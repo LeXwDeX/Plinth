@@ -33,7 +33,9 @@ scripts/smoke/README.md              # 分层口径
 scripts/upgrade-drill.py             # 晋级前保留数据升级演练（候选镜像 + 存量数据库副本，只读冒烟）
 ```
 
-晋级校验（`promote_from`，#411）：`release prod --acceptance-note <ID>` 除 Issue comment 外，还读 `dev-test` 发布根下该 revision 的机器冒烟报告（`<root>/production/reports/smoke-<revision>.json`），三层必须都是 `pass`；报告缺失时按 `docs/deployment.md` §4 回退到只核对 comment，命令会打印提示。机器报告只由发布入口写，不手工编辑。#707 起验收报告必须是格式 2 并带 `release_gate`（指向 #2 里门禁 Agent 回执的 comment URL），门禁回执缺失、revision 不一致或不是 `pass` 即拒绝，规则见 `docs/release-gate.md`。
+`prod` 的发布入口（#733）：阶段 4 `release-env.py prepare prod --release-version <名称> --acceptance-note <ID>`（镜像身份核对、`docker save | docker load` 经本机管道、源码解到 `app.next`、预检与预准备记录，不构建、不停服）；阶段 5 `release-env.py activate prod` 先打印确认卡（退出码 2），用户同意后带 `--confirm-image <ID 前 12 位>` 重启；验收后 `release-env.py finish prod` 删除全量回退副本（之后只能前滚）；`release-env.py discard prod` 留证后放弃预准备或失败现场。四个入口只有离线契约测试，真机未验证，对真实 `prod` 的每一步动手前须向用户出确认卡。旧入口 `release prod` 过渡期须显式 `--build-on-host`。细则见 `docs/deployment.md` §5「prod 预准备与确认后重启」。
+
+晋级校验（`promote_from`，#411）：`prepare prod` 与过渡期的 `release prod --build-on-host` 都用 `--acceptance-note <ID>`，除 Issue comment 外，还读 `dev-test` 发布根下该 revision 的机器冒烟报告（`<root>/production/reports/smoke-<revision>.json`），三层必须都是 `pass`；报告缺失时按 `docs/deployment.md` §4 回退到只核对 comment，命令会打印提示。机器报告只由发布入口写，不手工编辑。#707 起验收报告必须是格式 2 并带 `release_gate`（指向 #2 里门禁 Agent 回执的 comment URL），门禁回执缺失、revision 不一致或不是 `pass` 即拒绝，规则见 `docs/release-gate.md`。
 
 保留数据升级演练（#435）：`prod` 保留数据，迁移第一次作用于存量行就发生在晋级发布现场，发布 preflight 只在空目录启动候选镜像、覆盖不到。晋级前用候选镜像对一份存量数据库副本跑演练：
 
@@ -113,7 +115,7 @@ manifest（发布历史）：`<root>/releases/manifest.txt`（`<root>` 为本地
 
 - 保留 database-only 回滚快照可能被使用时，禁止运行离线 CAS/task 破坏性维护（`art-ai-storage --execute`、`art-ai-retention` 的 apply/cleanup 等）；细节见开发文档 [CAS 存储维护](docs/storage-maintenance.md)。只读 `--check` 与 dry-run 不受影响。
 
-本机合同回归：`python3 scripts/tests/test_release_env.py`、`bash scripts/smoke/test-release-stack.sh`、`bash scripts/smoke/test-release-rollback.sh`。它们不代替真实部署、容量测量或远端清理验收；实际结果记录在 #364 的 Issue/MR 回执。
+本机合同回归：`python3 scripts/tests/test_release_env.py`、`bash scripts/smoke/test-release-stack.sh`、`bash scripts/smoke/test-release-rollback.sh`、`bash scripts/smoke/test-release-prepare.sh`（#733 的 prepare/activate/finish/discard）。它们不代替真实部署、容量测量或远端清理验收；实际结果记录在 #364 的 Issue/MR 回执。
 
 ### prod 环境（#270）
 

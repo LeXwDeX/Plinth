@@ -42,7 +42,7 @@
 
 ### 五阶段发布流程（#726）
 
-`AGENTS.md`「实施流程」是五阶段的摘要，本小节写各阶段细则，并如实列出尚未实现的部分。本节后面的「部署到开发测试环境」「部署到 `prod`」、§4 与 §5 是现行脚本的合同，阶段 4、5 的新入口落地前照旧执行。
+`AGENTS.md`「实施流程」是五阶段的摘要，本小节写各阶段细则，并如实列出尚未实现的部分。本节后面的「部署到开发测试环境」「部署到 `prod`」、§4 与 §5 是现行脚本的合同。阶段 4、5 的入口是 `release-env.py prepare|activate|finish|discard prod`（#733，§5「prod 预准备与确认后重启」）；它们只有离线契约测试，尚未在真实主机上跑通，第一次真机演练前须向用户出确认卡。
 
 - **阶段 1 需求与方案**：用户与主 agent 确认需求大致方向后，主会话自动派发 `issue-researcher`，调研完成后派发 `requirements-analyst`，两者只读。
   - 调研只取证、不判断：查重；找出相关的旧 Issue、PR 与提交；列出被新需求取代的旧决策；标出新需求与旧 Issue 要求冲突之处。
@@ -57,21 +57,21 @@
   - 第二轮真实 2D：用真实对话模型驱动 2D 流程，使用真实数据，过程与结果记录在 Issue；`dev-test` 的 2D 真实调用不限量、无需逐次同意（`AGENTS.md`「上游接口与 Fake」）。据此补全 fake：改 fake 代码，补 fake 接口 SOP 文档。SOP 只回答三件事：fake 支持哪些接口、各返回什么、覆盖哪个 Provider 的哪个 API 版本；不写笔记与历史。回灌后复跑 fake 回归。3D 的遗漏只补 fake；真实 3D、`prod` 与带 `--live-upstream` 的发布须当次同意。
   - 对话模型探测兜底：第二轮的对话模型不通时，不卡在这里。去网关读当前模型列表，按该测试路线对应的模型系列（前缀）动态匹配候选，对各候选做一次极小的对话探测，用第一个能通的继续；探测次数与总时长设宽松上限；401 是凭据问题，直接报错，不换模型。全部不通则退回 fake，并记为测试缺口「真实 2D 回归本次未覆盖」：缺口必须补测（模型恢复后重跑第二轮），补齐前不进入阶段 4，确认卡风险栏也要写明。选用的模型与原因写进报告。
   - 收尾：对精确 `main` revision 跑一次 GitHub Runner 的完整 CI（`.github/workflows/ci.yml` 三个作业，不按 diff 缩减；自托管 runner 掉线或纯文档合并后推送未触发时，按 `dev_test.md` §2 手动触发）。随后主会话派发 `release-gate`（只读，定义见 `.claude/agents/release-gate.md`，规则见 [`release-gate.md`](release-gate.md)），回执贴到 #2；不通过不进入阶段 4。门禁对本次涉及的 Issue 缺少调研或分析记录只给警告，不拦截。
-- **阶段 4 构建与 `prod` 预准备**：在 `dev-test` 主机构建 `prod` 要用的全部内容（运行镜像与配置），记录镜像 digest 与 revision；测哪个发哪个，送到 `prod` 的必须是记录下的那份 digest（运行镜像不含 fake，见 §5「fake 上游形态」）。`prod` 禁止开发与构建。经用户确认后把镜像与配置送到 `prod` 并做预检，不停止、不重启运行中的服务。
-- **阶段 5 用户确认后重启更新**：先给用户一张确认卡：版本、revision、镜像 digest、风险、预计停机、回退方案。用户同意后才依次执行：配置备份（最多一份）与命名清楚的临时回退副本 → 重启 → `prod` 冒烟（L0 免费；L1 会调用真实对话模型，须当次同意，可在确认卡里一并取得；按 §6 手动执行并留证；付费验收同样须当次同意）→ 验收 → 删除临时回退副本 → `release-gate` 在打 tag 前再过一次 → tag 与 GitHub Release（§5「版本号与 tag」）。失败按 §7 回滚；回滚失败或环境阻塞如实报告，不降级验收、不跳过失败项。
+- **阶段 4 构建与 `prod` 预准备**：运行镜像在阶段 3 的 `dev-test` 发布里构建（带计划版本名 `--release-version vX.Y.Z`），冒烟机器报告记下运行容器的本地 image ID 与层摘要；测哪个发哪个，送到 `prod` 的必须是这一份（运行镜像不含 fake，见 §5「fake 上游形态」）。`prod` 禁止开发与构建。经用户确认后用 `release-env.py prepare prod` 把镜像与源码送到 `prod` 并做预检，不停止、不重启运行中的服务。验收后尽快 prepare：`dev-test` 只保留最新 5 个镜像（不另加保护）。
+- **阶段 5 用户确认后重启更新**：先给用户一张确认卡（`release-env.py activate prod` 不带确认码时打印，退出码 2）：版本、revision、本地 image ID、前一版、风险、预计停机、回退方案。用户同意后才以 `--confirm-image <ID 前 12 位>` 依次执行：配置备份（最多一份）与命名清楚的临时回退副本 → 重启 → `prod` 冒烟（L0 免费；L1 会调用真实对话模型，须当次同意，可在确认卡里一并取得；按 §6 手动执行并留证；付费验收同样须当次同意）→ 验收 → 删除临时回退副本（`release-env.py finish prod`，之后只能前滚）→ `release-gate` 在打 tag 前再过一次 → tag 与 GitHub Release（§5「版本号与 tag」）。失败按 §7 回滚；回滚失败或环境阻塞如实报告，不降级验收、不跳过失败项。
 
 **Codex 审核**：Codex 是装在 GitHub 仓库上的应用，不在本仓库代码里。触发方式：开 PR 供审查、草稿 PR 转为 ready，或在 PR 评论 `@codex review`。它在 PR 评论里留下机器可读的状态标记，包含审核状态、对应的 head SHA 与是否有未解决发现；合并前核对标记中的 SHA 等于 PR 当前 head，旧 head 的审核不算。
 
-**现状与差距**：本次只改文档，下列各项都未实现。
+**现状与差距**：
 
 | 项 | 现状 | 状态 |
 |---|---|---|
-| 阶段 4 的预准备入口（dev 主机构建后送 `prod`）与阶段 5 的「用户确认后重启」入口 | `scripts/release-env.py release prod` 在目标主机上构建镜像并一步完成重启（§5），与「`prod` 禁止构建」「确认后才重启」冲突。新入口落地前，`prod` 发布仍走现行脚本，且须用户确认 | 待实现 |
+| 阶段 4 的预准备入口（dev 主机构建后送 `prod`）与阶段 5 的「用户确认后重启」入口 | `release-env.py prepare/activate/finish/discard prod`（#733，§5）。只有离线契约测试（`scripts/smoke/test-release-prepare.sh` 等），跨主机 `save`/`load` 后 image ID 是否不变、截断 `load` 的残留、`app.next` 换入是否触发容器重建都未在真机验证。旧的「在主机上构建并一步重启」`release prod` 过渡期须显式 `--build-on-host` | 已实现，真机未验证 |
 | 对话模型探测兜底的共用小工具 | 没有；由主会话按阶段 3 的规则手工探测 | 待实现 |
 | Fake 接口 SOP 文档及其生成 | 只有 fake 验证登记表 [`fake-register.md`](fake-register.md)（记 `real`/`constructed`/`gap`），没有按接口回答「支持什么、返回什么、覆盖哪个 API 版本」的 SOP | 待实现 |
 | 门禁对调研与分析记录的警告项 | `scripts/release-gate.py` 与 [`release-gate.md`](release-gate.md) 尚无此项 | 待实现 |
 
-以上各项另开 Issue 跟进。
+其余各项另开 Issue 跟进。
 
 ### 现行脚本流程
 
@@ -86,10 +86,13 @@
 
 **部署到 `prod`**
 
-1. 确认目标 revision 在 `dev-test` 已按上面第 1–4 步稳定通过，并取得验收报告 note ID。不满足就停止并告诉用户缺什么，不降级验收。
-2. `python3 scripts/release-env.py release prod --acceptance-note <noteID>`；不给 `--revision` 时取 `dev-test` 当前运行的 revision，也可给一个更早的已验收完整 SHA。脚本除 Issue comment 外还核对 `dev-test` 发布根下该 revision 的机器报告（§4），报告缺失时按 §4 的回退规则只核对 comment。
-3. 冒烟（§6），核对 revision。
-4. 在 #270 记录部署 SHA、冒烟结果与异常；不写回本文。
+1. 确认目标 revision 在 `dev-test` 已按上面第 1–4 步稳定通过（`dev-test` 发布带计划版本名 `--release-version vX.Y.Z`），并取得验收报告 note ID。不满足就停止并告诉用户缺什么，不降级验收。
+2. 预准备（阶段 4，动手前向用户出确认卡）：`python3 scripts/release-env.py prepare prod --release-version vX.Y.Z --acceptance-note <noteID>`；不给 `--revision` 时取 `dev-test` 当前运行的 revision，也可给一个更早的已验收完整 SHA。晋级核对同 §4；随后核对镜像身份、传输镜像与源码、预检并写预准备记录，最后打印确认卡。不停服。
+3. 确认后重启（阶段 5）：把确认卡交给用户；用户同意后 `python3 scripts/release-env.py activate prod --confirm-image <ID 前 12 位>`。不带 `--confirm-image` 时只打印确认卡并以退出码 2 结束。
+4. 冒烟（§6），核对 revision；验收通过后 `python3 scripts/release-env.py finish prod` 删除本次全量回退副本与配置副本，之后只能前滚。
+5. 在 #270 记录部署 SHA、冒烟结果与异常；不写回本文。
+
+放弃一次预准备，或 activate 失败后重试同一镜像：`python3 scripts/release-env.py discard prod`（先留证再清理 `app.next`、记录、已载入的镜像与失败快照），再 prepare、activate 一次；仍失败就回 `dev-test` 重新验收。过渡期旧入口 `release prod --build-on-host --acceptance-note <noteID>` 仍是在 `prod` 上构建并一步重启的旧流程，新路径在真机跑通一次后删除。
 
 失败时按 §5 的自动回滚结果和报告处理；冒烟失败按 §7 手工回滚，记录证据后回到本地修复，并重新经过 `dev-test` 验收再晋级。
 
@@ -158,6 +161,7 @@
 - 落盘与失败：三层都会跑完再写报告；报告写不出去或某层不是 `pass` 时发布命令返回非零，但**发布本身不回滚**（这三层不在自动回滚范围）。按 `AGENTS.md`「发布后冒烟判定与晋级校验」记录证据、恢复已验证版本后再修。
 - 回退：源环境没有该 revision 的报告时（例如 #411 之前发布的版本），晋级只核对 Issue comment，命令会打印一行提示；报告存在即核对，不存在的报告不会当成通过。
 - 真实形态（`prod` 与带 `--live-upstream` 的 `dev-test`）不自动跑，也不写报告：L1 会调用真实对话模型，须每次取得当次同意，按 §6 手动执行。
+- 镜像身份（#733，可选字段，`version` 仍为 1）：报告另有 `image_tag`、`image_id`（运行容器的 `.Image`，本地 image ID，不是 registry digest）与 `image_layers_sha`（`RootFS.Layers` 各行加换行后的 sha256）。读不到时只警告、不写这三个字段；`smoke_checks_from_report` 忽略它们。`prepare` 用它们证明送去 `prod` 的就是测过的那一份；旧报告没有这些字段时 `prepare` 显式警告并写进确认卡。
 
 ### 保留数据升级演练（#435）
 
@@ -191,6 +195,17 @@
 与是否单栈无关、按环境文件设置的选项：`extra_compose_file` 加到每条本栈 Compose 命令的主文件之后（文件须已在服务器上，越界、缺失或符号链接即在构建前拒绝）；`build` 的 `network`、`goproxy`、`npm_registry` 与 `add_hosts` 只改变 `docker build` 参数，未设 `npm_registry` 时 npm 源为公共 `registry.npmjs.org`（#257），镜像目标仍为 `runtime-with-migration-tools`；`source_transfer: scp` 只改变源码同步方式。`compose.env` 记录 `ART_AI_PROTECTED_PATHS`（#334）与布局变量。
 
 `dev-test` 没有 `single_stack`：它在共享主机上，环境文件用 `protect_projects` 列出同机其他 Plinth Compose 项目（候选栈等），`release-env.py` 以 `RELEASE_PROTECT_PROJECTS` 传给服务器段，镜像保留对每个项目加 `--protect-project`，这些项目容器引用的镜像不被清理；`image_keep`、`keep_source_snapshots` 只属于 `single_stack`，`dev-test` 不设，`release-env.py` 因而不传 `RELEASE_IMAGE_KEEP` 与 `RELEASE_KEEP_SOURCE_SNAPSHOTS`，镜像保留按 `retain-art-ai-images.py` 的缺省保留最新 5 个不同镜像 ID（另加上述受保护镜像），`app.prev-*` 源码快照不自动清理；环境文件还为它给出 `build`（Go 代理与 `--add-host`）和 `layout` 中的 4 个 legacy 目录。源码同步与服务器段命令序列与参数化之前相同，只多了上述项目参数（`scripts/smoke/test-release-stack.sh` 断言）。
+
+### prod 预准备与确认后重启（#733）
+
+`prod` 不再在主机上构建。四个入口都只用于有 `promote_from` 的环境，都在服务器段取得发布根锁后才检查与改动；锁不跨 prepare 与 activate，预检不设有效期，漂移检查比内容不比时间。
+
+- `prepare prod --release-version <名称> --acceptance-note <ID>`：§4 的晋级核对 → 镜像身份三方核对：冒烟报告的 `image_id`/`image_layers_sha`、`dev-test` 上 `docker image inspect` 的 ID 与 `RootFS.Layers`、`prod` 载入后的同一组值，外加标签 `org.opencontainers.image.revision`（revision）、`org.opencontainers.image.version`（镜像 tag）与 `io.github.lexwdex.plinth.release`（发布串，须等于 `--release-version`）。两台主机的 `docker info` 存储驱动不同时标「ID 不可比」，以层列表与标签为准 → `prod` 已在运行该 tag、或已有同名 tag 但内容不同，即拒绝且不覆盖 → 源码以 `git archive` 在 `prod` 现行 `app/` 的锁下解到 `<root>/app.next/` → `dev-test` 的 `docker save` 经本机 ssh 管道进 `prod` 的 `docker load`（不落盘、不经 registry、不把私钥放到服务器，两端退出码都检查，`load` 是锁内独立一步）→ 服务器段 `RELEASE_PHASE=prepare`（`APP=app.next`）：再核对一次镜像身份、拒绝 bootstrap 分支、容量检查、预检；不构建、不停服、不替换 `app/`、不清理 `app.prev-*`；日志目录只比较属主，不 `chown`；写预准备记录 `releases/prepared.env`（单文件、只留最新、`0600`：tag、revision、发布串、本地 image ID、层摘要、前一版、清单行数与末行、日志属主、缺失的 legacy 目录数、提示、时间）。
+- `activate prod [--confirm-image <ID 前 12 位>]`：读回记录（每个值先按 tag、revision、`sha256:[0-9a-f]{64}` 校验再拼命令）并打印确认卡；不带确认码以退出码 2 结束，不改任何东西；确认码与记录不符即拒绝。确认码防的是「批准的是 X、激活的是 Y」，不是授权证明。服务器段 `RELEASE_PHASE=activate` 在锁内、停服之前做漂移检查：记录存在且 tag、revision、发布串、image ID、层摘要一致；当前运行 tag 仍是记录里的前一版；清单行数与末行不变；镜像身份复核；`app.next` 完整；`backups/release-<tag>` 已存在（同一 tag 先前激活过）时拒绝并指引先 `discard`；拒绝 bootstrap。通过后：`chown` 日志目录与创建 legacy 目录、不重跑预检 → 配置覆盖式备份到 `backups/config-previous/`（`runtime.env`、`compose.env`、`extra_compose_file`，`0600`，只有一份）→ 全量备份目录 → `mv app app.prev-<时间>; mv app.next app` → 停服、备份、起新服务、健康检查、写成功清单（三字段格式不变）→ 镜像保留与备份保留（`backup.keep`）→ `app.prev-*` 按 `keep_source_snapshots` 清理。失败路径与普通发布相同（§5 第 3 条）。
+- `finish prod`：验收后的显式一步，不挂在 activate 的成功路径上。锁内校验运行 tag、revision 与清单末行都等于记录，然后用 `retain-release-backups.py --finish-tag <tag>`（同一套挂载点、路径身份与复核检查）删除 `backups/release-<tag>`，删除 `backups/config-previous/` 与预准备记录。之后没有发布前的全量快照，只能前滚；`backup.keep=1` 降为兜底。
+- `discard prod [--tag <tag> --revision <SHA>]`：放弃预准备或 activate 失败后的现场。拒绝运行中的 tag 与清单里的成功版本；先写证据 `production/reports/release-failures/<tag>-discarded.txt`（记录内容与快照条目），失败快照用 `retain-release-backups.py --discard-tag <tag>` 删除，再删 `app.next`、预准备记录与已载入的镜像（非强制 `docker rmi`）。
+- 拒绝组合：`RELEASE_PHASE` 与 `RELEASE_DATA_MODE=ephemeral` 或 fake/mixed 形态同用；`RELEASE_APP_DIR` 只能是 `<root>/app` 或 `<root>/app.next`；不带 `RELEASE_PHASE` 时 `RELEASE_IMAGE_*` 与 `app.next` 都被拒绝，缺省命令序列逐字节不变（`scripts/smoke/fixtures/release-server-default-traces.txt` 基线）。
+- 未在真机验证：跨主机 `save`/`load` 后 ID 是否相等、构建产物是否带 provenance、镜像大小与中转耗时、截断的 `docker load` 残留、`app.next` 换入后 Compose 是否重建容器、新旧镜像运行 UID 是否变化；第一次真机演练前须向用户出确认卡。
 
 ### 版本号与 tag（#676）
 
@@ -436,6 +451,8 @@ python3 scripts/release-env.py smoke <环境> -- bash scripts/smoke/smoke-l1-age
 ## 7. 冒烟失败后的手工回滚
 
 自动回滚只覆盖发布脚本内的失败。冒烟失败且已有前一版本时（首次 bootstrap 版本没有前一版本，只能停止服务并保留现场）：
+
+`prod` 经 `activate` 发布时（#733），手工回滚只能在 `finish` 之前做：`finish` 删除 `backups/release-<T>` 与 `backups/config-previous/` 后不再有发布前的全量快照，只能前滚（修复后重新走 `dev-test` → prepare → activate）。回滚时 `app/` 已是新源码、`app.prev-<时间>` 是旧源码，下面的 Compose 命令照旧用 `app/` 的 Compose 文件（与普通发布回滚相同）。回滚后 T 已在成功清单里，`discard` 会拒绝它；预准备记录留到下一次 `prepare` 覆盖，`backups/release-<T>` 由下一次发布的备份保留清理。
 
 **手工恢复必须在发布锁内执行。** 同一发布根的发布备份/恢复、备份清理与手工恢复共用 `<root>/.release.lock`；`release-server-steps.sh` 在构建或改动数据前获取，`retain-release-backups.py` 校验并继承同一描述符。手工恢复若不加锁，可能和清理或另一次发布并发移动同一目录。用 `release-lock.py run` 把整个“校验 → 停止 → 移动/解包 → 启动”序列放在一个锁会话中。锁通过 `RELEASE_LOCK_FD`/`RELEASE_LOCK_ROOT` 继承：在锁会话内再调用 `release-lock.py run` 会复用同一描述符，不会重复加锁或死锁。继承描述符先通过根、常规文件、owner 和路径身份检查，再直接 `flock LOCK_EX|LOCK_NB`：共享同一 open file description 时复用已持有锁；独立描述符在锁空闲时先取得锁再执行操作，遇到其他进程持锁则报 busy。借用方不得解锁继承描述符，由最外层持有者在结束时释放。没有 `/proc` 锁表回退或环境变量绕过；helper 缺失或身份不符即失败关闭。
 

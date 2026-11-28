@@ -12,6 +12,8 @@ secrets. deploy/environments.example.json is its template.
   release-env.py release <env> [--revision SHA] [--acceptance-note ID] [--release-version NAME] [--live-chat]
   release-env.py release prod --build-on-host [--revision SHA] --acceptance-note ID [--release-version NAME]
   release-env.py prepare prod --release-version NAME --acceptance-note ID [--revision SHA]
+  release-env.py activate prod [--confirm-image <first 12 hex of the image ID>]   # without it: card, exit 2
+  release-env.py finish prod                                 # after acceptance: drop the full backup
   release-env.py discard prod [--tag TAG --revision SHA]
   release-env.py smoke <env> -- <command...>      # BASE, ADMIN_*, AGENT_TEST_*, EXPECT_SHA, RELEASE_ENV,
                                                   # ART_AI_UPSTREAM_SHAPE set
@@ -58,8 +60,11 @@ dev-test smoke report recorded, dev-test's `docker image inspect`, and the image
 loading it; plus the revision, version and release labels), streams it with `docker save` on
 dev-test through this machine's ssh into `docker load` on prod (no file, no registry, no key on a
 server), unpacks the source into <root>/app.next and runs the server steps with RELEASE_PHASE=prepare:
-preflight and a prepared-release record, nothing stopped or replaced. `discard` drops a prepared or
-failed release and keeps evidence. The old build-on-host `release prod` needs --build-on-host during
+preflight and a prepared-release record, nothing stopped or replaced. `activate` prints the
+confirmation card and exits 2 until --confirm-image names the prepared image; then the server steps
+re-check the record against the host under the lock (drift), copy the configuration, move app.next
+into app/ and restart. `finish`, a separate step after acceptance, removes that release's full backup
+(prod only rolls forward from then on). `discard` drops a prepared or failed release and keeps evidence. The old build-on-host `release prod` needs --build-on-host during
 the transition.
 """
 import argparse
@@ -79,6 +84,8 @@ SERVICE = "art-ai-go"
 IMAGE = "art-ai-go-production"
 # #733: the one prepared-release record under the release root, written by the server steps.
 PREPARED_RECORD = "releases/prepared.env"
+# activate without --confirm-image only shows the card; a dedicated code keeps it apart from failures.
+CONFIRM_EXIT = 2
 LIVE_ACK = "ART_AI_LIVE_ACK"
 # Every key is optional: a layout names only the ones its stack sets, and the server
 # step takes the compose default for the rest. The external MCP listener's host side
@@ -887,6 +894,48 @@ def prepare(document, name, args):
     return 0
 
 
+def activate(document, name, args):
+    """Stage 5 (#733): restart into the prepared release, only with the code of the image on the card."""
+    environment = phase_environment(document, name)
+    record = read_prepared(environment)
+    running = running_tag(environment)
+    print(confirmation_card(name, record, running))
+    code = getattr(args, "confirm_image", None)
+    if code is None:
+        print(f"[release-env] {name}: not activated; nothing was changed. After the user approves this card, rerun with "
+              f"--confirm-image {record['image_id'][7:19]}")
+        return CONFIRM_EXIT
+    # It guards against approving image X and activating image Y; it is not a proof of authorization.
+    if code != record["image_id"][7:19]:
+        raise EnvironmentError_(f"--confirm-image {code} does not match the prepared image {record['image_id'][7:19]}")
+    if running != record["previous_tag"]:
+        raise EnvironmentError_(f"{name} runs {running}, not {record['previous_tag']} as when it was prepared; prepare again")
+    print(f"[release-env] {name}: activate {record['tag']} revision={record['revision']} release={record['release']}")
+    words = ["RELEASE_PHASE=activate", f"RELEASE_APP_DIR={environment['root']}/app.next",
+             f"RELEASE_IMAGE_ID={record['image_id']}", f"RELEASE_IMAGE_LAYERS_SHA={record['image_layers_sha']}"]
+    code = run_server_phase(environment, record["revision"], record["tag"], record["release"], words, keep_snapshots=True)
+    if code:
+        print(f"[release-env] {name}: activation failed (exit {code}); see the server output. To retry the same image, "
+              f"run discard (it keeps evidence and removes the failed snapshot), prepare again and activate once more; "
+              f"if that fails too, go back to dev-test", file=sys.stderr)
+        return code
+    code = ensure_agent_account(document, name)
+    print(f"[release-env] {name}: activated {record['tag']}. Verify it (docs/deployment.md §6), then run "
+          f"`release-env.py finish {name}` to remove the full pre-release backup")
+    return code
+
+
+def finish(document, name, args):
+    """After acceptance (#733): remove this release's full backup and the record; a separate, explicit step."""
+    environment = phase_environment(document, name)
+    record = read_prepared(environment)
+    running = running_tag(environment)
+    if running != record["tag"]:
+        raise EnvironmentError_(f"{record['tag']} does not run on {name} (it runs {running}); finish follows a successful activation")
+    print(f"[release-env] {name}: finish {record['tag']}; its full backup is removed, from now on only roll forward")
+    return run_server_phase(environment, record["revision"], record["tag"], None, ["RELEASE_PHASE=finish"])
+
+
 def discard(document, name, args):
     """Drop a prepared or failed release: evidence first, then app.next, the record and the loaded image (#733)."""
     environment = phase_environment(document, name)
@@ -938,6 +987,10 @@ def main(argv=None):
     phase.add_argument("--acceptance-note", type=int)
     phase.add_argument("--release-version", required=True,
                        help="the release string dev-test was released with; the tested image must carry it")
+    phase = sub.add_parser("activate", help="prod stage 5 (#733): the confirmation card, or the restart with --confirm-image")
+    phase.add_argument("environment")
+    phase.add_argument("--confirm-image", help="the first 12 hex digits of the prepared local image ID, from the card")
+    sub.add_parser("finish", help="after acceptance: remove the activated release's full backup (#733)").add_argument("environment")
     phase = sub.add_parser("discard", help="drop a prepared or failed release; evidence is kept (#733)")
     phase.add_argument("environment")
     phase.add_argument("--tag")
@@ -976,6 +1029,10 @@ def main(argv=None):
             return release(document, args.environment, args)
         if args.mode == "prepare":
             return prepare(document, args.environment, args)
+        if args.mode == "activate":
+            return activate(document, args.environment, args)
+        if args.mode == "finish":
+            return finish(document, args.environment, args)
         if args.mode == "discard":
             return discard(document, args.environment, args)
         command = args.command[1:] if args.command[:1] == ["--"] else args.command

@@ -158,8 +158,11 @@ if [ -n "$RELEASE_VERSION" ] && ! [[ "$RELEASE_VERSION" =~ ^[A-Za-z0-9][A-Za-z0-
   exit 1
 fi
 # #733: prod phases. prepare checks a loaded image and the unpacked app.next and writes the
-# prepared-release record, without building, stopping or replacing anything; discard drops a
-# prepared (or failed) release and keeps evidence. Empty keeps every existing branch.
+# prepared-release record, without building, stopping or replacing anything; activate re-checks
+# that record against the host under the lock, copies the configuration, moves app.next into app/
+# and runs the ordinary stop / backup / up / health / manifest path without a build; finish (after
+# acceptance) removes this release's full backup and the record; discard drops a prepared (or
+# failed) release and keeps evidence. Empty keeps every existing branch.
 PHASE=${RELEASE_PHASE:-}
 IMAGE_ID=${RELEASE_IMAGE_ID:-}
 IMAGE_LAYERS_SHA=${RELEASE_IMAGE_LAYERS_SHA:-}
@@ -171,7 +174,7 @@ case "$PHASE" in
       exit 1
     fi
     ;;
-  prepare | discard)
+  prepare | activate | finish | discard)
     if [ "$DATA_MODE" = ephemeral ] || [ -n "$UPSTREAM_SHAPE" ]; then
       echo "[server] RELEASE_PHASE cannot be combined with ephemeral data or a fake upstream shape; nothing was changed" >&2
       exit 1
@@ -186,18 +189,18 @@ case "$PHASE" in
     fi
     ;;
   *)
-    echo "[server] RELEASE_PHASE must be empty, prepare or discard; nothing was changed" >&2
+    echo "[server] RELEASE_PHASE must be empty, prepare, activate, finish or discard; nothing was changed" >&2
     exit 1
     ;;
 esac
-if [ "$PHASE" = prepare ]; then
+if [ "$PHASE" = prepare ] || [ "$PHASE" = activate ]; then
   if ! [[ "$IMAGE_ID" =~ ^sha256:[0-9a-f]{64}$ ]] || ! [[ "$IMAGE_LAYERS_SHA" =~ ^sha256:[0-9a-f]{64}$ ]] ||
     [ -z "$RELEASE_VERSION" ] || [ "$APP" != "$ROOT/app.next" ]; then
     echo "[server] RELEASE_PHASE=$PHASE needs RELEASE_IMAGE_ID, RELEASE_IMAGE_LAYERS_SHA, RELEASE_VERSION and RELEASE_APP_DIR=$ROOT/app.next; nothing was changed" >&2
     exit 1
   fi
-elif [ "$PHASE" = discard ] && [ "$APP" != "$ROOT/app" ]; then
-  echo "[server] RELEASE_PHASE=discard runs from $ROOT/app; nothing was changed" >&2
+elif [ -n "$PHASE" ] && [ "$APP" != "$ROOT/app" ]; then
+  echo "[server] RELEASE_PHASE=$PHASE runs from $ROOT/app; nothing was changed" >&2
   exit 1
 fi
 COMPOSE_SERVICE=art-ai-go
@@ -207,6 +210,7 @@ FAKE_CONTAINER="${COMPOSE_PROJECT}-${FAKE_SERVICE}-1"
 FAKE_IMAGE_REPOSITORY=art-ai-go-fake-upstream
 MANIFEST="$ROOT/releases/manifest.txt"
 PREPARED="$ROOT/releases/prepared.env"
+CONFIG_COPY="$ROOT/backups/config-previous"
 REPORT_DIR="$ROOT/production/reports/release-failures"
 BACKUP_DIR="$ROOT/backups"
 
@@ -274,6 +278,46 @@ if [ "$PHASE" = prepare ]; then
   [ "$PHASE_RUNNING" != "$TAG" ] || phase_refuse "$TAG already runs"
   [ -f "$MANIFEST" ] && [ ! -L "$MANIFEST" ] || phase_refuse "there is no success manifest"
   check_phase_image
+fi
+if [ "$PHASE" = activate ]; then
+  # Drift: the record, the running release, the manifest and the image must be what prepare saw.
+  [ -f "$PREPARED" ] && [ ! -L "$PREPARED" ] || phase_refuse "there is no prepared release (run prepare first)"
+  for pair in "tag:$TAG" "revision:$SHA" "release:$RELEASE_VERSION" "image_id:$IMAGE_ID" "image_layers_sha:$IMAGE_LAYERS_SHA"; do
+    [ "$(prepared_value "${pair%%:*}")" = "${pair#*:}" ] || phase_refuse "the prepared record names another ${pair%%:*}"
+  done
+  [ "$PHASE_RUNNING" = "$(prepared_value previous_tag)" ] ||
+    phase_refuse "the running release changed since prepare ($PHASE_RUNNING, prepared over $(prepared_value previous_tag)); prepare again"
+  [ -f "$MANIFEST" ] && [ "$(wc -l <"$MANIFEST" | tr -d ' ')" = "$(prepared_value manifest_lines)" ] &&
+    [ "$(tail -n 1 "$MANIFEST")" = "$(prepared_value manifest_last)" ] || phase_refuse "the success manifest changed since prepare; prepare again"
+  check_phase_image
+  [ -d "$ROOT/app.next" ] && [ ! -L "$ROOT/app.next" ] && [ -f "$ROOT/app.next/docker-compose.go-production.yml" ] ||
+    phase_refuse "$ROOT/app.next is missing or incomplete; prepare again"
+  # A fixed tag cannot take a second snapshot: an earlier activation of it left this one.
+  if [ -e "$BACKUP_DIR/release-$TAG" ] || [ -L "$BACKUP_DIR/release-$TAG" ]; then
+    phase_refuse "$BACKUP_DIR/release-$TAG exists from an earlier activation of $TAG: run release-env.py discard (it keeps evidence and removes that snapshot), prepare again, then activate"
+  fi
+fi
+if [ "$PHASE" = finish ]; then
+  [ -f "$PREPARED" ] && [ ! -L "$PREPARED" ] || phase_refuse "there is no prepared-release record"
+  [ "$(prepared_value tag)" = "$TAG" ] && [ "$(prepared_value revision)" = "$SHA" ] ||
+    phase_refuse "the prepared record names another release"
+  read -r FINISH_IMAGE FINISH_REVISION < <(docker inspect -f '{{.Config.Image}} {{index .Config.Labels "org.opencontainers.image.revision"}}' \
+    "$CONTAINER" 2>/dev/null || true)
+  [ "${FINISH_IMAGE:-}" = "art-ai-go-production:$TAG" ] && [ "${FINISH_REVISION:-}" = "$SHA" ] ||
+    phase_refuse "$TAG does not run here (finish follows a successful activation)"
+  [ "$(tail -n 1 "$MANIFEST" 2>/dev/null | cut -d' ' -f1-2)" = "$TAG $SHA" ] ||
+    phase_refuse "the last success manifest line is not $TAG $SHA"
+  if [ -d "$BACKUP_DIR/release-$TAG" ]; then
+    python3 "$APP/scripts/retain-release-backups.py" --root "$ROOT" --project "$COMPOSE_PROJECT" --finish-tag "$TAG" --apply ||
+      phase_refuse "the release backup $BACKUP_DIR/release-$TAG was not removed"
+  fi
+  if [ -L "$CONFIG_COPY" ]; then
+    phase_refuse "$CONFIG_COPY is a symlink"
+  fi
+  rm -rf "$CONFIG_COPY"
+  rm -f "$PREPARED"
+  echo "[server] finished $TAG: its full pre-release backup and configuration copy are removed; from now on roll forward"
+  exit 0
 fi
 if [ "$PHASE" = discard ]; then
   [ "$PHASE_RUNNING" != "$TAG" ] || phase_refuse "$TAG is the running release; roll forward instead of discarding it"
@@ -762,6 +806,10 @@ verify_debug_log() {
   return 1
 }
 
+if [ "$PHASE" = activate ]; then
+  # #733: prepare ran the preflight with this very image (checked above); it does not expire.
+  echo "[server] preflight: done by prepare for $TAG"
+else
 echo "[server] preflight"
 # 预检的临时目录放在发布根下，不在主机 /tmp 留文件（主机只允许项目目录内写入）。
 PREFLIGHT_TMP="$ROOT/tmp"
@@ -770,6 +818,7 @@ chmod 0711 "$PREFLIGHT_TMP"
 TMPDIR="$PREFLIGHT_TMP" GO_PROD_PROJECT="$COMPOSE_PROJECT" bash "$APP/scripts/cutover-go-production.sh" preflight \
   --env-file "$RUNTIME_ENV" \
   --image-tag "$TAG" --source-commit "$SHA" --no-build 2>&1 | tail -1
+fi
 
 if [ "$PHASE" = prepare ]; then
   # #733: the record of this preparation, the only one kept. activate compares it with the host
@@ -899,6 +948,19 @@ if [ "$DATA_MODE" = ephemeral ]; then
   exit 0
 fi
 
+if [ "$PHASE" = activate ]; then
+  # #733: one overwritten copy of the configuration this release starts with (no secrets leave the
+  # host, nothing enters Git or a log); finish removes it after acceptance.
+  if [ -L "$CONFIG_COPY" ] || ! rm -rf "$CONFIG_COPY" || ! mkdir -p "$CONFIG_COPY" || ! chmod 700 "$CONFIG_COPY" ||
+    ! cp "$RUNTIME_ENV" "$CONFIG_COPY/runtime.env" ||
+    { [ -f "$ROOT/production/compose.env" ] && ! cp "$ROOT/production/compose.env" "$CONFIG_COPY/compose.env"; } ||
+    { [ -n "$EXTRA_COMPOSE_FILE" ] && ! cp "$EXTRA_COMPOSE_FILE" "$CONFIG_COPY/$(basename "$EXTRA_COMPOSE_FILE")"; } ||
+    ! chmod 600 "$CONFIG_COPY"/*; then
+    echo "[server] configuration copy failed; previous service was not stopped" >&2
+    exit 1
+  fi
+fi
+
 # Prepare a fresh backup destination while the previous service still runs.
 # A repeated tag must not delete evidence from an earlier release attempt.
 if ! mkdir -p "$BACKUP_DIR" || ! mkdir "$BACKUP_DIR/release-$TAG"; then
@@ -911,6 +973,25 @@ if ! printf '%s\n' "$BACKUP_SCOPE" >"$BACKUP_DIR/release-$TAG/scope"; then
   fail_report "backup-setup-failed" "$OLD_TAG" || true
   echo "[server] backup scope metadata could not be written; previous service was not stopped" >&2
   exit 1
+fi
+
+if [ "$PHASE" = activate ]; then
+  # #733: the prepared tree becomes app/ only now, right before the stop window; the previous
+  # source stays as app.prev-<time> like after an ordinary source sync.
+  PREVIOUS_APP="$ROOT/app.prev-$(date -u +%Y%m%dT%H%M%SZ)"
+  if [ -e "$PREVIOUS_APP" ] || ! mv "$ROOT/app" "$PREVIOUS_APP"; then
+    fail_report "app-swap-failed" "$OLD_TAG" || true
+    echo "[server] app/ could not be moved aside; previous service was not stopped" >&2
+    exit 1
+  fi
+  if ! mv "$ROOT/app.next" "$ROOT/app"; then
+    mv "$PREVIOUS_APP" "$ROOT/app" || true
+    fail_report "app-swap-failed" "$OLD_TAG" || true
+    echo "[server] app.next could not become app/; previous service was not stopped" >&2
+    exit 1
+  fi
+  APP="$ROOT/app"
+  echo "[server] app.next is app/ now (previous source $PREVIOUS_APP)"
 fi
 
 restart_previous_unchanged() { # $1=failing stage; candidate has not written data

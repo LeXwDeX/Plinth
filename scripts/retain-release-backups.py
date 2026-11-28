@@ -19,7 +19,9 @@ validity is a separate question; a failed snapshot is not a restore point.
 --discard-tag <T> (#733) removes exactly backups/release-<T> instead of keeping
 the newest --keep: a finished snapshot (failure or discard report) of a release
 that is neither running nor in the success manifest, i.e. a failed prod
-activation of a fixed tag. Every other snapshot is left as it is; the same
+activation of a fixed tag. --finish-tag <T> removes the running release's own
+complete snapshot after its acceptance (prod keeps no long-lived backup; from
+then on it only rolls forward). Every other snapshot is left as it is; the same
 lock, mount, identity and re-check rules apply.
 """
 import argparse
@@ -479,7 +481,7 @@ def build_plan(root, project, keep, rollback=None):
     }
 
 
-SINGLE_MODES = ("discard",)
+SINGLE_MODES = ("discard", "finish")
 
 
 def build_single_plan(root, project, tag, mode):
@@ -500,9 +502,12 @@ def build_single_plan(root, project, tag, mode):
     if records[-1][0] != current or records[-1][1] != revision:
         fail("running release does not match the success manifest")
     successful = {record[0] for record in records}
-    if tag == current:
+    if mode == "finish":
+        if tag != current:
+            fail("finish removes only the running release backup")
+    elif tag == current:
         fail("the running release backup is not discarded")
-    if tag in successful:
+    elif tag in successful:
         fail("a successful release backup is not discarded")
     name = f"release-{tag}"
     with os.scandir(backups) as scanned:
@@ -522,7 +527,13 @@ def build_single_plan(root, project, tag, mode):
     if not stat.S_ISDIR(info.st_mode) or info.st_dev != backups_identity[0]:
         fail("release backup is not a directory on the backups filesystem")
     snapshot, _, complete = inspect_snapshot(Path(target.path), backups_identity[0], mounts)
-    if tag not in reports(root, {tag}):
+    if mode == "finish":
+        # The success manifest is the finished proof; it requires complete archives.
+        if not complete:
+            fail("successful backup is missing its archives")
+        if "restore" in snapshot and tag not in reports(root, {tag}):
+            fail("restore staging path is not finalized; cleanup refused")
+    elif tag not in reports(root, {tag}):
         fail("release backup is not finalized; cleanup refused")
     item = {"name": name, "tag": tag, "bytes": sum(value[1] for value in snapshot.values()),
             "entries": snapshot, "complete": complete, "identity": (info.st_dev, info.st_ino),
@@ -764,12 +775,15 @@ def main(argv=None):
     target = parser.add_mutually_exclusive_group(required=True)
     target.add_argument("--keep", type=int)
     target.add_argument("--discard-tag", help="remove only backups/release-<tag> of a failed, finished release (#733)")
+    target.add_argument("--finish-tag", help="remove only the running release's backup after its acceptance (#733)")
     mode = parser.add_mutually_exclusive_group()
     mode.add_argument("--apply", action="store_true")
     mode.add_argument("--dry-run", action="store_true")
     args = parser.parse_args(argv)
     try:
-        if args.keep is None:
+        if args.finish_tag is not None:
+            result = run_single(args.root, args.project, args.finish_tag, "finish", apply=args.apply)
+        elif args.keep is None:
             result = run_single(args.root, args.project, args.discard_tag, "discard", apply=args.apply)
         else:
             result = run(args.root, args.project, args.keep, apply=args.apply,

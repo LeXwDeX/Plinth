@@ -1002,6 +1002,86 @@ class ProdPhaseTest(unittest.TestCase):
                 contextlib.redirect_stdout(io.StringIO()):
             self.assertEqual(release_env.release(document, "alone", args), 1)
 
+    RECORD = ("tag=aaaaaaa-20261019T010000Z\nrevision=" + "a" * 40 + "\nrelease=v1.9.7\nimage_id=sha256:" + "1" * 64
+              + "\nimage_layers_sha=sha256:" + "2" * 64 + "\nprevious_tag=bbbbbbb-20261001T000000Z\nmanifest_lines=2\n"
+              "manifest_last=bbbbbbb-20261001T000000Z " + "b" * 40 + " 2026-10-01T00:00:00Z\nlog_owner=match\n"
+              "legacy_missing=0\nnotes=\nprepared_at=2026-11-28T00:00:00Z\n")
+
+    def host(self, running):
+        def fake_run(*args, input=None, timeout=120):
+            command = args[-1]
+            if command.endswith("prepared.env"):
+                return self.RECORD
+            if "{{.Config.Image}}" in command:
+                return f"art-ai-go-production:{running}\n"
+            raise AssertionError(f"unexpected host command {command}")
+        return fake_run
+
+    def test_main_parses_activate_and_finish(self):
+        with tempfile.TemporaryDirectory() as directory:
+            path = self.write(directory, self.document())
+            with mock.patch.object(release_env, "activate", return_value=2) as activate:
+                self.assertEqual(release_env.main(["--file", path, "activate", "prod"]), 2)
+            self.assertIsNone(activate.call_args.args[2].confirm_image)
+            with mock.patch.object(release_env, "activate", return_value=0) as activate:
+                release_env.main(["--file", path, "activate", "prod", "--confirm-image", "111111111111"])
+            self.assertEqual(activate.call_args.args[2].confirm_image, "111111111111")
+            with mock.patch.object(release_env, "finish", return_value=0) as finish:
+                self.assertEqual(release_env.main(["--file", path, "finish", "prod"]), 0)
+            finish.assert_called_once()
+
+    def test_activate_without_confirmation_prints_the_card_and_exits_2(self):
+        args = release_env.argparse.Namespace(confirm_image=None)
+        output = io.StringIO()
+        with mock.patch.object(release_env, "run", self.host("bbbbbbb-20261001T000000Z")), \
+                mock.patch.object(release_env.subprocess, "run", side_effect=AssertionError("no release")), \
+                contextlib.redirect_stdout(output):
+            self.assertEqual(release_env.activate(self.document(), "prod", args), release_env.CONFIRM_EXIT)
+        self.assertEqual(release_env.CONFIRM_EXIT, 2)
+        self.assertIn("--confirm-image 111111111111", output.getvalue())
+        self.assertIn("本地 image ID sha256:" + "1" * 64, output.getvalue())
+
+    def test_activate_refuses_another_code_or_a_changed_running_release(self):
+        for code, running, message in (("999999999999", "bbbbbbb-20261001T000000Z", "confirm"),
+                                       ("111111111111", "ccccccc-20261101T000000Z", "runs")):
+            with self.subTest(code=code, running=running):
+                args = release_env.argparse.Namespace(confirm_image=code)
+                with mock.patch.object(release_env, "run", self.host(running)), \
+                        mock.patch.object(release_env.subprocess, "run", side_effect=AssertionError("no release")), \
+                        contextlib.redirect_stdout(io.StringIO()):
+                    with self.assertRaisesRegex(release_env.EnvironmentError_, message):
+                        release_env.activate(self.document(), "prod", args)
+
+    def test_activate_runs_the_activate_phase_with_the_tested_tag(self):
+        seen = {}
+
+        class Done:
+            returncode = 0
+
+        def fake_release(command, env):
+            seen.update(command=command, env=env)
+            return Done()
+
+        args = release_env.argparse.Namespace(confirm_image="111111111111")
+        with mock.patch.object(release_env, "run", self.host("bbbbbbb-20261001T000000Z")), \
+                mock.patch.object(release_env.subprocess, "run", fake_release), \
+                mock.patch.object(release_env, "ensure_agent_account", return_value=0), \
+                contextlib.redirect_stdout(io.StringIO()):
+            self.assertEqual(release_env.activate(self.document(), "prod", args), 0)
+        words = seen["env"]["RELEASE_SERVER_ENV"].split()
+        self.assertEqual(seen["command"][-1], "--skip-source-sync")
+        self.assertEqual(seen["env"]["RELEASE_TAG"], "aaaaaaa-20261019T010000Z")
+        self.assertEqual(seen["env"]["RELEASE_REF"], "a" * 40)
+        for word in ("RELEASE_PHASE=activate", "RELEASE_APP_DIR=/srv/prod/app.next", "RELEASE_VERSION=v1.9.7",
+                     "RELEASE_IMAGE_ID=sha256:" + "1" * 64):
+            self.assertIn(word, words)
+
+    def test_finish_refuses_a_release_that_does_not_run(self):
+        with mock.patch.object(release_env, "run", self.host("bbbbbbb-20261001T000000Z")), \
+                mock.patch.object(release_env.subprocess, "run", side_effect=AssertionError("no release")):
+            with self.assertRaisesRegex(release_env.EnvironmentError_, "does not run"):
+                release_env.finish(self.document(), "prod", release_env.argparse.Namespace())
+
     def test_main_accepts_build_on_host_for_release(self):
         with tempfile.TemporaryDirectory() as directory:
             path = self.write(directory, self.document())

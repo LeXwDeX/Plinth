@@ -22,7 +22,7 @@ python3 scripts/release-env.py release dev-test   # 同步→构建→preflight�
 - 线上无法在线解决的问题：记录报告 → 回滚 → 回到本地修复后再发布。
 - 同一发布根的发布备份/恢复、备份清理与手工恢复共用 `<root>/.release.lock`：`release-server-steps.sh` 在构建或改动数据前持锁，清理 helper 校验并继承该描述符；缺失或身份不符即拒绝。身份检查后直接 `flock` 继承描述符：共享描述符复用锁，空闲描述符先取得锁，其他进程持锁则 busy；借用方不得解锁。手工恢复必须在 `release-lock.py run` 下执行，详见 `docs/deployment.md` §7。删除前还拒绝快照树内的挂载点（含同设备 bind mount），无法读取挂载表时失败关闭。
 - 失败快照可能有零字节或缺失归档，只有在独立失败报告存在时才可清理；成功备份仍要求完整且非空的归档。删除资格不代表可作为恢复点。
-- 发布合同回归：`python3 scripts/tests/test_release_env.py`、`python3 scripts/tests/test_release_lock.py`、`python3 scripts/smoke/test-release-backup-retention.py`、`bash scripts/smoke/test-release-stack.sh`、`bash scripts/smoke/test-release-rollback.sh`。这些是本机 mock 合同测试，不代替真实部署或远端清理验收。
+- 发布合同回归：`python3 scripts/tests/test_release_env.py`、`python3 scripts/tests/test_release_lock.py`、`python3 scripts/smoke/test-release-backup-retention.py`、`bash scripts/smoke/test-release-stack.sh`、`bash scripts/smoke/test-release-rollback.sh`、`bash scripts/smoke/test-release-prepare.sh`（#733：缺省服务器命令序列基线 `fixtures/release-server-default-traces.txt`，`prod` 的 prepare/activate/finish/discard）。这些是本机 mock 合同测试，不代替真实部署或远端清理验收。
 
 ## 上游形态与真实开关（#219）
 

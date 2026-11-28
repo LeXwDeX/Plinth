@@ -799,6 +799,30 @@ class RetentionTests(unittest.TestCase):
                     self.run_single(tag, "discard")
                 self.assert_unchanged(before)
 
+    def test_finish_tag_removes_the_running_release_backup_after_acceptance(self):
+        # #733: after acceptance the full pre-release snapshot goes; from then on prod only rolls forward.
+        old, _, old_path = self.release(0, kind="full")
+        current, _, current_path = self.release(1, kind="full")
+        result = self.run_single(current, "finish")
+        self.assertEqual([item["name"] for item in result["deleted"]], [f"release-{current}"])
+        self.assertFalse(current_path.exists())
+        self.assertTrue(old_path.exists())
+        self.assertEqual(self.live.read_text(), "live bytes\n")
+
+    def test_finish_tag_refuses_another_release_or_an_incomplete_backup(self):
+        old, _, _ = self.release(0, kind="full")
+        current, _, current_path = self.release(1, kind="full")
+        for tag, message in ((old, "only the running release"), ("abcdef0-20261023T130000Z", "only the running release")):
+            with self.subTest(tag=tag):
+                before = self.state()
+                with self.assertRaisesRegex(retention.RetentionError, message):
+                    self.run_single(tag, "finish")
+                self.assert_unchanged(before)
+        (current_path / "web-data.tar").unlink()
+        with self.assertRaisesRegex(retention.RetentionError, "missing its archives"):
+            self.run_single(current, "finish")
+        self.assertTrue(current_path.exists())
+
     def test_cli_names_exactly_one_of_keep_or_a_single_tag(self):
         failed, _, failed_path = self.release(0, kind="full", report=True, manifest=False)
         current, _, _ = self.release(1, kind="full")

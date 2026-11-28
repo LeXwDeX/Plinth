@@ -3185,7 +3185,7 @@ Texture 修订 `2026-10-21.187.2` 按独立端点的最高分辨率合同固定 
 
 - 内部环境以名称区分：`dev-test`（上述测试栈）与 `prod`（单版本，独立主机）。
 - 主机、根目录、端口和 Compose 名只存在于未纳入 Git 的 `deploy/local/environments.json`（模板 `deploy/environments.example.json`）。`scripts/release-env.py` 按名称解析目标并调用同一个 `release-go-testenv.sh`，不得复制服务器流程。
-- `prod` 沿用单容器拓扑和 `docker-compose.go-production.yml`，在本机构建同一 `runtime-with-migration-tools` 镜像；不使用额外的 Compose 文件或状态机。
+- `prod` 沿用单容器拓扑和 `docker-compose.go-production.yml`，不使用额外的 Compose 文件或状态机。现状（#733）：`prod` 不在本机构建，运行 `dev-test` 测过的那一份 `runtime-with-migration-tools` 镜像。`release-env.py prepare` 按三项身份（本地 image ID、`RootFS.Layers`、revision/version/发布串标签）核对冒烟报告、`dev-test` 与 `prod` 载入后的镜像，`docker save` 经本机 ssh 管道进 `prod` 的 `docker load`，源码解到 `<root>/app.next/`，服务器段 `RELEASE_PHASE=prepare` 预检并写单文件预准备记录，不停服；`activate` 出确认卡、凭 `--confirm-image` 在锁内做漂移检查后换入 `app.next` 并走原有的停服/备份/起新/健康/清单路径；`finish`（验收后）删除本次全量备份，之后只能前滚；`discard` 留证后清理。边界：服务器段仍是唯一的发布状态机，阶段只是它的分支；`releases/manifest.txt` 三字段不变；锁不跨 prepare 与 activate；缺省命令序列逐字节不变。验证范围只到离线契约测试（`scripts/smoke/test-release-prepare.sh` 等），跨主机 save/load 的 ID 稳定性、`app.next` 换入是否重建容器等未在真机验证。过渡期旧的「在本机构建并一步重启」入口须显式 `release prod --build-on-host`。
 - 实际部署与冒烟回执记在 #270。
 
 **参数化与脚本边界（#270、#249、#261）。**
