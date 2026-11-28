@@ -175,10 +175,16 @@ if (cd "$WORK/repo" && python3 "$SCRIPTS/release-env.py" release dev-test --revi
 fi
 echo "PASS env/dev-test-equals-plain-entry"
 
-# 1d. prod: accepted running revision is promoted with the stack layout.
+# 1d. prod: accepted running revision is promoted with the stack layout. Since #733 the old
+#     build-on-host path needs --build-on-host; without it nothing is contacted. With it the
+#     command sequence is the one recorded before the switch existed.
 note "$SECOND" "$TAG2" pass
 : >"$MOCK_TRACE"
-(cd "$WORK/repo" && python3 "$SCRIPTS/release-env.py" release prod --acceptance-note 11) >"$WORK/prod.log"
+if (cd "$WORK/repo" && python3 "$SCRIPTS/release-env.py" release prod --acceptance-note 11) >"$WORK/prod.log" 2>&1; then
+  fail "prod built on its host without --build-on-host"
+fi
+[ ! -s "$MOCK_TRACE" ] && grep -q 'refused: .*--build-on-host' "$WORK/prod.log" || fail "prod without --build-on-host contacted a host"
+(cd "$WORK/repo" && python3 "$SCRIPTS/release-env.py" release prod --build-on-host --acceptance-note 11) >"$WORK/prod.log"
 PROMOTED_VERSION=$(git -C "$WORK/repo" describe --tags --always "$SECOND")
 cat >"$WORK/expected" <<EOF
 ssh $DEFAULT_HOST docker inspect -f '{{index .Config.Labels "org.opencontainers.image.revision"}}' dev_project-art-ai-go-1
@@ -204,7 +210,7 @@ note "$FIRST" "${FIRST:0:7}-20261018T000000Z" pass
 export MOCK_MANIFEST="${FIRST:0:7}-20261018T000000Z $FIRST 2026-10-18T00:00:00Z
 $TAG2 $SECOND 2026-10-19T00:00:00Z"
 : >"$MOCK_TRACE"
-(cd "$WORK/repo" && python3 "$SCRIPTS/release-env.py" release prod --revision "$FIRST" --acceptance-note 12) >/dev/null
+(cd "$WORK/repo" && python3 "$SCRIPTS/release-env.py" release prod --build-on-host --revision "$FIRST" --acceptance-note 12) >/dev/null
 grep -q "$(git -C "$WORK/repo" archive "$FIRST" | shasum -a 256 | cut -d' ' -f1)" "$MOCK_TRACE" || fail "named revision not archived"
 grep -q "'${FIRST:0:7}-20261020T010203Z' '$FIRST'" "$MOCK_TRACE" || fail "named revision tag/sha not passed"
 echo "PASS env/prod-named-earlier-revision"
@@ -213,7 +219,7 @@ echo "PASS env/prod-named-earlier-revision"
 refuse() { # $1=label, $2=expected refusal text, rest=release-env arguments
   local label=$1 expected=$2; shift 2
   : >"$MOCK_TRACE"
-  if (cd "$WORK/repo" && python3 "$SCRIPTS/release-env.py" release prod "$@") >"$WORK/refuse.log" 2>&1; then
+  if (cd "$WORK/repo" && python3 "$SCRIPTS/release-env.py" release prod --build-on-host "$@") >"$WORK/refuse.log" 2>&1; then
     fail "prod accepted: $label"
   fi
   ! grep -q prod.example.invalid "$MOCK_TRACE" || fail "prod contacted for: $label"
@@ -246,7 +252,7 @@ export MOCK_MANIFEST="$TAG2 $SECOND 2026-10-19T00:00:00Z"
 note "$SECOND" "$TAG2" pass
 export MOCK_SERVER_FAIL=1
 : >"$MOCK_TRACE"
-if (cd "$WORK/repo" && python3 "$SCRIPTS/release-env.py" release prod --acceptance-note 14) >/dev/null 2>&1; then
+if (cd "$WORK/repo" && python3 "$SCRIPTS/release-env.py" release prod --build-on-host --acceptance-note 14) >/dev/null 2>&1; then
   fail "prod reported success after a server failure"
 fi
 ! grep -q 'xargs -r rm' "$MOCK_TRACE" || fail "snapshots pruned after a failed release"

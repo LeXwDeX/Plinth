@@ -72,8 +72,15 @@ case "$ROOT" in
   *) echo "[server] remote_root must be an absolute path; nothing was changed" >&2; exit 1 ;;
 esac
 APP="$ROOT/app"
+# #733: the prod phases read the prepared source tree app.next; nothing else may be named.
+case "${RELEASE_APP_DIR:-}" in
+  "" | "$ROOT/app") ;;
+  "$ROOT/app.next") APP="$ROOT/app.next" ;;
+  *) echo "[server] RELEASE_APP_DIR may only be $ROOT/app or $ROOT/app.next; nothing was changed" >&2; exit 1 ;;
+esac
 RUNTIME_ENV="$ROOT/production/runtime.env"
-COMPOSE_FILE="$APP/docker-compose.go-production.yml"
+# Compose always reads the running tree: a prepared app.next only becomes app/ when it is activated.
+COMPOSE_FILE="$ROOT/app/docker-compose.go-production.yml"
 COMPOSE_PROJECT=${RELEASE_COMPOSE_PROJECT:-}
 SINGLE_STACK=${RELEASE_SINGLE_STACK:-0}
 PROTECT_PROJECTS=${RELEASE_PROTECT_PROJECTS:-}
@@ -150,12 +157,56 @@ if [ -n "$RELEASE_VERSION" ] && ! [[ "$RELEASE_VERSION" =~ ^[A-Za-z0-9][A-Za-z0-
   echo "[server] RELEASE_VERSION may only hold letters, digits, dot, underscore and hyphen; nothing was changed" >&2
   exit 1
 fi
+# #733: prod phases. prepare checks a loaded image and the unpacked app.next and writes the
+# prepared-release record, without building, stopping or replacing anything; discard drops a
+# prepared (or failed) release and keeps evidence. Empty keeps every existing branch.
+PHASE=${RELEASE_PHASE:-}
+IMAGE_ID=${RELEASE_IMAGE_ID:-}
+IMAGE_LAYERS_SHA=${RELEASE_IMAGE_LAYERS_SHA:-}
+PREPARE_NOTES=${RELEASE_PREPARE_NOTES:-}
+case "$PHASE" in
+  "")
+    if [ -n "$IMAGE_ID$IMAGE_LAYERS_SHA$PREPARE_NOTES" ] || [ "$APP" != "$ROOT/app" ]; then
+      echo "[server] RELEASE_IMAGE_*, RELEASE_PREPARE_NOTES and app.next only apply with RELEASE_PHASE; nothing was changed" >&2
+      exit 1
+    fi
+    ;;
+  prepare | discard)
+    if [ "$DATA_MODE" = ephemeral ] || [ -n "$UPSTREAM_SHAPE" ]; then
+      echo "[server] RELEASE_PHASE cannot be combined with ephemeral data or a fake upstream shape; nothing was changed" >&2
+      exit 1
+    fi
+    if ! [[ "$TAG" =~ ^[0-9a-f]{7,40}-[0-9]{8}T[0-9]{6}Z$ ]] || ! [[ "$SHA" =~ ^[0-9a-f]{40}$ ]] || [ "${SHA#"${TAG%%-*}"}" = "$SHA" ]; then
+      echo "[server] RELEASE_PHASE needs a test image tag and the full revision it names; nothing was changed" >&2
+      exit 1
+    fi
+    if ! [[ "$PREPARE_NOTES" =~ ^([a-z0-9][a-z0-9-]{0,63}(,[a-z0-9][a-z0-9-]{0,63})*)?$ ]]; then
+      echo "[server] RELEASE_PREPARE_NOTES must be comma-separated words; nothing was changed" >&2
+      exit 1
+    fi
+    ;;
+  *)
+    echo "[server] RELEASE_PHASE must be empty, prepare or discard; nothing was changed" >&2
+    exit 1
+    ;;
+esac
+if [ "$PHASE" = prepare ]; then
+  if ! [[ "$IMAGE_ID" =~ ^sha256:[0-9a-f]{64}$ ]] || ! [[ "$IMAGE_LAYERS_SHA" =~ ^sha256:[0-9a-f]{64}$ ]] ||
+    [ -z "$RELEASE_VERSION" ] || [ "$APP" != "$ROOT/app.next" ]; then
+    echo "[server] RELEASE_PHASE=$PHASE needs RELEASE_IMAGE_ID, RELEASE_IMAGE_LAYERS_SHA, RELEASE_VERSION and RELEASE_APP_DIR=$ROOT/app.next; nothing was changed" >&2
+    exit 1
+  fi
+elif [ "$PHASE" = discard ] && [ "$APP" != "$ROOT/app" ]; then
+  echo "[server] RELEASE_PHASE=discard runs from $ROOT/app; nothing was changed" >&2
+  exit 1
+fi
 COMPOSE_SERVICE=art-ai-go
 CONTAINER="${COMPOSE_PROJECT}-${COMPOSE_SERVICE}-1"
 FAKE_SERVICE=fake-upstream
 FAKE_CONTAINER="${COMPOSE_PROJECT}-${FAKE_SERVICE}-1"
 FAKE_IMAGE_REPOSITORY=art-ai-go-fake-upstream
 MANIFEST="$ROOT/releases/manifest.txt"
+PREPARED="$ROOT/releases/prepared.env"
 REPORT_DIR="$ROOT/production/reports/release-failures"
 BACKUP_DIR="$ROOT/backups"
 
@@ -177,6 +228,92 @@ if [ -n "${RELEASE_LOCK_FD:-}" ] || [ -n "${RELEASE_LOCK_ROOT:-}" ]; then
 else
   SELF=$(cd "$(dirname "$0")" && pwd)/$(basename "$0")
   exec python3 "$RELEASE_LOCK_HELPER" run --root "$ROOT" -- bash "$SELF" "$@"
+fi
+
+# #733: the phases check content, not time, and only under the lock taken above. The identity of
+# an image is its local ID, the digest of its RootFS.Layers lines (each ending in a newline) and its
+# revision / version (tag) / release labels; release-promotion.py computes the same digest.
+phase_refuse() {
+  echo "[server] $PHASE refused: $1; nothing was changed" >&2
+  exit 1
+}
+image_identity() { # $1=image; prints "<id> <layers digest> <revision> <version> <release>"
+  local inspected
+  inspected=$(docker image inspect "$1" 2>/dev/null) || return 1
+  printf '%s' "$inspected" | python3 -c '
+import hashlib, json, sys
+row = json.load(sys.stdin)[0]
+labels = (row.get("Config") or {}).get("Labels") or {}
+layers = row["RootFS"]["Layers"]
+print(row["Id"], "sha256:" + hashlib.sha256("".join(layer + "\n" for layer in layers).encode()).hexdigest(),
+      *(labels.get(key) or "-" for key in ("org.opencontainers.image.revision", "org.opencontainers.image.version",
+                                            "io.github.lexwdex.plinth.release")))'
+}
+running_tag() {
+  docker inspect -f '{{.Config.Image}}' "$CONTAINER" 2>/dev/null | sed 's|^art-ai-go-production:||'
+}
+check_phase_image() {
+  local identity id layers revision version release
+  identity=$(image_identity "art-ai-go-production:$TAG") || phase_refuse "image art-ai-go-production:$TAG is not on this host"
+  read -r id layers revision version release <<<"$identity"
+  [ "$id" = "$IMAGE_ID" ] || phase_refuse "the image ID of $TAG is $id, not $IMAGE_ID"
+  [ "$layers" = "$IMAGE_LAYERS_SHA" ] || phase_refuse "the layer list of $TAG differs from the tested image"
+  [ "$revision" = "$SHA" ] && [ "$version" = "$TAG" ] && [ "$release" = "$RELEASE_VERSION" ] ||
+    phase_refuse "the image labels (revision $revision, version $version, release $release) do not match"
+}
+prepared_value() { # $1=key of the prepared-release record
+  sed -n "s/^$1=//p" "$PREPARED" | head -n 1
+}
+PHASE_RUNNING=""
+if [ -n "$PHASE" ]; then
+  PHASE_RUNNING=$(running_tag || true)
+  # Neither phase starts an empty stack: the bootstrap branch stays with the ordinary release.
+  [ -n "$PHASE_RUNNING" ] || phase_refuse "no running $CONTAINER (the bootstrap branch is not available here)"
+fi
+if [ "$PHASE" = prepare ]; then
+  [ "$PHASE_RUNNING" != "$TAG" ] || phase_refuse "$TAG already runs"
+  [ -f "$MANIFEST" ] && [ ! -L "$MANIFEST" ] || phase_refuse "there is no success manifest"
+  check_phase_image
+fi
+if [ "$PHASE" = discard ]; then
+  [ "$PHASE_RUNNING" != "$TAG" ] || phase_refuse "$TAG is the running release; roll forward instead of discarding it"
+  if [ -f "$MANIFEST" ] && grep -q "^$TAG " "$MANIFEST"; then
+    phase_refuse "$TAG is a successful release in the manifest"
+  fi
+  if [ -e "$PREPARED" ] || [ -L "$PREPARED" ]; then
+    [ -f "$PREPARED" ] && [ ! -L "$PREPARED" ] || phase_refuse "the prepared-release record is not a regular file"
+    [ "$(prepared_value tag)" = "$TAG" ] && [ "$(prepared_value revision)" = "$SHA" ] ||
+      phase_refuse "the prepared-release record names another release"
+  fi
+  # Evidence first: the record, the snapshot entries and the running release. The first line names the
+  # tag, so the retention helper counts the snapshot as finished.
+  mkdir -p "$REPORT_DIR"
+  {
+    echo "tag=$TAG sha=$SHA stage=discarded previous_image_tag=$PHASE_RUNNING"
+    echo "utc=$(date -u +%Y-%m-%dT%H:%M:%SZ)"
+    [ ! -f "$PREPARED" ] || sed 's/^/prepared./' "$PREPARED"
+    if [ -d "$BACKUP_DIR/release-$TAG" ]; then
+      echo "backup=$BACKUP_DIR/release-$TAG entries=$(ls -1 "$BACKUP_DIR/release-$TAG" | tr '\n' ',')"
+    fi
+  } >"$REPORT_DIR/$TAG-discarded.txt"
+  if [ -d "$BACKUP_DIR/release-$TAG" ]; then
+    # The snapshot of a failed activation; the helper of the newer tree knows --discard-tag.
+    BACKUP_HELPER="$ROOT/app/scripts/retain-release-backups.py"
+    [ ! -f "$ROOT/app.next/scripts/retain-release-backups.py" ] || BACKUP_HELPER="$ROOT/app.next/scripts/retain-release-backups.py"
+    python3 "$BACKUP_HELPER" --root "$ROOT" --project "$COMPOSE_PROJECT" --discard-tag "$TAG" --apply ||
+      phase_refuse "the snapshot $BACKUP_DIR/release-$TAG was not removed (evidence kept in $REPORT_DIR/$TAG-discarded.txt)"
+  fi
+  if [ -L "$ROOT/app.next" ]; then
+    phase_refuse "$ROOT/app.next is a symlink"
+  fi
+  rm -rf "$ROOT/app.next"
+  if docker image inspect "art-ai-go-production:$TAG" >/dev/null 2>&1 &&
+    ! docker rmi "art-ai-go-production:$TAG" >/dev/null; then
+    echo "[server] WARNING: image art-ai-go-production:$TAG was not removed" >&2
+  fi
+  rm -f "$PREPARED"
+  echo "[server] discarded $TAG; evidence $REPORT_DIR/$TAG-discarded.txt"
+  exit 0
 fi
 
 # 栈布局：调用方传入的 Compose 主机路径和绑定地址；所有 compose 调用与预检
@@ -530,6 +667,10 @@ elif ! release_capacity_check before-build; then
   exit 1
 fi
 
+if [ -n "$PHASE" ]; then
+  # #733: prod never builds; the phases use the image tested on dev-test, checked above.
+  echo "[server] no build: $PHASE uses the loaded image $TAG ($IMAGE_ID)"
+else
 echo "[server] build $TAG${RELEASE_VERSION:+ release=$RELEASE_VERSION}"
 # 构建的 --add-host、GOPROXY 与 NPM_REGISTRY 来自环境文件的 build 设置（#248、#249）；
 # 未设置时 npm 走公共 registry（#257）。
@@ -540,6 +681,7 @@ docker build ${BUILD_OPTIONS[@]+"${BUILD_OPTIONS[@]}"} \
   --build-arg GO_RELEASE_VERSION="$RELEASE_VERSION" \
   -f "$APP/Dockerfile.go-runtime" -t "art-ai-go-production:$TAG" \
   "$APP" 2>&1 | tail -1
+fi
 if [ -n "$UPSTREAM_SHAPE" ]; then
   echo "[server] build fake upstream $TAG"
   docker build ${BUILD_OPTIONS[@]+"${BUILD_OPTIONS[@]}"} \
@@ -557,6 +699,23 @@ read -r RUN_UID RUN_GID < <(docker run --rm --network none --entrypoint /bin/sh 
 case "$RUN_UID:$RUN_GID" in
   0:*|*[!0-9:]*|:*|*:) echo "[server] runtime user identity is unavailable; previous service was not stopped" >&2; exit 1 ;;
 esac
+LEGACY_MISSING=0
+if [ "$PHASE" = prepare ]; then
+  # #733: the running service still writes this directory. prepare only compares its owner; the
+  # chown, the write probe and the empty legacy directories belong to the activation.
+  LOG_OWNER=$(python3 -c 'import os, sys
+try:
+    info = os.stat(sys.argv[1])
+    print(f"{info.st_uid}:{info.st_gid}")
+except OSError:
+    print("missing")' "$LOG_DIR_HOST")
+  if [ "$LOG_OWNER" = "$RUN_UID:$RUN_GID" ]; then LOG_STATE=match; else LOG_STATE=mismatch; fi
+  echo "[server] log directory owner $LOG_OWNER, runtime user $RUN_UID:$RUN_GID ($LOG_STATE)"
+  for directory in "${GO_LEGACY_GENERATED_IMAGES_DIR:-}" "${GO_LEGACY_ASSET_CACHE_DIR:-}" \
+    "${GO_LEGACY_THUMBNAIL_CACHE_DIR:-}" "${GO_LEGACY_INPUT_ASSETS_DIR:-}"; do
+    if [ -n "$directory" ] && [ ! -d "$directory" ]; then LEGACY_MISSING=$((LEGACY_MISSING + 1)); fi
+  done
+else
 mkdir -p "$LOG_DIR_HOST"
 if [ "$(id -u)" = 0 ]; then
   chown "$RUN_UID:$RUN_GID" "$LOG_DIR_HOST"
@@ -580,6 +739,7 @@ for directory in "${GO_LEGACY_GENERATED_IMAGES_DIR:-}" "${GO_LEGACY_ASSET_CACHE_
     chmod 0750 "$directory"
   fi
 done
+fi
 
 # #206：本次启动写入的 DEBUG 标记必须出现在挂载的日志文件中，旧日志里的残留
 # 标记不算。每次启动前记录行数；文件在发布期间滚动时退化为检查末尾。
@@ -610,6 +770,33 @@ chmod 0711 "$PREFLIGHT_TMP"
 TMPDIR="$PREFLIGHT_TMP" GO_PROD_PROJECT="$COMPOSE_PROJECT" bash "$APP/scripts/cutover-go-production.sh" preflight \
   --env-file "$RUNTIME_ENV" \
   --image-tag "$TAG" --source-commit "$SHA" --no-build 2>&1 | tail -1
+
+if [ "$PHASE" = prepare ]; then
+  # #733: the record of this preparation, the only one kept. activate compares it with the host
+  # (content, not time) before it stops anything; release-env.py validates every value it reads back.
+  NOTES=$PREPARE_NOTES
+  [ "$LOG_STATE" = match ] || NOTES="${NOTES:+$NOTES,}log-owner-mismatch"
+  [ "$LEGACY_MISSING" = 0 ] || NOTES="${NOTES:+$NOTES,}legacy-dir-missing"
+  STAGED=$(mktemp "$PREPARED.XXXXXX")
+  {
+    echo "tag=$TAG"
+    echo "revision=$SHA"
+    echo "release=$RELEASE_VERSION"
+    echo "image_id=$IMAGE_ID"
+    echo "image_layers_sha=$IMAGE_LAYERS_SHA"
+    echo "previous_tag=$PHASE_RUNNING"
+    echo "manifest_lines=$(wc -l <"$MANIFEST" | tr -d ' ')"
+    echo "manifest_last=$(tail -n 1 "$MANIFEST")"
+    echo "log_owner=$LOG_STATE"
+    echo "legacy_missing=$LEGACY_MISSING"
+    echo "notes=$NOTES"
+    echo "prepared_at=$(date -u +%Y-%m-%dT%H:%M:%SZ)"
+  } >"$STAGED"
+  chmod 600 "$STAGED"
+  mv "$STAGED" "$PREPARED"
+  echo "[server] prepared $TAG (previous $PHASE_RUNNING); record $PREPARED; nothing was stopped or replaced"
+  exit 0
+fi
 
 bootstrap_failed() { # $1=failing stage; there is no previous version to restore
   compose "$TAG" stop "$COMPOSE_SERVICE" >/dev/null 2>&1 || true

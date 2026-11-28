@@ -75,8 +75,12 @@ FROM alpine:3.23 AS runtime-base
 
 ARG GO_IMAGE_TAG=local
 ARG GO_SOURCE_COMMIT=unknown
+# #733：发布串（与链接进二进制的 GO_RELEASE_VERSION 相同）作为镜像标签，prod 预准备据此核对
+# 测过的镜像就是要发布的版本；缺省为空，不改变镜像行为。version 标签仍是镜像 tag（预检读取它）。
+ARG GO_RELEASE_VERSION=
 LABEL org.opencontainers.image.version="${GO_IMAGE_TAG}" \
-      org.opencontainers.image.revision="${GO_SOURCE_COMMIT}"
+      org.opencontainers.image.revision="${GO_SOURCE_COMMIT}" \
+      io.github.lexwdex.plinth.release="${GO_RELEASE_VERSION}"
 
 RUN addgroup -S artai && adduser -S -G artai artai
 WORKDIR /app

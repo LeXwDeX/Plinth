@@ -15,6 +15,12 @@ deletions with a nonzero exit. A missing, partial or zero-byte archive is
 deletable only when an independent finished proof exists: a success manifest
 (which requires complete nonempty archives) or a failure report. Restore
 validity is a separate question; a failed snapshot is not a restore point.
+
+--discard-tag <T> (#733) removes exactly backups/release-<T> instead of keeping
+the newest --keep: a finished snapshot (failure or discard report) of a release
+that is neither running nor in the success manifest, i.e. a failed prod
+activation of a fixed tag. Every other snapshot is left as it is; the same
+lock, mount, identity and re-check rules apply.
 """
 import argparse
 import datetime
@@ -473,6 +479,63 @@ def build_plan(root, project, keep, rollback=None):
     }
 
 
+SINGLE_MODES = ("discard",)
+
+
+def build_single_plan(root, project, tag, mode):
+    """A plan that removes exactly backups/release-<tag> (#733), with the retention safety checks."""
+    if (not isinstance(root, str) or not root.startswith("/") or root.startswith("//")
+            or "\0" in root or ".." in Path(root).parts):
+        fail("root must be a normalized absolute directory")
+    root = os.path.normpath(root)
+    if root == "/":
+        fail("root must be a normalized absolute directory")
+    if mode not in SINGLE_MODES:
+        fail("unknown single-backup mode")
+    tag = release_tag(tag)
+    mounts = read_mount_points()
+    backups, backups_identity = check_root(root, mounts)
+    records, manifest_digest, manifest_identity = read_manifest(root)
+    current, revision = inspect_runtime(root, project)
+    if records[-1][0] != current or records[-1][1] != revision:
+        fail("running release does not match the success manifest")
+    successful = {record[0] for record in records}
+    if tag == current:
+        fail("the running release backup is not discarded")
+    if tag in successful:
+        fail("a successful release backup is not discarded")
+    name = f"release-{tag}"
+    with os.scandir(backups) as scanned:
+        directory_entries = list(scanned)
+    target = None
+    preserved = []
+    for entry in directory_entries:
+        if entry.is_symlink():
+            fail("backups contains a symlink")
+        if entry.name == name:
+            target = entry
+        else:
+            preserved.append({"name": entry.name, "reason": "not the named release backup"})
+    if target is None:
+        fail("the named release backup is missing")
+    info = target.stat(follow_symlinks=False)
+    if not stat.S_ISDIR(info.st_mode) or info.st_dev != backups_identity[0]:
+        fail("release backup is not a directory on the backups filesystem")
+    snapshot, _, complete = inspect_snapshot(Path(target.path), backups_identity[0], mounts)
+    if tag not in reports(root, {tag}):
+        fail("release backup is not finalized; cleanup refused")
+    item = {"name": name, "tag": tag, "bytes": sum(value[1] for value in snapshot.values()),
+            "entries": snapshot, "complete": complete, "identity": (info.st_dev, info.st_ino),
+            "reason": f"{mode}ed release"}
+    public = {key: item[key] for key in ("name", "tag", "bytes", "reason")}
+    return {
+        "mode": "dry-run", "root": root, "project": project, "current": current, "revision": revision,
+        "keep": 0, "manifest": {"digest": manifest_digest, "identity": manifest_identity},
+        "backups_identity": backups_identity, "candidates": [public], "kept": [], "would_delete": [public],
+        "deleted": [], "preserved": preserved, "pending": [item], "current_entry": None,
+    }
+
+
 def unlink_checked(fd, name, expected, path, mounts):
     check_mount(path, mounts)
     kind, size, device, inode = expected
@@ -624,7 +687,8 @@ def _execute(plan):
             match = re.fullmatch(r"release-(.+)", name)
             if match and TAG_RE.fullmatch(match.group(1)) and name not in planned:
                 fail("new release backup appeared before deletion")
-        verify_current(fd, plan["current_entry"])
+        if plan["current_entry"] is not None:
+            verify_current(fd, plan["current_entry"])
         try:
             for item in plan["pending"]:
                 check_backups_path(backups, backups_identity)
@@ -686,19 +750,30 @@ def run(root, project, keep, apply=False, rollback=None):
         return _execute(plan) if apply else plan
 
 
+def run_single(root, project, tag, mode, apply=False):
+    with LOCK.hold(root):
+        plan = build_single_plan(root, project, tag, mode)
+        return _execute(plan) if apply else plan
+
+
 def main(argv=None):
     parser = argparse.ArgumentParser(description="Retain the newest Plinth release backups; dry-run by default.")
     parser.add_argument("--root", required=True)
     parser.add_argument("--project", required=True)
     parser.add_argument("--rollback-image")
-    parser.add_argument("--keep", type=int, required=True)
+    target = parser.add_mutually_exclusive_group(required=True)
+    target.add_argument("--keep", type=int)
+    target.add_argument("--discard-tag", help="remove only backups/release-<tag> of a failed, finished release (#733)")
     mode = parser.add_mutually_exclusive_group()
     mode.add_argument("--apply", action="store_true")
     mode.add_argument("--dry-run", action="store_true")
     args = parser.parse_args(argv)
     try:
-        result = run(args.root, args.project, args.keep, apply=args.apply,
-                     rollback=args.rollback_image)
+        if args.keep is None:
+            result = run_single(args.root, args.project, args.discard_tag, "discard", apply=args.apply)
+        else:
+            result = run(args.root, args.project, args.keep, apply=args.apply,
+                         rollback=args.rollback_image)
     except (RetentionError, OSError) as error:
         print(f"retain-release-backups: {error}", file=sys.stderr)
         return 1

@@ -28,6 +28,8 @@
 #   RELEASE_KEEP_SOURCE_SNAPSHOTS  成功后只保留最新 N 份 app.prev-*（缺省全保留）
 #   RELEASE_SOURCE_TRANSFER        scp = 先在本地生成源码 tar，scp 到 <根>/releases/ 后解包并删除
 #                                  （缺省经 ssh 管道直接解包）
+#   RELEASE_TAG                    沿用的镜像 tag（#733，prod 的 prepare/activate/finish/discard 用 dev-test
+#                                  测过的 tag，须指向同一 revision）；缺省按 revision 与当前时间生成
 set -euo pipefail
 
 HOST=${RELEASE_HOST:?RELEASE_HOST is required; release with scripts/release-env.py release <environment>}
@@ -61,7 +63,16 @@ esac
 
 git fetch -q origin
 SHA=$(git rev-parse "$REF^{commit}")
+if [ -n "${RELEASE_TAG:-}" ]; then
+  # #733: prod's prepare/activate keep the tag dev-test tested; it must name the same revision.
+  if ! [[ "$RELEASE_TAG" =~ ^[0-9a-f]{7,40}-[0-9]{8}T[0-9]{6}Z$ ]] || [ "${SHA#"${RELEASE_TAG%%-*}"}" = "$SHA" ]; then
+    echo "[release] RELEASE_TAG $RELEASE_TAG does not name revision $SHA" >&2
+    exit 1
+  fi
+  TAG=$RELEASE_TAG
+else
 TAG="$(git rev-parse --short=7 "$SHA")-$(date -u +%Y%m%dT%H%M%SZ)"
+fi
 if [ "$REF" = origin/main ]; then
   echo "[release] main=$SHA tag=$TAG"
 else
