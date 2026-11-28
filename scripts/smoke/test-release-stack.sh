@@ -95,7 +95,7 @@ cat >"$WORK/expected-default" <<EOF
 ssh $DEFAULT_HOST mv $DEFAULT_ROOT/app $DEFAULT_ROOT/app.prev-\$(date -u +%Y%m%dT%H%M%SZ) 2>/dev/null || true; mkdir -p $DEFAULT_ROOT/app
 ssh $DEFAULT_HOST tar -x -C $DEFAULT_ROOT/app
 $ARCHIVE_SHA
-ssh $DEFAULT_HOST mkdir -p $DEFAULT_ROOT/tmp && chmod 0711 $DEFAULT_ROOT/tmp
+ssh $DEFAULT_HOST mkdir -p $DEFAULT_ROOT/tmp && chmod 0711 $DEFAULT_ROOT/tmp && find $DEFAULT_ROOT/tmp -maxdepth 1 -type f '(' -name 'art-ai-release-steps.*' -o -name 'art-ai-retain-images.*' ')' -mtime +0 -delete
 scp -q $SCRIPTS/release-server-steps.sh $DEFAULT_HOST:$DEFAULT_ROOT/tmp/art-ai-release-steps.$SHORT-20261020T010203Z.PID.sh
 scp -q $SCRIPTS/retain-art-ai-images.py $DEFAULT_HOST:$DEFAULT_ROOT/tmp/art-ai-retain-images.$SHORT-20261020T010203Z.PID.py
 ssh $DEFAULT_HOST RETENTION_SCRIPT=$DEFAULT_ROOT/tmp/art-ai-retain-images.$SHORT-20261020T010203Z.PID.py bash $DEFAULT_ROOT/tmp/art-ai-release-steps.$SHORT-20261020T010203Z.PID.sh '$SHORT-20261020T010203Z' '$SECOND' '$DEFAULT_ROOT'; status=\$?; rm -f $DEFAULT_ROOT/tmp/art-ai-release-steps.$SHORT-20261020T010203Z.PID.sh $DEFAULT_ROOT/tmp/art-ai-retain-images.$SHORT-20261020T010203Z.PID.py; exit \$status
@@ -197,7 +197,7 @@ ssh root@prod.example.invalid test -f /srv/prod/releases/prepared.env
 ssh root@prod.example.invalid mv /srv/prod/app /srv/prod/app.prev-\$(date -u +%Y%m%dT%H%M%SZ) 2>/dev/null || true; mkdir -p /srv/prod/app /srv/prod/releases
 scp -q archive:$ARCHIVE_SHA root@prod.example.invalid:/srv/prod/releases/source-$SHORT-20261020T010203Z.tar
 ssh root@prod.example.invalid tar -x -C /srv/prod/app -f /srv/prod/releases/source-$SHORT-20261020T010203Z.tar && rm -f /srv/prod/releases/source-$SHORT-20261020T010203Z.tar
-ssh root@prod.example.invalid mkdir -p /srv/prod/tmp && chmod 0711 /srv/prod/tmp
+ssh root@prod.example.invalid mkdir -p /srv/prod/tmp && chmod 0711 /srv/prod/tmp && find /srv/prod/tmp -maxdepth 1 -type f '(' -name 'art-ai-release-steps.*' -o -name 'art-ai-retain-images.*' ')' -mtime +0 -delete
 scp -q $SCRIPTS/release-server-steps.sh root@prod.example.invalid:/srv/prod/tmp/art-ai-release-steps.$SHORT-20261020T010203Z.PID.sh
 scp -q $SCRIPTS/retain-art-ai-images.py root@prod.example.invalid:/srv/prod/tmp/art-ai-retain-images.$SHORT-20261020T010203Z.PID.py
 ssh root@prod.example.invalid RELEASE_COMPOSE_PROJECT=prod-project RELEASE_SINGLE_STACK=1 RELEASE_IMAGE_KEEP=1 RELEASE_ALLOW_BOOTSTRAP=1 GO_WEB_BIND_IP=10.0.0.9 GO_WEB_HOST_PORT=13333 GO_PROD_DB_DIR=/srv/prod/production/data GO_LEGACY_INPUT_ASSETS_DIR=/srv/prod/production/legacy-assets RELEASE_EXTRA_COMPOSE_FILE=/srv/prod/production/compose.network.yml RELEASE_BUILD_NETWORK=host RELEASE_GOPROXY=https://proxy.example.invalid/go/ RELEASE_BUILD_ADD_HOSTS=npm.example.invalid:10.0.0.5,proxy.example.invalid:10.0.0.6 ART_AI_PROTECTED_PATHS=/srv/prod RELEASE_VERSION=$PROMOTED_VERSION RETENTION_SCRIPT=/srv/prod/tmp/art-ai-retain-images.$SHORT-20261020T010203Z.PID.py bash /srv/prod/tmp/art-ai-release-steps.$SHORT-20261020T010203Z.PID.sh '$SHORT-20261020T010203Z' '$SECOND' '/srv/prod'; status=\$?; rm -f /srv/prod/tmp/art-ai-release-steps.$SHORT-20261020T010203Z.PID.sh /srv/prod/tmp/art-ai-retain-images.$SHORT-20261020T010203Z.PID.py; exit \$status

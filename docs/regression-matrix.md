@@ -44,7 +44,7 @@
 | G7 | 发布前过发布门禁 | #707、#718 | unit | `python3 scripts/release-gate.py --base <上一个 tag> --head <候选> --phase promote` | 门禁 Agent 运行脚本并按 `docs/release-gate.md` 核对脚本判断不了的证据，结论 PASS | MANUAL | — | | 晋级 `formal-test` 前用 `--phase promote`，打 tag 前再用 `--phase tag` 跑一次；回执格式见 `docs/release-gate.md` |
 | G8 | dev-test fake 行的统一入口（选行、dry-run、逐行 PASS/FAIL 与失败汇总） | #718 | unit | `python3 -m unittest scripts.tests.test_run_fake_rows` | 单测通过 | OK | — | | 入口脚本 `scripts/regression/run-fake-rows.py`，不写回本表 |
 | G9 | 画风迁移真实验收脚本的离线判定（场景表、闸门拒绝、合成图为 RGB PNG、判定函数） | #723 | unit | `python3 -m unittest scripts.tests.test_style_transfer_live` | 单测通过 | OK | — | | 随 G1 的「scripts tests」运行 |
-| G10 | `prod` 预准备与确认后重启入口（prepare/activate/finish/discard：缺省命令序列不变、镜像身份三方核对、save/load 管道、记录摘要确认码与退出码 2、停服前的漂移检查（源码树、配置、回滚镜像）、停服后的日志目录 chown、经 activate 的回滚、finish 的健康与镜像核对、discard 按失败阶段拒绝与 --i-have-recovered） | #733 | unit | `bash scripts/smoke/test-release-prepare.sh` | 全部用例 PASS，末行 `release prepare contract passed` | OK | — | | 只有离线契约测试，真机验证待做；mock 证明不了跨主机 save/load 的 ID 稳定性与真实 load 行为 |
+| G10 | `prod` 预准备与确认后重启入口（prepare/activate/finish/discard：缺省命令序列不变、镜像身份三方核对、save/load 管道、记录摘要确认码与退出码 2、停服前的漂移检查（源码树、配置、回滚镜像）、停服后的日志目录 chown、经 activate 的回滚、finish 的健康与镜像核对、discard 按失败阶段、报告时间与容器状态拒绝及 --i-have-recovered、证据追加合并、prepare 标记与锁内重读运行 tag、不写字节码） | #733 | unit | `bash scripts/smoke/test-release-prepare.sh` | 全部用例 PASS，末行 `release prepare contract passed` | OK | — | | 只有离线契约测试，真机验证待做；mock 证明不了跨主机 save/load 的 ID 稳定性与真实 load 行为 |
 
 ### 发布后自动冒烟（dev-test fake 形态发布后 `release-env.py` 自动跑）
 

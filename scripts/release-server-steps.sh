@@ -169,10 +169,11 @@ IMAGE_LAYERS_SHA=${RELEASE_IMAGE_LAYERS_SHA:-}
 PREPARE_NOTES=${RELEASE_PREPARE_NOTES:-}
 PREPARED_SHA=${RELEASE_PREPARED_SHA:-}
 DISCARD_RECOVERED=${RELEASE_DISCARD_RECOVERED:-}
+PREPARE_PENDING=${RELEASE_PREPARE_PENDING:-}
 case "$PHASE" in
   "")
-    if [ -n "$IMAGE_ID$IMAGE_LAYERS_SHA$PREPARE_NOTES$PREPARED_SHA$DISCARD_RECOVERED" ] || [ "$APP" != "$ROOT/app" ]; then
-      echo "[server] RELEASE_IMAGE_*, RELEASE_PREPARE_NOTES, RELEASE_PREPARED_SHA, RELEASE_DISCARD_RECOVERED and app.next only apply with RELEASE_PHASE; nothing was changed" >&2
+    if [ -n "$IMAGE_ID$IMAGE_LAYERS_SHA$PREPARE_NOTES$PREPARED_SHA$DISCARD_RECOVERED$PREPARE_PENDING" ] || [ "$APP" != "$ROOT/app" ]; then
+      echo "[server] RELEASE_IMAGE_*, RELEASE_PREPARE_NOTES, RELEASE_PREPARED_SHA, RELEASE_DISCARD_RECOVERED, RELEASE_PREPARE_PENDING and app.next only apply with RELEASE_PHASE; nothing was changed" >&2
       exit 1
     fi
     ;;
@@ -219,6 +220,20 @@ if [ -n "$DISCARD_RECOVERED" ] && { [ "$DISCARD_RECOVERED" != 1 ] || [ "$PHASE" 
   echo "[server] RELEASE_DISCARD_RECOVERED=1 only applies to RELEASE_PHASE=discard; nothing was changed" >&2
   exit 1
 fi
+# M3: prepare names the marker its own unpack left (the local process ID).
+if [ "$PHASE" = prepare ]; then
+  if ! [[ "$PREPARE_PENDING" =~ ^[1-9][0-9]{0,9}$ ]]; then
+    echo "[server] RELEASE_PHASE=prepare needs RELEASE_PREPARE_PENDING, the process ID its unpack wrote; nothing was changed" >&2
+    exit 1
+  fi
+elif [ -n "$PREPARE_PENDING" ]; then
+  echo "[server] RELEASE_PREPARE_PENDING only applies to RELEASE_PHASE=prepare; nothing was changed" >&2
+  exit 1
+fi
+if [ -n "$PHASE" ]; then
+  # M2: no phase leaves bytecode in app.next or app/ (the tree digest covers every file).
+  export PYTHONDONTWRITEBYTECODE=1
+fi
 COMPOSE_SERVICE=art-ai-go
 CONTAINER="${COMPOSE_PROJECT}-${COMPOSE_SERVICE}-1"
 FAKE_SERVICE=fake-upstream
@@ -236,6 +251,10 @@ BACKUP_DIR="$ROOT/backups"
 # release-lock.py run must validate, otherwise refuse. A missing helper fails
 # closed instead of running without exclusion.
 RELEASE_LOCK_HELPER="$APP/scripts/release-lock.py"
+if [ "$PHASE" = activate ]; then
+  # L1: activate runs nothing from app.next before its digest is checked; the running tree locks.
+  RELEASE_LOCK_HELPER="$ROOT/app/scripts/release-lock.py"
+fi
 if [ ! -f "$RELEASE_LOCK_HELPER" ] || [ -L "$RELEASE_LOCK_HELPER" ]; then
   echo "[server] release lock helper is missing; nothing was changed" >&2
   exit 1
@@ -325,6 +344,10 @@ if [ -n "$PHASE" ]; then
   [ -n "$PHASE_RUNNING" ] || phase_refuse "no running $CONTAINER (the bootstrap branch is not available here)"
 fi
 if [ "$PHASE" = prepare ]; then
+  # M3: the marker of this run's unpack; a later prepare (another terminal) replaces it and app.next.
+  PENDING="$ROOT/releases/prepared.pending"
+  [ -f "$PENDING" ] && [ ! -L "$PENDING" ] && head -n 1 "$PENDING" | grep -q "^tag=$TAG pid=$PREPARE_PENDING utc=" ||
+    phase_refuse "$PENDING is not the marker of this prepare (a later prepare replaced app.next, or the unpack did not run); prepare again"
   [ "$PHASE_RUNNING" != "$TAG" ] || phase_refuse "$TAG already runs"
   [ -f "$MANIFEST" ] && [ ! -L "$MANIFEST" ] || phase_refuse "there is no success manifest"
   check_phase_image
@@ -344,6 +367,9 @@ if [ "$PHASE" = activate ]; then
   check_phase_image
   [ -d "$ROOT/app.next" ] && [ ! -L "$ROOT/app.next" ] && [ -f "$ROOT/app.next/docker-compose.go-production.yml" ] ||
     phase_refuse "$ROOT/app.next is missing or incomplete; prepare again"
+  # F1/L1: before any script in app.next runs (capacity, preflight helpers).
+  [ "$(tree_sha "$ROOT/app.next")" = "$(prepared_value app_tree_sha)" ] || phase_refuse "app.next changed since prepare; prepare again"
+  [ "$(file_sha "$RUNTIME_ENV")" = "$(prepared_value runtime_env_sha)" ] || phase_refuse "runtime.env changed since prepare; prepare again"
   # A fixed tag cannot take a second snapshot: an earlier activation of it left this one.
   if [ -e "$BACKUP_DIR/release-$TAG" ] || [ -L "$BACKUP_DIR/release-$TAG" ]; then
     phase_refuse "$BACKUP_DIR/release-$TAG exists from an earlier activation of $TAG: run release-env.py discard (it keeps evidence and removes that snapshot), prepare again, then activate"
@@ -365,16 +391,29 @@ if [ "$PHASE" = discard ]; then
     fi
   fi
   SNAPSHOT="$BACKUP_DIR/release-$TAG"
+  # M1: only reports of this preparation count: utc not before its prepared_at, or, once its record is gone
+  # (a later prepare dropped it), not before the snapshot's scope file, written when this activation began.
+  REPORTS_SINCE=""
+  if [ "$RECORD_OURS" = 1 ]; then
+    REPORTS_SINCE=$(prepared_value prepared_at)
+  elif [ -f "$SNAPSHOT/scope" ]; then
+    REPORTS_SINCE=$(python3 -c 'import os, sys, time
+print(time.strftime("%Y-%m-%dT%H:%M:%SZ", time.gmtime(int(os.stat(sys.argv[1]).st_mtime))))' "$SNAPSHOT/scope")
+  fi
   if [ -d "$SNAPSHOT" ] && [ "$DISCARD_RECOVERED" != 1 ]; then
+    [ "$(docker inspect -f '{{.State.Running}}' "$CONTAINER" 2>/dev/null || true)" = true ] ||
+      phase_refuse "$CONTAINER is not running: the previous release was not brought back, so $SNAPSHOT may be the only copy of its data; recover by hand (docs/deployment.md §7), then discard with --i-have-recovered"
     # F2: the snapshot of an activation goes only after its rollback ended healthy; otherwise it may be
     # the only copy of the data. --i-have-recovered (RELEASE_DISCARD_RECOVERED=1) follows a manual recovery.
     DISCARD_STAGES=""
     for report in "$REPORT_DIR/$TAG"-*.txt; do
       [ -f "$report" ] && [ ! -L "$report" ] || continue
+      report_utc=$(sed -n 's/^utc=//p' "$report" | head -n 1)
+      [ -n "$REPORTS_SINCE" ] && [ -n "$report_utc" ] && [[ ! "$report_utc" < "$REPORTS_SINCE" ]] || continue
       stage=$(head -n 1 "$report" | sed -n "s/^tag=$TAG sha=[0-9a-f]* stage=\([a-z0-9-]*\).*/\1/p")
       [ -z "$stage" ] || [ "$stage" = discarded ] || DISCARD_STAGES="$DISCARD_STAGES $stage"
     done
-    [ -n "$DISCARD_STAGES" ] || phase_refuse "no failure report names $TAG: the activation may have been interrupted (a broken ssh session, a killed process); check which release runs and whether it is healthy, recover by hand (docs/deployment.md §7), then discard with --i-have-recovered"
+    [ -n "$DISCARD_STAGES" ] || phase_refuse "no failure report of this preparation names $TAG: the activation may have been interrupted (a broken ssh session, a killed process); check which release runs and whether it is healthy, recover by hand (docs/deployment.md §7), then discard with --i-have-recovered"
     for stage in $DISCARD_STAGES; do
       case "$stage" in
         backup-restore-failed | rollback-start-failed | rollback-also-unhealthy | candidate-stop-failed)
@@ -408,8 +447,21 @@ if [ "$PHASE" = discard ]; then
       exit 1
     fi
   fi
+  # M1: appended, never overwritten; the failure reports of the tag move into it.
   mkdir -p "$REPORT_DIR"
-  printf '%s\n' "$EVIDENCE" >"$REPORT_DIR/$TAG-discarded.txt"
+  EVIDENCE_FILE="$REPORT_DIR/$TAG-discarded.txt"
+  {
+    printf '%s\n' "$EVIDENCE"
+    for report in "$REPORT_DIR/$TAG"-*.txt; do
+      [ -f "$report" ] && [ ! -L "$report" ] && [ "$report" != "$EVIDENCE_FILE" ] || continue
+      echo "merged_report=$(basename "$report")"
+      sed 's/^/  /' "$report"
+    done
+  } >>"$EVIDENCE_FILE"
+  for report in "$REPORT_DIR/$TAG"-*.txt; do
+    [ -f "$report" ] && [ ! -L "$report" ] && [ "$report" != "$EVIDENCE_FILE" ] || continue
+    rm -f "$report"
+  done
   if [ "$RECORD_OURS" = 1 ] || [ ! -e "$PREPARED" ]; then
     if [ -L "$ROOT/app.next" ]; then
       phase_refuse "$ROOT/app.next is a symlink"
@@ -683,6 +735,16 @@ fail_report() { # $1=阶段 $2=旧镜像标签
     echo "healthz=$(curl --connect-timeout 3 --max-time 5 -s -o /dev/null -w '%{http_code}' "$BASE/healthz" || true)"
     echo "readyz=$(curl --connect-timeout 3 --max-time 5 -s -o /dev/null -w '%{http_code}' "$BASE/readyz" || true)"
     [ "$DATA_MODE" = ephemeral ] || echo "backup=${BACKUP_DIR}/release-$TAG"
+    if [ "$PHASE" = activate ]; then
+      # L2: whether the log directory is back with its previous owner (activate chowns it after the stop).
+      echo "log_owner_before=${LOG_OWNER_BEFORE:-unknown}"
+      if [ "${LOG_OWNER_BEFORE:-}" = missing ] || [ "$(log_owner)" = "${LOG_OWNER_BEFORE:-}" ]; then
+        echo "log_owner_restored=1"
+      else
+        echo "log_owner_restored=0"
+        echo "log_owner_manual=as root, before the previous release starts: chown -R ${LOG_OWNER_BEFORE:-<previous uid:gid>} $LOG_DIR_HOST"
+      fi
+    fi
   } >"$REPORT_DIR/$TAG-$1.txt"
 }
 
@@ -973,6 +1035,7 @@ if [ "$PHASE" = prepare ]; then
   } >"$STAGED"
   chmod 600 "$STAGED"
   mv "$STAGED" "$PREPARED"
+  rm -f "$PENDING"
   echo "[server] prepared $TAG (previous $PHASE_RUNNING); record $PREPARED; nothing was stopped or replaced"
   exit 0
 fi
@@ -1081,8 +1144,6 @@ fi
 if [ "$PHASE" = activate ]; then
   # #733 F1/F5, still before the stop: the source tree and the configuration are the ones the card
   # approved, and the previous image is there to roll back to.
-  [ "$(tree_sha "$ROOT/app.next")" = "$(prepared_value app_tree_sha)" ] || phase_refuse "app.next changed since prepare; prepare again"
-  [ "$(file_sha "$RUNTIME_ENV")" = "$(prepared_value runtime_env_sha)" ] || phase_refuse "runtime.env changed since prepare; prepare again"
   [ "$(extra_compose_sha)" = "$(prepared_value extra_compose_sha)" ] ||
     phase_refuse "the extra Compose file changed since prepare; prepare again"
   ROLLBACK_ID=$(image_identity "art-ai-go-production:$OLD_TAG" | cut -d' ' -f1 || true)

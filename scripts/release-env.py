@@ -739,6 +739,12 @@ def phase_environment(document, name):
     return environment
 
 
+class PipeError(EnvironmentError_):
+    def __init__(self, message, sent, received):
+        super().__init__(message)
+        self.sent, self.received = sent, received
+
+
 def pipe(producer, consumer, label):
     """producer | consumer, streamed: nothing captured, no timeout, and both exit codes count (#733)."""
     try:
@@ -755,7 +761,7 @@ def pipe(producer, consumer, label):
         sender.stdout.close()
     received, sent = receiver.wait(), sender.wait()
     if sent or received:
-        raise EnvironmentError_(f"{label} failed (sender exit {sent}, receiver exit {received})")
+        raise PipeError(f"{label} failed (sender exit {sent}, receiver exit {received})", sent, received)
 
 
 def run_server_phase(environment, revision, tag, version, words, keep_snapshots=False):
@@ -795,18 +801,38 @@ def read_prepared(environment):
 UNRECOVERED_STAGES = ("backup-restore-failed", "rollback-start-failed", "rollback-also-unhealthy", "candidate-stop-failed")
 
 
-def failure_stages(environment, tag):
-    """The stages the failure reports of `tag` name (first lines only); empty when none can be read."""
+def failure_stages(environment, tag, since):
+    """The stages of the failure reports of `tag` written at or after `since` (M1: the same rule as discard)."""
     directory = f"{environment['root']}/production/reports/release-failures"
     try:
         text = run("ssh", environment["ssh"], f"cat {directory}/{tag}-*.txt 2>/dev/null || true")
     except EnvironmentError_:
         return []
-    found = re.findall(rf"^tag={re.escape(tag)} sha=[0-9a-f]+ stage=([a-z0-9-]+)", text, re.M)
-    return [stage for stage in found if stage != "discarded"]
+    stages, stage = [], None
+    for line in text.splitlines():
+        found = re.match(rf"tag={re.escape(tag)} sha=[0-9a-f]+ stage=([a-z0-9-]+)", line)
+        if found:
+            stage = found.group(1)
+        elif line.startswith("utc=") and stage:
+            if stage != "discarded" and line[4:] >= since:
+                stages.append(stage)
+            stage = None
+    return stages
 
 
-def failure_hint(name, tag, stages):
+def container_running(environment):
+    try:
+        state = run("ssh", environment["ssh"], f"docker inspect -f '{{{{.State.Running}}}}' {container(environment)}")
+    except EnvironmentError_:
+        return False
+    return state.strip() == "true"
+
+
+def failure_hint(name, tag, stages, running=True):
+    if not running:
+        return (f"{name} 的服务现在没有在运行：前一版没有恢复，本次快照 backups/release-{tag} 可能是数据的唯一副本，"
+                f"不要 discard。先人工恢复（docs/deployment.md §7），确认前一版健康后再 "
+                f"`release-env.py discard {name} --i-have-recovered`")
     unrecovered = [stage for stage in stages if stage in UNRECOVERED_STAGES]
     if unrecovered:
         return (f"前一版没有健康恢复（{unrecovered[0]}）：本次快照 backups/release-{tag} 可能是数据的唯一副本，不要 discard。"
@@ -911,11 +937,22 @@ def prepare(document, name, args):
     print(f"[release-env] {name}: prepare {reference} revision={revision} release={version} (previous {previous})")
     # The source goes under the running tree's lock into app.next; app/ stays as it is. The old record goes first in
     # the same lock (F1), so any approval of an earlier preparation is void from here on, even if this one fails.
-    guard = f"grep -qx {shlex.quote('tag=' + previous)} {record_path} 2>/dev/null && exit 3; " if previous else ""
-    unpack = (f"python3 {root}/app/scripts/release-lock.py run --root {root} -- sh -c "
-              + shlex.quote(f"{guard}rm -f {record_path} && rm -rf {root}/app.next && mkdir {root}/app.next "
-                            f"&& tar -x -C {root}/app.next"))
-    pipe(["git", "archive", revision], ["ssh", environment["ssh"], unpack], "source archive into app.next")
+    # L1: the running tag is read again under the lock; M3: the marker names this run (tag and process ID), and the
+    # server steps write the record only while the marker is still theirs (single operator; see docs/deployment.md §5).
+    pending = f"{root}/releases/prepared.pending"
+    marker = os.getpid()
+    script = (f"running=$(docker inspect -f '{{{{.Config.Image}}}}' {container(environment)} 2>/dev/null | "
+              f"sed 's|^{IMAGE}:||'); [ -n \"$running\" ] && grep -qx \"tag=$running\" {record_path} 2>/dev/null && exit 3; "
+              f"rm -f {record_path} && printf 'tag=%s pid=%s utc=%s\\n' {tag} {marker} \"$(date -u +%Y-%m-%dT%H:%M:%SZ)\" "
+              f">{pending} && rm -rf {root}/app.next && mkdir {root}/app.next && tar -x -C {root}/app.next")
+    unpack = f"python3 {root}/app/scripts/release-lock.py run --root {root} -- sh -c " + shlex.quote(script)
+    try:
+        pipe(["git", "archive", revision], ["ssh", environment["ssh"], unpack], "source archive into app.next")
+    except PipeError as error:
+        if error.received == 3:
+            raise EnvironmentError_(f"{name} 正在运行的版本已 activate 但尚未 finish：请先 finish（验收后 "
+                                    f"`release-env.py finish {name}`），再 prepare 下一版；没有改动任何东西") from None
+        raise
     if existing:
         print(f"[release-env] {name}: {reference} is already loaded and identical; not transferred again")
     else:
@@ -934,7 +971,7 @@ def prepare(document, name, args):
         raise EnvironmentError_(f"{name} {reference} after loading is not the tested image (ID, layers or labels differ); "
                                 f"run `release-env.py discard {name} --tag {tag} --revision {revision}`")
     words = ["RELEASE_PHASE=prepare", f"RELEASE_APP_DIR={root}/app.next", f"RELEASE_IMAGE_ID={loaded['id']}",
-             f"RELEASE_IMAGE_LAYERS_SHA={loaded['layers_sha']}"]
+             f"RELEASE_IMAGE_LAYERS_SHA={loaded['layers_sha']}", f"RELEASE_PREPARE_PENDING={marker}"]
     if notes:
         words.append(f"RELEASE_PREPARE_NOTES={','.join(notes)}")
     code = run_server_phase(environment, revision, tag, version, words)
@@ -972,7 +1009,8 @@ def activate(document, name, args):
              f"RELEASE_PREPARED_SHA={record['record_sha']}"]
     code = run_server_phase(environment, record["revision"], record["tag"], record["release"], words, keep_snapshots=True)
     if code:
-        hint = failure_hint(name, record["tag"], failure_stages(environment, record["tag"]))
+        hint = failure_hint(name, record["tag"], failure_stages(environment, record["tag"], record["prepared_at"]),
+                            container_running(environment))
         print(f"[release-env] {name}: activation failed (exit {code}); see the server output. {hint}", file=sys.stderr)
         return code
     code = ensure_agent_account(document, name)

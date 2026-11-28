@@ -1,52 +1,89 @@
 == shared
 result=0
+python3 ROOT/app/scripts/release-lock.py run --root ROOT -- bash SCRIPTS/release-server-steps.sh candidate abcdef0123456789abcdef0123456789abcdef01 ROOT
+python3 ROOT/app/scripts/release-lock.py validate --root ROOT
+python3 ROOT/app/scripts/release-capacity.py ROOT dev_project-art-ai-go-1 before-build ROOT/backups/release-candidate
 capacity dev_project-art-ai-go-1 before-build
 build build --target runtime-with-migration-tools --build-arg GO_IMAGE_TAG=candidate --build-arg GO_SOURCE_COMMIT=abcdef0123456789abcdef0123456789abcdef01 --build-arg GO_RELEASE_VERSION= -f ROOT/app/Dockerfile.go-runtime -t art-ai-go-production:candidate ROOT/app
+run id-u art-ai-go-production:candidate
+chmod 0750 ROOT/production/logs
 run write-check
+chmod 0711 ROOT/tmp
 preflight preflight --env-file ROOT/production/runtime.env --image-tag candidate --source-commit abcdef0123456789abcdef0123456789abcdef01 --no-build
+inspect inspect -f {{.Config.Image}} dev_project-art-ai-go-1
+python3 ROOT/app/scripts/release-capacity.py ROOT dev_project-art-ai-go-1 before-stop ROOT/backups/release-candidate
 capacity dev_project-art-ai-go-1 before-stop
 compose compose --env-file ROOT/production/runtime.env -p dev_project -f ROOT/app/docker-compose.go-production.yml stop art-ai-go | bind= db=ROOT/production/data
+python3 ROOT/app/scripts/release-capacity.py ROOT dev_project-art-ai-go-1 before-backup ROOT/backups/release-candidate
 capacity dev_project-art-ai-go-1 before-backup
 tar -C ROOT/production -cf ROOT/backups/release-candidate/data.tar data
 tar -C ROOT/production -cf ROOT/backups/release-candidate/storage-go.tar storage-go
 tar -C ROOT/production -cf ROOT/backups/release-candidate/web-data.tar web-data
+python3 ROOT/app/scripts/release-capacity.py ROOT dev_project-art-ai-go-1 before-up ROOT/backups/release-candidate
 capacity dev_project-art-ai-go-1 before-up
 compose compose --env-file ROOT/production/runtime.env -p dev_project -f ROOT/app/docker-compose.go-production.yml up -d --no-deps art-ai-go | bind= db=ROOT/production/data
 curl http://127.0.0.1:13333/healthz
 curl http://127.0.0.1:13333/readyz
+mv ROOT/releases/manifest.txt.XXXXXX ROOT/releases/manifest.txt
+python3 ROOT/retention.py --apply --rollback-image art-ai-go-production:previous --root ROOT --project dev_project --protect-project other_project
 retention --apply --rollback-image art-ai-go-production:previous --root ROOT --project dev_project --protect-project other_project
 == stable
 result=0
+python3 ROOT/app/scripts/release-lock.py run --root ROOT -- bash SCRIPTS/release-server-steps.sh candidate abcdef0123456789abcdef0123456789abcdef01 ROOT
+python3 ROOT/app/scripts/release-lock.py validate --root ROOT
 ps ps -aq --filter label=com.docker.compose.project=prod-project
+python3 ROOT/app/scripts/release-capacity.py ROOT prod-project-art-ai-go-1 before-build ROOT/backups/release-candidate
 capacity prod-project-art-ai-go-1 before-build
 build build --network host --target runtime-with-migration-tools --build-arg GO_IMAGE_TAG=candidate --build-arg GO_SOURCE_COMMIT=abcdef0123456789abcdef0123456789abcdef01 --build-arg GO_RELEASE_VERSION=v1.9.6 -f ROOT/app/Dockerfile.go-runtime -t art-ai-go-production:candidate ROOT/app
+run id-u art-ai-go-production:candidate
+chmod 0750 ROOT/production/logs
 run write-check
+chmod 0750 ROOT/production/legacy-assets
+chmod 0711 ROOT/tmp
 preflight preflight --env-file ROOT/production/runtime.env --image-tag candidate --source-commit abcdef0123456789abcdef0123456789abcdef01 --no-build
+inspect inspect -f {{.Config.Image}} prod-project-art-ai-go-1
+python3 ROOT/app/scripts/release-capacity.py ROOT prod-project-art-ai-go-1 before-stop ROOT/backups/release-candidate
 capacity prod-project-art-ai-go-1 before-stop
 compose compose --env-file ROOT/production/runtime.env -p prod-project -f ROOT/app/docker-compose.go-production.yml -f ROOT/production/compose.network.yml stop art-ai-go | bind=127.0.0.9 db=ROOT/production/data
+python3 ROOT/app/scripts/release-capacity.py ROOT prod-project-art-ai-go-1 before-backup ROOT/backups/release-candidate
 capacity prod-project-art-ai-go-1 before-backup
 tar -C ROOT/production -cf ROOT/backups/release-candidate/data.tar data
 tar -C ROOT/production -cf ROOT/backups/release-candidate/storage-go.tar storage-go
 tar -C ROOT/production -cf ROOT/backups/release-candidate/web-data.tar web-data
+python3 ROOT/app/scripts/release-capacity.py ROOT prod-project-art-ai-go-1 before-up ROOT/backups/release-candidate
 capacity prod-project-art-ai-go-1 before-up
 compose compose --env-file ROOT/production/runtime.env -p prod-project -f ROOT/app/docker-compose.go-production.yml -f ROOT/production/compose.network.yml up -d --no-deps art-ai-go | bind=127.0.0.9 db=ROOT/production/data
 curl http://127.0.0.9:13333/healthz
 curl http://127.0.0.9:13333/readyz
+mv ROOT/releases/manifest.txt.XXXXXX ROOT/releases/manifest.txt
+mv ROOT/production/compose.env.XXXXXX ROOT/production/compose.env
+python3 ROOT/retention.py --apply --rollback-image art-ai-go-production:previous --root ROOT --project prod-project --keep 1
 retention --apply --rollback-image art-ai-go-production:previous --root ROOT --project prod-project --keep 1
+python3 ROOT/app/scripts/retain-release-backups.py --root ROOT --project prod-project --rollback-image art-ai-go-production:previous --keep 1 --apply
 backup-retention --root ROOT --project prod-project --rollback-image art-ai-go-production:previous --keep 1 --apply
 == rollback
 result=1
+python3 ROOT/app/scripts/release-lock.py run --root ROOT -- bash SCRIPTS/release-server-steps.sh candidate abcdef0123456789abcdef0123456789abcdef01 ROOT
+python3 ROOT/app/scripts/release-lock.py validate --root ROOT
 ps ps -aq --filter label=com.docker.compose.project=prod-project
+python3 ROOT/app/scripts/release-capacity.py ROOT prod-project-art-ai-go-1 before-build ROOT/backups/release-candidate
 capacity prod-project-art-ai-go-1 before-build
 build build --target runtime-with-migration-tools --build-arg GO_IMAGE_TAG=candidate --build-arg GO_SOURCE_COMMIT=abcdef0123456789abcdef0123456789abcdef01 --build-arg GO_RELEASE_VERSION= -f ROOT/app/Dockerfile.go-runtime -t art-ai-go-production:candidate ROOT/app
+run id-u art-ai-go-production:candidate
+chmod 0750 ROOT/production/logs
 run write-check
+chmod 0711 ROOT/tmp
 preflight preflight --env-file ROOT/production/runtime.env --image-tag candidate --source-commit abcdef0123456789abcdef0123456789abcdef01 --no-build
+inspect inspect -f {{.Config.Image}} prod-project-art-ai-go-1
+python3 ROOT/app/scripts/release-capacity.py ROOT prod-project-art-ai-go-1 before-stop ROOT/backups/release-candidate
 capacity prod-project-art-ai-go-1 before-stop
 compose compose --env-file ROOT/production/runtime.env -p prod-project -f ROOT/app/docker-compose.go-production.yml stop art-ai-go | bind= db=ROOT/production/data
+python3 ROOT/app/scripts/release-capacity.py ROOT prod-project-art-ai-go-1 before-backup ROOT/backups/release-candidate
 capacity prod-project-art-ai-go-1 before-backup
 tar -C ROOT/production -cf ROOT/backups/release-candidate/data.tar data
 tar -C ROOT/production -cf ROOT/backups/release-candidate/storage-go.tar storage-go
 tar -C ROOT/production -cf ROOT/backups/release-candidate/web-data.tar web-data
+python3 ROOT/app/scripts/release-capacity.py ROOT prod-project-art-ai-go-1 before-up ROOT/backups/release-candidate
 capacity prod-project-art-ai-go-1 before-up
 compose compose --env-file ROOT/production/runtime.env -p prod-project -f ROOT/app/docker-compose.go-production.yml up -d --no-deps art-ai-go | bind= db=ROOT/production/data
 curl http://127.0.0.1:13333/healthz
@@ -80,6 +117,7 @@ curl http://127.0.0.1:13333/healthz
 curl http://127.0.0.1:13333/healthz
 curl http://127.0.0.1:13333/healthz
 compose compose --env-file ROOT/production/runtime.env -p prod-project -f ROOT/app/docker-compose.go-production.yml stop art-ai-go | bind= db=ROOT/production/data
+python3 ROOT/app/scripts/release-capacity.py ROOT prod-project-art-ai-go-1 restore ROOT/backups/release-candidate
 capacity prod-project-art-ai-go-1 restore
 tar -tf ROOT/backups/release-candidate/data.tar
 tar -C ROOT/backups/release-candidate/restore -xf ROOT/backups/release-candidate/data.tar
@@ -87,8 +125,80 @@ tar -tf ROOT/backups/release-candidate/storage-go.tar
 tar -C ROOT/backups/release-candidate/restore -xf ROOT/backups/release-candidate/storage-go.tar
 tar -tf ROOT/backups/release-candidate/web-data.tar
 tar -C ROOT/backups/release-candidate/restore -xf ROOT/backups/release-candidate/web-data.tar
+mv ROOT/backups/release-candidate/restore/data ROOT/production/data
+mv ROOT/backups/release-candidate/restore/storage-go ROOT/production/storage-go
+mv ROOT/backups/release-candidate/restore/web-data ROOT/production/web-data
 compose compose --env-file ROOT/production/runtime.env -p prod-project -f ROOT/app/docker-compose.go-production.yml up -d --no-deps art-ai-go | bind= db=ROOT/production/data
 curl http://127.0.0.1:13333/healthz
 curl http://127.0.0.1:13333/readyz
 curl http://127.0.0.1:13333/healthz
 curl http://127.0.0.1:13333/readyz
+== restart
+result=1
+python3 ROOT/app/scripts/release-lock.py run --root ROOT -- bash SCRIPTS/release-server-steps.sh candidate abcdef0123456789abcdef0123456789abcdef01 ROOT
+python3 ROOT/app/scripts/release-lock.py validate --root ROOT
+ps ps -aq --filter label=com.docker.compose.project=prod-project
+python3 ROOT/app/scripts/release-capacity.py ROOT prod-project-art-ai-go-1 before-build ROOT/backups/release-candidate
+capacity prod-project-art-ai-go-1 before-build
+build build --target runtime-with-migration-tools --build-arg GO_IMAGE_TAG=candidate --build-arg GO_SOURCE_COMMIT=abcdef0123456789abcdef0123456789abcdef01 --build-arg GO_RELEASE_VERSION= -f ROOT/app/Dockerfile.go-runtime -t art-ai-go-production:candidate ROOT/app
+run id-u art-ai-go-production:candidate
+chmod 0750 ROOT/production/logs
+run write-check
+chmod 0711 ROOT/tmp
+preflight preflight --env-file ROOT/production/runtime.env --image-tag candidate --source-commit abcdef0123456789abcdef0123456789abcdef01 --no-build
+inspect inspect -f {{.Config.Image}} prod-project-art-ai-go-1
+python3 ROOT/app/scripts/release-capacity.py ROOT prod-project-art-ai-go-1 before-stop ROOT/backups/release-candidate
+capacity prod-project-art-ai-go-1 before-stop
+compose compose --env-file ROOT/production/runtime.env -p prod-project -f ROOT/app/docker-compose.go-production.yml stop art-ai-go | bind= db=ROOT/production/data
+compose compose --env-file ROOT/production/runtime.env -p prod-project -f ROOT/app/docker-compose.go-production.yml up -d --no-deps art-ai-go | bind= db=ROOT/production/data
+curl http://127.0.0.1:13333/healthz
+curl http://127.0.0.1:13333/readyz
+curl http://127.0.0.1:13333/healthz
+curl http://127.0.0.1:13333/readyz
+== ephemeral
+result=0
+python3 ROOT/app/scripts/release-lock.py run --root ROOT -- bash SCRIPTS/release-server-steps.sh candidate abcdef0123456789abcdef0123456789abcdef01 ROOT
+python3 ROOT/app/scripts/release-lock.py validate --root ROOT
+python3 ROOT/app/scripts/release-capacity.py ROOT - bootstrap ROOT/backups/release-candidate
+capacity - bootstrap
+build build --target runtime-with-migration-tools --build-arg GO_IMAGE_TAG=candidate --build-arg GO_SOURCE_COMMIT=abcdef0123456789abcdef0123456789abcdef01 --build-arg GO_RELEASE_VERSION= -f ROOT/app/Dockerfile.go-runtime -t art-ai-go-production:candidate ROOT/app
+run id-u art-ai-go-production:candidate
+chmod 0750 ROOT/production/logs
+run write-check
+chmod 0711 ROOT/tmp
+preflight preflight --env-file ROOT/production/runtime.env --image-tag candidate --source-commit abcdef0123456789abcdef0123456789abcdef01 --no-build
+inspect inspect -f {{.Config.Image}} dev_project-art-ai-go-1
+inspect inspect -f {{range .Mounts}}{{if eq .Type "volume"}}{{.Name}} {{.Destination}}{{"\n"}}{{end}}{{end}} dev_project-art-ai-go-1
+compose compose --env-file ROOT/production/runtime.env -p dev_project -f ROOT/app/docker-compose.go-production.yml -f ROOT/app/docker-compose.go-ephemeral.yml up -d --no-deps --renew-anon-volumes art-ai-go | bind= db=ROOT/production/data
+curl http://127.0.0.1:13333/healthz
+curl http://127.0.0.1:13333/readyz
+mv ROOT/releases/manifest.txt.XXXXXX ROOT/releases/manifest.txt
+python3 ROOT/retention.py --apply --rollback-image art-ai-go-production:previous --root ROOT --project dev_project --protect-project other_project
+retention --apply --rollback-image art-ai-go-production:previous --root ROOT --project dev_project --protect-project other_project
+ps ps -aq --filter label=com.docker.compose.project=dev_project --filter label=com.docker.compose.service=fake-upstream
+rm -f abc123
+images images --format {{.Repository}}:{{.Tag}} art-ai-go-fake-upstream
+== fake
+result=0
+python3 ROOT/app/scripts/release-lock.py run --root ROOT -- bash SCRIPTS/release-server-steps.sh candidate abcdef0123456789abcdef0123456789abcdef01 ROOT
+python3 ROOT/app/scripts/release-lock.py validate --root ROOT
+python3 ROOT/app/scripts/release-capacity.py ROOT - bootstrap ROOT/backups/release-candidate
+capacity - bootstrap
+build build --target runtime-with-migration-tools --build-arg GO_IMAGE_TAG=candidate --build-arg GO_SOURCE_COMMIT=abcdef0123456789abcdef0123456789abcdef01 --build-arg GO_RELEASE_VERSION= -f ROOT/app/Dockerfile.go-runtime -t art-ai-go-production:candidate ROOT/app
+build build --build-arg GO_IMAGE_TAG=candidate --build-arg GO_SOURCE_COMMIT=abcdef0123456789abcdef0123456789abcdef01 -f ROOT/app/Dockerfile.fake-upstream -t art-ai-go-fake-upstream:candidate ROOT/app
+run id-u art-ai-go-production:candidate
+chmod 0750 ROOT/production/logs
+run write-check
+chmod 0711 ROOT/tmp
+preflight preflight --env-file ROOT/production/runtime.env --image-tag candidate --source-commit abcdef0123456789abcdef0123456789abcdef01 --no-build
+inspect inspect -f {{.Config.Image}} dev_project-art-ai-go-1
+inspect inspect -f {{range .Mounts}}{{if eq .Type "volume"}}{{.Name}} {{.Destination}}{{"\n"}}{{end}}{{end}} dev_project-art-ai-go-1
+compose compose --env-file ROOT/production/runtime.env -p dev_project -f ROOT/app/docker-compose.go-production.yml -f ROOT/app/docker-compose.go-ephemeral.yml -f ROOT/app/docker-compose.go-fake-upstream.yml up -d --no-deps fake-upstream | bind= db=ROOT/production/data
+inspect-health dev_project-fake-upstream-1
+compose compose --env-file ROOT/production/runtime.env -p dev_project -f ROOT/app/docker-compose.go-production.yml -f ROOT/app/docker-compose.go-ephemeral.yml -f ROOT/app/docker-compose.go-fake-upstream.yml up -d --no-deps --renew-anon-volumes art-ai-go | bind= db=ROOT/production/data
+curl http://127.0.0.1:13333/healthz
+curl http://127.0.0.1:13333/readyz
+mv ROOT/releases/manifest.txt.XXXXXX ROOT/releases/manifest.txt
+python3 ROOT/retention.py --apply --rollback-image art-ai-go-production:previous --root ROOT --project dev_project --protect-project other_project
+retention --apply --rollback-image art-ai-go-production:previous --root ROOT --project dev_project --protect-project other_project
+images images --format {{.Repository}}:{{.Tag}} art-ai-go-fake-upstream
