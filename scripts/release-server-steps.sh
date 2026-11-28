@@ -243,6 +243,10 @@ MANIFEST="$ROOT/releases/manifest.txt"
 PREPARED="$ROOT/releases/prepared.env"
 CONFIG_COPY="$ROOT/backups/config-previous"
 REPORT_DIR="$ROOT/production/reports/release-failures"
+# Round 4 (#733): discard evidence is archived outside the <tag>-*.txt failure reports that the retention
+# helper reads with a 4096-byte limit, and keeps only the newest discards of each tag.
+EVIDENCE_DIR="$REPORT_DIR/discarded"
+DISCARD_EVIDENCE_KEEP=8
 BACKUP_DIR="$ROOT/backups"
 
 # One cooperative lock per release root: deployment backup/restore, release
@@ -337,11 +341,33 @@ try:
 except OSError:
     print("missing")' "$LOG_DIR_HOST"
 }
+archive_evidence() { # $1=tag: appends stdin to its archive, then drops the oldest discards beyond the limit
+  mkdir -p "$EVIDENCE_DIR"
+  cat >>"$EVIDENCE_DIR/$1.txt"
+  python3 -c 'import os, sys
+path, tag, keep = sys.argv[1], sys.argv[2], int(sys.argv[3])
+lines = open(path).read().splitlines(keepends=True)
+starts = [i for i, line in enumerate(lines) if line.startswith("tag=%s sha=" % tag) and " stage=discarded" in line]
+if len(starts) > keep:
+    with open(path + ".rotate", "w") as rotated:
+        rotated.writelines(lines[starts[-keep]:])
+    os.replace(path + ".rotate", path)' "$EVIDENCE_DIR/$1.txt" "$1" "$DISCARD_EVIDENCE_KEEP"
+}
 PHASE_RUNNING=""
 if [ -n "$PHASE" ]; then
   PHASE_RUNNING=$(running_tag || true)
   # Neither phase starts an empty stack: the bootstrap branch stays with the ordinary release.
   [ -n "$PHASE_RUNNING" ] || phase_refuse "no running $CONTAINER (the bootstrap branch is not available here)"
+  # Round 4: <tag>-discarded.txt, the evidence name of unreleased #733 builds, is a <tag>-*.txt report to
+  # the retention helper and may outgrow its limit: it moves into the archive before any helper runs.
+  for legacy in "$REPORT_DIR"/*-discarded.txt; do
+    [ -f "$legacy" ] && [ ! -L "$legacy" ] || continue
+    legacy_tag=$(basename "$legacy" -discarded.txt)
+    [[ "$legacy_tag" =~ ^[0-9a-f]{7,40}-[0-9]{8}T[0-9]{6}Z$ ]] &&
+      head -n 1 "$legacy" | grep -q "^tag=$legacy_tag sha=[0-9a-f]* stage=discarded" || continue
+    archive_evidence "$legacy_tag" <"$legacy"
+    rm -f "$legacy"
+  done
 fi
 if [ "$PHASE" = prepare ]; then
   # M3: the marker of this run's unpack; a later prepare (another terminal) replaces it and app.next.
@@ -447,19 +473,17 @@ print(time.strftime("%Y-%m-%dT%H:%M:%SZ", time.gmtime(int(os.stat(sys.argv[1]).s
       exit 1
     fi
   fi
-  # M1: appended, never overwritten; the failure reports of the tag move into it.
-  mkdir -p "$REPORT_DIR"
-  EVIDENCE_FILE="$REPORT_DIR/$TAG-discarded.txt"
+  # M1: appended, never overwritten; the failure reports of the tag move into the archive.
   {
     printf '%s\n' "$EVIDENCE"
     for report in "$REPORT_DIR/$TAG"-*.txt; do
-      [ -f "$report" ] && [ ! -L "$report" ] && [ "$report" != "$EVIDENCE_FILE" ] || continue
+      [ -f "$report" ] && [ ! -L "$report" ] || continue
       echo "merged_report=$(basename "$report")"
       sed 's/^/  /' "$report"
     done
-  } >>"$EVIDENCE_FILE"
+  } | archive_evidence "$TAG"
   for report in "$REPORT_DIR/$TAG"-*.txt; do
-    [ -f "$report" ] && [ ! -L "$report" ] && [ "$report" != "$EVIDENCE_FILE" ] || continue
+    [ -f "$report" ] && [ ! -L "$report" ] || continue
     rm -f "$report"
   done
   if [ "$RECORD_OURS" = 1 ] || [ ! -e "$PREPARED" ]; then
@@ -473,7 +497,7 @@ print(time.strftime("%Y-%m-%dT%H:%M:%SZ", time.gmtime(int(os.stat(sys.argv[1]).s
     echo "[server] WARNING: image art-ai-go-production:$TAG was not removed" >&2
   fi
   [ "$RECORD_OURS" != 1 ] || rm -f "$PREPARED"
-  echo "[server] discarded $TAG; evidence $REPORT_DIR/$TAG-discarded.txt"
+  echo "[server] discarded $TAG; evidence $EVIDENCE_DIR/$TAG.txt"
   exit 0
 fi
 
@@ -848,6 +872,11 @@ retain_fake_upstream() {
 }
 
 # Measurements fail closed. They are not a reservation against other services.
+# Round 4 (#733): the phases build nothing (the image is loaded). prepare measures its preflight sample
+# and the full backup, activate what its stop and full backup need; only a build needs the build headroom.
+CAPACITY_FIRST="before-build"
+[ "$PHASE" != prepare ] || CAPACITY_FIRST="before-prepare"
+[ "$PHASE" != activate ] || CAPACITY_FIRST="before-stop"
 if [ "$DATA_MODE" = ephemeral ]; then
   # The capacity helper expects the (empty) backups directory to exist.
   mkdir -p "$ROOT/production" "$BACKUP_DIR"
@@ -861,7 +890,7 @@ elif [ "$BOOTSTRAP" = 1 ]; then
     echo "[server] capacity check failed; nothing was started" >&2
     exit 1
   fi
-elif ! release_capacity_check before-build; then
+elif ! release_capacity_check "$CAPACITY_FIRST"; then
   echo "[server] capacity check failed; previous service was not stopped" >&2
   exit 1
 fi

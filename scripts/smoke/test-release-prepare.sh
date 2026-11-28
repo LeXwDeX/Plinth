@@ -7,6 +7,7 @@
 #
 #   bash scripts/smoke/test-release-prepare.sh            run every case
 #   RECORD_BASELINE=1 bash scripts/smoke/test-release-prepare.sh   print the default server traces
+#   RECORD_BASELINE=root bash scripts/smoke/test-release-prepare.sh   the same under a simulated root
 set -euo pipefail
 
 SCRIPTS=$(cd "$(dirname "$0")/.." && pwd)
@@ -114,10 +115,18 @@ state=$(cat "$S_STATE")
 if [ "$state" = stopped ] || { [ "${S_UNHEALTHY:-0}" = 1 ] && [ "$state" = "${S_CANDIDATE:-candidate}" ]; }; then printf 503; else printf 200; fi
 MOCK
 printf '#!/usr/bin/env bash\nexit 0\n' >"$SERVER/bin/sleep"
-# mv, chmod, chown and python3 are traced too (inline python by a checksum of its code), then run for real.
-for tool in mv chmod chown; do
+# mv, chmod and python3 are traced too (inline python by a checksum of its code), then run for real.
+for tool in mv chmod; do
   printf '#!/usr/bin/env bash\necho "%s $*" >>"$S_TRACE"\nexec %s "$@"\n' "$tool" "$(command -v "$tool")" >"$SERVER/bin/$tool"
 done
+# Round 4: `id -u` answers S_FAKE_UID (1000 unless a case simulates root with 0), so the traces do not
+# depend on who runs the test; chown only records (it runs in the root-only branches alone).
+cat >"$SERVER/bin/id" <<'MOCK'
+#!/usr/bin/env bash
+if [ "$#" = 1 ] && [ "$1" = -u ]; then echo "$S_FAKE_UID"; exit 0; fi
+exec /usr/bin/id "$@"
+MOCK
+printf '#!/usr/bin/env bash\necho "chown $*" >>"$S_TRACE"\n' >"$SERVER/bin/chown"
 cat >"$SERVER/bin/python3" <<'MOCK'
 #!/usr/bin/env bash
 line="python3"; previous=""
@@ -153,6 +162,17 @@ spec.loader.exec_module(importlib.util.module_from_spec(spec))
 open(os.environ["S_TRACE"], "a").write("backup-retention " + " ".join(sys.argv[1:]) + "\n")
 if os.environ.get("S_BACKUP_RETENTION_FAIL") == "1":
     raise SystemExit(1)
+# Round 4: --finish-tag and --discard-tag read every <tag>-*.txt report of the tag with the real
+# helper's reports() (4096-byte limit per report), as its apply step does.
+args = sys.argv[1:]
+for flag in ("--finish-tag", "--discard-tag"):
+    if flag in args:
+        real = importlib.util.spec_from_file_location("retain", os.environ["S_REAL_HELPER"])
+        helper = importlib.util.module_from_spec(real); real.loader.exec_module(helper)
+        try:
+            helper.reports(args[args.index("--root") + 1], {args[args.index(flag) + 1]})
+        except helper.RetentionError as error:
+            print("[retention] refused: %s" % error, file=sys.stderr); raise SystemExit(1)
 STUB
   cat >"$root/app/scripts/cutover-go-production.sh" <<'STUB'
 #!/usr/bin/env bash
@@ -185,6 +205,7 @@ normalized() { # $1=root: stable names for the root, the scripts and mktemp suff
   sed -E -e "s#$1#ROOT#g" -e "s#$SCRIPTS#SCRIPTS#g" -e 's/\.[A-Za-z0-9]{6}( |$)/.XXXXXX\1/g' "$S_TRACE"
 }
 export S_TRACE="$WORK/server-trace" S_STATE="$WORK/server-state" S_IMAGES="$SERVER/images" S_REAL_PYTHON
+export S_FAKE_UID=1000 S_REAL_HELPER="$SCRIPTS/retain-release-backups.py"
 S_REAL_PYTHON=$(command -v python3)
 SHARED=(RELEASE_COMPOSE_PROJECT=dev_project RELEASE_PROTECT_PROJECTS=other_project)
 STABLE=(RELEASE_COMPOSE_PROJECT=prod-project RELEASE_SINGLE_STACK=1 RELEASE_IMAGE_KEEP=1 RELEASE_ALLOW_BOOTSTRAP=1
@@ -196,37 +217,40 @@ baseline() { # $1=label; prints the normalized trace of one default scenario
   local root
   case "$1" in
     shared)
-      root=$(new_root "base-shared"); running previous
+      root=$(new_root "base$S_FAKE_UID-shared"); running previous
       run_steps "$root" candidate S_CONTAINERS=1 "${SHARED[@]}" ;;
     stable)
-      root=$(new_root "base-stable"); running previous
+      root=$(new_root "base$S_FAKE_UID-stable"); running previous
       printf 'services: {}\n' >"$root/production/compose.network.yml"
       run_steps "$root" candidate S_CONTAINERS=1 "${STABLE[@]}" GO_WEB_BIND_IP=127.0.0.9 \
         "GO_PROD_DB_DIR=$root/production/data" "GO_LEGACY_INPUT_ASSETS_DIR=$root/production/legacy-assets" \
         "RELEASE_EXTRA_COMPOSE_FILE=$root/production/compose.network.yml" RELEASE_BUILD_NETWORK=host RELEASE_VERSION=v1.9.6 ;;
     rollback)
-      root=$(new_root "base-rollback"); running previous
+      root=$(new_root "base$S_FAKE_UID-rollback"); running previous
       run_steps "$root" candidate S_CONTAINERS=1 S_UNHEALTHY=1 "${STABLE[@]}" ;;
     restart)
-      root=$(new_root "base-restart"); running previous
+      root=$(new_root "base$S_FAKE_UID-restart"); running previous
       run_steps "$root" candidate S_CONTAINERS=1 S_STOP_FAIL=1 "${STABLE[@]}" ;;
     ephemeral)
-      root=$(new_root "base-ephemeral"); running previous; touch "$root/app/docker-compose.go-ephemeral.yml"
+      root=$(new_root "base$S_FAKE_UID-ephemeral"); running previous; touch "$root/app/docker-compose.go-ephemeral.yml"
       run_steps "$root" candidate S_CONTAINERS=1 "${SHARED[@]}" RELEASE_DATA_MODE=ephemeral ;;
     fake)
-      root=$(new_root "base-fake"); running previous
+      root=$(new_root "base$S_FAKE_UID-fake"); running previous
       touch "$root/app/docker-compose.go-ephemeral.yml" "$root/app/docker-compose.go-fake-upstream.yml" "$root/app/Dockerfile.fake-upstream"
       run_steps "$root" candidate S_CONTAINERS=1 "${SHARED[@]}" RELEASE_DATA_MODE=ephemeral RELEASE_UPSTREAM_SHAPE=fake ;;
   esac
   echo "result=$RESULT"
   normalized "$root"
 }
-if [ "${RECORD_BASELINE:-0}" = 1 ]; then
-  for label in shared stable rollback restart ephemeral fake; do echo "== $label"; baseline "$label"; done
-  exit 0
-fi
-for label in shared stable rollback restart ephemeral fake; do echo "== $label"; baseline "$label"; done >"$WORK/baseline.txt"
+baselines() { for label in shared stable rollback restart ephemeral fake; do echo "== $label"; baseline "$label"; done; }
+if [ "${RECORD_BASELINE:-0}" = 1 ]; then baselines; exit 0; fi
+if [ "${RECORD_BASELINE:-0}" = root ]; then S_FAKE_UID=0 baselines; exit 0; fi
+baselines >"$WORK/baseline.txt"
 diff -u "$SCRIPTS/smoke/fixtures/release-server-default-traces.txt" "$WORK/baseline.txt" || fail "default server sequences changed"
+# Round 4: the root-only branches (the chown of the log and legacy directories), recorded the same way.
+S_FAKE_UID=0 baselines >"$WORK/baseline-root.txt"
+diff -u "$SCRIPTS/smoke/fixtures/release-server-default-traces-root.txt" "$WORK/baseline-root.txt" ||
+  fail "default server sequences changed under root"
 echo "PASS server/default-sequences-unchanged"
 
 # Phase environment of the prod stack: the loaded image, the prepared source tree, the release string.
@@ -264,6 +288,8 @@ run_steps "$root" "$TAG" S_CONTAINERS=1 $(phase_env "$root" prepare) RELEASE_PRE
 [ "$RESULT" = 0 ] || { cat "$root/out.log" >&2; fail "prepare failed"; }
 no_service_change prepare
 grep -q "^image image inspect art-ai-go-production:$TAG" "$S_TRACE" || fail "prepare did not inspect the loaded image"
+grep -qx "capacity prod-project-art-ai-go-1 before-prepare" "$S_TRACE" && ! grep -q '^capacity .* before-build$' "$S_TRACE" ||
+  fail "prepare measured the build headroom"
 grep -q "^preflight preflight .*--image-tag $TAG --source-commit $SHA --no-build" "$S_TRACE" || fail "prepare skipped the preflight"
 ! grep -q 'run write-check' "$S_TRACE" || fail "prepare probed the running log directory"
 [ ! -e "$root/production/logs" ] || fail "prepare created the log directory"
@@ -341,6 +367,8 @@ printf 'GO_IMAGE_TAG=%s\n' "$PREV" >"$root/production/compose.env"
 run_steps "$root" "$TAG" S_CONTAINERS=1 S_CANDIDATE="$TAG" $(phase_env "$root" activate)
 [ "$RESULT" = 0 ] || { cat "$root/out.log" >&2; fail "activate failed"; }
 ! grep -q '^build\|^preflight' "$S_TRACE" || fail "activate built or re-ran the preflight"
+[ "$(grep -c '^capacity prod-project-art-ai-go-1 before-stop$' "$S_TRACE")" = 2 ] && ! grep -q '^capacity .* before-build$' "$S_TRACE" ||
+  fail "activate measured the build headroom"
 stop_line=$(grep -n ' stop art-ai-go' "$S_TRACE" | head -1 | cut -d: -f1)
 up_line=$(grep -n ' up -d --no-deps art-ai-go' "$S_TRACE" | head -1 | cut -d: -f1)
 [ -n "$stop_line" ] && [ "$stop_line" -lt "$up_line" ] || fail "activate did not stop before up"
@@ -466,13 +494,60 @@ for case_env in "S_UNHEALTHY=1:healthy" "S_CANDIDATE_IMAGE_ID=$OTHER_ID:image"; 
 done
 echo "PASS server/finish"
 
+# A6b (round 4). Capacity: prepare and activate build nothing, so they need no build headroom; the
+# full backup still has to fit. The default before-build keeps its build headroom.
+python3 - "$SCRIPTS/release-capacity.py" "$WORK" <<'PY' || fail "capacity profiles of the phases"
+import importlib.util, json, pathlib, sys, tempfile
+from unittest.mock import patch
+sys.dont_write_bytecode = True
+spec = importlib.util.spec_from_file_location("release_capacity", sys.argv[1])
+c = importlib.util.module_from_spec(spec); spec.loader.exec_module(c)
+root = pathlib.Path(tempfile.mkdtemp(dir=sys.argv[2])); production = root / "production"
+mounts = []
+for name, destination in ([("data", "data"), ("storage-go", "storage"), ("web-data", "web-data")] +
+                          [("legacy-" + n, "legacy-" + n) for n in ("generated", "cache", "thumbnails", "assets")]):
+    (production / name).mkdir(parents=True)
+    mounts.append({"Type": "bind", "Source": str(production / name), "Destination": "/app/" + destination,
+                   "RW": not name.startswith("legacy-")})
+for name in ("app", "backups", "docker"):
+    (root / name).mkdir()
+def docker(*args):
+    return str(root / "docker") if args[1] == "info" else json.dumps(mounts)
+MIB = 1 << 20
+class Recording:
+    limit = 0
+    def __init__(self): self.devices, self.need = {1: {"block": 4096}}, c.HEADROOM
+    def filesystem(self, path): return 1
+    def require(self, path, byte_count=0, inode_count=0): self.need += byte_count; return 1
+    def verify(self):
+        if self.need > Recording.limit: raise c.CapacityError("insufficient unreserved bytes or inodes")
+def passes(phase, limit):
+    Recording.limit = limit
+    with patch.object(c, "Capacity", Recording), patch.object(c, "command", docker), \
+            patch.object(c, "tree", lambda path, apparent=True: (MIB, 10, MIB)):
+        try:
+            c.check(root, "container", phase, root / "backups/release-test")
+            return True
+        except c.CapacityError:
+            return False
+between = c.HEADROOM + c.BUILD_HEADROOM // 2  # the full backup fits, the build headroom does not
+short = c.HEADROOM + MIB                     # not even the full backup fits
+assert not passes("before-build", between), "the default before-build lost its build headroom"
+for phase in ("before-prepare", "before-stop"):
+    assert passes(phase, between), phase + " refused although the full backup fits"
+    assert not passes(phase, short), phase + " accepted although the full backup does not fit"
+PY
+echo "PASS server/phase-capacity-without-build-headroom"
+
 # A7. discard: keeps evidence, removes app.next, the record and the loaded image; never the running one.
+# Round 4: the evidence is outside the <tag>-*.txt failure reports the retention helper reads.
+evidence_of() { printf '%s' "$1/production/reports/release-failures/discarded/$TAG.txt"; }
 root=$(activated_root discard)
 run_steps "$root" "$TAG" S_CONTAINERS=1 "${STABLE[@]}" RELEASE_PHASE=discard
 [ "$RESULT" = 0 ] || { cat "$root/out.log" >&2; fail "discard failed"; }
 [ ! -e "$root/app.next" ] && [ ! -e "$root/releases/prepared.env" ] || fail "discard kept app.next or the record"
 grep -qx "rmi art-ai-go-production:$TAG" "$S_TRACE" || fail "discard did not remove the loaded image"
-grep -q "^tag=$TAG " "$root/production/reports/release-failures/$TAG-discarded.txt" || fail "discard left no evidence"
+grep -q "^tag=$TAG " "$(evidence_of "$root")" || fail "discard left no evidence"
 no_service_change discard
 root=$(activated_root discard-failed-activation)
 # shellcheck disable=SC2046
@@ -482,16 +557,16 @@ run_steps "$root" "$TAG" S_CONTAINERS=1 "${STABLE[@]}" RELEASE_PHASE=discard
 [ "$RESULT" = 0 ] || { cat "$root/out.log" >&2; fail "discard after a failed activation failed"; }
 grep -qx "backup-retention --root $root --project prod-project --discard-tag $TAG --apply" "$S_TRACE" || fail "discard did not remove the failed snapshot through the retention helper"
 discard_line=$(grep -n "discard-tag" "$S_TRACE" | cut -d: -f1)
-[ -f "$root/production/reports/release-failures/$TAG-discarded.txt" ] && [ -n "$discard_line" ] || fail "discard evidence"
-grep -q "^tag=$TAG sha=$SHA stage=discarded " "$root/production/reports/release-failures/$TAG-discarded.txt" || fail "discard evidence line"
+[ -f "$(evidence_of "$root")" ] && [ -n "$discard_line" ] || fail "discard evidence"
+grep -q "^tag=$TAG sha=$SHA stage=discarded " "$(evidence_of "$root")" || fail "discard evidence line"
 # M1: the failure reports of the tag move into the evidence; a later discard appends.
-grep -q "stage=unhealthy-after-up" "$root/production/reports/release-failures/$TAG-discarded.txt" &&
+grep -q "stage=unhealthy-after-up" "$(evidence_of "$root")" &&
   [ ! -e "$root/production/reports/release-failures/$TAG-unhealthy-after-up.txt" ] || fail "the failure report was not merged into the evidence"
 rm -rf "$root/backups/release-$TAG"  # what the real helper removed (the stub only records its call)
 run_steps "$root" "$TAG" S_CONTAINERS=1 "${STABLE[@]}" RELEASE_PHASE=discard
-[ "$RESULT" = 0 ] && [ "$(grep -c "^tag=$TAG sha=$SHA stage=discarded " "$root/production/reports/release-failures/$TAG-discarded.txt")" = 2 ] &&
-  grep -q "stage=unhealthy-after-up" "$root/production/reports/release-failures/$TAG-discarded.txt" ||
-  { cat "$root/out.log" "$root/production/reports/release-failures/$TAG-discarded.txt" >&2; fail "a second discard overwrote the first evidence"; }
+[ "$RESULT" = 0 ] && [ "$(grep -c "^tag=$TAG sha=$SHA stage=discarded " "$(evidence_of "$root")")" = 2 ] &&
+  grep -q "stage=unhealthy-after-up" "$(evidence_of "$root")" ||
+  { cat "$root/out.log" "$(evidence_of "$root")" >&2; fail "a second discard overwrote the first evidence"; }
 failed_activation() { # $1=name: an activation whose candidate was unhealthy and whose rollback was healthy
   local root
   root=$(activated_root "$1")
@@ -505,7 +580,8 @@ discard_refused() { # $1=label $2=expected text, rest=extra env
   run_steps "$root" "$TAG" S_CONTAINERS=1 "${STABLE[@]}" RELEASE_PHASE=discard "$@"
   [ "$RESULT" = 1 ] && grep -q "$expected" "$root/out.log" || { cat "$root/out.log" >&2; fail "discard accepted: $label"; }
   [ -d "$root/backups/release-$TAG" ] && ! grep -q '^backup-retention\|^rmi' "$S_TRACE" || fail "$label removed the snapshot or the image"
-  [ ! -e "$root/production/reports/release-failures/$TAG-discarded.txt" ] || fail "$label wrote discard evidence"
+  [ ! -e "$(evidence_of "$root")" ] && [ ! -e "$root/production/reports/release-failures/$TAG-discarded.txt" ] ||
+    fail "$label wrote discard evidence"
 }
 # F2: the snapshot of a rollback that did not end healthy may be the only copy of the data.
 root=$(failed_activation discard-unrecovered); reports="$root/production/reports/release-failures"
@@ -532,7 +608,47 @@ discard_refused "restore staging not empty" "restore"
 root=$(failed_activation discard-helper-fails)
 run_steps "$root" "$TAG" S_CONTAINERS=1 "${STABLE[@]}" RELEASE_PHASE=discard S_BACKUP_RETENTION_FAIL=1
 [ "$RESULT" = 1 ] && grep -q 'not removed' "$root/out.log" && ! grep -q '^rmi' "$S_TRACE" &&
-  [ ! -e "$root/production/reports/release-failures/$TAG-discarded.txt" ] || { cat "$root/out.log" >&2; fail "a refused helper still left discard evidence"; }
+  [ ! -e "$(evidence_of "$root")" ] || { cat "$root/out.log" >&2; fail "a refused helper still left discard evidence"; }
+# Round 4: evidence of earlier discards of the same tag grows past the 4096-byte report limit of the
+# helper; finish and discard (also with --i-have-recovered) of a later activation still pass its read.
+root=$(failed_activation discard-grow); grown="$root"
+report=$(ls "$root/production/reports/release-failures/$TAG-"*.txt | head -n 1)
+for n in $(seq 40); do echo "note_$n=$(printf 'x%.0s' $(seq 60))"; done >>"$report"
+[ "$(wc -c <"$report")" -lt 4096 ] || fail "the grown report itself is over the limit"
+run_steps "$root" "$TAG" S_CONTAINERS=1 "${STABLE[@]}" RELEASE_PHASE=discard
+[ "$RESULT" = 0 ] || { cat "$root/out.log" >&2; fail "the first discard of the grown evidence"; }
+carry_evidence() { mkdir -p "$1/production/reports/release-failures"; cp -R "$grown/production/reports/release-failures/." "$1/production/reports/release-failures/"; }
+root=$(failed_activation discard-grown-again); carry_evidence "$root"
+run_steps "$root" "$TAG" S_CONTAINERS=1 "${STABLE[@]}" RELEASE_PHASE=discard
+[ "$RESULT" = 0 ] && [ "$(wc -c <"$(evidence_of "$root")")" -gt 4096 ] &&
+  [ "$(grep -c "^tag=$TAG sha=$SHA stage=discarded " "$(evidence_of "$root")")" = 2 ] ||
+  { cat "$root/out.log" >&2; fail "discard refused after the evidence grew past 4096 bytes"; }
+root=$(failed_activation discard-grown-recovered); carry_evidence "$root"
+run_steps "$root" "$TAG" S_CONTAINERS=1 "${STABLE[@]}" RELEASE_PHASE=discard RELEASE_DISCARD_RECOVERED=1
+[ "$RESULT" = 0 ] || { cat "$root/out.log" >&2; fail "discard --i-have-recovered refused after the evidence grew"; }
+root=$(activated_root finish-grown)
+# shellcheck disable=SC2046
+run_steps "$root" "$TAG" S_CONTAINERS=1 S_CANDIDATE="$TAG" $(phase_env "$root" activate)
+[ "$RESULT" = 0 ] || fail "activate before finish failed"
+carry_evidence "$root"
+run_steps "$root" "$TAG" S_CONTAINERS=1 S_RUNNING_REVISION="$SHA" "${STABLE[@]}" RELEASE_PHASE=finish
+[ "$RESULT" = 0 ] || { cat "$root/out.log" >&2; fail "finish refused after the evidence grew"; }
+# Round 4: the evidence keeps the newest DISCARD_EVIDENCE_KEEP discards of the tag.
+keep=$(sed -n 's/^DISCARD_EVIDENCE_KEEP=\([0-9]*\)$/\1/p' "$SCRIPTS/release-server-steps.sh")
+root=$(failed_activation discard-rotate); mkdir -p "$(dirname "$(evidence_of "$root")")"
+for n in $(seq 12); do printf '%s\n' "tag=$TAG sha=$SHA stage=discarded previous_image_tag=$PREV" "utc=2026-01-$(printf %02d "$n")T00:00:00Z"; done >"$(evidence_of "$root")"
+run_steps "$root" "$TAG" S_CONTAINERS=1 "${STABLE[@]}" RELEASE_PHASE=discard
+[ "$RESULT" = 0 ] && [ -n "$keep" ] && [ "$(grep -c "^tag=$TAG sha=$SHA stage=discarded " "$(evidence_of "$root")")" = "$keep" ] &&
+  grep -q 'merged_report=' "$(evidence_of "$root")" && ! grep -q '^utc=2026-01-01T' "$(evidence_of "$root")" ||
+  { cat "$root/out.log" >&2; fail "the discard evidence is not rotated to the newest ${keep:-DISCARD_EVIDENCE_KEEP}"; }
+# Round 4: an evidence file of the earlier name <tag>-discarded.txt moves into the archive first.
+root=$(failed_activation discard-legacy-name); legacy="$root/production/reports/release-failures/$TAG-discarded.txt"
+{ printf '%s\n' "tag=$TAG sha=$SHA stage=discarded previous_image_tag=$PREV" "utc=2026-02-01T00:00:00Z"
+  for n in $(seq 70); do echo "  note_$n=$(printf 'y%.0s' $(seq 60))"; done; } >"$legacy"
+run_steps "$root" "$TAG" S_CONTAINERS=1 "${STABLE[@]}" RELEASE_PHASE=discard
+[ "$RESULT" = 0 ] && [ ! -e "$legacy" ] && grep -q '^utc=2026-02-01T00:00:00Z' "$(evidence_of "$root")" &&
+  [ "$(grep -c "^tag=$TAG sha=$SHA stage=discarded " "$(evidence_of "$root")")" = 2 ] ||
+  { cat "$root/out.log" >&2; fail "the evidence of the earlier name was not moved into the archive"; }
 root=$(failed_activation discard-other-record)
 # Since the failed activation another release was prepared: its record and app.next stay, and the
 # helper run from app.next (it imports release-lock.py) leaves no bytecode there (M2).
