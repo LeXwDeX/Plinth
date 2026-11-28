@@ -20,6 +20,10 @@ PREV=1111111-20261001T000000Z
 PREV_SHA=1111111aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa
 IMAGE_ID=sha256:$(printf '1%.0s' $(seq 64))
 OTHER_ID=sha256:$(printf '9%.0s' $(seq 64))
+PREV_ID=sha256:$(printf '5%.0s' $(seq 64))
+ZERO=$(printf '0%.0s' $(seq 64))
+OTHER_TAG=9999999-20261101T000000Z
+file_sha() { python3 -c 'import hashlib,sys;print("sha256:"+hashlib.sha256(open(sys.argv[1],"rb").read()).hexdigest())' "$1"; }
 LAYER_A=sha256:$(printf '2%.0s' $(seq 64))
 LAYER_B=sha256:$(printf '3%.0s' $(seq 64))
 LAYER_C=sha256:$(printf '4%.0s' $(seq 64))
@@ -49,7 +53,7 @@ case "$1" in
   run)
     case "$*" in
       *'id -u artai'*) echo "${S_RUN_IDS:-100 101}" ;;
-      *write-check*) echo "run write-check" >>"$S_TRACE" ;;
+      *write-check*) echo "run write-check" >>"$S_TRACE"; [ "${S_PROBE_FAIL:-0}" = 0 ] || exit 1 ;;
       *) exit 1 ;;
     esac ;;
   image)
@@ -63,6 +67,9 @@ case "$1" in
     running=$(cat "$S_STATE")
     [ "$running" != stopped ] || running=$(cat "$S_STATE.last")
     case "$*" in
+      *'{{.Image}}'*)
+        if [ "$running" = "${S_CANDIDATE:-candidate}" ]; then override=${S_CANDIDATE_IMAGE_ID:-}; else override=${S_RUNNING_IMAGE_ID:-}; fi
+        if [ -n "$override" ]; then echo "$override"; else sed -n 's/^\[{"Id": "\([^"]*\)".*/\1/p' "$S_IMAGES/$running"; fi ;;
       *Mounts*) ;;
       *revision*) echo "art-ai-go-production:$running ${S_RUNNING_REVISION:-}" ;;
       *) echo "art-ai-go-production:$running" ;;
@@ -184,11 +191,14 @@ manifest() { # $1=root: two earlier successful releases, the running one last
 phase_env() { # $1=root $2=phase
   printf '%s\n' "${STABLE[@]}" "RELEASE_PHASE=$2" "RELEASE_APP_DIR=$1/app.next" "RELEASE_IMAGE_ID=$IMAGE_ID" \
     "RELEASE_IMAGE_LAYERS_SHA=$LAYERS_SHA" "RELEASE_VERSION=$RELEASE" "GO_PROD_LOG_DIR=$1/production/logs"
+  # activate carries the digest of the record the user approved on the card.
+  [ "$2" != activate ] || [ ! -f "$1/releases/prepared.env" ] || echo "RELEASE_PREPARED_SHA=$(file_sha "$1/releases/prepared.env")"
 }
 prepared_root() { # $1=name; a running prod stack with app.next and the loaded image, not yet prepared
   local root
   root=$(new_root "$1"); with_next "$root"; manifest "$root"; running "$PREV"
   image_file "$IMAGE_ID" "$SHA" "$TAG" "$RELEASE" "$LAYER_A" "$LAYER_B"
+  inspect_json "$PREV_ID" "$PREV_SHA" "$PREV" v1.9.6 "$LAYER_C" >"$S_IMAGES/$PREV"
   printf '%s\n' "$root"
 }
 no_service_change() { # $1=label: nothing stopped, started, built or archived
@@ -220,6 +230,10 @@ spec = importlib.util.spec_from_file_location("p", sys.argv[2]); p = importlib.u
 p.prepared_record(open(sys.argv[1]).read())
 PY
 [ "$(python3 -c 'import os,sys;print(oct(os.stat(sys.argv[1]).st_mode)[-3:])' "$root/releases/prepared.env")" = 600 ] || fail "record mode"
+# F1: the record binds the prepared tree and the configuration, not only the image.
+[[ "$(record_value "$root" app_tree_sha)" =~ ^sha256:[0-9a-f]{64}$ ]] &&
+  [ "$(record_value "$root" runtime_env_sha)" = "$(file_sha "$root/production/runtime.env")" ] &&
+  [ "$(record_value "$root" extra_compose_sha)" = none ] || { cat "$root/releases/prepared.env" >&2; fail "record digests"; }
 echo "PASS server/prepare-builds-and-replaces-nothing"
 
 # A2. prepare refusals before any service change and without a record.
@@ -281,6 +295,9 @@ for name in runtime.env compose.env; do
   [ "$(python3 -c 'import os,sys;print(oct(os.stat(sys.argv[1]).st_mode)[-3:])' "$root/backups/config-previous/$name")" = 600 ] || fail "config copy $name"
 done
 grep -q 'run write-check' "$S_TRACE" && [ -d "$root/production/logs" ] || fail "activate skipped the log directory"
+probe_line=$(grep -n 'run write-check' "$S_TRACE" | head -1 | cut -d: -f1)
+[ "$probe_line" -gt "$stop_line" ] || fail "activate probed (and chowned) the running log directory before the stop"
+grep -q "^image image inspect art-ai-go-production:$PREV" "$S_TRACE" || fail "activate did not check the rollback image"
 [ -f "$root/releases/prepared.env" ] || fail "activate removed the record before finish"
 grep -q "^backup-retention .*--keep 1 --apply" "$S_TRACE" || fail "activate skipped the usual backup retention"
 echo "PASS server/activate-switches-without-build"
@@ -295,7 +312,7 @@ drift_refused() { # $1=label $2=expected text, rest=extra env
   [ -d "$root/app.next" ] && [ ! -e "$root/app/VERSION" ] || fail "$label moved app.next"
 }
 root=$(activated_root drift-record); rm "$root/releases/prepared.env"
-drift_refused "missing record" "no prepared release"
+drift_refused "missing record" "no prepared release" "RELEASE_PREPARED_SHA=sha256:$ZERO"
 root=$(activated_root drift-revision); sed -i.bak "s/^revision=.*/revision=$PREV_SHA/" "$root/releases/prepared.env"
 drift_refused "record for another revision" "prepared record"
 root=$(activated_root drift-running); running 3333333-20261101T000000Z
@@ -307,6 +324,17 @@ root=$(activated_root drift-image); image_file "$OTHER_ID" "$SHA" "$TAG" "$RELEA
 drift_refused "image replaced" "image ID"
 root=$(activated_root drift-backup); mkdir -p "$root/backups/release-$TAG"
 drift_refused "backup of this tag exists" "discard"
+root=$(activated_root drift-tree); echo tampered >>"$root/app.next/VERSION"
+drift_refused "a file in app.next changed" "app.next changed"
+root=$(activated_root drift-runtime-env); echo "GO_EXTRA=1" >>"$root/production/runtime.env"
+drift_refused "runtime.env changed" "runtime.env changed"
+root=$(activated_root drift-approval)
+drift_refused "the approved record is another one" "not the record approved" "RELEASE_PREPARED_SHA=sha256:$ZERO"
+root=$(activated_root drift-rollback-image); mv "$S_IMAGES/$PREV" "$WORK/prev-image"
+drift_refused "rollback image missing" "rollback image"
+mv "$WORK/prev-image" "$S_IMAGES/$PREV"
+root=$(activated_root drift-rollback-id)
+drift_refused "rollback image is not the running image" "rollback image" "S_RUNNING_IMAGE_ID=$OTHER_ID"
 root=$(activated_root drift-bootstrap)
 # shellcheck disable=SC2046
 run_steps "$root" "$TAG" S_CONTAINERS=0 $(phase_env "$root" activate)
@@ -331,6 +359,16 @@ root=$(activated_root rollback-stop)
 run_steps "$root" "$TAG" S_CONTAINERS=1 S_CANDIDATE="$TAG" S_STOP_FAIL=1 $(phase_env "$root" activate)
 [ "$RESULT" = 1 ] && [ "$(cat "$S_STATE")" = "$PREV" ] && grep -q 'previous service restored' "$root/out.log" ||
   { cat "$root/out.log" >&2; fail "stop failure through activate"; }
+root=$(activated_root rollback-probe)
+# shellcheck disable=SC2046
+run_steps "$root" "$TAG" S_CONTAINERS=1 S_CANDIDATE="$TAG" S_PROBE_FAIL=1 $(phase_env "$root" activate)
+[ "$RESULT" = 1 ] && [ "$(cat "$S_STATE")" = "$PREV" ] && [ -f "$root/production/reports/release-failures/$TAG-log-dir-not-writable.txt" ] &&
+  [ ! -e "$root/production/data/candidate-marker" ] || { cat "$root/out.log" >&2; fail "probe failure after the stop"; }
+root=$(activated_root rollback-candidate-image)
+# shellcheck disable=SC2046
+run_steps "$root" "$TAG" S_CONTAINERS=1 S_CANDIDATE="$TAG" S_CANDIDATE_IMAGE_ID="$OTHER_ID" $(phase_env "$root" activate)
+[ "$RESULT" = 1 ] && [ "$(cat "$S_STATE")" = "$PREV" ] && [ "$(wc -l <"$root/releases/manifest.txt" | tr -d ' ')" = 2 ] &&
+  [ -f "$root/production/reports/release-failures/$TAG-candidate-image-mismatch.txt" ] || { cat "$root/out.log" >&2; fail "candidate image not checked before the manifest"; }
 echo "PASS server/activate-rollback"
 
 # A6. finish: only after a verified activation; deletes this release's full backup and the record.
@@ -348,6 +386,15 @@ root=$(activated_root finish-not-active)
 run_steps "$root" "$TAG" S_CONTAINERS=1 S_RUNNING_REVISION="$PREV_SHA" "${STABLE[@]}" RELEASE_PHASE=finish
 [ "$RESULT" = 1 ] && grep -q 'does not run' "$root/out.log" && [ -f "$root/releases/prepared.env" ] || { cat "$root/out.log" >&2; fail "finish accepted a release that is not running"; }
 no_service_change "finish refused"
+for case_env in "S_UNHEALTHY=1:healthy" "S_CANDIDATE_IMAGE_ID=$OTHER_ID:image"; do
+  root=$(activated_root "finish-${case_env%%=*}")
+  # shellcheck disable=SC2046
+  run_steps "$root" "$TAG" S_CONTAINERS=1 S_CANDIDATE="$TAG" $(phase_env "$root" activate)
+  [ "$RESULT" = 0 ] || fail "activate before finish failed"
+  run_steps "$root" "$TAG" S_CONTAINERS=1 S_CANDIDATE="$TAG" S_RUNNING_REVISION="$SHA" "${case_env%:*}" "${STABLE[@]}" RELEASE_PHASE=finish
+  [ "$RESULT" = 1 ] && grep -q "${case_env##*:}" "$root/out.log" && [ -f "$root/releases/prepared.env" ] && [ -d "$root/backups/release-$TAG" ] ||
+    { cat "$root/out.log" >&2; fail "finish accepted ${case_env%:*}"; }
+done
 echo "PASS server/finish"
 
 # A7. discard: keeps evidence, removes app.next, the record and the loaded image; never the running one.
@@ -367,6 +414,44 @@ run_steps "$root" "$TAG" S_CONTAINERS=1 "${STABLE[@]}" RELEASE_PHASE=discard
 grep -qx "backup-retention --root $root --project prod-project --discard-tag $TAG --apply" "$S_TRACE" || fail "discard did not remove the failed snapshot through the retention helper"
 discard_line=$(grep -n "discard-tag" "$S_TRACE" | cut -d: -f1)
 [ -f "$root/production/reports/release-failures/$TAG-discarded.txt" ] && [ -n "$discard_line" ] || fail "discard evidence"
+grep -q "^tag=$TAG sha=$SHA stage=discarded " "$root/production/reports/release-failures/$TAG-discarded.txt" || fail "discard evidence line"
+failed_activation() { # $1=name: an activation whose candidate was unhealthy and whose rollback was healthy
+  local root
+  root=$(activated_root "$1")
+  # shellcheck disable=SC2046
+  run_steps "$root" "$TAG" S_CONTAINERS=1 S_CANDIDATE="$TAG" S_UNHEALTHY=1 $(phase_env "$root" activate)
+  [ "$RESULT" = 1 ] && [ -d "$root/backups/release-$TAG" ] || fail "failed activation left no snapshot"
+  printf '%s\n' "$root"
+}
+discard_refused() { # $1=label $2=expected text, rest=extra env
+  local label=$1 expected=$2; shift 2
+  run_steps "$root" "$TAG" S_CONTAINERS=1 "${STABLE[@]}" RELEASE_PHASE=discard "$@"
+  [ "$RESULT" = 1 ] && grep -q "$expected" "$root/out.log" || { cat "$root/out.log" >&2; fail "discard accepted: $label"; }
+  [ -d "$root/backups/release-$TAG" ] && ! grep -q '^backup-retention\|^rmi' "$S_TRACE" || fail "$label removed the snapshot or the image"
+  [ ! -e "$root/production/reports/release-failures/$TAG-discarded.txt" ] || fail "$label wrote discard evidence"
+}
+# F2: the snapshot of a rollback that did not end healthy may be the only copy of the data.
+root=$(failed_activation discard-unrecovered); reports="$root/production/reports/release-failures"
+for stage in backup-restore-failed rollback-start-failed rollback-also-unhealthy candidate-stop-failed; do
+  rm -f "$reports/$TAG-"*.txt
+  echo "tag=$TAG sha=$SHA stage=$stage previous_image_tag=$PREV" >"$reports/$TAG-$stage.txt"
+  discard_refused "$stage" "$stage"
+done
+rm -f "$reports/$TAG-"*.txt
+discard_refused "no failure report (interrupted)" "no failure report"
+run_steps "$root" "$TAG" S_CONTAINERS=1 "${STABLE[@]}" RELEASE_PHASE=discard RELEASE_DISCARD_RECOVERED=1
+[ "$RESULT" = 0 ] && grep -qx "backup-retention --root $root --project prod-project --discard-tag $TAG --i-have-recovered --apply" "$S_TRACE" ||
+  { cat "$root/out.log" >&2; fail "discard --i-have-recovered"; }
+root=$(failed_activation discard-restore); mkdir -p "$root/backups/release-$TAG/restore/data"; touch "$root/backups/release-$TAG/restore/data/x"
+discard_refused "restore staging not empty" "restore"
+root=$(failed_activation discard-helper-fails)
+run_steps "$root" "$TAG" S_CONTAINERS=1 "${STABLE[@]}" RELEASE_PHASE=discard S_BACKUP_RETENTION_FAIL=1
+[ "$RESULT" = 1 ] && grep -q 'not removed' "$root/out.log" && ! grep -q '^rmi' "$S_TRACE" &&
+  [ ! -e "$root/production/reports/release-failures/$TAG-discarded.txt" ] || { cat "$root/out.log" >&2; fail "a refused helper still left discard evidence"; }
+root=$(failed_activation discard-other-record)
+sed -i.bak "s/^tag=.*/tag=$OTHER_TAG/" "$root/releases/prepared.env"
+run_steps "$root" "$TAG" S_CONTAINERS=1 "${STABLE[@]}" RELEASE_PHASE=discard
+[ "$RESULT" = 0 ] && grep -q "^tag=$OTHER_TAG" "$root/releases/prepared.env" || { cat "$root/out.log" >&2; fail "discard removed the record of another tag"; }
 root=$(activated_root discard-running); running "$TAG"
 run_steps "$root" "$TAG" S_CONTAINERS=1 "${STABLE[@]}" RELEASE_PHASE=discard
 [ "$RESULT" = 1 ] && [ -d "$root/app.next" ] && ! grep -q '^rmi' "$S_TRACE" || fail "discard touched the running release"
@@ -396,11 +481,16 @@ case "$host:$command" in
     echo "loaded $(shasum -a 256 | cut -d' ' -f1)" >>"$MOCK_TRACE"
     [ "${MOCK_LOAD_FAIL:-0}" = 0 ] || exit 1
     touch "$MOCK_STATE_DIR/loaded" ;;
-  *'tar -x -C '*'app.next'*) echo "unpacked $(shasum -a 256 | cut -d' ' -f1)" >>"$MOCK_TRACE" ;;
+  *'tar -x -C '*'app.next'*)
+    echo "unpacked $(shasum -a 256 | cut -d' ' -f1)" >>"$MOCK_TRACE"
+    # The unpack runs `rm -f <root>/releases/prepared.env` first, under the lock.
+    case "$command" in *'rm -f '*prepared.env*) rm -f "$MOCK_RECORD" ;; esac ;;
   *':test -f '*smoke-*) [ -n "${MOCK_SMOKE:-}" ] || exit 1 ;;
   *':test -f '*prepared.env) [ -f "$MOCK_RECORD" ] || exit 1 ;;
   *':cat '*smoke-*) cat "$MOCK_SMOKE" ;;
   *':cat '*prepared.env) cat "$MOCK_RECORD" ;;
+  *':cat '*release-failures*) [ -z "${MOCK_REPORTS:-}" ] || cat "$MOCK_REPORTS" ;;
+  root@prod*':cat '*manifest.txt) printf '%s\n' "${MOCK_PROD_MANIFEST:-$PREV_LINE}" ;;
   *':cat '*manifest.txt) printf '%s\n' "$MOCK_MANIFEST" ;;
   *":docker info --format '{{.Driver}}'")
     case "$host" in *dev*) echo "${MOCK_DEV_DRIVER:-overlayfs}" ;; *) echo "${MOCK_PROD_DRIVER:-overlayfs}" ;; esac ;;
@@ -411,7 +501,10 @@ case "$host:$command" in
   root@prod*':docker image inspect '*)
     if [ -f "$MOCK_STATE_DIR/loaded" ]; then cat "$MOCK_PROD_IMAGE"; elif [ -n "${MOCK_PROD_PRESENT:-}" ]; then cat "$MOCK_PROD_PRESENT"; fi ;;
   *'python3 - '*) cat >/dev/null; printf '{}\n' ;;
-  *'release-steps.sh'*) [ "${MOCK_SERVER_FAIL:-0}" = 0 ] || exit 1 ;;
+  *'release-steps.'*)
+    [ "${MOCK_SERVER_FAIL:-0}" = 0 ] || exit 1
+    # The (mocked) prepare phase leaves the record.
+    case "$command" in *RELEASE_PHASE=prepare*) [ ! -f "$MOCK_RECORD.next" ] || cp "$MOCK_RECORD.next" "$MOCK_RECORD" ;; esac ;;
 esac
 MOCK
 cat >"$WORK/bin/scp" <<'MOCK'
@@ -427,7 +520,8 @@ chmod +x "$WORK/bin/"*
 export PATH="$WORK/bin:$PATH" MOCK_TRACE="$WORK/trace" MOCK_NOTE="$WORK/note.json" MOCK_GATE="$WORK/gate.json" \
   MOCK_STATE_DIR="$WORK/state" MOCK_RECORD="$WORK/record.env" TMPDIR="$WORK/tmp" \
   MOCK_REVISION="$REV" MOCK_PROD_RUNNING="$PREV" MOCK_MANIFEST="$DTAG $REV 2026-10-19T00:00:00Z" \
-  MOCK_DEV_IMAGE="$WORK/dev-image.json" MOCK_PROD_IMAGE="$WORK/prod-image.json"
+  MOCK_DEV_IMAGE="$WORK/dev-image.json" MOCK_PROD_IMAGE="$WORK/prod-image.json" \
+  PREV_LINE="$PREV $PREV_SHA 2026-10-01T00:00:00Z"
 FORGE=https://forge.example.invalid/owner/project
 export ART_AI_ENVIRONMENTS_FILE="$WORK/environments.json"
 cat >"$ART_AI_ENVIRONMENTS_FILE" <<JSON
@@ -468,12 +562,15 @@ images() { # $1=dev id $2=prod id after load [$3=prod layer] [$4=dev release lab
   inspect_json "$1" "$REV" "$DTAG" "${4:-$RELEASE}" "$LAYER_A" "$LAYER_B" >"$MOCK_DEV_IMAGE"
   inspect_json "$2" "$REV" "$DTAG" "$RELEASE" "$LAYER_A" "${3:-$LAYER_B}" >"$MOCK_PROD_IMAGE"
 }
-write_record() { # [$1=notes] [$2=image id]: the record the (mocked) server steps leave after prepare
+write_record() { # [$1=notes] [$2=image id] [$3=previous tag]: the record the (mocked) server steps leave after prepare
   printf '%s\n' "tag=$DTAG" "revision=$REV" "release=$RELEASE" "image_id=${2:-$IMAGE_ID}" "image_layers_sha=$LAYERS_SHA" \
-    "previous_tag=$PREV" "manifest_lines=2" "manifest_last=$PREV $PREV_SHA 2026-10-01T00:00:00Z" "log_owner=match" \
-    "legacy_missing=0" "notes=${1:-}" "prepared_at=2026-11-28T00:00:00Z" >"$MOCK_RECORD"
+    "previous_tag=${3:-$PREV}" "manifest_lines=2" "manifest_last=$PREV $PREV_SHA 2026-10-01T00:00:00Z" \
+    "app_tree_sha=sha256:$(printf '6%.0s' $(seq 64))" "runtime_env_sha=sha256:$(printf '7%.0s' $(seq 64))" "extra_compose_sha=none" \
+    "log_owner=match" "legacy_missing=0" "notes=${1:-}" "prepared_at=2026-11-28T00:00:00Z" >"$MOCK_RECORD"
+  cp "$MOCK_RECORD" "$MOCK_RECORD.next"
 }
-fresh() { : >"$MOCK_TRACE"; rm -f "$MOCK_STATE_DIR/loaded" "$MOCK_RECORD"; unset MOCK_PROD_PRESENT MOCK_SAVE_FAIL MOCK_LOAD_FAIL MOCK_DEV_DRIVER; }
+record_code() { shasum -a 256 "$MOCK_RECORD" | cut -c1-12; }
+fresh() { : >"$MOCK_TRACE"; rm -f "$MOCK_STATE_DIR/loaded" "$MOCK_RECORD" "$MOCK_RECORD.next"; unset MOCK_PROD_PRESENT MOCK_SAVE_FAIL MOCK_LOAD_FAIL MOCK_DEV_DRIVER MOCK_SERVER_FAIL MOCK_REPORTS MOCK_PROD_MANIFEST; }
 line_of() { grep -n -- "$1" "$MOCK_TRACE" | head -1 | cut -d: -f1; }
 prepare() { (cd "$WORK/repo" && python3 "$SCRIPTS/release-env.py" prepare prod --release-version "$RELEASE" --acceptance-note 11 "$@") >"$WORK/prepare.log" 2>&1; }
 LOAD="python3 /srv/prod/app.next/scripts/release-lock.py run --root /srv/prod -- docker load"
@@ -483,19 +580,19 @@ fresh; smoke_report "$IMAGE_ID" "$LAYERS_SHA"; images "$IMAGE_ID" "$IMAGE_ID"; w
 prepare || { cat "$WORK/prepare.log" >&2; fail "prepare failed"; }
 inspect_line=$(line_of "ssh root@dev.example.invalid docker image inspect art-ai-go-production:$DTAG")
 save_line=$(line_of "ssh root@dev.example.invalid docker save art-ai-go-production:$DTAG")
-steps_line=$(line_of "art-ai-release-steps.sh")
+steps_line=$(line_of "art-ai-release-steps.")
 [ -n "$inspect_line" ] && [ -n "$save_line" ] && [ "$inspect_line" -lt "$save_line" ] && [ "$save_line" -lt "$steps_line" ] ||
   { cat "$MOCK_TRACE" >&2; fail "prepare order: dev inspect, save, server steps"; }
 grep -qx "ssh root@prod.example.invalid $LOAD" "$MOCK_TRACE" && grep -qx "loaded $(printf image-bytes | shasum -a 256 | cut -d' ' -f1)" "$MOCK_TRACE" ||
   fail "the image was not streamed into docker load under the release lock"
 grep -qx "unpacked $(git -C "$WORK/repo" archive "$REV" | shasum -a 256 | cut -d' ' -f1)" "$MOCK_TRACE" || fail "source not unpacked into app.next"
-grep -q "ssh root@prod.example.invalid python3 /srv/prod/app/scripts/release-lock.py run --root /srv/prod -- sh -c 'rm -rf /srv/prod/app.next && mkdir /srv/prod/app.next && tar -x -C /srv/prod/app.next'" "$MOCK_TRACE" ||
-  fail "app.next is not unpacked under the running tree's lock"
-grep "art-ai-release-steps.sh" "$MOCK_TRACE" | grep -q "RELEASE_PHASE=prepare RELEASE_APP_DIR=/srv/prod/app.next RELEASE_IMAGE_ID=$IMAGE_ID RELEASE_IMAGE_LAYERS_SHA=$LAYERS_SHA RETENTION_SCRIPT=.* '$DTAG' '$REV' '/srv/prod'" ||
+grep -q "ssh root@prod.example.invalid python3 /srv/prod/app/scripts/release-lock.py run --root /srv/prod -- sh -c '.*rm -f /srv/prod/releases/prepared.env && rm -rf /srv/prod/app.next && mkdir /srv/prod/app.next && tar -x -C /srv/prod/app.next'" "$MOCK_TRACE" ||
+  { grep app.next "$MOCK_TRACE" >&2; fail "app.next is not unpacked under the running tree's lock after dropping the old record"; }
+grep "art-ai-release-steps." "$MOCK_TRACE" | grep -q "RELEASE_PHASE=prepare RELEASE_APP_DIR=/srv/prod/app.next RELEASE_IMAGE_ID=$IMAGE_ID RELEASE_IMAGE_LAYERS_SHA=$LAYERS_SHA RETENTION_SCRIPT=.* '$DTAG' '$REV' '/srv/prod'" ||
   { grep "release-steps" "$MOCK_TRACE" >&2; fail "server steps did not get the prepare phase with the tested tag"; }
-grep "art-ai-release-steps.sh" "$MOCK_TRACE" | grep -q "RELEASE_VERSION=$RELEASE" || fail "release string not passed"
+grep "art-ai-release-steps." "$MOCK_TRACE" | grep -q "RELEASE_VERSION=$RELEASE" || fail "release string not passed"
 ! grep -q 'docker build\|mv /srv/prod/app \|xargs -r rm\|RELEASE_PREPARE_NOTES' "$MOCK_TRACE" || fail "prepare built, replaced app/, pruned snapshots or added notes"
-grep -q "confirm-image ${IMAGE_ID:7:12}" "$WORK/prepare.log" && grep -q "本地 image ID $IMAGE_ID" "$WORK/prepare.log" || fail "no confirmation card"
+grep -q "confirm-image $(record_code)" "$WORK/prepare.log" && grep -q "本地 image ID $IMAGE_ID" "$WORK/prepare.log" || { cat "$WORK/prepare.log" >&2; fail "no confirmation card with the record code"; }
 echo "PASS env/prepare-streams-the-tested-image"
 
 # B2. prepare refusals: each stops before the transfer (or right after it) and never runs the server steps.
@@ -528,6 +625,9 @@ prepare_refused "docker save broke off" "sender exit 1"
 grep -q 'run `release-env.py discard prod' "$WORK/prepare.log" || fail "a broken transfer gives no discard guidance"
 fresh; images "$IMAGE_ID" "$IMAGE_ID"; export MOCK_LOAD_FAIL=1
 prepare_refused "docker load failed" "receiver exit 1"
+fresh; images "$IMAGE_ID" "$IMAGE_ID"; write_record; sed -i.bak "s/^tag=.*/tag=$PREV/" "$MOCK_RECORD"
+prepare_refused "the running release is not finished" "finish"
+! grep -q 'app.next\|docker save' "$MOCK_TRACE" && [ -f "$MOCK_RECORD" ] || fail "an unfinished release was overwritten"
 fresh; images "$IMAGE_ID" "$IMAGE_ID"
 if (cd "$WORK/repo" && python3 "$SCRIPTS/release-env.py" prepare dev-test --release-version "$RELEASE") >"$WORK/prepare.log" 2>&1; then
   fail "prepare ran for dev-test"
@@ -539,7 +639,7 @@ echo "PASS env/prepare-refusals"
 fresh; smoke_report; images "$IMAGE_ID" "$OTHER_ID"; export MOCK_DEV_DRIVER=vfs
 write_record smoke-report-without-image-id,image-id-not-comparable "$OTHER_ID"
 prepare || { cat "$WORK/prepare.log" >&2; fail "prepare with an old report failed"; }
-grep "art-ai-release-steps.sh" "$MOCK_TRACE" | grep -q "RELEASE_IMAGE_ID=$OTHER_ID .*RELEASE_PREPARE_NOTES=smoke-report-without-image-id,image-id-not-comparable" ||
+grep "art-ai-release-steps." "$MOCK_TRACE" | grep -q "RELEASE_IMAGE_ID=$OTHER_ID .*RELEASE_PREPARE_NOTES=smoke-report-without-image-id,image-id-not-comparable" ||
   fail "notes or the loaded ID not passed"
 grep -q 'WARNING: the dev-test smoke report' "$WORK/prepare.log" && grep -q '冒烟报告没有记录镜像身份' "$WORK/prepare.log" &&
   grep -q 'image ID 不可比' "$WORK/prepare.log" || fail "card lacks the warnings"
@@ -548,7 +648,7 @@ echo "PASS env/prepare-old-report-and-other-store-warn"
 # B4. discard: from the record, or by name; never the running release.
 fresh; write_record
 (cd "$WORK/repo" && python3 "$SCRIPTS/release-env.py" discard prod) >"$WORK/discard.log" 2>&1 || { cat "$WORK/discard.log" >&2; fail "discard failed"; }
-grep "art-ai-release-steps.sh" "$MOCK_TRACE" | grep -q "RELEASE_PHASE=discard RETENTION_SCRIPT=.* '$DTAG' '$REV' '/srv/prod'" || fail "discard phase not passed"
+grep "art-ai-release-steps." "$MOCK_TRACE" | grep -q "RELEASE_PHASE=discard RETENTION_SCRIPT=.* '$DTAG' '$REV' '/srv/prod'" || fail "discard phase not passed"
 ! grep -q 'xargs -r rm\|docker build' "$MOCK_TRACE" || fail "discard pruned or built"
 fresh
 if (cd "$WORK/repo" && python3 "$SCRIPTS/release-env.py" discard prod) >"$WORK/discard.log" 2>&1; then fail "discard ran without a record or a name"; fi
@@ -558,6 +658,17 @@ if (cd "$WORK/repo" && python3 "$SCRIPTS/release-env.py" discard prod --tag "$DT
 fi
 ! grep -q 'release-steps.sh' "$MOCK_TRACE" || fail "discard of the running release reached the server"
 export MOCK_PROD_RUNNING=$PREV
+discard() { (cd "$WORK/repo" && python3 "$SCRIPTS/release-env.py" discard prod "$@") >"$WORK/discard.log" 2>&1; }
+fresh; export MOCK_PROD_MANIFEST="$PREV_LINE
+$DTAG $REV 2026-11-20T00:00:00Z"
+if discard --tag "$DTAG" --revision "$REV"; then fail "discard accepted a successful release"; fi
+grep -q '回 dev-test 出新 tag' "$WORK/discard.log" && ! grep -q 'release-steps' "$MOCK_TRACE" || { cat "$WORK/discard.log" >&2; fail "manual rollback after success"; }
+unset MOCK_PROD_MANIFEST
+fresh; write_record
+discard --i-have-recovered || { cat "$WORK/discard.log" >&2; fail "discard --i-have-recovered"; }
+grep "art-ai-release-steps." "$MOCK_TRACE" | grep -q "RELEASE_PHASE=discard RELEASE_DISCARD_RECOVERED=1 " || fail "the recovery flag was not passed"
+fresh; write_record
+discard --tag "${REV:0:7}-20261101T000000Z" --revision "$REV" || { cat "$WORK/discard.log" >&2; fail "discard by name with another record"; }
 echo "PASS env/discard"
 
 # B5. activate: without --confirm-image only the card (read-only, exit 2); a wrong code is refused;
@@ -568,36 +679,78 @@ fresh; write_record log-owner-mismatch
 set +e; activate; code=$?; set -e
 [ "$code" = 2 ] || { cat "$WORK/activate.log" >&2; fail "activate without confirmation exited $code, not 2"; }
 read_only "activate without confirmation"
-grep -q "confirm-image ${IMAGE_ID:7:12}" "$WORK/activate.log" && grep -q '回退方案' "$WORK/activate.log" &&
+grep -q "confirm-image $(record_code)" "$WORK/activate.log" && grep -q '回退方案' "$WORK/activate.log" &&
   grep -q '只能前滚' "$WORK/activate.log" && grep -q '日志目录属主' "$WORK/activate.log" || fail "card content"
 fresh; write_record
 set +e; activate --confirm-image "${OTHER_ID:7:12}"; code=$?; set -e
 [ "$code" = 1 ] && grep -q 'refused: .*confirm' "$WORK/activate.log" || { cat "$WORK/activate.log" >&2; fail "wrong confirmation accepted"; }
 read_only "a wrong confirmation"
 fresh; write_record; export MOCK_PROD_RUNNING=3333333-20261101T000000Z
-set +e; activate --confirm-image "${IMAGE_ID:7:12}"; code=$?; set -e
+set +e; activate --confirm-image "$(record_code)"; code=$?; set -e
 [ "$code" = 1 ] || fail "activate accepted a changed running release"
 read_only "a changed running release"
 export MOCK_PROD_RUNNING=$PREV
 fresh; write_record
-activate --confirm-image "${IMAGE_ID:7:12}" || { cat "$WORK/activate.log" >&2; fail "activate failed"; }
-grep "art-ai-release-steps.sh" "$MOCK_TRACE" | grep -q "RELEASE_PHASE=activate RELEASE_APP_DIR=/srv/prod/app.next RELEASE_IMAGE_ID=$IMAGE_ID RELEASE_IMAGE_LAYERS_SHA=$LAYERS_SHA RETENTION_SCRIPT=.* '$DTAG' '$REV' '/srv/prod'" ||
+set +e; activate --confirm-image "${IMAGE_ID:7:12}"; code=$?; set -e
+[ "$code" = 1 ] || fail "the image-ID code still activates"
+read_only "the image-ID code"
+fresh; write_record
+activate --confirm-image "$(record_code)" || { cat "$WORK/activate.log" >&2; fail "activate failed"; }
+grep "art-ai-release-steps." "$MOCK_TRACE" | grep -q "RELEASE_PREPARED_SHA=sha256:$(shasum -a 256 "$MOCK_RECORD" | cut -d' ' -f1)" ||
+  fail "activate did not pass the approved record digest"
+grep "art-ai-release-steps." "$MOCK_TRACE" | grep -q "RELEASE_PHASE=activate RELEASE_APP_DIR=/srv/prod/app.next RELEASE_IMAGE_ID=$IMAGE_ID RELEASE_IMAGE_LAYERS_SHA=$LAYERS_SHA RELEASE_PREPARED_SHA=sha256:[0-9a-f]* RETENTION_SCRIPT=.* '$DTAG' '$REV' '/srv/prod'" ||
   { grep release-steps "$MOCK_TRACE" >&2; fail "activate phase not passed"; }
-grep "art-ai-release-steps.sh" "$MOCK_TRACE" | grep -q "RELEASE_VERSION=$RELEASE" || fail "activate lost the release string"
-steps_line=$(line_of "art-ai-release-steps.sh"); prune_line=$(line_of "xargs -r rm")
+grep "art-ai-release-steps." "$MOCK_TRACE" | grep -q "RELEASE_VERSION=$RELEASE" || fail "activate lost the release string"
+steps_line=$(line_of "art-ai-release-steps."); prune_line=$(line_of "xargs -r rm")
 [ -n "$prune_line" ] && [ "$steps_line" -lt "$prune_line" ] || fail "activate did not prune app.prev-* after success"
 ! grep -q 'docker build\|docker save\|docker load\|mv /srv/prod/app ' "$MOCK_TRACE" || fail "activate built, transferred or synced the source"
 grep -q 'finish' "$WORK/activate.log" || fail "activate does not point at finish"
+# F1: a later prepare (even one that failed in the preflight) drops the approved record at once.
+fresh; write_record; code1=$(record_code); smoke_report "$IMAGE_ID" "$LAYERS_SHA"; images "$IMAGE_ID" "$IMAGE_ID"
+export MOCK_SERVER_FAIL=1
+if prepare; then fail "the failing second prepare passed"; fi
+unset MOCK_SERVER_FAIL; : >"$MOCK_TRACE"
+set +e; activate --confirm-image "$code1"; code=$?; set -e
+[ "$code" = 1 ] && [ ! -f "$MOCK_RECORD" ] || { cat "$WORK/activate.log" >&2; fail "an approval survived a later prepare"; }
+read_only "an approval after a later prepare"
+# F1: approved over A, prod then runs B and T is prepared again: the old code no longer matches.
+fresh; write_record; code1=$(record_code); write_record "" "" 3333333-20261101T000000Z
+export MOCK_PROD_RUNNING=3333333-20261101T000000Z
+set +e; activate --confirm-image "$code1"; code=$?; set -e
+[ "$code" = 1 ] && grep -q 'confirm' "$WORK/activate.log" || { cat "$WORK/activate.log" >&2; fail "an old code matched a new preparation"; }
+read_only "an old code"
+export MOCK_PROD_RUNNING=$PREV
+# F2: the failure hint follows the stage of the failure report.
+hint() { # $1=stage or "" $2=expected text
+  fresh; write_record; export MOCK_SERVER_FAIL=1
+  if [ -n "$1" ]; then echo "tag=$DTAG sha=$REV stage=$1 previous_image_tag=$PREV" >"$WORK/reports.txt"; export MOCK_REPORTS="$WORK/reports.txt"; fi
+  set +e; activate --confirm-image "$(record_code)"; code=$?; set -e
+  [ "$code" = 1 ] && grep -q "$2" "$WORK/activate.log" || { cat "$WORK/activate.log" >&2; fail "failure hint for '${1:-none}'"; }
+}
+hint rollback-also-unhealthy '先人工恢复'
+grep -q 'i-have-recovered' "$WORK/activate.log" || fail "the hint does not name --i-have-recovered"
+hint backup-restore-failed '先人工恢复'
+hint unhealthy-after-up '已健康恢复'
+hint "" '没有找到'
+unset MOCK_SERVER_FAIL MOCK_REPORTS
 echo "PASS env/activate-needs-the-confirmation"
 
 # B6. finish: only for the running prepared release; it is its own explicit step.
 fresh; write_record; export MOCK_PROD_RUNNING=$DTAG
 (cd "$WORK/repo" && python3 "$SCRIPTS/release-env.py" finish prod) >"$WORK/finish.log" 2>&1 || { cat "$WORK/finish.log" >&2; fail "finish failed"; }
-grep "art-ai-release-steps.sh" "$MOCK_TRACE" | grep -q "RELEASE_PHASE=finish RETENTION_SCRIPT=.* '$DTAG' '$REV' '/srv/prod'" || fail "finish phase not passed"
+grep "art-ai-release-steps." "$MOCK_TRACE" | grep -q "RELEASE_PHASE=finish RETENTION_SCRIPT=.* '$DTAG' '$REV' '/srv/prod'" || fail "finish phase not passed"
 ! grep -q 'xargs -r rm' "$MOCK_TRACE" || fail "finish pruned snapshots"
 fresh; write_record; export MOCK_PROD_RUNNING=$PREV
 if (cd "$WORK/repo" && python3 "$SCRIPTS/release-env.py" finish prod) >"$WORK/finish.log" 2>&1; then fail "finish accepted a release that does not run"; fi
 read_only "finish of a release that does not run"
 echo "PASS env/finish"
+
+# B7. F4: the old build-on-host entry refuses while a prepared release waits.
+fresh; write_record
+if (cd "$WORK/repo" && python3 "$SCRIPTS/release-env.py" release prod --build-on-host --acceptance-note 11) >"$WORK/release.log" 2>&1; then
+  fail "release --build-on-host ran over a prepared release"
+fi
+grep -q 'prepared' "$WORK/release.log" && ! grep -q 'release-steps\|^scp' "$MOCK_TRACE" || { cat "$WORK/release.log" >&2; fail "build-on-host over a prepared release"; }
+echo "PASS env/build-on-host-refused-over-a-prepared-release"
 
 echo 'release prepare contract passed'

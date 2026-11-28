@@ -49,7 +49,7 @@ case "$command" in
   *'python3 - '*'/production/runtime.env'*) cat >/dev/null; printf '{"ADMIN_USERNAME":"u","ADMIN_PASSWORD":"p"}\n' ;;
   # Any other host env file (agent-test.env #215, compose.env #219) is absent on the mock host.
   *'python3 - '*'/production/'*) cat >/dev/null; printf '{}\n' ;;
-  *'release-steps.sh'*) [ "${MOCK_SERVER_FAIL:-0}" = 0 ] || exit 1 ;;
+  *'release-steps.'*) [ "${MOCK_SERVER_FAIL:-0}" = 0 ] || exit 1 ;;
 esac
 MOCK
 cat >"$WORK/bin/scp" <<'MOCK'
@@ -96,11 +96,12 @@ ssh $DEFAULT_HOST mv $DEFAULT_ROOT/app $DEFAULT_ROOT/app.prev-\$(date -u +%Y%m%d
 ssh $DEFAULT_HOST tar -x -C $DEFAULT_ROOT/app
 $ARCHIVE_SHA
 ssh $DEFAULT_HOST mkdir -p $DEFAULT_ROOT/tmp && chmod 0711 $DEFAULT_ROOT/tmp
-scp -q $SCRIPTS/release-server-steps.sh $DEFAULT_HOST:$DEFAULT_ROOT/tmp/art-ai-release-steps.sh
-scp -q $SCRIPTS/retain-art-ai-images.py $DEFAULT_HOST:$DEFAULT_ROOT/tmp/art-ai-retain-images.py
-ssh $DEFAULT_HOST RETENTION_SCRIPT=$DEFAULT_ROOT/tmp/art-ai-retain-images.py bash $DEFAULT_ROOT/tmp/art-ai-release-steps.sh '$SHORT-20261020T010203Z' '$SECOND' '$DEFAULT_ROOT'
+scp -q $SCRIPTS/release-server-steps.sh $DEFAULT_HOST:$DEFAULT_ROOT/tmp/art-ai-release-steps.$SHORT-20261020T010203Z.PID.sh
+scp -q $SCRIPTS/retain-art-ai-images.py $DEFAULT_HOST:$DEFAULT_ROOT/tmp/art-ai-retain-images.$SHORT-20261020T010203Z.PID.py
+ssh $DEFAULT_HOST RETENTION_SCRIPT=$DEFAULT_ROOT/tmp/art-ai-retain-images.$SHORT-20261020T010203Z.PID.py bash $DEFAULT_ROOT/tmp/art-ai-release-steps.$SHORT-20261020T010203Z.PID.sh '$SHORT-20261020T010203Z' '$SECOND' '$DEFAULT_ROOT'; status=\$?; rm -f $DEFAULT_ROOT/tmp/art-ai-release-steps.$SHORT-20261020T010203Z.PID.sh $DEFAULT_ROOT/tmp/art-ai-retain-images.$SHORT-20261020T010203Z.PID.py; exit \$status
 EOF
-diff -u "$WORK/expected-default" "$MOCK_TRACE" || fail "default release commands changed"
+# #733 F4: the remote helper names carry the tag and the local process ID.
+diff -u "$WORK/expected-default" <(sed -E 's/(Z)\.[0-9]+\.(sh|py)/\1.PID.\2/g' "$MOCK_TRACE") || fail "default release commands changed"
 grep -qx "\[release\] main=$SECOND tag=$SHORT-20261020T010203Z" "$WORK/default.log" || fail "default banner changed"
 echo "PASS entry/target-required-and-commands-unchanged"
 
@@ -169,7 +170,7 @@ DESCRIBED=$(git -C "$WORK/repo" describe --tags --always "origin/main^{commit}")
 sed "s#^ssh \\([^ ]*\\) RETENTION_SCRIPT=#ssh \\1 RELEASE_COMPOSE_PROJECT=dev_project RELEASE_PROTECT_PROJECTS=candidate_project,other_project RELEASE_BACKUP_SCOPE=database RELEASE_BACKUP_KEEP=2 ART_AI_PROTECTED_PATHS=$DEFAULT_ROOT:/srv/legacy-app RELEASE_VERSION=$DESCRIBED RETENTION_SCRIPT=#" \
   "$WORK/expected-default" >"$WORK/expected-dev-test"
 # The Agent account check after a release (#215) reads production/agent-test.env; compare the release itself.
-diff -u "$WORK/expected-dev-test" <(grep -v " python3 - .*/production/agent-test.env " "$MOCK_TRACE") || fail "dev-test via release-env.py differs from the plain entry"
+diff -u "$WORK/expected-dev-test" <(grep -v " python3 - .*/production/agent-test.env " "$MOCK_TRACE" | sed -E 's/(Z)\.[0-9]+\.(sh|py)/\1.PID.\2/g') || fail "dev-test via release-env.py differs from the plain entry"
 if (cd "$WORK/repo" && python3 "$SCRIPTS/release-env.py" release dev-test --revision "$FIRST") >/dev/null 2>&1; then
   fail "dev-test accepted a pinned revision"
 fi
@@ -192,16 +193,19 @@ gh api repos/owner/project/issues/comments/11
 gh api repos/owner/project/issues/comments/99
 ssh $DEFAULT_HOST cat $DEFAULT_ROOT/releases/manifest.txt
 ssh $DEFAULT_HOST test -f $DEFAULT_ROOT/production/reports/smoke-$SECOND.json
+ssh root@prod.example.invalid test -f /srv/prod/releases/prepared.env
 ssh root@prod.example.invalid mv /srv/prod/app /srv/prod/app.prev-\$(date -u +%Y%m%dT%H%M%SZ) 2>/dev/null || true; mkdir -p /srv/prod/app /srv/prod/releases
 scp -q archive:$ARCHIVE_SHA root@prod.example.invalid:/srv/prod/releases/source-$SHORT-20261020T010203Z.tar
 ssh root@prod.example.invalid tar -x -C /srv/prod/app -f /srv/prod/releases/source-$SHORT-20261020T010203Z.tar && rm -f /srv/prod/releases/source-$SHORT-20261020T010203Z.tar
 ssh root@prod.example.invalid mkdir -p /srv/prod/tmp && chmod 0711 /srv/prod/tmp
-scp -q $SCRIPTS/release-server-steps.sh root@prod.example.invalid:/srv/prod/tmp/art-ai-release-steps.sh
-scp -q $SCRIPTS/retain-art-ai-images.py root@prod.example.invalid:/srv/prod/tmp/art-ai-retain-images.py
-ssh root@prod.example.invalid RELEASE_COMPOSE_PROJECT=prod-project RELEASE_SINGLE_STACK=1 RELEASE_IMAGE_KEEP=1 RELEASE_ALLOW_BOOTSTRAP=1 GO_WEB_BIND_IP=10.0.0.9 GO_WEB_HOST_PORT=13333 GO_PROD_DB_DIR=/srv/prod/production/data GO_LEGACY_INPUT_ASSETS_DIR=/srv/prod/production/legacy-assets RELEASE_EXTRA_COMPOSE_FILE=/srv/prod/production/compose.network.yml RELEASE_BUILD_NETWORK=host RELEASE_GOPROXY=https://proxy.example.invalid/go/ RELEASE_BUILD_ADD_HOSTS=npm.example.invalid:10.0.0.5,proxy.example.invalid:10.0.0.6 ART_AI_PROTECTED_PATHS=/srv/prod RELEASE_VERSION=$PROMOTED_VERSION RETENTION_SCRIPT=/srv/prod/tmp/art-ai-retain-images.py bash /srv/prod/tmp/art-ai-release-steps.sh '$SHORT-20261020T010203Z' '$SECOND' '/srv/prod'
+scp -q $SCRIPTS/release-server-steps.sh root@prod.example.invalid:/srv/prod/tmp/art-ai-release-steps.$SHORT-20261020T010203Z.PID.sh
+scp -q $SCRIPTS/retain-art-ai-images.py root@prod.example.invalid:/srv/prod/tmp/art-ai-retain-images.$SHORT-20261020T010203Z.PID.py
+ssh root@prod.example.invalid RELEASE_COMPOSE_PROJECT=prod-project RELEASE_SINGLE_STACK=1 RELEASE_IMAGE_KEEP=1 RELEASE_ALLOW_BOOTSTRAP=1 GO_WEB_BIND_IP=10.0.0.9 GO_WEB_HOST_PORT=13333 GO_PROD_DB_DIR=/srv/prod/production/data GO_LEGACY_INPUT_ASSETS_DIR=/srv/prod/production/legacy-assets RELEASE_EXTRA_COMPOSE_FILE=/srv/prod/production/compose.network.yml RELEASE_BUILD_NETWORK=host RELEASE_GOPROXY=https://proxy.example.invalid/go/ RELEASE_BUILD_ADD_HOSTS=npm.example.invalid:10.0.0.5,proxy.example.invalid:10.0.0.6 ART_AI_PROTECTED_PATHS=/srv/prod RELEASE_VERSION=$PROMOTED_VERSION RETENTION_SCRIPT=/srv/prod/tmp/art-ai-retain-images.$SHORT-20261020T010203Z.PID.py bash /srv/prod/tmp/art-ai-release-steps.$SHORT-20261020T010203Z.PID.sh '$SHORT-20261020T010203Z' '$SECOND' '/srv/prod'; status=\$?; rm -f /srv/prod/tmp/art-ai-release-steps.$SHORT-20261020T010203Z.PID.sh /srv/prod/tmp/art-ai-retain-images.$SHORT-20261020T010203Z.PID.py; exit \$status
 ssh root@prod.example.invalid cd /srv/prod && ls -1d app.prev-[0-9]*T[0-9]*Z 2>/dev/null | sort | head -n -1 | xargs -r rm -rf --
 EOF
-diff -u "$WORK/expected" <(grep -v " python3 - .*/production/agent-test.env " "$MOCK_TRACE") || fail "prod release commands differ"
+# #733 F4: the prepared-record probe follows the promotion checks; the remote helper names carry the tag and the process ID.
+diff -u "$WORK/expected" <(grep -v " python3 - .*/production/agent-test.env " "$MOCK_TRACE" | sed -E 's/(Z)\.[0-9]+\.(sh|py)/\1.PID.\2/g') ||
+  fail "prod release commands differ"
 [ -z "$(ls -A "$WORK/tmp")" ] || fail "local source archive left behind"
 echo "PASS env/prod-promotes-accepted-revision"
 

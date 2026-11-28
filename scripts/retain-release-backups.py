@@ -17,9 +17,13 @@ deletable only when an independent finished proof exists: a success manifest
 validity is a separate question; a failed snapshot is not a restore point.
 
 --discard-tag <T> (#733) removes exactly backups/release-<T> instead of keeping
-the newest --keep: a finished snapshot (failure or discard report) of a release
-that is neither running nor in the success manifest, i.e. a failed prod
-activation of a fixed tag. --finish-tag <T> removes the running release's own
+the newest --keep: the snapshot of a release that is neither running nor in the
+success manifest, i.e. a failed prod activation of a fixed tag, and only when its
+failure report shows the previous release came back healthy. A report stage of
+backup-restore-failed, rollback-start-failed, rollback-also-unhealthy or
+candidate-stop-failed, a nonempty restore/ or no report at all is refused: the
+snapshot may be the only copy of the data. --i-have-recovered is the maintainer's
+word after a manual recovery and skips these stage checks. --finish-tag <T> removes the running release's own
 complete snapshot after its acceptance (prod keeps no long-lived backup; from
 then on it only rolls forward). Every other snapshot is left as it is; the same
 lock, mount, identity and re-check rules apply.
@@ -169,8 +173,11 @@ def read_scope(path):
     fail("backup scope is malformed")
 
 
-def reports(root, tags):
+def reports(root, tags, stages=None):
     """Finished-failure reports for the candidate backup tags only.
+
+    With a dict in `stages`, the stage named on each matching report's tag line
+    is collected per tag as well (#733 discard reads it).
 
     Failure reports are independent diagnostics and outlive the snapshots they
     describe. Reading every historical body would let an unrelated old format
@@ -215,6 +222,10 @@ def reports(root, tags):
             if f"tag={tag}" not in named:
                 fail("failure report does not name its tag")
             closed.add(tag)
+            if stages is not None:
+                line = next(line for line in text.splitlines() if line.split(" ", 1)[0] == f"tag={tag}")
+                stage = next((word[6:] for word in line.split() if word.startswith("stage=")), "")
+                stages.setdefault(tag, set()).add(stage)
     return closed
 
 
@@ -482,9 +493,12 @@ def build_plan(root, project, keep, rollback=None):
 
 
 SINGLE_MODES = ("discard", "finish")
+# #733 F2: after these stages the previous release was not restored healthy; the snapshot may be the only copy.
+UNRECOVERED_STAGES = frozenset(("backup-restore-failed", "rollback-start-failed", "rollback-also-unhealthy",
+                                "candidate-stop-failed"))
 
 
-def build_single_plan(root, project, tag, mode):
+def build_single_plan(root, project, tag, mode, recovered=False):
     """A plan that removes exactly backups/release-<tag> (#733), with the retention safety checks."""
     if (not isinstance(root, str) or not root.startswith("/") or root.startswith("//")
             or "\0" in root or ".." in Path(root).parts):
@@ -533,11 +547,25 @@ def build_single_plan(root, project, tag, mode):
             fail("successful backup is missing its archives")
         if "restore" in snapshot and tag not in reports(root, {tag}):
             fail("restore staging path is not finalized; cleanup refused")
-    elif tag not in reports(root, {tag}):
-        fail("release backup is not finalized; cleanup refused")
+    elif not recovered:
+        # Discard needs proof that the previous release came back healthy; --i-have-recovered is the
+        # maintainer's word after a manual recovery.
+        stages = {}
+        reports(root, {tag}, stages)
+        found = stages.get(tag, set()) - {"discarded"}
+        if not found:
+            fail("release backup is not finalized: no failure report names this release (the activation may have "
+                 "been interrupted); recover by hand, then pass --i-have-recovered")
+        unrecovered = sorted(found & UNRECOVERED_STAGES)
+        if unrecovered:
+            fail(f"the activation ended in {unrecovered[0]}: the previous release was not restored healthy and this "
+                 "snapshot may be the only copy of its data; recover by hand, then pass --i-have-recovered")
+        if "restore" in snapshot and os.listdir(Path(target.path) / "restore"):
+            fail("restore staging path is not empty: a restore did not finish; recover by hand, then pass "
+                 "--i-have-recovered")
     item = {"name": name, "tag": tag, "bytes": sum(value[1] for value in snapshot.values()),
             "entries": snapshot, "complete": complete, "identity": (info.st_dev, info.st_ino),
-            "reason": f"{mode}ed release"}
+            "reason": f"{mode}ed release", "recovered": mode == "discard" and recovered}
     public = {key: item[key] for key in ("name", "tag", "bytes", "reason")}
     return {
         "mode": "dry-run", "root": root, "project": project, "current": current, "revision": revision,
@@ -680,9 +708,9 @@ def _execute(plan):
             if item["tag"] in successful:
                 if not item["complete"]:
                     fail("successful backup is missing its archives")
-            elif item["tag"] not in closed:
+            elif item["tag"] not in closed and not item.get("recovered"):
                 fail("release backup is no longer finalized; cleanup refused")
-            if "restore" in item["entries"] and item["tag"] not in closed:
+            if "restore" in item["entries"] and item["tag"] not in closed and not item.get("recovered"):
                 fail("restore staging path is no longer finalized; cleanup refused")
             # Re-check every pending tree against the current mount table before
             # removing any file, so a mount that appeared after the plan cannot
@@ -761,9 +789,9 @@ def run(root, project, keep, apply=False, rollback=None):
         return _execute(plan) if apply else plan
 
 
-def run_single(root, project, tag, mode, apply=False):
+def run_single(root, project, tag, mode, apply=False, recovered=False):
     with LOCK.hold(root):
-        plan = build_single_plan(root, project, tag, mode)
+        plan = build_single_plan(root, project, tag, mode, recovered)
         return _execute(plan) if apply else plan
 
 
@@ -776,15 +804,20 @@ def main(argv=None):
     target.add_argument("--keep", type=int)
     target.add_argument("--discard-tag", help="remove only backups/release-<tag> of a failed, finished release (#733)")
     target.add_argument("--finish-tag", help="remove only the running release's backup after its acceptance (#733)")
+    parser.add_argument("--i-have-recovered", action="store_true",
+                        help="with --discard-tag: the previous release was recovered by hand; skip the stage checks (#733)")
     mode = parser.add_mutually_exclusive_group()
     mode.add_argument("--apply", action="store_true")
     mode.add_argument("--dry-run", action="store_true")
     args = parser.parse_args(argv)
+    if args.i_have_recovered and args.discard_tag is None:
+        parser.error("--i-have-recovered only applies to --discard-tag")
     try:
         if args.finish_tag is not None:
             result = run_single(args.root, args.project, args.finish_tag, "finish", apply=args.apply)
         elif args.keep is None:
-            result = run_single(args.root, args.project, args.discard_tag, "discard", apply=args.apply)
+            result = run_single(args.root, args.project, args.discard_tag, "discard", apply=args.apply,
+                                recovered=args.i_have_recovered)
         else:
             result = run(args.root, args.project, args.keep, apply=args.apply,
                          rollback=args.rollback_image)

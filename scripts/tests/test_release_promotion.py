@@ -228,6 +228,7 @@ def record(**changes):
     values = {"tag": TAG, "revision": SHA, "release": "v1.9.7", "image_id": IMAGE_ID,
               "image_layers_sha": promotion.layers_digest(LAYERS), "previous_tag": "bbbbbbb-20261001T000000Z",
               "manifest_lines": "3", "manifest_last": "bbbbbbb-20261001T000000Z " + "b" * 40 + " 2026-10-01T00:00:00Z",
+              "app_tree_sha": "sha256:" + "6" * 64, "runtime_env_sha": "sha256:" + "7" * 64, "extra_compose_sha": "none",
               "log_owner": "match", "legacy_missing": "0", "notes": "", "prepared_at": "2026-11-28T00:00:00Z"}
     values.update(changes)
     return "".join(f"{key}={value}\n" for key, value in values.items() if value is not None)
@@ -277,12 +278,17 @@ class PreparedRecordTests(unittest.TestCase):
         self.assertEqual((values["tag"], values["image_id"], values["previous_tag"]),
                          (TAG, IMAGE_ID, "bbbbbbb-20261001T000000Z"))
         self.assertEqual(values["notes"], ["smoke-report-without-image-id", "log-owner-mismatch"])
+        # F1: the record binds the prepared source tree and the configuration too.
+        self.assertEqual((values["app_tree_sha"], values["extra_compose_sha"]), ("sha256:" + "6" * 64, "none"))
+        self.assertEqual(promotion.prepared_record(record(extra_compose_sha="sha256:" + "8" * 64))["extra_compose_sha"],
+                         "sha256:" + "8" * 64)
 
     def test_injected_or_missing_values_are_refused(self):
         for changes in ({"tag": "aaaaaaa-20261019T010000Z;rm"}, {"revision": "a" * 39}, {"image_id": "sha256:$(x)"},
                         {"image_layers_sha": None}, {"previous_tag": "previous"}, {"release": "v1 9"},
                         {"manifest_lines": "0"}, {"manifest_last": "x y z"}, {"log_owner": "maybe"},
-                        {"notes": "Bad Note"}, {"revision": "b" * 40}):
+                        {"notes": "Bad Note"}, {"revision": "b" * 40}, {"app_tree_sha": None},
+                        {"app_tree_sha": "sha256:x"}, {"runtime_env_sha": "none"}, {"extra_compose_sha": "sha256:$(x)"}):
             with self.subTest(changes=changes):
                 with self.assertRaises(promotion.ReleaseError):
                     promotion.prepared_record(record(**changes))

@@ -1,6 +1,7 @@
 """Offline tests of the environments file rules in scripts/release-env.py (#334)."""
 import contextlib
 import copy
+import hashlib
 import importlib.util
 import io
 import json
@@ -1005,7 +1006,11 @@ class ProdPhaseTest(unittest.TestCase):
     RECORD = ("tag=aaaaaaa-20261019T010000Z\nrevision=" + "a" * 40 + "\nrelease=v1.9.7\nimage_id=sha256:" + "1" * 64
               + "\nimage_layers_sha=sha256:" + "2" * 64 + "\nprevious_tag=bbbbbbb-20261001T000000Z\nmanifest_lines=2\n"
               "manifest_last=bbbbbbb-20261001T000000Z " + "b" * 40 + " 2026-10-01T00:00:00Z\nlog_owner=match\n"
+              "app_tree_sha=sha256:" + "6" * 64 + "\nruntime_env_sha=sha256:" + "7" * 64 + "\nextra_compose_sha=none\n"
               "legacy_missing=0\nnotes=\nprepared_at=2026-11-28T00:00:00Z\n")
+    # F1: the confirmation code is the start of the record digest, not of the image ID.
+    RECORD_SHA = "sha256:" + hashlib.sha256(RECORD.encode()).hexdigest()
+    CODE = RECORD_SHA[7:19]
 
     def host(self, running):
         def fake_run(*args, input=None, timeout=120):
@@ -1038,12 +1043,14 @@ class ProdPhaseTest(unittest.TestCase):
                 contextlib.redirect_stdout(output):
             self.assertEqual(release_env.activate(self.document(), "prod", args), release_env.CONFIRM_EXIT)
         self.assertEqual(release_env.CONFIRM_EXIT, 2)
-        self.assertIn("--confirm-image 111111111111", output.getvalue())
+        self.assertIn(f"--confirm-image {self.CODE}", output.getvalue())
+        self.assertEqual(release_env.confirmation_code(self.RECORD), self.CODE)
         self.assertIn("本地 image ID sha256:" + "1" * 64, output.getvalue())
 
     def test_activate_refuses_another_code_or_a_changed_running_release(self):
         for code, running, message in (("999999999999", "bbbbbbb-20261001T000000Z", "confirm"),
-                                       ("111111111111", "ccccccc-20261101T000000Z", "runs")):
+                                       ("111111111111", "bbbbbbb-20261001T000000Z", "confirm"),
+                                       (self.CODE, "ccccccc-20261101T000000Z", "runs")):
             with self.subTest(code=code, running=running):
                 args = release_env.argparse.Namespace(confirm_image=code)
                 with mock.patch.object(release_env, "run", self.host(running)), \
@@ -1062,7 +1069,7 @@ class ProdPhaseTest(unittest.TestCase):
             seen.update(command=command, env=env)
             return Done()
 
-        args = release_env.argparse.Namespace(confirm_image="111111111111")
+        args = release_env.argparse.Namespace(confirm_image=self.CODE)
         with mock.patch.object(release_env, "run", self.host("bbbbbbb-20261001T000000Z")), \
                 mock.patch.object(release_env.subprocess, "run", fake_release), \
                 mock.patch.object(release_env, "ensure_agent_account", return_value=0), \
@@ -1073,8 +1080,20 @@ class ProdPhaseTest(unittest.TestCase):
         self.assertEqual(seen["env"]["RELEASE_TAG"], "aaaaaaa-20261019T010000Z")
         self.assertEqual(seen["env"]["RELEASE_REF"], "a" * 40)
         for word in ("RELEASE_PHASE=activate", "RELEASE_APP_DIR=/srv/prod/app.next", "RELEASE_VERSION=v1.9.7",
-                     "RELEASE_IMAGE_ID=sha256:" + "1" * 64):
+                     "RELEASE_IMAGE_ID=sha256:" + "1" * 64, "RELEASE_PREPARED_SHA=" + self.RECORD_SHA):
             self.assertIn(word, words)
+
+    def test_build_on_host_is_refused_while_a_release_is_prepared(self):
+        # F4: the old one-step entry must not run over a waiting preparation.
+        args = release_env.argparse.Namespace(revision=None, acceptance_note=5, release_version=None,
+                                              live_upstream=False, live_chat=False, build_on_host=True)
+        promotion = release_env.Promotion("a" * 40, "aaaaaaa-20261019T010000Z", None)
+        with mock.patch.object(release_env, "host_file_state", return_value=True) as state, \
+                mock.patch.object(release_env, "promotion_revision", return_value=promotion), \
+                mock.patch.object(release_env.subprocess, "run", side_effect=AssertionError("no release")):
+            with self.assertRaisesRegex(release_env.EnvironmentError_, "prepared"):
+                release_env.release(self.document(), "prod", args)
+        self.assertTrue(state.call_args.args[1].endswith("/releases/prepared.env"))
 
     def test_finish_refuses_a_release_that_does_not_run(self):
         with mock.patch.object(release_env, "run", self.host("bbbbbbb-20261001T000000Z")), \

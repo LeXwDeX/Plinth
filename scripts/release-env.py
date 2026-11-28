@@ -69,6 +69,7 @@ the transition.
 """
 import argparse
 import collections
+import hashlib
 from datetime import datetime, timezone
 import importlib.util
 import json
@@ -516,6 +517,10 @@ def release(document, name, args):
                                     "tested dev-test image, then `activate` after the confirmation card; the old build-and-"
                                     "restart path needs --build-on-host while the new one has not run on the real host")
         revision = promotion_revision(document, name, args.revision, args.acceptance_note).revision
+        # F4: the first contact with the promoted host; the old path never runs over a waiting preparation.
+        if host_file_state(environment, f"{environment['root']}/{PREPARED_RECORD}"):
+            raise EnvironmentError_(f"{name} has a prepared release waiting ({PREPARED_RECORD}): activate, finish or discard "
+                                    "it first; --build-on-host does not run over a preparation")
     elif args.revision or args.acceptance_note:
         raise EnvironmentError_(f"{name} always releases the pushed origin/main; --revision is for promotions")
     shape = upstream_shape(environment, live_upstream=getattr(args, "live_upstream", False) is True,
@@ -765,19 +770,58 @@ def run_server_phase(environment, revision, tag, version, words, keep_snapshots=
                           env={**os.environ, **variables}).returncode
 
 
+def record_digest(text):
+    return "sha256:" + hashlib.sha256(text.encode("utf-8")).hexdigest()
+
+
+def confirmation_code(text):
+    """#733 F1: the code on the card is the start of the digest of the whole record, so it binds the image,
+    the source tree, the configuration, the previous release and the notes the card shows."""
+    return record_digest(text)[7:19]
+
+
 def read_prepared(environment):
     rules = promotion_rules()
     text = run("ssh", environment["ssh"], f"cat {environment['root']}/{PREPARED_RECORD}")
     try:
-        return rules.prepared_record(text)
+        record = rules.prepared_record(text)
     except rules.ReleaseError as error:
         raise EnvironmentError_(f"the prepared-release record was refused: {error}") from None
+    record["record_sha"], record["code"] = record_digest(text), confirmation_code(text)
+    return record
+
+
+# #733 F2: after these stages the previous release was not restored healthy (release-server-steps.sh).
+UNRECOVERED_STAGES = ("backup-restore-failed", "rollback-start-failed", "rollback-also-unhealthy", "candidate-stop-failed")
+
+
+def failure_stages(environment, tag):
+    """The stages the failure reports of `tag` name (first lines only); empty when none can be read."""
+    directory = f"{environment['root']}/production/reports/release-failures"
+    try:
+        text = run("ssh", environment["ssh"], f"cat {directory}/{tag}-*.txt 2>/dev/null || true")
+    except EnvironmentError_:
+        return []
+    found = re.findall(rf"^tag={re.escape(tag)} sha=[0-9a-f]+ stage=([a-z0-9-]+)", text, re.M)
+    return [stage for stage in found if stage != "discarded"]
+
+
+def failure_hint(name, tag, stages):
+    unrecovered = [stage for stage in stages if stage in UNRECOVERED_STAGES]
+    if unrecovered:
+        return (f"前一版没有健康恢复（{unrecovered[0]}）：本次快照 backups/release-{tag} 可能是数据的唯一副本，不要 discard。"
+                f"先人工恢复（docs/deployment.md §7），确认前一版健康后再 `release-env.py discard {name} --i-have-recovered`")
+    if stages:
+        return (f"前一版已健康恢复（{stages[0]}）：可以 `release-env.py discard {name}`（留证并删除这次的快照），"
+                "再 prepare、activate；再次失败就回 dev-test 修复")
+    return (f"没有找到 {tag} 的失败报告：activate 可能在窗口内被中断（例如 ssh 断开）。先核对 {name} 上运行的是哪一版、"
+            f"服务是否健康，按 docs/deployment.md §5「窗口内被中断」人工恢复，之后 `release-env.py discard {name} --i-have-recovered`")
 
 
 NOTE_TEXT = {
     "smoke-report-without-image-id": "dev-test 的冒烟报告没有记录镜像身份（旧报告），只核对了 dev-test 现有镜像与 prod 载入后的镜像",
     "image-id-not-comparable": "两台主机的镜像存储类型不同，image ID 不可比，以层列表与标签为准",
-    "log-owner-mismatch": "日志目录属主与新镜像运行用户不一致，activate 会 chown",
+    "log-owner-mismatch": "日志目录属主与新镜像运行用户不一致，activate 在停服后 chown，回滚时还原原属主",
     "legacy-dir-missing": "有 legacy 兼容目录不存在，activate 会创建",
 }
 
@@ -798,7 +842,7 @@ def confirmation_card(name, record, running):
         "健康等待上限约 30 次探测",
         "回退方案    健康检查失败时自动恢复本次备份并以前一版镜像重启；验收通过后执行 finish 删除全量回退副本，"
         "之后只能前滚",
-        f"确认        release-env.py activate {name} --confirm-image {record['image_id'][7:19]}",
+        f"确认        release-env.py activate {name} --confirm-image {record['code']}（预准备记录摘要，换任何一项都会变）",
     ]
     return "\n".join(lines)
 
@@ -857,10 +901,20 @@ def prepare(document, name, args):
         raise EnvironmentError_(f"{name} {reference} cannot be read: {error}") from None
     if existing and not same(existing):
         raise EnvironmentError_(f"{name} already has {reference} as another image; it is not overwritten (discard it first)")
+    # F3: the running release must be finished (or discarded) before the next one is prepared.
+    record_path = f"{root}/{PREPARED_RECORD}"
+    if host_file_state(environment, record_path):
+        waiting = re.search(r"^tag=(\S+)$", run("ssh", environment["ssh"], f"cat {record_path}"), re.M)
+        if waiting and waiting.group(1) == previous:
+            raise EnvironmentError_(f"{name} runs {previous}, which was activated but not finished: verify it and run "
+                                    f"`release-env.py finish {name}` before preparing the next release")
     print(f"[release-env] {name}: prepare {reference} revision={revision} release={version} (previous {previous})")
-    # The source goes under the running tree's lock into app.next; app/ stays as it is.
+    # The source goes under the running tree's lock into app.next; app/ stays as it is. The old record goes first in
+    # the same lock (F1), so any approval of an earlier preparation is void from here on, even if this one fails.
+    guard = f"grep -qx {shlex.quote('tag=' + previous)} {record_path} 2>/dev/null && exit 3; " if previous else ""
     unpack = (f"python3 {root}/app/scripts/release-lock.py run --root {root} -- sh -c "
-              + shlex.quote(f"rm -rf {root}/app.next && mkdir {root}/app.next && tar -x -C {root}/app.next"))
+              + shlex.quote(f"{guard}rm -f {record_path} && rm -rf {root}/app.next && mkdir {root}/app.next "
+                            f"&& tar -x -C {root}/app.next"))
     pipe(["git", "archive", revision], ["ssh", environment["ssh"], unpack], "source archive into app.next")
     if existing:
         print(f"[release-env] {name}: {reference} is already loaded and identical; not transferred again")
@@ -903,21 +957,23 @@ def activate(document, name, args):
     code = getattr(args, "confirm_image", None)
     if code is None:
         print(f"[release-env] {name}: not activated; nothing was changed. After the user approves this card, rerun with "
-              f"--confirm-image {record['image_id'][7:19]}")
+              f"--confirm-image {record['code']}")
         return CONFIRM_EXIT
-    # It guards against approving image X and activating image Y; it is not a proof of authorization.
-    if code != record["image_id"][7:19]:
-        raise EnvironmentError_(f"--confirm-image {code} does not match the prepared image {record['image_id'][7:19]}")
+    # It guards against approving one preparation and activating another; it is not a proof of authorization.
+    # The server re-checks the full digest under the lock (RELEASE_PREPARED_SHA).
+    if code != record["code"]:
+        raise EnvironmentError_(f"--confirm-image {code} does not match the prepared record {record['code']} "
+                                "(the preparation changed since the card was shown; show the card again)")
     if running != record["previous_tag"]:
         raise EnvironmentError_(f"{name} runs {running}, not {record['previous_tag']} as when it was prepared; prepare again")
     print(f"[release-env] {name}: activate {record['tag']} revision={record['revision']} release={record['release']}")
     words = ["RELEASE_PHASE=activate", f"RELEASE_APP_DIR={environment['root']}/app.next",
-             f"RELEASE_IMAGE_ID={record['image_id']}", f"RELEASE_IMAGE_LAYERS_SHA={record['image_layers_sha']}"]
+             f"RELEASE_IMAGE_ID={record['image_id']}", f"RELEASE_IMAGE_LAYERS_SHA={record['image_layers_sha']}",
+             f"RELEASE_PREPARED_SHA={record['record_sha']}"]
     code = run_server_phase(environment, record["revision"], record["tag"], record["release"], words, keep_snapshots=True)
     if code:
-        print(f"[release-env] {name}: activation failed (exit {code}); see the server output. To retry the same image, "
-              f"run discard (it keeps evidence and removes the failed snapshot), prepare again and activate once more; "
-              f"if that fails too, go back to dev-test", file=sys.stderr)
+        hint = failure_hint(name, record["tag"], failure_stages(environment, record["tag"]))
+        print(f"[release-env] {name}: activation failed (exit {code}); see the server output. {hint}", file=sys.stderr)
         return code
     code = ensure_agent_account(document, name)
     print(f"[release-env] {name}: activated {record['tag']}. Verify it (docs/deployment.md §6), then run "
@@ -946,7 +1002,7 @@ def discard(document, name, args):
     tag = getattr(args, "tag", None) or (record or {}).get("tag")
     revision = getattr(args, "revision", None) or (record or {}).get("revision")
     if record and (tag, revision) != (record["tag"], record["revision"]):
-        raise EnvironmentError_(f"{name} has a prepared record for {record['tag']}; discard that one first")
+        print(f"[release-env] {name}: the prepared record of {record['tag']} and its app.next are kept")
     if not tag or not revision:
         raise EnvironmentError_(f"{name} has no prepared-release record: name the release with --tag and --revision")
     try:
@@ -956,8 +1012,16 @@ def discard(document, name, args):
         raise EnvironmentError_(str(error)) from None
     if running_tag(environment) == tag:
         raise EnvironmentError_(f"{name} runs {tag}; a running release is not discarded")
+    manifest = run("ssh", environment["ssh"], f"cat {environment['root']}/releases/manifest.txt")
+    if any(line.split(" ", 1)[0] == tag for line in manifest.splitlines()):
+        raise EnvironmentError_(f"{tag} 已在 {name} 的成功清单里（成功后又被手工回滚）：这个 tag 不能 discard，也不能再次 "
+                                "activate；回 dev-test 出新 tag，再 prepare")
+    words = ["RELEASE_PHASE=discard"]
+    if getattr(args, "i_have_recovered", False):
+        # F2: the maintainer's word that the previous release was recovered by hand; the stage checks are skipped.
+        words.append("RELEASE_DISCARD_RECOVERED=1")
     print(f"[release-env] {name}: discard {tag} revision={revision}")
-    return run_server_phase(environment, revision, tag, None, ["RELEASE_PHASE=discard"])
+    return run_server_phase(environment, revision, tag, None, words)
 
 
 def main(argv=None):
@@ -995,6 +1059,8 @@ def main(argv=None):
     phase.add_argument("environment")
     phase.add_argument("--tag")
     phase.add_argument("--revision")
+    phase.add_argument("--i-have-recovered", action="store_true",
+                       help="the previous release was recovered by hand after a failed activation (#733)")
     smoke_parser = sub.add_parser("smoke")
     smoke_parser.add_argument("environment")
     smoke_parser.add_argument("command", nargs=argparse.REMAINDER)

@@ -250,7 +250,8 @@ def smoke_image_identity(report):
 
 # The prepared-release record the server steps write in prepare (one file, only the newest).
 PREPARED_KEYS = ("tag", "revision", "release", "image_id", "image_layers_sha", "previous_tag",
-                 "manifest_lines", "manifest_last", "log_owner", "legacy_missing", "notes", "prepared_at")
+                 "manifest_lines", "manifest_last", "app_tree_sha", "runtime_env_sha", "extra_compose_sha",
+                 "log_owner", "legacy_missing", "notes", "prepared_at")
 NOTE = re.compile(r"[a-z0-9][a-z0-9-]{0,63}")
 
 
@@ -269,6 +270,11 @@ def prepared_record(text):
     validate_tag(values["previous_tag"])
     validate_digest(values["image_id"], "the prepared image ID")
     validate_digest(values["image_layers_sha"], "the prepared layer digest")
+    # The source tree in app.next and the configuration it starts with (#733 F1); activate recomputes them.
+    validate_digest(values["app_tree_sha"], "the prepared source tree digest")
+    validate_digest(values["runtime_env_sha"], "the prepared runtime.env digest")
+    if values["extra_compose_sha"] != "none":
+        validate_digest(values["extra_compose_sha"], "the prepared extra Compose file digest")
     if not RELEASE_NAME.fullmatch(values["release"]):
         raise ReleaseError("the prepared release string is invalid")
     if not values["revision"].startswith(values["tag"].split("-", 1)[0]):
