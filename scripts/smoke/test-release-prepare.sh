@@ -494,18 +494,22 @@ for case_env in "S_UNHEALTHY=1:healthy" "S_CANDIDATE_IMAGE_ID=$OTHER_ID:image"; 
 done
 echo "PASS server/finish"
 
-# A6c (#743). Key alignment, the local opt-in: only activate takes RELEASE_ALIGN_PROVIDER_KEYS=1; the approved
-# app.next runs the check after the drift checks and the configuration copy, before the stop; a failure stops
-# nothing; finish removes the runtime.env.bak-keys-* copies.
+# A6c (#743). Key alignment, the local opt-in: only activate takes RELEASE_ALIGN_PROVIDER_KEYS=1; the activated
+# tree (app.next, now app/) runs the check after the last refusal before the stop (capacity before-stop), right
+# before the stop command, with --keep-backups 0; a failure stops nothing, writes its own failure report and leaves
+# runtime.env restored; finish and discard remove the runtime.env.bak-keys-* and .runtime.env.align-* copies.
 aligned_root() { # $1=name; prepared with a stub key check inside app.next (part of the approved tree)
   local root
   root=$(prepared_root "$1")
   mkdir -p "$root/app.next/scripts/smoke"
   cat >"$root/app.next/scripts/smoke/check-provider-keys.sh" <<'STUB'
-echo "keys-align $*" >>"$S_TRACE"
-[ "${S_ALIGN_FAIL:-0}" = 0 ] || exit 1
-echo "ALIGNED_MARK=1" >>"$3/production/runtime.env"
-touch "$3/production/runtime.env.bak-keys-20261129T000000Z"
+echo "keys-align $0 $*" >>"$S_TRACE"
+root=${*: -1}
+case "${S_ALIGN_FAIL:-0}" in
+  1) exit 1 ;;
+  3) echo "ALIGNED_MARK=1" >>"$root/production/runtime.env"; exit 3 ;;
+esac
+echo "ALIGNED_MARK=1" >>"$root/production/runtime.env"
 STUB
   # shellcheck disable=SC2046
   run_steps "$root" "$TAG" S_CONTAINERS=1 $(phase_env "$root" prepare) >/dev/null
@@ -516,20 +520,40 @@ root=$(aligned_root align); approved=$(file_sha "$root/production/runtime.env")
 # shellcheck disable=SC2046
 run_steps "$root" "$TAG" S_CONTAINERS=1 S_CANDIDATE="$TAG" $(phase_env "$root" activate) RELEASE_ALIGN_PROVIDER_KEYS=1
 [ "$RESULT" = 0 ] || { cat "$root/out.log" >&2; fail "activate with alignment failed"; }
-align_line=$(grep -n "^keys-align --mode align $root\$" "$S_TRACE" | head -1 | cut -d: -f1)
-stop_line=$(grep -n ' stop art-ai-go' "$S_TRACE" | head -1 | cut -d: -f1)
-[ -n "$align_line" ] && [ "$align_line" -lt "$stop_line" ] || { cat "$S_TRACE" >&2; fail "alignment did not run before the stop"; }
+align_line=$(grep -n "^keys-align $root/app/scripts/smoke/check-provider-keys.sh --mode align --keep-backups 0 $root\$" "$S_TRACE" |
+  head -1 | cut -d: -f1 || true)
+stop_line=$(grep -n ' stop art-ai-go' "$S_TRACE" | head -1 | cut -d: -f1 || true)
+[ -n "$align_line" ] && [ "$align_line" -lt "$stop_line" ] || { cat "$S_TRACE" >&2; fail "alignment did not run right before the stop"; }
+capacity_line=$(grep -n 'capacity before-stop' "$root/out.log" | head -1 | cut -d: -f1 || true)
+aligned_line=$(grep -n 'provider keys aligned' "$root/out.log" | head -1 | cut -d: -f1 || true)
+[ -n "$capacity_line" ] && [ -n "$aligned_line" ] && [ "$capacity_line" -lt "$aligned_line" ] ||
+  { cat "$root/out.log" >&2; fail "alignment ran before the last refusal before the stop"; }
 [ "$(file_sha "$root/backups/config-previous/runtime.env")" = "$approved" ] && grep -q ALIGNED_MARK "$root/production/runtime.env" ||
   fail "the configuration copy is not the approved runtime.env, or the alignment was lost"
+touch "$root/production/runtime.env.bak-keys-20261129T000000000000Z" "$root/production/.runtime.env.align-x1"
 run_steps "$root" "$TAG" S_CONTAINERS=1 S_RUNNING_REVISION="$SHA" "${STABLE[@]}" RELEASE_PHASE=finish
-[ "$RESULT" = 0 ] && ! ls "$root"/production/runtime.env.bak-keys-* >/dev/null 2>&1 || { cat "$root/out.log" >&2; fail "finish kept the key backup"; }
-root=$(aligned_root align-fails); before=$(file_sha "$root/production/runtime.env")
-# shellcheck disable=SC2046
-run_steps "$root" "$TAG" S_CONTAINERS=1 S_CANDIDATE="$TAG" S_ALIGN_FAIL=1 $(phase_env "$root" activate) RELEASE_ALIGN_PROVIDER_KEYS=1
-[ "$RESULT" = 1 ] && grep -q 'provider key alignment failed' "$root/out.log" || { cat "$root/out.log" >&2; fail "a failed alignment went on"; }
-no_service_change "a failed alignment"
-[ -d "$root/app.next" ] && [ ! -e "$root/backups/release-$TAG" ] && [ "$(file_sha "$root/production/runtime.env")" = "$before" ] ||
-  fail "a failed alignment swapped app.next, took a backup or changed runtime.env"
+[ "$RESULT" = 0 ] && ! ls -a "$root"/production | grep -q 'runtime.env.bak-keys-\|^\.runtime.env.align-' ||
+  { cat "$root/out.log" >&2; fail "finish kept a key backup or alignment temporary"; }
+for code in 1 3; do
+  root=$(aligned_root "align-fails-$code"); before=$(file_sha "$root/production/runtime.env")
+  # shellcheck disable=SC2046
+  run_steps "$root" "$TAG" S_CONTAINERS=1 S_CANDIDATE="$TAG" S_ALIGN_FAIL=$code $(phase_env "$root" activate) RELEASE_ALIGN_PROVIDER_KEYS=1
+  stage=provider-keys-align-failed
+  [ "$code" = 1 ] || stage=provider-keys-restore-failed
+  [ "$RESULT" = 1 ] && grep -q 'provider key alignment failed; previous service was not stopped' "$root/out.log" &&
+    head -n 1 "$root/production/reports/release-failures/$TAG-$stage.txt" | grep -q "stage=$stage" ||
+    { cat "$root/out.log" >&2; ls "$root/production/reports/release-failures" >&2 || true; fail "a failed alignment (exit $code) went on or wrote no $stage report"; }
+  no_service_change "a failed alignment"
+  ! grep -q ' stop art-ai-go' "$S_TRACE" || fail "a failed alignment stopped the service"
+  if [ "$code" = 1 ]; then
+    [ "$(file_sha "$root/production/runtime.env")" = "$before" ] || fail "a failed alignment changed runtime.env"
+  fi
+done
+# discard after the failed alignment (the previous service runs): the key copies go with the preparation.
+touch "$root/production/runtime.env.bak-keys-20261129T000000000000Z" "$root/production/.runtime.env.align-x2"
+run_steps "$root" "$TAG" S_CONTAINERS=1 "${STABLE[@]}" RELEASE_PHASE=discard
+[ "$RESULT" = 0 ] && ! ls -a "$root"/production | grep -q 'runtime.env.bak-keys-\|^\.runtime.env.align-' ||
+  { cat "$root/out.log" >&2; fail "discard kept a key backup or alignment temporary"; }
 root=$(aligned_root align-not-asked)
 # shellcheck disable=SC2046
 run_steps "$root" "$TAG" S_CONTAINERS=1 S_CANDIDATE="$TAG" $(phase_env "$root" activate)
@@ -739,8 +763,8 @@ host=$1; shift
 command=$*
 printf 'ssh %s %s\n' "$host" "$command" >>"$MOCK_TRACE"
 case "$host:$command" in
-  *':bash -s -- --mode '*)
-    # #743: the provider key check, piped in; answers MOCK_KEYS (a pass by default).
+  *':bash -s -- --mode '* | *':bash '*'/scripts/smoke/check-provider-keys.sh --mode '*)
+    # #743: the provider key check, piped in or the host's own copy; answers MOCK_KEYS (a pass by default).
     cat >/dev/null
     summary=${MOCK_KEYS:-PROVIDER-KEYS status=pass}
     keys_exit=1; [ "${summary#*status=pass}" = "$summary" ] || keys_exit=0
@@ -1034,12 +1058,16 @@ fresh; write_record; export MOCK_KEYS="PROVIDER-KEYS status=pass would_align=GEM
 set +e; activate; code=$?; set -e
 [ "$code" = 2 ] && grep -q '密钥对齐.*GEMINI_API_KEY、OPENAI_API_KEY' "$WORK/activate.log" || { cat "$WORK/activate.log" >&2; fail "the card lacks the alignment"; }
 read_only "the card with an alignment"
-grep -q 'bash -s -- --mode plan' "$MOCK_TRACE" && ! grep -q -- '--mode align' "$MOCK_TRACE" || fail "the card aligned before the confirmation"
+grep -q 'bash [^ ]*/app.next/scripts/smoke/check-provider-keys.sh --mode plan ' "$MOCK_TRACE" && ! grep -q -- '--mode align' "$MOCK_TRACE" ||
+  fail "the card did not plan with the prepared tree's script, or aligned before the confirmation"
 fresh; write_record
 activate --confirm-image "$(record_code)" || { cat "$WORK/activate.log" >&2; fail "activate with the alignment"; }
 grep "art-ai-release-steps." "$MOCK_TRACE" | grep -q "RELEASE_PREPARED_SHA=sha256:[0-9a-f]* RELEASE_ALIGN_PROVIDER_KEYS=1 " ||
   fail "the confirmed activate did not pass the alignment word"
 ! grep -q -- '--mode align' "$MOCK_TRACE" || fail "the local entry aligned prod itself"
+grep -q 'bash [^ ]*/app/scripts/smoke/check-provider-keys.sh --mode check ' "$MOCK_TRACE" &&
+  grep -q 'cat > [^ ]*/production/reports/provider-keys-[0-9a-f]*\.json' "$MOCK_TRACE" ||
+  fail "the activated tree did not check again and write the key report"
 cp "$WORK/environments.plain.json" "$ART_AI_ENVIRONMENTS_FILE"; unset MOCK_KEYS
 # F1: a later prepare (even one that failed in the preflight) drops the approved record at once.
 fresh; write_record; code1=$(record_code); smoke_report "$IMAGE_ID" "$LAYERS_SHA"; images "$IMAGE_ID" "$IMAGE_ID"

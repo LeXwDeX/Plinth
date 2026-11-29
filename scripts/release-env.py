@@ -69,14 +69,18 @@ into app/ and restart. `finish`, a separate step after acceptance, removes that 
 the transition.
 
 Provider keys (#743): scripts/smoke/check-provider-keys.sh runs on the host (piped over ssh) and checks
-that the image keys (GEMINI_API_KEY, OPENAI_API_KEY) equal the chat key LLM_API_KEY of
-production/runtime.env and pass an unbilled authentication probe. The fake-shape dev-test release
-records it in the smoke report ("provider_keys"); prod runs it before both confirmation cards
-(prepare writes production/reports/provider-keys-<revision>.json) and refuses the card when it
-fails. Rewriting a differing key is the maintainer's own convenience, never a default: only an
-environment of the local, untracked environments file with "provider_keys": {"align_to_chat": true}
-gets it (dev-test before the server steps start, prod inside activate after the confirmation and
-before the stop); everyone else only gets the read-only check.
+that the enabled image keys (GEMINI_API_KEY, OPENAI_API_KEY; a connection without its key is listed
+as not enabled) equal the chat key LLM_API_KEY of production/runtime.env and pass an unbilled
+contrast probe (a fixed decoy key first, then the key). The fake-shape dev-test release records it
+in the smoke report ("provider_keys"); every other release shape writes
+production/reports/provider-keys-<revision>.json; prod runs it before both confirmation cards
+(prepare writes the report, activate uses the prepared tree's copy) and refuses the card when it
+fails, and checks once more after a successful activation (phase "activate"). Only the script's
+protocol lines are printed or logged. Rewriting a differing key is the maintainer's own convenience,
+never a default: only an environment of the local, untracked environments file with
+"provider_keys": {"align_to_chat": true} gets it from this entry (dev-test before the server steps
+start, prod inside activate after the confirmation, right before the stop); everyone else only gets
+the read-only check.
 """
 import argparse
 import collections
@@ -660,13 +664,18 @@ def utc_now():
     return datetime.now(timezone.utc).strftime("%Y-%m-%dT%H:%M:%SZ")
 
 
-# #743: the key check runs on the host from this checkout's copy, piped into `bash -s`.
+# #743: the key check runs on the host, from this checkout's copy piped into `bash -s`, or from a named copy on
+# the host (activate: the prepared app.next before the card, the activated app/ after it).
 PROVIDER_KEYS_SCRIPT = SCRIPTS / "smoke" / "check-provider-keys.sh"
+PROVIDER_KEYS_HOST_SCRIPT = "scripts/smoke/check-provider-keys.sh"
 PROVIDER_KEYS_MODES = ("check", "plan", "align")
-PROVIDER_KEYS_REASONS = ("keys-differ", "gateway-rejected", "missing-variable", "probe-unreachable")
+PROVIDER_KEYS_REASONS = ("keys-differ", "gateway-rejected", "missing-variable", "probe-unreachable", "probe-inconclusive")
 PROVIDER_KEYS_SUMMARY = re.compile(r"^PROVIDER-KEYS status=(pass|fail)(?: reason=([a-z-]+))?"
-                                   r"(?: (aligned|would_align)=([A-Z0-9_,]+))?$", re.M)
+                                   r"(?: (aligned|would_align)=([A-Z0-9_,]+))?(?: not_enabled=([A-Z0-9_,]+))?$", re.M)
 PROVIDER_KEYS_EXIT = re.compile(r"^PROVIDER-KEYS-EXIT=(\d+)$", re.M)
+# E: only the script's own protocol lines are printed or logged; anything else (ssh banners, shell noise that
+# could name a host or a path) is folded into one count.
+PROVIDER_KEYS_LINE = re.compile(r"^(?:PASS: |FAIL: |PLAN: |ALIGNED: |RESTORED: |NOT-ENABLED: |WARN: |PROVIDER-KEYS )")
 PROVIDER_KEYS_SCHEMA = "plinth.provider-keys-report"
 PROVIDER_KEYS_TIMEOUT = 300
 
@@ -675,36 +684,66 @@ def align_to_chat(environment):
     return (environment.get("provider_keys") or {}).get("align_to_chat") is True
 
 
-def provider_keys_check(environment, mode="check"):
-    """Run check-provider-keys.sh on the host; ({status, reason[, aligned|would_align]}, its output).
+def provider_keys_lines(text):
+    kept, dropped = [], 0
+    for line in text.splitlines():
+        if PROVIDER_KEYS_LINE.match(line):
+            kept.append(line)
+        elif line.strip():
+            dropped += 1
+    if dropped:
+        kept.append(f"({dropped} 行非协议输出已省略)")
+    return "\n".join(kept)
+
+
+def provider_keys_check(environment, mode="check", script=None):
+    """Run check-provider-keys.sh on the host; ({status, reason, mode, not_enabled[, aligned|would_align]}, output).
 
     Like a smoke layer, only a pass summary with exit 0 is a pass. No summary, another exit code or an
-    unreachable host is a failure ("check-failed"), never a skip. The output carries names, no key.
+    unreachable host is a failure ("check-failed"), never a skip. The output keeps only the protocol lines:
+    names, reason classes and HTTP codes, no key, address or path.
     """
     if mode not in PROVIDER_KEYS_MODES:
         raise ValueError(mode)
-    command = f"bash -s -- --mode {mode} {shlex.quote(environment['root'])} 2>&1; echo PROVIDER-KEYS-EXIT=$?"
+    root = shlex.quote(environment["root"])
+    if script:
+        # An empty stdin: ssh must not wait on ours.
+        command, sent = f"bash {shlex.quote(script)} --mode {mode} {root} 2>&1; echo PROVIDER-KEYS-EXIT=$?", b""
+    else:
+        command, sent = f"bash -s -- --mode {mode} {root} 2>&1; echo PROVIDER-KEYS-EXIT=$?", PROVIDER_KEYS_SCRIPT.read_bytes()
+    failed = {"status": "fail", "reason": "check-failed", "mode": mode, "not_enabled": []}
     try:
-        output = run("ssh", environment["ssh"], command, input=PROVIDER_KEYS_SCRIPT.read_bytes(),
-                     timeout=PROVIDER_KEYS_TIMEOUT)
-    except EnvironmentError_ as error:
-        return {"status": "fail", "reason": "check-failed"}, f"FAIL: the provider key check did not run: {error}"
+        output = run("ssh", environment["ssh"], command, input=sent, timeout=PROVIDER_KEYS_TIMEOUT)
+    except EnvironmentError_:
+        return failed, "FAIL: the provider key check did not run (ssh to the host failed)"
     summary = None
     for summary in PROVIDER_KEYS_SUMMARY.finditer(output):
         pass
     exits = PROVIDER_KEYS_EXIT.findall(output)
-    output = PROVIDER_KEYS_EXIT.sub("", output).strip()
+    output = provider_keys_lines(PROVIDER_KEYS_EXIT.sub("", output))
     if not summary or not exits:
-        return {"status": "fail", "reason": "check-failed"}, output
-    status, reason, kind, names = summary.groups()
+        return failed, output
+    status, reason, kind, names, off = summary.groups()
     if status == "pass" and (exits[-1] != "0" or reason):
-        return {"status": "fail", "reason": "check-failed"}, output
+        return failed, output
+    result = {"status": status, "reason": None, "mode": mode, "not_enabled": off.split(",") if off else []}
     if status == "fail":
-        return {"status": "fail", "reason": reason if reason in PROVIDER_KEYS_REASONS else "check-failed"}, output
-    result = {"status": "pass", "reason": None}
-    if kind:
+        result["reason"] = reason if reason in PROVIDER_KEYS_REASONS else "check-failed"
+    elif kind:
         result[kind] = names.split(",")
     return result, output
+
+
+def provider_keys_field(keys):
+    """The report field. A plan that would still align says so: runtime.env differs on disk, which is no pass."""
+    field = {"status": keys["status"], "reason": keys["reason"], "mode": keys.get("mode", "check"),
+             "not_enabled": keys.get("not_enabled", [])}
+    for kind in ("aligned", "would_align"):
+        if kind in keys:
+            field[kind] = keys[kind]
+    if field["status"] == "pass" and keys.get("would_align"):
+        field.update(status="fail", reason="keys-differ")
+    return field
 
 
 def provider_keys_report_path(revision):
@@ -712,26 +751,49 @@ def provider_keys_report_path(revision):
     return f"production/reports/provider-keys-{revision}.json"
 
 
-def provider_keys_preflight(environment, name, revision, phase, write=True):
+def write_provider_keys_report(environment, name, revision, phase, keys):
+    report = {"schema": PROVIDER_KEYS_SCHEMA, "version": 1, "environment": name, "revision": revision,
+              "phase": phase, "checked_at": utc_now(), "provider_keys": provider_keys_field(keys)}
+    write_host_file(environment, f"{environment['root']}/{provider_keys_report_path(revision)}",
+                    json.dumps(report, ensure_ascii=False, indent=2) + "\n")
+
+
+def provider_keys_preflight(environment, name, revision, phase, write=True, script=None):
     """The read-only key check before a prod confirmation card (#743): plan with the local opt-in, else check.
 
-    prepare writes the result as production/reports/provider-keys-<revision>.json (pass or fail) for the
-    tag-phase release gate; a failure refuses before anything is prepared or any card is shown.
+    prepare writes the result as production/reports/provider-keys-<revision>.json (pass or fail; a plan
+    that would align is recorded as keys-differ); a failure refuses before anything is prepared or any card
+    is shown. activate passes the prepared tree's own copy of the script.
     """
-    keys, output = provider_keys_check(environment, "plan" if align_to_chat(environment) else "check")
+    keys, output = provider_keys_check(environment, "plan" if align_to_chat(environment) else "check", script=script)
     if output:
         print(output)
     if write:
-        report = {"schema": PROVIDER_KEYS_SCHEMA, "version": 1, "environment": name, "revision": revision,
-                  "phase": phase, "checked_at": utc_now(),
-                  "provider_keys": {"status": keys["status"], "reason": keys["reason"]}}
-        write_host_file(environment, f"{environment['root']}/{provider_keys_report_path(revision)}",
-                        json.dumps(report, ensure_ascii=False, indent=2) + "\n")
+        write_provider_keys_report(environment, name, revision, phase, keys)
     if keys["status"] != "pass":
-        raise EnvironmentError_(f"{name} provider key check failed ({keys['reason']}): the image keys must equal the chat "
-                                "key and pass the gateway; fix production/runtime.env (docs/deployment.md §4) and run "
-                                f"{phase} again; no card is shown and nothing was changed")
+        raise EnvironmentError_(f"{name} provider key check failed ({keys['reason']}): the enabled image keys must equal "
+                                "the chat key and pass the gateway's contrast probe; fix production/runtime.env "
+                                f"(docs/deployment.md §4) and run {phase} again; no card is shown and nothing was changed")
     return keys
+
+
+def provider_keys_after_release(environment, name, revision, phase, script=None):
+    """B: after a release or an activation, one more read-only check, written as that revision's key report."""
+    keys, output = provider_keys_check(environment, "check", script=script)
+    if output:
+        print(output)
+    try:
+        write_provider_keys_report(environment, name, revision, phase, keys)
+    except EnvironmentError_ as error:
+        print(f"[release-env] {name}: the provider key report could not be written: {error}", file=sys.stderr)
+        return 1
+    print(f"[release-env] {name}: provider keys {keys['status']}" + (f" ({keys['reason']})" if keys["reason"] else "")
+          + f"; report {provider_keys_report_path(revision)}")
+    if keys["status"] != "pass":
+        print(f"[release-env] {name}: the release is deployed, but the provider key check failed ({keys['reason']})",
+              file=sys.stderr)
+        return 1
+    return 0
 
 
 def show_report(document, name, revision, kind):
@@ -810,7 +872,7 @@ def smoke_report(document, name, revision):
     report = {"schema": rules.SMOKE_SCHEMA, "version": rules.SMOKE_VERSION, "environment": name,
               "revision": revision, **(image or {}), "upstream_shape": variables["ART_AI_UPSTREAM_SHAPE"],
               "started_at": utc_now(), "finished_at": utc_now(), "checks": checks,
-              "provider_keys": {"status": keys["status"], "reason": keys["reason"]}}
+              "provider_keys": provider_keys_field(keys)}
     write_host_file(environment, f"{environment['root']}/{relative}",
                     json.dumps(report, ensure_ascii=False, indent=2) + "\n")
     return report, f"{environment['root']}/{relative}"
@@ -824,11 +886,18 @@ def post_release_smoke(document, name, shape):
     the manual protocol of docs/deployment.md §6. The release itself stays deployed either way.
     """
     environment = document["environments"][name]
+    rules = promotion_rules()
     if shape != "fake":
         print(f"[release-env] {name}: {shape} upstream shape; L0/L1/L1 Agent are not run "
               f"automatically, follow docs/deployment.md §6")
-        return 0
-    rules = promotion_rules()
+        # #743 B: the key check is read-only and unbilled (no chat model), so it runs after every shape.
+        try:
+            revision = running_revision(environment)
+        except (EnvironmentError_, rules.ReleaseError) as error:
+            print(f"[release-env] {name}: the release is deployed, but the provider key check has no revision: {error}",
+                  file=sys.stderr)
+            return 1
+        return provider_keys_after_release(environment, name, revision, "release")
     try:
         revision = running_revision(environment)
         report, path = smoke_report(document, name, revision)
@@ -949,6 +1018,12 @@ def failure_hint(name, tag, stages, running=True):
         return (f"{name} 的服务现在没有在运行：前一版没有恢复，本次快照 backups/release-{tag} 可能是数据的唯一副本，"
                 f"不要 discard。先人工恢复（docs/deployment.md §7），确认前一版健康后再 "
                 f"`release-env.py discard {name} --i-have-recovered`")
+    # #743 C: a failed key alignment stops before the stop; the service runs on.
+    if "provider-keys-restore-failed" in stages:
+        return ("服务未停，但对齐失败后 runtime.env 没有还原：按 production/runtime.env.bak-keys-<时间> 核对并还原（或修正密钥），"
+                f"再 `release-env.py discard {name}` 后重新 prepare")
+    if "provider-keys-align-failed" in stages:
+        return (f"服务未停、runtime.env 已还原，修正密钥后重新 prepare（先 `release-env.py discard {name}` 留证并清理这次的准备）")
     unrecovered = [stage for stage in stages if stage in UNRECOVERED_STAGES]
     if unrecovered:
         return (f"前一版没有健康恢复（{unrecovered[0]}）：本次快照 backups/release-{tag} 可能是数据的唯一副本，不要 discard。"
@@ -971,10 +1046,13 @@ NOTE_TEXT = {
 def key_card_line(keys):
     """#743: the card says whether activate will rewrite image keys (local opt-in only) before the stop."""
     names = (keys or {}).get("would_align")
+    off = (keys or {}).get("not_enabled") or []
+    suffix = f"；未启用、未检查：{'、'.join(off)}" if off else ""
     if names:
         return (f"密钥对齐    确认后、停服前把 {'、'.join(names)} 改为与聊天密钥 LLM_API_KEY 相同（本机环境文件开启了 "
-                "provider_keys.align_to_chat；先备份为 runtime.env.bak-keys-<时间>，finish 时删除）")
-    return "密钥检查    通过：出图密钥与聊天密钥一致，网关认证探测通过；不改写 runtime.env"
+                "provider_keys.align_to_chat；对齐前的原文在 config-previous/runtime.env，探测通过后删除临时备份；"
+                f"对齐失败则不停服并还原，需重新 prepare）{suffix}")
+    return f"密钥检查    通过：已启用的出图密钥与聊天密钥一致，网关对照探测通过；不改写 runtime.env{suffix}"
 
 
 def confirmation_card(name, record, running, keys=None):
@@ -1119,7 +1197,9 @@ def activate(document, name, args):
     record = read_prepared(environment)
     running = running_tag(environment)
     # #743: read-only again before this card; runtime.env is bound to the record by its digest.
-    keys = provider_keys_preflight(environment, name, record["revision"], "activate", write=False)
+    # F: the script of the prepared tree, whose digest the record binds, so the card names what activate rewrites.
+    keys = provider_keys_preflight(environment, name, record["revision"], "activate", write=False,
+                                   script=f"{environment['root']}/app.next/{PROVIDER_KEYS_HOST_SCRIPT}")
     print(confirmation_card(name, record, running, keys))
     code = getattr(args, "confirm_image", None)
     if code is None:
@@ -1138,8 +1218,8 @@ def activate(document, name, args):
              f"RELEASE_IMAGE_ID={record['image_id']}", f"RELEASE_IMAGE_LAYERS_SHA={record['image_layers_sha']}",
              f"RELEASE_PREPARED_SHA={record['record_sha']}"]
     if keys.get("would_align"):
-        # Only with the local opt-in and something to align, as the card said: the server steps align after
-        # the drift checks and the configuration copy, before the stop.
+        # Only with the local opt-in and something to align, as the card said: the server steps align after the
+        # last refusal before the stop, right before the stop command.
         words.append("RELEASE_ALIGN_PROVIDER_KEYS=1")
     code = run_server_phase(environment, record["revision"], record["tag"], record["release"], words, keep_snapshots=True)
     if code:
@@ -1148,9 +1228,12 @@ def activate(document, name, args):
         print(f"[release-env] {name}: activation failed (exit {code}); see the server output. {hint}", file=sys.stderr)
         return code
     code = ensure_agent_account(document, name)
+    # B: the activated tree checks again; its report (phase "activate") is the one the tag gate reads.
+    keys_code = provider_keys_after_release(environment, name, record["revision"], "activate",
+                                            script=f"{environment['root']}/app/{PROVIDER_KEYS_HOST_SCRIPT}")
     print(f"[release-env] {name}: activated {record['tag']}. Verify it (docs/deployment.md §6), then run "
           f"`release-env.py finish {name}` to remove the full pre-release backup")
-    return code
+    return code or keys_code
 
 
 def finish(document, name, args):

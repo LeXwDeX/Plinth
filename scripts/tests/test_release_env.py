@@ -756,11 +756,15 @@ class PostReleaseSmokeTest(unittest.TestCase):
 
     def test_a_live_release_keeps_the_manual_protocol(self):
         # L1 reaches a real chat model on a live stack, which needs the user's consent per run.
+        # #743: only the read-only key check runs, with its own report.
         document = load(BASE)
         with mock.patch.object(release_env, "smoke_report") as smoke_report, \
+                mock.patch.object(release_env, "provider_keys_after_release", return_value=0) as keys, \
+                mock.patch.object(release_env, "running_revision", return_value=self.SHA), \
                 contextlib.redirect_stdout(io.StringIO()):
             self.assertEqual(release_env.post_release_smoke(document, "dev-test", "live"), 0)
         smoke_report.assert_not_called()
+        keys.assert_called_once_with(document["environments"]["dev-test"], "dev-test", self.SHA, "release")
 
     def test_a_release_without_a_report_says_so_and_fails(self):
         document = load(BASE)
@@ -1015,14 +1019,24 @@ class ProdPhaseTest(unittest.TestCase):
     RECORD_SHA = "sha256:" + hashlib.sha256(RECORD.encode()).hexdigest()
     CODE = RECORD_SHA[7:19]
 
-    def host(self, running, keys="PROVIDER-KEYS status=pass", seen=None):
+    def host(self, running, keys="PROVIDER-KEYS status=pass", seen=None, after=None, reports=None, scripts=None):
+        answers = {"before": keys, "after": after or "PROVIDER-KEYS status=pass"}
+
         def fake_run(*args, input=None, timeout=120):
             command = args[-1]
-            if command.startswith("bash -s -- --mode "):
-                # #743: the key check before the card; read-only modes only.
+            if command.startswith("bash ") and " --mode " in command:
+                # #743: the key check, the host's own copy of the script (app.next before the card, app after).
+                words = command.split()
+                if scripts is not None:
+                    scripts.append(words[1])
                 if seen is not None:
-                    seen.append(command.split()[4])
-                return f"{keys}\nPROVIDER-KEYS-EXIT={0 if 'status=pass' in keys else 1}\n"
+                    seen.append(words[3])
+                answer = answers["after" if words[1].startswith("/srv/prod/app/") else "before"]
+                return f"{answer}\nPROVIDER-KEYS-EXIT={0 if 'status=pass' in answer else 1}\n"
+            if "provider-keys-" in command and "cat >" in command:
+                if reports is not None:
+                    reports.append(json.loads(input.decode()))
+                return ""
             if command.endswith("prepared.env"):
                 return self.RECORD
             if "{{.Config.Image}}" in command:
@@ -1091,7 +1105,7 @@ class ProdPhaseTest(unittest.TestCase):
                      "RELEASE_IMAGE_ID=sha256:" + "1" * 64, "RELEASE_PREPARED_SHA=" + self.RECORD_SHA):
             self.assertIn(word, words)
 
-    def activate_with(self, keys, align, confirm):
+    def activate_with(self, keys, align, confirm, after=None, reports=None, scripts=None):
         """Drive activate with the key check answering `keys`; return (exit code or error, server words, modes, card)."""
         document = self.document()
         if align:
@@ -1107,7 +1121,8 @@ class ProdPhaseTest(unittest.TestCase):
 
         args = release_env.argparse.Namespace(confirm_image=self.CODE if confirm else None)
         output = io.StringIO()
-        with mock.patch.object(release_env, "run", self.host("bbbbbbb-20261001T000000Z", keys, modes)), \
+        with mock.patch.object(release_env, "run", self.host("bbbbbbb-20261001T000000Z", keys, modes, after, reports,
+                                                             scripts)), \
                 mock.patch.object(release_env.subprocess, "run", fake_release), \
                 mock.patch.object(release_env, "ensure_agent_account", return_value=0), \
                 contextlib.redirect_stdout(output), contextlib.redirect_stderr(output):
@@ -1128,10 +1143,39 @@ class ProdPhaseTest(unittest.TestCase):
                 self.assertNotIn("激活确认卡", card)
                 self.assertEqual(modes, ["check"])
 
+    def test_activate_checks_with_the_prepared_tree_and_records_the_result_after_success(self):
+        # F: before the card, the script of the prepared (digest-checked) app.next; B: after a successful
+        # activation one more check with the activated app/, written over the report as phase "activate".
+        reports, scripts = [], []
+        result, words, modes, _ = self.activate_with("PROVIDER-KEYS status=pass would_align=GEMINI_API_KEY", True, True,
+                                                     reports=reports, scripts=scripts)
+        self.assertEqual(result, 0)
+        self.assertEqual(scripts, ["/srv/prod/app.next/scripts/smoke/check-provider-keys.sh",
+                                   "/srv/prod/app/scripts/smoke/check-provider-keys.sh"])
+        self.assertEqual(modes, ["plan", "check"])
+        (report,) = reports
+        self.assertEqual((report["phase"], report["revision"], report["provider_keys"]["status"],
+                          report["provider_keys"]["mode"]), ("activate", "a" * 40, "pass", "check"))
+        # The activation is done, but a failing check afterwards fails the command and is recorded.
+        reports = []
+        result, _, _, output = self.activate_with("PROVIDER-KEYS status=pass", False, True, reports=reports,
+                                                  after="PROVIDER-KEYS status=fail reason=probe-inconclusive")
+        self.assertEqual(result, 1)
+        self.assertEqual(reports[0]["provider_keys"]["reason"], "probe-inconclusive")
+        self.assertIn("probe-inconclusive", output)
+
+    def test_a_failed_alignment_has_its_own_hint(self):
+        hint = release_env.failure_hint("prod", "aaaaaaa-20261019T010000Z", ["provider-keys-align-failed"])
+        self.assertIn("服务未停、runtime.env 已还原，修正密钥后重新 prepare", hint)
+        self.assertNotIn("窗口内被中断", hint)
+        hint = release_env.failure_hint("prod", "aaaaaaa-20261019T010000Z", ["provider-keys-restore-failed"])
+        self.assertIn("runtime.env 没有还原", hint)
+        self.assertNotIn("窗口内被中断", hint)
+
     def test_activate_aligns_only_with_the_opt_in_and_only_after_the_confirmation(self):
         # Without the opt-in: a check, the plain card, no alignment word (the default sequence).
         result, words, modes, card = self.activate_with("PROVIDER-KEYS status=pass", False, True)
-        self.assertEqual((result, modes), (0, ["check"]))
+        self.assertEqual((result, modes), (0, ["check", "check"]))
         self.assertNotIn("RELEASE_ALIGN_PROVIDER_KEYS=1", words)
         self.assertIn("密钥检查", card)
         # With the opt-in, the card names what will be aligned; without the code nothing runs.
@@ -1141,7 +1185,7 @@ class ProdPhaseTest(unittest.TestCase):
         self.assertIn("密钥对齐", card)
         self.assertIn("GEMINI_API_KEY", card)
         result, words, modes, _ = self.activate_with(plan, True, True)
-        self.assertEqual((result, modes), (0, ["plan"]))
+        self.assertEqual((result, modes), (0, ["plan", "check"]))
         self.assertIn("RELEASE_ALIGN_PROVIDER_KEYS=1", words)
         # Opted in but nothing differs: no word either.
         result, words, _, _ = self.activate_with("PROVIDER-KEYS status=pass", True, True)
@@ -1199,7 +1243,7 @@ class ProviderKeysTest(unittest.TestCase):
 
     def test_the_script_is_piped_to_the_host_and_its_summary_decides(self):
         result, output, seen = self.check(self.answer("PASS: GEMINI_API_KEY passes", "PROVIDER-KEYS status=pass"))
-        self.assertEqual(result, {"status": "pass", "reason": None})
+        self.assertEqual(result, {"status": "pass", "reason": None, "mode": "check", "not_enabled": []})
         (args, sent), = seen
         self.assertEqual(args[:2], ("ssh", "root@host-three"))
         self.assertTrue(args[2].startswith("bash -s -- --mode check /srv/dev-test"))
@@ -1214,6 +1258,7 @@ class ProviderKeysTest(unittest.TestCase):
             (self.answer("PROVIDER-KEYS status=fail reason=gateway-rejected", code=1), "gateway-rejected"),
             (self.answer("PROVIDER-KEYS status=fail reason=missing-variable", code=1), "missing-variable"),
             (self.answer("PROVIDER-KEYS status=fail reason=probe-unreachable", code=1), "probe-unreachable"),
+            (self.answer("PROVIDER-KEYS status=fail reason=probe-inconclusive", code=1), "probe-inconclusive"),
             (self.answer("no summary at all"), "check-failed"),
             (self.answer("PROVIDER-KEYS status=pass", code=1), "check-failed"),
             (self.answer("PROVIDER-KEYS status=skip"), "check-failed"),
@@ -1222,14 +1267,49 @@ class ProviderKeysTest(unittest.TestCase):
         for answer, reason in cases:
             with self.subTest(answer=answer):
                 result, _, _ = self.check(answer)
-                self.assertEqual(result, {"status": "fail", "reason": reason})
-        result, _, _ = self.check("", side_effect=release_env.EnvironmentError_("ssh failed (exit 255)"))
-        self.assertEqual(result, {"status": "fail", "reason": "check-failed"})
+                self.assertEqual((result["status"], result["reason"]), ("fail", reason))
+        result, output, _ = self.check("", side_effect=release_env.EnvironmentError_("ssh failed (exit 255)"))
+        self.assertEqual((result["status"], result["reason"]), ("fail", "check-failed"))
+        self.assertEqual(output, "FAIL: the provider key check did not run (ssh to the host failed)")
+
+    def test_only_protocol_lines_are_kept_and_not_enabled_connections_are_listed(self):
+        # E: anything the host prints besides the protocol lines (ssh banners, shell noise) is folded away.
+        answer = self.answer("Warning: Permanently added 'gw.corp-fixture.invalid' to the list of known hosts.",
+                             "NOT-ENABLED: GEMINI_API_KEY (the key or the connection's base URL is not set)",
+                             "bash: line 9: /srv/dev-test/x: No such file", "",
+                             "PASS: OPENAI_API_KEY passes the gateway authentication (decoy HTTP 401, key HTTP 400)",
+                             "WARN: an older key backup could not be removed (runtime.env.bak-keys-1)",
+                             "PROVIDER-KEYS status=pass not_enabled=GEMINI_API_KEY")
+        result, output, _ = self.check(answer)
+        self.assertEqual(result, {"status": "pass", "reason": None, "mode": "check", "not_enabled": ["GEMINI_API_KEY"]})
+        self.assertEqual(output.splitlines(), [
+            "NOT-ENABLED: GEMINI_API_KEY (the key or the connection's base URL is not set)",
+            "PASS: OPENAI_API_KEY passes the gateway authentication (decoy HTTP 401, key HTTP 400)",
+            "WARN: an older key backup could not be removed (runtime.env.bak-keys-1)",
+            "PROVIDER-KEYS status=pass not_enabled=GEMINI_API_KEY", "(2 行非协议输出已省略)"])
+        result, _, _ = self.check(self.answer("PROVIDER-KEYS status=pass would_align=OPENAI_API_KEY not_enabled=GEMINI_API_KEY"),
+                                  mode="plan")
+        self.assertEqual((result["would_align"], result["not_enabled"], result["mode"]),
+                         (["OPENAI_API_KEY"], ["GEMINI_API_KEY"], "plan"))
+
+    def test_a_named_host_script_runs_in_place_of_the_piped_one(self):
+        environment = ProdPhaseTest().document()["environments"]["prod"]
+        seen = []
+
+        def fake_run(*args, input=None, timeout=120):
+            seen.append((args[-1], input))
+            return self.answer("PROVIDER-KEYS status=pass")
+
+        with mock.patch.object(release_env, "run", fake_run):
+            release_env.provider_keys_check(environment, "plan", script="/srv/prod/app.next/scripts/smoke/check-provider-keys.sh")
+        self.assertEqual(seen, [("bash /srv/prod/app.next/scripts/smoke/check-provider-keys.sh --mode plan /srv/prod 2>&1; "
+                                 "echo PROVIDER-KEYS-EXIT=$?", b"")])
 
     def test_plan_and_align_name_the_variables(self):
         result, _, seen = self.check(self.answer("PROVIDER-KEYS status=pass would_align=GEMINI_API_KEY,OPENAI_API_KEY"),
                                      mode="plan")
-        self.assertEqual(result, {"status": "pass", "reason": None, "would_align": ["GEMINI_API_KEY", "OPENAI_API_KEY"]})
+        self.assertEqual(result, {"status": "pass", "reason": None, "mode": "plan", "not_enabled": [],
+                                  "would_align": ["GEMINI_API_KEY", "OPENAI_API_KEY"]})
         self.assertIn("--mode plan", seen[0][0][2])
         result, _, _ = self.check(self.answer("PROVIDER-KEYS status=pass aligned=GEMINI_API_KEY"), mode="align")
         self.assertEqual(result["aligned"], ["GEMINI_API_KEY"])
@@ -1284,9 +1364,12 @@ class ProviderKeysTest(unittest.TestCase):
         document = ephemeral_document()
         written = {}
         passing = PostReleaseSmokeTest().passing
-        for keys, field in (({"status": "pass", "reason": None}, {"status": "pass", "reason": None}),
-                            ({"status": "fail", "reason": "keys-differ"}, {"status": "fail", "reason": "keys-differ"}),
-                            ({"status": "pass", "reason": None, "would_align": ["X"]}, {"status": "pass", "reason": None})):
+        base = {"mode": "check", "not_enabled": []}
+        for keys, field in (({"status": "pass", "reason": None, **base}, {"status": "pass", "reason": None, **base}),
+                            ({"status": "fail", "reason": "keys-differ", **base},
+                             {"status": "fail", "reason": "keys-differ", **base}),
+                            ({"status": "pass", "reason": None, "mode": "check", "not_enabled": ["GEMINI_API_KEY"]},
+                             {"status": "pass", "reason": None, "mode": "check", "not_enabled": ["GEMINI_API_KEY"]})):
             with self.subTest(keys=keys), \
                     mock.patch.object(release_env, "smoke_variables", return_value={"ART_AI_UPSTREAM_SHAPE": "fake"}), \
                     mock.patch.object(release_env, "running_image", return_value=None), \
@@ -1316,6 +1399,41 @@ class ProviderKeysTest(unittest.TestCase):
                 contextlib.redirect_stdout(io.StringIO()):
             self.assertEqual(release_env.post_release_smoke(document, "dev-test", "fake"), 0)
 
+    def test_every_other_release_shape_writes_its_own_key_report(self):
+        # B: live and mixed dev-test releases and the prod --build-on-host path skip L0/L1 but not the key check.
+        document = ProdPhaseTest().document()
+        for name, shape, keys, code in (("dev-test", "live", "pass", 0), ("dev-test", "mixed", "fail", 1),
+                                        ("prod", "live", "pass", 0), ("prod", "live", "fail", 1)):
+            written, output = {}, io.StringIO()
+            result = {"status": keys, "reason": None if keys == "pass" else "gateway-rejected", "mode": "check",
+                      "not_enabled": []}
+            with self.subTest(name=name, shape=shape, keys=keys), \
+                    mock.patch.object(release_env, "running_revision", return_value=self.SHA), \
+                    mock.patch.object(release_env, "smoke_report", side_effect=AssertionError("no L0/L1")), \
+                    mock.patch.object(release_env, "provider_keys_check", return_value=(result, "PROVIDER-KEYS")) as check, \
+                    mock.patch.object(release_env, "write_host_file",
+                                      lambda env, path, content, directory_mode=None: written.__setitem__(path, content)), \
+                    contextlib.redirect_stdout(output), contextlib.redirect_stderr(output):
+                self.assertEqual(release_env.post_release_smoke(document, name, shape), code)
+                check.assert_called_once_with(document["environments"][name], "check", script=None)
+                stored = json.loads(written[f"{document['environments'][name]['root']}/production/reports/"
+                                            f"provider-keys-{self.SHA}.json"])
+                self.assertEqual((stored["schema"], stored["environment"], stored["phase"], stored["provider_keys"]),
+                                 ("plinth.provider-keys-report", name, "release", result))
+
+    def test_a_plan_that_would_still_align_is_not_recorded_as_a_pass(self):
+        environment = dict(ProdPhaseTest().document()["environments"]["prod"], provider_keys={"align_to_chat": True})
+        written = {}
+        keys = {"status": "pass", "reason": None, "mode": "plan", "not_enabled": [], "would_align": ["GEMINI_API_KEY"]}
+        with mock.patch.object(release_env, "provider_keys_check", return_value=(keys, "")), \
+                mock.patch.object(release_env, "write_host_file",
+                                  lambda env, path, content, directory_mode=None: written.__setitem__(path, content)), \
+                contextlib.redirect_stdout(io.StringIO()):
+            self.assertEqual(release_env.provider_keys_preflight(environment, "prod", self.SHA, "prepare"), keys)
+        (stored,) = [json.loads(text) for text in written.values()]
+        self.assertEqual(stored["provider_keys"], {"status": "fail", "reason": "keys-differ", "mode": "plan",
+                                                   "not_enabled": [], "would_align": ["GEMINI_API_KEY"]})
+
     def test_an_old_source_report_without_the_field_still_reads_for_a_promotion(self):
         rules = release_env.promotion_rules()
         report = dict(PostReleaseSmokeTest.GOOD_SMOKE)
@@ -1324,7 +1442,8 @@ class ProviderKeysTest(unittest.TestCase):
     def test_the_prod_preflight_writes_its_report_and_refuses_a_failure(self):
         environment = ProdPhaseTest().document()["environments"]["prod"]
         written = {}
-        for keys in ({"status": "pass", "reason": None}, {"status": "fail", "reason": "gateway-rejected"}):
+        for keys in ({"status": "pass", "reason": None, "mode": "check", "not_enabled": []},
+                     {"status": "fail", "reason": "gateway-rejected", "mode": "check", "not_enabled": []}):
             with self.subTest(keys=keys), \
                     mock.patch.object(release_env, "provider_keys_check", return_value=(keys, "")) as check, \
                     mock.patch.object(release_env, "write_host_file",
@@ -1335,20 +1454,23 @@ class ProviderKeysTest(unittest.TestCase):
                 else:
                     with self.assertRaisesRegex(release_env.EnvironmentError_, "gateway-rejected"):
                         release_env.provider_keys_preflight(environment, "prod", self.SHA, "prepare")
-            check.assert_called_once_with(environment, "check")
+            check.assert_called_once_with(environment, "check", script=None)
             stored = json.loads(written[f"/srv/prod/production/reports/provider-keys-{self.SHA}.json"])
             self.assertEqual((stored["schema"], stored["version"], stored["environment"], stored["revision"],
                               stored["phase"]), ("plinth.provider-keys-report", 1, "prod", self.SHA, "prepare"))
-            self.assertEqual(stored["provider_keys"], {"status": keys["status"], "reason": keys["reason"]})
+            self.assertEqual((stored["provider_keys"]["status"], stored["provider_keys"]["reason"]),
+                             (keys["status"], keys["reason"]))
         # With the local opt-in the preflight only plans: it never aligns before the confirmation.
         environment = dict(environment, provider_keys={"align_to_chat": True})
         with mock.patch.object(release_env, "provider_keys_check",
-                               return_value=({"status": "pass", "reason": None, "would_align": ["GEMINI_API_KEY"]}, "")) as check, \
+                               return_value=({"status": "pass", "reason": None, "mode": "plan", "not_enabled": [],
+                                              "would_align": ["GEMINI_API_KEY"]}, "")) as check, \
                 mock.patch.object(release_env, "write_host_file"), contextlib.redirect_stdout(io.StringIO()):
             release_env.provider_keys_preflight(environment, "prod", self.SHA, "prepare")
-        check.assert_called_once_with(environment, "plan")
+        check.assert_called_once_with(environment, "plan", script=None)
         # activate's card check writes nothing.
-        with mock.patch.object(release_env, "provider_keys_check", return_value=({"status": "pass", "reason": None}, "")), \
+        with mock.patch.object(release_env, "provider_keys_check",
+                               return_value=({"status": "pass", "reason": None, "mode": "check", "not_enabled": []}, "")), \
                 mock.patch.object(release_env, "write_host_file", side_effect=AssertionError("no write")), \
                 contextlib.redirect_stdout(io.StringIO()):
             release_env.provider_keys_preflight(environment, "prod", self.SHA, "activate", write=False)
@@ -1361,7 +1483,7 @@ class ProviderKeysTest(unittest.TestCase):
             root = Path(folder, "release-root")
             (root / "production").mkdir(parents=True)
             curl = Path(folder, "curl")
-            curl.write_text("#!/usr/bin/env bash\ncat >/dev/null\n"
+            curl.write_text("#!/usr/bin/env bash\ngrep -q plinth-provider-keys-decoy && { printf 401; exit 0; }\n"
                             "case \"$STUB\" in unreachable) printf 000; exit 7 ;; *) printf '%s' \"$STUB\" ;; esac\n")
             curl.chmod(0o755)
             environment = {"ssh": "root@host-three", "root": str(root)}
@@ -1375,7 +1497,8 @@ class ProviderKeysTest(unittest.TestCase):
 
                 def local_ssh(*args, input=None, timeout=120, stub=stub):
                     result = subprocess.run(["bash", "-c", args[-1]], input=input, capture_output=True, timeout=60,
-                                            env={**os.environ, "PROVIDER_KEYS_CURL": str(curl), "STUB": stub})
+                                            env={**os.environ, "PROVIDER_KEYS_TEST": "1", "PROVIDER_KEYS_CURL": str(curl),
+                                                 "STUB": stub})
                     return (result.stdout + result.stderr).decode("utf-8", "replace")
 
                 written, printed = {}, io.StringIO()

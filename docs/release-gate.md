@@ -108,12 +108,13 @@ python3 scripts/release-gate.py --base <上一个 tag> --head <候选完整 SHA>
 
 ## ⑤ 密钥一致性（#743，脚本判断）
 
-各环境的出图密钥与聊天密钥用同一个值：`GEMINI_API_KEY`（Google 出图）与 `OPENAI_API_KEY`（GPT 出图，Catalog `openai-images` 的 `api_key_setting`）都必须等于 `LLM_API_KEY`，并通过网关的不计费认证探测。检查由 `scripts/smoke/check-provider-keys.sh` 在目标主机上执行，结果由 `release-env.py` 写进机器报告（`docs/deployment.md` §4「密钥一致性检查」）。门禁按报告字段判断：
+各环境已启用的出图连接与聊天用同一个密钥：`GEMINI_API_KEY`（Google 出图）与 `OPENAI_API_KEY`（GPT 出图，Catalog `openai-images` 的 `api_key_setting`）设了值时都必须等于 `LLM_API_KEY`，并通过网关的不计费对照探测（固定假密钥须 401/403、被检密钥须 400/422）。没有设密钥（Gemini 还包括没设 `GEMINI_BASE_URL`）的连接记为未启用（`not_enabled`），不算失败，但会列在报告与门禁输出里供审阅；这条要求只对已启用的连接生效，不对所有使用者硬性要求配置这两个连接。检查由 `scripts/smoke/check-provider-keys.sh` 在目标主机上执行，结果由 `release-env.py` 写进机器报告（`docs/deployment.md` §4「密钥一致性检查」）。门禁按报告字段判断：
 
-1. `--phase promote` 与 `--phase tag` 都要求 `--smoke-report` 给出的 `dev-test` 冒烟报告：`schema` 为 `plinth.smoke-report`、`environment` 为 `dev-test`、`revision` 等于候选完整 SHA，且 `provider_keys.status` 为 `pass`。
-2. `--phase tag` 另要求 `--prod-key-report` 给出的 `prod` 报告（`prepare` 写的 `production/reports/provider-keys-<revision>.json`）：`schema` 为 `plinth.provider-keys-report`、`environment` 为 `prod`、`revision` 等于候选，`provider_keys.status` 为 `pass`。
-3. 没给文件、文件不存在或不是 JSON、缺 `provider_keys` 字段（#743 之前的旧报告）、`status` 为 `skip`、`fail` 或其他值，一律 `FAIL`，原因写进 `reasons`（前缀「密钥一致性：」），`--json` 输出另有 `provider_keys`（`required`、每个环境的 `status`/`reason`/`source`、`problems`），文本输出有「密钥一致性（#743）」一行。
-4. 报告里只有状态与原因分类（`keys-differ`、`gateway-rejected`、`missing-variable`、`probe-unreachable`；发布入口读不到脚本汇总行时记 `check-failed`），没有任何密钥内容。
+1. `--phase promote` 与 `--phase tag` 都要求 `--smoke-report` 给出的 `dev-test` 冒烟报告：`schema` 为 `plinth.smoke-report`、`environment` 为 `dev-test`、`revision` 等于候选完整 SHA、`checks.L0`/`L1`/`L1_agent` 三层结构都在，且 `provider_keys.status` 为 `pass`。
+2. `--phase tag` 另要求 `--prod-key-report` 给出的 `prod` 报告 `production/reports/provider-keys-<revision>.json`：`schema` 为 `plinth.provider-keys-report`、`environment` 为 `prod`、`revision` 等于候选、`phase` 为 `activate`（激活成功后那次检查覆盖写入；过渡期的 `--build-on-host` 一步发布写 `release`，同样接受），`provider_keys.status` 为 `pass`。`prepare` 写的 `phase: prepare` 报告只证明确认卡之前的状态，不能用于 tag。
+3. 没给文件、文件不存在或不是 JSON、旧报告缺字段（缺 `environment` 或 `provider_keys`，#743 之前的报告，先报这一条）、冒烟报告缺三层结构、tag 阶段 `phase` 不对、`status` 为 `skip`、`fail` 或其他值，一律 `FAIL`，原因写进 `reasons`（前缀「密钥一致性：」），`--json` 输出另有 `provider_keys`（`required`、每个环境的 `status`/`reason`/`source`/`not_enabled`、`problems`），文本输出有「密钥一致性（#743）」一行，未启用的连接写在括号里。
+4. 报告里只有状态、原因分类（`keys-differ`、`gateway-rejected`、`missing-variable`、`probe-unreachable`、`probe-inconclusive`；发布入口读不到脚本汇总行时记 `check-failed`）、`mode` 与变量名，没有任何密钥内容、地址或主机名。`plan` 模式（开了对齐的 prod 在确认卡前）若还有待对齐的变量，报告记 `fail`/`keys-differ` 并列出 `would_align`：磁盘上仍不相等，不算通过。门禁回显时 `source` 只留文件名，报告里的字符串先过 `[a-z0-9_-]{1,40}` 白名单（不含点，主机名也过不了），不合格的写成 `<非法值>`。
+5. 报告由主会话事先用只读的 `release-env.py report <环境> --revision <候选> --kind smoke|provider-keys` 取到工作树外的文件，再把路径交给门禁；门禁 Agent 自己不对环境运行命令。
 
 这一项不属于回归覆盖面，不放进主表的「每次发布必跑」；回归表 G11 只覆盖脚本与门禁逻辑（`unit`）。
 
@@ -151,3 +152,4 @@ python3 scripts/release-gate.py --base <上一个 tag> --head <候选完整 SHA>
 | 2026-11-28 | ①放宽「最后验证必须正好是候选」：候选的祖先且此后没有运行产物变化（口径同豁免清单）也有效；新增 `unit` 行证据写 `CI` 时核对 `host-ci/gates` 为 success；回归表新增「5. 已知缺陷（不进门禁）」，缺陷由 Issue 跟踪、不拦发布；脚本加 `--phase promote|tag`，`promote` 不要求 `prod-` 层行的当前验证；新增 fake 行入口 `scripts/regression/run-fake-rows.py`。其余检查（fake 差异表、豁免清单、`Issue:` trailer、状态合法性、`GAP` 要有备注）不变 | 回归表在候选里，写不出候选自己的 SHA；单元行没有认 CI 的办法；没修的缺陷当成 GAP 行拦发布；PROD 层的行只能在晋级后验证（#718） | 放宽的只有「最后验证必须正好是候选」一条，维护者 2026-11-28 在对话中同意（#718）；其余为补充 |
 | 2026-11-28 | 新增①b 发布覆盖清单：回归表「2.1 发布覆盖清单（门禁硬检查）」固定 `2D（fake）`、`3D（fake）`、`真实补漏` 三个覆盖面，每个至少一行；清单里的行不论本次改了哪些 Issue 都按①第 3 条核对（`--phase promote` 推迟 `prod-` 行）；门禁 Agent 另核对「真实补漏」的证据来自真实形态 | 维护者在对话中要求「正式发布前让上线门禁过一遍，2D、3D fake、真实补漏都测到位」（#738） | 只收紧，无需放宽同意 |
 | 2026-11-29 | 新增 ⑤ 密钥一致性硬检查：`--phase promote` 要求 `dev-test` 冒烟报告 `provider_keys` 为 pass，`--phase tag` 另要求 `prod` 预准备的 provider-keys 报告为 pass；缺文件、缺字段、skip、fail 都判失败；脚本新增 `--smoke-report`、`--prod-key-report` | `dev-test` 真实 2D 回归里 `GEMINI_API_KEY` 与聊天密钥不同、网关 401，事先没有检查（#743） | 新增规则（收紧），无需放宽同意；维护者 2026-11-29 在对话中决定密钥一致并计入上线门禁 |
+| 2026-11-29 | ⑤收紧：探测改为对照探测（假密钥 401/403 且被检密钥 400/422 才通过，新增 `probe-inconclusive`）；冒烟报告须有 `checks.L0/L1/L1_agent` 结构；tag 阶段 prod 报告须是激活后（`phase: activate`，或 `--build-on-host` 的 `release`）的检查；旧报告缺字段单独报出；`source` 只回显文件名、报告字符串过白名单。同时按维护者代理决定：未设密钥的连接记 `not_enabled`、不算失败但列出供审阅 | 独立审阅（#743）指出「401 之外一律通过」会把网关异常记成通过；dev-test 只读对照探测确认网关先认证后校验请求体 | 除 `not_enabled` 外都是收紧；`not_enabled` 是维护者代理决定的取舍（不对所有使用者硬性要求配置出图连接），已列在门禁输出里 |

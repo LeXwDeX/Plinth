@@ -503,6 +503,8 @@ print(time.strftime("%Y-%m-%dT%H:%M:%SZ", time.gmtime(int(os.stat(sys.argv[1]).s
     echo "[server] WARNING: image art-ai-go-production:$TAG was not removed" >&2
   fi
   [ "$RECORD_OURS" != 1 ] || rm -f "$PREPARED"
+  # #743: the key-alignment copies of runtime.env (config-previous keeps the file from before the activation).
+  rm -f "$ROOT"/production/runtime.env.bak-keys-* "$ROOT"/production/.runtime.env.align-*
   echo "[server] discarded $TAG; evidence $EVIDENCE_DIR/$TAG.txt"
   exit 0
 fi
@@ -731,7 +733,7 @@ if [ "$PHASE" = finish ]; then
   fi
   rm -rf "$CONFIG_COPY"
   # #743: the key-alignment copies of runtime.env go with the other temporary copies.
-  rm -f "$ROOT"/production/runtime.env.bak-keys-*
+  rm -f "$ROOT"/production/runtime.env.bak-keys-* "$ROOT"/production/.runtime.env.align-*
   rm -f "$PREPARED"
   echo "[server] finished $TAG: its full pre-release backup and configuration copy are removed; from now on roll forward"
   exit 0
@@ -1199,16 +1201,6 @@ if [ "$PHASE" = activate ]; then
     echo "[server] configuration copy failed; previous service was not stopped" >&2
     exit 1
   fi
-  # #743: after the drift checks and the configuration copy (which keeps runtime.env as approved), before the
-  # stop. The approved app.next tree runs the check; it keeps a 0600 runtime.env.bak-keys-<time> copy and
-  # restores runtime.env itself when the gateway still refuses the key.
-  if [ "$ALIGN_PROVIDER_KEYS" = 1 ]; then
-    if [ ! -f "$ROOT/app.next/scripts/smoke/check-provider-keys.sh" ] ||
-      ! bash "$ROOT/app.next/scripts/smoke/check-provider-keys.sh" --mode align "$ROOT"; then
-      echo "[server] provider key alignment failed; previous service was not stopped" >&2
-      exit 1
-    fi
-  fi
 fi
 
 # Prepare a fresh backup destination while the previous service still runs.
@@ -1267,6 +1259,30 @@ if ! release_capacity_check before-stop; then
   fail_report "capacity-before-stop" "$OLD_TAG" || true
   echo "[server] capacity check failed; previous service was not stopped" >&2
   exit 1
+fi
+if [ "$ALIGN_PROVIDER_KEYS" = 1 ]; then
+  # #743 C: after every refusal before the stop, right before the stop command. The activated tree (app.next,
+  # now app/, digest-checked) runs it; config-previous/runtime.env already holds the file as approved, so the
+  # script's own backup is removed once its probes pass (--keep-backups 0: at most one configuration copy).
+  # A failure leaves the previous service running and runtime.env restored (exit 3: not restored).
+  ALIGN_SCRIPT="$APP/scripts/smoke/check-provider-keys.sh"
+  ALIGN_CODE=0
+  if [ ! -f "$ALIGN_SCRIPT" ]; then
+    ALIGN_CODE=1
+  else
+    bash "$ALIGN_SCRIPT" --mode align --keep-backups 0 "$ROOT" || ALIGN_CODE=$?
+  fi
+  if [ "$ALIGN_CODE" != 0 ]; then
+    if [ "$ALIGN_CODE" = 3 ]; then
+      fail_report "provider-keys-restore-failed" "$OLD_TAG" || true
+      echo "[server] provider key alignment failed; previous service was not stopped; runtime.env was NOT restored (compare it with its runtime.env.bak-keys-* copy)" >&2
+    else
+      fail_report "provider-keys-align-failed" "$OLD_TAG" || true
+      echo "[server] provider key alignment failed; previous service was not stopped; runtime.env is as before" >&2
+    fi
+    exit 1
+  fi
+  echo "[server] provider keys aligned to the chat key"
 fi
 echo "[server] stop $COMPOSE_SERVICE"
 if ! compose "$OLD_TAG" stop "$COMPOSE_SERVICE" >/dev/null; then

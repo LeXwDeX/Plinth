@@ -21,8 +21,10 @@ Issues their commits name, the fake / Provider / Catalog areas touched), then ch
      change or a "无新增差异（核对于 <rev> <date>）" line, and no fake/real difference is OPEN;
   3. provider keys (#743): the machine reports that release-env.py leaves under the release roots
      record a passing key check ("provider_keys") for the candidate: --smoke-report (the dev-test
-     smoke report) in both phases, --prod-key-report (prod's provider-keys report from prepare) in
-     phase "tag". A missing file or field, a skip or a fail all fail; release-env.py report prints them.
+     smoke report, with its L0/L1/L1_agent checks) in both phases, --prod-key-report (prod's
+     provider-keys report, written over by the check after activate or a --build-on-host release:
+     phase activate or release) in phase "tag". A missing file or field, a skip or a fail all fail;
+     release-env.py report prints them. Only a file's name and whitelisted words are echoed.
 
 The matrix and the rules are read from the head revision unless --matrix / --rules name a file.
 The evidence checks (smoke report, #2 receipt, prod regression links) need GitHub and are left to
@@ -632,11 +634,27 @@ def evaluate(changes, matrix_text, rules_text, matrix_source=MATRIX_PATH, phase=
             "agent_checks": list(AGENT_CHECKS), "reasons": reasons}
 
 
+# Stricter than [a-z0-9._-]: without the dot a host name (gw.example.invalid) is no "plain word" either.
+SAFE_WORD = re.compile(r"[a-z0-9_-]{1,40}")
+SAFE_NAME = re.compile(r"[A-Z0-9_]{1,40}")
+SMOKE_LAYERS = ("L0", "L1", "L1_agent")
+# B: the prod check the tag reads runs after the restart: activate, or the one-step --build-on-host release.
+TAG_KEY_PHASES = ("activate", "release")
+
+
+def safe(value):
+    """E: a string from a report is echoed only when it is a short plain word; anything else could be an address."""
+    return value if isinstance(value, str) and SAFE_WORD.fullmatch(value) else "<非法值>"
+
+
 def provider_keys(phase, head, reports):
     """#743: the key check of the dev-test report (both phases) and the prod report (phase tag).
 
     reports maps an environment to (source, text or None). Only a report of the candidate's full revision,
-    with the expected schema and environment and "provider_keys": {"status": "pass"}, passes.
+    with the expected schema and environment and "provider_keys": {"status": "pass"}, passes; the dev-test
+    smoke report must also hold its L0/L1/L1_agent checks, and the prod report for a tag must come from
+    after the restart (phase activate or release). Only the file name of a source and whitelisted words
+    from a report are echoed.
     """
     required = [name for name, _, _ in KEY_REPORTS if name == "dev-test" or phase == "tag"]
     checks, problems = {}, []
@@ -644,6 +662,7 @@ def provider_keys(phase, head, reports):
         if name not in required:
             continue
         source, text = reports.get(name, (None, None))
+        source = Path(source).name if source else None
         problem = None
         report = None
         if text is None:
@@ -655,24 +674,36 @@ def provider_keys(phase, head, reports):
                 problem = f"{name} 的报告 {source} 不是 JSON"
         if problem is None and not isinstance(report, dict):
             problem = f"{name} 的报告 {source} 不是 JSON 对象"
+        field = report.get("provider_keys") if isinstance(report, dict) else None
         if problem is None:
-            field = report.get("provider_keys")
+            missing = [key for key in ("environment", "provider_keys") if key not in report]
+            layers = report.get("checks")
             if report.get("schema") != schema:
-                problem = f"{name} 的报告 schema 是 {report.get('schema')!r}，不是 {schema}"
+                problem = f"{name} 的报告 schema 不是 {schema}"
+            elif missing:
+                problem = (f"{name} 的报告是旧报告缺字段（{'、'.join(missing)}；#743 之前的报告，不算通过），"
+                           "重新发布或重新检查后再取")
             elif report.get("environment") != name:
-                problem = f"{name} 的报告属于 environment {report.get('environment')!r}"
+                problem = f"{name} 的报告属于 environment {safe(report.get('environment'))}"
             elif report.get("revision") != head:
-                problem = f"{name} 的报告是另一个 revision {str(report.get('revision'))[:8]}，不是候选 {head[:8]}"
-            elif field is None:
-                problem = f"{name} 的报告缺少 provider_keys 字段（#743 之前的旧报告，不算通过）"
+                problem = f"{name} 的报告是另一个 revision {safe(str(report.get('revision'))[:8])}，不是候选 {head[:8]}"
+            elif name == "dev-test" and not (isinstance(layers, dict) and
+                                             all(isinstance(layers.get(layer), dict) for layer in SMOKE_LAYERS)):
+                problem = f"{name} 的冒烟报告缺少 checks.L0/L1/L1_agent 结构，不是有效的冒烟报告"
+            elif name == "prod" and phase == "tag" and report.get("phase") not in TAG_KEY_PHASES:
+                problem = (f"{name} 的报告 phase 是 {safe(report.get('phase'))}：tag 需要重启之后的检查"
+                           "（activate，或 --build-on-host 发布的 release）")
             elif not isinstance(field, dict):
                 problem = f"{name} 的报告 provider_keys 不是对象"
             elif field.get("status") != "pass":
-                problem = (f"{name} 的 provider_keys 是 {field.get('status') or '空'}"
-                           + (f"（{field.get('reason')}）" if field.get("reason") else "") + "，不是 pass")
+                problem = (f"{name} 的 provider_keys 是 {safe(field.get('status')) if field.get('status') else '空'}"
+                           + (f"（{safe(field.get('reason'))}）" if field.get("reason") else "") + "，不是 pass")
+        field = field if isinstance(field, dict) else {}
+        off = field.get("not_enabled")
         checks[name] = {"source": source, "status": "fail" if problem else "pass",
-                        "reason": (report.get("provider_keys") or {}).get("reason")
-                        if isinstance(report, dict) and isinstance(report.get("provider_keys"), dict) else None}
+                        "reason": safe(field["reason"]) if field.get("reason") else None,
+                        "not_enabled": [item if isinstance(item, str) and SAFE_NAME.fullmatch(item) else "<非法值>"
+                                        for item in off] if isinstance(off, list) else []}
         if problem:
             problems.append(problem)
     return {"required": required, "checks": checks, "problems": problems}
@@ -723,7 +754,9 @@ def render(result):
     keys = result.get("provider_keys")
     if keys is not None:
         lines.append("密钥一致性（#743）：" + "；".join(
-            f"{name} {keys['checks'][name]['status'].upper()}" for name in keys["required"]))
+            f"{name} {keys['checks'][name]['status'].upper()}"
+            + (f"（未启用：{'、'.join(keys['checks'][name]['not_enabled'])}）" if keys["checks"][name]["not_enabled"] else "")
+            for name in keys["required"]))
         lines.extend(f"  - {problem}" for problem in keys["problems"])
     lines.append("需门禁 Agent 核对（脚本不判断）：")
     lines.extend(f"  - {check}" for check in result["agent_checks"])

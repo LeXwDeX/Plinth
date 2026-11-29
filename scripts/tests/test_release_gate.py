@@ -401,6 +401,10 @@ def key_report(environment, revision, field="default", schema=None, **changes):
     """A machine report with the provider_keys field (#743): the dev-test smoke report or the prod key report."""
     report = {"schema": schema or ("plinth.smoke-report" if environment == "dev-test" else "plinth.provider-keys-report"),
               "version": 1, "environment": environment, "revision": revision}
+    if environment == "dev-test":
+        report["checks"] = {layer: {"status": "pass"} for layer in ("L0", "L1", "L1_agent")}
+    else:
+        report["phase"] = "activate"
     if field == "default":
         field = {"status": "pass", "reason": None}
     if field is not None:
@@ -426,7 +430,7 @@ class ProviderKeyTests(unittest.TestCase):
     def test_a_missing_report_field_skip_fail_or_foreign_report_fails(self):
         cases = {
             "缺少": None,
-            "provider_keys 字段": key_report("dev-test", HEAD, field=None),
+            "旧报告缺字段（provider_keys": key_report("dev-test", HEAD, field=None),
             "skip": key_report("dev-test", HEAD, field={"status": "skip", "reason": None}),
             "keys-differ": key_report("dev-test", HEAD, field={"status": "fail", "reason": "keys-differ"}),
             "另一个 revision": key_report("dev-test", "b" * 40),
@@ -460,6 +464,66 @@ class ProviderKeyTests(unittest.TestCase):
         result = self.decide("promote", {"dev-test": dev, "prod": key_report("prod", HEAD, field=None)})
         self.assertEqual(result["status"], "pass", result["reasons"])
         self.assertNotIn("prod", result["provider_keys"]["checks"])
+
+    def test_the_tag_needs_the_check_after_the_restart(self):
+        # B: the prod report of prepare (before the card) is not enough; activate (or the one-step
+        # --build-on-host release) checks again after the restart and writes over it.
+        dev = key_report("dev-test", HEAD)
+        for phase, status in (("activate", "pass"), ("release", "pass"), ("prepare", "fail"), (None, "fail")):
+            with self.subTest(phase=phase):
+                prod = key_report("prod", HEAD)
+                if phase is None:
+                    del prod["phase"]
+                else:
+                    prod["phase"] = phase
+                result = self.decide("tag", {"dev-test": dev, "prod": prod})
+                self.assertEqual(result["status"], status, result["reasons"])
+                if status == "fail":
+                    self.assertIn("phase", "\n".join(result["reasons"]))
+
+    def test_a_smoke_report_without_its_layers_is_no_evidence(self):
+        report = key_report("dev-test", HEAD)
+        for broken in ({}, {"L0": {"status": "pass"}, "L1": {"status": "pass"}}, "pass",
+                       {"L0": {}, "L1": "pass", "L1_agent": {}}):
+            with self.subTest(checks=broken):
+                result = self.decide("promote", {"dev-test": dict(report, checks=broken)})
+                self.assertEqual(result["status"], "fail")
+                self.assertIn("L0/L1/L1_agent", "\n".join(result["reasons"]))
+        del report["checks"]
+        self.assertEqual(self.decide("promote", {"dev-test": report})["status"], "fail")
+
+    def test_an_old_report_is_named_as_such_first(self):
+        # H: a report from before #743 lacks environment (and provider_keys): say that, not a mismatch.
+        report = key_report("dev-test", HEAD, field=None)
+        del report["environment"]
+        problems = "\n".join(self.decide("promote", {"dev-test": report})["reasons"])
+        self.assertIn("旧报告缺字段", problems)
+        self.assertNotIn("属于 environment", problems)
+
+    def test_only_the_file_name_and_safe_words_of_a_report_are_echoed(self):
+        # E: the source is the file name only; strings from the report pass a short whitelist first.
+        host = "gw-internal.corp-fixture.invalid"
+        texts = {"dev-test": (f"/opt/private-fixture/{host}/smoke.json",
+                              json.dumps(dict(key_report("dev-test", HEAD,
+                                                         field={"status": f"https://{host}/v1", "reason": f"{host}:8443"}))))}
+        result = gate.decide(v196_changes([gate.MATRIX_PATH]), matrix(passing_rows()), rules(), phase="promote",
+                             key_reports=texts)
+        text = gate.render(result) + json.dumps(result, ensure_ascii=False)
+        self.assertEqual(result["provider_keys"]["checks"]["dev-test"]["source"], "smoke.json")
+        self.assertNotIn(host, text)
+        self.assertNotIn("private-fixture", text)
+        for field in ({"schema": f"http://{host}"}, {"environment": host}, {"revision": f"{host}/x"}):
+            with self.subTest(field=field):
+                result = self.decide("promote", {"dev-test": dict(key_report("dev-test", HEAD), **field)})
+                self.assertEqual(result["status"], "fail")
+                self.assertNotIn(host, gate.render(result) + json.dumps(result, ensure_ascii=False))
+
+    def test_connections_that_are_not_enabled_are_listed_for_review(self):
+        field = {"status": "pass", "reason": None, "mode": "check", "not_enabled": ["GEMINI_API_KEY"]}
+        result = self.decide("promote", {"dev-test": key_report("dev-test", HEAD, field=field)})
+        self.assertEqual(result["status"], "pass", result["reasons"])
+        self.assertEqual(result["provider_keys"]["checks"]["dev-test"]["not_enabled"], ["GEMINI_API_KEY"])
+        self.assertIn("未启用：GEMINI_API_KEY", gate.render(result))
 
     def test_the_text_output_names_the_check(self):
         result = self.decide("tag", {"dev-test": key_report("dev-test", HEAD)})

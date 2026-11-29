@@ -115,7 +115,7 @@ manifest（发布历史）：`<root>/releases/manifest.txt`（`<root>` 为本地
 
 - 保留 database-only 回滚快照可能被使用时，禁止运行离线 CAS/task 破坏性维护（`art-ai-storage --execute`、`art-ai-retention` 的 apply/cleanup 等）；细节见开发文档 [CAS 存储维护](docs/storage-maintenance.md)。只读 `--check` 与 dry-run 不受影响。
 
-本机合同回归：`python3 scripts/tests/test_release_env.py`、`bash scripts/smoke/test-release-stack.sh`、`bash scripts/smoke/test-release-rollback.sh`、`bash scripts/smoke/test-release-prepare.sh`（#733 的 prepare/activate/finish/discard）、`bash scripts/smoke/test-provider-keys.sh`（#743 的密钥一致性检查，curl 换桩）。它们不代替真实部署、容量测量或远端清理验收；实际结果记录在 #364 的 Issue/MR 回执。
+本机合同回归：`python3 scripts/tests/test_release_env.py`、`bash scripts/smoke/test-release-stack.sh`、`bash scripts/smoke/test-release-rollback.sh`、`bash scripts/smoke/test-release-prepare.sh`（#733 的 prepare/activate/finish/discard）、`bash scripts/smoke/test-provider-keys.sh`（#743 的密钥一致性检查：对照探测、未启用连接、对齐备份，curl 换桩）。它们不代替真实部署、容量测量或远端清理验收；实际结果记录在 #364 的 Issue/MR 回执。
 
 ### prod 环境（#270）
 
