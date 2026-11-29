@@ -100,10 +100,15 @@ $ARCHIVE_SHA
 ssh $DEFAULT_HOST mkdir -p $DEFAULT_ROOT/tmp && chmod 0711 $DEFAULT_ROOT/tmp && find $DEFAULT_ROOT/tmp -maxdepth 1 -type f '(' -name 'art-ai-release-steps.*' -o -name 'art-ai-retain-images.*' ')' -mtime +0 -delete
 scp -q $SCRIPTS/release-server-steps.sh $DEFAULT_HOST:$DEFAULT_ROOT/tmp/art-ai-release-steps.$SHORT-20261020T010203Z.PID.sh
 scp -q $SCRIPTS/retain-art-ai-images.py $DEFAULT_HOST:$DEFAULT_ROOT/tmp/art-ai-retain-images.$SHORT-20261020T010203Z.PID.py
-ssh $DEFAULT_HOST RETENTION_SCRIPT=$DEFAULT_ROOT/tmp/art-ai-retain-images.$SHORT-20261020T010203Z.PID.py bash $DEFAULT_ROOT/tmp/art-ai-release-steps.$SHORT-20261020T010203Z.PID.sh '$SHORT-20261020T010203Z' '$SECOND' '$DEFAULT_ROOT'; status=\$?; rm -f $DEFAULT_ROOT/tmp/art-ai-release-steps.$SHORT-20261020T010203Z.PID.sh $DEFAULT_ROOT/tmp/art-ai-retain-images.$SHORT-20261020T010203Z.PID.py; exit \$status
+ssh $DEFAULT_HOST RETENTION_SCRIPT=$DEFAULT_ROOT/tmp/art-ai-retain-images.$SHORT-20261020T010203Z.PID.py bash $DEFAULT_ROOT/tmp/art-ai-release-steps.$SHORT-20261020T010203Z.PID.sh '$SHORT-20261020T010203Z' '$SECOND' '$DEFAULT_ROOT'; release_code=\$?; rm -f $DEFAULT_ROOT/tmp/art-ai-release-steps.$SHORT-20261020T010203Z.PID.sh $DEFAULT_ROOT/tmp/art-ai-retain-images.$SHORT-20261020T010203Z.PID.py; exit \$release_code
 EOF
 # #733 F4: the remote helper names carry the tag and the local process ID.
 diff -u "$WORK/expected-default" <(sed -E 's/(Z)\.[0-9]+\.(sh|py)/\1.PID.\2/g' "$MOCK_TRACE") || fail "default release commands changed"
+# The remote command runs in the host's login shell, which is zsh on dev-test: a variable zsh keeps for itself
+# (status, path, argv, ...) cannot be assigned there ("read-only variable: status" ended a healthy release with exit 1, v1.9.7).
+if grep -E '^ssh .*(;|&&|\|\|)[[:space:]]*(status|pipestatus|path|cdpath|fpath|manpath|module_path|options|argv|ARGC|ERRNO|LINENO|MATCH|PWD|RANDOM|SECONDS|SHLVL|UID|GID)=' "$MOCK_TRACE" >&2; then
+  fail "a remote command assigns a variable zsh reserves"
+fi
 grep -qx "\[release\] main=$SECOND tag=$SHORT-20261020T010203Z" "$WORK/default.log" || fail "default banner changed"
 echo "PASS entry/target-required-and-commands-unchanged"
 
@@ -210,7 +215,7 @@ ssh root@prod.example.invalid tar -x -C /srv/prod/app -f /srv/prod/releases/sour
 ssh root@prod.example.invalid mkdir -p /srv/prod/tmp && chmod 0711 /srv/prod/tmp && find /srv/prod/tmp -maxdepth 1 -type f '(' -name 'art-ai-release-steps.*' -o -name 'art-ai-retain-images.*' ')' -mtime +0 -delete
 scp -q $SCRIPTS/release-server-steps.sh root@prod.example.invalid:/srv/prod/tmp/art-ai-release-steps.$SHORT-20261020T010203Z.PID.sh
 scp -q $SCRIPTS/retain-art-ai-images.py root@prod.example.invalid:/srv/prod/tmp/art-ai-retain-images.$SHORT-20261020T010203Z.PID.py
-ssh root@prod.example.invalid RELEASE_COMPOSE_PROJECT=prod-project RELEASE_SINGLE_STACK=1 RELEASE_IMAGE_KEEP=1 RELEASE_ALLOW_BOOTSTRAP=1 GO_WEB_BIND_IP=10.0.0.9 GO_WEB_HOST_PORT=13333 GO_PROD_DB_DIR=/srv/prod/production/data GO_LEGACY_INPUT_ASSETS_DIR=/srv/prod/production/legacy-assets RELEASE_EXTRA_COMPOSE_FILE=/srv/prod/production/compose.network.yml RELEASE_BUILD_NETWORK=host RELEASE_GOPROXY=https://proxy.example.invalid/go/ RELEASE_BUILD_ADD_HOSTS=npm.example.invalid:10.0.0.5,proxy.example.invalid:10.0.0.6 ART_AI_PROTECTED_PATHS=/srv/prod RELEASE_VERSION=$PROMOTED_VERSION RETENTION_SCRIPT=/srv/prod/tmp/art-ai-retain-images.$SHORT-20261020T010203Z.PID.py bash /srv/prod/tmp/art-ai-release-steps.$SHORT-20261020T010203Z.PID.sh '$SHORT-20261020T010203Z' '$SECOND' '/srv/prod'; status=\$?; rm -f /srv/prod/tmp/art-ai-release-steps.$SHORT-20261020T010203Z.PID.sh /srv/prod/tmp/art-ai-retain-images.$SHORT-20261020T010203Z.PID.py; exit \$status
+ssh root@prod.example.invalid RELEASE_COMPOSE_PROJECT=prod-project RELEASE_SINGLE_STACK=1 RELEASE_IMAGE_KEEP=1 RELEASE_ALLOW_BOOTSTRAP=1 GO_WEB_BIND_IP=10.0.0.9 GO_WEB_HOST_PORT=13333 GO_PROD_DB_DIR=/srv/prod/production/data GO_LEGACY_INPUT_ASSETS_DIR=/srv/prod/production/legacy-assets RELEASE_EXTRA_COMPOSE_FILE=/srv/prod/production/compose.network.yml RELEASE_BUILD_NETWORK=host RELEASE_GOPROXY=https://proxy.example.invalid/go/ RELEASE_BUILD_ADD_HOSTS=npm.example.invalid:10.0.0.5,proxy.example.invalid:10.0.0.6 ART_AI_PROTECTED_PATHS=/srv/prod RELEASE_VERSION=$PROMOTED_VERSION RETENTION_SCRIPT=/srv/prod/tmp/art-ai-retain-images.$SHORT-20261020T010203Z.PID.py bash /srv/prod/tmp/art-ai-release-steps.$SHORT-20261020T010203Z.PID.sh '$SHORT-20261020T010203Z' '$SECOND' '/srv/prod'; release_code=\$?; rm -f /srv/prod/tmp/art-ai-release-steps.$SHORT-20261020T010203Z.PID.sh /srv/prod/tmp/art-ai-retain-images.$SHORT-20261020T010203Z.PID.py; exit \$release_code
 ssh root@prod.example.invalid cd /srv/prod && ls -1d app.prev-[0-9]*T[0-9]*Z 2>/dev/null | sort | head -n -1 | xargs -r rm -rf --
 ssh root@prod.example.invalid docker inspect -f '{{index .Config.Labels "org.opencontainers.image.revision"}}' prod-project-art-ai-go-1
 ssh root@prod.example.invalid bash -s -- --mode check /srv/prod 2>&1; echo PROVIDER-KEYS-EXIT=\$?
