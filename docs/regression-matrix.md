@@ -15,7 +15,7 @@
 
 **命令与环境**：对已部署环境的脚本一律经 `scripts/release-env.py smoke <环境>` 注入 `BASE` 与账号，表里为简洁只写脚本本身；fake 专用脚本在目标不是 fake 形态时拒绝运行，真实上游脚本要 `--live` 加 `ART_AI_LIVE_ACK=1`（`scripts/regression/README.md`）。
 
-证据链接：E1 = [#2 评论：dev-test L0/L1/L1 Agent](https://github.com/LeXwDeX/Plinth/issues/2#issuecomment-7228077479)，E2 = [#2 评论：dev-test 相关验收](https://github.com/LeXwDeX/Plinth/issues/2#issuecomment-7228077876)，E3 = [#2 评论：dev-test 验收报告](https://github.com/LeXwDeX/Plinth/issues/2#issuecomment-7228078324)，E4 = [#705 评论：正式测试环境发布后回归](https://github.com/LeXwDeX/Plinth/issues/705#issuecomment-7232418886)，E5 = [#2 评论：正式测试环境生成纹理开关全量真实验证](https://github.com/LeXwDeX/Plinth/issues/2#issuecomment-7233999783)，E6 = [#2 评论：dev-test 生成纹理开关全 Offering fake 覆盖](https://github.com/LeXwDeX/Plinth/issues/2#issuecomment-7234115201)，E7 = [#709 评论：dev-test 真实对话模型画板兜底读取验收](https://github.com/LeXwDeX/Plinth/issues/709#issuecomment-7238702574)。，E8 = [#2 评论：v1.9.7 dev-test fake 回归与本地脚本测试](https://github.com/LeXwDeX/Plinth/issues/2#issuecomment-7261421070)，E9 = [#2 评论：v1.9.7 dev-test live-chat 回归](https://github.com/LeXwDeX/Plinth/issues/2#issuecomment-7261421540)，E10 = [#2 评论：v1.9.7 dev-test 真实 2D/3D 回归](https://github.com/LeXwDeX/Plinth/issues/2#issuecomment-7263054725)
+证据链接：E1 = [#2 评论：dev-test L0/L1/L1 Agent](https://github.com/LeXwDeX/Plinth/issues/2#issuecomment-7228077479)，E2 = [#2 评论：dev-test 相关验收](https://github.com/LeXwDeX/Plinth/issues/2#issuecomment-7228077876)，E3 = [#2 评论：dev-test 验收报告](https://github.com/LeXwDeX/Plinth/issues/2#issuecomment-7228078324)，E4 = [#705 评论：正式测试环境发布后回归](https://github.com/LeXwDeX/Plinth/issues/705#issuecomment-7232418886)，E5 = [#2 评论：正式测试环境生成纹理开关全量真实验证](https://github.com/LeXwDeX/Plinth/issues/2#issuecomment-7233999783)，E6 = [#2 评论：dev-test 生成纹理开关全 Offering fake 覆盖](https://github.com/LeXwDeX/Plinth/issues/2#issuecomment-7234115201)，E7 = [#709 评论：dev-test 真实对话模型画板兜底读取验收](https://github.com/LeXwDeX/Plinth/issues/709#issuecomment-7238702574)。，E8 = [#2 评论：v1.9.7 dev-test fake 回归与本地脚本测试](https://github.com/LeXwDeX/Plinth/issues/2#issuecomment-7261421070)，E9 = [#2 评论：v1.9.7 dev-test live-chat 回归](https://github.com/LeXwDeX/Plinth/issues/2#issuecomment-7261421540)，E10 = [#2 评论：v1.9.7 dev-test 真实 2D/3D 回归](https://github.com/LeXwDeX/Plinth/issues/2#issuecomment-7263054725)，E11 = [#2 评论：v1.9.7 文档措辞人工核对（R-705-9）](https://github.com/LeXwDeX/Plinth/issues/2#issuecomment-7264723966)
 
 ## 2. 每次发布必跑
 
@@ -159,11 +159,11 @@
 | R-705-6 | 蒙版里不按 Shift 画新选框时保留之前的画笔笔画 | #705 | unit | `src/store/mask-store.test.ts` | 单测通过 | OK | 5348f0d4 2026-11-29 | CI |  |
 | R-705-7 | 画板上选中图片后合并/导出/局部重绘不置灰 | #705、#681 | unit | `src/lib/canvas/inpaint-entry.test.ts`、`src/components/studio/stage-header-wiring.test.ts` | 单测通过 | OK | 5348f0d4 2026-11-29 | CI |  |
 | R-705-8 | 用户点「停止」取消不再弹红色失败 toast | #705 | unit | `src/lib/workspace/completion-notice.test.ts` | 单测通过 | OK | 5348f0d4 2026-11-29 | CI | 被取消的任务在对话里仍是红色错误卡（已知） |
-| R-705-9 | 文档措辞（批准窗口、切到预算方式、右侧栏收起） | #705 | unit | `docs/product.md`、`scripts/smoke/README.md` | 文档与实际行为一致 | MANUAL | 5348f0d4 2026-11-29 | E8 | 文档项，人工核对；措辞核对见 E8 |
+| R-705-9 | 文档措辞（批准窗口、切到预算方式、右侧栏收起） | #705 | unit | `docs/product.md`、`scripts/smoke/README.md` | 文档与实际行为一致 | MANUAL | 5348f0d4 2026-11-29 | E11 | 文档项，人工核对；核对结果见 E11（批准窗口、审批方式、严格方式、窄窗口右栏收起，均与 Schema 值和已运行行为一致，未改相关段落） |
 | R-705-10 | 升级演练：迁移在存量库副本上执行、读回检查 | #435、#705 | prod-readonly | `python3 scripts/upgrade-drill.py --image <候选镜像> --database <备份副本>`；单测 `scripts/tests/test_upgrade_drill.py` | v1.9.6：迁移 116→117，24 项检查 23 项通过 | MANUAL | f5bc5e10 2026-11-28 | E2 | 已知三处缺陷待修（#705）：`integrity_check` 需改用应用引擎做；root 运行时没有 chown 副本库；空 `web` 目录只读挂载盖住镜像前端。唯一失败项是源库自带的索引问题 |
 | R-721-1 | 附 2–4 张图时输入区上方不弹「多个视角」询问条；附件卡片旁出「用作多视角」按钮（原生按钮、键盘可达、`aria-label` 与中英文案来自 Schema），点开多视图面板，确认后与原来答「是」一样发带 `multiviewViews` 的回合；单图、无附图或没有多视图模型时没有入口；不点时普通发送不带多视角声明 | #721、#705 | unit | `src/components/studio/composer-multiview-entry-721.test.tsx`、`src/lib/workspace/multiview-upload.test.ts`、`src/components/studio/multiview-upload-panel.test.tsx` | 单测通过 | OK | 5348f0d4 2026-11-29 | CI | 尚未发布 |
 | R-721-2 | 浏览器：附 2 张图发普通消息无打断、请求不带多视角声明；「用作多视角」入口可点开、收起 | #721 | dev-test-fake | `node scripts/regression/ui-fixes-1-9-7.mjs` | 在部署后的页面上成立（`ui-fixes-1-9-7.mjs` 场景 A） | OK | e5caf788 2026-11-29 | E8 | 39 项 PASS（含 #719、#720、#722 的场景）。点「用作多视角」标视角、确认后出多视图 3D 任务这一段浏览器里没有点：多视图 3D 两条入口在 API 层由 R-738-1 覆盖 |
-| R-738-1 | 三视图 → 多视图 3D：Agent 出源图与三视图组（正面、左侧、背面）后，卡片「用三视图生成 3D」（结构化多视图请求）与 Agent 的 `three_view_group` 两条入口各恰好建 1 个所选多视图 Offering 的 image-to-3d 任务、auto 方式不出卡、冻结 `reference_views` 与血缘参考来源是三个视角、SUCCEEDED、产物字节与 sha256 一致、Offering 无条件必需槽位齐全且必需资源 ready、必需 GLB 可解析 | #738 | dev-test-fake | `python3 scripts/regression/three-view-to-multiview-fake.py` | 全部 PASS（Tripo v3.1 多视图、Tripo P2 多视图两条入口，Meshy 7.1 多视图只走 Agent 入口；e5caf788 上 65 项） | OK | e5caf788 2026-11-29 | E8 | 整段连跑两遍 65/0（第一版脚本另跑过一遍，选错 Rodin 与血缘断言过严，已改脚本，没改产品）。只记 INFO 不断言：fake 三张视角图字节相同，血缘参考来源记为 unknown（#720）；GLB 贴图数（fake Tripo 3、Meshy 1，真实未核对）；Tripo v3.1 的 on-demand 格式在 SUCCEEDED 时仍 pending（#462 混合路径）。卡片只给有 reference-views 参数的模型，Meshy 7.1 多视图不出现在卡片上。浏览器侧点按钮未覆盖（只走 API）；证据评论待贴；PASS=65（两遍） |
+| R-738-1 | 三视图 → 多视图 3D：Agent 出源图与三视图组（正面、左侧、背面）后，卡片「用三视图生成 3D」（结构化多视图请求）与 Agent 的 `three_view_group` 两条入口各恰好建 1 个所选多视图 Offering 的 image-to-3d 任务、auto 方式不出卡、冻结 `reference_views` 与血缘参考来源是三个视角、SUCCEEDED、产物字节与 sha256 一致、Offering 无条件必需槽位齐全且必需资源 ready、必需 GLB 可解析 | #738 | dev-test-fake | `python3 scripts/regression/three-view-to-multiview-fake.py` | 全部 PASS（Tripo v3.1 多视图、Tripo P2 多视图两条入口，Meshy 7.1 多视图只走 Agent 入口；e5caf788 上 65 项） | OK | e5caf788 2026-11-29 | E8 | 整段连跑两遍 65/0（第一版脚本另跑过一遍，选错 Rodin 与血缘断言过严，已改脚本，没改产品）。只记 INFO 不断言：fake 三张视角图字节相同，血缘参考来源记为 unknown（#720）；GLB 贴图数（fake Tripo 3、Meshy 1，真实未核对）；Tripo v3.1 的 on-demand 格式在 SUCCEEDED 时仍 pending（#462 混合路径）。卡片只给有 reference-views 参数的模型，Meshy 7.1 多视图不出现在卡片上。浏览器侧点按钮未覆盖（只走 API）；证据评论待贴；PASS=65（两遍）；本行没有断言 Meshy 多图「第一张是正面」的顺序（fake 看不出收到的图片顺序，官方依据见 #752），随 Meshy 多图改动在 v1.9.8 补 |
 | R-712 | 文档间授权口径一致、无过期引用 | #712 | unit | `bash scripts/check-public-tree.sh` | 公开树检查通过 | OK | 5348f0d4 2026-11-29 | CI | 纯文档修正，只有公开树检查可机器核对 |
 | R-714 | 纯文档变更跳过 Actions 并走主机 CI 轻量通道 | #714 | unit | `src/__tests__/ci-gate-parity.test.ts`；`python3 scripts/host-ci/test_host_ci.py` | CI 门禁一致性单测通过；主机 CI 驱动 75 项离线检查通过 | OK | 5348f0d4 2026-11-29 | E8 | `test_host_ci.py` 不在 CI 门禁里，本地整段运行 75 项 PASS（见 E8）；一致性单测由 CI 的前端测试覆盖 |
 | R-726 | 发布流程改为五阶段，新增 Issue 调研与需求分析 agent，纳入 Codex 审核与测试模型兜底 | #726 | unit | `bash scripts/check-public-tree.sh`；`python3 -m unittest scripts.tests.test_release_gate` | 公开树检查与门禁单测通过 | OK | 5348f0d4 2026-11-29 | CI | 纯文档与 agent 定义：机器只能核对公开树干净与门禁能解析；内容评审在 PR 与 Codex 审核，没有走豁免 |
@@ -207,8 +207,13 @@
 
 | 缺陷 | Issue | 记录日期 | 备注 |
 |---|---|---|---|
+| Jimeng 上游端点关闭（`400 InvalidEndpoint.ClosedEndpoint`）被归为 `invalid_input`「任务输入无效」，会误导用户去检查输入；Jimeng 已在 `dev-test` 与 `prod` 关闭（`JIMENG_API_KEY` 注释），等新 API 对接 | #750 | 2026-11-30 | 低优先；Jimeng 关闭期间无用户触发 |
+| 自动方式下一句 3D 请求，Agent 会自己追加多次付费 3D（自检后重做、换模型再出）；自动是新会话与 `prod` 的默认批准方式 | #751 | 2026-11-30 | 待维护者定保护方式；v1.9.7 回归里真实 3D 因此比授权多 |
+| 三视图卡片只给带 `reference-views` 参数的模型，Meshy 7.1 多视图在卡片上置灰而 Agent 入口可用；Meshy 多图改为公开 Schema 声明（方案 B） | #752 | 2026-11-30 | v1.9.8（里程碑 `v1.9.8`） |
+| 画板兜底 S6 偶发静默用对话里的历史图而没先看画板（R-709-4，v1.9.7 九次里一次） | #753 | 2026-11-30 | v1.9.8 调查；R-709-4 按实际标 `MANUAL`，维护者 2026-11-30 接受 |
+| Actions 的 `go check` 在 main 上长期红（自托管 runner 上脚本单测失败），与主机 CI 结论不一致 | #746 | 2026-11-29 | 不是必需检查，主机 CI 通过 |
 
-当前没有登记的已知缺陷（原 R-705-1、R-705-3、R-705-4、R-704g 已由 #719–#722 修复或处理，见主表）。
+（原 R-705-1、R-705-3、R-705-4、R-704g 已由 #719–#722 修复或处理，见主表。）
 
 ## 6. 维护规则
 
