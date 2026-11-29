@@ -106,7 +106,7 @@ REMOTE_RETAIN="$REMOTE_TMP/art-ai-retain-images.$TAG.$$.py"
 ssh "$HOST" "mkdir -p $REMOTE_TMP && chmod 0711 $REMOTE_TMP && find $REMOTE_TMP -maxdepth 1 -type f '(' -name 'art-ai-release-steps.*' -o -name 'art-ai-retain-images.*' ')' -mtime +0 -delete"
 scp -q "$SCRIPT_DIR/release-server-steps.sh" "$HOST:$REMOTE_STEPS"
 scp -q "$SCRIPT_DIR/retain-art-ai-images.py" "$HOST:$REMOTE_RETAIN"
-ssh "$HOST" "${SERVER_ENV:+$SERVER_ENV }RETENTION_SCRIPT=$REMOTE_RETAIN bash $REMOTE_STEPS '$TAG' '$SHA' '$REMOTE_ROOT'; status=\$?; rm -f $REMOTE_STEPS $REMOTE_RETAIN; exit \$status"
+ssh "$HOST" "${SERVER_ENV:+$SERVER_ENV }RETENTION_SCRIPT=$REMOTE_RETAIN bash $REMOTE_STEPS '$TAG' '$SHA' '$REMOTE_ROOT'; release_code=\$?; rm -f $REMOTE_STEPS $REMOTE_RETAIN; exit \$release_code"
 
 # 3) 单版本主机：成功后只留最新 N 份源码快照（失败时上面已退出，不清理）。
 if [ -n "$KEEP_SNAPSHOTS" ]; then
