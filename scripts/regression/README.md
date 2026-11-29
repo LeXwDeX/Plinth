@@ -30,6 +30,7 @@ v1.9.5、v1.9.6 两轮发布回归里调通的临时脚本，入库时合并整�
 |---|---|---|---|
 | `click-matrix.mjs` | dev-test-fake，浏览器 | 免费 | #681 点击矩阵：单击不改画板、双击只插入这一张、选用不进画板、删掉不复活、Agent 新结果自动加入一次、舞台双击看大图 |
 | `approval-modes.py` | dev-test-fake，API | 免费 | #702 批准方式：自动的 100/101/201 窗口、审批 3D 每步问、严格下 Agent 的 2D 也问而用户自己点的 2D 不再问、三种方式的 Meshy 处理链 |
+| `ui-fixes-1-9-7.mjs` | dev-test-fake，浏览器 | 免费 | v1.9.7 界面修复：A #721 附 2 张图不弹询问面板、附件行有「用作多视角」入口（可聚焦、带 aria-label），点开/收起面板，普通发送请求不带多视角声明，0/1 张无入口；B #719 严格方式下 Agent 图生图与抠图的批准卡：不计积分时「预计消耗」为 Schema 文案、无余额行、类型为 2D；C #722 「生成参数」里 Tripo v3.1 文生 3D 关纹理后估算等于 `agent/params` 的 `native_quote`（60）、不列纹理组件，打开后回到默认；D #720 图生图后血缘无上传节点、直接指向来源任务，版本条与「全部产出」无重复上传图，第二次生成中不出现「来源未知」 |
 | `three-view-continuation.py` | dev-test-fake，API | 免费 | #689/#693 续跑跨窗口点不打断、只计数；#611 手选 Skill 标记（3 种方式 × 三视图/四视图）；严格下用户点「继续生成」不再出卡 |
 | `three-view-card.mjs` | dev-test-fake，浏览器 | 免费 | #693 卡片：「稍后自动生成」只在 auto 且回合在跑时出现、不与手动按钮同现；审批方式下手动续跑 |
 | `texture-switch-fake.py` | dev-test-fake，API | 免费 | #704 所有带「生成纹理」开关的 3D Offering：Schema 层、消息参数与会话参数两条路径、冻结输入、报价、交付 |
@@ -48,6 +49,7 @@ v1.9.5、v1.9.6 两轮发布回归里调通的临时脚本，入库时合并整�
 ```bash
 # fake 专用（dev-test 的 fake 形态发布之后）
 python3 scripts/release-env.py smoke dev-test -- node scripts/regression/click-matrix.mjs
+UI_PARTS=a,b,c,d python3 scripts/release-env.py smoke dev-test -- node scripts/regression/ui-fixes-1-9-7.mjs
 python3 scripts/release-env.py smoke dev-test -- python3 scripts/regression/approval-modes.py --only window,agent
 python3 scripts/release-env.py smoke dev-test -- python3 scripts/regression/texture-switch-fake.py --offering tripo/tripo-v3.1-full/text-to-3d
 # 回归表里全部 dev-test fake 行（先 --dry-run 看选中哪些；--only B1,R-681a 只跑几行）
@@ -70,5 +72,8 @@ ART_AI_LIVE_ACK=1 python3 scripts/release-env.py smoke prod -- python3 scripts/r
 
 - 入库后只做过 `node --check`、编译检查与离线拒绝路径自检，合并后的脚本还没有整段对环境跑过；各段的断言来自已跑通的临时脚本，
   其中 `three-view-continuation.py` 的 `strict` 段与 `three-view-card.mjs` 的 AUTO 采样是按旧片段重组的，首次运行结果以实际输出为准。
+- `ui-fixes-1-9-7.mjs` 入库前已在 dev-test 的 fake 形态（revision `5afb5139`）整段跑过两遍，全部通过。D 段第三次连续图生图
+  在 fake 上可能显示「来源未知」（fake 同尺寸同字节，见 #720），只打 INFO；B 段把 2D 模型锁成 GPT Image（不计积分），
+  计积分的 Offering 出卡时只打 INFO、不断言不计费文案。
 - fake 与真实的差异（GLB 贴图数等）只记录、不断言，见 `docs/fake-register.md` 与 `docs/regression-matrix.md`「Fake 与真实的已知差异」。
 - 脚本依赖界面 `data-testid` 与 Schema 文案；界面改版后先单段运行确认选择器仍有效。
