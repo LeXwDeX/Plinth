@@ -256,6 +256,36 @@ def check_generation(live, report, tag, session, new):
                  str(common.describe_tasks(tasks)))
 
 
+def settle_further_cards(live, report, tag, session, model, known, new, decided):
+    """A workspace model that conflicts with the purpose's recommended model opens one more choice card before the
+    step is submitted (model resolution, docs/architecture.md; seen on v1.9.7: GPT Image selected, Gemini
+    recommended). A person answers it and the step goes on: do the same, at most twice, and return the turn's
+    whole (new tasks, decided cards)."""
+    for extra in range(2):
+        if decided or any(is_2d(task.get("capability")) for task in new):
+            break
+        more = [card for card in live.pending_choices(session)
+                if isinstance(card, dict) and card.get("options") and card not in ratio_cards([card])]
+        if not more:
+            break
+        answer_more, picked_more = common.choice_option(more[0])
+        if answer_more is None:
+            break
+        label_more = next((option.get("label") for option in more[0].get("options") or []
+                           if option.get("id") == picked_more), picked_more)
+        print(f"INFO: [{tag}] a further card {more[0].get('kind')}: "
+              f"{common.one_line(more[0].get('question') or '', 160)}; answering with {picked_more}: {label_more}", flush=True)
+        known |= {task.get("id") for task in new}
+        outcome = turn(live, report, f"{tag} answer {extra + 2}", session, len(live.messages(session)), True, known,
+                       session_id=session, content=f"选择：{label_more}", domain="image", model=model,
+                       choiceAnswer=answer_more)
+        if outcome is None:
+            break
+        _, more_new, more_decided = outcome
+        new, decided = new + more_new, decided + more_decided
+    return new, decided
+
+
 def run_case(live, report, label, style, expect_card, attempt=1):
     tag = f"{label} #{attempt}" if attempt > 1 else label
     session = live.new_session(title=f"style-transfer {label[:2]}", approval="manual")
@@ -279,6 +309,8 @@ def run_case(live, report, label, style, expect_card, attempt=1):
     if outcome is None:
         return
     names, new, decided = outcome
+    if not expect_card:
+        new, decided = settle_further_cards(live, report, tag, session, model, known, new, decided)
     cards = ratio_cards(live.pending_choices(session))
     for card in cards:
         print(f"INFO: [{tag}] card {card.get('kind')}: {common.one_line(card.get('question') or '', 200)} options="
@@ -302,6 +334,7 @@ def run_case(live, report, label, style, expect_card, attempt=1):
     if outcome is None:
         return
     _, new, decided = outcome
+    new, decided = settle_further_cards(live, report, tag, session, model, known, new, decided)
     for item, ok, detail in judge_answer(*tally(new, decided)):
         report.check(f"[{tag}] {item}", ok, detail)
     check_generation(live, report, tag, session, new)

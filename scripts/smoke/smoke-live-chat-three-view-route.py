@@ -31,6 +31,8 @@ import json
 import os
 import re
 import sys
+import time
+import urllib.parse
 
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
 import l5_common as common  # noqa: E402
@@ -111,6 +113,20 @@ def turn(live, session, content, model, **extra):
     return reply, live.messages(session)[before:]
 
 
+def wait_front_card(live, session, seconds=240):
+    """The request ID of the first three-view slot awaiting approval, or None after `seconds`."""
+    end = time.time() + seconds
+    path = f"/api/v1/chat/sessions/{urllib.parse.quote(session, safe='')}/three-views"
+    while time.time() < end:
+        status, body = live.client.call("GET", path)
+        for run in (body or {}).get("items") or [] if status == 200 and isinstance(body, dict) else []:
+            for slot in run.get("slots") or []:
+                if slot.get("status") == "awaiting_approval" and slot.get("request_id"):
+                    return slot["request_id"]
+        time.sleep(3)
+    return None
+
+
 def body(live, report):
     model = common.pick_model_id(live.offerings("text-to-image"))
     if not model:
@@ -144,19 +160,29 @@ def body(live, report):
     snapshot = live.client.upload_image(picture)  # the browser uploads the flattened board at send time
     if not report.check("board snapshot uploaded", bool(snapshot)):
         return
-    reply, messages = turn(live, session, LOOK_AT_BOARD, model, _skill=THREE_VIEW_PICK, inputSource="canvas",
-                           selection=[{"kind": "image", "assetId": snapshot, "canvasLayers": 1}])
+    # In strict mode create_three_view suspends the turn on the front view's card until a person decides (the
+    # card lives on /three-views, not in pending-approvals, and the turn gets no final reply before): wait for the
+    # card, deny it as the browser does, and only then wait for the reply.
+    before = len(live.messages(session))
+    status, _ = live.send(session, LOOK_AT_BOARD, "image", model, _skill=THREE_VIEW_PICK, inputSource="canvas",
+                          selection=[{"kind": "image", "assetId": snapshot, "canvasLayers": 1}])
+    if status not in (200, 201, 202):
+        return report.failed(f"message accepted: {LOOK_AT_BOARD}", f"HTTP {status}")
+    request_id = wait_front_card(live, session)
+    report.check("turn 2: the front view waits on an approval card (strict mode)", bool(request_id),
+                 "a three-view slot awaiting approval" if request_id else "no slot reached awaiting_approval")
+    if request_id:  # deny: nothing is generated, not even on the fake
+        status, _ = live.client.call("PUT", f"/api/v1/agent/consent?scope={urllib.parse.quote(session, safe='')}",
+                                     {"request_id": request_id, "approved": False})
+        report.check("approval card denied", status == 200, f"HTTP {status}")
+    reply = live.wait_reply(session)
     if reply is None:
-        return
+        return report.failed(f"final reply: {LOOK_AT_BOARD}", "timed out waiting for the turn to finish")
+    messages = live.messages(session)[before:]
     names = summarize("turn 2", messages)
     print(f"INFO: turn 2 reply: {common.one_line((reply or {}).get('content'), 200)}", flush=True)
     report.check("turn 2 (canvas turn): create_three_view called", any(name in VIEW_TOOLS for name in names),
                  f"tools={names}")
-    cards = live.pending_approvals(session)
-    report.check("turn 2: the front view waits on an approval card (strict mode)", bool(cards), f"{len(cards)} card(s)")
-    for card in cards:  # deny: nothing is generated, not even on the fake
-        status, _ = live.decide_grant(card.get("request_id"), approve=False)
-        report.check("approval card denied", status == 200, f"HTTP {status}")
 
 
 if __name__ == "__main__":
