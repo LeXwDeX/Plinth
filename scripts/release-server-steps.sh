@@ -221,6 +221,12 @@ if [ -n "$DISCARD_RECOVERED" ] && { [ "$DISCARD_RECOVERED" != 1 ] || [ "$PHASE" 
   exit 1
 fi
 # M3: prepare names the marker its own unpack left (the local process ID).
+# #743: the local opt-in to align image keys to the chat key; only activate, only with the word.
+ALIGN_PROVIDER_KEYS=${RELEASE_ALIGN_PROVIDER_KEYS:-}
+if [ -n "$ALIGN_PROVIDER_KEYS" ] && { [ "$ALIGN_PROVIDER_KEYS" != 1 ] || [ "$PHASE" != activate ]; }; then
+  echo "[server] RELEASE_ALIGN_PROVIDER_KEYS=1 only applies to RELEASE_PHASE=activate; nothing was changed" >&2
+  exit 1
+fi
 if [ "$PHASE" = prepare ]; then
   if ! [[ "$PREPARE_PENDING" =~ ^[1-9][0-9]{0,9}$ ]]; then
     echo "[server] RELEASE_PHASE=prepare needs RELEASE_PREPARE_PENDING, the process ID its unpack wrote; nothing was changed" >&2
@@ -724,6 +730,8 @@ if [ "$PHASE" = finish ]; then
     phase_refuse "$CONFIG_COPY is a symlink"
   fi
   rm -rf "$CONFIG_COPY"
+  # #743: the key-alignment copies of runtime.env go with the other temporary copies.
+  rm -f "$ROOT"/production/runtime.env.bak-keys-*
   rm -f "$PREPARED"
   echo "[server] finished $TAG: its full pre-release backup and configuration copy are removed; from now on roll forward"
   exit 0
@@ -1190,6 +1198,16 @@ if [ "$PHASE" = activate ]; then
     ! chmod 600 "$CONFIG_COPY"/*; then
     echo "[server] configuration copy failed; previous service was not stopped" >&2
     exit 1
+  fi
+  # #743: after the drift checks and the configuration copy (which keeps runtime.env as approved), before the
+  # stop. The approved app.next tree runs the check; it keeps a 0600 runtime.env.bak-keys-<time> copy and
+  # restores runtime.env itself when the gateway still refuses the key.
+  if [ "$ALIGN_PROVIDER_KEYS" = 1 ]; then
+    if [ ! -f "$ROOT/app.next/scripts/smoke/check-provider-keys.sh" ] ||
+      ! bash "$ROOT/app.next/scripts/smoke/check-provider-keys.sh" --mode align "$ROOT"; then
+      echo "[server] provider key alignment failed; previous service was not stopped" >&2
+      exit 1
+    fi
   fi
 fi
 

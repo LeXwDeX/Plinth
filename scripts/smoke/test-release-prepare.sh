@@ -494,6 +494,60 @@ for case_env in "S_UNHEALTHY=1:healthy" "S_CANDIDATE_IMAGE_ID=$OTHER_ID:image"; 
 done
 echo "PASS server/finish"
 
+# A6c (#743). Key alignment, the local opt-in: only activate takes RELEASE_ALIGN_PROVIDER_KEYS=1; the approved
+# app.next runs the check after the drift checks and the configuration copy, before the stop; a failure stops
+# nothing; finish removes the runtime.env.bak-keys-* copies.
+aligned_root() { # $1=name; prepared with a stub key check inside app.next (part of the approved tree)
+  local root
+  root=$(prepared_root "$1")
+  mkdir -p "$root/app.next/scripts/smoke"
+  cat >"$root/app.next/scripts/smoke/check-provider-keys.sh" <<'STUB'
+echo "keys-align $*" >>"$S_TRACE"
+[ "${S_ALIGN_FAIL:-0}" = 0 ] || exit 1
+echo "ALIGNED_MARK=1" >>"$3/production/runtime.env"
+touch "$3/production/runtime.env.bak-keys-20261129T000000Z"
+STUB
+  # shellcheck disable=SC2046
+  run_steps "$root" "$TAG" S_CONTAINERS=1 $(phase_env "$root" prepare) >/dev/null
+  [ "$RESULT" = 0 ] || { cat "$root/out.log" >&2; fail "prepare for $1 failed"; }
+  printf '%s\n' "$root"
+}
+root=$(aligned_root align); approved=$(file_sha "$root/production/runtime.env")
+# shellcheck disable=SC2046
+run_steps "$root" "$TAG" S_CONTAINERS=1 S_CANDIDATE="$TAG" $(phase_env "$root" activate) RELEASE_ALIGN_PROVIDER_KEYS=1
+[ "$RESULT" = 0 ] || { cat "$root/out.log" >&2; fail "activate with alignment failed"; }
+align_line=$(grep -n "^keys-align --mode align $root\$" "$S_TRACE" | head -1 | cut -d: -f1)
+stop_line=$(grep -n ' stop art-ai-go' "$S_TRACE" | head -1 | cut -d: -f1)
+[ -n "$align_line" ] && [ "$align_line" -lt "$stop_line" ] || { cat "$S_TRACE" >&2; fail "alignment did not run before the stop"; }
+[ "$(file_sha "$root/backups/config-previous/runtime.env")" = "$approved" ] && grep -q ALIGNED_MARK "$root/production/runtime.env" ||
+  fail "the configuration copy is not the approved runtime.env, or the alignment was lost"
+run_steps "$root" "$TAG" S_CONTAINERS=1 S_RUNNING_REVISION="$SHA" "${STABLE[@]}" RELEASE_PHASE=finish
+[ "$RESULT" = 0 ] && ! ls "$root"/production/runtime.env.bak-keys-* >/dev/null 2>&1 || { cat "$root/out.log" >&2; fail "finish kept the key backup"; }
+root=$(aligned_root align-fails); before=$(file_sha "$root/production/runtime.env")
+# shellcheck disable=SC2046
+run_steps "$root" "$TAG" S_CONTAINERS=1 S_CANDIDATE="$TAG" S_ALIGN_FAIL=1 $(phase_env "$root" activate) RELEASE_ALIGN_PROVIDER_KEYS=1
+[ "$RESULT" = 1 ] && grep -q 'provider key alignment failed' "$root/out.log" || { cat "$root/out.log" >&2; fail "a failed alignment went on"; }
+no_service_change "a failed alignment"
+[ -d "$root/app.next" ] && [ ! -e "$root/backups/release-$TAG" ] && [ "$(file_sha "$root/production/runtime.env")" = "$before" ] ||
+  fail "a failed alignment swapped app.next, took a backup or changed runtime.env"
+root=$(aligned_root align-not-asked)
+# shellcheck disable=SC2046
+run_steps "$root" "$TAG" S_CONTAINERS=1 S_CANDIDATE="$TAG" $(phase_env "$root" activate)
+[ "$RESULT" = 0 ] && ! grep -q '^keys-align' "$S_TRACE" && ! grep -q ALIGNED_MARK "$root/production/runtime.env" ||
+  fail "activate aligned without the word"
+for phase in prepare finish discard; do
+  root=$(aligned_root "align-$phase")
+  # shellcheck disable=SC2046
+  if [ "$phase" = prepare ]; then set -- $(phase_env "$root" prepare); else set -- "${STABLE[@]}" "RELEASE_PHASE=$phase"; fi
+  run_steps "$root" "$TAG" S_CONTAINERS=1 "$@" RELEASE_ALIGN_PROVIDER_KEYS=1
+  [ "$RESULT" = 1 ] && grep -q 'RELEASE_ALIGN_PROVIDER_KEYS=1 only applies' "$root/out.log" && ! grep -q '^keys-align' "$S_TRACE" ||
+    { cat "$root/out.log" >&2; fail "$phase accepted the alignment word"; }
+done
+root=$(new_root align-no-phase)
+run_steps "$root" candidate S_CONTAINERS=1 "${SHARED[@]}" RELEASE_ALIGN_PROVIDER_KEYS=1
+[ "$RESULT" = 1 ] && ! grep -q '^build\|^compose' "$S_TRACE" || fail "an ordinary release accepted the alignment word"
+echo "PASS server/activate-aligns-keys-only-when-asked"
+
 # A6b (round 4). Capacity: prepare and activate build nothing, so they need no build headroom; the
 # full backup still has to fit. The default before-build keeps its build headroom.
 python3 - "$SCRIPTS/release-capacity.py" "$WORK" <<'PY' || fail "capacity profiles of the phases"
@@ -685,6 +739,12 @@ host=$1; shift
 command=$*
 printf 'ssh %s %s\n' "$host" "$command" >>"$MOCK_TRACE"
 case "$host:$command" in
+  *':bash -s -- --mode '*)
+    # #743: the provider key check, piped in; answers MOCK_KEYS (a pass by default).
+    cat >/dev/null
+    summary=${MOCK_KEYS:-PROVIDER-KEYS status=pass}
+    keys_exit=1; [ "${summary#*status=pass}" = "$summary" ] || keys_exit=0
+    printf '%s\nPROVIDER-KEYS-EXIT=%s\n' "$summary" "$keys_exit" ;;
   *'-- docker load')
     echo "loaded $(shasum -a 256 | cut -d' ' -f1)" >>"$MOCK_TRACE"
     [ "${MOCK_LOAD_FAIL:-0}" = 0 ] || exit 1
@@ -853,6 +913,38 @@ fi
 [ ! -s "$MOCK_TRACE" ] || fail "prepare for dev-test contacted a host"
 echo "PASS env/prepare-refusals"
 
+# B2b (#743). The provider key check: read-only before the card, a failure refuses before anything moves,
+#      prepare writes the prod report and never aligns (not even with the local opt-in).
+keys_modes() { grep -o 'bash -s -- --mode [a-z]*' "$MOCK_TRACE" | awk '{print $NF}' | tr '\n' ' '; }
+fresh; smoke_report "$IMAGE_ID" "$LAYERS_SHA"; images "$IMAGE_ID" "$IMAGE_ID"; export MOCK_KEYS="PROVIDER-KEYS status=fail reason=keys-differ"
+prepare_refused "the provider key check failed" "provider key check failed (keys-differ)"
+! grep -q 'docker save\|app.next\|docker load' "$MOCK_TRACE" || fail "a failed key check still transferred"
+grep -q "ssh root@prod.example.invalid mkdir -p /srv/prod/production/reports && cat > /srv/prod/production/reports/provider-keys-$REV.json" "$MOCK_TRACE" ||
+  { cat "$MOCK_TRACE" >&2; fail "prepare did not leave the prod key report"; }
+[ "$(keys_modes)" = "check " ] || fail "prepare ran the key check as $(keys_modes)"
+unset MOCK_KEYS
+fresh; smoke_report "$IMAGE_ID" "$LAYERS_SHA"; images "$IMAGE_ID" "$IMAGE_ID"; write_record
+prepare || { cat "$WORK/prepare.log" >&2; fail "prepare with a passing key check"; }
+keys_line=$(line_of 'bash -s -- --mode'); save_line=$(line_of "docker save")
+[ -n "$keys_line" ] && [ "$keys_line" -lt "$save_line" ] || fail "the key check did not run before the transfer"
+grep -q '密钥检查' "$WORK/prepare.log" || fail "the card does not report the key check"
+! grep "art-ai-release-steps." "$MOCK_TRACE" | grep -q RELEASE_ALIGN_PROVIDER_KEYS || fail "prepare asked the server to align"
+cp "$ART_AI_ENVIRONMENTS_FILE" "$WORK/environments.plain.json"
+python3 - "$ART_AI_ENVIRONMENTS_FILE" <<'PY'
+import json, sys
+document = json.load(open(sys.argv[1]))
+document["environments"]["prod"]["provider_keys"] = {"align_to_chat": True}
+json.dump(document, open(sys.argv[1], "w"))
+PY
+fresh; smoke_report "$IMAGE_ID" "$LAYERS_SHA"; images "$IMAGE_ID" "$IMAGE_ID"; write_record
+export MOCK_KEYS="PROVIDER-KEYS status=pass would_align=GEMINI_API_KEY"
+prepare || { cat "$WORK/prepare.log" >&2; fail "prepare with the opt-in"; }
+[ "$(keys_modes)" = "plan " ] && ! grep "art-ai-release-steps." "$MOCK_TRACE" | grep -q RELEASE_ALIGN_PROVIDER_KEYS ||
+  fail "prepare with the opt-in did more than plan"
+grep -q '密钥对齐.*GEMINI_API_KEY' "$WORK/prepare.log" || fail "the card does not say what activate will align"
+cp "$WORK/environments.plain.json" "$ART_AI_ENVIRONMENTS_FILE"; unset MOCK_KEYS
+echo "PASS env/prepare-key-check-read-only-before-the-card"
+
 # B3. An old smoke report without image fields, or two image stores: warned and written into the card.
 fresh; smoke_report; images "$IMAGE_ID" "$OTHER_ID"; export MOCK_DEV_DRIVER=vfs
 write_record smoke-report-without-image-id,image-id-not-comparable "$OTHER_ID"
@@ -923,6 +1015,32 @@ steps_line=$(line_of "art-ai-release-steps."); prune_line=$(line_of "xargs -r rm
 [ -n "$prune_line" ] && [ "$steps_line" -lt "$prune_line" ] || fail "activate did not prune app.prev-* after success"
 ! grep -q 'docker build\|docker save\|docker load\|mv /srv/prod/app ' "$MOCK_TRACE" || fail "activate built, transferred or synced the source"
 grep -q 'finish' "$WORK/activate.log" || fail "activate does not point at finish"
+# #743: a failed key check shows no card; with the opt-in the card names the variables, and only the confirmed
+# activate passes RELEASE_ALIGN_PROVIDER_KEYS=1 (the default sequence never carries it).
+! grep "art-ai-release-steps." "$MOCK_TRACE" | grep -q RELEASE_ALIGN_PROVIDER_KEYS || fail "activate without the opt-in asked to align"
+fresh; write_record; export MOCK_KEYS="PROVIDER-KEYS status=fail reason=gateway-rejected"
+set +e; activate; code=$?; set -e
+[ "$code" = 1 ] && grep -q 'gateway-rejected' "$WORK/activate.log" && ! grep -q '激活确认卡' "$WORK/activate.log" ||
+  { cat "$WORK/activate.log" >&2; fail "a failed key check still showed the card"; }
+read_only "a failed key check"
+cp "$ART_AI_ENVIRONMENTS_FILE" "$WORK/environments.plain.json"
+python3 - "$ART_AI_ENVIRONMENTS_FILE" <<'PY'
+import json, sys
+document = json.load(open(sys.argv[1]))
+document["environments"]["prod"]["provider_keys"] = {"align_to_chat": True}
+json.dump(document, open(sys.argv[1], "w"))
+PY
+fresh; write_record; export MOCK_KEYS="PROVIDER-KEYS status=pass would_align=GEMINI_API_KEY,OPENAI_API_KEY"
+set +e; activate; code=$?; set -e
+[ "$code" = 2 ] && grep -q '密钥对齐.*GEMINI_API_KEY、OPENAI_API_KEY' "$WORK/activate.log" || { cat "$WORK/activate.log" >&2; fail "the card lacks the alignment"; }
+read_only "the card with an alignment"
+grep -q 'bash -s -- --mode plan' "$MOCK_TRACE" && ! grep -q -- '--mode align' "$MOCK_TRACE" || fail "the card aligned before the confirmation"
+fresh; write_record
+activate --confirm-image "$(record_code)" || { cat "$WORK/activate.log" >&2; fail "activate with the alignment"; }
+grep "art-ai-release-steps." "$MOCK_TRACE" | grep -q "RELEASE_PREPARED_SHA=sha256:[0-9a-f]* RELEASE_ALIGN_PROVIDER_KEYS=1 " ||
+  fail "the confirmed activate did not pass the alignment word"
+! grep -q -- '--mode align' "$MOCK_TRACE" || fail "the local entry aligned prod itself"
+cp "$WORK/environments.plain.json" "$ART_AI_ENVIRONMENTS_FILE"; unset MOCK_KEYS
 # F1: a later prepare (even one that failed in the preflight) drops the approved record at once.
 fresh; write_record; code1=$(record_code); smoke_report "$IMAGE_ID" "$LAYERS_SHA"; images "$IMAGE_ID" "$IMAGE_ID"
 export MOCK_SERVER_FAIL=1

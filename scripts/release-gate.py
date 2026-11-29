@@ -1,7 +1,8 @@
 #!/usr/bin/env python3
 """Release gate check (#707, #718): the part of docs/release-gate.md that a script can decide.
 
-  release-gate.py --base <tag|sha> --head <sha> [--phase promote|tag] [--matrix PATH] [--rules PATH] [--json]
+  release-gate.py --base <tag|sha> --head <sha> [--phase promote|tag] [--smoke-report PATH]
+                  [--prod-key-report PATH] [--matrix PATH] [--rules PATH] [--json]
 
 Reads the local git history (git log / git diff / git show); the only other read is the commit
 status "host-ci/gates" of the revisions that unit rows cite as "CI" evidence (gh api, or the JSON
@@ -17,7 +18,11 @@ Issues their commits name, the fake / Provider / Catalog areas touched), then ch
   1b. coverage list (#738): section "2.1 发布覆盖清单" names rows for 2D（fake）, 3D（fake） and
      真实补漏; every one of them passes the row checks of 1 on every release, whatever changed;
   2. fake: a change to the fake, the Providers or the Catalog Offerings comes with a register
-     change or a "无新增差异（核对于 <rev> <date>）" line, and no fake/real difference is OPEN.
+     change or a "无新增差异（核对于 <rev> <date>）" line, and no fake/real difference is OPEN;
+  3. provider keys (#743): the machine reports that release-env.py leaves under the release roots
+     record a passing key check ("provider_keys") for the candidate: --smoke-report (the dev-test
+     smoke report) in both phases, --prod-key-report (prod's provider-keys report from prepare) in
+     phase "tag". A missing file or field, a skip or a fail all fail; release-env.py report prints them.
 
 The matrix and the rules are read from the head revision unless --matrix / --rules name a file.
 The evidence checks (smoke report, #2 receipt, prod regression links) need GitHub and are left to
@@ -69,6 +74,9 @@ CHANGELOG_SECTION = "变更记录"
 EMPTY = ("", "—", "-", "–", "无", "N/A", "n/a")
 DATE = r"\d{4}-\d{2}-\d{2}"
 NO_NEW_DIFF = re.compile(r"无新增差异[（(]\s*核对于\s*`?([0-9a-f]{8})`?\s+(" + DATE + r")\s*[）)]")
+# #743: the report of each environment and the schema it must carry.
+KEY_REPORTS = (("dev-test", "plinth.smoke-report", "--smoke-report"),
+               ("prod", "plinth.provider-keys-report", "--prod-key-report"))
 AGENT_CHECKS = (
     "候选 revision 在 dev-test 的机器冒烟报告 L0/L1/L1_agent 三层 pass（0 skip、0 soft-fail）",
     "#2 里有该候选 revision 的 dev-test 验收证据评论（L0/L1/L1_agent/related），链接真实指向该 revision",
@@ -624,6 +632,63 @@ def evaluate(changes, matrix_text, rules_text, matrix_source=MATRIX_PATH, phase=
             "agent_checks": list(AGENT_CHECKS), "reasons": reasons}
 
 
+def provider_keys(phase, head, reports):
+    """#743: the key check of the dev-test report (both phases) and the prod report (phase tag).
+
+    reports maps an environment to (source, text or None). Only a report of the candidate's full revision,
+    with the expected schema and environment and "provider_keys": {"status": "pass"}, passes.
+    """
+    required = [name for name, _, _ in KEY_REPORTS if name == "dev-test" or phase == "tag"]
+    checks, problems = {}, []
+    for name, schema, option in KEY_REPORTS:
+        if name not in required:
+            continue
+        source, text = reports.get(name, (None, None))
+        problem = None
+        report = None
+        if text is None:
+            problem = f"缺少 {name} 的机器报告（{option}，用 release-env.py report {name} 取得）"
+        else:
+            try:
+                report = json.loads(text)
+            except ValueError:
+                problem = f"{name} 的报告 {source} 不是 JSON"
+        if problem is None and not isinstance(report, dict):
+            problem = f"{name} 的报告 {source} 不是 JSON 对象"
+        if problem is None:
+            field = report.get("provider_keys")
+            if report.get("schema") != schema:
+                problem = f"{name} 的报告 schema 是 {report.get('schema')!r}，不是 {schema}"
+            elif report.get("environment") != name:
+                problem = f"{name} 的报告属于 environment {report.get('environment')!r}"
+            elif report.get("revision") != head:
+                problem = f"{name} 的报告是另一个 revision {str(report.get('revision'))[:8]}，不是候选 {head[:8]}"
+            elif field is None:
+                problem = f"{name} 的报告缺少 provider_keys 字段（#743 之前的旧报告，不算通过）"
+            elif not isinstance(field, dict):
+                problem = f"{name} 的报告 provider_keys 不是对象"
+            elif field.get("status") != "pass":
+                problem = (f"{name} 的 provider_keys 是 {field.get('status') or '空'}"
+                           + (f"（{field.get('reason')}）" if field.get("reason") else "") + "，不是 pass")
+        checks[name] = {"source": source, "status": "fail" if problem else "pass",
+                        "reason": (report.get("provider_keys") or {}).get("reason")
+                        if isinstance(report, dict) and isinstance(report.get("provider_keys"), dict) else None}
+        if problem:
+            problems.append(problem)
+    return {"required": required, "checks": checks, "problems": problems}
+
+
+def decide(changes, matrix_text, rules_text, matrix_source=MATRIX_PATH, phase="tag", revisions=None, ci=None,
+           key_reports=None):
+    """The whole scripted gate: evaluate (① ②) plus the provider key check (#743)."""
+    result = evaluate(changes, matrix_text, rules_text, matrix_source, phase, revisions, ci)
+    keys = provider_keys(phase, changes["head"], key_reports or {})
+    result["provider_keys"] = keys
+    result["reasons"].extend("密钥一致性：" + problem for problem in keys["problems"])
+    result["status"] = "fail" if result["reasons"] else "pass"
+    return result
+
+
 def render(result):
     lines = [f"发布门禁检查 base={result['base']} ({result['base_revision'][:8]}) head={result['head']} "
              f"phase={result['phase']}",
@@ -655,6 +720,11 @@ def render(result):
     lines.append("豁免：已用 " + (", ".join(f"#{e['issue']}（{e['agreed']}）" for e in exemptions["used"]) or "无")
                  + "；无效 " + (", ".join(f"{e['issue']}：{'；'.join(e['problems'])}" for e in exemptions["invalid"]) or "无")
                  + "；未用 " + (", ".join(f"#{e['issue']}" for e in exemptions["unused"]) or "无"))
+    keys = result.get("provider_keys")
+    if keys is not None:
+        lines.append("密钥一致性（#743）：" + "；".join(
+            f"{name} {keys['checks'][name]['status'].upper()}" for name in keys["required"]))
+        lines.extend(f"  - {problem}" for problem in keys["problems"])
     lines.append("需门禁 Agent 核对（脚本不判断）：")
     lines.extend(f"  - {check}" for check in result["agent_checks"])
     lines.append(f"结论：{result['status'].upper()}")
@@ -672,6 +742,10 @@ def main(argv=None):
     parser.add_argument("--rules", help=f"a gate rules file (default: {RULES_PATH} at --head)")
     parser.add_argument("--phase", choices=PHASES, default="tag",
                         help="promote: before prod, prod-* rows verified later; tag: everything (default)")
+    parser.add_argument("--smoke-report", help="the dev-test machine smoke report of --head (#743; release-env.py report "
+                                                 "dev-test --revision <head> --kind smoke)")
+    parser.add_argument("--prod-key-report", help="prod's provider-keys report of --head, required by --phase tag (#743; "
+                                                    "release-env.py report prod --revision <head> --kind provider-keys)")
     parser.add_argument("--repo", default=".", help="the git repository (default: current directory)")
     parser.add_argument("--json", action="store_true", help="print the result as JSON")
     args = parser.parse_args(argv)
@@ -699,7 +773,12 @@ def main(argv=None):
         if shas:
             fetch = gh_fetch(args.repo) if not os.environ.get(STATUS_FILE_VARIABLE) and shutil.which("gh") else None
             ci = ci_states(shas, os.environ, fetch)
-    result = evaluate(changes, matrix_text, rules_text, source, args.phase, revisions, ci)
+    key_reports = {}
+    for name, given in (("dev-test", args.smoke_report), ("prod", args.prod_key_report)):
+        if given:
+            path = Path(given)
+            key_reports[name] = (str(path), path.read_text(encoding="utf-8") if path.is_file() else None)
+    result = decide(changes, matrix_text, rules_text, source, args.phase, revisions, ci, key_reports)
     print(json.dumps(result, ensure_ascii=False, indent=2) if args.json else render(result))
     return 0 if result["status"] == "pass" else 1
 

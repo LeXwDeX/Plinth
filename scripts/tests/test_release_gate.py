@@ -397,6 +397,78 @@ class UnitCITests(unittest.TestCase):
         self.assertEqual(gate.repository_slug("git@github.com:owner/name.git"), "owner/name")
 
 
+def key_report(environment, revision, field="default", schema=None, **changes):
+    """A machine report with the provider_keys field (#743): the dev-test smoke report or the prod key report."""
+    report = {"schema": schema or ("plinth.smoke-report" if environment == "dev-test" else "plinth.provider-keys-report"),
+              "version": 1, "environment": environment, "revision": revision}
+    if field == "default":
+        field = {"status": "pass", "reason": None}
+    if field is not None:
+        report["provider_keys"] = field
+    report.update(changes)
+    return report
+
+
+class ProviderKeyTests(unittest.TestCase):
+    """#743: the image keys equal the chat key; promote needs the dev-test report, tag also the prod one."""
+
+    def decide(self, phase, reports):
+        texts = {name: (f"{name}.json", report if isinstance(report, str) or report is None else json.dumps(report))
+                 for name, report in reports.items()}
+        return gate.decide(v196_changes([gate.MATRIX_PATH]), matrix(passing_rows()), rules(), phase=phase, key_reports=texts)
+
+    def test_promote_passes_on_a_passing_dev_test_report(self):
+        result = self.decide("promote", {"dev-test": key_report("dev-test", HEAD)})
+        self.assertEqual(result["status"], "pass", result["reasons"])
+        self.assertEqual(result["provider_keys"]["required"], ["dev-test"])
+        self.assertEqual(result["provider_keys"]["checks"]["dev-test"]["status"], "pass")
+
+    def test_a_missing_report_field_skip_fail_or_foreign_report_fails(self):
+        cases = {
+            "缺少": None,
+            "provider_keys 字段": key_report("dev-test", HEAD, field=None),
+            "skip": key_report("dev-test", HEAD, field={"status": "skip", "reason": None}),
+            "keys-differ": key_report("dev-test", HEAD, field={"status": "fail", "reason": "keys-differ"}),
+            "另一个 revision": key_report("dev-test", "b" * 40),
+            "schema": key_report("dev-test", HEAD, schema="plinth.other"),
+            "environment": dict(key_report("dev-test", HEAD), environment="prod"),
+            "不是 JSON": "{not json",
+            "不是对象": key_report("dev-test", HEAD, field="pass"),
+        }
+        for expected, report in cases.items():
+            with self.subTest(case=expected):
+                result = self.decide("promote", {"dev-test": report})
+                self.assertEqual(result["status"], "fail")
+                self.assertEqual(result["provider_keys"]["checks"]["dev-test"]["status"], "fail")
+                problems = "\n".join(result["reasons"])
+                self.assertIn("密钥一致性", problems)
+                self.assertIn(expected, problems)
+
+    def test_tag_also_requires_the_prod_report_and_promote_does_not(self):
+        dev = key_report("dev-test", HEAD)
+        result = self.decide("tag", {"dev-test": dev})
+        self.assertEqual(result["status"], "fail")
+        self.assertEqual(result["provider_keys"]["required"], ["dev-test", "prod"])
+        self.assertIn("prod", "\n".join(result["reasons"]))
+        for prod in (key_report("prod", HEAD, field={"status": "fail", "reason": "gateway-rejected"}),
+                     key_report("prod", HEAD, field=None), key_report("prod", HEAD, schema="plinth.smoke-report")):
+            with self.subTest(prod=prod):
+                self.assertEqual(self.decide("tag", {"dev-test": dev, "prod": prod})["status"], "fail")
+        result = self.decide("tag", {"dev-test": dev, "prod": key_report("prod", HEAD)})
+        self.assertEqual(result["status"], "pass", result["reasons"])
+        # promote ignores a prod report it does not need, even a failing one.
+        result = self.decide("promote", {"dev-test": dev, "prod": key_report("prod", HEAD, field=None)})
+        self.assertEqual(result["status"], "pass", result["reasons"])
+        self.assertNotIn("prod", result["provider_keys"]["checks"])
+
+    def test_the_text_output_names_the_check(self):
+        result = self.decide("tag", {"dev-test": key_report("dev-test", HEAD)})
+        text = gate.render(result)
+        self.assertIn("密钥一致性（#743）", text)
+        self.assertIn("dev-test PASS", text)
+        self.assertIn("prod FAIL", text)
+
+
 class PhaseTests(unittest.TestCase):
     """#718: before promotion the PROD rows are not yet verifiable; before the tag they are."""
 
@@ -585,14 +657,23 @@ class GitCollectionTests(unittest.TestCase):
             self.assertIsNone(infos["0123abcd"]["sha"])
             self.assertTrue(infos["0123abcd"]["error"])
             status = Path(repo, "statuses.json")
-            for state, expected in (("success", 0), ("failure", 1)):
+            smoke = Path(repo, "smoke.json")
+            smoke.write_text(json.dumps(key_report("dev-test", head)), encoding="utf-8")
+            for state, report, expected in (("success", ["--smoke-report", str(smoke)], 0), ("failure", ["--smoke-report", str(smoke)], 1),
+                                            ("success", [], 1)):
                 status.write_text(json.dumps({code: state}), encoding="utf-8")
                 output = io.StringIO()
                 with mock.patch.dict(os.environ, {"RELEASE_GATE_STATUS_FILE": str(status)}), \
                         contextlib.redirect_stdout(output):
-                    result = gate.main(["--repo", repo, "--base", "v0", "--head", head, "--phase", "promote", "--json"])
+                    result = gate.main(["--repo", repo, "--base", "v0", "--head", head, "--phase", "promote", "--json",
+                                        *report])
                 self.assertEqual(result, expected, output.getvalue())
                 self.assertEqual(json.loads(output.getvalue())["phase"], "promote")
+            # #743: without the report the provider key check is what fails, in the text output too.
+            output = io.StringIO()
+            with mock.patch.dict(os.environ, {"RELEASE_GATE_STATUS_FILE": str(status)}), contextlib.redirect_stdout(output):
+                self.assertEqual(gate.main(["--repo", repo, "--base", "v0", "--head", head, "--phase", "promote"]), 1)
+            self.assertIn("密钥一致性", output.getvalue())
             # A later runtime change makes the same row stale.
             self.write(repo, "src/a.ts", "export const a = 1\n")
             self.git(repo, "commit", "-q", "-m", "fix: a\n\nIssue: #12")

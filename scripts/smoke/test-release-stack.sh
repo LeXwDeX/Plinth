@@ -40,6 +40,8 @@ host=$1; shift
 command=$*
 printf 'ssh %s %s\n' "$host" "$command" >>"$MOCK_TRACE"
 case "$command" in
+  # #743: the provider key check piped in after the post-release smoke; a pass on the mock host.
+  'bash -s -- --mode '*) cat >/dev/null; printf 'PROVIDER-KEYS status=pass\nPROVIDER-KEYS-EXIT=0\n' ;;
   # No machine smoke report (#411) on the mock host: promotions fall back to the acceptance note.
   'test -f '*) exit 1 ;;
   *'tar -x -C '*' -f '*) ;;

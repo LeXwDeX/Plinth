@@ -161,7 +161,22 @@
 - 落盘与失败：三层都会跑完再写报告；报告写不出去或某层不是 `pass` 时发布命令返回非零，但**发布本身不回滚**（这三层不在自动回滚范围）。按 `AGENTS.md`「发布后冒烟判定与晋级校验」记录证据、恢复已验证版本后再修。
 - 回退：源环境没有该 revision 的报告时（例如 #411 之前发布的版本），晋级只核对 Issue comment，命令会打印一行提示；报告存在即核对，不存在的报告不会当成通过。
 - 真实形态（`prod` 与带 `--live-upstream` 的 `dev-test`）不自动跑，也不写报告：L1 会调用真实对话模型，须每次取得当次同意，按 §6 手动执行。
+- 密钥一致性（#743，字段 `provider_keys`，`version` 仍为 1）：见下文「密钥一致性检查」。值为 `{"status": "pass"|"fail", "reason": null|"<分类>"}`；该项日志 `smoke-<revision>/provider_keys.log`。检查不通过时发布命令返回非零（发布本身不回滚），与三层同一口径。`smoke_checks_from_report`（晋级核对）忽略这个字段，没有它的旧报告照常读取；只有发布门禁按它判断（[`release-gate.md`](release-gate.md) ⑤，旧报告在门禁里判失败）。
 - 镜像身份（#733，可选字段，`version` 仍为 1）：报告另有 `image_tag`、`image_id`（运行容器的 `.Image`，本地 image ID，不是 registry digest）与 `image_layers_sha`（`RootFS.Layers` 各行加换行后的 sha256）。读不到时只警告、不写这三个字段；`smoke_checks_from_report` 忽略它们。`prepare` 用它们证明送去 `prod` 的就是测过的那一份；旧报告没有这些字段时 `prepare` 显式警告并写进确认卡。
+
+### 密钥一致性检查（#743）
+
+各环境的出图密钥与聊天密钥用同一个值：Google 出图的 `GEMINI_API_KEY` 与 GPT 出图的 `OPENAI_API_KEY`（Catalog 连接 `openai-images` 的 `api_key_setting` 是 `openai_api_key`；`GPT_API_KEY` 是 `LLM_CONNECTIONS` 里第二个聊天连接的密钥，不是出图密钥）都必须等于 `LLM_API_KEY`。其他 Provider（Tripo、Meshy、即梦、Hyper3D、抠图等）不在此列。要求相等的变量对与探测写在 `scripts/smoke/check-provider-keys.sh` 开头的常量里。
+
+- **检查（只读，所有环境缺省都跑）**：`release-env.py` 经 ssh 把脚本送进目标主机的 `bash -s`，读 `<root>/production/runtime.env`：每一对相等；再对每个出图连接按产品自己的请求路径（base URL 去掉末尾斜杠 + `/` + Offering 的 endpoint：Gemini 为 `chat/completions`，OpenAI 为 `images/generations`，`Authorization: Bearer`）发一次空 JSON 体 `{}` 的 POST。空请求体不带模型与提示词，不生成、不计费；HTTP 401 判失败，其他状态码（400、404、200 等）视为已过认证。密钥只经 curl 的标准输入配置传递，不进命令行参数。
+- **输出**：只有 `PASS`/`FAIL`、变量名与原因分类 `keys-differ`、`gateway-rejected`、`missing-variable`（变量或 `runtime.env` 缺失、为空）、`probe-unreachable`（网关不可达），末行 `PROVIDER-KEYS status=… [reason=…]`；任何情况下不输出密钥值、前缀、长度或哈希，也不输出 base URL。退出码 0 通过、1 失败、2 用法错误；缺失与不可达都是失败，不是 skip。发布入口读不到汇总行（ssh 失败、脚本没跑完）时记 `check-failed`。
+- **`dev-test`**：fake 形态发布成功后与 L0/L1/L1 Agent 并列运行，结果写进冒烟报告的 `provider_keys`。
+- **`prod`**：`prepare` 在传输镜像与源码之前运行，结果写成 `<root>/production/reports/provider-keys-<revision>.json`（`schema: plinth.provider-keys-report`、`version: 1`、`environment`、`revision`、`phase: prepare`、`checked_at`、`provider_keys`）；`activate` 在打印确认卡之前再跑一次（只读、不写报告）。任一次失败都不出确认卡、什么都不改。`runtime.env` 的摘要已在预准备记录里，之后改动会被 activate 的漂移检查拒绝。取报告给门禁：`release-env.py report <env> --revision <SHA> --kind smoke|provider-keys`（只读）。
+- **自动对齐（仅维护者自己的部署）**：只有本机不追踪的 `deploy/local/environments.json` 里该环境写了 `"provider_keys": {"align_to_chat": true}` 才会改写；模板 `deploy/environments.example.json` 里是 `false`。这是维护者自己的部署便利，不是产品功能、也不是开源仓库的缺省行为：其他使用者不应开启，也不会被默认开启；Go 代码、Product Schema 与前端都不涉及。未开启时发现不一致只报 `FAIL`，绝不改写。开启后：
+  - 改写方式：先把 `runtime.env` 原样复制为同目录 `runtime.env.bak-keys-<UTC 时间>`（`0600`，同目录更早的这类副本删除，只留最近一份），新内容写到同目录临时文件、保持原权限与属主后原子改名替换；只改要求相等而不相等的变量行，值换成 `LLM_API_KEY` 行原样的值；输出只报「已对齐：变量名」。改写后重跑认证探测，仍失败就判 `FAIL` 并把 `runtime.env` 换回改写前的内容、删去这份副本。
+  - `dev-test`：在 `release-go-testenv.sh`（服务器段）启动之前对齐，本次发布就读到新值；对齐失败不阻止发布，发布后的检查照常记 `fail`。
+  - `prod`：`prepare` 与确认卡前的检查只做计划（`plan`：不写任何东西，探测用将要换上的聊天密钥），确认卡写明「确认后、停服前把哪些变量改为与聊天密钥相同」。只有带正确 `--confirm-image` 的 `activate` 且确有要对齐的变量时，才给服务器段传 `RELEASE_ALIGN_PROVIDER_KEYS=1`：服务器段在漂移检查与配置副本（`backups/config-previous/runtime.env` 保留批准时的原文）之后、停服之前，用已核对摘要的 `app.next` 里的检查脚本对齐；失败即退出，服务未停、`app.next` 未换入。该变量只允许与 `RELEASE_PHASE=activate` 同用。`finish` 删除 `production/runtime.env.bak-keys-*`（与配置副本一起）。activate 之后若失败回滚，前一版以对齐后的 `runtime.env` 重启；要回到对齐前，用 `config-previous/runtime.env` 或备份副本手工恢复。
+- **未验证**：只有离线契约测试（`scripts/smoke/test-provider-keys.sh`、`scripts/tests/test_release_env.py`、`scripts/smoke/test-release-prepare.sh`），尚未在真实主机与真实网关上运行；真实网关对空请求体是否都先做认证（而不是先校验请求体）待第一次真机运行确认。
 
 ### 保留数据升级演练（#435）
 

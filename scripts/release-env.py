@@ -15,6 +15,7 @@ secrets. deploy/environments.example.json is its template.
   release-env.py activate prod [--confirm-image <first 12 hex of the image ID>]   # without it: card, exit 2
   release-env.py finish prod                                 # after acceptance: drop the full backup
   release-env.py discard prod [--tag TAG --revision SHA]
+  release-env.py report <env> --revision SHA --kind smoke|provider-keys   # print a machine report (read-only)
   release-env.py smoke <env> -- <command...>      # BASE, ADMIN_*, AGENT_TEST_*, EXPECT_SHA, RELEASE_ENV,
                                                   # ART_AI_UPSTREAM_SHAPE set
   release-env.py compose-env <env>                # GO_* layout for manual compose and
@@ -66,6 +67,16 @@ re-check the record against the host under the lock (drift), copy the configurat
 into app/ and restart. `finish`, a separate step after acceptance, removes that release's full backup
 (prod only rolls forward from then on). `discard` drops a prepared or failed release and keeps evidence. The old build-on-host `release prod` needs --build-on-host during
 the transition.
+
+Provider keys (#743): scripts/smoke/check-provider-keys.sh runs on the host (piped over ssh) and checks
+that the image keys (GEMINI_API_KEY, OPENAI_API_KEY) equal the chat key LLM_API_KEY of
+production/runtime.env and pass an unbilled authentication probe. The fake-shape dev-test release
+records it in the smoke report ("provider_keys"); prod runs it before both confirmation cards
+(prepare writes production/reports/provider-keys-<revision>.json) and refuses the card when it
+fails. Rewriting a differing key is the maintainer's own convenience, never a default: only an
+environment of the local, untracked environments file with "provider_keys": {"align_to_chat": true}
+gets it (dev-test before the server steps start, prod inside activate after the confirmation and
+before the stop); everyone else only gets the read-only check.
 """
 import argparse
 import collections
@@ -283,6 +294,11 @@ def validate_environment(name, environment, document):
             isinstance(entry, str) and ADD_HOST.fullmatch(entry) for entry in build["add_hosts"]),
              "build.add_hosts must list host:address entries")
     need(environment.get("source_transfer", "pipe") in ("pipe", "scp"), "source_transfer must be pipe or scp")
+    # #743: the maintainer's own opt-in to rewrite a differing image key to the chat key; off unless set here.
+    keys = environment.get("provider_keys")
+    if keys is not None:
+        need(isinstance(keys, dict) and set(keys) == {"align_to_chat"} and type(keys["align_to_chat"]) is bool,
+             "provider_keys may only hold align_to_chat (true or false)")
     source = environment.get("promote_from")
     if source is not None:
         need(source in document["environments"] and source != name, "promote_from must name another environment")
@@ -530,6 +546,13 @@ def release(document, name, args):
     print(f"[release-env] {name}: {environment['base_url']}" + (f" revision={revision}" if revision else " origin/main")
           + f" upstream={shape} release={version}")
     environment_variables = {**os.environ, **release_variables(environment, revision, shape, version)}
+    if not environment.get("promote_from") and align_to_chat(environment):
+        # #743, local opt-in only: before the server steps start the stack, so this release reads the aligned keys.
+        # A failure does not stop the release; the post-release check records it and fails the command.
+        keys, output = provider_keys_check(environment, "align")
+        print(output)
+        print(f"[release-env] {name}: provider key alignment {keys['status']}"
+              + (f" ({keys['reason']})" if keys["reason"] else ""))
     code = subprocess.run(["bash", str(SCRIPTS / "release-go-testenv.sh")], env=environment_variables).returncode
     if code:
         return code
@@ -637,6 +660,92 @@ def utc_now():
     return datetime.now(timezone.utc).strftime("%Y-%m-%dT%H:%M:%SZ")
 
 
+# #743: the key check runs on the host from this checkout's copy, piped into `bash -s`.
+PROVIDER_KEYS_SCRIPT = SCRIPTS / "smoke" / "check-provider-keys.sh"
+PROVIDER_KEYS_MODES = ("check", "plan", "align")
+PROVIDER_KEYS_REASONS = ("keys-differ", "gateway-rejected", "missing-variable", "probe-unreachable")
+PROVIDER_KEYS_SUMMARY = re.compile(r"^PROVIDER-KEYS status=(pass|fail)(?: reason=([a-z-]+))?"
+                                   r"(?: (aligned|would_align)=([A-Z0-9_,]+))?$", re.M)
+PROVIDER_KEYS_EXIT = re.compile(r"^PROVIDER-KEYS-EXIT=(\d+)$", re.M)
+PROVIDER_KEYS_SCHEMA = "plinth.provider-keys-report"
+PROVIDER_KEYS_TIMEOUT = 300
+
+
+def align_to_chat(environment):
+    return (environment.get("provider_keys") or {}).get("align_to_chat") is True
+
+
+def provider_keys_check(environment, mode="check"):
+    """Run check-provider-keys.sh on the host; ({status, reason[, aligned|would_align]}, its output).
+
+    Like a smoke layer, only a pass summary with exit 0 is a pass. No summary, another exit code or an
+    unreachable host is a failure ("check-failed"), never a skip. The output carries names, no key.
+    """
+    if mode not in PROVIDER_KEYS_MODES:
+        raise ValueError(mode)
+    command = f"bash -s -- --mode {mode} {shlex.quote(environment['root'])} 2>&1; echo PROVIDER-KEYS-EXIT=$?"
+    try:
+        output = run("ssh", environment["ssh"], command, input=PROVIDER_KEYS_SCRIPT.read_bytes(),
+                     timeout=PROVIDER_KEYS_TIMEOUT)
+    except EnvironmentError_ as error:
+        return {"status": "fail", "reason": "check-failed"}, f"FAIL: the provider key check did not run: {error}"
+    summary = None
+    for summary in PROVIDER_KEYS_SUMMARY.finditer(output):
+        pass
+    exits = PROVIDER_KEYS_EXIT.findall(output)
+    output = PROVIDER_KEYS_EXIT.sub("", output).strip()
+    if not summary or not exits:
+        return {"status": "fail", "reason": "check-failed"}, output
+    status, reason, kind, names = summary.groups()
+    if status == "pass" and (exits[-1] != "0" or reason):
+        return {"status": "fail", "reason": "check-failed"}, output
+    if status == "fail":
+        return {"status": "fail", "reason": reason if reason in PROVIDER_KEYS_REASONS else "check-failed"}, output
+    result = {"status": "pass", "reason": None}
+    if kind:
+        result[kind] = names.split(",")
+    return result, output
+
+
+def provider_keys_report_path(revision):
+    promotion_rules().validate_revision(revision)
+    return f"production/reports/provider-keys-{revision}.json"
+
+
+def provider_keys_preflight(environment, name, revision, phase, write=True):
+    """The read-only key check before a prod confirmation card (#743): plan with the local opt-in, else check.
+
+    prepare writes the result as production/reports/provider-keys-<revision>.json (pass or fail) for the
+    tag-phase release gate; a failure refuses before anything is prepared or any card is shown.
+    """
+    keys, output = provider_keys_check(environment, "plan" if align_to_chat(environment) else "check")
+    if output:
+        print(output)
+    if write:
+        report = {"schema": PROVIDER_KEYS_SCHEMA, "version": 1, "environment": name, "revision": revision,
+                  "phase": phase, "checked_at": utc_now(),
+                  "provider_keys": {"status": keys["status"], "reason": keys["reason"]}}
+        write_host_file(environment, f"{environment['root']}/{provider_keys_report_path(revision)}",
+                        json.dumps(report, ensure_ascii=False, indent=2) + "\n")
+    if keys["status"] != "pass":
+        raise EnvironmentError_(f"{name} provider key check failed ({keys['reason']}): the image keys must equal the chat "
+                                "key and pass the gateway; fix production/runtime.env (docs/deployment.md §4) and run "
+                                f"{phase} again; no card is shown and nothing was changed")
+    return keys
+
+
+def show_report(document, name, revision, kind):
+    """Print one machine report of a revision from the release root (read-only), e.g. for the release gate."""
+    environment = document["environments"][name]
+    rules = promotion_rules()
+    try:
+        relative = rules.smoke_report_path(revision) if kind == "smoke" else provider_keys_report_path(revision)
+    except rules.ReleaseError as error:
+        raise EnvironmentError_(str(error)) from None
+    sys.stdout.write(run("ssh", environment["ssh"], f"cat {environment['root']}/{relative}"))
+    return 0
+
+
 def smoke_layer(script, layer, variables):
     """Run one smoke layer, keep its output and read its own counters.
 
@@ -694,9 +803,14 @@ def smoke_report(document, name, revision):
         print(f"[release-env] {name}: smoke {layer} {check['status']} "
               f"(passed={check['passed']} failed={check['failed']} skipped={check['skipped']} "
               f"soft_failed={check['soft_failed']})")
+    # #743: beside the layers, not among them: old readers (smoke_checks_from_report) ignore the field.
+    keys, output = provider_keys_check(environment, "check")
+    write_host_file(environment, f"{environment['root']}/{directory}/provider_keys.log", output + "\n", directory_mode="700")
+    print(f"[release-env] {name}: provider keys {keys['status']}" + (f" ({keys['reason']})" if keys["reason"] else ""))
     report = {"schema": rules.SMOKE_SCHEMA, "version": rules.SMOKE_VERSION, "environment": name,
               "revision": revision, **(image or {}), "upstream_shape": variables["ART_AI_UPSTREAM_SHAPE"],
-              "started_at": utc_now(), "finished_at": utc_now(), "checks": checks}
+              "started_at": utc_now(), "finished_at": utc_now(), "checks": checks,
+              "provider_keys": {"status": keys["status"], "reason": keys["reason"]}}
     write_host_file(environment, f"{environment['root']}/{relative}",
                     json.dumps(report, ensure_ascii=False, indent=2) + "\n")
     return report, f"{environment['root']}/{relative}"
@@ -724,6 +838,8 @@ def post_release_smoke(document, name, shape):
         return 1
     print(f"[release-env] {name}: post-release smoke report {path}")
     failed = [layer for layer, check in report["checks"].items() if check["status"] != "pass"]
+    if (report.get("provider_keys") or {}).get("status") != "pass":
+        failed.append("provider_keys")
     if failed:
         print(f"[release-env] {name}: the release is deployed, but the post-release smoke failed: "
               f"{', '.join(failed)}", file=sys.stderr)
@@ -852,7 +968,16 @@ NOTE_TEXT = {
 }
 
 
-def confirmation_card(name, record, running):
+def key_card_line(keys):
+    """#743: the card says whether activate will rewrite image keys (local opt-in only) before the stop."""
+    names = (keys or {}).get("would_align")
+    if names:
+        return (f"密钥对齐    确认后、停服前把 {'、'.join(names)} 改为与聊天密钥 LLM_API_KEY 相同（本机环境文件开启了 "
+                "provider_keys.align_to_chat；先备份为 runtime.env.bak-keys-<时间>，finish 时删除）")
+    return "密钥检查    通过：出图密钥与聊天密钥一致，网关认证探测通过；不改写 runtime.env"
+
+
+def confirmation_card(name, record, running, keys=None):
     """What the user approves: shown by prepare and by activate without --confirm-image."""
     risks = [NOTE_TEXT.get(note, note) for note in record["notes"]]
     if running != record["previous_tag"]:
@@ -868,7 +993,8 @@ def confirmation_card(name, record, running):
         "健康等待上限约 30 次探测",
         "回退方案    健康检查失败时自动恢复本次备份并以前一版镜像重启；验收通过后执行 finish 删除全量回退副本，"
         "之后只能前滚",
-        f"确认        release-env.py activate {name} --confirm-image {record['code']}（预准备记录摘要，换任何一项都会变）",
+        key_card_line(keys),
+        f"确认       release-env.py activate {name} --confirm-image {record['code']}（预准备记录摘要，换任何一项都会变）",
     ]
     return "\n".join(lines)
 
@@ -915,6 +1041,8 @@ def prepare(document, name, args):
     previous = running_tag(environment)
     if previous == tag:
         raise EnvironmentError_(f"{name} already runs {tag}; there is nothing to prepare")
+    # #743: read-only (plan with the local opt-in), before anything is transferred or unpacked.
+    keys = provider_keys_preflight(environment, name, revision, "prepare")
 
     def same(found):
         return (found["layers_sha"] == tested["layers_sha"] and (found["id"] == tested["id"] or not comparable)
@@ -980,7 +1108,7 @@ def prepare(document, name, args):
     record = read_prepared(environment)
     if (record["tag"], record["revision"], record["image_id"]) != (tag, revision, loaded["id"]):
         raise EnvironmentError_("the prepared-release record does not name what was prepared")
-    print(confirmation_card(name, record, previous))
+    print(confirmation_card(name, record, previous, keys))
     print(f"[release-env] {name}: prepared; nothing was stopped. Show the card to the user before activating.")
     return 0
 
@@ -990,7 +1118,9 @@ def activate(document, name, args):
     environment = phase_environment(document, name)
     record = read_prepared(environment)
     running = running_tag(environment)
-    print(confirmation_card(name, record, running))
+    # #743: read-only again before this card; runtime.env is bound to the record by its digest.
+    keys = provider_keys_preflight(environment, name, record["revision"], "activate", write=False)
+    print(confirmation_card(name, record, running, keys))
     code = getattr(args, "confirm_image", None)
     if code is None:
         print(f"[release-env] {name}: not activated; nothing was changed. After the user approves this card, rerun with "
@@ -1007,6 +1137,10 @@ def activate(document, name, args):
     words = ["RELEASE_PHASE=activate", f"RELEASE_APP_DIR={environment['root']}/app.next",
              f"RELEASE_IMAGE_ID={record['image_id']}", f"RELEASE_IMAGE_LAYERS_SHA={record['image_layers_sha']}",
              f"RELEASE_PREPARED_SHA={record['record_sha']}"]
+    if keys.get("would_align"):
+        # Only with the local opt-in and something to align, as the card said: the server steps align after
+        # the drift checks and the configuration copy, before the stop.
+        words.append("RELEASE_ALIGN_PROVIDER_KEYS=1")
     code = run_server_phase(environment, record["revision"], record["tag"], record["release"], words, keep_snapshots=True)
     if code:
         hint = failure_hint(name, record["tag"], failure_stages(environment, record["tag"], record["prepared_at"]),
@@ -1099,6 +1233,10 @@ def main(argv=None):
     phase.add_argument("--revision")
     phase.add_argument("--i-have-recovered", action="store_true",
                        help="the previous release was recovered by hand after a failed activation (#733)")
+    phase = sub.add_parser("report", help="print a machine report of a revision from the release root (#743, read-only)")
+    phase.add_argument("environment")
+    phase.add_argument("--revision", required=True)
+    phase.add_argument("--kind", choices=("smoke", "provider-keys"), required=True)
     smoke_parser = sub.add_parser("smoke")
     smoke_parser.add_argument("environment")
     smoke_parser.add_argument("command", nargs=argparse.REMAINDER)
@@ -1139,6 +1277,8 @@ def main(argv=None):
             return finish(document, args.environment, args)
         if args.mode == "discard":
             return discard(document, args.environment, args)
+        if args.mode == "report":
+            return show_report(document, args.environment, args.revision, args.kind)
         command = args.command[1:] if args.command[:1] == ["--"] else args.command
         return smoke(document, args.environment, command)
     except EnvironmentError_ as error:

@@ -59,6 +59,7 @@
 | G8 | dev-test fake 行的统一入口（选行、dry-run、逐行 PASS/FAIL 与失败汇总） | #718 | unit | `python3 -m unittest scripts.tests.test_run_fake_rows` | 单测通过 | OK | — | | 入口脚本 `scripts/regression/run-fake-rows.py`，不写回本表 |
 | G9 | 画风迁移真实验收脚本的离线判定（场景表、闸门拒绝、合成图为 RGB PNG、判定函数） | #723 | unit | `python3 -m unittest scripts.tests.test_style_transfer_live` | 单测通过 | OK | — | | 随 G1 的「scripts tests」运行 |
 | G10 | `prod` 预准备与确认后重启入口（prepare/activate/finish/discard：缺省命令序列不变、镜像身份三方核对、save/load 管道、记录摘要确认码与退出码 2、停服前的漂移检查（源码树、配置、回滚镜像）、停服后的日志目录 chown、经 activate 的回滚、finish 的健康与镜像核对、discard 按失败阶段、报告时间与容器状态拒绝及 --i-have-recovered、证据追加合并到报告之外的归档并轮转、prepare 标记与锁内重读运行 tag、不写字节码、无构建阶段的容量口径、root 与非 root 同结果） | #733 | unit | `bash scripts/smoke/test-release-prepare.sh` | 全部用例 PASS，末行 `release prepare contract passed` | OK | — | | 只有离线契约测试，真机验证待做；mock 证明不了跨主机 save/load 的 ID 稳定性与真实 load 行为 |
+| G11 | 密钥一致性：出图密钥（`GEMINI_API_KEY`、`OPENAI_API_KEY`）等于聊天密钥 `LLM_API_KEY`，网关不计费认证探测（空 JSON 体，401 判失败）；`release-env.py` 写进 dev-test 冒烟报告 `provider_keys` 与 prod 的 `provider-keys-<revision>.json`，prod 在两张确认卡之前只读检查；本机环境文件 `provider_keys.align_to_chat` 开启时才自动对齐（dev-test 发布前、prod 确认后停服前，0600 备份，finish 清理）；门禁 `--phase promote` 要求 dev-test 报告该项 pass，`--phase tag` 另要求 prod 报告 pass | #743 | unit | `bash scripts/smoke/test-provider-keys.sh` | 全部用例 PASS；`scripts.tests.test_release_env`、`scripts.tests.test_release_gate` 的 provider key 用例与 `scripts/smoke/test-release-prepare.sh` 通过 | OK | — | | 单测只证明脚本、发布入口与门禁逻辑；真实运行由发布报告字段证明（门禁读 `--smoke-report` / `--prod-key-report`），未在真机跑过 |
 
 ### 发布后自动冒烟（dev-test fake 形态发布后 `release-env.py` 自动跑）
 
@@ -210,5 +211,6 @@
 - **脚本过期**：改成 `OBSOLETE` 并写原因，不删行，直到替代脚本入表。
 - **发布覆盖清单（2.1）**：清单里的行改成 `GAP`/`OBSOLETE` 或删除时，同一改动里换成可用的行；新增覆盖 2D、3D fake 或真实补漏、有命令的行时，考虑加入清单（#738）。
 - **已知缺陷**：没修的缺陷写在第 5 节并开 Issue，不写成主表的 `GAP` 行；修好后写回主表。
+- **密钥一致性（G11，#743）**：它不是一个覆盖面，不进「每次发布必跑」的冒烟层，而是门禁的独立硬检查：每次 `release dev-test`（fake 形态）自动跑并写进冒烟报告，`prod` 的 prepare 自动跑并写报告；发布的人不回写 G11 的「最后验证」来代替报告，门禁直接读报告字段。改动检查脚本、密钥对或探测路径时更新 G11 并跑它的单测。
 - **dev-test fake 行**：`python3 scripts/regression/run-fake-rows.py`（`--dry-run` 先看选中的行）依次运行主表里 `dev-test-fake` 层、命令是单条 `python3`/`bash`/`node` 命令的行，输出贴进证据评论；它不改本表，「最后验证」与「证据」仍由人回写。
 - 本表只放状态指针，不复制证据正文；不写主机、地址、端口、目录、任务或资产 ID、账号口令。
