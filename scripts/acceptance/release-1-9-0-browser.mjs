@@ -2287,7 +2287,10 @@ async function itemF617() {
     await tileOf(`u:${crop.asset}`).locator('[data-testid=version-detail]').click();
     const rows = tid('result-detail-rows').first();
     await rows.waitFor({ timeout: 15000 });
-    await page.waitForTimeout(1000);
+    // The size row is filled in once the page has measured the picture: wait for it (a fixed 1 s lost the race
+    // in one of three runs on v1.9.7), and let the check fail on its own if it never shows.
+    await page.locator('[data-testid=result-detail-row][data-key=size]').first().waitFor({ timeout: 10000 }).catch(() => {});
+    await page.waitForTimeout(500);
     const values = Object.fromEntries(await tid('result-detail-row').evaluateAll((items) => items.map((item) => [item.dataset.key, item.innerText.replace(/\s+/g, ' ').trim()])));
     const jump = await tid('result-detail-source-jump').count();
     const file = await shot('617', 'crop-detail');
