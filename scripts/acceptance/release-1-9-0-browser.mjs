@@ -1712,7 +1712,14 @@ async function itemP4() {
       await row.getByRole('button', { name: editLabel, exact: true }).click();
       const input = adminPage.locator('#dlg-project-group');
       await input.waitFor({ timeout: 10000 });
-      await input.fill(p599.groups.c);
+      // The dialog moves its initial focus and fills its fields right after it opens (a race seen about 2 in 8
+      // isolated runs, v1.9.6): let it settle, fill, and fill again until the field holds what was typed.
+      await adminPage.waitForTimeout(500);
+      for (let attempt = 0; attempt < 5; attempt += 1) {
+        await input.fill(p599.groups.c);
+        await adminPage.waitForTimeout(150);
+        if (await input.inputValue() === p599.groups.c) break;
+      }
       const dialog = adminPage.getByRole('dialog');
       await dialog.getByRole('button', { name: saveLabel, exact: true }).click();
       await dialog.waitFor({ state: 'hidden', timeout: 15000 });
@@ -2280,7 +2287,10 @@ async function itemF617() {
     await tileOf(`u:${crop.asset}`).locator('[data-testid=version-detail]').click();
     const rows = tid('result-detail-rows').first();
     await rows.waitFor({ timeout: 15000 });
-    await page.waitForTimeout(1000);
+    // The size row is filled in once the page has measured the picture: wait for it (a fixed 1 s lost the race
+    // in one of three runs on v1.9.7), and let the check fail on its own if it never shows.
+    await page.locator('[data-testid=result-detail-row][data-key=size]').first().waitFor({ timeout: 10000 }).catch(() => {});
+    await page.waitForTimeout(500);
     const values = Object.fromEntries(await tid('result-detail-row').evaluateAll((items) => items.map((item) => [item.dataset.key, item.innerText.replace(/\s+/g, ' ').trim()])));
     const jump = await tid('result-detail-source-jump').count();
     const file = await shot('617', 'crop-detail');
