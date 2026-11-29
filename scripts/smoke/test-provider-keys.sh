@@ -73,6 +73,9 @@ no_secrets() { # $1=label; the backup time stamps are taken out first (their dig
 }
 summary() { printf '%s\n' "$OUT" | grep '^PROVIDER-KEYS ' | tail -n 1; }
 bytes() { shasum -a 256 "$1" | cut -d' ' -f1; }
+# The octal mode of a file on GNU coreutils and on BSD: the first form whose option exists prints it, never both
+# (GNU `stat -f` is --file-system and prints the file system's status).
+mode_of() { if stat -c %a "$1" >/dev/null 2>&1; then stat -c %a "$1"; else stat -f %Lp "$1"; fi; }
 backups_of() { ls "$1/production" | grep '^runtime.env.bak-keys-' || true; }
 real_probes() { grep -vc ' plinth-provider-keys-decoy' "$STUB_TRACE" || true; }
 
@@ -242,8 +245,8 @@ run_check "$dir" --mode align
   { backups_of "$dir" >&2; fail "align did not keep the newest two backups"; }
 backups=$(backups_of "$dir" | grep -v 20200101)
 [ "$(bytes "$dir/production/$backups")" = "$(bytes "$original")" ] || fail "the backup is not the file before alignment"
-[ "$(stat -f %Lp "$dir/production/$backups" 2>/dev/null || stat -c %a "$dir/production/$backups")" = 600 ] || fail "backup mode"
-[ "$(stat -f %Lp "$dir/production/runtime.env" 2>/dev/null || stat -c %a "$dir/production/runtime.env")" = 640 ] ||
+[ "$(mode_of "$dir/production/$backups")" = 600 ] || fail "backup mode"
+[ "$(mode_of "$dir/production/runtime.env")" = 640 ] ||
   fail "align changed the file mode"
 grep -qx "GEMINI_API_KEY=$CHAT" "$dir/production/runtime.env" && grep -qx "# comment GEMINI_API_KEY=$OTHER" "$dir/production/runtime.env" &&
   grep -qx "TRIPO_API_KEY=unrelated-provider-key" "$dir/production/runtime.env" || fail "align rewrote the wrong lines"

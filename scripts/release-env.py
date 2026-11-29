@@ -1191,11 +1191,42 @@ def prepare(document, name, args):
     return 0
 
 
+# The program of release-server-steps.sh tree_sha(), sent from this checkout: the host's copy of app.next is not
+# trusted to compute its own digest (Codex, #744). A test keeps the two byte for byte equal in their result.
+TREE_SHA_PROGRAM = """import hashlib, os, sys
+root = sys.argv[1]
+lines = []
+for directory, names, files in os.walk(root):
+    for name in names + files:
+        path = os.path.join(directory, name)
+        relative = os.path.relpath(path, root)
+        if os.path.islink(path):
+            value = "link:" + os.readlink(path)
+        elif os.path.isdir(path):
+            value = "dir"
+        else:
+            with open(path, "rb") as handle:
+                value = hashlib.sha256(handle.read()).hexdigest()
+        lines.append(f"{relative}\\t{value}\\n")
+print("sha256:" + hashlib.sha256("".join(sorted(lines)).encode()).hexdigest())
+"""
+
+
+def remote_tree_sha(environment, directory):
+    """The digest of a host directory, computed by a program this checkout sends (nothing on the host runs from it)."""
+    return run("ssh", environment["ssh"], f"python3 - {shlex.quote(directory)}", input=TREE_SHA_PROGRAM.encode()).strip()
+
+
 def activate(document, name, args):
     """Stage 5 (#733): restart into the prepared release, only with the code of the image on the card."""
     environment = phase_environment(document, name)
     record = read_prepared(environment)
     running = running_tag(environment)
+    # Before any script of app.next runs (the key check below is one): the tree must be the one prepare recorded.
+    # The server checks it again under the lock before the stop (TOCTOU is the host's own write access, not this entry).
+    if remote_tree_sha(environment, f"{environment['root']}/app.next") != record["app_tree_sha"]:
+        raise EnvironmentError_(f"{name} app.next changed since prepare (its digest is not the recorded one); nothing was "
+                                "run or changed: prepare again")
     # #743: read-only again before this card; runtime.env is bound to the record by its digest.
     # F: the script of the prepared tree, whose digest the record binds, so the card names what activate rewrites.
     keys = provider_keys_preflight(environment, name, record["revision"], "activate", write=False,

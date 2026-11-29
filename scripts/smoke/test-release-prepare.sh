@@ -794,6 +794,10 @@ case "$host:$command" in
   root@dev*':docker image inspect '*) cat "$MOCK_DEV_IMAGE" ;;
   root@prod*':docker image inspect '*)
     if [ -f "$MOCK_STATE_DIR/loaded" ]; then cat "$MOCK_PROD_IMAGE"; elif [ -n "${MOCK_PROD_PRESENT:-}" ]; then cat "$MOCK_PROD_PRESENT"; fi ;;
+  *'python3 - '*'/app.next')
+    # The tree digest program sent by release-env.py activate (Codex #744); MOCK_TREE_SHA simulates a changed tree.
+    cat >/dev/null
+    printf '%s\n' "${MOCK_TREE_SHA:-sha256:$(printf '6%.0s' $(seq 64))}" ;;
   *'python3 - '*) cat >/dev/null; printf '{}\n' ;;
   *'release-steps.'*)
     [ "${MOCK_SERVER_FAIL:-0}" = 0 ] || exit 1

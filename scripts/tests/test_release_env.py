@@ -8,6 +8,7 @@ import json
 import os
 from pathlib import Path
 import subprocess
+import sys
 import tempfile
 import unittest
 from unittest import mock
@@ -1019,11 +1020,16 @@ class ProdPhaseTest(unittest.TestCase):
     RECORD_SHA = "sha256:" + hashlib.sha256(RECORD.encode()).hexdigest()
     CODE = RECORD_SHA[7:19]
 
-    def host(self, running, keys="PROVIDER-KEYS status=pass", seen=None, after=None, reports=None, scripts=None):
+    def host(self, running, keys="PROVIDER-KEYS status=pass", seen=None, after=None, reports=None, scripts=None,
+             tree="sha256:" + "6" * 64):
         answers = {"before": keys, "after": after or "PROVIDER-KEYS status=pass"}
 
         def fake_run(*args, input=None, timeout=120):
             command = args[-1]
+            if command.startswith("python3 - "):
+                # The tree digest: the program comes from this checkout, the host only runs it.
+                self.assertEqual(input.decode(), release_env.TREE_SHA_PROGRAM)
+                return tree + "\n"
             if command.startswith("bash ") and " --mode " in command:
                 # #743: the key check, the host's own copy of the script (app.next before the card, app after).
                 words = command.split()
@@ -1080,6 +1086,37 @@ class ProdPhaseTest(unittest.TestCase):
                         contextlib.redirect_stdout(io.StringIO()):
                     with self.assertRaisesRegex(release_env.EnvironmentError_, message):
                         release_env.activate(self.document(), "prod", args)
+
+    def test_activate_refuses_a_changed_app_next_before_any_script_of_it_runs(self):
+        # Codex #744: the key check of the prepared tree is a script of that tree; its digest comes first.
+        scripts = []
+        for confirm in (None, self.CODE):
+            with self.subTest(confirm=confirm):
+                args = release_env.argparse.Namespace(confirm_image=confirm)
+                with mock.patch.object(release_env, "run", self.host("bbbbbbb-20261001T000000Z", scripts=scripts,
+                                                                      tree="sha256:" + "9" * 64)), \
+                        mock.patch.object(release_env.subprocess, "run", side_effect=AssertionError("no release")), \
+                        contextlib.redirect_stdout(io.StringIO()):
+                    with self.assertRaisesRegex(release_env.EnvironmentError_, "app.next changed since prepare"):
+                        release_env.activate(self.document(), "prod", args)
+        self.assertEqual(scripts, [])
+
+    def test_the_tree_digest_program_equals_the_servers(self):
+        # The program sent to the host and release-server-steps.sh tree_sha() must give the same digest.
+        with tempfile.TemporaryDirectory() as directory:
+            tree = Path(directory, "tree")
+            (tree / "sub").mkdir(parents=True)
+            (tree / "a.txt").write_text("a\n")
+            (tree / "sub" / "b.sh").write_text("b\n")
+            (tree / "link").symlink_to("a.txt")
+            sent = subprocess.run([sys.executable, "-", str(tree)], input=release_env.TREE_SHA_PROGRAM, text=True,
+                                  capture_output=True, check=True).stdout.strip()
+            steps = Path(release_env.__file__).with_name("release-server-steps.sh").read_text()
+            function = steps[steps.index("tree_sha() {"):steps.index("extra_compose_sha()")]
+            served = subprocess.run(["bash", "-c", function + f'\ntree_sha "{tree}"'], capture_output=True, text=True,
+                                    check=True).stdout.strip()
+        self.assertEqual(sent, served)
+        self.assertTrue(sent.startswith("sha256:"))
 
     def test_activate_runs_the_activate_phase_with_the_tested_tag(self):
         seen = {}

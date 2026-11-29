@@ -475,7 +475,7 @@ run_locked_steps() { # $1=root, rest=env assignments; runs under the inherited r
 export S_TRACE="$WORK/server-trace" S_STATE="$WORK/server-state"
 STABLE=(RELEASE_COMPOSE_PROJECT=prod-project RELEASE_SINGLE_STACK=1 RELEASE_IMAGE_KEEP=1 RELEASE_ALLOW_BOOTSTRAP=1)
 SHARED=(RELEASE_COMPOSE_PROJECT=dev_project RELEASE_PROTECT_PROJECTS=candidate_project,other_project)
-mode_of() { stat -f '%Lp' "$1" 2>/dev/null || stat -c '%a' "$1"; }
+mode_of() { if stat -c '%a' "$1" >/dev/null 2>&1; then stat -c '%a' "$1"; else stat -f '%Lp' "$1"; fi; }
 
 # 2a. Bootstrap: empty stack, the passed layout drives every call.
 root=$(new_root bootstrap); echo none >"$S_STATE"

@@ -176,7 +176,7 @@
 - **`dev-test`**：fake 形态发布成功后与 L0/L1/L1 Agent 并列运行，结果写进冒烟报告的 `provider_keys`。其他形态（`--live-upstream`、`--live-chat`）不跑三层，但这项检查照跑，结果写成独立的 `production/reports/provider-keys-<revision>.json`（`phase: release`）。
 - **`prod`**：报告是 `<root>/production/reports/provider-keys-<revision>.json`，字段有 `schema: plinth.provider-keys-report`、`version: 1`、`environment`、`revision`、`phase`、`checked_at`、`provider_keys`（含 `mode`、`not_enabled`）。各步：
   - `prepare` 在传输镜像与源码之前运行检查，写 `phase: prepare`。
-  - `activate` 在打印确认卡之前，用主机上 `app.next` 里的脚本再跑一次。这份脚本属于预准备记录绑定摘要的树，所以卡上写的变量与实际改写的一致。这次只读、不写报告。
+  - `activate` 在打印确认卡之前，用主机上 `app.next` 里的脚本再跑一次。这份脚本属于预准备记录绑定摘要的树，所以卡上写的变量与实际改写的一致；运行它之前，`release-env.py` 先把自己带的程序送到主机算出 `app.next` 的树摘要并与记录比对，不符就拒绝、一个脚本也不跑（服务器段停服前在锁内再核对一次）。这次只读、不写报告。
   - 激活成功后，用换入后的 `app/` 再跑一次 `check`，覆盖写 `phase: activate`。tag 阶段门禁只认这一份（或过渡期 `--build-on-host` 一步发布后写的 `phase: release`）。
   - 任一次失败都不出确认卡、什么都不改。激活后那次检查失败时，命令返回非零（激活本身不回滚）。
   - `plan` 模式下还有待对齐的变量时，报告记 `fail`/`keys-differ` 并列出 `would_align`：磁盘上仍不相等，不能记成通过。
