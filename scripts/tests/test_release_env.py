@@ -5,7 +5,9 @@ import hashlib
 import importlib.util
 import io
 import json
+import os
 from pathlib import Path
+import subprocess
 import tempfile
 import unittest
 from unittest import mock
@@ -1350,6 +1352,48 @@ class ProviderKeysTest(unittest.TestCase):
                 mock.patch.object(release_env, "write_host_file", side_effect=AssertionError("no write")), \
                 contextlib.redirect_stdout(io.StringIO()):
             release_env.provider_keys_preflight(environment, "prod", self.SHA, "activate", write=False)
+
+    def test_no_gateway_host_root_or_key_reaches_any_output(self):
+        """The real check script, run locally in place of ssh, with a fixture gateway host in both base URLs."""
+        host = "gw-internal.corp-fixture.invalid"
+        markers = (host, "corp-fixture", self.FIXTURE_KEY, self.FIXTURE_KEY[:12], "fixture-stale", "Traceback")
+        with tempfile.TemporaryDirectory() as folder:
+            root = Path(folder, "release-root")
+            (root / "production").mkdir(parents=True)
+            curl = Path(folder, "curl")
+            curl.write_text("#!/usr/bin/env bash\ncat >/dev/null\n"
+                            "case \"$STUB\" in unreachable) printf 000; exit 7 ;; *) printf '%s' \"$STUB\" ;; esac\n")
+            curl.chmod(0o755)
+            environment = {"ssh": "root@host-three", "root": str(root)}
+            for stub, gemini, extra in (("400", self.FIXTURE_KEY, ""), ("401", self.FIXTURE_KEY, ""),
+                                        ("unreachable", self.FIXTURE_KEY, ""), ("400", "fixture-stale-key-1", ""),
+                                        ("400", self.FIXTURE_KEY, "\udcff")):
+                (root / "production/runtime.env").write_bytes(
+                    (f"LLM_API_KEY={self.FIXTURE_KEY}\nGEMINI_API_KEY={gemini}\nOPENAI_API_KEY={self.FIXTURE_KEY}\n"
+                     f"GEMINI_BASE_URL=https://{host}:8443/v1\nOPENAI_BASE_URL=http://{host}/v1\n{extra}\n")
+                    .encode("utf-8", "surrogateescape"))
+
+                def local_ssh(*args, input=None, timeout=120, stub=stub):
+                    result = subprocess.run(["bash", "-c", args[-1]], input=input, capture_output=True, timeout=60,
+                                            env={**os.environ, "PROVIDER_KEYS_CURL": str(curl), "STUB": stub})
+                    return (result.stdout + result.stderr).decode("utf-8", "replace")
+
+                written, printed = {}, io.StringIO()
+                with self.subTest(stub=stub, gemini=gemini[:8], extra=bool(extra)), \
+                        mock.patch.object(release_env, "run", local_ssh), \
+                        mock.patch.object(release_env, "write_host_file",
+                                          lambda env, path, content, directory_mode=None: written.__setitem__(path, content)), \
+                        contextlib.redirect_stdout(printed), contextlib.redirect_stderr(printed):
+                    keys, output = release_env.provider_keys_check(environment, "check")
+                    try:
+                        release_env.provider_keys_preflight(environment, "prod", self.SHA, "prepare")
+                    except release_env.EnvironmentError_ as error:
+                        print(error)
+                    for text in (output, printed.getvalue(), *written.values()):
+                        for marker in markers + (str(root),):
+                            self.assertNotIn(marker, text)
+                    if (stub, gemini, extra) != ("400", self.FIXTURE_KEY, ""):
+                        self.assertEqual(keys["status"], "fail")
 
     def test_report_prints_the_machine_report_of_a_revision(self):
         document = ProdPhaseTest().document()

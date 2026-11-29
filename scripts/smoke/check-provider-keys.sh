@@ -26,7 +26,8 @@
 # Output: PASS/FAIL lines with a reason class (keys-differ, gateway-rejected, missing-variable,
 # probe-unreachable) and variable names, then one summary line
 #   PROVIDER-KEYS status=pass|fail[ reason=<class>][ aligned=A,B| would_align=A,B]
-# Never a key value, prefix, length or hash, and never a base URL. Exit 0 = pass, 1 = fail, 2 = usage.
+# Never a key value, prefix, length or hash, never a base URL, host name or path of the release root, and
+# no traceback (the helper's stderr is dropped). Exit 0 = pass, 1 = fail, 2 = usage.
 # PROVIDER_KEYS_CURL replaces curl (tests); nothing else is read from the caller's environment.
 set -u
 
@@ -40,7 +41,8 @@ CURL=${PROVIDER_KEYS_CURL:-curl}
 PROBE_SECONDS=20
 
 envtool() { # $1=operation, rest=arguments; the parsing and the rewrite, names only on stdout
-  python3 - "$@" <<'PY'
+  # stderr is dropped: a traceback would carry paths of the release root. A failure shows as the exit code.
+  python3 - "$@" 2>/dev/null <<'PY'
 import os, re, shutil, sys, tempfile
 
 LINE = re.compile(r"^([A-Za-z_][A-Za-z0-9_]*)=(.*)$")
@@ -191,10 +193,10 @@ main() {
         -H 'Content-Type: application/json' --data-binary '{}' 2>/dev/null)
     code=$?
     if [ "$code" != 0 ] || ! [[ "$status" =~ ^[1-5][0-9][0-9]$ ]]; then
-      echo "FAIL: probe-unreachable $key (the gateway of $base did not answer)"
+      echo "FAIL: probe-unreachable $key (no HTTP answer to the probe)"
       reason=${reason:-probe-unreachable}
     elif [ "$status" = 401 ]; then
-      echo "FAIL: gateway-rejected $key (HTTP 401 from the gateway of $base)"
+      echo "FAIL: gateway-rejected $key (HTTP 401)"
       reason=${reason:-gateway-rejected}
     else
       echo "PASS: $key passes the gateway authentication (HTTP $status, nothing generated)"

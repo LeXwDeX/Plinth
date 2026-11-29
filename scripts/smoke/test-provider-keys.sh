@@ -180,3 +180,35 @@ echo "PASS provider-keys/align-then-401-fails-and-restores"
 set +e; bash "$CHECK" --mode bogus "$dir" >/dev/null 2>&1; code=$?; bash "$CHECK" >/dev/null 2>&1; code2=$?; set -e
 [ "$code" = 2 ] && [ "$code2" = 2 ] || fail "usage errors"
 echo "PASS provider-keys/usage"
+
+# 10. No address leaves the check: neither the gateway host of a base URL (a fixture internal-looking name),
+#     nor the release root, nor a Python traceback, on any path (pass, 401, unreachable, align, and a
+#     runtime.env the check cannot read or parse). stdout and stderr are both in OUT.
+HOST=gw-internal.corp-fixture.invalid
+GEMINI_URL="https://$HOST:8443/v1" OPENAI_URL="http://$HOST/openai/v1"
+leak_free() { # $1=label $2=release root
+  no_secrets "$1"
+  for marker in "$HOST" corp-fixture "$2" "$WORK" Traceback 'File "<stdin>"' Errno; do
+    case "$OUT" in *"$marker"*) echo "$OUT" >&2; fail "$1: the output holds '$marker'" ;; esac
+  done
+}
+dir=$(root host-equal "GEMINI_API_KEY=$CHAT" "OPENAI_API_KEY=$CHAT")
+run_check "$dir"; leak_free host-pass "$dir"
+STUB_GEMINI=401 run_check "$dir"; leak_free host-401 "$dir"
+STUB_OPENAI=unreachable run_check "$dir"; leak_free host-unreachable "$dir"
+[ "$(summary)" = "PROVIDER-KEYS status=fail reason=probe-unreachable" ] || fail "unreachable with a host"
+dir=$(root host-align "GEMINI_API_KEY=$OTHER" "OPENAI_API_KEY=$CHAT")
+run_check "$dir" --mode align; leak_free host-align "$dir"
+dir=$(root host-align-401 "GEMINI_API_KEY=$OTHER" "OPENAI_API_KEY=$CHAT")
+STUB_GEMINI=401 run_check "$dir" --mode align; leak_free host-align-401 "$dir"
+dir=$(root host-garbled "GEMINI_API_KEY=$CHAT" "OPENAI_API_KEY=$CHAT")
+printf '\377\376GEMINI_API_KEY=\377\n' >>"$dir/production/runtime.env"
+run_check "$dir"; leak_free host-garbled "$dir"
+[ "$(summary)" = "PROVIDER-KEYS status=fail reason=missing-variable" ] || { echo "$OUT" >&2; fail "a garbled runtime.env"; }
+if [ "$(id -u)" != 0 ]; then
+  dir=$(root host-unreadable "GEMINI_API_KEY=$CHAT" "OPENAI_API_KEY=$CHAT")
+  chmod 000 "$dir/production/runtime.env"
+  run_check "$dir"; chmod 600 "$dir/production/runtime.env"; leak_free host-unreadable "$dir"
+  [ "$(summary)" = "PROVIDER-KEYS status=fail reason=missing-variable" ] || { echo "$OUT" >&2; fail "an unreadable runtime.env"; }
+fi
+echo "PASS provider-keys/no-address-root-or-traceback-in-the-output"
