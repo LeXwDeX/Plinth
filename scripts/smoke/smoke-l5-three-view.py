@@ -55,7 +55,12 @@ def save_views(live, report, group, directory):
 
 
 def body(live, report):
-    image_model = common.pick_model_id(live.offerings("text-to-image"))
+    # The session locks this 2D model for the whole flow, and the three views are image-to-image: take a model
+    # that has both, or the Agent (rightly) refuses to swap a locked model and asks the person to pick another
+    # (seen on v1.9.7 with GPT Image locked: no three-view group).
+    text_models = {item["model_id"] for item in live.offerings("text-to-image") if item.get("available") and item.get("model_id")}
+    edit_offerings = [item for item in live.offerings("image-to-image") if item.get("model_id") in text_models]
+    image_model = common.pick_model_id(edit_offerings) or common.pick_model_id(live.offerings("text-to-image"))
     model_3d = common.multiview_3d_model(live)
     if not (image_model and model_3d):
         report.failed("models available", f"image={bool(image_model)} multiview={bool(model_3d)}")
