@@ -94,7 +94,7 @@
 | B4 | v1.9.0 全套（N5 对话栏宽度、#559/N2/#587 点击规则、#611 标记、项目组 P1–P4 等） | #586、#559、#587、#611、#695 | dev-test-fake | `node scripts/acceptance/release-1-9-0-browser.mjs` | v1.9.6：125 通过、3 失败，3 条均为 P4 对话框初始聚焦竞态（隔离重跑约 8 次出现 2 次） | OK | e5caf788 2026-11-29 | E8 | P4 偶发失败为已知，不挡发布；其余项须全过；PASS=128 FAIL=0；v1.9.7 修了脚本里 P4 对话框聚焦竞态与 #617 尺寸行的固定 1 秒等待 |
 | B5 | 浏览器矩阵子集 I18N-03/04、CNV-02..08、SKL-02/03（含 #681 画板动作护栏） | #548、#681、#705 | dev-test-fake | `B3_ITEMS=I18N-03,I18N-04,CNV-02,CNV-03,CNV-04,CNV-05,CNV-06,CNV-07,CNV-08,SKL-02,SKL-03 bash scripts/acceptance/browser_matrix/run.sh dev-test` | 11 项 PASS | OK | e5caf788 2026-11-29 | E8 | SKL-02/03 已按 #548 新弹窗重写；11 项全 PASS（31 分钟） |
 | B6 | 详情弹窗几何 | #224 | dev-test-fake | `node scripts/smoke/result-detail-geometry.mjs` | 22/0 | OK | e5caf788 2026-11-29 | E8 | PASS=22 |
-| B7 | 弹层滚动锁几何 | #74、#705 | dev-test-fake | `node scripts/smoke/overlay-scroll-lock-geometry.mjs` | 三个视口下滚动锁与几何检查通过 | OK | e5caf788 2026-11-29 | E8 | 依赖一个有内容的会话（#705-10），全新数据上要先人工造数；1440x900、1280x720 两个视口 PASS=40；1024x768 视口 SKIP（该窗口宽度下功能页没有「绑骨」选项），SKIP 不算通过；脚本改为先展开默认折叠的「执行服务」一节 |
+| B7 | 弹层滚动锁几何 | #74、#705 | dev-test-fake | `node scripts/smoke/overlay-scroll-lock-geometry.mjs` | 三个视口下滚动锁与几何检查通过 | OK | 61293298 2026-11-30 | E8 | 三个视口（1440x900、1280x720、1024x768）连跑 3 次都 PASS=60 FAIL=0 SKIP=0；脚本改为先展开默认折叠的「执行服务」一节，并在 1024x768 下面板默认折叠时点一次功能页签展开（首轮 `e5caf788` 上 1024x768 是 SKIP，不算通过，已补齐） |
 | B8 | 旧 Studio 场景脚本 | #705 | dev-test-fake | `scripts/acceptance/studio-scenarios.mjs` | — | OBSOLETE | — | | 起步卡等入口早已不存在，历史上 0/43，不属于验收 |
 
 ### 按功能的行为

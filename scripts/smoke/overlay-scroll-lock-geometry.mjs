@@ -194,6 +194,9 @@ try {
         await tab.waitFor({ timeout: 20000 });
         if (await tab.getAttribute('aria-selected') !== 'true') await tab.click();
         const panel = page.locator('[data-testid="harness-panel"]');
+        // At 1024x768 the right panel starts folded with its tab already selected (the panel is not visible);
+        // clicking a selected tab folds it and a folded one unfolds, so one more click opens it.
+        await panel.waitFor({ state: 'visible', timeout: 10000 }).catch(async () => { await tab.click(); });
         const rigging = panel.locator('input[type="radio"][value="rigging"]');
         if (!await rigging.waitFor({ timeout: 20000 }).then(() => true, () => false)) {
           skipped(`${tag} 验收`, '「功能」页没有「绑骨」选项（会话里没有可加工的 3D 模型），无法打开「执行服务」下拉');
