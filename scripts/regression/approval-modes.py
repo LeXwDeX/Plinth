@@ -58,8 +58,10 @@ def window(api, r):
             f"approved={statuses.count('approved')} cards={len(pending(api, sid))}")
     wait_tasks_settled(api, sid, 100)
     step = submit2d(api, sid, 101)
-    r.check("window: 第 101 个出批准卡", step.get("grant_status") == "pending" and len(pending(api, sid)) == 1,
-            f"grant={step.get('grant_status')} cards={len(pending(api, sid))}")
+    # A step the user submitted is decided on its own grant: pending-approvals lists only the Agent's detached
+    # steps, so the proof of the card is a pending grant and no task behind it.
+    r.check("window: 第 101 个出批准卡", step.get("grant_status") == "pending" and len(tasks(api, sid)) == 100,
+            f"grant={step.get('grant_status')} tasks={len(tasks(api, sid))}")
     status, _ = api.json("PUT", f"/api/v1/tasks/grants/{step['rid']}", decision_body(api, "deny"))
     step = submit2d(api, sid, 102)
     r.check("window: 拒绝后下一个仍问", status == 200 and step.get("grant_status") == "pending",
@@ -124,11 +126,14 @@ def budget(api, r):
     r.check("budget: 第 2 个 3D 步骤也问", len(cards) == 1, f"cards={len(cards)}")
     if cards:
         approve_card(api, cards[0])
-    before = len(tasks(api, sid))
+    # Every approved 3D step later gets an automatic glTF conversion task (about half a minute after the step in
+    # the fake stack), so the total count is not a baseline: count the 2D tasks only.
+    two_d = lambda: len([t for t in tasks(api, sid) if t.get("capability") == "text-to-image"])
+    before = two_d()
     ok, why = turn(api, sid, "画一个 " + agent2d(1), seconds=90, creative_domain="image")
     time.sleep(2)
-    r.check("budget: Agent 的 2D 自动执行、不出卡", ok and not pending(api, sid) and len(tasks(api, sid)) == before + 1,
-            f"{why} tasks {before}->{len(tasks(api, sid))}")
+    r.check("budget: Agent 的 2D 自动执行、不出卡", ok and not pending(api, sid) and two_d() == before + 1,
+            f"{why} 2D tasks {before}->{two_d()}")
     plain = new_session(api, "rg-702-budget-plain")
     set_mode(api, plain, "budget")
     ok, _ = turn(api, plain, "帮我做一个完整的游戏角色：先出概念图，再生成 3D 模型，最后绑骨并做一个走路动画", seconds=60,

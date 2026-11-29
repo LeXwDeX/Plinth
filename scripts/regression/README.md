@@ -34,6 +34,7 @@ v1.9.5、v1.9.6 两轮发布回归里调通的临时脚本，入库时合并整�
 | `three-view-continuation.py` | dev-test-fake，API | 免费 | #689/#693 续跑跨窗口点不打断、只计数；#611 手选 Skill 标记（3 种方式 × 三视图/四视图）；严格下用户点「继续生成」不再出卡 |
 | `three-view-card.mjs` | dev-test-fake，浏览器 | 免费 | #693 卡片：「稍后自动生成」只在 auto 且回合在跑时出现、不与手动按钮同现；审批方式下手动续跑 |
 | `texture-switch-fake.py` | dev-test-fake，API | 免费 | #704 所有带「生成纹理」开关的 3D Offering：Schema 层、消息参数与会话参数两条路径、冻结输入、报价、交付 |
+| `three-view-to-multiview-fake.py` | dev-test-fake，API | 免费 | #738 三视图 → 多视图 3D：每个可用多视图 Offering 一个会话，Agent 出源图与三视图组后，分别走卡片「用三视图生成 3D」（结构化多视图请求）与 Agent 的 `three_view_group` 两条入口；每条恰好 1 个该 Offering 的 image-to-3d 任务、无批准卡、冻结 `reference_views` 与血缘来源是三个视角、SUCCEEDED、产物字节与 sha256 一致、Offering 无条件必需槽位齐全且资源 ready、GLB 可解析（贴图数只记 INFO） |
 | `texture-live-tripo.py` | prod-paid | 付费：两次 Tripo 文生 3D（v1.9.6 实测 60 与 90 Tripo 积分） | #704 真实：关纹理报价 60、GLB 无贴图；默认 90、GLB 有贴图 |
 | `texture-live-session-param.py` | prod-paid | 付费：Tripo 文生、Tripo 图生、Meshy 7.1 图生各一次与两张 2D 源图 | #704 真实：开关存成会话参数时三种 Offering 的冻结输入、报价与 GLB |
 | `board-agent.py` | dev-test-live-chat | 只耗对话 token（5 轮），生成卡全部拒绝 | #688 图只在画板上时 Agent 是否注意到画板 |
@@ -52,6 +53,7 @@ python3 scripts/release-env.py smoke dev-test -- node scripts/regression/click-m
 UI_PARTS=a,b,c,d python3 scripts/release-env.py smoke dev-test -- node scripts/regression/ui-fixes-1-9-7.mjs
 python3 scripts/release-env.py smoke dev-test -- python3 scripts/regression/approval-modes.py --only window,agent
 python3 scripts/release-env.py smoke dev-test -- python3 scripts/regression/texture-switch-fake.py --offering tripo/tripo-v3.1-full/text-to-3d
+python3 scripts/release-env.py smoke dev-test -- python3 scripts/regression/three-view-to-multiview-fake.py --offering tripo/tripo-v3.1-multiview/image-to-3d --only card
 # 回归表里全部 dev-test fake 行（先 --dry-run 看选中哪些；--only B1,R-681a 只跑几行）
 python3 scripts/regression/run-fake-rows.py --dry-run
 python3 scripts/regression/run-fake-rows.py

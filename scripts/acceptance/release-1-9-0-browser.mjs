@@ -1712,7 +1712,14 @@ async function itemP4() {
       await row.getByRole('button', { name: editLabel, exact: true }).click();
       const input = adminPage.locator('#dlg-project-group');
       await input.waitFor({ timeout: 10000 });
-      await input.fill(p599.groups.c);
+      // The dialog moves its initial focus and fills its fields right after it opens (a race seen about 2 in 8
+      // isolated runs, v1.9.6): let it settle, fill, and fill again until the field holds what was typed.
+      await adminPage.waitForTimeout(500);
+      for (let attempt = 0; attempt < 5; attempt += 1) {
+        await input.fill(p599.groups.c);
+        await adminPage.waitForTimeout(150);
+        if (await input.inputValue() === p599.groups.c) break;
+      }
       const dialog = adminPage.getByRole('dialog');
       await dialog.getByRole('button', { name: saveLabel, exact: true }).click();
       await dialog.waitFor({ state: 'hidden', timeout: 15000 });

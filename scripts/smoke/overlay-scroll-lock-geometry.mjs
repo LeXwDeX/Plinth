@@ -200,6 +200,10 @@ try {
           break;
         }
         await rigging.click({ timeout: 20000 });
+        // The 功能 tab is a stack of collapsible groups and 「执行服务」 starts folded: open it, or its select is hidden.
+        const offeringHead = panel.locator('[data-testid="harness-section-offering"] > button[aria-expanded]');
+        await offeringHead.waitFor({ timeout: 20000 });
+        if (await offeringHead.getAttribute('aria-expanded') !== 'true') await offeringHead.click();
         // The trigger stays disabled while the harness draft is saving.
         const trigger = panel.locator('[role="combobox"]:not([data-disabled])').first();
         await trigger.waitFor({ state: 'visible', timeout: 20000 });

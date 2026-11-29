@@ -40,7 +40,7 @@
 | 覆盖面 | 行 | 说明 |
 |---|---|---|
 | 2D（fake） | S3、R-702a、R-681a、R-693a、B3 | L1 Agent 冒烟；三种批准方式下 2D 授权与执行；点击矩阵（Agent 2D 结果入画板）；三视图/四视图续跑（图生图）；浏览器里三视图同一回合出完 |
-| 3D（fake） | S3、R-704b、R-704i、R-722-3、R-702a | S3 的 L1 Agent 冒烟覆盖 Agent 3D 工具的批准方式、3D 交付格式与已有 fake 3D 任务的只读验收；全部带纹理开关的文生/图生/多视图 3D Offering 与报价（`texture-switch-fake.py` 一次运行覆盖三行）；R-702a 的 `chain` 段走 Meshy 文生 3D → 图生 3D → remesh → rigging → 格式转换 |
+| 3D（fake） | S3、R-704b、R-704i、R-722-3、R-702a、R-738-1 | S3 的 L1 Agent 冒烟覆盖 Agent 3D 工具的批准方式、3D 交付格式与已有 fake 3D 任务的只读验收；全部带纹理开关的文生/图生/多视图 3D Offering 与报价（`texture-switch-fake.py` 一次运行覆盖三行）；R-702a 的 `chain` 段走 Meshy 文生 3D → 图生 3D → remesh → rigging → 格式转换；R-738-1 走三视图 → 多视图 3D（卡片与 Agent 两条入口）与产物交付 |
 | 真实补漏 | R-709-4、R-704e、R-704f、R-705-10 | 真实对话模型的画板兜底（`dev-test-live-chat`）；真实 Tripo/Meshy 3D 报价与 GLB（`prod-paid`）；升级演练（存量库副本，`prod-readonly`）。真实 2D 生成暂无可用行（R-699d 仍是 `GAP`），是已知缺口 |
 
 ## 3. 主表
@@ -163,6 +163,7 @@
 | R-705-10 | 升级演练：迁移在存量库副本上执行、读回检查 | #435、#705 | prod-readonly | `python3 scripts/upgrade-drill.py --image <候选镜像> --database <备份副本>`；单测 `scripts/tests/test_upgrade_drill.py` | v1.9.6：迁移 116→117，24 项检查 23 项通过 | MANUAL | f5bc5e10 2026-11-28 | E2 | 已知三处缺陷待修（#705）：`integrity_check` 需改用应用引擎做；root 运行时没有 chown 副本库；空 `web` 目录只读挂载盖住镜像前端。唯一失败项是源库自带的索引问题 |
 | R-721-1 | 附 2–4 张图时输入区上方不弹「多个视角」询问条；附件卡片旁出「用作多视角」按钮（原生按钮、键盘可达、`aria-label` 与中英文案来自 Schema），点开多视图面板，确认后与原来答「是」一样发带 `multiviewViews` 的回合；单图、无附图或没有多视图模型时没有入口；不点时普通发送不带多视角声明 | #721、#705 | unit | `src/components/studio/composer-multiview-entry-721.test.tsx`、`src/lib/workspace/multiview-upload.test.ts`、`src/components/studio/multiview-upload-panel.test.tsx` | 单测通过 | OK | — | | 尚未发布 |
 | R-721-2 | 浏览器：附 2 张图发普通消息无打断、请求不带多视角声明；点「用作多视角」→ 标视角 → 确认后出多视图 3D 任务 | #721 | dev-test-fake | — | 与 R-721-1 一致，在部署后的页面上成立 | GAP | — | | 待集成后在 dev-test fake 形态做浏览器验收，并补入库脚本断言 |
+| R-738-1 | 三视图 → 多视图 3D：Agent 出源图与三视图组（正面、左侧、背面）后，卡片「用三视图生成 3D」（结构化多视图请求）与 Agent 的 `three_view_group` 两条入口各恰好建 1 个所选多视图 Offering 的 image-to-3d 任务、auto 方式不出卡、冻结 `reference_views` 与血缘参考来源是三个视角、SUCCEEDED、产物字节与 sha256 一致、Offering 无条件必需槽位齐全且必需资源 ready、必需 GLB 可解析 | #738 | dev-test-fake | `python3 scripts/regression/three-view-to-multiview-fake.py` | 全部 PASS（Tripo v3.1 多视图、Tripo P2 多视图两条入口，Meshy 7.1 多视图只走 Agent 入口；e5caf788 上 65 项） | OK | e5caf788 2026-11-29 | | 整段连跑两遍 65/0（第一版脚本另跑过一遍，选错 Rodin 与血缘断言过严，已改脚本，没改产品）。只记 INFO 不断言：fake 三张视角图字节相同，血缘参考来源记为 unknown（#720）；GLB 贴图数（fake Tripo 3、Meshy 1，真实未核对）；Tripo v3.1 的 on-demand 格式在 SUCCEEDED 时仍 pending（#462 混合路径）。卡片只给有 reference-views 参数的模型，Meshy 7.1 多视图不出现在卡片上。浏览器侧点按钮未覆盖（只走 API）；证据评论待贴 |
 
 ### prod 发布后回归
 
