@@ -22,6 +22,7 @@ means for a change.
 The legacy-formal stack that used to be promoted by release-formal.py was retired on 2026-10-30
 (#74); only these shared checks remain.
 """
+import hashlib
 import json
 import re
 import subprocess
@@ -191,6 +192,108 @@ def smoke_checks_from_report(text, revision):
         if not check_passed(check):
             raise ReleaseError(f"the machine smoke report does not record a passing {name} check")
     return checks
+
+
+# #733: the identity of one tested image. The release-server steps compute the same layer digest
+# (sha256 over the RootFS.Layers lines, each ending in a newline), so a prepared prod image can be
+# compared with the dev-test image it was copied from without a registry.
+IMAGE_REPOSITORY = "art-ai-go-production"
+RELEASE_LABEL = "io.github.lexwdex.plinth.release"
+DIGEST = re.compile(r"sha256:[0-9a-f]{64}")
+RELEASE_NAME = re.compile(r"[A-Za-z0-9][A-Za-z0-9._-]{0,63}")
+IMAGE_REPORT_KEYS = ("image_tag", "image_id", "image_layers_sha")
+
+
+def validate_digest(value, label):
+    if not isinstance(value, str) or not DIGEST.fullmatch(value):
+        raise ReleaseError(f"{label} must be sha256:<64 hex>")
+    return value
+
+
+def layers_digest(layers):
+    return "sha256:" + hashlib.sha256("".join(f"{layer}\n" for layer in layers).encode()).hexdigest()
+
+
+def image_identity(text):
+    """ID, layer list and labels of one `docker image inspect` result (a local image ID, not a digest)."""
+    try:
+        rows = json.loads(text)
+    except ValueError:
+        raise ReleaseError("docker image inspect output is invalid") from None
+    if not isinstance(rows, list) or len(rows) != 1 or not isinstance(rows[0], dict):
+        raise ReleaseError("docker image inspect must describe exactly one image")
+    row = rows[0]
+    layers = (row.get("RootFS") or {}).get("Layers")
+    if not isinstance(layers, list) or not layers:
+        raise ReleaseError("the image has no layer list")
+    for layer in layers:
+        validate_digest(layer, "an image layer")
+    labels = (row.get("Config") or {}).get("Labels") or {}
+    if not isinstance(labels, dict):
+        raise ReleaseError("the image labels are invalid")
+    return {"id": validate_digest(row.get("Id"), "the image ID"), "layers": layers,
+            "layers_sha": layers_digest(layers),
+            "revision": labels.get("org.opencontainers.image.revision") or "",
+            "version": labels.get("org.opencontainers.image.version") or "",
+            "release": labels.get(RELEASE_LABEL) or ""}
+
+
+def smoke_image_identity(report):
+    """The optional image fields of a machine smoke report (#733); None when the report predates them."""
+    if not isinstance(report, dict) or not any(key in report for key in IMAGE_REPORT_KEYS):
+        return None
+    validate_tag(report.get("image_tag"))
+    validate_digest(report.get("image_id"), "the smoke report image_id")
+    validate_digest(report.get("image_layers_sha"), "the smoke report image_layers_sha")
+    return {key: report[key] for key in IMAGE_REPORT_KEYS}
+
+
+# The prepared-release record the server steps write in prepare (one file, only the newest).
+PREPARED_KEYS = ("tag", "revision", "release", "image_id", "image_layers_sha", "previous_tag",
+                 "manifest_lines", "manifest_last", "app_tree_sha", "runtime_env_sha", "extra_compose_sha",
+                 "log_owner", "legacy_missing", "notes", "prepared_at")
+NOTE = re.compile(r"[a-z0-9][a-z0-9-]{0,63}")
+
+
+def prepared_record(text):
+    """Parse and validate the record read back from the host before any value reaches a command."""
+    values = {}
+    for line in text.splitlines():
+        key, separator, value = line.partition("=")
+        if not separator or key not in PREPARED_KEYS or key in values:
+            raise ReleaseError("the prepared-release record is malformed")
+        values[key] = value
+    if set(values) != set(PREPARED_KEYS):
+        raise ReleaseError("the prepared-release record is incomplete")
+    validate_tag(values["tag"])
+    validate_revision(values["revision"])
+    validate_tag(values["previous_tag"])
+    validate_digest(values["image_id"], "the prepared image ID")
+    validate_digest(values["image_layers_sha"], "the prepared layer digest")
+    # The source tree in app.next and the configuration it starts with (#733 F1); activate recomputes them.
+    validate_digest(values["app_tree_sha"], "the prepared source tree digest")
+    validate_digest(values["runtime_env_sha"], "the prepared runtime.env digest")
+    if values["extra_compose_sha"] != "none":
+        validate_digest(values["extra_compose_sha"], "the prepared extra Compose file digest")
+    if not RELEASE_NAME.fullmatch(values["release"]):
+        raise ReleaseError("the prepared release string is invalid")
+    if not values["revision"].startswith(values["tag"].split("-", 1)[0]):
+        raise ReleaseError("the prepared tag does not name the prepared revision")
+    if not re.fullmatch(r"[1-9][0-9]{0,6}", values["manifest_lines"]) or not re.fullmatch(r"[0-9]", values["legacy_missing"]):
+        raise ReleaseError("the prepared manifest or legacy count is invalid")
+    last = values["manifest_last"].split(" ")
+    if len(last) != 3 or not re.fullmatch(r"\d{4}-\d{2}-\d{2}T\d{2}:\d{2}:\d{2}Z", last[2]):
+        raise ReleaseError("the prepared manifest line is invalid")
+    validate_tag(last[0])
+    validate_revision(last[1])
+    if values["log_owner"] not in ("match", "mismatch"):
+        raise ReleaseError("the prepared log owner state is invalid")
+    if values["notes"] and not all(NOTE.fullmatch(note) for note in values["notes"].split(",")):
+        raise ReleaseError("the prepared notes are invalid")
+    if not re.fullmatch(r"\d{4}-\d{2}-\d{2}T\d{2}:\d{2}:\d{2}Z", values["prepared_at"]):
+        raise ReleaseError("the prepared time is invalid")
+    values["notes"] = [note for note in values["notes"].split(",") if note]
+    return values
 
 
 def validate_manifest(text, revision, tag):

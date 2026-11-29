@@ -295,19 +295,25 @@ class Capacity:
                 raise CapacityError("insufficient unreserved bytes or inodes")
 
 
-def require_build(capacity, root, docker_root):
-    context_size, context_entries, _ = tree(root / "app")
-    block = capacity.devices[capacity.filesystem(docker_root)]["block"]
-    context = add(context_size, multiply(context_entries, block))
-    capacity.require(docker_root, add(BUILD_HEADROOM, multiply(context, 2)), add(BUILD_INODES, multiply(context_entries, 2)))
+def preflight_temporary():
     temporary = absolute(os.environ.get("TMPDIR", "/tmp"))
     if not temporary.is_dir():
         raise CapacityError("preflight temporary directory is unavailable")
     return temporary
 
 
+def require_build(capacity, root, docker_root):
+    context_size, context_entries, _ = tree(root / "app")
+    block = capacity.devices[capacity.filesystem(docker_root)]["block"]
+    context = add(context_size, multiply(context_entries, block))
+    capacity.require(docker_root, add(BUILD_HEADROOM, multiply(context, 2)), add(BUILD_INODES, multiply(context_entries, 2)))
+    return preflight_temporary()
+
+
 def check(root, container, phase, release_backup, scope="full"):
-    if phase not in ("before-build", "before-stop", "before-backup", "before-up", "restore", "bootstrap"):
+    # before-prepare (#733): the image is already loaded, so no build headroom; the preflight sample and
+    # the full backup are measured as before a build.
+    if phase not in ("before-build", "before-prepare", "before-stop", "before-backup", "before-up", "restore", "bootstrap"):
         raise CapacityError("invalid release capacity phase")
     if scope not in ("full", "database"):
         raise CapacityError("invalid release backup scope")
@@ -352,8 +358,8 @@ def check(root, container, phase, release_backup, scope="full"):
     for destination, target in (("/app/data", "data"), ("/app/storage", "storage-go"), ("/app/web-data", "web-data")):
         if destination not in destinations or destinations[destination].resolve() != (production / target).resolve():
             raise CapacityError("active mount differs from the release backup source")
-    if phase == "before-build":
-        temporary = require_build(capacity, root, docker_root)
+    if phase in ("before-build", "before-prepare"):
+        temporary = require_build(capacity, root, docker_root) if phase == "before-build" else preflight_temporary()
         sample_bytes = 0
         for name in ("generated", "cache", "thumbnails", "assets"):
             source = destinations.get("/app/legacy-" + name)

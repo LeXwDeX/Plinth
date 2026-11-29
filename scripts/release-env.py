@@ -10,6 +10,11 @@ secrets. deploy/environments.example.json is its template.
   release-env.py show <env>
   release-env.py release <env> [--revision SHA] [--acceptance-note ID] [--release-version NAME] [--live-upstream]
   release-env.py release <env> [--revision SHA] [--acceptance-note ID] [--release-version NAME] [--live-chat]
+  release-env.py release prod --build-on-host [--revision SHA] --acceptance-note ID [--release-version NAME]
+  release-env.py prepare prod --release-version NAME --acceptance-note ID [--revision SHA]
+  release-env.py activate prod [--confirm-image <first 12 hex of the image ID>]   # without it: card, exit 2
+  release-env.py finish prod                                 # after acceptance: drop the full backup
+  release-env.py discard prod [--tag TAG --revision SHA]
   release-env.py smoke <env> -- <command...>      # BASE, ADMIN_*, AGENT_TEST_*, EXPECT_SHA, RELEASE_ENV,
                                                   # ART_AI_UPSTREAM_SHAPE set
   release-env.py compose-env <env>                # GO_* layout for manual compose and
@@ -48,8 +53,23 @@ commit). --release-version names it (the prod release that becomes a GitHub
 Release passes the tag it will be tagged with, e.g. v1.9.5); without it the string is
 `git describe --tags --always` of the released revision (e.g. v1.9.4-12-gfbf5000).
 It travels with the commit: server steps -> GO_RELEASE_VERSION build argument -> ldflags.
+
+Prod without a build (#733): prod never builds. `prepare` takes the image dev-test tested (the
+accepted tag), checks its identity three ways (the local image ID and RootFS.Layers that the
+dev-test smoke report recorded, dev-test's `docker image inspect`, and the image prod holds after
+loading it; plus the revision, version and release labels), streams it with `docker save` on
+dev-test through this machine's ssh into `docker load` on prod (no file, no registry, no key on a
+server), unpacks the source into <root>/app.next and runs the server steps with RELEASE_PHASE=prepare:
+preflight and a prepared-release record, nothing stopped or replaced. `activate` prints the
+confirmation card and exits 2 until --confirm-image names the prepared image; then the server steps
+re-check the record against the host under the lock (drift), copy the configuration, move app.next
+into app/ and restart. `finish`, a separate step after acceptance, removes that release's full backup
+(prod only rolls forward from then on). `discard` drops a prepared or failed release and keeps evidence. The old build-on-host `release prod` needs --build-on-host during
+the transition.
 """
 import argparse
+import collections
+import hashlib
 from datetime import datetime, timezone
 import importlib.util
 import json
@@ -62,6 +82,11 @@ import sys
 
 SCRIPTS = Path(__file__).resolve().parent
 SERVICE = "art-ai-go"
+IMAGE = "art-ai-go-production"
+# #733: the one prepared-release record under the release root, written by the server steps.
+PREPARED_RECORD = "releases/prepared.env"
+# activate without --confirm-image only shows the card; a dedicated code keeps it apart from failures.
+CONFIRM_EXIT = 2
 LIVE_ACK = "ART_AI_LIVE_ACK"
 # Every key is optional: a layout names only the ones its stack sets, and the server
 # step takes the compose default for the rest. The external MCP listener's host side
@@ -289,6 +314,43 @@ def running_revision(environment):
     return run("ssh", environment["ssh"], f"docker inspect -f '{template}' {container(environment)}").strip()
 
 
+# The accepted revision, the test image tag it was accepted with and the source smoke report (or None).
+Promotion = collections.namedtuple("Promotion", "revision tag smoke")
+
+
+def running_tag(environment):
+    """The tag of the image the environment's container runs."""
+    template = "{{.Config.Image}}"
+    reference = run("ssh", environment["ssh"], f"docker inspect -f '{template}' {container(environment)}").strip()
+    rules = promotion_rules()
+    if not reference.startswith(IMAGE + ":"):
+        raise EnvironmentError_("the running container does not run the Plinth production image")
+    try:
+        return rules.validate_tag(reference[len(IMAGE) + 1:])
+    except rules.ReleaseError as error:
+        raise EnvironmentError_(f"the running image tag is not a test image tag: {error}") from None
+
+
+def running_image(environment):
+    """The running container's image ID, tag and layer digest (#733), or None when they cannot be read."""
+    rules = promotion_rules()
+    template = "{{.Image}} {{.Config.Image}}"
+    try:
+        image_id, _, reference = run("ssh", environment["ssh"],
+                                     f"docker inspect -f '{template}' {container(environment)}").strip().partition(" ")
+        rules.validate_digest(image_id, "the running image ID")
+        if not reference.startswith(IMAGE + ":"):
+            raise rules.ReleaseError("the running container does not run the Plinth production image")
+        tag = rules.validate_tag(reference[len(IMAGE) + 1:])
+        identity = rules.image_identity(run("ssh", environment["ssh"], f"docker image inspect {image_id}"))
+        if identity["id"] != image_id:
+            raise rules.ReleaseError("the running image changed while it was read")
+    except (EnvironmentError_, rules.ReleaseError) as error:
+        print(f"[release-env] WARNING: the smoke report will name no image: {error}", file=sys.stderr)
+        return None
+    return {"image_tag": tag, "image_id": image_id, "image_layers_sha": identity["layers_sha"]}
+
+
 def promotion_revision(document, name, revision, note_id):
     """Enforce: only a stably accepted source revision reaches this environment."""
     environment = document["environments"][name]
@@ -333,9 +395,12 @@ def promotion_revision(document, name, revision, note_id):
     # a layer the release script did not see pass. Older releases have no report: the note stays
     # the only evidence for them.
     report_path = f"{source['root']}/{promotion.smoke_report_path(revision)}"
+    smoke = None
     if host_file_state(source, report_path):
         try:
-            promotion.smoke_checks_from_report(run("ssh", source["ssh"], f"cat {report_path}"), revision)
+            text = run("ssh", source["ssh"], f"cat {report_path}")
+            promotion.smoke_checks_from_report(text, revision)
+            smoke = json.loads(text)
         except (EnvironmentError_, promotion.ReleaseError) as error:
             raise EnvironmentError_(f"{source_name} smoke report refused: {error}") from None
     else:
@@ -343,7 +408,7 @@ def promotion_revision(document, name, revision, note_id):
               f"L0/L1/L1_agent rest on the acceptance note alone")
     if revision != running:
         print(f"[release-env] note: {source_name} now runs {running}; promoting accepted {revision}")
-    return revision
+    return Promotion(revision, report["image_tag"], smoke)
 
 
 # #676: the release string is a plain name; it rides in RELEASE_SERVER_ENV and in -ldflags.
@@ -446,7 +511,16 @@ def release(document, name, args):
     environment = document["environments"][name]
     revision = None
     if environment.get("promote_from"):
-        revision = promotion_revision(document, name, args.revision, args.acceptance_note)
+        # #733: the promoted environment does not build; the old one-step path is a transition switch.
+        if getattr(args, "build_on_host", False) is not True:
+            raise EnvironmentError_(f"{name} no longer builds on its host (#733): run `release-env.py prepare {name}` with the "
+                                    "tested dev-test image, then `activate` after the confirmation card; the old build-and-"
+                                    "restart path needs --build-on-host while the new one has not run on the real host")
+        revision = promotion_revision(document, name, args.revision, args.acceptance_note).revision
+        # F4: the first contact with the promoted host; the old path never runs over a waiting preparation.
+        if host_file_state(environment, f"{environment['root']}/{PREPARED_RECORD}"):
+            raise EnvironmentError_(f"{name} has a prepared release waiting ({PREPARED_RECORD}): activate, finish or discard "
+                                    "it first; --build-on-host does not run over a preparation")
     elif args.revision or args.acceptance_note:
         raise EnvironmentError_(f"{name} always releases the pushed origin/main; --revision is for promotions")
     shape = upstream_shape(environment, live_upstream=getattr(args, "live_upstream", False) is True,
@@ -609,6 +683,8 @@ def smoke_report(document, name, revision):
     report_file = Path(relative)
     directory = str(report_file.parent / report_file.stem)
     variables = smoke_variables(document, name)
+    # #733: the tested image, so prepare can prove it ships the very image these layers passed on.
+    image = running_image(environment)
     checks = {}
     for layer, script in SMOKE_LAYERS:
         check, output = smoke_layer(script, layer, variables)
@@ -619,7 +695,7 @@ def smoke_report(document, name, revision):
               f"(passed={check['passed']} failed={check['failed']} skipped={check['skipped']} "
               f"soft_failed={check['soft_failed']})")
     report = {"schema": rules.SMOKE_SCHEMA, "version": rules.SMOKE_VERSION, "environment": name,
-              "revision": revision, "upstream_shape": variables["ART_AI_UPSTREAM_SHAPE"],
+              "revision": revision, **(image or {}), "upstream_shape": variables["ART_AI_UPSTREAM_SHAPE"],
               "started_at": utc_now(), "finished_at": utc_now(), "checks": checks}
     write_host_file(environment, f"{environment['root']}/{relative}",
                     json.dumps(report, ensure_ascii=False, indent=2) + "\n")
@@ -655,6 +731,337 @@ def post_release_smoke(document, name, shape):
     return 0
 
 
+def phase_environment(document, name):
+    environment = document["environments"][name]
+    if not environment.get("promote_from"):
+        raise EnvironmentError_(f"{name} has no promote_from: prepare, activate, finish and discard are for the promoted "
+                                "environment (prod); dev-test keeps `release`")
+    return environment
+
+
+class PipeError(EnvironmentError_):
+    def __init__(self, message, sent, received):
+        super().__init__(message)
+        self.sent, self.received = sent, received
+
+
+def pipe(producer, consumer, label):
+    """producer | consumer, streamed: nothing captured, no timeout, and both exit codes count (#733)."""
+    try:
+        sender = subprocess.Popen([str(arg) for arg in producer], stdin=subprocess.DEVNULL, stdout=subprocess.PIPE)
+    except OSError:
+        raise EnvironmentError_(f"{label}: {Path(str(producer[0])).name} could not be started") from None
+    try:
+        receiver = subprocess.Popen([str(arg) for arg in consumer], stdin=sender.stdout)
+    except OSError:
+        sender.kill()
+        sender.wait()
+        raise EnvironmentError_(f"{label}: {Path(str(consumer[0])).name} could not be started") from None
+    finally:
+        sender.stdout.close()
+    received, sent = receiver.wait(), sender.wait()
+    if sent or received:
+        raise PipeError(f"{label} failed (sender exit {sent}, receiver exit {received})", sent, received)
+
+
+def run_server_phase(environment, revision, tag, version, words, keep_snapshots=False):
+    """release-go-testenv.sh without the source sync: the tested tag, the phase words, no build."""
+    variables = release_variables(environment, revision, "live", version)
+    variables["RELEASE_SERVER_ENV"] += " " + " ".join(words)
+    variables["RELEASE_TAG"] = tag
+    if not keep_snapshots:
+        # prepare and discard never prune app.prev-*; only a successful activation does.
+        variables.pop("RELEASE_KEEP_SOURCE_SNAPSHOTS", None)
+    return subprocess.run(["bash", str(SCRIPTS / "release-go-testenv.sh"), "--skip-source-sync"],
+                          env={**os.environ, **variables}).returncode
+
+
+def record_digest(text):
+    return "sha256:" + hashlib.sha256(text.encode("utf-8")).hexdigest()
+
+
+def confirmation_code(text):
+    """#733 F1: the code on the card is the start of the digest of the whole record, so it binds the image,
+    the source tree, the configuration, the previous release and the notes the card shows."""
+    return record_digest(text)[7:19]
+
+
+def read_prepared(environment):
+    rules = promotion_rules()
+    text = run("ssh", environment["ssh"], f"cat {environment['root']}/{PREPARED_RECORD}")
+    try:
+        record = rules.prepared_record(text)
+    except rules.ReleaseError as error:
+        raise EnvironmentError_(f"the prepared-release record was refused: {error}") from None
+    record["record_sha"], record["code"] = record_digest(text), confirmation_code(text)
+    return record
+
+
+# #733 F2: after these stages the previous release was not restored healthy (release-server-steps.sh).
+UNRECOVERED_STAGES = ("backup-restore-failed", "rollback-start-failed", "rollback-also-unhealthy", "candidate-stop-failed")
+
+
+def failure_stages(environment, tag, since):
+    """The stages of the failure reports of `tag` written at or after `since` (M1: the same rule as discard)."""
+    directory = f"{environment['root']}/production/reports/release-failures"
+    try:
+        text = run("ssh", environment["ssh"], f"cat {directory}/{tag}-*.txt 2>/dev/null || true")
+    except EnvironmentError_:
+        return []
+    stages, stage = [], None
+    for line in text.splitlines():
+        found = re.match(rf"tag={re.escape(tag)} sha=[0-9a-f]+ stage=([a-z0-9-]+)", line)
+        if found:
+            stage = found.group(1)
+        elif line.startswith("utc=") and stage:
+            if stage != "discarded" and line[4:] >= since:
+                stages.append(stage)
+            stage = None
+    return stages
+
+
+def container_running(environment):
+    try:
+        state = run("ssh", environment["ssh"], f"docker inspect -f '{{{{.State.Running}}}}' {container(environment)}")
+    except EnvironmentError_:
+        return False
+    return state.strip() == "true"
+
+
+def failure_hint(name, tag, stages, running=True):
+    if not running:
+        return (f"{name} 的服务现在没有在运行：前一版没有恢复，本次快照 backups/release-{tag} 可能是数据的唯一副本，"
+                f"不要 discard。先人工恢复（docs/deployment.md §7），确认前一版健康后再 "
+                f"`release-env.py discard {name} --i-have-recovered`")
+    unrecovered = [stage for stage in stages if stage in UNRECOVERED_STAGES]
+    if unrecovered:
+        return (f"前一版没有健康恢复（{unrecovered[0]}）：本次快照 backups/release-{tag} 可能是数据的唯一副本，不要 discard。"
+                f"先人工恢复（docs/deployment.md §7），确认前一版健康后再 `release-env.py discard {name} --i-have-recovered`")
+    if stages:
+        return (f"前一版已健康恢复（{stages[0]}）：可以 `release-env.py discard {name}`（留证并删除这次的快照），"
+                "再 prepare、activate；再次失败就回 dev-test 修复")
+    return (f"没有找到 {tag} 的失败报告：activate 可能在窗口内被中断（例如 ssh 断开）。先核对 {name} 上运行的是哪一版、"
+            f"服务是否健康，按 docs/deployment.md §5「窗口内被中断」人工恢复，之后 `release-env.py discard {name} --i-have-recovered`")
+
+
+NOTE_TEXT = {
+    "smoke-report-without-image-id": "dev-test 的冒烟报告没有记录镜像身份（旧报告），只核对了 dev-test 现有镜像与 prod 载入后的镜像",
+    "image-id-not-comparable": "两台主机的镜像存储类型不同，image ID 不可比，以层列表与标签为准",
+    "log-owner-mismatch": "日志目录属主与新镜像运行用户不一致，activate 在停服后 chown，回滚时还原原属主",
+    "legacy-dir-missing": "有 legacy 兼容目录不存在，activate 会创建",
+}
+
+
+def confirmation_card(name, record, running):
+    """What the user approves: shown by prepare and by activate without --confirm-image."""
+    risks = [NOTE_TEXT.get(note, note) for note in record["notes"]]
+    if running != record["previous_tag"]:
+        risks.append(f"{name} 现在运行 {running}，不是预准备时的 {record['previous_tag']}：activate 会拒绝，需重新 prepare")
+    lines = [
+        f"== {name} 激活确认卡（#733）==",
+        f"版本        {record['release']}（镜像 tag {record['tag']}）",
+        f"revision    {record['revision']}",
+        f"本地 image ID {record['image_id']}",
+        f"前一版      {record['previous_tag']}",
+        "风险        " + ("；".join(risks) if risks else "无额外提示"),
+        "预计停机    停服 → 全量备份 data/storage-go/web-data → 起新服务 → 健康检查通过；备份耗时随数据量增长，"
+        "健康等待上限约 30 次探测",
+        "回退方案    健康检查失败时自动恢复本次备份并以前一版镜像重启；验收通过后执行 finish 删除全量回退副本，"
+        "之后只能前滚",
+        f"确认        release-env.py activate {name} --confirm-image {record['code']}（预准备记录摘要，换任何一项都会变）",
+    ]
+    return "\n".join(lines)
+
+
+def prepare(document, name, args):
+    """Stage 4 (#733): bring the tested dev-test image and source to prod without building or stopping anything."""
+    environment = phase_environment(document, name)
+    rules = promotion_rules()
+    version = getattr(args, "release_version", None)
+    if not isinstance(version, str) or not RELEASE_VERSION_NAME.fullmatch(version):
+        raise EnvironmentError_("prepare needs --release-version: the release string dev-test was released and tested with")
+    promotion = promotion_revision(document, name, args.revision, args.acceptance_note)
+    revision, tag = promotion.revision, promotion.tag
+    source_name = environment["promote_from"]
+    source = document["environments"][source_name]
+    root = environment["root"]
+    reference = f"{IMAGE}:{tag}"
+    notes = []
+    try:
+        reported = rules.smoke_image_identity(promotion.smoke) if promotion.smoke else None
+        tested = rules.image_identity(run("ssh", source["ssh"], f"docker image inspect {reference}"))
+    except rules.ReleaseError as error:
+        raise EnvironmentError_(f"{source_name} image refused: {error}") from None
+    if reported is None:
+        notes.append("smoke-report-without-image-id")
+        print(f"[release-env] WARNING: the {source_name} smoke report of {revision} names no image ID; only the "
+              f"{source_name} image and the loaded prod image are compared (the confirmation card says so)")
+    elif reported["image_tag"] != tag:
+        raise EnvironmentError_(f"the {source_name} smoke report tested {reported['image_tag']}, not the accepted {tag}")
+    if (tested["revision"], tested["version"]) != (revision, tag):
+        raise EnvironmentError_(f"{source_name} {reference} is labelled {tested['revision'] or '-'} / {tested['version'] or '-'}, "
+                                f"not {revision} / {tag}")
+    if tested["release"] != version:
+        raise EnvironmentError_(f"the tested image carries release {tested['release'] or '(none)'}, not {version}: release "
+                                f"{source_name} with --release-version {version} and accept that release")
+    if reported and (reported["image_id"], reported["image_layers_sha"]) != (tested["id"], tested["layers_sha"]):
+        raise EnvironmentError_(f"{source_name} {reference} is not the image its smoke report tested")
+    driver = "docker info --format '{{.Driver}}'"
+    comparable = run("ssh", source["ssh"], driver).strip() == run("ssh", environment["ssh"], driver).strip()
+    if not comparable:
+        notes.append("image-id-not-comparable")
+        print("[release-env] WARNING: the two hosts use different image stores; the image ID is not comparable, "
+              "the layer list and the labels decide")
+    previous = running_tag(environment)
+    if previous == tag:
+        raise EnvironmentError_(f"{name} already runs {tag}; there is nothing to prepare")
+
+    def same(found):
+        return (found["layers_sha"] == tested["layers_sha"] and (found["id"] == tested["id"] or not comparable)
+                and (found["revision"], found["version"], found["release"]) == (revision, tag, version))
+
+    try:
+        held = run("ssh", environment["ssh"], f"docker image inspect {reference} 2>/dev/null || true").strip()
+        existing = rules.image_identity(held) if held and held != "[]" else None
+    except rules.ReleaseError as error:
+        raise EnvironmentError_(f"{name} {reference} cannot be read: {error}") from None
+    if existing and not same(existing):
+        raise EnvironmentError_(f"{name} already has {reference} as another image; it is not overwritten (discard it first)")
+    # F3: the running release must be finished (or discarded) before the next one is prepared.
+    record_path = f"{root}/{PREPARED_RECORD}"
+    if host_file_state(environment, record_path):
+        waiting = re.search(r"^tag=(\S+)$", run("ssh", environment["ssh"], f"cat {record_path}"), re.M)
+        if waiting and waiting.group(1) == previous:
+            raise EnvironmentError_(f"{name} runs {previous}, which was activated but not finished: verify it and run "
+                                    f"`release-env.py finish {name}` before preparing the next release")
+    print(f"[release-env] {name}: prepare {reference} revision={revision} release={version} (previous {previous})")
+    # The source goes under the running tree's lock into app.next; app/ stays as it is. The old record goes first in
+    # the same lock (F1), so any approval of an earlier preparation is void from here on, even if this one fails.
+    # L1: the running tag is read again under the lock; M3: the marker names this run (tag and process ID), and the
+    # server steps write the record only while the marker is still theirs (single operator; see docs/deployment.md §5).
+    pending = f"{root}/releases/prepared.pending"
+    marker = os.getpid()
+    script = (f"running=$(docker inspect -f '{{{{.Config.Image}}}}' {container(environment)} 2>/dev/null | "
+              f"sed 's|^{IMAGE}:||'); [ -n \"$running\" ] && grep -qx \"tag=$running\" {record_path} 2>/dev/null && exit 3; "
+              f"rm -f {record_path} && printf 'tag=%s pid=%s utc=%s\\n' {tag} {marker} \"$(date -u +%Y-%m-%dT%H:%M:%SZ)\" "
+              f">{pending} && rm -rf {root}/app.next && mkdir {root}/app.next && tar -x -C {root}/app.next")
+    unpack = f"python3 {root}/app/scripts/release-lock.py run --root {root} -- sh -c " + shlex.quote(script)
+    try:
+        pipe(["git", "archive", revision], ["ssh", environment["ssh"], unpack], "source archive into app.next")
+    except PipeError as error:
+        if error.received == 3:
+            raise EnvironmentError_(f"{name} 正在运行的版本已 activate 但尚未 finish：请先 finish（验收后 "
+                                    f"`release-env.py finish {name}`），再 prepare 下一版；没有改动任何东西") from None
+        raise
+    if existing:
+        print(f"[release-env] {name}: {reference} is already loaded and identical; not transferred again")
+    else:
+        try:
+            pipe(["ssh", source["ssh"], f"docker save {reference}"],
+                 ["ssh", environment["ssh"], f"python3 {root}/app.next/scripts/release-lock.py run --root {root} -- docker load"],
+                 "docker save | docker load")
+        except EnvironmentError_ as error:
+            raise EnvironmentError_(f"{error}; a broken transfer may leave layers or the tag on {name}: run "
+                                    f"`release-env.py discard {name} --tag {tag} --revision {revision}`") from None
+    try:
+        loaded = rules.image_identity(run("ssh", environment["ssh"], f"docker image inspect {reference}"))
+    except rules.ReleaseError as error:
+        raise EnvironmentError_(f"{name} loaded image refused: {error}") from None
+    if not same(loaded):
+        raise EnvironmentError_(f"{name} {reference} after loading is not the tested image (ID, layers or labels differ); "
+                                f"run `release-env.py discard {name} --tag {tag} --revision {revision}`")
+    words = ["RELEASE_PHASE=prepare", f"RELEASE_APP_DIR={root}/app.next", f"RELEASE_IMAGE_ID={loaded['id']}",
+             f"RELEASE_IMAGE_LAYERS_SHA={loaded['layers_sha']}", f"RELEASE_PREPARE_PENDING={marker}"]
+    if notes:
+        words.append(f"RELEASE_PREPARE_NOTES={','.join(notes)}")
+    code = run_server_phase(environment, revision, tag, version, words)
+    if code:
+        return code
+    record = read_prepared(environment)
+    if (record["tag"], record["revision"], record["image_id"]) != (tag, revision, loaded["id"]):
+        raise EnvironmentError_("the prepared-release record does not name what was prepared")
+    print(confirmation_card(name, record, previous))
+    print(f"[release-env] {name}: prepared; nothing was stopped. Show the card to the user before activating.")
+    return 0
+
+
+def activate(document, name, args):
+    """Stage 5 (#733): restart into the prepared release, only with the code of the image on the card."""
+    environment = phase_environment(document, name)
+    record = read_prepared(environment)
+    running = running_tag(environment)
+    print(confirmation_card(name, record, running))
+    code = getattr(args, "confirm_image", None)
+    if code is None:
+        print(f"[release-env] {name}: not activated; nothing was changed. After the user approves this card, rerun with "
+              f"--confirm-image {record['code']}")
+        return CONFIRM_EXIT
+    # It guards against approving one preparation and activating another; it is not a proof of authorization.
+    # The server re-checks the full digest under the lock (RELEASE_PREPARED_SHA).
+    if code != record["code"]:
+        raise EnvironmentError_(f"--confirm-image {code} does not match the prepared record {record['code']} "
+                                "(the preparation changed since the card was shown; show the card again)")
+    if running != record["previous_tag"]:
+        raise EnvironmentError_(f"{name} runs {running}, not {record['previous_tag']} as when it was prepared; prepare again")
+    print(f"[release-env] {name}: activate {record['tag']} revision={record['revision']} release={record['release']}")
+    words = ["RELEASE_PHASE=activate", f"RELEASE_APP_DIR={environment['root']}/app.next",
+             f"RELEASE_IMAGE_ID={record['image_id']}", f"RELEASE_IMAGE_LAYERS_SHA={record['image_layers_sha']}",
+             f"RELEASE_PREPARED_SHA={record['record_sha']}"]
+    code = run_server_phase(environment, record["revision"], record["tag"], record["release"], words, keep_snapshots=True)
+    if code:
+        hint = failure_hint(name, record["tag"], failure_stages(environment, record["tag"], record["prepared_at"]),
+                            container_running(environment))
+        print(f"[release-env] {name}: activation failed (exit {code}); see the server output. {hint}", file=sys.stderr)
+        return code
+    code = ensure_agent_account(document, name)
+    print(f"[release-env] {name}: activated {record['tag']}. Verify it (docs/deployment.md §6), then run "
+          f"`release-env.py finish {name}` to remove the full pre-release backup")
+    return code
+
+
+def finish(document, name, args):
+    """After acceptance (#733): remove this release's full backup and the record; a separate, explicit step."""
+    environment = phase_environment(document, name)
+    record = read_prepared(environment)
+    running = running_tag(environment)
+    if running != record["tag"]:
+        raise EnvironmentError_(f"{record['tag']} does not run on {name} (it runs {running}); finish follows a successful activation")
+    print(f"[release-env] {name}: finish {record['tag']}; its full backup is removed, from now on only roll forward")
+    return run_server_phase(environment, record["revision"], record["tag"], None, ["RELEASE_PHASE=finish"])
+
+
+def discard(document, name, args):
+    """Drop a prepared or failed release: evidence first, then app.next, the record and the loaded image (#733)."""
+    environment = phase_environment(document, name)
+    rules = promotion_rules()
+    record = None
+    if host_file_state(environment, f"{environment['root']}/{PREPARED_RECORD}"):
+        record = read_prepared(environment)
+    tag = getattr(args, "tag", None) or (record or {}).get("tag")
+    revision = getattr(args, "revision", None) or (record or {}).get("revision")
+    if record and (tag, revision) != (record["tag"], record["revision"]):
+        print(f"[release-env] {name}: the prepared record of {record['tag']} and its app.next are kept")
+    if not tag or not revision:
+        raise EnvironmentError_(f"{name} has no prepared-release record: name the release with --tag and --revision")
+    try:
+        rules.validate_tag(tag)
+        rules.validate_revision(revision)
+    except rules.ReleaseError as error:
+        raise EnvironmentError_(str(error)) from None
+    if running_tag(environment) == tag:
+        raise EnvironmentError_(f"{name} runs {tag}; a running release is not discarded")
+    manifest = run("ssh", environment["ssh"], f"cat {environment['root']}/releases/manifest.txt")
+    if any(line.split(" ", 1)[0] == tag for line in manifest.splitlines()):
+        raise EnvironmentError_(f"{tag} 已在 {name} 的成功清单里（成功后又被手工回滚）：这个 tag 不能 discard，也不能再次 "
+                                "activate；回 dev-test 出新 tag，再 prepare")
+    words = ["RELEASE_PHASE=discard"]
+    if getattr(args, "i_have_recovered", False):
+        # F2: the maintainer's word that the previous release was recovered by hand; the stage checks are skipped.
+        words.append("RELEASE_DISCARD_RECOVERED=1")
+    print(f"[release-env] {name}: discard {tag} revision={revision}")
+    return run_server_phase(environment, revision, tag, None, words)
+
+
 def main(argv=None):
     os.umask(0o077)
     parser = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
@@ -674,6 +1081,24 @@ def main(argv=None):
                        help=f"release the ephemeral dev-test stack against real upstreams (needs {LIVE_ACK}=1)")
     entry.add_argument("--live-chat", action="store_true",
                        help=f"release the ephemeral dev-test stack with a real chat gateway and fake generation (#416, needs {LIVE_ACK}=1)")
+    entry.add_argument("--build-on-host", action="store_true",
+                       help="transition only (#733): the promoted environment's old build-on-host, one-step release")
+    phase = sub.add_parser("prepare", help="prod stage 4 (#733): load the tested dev-test image, unpack app.next, no restart")
+    phase.add_argument("environment")
+    phase.add_argument("--revision")
+    phase.add_argument("--acceptance-note", type=int)
+    phase.add_argument("--release-version", required=True,
+                       help="the release string dev-test was released with; the tested image must carry it")
+    phase = sub.add_parser("activate", help="prod stage 5 (#733): the confirmation card, or the restart with --confirm-image")
+    phase.add_argument("environment")
+    phase.add_argument("--confirm-image", help="the first 12 hex digits of the prepared local image ID, from the card")
+    sub.add_parser("finish", help="after acceptance: remove the activated release's full backup (#733)").add_argument("environment")
+    phase = sub.add_parser("discard", help="drop a prepared or failed release; evidence is kept (#733)")
+    phase.add_argument("environment")
+    phase.add_argument("--tag")
+    phase.add_argument("--revision")
+    phase.add_argument("--i-have-recovered", action="store_true",
+                       help="the previous release was recovered by hand after a failed activation (#733)")
     smoke_parser = sub.add_parser("smoke")
     smoke_parser.add_argument("environment")
     smoke_parser.add_argument("command", nargs=argparse.REMAINDER)
@@ -706,6 +1131,14 @@ def main(argv=None):
             return 0
         if args.mode == "release":
             return release(document, args.environment, args)
+        if args.mode == "prepare":
+            return prepare(document, args.environment, args)
+        if args.mode == "activate":
+            return activate(document, args.environment, args)
+        if args.mode == "finish":
+            return finish(document, args.environment, args)
+        if args.mode == "discard":
+            return discard(document, args.environment, args)
         command = args.command[1:] if args.command[:1] == ["--"] else args.command
         return smoke(document, args.environment, command)
     except EnvironmentError_ as error:

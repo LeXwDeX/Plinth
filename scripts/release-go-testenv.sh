@@ -28,6 +28,8 @@
 #   RELEASE_KEEP_SOURCE_SNAPSHOTS  成功后只保留最新 N 份 app.prev-*（缺省全保留）
 #   RELEASE_SOURCE_TRANSFER        scp = 先在本地生成源码 tar，scp 到 <根>/releases/ 后解包并删除
 #                                  （缺省经 ssh 管道直接解包）
+#   RELEASE_TAG                    沿用的镜像 tag（#733，prod 的 prepare/activate/finish/discard 用 dev-test
+#                                  测过的 tag，须指向同一 revision）；缺省按 revision 与当前时间生成
 set -euo pipefail
 
 HOST=${RELEASE_HOST:?RELEASE_HOST is required; release with scripts/release-env.py release <environment>}
@@ -61,7 +63,16 @@ esac
 
 git fetch -q origin
 SHA=$(git rev-parse "$REF^{commit}")
+if [ -n "${RELEASE_TAG:-}" ]; then
+  # #733: prod's prepare/activate keep the tag dev-test tested; it must name the same revision.
+  if ! [[ "$RELEASE_TAG" =~ ^[0-9a-f]{7,40}-[0-9]{8}T[0-9]{6}Z$ ]] || [ "${SHA#"${RELEASE_TAG%%-*}"}" = "$SHA" ]; then
+    echo "[release] RELEASE_TAG $RELEASE_TAG does not name revision $SHA" >&2
+    exit 1
+  fi
+  TAG=$RELEASE_TAG
+else
 TAG="$(git rev-parse --short=7 "$SHA")-$(date -u +%Y%m%dT%H%M%SZ)"
+fi
 if [ "$REF" = origin/main ]; then
   echo "[release] main=$SHA tag=$TAG"
 else
@@ -86,11 +97,16 @@ fi
 # 2) 服务器端：构建 → preflight → 备份 → Compose 更新 → 健康 → 镜像保留；失败自动回滚
 # 同步同版 helper，--skip-source-sync 时也不依赖远端旧 app 中是否已有 helper。
 # helper 放在发布根的 tmp/ 下，不写主机 /tmp（主机只允许项目目录内写入）。
+# #733 F4: the copies carry the tag and this process ID, so two runs (a prepare and an activate, or two
+# terminals) never execute each other's helper; the remote shell removes them when the steps end.
 REMOTE_TMP="$REMOTE_ROOT/tmp"
-ssh "$HOST" "mkdir -p $REMOTE_TMP && chmod 0711 $REMOTE_TMP"
-scp -q "$SCRIPT_DIR/release-server-steps.sh" "$HOST:$REMOTE_TMP/art-ai-release-steps.sh"
-scp -q "$SCRIPT_DIR/retain-art-ai-images.py" "$HOST:$REMOTE_TMP/art-ai-retain-images.py"
-ssh "$HOST" "${SERVER_ENV:+$SERVER_ENV }RETENTION_SCRIPT=$REMOTE_TMP/art-ai-retain-images.py bash $REMOTE_TMP/art-ai-release-steps.sh '$TAG' '$SHA' '$REMOTE_ROOT'"
+REMOTE_STEPS="$REMOTE_TMP/art-ai-release-steps.$TAG.$$.sh"
+REMOTE_RETAIN="$REMOTE_TMP/art-ai-retain-images.$TAG.$$.py"
+# L3: copies left by an interrupted run go after a day; only these two prefixes, only in tmp/.
+ssh "$HOST" "mkdir -p $REMOTE_TMP && chmod 0711 $REMOTE_TMP && find $REMOTE_TMP -maxdepth 1 -type f '(' -name 'art-ai-release-steps.*' -o -name 'art-ai-retain-images.*' ')' -mtime +0 -delete"
+scp -q "$SCRIPT_DIR/release-server-steps.sh" "$HOST:$REMOTE_STEPS"
+scp -q "$SCRIPT_DIR/retain-art-ai-images.py" "$HOST:$REMOTE_RETAIN"
+ssh "$HOST" "${SERVER_ENV:+$SERVER_ENV }RETENTION_SCRIPT=$REMOTE_RETAIN bash $REMOTE_STEPS '$TAG' '$SHA' '$REMOTE_ROOT'; status=\$?; rm -f $REMOTE_STEPS $REMOTE_RETAIN; exit \$status"
 
 # 3) 单版本主机：成功后只留最新 N 份源码快照（失败时上面已退出，不清理）。
 if [ -n "$KEEP_SNAPSHOTS" ]; then

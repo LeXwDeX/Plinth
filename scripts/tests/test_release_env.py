@@ -1,6 +1,7 @@
 """Offline tests of the environments file rules in scripts/release-env.py (#334)."""
 import contextlib
 import copy
+import hashlib
 import importlib.util
 import io
 import json
@@ -709,6 +710,7 @@ class PostReleaseSmokeTest(unittest.TestCase):
 
         with mock.patch.object(release_env, "smoke_variables", return_value={"ART_AI_UPSTREAM_SHAPE": "fake",
                                                                             "ADMIN_PASSWORD": "p"}), \
+                mock.patch.object(release_env, "running_image", return_value=None), \
                 mock.patch.object(release_env, "smoke_layer",
                                   side_effect=lambda script, layer, variables: (self.passing(layer), "PASS=3 FAIL=0\n")), \
                 mock.patch.object(release_env, "write_host_file", fake_write), \
@@ -854,6 +856,52 @@ class PostReleaseSmokeTest(unittest.TestCase):
                 self.assertFalse([command for command in commands if "manifest" in command or "smoke-" in command])
                 self.assertFalse([command for command in commands if "host-four" in command])
 
+    def test_the_report_records_the_running_image_when_it_can_be_read(self):
+        # #733: the tested image identity rides in the report as optional fields, same schema version.
+        document = ephemeral_document()
+        written = {}
+        identity = {"image_tag": self.TAG, "image_id": "sha256:" + "1" * 64, "image_layers_sha": "sha256:" + "2" * 64}
+        for found, expected in ((identity, identity), (None, {})):
+            with self.subTest(found=bool(found)), \
+                    mock.patch.object(release_env, "smoke_variables", return_value={"ART_AI_UPSTREAM_SHAPE": "fake"}), \
+                    mock.patch.object(release_env, "running_image", return_value=found), \
+                    mock.patch.object(release_env, "smoke_layer",
+                                      side_effect=lambda script, layer, variables: (self.passing(layer), "PASS=3 FAIL=0\n")), \
+                    mock.patch.object(release_env, "write_host_file",
+                                      lambda env, path, content, directory_mode=None: written.__setitem__(path, content)), \
+                    contextlib.redirect_stdout(io.StringIO()):
+                report, path = release_env.smoke_report(document, "dev-test", self.SHA)
+            stored = json.loads(written[path])
+            self.assertEqual(stored["version"], 1)
+            self.assertEqual({key: stored[key] for key in identity if key in stored}, expected)
+
+    def test_the_running_image_is_read_from_the_container_and_its_image(self):
+        environment = ephemeral_document()["environments"]["dev-test"]
+        image_id = "sha256:" + "1" * 64
+        layers = ["sha256:" + "2" * 64]
+        inspect = json.dumps([{"Id": image_id, "RootFS": {"Layers": layers}, "Config": {"Labels": {}}}])
+        answers = {"inspect": f"{image_id} art-ai-go-production:{self.TAG}\n", "image": inspect}
+        commands = []
+
+        def fake_run(*args, input=None, timeout=120):
+            commands.append(args[-1])
+            return answers["image" if "docker image inspect" in args[-1] else "inspect"]
+
+        with mock.patch.object(release_env, "run", fake_run):
+            found = release_env.running_image(environment)
+        rules = release_env.promotion_rules()
+        self.assertEqual(found, {"image_tag": self.TAG, "image_id": image_id, "image_layers_sha": rules.layers_digest(layers)})
+        self.assertIn(f"docker image inspect {image_id}", commands[-1])
+        answers["inspect"] = "sha256:short something-else\n"
+        with mock.patch.object(release_env, "run", fake_run), contextlib.redirect_stderr(io.StringIO()):
+            self.assertIsNone(release_env.running_image(environment))
+
+    def test_a_promotion_returns_the_tested_tag_and_the_smoke_report(self):
+        promotion, _, _ = self.run_promotion(self.GOOD_SMOKE)
+        self.assertEqual((promotion.revision, promotion.tag, promotion.smoke), (self.SHA, self.TAG, self.GOOD_SMOKE))
+        promotion, _, _ = self.run_promotion(None, present=False)
+        self.assertEqual((promotion.tag, promotion.smoke), (self.TAG, None))
+
     def run_promotion(self, smoke_report, present=True, note=None, receipt="default", commands=None,
                       with_calls=False):
         """Drive promotion_revision with the source side stubbed; return (revision, commands, output)."""
@@ -894,6 +942,172 @@ class PostReleaseSmokeTest(unittest.TestCase):
         if with_calls:
             return revision, commands, output.getvalue(), calls
         return revision, commands, output.getvalue()
+
+
+class ProdPhaseTest(unittest.TestCase):
+    """#733: prod is prepared (no build) and activated after a confirmation; the old entry needs a switch."""
+
+    def document(self):
+        document = copy.deepcopy(BASE)
+        document["acceptance"] = {"forge_repo": "owner/project", "issue": 63,
+                                  "forge_url": "https://forge.example.invalid/owner/project"}
+        document["environments"]["prod"] = dict(PostReleaseSmokeTest.PROMOTED)
+        return load(document)
+
+    def write(self, directory, document):
+        path = Path(directory) / "environments.json"
+        path.write_text(json.dumps(document))
+        return str(path)
+
+    def test_main_parses_prepare_and_discard(self):
+        with tempfile.TemporaryDirectory() as directory:
+            path = self.write(directory, self.document())
+            with mock.patch.object(release_env, "prepare", return_value=0) as prepare:
+                self.assertEqual(release_env.main(["--file", path, "prepare", "prod", "--release-version", "v1.9.7",
+                                                   "--acceptance-note", "5", "--revision", "a" * 40]), 0)
+            args = prepare.call_args.args[2]
+            self.assertEqual((args.release_version, args.acceptance_note, args.revision), ("v1.9.7", 5, "a" * 40))
+            with mock.patch.object(release_env, "discard", return_value=0) as discard:
+                self.assertEqual(release_env.main(["--file", path, "discard", "prod", "--tag", "aaaaaaa-20261019T010000Z",
+                                                   "--revision", "a" * 40]), 0)
+            self.assertEqual(discard.call_args.args[2].tag, "aaaaaaa-20261019T010000Z")
+            with contextlib.redirect_stderr(io.StringIO()):
+                with self.assertRaises(SystemExit):
+                    release_env.main(["--file", path, "prepare", "prod", "--acceptance-note", "5"])
+
+    def test_the_phases_are_only_for_a_promoted_environment(self):
+        document = self.document()
+        args = release_env.argparse.Namespace(revision=None, acceptance_note=5, release_version="v1.9.7")
+        with mock.patch.object(release_env, "run", side_effect=AssertionError("no host call")):
+            for name in ("alone", "dev-test"):
+                with self.subTest(name=name):
+                    with self.assertRaisesRegex(release_env.EnvironmentError_, "promote_from"):
+                        release_env.prepare(document, name, args)
+
+    def test_the_old_prod_entry_needs_build_on_host(self):
+        document = self.document()
+        args = release_env.argparse.Namespace(revision=None, acceptance_note=5, release_version=None,
+                                              live_upstream=False, live_chat=False, build_on_host=False)
+        with mock.patch.object(release_env, "run", side_effect=AssertionError("no host call")), \
+                mock.patch.object(release_env, "promotion_revision", side_effect=AssertionError("no promotion")):
+            with self.assertRaisesRegex(release_env.EnvironmentError_, "--build-on-host"):
+                release_env.release(document, "prod", args)
+        # The dev-test entry does not know the switch and does not need it.
+        args = release_env.argparse.Namespace(revision=None, acceptance_note=None, release_version="v1.9.7",
+                                              live_upstream=False, live_chat=False, build_on_host=False)
+
+        class Done:
+            returncode = 1
+
+        with mock.patch.object(release_env.subprocess, "run", return_value=Done()), \
+                contextlib.redirect_stdout(io.StringIO()):
+            self.assertEqual(release_env.release(document, "alone", args), 1)
+
+    RECORD = ("tag=aaaaaaa-20261019T010000Z\nrevision=" + "a" * 40 + "\nrelease=v1.9.7\nimage_id=sha256:" + "1" * 64
+              + "\nimage_layers_sha=sha256:" + "2" * 64 + "\nprevious_tag=bbbbbbb-20261001T000000Z\nmanifest_lines=2\n"
+              "manifest_last=bbbbbbb-20261001T000000Z " + "b" * 40 + " 2026-10-01T00:00:00Z\nlog_owner=match\n"
+              "app_tree_sha=sha256:" + "6" * 64 + "\nruntime_env_sha=sha256:" + "7" * 64 + "\nextra_compose_sha=none\n"
+              "legacy_missing=0\nnotes=\nprepared_at=2026-11-28T00:00:00Z\n")
+    # F1: the confirmation code is the start of the record digest, not of the image ID.
+    RECORD_SHA = "sha256:" + hashlib.sha256(RECORD.encode()).hexdigest()
+    CODE = RECORD_SHA[7:19]
+
+    def host(self, running):
+        def fake_run(*args, input=None, timeout=120):
+            command = args[-1]
+            if command.endswith("prepared.env"):
+                return self.RECORD
+            if "{{.Config.Image}}" in command:
+                return f"art-ai-go-production:{running}\n"
+            raise AssertionError(f"unexpected host command {command}")
+        return fake_run
+
+    def test_main_parses_activate_and_finish(self):
+        with tempfile.TemporaryDirectory() as directory:
+            path = self.write(directory, self.document())
+            with mock.patch.object(release_env, "activate", return_value=2) as activate:
+                self.assertEqual(release_env.main(["--file", path, "activate", "prod"]), 2)
+            self.assertIsNone(activate.call_args.args[2].confirm_image)
+            with mock.patch.object(release_env, "activate", return_value=0) as activate:
+                release_env.main(["--file", path, "activate", "prod", "--confirm-image", "111111111111"])
+            self.assertEqual(activate.call_args.args[2].confirm_image, "111111111111")
+            with mock.patch.object(release_env, "finish", return_value=0) as finish:
+                self.assertEqual(release_env.main(["--file", path, "finish", "prod"]), 0)
+            finish.assert_called_once()
+
+    def test_activate_without_confirmation_prints_the_card_and_exits_2(self):
+        args = release_env.argparse.Namespace(confirm_image=None)
+        output = io.StringIO()
+        with mock.patch.object(release_env, "run", self.host("bbbbbbb-20261001T000000Z")), \
+                mock.patch.object(release_env.subprocess, "run", side_effect=AssertionError("no release")), \
+                contextlib.redirect_stdout(output):
+            self.assertEqual(release_env.activate(self.document(), "prod", args), release_env.CONFIRM_EXIT)
+        self.assertEqual(release_env.CONFIRM_EXIT, 2)
+        self.assertIn(f"--confirm-image {self.CODE}", output.getvalue())
+        self.assertEqual(release_env.confirmation_code(self.RECORD), self.CODE)
+        self.assertIn("本地 image ID sha256:" + "1" * 64, output.getvalue())
+
+    def test_activate_refuses_another_code_or_a_changed_running_release(self):
+        for code, running, message in (("999999999999", "bbbbbbb-20261001T000000Z", "confirm"),
+                                       ("111111111111", "bbbbbbb-20261001T000000Z", "confirm"),
+                                       (self.CODE, "ccccccc-20261101T000000Z", "runs")):
+            with self.subTest(code=code, running=running):
+                args = release_env.argparse.Namespace(confirm_image=code)
+                with mock.patch.object(release_env, "run", self.host(running)), \
+                        mock.patch.object(release_env.subprocess, "run", side_effect=AssertionError("no release")), \
+                        contextlib.redirect_stdout(io.StringIO()):
+                    with self.assertRaisesRegex(release_env.EnvironmentError_, message):
+                        release_env.activate(self.document(), "prod", args)
+
+    def test_activate_runs_the_activate_phase_with_the_tested_tag(self):
+        seen = {}
+
+        class Done:
+            returncode = 0
+
+        def fake_release(command, env):
+            seen.update(command=command, env=env)
+            return Done()
+
+        args = release_env.argparse.Namespace(confirm_image=self.CODE)
+        with mock.patch.object(release_env, "run", self.host("bbbbbbb-20261001T000000Z")), \
+                mock.patch.object(release_env.subprocess, "run", fake_release), \
+                mock.patch.object(release_env, "ensure_agent_account", return_value=0), \
+                contextlib.redirect_stdout(io.StringIO()):
+            self.assertEqual(release_env.activate(self.document(), "prod", args), 0)
+        words = seen["env"]["RELEASE_SERVER_ENV"].split()
+        self.assertEqual(seen["command"][-1], "--skip-source-sync")
+        self.assertEqual(seen["env"]["RELEASE_TAG"], "aaaaaaa-20261019T010000Z")
+        self.assertEqual(seen["env"]["RELEASE_REF"], "a" * 40)
+        for word in ("RELEASE_PHASE=activate", "RELEASE_APP_DIR=/srv/prod/app.next", "RELEASE_VERSION=v1.9.7",
+                     "RELEASE_IMAGE_ID=sha256:" + "1" * 64, "RELEASE_PREPARED_SHA=" + self.RECORD_SHA):
+            self.assertIn(word, words)
+
+    def test_build_on_host_is_refused_while_a_release_is_prepared(self):
+        # F4: the old one-step entry must not run over a waiting preparation.
+        args = release_env.argparse.Namespace(revision=None, acceptance_note=5, release_version=None,
+                                              live_upstream=False, live_chat=False, build_on_host=True)
+        promotion = release_env.Promotion("a" * 40, "aaaaaaa-20261019T010000Z", None)
+        with mock.patch.object(release_env, "host_file_state", return_value=True) as state, \
+                mock.patch.object(release_env, "promotion_revision", return_value=promotion), \
+                mock.patch.object(release_env.subprocess, "run", side_effect=AssertionError("no release")):
+            with self.assertRaisesRegex(release_env.EnvironmentError_, "prepared"):
+                release_env.release(self.document(), "prod", args)
+        self.assertTrue(state.call_args.args[1].endswith("/releases/prepared.env"))
+
+    def test_finish_refuses_a_release_that_does_not_run(self):
+        with mock.patch.object(release_env, "run", self.host("bbbbbbb-20261001T000000Z")), \
+                mock.patch.object(release_env.subprocess, "run", side_effect=AssertionError("no release")):
+            with self.assertRaisesRegex(release_env.EnvironmentError_, "does not run"):
+                release_env.finish(self.document(), "prod", release_env.argparse.Namespace())
+
+    def test_main_accepts_build_on_host_for_release(self):
+        with tempfile.TemporaryDirectory() as directory:
+            path = self.write(directory, self.document())
+            with mock.patch.object(release_env, "release", return_value=0) as release:
+                self.assertEqual(release_env.main(["--file", path, "release", "prod", "--build-on-host",
+                                                   "--acceptance-note", "5"]), 0)
+        self.assertIs(release.call_args.args[2].build_on_host, True)
 
 
 if __name__ == "__main__":

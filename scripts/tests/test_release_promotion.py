@@ -211,5 +211,92 @@ class MachineSmokeReportTests(unittest.TestCase):
                     promotion.acceptance_from_note(note(report), SHA, FORGE)
 
 
+IMAGE_ID = "sha256:" + "1" * 64
+LAYERS = ["sha256:" + "2" * 64, "sha256:" + "3" * 64]
+
+
+def inspect_output(**changes):
+    row = {"Id": IMAGE_ID, "RootFS": {"Type": "layers", "Layers": list(LAYERS)},
+           "Config": {"Labels": {"org.opencontainers.image.revision": SHA,
+                                 "org.opencontainers.image.version": TAG,
+                                 promotion.RELEASE_LABEL: "v1.9.7"}}}
+    row.update(changes)
+    return json.dumps([row])
+
+
+def record(**changes):
+    values = {"tag": TAG, "revision": SHA, "release": "v1.9.7", "image_id": IMAGE_ID,
+              "image_layers_sha": promotion.layers_digest(LAYERS), "previous_tag": "bbbbbbb-20261001T000000Z",
+              "manifest_lines": "3", "manifest_last": "bbbbbbb-20261001T000000Z " + "b" * 40 + " 2026-10-01T00:00:00Z",
+              "app_tree_sha": "sha256:" + "6" * 64, "runtime_env_sha": "sha256:" + "7" * 64, "extra_compose_sha": "none",
+              "log_owner": "match", "legacy_missing": "0", "notes": "", "prepared_at": "2026-11-28T00:00:00Z"}
+    values.update(changes)
+    return "".join(f"{key}={value}\n" for key, value in values.items() if value is not None)
+
+
+class ImageIdentityTests(unittest.TestCase):
+    """#733: the tested image is identified by its local ID, its layer list and its labels."""
+
+    def test_the_layer_digest_is_sha256_over_newline_terminated_layers(self):
+        import hashlib
+        expected = "sha256:" + hashlib.sha256(("\n".join(LAYERS) + "\n").encode()).hexdigest()
+        self.assertEqual(promotion.layers_digest(LAYERS), expected)
+
+    def test_an_inspect_result_gives_id_layers_and_labels(self):
+        identity = promotion.image_identity(inspect_output())
+        self.assertEqual((identity["id"], identity["layers"], identity["revision"], identity["version"],
+                          identity["release"]), (IMAGE_ID, LAYERS, SHA, TAG, "v1.9.7"))
+        self.assertEqual(identity["layers_sha"], promotion.layers_digest(LAYERS))
+
+    def test_a_broken_or_ambiguous_inspect_result_is_refused(self):
+        for text in ("", "[]", json.dumps([{}, {}]), inspect_output(Id="sha256:short"),
+                     inspect_output(RootFS={"Layers": []}), inspect_output(RootFS={"Layers": ["x"]})):
+            with self.subTest(text=text[:40]):
+                with self.assertRaises(promotion.ReleaseError):
+                    promotion.image_identity(text)
+
+    def test_the_smoke_report_image_fields_are_optional_but_strict(self):
+        self.assertIsNone(promotion.smoke_image_identity(smoke_report()))
+        fields = {"image_tag": TAG, "image_id": IMAGE_ID, "image_layers_sha": promotion.layers_digest(LAYERS)}
+        self.assertEqual(promotion.smoke_image_identity({**smoke_report(), **fields}), fields)
+        for broken in ({"image_tag": TAG}, {**fields, "image_id": "abc"}, {**fields, "image_tag": "latest"}):
+            with self.subTest(broken=broken):
+                with self.assertRaises(promotion.ReleaseError):
+                    promotion.smoke_image_identity({**smoke_report(), **broken})
+
+    def test_the_smoke_checks_ignore_the_image_fields(self):
+        fields = {"image_tag": TAG, "image_id": IMAGE_ID, "image_layers_sha": promotion.layers_digest(LAYERS)}
+        text = json.dumps({**smoke_report(), **fields})
+        self.assertEqual(sorted(promotion.smoke_checks_from_report(text, SHA)), ["L0", "L1", "L1_agent"])
+
+
+class PreparedRecordTests(unittest.TestCase):
+    """#733: the prepared-release record is validated before any value reaches a command."""
+
+    def test_a_complete_record_is_read(self):
+        values = promotion.prepared_record(record(notes="smoke-report-without-image-id,log-owner-mismatch"))
+        self.assertEqual((values["tag"], values["image_id"], values["previous_tag"]),
+                         (TAG, IMAGE_ID, "bbbbbbb-20261001T000000Z"))
+        self.assertEqual(values["notes"], ["smoke-report-without-image-id", "log-owner-mismatch"])
+        # F1: the record binds the prepared source tree and the configuration too.
+        self.assertEqual((values["app_tree_sha"], values["extra_compose_sha"]), ("sha256:" + "6" * 64, "none"))
+        self.assertEqual(promotion.prepared_record(record(extra_compose_sha="sha256:" + "8" * 64))["extra_compose_sha"],
+                         "sha256:" + "8" * 64)
+
+    def test_injected_or_missing_values_are_refused(self):
+        for changes in ({"tag": "aaaaaaa-20261019T010000Z;rm"}, {"revision": "a" * 39}, {"image_id": "sha256:$(x)"},
+                        {"image_layers_sha": None}, {"previous_tag": "previous"}, {"release": "v1 9"},
+                        {"manifest_lines": "0"}, {"manifest_last": "x y z"}, {"log_owner": "maybe"},
+                        {"notes": "Bad Note"}, {"revision": "b" * 40}, {"app_tree_sha": None},
+                        {"app_tree_sha": "sha256:x"}, {"runtime_env_sha": "none"}, {"extra_compose_sha": "sha256:$(x)"}):
+            with self.subTest(changes=changes):
+                with self.assertRaises(promotion.ReleaseError):
+                    promotion.prepared_record(record(**changes))
+        with self.assertRaises(promotion.ReleaseError):
+            promotion.prepared_record(record() + "extra=1\n")
+        with self.assertRaises(promotion.ReleaseError):
+            promotion.prepared_record(record() + "tag=" + TAG + "\n")
+
+
 if __name__ == "__main__":
     unittest.main()

@@ -769,6 +769,109 @@ class RetentionTests(unittest.TestCase):
         self.assertFalse(old_path.exists())
         self.assertEqual(self.live.read_text(), "live bytes\n")
 
+    def run_single(self, tag, mode, apply=True):
+        with patch.object(retention, "docker", self.docker):
+            return retention.run_single(str(self.root), self.project, tag, mode, apply=apply)
+
+    def test_discard_tag_removes_only_that_finished_failed_snapshot(self):
+        # #733: a failed activation of a fixed tag blocks its retry until discard removes its snapshot.
+        old, _, old_path = self.release(0, kind="full")
+        current, _, current_path = self.release(1, kind="full")
+        failed, _, failed_path = self.release(2, kind="full", report=True, manifest=False)
+        dry = self.run_single(failed, "discard", apply=False)
+        self.assertEqual([item["name"] for item in dry["would_delete"]], [f"release-{failed}"])
+        self.assertTrue(failed_path.exists())
+        result = self.run_single(failed, "discard")
+        self.assertEqual([item["name"] for item in result["deleted"]], [f"release-{failed}"])
+        self.assertFalse(failed_path.exists())
+        self.assertTrue(old_path.exists() and current_path.exists())
+        self.assertEqual(self.live.read_text(), "live bytes\n")
+
+    def test_discard_tag_refuses_the_running_a_successful_or_an_unfinished_snapshot(self):
+        old, _, _ = self.release(0, kind="full")
+        current, _, _ = self.release(1, kind="full")
+        unfinished, _, _ = self.release(2, kind="full", manifest=False)
+        for tag, message in ((current, "running release"), (old, "successful release"),
+                             (unfinished, "not finalized"), ("abcdef0-20261023T130000Z", "missing")):
+            with self.subTest(tag=tag):
+                before = self.state()
+                with self.assertRaisesRegex(retention.RetentionError, message):
+                    self.run_single(tag, "discard")
+                self.assert_unchanged(before)
+
+    def test_discard_tag_refuses_a_snapshot_whose_rollback_did_not_end_healthy(self):
+        # F2: after these stages, an interrupted run or a half-done restore the snapshot may be the only data copy.
+        self.release(0, kind="full")
+        self.release(1, kind="full")
+        failed, sha, failed_path = self.release(2, kind="full", manifest=False)
+        for stage in ("backup-restore-failed", "rollback-start-failed", "rollback-also-unhealthy", "candidate-stop-failed"):
+            with self.subTest(stage=stage):
+                for report in self.reports.glob(f"{failed}-*.txt"):
+                    report.unlink()
+                (self.reports / f"{failed}-{stage}.txt").write_text(f"tag={failed} sha={sha} stage={stage}\n")
+                before = self.state()
+                with self.assertRaisesRegex(retention.RetentionError, stage):
+                    self.run_single(failed, "discard")
+                self.assert_unchanged(before)
+        for report in self.reports.glob(f"{failed}-*.txt"):
+            report.unlink()
+        with self.assertRaisesRegex(retention.RetentionError, "no failure report"):
+            self.run_single(failed, "discard")
+        with patch.object(retention, "docker", self.docker):
+            result = retention.run_single(str(self.root), self.project, failed, "discard", apply=True, recovered=True)
+        self.assertEqual([item["name"] for item in result["deleted"]], [f"release-{failed}"])
+        self.assertFalse(failed_path.exists())
+
+    def test_discard_tag_refuses_a_half_done_restore(self):
+        self.release(0, kind="full")
+        self.release(1, kind="full")
+        failed, _, failed_path = self.release(2, kind="full", report=True, manifest=False, restore=True)
+        before = self.state()
+        with self.assertRaisesRegex(retention.RetentionError, "restore"):
+            self.run_single(failed, "discard")
+        self.assert_unchanged(before)
+        with patch.object(retention, "docker", self.docker), contextlib.redirect_stdout(io.StringIO()):
+            self.assertEqual(retention.main(["--root", str(self.root), "--project", PROJECT, "--discard-tag", failed,
+                                             "--i-have-recovered", "--apply"]), 0)
+        self.assertFalse(failed_path.exists())
+
+    def test_finish_tag_removes_the_running_release_backup_after_acceptance(self):
+        # #733: after acceptance the full pre-release snapshot goes; from then on prod only rolls forward.
+        old, _, old_path = self.release(0, kind="full")
+        current, _, current_path = self.release(1, kind="full")
+        result = self.run_single(current, "finish")
+        self.assertEqual([item["name"] for item in result["deleted"]], [f"release-{current}"])
+        self.assertFalse(current_path.exists())
+        self.assertTrue(old_path.exists())
+        self.assertEqual(self.live.read_text(), "live bytes\n")
+
+    def test_finish_tag_refuses_another_release_or_an_incomplete_backup(self):
+        old, _, _ = self.release(0, kind="full")
+        current, _, current_path = self.release(1, kind="full")
+        for tag, message in ((old, "only the running release"), ("abcdef0-20261023T130000Z", "only the running release")):
+            with self.subTest(tag=tag):
+                before = self.state()
+                with self.assertRaisesRegex(retention.RetentionError, message):
+                    self.run_single(tag, "finish")
+                self.assert_unchanged(before)
+        (current_path / "web-data.tar").unlink()
+        with self.assertRaisesRegex(retention.RetentionError, "missing its archives"):
+            self.run_single(current, "finish")
+        self.assertTrue(current_path.exists())
+
+    def test_cli_names_exactly_one_of_keep_or_a_single_tag(self):
+        failed, _, failed_path = self.release(0, kind="full", report=True, manifest=False)
+        current, _, _ = self.release(1, kind="full")
+        with contextlib.redirect_stderr(io.StringIO()):
+            for argv in (["--keep", "1", "--discard-tag", failed], []):
+                with self.subTest(argv=argv):
+                    with self.assertRaises(SystemExit):
+                        retention.main(["--root", str(self.root), "--project", PROJECT, *argv, "--apply"])
+        with patch.object(retention, "docker", self.docker), contextlib.redirect_stdout(io.StringIO()):
+            self.assertEqual(retention.main(["--root", str(self.root), "--project", PROJECT,
+                                             "--discard-tag", failed, "--apply"]), 0)
+        self.assertFalse(failed_path.exists())
+
     def test_cli_rejects_apply_with_dry_run(self):
         with contextlib.redirect_stderr(io.StringIO()):
             with self.assertRaises(SystemExit):
