@@ -15,10 +15,14 @@ tools: Read, Grep, Glob, Bash
 
 ```sh
 # 晋级前：AGENTS.md 五阶段里阶段 3 收尾、进入阶段 4（晋级 prod）之前
-python3 scripts/release-gate.py --base <上一个 tag> --head <候选完整 SHA> --phase promote --json
+python3 scripts/release-gate.py --base <上一个 tag> --head <候选完整 SHA> --phase promote --json \
+  --smoke-report <dev-test 冒烟报告文件>
 # 打 tag 前：阶段 5 打 tag、发 GitHub Release 之前
-python3 scripts/release-gate.py --base <上一个 tag> --head <候选完整 SHA> --phase tag --json
+python3 scripts/release-gate.py --base <上一个 tag> --head <候选完整 SHA> --phase tag --json \
+  --smoke-report <dev-test 冒烟报告文件> --prod-key-report <prod provider-keys 报告文件>
 ```
+
+密钥一致性（⑤，#743）：两份报告由主会话事先用只读的 `release-env.py report <环境> --revision <候选> --kind smoke|provider-keys` 取到工作树外的文件，调用时把路径交给你；你只把这些路径传给 `--smoke-report`、`--prod-key-report`，自己不对任何环境运行命令、不登录主机去取，也不用别的证据代替。调用方没给文件时照样运行，脚本会判 `FAIL`（缺少报告），照实转述。脚本按报告的 `provider_keys` 判断：没给文件、旧报告缺字段、冒烟报告缺 `checks.L0/L1/L1_agent`、tag 阶段 prod 报告的 `phase` 不是 `activate`（或 `--build-on-host` 发布的 `release`）、skip 或 fail 都是 `FAIL`；`not_enabled` 里列出的未启用连接照实写进你的输出，供审阅。
 
 `--phase` 按调用方说的阶段给；调用方没说时按 `tag`（全部要求）运行并在输出里注明，不要自己挑宽松的一个；输出里的 `phase` 应与之一致。脚本读 git，判断 ①（回归覆盖）和 ②（fake 检查）中脚本可得的部分；单元行以 `CI` 为证据时它还会用只读的 `gh api` 读该 revision 的 `host-ci/gates` 状态（`gh` 不可用时这些行判不通过，照实转述）。脚本 `FAIL` 时门禁就是 `FAIL`，逐条转述它的 `reasons`；不得用你自己的判断推翻脚本的 `FAIL`。退出码 2 是用法错误（ref 不存在、base 不是 head 的祖先），如实报告，不改参数重试成另一个范围。
 
@@ -38,7 +42,7 @@ python3 scripts/release-gate.py --base <上一个 tag> --head <候选完整 SHA>
 
 ## 输出格式
 
-1. 逐项列出，每项一行 `PASS` 或 `FAIL` 加原因：脚本 ①、脚本 ①b（发布覆盖清单，按覆盖面各一行）、脚本 ②、证据链接、真实补漏的证据形态、fake 回灌已合并、冒烟报告、#2 验收证据、晋级前回归、晋级后回归（仅「打 tag 前」）、豁免。
+1. 逐项列出，每项一行 `PASS` 或 `FAIL` 加原因：脚本 ①、脚本 ①b（发布覆盖清单，按覆盖面各一行）、脚本 ②、脚本 ⑤ 密钥一致性、证据链接、真实补漏的证据形态、fake 回灌已合并、冒烟报告、#2 验收证据、晋级前回归、晋级后回归（仅「打 tag 前」）、豁免。
 2. 一段结论：最终 `PASS` 或 `FAIL`；`FAIL` 时列出要补的具体事项。任一项 `FAIL` 结论就是 `FAIL`，没有「基本通过」「有条件通过」。
 3. 仅当结论为 `PASS` 时，输出一个回执 JSON 块（`rules_version` 是候选 revision 中 `docs/release-gate.md`「变更记录」表的行数，`changed_issues` 取脚本输出的 `changed_issues`，`checked_at` 为 UTC 日期）：
 

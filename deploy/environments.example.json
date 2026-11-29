@@ -15,6 +15,7 @@
       "protect_projects": ["<candidate-compose-project>"],
       "protected_paths": ["<legacy-root>"],
       "data": "ephemeral",
+      "provider_keys": {"align_to_chat": false},
       "host_ci": {
         "dir": "<host-ci-directory-outside-every-release-root>"
       },
@@ -37,6 +38,7 @@
       "protected_paths": [],
       "promote_from": "dev-test",
       "backup": {"scope": "full", "keep": 1},
+      "provider_keys": {"align_to_chat": false},
       "extra_compose_file": "<prod-release-root>/production/compose.network.yml",
       "source_transfer": "scp",
       "build": {

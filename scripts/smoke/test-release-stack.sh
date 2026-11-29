@@ -40,6 +40,8 @@ host=$1; shift
 command=$*
 printf 'ssh %s %s\n' "$host" "$command" >>"$MOCK_TRACE"
 case "$command" in
+  # #743: the provider key check piped in after the post-release smoke; a pass on the mock host.
+  'bash -s -- --mode '*) cat >/dev/null; printf 'PROVIDER-KEYS status=pass\nPROVIDER-KEYS-EXIT=0\n' ;;
   # No machine smoke report (#411) on the mock host: promotions fall back to the acceptance note.
   'test -f '*) exit 1 ;;
   *'tar -x -C '*' -f '*) ;;
@@ -169,8 +171,16 @@ export MOCK_MANIFEST="$TAG2 $SECOND 2026-10-19T00:00:00Z"
 DESCRIBED=$(git -C "$WORK/repo" describe --tags --always "origin/main^{commit}")
 sed "s#^ssh \\([^ ]*\\) RETENTION_SCRIPT=#ssh \\1 RELEASE_COMPOSE_PROJECT=dev_project RELEASE_PROTECT_PROJECTS=candidate_project,other_project RELEASE_BACKUP_SCOPE=database RELEASE_BACKUP_KEEP=2 ART_AI_PROTECTED_PATHS=$DEFAULT_ROOT:/srv/legacy-app RELEASE_VERSION=$DESCRIBED RETENTION_SCRIPT=#" \
   "$WORK/expected-default" >"$WORK/expected-dev-test"
-# The Agent account check after a release (#215) reads production/agent-test.env; compare the release itself.
-diff -u "$WORK/expected-dev-test" <(grep -v " python3 - .*/production/agent-test.env " "$MOCK_TRACE" | sed -E 's/(Z)\.[0-9]+\.(sh|py)/\1.PID.\2/g') || fail "dev-test via release-env.py differs from the plain entry"
+# The Agent account check after a release (#215) reads production/agent-test.env, and the read-only key check
+# (#743) runs after every release shape and writes its report; compare the release itself.
+KEY_CHECK=' docker inspect -f .*image\.revision.*|bash -s -- --mode check |cat > [^ ]*/production/reports/provider-keys-'
+diff -u "$WORK/expected-dev-test" <(grep -v " python3 - .*/production/agent-test.env " "$MOCK_TRACE" | grep -Ev "$KEY_CHECK" |
+  sed -E 's/(Z)\.[0-9]+\.(sh|py)/\1.PID.\2/g') || fail "dev-test via release-env.py differs from the plain entry"
+steps_line=$(grep -n ' RETENTION_SCRIPT=' "$MOCK_TRACE" | tail -1 | cut -d: -f1 || true)
+keys_line=$(grep -n 'bash -s -- --mode check ' "$MOCK_TRACE" | tail -1 | cut -d: -f1 || true)
+[ -n "$steps_line" ] && [ -n "$keys_line" ] && [ "$keys_line" -gt "$steps_line" ] &&
+  grep -q 'cat > [^ ]*/production/reports/provider-keys-[0-9a-f]*\.json' "$MOCK_TRACE" ||
+  fail "a live dev-test release did not run the key check after the server steps and write its report"
 if (cd "$WORK/repo" && python3 "$SCRIPTS/release-env.py" release dev-test --revision "$FIRST") >/dev/null 2>&1; then
   fail "dev-test accepted a pinned revision"
 fi
@@ -202,7 +212,11 @@ scp -q $SCRIPTS/release-server-steps.sh root@prod.example.invalid:/srv/prod/tmp/
 scp -q $SCRIPTS/retain-art-ai-images.py root@prod.example.invalid:/srv/prod/tmp/art-ai-retain-images.$SHORT-20261020T010203Z.PID.py
 ssh root@prod.example.invalid RELEASE_COMPOSE_PROJECT=prod-project RELEASE_SINGLE_STACK=1 RELEASE_IMAGE_KEEP=1 RELEASE_ALLOW_BOOTSTRAP=1 GO_WEB_BIND_IP=10.0.0.9 GO_WEB_HOST_PORT=13333 GO_PROD_DB_DIR=/srv/prod/production/data GO_LEGACY_INPUT_ASSETS_DIR=/srv/prod/production/legacy-assets RELEASE_EXTRA_COMPOSE_FILE=/srv/prod/production/compose.network.yml RELEASE_BUILD_NETWORK=host RELEASE_GOPROXY=https://proxy.example.invalid/go/ RELEASE_BUILD_ADD_HOSTS=npm.example.invalid:10.0.0.5,proxy.example.invalid:10.0.0.6 ART_AI_PROTECTED_PATHS=/srv/prod RELEASE_VERSION=$PROMOTED_VERSION RETENTION_SCRIPT=/srv/prod/tmp/art-ai-retain-images.$SHORT-20261020T010203Z.PID.py bash /srv/prod/tmp/art-ai-release-steps.$SHORT-20261020T010203Z.PID.sh '$SHORT-20261020T010203Z' '$SECOND' '/srv/prod'; status=\$?; rm -f /srv/prod/tmp/art-ai-release-steps.$SHORT-20261020T010203Z.PID.sh /srv/prod/tmp/art-ai-retain-images.$SHORT-20261020T010203Z.PID.py; exit \$status
 ssh root@prod.example.invalid cd /srv/prod && ls -1d app.prev-[0-9]*T[0-9]*Z 2>/dev/null | sort | head -n -1 | xargs -r rm -rf --
+ssh root@prod.example.invalid docker inspect -f '{{index .Config.Labels "org.opencontainers.image.revision"}}' prod-project-art-ai-go-1
+ssh root@prod.example.invalid bash -s -- --mode check /srv/prod 2>&1; echo PROVIDER-KEYS-EXIT=\$?
+ssh root@prod.example.invalid mkdir -p /srv/prod/production/reports && cat > /srv/prod/production/reports/provider-keys-$SECOND.json && chmod 600 /srv/prod/production/reports/provider-keys-$SECOND.json
 EOF
+# #743 B: the one-step --build-on-host path also checks the keys after the release and writes its report.
 # #733 F4: the prepared-record probe follows the promotion checks; the remote helper names carry the tag and the process ID.
 diff -u "$WORK/expected" <(grep -v " python3 - .*/production/agent-test.env " "$MOCK_TRACE" | sed -E 's/(Z)\.[0-9]+\.(sh|py)/\1.PID.\2/g') ||
   fail "prod release commands differ"
@@ -461,7 +475,7 @@ run_locked_steps() { # $1=root, rest=env assignments; runs under the inherited r
 export S_TRACE="$WORK/server-trace" S_STATE="$WORK/server-state"
 STABLE=(RELEASE_COMPOSE_PROJECT=prod-project RELEASE_SINGLE_STACK=1 RELEASE_IMAGE_KEEP=1 RELEASE_ALLOW_BOOTSTRAP=1)
 SHARED=(RELEASE_COMPOSE_PROJECT=dev_project RELEASE_PROTECT_PROJECTS=candidate_project,other_project)
-mode_of() { stat -f '%Lp' "$1" 2>/dev/null || stat -c '%a' "$1"; }
+mode_of() { if stat -c '%a' "$1" >/dev/null 2>&1; then stat -c '%a' "$1"; else stat -f '%Lp' "$1"; fi; }
 
 # 2a. Bootstrap: empty stack, the passed layout drives every call.
 root=$(new_root bootstrap); echo none >"$S_STATE"

@@ -4,7 +4,7 @@
 
 门禁由两部分组成：
 
-- `scripts/release-gate.py`：读本地 git 做确定性检查（下面的 ①、①b 和 ②），输出 `PASS`/`FAIL` 与原因，退出码 0/1，用法错误 2。git 之外它只读一样东西：单元行以 `CI` 为证据时，该行 revision 的提交状态 `host-ci/gates`（只读 `gh api`，见 ①）。
+- `scripts/release-gate.py`：读本地 git 做确定性检查（下面的 ①、①b、② 与 ⑤），输出 `PASS`/`FAIL` 与原因，退出码 0/1，用法错误 2。git 之外它只读两样东西：单元行以 `CI` 为证据时，该行 revision 的提交状态 `host-ci/gates`（只读 `gh api`，见 ①）；以及调用方给出的机器报告文件（`--smoke-report`、`--prod-key-report`，见 ⑤），它自己不登录任何主机。
 - 门禁 Agent（`.claude/agents/release-gate.md`）：先读本文件，再跑脚本，然后用只读的 `gh` 核对脚本判断不了的证据（③），给出逐项结论；通过时输出回执 JSON。
 
 任一项不通过，整次门禁就是 `FAIL`，没有「基本通过」。
@@ -13,16 +13,20 @@
 
 | 时机 | 运行者 | 范围 |
 |---|---|---|
-| 晋级 `prod` 前：AGENTS.md 五阶段的阶段 3 收尾、进入阶段 4 之前（`dev-test` 发布、L0/L1/L1 Agent 与本次相关回归都做完之后） | 主会话调用门禁 Agent，`--phase promote` | ①①b②③（①、①b 中 `prod-` 层的行与 ③ 中「晋级后回归」除外） |
-| 打 tag、发 GitHub Release 前：阶段 5 打 tag 之前（`prod` 人工 Review 与晋级后回归做完之后） | 主会话再次调用门禁 Agent，`--phase tag` | ①①b②③ 全部 |
+| 晋级 `prod` 前：AGENTS.md 五阶段的阶段 3 收尾、进入阶段 4 之前（`dev-test` 发布、L0/L1/L1 Agent 与本次相关回归都做完之后） | 主会话调用门禁 Agent，`--phase promote` | ①①b②③⑤（①、①b 中 `prod-` 层的行、③ 中「晋级后回归」与 ⑤ 中 `prod` 报告除外） |
+| 打 tag、发 GitHub Release 前：阶段 5 打 tag 之前（`prod` 人工 Review 与晋级后回归做完之后） | 主会话再次调用门禁 Agent，`--phase tag` | ①①b②③⑤ 全部 |
 
 两次都对同一个候选 revision、以上一个 tag 为 `--base` 运行，只是阶段不同（不写 `--phase` 时按 `tag`，即全部要求）：
 
 ```sh
+# 主会话先取机器报告（只读），交给门禁 Agent
+python3 scripts/release-env.py report dev-test --revision <候选完整 SHA> --kind smoke >smoke.json
+python3 scripts/release-env.py report prod --revision <候选完整 SHA> --kind provider-keys >prod-keys.json   # 打 tag 前
 # 晋级 prod 前（阶段 3 收尾、进入阶段 4 之前）
-python3 scripts/release-gate.py --base <上一个 tag> --head <候选完整 SHA> --phase promote --json
+python3 scripts/release-gate.py --base <上一个 tag> --head <候选完整 SHA> --phase promote --smoke-report smoke.json --json
 # 打 tag、发 GitHub Release 前（阶段 5 打 tag 之前）
-python3 scripts/release-gate.py --base <上一个 tag> --head <候选完整 SHA> --phase tag --json
+python3 scripts/release-gate.py --base <上一个 tag> --head <候选完整 SHA> --phase tag --smoke-report smoke.json \
+  --prod-key-report prod-keys.json --json
 ```
 
 `--json` 输出里的 `phase` 记录本次是哪个阶段；去掉 `--json` 得到可读文本。
@@ -102,6 +106,18 @@ python3 scripts/release-gate.py --base <上一个 tag> --head <候选完整 SHA>
 4. 回归表里每一行的 `证据` 链接能打开，且记录的是该行「最后验证」revision 上的结果，而该 revision 已由脚本判定对候选有效（①）；抽查不够：本次修改点涉及的行逐条核对。`unit` 行的 `CI` 证据由脚本核对提交状态，不需要链接。
 5. 发布覆盖清单（①b）每个覆盖面的行，证据都对应其「最后验证」revision 且对候选有效；「真实补漏」这一面不能只有 fake 证据：`dev-test-live-chat` 行的证据必须来自 live 形态（真实对话模型）的运行记录，`prod-paid`/`prod-readonly` 行的证据必须来自 `prod` 或 `--live-upstream` 形态的运行记录。
 
+## ⑤ 密钥一致性（#743，脚本判断）
+
+各环境已启用的出图连接与聊天用同一个密钥：`GEMINI_API_KEY`（Google 出图）与 `OPENAI_API_KEY`（GPT 出图，Catalog `openai-images` 的 `api_key_setting`）设了值时都必须等于 `LLM_API_KEY`，并通过网关的不计费对照探测（固定假密钥须 401/403、被检密钥须 400/422）。没有设密钥（Gemini 还包括没设 `GEMINI_BASE_URL`）的连接记为未启用（`not_enabled`），不算失败，但会列在报告与门禁输出里供审阅；这条要求只对已启用的连接生效，不对所有使用者硬性要求配置这两个连接。检查由 `scripts/smoke/check-provider-keys.sh` 在目标主机上执行，结果由 `release-env.py` 写进机器报告（`docs/deployment.md` §4「密钥一致性检查」）。门禁按报告字段判断：
+
+1. `--phase promote` 与 `--phase tag` 都要求 `--smoke-report` 给出的 `dev-test` 冒烟报告：`schema` 为 `plinth.smoke-report`、`environment` 为 `dev-test`、`revision` 等于候选完整 SHA、`checks.L0`/`L1`/`L1_agent` 三层结构都在，且 `provider_keys.status` 为 `pass`。
+2. `--phase tag` 另要求 `--prod-key-report` 给出的 `prod` 报告 `production/reports/provider-keys-<revision>.json`：`schema` 为 `plinth.provider-keys-report`、`environment` 为 `prod`、`revision` 等于候选、`phase` 为 `activate`（激活成功后那次检查覆盖写入；过渡期的 `--build-on-host` 一步发布写 `release`，同样接受），`provider_keys.status` 为 `pass`。`prepare` 写的 `phase: prepare` 报告只证明确认卡之前的状态，不能用于 tag。
+3. 没给文件、文件不存在或不是 JSON、旧报告缺字段（缺 `environment` 或 `provider_keys`，#743 之前的报告，先报这一条）、冒烟报告缺三层结构、tag 阶段 `phase` 不对、`status` 为 `skip`、`fail` 或其他值，一律 `FAIL`，原因写进 `reasons`（前缀「密钥一致性：」），`--json` 输出另有 `provider_keys`（`required`、每个环境的 `status`/`reason`/`source`/`not_enabled`、`problems`），文本输出有「密钥一致性（#743）」一行，未启用的连接写在括号里。
+4. 报告里只有状态、原因分类（`keys-differ`、`gateway-rejected`、`missing-variable`、`probe-unreachable`、`probe-inconclusive`；发布入口读不到脚本汇总行时记 `check-failed`）、`mode` 与变量名，没有任何密钥内容、地址或主机名。`plan` 模式（开了对齐的 prod 在确认卡前）若还有待对齐的变量，报告记 `fail`/`keys-differ` 并列出 `would_align`：磁盘上仍不相等，不算通过。门禁回显时 `source` 只留文件名，报告里的字符串先过 `[a-z0-9_-]{1,40}` 白名单（不含点，主机名也过不了），不合格的写成 `<非法值>`。
+5. 报告由主会话事先用只读的 `release-env.py report <环境> --revision <候选> --kind smoke|provider-keys` 取到工作树外的文件，再把路径交给门禁；门禁 Agent 自己不对环境运行命令。
+
+这一项不属于回归覆盖面，不放进主表的「每次发布必跑」；回归表 G11 只覆盖脚本与门禁逻辑（`unit`）。
+
 ## 回执
 
 门禁通过时，门禁 Agent 输出一个回执 JSON 块，由人或主会话贴到 #2 的评论里；门禁 Agent 自己不发评论：
@@ -135,3 +151,5 @@ python3 scripts/release-gate.py --base <上一个 tag> --head <候选完整 SHA>
 | 2026-11-28 | 环境名 `formal-test` 改为 `prod`，验收报告键 `formal_promotion` 改为 `prod_promotion`（格式号不变，不保留旧键） | 统一环境命名（#716） | 改名，检查项与标准不变，无需放宽同意 |
 | 2026-11-28 | ①放宽「最后验证必须正好是候选」：候选的祖先且此后没有运行产物变化（口径同豁免清单）也有效；新增 `unit` 行证据写 `CI` 时核对 `host-ci/gates` 为 success；回归表新增「5. 已知缺陷（不进门禁）」，缺陷由 Issue 跟踪、不拦发布；脚本加 `--phase promote|tag`，`promote` 不要求 `prod-` 层行的当前验证；新增 fake 行入口 `scripts/regression/run-fake-rows.py`。其余检查（fake 差异表、豁免清单、`Issue:` trailer、状态合法性、`GAP` 要有备注）不变 | 回归表在候选里，写不出候选自己的 SHA；单元行没有认 CI 的办法；没修的缺陷当成 GAP 行拦发布；PROD 层的行只能在晋级后验证（#718） | 放宽的只有「最后验证必须正好是候选」一条，维护者 2026-11-28 在对话中同意（#718）；其余为补充 |
 | 2026-11-28 | 新增①b 发布覆盖清单：回归表「2.1 发布覆盖清单（门禁硬检查）」固定 `2D（fake）`、`3D（fake）`、`真实补漏` 三个覆盖面，每个至少一行；清单里的行不论本次改了哪些 Issue 都按①第 3 条核对（`--phase promote` 推迟 `prod-` 行）；门禁 Agent 另核对「真实补漏」的证据来自真实形态 | 维护者在对话中要求「正式发布前让上线门禁过一遍，2D、3D fake、真实补漏都测到位」（#738） | 只收紧，无需放宽同意 |
+| 2026-11-29 | 新增 ⑤ 密钥一致性硬检查：`--phase promote` 要求 `dev-test` 冒烟报告 `provider_keys` 为 pass，`--phase tag` 另要求 `prod` 预准备的 provider-keys 报告为 pass；缺文件、缺字段、skip、fail 都判失败；脚本新增 `--smoke-report`、`--prod-key-report` | `dev-test` 真实 2D 回归里 `GEMINI_API_KEY` 与聊天密钥不同、网关 401，事先没有检查（#743） | 新增规则（收紧），无需放宽同意；维护者 2026-11-29 在对话中决定密钥一致并计入上线门禁 |
+| 2026-11-29 | ⑤收紧：探测改为对照探测（假密钥 401/403 且被检密钥 400/422 才通过，新增 `probe-inconclusive`）；冒烟报告须有 `checks.L0/L1/L1_agent` 结构；tag 阶段 prod 报告须是激活后（`phase: activate`，或 `--build-on-host` 的 `release`）的检查；旧报告缺字段单独报出；`source` 只回显文件名、报告字符串过白名单。同时按维护者代理决定：未设密钥的连接记 `not_enabled`、不算失败但列出供审阅 | 独立审阅（#743）指出「401 之外一律通过」会把网关异常记成通过；dev-test 只读对照探测确认网关先认证后校验请求体 | 除 `not_enabled` 外都是收紧；`not_enabled` 是维护者代理决定的取舍（不对所有使用者硬性要求配置出图连接），已列在门禁输出里 |
