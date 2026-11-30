@@ -239,15 +239,26 @@ describe('#691: which 3D model 用三视图生成 3D runs with', () => {
 });
 
 describe('#693: when the server carries a three-view group on by itself', () => {
+  const continuing = parse([['succeeded', { task_id: 't1', output_asset_id: 'x1' }], ['running', { task_id: 't2' }], ['not_started', { startable: true }]]);
+  const idle = parse([['succeeded', { task_id: 't1', output_asset_id: 'x1' }], ['not_started', { startable: true }], ['not_started', { startable: true }]]);
+
   it('only inside the session\'s turn of an automatic-approval session', () => {
-    expect(threeViewAutoContinuing('auto', true)).toBe(true);
-    expect(threeViewAutoContinuing('manual', true)).toBe(false);
-    expect(threeViewAutoContinuing('budget', true)).toBe(false);
-    expect(threeViewAutoContinuing(undefined, true)).toBe(false);
+    expect(threeViewAutoContinuing('auto', true, continuing)).toBe(true);
+    expect(threeViewAutoContinuing('manual', true, continuing)).toBe(false);
+    expect(threeViewAutoContinuing('budget', true, continuing)).toBe(false);
+    expect(threeViewAutoContinuing(undefined, true, continuing)).toBe(false);
   });
 
   it('not while a view the person started runs without a turn: nobody would start the others', () => {
-    // The card passes only whether the turn runs; a running view on its own is not a reason.
-    expect(threeViewAutoContinuing('auto', false)).toBe(false);
+    // A running view on its own is not a reason.
+    expect(threeViewAutoContinuing('auto', false, continuing)).toBe(false);
+  });
+
+  it('not for a turn about something else: none of the group\'s views is in flight', () => {
+    // AC-1: an unrelated question in an automatic session leaves the group's manual starts (继续生成) in place.
+    expect(threeViewAutoContinuing('auto', true, idle)).toBe(false);
+    // AC-2: the real continuation (a view of the group starting or running in the turn) still says 稍后自动生成.
+    const starting = parse([['succeeded', { task_id: 't1', output_asset_id: 'x1' }], ['starting', {}], ['not_started', { startable: true }]]);
+    expect(threeViewAutoContinuing('auto', true, starting)).toBe(true);
   });
 });
