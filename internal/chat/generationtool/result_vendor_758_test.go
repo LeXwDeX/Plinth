@@ -50,3 +50,40 @@ func TestVendorFailureOfAMeteredOfferingIsThePersonsDecision(t *testing.T) {
 		t.Fatalf("invalid input message = %q", got)
 	}
 }
+
+// The text a failed Task shows (FailureMessage) and the reason its report
+// carries (TaskFailureReport) follow one priority: a vendor failure of a
+// metered Offering reads as the vendor's even when the Schema also declares a
+// text for its failure class, and an ambiguous failure keeps its class text.
+func TestFailureMessageAndReportReasonFollowOnePriority(t *testing.T) {
+	var chat catalog.ChatSchema
+	chat.Presentation.Messages.GenerationFailed = "generic"
+	chat.Presentation.Messages.GenerationFailedVendorMetered = "vendor failed"
+	chat.Presentation.Messages.GenerationFailedAmbiguous = "may be charged"
+	chat.Presentation.Messages.GenerationFailedByClass = map[string]string{
+		string(generation.FailureUpstreamUnavailable): "class text",
+		string(generation.FailureTimedOut):            "timed out class text",
+	}
+	for name, test := range map[string]struct {
+		metered bool
+		failure generation.Failure
+		message string
+	}{
+		"metered vendor failure beats the class text": {true, generation.Failure{Class: generation.FailureUpstreamUnavailable}, "vendor failed"},
+		"free vendor failure keeps the class text":    {false, generation.Failure{Class: generation.FailureUpstreamUnavailable}, "class text"},
+		"retryable keeps the class text":              {true, generation.Failure{Class: generation.FailureUpstreamUnavailable, Retryable: true}, "class text"},
+		"ambiguous keeps its class text":              {true, generation.Failure{Class: generation.FailureTimedOut, Ambiguous: true}, "timed out class text"},
+		"ambiguous without a class text":              {true, generation.Failure{Class: generation.FailureTransport, Ambiguous: true}, "may be charged"},
+		"input failure is the generic text":           {true, generation.Failure{Class: generation.FailureInvalidInput}, "generic"},
+	} {
+		failure := test.failure
+		if got := FailureMessage(chat, test.metered, &failure); got != test.message {
+			t.Errorf("%s: FailureMessage = %q, want %q", name, got, test.message)
+		}
+		task := generation.Task{ID: "task_1", State: generation.TaskFailed,
+			Offering: generation.Offering{CreditsMetered: test.metered}, Failure: &failure}
+		if _, reason := TaskFailureReport(chat, task); reason != "" && reason != test.message {
+			t.Errorf("%s: the report reason %q differs from the shown message %q", name, reason, test.message)
+		}
+	}
+}

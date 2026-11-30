@@ -67,6 +67,13 @@ type FailureReport struct {
 // upstream_capacity category), not the input, the parameters, the account or
 // the platform (#758). An ambiguous failure is not one: whether the upstream
 // still runs the job is unknown, so neither the system nor the person resends it.
+//
+// FailureTimedOut counts as the vendor's also when it is the preparation stage
+// that timed out (the first private sub-job was already dispatched, so the
+// upstream may have spent something): that is a deliberate product choice, not
+// a gap. The person's retry is one step, goes through the session's approval
+// mode, and its card says it may be charged again because the system itself
+// does not resend (Failure.Retryable false). Nothing here retries by itself.
 func VendorFailure(failure *Failure) bool {
 	if failure == nil || failure.Ambiguous {
 		return false

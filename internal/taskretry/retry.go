@@ -12,7 +12,6 @@ import (
 	"context"
 	"crypto/sha256"
 	"encoding/hex"
-	"encoding/json"
 	"errors"
 	"strings"
 	"sync"
@@ -236,7 +235,7 @@ func (s *Service) admission(ctx context.Context, principal executiongrant.Princi
 			}
 		}
 	}
-	input, err := consented(s.config.Kernel, command.OfferingID, command.Input)
+	input, err := generation.ConsentedInput(s.config.Kernel, command.OfferingID, command.Input)
 	if err != nil {
 		return generation.PreparedInput{}, executiongrant.Grant{}, err
 	}
@@ -265,24 +264,4 @@ func guardKey(owner generation.OwnerID, task string) string { return string(owne
 func isCode(err error, code generation.ErrorCode) bool {
 	var failure *generation.Error
 	return errors.As(err, &failure) && failure.Code == code
-}
-
-// consented sets the extra-credit consent on the input of an Offering that
-// declares one: the ExecutionGrant prepared next (a person's card or the
-// session approval mode) is the consent, as for the Agent and MCP steps. An
-// input frozen before its Offering quoted extras (#626: Meshy 7.1 and t2.5
-// image, priced natively since) would otherwise be refused with no way to
-// consent. A kernel that cannot look Offerings up keeps the input as it is.
-func consented(kernel Kernel, id generation.OfferingID, input json.RawMessage) (json.RawMessage, error) {
-	lookup, ok := kernel.(interface {
-		Offering(generation.OfferingID) (generation.Offering, bool)
-	})
-	if !ok {
-		return input, nil
-	}
-	offering, found := lookup.Offering(id)
-	if !found {
-		return input, nil
-	}
-	return offering.WithExtraConsent(input)
 }

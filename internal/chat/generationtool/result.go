@@ -129,21 +129,28 @@ func contentRejectedReasons(messages catalog.ChatMessageTexts, reasons []string,
 		messages.ContentRejectedReasonLabels, messages.ContentRejectedReasonSeparator, localize)
 }
 
-// FailureMessage is the public text of a failed Task: the Schema's metered no-auto-retry text
-// when the Offering bills in credits and the class declares one, else the Schema's text for
-// its failure class, else the generic failure text.
-func FailureMessage(chat catalog.ChatSchema, metered bool, failure *generation.Failure) string {
+// failureReason is the Schema text that attributes a failure the person must decide on, in the one
+// priority both FailureMessage and TaskFailureReport follow: the metered no-auto-retry text, then the
+// vendor-failure text (#758), then the ambiguous text (#136). Empty when none applies.
+func failureReason(chat catalog.ChatSchema, metered bool, failure *generation.Failure) string {
 	if message := MeteredFailureMessage(chat, metered, failure); message != "" {
+		return message
+	}
+	if message := VendorFailureMessage(chat, metered, failure); message != "" {
+		return message
+	}
+	return AmbiguousFailureMessage(chat, failure)
+}
+
+// FailureMessage is the public text of a failed Task: the attributing text of failureReason (the same
+// one TaskFailureReport reports), else the Schema's text for its failure class, else the generic
+// failure text.
+func FailureMessage(chat catalog.ChatSchema, metered bool, failure *generation.Failure) string {
+	if message := failureReason(chat, metered, failure); message != "" {
 		return message
 	}
 	if failure != nil {
 		if message := chat.Presentation.Messages.GenerationFailedByClass[string(failure.Class)]; message != "" {
-			return message
-		}
-		if message := VendorFailureMessage(chat, metered, failure); message != "" {
-			return message
-		}
-		if message := chat.Presentation.Messages.GenerationFailedAmbiguous; failure.Ambiguous && message != "" {
 			return message
 		}
 	}
@@ -164,13 +171,7 @@ func TaskFailureReport(chat catalog.ChatSchema, task generation.Task) (generatio
 		return generation.FailureReport{}, ""
 	}
 	report := generation.ClassifyFailure(task.Failure.Class, task.Failure.Retryable, task.Failure.Ambiguous)
-	reason := MeteredFailureMessage(chat, task.Offering.CreditsMetered, task.Failure)
-	if reason == "" {
-		reason = VendorFailureMessage(chat, task.Offering.CreditsMetered, task.Failure)
-	}
-	if reason == "" {
-		reason = AmbiguousFailureMessage(chat, task.Failure)
-	}
+	reason := failureReason(chat, task.Offering.CreditsMetered, task.Failure)
 	if reason != "" {
 		report.Retryable, report.UserDecisionRequired = false, true
 		report.Action = generation.ActionAskUser

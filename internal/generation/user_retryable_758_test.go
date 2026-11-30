@@ -19,6 +19,8 @@ func TestUserRetryableSeparatesThePersonsRetryFromTheSystemsResend(t *testing.T)
 		{"5xx after the system's retries", &Failure{Class: FailureUpstreamUnavailable, Retryable: true}, true, true},
 		{"rate limited", &Failure{Class: FailureRateLimited, Retryable: true}, true, true},
 		{"timed out", &Failure{Class: FailureTimedOut}, true, true},
+		// A preparation-stage timeout is the same class: the person's one-step retry, never the system's resend.
+		{"preparation timed out", &Failure{Class: FailureTimedOut, Retryable: false}, true, true},
 		{"transport", &Failure{Class: FailureTransport}, true, true},
 		{"queue timeout", &Failure{Class: FailureUpstreamQueueTimeout}, true, true},
 		{"ambiguous vendor failure", &Failure{Class: FailureUpstreamUnavailable, Retryable: true, Ambiguous: true}, false, false},
