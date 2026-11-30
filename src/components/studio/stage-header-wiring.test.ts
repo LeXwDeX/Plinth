@@ -187,6 +187,7 @@ describe('session list, batch export and balance wiring', () => {
   const sessions = readFileSync(new URL('./session-menu.tsx', import.meta.url), 'utf8');
   const outputs = readFileSync(new URL('./all-outputs.tsx', import.meta.url), 'utf8');
   const tasks = readFileSync(new URL('./task-center.tsx', import.meta.url), 'utf8');
+  const retryRules = readFileSync(new URL('../../lib/workspace/task-retry.ts', import.meta.url), 'utf8');
   const stage = readFileSync(new URL('./stage.tsx', import.meta.url), 'utf8');
 
   it('shows the newest output and the relative time on every session row', () => {
@@ -215,7 +216,9 @@ describe('session list, batch export and balance wiring', () => {
   it('keeps retry off a balance failure and offers no model switch, only the contact-the-admin text', () => {
     // The failure text is the server-projected detail (failure.<class>); no balance-specific copy on the client.
     expect(tasks).not.toContain("failure.insufficient_balance");
-    expect(tasks).toContain('!isBalanceFailure(task.failure)');
+    // #758: the retry gate lives in canRetryTask (task-retry.ts), which still refuses a balance failure.
+    expect(tasks).toContain('canRetryTask(task)');
+    expect(retryRules).toContain('!isBalanceFailure(task.failure)');
     expect(tasks).not.toContain('ChangeModelAction');
     expect(tasks).not.toContain('alternativeOffering');
   });
