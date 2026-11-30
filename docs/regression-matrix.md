@@ -173,6 +173,7 @@
 | R-518 | 制作计划步骤失败的归因与任务视图一致：按积分计费或歧义失败的步骤，`failure_detail` 为 `ask_user`、`retryable: false`、`user_decision_required: true`（经 `processing.TaskFailureAttribution` 端口走 `TaskFailureReport`），计划原因码仍优先 | #518 | unit | `go test ./internal/processing -run StepFailure`、`go test ./internal/chat/generationtool -run ProcessingPlanAttributes` | 单测通过 | OK | — | — | 本机单测通过，未部署验收 |
 | R-741 | 发布备份保留不自动清理回滚未健康结束的现场：失败报告阶段为四个未恢复阶段的快照不计入 `keep`、列入 `preserved`，只能 `discard --i-have-recovered` 删除 | #741 | unit | `python3 scripts/smoke/test-release-backup-retention.py` | 全部用例 OK | OK | — | — | 离线契约测试，真机未验证；手工回滚后同一 tag 的处置路径只写进 `docs/deployment.md` |
 | R-742 | dev-test 冒烟报告 `version` 2 必带镜像身份：缺字段时发布命令非零、晋级拒绝；`version` 1 旧报告兼容读取并在确认卡告警 | #742 | unit | `python3 -m unittest scripts.tests.test_release_promotion scripts.tests.test_release_env`、`bash scripts/smoke/test-release-prepare.sh` | 单测通过，末行 `release prepare contract passed` | OK | — | — | 离线测试，真机未验证；降级比较不覆盖镜像 config（#742 第 1 点）待真机样本 |
+| R-685 | 脚本单测先做命令行工具预检：缺 sqlite3、jq、git、bash 时一条 `missing required tools` 失败点名缺哪个，不跳过其他测试 | #685、#746 | unit | `python3 -m unittest scripts.tests.test_00_required_tools` | 单测通过 | OK | — | — | runner 主机侧安装由维护者处理 |
 | R-716 | 环境名 `formal-test` 统一为 `prod`，备份与日志对齐生产约束 | #716 | unit | `python3 -m unittest scripts.tests.test_release_env`、`scripts.tests.test_release_promotion` | 环境名解析、备份范围与保留、晋级校验的单测通过 | OK | 5348f0d4 2026-11-29 | CI | v1.9.7 的 dev-test 发布与 prod 预准备走的就是这套命名 |
 
 ### prod 发布后回归
