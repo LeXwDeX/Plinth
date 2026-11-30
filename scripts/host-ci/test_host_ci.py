@@ -559,7 +559,16 @@ GIT_ENV = {'GIT_CONFIG_GLOBAL': os.devnull, 'GIT_CONFIG_NOSYSTEM': '1', 'GIT_AUT
 
 
 class DocsFastPath(unittest.TestCase):
-    """Docs-only commits (#714): local snapshot scan and git diff --check, same host-ci/gates status, else full gates."""
+    """Docs-only commits (#714, #737): local snapshot scan, git diff --check and the tests reading a changed doc on a
+    temporary checkout, same host-ci/gates status, else full gates."""
+
+    # Test files of the temporary repository: each names one doc, as the real tests do.
+    TESTS = {
+        'scripts/tests/test_readme.py': "Path('README.md').read_text()\n",
+        'internal/x/x_test.go': 'os.ReadFile("../../docs/read.md")\n',
+        'src/__tests__/ui.test.ts': "readFileSync('docs/ui.md')\n",
+        'scripts/tests/fixtures/odd.txt': 'docs/odd.md\n',  # names a doc but is no runnable test
+    }
 
     def setUp(self):
         patcher = mock.patch.dict(os.environ, GIT_ENV)
@@ -572,7 +581,8 @@ class DocsFastPath(unittest.TestCase):
         self.repo.mkdir()
         self.git('init', '-q')
         self.git('remote', 'add', 'origin', 'https://github.com/o/r.git')
-        self.base = self.commit({'README.md': 'Plinth\n', 'main.go': 'package main\n', 'docs/fake-register.md': '# register\n'})
+        self.base = self.commit({'README.md': 'Plinth\n', 'main.go': 'package main\n', 'docs/fake-register.md': '# register\n',
+                                 'docs/read.md': 'read\n', 'docs/ui.md': 'ui\n', 'docs/odd.md': 'odd\n', **self.TESTS})
         self.git('update-ref', run.DOCS_BASE_REF, self.base)
 
     def git(self, *args):
@@ -593,9 +603,11 @@ class DocsFastPath(unittest.TestCase):
         self.git('commit', '-q', '-m', 'change')
         return self.git('rev-parse', 'HEAD')
 
-    def main(self, sha, *extra, snapshot_code=0):
-        """run.main against the temp repo: git is real, the snapshot scan and gh are stubbed, the host is never reached."""
-        calls = {'snapshot': [], 'gh': []}
+    def main(self, sha, *extra, snapshot_code=0, test_codes=None, missing_tools=(), install_code=0):
+        """run.main against the temp repo: git is real, the snapshot scan, the test runners, pnpm install and gh are
+        stubbed, the host is never reached. test_codes maps a test target to its exit code (default 0)."""
+        calls = {'snapshot': [], 'gh': [], 'tests': [], 'install': []}
+        self.scratches = []
 
         def fake_run(command, **kwargs):
             if command[0] == 'git':
@@ -606,14 +618,38 @@ class DocsFastPath(unittest.TestCase):
             if str(command[1]).endswith('make-public-snapshot.py'):
                 calls['snapshot'].append(command)
                 return subprocess.CompletedProcess(command, snapshot_code, stdout='', stderr='' if snapshot_code == 0 else '[snapshot] 1 forbidden match(es)')
+            if command[:2] == ['pnpm', 'install']:
+                calls['install'].append((command, kwargs['cwd']))
+                return subprocess.CompletedProcess(command, install_code, stdout='', stderr='lockfile out of date' if install_code else '')
+            if command[0] in ('go', 'pnpm') or command[1:3] == ['-m', 'unittest']:
+                self.assertTrue(Path(kwargs['cwd'], '.git').is_file(), 'tests run in the temporary checkout')
+                self.assertEqual(REAL_RUN(['git', '-C', kwargs['cwd'], 'rev-parse', 'HEAD'], capture_output=True, text=True).stdout.strip(), sha)
+                target = command[-1] if command[0] != run.sys.executable else f'{command[-3]}/{command[-1]}'
+                calls['tests'].append(command)
+                code = (test_codes or {}).get(target, 0)
+                return subprocess.CompletedProcess(command, code, stdout='', stderr='FAIL: TestReadsDoc' if code else '')
             raise AssertionError(f'unexpected command {command}')
 
+        real_mkdtemp = tempfile.mkdtemp
+
+        def mkdtemp(**kwargs):
+            self.scratches.append(Path(real_mkdtemp(**kwargs)))
+            return str(self.scratches[-1])
+
         full = mock.Mock(side_effect=run.UsageError('full gates reached'))
+        which = mock.Mock(side_effect=lambda tool: None if tool in missing_tools else f'/usr/local/bin/{tool}')
         with mock.patch.object(run.subprocess, 'run', fake_run), mock.patch.object(run, 'toolchain_inputs', return_value=[]), \
-                mock.patch.object(run, 'load_environment', full), \
+                mock.patch.object(run, 'load_environment', full), mock.patch.object(run.shutil, 'which', which), \
+                mock.patch.object(run.tempfile, 'mkdtemp', mkdtemp), \
                 mock.patch.object(run.sys, 'stdout', io.StringIO()), mock.patch.object(run.sys, 'stderr', io.StringIO()):
             code = run.main([sha, '--repo', str(self.repo), '--out', str(self.out), *extra])
         return code, calls, full.called
+
+    def assert_checkout_removed(self):
+        for scratch in self.scratches:
+            self.assertFalse(scratch.exists(), f'{scratch} is left behind')
+        listed = self.git('worktree', 'list', '--porcelain')
+        self.assertEqual(listed.count('worktree '), 1, listed)
 
     def status_fields(self, command):
         return dict(part.split('=', 1) for part in command if '=' in part and not part.startswith('repos/'))
@@ -622,8 +658,14 @@ class DocsFastPath(unittest.TestCase):
         (run_dir,) = self.out.iterdir()
         return json.loads((run_dir / 'result.json').read_text())
 
+    def results_of(self, sha):
+        (run_dir,) = [path for path in self.out.iterdir() if f'-{sha[:12]}-' in path.name]
+        return json.loads((run_dir / 'result.json').read_text())
+
     def test_only_a_non_empty_set_of_markdown_files_other_than_the_fake_register_is_docs_only(self):
         self.assertTrue(run.is_docs_only(['guide.md', 'docs/a.md', 'notes/howto.md']))
+        self.assertTrue(run.is_docs_only(['README.md', 'AGENTS.md', 'dev_test.md']))  # read by tests: their tests run (#737)
+        self.assertEqual(run.DOCS_FAST_PATH_EXCLUDED, ('docs/fake-register.md',))
         for excluded in run.DOCS_FAST_PATH_EXCLUDED:
             with self.subTest(excluded):
                 self.assertFalse(run.is_docs_only([excluded]))
@@ -675,6 +717,89 @@ class DocsFastPath(unittest.TestCase):
         self.assertEqual(result['docs_fast_path']['base'], self.base)
         self.assertEqual(sorted(result['docs_fast_path']['files']), ['docs/a.md', 'guide.md'])
         self.assertEqual([check['result'] for check in result['docs_fast_path']['checks']], ['pass', 'pass'])
+        self.assertEqual((result['docs_fast_path']['tests'], result['docs_fast_path']['targets'], calls['tests']), ({}, [], []))
+        self.assertTrue(fields['description'].startswith(run.DOCS_FAST_PATH_LABEL + ':'))
+        self.assert_checkout_removed()
+
+    def test_a_doc_read_by_tests_runs_those_tests_on_the_checkout_and_says_so(self):
+        docs = self.commit({'README.md': 'Plinth changed\n', 'docs/read.md': 'read changed\n', 'docs/ui.md': 'ui changed\n', 'docs/a.md': 'a\n'})
+        code, calls, full = self.main(docs)
+        self.assertEqual((code, full), (0, False))
+        self.assertEqual(calls['tests'], [
+            ['go', 'test', '-count=1', './internal/x'],
+            [run.sys.executable, '-m', 'unittest', 'discover', '-s', 'scripts/tests', '-p', 'test_readme.py'],
+            ['pnpm', 'exec', 'vitest', 'run', 'src/__tests__/ui.test.ts']])
+        (install,) = calls['install']
+        self.assertEqual(install[0], ['pnpm', 'install', '--frozen-lockfile'])
+        report = self.results()['docs_fast_path']
+        self.assertEqual(report['tests'], {'README.md': ['scripts/tests/test_readme.py'], 'docs/read.md': ['internal/x/x_test.go'],
+                                           'docs/ui.md': ['src/__tests__/ui.test.ts']})
+        self.assertEqual([check['name'] for check in report['checks']], [
+            'public snapshot', 'git diff --check', 'test ./internal/x', 'test scripts/tests/test_readme.py', 'test src/__tests__/ui.test.ts'])
+        fields = self.status_fields(calls['gh'][0])
+        self.assertEqual((fields['context'], fields['state']), ('host-ci/gates', 'success'))
+        self.assertTrue(fields['description'].startswith('纯文档轻量通道（含相关测试），未跑完整门禁: 5/5 checks passed'))
+        self.assert_checkout_removed()
+
+    def test_only_the_tests_of_the_changed_doc_run_and_a_deleted_doc_still_maps_to_its_tests(self):
+        readme = self.commit({'README.md': 'Plinth changed\n'})
+        code, calls, _ = self.main(readme)
+        self.assertEqual((code, [command[-1] for command in calls['tests']], calls['install']), (0, ['test_readme.py'], []))
+        deleted = self.commit({'docs/read.md': None}, parent=self.base)
+        code, calls, _ = self.main(deleted)
+        self.assertEqual((code, calls['tests']), (0, [['go', 'test', '-count=1', './internal/x']]))
+        self.assertEqual(self.results_of(deleted)['docs_fast_path']['tests'], {'docs/read.md': ['internal/x/x_test.go']})
+
+    def test_a_failing_related_test_fails_with_a_failure_status(self):
+        docs = self.commit({'docs/read.md': 'read changed\n'})
+        code, calls, full = self.main(docs, test_codes={'./internal/x': 1})
+        self.assertEqual((code, full), (1, False))
+        fields = self.status_fields(calls['gh'][0])
+        self.assertEqual((fields['context'], fields['state']), ('host-ci/gates', 'failure'))
+        self.assertTrue(fields['description'].startswith(run.DOCS_FAST_PATH_TESTS_LABEL + ': 2/3 checks passed'))
+        self.assertIn('check test ./internal/x: fail', fields['description'])
+        self.assertEqual(self.results()['verdict'], 'fail')
+        self.assert_checkout_removed()
+
+    def test_a_related_test_that_cannot_run_here_falls_back_to_the_full_gates(self):
+        cases = {
+            'go missing': ({'docs/read.md': 'x\n'}, {'missing_tools': ('go',)}),
+            'pnpm missing': ({'docs/ui.md': 'x\n'}, {'missing_tools': ('pnpm',)}),
+            'pnpm install fails': ({'docs/ui.md': 'x\n'}, {'install_code': 1}),
+            'no runner for the file naming the doc': ({'docs/odd.md': 'x\n'}, {}),
+        }
+        for label, (files, options) in cases.items():
+            with self.subTest(label):
+                sha = self.commit(files, parent=self.base)
+                code, calls, full = self.main(sha, **options)
+                self.assertEqual((code, full, calls['snapshot'], calls['gh'], calls['tests']), (2, True, [], [], []))
+                self.assertFalse(self.out.exists())
+                self.assert_checkout_removed()
+
+    def test_the_plan_falls_back_on_an_empty_or_failed_scan_or_a_test_missing_from_the_commit(self):
+        with self.assertRaisesRegex(run.DocsFallback, 'found no doc'), mock.patch.object(run, 'markdown_read_by_tests', return_value={}):
+            run.plan_docs_tests(self.repo, ['docs/a.md'])
+        failed = mock.Mock(side_effect=subprocess.CalledProcessError(128, ['git', 'ls-files']))
+        with self.assertRaisesRegex(run.DocsFallback, 'scan failed'), mock.patch.object(run, 'markdown_read_by_tests', failed):
+            run.plan_docs_tests(self.repo, ['docs/a.md'])
+        gone = {'docs/read.md': {'internal/gone/gone_test.go'}}
+        with self.assertRaisesRegex(run.DocsFallback, 'not in the commit'), mock.patch.object(run, 'markdown_read_by_tests', return_value=gone):
+            run.plan_docs_tests(self.repo, ['docs/read.md'])
+        with mock.patch.object(run.shutil, 'which', return_value='/usr/local/bin/tool'):
+            self.assertEqual(run.plan_docs_tests(self.repo, ['docs/a.md']), ({}, []))  # no changed doc is read: no tests
+
+    def test_the_checkout_is_removed_even_when_a_check_raises(self):
+        docs = self.commit({'docs/read.md': 'x\n'})
+        with mock.patch.object(run, 'docs_check', side_effect=RuntimeError('boom')), self.assertRaises(RuntimeError):
+            self.main(docs)
+        self.assert_checkout_removed()
+
+    def test_test_files_map_to_runners(self):
+        self.assertEqual(run.docs_test_target('internal/app/a_test.go'), ('go', './internal/app'))
+        self.assertEqual(run.docs_test_target('scripts/tests/test_a.py'), ('python', 'scripts/tests/test_a.py'))
+        self.assertEqual(run.docs_test_target('src/x/y.test.tsx'), ('vitest', 'src/x/y.test.tsx'))
+        for source in ('scripts/tests/helpers.py', 'scripts/tests/fixtures/a.json', 'src/__tests__/helpers/setup.ts'):
+            self.assertIsNone(run.docs_test_target(source))
 
     def test_a_snapshot_finding_or_a_whitespace_error_fails_with_a_failure_status(self):
         docs = self.commit({'docs/a.md': 'a\n'})
@@ -704,20 +829,21 @@ class DocsFastPath(unittest.TestCase):
         cases = {
             'docs and code': self.commit({'docs/b.md': 'b\n', 'main.go': 'package main // x\n'}, parent=self.base),
             'generated fake register': self.commit({'docs/fake-register.md': '# changed\n'}, parent=self.base),
-            'doc read by tests': self.commit({'docs/a.md': 'a\n', 'README.md': 'Plinth changed\n'}, parent=self.base),
+            'generated fake register and a doc read by tests': self.commit({'docs/fake-register.md': '# changed\n', 'README.md': 'x\n'}, parent=self.base),
             'empty change set': self.base,
         }
+        nothing = {'snapshot': [], 'gh': [], 'tests': [], 'install': []}
         for label, sha in cases.items():
             with self.subTest(label):
                 code, calls, full = self.main(sha)
-                self.assertEqual((code, full, calls), (2, True, {'snapshot': [], 'gh': []}))
+                self.assertEqual((code, full, calls), (2, True, nothing))
         for label, extra in (('--no-docs-fast-path', ['--no-docs-fast-path']), ('--workflows', ['--workflows'])):
             with self.subTest(label):
                 code, calls, full = self.main(docs, *extra)
-                self.assertEqual((code, full, calls), (2, True, {'snapshot': [], 'gh': []}))
+                self.assertEqual((code, full, calls), (2, True, nothing))
         self.git('update-ref', '-d', run.DOCS_BASE_REF)
         code, calls, full = self.main(docs)
-        self.assertEqual((code, full, calls), (2, True, {'snapshot': [], 'gh': []}))
+        self.assertEqual((code, full, calls), (2, True, nothing))
 
     def test_the_status_text_leads_with_the_fast_path_label_and_fits(self):
         checks = [{'name': 'public snapshot', 'result': 'pass'}, {'name': 'git diff --check', 'result': 'fail'}]
@@ -729,44 +855,17 @@ class DocsFastPath(unittest.TestCase):
         self.assertEqual(run.STATUS_CONTEXTS['docs'], run.STATUS_CONTEXTS['gates'])
 
 
-MD_REFERENCE = re.compile(r'(?<![A-Za-z0-9_.-])((?:\.{1,2}/|/)*(?:[A-Za-z0-9_.-]+/)*[A-Za-z0-9_-][A-Za-z0-9_.-]*\.md)(?![A-Za-z0-9_])')
-TEST_SOURCE = re.compile(r'(internal/.+_test\.go|scripts/(?:.+/)?test_[^/]+\.py|scripts/tests/.+|src/__tests__/.+|src/.+\.test\.(?:ts|tsx|js|mjs))$')
-SKIPPED_DIRECTORY = re.compile(r'(?:^|/)(?:node_modules|build)/')
-GUARD_FILE = 'scripts/host-ci/test_host_ci.py'
-
-
-def markdown_read_by_tests(root, skip=GUARD_FILE):
-    """{tracked .md path: test files naming it}. Only literals with a path (`docs/x.md`, `../../docs/x.md`,
-    `repoRoot + "/docs/x.md"`, also as the tail of a longer path) or the bare name of a root .md (`AGENTS.md`)
-    count; an unknown name is a fixture. `skip` (this file) is not scanned: its .md literals are fixtures, it reads no doc."""
-    listed = subprocess.run(['git', '-C', str(root), 'ls-files', '-z'], check=True, capture_output=True).stdout.decode('utf-8', 'surrogateescape')
-    tracked = [path for path in listed.split('\0') if path]
-    markdown = [path for path in tracked if path.endswith('.md')]
-    roots = {path for path in markdown if '/' not in path}
-    found = {}
-    for source in tracked:
-        if source == skip or not TEST_SOURCE.match(source) or SKIPPED_DIRECTORY.search(source):
-            continue
-        path = Path(root) / source
-        if not path.is_file():
-            continue
-        for match in MD_REFERENCE.finditer(path.read_bytes().decode('utf-8', 'replace')):
-            name = re.sub(r'^(?:\.{1,2}/|/)+', '', match.group(1))
-            hits = [doc for doc in markdown if name == doc or name.endswith('/' + doc)] if '/' in name else [name] * (name in roots)
-            for doc in hits:
-                found.setdefault(doc, set()).add(source)
-    return found
-
-
 class DocsFastPathExclusions(unittest.TestCase):
-    """Guard (#714): every tracked .md that a test names stays out of the docs fast path."""
+    """Guard (#714, #737): the scan in run.py (the one the docs fast path uses) still finds the docs that tests read,
+    and every test file it finds has a runner there, so a change to such a doc runs its tests instead of falling back."""
 
-    def test_every_doc_a_test_reads_is_excluded_from_the_fast_path(self):
-        self.assertEqual(Path(__file__).resolve(), (HERE.parent.parent / GUARD_FILE).resolve())  # the skipped file is this one
-        found = markdown_read_by_tests(HERE.parent.parent)
-        missing = sorted(set(found) - set(run.DOCS_FAST_PATH_EXCLUDED))
-        self.assertEqual(missing, [], 'tests read these .md files; add them to DOCS_FAST_PATH_EXCLUDED in scripts/host-ci/run.py '
-                         '(sorted): ' + '; '.join(f'{doc} (named in {", ".join(sorted(found[doc]))})' for doc in missing))
+    def test_every_test_file_naming_a_doc_has_a_fast_path_runner(self):
+        self.assertEqual(Path(__file__).resolve(), (HERE.parent.parent / run.SCAN_SKIPPED_FILE).resolve())  # the skipped file is this one
+        found = run.markdown_read_by_tests(HERE.parent.parent)
+        self.assertIn('src/__tests__/ci-gate-parity.test.ts', found.get('dev_test.md', set()))  # the scan still works
+        unknown = sorted({source for sources in found.values() for source in sources if run.docs_test_target(source) is None})
+        self.assertEqual(unknown, [], 'these files name a doc but the docs fast path has no runner for them, so a change to '
+                         'that doc falls back to the full gates; teach docs_test_target in scripts/host-ci/run.py to run them')
 
     def test_the_exclusion_list_is_sorted_unique_and_names_tracked_files(self):
         excluded = list(run.DOCS_FAST_PATH_EXCLUDED)
@@ -781,7 +880,7 @@ class DocsFastPathExclusions(unittest.TestCase):
             root = Path(base)
             files = {
                 'AGENTS.md': '', 'docs/a.md': '', 'docs/b.md': '', 'docs/c.md': '', 'docs/d.md': '', 'tools/README.md': '',
-                'internal/x/x_test.go': 'os.ReadFile("../../docs/a.md") // and repoRoot + "/docs/b.md"\n',
+                'internal/x/x_test.go': 'os.ReadFile("../../docs/a.md") // and repoRoot + "/docs/b.md", once "docs/gone.md"\n',
                 'scripts/tests/test_y.py': 'read("AGENTS.md"); fixture("README.md"); fixture("handoff.md"); fixture("sub/other.md")\n',
                 'src/__tests__/z.test.ts': "read('https://example.invalid/repo/blob/main/docs/c.md')\n",
                 'src/app.ts': "read('docs/d.md')\n",  # not a test file
@@ -793,10 +892,13 @@ class DocsFastPathExclusions(unittest.TestCase):
                 (root / name).write_text(content)
             REAL_RUN(['git', '-C', str(root), 'init', '-q'], check=True)
             REAL_RUN(['git', '-C', str(root), 'add', '-f', '.'], check=True)
-            found = markdown_read_by_tests(root)
+            found = run.markdown_read_by_tests(root)
+            with_deleted = run.markdown_read_by_tests(root, docs=['docs/gone.md', 'notes.txt'])
         self.assertEqual({doc: sorted(sources) for doc, sources in found.items()}, {
             'AGENTS.md': ['scripts/tests/test_y.py'], 'docs/a.md': ['internal/x/x_test.go'], 'docs/b.md': ['internal/x/x_test.go'],
             'docs/c.md': ['src/__tests__/z.test.ts']})
+        self.assertEqual(sorted(with_deleted.pop('docs/gone.md')), ['internal/x/x_test.go'])  # a doc the commit deletes
+        self.assertEqual(with_deleted, found)
 
 
 class MemoryPeak(unittest.TestCase):
