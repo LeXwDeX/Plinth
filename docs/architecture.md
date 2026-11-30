@@ -1883,7 +1883,7 @@ Agent 的生成工具返回 `AwaitTask` 后，该轮挂起，直到任务结束�
 
 幂等：重试键 `IdempotencyKey(taskID)` 由原任务 ID 推出（`retry-` + SHA-256 前 16 字节十六进制）。先 `LookupByIdempotency`，已有则原样返回已存在的新任务（`replayed`）；已有授权按该键查找（`sqlite.Repository.GrantByKey`），被拒绝的不会复用或重新批准，待决的返回同一个请求。进程内按 (owner, 任务) 再串行一道，并发的第二次返回 `retry_in_progress`（409）。别人或不存在的任务返回 404，不可重试返回 `task_not_retryable`（409），文案来自 Schema（`error.task_not_retryable` 等）。`Repository.PreparedInputOf` 读取原任务的绑定授权以保留场景与清单上下文。
 
-额外积分同意（#626，源码与本机测试，未部署验收）：重试与重抽在 `PrepareInput` 前按 Offering 的当前声明（`Kernel` 能查 Offering 时）用 `schema.Offering.WithExtraConsent` 把 `consent_parameter` 设为 `true`，与 Agent、MCP 的 `ConsentInput` 同一口径——随后准备的 ExecutionGrant（人工批准卡或会话批准方式）就是这次同意，超上限仍被拒绝。原因：#626 前冻结的 Meshy 7.1 文生/图生、t2.5 图生输入没有同意参数，Offering 改按原生计价后重试会被“请先明确同意”拦住，且重试入口没有可同意的控件。直接任务 API 的 prepare 不在此列，仍由调用方自己写同意参数（见上文 #329）。
+额外积分同意（#626，源码与本机测试，未部署验收）：重试与重抽在 `PrepareInput` 前按 Offering 的当前声明（`Kernel` 能查 Offering 时）用 `schema.Offering.WithExtraConsent` 把 `consent_parameter` 设为 `true`，与 Agent、MCP 的 `ConsentInput` 同一口径——随后准备的 ExecutionGrant（人工批准卡或会话批准方式）就是这次同意，超上限仍被拒绝（`TestRetryConsentCannotExceedTheExtraCreditLimit`、`TestRerollConsentCannotExceedTheExtraCreditLimit`；历史 Meshy 任务重抽在手动模式仍停在批准卡：`TestRerollOfAHistoricalMeshyTaskConsentsAndStillWaitsForTheCard`）。原因：#626 前冻结的 Meshy 7.1 文生/图生、t2.5 图生输入没有同意参数，Offering 改按原生计价后重试会被“请先明确同意”拦住，且重试入口没有可同意的控件。直接任务 API 的 prepare 不在此列，仍由调用方自己写同意参数（见上文 #329）。
 
 前端：`src/lib/workspace/task-retry.ts`（入口判断与应答解析）、托盘按钮；对话里的“重新生成”“编辑后重发”见 `src/lib/chat/turn-actions.ts`，仅作用于最后一轮，替换旧一轮发生在 `send` 的校验之后、流式占位之前，删不掉就保持原状。
 
