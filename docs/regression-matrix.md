@@ -113,6 +113,7 @@
 | R-690 | 版本条三视图/四视图批次的「详情」可以翻页 | #690 | unit | `src/components/studio/version-strip.test.tsx`、`src/lib/workspace/result-target.test.ts` | 单测通过 | OK | — | | 浏览器侧翻页与「全部产出」标题一致性未入库 |
 | R-670 | 通知区域与任务徽标的读屏名称 | #670 | unit | `src/__tests__/toaster-label.test.ts`、`src/__tests__/task-center-cancel.test.tsx` | 单测通过 | OK | — | | |
 | R-678 | 没选 3D 模型时点「转 3D」弹设置选模型（四条入口路径） | #678 | unit | `src/components/studio/model3d-confirm-dialog.test.tsx`、`src/components/studio/model3d-confirm-678-wiring.test.ts`、`src/hooks/__tests__/use-object-actions.test.tsx` | 单测通过 | OK | — | | |
+| R-736 | 「转 3D」按入口：对话结果卡与结果详情只用这张图（发句柄，不拍平画板）；舞台工具条转画板时按钮旁写「将转画板」、悬停写明作用于整块画板 | #736 | unit | `src/hooks/__tests__/use-object-actions.test.tsx`、`src/components/studio/stage-header-wiring.test.ts`、`src/components/studio/model3d-confirm-678-wiring.test.ts` | 单测通过 | OK | — | | 浏览器侧（画板多图层时点结果卡「转 3D」看回合附图、舞台旁注显示）未入库，需要时人工核对 |
 | R-677 | 舞台顶栏「发送到对话」有反应 | #677 | unit | `src/components/studio/stage-header-wiring.test.ts` | 单测通过 | OK | — | | |
 | R-680 | 「全部产出」的图片句柄显示为 @imgN 并说明用途 | #680 | unit | `src/components/studio/version-strip.test.tsx` | 单测通过 | OK | — | | |
 | R-702a | 批准方式：自动第 101 次出卡、批准后再计 100（第 201 次再问）；审批方式 3D 每步问、2D 自动；严格方式 Agent 的 2D 也问、用户自己点的 2D 不再问、用户的 3D 仍要批准 | #702 | dev-test-fake | `python3 scripts/regression/approval-modes.py` | 全部 PASS（window、agent、budget、manual、chain 五段） | OK | e5caf788 2026-11-29 | E8 | 临时脚本在 v1.9.5 轮跑过，合并后未整段运行；PASS=38 FAIL=0（五段）；v1.9.7 轮修了三处脚本：第 101 个看授权状态而不是 pending-approvals（该接口只列 Agent 的分离操作）、budget 段只数 2D 任务（每个批准后的 3D 任务约半分钟后自动派生转 glTF 任务） |

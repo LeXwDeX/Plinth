@@ -23,7 +23,8 @@ import { groupMultiview, pickMultiviewModel } from '@/lib/workspace/three-view';
 import { taskAssetRoute } from '@/lib/workspace/model-formats';
 import { tileOfObject, useSessionVersions } from '@/hooks/use-session-versions';
 import { formatSchemaText, schemaText } from '@/lib/product-schema';
-import { artboardDiffersFromObject } from '@/lib/canvas/current-object';
+import { boardDeliveryOf } from '@/lib/canvas/board-delivery';
+import { artboardDiffersFromObject, currentObjectSource } from '@/lib/canvas/current-object';
 import { currentObjectLayer, stagePictureOffBoard } from '@/lib/canvas/inpaint-entry';
 import { handleOfObject } from '@/lib/workspace/object-handle';
 import { HandleTag } from '@/components/chat/handle-tag';
@@ -54,6 +55,8 @@ interface PlainBinding {
   pressed?: boolean;
   /** The Schema's "acts on" sentence for a state where the button acts on something else. */
   target?: string;
+  /** A short visible note beside the button, for a press that acts on more than the picture on the stage (#736). */
+  note?: string;
 }
 /** A button that opens a panel of its own (the face is the same ActionFace). */
 interface PanelBinding {
@@ -128,6 +131,13 @@ export function StageHeader({ object }: { object: CurrentObject | null }) {
       return url ? { taskId: group.modelSource.taskId, kind: 'image' as const, url, assetId: group.modelSource.assetId, imageUrls: [url], sessionId } : null;
     })()
     : null;
+  // #736: only the stage's 转 3D still converts the board, while the dashed frame holds this picture's layer (#610),
+  // the same rule toThreeD applies at click time; the button then says 将转画板 beside it. The conversation's 转 3D
+  // always converts the picture alone.
+  const threeDObject = frontObject ?? object;
+  const threeDDelivery = threeDObject?.sessionId ? boardDeliveryOf(threeDObject.sessionId) : null;
+  const threeDConvertsBoard = !replacedFront && threeDObject?.kind === 'image' && threeDDelivery !== null
+    && currentObjectSource(boardNodes ?? [], threeDDelivery.artboard, threeDObject, proxyAssetUrl) === 'canvas';
   // Merging stamps everything visible in the dashed frame (free, no model). With a picture on the stage it
   // applies whenever the frame holds more than that picture's own untouched pixels (a second picture, a drawing,
   // a crop, a hand-painted change); with only the board (no version yet) whenever the frame holds anything.
@@ -188,7 +198,9 @@ export function StageHeader({ object }: { object: CurrentObject | null }) {
           run: () => (replacedFront ? inputPictureToThreeD(replacedFront) : toThreeD(frontObject ?? object)),
           disabled: group !== null && frontObject === null && replacedFront === '',
           reason: text('ui.studio.three_view.to_3d_wait'),
-          ...(group?.modelSource.note ? { target: group.modelSource.note } : {}),
+          ...(threeDConvertsBoard
+            ? { target: text('ui.studio.stage.action.to_3d_board_target'), note: text('ui.studio.stage.action.to_3d_board_note') }
+            : group?.modelSource.note ? { target: group.modelSource.note } : {}),
         }
       : null,
     retexture_with_image: object ? { render: (view) => <RetextureWithImageAction object={object} view={view} /> } : null,
@@ -238,6 +250,9 @@ export function StageHeader({ object }: { object: CurrentObject | null }) {
           onAct={binding.run}
         />,
       );
+      if (binding.note) {
+        nodes.push(<span key={`${view.id}-note`} className="shrink-0 whitespace-nowrap text-[11px] text-muted-foreground" data-testid={`${view.testId}-note`}>{binding.note}</span>);
+      }
     }
     if (name === schema.canvas.frontend.processing_action.group && kind === 'model') {
       // 3D processing steps are not in the Schema table: one per available processing capability.
