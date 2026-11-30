@@ -1461,6 +1461,28 @@
       "why_not_real": "入库的 retarget 样本（tripo-v3-animation.candidate.json）里 credits_consumed 为 0，没有可引用的真实扣费回显；2026-11-24 的真实一轮（real-round-567）没有跑 retarget"
     },
     {
+      "id": "tripo-v3/processing-export-pricing",
+      "provider": "tripo",
+      "api": "v3",
+      "endpoints": [
+        "POST /models/texture",
+        "POST /animations/rig",
+        "POST /models/convert",
+        "GET /tasks/{task_id}"
+      ],
+      "category": "pricing",
+      "status": "constructed",
+      "behavior": "Catalog 的 tripo/processing/texture、rigging、rigging-v3 自 #626 起按 native_pricing 声明（tripo.credit）：贴图固定 extreme（8K Ultra）基础 30，绑骨基础 25；导出固定 PNG（非上游默认 JPEG），每个导出都按进阶转换 10 计，用 output_formats 的 selection 计价（贴图 5 个导出、绑骨 GLB 与 FBX 2 个），额外上限 50 / 20，总价 80 / 45，与旧 cost 声明一致。fake 的 credits_consumed 按 billing.go 同口径（creditsTexture + creditsTextureUltra、creditsRig、creditsConvertAdvanced）。",
+      "basis": [
+        {
+          "source": "https://developers.tripo3d.ai/en/pricing",
+          "section": "Pricing：Texture (8K Ultra) 30、Auto Rig 25、Format Convert (Advanced) 10（texture_format 等非默认值即按进阶计），2026-11-30 复核（#626）"
+        }
+      ],
+      "checked_at": "2026-11-30",
+      "why_not_real": "单项价格在 tripo-v3/pricing-observed 的真实样本里出现过（texture extreme + PBR 30、rig 25、URL 输入的 convert 10），但没有一次完整的贴图或绑骨步骤（基础加全部 PNG 导出）的真实扣费合计；PNG 导出按进阶计来自价格页的触发条件，没有按 texture_format=PNG 单独观测过"
+    },
+    {
       "id": "tripo-v3/rate-limit-concurrency",
       "provider": "tripo",
       "api": "v3",

@@ -23,9 +23,11 @@ func TestTripoRigV3EnabledKeepsAcceptedRigAvailable(t *testing.T) {
 	if !ok {
 		t.Fatal("missing explicit latest Rig candidate")
 	}
-	// 25 for the rig, 10 for its GLB export and 10 for its FBX export (#305).
-	if !candidate.Enabled || candidate.Capability != schema.Rigging || candidate.Revision != "2026-11-16.305.1" || candidate.EstimateTotalCredits(json.RawMessage(`{"source_task":"source","output_formats":["GLTF","FBX"],"authorize_extra_credits":true}`)) != 45 {
-		t.Fatalf("Rig v3 availability or quote changed: %+v", candidate)
+	// 25 for the rig, 10 for its GLB export and 10 for its FBX export (#305),
+	// quoted natively in Tripo credits since #626.
+	quote, err := candidate.EvaluateNativeQuote(json.RawMessage(`{"source_task":"source","output_formats":["GLTF","FBX"],"authorize_extra_credits":true}`))
+	if !candidate.Enabled || candidate.Capability != schema.Rigging || candidate.Revision != "2026-11-30.626.2" || err != nil || quote.Unit != "tripo.credit" || quote.BaseAmount != "25" || quote.ExtraAmount != "20" || quote.TotalAmount != "45" {
+		t.Fatalf("Rig v3 availability or quote changed: %+v %+v %v", candidate.Revision, quote, err)
 	}
 	var wire struct {
 		Model            string

@@ -14248,10 +14248,12 @@
         },
         {
           "model_id": "tripo-rigging",
+          "native_pricing": true,
           "provider_key": "tripo"
         },
         {
           "model_id": "tripo-rigging-v3",
+          "native_pricing": true,
           "provider_key": "tripo"
         },
         {
@@ -14261,6 +14263,7 @@
         },
         {
           "model_id": "tripo-texture",
+          "native_pricing": true,
           "provider_key": "tripo"
         },
         {
@@ -43257,7 +43260,7 @@
     },
     {
       "id": "tripo/processing/texture",
-      "revision": "2026-11-12.292.1",
+      "revision": "2026-11-30.626.2",
       "provider_id": "tripo",
       "provider_name": "Tripo3D",
       "provider_short_label": "TRIPO",
@@ -43269,7 +43272,6 @@
       "enabled": true,
       "default": false,
       "priority": 100,
-      "estimated_credits": 30,
       "credits_metered": true,
       "cancellation_supported": false,
       "idempotent_submission": false,
@@ -43633,25 +43635,11 @@
       },
       "display_order": 1,
       "capability_order": 1,
-      "cost": {
-        "base_credits": 30,
-        "extra_credits": 10,
-        "selection_parameter": "output_formats",
-        "consent_parameter": "authorize_extra_credits",
-        "extra_label": "完整附加导出格式"
-      },
-      "cost_policy": {
-        "max_authorized_extra_credits": 50,
-        "messages": {
-          "consent_required": "完整交付包含附加转换费用，请先对完整冻结输入批准。",
-          "over_limit": "附加导出格式费用超出授权上限，已停止执行。",
-          "unknown_cost": "无法核对完整交付成本，已停止执行。"
-        }
-      }
+      "native_pricing": {"version": 1, "unit": "tripo.credit", "unit_label": "Tripo credits", "base_amount": "30", "selection": {"id": "format_conversions", "label": "完整附加导出格式", "amount": "10", "parameter": "output_formats", "max_items": 5}, "consent_parameter": "authorize_extra_credits", "max_authorized_extra_amount": "50"}
     },
     {
       "id": "tripo/processing/rigging",
-      "revision": "2026-11-16.305.1",
+      "revision": "2026-11-30.626.2",
       "provider_id": "tripo",
       "provider_name": "Tripo3D",
       "provider_short_label": "TRIPO",
@@ -43664,7 +43652,6 @@
       "enabled": true,
       "default": false,
       "priority": 100,
-      "estimated_credits": 25,
       "credits_metered": true,
       "cancellation_supported": false,
       "idempotent_submission": false,
@@ -43977,25 +43964,11 @@
       },
       "display_order": 1,
       "capability_order": 2,
-      "cost": {
-        "base_credits": 25,
-        "extra_credits": 10,
-        "selection_parameter": "output_formats",
-        "consent_parameter": "authorize_extra_credits",
-        "extra_label": "完整附加导出格式"
-      },
-      "cost_policy": {
-        "max_authorized_extra_credits": 20,
-        "messages": {
-          "consent_required": "完整交付包含附加转换费用，请先对完整冻结输入批准。",
-          "over_limit": "附加导出格式费用超出授权上限，已停止执行。",
-          "unknown_cost": "无法核对完整交付成本，已停止执行。"
-        }
-      }
+      "native_pricing": {"version": 1, "unit": "tripo.credit", "unit_label": "Tripo credits", "base_amount": "25", "selection": {"id": "format_conversions", "label": "完整附加导出格式", "amount": "10", "parameter": "output_formats", "max_items": 2}, "consent_parameter": "authorize_extra_credits", "max_authorized_extra_amount": "20"}
     },
     {
       "id": "tripo/processing/rigging-v3",
-      "revision": "2026-11-16.305.1",
+      "revision": "2026-11-30.626.2",
       "provider_id": "tripo",
       "provider_name": "Tripo3D",
       "provider_short_label": "TRIPO",
@@ -44008,7 +43981,6 @@
       "enabled": true,
       "default": false,
       "priority": 100,
-      "estimated_credits": 25,
       "credits_metered": true,
       "cancellation_supported": false,
       "idempotent_submission": false,
@@ -44358,21 +44330,7 @@
       },
       "display_order": 2,
       "capability_order": 2,
-      "cost": {
-        "base_credits": 25,
-        "extra_credits": 10,
-        "selection_parameter": "output_formats",
-        "consent_parameter": "authorize_extra_credits",
-        "extra_label": "完整附加导出格式"
-      },
-      "cost_policy": {
-        "max_authorized_extra_credits": 20,
-        "messages": {
-          "consent_required": "完整交付包含附加转换费用，请先对完整冻结输入批准。",
-          "over_limit": "附加导出格式费用超出授权上限，已停止执行。",
-          "unknown_cost": "无法核对完整交付成本，已停止执行。"
-        }
-      }
+      "native_pricing": {"version": 1, "unit": "tripo.credit", "unit_label": "Tripo credits", "base_amount": "25", "selection": {"id": "format_conversions", "label": "完整附加导出格式", "amount": "10", "parameter": "output_formats", "max_items": 2}, "consent_parameter": "authorize_extra_credits", "max_authorized_extra_amount": "20"}
     },
     {
       "id": "tripo/processing/animation",
