@@ -133,7 +133,35 @@ func countSubmitted(names []string, conversions map[string]conversionItem) int {
 }
 
 func nativeConversionControl(o generation.Offering, options providerOptions, name string) bool {
-	return options.NativeConversion != nil && o.Cost != nil && (name == o.Cost.SelectionParameter || name == o.Cost.ConsentParameter)
+	selection, consent, ok := nativeConversionPrice(o)
+	return options.NativeConversion != nil && ok && (name == selection || name == consent)
+}
+
+// nativeConversionPrice names the frozen export list and the extra-credit
+// consent the Offering's price declares: its native Tripo price, whose
+// selection charges every export (#626), or the historical integer cost.
+// Exactly one of the two prices the exports; both or neither is a protocol
+// error.
+func nativeConversionPrice(o generation.Offering) (selection, consent string, ok bool) {
+	switch {
+	case o.NativePricing != nil:
+		p := o.NativePricing
+		if o.Cost != nil || o.CostPolicy != nil || p.Selection == nil {
+			return "", "", false
+		}
+		if amount, err := schema.ParseNativeAmount(p.Selection.Amount); err != nil || amount <= 0 {
+			return "", "", false
+		}
+		selection, consent = p.Selection.Parameter, p.ConsentParameter
+	case o.Cost != nil:
+		if o.Cost.ExtraCredits <= 0 || o.CostPolicy == nil {
+			return "", "", false
+		}
+		selection, consent = o.Cost.SelectionParameter, o.Cost.ConsentParameter
+	default:
+		return "", "", false
+	}
+	return selection, consent, selection != "" && consent != "" && selection != consent
 }
 func nativeConversionDeclaration(o generation.Offering, options providerOptions) (map[int]bool, error) {
 	matched := map[int]bool{}
@@ -144,7 +172,8 @@ func nativeConversionDeclaration(o generation.Offering, options providerOptions)
 		}
 		return matched, nil
 	}
-	if o.PostSuccess != nil || o.Cost == nil || o.Cost.ExtraCredits <= 0 || o.Cost.SelectionParameter == "" || o.Cost.ConsentParameter == "" || o.Cost.SelectionParameter == o.Cost.ConsentParameter || o.CostPolicy == nil || !validRigCheckRoute(options.ConvertEndpoint, false) || c.MaxSourceBytes <= 0 || c.MaxSourceBytes > maximumTripoModelBytes || len(c.Formats) == 0 || len(c.Formats) > maximumNativeConversionFormats || len(c.Parameters) == 0 {
+	selectionParameter, consentParameter, priced := nativeConversionPrice(o)
+	if o.PostSuccess != nil || !priced || !validRigCheckRoute(options.ConvertEndpoint, false) || c.MaxSourceBytes <= 0 || c.MaxSourceBytes > maximumTripoModelBytes || len(c.Formats) == 0 || len(c.Formats) > maximumNativeConversionFormats || len(c.Parameters) == 0 {
 		return nil, nativeProcessingProtocolError()
 	}
 	// The file every export is made from is the processing result, kept as its own
@@ -213,7 +242,7 @@ func nativeConversionDeclaration(o generation.Offering, options providerOptions)
 	}
 	selection, consent := false, false
 	for _, p := range o.Parameters {
-		if p.Name == o.Cost.SelectionParameter {
+		if p.Name == selectionParameter {
 			var formats []string
 			if p.Type != "string-array" || !p.Required || !p.Fixed || len(p.WireValues) > 0 || strictUploadedJSON(p.Default, &formats) != nil || len(formats) != len(c.Formats) || len(p.Options) != len(formats) {
 				return nil, nativeProcessingProtocolError()
@@ -232,7 +261,7 @@ func nativeConversionDeclaration(o generation.Offering, options providerOptions)
 			}
 			selection = true
 		}
-		if p.Name == o.Cost.ConsentParameter {
+		if p.Name == consentParameter {
 			if p.Type != "boolean" || p.Fixed || len(p.WireValues) > 0 {
 				return nil, nativeProcessingProtocolError()
 			}

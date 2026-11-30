@@ -978,14 +978,12 @@ func validateOutputVariantDerivation(
 			output.VariantFrom,
 		)
 	}
-	if offering.Cost != nil &&
-		offering.Cost.SelectionParameter != "" &&
-		offering.Cost.SelectionParameter != output.VariantFrom {
+	if selection := offering.PriceSelectionParameter(); selection != "" && selection != output.VariantFrom {
 		return fmt.Errorf(
-			"%s的 variant_from %q 与 cost.selection_parameter %q 不一致",
+			"%s的 variant_from %q 与计价的 selection_parameter %q 不一致",
 			at,
 			output.VariantFrom,
-			offering.Cost.SelectionParameter,
+			selection,
 		)
 	}
 	return nil
