@@ -338,7 +338,7 @@ R9 真实体量演练确认有 38 个历史 Task 的 40 个必需输出在旧 st
 
 ## CAS 存储维护
 
-镜像内的 `art-ai-storage` 默认输出孤儿文件和磁盘水位清单。执行清理需要停下该存储根的所有写入进程，步骤及引用边界见 [CAS 存储维护](docs/storage-maintenance.md)。
+镜像内的 `art-ai-storage` 默认输出孤儿文件和磁盘水位清单；`--integrity --database <库>` 用应用自己的 SQLite 引擎只读跑 `integrity_check` 与 `foreign_key_check`（升级演练用它判定，#762）。执行清理需要停下该存储根的所有写入进程，步骤及引用边界见 [CAS 存储维护](docs/storage-maintenance.md)。
 
 镜像内的 `art-ai-retention` 提供独立离线任务保留命令；`art-ai-retention prepare --help` 仅显示参数，不打开数据库或生成清单。默认策略禁用，准备需要显式私有 Schema 与 cutoff，apply 和恢复 cleanup 每次都要求真实人类在控制终端批准精确 manifest；不得由 Agent 代答，也不由服务自动运行。#59 仅允许实现与隔离验收，live purge 仍须另行批准。完整备份、恢复与部分失败合同见 [任务保留](docs/storage-maintenance.md#独立的任务保留命令)。
 

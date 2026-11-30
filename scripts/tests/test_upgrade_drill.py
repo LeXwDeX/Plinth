@@ -1,7 +1,8 @@
 #!/usr/bin/env python3
 """Offline tests for the upgrade rehearsal script. No Docker, no environment.
 
-`docker` and the readiness probe are replaced by module-level stubs; everything
+`docker` (the service container and the image's `art-ai-storage --integrity`
+check) and the readiness probe are replaced by module-level stubs; everything
 else (argument guards, the database copy, the read-only smoke, the report) runs
 against real temporary files.
 """
@@ -86,6 +87,28 @@ def reconcile_like_startup(image, workdir, port):
     connection.close()
 
 
+# What `art-ai-storage --integrity` prints for a sound database (#762).
+ENGINE_OK = {"database": "/app/data/art-ai.db", "read_only": True, "ok": True,
+             "integrity_check": ["ok"], "foreign_key_violation_count": 0, "foreign_key_check": []}
+
+
+def fake_docker(integrity=None, stop_returncode=0, calls=None):
+    """Stand-in for run_command: every docker call succeeds, the engine check
+    answers with `integrity` (a (returncode, stdout, stderr) triple)."""
+    integrity = integrity or (0, json.dumps(ENGINE_OK), "")
+
+    def run(command, timeout=60):
+        if calls is not None:
+            calls.append(command)
+        if "--integrity" in command:
+            returncode, stdout, stderr = integrity
+            return mock.Mock(returncode=returncode, stdout=stdout, stderr=stderr)
+        if command[:2] == ["docker", "stop"]:
+            return mock.Mock(returncode=stop_returncode, stdout="", stderr="stop refused" if stop_returncode else "")
+        return mock.Mock(returncode=0, stdout="image-id", stderr="")
+    return run
+
+
 class GuardTests(unittest.TestCase):
     def setUp(self):
         self.drill = load()
@@ -114,8 +137,7 @@ class GuardTests(unittest.TestCase):
     def test_plain_copy_runs_without_an_acknowledgement(self):
         self.write_environments(self.root / "release-root")
         calls = []
-        with mock.patch.object(self.drill, "run_command",
-                               return_value=mock.Mock(returncode=0, stdout="image-id", stderr="")), \
+        with mock.patch.object(self.drill, "run_command", side_effect=fake_docker()), \
              mock.patch.object(self.drill.shutil, "which", return_value="/usr/bin/docker"), \
              mock.patch.object(self.drill, "start_container",
                                side_effect=lambda image, workdir, port: (
@@ -133,8 +155,7 @@ class GuardTests(unittest.TestCase):
         inside.write_bytes(self.source.read_bytes())
         argv = ["--image", "art-ai-go-production:drill", "--database", str(inside),
                 "--workdir", str(self.root / "work"), "--environments", str(self.environments)]
-        with mock.patch.object(self.drill, "run_command",
-                               return_value=mock.Mock(returncode=0, stdout="image-id", stderr="")), \
+        with mock.patch.object(self.drill, "run_command", side_effect=fake_docker()), \
              mock.patch.object(self.drill.shutil, "which", return_value="/usr/bin/docker"), \
              mock.patch.object(self.drill, "start_container", side_effect=reconcile_like_startup), \
              mock.patch.object(self.drill, "wait_ready", return_value=True), \
@@ -221,8 +242,9 @@ class SmokeTests(unittest.TestCase):
         source = self.root / "partial.db"
         make_database(source, tables=("go_chat_sessions",))
         checks = dict((name, (ok, detail)) for name, ok, detail in self.drill.smoke_readonly(source))
-        self.assertEqual(checks["integrity_check"][0], True)
-        self.assertEqual(checks["foreign_key_check"][0], True)
+        # The system SQLite never decides these two (#762): engine_integrity does.
+        self.assertNotIn("integrity_check", checks)
+        self.assertNotIn("foreign_key_check", checks)
         self.assertEqual(checks["表 execution_grants"][0], False)
         self.assertEqual(checks["表 go_chat_sessions"][0], True)
 
@@ -235,6 +257,53 @@ class SmokeTests(unittest.TestCase):
         connection.close()
         checks = dict((name, (ok, detail)) for name, ok, detail in self.drill.smoke_readonly(source))
         self.assertEqual(checks["migration 台账"][0], False)
+
+    def engine_checks(self, integrity):
+        with mock.patch.object(self.drill, "run_command", side_effect=fake_docker(integrity=integrity)):
+            return dict((name, (ok, detail)) for name, ok, detail in
+                        self.drill.engine_integrity("image:tag", self.root / "work"))
+
+    def test_engine_integrity_passes_the_engines_ok(self):
+        checks = self.engine_checks(None)
+        self.assertEqual(checks["integrity_check"], (True, "应用引擎：ok"))
+        self.assertEqual(checks["foreign_key_check"], (True, "应用引擎：空"))
+
+    def test_engine_integrity_fails_what_the_engine_reports(self):
+        report = dict(ENGINE_OK, ok=False, integrity_check=["row 7 missing from index items_label"],
+                      foreign_key_violation_count=2,
+                      foreign_key_check=[{"table": "children", "rowid": 1, "parent": "parents", "foreign_key_index": 0}])
+        checks = self.engine_checks((1, json.dumps(report), "database integrity check failed"))
+        self.assertFalse(checks["integrity_check"][0])
+        self.assertIn("row 7 missing from index items_label", checks["integrity_check"][1])
+        self.assertFalse(checks["foreign_key_check"][0])
+        self.assertIn("2 处", checks["foreign_key_check"][1])
+
+    def test_engine_integrity_fails_an_image_without_the_entry(self):
+        for integrity in ((1, "", "flag provided but not defined: -integrity"),
+                          (127, "", 'exec: "art-ai-storage": executable file not found in $PATH')):
+            checks = self.engine_checks(integrity)
+            for name in ("integrity_check", "foreign_key_check"):
+                self.assertFalse(checks[name][0], integrity)
+                self.assertIn("不回退系统 SQLite", checks[name][1])
+                self.assertIn(integrity[2], checks[name][1])
+
+    def test_engine_integrity_fails_a_check_that_does_not_finish(self):
+        def timeout(command, timeout=60):
+            raise self.drill.subprocess.TimeoutExpired(command, timeout)
+        with mock.patch.object(self.drill, "run_command", side_effect=timeout):
+            checks = self.drill.engine_integrity("image:tag", self.root / "work")
+        self.assertEqual([ok for _, ok, _ in checks], [False, False])
+
+    def test_engine_check_runs_hardened_with_only_the_data_directory(self):
+        command = self.drill.integrity_command("image:tag", self.root / "work")
+        for flag in ("--rm", "--read-only", "no-new-privileges"):
+            self.assertIn(flag, command)
+        self.assertEqual(command[command.index("--cap-drop") + 1], "ALL")
+        self.assertEqual(command[command.index("--network") + 1], "none")
+        self.assertEqual(command[command.index("--entrypoint") + 1], "art-ai-storage")
+        self.assertEqual([part for part in command if ":/app/" in part], ["%s:/app/data" % (self.root / "work" / "data")])
+        self.assertEqual(command[command.index("image:tag"):],
+                         ["image:tag", "--integrity", "--database", "/app/data/art-ai.db"])
 
     def test_compare_counts_fails_when_rows_disappear(self):
         problems = self.drill.compare_counts({"go_chat_sessions": 3}, {"go_chat_sessions": 2})
@@ -267,14 +336,13 @@ class DrillRunTests(unittest.TestCase):
         self.workdir = self.root / "work"
         self.report = self.root / "report.md"
 
-    def run_drill(self, ready=True, keep=False, report=None, startup=reconcile_like_startup):
+    def run_drill(self, ready=True, keep=False, report=None, startup=reconcile_like_startup, docker=None):
         argv = ["--image", "art-ai-go-production:drill", "--database", str(self.source),
                 "--workdir", str(self.workdir), "--report", str(report or self.report),
                 "--environments", str(self.environments)]
         if keep:
             argv.append("--keep")
-        with mock.patch.object(self.drill, "run_command",
-                               return_value=mock.Mock(returncode=0, stdout="image-id", stderr="")), \
+        with mock.patch.object(self.drill, "run_command", side_effect=docker or fake_docker()), \
              mock.patch.object(self.drill.shutil, "which", return_value="/usr/bin/docker"), \
              mock.patch.object(self.drill, "start_container", side_effect=startup), \
              mock.patch.object(self.drill, "wait_ready", return_value=ready), \
@@ -285,9 +353,35 @@ class DrillRunTests(unittest.TestCase):
         self.assertEqual(self.run_drill(), 0)
         report = self.report.read_text(encoding="utf-8")
         self.assertIn("结论：PASS", report)
-        self.assertIn("integrity_check：ok", report)
+        self.assertIn("PASS integrity_check：应用引擎：ok", report)
+        self.assertIn("PASS foreign_key_check：应用引擎：空", report)
+        self.assertIn("PASS 停止服务容器", report)
         self.assertIn("1..93", report)
         self.assertFalse(self.workdir.exists())
+
+    def test_the_service_stops_before_the_engine_check(self):
+        calls = []
+        self.assertEqual(self.run_drill(docker=fake_docker(calls=calls)), 0)
+        stop = next(index for index, command in enumerate(calls) if command[:2] == ["docker", "stop"])
+        check = next(index for index, command in enumerate(calls) if "--integrity" in command)
+        self.assertLess(stop, check)
+        self.assertEqual(calls[stop][-1], self.workdir.name)
+
+    def test_an_image_without_the_engine_check_fails_the_drill(self):
+        docker = fake_docker(integrity=(1, "", "flag provided but not defined: -integrity"))
+        self.assertEqual(self.run_drill(docker=docker), 1)
+        report = self.report.read_text(encoding="utf-8")
+        self.assertIn("结论：FAIL", report)
+        self.assertIn("FAIL integrity_check", report)
+        self.assertIn("不回退系统 SQLite", report)
+
+    def test_a_service_that_does_not_stop_skips_the_engine_check_and_fails(self):
+        calls = []
+        self.assertEqual(self.run_drill(docker=fake_docker(stop_returncode=1, calls=calls)), 1)
+        self.assertFalse([command for command in calls if "--integrity" in command])
+        report = self.report.read_text(encoding="utf-8")
+        self.assertIn("FAIL 停止服务容器：docker stop 失败：stop refused", report)
+        self.assertIn("FAIL integrity_check：服务容器未停止", report)
 
     def test_failing_readiness_fails_the_drill_and_keeps_nothing(self):
         self.assertEqual(self.run_drill(ready=False), 1)
@@ -300,7 +394,7 @@ class DrillRunTests(unittest.TestCase):
         self.assertTrue((self.workdir / "data" / "art-ai.db").is_file())
 
     def test_a_failing_check_fails_the_drill(self):
-        with mock.patch.object(self.drill, "smoke_readonly",
+        with mock.patch.object(self.drill, "engine_integrity",
                                return_value=[("integrity_check", False, "损坏")]):
             self.assertEqual(self.run_drill(), 1)
         self.assertIn("结论：FAIL", self.report.read_text(encoding="utf-8"))
