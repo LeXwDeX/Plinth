@@ -14232,6 +14232,7 @@
         },
         {
           "model_id": "meshy-analyze-printability",
+          "native_pricing": true,
           "provider_key": "meshy-analyze-printability"
         },
         {
@@ -14244,6 +14245,7 @@
         },
         {
           "model_id": "tripo-rig-check",
+          "native_pricing": true,
           "provider_key": "tripo-rig-check"
         },
         {
@@ -42407,7 +42409,7 @@
         "cdn.meshy.ai"
       ],
       "id": "meshy/processing/analyze-printability",
-      "revision": "2026-11-04.93.1",
+      "revision": "2026-11-30.626.3",
       "model_id": "meshy-analyze-printability",
       "model_name": "Meshy Analyze Printability",
       "capability": "analyze-printability",
@@ -42418,7 +42420,7 @@
       "display_order": 0,
       "capability_order": 0,
       "priority": 100,
-      "estimated_credits": 0,
+      "native_pricing": {"version": 1, "unit": "meshy.credit", "unit_label": "Meshy credits", "base_amount": "0"},
       "credits_metered": true,
       "cancellation_supported": false,
       "idempotent_submission": false,
@@ -43191,7 +43193,7 @@
     },
     {
       "id": "tripo/processing/rig-check",
-      "revision": "2026-10-16.1",
+      "revision": "2026-11-30.626.3",
       "provider_id": "tripo",
       "provider_name": "Tripo3D",
       "provider_short_label": "TRIPO",
@@ -43203,7 +43205,7 @@
       "enabled": true,
       "default": false,
       "priority": 100,
-      "estimated_credits": 0,
+      "native_pricing": {"version": 1, "unit": "tripo.credit", "unit_label": "Tripo credits", "base_amount": "0"},
       "credits_metered": true,
       "cancellation_supported": false,
       "idempotent_submission": false,
