@@ -336,10 +336,10 @@ class RevisionValidityTests(unittest.TestCase):
 
     def test_agent_instruction_files_and_gitignore_are_not_runtime_artifacts(self):
         # Maintainer, 2026-11-30 ("不算，排除"): they never enter the image.
-        files = ["AGENTS.md", "internal/AGENTS.md", "src/app/AGENTS.md", ".gitignore", "web/.gitignore"]
+        files = ["AGENTS.md", "pkg/AGENTS.md", "app/sub/AGENTS.md", ".gitignore", "web/.gitignore"]
         self.assertEqual(gate.runtime_files(files), [])
         # Only the exact file names count: look-alikes and other files in the same directories stay runtime.
-        other = ["internal/AGENTS.md.bak", "internal/NOT-AGENTS.md", "internal/x.go", "gitignore", ".dockerignore"]
+        other = ["pkg/AGENTS.md.bak", "pkg/NOT-AGENTS.md", "internal/x.go", "gitignore", ".dockerignore"]
         self.assertEqual(gate.runtime_files(other + files), sorted(other))
 
     def test_the_fake_upstream_program_is_not_a_runtime_artifact(self):
