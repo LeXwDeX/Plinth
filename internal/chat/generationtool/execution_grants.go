@@ -82,15 +82,7 @@ func agentConsentInput(offering generation.Offering, input json.RawMessage) (jso
 // names the flag, and nothing is submitted without a grant bound to the frozen
 // input.
 func ConsentInput(offering generation.Offering, input json.RawMessage) (json.RawMessage, error) {
-	if offering.ExtraConsentParameter() == "" {
-		return input, nil
-	}
-	values := map[string]json.RawMessage{}
-	if err := json.Unmarshal(input, &values); err != nil {
-		return nil, fmt.Errorf("agent input is not a JSON object: %w", err)
-	}
-	values[offering.ExtraConsentParameter()] = json.RawMessage(`true`)
-	return json.Marshal(values)
+	return offering.WithExtraConsent(input)
 }
 
 func (executor *Executor) prepareAgentOperation(

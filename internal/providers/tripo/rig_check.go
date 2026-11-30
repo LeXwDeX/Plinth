@@ -69,7 +69,7 @@ func validRigCheckRoute(value string, observe bool) bool {
 }
 func rigCheckDeclaration(offering generation.Offering) (generation.Parameter, generation.AssetRequirement, rigCheckOptions, error) {
 	var options rigCheckOptions
-	if offering.Capability != schema.RigCheck || len(offering.Parameters) != 1 || len(offering.Outputs) != 1 || offering.EstimatedCredits != 0 || !offering.CreditsMetered || offering.Cost != nil || strictUploadedJSON(offering.ProviderOptions, &options) != nil || !validRigCheckRoute(options.Endpoint, false) || !validRigCheckRoute(options.ObserveEndpoint, true) {
+	if offering.Capability != schema.RigCheck || len(offering.Parameters) != 1 || len(offering.Outputs) != 1 || offering.EstimatedCredits != 0 || !offering.CreditsMetered || offering.Cost != nil || !freeNativePrice(offering) || strictUploadedJSON(offering.ProviderOptions, &options) != nil || !validRigCheckRoute(options.Endpoint, false) || !validRigCheckRoute(options.ObserveEndpoint, true) {
 		return generation.Parameter{}, generation.AssetRequirement{}, options, rigCheckProtocolError()
 	}
 	parameter := offering.Parameters[0]
@@ -91,6 +91,17 @@ func rigCheckDeclaration(offering generation.Offering) (generation.Parameter, ge
 		return parameter, output, options, rigCheckProtocolError()
 	}
 	return parameter, output, options, nil
+}
+
+// freeNativePrice holds when the Offering declares no native price or a native
+// price of nothing: Rig Check is free (#626 declares it as tripo.credit 0).
+func freeNativePrice(offering generation.Offering) bool {
+	p := offering.NativePricing
+	if p == nil {
+		return true
+	}
+	base, err := schema.ParseNativeAmount(p.BaseAmount)
+	return err == nil && base == 0 && len(p.Components) == 0 && p.Selection == nil
 }
 func rigCheckSourceID(o generation.Offering, parameter generation.Parameter, raw json.RawMessage) (generation.TaskID, error) {
 	var values map[string]json.RawMessage

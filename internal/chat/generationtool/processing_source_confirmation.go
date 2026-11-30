@@ -8,6 +8,7 @@ import (
 
 	"github.com/LeXwDeX/Plinth/internal/chat"
 	"github.com/LeXwDeX/Plinth/internal/generation"
+	"github.com/LeXwDeX/Plinth/internal/schema"
 )
 
 // #321 D (notes 98949, 98950): what the person selected is used silently.
@@ -196,9 +197,16 @@ func mentions(text, handle string) bool {
 	}
 }
 
-// bills reports whether running the Offering costs credits or native units.
+// bills reports whether running the Offering costs credits or native units. An Offering that declares a
+// native price of nothing (Meshy's printability analysis, Tripo's rig check, #626) is free: asking the
+// person to confirm which model to use before a free check would stop them for no cost to protect (#700).
 func bills(offering generation.Offering) bool {
-	return offering.NativePricing != nil || offering.EstimatedCredits > 0 || offering.Cost != nil || offering.CostPolicy != nil
+	if p := offering.NativePricing; p != nil {
+		base, err := schema.ParseNativeAmount(p.BaseAmount)
+		free := err == nil && base == 0 && len(p.Components) == 0 && p.Selection == nil
+		return !free
+	}
+	return offering.EstimatedCredits > 0 || offering.Cost != nil || offering.CostPolicy != nil
 }
 
 // confirmSource refuses the call with the question to put to the person.

@@ -218,9 +218,13 @@ func rolledBackRigging(t *testing.T, r generation.StartRequest, revision string,
 		}
 		legacy.Outputs = append(legacy.Outputs, output)
 	}
-	policy := *r.Offering.CostPolicy
-	policy.MaxAuthorizedExtraCredits = 10
-	legacy.CostPolicy = &policy
+	// Those revisions were priced by the legacy cost declaration (native pricing
+	// came with #626): the rig at 25 and its one FBX export at 10, the consent
+	// covering exactly that export.
+	legacy.NativePricing = nil
+	legacy.EstimatedCredits = 25
+	legacy.Cost = &generation.CostDeclaration{BaseCredits: 25, ExtraCredits: 10, SelectionParameter: "output_formats", ConsentParameter: "authorize_extra_credits", ExtraLabel: "完整附加导出格式"}
+	legacy.CostPolicy = &generation.CostPolicy{MaxAuthorizedExtraCredits: 10}
 
 	var options map[string]any
 	if err := json.Unmarshal(r.Offering.ProviderOptions, &options); err != nil {

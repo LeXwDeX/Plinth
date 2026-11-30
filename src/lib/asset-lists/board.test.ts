@@ -7,7 +7,9 @@ import {
   boardCropItems,
   boardDownloadScope,
   boardPollingActive,
+  boardSteps,
   returnReasonsForKind,
+  stepsExhausted,
 } from '@/lib/asset-lists/board';
 import type { AssetListBoard, AssetListBoardItem } from '@/lib/asset-lists/client';
 import type { ProductSchema } from '@/lib/product-schema';
@@ -105,5 +107,23 @@ describe('asset list board helpers (#329d)', () => {
     expect(boardDownloadScope(items, 'all', new Set(['accepted_b', 'reviewed']))).toEqual(['accepted_b']);
     expect(boardDownloadScope(items, 'accepted', new Set())).toEqual(['accepted_a', 'accepted_b']);
     expect(boardDownloadScope(items, 'review', new Set())).toEqual([]);
+  });
+
+  it('counts only 3D steps against the cap on the snapshot fallback (#675)', () => {
+    const snapshot = { used: 5, model3d: 2, cap: 3, extra: 0, mode: 'cap' };
+    const fallback = item('a', { review: { steps: snapshot } as AssetListBoardItem['review'] });
+    expect(boardSteps(fallback)?.used).toBe(2);
+    expect(stepsExhausted(fallback)).toBe(false);
+    const spent = item('b', { review: { steps: { ...snapshot, model3d: 3 } } as AssetListBoardItem['review'] });
+    expect(stepsExhausted(spent)).toBe(true);
+    // Without a cap the snapshot is shown as it is.
+    const free = item('c', { review: { steps: { used: 5, model3d: 2 } } as AssetListBoardItem['review'] });
+    expect(boardSteps(free)?.used).toBe(5);
+    // A snapshot without the 3D count keeps its own `used` instead of showing "undefined".
+    const partial = item('e', { review: { steps: { used: 5, cap: 3, extra: 0, mode: 'cap' } } as unknown as AssetListBoardItem['review'] });
+    expect(boardSteps(partial)?.used).toBe(5);
+    // The live reading wins over the snapshot.
+    const live = item('d', { steps: { mode: 'cap', used: 1, cap: 3, extra: 0 }, review: { steps: snapshot } as AssetListBoardItem['review'] });
+    expect(boardSteps(live)?.used).toBe(1);
   });
 });

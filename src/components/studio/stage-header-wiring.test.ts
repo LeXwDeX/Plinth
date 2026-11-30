@@ -59,6 +59,25 @@ describe('stage header wiring', () => {
     expect(actionsModule).toContain("to_3d: 'stage-to-3d'");
   });
 
+  it('#736: only the stage converts the board for 转 3D, and says so beside the button; the conversation converts the picture alone', () => {
+    const resultCard = readFileSync(new URL('../chat/result-card.tsx', import.meta.url), 'utf8');
+    const resultDetail = readFileSync(new URL('../result/result-detail.tsx', import.meta.url), 'utf8');
+    expect(resultCard).toContain('toThreeD(activeObject, { pictureOnly: true })');
+    expect(resultDetail).toContain('toThreeD(object, { pictureOnly: true })');
+    expect(resultCard).not.toMatch(/toThreeD\(activeObject\)/);
+    // The stage applies toThreeD's own rule (#610) to say when the press converts the board: both call the one
+    // boardConvertedTo3D, so the label can never promise what the press does not do.
+    const objectActions = readFileSync(new URL('../../hooks/use-object-actions.ts', import.meta.url), 'utf8');
+    expect(header).toContain('boardConvertedTo3D(threeDObject, () => boardNodes ?? [], proxyAssetUrl)');
+    expect(objectActions).toContain('boardConvertedTo3D(object, (id) => useCanvasStore.getState().getNodes(id), proxyAssetUrl)');
+    expect(header).toContain("note: text('ui.studio.stage.action.to_3d_board_note')");
+    expect(header).toContain("target: text('ui.studio.stage.action.to_3d_board_target')");
+    expect(header).toContain('data-testid={`${view.testId}-note`}');
+    const texts = (defaultCatalog.application as unknown as { content: { messages: Record<string, string> } }).content.messages;
+    expect(texts['ui.studio.stage.action.to_3d_board_note']).toBeTruthy();
+    expect(texts['ui.studio.stage.action.to_3d_board_target']).toBeTruthy();
+  });
+
   it('has no three-view button: three-view is a Skill chosen in the composer, not a stage action', () => {
     expect(header).not.toContain('stage-three-view');
     expect(header).not.toContain('toThreeView');
@@ -171,6 +190,7 @@ describe('session list, batch export and balance wiring', () => {
   const sessions = readFileSync(new URL('./session-menu.tsx', import.meta.url), 'utf8');
   const outputs = readFileSync(new URL('./all-outputs.tsx', import.meta.url), 'utf8');
   const tasks = readFileSync(new URL('./task-center.tsx', import.meta.url), 'utf8');
+  const retryRules = readFileSync(new URL('../../lib/workspace/task-retry.ts', import.meta.url), 'utf8');
   const stage = readFileSync(new URL('./stage.tsx', import.meta.url), 'utf8');
 
   it('shows the newest output and the relative time on every session row', () => {
@@ -199,7 +219,9 @@ describe('session list, batch export and balance wiring', () => {
   it('keeps retry off a balance failure and offers no model switch, only the contact-the-admin text', () => {
     // The failure text is the server-projected detail (failure.<class>); no balance-specific copy on the client.
     expect(tasks).not.toContain("failure.insufficient_balance");
-    expect(tasks).toContain('!isBalanceFailure(task.failure)');
+    // #758: the retry gate lives in canRetryTask (task-retry.ts), which still refuses a balance failure.
+    expect(tasks).toContain('canRetryTask(task)');
+    expect(retryRules).toContain('!isBalanceFailure(task.failure)');
     expect(tasks).not.toContain('ChangeModelAction');
     expect(tasks).not.toContain('alternativeOffering');
   });

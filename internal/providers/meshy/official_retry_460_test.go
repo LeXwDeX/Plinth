@@ -70,7 +70,7 @@ func TestMeshyNonTerminalPollHonoursRetryAfter(t *testing.T) {
 
 func normalizedOfferingInput(t *testing.T, taskCatalog *catalog.Catalog, offering generation.Offering, raw string) []byte {
 	t.Helper()
-	_, normalized, err := taskCatalog.Normalize(offering.Capability, offering.ID, []byte(raw))
+	_, normalized, err := taskCatalog.Normalize(offering.Capability, offering.ID, consented(t, offering, []byte(raw)))
 	if err != nil {
 		t.Fatal(err)
 	}

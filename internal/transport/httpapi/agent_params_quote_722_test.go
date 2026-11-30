@@ -183,20 +183,38 @@ func TestAgentParamsProjectionQuotesEffectiveValuesNotHiddenResidue(t *testing.T
 	}
 }
 
-// Offerings priced in platform credits (Meshy single image) carry no native
-// quote; the projection stays as before and does not fail.
+// Offerings priced in platform credits (Meshy rigging; Meshy single image was
+// the example until #626 priced it natively) carry no native quote; the
+// projection stays as before and does not fail.
 func TestAgentParamsProjectionHasNoNativeQuoteWithoutNativePricing(t *testing.T) {
 	t.Parallel()
 	server, _ := newAgentParamsQuoteServer(t)
-	for _, id := range []string{"meshy/meshy-7.1/image-to-3d", "openai/gpt-image-2/text-to-image"} {
+	for _, id := range []string{"meshy/processing/rigging", "openai/gpt-image-2/text-to-image"} {
 		saved := agentParamsQuoteCall(t, server, http.MethodGet, id, "")
 		if saved.NativeQuote != nil {
 			t.Fatalf("%s: native_quote = %+v without native pricing", id, saved.NativeQuote)
 		}
 	}
-	saved := agentParamsQuoteCall(t, server, http.MethodPut, "meshy/meshy-7.1/image-to-3d", `{"params":{"should_texture":false}}`)
-	if saved.NativeQuote != nil || string(saved.Params["should_texture"]) != "false" {
-		t.Fatalf("meshy single image: %+v", saved)
+	saved := agentParamsQuoteCall(t, server, http.MethodPut, "meshy/processing/rigging", `{"params":{"include_fingers":false}}`)
+	if saved.NativeQuote != nil || string(saved.Params["include_fingers"]) != "false" {
+		t.Fatalf("meshy rigging: %+v", saved)
+	}
+}
+
+// #626: Meshy single image is priced natively; the params projection quotes
+// the saved parameters (texture off drops the texture and 8K extras).
+func TestAgentParamsProjectionQuotesMeshy71ImageNatively(t *testing.T) {
+	t.Parallel()
+	server, _ := newAgentParamsQuoteServer(t)
+	saved := agentParamsQuoteCall(t, server, http.MethodGet, "meshy/meshy-7.1/image-to-3d", "")
+	if saved.NativeQuote == nil || saved.NativeQuote.Unit != "meshy.credit" || saved.NativeQuote.TotalAmount != "40" ||
+		strings.Join(quoteComponentIDs(saved.NativeQuote), ",") != "texture,texture_8k,ultra_geometry" {
+		t.Fatalf("default meshy single image quote = %+v", saved.NativeQuote)
+	}
+	saved = agentParamsQuoteCall(t, server, http.MethodPut, "meshy/meshy-7.1/image-to-3d", `{"params":{"should_texture":false}}`)
+	if saved.NativeQuote == nil || saved.NativeQuote.TotalAmount != "25" ||
+		strings.Join(quoteComponentIDs(saved.NativeQuote), ",") != "ultra_geometry" || string(saved.Params["should_texture"]) != "false" {
+		t.Fatalf("texture off meshy single image: %+v", saved)
 	}
 }
 

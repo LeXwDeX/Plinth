@@ -152,7 +152,7 @@ func assertAbsent(t *testing.T, label string, body map[string]any, fields ...str
 func TestMeshy329SmartTopologyTextTo3DWire(t *testing.T) {
 	upstream := newUpgradeUpstream(t)
 	taskCatalog, offering := upgradeOffering(t, "meshy/meshy-t2.5/text-to-3d", upstream.server)
-	_, input, err := taskCatalog.Normalize(offering.Capability, offering.ID, json.RawMessage(`{"prompt":"low poly sword"}`))
+	_, input, err := taskCatalog.Normalize(offering.Capability, offering.ID, consented(t, offering, json.RawMessage(`{"prompt":"low poly sword"}`)))
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -191,7 +191,7 @@ func TestMeshy329SmartTopologyTextTo3DWire(t *testing.T) {
 func TestMeshy329SmartTopologyImageTo3DWire(t *testing.T) {
 	upstream := newUpgradeUpstream(t)
 	taskCatalog, offering := upgradeOffering(t, "meshy/meshy-t2.5/image-to-3d", upstream.server)
-	_, input, err := taskCatalog.Normalize(offering.Capability, offering.ID, json.RawMessage(`{"reference_assets":["asset-input"],"target_polycount":8000}`))
+	_, input, err := taskCatalog.Normalize(offering.Capability, offering.ID, consented(t, offering, json.RawMessage(`{"reference_assets":["asset-input"],"target_polycount":8000}`)))
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -213,7 +213,7 @@ func TestMeshy329SmartTopologyImageTo3DWire(t *testing.T) {
 	assertAbsent(t, "Smart Topology image to 3D", body, "topology", "should_remesh", "geometry_resolution", "image_enhancement",
 		"remove_lighting", "image_urls", "reference_assets")
 	assertNoDeprecatedFields(t, taskCatalog, "image-to-3d", body)
-	if _, _, err := taskCatalog.Normalize(offering.Capability, offering.ID, json.RawMessage(`{"reference_assets":["asset-input"],"target_polycount":30001}`)); err == nil {
+	if _, _, err := taskCatalog.Normalize(offering.Capability, offering.ID, consented(t, offering, json.RawMessage(`{"reference_assets":["asset-input"],"target_polycount":30001}`))); err == nil {
 		t.Fatal("accepted a face count above Meshy T2.5's 30000")
 	}
 }
@@ -318,7 +318,7 @@ func TestMeshy329ProcessingWire(t *testing.T) {
 		t.Run(string(tc.id), func(t *testing.T) {
 			upstream := newUpgradeUpstream(t)
 			taskCatalog, offering := upgradeOffering(t, tc.id, upstream.server)
-			_, input, err := taskCatalog.Normalize(offering.Capability, offering.ID, json.RawMessage(tc.input))
+			_, input, err := taskCatalog.Normalize(offering.Capability, offering.ID, consented(t, offering, json.RawMessage(tc.input)))
 			if err != nil {
 				t.Fatal(err)
 			}
@@ -420,7 +420,7 @@ func TestMeshy329SingleImageTo3DSendsOneImageURLOnly(t *testing.T) {
 		t.Run(string(id), func(t *testing.T) {
 			upstream := newUpgradeUpstream(t)
 			taskCatalog, offering := upgradeOffering(t, id, upstream.server)
-			_, input, err := taskCatalog.Normalize(offering.Capability, offering.ID, json.RawMessage(`{"reference_assets":["asset-a"]}`))
+			_, input, err := taskCatalog.Normalize(offering.Capability, offering.ID, consented(t, offering, json.RawMessage(`{"reference_assets":["asset-a"]}`)))
 			if err != nil {
 				t.Fatal(err)
 			}
@@ -461,10 +461,10 @@ func TestMeshy329RetextureSendsNoNegativePrompt(t *testing.T) {
 	model := []byte("glb-model-bytes")
 	upstream := newUpgradeUpstream(t)
 	taskCatalog, offering := upgradeOffering(t, "meshy/processing/retexture", upstream.server)
-	if _, _, err := taskCatalog.Normalize(offering.Capability, offering.ID, json.RawMessage(`{"source_asset":"asset-model","prompt":"rusty metal","negative_prompt":"blurry"}`)); err == nil {
+	if _, _, err := taskCatalog.Normalize(offering.Capability, offering.ID, consented(t, offering, json.RawMessage(`{"source_asset":"asset-model","prompt":"rusty metal","negative_prompt":"blurry"}`))); err == nil {
 		t.Fatal("retexture accepted negative_prompt")
 	}
-	_, normalized, err := taskCatalog.Normalize(offering.Capability, offering.ID, json.RawMessage(`{"source_asset":"asset-model","prompt":"rusty metal"}`))
+	_, normalized, err := taskCatalog.Normalize(offering.Capability, offering.ID, consented(t, offering, json.RawMessage(`{"source_asset":"asset-model","prompt":"rusty metal"}`)))
 	if err != nil {
 		t.Fatal(err)
 	}

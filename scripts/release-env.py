@@ -907,6 +907,11 @@ def post_release_smoke(document, name, shape):
         return 1
     print(f"[release-env] {name}: post-release smoke report {path}")
     failed = [layer for layer, check in report["checks"].items() if check["status"] != "pass"]
+    if "image_id" not in report:
+        # #742: a version 2 report without the tested image is refused by every promotion; say so now.
+        print(f"[release-env] {name}: the smoke report names no tested image (the running image could not be "
+              f"read); a promotion refuses it, release {name} again", file=sys.stderr)
+        failed.append("image")
     if (report.get("provider_keys") or {}).get("status") != "pass":
         failed.append("provider_keys")
     if failed:
@@ -1036,7 +1041,7 @@ def failure_hint(name, tag, stages, running=True):
 
 
 NOTE_TEXT = {
-    "smoke-report-without-image-id": "dev-test 的冒烟报告没有记录镜像身份（旧报告），只核对了 dev-test 现有镜像与 prod 载入后的镜像",
+    "smoke-report-without-image-id": "dev-test 没有冒烟报告或只有旧版（version 1）报告，没有记录镜像身份，只核对了 dev-test 现有镜像与 prod 载入后的镜像",
     "image-id-not-comparable": "两台主机的镜像存储类型不同，image ID 不可比，以层列表与标签为准",
     "log-owner-mismatch": "日志目录属主与新镜像运行用户不一致，activate 在停服后 chown，回滚时还原原属主",
     "legacy-dir-missing": "有 legacy 兼容目录不存在，activate 会创建",
@@ -1098,7 +1103,8 @@ def prepare(document, name, args):
         raise EnvironmentError_(f"{source_name} image refused: {error}") from None
     if reported is None:
         notes.append("smoke-report-without-image-id")
-        print(f"[release-env] WARNING: the {source_name} smoke report of {revision} names no image ID; only the "
+        print(f"[release-env] WARNING: the {source_name} smoke report of {revision} is missing or a version 1 report and "
+              f"names no image ID; only the "
               f"{source_name} image and the loaded prod image are compared (the confirmation card says so)")
     elif reported["image_tag"] != tag:
         raise EnvironmentError_(f"the {source_name} smoke report tested {reported['image_tag']}, not the accepted {tag}")

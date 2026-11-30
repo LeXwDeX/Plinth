@@ -9,6 +9,7 @@ import (
 	"io"
 	"net/http"
 	"net/http/httptest"
+	"strconv"
 	"strings"
 	"testing"
 
@@ -480,14 +481,24 @@ func TestNativeDeliveryCatalogDeclarationAndFrozenQuote(t *testing.T) {
 					values[p.Name] = json.RawMessage(`"blue gold uniform"`)
 				}
 			}
-			values[o.Cost.ConsentParameter] = json.RawMessage(`true`)
+			// Priced natively in Tripo credits since #626: the selection and the
+			// consent are read from native_pricing and stay off the wire.
+			if o.NativePricing == nil || o.Cost != nil {
+				t.Fatal("the delivery is no longer priced natively")
+			}
+			consent, selection := o.ExtraConsentParameter(), o.PriceSelectionParameter()
+			if consent != "authorize_extra_credits" || selection != "output_formats" {
+				t.Fatalf("consent=%q selection=%q", consent, selection)
+			}
+			values[consent] = json.RawMessage(`true`)
 			raw, _ := json.Marshal(values)
 			_, _, body, options, err := nativeProcessingInput(o, raw)
 			if err != nil {
 				t.Fatal(err)
 			}
-			if o.EstimateTotalCredits(raw) != tc.total || len(options.NativeConversion.Formats) != tc.count || body[o.Cost.SelectionParameter] != nil || body[o.Cost.ConsentParameter] != nil {
-				t.Fatalf("quote/wire mismatch %d %+v", o.EstimateTotalCredits(raw), body)
+			quote, err := o.EvaluateNativeQuote(raw)
+			if err != nil || quote.Unit != "tripo.credit" || quote.TotalAmount != strconv.Itoa(tc.total) || len(options.NativeConversion.Formats) != tc.count || body[selection] != nil || body[consent] != nil {
+				t.Fatalf("quote/wire mismatch %+v %v %+v", quote, err, body)
 			}
 		})
 	}

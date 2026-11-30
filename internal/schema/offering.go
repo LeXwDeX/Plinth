@@ -652,12 +652,19 @@ type ImageProtocol struct {
 // a reference picture controls; Sources name the provider documents the
 // statements were checked against.
 type OfferingKnowledge struct {
-	Strengths    []string                  `json:"strengths,omitempty"`
-	Weaknesses   []string                  `json:"weaknesses,omitempty"`
-	Limitations  []string                  `json:"limitations,omitempty"`
-	Prompt       *OfferingPrompt           `json:"prompt,omitempty"`
-	ReferenceUse []string                  `json:"reference_use,omitempty"`
-	Sources      []OfferingKnowledgeSource `json:"sources,omitempty"`
+	Strengths    []string        `json:"strengths,omitempty"`
+	Weaknesses   []string        `json:"weaknesses,omitempty"`
+	Limitations  []string        `json:"limitations,omitempty"`
+	Prompt       *OfferingPrompt `json:"prompt,omitempty"`
+	ReferenceUse []string        `json:"reference_use,omitempty"`
+	// AlphaOutput says whether the Offering can deliver a real alpha channel
+	// (#775): "native" when it takes a transparent background option, "none"
+	// when it never does. Empty is unknown. A model that cannot emit alpha
+	// still draws a grey-and-white checkerboard when the prompt asks for a
+	// transparent background, so the Agent must not pick one on the strength of
+	// the prompt alone.
+	AlphaOutput string                    `json:"alpha_output,omitempty"`
+	Sources     []OfferingKnowledgeSource `json:"sources,omitempty"`
 }
 
 // OfferingPrompt states how an Offering wants its text prompt written.
@@ -694,6 +701,12 @@ const (
 
 	PromptUnitWords      = "words"
 	PromptUnitCharacters = "characters"
+)
+
+// What an Offering declares about delivering a real alpha channel (#775).
+const (
+	AlphaOutputNative = "native"
+	AlphaOutputNone   = "none"
 )
 
 // What a reference picture controls.

@@ -4,8 +4,10 @@
 The release preflight starts the candidate image in an empty directory, so the
 migrations only ever meet a brand-new database there. This script runs the same
 image against a *copy* of a database that already holds data, inside a one-shot
-directory: start the container, let it apply every migration, check health, then
-read the migrated database back without writing to it.
+directory: start the container, let it apply every migration, check health, stop
+it, run integrity_check and foreign_key_check with the image's own SQLite engine
+(`art-ai-storage --integrity` in a one-shot container, #762), then read the
+migrated database back without writing to it.
 
 Before the start it publishes, in the copy only, one Agent configuration version
 in the shape a v1.8.0 build stored (#500, #525): a frozen tool list that still
@@ -159,6 +161,24 @@ def copy_database(source, data_dir):
     return target, notes
 
 
+# The candidate image runs as the artai user; the release scripts hand it the
+# same two ids when they prepare a directory.
+CONTAINER_UID, CONTAINER_GID = 100, 101
+
+
+def hand_to_container_user(paths):
+    """chown paths to the container user when running as root (#762).
+
+    Doing it for the directory alone leaves the copied database, and the -wal and
+    -shm files the seeding step creates, owned by root: the container then fails
+    its migration with "attempt to write a readonly database".
+    """
+    if not (hasattr(os, "geteuid") and os.geteuid() == 0):
+        return
+    for path in paths:
+        os.chown(path, CONTAINER_UID, CONTAINER_GID)
+
+
 def seed_legacy_agent_configuration(db_path):
     """Publish, in the drill copy, a version in the v1.8.0 shape.
 
@@ -285,14 +305,14 @@ def read_state(db_path):
 
 
 def smoke_readonly(db_path):
-    """Read-only checks on the migrated database. Returns (name, ok, detail)."""
+    """Read-only structure checks on the migrated database. Returns (name, ok, detail).
+
+    Only the ledger and table presence are read here with the system SQLite: the
+    integrity verdict comes from the candidate's own engine (engine_integrity).
+    """
     results = []
     connection = connect_readonly(db_path)
     try:
-        result = connection.execute("PRAGMA integrity_check").fetchone()
-        results.append(("integrity_check", result[0] == "ok", str(result[0])))
-        dangling = connection.execute("PRAGMA foreign_key_check").fetchall()
-        results.append(("foreign_key_check", not dangling, "空" if not dangling else repr(dangling[:5])))
         versions = [row[0] for row in connection.execute(
             "SELECT version FROM go_schema_migrations ORDER BY version")]
         contiguous = versions == list(range(1, len(versions) + 1))
@@ -306,6 +326,80 @@ def smoke_readonly(db_path):
     finally:
         connection.close()
     return results
+
+
+# The read-only entry the runtime image ships for this check (#762).
+INTEGRITY_ENTRYPOINT = "art-ai-storage"
+INTEGRITY_TIMEOUT = 600
+
+
+def integrity_command(image, workdir):
+    """The one-shot container that checks the copy with the candidate's engine.
+
+    Same hardening as the service container, no network, and nothing but the data
+    directory mounted; the command opens the database read-only (query_only).
+    """
+    return [
+        "docker", "run", "--rm", "--name", "%s-integrity" % workdir.name,
+        "--read-only", "--cap-drop", "ALL",
+        "--security-opt", "no-new-privileges",
+        "--network", "none",
+        "--tmpfs", "/tmp:size=64m,mode=1777",
+        "-v", "%s:/app/data" % (workdir / "data"),
+        "--entrypoint", INTEGRITY_ENTRYPOINT,
+        image, "--integrity", "--database", "/app/data/art-ai.db",
+    ]
+
+
+def engine_integrity(image, workdir):
+    """integrity_check and foreign_key_check by the candidate's own SQLite engine.
+
+    The system sqlite3 evaluates the unixepoch(created_at,'subsec') expression
+    indexes differently from the engine that wrote them and reports rows missing
+    from the index that are not (#762), so it never decides these two checks. An
+    image without the --integrity entry fails both; there is no fallback.
+    """
+    try:
+        result = run_command(integrity_command(image, workdir), timeout=INTEGRITY_TIMEOUT)
+    except subprocess.TimeoutExpired:
+        reason = "候选镜像的 %s --integrity 在 %ds 内没有结束" % (INTEGRITY_ENTRYPOINT, INTEGRITY_TIMEOUT)
+        return [("integrity_check", False, reason), ("foreign_key_check", False, reason)]
+    report = None
+    try:
+        report = json.loads(result.stdout or "")
+    except ValueError:
+        pass
+    if not isinstance(report, dict) or not isinstance(report.get("integrity_check"), list):
+        output = (result.stderr or result.stdout or "").strip().splitlines()
+        last = output[-1] if output else "无输出"
+        # An image without the entry: Go's flag package does not know --integrity, or docker cannot start the
+        # entrypoint (exit 125/126/127). A bare "no such file or directory" is not one: the database path can
+        # produce it too (a data directory mounted in the wrong place).
+        missing = "flag provided but not defined" in (result.stderr or "") or result.returncode in (125, 126, 127) or \
+            "executable file not found" in (result.stderr or "")
+        if missing:
+            reason = "候选镜像没有可用的 %s --integrity（退出码 %s：%s）；旧镜像不含该入口，不回退系统 SQLite" % (
+                INTEGRITY_ENTRYPOINT, result.returncode, last)
+        else:
+            reason = "候选镜像的 %s --integrity 执行失败，没有给出报告（退出码 %s：%s）；库本身可能损坏或打不开，不回退系统 SQLite" % (
+                INTEGRITY_ENTRYPOINT, result.returncode, last)
+        return [("integrity_check", False, reason), ("foreign_key_check", False, reason)]
+    lines = report["integrity_check"]
+    integrity_ok = lines == ["ok"] and result.returncode == 0
+    violations = report.get("foreign_key_check") or []
+    count = report.get("foreign_key_violation_count", len(violations))
+    foreign_ok = count == 0 and result.returncode == 0
+    return [
+        ("integrity_check", integrity_ok, "应用引擎：%s" % "；".join(str(line) for line in lines[:5])),
+        ("foreign_key_check", foreign_ok, "应用引擎：空" if not count else
+         "应用引擎：%d 处，前几条 %s" % (count, json.dumps(violations[:5], ensure_ascii=False))),
+    ]
+
+
+def stop_container(name):
+    """Stop the service so the engine check reads a closed, checkpointed copy."""
+    result = run_command(["docker", "stop", "--time", "30", name], timeout=60)
+    return result.returncode == 0, (result.stderr or result.stdout or "").strip()
 
 
 def compare_counts(before, after):
@@ -372,7 +466,7 @@ def start_container(image, workdir, port):
         "-p", "127.0.0.1:%d:%d" % (port, CONTAINER_PORT),
         "-v", "%s:/app/data" % (workdir / "data"),
         "-v", "%s:/app/storage" % (workdir / "storage"),
-        "-v", "%s:/app/web:ro" % (workdir / "web"),
+        # No /app/web mount: an empty host directory would hide the web build the image ships (#762).
         "-v", "%s:/app/logs" % (workdir / "logs"),
     ]
     for entry in container_env(os.urandom(24).hex(), os.urandom(16).hex()):
@@ -428,16 +522,13 @@ def drill(args):
     workdir = Path(args.workdir).expanduser().resolve() if args.workdir else Path(
         tempfile.mkdtemp(prefix="plinth-upgrade-drill."))
     try:
-        for name in ("data", "storage", "web", "logs"):
+        for name in ("data", "storage", "logs"):
             (workdir / name).mkdir(parents=True, exist_ok=True)
-        if hasattr(os, "geteuid") and os.geteuid() == 0:
-            # The candidate image runs as the artai user; the release scripts
-            # hand it the same two ids when they prepare a directory.
-            for name in ("data", "storage", "web", "logs"):
-                os.chown(workdir / name, 100, 101)
-            os.chown(workdir, 100, 101)
+        hand_to_container_user([workdir / name for name in ("data", "storage", "logs")] + [workdir])
         target, notes = copy_database(source, workdir / "data")
         seeded, seed_detail = seed_legacy_agent_configuration(target)
+        # After seeding: opening the copy read-write may create -wal/-shm owned by root.
+        hand_to_container_user(sorted((workdir / "data").iterdir()))
         notes.append("旧 Agent 配置：%s" % seed_detail)
         before = read_state(target)
         port = args.port or free_port()
@@ -446,11 +537,20 @@ def drill(args):
         container = workdir.name
         ready = wait_ready("http://127.0.0.1:%d/readyz" % port, args.timeout)
         health = wait_ready("http://127.0.0.1:%d/healthz" % port, 5) if ready else False
-        after = read_state(target) if ready else before
         checks = []
+        if ready:
+            stopped, stop_detail = stop_container(container)
+        after = read_state(target) if ready else before
         if ready:
             checks.append(("容器启动", True, "%s 就绪" % args.image))
             checks.append(("/healthz", health, "200" if health else "无响应"))
+            checks.append(("停止服务容器", stopped, "已停止，读回的是关闭后的副本" if stopped
+                           else "docker stop 失败：%s" % (stop_detail or "无输出")))
+            if stopped:
+                checks += engine_integrity(args.image, workdir)
+            else:
+                reason = "服务容器未停止，不在运行中的库上跑应用引擎检查"
+                checks += [("integrity_check", False, reason), ("foreign_key_check", False, reason)]
             try:
                 checks += smoke_readonly(target)
                 if seeded is None:
@@ -492,6 +592,8 @@ def drill(args):
         return 0 if verdict == "PASS" else 1
     finally:
         run_command(["docker", "rm", "-f", workdir.name], timeout=30)
+        # Only left behind when the engine check timed out; --rm removes it otherwise.
+        run_command(["docker", "rm", "-f", "%s-integrity" % workdir.name], timeout=30)
         if not args.keep:
             shutil.rmtree(workdir, ignore_errors=True)
 

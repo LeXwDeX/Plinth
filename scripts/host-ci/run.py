@@ -18,11 +18,13 @@ commit with a pinned nektos/act in throwaway containers on the same host, under 
 preflight and limits (not a GitHub runner; dev_test.md section 2). After a run, the verdict is written
 as a commit status (`host-ci/gates` or `host-ci/workflows`) with the local `gh` login; --no-status skips it.
 
-Docs fast path (#714): when every file changed between merge-base(origin/main, commit) and the commit ends
-in .md (generated docs and docs that tests read, DOCS_FAST_PATH_EXCLUDED, excluded), the gates mode uploads nothing and starts no container: it runs
-the public snapshot scan of that commit and `git diff --check` over that range on this machine and writes
-the same `host-ci/gates` status, described as docs fast path without the full gates (exit 0 pass, 1 fail).
-No merge-base, an empty or unreadable change set, or any other file falls back to the full gates;
+Docs fast path (#714, #737): when every file changed between merge-base(origin/main, commit) and the commit
+ends in .md (generated docs, DOCS_FAST_PATH_EXCLUDED, excluded), the gates mode uploads nothing and starts no
+container: on a temporary detached checkout of that commit here it runs the public snapshot scan, `git diff
+--check` over that range and the test files that name a changed doc (markdown_read_by_tests), and writes the
+same `host-ci/gates` status, described as docs fast path without the full gates (exit 0 pass, 1 fail).
+No merge-base, an empty or unreadable change set, any other file, or a related test that cannot be run here
+(scan failure or empty scan, missing toolchain, no known runner, failed install, or a related test that fails here) falls back to the full gates;
 --no-docs-fast-path forces them.
 
 The gate logic is not in this tool: it is `scripts/verify-local.py` plus the image built
@@ -35,8 +37,9 @@ import hashlib
 import io
 import json
 import os
-from pathlib import Path
+from pathlib import Path, PurePosixPath
 import re
+import shutil
 import subprocess
 import sys
 import tarfile
@@ -55,31 +58,28 @@ ACT_VERSION = 'v0.2.89'
 ACT_SHA256 = '0191d6f1f3b716b5c55820032605d05fc3c1cdbf581ebeff655019e5dd1524c0'
 RUNNER_IMAGE = 'catthehacker/ubuntu:act-24.04@sha256:c58e2b364da03b0c804c7d660f2ecbedf2f221a382b9baa0b344b0144780ff43'
 STATUS_CONTEXTS = {'gates': 'host-ci/gates', 'workflows': 'host-ci/workflows', 'docs': 'host-ci/gates'}
-# Docs fast path (#714): a commit whose changes since merge-base(origin/main) are only Markdown skips the
-# container and runs the public snapshot scan plus `git diff --check` locally. A change to any file below
-# still runs the full gates.
+# Docs fast path (#714, #737): a commit whose changes since merge-base(origin/main) are only Markdown skips the
+# container and runs, locally, the public snapshot scan, `git diff --check` and the tests that read a changed doc.
+# A change to any file below still runs the full gates.
 DOCS_BASE_REF = 'refs/remotes/origin/main'
-# Generated docs/fake-register.md plus every tracked .md that a test file names (Go *_test.go, scripts test_*.py
-# and scripts/tests, src/__tests__ and src *.test.*), sorted. Over-inclusion only costs a full run. Kept a
-# superset of that scan by DocsFastPathExclusions in test_host_ci.py: when it fails, add the listed paths here.
+# Generated docs (docs/fake-register.md is rendered from register.json and pinned by a drift test), sorted.
+# Docs that tests read are not listed: the fast path finds them and their tests with markdown_read_by_tests.
 DOCS_FAST_PATH_EXCLUDED = (
-    'AGENTS.md',
-    'README.en.md',
-    'README.md',
-    'dev_test.md',
-    'docs/architecture.md',
-    'docs/deployment.md',
     'docs/fake-register.md',
-    'docs/image-api-parameters.md',
-    'docs/product.md',
-    'docs/provider-configuration.md',
-    'docs/provider-schema-architecture.md',
-    'docs/regression-matrix.md',
-    'docs/release-gate.md',
-    'docs/ui-kit-framework.md',
 )
 DOCS_FAST_PATH_LABEL = '纯文档轻量通道，未跑完整门禁'
+DOCS_FAST_PATH_TESTS_LABEL = '纯文档轻量通道（含相关测试），未跑完整门禁'
 DOCS_CHECK_TIMEOUT_SECONDS = 600
+DOCS_TEST_TIMEOUT_SECONDS = 1800
+# The scan that maps a doc to the test files reading it (#714 guard, #737 fast path). Only literals with a path
+# (`docs/x.md`, `../../docs/x.md`, `repoRoot + "/docs/x.md"`, also as the tail of a longer path) or the bare
+# name of a root .md (`AGENTS.md`) count; an unknown name is a fixture.
+MD_REFERENCE = re.compile(r'(?<![A-Za-z0-9_.-])((?:\.{1,2}/|/)*(?:[A-Za-z0-9_.-]+/)*[A-Za-z0-9_-][A-Za-z0-9_.-]*\.md)(?![A-Za-z0-9_])')
+TEST_SOURCE = re.compile(r'(internal/.+_test\.go|scripts/(?:.+/)?test_[^/]+\.py|scripts/tests/.+|src/__tests__/.+|src/.+\.test\.(?:ts|tsx|js|mjs))$')
+SKIPPED_DIRECTORY = re.compile(r'(?:^|/)(?:node_modules|build)/')
+# Its .md literals are fixtures of the docs fast path tests; it reads no doc.
+SCAN_SKIPPED_FILE = 'scripts/host-ci/test_host_ci.py'
+DOCS_TEST_TOOLS = {'go': 'go', 'vitest': 'pnpm'}
 # Tunable limits. Precedence: command line, then the optional `host_ci` object of the environment
 # entry (same names), then these defaults, which host_run.DEFAULTS repeats (test_host_ci.py keeps them equal).
 # The host validates the final values again (host_run.limit_problems).
@@ -236,11 +236,12 @@ def docs_change_set(repo, sha):
     return base, [path for path in listed.decode('utf-8', 'surrogateescape').split('\0') if path]
 
 
-def docs_check(name, command, cwd):
+def docs_check(name, command, cwd, timeout=DOCS_CHECK_TIMEOUT_SECONDS, env=None):
     """One fast-path check as a gate-style record; a timeout or a missing tool is a failure."""
     started = time.monotonic()
     try:
-        outcome = subprocess.run(command, cwd=str(cwd), capture_output=True, text=True, timeout=DOCS_CHECK_TIMEOUT_SECONDS)
+        outcome = subprocess.run(command, cwd=str(cwd), capture_output=True, text=True, timeout=timeout,
+                                 env={**os.environ, **env} if env else None)
         code, output = outcome.returncode, (outcome.stdout + outcome.stderr).strip()
     except (OSError, subprocess.TimeoutExpired) as error:
         code, output = None, f'{type(error).__name__}: {error}'
@@ -248,29 +249,148 @@ def docs_check(name, command, cwd):
             'seconds': round(time.monotonic() - started, 1), 'output': output[-4000:]}
 
 
+def markdown_read_by_tests(root, docs=(), skip=SCAN_SKIPPED_FILE):
+    """{.md path: test files naming it} over the files tracked in checkout `root`; the single source of the docs fast
+    path's test choice (#737) and of its guard test. `docs` adds .md paths that are not tracked there (a doc the
+    commit deletes still maps to the tests naming it). `skip` (the host CI tests) is not scanned."""
+    listed = subprocess.run(['git', '-C', str(root), 'ls-files', '-z'], check=True, capture_output=True).stdout.decode('utf-8', 'surrogateescape')
+    tracked = [path for path in listed.split('\0') if path]
+    markdown = sorted({path for path in tracked if path.endswith('.md')} | {path for path in docs if path.endswith('.md')})
+    roots = {path for path in markdown if '/' not in path}
+    found = {}
+    for source in tracked:
+        if source == skip or not TEST_SOURCE.match(source) or SKIPPED_DIRECTORY.search(source):
+            continue
+        path = Path(root) / source
+        if not path.is_file():
+            continue
+        for match in MD_REFERENCE.finditer(path.read_bytes().decode('utf-8', 'replace')):
+            name = re.sub(r'^(?:\.{1,2}/|/)+', '', match.group(1))
+            hits = [doc for doc in markdown if name == doc or name.endswith('/' + doc)] if '/' in name else [name] * (name in roots)
+            for doc in hits:
+                found.setdefault(doc, set()).add(source)
+    return found
+
+
+def docs_test_target(source):
+    """(runner, target) that runs test file `source`, or None when no runner is known. A Go file runs its whole
+    package (a helper in it may serve tests in other files of the package)."""
+    if source.endswith('_test.go'):
+        return 'go', './' + str(PurePosixPath(source).parent)
+    if re.fullmatch(r'(?:.+/)?test_[^/]+\.py', source):
+        return 'python', source
+    if re.search(r'\.test\.(?:ts|tsx|js|mjs)$', source):
+        return 'vitest', source
+    return None
+
+
+def docs_test_command(runner, target):
+    if runner == 'go':
+        return ['go', 'test', '-count=1', target]
+    if runner == 'python':
+        path = PurePosixPath(target)
+        return [sys.executable, '-m', 'unittest', 'discover', '-s', str(path.parent), '-p', path.name]
+    return ['pnpm', 'exec', 'vitest', 'run', target]
+
+
+class DocsFallback(Exception):
+    """The docs fast path cannot vouch for the commit; the full gates run instead."""
+
+
+def plan_docs_tests(checkout, paths):
+    """({changed doc: test files naming it}, sorted unique (runner, target)) for the commit checked out at
+    `checkout`; raises DocsFallback whenever a related test could not be run here."""
+    try:
+        found = markdown_read_by_tests(checkout, docs=paths)
+    except (OSError, subprocess.SubprocessError) as error:
+        raise DocsFallback(f'the doc-to-test scan failed: {error}') from None
+    if not found:
+        raise DocsFallback('the doc-to-test scan found no doc that a test reads')
+    related = {doc: sorted(found[doc]) for doc in paths if doc in found}
+    targets = set()
+    for source in sorted({source for sources in related.values() for source in sources}):
+        if not (checkout / source).is_file():
+            raise DocsFallback(f'test file {source} is not in the commit')
+        target = docs_test_target(source)
+        if target is None:
+            raise DocsFallback(f'no runner is known for test file {source}')
+        targets.add(target)
+    for runner in sorted({runner for runner, _ in targets}):
+        tool = DOCS_TEST_TOOLS.get(runner)
+        if tool and not shutil.which(tool):
+            raise DocsFallback(f'{tool} is not installed here (needed for the {runner} tests)')
+    return related, sorted(targets)
+
+
+def prepare_docs_checkout(repo, sha, checkout, paths):
+    """Detached checkout of `sha` at `checkout` (no hooks), the related tests and their dependencies."""
+    hooks = checkout.parent / 'no-hooks'
+    hooks.mkdir(exist_ok=True)
+    try:
+        git(repo, '-c', f'core.hooksPath={hooks}', 'worktree', 'add', '--detach', '--quiet', str(checkout), sha)
+    except UsageError as error:
+        raise DocsFallback(f'cannot check out the commit: {error}') from None
+    related, targets = plan_docs_tests(checkout, paths)
+    if any(runner == 'vitest' for runner, _ in targets):
+        install = docs_check('pnpm install', ['pnpm', 'install', '--frozen-lockfile'], checkout)
+        if install['result'] != 'pass':
+            raise DocsFallback(f"pnpm install --frozen-lockfile failed (exit {install['exit_code']}): {install['output'][-300:]}")
+    return related, targets
+
+
 def run_docs_fast_path(repo, sha, tree, base, paths, args):
-    """Public snapshot scan of the exact commit and `git diff --check` over merge-base..commit, here, no host."""
+    """Public snapshot scan of the exact commit, `git diff --check` over merge-base..commit and the tests reading a
+    changed doc, on a temporary checkout here, no host. None (before any result or status) means: run the full gates."""
     started = time.monotonic()
-    run_id = f"{time.strftime('%Y%m%dT%H%M%SZ', time.gmtime())}-{sha[:12]}-{os.urandom(2).hex()}"
-    out = (Path(args.out) if args.out else TOOL_DIR.parent.parent / 'build' / 'host-ci') / run_id
-    print(f'[host-ci] {run_id}: commit {sha}: {len(paths)} Markdown file(s) changed since merge-base {base[:12]}; '
-          f'{DOCS_FAST_PATH_LABEL} (docs fast path, the full gates are NOT run; --no-docs-fast-path forces them)', flush=True)
-    checks = [docs_check('public snapshot', [sys.executable, str(repo / 'scripts' / 'make-public-snapshot.py'), 'check', '--rev', sha], repo),
-              docs_check('git diff --check', ['git', '-C', str(repo), 'diff', '--check', base, sha], repo)]
-    reasons = [f"check {check['name']}: fail" for check in checks if check['result'] != 'pass']
-    result = {'mode': 'docs', 'sha': sha, 'tree': tree, 'verdict': 'fail' if reasons else 'pass', 'reasons': reasons,
-              'docs_fast_path': {'base': base, 'base_ref': DOCS_BASE_REF, 'files': paths, 'checks': checks},
-              'total_seconds': round(time.monotonic() - started, 1)}
-    out.mkdir(parents=True, exist_ok=True)
-    (out / 'result.json').write_text(json.dumps(result, indent=2, ensure_ascii=False) + '\n')
-    for check in checks:
-        if check['result'] != 'pass' and check['output']:
-            print(f"[host-ci] {check['name']} output:\n{check['output']}", file=sys.stderr)
-    print(summarize(result))
-    print(f'results: {out}')
-    if not args.no_status:
-        write_status(repo, sha, result, args.target_url)
-    return 0 if not reasons else 1
+    scratch = Path(tempfile.mkdtemp(prefix='plinth-docs-fast-path.'))
+    checkout = scratch / 'checkout'
+    try:
+        try:
+            related, targets = prepare_docs_checkout(repo, sha, checkout, paths)
+        except DocsFallback as error:
+            print(f'[host-ci] docs fast path not usable, running the full gates: {error}', flush=True)
+            return None
+        label = DOCS_FAST_PATH_TESTS_LABEL if targets else DOCS_FAST_PATH_LABEL
+        run_id = f"{time.strftime('%Y%m%dT%H%M%SZ', time.gmtime())}-{sha[:12]}-{os.urandom(2).hex()}"
+        out = (Path(args.out) if args.out else TOOL_DIR.parent.parent / 'build' / 'host-ci') / run_id
+        print(f'[host-ci] {run_id}: commit {sha}: {len(paths)} Markdown file(s) changed since merge-base {base[:12]}, '
+              f'{len(targets)} related test target(s); {label} (docs fast path, the full gates are NOT run; '
+              f'--no-docs-fast-path forces them)', flush=True)
+        checks = [docs_check('public snapshot', [sys.executable, str(repo / 'scripts' / 'make-public-snapshot.py'), 'check', '--rev', sha], repo),
+                  docs_check('git diff --check', ['git', '-C', str(repo), 'diff', '--check', base, sha], repo)]
+        for runner, target in targets:
+            checks.append(docs_check(f'test {target}', docs_test_command(runner, target), checkout,
+                                     timeout=DOCS_TEST_TIMEOUT_SECONDS, env={'PYTHONDONTWRITEBYTECODE': '1'}))
+        # The two checks above are deterministic, so their failure is the verdict. A related test that fails here is not:
+        # it ran on this machine's toolchain and tools, not in the clean container, and some tests depend on both (the
+        # specgit CLI, the pnpm store), so it may fail for the machine and not for the commit. It writes no status; the
+        # full gates, which run in the container, decide.
+        failed_tests = [check for check in checks if check['name'].startswith('test ') and check['result'] != 'pass']
+        if failed_tests and all(check['result'] == 'pass' for check in checks if not check['name'].startswith('test ')):
+            for check in failed_tests:
+                print(f"[host-ci] {check['name']} failed here (exit {check['exit_code']}); output:\n{check['output']}", file=sys.stderr)
+            print('[host-ci] docs fast path: a related test failed on this machine, which cannot tell the commit from the '
+                  'machine; running the full gates (clean container) to decide', flush=True)
+            return None
+        reasons = [f"check {check['name']}: fail" for check in checks if check['result'] != 'pass']
+        result = {'mode': 'docs', 'sha': sha, 'tree': tree, 'verdict': 'fail' if reasons else 'pass', 'reasons': reasons,
+                  'docs_fast_path': {'base': base, 'base_ref': DOCS_BASE_REF, 'files': paths, 'tests': related,
+                                     'targets': [target for _, target in targets], 'checks': checks},
+                  'total_seconds': round(time.monotonic() - started, 1)}
+        out.mkdir(parents=True, exist_ok=True)
+        (out / 'result.json').write_text(json.dumps(result, indent=2, ensure_ascii=False) + '\n')
+        for check in checks:
+            if check['result'] != 'pass' and check['output']:
+                print(f"[host-ci] {check['name']} output:\n{check['output']}", file=sys.stderr)
+        print(summarize(result))
+        print(f'results: {out}')
+        if not args.no_status:
+            write_status(repo, sha, result, args.target_url)
+        return 0 if not reasons else 1
+    finally:
+        subprocess.run(['git', '-C', str(repo), 'worktree', 'remove', '--force', str(checkout)], capture_output=True)
+        shutil.rmtree(scratch, ignore_errors=True)
+        subprocess.run(['git', '-C', str(repo), 'worktree', 'prune'], capture_output=True)
 
 
 def summarize(result):
@@ -279,7 +399,9 @@ def summarize(result):
     lines = [f"verdict: {result.get('verdict', '?').upper()}  sha {result['sha'][:12]}  tree {result['tree'][:12]}"]
     if result.get('mode') == 'docs':
         report = result.get('docs_fast_path') or {}
-        lines.append(f"  {DOCS_FAST_PATH_LABEL}: {len(report.get('files') or [])} file(s) since {(report.get('base') or '?')[:12]}")
+        label = DOCS_FAST_PATH_TESTS_LABEL if report.get('targets') else DOCS_FAST_PATH_LABEL
+        lines.append(f"  {label}: {len(report.get('files') or [])} file(s) since {(report.get('base') or '?')[:12]}, "
+                     f"{len(report.get('targets') or [])} related test target(s)")
         for check in report.get('checks') or []:
             lines.append(f"  {check['name']:<20} {check['result']:<8} {check['seconds']:.1f}s")
         lines.extend(f'  reason: {reason}' for reason in result.get('reasons') or [])
@@ -338,9 +460,14 @@ def status_of(result):
         text = f"{passed}/{len(jobs)} workflow jobs passed in {len(report.get('events') or [])} events{scope}, act {report.get('act_pinned', '?')}"
     elif result.get('mode') == 'docs':
         # The label leads so that truncation can never drop it: this status is not a full gate run.
-        checks = (result.get('docs_fast_path') or {}).get('checks') or []
+        report = result.get('docs_fast_path') or {}
+        checks = report.get('checks') or []
         passed = sum(check['result'] == 'pass' for check in checks)
-        text = f'{DOCS_FAST_PATH_LABEL}: {passed}/{len(checks)} checks passed (public snapshot, git diff --check)'
+        targets = report.get('targets') or []
+        if targets:
+            text = f'{DOCS_FAST_PATH_TESTS_LABEL}: {passed}/{len(checks)} checks passed (public snapshot, git diff --check, {len(targets)} test targets)'
+        else:
+            text = f'{DOCS_FAST_PATH_LABEL}: {passed}/{len(checks)} checks passed (public snapshot, git diff --check)'
     else:
         entry = (result.get('attempts') or [{}])[-1].get('entry') or {}
         gates = [gate for gate in entry.get('gates') or [] if gate['name'] != 'external links']
@@ -406,7 +533,9 @@ def main(argv=None):
             base, paths = docs_change_set(repo, sha)
             if base and paths is not None and is_docs_only(paths):
                 resolve_limits(args, {})  # the limit options are still validated, though nothing uses them here
-                return run_docs_fast_path(repo, sha, tree, base, paths, args)
+                code = run_docs_fast_path(repo, sha, tree, base, paths, args)
+                if code is not None:
+                    return code
         files = toolchain_inputs(repo, sha)
         tag = toolchain_hash(files)
         target, ci_dir, host_ci = load_environment(args.env)

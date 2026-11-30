@@ -35,7 +35,16 @@ var glbExportingOfferings = map[string]bool{
 	"tripo/processing/rigging": true, "tripo/processing/rigging-v3": true, "tripo/geometry/decimate-triangle": true,
 }
 
+// The texture and rig steps are priced natively in Tripo credits since #626, a
+// later revision again; their quote is the same total.
+var nativelyPricedExportOfferings = map[string]bool{
+	"tripo/processing/texture": true, "tripo/processing/rigging": true, "tripo/processing/rigging-v3": true,
+}
+
 func exportRevision(id string) string {
+	if nativelyPricedExportOfferings[id] {
+		return "2026-11-30.626.2"
+	}
 	if glbExportingOfferings[id] {
 		return "2026-11-16.305.1"
 	}
@@ -160,8 +169,13 @@ func TestTripoProcessingExportPriceDoesNotDependOnTheTextureSize(t *testing.T) {
 			if !ok {
 				t.Fatalf("missing %s", test.id)
 			}
-			if o.NativePricing != nil {
-				t.Fatal("a processing export is priced by its cost declaration; the size is no price component")
+			// A natively priced export prices each format by the selection alone: the
+			// size is no price component and no upgrade condition (#626).
+			if (o.NativePricing != nil) != nativelyPricedExportOfferings[test.id] {
+				t.Fatalf("price declaration of %s changed: native=%v", test.id, o.NativePricing != nil)
+			}
+			if p := o.NativePricing; p != nil && (len(p.Components) != 0 || p.Selection == nil || p.Selection.Upgrade != nil || p.Selection.Parameter != "output_formats") {
+				t.Fatalf("the native export price reads more than the formats: %+v", p)
 			}
 			var first int
 			for _, size := range []string{"", "2k", "4k", "8k"} {
@@ -180,6 +194,15 @@ func TestTripoProcessingExportPriceDoesNotDependOnTheTextureSize(t *testing.T) {
 					t.Fatalf("size %q: %v", size, err)
 				}
 				total := o.EstimateTotalCredits(normalized)
+				if o.NativePricing != nil {
+					quote, err := o.EvaluateNativeQuote(normalized)
+					if err != nil || quote.Unit != "tripo.credit" {
+						t.Fatalf("size %q: native quote %+v %v", size, quote, err)
+					}
+					if total, err = strconv.Atoi(quote.TotalAmount); err != nil {
+						t.Fatal(err)
+					}
+				}
 				if total != test.total {
 					t.Fatalf("size %q: quote %d, want %d", size, total, test.total)
 				}
@@ -198,7 +221,11 @@ func TestTripoProcessingExportPriceDoesNotDependOnTheTextureSize(t *testing.T) {
 				}
 			}
 			// The export price is one advanced conversion (10) per format.
-			if o.Cost == nil || o.Cost.ExtraCredits != 10 {
+			if o.NativePricing != nil {
+				if o.NativePricing.Selection.Amount != "10" {
+					t.Fatalf("export price = %+v", o.NativePricing.Selection)
+				}
+			} else if o.Cost == nil || o.Cost.ExtraCredits != 10 {
 				t.Fatalf("export price = %+v", o.Cost)
 			}
 		})

@@ -7012,6 +7012,14 @@ type ChatMessageTexts struct {
 	// submission, an accepted job that timed out; #136) when no class text
 	// applies: the Agent does not resubmit and has the result checked first.
 	GenerationFailedAmbiguous string `json:"generation_failed_ambiguous,omitempty"`
+	// GenerationFailedVendorMetered is the text of a vendor failure
+	// (generation.VendorFailure: the provider was busy, unreachable or failed
+	// the job on its side) of an Offering that bills in credits, when no
+	// metered class text applies (#758): it says the vendor failed, not the
+	// input, that the system did not resend it, and leaves the retry to the
+	// user, who may be charged again. The Agent relays it and does not
+	// resubmit on its own. Empty keeps the class text.
+	GenerationFailedVendorMetered string `json:"generation_failed_vendor_metered,omitempty"`
 	// UpstreamHTTPError is the one wording of an upstream HTTP error a person
 	// reads: provider, status and the declared reason.
 	UpstreamHTTPError UpstreamHTTPErrorTexts `json:"upstream_http_error"`

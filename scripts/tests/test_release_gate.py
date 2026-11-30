@@ -700,6 +700,128 @@ class CoverageAreaTests(unittest.TestCase):
             self.assertTrue(entry["ids"] and set(entry["ids"]) <= ids, entry)
 
 
+def real_2d_report(coverage="covered", **fields):
+    """A report with the real_2d field (#738)."""
+    field = {"coverage": coverage, "original_model": "deepseek-v4", "chat_model": "deepseek-v4", "reason": None,
+             "probe_report": "chat-probe.json"}
+    field.update(fields)
+    return {"real_2d": field}
+
+
+class Real2DTests(unittest.TestCase):
+    """#738: not_covered is a test gap, never a pass or a skip, in both phases."""
+
+    def decide(self, phase, report, name="real-2d.json"):
+        given = None if report is False else (name, report if isinstance(report, str) or report is None
+                                              else json.dumps(report))
+        keys = {"dev-test": ("smoke.json", json.dumps(key_report("dev-test", HEAD))),
+                "prod": ("prod.json", json.dumps(key_report("prod", HEAD)))}
+        return gate.decide(v196_changes([gate.MATRIX_PATH]), matrix(passing_rows()), rules(), phase=phase,
+                           key_reports=keys, real_2d_report=given)
+
+    def test_not_covered_fails_in_both_phases_with_the_fixed_sentence(self):
+        for phase in gate.PHASES:
+            with self.subTest(phase=phase):
+                result = self.decide(phase, real_2d_report("not_covered", reason="gateway_unreachable", chat_model=None))
+                self.assertEqual(result["status"], "fail")
+                self.assertIn("真实 2D：真实 2D 回归本次未覆盖：gateway_unreachable，须补测", result["reasons"])
+                self.assertEqual(result["real_2d"]["coverage"], "not_covered")
+                self.assertIn("coverage=not_covered FAIL", gate.render(result))
+        result = self.decide("promote", real_2d_report("not_covered"))
+        self.assertIn("真实 2D：真实 2D 回归本次未覆盖：原因未写，须补测", result["reasons"])
+
+    def test_covered_and_a_different_substitute_model_pass(self):
+        for phase in gate.PHASES:
+            for report in (real_2d_report(),
+                           real_2d_report("covered_by_substitute_model", chat_model="qwen3.8-flash")):
+                with self.subTest(phase=phase, report=report):
+                    result = self.decide(phase, report)
+                    self.assertEqual(result["status"], "pass", result["reasons"])
+                    self.assertEqual(result["real_2d"]["problems"], [])
+
+    def test_without_the_option_nothing_is_checked(self):
+        result = self.decide("tag", False)
+        self.assertEqual(result["status"], "pass", result["reasons"])
+        self.assertFalse(result["real_2d"]["given"])
+        self.assertIn("未给 --real-2d-report", gate.render(result))
+
+    def test_a_broken_report_or_an_unknown_coverage_fails(self):
+        cases = {
+            "不存在": None,
+            "不是 JSON": "{not json",
+            "没有 real_2d 对象": {"coverage": "covered"},
+            "没有 real_2d 对象 ": {"real_2d": "covered"},
+            "不是 covered、covered_by_substitute_model、not_covered 之一": real_2d_report("skip"),
+            "之一": real_2d_report(None),
+            "缺 original_model 或 chat_model": real_2d_report("covered_by_substitute_model", chat_model=""),
+            "与 original_model 相同": real_2d_report("covered_by_substitute_model"),
+        }
+        for expected, report in cases.items():
+            for phase in gate.PHASES:
+                with self.subTest(case=expected, phase=phase):
+                    result = self.decide(phase, report)
+                    self.assertEqual(result["status"], "fail")
+                    self.assertIn(expected.strip(), "\n".join(result["reasons"]))
+
+    def test_only_the_file_name_and_safe_words_are_echoed(self):
+        host = "gw-internal.corp-fixture.invalid"
+        report = real_2d_report("not_covered", reason=f"https://{host}/v1 down", coverage_note=host)
+        result = self.decide("promote", report, name=f"/opt/private-fixture/{host}/real-2d.json")
+        text = gate.render(result) + json.dumps(result, ensure_ascii=False)
+        self.assertEqual(result["status"], "fail")
+        self.assertNotIn(host, text)
+        self.assertNotIn("private-fixture", text)
+        self.assertIn("<非法值>", text)
+
+
+class IssueRecordTests(unittest.TestCase):
+    """#738: a changed Issue without the stage-1 research and analysis comments warns and never fails."""
+
+    def test_first_lines_name_the_records(self):
+        bodies = ["## Issue 调研（2026-11-30）\n\n内容", "\n\n**需求分析**\n内容", "## 分析与推荐方案\n需求分析", 5]
+        self.assertEqual(gate.record_kinds(bodies), {"research", "analysis"})
+        self.assertEqual(gate.record_kinds(["## 分析与推荐方案\nIssue 调研"]), set())
+
+    def test_missing_records_warn_without_failing(self):
+        with tempfile.TemporaryDirectory() as folder:
+            path = Path(folder, "comments.json")
+            path.write_text(json.dumps({"704": ["Issue 调研\nx", "需求分析\ny"], "705": ["需求分析"]}), encoding="utf-8")
+            records = gate.issue_records([704, 705, 699, 704], {gate.COMMENTS_FILE_VARIABLE: str(path)})
+        self.assertEqual(records, {699: {"missing": ["Issue 调研", "需求分析"], "error": None},
+                                   704: {"missing": [], "error": None},
+                                   705: {"missing": ["Issue 调研"], "error": None}})
+        keys = {"dev-test": ("smoke.json", json.dumps(key_report("dev-test", HEAD)))}
+        for phase in gate.PHASES:
+            with self.subTest(phase=phase):
+                if phase == "tag":
+                    keys["prod"] = ("prod.json", json.dumps(key_report("prod", HEAD)))
+                result = gate.decide(v196_changes([gate.MATRIX_PATH]), matrix(passing_rows()), rules(), phase=phase,
+                                     key_reports=keys, records=records)
+                self.assertEqual(result["status"], "pass", result["reasons"])
+                self.assertEqual(len(result["warnings"]), 2)
+                self.assertIn("#705：缺少首行为「Issue 调研」的评论", result["warnings"][1])
+                self.assertIn("警告（不拦截）", gate.render(result))
+
+    def test_an_unreadable_source_warns_per_issue(self):
+        self.assertEqual(gate.issue_records([7], {})[7]["missing"], [])
+        self.assertIn("gh 不可用", gate.issue_records([7], {})[7]["error"])
+        self.assertIn("不可读", gate.issue_records([7], {gate.COMMENTS_FILE_VARIABLE: "/nonexistent/c.json"})[7]["error"])
+
+        def failing(number):
+            raise gate.UsageError("gh api 失败：HTTP 403")
+        records = gate.issue_records([7], {}, failing)
+        result = gate.decide(v196_changes([gate.MATRIX_PATH]), matrix(passing_rows()), rules(), phase="promote",
+                             key_reports={"dev-test": ("s.json", json.dumps(key_report("dev-test", HEAD)))},
+                             records=records)
+        self.assertEqual(result["status"], "pass", result["reasons"])
+        self.assertIn("读不到 Issue 评论", result["warnings"][0])
+
+    def test_the_fetch_is_called_once_per_issue(self):
+        calls = []
+        gate.issue_records([3, 3, 4], {}, lambda number: calls.append(number) or [])
+        self.assertEqual(calls, [3, 4])
+
+
 class GitCollectionTests(unittest.TestCase):
     """collect() on a throwaway repository: trailers, a merged pull request and the diff."""
 
@@ -782,6 +904,21 @@ class GitCollectionTests(unittest.TestCase):
             with mock.patch.dict(os.environ, {"RELEASE_GATE_STATUS_FILE": str(status)}), contextlib.redirect_stdout(output):
                 self.assertEqual(gate.main(["--repo", repo, "--base", "v0", "--head", head, "--phase", "promote"]), 1)
             self.assertIn("密钥一致性", output.getvalue())
+            # #738: a not_covered real 2D report fails; the missing stage-1 comments of #12 only warn.
+            status.write_text(json.dumps({code: "success"}), encoding="utf-8")
+            comments = Path(repo, "comments.json")
+            comments.write_text(json.dumps({"12": ["Issue 调研"]}), encoding="utf-8")
+            real = Path(repo, "real-2d.json")
+            env = {"RELEASE_GATE_STATUS_FILE": str(status), gate.COMMENTS_FILE_VARIABLE: str(comments)}
+            for coverage, expected in (("not_covered", 1), ("covered", 0)):
+                real.write_text(json.dumps(real_2d_report(coverage, reason="limit_reached")), encoding="utf-8")
+                output = io.StringIO()
+                with mock.patch.dict(os.environ, env), contextlib.redirect_stdout(output):
+                    code_ = gate.main(["--repo", repo, "--base", "v0", "--head", head, "--phase", "promote", "--json",
+                                       "--smoke-report", str(smoke), "--real-2d-report", str(real)])
+                self.assertEqual(code_, expected, output.getvalue())
+                result = json.loads(output.getvalue())
+                self.assertEqual(result["warnings"], ["#12：缺少首行为「需求分析」的评论（小修豁免由门禁 Agent 判断）"])
             # A later runtime change makes the same row stale.
             self.write(repo, "src/a.ts", "export const a = 1\n")
             self.git(repo, "commit", "-q", "-m", "fix: a\n\nIssue: #12")

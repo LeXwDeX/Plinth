@@ -261,10 +261,13 @@ export function multiviewPickState(model: MultiviewModel | null, picked: string 
 /**
  * #693: whether the server carries a three-view group on by itself, so its required views not started yet say they
  * come later instead of offering a manual start. That happens only inside the session's turn (continueThreeView) of an
- * automatic-approval session; a view the person started that runs without a turn does not start the others.
+ * automatic-approval session; a view the person started that runs without a turn does not start the others. The turn
+ * is session-wide, so it must also be this group's: one of its views is in flight (groupIsActive). A turn about
+ * something else leaves the group's manual starts in place; between two views of a real continuation they may show
+ * for a moment, and pressing one then is not an error (the continuation waits for it).
  */
-export function threeViewAutoContinuing(approvalMode: string | undefined, turnRunning: boolean): boolean {
-  return approvalMode === 'auto' && turnRunning;
+export function threeViewAutoContinuing(approvalMode: string | undefined, turnRunning: boolean, group: ThreeViewGroup): boolean {
+  return approvalMode === 'auto' && turnRunning && groupIsActive(group);
 }
 
 /** The finished views of a group the model takes, in the group's order; the request the button sends. */

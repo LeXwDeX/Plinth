@@ -50,14 +50,16 @@ async function partAuto() {
       const card = document.querySelector('[data-testid=three-view-card]');
       if (!card) return;
       window.__tvSamples.push({ later: card.querySelectorAll('[data-testid=three-view-auto-later]').length,
-        start: card.querySelectorAll('[data-testid=three-view-start]').length,
+        // 可选的右侧视角自带安静的「生成」按钮（#691），不属于要被自动续跑取代的手动按钮：只数必需视角槽位里的。
+        start: card.querySelectorAll('li[data-slot]:not([data-slot=right]) [data-testid=three-view-start]').length,
         rest: card.querySelectorAll('[data-testid=three-view-start-remaining]').length,
         stop: document.querySelectorAll('[data-testid=composer-stop]').length });
     }, 40);
   });
   const before = await h.finalReplies(sid);
   await sendThreeView();
-  await h.waitFor(async () => (await h.finalReplies(sid)) > before, 200, 1000);
+  // 回合在跑时助手占位消息之外还可能有中途消息：以「停止按钮消失且回复数增加」判定回合结束（同 release-1-9-3-three-view-auto.mjs）。
+  await h.waitFor(async () => (await h.tid('composer-stop').count()) === 0 && (await h.finalReplies(sid)) > before, 200, 1000);
   await sleep(1500);
   const samples = await page.evaluate(() => window.__tvSamples);
   const later = samples.filter((s) => s.later > 0);

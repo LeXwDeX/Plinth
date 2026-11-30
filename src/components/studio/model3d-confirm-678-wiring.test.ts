@@ -10,7 +10,7 @@ describe('#678: the 3D model confirmation is wired end to end', () => {
   });
 
   it('closes the result detail when 转 3D opens the confirmation instead of converting', () => {
-    expect(read('../result/result-detail.tsx')).toMatch(/toThreeD\(object\) \|\| useModel3DConfirmStore\.getState\(\)\.request !== null/);
+    expect(read('../result/result-detail.tsx')).toMatch(/toThreeD\(object, \{ pictureOnly: true \}\) \|\| useModel3DConfirmStore\.getState\(\)\.request !== null/);
   });
 
   it('sends the confirmed model with that one turn, queued or not, without writing the workspace pick', () => {

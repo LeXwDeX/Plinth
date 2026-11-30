@@ -3321,10 +3321,16 @@ def scenario_auto_approval(work, api, offerings):
     legacy = next((item.get("amount") for item in usage.get("price_totals") or []
                    if item.get("unit") == "legacy.credits"), None)
     recorded = usage.get("estimated_credits") if usage.get("estimated_credits") is not None else legacy
+    # The session projection follows the same rule (#626): once a step is priced in its own unit it drops the
+    # legacy integer and carries price_totals, whose legacy.credits entry is the legacy part.
+    session_legacy = next((item.get("amount") for item in (auto_body.get("price_totals") if isinstance(auto_body, dict) else None) or []
+                           if item.get("unit") == "legacy.credits"), None)
+    accepted = estimated if isinstance(estimated, int) else (float(session_legacy) if session_legacy is not None else None)
     record("auto-approval: the session estimate and the account usage carry the steps",
-           isinstance(estimated, int) and estimated > 0 and status_usage == 200
-           and recorded is not None and float(recorded) >= estimated,
-           f"session estimated_credits={estimated}, usage estimated_credits={usage.get('estimated_credits')}, "
+           accepted is not None and accepted > 0 and status_usage == 200
+           and recorded is not None and float(recorded) >= accepted,
+           f"session estimated_credits={estimated}, session legacy.credits={session_legacy}, "
+           f"usage estimated_credits={usage.get('estimated_credits')}, "
            f"legacy.credits={legacy}, succeeded={usage.get('succeeded_tasks')}")
 
     # (d) Extra credits: a step whose declared price includes an extra part (Tripo
@@ -7069,7 +7075,8 @@ def scenario_plan_state(work, stack_binary, processes, catalog):
             "title": "五步计划",
             "steps": [{"capability": "text-to-3d", "model": MESHY_TEXT_TO_3D,
                        "purpose": f"第 {index} 步"} for index in range(1, 6)],
-            "budgets": [{"unit": "legacy.credits", "amount": 400}],
+            # Meshy 7.1 text-to-3d is priced in Meshy credits since #626 (default quote 40): five steps, 200.
+            "budgets": [{"unit": "legacy.credits", "amount": 400}, {"unit": "meshy.credit", "amount": 200}],
         }, ensure_ascii=False, separators=(",", ":")) + "]]"
         status, _ = _send_chat(api, session, {"content": "做一个五步计划 " + proposal,
                                               "creative_domain": "model-3d",
@@ -7213,7 +7220,8 @@ def scenario_plan_checkpoint(work, api, offerings):
             {"capability": "remesh", "model": MESHY_REMESH, "purpose": "减面到游戏预算"},
             {"capability": "rigging", "model": MESHY_RIGGING, "purpose": "绑骨"},
         ],
-        "budgets": [{"unit": "legacy.credits", "amount": 100}],
+        # The base model is Meshy 7.1 text-to-3d, priced in Meshy credits since #626 (default quote 40).
+        "budgets": [{"unit": "legacy.credits", "amount": 100}, {"unit": "meshy.credit", "amount": 40}],
         "checkpoints": [{"after_capability": "remesh", "checks": ["triangles", "pivot_bottom_center"]}],
         "contingencies": [
             {"id": "low_poly", "trigger": ["triangles"],

@@ -275,9 +275,8 @@ func initialResourceStates(
 				}
 				continue
 			}
-			if task.Offering.Cost != nil &&
-				task.Offering.Cost.SelectionParameter != "" &&
-				len(selected(task.Offering.Cost.SelectionParameter)) == 0 {
+			if selection := task.Offering.PriceSelectionParameter(); selection != "" &&
+				len(selected(selection)) == 0 {
 				continue
 			}
 		}
@@ -364,8 +363,7 @@ func aggregateSelectionSlot(
 	return requirement.Delivery == AssetDeliveryOnDemand &&
 		requirement.VariantPrefix != "" &&
 		scope == requirement.VariantPrefix &&
-		offering.Cost != nil &&
-		offering.Cost.SelectionParameter != ""
+		offering.PriceSelectionParameter() != ""
 }
 
 // applyResourceUpdates 校验并应用 Provider 状态断言（§6.3/§6.5 + P1）：

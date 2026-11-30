@@ -137,3 +137,20 @@ func TestNativeMixedAggregationRejectsDoubleModeAndUnrepresentableLegacy(t *test
 		t.Fatal("mixed legacy amount outside decimal aggregate bound")
 	}
 }
+
+// #626: a step whose grant is the consent (retry, reroll) sets the Offering's
+// consent flag, overriding a stale false; an Offering without one is unchanged.
+func TestWithExtraConsentSetsTheDeclaredFlag(t *testing.T) {
+	o := Offering{NativePricing: &NativePricing{ConsentParameter: "authorize_extra_credits"}}
+	got, err := o.WithExtraConsent(json.RawMessage(`{"prompt":"x","authorize_extra_credits":false}`))
+	if err != nil || string(got) != `{"authorize_extra_credits":true,"prompt":"x"}` {
+		t.Fatalf("consented = %s %v", got, err)
+	}
+	if _, err := o.WithExtraConsent(json.RawMessage(`[]`)); err == nil {
+		t.Fatal("a non-object input was accepted")
+	}
+	plain := json.RawMessage(`{"prompt":"x"}`)
+	if got, err := (Offering{}).WithExtraConsent(plain); err != nil || string(got) != string(plain) {
+		t.Fatalf("no consent parameter: %s %v", got, err)
+	}
+}

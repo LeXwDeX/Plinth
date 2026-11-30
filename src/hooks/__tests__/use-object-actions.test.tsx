@@ -94,12 +94,15 @@ describe('转 3D on a result', () => {
     expect(mocks.rasterise).not.toHaveBeenCalled();
   });
 
-  it('#691: 只用正面转 3D converts the picture itself even while the board holds its layer, and never places it', async () => {
+  it('#691/#736: pictureOnly (the conversation\'s 转 3D, 只用正面转 3D) converts the picture itself even while the board holds its layer among others, and never places it', async () => {
     useCanvasStore.setState({ nodesBySession: { [SESSION]: [picture(), picture({ id: 'p2', imageUrl: '/other.png' })] } });
     expect(actions().toThreeD(object, { pictureOnly: true })).toBe(true);
     await flush();
     expect(mocks.rasterise).not.toHaveBeenCalled();
+    expect(mocks.upload).not.toHaveBeenCalled();
+    // The turn names the picture's handle; no board snapshot rides along.
     expect(useStudioStore.getState().turnRequest?.text).toContain('@img3');
+    expect(useStudioStore.getState().turnRequest?.selection).toBeUndefined();
     expect(useWorkspaceStore.getState().currentObject).toMatchObject({ taskId: 't1', placement: 'view' });
   });
 

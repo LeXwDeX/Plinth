@@ -39,7 +39,7 @@ func TestNativeTaskListPagesOnlyOwnedSessionVersions(t *testing.T) {
 			OwnerID: "owner-a", SessionID: sessionID,
 			Capability: generation.TextTo3D,
 			OfferingID: "meshy/meshy-7.1/text-to-3d",
-			Input:      json.RawMessage(fmt.Sprintf(`{"prompt":"model %d"}`, index)),
+			Input:      json.RawMessage(fmt.Sprintf(`{"prompt":"model %d","authorize_extra_credits":true}`, index)),
 		}); err != nil {
 			t.Fatalf("submit %d: %v", index, err)
 		}
@@ -98,7 +98,7 @@ func TestNativeSubmitTaskKeepsOwnedSessionAndRejectsUnknownSession(t *testing.T)
 			"session_id":  sessionID,
 			"capability":  "text-to-3d",
 			"offering_id": "meshy/meshy-7.1/text-to-3d",
-			"input":       map[string]any{"prompt": "model"},
+			"input":       map[string]any{"prompt": "model", "authorize_extra_credits": true},
 		})
 		if err != nil {
 			t.Fatal(err)
@@ -116,7 +116,7 @@ func TestNativeSubmitTaskKeepsOwnedSessionAndRejectsUnknownSession(t *testing.T)
 	if _, err := submitHarnessTask(t, module, context.Background(), generation.SubmitCommand{
 		OwnerID: "owner-a", SessionID: session.ID,
 		Capability: generation.TextTo3D, OfferingID: "meshy/meshy-7.1/text-to-3d",
-		Input: json.RawMessage(`{"prompt":"model"}`),
+		Input: json.RawMessage(`{"prompt":"model","authorize_extra_credits":true}`),
 	}); err != nil {
 		t.Fatal(err)
 	}

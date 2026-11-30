@@ -1,0 +1,20 @@
+{
+  "version": 1,
+  "description": "chat_probe 的测试路线（#734）：每条路线按顺序列模型系列（名称前缀），运行时与网关当前模型列表取交集；不写具体模型名，不写价格。limits 只防网关半挂时探测拖住回归，不是预算。",
+  "limits": {
+    "max_probes": 8,
+    "per_call_timeout_seconds": 45,
+    "total_deadline_seconds": 300,
+    "attempts": 2,
+    "max_tokens": 16
+  },
+  "routes": {
+    "2d-regression": {
+      "description": "第二轮真实 2D 回归（画板兜底、画风迁移等）的对话模型：DeepSeek、Qwen 系",
+      "families": [
+        {"prefix": "deepseek"},
+        {"prefix": "qwen"}
+      ]
+    }
+  }
+}

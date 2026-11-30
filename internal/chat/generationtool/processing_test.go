@@ -85,8 +85,11 @@ func (g *processingGateway) Get(_ context.Context, owner generation.OwnerID, id 
 		if g.parameterFixture != nil {
 			offering = g.parameterFixture(offering)
 		}
+		g.mu.Lock()
+		quote := g.submittedQuote // the native quote the kernel froze on the submitted input (#626)
+		g.mu.Unlock()
 		return generation.Task{ID: id, OwnerID: owner, SessionID: "session-a", State: generation.TaskSucceeded,
-			Capability: last.Capability, Offering: offering, Input: last.Input,
+			Capability: last.Capability, Offering: offering, Input: last.Input, NativeQuote: quote,
 			Assets: []generation.Asset{
 				{ID: "out-model", Role: "model", Variant: "glb", StorageKey: "k1", MediaType: "model/gltf-binary"},
 				{ID: "out-fbx", Role: "model", Variant: "fbx", StorageKey: "k2", MediaType: "application/octet-stream"},
@@ -562,8 +565,10 @@ func TestProcessingExtraCreditsNeedAnApprovalCardInManualMode(t *testing.T) {
 		t.Fatalf("the frozen input must carry the consent the approval decides: %v", h.frozenInput(0))
 	}
 	prepared, err := h.gateway.repo.GetPreparedInput(context.Background(), "owner-a", "prepared-1")
-	if err != nil || prepared.ExtraCredits != 20 {
-		t.Fatalf("frozen extra credits = %d, %v", prepared.ExtraCredits, err)
+	// #626: Tripo rigging is priced in Tripo credits, so the extra part is frozen in the native quote
+	// (25 base + 2 exports x 10), not in the legacy integer credits.
+	if err != nil || prepared.NativeQuote == nil || prepared.NativeQuote.ExtraAmount != "20" || prepared.NativeQuote.TotalAmount != "45" {
+		t.Fatalf("frozen native quote = %+v, %v", prepared.NativeQuote, err)
 	}
 	op, err := h.gateway.repo.LoadAgentOperation(context.Background(), "owner-a", "session-a", "turn-a", "call-1")
 	if err != nil || !op.Detached {
@@ -584,8 +589,9 @@ func TestProcessingExtraCreditsAreApprovedByAutoMode(t *testing.T) {
 	if result.Suspend || h.gateway.submitCount != 1 || content["approval"] != "policy" {
 		t.Fatalf("auto mode must approve the extra credits itself: %+v submits=%d", result, h.gateway.submitCount)
 	}
-	if content["estimated_credits"] != float64(45) || content["extra_credits"] != float64(20) {
-		t.Fatalf("the result must show the extra part of the credits: %v", content)
+	quote, _ := content["native_quote"].(map[string]any)
+	if quote["total_amount"] != "45" || quote["extra_amount"] != "20" {
+		t.Fatalf("the result must show the extra part of the native quote: %v", content)
 	}
 	if h.frozenInput(0)["authorize_extra_credits"] != true {
 		t.Fatalf("policy-approved extra credits must be marked: %v", h.frozenInput(0))

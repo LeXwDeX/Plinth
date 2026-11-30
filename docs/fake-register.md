@@ -18,16 +18,16 @@
 
 | Provider / API | real | constructed | gap | 合计 | 最近一次真实调用 |
 |---|---|---|---|---|---|
-| `tripo/v3` | 27 | 24 | 2 | 53 | 2026-11-25 |
+| `tripo/v3` | 27 | 28 | 2 | 57 | 2026-11-25 |
 | `openai/v1` | 5 | 15 | 0 | 20 | 2026-11-25 |
-| `meshy/openapi-v1` | 25 | 24 | 0 | 49 | 2026-11-25 |
-| `meshy/openapi-v2` | 7 | 5 | 0 | 12 | 2026-11-24 |
+| `meshy/openapi-v1` | 25 | 26 | 0 | 51 | 2026-11-25 |
+| `meshy/openapi-v2` | 7 | 6 | 0 | 13 | 2026-11-24 |
 | `hyper3d/api-v2` | 9 | 13 | 0 | 22 | 2026-11-24 |
 | `openai/images-v1` | 4 | 8 | 1 | 13 | 2026-11-25 |
-| `gemini/images-v1` | 2 | 4 | 2 | 8 | 2026-10-29 |
+| `gemini/images-v1` | 2 | 4 | 3 | 9 | 2026-10-29 |
 | `jimeng/api-v3` | 2 | 5 | 0 | 7 | 2026-10-29 |
 | `matting/api-v1` | 3 | 6 | 0 | 9 | 2026-11-23 |
-| 合计 | 84 | 104 | 5 | 193 | 2026-11-25 |
+| 合计 | 84 | 111 | 6 | 201 | 2026-11-25 |
 
 「最近一次真实调用」取该版本 `real` 条目所引样本中最新的 `captured_at_utc`；未入库的真实观测不计入。
 
@@ -300,6 +300,19 @@
 - 没有真实样本的原因：该环境没有开上游录制，失败只留下日志里的错误码与错误文本；完整的失败轮询体（progress、output、credits_consumed 等字段）没有样本
 - 备注：一次失败、一次成功，不能区分上游偶发故障与容量问题；失败没有扣费只来自余额前后读数（面板有缓存），不是 credits_consumed 的直接读数。
 
+#### `tripo-v3/text-to-model-failed-1001` · error-code-and-text · constructed
+
+- 端点：`POST /generation/text-to-model`、`GET /tasks/{task_id}`
+- 行为：task-failed 场景下的文生模型任务被受理后以 failed 结束，error_code 1001、error_message 为 Internal processing error，失败轮询不带正的 credits_consumed；失败轮询体的其余字段沿用 fake 的通用失败模板（fake.go pollTemplate）。系统不自动重提这个失败（同一个 Task 只创建一个上游任务），用户可一步重试（#758）。
+- 依据：2026-11-30 正式环境 v1.9.7 回归 R-704e 的服务端日志摘录（#758）（tripo/tripo-v3.1-full/text-to-3d 的任务被受理后 failed，error_code 1001、error_message Internal processing error；平台记为 upstream_unavailable、retryable false、ambiguous false）
+- 依据：https://developers.tripo3d.ai/en/docs/billing（Billing：失败与取消的任务不计费；创建时冻结的积分在失败后释放）
+- 依据：https://developers.tripo3d.ai/en/docs/task-query（Task query：error_code 是任务级的可选失败原因码，页面没有列出取值）
+- 依据：https://developers.tripo3d.ai/en/docs/error-handling（Error handling：请求级 1001 为 HTTP 500 的服务端致命错误，只在安全时稍后重试；同一个数字在任务级可能是别的含义）
+- 依据：docs/provider-error-codes.md（Tripo 一节的任务级 failed / 1001 行）
+- 核对日期：2026-11-30
+- 没有真实样本的原因：正式环境没有开上游录制，只留下日志里的错误码与错误文本；完整的失败轮询体没有样本，这一次是否实际扣费也没有对账核实
+- 备注：官方 billing 页写明失败任务不计费，但没有按任务级 error_code 区分；任务级 1001 是否总是上游偶发故障仍未知，所以系统自动重试（#758 第 3 块）等计费证据，不在本条范围内。
+
 #### `tripo-v3/rig-check` · response-shape · real
 
 - 端点：`POST /animations/rig-check`
@@ -480,6 +493,30 @@
 - 核对日期：2026-11-25
 - 没有真实样本的原因：只有 pricing-observed 所列组合被真实扣费过；P2 价格从未观测
 - 备注：2026-11-25 复核：真实样本只有 v3.0 三角面 35（2026-11-24，#577），与文档一致；v2.0、v1.0 与 v3.0 quad 的价格只来自文档。image-to-splat 的 30 积分是 2026-11-24 真实任务报的值，价格页没有 splat 价格，文档无法确认。其余已列价格与价格页一致。
+
+#### `tripo-v3/retarget-pricing` · pricing · constructed
+
+- 端点：`POST /animations/retarget`、`GET /tasks/{task_id}`
+- 行为：retarget 的 credits_consumed 按每个动画 10 计（billing.go creditsRetargetPerAnimation）；Catalog 的 tripo/processing/animation 自 #626 起按同一价格声明 native_pricing（tripo.credit，base_amount 10，一次一个动作，无附加项）。
+- 依据：https://developers.tripo3d.ai/en/pricing（Pricing：Animation Retarget 10 / animation，2026-11-30 复核（#626））
+- 核对日期：2026-11-30
+- 没有真实样本的原因：入库的 retarget 样本（tripo-v3-animation.candidate.json）里 credits_consumed 为 0，没有可引用的真实扣费回显；2026-11-24 的真实一轮（real-round-567）没有跑 retarget
+
+#### `tripo-v3/processing-export-pricing` · pricing · constructed
+
+- 端点：`POST /models/texture`、`POST /animations/rig`、`POST /models/convert`、`GET /tasks/{task_id}`
+- 行为：Catalog 的 tripo/processing/texture、rigging、rigging-v3 自 #626 起按 native_pricing 声明（tripo.credit）：贴图固定 extreme（8K Ultra）基础 30，绑骨基础 25；导出固定 PNG（非上游默认 JPEG），每个导出都按进阶转换 10 计，用 output_formats 的 selection 计价（贴图 5 个导出、绑骨 GLB 与 FBX 2 个），额外上限 50 / 20，总价 80 / 45，与旧 cost 声明一致。fake 的 credits_consumed 按 billing.go 同口径（creditsTexture + creditsTextureUltra、creditsRig、creditsConvertAdvanced）。
+- 依据：https://developers.tripo3d.ai/en/pricing（Pricing：Texture (8K Ultra) 30、Auto Rig 25、Format Convert (Advanced) 10（texture_format 等非默认值即按进阶计），2026-11-30 复核（#626））
+- 核对日期：2026-11-30
+- 没有真实样本的原因：单项价格在 tripo-v3/pricing-observed 的真实样本里出现过（texture extreme + PBR 30、rig 25、URL 输入的 convert 10），但没有一次完整的贴图或绑骨步骤（基础加全部 PNG 导出）的真实扣费合计；PNG 导出按进阶计来自价格页的触发条件，没有按 texture_format=PNG 单独观测过
+
+#### `tripo-v3/rig-check-pricing` · pricing · constructed
+
+- 端点：`POST /animations/rig-check`、`GET /tasks/{task_id}`
+- 行为：rig-check（animate_prerigcheck）不计费，fake 的 credits_consumed 为 0（billing.go）；Catalog 的 tripo/processing/rig-check 自 #626 起声明 native_pricing（tripo.credit，base_amount 0，无附加项），公开报价是明确的 0。
+- 依据：https://developers.tripo3d.ai/en/pricing（Pricing：Rig Check Free，2026-11-30 复核（#626））
+- 核对日期：2026-11-30
+- 没有真实样本的原因：入库样本 tripo-v3-rig-check.candidate.json 的 credits_consumed 为 0，与免费一致，但同 retarget 样本一样无法区分「免费」与「扣费回显缺失」，不作为真实扣费证据
 
 #### `tripo-v3/rate-limit-concurrency` · rate-limit-concurrency · constructed
 
@@ -932,6 +969,14 @@
 - 没有真实样本的原因：只有上一条所列组合被真实扣费过
 - 备注：2026-11-25 复核积分表与 Pricing 页一致。
 
+#### `meshy-openapi-v1/print-analyze-pricing` · pricing · constructed
+
+- 端点：`POST /print/analyze`、`GET /print/analyze/{id}`
+- 行为：print/analyze 不计费，fake 的 consumed_credits 为 0（core.Credits，credits_542_test.go）；Catalog 的 meshy/processing/analyze-printability 自 #626 起声明 native_pricing（meshy.credit，base_amount 0，无附加项），公开报价是明确的 0。
+- 依据：https://docs.meshy.ai/en/api/pricing（Pricing：3D Printing 表 Analyze Printability Free，2026-11-30 复核（#626））
+- 核对日期：2026-11-30
+- 没有真实样本的原因：入库样本 meshy-openapi-v1-print-analyze.candidate.json 的 consumed_credits 为 0，与免费一致，但没有账户余额前后对比，不作为真实扣费证据
+
 #### `meshy-openapi-v1/fault-scenarios` · error-code-and-text · constructed
 
 - 端点：`POST /text-to-image`、`POST /image-to-image`、`POST /image-to-3d`、`POST /multi-image-to-3d`、`POST /remesh`、`POST /convert`、`POST /retexture`、`POST /rigging`、`POST /animations`、`POST /uv-unwrap`、`POST /resize`、`POST /print/analyze`、`POST /print/multi-color`、`POST /text-to-motion`
@@ -1016,6 +1061,14 @@
 - 依据：https://docs.meshy.ai/en/api/pricing（Pricing）
 - 核对日期：2026-11-24
 - 没有真实样本的原因：这些价格只在运行记录与报告里，最小样本没有保留对应的轮询，登记表不能按 real 计
+
+#### `meshy-openapi-v1/native-quote-626` · pricing · constructed
+
+- 端点：`POST /image-to-3d`、`GET /image-to-3d/{id}`
+- 行为：Catalog 自 #626 起为 meshy/meshy-7.1/image-to-3d 与 meshy/meshy-t2.5/image-to-3d 声明 native_pricing（meshy.credit）：7.1 基础 20、纹理 +10、开纹理时 8K +5、Ultra 几何（geometry_resolution 不为 standard）+5，同意上限 20；t2.5 基础 5、纹理 +10、开纹理时 8K +5，同意上限 15。附加项都要隐藏参数 authorize_extra_credits 同意；fake 的 consumed_credits 与这份报价同表（core.Credits）。
+- 依据：https://docs.meshy.ai/en/api/pricing（Pricing：Text to 3D preview 20、refine 2K/4K 10、8K 15，Ultra 几何 +5（只 latest）；Image to 3D latest 无纹理 20、2K/4K 30、8K 35，t2.5 无纹理 5、2K/4K 15、8K 20，2026-11-30 复核（#626））
+- 核对日期：2026-11-30
+- 没有真实样本的原因：真实扣费只覆盖 7.1 的 4K 几何配 2K 贴图（35，pricing-observed）与 t2.5 的 2K 贴图（15，pricing-568）；8K 贴图、无纹理、standard 几何的组合没有真实扣费样本
 
 #### `meshy-openapi-v1/asset-file-names` · artifact-shape · constructed
 
@@ -1156,6 +1209,14 @@
 - 端点：`POST /text-to-3d`、`GET /text-to-3d/{id}`
 - 行为：2026-11-24 的真实价格：t2.5 preview（15000 面）5、其 2k PBR refine 10；价格在创建应答与每次轮询里都有。
 - 样本：`internal/testutil/fakeupstream/meshy/openapi-v2/testdata/meshy-openapi-v2-real-round-2026-11-24.candidate.json`（2026-11-24，captured，app_revision `unknown`，catalog_revision `unknown`）
+
+#### `meshy-openapi-v2/native-quote-626` · pricing · constructed
+
+- 端点：`POST /text-to-3d`、`GET /text-to-3d/{id}`
+- 行为：Catalog 自 #626 起为 meshy/meshy-7.1/text-to-3d 声明 native_pricing（meshy.credit）：一个公开任务含 preview 与 refine，基础 30（preview 20 + refine 10），refine 8K +5、Ultra 几何（geometry_resolution 不为 standard）+5，同意上限 10，附加项要隐藏参数 authorize_extra_credits 同意；fake 两阶段的 consumed_credits 与这份报价同表。
+- 依据：https://docs.meshy.ai/en/api/pricing（Pricing：Text to 3D preview 20、refine 2K/4K 10、8K 15，Ultra 几何 +5（只 latest）；Image to 3D latest 无纹理 20、2K/4K 30、8K 35，t2.5 无纹理 5、2K/4K 15、8K 20，2026-11-30 复核（#626））
+- 核对日期：2026-11-30
+- 没有真实样本的原因：真实扣费只覆盖 4K 几何 preview 25 与 refine 2K 10、8K 15（pricing-observed）；standard 几何与 2K Ultra 几何没有真实扣费样本
 
 #### `meshy-openapi-v2/delete-running-409` · error-code-and-text · constructed
 
@@ -1511,6 +1572,15 @@
 - 依据：2026-11-26 PROD 抽样（d68d1020）：Gemini 生成的三视图正面图 3072x5504 超过 Gemini 图生图 reference_assets 的 max_bytes 14,625,000 字节，点「继续生成」触发冻结前压缩（#276 的 Fit），约 51 秒（#629）
 - 核对日期：2026-11-26
 - 没有真实样本的原因：没有真实大图的字节样本：PROD 抽样只给出 Gemini 4K 图超过 14,625,000 字节这一量级，具体字节数由测试按需指定（fake 栈场景用 20,000,000），不是对真实上游体积的复刻；OpenAI 与即梦没有观测到的字节量级，按同一量级构造
+
+#### `gemini-images-v1/transparent-prompt-checkerboard` · artifact-shape · gap
+
+- 端点：`POST /chat/completions`
+- 行为：提示词要求透明背景时，真实网关的图像模型不输出 alpha 通道：PNG 是 RGB（IHDR 颜色类型 2），画面里是模型画出来的灰白棋盘格，边缘有碎块。fake 对同样的提示词仍答平铺的白底 RGB 图（同样没有 alpha，但不画棋盘格），所以依赖像素内容的检查（棋盘格识别）在 fake 上看不到真实形态；依赖 alpha 通道有无的检查（inspect_image 的 alpha、简报 image_transparent）在 fake 与真实上结论一致。
+- 依据：2026-11-30 线上一次会话的只读取证：同一会话对 Gemini 图生图两次写了 transparent background，产物为 3712x4608 的 RGB PNG（IHDR 颜色类型 2），缩略图是灰白棋盘格；同会话 GPT Image 的 background=transparent 产物为 RGBA，约 70%–85% 像素 alpha=0；去背景产物为 RGBA（样本只在工作树外，未入库）（#775）
+- 核对日期：2026-11-30
+- 计划：目前没有行为依赖棋盘格的具体像素；若要给 Plinth 加棋盘格识别，先把脱敏的小尺寸样本入库，再让 fake 在提示词含透明背景时画出同样的棋盘格。
+- Issue：#775
 
 #### `gemini-images-v1/three-view-consistency-late-reject` · state-machine · gap
 

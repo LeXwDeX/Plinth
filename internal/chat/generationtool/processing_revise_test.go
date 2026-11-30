@@ -9,6 +9,7 @@ import (
 	"github.com/LeXwDeX/Plinth/internal/agents"
 	"github.com/LeXwDeX/Plinth/internal/catalog"
 	"github.com/LeXwDeX/Plinth/internal/chat"
+	"github.com/LeXwDeX/Plinth/internal/chat/generationtool"
 	"github.com/LeXwDeX/Plinth/internal/generation"
 	"github.com/LeXwDeX/Plinth/internal/processing"
 )
@@ -138,6 +139,41 @@ func TestReviseProcessingPlanMapsAStartedStepToItsDeclaredText(t *testing.T) {
 	text := h.tool("plan_model_processing").Processing.Messages.RevisionNotStarted
 	if text == "" || !strings.Contains(result.AgentContent, text) || result.Error != text {
 		t.Fatalf("started-step refusal = %+v, want %q", result, text)
+	}
+}
+
+// #518: a step whose credit-metered Task failed after the upstream may have
+// charged reads like the task view (TaskFailureReport): the person decides and
+// no retry is offered, not "contact admin, retryable".
+func TestProcessingPlanAttributesAChargedStepFailureLikeTheTaskView(t *testing.T) {
+	h := newAgentPlanHarness(t, "auto", true)
+	_, plan := h.propose(agentPlanArguments)
+	h.tick()
+	h.tick()
+	h.tick() // remesh succeeds; rigging accepted
+	plan = h.get(plan.ID)
+	failed := h.gateway.tasks[plan.Steps[1].TaskID]
+	failed.State = generation.TaskFailed
+	failed.Offering.CreditsMetered = true
+	failed.Failure = &generation.Failure{Class: generation.FailureIntegrity, Retryable: true}
+	h.gateway.tasks[failed.ID] = failed
+	h.tick()
+	h.tick()
+	if stopped := h.get(plan.ID); stopped.State != processing.Failed {
+		t.Fatalf("plan after charged failure = %s/%s", stopped.State, stopped.Failure)
+	}
+	want, _ := generationtool.TaskFailureReport(h.app.Chat, failed)
+	if want.Action != generation.ActionAskUser || want.Retryable || !want.UserDecisionRequired {
+		t.Fatalf("fixture is not a charged failure: %+v", want)
+	}
+	result, err := h.executor.Execute(context.Background(), h.command(agentPlanArguments), nil)
+	if err != nil {
+		t.Fatal(err)
+	}
+	detail, _ := h.content(result)["failure_detail"].(map[string]any)
+	if detail == nil || detail["step_index"] != float64(1) || detail["category"] != string(want.Category) ||
+		detail["next_action"] != "ask_user" || detail["retryable"] != false || detail["user_decision_required"] != true {
+		t.Fatalf("plan failure detail = %v, want the task view's %+v", detail, want)
 	}
 }
 

@@ -956,6 +956,17 @@ func (h *handler) create(k kind) http.HandlerFunc {
 				// the failed poll body is the fake's usual failed template.
 				t.failMessage = editMultiviewFailureMessage
 			}
+			if k.Type == "text_to_model" {
+				// Observed on production (2026-11-30, the R-704e regression of
+				// v1.9.7, #758): a text-to-model task was accepted and ended
+				// "failed" with error_code 1001 "Internal processing error". Only
+				// the code and message were kept (the production log's excerpt);
+				// the rest of the failed poll body is the fake's usual failed
+				// template, and the failed poll reports credits_consumed 0 like
+				// every failed task here (the billing page: failed tasks are not
+				// charged). Whether that real task was charged was not checked.
+				t.failMessage = textToModelFailureMessage
+			}
 		}
 		h.mu.Lock()
 		// The rate-limits page's pools are per task category: a category that is
