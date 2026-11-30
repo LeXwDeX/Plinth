@@ -389,7 +389,7 @@ func TestUpstreamCaptureRecordsEveryProviderConnectionAgainstTheFakeStack(t *tes
 		input      string
 	}{
 		{generation.TextTo3D, "tripo/tripo-v3.1-full/text-to-3d", `{"prompt":"a plain cube","authorize_extra_credits":true}`},
-		{generation.TextTo3D, "meshy/meshy-7.1/text-to-3d", `{"prompt":"a plain cube","target_formats":["glb","obj","fbx","stl","usdz","3mf"]}`},
+		{generation.TextTo3D, "meshy/meshy-7.1/text-to-3d", `{"prompt":"a plain cube","target_formats":["glb","obj","fbx","stl","usdz","3mf"],"authorize_extra_credits":true}`},
 		{generation.TextTo3D, "hyper3d/rodin-gen-2.5/text-to-3d", `{"prompt":"a plain cube","authorize_extra_credits":true}`},
 		{generation.TextToImage, "openai/gpt-image-2/text-to-image", `{"prompt":"a fox"}`},
 		{generation.TextToImage, "gemini/gemini-3-pro-image/text-to-image", `{"prompt":"a fox"}`},

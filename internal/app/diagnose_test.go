@@ -75,7 +75,7 @@ func newDiagnoseRun(t *testing.T) *diagnoseRun {
 		t.Fatalf("the healthy task: %s %#v", task.State, task.Failure)
 	}
 	bad := harness.submitApproved(t, generation.TextTo3D, "meshy/meshy-7.1/text-to-3d",
-		json.RawMessage(`{"prompt":"`+diagnosePrompt+`","target_formats":["glb","obj","fbx","stl","usdz","3mf"]}`), "diag-bad")
+		json.RawMessage(`{"prompt":"`+diagnosePrompt+`","target_formats":["glb","obj","fbx","stl","usdz","3mf"],"authorize_extra_credits":true}`), "diag-bad")
 	failed := harness.runUntilTerminal(t, diagnoseOwner, bad.TaskID)
 	if failed.State != generation.TaskFailed || failed.Failure == nil {
 		t.Fatalf("the failing task: %s %#v", failed.State, failed.Failure)

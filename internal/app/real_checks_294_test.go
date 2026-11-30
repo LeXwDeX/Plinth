@@ -156,7 +156,7 @@ func TestMeshyRiggingRefusesFingersOnAQuadModelBeforePayment(t *testing.T) {
 		t.Helper()
 		reason := "the game character purpose asks for it"
 		accepted := submitStep(t, harness, generation.TextTo3D, "meshy/meshy-7.1/text-to-3d",
-			`{"prompt":"a game character in an A pose","should_remesh":true,"topology":"`+topology+`","target_polycount":8000,"texture_resolution":"2k"}`,
+			`{"prompt":"a game character in an A pose","should_remesh":true,"topology":"`+topology+`","target_polycount":8000,"texture_resolution":"2k","authorize_extra_credits":true}`,
 			"rigging-source-"+topology, map[string]string{
 				"should_remesh": reason, "topology": reason, "target_polycount": reason, "texture_resolution": reason,
 			})

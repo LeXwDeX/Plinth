@@ -27,6 +27,8 @@ type extraCreditStack struct {
 	application *Application
 	repository  *sqlite.Repository
 	database    *sql.DB
+	// model is the chat's chosen 3D model; empty asks on extraCreditModel.
+	model string
 }
 
 const (
@@ -89,10 +91,15 @@ func (s *extraCreditStack) newSession(mode string) string {
 	return id
 }
 
-// ask sends the Lex's request on the Tripo model and waits for the turn to end.
+// ask sends the Lex's request on the stack's model (the Tripo model unless
+// set) and waits for the turn to end.
 func (s *extraCreditStack) ask(session, content string) {
 	s.t.Helper()
-	body, _ := json.Marshal(map[string]string{"content": content, "ai_model": extraCreditModel, "creative_domain": "model-3d"})
+	model := s.model
+	if model == "" {
+		model = extraCreditModel
+	}
+	body, _ := json.Marshal(map[string]string{"content": content, "ai_model": model, "creative_domain": "model-3d"})
 	send := appChatRequest(s.application.server.Handler, http.MethodPost, "/api/chat/sessions/"+session+"/messages", string(body))
 	if send.Code != http.StatusAccepted {
 		s.t.Fatalf("send = %d %s", send.Code, send.Body)

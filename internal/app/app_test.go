@@ -286,7 +286,7 @@ func TestApplicationSessionCookieNameRuntimeOverride(t *testing.T) {
 			}
 			prepare := httptest.NewRecorder()
 			prepareRequest := httptest.NewRequest(http.MethodPost, "/api/v1/tasks/prepare", strings.NewReader(
-				`{"session_id":"`+createdSession.ID+`","capability":"text-to-3d","offering_id":"meshy/meshy-7.1/text-to-3d","input":{"prompt":"a carved oak chair"}}`,
+				`{"session_id":"`+createdSession.ID+`","capability":"text-to-3d","offering_id":"meshy/meshy-7.1/text-to-3d","input":{"prompt":"a carved oak chair","authorize_extra_credits":true}}`,
 			))
 			prepareRequest.Header.Set("Content-Type", "application/json")
 			prepareRequest.Header.Set("Origin", "http://example.com")
