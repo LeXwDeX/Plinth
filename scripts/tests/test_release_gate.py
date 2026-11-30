@@ -961,7 +961,7 @@ class RealCallTests(unittest.TestCase):
         if calls is not False:
             report = (name, calls if isinstance(calls, str) or calls is None else json.dumps({"real_calls": calls}))
         head = register_text([register_entry(samples=[sample(OLD_SAMPLE, "2026-11-16"), sample()])]) if head is None else head
-        base = register_text([register_entry(samples=[sample(OLD_SAMPLE, "2026-11-16")])]) if base is None else base
+        base = register_text([register_entry("constructed", [sample(OLD_SAMPLE, "2026-11-16")])]) if base is None else base
         keys = {"dev-test": ("smoke.json", json.dumps(key_report("dev-test", HEAD))),
                 "prod": ("prod.json", json.dumps(key_report("prod", HEAD)))}
         return gate.decide(v196_changes([gate.MATRIX_PATH]), matrix(passing_rows()), rules(), phase=phase,
@@ -992,8 +992,9 @@ class RealCallTests(unittest.TestCase):
             "没有样本": dict(calls=[real_call()], head=register_text([register_entry("real", [])])),
             "样本文件未入库": dict(calls=[real_call()], files=(OLD_SAMPLE,)),
             "缺真实调用日期": dict(calls=[real_call()], head=register_text([register_entry(samples=[sample(OLD_SAMPLE, "2026-11-16"), sample(captured_at=None)])])),
-            "没有新增样本": dict(calls=[real_call()], base=register_text([register_entry(samples=[sample(OLD_SAMPLE, "2026-11-16"), sample()])])),
+            "没有新增样本": dict(calls=[real_call()], base=register_text([register_entry("constructed", [sample(OLD_SAMPLE, "2026-11-16"), sample()])])),
             "登记表读不到": dict(calls=[real_call()], head=""),
+            "base 已是 real，同一 API 只走一次": dict(calls=[real_call()], base=register_text([register_entry(samples=[sample(OLD_SAMPLE, "2026-11-16")])])),
         }
         for expected, kwargs in cases.items():
             for phase in gate.PHASES:

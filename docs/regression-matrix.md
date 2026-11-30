@@ -35,13 +35,13 @@
 
 - **2D（fake）**：`dev-test` fake 形态下 2D 生成与对话 / Agent 流程的回归行。
 - **3D（fake）**：`dev-test` fake 形态下 3D（文生、图生、多视图、加工、转换、三视图转 3D 等）的回归行。
-- **真实补漏**：为补 fake 缺口而做的真实上游或真实对话模型回归行（`dev-test-live-chat`、真实 2D、`prod-paid` 的真实 3D，以及升级演练这类只能在真实环境做的行）。证据必须来自真实形态的运行记录，不能拿 fake 结果代替。
+- **真实补漏**：为补 fake 缺口而做的真实上游或真实对话模型回归行（`dev-test-live-chat`、真实 2D，以及升级演练这类只能在真实环境做的行）；真实 3D 不在清单里：3D 一律 fake，只有 Issue「真实调用」小节声明允许的补缺口路径才跑真实 3D 行（`AGENTS.md`「上游接口与 Fake」）。证据必须来自真实形态的运行记录，不能拿 fake 结果代替。
 
 | 覆盖面 | 行 | 说明 |
 |---|---|---|
 | 2D（fake） | S3、R-702a、R-681a、R-693a、B3 | L1 Agent 冒烟；三种批准方式下 2D 授权与执行；点击矩阵（Agent 2D 结果入画板）；三视图/四视图续跑（图生图）；浏览器里三视图同一回合出完 |
 | 3D（fake） | S3、R-704b、R-704i、R-722-3、R-702a、R-738-1 | S3 的 L1 Agent 冒烟覆盖 Agent 3D 工具的批准方式、3D 交付格式与已有 fake 3D 任务的只读验收；全部带纹理开关的文生/图生/多视图 3D Offering 与报价（`texture-switch-fake.py` 一次运行覆盖三行）；R-702a 的 `chain` 段走 Meshy 文生 3D → 图生 3D → remesh → rigging → 格式转换；R-738-1 走三视图 → 多视图 3D（卡片与 Agent 两条入口）与产物交付 |
-| 真实补漏 | R-709-4、R-699d、R-704e、R-704f、R-705-10 | 真实对话模型的画板兜底（`dev-test-live-chat`）；真实 2D 的画风迁移（`--live-upstream`）；真实 Tripo/Meshy 3D 报价与 GLB（`prod-paid`）；升级演练（存量库副本，`prod-readonly`）。真实 2D 的画风迁移已有 R-699d 行；真实 2D 生成的全面覆盖仍是已知缺口 |
+| 真实补漏 | R-709-4、R-699d、R-705-10 | 真实对话模型的画板兜底（`dev-test-live-chat`）；真实 2D 的画风迁移（`--live-upstream`）；升级演练（存量库副本，`prod-readonly`）。真实 2D 的画风迁移已有 R-699d 行；真实 2D 生成的全面覆盖仍是已知缺口。R-704e、R-704f（真实付费 3D）已移出清单，不再是每次发布必跑 |
 
 ## 3. 主表
 
@@ -128,8 +128,8 @@
 | R-704d | fake 的 Tripo texture=false 交付无贴图 GLB（0 texture、0 image、1 material）；默认开 PBR 交付 3 张贴图的 GLB（3 texture、3 image、1 material） | #704 | unit | `internal/testutil/fakeupstream/tripo/v3/untextured_704_test.go`、`internal/testutil/fakeupstream/tripo/v3/pbr_textures_704_test.go`、`internal/testutil/fakeupstream/modelfixture_test.go`、`internal/providers/tripo/texture_off_704_test.go` | `go test` 通过 | OK | 5348f0d4 2026-11-29 | CI | 登记 constructed，见第 4 节；尚未发布 |
 | R-704h | fake 的 Meshy `should_texture=false` 交付无贴图 GLB（0 texture、0 image、1 material；图生与多视图），true 或缺省仍有贴图；Adapter 发 `should_texture=false` 且不带 `enable_pbr` | #704 | unit | `internal/testutil/fakeupstream/meshy/openapi-v1/untextured_704_test.go`、`internal/providers/meshy/texture_off_704_test.go` | `go test` 通过 | OK | 5348f0d4 2026-11-29 | CI | 登记 constructed（`meshy-openapi-v1/image-to-3d-texture-off-glb`），见第 4 节；尚未发布 |
 | R-704i | 「生成纹理」开关的 fake 全 Offering 回归 | #704 | dev-test-fake | `python3 scripts/regression/texture-switch-fake.py` | 全部 Offering 的任务全部 PASS | OK | 9578d51f 2026-11-30 | E8、E13 | v1.9.6 当时（入库前的临时脚本）9 个 Offering、27 个任务全部通过，逐项结果见 E6；入库后的脚本尚未运行；同 R-704b 一次运行；9578d51f 轮已在 dev-test fake 上整段运行（run-fake-rows PASS=15，见 E13） |
-| R-704e | 真实：Tripo 文生 3D texture=false 报价 60、GLB 无贴图；默认报价 90、GLB 3 张贴图 | #704 | prod-paid | `python3 scripts/regression/texture-live-tripo.py --live` | 11 项 PASS | OK | bec7df21 2026-11-30 | E4、E5、E12 | 付费，每次先取得同意；不自动回答选择卡；v1.9.7 在 PROD 重跑：第 1 次 Tripo 任务级 `failed`（1001，上游出错，#758），第 2 次 11/0 全过（E12）；E5 记的是入库前的同内容临时版本 |
-| R-704f | 真实：开关存成会话参数（Tripo 文生、Tripo 图生、Meshy 7.1 图生） | #704 | prod-paid | `python3 scripts/regression/texture-live-session-param.py --live` | 三个场景冻结开关为 false、报价无纹理组件、GLB 无贴图 | OK | bec7df21 2026-11-30 | E5、E12 | v1.9.6（f5bc5e10，E5）：三个场景全部通过（15/0）：Tripo 文生报价 60、Tripo 图生报价 70，均无纹理组件；Meshy 无 native_quote；三者 GLB 均为 0 texture、0 image、1 material。E5 记的是入库前的同内容临时版本，只在 2D 起始图那一步回答选择卡；v1.9.7 在 PROD 三场景分次通过：A 文生、C Meshy 一次通过，B 图生因起始图步骤与会话 401 两次中断后用只跑 B 的运行器一次通过（8/0），没有一次连续完整运行（E12）；复现 #759（面板的纹理开关只存在文生那一份） |
+| R-704e | 真实：Tripo 文生 3D texture=false 报价 60、GLB 无贴图；默认报价 90、GLB 3 张贴图 | #704 | prod-paid | `python3 scripts/regression/texture-live-tripo.py --live` | 11 项 PASS | OK | bec7df21 2026-11-30 | E4、E5、E12 | 付费，每次先取得同意；不自动回答选择卡；v1.9.7 在 PROD 重跑：第 1 次 Tripo 任务级 `failed`（1001，上游出错，#758），第 2 次 11/0 全过（E12）；E5 记的是入库前的同内容临时版本；不在发布覆盖清单（3D 一律 fake），仅在 Issue 声明允许的补缺口路径下才重跑 |
+| R-704f | 真实：开关存成会话参数（Tripo 文生、Tripo 图生、Meshy 7.1 图生） | #704 | prod-paid | `python3 scripts/regression/texture-live-session-param.py --live` | 三个场景冻结开关为 false、报价无纹理组件、GLB 无贴图 | OK | bec7df21 2026-11-30 | E5、E12 | v1.9.6（f5bc5e10，E5）：三个场景全部通过（15/0）：Tripo 文生报价 60、Tripo 图生报价 70，均无纹理组件；Meshy 无 native_quote；三者 GLB 均为 0 texture、0 image、1 material。E5 记的是入库前的同内容临时版本，只在 2D 起始图那一步回答选择卡；v1.9.7 在 PROD 三场景分次通过：A 文生、C Meshy 一次通过，B 图生因起始图步骤与会话 401 两次中断后用只跑 B 的运行器一次通过（8/0），没有一次连续完整运行（E12）；复现 #759（面板的纹理开关只存在文生那一份）；不在发布覆盖清单（3D 一律 fake），仅在 Issue 声明允许的补缺口路径下才重跑 |
 | R-704g | 设置面板的「默认估算」随开关联动 | #704、#705、#722 | unit | `internal/transport/httpapi/agent_params_quote_722_test.go`、`src/components/studio/params-texture-estimate-722.test.tsx` | 见 R-722-1…R-722-3 | OK | 5348f0d4 2026-11-29 | CI | #722 已实现，覆盖与证据记在 R-722-1…R-722-3 |
 | R-722-1 | `agent/params` 的 scoped 投影带 `native_quote`：按已保存参数求值（默认值垫底、`forced_when`），Tripo v3.1 full 文生/图生、v3.1 多视图、P2 文生/图生/多视图与 Meshy 7.1 多视图关纹理后没有 texture* 组件且低于默认，Tripo H3 v3.1 文生为 60 且与 Normalize 后的冻结报价相同；Agent 设的纹理质量在关纹理后不计价，generate_parts 强制关纹理；组件名称随请求语言本地化；Meshy 单图与 2D 不带该字段 | #722 | unit | `internal/transport/httpapi/agent_params_quote_722_test.go` | `go test` 通过 | OK | 5348f0d4 2026-11-29 | CI | 修复前 9 项失败（2 个测试与 7 个子测试） |
 | R-722-2 | 面板「默认估算」读 `native_quote`：关纹理显示 60、不再显示 90，纹理组件不列出；未保存前回到 `default_native_quote`；畸形报价丢弃；Meshy 单图不显示原生估算 | #722 | unit | `src/components/studio/params-texture-estimate-722.test.tsx` | `pnpm test` 通过 | OK | 5348f0d4 2026-11-29 | CI | 修复前 2 项失败 |

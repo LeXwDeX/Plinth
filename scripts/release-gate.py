@@ -906,7 +906,7 @@ def real_calls(given, head_text, base_text, exists):
     """#779: the ledger of this release's real upstream calls. given is (source, text or None) of
     --real-calls-report, or None when no ledger was given (no real call this release). Per call: declared
     allowed in its Issue, one call (count 1, no api listed twice), and fed back into the register: the entry at
-    head is "real", has samples, and gained at least one sample file since base, every new one committed at
+    head is "real" but was not yet "real" at base (an API already walked is not called again), has samples, and gained at least one sample file since base, every new one committed at
     head and dated. head_text/base_text are register.json at head and at base; exists(path) says whether a
     file is committed at head. Only the Issue number, the item index and fixed words are echoed."""
     if given is None:
@@ -960,7 +960,11 @@ def real_calls(given, head_text, base_text, exists):
         if not now:
             problems.append(f"{label}登记表条目没有样本")
             continue
-        before = sample_dates((base or {}).get(call["register_entry"]) or {})
+        base_entry = (base or {}).get(call["register_entry"]) or {}
+        if base_entry.get("status") == "real":
+            problems.append(f"{label}登记表条目在 base 已是 real，同一 API 只走一次")
+            continue
+        before = sample_dates(base_entry)
         new = [path for path in now if path not in before]
         if not new:
             problems.append(f"{label}相对 base 没有新增样本")
