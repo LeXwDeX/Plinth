@@ -31,7 +31,8 @@ Issues their commits name, the fake / Provider / Catalog areas touched), then ch
      not_covered fails in both phases ("真实 2D 回归本次未覆盖：<原因>，须补测"); a substitute model must
      differ from the original. Without the option there was no second round and nothing is checked.
   5. real calls (#779): --real-calls-report names a JSON file with {"real_calls": [{api, issue, declared_allowed,
-     count, register_entry}]}, one item per real upstream call of this release. Each must be declared allowed in its
+     count, register_entry}]}, one item per gap-filling real upstream call of this release (the
+     "fake 不全" path of AGENTS.md; the unlimited dev-test 2D and chat exception is not a ledger item). Each must be declared allowed in its
      Issue, made once (count 1, no api twice), and fed back: the register entry (register.json at head) is "real",
      has a sample file committed at head with a captured_at date, and gained that sample since base. Anything else
      fails in both phases; only the Issue number, the item index and fixed words are echoed. Without the option

@@ -153,7 +153,7 @@ Codex 审核状态（#738 第 2 项）暂不进脚本：标记格式已查清（
 
 ## ⑨ 真实调用台账（#779，脚本判断）
 
-`AGENTS.md`「上游接口与 Fake」规定：fake 不全时以 Issue 为单位声明是否允许走真实，一个 API 只走一次，调用后立即回灌 fake 并把登记表条目更新为 `real`。本项把这些要求变成发布前的硬检查。本次发布涉及的 Issue 只要有真实调用，主会话把台账写成一个 JSON 文件，以 `--real-calls-report` 交给门禁，两个阶段规则相同：
+`AGENTS.md`「上游接口与 Fake」规定：fake 不全时以 Issue 为单位声明是否允许走真实，一个 API 只走一次，调用后立即回灌 fake 并把登记表条目更新为 `real`。本项把这些要求变成发布前的硬检查。范围只是走「fake 不全」补缺口路径的真实调用（Issue 里声明允许、为补登记表缺口而发起的）；`dev-test` 上 2D 与对话的不限量例外（`AGENTS.md`「真实调用须先问」）不入台账，也不受「一个 API 只走一次」限制。本次发布涉及这类调用时，主会话把台账写成一个 JSON 文件，以 `--real-calls-report` 交给门禁，两个阶段规则相同：
 
 ```json
 {"real_calls": [{"api": "<Provider/端点/Offering 或模型/参数形态的稳定键>", "issue": 779, "declared_allowed": true, "count": 1, "register_entry": "<登记表条目 ID>"}]}
@@ -167,7 +167,7 @@ Codex 审核状态（#738 第 2 项）暂不进脚本：标记格式已查清（
 4. `register_entry` 在候选的登记表里不存在、状态不是 `real`、没有样本。
 5. 该条目相对 base 没有新增样本文件（本次真实调用没有回灌入库）；新增的样本文件在候选 revision 里没有（未入库），或缺 `captured_at` 真实调用日期（`YYYY-MM-DD`）。
 
-回显只留文件名、Issue 号、项序号与固定词，不回显 `api`、条目 ID、样本路径、地址或原始载荷。`--json` 输出另有 `real_calls`（`given`、`source`、`calls`、`problems`）。不给 `--real-calls-report` 表示本次没有真实调用，脚本不核对，文本输出写明「未提供台账，按「本次无真实调用」处理」；门禁 Agent 对照本次涉及 Issue 的「真实调用」小节与 #2 里的真实调用记录判断是否真的没有：有真实调用却不给台账属于证据缺失，判 `FAIL`。Issue 正文「真实调用」小节本身由门禁 Agent 读取核对，脚本只核对台账里的 `declared_allowed`。
+回显只留文件名、Issue 号、项序号与固定词，不回显 `api`、条目 ID、样本路径、地址或原始载荷。`--json` 输出另有 `real_calls`（`given`、`source`、`calls`、`problems`）。不给 `--real-calls-report` 表示本次没有真实调用，脚本不核对，文本输出写明「未提供台账，按「本次无真实调用」处理」；门禁 Agent 对照本次涉及 Issue 的「真实调用」小节与 #2 里的真实调用记录判断是否真的没有：有补缺口的真实调用却不给台账属于证据缺失，判 `FAIL`。Issue 正文「真实调用」小节本身由门禁 Agent 读取核对，脚本只核对台账里的 `declared_allowed`。
 
 ## 回执
 
