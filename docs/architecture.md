@@ -1896,6 +1896,8 @@ Agent 的生成工具返回 `AwaitTask` 后，该轮挂起，直到任务结束�
 
 额外积分同意（#626，源码与本机测试，未部署验收）：重试与重抽在 `PrepareInput` 前按 Offering 的当前声明（`Kernel` 能查 Offering 时）用 `schema.Offering.WithExtraConsent` 把 `consent_parameter` 设为 `true`，与 Agent、MCP 的 `ConsentInput` 同一口径——随后准备的 ExecutionGrant（人工批准卡或会话批准方式）就是这次同意，超上限仍被拒绝（`TestRetryConsentCannotExceedTheExtraCreditLimit`、`TestRerollConsentCannotExceedTheExtraCreditLimit`；历史 Meshy 任务重抽在手动模式仍停在批准卡：`TestRerollOfAHistoricalMeshyTaskConsentsAndStillWaitsForTheCard`）。原因：#626 前冻结的 Meshy 7.1 文生/图生、t2.5 图生输入没有同意参数，Offering 改按原生计价后重试会被“请先明确同意”拦住，且重试入口没有可同意的控件。直接任务 API 的 prepare 不在此列，仍由调用方自己写同意参数（见上文 #329）。
 
+原生计价带来的另两处行为变化（#626，源码与本机测试，未部署验收）：（1）兼容 discovery 里改按原生计价的 Meshy、Tripo 模型仍然列出，但价格字段是 `native_quotes`，不再有整数 `estimated_credits` / `estimated_extra_credits`；（2）免费检查（Meshy 打印分析、Tripo 绑骨检查）声明原生基础价 `"0"`：执行授权的「估价为 0 视为未知、交给人」守卫只对没有原生报价的 Offering 生效，所以它们在预算/手动模式下不再因估价为 0 被拦；Agent 的「换模型确认」也不把它们当付费步骤（`bills`，`TestAFreeNativePriceIsNotABillingStep`），符合“少限制用户”。原生计价步骤的快照 `EstimatedCredits` 为 0，`ManualCreditsThreshold` 对它们不再起作用，由 `manual_approval_capabilities` 与「额外项大于 0 要人批」兜住；调整阈值或能力清单时要重新核对这一层。
+
 前端：`src/lib/workspace/task-retry.ts`（入口判断与应答解析）、托盘按钮；对话里的“重新生成”“编辑后重发”见 `src/lib/chat/turn-actions.ts`，仅作用于最后一轮，替换旧一轮发生在 `send` 的校验之后、流式占位之前，删不掉就保持原状。
 
 ### 任务结束提醒（已验收（#166，revision `b43d4018`），边界见下）

@@ -98,7 +98,7 @@ Provider 的 `error_mapping` 与专属分类都没命中时，HTTP 层按下面�
 | 401 | 请求 | Key 无效 | 401 | `authentication`（兜底） | 否 | 否 | `real`（同上） |
 | 402 | 请求 | 积分不足；正文含 `credit limit` 时为 Key 额度 | 402 | `insufficient_balance`；`credential_quota` | 否 | 否 | `constructed`（`meshy-openapi-v1/fault-scenarios`） |
 | 403 | 请求 | IP、套餐、审核或账号封禁 | 403 | `upstream_denied` | 否 | 否 | `constructed` |
-| 404 | 请求 | 不存在 | 404 | `rejected`（兜底） | 否 | 否 | `real` |
+| 404 | 请求 | 不存在 | 404 | `rejected`（兜底） | 否 | 否 | `gap`（登记表没有引用样本，按通用 HTTP 语义归类，待补依据） |
 | 409 | 请求 | 状态不允许，例如删除运行中的任务 | 409 | `rejected`（兜底） | 否 | 否 | `constructed`（`meshy-openapi-v1/delete-running-409`） |
 | 422 | 请求 | 输入无法处理 | 422 | `invalid_input`（兜底） | 否 | 否 | `constructed` |
 | 429 | 请求 | 限流，按 `Retry-After` 等待 | 429 | `rate_limited` | 是 | 是 | `constructed`（`meshy-openapi-v1/rate-limit`） |
@@ -145,7 +145,7 @@ Provider 的 `error_mapping` 与专属分类都没命中时，HTTP 层按下面�
 
 | 码 / 状态 | 官方含义 | HTTP | 现归类 | retryable | 用户一步重试 | 依据 |
 |---|---|---|---|---|---|---|
-| 400（含 `empty_string`、`image_generation_user_error`） | 请求无效，改 prompt 或输入图后再试 | 400 | `invalid_input`（兜底） | 否 | 否 | `real`（`openai-images-v1/generations-errors`） |
+| 400（含 `empty_string`、`image_generation_user_error`） | 请求无效，改 prompt 或输入图后再试 | 400 | `invalid_input`（兜底） | 否 | 否 | 400 `empty_string` 为 `real`（`openai-images-v1/generations-errors`）；`image_generation_user_error` 为 `constructed`（官方错误页，没有样本） |
 | `moderation_blocked`、`content_policy_violation` | 审核拦截 | 400 | `content_rejected` | 否 | 否 | `constructed`（`openai-images-v1/fault-scenarios`） |
 | 401 | 鉴权、Key、组织或 IP 问题 | 401 | `authentication` | 否 | 否 | `real`（同上） |
 | 402 | — | 402 | `insufficient_balance` | 否 | 否 | `gap`（官方 error-codes 指南没有 402） |
@@ -163,7 +163,7 @@ Provider 的 `error_mapping` 与专属分类都没命中时，HTTP 层按下面�
 
 | 码 / 状态 | 官方含义 | HTTP | 现归类 | retryable | 用户一步重试 | 依据 |
 |---|---|---|---|---|---|---|
-| `invalid_request`、`parameter_unknown` | 请求无效，不要重试 | 400 | `invalid_input`（兜底） | 否 | 否 | `real`（`gemini-images-v1/errors`，`invalid_text_request`） |
+| `invalid_request`、`parameter_unknown` | 请求无效，不要重试 | 400 | `invalid_input`（兜底） | 否 | 否 | `invalid_text_request` 为 `real`（`gemini-images-v1/errors`）；其余两个码为 `constructed`（官方文档，没有样本） |
 | `failed_precondition` | 例如未开通计费 | 400 | `rejected` | 否 | 否 | `constructed` |
 | `out_of_range` | 参数越界 | 400 | `invalid_input` | 否 | 否 | `constructed` |
 | 401 | 鉴权 | 401 | `authentication` | 否 | 否 | `real`（同上） |
