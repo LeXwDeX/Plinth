@@ -8,7 +8,7 @@ import { Action } from '@/components/ui/button';
 import { HintTooltip } from '@/components/ui/hint-tooltip';
 import { formatSchemaText, taskStatePresentation } from '@/lib/product-schema';
 import { useTaskRetry } from '@/hooks/use-task-retry';
-import { canRetryTask } from '@/lib/workspace/task-retry';
+import { canRetryTask, retryMayChargeAgain } from '@/lib/workspace/task-retry';
 import { resolveErrorText } from '@/lib/workspace/task-projection';
 import {
   chatTaskCards, elapsedClockNeeded, elapsedSeconds, forgetUntrackedTasks, formatElapsed, nextSessionTaskBatches, progressPercent, taskBatchProgress,
@@ -148,6 +148,8 @@ export function TaskStatusCards({ part }: { part: 'running' | 'failed' }) {
             {/* Retry re-runs the frozen input; never offered on insufficient balance (canRetryTask). */}
             {canRetryTask(task) && !retried[task.taskId] ? (
               <div className="mt-2 flex flex-col items-start gap-1">
+                {/* A vendor failure the system did not resend: the retry is a new paid step (#758). */}
+                {retryMayChargeAgain(task) ? <p className="text-muted-foreground" data-testid="chat-task-retry-vendor-note">{text('ui.workspace.tasks.retry_vendor_note')}</p> : null}
                 {awaiting[task.taskId] ? <p className="text-muted-foreground">{text('ui.workspace.tasks.retry_awaiting')}</p> : null}
                 <Action
                   type="button"

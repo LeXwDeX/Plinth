@@ -31,7 +31,13 @@ export interface TrackedAsset {
 export interface TrackedTaskFailure {
   failureClass: string;
   detail: string;
+  /** 系统可自动重试（内核的判断）。 */
   retryable: boolean;
+  /**
+   * 用户可一步重试（服务端 user_retryable，#758）：供应商出错、系统不自动重提的失败也算，重试仍走会话的批准方式。
+   * 服务端只在为真时给出；缺省时按 retryable 判断。
+   */
+  userRetryable?: boolean;
   /** 结果不明：上游可能已经接单，不能当作可安全重试的失败。 */
   ambiguous: boolean;
   /**
@@ -166,6 +172,7 @@ function projectFailure(raw: unknown): TrackedTaskFailure | null {
     failureClass: text(raw.class),
     detail: text(raw.detail),
     retryable: raw.retryable === true,
+    ...(raw.user_retryable === true ? { userRetryable: true } : {}),
     ambiguous: raw.ambiguous === true,
     ...(text(raw.source_retry) ? { sourceRetry: text(raw.source_retry) } : {}),
   };

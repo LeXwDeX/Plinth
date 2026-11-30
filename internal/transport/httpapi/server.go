@@ -3276,8 +3276,13 @@ type resourceResponse struct {
 type publicFailure struct {
 	Class     generation.FailureClass `json:"class"`
 	Retryable bool                    `json:"retryable"`
-	Ambiguous bool                    `json:"ambiguous,omitempty"`
-	Detail    string                  `json:"detail"`
+	// UserRetryable is whether the person may retry the failure in one step
+	// (generation.UserRetryable, #758); Retryable stays the kernel's judgement
+	// that the system may resend it by itself. When UserRetryable is set and
+	// Retryable is not, the retry card says it may be charged again.
+	UserRetryable bool   `json:"user_retryable,omitempty"`
+	Ambiguous     bool   `json:"ambiguous,omitempty"`
+	Detail        string `json:"detail"`
 	// SourceRetry is the owner's judgment of running a step that failed as
 	// source_expired again (#326): saved_file, source_expired or
 	// source_incompatible (generation.SourceRetry). Only the owner's task
@@ -3488,11 +3493,12 @@ func (s *Server) publicFailureOf(locale, provider string, failure *generation.Fa
 			messages.ContentRejectedReasonLabels, messages.ContentRejectedReasonSeparator, localize)
 	withUpstream := generationtool.PublicFailureDetail(s.application.Chat, provider, failure, detail, localize)
 	return &publicFailure{
-		Class:     failure.Class,
-		Retryable: failure.Retryable,
-		Ambiguous: failure.Ambiguous,
-		Detail:    withUpstream,
-		upstream:  withUpstream != detail,
+		Class:         failure.Class,
+		Retryable:     failure.Retryable,
+		UserRetryable: generation.UserRetryable(failure),
+		Ambiguous:     failure.Ambiguous,
+		Detail:        withUpstream,
+		upstream:      withUpstream != detail,
 	}
 }
 
