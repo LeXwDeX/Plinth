@@ -37,6 +37,9 @@ type grantGateway struct {
 	// offering finds the Offering a frozen input is priced by; the default
 	// looks in the fake gateway's own list.
 	offering func(generation.OfferingID) (generation.Offering, bool)
+	// submittedQuote is the native quote the submitted frozen input carried: the real kernel puts it on
+	// the Task it creates (#626), so Get returns it.
+	submittedQuote *generation.NativeQuote
 }
 
 // extraCreditsOf is what the kernel records on a frozen input: the extra
@@ -54,6 +57,31 @@ func (g *grantGateway) extraCreditsOf(id generation.OfferingID, input json.RawMe
 		}
 	}
 	return 0
+}
+
+// nativeQuoteOf is what the kernel freezes for an Offering priced in the
+// provider's own unit (#626): the quote of this exact input, nil for the rest.
+func (g *grantGateway) nativeQuoteOf(id generation.OfferingID, input json.RawMessage) *generation.NativeQuote {
+	find := func() (generation.Offering, bool) {
+		if g.offering != nil {
+			return g.offering(id)
+		}
+		for _, offering := range g.offerings {
+			if offering.ID == id {
+				return offering, true
+			}
+		}
+		return generation.Offering{}, false
+	}
+	offering, found := find()
+	if !found {
+		return nil
+	}
+	quote, err := offering.EvaluateNativeQuote(input)
+	if err != nil {
+		return nil
+	}
+	return quote
 }
 
 // creditsOf is the fake kernel's server quote for a frozen input, as the real
@@ -126,7 +154,16 @@ func (g *grantGateway) PrepareInput(ctx context.Context, cmd generation.PrepareI
 		OfferingID: cmd.OfferingID, OfferingRevision: "rev-a", SchemaVersion: "1",
 		NormalizedInput: cmd.Input, ExtraCredits: g.extraCreditsOf(cmd.OfferingID, cmd.Input),
 		EstimatedCredits: g.creditsOf(cmd.OfferingID, cmd.Input),
+		NativeQuote:      g.nativeQuoteOf(cmd.OfferingID, cmd.Input),
 		InputHash:        fmt.Sprintf("frozen-%d", count), CreatedAt: time.Now().UTC()}
+	if p.NativeQuote != nil {
+		// The real kernel seals a native-priced input with its content hash (VerifyPreparedPricingHash).
+		hash, err := generation.PreparedInputHash(p)
+		if err != nil {
+			return p, err
+		}
+		p.InputHash = hash
+	}
 	if err := g.repo.CreatePreparedInput(ctx, p); err != nil {
 		return p, err
 	}
@@ -137,8 +174,10 @@ func (g *grantGateway) GetPreparedInput(ctx context.Context, owner generation.Ow
 	return g.repo.GetPreparedInput(ctx, owner, id)
 }
 
-func (g *grantGateway) SubmitPrepared(_ context.Context, cmd generation.SubmitPreparedCommand) (generation.Accepted, error) {
+func (g *grantGateway) SubmitPrepared(ctx context.Context, cmd generation.SubmitPreparedCommand) (generation.Accepted, error) {
+	prepared, _ := g.repo.GetPreparedInput(ctx, cmd.OwnerID, cmd.PreparedInputID)
 	g.mu.Lock()
+	g.submittedQuote = prepared.NativeQuote
 	g.submitCount++
 	submitErr := g.submitErr
 	g.mu.Unlock()
@@ -149,8 +188,11 @@ func (g *grantGateway) SubmitPrepared(_ context.Context, cmd generation.SubmitPr
 }
 
 func (g *grantGateway) Get(_ context.Context, owner generation.OwnerID, id generation.TaskID) (generation.Task, error) {
+	g.mu.Lock()
+	quote := g.submittedQuote
+	g.mu.Unlock()
 	return generation.Task{ID: id, OwnerID: owner, SessionID: "session-a", State: generation.TaskSucceeded,
-		Offering: g.offerings[0]}, nil
+		Offering: g.offerings[0], NativeQuote: quote}, nil
 }
 
 func TestAgentGenerationPendingRestartDecisionAndStop(t *testing.T) {
