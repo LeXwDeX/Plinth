@@ -4,6 +4,8 @@ Plinth 是开源的多模型创作平台：Go 后端（`cmd/`、`internal/`）�
 
 本文与代码、Schema 或部署状态不一致时，先核实真源，再更新文档。
 
+fake 上游是开发自测与 `dev-test` 回归的默认上游，入口：实现 `internal/testutil/fakeupstream`（含 `register/register.json` 登记表）、进程 `cmd/fake-upstream`、全栈冒烟 `scripts/smoke/smoke-fake-stack.py`、覆盖状态 `docs/fake-register.md`；规则见下文「上游接口与 Fake」。
+
 发布流程、环境运维、授权与协作工作流不在本文：见 `docs/deployment.md` 与 `docs/specgit-project-integration.md`。
 
 ## 真源和分层
@@ -55,9 +57,11 @@ Plinth 是开源的多模型创作平台：Go 后端（`cmd/`、`internal/`）�
 
 fake 上游（`internal/testutil/fakeupstream` 与 fake 栈）模拟各 Provider：接口结构与真实上游一致，结果固定（3D 固定返回模型），不经真实运算、不产生费用。
 
-- **开发测试一律 fake**：开发、调试、TDD、CI 以及 `dev-test` 上的自动化验收与冒烟一律用 fake 上游；不得使用真实生产密钥，不得发起真实上游 3D、图像或其他付费生成，确需真实上游时按下条执行（含 `dev-test` 2D 例外）。
+- **开发自测一律 fake**：开发自测阶段——编码、调试、TDD、本机自测与冒烟、CI，以及 `dev-test` 上的发布验收与回归——一律用 fake 上游；`dev-test` 发布用默认的 fake 形态（不加 `--live-upstream`、`--live-chat`）。不得使用真实生产密钥，不得发起真实上游 3D、图像、对话或其他付费调用；确需真实上游时按下面「fake 已覆盖就不得去真实」「fake 未覆盖」「真实调用须先问」三条执行。
 - **脚本默认 fake**：开发中涉及上游的脚本（测试、冒烟、对齐、采集、回放等）默认连 fake，不需任何参数；连真实上游必须显式打开开关（如 `--live` / `ART_AI_LIVE_ACK=1`），缺省或只设一半时拒绝执行；新增脚本必须遵守同样的默认值。
-- **真实调用须先问**：确需真实上游时（核对官方行为、采集真实样本、发布前真实验收等），每次发起前在当前对话说明目的、Provider、次数与预计费用，取得用户明确同意后才能打开真实开关；历史授权、本文件其他条款或记忆中的常设授权都不能替代当次同意。**例外（2D 不限量）**：`dev-test` 上的 2D 真实调用（真实对话模型 token、真实 2D 生图）不限量、无需逐次同意，开跑前后在回复里写明目的与大致用量即可；3D、`prod` 与带 `--live-upstream` 的发布（含 3D 通道）不在此例，仍须当次同意；3D 尽量走 fake。
+- **fake 已覆盖就不得去真实（拦截）**：发起任何真实调用前，先查 `docs/fake-register.md` 与 fake 实现。该能力（同一 Provider、端点、Offering 与要验证的行为）已有 `real` 或 `constructed` 条目、fake 能复现要验证的行为时，一律用 fake，不得为「更放心」「再确认一遍」去真实。现有的技术拦截：真实开关必须成对打开（`--live` 与 `ART_AI_LIVE_ACK=1` 缺一或只设一半即拒绝）；`dev-test` 不加 `--live-upstream`、`--live-chat`；单测、集成测试、门禁与 CI 读不到真实密钥。目前没有统一的自动检查来发现「fake 已覆盖却走了真实」，由上述开关与本条约束：Agent 与子 agent 发现脚本、测试或手工步骤在 fake 已覆盖时指向真实上游，应停下改回 fake，并在回复里说明，不得照做；委派子 agent 时 brief 里写明只用 fake。新增或修改带真实开关的脚本，入口处须对 fake 已覆盖的能力拒绝真实模式，或要求先在登记表登记 `gap`。
+- **fake 未覆盖：用同功能最便宜的规格补**：登记表里是 `gap`，或要验证的接口行为（字段、状态序列、错误码、产物、计费）fake 没有时，先在登记表与 Issue 里写明缺口。确需真实样本时，在**同一功能（capability）下选价格最低的规格**调用：按 Schema 声明的默认报价或原生报价比较已启用的 Offering，取能触发该行为的最低档；参数取最小（最小分辨率与尺寸、最少张数与时长、最低档质量、不开可选附加项）；每个缺口只做一次、一次一个最便宜的调用；能用免费探测（非法参数、错误鉴权、不存在的任务）拿到的，不付费。拿到样本后立即按下面「真实结果回灌 fake」补进 fake 并更新登记表，之后同类验证只用 fake。真实调用的同意仍按「真实调用须先问」执行。
+- **真实调用须先问**：确需真实上游时（核对官方行为、采集真实样本、发布前真实验收等），每次发起前在当前对话说明目的、Provider、次数与预计费用，取得用户明确同意后才能打开真实开关；历史授权、本文件其他条款或记忆中的常设授权都不能替代当次同意。**例外（2D 不限量）**：`dev-test` 上的 2D 真实调用（真实对话模型 token、真实 2D 生图）不限量、无需逐次同意（仅限 fake 未覆盖、且已按「fake 未覆盖」选了最便宜规格的情形；fake 已覆盖的不得去真实），开跑前后在回复里写明目的与大致用量即可；3D、`prod` 与带 `--live-upstream` 的发布（含 3D 通道）不在此例，仍须当次同意；3D 尽量走 fake。
 - **真实结果回灌 fake**：经同意的真实调用完成后，在同一任务内用脱敏样本（wire capture 流程）更新 fake 的响应结构、状态机与错误码并补回归测试，fake 暂时无法覆盖的差异记在 Issue；目标是同类问题以后只需 fake 即可复现与验证，不再重复发起高成本的真实调用。完成标准：
   - **先保样本**：脱敏录制在重新发布或重建环境前拷到工作树外的私有目录（临时数据环境重发会清掉它）。
   - **逐端点对比**：真实与 fake 的响应键集与类型、状态序列、错误码与文案、产物形态、价格与计费口径逐项对照，不凭印象说「已对齐」。
@@ -114,6 +118,7 @@ fake 上游（`internal/testutil/fakeupstream` 与 fake 栈）模拟各 Provider
 - `docs/v3-architecture/README.md`：冻结输入、执行授权、Scene、RenderManifest 和 SkillRun 的设计与源码状态；其“待验收”记录不是部署事实。
 - `docs/go-architecture.md`、`docs/provider-schema-architecture.md`：Go/Provider 分层与公开任务、私有子作业的历史基线；引用“当前”前先对照源码。
 - `docs/acceptance-1.0.md`：开源 1.0 验收清单与全新机器部署步骤；逐项结果记在 #1，不写回该文档。
+- fake 上游入口：`internal/testutil/fakeupstream`（实现与 `register/register.json` 登记表）、`docs/fake-register.md`（覆盖状态）、`cmd/fake-upstream`、`scripts/smoke/smoke-fake-stack.py` 与 `scripts/smoke/README.md`；规则见本文「上游接口与 Fake」。
 - `docs/regression-matrix.md`：回归测试表，一行一个功能或行为；验证前先读、验证后更新，改行为的 PR 必须同步更新对应行。
 - `internal/AGENTS.md`、`src/app/AGENTS.md`、`src/lib/AGENTS.md`：各子树的边界与真源指针；因本文重写而过期时同步修正。
 
