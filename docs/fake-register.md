@@ -18,7 +18,7 @@
 
 | Provider / API | real | constructed | gap | 合计 | 最近一次真实调用 |
 |---|---|---|---|---|---|
-| `tripo/v3` | 27 | 24 | 2 | 53 | 2026-11-25 |
+| `tripo/v3` | 27 | 25 | 2 | 54 | 2026-11-25 |
 | `openai/v1` | 5 | 15 | 0 | 20 | 2026-11-25 |
 | `meshy/openapi-v1` | 25 | 24 | 0 | 49 | 2026-11-25 |
 | `meshy/openapi-v2` | 7 | 5 | 0 | 12 | 2026-11-24 |
@@ -27,7 +27,7 @@
 | `gemini/images-v1` | 2 | 4 | 2 | 8 | 2026-10-29 |
 | `jimeng/api-v3` | 2 | 5 | 0 | 7 | 2026-10-29 |
 | `matting/api-v1` | 3 | 6 | 0 | 9 | 2026-11-23 |
-| 合计 | 84 | 104 | 5 | 193 | 2026-11-25 |
+| 合计 | 84 | 105 | 5 | 194 | 2026-11-25 |
 
 「最近一次真实调用」取该版本 `real` 条目所引样本中最新的 `captured_at_utc`；未入库的真实观测不计入。
 
@@ -299,6 +299,19 @@
 - 核对日期：2026-11-25
 - 没有真实样本的原因：该环境没有开上游录制，失败只留下日志里的错误码与错误文本；完整的失败轮询体（progress、output、credits_consumed 等字段）没有样本
 - 备注：一次失败、一次成功，不能区分上游偶发故障与容量问题；失败没有扣费只来自余额前后读数（面板有缓存），不是 credits_consumed 的直接读数。
+
+#### `tripo-v3/text-to-model-failed-1001` · error-code-and-text · constructed
+
+- 端点：`POST /generation/text-to-model`、`GET /tasks/{task_id}`
+- 行为：task-failed 场景下的文生模型任务被受理后以 failed 结束，error_code 1001、error_message 为 Internal processing error，失败轮询不带正的 credits_consumed；失败轮询体的其余字段沿用 fake 的通用失败模板（fake.go pollTemplate）。系统不自动重提这个失败（同一个 Task 只创建一个上游任务），用户可一步重试（#758）。
+- 依据：2026-11-30 正式环境 v1.9.7 回归 R-704e 的服务端日志摘录（#758）（tripo/tripo-v3.1-full/text-to-3d 的任务被受理后 failed，error_code 1001、error_message Internal processing error；平台记为 upstream_unavailable、retryable false、ambiguous false）
+- 依据：https://developers.tripo3d.ai/en/docs/billing（Billing：失败与取消的任务不计费；创建时冻结的积分在失败后释放）
+- 依据：https://developers.tripo3d.ai/en/docs/task-query（Task query：error_code 是任务级的可选失败原因码，页面没有列出取值）
+- 依据：https://developers.tripo3d.ai/en/docs/error-handling（Error handling：请求级 1001 为 HTTP 500 的服务端致命错误，只在安全时稍后重试；同一个数字在任务级可能是别的含义）
+- 依据：docs/provider-error-codes.md（Tripo 一节的任务级 failed / 1001 行）
+- 核对日期：2026-11-30
+- 没有真实样本的原因：正式环境没有开上游录制，只留下日志里的错误码与错误文本；完整的失败轮询体没有样本，这一次是否实际扣费也没有对账核实
+- 备注：官方 billing 页写明失败任务不计费，但没有按任务级 error_code 区分；任务级 1001 是否总是上游偶发故障仍未知，所以系统自动重试（#758 第 3 块）等计费证据，不在本条范围内。
 
 #### `tripo-v3/rig-check` · response-shape · real
 
