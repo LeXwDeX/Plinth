@@ -27,7 +27,7 @@ func TestMeshy581UntexturedImageTo3DLeavesEnablePBROut(t *testing.T) {
 			t.Run(string(id)+"/"+tc.name, func(t *testing.T) {
 				upstream := newUpgradeUpstream(t)
 				taskCatalog, offering := upgradeOffering(t, id, upstream.server)
-				_, input, err := taskCatalog.Normalize(offering.Capability, offering.ID, json.RawMessage(tc.input))
+				_, input, err := taskCatalog.Normalize(offering.Capability, offering.ID, consented(t, offering, json.RawMessage(tc.input)))
 				if err != nil {
 					t.Fatal(err)
 				}
@@ -64,7 +64,7 @@ func TestMeshy581TexturedImageTo3DKeepsEnablePBR(t *testing.T) {
 		t.Run(string(id), func(t *testing.T) {
 			upstream := newUpgradeUpstream(t)
 			taskCatalog, offering := upgradeOffering(t, id, upstream.server)
-			_, input, err := taskCatalog.Normalize(offering.Capability, offering.ID, json.RawMessage(`{"reference_assets":["asset-input"]}`))
+			_, input, err := taskCatalog.Normalize(offering.Capability, offering.ID, consented(t, offering, json.RawMessage(`{"reference_assets":["asset-input"]}`)))
 			if err != nil {
 				t.Fatal(err)
 			}

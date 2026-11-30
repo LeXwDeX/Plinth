@@ -110,7 +110,7 @@ func normalizedInput(t *testing.T, offering generation.Offering, raw string) jso
 	if err != nil {
 		t.Fatal(err)
 	}
-	_, normalized, err := taskCatalog.Normalize(offering.Capability, offering.ID, json.RawMessage(raw))
+	_, normalized, err := taskCatalog.Normalize(offering.Capability, offering.ID, consented(t, offering, json.RawMessage(raw)))
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -129,8 +129,11 @@ func TestCatalogKeepsMeshy71AutoRefineWithAdvisedQuality(t *testing.T) {
 		t.Run(tc.name, func(t *testing.T) {
 			fake := newFakeRefineUpstream(t)
 			offering := refineOffering(t, fake.server)
-			if offering.EstimatedCredits != 40 {
-				t.Fatalf("estimated credits = %d, want preview 25 + refine 15", offering.EstimatedCredits)
+			// #626: the price is the native Meshy quote; its default is still
+			// preview 25 (Ultra) + refine 15 (8K).
+			if quote, err := offering.DefaultNativeQuote(nil); err != nil || offering.EstimatedCredits != 0 ||
+				quote.Unit != "meshy.credit" || quote.TotalAmount != "40" {
+				t.Fatalf("native quote = %+v %v, want preview 25 + refine 15", quote, err)
 			}
 			// The adapter consumes normalized input. Agent adjustment reasons are
 			// checked and frozen by Generation before this boundary.
