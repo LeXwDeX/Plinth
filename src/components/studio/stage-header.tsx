@@ -23,8 +23,8 @@ import { groupMultiview, pickMultiviewModel } from '@/lib/workspace/three-view';
 import { taskAssetRoute } from '@/lib/workspace/model-formats';
 import { tileOfObject, useSessionVersions } from '@/hooks/use-session-versions';
 import { formatSchemaText, schemaText } from '@/lib/product-schema';
-import { boardDeliveryOf } from '@/lib/canvas/board-delivery';
-import { artboardDiffersFromObject, currentObjectSource } from '@/lib/canvas/current-object';
+import { boardConvertedTo3D } from '@/lib/canvas/board-conversion';
+import { artboardDiffersFromObject } from '@/lib/canvas/current-object';
 import { currentObjectLayer, stagePictureOffBoard } from '@/lib/canvas/inpaint-entry';
 import { handleOfObject } from '@/lib/workspace/object-handle';
 import { HandleTag } from '@/components/chat/handle-tag';
@@ -135,9 +135,8 @@ export function StageHeader({ object }: { object: CurrentObject | null }) {
   // the same rule toThreeD applies at click time; the button then says 将转画板 beside it. The conversation's 转 3D
   // always converts the picture alone.
   const threeDObject = frontObject ?? object;
-  const threeDDelivery = threeDObject?.sessionId ? boardDeliveryOf(threeDObject.sessionId) : null;
-  const threeDConvertsBoard = !replacedFront && threeDObject?.kind === 'image' && threeDDelivery !== null
-    && currentObjectSource(boardNodes ?? [], threeDDelivery.artboard, threeDObject, proxyAssetUrl) === 'canvas';
+  const threeDConvertsBoard = !replacedFront
+    && boardConvertedTo3D(threeDObject, () => boardNodes ?? [], proxyAssetUrl) !== null;
   // Merging stamps everything visible in the dashed frame (free, no model). With a picture on the stage it
   // applies whenever the frame holds more than that picture's own untouched pixels (a second picture, a drawing,
   // a crop, a hand-painted change); with only the board (no version yet) whenever the frame holds anything.

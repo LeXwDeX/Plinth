@@ -65,8 +65,11 @@ describe('stage header wiring', () => {
     expect(resultCard).toContain('toThreeD(activeObject, { pictureOnly: true })');
     expect(resultDetail).toContain('toThreeD(object, { pictureOnly: true })');
     expect(resultCard).not.toMatch(/toThreeD\(activeObject\)/);
-    // The stage applies toThreeD's own rule (#610) to say when the press converts the board.
-    expect(header).toContain("currentObjectSource(boardNodes ?? [], threeDDelivery.artboard, threeDObject, proxyAssetUrl) === 'canvas'");
+    // The stage applies toThreeD's own rule (#610) to say when the press converts the board: both call the one
+    // boardConvertedTo3D, so the label can never promise what the press does not do.
+    const objectActions = readFileSync(new URL('../../hooks/use-object-actions.ts', import.meta.url), 'utf8');
+    expect(header).toContain('boardConvertedTo3D(threeDObject, () => boardNodes ?? [], proxyAssetUrl)');
+    expect(objectActions).toContain('boardConvertedTo3D(object, (id) => useCanvasStore.getState().getNodes(id), proxyAssetUrl)');
     expect(header).toContain("note: text('ui.studio.stage.action.to_3d_board_note')");
     expect(header).toContain("target: text('ui.studio.stage.action.to_3d_board_target')");
     expect(header).toContain('data-testid={`${view.testId}-note`}');

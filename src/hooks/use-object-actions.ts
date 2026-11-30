@@ -8,7 +8,8 @@ import { useAssetURLRewriter } from '@/hooks/use-asset-url-rewriter';
 import { useWorkspaceOfferings } from '@/hooks/use-workspace-offerings';
 import type { OfferingWire } from '@/lib/agent-offerings';
 import { boardDeliveryOf, rasteriseSessionBoard, boardPixelsFor3D } from '@/lib/canvas/board-delivery';
-import { artboardDiffersFromObject, currentObjectSource } from '@/lib/canvas/current-object';
+import { boardConvertedTo3D } from '@/lib/canvas/board-conversion';
+import { artboardDiffersFromObject } from '@/lib/canvas/current-object';
 import { artboardContent } from '@/lib/canvas/export-canvas';
 import { flushPendingEdits } from '@/lib/canvas/pending-edits';
 import { exportAndUploadSnapshot, reportSnapshotFailure, saveBoardEdits, snapshotFilename } from '@/lib/canvas/send-snapshot';
@@ -162,10 +163,11 @@ export function useObjectActions() {
     if (object.kind !== 'image') return false;
     return withModel3D((models) => {
       if (!openOnStage(object)) return false;
-      const delivery = object.sessionId && !options.pictureOnly ? boardDeliveryOf(object.sessionId) : null;
-      // #610: the board is converted only while it holds this picture's layer; otherwise the picture itself.
-      if (delivery && object.sessionId
-        && currentObjectSource(useCanvasStore.getState().getNodes(object.sessionId), delivery.artboard, object, proxyAssetUrl) === 'canvas') {
+      // #610: the board is converted only while it holds this picture's layer (the rule the stage button's label
+      // shares, see boardConvertedTo3D); otherwise the picture itself.
+      const delivery = options.pictureOnly ? null
+        : boardConvertedTo3D(object, (id) => useCanvasStore.getState().getNodes(id), proxyAssetUrl);
+      if (delivery && object.sessionId) {
         void convertBoard(object.sessionId, models);
         return true;
       }
