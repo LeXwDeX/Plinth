@@ -21,7 +21,7 @@
 
 | 顺序 | 时机 | 行 | 命令 |
 |---|---|---|---|
-| 1 | 合并前，对最终 head | G2 | `python3 scripts/host-ci/run.py <sha>` |
+| 1 | 发布候选选定后，对精确 `main` revision | G2 | `python3 scripts/host-ci/run.py <sha>` |
 | 2 | `release-env.py release dev-test` 的 fake 形态发布后（脚本自动跑并写机器报告） | S1、S2、S3 | `scripts/smoke/smoke-l0-browser-boot.sh`、`scripts/smoke/smoke-l1-free.sh`、`scripts/smoke/smoke-l1-agent-mode.sh` |
 | 3 | 晋级 `prod` 前，对精确 `main` revision | G4 | GitHub Actions `.github/workflows/ci.yml` 完整运行 |
 | 4 | `prod` 发布后 | P1、P2 | `scripts/regression/post-release-readonly.py`、`scripts/smoke/smoke-l0-browser-boot.sh` |

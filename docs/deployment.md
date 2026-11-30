@@ -61,8 +61,8 @@
   - 主会话把两份输出写成同一 Issue 的两条评论，首行固定为「Issue 调研」「需求分析」，审阅后进入开发。小修（文案、小 UX、纯文档订正）豁免。新增任何限制仍按 `AGENTS.md`「少限制用户」在 Issue 写明保护对象与更轻的替代。
 - **阶段 2 自测开发**：每个 Issue 单独分支、单独 PR，按依赖顺序提；PR 正文写完整，每个 PR 关闭其 Issue。
   - 改行为前写清预期、边界与验证路径。Schema/共享接口变更检查 Catalog 校验、公开投影、扩展 discovery、兼容 API、前端消费者、fixture/快照与运行时可用性；跨 Provider 链测成功、失败、跨用户、同/异 Provider、格式不兼容及重试/同意路径。
-  - TDD；本机门禁与主机 CI 按 `dev_test.md` §2。纯文档变更走主机 CI 的纯文档轻量通道（#714，判定口径与排除清单见 `dev_test.md`「主机 CI」）。
-  - 合并条件：必需检查 `host-ci/gates` 为 success，且 Codex 对当前 head 的审核已完成、无未解决发现（见下文「Codex 审核」）。有发现则修复并推送，必要时评论 `@codex review` 重审。
+  - TDD；本机门禁按 `dev_test.md` §2。合并不要求 CI，主机 CI 对版本的发布候选运行（`dev_test.md`「交付硬门禁」）。
+  - 合并条件：Codex 对当前 head 的审核已完成、无未解决发现（见下文「Codex 审核」）。有发现则修复并推送，必要时评论 `@codex review` 重审。
 - **阶段 3 `dev-test` 全量回归**：本轮全部 Issue 合并后，按下文「部署到开发测试环境」发布 `dev-test`（全新数据）。
   - 第一轮 fake：发布脚本自动跑 L0、L1、L1 Agent 并写机器报告（§4），再跑 `docs/regression-matrix.md` 中本次相关的行。fake 没有遗漏就不进第二轮。
   - 第二轮真实 2D：用真实对话模型驱动 2D 流程，使用真实数据，过程与结果记录在 Issue；`dev-test` 的 2D 真实调用不限量、无需逐次同意（`AGENTS.md`「上游接口与 Fake」）。据此补全 fake：改 fake 代码，补 fake 接口 SOP 文档。SOP 只回答三件事：fake 支持哪些接口、各返回什么、覆盖哪个 Provider 的哪个 API 版本；不写笔记与历史。回灌后复跑 fake 回归。3D 的遗漏只补 fake；真实 3D、`prod` 与带 `--live-upstream` 的发布须当次同意。
