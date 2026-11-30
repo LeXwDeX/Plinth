@@ -159,6 +159,24 @@ def copy_database(source, data_dir):
     return target, notes
 
 
+# The candidate image runs as the artai user; the release scripts hand it the
+# same two ids when they prepare a directory.
+CONTAINER_UID, CONTAINER_GID = 100, 101
+
+
+def hand_to_container_user(paths):
+    """chown paths to the container user when running as root (#762).
+
+    Doing it for the directory alone leaves the copied database, and the -wal and
+    -shm files the seeding step creates, owned by root: the container then fails
+    its migration with "attempt to write a readonly database".
+    """
+    if not (hasattr(os, "geteuid") and os.geteuid() == 0):
+        return
+    for path in paths:
+        os.chown(path, CONTAINER_UID, CONTAINER_GID)
+
+
 def seed_legacy_agent_configuration(db_path):
     """Publish, in the drill copy, a version in the v1.8.0 shape.
 
@@ -372,7 +390,7 @@ def start_container(image, workdir, port):
         "-p", "127.0.0.1:%d:%d" % (port, CONTAINER_PORT),
         "-v", "%s:/app/data" % (workdir / "data"),
         "-v", "%s:/app/storage" % (workdir / "storage"),
-        "-v", "%s:/app/web:ro" % (workdir / "web"),
+        # No /app/web mount: an empty host directory would hide the web build the image ships (#762).
         "-v", "%s:/app/logs" % (workdir / "logs"),
     ]
     for entry in container_env(os.urandom(24).hex(), os.urandom(16).hex()):
@@ -428,16 +446,13 @@ def drill(args):
     workdir = Path(args.workdir).expanduser().resolve() if args.workdir else Path(
         tempfile.mkdtemp(prefix="plinth-upgrade-drill."))
     try:
-        for name in ("data", "storage", "web", "logs"):
+        for name in ("data", "storage", "logs"):
             (workdir / name).mkdir(parents=True, exist_ok=True)
-        if hasattr(os, "geteuid") and os.geteuid() == 0:
-            # The candidate image runs as the artai user; the release scripts
-            # hand it the same two ids when they prepare a directory.
-            for name in ("data", "storage", "web", "logs"):
-                os.chown(workdir / name, 100, 101)
-            os.chown(workdir, 100, 101)
+        hand_to_container_user([workdir / name for name in ("data", "storage", "logs")] + [workdir])
         target, notes = copy_database(source, workdir / "data")
         seeded, seed_detail = seed_legacy_agent_configuration(target)
+        # After seeding: opening the copy read-write may create -wal/-shm owned by root.
+        hand_to_container_user(sorted((workdir / "data").iterdir()))
         notes.append("旧 Agent 配置：%s" % seed_detail)
         before = read_state(target)
         port = args.port or free_port()
