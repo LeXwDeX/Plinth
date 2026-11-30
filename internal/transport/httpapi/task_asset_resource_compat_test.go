@@ -120,7 +120,7 @@ func TestTaskAssetResponseExposesMeshy71FormatVariants(t *testing.T) {
 		OwnerID:    "owner-a",
 		Capability: generation.TextTo3D,
 		OfferingID: "meshy/meshy-7.1/text-to-3d",
-		Input:      []byte(`{"prompt":"compat castle"}`),
+		Input:      []byte(`{"prompt":"compat castle","authorize_extra_credits":true}`),
 	})
 	if err != nil {
 		t.Fatal(err)

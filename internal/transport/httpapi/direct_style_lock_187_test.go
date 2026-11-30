@@ -153,7 +153,7 @@ func TestDirectPrepareAppliesTheStyleLockOnlyToDeclaredImageCapabilities(t *test
 			input:    map[string]any{"source_assets": []string{turnPicture}}},
 		{name: "image to 3d", capability: "image-to-3d",
 			offering: "meshy/meshy-7.1/image-to-3d",
-			input:    map[string]any{"reference_assets": []string{turnPicture}}},
+			input:    map[string]any{"reference_assets": []string{turnPicture}, "authorize_extra_credits": true}},
 	} {
 		body := func(session string) map[string]any {
 			return map[string]any{
