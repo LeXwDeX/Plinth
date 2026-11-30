@@ -152,9 +152,11 @@ export function useObjectActions() {
 
   /**
    * The Agent does the conversion, so a manual-approval session shows its usual
-   * approval card with the cost before anything is spent. When the board holds anything, the board is what
-   * gets converted, never the object's handle. #691: `pictureOnly` (the three-view card's 只用正面转 3D) converts the
-   * picture itself whatever the board holds.
+   * approval card with the cost before anything is spent. Without `pictureOnly`, the board is what gets converted
+   * while the dashed frame holds this picture's layer (#610), never the object's handle: only the stage toolbar
+   * does that, and its button says 将转画板 then (#736). `pictureOnly` converts the picture itself whatever the board
+   * holds (#644/#736): the chat result card and the result detail always pass it, as does the three-view card's
+   * 只用正面转 3D (#691), so a press in the conversation never flattens the board.
    */
   const toThreeD = useCallback((object: CurrentObject, options: { pictureOnly?: boolean } = {}): boolean => {
     if (object.kind !== 'image') return false;

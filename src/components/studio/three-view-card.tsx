@@ -390,8 +390,9 @@ export function ThreeViewCard({ group }: { group: ThreeViewGroup }) {
   const { busy, queued, advance, startRemaining, replace, turnRunning } = useThreeViews();
   const approvalMode = useChatStore((state) => state.sessions.find((item) => item.id === state.activeSessionId)?.approvalMode) ?? defaultApprovalMode(schema);
   // #693: in an automatic-approval session the server starts the remaining views itself, inside the session's turn
-  // (continueThreeView). Without a turn nobody carries the group on, even while a view the person started runs.
-  const autoContinuing = threeViewAutoContinuing(approvalMode, turnRunning);
+  // (continueThreeView). Without a turn nobody carries the group on, even while a view the person started runs; a turn
+  // with none of this group's views in flight is about something else.
+  const autoContinuing = threeViewAutoContinuing(approvalMode, turnRunning, group);
   const turnPending = useTurnButtonsPending();
   const { viewOnStage, toThreeD, inputPictureToThreeD, multiviewToThreeD } = useObjectActions();
   const { proxyAssetUrl } = useAssetURLRewriter();

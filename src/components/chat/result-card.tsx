@@ -321,7 +321,7 @@ export function ImageResultCard({
               <ImagePlus />{schemaText(schema, 'ui.studio.result.insert_canvas')}
             </Action>
           </HintTooltip>
-          <Action type="button" variant="outline" size="xs" onClick={() => toThreeD(activeObject)} data-testid="chat-result-to3d">
+          <Action type="button" variant="outline" size="xs" onClick={() => toThreeD(activeObject, { pictureOnly: true })} data-testid="chat-result-to3d">
             <Box />{schemaText(schema, 'ui.studio.result.to_3d')}
           </Action>
           {splatTool && !cropObject(activeObject) ? (

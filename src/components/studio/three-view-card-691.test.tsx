@@ -169,8 +169,32 @@ describe('#693: while the automatic continuation carries the group on', () => {
 describe('#693: the card says 稍后自动生成 only while the session\'s turn runs', () => {
   it('reads the approval mode and the turn, not whether one of its views runs', () => {
     const source = readFileSync(resolve(process.cwd(), 'src/components/studio/three-view-card.tsx'), 'utf8');
-    expect(source).toMatch(/const autoContinuing = threeViewAutoContinuing\(approvalMode, turnRunning\);/);
+    expect(source).toMatch(/const autoContinuing = threeViewAutoContinuing\(approvalMode, turnRunning, group\);/);
     expect(source).not.toMatch(/autoContinuing[\s\S]{0,200}slot\.status === 'running'/);
+  });
+
+  it('#693: an automatic-approval session whose turn is about something else (no view of the group in flight) keeps 继续生成', () => {
+    const idle = four([
+      { status: 'succeeded', task_id: 't1', output_asset_id: 'x1' },
+      { status: 'not_started', startable: true, estimated_credits: 9, credits_metered: true },
+      { status: 'not_started', startable: true, estimated_credits: 9, credits_metered: true },
+      { status: 'not_started', startable: true, estimated_credits: 9, credits_metered: true },
+    ]);
+    card({ group: idle, onStartRemaining: () => {}, autoContinuing: threeViewAutoContinuing('auto', true, idle) });
+    expect(screen.queryByTestId('three-view-auto-later')).toBeNull();
+    expect(screen.getByTestId('three-view-start-remaining')).toBeTruthy();
+  });
+
+  it('#693: the real continuation (a view of the group running inside the turn) still says 稍后自动生成', () => {
+    const running = four([
+      { status: 'succeeded', task_id: 't1', output_asset_id: 'x1' },
+      { status: 'running', task_id: 't2' },
+      { status: 'not_started', startable: true, estimated_credits: 9, credits_metered: true },
+      { status: 'not_started', startable: true, estimated_credits: 9, credits_metered: true },
+    ]);
+    card({ group: running, onStartRemaining: () => {}, autoContinuing: threeViewAutoContinuing('auto', true, running) });
+    expect(screen.getAllByTestId('three-view-auto-later').length).toBeGreaterThan(0);
+    expect(screen.queryByTestId('three-view-start-remaining')).toBeNull();
   });
 
   it('an automatic-approval session with a view running and no turn offers the manual starts', () => {
@@ -180,7 +204,7 @@ describe('#693: the card says 稍后自动生成 only while the session\'s turn 
       { status: 'not_started', startable: true, estimated_credits: 9, credits_metered: true },
       { status: 'not_started', startable: true, estimated_credits: 9, credits_metered: true },
     ]);
-    card({ group: running, onStartRemaining: () => {}, autoContinuing: threeViewAutoContinuing('auto', false) });
+    card({ group: running, onStartRemaining: () => {}, autoContinuing: threeViewAutoContinuing('auto', false, running) });
     expect(slotOf('back').querySelector('[data-testid="three-view-start"]')).not.toBeNull();
     expect(screen.queryByTestId('three-view-auto-later')).toBeNull();
     expect(screen.getByTestId('three-view-start-remaining')).toBeTruthy();

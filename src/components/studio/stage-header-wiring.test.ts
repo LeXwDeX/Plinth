@@ -59,6 +59,22 @@ describe('stage header wiring', () => {
     expect(actionsModule).toContain("to_3d: 'stage-to-3d'");
   });
 
+  it('#736: only the stage converts the board for 转 3D, and says so beside the button; the conversation converts the picture alone', () => {
+    const resultCard = readFileSync(new URL('../chat/result-card.tsx', import.meta.url), 'utf8');
+    const resultDetail = readFileSync(new URL('../result/result-detail.tsx', import.meta.url), 'utf8');
+    expect(resultCard).toContain('toThreeD(activeObject, { pictureOnly: true })');
+    expect(resultDetail).toContain('toThreeD(object, { pictureOnly: true })');
+    expect(resultCard).not.toMatch(/toThreeD\(activeObject\)/);
+    // The stage applies toThreeD's own rule (#610) to say when the press converts the board.
+    expect(header).toContain("currentObjectSource(boardNodes ?? [], threeDDelivery.artboard, threeDObject, proxyAssetUrl) === 'canvas'");
+    expect(header).toContain("note: text('ui.studio.stage.action.to_3d_board_note')");
+    expect(header).toContain("target: text('ui.studio.stage.action.to_3d_board_target')");
+    expect(header).toContain('data-testid={`${view.testId}-note`}');
+    const texts = (defaultCatalog.application as unknown as { content: { messages: Record<string, string> } }).content.messages;
+    expect(texts['ui.studio.stage.action.to_3d_board_note']).toBeTruthy();
+    expect(texts['ui.studio.stage.action.to_3d_board_target']).toBeTruthy();
+  });
+
   it('has no three-view button: three-view is a Skill chosen in the composer, not a stage action', () => {
     expect(header).not.toContain('stage-three-view');
     expect(header).not.toContain('toThreeView');
