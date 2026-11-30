@@ -77,7 +77,7 @@
 | F1 | 门禁子集（`dev_test.md` §2 第 11 项所列场景与故障 `task-failed`、`artifact-expired-stuck`） | #218 | fake-stack | `python3 scripts/smoke/smoke-fake-stack.py --only <dev_test.md 第 11 项子集> --faults task-failed,artifact-expired-stuck` | 全部检查通过，栈日志无回环守卫拒绝（零真实上游） | OK | fc2bf5f5 2026-11-28 | E2 | 随 G2 运行；子集清单以 `dev_test.md` 为准 |
 | F2 | 全量（全部场景与 7 个故障场景） | #218 | fake-stack | `python3 scripts/smoke/smoke-fake-stack.py` | 全部通过，约 15 分钟 | OK | — | | 改相关 Adapter 或 fake 时手动跑 |
 | F3 | 三视图预算连续执行 | #243 | fake-stack | `python3 scripts/smoke/smoke-fake-stack.py --only three-view` | 场景全部通过 | OK | fc2bf5f5 2026-11-28 | E2 | 门禁子集内 |
-| F4 | 自动批准默认、严格出卡、每回合上限 | #406、#432、#702 | fake-stack | `python3 scripts/smoke/smoke-fake-stack.py --only auto-approval` | 49 项全部通过：新会话与公开 Schema 默认 auto；严格出卡且不提交；每回合上限 200，第 201 个付费调用被 Schema 文案拒绝 | OK | — | | 不在门禁子集，改批准逻辑时手动跑 |
+| F4 | 自动批准默认、严格出卡、每回合上限 | #406、#432、#702 | fake-stack | `python3 scripts/smoke/smoke-fake-stack.py --only auto-approval` | 49 项全部通过：新会话与公开 Schema 默认 auto；严格出卡且不提交；每回合上限 200，第 201 个付费调用被 Schema 文案拒绝 | OK | — | | 随 #518 并入门禁子集（F1）；改批准逻辑时也可单独跑 |
 | F5 | Agent 链（含 Hyper3D Agent）与重抽 | #218 | fake-stack | `python3 scripts/smoke/smoke-fake-stack.py --only agent,reroll` | 场景全部通过 | OK | fc2bf5f5 2026-11-28 | E2 | 门禁子集内；`hyper3d-agent` 可单跑 |
 | F6 | 图像与抠图 | #218 | fake-stack | `python3 scripts/smoke/smoke-fake-stack.py --only images` | 场景全部通过 | OK | fc2bf5f5 2026-11-28 | E2 | 门禁子集内 |
 | F7 | 看图预算 | — | fake-stack | `python3 scripts/smoke/smoke-fake-stack.py --only vision-budget` | 场景全部通过 | OK | fc2bf5f5 2026-11-28 | E2 | 门禁子集内 |
