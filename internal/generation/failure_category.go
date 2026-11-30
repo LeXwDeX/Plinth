@@ -62,6 +62,44 @@ type FailureReport struct {
 	UserDecisionRequired bool `json:"user_decision_required,omitempty"`
 }
 
+// VendorFailure says whether a failure is the provider's own: it was busy,
+// throttled, timed out, unreachable or failed the job on its side (the
+// upstream_capacity category), not the input, the parameters, the account or
+// the platform (#758). An ambiguous failure is not one: whether the upstream
+// still runs the job is unknown, so neither the system nor the person resends it.
+//
+// FailureTimedOut counts as the vendor's also when it is the preparation stage
+// that timed out (the first private sub-job was already dispatched, so the
+// upstream may have spent something): that is a deliberate product choice, not
+// a gap. The person's retry is one step, goes through the session's approval
+// mode, and its card says it may be charged again because the system itself
+// does not resend (Failure.Retryable false). Nothing here retries by itself.
+func VendorFailure(failure *Failure) bool {
+	if failure == nil || failure.Ambiguous {
+		return false
+	}
+	switch failure.Class {
+	case FailureRateLimited, FailureUpstreamUnavailable, FailureUpstreamQueueTimeout,
+		FailureTimedOut, FailureTransport:
+		return true
+	}
+	return false
+}
+
+// UserRetryable says whether the person may retry a failed Task in one step
+// (#758). It is separate from Failure.Retryable, which is the kernel's
+// judgement that the system may resend the job by itself: a vendor failure the
+// system does not resend (a Tripo task that ended failed, whether it was
+// charged is not proven) is still the person's call, and the retry goes
+// through the session's approval mode like any other paid step. The person's
+// retry card says it may be charged again when Retryable is false.
+func UserRetryable(failure *Failure) bool {
+	if failure == nil || failure.Ambiguous {
+		return false
+	}
+	return failure.Retryable || VendorFailure(failure)
+}
+
 // ClassifyFailure maps a Task failure class to the actionable category and
 // action. ambiguous means the upstream may have run and charged: the report
 // then requires the person's decision and never offers an automatic retry.

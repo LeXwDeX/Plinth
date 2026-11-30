@@ -44,7 +44,8 @@ func TestDirectPreparationKeepsTheFirstPicturesAndSaysSo(t *testing.T) {
 		ids = append(ids, string(asset.ID))
 	}
 	module := preparedModuleWith(t, h.repository, base, h.inputs)
-	input, _ := json.Marshal(map[string]any{"reference_assets": ids})
+	// #626: the default Meshy 7.1 image quote carries consented extras.
+	input, _ := json.Marshal(map[string]any{"reference_assets": ids, "authorize_extra_credits": true})
 	command := generation.PrepareInputCommand{OwnerID: "owner-a", SessionID: "session-a", Capability: generation.ImageTo3D,
 		OfferingID: "meshy/meshy-7.1/image-to-3d", Input: input}
 
@@ -79,7 +80,7 @@ func TestDirectPreparationKeepsTheFirstPicturesAndSaysSo(t *testing.T) {
 	}
 
 	// Within the limit: no note.
-	command.Input, _ = json.Marshal(map[string]any{"reference_assets": ids[:1]})
+	command.Input, _ = json.Marshal(map[string]any{"reference_assets": ids[:1], "authorize_extra_credits": true})
 	single, err := module.PrepareInput(ctx, command)
 	if err != nil || single.ReferenceNote != "" {
 		t.Fatalf("one picture: note %q, %v", single.ReferenceNote, err)

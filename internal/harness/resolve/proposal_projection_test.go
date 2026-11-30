@@ -167,7 +167,21 @@ func TestProposalUsesTheSameCompleteCandidateChainAsSnapshot(t *testing.T) {
 				// cost requires consent absent from a read-only prerequisite proposal.
 				native := offerings["tripo/processing/rigging"]
 				candidate := offerings["local/static-glb/to-gltf"]
-				candidate["cost"], candidate["cost_policy"] = native["cost"], native["cost_policy"]
+				// The rigging declaration this fixture used to copy (cost: 25 base, 10 per extra export,
+				// consent by authorize_extra_credits) is spelled out here: Tripo rigging is priced natively
+				// since #626, and a local conversion cannot be metered, so the live Offering no longer carries it.
+				candidate["cost"] = map[string]any{
+					"base_credits": 25, "extra_credits": 10, "selection_parameter": "output_formats",
+					"consent_parameter": "authorize_extra_credits", "extra_label": "完整附加导出格式",
+				}
+				candidate["cost_policy"] = map[string]any{
+					"max_authorized_extra_credits": 20,
+					"messages": map[string]any{
+						"consent_required": "完整交付包含附加转换费用，请先对完整冻结输入批准。",
+						"over_limit":       "附加导出格式费用超出授权上限，已停止执行。",
+						"unknown_cost":     "无法核对完整交付成本，已停止执行。",
+					},
+				}
 				for _, item := range native["parameters"].([]any) {
 					parameter := item.(map[string]any)
 					if parameter["name"] == "output_formats" || parameter["name"] == "authorize_extra_credits" {

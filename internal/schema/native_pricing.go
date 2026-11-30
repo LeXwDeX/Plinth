@@ -438,6 +438,23 @@ func (o Offering) ExtraConsentParameter() string {
 	return ""
 }
 
+// WithExtraConsent returns the input with the Offering's extra-credit consent
+// flag set. It is for a step whose ExecutionGrant (a person's approval card or
+// the session approval mode) is the consent, as for the Agent and the external
+// MCP service; an Offering without the flag keeps its input unchanged.
+func (o Offering) WithExtraConsent(input json.RawMessage) (json.RawMessage, error) {
+	name := o.ExtraConsentParameter()
+	if name == "" {
+		return input, nil
+	}
+	values := map[string]json.RawMessage{}
+	if err := json.Unmarshal(input, &values); err != nil || values == nil {
+		return nil, errors.New("extra consent input is not a JSON object")
+	}
+	values[name] = json.RawMessage(`true`)
+	return json.Marshal(values)
+}
+
 // PriceSelectionParameter identifies the frozen choice list used by private
 // conversion work, regardless of the Offering's historical or native quote.
 func (o Offering) PriceSelectionParameter() string {

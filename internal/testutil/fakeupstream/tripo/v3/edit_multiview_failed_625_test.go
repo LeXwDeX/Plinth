@@ -36,7 +36,12 @@ func TestTaskFailedEditMultiviewEndsWithTheObservedCodeAndText(t *testing.T) {
 
 	text := f.create("/generation/text-to-model", generationBody("/generation/text-to-model", modelH31, nil), key, fakeupstream.ScenarioHeader, failed)
 	_, body = f.finish(text, key)
-	if data := field(t, body, "data").(map[string]any); data["error_code"] != float64(1001) || data["error_message"] != "Fake injected task failure" {
+	data = field(t, body, "data").(map[string]any)
+	if data["error_code"] != float64(1001) || data["error_message"] != "Internal processing error" {
+		// The production message of R-704e (#758).
 		t.Fatalf("failed text poll = %v", data)
+	}
+	if charged, shown := data["credits_consumed"]; shown && charged != float64(0) {
+		t.Fatalf("a failed text task is billed %v", charged)
 	}
 }

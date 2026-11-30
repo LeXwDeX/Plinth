@@ -23,8 +23,9 @@ import (
 var (
 	// ErrNotFound: the task is not the caller's, or does not exist.
 	ErrNotFound = errors.New("taskretry: task not found")
-	// ErrNotRetryable: the task did not fail, the failure is not retryable, or
-	// the failure is ambiguous (the upstream may already have taken the job).
+	// ErrNotRetryable: the task did not fail, the failure is not the person's
+	// to retry (generation.UserRetryable: neither retryable nor the vendor's),
+	// or the failure is ambiguous (the upstream may already have taken the job).
 	ErrNotRetryable = errors.New("taskretry: task is not retryable")
 	// ErrInProgress: this failure's retry is already being started or waits for
 	// a decision that was prepared earlier.
@@ -138,8 +139,11 @@ func (s *Service) Retry(ctx context.Context, principal executiongrant.Principal,
 	if original.OwnerID != owner {
 		return Result{}, ErrNotFound
 	}
-	if original.State != generation.TaskFailed || original.Failure == nil ||
-		!original.Failure.Retryable || original.Failure.Ambiguous || original.SessionID == "" {
+	// The person's one-step retry follows UserRetryable, not the kernel's own
+	// Retryable: a vendor failure the system does not resend is still the
+	// person's to retry, through the approval mode below (#758).
+	if original.State != generation.TaskFailed || !generation.UserRetryable(original.Failure) ||
+		original.SessionID == "" {
 		return Result{}, ErrNotRetryable
 	}
 	var origin Origin
@@ -231,6 +235,11 @@ func (s *Service) admission(ctx context.Context, principal executiongrant.Princi
 			}
 		}
 	}
+	input, err := generation.ConsentedInput(s.config.Kernel, command.OfferingID, command.Input)
+	if err != nil {
+		return generation.PreparedInput{}, executiongrant.Grant{}, err
+	}
+	command.Input = input
 	prepared, err := s.config.Kernel.PrepareInput(ctx, command)
 	if err != nil {
 		return generation.PreparedInput{}, executiongrant.Grant{}, err

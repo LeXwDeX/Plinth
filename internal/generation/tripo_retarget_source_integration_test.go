@@ -48,6 +48,13 @@ func syntheticRig(t *testing.T, c *catalog.Catalog, id generation.OfferingID) ge
 		t.Fatal(id)
 	}
 	o.Enabled, o.AdapterKey, o.Cost, o.CostPolicy = true, "rig.fixture", nil, nil
+	// The fixture rig exports nothing, so its price is the rig alone: the native
+	// price (#626) loses the per-export selection and its consent with the exports.
+	if o.NativePricing != nil {
+		pricing := *o.NativePricing
+		pricing.Selection, pricing.ConsentParameter, pricing.MaxAuthorizedExtraAmount = nil, "", ""
+		o.NativePricing = &pricing
+	}
 	o.Parameters = slices.DeleteFunc(slices.Clone(o.Parameters), func(p generation.Parameter) bool {
 		return p.Name == "output_formats" || p.Name == "authorize_extra_credits" || p.Name == "export_pivot_bottom_center"
 	})

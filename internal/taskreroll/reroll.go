@@ -246,6 +246,9 @@ func (s *Service) admission(ctx context.Context, principal executiongrant.Princi
 			command.ParameterSources[adjustment.Name] = adjustment.Source
 		}
 	}
+	if command.Input, err = generation.ConsentedInput(s.config.Kernel, command.OfferingID, command.Input); err != nil {
+		return generation.PreparedInput{}, executiongrant.Grant{}, err
+	}
 	prepared, err := s.config.Kernel.PrepareInput(ctx, command)
 	if err != nil {
 		return generation.PreparedInput{}, executiongrant.Grant{}, err

@@ -29,7 +29,10 @@ import subprocess
 
 
 SMOKE_SCHEMA = "plinth.smoke-report"
-SMOKE_VERSION = 1
+# #742: version 2 requires the tested image fields (smoke_image_identity); a version 1 report, written
+# before, is still read without them and prepare notes that on the confirmation card.
+SMOKE_VERSION = 2
+SMOKE_VERSIONS = (1, 2)
 # The layers release-env.py runs after a successful release; "related" is not among them.
 SMOKE_CHECKS = ("L0", "L1", "L1_agent")
 CHECK_NAMES = ("L0", "L1", "L1_agent", "related")
@@ -178,7 +181,7 @@ def smoke_checks_from_report(text, revision):
     except ValueError:
         raise ReleaseError("the machine smoke report is invalid") from None
     if (not isinstance(report, dict) or report.get("schema") != SMOKE_SCHEMA
-            or type(report.get("version")) is not int or report["version"] != SMOKE_VERSION):
+            or type(report.get("version")) is not int or report["version"] not in SMOKE_VERSIONS):
         raise ReleaseError("the machine smoke report has an unknown schema")
     if report.get("revision") != revision:
         raise ReleaseError("the machine smoke report is for another revision")
@@ -191,6 +194,7 @@ def smoke_checks_from_report(text, revision):
             raise ReleaseError(f"the machine smoke report has no {name} check")
         if not check_passed(check):
             raise ReleaseError(f"the machine smoke report does not record a passing {name} check")
+    smoke_image_identity(report)
     return checks
 
 
@@ -239,9 +243,15 @@ def image_identity(text):
 
 
 def smoke_image_identity(report):
-    """The optional image fields of a machine smoke report (#733); None when the report predates them."""
-    if not isinstance(report, dict) or not any(key in report for key in IMAGE_REPORT_KEYS):
-        return None
+    """The image fields of a machine smoke report (#733): required from version 2 (#742), so a smoke
+    run that could not read the running image cannot stand for it; None only for a version 1 report."""
+    if not isinstance(report, dict):
+        raise ReleaseError("the machine smoke report is invalid")
+    if not any(key in report for key in IMAGE_REPORT_KEYS):
+        if report.get("version") == 1:
+            return None
+        raise ReleaseError("the machine smoke report names no tested image (required from version 2); "
+                           "release the source environment again")
     validate_tag(report.get("image_tag"))
     validate_digest(report.get("image_id"), "the smoke report image_id")
     validate_digest(report.get("image_layers_sha"), "the smoke report image_layers_sha")

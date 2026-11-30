@@ -149,7 +149,10 @@ func TestFailedTaskMessageIsSanitizedIntoEvidenceOnly(t *testing.T) {
 
 // The #96 fake injects the failed-task shape: task-failed ends the task with
 // the official transient code 1001, so the attempt keeps the upstream class and
-// the evidence carries the fake's words. The observed 1004 of the retarget path
+// the evidence carries the fake's words (for text-to-model the production
+// message of R-704e, #758). The failure is not retryable and not ambiguous: the
+// system does not resend a task the upstream accepted and failed (the person's
+// one-step retry is generation.UserRetryable). The observed 1004 of the retarget path
 // is replayed by the table test above and by
 // TestOfficialFailedSmartSegmentationEndsTheAttemptWithoutArtifacts.
 func TestFakeInjectedTaskFailureIsReadFromTheTaskObject(t *testing.T) {
@@ -192,7 +195,7 @@ func TestFakeInjectedTaskFailureIsReadFromTheTaskObject(t *testing.T) {
 		t.Fatalf("observation = %+v", observation)
 	}
 	if failure.Class != generation.FailureUpstreamUnavailable || failure.UpstreamCode != "1001" ||
-		failure.UpstreamExcerpt != "code=1001 message=Fake injected task failure" {
+		failure.UpstreamExcerpt != "code=1001 message=Internal processing error" || failure.Retryable || failure.Ambiguous {
 		t.Fatalf("failure = %+v", failure)
 	}
 }

@@ -218,7 +218,7 @@ func newAcceptanceTestRig(t *testing.T) *acceptanceTestRig {
 		t.Fatal(err)
 	}
 	r.grants = executiongrant.Service{Grants: r.repo, Prepared: r.repo}
-	prepared, err := r.module.PrepareInput(r.ctx, generation.PrepareInputCommand{OwnerID: "owner", SessionID: "session", Capability: generation.TextTo3D, OfferingID: "meshy/meshy-7.1/text-to-3d", Input: json.RawMessage(`{"prompt":"offline acceptance source"}`)})
+	prepared, err := r.module.PrepareInput(r.ctx, generation.PrepareInputCommand{OwnerID: "owner", SessionID: "session", Capability: generation.TextTo3D, OfferingID: "meshy/meshy-7.1/text-to-3d", Input: json.RawMessage(`{"prompt":"offline acceptance source","authorize_extra_credits":true}`)})
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -557,7 +557,7 @@ func TestAcceptanceOfflineSeed(t *testing.T) {
 	if _, err := r.repo.CreateSession(r.ctx, chat.Session{ID: "session-format", OwnerID: "owner", Title: "format acceptance", CreatedAt: r.clock.Now(), UpdatedAt: r.clock.Now()}); err != nil {
 		t.Fatal(err)
 	}
-	prepared, err := r.module.PrepareInput(r.ctx, generation.PrepareInputCommand{OwnerID: "owner", SessionID: "session-format", Capability: generation.TextTo3D, OfferingID: "meshy/meshy-7.1/text-to-3d", Input: json.RawMessage(`{"prompt":"second offline acceptance source"}`)})
+	prepared, err := r.module.PrepareInput(r.ctx, generation.PrepareInputCommand{OwnerID: "owner", SessionID: "session-format", Capability: generation.TextTo3D, OfferingID: "meshy/meshy-7.1/text-to-3d", Input: json.RawMessage(`{"prompt":"second offline acceptance source","authorize_extra_credits":true}`)})
 	if err != nil {
 		t.Fatal(err)
 	}

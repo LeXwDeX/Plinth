@@ -54,7 +54,7 @@ import { useSessionSkillRuns } from '@/hooks/use-session-skill-runs';
 import { useTaskRetry } from '@/hooks/use-task-retry';
 import { modelPreviewAsset } from '@/lib/workspace/task-projection';
 import { targetOfTaskAssets } from '@/lib/workspace/result-target';
-import { canRetryTask, isBalanceFailure } from '@/lib/workspace/task-retry';
+import { canRetryTask, retryMayChargeAgain } from '@/lib/workspace/task-retry';
 import {
   canRequestPermission,
   DESKTOP_QUERY,
@@ -238,6 +238,7 @@ export function TaskDrawer() {
       retry: text('ui.workspace.tasks.retry'),
       retryConfirm: text('ui.workspace.tasks.retry_confirm'),
       retryAwaiting: text('ui.workspace.tasks.retry_awaiting'),
+      retryVendorNote: text('ui.workspace.tasks.retry_vendor_note'),
       open: text('ui.workspace.tasks.open'),
       close: text('ui.workspace.tasks.close'),
       skillRunsLoadFailed: text('ui.workspace.tasks.skill_runs_load_failed'),
@@ -579,13 +580,14 @@ export function TaskDrawer() {
                   <AlertTriangle className="mt-0.5 h-3.5 w-3.5 shrink-0" />
                   <span>
                     {error}
-                    {task.failure?.retryable && !isBalanceFailure(task.failure) ? formatSchemaText(text('ui.common.parenthetical'), { text: '', detail: ui.retryable }) : ''}
+                    {canRetryTask(task) ? formatSchemaText(text('ui.common.parenthetical'), { text: '', detail: ui.retryable }) : ''}
                   </span>
                 </p>
               ) : null}
 
               {canRetryTask(task) && !retried[task.taskId] ? (
                 <div className="mt-2 flex flex-col items-start gap-1">
+                  {retryMayChargeAgain(task) ? <p className="text-xs text-muted-foreground" data-testid="workspace-task-retry-vendor-note">{ui.retryVendorNote}</p> : null}
                   {awaiting[task.taskId] ? <p className="text-xs text-muted-foreground">{ui.retryAwaiting}</p> : null}
                   <Action
                     type="button"

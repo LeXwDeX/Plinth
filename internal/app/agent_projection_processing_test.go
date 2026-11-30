@@ -225,7 +225,11 @@ func TestAgentProjectionCompactsLargeOptionLists(t *testing.T) {
 	// #586 lets the Agent set the 2D image count (GPT Image n, Seedream's
 	// image set switch and maximum on six Offerings, 123,902 bytes on
 	// 2026-11-25), so the budget moves to 124 KiB.
-	if len(raw) > 124*1024 {
+	// #626 prices Meshy 7.1 and t2.5 image-to-3d and Tripo texture and rigging natively
+	// (native quotes and the extra-credit consent parameter on the projected Offerings), and #775
+	// declares per Offering whether the output can carry an alpha channel (127,946 bytes on
+	// 2026-11-30, 970 over the old budget), so the budget moves to 128 KiB.
+	if len(raw) > 128*1024 {
 		t.Fatalf("agent list_offerings projection = %d bytes", len(raw))
 	}
 }
@@ -353,8 +357,9 @@ func TestAgentOfferingProjectionStatesReferenceImageCapacity(t *testing.T) {
 	}
 	// #249 moved the budget to 112 KiB when Offering knowledge joined the
 	// projection; the game-asset batch (#277, #278, #279) moved it to 120 KiB,
-	// and the Agent's 2D image count (#586) to 124 KiB.
-	if len(raw) > 124*1024 {
+	// and the Agent's 2D image count (#586) to 124 KiB; the native prices of #626 and the
+	// per-Offering alpha declaration of #775 to 128 KiB (see the other budget above).
+	if len(raw) > 128*1024 {
 		t.Fatalf("agent list_offerings projection = %d bytes", len(raw))
 	}
 }

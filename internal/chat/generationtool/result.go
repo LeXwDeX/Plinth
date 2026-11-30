@@ -129,18 +129,28 @@ func contentRejectedReasons(messages catalog.ChatMessageTexts, reasons []string,
 		messages.ContentRejectedReasonLabels, messages.ContentRejectedReasonSeparator, localize)
 }
 
-// FailureMessage is the public text of a failed Task: the Schema's metered no-auto-retry text
-// when the Offering bills in credits and the class declares one, else the Schema's text for
-// its failure class, else the generic failure text.
-func FailureMessage(chat catalog.ChatSchema, metered bool, failure *generation.Failure) string {
+// failureReason is the Schema text that attributes a failure the person must decide on, in the one
+// priority both FailureMessage and TaskFailureReport follow: the metered no-auto-retry text, then the
+// vendor-failure text (#758), then the ambiguous text (#136). Empty when none applies.
+func failureReason(chat catalog.ChatSchema, metered bool, failure *generation.Failure) string {
 	if message := MeteredFailureMessage(chat, metered, failure); message != "" {
+		return message
+	}
+	if message := VendorFailureMessage(chat, metered, failure); message != "" {
+		return message
+	}
+	return AmbiguousFailureMessage(chat, failure)
+}
+
+// FailureMessage is the public text of a failed Task: the attributing text of failureReason (the same
+// one TaskFailureReport reports), else the Schema's text for its failure class, else the generic
+// failure text.
+func FailureMessage(chat catalog.ChatSchema, metered bool, failure *generation.Failure) string {
+	if message := failureReason(chat, metered, failure); message != "" {
 		return message
 	}
 	if failure != nil {
 		if message := chat.Presentation.Messages.GenerationFailedByClass[string(failure.Class)]; message != "" {
-			return message
-		}
-		if message := chat.Presentation.Messages.GenerationFailedAmbiguous; failure.Ambiguous && message != "" {
 			return message
 		}
 	}
@@ -151,7 +161,8 @@ func FailureMessage(chat catalog.ChatSchema, metered bool, failure *generation.F
 // the actionable category and next action of its failure class (#251), with
 // the person's decision required and no retry offered when the Task may
 // already have been charged. That is a credit-metered Offering whose class the
-// Schema declares a no-auto-retry text for, or an ambiguous failure (#136).
+// Schema declares a no-auto-retry text for, a vendor failure of a
+// credit-metered Offering (#758), or an ambiguous failure (#136).
 // The second result is that Schema reason in the default locale, "" for any
 // other failure; a Task without a failure has the zero report. The platform
 // Agent's primary result and task view and the external MCP all project it.
@@ -160,15 +171,28 @@ func TaskFailureReport(chat catalog.ChatSchema, task generation.Task) (generatio
 		return generation.FailureReport{}, ""
 	}
 	report := generation.ClassifyFailure(task.Failure.Class, task.Failure.Retryable, task.Failure.Ambiguous)
-	reason := MeteredFailureMessage(chat, task.Offering.CreditsMetered, task.Failure)
-	if reason == "" {
-		reason = AmbiguousFailureMessage(chat, task.Failure)
-	}
+	reason := failureReason(chat, task.Offering.CreditsMetered, task.Failure)
 	if reason != "" {
 		report.Retryable, report.UserDecisionRequired = false, true
 		report.Action = generation.ActionAskUser
 	}
 	return report, reason
+}
+
+// VendorFailureMessage is the Schema text the Agent relays for a vendor
+// failure of an Offering that bills in credits that the system does not
+// resend (#758): the provider failed on its side, not the input, and whether
+// the failed job was charged is not proven (a Tripo task accepted and then
+// failed), so a new submission is the person's call and may be charged again.
+// The Agent tells the person and does not resubmit on its own. Empty for a
+// retryable failure (the upstream did not take the job: 429, a declared 5xx;
+// the kernel's own classification stands), any other failure, a free Offering
+// (the Agent may retry it) or when the Schema declares no text.
+func VendorFailureMessage(chat catalog.ChatSchema, metered bool, failure *generation.Failure) string {
+	if !metered || failure == nil || failure.Retryable || !generation.VendorFailure(failure) {
+		return ""
+	}
+	return chat.Presentation.Messages.GenerationFailedVendorMetered
 }
 
 // AmbiguousFailureMessage is the Schema text the Agent relays for a failure

@@ -222,7 +222,9 @@ func TestCatalogDefaultsAreAcceptedAndPricedLikeTheEstimate(t *testing.T) {
 			checked++
 			var want float64
 			if pricing, ok := offering["native_pricing"].(map[string]any); ok {
-				want = nativePrice(t, pricing, defaultsOf(offering, ""))
+				// The quote covers the whole step: a text-to-3d task is a preview plus its refine, so the
+				// refine stage's defaults (texture included) are the ones the components are matched against.
+				want = nativePrice(t, pricing, defaultsOf(offering, "refine"))
 			} else {
 				want, _ = offering["estimated_credits"].(float64)
 			}
@@ -256,8 +258,24 @@ func nativePrice(t *testing.T, pricing map[string]any, parameters map[string]any
 	components, _ := pricing["components"].([]any)
 	for _, raw := range components {
 		component, _ := raw.(map[string]any)
-		when, _ := component["when"].(map[string]any)
-		if when["operator"] == "equals" && parameters[when["parameter"].(string)] == when["value"] {
+		conditions, _ := component["when_all"].([]any)
+		if when, single := component["when"].(map[string]any); single {
+			conditions = []any{when}
+		}
+		matched := len(conditions) > 0
+		for _, rawCondition := range conditions {
+			condition, _ := rawCondition.(map[string]any)
+			actual := parameters[condition["parameter"].(string)]
+			switch condition["operator"] {
+			case "equals":
+				matched = matched && actual == condition["value"]
+			case "not-equals":
+				matched = matched && actual != condition["value"]
+			default:
+				t.Fatalf("component %v: operator %v is not modelled", component["id"], condition["operator"])
+			}
+		}
+		if matched {
 			total += amount(component["amount"])
 		}
 	}

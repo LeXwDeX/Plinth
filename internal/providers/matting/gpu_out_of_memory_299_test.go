@@ -259,12 +259,12 @@ func TestGPUOutOfMemoryReadsAsTheSharedCapacityText(t *testing.T) {
 	key := "failure." + string(class)
 	chinese := localizer.Message("zh-CN", key)
 	english := localizer.Message("en", key)
-	for _, want := range []string{"服务暂时不可用或资源不足", "稍后重试", "联系管理员"} {
+	for _, want := range []string{"暂时不可用或资源不足", "可以重试", "联系管理员"} {
 		if !strings.Contains(chinese, want) {
 			t.Errorf("the Chinese text %q does not say %q", chinese, want)
 		}
 	}
-	for _, want := range []string{"temporarily unavailable or short of resources", "retry later", "contact an administrator"} {
+	for _, want := range []string{"temporarily unavailable or is short of resources", "You can retry", "contact an administrator"} {
 		if !strings.Contains(english, want) {
 			t.Errorf("the English text %q does not say %q", english, want)
 		}

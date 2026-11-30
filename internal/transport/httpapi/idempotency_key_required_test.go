@@ -67,7 +67,7 @@ func idempotencyKeyCopy(t *testing.T) string {
 func idempotencyKeyPrepared(t *testing.T, handler http.Handler, cookie *http.Cookie, session string) string {
 	t.Helper()
 	prepare := grantTestRequest(t, handler, cookie, http.MethodPost, "/api/v1/tasks/prepare",
-		`{"session_id":"`+session+`","capability":"text-to-3d","offering_id":"meshy/meshy-7.1/text-to-3d","input":{"prompt":"a carved oak chair"}}`, "")
+		`{"session_id":"`+session+`","capability":"text-to-3d","offering_id":"meshy/meshy-7.1/text-to-3d","input":{"prompt":"a carved oak chair","authorize_extra_credits":true}}`, "")
 	var prepared struct {
 		ID string `json:"prepared_input_id"`
 	}

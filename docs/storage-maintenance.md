@@ -89,6 +89,21 @@ art-ai-storage --database /path/to/data/art-ai.db --storage /path/to/storage --c
 也不代表扫描后没有并发写入者造成的新变化。对损坏项应先保存报告和备份，
 再依可验证来源决定重新物化或人工处置；不要通过 `--execute` 清除仍被引用的内容。
 
+## 数据库完整性检查
+
+`--integrity` 只需显式 `--database`，不能与 `--storage`、`--catalog`、`--check`、
+`--execute` 同用。它用本构建的 SQLite 引擎以只读连接（`mode=ro`、`query_only`，
+没有 `-wal`/`-shm` 时 `immutable`）运行 `PRAGMA integrity_check` 与
+`PRAGMA foreign_key_check`，输出 JSON 报告；有任一问题时退出码非零，不写库、
+不迁移、不修复。系统 `sqlite3` 对 `unixepoch(created_at,'subsec')` 这类表达式索引
+的求值可能与写入它的引擎不同而误报「row N missing from index」，判断 Plinth
+数据库是否完好以本命令为准。升级演练脚本在服务容器停止后经候选镜像的这个入口
+检查副本（#762）。示例：
+
+```sh
+art-ai-storage --integrity --database /path/to/data/art-ai.db > database-integrity.json
+```
+
 ## 执行清理
 
 先检查清单并完成数据库与存储的一致性备份。停止使用该存储根的所有 Go

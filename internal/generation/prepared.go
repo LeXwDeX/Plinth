@@ -536,6 +536,11 @@ func snapshotPreparedDependencies(values map[string]TaskDependency) []PreparedIn
 	return result
 }
 
+// PreparedInputHash is the digest the kernel stores as a frozen input's InputHash. It is exported so that
+// a fake kernel in a test can seal a PreparedInput the same way; VerifyPreparedPricingHash refuses a
+// native-priced input whose InputHash is anything else.
+func PreparedInputHash(prepared PreparedInput) (string, error) { return hashPreparedInput(prepared) }
+
 func hashPreparedInput(prepared PreparedInput) (string, error) {
 	value := struct {
 		OwnerID                     OwnerID                   `json:"owner_id"`

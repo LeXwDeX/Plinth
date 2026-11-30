@@ -144,6 +144,18 @@ func TestOfferingKnowledgeInvalidDeclarationsFailLoading(t *testing.T) {
 			},
 			want: "checked_at",
 		},
+		"alpha output native without a transparent background parameter": {
+			change: func(knowledge map[string]any) {
+				knowledge["alpha_output"] = "native"
+			},
+			want: "alpha_output",
+		},
+		"invalid alpha output": {
+			change: func(knowledge map[string]any) {
+				knowledge["alpha_output"] = "sometimes"
+			},
+			want: "alpha_output",
+		},
 		"internal parameter name in public copy": {
 			change: func(knowledge map[string]any) {
 				knowledge["strengths"] = []any{"Uses aspect_ratio for every output."}
@@ -166,6 +178,62 @@ func TestOfferingKnowledgeInvalidDeclarationsFailLoading(t *testing.T) {
 				t.Fatalf("error = %v, want %q", err, tc.want)
 			}
 		})
+	}
+}
+
+// #775: an image Offering says whether it can emit a real alpha channel, and
+// the claim is checked against its own parameters. Declaring none for an
+// Offering that exposes a transparent background option, or native for one that
+// does not, is declaration drift and fails loading; an image Offering that
+// declares nothing is refused too, so the Agent never has to guess from a
+// prompt whether "transparent background" will be drawn as a checkerboard.
+func TestImageOfferingsDeclareWhetherTheyOutputAlpha(t *testing.T) {
+	product, err := LoadDefault()
+	if err != nil {
+		t.Fatal(err)
+	}
+	native := map[string]bool{}
+	for _, offering := range product.List("") {
+		if offering.Capability != schemacontract.TextToImage && offering.Capability != schemacontract.ImageToImage {
+			continue
+		}
+		declared := offering.Knowledge != nil && offering.Knowledge.AlphaOutput != ""
+		if !declared {
+			t.Fatalf("%s does not declare alpha_output", offering.ID)
+		}
+		if offering.Knowledge.AlphaOutput == schemacontract.AlphaOutputNative {
+			native[string(offering.ID)] = true
+		}
+	}
+	for _, id := range []string{"openai/gpt-image-2/text-to-image", "openai/gpt-image-2/image-to-image"} {
+		if !native[id] {
+			t.Fatalf("%s must declare native alpha output", id)
+		}
+	}
+	for _, id := range []string{
+		"gemini/gemini-3-pro-image/text-to-image", "gemini/gemini-3-pro-image/image-to-image",
+		"jimeng/seedream-4-5/text-to-image", "jimeng/seedream-4-5/image-to-image",
+		"meshy/nano-banana-pro/text-to-image", "meshy/nano-banana-2/text-to-image",
+	} {
+		if native[id] {
+			t.Fatalf("%s cannot be declared native: it has no transparent background parameter", id)
+		}
+	}
+}
+
+func TestOfferingKnowledgeNoneAlphaOutputWithTransparentOptionFailsLoading(t *testing.T) {
+	err := mutateDefaultCatalog(t, func(document map[string]any) {
+		for _, item := range document["offerings"].([]any) {
+			offering := item.(map[string]any)
+			if offering["id"] == "openai/gpt-image-2/text-to-image" {
+				offering["knowledge"].(map[string]any)["alpha_output"] = "none"
+				return
+			}
+		}
+		t.Fatal("fixture offering missing")
+	})
+	if err == nil || !strings.Contains(err.Error(), "alpha_output") {
+		t.Fatalf("error = %v, want alpha_output", err)
 	}
 }
 
@@ -205,3 +273,25 @@ func TestOfferingKnowledgePromptGuidanceRendersUnknownAndUsesSharedVocabulary(t 
 }
 
 func boolPointer(value bool) *bool { return &value }
+
+// #775: the 2D craft brief says what a transparent-background request needs, in
+// the words the Agent can act on: only native models output real alpha, the
+// others draw a checkerboard, the need goes into the brief, and the person
+// hears about a model change first.
+func TestImage2DCraftBriefStatesTransparentBackgroundRules(t *testing.T) {
+	product, err := LoadDefault()
+	if err != nil {
+		t.Fatal(err)
+	}
+	var production string
+	for _, prompt := range product.Application().Chat.Agent.CraftPrompts {
+		if prompt.ID == "image2d_production" {
+			production = prompt.Text
+		}
+	}
+	for _, want := range []string{"alpha_output", "native", "棋盘格", "image_transparent", "remove_background", "换模型先告诉用户"} {
+		if !strings.Contains(production, want) {
+			t.Errorf("the 2D craft brief does not mention %q for transparent backgrounds", want)
+		}
+	}
+}

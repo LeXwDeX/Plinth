@@ -138,8 +138,11 @@ func TestUpstreamRefetchRecoversWithoutNewUpstreamCreate(t *testing.T) {
 	}
 	// #330: the provider finished and billed the run; the view says how much
 	// (the frozen estimate the session total counts) and no refetch failed yet.
-	if want := source.Offering.EstimateTotalCredits(source.Input); !source.Offering.CreditsMetered || want <= 0 || view.ChargedCredits != want || view.FailedRefetches != 0 {
-		t.Fatalf("charged = %d (want %d), failed = %d", view.ChargedCredits, want, view.FailedRefetches)
+	// #626: the Meshy 7.1 source is priced natively, so what it billed is its
+	// frozen Meshy quote and charged_credits (legacy credits only) stays 0.
+	if source.NativeQuote == nil || source.NativeQuote.Unit != "meshy.credit" || source.NativeQuote.TotalAmount != "40" ||
+		!source.Offering.CreditsMetered || view.ChargedCredits != 0 || view.FailedRefetches != 0 {
+		t.Fatalf("native quote = %+v, charged = %d (want 0), failed = %d", source.NativeQuote, view.ChargedCredits, view.FailedRefetches)
 	}
 	if _, err := h.module.RefetchEligibility(ctx, "owner-b", source.ID); !generation.IsCode(err, generation.ErrNotFound) {
 		t.Fatalf("other owner eligibility = %v", err)
@@ -228,7 +231,7 @@ func TestUpstreamRefetchFailureAllowsAnotherRefetch(t *testing.T) {
 		t.Fatal("a failed refetch must not look like another charged failure")
 	}
 	// #330: the failed refetch is counted, so clients can offer the paid retry.
-	if view, err := h.module.RefetchEligibility(ctx, "owner-a", source.ID); err != nil || !view.Eligible || view.FailedRefetches != 1 || view.ChargedCredits <= 0 {
+	if view, err := h.module.RefetchEligibility(ctx, "owner-a", source.ID); err != nil || !view.Eligible || view.FailedRefetches != 1 || view.ChargedCredits != 0 {
 		t.Fatalf("eligibility after a failed refetch = %#v, %v", view, err)
 	}
 	port.mu.Lock()

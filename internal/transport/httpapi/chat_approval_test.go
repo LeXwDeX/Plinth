@@ -184,7 +184,7 @@ func TestTaskGrantIsApprovedByPolicyOnlyWhenModeAllows(t *testing.T) {
 		}
 		return decoded.Status, decoded.ApprovedByPolicy
 	}
-	model := prepare("text-to-3d", "meshy/meshy-7.1/text-to-3d", `{"prompt":"a carved oak chair"}`)
+	model := prepare("text-to-3d", "meshy/meshy-7.1/text-to-3d", `{"prompt":"a carved oak chair","authorize_extra_credits":true}`)
 	if status, byPolicy := grant(model, "model-key-manual"); status != "pending" || byPolicy {
 		t.Fatalf("manual 3D grant: status=%s policy=%v", status, byPolicy)
 	}
@@ -192,7 +192,7 @@ func TestTaskGrantIsApprovedByPolicyOnlyWhenModeAllows(t *testing.T) {
 	if switched.Code != http.StatusOK {
 		t.Fatalf("switch: %d %s", switched.Code, switched.Body.String())
 	}
-	other := prepare("text-to-3d", "meshy/meshy-7.1/text-to-3d", `{"prompt":"a carved pine table"}`)
+	other := prepare("text-to-3d", "meshy/meshy-7.1/text-to-3d", `{"prompt":"a carved pine table","authorize_extra_credits":true}`)
 	if status, byPolicy := grant(other, "model-key-auto"); status != "approved" || !byPolicy {
 		t.Fatalf("auto 3D grant: status=%s policy=%v", status, byPolicy)
 	}

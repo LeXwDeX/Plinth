@@ -160,8 +160,18 @@ def smoke_report(**changes):
               "finished_at": "2026-11-22T00:05:00Z",
               "checks": {name: {"status": "pass", "passed": 3, "failed": 0, "skipped": 0, "soft_failed": 0,
                                 "script": "smoke.sh", "log": f"/srv/dev-test/production/reports/smoke-{SHA}/{name}.log"}
-                         for name in ("L0", "L1", "L1_agent")}}
+                         for name in ("L0", "L1", "L1_agent")},
+              # #742: version 2 names the tested image.
+              "image_tag": TAG, "image_id": IMAGE_ID, "image_layers_sha": promotion.layers_digest(LAYERS)}
     report.update(changes)
+    return report
+
+
+def version_one_smoke_report(**changes):
+    """A report written before #742: version 1, without the image fields."""
+    report = smoke_report(version=1, **changes)
+    for key in promotion.IMAGE_REPORT_KEYS:
+        report.pop(key, None)
     return report
 
 
@@ -195,7 +205,7 @@ class MachineSmokeReportTests(unittest.TestCase):
 
     def test_another_revision_unknown_schema_or_broken_json_is_refused(self):
         cases = [json.dumps(smoke_report(revision="b" * 40)), json.dumps(smoke_report(schema="plinth.other")),
-                 json.dumps(smoke_report(version=2)), "{}", "not json", json.dumps({"schema": "list"})]
+                 json.dumps(smoke_report(version=3)), "{}", "not json", json.dumps({"schema": "list"})]
         for text in cases:
             with self.subTest(text=text[:40]), self.assertRaises(promotion.ReleaseError):
                 promotion.smoke_checks_from_report(text, SHA)
@@ -255,14 +265,24 @@ class ImageIdentityTests(unittest.TestCase):
                 with self.assertRaises(promotion.ReleaseError):
                     promotion.image_identity(text)
 
-    def test_the_smoke_report_image_fields_are_optional_but_strict(self):
-        self.assertIsNone(promotion.smoke_image_identity(smoke_report()))
+    def test_the_smoke_report_image_fields_are_required_from_version_two_and_strict(self):
+        # #742: a version 1 report predates the fields and is read without them; version 2 must name the image.
+        self.assertIsNone(promotion.smoke_image_identity(version_one_smoke_report()))
         fields = {"image_tag": TAG, "image_id": IMAGE_ID, "image_layers_sha": promotion.layers_digest(LAYERS)}
-        self.assertEqual(promotion.smoke_image_identity({**smoke_report(), **fields}), fields)
+        self.assertEqual(promotion.smoke_image_identity(smoke_report()), fields)
+        self.assertEqual(promotion.smoke_image_identity({**version_one_smoke_report(), **fields}), fields)
+        missing = {key: value for key, value in smoke_report().items() if key not in fields}
+        with self.assertRaisesRegex(promotion.ReleaseError, "names no tested image"):
+            promotion.smoke_image_identity(missing)
+        with self.assertRaisesRegex(promotion.ReleaseError, "names no tested image"):
+            promotion.smoke_checks_from_report(json.dumps(missing), SHA)
+        self.assertEqual(sorted(promotion.smoke_checks_from_report(json.dumps(version_one_smoke_report()), SHA)),
+                         ["L0", "L1", "L1_agent"])
         for broken in ({"image_tag": TAG}, {**fields, "image_id": "abc"}, {**fields, "image_tag": "latest"}):
-            with self.subTest(broken=broken):
-                with self.assertRaises(promotion.ReleaseError):
-                    promotion.smoke_image_identity({**smoke_report(), **broken})
+            for base in (missing, version_one_smoke_report()):
+                with self.subTest(broken=broken, version=base["version"]):
+                    with self.assertRaises(promotion.ReleaseError):
+                        promotion.smoke_image_identity({**base, **broken})
 
     def test_the_smoke_checks_ignore_the_image_fields(self):
         fields = {"image_tag": TAG, "image_id": IMAGE_ID, "image_layers_sha": promotion.layers_digest(LAYERS)}

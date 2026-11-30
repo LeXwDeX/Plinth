@@ -26,7 +26,7 @@ func TestTextureOffImageTo3DSendsShouldTextureFalseAndClaimsAnUntexturedGLB(t *t
 		t.Helper()
 		upstream := newPostRecorder(t)
 		taskCatalog, offering := upgradeOffering(t, "meshy/meshy-7.1/image-to-3d", upstream.server)
-		_, frozen, err := taskCatalog.Normalize(offering.Capability, offering.ID, json.RawMessage(input))
+		_, frozen, err := taskCatalog.Normalize(offering.Capability, offering.ID, consented(t, offering, json.RawMessage(input)))
 		if err != nil {
 			t.Fatal(err)
 		}

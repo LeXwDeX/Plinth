@@ -723,7 +723,7 @@ class PostReleaseSmokeTest(unittest.TestCase):
         self.assertEqual(path, f"{directory}.json")
         self.assertEqual(report["schema"], "plinth.smoke-report")
         self.assertEqual((report["version"], report["revision"], report["environment"], report["upstream_shape"]),
-                         (1, self.SHA, "dev-test", "fake"))
+                         (2, self.SHA, "dev-test", "fake"))
         self.assertEqual(sorted(report["checks"]), ["L0", "L1", "L1_agent"])
         for layer in ("L0", "L1", "L1_agent"):
             self.assertEqual(report["checks"][layer]["log"], f"{directory}/{layer}.log")
@@ -749,11 +749,24 @@ class PostReleaseSmokeTest(unittest.TestCase):
     def test_a_passing_report_leaves_the_release_at_zero(self):
         document = load(BASE)
         report = {"checks": {name: self.passing(name) for name in ("L0", "L1", "L1_agent")},
-                  "provider_keys": {"status": "pass", "reason": None}}
+                  "provider_keys": {"status": "pass", "reason": None}, "image_id": "sha256:" + "1" * 64}
         with mock.patch.object(release_env, "running_revision", return_value=self.SHA), \
                 mock.patch.object(release_env, "smoke_report", return_value=(report, "/srv/dev-test/report.json")), \
                 contextlib.redirect_stdout(io.StringIO()):
             self.assertEqual(release_env.post_release_smoke(document, "dev-test", "fake"), 0)
+
+    def test_a_report_without_the_tested_image_fails_the_release_after_it_is_deployed(self):
+        # #742: a version 2 report that names no image is refused by every promotion, so the release says so now.
+        document = load(BASE)
+        report = {"checks": {name: self.passing(name) for name in ("L0", "L1", "L1_agent")},
+                  "provider_keys": {"status": "pass", "reason": None}}
+        output = io.StringIO()
+        with mock.patch.object(release_env, "running_revision", return_value=self.SHA), \
+                mock.patch.object(release_env, "smoke_report", return_value=(report, "/srv/dev-test/report.json")), \
+                contextlib.redirect_stdout(output), contextlib.redirect_stderr(output):
+            self.assertEqual(release_env.post_release_smoke(document, "dev-test", "fake"), 1)
+        self.assertIn("names no tested image", output.getvalue())
+        self.assertIn("release dev-test again", output.getvalue())
 
     def test_a_live_release_keeps_the_manual_protocol(self):
         # L1 reaches a real chat model on a live stack, which needs the user's consent per run.
@@ -799,6 +812,16 @@ class PostReleaseSmokeTest(unittest.TestCase):
             with self.subTest(report=report["checks"]["L0"]):
                 with self.assertRaisesRegex(release_env.EnvironmentError_, "smoke report refused"):
                     self.run_promotion(report)
+
+    def test_a_promotion_refuses_a_version_two_report_that_names_no_image(self):
+        # #742: only a version 1 report (written before) may lack the tested image.
+        report = {"schema": "plinth.smoke-report", "version": 2, "revision": self.SHA,
+                  "checks": {name: {"status": "pass", "passed": 3, "failed": 0, "skipped": 0, "soft_failed": 0}
+                             for name in ("L0", "L1", "L1_agent")}}
+        with self.assertRaisesRegex(release_env.EnvironmentError_, "smoke report refused: .*names no tested image"):
+            self.run_promotion(report)
+        report.update({"image_tag": self.TAG, "image_id": "sha256:" + "1" * 64, "image_layers_sha": "sha256:" + "2" * 64})
+        self.run_promotion(report)
 
     def test_a_promotion_without_a_source_report_falls_back_to_the_note(self):
         _, commands, output = self.run_promotion(None, present=False)
@@ -865,7 +888,7 @@ class PostReleaseSmokeTest(unittest.TestCase):
                 self.assertFalse([command for command in commands if "host-four" in command])
 
     def test_the_report_records_the_running_image_when_it_can_be_read(self):
-        # #733: the tested image identity rides in the report as optional fields, same schema version.
+        # #733: the tested image identity rides in the report; #742: version 2, where a promotion requires it.
         document = ephemeral_document()
         written = {}
         identity = {"image_tag": self.TAG, "image_id": "sha256:" + "1" * 64, "image_layers_sha": "sha256:" + "2" * 64}
@@ -880,7 +903,7 @@ class PostReleaseSmokeTest(unittest.TestCase):
                     contextlib.redirect_stdout(io.StringIO()):
                 report, path = release_env.smoke_report(document, "dev-test", self.SHA)
             stored = json.loads(written[path])
-            self.assertEqual(stored["version"], 1)
+            self.assertEqual(stored["version"], 2)
             self.assertEqual({key: stored[key] for key in identity if key in stored}, expected)
 
     def test_the_running_image_is_read_from_the_container_and_its_image(self):
@@ -1420,7 +1443,7 @@ class ProviderKeysTest(unittest.TestCase):
             check.assert_called_once_with(document["environments"]["dev-test"], "check")
             stored = json.loads(written[path])
             self.assertEqual(stored["provider_keys"], field)
-            self.assertEqual(stored["version"], 1)
+            self.assertEqual(stored["version"], 2)
             self.assertIn(f"/srv/dev-test/production/reports/smoke-{self.SHA}/provider_keys.log", written)
         report = {"checks": {name: passing(name) for name in ("L0", "L1", "L1_agent")},
                   "provider_keys": {"status": "fail", "reason": "keys-differ"}}
@@ -1431,6 +1454,7 @@ class ProviderKeysTest(unittest.TestCase):
             self.assertEqual(release_env.post_release_smoke(document, "dev-test", "fake"), 1)
         self.assertIn("provider_keys", output.getvalue())
         report["provider_keys"] = {"status": "pass", "reason": None}
+        report["image_id"] = "sha256:" + "1" * 64
         with mock.patch.object(release_env, "running_revision", return_value=self.SHA), \
                 mock.patch.object(release_env, "smoke_report", return_value=(report, "/srv/dev-test/report.json")), \
                 contextlib.redirect_stdout(io.StringIO()):

@@ -1,5 +1,5 @@
 import type { ProductSchema } from '@/lib/product-schema';
-import { withRequestReference } from '@/lib/problem-reference';
+import { problemReason, RequestFailure, responseRequestId } from '@/lib/problem-reference';
 
 export interface RecoveryEligibility {
   sourceTaskId: string;
@@ -47,9 +47,12 @@ export function parseRecoveryEligibility(raw: unknown, taskId: string): Recovery
   };
 }
 
+// #674: keep the request ID and the server's user-facing reason on the error (RequestFailure) so the panel can
+// show them; the message stays the internal fallback ("recovery 500") that the panel never displays.
 async function responseProblem(response: Response, fallback: string): Promise<Error> {
   const body = await response.json().catch(() => null);
-  return new Error(withRequestReference(record(body) && typeof body.detail === 'string' && body.detail ? body.detail : fallback, body));
+  const detail = record(body) && typeof body.detail === 'string' && body.detail ? body.detail : fallback;
+  return new RequestFailure(detail, responseRequestId(response, body), problemReason(body));
 }
 
 export async function fetchRecoveryEligibility(schema: ProductSchema, taskId: string): Promise<RecoveryEligibility> {

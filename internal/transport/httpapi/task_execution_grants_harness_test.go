@@ -24,7 +24,7 @@ func TestProcessingPlanHumanGrantPreservesHarnessThroughResume(t *testing.T) {
 	}
 	repository := state.(*fixtureExecutionState).repository
 	prepare := grantTestRequest(t, handler, cookie, http.MethodPost, "/api/v1/tasks/prepare",
-		`{"session_id":"`+sessionID+`","capability":"text-to-3d","offering_id":"meshy/meshy-7.1/text-to-3d","input":{"prompt":"a carved oak chair"}}`, "")
+		`{"session_id":"`+sessionID+`","capability":"text-to-3d","offering_id":"meshy/meshy-7.1/text-to-3d","input":{"prompt":"a carved oak chair","authorize_extra_credits":true}}`, "")
 	if prepare.Code != http.StatusCreated {
 		t.Fatalf("prepare: %d %s", prepare.Code, prepare.Body.String())
 	}

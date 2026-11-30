@@ -76,6 +76,9 @@ func validateOfferingKnowledge(offering schemacontract.Offering) error {
 	if err := validateOfferingReferenceUse(offering, knowledge.ReferenceUse); err != nil {
 		return err
 	}
+	if err := validateOfferingAlphaOutput(offering, knowledge.AlphaOutput); err != nil {
+		return err
+	}
 	if len(knowledge.Sources) > maximumOfferingKnowledgeSources {
 		return fmt.Errorf("Offering %q 的 knowledge.sources 不能超过 %d 条", offering.ID, maximumOfferingKnowledgeSources)
 	}
@@ -137,6 +140,35 @@ func validateOfferingPrompt(offering schemacontract.Offering, prompt *schemacont
 	}
 	if prompt.NegativePrompt != nil && *prompt.NegativePrompt != hasNegativePrompt {
 		return fmt.Errorf("Offering %q 的 knowledge.prompt.negative_prompt 与是否声明 negative-prompt 参数不一致", offering.ID)
+	}
+	return nil
+}
+
+// validateOfferingAlphaOutput checks the alpha declaration against the
+// Offering's own parameters (#775): native needs an option that asks for a
+// transparent background, and none must not have one, so the declaration cannot
+// drift from what a request can actually set.
+func validateOfferingAlphaOutput(offering schemacontract.Offering, alpha string) error {
+	switch alpha {
+	case "":
+		return nil
+	case schemacontract.AlphaOutputNative, schemacontract.AlphaOutputNone:
+	default:
+		return fmt.Errorf("Offering %q 的 knowledge.alpha_output 无效: %q", offering.ID, alpha)
+	}
+	hasTransparentOption := false
+	for _, parameter := range offering.Parameters {
+		for _, option := range parameter.Options {
+			if option.Value == "transparent" {
+				hasTransparentOption = true
+			}
+		}
+	}
+	if alpha == schemacontract.AlphaOutputNative && !hasTransparentOption {
+		return fmt.Errorf("Offering %q 的 knowledge.alpha_output 声明 native，却没有可选 transparent 的参数", offering.ID)
+	}
+	if alpha == schemacontract.AlphaOutputNone && hasTransparentOption {
+		return fmt.Errorf("Offering %q 的 knowledge.alpha_output 声明 none，却有可选 transparent 的参数", offering.ID)
 	}
 	return nil
 }

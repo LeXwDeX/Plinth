@@ -518,8 +518,10 @@ func offeringRequiresConversationInput(id generation.OfferingID, capability gene
 	return false
 }
 
-// stepFailureReport classifies one step's failure, reading the Task's class
-// when a Task exists. A read failure leaves the plan reason as the source.
+// stepFailureReport classifies one step's failure, reading the Task's
+// attribution when a Task exists. A read failure leaves the plan reason as the
+// source. The Task side is TaskFailureReport (#518), the same attribution as
+// the task view, so a charged or ambiguous step never reads as retryable here.
 func (executor *Executor) stepFailureReport(ctx context.Context, command chat.ToolCommand, step processing.Step) generation.FailureReport {
 	var task *generation.Task
 	if step.TaskID != "" {
@@ -527,7 +529,10 @@ func (executor *Executor) stepFailureReport(ctx context.Context, command chat.To
 			task = &failed
 		}
 	}
-	return processing.ClassifyStepFailure(step.Failure, task)
+	return processing.ClassifyStepFailure(step.Failure, task, func(task generation.Task) generation.FailureReport {
+		report, _ := TaskFailureReport(executor.chat, task)
+		return report
+	})
 }
 
 func (executor *Executor) processingFailureAdvice(report generation.FailureReport) string {

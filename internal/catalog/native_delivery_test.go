@@ -3,6 +3,7 @@ package catalog
 import (
 	"encoding/json"
 	"reflect"
+	"strconv"
 	"testing"
 
 	"github.com/LeXwDeX/Plinth/internal/approvalpolicy"
@@ -57,15 +58,29 @@ func TestNativeDeliveryFreezesAllFormatsAndCostsBeforeConsent(t *testing.T) {
 				if !reflect.DeepEqual(values.Formats, tc.formats) {
 					t.Fatalf("formats=%v", values.Formats)
 				}
-				extra, err := EvaluateExtraCredits(*frozen.Cost, normalized)
-				if err != nil || extra != tc.extra || frozen.EstimateTotalCredits(normalized) != tc.total || frozen.MaximumEstimatedCredits() != tc.total {
-					t.Fatalf("extra=%d total=%d err=%v", extra, frozen.EstimateTotalCredits(normalized), err)
+				// Priced natively in Tripo credits since #626: every export is an
+				// advanced conversion (fixed PNG) and the frozen quote carries them all.
+				if frozen.Cost != nil || frozen.NativePricing == nil {
+					t.Fatal("the delivery is no longer priced natively")
 				}
-				if _, err := AuthorizeExtraCredits(frozen, normalized); err != nil {
-					t.Fatal(err)
+				quote, err := frozen.EvaluateNativeQuote(normalized)
+				if err != nil || quote.Unit != "tripo.credit" || quote.ExtraAmount != strconv.Itoa(tc.extra) || quote.TotalAmount != strconv.Itoa(tc.total) {
+					t.Fatalf("quote=%+v err=%v", quote, err)
+				}
+				upper, err := frozen.UpperNativeQuote()
+				if err != nil || upper.TotalAmount != strconv.Itoa(tc.total) {
+					t.Fatalf("upper=%+v err=%v", upper, err)
+				}
+				authorized, err := AuthorizeExtraCredits(frozen, normalized)
+				if err != nil || !schema.SameNativeQuote(authorized.NativeQuote, quote) {
+					t.Fatalf("authorized=%+v err=%v", authorized.NativeQuote, err)
+				}
+				extra, err := quote.HasExtra()
+				if err != nil || !extra {
+					t.Fatalf("extra=%v err=%v", extra, err)
 				}
 				policy := approvalpolicy.New("manual", []string{"manual", "auto"}, nil, nil)
-				if !approvalpolicy.RequiresHumanForExtraCredits(policy, "manual", extra) || approvalpolicy.RequiresHumanForExtraCredits(policy, "auto", extra) {
+				if !approvalpolicy.RequiresHumanForExtraSpend(policy, "manual", extra) || approvalpolicy.RequiresHumanForExtraSpend(policy, "auto", extra) {
 					t.Fatal("extra-cost approval boundary changed")
 				}
 			}

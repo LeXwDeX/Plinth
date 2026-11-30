@@ -14,6 +14,7 @@ import (
 	"github.com/LeXwDeX/Plinth/internal/generation"
 	"github.com/LeXwDeX/Plinth/internal/harness"
 	"github.com/LeXwDeX/Plinth/internal/processing"
+	"github.com/LeXwDeX/Plinth/internal/schema"
 )
 
 // The fixture's hooked grant repository keeps the store's atomic budget
@@ -45,7 +46,7 @@ func panelGrantOfAgentPlanStep(t *testing.T, planLimits []budget.Amount) (execut
 	}
 	repository := state.(*fixtureExecutionState).repository
 	prepare := grantTestRequest(t, handler, cookie, http.MethodPost, "/api/v1/tasks/prepare",
-		`{"session_id":"`+sessionID+`","capability":"text-to-3d","offering_id":"meshy/meshy-7.1/text-to-3d","input":{"prompt":"a carved oak chair"}}`, "")
+		`{"session_id":"`+sessionID+`","capability":"text-to-3d","offering_id":"meshy/meshy-7.1/text-to-3d","input":{"prompt":"a carved oak chair","authorize_extra_credits":true}}`, "")
 	if prepare.Code != http.StatusCreated {
 		t.Fatalf("prepare: %d %s", prepare.Code, prepare.Body.String())
 	}
@@ -65,7 +66,7 @@ func panelGrantOfAgentPlanStep(t *testing.T, planLimits []budget.Amount) (execut
 		production, err := repository.CreateProductionBudget(ctx, budget.ProductionBudget{
 			ID: "pb-panel", OwnerID: "owner-a", SessionID: sessionID,
 			Plan: budget.Plan{Title: "加工", Steps: []budget.PlanStep{{Capability: string(prepared.Capability), Purpose: "主体",
-				Estimate: budget.Legacy(prepared.EstimatedCredits)}}},
+				Estimate: budget.QuoteAmount(prepared.NativeQuote, prepared.EstimatedCredits)}}},
 			Limits: planLimits, State: budget.StatePending, CreatedAt: now,
 		})
 		if err != nil {
@@ -129,7 +130,10 @@ func TestProcessingPanelGrantKeepsAgentPlanStepEligibility(t *testing.T) {
 // policy's approval, so the panel does not ask the person to confirm it again.
 func TestProcessingPanelGrantCoveredByThePlanIsApprovedByPolicy(t *testing.T) {
 	t.Parallel()
-	first, response, repository := panelGrantOfAgentPlanStep(t, []budget.Amount{budget.Legacy(10000)})
+	// #626: the Meshy 7.1 step quotes in Meshy credits, so the plan's limit is
+	// in that unit (a legacy-credit limit no longer covers it).
+	first, response, repository := panelGrantOfAgentPlanStep(t, []budget.Amount{
+		budget.QuoteAmount(&schema.NativeQuote{Unit: "meshy.credit", UnitLabel: "Meshy credits", TotalAmount: "10000"}, 0)})
 	var requested struct {
 		ID               string `json:"request_id"`
 		Status           string `json:"status"`

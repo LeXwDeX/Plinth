@@ -108,7 +108,7 @@ func TestCheckpointFailureStopsTheNextStep(t *testing.T) {
 	if len(step.Checkpoint.Results) != 1 || step.Checkpoint.Results[0].Status != "fail" {
 		t.Fatalf("checkpoint results = %+v", step.Checkpoint.Results)
 	}
-	report := ClassifyStepFailure(step.Failure, nil)
+	report := ClassifyStepFailure(step.Failure, nil, nil)
 	if report.Category != generation.CategoryParameterInvalid || report.Action != generation.ActionFixParameters {
 		t.Fatalf("checkpoint failure classification = %+v", report)
 	}
@@ -479,7 +479,7 @@ func TestReviseInsertAcceptsADeclaredCheckpointFailedContingency(t *testing.T) {
 }
 
 func TestConsentRequiredIsAUserDecisionNotAnInternalError(t *testing.T) {
-	report := ClassifyStepFailure(ReasonConsentRequired, nil)
+	report := ClassifyStepFailure(ReasonConsentRequired, nil, nil)
 	if report.Category == generation.CategoryInternal || report.Action == generation.ActionContactAdmin {
 		t.Fatalf("consent-required classification = %+v", report)
 	}

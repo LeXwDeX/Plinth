@@ -362,6 +362,11 @@ func TestIconPurposeJudgesAlphaAndEdge(t *testing.T) {
 		!strings.Contains(actual, "alpha=false") {
 		t.Fatalf("alpha = %s %q hint=%q fix=%s", status, actual, hint, fix)
 	}
+	// #775: the hint names the models that can really output alpha, says a
+	// checkerboard is not transparency and asks for the person's word first.
+	if !strings.Contains(hint, "alpha_output") || !strings.Contains(hint, "棋盘格") || !strings.Contains(hint, "先告诉用户") {
+		t.Fatalf("alpha = %s %q hint=%q fix=%s", status, actual, hint, fix)
+	}
 	// An unknown check is counted apart, never as a pass.
 	if !strings.Contains(summary, `"unknown":1`) || !strings.Contains(summary, `"check":"alpha"`) {
 		t.Fatalf("summary = %s", summary)
