@@ -107,3 +107,46 @@ func TestListOfferingsDescriptionNamesKnowledgeAndPromptGuidance(t *testing.T) {
 	}
 	t.Fatal("list_offerings is not declared")
 }
+
+// #775: the Agent sees, for every image Offering, whether it can deliver a real
+// alpha channel, so it does not rely on a prompt to get transparency from a
+// model that would draw a checkerboard instead.
+func TestAgentOfferingsProjectionCarriesAlphaOutput(t *testing.T) {
+	product, err := catalog.LoadDefault()
+	if err != nil {
+		t.Fatal(err)
+	}
+	raw := buildAgentOfferingsProjection(product.Application().Capabilities, product, nil, "", "", true, "")
+	var projection struct {
+		Capabilities []struct {
+			Offerings []struct {
+				OfferingID string                      `json:"offering_id"`
+				Knowledge  *agentOfferingKnowledgeView `json:"knowledge"`
+			} `json:"offerings"`
+		} `json:"capabilities"`
+	}
+	if err := json.Unmarshal(raw, &projection); err != nil {
+		t.Fatal(err)
+	}
+	want := map[string]string{
+		"openai/gpt-image-2/image-to-image":        "native",
+		"gemini/gemini-3-pro-image/image-to-image": "none",
+		"jimeng/seedream-4-5/text-to-image":        "none",
+	}
+	seen := map[string]bool{}
+	for _, capability := range projection.Capabilities {
+		for _, offering := range capability.Offerings {
+			expected, ok := want[offering.OfferingID]
+			if !ok {
+				continue
+			}
+			seen[offering.OfferingID] = true
+			if offering.Knowledge == nil || offering.Knowledge.AlphaOutput != expected {
+				t.Fatalf("%s alpha_output = %#v, want %q", offering.OfferingID, offering.Knowledge, expected)
+			}
+		}
+	}
+	if len(seen) != len(want) {
+		t.Fatalf("offerings missing from the projection: seen %v", seen)
+	}
+}

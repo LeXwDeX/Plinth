@@ -79,6 +79,30 @@ func TestGenerationAndEditDeliverAValidDataURIPicture(t *testing.T) {
 	}
 }
 
+// #775: the gateway's image model has no alpha output. A prompt that asks for a
+// transparent background still comes back as an RGB picture (the real model
+// paints a grey-and-white checkerboard instead, which the fake does not draw),
+// so a chain that trusts the prompt for transparency sees no alpha channel.
+func TestTransparentBackgroundPromptStillAnswersAnRGBPicture(t *testing.T) {
+	f := newFixture(t, fakeupstream.Config{})
+	request := requestBody([]any{
+		map[string]any{"type": "text", "text": "a leg on a fully transparent background"},
+		map[string]any{"type": "image_url", "image_url": map[string]any{"url": "data:image/png;base64,AAAA"}},
+	})
+	status, body := complete(f, request)
+	if status != http.StatusOK {
+		t.Fatalf("%d %v", status, body)
+	}
+	mediaType, data := picture(t, body)
+	if mediaType != "image/png" || len(data) < 26 {
+		t.Fatalf("media type %q, %d bytes", mediaType, len(data))
+	}
+	// IHDR colour type: 2 is truecolour, 6 would be truecolour with alpha.
+	if data[25] != 2 {
+		t.Fatalf("PNG colour type = %d, want 2 (RGB, no alpha channel)", data[25])
+	}
+}
+
 func TestRequestValidationAndAuthentication(t *testing.T) {
 	f := newFixture(t, fakeupstream.Config{})
 	status, header, _ := f.Raw("POST", Prefix+"/chat/completions", "", textRequest())

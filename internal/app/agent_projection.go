@@ -96,6 +96,9 @@ type agentOfferingKnowledgeView struct {
 	Limitations  []string                 `json:"limitations,omitempty"`
 	Prompt       *agentOfferingPromptView `json:"prompt,omitempty"`
 	ReferenceUse []string                 `json:"reference_use,omitempty"`
+	// AlphaOutput is "native" when the model can deliver a real alpha channel
+	// and "none" when it never can (#775); absent when the Schema is silent.
+	AlphaOutput string `json:"alpha_output,omitempty"`
 }
 
 type agentOfferingPromptView struct {
@@ -117,6 +120,7 @@ func agentOfferingKnowledge(knowledge *schema.OfferingKnowledge) *agentOfferingK
 		Weaknesses:   append([]string(nil), knowledge.Weaknesses...),
 		Limitations:  append([]string(nil), knowledge.Limitations...),
 		ReferenceUse: append([]string(nil), knowledge.ReferenceUse...),
+		AlphaOutput:  knowledge.AlphaOutput,
 	}
 	if knowledge.Prompt != nil {
 		prompt := knowledge.Prompt
@@ -131,7 +135,7 @@ func agentOfferingKnowledge(knowledge *schema.OfferingKnowledge) *agentOfferingK
 		}
 	}
 	if len(view.Strengths) == 0 && len(view.Weaknesses) == 0 && len(view.Limitations) == 0 &&
-		view.Prompt == nil && len(view.ReferenceUse) == 0 {
+		view.Prompt == nil && len(view.ReferenceUse) == 0 && view.AlphaOutput == "" {
 		return nil
 	}
 	return view

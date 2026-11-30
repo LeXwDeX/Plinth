@@ -24,10 +24,10 @@
 | `meshy/openapi-v2` | 7 | 6 | 0 | 13 | 2026-11-24 |
 | `hyper3d/api-v2` | 9 | 13 | 0 | 22 | 2026-11-24 |
 | `openai/images-v1` | 4 | 8 | 1 | 13 | 2026-11-25 |
-| `gemini/images-v1` | 2 | 4 | 2 | 8 | 2026-10-29 |
+| `gemini/images-v1` | 2 | 4 | 3 | 9 | 2026-10-29 |
 | `jimeng/api-v3` | 2 | 5 | 0 | 7 | 2026-10-29 |
 | `matting/api-v1` | 3 | 6 | 0 | 9 | 2026-11-23 |
-| 合计 | 84 | 111 | 5 | 200 | 2026-11-25 |
+| 合计 | 84 | 111 | 6 | 201 | 2026-11-25 |
 
 「最近一次真实调用」取该版本 `real` 条目所引样本中最新的 `captured_at_utc`；未入库的真实观测不计入。
 
@@ -1572,6 +1572,15 @@
 - 依据：2026-11-26 PROD 抽样（d68d1020）：Gemini 生成的三视图正面图 3072x5504 超过 Gemini 图生图 reference_assets 的 max_bytes 14,625,000 字节，点「继续生成」触发冻结前压缩（#276 的 Fit），约 51 秒（#629）
 - 核对日期：2026-11-26
 - 没有真实样本的原因：没有真实大图的字节样本：PROD 抽样只给出 Gemini 4K 图超过 14,625,000 字节这一量级，具体字节数由测试按需指定（fake 栈场景用 20,000,000），不是对真实上游体积的复刻；OpenAI 与即梦没有观测到的字节量级，按同一量级构造
+
+#### `gemini-images-v1/transparent-prompt-checkerboard` · artifact-shape · gap
+
+- 端点：`POST /chat/completions`
+- 行为：提示词要求透明背景时，真实网关的图像模型不输出 alpha 通道：PNG 是 RGB（IHDR 颜色类型 2），画面里是模型画出来的灰白棋盘格，边缘有碎块。fake 对同样的提示词仍答平铺的白底 RGB 图（同样没有 alpha，但不画棋盘格），所以依赖像素内容的检查（棋盘格识别）在 fake 上看不到真实形态；依赖 alpha 通道有无的检查（inspect_image 的 alpha、简报 image_transparent）在 fake 与真实上结论一致。
+- 依据：2026-11-30 线上一次会话的只读取证：同一会话对 Gemini 图生图两次写了 transparent background，产物为 3712x4608 的 RGB PNG（IHDR 颜色类型 2），缩略图是灰白棋盘格；同会话 GPT Image 的 background=transparent 产物为 RGBA，约 70%–85% 像素 alpha=0；去背景产物为 RGBA（样本只在工作树外，未入库）（#775）
+- 核对日期：2026-11-30
+- 计划：目前没有行为依赖棋盘格的具体像素；若要给 Plinth 加棋盘格识别，先把脱敏的小尺寸样本入库，再让 fake 在提示词含透明背景时画出同样的棋盘格。
+- Issue：#775
 
 #### `gemini-images-v1/three-view-consistency-late-reject` · state-machine · gap
 

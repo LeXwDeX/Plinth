@@ -7323,7 +7323,7 @@
               "edit_multiview_images",
               "create_three_view"
             ],
-            "text": "【2D 制作要领】\n用途先行：制作简报里的 2D 用途决定推荐模型、画幅、背景与尺寸要求；用户明确锁定的模型与参数优先，用途推荐与用户所选冲突时先确认。画幅只是用途的建议：用户的画板尺寸或明确给出的尺寸是用户的决定，按它出图；两者都没有时，图生图先按源图比例用 set_params 设 aspect_ratio。与用途建议的画幅不一致时用一句话说明，不要要求用户改画板。\n提示词：用模型提示词指引要求的语言（没写就用英文）写完整描述句，按「主体 → 关键细节（外形、比例、材质、服装、配色）→ 背景/环境 → 画风与媒介 → 光线与镜头 → 约束」组织，不堆砌标签。用户和 Skill 都没指定时，按用途补一种明确的画风或媒介、主光与氛围、焦点主体与构图，要求细节精致、边缘干净、比例与结构正确；末尾写 no text, no watermark, no logo, no extra objects（用户要文字时把文字原样放进引号并说明位置）。不写 masterpiece、8k、best quality 这类空泛质量词；工具有质量参数时画质由它控制，尺寸与比例由尺寸参数控制，都不写进 prompt。用户明确要求的主体、风格和内容优先，所选 Skill 的画风次之，不擅自换主题或加入用户没要求的角色与情节。\n系列一致：同一角色或成组图片先定身份锚（外形、比例、配色、服装、标志性细节）和风格锚（画风、色板、光线、线条与细节密度），每张 prompt 逐字复用，只改需要变化的部分；三视图、四视图用 create_three_view，不逐张 refine_image。\n基于已有图修改时写明 change only ...; keep everything else the same，并列出要保持的身份、构图、光线和画风；换画风是重绘，不套此条。改写已有步骤时只改用户要求的局部。\n构图与主体：单主体用途（立绘、图标、道具、3D 输入图）只画一个主体，完整不贴边、占画面主要位置；概念设定可以多主体，但要写清前后关系与视觉焦点。图标与道具图用方形、干净背景并支持去背景；贴图要方形、均匀光、弱透视、可平铺；3D 输入图按 3D 制作要领里的输入图要求画。\n修图还是重画：换颜色、换背景和局部修改用图生图；要真正去掉背景时用 remove_background；改构图、改姿势、主体不一致或连续编辑已经累积失真时重画。\n何时用参考图：用户提供角色、构图、风格或产品参考时用参考图，并按句柄写清每张图负责身份、构图、风格还是材质；没有参考图时用文字描述身份与风格锚。参考图不是风格锁的替代，用户设置风格锁时两者一致使用。\n按任务选模型：文字排版、图解和信息图优先擅长文字的模型；写实人像与商品优先写实质感强的模型；风格化插画优先风格范围宽、角色一致性好的模型；批量草稿与变体优先成本低、速度快的模型。\n张数按用户的话定：几张不同内容的图分次提交，每条 prompt 只写一个场景，写进几个场景或「几张图」会被拼成多格总览；n 等张数参数只出同一 prompt 的变体。提交多次前先一句话说明几次、每次一个场景。已得到多格总览时，经用户明确同意才用 crop_image_regions 裁块，并说明每块只有原图一部分分辨率。"
+            "text": "【2D 制作要领】\n用途先行：制作简报里的 2D 用途决定推荐模型、画幅、背景与尺寸要求；用户明确锁定的模型与参数优先，用途推荐与用户所选冲突时先确认。画幅只是用途的建议：用户的画板尺寸或明确给出的尺寸是用户的决定，按它出图；两者都没有时，图生图先按源图比例用 set_params 设 aspect_ratio。与用途建议的画幅不一致时用一句话说明，不要要求用户改画板。\n提示词：用模型提示词指引要求的语言（没写就用英文）写完整描述句，按「主体 → 关键细节（外形、比例、材质、服装、配色）→ 背景/环境 → 画风与媒介 → 光线与镜头 → 约束」组织，不堆砌标签。用户和 Skill 都没指定时，按用途补一种明确的画风或媒介、主光与氛围、焦点主体与构图，要求细节精致、边缘干净、比例与结构正确；末尾写 no text, no watermark, no logo, no extra objects（用户要文字时把文字原样放进引号并说明位置）。不写 masterpiece、8k、best quality 这类空泛质量词；工具有质量参数时画质由它控制，尺寸与比例由尺寸参数控制，都不写进 prompt。用户明确要求的主体、风格和内容优先，所选 Skill 的画风次之，不擅自换主题或加入用户没要求的角色与情节。\n系列一致：同一角色或成组图片先定身份锚（外形、比例、配色、服装、标志性细节）和风格锚（画风、色板、光线、线条与细节密度），每张 prompt 逐字复用，只改需要变化的部分；三视图、四视图用 create_three_view，不逐张 refine_image。\n基于已有图修改时写明 change only ...; keep everything else the same，并列出要保持的身份、构图、光线和画风；换画风是重绘，不套此条。改写已有步骤时只改用户要求的局部。\n构图与主体：单主体用途（立绘、图标、道具、3D 输入图）只画一个主体，完整不贴边、占画面主要位置；概念设定可以多主体，但要写清前后关系与视觉焦点。图标与道具图用方形、干净背景并支持去背景；贴图要方形、均匀光、弱透视、可平铺；3D 输入图按 3D 制作要领里的输入图要求画。\n修图还是重画：换颜色、换背景和局部修改用图生图；要真正去掉背景时用 remove_background；改构图、改姿势、主体不一致或连续编辑已经累积失真时重画。\n透明底：仅 alpha_output 为 native 的模型能出真透明（背景设 transparent），其他模型写透明背景只会画出棋盘格；要透明底时在简报记 image_transparent，选 native 模型或出纯色底再 remove_background，换模型先告诉用户。\n何时用参考图：用户提供角色、构图、风格或产品参考时用参考图，并按句柄写清每张图负责身份、构图、风格还是材质；没有参考图时用文字描述身份与风格锚。参考图不是风格锁的替代，用户设置风格锁时两者一致使用。\n按任务选模型：文字排版、图解和信息图优先擅长文字的模型；写实人像与商品优先写实质感强的模型；风格化插画优先风格范围宽、角色一致性好的模型；批量草稿与变体优先成本低、速度快的模型。\n张数按用户的话定：几张不同内容的图分次提交，每条 prompt 只写一个场景，写进几个场景或「几张图」会被拼成多格总览；n 等张数参数只出同一 prompt 的变体。提交多次前先一句话说明几次、每次一个场景。已得到多格总览时，经用户明确同意才用 crop_image_regions 裁块，并说明每块只有原图一部分分辨率。"
           },
           {
             "id": "model3d_assets",
@@ -7879,7 +7879,7 @@
           "hints": {
             "short_edge": "实际 {actual}，低于用途「{purpose}」要求的短边 {minimum} 像素。{models}不要静默换模型：先告诉用户这张图的分辨率不够，再带理由改用能达到的模型重新生成；用户锁定了模型时，如实说明并让用户决定。",
             "seamless": "对边接不上：{actual}。按可平铺贴图重写提示词（seamless tileable texture，正面平视，均匀漫射光，整幅没有单一视觉焦点，图案越过每条边继续）后重画，或换更擅长重复图案的模型；可用 region 放大看接缝处。不要把有接缝的图说成可平铺。",
-            "alpha": "没有真正的透明通道：{actual}。要透明底时，先对这张图用 remove_background，或重新生成时选支持透明背景的参数，再自检。不要把不透明的图说成透明底。",
+            "alpha": "没有真正的透明通道：{actual}。模型常把「透明背景」画成灰白棋盘格，那不是透明。要透明底时，先对这张图用 remove_background，或重新生成时选 alpha_output 为 native 的模型并把背景设成 transparent（换模型前先告诉用户，不要静默换），再自检。不要把不透明的图说成透明底。",
             "edge_fringe": "透明边缘残留浅色边：{actual}。放到深色或彩色界面会露出白边。对这张图重新 remove_background，必要时换背景更干净的源图；用 region 放大边缘确认干净后再交付。"
           },
           "models_template": "该用途推荐里能达到的模型：{models}。",
@@ -22624,6 +22624,10 @@
             "model_delivery.archive.readme.missing_line": "- {label}: {reason}"
           },
           "offering_texts": {
+            "不能输出透明通道：提示词里写透明背景只会画出灰白棋盘格或纯色底；要透明底请先出纯色底，再去背景。": "Cannot output an alpha channel: asking for a transparent background in the prompt only draws a grey-and-white checkerboard or a flat colour. For a transparent background, generate on a plain solid colour first, then remove the background.",
+            "不能保证输出透明通道：提示词里写透明背景只会画出灰白棋盘格；自带的去背景选项产出是否带透明通道没有核实，交付前要实测。": "Cannot guarantee an alpha channel: asking for a transparent background in the prompt only draws a grey-and-white checkerboard. Whether the built-in background removal option yields an alpha channel is unverified, so measure the result before delivering.",
+            "背景选透明时能直接输出带真实透明通道的 PNG，不需要再去背景。": "With the background set to transparent it outputs a PNG with a real alpha channel directly, no background removal needed.",
+            "带蒙版的局部编辑固定为不透明底，不输出透明通道。": "Masked local edits are fixed to an opaque background and carry no alpha channel.",
             "中心": "Center",
             "FDM（熔融沉积）": "FDM (fused deposition)",
             "SLA（光固化）": "SLA (resin)",
@@ -24200,7 +24204,8 @@
         ],
         "weaknesses": [
           "风格偏精致商业感，粗粝手绘或低饱和胶片感需要额外强调。",
-          "极复杂的空间关系仍可能遗漏约束。"
+          "极复杂的空间关系仍可能遗漏约束。",
+          "不能保证输出透明通道：提示词里写透明背景只会画出灰白棋盘格；自带的去背景选项产出是否带透明通道没有核实，交付前要实测。"
         ],
         "limitations": [
           "不提供独立反向提示词。",
@@ -24218,6 +24223,7 @@
         "reference_use": [
           "none"
         ],
+        "alpha_output": "none",
         "sources": [
           {
             "title": "Gemini image generation",
@@ -24394,7 +24400,8 @@
         ],
         "weaknesses": [
           "细节、文字和小结构弱于高质量模型。",
-          "长而复杂的指令容易只执行前几条。"
+          "长而复杂的指令容易只执行前几条。",
+          "不能保证输出透明通道：提示词里写透明背景只会画出灰白棋盘格；自带的去背景选项产出是否带透明通道没有核实，交付前要实测。"
         ],
         "limitations": [
           "不提供独立反向提示词。",
@@ -24412,6 +24419,7 @@
         "reference_use": [
           "none"
         ],
+        "alpha_output": "none",
         "sources": [
           {
             "title": "Gemini image generation",
@@ -24588,7 +24596,8 @@
         ],
         "weaknesses": [
           "大幅改构图时可能保留不需要的原图元素。",
-          "强风格迁移偶尔过度修饰。"
+          "强风格迁移偶尔过度修饰。",
+          "不能保证输出透明通道：提示词里写透明背景只会画出灰白棋盘格；自带的去背景选项产出是否带透明通道没有核实，交付前要实测。"
         ],
         "limitations": [
           "不提供独立反向提示词。",
@@ -24608,6 +24617,7 @@
           "composition",
           "style"
         ],
+        "alpha_output": "none",
         "sources": [
           {
             "title": "Gemini image generation",
@@ -24798,7 +24808,8 @@
         ],
         "weaknesses": [
           "细节保真和文字渲染弱于高质量模型。",
-          "复杂编辑指令可能只完成一部分。"
+          "复杂编辑指令可能只完成一部分。",
+          "不能保证输出透明通道：提示词里写透明背景只会画出灰白棋盘格；自带的去背景选项产出是否带透明通道没有核实，交付前要实测。"
         ],
         "limitations": [
           "不提供独立反向提示词。",
@@ -24817,6 +24828,7 @@
           "identity",
           "composition"
         ],
+        "alpha_output": "none",
         "sources": [
           {
             "title": "Gemini image generation",
@@ -25006,7 +25018,8 @@
         "strengths": [
           "指令遵循强，能处理多主体关系和空间约束。",
           "擅长文字排版、图解和信息图。",
-          "支持长提示词，适合细节密集的画面。"
+          "支持长提示词，适合细节密集的画面。",
+          "背景选透明时能直接输出带真实透明通道的 PNG，不需要再去背景。"
         ],
         "weaknesses": [
           "出图速度较慢，单次成本较高。",
@@ -25028,6 +25041,7 @@
         "reference_use": [
           "none"
         ],
+        "alpha_output": "native",
         "sources": [
           {
             "title": "OpenAI image generation API",
@@ -25348,7 +25362,8 @@
         "strengths": [
           "指令遵循强，能处理多主体关系和空间约束。",
           "擅长文字排版、图解和信息图。",
-          "支持长提示词，适合细节密集的画面。"
+          "支持长提示词，适合细节密集的画面。",
+          "背景选透明时能直接输出带真实透明通道的 PNG，不需要再去背景。"
         ],
         "weaknesses": [
           "出图速度较慢，单次成本较高。"
@@ -25369,6 +25384,7 @@
         "reference_use": [
           "none"
         ],
+        "alpha_output": "native",
         "sources": [
           {
             "title": "OpenAI image generation API",
@@ -25688,7 +25704,8 @@
         "strengths": [
           "局部编辑精确，适合改文字、材质和小物件。",
           "支持多参考图合成，可保持版式与身份。",
-          "文字和排版保持能力好。"
+          "文字和排版保持能力好。",
+          "背景选透明时能直接输出带真实透明通道的 PNG，不需要再去背景。"
         ],
         "weaknesses": [
           "大范围重绘可能改变身份细节。",
@@ -25696,7 +25713,8 @@
         ],
         "limitations": [
           "参考图数量与体积有上限。",
-          "不提供独立反向提示词。"
+          "不提供独立反向提示词。",
+          "带蒙版的局部编辑固定为不透明底，不输出透明通道。"
         ],
         "prompt": {
           "language": "en",
@@ -25713,6 +25731,7 @@
           "style",
           "texture"
         ],
+        "alpha_output": "native",
         "sources": [
           {
             "title": "OpenAI image generation API",
@@ -26102,7 +26121,8 @@
       "knowledge": {
         "strengths": [
           "局部编辑精确，适合改文字、材质和小物件。",
-          "支持多参考图合成，可保持版式与身份。"
+          "支持多参考图合成，可保持版式与身份。",
+          "背景选透明时能直接输出带真实透明通道的 PNG，不需要再去背景。"
         ],
         "weaknesses": [
           "大范围重绘可能改变身份细节。",
@@ -26110,7 +26130,8 @@
         ],
         "limitations": [
           "参考图数量与体积有上限。",
-          "不提供独立反向提示词。"
+          "不提供独立反向提示词。",
+          "带蒙版的局部编辑固定为不透明底，不输出透明通道。"
         ],
         "prompt": {
           "language": "en",
@@ -26127,6 +26148,7 @@
           "style",
           "texture"
         ],
+        "alpha_output": "native",
         "sources": [
           {
             "title": "OpenAI image generation API",
@@ -26521,7 +26543,8 @@
         ],
         "weaknesses": [
           "细节密度过高时画面容易拥挤。",
-          "精细风格控制不如专门艺术模型稳定。"
+          "精细风格控制不如专门艺术模型稳定。",
+          "不能输出透明通道：提示词里写透明背景只会画出灰白棋盘格或纯色底；要透明底请先出纯色底，再去背景。"
         ],
         "limitations": [
           "不提供独立反向提示词。",
@@ -26539,6 +26562,7 @@
         "reference_use": [
           "none"
         ],
+        "alpha_output": "none",
         "sources": [
           {
             "title": "网关的 OpenAI 兼容 chat/completions 图片契约（本连接的实际上游，需登录）",
@@ -26731,7 +26755,8 @@
         ],
         "weaknesses": [
           "精细局部修改可能需要多轮。",
-          "连续编辑偶有风格漂移。"
+          "连续编辑偶有风格漂移。",
+          "不能输出透明通道：提示词里写透明背景只会画出灰白棋盘格或纯色底；要透明底请先出纯色底，再去背景。"
         ],
         "limitations": [
           "不提供独立反向提示词。",
@@ -26751,6 +26776,7 @@
           "composition",
           "style"
         ],
+        "alpha_output": "none",
         "sources": [
           {
             "title": "网关的 OpenAI 兼容 chat/completions 图片契约（本连接的实际上游，需登录）",
@@ -26970,7 +26996,8 @@
         ],
         "weaknesses": [
           "复杂空间关系和精确文字容易出错。",
-          "风格范围相对集中。"
+          "风格范围相对集中。",
+          "不能输出透明通道：提示词里写透明背景只会画出灰白棋盘格或纯色底；要透明底请先出纯色底，再去背景。"
         ],
         "limitations": [
           "不提供独立反向提示词。",
@@ -26988,6 +27015,7 @@
         "reference_use": [
           "none"
         ],
+        "alpha_output": "none",
         "sources": [
           {
             "title": "火山方舟 Seedream 图片生成 API（参数契约）",
@@ -27301,7 +27329,8 @@
         ],
         "weaknesses": [
           "多主体编辑容易混淆对象。",
-          "大幅改构图可能破坏主体身份。"
+          "大幅改构图可能破坏主体身份。",
+          "不能输出透明通道：提示词里写透明背景只会画出灰白棋盘格或纯色底；要透明底请先出纯色底，再去背景。"
         ],
         "limitations": [
           "不提供独立反向提示词。",
@@ -27320,6 +27349,7 @@
           "identity",
           "style"
         ],
+        "alpha_output": "none",
         "sources": [
           {
             "title": "火山方舟 Seedream 图片生成 API（参数契约）",

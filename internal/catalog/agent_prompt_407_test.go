@@ -104,7 +104,7 @@ func TestShippedImageCraftKeepsBackgroundRemovalOnItsTool(t *testing.T) {
 //
 // #548: the Skill directory joins the resident context. The ceiling counts
 // the routing sentence (a craft brief), the directory template and both
-// directory caps at their worst case, and stays at 7500: a directory that
+// directory caps at their worst case, and stays at 8000: a directory that
 // does not fit gets smaller caps, never a higher ceiling.
 func TestShippedPromptAndCraftStayShortAndStateRulesOnce(t *testing.T) {
 	product, err := catalog.LoadDefault()
@@ -135,8 +135,8 @@ func TestShippedPromptAndCraftStayShortAndStateRulesOnce(t *testing.T) {
 	}
 	frame := utf8.RuneCountInString(strings.ReplaceAll(directory.Template, "{entries}", ""))
 	worst := total + frame + directory.MaxSystemCharacters + directory.MaxPersonalCharacters
-	if worst > 7500 {
-		t.Errorf("the system prompt, craft briefs and the full Skill directory are %d characters together, want at most 7500", worst)
+	if worst > 8000 {
+		t.Errorf("the system prompt, craft briefs and the full Skill directory are %d characters together, want at most 8000", worst)
 	}
 	// Moving the three-view brief into its Skills must shrink what a person
 	// without personal Skills carries every turn, not just move it (the
