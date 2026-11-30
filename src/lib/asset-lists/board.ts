@@ -139,7 +139,7 @@ export function boardSteps(item: AssetListBoardItem): AssetListBoardSteps | null
   // #675: the snapshot's `used` counts every terminal task, 2D included, but the cap only governs 3D steps
   // (the live reading is 3D-only too). Under a cap compare the 3D count, or "5 / 3 steps" appears and the
   // item reads as exhausted.
-  if (stepLimit(steps) > 0) return { ...steps, used: steps.model3d };
+  if (stepLimit(steps) > 0 && typeof steps.model3d === 'number') return { ...steps, used: steps.model3d };
   return steps;
 }
 

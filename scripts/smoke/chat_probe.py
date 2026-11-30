@@ -154,6 +154,16 @@ def classify(status, code):
     return "other"
 
 
+class _NoRedirect(urllib.request.HTTPRedirectHandler):
+    """A 3xx is an answer, not a hop: following it would send the key to whatever host the answer names."""
+
+    def redirect_request(self, *_):
+        return None
+
+
+_OPENER = urllib.request.build_opener(_NoRedirect)
+
+
 def request(base, key, path, timeout, body=None):
     """(status, raw body) of one call, or (None, word) when it never got an HTTP answer."""
     headers = {"Authorization": f"Bearer {key}", "Accept": "application/json"}
@@ -163,7 +173,7 @@ def request(base, key, path, timeout, body=None):
     call = urllib.request.Request(base.rstrip("/") + path, data=data, headers=headers,
                                   method="POST" if body is not None else "GET")
     try:
-        with urllib.request.urlopen(call, timeout=timeout) as answer:
+        with _OPENER.open(call, timeout=timeout) as answer:
             return answer.status, answer.read()
     except urllib.error.HTTPError as error:
         return error.code, error.read()

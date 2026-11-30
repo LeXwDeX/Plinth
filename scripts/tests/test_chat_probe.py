@@ -119,6 +119,30 @@ class ProbeCase(unittest.TestCase):
         return [(c["id"], c["result"]) for c in report["candidates"]]
 
 
+class RedirectTests(ProbeCase):
+    def test_a_redirect_is_an_answer_and_the_key_stays_with_the_gateway(self):
+        elsewhere = self.stub()  # some other host the gateway's answer points at
+        target = elsewhere.base + "/models"
+
+        class Redirecting(http.server.BaseHTTPRequestHandler):
+            def log_message(self, *args):
+                pass
+
+            def do_GET(self):
+                self.send_response(302)
+                self.send_header("Location", target)
+                self.send_header("Content-Length", "0")
+                self.end_headers()
+
+        server = http.server.ThreadingHTTPServer(("127.0.0.1", 0), Redirecting)
+        threading.Thread(target=server.serve_forever, daemon=True).start()
+        self.addCleanup(server.server_close)
+        self.addCleanup(server.shutdown)
+        status, _ = probe.request(f"http://127.0.0.1:{server.server_address[1]}/v1", KEY, "/models", 5)
+        self.assertEqual(status, 302)
+        self.assertEqual(elsewhere.calls, [])  # the key was never sent to the redirect target
+
+
 class SelectionTests(ProbeCase):
     def test_the_current_model_is_selected_first(self):
         stub = self.stub()

@@ -371,8 +371,15 @@ def engine_integrity(image, workdir):
         pass
     if not isinstance(report, dict) or not isinstance(report.get("integrity_check"), list):
         output = (result.stderr or result.stdout or "").strip().splitlines()
-        reason = "候选镜像没有可用的 %s --integrity（退出码 %s：%s）；旧镜像不含该入口，不回退系统 SQLite" % (
-            INTEGRITY_ENTRYPOINT, result.returncode, output[-1] if output else "无输出")
+        last = output[-1] if output else "无输出"
+        missing = any(word in (result.stderr or "") for word in (
+            "flag provided but not defined", "executable file not found", "no such file or directory"))
+        if missing:
+            reason = "候选镜像没有可用的 %s --integrity（退出码 %s：%s）；旧镜像不含该入口，不回退系统 SQLite" % (
+                INTEGRITY_ENTRYPOINT, result.returncode, last)
+        else:
+            reason = "候选镜像的 %s --integrity 执行失败，没有给出报告（退出码 %s：%s）；库本身可能损坏或打不开，不回退系统 SQLite" % (
+                INTEGRITY_ENTRYPOINT, result.returncode, last)
         return [("integrity_check", False, reason), ("foreign_key_check", False, reason)]
     lines = report["integrity_check"]
     integrity_ok = lines == ["ok"] and result.returncode == 0

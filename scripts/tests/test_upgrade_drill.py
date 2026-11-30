@@ -375,6 +375,14 @@ class DrillRunTests(unittest.TestCase):
         self.assertIn("FAIL integrity_check", report)
         self.assertIn("不回退系统 SQLite", report)
 
+    def test_a_failing_engine_check_is_not_reported_as_an_old_image(self):
+        docker = fake_docker(integrity=(1, "", "open database: database disk image is malformed"))
+        self.assertEqual(self.run_drill(docker=docker), 1)
+        report = self.report.read_text(encoding="utf-8")
+        self.assertIn("FAIL integrity_check", report)
+        self.assertIn("执行失败，没有给出报告", report)
+        self.assertNotIn("旧镜像不含该入口", report)
+
     def test_a_service_that_does_not_stop_skips_the_engine_check_and_fails(self):
         calls = []
         self.assertEqual(self.run_drill(docker=fake_docker(stop_returncode=1, calls=calls)), 1)

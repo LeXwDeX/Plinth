@@ -142,8 +142,6 @@ func TestReviseProcessingPlanMapsAStartedStepToItsDeclaredText(t *testing.T) {
 	}
 }
 
-// #251 fix: an ambiguous retry may already have been charged; the Schema says
-// the person decides, and the result marks user_decision_required.
 // #518: a step whose credit-metered Task failed after the upstream may have
 // charged reads like the task view (TaskFailureReport): the person decides and
 // no retry is offered, not "contact admin, retryable".
@@ -179,6 +177,8 @@ func TestProcessingPlanAttributesAChargedStepFailureLikeTheTaskView(t *testing.T
 	}
 }
 
+// #251 fix: an ambiguous retry may already have been charged; the Schema says
+// the person decides, and the result marks user_decision_required.
 func TestReviseProcessingPlanMarksAnAmbiguousRetryForThePerson(t *testing.T) {
 	h := newAgentPlanHarness(t, "auto", true)
 	_, plan := h.propose(agentPlanArguments)

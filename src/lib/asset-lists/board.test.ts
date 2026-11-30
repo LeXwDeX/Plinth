@@ -119,6 +119,9 @@ describe('asset list board helpers (#329d)', () => {
     // Without a cap the snapshot is shown as it is.
     const free = item('c', { review: { steps: { used: 5, model3d: 2 } } as AssetListBoardItem['review'] });
     expect(boardSteps(free)?.used).toBe(5);
+    // A snapshot without the 3D count keeps its own `used` instead of showing "undefined".
+    const partial = item('e', { review: { steps: { used: 5, cap: 3, extra: 0, mode: 'cap' } } as unknown as AssetListBoardItem['review'] });
+    expect(boardSteps(partial)?.used).toBe(5);
     // The live reading wins over the snapshot.
     const live = item('d', { steps: { mode: 'cap', used: 1, cap: 3, extra: 0 }, review: { steps: snapshot } as AssetListBoardItem['review'] });
     expect(boardSteps(live)?.used).toBe(1);
