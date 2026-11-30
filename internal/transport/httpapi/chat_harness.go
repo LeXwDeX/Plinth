@@ -81,10 +81,10 @@ func (s *Server) writeHarnessView(w http.ResponseWriter, r *http.Request, owner 
 // harnessEstimateInput fills only a missing fixed cost selection for display.
 // It never mutates the durable selection or serves as execution input.
 func harnessEstimateInput(offering generation.Offering, input map[string]json.RawMessage) map[string]json.RawMessage {
-	if offering.Cost == nil || offering.Cost.SelectionParameter == "" {
+	name := offering.PriceSelectionParameter()
+	if name == "" {
 		return input
 	}
-	name := offering.Cost.SelectionParameter
 	if _, present := input[name]; present {
 		return input
 	}
