@@ -33,8 +33,27 @@ func run(ctx context.Context, args []string, output io.Writer) error {
 	catalogPath := flags.String("catalog", "", "optional Product Schema file")
 	execute := flags.Bool("execute", false, "delete eligible orphans; requires all storage writers stopped")
 	check := flags.Bool("check", false, "read-only CAS integrity scan; requires all storage writers stopped")
+	integrity := flags.Bool("integrity", false, "read-only SQLite integrity_check and foreign_key_check of --database with this build's engine; takes only --database")
 	if err := flags.Parse(args); err != nil {
 		return err
+	}
+	if *integrity {
+		// #762: the upgrade drill checks the migrated copy with the engine that
+		// wrote it; a system sqlite3 can disagree on expression indexes.
+		if *database == "" || *root != "" || *catalogPath != "" || *execute || *check || flags.NArg() != 0 {
+			return errors.New("--integrity takes only an explicit --database; it cannot be combined with --storage, --catalog, --check or --execute")
+		}
+		report, err := sqlite.CheckIntegrity(ctx, *database)
+		if err != nil {
+			return err
+		}
+		if err := json.NewEncoder(output).Encode(report); err != nil {
+			return err
+		}
+		if !report.OK {
+			return errors.New("database integrity check failed")
+		}
+		return nil
 	}
 	if *root == "" || *database == "" || flags.NArg() != 0 {
 		return errors.New("explicit --storage and --database are required")
