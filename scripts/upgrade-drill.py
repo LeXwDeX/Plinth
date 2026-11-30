@@ -372,8 +372,11 @@ def engine_integrity(image, workdir):
     if not isinstance(report, dict) or not isinstance(report.get("integrity_check"), list):
         output = (result.stderr or result.stdout or "").strip().splitlines()
         last = output[-1] if output else "无输出"
-        missing = any(word in (result.stderr or "") for word in (
-            "flag provided but not defined", "executable file not found", "no such file or directory"))
+        # An image without the entry: Go's flag package does not know --integrity, or docker cannot start the
+        # entrypoint (exit 125/126/127). A bare "no such file or directory" is not one: the database path can
+        # produce it too (a data directory mounted in the wrong place).
+        missing = "flag provided but not defined" in (result.stderr or "") or result.returncode in (125, 126, 127) or \
+            "executable file not found" in (result.stderr or "")
         if missing:
             reason = "候选镜像没有可用的 %s --integrity（退出码 %s：%s）；旧镜像不含该入口，不回退系统 SQLite" % (
                 INTEGRITY_ENTRYPOINT, result.returncode, last)

@@ -105,7 +105,8 @@ func TestShippedImageCraftKeepsBackgroundRemovalOnItsTool(t *testing.T) {
 // #548: the Skill directory joins the resident context. The ceiling counts
 // the routing sentence (a craft brief), the directory template and both
 // directory caps at their worst case, and stays at 8000: a directory that
-// does not fit gets smaller caps, never a higher ceiling.
+// does not fit gets smaller caps. The ceiling was raised once, from 7500 to 8000 (2026-11-30, #775: the
+// transparent-background rule for 2D), on the maintainer's instruction.
 func TestShippedPromptAndCraftStayShortAndStateRulesOnce(t *testing.T) {
 	product, err := catalog.LoadDefault()
 	if err != nil {
