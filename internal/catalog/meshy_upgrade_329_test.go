@@ -72,9 +72,11 @@ func TestMeshy329OffersOnlyCurrentGenerationModels(t *testing.T) {
 		if !slices.Equal(meshyModels, want) {
 			t.Fatalf("%s Meshy models = %v, want %v", capability, meshyModels, want)
 		}
-		input := `{"prompt":"castle"}`
+		// Since #626 the default Meshy 7.1 quote carries Ultra/8K/texture extras,
+		// so the default submission states consent like an approval card does.
+		input := `{"prompt":"castle","authorize_extra_credits":true}`
 		if capability == generation.ImageTo3D {
-			input = `{"reference_assets":["asset-1"]}`
+			input = `{"reference_assets":["asset-1"],"authorize_extra_credits":true}`
 		}
 		offering, _, err := taskCatalog.Normalize(capability, "", json.RawMessage(input))
 		if err != nil {
@@ -95,23 +97,24 @@ func TestMeshy329SmartTopologyOfferings(t *testing.T) {
 	for _, tc := range []struct {
 		id      generation.OfferingID
 		credits int
+		extra   string
 	}{
 		// Text to 3D: Smart Topology preview 5 + refine at 2K 10.
-		{"meshy/meshy-t2.5/text-to-3d", 15},
-		// Image to 3D: Smart Topology with 8K textures 20.
-		{"meshy/meshy-t2.5/image-to-3d", 20},
+		{"meshy/meshy-t2.5/text-to-3d", 15, "0"},
+		// Image to 3D: Smart Topology mesh 5 + texture 10 + 8K 5 (#626: the
+		// texture and 8K parts are consented extras of the native quote).
+		{"meshy/meshy-t2.5/image-to-3d", 20, "15"},
 	} {
 		t.Run(string(tc.id), func(t *testing.T) {
 			offering := meshy329Offering(t, taskCatalog, tc.id)
 			if !offering.Enabled || offering.Default || offering.Recommended || offering.ModelID != "meshy-t2.5" {
 				t.Fatalf("identity = enabled %v default %v recommended %v model %s", offering.Enabled, offering.Default, offering.Recommended, offering.ModelID)
 			}
-			// The text Offering, whose price has no option, is priced natively in
-			// Meshy credits since #626.
+			// Both Offerings are priced natively in Meshy credits since #626.
 			credits := offering.EstimatedCredits
 			if offering.NativePricing != nil {
 				quote, err := offering.DefaultNativeQuote(nil)
-				if err != nil || quote.Unit != "meshy.credit" || quote.ExtraAmount != "0" || credits != 0 {
+				if err != nil || quote.Unit != "meshy.credit" || quote.ExtraAmount != tc.extra || credits != 0 {
 					t.Fatalf("native price = %+v %v", quote, err)
 				}
 				if credits, err = strconv.Atoi(quote.TotalAmount); err != nil {
@@ -162,7 +165,20 @@ func TestMeshy329PricesFollowOfficialTable(t *testing.T) {
 		"meshy/processing/rigging":             5,
 		"meshy/processing/animation":           3,
 	} {
-		if got := meshy329Offering(t, taskCatalog, id).EstimatedCredits; got != credits {
+		offering := meshy329Offering(t, taskCatalog, id)
+		got := offering.EstimatedCredits
+		// #626: the Meshy 7.1 3D Offerings quote natively; their default quote
+		// must still total the official price.
+		if offering.NativePricing != nil {
+			quote, err := offering.DefaultNativeQuote(nil)
+			if err != nil || quote.Unit != "meshy.credit" || got != 0 {
+				t.Fatalf("%s native price = %+v %v", id, quote, err)
+			}
+			if got, err = strconv.Atoi(quote.TotalAmount); err != nil {
+				t.Fatal(err)
+			}
+		}
+		if got != credits {
 			t.Errorf("%s estimated credits = %d, want %d", id, got, credits)
 		}
 	}

@@ -14009,6 +14009,7 @@
         },
         {
           "model_id": "meshy-7.1",
+          "native_pricing": true,
           "provider_key": "meshy-3d",
           "recommended": true,
           "parameter_projections": {
@@ -14026,7 +14027,8 @@
                 "target_polycount",
                 "enable_pbr",
                 "texture_resolution",
-                "texture_prompt"
+                "texture_prompt",
+                "authorize_extra_credits"
               ],
               "fields": {
                 "texture_prompt": {
@@ -22633,6 +22635,7 @@
             "16:9 宽屏": "16:9 widescreen",
             "1990 霹雳舞 (Breakdance_1990)": "1990 breakdance",
             "2K Ultra 几何": "2K Ultra geometry",
+            "2K/4K Ultra 几何": "2K/4K Ultra geometry",
             "360 度旋转跳 (360_Power_Spin_Jump)": "360-degree power spin jump",
             "3:4 纵向": "3:4 portrait",
             "4:3 横向": "4:3 landscape",
@@ -28009,7 +28012,7 @@
     },
     {
       "id": "meshy/meshy-7.1/text-to-3d",
-      "revision": "2026-11-05.129.1",
+      "revision": "2026-11-30.626.2",
       "provider_id": "meshy",
       "provider_name": "Meshy AI",
       "provider_short_label": "MESHY",
@@ -28056,7 +28059,36 @@
       "default": true,
       "recommended": true,
       "priority": 100,
-      "estimated_credits": 40,
+      "native_pricing": {
+        "version": 1,
+        "unit": "meshy.credit",
+        "unit_label": "Meshy credits",
+        "base_amount": "30",
+        "components": [
+          {
+            "id": "texture_8k",
+            "label": "8K 纹理",
+            "amount": "5",
+            "when": {
+              "parameter": "texture_resolution",
+              "operator": "equals",
+              "value": "8k"
+            }
+          },
+          {
+            "id": "ultra_geometry",
+            "label": "2K/4K Ultra 几何",
+            "amount": "5",
+            "when": {
+              "parameter": "geometry_resolution",
+              "operator": "not-equals",
+              "value": "standard"
+            }
+          }
+        ],
+        "consent_parameter": "authorize_extra_credits",
+        "max_authorized_extra_amount": "10"
+      },
       "credits_metered": true,
       "cancellation_supported": false,
       "idempotent_submission": false,
@@ -28424,6 +28456,16 @@
           "description": "本服务请求并保存全部六种官方格式。",
           "adjustment_policy": "advised",
           "adjustment_reason": "默认值优先保证生成质量和完整交付，不建议更改。Agent 可按需求说明理由并调整合法取值；必需格式、参数组合和交付要求仍须满足。"
+        },
+        {
+          "name": "authorize_extra_credits",
+          "label": "同意本次额外积分",
+          "type": "boolean",
+          "default": false,
+          "presentation": {
+            "surface": "hidden",
+            "control": "boolean"
+          }
         }
       ],
       "outputs": [
@@ -29316,7 +29358,7 @@
     },
     {
       "id": "meshy/meshy-7.1/image-to-3d",
-      "revision": "2026-11-25.581.1",
+      "revision": "2026-11-30.626.2",
       "provider_id": "meshy",
       "provider_name": "Meshy AI",
       "provider_short_label": "MESHY",
@@ -29364,7 +29406,53 @@
       "default": true,
       "recommended": true,
       "priority": 100,
-      "estimated_credits": 40,
+      "native_pricing": {
+        "version": 1,
+        "unit": "meshy.credit",
+        "unit_label": "Meshy credits",
+        "base_amount": "20",
+        "components": [
+          {
+            "id": "texture",
+            "label": "纹理生成",
+            "amount": "10",
+            "when": {
+              "parameter": "should_texture",
+              "operator": "equals",
+              "value": true
+            }
+          },
+          {
+            "id": "texture_8k",
+            "label": "8K 纹理",
+            "amount": "5",
+            "when_all": [
+              {
+                "parameter": "should_texture",
+                "operator": "equals",
+                "value": true
+              },
+              {
+                "parameter": "texture_resolution",
+                "operator": "equals",
+                "value": "8k"
+              }
+            ]
+          },
+          {
+            "id": "ultra_geometry",
+            "label": "2K/4K Ultra 几何",
+            "amount": "5",
+            "when": {
+              "parameter": "geometry_resolution",
+              "operator": "not-equals",
+              "value": "standard"
+            }
+          }
+        ],
+        "consent_parameter": "authorize_extra_credits",
+        "max_authorized_extra_amount": "20"
+      },
       "credits_metered": true,
       "cancellation_supported": false,
       "idempotent_submission": false,
@@ -29679,6 +29767,16 @@
           },
           "adjustment_policy": "advised",
           "adjustment_reason": "默认值优先保证生成质量和完整交付，不建议更改。Agent 可按需求说明理由并调整合法取值；必需格式、参数组合和交付要求仍须满足。"
+        },
+        {
+          "name": "authorize_extra_credits",
+          "label": "同意本次额外积分",
+          "type": "boolean",
+          "default": false,
+          "presentation": {
+            "surface": "hidden",
+            "control": "boolean"
+          }
         }
       ],
       "outputs": [
@@ -29779,7 +29877,7 @@
     },
     {
       "id": "meshy/meshy-t2.5/image-to-3d",
-      "revision": "2026-11-25.581.1",
+      "revision": "2026-11-30.626.2",
       "provider_id": "meshy",
       "provider_name": "Meshy AI",
       "provider_short_label": "MESHY",
@@ -29826,7 +29924,43 @@
       "default": false,
       "recommended": false,
       "priority": 90,
-      "estimated_credits": 20,
+      "native_pricing": {
+        "version": 1,
+        "unit": "meshy.credit",
+        "unit_label": "Meshy credits",
+        "base_amount": "5",
+        "components": [
+          {
+            "id": "texture",
+            "label": "纹理生成",
+            "amount": "10",
+            "when": {
+              "parameter": "should_texture",
+              "operator": "equals",
+              "value": true
+            }
+          },
+          {
+            "id": "texture_8k",
+            "label": "8K 纹理",
+            "amount": "5",
+            "when_all": [
+              {
+                "parameter": "should_texture",
+                "operator": "equals",
+                "value": true
+              },
+              {
+                "parameter": "texture_resolution",
+                "operator": "equals",
+                "value": "8k"
+              }
+            ]
+          }
+        ],
+        "consent_parameter": "authorize_extra_credits",
+        "max_authorized_extra_amount": "15"
+      },
       "credits_metered": true,
       "cancellation_supported": false,
       "idempotent_submission": false,
@@ -30054,6 +30188,16 @@
           "name": "auto_size",
           "label": "自动尺寸",
           "type": "boolean"
+        },
+        {
+          "name": "authorize_extra_credits",
+          "label": "同意本次额外积分",
+          "type": "boolean",
+          "default": false,
+          "presentation": {
+            "surface": "hidden",
+            "control": "boolean"
+          }
         }
       ],
       "outputs": [

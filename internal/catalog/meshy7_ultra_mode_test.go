@@ -17,9 +17,9 @@ func TestMeshy71RequiresEveryRequestedModelFormat(t *testing.T) {
 	for _, capability := range []generation.Capability{generation.TextTo3D, generation.ImageTo3D} {
 		t.Run(string(capability), func(t *testing.T) {
 			// advised 允许合法质量值；必需格式交付不变。
-			input := `{"prompt":"castle","geometry_resolution":"standard","should_remesh":true}`
+			input := `{"prompt":"castle","geometry_resolution":"standard","should_remesh":true,"authorize_extra_credits":true}`
 			if capability == generation.ImageTo3D {
-				input = `{"reference_assets":["asset-1"],"geometry_resolution":"standard","should_remesh":true,"texture_resolution":"2k"}`
+				input = `{"reference_assets":["asset-1"],"geometry_resolution":"standard","should_remesh":true,"texture_resolution":"2k","authorize_extra_credits":true}`
 			}
 			offering, normalized, err := taskCatalog.Normalize(capability, "", json.RawMessage(input))
 			if err != nil {

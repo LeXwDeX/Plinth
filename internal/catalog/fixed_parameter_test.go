@@ -117,8 +117,8 @@ func TestMeshy8KTextureQuadTopologyIsRejectedBySchemaRule(t *testing.T) {
 		t.Fatal(err)
 	}
 	targets := map[string]string{
-		"meshy/meshy-7.1/text-to-3d":  `{"prompt":"castle","topology":"quad","texture_resolution":"8k"}`,
-		"meshy/meshy-7.1/image-to-3d": `{"reference_assets":["asset-1"],"topology":"quad","texture_resolution":"8k"}`,
+		"meshy/meshy-7.1/text-to-3d":  `{"prompt":"castle","topology":"quad","texture_resolution":"8k","authorize_extra_credits":true}`,
+		"meshy/meshy-7.1/image-to-3d": `{"reference_assets":["asset-1"],"topology":"quad","texture_resolution":"8k","authorize_extra_credits":true}`,
 	}
 	for _, item := range doc["offerings"].([]any) {
 		offering := item.(map[string]any)

@@ -421,8 +421,8 @@ func TestMeshyFaceTargetForcesTheRemesh(t *testing.T) {
 		id         schemacontract.OfferingID
 		input      string
 	}{
-		{schemacontract.TextTo3D, "meshy/meshy-7.1/text-to-3d", `{"prompt":"crate"}`},
-		{schemacontract.ImageTo3D, "meshy/meshy-7.1/image-to-3d", `{"reference_assets":["asset-1"]}`},
+		{schemacontract.TextTo3D, "meshy/meshy-7.1/text-to-3d", `{"prompt":"crate","authorize_extra_credits":true}`},
+		{schemacontract.ImageTo3D, "meshy/meshy-7.1/image-to-3d", `{"reference_assets":["asset-1"],"authorize_extra_credits":true}`},
 	} {
 		for target, remesh := range map[string]bool{"": false, "300000": false, "20000": true} {
 			input := test.input
