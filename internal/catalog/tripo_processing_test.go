@@ -5,6 +5,7 @@ import (
 	"encoding/json"
 	"os"
 	"slices"
+	"strconv"
 	"strings"
 	"testing"
 
@@ -91,8 +92,22 @@ func TestNativeTripoAvailabilityKeepsExactSourcesFullQuotesAndDelivery(t *testin
 			// The texture and rigging exports bind their texture size to the purpose
 			// since #292, and the rig exports its GLB too since #305; the retarget has
 			// no export.
-			revision := map[string]string{"texture": "2026-11-12.292.1", "rigging": "2026-11-16.305.1", "animation": "2026-11-12.277.1"}[candidate.name]
-			if !ok || o.Enabled != enabled || o.Revision != revision || o.ModelID != "tripo-"+candidate.name || o.Capability != candidate.capability || o.AdapterKey != "tripo.v3" || !o.CreditsMetered || o.EstimatedCredits != candidate.credits || o.IdempotentSubmission {
+			// The retarget is priced natively in Tripo credits since #626 (10 per
+			// animation, no extras); the texture and rigging keep the legacy price
+			// their native exports are bound to.
+			revision := map[string]string{"texture": "2026-11-12.292.1", "rigging": "2026-11-16.305.1", "animation": "2026-11-30.626.1"}[candidate.name]
+			price := o.EstimatedCredits
+			if o.NativePricing != nil {
+				quote, err := o.DefaultNativeQuote(nil)
+				if err != nil || quote.Unit != "tripo.credit" || quote.ExtraAmount != "0" || o.EstimatedCredits != 0 {
+					t.Fatalf("native price of %s: %+v %v", candidate.name, quote, err)
+				}
+				price, err = strconv.Atoi(quote.TotalAmount)
+				if err != nil {
+					t.Fatal(err)
+				}
+			}
+			if !ok || o.Enabled != enabled || o.Revision != revision || o.ModelID != "tripo-"+candidate.name || o.Capability != candidate.capability || o.AdapterKey != "tripo.v3" || !o.CreditsMetered || price != candidate.credits || o.IdempotentSubmission {
 				t.Fatalf("unsafe qualification candidate: %+v", o)
 			}
 			input := map[string]string{
@@ -113,8 +128,18 @@ func TestNativeTripoAvailabilityKeepsExactSourcesFullQuotesAndDelivery(t *testin
 				}
 				wantTotal := map[string]int{"texture": 80, "rigging": 45, "animation": 10}[candidate.name]
 				wantFormats := map[string][]string{"texture": {"FBX", "OBJ", "STL", "USDZ", "3MF"}, "rigging": {"GLTF", "FBX"}, "animation": nil}[candidate.name]
-				if frozen.EstimateTotalCredits(normalized) != wantTotal || !slices.Equal(values.Formats, wantFormats) {
-					t.Fatalf("enabled %s lost full frozen cost/formats: total=%d input=%s", candidate.name, frozen.EstimateTotalCredits(normalized), normalized)
+				total := frozen.EstimateTotalCredits(normalized)
+				if frozen.NativePricing != nil {
+					quote, err := frozen.EvaluateNativeQuote(normalized)
+					if err != nil {
+						t.Fatal(err)
+					}
+					if total, err = strconv.Atoi(quote.TotalAmount); err != nil {
+						t.Fatal(err)
+					}
+				}
+				if total != wantTotal || !slices.Equal(values.Formats, wantFormats) {
+					t.Fatalf("enabled %s lost full frozen cost/formats: total=%d input=%s", candidate.name, total, normalized)
 				}
 			}
 			listed := false

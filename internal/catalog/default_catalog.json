@@ -14057,6 +14057,7 @@
         },
         {
           "model_id": "meshy-t2.5",
+          "native_pricing": true,
           "provider_key": "meshy-3d",
           "recommended": false
         },
@@ -14255,6 +14256,7 @@
         },
         {
           "model_id": "tripo-animation",
+          "native_pricing": true,
           "provider_key": "tripo"
         },
         {
@@ -28529,7 +28531,7 @@
     },
     {
       "id": "meshy/meshy-t2.5/text-to-3d",
-      "revision": "2026-10-22.329.1",
+      "revision": "2026-11-30.626.1",
       "provider_id": "meshy",
       "provider_name": "Meshy AI",
       "provider_short_label": "MESHY",
@@ -28575,7 +28577,7 @@
       "default": false,
       "recommended": false,
       "priority": 90,
-      "estimated_credits": 15,
+      "native_pricing": {"version": 1, "unit": "meshy.credit", "unit_label": "Meshy credits", "base_amount": "15"},
       "credits_metered": true,
       "cancellation_supported": false,
       "idempotent_submission": false,
@@ -44374,7 +44376,7 @@
     },
     {
       "id": "tripo/processing/animation",
-      "revision": "2026-11-12.277.1",
+      "revision": "2026-11-30.626.1",
       "provider_id": "tripo",
       "provider_name": "Tripo3D",
       "provider_short_label": "TRIPO",
@@ -44387,7 +44389,7 @@
       "enabled": true,
       "default": false,
       "priority": 100,
-      "estimated_credits": 10,
+      "native_pricing": {"version": 1, "unit": "tripo.credit", "unit_label": "Tripo credits", "base_amount": "10"},
       "credits_metered": true,
       "cancellation_supported": false,
       "idempotent_submission": false,
