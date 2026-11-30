@@ -157,3 +157,37 @@ describe('TaskStatusCards', () => {
     expect(html.indexOf('chat-task-running')).toBeLessThan(html.indexOf('paid-step-notes'));
   });
 });
+
+describe('TaskStatusCards vendor failure (#758)', () => {
+  // A failure card is shown only for a task this page saw running, so each case starts it running first.
+  const failedCard = (failure: TrackedTask['failure']): string => {
+    state.tracked = [running({ taskId: 'v1' })];
+    const view = render(<TaskStatusCards part="failed" />);
+    state.tracked = [running({ taskId: 'v1', state: 'FAILED', terminal: true, failure })];
+    view.rerender(<TaskStatusCards part="failed" />);
+    const html = view.container.innerHTML;
+    cleanup();
+    return html;
+  };
+
+  it('names the provider, not the input, and offers a one-step retry that says it may be charged again', () => {
+    // The server's detail for upstream_unavailable is the Schema text; a Tripo task failed/1001 has retryable false.
+    const detail = schema.content.messages['failure.upstream_unavailable'];
+    expect(detail).toContain('供应商');
+    expect(detail).not.toContain(schema.content.messages['failure.invalid_input']);
+    const html = failedCard({ failureClass: 'upstream_unavailable', detail, retryable: false, userRetryable: true, ambiguous: false });
+    expect(html).toContain(detail);
+    expect(html).toContain('data-testid="chat-task-retry"');
+    expect(html).toContain('data-testid="chat-task-retry-vendor-note"');
+    expect(html).toContain(schemaText(schema, 'ui.workspace.tasks.retry_vendor_note'));
+  });
+
+  it('retries a failure the system may resend itself without the charge note, and never an input failure', () => {
+    let html = failedCard({ failureClass: 'upstream_unavailable', detail: 'x', retryable: true, userRetryable: true, ambiguous: false });
+    expect(html).toContain('data-testid="chat-task-retry"');
+    expect(html).not.toContain('chat-task-retry-vendor-note');
+    html = failedCard({ failureClass: 'invalid_input', detail: 'x', retryable: false, ambiguous: false });
+    expect(html).toContain('data-testid="chat-task-failure"');
+    expect(html).not.toContain('data-testid="chat-task-retry"');
+  });
+});
