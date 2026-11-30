@@ -4,6 +4,7 @@ import (
 	"context"
 	"encoding/json"
 	"net/http"
+	"net/http/httptest"
 	"strings"
 	"testing"
 	"time"
@@ -222,6 +223,46 @@ func TestProjectAssetErrorsUseAssetLimitsAndCopy(t *testing.T) {
 	if message, _ := decodeProjectResponse(t, second.Body.String())["error"].(string); !strings.Contains(message, "最多保存 1 个资产") ||
 		strings.Contains(message, "创建") {
 		t.Fatalf("asset limit copy = %q", message)
+	}
+}
+
+// #673: the {maximum} templates are translated before the number is filled in,
+// so an English request gets English copy with the right figure.
+func TestProjectErrorsFollowRequestLocale(t *testing.T) {
+	t.Parallel()
+	_, handler, cookie, _ := grantTestBrowserWithApplication(t, func(app *catalog.ApplicationSchema) {
+		app.Project.Limits.MaximumAssetsPerProject = 1
+		app.Project.Limits.MaximumAssetNameCharacters = 6
+	}, []string{"user"})
+	english := func(path, body string) string {
+		t.Helper()
+		response := httptest.NewRecorder()
+		request := httptest.NewRequest(http.MethodPost, path, strings.NewReader(body))
+		request.Header.Set("Content-Type", "application/json")
+		request.Header.Set("Origin", "http://example.com")
+		request.Header.Set("Accept-Language", "en")
+		request.AddCookie(cookie)
+		handler.ServeHTTP(response, request)
+		if response.Code != http.StatusBadRequest {
+			t.Fatalf("%s = %d %s", path, response.Code, response.Body.String())
+		}
+		message, _ := decodeProjectResponse(t, response.Body.String())["error"].(string)
+		return message
+	}
+	created := grantTestRequest(t, handler, cookie, http.MethodPost, "/api/v1/projects", `{"name":"Star"}`, "")
+	assetPath := "/api/v1/projects/" + projectIDFrom(t, created.Body.String()) + "/assets"
+	grantTestRequest(t, handler, cookie, http.MethodPost, assetPath, `{"kind":"character","name":"Hero"}`, "")
+
+	cases := []struct{ name, path, body, contains string }{
+		{"project name too long", "/api/v1/projects", `{"name":"` + strings.Repeat("p", 81) + `"}`, "Project name cannot exceed 80"},
+		{"asset name too long", assetPath, `{"kind":"character","name":"` + strings.Repeat("a", 7) + `"}`, "Asset name cannot exceed 6"},
+		{"asset limit", assetPath, `{"kind":"prop","name":"Sword"}`, "1"},
+	}
+	for _, c := range cases {
+		message := english(c.path, c.body)
+		if !strings.Contains(message, c.contains) || strings.ContainsAny(message, "项目资产最多") {
+			t.Fatalf("%s: english copy = %q", c.name, message)
+		}
 	}
 }
 

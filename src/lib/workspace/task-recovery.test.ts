@@ -2,6 +2,7 @@ import { afterEach, describe, expect, it, vi } from 'vitest';
 
 import defaultCatalog from '../../../internal/catalog/default_catalog.json';
 import type { ProductSchema } from '@/lib/product-schema';
+import { reasonOf, requestIdOf } from '@/lib/problem-reference';
 import { fetchRecoveryEligibility, parseRecoveryEligibility, prepareRecovery, type RecoveryEligibility } from './task-recovery';
 
 const schema = defaultCatalog.application as unknown as ProductSchema;
@@ -32,6 +33,20 @@ describe('task recovery API projection', () => {
     expect(fetch.mock.calls[0][0]).toBe('/api/v1/tasks/source-1/recovery');
     fetch.mockResolvedValueOnce(new Response(JSON.stringify({ detail: 'not found' }), { status: 404 }));
     await expect(fetchRecoveryEligibility(schema, 'foreign')).rejects.toThrow('not found');
+  });
+
+  it('keeps the request ID and the user-facing reason on a failed response (#674)', async () => {
+    const fetch = vi.fn();
+    vi.stubGlobal('fetch', fetch);
+    fetch.mockResolvedValueOnce(new Response(JSON.stringify({ detail: 'Source is gone', user_facing: true, request_id: 'req_0123456789abcdef' }), { status: 400 }));
+    const rejected = await fetchRecoveryEligibility(schema, 'source-1').catch((cause: unknown) => cause);
+    expect(reasonOf(rejected)).toBe('Source is gone');
+    expect(requestIdOf(rejected)).toBe('req_0123456789abcdef');
+    // A 500 without user_facing carries the ID (body or header) but no reason, so the panel shows the Schema fallback.
+    fetch.mockResolvedValueOnce(new Response('{}', { status: 500, headers: { 'X-Request-ID': 'req_fedcba9876543210' } }));
+    const failed = await fetchRecoveryEligibility(schema, 'source-1').catch((cause: unknown) => cause);
+    expect(reasonOf(failed)).toBe('');
+    expect(requestIdOf(failed)).toBe('req_fedcba9876543210');
   });
 
   it('sends only the receipt digest, then uses the server idempotency key and reads Grant status', async () => {

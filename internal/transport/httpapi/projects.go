@@ -53,6 +53,14 @@ func (s *Server) projectUnknownMessage() string {
 	return s.application.Chat.Presentation.Messages.InvalidParameters
 }
 
+// projectRenderIn fills a Schema message template in the request's locale.
+// The template is translated first because the locale table is keyed by the
+// whole default-locale text; once {maximum} is filled in, the text no longer
+// matches any entry and would stay in the default language (#673).
+func projectRenderIn(writer http.ResponseWriter, template string, maximum int, projectName string) string {
+	return projectRender(traceFromWriter(writer).localeText(template), maximum, projectName)
+}
+
 func projectRender(template string, maximum int, projectName string) string {
 	return strings.NewReplacer(
 		"{maximum}", strconv.Itoa(maximum),
@@ -234,15 +242,15 @@ func (s *Server) writeProjectError(writer http.ResponseWriter, err error, scope 
 		if scope.asset && messages.AssetNameTooLong != "" {
 			template = messages.AssetNameTooLong
 		}
-		message = projectRender(template, scope.nameMaximum, "")
+		message = projectRenderIn(writer, template, scope.nameMaximum, "")
 	case errors.Is(err, project.ErrLimit):
-		message = projectRender(scope.limitMessage, scope.limitMaximum, "")
+		message = projectRenderIn(writer, scope.limitMessage, scope.limitMaximum, "")
 	case errors.Is(err, project.ErrStyleTextTooLong):
-		message = projectRender(messages.StyleTextTooLong, s.application.Project.StyleGuide.MaximumTextCharacters, "")
+		message = projectRenderIn(writer, messages.StyleTextTooLong, s.application.Project.StyleGuide.MaximumTextCharacters, "")
 	case errors.Is(err, project.ErrPaletteInvalid):
 		message = messages.PaletteColorInvalid
 	case errors.Is(err, project.ErrReferenceLimit):
-		message = projectRender(messages.ReferenceLimit, scope.referenceMaximum, "")
+		message = projectRenderIn(writer, messages.ReferenceLimit, scope.referenceMaximum, "")
 	case errors.Is(err, project.ErrReferenceInvalid):
 		message = messages.ReferenceInvalid
 	case errors.Is(err, project.ErrInvalid):
