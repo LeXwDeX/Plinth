@@ -58,7 +58,7 @@ func TestDirectPreparationTellsWhichPicturesAndRefusesRetiredModels(t *testing.T
 
 	// A: two pictures for Meshy 7.1 Image to 3D, which takes one: the first is
 	// kept and the answer says so before any grant or charge.
-	code, body := prepare("image-to-3d", "meshy/meshy-7.1/image-to-3d", `{"reference_assets":["`+first+`","`+second+`"]}`)
+	code, body := prepare("image-to-3d", "meshy/meshy-7.1/image-to-3d", `{"reference_assets":["`+first+`","`+second+`"],"authorize_extra_credits":true}`)
 	note, _ := body["reference_note"].(string)
 	if code != http.StatusCreated || !strings.Contains(note, "Meshy 7.1") || !strings.Contains(note, "2") {
 		t.Fatalf("prepare two pictures = %d %v", code, body)
@@ -68,11 +68,11 @@ func TestDirectPreparationTellsWhichPicturesAndRefusesRetiredModels(t *testing.T
 	if !strings.Contains(note, "第 1 张") || strings.Contains(note, "前 1 张") {
 		t.Fatalf("Chinese note = %q", note)
 	}
-	_, english := prepareIn("en", "image-to-3d", "meshy/meshy-7.1/image-to-3d", `{"reference_assets":["`+first+`","`+second+`"]}`)
+	_, english := prepareIn("en", "image-to-3d", "meshy/meshy-7.1/image-to-3d", `{"reference_assets":["`+first+`","`+second+`"],"authorize_extra_credits":true}`)
 	if note, _ := english["reference_note"].(string); !strings.Contains(note, "only the first is used") || strings.Contains(note, "(s)") || strings.Contains(note, "first 1 ") {
 		t.Fatalf("English prepare = %v", english)
 	}
-	code, body = prepare("image-to-3d", "meshy/meshy-7.1/image-to-3d", `{"reference_assets":["`+first+`"]}`)
+	code, body = prepare("image-to-3d", "meshy/meshy-7.1/image-to-3d", `{"reference_assets":["`+first+`"],"authorize_extra_credits":true}`)
 	if _, noted := body["reference_note"]; code != http.StatusCreated || noted {
 		t.Fatalf("prepare one picture = %d %v", code, body)
 	}

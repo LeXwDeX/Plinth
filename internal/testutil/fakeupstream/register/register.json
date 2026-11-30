@@ -3267,6 +3267,26 @@
       "why_not_real": "这些价格只在运行记录与报告里，最小样本没有保留对应的轮询，登记表不能按 real 计"
     },
     {
+      "id": "meshy-openapi-v1/native-quote-626",
+      "provider": "meshy",
+      "api": "openapi-v1",
+      "endpoints": [
+        "POST /image-to-3d",
+        "GET /image-to-3d/{id}"
+      ],
+      "category": "pricing",
+      "status": "constructed",
+      "behavior": "Catalog 自 #626 起为 meshy/meshy-7.1/image-to-3d 与 meshy/meshy-t2.5/image-to-3d 声明 native_pricing（meshy.credit）：7.1 基础 20、纹理 +10、开纹理时 8K +5、Ultra 几何（geometry_resolution 不为 standard）+5，同意上限 20；t2.5 基础 5、纹理 +10、开纹理时 8K +5，同意上限 15。附加项都要隐藏参数 authorize_extra_credits 同意；fake 的 consumed_credits 与这份报价同表（core.Credits）。",
+      "basis": [
+        {
+          "source": "https://docs.meshy.ai/en/api/pricing",
+          "section": "Pricing：Text to 3D preview 20、refine 2K/4K 10、8K 15，Ultra 几何 +5（只 latest）；Image to 3D latest 无纹理 20、2K/4K 30、8K 35，t2.5 无纹理 5、2K/4K 15、8K 20，2026-11-30 复核（#626）"
+        }
+      ],
+      "checked_at": "2026-11-30",
+      "why_not_real": "真实扣费只覆盖 7.1 的 4K 几何配 2K 贴图（35，pricing-observed）与 t2.5 的 2K 贴图（15，pricing-568）；8K 贴图、无纹理、standard 几何的组合没有真实扣费样本"
+    },
+    {
       "id": "meshy-openapi-v1/asset-file-names",
       "provider": "meshy",
       "api": "openapi-v1",
@@ -3695,6 +3715,26 @@
           "catalog_revision": "unknown"
         }
       ]
+    },
+    {
+      "id": "meshy-openapi-v2/native-quote-626",
+      "provider": "meshy",
+      "api": "openapi-v2",
+      "endpoints": [
+        "POST /text-to-3d",
+        "GET /text-to-3d/{id}"
+      ],
+      "category": "pricing",
+      "status": "constructed",
+      "behavior": "Catalog 自 #626 起为 meshy/meshy-7.1/text-to-3d 声明 native_pricing（meshy.credit）：一个公开任务含 preview 与 refine，基础 30（preview 20 + refine 10），refine 8K +5、Ultra 几何（geometry_resolution 不为 standard）+5，同意上限 10，附加项要隐藏参数 authorize_extra_credits 同意；fake 两阶段的 consumed_credits 与这份报价同表。",
+      "basis": [
+        {
+          "source": "https://docs.meshy.ai/en/api/pricing",
+          "section": "Pricing：Text to 3D preview 20、refine 2K/4K 10、8K 15，Ultra 几何 +5（只 latest）；Image to 3D latest 无纹理 20、2K/4K 30、8K 35，t2.5 无纹理 5、2K/4K 15、8K 20，2026-11-30 复核（#626）"
+        }
+      ],
+      "checked_at": "2026-11-30",
+      "why_not_real": "真实扣费只覆盖 4K 几何 preview 25 与 refine 2K 10、8K 15（pricing-observed）；standard 几何与 2K Ultra 几何没有真实扣费样本"
     },
     {
       "id": "meshy-openapi-v2/delete-running-409",

@@ -101,7 +101,7 @@ func TestTaskExecutionRequiresSeparateHumanDecisionAndExactPreparedReplay(t *tes
 	t.Parallel()
 	handler, cookie, sessionID := grantTestBrowser(t)
 	prepare := grantTestRequest(t, handler, cookie, http.MethodPost, "/api/v1/tasks/prepare",
-		`{"session_id":"`+sessionID+`","capability":"text-to-3d","offering_id":"meshy/meshy-7.1/text-to-3d","input":{"prompt":"a carved oak chair"}}`, "")
+		`{"session_id":"`+sessionID+`","capability":"text-to-3d","offering_id":"meshy/meshy-7.1/text-to-3d","input":{"prompt":"a carved oak chair","authorize_extra_credits":true}}`, "")
 	if prepare.Code != http.StatusCreated {
 		t.Fatalf("prepare status=%d body=%s", prepare.Code, prepare.Body.String())
 	}
@@ -161,7 +161,7 @@ func TestTaskExecutionGrantRejectsBareAndCredentialOnlyRequests(t *testing.T) {
 	t.Parallel()
 	handler, cookie, sessionID := grantTestBrowser(t)
 	bare := grantTestRequest(t, handler, cookie, http.MethodPost, "/api/v1/tasks",
-		`{"session_id":"`+sessionID+`","capability":"text-to-3d","offering_id":"meshy/meshy-7.1/text-to-3d","input":{"prompt":"chair"}}`, "")
+		`{"session_id":"`+sessionID+`","capability":"text-to-3d","offering_id":"meshy/meshy-7.1/text-to-3d","input":{"prompt":"chair","authorize_extra_credits":true}}`, "")
 	if bare.Code != http.StatusForbidden || !strings.Contains(bare.Body.String(), "execution_grant_required") {
 		t.Fatalf("bare submit status=%d body=%s", bare.Code, bare.Body.String())
 	}
@@ -171,7 +171,7 @@ func TestTaskExecutionGrantRejectsBareAndCredentialOnlyRequests(t *testing.T) {
 		t.Fatalf("legacy submit status=%d body=%s", legacy.Code, legacy.Body.String())
 	}
 	noSession := grantTestRequest(t, handler, cookie, http.MethodPost, "/api/v1/tasks/prepare",
-		`{"capability":"text-to-3d","offering_id":"meshy/meshy-7.1/text-to-3d","input":{"prompt":"chair"}}`, "")
+		`{"capability":"text-to-3d","offering_id":"meshy/meshy-7.1/text-to-3d","input":{"prompt":"chair","authorize_extra_credits":true}}`, "")
 	if noSession.Code != http.StatusBadRequest {
 		t.Fatalf("missing session status=%d body=%s", noSession.Code, noSession.Body.String())
 	}
@@ -208,7 +208,7 @@ func TestAgentConsentProjectsAndDecidesDurableExecutionGrant(t *testing.T) {
 	repository := value.(*fixtureExecutionState).repository
 	prepared, err := module.PrepareInput(context.Background(), generation.PrepareInputCommand{
 		OwnerID: "owner-a", SessionID: sessionID, Capability: generation.TextTo3D,
-		OfferingID: "meshy/meshy-7.1/text-to-3d", Input: json.RawMessage(`{"prompt":"an oak chair"}`),
+		OfferingID: "meshy/meshy-7.1/text-to-3d", Input: json.RawMessage(`{"prompt":"an oak chair","authorize_extra_credits":true}`),
 	})
 	if err != nil {
 		t.Fatal(err)

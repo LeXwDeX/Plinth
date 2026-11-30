@@ -409,7 +409,8 @@ func TestTextTo3DRefineRefusedTwiceSucceedsThroughTheKernel504(t *testing.T) {
 	}
 	prepared, err := module.PrepareInput(ctx, generation.PrepareInputCommand{
 		OwnerID: "owner", SessionID: "session", Capability: generation.TextTo3D,
-		OfferingID: "meshy/meshy-7.1/text-to-3d", Input: json.RawMessage(`{"prompt":"a small robot"}`),
+		// #626: the default quote carries Ultra and 8K extras the human grant consents to.
+		OfferingID: "meshy/meshy-7.1/text-to-3d", Input: json.RawMessage(`{"prompt":"a small robot","authorize_extra_credits":true}`),
 	})
 	if err != nil {
 		t.Fatal(err)

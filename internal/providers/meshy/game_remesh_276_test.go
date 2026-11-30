@@ -98,7 +98,7 @@ func gamePurposeInput(t *testing.T, taskCatalog *catalog.Catalog, purpose, platf
 		if err != nil {
 			t.Fatal(err)
 		}
-		_, normalized, err := taskCatalog.Normalize(offering.Capability, offering.ID, raw)
+		_, normalized, err := taskCatalog.Normalize(offering.Capability, offering.ID, consented(t, offering, raw))
 		if err != nil {
 			t.Fatalf("%s on %q: %v", purpose, platform, err)
 		}

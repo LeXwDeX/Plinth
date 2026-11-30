@@ -71,7 +71,13 @@ func TestAcceptanceStandaloneBindsInputAndKeepsOneStartAcrossRestart(t *testing.
 	} {
 		t.Run(string(entry.capability), func(t *testing.T) {
 			r := newAcceptanceTestRig(t)
-			prepared, err := r.module.PrepareInput(r.ctx, generation.PrepareInputCommand{OwnerID: "owner", SessionID: "session", Capability: entry.capability, OfferingID: entry.offering, Input: json.RawMessage(`{"prompt":"standalone qualification"}`)})
+			// #626: the person's grant consents to the Meshy 7.1 extras.
+			offering, _ := r.module.Offering(entry.offering)
+			input, err := offering.WithExtraConsent(json.RawMessage(`{"prompt":"standalone qualification"}`))
+			if err != nil {
+				t.Fatal(err)
+			}
+			prepared, err := r.module.PrepareInput(r.ctx, generation.PrepareInputCommand{OwnerID: "owner", SessionID: "session", Capability: entry.capability, OfferingID: entry.offering, Input: input})
 			if err != nil {
 				t.Fatal(err)
 			}
@@ -93,7 +99,7 @@ func TestAcceptanceStandaloneBindsInputAndKeepsOneStartAcrossRestart(t *testing.
 				t.Fatal(err)
 			}
 			s := standaloneScenario(t, prepared, key)
-			duplicate, err := r.module.PrepareInput(r.ctx, generation.PrepareInputCommand{OwnerID: "owner", SessionID: "session", Capability: entry.capability, OfferingID: entry.offering, Input: json.RawMessage(`{"prompt":"standalone qualification"}`)})
+			duplicate, err := r.module.PrepareInput(r.ctx, generation.PrepareInputCommand{OwnerID: "owner", SessionID: "session", Capability: entry.capability, OfferingID: entry.offering, Input: input})
 			if err != nil || duplicate.ID == prepared.ID || duplicate.InputHash != prepared.InputHash {
 				t.Fatal("same-content preparation must have a distinct identity", err)
 			}

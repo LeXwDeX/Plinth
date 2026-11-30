@@ -194,7 +194,7 @@ func TestProcessingPlanMiddleSubmissionRecoveryPersists(t *testing.T) {
 				return generation.Task{}
 			}
 			// Seed only the source through the real kernel and mock materializer.
-			sourceInput, err := gateway.PrepareInput(ctx, generation.PrepareInputCommand{OwnerID: "owner-a", SessionID: "session-a", Capability: generation.TextTo3D, OfferingID: "meshy/meshy-7.1/text-to-3d", Input: json.RawMessage(`{"prompt":"synthetic recovery source"}`)})
+			sourceInput, err := gateway.PrepareInput(ctx, generation.PrepareInputCommand{OwnerID: "owner-a", SessionID: "session-a", Capability: generation.TextTo3D, OfferingID: "meshy/meshy-7.1/text-to-3d", Input: json.RawMessage(`{"prompt":"synthetic recovery source","authorize_extra_credits":true}`)})
 			if err != nil {
 				t.Fatal(err)
 			}

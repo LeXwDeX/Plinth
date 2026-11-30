@@ -98,6 +98,14 @@ type directPurposeView struct {
 func directPurposePrepare(t *testing.T, handler http.Handler, cookie *http.Cookie, session, capability, offering string,
 	input map[string]any, members map[string]any) (*directPurposeView, int, string) {
 	t.Helper()
+	// A direct caller states the consent to the Meshy 7.1 extras itself (#626).
+	if _, named := input["authorize_extra_credits"]; !named && strings.HasPrefix(offering, "meshy/meshy-7.1/") {
+		consented := map[string]any{"authorize_extra_credits": true}
+		for name, value := range input {
+			consented[name] = value
+		}
+		input = consented
+	}
 	body := map[string]any{"session_id": session, "capability": capability, "offering_id": offering, "input": input}
 	for name, value := range members {
 		body[name] = value
@@ -214,7 +222,7 @@ func TestDirectPrepareWithoutAPurposeIsUnchanged(t *testing.T) {
 	directPurposeSetBrief(t, handler, cookie, withStyle, `{"style":"写实"}`)
 	baseline, err := module.PrepareInput(context.Background(), generation.PrepareInputCommand{
 		OwnerID: "owner-a", SessionID: withoutBrief, Capability: generation.TextTo3D,
-		OfferingID: directPurposeMeshy, Input: json.RawMessage(`{"prompt":"a knight"}`),
+		OfferingID: directPurposeMeshy, Input: json.RawMessage(`{"prompt":"a knight","authorize_extra_credits":true}`),
 	})
 	if err != nil {
 		t.Fatal(err)

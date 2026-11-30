@@ -4,6 +4,7 @@ import (
 	"context"
 	"crypto/sha256"
 	"encoding/hex"
+	"encoding/json"
 	"fmt"
 	"sync"
 	"sync/atomic"
@@ -95,6 +96,7 @@ func (state *submitFixtureState) submitApproved(t *testing.T, ctx context.Contex
 		command.SessionID = "generation-test-session:" + string(command.OwnerID)
 	}
 	state.ensureSession(t, ctx, repository, clock, string(command.OwnerID), command.SessionID)
+	command.Input = meshy626Consent(t, module, command.Capability, command.OfferingID, command.Input)
 	key := command.IdempotencyKey
 	if key == "" {
 		key = state.nextTestKey(t)
@@ -220,4 +222,44 @@ func (state *submitFixtureState) nextTestKey(t *testing.T) string {
 	defer state.keyMu.Unlock()
 	state.keySeq++
 	return fmt.Sprintf("generation-test:%s:%d", t.Name(), fixtureKeySequence.Add(1))
+}
+
+// meshy626Offerings are the Meshy Offerings whose default native quote carries
+// consented extras since #626 (Ultra geometry, 8K, texture).
+var meshy626Offerings = map[generation.OfferingID]bool{
+	"meshy/meshy-7.1/text-to-3d":   true,
+	"meshy/meshy-7.1/image-to-3d":  true,
+	"meshy/meshy-t2.5/image-to-3d": true,
+}
+
+// meshy626Consent adds the extra-credit consent the approving human gives on
+// the card to an input for one of those Offerings (named, or the capability
+// default), unless the input names the flag itself. Other Offerings keep their
+// input as written, so the consent refusal tests still see a missing consent.
+func meshy626Consent(t *testing.T, module *generation.Module, capability generation.Capability, id generation.OfferingID, input json.RawMessage) json.RawMessage {
+	t.Helper()
+	if id == "" {
+		resolved, err := module.DefaultOfferingID(capability)
+		if err != nil {
+			return input
+		}
+		id = resolved
+	}
+	offering, ok := module.Offering(id)
+	if !ok || !meshy626Offerings[id] || offering.ExtraConsentParameter() == "" {
+		return input
+	}
+	values := map[string]json.RawMessage{}
+	if json.Unmarshal(input, &values) != nil {
+		return input
+	}
+	if _, named := values[offering.ExtraConsentParameter()]; named {
+		return input
+	}
+	values[offering.ExtraConsentParameter()] = json.RawMessage(`true`)
+	encoded, err := json.Marshal(values)
+	if err != nil {
+		t.Fatal(err)
+	}
+	return encoded
 }

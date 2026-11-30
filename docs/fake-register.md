@@ -20,14 +20,14 @@
 |---|---|---|---|---|---|
 | `tripo/v3` | 27 | 28 | 2 | 57 | 2026-11-25 |
 | `openai/v1` | 5 | 15 | 0 | 20 | 2026-11-25 |
-| `meshy/openapi-v1` | 25 | 25 | 0 | 50 | 2026-11-25 |
-| `meshy/openapi-v2` | 7 | 5 | 0 | 12 | 2026-11-24 |
+| `meshy/openapi-v1` | 25 | 26 | 0 | 51 | 2026-11-25 |
+| `meshy/openapi-v2` | 7 | 6 | 0 | 13 | 2026-11-24 |
 | `hyper3d/api-v2` | 9 | 13 | 0 | 22 | 2026-11-24 |
 | `openai/images-v1` | 4 | 8 | 1 | 13 | 2026-11-25 |
 | `gemini/images-v1` | 2 | 4 | 2 | 8 | 2026-10-29 |
 | `jimeng/api-v3` | 2 | 5 | 0 | 7 | 2026-10-29 |
 | `matting/api-v1` | 3 | 6 | 0 | 9 | 2026-11-23 |
-| 合计 | 84 | 109 | 5 | 198 | 2026-11-25 |
+| 合计 | 84 | 111 | 5 | 200 | 2026-11-25 |
 
 「最近一次真实调用」取该版本 `real` 条目所引样本中最新的 `captured_at_utc`；未入库的真实观测不计入。
 
@@ -1062,6 +1062,14 @@
 - 核对日期：2026-11-24
 - 没有真实样本的原因：这些价格只在运行记录与报告里，最小样本没有保留对应的轮询，登记表不能按 real 计
 
+#### `meshy-openapi-v1/native-quote-626` · pricing · constructed
+
+- 端点：`POST /image-to-3d`、`GET /image-to-3d/{id}`
+- 行为：Catalog 自 #626 起为 meshy/meshy-7.1/image-to-3d 与 meshy/meshy-t2.5/image-to-3d 声明 native_pricing（meshy.credit）：7.1 基础 20、纹理 +10、开纹理时 8K +5、Ultra 几何（geometry_resolution 不为 standard）+5，同意上限 20；t2.5 基础 5、纹理 +10、开纹理时 8K +5，同意上限 15。附加项都要隐藏参数 authorize_extra_credits 同意；fake 的 consumed_credits 与这份报价同表（core.Credits）。
+- 依据：https://docs.meshy.ai/en/api/pricing（Pricing：Text to 3D preview 20、refine 2K/4K 10、8K 15，Ultra 几何 +5（只 latest）；Image to 3D latest 无纹理 20、2K/4K 30、8K 35，t2.5 无纹理 5、2K/4K 15、8K 20，2026-11-30 复核（#626））
+- 核对日期：2026-11-30
+- 没有真实样本的原因：真实扣费只覆盖 7.1 的 4K 几何配 2K 贴图（35，pricing-observed）与 t2.5 的 2K 贴图（15，pricing-568）；8K 贴图、无纹理、standard 几何的组合没有真实扣费样本
+
 #### `meshy-openapi-v1/asset-file-names` · artifact-shape · constructed
 
 - 端点：`GET /assets/{task_id}/{name}`
@@ -1201,6 +1209,14 @@
 - 端点：`POST /text-to-3d`、`GET /text-to-3d/{id}`
 - 行为：2026-11-24 的真实价格：t2.5 preview（15000 面）5、其 2k PBR refine 10；价格在创建应答与每次轮询里都有。
 - 样本：`internal/testutil/fakeupstream/meshy/openapi-v2/testdata/meshy-openapi-v2-real-round-2026-11-24.candidate.json`（2026-11-24，captured，app_revision `unknown`，catalog_revision `unknown`）
+
+#### `meshy-openapi-v2/native-quote-626` · pricing · constructed
+
+- 端点：`POST /text-to-3d`、`GET /text-to-3d/{id}`
+- 行为：Catalog 自 #626 起为 meshy/meshy-7.1/text-to-3d 声明 native_pricing（meshy.credit）：一个公开任务含 preview 与 refine，基础 30（preview 20 + refine 10），refine 8K +5、Ultra 几何（geometry_resolution 不为 standard）+5，同意上限 10，附加项要隐藏参数 authorize_extra_credits 同意；fake 两阶段的 consumed_credits 与这份报价同表。
+- 依据：https://docs.meshy.ai/en/api/pricing（Pricing：Text to 3D preview 20、refine 2K/4K 10、8K 15，Ultra 几何 +5（只 latest）；Image to 3D latest 无纹理 20、2K/4K 30、8K 35，t2.5 无纹理 5、2K/4K 15、8K 20，2026-11-30 复核（#626））
+- 核对日期：2026-11-30
+- 没有真实样本的原因：真实扣费只覆盖 4K 几何 preview 25 与 refine 2K 10、8K 15（pricing-observed）；standard 几何与 2K Ultra 几何没有真实扣费样本
 
 #### `meshy-openapi-v2/delete-running-409` · error-code-and-text · constructed
 

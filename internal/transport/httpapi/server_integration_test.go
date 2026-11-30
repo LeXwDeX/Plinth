@@ -881,6 +881,7 @@ func submitHarnessTask(t *testing.T, module *generation.Module, ctx context.Cont
 		}
 		command.SessionID = state.sessions[command.OwnerID]
 	}
+	command.Input = meshy626Consent(t, module, command)
 	owned, err := state.repository.OwnsSession(ctx, string(command.OwnerID), command.SessionID)
 	if err != nil {
 		return generation.Accepted{}, err
