@@ -750,14 +750,23 @@ class DocsFastPath(unittest.TestCase):
         self.assertEqual((code, calls['tests']), (0, [['go', 'test', '-count=1', './internal/x']]))
         self.assertEqual(self.results_of(deleted)['docs_fast_path']['tests'], {'docs/read.md': ['internal/x/x_test.go']})
 
-    def test_a_failing_related_test_fails_with_a_failure_status(self):
+    def test_a_failing_related_test_falls_back_to_the_full_gates_and_writes_no_status(self):
+        # The test ran on this machine, not in the clean container: its failure cannot tell the commit from the
+        # machine (the specgit CLI, the pnpm store), so no failure is posted; the full gates decide.
         docs = self.commit({'docs/read.md': 'read changed\n'})
         code, calls, full = self.main(docs, test_codes={'./internal/x': 1})
+        self.assertEqual((code, full, calls['gh']), (2, True, []))
+        self.assertEqual(calls['tests'], [['go', 'test', '-count=1', './internal/x']])  # it did run here first
+        self.assertFalse(self.out.exists())  # no fast-path result either
+        self.assert_checkout_removed()
+
+    def test_a_failing_deterministic_check_still_fails_even_when_a_related_test_also_fails(self):
+        docs = self.commit({'docs/read.md': 'read changed\n'})
+        code, calls, full = self.main(docs, snapshot_code=1, test_codes={'./internal/x': 1})
         self.assertEqual((code, full), (1, False))
         fields = self.status_fields(calls['gh'][0])
         self.assertEqual((fields['context'], fields['state']), ('host-ci/gates', 'failure'))
-        self.assertTrue(fields['description'].startswith(run.DOCS_FAST_PATH_TESTS_LABEL + ': 2/3 checks passed'))
-        self.assertIn('check test ./internal/x: fail', fields['description'])
+        self.assertIn('check public snapshot: fail', fields['description'])
         self.assertEqual(self.results()['verdict'], 'fail')
         self.assert_checkout_removed()
 

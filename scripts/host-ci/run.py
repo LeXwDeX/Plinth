@@ -24,7 +24,7 @@ container: on a temporary detached checkout of that commit here it runs the publ
 --check` over that range and the test files that name a changed doc (markdown_read_by_tests), and writes the
 same `host-ci/gates` status, described as docs fast path without the full gates (exit 0 pass, 1 fail).
 No merge-base, an empty or unreadable change set, any other file, or a related test that cannot be run here
-(scan failure or empty scan, missing toolchain, no known runner, failed install) falls back to the full gates;
+(scan failure or empty scan, missing toolchain, no known runner, failed install, or a related test that fails here) falls back to the full gates;
 --no-docs-fast-path forces them.
 
 The gate logic is not in this tool: it is `scripts/verify-local.py` plus the image built
@@ -361,6 +361,17 @@ def run_docs_fast_path(repo, sha, tree, base, paths, args):
         for runner, target in targets:
             checks.append(docs_check(f'test {target}', docs_test_command(runner, target), checkout,
                                      timeout=DOCS_TEST_TIMEOUT_SECONDS, env={'PYTHONDONTWRITEBYTECODE': '1'}))
+        # The two checks above are deterministic, so their failure is the verdict. A related test that fails here is not:
+        # it ran on this machine's toolchain and tools, not in the clean container, and some tests depend on both (the
+        # specgit CLI, the pnpm store), so it may fail for the machine and not for the commit. It writes no status; the
+        # full gates, which run in the container, decide.
+        failed_tests = [check for check in checks if check['name'].startswith('test ') and check['result'] != 'pass']
+        if failed_tests and all(check['result'] == 'pass' for check in checks if not check['name'].startswith('test ')):
+            for check in failed_tests:
+                print(f"[host-ci] {check['name']} failed here (exit {check['exit_code']}); output:\n{check['output']}", file=sys.stderr)
+            print('[host-ci] docs fast path: a related test failed on this machine, which cannot tell the commit from the '
+                  'machine; running the full gates (clean container) to decide', flush=True)
+            return None
         reasons = [f"check {check['name']}: fail" for check in checks if check['result'] != 'pass']
         result = {'mode': 'docs', 'sha': sha, 'tree': tree, 'verdict': 'fail' if reasons else 'pass', 'reasons': reasons,
                   'docs_fast_path': {'base': base, 'base_ref': DOCS_BASE_REF, 'files': paths, 'tests': related,
