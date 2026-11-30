@@ -2,7 +2,8 @@
 """Release gate check (#707, #718): the part of docs/release-gate.md that a script can decide.
 
   release-gate.py --base <tag|sha> --head <sha> [--phase promote|tag] [--smoke-report PATH]
-                  [--prod-key-report PATH] [--real-2d-report PATH] [--matrix PATH] [--rules PATH] [--json]
+                  [--prod-key-report PATH] [--real-2d-report PATH] [--real-calls-report PATH]
+                  [--matrix PATH] [--rules PATH] [--json]
 
 Reads the local git history (git log / git diff / git show); the only other read is the commit
 status "host-ci/gates" of the revisions that unit rows cite as "CI" evidence (gh api, or the JSON
@@ -29,6 +30,12 @@ Issues their commits name, the fake / Provider / Catalog areas touched), then ch
      covered_by_substitute_model | not_covered, original_model, chat_model, reason, probe_report}.
      not_covered fails in both phases ("真实 2D 回归本次未覆盖：<原因>，须补测"); a substitute model must
      differ from the original. Without the option there was no second round and nothing is checked.
+  5. real calls (#779): --real-calls-report names a JSON file with {"real_calls": [{api, issue, declared_allowed,
+     count, register_entry}]}, one item per real upstream call of this release. Each must be declared allowed in its
+     Issue, made once (count 1, no api twice), and fed back: the register entry (register.json at head) is "real",
+     has a sample file committed at head with a captured_at date, and gained that sample since base. Anything else
+     fails in both phases; only the Issue number, the item index and fixed words are echoed. Without the option
+     the release counts as having no real call and the gate Agent is told to confirm that.
 Warnings, which never fail the gate (#738): a changed Issue without the stage-1 comments whose first line
 is 「Issue 调研」 / 「需求分析」 (gh api, or the JSON file named by RELEASE_GATE_COMMENTS_FILE: an object
 mapping an Issue number to its comment bodies).
@@ -93,6 +100,9 @@ KEY_REPORTS = (("dev-test", "plinth.smoke-report", "--smoke-report"),
                ("prod", "plinth.provider-keys-report", "--prod-key-report"))
 # #738: the real 2D round's coverage, from the report given with --real-2d-report.
 REAL_2D_COVERAGES = ("covered", "covered_by_substitute_model", "not_covered")
+# #779: the register the real calls are fed back into, and the date format of a sample's captured_at.
+REAL_CALLS_REGISTER = "internal/testutil/fakeupstream/register/register.json"
+CAPTURED_AT = re.compile(r"\d{4}-\d{2}-\d{2}")
 # #738: the first lines of the two stage-1 comments (docs/deployment.md 阶段 1); a missing one only warns.
 ISSUE_RECORDS = (("research", "Issue 调研"), ("analysis", "需求分析"))
 COMMENTS_FILE_VARIABLE = "RELEASE_GATE_COMMENTS_FILE"
@@ -100,6 +110,8 @@ AGENT_CHECKS = (
     "候选 revision 在 dev-test 的机器冒烟报告 L0/L1/L1_agent 三层 pass（0 skip、0 soft-fail）",
     "#2 里有该候选 revision 的 dev-test 验收证据评论（L0/L1/L1_agent/related），链接真实指向该 revision",
     "晋级前（dev-test 回归）与晋级后（prod 回归，打 tag 前复核）的回归证据链接存在且对应候选 revision",
+    "真实调用（#779）：本次涉及的 Issue 若有真实调用，其「真实调用」小节已声明允许且台账交给了 --real-calls-report；"
+    "没有台账时确认本次确实没有真实调用",
 )
 
 
@@ -866,10 +878,102 @@ def real_2d(given):
     return check
 
 
+def register_entries(text):
+    """id -> entry of a register.json text; None when the text is missing or not a register."""
+    try:
+        data = json.loads(text) if text else None
+    except ValueError:
+        return None
+    entries = data.get("entries") if isinstance(data, dict) else None
+    if not isinstance(entries, list):
+        return None
+    return {entry["id"]: entry for entry in entries if isinstance(entry, dict) and isinstance(entry.get("id"), str)}
+
+
+def sample_dates(entry):
+    """file -> captured_at (or None) of the samples of a register entry."""
+    samples = entry.get("samples") if isinstance(entry, dict) else None
+    return {item["file"]: item.get("captured_at") for item in samples or []
+            if isinstance(item, dict) and isinstance(item.get("file"), str)}
+
+
+def positive_int(value):
+    return isinstance(value, int) and not isinstance(value, bool) and value > 0
+
+
+def real_calls(given, head_text, base_text, exists):
+    """#779: the ledger of this release's real upstream calls. given is (source, text or None) of
+    --real-calls-report, or None when no ledger was given (no real call this release). Per call: declared
+    allowed in its Issue, one call (count 1, no api listed twice), and fed back into the register: the entry at
+    head is "real", has samples, and gained at least one sample file since base, every new one committed at
+    head and dated. head_text/base_text are register.json at head and at base; exists(path) says whether a
+    file is committed at head. Only the Issue number, the item index and fixed words are echoed."""
+    if given is None:
+        return {"given": False, "source": None, "calls": 0, "problems": []}
+    source, text = given
+    source = Path(source).name if source else None
+    check = {"given": True, "source": source, "calls": 0, "problems": []}
+    problems = check["problems"]
+    if text is None:
+        problems.append(f"真实调用台账 {source} 不存在")
+        return check
+    try:
+        report = json.loads(text)
+    except ValueError:
+        problems.append(f"真实调用台账 {source} 不是 JSON")
+        return check
+    calls = report.get("real_calls") if isinstance(report, dict) else None
+    if not isinstance(calls, list):
+        problems.append(f"真实调用台账 {source} 没有 real_calls 数组")
+        return check
+    check["calls"] = len(calls)
+    head, base = register_entries(head_text), register_entries(base_text)
+    seen = set()
+    for number, call in enumerate(calls, 1):
+        valid = (isinstance(call, dict) and isinstance(call.get("api"), str) and call["api"]
+                 and positive_int(call.get("issue")) and isinstance(call.get("declared_allowed"), bool)
+                 and positive_int(call.get("count")) and isinstance(call.get("register_entry"), str)
+                 and call["register_entry"])
+        label = f"第 {number} 项（#{call['issue']}）" if valid else f"第 {number} 项"
+        if not valid:
+            problems.append(f"{label}字段缺失或非法")
+            continue
+        if call["declared_allowed"] is not True:
+            problems.append(f"{label}Issue「真实调用」小节未声明允许")
+        if call["count"] > 1:
+            problems.append(f"{label}同一 API 真实调用超过 1 次")
+        if call["api"] in seen:
+            problems.append(f"{label}同一 API 在台账里出现多次")
+        seen.add(call["api"])
+        if head is None:
+            problems.append(f"{label}登记表读不到")
+            continue
+        entry = head.get(call["register_entry"])
+        if entry is None:
+            problems.append(f"{label}登记表条目不存在")
+            continue
+        if entry.get("status") != "real":
+            problems.append(f"{label}登记表条目不是 real")
+            continue
+        now = sample_dates(entry)
+        if not now:
+            problems.append(f"{label}登记表条目没有样本")
+            continue
+        before = sample_dates((base or {}).get(call["register_entry"]) or {})
+        new = [path for path in now if path not in before]
+        if not new:
+            problems.append(f"{label}相对 base 没有新增样本")
+        if any(not exists(path) for path in new):
+            problems.append(f"{label}样本文件未入库")
+        if any(not isinstance(now[path], str) or not CAPTURED_AT.fullmatch(now[path]) for path in new):
+            problems.append(f"{label}缺真实调用日期")
+    return check
+
+
 def decide(changes, matrix_text, rules_text, matrix_source=MATRIX_PATH, phase="tag", revisions=None, ci=None,
-           key_reports=None, real_2d_report=None, records=None):
+           key_reports=None, real_2d_report=None, records=None, real_calls_report=None, register=None):
     """The whole scripted gate: evaluate (① ②) plus the provider key check (#743), the real 2D coverage
-    (#738, real_2d_report: see real_2d) and the stage-1 record warnings (#738, records: see issue_records,
+    (#738, real_2d_report: see real_2d), the real call ledger (#779, real_calls_report and register: see real_calls) and the stage-1 record warnings (#738, records: see issue_records,
     or None when not read). Warnings never change the status."""
     result = evaluate(changes, matrix_text, rules_text, matrix_source, phase, revisions, ci)
     keys = provider_keys(phase, changes["head"], key_reports or {}, revisions)
@@ -877,6 +981,9 @@ def decide(changes, matrix_text, rules_text, matrix_source=MATRIX_PATH, phase="t
     result["reasons"].extend("密钥一致性：" + problem for problem in keys["problems"])
     result["real_2d"] = real_2d(real_2d_report)
     result["reasons"].extend("真实 2D：" + problem for problem in result["real_2d"]["problems"])
+    head_register, base_register, exists = register or (None, None, lambda path: False)
+    result["real_calls"] = real_calls(real_calls_report, head_register, base_register, exists)
+    result["reasons"].extend("真实调用：" + problem for problem in result["real_calls"]["problems"])
     warnings = []
     for number, record in sorted((records or {}).items()):
         if record["error"]:
@@ -936,6 +1043,13 @@ def render(result):
             lines.append(f"真实 2D（#738）：{check['source']} coverage={check['coverage'] or '空'}"
                          f" {'FAIL' if check['problems'] else 'PASS'}")
             lines.extend(f"  - {problem}" for problem in check["problems"])
+    check = result.get("real_calls")
+    if check is not None:
+        if not check["given"]:
+            lines.append("真实调用（#779）：未提供台账，按「本次无真实调用」处理（门禁 Agent 对照 Issue「真实调用」小节核对）")
+        else:
+            lines.append(f"真实调用（#779）：{check['source']} {check['calls']} 项 {'FAIL' if check['problems'] else 'PASS'}")
+            lines.extend(f"  - {problem}" for problem in check["problems"])
     if result.get("warnings"):
         lines.append("警告（不拦截）：")
         lines.extend(f"  - {warning}" for warning in result["warnings"])
@@ -962,6 +1076,8 @@ def main(argv=None):
                                                     "release-env.py report prod --revision <head> --kind provider-keys)")
     parser.add_argument("--real-2d-report", help="a JSON file with the real_2d field of the second (real 2D) round "
                                                    "(#738); not_covered fails in both phases")
+    parser.add_argument("--real-calls-report", help="a JSON file with the real_calls ledger of this release (#779); "
+                                                      "any call not declared allowed, repeated or not fed back fails")
     parser.add_argument("--repo", default=".", help="the git repository (default: current directory)")
     parser.add_argument("--json", action="store_true", help="print the result as JSON")
     args = parser.parse_args(argv)
@@ -1008,11 +1124,18 @@ def main(argv=None):
     if args.real_2d_report:
         path = Path(args.real_2d_report)
         real_2d_report = (str(path), path.read_text(encoding="utf-8") if path.is_file() else None)
+    real_calls_report = None
+    if args.real_calls_report:
+        path = Path(args.real_calls_report)
+        real_calls_report = (str(path), path.read_text(encoding="utf-8") if path.is_file() else None)
+    register = (read_at(args.repo, changes["head"], REAL_CALLS_REGISTER),
+                read_at(args.repo, changes["base_revision"], REAL_CALLS_REGISTER),
+                lambda path: run_git(args.repo, "cat-file", "-e", f"{changes['head']}:{path}")[0] == 0)
     numbers = [n for n, point in change_points(changes)[0].items() if point["kind"] == "issue"]
     comments = gh_comments(args.repo) if not os.environ.get(COMMENTS_FILE_VARIABLE) and shutil.which("gh") else None
     records = issue_records(numbers, os.environ, comments)
     result = decide(changes, matrix_text, rules_text, source, args.phase, revisions, ci, key_reports,
-                    real_2d_report, records)
+                    real_2d_report, records, real_calls_report, register)
     print(json.dumps(result, ensure_ascii=False, indent=2) if args.json else render(result))
     return 0 if result["status"] == "pass" else 1
 

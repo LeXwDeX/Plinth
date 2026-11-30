@@ -4,7 +4,7 @@
 
 门禁由两部分组成：
 
-- `scripts/release-gate.py`：读本地 git 做确定性检查（下面的 ①、①b、②、⑤ 与 ⑥），另给出不拦截的警告（⑦），输出 `PASS`/`FAIL` 与原因，退出码 0/1，用法错误 2。git 之外它只读两样东西：单元行以 `CI` 为证据时，该行 revision 的提交状态 `host-ci/gates`（只读 `gh api`，见 ①）；调用方给出的机器报告文件（`--smoke-report`、`--prod-key-report`，见 ⑤；`--real-2d-report`，见 ⑥）；以及本次修改点 Issue 的评论首行（只读 `gh api`，见 ⑦）。它自己不登录任何主机。
+- `scripts/release-gate.py`：读本地 git 做确定性检查（下面的 ①、①b、②、⑤ 与 ⑥），另给出不拦截的警告（⑦），输出 `PASS`/`FAIL` 与原因，退出码 0/1，用法错误 2。git 之外它只读两样东西：单元行以 `CI` 为证据时，该行 revision 的提交状态 `host-ci/gates`（只读 `gh api`，见 ①）；调用方给出的机器报告文件（`--smoke-report`、`--prod-key-report`，见 ⑤；`--real-2d-report`，见 ⑦；`--real-calls-report`，见 ⑨）；以及本次修改点 Issue 的评论首行（只读 `gh api`，见 ⑦）。它自己不登录任何主机。
 - 门禁 Agent（全局子 agent，不随仓库提供）：先读本文件，再跑脚本，然后用只读的 `gh` 核对脚本判断不了的证据（③），给出逐项结论；通过时输出回执 JSON。
 
 任一项不通过，整次门禁就是 `FAIL`，没有「基本通过」。
@@ -29,7 +29,7 @@ python3 scripts/release-gate.py --base <上一个 tag> --head <候选完整 SHA>
   --prod-key-report prod-keys.json --json
 ```
 
-`--json` 输出里的 `phase` 记录本次是哪个阶段；去掉 `--json` 得到可读文本。进过第二轮真实 2D 时，两个阶段都再加 `--real-2d-report <文件>`（⑥）。
+`--json` 输出里的 `phase` 记录本次是哪个阶段；去掉 `--json` 得到可读文本。进过第二轮真实 2D 时，两个阶段都再加 `--real-2d-report <文件>`（⑦）；本次发布涉及真实上游调用时，两个阶段都再加 `--real-calls-report <文件>`（⑨）。
 
 脚本默认读取候选 revision 里的 `docs/regression-matrix.md` 与本文件（`git show <head>:<path>`），所以表和规则都必须已经提交进候选 revision。`--matrix`、`--rules` 只用于对照草稿，不能作为门禁结论的依据。
 
@@ -151,6 +151,24 @@ python3 scripts/release-gate.py --base <上一个 tag> --head <候选完整 SHA>
 
 Codex 审核状态（#738 第 2 项）暂不进脚本：标记格式已查清（PR 评论里的 `<!-- codex-review-state:v1 {...} -->`，`code_review` 下有 `status`、`commit_sha`、`has_unresolved_findings`），是否硬拦截待维护者决定，现由合并时人工核对（`docs/deployment.md`「Codex 审核」）。
 
+## ⑨ 真实调用台账（#779，脚本判断）
+
+`AGENTS.md`「上游接口与 Fake」规定：fake 不全时以 Issue 为单位声明是否允许走真实，一个 API 只走一次，调用后立即回灌 fake 并把登记表条目更新为 `real`。本项把这些要求变成发布前的硬检查。本次发布涉及的 Issue 只要有真实调用，主会话把台账写成一个 JSON 文件，以 `--real-calls-report` 交给门禁，两个阶段规则相同：
+
+```json
+{"real_calls": [{"api": "<Provider/端点/Offering 或模型/参数形态的稳定键>", "issue": 779, "declared_allowed": true, "count": 1, "register_entry": "<登记表条目 ID>"}]}
+```
+
+`declared_allowed` 来自该 Issue「真实调用」小节的声明（没写视为不允许，即 `false`），`count` 是本发布周期内这个 API 的真实调用次数。脚本读候选 revision 与 base 里的 `internal/testutil/fakeupstream/register/register.json`，任一项不满足即 `FAIL`（原因前缀「真实调用：」）：
+
+1. 文件不存在、不是 JSON、没有 `real_calls` 数组，或某项缺字段、字段非法（`issue`、`count` 为正整数，`declared_allowed` 为布尔，`api`、`register_entry` 为非空字符串）。
+2. `declared_allowed` 不为 `true`。
+3. `count` 大于 1，或同一 `api` 在台账里出现两次以上。
+4. `register_entry` 在候选的登记表里不存在、状态不是 `real`、没有样本。
+5. 该条目相对 base 没有新增样本文件（本次真实调用没有回灌入库）；新增的样本文件在候选 revision 里没有（未入库），或缺 `captured_at` 真实调用日期（`YYYY-MM-DD`）。
+
+回显只留文件名、Issue 号、项序号与固定词，不回显 `api`、条目 ID、样本路径、地址或原始载荷。`--json` 输出另有 `real_calls`（`given`、`source`、`calls`、`problems`）。不给 `--real-calls-report` 表示本次没有真实调用，脚本不核对，文本输出写明「未提供台账，按「本次无真实调用」处理」；门禁 Agent 对照本次涉及 Issue 的「真实调用」小节与 #2 里的真实调用记录判断是否真的没有：有真实调用却不给台账属于证据缺失，判 `FAIL`。Issue 正文「真实调用」小节本身由门禁 Agent 读取核对，脚本只核对台账里的 `declared_allowed`。
+
 ## 回执
 
 门禁通过时，门禁 Agent 输出一个回执 JSON 块，由人或主会话贴到 #2 的评论里；门禁 Agent 自己不发评论：
@@ -192,3 +210,4 @@ Codex 审核状态（#738 第 2 项）暂不进脚本：标记格式已查清（
 | 2026-11-30 | ③新增第 6 项：门禁 Agent 核对 code-review 已执行且发现已处理（被审范围覆盖最终 diff、每条发现有处理结果、被审范围之后无运行产物变化、命中 advisor 条件的另有复审记录）；纯文档、脚本、CI、fake 程序文件的修改点不要求 | 此前门禁不核对 code-review，是否执行只靠主会话自觉 | 新增规则（收紧），无需放宽同意；维护者 2026-11-30 在对话中要求加 Agent 核对项 |
 | 2026-11-30 | ③第 6 项收紧为：缺 code-review 记录一律 `FAIL`、要求执行后再调用；新增 ⑥ 最终 CI 确认：Agent 询问候选上的 CI 是否为版本发布前的最终 CI，用户答「是」且无矛盾证据才放行，否则 `FAIL`、要求开发完毕后再调用 | 维护者要求没有 code-review 就要求执行、不放过；放行前确认 CI 是最终 CI，避免对未开发完的候选放行 | 新增规则（收紧），无需放宽同意；维护者 2026-11-30 在对话中提出 |
 | 2026-11-30 | 新增 ⑦ 真实 2D 覆盖硬检查：`--real-2d-report` 的 `real_2d.coverage` 为 `not_covered` 判失败（两个阶段相同），替代模型须与原模型不同；新增 ⑧ 调研与分析记录警告（缺首行「Issue 调研」「需求分析」的评论只警告，不拦截） | 真实 2D 未覆盖是测试缺口，须补测，不能计为通过或 skip（#738、#731） | 新增规则（收紧），无需放宽同意 |
+| 2026-12-01 | 新增 ⑨ 真实调用台账硬检查：`--real-calls-report` 逐项核对真实调用已在 Issue 声明允许、每个 API 只调用一次、登记表条目为 `real` 且相对 base 新增了已入库、带日期的样本，任一项不满足判失败（两个阶段相同）；不给台账按「本次无真实调用」处理并交门禁 Agent 核对 | 维护者要求「一个 API 只走一次、回灌可核对」是硬门禁（#777、#778，#779） |

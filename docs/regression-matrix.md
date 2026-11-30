@@ -190,6 +190,7 @@
 | R-751 | 3D 整体重做或换模型另出一版：不出批准卡时 Agent 先报告自检发现并问一次，提示词由 Schema 提供 | #751 | unit | `go test ./internal/catalog -run TestShippedPromptAsksBeforeAnUnapproved3DRedo_751` | 单测通过 | MANUAL | 9578d51f 2026-11-30 | E13 | 真实模型 10 次采样验收未做，留在 #751；本行只证提示词在位 |
 | R-762 | 升级演练脚本三处缺陷：副本库属主给容器用户、不再挂空 web 目录、完整性检查用候选镜像里应用自己的 SQLite 引擎 | #762、#733 | unit | `go test ./cmd/art-ai-storage`；`python3 -m unittest scripts.tests.test_upgrade_drill` | 单测通过 | OK | 9578d51f 2026-11-30 | E13 | 真机升级演练（#733）未做；本行只覆盖脚本逻辑 |
 | R-780 | 发布门禁新增 code-review 核对与最终 CI 确认，AGENTS/dev_test/deployment 的 CI 条文对齐全局规程 | #780 | unit | `python3 -m unittest scripts.tests.test_release_gate`；`bash scripts/check-public-tree.sh` | 门禁单测通过，公开树 clean | OK | 9578d51f 2026-11-30 | E13 | 文档措辞与门禁条文的一致性由发布门禁 ③ 人工核对 |
+| R-779 | 发布门禁 ⑨ 真实调用台账：`--real-calls-report` 里每个真实调用须已声明允许、只调用一次、登记表条目为 `real` 且相对 base 新增已入库并带日期的样本，否则两个阶段都判失败；不给台账按「本次无真实调用」处理；回显只留文件名、Issue 号与序号 | #779 | unit | `python3 -m unittest scripts.tests.test_release_gate` | 门禁单测通过（RealCallTests 8 项） | OK | — | — | 离线单测；Issue「真实调用」小节由门禁 Agent 读取核对，脚本只核对台账的 `declared_allowed`；晋级与 tag 阶段还没有用真实台账跑过 |
 
 ### prod 发布后回归
 

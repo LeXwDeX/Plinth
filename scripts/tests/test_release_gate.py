@@ -926,5 +926,130 @@ class GitCollectionTests(unittest.TestCase):
             self.assertEqual(gate.inspect_revisions(repo, later, [code[:8]])[code[:8]]["runtime"], ["src/a.ts"])
 
 
+REGISTER_ID = "tripo-v3/rig"
+SAMPLE = "internal/testutil/fakeupstream/tripo/v3/testdata/rig-779.json"
+OLD_SAMPLE = "internal/testutil/fakeupstream/tripo/v3/testdata/rig-old.json"
+
+
+def register_text(entries):
+    return json.dumps({"version": 1, "entries": entries})
+
+
+def register_entry(status="real", samples=(), entry_id=REGISTER_ID):
+    return {"id": entry_id, "provider": "tripo", "api": "v3", "status": status, "samples": list(samples)}
+
+
+def sample(path=SAMPLE, captured_at="2026-12-01"):
+    entry = {"file": path, "provenance": "captured"}
+    if captured_at is not None:
+        entry["captured_at"] = captured_at
+    return entry
+
+
+def real_call(**fields):
+    call = {"api": "tripo/v3/rig/params-a", "issue": 779, "declared_allowed": True, "count": 1,
+            "register_entry": REGISTER_ID}
+    call.update(fields)
+    return call
+
+
+class RealCallTests(unittest.TestCase):
+    """#779: every real call is declared allowed, made once, and fed back into the register as a new sample."""
+
+    def decide(self, calls=None, head=None, base=None, files=(SAMPLE, OLD_SAMPLE), name="real-calls.json", phase="tag"):
+        report = None
+        if calls is not False:
+            report = (name, calls if isinstance(calls, str) or calls is None else json.dumps({"real_calls": calls}))
+        head = register_text([register_entry(samples=[sample(OLD_SAMPLE, "2026-11-16"), sample()])]) if head is None else head
+        base = register_text([register_entry(samples=[sample(OLD_SAMPLE, "2026-11-16")])]) if base is None else base
+        keys = {"dev-test": ("smoke.json", json.dumps(key_report("dev-test", HEAD))),
+                "prod": ("prod.json", json.dumps(key_report("prod", HEAD)))}
+        return gate.decide(v196_changes([gate.MATRIX_PATH]), matrix(passing_rows()), rules(), phase=phase,
+                           key_reports=keys, real_calls_report=report, register=(head, base, lambda path: path in files))
+
+    def test_every_condition_met_passes_in_both_phases(self):
+        for phase in gate.PHASES:
+            with self.subTest(phase=phase):
+                result = self.decide([real_call()], phase=phase)
+                self.assertEqual(result["status"], "pass", result["reasons"])
+                self.assertEqual(result["real_calls"]["problems"], [])
+                self.assertEqual(result["real_calls"]["calls"], 1)
+                self.assertIn("真实调用（#779）：real-calls.json 1 项 PASS", gate.render(result))
+
+    def test_without_the_option_nothing_is_checked_and_the_agent_is_told(self):
+        result = self.decide(False)
+        self.assertEqual(result["status"], "pass", result["reasons"])
+        self.assertFalse(result["real_calls"]["given"])
+        self.assertIn("未提供台账，按「本次无真实调用」处理", gate.render(result))
+
+    def test_each_broken_condition_fails_with_its_own_reason(self):
+        cases = {
+            "未声明允许": dict(calls=[real_call(declared_allowed=False)]),
+            "超过 1 次": dict(calls=[real_call(count=2)]),
+            "在台账里出现多次": dict(calls=[real_call(), real_call(register_entry="tripo-v3/other")]),
+            "登记表条目不存在": dict(calls=[real_call(register_entry="tripo-v3/missing")]),
+            "登记表条目不是 real": dict(calls=[real_call()], head=register_text([register_entry("constructed", [sample()])])),
+            "没有样本": dict(calls=[real_call()], head=register_text([register_entry("real", [])])),
+            "样本文件未入库": dict(calls=[real_call()], files=(OLD_SAMPLE,)),
+            "缺真实调用日期": dict(calls=[real_call()], head=register_text([register_entry(samples=[sample(OLD_SAMPLE, "2026-11-16"), sample(captured_at=None)])])),
+            "没有新增样本": dict(calls=[real_call()], base=register_text([register_entry(samples=[sample(OLD_SAMPLE, "2026-11-16"), sample()])])),
+            "登记表读不到": dict(calls=[real_call()], head=""),
+        }
+        for expected, kwargs in cases.items():
+            for phase in gate.PHASES:
+                with self.subTest(case=expected, phase=phase):
+                    result = self.decide(phase=phase, **kwargs)
+                    self.assertEqual(result["status"], "fail")
+                    self.assertIn(expected, "\n".join(result["reasons"]))
+                    self.assertTrue(all(reason.startswith("真实调用：") for reason in result["reasons"]), result["reasons"])
+
+    def test_a_base_register_without_the_entry_makes_every_sample_new(self):
+        result = self.decide([real_call()], base=register_text([]))
+        self.assertEqual(result["status"], "pass", result["reasons"])
+
+    def test_a_broken_report_fails(self):
+        cases = {
+            "不存在": None,
+            "不是 JSON": "{not json",
+            "没有 real_calls 数组": {"real_calls": "x"},
+        }
+        for expected, report in cases.items():
+            with self.subTest(case=expected):
+                given = report if report is None or isinstance(report, str) else json.dumps(report)
+                result = gate.decide(v196_changes([gate.MATRIX_PATH]), matrix(passing_rows()), rules(), phase="promote",
+                                     real_calls_report=("real-calls.json", given),
+                                     register=(register_text([]), register_text([]), lambda path: True))
+                self.assertEqual(result["status"], "fail")
+                self.assertIn(expected, "\n".join(result["reasons"]))
+
+    def test_missing_or_illegal_fields_fail(self):
+        for field, value in (("api", ""), ("api", 3), ("issue", "779"), ("issue", 0), ("issue", True),
+                             ("declared_allowed", "yes"), ("count", "1"), ("count", 0), ("count", True),
+                             ("register_entry", "")):
+            with self.subTest(field=field, value=value):
+                result = self.decide([real_call(**{field: value})])
+                self.assertEqual(result["status"], "fail")
+                self.assertIn("字段缺失或非法", "\n".join(result["reasons"]))
+        call = real_call()
+        del call["register_entry"]
+        self.assertIn("字段缺失或非法", "\n".join(self.decide([call])["reasons"]))
+
+    def test_an_empty_list_passes_as_no_real_call(self):
+        result = self.decide([])
+        self.assertEqual(result["status"], "pass", result["reasons"])
+        self.assertEqual(result["real_calls"]["calls"], 0)
+
+    def test_only_the_issue_number_the_index_and_fixed_words_are_echoed(self):
+        host = "gw-internal.corp-fixture.invalid"
+        result = self.decide([real_call(api=f"https://{host}/v1/secret-model", declared_allowed=False,
+                                         register_entry=f"{host}/entry")], name=f"/opt/private-fixture/{host}/calls.json")
+        text = gate.render(result) + json.dumps(result, ensure_ascii=False)
+        self.assertEqual(result["status"], "fail")
+        self.assertNotIn(host, text)
+        self.assertNotIn("private-fixture", text)
+        self.assertNotIn("secret-model", text)
+        self.assertIn("第 1 项（#779）", text)
+
+
 if __name__ == "__main__":
     unittest.main()
