@@ -334,6 +334,15 @@ class RevisionValidityTests(unittest.TestCase):
                  "internal/x/README.md", "go.mod"]
         self.assertEqual(gate.runtime_files(files), ["go.mod", "internal/x/README.md", "src/a.ts"])
 
+    def test_the_fake_upstream_program_is_not_a_runtime_artifact(self):
+        # Maintainer, 2026-11-30: the fake is a separate program, unrelated to the product itself.
+        fake = ["internal/testutil/fakeupstream/jimeng/fake.go", "internal/testutil/fakeupstream/register/register.json",
+                "Dockerfile.fake-upstream", "docker-compose.go-fake-upstream.yml"]
+        self.assertEqual(gate.runtime_files(fake), [])
+        # Everything else under internal/testutil, the mixed-form compose file and the product Dockerfile stay runtime.
+        other = ["internal/testutil/other/x.go", "docker-compose.go-mixed-upstream.yml", "Dockerfile.go-runtime"]
+        self.assertEqual(gate.runtime_files(other + fake), sorted(other))
+
 
 class UnitCITests(unittest.TestCase):
     """#718: a unit row may cite CI; the host-ci/gates status of its revision must then be success."""

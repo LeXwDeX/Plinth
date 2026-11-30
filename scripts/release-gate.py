@@ -51,6 +51,9 @@ FAKE_AREAS = (("fake", "internal/testutil/fakeupstream/"), ("providers", "intern
               ("catalog", "internal/catalog/default_catalog.json"))
 # Only an Issue whose files all sit here (docs, scripts, CI, agent rules) may be exempted.
 NON_RUNTIME_PREFIXES = ("docs/", "scripts/", ".github/", ".claude/")
+# The fake upstream is a separate program, not the product (maintainer, 2026-11-30): changing it does not change what
+# runs in prod, so it is not a runtime artifact for the exemption rule and for row staleness.
+FAKE_PROGRAM_PREFIXES = ("internal/testutil/fakeupstream/", "Dockerfile.fake-upstream", "docker-compose.go-fake-upstream.yml")
 MAIN_SECTION = "主表"
 MAIN_KEY_COLUMNS = ("ID", "来源 Issue", "状态", "最后验证")
 MATRIX_STATES = ("OK", "MANUAL", "GAP", "OBSOLETE")
@@ -405,7 +408,8 @@ def changed_areas(files):
 def runtime_files(files):
     """The runtime files among files: the rule of the exemption list and of row staleness (#718)."""
     return sorted(path for path in files
-                  if not path.startswith(NON_RUNTIME_PREFIXES) and not (path.endswith(".md") and "/" not in path))
+                  if not path.startswith(NON_RUNTIME_PREFIXES + FAKE_PROGRAM_PREFIXES)
+                  and not (path.endswith(".md") and "/" not in path))
 
 
 def revision_refs(matrix, head):

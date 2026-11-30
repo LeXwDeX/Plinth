@@ -207,11 +207,13 @@ class RegressionMatrixTests(unittest.TestCase):
         self.assertIn(f"no section '### {COVERAGE_HEADING}'", coverage_problems("## 3. 主表\n", states))
 
     def test_the_defect_section_is_checked(self):
-        # #725 fixed the four defects first recorded here; an empty table is valid.
+        # The table may be empty (#725 fixed the four defects first recorded here) or hold the current known
+        # defects (v1.9.7 records #746, #750-#753): every row names an Issue, and none is a main table row.
         block = section(self.text, "5.", "6.")
         self.assertIn(f"## {DEFECT_HEADING}", self.text)
-        self.assertEqual(table_rows(block), [])
-        self.assertIn("当前没有登记的已知缺陷", block)
+        for header, row in table_rows(block):
+            self.assertEqual(header, DEFECT_COLUMNS)
+            self.assertRegex(row[1], r"^#\d+")
         self.assertEqual(defect_problems(self.text, set()), [])
         good = (f"## {DEFECT_HEADING}\n\n| 缺陷 | Issue | 记录日期 | 备注 |\n|---|---|---|---|\n"
                 "| R-9a 甲缺陷 | #9 | 2026-11-28 | 来源 #8 |\n| 乙缺陷 | #10、#11 | 2026-11-29 | 待产品决定 |\n"

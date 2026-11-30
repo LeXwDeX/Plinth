@@ -51,7 +51,7 @@ python3 scripts/release-gate.py --base <上一个 tag> --head <候选完整 SHA>
 2. 回归表本身在范围内被修改：`git diff --name-only base..head` 含 `docs/regression-matrix.md`。
 3. 每个修改点在主表里至少有一行 `来源 Issue` 含它（`OBSOLETE` 行不算），并且**含它的每一个非 `OBSOLETE` 行**都满足：
    - `状态` 为 `OK` 或 `MANUAL`（`GAP` 不通过）；
-   - `最后验证` 形如 `<revision 前 8 位> <YYYY-MM-DD>`，且这个 revision 对候选**仍然有效**：等于候选 revision 前 8 位；或者能被 git 解析为唯一的提交、是候选的祖先（`git merge-base --is-ancestor`），且 `git diff --name-only <该 revision>..<候选>` 里没有运行产物。运行产物的口径与「豁免清单」相同：不在 `docs/`、`scripts/`、`.github/`、`.claude/` 下、也不是根目录 `*.md` 的文件（脚本里是同一个函数）。解析不了（不存在、前缀不唯一）、不是祖先、此后改了运行产物，都按无效处理并在原因里写明；
+   - `最后验证` 形如 `<revision 前 8 位> <YYYY-MM-DD>`，且这个 revision 对候选**仍然有效**：等于候选 revision 前 8 位；或者能被 git 解析为唯一的提交、是候选的祖先（`git merge-base --is-ancestor`），且 `git diff --name-only <该 revision>..<候选>` 里没有运行产物。运行产物的口径与「豁免清单」相同：不在 `docs/`、`scripts/`、`.github/`、`.claude/` 下、不是根目录 `*.md` 的文件，也不是 fake 上游程序的文件（`internal/testutil/fakeupstream/`、`Dockerfile.fake-upstream`、`docker-compose.go-fake-upstream.yml`；fake 是另一个程序，与产品本身无关，见变更记录 2026-11-30）（脚本里是同一个函数）。解析不了（不存在、前缀不唯一）、不是祖先、此后改了运行产物，都按无效处理并在原因里写明；
    - `证据` 非空（不是空白或 `—`）。`验证层` 为 `unit` 的行可以写 `CI`：这时脚本还要求该行 revision 最新的提交状态 `host-ci/gates` 为 `success`（`gh api repos/<owner>/<repo>/commits/<完整 SHA>/statuses`，owner/repo 取自 `origin`；同一 revision 只查一次）。读不到状态（`gh` 不可用、认证或网络失败）、没有该状态或状态不是 `success`，该行不通过。离线或测试时用环境变量 `RELEASE_GATE_STATUS_FILE` 指向一个 JSON 对象代替 `gh`：键是完整 SHA 或至少 8 位的前缀，值是 `host-ci/gates` 的状态（如 `{"fc2bf5f5": "success"}`），没列出的 revision 视为没有状态。其他层的 `CI` 只是一段普通证据文字，不触发这项核对；
    - `--phase promote` 时，`验证层` 以 `prod-` 开头的行（`prod-readonly`、`prod-paid`；前缀不区分大小写）不要求上面两条：它们属于晋级后回归，在 `prod` 上验证，由 `--phase tag` 那次要求。这类行仍要存在、状态仍要是 `OK` 或 `MANUAL`（`GAP` 照样不通过）。
 4. 或者该修改点在下面「豁免清单」里有一条**有效**豁免。
@@ -130,7 +130,7 @@ python3 scripts/release-gate.py --base <上一个 tag> --head <候选完整 SHA>
 
 ## 豁免清单
 
-只有改动全部落在 `docs/`、`scripts/`、`.github/`、`.claude/` 或根目录 `*.md` 的 Issue（纯文档、脚本、CI 类）可以豁免回归表行；改了运行产物的 Issue 豁免无效。每条豁免必须写 Issue（恰好一个 `#N`）、理由和**用户在聊天里明确同意的日期**；没有同意日期的豁免无效，该 Issue 仍要求回归表行。豁免对整个 Issue 生效；Issue 之后又改了运行产物，豁免自动失效，应删除该行。
+只有改动全部落在 `docs/`、`scripts/`、`.github/`、`.claude/`、根目录 `*.md` 或 fake 上游程序文件（见上）的 Issue（纯文档、脚本、CI、fake 类）可以豁免回归表行；改了运行产物的 Issue 豁免无效。每条豁免必须写 Issue（恰好一个 `#N`）、理由和**用户在聊天里明确同意的日期**；没有同意日期的豁免无效，该 Issue 仍要求回归表行。豁免对整个 Issue 生效；Issue 之后又改了运行产物，豁免自动失效，应删除该行。
 
 | Issue | 类别 | 理由 | 用户同意日期 |
 |---|---|---|---|
@@ -153,3 +153,4 @@ python3 scripts/release-gate.py --base <上一个 tag> --head <候选完整 SHA>
 | 2026-11-28 | 新增①b 发布覆盖清单：回归表「2.1 发布覆盖清单（门禁硬检查）」固定 `2D（fake）`、`3D（fake）`、`真实补漏` 三个覆盖面，每个至少一行；清单里的行不论本次改了哪些 Issue 都按①第 3 条核对（`--phase promote` 推迟 `prod-` 行）；门禁 Agent 另核对「真实补漏」的证据来自真实形态 | 维护者在对话中要求「正式发布前让上线门禁过一遍，2D、3D fake、真实补漏都测到位」（#738） | 只收紧，无需放宽同意 |
 | 2026-11-29 | 新增 ⑤ 密钥一致性硬检查：`--phase promote` 要求 `dev-test` 冒烟报告 `provider_keys` 为 pass，`--phase tag` 另要求 `prod` 预准备的 provider-keys 报告为 pass；缺文件、缺字段、skip、fail 都判失败；脚本新增 `--smoke-report`、`--prod-key-report` | `dev-test` 真实 2D 回归里 `GEMINI_API_KEY` 与聊天密钥不同、网关 401，事先没有检查（#743） | 新增规则（收紧），无需放宽同意；维护者 2026-11-29 在对话中决定密钥一致并计入上线门禁 |
 | 2026-11-29 | ⑤收紧：探测改为对照探测（假密钥 401/403 且被检密钥 400/422 才通过，新增 `probe-inconclusive`）；冒烟报告须有 `checks.L0/L1/L1_agent` 结构；tag 阶段 prod 报告须是激活后（`phase: activate`，或 `--build-on-host` 的 `release`）的检查；旧报告缺字段单独报出；`source` 只回显文件名、报告字符串过白名单。同时按维护者代理决定：未设密钥的连接记 `not_enabled`、不算失败但列出供审阅 | 独立审阅（#743）指出「401 之外一律通过」会把网关异常记成通过；dev-test 只读对照探测确认网关先认证后校验请求体 | 除 `not_enabled` 外都是收紧；`not_enabled` 是维护者代理决定的取舍（不对所有使用者硬性要求配置出图连接），已列在门禁输出里 |
+| 2026-11-30 | 运行产物的口径把 fake 上游程序的文件排除在外：`internal/testutil/fakeupstream/`、`Dockerfile.fake-upstream`、`docker-compose.go-fake-upstream.yml` 不再算运行产物（豁免清单与「最后验证对候选仍然有效」共用同一个函数）；只改这些文件的回灌不使既有回归证据失效 | v1.9.7 门禁发现两处 fake 与真实的差异（Jimeng 上游端点关闭的错误形态、fake 对不同请求返回相同字节）要回灌，回灌会改 fake 文件而让已有的回归行失效 | **放宽运行产物的口径**，维护者 2026-11-30 在对话中明确说「Fake回灌不跑CI，Fake属于另外一个程序，与产品本身无关」；其余检查（fake 差异表、豁免要同意日期、`Issue:` trailer、状态合法性、「最后验证」格式、证据非空）不变 |
