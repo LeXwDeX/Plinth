@@ -87,6 +87,7 @@ func seedFailedTasks(t *testing.T, databasePath string) {
 	for id, session := range map[string]string{
 		"failed-retryable": retrySessionID, "failed-final": retrySessionID,
 		"failed-ambiguous": retrySessionID, "failed-balance": retrySessionID, "failed-foreign": "foreign-session",
+		"failed-vendor": retrySessionID,
 	} {
 		if _, err := database.Exec(`UPDATE generation_tasks SET session_id = ? WHERE id = ?`, session, id); err != nil {
 			t.Fatal(err)
@@ -118,6 +119,10 @@ func importFailedTasks(t *testing.T, repository *sqlite.Repository) {
 		build("failed-ambiguous", "owner-a", sessionID, generation.Failure{Class: generation.FailureUpstreamUnavailable, Retryable: true, Ambiguous: true, SafeDetail: "x"}),
 		build("failed-balance", "owner-a", sessionID, generation.Failure{Class: generation.FailureInsufficientBalance, SafeDetail: "upstream: insufficient balance acct-123"}),
 		build("failed-foreign", "owner-b", "foreign-session", generation.Failure{Class: generation.FailureUpstreamUnavailable, Retryable: true, SafeDetail: "x"}),
+		// #758: a Tripo task that ended failed with error_code 1001; the system
+		// does not resend it (Retryable false), the person may.
+		build("failed-vendor", "owner-a", sessionID, generation.Failure{Class: generation.FailureUpstreamUnavailable, SafeDetail: "Tripo 任务状态为 failed",
+			UpstreamCode: "1001", UpstreamExcerpt: "code=1001 message=Internal processing error"}),
 	}
 	if _, err := repository.ImportGenerationTasksAndAssets(context.Background(), items, nil); err != nil {
 		t.Fatal(err)
@@ -259,5 +264,47 @@ func TestInsufficientBalanceFailureIsPublishedWithItsOwnClassAndText(t *testing.
 	retry := grantTestRequest(t, handler, cookie, http.MethodPost, retryRoute("failed-balance"), "", "")
 	if retry.Code != http.StatusConflict {
 		t.Fatalf("retry status=%d body=%s", retry.Code, retry.Body.String())
+	}
+}
+
+// #758: a vendor failure the system does not resend is published as the
+// vendor's (its own class, not invalid input), with retryable false (the
+// system's judgement) and user_retryable true (the person's one step); the
+// retry keeps the session's approval mode, so in the default mode it waits
+// for the person before any task exists. The upstream excerpt never leaks.
+func TestVendorFailureIsThePersonsToRetryThroughTheApprovalMode(t *testing.T) {
+	t.Parallel()
+	handler, cookie := retryBrowser(t)
+	response := grantTestRequest(t, handler, cookie, http.MethodGet, "/api/v1/tasks/failed-vendor", "", "")
+	if response.Code != http.StatusOK {
+		t.Fatalf("status=%d body=%s", response.Code, response.Body.String())
+	}
+	var body struct {
+		Failure struct {
+			Class         string `json:"class"`
+			Retryable     bool   `json:"retryable"`
+			UserRetryable bool   `json:"user_retryable"`
+		} `json:"failure"`
+	}
+	if err := json.Unmarshal(response.Body.Bytes(), &body); err != nil {
+		t.Fatal(err)
+	}
+	if body.Failure.Class != "upstream_unavailable" || body.Failure.Retryable || !body.Failure.UserRetryable ||
+		strings.Contains(response.Body.String(), "Internal processing error") {
+		t.Fatalf("failure = %+v body=%s", body.Failure, response.Body.String())
+	}
+	retry := grantTestRequest(t, handler, cookie, http.MethodPost, retryRoute("failed-vendor"), "", "")
+	var waiting struct {
+		Status string `json:"status"`
+		TaskID string `json:"task_id"`
+	}
+	if err := json.Unmarshal(retry.Body.Bytes(), &waiting); err != nil || retry.Code != http.StatusAccepted ||
+		waiting.Status != "awaiting_decision" || waiting.TaskID != "" {
+		t.Fatalf("retry=%d %s", retry.Code, retry.Body.String())
+	}
+	// The balance failure is not the vendor's to fail again: no one-step retry.
+	balance := grantTestRequest(t, handler, cookie, http.MethodGet, "/api/v1/tasks/failed-balance", "", "")
+	if strings.Contains(balance.Body.String(), `"user_retryable"`) {
+		t.Fatalf("balance failure offered a retry: %s", balance.Body.String())
 	}
 }

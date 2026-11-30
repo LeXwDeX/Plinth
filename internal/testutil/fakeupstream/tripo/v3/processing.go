@@ -180,6 +180,11 @@ func smartsegmentRequestError(body map[string]any) string {
 // ends an edit with it.
 const editMultiviewFailureMessage = "Failed to generate image"
 
+// textToModelFailureMessage is the error_message of the failed text_to_model
+// task of the production regression R-704e (2026-11-30, #758, error_code 1001);
+// the task-failed scenario ends a text-to-model task with it.
+const textToModelFailureMessage = "Internal processing error"
+
 // editMultiviewPromptsError checks the prompts of POST /generation/edit-multiview.
 func editMultiviewPromptsError(body map[string]any) string {
 	prompts, ok := body["prompts"].([]any)

@@ -1,10 +1,10 @@
 import { afterEach, describe, expect, it, vi } from 'vitest';
 
 import type { ProductSchema } from '@/lib/product-schema';
-import { alternativeOffering, canRetryTask, isBalanceFailure, parseRetryOutcome, requestRetry, retryRoute, RetryRefused } from '@/lib/workspace/task-retry';
+import { alternativeOffering, canRetryTask, isBalanceFailure, parseRetryOutcome, requestRetry, retryMayChargeAgain, retryRoute, RetryRefused } from '@/lib/workspace/task-retry';
 
 const schema = { runtime: { http: { routes: { task_retry: '/api/v1/tasks/{taskID}/retry' } } } } as unknown as ProductSchema;
-const failure = (patch: Partial<{ retryable: boolean; ambiguous: boolean }> = {}) =>
+const failure = (patch: Partial<{ retryable: boolean; userRetryable: boolean; ambiguous: boolean }> = {}) =>
   ({ failureClass: 'upstream_unavailable', detail: 'x', retryable: true, ambiguous: false, ...patch });
 
 afterEach(() => vi.unstubAllGlobals());
@@ -18,6 +18,18 @@ describe('canRetryTask', () => {
     // The upstream may already have taken an ambiguous job; resubmitting could charge twice.
     expect(canRetryTask({ terminal: true, failure: failure({ ambiguous: true }) })).toBe(false);
     expect(canRetryTask({ terminal: true, notFound: true, failure: failure() })).toBe(false);
+  });
+});
+
+describe('vendor failure the system does not resend (#758)', () => {
+  it('offers the person a one-step retry that says it may be charged again', () => {
+    const vendor = { terminal: true, failure: failure({ retryable: false, userRetryable: true }) };
+    expect(canRetryTask(vendor)).toBe(true);
+    expect(retryMayChargeAgain(vendor)).toBe(true);
+    // A failure the system may resend itself is retried without the note.
+    expect(retryMayChargeAgain({ terminal: true, failure: failure() })).toBe(false);
+    // Ambiguous stays refused even when marked retryable for the person.
+    expect(canRetryTask({ terminal: true, failure: failure({ retryable: false, userRetryable: true, ambiguous: true }) })).toBe(false);
   });
 });
 

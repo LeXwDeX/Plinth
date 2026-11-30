@@ -63,7 +63,8 @@ func TestChatSessionLineagePagingIsOptInAndValidatesInput(t *testing.T) {
 
 func TestLineageHTTPNativeCursorRoundTripAndCrossOwner(t *testing.T) {
 	t.Parallel()
-	// The existing retry fixture has four failed tasks and a real foreign session.
+	// The existing retry fixture has five failed tasks (#758 added the vendor
+	// failure) and a real foreign session.
 	handler, cookie := retryBrowser(t)
 	type pageWire struct {
 		Nodes []struct {
@@ -75,7 +76,7 @@ func TestLineageHTTPNativeCursorRoundTripAndCrossOwner(t *testing.T) {
 	}
 	cursor := ""
 	seen := map[string]bool{}
-	for i := 0; i < 4; i++ {
+	for i := 0; i < 5; i++ {
 		response := grantTestRequest(t, handler, cookie, http.MethodGet, lineagePath(retrySessionID)+"?limit=1&cursor="+url.QueryEscape(cursor), "", "")
 		if response.Code != http.StatusOK {
 			t.Fatalf("page: %d %s", response.Code, response.Body.String())
@@ -89,7 +90,7 @@ func TestLineageHTTPNativeCursorRoundTripAndCrossOwner(t *testing.T) {
 		}
 		seen[page.Nodes[0].ID] = true
 		cursor = page.NextCursor
-		if (i < 3) != (cursor != "") {
+		if (i < 4) != (cursor != "") {
 			t.Fatalf("cursor on page %d = %q", i, cursor)
 		}
 	}

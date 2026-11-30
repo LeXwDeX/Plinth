@@ -269,6 +269,40 @@ func TestRetryAfterADeclinedDecisionIsRefused(t *testing.T) {
 	}
 }
 
+// #758: a vendor failure the system does not resend (a Tripo task that ended
+// failed with error_code 1001: upstream_unavailable, not retryable, not
+// ambiguous) is still the person's to retry in one step, and the retry keeps
+// the session's approval mode: with approval required it waits for the person
+// and submits nothing. A failure of the input, the account or an ambiguous
+// vendor failure stays refused.
+func TestVendorFailureTheSystemDoesNotResendIsThePersonsToRetry(t *testing.T) {
+	vendor := failed("vendor", "owner-a")
+	vendor.Failure = &generation.Failure{Class: generation.FailureUpstreamUnavailable, UpstreamCode: "1001"}
+	auto := service(t, newKernel(vendor), newGrants(true), nil)
+	if result, err := auto.Retry(context.Background(), human("owner-a"), "vendor"); err != nil || result.TaskID == "" {
+		t.Fatalf("auto approval: result=%+v err=%v", result, err)
+	}
+	kernel := newKernel(vendor)
+	asked := service(t, kernel, newGrants(false), nil)
+	result, err := asked.Retry(context.Background(), human("owner-a"), "vendor")
+	if err != nil || result.Waiting == nil || result.TaskID != "" || len(kernel.submits) != 0 {
+		t.Fatalf("approval required: result=%+v err=%v submits=%d", result, err, len(kernel.submits))
+	}
+
+	input := failed("input", "owner-a")
+	input.Failure = &generation.Failure{Class: generation.FailureInvalidInput}
+	balance := failed("balance", "owner-a")
+	balance.Failure = &generation.Failure{Class: generation.FailureInsufficientBalance}
+	unknown := failed("unknown", "owner-a")
+	unknown.Failure = &generation.Failure{Class: generation.FailureUpstreamUnavailable, Ambiguous: true}
+	refused := service(t, newKernel(input, balance, unknown), newGrants(true), nil)
+	for _, id := range []string{"input", "balance", "unknown"} {
+		if _, err := refused.Retry(context.Background(), human("owner-a"), id); !errors.Is(err, ErrNotRetryable) {
+			t.Fatalf("%s: err = %v", id, err)
+		}
+	}
+}
+
 func TestRetryOnlyForTheOwnersFailedRetryableTasks(t *testing.T) {
 	running := failed("running", "owner-a")
 	running.State = generation.TaskRunning

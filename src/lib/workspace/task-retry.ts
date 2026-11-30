@@ -19,12 +19,20 @@ export function isBalanceFailure(failure: Pick<TrackedTaskFailure, 'failureClass
 }
 
 /**
- * 终态、带失败信息、失败可重试且不是"结果不明"（上游可能已接单）的任务才能重试。
+ * 终态、带失败信息、用户可重试（服务端 user_retryable，或系统可重试）且不是"结果不明"（上游可能已接单）的任务才能重试（#758）。
  * 余额不足不给"重试"：钱没补上之前重试只会再失败一次，该换一个模型。
  */
 export function canRetryTask(task: { terminal: boolean; notFound?: boolean; failure: TrackedTaskFailure | null }): boolean {
-  return task.terminal && !task.notFound && task.failure !== null && task.failure.retryable && !task.failure.ambiguous
-    && !isBalanceFailure(task.failure);
+  return task.terminal && !task.notFound && task.failure !== null && !task.failure.ambiguous
+    && (task.failure.retryable || task.failure.userRetryable === true) && !isBalanceFailure(task.failure);
+}
+
+/**
+ * 重试卡要写明"可能再次计费"：供应商出错、系统没有自动重提（retryable 为假）而用户可以一步重试的失败（#758）。
+ * 原任务是否已计费不明，重试是一个新的付费步骤。
+ */
+export function retryMayChargeAgain(task: { terminal: boolean; notFound?: boolean; failure: TrackedTaskFailure | null }): boolean {
+  return canRetryTask(task) && task.failure !== null && !task.failure.retryable;
 }
 
 interface OfferingChoice { id: string; model_id: string; model_name: string; capability: string; available: boolean; recommended?: boolean; priority?: number }
