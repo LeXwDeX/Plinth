@@ -5,7 +5,7 @@
 门禁由两部分组成：
 
 - `scripts/release-gate.py`：读本地 git 做确定性检查（下面的 ①、①b、② 与 ⑤），输出 `PASS`/`FAIL` 与原因，退出码 0/1，用法错误 2。git 之外它只读两样东西：单元行以 `CI` 为证据时，该行 revision 的提交状态 `host-ci/gates`（只读 `gh api`，见 ①）；以及调用方给出的机器报告文件（`--smoke-report`、`--prod-key-report`，见 ⑤），它自己不登录任何主机。
-- 门禁 Agent（`.claude/agents/release-gate.md`）：先读本文件，再跑脚本，然后用只读的 `gh` 核对脚本判断不了的证据（③），给出逐项结论；通过时输出回执 JSON。
+- 门禁 Agent（全局子 agent，不随仓库提供）：先读本文件，再跑脚本，然后用只读的 `gh` 核对脚本判断不了的证据（③），给出逐项结论；通过时输出回执 JSON。
 
 任一项不通过，整次门禁就是 `FAIL`，没有「基本通过」。
 
@@ -13,7 +13,7 @@
 
 | 时机 | 运行者 | 范围 |
 |---|---|---|
-| 晋级 `prod` 前：AGENTS.md 五阶段的阶段 3 收尾、进入阶段 4 之前（`dev-test` 发布、L0/L1/L1 Agent 与本次相关回归都做完之后） | 主会话调用门禁 Agent，`--phase promote` | ①①b②③⑤（①、①b 中 `prod-` 层的行、③ 中「晋级后回归」与 ⑤ 中 `prod` 报告除外） |
+| 晋级 `prod` 前：`docs/deployment.md` 五阶段的阶段 3 收尾、进入阶段 4 之前（`dev-test` 发布、L0/L1/L1 Agent 与本次相关回归都做完之后） | 主会话调用门禁 Agent，`--phase promote` | ①①b②③⑤（①、①b 中 `prod-` 层的行、③ 中「晋级后回归」与 ⑤ 中 `prod` 报告除外） |
 | 打 tag、发 GitHub Release 前：阶段 5 打 tag 之前（`prod` 人工 Review 与晋级后回归做完之后） | 主会话再次调用门禁 Agent，`--phase tag` | ①①b②③⑤ 全部 |
 
 两次都对同一个候选 revision、以上一个 tag 为 `--base` 运行，只是阶段不同（不写 `--phase` 时按 `tag`，即全部要求）：
@@ -100,7 +100,7 @@ python3 scripts/release-gate.py --base <上一个 tag> --head <候选完整 SHA>
 
 由门禁 Agent 用只读的 `gh issue view`、`gh api` 核对，脚本只列出清单：
 
-1. 候选 revision 在 `dev-test` 的机器冒烟报告 L0、L1、L1 Agent 三层都是 `pass`，`failed=0`、`skipped=0`、`soft_failed=0`、`passed>0`（口径见 `AGENTS.md`「发布后冒烟判定与晋级校验」；Agent 不登录主机，以 #2 或关联 Issue 里引用该报告的评论为准）。
+1. 候选 revision 在 `dev-test` 的机器冒烟报告 L0、L1、L1 Agent 三层都是 `pass`，`failed=0`、`skipped=0`、`soft_failed=0`、`passed>0`（口径见 `docs/deployment.md` §4「机器冒烟报告」；Agent 不登录主机，以 #2 或关联 Issue 里引用该报告的评论为准）。
 2. #2 里有该候选 revision 的 `dev-test` 验收证据评论（L0、L1、L1_agent、related），评论里的 revision 是候选完整 SHA，链接真实指向本仓库对应评论。
 3. 晋级前回归证据（`dev-test` 上本次相关回归）存在且对应候选 revision；打 tag 前的第二次运行还要求晋级后回归证据（`prod` 上的回归）存在且对应候选 revision。
 4. 回归表里每一行的 `证据` 链接能打开，且记录的是该行「最后验证」revision 上的结果，而该 revision 已由脚本判定对候选有效（①）；抽查不够：本次修改点涉及的行逐条核对。`unit` 行的 `CI` 证据由脚本核对提交状态，不需要链接。
@@ -138,7 +138,7 @@ python3 scripts/release-gate.py --base <上一个 tag> --head <候选完整 SHA>
 ## ④ 规则自我迭代协议
 
 1. 每次发布后（tag 与 GitHub Release 完成后），门禁 Agent 复盘本次放过了什么、漏掉了什么：有没有发布后才发现的回归、fake 差异、证据缺口，规则或脚本有没有误判。
-2. 复盘结论落成对本文件与 `.claude/agents/release-gate.md`（需要时连同 `scripts/release-gate.py`）的修改建议，**只通过 PR 提交，门禁 Agent 不自行合并**。
+2. 复盘结论落成对本文件（需要时连同 `scripts/release-gate.py`）的修改建议，**只通过 PR 提交，门禁 Agent 不自行合并**。
 3. 规则**只能收紧或补充**。放宽任何检查（删掉一项、降低标准、扩大豁免范围）必须由用户在聊天里明确同意，并写入下面的变更记录：日期、内容、同意依据。
 4. 每条规则变更都在下表追加一行；回执里的 `rules_version` 等于本表的行数。
 

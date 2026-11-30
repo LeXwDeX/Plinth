@@ -40,9 +40,20 @@
 
 ## 3. Agent 工作流
 
+### 授权与运维边界
+
+以下授权与边界原写在 `AGENTS.md`，现以本节为准（范围限 Plinth 栈）。
+
+- **dev-test 常设授权**：`dev-test` 的发布、重启、回滚及有界镜像清理，Agent 可直接执行，无需逐次请示，范围限 Plinth 的 `dev-test` 栈；真实模型验收与测试期付费同意见「付费验收」。
+- **dev-test 凭据**：Agent 可直接读取 `dev-test` Plinth 栈现有 `.env`、部署所用运行环境文件及其中的 Provider/API Key，用于本项目开发、调试、发布和真实模型验收；先按部署文档定位该栈实际配置，缺本地 Key 时直接用其已有配置，不再要求用户提供或确认。凭据只在必要的运行进程和受保护的环境文件中使用，只限 Plinth 栈，不用同机其他业务凭据。
+- **运维边界**：普通发布仅调用 `scripts/cutover-go-production.sh` 的 preflight，不调用 takeover、不重跑 ETL、不用旧 `deploy.sh` 或 `--remove-orphans`。各环境的发布、回滚、镜像清理和数据目录互相隔离，各栈互不操作；发布脚本不触碰环境文件 `dev-test` 条目 `host_ci.dir` 指定的自建 CI 目录。
+- **Agent 专用账号**：`dev-test` 与 `prod` 各留一个 Agent 专用账号做浏览器与 API 验收，按真实用户流程测试，不用用户本人账号。账号名与口令由维护者指定，只存于各环境发布根下不追踪的 `production/agent-test.env`（`AGENT_TEST_USERNAME`/`AGENT_TEST_PASSWORD`，`0600`）及本机不追踪的 `deploy/local/`，不写入 Git、日志或记忆。`release-env.py release <env>` 成功后自动运行 `scripts/smoke/ensure-agent-account.sh`：`dev-test` 由运行环境 `ADMIN_USERNAME`/`ADMIN_PASSWORD` 引导的管理员经管理接口重建，`prod` 保留数据、已存在时只校验可登录；主机缺该文件只提示不失败，建号失败时发布已完成、命令返回非零并说明。`release-env.py smoke <env>` 也自动注入这两个变量。Agent 在 `dev-test` 经本地环境文件对应条目的 `base_url` 用它自行登录，不再请用户登录、提供口令或确认。
+- **数据与备份**：`dev-test` 每次发布全新数据（环境文件 `"data": "ephemeral"`，仅 `dev-test` 可设，与 `promote_from`、`backup` 互斥），不做发布备份，日志仍写主机 `logs/`。`prod` 保留数据，环境文件必须写 `"backup": {"scope": "full", "keep": 1}`：每次发布全量备份（不含镜像和日志），只在成功路径清理，留最新 1 份。`dev-test` 改写 `backup` 时可用 database 范围，它不是完整回滚：这类快照可能被使用时禁止离线 CAS/task 破坏性维护（`docs/storage-maintenance.md`），不得为回滚删除 CAS 字节。范围、保留、`.release.lock` 与清理边界按 `dev_ops.md`「发布备份范围与保留」执行。
+- **镜像保留**：构建前只查清单和容量，不删镜像；新实例健康且成功清单写入后，`dev-test` 才按 `dev_ops.md`「dev-test 主机与镜像保留」保留精确仓库 `art-ai-go-production` 最新五个不同镜像 ID，并保护运行镜像、回滚镜像、`protect_projects` 所列项目引用的镜像与跨仓库共享别名；`prod` 只留运行镜像与本次回滚镜像。只用非强制 `docker rmi <id>`，不得广域 prune 或删容器、卷、数据库备份及其他业务资源，删除失败只警告。
+
 ### 五阶段发布流程（#726）
 
-`AGENTS.md`「实施流程」是五阶段的摘要，本小节写各阶段细则，并如实列出尚未实现的部分。本节后面的「部署到开发测试环境」「部署到 `prod`」、§4 与 §5 是现行脚本的合同。阶段 4、5 的入口是 `release-env.py prepare|activate|finish|discard prod`（#733，§5「prod 预准备与确认后重启」）；它们只有离线契约测试，尚未在真实主机上跑通，第一次真机演练前须向用户出确认卡。
+本小节写五阶段各阶段细则，并如实列出尚未实现的部分；纯文档或规则修改且不影响运行产物时只走阶段 1–2。本节后面的「部署到开发测试环境」「部署到 `prod`」、§4 与 §5 是现行脚本的合同。阶段 4、5 的入口是 `release-env.py prepare|activate|finish|discard prod`（#733，§5「prod 预准备与确认后重启」）；它们只有离线契约测试，尚未在真实主机上跑通，第一次真机演练前须向用户出确认卡。
 
 - **阶段 1 需求与方案**：用户与主 agent 确认需求大致方向后，主会话自动派发 `issue-researcher`，调研完成后派发 `requirements-analyst`，两者只读。
   - 调研只取证、不判断：查重；找出相关的旧 Issue、PR 与提交；列出被新需求取代的旧决策；标出新需求与旧 Issue 要求冲突之处。
@@ -56,7 +67,7 @@
   - 第一轮 fake：发布脚本自动跑 L0、L1、L1 Agent 并写机器报告（§4），再跑 `docs/regression-matrix.md` 中本次相关的行。fake 没有遗漏就不进第二轮。
   - 第二轮真实 2D：用真实对话模型驱动 2D 流程，使用真实数据，过程与结果记录在 Issue；`dev-test` 的 2D 真实调用不限量、无需逐次同意（`AGENTS.md`「上游接口与 Fake」）。据此补全 fake：改 fake 代码，补 fake 接口 SOP 文档。SOP 只回答三件事：fake 支持哪些接口、各返回什么、覆盖哪个 Provider 的哪个 API 版本；不写笔记与历史。回灌后复跑 fake 回归。3D 的遗漏只补 fake；真实 3D、`prod` 与带 `--live-upstream` 的发布须当次同意。
   - 对话模型探测兜底：第二轮的对话模型不通时，不卡在这里。去网关读当前模型列表，按该测试路线对应的模型系列（前缀）动态匹配候选，对各候选做一次极小的对话探测，用第一个能通的继续；探测次数与总时长设宽松上限；401 是凭据问题，直接报错，不换模型。全部不通则退回 fake，并记为测试缺口「真实 2D 回归本次未覆盖」：缺口必须补测（模型恢复后重跑第二轮），补齐前不进入阶段 4，确认卡风险栏也要写明。选用的模型与原因写进报告。
-  - 收尾：对精确 `main` revision 跑一次 GitHub Runner 的完整 CI（`.github/workflows/ci.yml` 三个作业，不按 diff 缩减；自托管 runner 掉线或纯文档合并后推送未触发时，按 `dev_test.md` §2 手动触发）。随后主会话派发 `release-gate`（只读，定义见 `.claude/agents/release-gate.md`，规则见 [`release-gate.md`](release-gate.md)），回执贴到 #2；不通过不进入阶段 4。门禁对本次涉及的 Issue 缺少调研或分析记录只给警告，不拦截。
+  - 收尾：对精确 `main` revision 跑一次 GitHub Runner 的完整 CI（`.github/workflows/ci.yml` 三个作业，不按 diff 缩减；自托管 runner 掉线或纯文档合并后推送未触发时，按 `dev_test.md` §2 手动触发）。随后主会话派发 `release-gate`（只读，全局子 agent，规则见 [`release-gate.md`](release-gate.md)），回执贴到 #2；不通过不进入阶段 4。门禁对本次涉及的 Issue 缺少调研或分析记录只给警告，不拦截。
 - **阶段 4 构建与 `prod` 预准备**：运行镜像在阶段 3 的 `dev-test` 发布里构建（带计划版本名 `--release-version vX.Y.Z`），冒烟机器报告记下运行容器的本地 image ID 与层摘要；测哪个发哪个，送到 `prod` 的必须是这一份（运行镜像不含 fake，见 §5「fake 上游形态」）。`prod` 禁止开发与构建。经用户确认后用 `release-env.py prepare prod` 把镜像与源码送到 `prod` 并做预检，不停止、不重启运行中的服务。验收后尽快 prepare：`dev-test` 只保留最新 5 个镜像（不另加保护）。
 - **阶段 5 用户确认后重启更新**：先给用户一张确认卡（`release-env.py activate prod` 不带确认码时打印，退出码 2）：版本、revision、本地 image ID、前一版、风险、预计停机、回退方案。用户同意后才以 `--confirm-image <确认码>`（预准备记录全文 sha256 的前 12 位，绑定镜像、源码、配置、前一版与提示）依次执行：配置备份（最多一份）与命名清楚的临时回退副本 → 重启 → `prod` 冒烟（L0 免费；L1 会调用真实对话模型，须当次同意，可在确认卡里一并取得；按 §6 手动执行并留证；付费验收同样须当次同意）→ 验收 → 删除临时回退副本（`release-env.py finish prod`，之后只能前滚）→ `release-gate` 在打 tag 前再过一次 → tag 与 GitHub Release（§5「版本号与 tag」）。失败按 §7 回滚；回滚失败或环境阻塞如实报告，不降级验收、不跳过失败项。
 
@@ -121,7 +132,7 @@
 }
 ```
 
-门禁回执由门禁 Agent（`.claude/agents/release-gate.md`）在门禁通过时输出，由人或主会话贴到 #2 的评论里：
+门禁回执由门禁 Agent 在门禁通过时输出，由人或主会话贴到 #2 的评论里：
 
 ```json
 {"release_gate": 1, "revision": "<完整40位小写SHA>", "status": "pass", "rules_version": 1, "base": "<上一个 tag>", "changed_issues": [704, 705], "checked_at": "<UTC 日期>"}
@@ -158,7 +169,7 @@
 ```
 
 - 判定：脚本退出码 0、汇总行 `failed=0`、`skipped=0`、输出无 `SOFT-FAIL` 行且 `passed>0` 才是 `status: "pass"`；`SKIP:`、`SOFT-FAIL:`、`PAID-TASK-ALERT`、非零退出码和缺汇总行都记 `fail`。判定规则与 `scripts/release-promotion.py` 的 `check_passed` 同一份，Issue comment 与机器报告因此口径一致。
-- 落盘与失败：三层都会跑完再写报告；报告写不出去或某层不是 `pass` 时发布命令返回非零，但**发布本身不回滚**（这三层不在自动回滚范围）。按 `AGENTS.md`「发布后冒烟判定与晋级校验」记录证据、恢复已验证版本后再修。
+- 落盘与失败：三层都会跑完再写报告；报告写不出去或某层不是 `pass` 时发布命令返回非零，但**发布本身不回滚**（这三层不在自动回滚范围）。先在关联 Issue 记录证据与失败层，按部署协议恢复上一个已验证版本，再修复并重跑受影响检查与发布验收；回滚失败或环境阻塞如实报告，不降级验收、不跳过失败项。任何一层 skip 或 soft-fail 都不得记成 PASS，也不得只跑其中一两层就晋级；不接受手写结论，也不再人工复跑。
 - 回退：源环境没有该 revision 的报告时（例如 #411 之前发布的版本），晋级只核对 Issue comment，命令会打印一行提示；报告存在即核对，不存在的报告不会当成通过。
 - 真实形态（`prod` 与带 `--live-upstream` 的 `dev-test`）不自动跑 L0/L1/L1 Agent，也不写冒烟报告：L1 会调用真实对话模型，须每次取得当次同意，按 §6 手动执行。只读、不计费的密钥一致性检查照样在发布后运行，结果写成独立的 provider-keys 报告（见下文）。
 - 密钥一致性（#743，字段 `provider_keys`，`version` 仍为 1）：见下文「密钥一致性检查」。值为 `{"status": "pass"|"fail", "reason": null|"<分类>", "mode": "check"|"plan"|"align", "not_enabled": [变量名…]}`，计划或对齐时另有 `would_align`/`aligned`；该项日志 `smoke-<revision>/provider_keys.log`（只含协议行）。检查不通过时发布命令返回非零（发布本身不回滚），与三层同一口径。`smoke_checks_from_report`（晋级核对）忽略这个字段，没有它的旧报告照常读取；只有发布门禁按它判断（[`release-gate.md`](release-gate.md) ⑤，旧报告在门禁里判失败，门禁同时要求报告里有 `checks.L0/L1/L1_agent` 三层结构）。

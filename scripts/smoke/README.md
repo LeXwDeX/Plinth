@@ -10,7 +10,7 @@ python3 scripts/release-env.py release dev-test   # 同步→构建→preflight�
 ```
 
 - 凭据只在本地，远端命令通过本地 `deploy/local/environments.json` 中该环境的 `ssh` 执行。测试栈发布由 `python3 scripts/release-env.py release dev-test` 驱动 `scripts/release-go-testenv.sh`（`RELEASE_HOST`、`RELEASE_ROOT` 必填，无缺省主机/根）执行；`prod` 晋级命令与来源验收 note 格式见 `docs/deployment.md`。
-- `dev-test` 的 fake 形态发布成功后，发布入口自动依次跑本页 L0、L1、L1 Agent 三层，读各脚本自己的 `PASS=/FAIL=/SKIP=` 汇总行与 `SOFT-FAIL` 行，写机器报告 `<root>/production/reports/smoke-<revision>.json` 与每层日志（#411）。任一层不是 `pass`（含 skip、soft-fail、缺汇总行）或报告写不出去时发布命令返回非零，但发布不回滚；判定口径与失败处置见 `AGENTS.md`「发布后冒烟判定与晋级校验」。真实形态不自动跑，按上文表格手动执行并留证。
+- `dev-test` 的 fake 形态发布成功后，发布入口自动依次跑本页 L0、L1、L1 Agent 三层，读各脚本自己的 `PASS=/FAIL=/SKIP=` 汇总行与 `SOFT-FAIL` 行，写机器报告 `<root>/production/reports/smoke-<revision>.json` 与每层日志（#411）。任一层不是 `pass`（含 skip、soft-fail、缺汇总行）或报告写不出去时发布命令返回非零，但发布不回滚；判定口径与失败处置见 `docs/deployment.md` §4「机器冒烟报告」。真实形态不自动跑，按上文表格手动执行并留证。
 - 密钥一致性（#743）：`check-provider-keys.sh` 在目标主机上读 `production/runtime.env`，要求已启用的 `GEMINI_API_KEY`、`OPENAI_API_KEY` 等于聊天密钥 `LLM_API_KEY`（没设密钥、或 Gemini 没设地址的连接记 `not_enabled`，不算失败），并按产品请求路径对每个已启用的出图网关做对照探测：先用固定假密钥、再用被检密钥各发一次空请求体 `{}`，假密钥 401/403 且被检密钥 400/422 才通过（不生成、不计费；fake 形态的 `dev-test` 发布也会这样探测真实网关）。发布入口经 `ssh <host> bash -s -- --mode check|plan|align <root>` 运行它（prod 的 activate 改用主机上 `app.next`/`app` 里的那份）：`dev-test` fake 形态发布后写进冒烟报告的 `provider_keys`，其他形态发布后与 `prod` 写 `provider-keys-<revision>.json`，`prod` 在 prepare 与 activate 的确认卡之前只读运行、失败不出卡，激活成功后再查一次。只输出协议行（PASS/FAIL/PLAN/ALIGNED/RESTORED/NOT-ENABLED/WARN、变量名、原因分类 `keys-differ`、`gateway-rejected`、`missing-variable`、`probe-unreachable`、`probe-inconclusive`、HTTP 状态码），不输出密钥任何部分、地址或主机名。`--mode align` 只在本机不追踪的环境文件给该环境写了 `"provider_keys": {"align_to_chat": true}` 时由发布入口使用（仅限维护者自己的部署，其他使用者不应开启，模板缺省 `false`），细则见 `docs/deployment.md` §4「密钥一致性检查」。离线契约测试：`bash scripts/smoke/test-provider-keys.sh`（curl 由 `PROVIDER_KEYS_CURL` 换成桩，仅在 `PROVIDER_KEYS_TEST=1` 时生效）。
 - `smoke-l0-browser-boot.sh`、`smoke-l1-free.sh`、`smoke-l1-agent-mode.sh` 对非默认 `BASE` 都要求显式完整 `ADMIN_USERNAME` 与 `ADMIN_PASSWORD`，避免误读测试运行环境凭据。
 - 候选启动或健康检查（healthz/readyz）失败时，按本次备份范围恢复数据并启动发布前实际运行的镜像。标签从原容器读取。失败报告写在服务器 `production/reports/release-failures/<tag>-<stage>.txt`，并带 `backup_scope`/`backup_targets`。
@@ -42,7 +42,7 @@ python3 scripts/release-env.py release dev-test   # 同步→构建→preflight�
 
 ## 全新数据起点（#28）
 
-`dev-test` 每次发布都是全新数据（环境文件 `"data": "ephemeral"`，匿名卷，不含历史任务、会话或老账号）。因此每次冒烟与相关验收都从空库开始：只有运行环境 `ADMIN_USERNAME`/`ADMIN_PASSWORD` 引导的管理员测试账号可登录，脚本和手工验收按真实用户流程创建自己的会话与数据，不依赖历史任务（例如 L1 Agent 的“已有 3D 任务”检查在 fake 形态下先用 `seed-fake-3d-task.py` 补一个本用户 SUCCEEDED 3D 任务，不再 SKIP；真实形态不补任务，空库上这一段会 SKIP，而 `release-env.py` 把 `skipped>0` 判为 `fail`，SKIP 不算通过，见 `AGENTS.md`「发布后冒烟判定与晋级校验」；需要产物时先走真实流程，如 #25：模拟用户沟通 → Agent 先 2D 后 3D）。`prod` 不适用。
+`dev-test` 每次发布都是全新数据（环境文件 `"data": "ephemeral"`，匿名卷，不含历史任务、会话或老账号）。因此每次冒烟与相关验收都从空库开始：只有运行环境 `ADMIN_USERNAME`/`ADMIN_PASSWORD` 引导的管理员测试账号可登录，脚本和手工验收按真实用户流程创建自己的会话与数据，不依赖历史任务（例如 L1 Agent 的“已有 3D 任务”检查在 fake 形态下先用 `seed-fake-3d-task.py` 补一个本用户 SUCCEEDED 3D 任务，不再 SKIP；真实形态不补任务，空库上这一段会 SKIP，而 `release-env.py` 把 `skipped>0` 判为 `fail`，SKIP 不算通过，见 `docs/deployment.md` §4「机器冒烟报告」；需要产物时先走真实流程，如 #25：模拟用户沟通 → Agent 先 2D 后 3D）。`prod` 不适用。
 
 ## 冒烟分层
 

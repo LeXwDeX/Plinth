@@ -65,7 +65,7 @@
 
 | ID | 功能 / 行为 | 来源 Issue | 验证层 | 命令或脚本 | 期望 | 状态 | 最后验证 | 证据 | 备注 |
 |---|---|---|---|---|---|---|---|---|---|
-| S1 | L0 浏览器启动检查 | #411 | dev-test-fake | `scripts/smoke/smoke-l0-browser-boot.sh` | `PASS=16 FAIL=0 SKIP=0`，无 SOFT-FAIL | OK | e5caf788 2026-11-29 | E8 | 判定口径见 AGENTS.md「发布后冒烟判定与晋级校验」；L0 16 项 PASS、0 skip |
+| S1 | L0 浏览器启动检查 | #411 | dev-test-fake | `scripts/smoke/smoke-l0-browser-boot.sh` | `PASS=16 FAIL=0 SKIP=0`，无 SOFT-FAIL | OK | e5caf788 2026-11-29 | E8 | 判定口径见 `docs/deployment.md` §4「机器冒烟报告」；L0 16 项 PASS、0 skip |
 | S2 | L1 免费冒烟 | #411 | dev-test-fake | `scripts/smoke/smoke-l1-free.sh` | `PASS=16 FAIL=0 SKIP=0` | OK | e5caf788 2026-11-29 | E8 | L1 16 项 PASS、0 skip |
 | S3 | L1 Agent | #411 | dev-test-fake | `scripts/smoke/smoke-l1-agent-mode.sh` | `PASS=38 FAIL=0 SKIP=0` | OK | e5caf788 2026-11-29 | E8 | L1 Agent 38 项 PASS、0 skip、0 soft-fail；provider_keys pass |
 | S4 | 晋级报告四项检查 | #270 | dev-test-fake | `scripts/release-env.py`（`release prod --acceptance-note <noteID>`） | `L0`、`L1`、`L1_agent`、`related` 均 pass、`failed=0`、`skipped=0`、`soft_failed=0` | OK | f5bc5e10 2026-11-28 | E3 | `related` 68 项为人工计数 |

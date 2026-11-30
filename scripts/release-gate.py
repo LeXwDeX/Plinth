@@ -28,7 +28,7 @@ Issues their commits name, the fake / Provider / Catalog areas touched), then ch
 
 The matrix and the rules are read from the head revision unless --matrix / --rules name a file.
 The evidence checks (smoke report, #2 receipt, prod regression links) need GitHub and are left to
-the release-gate Agent (.claude/agents/release-gate.md). Exit 0 = PASS, 1 = FAIL, 2 = usage error.
+the release-gate Agent. Exit 0 = PASS, 1 = FAIL, 2 = usage error.
 
 RELEASE_GATE_STATUS_FILE: a JSON object mapping a revision (full SHA, or a prefix of at least 8
 characters) to the state of its latest host-ci/gates status ("success", "failure", ...); a
