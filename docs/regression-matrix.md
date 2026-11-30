@@ -177,6 +177,7 @@
 | R-741 | 发布备份保留不自动清理回滚未健康结束的现场：失败报告阶段为四个未恢复阶段的快照不计入 `keep`、列入 `preserved`，只能 `discard --i-have-recovered` 删除 | #741 | unit | `python3 scripts/smoke/test-release-backup-retention.py` | 全部用例 OK | OK | — | — | 离线契约测试，真机未验证；手工回滚后同一 tag 的处置路径只写进 `docs/deployment.md` |
 | R-742 | dev-test 冒烟报告 `version` 2 必带镜像身份：缺字段时发布命令非零、晋级拒绝；`version` 1 旧报告兼容读取并在确认卡告警 | #742 | unit | `python3 -m unittest scripts.tests.test_release_promotion scripts.tests.test_release_env`、`bash scripts/smoke/test-release-prepare.sh` | 单测通过，末行 `release prepare contract passed` | OK | — | — | 离线测试，真机未验证；降级比较不覆盖镜像 config（#742 第 1 点）待真机样本 |
 | R-685 | 脚本单测先做命令行工具预检：缺 sqlite3、jq、git、bash 时一条 `missing required tools` 失败点名缺哪个，不跳过其他测试 | #685、#746 | unit | `python3 -m unittest scripts.tests.test_00_required_tools` | 单测通过 | OK | — | — | runner 主机侧安装由维护者处理 |
+| R-626 | Meshy t2.5 文生 3D 与 Tripo 动画按供应商原生积分记账（`native_pricing`：`meshy.credit` 15、`tripo.credit` 10，无附加项不出额外积分同意），兼容 discovery 仍列出这两个模型 | #626 | unit | `go test ./internal/catalog -run TestMeshy329SmartTopologyOfferings`、`go test ./internal/catalog -run TestNativeTripoAvailabilityKeepsExactSourcesFullQuotesAndDelivery` | 单测通过 | OK | — | | 第一批只含无参数价差的两个 Offering；Meshy 7.1 文生/图生、t2.5 图生、Tripo 贴图/绑骨与 0 积分的两个检查服务留待后续（见 #626），批准卡形态在 dev-test 的 Grant 回归待做 |
 | R-716 | 环境名 `formal-test` 统一为 `prod`，备份与日志对齐生产约束 | #716 | unit | `python3 -m unittest scripts.tests.test_release_env`、`scripts.tests.test_release_promotion` | 环境名解析、备份范围与保留、晋级校验的单测通过 | OK | 5348f0d4 2026-11-29 | CI | v1.9.7 的 dev-test 发布与 prod 预准备走的就是这套命名 |
 
 ### prod 发布后回归
@@ -218,7 +219,7 @@
 | 缺陷 | Issue | 记录日期 | 备注 |
 |---|---|---|---|
 | Jimeng 上游端点关闭（`400 InvalidEndpoint.ClosedEndpoint`）被归为 `invalid_input`「任务输入无效」，会误导用户去检查输入；Jimeng 已在 `dev-test` 与 `prod` 关闭（`JIMENG_API_KEY` 注释），等新 API 对接 | #750 | 2026-11-30 | 低优先；Jimeng 关闭期间无用户触发 |
-| 自动方式下一句 3D 请求，Agent 会自己追加多次付费 3D（自检后重做、换模型再出）；自动是新会话与 `prod` 的默认批准方式 | #751 | 2026-11-30 | 待维护者定保护方式；v1.9.7 回归里真实 3D 因此比授权多 |
+| 自动方式下一句 3D 请求，Agent 会自己追加多次付费 3D（自检后重做、换模型再出）；自动是新会话与 `prod` 的默认批准方式 | #751 | 2026-11-30 | v1.9.7 回归里真实 3D 因此比授权多。v1.9.8 按方案 A 只改 3D 制作要领「修改优先级」文案（整体重做、换模型另出一版前，不出批准卡时先报告自检发现并 `ask_choice` 问一次；`internal/catalog/agent_prompt_751_test.go` 只校验文案在位）；模型是否遵守待真实对话模型 + fake 3D 采样 10 次验收，达标后写回主表 |
 | 三视图卡片只给带 `reference-views` 参数的模型，Meshy 7.1 多视图在卡片上置灰而 Agent 入口可用；Meshy 多图改为公开 Schema 声明（方案 B） | #752 | 2026-11-30 | v1.9.8（里程碑 `v1.9.8`） |
 | 画板兜底 S6 偶发静默用对话里的历史图而没先看画板（R-709-4，v1.9.7 九次里一次） | #753 | 2026-11-30 | v1.9.8 调查；R-709-4 按实际标 `MANUAL`，维护者 2026-11-30 接受 |
 | Actions 的 `go check` 在 main 上长期红（自托管 runner 上脚本单测失败），与主机 CI 结论不一致 | #746 | 2026-11-29 | 不是必需检查，主机 CI 通过 |

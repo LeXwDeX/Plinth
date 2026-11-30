@@ -494,6 +494,14 @@
 - 没有真实样本的原因：只有 pricing-observed 所列组合被真实扣费过；P2 价格从未观测
 - 备注：2026-11-25 复核：真实样本只有 v3.0 三角面 35（2026-11-24，#577），与文档一致；v2.0、v1.0 与 v3.0 quad 的价格只来自文档。image-to-splat 的 30 积分是 2026-11-24 真实任务报的值，价格页没有 splat 价格，文档无法确认。其余已列价格与价格页一致。
 
+#### `tripo-v3/retarget-pricing` · pricing · constructed
+
+- 端点：`POST /animations/retarget`、`GET /tasks/{task_id}`
+- 行为：retarget 的 credits_consumed 按每个动画 10 计（billing.go creditsRetargetPerAnimation）；Catalog 的 tripo/processing/animation 自 #626 起按同一价格声明 native_pricing（tripo.credit，base_amount 10，一次一个动作，无附加项）。
+- 依据：https://developers.tripo3d.ai/en/pricing（Pricing：Animation Retarget 10 / animation，2026-11-30 复核（#626））
+- 核对日期：2026-11-30
+- 没有真实样本的原因：入库的 retarget 样本（tripo-v3-animation.candidate.json）里 credits_consumed 为 0，没有可引用的真实扣费回显；2026-11-24 的真实一轮（real-round-567）没有跑 retarget
+
 #### `tripo-v3/rate-limit-concurrency` · rate-limit-concurrency · constructed
 
 - 端点：`POST /generation/text-to-model`、`POST /generation/image-to-model`、`POST /generation/multiview-to-model`、`POST /generation/image-to-splat`、`POST /generation/image-to-multiview`、`POST /generation/edit-multiview`、`POST /animations/rig-check`、`POST /animations/rig`、`POST /animations/retarget`、`POST /mesh/segment`、`POST /mesh/complete`、`POST /mesh/smartsegment`、`POST /mesh/decimate`、`POST /models/texture`、`POST /models/convert`

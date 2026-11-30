@@ -30,7 +30,7 @@ import time
 # `smoke-fake-stack.py` run, which takes about 15 minutes.
 FAKE_STACK_SCENARIOS = 'balance,meshy,images,model-convert,model-parts,p2,project,agent,agent-background,three-view,four-view,multiview-text,plan-checkpoint,concept-candidates,reroll,image-purpose,next-step,mask-selection,vision-budget,visual-anchors,preferences,mcp,asset-list,asset-list-crops,asset-list-run,asset-list-review,auto-completion,faults'
 # `--only self-check` (#246) is a separate, longer scenario with its own stack and
-# private Catalog; it is registered in dev_test.md §2 item 10 but kept out of the
+# private Catalog; it is registered in dev_test.md §2 item 11 (fake stack) but kept out of the
 # gate subset to preserve the roughly five-minute budget.
 FAKE_STACK_FAULTS = 'task-failed,artifact-expired-stuck'
 # The gates dev_test.md §2 marks local, in §2 order; the default and pre-push run.

@@ -4,6 +4,7 @@ import (
 	"encoding/json"
 	"errors"
 	"slices"
+	"strconv"
 	"testing"
 	"time"
 
@@ -105,8 +106,20 @@ func TestMeshy329SmartTopologyOfferings(t *testing.T) {
 			if !offering.Enabled || offering.Default || offering.Recommended || offering.ModelID != "meshy-t2.5" {
 				t.Fatalf("identity = enabled %v default %v recommended %v model %s", offering.Enabled, offering.Default, offering.Recommended, offering.ModelID)
 			}
-			if offering.EstimatedCredits != tc.credits {
-				t.Fatalf("estimated credits = %d, want %d", offering.EstimatedCredits, tc.credits)
+			// The text Offering, whose price has no option, is priced natively in
+			// Meshy credits since #626.
+			credits := offering.EstimatedCredits
+			if offering.NativePricing != nil {
+				quote, err := offering.DefaultNativeQuote(nil)
+				if err != nil || quote.Unit != "meshy.credit" || quote.ExtraAmount != "0" || credits != 0 {
+					t.Fatalf("native price = %+v %v", quote, err)
+				}
+				if credits, err = strconv.Atoi(quote.TotalAmount); err != nil {
+					t.Fatal(err)
+				}
+			}
+			if credits != tc.credits {
+				t.Fatalf("estimated credits = %d, want %d", credits, tc.credits)
 			}
 			polycount, ok := meshy329Parameter(offering, "target_polycount")
 			if !ok || polycount.Minimum == nil || *polycount.Minimum != 100 || polycount.Maximum == nil || *polycount.Maximum != 30000 {
