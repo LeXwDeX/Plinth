@@ -170,6 +170,7 @@
 | R-728 | AGENTS.md 瘦身，产品规约下沉到 product.md，架构文档改为按章节指针 | #728 | unit | `bash scripts/check-public-tree.sh` | 公开树检查通过 | OK | 5348f0d4 2026-11-29 | CI | 纯文档：机器只能核对公开树干净；内容评审在 PR 与 Codex 审核，没有走豁免 |
 | R-731 | 真实 2D 回归未覆盖按测试缺口处理，须补测；探测候选不再带价格判断 | #731 | unit | `bash scripts/check-public-tree.sh` | 公开树检查通过 | OK | 5348f0d4 2026-11-29 | CI | 纯文档：机器只能核对公开树干净；内容评审在 PR 与 Codex 审核，没有走豁免 |
 | R-756 | 项目级子 agent 移出仓库、AGENTS.md 只留项目介绍与开发要求，被移出的规则迁入各自真源，引用同步改写 | #756 | unit | `bash scripts/check-public-tree.sh`；`python3 -m unittest scripts.tests.test_release_gate` | 公开树检查与门禁单测通过 | OK | 5da8eece 2026-11-30 | 本机运行（#760 工作树：公开树 clean，门禁单测 66 项通过） | 纯文档与注释订正：机器只能核对公开树干净与门禁能解析；内容评审在 PR #757 与 Codex 审核，没有走豁免。#757 之后到候选只有门禁脚本与文档（含 `AGENTS.md`、`.gitignore`，按 2026-11-30 的口径不算运行产物） |
+| R-518 | 制作计划步骤失败的归因与任务视图一致：按积分计费或歧义失败的步骤，`failure_detail` 为 `ask_user`、`retryable: false`、`user_decision_required: true`（经 `processing.TaskFailureAttribution` 端口走 `TaskFailureReport`），计划原因码仍优先 | #518 | unit | `go test ./internal/processing -run StepFailure`、`go test ./internal/chat/generationtool -run ProcessingPlanAttributes` | 单测通过 | OK | — | — | 本机单测通过，未部署验收 |
 | R-716 | 环境名 `formal-test` 统一为 `prod`，备份与日志对齐生产约束 | #716 | unit | `python3 -m unittest scripts.tests.test_release_env`、`scripts.tests.test_release_promotion` | 环境名解析、备份范围与保留、晋级校验的单测通过 | OK | 5348f0d4 2026-11-29 | CI | v1.9.7 的 dev-test 发布与 prod 预准备走的就是这套命名 |
 
 ### prod 发布后回归
