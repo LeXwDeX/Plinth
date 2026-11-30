@@ -306,7 +306,7 @@ gh release create v1.9.5 --title v1.9.5 --verify-tag
 - 省略 `backup` 时保持全量行为：备份 `data`、`storage-go`、`web-data`，且不运行备份清理。`prod` 按 #66 配置 `"backup": {"scope": "full", "keep": 1}`：备份范围不变，健康检查与成功清单写入后按最新 1 份清理更早的已结束发布备份（发布备份不含镜像和日志）。
 - `release-env.py` 在加载环境文件时拒绝：`scope=database` 用于 `promote_from` 或非 `dev-test` 环境；`scope=full` 用于 `dev-test`、`prod` 之外的环境；未知 `scope`。`keep` 为 1–2。服务器段在构建前再次校验 `RELEASE_BACKUP_SCOPE`（`full`/`database`）与 `RELEASE_BACKUP_KEEP`（full 可选，设置时须为 1–2），非法组合不产生副作用。
 - 备份范围写入 `backups/release-<tag>/scope`（单行 `database` 或 `full`）、成功后的 `production/compose.env`（`RELEASE_BACKUP_SCOPE`、`RELEASE_BACKUP_TARGETS`）和失败报告的 `backup_scope`/`backup_targets`。手工回滚先读这些记录，不要猜归档内容。
-- 只有健康检查与成功清单都写入后，`release-server-steps.sh` 才在设置了 `RELEASE_BACKUP_KEEP` 时调用 `scripts/retain-release-backups.py --apply`：按最新 `keep` 份（`prod` 当前批准配置为 1）回收更早的已结束发布备份，更早的失败快照也在回收范围内；进行中的快照可临时排除，失败报告和独立诊断日志保留。bootstrap、构建/preflight/备份/更新/健康失败和回滚路径都不调用清理。
+- 只有健康检查与成功清单都写入后，`release-server-steps.sh` 才在设置了 `RELEASE_BACKUP_KEEP` 时调用 `scripts/retain-release-backups.py --apply`：按最新 `keep` 份（`prod` 当前批准配置为 1）回收更早的已结束发布备份，更早的失败快照也在回收范围内；失败报告阶段为 `backup-restore-failed`、`rollback-start-failed`、`rollback-also-unhealthy`、`candidate-stop-failed` 的快照是待人工恢复的现场，不算已结束，不计入 `keep`、永不被自动回收，结果的 `preserved` 列出它与原因，只能人工恢复后用 `discard --i-have-recovered`（或 `retain-release-backups.py --discard-tag <tag> --i-have-recovered`）删除（#741，离线契约测试，真机未验证）；进行中的快照可临时排除，失败报告和独立诊断日志保留。bootstrap、构建/preflight/备份/更新/健康失败和回滚路径都不调用清理。
 - `releases/manifest.txt` 是 append-only 成功历史，可包含同一 tag 与同一完整 SHA 的重复行（成功时间戳不同）。retention 保留原始行序与字节摘要，不重写清单；仍要求最后一行匹配当前运行容器，并拒绝同一 tag 对应不同 SHA 的冲突记录。
 - retention 只读取 tag 属于本次候选备份的失败报告；没有对应备份的历史诊断（包括旧正文格式）不再解析，字节保持原样。匹配候选的报告仍校验类型、安全性和正文中的 tag 行，文件名本身不构成完成证明。
 - 清理失败只记警告，不改变已成功发布的结论；helper 不得把部分删除报告为成功。它不处理原始资产、数据库、首次迁移冷备或其他栈的备份。
@@ -506,6 +506,12 @@ python3 scripts/release-env.py smoke <环境> -- bash scripts/smoke/smoke-l1-age
 自动回滚只覆盖发布脚本内的失败。冒烟失败且已有前一版本时（首次 bootstrap 版本没有前一版本，只能停止服务并保留现场）：
 
 `prod` 经 `activate` 发布时（#733），手工回滚只能在 `finish` 之前做：`finish` 删除 `backups/release-<T>` 与 `backups/config-previous/` 后不再有发布前的全量快照，只能前滚（修复后重新走 `dev-test` → prepare → activate）。回滚时 `app/` 已是新源码、`app.prev-<时间>` 是旧源码，下面的 Compose 命令照旧用 `app/` 的 Compose 文件（与普通发布回滚相同）。回滚后 T 已在成功清单里，`discard` 会拒绝它（提示回 `dev-test` 出新 tag）；预准备记录在下一次 `prepare` 一开始被删除，`backups/release-<T>` 由下一次发布的备份保留清理。手工回滚时，若新镜像运行 UID 与旧镜像不同，还要把 `production/logs` 的属主改回旧镜像的运行用户（自动回滚路径会做，手工路径不会）。
+
+**手工回滚之后又有一次 activate 失败（#741）。** 序列：T 成功后手工回滚到前一版 P（成功清单末行仍是 T）→ prepare U → activate U 失败并自动回滚到 P → `discard prod` 被拒（`running release does not match the success manifest`），带 `--i-have-recovered` 也一样：`discard` 与备份保留都先要求运行版本等于清单末行，这条检查不放宽。处置路径（不改脚本行为）：
+1. 不手工删 `backups/release-U`，也不改成功清单；确认 P 在运行且健康，U 的失败报告与快照原样留着。
+2. 回 `dev-test` 出新 tag U′（同一 tag 因 `backups/release-U` 已存在，activate 会拒绝），按正常流程 prepare、activate、验收、finish。U′ 的成功清单写入后运行版本与末行重新一致。
+3. 此后 `backups/release-U`：失败报告显示前一版已健康恢复的，由下一次发布的备份保留回收，或直接 `discard prod --tag U --revision <U 的 SHA>`；回滚没有健康结束的（上面四个阶段），备份保留不会动它，人工确认数据后 `discard prod --tag U --revision <U 的 SHA> --i-have-recovered`。
+真机演练前这条路径只有离线推理，未演练；失败报告起点回退到快照 `scope` 文件时间的取舍（#741 第 3 点）仍待确认。
 
 **手工恢复必须在发布锁内执行。** 同一发布根的发布备份/恢复、备份清理与手工恢复共用 `<root>/.release.lock`；`release-server-steps.sh` 在构建或改动数据前获取，`retain-release-backups.py` 校验并继承同一描述符。手工恢复若不加锁，可能和清理或另一次发布并发移动同一目录。用 `release-lock.py run` 把整个“校验 → 停止 → 移动/解包 → 启动”序列放在一个锁会话中。锁通过 `RELEASE_LOCK_FD`/`RELEASE_LOCK_ROOT` 继承：在锁会话内再调用 `release-lock.py run` 会复用同一描述符，不会重复加锁或死锁。继承描述符先通过根、常规文件、owner 和路径身份检查，再直接 `flock LOCK_EX|LOCK_NB`：共享同一 open file description 时复用已持有锁；独立描述符在锁空闲时先取得锁再执行操作，遇到其他进程持锁则报 busy。借用方不得解锁继承描述符，由最外层持有者在结束时释放。没有 `/proc` 锁表回退或环境变量绕过；helper 缺失或身份不符即失败关闭。
 
