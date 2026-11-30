@@ -5,7 +5,11 @@ Read-only unless --apply. Every run names the deployment --root, the running
 Compose --project and the previous image tag (for the record). Only
 <root>/backups/release-<tag> directories are considered. Failed snapshots are
 ordinary candidates: the newest --keep survive, older ones are removed once a
-success manifest or failure report proves the attempt finished.
+success manifest or failure report proves the attempt finished. A failure
+report whose stage says the previous release was not restored healthy (the
+UNRECOVERED_STAGES below, #741) is not a finished attempt: that snapshot is
+preserved outside the --keep count and only --discard-tag with
+--i-have-recovered removes it.
 
 Safety: holds the per-root release lock shared with deployment backup/restore
 and manual recovery, never follows symlinks, refuses any mount point inside a
@@ -432,7 +436,8 @@ def build_plan(root, project, keep, rollback=None):
         match = re.fullmatch(r"release-(.+)", entry.name)
         if match and TAG_RE.fullmatch(match.group(1)):
             backup_tags.add(match.group(1))
-    closed = reports(root, backup_tags)
+    stages = {}
+    closed = reports(root, backup_tags, stages)
     for entry in directory_entries:
         if entry.is_symlink():
             fail("backups contains a symlink")
@@ -455,6 +460,13 @@ def build_plan(root, project, keep, rollback=None):
             fail("release backup is not finalized; cleanup refused")
         if "restore" in snapshot and tag not in closed:
             fail("restore staging path is not finalized; cleanup refused")
+        # #741: an activation whose previous release was not restored healthy is a scene
+        # to recover, not a finished failure; keep never removes it (discard --i-have-recovered does).
+        unrecovered = sorted((stages.get(tag, set()) - {"discarded"}) & UNRECOVERED_STAGES)
+        if tag not in successful and unrecovered:
+            preserved.append({"name": entry.name, "reason": f"unrecovered activation ({unrecovered[0]}); "
+                              "recover by hand, then discard --i-have-recovered"})
+            continue
         size = sum(value[1] for value in snapshot.values())
         candidates.append({"name": entry.name, "tag": tag, "bytes": size,
                            "entries": snapshot, "complete": complete,

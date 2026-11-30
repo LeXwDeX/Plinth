@@ -822,6 +822,28 @@ class RetentionTests(unittest.TestCase):
         self.assertEqual([item["name"] for item in result["deleted"]], [f"release-{failed}"])
         self.assertFalse(failed_path.exists())
 
+    def test_keep_never_removes_an_unrecovered_activation_scene(self):
+        # #741: a snapshot whose rollback did not end healthy may be the only copy; a later successful
+        # release's --keep must leave it, and only discard --i-have-recovered removes it.
+        old, _, old_path = self.release(0, kind="full")
+        for minute, stage in enumerate(sorted(retention.UNRECOVERED_STAGES), start=1):
+            with self.subTest(stage=stage):
+                scene, sha, scene_path = self.release(minute, kind="full", manifest=False)
+                (self.reports / f"{scene}-{stage}.txt").write_text(f"tag={scene} sha={sha} stage={stage}\n")
+                current, _, current_path = self.release(minute + 10, kind="full")
+                result = self.run_retention(keep=1, apply=True)
+                self.assertTrue(scene_path.exists())
+                self.assertNotIn(f"release-{scene}", {item["name"] for item in result["candidates"]})
+                kept = next(item for item in result["preserved"] if item["name"] == f"release-{scene}")
+                self.assertIn(stage, kept["reason"])
+                self.assertIn("--i-have-recovered", kept["reason"])
+                self.assertFalse(old_path.exists())
+                self.assertTrue(current_path.exists())
+                with patch.object(retention, "docker", self.docker):
+                    retention.run_single(str(self.root), self.project, scene, "discard", apply=True, recovered=True)
+                self.assertFalse(scene_path.exists())
+                old_path = current_path
+
     def test_discard_tag_refuses_a_half_done_restore(self):
         self.release(0, kind="full")
         self.release(1, kind="full")
