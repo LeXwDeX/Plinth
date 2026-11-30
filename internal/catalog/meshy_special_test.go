@@ -62,6 +62,13 @@ func TestMeshySpecialQualifiedAvailabilityWithExactDelivery(t *testing.T) {
 				!o.CreditsMetered || o.EstimatedCredits != tc.credits {
 				t.Fatalf("unsafe qualification contract: %+v", o)
 			}
+			// The free analysis declares its zero in Meshy credits (#626).
+			if tc.capability == "analyze-printability" {
+				quote, err := o.DefaultNativeQuote(nil)
+				if err != nil || quote == nil || quote.Unit != "meshy.credit" || quote.TotalAmount != "0" || len(quote.Components) != 0 {
+					t.Fatalf("analysis native price = %+v %v", quote, err)
+				}
+			}
 			if tc.capability == "repair-printability" {
 				if _, _, err := c.Normalize(o.Capability, o.ID, json.RawMessage(`{}`)); err == nil {
 					t.Fatal("unqualified Repair became selectable")
@@ -336,6 +343,10 @@ func TestMeshyQualifiedPromotionAvailabilityAndPublicContract(t *testing.T) {
 		revision := "2026-11-04.93.1"
 		if tc.capability == "text-to-motion" {
 			revision = "2026-10-15.2"
+		}
+		// The free analysis is priced natively at zero Meshy credits since #626.
+		if tc.capability == "analyze-printability" {
+			revision = "2026-11-30.626.3"
 		}
 		if !o.Enabled || o.Revision != revision || !published[o.ModelID] || strings.Contains(o.ModelName, "候选") {
 			t.Errorf("qualified %s missing exact promoted availability", tc.id)

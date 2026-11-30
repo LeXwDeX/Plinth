@@ -10,6 +10,7 @@ import (
 	"strings"
 	"testing"
 
+	"github.com/LeXwDeX/Plinth/internal/catalog"
 	"github.com/LeXwDeX/Plinth/internal/generation"
 	"github.com/LeXwDeX/Plinth/internal/rigcheckreport"
 	"github.com/LeXwDeX/Plinth/internal/schema"
@@ -194,6 +195,13 @@ func TestRigCheckDeclarationFailsClosed(t *testing.T) {
 	for _, mutate := range []func(*generation.Offering){
 		func(o *generation.Offering) { o.CreditsMetered = false },
 		func(o *generation.Offering) { o.EstimatedCredits = 1 },
+		// A native price must stay nothing (#626 declares tripo.credit 0).
+		func(o *generation.Offering) {
+			o.NativePricing = &schema.NativePricing{Version: 1, Unit: "tripo.credit", UnitLabel: "Tripo credits", BaseAmount: "1"}
+		},
+		func(o *generation.Offering) {
+			o.NativePricing = &schema.NativePricing{Version: 1, Unit: "tripo.credit", UnitLabel: "Tripo credits", BaseAmount: "0", Components: []schema.NativePriceComponent{{ID: "extra", Label: "extra", Amount: "5"}}}
+		},
 		func(o *generation.Offering) { o.Parameters[0].SameProvider = false },
 		func(o *generation.Offering) { o.Parameters[0].TaskSourceKind = schema.TaskSourceAssets },
 		func(o *generation.Offering) { o.Parameters[0].TaskOfferings = nil },
@@ -215,6 +223,31 @@ func TestRigCheckDeclarationFailsClosed(t *testing.T) {
 		if err := ValidateOffering(o); err == nil {
 			t.Fatal("unsafe rig check declaration accepted")
 		}
+	}
+}
+
+// The shipped Rig Check is declared free in Tripo credits (#626): the native
+// declaration passes the same fail-closed check the legacy zero estimate did.
+func TestShippedRigCheckDeclaresAFreeNativePrice(t *testing.T) {
+	c, err := catalog.LoadDefault()
+	if err != nil {
+		t.Fatal(err)
+	}
+	o, ok := c.Get("tripo/processing/rig-check")
+	if !ok {
+		t.Fatal("missing Rig Check")
+	}
+	quote, err := o.DefaultNativeQuote(nil)
+	if err != nil || quote == nil || quote.Unit != "tripo.credit" || quote.TotalAmount != "0" || len(quote.Components) != 0 {
+		t.Fatalf("Rig Check native price = %+v %v", quote, err)
+	}
+	if err := ValidateOffering(o); err != nil {
+		t.Fatalf("the shipped Rig Check declaration is refused: %v", err)
+	}
+	fixture := rigCheckFixture().Offering
+	fixture.NativePricing = o.NativePricing
+	if err := ValidateOffering(fixture); err != nil {
+		t.Fatalf("a free native price is refused: %v", err)
 	}
 }
 func TestRigCheckMalformedCreateResponseIsUnknownAndNotReplayed(t *testing.T) {

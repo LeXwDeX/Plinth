@@ -89,16 +89,18 @@ func TestPublicCreditsChargedCoversEveryMeteredOffering(t *testing.T) {
 	rigCheckFound := false
 	freeMetered := map[string]bool{"meshy/processing/analyze-printability": true, "tripo/processing/rig-check": true}
 	for _, offering := range cat.List("") {
+		// Since #626 both free checks are priced natively at zero in their
+		// provider's unit, so the free charge keeps its unit too.
 		if offering.ID == "meshy/processing/analyze-printability" {
 			analyzeFound = true
-			if !offering.CreditsMetered || offering.EstimatedCredits != 0 {
-				t.Fatalf("analysis must remain explicitly credits-metered with a zero estimate: %+v", offering)
+			if !offering.CreditsMetered || offering.EstimatedCredits != 0 || offering.NativePricing == nil || offering.NativePricing.Unit != "meshy.credit" {
+				t.Fatalf("analysis must remain explicitly credits-metered with a zero native price: %+v", offering)
 			}
 		}
 		if offering.ID == "tripo/processing/rig-check" {
 			rigCheckFound = true
-			if !offering.CreditsMetered || offering.EstimatedCredits != 0 {
-				t.Fatalf("rig check must remain explicitly credits-metered with a zero estimate: %+v", offering)
+			if !offering.CreditsMetered || offering.EstimatedCredits != 0 || offering.NativePricing == nil || offering.NativePricing.Unit != "tripo.credit" {
+				t.Fatalf("rig check must remain explicitly credits-metered with a zero native price: %+v", offering)
 			}
 		}
 		if !offering.CreditsMetered {
@@ -116,8 +118,20 @@ func TestPublicCreditsChargedCoversEveryMeteredOffering(t *testing.T) {
 				quote = upperNativePrice(offering)
 			}
 			task := generation.Task{State: schema.TaskSucceeded, Offering: offering, NativeQuote: quote}
-			if publicCreditsCharged(task) != nil || task.NativeQuote == nil || task.NativeQuote.TotalAmount == "0" {
-				t.Fatalf("%s: native charge must retain its unit rather than integer zero", offering.ID)
+			if publicCreditsCharged(task) != nil || task.NativeQuote == nil || task.NativeQuote.Unit != offering.NativePricing.Unit {
+				t.Fatalf("%s: native charge must retain its unit rather than an integer", offering.ID)
+			}
+			// A free metered Offering quotes an explicit zero of its unit, written as
+			// the integer 0 (#626); every other native price quotes more than nothing.
+			if freeMetered[string(offering.ID)] {
+				if task.NativeQuote.TotalAmount != "0" || task.NativeQuote.BaseAmount != "0" || task.NativeQuote.ExtraAmount != "0" || len(task.NativeQuote.Components) != 0 {
+					t.Fatalf("%s: free native charge must be an explicit zero, got %+v", offering.ID, task.NativeQuote)
+				}
+			} else if task.NativeQuote.TotalAmount == "0" {
+				t.Fatalf("%s: paid native charge quotes zero", offering.ID)
+			}
+			if publicCreditsCharged(generation.Task{State: schema.TaskFailed, Offering: offering}) != nil {
+				t.Errorf("%s: failed task reports credits", offering.ID)
 			}
 			continue
 		}

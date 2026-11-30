@@ -18,16 +18,16 @@
 
 | Provider / API | real | constructed | gap | 合计 | 最近一次真实调用 |
 |---|---|---|---|---|---|
-| `tripo/v3` | 27 | 26 | 2 | 55 | 2026-11-25 |
+| `tripo/v3` | 27 | 28 | 2 | 57 | 2026-11-25 |
 | `openai/v1` | 5 | 15 | 0 | 20 | 2026-11-25 |
-| `meshy/openapi-v1` | 25 | 24 | 0 | 49 | 2026-11-25 |
+| `meshy/openapi-v1` | 25 | 25 | 0 | 50 | 2026-11-25 |
 | `meshy/openapi-v2` | 7 | 5 | 0 | 12 | 2026-11-24 |
 | `hyper3d/api-v2` | 9 | 13 | 0 | 22 | 2026-11-24 |
 | `openai/images-v1` | 4 | 8 | 1 | 13 | 2026-11-25 |
 | `gemini/images-v1` | 2 | 4 | 2 | 8 | 2026-10-29 |
 | `jimeng/api-v3` | 2 | 5 | 0 | 7 | 2026-10-29 |
 | `matting/api-v1` | 3 | 6 | 0 | 9 | 2026-11-23 |
-| 合计 | 84 | 106 | 5 | 195 | 2026-11-25 |
+| 合计 | 84 | 109 | 5 | 198 | 2026-11-25 |
 
 「最近一次真实调用」取该版本 `real` 条目所引样本中最新的 `captured_at_utc`；未入库的真实观测不计入。
 
@@ -502,6 +502,22 @@
 - 核对日期：2026-11-30
 - 没有真实样本的原因：入库的 retarget 样本（tripo-v3-animation.candidate.json）里 credits_consumed 为 0，没有可引用的真实扣费回显；2026-11-24 的真实一轮（real-round-567）没有跑 retarget
 
+#### `tripo-v3/processing-export-pricing` · pricing · constructed
+
+- 端点：`POST /models/texture`、`POST /animations/rig`、`POST /models/convert`、`GET /tasks/{task_id}`
+- 行为：Catalog 的 tripo/processing/texture、rigging、rigging-v3 自 #626 起按 native_pricing 声明（tripo.credit）：贴图固定 extreme（8K Ultra）基础 30，绑骨基础 25；导出固定 PNG（非上游默认 JPEG），每个导出都按进阶转换 10 计，用 output_formats 的 selection 计价（贴图 5 个导出、绑骨 GLB 与 FBX 2 个），额外上限 50 / 20，总价 80 / 45，与旧 cost 声明一致。fake 的 credits_consumed 按 billing.go 同口径（creditsTexture + creditsTextureUltra、creditsRig、creditsConvertAdvanced）。
+- 依据：https://developers.tripo3d.ai/en/pricing（Pricing：Texture (8K Ultra) 30、Auto Rig 25、Format Convert (Advanced) 10（texture_format 等非默认值即按进阶计），2026-11-30 复核（#626））
+- 核对日期：2026-11-30
+- 没有真实样本的原因：单项价格在 tripo-v3/pricing-observed 的真实样本里出现过（texture extreme + PBR 30、rig 25、URL 输入的 convert 10），但没有一次完整的贴图或绑骨步骤（基础加全部 PNG 导出）的真实扣费合计；PNG 导出按进阶计来自价格页的触发条件，没有按 texture_format=PNG 单独观测过
+
+#### `tripo-v3/rig-check-pricing` · pricing · constructed
+
+- 端点：`POST /animations/rig-check`、`GET /tasks/{task_id}`
+- 行为：rig-check（animate_prerigcheck）不计费，fake 的 credits_consumed 为 0（billing.go）；Catalog 的 tripo/processing/rig-check 自 #626 起声明 native_pricing（tripo.credit，base_amount 0，无附加项），公开报价是明确的 0。
+- 依据：https://developers.tripo3d.ai/en/pricing（Pricing：Rig Check Free，2026-11-30 复核（#626））
+- 核对日期：2026-11-30
+- 没有真实样本的原因：入库样本 tripo-v3-rig-check.candidate.json 的 credits_consumed 为 0，与免费一致，但同 retarget 样本一样无法区分「免费」与「扣费回显缺失」，不作为真实扣费证据
+
 #### `tripo-v3/rate-limit-concurrency` · rate-limit-concurrency · constructed
 
 - 端点：`POST /generation/text-to-model`、`POST /generation/image-to-model`、`POST /generation/multiview-to-model`、`POST /generation/image-to-splat`、`POST /generation/image-to-multiview`、`POST /generation/edit-multiview`、`POST /animations/rig-check`、`POST /animations/rig`、`POST /animations/retarget`、`POST /mesh/segment`、`POST /mesh/complete`、`POST /mesh/smartsegment`、`POST /mesh/decimate`、`POST /models/texture`、`POST /models/convert`
@@ -952,6 +968,14 @@
 - 核对日期：2026-11-25
 - 没有真实样本的原因：只有上一条所列组合被真实扣费过
 - 备注：2026-11-25 复核积分表与 Pricing 页一致。
+
+#### `meshy-openapi-v1/print-analyze-pricing` · pricing · constructed
+
+- 端点：`POST /print/analyze`、`GET /print/analyze/{id}`
+- 行为：print/analyze 不计费，fake 的 consumed_credits 为 0（core.Credits，credits_542_test.go）；Catalog 的 meshy/processing/analyze-printability 自 #626 起声明 native_pricing（meshy.credit，base_amount 0，无附加项），公开报价是明确的 0。
+- 依据：https://docs.meshy.ai/en/api/pricing（Pricing：3D Printing 表 Analyze Printability Free，2026-11-30 复核（#626））
+- 核对日期：2026-11-30
+- 没有真实样本的原因：入库样本 meshy-openapi-v1-print-analyze.candidate.json 的 consumed_credits 为 0，与免费一致，但没有账户余额前后对比，不作为真实扣费证据
 
 #### `meshy-openapi-v1/fault-scenarios` · error-code-and-text · constructed
 

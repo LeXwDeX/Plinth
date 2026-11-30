@@ -56,8 +56,12 @@ func TestDefaultSchemaTripoRiggingExtraCreditsNeedAPersonInBudgetMode(t *testing
 	policy := approvalPolicyFromSchema(product.Application())
 	// The default input carries fixed additional exports: Normalize refuses it until the extra spend is
 	// consented to, which is the extra-credit exception the Agent text names.
+	// Since #626 the step is priced natively, so the refusal is the Offering's
+	// extra-credit consent message (a native price has no cost_policy messages).
+	rigging, _ := product.Get("tripo/processing/rigging")
+	consent := rigging.ExecutionMessages.ExtraCreditsConsentRequired
 	_, _, err = product.Normalize("rigging", "tripo/processing/rigging", json.RawMessage(`{"source_task":"task-1"}`))
-	if err == nil || !strings.Contains(err.Error(), "附加转换费用") {
+	if rigging.NativePricing == nil || consent == "" || err == nil || !strings.Contains(err.Error(), consent) {
 		t.Fatalf("tripo/processing/rigging does not declare fixed extra credits: %v", err)
 	}
 	const extra = 1

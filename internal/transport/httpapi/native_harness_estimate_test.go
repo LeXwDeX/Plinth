@@ -60,12 +60,15 @@ func TestHarnessPublicEstimateIncludesMissingFixedNativeFormatsWithoutChangingSe
 	for _, tc := range []struct {
 		operation, id string
 		credits       int
+		// native is the total of the native quote (#626), in Tripo credits; the
+		// legacy estimate is then left out of the view.
+		native string
 	}{
 		// 25 for the rig and 10 for each of the two fixed exports (GLB and FBX, #305).
-		{"rigging", "tripo/processing/rigging", 45},
-		{"rigging", "tripo/processing/rigging-v3", 45},
-		{"retexture", "tripo/processing/texture", 80},
-		{"rigging", "meshy/processing/rigging", 5},
+		{"rigging", "tripo/processing/rigging", 0, "45"},
+		{"rigging", "tripo/processing/rigging-v3", 0, "45"},
+		{"retexture", "tripo/processing/texture", 0, "80"},
+		{"rigging", "meshy/processing/rigging", 5, ""},
 	} {
 		t.Run(tc.id, func(t *testing.T) {
 			c := defaultCatalog
@@ -83,14 +86,20 @@ func TestHarnessPublicEstimateIncludesMissingFixedNativeFormatsWithoutChangingSe
 				t.Fatalf("GET=%d %s", response.Code, response.Body.String())
 			}
 			var view struct {
-				Credits   int               `json:"estimated_credits"`
-				Selection harness.Selection `json:"selection"`
+				Credits   *int                `json:"estimated_credits"`
+				PriceMode string              `json:"price_mode"`
+				Native    *schema.NativeQuote `json:"native_quote"`
+				Selection harness.Selection   `json:"selection"`
 			}
 			if err := json.Unmarshal(response.Body.Bytes(), &view); err != nil {
 				t.Fatal(err)
 			}
-			if view.Credits != tc.credits {
-				t.Fatalf("public estimate=%d want=%d: %s", view.Credits, tc.credits, response.Body.String())
+			if tc.native != "" {
+				if view.PriceMode != "native" || view.Credits != nil || view.Native == nil || view.Native.Unit != "tripo.credit" || view.Native.TotalAmount != tc.native {
+					t.Fatalf("public native estimate want=%s: %s", tc.native, response.Body.String())
+				}
+			} else if view.Credits == nil || *view.Credits != tc.credits || view.Native != nil {
+				t.Fatalf("public estimate want=%d: %s", tc.credits, response.Body.String())
 			}
 			if len(view.Selection.FixedParameters) != 0 {
 				t.Fatalf("estimate mutated selection: %+v", view.Selection)
@@ -121,10 +130,11 @@ func TestNativePublicDiscoveryListsEnabledTripoProcessingAndKeepsPrivateProtocol
 		}
 		for _, tc := range []struct {
 			capability, model string
-			credits           int
-		}{{"rigging", "tripo-rigging", 45}, {"rigging", "tripo-rigging-v3", 45}, {"retexture", "tripo-texture", 80}, {"animation", "tripo-animation", 0}} {
-			// maximum_estimated_credits is 0 when no billed option changes the
-			// price: Retarget has a flat 10-credit estimate and no cost declaration.
+			upper             string
+		}{{"rigging", "tripo-rigging", "45"}, {"rigging", "tripo-rigging-v3", "45"}, {"retexture", "tripo-texture", "80"}, {"animation", "tripo-animation", "10"}} {
+			// All four are priced natively in Tripo credits since #626: the public
+			// Offering carries the upper native quote (every fixed export included,
+			// a flat 10 for the Retarget) and no legacy maximum.
 			// #186 route B (2026-10-20): all four are enabled in the default Schema.
 			wantEnabled := true
 			for _, projection := range []string{"", "&projection=extended"} {
@@ -149,8 +159,10 @@ func TestNativePublicDiscoveryListsEnabledTripoProcessingAndKeepsPrivateProtocol
 			found := false
 			var offerings struct {
 				Offerings []struct {
-					Model   string `json:"model_id"`
-					Maximum int    `json:"maximum_estimated_credits"`
+					Model     string              `json:"model_id"`
+					Maximum   *int                `json:"maximum_estimated_credits"`
+					PriceMode string              `json:"price_mode"`
+					Upper     *schema.NativeQuote `json:"upper_native_quote"`
 				} `json:"offerings"`
 			}
 			if err := json.Unmarshal(fetchSurface(t, handler, "/api/v1/offerings?capability="+tc.capability), &offerings); err != nil {
@@ -159,8 +171,8 @@ func TestNativePublicDiscoveryListsEnabledTripoProcessingAndKeepsPrivateProtocol
 			for _, offering := range offerings.Offerings {
 				if offering.Model == tc.model {
 					found = true
-					if offering.Maximum != tc.credits {
-						t.Fatalf("maximum %s=%d", tc.model, offering.Maximum)
+					if offering.Maximum != nil || offering.PriceMode != "native" || offering.Upper == nil || offering.Upper.Unit != "tripo.credit" || offering.Upper.TotalAmount != tc.upper {
+						t.Fatalf("price of %s: maximum=%v mode=%q upper=%+v", tc.model, offering.Maximum, offering.PriceMode, offering.Upper)
 					}
 				}
 			}
