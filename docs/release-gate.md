@@ -4,7 +4,7 @@
 
 门禁由两部分组成：
 
-- `scripts/release-gate.py`：读本地 git 做确定性检查（下面的 ①、①b、② 与 ⑤），输出 `PASS`/`FAIL` 与原因，退出码 0/1，用法错误 2。git 之外它只读两样东西：单元行以 `CI` 为证据时，该行 revision 的提交状态 `host-ci/gates`（只读 `gh api`，见 ①）；以及调用方给出的机器报告文件（`--smoke-report`、`--prod-key-report`，见 ⑤），它自己不登录任何主机。
+- `scripts/release-gate.py`：读本地 git 做确定性检查（下面的 ①、①b、②、⑤ 与 ⑥），另给出不拦截的警告（⑦），输出 `PASS`/`FAIL` 与原因，退出码 0/1，用法错误 2。git 之外它只读两样东西：单元行以 `CI` 为证据时，该行 revision 的提交状态 `host-ci/gates`（只读 `gh api`，见 ①）；调用方给出的机器报告文件（`--smoke-report`、`--prod-key-report`，见 ⑤；`--real-2d-report`，见 ⑥）；以及本次修改点 Issue 的评论首行（只读 `gh api`，见 ⑦）。它自己不登录任何主机。
 - 门禁 Agent（全局子 agent，不随仓库提供）：先读本文件，再跑脚本，然后用只读的 `gh` 核对脚本判断不了的证据（③），给出逐项结论；通过时输出回执 JSON。
 
 任一项不通过，整次门禁就是 `FAIL`，没有「基本通过」。
@@ -13,8 +13,8 @@
 
 | 时机 | 运行者 | 范围 |
 |---|---|---|
-| 晋级 `prod` 前：`docs/deployment.md` 五阶段的阶段 3 收尾、进入阶段 4 之前（`dev-test` 发布、L0/L1/L1 Agent 与本次相关回归都做完之后） | 主会话调用门禁 Agent，`--phase promote` | ①①b②③⑤（①、①b 中 `prod-` 层的行、③ 中「晋级后回归」与 ⑤ 中 `prod` 报告除外） |
-| 打 tag、发 GitHub Release 前：阶段 5 打 tag 之前（`prod` 人工 Review 与晋级后回归做完之后） | 主会话再次调用门禁 Agent，`--phase tag` | ①①b②③⑤ 全部 |
+| 晋级 `prod` 前：`docs/deployment.md` 五阶段的阶段 3 收尾、进入阶段 4 之前（`dev-test` 发布、L0/L1/L1 Agent 与本次相关回归都做完之后） | 主会话调用门禁 Agent，`--phase promote` | ①①b②③⑤⑥⑦（①、①b 中 `prod-` 层的行、③ 中「晋级后回归」与 ⑤ 中 `prod` 报告除外） |
+| 打 tag、发 GitHub Release 前：阶段 5 打 tag 之前（`prod` 人工 Review 与晋级后回归做完之后） | 主会话再次调用门禁 Agent，`--phase tag` | ①①b②③⑤⑥⑦ 全部 |
 
 两次都对同一个候选 revision、以上一个 tag 为 `--base` 运行，只是阶段不同（不写 `--phase` 时按 `tag`，即全部要求）：
 
@@ -29,7 +29,7 @@ python3 scripts/release-gate.py --base <上一个 tag> --head <候选完整 SHA>
   --prod-key-report prod-keys.json --json
 ```
 
-`--json` 输出里的 `phase` 记录本次是哪个阶段；去掉 `--json` 得到可读文本。
+`--json` 输出里的 `phase` 记录本次是哪个阶段；去掉 `--json` 得到可读文本。进过第二轮真实 2D 时，两个阶段都再加 `--real-2d-report <文件>`（⑥）。
 
 脚本默认读取候选 revision 里的 `docs/regression-matrix.md` 与本文件（`git show <head>:<path>`），所以表和规则都必须已经提交进候选 revision。`--matrix`、`--rules` 只用于对照草稿，不能作为门禁结论的依据。
 
@@ -119,6 +119,25 @@ python3 scripts/release-gate.py --base <上一个 tag> --head <候选完整 SHA>
 
 这一项不属于回归覆盖面，不放进主表的「每次发布必跑」；回归表 G11 只覆盖脚本与门禁逻辑（`unit`）。
 
+## ⑥ 真实 2D 未覆盖是测试缺口（#738，脚本判断）
+
+阶段 3 进过第二轮真实 2D 时（`docs/deployment.md`「阶段 3」），主会话把这一轮的覆盖情况写成一个 JSON 文件，以 `--real-2d-report` 交给门禁，两个阶段规则相同。文件是带 `real_2d` 字段的 JSON 对象：
+
+```json
+{"real_2d": {"coverage": "covered | covered_by_substitute_model | not_covered", "original_model": "<原对话模型>", "chat_model": "<实际使用的对话模型>", "reason": "<原因分类>", "probe_report": "<chat_probe 输出文件名>"}}
+```
+
+1. `coverage` 为 `not_covered` 一律 `FAIL`，原因写成固定句式「真实 2D 回归本次未覆盖：<原因>，须补测」（前缀「真实 2D：」）。它不能计为通过，也不能写成 skip：模型恢复后重跑第二轮、改写为 `covered` 或 `covered_by_substitute_model` 再跑门禁。用户明确放行时，脚本结论仍是 `FAIL`，放行原话与日期由主会话记在 #2 与阶段 5 确认卡的风险栏，未覆盖项照写。
+2. `covered_by_substitute_model` 须同时写 `original_model` 与 `chat_model`，且两者不同，否则 `FAIL`；`covered` 通过。其他值、缺 `real_2d` 对象、文件不存在或不是 JSON 都 `FAIL`。
+3. 回显只留文件名，`reason` 先过 ⑤ 第 4 条的白名单（`chat_probe` 的 `gateway_unreachable`、`limit_reached` 等分类词能过），不合格写成 `<非法值>`；模型名不回显。`--json` 输出另有 `real_2d`（`given`、`source`、`coverage`、`reason`、`problems`）。
+4. 不给 `--real-2d-report` 表示本次没有第二轮（fake 一轮没有遗漏），脚本不核对这一项，文本输出写明「未给 --real-2d-report」。进过第二轮却不给文件，属于证据缺失，由门禁 Agent 对照 Issue 里的第二轮记录判断。
+
+## ⑦ 调研与分析记录（#738，只警告）
+
+本次修改点里的每个 Issue（不含无关联 Issue 的 PR）应有阶段 1 的两条评论，首行分别以「Issue 调研」「需求分析」开头（`docs/deployment.md`「阶段 1」；首行前的 Markdown 标题、引用与加粗标记忽略）。缺失只输出警告，不改变结论；小修豁免由门禁 Agent 判断，脚本不区分。评论用只读 `gh api` 读取；环境变量 `RELEASE_GATE_COMMENTS_FILE` 指向一个 JSON 对象（Issue 号 → 评论正文数组）时代替 `gh`（测试与离线运行）。读不到评论（没有 `gh`、`origin` 不是 GitHub、接口失败）也只警告。`--json` 输出有 `issue_records`（每个 Issue 的 `missing`、`error`）与 `warnings`，文本输出在「警告（不拦截）」下列出。
+
+Codex 审核状态（#738 第 2 项）暂不进脚本：标记格式已查清（PR 评论里的 `<!-- codex-review-state:v1 {...} -->`，`code_review` 下有 `status`、`commit_sha`、`has_unresolved_findings`），是否硬拦截待维护者决定，现由合并时人工核对（`docs/deployment.md`「Codex 审核」）。
+
 ## 回执
 
 门禁通过时，门禁 Agent 输出一个回执 JSON 块，由人或主会话贴到 #2 的评论里；门禁 Agent 自己不发评论：
@@ -157,3 +176,4 @@ python3 scripts/release-gate.py --base <上一个 tag> --head <候选完整 SHA>
 | 2026-11-30 | 运行产物的口径把 fake 上游程序的文件排除在外：`internal/testutil/fakeupstream/`、`Dockerfile.fake-upstream`、`docker-compose.go-fake-upstream.yml` 不再算运行产物（豁免清单与「最后验证对候选仍然有效」共用同一个函数）；只改这些文件的回灌不使既有回归证据失效 | v1.9.7 门禁发现两处 fake 与真实的差异（Jimeng 上游端点关闭的错误形态、fake 对不同请求返回相同字节）要回灌，回灌会改 fake 文件而让已有的回归行失效 | **放宽运行产物的口径**，维护者 2026-11-30 在对话中明确说「Fake回灌不跑CI，Fake属于另外一个程序，与产品本身无关」；其余检查（fake 差异表、豁免要同意日期、`Issue:` trailer、状态合法性、「最后验证」格式、证据非空）不变 |
 | 2026-11-30 | ⑤ 放宽「报告 revision 必须正好是候选」：`dev-test` 冒烟报告与 `prod` 密钥报告的 revision 是候选的祖先且此后没有运行产物变化也有效（口径与①的「最后验证」相同）；其余检查（报告结构、`phase`、`status`、`not_enabled` 处理、白名单回显）不变 | v1.9.7 打 tag 时，PROD 回归证据（R-704e、R-704f、R-705-10）要先合入回归表，候选随之前移，而 PROD 与 `dev-test` 上运行的仍是激活时的 revision（运行产物相同），按旧规则 tag 门禁永远过不了，只能重新发布一次环境 | **放宽**，维护者 2026-11-30 在对话中回答「同意放宽」 |
 | 2026-11-30 | 运行产物的口径再排除两类不进镜像的文件：任意目录的 `AGENTS.md` 与 `.gitignore`（精确文件名）；其余口径不变 | #757 只改了 `.gitignore` 与 `internal/AGENTS.md`，被口径算成运行产物变化，使 v1.9.7 的 dev-test/PROD 报告与全部回归行判过期，tag 门禁过不了；这两类文件只管 agent 与 git，不进镜像 | **放宽运行产物的口径**，维护者 2026-11-30 在对话中回答「不算，排除」 |
+| 2026-11-30 | 新增 ⑥ 真实 2D 覆盖硬检查：`--real-2d-report` 的 `real_2d.coverage` 为 `not_covered` 判失败（两个阶段相同），替代模型须与原模型不同；新增 ⑦ 调研与分析记录警告（缺首行「Issue 调研」「需求分析」的评论只警告，不拦截） | 真实 2D 未覆盖是测试缺口，须补测，不能计为通过或 skip（#738、#731） | 新增规则（收紧），无需放宽同意 |

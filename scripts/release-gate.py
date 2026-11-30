@@ -2,7 +2,7 @@
 """Release gate check (#707, #718): the part of docs/release-gate.md that a script can decide.
 
   release-gate.py --base <tag|sha> --head <sha> [--phase promote|tag] [--smoke-report PATH]
-                  [--prod-key-report PATH] [--matrix PATH] [--rules PATH] [--json]
+                  [--prod-key-report PATH] [--real-2d-report PATH] [--matrix PATH] [--rules PATH] [--json]
 
 Reads the local git history (git log / git diff / git show); the only other read is the commit
 status "host-ci/gates" of the revisions that unit rows cite as "CI" evidence (gh api, or the JSON
@@ -24,7 +24,14 @@ Issues their commits name, the fake / Provider / Catalog areas touched), then ch
      smoke report, with its L0/L1/L1_agent checks) in both phases, --prod-key-report (prod's
      provider-keys report, written over by the check after activate or a --build-on-host release:
      phase activate or release) in phase "tag". A missing file or field, a skip or a fail all fail;
-     release-env.py report prints them. Only a file's name and whitelisted words are echoed.
+     release-env.py report prints them. Only a file's name and whitelisted words are echoed;
+  4. real 2D (#738): --real-2d-report names a JSON file with the field "real_2d": {coverage: covered |
+     covered_by_substitute_model | not_covered, original_model, chat_model, reason, probe_report}.
+     not_covered fails in both phases ("真实 2D 回归本次未覆盖：<原因>，须补测"); a substitute model must
+     differ from the original. Without the option there was no second round and nothing is checked.
+Warnings, which never fail the gate (#738): a changed Issue without the stage-1 comments whose first line
+is 「Issue 调研」 / 「需求分析」 (gh api, or the JSON file named by RELEASE_GATE_COMMENTS_FILE: an object
+mapping an Issue number to its comment bodies).
 
 The matrix and the rules are read from the head revision unless --matrix / --rules name a file.
 The evidence checks (smoke report, #2 receipt, prod regression links) need GitHub and are left to
@@ -84,6 +91,11 @@ NO_NEW_DIFF = re.compile(r"无新增差异[（(]\s*核对于\s*`?([0-9a-f]{8})`?
 # #743: the report of each environment and the schema it must carry.
 KEY_REPORTS = (("dev-test", "plinth.smoke-report", "--smoke-report"),
                ("prod", "plinth.provider-keys-report", "--prod-key-report"))
+# #738: the real 2D round's coverage, from the report given with --real-2d-report.
+REAL_2D_COVERAGES = ("covered", "covered_by_substitute_model", "not_covered")
+# #738: the first lines of the two stage-1 comments (docs/deployment.md 阶段 1); a missing one only warns.
+ISSUE_RECORDS = (("research", "Issue 调研"), ("analysis", "需求分析"))
+COMMENTS_FILE_VARIABLE = "RELEASE_GATE_COMMENTS_FILE"
 AGENT_CHECKS = (
     "候选 revision 在 dev-test 的机器冒烟报告 L0/L1/L1_agent 三层 pass（0 skip、0 soft-fail）",
     "#2 里有该候选 revision 的 dev-test 验收证据评论（L0/L1/L1_agent/related），链接真实指向该 revision",
@@ -202,6 +214,71 @@ def ci_states(shas, env, fetch=None):
         except (UsageError, OSError, ValueError, subprocess.TimeoutExpired) as error:
             states[sha] = {"state": None, "error": str(error)}
     return states
+
+
+def gh_comments(repo):
+    """A fetch(number) for issue_records over gh api: the first lines of an Issue's comments."""
+    try:
+        slug = repository_slug(git(repo, "remote", "get-url", "origin"))
+    except UsageError as error:
+        problem = str(error)
+
+        def unavailable(number):
+            raise UsageError(problem)
+        return unavailable
+
+    def fetch(number):
+        result = subprocess.run(["gh", "api", "--paginate", f"repos/{slug}/issues/{number}/comments?per_page=100",
+                                 "--jq", ".[].body | @json"], capture_output=True, check=False, timeout=60)
+        if result.returncode:
+            raise UsageError("gh api 失败：" + result.stderr.decode("utf-8", "replace").strip()[:200])
+        return [json.loads(line) for line in result.stdout.decode("utf-8").splitlines() if line.strip()]
+    return fetch
+
+
+def record_kinds(bodies):
+    """Which stage-1 records (ISSUE_RECORDS) the comment bodies hold: the first non-empty line, without
+    heading or emphasis marks, starts with 「Issue 调研」 or 「需求分析」."""
+    found = set()
+    for body in bodies:
+        if not isinstance(body, str):
+            continue
+        first = next((line for line in body.splitlines() if line.strip()), "")
+        first = re.sub(r"^[\s#>*_]+", "", first)
+        found.update(kind for kind, title in ISSUE_RECORDS if first.startswith(title))
+    return found
+
+
+def issue_records(numbers, env, fetch=None):
+    """#738: {number: {"missing": [titles], "error"}} for the changed Issues; each Issue is read once.
+    The file named by RELEASE_GATE_COMMENTS_FILE (a JSON object mapping an Issue number to its comment
+    bodies) replaces gh; an Issue it does not name has no comments."""
+    numbers = sorted(set(numbers))
+    titles = dict(ISSUE_RECORDS)
+    path = env.get(COMMENTS_FILE_VARIABLE)
+    if path:
+        try:
+            table = json.loads(Path(path).read_text(encoding="utf-8"))
+            if not isinstance(table, dict):
+                raise ValueError("not a JSON object")
+        except (OSError, ValueError) as error:
+            return {n: {"missing": [], "error": f"{COMMENTS_FILE_VARIABLE} 不可读：{error}"} for n in numbers}
+        fetch = lambda number: table.get(str(number), [])  # noqa: E731
+    elif fetch is None:
+        return {n: {"missing": [], "error": f"gh 不可用，读不到 Issue 评论（可用 {COMMENTS_FILE_VARIABLE} 注入）"}
+                for n in numbers}
+    records = {}
+    for number in numbers:
+        try:
+            bodies = fetch(number)
+            if not isinstance(bodies, list):
+                raise ValueError("comments are not a list")
+        except (UsageError, OSError, ValueError, subprocess.TimeoutExpired) as error:
+            records[number] = {"missing": [], "error": str(error)}
+            continue
+        found = record_kinds(bodies)
+        records[number] = {"missing": [titles[kind] for kind, _ in ISSUE_RECORDS if kind not in found], "error": None}
+    return records
 
 
 def read_at(repo, revision, path):
@@ -748,13 +825,67 @@ def provider_keys(phase, head, reports, revisions=None):
     return {"required": required, "checks": checks, "problems": problems}
 
 
+def real_2d(given):
+    """#738: the coverage of the real 2D round. given is (source, text or None) of --real-2d-report, or None
+    when no report was given (no second round this release). Only "covered" and a substitute model that
+    differs from the original pass; "not_covered" is a test gap that fails in both phases until the round is
+    run again; it never counts as a pass or a skip. Only whitelisted words are echoed."""
+    if given is None:
+        return {"given": False, "source": None, "coverage": None, "reason": None, "problems": []}
+    source, text = given
+    source = Path(source).name if source else None
+    check = {"given": True, "source": source, "coverage": None, "reason": None, "problems": []}
+    field = None
+    if text is None:
+        check["problems"].append(f"真实 2D 报告 {source} 不存在")
+    else:
+        try:
+            report = json.loads(text)
+        except ValueError:
+            report = None
+            check["problems"].append(f"真实 2D 报告 {source} 不是 JSON")
+        if report is not None:
+            field = report.get("real_2d") if isinstance(report, dict) else None
+            if not isinstance(field, dict):
+                check["problems"].append(f"真实 2D 报告 {source} 没有 real_2d 对象")
+    if isinstance(field, dict):
+        coverage = field.get("coverage")
+        reason = field.get("reason")
+        check["coverage"] = coverage if coverage in REAL_2D_COVERAGES else ("<非法值>" if coverage else None)
+        check["reason"] = safe(reason) if reason else None
+        if coverage == "not_covered":
+            check["problems"].append(f"真实 2D 回归本次未覆盖：{check['reason'] or '原因未写'}，须补测")
+        elif coverage == "covered_by_substitute_model":
+            original, chat = field.get("original_model"), field.get("chat_model")
+            if not (isinstance(original, str) and original and isinstance(chat, str) and chat):
+                check["problems"].append("real_2d 是 covered_by_substitute_model，但缺 original_model 或 chat_model")
+            elif original == chat:
+                check["problems"].append("real_2d 是 covered_by_substitute_model，但 chat_model 与 original_model 相同")
+        elif coverage != "covered":
+            check["problems"].append("real_2d.coverage 不是 " + "、".join(REAL_2D_COVERAGES) + " 之一")
+    return check
+
+
 def decide(changes, matrix_text, rules_text, matrix_source=MATRIX_PATH, phase="tag", revisions=None, ci=None,
-           key_reports=None):
-    """The whole scripted gate: evaluate (① ②) plus the provider key check (#743)."""
+           key_reports=None, real_2d_report=None, records=None):
+    """The whole scripted gate: evaluate (① ②) plus the provider key check (#743), the real 2D coverage
+    (#738, real_2d_report: see real_2d) and the stage-1 record warnings (#738, records: see issue_records,
+    or None when not read). Warnings never change the status."""
     result = evaluate(changes, matrix_text, rules_text, matrix_source, phase, revisions, ci)
     keys = provider_keys(phase, changes["head"], key_reports or {}, revisions)
     result["provider_keys"] = keys
     result["reasons"].extend("密钥一致性：" + problem for problem in keys["problems"])
+    result["real_2d"] = real_2d(real_2d_report)
+    result["reasons"].extend("真实 2D：" + problem for problem in result["real_2d"]["problems"])
+    warnings = []
+    for number, record in sorted((records or {}).items()):
+        if record["error"]:
+            warnings.append(f"#{number}：读不到 Issue 评论，未核对调研与分析记录（{record['error']}）")
+        elif record["missing"]:
+            warnings.append(f"#{number}：缺少首行为「{'」「'.join(record['missing'])}」的评论（小修豁免由门禁 Agent 判断）")
+    result["issue_records"] = None if records is None else {
+        str(number): record for number, record in sorted(records.items())}
+    result["warnings"] = warnings
     result["status"] = "fail" if result["reasons"] else "pass"
     return result
 
@@ -797,6 +928,17 @@ def render(result):
             + (f"（未启用：{'、'.join(keys['checks'][name]['not_enabled'])}）" if keys["checks"][name]["not_enabled"] else "")
             for name in keys["required"]))
         lines.extend(f"  - {problem}" for problem in keys["problems"])
+    check = result.get("real_2d")
+    if check is not None:
+        if not check["given"]:
+            lines.append("真实 2D（#738）：未给 --real-2d-report（本次没有第二轮真实 2D；进过第二轮就必须给）")
+        else:
+            lines.append(f"真实 2D（#738）：{check['source']} coverage={check['coverage'] or '空'}"
+                         f" {'FAIL' if check['problems'] else 'PASS'}")
+            lines.extend(f"  - {problem}" for problem in check["problems"])
+    if result.get("warnings"):
+        lines.append("警告（不拦截）：")
+        lines.extend(f"  - {warning}" for warning in result["warnings"])
     lines.append("需门禁 Agent 核对（脚本不判断）：")
     lines.extend(f"  - {check}" for check in result["agent_checks"])
     lines.append(f"结论：{result['status'].upper()}")
@@ -818,6 +960,8 @@ def main(argv=None):
                                                  "dev-test --revision <head> --kind smoke)")
     parser.add_argument("--prod-key-report", help="prod's provider-keys report of --head, required by --phase tag (#743; "
                                                     "release-env.py report prod --revision <head> --kind provider-keys)")
+    parser.add_argument("--real-2d-report", help="a JSON file with the real_2d field of the second (real 2D) round "
+                                                   "(#738); not_covered fails in both phases")
     parser.add_argument("--repo", default=".", help="the git repository (default: current directory)")
     parser.add_argument("--json", action="store_true", help="print the result as JSON")
     args = parser.parse_args(argv)
@@ -860,7 +1004,15 @@ def main(argv=None):
             report_revisions.append(value)
     if report_revisions:
         revisions = {**revisions, **inspect_revisions(args.repo, changes["head"], report_revisions)}
-    result = decide(changes, matrix_text, rules_text, source, args.phase, revisions, ci, key_reports)
+    real_2d_report = None
+    if args.real_2d_report:
+        path = Path(args.real_2d_report)
+        real_2d_report = (str(path), path.read_text(encoding="utf-8") if path.is_file() else None)
+    numbers = [n for n, point in change_points(changes)[0].items() if point["kind"] == "issue"]
+    comments = gh_comments(args.repo) if not os.environ.get(COMMENTS_FILE_VARIABLE) and shutil.which("gh") else None
+    records = issue_records(numbers, os.environ, comments)
+    result = decide(changes, matrix_text, rules_text, source, args.phase, revisions, ci, key_reports,
+                    real_2d_report, records)
     print(json.dumps(result, ensure_ascii=False, indent=2) if args.json else render(result))
     return 0 if result["status"] == "pass" else 1
 

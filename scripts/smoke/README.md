@@ -241,6 +241,24 @@ ART_AI_LIVE_ACK=1 MATTING_BASE_URL=<服务地址> MATTING_API_KEY=<密钥> pytho
 
 离线单测：`python3 -m unittest scripts.tests.test_l5_direct`（门禁拒绝矩阵、输入对 Catalog 的契约、预算、图片、私有目录、一次性提交、提示词不落盘、抠图判定、探针对脚本化服务），随 `scripts/tests` 门禁运行。
 
+## 对话模型探测兜底（#734）
+
+`chat_probe.py` 是测试流程工具，不是产品功能：阶段 3 第二轮真实 2D 前，测试栈的对话模型不通时，按测试路线找第一个能通的模型（`docs/deployment.md`「阶段 3」）。它不改 Plinth 的对话连接，也不由任何冒烟脚本或门禁自动调用。
+
+```sh
+CHAT_PROBE_BASE_URL=<网关>/v1 CHAT_PROBE_API_KEY=<密钥> ART_AI_LIVE_ACK=1 \
+  python3 scripts/smoke/chat_probe.py --live --current <当前模型> --output chat-probe.json
+```
+
+- **路线**：`scripts/smoke/chat-probe-routes.json` 的每条路线按顺序列模型系列（名称前缀），当前只有 `2d-regression`（DeepSeek、Qwen 系）。运行时读网关当前 `GET /models`，按前缀取交集，不写具体模型名；`--current` 永远第一个探测。路线里不得有价格或贵贱字段，未知键按配置错误拒绝。条目可带可选的 `extra`（并入请求）与 `vision`（附一张小图），只在真实证据表明 Agent 需要时再加：探测通过不等于 Agent 可用（Agent 实际发送 Schema profile 的思考参数、工具表与读图，`gpt-astra` 还走 Responses 协议）。
+- **列表只作优化**：`/models` 读取失败（401 除外）时，仍直接探测当前模型与各系列前缀本身（网关常把系列名作别名），由 `model_not_found` 兜底；列表可读时，列表里没有的模型标 `not_listed`，不发请求。
+- **分类**（HTTP 状态为主、错误码为辅，未知归 `other`）：`ok`；`timeout`、`upstream_5xx` 是瞬时类，试满 `attempts` 后换下一个；`quota`、`rate_limited`、`model_not_found`、`forbidden`、`rejected`、`other` 直接换下一个；`auth`（401）立即终止（`status: aborted`），不换模型；`unreachable` 按全部不通处理（`reason: gateway_unreachable`）。只有 429 配额与 401 有真实样本，404、503、403 的错误体来自官方文档，在 fake 里是 `constructed`（`docs/fake-register.md`）。
+- **宽松上限**（`limits`：`max_probes 8`、`per_call_timeout_seconds 45`、`total_deadline_seconds 300`、`attempts 2`、`max_tokens 16`；`--max-probes`、`--deadline`、`--exclude` 覆盖）：保护对象是网关半挂时探测无限拖住回归，不是预算。触发后得到 `none`、`reason: limit_reached` 并列出未探测项。这是对「少限制用户」（#700）的有意偏离，该规则的字面对象是产品运行时。
+- **凭据与开关**：网关地址与密钥只经环境变量传入，不读本地环境文件、不落盘、不打印。地址不是回环地址（fake）时必须同时给 `--live` 与 `ART_AI_LIVE_ACK=1`，缺一个即拒绝（退出码 2）。`dev-test` 的对话 token 属 2D 真实调用，不限量（`AGENTS.md`「上游接口与 Fake」）。
+- **输出**（会贴进公开 Issue）：JSON 含 `status`（`selected_current`、`selected_substitute`、`none`、`aborted`）、`selected`、`reason`、`candidates[]`（`id`、`result`、`http_status`、`code`、`elapsed_ms`、`attempts`）、`unprobed[]`、`elapsed_seconds`；不含网关地址、密钥、请求或响应正文，`code` 只留安全字符并截断到 64 个。退出码：0 选中、10 none、11 401 终止、2 用法或配置错误。
+- **之后怎么做**：`selected_current` 照常发布第二轮；`selected_substitute` 时，选中模型已在目标栈 `chatModels` 里就用回归脚本现有的 `--chat-model`，不在就改 `dev-test` 运行环境的对话连接后以 `--live-chat` 或 `--live-upstream` 重发；`none` 时不发布 live 形态，第一轮 fake 结果有效，记为测试缺口「真实 2D 回归本次未覆盖」，交给门禁的 `real_2d.coverage` 写 `not_covered`（`docs/release-gate.md` ⑥）。替代模型仍失败时如实记 FAIL 并写明模型，不得记成「兜底成功」，用 `--exclude <模型>` 再探测下一个。
+- **测试**：`python3 -m unittest scripts.tests.test_chat_probe`，用标准库本地桩模拟 `/models` 与 `chat/completions`，另用 fake 上游二进制（`internal/testutil/fakeupstream/openai/v1`：`/models` 与按密钥前缀选的故障场景）跑同一工具；没有 go 时跳过 fake 层并打印原因。不连真实网关。
+
 ## Agent 产出质量评测（#238）
 
 固定请求集在 `scripts/smoke/agent-quality/requests.json`（版本 5：9 个 3D 用例：人形角色、硬表面道具、场景件、生物、打印手办、AR 商品、参考图生 3D、多步检查点加工、开放候选；7 个 2D 用例：角色立绘、图标/道具图、系列一致性、项目系列复用、3D 输入图、开放概念方向、多轮偏好），视觉量表与评分提示词在 `scripts/smoke/agent-quality/rubric.json`，两者都带版本号。共用逻辑在 `agent_quality.py`，离线单测：`python3 -m unittest scripts.tests.test_agent_quality`。
