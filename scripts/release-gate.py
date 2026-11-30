@@ -651,7 +651,34 @@ def safe(value):
     return value if isinstance(value, str) and SAFE_WORD.fullmatch(value) else "<非法值>"
 
 
-def provider_keys(phase, head, reports):
+FULL_SHA = re.compile(r"[0-9a-f]{40}")
+
+
+def report_revision_problem(name, revision, head, revisions):
+    """Why a machine report of `revision` does not count for the candidate `head`, or None when it does.
+
+    The candidate itself always counts. Since the tag gate (v1.9.7, maintainer 2026-11-30) an ancestor counts too,
+    under the rule the matrix rows already use (#718): the report's revision is an ancestor of the candidate and
+    no runtime file changed since. Without it the gate could never pass: the evidence of the prod rows is
+    committed after the restart, so the candidate moves on while prod still runs the revision it was activated with.
+    """
+    shown = safe(str(revision)[:8]) if isinstance(revision, str) else "<非法值>"
+    if revision == head:
+        return None
+    if not isinstance(revision, str) or not FULL_SHA.fullmatch(revision):
+        return f"{name} 的报告是另一个 revision {shown}，不是候选 {head[:8]}"
+    info = (revisions or {}).get(revision)
+    if not info or not info.get("sha") or info.get("error"):
+        return f"{name} 的报告是另一个 revision {shown}，无法解析为本仓库的提交，不是候选 {head[:8]}"
+    if not info["ancestor"]:
+        return f"{name} 的报告是另一个 revision {shown}，不是候选 {head[:8]} 的祖先"
+    if info["runtime"]:
+        return (f"{name} 的报告是 revision {shown}，此后到候选 {head[:8]} 改了运行产物："
+                + ", ".join(info["runtime"][:5]) + (" 等" if len(info["runtime"]) > 5 else ""))
+    return None
+
+
+def provider_keys(phase, head, reports, revisions=None):
     """#743: the key check of the dev-test report (both phases) and the prod report (phase tag).
 
     reports maps an environment to (source, text or None). Only a report of the candidate's full revision,
@@ -689,8 +716,8 @@ def provider_keys(phase, head, reports):
                            "重新发布或重新检查后再取")
             elif report.get("environment") != name:
                 problem = f"{name} 的报告属于 environment {safe(report.get('environment'))}"
-            elif report.get("revision") != head:
-                problem = f"{name} 的报告是另一个 revision {safe(str(report.get('revision'))[:8])}，不是候选 {head[:8]}"
+            elif report_revision_problem(name, report.get("revision"), head, revisions):
+                problem = report_revision_problem(name, report.get("revision"), head, revisions)
             elif name == "dev-test" and not (isinstance(layers, dict) and
                                              all(isinstance(layers.get(layer), dict) for layer in SMOKE_LAYERS)):
                 problem = f"{name} 的冒烟报告缺少 checks.L0/L1/L1_agent 结构，不是有效的冒烟报告"
@@ -717,7 +744,7 @@ def decide(changes, matrix_text, rules_text, matrix_source=MATRIX_PATH, phase="t
            key_reports=None):
     """The whole scripted gate: evaluate (① ②) plus the provider key check (#743)."""
     result = evaluate(changes, matrix_text, rules_text, matrix_source, phase, revisions, ci)
-    keys = provider_keys(phase, changes["head"], key_reports or {})
+    keys = provider_keys(phase, changes["head"], key_reports or {}, revisions)
     result["provider_keys"] = keys
     result["reasons"].extend("密钥一致性：" + problem for problem in keys["problems"])
     result["status"] = "fail" if result["reasons"] else "pass"
@@ -815,6 +842,16 @@ def main(argv=None):
         if given:
             path = Path(given)
             key_reports[name] = (str(path), path.read_text(encoding="utf-8") if path.is_file() else None)
+    report_revisions = []
+    for _, text in key_reports.values():
+        try:
+            value = json.loads(text).get("revision") if text else None
+        except (ValueError, AttributeError):
+            value = None
+        if isinstance(value, str) and FULL_SHA.fullmatch(value) and value != changes["head"]:
+            report_revisions.append(value)
+    if report_revisions:
+        revisions = {**revisions, **inspect_revisions(args.repo, changes["head"], report_revisions)}
     result = decide(changes, matrix_text, rules_text, source, args.phase, revisions, ci, key_reports)
     print(json.dumps(result, ensure_ascii=False, indent=2) if args.json else render(result))
     return 0 if result["status"] == "pass" else 1
