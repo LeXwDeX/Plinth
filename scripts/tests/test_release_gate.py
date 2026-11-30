@@ -334,6 +334,14 @@ class RevisionValidityTests(unittest.TestCase):
                  "internal/x/README.md", "go.mod"]
         self.assertEqual(gate.runtime_files(files), ["go.mod", "internal/x/README.md", "src/a.ts"])
 
+    def test_agent_instruction_files_and_gitignore_are_not_runtime_artifacts(self):
+        # Maintainer, 2026-11-30 ("不算，排除"): they never enter the image.
+        files = ["AGENTS.md", "pkg/AGENTS.md", "app/sub/AGENTS.md", ".gitignore", "web/.gitignore"]
+        self.assertEqual(gate.runtime_files(files), [])
+        # Only the exact file names count: look-alikes and other files in the same directories stay runtime.
+        other = ["pkg/AGENTS.md.bak", "pkg/NOT-AGENTS.md", "internal/x.go", "gitignore", ".dockerignore"]
+        self.assertEqual(gate.runtime_files(other + files), sorted(other))
+
     def test_the_fake_upstream_program_is_not_a_runtime_artifact(self):
         # Maintainer, 2026-11-30: the fake is a separate program, unrelated to the product itself.
         fake = ["internal/testutil/fakeupstream/jimeng/fake.go", "internal/testutil/fakeupstream/register/register.json",
@@ -425,10 +433,37 @@ def key_report(environment, revision, field="default", schema=None, **changes):
 class ProviderKeyTests(unittest.TestCase):
     """#743: the image keys equal the chat key; promote needs the dev-test report, tag also the prod one."""
 
-    def decide(self, phase, reports):
+    def decide(self, phase, reports, revisions=None):
         texts = {name: (f"{name}.json", report if isinstance(report, str) or report is None else json.dumps(report))
                  for name, report in reports.items()}
-        return gate.decide(v196_changes([gate.MATRIX_PATH]), matrix(passing_rows()), rules(), phase=phase, key_reports=texts)
+        return gate.decide(v196_changes([gate.MATRIX_PATH]), matrix(passing_rows()), rules(), phase=phase,
+                           revisions=revisions, key_reports=texts)
+
+    def test_a_report_of_an_ancestor_without_runtime_changes_counts_like_a_row(self):
+        # Maintainer, 2026-11-30: the prod rows' evidence is committed after the restart, so the candidate moves on
+        # while prod still runs the revision it was activated with; the rule is the one the matrix rows use (#718).
+        old = "c" * 40
+        ancestor = {old: {"sha": old, "ancestor": True, "runtime": [], "error": None}}
+        reports = {"dev-test": key_report("dev-test", old), "prod": key_report("prod", old)}
+        result = self.decide("tag", reports, revisions=ancestor)
+        self.assertEqual(result["status"], "pass", result["reasons"])
+        self.assertEqual(result["provider_keys"]["checks"]["prod"]["status"], "pass")
+        cases = {
+            "改了运行产物": {old: {"sha": old, "ancestor": True, "runtime": ["internal/a.go"], "error": None}},
+            "不是候选": {old: {"sha": old, "ancestor": False, "runtime": [], "error": None}},
+            "无法解析": {old: {"sha": None, "ancestor": False, "runtime": [], "error": "不存在"}},
+            "无法解析 ": {},
+        }
+        for expected, revisions in cases.items():
+            with self.subTest(case=expected):
+                result = self.decide("tag", reports, revisions=revisions)
+                self.assertEqual(result["status"], "fail")
+                self.assertIn(expected.strip(), "\n".join(result["reasons"]))
+        for odd in ("abc123", "c" * 39, None, 5):
+            with self.subTest(odd=odd):
+                result = self.decide("promote", {"dev-test": key_report("dev-test", odd)}, revisions=ancestor)
+                self.assertEqual(result["status"], "fail")
+                self.assertIn("另一个 revision", "\n".join(result["reasons"]))
 
     def test_promote_passes_on_a_passing_dev_test_report(self):
         result = self.decide("promote", {"dev-test": key_report("dev-test", HEAD)})
