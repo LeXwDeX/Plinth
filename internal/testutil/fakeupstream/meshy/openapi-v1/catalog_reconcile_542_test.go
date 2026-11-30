@@ -223,8 +223,8 @@ func TestCatalogDefaultsAreAcceptedAndPricedLikeTheEstimate(t *testing.T) {
 			var want float64
 			if pricing, ok := offering["native_pricing"].(map[string]any); ok {
 				// The quote covers the whole step: a text-to-3d task is a preview plus its refine, so the
-			// refine stage's defaults (texture included) are the ones the components are matched against.
-			want = nativePrice(t, pricing, defaultsOf(offering, "refine"))
+				// refine stage's defaults (texture included) are the ones the components are matched against.
+				want = nativePrice(t, pricing, defaultsOf(offering, "refine"))
 			} else {
 				want, _ = offering["estimated_credits"].(float64)
 			}
