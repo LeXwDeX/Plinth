@@ -131,7 +131,7 @@ python3 scripts/release-gate.py --base <上一个 tag> --head <候选完整 SHA>
 
 ## 豁免清单
 
-只有改动全部落在 `docs/`、`scripts/`、`.github/`、`.claude/`、根目录 `*.md` 或 fake 上游程序文件（见上）的 Issue（纯文档、脚本、CI、fake 类）可以豁免回归表行；改了运行产物的 Issue 豁免无效。每条豁免必须写 Issue（恰好一个 `#N`）、理由和**用户在聊天里明确同意的日期**；没有同意日期的豁免无效，该 Issue 仍要求回归表行。豁免对整个 Issue 生效；Issue 之后又改了运行产物，豁免自动失效，应删除该行。
+只有改动全部落在 `docs/`、`scripts/`、`.github/`、`.claude/`、根目录 `*.md`、任意目录的 `AGENTS.md` 与 `.gitignore`（精确文件名）或 fake 上游程序文件（见上）的 Issue（纯文档、脚本、CI、fake 类）可以豁免回归表行；改了运行产物的 Issue 豁免无效。每条豁免必须写 Issue（恰好一个 `#N`）、理由和**用户在聊天里明确同意的日期**；没有同意日期的豁免无效，该 Issue 仍要求回归表行。豁免对整个 Issue 生效；Issue 之后又改了运行产物，豁免自动失效，应删除该行。
 
 | Issue | 类别 | 理由 | 用户同意日期 |
 |---|---|---|---|
@@ -156,3 +156,4 @@ python3 scripts/release-gate.py --base <上一个 tag> --head <候选完整 SHA>
 | 2026-11-29 | ⑤收紧：探测改为对照探测（假密钥 401/403 且被检密钥 400/422 才通过，新增 `probe-inconclusive`）；冒烟报告须有 `checks.L0/L1/L1_agent` 结构；tag 阶段 prod 报告须是激活后（`phase: activate`，或 `--build-on-host` 的 `release`）的检查；旧报告缺字段单独报出；`source` 只回显文件名、报告字符串过白名单。同时按维护者代理决定：未设密钥的连接记 `not_enabled`、不算失败但列出供审阅 | 独立审阅（#743）指出「401 之外一律通过」会把网关异常记成通过；dev-test 只读对照探测确认网关先认证后校验请求体 | 除 `not_enabled` 外都是收紧；`not_enabled` 是维护者代理决定的取舍（不对所有使用者硬性要求配置出图连接），已列在门禁输出里 |
 | 2026-11-30 | 运行产物的口径把 fake 上游程序的文件排除在外：`internal/testutil/fakeupstream/`、`Dockerfile.fake-upstream`、`docker-compose.go-fake-upstream.yml` 不再算运行产物（豁免清单与「最后验证对候选仍然有效」共用同一个函数）；只改这些文件的回灌不使既有回归证据失效 | v1.9.7 门禁发现两处 fake 与真实的差异（Jimeng 上游端点关闭的错误形态、fake 对不同请求返回相同字节）要回灌，回灌会改 fake 文件而让已有的回归行失效 | **放宽运行产物的口径**，维护者 2026-11-30 在对话中明确说「Fake回灌不跑CI，Fake属于另外一个程序，与产品本身无关」；其余检查（fake 差异表、豁免要同意日期、`Issue:` trailer、状态合法性、「最后验证」格式、证据非空）不变 |
 | 2026-11-30 | ⑤ 放宽「报告 revision 必须正好是候选」：`dev-test` 冒烟报告与 `prod` 密钥报告的 revision 是候选的祖先且此后没有运行产物变化也有效（口径与①的「最后验证」相同）；其余检查（报告结构、`phase`、`status`、`not_enabled` 处理、白名单回显）不变 | v1.9.7 打 tag 时，PROD 回归证据（R-704e、R-704f、R-705-10）要先合入回归表，候选随之前移，而 PROD 与 `dev-test` 上运行的仍是激活时的 revision（运行产物相同），按旧规则 tag 门禁永远过不了，只能重新发布一次环境 | **放宽**，维护者 2026-11-30 在对话中回答「同意放宽」 |
+| 2026-11-30 | 运行产物的口径再排除两类不进镜像的文件：任意目录的 `AGENTS.md` 与 `.gitignore`（精确文件名）；其余口径不变 | #757 只改了 `.gitignore` 与 `internal/AGENTS.md`，被口径算成运行产物变化，使 v1.9.7 的 dev-test/PROD 报告与全部回归行判过期，tag 门禁过不了；这两类文件只管 agent 与 git，不进镜像 | **放宽运行产物的口径**，维护者 2026-11-30 在对话中回答「不算，排除」 |

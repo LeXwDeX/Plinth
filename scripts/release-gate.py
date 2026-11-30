@@ -54,6 +54,8 @@ NON_RUNTIME_PREFIXES = ("docs/", "scripts/", ".github/", ".claude/")
 # The fake upstream is a separate program, not the product (maintainer, 2026-11-30): changing it does not change what
 # runs in prod, so it is not a runtime artifact for the exemption rule and for row staleness.
 FAKE_PROGRAM_PREFIXES = ("internal/testutil/fakeupstream/", "Dockerfile.fake-upstream", "docker-compose.go-fake-upstream.yml")
+# Maintainer, 2026-11-30: AGENTS.md (any directory) and .gitignore steer agents and git, they are not run in prod either.
+INSTRUCTION_FILES = ("AGENTS.md", ".gitignore")
 MAIN_SECTION = "主表"
 MAIN_KEY_COLUMNS = ("ID", "来源 Issue", "状态", "最后验证")
 MATRIX_STATES = ("OK", "MANUAL", "GAP", "OBSOLETE")
@@ -405,11 +407,17 @@ def changed_areas(files):
     return [name for name, prefix in FAKE_AREAS if any(path.startswith(prefix) for path in files)]
 
 
+def is_instruction_file(path):
+    """Files that only steer agents and git, and never enter the image: AGENTS.md at any depth and .gitignore."""
+    return path.rsplit("/", 1)[-1] in INSTRUCTION_FILES
+
+
 def runtime_files(files):
     """The runtime files among files: the rule of the exemption list and of row staleness (#718)."""
     return sorted(path for path in files
                   if not path.startswith(NON_RUNTIME_PREFIXES + FAKE_PROGRAM_PREFIXES)
-                  and not (path.endswith(".md") and "/" not in path))
+                  and not (path.endswith(".md") and "/" not in path)
+                  and not is_instruction_file(path))
 
 
 def revision_refs(matrix, head):
