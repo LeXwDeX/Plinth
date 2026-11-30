@@ -189,6 +189,34 @@ class SmokeTests(unittest.TestCase):
         self.assertEqual(len(notes), 1)
         self.assertEqual(hashlib.sha256(source.read_bytes()).hexdigest(), before)
 
+    def test_database_and_sidecars_go_to_the_container_user_when_root(self):
+        data = self.root / "data"
+        data.mkdir()
+        files = [data / "art-ai.db", data / "art-ai.db-wal", data / "art-ai.db-shm"]
+        for path in files:
+            path.write_bytes(b"x")
+        with mock.patch.object(self.drill.os, "geteuid", return_value=0, create=True), \
+             mock.patch.object(self.drill.os, "chown") as chown:
+            self.drill.hand_to_container_user(sorted(data.iterdir()))
+        self.assertEqual([call.args for call in chown.call_args_list],
+                         [(path, 100, 101) for path in sorted(files)])
+
+    def test_nothing_is_chowned_when_not_root(self):
+        with mock.patch.object(self.drill.os, "geteuid", return_value=1000, create=True), \
+             mock.patch.object(self.drill.os, "chown") as chown:
+            self.drill.hand_to_container_user([self.root])
+        chown.assert_not_called()
+
+    def test_container_does_not_mount_an_empty_web_directory(self):
+        recorded = []
+        with mock.patch.object(self.drill, "run_command",
+                               side_effect=lambda command, timeout=60: (
+                                   recorded.append(command), mock.Mock(returncode=0, stdout="", stderr=""))[1]):
+            self.drill.start_container("image:tag", self.root / "work", 18080)
+        mounts = [part for part in recorded[0] if ":/app/" in part]
+        self.assertTrue(mounts)
+        self.assertFalse([part for part in mounts if ":/app/web" in part], mounts)
+
     def test_smoke_reports_a_missing_table(self):
         source = self.root / "partial.db"
         make_database(source, tables=("go_chat_sessions",))
