@@ -4,6 +4,8 @@ Plinth 是开源的多模型创作平台：Go 后端（`cmd/`、`internal/`）�
 
 本文与代码、Schema 或部署状态不一致时，先核实真源，再更新文档。
 
+发布流程、环境运维、授权与协作工作流不在本文：见 `docs/deployment.md` 与 `docs/specgit-project-integration.md`。
+
 ## 真源和分层
 
 下表规定模块职责与写入边界，不是实现完整性或验收通过的证明。
@@ -39,32 +41,6 @@ Plinth 是开源的多模型创作平台：Go 后端（`cmd/`、`internal/`）�
 - **架构文档同步**：改动涉及架构变化（模块职责、依赖方向、数据与执行契约、持久化与恢复机制、前端数据流、资源交付及部署结构）时，必须在同一交付中同步 `docs/architecture.md`（Provider/Schema 边界变化还须同步 `docs/provider-schema-architecture.md`），并在关联 Issue/PR 记录范围、实现、验证和剩余验收。文档按最终源码写清变化、保留的边界与验证范围，未实现或未验收的须标明；交付前必须核对最终代码 diff 与架构文档，应更新而未更新时不得报告交付完成。
 - **细则指针**：改动涉及资产交付、物化或任务状态时，必须先读 `docs/architecture.md` 的下列章节（不通读）：「2. 事实与写权限」、「12. 三方隔离与 3D 产物契约」、「13. Provider 任务流程与 UI 对齐」。
 
-## 开发与发布流程
-
-按五个阶段连续推进，无需用户逐步催办；只有 `prod` 的预准备与重启须用户确认。细则与未实现的差距见 `docs/deployment.md`「五阶段发布流程」；流水线以 `.github/` workflow 为准。
-
-### 实施流程
-
-1. **需求与方案**：需求方向与用户确认后，主会话自动派发 `issue-researcher`（只取证不判断：查重，列相关旧 Issue、PR、提交与被取代的旧决策，标出与旧要求的冲突），再派发 `requirements-analyst`（分析系统与产品体验影响，给含「不做或最小改动」的完整方案，按奥卡姆剃刀取最小并写明每个新增项保护什么；用户方案非最优时明说分歧，不悄悄替换）。两份输出写成同一 Issue 的评论（首行「Issue 调研」「需求分析」），审阅后开发；小修（文案、小 UX、纯文档订正）豁免，新增限制仍守「少限制用户」。
-2. **自测开发**：每个 Issue 单独开发、单独 PR，按依赖顺序提，PR 正文写完整并关闭对应 Issue。改行为前写清预期、边界和验证路径（Schema/共享接口与跨 Provider 链的检查面见部署文档）；TDD，按 `dev_test.md` §2 跑本机门禁与主机 CI，纯文档走轻量通道。PR 转 ready 时 GitHub 的 Codex 应用自动审核（或评论 `@codex review`）。**合并条件**：`host-ci/gates` 成功，且 Codex 对当前 head 的审核已完成、无未解决发现；有发现则修复推送，必要时再请求审核。
-3. **`dev-test` 全量回归**：全部 Issue 合并后用 `release-env.py release dev-test` 发布 `origin/main`（全新数据）并核对 revision。第一轮 fake：自动 L0、L1、L1 Agent（判定见下节）加 `docs/regression-matrix.md` 本次相关行；fake 有遗漏才跑第二轮真实 2D（真实数据留记录），补全 fake 后复跑 fake；3D 只补 fake，真实 3D 须当次同意。对话模型不通时按部署文档探测兜底，全不通则退回 fake，记为测试缺口，须补测，补齐前不进阶段 4。收尾对精确 `main` revision 跑一次 GitHub Runner 完整 CI（掉线时按 `dev_test.md` §2 手动触发），再派 `release-gate`，回执贴 #2，通过才进阶段 4。
-4. **构建与 `prod` 预准备**：在 `dev-test` 主机构建全部内容（镜像与配置），记录镜像 digest 与 revision，测哪个发哪个；`prod` 禁止开发与构建。镜像与配置送到 `prod` 预检，不动运行中的服务。
-5. **用户确认后重启更新**：出确认卡（版本、revision、镜像 digest、风险、预计停机、回退方案），同意后依次：配置备份（最多一份）与命名清楚的临时回退副本（验收后即删）、重启、`prod` 冒烟（L0 免费；L1 调用真实对话模型，须当次同意，可在确认卡里一并取得）、验收、`release-gate` 再过一次、tag 与 GitHub Release。失败按部署协议回滚；回滚失败或环境阻塞如实报告，不降级验收、不跳过失败项。
-
-纯文档或规则修改且不影响运行产物时只走阶段 1–2。脚本自身的失败回滚见 `docs/deployment.md` §5 与 `dev_ops.md`「Agent 全自动发布协议」。
-
-子 agent 都只读、不替主会话做决定，按各自定义文件 description 里的触发条件（即阶段 1、3、5 的派发点）自动委派；只有 `release-gate` 硬拦截，缺调研或分析记录只警告。门禁以 `.claude/agents/release-gate.md` 与 `docs/release-gate.md` 为准。阶段 4、5 入口尚未实现：现行 `release-env.py release prod` 在目标主机构建并一步重启。
-
-### 发布后冒烟判定与晋级校验
-
-`release-env.py release dev-test` 在 fake 形态发布成功后自动依次跑 L0（`smoke-l0-browser-boot.sh`）、L1（`smoke-l1-free.sh`）与 L1 Agent（`smoke-l1-agent-mode.sh`）并写机器可读报告（字段见 `docs/deployment.md` §4），不再人工复跑，也不接受手写结论。判定口径：
-
-- **PASS**：退出码 0，`PASS=<n> FAIL=<n>[ SKIP=<n>]` 汇总行给出 `failed=0`、`skipped=0`，输出无 `SOFT-FAIL` 行，且 `passed>0`；只有这时报告里该层 `status` 才是 `pass`。
-- **skip 与 soft-fail 不算通过**：`SKIP:`、`SOFT-FAIL:`（如 L1 的「没有可用文生 3D 模型」「未取到待批准同意」）、退出码非 0（含 `PAID-TASK-ALERT`）、缺汇总行（脚本没跑完）都让该层为 `fail`。任何一层 skip 或 soft-fail 都不得记成 PASS，也不得只跑其中一两层就晋级。
-- **失败处置**：这三层不在发布脚本的自动回滚范围内（发布本身已成功）。先在关联 Issue 记录证据与失败层，按部署协议恢复上一个已验证版本，再修复并重跑受影响检查与发布验收；回滚失败或环境阻塞如实报告，不降级验收、不跳过失败项。
-- **真实形态不自动跑**：`prod` 与带 `--live-upstream` 的 `dev-test` 发布不自动跑这三层（L1 会调用真实对话模型，须按「上游接口与 Fake」取得当次同意），按 `docs/deployment.md` §6 手动执行并留证。
-- **晋级 `prod` 的四项检查**（现行脚本口径，阶段 4、5 入口落地前照此执行）：`L0`、`L1`、`L1_agent`、`related` 各须 `status` 为 `pass`、`failed=0`、`passed>0`、`skipped=0`、`soft_failed=0`，并附本仓 Issue comment 的完整 URL。前三项由 `release-env.py` 读源环境发布根下的机器报告核对（缺报告时只核对 Issue comment）；`related` 只由 Issue comment 给出，脚本判断不了「本次相关」的范围。
-
 ## 开发流程
 
 ### 问题核查
@@ -98,48 +74,41 @@ fake 上游（`internal/testutil/fakeupstream` 与 fake 栈）模拟各 Provider
 - **完成的定义**：影响产品运行的修改（代码、Schema、配置或前端产物），只有发布到已定义测试环境并验证相关页面、API 和直接影响链后才能报告“完成”；不得停在本机实现、构建通过或健康检查通过，也不得把未部署的改动记作完成。
 - **按公开交付契约验收**：Provider 返回 `SUCCEEDED`、模型能打开、服务健康或局部测试通过，不等于公开任务完整交付。按 `docs/architecture.md` 核对必需产物槽位、实际字节、资产状态及鉴权交付；不得用放松安全校验、把必需产物改成可选、盲目付费重试或仅增大超时来掩盖原因；契约变更须有独立依据并遵循既有授权与验收规则。
 - **自动化门禁**：`dev_test.md` §2 是本地与 CI 自动化门禁的唯一真源，按最终 diff 和影响链运行，合并前的 CI 门禁按其「交付硬门禁」执行；前端构建用 pnpm，Go 验证用 go 命令。不要把远端 CI 当本机可复现问题的首次测试环境；需要干净环境时用 `python3 scripts/host-ci/run.py <sha|HEAD>` 在 `dev-test` 主机的一次性容器里对精确提交跑同一套门禁（`dev_test.md` §2「主机 CI」）。
-- **验收数据**：`dev-test` 的每次冒烟与相关验收都从全新数据开始，按真实用户流程创建自己的会话与数据（例如 #25：全新数据 → 模拟用户沟通 → Agent 先 2D 后 3D，真实请求），不依赖历史任务或会话；验收账号见「环境与运维」的「Agent 专用账号」。
-- **回归测试表与门禁**：验证前先读 `docs/regression-matrix.md`，只跑「每次发布必跑」与本次改动相关的行，不凭记忆重新遍历，验证后更新对应行。发布前门禁 Agent 必须通过（`docs/release-gate.md`）；带着已知 fake 差异不得发布。
+- **验收数据**：`dev-test` 的每次冒烟与相关验收都从全新数据开始，按真实用户流程创建自己的会话与数据（例如 #25：全新数据 → 模拟用户沟通 → Agent 先 2D 后 3D，真实请求），不依赖历史任务或会话；验收账号见 `docs/deployment.md`「授权与运维边界」的「Agent 专用账号」。
+- **回归测试表与门禁**：验证前先读 `docs/regression-matrix.md`，只跑「每次发布必跑」与本次改动相关的行，不凭记忆重新遍历，验证后更新对应行。发布前须通过发布门禁（规则见 `docs/release-gate.md`）；带着已知 fake 差异不得发布。
 - **付费验收**：真实模型/付费验收的同意按「上游接口与 Fake」的「真实调用须先问」（含 `dev-test` 2D 例外）；是否需要按 Issue 范围与 `scripts/smoke/README.md` 判定，以下达任务的用户最新指示为准，活动中「停止/暂停付费验收」的阶段性记录不构成长期规则。3D 与其他付费验收发起前核对当前官方协议、价格与余额，只做小额单次请求（2D 例外不受此限），绝不重放已消费的 intent。
   - 同意后 Agent 可在 `dev-test` 以「人」的身份代为点击/调用产品内的同意批准（批准规则见 `docs/product.md`）。以上只适用于 `dev-test`；`prod` 及超出测试授权范围的生成须单独取得用户授权。
 
-## 环境与运维
+## 日志与错误记录
 
-- **环境**：内部环境只有 `dev-test`（开发测试）和 `prod`（生产，即用户全局提示词里的生产机）；`legacy-formal` 已下线，不可部署。部署入口、各环境的部署事实与差异以 [`docs/deployment.md`](docs/deployment.md) 为准。
-- **按环境名部署**：用户在仓库根目录说要部署到哪个环境（如「部署到 `prod`」）时，按 `docs/deployment.md`：从未纳入 Git 的 `deploy/local/environments.json`（模板 `deploy/environments.example.json`）按环境名解析目标，用 `scripts/release-env.py release <环境>` 发布，核对 revision，冒烟并汇报。
-- **Agent 专用账号**：`dev-test` 与 `prod` 各留一个 Agent 专用账号做浏览器与 API 验收，按真实用户流程测试，不用用户本人账号。账号名与口令由维护者指定，只存于各环境发布根下不追踪的 `production/agent-test.env`（`AGENT_TEST_USERNAME`/`AGENT_TEST_PASSWORD`，`0600`）及本机不追踪的 `deploy/local/`，不写入 Git、日志或记忆。`release-env.py release <env>` 成功后自动运行 `scripts/smoke/ensure-agent-account.sh`：`dev-test` 由运行环境 `ADMIN_USERNAME`/`ADMIN_PASSWORD` 引导的管理员经管理接口重建，`prod` 保留数据、已存在时只校验可登录；主机缺该文件只提示不失败，建号失败时发布已完成、命令返回非零并说明。`release-env.py smoke <env>` 也自动注入这两个变量。Agent 在 `dev-test` 经本地环境文件对应条目的 `base_url` 用它自行登录，不再请用户登录、提供口令或确认。
-- **dev-test 常设授权**：`dev-test` 的发布、重启、回滚及有界镜像清理，Agent 可直接执行，无需逐次请示，范围限 Plinth 的 `dev-test` 栈；真实模型验收与测试期付费同意见「付费验收」。
-- **运维边界**：普通发布仅调用 `scripts/cutover-go-production.sh` 的 preflight，不调用 takeover、不重跑 ETL、不用旧 `deploy.sh` 或 `--remove-orphans`。各环境的发布、回滚、镜像清理和数据目录互相隔离，各栈互不操作；发布脚本不触碰环境文件 `dev-test` 条目 `host_ci.dir` 指定的自建 CI 目录。
-- **数据与备份**：`dev-test` 每次发布全新数据（环境文件 `"data": "ephemeral"`，仅 `dev-test` 可设，与 `promote_from`、`backup` 互斥），不做发布备份，日志仍写主机 `logs/`。`prod` 保留数据，环境文件必须写 `"backup": {"scope": "full", "keep": 1}`：每次发布全量备份（不含镜像和日志），只在成功路径清理，留最新 1 份。`dev-test` 改写 `backup` 时可用 database 范围，它不是完整回滚：这类快照可能被使用时禁止离线 CAS/task 破坏性维护（`docs/storage-maintenance.md`），不得为回滚删除 CAS 字节。范围、保留、`.release.lock` 与清理边界按 `dev_ops.md`「发布备份范围与保留」执行。
-- **镜像保留**：构建前只查清单和容量，不删镜像；新实例健康且成功清单写入后，`dev-test` 才按 `dev_ops.md`「dev-test 主机与镜像保留」保留精确仓库 `art-ai-go-production` 最新五个不同镜像 ID，并保护运行镜像、回滚镜像、`protect_projects` 所列项目引用的镜像与跨仓库共享别名；`prod` 只留运行镜像与本次回滚镜像。只用非强制 `docker rmi <id>`，不得广域 prune 或删容器、卷、数据库备份及其他业务资源，删除失败只警告。
 - **日志与错误记录**：各栈默认 `LOG_LEVEL=debug`；所有 4xx/5xx、后台失败与前端错误都必须有带请求 ID 和内部原因的服务端日志，写入各栈 `logs/`，按大小滚动、按天数清理（默认 30 天，`prod` 14 天，由 `LOG_RETENTION_DAYS` 设置）。DEBUG 不得让 HTTP 响应泄露内部原因；日志不得含密钥、Cookie、Authorization、密码、签名 URL query、提示词或上传内容全文。用户报错时按其错误 ID（`X-Request-ID`/`request_id`）查日志（`dev_ops.md`「日志」）。
 - 测试栈大模型接线（llms 链路、模型名、key 占位）见 `dev_ops.md`「测试栈大模型接线」。
+- 环境、发布授权、运维边界、Agent 专用账号与数据、镜像保留见 `docs/deployment.md`「授权与运维边界」；发布流程见其「五阶段发布流程」。
 
 ## 安全与凭据
 
 - 凭据与服务器操作的通用规则见用户全局提示词（claude.md）。仓库侧不提交运行环境文件、本地环境文件和数据，不在 Issue 或回复中复制凭据；本项目开源，主机、地址、端口、目录、Compose 名与服务器操作规则不写入仓库文档，只放在不追踪的 `local/`、`deploy/local/`。
-- **dev-test 凭据**：Agent 可直接读取 `dev-test` Plinth 栈现有 `.env`、部署所用运行环境文件及其中的 Provider/API Key，用于本项目开发、调试、发布和真实模型验收；先按部署文档定位该栈实际配置，缺本地 Key 时直接用其已有配置，不再要求用户提供或确认。凭据只在必要的运行进程和受保护的环境文件中使用，只限 Plinth 栈，不用同机其他业务凭据。
-- **GitHub CLI 凭据**：通过 SpecGit/gh 读写 GitHub 原生记录时用 `gh auth login` 保存的凭据（本机为系统钥匙串），不从项目 `.env` 读取或自动注入 `GH_TOKEN`/`GITHUB_TOKEN`，显式进程环境按 CLI 自身优先级处理。操作前核实实际账号、目标仓库与权限；不得要求用户把 token 粘贴到对话，不得把登录凭据复制到环境文件等持久配置；凭据缺失或认证、网络失败时按实际诊断报告。
 - 安全审计只基于当前代码和业务证据，不使用外部 DayBreak 工具。
 
-## Git 与协作
+## 仓库与记录约定
 
 - **单一仓库**：`https://github.com/LeXwDeX/Plinth` 是唯一仓库，代码、Issue、PR 与 CI 都在这里；不得向迁移前的内部仓库推送或在其上记录状态。内部完整历史只作维护者本地存档，不推送到本仓库。
 - **编号指代**：「内部存档 #N」「内部存档 MR !N」指迁移前内部存档的 Issue/MR，「存档 #N」指私有存档仓库 `LeXwDeX/Plinth-archive`，其余 `#N` 指本仓库；旧提交、文档与脚本注释中未加前缀的 `#N` 按 `docs/history.md`「编号对照」判断。
 - **公开前检查**：每个提交推送后立即公开，推送前须通过 `python3 scripts/make-public-snapshot.py check --worktree`。
 - **计划与状态只写 GitHub 原生记录**：Milestone 是可选目标容器，Issue 是工作范围、进度、阻塞和验收状态的唯一真源，PR 关联实现与验证记录。仓库只留产品架构设计、接口/操作规范和静态历史证据，不维护本地开发计划、工作包或状态台账，历史报告不得当作当前状态来源。
 - **GitHub 记录用中文**：Issue、PR 的标题、正文与评论都用中文（同 `docs/specgit-project.yaml` 的 `language: zh`）；标题保留 Conventional Commits 前缀（如 `fix:`、`ci:`），代码标识符与命令原样保留。
-- **Git 交付常设授权**：为完成功能交付与 `dev-test` 回归，Agent 可自动提交本次任务的改动、推送、创建 PR，并在满足阶段 2 合并条件后正常合并到发布源 `main`，无需逐次询问；`prod` 的预准备与重启不在此授权内，须用户确认（阶段 5）。只暂存本次任务涉及的改动，不带入无关或他人未交付的改动；不得强推、改写历史、跳过 hooks 或撤销他人改动；遇到门禁、权限或环境阻塞时报告具体原因。
 - **SpecGit**：维护者的内部流程工具（项目级集成，共用 CLI）；公开仓库与新克隆里没有它的 Skill、`.specgit.yaml` 与 Git guard，下方受管区块指向的路径因此不存在。外部贡献者无需安装，可忽略受管区块，按本文件其余规约开发、在 PR 里关联 Issue。维护者的要求：
   - 涉及 SpecGit 任务时读取 `.agents/skills/specgit-native/SKILL.md`；该 Skill 由各工作树的 `specgit init`/`specgit setup` 在本地生成、不纳入 Git，缺失时按 `docs/specgit-project-integration.md` 生成（项目设置、初始化/升级、验证与交付边界也见该文档）；`.specgit.yaml` 保持本地。
   - 所有分支与工作树都须初始化 SpecGit（Git guard 只在有 `.specgit.yaml` 的工作树执行 checkpoint，未初始化的被静默放行）：新工作树执行 `specgit init --cwd <工作树> --config-file <工作树>/docs/specgit-project.yaml --manual-observe`，报 `ownership_conflict` 时先把分支变基到 `origin/main`。共享 hooks 的项目自有区块由 `scripts/install-specgit-required-hooks.py` 显式安装（默认只预览，合并不会激活），先 warn 后 enforce。
   - 升级 SpecGit CLI 后若受管区块变化，先在 main 刷新并合入 `AGENTS.md` 区块，否则新工作树 init 会报 `ownership_conflict`。
   - 不得手改 SpecGit 受管区块、managed Skill 或受管 hooks。CLI 为 Claude Code、Codex 与支持 Claude hooks 的定制 OpenCode 在 `.claude/settings.json`、`.codex/hooks.json`、`.opencode/hooks.json` 注册 SessionStart 与 PreToolUse；提交与推送由 Git guard 执行 checkpoint 门禁，远端观察用显式有界 `watch`/`inbox`。
   - 遵循 SpecGit Skill 的查重、inspect/dry-run 和原生结果回读流程。
+- Git 交付授权与 GitHub CLI 凭据的维护者要求见 `docs/specgit-project-integration.md`「Git 交付授权与协作约定」。
 
 ## 参考文档
 
 - 正文已引用的文档不再列出；`dev_test.md` 含 Safari 表单注意事项，`docs/history.md` 只作追溯，不是现行要求。
+- `docs/deployment.md`：环境、授权与运维边界、五阶段发布流程、晋级规则；`docs/specgit-project-integration.md`：Git 交付授权与 SpecGit 维护要求。
 - `dev_ops.md`、`README-go.md`：运行与发布协议、测试拓扑；实际状态须在目标环境只读核验。
 - `docs/design/README.md`：工作台设计原则与 UI 契约索引。
 - `docs/v3-architecture/README.md`：冻结输入、执行授权、Scene、RenderManifest 和 SkillRun 的设计与源码状态；其“待验收”记录不是部署事实。
@@ -148,7 +117,7 @@ fake 上游（`internal/testutil/fakeupstream` 与 fake 栈）模拟各 Provider
 - `docs/regression-matrix.md`：回归测试表，一行一个功能或行为；验证前先读、验证后更新，改行为的 PR 必须同步更新对应行。
 - `internal/AGENTS.md`、`src/app/AGENTS.md`、`src/lib/AGENTS.md`：各子树的边界与真源指针；因本文重写而过期时同步修正。
 
-<!-- 下方区块由 SpecGit CLI 生成和维护，不要手改；公开仓库缺它引用的 SKILL.md 属正常，见「Git 与协作」的「SpecGit」条。 -->
+<!-- 下方区块由 SpecGit CLI 生成和维护，不要手改；公开仓库缺它引用的 SKILL.md 属正常，见「仓库与记录约定」的「SpecGit」条。 -->
 
 <!-- specgit:project:v2:start -->
 ## SpecGit 2

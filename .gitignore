@@ -76,9 +76,8 @@ __pycache__/
 # Skill 数据 pipeline 中间产物
 tmp/
 
-# coding-tools（项目子 Agent 定义 .claude/agents/ 纳入 Git，#707）
+# coding-tools（子 Agent 改用全局定义，项目不再提交 .claude/agents/）
 /.claude/*
-!/.claude/agents/
 .codex/
 .opencode/
 
