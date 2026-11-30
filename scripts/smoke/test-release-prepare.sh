@@ -979,7 +979,7 @@ write_record smoke-report-without-image-id,image-id-not-comparable "$OTHER_ID"
 prepare || { cat "$WORK/prepare.log" >&2; fail "prepare with an old report failed"; }
 grep "art-ai-release-steps." "$MOCK_TRACE" | grep -q "RELEASE_IMAGE_ID=$OTHER_ID .*RELEASE_PREPARE_NOTES=smoke-report-without-image-id,image-id-not-comparable" ||
   fail "notes or the loaded ID not passed"
-grep -q 'WARNING: the dev-test smoke report' "$WORK/prepare.log" && grep -q '冒烟报告没有记录镜像身份' "$WORK/prepare.log" &&
+grep -q 'WARNING: the dev-test smoke report' "$WORK/prepare.log" && grep -q '旧版（version 1）报告，没有记录镜像身份' "$WORK/prepare.log" &&
   grep -q 'image ID 不可比' "$WORK/prepare.log" || fail "card lacks the warnings"
 echo "PASS env/prepare-old-report-and-other-store-warn"
 

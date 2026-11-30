@@ -152,9 +152,12 @@
 ```json
 {
   "schema": "plinth.smoke-report",
-  "version": 1,
+  "version": 2,
   "environment": "dev-test",
   "revision": "<完整40位小写SHA>",
+  "image_tag": "<短SHA>-<时间>",
+  "image_id": "sha256:<64 hex>",
+  "image_layers_sha": "sha256:<64 hex>",
   "upstream_shape": "fake",
   "started_at": "2026-11-22T01:02:03Z",
   "finished_at": "2026-11-22T01:07:04Z",
@@ -172,8 +175,8 @@
 - 落盘与失败：三层都会跑完再写报告；报告写不出去或某层不是 `pass` 时发布命令返回非零，但**发布本身不回滚**（这三层不在自动回滚范围）。先在关联 Issue 记录证据与失败层，按部署协议恢复上一个已验证版本，再修复并重跑受影响检查与发布验收；回滚失败或环境阻塞如实报告，不降级验收、不跳过失败项。任何一层 skip 或 soft-fail 都不得记成 PASS，也不得只跑其中一两层就晋级；不接受手写结论，也不再人工复跑。
 - 回退：源环境没有该 revision 的报告时（例如 #411 之前发布的版本），晋级只核对 Issue comment，命令会打印一行提示；报告存在即核对，不存在的报告不会当成通过。
 - 真实形态（`prod` 与带 `--live-upstream` 的 `dev-test`）不自动跑 L0/L1/L1 Agent，也不写冒烟报告：L1 会调用真实对话模型，须每次取得当次同意，按 §6 手动执行。只读、不计费的密钥一致性检查照样在发布后运行，结果写成独立的 provider-keys 报告（见下文）。
-- 密钥一致性（#743，字段 `provider_keys`，`version` 仍为 1）：见下文「密钥一致性检查」。值为 `{"status": "pass"|"fail", "reason": null|"<分类>", "mode": "check"|"plan"|"align", "not_enabled": [变量名…]}`，计划或对齐时另有 `would_align`/`aligned`；该项日志 `smoke-<revision>/provider_keys.log`（只含协议行）。检查不通过时发布命令返回非零（发布本身不回滚），与三层同一口径。`smoke_checks_from_report`（晋级核对）忽略这个字段，没有它的旧报告照常读取；只有发布门禁按它判断（[`release-gate.md`](release-gate.md) ⑤，旧报告在门禁里判失败，门禁同时要求报告里有 `checks.L0/L1/L1_agent` 三层结构）。
-- 镜像身份（#733，可选字段，`version` 仍为 1）：报告另有 `image_tag`、`image_id`（运行容器的 `.Image`，本地 image ID，不是 registry digest）与 `image_layers_sha`（`RootFS.Layers` 各行加换行后的 sha256）。读不到时只警告、不写这三个字段；`smoke_checks_from_report` 忽略它们。`prepare` 用它们证明送去 `prod` 的就是测过的那一份；旧报告没有这些字段时 `prepare` 显式警告并写进确认卡。
+- 密钥一致性（#743，字段 `provider_keys`，随 `version` 1 引入，2 照旧）：见下文「密钥一致性检查」。值为 `{"status": "pass"|"fail", "reason": null|"<分类>", "mode": "check"|"plan"|"align", "not_enabled": [变量名…]}`，计划或对齐时另有 `would_align`/`aligned`；该项日志 `smoke-<revision>/provider_keys.log`（只含协议行）。检查不通过时发布命令返回非零（发布本身不回滚），与三层同一口径。`smoke_checks_from_report`（晋级核对）忽略这个字段，没有它的旧报告照常读取；只有发布门禁按它判断（[`release-gate.md`](release-gate.md) ⑤，旧报告在门禁里判失败，门禁同时要求报告里有 `checks.L0/L1/L1_agent` 三层结构）。
+- 镜像身份（#733 引入，#742 起为 `version` 2 的必需字段）：报告有 `image_tag`、`image_id`（运行容器的 `.Image`，本地 image ID，不是 registry digest）与 `image_layers_sha`（`RootFS.Layers` 各行加换行后的 sha256）。冒烟时读不到运行镜像，报告照写但缺这三个字段，发布命令返回非零并提示重新发布 `dev-test`（发布本身不回滚）；`smoke_checks_from_report` 对 `version` 2 缺字段或字段格式不对的报告一律拒绝，晋级因此停在「smoke report refused」，不会把没测过身份的镜像送进 `prod`。`version` 1 的旧报告（#742 之前写的）仍可读：没有这些字段时 `prepare` 显式警告并写进确认卡（提示 `smoke-report-without-image-id`），有字段时照样严格校验。`prepare` 用这些字段证明送去 `prod` 的就是测过的那一份。两台主机存储驱动不同时的降级比较（只比层摘要与标签、不比镜像 config）仍待真机样本，见 #742 第 1 点。
 
 ### 密钥一致性检查（#743）
 
