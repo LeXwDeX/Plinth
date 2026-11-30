@@ -61,8 +61,8 @@
   - 主会话把两份输出写成同一 Issue 的两条评论，首行固定为「Issue 调研」「需求分析」，审阅后进入开发。小修（文案、小 UX、纯文档订正）豁免。新增任何限制仍按 `AGENTS.md`「少限制用户」在 Issue 写明保护对象与更轻的替代。
 - **阶段 2 自测开发**：每个 Issue 单独分支、单独 PR，按依赖顺序提；PR 正文写完整，每个 PR 关闭其 Issue。
   - 改行为前写清预期、边界与验证路径。Schema/共享接口变更检查 Catalog 校验、公开投影、扩展 discovery、兼容 API、前端消费者、fixture/快照与运行时可用性；跨 Provider 链测成功、失败、跨用户、同/异 Provider、格式不兼容及重试/同意路径。
-  - TDD；本机门禁与主机 CI 按 `dev_test.md` §2。纯文档变更走主机 CI 的纯文档轻量通道（#714，判定口径与排除清单见 `dev_test.md`「主机 CI」）。
-  - 合并条件：必需检查 `host-ci/gates` 为 success，且 Codex 对当前 head 的审核已完成、无未解决发现（见下文「Codex 审核」）。有发现则修复并推送，必要时评论 `@codex review` 重审。
+  - TDD；本机门禁按 `dev_test.md` §2。合并不要求 CI，主机 CI 对版本的发布候选运行（`dev_test.md`「交付硬门禁」）。
+  - 合并条件：Codex 对当前 head 的审核已完成、无未解决发现（见下文「Codex 审核」）。有发现则修复并推送，必要时评论 `@codex review` 重审。
 - **阶段 3 `dev-test` 全量回归**：本轮全部 Issue 合并后，按下文「部署到开发测试环境」发布 `dev-test`（全新数据）。
   - 第一轮 fake：发布脚本自动跑 L0、L1、L1 Agent 并写机器报告（§4），再跑 `docs/regression-matrix.md` 中本次相关的行。fake 没有遗漏就不进第二轮。
   - 第二轮真实 2D：用真实对话模型驱动 2D 流程，使用真实数据，过程与结果记录在 Issue；`dev-test` 的 2D 真实调用不限量、无需逐次同意（`AGENTS.md`「上游接口与 Fake」）。据此补全 fake：改 fake 代码，补 fake 接口 SOP 文档。SOP 只回答三件事：fake 支持哪些接口、各返回什么、覆盖哪个 Provider 的哪个 API 版本；不写笔记与历史。回灌后复跑 fake 回归。3D 的遗漏只补 fake；真实 3D、`prod` 与带 `--live-upstream` 的发布须当次同意。
@@ -80,7 +80,7 @@
 | 阶段 4 的预准备入口（dev 主机构建后送 `prod`）与阶段 5 的「用户确认后重启」入口 | `release-env.py prepare/activate/finish/discard prod`（#733，§5）。只有离线契约测试（`scripts/smoke/test-release-prepare.sh` 等），跨主机 `save`/`load` 后 image ID 是否不变、截断 `load` 的残留、`app.next` 换入是否触发容器重建、新旧镜像运行 UID 不同时日志目录的 `chown`/还原、窗口内 ssh 中断的现场都未在真机验证。旧的「在主机上构建并一步重启」`release prod` 过渡期须显式 `--build-on-host` | 已实现，真机未验证 |
 | 对话模型探测兜底的共用小工具 | `scripts/smoke/chat_probe.py`（#734，用法见 `scripts/smoke/README.md`「对话模型探测兜底」）：按路线前缀匹配网关当前模型列表并做极小探测；只有本地桩与 fake 上游的单测，尚未对真实网关运行 | 已实现，真实网关未验证 |
 | Fake 接口 SOP 文档及其生成 | 只有 fake 验证登记表 [`fake-register.md`](fake-register.md)（记 `real`/`constructed`/`gap`），没有按接口回答「支持什么、返回什么、覆盖哪个 API 版本」的 SOP | 待实现 |
-| 门禁对调研与分析记录的警告项 | `scripts/release-gate.py` 的 ⑦（[`release-gate.md`](release-gate.md)）：缺首行「Issue 调研」「需求分析」的评论只警告；同时新增 ⑥ 真实 2D `not_covered` 判失败（#738）。Codex 审核状态的脚本核对未做，仍由合并时人工核对 | 已实现（单测） |
+| 门禁对调研与分析记录的警告项 | `scripts/release-gate.py` 的 ⑧（[`release-gate.md`](release-gate.md)）：缺首行「Issue 调研」「需求分析」的评论只警告；同时新增 ⑥ 真实 2D `not_covered` 判失败（#738）。Codex 审核状态的脚本核对未做，仍由合并时人工核对 | 已实现（单测） |
 
 其余各项另开 Issue 跟进。
 

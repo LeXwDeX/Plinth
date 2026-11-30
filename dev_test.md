@@ -84,7 +84,7 @@ CI 作业分组：`frontend`（第 1–4 项，只装一次依赖）、`go check
   静态测试不证明 GitHub 的实际路由、runner 隔离或网络访问。增删、改写或改变执行位置时，同一提交里改这几处，测试才会通过。
 - **Action 版本**：工作流中的 Action 固定到发布标签对应的完整提交 SHA，行尾注释写标签；升级时在官方仓库核对标签与 SHA 再一起改。
 - **CI 与内部验收的分工**：三个门禁作业按上表的路由在自托管 runner 或 GitHub 托管的 `ubuntu-latest` 上运行。只改 `.md` 文件的推送与 PR 不触发这三个作业（#714）：纯 `.md` 变更由主机 CI 的纯文档轻量通道负责（见下文「主机 CI」），Actions 三个作业本就不在分支保护里；含任何非 `.md` 文件的变更照常触发，手动运行不受影响。PR 仍可修改工作流，合并前须审查工作流改动；工作流以 `persist-credentials: false` 检出。零 Key 的 Mock 自部署冒烟 `scripts/smoke/smoke-public-mock.sh` 要求环境文件显式写 `PROVIDER_MODE=mock`、`AGENT_MODE=mock`，保留为本地手动验收（自部署后运行，覆盖登录、健康、一次 Mock 图片与一次 Mock 3D 任务的全部产物下载核对、restart 与 down/up 持久化及 `down -v` 清理）。维护者内部环境（`dev-test`、`prod`）的部署与 L0/L1/L1 Agent 冒烟经 `scripts/release-env.py release`/`smoke` 走 `scripts/smoke/` 的脚本，真实模型付费验收也只由维护者在内部测试环境执行（§3、§11），都不进 CI，也不是外部 PR 的合并条件。
-- **分支保护与分工**：`main` 只要求主机 CI 提交状态 `host-ci/gates` 通过才能合并：开发期的合并以主机 CI 为准。这个状态有两种来源，都由 `scripts/host-ci/run.py` 写出：含任何非文档文件的提交跑完整门禁；按下文「主机 CI」口径判定为纯文档的提交走纯文档轻量通道，只做公开快照扫描、`git diff --check` 和读取了改动文档的那些测试，状态描述以「纯文档轻量通道，未跑完整门禁」开头（跑了相关测试时为「纯文档轻量通道（含相关测试），未跑完整门禁」），可与完整门禁的结果区分（#714、#737）。GitHub Actions 的三个作业对含非 `.md` 文件的推送与 PR 照常运行但不阻塞开发期合并，只在阶段 3 收尾（进入 `prod` 预准备前）对精确的 `main` revision 作为最终完整验证必须全绿（`docs/deployment.md`「五阶段发布流程」阶段 3）；这次验证在自托管 runner 上完成，或在它掉线时按下文手动回退到托管 runner 完成，两者都算。
+- **主机 CI 的提交状态与分工**：合并到 `main` 不要求 CI；主机 CI 对版本的发布候选运行，不对 PR head 运行，结果写成提交状态 `host-ci/gates`。这个状态有两种来源，都由 `scripts/host-ci/run.py` 写出：含任何非文档文件的提交跑完整门禁；按下文「主机 CI」口径判定为纯文档的提交走纯文档轻量通道，只做公开快照扫描、`git diff --check` 和读取了改动文档的那些测试，状态描述以「纯文档轻量通道，未跑完整门禁」开头（跑了相关测试时为「纯文档轻量通道（含相关测试），未跑完整门禁」），可与完整门禁的结果区分（#714、#737）。GitHub Actions 的三个作业对含非 `.md` 文件的推送与 PR 照常运行但不阻塞开发期合并，只在阶段 3 收尾（进入 `prod` 预准备前）对精确的 `main` revision 作为最终完整验证必须全绿（`docs/deployment.md`「五阶段发布流程」阶段 3）；这次验证在自托管 runner 上完成，或在它掉线时按下文手动回退到托管 runner 完成，两者都算。
 - **自托管 runner（#685，推翻原「不做 GitHub self-hosted runner」的决定）**：维护者在自己的常开机器上注册了一台仓库级 runner，不按 GitHub 托管分钟计费，费用不作为路由的考虑因素。标签 `azure-f16` 沿用旧名，只是一个自定义标签，与 Azure 无关（runner 已不是 Azure 按需机器）。三条规则：
   1. **范围**：只有推送到 `main` 与同仓库分支的 PR（`github.event.pull_request.head.repo.full_name == github.repository`）走自托管；fork PR 与手动运行一律走托管 `ubuntu-latest`。外部贡献者的 PR 不触发自托管：它们最终由维护者审阅合并，fork 的代码不进自建机器。剩下的风险是同仓库分支的 PR 也能改工作流，所以自托管等价于信任所有有写权限的人；合并前须审查工作流改动。
   2. **掉线时手动回退**：自托管 runner 掉线时，作业会一直排队（GitHub 对没有 runner 接单的作业约 24 小时后取消）。这时先取消排队中的运行，再在目标分支上手动运行本工作流（`workflow_dispatch`，不需要输入参数），由托管 runner 完成完整验证。晋级前的目标是精确的 `main` revision：`main` 没有前进时直接在 `main` 上手动运行；已经前进时，把该精确 SHA 推成临时分支 `ci-verify-<SHA 前 8 位>`，在这个分支上手动运行（推送其他分支不触发本工作流，手动运行走托管），用完删除该分支。不在 PR 上为此改路由。
@@ -210,11 +210,11 @@ python3 scripts/host-ci/run.py HEAD          # 或任一提交 / 完整 SHA
 
 ### 交付硬门禁
 
-- 合并前以本机门禁为准：每个分支推送时照常跑 pre-push（本地十项）；合并到 `main` 前，在待合并的 head 上跑一次 `python3 scripts/verify-local.py --race`，结果写进 PR。
-- 开发阶段以主机 CI 为准：交付任何改动到 `dev-test` 前，最终待发布的精确 `main` SHA 须先过本机初检，再在 `dev-test` 主机 `<发布根>/ci` 的一次性 Docker 容器里通过完整主机 CI（`host-ci/gates` success），并在 PR 或 Issue 记录实际结果。GitHub runner 配置较低，不作开发期验证依据。
+- 合并不需要 CI，合并前要验证什么由维护者的全局 agent 指令规定。本项目的事实：每个分支推送时 pre-push 会跑本地十项；证据（被测 SHA、命令与原始输出）写进 PR。推送与合并以整个任务为单位：任务内的中间步骤只跑受影响的测试、不 push，整个任务写完并完成 review 修复后再推送；同一 head 上已有输入未变的本机门禁凭据时（`python3 scripts/verify-local.py --check` 可检查），不重复跑。
+- 主机 CI 对版本的发布候选（精确 `main` SHA）运行，不是合并条件，也不按任务运行：在 `dev-test` 主机 `<发布根>/ci` 的一次性 Docker 容器里跑完整门禁（`host-ci/gates` success），并在 PR 或 Issue 记录实际结果。交付到 `dev-test` 以整个任务为单位，任务内的中间步骤不交付，交付本身不要求主机 CI；同一精确 SHA 已有 `host-ci/gates` success 的不重跑；门禁失败时先读完全部失败项并在本地修完，再重跑，不修一项跑一次。
 - 进入 `prod` 预准备（阶段 4）前，本轮所有问题已在主机 CI 与 `dev-test` 解决后，待晋级的精确 `main` SHA 须再有一次完整的 GitHub Actions `CI` 运行（全部测试与门禁，不按 diff 缩减）且所有作业 success；之后按 `docs/deployment.md`「五阶段发布流程」阶段 4、5 预准备并经用户确认更新 `prod`，验收与门禁通过才打 tag 并发布 GitHub Release。
 - 作业因代码原因失败时不得放行；主机 CI 不能冒称 Actions success。旧 SHA、其他提交的结果、缺项或 skip 都不算。
-- 发布到 `dev-test` 前，还要在同一个待发布 `main` revision 上再跑一次本机 `--race` 全量；发布后照常做 L0、L1、L1 Agent 和相关验收。L5 真实能力回归（`scripts/smoke/smoke-l5-*.py`，入口 `smoke-l5-all.sh`，用法与费用见 `scripts/smoke/README.md`）会产生真实费用，不再每次发布必跑，只在用户当次同意后运行，验收报告逐项列出每个脚本的 PASS/FAIL/SKIP 结果，真实结果回灌 fake（`AGENTS.md`「上游接口与 Fake」）。CI 只作门禁，不承担部署。
+- 发布到 `dev-test` 前，还要在同一个待发布 `main` revision 上再跑一次本机 `--race` 全量（该 revision 上已有输入未变的 `--race` 全量凭据时，`python3 scripts/verify-local.py --check --race` 判定可复用，则不重复跑）；发布后照常做 L0、L1、L1 Agent 和相关验收。L5 真实能力回归（`scripts/smoke/smoke-l5-*.py`，入口 `smoke-l5-all.sh`，用法与费用见 `scripts/smoke/README.md`）会产生真实费用，不再每次发布必跑，只在用户当次同意后运行，验收报告逐项列出每个脚本的 PASS/FAIL/SKIP 结果，真实结果回灌 fake（`AGENTS.md`「上游接口与 Fake」）。CI 只作门禁，不承担部署。
 
 ### 本地统一入口与 pre-push 复用
 
@@ -242,7 +242,7 @@ SpecGit 初始化区块使用独立安装器 `scripts/install-specgit-required-h
 
 本节步骤是五阶段流程中阶段 2、3 的执行细节；细则与未实现部分见 `docs/deployment.md`「五阶段发布流程」，这里只对齐三点：
 
-- **合并条件**：必需检查 `host-ci/gates` 成功，且 GitHub 上的 Codex 应用对当前 head 的审核已完成、无未解决发现（PR 转 ready 时自动审核，或评论 `@codex review`）。
+- **合并条件**：不要求 CI；GitHub 上的 Codex 应用对当前 head 的审核已完成、无未解决发现（PR 转 ready 时自动审核，或评论 `@codex review`）。
 - **回归顺序**：全部 Issue 合并后发布 `dev-test`，先跑 fake 一轮（自动 L0、L1、L1 Agent 加 `docs/regression-matrix.md` 本次相关行）；fake 有遗漏才跑真实 2D 一轮，补全 fake 后复跑 fake 回归；3D 只补 fake，真实 3D 须当次同意。
 - **模型探测兜底**：真实 2D 一轮的对话模型不通时，从网关当前模型列表里按该测试路线对应的模型系列做极小的对话探测，用第一个能通的；全部不通则退回 fake，并记为测试缺口「真实 2D 回归本次未覆盖」，须补测，补齐前不进入阶段 4；写明选用的模型与原因。工具是 `scripts/smoke/chat_probe.py`（#734，`scripts/smoke/README.md`「对话模型探测兜底」）；未覆盖时交给门禁的 `real_2d.coverage` 写 `not_covered`，门禁判失败（`docs/release-gate.md` ⑥）。
 
