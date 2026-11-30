@@ -2,13 +2,21 @@ package processing
 
 import "github.com/LeXwDeX/Plinth/internal/generation"
 
+// TaskFailureAttribution is the port through which the caller supplies the
+// platform's one attribution of a failed Task (#517, #518): the class report
+// overridden by the charge and ambiguity rules the Schema declares. The
+// processing package defines it and the Agent tool layer implements it, so a
+// plan step and the task view tell the Agent the same next action.
+type TaskFailureAttribution func(task generation.Task) generation.FailureReport
+
 // ClassifyStepFailure maps a plan step's stored reason (and, when readable,
 // the failed Task's own failure) to the Agent-actionable vocabulary (#251).
 // Plan reasons come first because they describe the plan's own rules; an
-// ordinary upstream failure falls back to the Task's class. Unknown internal
-// details never leave this function: the report holds only category, action
-// and the public retry flags.
-func ClassifyStepFailure(reason string, task *generation.Task) generation.FailureReport {
+// ordinary upstream failure falls back to the Task's attribution through
+// attribute, or to its bare class when no attribution is wired. Unknown
+// internal details never leave this function: the report holds only
+// category, action and the public retry flags.
+func ClassifyStepFailure(reason string, task *generation.Task, attribute TaskFailureAttribution) generation.FailureReport {
 	switch reason {
 	case ReasonSourceIncompatible, ReasonSourceExpired,
 		ReasonRetrySourceIncompatible, ReasonRetrySourceExpired, ReasonResumeSourceIncompatible,
@@ -34,6 +42,9 @@ func ClassifyStepFailure(reason string, task *generation.Task) generation.Failur
 			UserDecisionRequired: true}
 	case ReasonTaskFailed, "":
 		if task != nil && task.Failure != nil {
+			if attribute != nil {
+				return attribute(*task)
+			}
 			return generation.ClassifyFailure(task.Failure.Class, task.Failure.Retryable, task.Failure.Ambiguous)
 		}
 		return generation.ClassifyFailure(generation.FailureInternal, false, false)
