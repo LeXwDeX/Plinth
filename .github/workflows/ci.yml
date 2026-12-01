@@ -20,6 +20,9 @@ on:
     branches: [main]
     paths-ignore: ['**/*.md']
   pull_request:
+    # 只在 PR 从草稿标为就绪时运行：推送新提交不再触发，避免小改动反复排队跑 2 小时的 race 门禁；
+    # 日常开发用草稿 PR，需要 Actions 验证时标为就绪，或在目标分支手动运行（workflow_dispatch）。
+    types: [ready_for_review]
     paths-ignore: ['**/*.md']
   workflow_dispatch:
 

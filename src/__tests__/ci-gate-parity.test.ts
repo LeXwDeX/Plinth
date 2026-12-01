@@ -445,7 +445,8 @@ describe('CI and local gate parity with dev_test.md §2', () => {
     const on = parseWorkflow(read('.github/workflows/ci.yml')).on as Record<string, Json | null>;
     expect(Object.keys(on).sort()).toEqual(['pull_request', 'push', 'workflow_dispatch']);
     expect(on.push).toEqual({ branches: ['main'], 'paths-ignore': ['**/*.md'] });
-    expect(on.pull_request).toEqual({ 'paths-ignore': ['**/*.md'] });
+    // PR 只在标为就绪时运行，推送新提交不触发；两者的路径过滤保持一致。
+    expect(on.pull_request).toEqual({ types: ['ready_for_review'], 'paths-ignore': ['**/*.md'] });
     expect(on.push!['paths-ignore']).toEqual(on.pull_request!['paths-ignore']);
     expect(on.workflow_dispatch).toBeNull();
   });
