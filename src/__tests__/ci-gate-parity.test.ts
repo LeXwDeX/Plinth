@@ -222,8 +222,7 @@ function triggerBlock(onBlock: string, trigger: string): string {
 }
 
 function validEvents(onBlock: string): boolean {
-  return /^ {2}push:\n {4}branches: \[main\]$/m.test(onBlock)
-    && /^ {2}pull_request:\s*$/m.test(onBlock)
+  return /^ {2}pull_request:\s*$/m.test(onBlock)
     && /^ {2}workflow_dispatch:\s*$/m.test(onBlock);
 }
 
@@ -434,20 +433,20 @@ describe('CI and local gate parity with dev_test.md §2', () => {
     const text = read('.github/workflows/ci.yml');
     const onBlock = text.slice(text.indexOf('\non:'), text.indexOf('\npermissions:'));
     expect(validEvents(onBlock)).toBe(true);
-    for (const event of ['push', 'pull_request', 'workflow_dispatch']) {
+    for (const event of ['pull_request', 'workflow_dispatch']) {
       expect(validEvents(onBlock.replace(`  ${event}:`, `  missing_${event}:`)), event).toBe(false);
     }
     expect(triggerBlock(onBlock, 'workflow_dispatch').trim()).toBe('');
+    // 合并到 main 不自动运行：没有 push 触发。
+    expect(onBlock).not.toMatch(/^ {2}push:/m);
   });
 
-  it('skips only pure Markdown pushes and pull requests, the same way for both (#714)', () => {
+  it('skips only pure Markdown pull requests (#714)', () => {
     // Pure .md changes are covered by the host CI docs fast path; workflow_dispatch keeps no filter.
     const on = parseWorkflow(read('.github/workflows/ci.yml')).on as Record<string, Json | null>;
-    expect(Object.keys(on).sort()).toEqual(['pull_request', 'push', 'workflow_dispatch']);
-    expect(on.push).toEqual({ branches: ['main'], 'paths-ignore': ['**/*.md'] });
-    // PR 只在标为就绪时运行，推送新提交不触发；两者的路径过滤保持一致。
+    // 没有 push 触发：合并到 main 不自动运行；PR 只在标为就绪时运行，推送新提交不触发。
+    expect(Object.keys(on).sort()).toEqual(['pull_request', 'workflow_dispatch']);
     expect(on.pull_request).toEqual({ types: ['ready_for_review'], 'paths-ignore': ['**/*.md'] });
-    expect(on.push!['paths-ignore']).toEqual(on.pull_request!['paths-ignore']);
     expect(on.workflow_dispatch).toBeNull();
   });
 
