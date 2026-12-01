@@ -90,8 +90,10 @@ jobs:
     timeout-minutes: 120
     # httpapi 包在 -race 下接近 go test 默认的 10m 单包超时，
     # 用 GOFLAGS 放宽，门禁命令本身保持与 dev_test.md §2 逐字一致。
+    # 公共 runner 为 8 核且多项目共用，app、catalog、generationtool 等包实测 45 到 55 分钟，
+    # 60m 已在超时边缘（2026-12-01 有一次整包撞线 panic），放宽到 90m；作业总超时 120 分钟仍够用。
     env:
-      GOFLAGS: -timeout=60m
+      GOFLAGS: -timeout=90m
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
