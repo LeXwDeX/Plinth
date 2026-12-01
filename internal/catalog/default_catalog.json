@@ -5815,16 +5815,16 @@
         "ui.studio.result.source_retry.source_expired": "来源模型在服务商处的原任务已过期，这个服务又不接受已保存的模型文件，按原样重新生成不会成功，所以不提供重新生成。可以换一个服务，或先重新生成来源模型。",
         "ui.studio.result.source_retry.source_incompatible": "按现在的规则，来源模型不能用于这一步，按原样重新生成不会成功，所以不提供重新生成。可以换一个服务或模型。",
         "error.harness_selection_changed": "操作选择已变化，请按新的选择重新准备并确认。原来已受理的任务不会重复提交。",
-        "ui.studio.action.to_splat": "生成 Gaussian Splat",
-        "ui.studio.action.splat_turn": "基于 {handle} 生成 Gaussian Splat",
-        "ui.studio.action.splat_unavailable": "当前没有可用的 Gaussian Splat 生成模型",
-        "ui.studio.action.splat_ambiguous": "存在多个 Gaussian Splat 生成模型，暂无法确定要使用哪一个",
-        "ui.studio.result.splat_title": "Gaussian Splat",
-        "ui.studio.result.splat_preview": "查看 Gaussian Splat",
+        "ui.studio.action.to_splat": "生成高斯泼溅",
+        "ui.studio.action.splat_turn": "基于 {handle} 生成高斯泼溅",
+        "ui.studio.action.splat_unavailable": "当前没有可用的高斯泼溅生成模型",
+        "ui.studio.action.splat_ambiguous": "存在多个高斯泼溅生成模型，暂无法确定要使用哪一个",
+        "ui.studio.result.splat_title": "高斯泼溅",
+        "ui.studio.result.splat_preview": "查看高斯泼溅",
         "ui.studio.result.download_splat": "下载原始 Splat",
-        "ui.result.detail.splat_scope": "Gaussian Splat 目前支持预览和原始文件下载，不支持网格处理、Scene 编辑或高清截图。",
-        "ui.viewer.splat.loading": "正在加载 Gaussian Splat…",
-        "ui.viewer.splat.load_failed": "Gaussian Splat 暂时无法预览。原始文件仍可下载。"
+        "ui.result.detail.splat_scope": "高斯泼溅目前支持预览和原始文件下载，不支持网格处理、Scene 编辑或高清截图。",
+        "ui.viewer.splat.loading": "正在加载高斯泼溅…",
+        "ui.viewer.splat.load_failed": "高斯泼溅暂时无法预览。原始文件仍可下载。"
       }
     },
     "project": {
@@ -10282,7 +10282,7 @@
           "ignore_user_model": true,
           "require_unique_offering": true,
           "default_to_selection": true,
-          "model_required_message": "请先选择 Gaussian Splat 生成模型。",
+          "model_required_message": "请先选择高斯泼溅生成模型。",
           "capability": "image-to-splat",
           "fallback_capability": "image-to-splat",
           "pending_capability": "image-to-splat",
@@ -14359,7 +14359,7 @@
             "thumbnail": "缩略图",
             "clip": "动作片段",
             "print-archive": "打印文件包",
-            "gaussian-splat": "Gaussian Splat"
+            "gaussian-splat": "高斯泼溅"
           },
           "fallback_role": "附件",
           "format": "格式",
@@ -16369,7 +16369,7 @@
         "domain": "model-3d",
         "workspace_model_selector": false,
         "label": "Image to Splat",
-        "label_cn": "图片生成高斯点云",
+        "label_cn": "图片生成高斯泼溅",
         "order": 22
       },
       {
@@ -21077,6 +21077,7 @@
             "task_history.assets.attachments.role_labels.thumbnail": "Thumbnail",
             "task_history.assets.attachments.role_labels.clip": "Animation clip",
             "task_history.assets.attachments.role_labels.print-archive": "Print archive",
+            "task_history.assets.attachments.role_labels.gaussian-splat": "Gaussian Splat",
             "task_history.assets.attachments.fallback_role": "Attachment",
             "task_history.assets.attachments.format": "Format",
             "task_history.assets.attachments.media_type": "Media type",
