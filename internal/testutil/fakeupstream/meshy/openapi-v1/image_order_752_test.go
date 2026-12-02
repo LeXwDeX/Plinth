@@ -98,18 +98,31 @@ func TestMultiImageCreateRecordsThePictureOrder(t *testing.T) {
 		t.Fatalf("the record leaks request content: %s", raw)
 	}
 
-	// A refused create (five pictures) and a create from an input task carry
-	// no accepted picture list and are not recorded; the next accepted one is,
-	// in order and after the first.
+	if record.AIModel != "" {
+		t.Fatalf("a create without ai_model recorded %q", record.AIModel)
+	}
+
+	// A refused create (five pictures) is not recorded. A create from an input
+	// task is not either, with or without image_urls: the page says
+	// input_task_id wins, so its pictures are not what Meshy reads. The next
+	// accepted picture create is recorded, in order, after the first, with
+	// the ai_model it sent.
 	if status, _, body := f.Do("POST", f.v1("/multi-image-to-3d"), key,
 		map[string]any{"image_urls": []string{front, front, front, front, front}}); status != http.StatusBadRequest {
 		t.Fatalf("five pictures = %d %v", status, body)
 	}
-	second := f.create("/multi-image-to-3d", map[string]any{"image_urls": []string{back, front}})
+	source := f.create("/text-to-image", map[string]any{"ai_model": "nano-banana-pro", "prompt": "p"})
+	f.finish("/text-to-image", source, key)
+	f.create("/multi-image-to-3d", map[string]any{"input_task_id": source})
+	f.create("/multi-image-to-3d", map[string]any{"input_task_id": source, "image_urls": []string{left, front}})
+	if got := f.multiImageRequests(); len(got) != 1 {
+		t.Fatalf("an input_task_id create was recorded: %+v", got)
+	}
+	second := f.create("/multi-image-to-3d", map[string]any{"image_urls": []string{back, front}, "ai_model": "meshy-7.1"})
 	records = f.multiImageRequests()
 	if len(records) != 2 || records[1].TaskID != second || records[1].Sequence <= records[0].Sequence ||
-		len(records[1].Images) != 2 || records[1].Images[0].SHA256 != digestOf(t, back) ||
-		records[1].Images[1].SHA256 != digestOf(t, front) {
+		records[1].AIModel != "meshy-7.1" || len(records[1].Images) != 2 ||
+		records[1].Images[0].SHA256 != digestOf(t, back) || records[1].Images[1].SHA256 != digestOf(t, front) {
 		t.Fatalf("records after the second create = %+v", records)
 	}
 
