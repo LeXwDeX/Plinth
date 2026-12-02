@@ -1,15 +1,15 @@
 #!/usr/bin/env python3
 """#738 三视图 → 多视图 3D 回归（dev-test，fake 上游，零费用；只走 API）。
 
-多视图 Offering 现场从 /api/v1/offerings 选出：capability 为 image-to-3d 的可用 Offering 里，投影带 multiview
-（#752 公开多视角声明：mode、views、min_items、max_items）或有 semantic 为 reference-views 参数的（与前端
-multiviewModelOf 相同）；当前是 Tripo v3.1 / P2 多视图（labelled）与 Meshy 7.1 多视图（ordered）。每个 Offering 一个会话
+多视图 Offering 现场从 /api/v1/offerings 选出：capability 为 image-to-3d 的可用 Offering 里，投影带 multiview 的
+（#752 公开多视角声明：mode、views、required_view、min_items、max_items；与前端 multiviewModelOf 相同）；当前是 Tripo v3.1 / P2 多视图（labelled）与 Meshy 7.1 多视图（ordered）。每个 Offering 一个会话
 （auto 方式），锁定该 3D 模型，Agent 先出一张 fake 源图，再用 create_three_view 出三视图（正面、左侧、背面），
 然后走两条入口：
   card   用户在三视图卡片上点「用三视图生成 3D」：发 Schema 文案 ui.studio.three_view.multiview_turn，带结构化
          多视图请求（chat.api.fields.multiview：group、model、已完成视角的 asset_id/task_id，与前端
          groupMultiview 相同）；fake 对话模型按标记调用 create_model_3d_from_views，图片与视角由服务端按请求绑定。
-         卡片只给有 reference-views 参数的模型，所以 Meshy 7.1 多视图跳过这一条（只记 INFO）。
+         #752 PR3 起卡片也给顺序型模型（Meshy 7.1 多视图），它在正面完成后就可点、只发已完成的视角，所以顺序型
+         另跑 card-1：同一个按钮只带正面 1 张（服务端只读请求里点名的视角，等价于其余视角还没完成时点下）。
   agent  Agent 自己用三视图组：create_model_3d_from_views 只带 three_view_group（组的 run_id），服务端取组里
          已完成的视角（3 张）。顺序型多视图（multiview.mode 为 ordered）另走 handles 路径（#752）：每种张数一个新会话，
          一个回合附上颜色不同的小 PNG（新会话里依次是 @img1、@img2），用 reference_handles 调用：
@@ -24,10 +24,10 @@ multiviewModelOf 相同）；当前是 Tripo v3.1 / P2 多视图（labelled）�
       视角图字节相同，血缘按字节找来源时有多个候选而记为 unknown（#720 的已知限制），unknown 只记 INFO；被替换成
       上传图的视角（见 O）来源不是任务，也只记 INFO。
   O   顺序型多视图（multiview.mode 为 ordered，当前是 Meshy 7.1 多视图；官方：用 meshy-7.1 或 latest 时
-      image_urls 第一张当正面，其余顺序无所谓）的 agent 入口：三视图组先用免费的 replace 动作把左侧、背面换成两张
+      image_urls 第一张当正面，其余顺序无所谓）的 card、card-1、agent 入口：三视图组先用免费的 replace 动作把左侧、背面换成两张
       颜色不同的小 PNG，让三张视角图字节各不相同；handles-1、handles-2 本来就附不同字节的图。提交后读 fake 的
       测试控制路由 /fake/control/meshy-multi-image-requests（#752，只记顺序与 sha256，不改 wire），断言该任务
-      恰好对应 1 条新的创建记录、张数等于附图数（3、1、2）、第一张的 sha256 等于正面图。需要环境变量 FAKE_CONTROL_ORIGIN（fake 上游的 http 源，例如本机 fake 栈的 127.0.0.1 端口）；
+      恰好对应 1 条新的创建记录、张数等于发出的图数（card 3、card-1 1、agent 3、handles-1 1、handles-2 2）、第一张的 sha256 等于正面图。需要环境变量 FAKE_CONTROL_ORIGIN（fake 上游的 http 源，例如本机 fake 栈的 127.0.0.1 端口）；
       dev-test 的 fake 上游只在 Compose 网络内监听、不发布主机端口，没设或读不到时打印
       「INFO ... O 正面第一：顺序未覆盖（原因）」，不计 PASS 也不计 FAIL。
   S   任务 SUCCEEDED。
@@ -41,7 +41,7 @@ multiviewModelOf 相同）；当前是 Tripo v3.1 / P2 多视图（labelled）�
 用法（地址与 Agent 专用账号由 release-env.py 注入）：
   python3 scripts/release-env.py smoke dev-test -- python3 scripts/regression/three-view-to-multiview-fake.py [--offering <id> ...] [--only card,agent]
   FAKE_CONTROL_ORIGIN=http://127.0.0.1:<fake 端口> 只在能直接访问 fake 上游时设置（见 O）。
-造数：每个 Offering 一个标题带 rg-738 的会话，1 张 fake 源图、3 张 fake 视角图与每条入口 1 个 fake 多视图 3D 任务；
+造数：每个 Offering 一个标题带 rg-738 的会话，1 张 fake 源图、3 张 fake 视角图与每条入口 1 个 fake 多视图 3D 任务（顺序型的卡片入口 2 个）；
 顺序型多视图另上传 2 张小 PNG 替换左侧、背面，另建 2 个标题带 rg-752 的会话，共上传 3 张小 PNG、建 2 个 fake 3D 任务；
 全部 Offering 约 5–10 分钟。目标不是 fake 形态或给了 --live 时退出码 2。
 最后一行 `=== three-view-to-multiview-fake: PASS=n FAIL=n ===`；有 FAIL 时退出码 1。
@@ -73,8 +73,9 @@ HANDLE_COLORS = {"front": (200, 60, 60), "back": (40, 180, 90)}
 
 
 def card_offers(offering):
-    """The card's multiview model (src/lib/workspace/three-view.ts multiviewModelOf): a reference-views parameter."""
-    return any(p.get("semantic") == "reference-views" and p.get("options") for p in offering.get("parameters") or [])
+    """The card's multiview model (src/lib/workspace/three-view.ts multiviewModelOf): the public multiview projection
+    (#752 PR3; Meshy 7.1 multiview included)."""
+    return bool(offering.get("multiview"))
 
 
 def select(api, wanted):
@@ -107,6 +108,20 @@ def multi_image_records(origin):
             return json.loads(response.read()).get("requests") or [], None
     except (urllib.error.URLError, OSError, ValueError) as error:
         return None, f"读不到 {MULTI_IMAGE_REQUESTS}：{type(error).__name__}"
+
+
+def finished_views(group):
+    """The finished views as the card sends them (src/lib/workspace/three-view.ts groupMultiview): a view the person
+    replaced with an upload carries no task_id, only its input asset."""
+    views = []
+    for key, slot in slots_of(group).items():
+        if slot.get("status") != "succeeded" or not slot.get("output_asset_id"):
+            continue
+        view = {"view": key, "asset_id": slot.get("output_asset_id")}
+        if slot.get("task_id") and not slot.get("replaced"):
+            view["task_id"] = slot["task_id"]
+        views.append(view)
+    return views
 
 
 def picture_digest(api, task_id, asset_id):
@@ -223,7 +238,7 @@ def check_task(api, r, sid, oid, offering, label, created, views, lineage=True):
         r.check(f"{oid} {label} V 冻结 reference_views 为组里已完成的视角", frozen == [v["view"] for v in views], str(frozen))
     sources = lineage_sources(api, sid, task.get("id")) if lineage else None
     known, unknown, other = sources if sources else (None, 0, 0)
-    view_tasks = {v["task_id"] for v in views}
+    view_tasks = {v.get("task_id") for v in views}
     if lineage:
         r.check(f"{oid} {label} L 血缘有 {len(views)} 条参考来源，已知的任务来源都是视角任务",
                 sources is not None and len(known) + unknown + other == len(views) and set(known) <= view_tasks,
@@ -302,48 +317,53 @@ def one(api, r, schema, oid, offering, paths):
     turn(api, sid, "做三视图 " + three_view_marker(), seconds=200)
     group = wait_group(api, sid, lambda g: g.get("complete"), 150)
     states = slot_states(group)
-    done = [{"view": key, "asset_id": slot.get("output_asset_id"), "task_id": slot.get("task_id")}
-            for key, slot in slots_of(group).items() if slot.get("status") == "succeeded" and slot.get("output_asset_id")]
+    done = finished_views(group)
     if not r.check(f"{oid} T 三视图组 complete，正面、左侧、背面 succeeded",
                    bool(group) and group.get("complete") and [v["view"] for v in done] == list(VIEWS), str(states)):
         return
     order = None
-    if "agent" in paths and ordered(offering):
+    if ordered(offering) and ("agent" in paths or "card" in paths):
         origin, why = fake_control_origin()
         group, digests = distinct_views(api, r, sid, oid, group)
         if group is None:
             return
-        done = [{"view": key, "asset_id": slot.get("output_asset_id"), "task_id": slot.get("task_id")}
-                for key, slot in slots_of(group).items() if slot.get("status") == "succeeded" and slot.get("output_asset_id")]
+        done = finished_views(group)
         order = {"origin": origin, "why": why, "digests": digests}
-    labels = schema_text(schema, "ui.studio.three_view.view_separator") or "、"
-    labels = labels.join(slots_of(group)[v["view"]].get("label") or v["view"] for v in done)
     field = (((schema.get("chat") or {}).get("api") or {}).get("fields") or {}).get("multiview")
+    entries = []
     for path in paths:
+        if path == "card" and ordered(offering):
+            # #752 PR3: an ordered model's card button works once the front view is done and sends only the finished
+            # views; card-1 is that press with the front alone (the server reads only the views the request names).
+            entries.append(("card-1", path, [v for v in done if v["view"] == "front"]))
+        entries.append((path, path, done))
+    for label, path, views in entries:
         before = {t["id"] for t in tasks(api, sid)}
         if path == "card" and not card_offers(offering):
-            log(f"INFO {oid} card: skipped, the three-view card does not offer this model (no reference-views parameter)")
+            log(f"INFO {oid} card: skipped, the three-view card does not offer this model (no multiview projection)")
             continue
+        before_records = last_record(order["origin"]) if order else 0
         if path == "card":
-            text = (schema_text(schema, "ui.studio.three_view.multiview_turn") or "用这组三视图的 {views} 视图生成 3D 模型").replace("{views}", labels)
+            names = (schema_text(schema, "ui.studio.three_view.view_separator") or "、").join(
+                slots_of(group)[v["view"]].get("label") or v["view"] for v in views)
+            text = (schema_text(schema, "ui.studio.three_view.multiview_turn") or "用这组三视图的 {views} 视图生成 3D 模型").replace("{views}", names)
             mark = '[[fake:tool:create_model_3d_from_views {"model":"%s"}]]' % offering["model_id"]
-            request = {"group": group["run_id"], "model": offering["model_id"], "views": done}
-            if not r.check(f"{oid} card Schema 声明结构化多视图字段", bool(field), str(field)):
+            request = {"group": group["run_id"], "model": offering["model_id"], "views": views}
+            if not r.check(f"{oid} {label} Schema 声明结构化多视图字段", bool(field), str(field)):
                 continue
             ok, why = turn(api, sid, text + " " + mark, seconds=200, creative_domain="model-3d", **{field: request})
         else:
-            before_records = last_record(order["origin"]) if order else 0
             mark = '[[fake:tool:create_model_3d_from_views {"three_view_group":"%s"}]]' % group["run_id"]
             ok, why = turn(api, sid, "用三视图生成 3D " + mark, seconds=200, creative_domain="model-3d")
-        if not r.check(f"{oid} {path} 回合完成", ok, why):
+        if not r.check(f"{oid} {label} 回合完成", ok, why):
             continue
         created = new_3d_tasks(api, sid, before)
-        check_task(api, r, sid, oid, offering, path, created, done)
-        if path == "agent" and order:
+        check_task(api, r, sid, oid, offering, label, created, views)
+        if order:
             if order["origin"]:
-                check_order(r, oid, order["origin"], before_records, created, order["digests"], done)
+                check_order(r, oid, order["origin"], before_records, created, order["digests"], views, label)
             else:
-                log(f"INFO {oid} agent O 正面第一：顺序未覆盖（{order['why']}）")
+                log(f"INFO {oid} {label} O 正面第一：顺序未覆盖（{order['why']}）")
 
 
 def main():

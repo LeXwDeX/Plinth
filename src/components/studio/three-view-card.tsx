@@ -16,7 +16,7 @@ import { formatSchemaText, schemaCountMessage, schemaText, type ProductSchema } 
 import { unavailableLabel } from '@/lib/unavailable';
 import { taskAssetRoute } from '@/lib/workspace/model-formats';
 import {
-  fourViewRequested, groupMultiview, groupProgress, multiviewPickState, pickMultiviewModel, remainingCredits, remainingSlots, requestedView, slotAction, slotReplaceable, threeViewAutoContinuing,
+  fourViewRequested, groupMultiview, groupProgress, multiviewPickState, multiviewWaitKey, pickMultiviewModel, remainingCredits, remainingSlots, requestedView, slotAction, slotReplaceable, threeViewAutoContinuing,
   type MultiviewModel, type ThreeViewGroup, type ThreeViewSlot,
 } from '@/lib/workspace/three-view';
 import { cn } from '@/lib/utils';
@@ -341,8 +341,8 @@ export function ThreeViewCardView({
               <UnavailableNotice
                 testId="three-view-multiview-views"
                 className="text-[11px]"
-                label={unavailableLabel(schema, schemaText(schema, 'ui.unavailable.reason.three_view.multiview_wait'))}
-                detail={text(schema, 'multiview_wait')}
+                label={unavailableLabel(schema, schemaText(schema, `ui.unavailable.reason.three_view.${multiviewWaitKey(model)}`))}
+                detail={text(schema, multiviewWaitKey(model))}
               />
             )}
           </div>

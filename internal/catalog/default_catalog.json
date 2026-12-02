@@ -1,7 +1,7 @@
 {
   "version": 1,
   "application": {
-    "revision": "2026-12-02.10.76",
+    "revision": "2026-12-02.10.77",
     "terminology": {
       "user_facing": [
         {
@@ -3982,6 +3982,7 @@
         "ui.unavailable.reason.three_view.price_unknown": "报价未知",
         "ui.unavailable.reason.three_view.front_wait": "正面图未完成",
         "ui.unavailable.reason.three_view.multiview_wait": "完成的视角不够",
+        "ui.unavailable.reason.three_view.multiview_wait_ordered": "正面还没完成",
         "ui.unavailable.reason.three_view.multiview_single_model": "所选 3D 模型不支持多视角",
         "ui.unavailable.reason.admin.agent_mcp_unavailable": "此预设当前不可用",
         "ui.unavailable.reason.admin.agent_preview_required": "需先预览校验",
@@ -5493,6 +5494,7 @@
         "ui.studio.three_view.to_3d_front_only": "只用正面转 3D",
         "ui.studio.three_view.multiview_uses": "将使用：{views}",
         "ui.studio.three_view.multiview_wait": "正面和至少一个其他视角完成后，才能用三视图生成 3D。",
+        "ui.studio.three_view.multiview_wait_ordered": "正面完成后就能用三视图生成 3D，会用到当时已完成的视角。",
         "ui.studio.three_view.multiview_single_model": "所选的 3D 模型只接受一张图。在输入区设置里换成支持多视角的 3D 模型，才能用三视图生成 3D。",
         "ui.studio.three_view.multiview_turn": "用这组三视图的 {views} 视图生成 3D 模型",
         "ui.studio.three_view.view_separator": " / ",
@@ -12340,6 +12342,7 @@
           "denied": "三视图这一步没有获得批准：可能是用户在批准卡上没有批准，也可能是本轮被停止，或批准卡等到过期都没有人决定；不要猜是哪一种，也不要说成用户点了不批准。这一步没有执行，任务没有提交，也没有花积分。不要重复提交同一个三视图；在对话里直接说明这一步没做，再给出替代做法让用户选（例如换一个更便宜的模型、换一张源图，或先只用正面图继续）。",
           "group_not_found": "这个三视图组不在本会话里，没有提交任务。请用本会话三视图卡片所属的组（create_three_view 结果里的运行 ID）再调用，或请用户在三视图卡片上点「用三视图生成 3D」。",
           "group_not_ready": "这组三视图还不能用于多视图生成 3D，没有提交任务：需要正面图和至少一个其他视角都已完成。请告诉用户先在三视图卡片上生成剩余视图，或改用「只用正面转 3D」。",
+          "group_not_ready_ordered": "这组三视图的正面图还没有完成，不能用于多视图生成 3D，没有提交任务：所选模型只需要先有正面图，其他视角有几张用几张。请告诉用户等正面图完成，或在三视图卡片上重试正面图。",
           "views_changed": "用户点按钮之后这组三视图有视图被替换或重新生成了，没有提交任务。请告诉用户在三视图卡片上重新点「用三视图生成 3D」。",
           "views_invalid": "图片的视角标注无效，没有提交任务：每张图只能标一个所选模型支持的视角，不能重复，且必须有正面。请让用户重新标注视角。",
           "views_unsupported": "所选模型 {model} 不能用多个视角生成 3D，这次没有提交任务，也没有退化成单图 3D。请换一个支持多视图的模型后再调用，或改用 create_model_3d_from_image 提交单图。",
@@ -18911,6 +18914,7 @@
             "ui.unavailable.reason.three_view.price_unknown": "Price unknown",
             "ui.unavailable.reason.three_view.front_wait": "Front view not done",
             "ui.unavailable.reason.three_view.multiview_wait": "Not enough views done",
+            "ui.unavailable.reason.three_view.multiview_wait_ordered": "The front view is not done yet",
             "ui.unavailable.reason.three_view.multiview_single_model": "The picked 3D model takes one picture",
             "ui.unavailable.reason.admin.agent_mcp_unavailable": "Preset unavailable",
             "ui.unavailable.reason.admin.agent_preview_required": "Preview first",
@@ -20426,6 +20430,7 @@
             "ui.studio.three_view.to_3d_front_only": "Front view only to 3D",
             "ui.studio.three_view.multiview_uses": "Uses: {views}",
             "ui.studio.three_view.multiview_wait": "3D from three views needs the front view and at least one other view to be completed.",
+            "ui.studio.three_view.multiview_wait_ordered": "3D from three views is available once the front view is done; it uses the views finished by then.",
             "ui.studio.three_view.multiview_single_model": "The 3D model you picked takes only one picture. Pick a 3D model that takes several views in the input area's settings to make 3D from the three views.",
             "ui.studio.three_view.multiview_turn": "Make a 3D model from the {views} views of this three-view group",
             "ui.studio.three_view.view_separator": " / ",

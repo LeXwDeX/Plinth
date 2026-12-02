@@ -4487,6 +4487,10 @@ type ChatThreeViewMessages struct {
 	// never degrades to a single-image step with one of the pictures. A
 	// Catalog without this copy words the refusal as ViewsInvalid.
 	ViewsUnsupported string `json:"views_unsupported,omitempty"`
+	// GroupNotReadyOrdered refuses a three-view group without its front view
+	// for an ordered multiview Offering (#752), which needs nothing but the
+	// front; empty falls back to GroupNotReady.
+	GroupNotReadyOrdered string `json:"group_not_ready_ordered,omitempty"`
 	// GroupsContext is the Agent's per-turn block of the session's listed
 	// three-view groups (#630): {groups} is one GroupsContextLine per group,
 	// newest first. A view the person started on the card never reaches the

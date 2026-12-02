@@ -19,7 +19,7 @@ import { useObjectActions } from '@/hooks/use-object-actions';
 import { useStageViewer } from '@/hooks/use-stage-viewer';
 import { useThreeViews } from '@/hooks/use-three-views';
 import { useWorkspaceOfferings } from '@/hooks/use-workspace-offerings';
-import { groupMultiview, pickMultiviewModel } from '@/lib/workspace/three-view';
+import { groupMultiview, multiviewWaitKey, pickMultiviewModel } from '@/lib/workspace/three-view';
 import { taskAssetRoute } from '@/lib/workspace/model-formats';
 import { tileOfObject, useSessionVersions } from '@/hooks/use-session-versions';
 import { formatSchemaText, schemaText } from '@/lib/product-schema';
@@ -191,7 +191,7 @@ export function StageHeader({ object }: { object: CurrentObject | null }) {
           // made into one model from its finished views, as the card's 用三视图生成 3D does.
           run: () => multiviewToThreeD(group, multiviewPick),
           disabled: !groupMultiview(group, multiviewPick).ready,
-          reason: text('ui.studio.three_view.multiview_wait'),
+          reason: text(`ui.studio.three_view.${multiviewWaitKey(multiviewPick)}`),
         }
         : {
           run: () => (replacedFront ? inputPictureToThreeD(replacedFront) : toThreeD(frontObject ?? object)),

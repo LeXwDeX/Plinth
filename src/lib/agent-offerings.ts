@@ -71,6 +71,18 @@ export interface OfferingParameterWire {
   adjustment_reason?: string;
 }
 
+/**
+ * #752: an Offering's normalized multiview shape as /api/v1/offerings projects it. `labelled` reads the view of each
+ * picture; `ordered` reads the first picture as the required view and the others in any order.
+ */
+export interface OfferingMultiviewWire {
+  mode: 'labelled' | 'ordered';
+  views: { value: string; label: string }[];
+  required_view: string;
+  min_items: number;
+  max_items: number;
+}
+
 /** Public Offering self-description (#249): the three quality statements a person reads. */
 export interface OfferingKnowledgeWire {
   strengths?: string[];
@@ -121,6 +133,35 @@ export interface OfferingWire {
    * may be a decimal (#304: Rodin's Quad face is 2.2 triangles); only processing steps use it in the client.
    */
   output_triangles?: { count_parameter: string; topology_parameter: string; triangles_per_face: Record<string, number> };
+  /** #752: present only on an Offering that takes several views of one object; the one source the client reads. */
+  multiview?: OfferingMultiviewWire;
+}
+
+/**
+ * The multiview shape an Offering projects, or null when it takes no several views or the projection is unusable
+ * (no mode, no views, or no required view among them).
+ */
+export function offeringMultiview(offering: Pick<OfferingWire, 'multiview'>): OfferingMultiviewWire | null {
+  const projected = offering.multiview;
+  if (!projected || (projected.mode !== 'labelled' && projected.mode !== 'ordered')) return null;
+  const views = (Array.isArray(projected.views) ? projected.views : [])
+    .filter((view) => typeof view?.value === 'string' && view.value !== '')
+    .map((view) => ({ value: view.value, label: view.label || view.value }));
+  const required = projected.required_view;
+  if (views.length === 0 || !required || !views.some((view) => view.value === required)) return null;
+  const minimum = Number.isInteger(projected.min_items) && projected.min_items > 0 ? projected.min_items : 1;
+  const maximum = Number.isInteger(projected.max_items) && projected.max_items >= minimum ? projected.max_items : Math.max(minimum, views.length);
+  return { mode: projected.mode, views, required_view: required, min_items: minimum, max_items: maximum };
+}
+
+/**
+ * The multiview model used when the person picked none (or picked one that takes no several views): the first one
+ * that reads view labels, else the first one. #752: the server lists Meshy 7.1 multiview (ordered) ahead of the Tripo
+ * multiview models, and an ordered model ignores every label but the front, so it is not the default the card and the
+ * upload panel offer; the person can still pick it.
+ */
+export function defaultMultiview<T>(items: readonly T[], mode: (item: T) => OfferingMultiviewWire['mode']): T | null {
+  return items.find((item) => mode(item) === 'labelled') ?? items[0] ?? null;
 }
 
 /** What stands where credits would be for an Offering whose provider does not bill in credits. */

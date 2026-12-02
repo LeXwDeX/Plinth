@@ -290,6 +290,9 @@ func (executor *Executor) fitMultiviewViews(command chat.ToolCommand, offering g
 	pictures.URLs, pictures.Views = urls, views
 	if !slices.Contains(views, multiview.RequiredView) || len(views) < spec.MinItems {
 		if group {
+			if spec.Mode == schema.MultiviewOrdered && messages.GroupNotReadyOrdered != "" {
+				return executor.localized(command, messages.GroupNotReadyOrdered)
+			}
 			return executor.localized(command, messages.GroupNotReady)
 		}
 		return executor.localized(command, messages.ViewsInvalid)
