@@ -194,6 +194,7 @@
 | R-673 | 服务端返回的项目报错：英文界面先按请求语言取译文再填入数值，不再返回中文原句 | #673 | unit | `go test ./internal/transport/httpapi -run TestProjectErrorsFollowRequestLocale` | 单测通过 | OK | 9578d51f 2026-11-30 | E13 | 只覆盖项目接口的报错；其他接口的同类报错见 #673 后续 |
 | R-674 | 任务恢复面板：恢复接口失败时保留错误 ID 与面向用户的原因 | #674 | unit | `pnpm exec vitest run src/lib/workspace/task-recovery.test.ts` | 单测通过 | OK | 9578d51f 2026-11-30 | E13 | 浏览器里准备失败的整面板展示未入库，需要时人工核对 |
 | R-675 | 资产列表快照回退路径只把 3D 步数对比步数上限，2D 不计入 | #675 | unit | `pnpm exec vitest run src/lib/asset-lists/board.test.ts` | 单测通过 | OK | 9578d51f 2026-11-30 | E13 | #675 其余项是待产品决定的设计取舍，不在本行 |
+| R-675-1 | 资产列表批量验收：勾选里含非待验收项时，在「已选 M 项」旁显示「其中 N 项待验收」，两数相等时不显示；文案由 Product Schema 提供（中英），Catalog revision 升到 2026-12-02.675.1 | #675 | unit | `pnpm exec vitest run src/components/studio/asset-list-board.test.tsx` | 单测通过 | OK | — | — | 浏览器渲染未人工核对 |
 | R-735 | 交接稿遗留小项：verify-local 注释的门禁序号、画板兜底文案订正，Catalog revision 升到 .74，wire-coverage 生成物同步 | #735 | unit | `go test ./internal/catalog` | 单测通过 | OK | 9578d51f 2026-11-30 | E13 | 注释与文案订正，机器只核对 Catalog 与生成物一致 |
 | R-751 | 3D 整体重做或换模型另出一版：不出批准卡时 Agent 先报告自检发现并问一次，提示词由 Schema 提供 | #751 | unit | `go test ./internal/catalog -run TestShippedPromptAsksBeforeAnUnapproved3DRedo_751` | 单测通过 | MANUAL | 9578d51f 2026-11-30 | E13 | 真实模型 10 次采样验收未做，留在 #751；本行只证提示词在位 |
 | R-762 | 升级演练脚本三处缺陷：副本库属主给容器用户、不再挂空 web 目录、完整性检查用候选镜像里应用自己的 SQLite 引擎 | #762、#733 | unit | `go test ./cmd/art-ai-storage`；`python3 -m unittest scripts.tests.test_upgrade_drill` | 单测通过 | OK | 9578d51f 2026-11-30 | E13 | 真机升级演练（#733）未做；本行只覆盖脚本逻辑 |
