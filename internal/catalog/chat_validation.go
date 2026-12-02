@@ -3036,6 +3036,14 @@ func validateOfferingMultiviewViews(multiview ChatThreeViewMultiviewSchema, offe
 		if offering.Multiview == nil || offering.Multiview.Mode != schemacontract.MultiviewOrdered {
 			continue
 		}
+		if strings.TrimSpace(multiview.OtherViewLabel) == "" {
+			return fmt.Errorf("Offering %q 声明了 ordered multiview，three_view.multiview.other_view_label 不能为空", offering.ID)
+		}
+		// #752: an ordered Offering reads the first picture as the required
+		// view, so its declared views start with it.
+		if multiview.RequiredView != "" && offering.Multiview.Views[0].Value != multiview.RequiredView {
+			return fmt.Errorf("Offering %q multiview.views 必须以 required_view %q 开头", offering.ID, multiview.RequiredView)
+		}
 		required := multiview.RequiredView == ""
 		for _, view := range offering.Multiview.Views {
 			if !slices.Contains(order, view.Value) {

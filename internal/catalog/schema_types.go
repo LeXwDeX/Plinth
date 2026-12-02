@@ -4369,12 +4369,13 @@ type ChatThreeViewMultiviewSchema struct {
 	// ViewsArgument is the tool argument with the view of each picture.
 	ViewsArgument string `json:"views_argument"`
 	// RequiredView must be among the views, and MinimumViews is the fewest
-	// views a step takes.
+	// views a labelled step takes; an ordered Offering's own min_items bounds
+	// it instead (#752).
 	RequiredView string `json:"required_view"`
 	MinimumViews int    `json:"minimum_views"`
-	// ViewOrder is the recipe step order a multiview step uses. An Offering
-	// without reference-views semantics receives the views in this order as a
-	// contiguous prefix starting at RequiredView (#243).
+	// ViewOrder is the recipe step order a multiview step uses and the order
+	// a call's pictures are read in by position. An ordered Offering reads the
+	// first picture as the RequiredView and the others in any order (#752).
 	ViewOrder []string `json:"view_order,omitempty"`
 	// GroupDirective is the turn's system block when the person pressed the
 	// group's button: {tool}, {group}, {model}, {views}. UploadDirective is the
@@ -4384,6 +4385,11 @@ type ChatThreeViewMultiviewSchema struct {
 	// ViewsNote says which views a step used: {views}, joined by ViewSeparator.
 	ViewsNote     string `json:"views_note"`
 	ViewSeparator string `json:"view_separator"`
+	// OtherViewLabel names a picture of an ordered multiview step after the
+	// first (#752): the Offering reads the first picture as the front and the
+	// others in any order, so they carry no view of their own. Required when an
+	// Offering declares an ordered multiview.
+	OtherViewLabel string `json:"other_view_label,omitempty"`
 }
 
 // MultiviewDefaults are the settings an Offering's normalized multiview spec

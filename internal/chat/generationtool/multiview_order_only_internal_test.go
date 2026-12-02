@@ -1,6 +1,7 @@
 package generationtool
 
 import (
+	"slices"
 	"testing"
 
 	"github.com/LeXwDeX/Plinth/internal/catalog"
@@ -8,10 +9,11 @@ import (
 	"github.com/LeXwDeX/Plinth/internal/generation"
 )
 
-// #243: an order-only multiview Offering reads the pictures by position, so a
-// group may only be a contiguous front, left, back, right prefix; front+back
-// would send the back picture as left.
-func TestOrderOnlyMultiviewAcceptsOnlyAContiguousPrefix(t *testing.T) {
+// #752 (formerly #243): an order-only multiview Offering reads the first
+// picture as the front and the others in any order. Any set of its views that
+// holds the front runs, from one picture up, with the front moved first; a set
+// without the front is refused.
+func TestOrderOnlyMultiviewTakesTheFrontFirst(t *testing.T) {
 	product, err := catalog.LoadDefault()
 	if err != nil {
 		t.Fatal(err)
@@ -26,16 +28,29 @@ func TestOrderOnlyMultiviewAcceptsOnlyAContiguousPrefix(t *testing.T) {
 	if !declared || !ordered || len(accepted) < 3 {
 		t.Fatalf("meshy views = %v ordered=%v declared=%v", accepted, ordered, declared)
 	}
-	for _, views := range [][]string{{"front", "left"}, {"front", "left", "back"}} {
-		pictures := multiviewPictures{Views: append([]string(nil), views...)}
+	for _, test := range []struct{ views, want []string }{
+		{[]string{"front"}, []string{"front"}},
+		{[]string{"front", "left"}, []string{"front", "left"}},
+		{[]string{"front", "back"}, []string{"front", "back"}},
+		{[]string{"left", "front"}, []string{"front", "left"}},
+		{[]string{"back", "right", "front", "left"}, []string{"front", "back", "right", "left"}},
+	} {
+		urls := make([]string, 0, len(test.views))
+		for _, view := range test.views {
+			urls = append(urls, view+"-url")
+		}
+		pictures := multiviewPictures{Views: append([]string(nil), test.views...), URLs: urls}
 		if refusal := executor.fitMultiviewViews(chat.ToolCommand{}, meshy, &pictures, true); refusal != "" {
-			t.Fatalf("prefix %v refused: %q", views, refusal)
+			t.Fatalf("views %v refused: %q", test.views, refusal)
+		}
+		if !slices.Equal(pictures.Views, test.want) || pictures.URLs[0] != "front-url" || !pictures.ordered {
+			t.Fatalf("views %v -> %v %v, want %v with the front picture first", test.views, pictures.Views, pictures.URLs, test.want)
 		}
 	}
-	for _, views := range [][]string{{"front"}, {"left", "front"}, {"front", "back"}, {"front", "left", "right"}} {
+	for _, views := range [][]string{{"left"}, {"left", "back"}} {
 		pictures := multiviewPictures{Views: append([]string(nil), views...)}
 		if refusal := executor.fitMultiviewViews(chat.ToolCommand{}, meshy, &pictures, true); refusal == "" {
-			t.Fatalf("non-contiguous views %v accepted", views)
+			t.Fatalf("views without the front %v accepted", views)
 		}
 	}
 }

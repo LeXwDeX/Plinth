@@ -1,7 +1,7 @@
 {
   "version": 1,
   "application": {
-    "revision": "2026-12-02.10.75",
+    "revision": "2026-12-02.10.76",
     "terminology": {
       "user_facing": [
         {
@@ -9387,7 +9387,7 @@
           "canvas_source": "bind",
           "selection_mask": "ignore",
           "execution": {"implementation_key":"generation.execute","effects":["PAID_TASK"],"scope":"session","domains":["model-3d"],"capabilities":["image-to-3d"],"idempotency":"required","cancellation":"task","agent_scope":"3d"},
-          "description": "Generate one 3D model from several views of the SAME object with a multiview image-to-3D model. The available models are derived from the Catalog's enabled multiview Offerings: those that label each picture's view (reference_views) and order-only models such as Meshy 7.1 multiview, whose pictures are read as front, left, back, right by position. For a three-view group of this chat, pass three_view_group (the group's run ID) and nothing else about the pictures: the server reads the finished views and their view keys from the group. Otherwise use it only when the user gives 2 to 4 views of one object (a front view plus left, back or right views, for example the four pictures of a four-view image group) and wants a 3D model: pass the handles in front, left, back, right order, or say which view each handle is in reference_views (front, left, back, right); a front view is required. An order-only model accepts only a contiguous front, left, back, right prefix, so never give it front plus back without left. Left and right are the object's own left and right sides. For one picture, or pictures of different objects, use create_model_3d_from_image instead. Use list_offerings for actual quotes; do not assume one multiview model costs the same as another.",
+          "description": "Generate one 3D model from several views of the SAME object with a multiview image-to-3D model. The available models are derived from the Catalog's enabled multiview Offerings: labelled models, which take each picture's view (reference_views) and need at least 2 views, and order-only models such as Meshy 7.1 multiview, which read the first picture as the front and the others in any order. For a three-view group of this chat, pass three_view_group (the group's run ID) and nothing else about the pictures: the server reads the finished views and their view keys from the group. Otherwise use it when the user gives views of one object (a front view plus left, back or right views, for example the four pictures of a four-view image group) and wants a 3D model: pass the handles with the front first, then the others; for a labelled model also say which view each handle is in reference_views (front, left, back, right), or keep the front, left, back, right order. A front view is required. An order-only model takes 1 to 4 pictures, most often 3 or 4 views; its count is not checked strictly, the server moves the front picture first and keeps the others as given, and it takes no view labels, so do not pass reference_views for it. Left and right are the object's own left and right sides. For pictures of different objects, or one picture on a model that takes a single picture, use create_model_3d_from_image instead; when the person chose an order-only multiview model, one front picture runs here. Use list_offerings for actual quotes; do not assume one multiview model costs the same as another.",
           "ignore_user_model": true,
           "model_argument": "model",
           "model_choices": {"from": "available_offerings", "require_multiview": true},
@@ -9409,9 +9409,9 @@
               "reference_handles": {
                 "type": "array",
                 "items": { "type": "string" },
-                "minItems": 2,
+                "minItems": 1,
                 "maxItems": 4,
-                "description": "2 to 4 image handles (such as @img3) of the same object, in front, left, back, right order unless reference_views says otherwise. Omit when three_view_group is given."
+                "description": "1 to 4 image handles (such as @img3) of the same object, the front first, in front, left, back, right order unless reference_views says otherwise. A labelled model needs at least 2. Omit when three_view_group is given."
               },
               "reference_image_indices": {
                 "type": "array",
@@ -9422,9 +9422,9 @@
               "reference_views": {
                 "type": "array",
                 "items": { "type": "string", "enum": ["front", "left", "back", "right"] },
-                "minItems": 2,
+                "minItems": 1,
                 "maxItems": 4,
-                "description": "Optional view name of each picture, in the same order as the handles."
+                "description": "Optional view name of each picture, in the same order as the handles. Only for a labelled model; leave it out for an order-only model such as Meshy 7.1 multiview."
               },
               "input_override_reason": {
                 "type": "string",
@@ -12365,7 +12365,8 @@
           "group_directive": "\n\n【三视图生成 3D】用户在三视图卡片上点了「用三视图生成 3D」，用到的视角：{views}。模型和视角已经按用户在卡片上的选择绑定，本轮直接调用工具 {tool}，不要先调用 list_offerings 或别的查询工具：three_view_group 填 {group}，model 填 {model}。图片和视角由服务端从这组三视图里取，不要填 reference_handles、reference_image_indices 或 reference_views，也不要改用别的工具。这一步就用这里指定的模型，不受会话里锁定的 3D 模型影响，会话的锁定也不会被改动。",
           "upload_directive": "\n\n【多视角生成 3D】用户确认随消息附上的图片是同一物体的多个视角，并逐张标了视角：{views}。模型和视角已经按用户在多视图面板上的选择绑定，本轮直接调用工具 {tool}，不要先调用 list_offerings 或别的查询工具，model 填 {model}。图片和视角由服务端按用户的标注绑定，不要填 reference_handles、reference_image_indices 或 reference_views，也不要改用别的工具。这一步就用这里指定的模型，不受会话里锁定的 3D 模型影响，会话的锁定也不会被改动。",
           "views_note": "由 {views} 视图生成",
-          "view_separator": " / "
+          "view_separator": " / ",
+          "other_view_label": "其他视角"
         }
       },
       "agent_scope": {
@@ -17758,6 +17759,7 @@
         "chat.three_view.label",
         "chat.three_view.model_source_note",
         "chat.three_view.multiview.views_note",
+        "chat.three_view.multiview.other_view_label",
         "chat.pending_approvals",
         "chat.model3d_usage",
         "chat.image2d_usage",
@@ -22585,6 +22587,7 @@
             "chat.three_view.label": "Three views",
             "chat.three_view.model_source_note": "\"Front view only to 3D\" uses the front view alone; \"3D from three views\" uses the finished front, left, back and right views, each as its own view.",
             "chat.three_view.multiview.views_note": "Made from the {views} views",
+            "chat.three_view.multiview.other_view_label": "Other view",
             "chat.pending_approvals.messages.started": "Approved. Generating with {model}.",
             "chat.pending_approvals.messages.succeeded": "{model} finished generating.",
             "chat.pending_approvals.messages.succeeded_with_note": "Finished generating. {note}",
@@ -23904,7 +23907,7 @@
             "参考图必须属于同一物体并包含正面。": "Reference pictures must show the same object and include the front view.",
             "参考图数量与体积有上限。": "Reference pictures have count and size limits.",
             "参考图数量有上限。": "The number of reference pictures is limited.",
-            "参考图顺序会影响结果。": "The order of reference pictures affects the result.",
+            "第一张参考图会被当作正面，第一张不是正面时结果会转错方向；其余几张的顺序无所谓。": "The first reference picture is read as the front; if it is not the front, the result faces the wrong way. The order of the others does not matter.",
             "只使用一张参考图。": "Uses only one reference picture.",
             "只使用一张参考图，多视角信息无法利用。": "Uses only one reference picture, so multiview information is wasted.",
             "只使用一张参考图，无法利用多视角信息。": "Uses only one reference picture and cannot use multiview information.",
@@ -23958,7 +23961,7 @@
             "智能拓扑输出较干净。": "Smart topology output is relatively clean.",
             "智能拓扑输出较干净，适合游戏和实时用途。": "Smart topology output is relatively clean, suited to games and real time.",
             "最多四张参考图，且不支持 4K 几何。": "At most four reference pictures, and no 4K geometry.",
-            "未标注视角时可能混合错误角度。": "Without view labels the result may mix up angles.",
+            "不接受视角标注，只能靠第一张认正面，其余视角由模型自己判断。": "Takes no view labels: only the first picture marks the front, and the model works out the other views itself.",
             "极复杂的空间关系仍可能遗漏约束。": "Very complex spatial relations may still miss constraints.",
             "构图稳定，风格范围较宽。": "Stable composition with a wide style range.",
             "生成和物化耗时较长。": "Generation and materialization take longer.",
@@ -48333,7 +48336,7 @@
     },
     {
       "id": "meshy/meshy-7.1-multiview/image-to-3d",
-      "revision": "2026-12-02.752.1",
+      "revision": "2026-12-02.752.2",
       "provider_id": "meshy",
       "provider_name": "Meshy AI",
       "provider_short_label": "MESHY",
@@ -48347,8 +48350,8 @@
           "支持 2K 几何与 PBR。"
         ],
         "weaknesses": [
-          "参考图顺序会影响结果。",
-          "未标注视角时可能混合错误角度。"
+          "第一张参考图会被当作正面，第一张不是正面时结果会转错方向；其余几张的顺序无所谓。",
+          "不接受视角标注，只能靠第一张认正面，其余视角由模型自己判断。"
         ],
         "limitations": [
           "不读取文本提示词，文字不会影响结果。",

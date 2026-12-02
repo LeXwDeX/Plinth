@@ -36,6 +36,11 @@ type multiviewPictures struct {
 	// chose.
 	group bool
 	model string
+	// ordered is set by fitMultiviewViews for an ordered Offering, whose first
+	// picture must be the front (#752); front is the front picture's index in
+	// the views as given, before it was moved first.
+	ordered bool
+	front   int
 }
 
 // multiviewSelection reads the pictures of a multiview step. It returns nil
@@ -238,20 +243,26 @@ func (executor *Executor) requestedViews(ctx context.Context, command chat.ToolC
 	return pictures, "", nil
 }
 
-// fitMultiviewViews keeps the views the Offering takes, in the group's order,
-// and checks the step can run: the Offering declares the reference-views
-// parameter or reads the pictures in view order, the required view is there and
-// enough views remain. A group's view the Offering does not name (a "side" view
-// of a group made before the views followed the multiview keys) is left out.
-// Pictures the person or the Agent named keep every view: a view the Offering
-// does not take is a mistake and refuses the step, and an Offering that takes
-// no several views at all refuses it too (#433) instead of running one picture
-// as a single-image step.
+// fitMultiviewViews keeps the views the Offering takes, in the given order,
+// and checks the step can run: the Offering takes several views (its
+// normalized multiview spec, #752), the required view is there and at least the
+// spec's min_items remain (a labelled Offering's spec raises that to
+// chat.three_view.multiview.minimum_views). A group's view the Offering does
+// not name (a "side" view of a group made before the views followed the
+// multiview keys) is left out. Pictures the person or the Agent named keep
+// every view: a view the Offering does not take is a mistake and refuses the
+// step, and an Offering that takes no several views at all refuses it too
+// (#433) instead of running one picture as a single-image step.
+//
+// An ordered Offering reads the first picture as the front and the others in
+// any order (#752): the front picture is moved to the first position and the
+// others keep their order. The views need not be a contiguous prefix of the
+// view order any more.
 func (executor *Executor) fitMultiviewViews(command chat.ToolCommand, offering generation.Offering,
 	pictures *multiviewPictures, group bool) string {
 	multiview := executor.chat.ThreeView.Multiview
 	messages := executor.chat.ThreeView.Messages
-	accepted, ordered, declared := multiviewViewsOf(offering, multiview)
+	spec, declared := offering.MultiviewSpec(multiview.MultiviewDefaults())
 	if !declared {
 		if group || executor.familyTakesSeveralViews(offering) {
 			// The model's family does take several views, so the views given are
@@ -260,20 +271,7 @@ func (executor *Executor) fitMultiviewViews(command chat.ToolCommand, offering g
 		}
 		return executor.viewsUnsupportedText(command, offering)
 	}
-	if ordered {
-		// An order-only Offering reads positions, so the pictures must be a
-		// contiguous front, left, back, right prefix starting at the required
-		// view (#243). Nothing is dropped, because dropping would shift every
-		// later picture into the wrong angle.
-		if !orderedViewPrefix(pictures.Views, accepted, multiview.RequiredView) ||
-			len(pictures.Views) < multiview.MinimumViews {
-			if group {
-				return executor.localized(command, messages.GroupNotReady)
-			}
-			return executor.localized(command, messages.ViewsInvalid)
-		}
-		return ""
-	}
+	accepted := spec.ViewValues()
 	urls, views := pictures.URLs[:0:0], pictures.Views[:0:0]
 	for index, view := range pictures.Views {
 		if !slices.Contains(accepted, view) {
@@ -290,13 +288,33 @@ func (executor *Executor) fitMultiviewViews(command chat.ToolCommand, offering g
 		}
 	}
 	pictures.URLs, pictures.Views = urls, views
-	if !slices.Contains(views, multiview.RequiredView) || len(views) < multiview.MinimumViews {
+	if !slices.Contains(views, multiview.RequiredView) || len(views) < spec.MinItems {
 		if group {
 			return executor.localized(command, messages.GroupNotReady)
 		}
 		return executor.localized(command, messages.ViewsInvalid)
 	}
+	if spec.Mode == schema.MultiviewOrdered {
+		pictures.ordered = true
+		pictures.front = slices.Index(views, multiview.RequiredView)
+		pictures.Views = frontFirst(views, pictures.front)
+		if len(urls) == len(views) {
+			pictures.URLs = frontFirst(urls, pictures.front)
+		}
+	}
 	return ""
+}
+
+// frontFirst moves the item at index to the first position and keeps the
+// others in their order (#752).
+func frontFirst(items []string, index int) []string {
+	if index <= 0 || index >= len(items) {
+		return append([]string(nil), items...)
+	}
+	moved := make([]string, 0, len(items))
+	moved = append(moved, items[index])
+	moved = append(moved, items[:index]...)
+	return append(moved, items[index+1:]...)
 }
 
 // defaultViewOrder is the platform's multiview key order used when the Schema
@@ -316,20 +334,6 @@ func multiviewViewsOf(offering generation.Offering, multiview catalog.ChatThreeV
 		return nil, false, false
 	}
 	return spec.ViewValues(), spec.Mode == schema.MultiviewOrdered, true
-}
-
-// orderedViewPrefix reports whether views is the contiguous prefix of order
-// that starts with the required view.
-func orderedViewPrefix(views, order []string, required string) bool {
-	if len(views) == 0 || len(views) > len(order) || (required != "" && views[0] != required) {
-		return false
-	}
-	for index, view := range views {
-		if view != order[index] {
-			return false
-		}
-	}
-	return true
 }
 
 // declaresReferenceViews reports whether an Offering labels each picture's

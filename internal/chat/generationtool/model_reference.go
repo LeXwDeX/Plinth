@@ -269,6 +269,11 @@ func (executor *Executor) modelReferencePairs(ctx context.Context, command chat.
 		}
 		views, _ := ReferenceViews(source.task.Offering, source.task.Input)
 		for index, token := range frozen {
+			if index < len(views) && views[index] == "" {
+				// #752: a picture of an ordered step after the front has no view
+				// of its own, so it is not paired with any rendered view.
+				continue
+			}
 			pairView := view
 			if index < len(views) && modelReferenceViewDeclared(reference.Views, views[index]) {
 				pairView = views[index]

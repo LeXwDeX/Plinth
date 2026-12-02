@@ -13,8 +13,9 @@ import (
 // Offering takes several views of one object (#65), from its frozen input and
 // the Offering's normalized multiview spec (#752): a labelled step's
 // reference-views argument, or the spec's view order when the input leaves it
-// out; an ordered step names its pictures by position. ok is false for an
-// Offering that takes no several views.
+// out. An ordered step's first picture is its front and the others are other
+// views, named "" (#752); a historical ordered snapshot names its pictures by
+// position as before. ok is false for an Offering that takes no several views.
 func ReferenceViews(offering generation.Offering, input json.RawMessage) (views []string, ok bool) {
 	var values map[string]json.RawMessage
 	if json.Unmarshal(input, &values) != nil {
@@ -36,6 +37,19 @@ func ReferenceViews(offering generation.Offering, input json.RawMessage) (views 
 				pictures = len(assets)
 			}
 		}
+	}
+	if spec.Mode == schema.MultiviewOrdered && !spec.Legacy {
+		// #752: an ordered Offering reads the first picture as the front and
+		// the others in any order, so only the first carries a view; the
+		// others are other views ("").
+		for index := 0; index < pictures && len(spec.Views) > 0; index++ {
+			view := ""
+			if index == 0 {
+				view = spec.Views[0].Value
+			}
+			views = append(views, view)
+		}
+		return views, len(views) > 0
 	}
 	if spec.Mode == schema.MultiviewLabelled && parameter != nil &&
 		json.Unmarshal(values[parameter.Name], &views) == nil && len(views) > 0 {
@@ -72,9 +86,20 @@ func ReferenceViewsNote(tool catalog.ChatToolSchema, offering generation.Offerin
 	}
 	labels := make([]string, 0, len(views))
 	for _, view := range views {
-		labels = append(labels, text(ReferenceViewLabel(offering, view)))
+		labels = append(labels, text(ReferenceViewDisplayLabel(offering, multiview, view)))
 	}
 	return strings.ReplaceAll(text(multiview.ViewsNote), "{views}", strings.Join(labels, multiview.ViewSeparator))
+}
+
+// ReferenceViewDisplayLabel is what a picture's view is called on the note and
+// the approval card: the Offering's label of the view, or, for a picture of an
+// ordered step after the first (an empty view, #752), the Schema's
+// other_view_label.
+func ReferenceViewDisplayLabel(offering generation.Offering, multiview catalog.ChatThreeViewMultiviewSchema, view string) string {
+	if view == "" {
+		return multiview.OtherViewLabel
+	}
+	return ReferenceViewLabel(offering, view)
 }
 
 // ReferenceViewLabel is the label the Offering's normalized multiview spec

@@ -38,9 +38,12 @@ type MultiviewView struct {
 const MaximumMultiviewViews = 4
 
 // Valid reports whether the request has the shape the tool can resolve: a
-// model, two to four distinct views and a picture for each.
+// model, one to four distinct views and a picture for each. How few views a
+// model takes is the model's own bound, which the generation tool checks
+// (#752: an ordered Offering takes one picture, a labelled one at least
+// chat.three_view.multiview.minimum_views).
 func (request MultiviewRequest) Valid() bool {
-	if strings.TrimSpace(request.Model) == "" || len(request.Views) < 2 || len(request.Views) > MaximumMultiviewViews {
+	if strings.TrimSpace(request.Model) == "" || len(request.Views) < 1 || len(request.Views) > MaximumMultiviewViews {
 		return false
 	}
 	seen := map[string]bool{}

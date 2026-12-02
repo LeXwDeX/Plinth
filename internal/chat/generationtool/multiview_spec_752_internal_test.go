@@ -91,16 +91,34 @@ func TestMultiviewReadersFollowTheNormalizedSpec(t *testing.T) {
 
 // #752 P1: a historical Meshy Task's frozen Offering keeps its view note by
 // position, as before the declaration; it has no labels, so the note names the
-// keys. The declared Offering names the same views with its labels.
+// keys. The declared Offering reads the first picture as the front and the
+// others as other views (#752 (a)), named "".
 func TestHistoricalOrderedSnapshotKeepsItsViewsByPosition(t *testing.T) {
-	_, meshy, _ := loadMultiviewOfferings(t)
+	product, meshy, _ := loadMultiviewOfferings(t)
 	historical := historicalSnapshot(t, meshy)
 	input := json.RawMessage(`{"reference_assets":["a","b","c"]}`)
-	for name, offering := range map[string]generation.Offering{"declared": meshy, "historical": historical} {
-		views, ok := ReferenceViews(offering, input)
-		if !ok || !reflect.DeepEqual(views, []string{"front", "left", "back"}) {
-			t.Fatalf("%s views = %v ok=%v", name, views, ok)
-		}
+	views, ok := ReferenceViews(historical, input)
+	if !ok || !reflect.DeepEqual(views, []string{"front", "left", "back"}) {
+		t.Fatalf("historical views = %v ok=%v", views, ok)
+	}
+	views, ok = ReferenceViews(meshy, input)
+	if !ok || !reflect.DeepEqual(views, []string{"front", "", ""}) {
+		t.Fatalf("declared views = %v ok=%v", views, ok)
+	}
+	multiview := product.Application().Chat.ThreeView.Multiview
+	if label := ReferenceViewDisplayLabel(meshy, multiview, ""); label != "其他视角" {
+		t.Fatalf("other view label = %q", label)
+	}
+	if label := ReferenceViewDisplayLabel(meshy, multiview, "front"); label != "正面" {
+		t.Fatalf("front label = %q", label)
+	}
+	tool := catalog.ChatToolSchema{}
+	tool.ResultFields.ReferenceNote = "reference_note"
+	if note := ReferenceViewsNote(tool, meshy, multiview, input, nil); note != "由 正面 / 其他视角 / 其他视角 视图生成" {
+		t.Fatalf("declared note = %q", note)
+	}
+	if note := ReferenceViewsNote(tool, historical, multiview, input, nil); note != "由 front / left / back 视图生成" {
+		t.Fatalf("historical note = %q", note)
 	}
 	if label := ReferenceViewLabel(historical, "left"); label != "left" {
 		t.Fatalf("historical label = %q, want the key", label)

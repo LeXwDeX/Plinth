@@ -100,7 +100,8 @@ func TestOfferingMultiviewDeclarationRules(t *testing.T) {
 // contain the required view; a Catalog without a view order checks against the
 // platform order.
 func TestOfferingMultiviewViewsFollowTheChatViewOrder(t *testing.T) {
-	multiview := ChatThreeViewMultiviewSchema{RequiredView: "front", ViewOrder: []string{"front", "left", "back", "right"}}
+	multiview := ChatThreeViewMultiviewSchema{RequiredView: "front", ViewOrder: []string{"front", "left", "back", "right"},
+		OtherViewLabel: "其他视角"}
 	ordered := multiviewDeclarationOffering(schema.MultiviewOrdered)
 	offerings := func(offering schema.Offering) generationMap {
 		return generationMap{offering.ID: offering}
@@ -108,7 +109,7 @@ func TestOfferingMultiviewViewsFollowTheChatViewOrder(t *testing.T) {
 	if err := validateOfferingMultiviewViews(multiview, offerings(ordered)); err != nil {
 		t.Fatalf("valid views refused: %v", err)
 	}
-	if err := validateOfferingMultiviewViews(ChatThreeViewMultiviewSchema{RequiredView: "front"}, offerings(ordered)); err != nil {
+	if err := validateOfferingMultiviewViews(ChatThreeViewMultiviewSchema{RequiredView: "front", OtherViewLabel: "其他视角"}, offerings(ordered)); err != nil {
 		t.Fatalf("platform order refused: %v", err)
 	}
 	unknown := multiviewDeclarationOffering(schema.MultiviewOrdered)
@@ -207,5 +208,52 @@ func TestDefaultCatalogMultiviewDeclarations(t *testing.T) {
 	}
 	if declared != 1 {
 		t.Fatalf("%d Offerings declare multiview, want only Meshy 7.1 multiview", declared)
+	}
+}
+
+// #752 (a): an ordered Offering's first view is the required view (the
+// upstream reads the first picture as the front), and the chat schema names
+// the other pictures with other_view_label.
+func TestOrderedMultiviewNeedsTheFrontFirstAndTheOtherViewLabel(t *testing.T) {
+	multiview := ChatThreeViewMultiviewSchema{RequiredView: "front", ViewOrder: []string{"front", "left", "back", "right"},
+		OtherViewLabel: "其他视角"}
+	offerings := func(offering schema.Offering) generationMap { return generationMap{offering.ID: offering} }
+	ordered := multiviewDeclarationOffering(schema.MultiviewOrdered)
+	if err := validateOfferingMultiviewViews(multiview, offerings(ordered)); err != nil {
+		t.Fatalf("valid declaration refused: %v", err)
+	}
+	backFirst := multiviewDeclarationOffering(schema.MultiviewOrdered)
+	backFirst.Multiview.Views[0], backFirst.Multiview.Views[2] = backFirst.Multiview.Views[2], backFirst.Multiview.Views[0]
+	if err := validateOfferingMultiviewViews(multiview, offerings(backFirst)); err == nil || !strings.Contains(err.Error(), "开头") {
+		t.Fatalf("back-first declaration error = %v", err)
+	}
+	unlabelled := multiview
+	unlabelled.OtherViewLabel = " "
+	if err := validateOfferingMultiviewViews(unlabelled, offerings(ordered)); err == nil || !strings.Contains(err.Error(), "other_view_label") {
+		t.Fatalf("missing other_view_label error = %v", err)
+	}
+	// A Catalog with only labelled Offerings needs no other_view_label.
+	if err := validateOfferingMultiviewViews(unlabelled, offerings(multiviewDeclarationOffering(schema.MultiviewLabelled))); err != nil {
+		t.Fatalf("labelled Offering refused: %v", err)
+	}
+}
+
+// #752: a production purpose may recommend the ordered Meshy multiview Offering
+// as its multiview-to-3d shape; it takes no view argument.
+func TestModel3DUsageRecommendsAnOrderedMultiviewOffering(t *testing.T) {
+	meshy := multiviewDeclarationOffering(schema.MultiviewOrdered)
+	if err := checkRecommendedShape(meshy, "multiview-to-3d", "reference_views"); err != nil {
+		t.Fatalf("ordered multiview Offering refused as a multiview shape: %v", err)
+	}
+	legacy := multiviewDeclarationOffering(schema.MultiviewOrdered)
+	legacy.Multiview = nil
+	legacy.ProviderOptions = []byte(`{"endpoint":"multi-image-to-3d"}`)
+	if err := checkRecommendedShape(legacy, "multiview-to-3d", "reference_views"); err == nil {
+		t.Fatal("an undeclared order-only Offering is accepted as a multiview shape")
+	}
+	plain := multiviewDeclarationOffering(schema.MultiviewOrdered)
+	plain.Multiview = nil
+	if err := checkRecommendedShape(plain, "multiview-to-3d", "reference_views"); err == nil {
+		t.Fatal("a plain Offering is accepted as a multiview shape")
 	}
 }

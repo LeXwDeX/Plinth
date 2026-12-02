@@ -224,14 +224,16 @@ func TestStartTurnRefusesAMultiviewRequestForAModelThatTakesNoViews(t *testing.T
 
 	// A malformed request stays the shape error, whatever the check says; a
 	// turn without a request never asks the check.
-	malformed := &chat.MultiviewRequest{Model: "tripo-p2-multiview", Views: []chat.MultiviewView{{View: "front", AssetID: "asset-front"}}}
+	// #752: one view is a valid shape now (an ordered model takes one front
+	// picture); a request without any view is still malformed.
+	malformed := &chat.MultiviewRequest{Model: "tripo-p2-multiview", Views: []chat.MultiviewView{}}
 	other, err := service.CreateSession(ctx, "owner-a", "Owner", "chat")
 	if err != nil {
 		t.Fatal(err)
 	}
 	if _, err := service.StartTurn(ctx, chat.StartTurn{OwnerID: "owner-a", SessionID: other.ID, Content: "3D",
 		Options: chat.TurnOptions{Multiview: malformed}}); !errors.Is(err, chat.ErrInvalidMultiview) {
-		t.Fatalf("one view: error = %v", err)
+		t.Fatalf("no view: error = %v", err)
 	}
 	asked = nil
 	if _, err := service.StartTurn(ctx, chat.StartTurn{OwnerID: "owner-a", SessionID: other.ID, Content: "hello"}); err != nil || len(asked) != 0 {

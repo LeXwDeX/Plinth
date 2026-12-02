@@ -513,8 +513,10 @@ func (s *Service) item(ctx context.Context, owner string, op generationtool.Oper
 	for _, asset := range prepared.Assets {
 		input := Input{Parameter: asset.Parameter, Kind: InputAsset, Role: asset.Role, AssetID: string(asset.ID)}
 		if asset.Parameter == viewParameter && asset.Index >= 0 && asset.Index < len(views) {
+			// #752: a picture of an ordered step after the first has no view of
+			// its own; it keeps View empty and is labelled as another view.
 			input.View = views[asset.Index]
-			input.ViewLabel = s.text(ctx, generationtool.ReferenceViewLabel(offering, input.View))
+			input.ViewLabel = s.text(ctx, generationtool.ReferenceViewDisplayLabel(offering, s.schema.ThreeView.Multiview, input.View))
 		}
 		var attachment chat.Attachment
 		var preview string

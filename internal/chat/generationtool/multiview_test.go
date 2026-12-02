@@ -62,6 +62,8 @@ type multiviewScenario struct {
 	// purposeArgument declares the shipped tool's reference_purposes argument,
 	// which the default Catalog leaves out (#433).
 	purposeArgument bool
+	// toolName runs another shipped tool than the multiview one (#752).
+	toolName string
 }
 
 const (
@@ -86,8 +88,12 @@ func runMultiviewIn(t *testing.T, scenario multiviewScenario, views *fakeThreeVi
 	}
 	application := product.Application()
 	var tool catalog.ChatToolSchema
+	toolName := application.Chat.ThreeView.Multiview.Tool
+	if scenario.toolName != "" {
+		toolName = scenario.toolName
+	}
 	for _, candidate := range application.Chat.Tools {
-		if candidate.Name == application.Chat.ThreeView.Multiview.Tool {
+		if candidate.Name == toolName {
 			tool = candidate
 		}
 	}
