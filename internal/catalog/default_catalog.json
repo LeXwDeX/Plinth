@@ -1,7 +1,7 @@
 {
   "version": 1,
   "application": {
-    "revision": "2026-12-02.10.82",
+    "revision": "2026-12-02.675.1",
     "terminology": {
       "user_facing": [
         {
@@ -3155,6 +3155,8 @@
       "ui.asset_list.board.select_short": "选择",
       "ui.asset_list.board.selected_count": "已选 {count} 项",
       "ui.asset_list.board.selected_count_one": "已选 {count} 项",
+      "ui.asset_list.board.selected_pending": "其中 {count} 项待验收",
+      "ui.asset_list.board.selected_pending_one": "其中 {count} 项待验收",
       "ui.asset_list.board.accept_selected": "通过所选（{count}）",
       "ui.asset_list.board.accept_selected_one": "通过所选（{count}）",
       "ui.asset_list.board.accepting": "正在通过…",
@@ -18094,6 +18096,8 @@
             "ui.asset_list.board.select_short": "Select",
             "ui.asset_list.board.selected_count": "{count} selected",
             "ui.asset_list.board.selected_count_one": "{count} item selected",
+            "ui.asset_list.board.selected_pending": "{count} awaiting review",
+            "ui.asset_list.board.selected_pending_one": "{count} awaiting review",
             "ui.asset_list.board.accept_selected": "Accept selected ({count})",
             "ui.asset_list.board.accept_selected_one": "Accept selected ({count})",
             "ui.asset_list.board.accepting": "Accepting…",
