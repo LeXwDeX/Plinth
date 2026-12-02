@@ -3,6 +3,7 @@ package httpapi_test
 import (
 	"encoding/json"
 	"net/http"
+	"strings"
 	"testing"
 )
 
@@ -454,5 +455,71 @@ func TestReplacedThreeViewIsNotStartedOrRetriedFromAStalePage(t *testing.T) {
 	}
 	if back := group.slot(t, "back"); !back.Replaced || back.Attempt != 0 {
 		t.Fatalf("back = %+v", back)
+	}
+}
+
+// #691: the access log has the path but not the body, so each view request
+// writes one line with what was asked (action and attempt) next to the view it
+// names, under the request ID the person sees (X-Request-ID), so it joins the
+// access log line. It is written before the service decides, so a refused
+// request is still traceable; it never carries the uploaded asset id.
+func TestThreeViewRequestLogsActionAndAttempt(t *testing.T) {
+	t.Parallel()
+	world := newThreeViewWorld(t)
+	serverLog := func() string {
+		value, found := harnessLogs.Load(t)
+		if !found {
+			t.Fatal("the harness server has no log")
+		}
+		return value.(*syncBuffer).String()
+	}
+	logged := func(view, action, attempt string) bool {
+		for _, line := range strings.Split(serverLog(), "\n") {
+			if strings.Contains(line, "msg=三视图视角操作") &&
+				strings.Contains(line, "session_id="+world.sessionID) && strings.Contains(line, "run_id="+world.runID) &&
+				strings.Contains(line, "view_key="+view) && strings.Contains(line, "action="+action) &&
+				strings.Contains(line, "attempt="+attempt) {
+				return true
+			}
+		}
+		return false
+	}
+	if status, _ := world.advance(t, "front", "start", 0); status != http.StatusOK {
+		t.Fatalf("start front = %d", status)
+	}
+	if !logged("front", "start", "0") {
+		t.Fatalf("start was not logged with its action and attempt:\n%s", serverLog())
+	}
+	// A refused retry of an attempt the view never had is logged as asked.
+	refused := grantTestRequest(t, world.handler, world.cookie, http.MethodPost,
+		"/api/v1/chat/sessions/"+world.sessionID+"/three-views/"+world.runID+"/views/left", `{"action":"retry","attempt":7}`, "")
+	requestID := refused.Header().Get("X-Request-ID")
+	if refused.Code != http.StatusConflict || requestID == "" {
+		t.Fatalf("retry of a future attempt = %d request_id=%q", refused.Code, requestID)
+	}
+	if !logged("left", "retry", "7") {
+		t.Fatalf("a refused retry was not logged with its action and attempt:\n%s", serverLog())
+	}
+	joined := 0
+	for _, line := range strings.Split(serverLog(), "\n") {
+		if strings.Contains(line, "request_id="+requestID) &&
+			(strings.Contains(line, "msg=三视图视角操作") || strings.Contains(line, `msg="HTTP request"`)) {
+			joined++
+		}
+	}
+	if joined != 2 {
+		t.Fatalf("the view line and the access line must share request_id=%s (%d found):\n%s", requestID, joined, serverLog())
+	}
+	upload := uploadSkillSource(t, world.handler, world.cookie)
+	if status, _ := world.replace(t, world.cookie, "back", upload); status != http.StatusOK {
+		t.Fatalf("replace back = %d", status)
+	}
+	if !logged("back", "replace", "0") {
+		t.Fatalf("replace was not logged with its action:\n%s", serverLog())
+	}
+	for _, line := range strings.Split(serverLog(), "\n") {
+		if strings.Contains(line, "msg=三视图视角操作") && strings.Contains(line, upload) {
+			t.Fatalf("the view request line must not carry the uploaded asset id: %s", line)
+		}
 	}
 }

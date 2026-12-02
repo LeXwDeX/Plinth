@@ -28,6 +28,13 @@ describe('parseThreeViews', () => {
     expect(parseThreeViews({ items: 'x' })).toEqual([]);
   });
 
+  it('#691: reads why a rejected view was refused, and nothing when the projection says nothing', () => {
+    const group = parse([['succeeded', {}], ['rejected', { retryable: true, review: 'rejected', review_reasons: '主色分布与正面图不一致' }], ['rejected', { retryable: true }]]);
+    expect(group.slots[1].reviewReasons).toBe('主色分布与正面图不一致');
+    expect(group.slots[2].reviewReasons).toBe('');
+    expect(group.slots[0].reviewReasons).toBe('');
+  });
+
   it('keeps an unrecognised status as unknown instead of guessing', () => {
     const group = parse([['teleporting', {}], ['succeeded', {}], ['failed', {}]]);
     expect(group.slots[0].status).toBe('unknown');

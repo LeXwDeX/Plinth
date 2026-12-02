@@ -1,12 +1,16 @@
 package threeview
 
 import (
+	"context"
 	"image"
 	"image/color"
+	"io"
 	"testing"
 
 	"github.com/LeXwDeX/Plinth/internal/catalog"
+	"github.com/LeXwDeX/Plinth/internal/generation"
 	"github.com/LeXwDeX/Plinth/internal/imageinspect"
+	"github.com/LeXwDeX/Plinth/internal/skillrun"
 )
 
 func blockPicture(width, height, x0, y0, x1, y1 int, fill color.NRGBA) *image.NRGBA {
@@ -123,5 +127,41 @@ func TestTheFrameStaysInsideTheBoundsOfTheSubjectType(t *testing.T) {
 		if got := service.boundFrameRatio(test.ratio, test.subject); got != test.want {
 			t.Errorf("%q at %v = %v, want %v", test.subject, test.ratio, got, test.want)
 		}
+	}
+}
+
+// refusingAssets fails the test when a picture is read.
+type refusingAssets struct{ t *testing.T }
+
+func (a refusingAssets) OpenOwned(context.Context, generation.OwnerID, generation.AssetID) (generation.InputAsset, io.ReadCloser, error) {
+	a.t.Fatal("a stored rejection was worded by reading the picture again")
+	return generation.InputAsset{}, nil, nil
+}
+
+func (a refusingAssets) OpenAsset(context.Context, generation.OwnerID, generation.TaskID, generation.AssetID) (generation.AssetContent, error) {
+	a.t.Fatal("a stored rejection was worded by reading the picture again")
+	return generation.AssetContent{}, nil
+}
+
+// #691: the reasons the Agent reads for a redraw come from the findings stored
+// with the rejection, in their order and with the Schema's words.
+func TestRejectionReasonsWordTheStoredFindingsWithoutReadingThePicture(t *testing.T) {
+	service := &Service{assets: refusingAssets{t}, schema: catalog.ChatThreeViewSchema{Consistency: catalog.ChatThreeViewConsistencySchema{
+		ReasonSeparator: "；",
+		Reasons: map[string]string{
+			"palette_distance":   "colours drift ({actual} > {expected})",
+			"mirror_orientation": "faces the {partner}'s way ({actual}; {expected})",
+		}}}}
+	step := skillrun.Step{Spec: skillrun.StepSpec{Key: "back"}, Phase: skillrun.OutputReady, Review: skillrun.Rejected,
+		TaskID: "task-back", OutputAssetID: "asset-back", ReviewFindings: []skillrun.ReviewFinding{
+			{Check: "palette_distance", Actual: "0.30", Expected: "0.10"},
+			{Check: "mirror_orientation", Actual: "1.00 / 0.41", Expected: "0.10", Partner: "Front"},
+			{Check: "part_count_delta", Actual: "3 -> 1"},
+		}}
+	run := skillrun.Run{RecipeID: "image-three-view", OwnerID: "owner-a", Steps: []skillrun.Step{step}}
+	got, err := service.rejectionReasons(context.Background(), run.OwnerID, run, step)
+	want := "colours drift (0.30 > 0.10)；faces the Front's way (1.00 / 0.41; 0.10)；part_count_delta (3 -> 1)"
+	if err != nil || got != want {
+		t.Fatalf("reasons = %q %v, want %q", got, err, want)
 	}
 }

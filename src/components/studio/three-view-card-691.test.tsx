@@ -209,4 +209,41 @@ describe('#693: the card says 稍后自动生成 only while the session\'s turn 
     expect(screen.queryByTestId('three-view-auto-later')).toBeNull();
     expect(screen.getByTestId('three-view-start-remaining')).toBeTruthy();
   });
+
+});
+
+describe('#691: a rejected view says why it was refused', () => {
+  it('says under a rejected view why the check refused it, and the retry stays one press away (#700)', () => {
+    const onAdvance = vi.fn();
+    const reasons = '主色分布与正面图不一致，服装或配色可能漂移（差异上限 0.100，实测 0.189）';
+    const group = four([
+      { status: 'succeeded', task_id: 't1', output_asset_id: 'x1' },
+      { status: 'succeeded', task_id: 't2', output_asset_id: 'x2' },
+      { status: 'rejected', task_id: 't3', output_asset_id: 'x3', review: 'rejected', retryable: true, attempt: 1,
+        review_reasons: reasons, estimated_credits: 9, credits_metered: true },
+      { status: 'not_started', startable: true },
+    ]);
+    card({ group, onAdvance });
+    const back = slotOf('back');
+    expect(back.querySelector('[data-testid="three-view-status"]')?.textContent).toBe(messages['ui.studio.three_view.status.rejected']);
+    expect(back.querySelector('[data-testid="three-view-review-reasons"]')?.textContent).toBe(reasons);
+    const retry = back.querySelector('[data-testid="three-view-retry"]') as HTMLButtonElement;
+    expect(retry.disabled).toBe(false);
+    fireEvent.click(retry);
+    expect(onAdvance).toHaveBeenCalledTimes(1);
+    // Only a rejected view with words has the line.
+    expect(slotOf('front').querySelector('[data-testid="three-view-review-reasons"]')).toBeNull();
+  });
+
+  it('shows no reason line for a rejected view the server has no reasons for', () => {
+    const group = four([
+      { status: 'succeeded', task_id: 't1', output_asset_id: 'x1' },
+      { status: 'succeeded', task_id: 't2', output_asset_id: 'x2' },
+      { status: 'rejected', task_id: 't3', output_asset_id: 'x3', review: 'rejected', retryable: true },
+      { status: 'not_started', startable: true },
+    ]);
+    card({ group });
+    expect(slotOf('back').querySelector('[data-testid="three-view-review-reasons"]')).toBeNull();
+    expect(slotOf('back').querySelector('[data-testid="three-view-retry"]')).not.toBeNull();
+  });
 });

@@ -251,3 +251,20 @@ func (s *Service) reasonText(check viewCheck, consistency catalog.ChatThreeViewC
 	return strings.NewReplacer("{actual}", check.Actual, "{expected}", check.Expected,
 		"{partner}", check.Partner).Replace(template)
 }
+
+// findingsText words stored findings with the Schema's reasons, joined by its
+// separator.
+func (s *Service) findingsText(findings []skillrun.ReviewFinding,
+	consistency catalog.ChatThreeViewConsistencySchema,
+) string {
+	parts := make([]string, 0, len(findings))
+	for _, finding := range findings {
+		parts = append(parts, s.reasonText(viewCheck{Check: imageinspect.Check{Name: finding.Check,
+			Actual: finding.Actual, Expected: finding.Expected}, Partner: finding.Partner}, consistency))
+	}
+	separator := consistency.ReasonSeparator
+	if separator == "" {
+		separator = "; "
+	}
+	return strings.Join(parts, separator)
+}
