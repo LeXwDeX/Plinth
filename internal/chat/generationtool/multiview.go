@@ -320,11 +320,12 @@ func (executor *Executor) fitMultiviewViews(command chat.ToolCommand, offering g
 // groupFrontRefusal checks the pictures a call of an ordered multiview step
 // names itself (#752 review), which the Offering reads with only the picture at
 // front as the front. A picture that is a view of one of the session's
-// three-view groups carries its real view: the front picture must not be a
-// group's other view, and a group's front picture must be the front picture.
-// Either refuses with the Schema's front_not_first (views_invalid without it)
-// before anything is prepared. A picture that is no group's view (an upload,
-// another generated picture) cannot be checked and is read by position.
+// three-view groups carries its real view: the picture read as the front must
+// not be a group's other view, or the step refuses with the Schema's
+// front_not_first (views_invalid without it) before anything is prepared. A
+// picture that is no group's view (an upload, another generated picture) cannot
+// be checked and is read by position; a group's front further back is then not
+// refused (#700: an upload first with the group's front later is a valid set).
 func (executor *Executor) groupFrontRefusal(ctx context.Context, command chat.ToolCommand, urls []string,
 	front int) (string, error) {
 	if executor.threeViews == nil || front < 0 || front >= len(urls) {
@@ -346,18 +347,7 @@ func (executor *Executor) groupFrontRefusal(ctx context.Context, command chat.To
 			}
 		}
 	}
-	misplaced := false
-	for index, address := range urls {
-		view, known := viewOf[address]
-		if !known {
-			continue
-		}
-		if (index == front && view != required) || (index != front && view == required) {
-			misplaced = true
-			break
-		}
-	}
-	if !misplaced {
+	if view, known := viewOf[urls[front]]; !known || view == required {
 		return "", nil
 	}
 	messages := executor.chat.ThreeView.Messages

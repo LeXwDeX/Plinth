@@ -77,6 +77,15 @@ func TestOrderedMultiviewHandlesOfGroupPicturesMustPutTheGroupsFrontFirst(t *tes
 		`{"model":"meshy-7.1-multiview","reference_handles":["@img1","@img2"]}`, nil)
 	wantMeshyRun(t, own)
 	wantReferenceOrder(t, own, []string{"left-url", "front-url"})
+
+	// Only a group's other view read as the front refuses (#700, maintainer's
+	// decision): a first picture that is no group's view (an upload) with the
+	// group's front further back runs, and the first picture is read as the
+	// front by position.
+	upload := runMultiviewIn(t, meshyScenario([]string{"upload-url", groupFrontURL, groupLeftURL}), groupThreeViews(),
+		`{"model":"meshy-7.1-multiview","reference_handles":["@img1","@img2","@img3"]}`, nil)
+	wantMeshyRun(t, upload)
+	wantReferenceOrder(t, upload, []string{"upload-url", groupFrontURL, groupLeftURL})
 }
 
 // Item 1: the approval card and the Agent's result say the first picture is
