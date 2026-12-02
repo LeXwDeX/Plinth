@@ -5,6 +5,7 @@ import (
 	"encoding/json"
 	"fmt"
 	"reflect"
+	"slices"
 	"strings"
 	"testing"
 	"time"
@@ -62,6 +63,11 @@ type multiviewScenario struct {
 	// purposeArgument declares the shipped tool's reference_purposes argument,
 	// which the default Catalog leaves out (#433).
 	purposeArgument bool
+	// toolName runs another shipped tool than the multiview one (#752).
+	toolName string
+	// undeclared strips the multiview declaration of these scenario Offerings,
+	// as an external or older Catalog would ship them (#752 review).
+	undeclared []string
 }
 
 const (
@@ -86,8 +92,12 @@ func runMultiviewIn(t *testing.T, scenario multiviewScenario, views *fakeThreeVi
 	}
 	application := product.Application()
 	var tool catalog.ChatToolSchema
+	toolName := application.Chat.ThreeView.Multiview.Tool
+	if scenario.toolName != "" {
+		toolName = scenario.toolName
+	}
 	for _, candidate := range application.Chat.Tools {
-		if candidate.Name == application.Chat.ThreeView.Multiview.Tool {
+		if candidate.Name == toolName {
 			tool = candidate
 		}
 	}
@@ -110,6 +120,9 @@ func runMultiviewIn(t *testing.T, scenario multiviewScenario, views *fakeThreeVi
 		// The harness submits directly, without a prepared authorization, so a
 		// scenario Offering is quoted at its credits like the main one.
 		other.NativePricing = nil
+		if slices.Contains(scenario.undeclared, id) {
+			other.Multiview = nil
+		}
 		offerings = append(offerings, other)
 	}
 	gateway := &fakeGateway{

@@ -44,7 +44,7 @@ export function MultiviewUploadPanel({ images, target, lockNote = null, disabled
   // Every hook runs before this return: leaving earlier made the dismissed render call fewer hooks than the one
   // before it, which is React error #300 and replaced the whole chat region with its error boundary (#387).
   if (dismissedFor === signature) return null;
-  const valid = validViewChoices(choices, target.minPictures, target.maxPictures);
+  const valid = validViewChoices(choices, target);
   const none = schemaText(schema, 'ui.studio.multiview_upload.view_none');
   const openImage = (url: string, index: number) => {
     const source = sources[url];

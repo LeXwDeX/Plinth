@@ -199,10 +199,11 @@ func TestAStepWaitingOnItsCardSaysOnlyTheFirstPictureIsUsed(t *testing.T) {
 	}
 
 	// A multi-image model takes both pictures: no truncation note. The result
-	// may still name the views the ordered pictures stand for (#243).
+	// may still name the views the ordered pictures stand for (#243), with
+	// the Offering's declared labels (#752).
 	views := runImageTo3DWithPictures(t, "manual", "meshy-7.1-multiview", 2)
 	if note, _ := views.content[views.tool.ResultFields.ReferenceNote].(string); note != "" &&
-		!strings.Contains(note, "front") {
+		!strings.Contains(note, "正面") {
 		t.Fatalf("multi-view note = %q", note)
 	}
 	if views.op.ReferenceTotal != 0 {

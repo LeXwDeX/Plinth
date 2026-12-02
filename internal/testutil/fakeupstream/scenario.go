@@ -232,6 +232,10 @@ type Env struct {
 	// chatRequests keeps the bounded chat request record (#247). It is test
 	// fixture data, never an upstream contract.
 	chatRequests []ChatRequestRecord
+	// multiImageRequests keeps the bounded Meshy multi-image picture order
+	// record (#752, multi_image_requests.go); test fixture data as well.
+	multiImageRequests []MultiImageRequestRecord
+	multiImageSequence int
 	// pictureWeight is the stack-wide picture weight (#629, see weight.go);
 	// zero keeps every picture at its natural fake size.
 	pictureWeight PictureWeight

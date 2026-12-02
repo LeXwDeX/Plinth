@@ -2,7 +2,9 @@ import { describe, expect, it, vi } from 'vitest';
 import defaultCatalog from '../../internal/catalog/default_catalog.json';
 import type { ProductSchema } from './product-schema';
 import {
+  defaultMultiview,
   fetchCapabilityOfferings,
+  offeringMultiview,
   offeringFixedValues,
   offeringParamSchemas,
   pickDefaultOffering,
@@ -234,5 +236,55 @@ describe('selectableOptions', () => {
       name: 'format', type: 'select', options: [{ value: 'png', label: 'png' }, { value: 'webp', label: 'webp' }],
       forced_when: [{ when: { parameter: 'background', operator: 'equals', value: 'transparent' }, value: 'png' }],
     } as never).map((option) => option.value)).toEqual(['png', 'webp']);
+  });
+});
+
+// #752 PR3 / #796 review: the multiview projection is checked; an unusable one is warned about, and a missing
+// required_view falls back to the first view instead of dropping the model.
+describe('offeringMultiview', () => {
+  const views = [{ value: 'front', label: '正面' }, { value: 'left', label: '左侧' }];
+  const shape = { mode: 'labelled' as const, views, required_view: 'front', min_items: 2, max_items: 4 };
+
+  it('reads a valid projection and stays quiet', () => {
+    const warn = vi.spyOn(console, 'warn').mockImplementation(() => {});
+    expect(offeringMultiview({ multiview: shape })).toEqual(shape);
+    expect(offeringMultiview({})).toBeNull();
+    expect(warn).not.toHaveBeenCalled();
+    warn.mockRestore();
+  });
+
+  it('warns about an unusable projection', () => {
+    const warn = vi.spyOn(console, 'warn').mockImplementation(() => {});
+    const broken = [
+      { ...shape, mode: undefined },
+      { ...shape, mode: 'sideways' },
+      { ...shape, views: [] },
+      { ...shape, views: undefined },
+      { ...shape, required_view: 'top' },
+    ];
+    for (const projected of broken) {
+      warn.mockClear();
+      expect(offeringMultiview({ multiview: projected as unknown as typeof shape })).toBeNull();
+      expect(warn).toHaveBeenCalled();
+    }
+    warn.mockRestore();
+  });
+
+  it('falls back to the first view when required_view is missing', () => {
+    const warn = vi.spyOn(console, 'warn').mockImplementation(() => {});
+    const read = offeringMultiview({ multiview: { ...shape, required_view: undefined } as unknown as typeof shape });
+    expect(read).toEqual({ ...shape, required_view: 'front' });
+    expect(warn).toHaveBeenCalled();
+    warn.mockRestore();
+  });
+});
+
+describe('defaultMultiview', () => {
+  const mode = (item: { mode: 'labelled' | 'ordered' }) => item.mode;
+  it('takes the first labelled model, else the first, else none', () => {
+    expect(defaultMultiview([], mode)).toBeNull();
+    expect(defaultMultiview([{ id: 'a', mode: 'ordered' as const }, { id: 'b', mode: 'ordered' as const }], mode)?.id).toBe('a');
+    expect(defaultMultiview([{ id: 'a', mode: 'ordered' as const }, { id: 'b', mode: 'labelled' as const }, { id: 'c', mode: 'labelled' as const }], mode)?.id).toBe('b');
+    expect(defaultMultiview([{ id: 'a', mode: 'labelled' as const }], mode)?.id).toBe('a');
   });
 });

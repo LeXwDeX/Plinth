@@ -163,10 +163,12 @@ func TestChatMessageMultiviewRequestSurvivesReload(t *testing.T) {
 		Options: chat.TurnOptions{Multiview: request}}); err != nil {
 		t.Fatal(err)
 	}
-	// A malformed request never reaches a turn.
+	// A malformed request never reaches a turn. #752: one view is a valid
+	// shape (the model's own bound is checked by the wired views check), so a
+	// request without any view is the malformed one.
 	if _, err := service.StartTurn(ctx, chat.StartTurn{OwnerID: "owner-a", SessionID: session.ID, Content: "x",
-		Options: chat.TurnOptions{Multiview: &chat.MultiviewRequest{Model: "m", Views: []chat.MultiviewView{{View: "front", AssetID: "a"}}}}}); !errors.Is(err, chat.ErrInvalidMultiview) {
-		t.Fatalf("one-view request = %v", err)
+		Options: chat.TurnOptions{Multiview: &chat.MultiviewRequest{Model: "m", Views: []chat.MultiviewView{}}}}); !errors.Is(err, chat.ErrInvalidMultiview) {
+		t.Fatalf("no-view request = %v", err)
 	}
 	if err := repository.Close(); err != nil {
 		t.Fatal(err)

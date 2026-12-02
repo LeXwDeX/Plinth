@@ -25,12 +25,12 @@ describe('parseMultiviewRequest', () => {
 describe('the request of a panel whose target is not the session pick', () => {
   const routes = { asset_item: '/api/v1/assets/{assetID}', task_asset: '/api/v1/tasks/{taskID}/assets/{assetID}' };
   const views = [{ value: 'front', label: 'Front' }, { value: 'left', label: 'Left' }];
-  const make = (modelId: string, modelName: string, parameters: object[]) => ({ id: modelId, model_id: modelId, model_name: modelName, available: true, parameters }) as unknown as OfferingWire;
+  const make = (modelId: string, modelName: string, parameters: object[], extra: object = {}) => ({ id: modelId, model_id: modelId, model_name: modelName, available: true, parameters, ...extra }) as unknown as OfferingWire;
   const rodin = make('rodin-gen-2.5', 'Rodin Gen-2.5', [{ name: 'reference_assets', label: 'r', type: 'asset-array', semantic: 'reference-image', max_items: 5 }]);
   const p2 = make('tripo-p2-multiview', 'Tripo P2 Multiview', [
     { name: 'reference_assets', label: 'r', type: 'asset-array', semantic: 'reference-image', min_items: 2, max_items: 4 },
     { name: 'views', label: 'v', type: 'string-array', semantic: 'reference-views', options: views },
-  ]);
+  ], { multiview: { mode: 'labelled', views, required_view: 'front', min_items: 2, max_items: 4 } });
 
   it('carries the target model through the stored copy, and the panel names the pick it replaces', () => {
     const offerings = [rodin, p2];

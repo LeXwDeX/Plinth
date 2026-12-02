@@ -26,6 +26,8 @@ vi.mock('@/components/product-schema-provider', () => ({ useProductSchema: () =>
 const target = {
   offering: { model_name: 'Tripo H3' },
   views: [{ value: 'front', label: '正面' }, { value: 'left', label: '左侧' }, { value: 'back', label: '背面' }, { value: 'right', label: '右侧' }],
+  mode: 'labelled',
+  requiredView: 'front',
   minPictures: 2,
   maxPictures: 4,
 } as unknown as MultiviewOffering;

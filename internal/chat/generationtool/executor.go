@@ -666,6 +666,7 @@ func (executor *Executor) execute(
 	// model the person or the Agent named that cannot bind it, and only an
 	// unchosen model moves to a mask-capable Offering, which the result names
 	// as a switch (maskModelSwitchNote).
+	multiviewFront := ""
 	if multiview != nil {
 		if refusal := executor.fitMultiviewViews(command, offering, multiview, multiview.group); refusal != "" {
 			return executor.refusal(command, refusalMultiviewViews, refusal), nil
@@ -676,9 +677,41 @@ func (executor *Executor) execute(
 			views, _ := json.Marshal(multiview.Views)
 			arguments[executor.chat.ThreeView.Multiview.ViewsArgument] = views
 		}
-		if !multiview.fromHandles {
-			groups = executor.referenceGroupsFor(command, identityReferenceURLs, styleReferenceURLs, multiview.URLs)
+		// #752: a multiview step's pictures never lead with a selected or
+		// input-marked picture: each position is a view, and an ordered
+		// Offering reads the first picture as the front. fitMultiviewViews
+		// moved the front picture first; a call's own pictures are moved here,
+		// in the list the reference path resolved.
+		switch {
+		case !multiview.fromHandles:
+			groups = executor.referenceGroupsOf(command, identityReferenceURLs, styleReferenceURLs, multiview.URLs, false)
 			referenceURLs = groups.URLs
+			if multiview.ordered && len(multiview.URLs) > 0 {
+				multiviewFront = multiview.URLs[0]
+			}
+		case multiview.ordered && multiview.front < len(turnReferenceURLs):
+			// #752 review: a picture of a three-view group is checked by its
+			// group's own view, not by the call's position or label.
+			refusal, err := executor.groupFrontRefusal(ctx, command, turnReferenceURLs, multiview.front)
+			if err != nil {
+				result := executor.executionFailure(command, "")
+				result.NoSubmission = true
+				return result, err
+			}
+			if refusal != "" {
+				return executor.refusal(command, refusalMultiviewViews, refusal), nil
+			}
+			multiviewFront = turnReferenceURLs[multiview.front]
+			groups = executor.referenceGroupsOf(command, identityReferenceURLs, styleReferenceURLs,
+				frontFirst(turnReferenceURLs, multiview.front), false)
+			referenceURLs = groups.URLs
+		}
+		// #752: an ordered Offering reads the first picture as the front, so the
+		// list must start with it; anything else is refused before the input is
+		// reviewed, the prompt is written or anything is frozen or sent.
+		if multiview.ordered && (len(referenceURLs) == 0 || referenceURLs[0] != multiviewFront) {
+			return executor.refusal(command, refusalMultiviewViews,
+				executor.localized(command, executor.chat.ThreeView.Messages.ViewsInvalid)), nil
 		}
 	}
 	if groups.Identity+groups.Style > 0 {

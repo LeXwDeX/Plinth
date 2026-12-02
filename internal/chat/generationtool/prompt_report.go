@@ -489,6 +489,19 @@ func (executor *Executor) replayReferenceURLs(
 			return nil, nil, false
 		}
 		referenceURLs = urls
+		if bound, _ := executor.callMultiviewViews(command, arguments, len(urls)); bound != nil {
+			multiview = bound
+		}
+	}
+	// #752: an ordered Offering froze its front picture first; the replay
+	// moves it there the same way.
+	if multiview != nil && executor.fitMultiviewViews(command, offering, multiview, multiview.group) == "" &&
+		multiview.ordered {
+		if multiview.fromHandles {
+			referenceURLs = frontFirst(referenceURLs, multiview.front)
+		} else {
+			referenceURLs = multiview.URLs
+		}
 	}
 	// #250: the reference list is rebuilt in the same priority order as the
 	// first submission, with the same server-generated purposes, so the
@@ -502,8 +515,8 @@ func (executor *Executor) replayReferenceURLs(
 	if err != nil {
 		return nil, nil, false
 	}
-	groups := executor.referenceGroupsOf(command, identity, style, referenceURLs,
-		multiview != nil || !executor.isMultiviewTool(command))
+	// #752: a multiview step's pictures never lead, whichever path named them.
+	groups := executor.referenceGroupsOf(command, identity, style, referenceURLs, !executor.isMultiviewTool(command))
 	referenceURLs = groups.URLs
 	capability := command.Tool.FallbackCapability
 	if len(referenceURLs) > 0 {

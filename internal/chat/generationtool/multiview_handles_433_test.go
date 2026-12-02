@@ -91,7 +91,8 @@ func TestMultiviewHandlesRunTheLockFamilysMultiviewShape(t *testing.T) {
 			if choice, _ := run.content["model_choice"].(map[string]any); choice["source"] != "user" {
 				t.Fatalf("model_choice = %v, want the locked model's family", run.content["model_choice"])
 			}
-			if note, _ := run.content["reference_note"].(string); !strings.Contains(note, "front") {
+			// #752: the note names the views with the Offering's declared labels.
+			if note, _ := run.content["reference_note"].(string); !strings.Contains(note, "正面") {
 				t.Fatalf("reference_note = %q, want the views the step used", note)
 			}
 		})
@@ -177,24 +178,22 @@ func TestMultiviewHandlesKeepTheCallsViewLabels(t *testing.T) {
 	}
 }
 
-// An order-only Offering reads pictures by position, so a label list that would
-// make it read the back picture as the left one refuses instead of shifting the
-// angles (#243).
-func TestMultiviewHandlesRefuseANonContiguousPrefixForAnOrderOnlyModel(t *testing.T) {
+// An order-only Offering reads the first picture as the front and the others
+// in any order (#752; before it refused front plus back, #243): the step runs
+// with both pictures and no view labels.
+func TestMultiviewHandlesRunFrontPlusBackOnAnOrderOnlyModel(t *testing.T) {
 	run := runMultiviewIn(t, multiviewScenario{
 		locked:   "meshy-7.1",
 		also:     []string{meshyImageTo3D, meshyMultiviewImageTo3D},
 		pictures: fourViewPictures(),
-	}, nil, `{"reference_handles":["@img1","@img2"],"reference_views":["front","back"]}`, nil)
-	if run.err != nil {
-		t.Fatal(run.err)
+	}, nil, `{"reference_handles":["@img1","@img3"],"reference_views":["front","back"]}`, nil)
+	if run.err != nil || run.result.NoSubmission || run.gateway.submitted.OfferingID != meshyMultiviewImageTo3D {
+		t.Fatalf("front plus back on an order-only model: %+v %v (submitted %q)",
+			run.result, run.err, run.gateway.submitted.OfferingID)
 	}
-	if !run.result.NoSubmission || run.gateway.submitted.OfferingID != "" {
-		t.Fatalf("front plus back must refuse an order-only model: %+v (submitted %q)",
-			run.result, run.gateway.submitted.OfferingID)
-	}
-	if !strings.Contains(run.result.AgentContent, run.chat.ThreeView.Messages.ViewsInvalid) {
-		t.Fatalf("refusal = %q, want the view check's words", run.result.AgentContent)
+	wantReferenceOrder(t, run, []string{"front-url", "back-url"})
+	if _, written := run.input["reference_views"]; written {
+		t.Fatalf("an order-only Offering must get no view labels: %v", run.input["reference_views"])
 	}
 }
 

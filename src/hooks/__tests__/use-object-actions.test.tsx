@@ -180,7 +180,7 @@ describe('转 3D on a result', () => {
       expect(actions().inputPictureToThreeD('/api/v1/assets/up-front')).toBe(false);
       expect(useModel3DConfirmStore.getState().request?.modelId).toBe('picked-by-schema');
       useModel3DConfirmStore.setState({ request: null });
-      const model = { modelId: 'mv', modelName: 'MV', views: [{ value: 'front', label: '正面' }, { value: 'left', label: '左侧' }], minimumViews: 2, mediaTypes: [] };
+      const model = { modelId: 'mv', modelName: 'MV', views: [{ value: 'front', label: '正面' }, { value: 'left', label: '左侧' }], mode: 'labelled' as const, requiredView: 'front', minimumViews: 2, mediaTypes: [] };
       const slot = (key: string, label: string, extra: Record<string, unknown>) => ({
         key, label, optional: false, replaced: false, status: 'succeeded' as const, attempt: 0, taskId: '', outputAssetId: '', requestId: '',
         startable: false, retryable: false, estimatedCredits: 0, creditsMetered: false, reviewReasons: '', ...extra,
@@ -423,7 +423,7 @@ describe('three-view to 3D', () => {
   });
 
   it('sends the group\'s finished views as the structured multiview request', () => {
-    const model = { modelId: 'mv', modelName: 'MV', views: [{ value: 'front', label: '正面' }, { value: 'left', label: '左侧' }], minimumViews: 2, mediaTypes: [] };
+    const model = { modelId: 'mv', modelName: 'MV', views: [{ value: 'front', label: '正面' }, { value: 'left', label: '左侧' }], mode: 'labelled' as const, requiredView: 'front', minimumViews: 2, mediaTypes: [] };
     const slot = (key: string, label: string, extra: Record<string, unknown>) => ({
       key, label, optional: false, replaced: false, status: 'succeeded' as const, attempt: 0, taskId: '', outputAssetId: '', requestId: '',
       startable: false, retryable: false, estimatedCredits: 0, creditsMetered: false, reviewReasons: '', ...extra,

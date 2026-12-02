@@ -23,7 +23,7 @@ vi.mock('@/components/product-schema-provider', () => ({
 afterEach(cleanup);
 
 type SlotWire = Record<string, unknown> & { status: string };
-const model: MultiviewModel = { modelId: 'mv', modelName: 'MV', views: ['front', 'left', 'back', 'right'].map((value) => ({ value, label: value })), minimumViews: 2, mediaTypes: [] };
+const model: MultiviewModel = { modelId: 'mv', modelName: 'MV', views: ['front', 'left', 'back', 'right'].map((value) => ({ value, label: value })), mode: 'labelled', requiredView: 'front', minimumViews: 2, mediaTypes: [] };
 const four = (slots: SlotWire[]): ThreeViewGroup => parseThreeViews({ items: [{
   run_id: 'run1', label: '三视图', source_asset_id: 'a0', created_at: '2026-11-27T10:00:00Z', complete: false,
   slots: slots.map((slot, index) => ({ key: ['front', 'left', 'back', 'right'][index], label: ['正面', '左侧', '背面', '右侧'][index],

@@ -251,6 +251,10 @@ type Offering struct {
 	// status_mapping.queue_timeout_seconds. Queue time is excluded from the
 	// job timeout only while this limit bounds it; 0 counts it as before.
 	UpstreamQueueTimeout time.Duration `json:"upstream_queue_timeout_ns,omitempty"`
+	// Multiview declares that the Offering takes several views of one object
+	// (#752). Read it through MultiviewSpec, which also covers a labelled
+	// Offering without the field and the frozen snapshots of historical Tasks.
+	Multiview *MultiviewDeclaration `json:"multiview,omitempty"`
 }
 
 // CostDeclaration 是 Offering 级成本声明（§5.2）：基础积分 + 额外积分

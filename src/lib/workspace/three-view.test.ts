@@ -3,7 +3,7 @@ import { describe, expect, it } from 'vitest';
 import type { OfferingWire } from '@/lib/agent-offerings';
 
 import {
-  fourViewRequested, groupIsActive, groupMultiview, groupProgress, groupTileStatus, interleaveGroups, requestedView, multiviewModelOf, multiviewPickState, parseThreeViewGroup, parseThreeViews, pickMultiviewModel,
+  fourViewRequested, groupIsActive, groupMultiview, groupProgress, groupTileStatus, interleaveGroups, requestedView, multiviewModelOf, multiviewPickState, multiviewWaitKey, parseThreeViewGroup, parseThreeViews, pickMultiviewModel,
   remainingSlots, slotAction, succeededCount, threeViewAutoContinuing, viewLabelOfTask, type ThreeViewGroup,
 } from './three-view';
 
@@ -195,24 +195,46 @@ describe('multiview from a three-view group (#65)', () => {
     id: 'o', revision: 'r', provider_id: 'p', provider_name: 'P', model_id: 'mv', model_name: 'MV', capability: 'image-to-3d', available: true,
     parameters, ...extra,
   }) as unknown as OfferingWire;
-  const views = { name: 'reference_views', label: 'v', type: 'string-array', semantic: 'reference-views',
-    options: [{ value: 'front', label: '正面' }, { value: 'left', label: '左侧' }, { value: 'back', label: '背面' }, { value: 'right', label: '右侧' }] };
+  const viewList = [{ value: 'front', label: '正面' }, { value: 'left', label: '左侧' }, { value: 'back', label: '背面' }, { value: 'right', label: '右侧' }];
+  // #752: the public multiview projection of /api/v1/offerings; a labelled model reads its views from it too.
+  const labelled = { multiview: { mode: 'labelled', views: viewList, required_view: 'front', min_items: 2, max_items: 4 } };
+  const ordered = { multiview: { mode: 'ordered', views: viewList, required_view: 'front', min_items: 1, max_items: 4 } };
+  const views = { name: 'reference_views', label: 'v', type: 'string-array', semantic: 'reference-views', options: viewList };
   const pictures = { name: 'reference_assets', label: 'p', type: 'asset-array', semantic: 'reference-image', min_items: 2, max_items: 4, media_types: ['image/png'] };
 
-  it('reads a multiview model only from the reference-views declaration and prefers the person\'s pick', () => {
+  it('reads a multiview model only from the public multiview projection and prefers the person\'s pick', () => {
     expect(multiviewModelOf(offering([pictures]))).toBeNull();
-    const model = multiviewModelOf(offering([pictures, views]));
-    expect(model).toMatchObject({ modelId: 'mv', minimumViews: 2, mediaTypes: ['image/png'] });
+    // #752: a reference-views parameter alone is no longer read; the projection is the one source.
+    expect(multiviewModelOf(offering([pictures, views]))).toBeNull();
+    const model = multiviewModelOf(offering([pictures, views], labelled));
+    expect(model).toMatchObject({ modelId: 'mv', mode: 'labelled', requiredView: 'front', minimumViews: 2, mediaTypes: ['image/png'] });
     expect(model?.views.map((view) => view.value)).toEqual(['front', 'left', 'back', 'right']);
-    const other = offering([pictures, views], { model_id: 'other' });
-    const unavailable = offering([pictures, views], { model_id: 'off', available: false });
-    expect(pickMultiviewModel({ 'image-to-3d': [unavailable, offering([pictures, views]), other] }, 'other')?.modelId).toBe('other');
+    const other = offering([pictures, views], { ...labelled, model_id: 'other' });
+    const unavailable = offering([pictures, views], { ...labelled, model_id: 'off', available: false });
+    expect(pickMultiviewModel({ 'image-to-3d': [unavailable, offering([pictures, views], labelled), other] }, 'other')?.modelId).toBe('other');
     expect(pickMultiviewModel({ 'image-to-3d': [unavailable, other] }, 'single')?.modelId).toBe('other');
     expect(pickMultiviewModel({ 'image-to-3d': [offering([pictures])] }, undefined)).toBeNull();
   });
 
+  it('reads an ordered model\'s own lower bound (#752): Meshy 7.1 multiview takes one picture', () => {
+    const meshy = multiviewModelOf(offering([{ ...pictures, min_items: 1 }], { ...ordered, model_id: 'meshy-7.1-multiview' }));
+    expect(meshy).toMatchObject({ modelId: 'meshy-7.1-multiview', mode: 'ordered', requiredView: 'front', minimumViews: 1 });
+  });
+
+  it('without a pick the first labelled model is the default, so an ordered model never becomes it by Catalog order', () => {
+    // The server lists Meshy 7.1 multiview (priority 100) before the Tripo multiview models.
+    const meshy = offering([pictures], { ...ordered, model_id: 'meshy-7.1-multiview' });
+    const p2 = offering([pictures, views], { ...labelled, model_id: 'tripo-p2-multiview' });
+    const v31 = offering([pictures, views], { ...labelled, model_id: 'tripo-v3.1-multiview' });
+    expect(pickMultiviewModel({ 'image-to-3d': [meshy, p2, v31] }, undefined)?.modelId).toBe('tripo-p2-multiview');
+    expect(pickMultiviewModel({ 'image-to-3d': [meshy, p2, v31] }, 'rodin')?.modelId).toBe('tripo-p2-multiview');
+    // The person's pick still wins, and an ordered model is the default when it is the only one.
+    expect(pickMultiviewModel({ 'image-to-3d': [meshy, p2] }, 'meshy-7.1-multiview')?.modelId).toBe('meshy-7.1-multiview');
+    expect(pickMultiviewModel({ 'image-to-3d': [meshy] }, undefined)?.modelId).toBe('meshy-7.1-multiview');
+  });
+
   it('builds the structured request from the finished views the model takes', () => {
-    const model = multiviewModelOf(offering([pictures, views]))!;
+    const model = multiviewModelOf(offering([pictures, views], labelled))!;
     const group = parseThreeViewGroup({
       run_id: 'run1', slots: [
         { key: 'front', label: '正面', status: 'succeeded', task_id: 't1', output_asset_id: 'x1' },
@@ -232,10 +254,59 @@ describe('multiview from a three-view group (#65)', () => {
     const onlyFront = parseThreeViewGroup({ run_id: 'r', slots: [{ key: 'front', status: 'succeeded', task_id: 't', output_asset_id: 'x' }], model_source: { slot: 'front' } })!;
     expect(groupMultiview(onlyFront, model).ready).toBe(false);
   });
+
+  it('an ordered model is ready once the front view is done and uses only the finished views (#752)', () => {
+    const meshy = multiviewModelOf(offering([{ ...pictures, min_items: 1 }], { ...ordered, model_id: 'meshy-7.1-multiview' }))!;
+    const running = parseThreeViewGroup({
+      run_id: 'run2', slots: [
+        { key: 'front', label: '正面', status: 'succeeded', task_id: 't1', output_asset_id: 'x1' },
+        { key: 'left', label: '左侧', status: 'running', task_id: 't2' },
+        { key: 'back', label: '背面', status: 'not_started', startable: true },
+      ],
+      model_source: { slot: 'front', available: true, task_id: 't1', asset_id: 'x1' },
+    })!;
+    const result = groupMultiview(running, meshy);
+    expect(result.ready).toBe(true);
+    expect(result.request).toEqual({ group: 'run2', model: 'meshy-7.1-multiview', views: [{ view: 'front', assetId: 'x1', taskId: 't1' }] });
+    // Without the front view it waits, however many other views are done.
+    const noFront = parseThreeViewGroup({
+      run_id: 'run3', slots: [
+        { key: 'front', label: '正面', status: 'running', task_id: 't1' },
+        { key: 'left', label: '左侧', status: 'succeeded', task_id: 't2', output_asset_id: 'x2' },
+        { key: 'back', label: '背面', status: 'succeeded', task_id: 't3', output_asset_id: 'x3' },
+      ],
+      model_source: { slot: 'front' },
+    })!;
+    expect(groupMultiview(noFront, meshy).ready).toBe(false);
+  });
+
+  // #796 review: the wait line follows why the button waits. An ordered model says only the front is missing when the
+  // front is not done; when the front is done but fewer views than its min_items are, it is the general line. A
+  // labelled model always uses the general line, and a Schema without the ordered line falls back to it.
+  it('picks the wait line by the real reason, not by the mode alone', () => {
+    const meshy = multiviewModelOf(offering([pictures], { ...ordered, model_id: 'meshy-7.1-multiview' }))!;
+    const strict = { ...meshy, minimumViews: 2 };
+    const tripo = multiviewModelOf(offering([pictures, views], labelled))!;
+    const slots = (keys: string[]) => keys.map((key) => ({ key }));
+    expect(multiviewWaitKey(meshy, slots(['left', 'back']))).toBe('multiview_wait_ordered');
+    expect(multiviewWaitKey(strict, slots(['front']))).toBe('multiview_wait');
+    expect(multiviewWaitKey(strict, slots([]))).toBe('multiview_wait_ordered');
+    expect(multiviewWaitKey(tripo, slots(['left']))).toBe('multiview_wait');
+    expect(multiviewWaitKey(meshy, slots(['left']), () => false)).toBe('multiview_wait');
+    expect(multiviewWaitKey(meshy, slots(['left']), (key) => key === 'multiview_wait_ordered')).toBe('multiview_wait_ordered');
+  });
+
+  it('reads an old /api/v1/offerings answer without any multiview field without failing', () => {
+    const old = offering([pictures, views]);
+    expect(multiviewModelOf(old)).toBeNull();
+    expect(pickMultiviewModel({ 'image-to-3d': [old, offering([pictures])] }, undefined)).toBeNull();
+    expect(pickMultiviewModel({}, 'mv')).toBeNull();
+    expect(pickMultiviewModel(undefined, undefined)).toBeNull();
+  });
 });
 
 describe('#691: which 3D model 用三视图生成 3D runs with', () => {
-  const model = { modelId: 'mv', modelName: 'MV', views: [], minimumViews: 2, mediaTypes: [] };
+  const model = { modelId: 'mv', modelName: 'MV', mode: 'labelled' as const, requiredView: 'front', views: [], minimumViews: 2, mediaTypes: [] };
   it('runs only with the multiview model the person picked; no pick asks first, a single-picture pick is off', () => {
     expect(multiviewPickState(model, 'mv')).toBe('picked');
     expect(multiviewPickState(model, undefined)).toBe('none');

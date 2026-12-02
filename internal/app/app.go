@@ -339,6 +339,13 @@ func newWithDependencies(config Config, logger *slog.Logger, overrides assemblyO
 	if err := validateUpstreamWiring(shape, config, applicationSchema); err != nil {
 		return nil, err
 	}
+	// #752 review: an Offering on the multi-image endpoint without the
+	// multiview declaration (an external or older Catalog) keeps the rules of
+	// before #752; say so, so its Catalog gets the declaration.
+	for _, id := range taskCatalog.UndeclaredMultiviewOfferings() {
+		logger.Warn("多图 3D Offering 没有 multiview 声明，按 #752 之前的规则执行（视角须为 view_order 的连续前缀、至少 minimum_views 张）；请在 Catalog 中补 multiview 声明",
+			"offering_id", id)
+	}
 	if shape.fake() {
 		if overrides.httpTransport == nil {
 			overrides.httpTransport = fakeShapeHTTPTransport(shape.origin)
@@ -822,6 +829,13 @@ func newWithDependencies(config Config, logger *slog.Logger, overrides assemblyO
 	if capabilities := multiviewToolCapabilities(applicationSchema.Chat); len(capabilities) > 0 {
 		chatService.SetMultiviewModelValid(func(model string) bool {
 			return generationtool.MultiviewModelAvailable(module.Offerings(""), capabilities, module.OfferingAvailable, model)
+		})
+		// #752 review: and only with at least as many views as that model's
+		// Offering takes (its multiview min_items).
+		defaults := applicationSchema.Chat.ThreeView.Multiview.MultiviewDefaults()
+		chatService.SetMultiviewViewsFit(func(model string, views int) bool {
+			return generationtool.MultiviewViewsFit(module.Offerings(""), capabilities, module.OfferingAvailable,
+				defaults, model, views)
 		})
 	}
 	// The turn plan's Catalog view (#380 step 2): the Offerings a turn resolves

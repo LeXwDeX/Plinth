@@ -82,3 +82,54 @@ func TestMultiviewModelAvailableNamesAnAvailableMultiviewOfferingOnly(t *testing
 		t.Error("an Offering of a capability the multiview tool does not serve was accepted")
 	}
 }
+
+// #752 review: a structured request's views must reach the chosen Offering's
+// own lower bound before the turn starts: a labelled Offering takes at least
+// chat.three_view.multiview.minimum_views, an ordered one its declared
+// min_items (one front), and an undeclared multi-image Offering keeps
+// minimum_views.
+func TestMultiviewViewsFitReadsTheChosenOfferingsMinimum(t *testing.T) {
+	product, err := catalog.LoadDefault()
+	if err != nil {
+		t.Fatal(err)
+	}
+	application := product.Application()
+	var capabilities []generation.Capability
+	for _, tool := range application.Chat.Tools {
+		if tool.Name == application.Chat.ThreeView.Multiview.Tool {
+			capabilities = tool.Execution.Capabilities
+		}
+	}
+	defaults := application.Chat.ThreeView.Multiview.MultiviewDefaults()
+	offerings := product.List("")
+	everything := func(generation.OfferingID) bool { return true }
+	fits := func(offerings []generation.Offering, model string, views int) bool {
+		return generationtool.MultiviewViewsFit(offerings, capabilities, everything, defaults, model, views)
+	}
+	for _, test := range []struct {
+		model string
+		views int
+		want  bool
+	}{
+		{"tripo-v3.1-multiview", 1, false},
+		{"tripo-v3.1-multiview", 2, true},
+		{"meshy-7.1-multiview", 1, true},
+		{"meshy-7.1-multiview", 4, true},
+		{"meshy-7.1-multiview", 5, false},
+		{"rodin-gen-2.5", 2, false},
+	} {
+		if got := fits(offerings, test.model, test.views); got != test.want {
+			t.Errorf("%s with %d views fits = %v, want %v", test.model, test.views, got, test.want)
+		}
+	}
+	undeclared := make([]generation.Offering, 0, len(offerings))
+	for _, offering := range offerings {
+		if offering.ID == "meshy/meshy-7.1-multiview/image-to-3d" {
+			offering.Multiview = nil
+		}
+		undeclared = append(undeclared, offering)
+	}
+	if fits(undeclared, "meshy-7.1-multiview", 1) || !fits(undeclared, "meshy-7.1-multiview", 2) {
+		t.Error("an undeclared multi-image Offering does not keep minimum_views")
+	}
+}

@@ -392,6 +392,19 @@ def upload(api, name, data, mime="image/png"):
         return None
 
 
+def turn_with_pictures(api, sid, content, pictures, seconds=240, **extra):
+    """Upload (name, bytes) pictures and send them attached to one user turn, in order.
+
+    In a session without earlier pictures they become @img1, @img2, ... of that turn."""
+    urls = []
+    for name, data in pictures:
+        asset = upload(api, name, data)
+        if not asset:
+            return False, f"upload {name} failed"
+        urls.append(f"/api/v1/assets/{asset}")
+    return turn(api, sid, content, seconds=seconds, image_urls=urls, **extra)
+
+
 def check_delivery(api, task):
     """Download every asset of a task; return (count, required roles, problems) on size and sha256."""
     problems, count, roles = [], 0, set()
