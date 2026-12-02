@@ -242,9 +242,11 @@ export function ThreeViewCardView({
               </span>
               {slot.status === 'rejected' && slot.reviewReasons ? (
                 // #691: why the check refused this view, as the server words it from the Schema; the retry below stays one press.
-                <span className="line-clamp-4 break-words text-[11px] leading-4 text-muted-foreground" title={slot.reviewReasons} data-testid="three-view-review-reasons">
-                  {slot.reviewReasons}
-                </span>
+                <HintTooltip name={slot.reviewReasons} className="w-full min-w-0">
+                  <span className="line-clamp-4 break-words text-[11px] leading-4 text-muted-foreground" data-testid="three-view-review-reasons">
+                    {slot.reviewReasons}
+                  </span>
+                </HintTooltip>
               ) : null}
               {slot.status === 'awaiting_approval' ? (
                 <span className="text-[11px] leading-4 text-muted-foreground">{text(schema, 'waiting_approval')}</span>
