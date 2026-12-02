@@ -38,6 +38,8 @@ func TestInputRefusalLocalizesSchemaCopy(t *testing.T) {
 		{"invalid", schema.InputRefusalInvalid, schema.InputRefusalValues{}, []string{"required format"}},
 		{"rig required", schema.InputRefusalRigRequired, schema.InputRefusalValues{}, []string{"same provider"}},
 		{"pixels", schema.InputRefusalPixels, schema.InputRefusalValues{Width: 4096, Height: 4096, MaxPixels: 16_000_000}, []string{"4096×4096", "16000000"}},
+		{"image too large", schema.InputRefusalImageTooLarge, schema.InputRefusalValues{Label: "Reference images", Size: "71 MB", Limit: "50 MB"}, []string{"Reference images", "71 MB", "50 MB"}},
+		{"image pixels", schema.InputRefusalImagePixels, schema.InputRefusalValues{Label: "Reference images", Width: 5000, Height: 5000, MaxPixels: 20_000_000}, []string{"Reference images", "5000×5000", "20000000", "4472×4472"}},
 		{"parameter", schema.InputRefusalParameter, schema.InputRefusalValues{Label: "Description"}, []string{"Description"}},
 		{"parameters", schema.InputRefusalParameters, schema.InputRefusalValues{}, []string{"input parameters"}},
 	} {
@@ -90,5 +92,27 @@ func TestInputRefusalFormatsNumbers(t *testing.T) {
 		schema.InputRefusalValues{Width: 12, Height: 34, MinWidth: 1, MinHeight: 2, MaxPixels: 56})
 	if refusal == nil || refusal.Detail != "12×34 1 2 56" {
 		t.Fatalf("refusal = %+v", refusal)
+	}
+}
+
+// #801: the suggested size keeps the aspect ratio, stays within the limit and
+// is the largest such size; a size within the limit is unchanged.
+func TestFitPixels(t *testing.T) {
+	for _, test := range []struct {
+		width, height, limit, wantWidth, wantHeight int64
+	}{
+		{5000, 5000, 20_000_000, 4472, 4472},
+		{8000, 4000, 20_000_000, 6324, 3162},
+		{4000, 4000, 20_000_000, 4000, 4000},
+		{100000, 1, 1000, 1000, 1},
+		{4, 2, 7, 3, 1},
+	} {
+		width, height := schema.FitPixels(test.width, test.height, test.limit)
+		if width != test.wantWidth || height != test.wantHeight {
+			t.Errorf("FitPixels(%d, %d, %d) = %d×%d, want %d×%d", test.width, test.height, test.limit, width, height, test.wantWidth, test.wantHeight)
+		}
+		if width*height > test.limit && (test.width*test.height > test.limit) {
+			t.Errorf("FitPixels(%d, %d, %d) = %d×%d is over the limit", test.width, test.height, test.limit, width, height)
+		}
 	}
 }

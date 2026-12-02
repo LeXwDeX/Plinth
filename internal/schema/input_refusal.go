@@ -1,6 +1,7 @@
 package schema
 
 import (
+	"math"
 	"strconv"
 	"strings"
 )
@@ -35,6 +36,15 @@ const (
 	// InputRefusalPixels: the source image exceeds the pixel limit. It does
 	// not claim a minimum width or height.
 	InputRefusalPixels InputRefusalReason = "input_source_pixels"
+	// InputRefusalImagePixels: an input image the person supplied is over the
+	// Offering's declared pixel limit and can be fixed by shrinking it (#801).
+	// Label is the parameter's public label; the suggested size is derived
+	// from Width, Height and MaxPixels, keeping the aspect ratio.
+	InputRefusalImagePixels InputRefusalReason = "input_image_pixels"
+	// InputRefusalImageTooLarge: an input file the person supplied is over
+	// the parameter's declared byte limit at request encoding (#801); Label,
+	// Size and Limit are filled.
+	InputRefusalImageTooLarge InputRefusalReason = "input_image_too_large"
 	// InputRefusalParameter: one declared input parameter has an invalid
 	// value; Label is its public Schema label.
 	InputRefusalParameter InputRefusalReason = "input_parameter_invalid"
@@ -136,6 +146,24 @@ func (messages ExecutionMessages) InputRefusal(reason InputRefusalReason, values
 			"{width}", strconv.FormatInt(values.Width, 10), "{height}", strconv.FormatInt(values.Height, 10),
 			"{max_pixels}", strconv.FormatInt(values.MaxPixels, 10),
 		}
+	case InputRefusalImageTooLarge:
+		template = messages.InputImageTooLarge
+		if values.Label == "" || values.Size == "" || values.Limit == "" {
+			return nil
+		}
+		pairs = []string{"{label}", values.Label, "{size}", values.Size, "{limit}", values.Limit}
+	case InputRefusalImagePixels:
+		template = messages.InputImagePixels
+		if values.Label == "" || values.Width <= 0 || values.Height <= 0 || values.MaxPixels <= 0 {
+			return nil
+		}
+		width, height := FitPixels(values.Width, values.Height, values.MaxPixels)
+		pairs = []string{
+			"{label}", values.Label,
+			"{width}", strconv.FormatInt(values.Width, 10), "{height}", strconv.FormatInt(values.Height, 10),
+			"{max_pixels}", strconv.FormatInt(values.MaxPixels, 10),
+			"{suggested_width}", strconv.FormatInt(width, 10), "{suggested_height}", strconv.FormatInt(height, 10),
+		}
 	case InputRefusalParameter:
 		template = messages.InputParameterInvalid
 		if values.Label == "" {
@@ -215,4 +243,25 @@ func (messages ExecutionMessages) PlanSourceFaceLimitRefusal(sourceService, serv
 		DetailTemplate: template,
 		DetailValues:   pairs,
 	}
+}
+
+// FitPixels is the largest width×height with the same aspect ratio as the
+// given size whose pixel count is at most maxPixels (#801). A size already
+// within the limit is returned unchanged; each side is at least 1.
+func FitPixels(width, height, maxPixels int64) (int64, int64) {
+	if width <= 0 || height <= 0 || maxPixels <= 0 || width <= maxPixels/height {
+		return width, height
+	}
+	scale := math.Sqrt(float64(maxPixels) / (float64(width) * float64(height)))
+	fitWidth := max(int64(math.Floor(float64(width)*scale)), 1)
+	fitHeight := max(int64(math.Floor(float64(height)*scale)), 1)
+	// Floating point may land one step over; walk the longer side down.
+	for fitWidth*fitHeight > maxPixels && (fitWidth > 1 || fitHeight > 1) {
+		if fitWidth >= fitHeight {
+			fitWidth--
+		} else {
+			fitHeight--
+		}
+	}
+	return fitWidth, fitHeight
 }

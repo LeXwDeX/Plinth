@@ -154,6 +154,17 @@ Provider 的 `error_mapping` 与专属分类都没命中时，HTTP 层按下面�
 | 429 配额或余额（`insufficient_quota`、`credit_balance_exhausted` 等） | 重试无用 | 429 | `insufficient_balance` / `credential_quota` | 否 | 否 | `constructed` |
 | 500、503 | 稍后重试，503 按 `Retry-After` | 5xx | `upstream_unavailable` | 是 | 是 | `constructed` |
 
+### 平台本地输入拒绝（#801）
+
+请求编码前由平台自己判定，不是上游错误码；按 Offering 声明的上限执行，不放宽上限，也不静默缩图。图同步适配器（`schemaimages`，OpenAI、Gemini、Jimeng 共用）在 `ValidateInput`（建 Task 前）和 `Start`（冻结输入）两处做同一检查，只读资产记录的字节数与图片文件头，不向上游发请求。
+
+| 情况 | 依据的声明 | 现归类 | retryable | 用户一步重试 | 文案 |
+|---|---|---|---|---|---|
+| 参考图字节数超过参数 `max_bytes` | 参数 `max_bytes` | `invalid_input` | 否 | 否 | `runtime.generation_messages.input_image_too_large`（提示压缩或缩图） |
+| 参考图像素超过 `alpha_flatten.max_pixels`（铺底适用时：没有命中 `keep_when`，且不是 JPEG） | 参数 `alpha_flatten` | `invalid_input` | 否 | 否 | `runtime.generation_messages.input_image_pixels`（写明实际尺寸、上限与建议缩图尺寸） |
+
+修复前，这两种情况在 multipart 管道里失败，`httpjson` 把它读成 `transport`（「读取本地上传文件失败，尚未向上游提交」，界面显示「无法连接上游服务」，可重试）。其他在管道里才发现的本地错误（例如图片无法解码）仍按 `transport` 归类，尚未处理。
+
 ## Gemini（图像生成）
 
 官方页面（2026-11-30 读，ai.google.dev 已跳转到 aistudio.google.com）：[api-errors](https://aistudio.google.com/docs/api-errors)、[troubleshooting](https://aistudio.google.com/docs/troubleshooting)、[billing](https://aistudio.google.com/docs/billing)、[generate-content](https://aistudio.google.com/api-reference/generate-content)。

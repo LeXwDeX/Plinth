@@ -2,6 +2,8 @@ package imagewire
 
 import (
 	"bytes"
+	"context"
+	"encoding/json"
 	"fmt"
 	"image"
 	_ "image/gif"
@@ -28,10 +30,8 @@ func flattenAlpha(data []byte, asset generation.InputAsset, p generation.Paramet
 	if policy == nil {
 		return data, asset, nil
 	}
-	for _, condition := range policy.KeepWhen {
-		if schema.ConditionMatches(condition, input) {
-			return data, asset, nil
-		}
+	if keepAlpha(policy, input) {
+		return data, asset, nil
 	}
 	background, err := imagefit.ParseHexColor(policy.BackgroundColor)
 	if err != nil || policy.MaxPixels <= 0 {
@@ -44,7 +44,7 @@ func flattenAlpha(data []byte, asset generation.InputAsset, p generation.Paramet
 	if format == "jpeg" {
 		return data, asset, nil
 	}
-	if config.Width <= 0 || config.Height <= 0 || int64(config.Width) > policy.MaxPixels/int64(config.Height) {
+	if overFlattenPixels(config, policy) {
 		return nil, asset, fmt.Errorf("参数 %s 图片像素超过铺底上限", p.Name)
 	}
 	source, _, err := image.Decode(bytes.NewReader(data))
@@ -70,4 +70,114 @@ func flattenAlpha(data []byte, asset generation.InputAsset, p generation.Paramet
 		asset.OriginalFilename = strings.TrimSuffix(name, path.Ext(name)) + ".png"
 	}
 	return encoded.Bytes(), asset, nil
+}
+
+// overFlattenPixels is the alpha_flatten pixel bound: a non-JPEG source over
+// the declared max_pixels is never decoded for flattening.
+func overFlattenPixels(config image.Config, policy *schema.AlphaFlatten) bool {
+	return config.Width <= 0 || config.Height <= 0 || int64(config.Width) > policy.MaxPixels/int64(config.Height)
+}
+
+// CheckInputLimits is the pre-admission form of the request encoding's
+// local input bounds (#801): a Provider's ValidateInput calls it with the
+// resolved inputs so an oversized picture is refused before any Task exists.
+func CheckInputLimits(
+	ctx context.Context,
+	offering generation.Offering,
+	rawInput json.RawMessage,
+	assets map[string][]generation.InputAsset,
+	resolver generation.InputAssetResolver,
+) error {
+	var input map[string]any
+	if err := json.Unmarshal(rawInput, &input); err != nil {
+		return nil // The encoder reports an input that is not an object.
+	}
+	return checkInputLimits(ctx, offering, input, assets, resolver)
+}
+
+// checkInputLimits refuses, before any request body is produced, a source the
+// encoder would refuse while writing the body (#801): a stored file over the
+// parameter's max_bytes (every asset is read under that bound), or a picture
+// over the alpha_flatten pixel bound. Those refusals used to fail inside the
+// multipart pipe, where the HTTP client read them as a retryable transport
+// failure. It follows the rule that actually applies to this input: only
+// parameters that are sent, and for pixels only when alpha_flatten applies (no
+// keep_when matches) and never for a JPEG, which is sent unflattened. Only the
+// recorded size and the image header are read. Each refusal is a
+// non-retryable invalid_input carrying the Offering's Schema text; nothing is
+// compressed or resized here.
+func checkInputLimits(
+	ctx context.Context,
+	offering generation.Offering,
+	input map[string]any,
+	assets map[string][]generation.InputAsset,
+	resolver generation.InputAssetResolver,
+) error {
+	for _, p := range offering.Parameters {
+		if p.Type != "asset" && p.Type != "asset-array" {
+			continue
+		}
+		if _, exists := input[p.Name]; !exists || p.Name == offering.ExtraConsentParameter() || generation.ParameterOmitted(p, input) {
+			continue
+		}
+		sent := assets[p.Name]
+		if p.Type == "asset" && len(sent) > 1 {
+			sent = sent[:1]
+		}
+		label := p.Label
+		if label == "" {
+			label = p.Name
+		}
+		for _, asset := range sent {
+			if p.MaxBytes > 0 && asset.Size > p.MaxBytes {
+				values := schema.InputRefusalValues{Label: label, Size: schema.SizeText(asset.Size, true), Limit: schema.SizeText(p.MaxBytes, false)}
+				return inputLimitRefusal(offering, schema.InputRefusalImageTooLarge, values,
+					fmt.Sprintf("「%s」的文件为 %s，超过 %s 上限", label, values.Size, values.Limit))
+			}
+		}
+		policy := p.AlphaFlatten
+		if policy == nil || policy.MaxPixels <= 0 || resolver == nil || keepAlpha(policy, input) {
+			continue
+		}
+		for _, asset := range sent {
+			config, format, err := imageHeader(ctx, resolver, asset)
+			if err != nil || format == "jpeg" || !overFlattenPixels(config, policy) {
+				continue // flattenAlpha reports what the header cannot tell.
+			}
+			values := schema.InputRefusalValues{Label: label, Width: int64(config.Width), Height: int64(config.Height), MaxPixels: policy.MaxPixels}
+			return inputLimitRefusal(offering, schema.InputRefusalImagePixels, values,
+				fmt.Sprintf("「%s」的图片为 %dx%d，超过 %d 像素上限", label, config.Width, config.Height, policy.MaxPixels))
+		}
+	}
+	return nil
+}
+
+// inputLimitRefusal is the non-retryable invalid_input for an input over a
+// local bound. Its SafeDetail is what a Task failure shows when a frozen
+// input reaches Start: the Schema text itself, or the fallback diagnostic
+// (naming only the public label) when the Catalog has no text.
+func inputLimitRefusal(offering generation.Offering, reason schema.InputRefusalReason, values schema.InputRefusalValues, fallback string) error {
+	diagnostic := fallback
+	if refusal := offering.ExecutionMessages.InputRefusal(reason, values); refusal != nil {
+		diagnostic = refusal.Detail
+	}
+	return generation.ProviderInputRefusal(offering, reason, values, generation.FailureInvalidInput, false, diagnostic)
+}
+
+func keepAlpha(policy *schema.AlphaFlatten, input map[string]any) bool {
+	for _, condition := range policy.KeepWhen {
+		if schema.ConditionMatches(condition, input) {
+			return true
+		}
+	}
+	return false
+}
+
+func imageHeader(ctx context.Context, resolver generation.InputAssetResolver, asset generation.InputAsset) (image.Config, string, error) {
+	reader, err := resolver.Open(ctx, asset)
+	if err != nil {
+		return image.Config{}, "", err
+	}
+	defer reader.Close()
+	return image.DecodeConfig(reader)
 }
