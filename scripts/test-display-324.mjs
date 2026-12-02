@@ -165,6 +165,19 @@ async function checks(engine, browser, [width, height]) {
   const outside = [];
   const context = await guardedContext(browser, { width, height }, outside);
   await login(context, `display324-${engine}-${viewport}-${Date.now()}`);
+  // #626: the Tripo geometry steps are priced natively (Tripo credits); the expected words come from the public
+  // projection's default quote and the Schema's pricing texts, as the panel builds them (formatNativePrice).
+  const nativeAmount = async (capability, id) => {
+    const projected = (await api(context, 'GET', `${routes.offerings}?capability=${capability}`)).offerings.find((entry) => entry.id === id);
+    const quote = projected?.default_native_quote;
+    assert(projected?.price_mode === 'native' && quote, `${id} is not natively priced: ${JSON.stringify(projected)}`);
+    return `${quote.total_amount.replace(/\B(?=(\d{3})+(?!\d))/g, ',')} ${quote.unit_label}`;
+  };
+  const segmentAmount = await nativeAmount('mesh-segmentation', TRIPO_SEGMENT);
+  const smartAmount = await nativeAmount('mesh-segmentation', TRIPO_SMART);
+  const segmentDefault = fill(text('ui.pricing.default_estimate'), { amount: segmentAmount });
+  const smartDefault = fill(text('ui.pricing.default_estimate'), { amount: smartAmount });
+  const nativeLine = (capability, words) => `${label(capability)}: ${words}`;
   const page = await context.newPage();
   const errors = [];
   page.on('pageerror', (error) => errors.push(error.message));
@@ -182,11 +195,13 @@ async function checks(engine, browser, [width, height]) {
     const service = panel.locator('[data-testid=processing-offering-mesh-segmentation], [data-testid=processing-provider-mesh-segmentation]').first();
     await service.waitFor();
     const quote = await panel.locator('[data-testid=processing-quote-mesh-segmentation]').innerText();
-    const total = await panel.locator('[data-testid=processing-cost]').innerText();
+    // A natively priced step is listed with its default estimate; there is no legacy credit total.
+    const total = await panel.locator('[data-testid=processing-cost-native]').innerText();
     const chosen = await service.innerText();
     assert(chosen.includes(offeringName(TRIPO_SEGMENT)), `default service ${chosen}`);
-    assert(quote.includes('90') && !RANGE.test(quote), `step quote ${quote}`);
-    assert.equal(total.trim(), fill(text('ui.studio.processing.cost_total'), { credits: 90 }));
+    assert(quote.includes(segmentDefault) && !RANGE.test(quote), `step quote ${quote}`);
+    assert(total.includes(nativeLine('mesh-segmentation', segmentDefault)), `native total ${total}`);
+    assert.equal(await panel.locator('[data-testid=processing-cost]').count(), 0, 'a legacy credit total beside the native price');
     assert(!RANGE.test(chosen), `service line ${chosen}`);
     // The service list states each choice's quote; none is a range.
     const trigger = service.getByRole('combobox');
@@ -197,8 +212,8 @@ async function checks(engine, browser, [width, height]) {
       await page.keyboard.press('Escape');
       await page.getByRole('listbox').waitFor({ state: 'hidden', timeout: 5000 }).catch(() => {});
       assert(options.length > 0 && options.every((option) => !RANGE.test(option)), `options ${options.join(' | ')}`);
-      assert(options.some((option) => option.includes(offeringName(TRIPO_SEGMENT)) && option.includes('90')), `options ${options.join(' | ')}`);
-      assert(options.some((option) => option.includes(offeringName(TRIPO_SMART)) && option.includes('105')), `options ${options.join(' | ')}`);
+      assert(options.some((option) => option.includes(offeringName(TRIPO_SEGMENT)) && option.includes(segmentDefault)), `options ${options.join(' | ')}`);
+      assert(options.some((option) => option.includes(offeringName(TRIPO_SMART)) && option.includes(smartDefault)), `options ${options.join(' | ')}`);
     }
     await shot('1-process');
     return `${chosen} | ${quote} | ${total}`;
@@ -217,7 +232,7 @@ async function checks(engine, browser, [width, height]) {
     if (await stageSource.count()) await stageSource.click();
     await harness.getByRole('button', { name: text('ui.harness.save') }).click();
     const status = harness.locator('[data-testid=harness-status]');
-    await waitFor(async () => (await status.innerText()).includes(fill(text('ui.harness.estimated_credits'), { credits: 90 })), 'harness status has no 90', 15000);
+    await waitFor(async () => (await status.innerText()).includes(segmentDefault), `harness status has no ${segmentDefault}`, 15000);
     const shown = await status.innerText();
     await shot('1-harness');
     await harness.getByRole('button', { name: text('ui.harness.clear') }).click();
@@ -307,8 +322,11 @@ async function checks(engine, browser, [width, height]) {
     const approval = page.locator('[data-testid=studio-approval-card][data-status=pending]');
     await approval.waitFor({ timeout: 60000 });
     await page.waitForFunction(() => !document.querySelector('[data-testid=composer-stop]'), undefined, { timeout: 60000 });
-    const credits = await approval.locator('[data-testid=studio-approval-credits]').innerText();
-    assert(credits.includes('105'), `credits ${credits}`);
+    // The card shows the frozen native quote (Tripo credits), not legacy credits.
+    await approval.locator('[data-testid=studio-approval-native-price]').waitFor({ timeout: 10000 });
+    const credits = (await approval.innerText()).replace(/\s+/g, ' ');
+    assert(credits.includes(fill(text('ui.pricing.frozen_estimate'), { amount: smartAmount })), `credits ${credits}`);
+    assert.equal(await approval.locator('[data-testid=studio-approval-credits]').count(), 0, 'legacy credits on a native card');
     const balance = await approval.locator('[data-testid=studio-approval-balance]').innerText();
     assert(!balance.includes(fill(text('ui.studio.approval.card.balance_unknown'), { provider: '' }).trim()) && /\d/.test(balance), `balance ${balance}`);
     const inputs = approval.locator('[data-testid=studio-approval-input]');
@@ -358,9 +376,12 @@ async function checks(engine, browser, [width, height]) {
     // Retexture after segmentation works on the segmented result, so it is priced again then; alone it is not.
     await panel.getByRole('checkbox', { name: label('retexture') }).uncheck();
     await panel.getByRole('checkbox', { name: label('mesh-segmentation') }).check();
-    await waitFor(async () => (await none.getAttribute('data-kind')) === 'total', 'segmentation not priced', 10000);
-    const total = (await none.innerText()).trim();
-    assert.equal(total, fill(text('ui.studio.processing.cost_total'), { credits: 105 }), `total ${total}`);
+    // Segmentation is priced natively (#626): it is listed with its default estimate and no legacy total remains.
+    const native = panel.locator('[data-testid=processing-cost-native]');
+    await waitFor(async () => (await native.count()) > 0 && (await native.innerText()).includes(nativeLine('mesh-segmentation', segmentDefault)) || null,
+      'segmentation not priced', 10000);
+    const total = (await native.innerText()).replace(/\s+/g, ' ').trim();
+    assert.equal(await none.count(), 0, `a legacy credit line beside the native price: ${total}`);
     await shot('11-unrunnable');
     return total;
   });

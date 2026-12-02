@@ -513,7 +513,7 @@
 #### `tripo-v3/geometry-export-pricing` · pricing · constructed
 
 - 端点：`POST /mesh/decimate`、`POST /mesh/segment`、`POST /mesh/complete`、`POST /mesh/smartsegment`、`POST /models/convert`、`GET /tasks/{task_id}`
-- 行为：Catalog 的 tripo/geometry/decimate-triangle、segment、complete、quick-cap、smartsegment-image、smartsegment-model 自 #626（2026-12-02 批）起按 native_pricing 声明（tripo.credit），去掉旧 cost/cost_policy：基础价分别为 35、40、50、30、85、55；导出固定 PNG（非上游默认），每个导出按进阶转换 10，用 output_formats 的 selection 计价（降面 6 个导出、其余 5 个），额外上限 60 / 50，总价 95、90、100、80、135、105，与旧 cost 一致；revision 2026-12-02.626.1。fake 的 credits_consumed 按 billing.go 同口径。
+- 行为：Catalog 的 tripo/geometry/decimate-triangle、segment、complete、quick-cap、smartsegment-image、smartsegment-model 自 #626（2026-12-02 批）起按 native_pricing 声明（tripo.credit），去掉旧 cost/cost_policy：基础价分别为 35、40、50、30、85、55；导出的 texture_format 固定为 PNG（非上游默认），每个导出按进阶转换 10，用 output_formats 的 selection 计价（降面 6 个导出、其余 5 个），额外上限 60 / 50，总价 95、90、100、80、135、105，与旧 cost 一致；revision 2026-12-02.626.1。fake 的 credits_consumed 按 billing.go 同口径。
 - 依据：https://developers.tripo3d.ai/en/pricing（Pricing：Retopology v3.0 Triangle 35、Mesh Segmentation 40、Mesh Completion 50、Quick Cap 30、Smart Segmentation 图片 85 / 模型 55、Format Convert (Advanced) 10（页面按美元列价，仓库按 1 credit = $0.01 记），2026-12-02 复核（#626））
 - 核对日期：2026-12-02
 - 没有真实样本的原因：这批没有发起真实调用（3D 只用 fake）。单项价格在 tripo-v3/pricing-observed 的真实样本里出现过（decimate 35、segment 40、quick_cap 30、smartsegment 85 / 55、URL 输入的 convert 10），但没有一次完整几何步骤（基础加全部 PNG 导出）的真实扣费合计；complete 的 50 只来自价格页

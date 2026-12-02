@@ -108,7 +108,10 @@ async function waitTask(context, taskID, timeout = 180000) {
 }
 
 async function submitTask(context, sessionID, capability, offeringID, input) {
-  const prepared = await api(context, 'POST', routes.task_prepare, { session_id: sessionID, capability, offering_id: offeringID, input });
+  // #626: an Offering with a native extra part declares a consent parameter the person ticks (the panel's checkbox).
+  const consent = offering(offeringID).parameters.some((parameter) => parameter.name === 'authorize_extra_credits');
+  const prepared = await api(context, 'POST', routes.task_prepare, { session_id: sessionID, capability, offering_id: offeringID,
+    input: consent ? { authorize_extra_credits: true, ...input } : input });
   const key = `paused-${prepared.prepared_input_id}`;
   const grant = await api(context, 'POST', routes.task_grants, { prepared_input_id: prepared.prepared_input_id }, { 'Idempotency-Key': key });
   if (grant.status === 'pending') await api(context, 'PUT', routes.task_grant_decision.replace('{requestID}', grant.request_id), { decision: 'approve' });
@@ -199,13 +202,17 @@ const animationPrepared = await api(setupContext, 'POST', routes.task_prepare, {
   const owner = sql(`SELECT owner_id FROM generation_tasks WHERE id = ${quote(rig.id)}`);
   const id = `paused-animation-${Date.now()}`;
   const rigAsset = rig.assets.find((asset) => asset.role === 'model' && asset.required) ?? glbOf(rig);
-  const steps = [{ capability: 'animation', offering_id: ANIMATION, input: { action_id: 14 }, estimated_credits: offering(ANIMATION).estimated_credits,
+  // #626: the animation is priced natively (Meshy credits). A stored step carries the native quote its prepared input
+  // froze, the Offering's default quote from the public projection, and the plan approves no legacy credits.
+  const projected = (await api(setupContext, 'GET', `${routes.offerings}?capability=animation`)).offerings.find((entry) => entry.id === ANIMATION);
+  assert(projected?.price_mode === 'native' && projected.default_native_quote, `animation is not natively priced: ${JSON.stringify(projected)}`);
+  const steps = [{ capability: 'animation', offering_id: ANIMATION, input: { action_id: 14 }, native_quote: projected.default_native_quote, estimated_credits: 0,
     revision: offering(ANIMATION).revision, state: 'PAUSED', retry: 0, failure: 'plan_consent_required', resumable: true,
     prepared_input_id: animationPrepared.prepared_input_id, prepared_input_hash: animationPrepared.input_hash ?? '', operation_id: id, plan_step_id: '0:0',
     idempotency_key: `processing:${id}:0:0` }];
   const now = new Date(Date.now() - 3600 * 1000).toISOString();
   sql(`INSERT INTO processing_plans (id, owner_id, session_id, source_task_id, source_asset_id, state, approved_credits, request_hash, steps_json, failure, created_at, updated_at, version)
-    VALUES (${quote(id)}, ${quote(owner)}, ${quote(session.id)}, ${quote(rig.id)}, ${quote(rigAsset.id)}, 'PAUSED', ${steps[0].estimated_credits}, 'paused-plan', ${quote(JSON.stringify(steps))}, 'plan_consent_required', ${quote(now)}, ${quote(now)}, 2)`);
+    VALUES (${quote(id)}, ${quote(owner)}, ${quote(session.id)}, ${quote(rig.id)}, ${quote(rigAsset.id)}, 'PAUSED', 0, 'paused-plan', ${quote(JSON.stringify(steps))}, 'plan_consent_required', ${quote(now)}, ${quote(now)}, 2)`);
   age(rig.id);
 }
 const signedIn = await setupContext.storageState();

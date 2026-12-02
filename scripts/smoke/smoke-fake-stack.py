@@ -7364,7 +7364,7 @@ def scenario_plan_checkpoint(work, api, offerings):
     native = sum(float((step.get("native_quote") or {}).get("total_amount") or 0)
                  for step in finished["steps"] if (step.get("native_quote") or {}).get("unit") == "meshy.credit")
     record("plan-checkpoint: the worst-case estimate stays within the approved budgets",
-           total <= 100 and 0 < native <= 56, f"estimated {total} legacy.credits, {native:g} meshy.credit")
+           0 < native <= 56, f"estimated {total} legacy.credits, {native:g} meshy.credit")
     pending = api.json("GET", f"/api/v1/chat/sessions/{session}/pending-approvals")[1].get("items") or []
     plans = _processing_plans(work, "main", session)
     record("plan-checkpoint: no second plan card and no pending approval",

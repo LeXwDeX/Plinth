@@ -1533,7 +1533,7 @@
       ],
       "category": "pricing",
       "status": "constructed",
-      "behavior": "Catalog 的 tripo/geometry/decimate-triangle、segment、complete、quick-cap、smartsegment-image、smartsegment-model 自 #626（2026-12-02 批）起按 native_pricing 声明（tripo.credit），去掉旧 cost/cost_policy：基础价分别为 35、40、50、30、85、55；导出固定 PNG（非上游默认），每个导出按进阶转换 10，用 output_formats 的 selection 计价（降面 6 个导出、其余 5 个），额外上限 60 / 50，总价 95、90、100、80、135、105，与旧 cost 一致；revision 2026-12-02.626.1。fake 的 credits_consumed 按 billing.go 同口径。",
+      "behavior": "Catalog 的 tripo/geometry/decimate-triangle、segment、complete、quick-cap、smartsegment-image、smartsegment-model 自 #626（2026-12-02 批）起按 native_pricing 声明（tripo.credit），去掉旧 cost/cost_policy：基础价分别为 35、40、50、30、85、55；导出的 texture_format 固定为 PNG（非上游默认），每个导出按进阶转换 10，用 output_formats 的 selection 计价（降面 6 个导出、其余 5 个），额外上限 60 / 50，总价 95、90、100、80、135、105，与旧 cost 一致；revision 2026-12-02.626.1。fake 的 credits_consumed 按 billing.go 同口径。",
       "basis": [
         {
           "source": "https://developers.tripo3d.ai/en/pricing",
