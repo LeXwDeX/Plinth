@@ -1,7 +1,7 @@
 {
   "version": 1,
   "application": {
-    "revision": "2026-12-02.10.75",
+    "revision": "2026-12-02.10.76",
     "terminology": {
       "user_facing": [
         {
@@ -17583,7 +17583,7 @@
         "add_skill": "新增 Skill",
         "remove_skill": "删除 Skill",
         "skills_empty": "目前没有共享 Skill。系统 Skill 始终可用，不在此编辑；可在这里添加共享 Skill。",
-        "skipped_skills": "已发布配置里的这些内置 Skill 当前未通过校验，每轮对话都被排除。发布新版本或恢复其他版本后，这条提示会消失；其余配置照常生效。",
+        "skipped_skills": "已发布配置里的这些内置 Skill 当前未通过校验，每轮对话都被排除，其余配置照常生效。发布不会清除这条提示：这些 Skill 会随每次发布原样保留。能清除它的只有两种方式：升级到让它们重新通过校验的版本，之后它们自动恢复生效；或点「恢复预置」，但这会把共享 Skill 和工具、MCP 的选择一并还原为预置。",
         "history_empty": "暂无版本记录",
         "mcp_protocol": "MCP 协议",
         "mcp_unavailable": "当前接线不可执行",
@@ -21587,7 +21587,7 @@
             "agent_configuration.ui.add_skill": "Add Skill",
             "agent_configuration.ui.remove_skill": "Remove Skill",
             "agent_configuration.ui.skills_empty": "There are no shared Skills yet. System Skills are always available and are not edited here; you can add a shared Skill here.",
-            "agent_configuration.ui.skipped_skills": "These built-in Skills in the published configuration currently fail validation and are left out of every conversation turn. This notice goes away after you publish a new version or restore another one; the rest of the configuration still applies.",
+            "agent_configuration.ui.skipped_skills": "These built-in Skills in the published configuration currently fail validation and are left out of every conversation turn; the rest of the configuration still applies. Publishing does not clear this notice: these Skills are kept as they are in every publish. Only two things clear it: upgrading to a release in which they pass validation again, after which they take effect again; or Restore preset, which also returns the shared Skills and the tool and MCP choices to the presets.",
             "agent_configuration.ui.history_empty": "No version history yet",
             "agent_configuration.ui.mcp_protocol": "MCP protocol",
             "agent_configuration.ui.mcp_unavailable": "The current wiring cannot be executed",

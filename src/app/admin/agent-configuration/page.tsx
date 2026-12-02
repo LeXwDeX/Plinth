@@ -93,10 +93,11 @@ export default function AgentConfigurationPage() {
     {error ? <p role="alert" className="text-sm text-destructive">{error}</p> : null}
     {notice ? <p role="status" className="text-sm">{notice}</p> : null}
     {!snapshot || !draft ? <p>{error ? ui('load_failed') : ui('loading')}</p> : <>
-      {/* Packaged Skills the published version keeps but the current Schema rejects (#665, #765): named here, nothing is blocked (#700). */}
-      {snapshot.skipped_skills?.length ? <Surface padding="md" className="space-y-2" data-testid="agent-skipped-skills">
-        <p className="text-sm">{ui('skipped_skills')}</p>
-        <ul className="list-disc space-y-1 pl-5 text-xs text-muted-foreground">{snapshot.skipped_skills.map(id => <li key={id} className="break-all">{id}</li>)}</ul>
+      {/* Packaged Skills the published version keeps but the current Schema rejects (#665, #765): named here, nothing is blocked (#700).
+          An older Catalog without the sentence falls back to the generic "unavailable" word so the list is never unlabelled. */}
+      {snapshot.skipped_skills?.length ? <Surface variant="warning" padding="md" className="space-y-2" role="note" aria-labelledby="agent-skipped-skills-text" data-testid="agent-skipped-skills">
+        <p id="agent-skipped-skills-text" className="text-sm">{ui('skipped_skills') || ui('unavailable')}</p>
+        <ul className="list-disc space-y-1 pl-5 text-xs">{snapshot.skipped_skills.map(id => <li key={id} className="break-all">{id}</li>)}</ul>
       </Surface> : null}
       <Surface padding="md" className="space-y-3">
         <p className="break-all text-xs text-muted-foreground">{ui('revision')}: {snapshot.revision} · {ui('source')}: {snapshot.history.find(version => version.revision === snapshot.revision)?.source ?? ui('defaults')}</p>
