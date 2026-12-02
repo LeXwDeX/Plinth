@@ -50,7 +50,17 @@ func (g *agentPlanGateway) PrepareInput(ctx context.Context, cmd generation.Prep
 	prepared := generation.PreparedInput{ID: generation.PreparedInputID(fmt.Sprintf("plan-input-%d", g.preparedCount)),
 		OwnerID: cmd.OwnerID, SessionID: cmd.SessionID, Capability: cmd.Capability,
 		OfferingID: cmd.OfferingID, OfferingRevision: offering.Revision, NormalizedInput: cmd.Input,
-		InputHash: fmt.Sprintf("hash-%d", g.preparedCount), SchemaVersion: "1", CreatedAt: time.Now().UTC()}
+		InputHash: fmt.Sprintf("hash-%d", g.preparedCount), SchemaVersion: "1", CreatedAt: time.Now().UTC(),
+		NativeQuote: g.nativeQuoteOf(cmd.OfferingID, cmd.Input)}
+	if prepared.NativeQuote != nil {
+		// Like the kernel, a natively priced step (#626: the Meshy processing steps)
+		// freezes its quote and seals it with the content hash.
+		hash, err := generation.PreparedInputHash(prepared)
+		if err != nil {
+			return prepared, err
+		}
+		prepared.InputHash = hash
+	}
 	return prepared, g.repo.CreatePreparedInput(ctx, prepared)
 }
 func (g *agentPlanGateway) SubmitPrepared(ctx context.Context, cmd generation.SubmitPreparedCommand) (generation.Accepted, error) {
@@ -66,7 +76,7 @@ func (g *agentPlanGateway) SubmitPrepared(ctx context.Context, cmd generation.Su
 	offering, _ := g.product.Get(prepared.OfferingID)
 	id := generation.TaskID(fmt.Sprintf("plan-task-%d", len(g.commands)+1))
 	task := modelTask(string(id), string(cmd.OwnerID), cmd.SessionID, offering.ProviderID, offering.Capability, "glb")
-	task.Offering, task.Input = offering, prepared.NormalizedInput
+	task.Offering, task.Input, task.NativeQuote = offering, prepared.NormalizedInput, prepared.NativeQuote
 	g.accepted[cmd.IdempotencyKey], g.tasks[id] = task, task
 	g.commands = append(g.commands, cmd)
 	g.policyActors = append(g.policyActors, grant.DecidedBy)
@@ -217,8 +227,15 @@ func TestAgentPlanCreationReplayAndPanelList(t *testing.T) {
 	if err != nil || len(list) != 1 || list[0].ID != plan.ID {
 		t.Fatalf("panel list=%v err=%v", list, err)
 	}
-	if total := h.content(result)["estimated_credits"].(float64); total <= 0 {
-		t.Fatalf("estimate=%v", total)
+	// Remesh 5, rigging 5 and one animation 3 are priced in Meshy credits since
+	// #626 (2026-12-02 batch): the plan reports their native total, no legacy sum.
+	content := h.content(result)
+	totals, _ := content["price_totals"].([]any)
+	if _, legacy := content["estimated_credits"]; legacy || len(totals) != 1 {
+		t.Fatalf("plan price = %v / %v", content["estimated_credits"], content["price_totals"])
+	}
+	if total, _ := totals[0].(map[string]any); total["unit"] != "meshy.credit" || total["amount"] != "13" {
+		t.Fatalf("plan native total = %v", total)
 	}
 	for _, step := range plan.Steps {
 		var parameters map[string]any

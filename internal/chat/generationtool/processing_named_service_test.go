@@ -396,12 +396,20 @@ func TestAStepOnItsApprovalCardReportsTheExactQuote(t *testing.T) {
 		strings.Contains(status, "已提交") || strings.Contains(status, "已重新提交") {
 		t.Fatalf("status_text = %q", status)
 	}
-	quote, _ := content["quote"].(map[string]any)
-	if quote["base_credits"] != float64(55) || quote["extra_credits"] != float64(50) || quote["total_credits"] != float64(105) {
-		t.Fatalf("quote = %v", content["quote"])
+	// Tripo Smart Segmentation is priced in Tripo credits since #626 (2026-12-02
+	// batch): the result carries the frozen native total (55 base and the five
+	// fixed exports at 10), not a legacy credit split; the card shows the parts.
+	if _, legacy := content["quote"]; legacy {
+		t.Fatalf("a natively priced step also reports a legacy quote: %v", content["quote"])
 	}
-	if extra, _ := quote["extra_for"].(string); !strings.Contains(extra, "FBX") || !strings.Contains(extra, "3MF") {
-		t.Fatalf("extra_for = %v", quote["extra_for"])
+	quote, _ := content["native_quote"].(map[string]any)
+	if quote["total_amount"] != "105" || quote["unit_label"] != "Tripo credits" {
+		t.Fatalf("native_quote = %v", content["native_quote"])
+	}
+	prepared, err := h.gateway.repo.GetPreparedInput(context.Background(), "owner-a", "prepared-1")
+	if err != nil || prepared.NativeQuote == nil || prepared.NativeQuote.BaseAmount != "55" || prepared.NativeQuote.ExtraAmount != "50" ||
+		len(prepared.NativeQuote.Components) != 1 || prepared.NativeQuote.Components[0].Amount != "50" {
+		t.Fatalf("frozen native quote = %+v, %v", prepared.NativeQuote, err)
 	}
 	if content["provider"] != "Tripo3D" || offeringIDPattern.MatchString(content["message"].(string)) {
 		t.Fatalf("service = %v", content)
