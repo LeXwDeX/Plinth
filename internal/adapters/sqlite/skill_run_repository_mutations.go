@@ -387,8 +387,18 @@ func (r *Repository) RecordSkillOutput(ctx context.Context, cmd skillrun.OutputC
 
 func (r *Repository) ReviewSkillOutput(ctx context.Context, cmd skillrun.ReviewCommand) (skillrun.Run, error) {
 	if cmd.OwnerID == "" || cmd.RunID == "" || cmd.StepKey == "" ||
-		(cmd.Decision != skillrun.Accepted && cmd.Decision != skillrun.Rejected) {
+		(cmd.Decision != skillrun.Accepted && cmd.Decision != skillrun.Rejected) ||
+		(cmd.Decision == skillrun.Accepted && len(cmd.Findings) > 0) {
 		return skillrun.Run{}, skillrun.ErrInvalid
+	}
+	// #691: a rejection keeps the failed checks it was decided on.
+	findings := ""
+	if len(cmd.Findings) > 0 {
+		encoded, err := json.Marshal(cmd.Findings)
+		if err != nil {
+			return skillrun.Run{}, err
+		}
+		findings = string(encoded)
 	}
 	return r.skillMutate(ctx, cmd.OwnerID, cmd.RunID, func(conn *sql.Conn, run skillrun.Run) error {
 		step, ok := findSkillStep(run, cmd.StepKey)
@@ -404,9 +414,9 @@ func (r *Repository) ReviewSkillOutput(ctx context.Context, cmd skillrun.ReviewC
 			}
 			return skillrun.ErrConflict
 		}
-		_, err := conn.ExecContext(ctx, `UPDATE skill_run_steps SET review=?,reviewed_at=?
+		_, err := conn.ExecContext(ctx, `UPDATE skill_run_steps SET review=?,reviewed_at=?,review_findings_json=?
 			WHERE run_id=? AND step_key=? AND review=?`, cmd.Decision,
-			formatTime(time.Now().UTC()), run.ID, cmd.StepKey, skillrun.Unreviewed)
+			formatTime(time.Now().UTC()), findings, run.ID, cmd.StepKey, skillrun.Unreviewed)
 		if err != nil {
 			return err
 		}
@@ -481,7 +491,8 @@ func (r *Repository) RestartSkillStep(ctx context.Context, cmd skillrun.RestartC
 		op, key, planStep := skillrun.StepIdentityAt(run.ID, cmd.StepKey, next)
 		result, err := conn.ExecContext(ctx, `UPDATE skill_run_steps SET attempt=?,phase=?,
 			operation_id=?,idempotency_key=?,plan_step_id=?,prepared_input_id=NULL,prepared_input_hash=NULL,
-			grant_request_id=NULL,task_id=NULL,output_asset_id=NULL,review=?,reviewed_at=NULL
+			grant_request_id=NULL,task_id=NULL,output_asset_id=NULL,review=?,reviewed_at=NULL,
+			review_findings_json=''
 			WHERE run_id=? AND step_key=? AND attempt=?`, next, skillrun.Planned, op, key, planStep,
 			skillrun.Unreviewed, run.ID, cmd.StepKey, step.Attempt)
 		if err != nil {

@@ -39,6 +39,11 @@ export interface ThreeViewSlot {
   priceSource?: 'default' | 'frozen';
   /** The Offering's own credits_metered declaration; no cost is shown unless it is true. */
   creditsMetered: boolean;
+  /**
+   * #691: why the automatic check refused a rejected view, worded by the server with the Schema's reasons from the
+   * findings stored with the rejection. Empty for every other status and for a rejection stored without findings.
+   */
+  reviewReasons: string;
 }
 
 export interface ThreeViewModelSource {
@@ -87,6 +92,7 @@ function parseSlot(value: unknown): ThreeViewSlot | null {
     startable: flag(value.startable),
     retryable: flag(value.retryable),
     creditsMetered: flag(value.credits_metered),
+    reviewReasons: status === 'rejected' ? text(value.review_reasons) : '',
     ...(native ? { nativeQuote: parseNativeQuote(value.native_quote), priceSource: value.price_source === 'default' ? 'default' as const : value.price_source === 'frozen' || text(value.task_id) !== '' ? 'frozen' as const : 'default' as const } : {}),
     estimatedCredits: !native && typeof value.estimated_credits === 'number' && Number.isFinite(value.estimated_credits) ? Math.max(0, value.estimated_credits) : 0,
   };

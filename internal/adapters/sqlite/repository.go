@@ -505,6 +505,9 @@ var chatTurnKeysMigration string
 //go:embed migrations/0117_chat_choice_question.sql
 var chatChoiceQuestionMigration string
 
+//go:embed migrations/0118_skill_step_review_findings.sql
+var skillStepReviewFindingsMigration string
+
 func migrationsBeforeStyleLock() []migration {
 	return []migration{{
 		version: 1,
@@ -625,6 +628,8 @@ func migrations() []migration {
 			sql: chatTurnKeysMigration},
 		migration{version: 117, name: "chat_choice_question",
 			sql: chatChoiceQuestionMigration},
+		migration{version: 118, name: "skill_step_review_findings",
+			sql: skillStepReviewFindingsMigration},
 	)
 }
 
@@ -660,7 +665,8 @@ func migrations() []migration {
 // session's vision exclusions, the images the chat model refused to read (#522)
 // 115 the nullable project group key of a user (#599), 116 the
 // Idempotency-Key records of the sends that started a chat turn (#665) and
-// 117 the Agent's own question of a generic choice card (#699).
+// 117 the Agent's own question of a generic choice card (#699) and 118 the
+// failed checks stored with a rejected three-view step (#691).
 func MigrationVersions() []int {
 	all := migrations()
 	versions := make([]int, 0, len(all))

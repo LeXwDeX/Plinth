@@ -235,6 +235,12 @@ export function ThreeViewCardView({
                 {slot.status === 'succeeded' ? <Check aria-hidden className="size-3" /> : null}
                 {status}
               </span>
+              {slot.status === 'rejected' && slot.reviewReasons ? (
+                // #691: why the check refused this view, as the server words it from the Schema; the retry below stays one press.
+                <span className="line-clamp-4 break-words text-[11px] leading-4 text-muted-foreground" title={slot.reviewReasons} data-testid="three-view-review-reasons">
+                  {slot.reviewReasons}
+                </span>
+              ) : null}
               {slot.status === 'awaiting_approval' ? (
                 <span className="text-[11px] leading-4 text-muted-foreground">{text(schema, 'waiting_approval')}</span>
               ) : null}

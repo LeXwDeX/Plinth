@@ -85,6 +85,12 @@ type Step struct {
 	OutputAssetID     generation.AssetID         `json:"output_asset_id,omitempty"`
 	Review            ReviewStatus               `json:"review"`
 	ReviewedAt        *time.Time                 `json:"reviewed_at,omitempty"`
+	// ReviewFindings are the failed checks a rejection was decided on (#691):
+	// the measurements only, worded by the reader with its Schema. Empty for an
+	// accepted or unreviewed step, a rejection by hand, and one made before
+	// findings were stored. Never serialized: the public card reads the worded
+	// threeview Slot.review_reasons instead.
+	ReviewFindings []ReviewFinding `json:"-"`
 	// ReplacementAssetID is an input asset the person put in place of the
 	// step's output (#65). The attempt, grant and task stay as they were.
 	ReplacementAssetID generation.AssetID `json:"replacement_asset_id,omitempty"`
@@ -232,6 +238,19 @@ type ReviewCommand struct {
 	RunID    string
 	StepKey  string
 	Decision ReviewStatus
+	// Findings are stored with a rejection (#691); an acceptance has none.
+	Findings []ReviewFinding
+}
+
+// ReviewFinding is one failed automatic check of a rejected output (#691):
+// the check's name and its measurement, and the other view a mirror check
+// compared it with. It holds no worded text: readers word it with the
+// Schema's reasons, so a stored rejection follows the copy of the day.
+type ReviewFinding struct {
+	Check    string `json:"check"`
+	Actual   string `json:"actual,omitempty"`
+	Expected string `json:"expected,omitempty"`
+	Partner  string `json:"partner,omitempty"`
 }
 
 // PendingGrant is the exact human-consent identity for one prepared recipe
