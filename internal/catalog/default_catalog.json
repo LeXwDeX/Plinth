@@ -1,7 +1,7 @@
 {
   "version": 1,
   "application": {
-    "revision": "2026-12-02.10.78",
+    "revision": "2026-12-02.10.80",
     "terminology": {
       "user_facing": [
         {
@@ -12345,7 +12345,7 @@
           "group_not_ready_ordered": "这组三视图的正面图还没有完成，不能用于多视图生成 3D，没有提交任务：所选模型把正面图当作第一张读取，必须先有正面图。请告诉用户等正面图完成，或在三视图卡片上重试正面图。",
           "views_changed": "用户点按钮之后这组三视图有视图被替换或重新生成了，没有提交任务。请告诉用户在三视图卡片上重新点「用三视图生成 3D」。",
           "views_invalid": "图片的视角标注无效，没有提交任务：每张图只能标一个所选模型支持的视角，不能重复，且必须有正面。请让用户重新标注视角。",
-          "front_not_first": "图片顺序不对，没有提交任务：所选模型把第 1 张图当作正面读取，但第 1 张是三视图组里的其他视角，或组里的正面图没有放在第 1 张。请把这组三视图的正面图放在第 1 张（或用 reference_views 标出哪张是正面）后再调用，或直接用 three_view_group 提交这组三视图。",
+          "front_not_first": "图片顺序不对，没有提交任务：所选模型把第 1 张图当作正面读取，但第 1 张是三视图组里的其他视角。请把这组三视图的正面图放在第 1 张（或用 reference_views 标出哪张是正面）后再调用，或直接用 three_view_group 提交这组三视图。",
           "views_unsupported": "所选模型 {model} 不能用多个视角生成 3D，这次没有提交任务，也没有退化成单图 3D。请换一个支持多视图的模型后再调用，或改用 create_model_3d_from_image 提交单图。",
           "groups_context": "\n\n【本会话三视图组】create_model_3d_from_views 的 three_view_group 只用下面的运行 ID，不用 Task ID；视角状态以此为准（succeeded 为已完成）：\n{groups}",
           "groups_context_line": "- {run}：{views}",
