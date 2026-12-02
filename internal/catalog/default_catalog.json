@@ -13997,11 +13997,13 @@
       "legacy_models": [
         {
           "model_id": "nano-banana-pro",
+          "native_pricing": true,
           "provider_key": "meshy",
           "recommended": false
         },
         {
           "model_id": "nano-banana-2",
+          "native_pricing": true,
           "provider_key": "meshy",
           "recommended": false
         },
@@ -14142,6 +14144,7 @@
         },
         {
           "model_id": "meshy-processing",
+          "native_pricing": true,
           "provider_key": "meshy-processing",
           "name": "Meshy Remesh",
           "recommended": false,
@@ -14235,10 +14238,12 @@
         },
         {
           "model_id": "meshy-uv-unwrap",
+          "native_pricing": true,
           "provider_key": "meshy-uv-unwrap"
         },
         {
           "model_id": "meshy-resize",
+          "native_pricing": true,
           "provider_key": "meshy-resize"
         },
         {
@@ -14252,10 +14257,12 @@
         },
         {
           "model_id": "meshy-multi-color-print",
+          "native_pricing": true,
           "provider_key": "meshy-multi-color-print"
         },
         {
           "model_id": "meshy-text-to-motion",
+          "native_pricing": true,
           "provider_key": "meshy-text-to-motion"
         },
         {
@@ -14285,26 +14292,32 @@
         },
         {
           "model_id": "tripo-decimate-triangle",
+          "native_pricing": true,
           "provider_key": "tripo"
         },
         {
           "model_id": "tripo-segment",
+          "native_pricing": true,
           "provider_key": "tripo"
         },
         {
           "model_id": "tripo-complete",
+          "native_pricing": true,
           "provider_key": "tripo"
         },
         {
           "model_id": "tripo-quick-cap",
+          "native_pricing": true,
           "provider_key": "tripo"
         },
         {
           "model_id": "tripo-smartsegment-image",
+          "native_pricing": true,
           "provider_key": "tripo"
         },
         {
           "model_id": "tripo-smartsegment-model",
+          "native_pricing": true,
           "provider_key": "tripo"
         },
         {
@@ -24208,7 +24221,7 @@
   "offerings": [
     {
       "id": "meshy/nano-banana-pro/text-to-image",
-      "revision": "2026-10-22.329.1",
+      "revision": "2026-12-02.626.1",
       "provider_id": "meshy",
       "provider_name": "Meshy AI",
       "provider_short_label": "MESHY",
@@ -24257,7 +24270,7 @@
       "default": true,
       "recommended": false,
       "priority": 50,
-      "estimated_credits": 9,
+      "native_pricing": {"version": 1, "unit": "meshy.credit", "unit_label": "Meshy credits", "base_amount": "9"},
       "credits_metered": true,
       "cancellation_supported": false,
       "idempotent_submission": false,
@@ -24406,7 +24419,7 @@
     },
     {
       "id": "meshy/nano-banana-2/text-to-image",
-      "revision": "2026-09-08.1",
+      "revision": "2026-12-02.626.1",
       "provider_id": "meshy",
       "provider_name": "Meshy AI",
       "provider_short_label": "MESHY",
@@ -24451,7 +24464,7 @@
       "adapter_key": "meshy.v2",
       "enabled": true,
       "recommended": false,
-      "estimated_credits": 6,
+      "native_pricing": {"version": 1, "unit": "meshy.credit", "unit_label": "Meshy credits", "base_amount": "6"},
       "credits_metered": true,
       "cancellation_supported": false,
       "idempotent_submission": false,
@@ -24601,7 +24614,7 @@
     },
     {
       "id": "meshy/nano-banana-pro/image-to-image",
-      "revision": "2026-10-22.329.1",
+      "revision": "2026-12-02.626.1",
       "provider_id": "meshy",
       "provider_name": "Meshy AI",
       "provider_short_label": "MESHY",
@@ -24650,7 +24663,7 @@
       "enabled": true,
       "default": true,
       "recommended": false,
-      "estimated_credits": 9,
+      "native_pricing": {"version": 1, "unit": "meshy.credit", "unit_label": "Meshy credits", "base_amount": "9"},
       "credits_metered": true,
       "cancellation_supported": false,
       "idempotent_submission": false,
@@ -24814,7 +24827,7 @@
     },
     {
       "id": "meshy/nano-banana-2/image-to-image",
-      "revision": "2026-09-08.1",
+      "revision": "2026-12-02.626.1",
       "provider_id": "meshy",
       "provider_name": "Meshy AI",
       "provider_short_label": "MESHY",
@@ -24860,7 +24873,7 @@
       "adapter_key": "meshy.v2",
       "enabled": true,
       "recommended": false,
-      "estimated_credits": 6,
+      "native_pricing": {"version": 1, "unit": "meshy.credit", "unit_label": "Meshy credits", "base_amount": "6"},
       "credits_metered": true,
       "cancellation_supported": false,
       "idempotent_submission": false,
@@ -36048,7 +36061,7 @@
     },
     {
       "id": "meshy/processing/remesh",
-      "revision": "2026-10-29.121.1",
+      "revision": "2026-12-02.626.1",
       "provider_id": "meshy",
       "provider_name": "Meshy AI",
       "provider_short_label": "MESHY",
@@ -36060,7 +36073,7 @@
       "enabled": true,
       "recommended": false,
       "priority": 100,
-      "estimated_credits": 5,
+      "native_pricing": {"version": 1, "unit": "meshy.credit", "unit_label": "Meshy credits", "base_amount": "5"},
       "credits_metered": true,
       "cancellation_supported": false,
       "idempotent_submission": false,
@@ -36873,7 +36886,7 @@
     },
     {
       "id": "meshy/processing/rigging",
-      "revision": "2026-11-12.294.1",
+      "revision": "2026-12-02.626.1",
       "provider_id": "meshy",
       "provider_name": "Meshy AI",
       "provider_short_label": "MESHY",
@@ -36885,7 +36898,7 @@
       "enabled": true,
       "recommended": false,
       "priority": 100,
-      "estimated_credits": 5,
+      "native_pricing": {"version": 1, "unit": "meshy.credit", "unit_label": "Meshy credits", "base_amount": "5"},
       "credits_metered": true,
       "cancellation_supported": false,
       "idempotent_submission": false,
@@ -37115,7 +37128,7 @@
     },
     {
       "id": "meshy/processing/animation",
-      "revision": "2026-10-22.329.1",
+      "revision": "2026-12-02.626.1",
       "provider_id": "meshy",
       "provider_name": "Meshy AI",
       "provider_short_label": "MESHY",
@@ -37126,7 +37139,7 @@
       "enabled": true,
       "recommended": false,
       "priority": 100,
-      "estimated_credits": 3,
+      "native_pricing": {"version": 1, "unit": "meshy.credit", "unit_label": "Meshy credits", "base_amount": "3"},
       "credits_metered": true,
       "cancellation_supported": false,
       "idempotent_submission": false,
@@ -42276,7 +42289,7 @@
         "cdn.meshy.ai"
       ],
       "id": "meshy/processing/uv-unwrap",
-      "revision": "2026-11-04.93.1",
+      "revision": "2026-12-02.626.1",
       "model_id": "meshy-uv-unwrap",
       "model_name": "Meshy UV Unwrap",
       "capability": "uv-unwrap",
@@ -42287,7 +42300,7 @@
       "display_order": 0,
       "capability_order": 0,
       "priority": 100,
-      "estimated_credits": 5,
+      "native_pricing": {"version": 1, "unit": "meshy.credit", "unit_label": "Meshy credits", "base_amount": "5"},
       "credits_metered": true,
       "cancellation_supported": false,
       "idempotent_submission": false,
@@ -42430,7 +42443,7 @@
         "cdn.meshy.ai"
       ],
       "id": "meshy/processing/resize",
-      "revision": "2026-11-04.93.1",
+      "revision": "2026-12-02.626.1",
       "model_id": "meshy-resize",
       "model_name": "Meshy Resize",
       "capability": "resize",
@@ -42441,7 +42454,7 @@
       "display_order": 0,
       "capability_order": 0,
       "priority": 100,
-      "estimated_credits": 1,
+      "native_pricing": {"version": 1, "unit": "meshy.credit", "unit_label": "Meshy credits", "base_amount": "1"},
       "credits_metered": true,
       "cancellation_supported": false,
       "idempotent_submission": false,
@@ -43018,7 +43031,7 @@
         "cdn.meshy.ai"
       ],
       "id": "meshy/processing/multi-color-print",
-      "revision": "2026-11-04.93.1",
+      "revision": "2026-12-02.626.1",
       "model_id": "meshy-multi-color-print",
       "model_name": "Meshy Multi-Color Print",
       "capability": "multi-color-print",
@@ -43029,7 +43042,7 @@
       "display_order": 0,
       "capability_order": 0,
       "priority": 100,
-      "estimated_credits": 10,
+      "native_pricing": {"version": 1, "unit": "meshy.credit", "unit_label": "Meshy credits", "base_amount": "10"},
       "credits_metered": true,
       "cancellation_supported": false,
       "idempotent_submission": false,
@@ -43222,7 +43235,7 @@
         "cdn.meshy.ai"
       ],
       "id": "meshy/prime/text-to-motion",
-      "revision": "2026-10-15.2",
+      "revision": "2026-12-02.626.1",
       "model_id": "meshy-text-to-motion",
       "model_name": "Meshy Text to Motion",
       "capability": "text-to-motion",
@@ -43233,7 +43246,7 @@
       "display_order": 0,
       "capability_order": 0,
       "priority": 100,
-      "estimated_credits": 10,
+      "native_pricing": {"version": 1, "unit": "meshy.credit", "unit_label": "Meshy credits", "base_amount": "10"},
       "credits_metered": true,
       "cancellation_supported": false,
       "idempotent_submission": false,
@@ -48964,7 +48977,7 @@
     },
     {
       "id": "tripo/geometry/decimate-triangle",
-      "revision": "2026-11-16.305.1",
+      "revision": "2026-12-02.626.1",
       "provider_id": "tripo",
       "provider_name": "Tripo3D",
       "provider_short_label": "TRIPO",
@@ -48977,7 +48990,6 @@
       "enabled": true,
       "default": false,
       "priority": 100,
-      "estimated_credits": 35,
       "credits_metered": true,
       "cancellation_supported": false,
       "idempotent_submission": false,
@@ -49340,21 +49352,7 @@
       },
       "display_order": 10,
       "capability_order": 10,
-      "cost": {
-        "base_credits": 35,
-        "extra_credits": 10,
-        "selection_parameter": "output_formats",
-        "consent_parameter": "authorize_extra_credits",
-        "extra_label": "完整附加导出格式"
-      },
-      "cost_policy": {
-        "max_authorized_extra_credits": 60,
-        "messages": {
-          "consent_required": "完整交付包含附加转换费用，请先对完整冻结输入批准。",
-          "over_limit": "附加导出格式费用超出授权上限，已停止执行。",
-          "unknown_cost": "无法核对完整交付成本，已停止执行。"
-        }
-      }
+      "native_pricing": {"version": 1, "unit": "tripo.credit", "unit_label": "Tripo credits", "base_amount": "35", "selection": {"id": "format_conversions", "label": "完整附加导出格式", "amount": "10", "parameter": "output_formats", "max_items": 6}, "consent_parameter": "authorize_extra_credits", "max_authorized_extra_amount": "60"}
     },
     {
       "id": "tripo/geometry/decimate-quad",
@@ -49710,7 +49708,7 @@
     },
     {
       "id": "tripo/geometry/segment",
-      "revision": "2026-11-12.292.1",
+      "revision": "2026-12-02.626.1",
       "provider_id": "tripo",
       "provider_name": "Tripo3D",
       "provider_short_label": "TRIPO",
@@ -49722,7 +49720,6 @@
       "enabled": true,
       "default": false,
       "priority": 100,
-      "estimated_credits": 40,
       "credits_metered": true,
       "cancellation_supported": false,
       "idempotent_submission": false,
@@ -50031,25 +50028,11 @@
       },
       "display_order": 12,
       "capability_order": 12,
-      "cost": {
-        "base_credits": 40,
-        "extra_credits": 10,
-        "selection_parameter": "output_formats",
-        "consent_parameter": "authorize_extra_credits",
-        "extra_label": "完整附加导出格式"
-      },
-      "cost_policy": {
-        "max_authorized_extra_credits": 50,
-        "messages": {
-          "consent_required": "完整交付包含附加转换费用，请先对完整冻结输入批准。",
-          "over_limit": "附加导出格式费用超出授权上限，已停止执行。",
-          "unknown_cost": "无法核对完整交付成本，已停止执行。"
-        }
-      }
+      "native_pricing": {"version": 1, "unit": "tripo.credit", "unit_label": "Tripo credits", "base_amount": "40", "selection": {"id": "format_conversions", "label": "完整附加导出格式", "amount": "10", "parameter": "output_formats", "max_items": 5}, "consent_parameter": "authorize_extra_credits", "max_authorized_extra_amount": "50"}
     },
     {
       "id": "tripo/geometry/complete",
-      "revision": "2026-11-12.292.1",
+      "revision": "2026-12-02.626.1",
       "provider_id": "tripo",
       "provider_name": "Tripo3D",
       "provider_short_label": "TRIPO",
@@ -50061,7 +50044,6 @@
       "enabled": true,
       "default": false,
       "priority": 100,
-      "estimated_credits": 50,
       "credits_metered": true,
       "cancellation_supported": false,
       "idempotent_submission": false,
@@ -50351,25 +50333,11 @@
       },
       "display_order": 13,
       "capability_order": 13,
-      "cost": {
-        "base_credits": 50,
-        "extra_credits": 10,
-        "selection_parameter": "output_formats",
-        "consent_parameter": "authorize_extra_credits",
-        "extra_label": "完整附加导出格式"
-      },
-      "cost_policy": {
-        "max_authorized_extra_credits": 50,
-        "messages": {
-          "consent_required": "完整交付包含附加转换费用，请先对完整冻结输入批准。",
-          "over_limit": "附加导出格式费用超出授权上限，已停止执行。",
-          "unknown_cost": "无法核对完整交付成本，已停止执行。"
-        }
-      }
+      "native_pricing": {"version": 1, "unit": "tripo.credit", "unit_label": "Tripo credits", "base_amount": "50", "selection": {"id": "format_conversions", "label": "完整附加导出格式", "amount": "10", "parameter": "output_formats", "max_items": 5}, "consent_parameter": "authorize_extra_credits", "max_authorized_extra_amount": "50"}
     },
     {
       "id": "tripo/geometry/quick-cap",
-      "revision": "2026-11-12.292.1",
+      "revision": "2026-12-02.626.1",
       "provider_id": "tripo",
       "provider_name": "Tripo3D",
       "provider_short_label": "TRIPO",
@@ -50381,7 +50349,6 @@
       "enabled": true,
       "default": false,
       "priority": 100,
-      "estimated_credits": 30,
       "credits_metered": true,
       "cancellation_supported": false,
       "idempotent_submission": false,
@@ -50671,25 +50638,11 @@
       },
       "display_order": 14,
       "capability_order": 14,
-      "cost": {
-        "base_credits": 30,
-        "extra_credits": 10,
-        "selection_parameter": "output_formats",
-        "consent_parameter": "authorize_extra_credits",
-        "extra_label": "完整附加导出格式"
-      },
-      "cost_policy": {
-        "max_authorized_extra_credits": 50,
-        "messages": {
-          "consent_required": "完整交付包含附加转换费用，请先对完整冻结输入批准。",
-          "over_limit": "附加导出格式费用超出授权上限，已停止执行。",
-          "unknown_cost": "无法核对完整交付成本，已停止执行。"
-        }
-      }
+      "native_pricing": {"version": 1, "unit": "tripo.credit", "unit_label": "Tripo credits", "base_amount": "30", "selection": {"id": "format_conversions", "label": "完整附加导出格式", "amount": "10", "parameter": "output_formats", "max_items": 5}, "consent_parameter": "authorize_extra_credits", "max_authorized_extra_amount": "50"}
     },
     {
       "id": "tripo/geometry/smartsegment-image",
-      "revision": "2026-11-12.292.1",
+      "revision": "2026-12-02.626.1",
       "provider_id": "tripo",
       "provider_name": "Tripo3D",
       "provider_short_label": "TRIPO",
@@ -50734,7 +50687,6 @@
       "enabled": true,
       "default": false,
       "priority": 100,
-      "estimated_credits": 85,
       "credits_metered": true,
       "cancellation_supported": false,
       "idempotent_submission": false,
@@ -50790,12 +50742,11 @@
       },
       "display_order": 13,
       "capability_order": 23,
-      "cost": {"base_credits": 85, "extra_credits": 10, "selection_parameter": "output_formats", "consent_parameter": "authorize_extra_credits", "extra_label": "完整附加导出格式"},
-      "cost_policy": {"max_authorized_extra_credits": 50, "messages": {"consent_required": "完整交付包含附加转换费用，请先对完整冻结输入批准。", "over_limit": "附加导出格式费用超出授权上限，已停止执行。", "unknown_cost": "无法核对完整交付成本，已停止执行。"}}
+      "native_pricing": {"version": 1, "unit": "tripo.credit", "unit_label": "Tripo credits", "base_amount": "85", "selection": {"id": "format_conversions", "label": "完整附加导出格式", "amount": "10", "parameter": "output_formats", "max_items": 5}, "consent_parameter": "authorize_extra_credits", "max_authorized_extra_amount": "50"}
     },
     {
       "id": "tripo/geometry/smartsegment-model",
-      "revision": "2026-11-12.292.1",
+      "revision": "2026-12-02.626.1",
       "provider_id": "tripo",
       "provider_name": "Tripo3D",
       "provider_short_label": "TRIPO",
@@ -50807,7 +50758,6 @@
       "enabled": true,
       "default": false,
       "priority": 100,
-      "estimated_credits": 55,
       "credits_metered": true,
       "cancellation_supported": false,
       "idempotent_submission": false,
@@ -50864,8 +50814,7 @@
       },
       "display_order": 14,
       "capability_order": 24,
-      "cost": {"base_credits": 55, "extra_credits": 10, "selection_parameter": "output_formats", "consent_parameter": "authorize_extra_credits", "extra_label": "完整附加导出格式"},
-      "cost_policy": {"max_authorized_extra_credits": 50, "messages": {"consent_required": "完整交付包含附加转换费用，请先对完整冻结输入批准。", "over_limit": "附加导出格式费用超出授权上限，已停止执行。", "unknown_cost": "无法核对完整交付成本，已停止执行。"}}
+      "native_pricing": {"version": 1, "unit": "tripo.credit", "unit_label": "Tripo credits", "base_amount": "55", "selection": {"id": "format_conversions", "label": "完整附加导出格式", "amount": "10", "parameter": "output_formats", "max_items": 5}, "consent_parameter": "authorize_extra_credits", "max_authorized_extra_amount": "50"}
     },
     {
       "id": "tripo/image-to-splat",

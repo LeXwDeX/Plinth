@@ -7220,8 +7220,10 @@ def scenario_plan_checkpoint(work, api, offerings):
             {"capability": "remesh", "model": MESHY_REMESH, "purpose": "减面到游戏预算"},
             {"capability": "rigging", "model": MESHY_RIGGING, "purpose": "绑骨"},
         ],
-        # The base model is Meshy 7.1 text-to-3d, priced in Meshy credits since #626 (default quote 40).
-        "budgets": [{"unit": "legacy.credits", "amount": 100}, {"unit": "meshy.credit", "amount": 40}],
+        # Every step is priced in Meshy credits since #626: the 7.1 base model 40 (default
+        # quote), remesh 5 and rigging 5, and the contingencies remesh 5 and resize 1
+        # (2026-12-02 batch), so the worst case is 56.
+        "budgets": [{"unit": "legacy.credits", "amount": 100}, {"unit": "meshy.credit", "amount": 56}],
         "checkpoints": [{"after_capability": "remesh", "checks": ["triangles", "pivot_bottom_center"]}],
         "contingencies": [
             {"id": "low_poly", "trigger": ["triangles"],
@@ -7359,8 +7361,10 @@ def scenario_plan_checkpoint(work, api, offerings):
            finished["steps"][-1].get("capability") == "rigging" and finished["steps"][-1].get("state") == "SUCCEEDED",
            f"steps {[(step.get('capability'), step.get('state')) for step in finished['steps']]}")
     total = sum(int(step.get("estimated_credits") or 0) for step in finished["steps"])
-    record("plan-checkpoint: the worst-case estimate stays within the approved 100",
-           total <= 100, f"estimated {total} legacy.credits")
+    native = sum(float((step.get("native_quote") or {}).get("total_amount") or 0)
+                 for step in finished["steps"] if (step.get("native_quote") or {}).get("unit") == "meshy.credit")
+    record("plan-checkpoint: the worst-case estimate stays within the approved budgets",
+           total <= 100 and 0 < native <= 56, f"estimated {total} legacy.credits, {native:g} meshy.credit")
     pending = api.json("GET", f"/api/v1/chat/sessions/{session}/pending-approvals")[1].get("items") or []
     plans = _processing_plans(work, "main", session)
     record("plan-checkpoint: no second plan card and no pending approval",

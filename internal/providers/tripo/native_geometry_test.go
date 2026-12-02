@@ -7,6 +7,7 @@ import (
 	"io"
 	"net/http"
 	"net/http/httptest"
+	"strconv"
 	"strings"
 	"testing"
 
@@ -241,8 +242,20 @@ func TestGeometryCatalogSixRequiredFormatsAndFrozenQuote(t *testing.T) {
 			if kind == "decimate-triangle" {
 				want = 6
 			}
-			if r.Offering.EstimateTotalCredits(r.Input) != total || exports != want {
-				t.Fatalf("incomplete quote: %d for %d exports", r.Offering.EstimateTotalCredits(r.Input), exports)
+			// The enabled ones are priced in Tripo credits since #626 (2026-12-02
+			// batch); the disabled quad decimation keeps its legacy cost.
+			quoted := r.Offering.EstimateTotalCredits(r.Input)
+			if r.Offering.NativePricing != nil {
+				quote, err := r.Offering.EvaluateNativeQuote(r.Input)
+				if err != nil || quote.Unit != "tripo.credit" {
+					t.Fatalf("native quote = %+v %v", quote, err)
+				}
+				if quoted, err = strconv.Atoi(quote.TotalAmount); err != nil {
+					t.Fatal(err)
+				}
+			}
+			if (r.Offering.NativePricing != nil) != r.Offering.Enabled || quoted != total || exports != want {
+				t.Fatalf("incomplete quote: %d for %d exports (native=%v)", quoted, exports, r.Offering.NativePricing != nil)
 			}
 			if body["output_formats"] != nil || body["authorize_extra_credits"] != nil || body["part_names"] != nil || body["face_limit"] != nil {
 				t.Fatalf("private control or absent optional leaked: %+v", body)

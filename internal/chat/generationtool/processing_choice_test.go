@@ -61,12 +61,15 @@ func TestTwoCompatibleServicesOpenAChoiceCardInsteadOfChoosing(t *testing.T) {
 		t.Fatalf("result = %v", content)
 	}
 	options, _ := content["offering_choices"].([]any)
-	// Schema order: Tripo (priority 100, credits), then both Bang paths (native quotes).
+	// Schema order: Tripo (priority 100), then both Bang paths; all three priced
+	// natively since #626 (Tripo Smart Segmentation in its 2026-12-02 batch).
 	if len(options) != 3 {
 		t.Fatalf("offering_choices = %v", content["offering_choices"])
 	}
 	first, second := options[0].(map[string]any), options[1].(map[string]any)
-	if first["offering_id"] != "tripo/geometry/smartsegment-model" || first["estimated_credits"] == nil ||
+	firstQuote, _ := first["native_quote"].(map[string]any)
+	if first["offering_id"] != "tripo/geometry/smartsegment-model" || first["estimated_credits"] != nil ||
+		firstQuote["total_amount"] != "105" || firstQuote["unit_label"] != "Tripo credits" ||
 		second["offering_id"] != "hyper3d/bang/local-model" || second["provider"] == "" || second["native_quote"] == nil {
 		t.Fatalf("options = %v", options)
 	}

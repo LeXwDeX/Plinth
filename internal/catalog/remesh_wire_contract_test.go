@@ -107,8 +107,10 @@ func TestRemeshModelIdentityIsNotAWireParameter(t *testing.T) {
 	if offering.Revision == "2026-10-09.1" {
 		t.Fatal("wire contract change must advance the offering revision")
 	}
-	if offering.EstimatedCredits != 5 || !offering.CreditsMetered {
-		t.Fatalf("remesh cost changed: %v, metered=%v", offering.EstimatedCredits, offering.CreditsMetered)
+	// Priced natively at 5 Meshy credits since #626 (2026-12-02 batch).
+	quote, err := offering.DefaultNativeQuote(nil)
+	if err != nil || quote == nil || quote.Unit != "meshy.credit" || quote.TotalAmount != "5" || offering.EstimatedCredits != 0 || !offering.CreditsMetered {
+		t.Fatalf("remesh cost changed: %+v %v, legacy=%d metered=%v", quote, err, offering.EstimatedCredits, offering.CreditsMetered)
 	}
 	var options map[string]any
 	if err := json.Unmarshal(offering.ProviderOptions, &options); err != nil {

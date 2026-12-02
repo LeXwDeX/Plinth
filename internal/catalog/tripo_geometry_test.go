@@ -3,6 +3,7 @@ package catalog
 import (
 	"encoding/json"
 	"slices"
+	"strconv"
 	"testing"
 
 	"github.com/LeXwDeX/Plinth/internal/generation"
@@ -33,9 +34,11 @@ func TestTripoGeometryEnabledSourcesAndNormalization(t *testing.T) {
 			// export texture size of all of them to the purpose, which is the
 			// revision the others carry now; #305 gives the triangle decimation
 			// the GLB export.
-			revision := "2026-11-12.292.1"
-			if kind == "decimate-triangle" {
-				revision = "2026-11-16.305.1"
+			// The enabled ones are priced natively in Tripo credits since #626
+			// (2026-12-02 batch); the disabled quad decimation keeps its #292 cost.
+			revision := "2026-12-02.626.1"
+			if !qualified[kind] {
+				revision = "2026-11-12.292.1"
 			}
 			if !ok || o.Enabled != qualified[kind] || o.Default || o.Revision != revision {
 				t.Fatalf("geometry Offering enablement drifted from the #185 qualification: %+v", o)
@@ -58,8 +61,18 @@ func TestTripoGeometryEnabledSourcesAndNormalization(t *testing.T) {
 			if err != nil {
 				t.Fatal(err)
 			}
-			if o.EstimateTotalCredits(normalized) != total {
-				t.Fatal("six-format cost not frozen")
+			frozenTotal := o.EstimateTotalCredits(normalized)
+			if o.NativePricing != nil {
+				quote, err := o.EvaluateNativeQuote(normalized)
+				if err != nil || quote.Unit != "tripo.credit" || o.EstimatedCredits != 0 || o.Cost != nil {
+					t.Fatalf("native quote of %s = %+v %v", kind, quote, err)
+				}
+				if frozenTotal, err = strconv.Atoi(quote.TotalAmount); err != nil {
+					t.Fatal(err)
+				}
+			}
+			if (o.NativePricing != nil) != qualified[kind] || frozenTotal != total {
+				t.Fatalf("full-format cost not frozen: native=%v total=%d", o.NativePricing != nil, frozenTotal)
 			}
 			var values map[string]json.RawMessage
 			json.Unmarshal(normalized, &values)
