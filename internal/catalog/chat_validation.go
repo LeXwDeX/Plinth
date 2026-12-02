@@ -3022,6 +3022,34 @@ func validateReferenceImageLabels(tool ChatToolSchema, acceptReferences bool, co
 	return nil
 }
 
+// validateOfferingMultiviewViews checks the views of each declared ordered
+// Offering against the chat multiview settings (#752): every view is a key of
+// the view order (the platform order when the Schema declares none) and the
+// required view is among them. Labelled Offerings read their views from their
+// reference-views parameter and keep the checks they had.
+func validateOfferingMultiviewViews(multiview ChatThreeViewMultiviewSchema, offerings generationMap) error {
+	order := multiview.ViewOrder
+	if len(order) == 0 {
+		order = []string{"front", "left", "back", "right"}
+	}
+	for _, offering := range offeringsList(offerings) {
+		if offering.Multiview == nil || offering.Multiview.Mode != schemacontract.MultiviewOrdered {
+			continue
+		}
+		required := multiview.RequiredView == ""
+		for _, view := range offering.Multiview.Views {
+			if !slices.Contains(order, view.Value) {
+				return fmt.Errorf("Offering %q multiview.views 的 %q 不在 three_view.multiview.view_order 中", offering.ID, view.Value)
+			}
+			required = required || view.Value == multiview.RequiredView
+		}
+		if !required {
+			return fmt.Errorf("Offering %q multiview.views 必须包含 required_view %q", offering.ID, multiview.RequiredView)
+		}
+	}
+	return nil
+}
+
 // validateChatToolReferenceImageLabels checks the tools that take reference
 // marks against the Offerings they can run (#376). Each Offering of the tool's
 // capabilities that declares the reference-image-labels semantic must offer the

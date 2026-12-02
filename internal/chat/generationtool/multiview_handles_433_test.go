@@ -91,7 +91,8 @@ func TestMultiviewHandlesRunTheLockFamilysMultiviewShape(t *testing.T) {
 			if choice, _ := run.content["model_choice"].(map[string]any); choice["source"] != "user" {
 				t.Fatalf("model_choice = %v, want the locked model's family", run.content["model_choice"])
 			}
-			if note, _ := run.content["reference_note"].(string); !strings.Contains(note, "front") {
+			// #752: the note names the views with the Offering's declared labels.
+			if note, _ := run.content["reference_note"].(string); !strings.Contains(note, "正面") {
 				t.Fatalf("reference_note = %q, want the views the step used", note)
 			}
 		})

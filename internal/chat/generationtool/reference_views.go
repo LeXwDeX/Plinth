@@ -6,15 +6,22 @@ import (
 
 	"github.com/LeXwDeX/Plinth/internal/catalog"
 	"github.com/LeXwDeX/Plinth/internal/generation"
+	"github.com/LeXwDeX/Plinth/internal/schema"
 )
 
 // ReferenceViews reads the view of each reference picture of a step whose
-// Offering takes several views of one object (#65), from its frozen input: the
-// reference-views parameter, or the parameter's option order when the input
-// leaves it out. ok is false for an Offering without that parameter.
+// Offering takes several views of one object (#65), from its frozen input and
+// the Offering's normalized multiview spec (#752): a labelled step's
+// reference-views argument, or the spec's view order when the input leaves it
+// out; an ordered step names its pictures by position. ok is false for an
+// Offering that takes no several views.
 func ReferenceViews(offering generation.Offering, input json.RawMessage) (views []string, ok bool) {
 	var values map[string]json.RawMessage
 	if json.Unmarshal(input, &values) != nil {
+		return nil, false
+	}
+	spec, declared := offering.MultiviewSpec(schema.MultiviewDefaults{})
+	if !declared {
 		return nil, false
 	}
 	var parameter *generation.Parameter
@@ -30,34 +37,20 @@ func ReferenceViews(offering generation.Offering, input json.RawMessage) (views 
 			}
 		}
 	}
-	if parameter == nil {
-		// An order-only multiview Offering carries the views by position; the
-		// platform's key order names them for the note and the approval card
-		// (#243).
-		var options struct {
-			Endpoint string `json:"endpoint"`
-		}
-		if len(offering.ProviderOptions) == 0 ||
-			json.Unmarshal(offering.ProviderOptions, &options) != nil ||
-			options.Endpoint != "multi-image-to-3d" {
-			return nil, false
-		}
-		for _, view := range defaultViewOrder {
-			if len(views) >= pictures {
-				break
-			}
-			views = append(views, view)
-		}
-		return views, len(views) > 0
-	}
-	if json.Unmarshal(values[parameter.Name], &views) == nil && len(views) > 0 {
+	if spec.Mode == schema.MultiviewLabelled && parameter != nil &&
+		json.Unmarshal(values[parameter.Name], &views) == nil && len(views) > 0 {
 		return views, true
 	}
-	for _, option := range parameter.Options {
-		if len(views) == pictures {
+	for _, view := range spec.ViewValues() {
+		if len(views) >= pictures {
 			break
 		}
-		views = append(views, option.Value)
+		views = append(views, view)
+	}
+	if spec.Mode == schema.MultiviewOrdered {
+		// An ordered Offering carries the views by position; the spec's view
+		// order names them for the note and the approval card (#243).
+		return views, len(views) > 0
 	}
 	return views, true
 }
@@ -84,16 +77,13 @@ func ReferenceViewsNote(tool catalog.ChatToolSchema, offering generation.Offerin
 	return strings.ReplaceAll(text(multiview.ViewsNote), "{views}", strings.Join(labels, multiview.ViewSeparator))
 }
 
-// ReferenceViewLabel is the Offering's own label of a view key, or the key.
+// ReferenceViewLabel is the label the Offering's normalized multiview spec
+// gives a view key (#752), or the key when it has none (a historical ordered
+// snapshot).
 func ReferenceViewLabel(offering generation.Offering, view string) string {
-	for _, parameter := range offering.Parameters {
-		if parameter.Semantic != generation.SemanticReferenceViews {
-			continue
-		}
-		for _, option := range parameter.Options {
-			if option.Value == view && option.Label != "" {
-				return option.Label
-			}
+	if spec, ok := offering.MultiviewSpec(schema.MultiviewDefaults{}); ok {
+		if label := spec.ViewLabel(view); label != "" {
+			return label
 		}
 	}
 	return view

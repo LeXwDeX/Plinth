@@ -2187,8 +2187,10 @@ func (s *Server) listOfferings(
 	}
 	offerings := s.generation.Offerings(capability)
 	response := make([]offeringResponse, 0, len(offerings))
+	multiviewDefaults := s.application.Chat.ThreeView.Multiview.MultiviewDefaults()
 	for _, offering := range offerings {
 		response = append(response, offeringResponse{
+			Multiview: offeringMultiview(offering, multiviewDefaults),
 			PriceMode: nativePriceMode(offering), DefaultNativeQuote: defaultNativePrice(offering), UpperNativeQuote: upperNativePrice(offering),
 			ID:                            offering.ID,
 			Revision:                      offering.Revision,
@@ -2262,6 +2264,21 @@ type offeringResponse struct {
 	// the model exceeds. Product constraints only; the server rechecks them.
 	SourceModelLimit *schemacontract.SourceModelLimit       `json:"source_model_limit,omitempty"`
 	OutputTriangles  *schemacontract.OutputTriangleEstimate `json:"output_triangles,omitempty"`
+	// Multiview is the Offering's normalized multiview shape (#752): mode,
+	// views with labels, required view and picture bounds, the same for a
+	// declared ordered Offering and a labelled one read from its
+	// reference-views parameter. Absent for an Offering that takes no several
+	// views.
+	Multiview *schemacontract.MultiviewSpec `json:"multiview,omitempty"`
+}
+
+// offeringMultiview projects the Offering's normalized multiview spec (#752).
+func offeringMultiview(offering generation.Offering, defaults schemacontract.MultiviewDefaults) *schemacontract.MultiviewSpec {
+	spec, ok := offering.MultiviewSpec(defaults)
+	if !ok {
+		return nil
+	}
+	return &spec
 }
 
 func extraCreditConsentParameter(offering generation.Offering) string {

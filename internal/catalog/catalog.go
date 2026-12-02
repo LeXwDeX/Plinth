@@ -301,6 +301,9 @@ func Load(reader io.Reader) (*Catalog, error) {
 	if err := validateChatToolReferenceImageLabels(result.application.Chat.Tools, result.byID); err != nil {
 		return nil, fmt.Errorf("application.chat: %w", err)
 	}
+	if err := validateOfferingMultiviewViews(result.application.Chat.ThreeView.Multiview, result.byID); err != nil {
+		return nil, fmt.Errorf("application.chat: %w", err)
+	}
 	if err := validateOfferingKnowledgeCoverage(result.application.Chat.Agent.OfferingKnowledge, result.byID); err != nil {
 		return nil, fmt.Errorf("application.chat: %w", err)
 	}
@@ -444,6 +447,7 @@ func (raw rawOffering) toOffering() schemacontract.Offering {
 		CreditsMetered:                raw.CreditsMetered,
 		EstimatedCreditsUnitParameter: raw.EstimatedCreditsUnitParameter,
 		ReferenceSelectionPolicy:      raw.ReferenceSelectionPolicy,
+		Multiview:                     cloneMultiviewDeclaration(raw.Multiview),
 		IdempotentSubmission:          raw.IdempotentSubmission,
 		Timeout:                       time.Duration(raw.TimeoutSeconds) * time.Second,
 		JobTimeout:                    time.Duration(raw.JobTimeoutSeconds) * time.Second,

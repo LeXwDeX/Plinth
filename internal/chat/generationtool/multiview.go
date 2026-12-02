@@ -10,6 +10,7 @@ import (
 	"github.com/LeXwDeX/Plinth/internal/catalog"
 	"github.com/LeXwDeX/Plinth/internal/chat"
 	"github.com/LeXwDeX/Plinth/internal/generation"
+	"github.com/LeXwDeX/Plinth/internal/schema"
 )
 
 // multiviewPictures are the pictures and views of one multiview step (#65,
@@ -302,34 +303,19 @@ func (executor *Executor) fitMultiviewViews(command chat.ToolCommand, offering g
 // declares no view order (a historical Catalog).
 var defaultViewOrder = []string{"front", "left", "back", "right"}
 
-// multiviewViewsOf describes how an Offering takes several views: labelled
-// (its reference-views parameter says which view each picture is), or
-// order-only (the provider's multi-image endpoint reads the pictures in the
-// declared view order). A plain multi-reference Offering declares neither.
+// multiviewViewsOf describes how an Offering takes several views, from its
+// normalized multiview spec (#752): labelled (its reference-views parameter
+// says which view each picture is), or ordered (the upstream reads the
+// pictures in the declared view order; a historical snapshot reads them in the
+// chat view order). A plain multi-reference Offering is neither.
 func multiviewViewsOf(offering generation.Offering, multiview catalog.ChatThreeViewMultiviewSchema) (
 	views []string, ordered, declared bool,
 ) {
-	for _, parameter := range offering.Parameters {
-		if parameter.Semantic != generation.SemanticReferenceViews {
-			continue
-		}
-		for _, option := range parameter.Options {
-			views = append(views, option.Value)
-		}
-		return views, false, true
+	spec, ok := offering.MultiviewSpec(multiview.MultiviewDefaults())
+	if !ok {
+		return nil, false, false
 	}
-	var options struct {
-		Endpoint string `json:"endpoint"`
-	}
-	if len(offering.ProviderOptions) > 0 && json.Unmarshal(offering.ProviderOptions, &options) == nil &&
-		options.Endpoint == "multi-image-to-3d" {
-		order := multiview.ViewOrder
-		if len(order) == 0 {
-			order = defaultViewOrder
-		}
-		return append([]string(nil), order...), true, true
-	}
-	return nil, false, false
+	return spec.ViewValues(), spec.Mode == schema.MultiviewOrdered, true
 }
 
 // orderedViewPrefix reports whether views is the contiguous prefix of order
@@ -347,14 +333,11 @@ func orderedViewPrefix(views, order []string, required string) bool {
 }
 
 // declaresReferenceViews reports whether an Offering labels each picture's
-// view. An order-only Offering takes no reference-views argument.
+// view through a reference-views argument (a labelled multiview spec). An
+// ordered Offering takes no such argument.
 func declaresReferenceViews(offering generation.Offering) bool {
-	for _, parameter := range offering.Parameters {
-		if parameter.Semantic == generation.SemanticReferenceViews {
-			return true
-		}
-	}
-	return false
+	spec, ok := offering.MultiviewSpec(schema.MultiviewDefaults{})
+	return ok && spec.Mode == schema.MultiviewLabelled
 }
 
 // viewsUnsupportedText refuses a step whose chosen Offering takes no several
@@ -394,11 +377,10 @@ func (executor *Executor) familyTakesSeveralViews(offering generation.Offering) 
 }
 
 // TakesSeveralViews reports whether an Offering takes several views of one
-// object (#65): labelled by a reference-views parameter, or in order through a
-// multi-image endpoint. The external MCP service (#332) picks such a service
+// object (#65): it has a normalized multiview spec (#752), labelled or ordered. The external MCP service (#332) picks such a service
 // for a call that gives several pictures of one model and names none.
 func TakesSeveralViews(offering generation.Offering) bool {
-	_, _, declared := multiviewViewsOf(offering, catalog.ChatThreeViewMultiviewSchema{})
+	_, declared := offering.MultiviewSpec(schema.MultiviewDefaults{})
 	return declared
 }
 

@@ -4356,9 +4356,10 @@ type ChatThreeViewContinuationSchema struct {
 
 // ChatThreeViewMultiviewSchema says how a group (or labelled uploads) becomes
 // one multiview image-to-3D step (#65). Which Offering takes several views is
-// the Offering's own declaration: a parameter with the reference-views
-// semantic, whose options are the view keys. The group's views are the recipe
-// step keys; a key no option names takes no part.
+// the Offering's own declaration, read through schema.Offering.MultiviewSpec
+// (#752): its multiview field, or a parameter with the reference-views
+// semantic whose options are the view keys. The group's views are the recipe
+// step keys; a key the Offering does not name takes no part.
 type ChatThreeViewMultiviewSchema struct {
 	// Tool is the Agent tool that runs the step.
 	Tool string `json:"tool"`
@@ -4383,6 +4384,17 @@ type ChatThreeViewMultiviewSchema struct {
 	// ViewsNote says which views a step used: {views}, joined by ViewSeparator.
 	ViewsNote     string `json:"views_note"`
 	ViewSeparator string `json:"view_separator"`
+}
+
+// MultiviewDefaults are the settings an Offering's normalized multiview spec
+// reads (#752): the required view, the fewest views of a labelled step and the
+// view order.
+func (multiview ChatThreeViewMultiviewSchema) MultiviewDefaults() schemacontract.MultiviewDefaults {
+	return schemacontract.MultiviewDefaults{
+		RequiredView: multiview.RequiredView,
+		MinimumViews: multiview.MinimumViews,
+		ViewOrder:    append([]string(nil), multiview.ViewOrder...),
+	}
 }
 
 // ChatThreeViewMessages are the texts of the three-view tools. Fields of
@@ -6187,9 +6199,9 @@ type ChatToolModelChoicesSchema struct {
 	// is technically image-to-3D). Each ID must exist.
 	ExcludeOfferings []string `json:"exclude_offerings,omitempty"`
 	// RequireMultiview keeps only Offerings that take several views of one
-	// object: one declaring the reference-views semantic, or an order-only
-	// provider endpoint ("multi-image-to-3d") whose pictures carry the views
-	// by their order (#243). A plain multi-reference Offering does not match.
+	// object, read from their normalized multiview spec (#243, #752): a
+	// declared multiview, a reference-views parameter, or a historical
+	// order-only snapshot. A plain multi-reference Offering does not match.
 	RequireMultiview bool `json:"require_multiview,omitempty"`
 }
 
@@ -8246,6 +8258,9 @@ type rawOffering struct {
 	// UpstreamQueueTimeoutSeconds overrides the connection's
 	// status_mapping.queue_timeout_seconds for this Offering (#136).
 	UpstreamQueueTimeoutSeconds int `json:"upstream_queue_timeout_seconds,omitempty"`
+	// Multiview declares that the Offering takes several views of one object
+	// (#752); see schema.Offering.Multiview.
+	Multiview *schemacontract.MultiviewDeclaration `json:"multiview,omitempty"`
 }
 
 type rawRetry struct {

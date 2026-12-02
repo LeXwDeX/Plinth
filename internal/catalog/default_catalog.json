@@ -1,7 +1,7 @@
 {
   "version": 1,
   "application": {
-    "revision": "2026-11-30.10.74",
+    "revision": "2026-12-02.10.75",
     "terminology": {
       "user_facing": [
         {
@@ -48333,7 +48333,7 @@
     },
     {
       "id": "meshy/meshy-7.1-multiview/image-to-3d",
-      "revision": "2026-10-22.329.1",
+      "revision": "2026-12-02.752.1",
       "provider_id": "meshy",
       "provider_name": "Meshy AI",
       "provider_short_label": "MESHY",
@@ -48877,6 +48877,15 @@
       "display_order": 14,
       "capability_order": 1,
       "reference_selection_policy": "preserve",
+      "multiview": {
+        "mode": "ordered",
+        "views": [
+          {"value": "front", "label": "正面"},
+          {"value": "left", "label": "左侧"},
+          {"value": "back", "label": "背面"},
+          {"value": "right", "label": "右侧"}
+        ]
+      },
       "native_pricing": {
         "version": 1,
         "unit": "meshy.credit",
