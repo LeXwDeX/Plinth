@@ -373,6 +373,13 @@ func validateOffering(
 		if parameter.AdjustmentPolicy != "" && parameter.AdjustmentPolicy != "advised" && parameter.AdjustmentPolicy != "user" {
 			return fmt.Errorf("Offering %q parameter %q has unknown adjustment policy", offering.ID, parameter.Name)
 		}
+		// #759: only the person's preference is kept for the model family; an
+		// input of this step (reference views, pictures) or a value the person
+		// cannot set is never shared.
+		if parameter.ShareAcrossModelFamily && (offering.ModelFamily == "" || !offering.UserParameterAllowed(parameter) ||
+			parameter.Semantic == schemacontract.SemanticReferenceViews) {
+			return fmt.Errorf("Offering %q 参数 %q 只有属于 model_family、本人可设且不是本步输入时才能声明 share_across_model_family", offering.ID, parameter.Name)
+		}
 		// #360: a user-only parameter is set on the panel and never by the
 		// Agent, so it must stay adjustable by the person and cannot be a
 		// backend-fixed or hidden value.

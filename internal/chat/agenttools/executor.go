@@ -4,6 +4,7 @@
 package agenttools
 
 import (
+	"bytes"
 	"context"
 	"encoding/json"
 	"errors"
@@ -246,6 +247,11 @@ type Config struct {
 	// Texts gives both consent texts in the turn's locale (#632); nil keeps
 	// the default-locale copy.
 	Texts *catalog.TextLocalizer
+	// ParameterOverridden tells the Agent that a set_params value does not
+	// apply because the person set the parameter on the panel (#759; Product
+	// Schema chat.session_parameters.agent_value_overridden, {parameter} and
+	// {value}).
+	ParameterOverridden string
 }
 
 type Executor struct {
@@ -261,6 +267,7 @@ type Executor struct {
 	threeView             catalog.ChatThreeViewSchema
 	threeViewService      *threeview.Service
 	params                *agentparams.Store
+	parameterOverridden   string
 	generate              chat.ToolExecutor
 	preflight             func(command chat.ToolCommand) string
 	submissionGate        func(ctx context.Context, command chat.ToolCommand) string
@@ -440,6 +447,7 @@ func New(config Config) (*Executor, error) {
 		offerings:              config.Offerings,
 		context:                config.Context,
 		params:                 config.Params,
+		parameterOverridden:    config.ParameterOverridden,
 		generate:               config.Generate,
 		projection:             config.Projection,
 		historyLookup:          config.HistoryLookup,
@@ -654,11 +662,11 @@ func (e *Executor) setParams(command chat.ToolCommand) chat.ToolResult {
 			return chat.ToolResult{Error: "invalid set_params arguments"}
 		}
 	}
+	var selected generation.Offering
 	if e.offerings != nil {
 		if args.OfferingID == "" {
 			return chat.ToolResult{Error: "set_params requires the exact offering_id", NoSubmission: true}
 		}
-		var selected generation.Offering
 		for _, o := range e.offerings() {
 			if string(o.ID) == args.OfferingID {
 				selected = o
@@ -684,8 +692,59 @@ func (e *Executor) setParams(command chat.ToolCommand) chat.ToolResult {
 		if err := e.params.SetAgentOffering(e.scopeKey(command), args.OfferingID, args.Params, args.Reasons); err != nil {
 			return chat.ToolResult{Error: "parameter persistence failed", NoSubmission: true}
 		}
+		if notes := e.overriddenParameters(command, selected, args.Params); notes != "" {
+			return chat.ToolResult{AgentContent: "parameters updated\n" + notes}
+		}
 	}
 	return chat.ToolResult{AgentContent: "parameters updated"}
+}
+
+func sameJSON(a, b json.RawMessage) bool {
+	var left, right bytes.Buffer
+	return json.Compact(&left, a) == nil && json.Compact(&right, b) == nil && left.String() == right.String()
+}
+
+// overriddenParameters names each value of a set_params call that does not
+// apply because the person's panel value for the same Offering wins (#759: a
+// value kept for the model family, or one the person set on this shape). It
+// reads the same layers the generation call starts from; a pin the person may
+// no longer set (#586) does not count. The store is unchanged: the Agent's
+// value stays recorded and applies once the person clears theirs.
+func (e *Executor) overriddenParameters(command chat.ToolCommand, offering generation.Offering, values map[string]json.RawMessage) string {
+	if offering.ID == "" {
+		return ""
+	}
+	states := e.params.OfferingStatesExcept(e.scopeKey(command), string(offering.ID), func(name string) bool {
+		for _, parameter := range offering.Parameters {
+			if parameter.Name == name {
+				return !offering.UserParameterAllowed(parameter) && offering.AgentParameterAllowed(parameter)
+			}
+		}
+		return false
+	})
+	var lines []string
+	for _, parameter := range offering.Parameters {
+		value, set := values[parameter.Name]
+		if !set || len(value) == 0 || string(value) == "null" {
+			continue
+		}
+		state := states[parameter.Name]
+		if state.Source != "user" || len(state.Value) == 0 || sameJSON(state.Value, value) {
+			continue // the Agent's value applies, or equals the person's
+		}
+		label := parameter.Label
+		if label == "" {
+			label = parameter.Name
+		}
+		label = e.texts.Text(command.Options.Locale, label)
+		shown := strings.Trim(string(state.Value), `"`)
+		if template := e.texts.Text(command.Options.Locale, e.parameterOverridden); template != "" {
+			lines = append(lines, strings.NewReplacer("{parameter}", label, "{value}", shown).Replace(template))
+		} else {
+			lines = append(lines, fmt.Sprintf("set_params did not apply %q: the person set %s on the panel", label, shown))
+		}
+	}
+	return strings.Join(lines, "\n")
 }
 
 func (e *Executor) listOfferings(command chat.ToolCommand) chat.ToolResult {

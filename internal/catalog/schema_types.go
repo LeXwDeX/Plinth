@@ -3644,6 +3644,17 @@ type ChatSessionParametersSchema struct {
 	Separator string `json:"separator,omitempty"`
 	// Sources names who set a value, keyed by "user" and "agent".
 	Sources map[string]string `json:"sources,omitempty"`
+	// StoreMaxRows and StoreMaxBytes bound one session's stored parameter
+	// rows (legacy flat values and every Offering's user, Agent and reason
+	// rows together) and their total bytes (#759). Zero leaves the store's
+	// built-in default; a declared value must be a positive integer.
+	StoreMaxRows  int `json:"store_max_rows,omitempty"`
+	StoreMaxBytes int `json:"store_max_bytes,omitempty"`
+	// AgentValueOverridden tells the Agent that a set_params value does not
+	// apply because the person set the parameter on the panel (#759):
+	// {parameter} and {value} are the parameter's label and the person's
+	// value.
+	AgentValueOverridden string `json:"agent_value_overridden,omitempty"`
 }
 
 // ChatCandidatesSchema is application.chat.candidates (#242). A production

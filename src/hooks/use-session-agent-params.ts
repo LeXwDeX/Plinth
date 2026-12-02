@@ -14,6 +14,18 @@ export function sessionAgentParamsKey(schema: ProductSchema, ownerId: string, se
   return ['workspace-agent-params', ownerId, sessionId, offeringId, schema.revision, schema.runtime.http.routes.agent_params];
 }
 
+/**
+ * #759: the server keeps a saved panel value also for the model's other step shapes (parameters the Schema declares
+ * share_across_model_family). After a save the session's other Offerings are revalidated, so a panel switched to
+ * image-to-3d does not show the value from before. Same owner and session only; the saved Offering's own cache is
+ * already the PUT's answer. The client does not need to know which Offerings share.
+ */
+function revalidateOtherOfferings(key: ReturnType<typeof sessionAgentParamsKey>) {
+  const [name, ownerId, sessionId, offeringId] = key;
+  return mutateGlobal((candidate: unknown) => Array.isArray(candidate) && candidate[0] === name && candidate[1] === ownerId
+    && candidate[2] === sessionId && candidate[3] !== offeringId);
+}
+
 function client(schema: ProductSchema) {
   return createAgentHarnessClient({
     routes: {
@@ -71,6 +83,7 @@ function savePending(scope: string): Promise<void> {
       const merged = await client(entry.schema).putParamsWithState(entry.sessionId, changed, undefined, entry.offeringId);
       // The answer belongs to this exact owner/session/Offering/revision only, whichever scope is shown now.
       await mutateGlobal(entry.key, merged, { revalidate: false });
+      void revalidateOtherOfferings(entry.key);
       failedScopes.delete(scope);
     } catch (error) {
       failedScopes.set(scope, schemaText(entry.schema, 'ui.workspace.harness.save_failed'));
@@ -174,5 +187,8 @@ export function useSessionAgentParams(sessionId: string | null, paramSchemas: Pa
 /** Explicit replay/edit write to an exact Offering; never copy the response into another owner's cache. */
 export async function writeSessionAgentParams(schema: ProductSchema, sessionId: string, values: AgentParamValues, offeringId?: string, ownerId?: string): Promise<void> {
   const merged = await client(schema).putParamsWithState(sessionId, values, undefined, offeringId);
-  if (ownerId) await mutateGlobal(sessionAgentParamsKey(schema, ownerId, sessionId, offeringId), merged, { revalidate: false });
+  if (!ownerId) return;
+  const key = sessionAgentParamsKey(schema, ownerId, sessionId, offeringId);
+  await mutateGlobal(key, merged, { revalidate: false });
+  void revalidateOtherOfferings(key);
 }

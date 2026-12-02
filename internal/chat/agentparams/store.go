@@ -19,6 +19,41 @@ type Store struct {
 	// parameterOnly prevents untrusted harness and LLM parameters from writing
 	// private task/consent control keys in the shared persistent state table.
 	parameterOnly bool
+	// rowLimit and byteLimit bound one session's rows; zero falls back to the
+	// defaults below. The deployment sets them from the Product Schema
+	// (application.chat.session_parameters.store_max_rows/store_max_bytes).
+	rowLimit, byteLimit int
+}
+
+// SetLimits applies the Schema's per-session bounds; a non-positive value
+// keeps the default. It is called once while the application is assembled.
+func (s *Store) SetLimits(rows, bytes int) {
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	if rows > 0 {
+		s.rowLimit = rows
+	}
+	if bytes > 0 {
+		s.byteLimit = bytes
+	}
+}
+
+// Limits reports the per-session row and byte bounds in force.
+func (s *Store) Limits() (rows, bytes int) {
+	s.mu.RLock()
+	defer s.mu.RUnlock()
+	return s.limitsLocked()
+}
+
+func (s *Store) limitsLocked() (rows, bytes int) {
+	rows, bytes = s.rowLimit, s.byteLimit
+	if rows <= 0 {
+		rows = defaultRowsPerScope
+	}
+	if bytes <= 0 {
+		bytes = defaultScopeBytes
+	}
+	return rows, bytes
 }
 
 func NewStore() *Store {
@@ -111,18 +146,25 @@ func (s *Store) SetUser(scope string, params map[string]json.RawMessage) {
 
 // storeLimits 防御无界内存增长：harness/agent 双向写入没有天然的
 // 条数上限，恶意或失控的 LLM 输出不能把进程内存吃满。
+//
+// The per-session row and byte bounds are declared by the Product Schema
+// (application.chat.session_parameters.store_max_rows/store_max_bytes, #759);
+// these defaults apply to a Store the Schema did not configure (a Catalog
+// without the declaration, or a bare test Store) and equal the default
+// Catalog's values.
 const (
-	maxKeysPerScope  = 64
-	maxScopeBytes    = 64 << 10 // 64KiB
-	maxScopeKeys     = 64
-	maxScopes        = 100_000
-	maxValueKeyBytes = 4 << 10 // 单键 JSON 上限
+	defaultRowsPerScope = 192
+	defaultScopeBytes   = 64 << 10 // 64KiB
+	maxScopeKeys        = 64
+	maxScopes           = 100_000
+	maxValueKeyBytes    = 4 << 10 // 单键 JSON 上限
 )
 
 func boundedParams(
 	scopes int,
 	current map[string]json.RawMessage,
 	params map[string]json.RawMessage,
+	rowLimit, byteLimit int,
 ) (map[string]json.RawMessage, bool) {
 	if current == nil {
 		if scopes >= maxScopes {
@@ -139,12 +181,12 @@ func boundedParams(
 			continue
 		}
 		if _, exists := current[key]; !exists &&
-			len(current) >= maxKeysPerScope {
+			len(current) >= rowLimit {
 			continue
 		}
 		current[key] = append(json.RawMessage(nil), value...)
 	}
-	if totalBytes(current) > maxScopeBytes {
+	if totalBytes(current) > byteLimit {
 		return nil, false
 	}
 	return current, true
@@ -163,7 +205,8 @@ func (s *Store) Set(scope string, params map[string]json.RawMessage) {
 	s.mu.Lock()
 	defer s.mu.Unlock()
 	current := s.scopes[scope]
-	next, ok := boundedParams(len(s.scopes), current, params)
+	rows, bytes := s.limitsLocked()
+	next, ok := boundedParams(len(s.scopes), current, params, rows, bytes)
 	if !ok {
 		return
 	}
