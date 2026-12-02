@@ -15,6 +15,7 @@ v1.9.5、v1.9.6 两轮发布回归里调通的临时脚本，入库时合并整�
 | `ART_AI_UPSTREAM_SHAPE` | 目标的上游形态 `fake` / `mixed` / `live`；fake 专用脚本只在 `fake` 时运行 |
 | `ART_AI_LIVE_ACK` | 真实上游脚本的第二道开关，须为 `1` 且同时给出 `--live` |
 | `EXPECT_SHA` | 可选；`post-release-readonly.py` 用它核对 `/api/version` |
+| `FAKE_CONTROL_ORIGIN` | 可选，不由 `release-env.py` 注入；fake 上游自己的 http 源（如 `http://127.0.0.1:<fake 端口>`），`three-view-to-multiview-fake.py` 用它读 fake 的测试控制路由（R-752-4，见下文） |
 | `OUT`、`PLAYWRIGHT_MODULE_PATH` | 浏览器脚本的输出目录与 Playwright 位置（解析顺序同 `scripts/acceptance/browser_matrix/lib.mjs`） |
 
 `/api/version` 不带上游形态，所以 fake 专用脚本按 `ART_AI_UPSTREAM_SHAPE` 判定（与 `scripts/acceptance/release-1-9-*.mjs`
@@ -34,7 +35,7 @@ v1.9.5、v1.9.6 两轮发布回归里调通的临时脚本，入库时合并整�
 | `three-view-continuation.py` | dev-test-fake，API | 免费 | #689/#693 续跑跨窗口点不打断、只计数；#611 手选 Skill 标记（3 种方式 × 三视图/四视图）；严格下用户点「继续生成」不再出卡 |
 | `three-view-card.mjs` | dev-test-fake，浏览器 | 免费 | #693 卡片：「稍后自动生成」只在 auto 且回合在跑时出现、不与手动按钮同现；审批方式下手动续跑 |
 | `texture-switch-fake.py` | dev-test-fake，API | 免费 | #704 所有带「生成纹理」开关的 3D Offering：Schema 层、消息参数与会话参数两条路径、冻结输入、报价、交付 |
-| `three-view-to-multiview-fake.py` | dev-test-fake，API | 免费 | #738 三视图 → 多视图 3D：每个可用多视图 Offering 一个会话，Agent 出源图与三视图组后，分别走卡片「用三视图生成 3D」（结构化多视图请求）与 Agent 的 `three_view_group` 两条入口；每条恰好 1 个该 Offering 的 image-to-3d 任务、无批准卡、冻结 `reference_views` 与血缘来源是三个视角、SUCCEEDED、产物字节与 sha256 一致、Offering 无条件必需槽位齐全且资源 ready、GLB 可解析（贴图数只记 INFO） |
+| `three-view-to-multiview-fake.py` | dev-test-fake，API | 免费 | #738 三视图 → 多视图 3D：每个可用多视图 Offering 一个会话，Agent 出源图与三视图组后，分别走卡片「用三视图生成 3D」（结构化多视图请求）与 Agent 的 `three_view_group` 两条入口；每条恰好 1 个该 Offering 的 image-to-3d 任务、无批准卡、冻结 `reference_views` 与血缘来源是三个视角、SUCCEEDED、产物字节与 sha256 一致、Offering 无条件必需槽位齐全且资源 ready、GLB 可解析（贴图数只记 INFO）；#752 R-752-4：设了 `FAKE_CONTROL_ORIGIN` 时另断言 Meshy 7.1 多视图收到的第一张图是正面（见下文） |
 | `texture-live-tripo.py` | prod-paid | 付费：两次 Tripo 文生 3D（v1.9.6 实测 60 与 90 Tripo 积分） | #704 真实：关纹理报价 60、GLB 无贴图；默认 90、GLB 有贴图 |
 | `texture-live-session-param.py` | prod-paid | 付费：Tripo 文生、Tripo 图生、Meshy 7.1 图生各一次与两张 2D 源图 | #704 真实：开关存成会话参数时三种 Offering 的冻结输入、报价与 GLB |
 | `board-agent.py` | dev-test-live-chat | 只耗对话 token（5 轮），生成卡全部拒绝 | #688 图只在画板上时 Agent 是否注意到画板 |
@@ -79,3 +80,20 @@ ART_AI_LIVE_ACK=1 python3 scripts/release-env.py smoke prod -- python3 scripts/r
   计积分的 Offering 出卡时只打 INFO、不断言不计费文案。
 - fake 与真实的差异（GLB 贴图数等）只记录、不断言，见 `docs/fake-register.md` 与 `docs/regression-matrix.md`「Fake 与真实的已知差异」。
 - 脚本依赖界面 `data-testid` 与 Schema 文案；界面改版后先单段运行确认选择器仍有效。
+
+## R-752-4：Meshy 多图收件顺序（本机或 CI fake 栈，手工）
+
+`three-view-to-multiview-fake.py` 的 O 检查（#752）读 fake 上游的测试控制路由 `GET /fake/control/meshy-multi-image-requests`
+（`internal/testutil/fakeupstream/multi_image_requests.go`：每次受理的 Meshy multi-image 创建里 `image_urls` 的顺序、
+每张的 sha256 与 `ai_model`，不留图片字节，不改 wire 应答），断言 Meshy 7.1 多视图收到的第一张是正面视角图。
+
+- 从 dev-test 跑时读不到：dev-test 的 fake 上游只在 Compose 网络内监听、不发布主机端口，`release-env.py` 也不注入
+  `FAKE_CONTROL_ORIGIN`。这时 O 只打印「顺序未覆盖」的 INFO，R-738-1 的其余检查照常。
+- 要实际断言顺序，需要一个连本机 fake 上游、能用账号密码登录的 loopback 栈（例如 `scripts/smoke/smoke-fake-stack.py`
+  的 `build`、`start_stack` 起的栈与它的 bootstrap 管理员），再带上 `BASE`、`AGENT_TEST_USERNAME`、`AGENT_TEST_PASSWORD`、
+  `ART_AI_UPSTREAM_SHAPE=fake` 与 `FAKE_CONTROL_ORIGIN=http://127.0.0.1:<fake 端口>` 运行
+  `python3 scripts/regression/three-view-to-multiview-fake.py --offering meshy/meshy-7.1-multiview/image-to-3d --only agent`。
+  仓库里还没有一键起这种栈再跑回归脚本的入口。
+- 设了 `FAKE_CONTROL_ORIGIN` 却读不到（地址不对、旧版 fake 没有这条路由答 404、应答不是 `{"requests": [...]}`）记 FAIL，
+  不会静默跳过。
+- 离线单测：`python3 -m unittest scripts.tests.test_three_view_multiview_fake`（血缘判定、顺序判定、控制路由读取的反例）。
