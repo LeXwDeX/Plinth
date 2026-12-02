@@ -253,6 +253,15 @@ describe('offeringMultiview', () => {
     warn.mockRestore();
   });
 
+  // #797 review: first_view_only tells a declared ordered model from a Legacy one, so it is kept, and only for ordered.
+  it('keeps first_view_only for a declared ordered model only', () => {
+    const declared = { ...shape, mode: 'ordered' as const, min_items: 1, first_view_only: true };
+    expect(offeringMultiview({ multiview: declared })).toEqual(declared);
+    const legacy = { ...shape, mode: 'ordered' as const };
+    expect(offeringMultiview({ multiview: legacy })).toEqual(legacy);
+    expect(offeringMultiview({ multiview: { ...shape, first_view_only: true } })).toEqual(shape);
+  });
+
   it('warns about an unusable projection', () => {
     const warn = vi.spyOn(console, 'warn').mockImplementation(() => {});
     const broken = [

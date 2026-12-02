@@ -73,7 +73,9 @@ export interface OfferingParameterWire {
 
 /**
  * #752: an Offering's normalized multiview shape as /api/v1/offerings projects it. `labelled` reads the view of each
- * picture; `ordered` reads the first picture as the required view and the others in any order.
+ * picture; `ordered` reads the first picture as the required view. `first_view_only` marks a declared ordered model,
+ * whose other pictures go in any order; an ordered model without it is one the server read from a Catalog that
+ * declares no multiview (Legacy), which takes only a contiguous prefix of `views` (#797 review).
  */
 export interface OfferingMultiviewWire {
   mode: 'labelled' | 'ordered';
@@ -81,6 +83,12 @@ export interface OfferingMultiviewWire {
   required_view: string;
   min_items: number;
   max_items: number;
+  first_view_only?: boolean;
+}
+
+/** Whether `chosen` is a contiguous prefix of the views, in their order: what a Legacy ordered model takes (#797 review). */
+export function viewPrefix(chosen: readonly string[], views: readonly { value: string }[]): boolean {
+  return chosen.length > 0 && chosen.length <= views.length && chosen.every((view, index) => views[index].value === view);
 }
 
 /** Public Offering self-description (#249): the three quality statements a person reads. */
@@ -176,7 +184,10 @@ export function offeringMultiview(offering: Pick<OfferingWire, 'multiview'>): Of
   }
   const minimum = Number.isInteger(projected.min_items) && projected.min_items > 0 ? projected.min_items : 1;
   const maximum = Number.isInteger(projected.max_items) && projected.max_items >= minimum ? projected.max_items : Math.max(minimum, views.length);
-  return { mode: projected.mode, views, required_view: required, min_items: minimum, max_items: maximum };
+  return {
+    mode: projected.mode, views, required_view: required, min_items: minimum, max_items: maximum,
+    ...(projected.mode === 'ordered' && projected.first_view_only === true ? { first_view_only: true } : {}),
+  };
 }
 
 /**

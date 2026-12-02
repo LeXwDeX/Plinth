@@ -155,7 +155,7 @@ describe('three-view card queue', () => {
 describe('three-view card with a multiview model', () => {
   const model = { modelId: 'mv-model', modelName: 'MV', views: [
     { value: 'front', label: '正面' }, { value: 'left', label: '左侧' }, { value: 'back', label: '背面' }, { value: 'right', label: '右侧' },
-  ], mode: 'labelled' as const, requiredView: 'front', minimumViews: 2, mediaTypes: ['image/png', 'image/jpeg'] };
+  ], mode: 'labelled' as const, firstViewOnly: false, requiredView: 'front', minimumViews: 2, mediaTypes: ['image/png', 'image/jpeg'] };
   const four = (slots: (SlotWire & { replaced?: boolean })[]): ThreeViewGroup => parseThreeViews({ items: [{
     run_id: 'run1', label: '三视图', source_asset_id: 'a0', created_at: '2026-11-03T10:00:00Z', complete: false,
     slots: slots.map((slot, index) => ({ key: ['front', 'left', 'back', 'right'][index], label: ['正面', '左侧', '背面', '右侧'][index],
@@ -228,7 +228,7 @@ describe('three-view card with a multiview model', () => {
   // #752: an ordered model (Meshy 7.1 multiview, min 1) runs once the front view is done, while the others still run;
   // it uses only the finished views, and without the front it says only the front is missing (its own Schema text).
   it('enables 用三视图生成 3D for an ordered model as soon as the front view is done', () => {
-    const meshy = { ...model, modelId: 'meshy-7.1-multiview', modelName: 'Meshy 7.1 多视图', mode: 'ordered' as const, minimumViews: 1 };
+    const meshy = { ...model, modelId: 'meshy-7.1-multiview', modelName: 'Meshy 7.1 多视图', mode: 'ordered' as const, firstViewOnly: true, minimumViews: 1 };
     const renderMeshy = (value: ThreeViewGroup) => renderToStaticMarkup(
       <ThreeViewCardView schema={schema} group={value} busy={null} queued={new Set()} thumbnail={() => ''} onAdvance={() => {}} onView={() => {}}
         onToThreeD={() => {}} model={meshy} onMultiview={() => {}} onStartRemaining={() => {}} onReplace={() => {}} />,

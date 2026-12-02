@@ -198,7 +198,9 @@ describe('multiview from a three-view group (#65)', () => {
   const viewList = [{ value: 'front', label: '正面' }, { value: 'left', label: '左侧' }, { value: 'back', label: '背面' }, { value: 'right', label: '右侧' }];
   // #752: the public multiview projection of /api/v1/offerings; a labelled model reads its views from it too.
   const labelled = { multiview: { mode: 'labelled', views: viewList, required_view: 'front', min_items: 2, max_items: 4 } };
-  const ordered = { multiview: { mode: 'ordered', views: viewList, required_view: 'front', min_items: 1, max_items: 4 } };
+  const ordered = { multiview: { mode: 'ordered', views: viewList, required_view: 'front', min_items: 1, max_items: 4, first_view_only: true } };
+  // #797 review: an ordered model from a Catalog that declares no multiview (Legacy): no first_view_only, min_items 2.
+  const legacy = { multiview: { mode: 'ordered', views: viewList, required_view: 'front', min_items: 2, max_items: 4 } };
   const views = { name: 'reference_views', label: 'v', type: 'string-array', semantic: 'reference-views', options: viewList };
   const pictures = { name: 'reference_assets', label: 'p', type: 'asset-array', semantic: 'reference-image', min_items: 2, max_items: 4, media_types: ['image/png'] };
 
@@ -280,6 +282,35 @@ describe('multiview from a three-view group (#65)', () => {
     expect(groupMultiview(noFront, meshy).ready).toBe(false);
   });
 
+  it('a Legacy ordered model takes only a contiguous prefix of its views, in their order (#797 review)', () => {
+    const old = multiviewModelOf(offering([pictures], { ...legacy, model_id: 'legacy-multi' }))!;
+    expect(old).toMatchObject({ mode: 'ordered', firstViewOnly: false, minimumViews: 2 });
+    const group = (done: string[]) => parseThreeViewGroup({
+      run_id: 'run4', slots: ['front', 'left', 'back', 'right'].map((key, index) => (done.includes(key)
+        ? { key, status: 'succeeded', task_id: `t${index}`, output_asset_id: `x${index}` }
+        : { key, status: 'running', task_id: `t${index}` })),
+      model_source: { slot: 'front' },
+    })!;
+    const frontBack = groupMultiview(group(['front', 'back']), old);
+    expect(frontBack.ready).toBe(false);
+    expect(frontBack.slots.map((slot) => slot.key)).toEqual(['front']);
+    const frontLeft = groupMultiview(group(['front', 'left']), old);
+    expect(frontLeft.ready).toBe(true);
+    expect(frontLeft.request.views).toEqual([{ view: 'front', assetId: 'x0', taskId: 't0' }, { view: 'left', assetId: 'x1', taskId: 't1' }]);
+    // The views after a gap are left out: front, left and right finished sends front and left.
+    const gap = groupMultiview(group(['front', 'left', 'right']), old);
+    expect(gap.ready).toBe(true);
+    expect(gap.slots.map((slot) => slot.key)).toEqual(['front', 'left']);
+    // A declared ordered model (first_view_only) still runs front and back.
+    const meshy = multiviewModelOf(offering([pictures], { ...ordered, model_id: 'meshy-7.1-multiview' }))!;
+    expect(meshy.firstViewOnly).toBe(true);
+    const declared = groupMultiview(group(['front', 'back']), meshy);
+    expect(declared.ready).toBe(true);
+    expect(declared.slots.map((slot) => slot.key)).toEqual(['front', 'back']);
+    // Only a declared ordered model words the wait as "only the front is missing", as the server does.
+    expect(multiviewWaitKey(old, [{ key: 'left' }])).toBe('multiview_wait');
+  });
+
   // #796 review: the wait line follows why the button waits. An ordered model says only the front is missing when the
   // front is not done; when the front is done but fewer views than its min_items are, it is the general line. A
   // labelled model always uses the general line, and a Schema without the ordered line falls back to it.
@@ -306,7 +337,7 @@ describe('multiview from a three-view group (#65)', () => {
 });
 
 describe('#691: which 3D model 用三视图生成 3D runs with', () => {
-  const model = { modelId: 'mv', modelName: 'MV', mode: 'labelled' as const, requiredView: 'front', views: [], minimumViews: 2, mediaTypes: [] };
+  const model = { modelId: 'mv', modelName: 'MV', mode: 'labelled' as const, firstViewOnly: false, requiredView: 'front', views: [], minimumViews: 2, mediaTypes: [] };
   it('runs only with the multiview model the person picked; no pick asks first, a single-picture pick is off', () => {
     expect(multiviewPickState(model, 'mv')).toBe('picked');
     expect(multiviewPickState(model, undefined)).toBe('none');

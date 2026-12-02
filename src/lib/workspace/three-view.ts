@@ -219,6 +219,8 @@ export interface MultiviewModel {
   mode: OfferingMultiviewWire['mode'];
   /** The view every set must include (the front). */
   requiredView: string;
+  /** A declared ordered model; an ordered one without it (Legacy) takes only a contiguous prefix of the views (#797 review). */
+  firstViewOnly: boolean;
   /** The view keys and labels, in the Offering's order. */
   views: { value: string; label: string }[];
   /** The Offering's own lower bound: 2 for a labelled model, its min_items (Meshy: 1) for an ordered one. */
@@ -237,6 +239,7 @@ export function multiviewModelOf(offering: OfferingWire): MultiviewModel | null 
     modelName: offering.model_name || offering.model_id,
     mode: multiview.mode,
     requiredView: multiview.required_view,
+    firstViewOnly: multiview.first_view_only === true,
     views: multiview.views,
     minimumViews: multiview.min_items,
     mediaTypes: pictures?.media_types ?? [],
@@ -292,7 +295,18 @@ export function groupMultiview(group: ThreeViewGroup, model: MultiviewModel): {
   request: MultiviewTurnRequest;
 } {
   const keys = new Set(model.views.map((view) => view.value));
-  const slots = group.slots.filter((slot) => slot.status === 'succeeded' && slot.outputAssetId !== '' && keys.has(slot.key));
+  let slots = group.slots.filter((slot) => slot.status === 'succeeded' && slot.outputAssetId !== '' && keys.has(slot.key));
+  if (model.mode === 'ordered' && !model.firstViewOnly) {
+    // #797 review: a Legacy ordered model takes only a contiguous prefix of its views, so only the finished views
+    // before the first gap are used, in the model's order; a front and back without the left waits.
+    const prefix: ThreeViewSlot[] = [];
+    for (const view of model.views) {
+      const slot = slots.find((candidate) => candidate.key === view.value);
+      if (!slot) break;
+      prefix.push(slot);
+    }
+    slots = prefix;
+  }
   const ready = slots.some((slot) => slot.key === model.requiredView) && slots.length >= model.minimumViews;
   return {
     slots,
@@ -307,18 +321,18 @@ export function groupMultiview(group: ThreeViewGroup, model: MultiviewModel): {
 
 /**
  * #752: the Schema key (under ui.studio.three_view and ui.unavailable.reason.three_view) of the line that says why
- * 用三视图生成 3D waits, by the real reason (#796 review): an ordered model whose required view (the front) is not among
+ * 用三视图生成 3D waits, by the real reason (#796 review): a declared ordered model (first_view_only) whose required view (the front) is not among
  * the finished views says only the front is missing (multiview_wait_ordered); a model that waits for more finished
  * views, and every labelled model, uses the general multiview_wait. `declared` says whether the Schema has a key; a
  * Schema without the ordered line falls back to the general one.
  */
 export function multiviewWaitKey(
-  model: Pick<MultiviewModel, 'mode' | 'requiredView'>,
+  model: Pick<MultiviewModel, 'mode' | 'firstViewOnly' | 'requiredView'>,
   finished: readonly Pick<ThreeViewSlot, 'key'>[],
   declared: (key: string) => boolean = () => true,
 ): 'multiview_wait' | 'multiview_wait_ordered' {
   const frontMissing = !finished.some((slot) => slot.key === model.requiredView);
-  return model.mode === 'ordered' && frontMissing && declared('multiview_wait_ordered') ? 'multiview_wait_ordered' : 'multiview_wait';
+  return model.mode === 'ordered' && model.firstViewOnly && frontMissing && declared('multiview_wait_ordered') ? 'multiview_wait_ordered' : 'multiview_wait';
 }
 
 export type TimelineItem<T> = { kind: 'message'; message: T } | { kind: 'group'; group: ThreeViewGroup };

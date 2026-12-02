@@ -1,4 +1,4 @@
-import { defaultMultiview, offeringMultiview, type OfferingMultiviewWire, type OfferingWire } from '@/lib/agent-offerings';
+import { defaultMultiview, offeringMultiview, viewPrefix, type OfferingMultiviewWire, type OfferingWire } from '@/lib/agent-offerings';
 import type { MultiviewTurnRequest } from '@/lib/chat/browser-client';
 import type { ParamOption } from '@/lib/providers/types';
 
@@ -16,6 +16,8 @@ export interface MultiviewOffering {
   views: ParamOption[];
   /** The view every set must include (the front). */
   requiredView: string;
+  /** A declared ordered model; an ordered one without it (Legacy) takes only a contiguous prefix of the views (#797 review). */
+  firstViewOnly: boolean;
   minPictures: number;
   maxPictures: number;
 }
@@ -25,6 +27,7 @@ function describe(offering: OfferingWire): MultiviewOffering | null {
   if (!multiview) return null;
   return {
     offering, mode: multiview.mode, views: multiview.views, requiredView: multiview.required_view,
+    firstViewOnly: multiview.first_view_only === true,
     minPictures: multiview.min_items, maxPictures: multiview.max_items,
   };
 }
@@ -72,16 +75,21 @@ export function defaultViewChoices(count: number, views: readonly ParamOption[])
   return Array.from({ length: count }, (_, index) => views[index]?.value ?? '');
 }
 
-/** Chosen views are unique, include the required view, and their count is within the Offering's picture limits. */
+/**
+ * Chosen views are unique, include the required view, and their count is within the Offering's picture limits. A
+ * Legacy ordered model (ordered, not first_view_only) also takes them only as a contiguous prefix of its views in
+ * picture order, as the server does (#797 review).
+ */
 export function validViewChoices(
   choices: readonly string[],
-  target: Pick<MultiviewOffering, 'requiredView' | 'minPictures' | 'maxPictures'>,
+  target: Pick<MultiviewOffering, 'mode' | 'views' | 'firstViewOnly' | 'requiredView' | 'minPictures' | 'maxPictures'>,
 ): boolean {
   const chosen = choices.filter((view) => view !== '');
   return new Set(chosen).size === chosen.length
     && chosen.includes(target.requiredView)
     && chosen.length >= target.minPictures
-    && chosen.length <= target.maxPictures;
+    && chosen.length <= target.maxPictures
+    && (target.mode !== 'ordered' || target.firstViewOnly || viewPrefix(chosen, target.views));
 }
 
 /** The chosen labels in picture order, for the turn's words. */
