@@ -3,7 +3,7 @@ import { describe, expect, it } from 'vitest';
 import type { OfferingWire } from '@/lib/agent-offerings';
 
 import {
-  fourViewRequested, groupIsActive, groupMultiview, groupProgress, groupTileStatus, interleaveGroups, requestedView, multiviewModelOf, multiviewPickState, parseThreeViewGroup, parseThreeViews, pickMultiviewModel,
+  fourViewRequested, groupIsActive, groupMultiview, groupProgress, groupTileStatus, interleaveGroups, requestedView, multiviewModelOf, multiviewPickState, multiviewWaitKey, parseThreeViewGroup, parseThreeViews, pickMultiviewModel,
   remainingSlots, slotAction, succeededCount, threeViewAutoContinuing, viewLabelOfTask, type ThreeViewGroup,
 } from './three-view';
 
@@ -271,6 +271,30 @@ describe('multiview from a three-view group (#65)', () => {
       model_source: { slot: 'front' },
     })!;
     expect(groupMultiview(noFront, meshy).ready).toBe(false);
+  });
+
+  // #796 review: the wait line follows why the button waits. An ordered model says only the front is missing when the
+  // front is not done; when the front is done but fewer views than its min_items are, it is the general line. A
+  // labelled model always uses the general line, and a Schema without the ordered line falls back to it.
+  it('picks the wait line by the real reason, not by the mode alone', () => {
+    const meshy = multiviewModelOf(offering([pictures], { ...ordered, model_id: 'meshy-7.1-multiview' }))!;
+    const strict = { ...meshy, minimumViews: 2 };
+    const tripo = multiviewModelOf(offering([pictures, views], labelled))!;
+    const slots = (keys: string[]) => keys.map((key) => ({ key }));
+    expect(multiviewWaitKey(meshy, slots(['left', 'back']))).toBe('multiview_wait_ordered');
+    expect(multiviewWaitKey(strict, slots(['front']))).toBe('multiview_wait');
+    expect(multiviewWaitKey(strict, slots([]))).toBe('multiview_wait_ordered');
+    expect(multiviewWaitKey(tripo, slots(['left']))).toBe('multiview_wait');
+    expect(multiviewWaitKey(meshy, slots(['left']), () => false)).toBe('multiview_wait');
+    expect(multiviewWaitKey(meshy, slots(['left']), (key) => key === 'multiview_wait_ordered')).toBe('multiview_wait_ordered');
+  });
+
+  it('reads an old /api/v1/offerings answer without any multiview field without failing', () => {
+    const old = offering([pictures, views]);
+    expect(multiviewModelOf(old)).toBeNull();
+    expect(pickMultiviewModel({ 'image-to-3d': [old, offering([pictures])] }, undefined)).toBeNull();
+    expect(pickMultiviewModel({}, 'mv')).toBeNull();
+    expect(pickMultiviewModel(undefined, undefined)).toBeNull();
   });
 });
 

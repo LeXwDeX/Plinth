@@ -191,7 +191,8 @@ export function StageHeader({ object }: { object: CurrentObject | null }) {
           // made into one model from its finished views, as the card's 用三视图生成 3D does.
           run: () => multiviewToThreeD(group, multiviewPick),
           disabled: !groupMultiview(group, multiviewPick).ready,
-          reason: text(`ui.studio.three_view.${multiviewWaitKey(multiviewPick)}`),
+          reason: text(`ui.studio.three_view.${multiviewWaitKey(multiviewPick, groupMultiview(group, multiviewPick).slots,
+            (key) => text(`ui.studio.three_view.${key}`) !== '')}`),
         }
         : {
           run: () => (replacedFront ? inputPictureToThreeD(replacedFront) : toThreeD(frontObject ?? object)),

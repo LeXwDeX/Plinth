@@ -492,6 +492,25 @@ func (c *Catalog) List(capability schemacontract.Capability) []schemacontract.Of
 	return result
 }
 
+// UndeclaredMultiviewOfferings names the enabled Offerings on the multi-image
+// endpoint that carry no multiview declaration (#752 review), in ID order. Such
+// an Offering, from an external or older Catalog, runs under the rules of
+// before #752 (a contiguous prefix of the view order, at least minimum_views);
+// the assembly warns about each one so its Catalog gets the declaration.
+func (c *Catalog) UndeclaredMultiviewOfferings() []schemacontract.OfferingID {
+	var ids []schemacontract.OfferingID
+	defaults := c.application.Chat.ThreeView.Multiview.MultiviewDefaults()
+	for _, offering := range offeringsList(c.byID) {
+		if !offering.Enabled {
+			continue
+		}
+		if spec, declared := offering.MultiviewSpec(defaults); declared && spec.Legacy {
+			ids = append(ids, offering.ID)
+		}
+	}
+	return ids
+}
+
 // sortOfferings puts Offerings in Catalog order: priority, then recommended,
 // then id. List and the shared lists both use it, so they stay in step.
 func sortOfferings(offerings []schemacontract.Offering) {

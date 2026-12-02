@@ -27,6 +27,19 @@ func TestOrderedMultiviewGroupWithoutTheFrontSaysOnlyTheFrontIsMissing(t *testin
 		t.Fatalf("ordered group without the front = %+v %v, want group_not_ready_ordered", run.result, run.err)
 	}
 
+	// #796 review: the ordered copy is only for a missing front. The Agent's
+	// group call with the front but fewer than minimum_views finished views
+	// (#795 readiness) keeps group_not_ready.
+	onlyFront := &fakeThreeViews{groups: map[string][]generationtool.GroupView{
+		"owner-a/session-a/run-1": {{View: "front", TaskID: "task-front", AssetID: "asset-front"}},
+	}}
+	few := runMultiviewIn(t, meshyScenario(nil), onlyFront, `{"model":"meshy-7.1-multiview","three_view_group":"run-1"}`, nil)
+	if few.err != nil || !few.result.NoSubmission ||
+		!strings.Contains(few.result.AgentContent, messages.GroupNotReady) ||
+		strings.Contains(few.result.AgentContent, messages.GroupNotReadyOrdered) {
+		t.Fatalf("ordered group with only the front = %+v %v, want group_not_ready", few.result, few.err)
+	}
+
 	labelled := runMultiviewIn(t, multiviewScenario{}, views, `{"model":"tripo-v3.1-multiview","three_view_group":"run-1"}`, nil)
 	if labelled.err != nil || !labelled.result.NoSubmission ||
 		!strings.Contains(labelled.result.AgentContent, messages.GroupNotReady) ||

@@ -301,10 +301,18 @@ export function groupMultiview(group: ThreeViewGroup, model: MultiviewModel): {
 
 /**
  * #752: the Schema key (under ui.studio.three_view and ui.unavailable.reason.three_view) of the line that says why
- * 用三视图生成 3D waits: an ordered model waits only for the front view, a labelled one for the front and one more.
+ * 用三视图生成 3D waits, by the real reason (#796 review): an ordered model whose required view (the front) is not among
+ * the finished views says only the front is missing (multiview_wait_ordered); a model that waits for more finished
+ * views, and every labelled model, uses the general multiview_wait. `declared` says whether the Schema has a key; a
+ * Schema without the ordered line falls back to the general one.
  */
-export function multiviewWaitKey(model: Pick<MultiviewModel, 'mode'>): 'multiview_wait' | 'multiview_wait_ordered' {
-  return model.mode === 'ordered' ? 'multiview_wait_ordered' : 'multiview_wait';
+export function multiviewWaitKey(
+  model: Pick<MultiviewModel, 'mode' | 'requiredView'>,
+  finished: readonly Pick<ThreeViewSlot, 'key'>[],
+  declared: (key: string) => boolean = () => true,
+): 'multiview_wait' | 'multiview_wait_ordered' {
+  const frontMissing = !finished.some((slot) => slot.key === model.requiredView);
+  return model.mode === 'ordered' && frontMissing && declared('multiview_wait_ordered') ? 'multiview_wait_ordered' : 'multiview_wait';
 }
 
 export type TimelineItem<T> = { kind: 'message'; message: T } | { kind: 'group'; group: ThreeViewGroup };

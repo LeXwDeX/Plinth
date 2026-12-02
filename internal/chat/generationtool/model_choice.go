@@ -208,7 +208,8 @@ func (executor *Executor) acceptsModelInput(offering generation.Offering, input 
 // Offering's own lower bound (#752: an ordered Offering's min_items, a labelled
 // one's raised to the Schema's minimum_views). A group leaves out a view the
 // Offering does not name, as fitMultiviewViews does; the views need not follow
-// the view order.
+// the view order, except on an undeclared multi-image Offering (Legacy), which
+// keeps the contiguous prefix of before #752.
 func multiviewAccepts(offering generation.Offering, views []string, group bool, multiview catalog.ChatThreeViewMultiviewSchema) bool {
 	spec, declared := offering.MultiviewSpec(multiview.MultiviewDefaults())
 	if !declared {
@@ -226,7 +227,8 @@ func multiviewAccepts(offering generation.Offering, views []string, group bool, 
 		kept = append(kept, view)
 	}
 	return len(kept) >= spec.MinItems &&
-		(multiview.RequiredView == "" || slices.Contains(kept, multiview.RequiredView))
+		(multiview.RequiredView == "" || slices.Contains(kept, multiview.RequiredView)) &&
+		(!spec.Legacy || viewPrefix(kept, spec.ViewValues()))
 }
 
 // profileOffering is the first recommendation of the purpose that is

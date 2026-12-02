@@ -8,6 +8,7 @@ import (
 	"github.com/LeXwDeX/Plinth/internal/catalog"
 	"github.com/LeXwDeX/Plinth/internal/chat"
 	"github.com/LeXwDeX/Plinth/internal/generation"
+	"github.com/LeXwDeX/Plinth/internal/schema"
 )
 
 const meshyMultiviewOffering = "meshy/meshy-7.1-multiview/image-to-3d"
@@ -64,16 +65,16 @@ func TestMultiviewReadersFollowTheNormalizedSpec(t *testing.T) {
 		if !TakesSeveralViews(offering) {
 			t.Errorf("%s: TakesSeveralViews = false", name)
 		}
-		if _, _, declared := multiviewViewsOf(offering, multiview); !declared {
-			t.Errorf("%s: multiviewViewsOf not declared", name)
+		if _, declared := offering.MultiviewSpec(multiview.MultiviewDefaults()); !declared {
+			t.Errorf("%s: no multiview spec", name)
 		}
 	}
 	if declaresReferenceViews(meshy) || declaresReferenceViews(historical) || !declaresReferenceViews(tripo) {
 		t.Fatal("only the labelled Tripo Offering takes a reference-views argument")
 	}
-	views, ordered, _ := multiviewViewsOf(historical, multiview)
-	if !ordered || !reflect.DeepEqual(views, multiview.ViewOrder) {
-		t.Fatalf("historical views = %v ordered=%v, want the chat view order", views, ordered)
+	spec, _ := historical.MultiviewSpec(multiview.MultiviewDefaults())
+	if spec.Mode != schema.MultiviewOrdered || !spec.Legacy || !reflect.DeepEqual(spec.ViewValues(), multiview.ViewOrder) {
+		t.Fatalf("historical spec = %+v, want the chat view order", spec)
 	}
 	single, _ := product.Get("meshy/meshy-7.1/image-to-3d")
 	if TakesSeveralViews(single) {
@@ -114,7 +115,9 @@ func TestHistoricalOrderedSnapshotKeepsItsViewsByPosition(t *testing.T) {
 	}
 	tool := catalog.ChatToolSchema{}
 	tool.ResultFields.ReferenceNote = "reference_note"
-	if note := ReferenceViewsNote(tool, meshy, multiview, input, nil); note != "由 正面 / 其他视角 / 其他视角 视图生成" {
+	// #752 review: the declared ordered note says the first picture is read as
+	// the front (ordered_views_note); the historical snapshot keeps views_note.
+	if note := ReferenceViewsNote(tool, meshy, multiview, input, nil); note != "由 正面 / 其他视角 / 其他视角 视图生成；第 1 张按正面读取，其余视角由模型自行判断" {
 		t.Fatalf("declared note = %q", note)
 	}
 	if note := ReferenceViewsNote(tool, historical, multiview, input, nil); note != "由 front / left / back 视图生成" {

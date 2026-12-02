@@ -254,6 +254,39 @@ describe('three-view card with a multiview model', () => {
     expect(noFront).toContain(`data-testid="unavailable-detail">${messages['ui.studio.three_view.multiview_wait_ordered']}<`);
     expect(noFront).toContain(`无法使用，${messages['ui.unavailable.reason.three_view.multiview_wait_ordered']}`);
     expect(noFront).not.toContain(messages['ui.studio.three_view.multiview_wait']);
+
+    // #796 review: an ordered model whose front is done but whose finished views are fewer than its min_items waits
+    // for more views, not for the front: the general line.
+    const strict = { ...meshy, minimumViews: 2 };
+    const fewViews = renderToStaticMarkup(
+      <ThreeViewCardView schema={schema} group={four([
+        { status: 'succeeded', task_id: 't1', output_asset_id: 'x1' },
+        { status: 'running', task_id: 't2' },
+        { status: 'not_started', startable: true },
+        { status: 'not_started', startable: true },
+      ])} busy={null} queued={new Set()} thumbnail={() => ''} onAdvance={() => {}} onView={() => {}}
+        onToThreeD={() => {}} model={strict} onMultiview={() => {}} onStartRemaining={() => {}} onReplace={() => {}} />,
+    );
+    expect(isDisabled(buttonTag(fewViews, 'three-view-multiview'))).toBe(true);
+    expect(fewViews).toContain(`data-testid="unavailable-detail">${messages['ui.studio.three_view.multiview_wait']}<`);
+    expect(fewViews).toContain(`无法使用，${messages['ui.unavailable.reason.three_view.multiview_wait']}`);
+    expect(fewViews).not.toContain(messages['ui.studio.three_view.multiview_wait_ordered']);
+
+    // A Schema without the ordered lines falls back to the general ones.
+    const bare = { ...schema, content: { ...schema.content, messages: { ...messages } } };
+    delete bare.content.messages['ui.studio.three_view.multiview_wait_ordered'];
+    delete bare.content.messages['ui.unavailable.reason.three_view.multiview_wait_ordered'];
+    const fallback = renderToStaticMarkup(
+      <ThreeViewCardView schema={bare} group={four([
+        { status: 'running', task_id: 't1' },
+        { status: 'succeeded', task_id: 't2', output_asset_id: 'x2' },
+        { status: 'not_started', startable: true },
+        { status: 'not_started', startable: true },
+      ])} busy={null} queued={new Set()} thumbnail={() => ''} onAdvance={() => {}} onView={() => {}}
+        onToThreeD={() => {}} model={meshy} onMultiview={() => {}} onStartRemaining={() => {}} onReplace={() => {}} />,
+    );
+    expect(fallback).toContain(`data-testid="unavailable-detail">${messages['ui.studio.three_view.multiview_wait']}<`);
+    expect(fallback).toContain(`无法使用，${messages['ui.unavailable.reason.three_view.multiview_wait']}`);
   });
 
   it('offers 替换 on every view except one in flight', () => {

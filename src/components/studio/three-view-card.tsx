@@ -133,6 +133,11 @@ export function ThreeViewCardView({
   const multiview = model ? groupMultiview(group, model) : null;
   const separator = text(schema, 'view_separator');
   const usedViews = multiview?.slots.map((slot) => slot.label).join(separator) ?? '';
+  // #796 review: the wait line follows the real reason; both of its Schema keys must exist for the ordered one.
+  const waitKey = model && multiview
+    ? multiviewWaitKey(model, multiview.slots, (key) => schemaText(schema, `ui.studio.three_view.${key}`) !== ''
+      && schemaText(schema, `ui.unavailable.reason.three_view.${key}`) !== '')
+    : 'multiview_wait';
   const picker = useRef<HTMLInputElement>(null);
   // #691: a press of 用三视图生成 3D or 只用正面转 3D asks for a turn; while that request waits, is sent or runs (or its
   // model confirmation is open) neither may be pressed again, so a double click never queues two paid turns. The
@@ -341,8 +346,8 @@ export function ThreeViewCardView({
               <UnavailableNotice
                 testId="three-view-multiview-views"
                 className="text-[11px]"
-                label={unavailableLabel(schema, schemaText(schema, `ui.unavailable.reason.three_view.${multiviewWaitKey(model)}`))}
-                detail={text(schema, multiviewWaitKey(model))}
+                label={unavailableLabel(schema, schemaText(schema, `ui.unavailable.reason.three_view.${waitKey}`))}
+                detail={text(schema, waitKey)}
               />
             )}
           </div>

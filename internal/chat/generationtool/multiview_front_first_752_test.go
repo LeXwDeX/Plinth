@@ -129,13 +129,10 @@ func TestOrderedMultiviewFromAGroupPutsTheFrontFirst(t *testing.T) {
 	if !reflect.DeepEqual(selected.resolver.urls, want) {
 		t.Fatalf("canvas turn frozen pictures = %v, want %v", selected.resolver.urls, want)
 	}
-
-	// A group with only its front view finished runs on Meshy (min_items 1).
-	onlyFront := &fakeThreeViews{groups: map[string][]generationtool.GroupView{
-		"owner-a/session-a/run-1": {{View: "front", TaskID: "task-front", AssetID: "asset-front"}},
-	}}
-	front := runMultiviewIn(t, meshyScenario(nil), onlyFront, `{"model":"meshy-7.1-multiview","three_view_group":"run-1"}`, nil)
-	wantMeshyRun(t, front)
+	// A group with only its front view finished: the Agent's group call is
+	// refused and the person's press runs, one case per entry
+	// (TestOrderedMultiviewGroupWithOnlyTheFrontRunsOnlyFromThePersonsPress,
+	// #752 review).
 }
 
 // A labelled Offering keeps chat.three_view.multiview.minimum_views: one

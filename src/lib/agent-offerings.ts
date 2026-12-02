@@ -137,18 +137,43 @@ export interface OfferingWire {
   multiview?: OfferingMultiviewWire;
 }
 
+/** Projections already warned about, so a list fetched again does not repeat the same warning (#796 review). */
+const warnedMultiview = new Set<string>();
+
+function warnMultiview(reason: string, projected: unknown): void {
+  const key = `${reason} ${JSON.stringify(projected)}`;
+  if (warnedMultiview.has(key)) return;
+  warnedMultiview.add(key);
+  console.warn(`offerings: unusable multiview projection (${reason})`, projected);
+}
+
 /**
  * The multiview shape an Offering projects, or null when it takes no several views or the projection is unusable
- * (no mode, no views, or no required view among them).
+ * (no mode, no views, or a required view that is not among them); an unusable one is warned about once. A projection
+ * without a required view reads its first view as the required one rather than losing the model (#796 review).
  */
 export function offeringMultiview(offering: Pick<OfferingWire, 'multiview'>): OfferingMultiviewWire | null {
   const projected = offering.multiview;
-  if (!projected || (projected.mode !== 'labelled' && projected.mode !== 'ordered')) return null;
+  if (!projected) return null;
+  if (projected.mode !== 'labelled' && projected.mode !== 'ordered') {
+    warnMultiview('mode', projected);
+    return null;
+  }
   const views = (Array.isArray(projected.views) ? projected.views : [])
     .filter((view) => typeof view?.value === 'string' && view.value !== '')
     .map((view) => ({ value: view.value, label: view.label || view.value }));
-  const required = projected.required_view;
-  if (views.length === 0 || !required || !views.some((view) => view.value === required)) return null;
+  if (views.length === 0) {
+    warnMultiview('views', projected);
+    return null;
+  }
+  let required = projected.required_view;
+  if (!required) {
+    warnMultiview('required_view missing, first view used', projected);
+    required = views[0].value;
+  } else if (!views.some((view) => view.value === required)) {
+    warnMultiview('required_view not among the views', projected);
+    return null;
+  }
   const minimum = Number.isInteger(projected.min_items) && projected.min_items > 0 ? projected.min_items : 1;
   const maximum = Number.isInteger(projected.max_items) && projected.max_items >= minimum ? projected.max_items : Math.max(minimum, views.length);
   return { mode: projected.mode, views, required_view: required, min_items: minimum, max_items: maximum };

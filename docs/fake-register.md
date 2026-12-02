@@ -902,7 +902,7 @@
 #### `meshy-openapi-v1/multi-image-front-first` · other · constructed
 
 - 端点：`POST /multi-image-to-3d`
-- 行为：官方说明 image_urls 收 1 到 4 张，用 meshy-7.1 或 latest 时第一张当正面、其余顺序无所谓。fake 不检查顺序，产物也不随顺序变化；它只把每次受理的创建里 image_urls 的顺序与每张的 sha256（data URI 取解码后的字节，其他取 URL 文本）记到仅供测试的控制路由 GET/DELETE /fake/control/meshy-multi-image-requests（#752），不改 wire 应答、不留图片字节，供回归断言收到的第一张是正面。
+- 行为：官方说明 image_urls 收 1 到 4 张，用 meshy-7.1 或 latest 时第一张当正面、其余顺序无所谓；同时给 input_task_id 时以任务为准。fake 不检查顺序，产物也不随顺序变化；它只把每次受理、且没带 input_task_id 的创建里 image_urls 的顺序、每张的 sha256（data URI 按创建校验的口径取 base64 解码后的字节，其他字符串取 URL 文本；非字符串或解不开的 data URI 标 invalid、不带摘要）与请求的 ai_model 记到仅供测试的控制路由 GET/DELETE /fake/control/meshy-multi-image-requests（#752），不改 wire 应答、不留图片字节，供回归断言收到的第一张是正面。
 - 依据：https://docs.meshy.ai/en/api/multi-image-to-3d（Multi-image to 3D（image_urls））
 - 核对日期：2026-12-02
 - 没有真实样本的原因：没有图片内容可区分的真实调用；「首张当正面」的效果要付费 3D 调用才能看到，3D 只用 fake，未申请真实调用

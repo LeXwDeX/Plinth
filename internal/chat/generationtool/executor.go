@@ -690,10 +690,28 @@ func (executor *Executor) execute(
 				multiviewFront = multiview.URLs[0]
 			}
 		case multiview.ordered && multiview.front < len(turnReferenceURLs):
+			// #752 review: a picture of a three-view group is checked by its
+			// group's own view, not by the call's position or label.
+			refusal, err := executor.groupFrontRefusal(ctx, command, turnReferenceURLs, multiview.front)
+			if err != nil {
+				result := executor.executionFailure(command, "")
+				result.NoSubmission = true
+				return result, err
+			}
+			if refusal != "" {
+				return executor.refusal(command, refusalMultiviewViews, refusal), nil
+			}
 			multiviewFront = turnReferenceURLs[multiview.front]
 			groups = executor.referenceGroupsOf(command, identityReferenceURLs, styleReferenceURLs,
 				frontFirst(turnReferenceURLs, multiview.front), false)
 			referenceURLs = groups.URLs
+		}
+		// #752: an ordered Offering reads the first picture as the front, so the
+		// list must start with it; anything else is refused before the input is
+		// reviewed, the prompt is written or anything is frozen or sent.
+		if multiview.ordered && (len(referenceURLs) == 0 || referenceURLs[0] != multiviewFront) {
+			return executor.refusal(command, refusalMultiviewViews,
+				executor.localized(command, executor.chat.ThreeView.Messages.ViewsInvalid)), nil
 		}
 	}
 	if groups.Identity+groups.Style > 0 {
@@ -858,13 +876,6 @@ func (executor *Executor) execute(
 	trace.Final = prompt
 	if refused {
 		return refusalResult, nil
-	}
-	// #752: an ordered Offering reads the first picture as the front, so the
-	// frozen list must start with it; anything else is refused before it is
-	// frozen or sent.
-	if multiview != nil && multiview.ordered && (len(referenceURLs) == 0 || referenceURLs[0] != multiviewFront) {
-		return executor.refusal(command, refusalMultiviewViews,
-			executor.localized(command, executor.chat.ThreeView.Messages.ViewsInvalid)), nil
 	}
 	input, referenceIDs, err := executor.buildInput(
 		ctx,

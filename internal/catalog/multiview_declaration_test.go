@@ -101,7 +101,7 @@ func TestOfferingMultiviewDeclarationRules(t *testing.T) {
 // platform order.
 func TestOfferingMultiviewViewsFollowTheChatViewOrder(t *testing.T) {
 	multiview := ChatThreeViewMultiviewSchema{RequiredView: "front", ViewOrder: []string{"front", "left", "back", "right"},
-		OtherViewLabel: "其他视角"}
+		OtherViewLabel: "其他视角", OrderedViewsNote: "由 {views} 视图生成；第 1 张按正面读取"}
 	ordered := multiviewDeclarationOffering(schema.MultiviewOrdered)
 	offerings := func(offering schema.Offering) generationMap {
 		return generationMap{offering.ID: offering}
@@ -109,7 +109,8 @@ func TestOfferingMultiviewViewsFollowTheChatViewOrder(t *testing.T) {
 	if err := validateOfferingMultiviewViews(multiview, offerings(ordered)); err != nil {
 		t.Fatalf("valid views refused: %v", err)
 	}
-	if err := validateOfferingMultiviewViews(ChatThreeViewMultiviewSchema{RequiredView: "front", OtherViewLabel: "其他视角"}, offerings(ordered)); err != nil {
+	if err := validateOfferingMultiviewViews(ChatThreeViewMultiviewSchema{RequiredView: "front", OtherViewLabel: "其他视角",
+		OrderedViewsNote: "由 {views} 视图生成"}, offerings(ordered)); err != nil {
 		t.Fatalf("platform order refused: %v", err)
 	}
 	unknown := multiviewDeclarationOffering(schema.MultiviewOrdered)
@@ -171,7 +172,7 @@ func TestDefaultCatalogMultiviewDeclarations(t *testing.T) {
 	}
 	spec, ok := meshy.MultiviewSpec(defaults)
 	want := schema.MultiviewSpec{
-		Mode: schema.MultiviewOrdered, RequiredView: "front", MinItems: 1, MaxItems: 4,
+		Mode: schema.MultiviewOrdered, RequiredView: "front", MinItems: 1, MaxItems: 4, FirstViewOnly: true,
 		Views: []schema.MultiviewView{
 			{Value: "front", Label: "正面"}, {Value: "left", Label: "左侧"},
 			{Value: "back", Label: "背面"}, {Value: "right", Label: "右侧"},
@@ -216,7 +217,7 @@ func TestDefaultCatalogMultiviewDeclarations(t *testing.T) {
 // the other pictures with other_view_label.
 func TestOrderedMultiviewNeedsTheFrontFirstAndTheOtherViewLabel(t *testing.T) {
 	multiview := ChatThreeViewMultiviewSchema{RequiredView: "front", ViewOrder: []string{"front", "left", "back", "right"},
-		OtherViewLabel: "其他视角"}
+		OtherViewLabel: "其他视角", OrderedViewsNote: "由 {views} 视图生成；第 1 张按正面读取"}
 	offerings := func(offering schema.Offering) generationMap { return generationMap{offering.ID: offering} }
 	ordered := multiviewDeclarationOffering(schema.MultiviewOrdered)
 	if err := validateOfferingMultiviewViews(multiview, offerings(ordered)); err != nil {
@@ -235,6 +236,45 @@ func TestOrderedMultiviewNeedsTheFrontFirstAndTheOtherViewLabel(t *testing.T) {
 	// A Catalog with only labelled Offerings needs no other_view_label.
 	if err := validateOfferingMultiviewViews(unlabelled, offerings(multiviewDeclarationOffering(schema.MultiviewLabelled))); err != nil {
 		t.Fatalf("labelled Offering refused: %v", err)
+	}
+	// #752 review: the note of an ordered step says the first picture is read
+	// as the front, so an ordered Offering needs ordered_views_note too.
+	unnoted := multiview
+	unnoted.OrderedViewsNote = ""
+	if err := validateOfferingMultiviewViews(unnoted, offerings(ordered)); err == nil || !strings.Contains(err.Error(), "ordered_views_note") {
+		t.Fatalf("missing ordered_views_note error = %v", err)
+	}
+	unnoted.OrderedViewsNote = "第 1 张按正面读取"
+	if err := validateOfferingMultiviewViews(unnoted, offerings(ordered)); err == nil || !strings.Contains(err.Error(), "{views}") {
+		t.Fatalf("ordered_views_note without {views} error = %v", err)
+	}
+	if err := validateOfferingMultiviewViews(unnoted, offerings(multiviewDeclarationOffering(schema.MultiviewLabelled))); err != nil {
+		t.Fatalf("labelled Offering refused: %v", err)
+	}
+}
+
+// #752 review: an enabled Offering on the multi-image endpoint without the
+// multiview declaration (an external or older Catalog) runs under the rules of
+// before #752; the Catalog names it so the assembly can warn about it.
+func TestUndeclaredMultiviewOfferingsNamesEnabledLegacyOfferings(t *testing.T) {
+	product, err := LoadDefault()
+	if err != nil {
+		t.Fatal(err)
+	}
+	if ids := product.UndeclaredMultiviewOfferings(); len(ids) != 0 {
+		t.Fatalf("the shipped Catalog has undeclared multiview Offerings %v", ids)
+	}
+	meshy, found := product.Get("meshy/meshy-7.1-multiview/image-to-3d")
+	if !found {
+		t.Fatal("shipped Meshy multiview Offering missing")
+	}
+	meshy.Multiview = nil
+	disabled := meshy
+	disabled.ID, disabled.Enabled = "meshy/meshy-old-multiview/image-to-3d", false
+	single, _ := product.Get("meshy/meshy-7.1/image-to-3d")
+	legacy := &Catalog{application: product.Application(), byID: generationMap{meshy.ID: meshy, disabled.ID: disabled, single.ID: single}}
+	if ids := legacy.UndeclaredMultiviewOfferings(); !reflect.DeepEqual(ids, []schema.OfferingID{meshy.ID}) {
+		t.Fatalf("undeclared multiview Offerings = %v, want only the enabled Meshy", ids)
 	}
 }
 
