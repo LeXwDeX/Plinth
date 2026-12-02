@@ -20,14 +20,14 @@
 |---|---|---|---|---|---|
 | `tripo/v3` | 27 | 28 | 2 | 57 | 2026-11-25 |
 | `openai/v1` | 5 | 15 | 0 | 20 | 2026-11-25 |
-| `meshy/openapi-v1` | 25 | 26 | 0 | 51 | 2026-11-25 |
+| `meshy/openapi-v1` | 25 | 27 | 0 | 52 | 2026-11-25 |
 | `meshy/openapi-v2` | 7 | 6 | 0 | 13 | 2026-11-24 |
 | `hyper3d/api-v2` | 9 | 13 | 0 | 22 | 2026-11-24 |
 | `openai/images-v1` | 4 | 8 | 1 | 13 | 2026-11-25 |
 | `gemini/images-v1` | 2 | 4 | 3 | 9 | 2026-10-29 |
 | `jimeng/api-v3` | 2 | 5 | 0 | 7 | 2026-10-29 |
 | `matting/api-v1` | 3 | 6 | 0 | 9 | 2026-11-23 |
-| 合计 | 84 | 111 | 6 | 201 | 2026-11-25 |
+| 合计 | 84 | 112 | 6 | 202 | 2026-11-25 |
 
 「最近一次真实调用」取该版本 `real` 条目所引样本中最新的 `captured_at_utc`；未入库的真实观测不计入。
 
@@ -898,6 +898,15 @@
 - 核对日期：2026-11-25
 - 没有真实样本的原因：组合拒绝没有真实请求过
 - 备注：单图 enable_pbr true 配 should_texture false 的 400 已有真实样本，见 real 条目 image-to-3d-pbr-without-texture（#581）。
+
+#### `meshy-openapi-v1/multi-image-front-first` · other · constructed
+
+- 端点：`POST /multi-image-to-3d`
+- 行为：官方说明 image_urls 收 1 到 4 张，用 meshy-7.1 或 latest 时第一张当正面、其余顺序无所谓。fake 不检查顺序，产物也不随顺序变化；它只把每次受理的创建里 image_urls 的顺序与每张的 sha256（data URI 取解码后的字节，其他取 URL 文本）记到仅供测试的控制路由 GET/DELETE /fake/control/meshy-multi-image-requests（#752），不改 wire 应答、不留图片字节，供回归断言收到的第一张是正面。
+- 依据：https://docs.meshy.ai/en/api/multi-image-to-3d（Multi-image to 3D（image_urls））
+- 核对日期：2026-12-02
+- 没有真实样本的原因：没有图片内容可区分的真实调用；「首张当正面」的效果要付费 3D 调用才能看到，3D 只用 fake，未申请真实调用
+- 备注：官方没写 meshy-6、meshy-6-lite 的顺序规则。控制路由是 fake 的测试观察能力，不是上游契约，也不证明真实上游按此生成。
 
 #### `meshy-openapi-v1/image-to-3d-rich-success` · response-shape · constructed
 
