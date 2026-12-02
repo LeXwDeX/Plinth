@@ -16,7 +16,7 @@ import { formatSchemaText, schemaCountMessage, schemaText, type ProductSchema } 
 import { unavailableLabel } from '@/lib/unavailable';
 import { taskAssetRoute } from '@/lib/workspace/model-formats';
 import {
-  fourViewRequested, groupMultiview, groupProgress, multiviewPickState, pickMultiviewModel, remainingCredits, remainingSlots, requestedView, slotAction, slotReplaceable, threeViewAutoContinuing,
+  fourViewRequested, groupMultiview, groupProgress, multiviewPickState, multiviewWaitKey, pickMultiviewModel, remainingCredits, remainingSlots, requestedView, slotAction, slotReplaceable, threeViewAutoContinuing,
   type MultiviewModel, type ThreeViewGroup, type ThreeViewSlot,
 } from '@/lib/workspace/three-view';
 import { cn } from '@/lib/utils';
@@ -133,6 +133,11 @@ export function ThreeViewCardView({
   const multiview = model ? groupMultiview(group, model) : null;
   const separator = text(schema, 'view_separator');
   const usedViews = multiview?.slots.map((slot) => slot.label).join(separator) ?? '';
+  // #796 review: the wait line follows the real reason; both of its Schema keys must exist for the ordered one.
+  const waitKey = model && multiview
+    ? multiviewWaitKey(model, multiview.slots, (key) => schemaText(schema, `ui.studio.three_view.${key}`) !== ''
+      && schemaText(schema, `ui.unavailable.reason.three_view.${key}`) !== '')
+    : 'multiview_wait';
   const picker = useRef<HTMLInputElement>(null);
   // #691: a press of 用三视图生成 3D or 只用正面转 3D asks for a turn; while that request waits, is sent or runs (or its
   // model confirmation is open) neither may be pressed again, so a double click never queues two paid turns. The
@@ -235,6 +240,14 @@ export function ThreeViewCardView({
                 {slot.status === 'succeeded' ? <Check aria-hidden className="size-3" /> : null}
                 {status}
               </span>
+              {slot.status === 'rejected' && slot.reviewReasons ? (
+                // #691: why the check refused this view, as the server words it from the Schema; the retry below stays one press.
+                <HintTooltip name={slot.reviewReasons} className="w-full min-w-0">
+                  <span className="line-clamp-4 break-words text-[11px] leading-4 text-muted-foreground" data-testid="three-view-review-reasons">
+                    {slot.reviewReasons}
+                  </span>
+                </HintTooltip>
+              ) : null}
               {slot.status === 'awaiting_approval' ? (
                 <span className="text-[11px] leading-4 text-muted-foreground">{text(schema, 'waiting_approval')}</span>
               ) : null}
@@ -341,8 +354,8 @@ export function ThreeViewCardView({
               <UnavailableNotice
                 testId="three-view-multiview-views"
                 className="text-[11px]"
-                label={unavailableLabel(schema, schemaText(schema, 'ui.unavailable.reason.three_view.multiview_wait'))}
-                detail={text(schema, 'multiview_wait')}
+                label={unavailableLabel(schema, schemaText(schema, `ui.unavailable.reason.three_view.${waitKey}`))}
+                detail={text(schema, waitKey)}
               />
             )}
           </div>

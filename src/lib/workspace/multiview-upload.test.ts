@@ -6,13 +6,25 @@ import { assetFromURL, buildMultiviewRequest, chosenViewLabels, defaultViewChoic
 const routes = { asset_item: '/api/v1/assets/{assetID}', task_asset: '/api/v1/tasks/{taskID}/assets/{assetID}' };
 const views = [{ value: 'front', label: '正面' }, { value: 'left', label: '左侧' }, { value: 'back', label: '背面' }, { value: 'right', label: '右侧' }];
 
-function offering(modelId: string, parameters: OfferingParameterWire[], available = true): OfferingWire {
-  return { id: modelId, model_id: modelId, model_name: modelId, available, parameters } as unknown as OfferingWire;
+// #752: the public multiview projection of /api/v1/offerings, the one place a multiview model is read from.
+const labelled = { mode: 'labelled', views, required_view: 'front', min_items: 2, max_items: 4 };
+const ordered = { mode: 'ordered', views, required_view: 'front', min_items: 1, max_items: 4, first_view_only: true };
+// An ordered model from an external or old Catalog that declares no multiview: the server reads it from its endpoint
+// (Legacy), projects no first_view_only, raises min_items to two and takes only a contiguous prefix of the views.
+const legacy = { mode: 'ordered', views, required_view: 'front', min_items: 2, max_items: 4 };
+function offering(modelId: string, parameters: OfferingParameterWire[], available = true, multiview?: object): OfferingWire {
+  return { id: modelId, model_id: modelId, model_name: modelId, available, parameters, ...(multiview ? { multiview } : {}) } as unknown as OfferingWire;
 }
 const multi = (modelId: string, available = true) => offering(modelId, [
   { name: 'reference_assets', label: 'r', type: 'asset-array', semantic: 'reference-image', min_items: 2, max_items: 4 },
   { name: 'views', label: 'v', type: 'string-array', semantic: 'reference-views', options: views },
-], available);
+], available, labelled);
+const meshy = (available = true) => offering('meshy-7.1-multiview', [
+  { name: 'reference_assets', label: 'r', type: 'asset-array', semantic: 'reference-image', min_items: 1, max_items: 4 },
+], available, ordered);
+const legacyMulti = () => offering('legacy-multi', [
+  { name: 'reference_assets', label: 'r', type: 'asset-array', semantic: 'reference-image', min_items: 2, max_items: 4 },
+], true, legacy);
 const single = offering('single', [{ name: 'reference_assets', label: 'r', type: 'asset-array', semantic: 'reference-image' }]);
 const named = (modelId: string, modelName: string, parameters: OfferingParameterWire[], available = true): OfferingWire => (
   { ...offering(modelId, parameters, available), model_name: modelName } as OfferingWire
@@ -20,9 +32,14 @@ const named = (modelId: string, modelName: string, parameters: OfferingParameter
 
 // #721: the 用作多视角 entry shows for 2–4 attached pictures with a multiview model and outside editing; never for one.
 describe('multiviewEntryOffered', () => {
-  const target = { offering: multi('tripo-h3'), views, minPictures: 2, maxPictures: 4 };
+  const target = { offering: multi('tripo-h3'), mode: 'labelled' as const, views, firstViewOnly: false, requiredView: 'front', minPictures: 2, maxPictures: 4 };
   it('offers the entry for two to four pictures', () => {
     expect([0, 1, 2, 3, 4, 5].map((count) => multiviewEntryOffered(target, count, false))).toEqual([false, false, true, true, true, false]);
+  });
+  it('still starts at two pictures for an ordered model that takes one (#752: one picture is sent as it is)', () => {
+    const ordered = multiviewOffering([meshy()])!;
+    expect(ordered.minPictures).toBe(1);
+    expect([0, 1, 2, 3, 4, 5].map((count) => multiviewEntryOffered(ordered, count, false))).toEqual([false, false, true, true, true, false]);
   });
   it('does not offer it without a multiview model or while editing a sent message', () => {
     expect(multiviewEntryOffered(null, 2, false)).toBe(false);
@@ -31,8 +48,10 @@ describe('multiviewEntryOffered', () => {
 });
 
 describe('multiviewOffering', () => {
-  it('detects by the reference-views semantic only, among available offerings', () => {
+  it('detects by the public multiview projection only, among available offerings', () => {
     expect(multiviewOffering([single])).toBeNull();
+    // #752: a reference-views parameter without the projection is not read.
+    expect(multiviewOffering([offering('bare', multi('bare').parameters)])).toBeNull();
     expect(multiviewOffering([multi('m1', false)])).toBeNull();
     expect(multiviewOffering([single, multi('m1')])?.offering.model_id).toBe('m1');
   });
@@ -42,17 +61,27 @@ describe('multiviewOffering', () => {
     expect([found.minPictures, found.maxPictures]).toEqual([2, 4]);
     expect(multiviewOffering([multi('m1'), multi('m2')], 'single')?.offering.model_id).toBe('m1');
   });
+  it('reads an ordered model from its projection: its own views, front and lower bound (#752)', () => {
+    const found = multiviewOffering([meshy()], 'meshy-7.1-multiview')!;
+    expect(found).toMatchObject({ mode: 'ordered', requiredView: 'front', minPictures: 1, maxPictures: 4 });
+    expect(found.views.map((view) => view.value)).toEqual(['front', 'left', 'back', 'right']);
+  });
+  it('without a pick prefers a labelled model over an ordered one listed first', () => {
+    expect(multiviewOffering([meshy(), multi('tripo-p2-multiview')])?.offering.model_id).toBe('tripo-p2-multiview');
+    expect(multiviewOffering([meshy(), multi('tripo-p2-multiview')], 'meshy-7.1-multiview')?.offering.model_id).toBe('meshy-7.1-multiview');
+    expect(multiviewOffering([meshy()])?.offering.model_id).toBe('meshy-7.1-multiview');
+  });
 });
 
 // #373: the panel makes the model the person picked for 3D when it takes several views, and otherwise the first
 // multiview model; the request carries that target, whatever the session locked, and the panel says which.
 describe('the multiview target against the picked 3D model', () => {
   const rodin = named('rodin', 'Rodin Gen-2.5', [{ name: 'reference_assets', label: 'r', type: 'asset-array', semantic: 'reference-image', max_items: 5 }]);
-  const p2 = named('p2-multiview', 'Tripo P2 多视图', [
+  const p2 = { ...named('p2-multiview', 'Tripo P2 多视图', [
     { name: 'reference_assets', label: 'r', type: 'asset-array', semantic: 'reference-image', min_items: 2, max_items: 4 },
     { name: 'views', label: 'v', type: 'string-array', semantic: 'reference-views', options: views },
-  ]);
-  const v31 = named('v31-multiview', 'Tripo v3.1 多视图', p2.parameters);
+  ]), multiview: labelled } as unknown as OfferingWire;
+  const v31 = { ...p2, id: 'v31-multiview', model_id: 'v31-multiview', model_name: 'Tripo v3.1 多视图' } as OfferingWire;
 
   it('uses the picked model when it is a multiview model, with no note', () => {
     const offerings = [rodin, v31, p2];
@@ -92,13 +121,35 @@ describe('view choices', () => {
     expect(defaultViewChoices(3, views)).toEqual(['front', 'left', 'back']);
     expect(defaultViewChoices(2, views.slice(0, 1))).toEqual(['front', '']);
   });
-  it('validates front, uniqueness and count', () => {
-    expect(validViewChoices(['front', 'left'])).toBe(true);
-    expect(validViewChoices(['front', '', 'back'])).toBe(true);
-    expect(validViewChoices(['left', 'back'])).toBe(false);
-    expect(validViewChoices(['front', 'front'])).toBe(false);
-    expect(validViewChoices(['front', '', ''])).toBe(false);
-    expect(validViewChoices(['front', 'left', 'back'], 2, 2)).toBe(false);
+  it('validates the required view, uniqueness and count against the target', () => {
+    const tripo = { mode: 'labelled' as const, views, firstViewOnly: false, requiredView: 'front', minPictures: 2, maxPictures: 4 };
+    expect(validViewChoices(['front', 'left'], tripo)).toBe(true);
+    expect(validViewChoices(['front', '', 'back'], tripo)).toBe(true);
+    expect(validViewChoices(['left', 'back'], tripo)).toBe(false);
+    expect(validViewChoices(['front', 'front'], tripo)).toBe(false);
+    expect(validViewChoices(['front', '', ''], tripo)).toBe(false);
+    expect(validViewChoices(['front', 'left', 'back'], { ...tripo, maxPictures: 2 })).toBe(false);
+    // #752: the required view comes from the projection, and an ordered model's lower bound is its own (Meshy: 1).
+    const ordered = multiviewOffering([meshy()])!;
+    expect(validViewChoices(['front', ''], ordered)).toBe(true);
+    expect(validViewChoices(['back', 'front'], ordered)).toBe(true);
+    expect(validViewChoices(['left', 'back'], ordered)).toBe(false);
+    expect(validViewChoices(['left', 'back'], { ...tripo, requiredView: 'left' })).toBe(true);
+  });
+  it('holds a Legacy ordered model to a contiguous prefix of its views and its own lower bound (#797 review)', () => {
+    const old = multiviewOffering([legacyMulti()])!;
+    expect(old).toMatchObject({ mode: 'ordered', firstViewOnly: false, minPictures: 2 });
+    expect(validViewChoices(['front', 'left'], old)).toBe(true);
+    expect(validViewChoices(['front', 'left', 'back'], old)).toBe(true);
+    expect(validViewChoices(['front', '', 'left'], old)).toBe(true);
+    expect(validViewChoices(['front', 'back'], old)).toBe(false);
+    expect(validViewChoices(['left', 'front'], old)).toBe(false);
+    expect(validViewChoices(['front', 'left', 'right'], old)).toBe(false);
+    expect(validViewChoices(['front', ''], old)).toBe(false);
+    // A declared ordered model (first_view_only) still takes any set with the front.
+    const declared = multiviewOffering([meshy()])!;
+    expect(declared.firstViewOnly).toBe(true);
+    expect(validViewChoices(['front', 'back'], declared)).toBe(true);
   });
   it('words the chosen views in picture order', () => {
     expect(chosenViewLabels(['front', '', 'back'], views)).toEqual(['正面', '背面']);

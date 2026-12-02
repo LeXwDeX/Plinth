@@ -2769,6 +2769,26 @@
       "note": "单图 enable_pbr true 配 should_texture false 的 400 已有真实样本，见 real 条目 image-to-3d-pbr-without-texture（#581）。"
     },
     {
+      "id": "meshy-openapi-v1/multi-image-front-first",
+      "provider": "meshy",
+      "api": "openapi-v1",
+      "endpoints": [
+        "POST /multi-image-to-3d"
+      ],
+      "category": "other",
+      "status": "constructed",
+      "behavior": "官方说明 image_urls 收 1 到 4 张，用 meshy-7.1 或 latest 时第一张当正面、其余顺序无所谓；同时给 input_task_id 时以任务为准。fake 不检查顺序，产物也不随顺序变化；它只把每次受理、且没带 input_task_id 的创建里 image_urls 的顺序、每张的 sha256（data URI 按创建校验的口径取 base64 解码后的字节，其他字符串取 URL 文本；非字符串或解不开的 data URI 标 invalid、不带摘要）与请求的 ai_model 记到仅供测试的控制路由 GET/DELETE /fake/control/meshy-multi-image-requests（#752），不改 wire 应答、不留图片字节，供回归断言收到的第一张是正面。",
+      "basis": [
+        {
+          "source": "https://docs.meshy.ai/en/api/multi-image-to-3d",
+          "section": "Multi-image to 3D（image_urls）"
+        }
+      ],
+      "checked_at": "2026-12-02",
+      "why_not_real": "没有图片内容可区分的真实调用；「首张当正面」的效果要付费 3D 调用才能看到，3D 只用 fake，未申请真实调用",
+      "note": "官方没写 meshy-6、meshy-6-lite 的顺序规则。控制路由是 fake 的测试观察能力，不是上游契约，也不证明真实上游按此生成。"
+    },
+    {
       "id": "meshy-openapi-v1/image-to-3d-rich-success",
       "provider": "meshy",
       "api": "openapi-v1",

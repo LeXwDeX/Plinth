@@ -590,15 +590,16 @@ func (s *Service) settleStep(ctx context.Context, owner generation.OwnerID, run 
 		return run, nil
 	}
 	decision := skillrun.Accepted
+	var findings []skillrun.ReviewFinding
 	if s.assets != nil {
 		var err error
-		decision, err = s.judge(ctx, owner, run, step)
+		decision, findings, err = s.judge(ctx, owner, run, step)
 		if err != nil {
 			return run, err
 		}
 	}
 	reviewed, err := s.runtime.Review(ctx, skillrun.ReviewCommand{
-		OwnerID: owner, RunID: run.ID, StepKey: stepKey, Decision: decision,
+		OwnerID: owner, RunID: run.ID, StepKey: stepKey, Decision: decision, Findings: findings,
 	})
 	if err != nil {
 		return run, translate(err)
@@ -607,27 +608,45 @@ func (s *Service) settleStep(ctx context.Context, owner generation.OwnerID, run 
 }
 
 // judge returns the automatic decision for one finished view: rejected when
-// any of its checks failed (#243, #283).
+// any of its checks failed (#243, #283), with the failed checks that are
+// stored with the rejection (#691).
 func (s *Service) judge(ctx context.Context, owner generation.OwnerID, run skillrun.Run,
 	step skillrun.Step,
-) (skillrun.ReviewStatus, error) {
+) (skillrun.ReviewStatus, []skillrun.ReviewFinding, error) {
 	checks, err := s.viewChecks(ctx, owner, run, step)
 	if err != nil {
-		return skillrun.Unreviewed, err
+		return skillrun.Unreviewed, nil, err
 	}
+	findings := failedFindings(checks)
+	if len(findings) > 0 {
+		return skillrun.Rejected, findings, nil
+	}
+	return skillrun.Accepted, nil, nil
+}
+
+// failedFindings keeps the measurements of the failed checks, in order.
+func failedFindings(checks []viewCheck) []skillrun.ReviewFinding {
+	var findings []skillrun.ReviewFinding
 	for _, check := range checks {
 		if check.Status == imageinspect.StatusFail {
-			return skillrun.Rejected, nil
+			findings = append(findings, skillrun.ReviewFinding{Check: check.Name, Actual: check.Actual,
+				Expected: check.Expected, Partner: check.Partner})
 		}
 	}
-	return skillrun.Accepted, nil
+	return findings
 }
 
 // rejectionReasons words the failed checks of one rejected view with the
-// Schema's reasons.
+// Schema's reasons. They are the findings stored with the rejection (#691);
+// only a rejection stored without them (made before #691) is measured again
+// from its picture, and without a picture reader there is nothing to word.
 func (s *Service) rejectionReasons(ctx context.Context, owner generation.OwnerID, run skillrun.Run,
 	step skillrun.Step,
 ) (string, error) {
+	consistency := s.consistencyForRecipe(run.RecipeID)
+	if len(step.ReviewFindings) > 0 {
+		return s.findingsText(step.ReviewFindings, consistency), nil
+	}
 	if s.assets == nil {
 		return "", nil // no picture reader, so the view was rejected by hand: there is no check to word
 	}
@@ -635,18 +654,7 @@ func (s *Service) rejectionReasons(ctx context.Context, owner generation.OwnerID
 	if err != nil {
 		return "", err
 	}
-	parts := make([]string, 0, len(checks))
-	consistency := s.consistencyForRecipe(run.RecipeID)
-	for _, check := range checks {
-		if check.Status == imageinspect.StatusFail {
-			parts = append(parts, s.reasonText(check, consistency))
-		}
-	}
-	separator := consistency.ReasonSeparator
-	if separator == "" {
-		separator = "; "
-	}
-	return strings.Join(parts, separator), nil
+	return s.findingsText(failedFindings(checks), consistency), nil
 }
 
 func stepIndexByKey(run skillrun.Run, key string) int {

@@ -49,9 +49,15 @@ func (s *Server) advanceThreeView(writer http.ResponseWriter, request *http.Requ
 		s.writeMessageProblem(writer, http.StatusForbidden, "forbidden", "error.forbidden")
 		return
 	}
-	// #691: the access log has the path (session, run, view) but not the body; this line adds what was asked.
-	s.logger.InfoContext(request.Context(), "三视图视角操作", "session_id", request.PathValue("sessionID"),
-		"run_id", request.PathValue("runID"), "view_key", request.PathValue("viewKey"), "action", body.Action, "attempt", body.Attempt)
+	// #691: the access log has the path (session, run, view) but not the body; this line adds what was asked,
+	// under the same request_id so it joins the access line and the error ID the person sees.
+	attributes := []any{}
+	if trace := traceFromWriter(writer); trace != nil {
+		attributes = append(attributes, "request_id", trace.id)
+	}
+	attributes = append(attributes, "session_id", request.PathValue("sessionID"), "run_id", request.PathValue("runID"),
+		"view_key", request.PathValue("viewKey"), "action", body.Action, "attempt", body.Attempt)
+	s.logger.InfoContext(request.Context(), "三视图视角操作", attributes...)
 	var group threeview.Group
 	var err error
 	if body.Action == threeview.Replace {

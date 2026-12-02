@@ -2317,10 +2317,12 @@ func validateThreeViewMultiview(multiview ChatThreeViewMultiviewSchema, recipe C
 	if !required {
 		return fmt.Errorf("three_view.multiview.required_view %q 必须是该 recipe 的必需步骤", multiview.RequiredView)
 	}
-	// #243: an Offering without view labels receives the views in this order,
-	// as a contiguous prefix that starts with the required view. A historical
-	// recipe without subject templates keeps its old view keys; the order is
-	// only required for the new contract.
+	// #243, #752: the order pictures are read in by position and the keys an
+	// ordered Offering's views come from. It starts with the required view: a
+	// declared ordered Offering reads the first picture as it, and an
+	// undeclared multi-image Offering (Legacy) still takes a contiguous prefix
+	// of this order. A historical recipe without subject templates keeps its old
+	// view keys; the order is only required for the new contract.
 	if recipeUsesSubjectPlaceholders(recipe) {
 		if len(multiview.ViewOrder) == 0 || multiview.ViewOrder[0] != multiview.RequiredView {
 			return fmt.Errorf("three_view.multiview.view_order 必须以 required_view %q 开头", multiview.RequiredView)
@@ -3022,6 +3024,44 @@ func validateReferenceImageLabels(tool ChatToolSchema, acceptReferences bool, co
 	return nil
 }
 
+// validateOfferingMultiviewViews checks the views of each declared ordered
+// Offering against the chat multiview settings (#752): every view is a key of
+// the view order (the platform order when the Schema declares none) and the
+// required view is among them. Labelled Offerings read their views from their
+// reference-views parameter and keep the checks they had.
+func validateOfferingMultiviewViews(multiview ChatThreeViewMultiviewSchema, offerings generationMap) error {
+	order := multiview.MultiviewDefaults().Order()
+	for _, offering := range offeringsList(offerings) {
+		if offering.Multiview == nil || offering.Multiview.Mode != schemacontract.MultiviewOrdered {
+			continue
+		}
+		if strings.TrimSpace(multiview.OtherViewLabel) == "" {
+			return fmt.Errorf("Offering %q 声明了 ordered multiview，three_view.multiview.other_view_label 不能为空", offering.ID)
+		}
+		// #752 review: the note of an ordered step says the first picture is
+		// read as the front.
+		if !strings.Contains(multiview.OrderedViewsNote, "{views}") {
+			return fmt.Errorf("Offering %q 声明了 ordered multiview，three_view.multiview.ordered_views_note 须含 {views}", offering.ID)
+		}
+		// #752: an ordered Offering reads the first picture as the required
+		// view, so its declared views start with it.
+		if multiview.RequiredView != "" && offering.Multiview.Views[0].Value != multiview.RequiredView {
+			return fmt.Errorf("Offering %q multiview.views 必须以 required_view %q 开头", offering.ID, multiview.RequiredView)
+		}
+		required := multiview.RequiredView == ""
+		for _, view := range offering.Multiview.Views {
+			if !slices.Contains(order, view.Value) {
+				return fmt.Errorf("Offering %q multiview.views 的 %q 不在 three_view.multiview.view_order 中", offering.ID, view.Value)
+			}
+			required = required || view.Value == multiview.RequiredView
+		}
+		if !required {
+			return fmt.Errorf("Offering %q multiview.views 必须包含 required_view %q", offering.ID, multiview.RequiredView)
+		}
+	}
+	return nil
+}
+
 // validateChatToolReferenceImageLabels checks the tools that take reference
 // marks against the Offerings they can run (#376). Each Offering of the tool's
 // capabilities that declares the reference-image-labels semantic must offer the
@@ -3158,6 +3198,12 @@ func validateChatSessionGroups(api ChatAPISchema, content ContentSchema) error {
 // optional; a declared block must be able to name each value, the Offering it
 // belongs to and who set it.
 func validateSessionParameters(config ChatSessionParametersSchema) error {
+	if config.StoreMaxRows < 0 || config.StoreMaxBytes < 0 {
+		return fmt.Errorf("chat.session_parameters.store_max_rows 与 store_max_bytes 须为正整数")
+	}
+	if text := config.AgentValueOverridden; text != "" && (!strings.Contains(text, "{parameter}") || !strings.Contains(text, "{value}")) {
+		return fmt.Errorf("chat.session_parameters.agent_value_overridden 须含 {parameter} 与 {value}")
+	}
 	if strings.TrimSpace(config.ContextTemplate) == "" {
 		return nil
 	}

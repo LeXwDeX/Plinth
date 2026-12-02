@@ -128,6 +128,12 @@ type Kind struct {
 	// ForbiddenMessage, when set, is the text of the forbidden scenario's 403 on
 	// a create of this kind, in place of the generic one.
 	ForbiddenMessage string
+	// RecordImages, when set, names the request's picture list field whose
+	// order and digests an accepted create adds to the fake's test-only
+	// multi-image record (fakeupstream.MultiImageRequestsPath, #752), with the
+	// ai_model it sent; a create naming input_task_id is not recorded. It
+	// changes nothing on the wire.
+	RecordImages string
 }
 
 // Config assembles one version's handler.
@@ -626,6 +632,13 @@ func (e *engine) create(kind Kind) http.HandlerFunc {
 		store.mu.Lock()
 		store.tasks[t.id] = t
 		store.mu.Unlock()
+		// A create that names a source task reads the task, not the pictures
+		// (the Multi Image to 3D page: input_task_id wins), so it is not
+		// recorded.
+		if list, ok := request[kind.RecordImages].([]any); ok && kind.RecordImages != "" && !has(request, "input_task_id") {
+			model, _ := request["ai_model"].(string)
+			e.cfg.Env.RecordMultiImageRequest(t.id, model, list)
+		}
 		if t.scenario == fakeupstream.ScenarioLostResponse {
 			fakeupstream.AbortConnection(w)
 			return

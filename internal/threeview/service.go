@@ -89,6 +89,11 @@ type Slot struct {
 	// Review is the automatic check's decision once the picture exists:
 	// accepted or rejected (#243).
 	Review string `json:"review,omitempty"`
+	// ReviewReasons words why the automatic check refused a rejected view
+	// (#691), from the findings stored with the rejection and the Schema's
+	// three_view.consistency.reasons. Empty for every other status and for a
+	// rejection stored without findings.
+	ReviewReasons string `json:"review_reasons,omitempty"`
 	// Optional: the group is complete without this view.
 	Optional bool `json:"optional,omitempty"`
 	// Replaced: OutputAssetID is an input asset the person put in place of
@@ -500,8 +505,12 @@ func (s *Service) generatedSlot(ctx context.Context, run skillrun.Run, step skil
 		}
 		if step.Review == skillrun.Rejected {
 			// The picture exists, but the consistency check refused it; only
-			// this view may be made again (#243).
+			// this view may be made again (#243). The card says why from the
+			// findings stored with the rejection; no picture is read (#691).
 			slot.Status, slot.Retryable = Rejected, true
+			if len(step.ReviewFindings) > 0 {
+				slot.ReviewReasons = s.findingsText(step.ReviewFindings, s.consistencyForRecipe(run.RecipeID))
+			}
 		}
 	case generation.TaskFailed:
 		slot.Status = Failed

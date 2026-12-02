@@ -121,6 +121,65 @@ describe('agent configuration history time (#670)', () => {
   });
 });
 
+// #765: packaged Skills of the published version that fail the current Schema are left out of every
+// turn (#665); the page names them without blocking anything (#700). These cover the rendering only:
+// what publish, reset and restore do to the field is pinned in internal/agentconfiguration/skipped_skills_765_test.go.
+describe('agent configuration skipped built-in Skills (#765)', () => {
+  it('names the skipped Skills in a notice that blocks nothing', async () => {
+    served = { ...snapshot, skipped_skills: ['skill-retired-a', 'skill-retired-b'] };
+    render(<AgentConfigurationPage />);
+    const notice = await screen.findByTestId('agent-skipped-skills');
+    expect(notice.getAttribute('role')).toBe('note');
+    expect(notice.getAttribute('data-variant')).toBe('warning');
+    const label = notice.getAttribute('aria-labelledby');
+    expect(label).toBeTruthy();
+    expect(document.getElementById(label!)?.textContent).toBe(ui.skipped_skills);
+    expect(ui.skipped_skills).toBeTruthy();
+    expect(JSON.stringify(defaultCatalog)).toContain('"agent_configuration.ui.skipped_skills"');
+    expect(notice.textContent).toContain(ui.skipped_skills);
+    expect(Array.from(notice.querySelectorAll('li'), item => item.textContent)).toEqual(['skill-retired-a', 'skill-retired-b']);
+    expect(notice.querySelector('button')).toBeNull();
+    expect((screen.getByRole('button', { name: ui.preview }) as HTMLButtonElement).disabled).toBe(false);
+    expect((screen.getByRole('button', { name: ui.restore_preset }) as HTMLButtonElement).disabled).toBe(false);
+  });
+
+  it('shows no notice when nothing is skipped', async () => {
+    render(<AgentConfigurationPage />);
+    await screen.findByText(ui.prompts_readonly);
+    expect(screen.queryByTestId('agent-skipped-skills')).toBeNull();
+    cleanup();
+    served = { ...snapshot, skipped_skills: [] };
+    render(<AgentConfigurationPage />);
+    await screen.findByText(ui.prompts_readonly);
+    expect(screen.queryByTestId('agent-skipped-skills')).toBeNull();
+  });
+
+  it('follows the snapshot the server returns: a returned snapshot without the field shows no notice', async () => {
+    served = { ...snapshot, skipped_skills: ['skill-retired-a'] };
+    render(<AgentConfigurationPage />);
+    await screen.findByTestId('agent-skipped-skills');
+    served = snapshot;
+    fireEvent.click(screen.getByRole('button', { name: ui.restore_preset }));
+    await waitFor(() => expect(calls.some(call => call.route === schema.agent_configuration.routes.reset)).toBe(true));
+    await waitFor(() => expect(screen.queryByTestId('agent-skipped-skills')).toBeNull());
+  });
+
+  it('still says something when an older Catalog lacks the notice text', async () => {
+    const text = ui.skipped_skills;
+    delete (ui as Record<string, string | undefined>).skipped_skills;
+    try {
+      served = { ...snapshot, skipped_skills: ['skill-retired-a'] };
+      render(<AgentConfigurationPage />);
+      const notice = await screen.findByTestId('agent-skipped-skills');
+      const label = document.getElementById(notice.getAttribute('aria-labelledby')!);
+      expect(label?.textContent).toBe(ui.unavailable);
+      expect(label?.textContent).toBeTruthy();
+    } finally {
+      ui.skipped_skills = text;
+    }
+  });
+});
+
 describe('agent configuration shared Skills (#601)', () => {
   const field = (container: HTMLElement, name: string) => container.querySelector<HTMLInputElement | HTMLTextAreaElement>(`[id^="agent-skill-skill_"][id$="-${name}"]`);
   const addButton = () => screen.getByRole('button', { name: ui.add_skill }) as HTMLButtonElement;

@@ -4,6 +4,7 @@ import (
 	"testing"
 
 	"github.com/LeXwDeX/Plinth/internal/generation"
+	"github.com/LeXwDeX/Plinth/internal/schema"
 )
 
 // #517: a call that names no service gets the first enabled, available
@@ -44,5 +45,25 @@ func TestChooseOfferingTakesTheDefaultElseTheFirstThatMeetsTheNeed(t *testing.T)
 		if got.Offering.ID != test.want || got.Code != test.code {
 			t.Errorf("%s: chose %q code %q; want %q code %q", name, got.Offering.ID, got.Code, test.want, test.code)
 		}
+	}
+}
+
+// #752: a service that declares an ordered multiview (Meshy 7.1 multiview)
+// meets the several-views need without a reference-views parameter, as a
+// historical order-only snapshot did; a plain multi-reference service does not.
+func TestChooseOfferingReadsTheMultiviewDeclaration(t *testing.T) {
+	references := []generation.Parameter{{
+		Name: "reference_assets", Type: "asset-array", Semantic: generation.SemanticReferenceImage, MinItems: 1, MaxItems: 4,
+	}}
+	ordered := generation.Offering{ID: "ordered", Enabled: true, Parameters: references,
+		Multiview: &schema.MultiviewDeclaration{Mode: schema.MultiviewOrdered, Views: []schema.MultiviewView{{Value: "front", Label: "正面"}}}}
+	plain := generation.Offering{ID: "plain", Enabled: true, Default: true, Parameters: references}
+	available := func(generation.OfferingID) bool { return true }
+	got := ChooseOffering([]generation.Offering{plain, ordered}, available, OfferingNeed{SeveralViews: true})
+	if got.Offering.ID != "ordered" || got.Code != SelectionChosen {
+		t.Fatalf("chose %q code %q; want the declared multiview service", got.Offering.ID, got.Code)
+	}
+	if got := ChooseOffering([]generation.Offering{plain}, available, OfferingNeed{SeveralViews: true}); got.Code != SelectionNoService {
+		t.Fatalf("plain multi-reference service chosen: %q code %q", got.Offering.ID, got.Code)
 	}
 }

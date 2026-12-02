@@ -211,6 +211,13 @@ type Parameter struct {
 	// 模型版本、质量档位等固定为最高质量（产品设计宗旨见
 	// docs/provider-schema-architecture.md「最新 API 与最高质量」）。
 	Fixed bool `json:"fixed,omitempty"`
+	// ShareAcrossModelFamily declares the person's panel value a preference
+	// for the model, not for one step shape (#759): saving it for one Offering
+	// also saves it, in the same write when it fits, for every enabled
+	// Offering of the same model_family (same provider and domain) that
+	// declares the same parameter as shared. Off by default; only a parameter
+	// the person sets may declare it, never an input such as reference views.
+	ShareAcrossModelFamily bool `json:"share_across_model_family,omitempty"`
 	// DefaultBySourceSide makes the default follow the size of the submitted
 	// pictures (#284); the static Default stays the value when they cannot be
 	// measured. Only a number parameter declares it.

@@ -339,6 +339,13 @@ func newWithDependencies(config Config, logger *slog.Logger, overrides assemblyO
 	if err := validateUpstreamWiring(shape, config, applicationSchema); err != nil {
 		return nil, err
 	}
+	// #752 review: an Offering on the multi-image endpoint without the
+	// multiview declaration (an external or older Catalog) keeps the rules of
+	// before #752; say so, so its Catalog gets the declaration.
+	for _, id := range taskCatalog.UndeclaredMultiviewOfferings() {
+		logger.Warn("多图 3D Offering 没有 multiview 声明，按 #752 之前的规则执行（视角须为 view_order 的连续前缀、至少 minimum_views 张）；请在 Catalog 中补 multiview 声明",
+			"offering_id", id)
+	}
 	if shape.fake() {
 		if overrides.httpTransport == nil {
 			overrides.httpTransport = fakeShapeHTTPTransport(shape.origin)
@@ -823,6 +830,13 @@ func newWithDependencies(config Config, logger *slog.Logger, overrides assemblyO
 		chatService.SetMultiviewModelValid(func(model string) bool {
 			return generationtool.MultiviewModelAvailable(module.Offerings(""), capabilities, module.OfferingAvailable, model)
 		})
+		// #752 review: and only with at least as many views as that model's
+		// Offering takes (its multiview min_items).
+		defaults := applicationSchema.Chat.ThreeView.Multiview.MultiviewDefaults()
+		chatService.SetMultiviewViewsFit(func(model string, views int) bool {
+			return generationtool.MultiviewViewsFit(module.Offerings(""), capabilities, module.OfferingAvailable,
+				defaults, model, views)
+		})
 	}
 	// The turn plan's Catalog view (#380 step 2): the Offerings a turn resolves
 	// its capabilities against, and which of them can run now. Wired here
@@ -1062,6 +1076,7 @@ func newWithDependencies(config Config, logger *slog.Logger, overrides assemblyO
 	// is paused. The helper returns nil outside a declared execution section.
 	module.SetSubmissionGate(newAssetListKernelSubmissionGate(assetListService, applicationSchema.AssetList))
 	paramsStore := agentparams.NewPersistentParameterStore(repository, logger)
+	configureParameterStore(paramsStore, applicationSchema.Chat.SessionParameters)
 	// The values a generation call starts from for one Offering: the person's
 	// and the Agent's layers, without a pin the Offering no longer lets the
 	// person set. The image count block reads them too (#564).
@@ -1338,6 +1353,7 @@ func newWithDependencies(config Config, logger *slog.Logger, overrides assemblyO
 		ConsentReconcileContent:   applicationSchema.Chat.Agent.ConsentReconcileContent,
 		ConsentLimitContent:       applicationSchema.Chat.Agent.ConsentLimitContent,
 		Texts:                     texts,
+		ParameterOverridden:       applicationSchema.Chat.SessionParameters.AgentValueOverridden,
 		TaskObservationTimeout:    time.Duration(applicationSchema.Chat.Agent.RequestTimeoutSeconds) * time.Second,
 		Projection: func(capability, model string) json.RawMessage {
 			return buildAgentOfferingsProjection(

@@ -34,7 +34,7 @@ vi.mock('swr', () => ({
   mutate: (...args: Parameters<typeof runtime.mutateGlobal>) => runtime.mutateGlobal(...args),
 }));
 vi.mock('@/lib/agent-params', async (original) => ({ ...(await original<typeof import('@/lib/agent-params')>()), createAgentHarnessClient: () => ({ getParamsWithState: vi.fn(), putParamsWithState: async (...args: Parameters<typeof runtime.put>) => ({ params: await runtime.put(...args), parameterStates: {} }) }) }));
-import { resetPendingAgentParams, useSessionAgentParams, sessionAgentParamsKey } from '../use-session-agent-params';
+import { resetPendingAgentParams, useSessionAgentParams, sessionAgentParamsKey, writeSessionAgentParams } from '../use-session-agent-params';
 const parameters: ParamSchema[] = [{ name: 'size', label: 'Size', type: 'number', default: 1 }];
 const render = (session = 's1', offering = 'image/offering') => {
   runtime.cursor = 0;
@@ -77,8 +77,14 @@ describe('authoritative scoped parameter lifecycle', () => {
     const hook = render(); hook.setValue('size', 4); const submitted = hook.flush();
     await Promise.resolve(); await Promise.resolve(); render('s2'); answer({ size: 4 });
     await submitted;
-    expect(runtime.mutateGlobal).toHaveBeenCalledTimes(1);
-    expect(runtime.mutateGlobal.mock.calls[0][0]).toEqual(sessionAgentParamsKey(schema, 'owner1', 's1', 'image/offering'));
+    // One cache write, for the scope the save was made for; the #759 revalidation of the session's other
+    // Offerings never reaches the session now shown.
+    const writes = runtime.mutateGlobal.mock.calls.filter(([key]) => typeof key !== 'function');
+    expect(writes).toHaveLength(1);
+    expect(writes[0][0]).toEqual(sessionAgentParamsKey(schema, 'owner1', 's1', 'image/offering'));
+    for (const [matcher] of runtime.mutateGlobal.mock.calls.filter(([key]) => typeof key === 'function')) {
+      expect((matcher as (key: unknown) => boolean)(sessionAgentParamsKey(schema, 'owner1', 's2', 'image/offering'))).toBe(false);
+    }
     expect(runtime.mutate).not.toHaveBeenCalled(); expect(render('s2').values.size).toBe(1);
   });
   it('keeps newer pending edits when an earlier response arrives', async () => {
@@ -165,5 +171,47 @@ describe('unsaved edits are one shared truth and are saved for the Offering they
     runtime.slots = []; runtime.cursor = 0; // the component is gone; nothing of it remains
     await vi.advanceTimersByTimeAsync(schema.runtime.frontend.harness_save_debounce_milliseconds || 500);
     expect(runtime.put).toHaveBeenCalledWith('s1', { size: 1024 }, undefined, gpt);
+  });
+});
+
+/*
+ * #759: a saved panel value is also kept for the model's other step shapes (the server shares the parameters the
+ * Schema declares share_across_model_family). After a save, every other Offering's cached projection of the same
+ * owner and session is revalidated, so switching the panel to image-to-3d does not show the value from before.
+ * The client does not need to know the family: it revalidates the session's other Offerings, nothing else.
+ */
+describe('a save revalidates the session\'s other Offerings (#759)', () => {
+  const text = 'tripo/tripo-v3.1-full/text-to-3d';
+  const image = 'tripo/tripo-v3.1-full/image-to-3d';
+  const matcherOf = () => {
+    const call = runtime.mutateGlobal.mock.calls.find(([key]) => typeof key === 'function');
+    expect(call, 'no revalidation of the other Offerings').toBeDefined();
+    return call![0] as (key: unknown) => boolean;
+  };
+  const check = (matches: (key: unknown) => boolean) => {
+    expect(matches(sessionAgentParamsKey(schema, 'owner1', 's1', image))).toBe(true);
+    expect(matches(sessionAgentParamsKey(schema, 'owner1', 's1', text))).toBe(false); // already answered by the PUT
+    expect(matches(sessionAgentParamsKey(schema, 'owner1', 's2', image))).toBe(false);
+    expect(matches(sessionAgentParamsKey(schema, 'owner2', 's1', image))).toBe(false);
+    expect(matches(['another-cache', 'owner1', 's1', image])).toBe(false);
+    expect(matches('workspace-agent-params')).toBe(false);
+  };
+
+  it('after a panel save', async () => {
+    const hook = render('s1', text); hook.setValue('size', 4); await hook.flush();
+    expect(runtime.mutateGlobal.mock.calls[0][0]).toEqual(sessionAgentParamsKey(schema, 'owner1', 's1', text));
+    check(matcherOf());
+  });
+
+  it('after an explicit write such as result details\' generate again', async () => {
+    await writeSessionAgentParams(schema, 's1', { size: 4 }, text, 'owner1');
+    check(matcherOf());
+  });
+
+  it('not after a failed save', async () => {
+    runtime.put.mockRejectedValueOnce(new Error('offline'));
+    const hook = render('s1', text); hook.setValue('size', 4);
+    await expect(hook.flush()).rejects.toThrow('offline');
+    expect(runtime.mutateGlobal.mock.calls.some(([key]) => typeof key === 'function')).toBe(false);
   });
 });

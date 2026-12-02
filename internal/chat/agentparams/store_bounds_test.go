@@ -12,13 +12,14 @@ import (
 func TestStoreBoundsRejectUnboundedGrowth(t *testing.T) {
 	store := agentparams.NewStore()
 	scope := "owner\x00session"
+	rows, _ := store.Limits()
 	params := map[string]json.RawMessage{}
-	for i := 0; i < 200; i++ {
+	for i := 0; i < rows+8; i++ {
 		params["key_"+strings.Repeat("x", i%8)+string(rune('a'+i%26))+string(rune(i))] = json.RawMessage(`"v"`)
 	}
 	store.Set(scope, params)
-	if got := len(store.Get(scope)); got > 64 {
-		t.Fatalf("keys = %d, want <= 64", got)
+	if got := len(store.Get(scope)); got > rows {
+		t.Fatalf("keys = %d, want <= %d", got, rows)
 	}
 	store.Set(scope, map[string]json.RawMessage{
 		"huge": json.RawMessage(`"` + strings.Repeat("a", 8<<10) + `"`),

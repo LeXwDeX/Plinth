@@ -1,4 +1,4 @@
-import type { OfferingWire } from '@/lib/agent-offerings';
+import { defaultMultiview, offeringMultiview, type OfferingMultiviewWire, type OfferingWire } from '@/lib/agent-offerings';
 import type { MultiviewTurnRequest } from '@/lib/chat/browser-client';
 import { parseNativeQuote, type NativeQuote } from '@/lib/pricing';
 
@@ -39,6 +39,11 @@ export interface ThreeViewSlot {
   priceSource?: 'default' | 'frozen';
   /** The Offering's own credits_metered declaration; no cost is shown unless it is true. */
   creditsMetered: boolean;
+  /**
+   * #691: why the automatic check refused a rejected view, worded by the server with the Schema's reasons from the
+   * findings stored with the rejection. Empty for every other status and for a rejection stored without findings.
+   */
+  reviewReasons: string;
 }
 
 export interface ThreeViewModelSource {
@@ -87,6 +92,7 @@ function parseSlot(value: unknown): ThreeViewSlot | null {
     startable: flag(value.startable),
     retryable: flag(value.retryable),
     creditsMetered: flag(value.credits_metered),
+    reviewReasons: status === 'rejected' ? text(value.review_reasons) : '',
     ...(native ? { nativeQuote: parseNativeQuote(value.native_quote), priceSource: value.price_source === 'default' ? 'default' as const : value.price_source === 'frozen' || text(value.task_id) !== '' ? 'frozen' as const : 'default' as const } : {}),
     estimatedCredits: !native && typeof value.estimated_credits === 'number' && Number.isFinite(value.estimated_credits) ? Math.max(0, value.estimated_credits) : 0,
   };
@@ -205,36 +211,44 @@ export function remainingCredits(slots: readonly ThreeViewSlot[]): number {
   return slots.reduce((sum, slot) => sum + slot.estimatedCredits, 0);
 }
 
-/** A model that takes several views of one object, read from its Offering's public declaration (#65). */
+/** A model that takes several views of one object, read from its Offering's public multiview projection (#65, #752). */
 export interface MultiviewModel {
   modelId: string;
   modelName: string;
+  /** `labelled` reads each picture's view; `ordered` reads the first picture as the required view (#752). */
+  mode: OfferingMultiviewWire['mode'];
+  /** The view every set must include (the front). */
+  requiredView: string;
+  /** A declared ordered model; an ordered one without it (Legacy) takes only a contiguous prefix of the views (#797 review). */
+  firstViewOnly: boolean;
   /** The view keys and labels, in the Offering's order. */
   views: { value: string; label: string }[];
+  /** The Offering's own lower bound: 2 for a labelled model, its min_items (Meshy: 1) for an ordered one. */
   minimumViews: number;
   /** The picture types the Offering takes (empty when it does not say). */
   mediaTypes: string[];
 }
 
-/** The Schema semantic of the parameter that names the view of each reference picture. */
-export const REFERENCE_VIEWS_SEMANTIC = 'reference-views';
-
-/** The multiview model an Offering declares, or null: only the reference-views parameter makes one. */
+/** The multiview model an Offering projects, or null: only the public `multiview` projection makes one (#752). */
 export function multiviewModelOf(offering: OfferingWire): MultiviewModel | null {
-  const views = offering.parameters.find((parameter) => parameter.semantic === REFERENCE_VIEWS_SEMANTIC);
-  if (!views?.options?.length) return null;
+  const multiview = offeringMultiview(offering);
+  if (!multiview) return null;
   const pictures = offering.parameters.find((parameter) => parameter.semantic === 'reference-image');
   return {
     modelId: offering.model_id,
     modelName: offering.model_name || offering.model_id,
-    views: views.options.map((option) => ({ value: String(option.value), label: option.label || String(option.value) })),
-    minimumViews: Math.max(2, pictures?.min_items ?? 2),
+    mode: multiview.mode,
+    requiredView: multiview.required_view,
+    firstViewOnly: multiview.first_view_only === true,
+    views: multiview.views,
+    minimumViews: multiview.min_items,
     mediaTypes: pictures?.media_types ?? [],
   };
 }
 
 /**
- * The multiview model to use: the person's 3D pick when it is one, else the first available. #691: the card only
+ * The multiview model to use: the person's 3D pick when it is one, else the default (`defaultMultiview`: the first
+ * labelled one, #752). #691: the card only
  * offers it; what a press does without a pick, or with a pick that takes one picture, is `multiviewPickState`.
  */
 export function pickMultiviewModel(
@@ -245,7 +259,7 @@ export function pickMultiviewModel(
     .filter((offering) => offering.available)
     .map(multiviewModelOf)
     .filter((model): model is MultiviewModel => model !== null);
-  return models.find((model) => model.modelId === picked) ?? models[0] ?? null;
+  return models.find((model) => model.modelId === picked) ?? defaultMultiview(models, (model) => model.mode);
 }
 
 /**
@@ -270,15 +284,30 @@ export function threeViewAutoContinuing(approvalMode: string | undefined, turnRu
   return approvalMode === 'auto' && turnRunning && groupIsActive(group);
 }
 
-/** The finished views of a group the model takes, in the group's order; the request the button sends. */
+/**
+ * The finished views of a group the model takes, in the group's order; the request the button sends. Ready once the
+ * required view (the front) is done and the model's own lower bound is met: for an ordered model (Meshy 7.1
+ * multiview, min 1) the front alone, while the other views may still run; only the finished ones are sent (#752).
+ */
 export function groupMultiview(group: ThreeViewGroup, model: MultiviewModel): {
   slots: ThreeViewSlot[];
   ready: boolean;
   request: MultiviewTurnRequest;
 } {
   const keys = new Set(model.views.map((view) => view.value));
-  const slots = group.slots.filter((slot) => slot.status === 'succeeded' && slot.outputAssetId !== '' && keys.has(slot.key));
-  const ready = slots.some((slot) => slot.key === group.modelSource.slot) && slots.length >= model.minimumViews;
+  let slots = group.slots.filter((slot) => slot.status === 'succeeded' && slot.outputAssetId !== '' && keys.has(slot.key));
+  if (model.mode === 'ordered' && !model.firstViewOnly) {
+    // #797 review: a Legacy ordered model takes only a contiguous prefix of its views, so only the finished views
+    // before the first gap are used, in the model's order; a front and back without the left waits.
+    const prefix: ThreeViewSlot[] = [];
+    for (const view of model.views) {
+      const slot = slots.find((candidate) => candidate.key === view.value);
+      if (!slot) break;
+      prefix.push(slot);
+    }
+    slots = prefix;
+  }
+  const ready = slots.some((slot) => slot.key === model.requiredView) && slots.length >= model.minimumViews;
   return {
     slots,
     ready,
@@ -288,6 +317,22 @@ export function groupMultiview(group: ThreeViewGroup, model: MultiviewModel): {
       views: slots.map((slot) => ({ view: slot.key, assetId: slot.outputAssetId, ...(slot.replaced || !slot.taskId ? {} : { taskId: slot.taskId }) })),
     },
   };
+}
+
+/**
+ * #752: the Schema key (under ui.studio.three_view and ui.unavailable.reason.three_view) of the line that says why
+ * 用三视图生成 3D waits, by the real reason (#796 review): a declared ordered model (first_view_only) whose required view (the front) is not among
+ * the finished views says only the front is missing (multiview_wait_ordered); a model that waits for more finished
+ * views, and every labelled model, uses the general multiview_wait. `declared` says whether the Schema has a key; a
+ * Schema without the ordered line falls back to the general one.
+ */
+export function multiviewWaitKey(
+  model: Pick<MultiviewModel, 'mode' | 'firstViewOnly' | 'requiredView'>,
+  finished: readonly Pick<ThreeViewSlot, 'key'>[],
+  declared: (key: string) => boolean = () => true,
+): 'multiview_wait' | 'multiview_wait_ordered' {
+  const frontMissing = !finished.some((slot) => slot.key === model.requiredView);
+  return model.mode === 'ordered' && model.firstViewOnly && frontMissing && declared('multiview_wait_ordered') ? 'multiview_wait_ordered' : 'multiview_wait';
 }
 
 export type TimelineItem<T> = { kind: 'message'; message: T } | { kind: 'group'; group: ThreeViewGroup };

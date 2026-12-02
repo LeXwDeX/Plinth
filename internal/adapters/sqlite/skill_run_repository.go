@@ -7,6 +7,8 @@ import (
 	"encoding/hex"
 	"encoding/json"
 	"errors"
+	"fmt"
+	"log/slog"
 	"time"
 
 	"github.com/LeXwDeX/Plinth/internal/generation"
@@ -80,7 +82,8 @@ func loadSkillRun(ctx context.Context, q skillQuery, owner generation.OwnerID, i
 	}
 	rows, err := q.QueryContext(ctx, `SELECT spec_json,phase,COALESCE(prepared_input_id,''),
 COALESCE(prepared_input_hash,''),COALESCE(grant_request_id,''),COALESCE(task_id,''),
-COALESCE(output_asset_id,''),review,COALESCE(reviewed_at,''),attempt,COALESCE(replacement_asset_id,'')
+COALESCE(output_asset_id,''),review,COALESCE(reviewed_at,''),attempt,COALESCE(replacement_asset_id,''),
+review_findings_json
 FROM skill_run_steps WHERE run_id=? ORDER BY ordinal`, id)
 	if err != nil {
 		return skillrun.Run{}, err
@@ -88,14 +91,25 @@ FROM skill_run_steps WHERE run_id=? ORDER BY ordinal`, id)
 	defer rows.Close()
 	for rows.Next() {
 		var step skillrun.Step
-		var spec, reviewed string
+		var spec, reviewed, findings string
 		if err = rows.Scan(&spec, &step.Phase, &step.PreparedInputID,
 			&step.PreparedInputHash, &step.GrantRequestID, &step.TaskID,
-			&step.OutputAssetID, &step.Review, &reviewed, &step.Attempt, &step.ReplacementAssetID); err != nil {
+			&step.OutputAssetID, &step.Review, &reviewed, &step.Attempt, &step.ReplacementAssetID,
+			&findings); err != nil {
 			return skillrun.Run{}, err
 		}
 		if err = json.Unmarshal([]byte(spec), &step.Spec); err != nil {
 			return skillrun.Run{}, err
+		}
+		if findings != "" {
+			// #691: the findings only word a rejection. An unreadable value is
+			// treated as none, so the run still loads; the log names the step,
+			// never the stored text.
+			if parseErr := json.Unmarshal([]byte(findings), &step.ReviewFindings); parseErr != nil {
+				step.ReviewFindings = nil
+				slog.WarnContext(ctx, "三视图步骤失败项无法解析，按没有失败项处理", "run_id", id,
+					"step_key", step.Spec.Key, "bytes", len(findings), "error_type", fmt.Sprintf("%T", parseErr))
+			}
 		}
 		if reviewed != "" {
 			at, parseErr := time.Parse(time.RFC3339Nano, reviewed)

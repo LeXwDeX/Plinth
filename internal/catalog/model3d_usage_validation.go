@@ -1131,6 +1131,11 @@ func checkRecommendedShape(offering schemacontract.Offering, shape, viewsArgumen
 		if offering.Capability != schemacontract.ImageTo3D {
 			return fmt.Errorf("Offering %q 的能力是 %q，不是 image-to-3d", offering.ID, offering.Capability)
 		}
+		// #752: an ordered multiview Offering (Meshy 7.1 multiview) takes no
+		// view argument; its declaration is what makes it a multiview shape.
+		if spec, ok := offering.MultiviewSpec(schemacontract.MultiviewDefaults{}); ok && !spec.Legacy && spec.Mode == schemacontract.MultiviewOrdered {
+			return nil
+		}
 		parameter, exists := offeringParameter(offering.Parameters, viewsArgument)
 		if viewsArgument == "" || !exists || parameter.Type != "string-array" {
 			return fmt.Errorf("Offering %q 未声明多视图参数 %q", offering.ID, viewsArgument)

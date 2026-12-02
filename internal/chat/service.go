@@ -25,8 +25,9 @@ var (
 	// ErrInvalidInputSource rejects an input source the Schema does not declare;
 	// ErrCanvasSourceMissing a canvas turn without a verified snapshot (#266).
 	ErrInvalidInputSource = errors.New("chat: invalid input source")
-	// ErrInvalidMultiview rejects a multiview request without a model or with
-	// fewer than two, more than four or repeated views (#65).
+	// ErrInvalidMultiview rejects a multiview request without a model, without
+	// any view, with more than four or repeated views (#65), or with fewer views
+	// than its model's Offering takes (#752: the wired views check).
 	ErrInvalidMultiview = errors.New("chat: invalid multiview request")
 	// ErrMultiviewModelUnavailable rejects a multiview request whose model is
 	// not an enabled, runtime-available Offering that takes several views of
@@ -471,6 +472,9 @@ type Service struct {
 	// multiviewModelValid is the check a structured multiview request's model
 	// passes when a turn starts (#373); nil accepts any model.
 	multiviewModelValid func(string) bool
+	// multiviewViewsFit is the check a structured multiview request's number of
+	// views must pass for its model (#752 review); nil accepts any count.
+	multiviewViewsFit func(model string, views int) bool
 	// turnPlanOfferings, turnPlanAvailable and turnPlanConfirmsWorkspace are
 	// the Catalog inputs of the turn plan (#380 step 2); nil
 	// turnPlanOfferings leaves every turn without a plan.
@@ -1272,6 +1276,16 @@ func (service *Service) SetMultiviewModelValid(valid func(model string) bool) {
 	service.multiviewModelValid = valid
 }
 
+// SetMultiviewViewsFit installs the check a structured multiview request's
+// number of views must pass when a turn starts (#752 review): the request's
+// shape takes one view, and how few views the model takes is its Offering's own
+// bound (an ordered Offering one front, a labelled one at least
+// chat.three_view.multiview.minimum_views). Without it any count of the shape is
+// accepted and the generation tool refuses a step with too few views.
+func (service *Service) SetMultiviewViewsFit(fit func(model string, views int) bool) {
+	service.multiviewViewsFit = fit
+}
+
 // SetTurnPlanCatalog installs the Catalog view the turn plan is computed from
 // (#380 step 2): the Offerings a turn may resolve its capabilities against and
 // which of them can run now. Availability is runtime state, so it is wired once
@@ -1504,6 +1518,12 @@ func (service *Service) startTurnOnce(
 	if request := command.Options.Multiview; request != nil && service.multiviewModelValid != nil &&
 		!service.multiviewModelValid(request.Model) {
 		return Message{}, ErrMultiviewModelUnavailable
+	}
+	// #752 review: too few views for the model refuse the request now, with or
+	// without a group, rather than a turn that can only end in a refusal.
+	if request := command.Options.Multiview; request != nil && service.multiviewViewsFit != nil &&
+		!service.multiviewViewsFit(request.Model, len(request.Views)) {
+		return Message{}, ErrInvalidMultiview
 	}
 	if err := validateAttachmentPurposes(command.AttachmentPurposes, len(command.ImageURLs)); err != nil {
 		return Message{}, err

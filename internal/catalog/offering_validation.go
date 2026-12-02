@@ -120,6 +120,9 @@ func validateOffering(
 	if err := validateReferenceSelectionPolicy(offering); err != nil {
 		return err
 	}
+	if err := validateOfferingMultiview(offering); err != nil {
+		return err
+	}
 
 	features := make(map[string]struct{}, len(offering.Features))
 	for index, feature := range offering.Features {
@@ -369,6 +372,13 @@ func validateOffering(
 		}
 		if parameter.AdjustmentPolicy != "" && parameter.AdjustmentPolicy != "advised" && parameter.AdjustmentPolicy != "user" {
 			return fmt.Errorf("Offering %q parameter %q has unknown adjustment policy", offering.ID, parameter.Name)
+		}
+		// #759: only the person's preference is kept for the model family; an
+		// input of this step (reference views, pictures) or a value the person
+		// cannot set is never shared.
+		if parameter.ShareAcrossModelFamily && (offering.ModelFamily == "" || !offering.UserParameterAllowed(parameter) ||
+			parameter.Semantic == schemacontract.SemanticReferenceViews) {
+			return fmt.Errorf("Offering %q 参数 %q 只有属于 model_family、本人可设且不是本步输入时才能声明 share_across_model_family", offering.ID, parameter.Name)
 		}
 		// #360: a user-only parameter is set on the panel and never by the
 		// Agent, so it must stay adjustable by the person and cannot be a
@@ -1873,6 +1883,81 @@ func validateReferenceSelectionPolicy(offering schemacontract.Offering) error {
 	default:
 		return fmt.Errorf("Offering %q has unknown reference_selection_policy %q", offering.ID, offering.ReferenceSelectionPolicy)
 	}
+}
+
+// validateOfferingMultiview checks the multiview declaration (#752). The
+// declaration is optional: a labelled Offering may leave it out and is read
+// from its reference-views parameter. A declared step is an image-to-3d step
+// with one bounded reference-image list; an ordered step lists its views, takes
+// no view argument and keeps the picture order (preserve); a labelled step
+// reads its views from the reference-views parameter and lists none itself.
+// Whether the views belong to the chat view order is checked with the chat
+// Schema (validateOfferingMultiviewViews).
+func validateOfferingMultiview(offering schemacontract.Offering) error {
+	declaration := offering.Multiview
+	if declaration == nil {
+		return nil
+	}
+	if !declaration.Mode.Valid() {
+		return fmt.Errorf("Offering %q multiview.mode %q 只能是 labelled 或 ordered", offering.ID, declaration.Mode)
+	}
+	if offering.Capability != schemacontract.ImageTo3D {
+		return fmt.Errorf("Offering %q multiview 要求 image-to-3d", offering.ID)
+	}
+	references, labels := 0, 0
+	for _, parameter := range offering.Parameters {
+		switch parameter.Semantic {
+		case schemacontract.SemanticReferenceImage:
+			references++
+			if parameter.Type != "asset-array" || parameter.MinItems < 1 || parameter.MaxItems < parameter.MinItems {
+				return fmt.Errorf("Offering %q multiview 要求参考图参数是 1 ≤ min_items ≤ max_items 的 asset-array", offering.ID)
+			}
+		case schemacontract.SemanticReferenceViews:
+			labels++
+		}
+	}
+	if references != 1 {
+		return fmt.Errorf("Offering %q multiview 要求恰好一个 reference-image 参数", offering.ID)
+	}
+	switch declaration.Mode {
+	case schemacontract.MultiviewOrdered:
+		if labels > 0 {
+			return fmt.Errorf("Offering %q multiview ordered 不能同时声明 reference-views 参数", offering.ID)
+		}
+		if offering.ReferenceSelectionPolicy != "preserve" {
+			return fmt.Errorf("Offering %q multiview ordered 要求 reference_selection_policy 为 preserve", offering.ID)
+		}
+		if len(declaration.Views) == 0 {
+			return fmt.Errorf("Offering %q multiview ordered 必须列出 views", offering.ID)
+		}
+		seen := make(map[string]bool, len(declaration.Views))
+		for index, view := range declaration.Views {
+			if strings.TrimSpace(view.Value) == "" || strings.TrimSpace(view.Label) == "" {
+				return fmt.Errorf("Offering %q multiview.views[%d] 的 value 与 label 不能为空", offering.ID, index)
+			}
+			if seen[view.Value] {
+				return fmt.Errorf("Offering %q multiview.views 重复视角 %q", offering.ID, view.Value)
+			}
+			seen[view.Value] = true
+		}
+	case schemacontract.MultiviewLabelled:
+		if labels != 1 {
+			return fmt.Errorf("Offering %q multiview labelled 要求恰好一个 reference-views 参数", offering.ID)
+		}
+		if len(declaration.Views) > 0 {
+			return fmt.Errorf("Offering %q multiview labelled 的视角取自 reference-views 参数，不能另写 views", offering.ID)
+		}
+	}
+	return nil
+}
+
+func cloneMultiviewDeclaration(declaration *schemacontract.MultiviewDeclaration) *schemacontract.MultiviewDeclaration {
+	if declaration == nil {
+		return nil
+	}
+	clone := *declaration
+	clone.Views = append([]schemacontract.MultiviewView(nil), declaration.Views...)
+	return &clone
 }
 
 // validateOfferingModelFamilies checks the declared model families (#380 step

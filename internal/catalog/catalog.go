@@ -301,6 +301,9 @@ func Load(reader io.Reader) (*Catalog, error) {
 	if err := validateChatToolReferenceImageLabels(result.application.Chat.Tools, result.byID); err != nil {
 		return nil, fmt.Errorf("application.chat: %w", err)
 	}
+	if err := validateOfferingMultiviewViews(result.application.Chat.ThreeView.Multiview, result.byID); err != nil {
+		return nil, fmt.Errorf("application.chat: %w", err)
+	}
 	if err := validateOfferingKnowledgeCoverage(result.application.Chat.Agent.OfferingKnowledge, result.byID); err != nil {
 		return nil, fmt.Errorf("application.chat: %w", err)
 	}
@@ -444,6 +447,7 @@ func (raw rawOffering) toOffering() schemacontract.Offering {
 		CreditsMetered:                raw.CreditsMetered,
 		EstimatedCreditsUnitParameter: raw.EstimatedCreditsUnitParameter,
 		ReferenceSelectionPolicy:      raw.ReferenceSelectionPolicy,
+		Multiview:                     cloneMultiviewDeclaration(raw.Multiview),
 		IdempotentSubmission:          raw.IdempotentSubmission,
 		Timeout:                       time.Duration(raw.TimeoutSeconds) * time.Second,
 		JobTimeout:                    time.Duration(raw.JobTimeoutSeconds) * time.Second,
@@ -486,6 +490,25 @@ func (c *Catalog) List(capability schemacontract.Capability) []schemacontract.Of
 	}
 	sortOfferings(result)
 	return result
+}
+
+// UndeclaredMultiviewOfferings names the enabled Offerings on the multi-image
+// endpoint that carry no multiview declaration (#752 review), in ID order. Such
+// an Offering, from an external or older Catalog, runs under the rules of
+// before #752 (a contiguous prefix of the view order, at least minimum_views);
+// the assembly warns about each one so its Catalog gets the declaration.
+func (c *Catalog) UndeclaredMultiviewOfferings() []schemacontract.OfferingID {
+	var ids []schemacontract.OfferingID
+	defaults := c.application.Chat.ThreeView.Multiview.MultiviewDefaults()
+	for _, offering := range offeringsList(c.byID) {
+		if !offering.Enabled {
+			continue
+		}
+		if spec, declared := offering.MultiviewSpec(defaults); declared && spec.Legacy {
+			ids = append(ids, offering.ID)
+		}
+	}
+	return ids
 }
 
 // sortOfferings puts Offerings in Catalog order: priority, then recommended,

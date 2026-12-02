@@ -7,8 +7,11 @@ import (
 	"errors"
 	"io"
 	"net/http"
+	"sort"
+	"strings"
 
 	"github.com/LeXwDeX/Plinth/internal/catalog"
+	"github.com/LeXwDeX/Plinth/internal/chat"
 	"github.com/LeXwDeX/Plinth/internal/chat/agentparams"
 	"github.com/LeXwDeX/Plinth/internal/chat/generationtool"
 	"github.com/LeXwDeX/Plinth/internal/executiongrant"
@@ -103,9 +106,49 @@ func (s *Server) agentParamsPut(writer http.ResponseWriter, request *http.Reques
 			writeProblem(writer, http.StatusBadRequest, "invalid_parameters", agentInvalidBody)
 			return
 		}
-		if err := s.agentParams.SetUserOffering(key, offeringID, normalized); err != nil {
+		// #759: a parameter the Schema declares share_across_model_family is
+		// the person's preference for the model, not for the one step shape
+		// the panel happened to show. It is also kept for every enabled shape
+		// of the same Catalog model_family (same Provider and domain) that
+		// declares the same parameter as shared and accepts the value, so the
+		// shape the Agent runs (image-to-3d once a picture is attached) reads
+		// it and the Agent's own value for that shape does not override it.
+		// One-off values (seeds, generate_parts) stay on the selected shape.
+		// The selected Offering is always saved; the family is best effort.
+		family := map[string]map[string]json.RawMessage{}
+		for _, sibling := range s.generation.Offerings("") {
+			if sibling.ID == selected.ID || !sibling.Enabled || !chat.SameModelFamily(selected, sibling) {
+				continue
+			}
+			shared := map[string]json.RawMessage{}
+			for name, value := range normalized {
+				if !sharedAcrossModelFamily(selected, name) || !sharedAcrossModelFamily(sibling, name) {
+					continue
+				}
+				if valid, err := catalog.ValidateParameterPatch(sibling, map[string]json.RawMessage{name: value}, false, nil); err == nil {
+					shared[name] = valid[name]
+				}
+			}
+			if len(shared) > 0 {
+				family[string(sibling.ID)] = shared
+			}
+		}
+		skipped, err := s.agentParams.SetUserOfferingFamily(key, offeringID, normalized, family)
+		if err != nil {
 			s.writeChatInternalError(writer, err)
 			return
+		}
+		if skipped && s.logger != nil {
+			members := make([]string, 0, len(family))
+			for id := range family {
+				members = append(members, id)
+			}
+			sort.Strings(members)
+			attributes := []any{"offering_id", offeringID, "skipped_offerings", strings.Join(members, ","), "reason", "session parameter bound"}
+			if trace := requestTraceFrom(request.Context()); trace != nil {
+				attributes = append(attributes, "request_id", trace.id)
+			}
+			s.logger.Warn("面板参数已保存，同族形状因会话参数行数或字节上限未同步", attributes...)
 		}
 	} else {
 		s.agentParams.SetUser(key, body.Params)
@@ -588,6 +631,17 @@ func boundedBodyReader(
 func writeAgentJSON(writer http.ResponseWriter, payload map[string]any) {
 	writer.Header().Set("Content-Type", "application/json; charset=utf-8")
 	_ = json.NewEncoder(writer).Encode(payload)
+}
+
+// sharedAcrossModelFamily reports whether the Offering declares the named
+// parameter as a model-family preference (#759).
+func sharedAcrossModelFamily(offering generation.Offering, name string) bool {
+	for _, parameter := range offering.Parameters {
+		if parameter.Name == name {
+			return parameter.ShareAcrossModelFamily
+		}
+	}
+	return false
 }
 
 func agentParamsOrNew(store *agentparams.Store) *agentparams.Store {

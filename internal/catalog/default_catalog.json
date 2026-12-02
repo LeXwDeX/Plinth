@@ -1,7 +1,7 @@
 {
   "version": 1,
   "application": {
-    "revision": "2026-11-30.10.74",
+    "revision": "2026-12-02.10.82",
     "terminology": {
       "user_facing": [
         {
@@ -3982,6 +3982,7 @@
         "ui.unavailable.reason.three_view.price_unknown": "报价未知",
         "ui.unavailable.reason.three_view.front_wait": "正面图未完成",
         "ui.unavailable.reason.three_view.multiview_wait": "完成的视角不够",
+        "ui.unavailable.reason.three_view.multiview_wait_ordered": "正面还没完成",
         "ui.unavailable.reason.three_view.multiview_single_model": "所选 3D 模型不支持多视角",
         "ui.unavailable.reason.admin.agent_mcp_unavailable": "此预设当前不可用",
         "ui.unavailable.reason.admin.agent_preview_required": "需先预览校验",
@@ -5493,6 +5494,7 @@
         "ui.studio.three_view.to_3d_front_only": "只用正面转 3D",
         "ui.studio.three_view.multiview_uses": "将使用：{views}",
         "ui.studio.three_view.multiview_wait": "正面和至少一个其他视角完成后，才能用三视图生成 3D。",
+        "ui.studio.three_view.multiview_wait_ordered": "正面完成后就能用三视图生成 3D，会用到当时已完成的视角。",
         "ui.studio.three_view.multiview_single_model": "所选的 3D 模型只接受一张图。在输入区设置里换成支持多视角的 3D 模型，才能用三视图生成 3D。",
         "ui.studio.three_view.multiview_turn": "用这组三视图的 {views} 视图生成 3D 模型",
         "ui.studio.three_view.view_separator": " / ",
@@ -9387,7 +9389,7 @@
           "canvas_source": "bind",
           "selection_mask": "ignore",
           "execution": {"implementation_key":"generation.execute","effects":["PAID_TASK"],"scope":"session","domains":["model-3d"],"capabilities":["image-to-3d"],"idempotency":"required","cancellation":"task","agent_scope":"3d"},
-          "description": "Generate one 3D model from several views of the SAME object with a multiview image-to-3D model. The available models are derived from the Catalog's enabled multiview Offerings: those that label each picture's view (reference_views) and order-only models such as Meshy 7.1 multiview, whose pictures are read as front, left, back, right by position. For a three-view group of this chat, pass three_view_group (the group's run ID) and nothing else about the pictures: the server reads the finished views and their view keys from the group. Otherwise use it only when the user gives 2 to 4 views of one object (a front view plus left, back or right views, for example the four pictures of a four-view image group) and wants a 3D model: pass the handles in front, left, back, right order, or say which view each handle is in reference_views (front, left, back, right); a front view is required. An order-only model accepts only a contiguous front, left, back, right prefix, so never give it front plus back without left. Left and right are the object's own left and right sides. For one picture, or pictures of different objects, use create_model_3d_from_image instead. Use list_offerings for actual quotes; do not assume one multiview model costs the same as another.",
+          "description": "Generate one 3D model from several views of the SAME object with a multiview image-to-3D model. The available models are derived from the Catalog's enabled multiview Offerings: labelled models, which take each picture's view (reference_views) and need at least 2 views, and order-only models such as Meshy 7.1 multiview, which read the first picture as the front and the others in any order. For a three-view group of this chat, pass three_view_group (the group's run ID) and nothing else about the pictures: the server reads the finished views and their view keys from the group. Otherwise use it when the user gives views of one object (a front view plus left, back or right views, for example the four pictures of a four-view image group) and wants a 3D model: pass the handles with the front first, then the others; for a labelled model also say which view each handle is in reference_views (front, left, back, right), or keep the front, left, back, right order. A front view is required. An order-only model takes 1 to 4 pictures, most often 3 or 4 views; its count is not checked strictly, the server moves the front picture first and keeps the others as given, and it takes no view labels, so do not pass reference_views for it. Left and right are the object's own left and right sides. For pictures of different objects, or one picture on a model that takes a single picture, use create_model_3d_from_image instead; when the person chose an order-only multiview model, one front picture runs here. Use list_offerings for actual quotes; do not assume one multiview model costs the same as another.",
           "ignore_user_model": true,
           "model_argument": "model",
           "model_choices": {"from": "available_offerings", "require_multiview": true},
@@ -9409,9 +9411,9 @@
               "reference_handles": {
                 "type": "array",
                 "items": { "type": "string" },
-                "minItems": 2,
+                "minItems": 1,
                 "maxItems": 4,
-                "description": "2 to 4 image handles (such as @img3) of the same object, in front, left, back, right order unless reference_views says otherwise. Omit when three_view_group is given."
+                "description": "1 to 4 image handles (such as @img3) of the same object, the front first, in front, left, back, right order unless reference_views says otherwise. A labelled model needs at least 2. Omit when three_view_group is given."
               },
               "reference_image_indices": {
                 "type": "array",
@@ -9422,9 +9424,9 @@
               "reference_views": {
                 "type": "array",
                 "items": { "type": "string", "enum": ["front", "left", "back", "right"] },
-                "minItems": 2,
+                "minItems": 1,
                 "maxItems": 4,
-                "description": "Optional view name of each picture, in the same order as the handles."
+                "description": "Optional view name of each picture, in the same order as the handles. Only for a labelled model; leave it out for an order-only model such as Meshy 7.1 multiview."
               },
               "input_override_reason": {
                 "type": "string",
@@ -11311,7 +11313,10 @@
         "offering_template": "- {model}（{capability}）：{parameters}",
         "parameter_template": "{label} {value}（{source}）",
         "separator": "；",
-        "sources": {"user": "用户在面板上设的", "agent": "你用 set_params 设的"}
+        "sources": {"user": "用户在面板上设的", "agent": "你用 set_params 设的"},
+        "store_max_rows": 192,
+        "store_max_bytes": 65536,
+        "agent_value_overridden": "set_params 里的「{parameter}」未生效：用户已在面板设为 {value}，当前以用户的值为准；需要改请让用户在面板里改。"
       },
       "candidates": {
         "enabled": true,
@@ -12340,8 +12345,10 @@
           "denied": "三视图这一步没有获得批准：可能是用户在批准卡上没有批准，也可能是本轮被停止，或批准卡等到过期都没有人决定；不要猜是哪一种，也不要说成用户点了不批准。这一步没有执行，任务没有提交，也没有花积分。不要重复提交同一个三视图；在对话里直接说明这一步没做，再给出替代做法让用户选（例如换一个更便宜的模型、换一张源图，或先只用正面图继续）。",
           "group_not_found": "这个三视图组不在本会话里，没有提交任务。请用本会话三视图卡片所属的组（create_three_view 结果里的运行 ID）再调用，或请用户在三视图卡片上点「用三视图生成 3D」。",
           "group_not_ready": "这组三视图还不能用于多视图生成 3D，没有提交任务：需要正面图和至少一个其他视角都已完成。请告诉用户先在三视图卡片上生成剩余视图，或改用「只用正面转 3D」。",
+          "group_not_ready_ordered": "这组三视图的正面图还没有完成，不能用于多视图生成 3D，没有提交任务：所选模型把正面图当作第一张读取，必须先有正面图。请告诉用户等正面图完成，或在三视图卡片上重试正面图。",
           "views_changed": "用户点按钮之后这组三视图有视图被替换或重新生成了，没有提交任务。请告诉用户在三视图卡片上重新点「用三视图生成 3D」。",
           "views_invalid": "图片的视角标注无效，没有提交任务：每张图只能标一个所选模型支持的视角，不能重复，且必须有正面。请让用户重新标注视角。",
+          "front_not_first": "图片顺序不对，没有提交任务：所选模型把第 1 张图当作正面读取，但第 1 张是三视图组里的其他视角。请把这组三视图的正面图放在第 1 张（或用 reference_views 标出哪张是正面）后再调用，或直接用 three_view_group 提交这组三视图。",
           "views_unsupported": "所选模型 {model} 不能用多个视角生成 3D，这次没有提交任务，也没有退化成单图 3D。请换一个支持多视图的模型后再调用，或改用 create_model_3d_from_image 提交单图。",
           "groups_context": "\n\n【本会话三视图组】create_model_3d_from_views 的 three_view_group 只用下面的运行 ID，不用 Task ID；视角状态以此为准（succeeded 为已完成）：\n{groups}",
           "groups_context_line": "- {run}：{views}",
@@ -12365,7 +12372,9 @@
           "group_directive": "\n\n【三视图生成 3D】用户在三视图卡片上点了「用三视图生成 3D」，用到的视角：{views}。模型和视角已经按用户在卡片上的选择绑定，本轮直接调用工具 {tool}，不要先调用 list_offerings 或别的查询工具：three_view_group 填 {group}，model 填 {model}。图片和视角由服务端从这组三视图里取，不要填 reference_handles、reference_image_indices 或 reference_views，也不要改用别的工具。这一步就用这里指定的模型，不受会话里锁定的 3D 模型影响，会话的锁定也不会被改动。",
           "upload_directive": "\n\n【多视角生成 3D】用户确认随消息附上的图片是同一物体的多个视角，并逐张标了视角：{views}。模型和视角已经按用户在多视图面板上的选择绑定，本轮直接调用工具 {tool}，不要先调用 list_offerings 或别的查询工具，model 填 {model}。图片和视角由服务端按用户的标注绑定，不要填 reference_handles、reference_image_indices 或 reference_views，也不要改用别的工具。这一步就用这里指定的模型，不受会话里锁定的 3D 模型影响，会话的锁定也不会被改动。",
           "views_note": "由 {views} 视图生成",
-          "view_separator": " / "
+          "ordered_views_note": "由 {views} 视图生成；第 1 张按正面读取，其余视角由模型自行判断",
+          "view_separator": " / ",
+          "other_view_label": "其他视角"
         }
       },
       "agent_scope": {
@@ -17583,6 +17592,7 @@
         "add_skill": "新增 Skill",
         "remove_skill": "删除 Skill",
         "skills_empty": "目前没有共享 Skill。系统 Skill 始终可用，不在此编辑；可在这里添加共享 Skill。",
+        "skipped_skills": "已发布配置里的这些内置 Skill 当前未通过校验，每轮对话都被排除，其余配置照常生效。发布不会清除这条提示：这些 Skill 会随每次发布原样保留。能清除它的只有两种方式：升级到让它们重新通过校验的版本，之后它们自动恢复生效；或点「恢复预置」，但这会把共享 Skill 和工具、MCP 的选择一并还原为预置。",
         "history_empty": "暂无版本记录",
         "mcp_protocol": "MCP 协议",
         "mcp_unavailable": "当前接线不可执行",
@@ -17758,6 +17768,8 @@
         "chat.three_view.label",
         "chat.three_view.model_source_note",
         "chat.three_view.multiview.views_note",
+        "chat.three_view.multiview.ordered_views_note",
+        "chat.three_view.multiview.other_view_label",
         "chat.pending_approvals",
         "chat.model3d_usage",
         "chat.image2d_usage",
@@ -18909,6 +18921,7 @@
             "ui.unavailable.reason.three_view.price_unknown": "Price unknown",
             "ui.unavailable.reason.three_view.front_wait": "Front view not done",
             "ui.unavailable.reason.three_view.multiview_wait": "Not enough views done",
+            "ui.unavailable.reason.three_view.multiview_wait_ordered": "The front view is not done yet",
             "ui.unavailable.reason.three_view.multiview_single_model": "The picked 3D model takes one picture",
             "ui.unavailable.reason.admin.agent_mcp_unavailable": "Preset unavailable",
             "ui.unavailable.reason.admin.agent_preview_required": "Preview first",
@@ -20424,6 +20437,7 @@
             "ui.studio.three_view.to_3d_front_only": "Front view only to 3D",
             "ui.studio.three_view.multiview_uses": "Uses: {views}",
             "ui.studio.three_view.multiview_wait": "3D from three views needs the front view and at least one other view to be completed.",
+            "ui.studio.three_view.multiview_wait_ordered": "3D from three views is available once the front view is done; it uses the views finished by then.",
             "ui.studio.three_view.multiview_single_model": "The 3D model you picked takes only one picture. Pick a 3D model that takes several views in the input area's settings to make 3D from the three views.",
             "ui.studio.three_view.multiview_turn": "Make a 3D model from the {views} views of this three-view group",
             "ui.studio.three_view.view_separator": " / ",
@@ -21586,6 +21600,7 @@
             "agent_configuration.ui.add_skill": "Add Skill",
             "agent_configuration.ui.remove_skill": "Remove Skill",
             "agent_configuration.ui.skills_empty": "There are no shared Skills yet. System Skills are always available and are not edited here; you can add a shared Skill here.",
+            "agent_configuration.ui.skipped_skills": "These built-in Skills in the published configuration currently fail validation and are left out of every conversation turn; the rest of the configuration still applies. Publishing does not clear this notice: these Skills are kept as they are in every publish. Only two things clear it: upgrading to a release in which they pass validation again, after which they take effect again; or Restore preset, which also returns the shared Skills and the tool and MCP choices to the presets.",
             "agent_configuration.ui.history_empty": "No version history yet",
             "agent_configuration.ui.mcp_protocol": "MCP protocol",
             "agent_configuration.ui.mcp_unavailable": "The current wiring cannot be executed",
@@ -22045,6 +22060,7 @@
             "chat.session_parameters.separator": "; ",
             "chat.session_parameters.sources.user": "set by the person on the panel",
             "chat.session_parameters.sources.agent": "set by you with set_params",
+            "chat.session_parameters.agent_value_overridden": "set_params did not apply \"{parameter}\": the person set it to {value} on the panel, and the person's value applies; to change it, ask the person to change it on the panel.",
             "chat.candidates.context_template": "\n\nCandidates (#242): in a budget production plan, when the person wants to pick a result instead of seeing one generation, declare candidates on one step: source is one of {sources}, with count (2 to {maximum}, several samples of the same or the default model) or models (2 to {maximum} different Offerings). The server expands the step into side-by-side candidate plan steps and quotes every candidate into the budget. After the plan is approved, submit the candidate generation calls in parallel in the same reply: use different model_seed/texture_seed for source seed, different models for source provider and different input pictures for source input_image. Show the candidates side by side on the plan card; losers stay as assets. When the budget is short, stop and wait for approval; never bypass it.",
             "chat.reroll.messages.not_succeeded": "Only a succeeded task can be rerolled.",
             "chat.reroll.messages.no_frozen_input": "This task kept no frozen input, so it cannot be rerolled as-is.",
@@ -22585,6 +22601,8 @@
             "chat.three_view.label": "Three views",
             "chat.three_view.model_source_note": "\"Front view only to 3D\" uses the front view alone; \"3D from three views\" uses the finished front, left, back and right views, each as its own view.",
             "chat.three_view.multiview.views_note": "Made from the {views} views",
+            "chat.three_view.multiview.ordered_views_note": "Made from the {views} views; the first picture is read as the front, the model works out the other views",
+            "chat.three_view.multiview.other_view_label": "Other view",
             "chat.pending_approvals.messages.started": "Approved. Generating with {model}.",
             "chat.pending_approvals.messages.succeeded": "{model} finished generating.",
             "chat.pending_approvals.messages.succeeded_with_note": "Finished generating. {note}",
@@ -23904,7 +23922,7 @@
             "参考图必须属于同一物体并包含正面。": "Reference pictures must show the same object and include the front view.",
             "参考图数量与体积有上限。": "Reference pictures have count and size limits.",
             "参考图数量有上限。": "The number of reference pictures is limited.",
-            "参考图顺序会影响结果。": "The order of reference pictures affects the result.",
+            "第一张参考图会被当作正面，第一张不是正面时结果会转错方向；其余几张的顺序无所谓。": "The first reference picture is read as the front; if it is not the front, the result faces the wrong way. The order of the others does not matter.",
             "只使用一张参考图。": "Uses only one reference picture.",
             "只使用一张参考图，多视角信息无法利用。": "Uses only one reference picture, so multiview information is wasted.",
             "只使用一张参考图，无法利用多视角信息。": "Uses only one reference picture and cannot use multiview information.",
@@ -23958,7 +23976,7 @@
             "智能拓扑输出较干净。": "Smart topology output is relatively clean.",
             "智能拓扑输出较干净，适合游戏和实时用途。": "Smart topology output is relatively clean, suited to games and real time.",
             "最多四张参考图，且不支持 4K 几何。": "At most four reference pictures, and no 4K geometry.",
-            "未标注视角时可能混合错误角度。": "Without view labels the result may mix up angles.",
+            "不接受视角标注，只能靠第一张认正面，其余视角由模型自己判断。": "Takes no view labels: only the first picture marks the front, and the model works out the other views itself.",
             "极复杂的空间关系仍可能遗漏约束。": "Very complex spatial relations may still miss constraints.",
             "构图稳定，风格范围较宽。": "Stable composition with a wide style range.",
             "生成和物化耗时较长。": "Generation and materialization take longer.",
@@ -28419,6 +28437,7 @@
         },
         {
           "name": "auto_size",
+          "share_across_model_family": true,
           "label": "自动尺寸",
           "type": "boolean"
         },
@@ -29730,6 +29749,7 @@
         },
         {
           "name": "should_texture",
+          "share_across_model_family": true,
           "label": "生成纹理",
           "type": "boolean",
           "default": true,
@@ -29797,6 +29817,7 @@
         },
         {
           "name": "auto_size",
+          "share_across_model_family": true,
           "label": "自动尺寸",
           "type": "boolean"
         },
@@ -30426,6 +30447,7 @@
         },
         {
           "name": "texture",
+          "share_across_model_family": true,
           "forced_when": [
             {
               "when": {
@@ -30487,6 +30509,7 @@
         },
         {
           "name": "auto_size",
+          "share_across_model_family": true,
           "label": "自动真实尺寸",
           "type": "boolean",
           "description": "自动缩放至真实世界尺寸（单位：米），仅纹理模型可用",
@@ -32012,6 +32035,7 @@
         },
         {
           "name": "texture",
+          "share_across_model_family": true,
           "forced_when": [
             {
               "when": {
@@ -32071,6 +32095,7 @@
         },
         {
           "name": "auto_size",
+          "share_across_model_family": true,
           "label": "自动真实尺寸",
           "type": "boolean",
           "default": false,
@@ -32984,6 +33009,7 @@
         },
         {
           "name": "texture",
+          "share_across_model_family": true,
           "forced_when": [
             {
               "when": {
@@ -33043,6 +33069,7 @@
         },
         {
           "name": "auto_size",
+          "share_across_model_family": true,
           "label": "自动真实尺寸",
           "type": "boolean",
           "default": false,
@@ -34689,6 +34716,7 @@
         },
         {
           "name": "texture",
+          "share_across_model_family": true,
           "label": "生成纹理",
           "type": "boolean",
           "default": true,
@@ -34722,6 +34750,7 @@
         },
         {
           "name": "auto_size",
+          "share_across_model_family": true,
           "label": "自动真实尺寸",
           "type": "boolean",
           "default": false,
@@ -35199,6 +35228,7 @@
         },
         {
           "name": "texture",
+          "share_across_model_family": true,
           "label": "生成纹理",
           "type": "boolean",
           "default": true,
@@ -35232,6 +35262,7 @@
         },
         {
           "name": "auto_size",
+          "share_across_model_family": true,
           "label": "自动真实尺寸",
           "type": "boolean",
           "default": false,
@@ -35677,6 +35708,7 @@
         },
         {
           "name": "texture",
+          "share_across_model_family": true,
           "label": "生成纹理",
           "type": "boolean",
           "default": true,
@@ -35710,6 +35742,7 @@
         },
         {
           "name": "auto_size",
+          "share_across_model_family": true,
           "label": "自动真实尺寸",
           "type": "boolean",
           "default": false,
@@ -48333,7 +48366,7 @@
     },
     {
       "id": "meshy/meshy-7.1-multiview/image-to-3d",
-      "revision": "2026-10-22.329.1",
+      "revision": "2026-12-02.752.2",
       "provider_id": "meshy",
       "provider_name": "Meshy AI",
       "provider_short_label": "MESHY",
@@ -48347,8 +48380,8 @@
           "支持 2K 几何与 PBR。"
         ],
         "weaknesses": [
-          "参考图顺序会影响结果。",
-          "未标注视角时可能混合错误角度。"
+          "第一张参考图会被当作正面，第一张不是正面时结果会转错方向；其余几张的顺序无所谓。",
+          "不接受视角标注，只能靠第一张认正面，其余视角由模型自己判断。"
         ],
         "limitations": [
           "不读取文本提示词，文字不会影响结果。",
@@ -48625,6 +48658,7 @@
         },
         {
           "name": "should_texture",
+          "share_across_model_family": true,
           "label": "生成纹理",
           "type": "boolean",
           "default": true,
@@ -48685,6 +48719,7 @@
         },
         {
           "name": "auto_size",
+          "share_across_model_family": true,
           "label": "自动尺寸",
           "type": "boolean"
         },
@@ -48877,6 +48912,15 @@
       "display_order": 14,
       "capability_order": 1,
       "reference_selection_policy": "preserve",
+      "multiview": {
+        "mode": "ordered",
+        "views": [
+          {"value": "front", "label": "正面"},
+          {"value": "left", "label": "左侧"},
+          {"value": "back", "label": "背面"},
+          {"value": "right", "label": "右侧"}
+        ]
+      },
       "native_pricing": {
         "version": 1,
         "unit": "meshy.credit",

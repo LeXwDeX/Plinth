@@ -180,8 +180,12 @@ type Offering struct {
 	// reporting the person's lock as a conflict (#380 step 1). The resolver
 	// only substitutes within one provider and one workspace domain, so a lock
 	// never runs another vendor's model. Empty means the Offering belongs to no
-	// declared family. It is a model-selection declaration only: it does not
-	// change the wire protocol, the price or the frozen input.
+	// declared family. Since #759 it also scopes the person's settings panel
+	// values: a value saved for one shape is saved, in the same atomic write,
+	// for every enabled shape of the family (same provider and domain) that
+	// lets the person set that parameter, so the frozen input of another
+	// shape follows the person's value. It does not change the wire
+	// protocol, the price rules or the user > Agent > default priority.
 	ModelFamily      string           `json:"model_family,omitempty"`
 	Capability       Capability       `json:"capability"`
 	Domain           CapabilityDomain `json:"domain"`
@@ -251,6 +255,10 @@ type Offering struct {
 	// status_mapping.queue_timeout_seconds. Queue time is excluded from the
 	// job timeout only while this limit bounds it; 0 counts it as before.
 	UpstreamQueueTimeout time.Duration `json:"upstream_queue_timeout_ns,omitempty"`
+	// Multiview declares that the Offering takes several views of one object
+	// (#752). Read it through MultiviewSpec, which also covers a labelled
+	// Offering without the field and the frozen snapshots of historical Tasks.
+	Multiview *MultiviewDeclaration `json:"multiview,omitempty"`
 }
 
 // CostDeclaration 是 Offering 级成本声明（§5.2）：基础积分 + 额外积分

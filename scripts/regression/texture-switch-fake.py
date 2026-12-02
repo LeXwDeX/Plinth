@@ -19,6 +19,10 @@ Offering 现场从 /api/v1/offerings 选出：文生 3D、图生 3D、多视图 
   E   #722 面板估算（GET /api/v1/agent/params 的 native_quote，面板「默认估算」读的就是它）：原生报价的 Offering
       新会话里等于 Offering 的 default_native_quote；保存开关 false 后没有 texture* 组件、总额低于默认，并与 P 路径
       冻结任务的报价总额相同；没有原生报价的 Offering（Meshy 单图）不返回 native_quote。
+  F   #759 面板写在文生 3D、实际走图生 3D：新会话 1 张 fake 源图，只对 Tripo v3.1 full 文生 3D 保存 texture=false，
+      同族的 full 图生 3D 读回 false/user；Agent 用图生 3D 生成，冻结 texture=false、pbr=false，报价没有 texture* 组件。
+      会话锁定文生 3D 模型（与面板选择一致），任务必须是 offering_id=图生 3D 且 capability=image-to-3d。两个 Offering
+      都在默认 Catalog 里启用，任一不在 /api/v1/offerings 里记 FAIL（公开投影不带 model_family，族成员按 Catalog 写死）。
 
 用法（地址与 Agent 专用账号由 release-env.py 注入）：
   python3 scripts/release-env.py smoke dev-test -- python3 scripts/regression/texture-switch-fake.py [--offering <id> ...]
@@ -38,6 +42,8 @@ from lib import (Api, Report, check_delivery, decision_body, glb_counts, last_as
 TOGGLES = ("texture", "should_texture")
 CAPABILITIES = ("text-to-3d", "image-to-3d", "multiview-to-3d")
 TRIPO_HIDDEN = ("texture_quality", "texture_version", "export_texture_format", "export_texture_size")
+# #759: the panel shows text-to-3d, the run is image-to-3d of the same model_family (default Catalog).
+FAMILY_TEXT, FAMILY_IMAGE = "tripo/tripo-v3.1-full/text-to-3d", "tripo/tripo-v3.1-full/image-to-3d"
 
 
 def select(api, wanted):
@@ -233,6 +239,39 @@ def one(api, r, oid, offering):
         r.check(f"{oid} P 必需产物角色与默认相同", roles == default_roles, f"{roles} vs {default_roles}")
 
 
+def family(api, r, offerings):
+    """F: the person's panel value saved under text-to-3d holds for the image-to-3d run (#759)."""
+    # Both are enabled in the default Catalog: a missing one is a failure, so "F did not run" never reads as PASS.
+    missing = [oid for oid in (FAMILY_TEXT, FAMILY_IMAGE) if oid not in offerings]
+    if not r.check("F 两个同族 Offering 都在 /api/v1/offerings 里", not missing, f"missing={missing}"):
+        return
+    image = offerings[FAMILY_IMAGE]
+    sid = new_session(api, "rg-759-family")
+    set_mode(api, sid, "auto")
+    turn(api, sid, "画第1张 " + '[[fake:tool:refine_image {"prompt":"a plain cube 0 on white"}]]', seconds=90)
+    time.sleep(2)
+    # The person picked the text-to-3d model in the panel; a picture makes the run the same family's image-to-3d (#417).
+    status, _ = api.json("PUT", f"/api/v1/chat/sessions/{sid}/model3d", {"explicit_model_3d": FAMILY_TEXT})
+    if not r.check("F 锁定 3D 模型为文生 3D", status == 200, f"HTTP {status}"):
+        return
+    status, _ = api.json("PUT", f"/api/v1/agent/params?scope={sid}&offering_id={FAMILY_TEXT}", {"params": {"texture": False}})
+    r.check("F 在文生 3D 面板保存 texture=false 返回 200", status == 200, f"HTTP {status}")
+    state = (api.json("GET", f"/api/v1/agent/params?scope={sid}&offering_id={FAMILY_IMAGE}")[1].get("parameter_states") or {}).get("texture") or {}
+    r.check("F 同族图生 3D 读回 false/user", state.get("value") is False and state.get("source") == "user", str(state))
+    task, why = run3d(api, sid, image, 1)
+    if not task:
+        r.check("F 建出图生 3D 任务", False, why)
+        return
+    if not r.check("F 任务走同族图生 3D", task.get("offering_id") == FAMILY_IMAGE and task.get("capability") == "image-to-3d",
+                   f"offering_id={task.get('offering_id')!r} capability={task.get('capability')!r}"):
+        return
+    r.check("F 图生 3D SUCCEEDED", task.get("state") == "SUCCEEDED", str(task.get("state")))
+    f = frozen(task)
+    r.check("F 冻结 texture=false", f.get("texture") is False, f"texture={f.get('texture')!r}")
+    r.check("F 冻结 pbr=false", f.get("pbr") is False, f"pbr={f.get('pbr')!r}")
+    r.check("F 报价没有 texture* 组件", not texture_components(task), str(texture_components(task)))
+
+
 def main():
     parser = argparse.ArgumentParser(description=__doc__.splitlines()[0])
     parser.add_argument("--offering", action="append", default=[], help="only this Offering id (repeatable)")
@@ -249,6 +288,12 @@ def main():
             one(api, report, oid, offering)
         except Exception as error:  # a crash is a failure, never a silent pass
             report.check(f"{oid}: script error", False, f"{type(error).__name__}: {str(error)[:160]}")
+    if not arguments.offering or {FAMILY_TEXT, FAMILY_IMAGE} & set(arguments.offering):
+        log("--- F #759 family")
+        try:
+            family(api, report, select(api, set()))
+        except Exception as error:  # a crash is a failure, never a silent pass
+            report.check("F: script error", False, f"{type(error).__name__}: {str(error)[:160]}")
     return report.finish()
 
 

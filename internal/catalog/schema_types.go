@@ -3644,6 +3644,17 @@ type ChatSessionParametersSchema struct {
 	Separator string `json:"separator,omitempty"`
 	// Sources names who set a value, keyed by "user" and "agent".
 	Sources map[string]string `json:"sources,omitempty"`
+	// StoreMaxRows and StoreMaxBytes bound one session's stored parameter
+	// rows (legacy flat values and every Offering's user, Agent and reason
+	// rows together) and their total bytes (#759). Zero leaves the store's
+	// built-in default; a declared value must be a positive integer.
+	StoreMaxRows  int `json:"store_max_rows,omitempty"`
+	StoreMaxBytes int `json:"store_max_bytes,omitempty"`
+	// AgentValueOverridden tells the Agent that a set_params value does not
+	// apply because the person set the parameter on the panel (#759):
+	// {parameter} and {value} are the parameter's label and the person's
+	// value.
+	AgentValueOverridden string `json:"agent_value_overridden,omitempty"`
 }
 
 // ChatCandidatesSchema is application.chat.candidates (#242). A production
@@ -4356,9 +4367,10 @@ type ChatThreeViewContinuationSchema struct {
 
 // ChatThreeViewMultiviewSchema says how a group (or labelled uploads) becomes
 // one multiview image-to-3D step (#65). Which Offering takes several views is
-// the Offering's own declaration: a parameter with the reference-views
-// semantic, whose options are the view keys. The group's views are the recipe
-// step keys; a key no option names takes no part.
+// the Offering's own declaration, read through schema.Offering.MultiviewSpec
+// (#752): its multiview field, or a parameter with the reference-views
+// semantic whose options are the view keys. The group's views are the recipe
+// step keys; a key the Offering does not name takes no part.
 type ChatThreeViewMultiviewSchema struct {
 	// Tool is the Agent tool that runs the step.
 	Tool string `json:"tool"`
@@ -4368,12 +4380,13 @@ type ChatThreeViewMultiviewSchema struct {
 	// ViewsArgument is the tool argument with the view of each picture.
 	ViewsArgument string `json:"views_argument"`
 	// RequiredView must be among the views, and MinimumViews is the fewest
-	// views a step takes.
+	// views a labelled step takes; an ordered Offering's own min_items bounds
+	// it instead (#752).
 	RequiredView string `json:"required_view"`
 	MinimumViews int    `json:"minimum_views"`
-	// ViewOrder is the recipe step order a multiview step uses. An Offering
-	// without reference-views semantics receives the views in this order as a
-	// contiguous prefix starting at RequiredView (#243).
+	// ViewOrder is the recipe step order a multiview step uses and the order
+	// a call's pictures are read in by position. An ordered Offering reads the
+	// first picture as the RequiredView and the others in any order (#752).
 	ViewOrder []string `json:"view_order,omitempty"`
 	// GroupDirective is the turn's system block when the person pressed the
 	// group's button: {tool}, {group}, {model}, {views}. UploadDirective is the
@@ -4383,6 +4396,28 @@ type ChatThreeViewMultiviewSchema struct {
 	// ViewsNote says which views a step used: {views}, joined by ViewSeparator.
 	ViewsNote     string `json:"views_note"`
 	ViewSeparator string `json:"view_separator"`
+	// OrderedViewsNote is ViewsNote for an Offering that declares an ordered
+	// multiview (#752 review): the upstream reads only the first picture as the
+	// front, and a picture that is no three-view group's view cannot be checked,
+	// so the note says so. {views}. Required when an Offering declares an
+	// ordered multiview.
+	OrderedViewsNote string `json:"ordered_views_note,omitempty"`
+	// OtherViewLabel names a picture of an ordered multiview step after the
+	// first (#752): the Offering reads the first picture as the front and the
+	// others in any order, so they carry no view of their own. Required when an
+	// Offering declares an ordered multiview.
+	OtherViewLabel string `json:"other_view_label,omitempty"`
+}
+
+// MultiviewDefaults are the settings an Offering's normalized multiview spec
+// reads (#752): the required view, the fewest views of a labelled step and the
+// view order.
+func (multiview ChatThreeViewMultiviewSchema) MultiviewDefaults() schemacontract.MultiviewDefaults {
+	return schemacontract.MultiviewDefaults{
+		RequiredView: multiview.RequiredView,
+		MinimumViews: multiview.MinimumViews,
+		ViewOrder:    append([]string(nil), multiview.ViewOrder...),
+	}
 }
 
 // ChatThreeViewMessages are the texts of the three-view tools. Fields of
@@ -4463,12 +4498,22 @@ type ChatThreeViewMessages struct {
 	GroupNotReady string `json:"group_not_ready"`
 	ViewsChanged  string `json:"views_changed"`
 	ViewsInvalid  string `json:"views_invalid"`
+	// FrontNotFirst refuses an ordered multiview step whose first picture is
+	// a three-view group's view other than the front (#752 review): the
+	// Offering would read it as the front. A Catalog without this copy words
+	// the refusal as ViewsInvalid.
+	FrontNotFirst string `json:"front_not_first,omitempty"`
 	// ViewsUnsupported refuses a multiview step whose chosen Offering takes no
 	// several views at all, such as the single-image shape of a locked model
 	// (#433): {model} is the Offering's public name. Nothing runs, so a call
 	// never degrades to a single-image step with one of the pictures. A
 	// Catalog without this copy words the refusal as ViewsInvalid.
 	ViewsUnsupported string `json:"views_unsupported,omitempty"`
+	// GroupNotReadyOrdered refuses the Agent's three-view group call for an
+	// ordered multiview Offering when the group's front view is not finished
+	// (#752); a group with its front but too few finished views keeps
+	// GroupNotReady (#796 review). Empty falls back to GroupNotReady.
+	GroupNotReadyOrdered string `json:"group_not_ready_ordered,omitempty"`
 	// GroupsContext is the Agent's per-turn block of the session's listed
 	// three-view groups (#630): {groups} is one GroupsContextLine per group,
 	// newest first. A view the person started on the card never reaches the
@@ -6187,9 +6232,9 @@ type ChatToolModelChoicesSchema struct {
 	// is technically image-to-3D). Each ID must exist.
 	ExcludeOfferings []string `json:"exclude_offerings,omitempty"`
 	// RequireMultiview keeps only Offerings that take several views of one
-	// object: one declaring the reference-views semantic, or an order-only
-	// provider endpoint ("multi-image-to-3d") whose pictures carry the views
-	// by their order (#243). A plain multi-reference Offering does not match.
+	// object, read from their normalized multiview spec (#243, #752): a
+	// declared multiview, a reference-views parameter, or a historical
+	// order-only snapshot. A plain multi-reference Offering does not match.
 	RequireMultiview bool `json:"require_multiview,omitempty"`
 }
 
@@ -8246,6 +8291,9 @@ type rawOffering struct {
 	// UpstreamQueueTimeoutSeconds overrides the connection's
 	// status_mapping.queue_timeout_seconds for this Offering (#136).
 	UpstreamQueueTimeoutSeconds int `json:"upstream_queue_timeout_seconds,omitempty"`
+	// Multiview declares that the Offering takes several views of one object
+	// (#752); see schema.Offering.Multiview.
+	Multiview *schemacontract.MultiviewDeclaration `json:"multiview,omitempty"`
 }
 
 type rawRetry struct {
