@@ -21,8 +21,9 @@ Offering 现场从 /api/v1/offerings 选出：文生 3D、图生 3D、多视图 
       冻结任务的报价总额相同；没有原生报价的 Offering（Meshy 单图）不返回 native_quote。
   F   #759 面板写在文生 3D、实际走图生 3D：新会话 1 张 fake 源图，只对 Tripo v3.1 full 文生 3D 保存 texture=false，
       同族的 full 图生 3D 读回 false/user；Agent 用图生 3D 生成，冻结 texture=false、pbr=false，报价没有 texture* 组件。
-      会话锁定文生 3D 模型（与面板选择一致），任务必须是 offering_id=图生 3D 且 capability=image-to-3d。两个 Offering
-      都在默认 Catalog 里启用，任一不在 /api/v1/offerings 里记 FAIL（公开投影不带 model_family，族成员按 Catalog 写死）。
+      不锁定会话的 3D 模型（线上场景：面板只是显示文生 3D 的参数，没有显式锁；若把会话锁到文生 3D，图生 3D 工具会按既有规则
+      返回 model_choice_unavailable，那是锁的规则，与 #759 无关），任务必须是 offering_id=图生 3D 且 capability=image-to-3d。
+      两个 Offering 都在默认 Catalog 里启用，任一不在 /api/v1/offerings 里记 FAIL（公开投影不带 model_family，族成员按 Catalog 写死）。
 
 用法（地址与 Agent 专用账号由 release-env.py 注入）：
   python3 scripts/release-env.py smoke dev-test -- python3 scripts/regression/texture-switch-fake.py [--offering <id> ...]
@@ -250,10 +251,8 @@ def family(api, r, offerings):
     set_mode(api, sid, "auto")
     turn(api, sid, "画第1张 " + '[[fake:tool:refine_image {"prompt":"a plain cube 0 on white"}]]', seconds=90)
     time.sleep(2)
-    # The person picked the text-to-3d model in the panel; a picture makes the run the same family's image-to-3d (#417).
-    status, _ = api.json("PUT", f"/api/v1/chat/sessions/{sid}/model3d", {"explicit_model_3d": FAMILY_TEXT})
-    if not r.check("F 锁定 3D 模型为文生 3D", status == 200, f"HTTP {status}"):
-        return
+    # No session lock: in the field the panel only shows the text-to-3d parameters while a picture makes the Agent run
+    # the same model's image-to-3d. A lock on the text-to-3d Offering would refuse the image tool (model_choice_unavailable).
     status, _ = api.json("PUT", f"/api/v1/agent/params?scope={sid}&offering_id={FAMILY_TEXT}", {"params": {"texture": False}})
     r.check("F 在文生 3D 面板保存 texture=false 返回 200", status == 200, f"HTTP {status}")
     state = (api.json("GET", f"/api/v1/agent/params?scope={sid}&offering_id={FAMILY_IMAGE}")[1].get("parameter_states") or {}).get("texture") or {}
