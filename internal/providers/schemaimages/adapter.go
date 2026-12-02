@@ -64,6 +64,7 @@ func (a *Adapter) Start(ctx context.Context, request generation.StartRequest) (g
 		return generation.Observation{}, failure(generation.FailureProtocol, "图片协议配置无效")
 	}
 	var response map[string]any
+	var exchange httpjson.Response
 	client := a.client.WithMaxResponseBytes(protocol.MaxResponseBytes)
 	client.AuthHeader, client.AuthPrefix = protocol.AuthHeader, protocol.AuthPrefix
 	if protocol.RequestEncoding == "multipart" {
@@ -71,7 +72,7 @@ func (a *Adapter) Start(ctx context.Context, request generation.StartRequest) (g
 		if err != nil {
 			return generation.Observation{}, failure(generation.FailureInvalidInput, err.Error())
 		}
-		if err := client.Do(ctx, http.MethodPost, protocol.Endpoint, multipartBody, contentType, request.SubmissionKey, &response, true); err != nil {
+		if exchange, err = client.DoResponse(ctx, http.MethodPost, protocol.Endpoint, multipartBody, contentType, request.SubmissionKey, &response, true); err != nil {
 			return generation.Observation{}, err
 		}
 	} else {
@@ -79,7 +80,7 @@ func (a *Adapter) Start(ctx context.Context, request generation.StartRequest) (g
 		if err != nil {
 			return generation.Observation{}, failure(generation.FailureInvalidInput, err.Error())
 		}
-		if err := client.DoJSON(ctx, http.MethodPost, protocol.Endpoint, body, request.SubmissionKey, &response, true); err != nil {
+		if exchange, err = client.DoJSONResponse(ctx, http.MethodPost, protocol.Endpoint, body, request.SubmissionKey, &response, true); err != nil {
 			return generation.Observation{}, err
 		}
 	}
@@ -125,11 +126,20 @@ func (a *Adapter) Start(ctx context.Context, request generation.StartRequest) (g
 		// promptFeedback.blockReason）时，按连接 error_mapping 的码表分类，
 		// 而不是一律读成协议错误：内容阻断要落到 content_rejected，Agent 才
 		// 会去改输入/换图，而不是重试同一条请求。
+		// The class and text stay as they were; the excerpt only records which
+		// picture-less shape the 2xx answer had (#802).
+		echoes := generation.InputEchoes(request.Offering, request.Input)
 		if reason, rule, ok := a.blockedReason(response, protocol); ok {
 			class := generation.FailureClass(rule.Class)
-			return generation.Observation{}, failureWithRetry(class, noPictureMessage(class, reason), rule.Retryable)
+			return generation.Observation{}, withExcerpt(
+				failureWithRetry(class, noPictureMessage(class, reason), rule.Retryable),
+				noPictureEvidence(response, protocol, exchange, reason, echoes),
+			)
 		}
-		return generation.Observation{}, failure(generation.FailureProtocol, "上游完成但未返回图片")
+		return generation.Observation{}, withExcerpt(
+			failure(generation.FailureProtocol, "上游完成但未返回图片"),
+			noPictureEvidence(response, protocol, exchange, "", echoes),
+		)
 	}
 	return generation.Observation{Phase: generation.UpstreamCompleted, Progress: 100, Artifacts: claims, DedupeKey: string(request.AttemptID) + ":completed"}, nil
 }
