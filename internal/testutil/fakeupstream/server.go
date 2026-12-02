@@ -67,6 +67,21 @@ func New(config Config, versions ...Version) (*Server, error) {
 		server.env.ResetChatRequests()
 		w.WriteHeader(http.StatusNoContent)
 	})
+	// #752: the picture order of the accepted Meshy multi-image creates is
+	// readable and clearable the same way.
+	server.mux.HandleFunc("GET "+MultiImageRequestsPath, func(w http.ResponseWriter, _ *http.Request) {
+		w.Header().Set("Content-Type", "application/json")
+		body, err := json.Marshal(map[string]any{"requests": server.env.MultiImageRequests()})
+		if err != nil {
+			http.Error(w, err.Error(), http.StatusInternalServerError)
+			return
+		}
+		_, _ = w.Write(append(body, '\n'))
+	})
+	server.mux.HandleFunc("DELETE "+MultiImageRequestsPath, func(w http.ResponseWriter, _ *http.Request) {
+		server.env.ResetMultiImageRequests()
+		w.WriteHeader(http.StatusNoContent)
+	})
 	// #629: the stack-wide picture weight (weight.go) is readable, settable
 	// and resettable from tests and the fake stack.
 	server.mux.HandleFunc("GET "+PictureWeightPath, func(w http.ResponseWriter, _ *http.Request) {
