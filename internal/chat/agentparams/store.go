@@ -111,8 +111,19 @@ func (s *Store) SetUser(scope string, params map[string]json.RawMessage) {
 
 // storeLimits 防御无界内存增长：harness/agent 双向写入没有天然的
 // 条数上限，恶意或失控的 LLM 输出不能把进程内存吃满。
+//
+// MaxKeysPerScope bounds the rows of one session (legacy flat values and
+// every Offering's user, Agent and reason rows together). #759 raised it from
+// 64 to 192: a panel edit is also kept for every enabled shape of the same
+// model_family (Tripo v3.1 has three shapes, each with 7-9 parameters the
+// person sets and about 14 advised ones the Agent sets with a reason row),
+// and a result's "generate again" writes all of a task's visible parameters
+// at once: one model's full settings plus the Agent's values come to about
+// 108 rows. 192 short rows (about 25KB) stay inside maxScopeBytes.
+const MaxKeysPerScope = 192
+
 const (
-	maxKeysPerScope  = 64
+	maxKeysPerScope  = MaxKeysPerScope
 	maxScopeBytes    = 64 << 10 // 64KiB
 	maxScopeKeys     = 64
 	maxScopes        = 100_000

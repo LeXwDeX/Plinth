@@ -121,11 +121,11 @@ func TestOfferingBoundsAndClearPreservePrivateState(t *testing.T) {
 	if len(store.OfferingOverrides(scope, "offering")) != 0 {
 		t.Fatal("oversized value persisted")
 	}
-	for i := 0; i < 100; i++ {
+	for i := 0; i < agentparams.MaxKeysPerScope+36; i++ {
 		store.SetUserOffering(scope, "offering", params(fmt.Sprintf("p%d", i), `true`))
 	}
 	raw, _ := repo.LoadAgentState("owner", "session")
-	if len(raw) > 64 {
+	if len(raw) > agentparams.MaxKeysPerScope {
 		t.Fatalf("scope limit exceeded: %d", len(raw))
 	}
 	store.Clear(scope)

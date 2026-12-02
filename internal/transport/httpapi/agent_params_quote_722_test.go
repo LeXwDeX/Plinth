@@ -77,7 +77,7 @@ func quoteComponentIDs(quote *schema.NativeQuote) []string {
 // texture component instead of repeating the Offering's default estimate.
 func TestAgentParamsProjectionQuotesTheSavedTextureSwitch(t *testing.T) {
 	t.Parallel()
-	server, taskCatalog := newAgentParamsQuoteServer(t)
+	_, taskCatalog := newAgentParamsQuoteServer(t)
 	for _, tc := range []struct {
 		offering, capability string
 		off                  string
@@ -95,6 +95,10 @@ func TestAgentParamsProjectionQuotesTheSavedTextureSwitch(t *testing.T) {
 		{"meshy/meshy-7.1-multiview/image-to-3d", "image-to-3d", `{"should_texture":false}`, ""},
 	} {
 		t.Run(tc.offering, func(t *testing.T) {
+			// Each Offering starts from a fresh session: since #759 a panel
+			// value is kept for every shape of the same model_family, so an
+			// earlier row would already have turned this shape's texture off.
+			server, _ := newAgentParamsQuoteServer(t)
 			offering, ok := taskCatalog.Get(schema.OfferingID(tc.offering))
 			if !ok {
 				t.Fatalf("offering %s is not in the default catalog", tc.offering)

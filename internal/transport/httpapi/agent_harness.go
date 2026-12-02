@@ -9,6 +9,7 @@ import (
 	"net/http"
 
 	"github.com/LeXwDeX/Plinth/internal/catalog"
+	"github.com/LeXwDeX/Plinth/internal/chat"
 	"github.com/LeXwDeX/Plinth/internal/chat/agentparams"
 	"github.com/LeXwDeX/Plinth/internal/chat/generationtool"
 	"github.com/LeXwDeX/Plinth/internal/executiongrant"
@@ -103,7 +104,30 @@ func (s *Server) agentParamsPut(writer http.ResponseWriter, request *http.Reques
 			writeProblem(writer, http.StatusBadRequest, "invalid_parameters", agentInvalidBody)
 			return
 		}
-		if err := s.agentParams.SetUserOffering(key, offeringID, normalized); err != nil {
+		// #759: a panel value is the person's choice for the model, not for
+		// the one step shape the panel happened to show. It is also kept for
+		// every enabled shape of the same Catalog model_family (same Provider
+		// and domain) that lets the person set that parameter to that value,
+		// so the shape the Agent runs (image-to-3d once a picture is
+		// attached) reads it, and the Agent's own value for that shape does
+		// not override it. The selected Offering and its family are one
+		// atomic write: when any part cannot be stored, none is.
+		patches := map[string]map[string]json.RawMessage{offeringID: normalized}
+		for _, sibling := range s.generation.Offerings("") {
+			if sibling.ID == selected.ID || !sibling.Enabled || !chat.SameModelFamily(selected, sibling) {
+				continue
+			}
+			shared := map[string]json.RawMessage{}
+			for name, value := range normalized {
+				if valid, err := catalog.ValidateParameterPatch(sibling, map[string]json.RawMessage{name: value}, false, nil); err == nil {
+					shared[name] = valid[name]
+				}
+			}
+			if len(shared) > 0 {
+				patches[string(sibling.ID)] = shared
+			}
+		}
+		if err := s.agentParams.SetUserOfferings(key, patches); err != nil {
 			s.writeChatInternalError(writer, err)
 			return
 		}
