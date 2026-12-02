@@ -68,8 +68,9 @@ MULTI_IMAGE_REQUESTS = "/fake/control/meshy-multi-image-requests"
 # Two distinct small pictures put in place of the left and back views (the front stays generated).
 REPLACEMENT_COLORS = {"left": (40, 120, 220), "back": (40, 180, 90)}
 # #752: the handles cases of an ordered model, as (label, attached views in order); the front is not always first.
-HANDLE_CASES = (("handles-1", ("front",)), ("handles-2", ("back", "front")))
-HANDLE_COLORS = {"front": (200, 60, 60), "back": (40, 180, 90)}
+# handles-3 (#752 review, PR #795): three pictures with the front in the middle (left, front, back).
+HANDLE_CASES = (("handles-1", ("front",)), ("handles-2", ("back", "front")), ("handles-3", ("left", "front", "back")))
+HANDLE_COLORS = {"front": (200, 60, 60), "back": (40, 180, 90), "left": (60, 90, 200)}
 
 
 def card_offers(offering):

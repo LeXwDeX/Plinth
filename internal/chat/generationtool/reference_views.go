@@ -88,7 +88,14 @@ func ReferenceViewsNote(tool catalog.ChatToolSchema, offering generation.Offerin
 	for _, view := range views {
 		labels = append(labels, text(ReferenceViewDisplayLabel(offering, multiview, view)))
 	}
-	return strings.ReplaceAll(text(multiview.ViewsNote), "{views}", strings.Join(labels, multiview.ViewSeparator))
+	note := multiview.ViewsNote
+	if spec, _ := offering.MultiviewSpec(schema.MultiviewDefaults{}); spec.FirstViewOnly && multiview.OrderedViewsNote != "" {
+		// #752 review: the upstream reads only the first picture as the front,
+		// and a picture that is no group's view is not checked, so the note
+		// says the first picture is read as the front.
+		note = multiview.OrderedViewsNote
+	}
+	return strings.ReplaceAll(text(note), "{views}", strings.Join(labels, multiview.ViewSeparator))
 }
 
 // ReferenceViewDisplayLabel is what a picture's view is called on the note and

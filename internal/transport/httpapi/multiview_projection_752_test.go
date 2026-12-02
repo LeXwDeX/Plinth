@@ -28,7 +28,8 @@ func multiviewProjections(t *testing.T, body []byte) map[string]map[string]any {
 
 // #752: /api/v1/offerings projects every multiview Offering's normalized shape
 // the same way: the declared ordered Meshy and the labelled Tripo derived from
-// its reference-views parameter. A single-picture Offering has none.
+// its reference-views parameter. A single-picture Offering has none. Only the
+// declared ordered Offering carries first_view_only (#752 review).
 func TestOfferingsProjectTheNormalizedMultiviewShape(t *testing.T) {
 	t.Parallel()
 	_, handler, _ := newHTTPHarness(t)
@@ -40,6 +41,9 @@ func TestOfferingsProjectTheNormalizedMultiviewShape(t *testing.T) {
 	want := map[string]map[string]any{
 		"meshy/meshy-7.1-multiview/image-to-3d": {
 			"mode": "ordered", "views": views, "required_view": "front", "min_items": float64(1), "max_items": float64(4),
+			// #752 review: the upstream reads only the first picture as the
+			// front; the others carry no view of their own.
+			"first_view_only": true,
 		},
 		"tripo/tripo-v3.1-multiview/image-to-3d": {
 			"mode": "labelled", "views": views, "required_view": "front", "min_items": float64(2), "max_items": float64(4),

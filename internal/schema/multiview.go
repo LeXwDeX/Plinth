@@ -46,9 +46,18 @@ type MultiviewDefaults struct {
 	ViewOrder    []string
 }
 
-// legacyMultiviewViewOrder is the platform's multiview key order used when the
-// Schema declares no view order (a historical Catalog).
-var legacyMultiviewViewOrder = []string{"front", "left", "back", "right"}
+// PlatformMultiviewViewOrder is the platform's multiview key order used when
+// the Schema declares no view order (a historical Catalog). It is the one copy
+// of that order; callers must not modify it.
+var PlatformMultiviewViewOrder = []string{"front", "left", "back", "right"}
+
+// Order is the declared view order, or the platform's when none is declared.
+func (defaults MultiviewDefaults) Order() []string {
+	if len(defaults.ViewOrder) > 0 {
+		return defaults.ViewOrder
+	}
+	return PlatformMultiviewViewOrder
+}
 
 // legacyMultiviewEndpoint is the provider endpoint that made an Offering an
 // order-only multiview step before the declaration existed. Only frozen
@@ -67,9 +76,17 @@ type MultiviewSpec struct {
 	// MinimumViews.
 	MinItems int `json:"min_items"`
 	MaxItems int `json:"max_items"`
-	// Legacy marks a spec read from a frozen Offering that predates the
-	// declaration (the provider endpoint). It is not public.
+	// Legacy marks a spec read from an Offering without the declaration (the
+	// provider endpoint): a frozen snapshot of a historical Task, or an
+	// external or older Catalog. It is not public. Such a step keeps the rules
+	// of before #752 when it runs: the views are a contiguous prefix of the
+	// view order and at least MinimumViews (MinItems is raised to it).
 	Legacy bool `json:"-"`
+	// FirstViewOnly marks an ordered spec whose upstream knows only that the
+	// first picture is the required view (#752): the views list what may be
+	// sent, but no picture after the first carries a view the upstream reads.
+	// A legacy spec reads every position as a view and leaves it out.
+	FirstViewOnly bool `json:"first_view_only,omitempty"`
 }
 
 // ViewValues lists the view keys in the spec's order.
@@ -97,8 +114,10 @@ func (spec MultiviewSpec) ViewLabel(value string) string {
 //  2. no field, but a reference-views parameter: labelled, views from its
 //     options;
 //  3. no field, but the order-only multi-image provider endpoint: ordered in
-//     the platform view order. This branch only keeps the frozen Offering
-//     snapshots of historical Tasks readable; the Catalog declares the field.
+//     the platform view order (Legacy). This branch keeps the frozen Offering
+//     snapshots of historical Tasks readable and an external Catalog without
+//     the field running under the rules of before #752; the shipped Catalog
+//     declares the field.
 //
 // ok is false for an Offering that does not take several views (a plain
 // multi-reference Offering included).
@@ -118,11 +137,7 @@ func (offering Offering) MultiviewSpec(defaults MultiviewDefaults) (MultiviewSpe
 		spec.Views = viewsOfParameter(*parameter)
 	case offering.legacyMultiImageEndpoint():
 		spec.Mode, spec.Legacy = MultiviewOrdered, true
-		order := defaults.ViewOrder
-		if len(order) == 0 {
-			order = legacyMultiviewViewOrder
-		}
-		for _, value := range order {
+		for _, value := range defaults.Order() {
 			spec.Views = append(spec.Views, MultiviewView{Value: value})
 		}
 	default:
@@ -135,9 +150,10 @@ func (offering Offering) MultiviewSpec(defaults MultiviewDefaults) (MultiviewSpe
 			break
 		}
 	}
-	if spec.Mode == MultiviewLabelled && spec.MinItems < defaults.MinimumViews {
+	if (spec.Mode == MultiviewLabelled || spec.Legacy) && spec.MinItems < defaults.MinimumViews {
 		spec.MinItems = defaults.MinimumViews
 	}
+	spec.FirstViewOnly = spec.Mode == MultiviewOrdered && !spec.Legacy
 	return spec, true
 }
 

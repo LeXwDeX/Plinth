@@ -251,6 +251,60 @@ func TestStartTurnRefusesAMultiviewRequestForAModelThatTakesNoViews(t *testing.T
 	}
 }
 
+// #752 review: a request's shape takes one view, but how few views a model
+// takes is the chosen Offering's own bound (its multiview min_items). A request
+// with fewer views than that is refused before the turn starts, with or
+// without a group, and nothing is stored.
+func TestStartTurnRefusesAMultiviewRequestWithFewerViewsThanItsModelTakes(t *testing.T) {
+	ctx := context.Background()
+	repository := newMemoryChatRepository()
+	service := newChatService(t, repository)
+	service.SetMultiviewModelValid(func(string) bool { return true })
+	type asked struct {
+		model string
+		views int
+	}
+	var checks []asked
+	service.SetMultiviewViewsFit(func(model string, views int) bool {
+		checks = append(checks, asked{model, views})
+		return model == "meshy-7.1-multiview" || views >= 2
+	})
+	start := func(request *chat.MultiviewRequest) error {
+		session, err := service.CreateSession(ctx, "owner-a", "Owner", "chat")
+		if err != nil {
+			t.Fatal(err)
+		}
+		_, err = service.StartTurn(ctx, chat.StartTurn{OwnerID: "owner-a", SessionID: session.ID, Content: "3D",
+			Options: chat.TurnOptions{Multiview: request}})
+		return err
+	}
+	front := chat.MultiviewView{View: "front", TaskID: "task-front", AssetID: "asset-front"}
+	for _, request := range []*chat.MultiviewRequest{
+		{Model: "tripo-v3.1-multiview", Views: []chat.MultiviewView{front}},
+		{Group: "run-1", Model: "tripo-v3.1-multiview", Views: []chat.MultiviewView{front}},
+	} {
+		if err := start(request); !errors.Is(err, chat.ErrInvalidMultiview) {
+			t.Fatalf("one view for a labelled model (group %q): error = %v", request.Group, err)
+		}
+	}
+	sessions, err := service.ListSessions(ctx, "owner-a")
+	if err != nil {
+		t.Fatal(err)
+	}
+	for _, session := range sessions {
+		if messages, _ := repository.ListMessages(ctx, "owner-a", session.ID); len(messages) != 0 {
+			t.Fatalf("a refused request stored messages %#v", messages)
+		}
+	}
+	if err := start(&chat.MultiviewRequest{Group: "run-1", Model: "meshy-7.1-multiview", Views: []chat.MultiviewView{front}}); err != nil {
+		t.Fatalf("one front for an ordered model was refused: %v", err)
+	}
+	want := []asked{{"tripo-v3.1-multiview", 1}, {"tripo-v3.1-multiview", 1}, {"meshy-7.1-multiview", 1}}
+	if !reflect.DeepEqual(checks, want) {
+		t.Fatalf("the views check was asked %v, want %v", checks, want)
+	}
+}
+
 func TestListMessagesHealsStaleOrphanUsingConfiguredPresentation(
 	t *testing.T,
 ) {

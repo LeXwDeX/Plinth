@@ -2267,8 +2267,9 @@ type offeringResponse struct {
 	// Multiview is the Offering's normalized multiview shape (#752): mode,
 	// views with labels, required view and picture bounds, the same for a
 	// declared ordered Offering and a labelled one read from its
-	// reference-views parameter. Absent for an Offering that takes no several
-	// views.
+	// reference-views parameter. first_view_only marks a declared ordered
+	// Offering, whose upstream reads only the first picture as the front
+	// (#752 review). Absent for an Offering that takes no several views.
 	Multiview *schemacontract.MultiviewSpec `json:"multiview,omitempty"`
 }
 

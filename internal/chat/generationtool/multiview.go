@@ -175,13 +175,11 @@ func namedViews(declared []string, pictures int, multiview catalog.ChatThreeView
 	return views, true
 }
 
-// multiviewViewsOrder is the platform's multiview key order, which is also the
-// order an order-only Offering reads its pictures in.
+// multiviewViewsOrder is the platform's multiview key order (the Schema's
+// view_order, or schema.PlatformMultiviewViewOrder for a Catalog without one),
+// which is also the order pictures are read in by position.
 func multiviewViewsOrder(multiview catalog.ChatThreeViewMultiviewSchema) []string {
-	if len(multiview.ViewOrder) > 0 {
-		return multiview.ViewOrder
-	}
-	return defaultViewOrder
+	return multiview.MultiviewDefaults().Order()
 }
 
 // requestedViews binds the pictures of the person's structured request. A
@@ -254,10 +252,18 @@ func (executor *Executor) requestedViews(ctx context.Context, command chat.ToolC
 // step, and an Offering that takes no several views at all refuses it too
 // (#433) instead of running one picture as a single-image step.
 //
+// The Agent's own three_view_group call keeps the readiness of before #752
+// (#752 review): at least minimum_views finished views as well, or the group
+// is not ready, so the Agent never pays for a step on a group with only its
+// front done. Only the person's structured request (they pressed the card with
+// the finished views they saw) runs with fewer, down to the Offering's own
+// min_items; too few views there are the request's views_invalid.
+//
 // An ordered Offering reads the first picture as the front and the others in
 // any order (#752): the front picture is moved to the first position and the
-// others keep their order. The views need not be a contiguous prefix of the
-// view order any more.
+// others keep their order. An Offering on the multi-image endpoint without the
+// declaration (Legacy, an external or older Catalog) keeps the rule of before
+// #752: the views are a contiguous prefix of the view order.
 func (executor *Executor) fitMultiviewViews(command chat.ToolCommand, offering generation.Offering,
 	pictures *multiviewPictures, group bool) string {
 	multiview := executor.chat.ThreeView.Multiview
@@ -288,8 +294,14 @@ func (executor *Executor) fitMultiviewViews(command chat.ToolCommand, offering g
 		}
 	}
 	pictures.URLs, pictures.Views = urls, views
-	if !slices.Contains(views, multiview.RequiredView) || len(views) < spec.MinItems {
-		if group {
+	agentGroup := group && !pictures.fromRequest
+	minimum := spec.MinItems
+	if agentGroup && minimum < multiview.MinimumViews {
+		minimum = multiview.MinimumViews
+	}
+	if !slices.Contains(views, multiview.RequiredView) || len(views) < minimum ||
+		(spec.Legacy && !viewPrefix(views, spec.ViewValues())) {
+		if agentGroup {
 			return executor.localized(command, messages.GroupNotReady)
 		}
 		return executor.localized(command, messages.ViewsInvalid)
@@ -305,6 +317,71 @@ func (executor *Executor) fitMultiviewViews(command chat.ToolCommand, offering g
 	return ""
 }
 
+// groupFrontRefusal checks the pictures a call of an ordered multiview step
+// names itself (#752 review), which the Offering reads with only the picture at
+// front as the front. A picture that is a view of one of the session's
+// three-view groups carries its real view: the front picture must not be a
+// group's other view, and a group's front picture must be the front picture.
+// Either refuses with the Schema's front_not_first (views_invalid without it)
+// before anything is prepared. A picture that is no group's view (an upload,
+// another generated picture) cannot be checked and is read by position.
+func (executor *Executor) groupFrontRefusal(ctx context.Context, command chat.ToolCommand, urls []string,
+	front int) (string, error) {
+	if executor.threeViews == nil || front < 0 || front >= len(urls) {
+		return "", nil
+	}
+	groups, err := executor.threeViews.Groups(ctx, command.OwnerID, command.SessionID)
+	if err != nil {
+		return "", err
+	}
+	required := executor.chat.ThreeView.Multiview.RequiredView
+	viewOf := map[string]string{}
+	for _, group := range groups {
+		for _, view := range group.Views {
+			if view.TaskID == "" || view.AssetID == "" {
+				continue
+			}
+			if address, named := executor.viewURL(view.TaskID, view.AssetID); named {
+				viewOf[address] = view.View
+			}
+		}
+	}
+	misplaced := false
+	for index, address := range urls {
+		view, known := viewOf[address]
+		if !known {
+			continue
+		}
+		if (index == front && view != required) || (index != front && view == required) {
+			misplaced = true
+			break
+		}
+	}
+	if !misplaced {
+		return "", nil
+	}
+	messages := executor.chat.ThreeView.Messages
+	if strings.TrimSpace(messages.FrontNotFirst) == "" {
+		return executor.localized(command, messages.ViewsInvalid), nil
+	}
+	return executor.localized(command, messages.FrontNotFirst), nil
+}
+
+// viewPrefix reports whether views are a contiguous prefix of the view order,
+// the rule an undeclared multi-image Offering keeps (#752 review): it reads its
+// pictures by position, so a gap would label every later picture wrong.
+func viewPrefix(views, order []string) bool {
+	if len(views) == 0 || len(views) > len(order) {
+		return false
+	}
+	for index, view := range views {
+		if view != order[index] {
+			return false
+		}
+	}
+	return true
+}
+
 // frontFirst moves the item at index to the first position and keeps the
 // others in their order (#752).
 func frontFirst(items []string, index int) []string {
@@ -315,25 +392,6 @@ func frontFirst(items []string, index int) []string {
 	moved = append(moved, items[index])
 	moved = append(moved, items[:index]...)
 	return append(moved, items[index+1:]...)
-}
-
-// defaultViewOrder is the platform's multiview key order used when the Schema
-// declares no view order (a historical Catalog).
-var defaultViewOrder = []string{"front", "left", "back", "right"}
-
-// multiviewViewsOf describes how an Offering takes several views, from its
-// normalized multiview spec (#752): labelled (its reference-views parameter
-// says which view each picture is), or ordered (the upstream reads the
-// pictures in the declared view order; a historical snapshot reads them in the
-// chat view order). A plain multi-reference Offering is neither.
-func multiviewViewsOf(offering generation.Offering, multiview catalog.ChatThreeViewMultiviewSchema) (
-	views []string, ordered, declared bool,
-) {
-	spec, ok := offering.MultiviewSpec(multiview.MultiviewDefaults())
-	if !ok {
-		return nil, false, false
-	}
-	return spec.ViewValues(), spec.Mode == schema.MultiviewOrdered, true
 }
 
 // declaresReferenceViews reports whether an Offering labels each picture's
@@ -373,7 +431,7 @@ func (executor *Executor) familyTakesSeveralViews(offering generation.Offering) 
 		if candidate.ID == offering.ID || !chat.SameModelFamily(offering, candidate) {
 			continue
 		}
-		if _, _, declared := multiviewViewsOf(candidate, executor.chat.ThreeView.Multiview); declared {
+		if _, declared := candidate.MultiviewSpec(executor.chat.ThreeView.Multiview.MultiviewDefaults()); declared {
 			return true
 		}
 	}
@@ -402,6 +460,30 @@ func MultiviewModelAvailable(offerings []generation.Offering, capabilities []gen
 			continue
 		}
 		if available == nil || available(offering.ID) {
+			return true
+		}
+	}
+	return false
+}
+
+// MultiviewViewsFit reports whether a structured multiview request with views
+// pictures fits the model it names (#752 review): one of the Offerings
+// MultiviewModelAvailable accepts for model takes that many pictures by its
+// normalized multiview spec (at least min_items, which a labelled or an
+// undeclared multi-image Offering raises to minimum_views, and at most
+// max_items when declared). The chat service refuses a request that fits none
+// before the turn starts.
+func MultiviewViewsFit(offerings []generation.Offering, capabilities []generation.Capability,
+	available func(generation.OfferingID) bool, defaults schema.MultiviewDefaults, model string, views int) bool {
+	for _, offering := range offerings {
+		if !offering.Enabled || !slices.Contains(capabilities, offering.Capability) || !modelMatches(offering, model) {
+			continue
+		}
+		spec, declared := offering.MultiviewSpec(defaults)
+		if !declared || (available != nil && !available(offering.ID)) {
+			continue
+		}
+		if views >= spec.MinItems && (spec.MaxItems <= 0 || views <= spec.MaxItems) {
 			return true
 		}
 	}

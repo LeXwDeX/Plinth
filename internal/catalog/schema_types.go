@@ -4385,6 +4385,12 @@ type ChatThreeViewMultiviewSchema struct {
 	// ViewsNote says which views a step used: {views}, joined by ViewSeparator.
 	ViewsNote     string `json:"views_note"`
 	ViewSeparator string `json:"view_separator"`
+	// OrderedViewsNote is ViewsNote for an Offering that declares an ordered
+	// multiview (#752 review): the upstream reads only the first picture as the
+	// front, and a picture that is no three-view group's view cannot be checked,
+	// so the note says so. {views}. Required when an Offering declares an
+	// ordered multiview.
+	OrderedViewsNote string `json:"ordered_views_note,omitempty"`
 	// OtherViewLabel names a picture of an ordered multiview step after the
 	// first (#752): the Offering reads the first picture as the front and the
 	// others in any order, so they carry no view of their own. Required when an
@@ -4481,6 +4487,11 @@ type ChatThreeViewMessages struct {
 	GroupNotReady string `json:"group_not_ready"`
 	ViewsChanged  string `json:"views_changed"`
 	ViewsInvalid  string `json:"views_invalid"`
+	// FrontNotFirst refuses an ordered multiview step whose first picture is
+	// a three-view group's view other than the front (#752 review): the
+	// Offering would read it as the front. A Catalog without this copy words
+	// the refusal as ViewsInvalid.
+	FrontNotFirst string `json:"front_not_first,omitempty"`
 	// ViewsUnsupported refuses a multiview step whose chosen Offering takes no
 	// several views at all, such as the single-image shape of a locked model
 	// (#433): {model} is the Offering's public name. Nothing runs, so a call
