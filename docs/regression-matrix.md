@@ -199,6 +199,8 @@
 | R-762 | 升级演练脚本三处缺陷：副本库属主给容器用户、不再挂空 web 目录、完整性检查用候选镜像里应用自己的 SQLite 引擎 | #762、#733 | unit | `go test ./cmd/art-ai-storage`；`python3 -m unittest scripts.tests.test_upgrade_drill` | 单测通过 | OK | 9578d51f 2026-11-30 | E13 | 真机升级演练（#733）未做；本行只覆盖脚本逻辑 |
 | R-780 | 发布门禁新增 code-review 核对与最终 CI 确认，AGENTS/dev_test/deployment 的 CI 条文对齐全局规程 | #780 | unit | `python3 -m unittest scripts.tests.test_release_gate`；`bash scripts/check-public-tree.sh` | 门禁单测通过，公开树 clean | OK | 9578d51f 2026-11-30 | E13 | 文档措辞与门禁条文的一致性由发布门禁 ③ 人工核对 |
 | R-779 | 发布门禁 ⑨ 真实调用台账：`--real-calls-report` 里每个真实调用须已声明允许、只调用一次、登记表条目为 `real` 且相对 base 新增已入库并带日期的样本，否则两个阶段都判失败；不给台账按「本次无真实调用」处理；回显只留文件名、Issue 号与序号 | #779 | unit | `python3 -m unittest scripts.tests.test_release_gate` | 门禁单测通过（RealCallTests 8 项） | OK | — | — | 离线单测；Issue「真实调用」小节由门禁 Agent 读取核对，脚本只核对台账的 `declared_allowed`；晋级与 tag 阶段还没有用真实台账跑过 |
+| R-765-2 | Agent 管理页渲染被跳过的内置 Skill：接口快照的 `skipped_skills` 非空时显示 warning 样式、`role="note"` 的提示区块，列出 Skill ID，说明文案取 Product Schema（中英文，旧 Catalog 缺键时回退到通用「不可用」），不禁用预览、发布、恢复；字段为空或缺席时不显示。只覆盖前端按快照渲染，不覆盖发布、恢复的语义（见 R-765-3） | #765、#665 | unit | `src/app/admin/agent-configuration/page.test.tsx` | 单测通过 | MANUAL | — | PR 草稿（本地窄测试 2026-12-02） | jsdom 单测已过；浏览器实际渲染未看，随 #765 收尾的 dev-test 验收补 |
+| R-765-3 | 被跳过的内置 Skill 随发布保留、只有恢复预置能清除：按管理页所见配置发布后 `Management().SkippedSkills` 仍含该 Skill；恢复预置（Restore revision 0）后为空；恢复到仍含该无效打包 Skill 的旧版本被校验拒绝，当前版本与提示不变 | #765、#665 | unit | `go test ./internal/agentconfiguration -run 765`（`internal/agentconfiguration/skipped_skills_765_test.go`） | 单测通过 | OK | — | PR 草稿（本地窄测试 2026-12-02） | 管理页文案按本行行为撰写；Schema 升级后自动恢复生效由 #665 的 `tolerant` 不改写存储保证，本行未单测 |
 
 ### prod 发布后回归
 
