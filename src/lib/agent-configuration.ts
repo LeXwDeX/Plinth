@@ -39,6 +39,8 @@ export interface AgentConfigurationSnapshot {
   tools: AgentToolSummary[];
   mcp_presets: AgentMCPPreset[];
   history: Array<{ revision: string; created_at?: string; source?: string }>;
+  /** Packaged Skills of the published version that fail the current Schema and are left out of every turn (#665); absent when none. */
+  skipped_skills?: string[];
 }
 export interface AgentEffectiveConfiguration {
   revision: string;

@@ -1,7 +1,7 @@
 {
   "version": 1,
   "application": {
-    "revision": "2026-11-30.10.74",
+    "revision": "2026-12-02.10.75",
     "terminology": {
       "user_facing": [
         {
@@ -17583,6 +17583,7 @@
         "add_skill": "新增 Skill",
         "remove_skill": "删除 Skill",
         "skills_empty": "目前没有共享 Skill。系统 Skill 始终可用，不在此编辑；可在这里添加共享 Skill。",
+        "skipped_skills": "已发布配置里的这些内置 Skill 当前未通过校验，每轮对话都被排除。发布新版本或恢复其他版本后，这条提示会消失；其余配置照常生效。",
         "history_empty": "暂无版本记录",
         "mcp_protocol": "MCP 协议",
         "mcp_unavailable": "当前接线不可执行",
@@ -21586,6 +21587,7 @@
             "agent_configuration.ui.add_skill": "Add Skill",
             "agent_configuration.ui.remove_skill": "Remove Skill",
             "agent_configuration.ui.skills_empty": "There are no shared Skills yet. System Skills are always available and are not edited here; you can add a shared Skill here.",
+            "agent_configuration.ui.skipped_skills": "These built-in Skills in the published configuration currently fail validation and are left out of every conversation turn. This notice goes away after you publish a new version or restore another one; the rest of the configuration still applies.",
             "agent_configuration.ui.history_empty": "No version history yet",
             "agent_configuration.ui.mcp_protocol": "MCP protocol",
             "agent_configuration.ui.mcp_unavailable": "The current wiring cannot be executed",
