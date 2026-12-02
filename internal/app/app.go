@@ -1062,6 +1062,7 @@ func newWithDependencies(config Config, logger *slog.Logger, overrides assemblyO
 	// is paused. The helper returns nil outside a declared execution section.
 	module.SetSubmissionGate(newAssetListKernelSubmissionGate(assetListService, applicationSchema.AssetList))
 	paramsStore := agentparams.NewPersistentParameterStore(repository, logger)
+	configureParameterStore(paramsStore, applicationSchema.Chat.SessionParameters)
 	// The values a generation call starts from for one Offering: the person's
 	// and the Agent's layers, without a pin the Offering no longer lets the
 	// person set. The image count block reads them too (#564).
@@ -1338,6 +1339,7 @@ func newWithDependencies(config Config, logger *slog.Logger, overrides assemblyO
 		ConsentReconcileContent:   applicationSchema.Chat.Agent.ConsentReconcileContent,
 		ConsentLimitContent:       applicationSchema.Chat.Agent.ConsentLimitContent,
 		Texts:                     texts,
+		ParameterOverridden:       applicationSchema.Chat.SessionParameters.AgentValueOverridden,
 		TaskObservationTimeout:    time.Duration(applicationSchema.Chat.Agent.RequestTimeoutSeconds) * time.Second,
 		Projection: func(capability, model string) json.RawMessage {
 			return buildAgentOfferingsProjection(

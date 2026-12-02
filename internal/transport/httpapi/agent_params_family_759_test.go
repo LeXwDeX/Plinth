@@ -1,7 +1,10 @@
 package httpapi
 
 import (
+	"bytes"
+	"context"
 	"encoding/json"
+	"log/slog"
 	"net/http"
 	"net/http/httptest"
 	"net/url"
@@ -103,54 +106,107 @@ func TestPanelValueLeavesAnotherModelFamilyAlone(t *testing.T) {
 	}
 }
 
-// Restoring the default on one shape restores it for the whole family, the
-// Agent's value on a member included (a cleared pin never resurrects it).
+// Restoring the default on one shape clears the person's value for the whole
+// family and nothing else (#759 review): the Agent's value and reason on
+// another shape stay in force, and a shape where the person set nothing gets
+// no tombstone row.
 func TestPanelRestoreDefaultClearsTheFamily(t *testing.T) {
 	t.Parallel()
 	server, _ := newAgentParamsQuoteServer(t)
 	scope := agentparams.ScopeKey("owner", "session")
-	agentParamsStateCall(t, server, http.MethodPut, family759Text, `{"params":{"texture":false}}`)
-	if err := server.agentParams.SetAgentOffering(scope, family759Image, map[string]json.RawMessage{"texture": json.RawMessage(`false`)}, nil); err != nil {
+	// The person's value is on text-to-3d and image-to-3d (as before #759 an
+	// earlier panel edit left it), multiview holds none.
+	off := map[string]json.RawMessage{"texture": json.RawMessage(`false`)}
+	for _, id := range []string{family759Text, family759Image} {
+		if err := server.agentParams.SetUserOffering(scope, id, off); err != nil {
+			t.Fatal(err)
+		}
+	}
+	if err := server.agentParams.SetAgentOffering(scope, family759Image, map[string]json.RawMessage{"texture": json.RawMessage(`true`)}, map[string]string{"texture": "需要贴图"}); err != nil {
 		t.Fatal(err)
 	}
 	agentParamsStateCall(t, server, http.MethodPut, family759Text, `{"params":{"texture":null}}`)
-	for _, id := range []string{family759Text, family759Image, family759Multiview} {
-		got := agentParamsStateCall(t, server, http.MethodGet, id, "")
-		if state := got.ParameterStates["texture"]; state.Source != "default" || string(got.Params["texture"]) != "" {
-			t.Fatalf("%s: texture %+v / %s after the person restored the default", id, state, got.Params["texture"])
-		}
-		if _, held := server.agentParams.OfferingOverridesExcept(scope, id, nil)["texture"]; held && string(server.agentParams.OfferingOverridesExcept(scope, id, nil)["texture"]) != "null" {
-			t.Fatalf("%s: a new input still starts with texture %s", id, server.agentParams.OfferingOverridesExcept(scope, id, nil)["texture"])
-		}
+	if state := agentParamsStateCall(t, server, http.MethodGet, family759Text, "").ParameterStates["texture"]; state.Source != "default" {
+		t.Fatalf("%s: texture %+v after the person restored the default", family759Text, state)
+	}
+	if state := agentParamsStateCall(t, server, http.MethodGet, family759Image, "").ParameterStates["texture"]; state.Source != "agent" || string(state.Value) != "true" || state.Reason != "需要贴图" {
+		t.Fatalf("%s: the Agent's texture did not survive the person's restore: %+v", family759Image, state)
+	}
+	if start := server.agentParams.OfferingOverridesExcept(scope, family759Image, nil); string(start["texture"]) != "true" {
+		t.Fatalf("%s: a new input starts with texture %s, want the Agent's true", family759Image, start["texture"])
+	}
+	if _, held := server.agentParams.OfferingStates(scope, family759Multiview)["texture"]; held {
+		t.Fatalf("%s: a restore-default tombstone where the person set nothing", family759Multiview)
 	}
 }
 
-// The selected Offering and its family members are one write: when a member
-// cannot take it (the per-session key bound), the PUT fails and no Offering,
-// the selected one included, keeps a new value.
-func TestPanelFamilyWriteFailsWhole(t *testing.T) {
+// The selected Offering is always saved; the family is best effort (#759
+// review). When the family does not fit the session's bound, the PUT still
+// saves the selected Offering, leaves no member half written and logs the
+// skip with the request ID (never the values).
+func TestPanelFamilyOverflowKeepsTheSelectedOffering(t *testing.T) {
 	t.Parallel()
 	server, _ := newAgentParamsQuoteServer(t)
+	var logs bytes.Buffer
+	server.logger = slog.New(slog.NewJSONHandler(&logs, nil))
 	scope := agentparams.ScopeKey("owner", "session")
 	filler := map[string]json.RawMessage{}
 	// All but two of the session's rows are taken: the selected Offering
 	// fits, its two family members do not both fit.
-	for i := 0; i < agentparams.MaxKeysPerScope-2; i++ {
+	rows, _ := server.agentParams.Limits()
+	for i := 0; i < rows-2; i++ {
 		filler["p"+strconv.Itoa(i)] = json.RawMessage(`true`)
 	}
 	if err := server.agentParams.SetUserOffering(scope, "other/filler", filler); err != nil {
 		t.Fatal(err)
 	}
-	target := "/api/v1/agent/params?scope=session&offering_id=" + url.QueryEscape(family759Text)
+	trace := newRequestTrace()
+	request := httptest.NewRequest(http.MethodPut, "/api/v1/agent/params?scope=session&offering_id="+url.QueryEscape(family759Text), strings.NewReader(`{"params":{"texture":false}}`))
+	request = request.WithContext(context.WithValue(request.Context(), requestTraceKey{}, trace))
 	response := httptest.NewRecorder()
-	server.agentParamsPut(response, httptest.NewRequest(http.MethodPut, target, strings.NewReader(`{"params":{"texture":false}}`)), "owner")
-	if response.Code < 400 {
-		t.Fatalf("a family write past the key bound answered %d %s", response.Code, response.Body.String())
+	server.agentParamsPut(response, request, "owner")
+	if response.Code != http.StatusOK {
+		t.Fatalf("the selected Offering fits, yet the PUT answered %d %s", response.Code, response.Body.String())
 	}
-	for _, id := range []string{family759Text, family759Image, family759Multiview} {
+	if state := agentParamsStateCall(t, server, http.MethodGet, family759Text, "").ParameterStates["texture"]; state.Source != "user" || string(state.Value) != "false" {
+		t.Fatalf("%s: texture %+v, want the person's false", family759Text, state)
+	}
+	for _, id := range []string{family759Image, family759Multiview} {
 		if state := agentParamsStateCall(t, server, http.MethodGet, id, "").ParameterStates["texture"]; state.Source == "user" {
-			t.Fatalf("%s kept %+v from a failed family write", id, state)
+			t.Fatalf("%s half written: %+v", id, state)
 		}
+	}
+	if !strings.Contains(logs.String(), trace.id) || !strings.Contains(logs.String(), family759Text) {
+		t.Fatalf("no skip log with the request ID: %s", logs.String())
+	}
+	if strings.Contains(logs.String(), `"texture"`) || strings.Contains(logs.String(), "false}") {
+		t.Fatalf("the skip log carries parameter values: %s", logs.String())
+	}
+}
+
+// Only parameters the Schema declares share_across_model_family are kept for
+// the family (#759 review): a seed or generate_parts is a one-off value of the
+// shape it was set on, also when result details' "generate again" writes a
+// task's parameters back through the same PUT.
+func TestPanelFamilyWriteSharesOnlyDeclaredPreferences(t *testing.T) {
+	t.Parallel()
+	server, _ := newAgentParamsQuoteServer(t)
+	agentParamsStateCall(t, server, http.MethodPut, family759Text, `{"params":{"texture":false,"auto_size":true,"model_seed":42,"texture_seed":7,"generate_parts":true}}`)
+	for _, id := range []string{family759Image, family759Multiview} {
+		states := agentParamsStateCall(t, server, http.MethodGet, id, "").ParameterStates
+		for _, shared := range []string{"texture", "auto_size"} {
+			if states[shared].Source != "user" {
+				t.Fatalf("%s: the declared preference %s is not shared: %+v", id, shared, states[shared])
+			}
+		}
+		for _, oneOff := range []string{"model_seed", "texture_seed", "generate_parts"} {
+			if states[oneOff].Source == "user" {
+				t.Fatalf("%s: the one-off %s reached this shape: %+v", id, oneOff, states[oneOff])
+			}
+		}
+	}
+	if states := agentParamsStateCall(t, server, http.MethodGet, family759Text, "").ParameterStates; states["model_seed"].Source != "user" || string(states["model_seed"].Value) != "42" {
+		t.Fatalf("the selected Offering lost its own seed: %+v", states["model_seed"])
 	}
 }
 

@@ -3158,6 +3158,12 @@ func validateChatSessionGroups(api ChatAPISchema, content ContentSchema) error {
 // optional; a declared block must be able to name each value, the Offering it
 // belongs to and who set it.
 func validateSessionParameters(config ChatSessionParametersSchema) error {
+	if config.StoreMaxRows < 0 || config.StoreMaxBytes < 0 {
+		return fmt.Errorf("chat.session_parameters.store_max_rows 与 store_max_bytes 须为正整数")
+	}
+	if text := config.AgentValueOverridden; text != "" && (!strings.Contains(text, "{parameter}") || !strings.Contains(text, "{value}")) {
+		return fmt.Errorf("chat.session_parameters.agent_value_overridden 须含 {parameter} 与 {value}")
+	}
 	if strings.TrimSpace(config.ContextTemplate) == "" {
 		return nil
 	}

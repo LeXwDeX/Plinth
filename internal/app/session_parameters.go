@@ -4,6 +4,7 @@ import (
 	"encoding/json"
 	"strings"
 
+	"github.com/LeXwDeX/Plinth/internal/catalog"
 	"github.com/LeXwDeX/Plinth/internal/chat"
 	"github.com/LeXwDeX/Plinth/internal/chat/agentparams"
 	"github.com/LeXwDeX/Plinth/internal/generation"
@@ -79,6 +80,12 @@ func sessionParameterDisplay(parameter schema.Parameter, value json.RawMessage) 
 // userPinRetired names the parameters of an Offering the person may no longer
 // set although an older release let them (#586: the panel image count). Their
 // stored pins are skipped on read, so the Agent's value for them shows.
+// configureParameterStore applies the per-session bounds the Product Schema
+// declares (#759); an undeclared bound keeps the store's default.
+func configureParameterStore(store *agentparams.Store, config catalog.ChatSessionParametersSchema) {
+	store.SetLimits(config.StoreMaxRows, config.StoreMaxBytes)
+}
+
 func userPinRetired(offering generation.Offering) func(name string) bool {
 	return func(name string) bool {
 		for _, parameter := range offering.Parameters {

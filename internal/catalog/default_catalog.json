@@ -1,7 +1,7 @@
 {
   "version": 1,
   "application": {
-    "revision": "2026-11-30.10.74",
+    "revision": "2026-12-02.759.1",
     "terminology": {
       "user_facing": [
         {
@@ -11311,7 +11311,10 @@
         "offering_template": "- {model}（{capability}）：{parameters}",
         "parameter_template": "{label} {value}（{source}）",
         "separator": "；",
-        "sources": {"user": "用户在面板上设的", "agent": "你用 set_params 设的"}
+        "sources": {"user": "用户在面板上设的", "agent": "你用 set_params 设的"},
+        "store_max_rows": 192,
+        "store_max_bytes": 65536,
+        "agent_value_overridden": "set_params 里的「{parameter}」未生效：用户已在面板设为 {value}，当前以用户的值为准；需要改请让用户在面板里改。"
       },
       "candidates": {
         "enabled": true,
@@ -22045,6 +22048,7 @@
             "chat.session_parameters.separator": "; ",
             "chat.session_parameters.sources.user": "set by the person on the panel",
             "chat.session_parameters.sources.agent": "set by you with set_params",
+            "chat.session_parameters.agent_value_overridden": "set_params did not apply \"{parameter}\": the person set it to {value} on the panel, and the person's value applies; to change it, ask the person to change it on the panel.",
             "chat.candidates.context_template": "\n\nCandidates (#242): in a budget production plan, when the person wants to pick a result instead of seeing one generation, declare candidates on one step: source is one of {sources}, with count (2 to {maximum}, several samples of the same or the default model) or models (2 to {maximum} different Offerings). The server expands the step into side-by-side candidate plan steps and quotes every candidate into the budget. After the plan is approved, submit the candidate generation calls in parallel in the same reply: use different model_seed/texture_seed for source seed, different models for source provider and different input pictures for source input_image. Show the candidates side by side on the plan card; losers stay as assets. When the budget is short, stop and wait for approval; never bypass it.",
             "chat.reroll.messages.not_succeeded": "Only a succeeded task can be rerolled.",
             "chat.reroll.messages.no_frozen_input": "This task kept no frozen input, so it cannot be rerolled as-is.",
@@ -28419,6 +28423,7 @@
         },
         {
           "name": "auto_size",
+          "share_across_model_family": true,
           "label": "自动尺寸",
           "type": "boolean"
         },
@@ -29730,6 +29735,7 @@
         },
         {
           "name": "should_texture",
+          "share_across_model_family": true,
           "label": "生成纹理",
           "type": "boolean",
           "default": true,
@@ -29797,6 +29803,7 @@
         },
         {
           "name": "auto_size",
+          "share_across_model_family": true,
           "label": "自动尺寸",
           "type": "boolean"
         },
@@ -30426,6 +30433,7 @@
         },
         {
           "name": "texture",
+          "share_across_model_family": true,
           "forced_when": [
             {
               "when": {
@@ -30487,6 +30495,7 @@
         },
         {
           "name": "auto_size",
+          "share_across_model_family": true,
           "label": "自动真实尺寸",
           "type": "boolean",
           "description": "自动缩放至真实世界尺寸（单位：米），仅纹理模型可用",
@@ -32012,6 +32021,7 @@
         },
         {
           "name": "texture",
+          "share_across_model_family": true,
           "forced_when": [
             {
               "when": {
@@ -32071,6 +32081,7 @@
         },
         {
           "name": "auto_size",
+          "share_across_model_family": true,
           "label": "自动真实尺寸",
           "type": "boolean",
           "default": false,
@@ -32984,6 +32995,7 @@
         },
         {
           "name": "texture",
+          "share_across_model_family": true,
           "forced_when": [
             {
               "when": {
@@ -33043,6 +33055,7 @@
         },
         {
           "name": "auto_size",
+          "share_across_model_family": true,
           "label": "自动真实尺寸",
           "type": "boolean",
           "default": false,
@@ -34689,6 +34702,7 @@
         },
         {
           "name": "texture",
+          "share_across_model_family": true,
           "label": "生成纹理",
           "type": "boolean",
           "default": true,
@@ -34722,6 +34736,7 @@
         },
         {
           "name": "auto_size",
+          "share_across_model_family": true,
           "label": "自动真实尺寸",
           "type": "boolean",
           "default": false,
@@ -35199,6 +35214,7 @@
         },
         {
           "name": "texture",
+          "share_across_model_family": true,
           "label": "生成纹理",
           "type": "boolean",
           "default": true,
@@ -35232,6 +35248,7 @@
         },
         {
           "name": "auto_size",
+          "share_across_model_family": true,
           "label": "自动真实尺寸",
           "type": "boolean",
           "default": false,
@@ -35677,6 +35694,7 @@
         },
         {
           "name": "texture",
+          "share_across_model_family": true,
           "label": "生成纹理",
           "type": "boolean",
           "default": true,
@@ -35710,6 +35728,7 @@
         },
         {
           "name": "auto_size",
+          "share_across_model_family": true,
           "label": "自动真实尺寸",
           "type": "boolean",
           "default": false,
@@ -48625,6 +48644,7 @@
         },
         {
           "name": "should_texture",
+          "share_across_model_family": true,
           "label": "生成纹理",
           "type": "boolean",
           "default": true,
@@ -48685,6 +48705,7 @@
         },
         {
           "name": "auto_size",
+          "share_across_model_family": true,
           "label": "自动尺寸",
           "type": "boolean"
         },

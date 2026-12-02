@@ -43,6 +43,9 @@ func newAgentParamsQuoteServer(t *testing.T) (*Server, *catalog.Catalog) {
 		t.Fatal(err)
 	}
 	server := &Server{generation: module, agentParams: agentparams.NewPersistentParameterStore(repository, nil), ownsAgentSession: func(_ context.Context, owner, scope string) bool { return owner == "owner" && scope == "session" }}
+	// The store runs with the Schema's per-session bounds, as the application assembles it (#759).
+	bounds := taskCatalog.Application().Chat.SessionParameters
+	server.agentParams.SetLimits(bounds.StoreMaxRows, bounds.StoreMaxBytes)
 	return server, taskCatalog
 }
 

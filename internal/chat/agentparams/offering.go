@@ -93,6 +93,43 @@ type offeringPatch struct {
 	id      string
 	params  map[string]json.RawMessage
 	reasons map[string]string
+	// family marks a model-family member's part of the person's write
+	// (#759): a restore-default only clears the person's own value there
+	// (the Agent's value and reason stay in force), and writes a tombstone
+	// only where the person or a legacy session value had one.
+	family bool
+}
+
+// ErrParameterLimit wraps every refusal caused by the per-session row or byte
+// bound, so a caller can tell a full session from an invalid write.
+var ErrParameterLimit = errors.New("session parameter bound exceeded")
+
+func limitError(message string) error { return fmt.Errorf("%s: %w", message, ErrParameterLimit) }
+
+// SetUserOfferingFamily writes the person's panel values for the selected
+// Offering and, as a model-family preference (#759), for its family members.
+// The selected Offering is always written; the family is best effort. All
+// parts are first tried as one atomic write; when that exceeds the session's
+// bound, the selected Offering alone is written atomically and skipped is
+// true, with no family member half written. Only an error for the selected
+// Offering's own part (including its bound) is returned.
+func (s *Store) SetUserOfferingFamily(scope, selected string, params map[string]json.RawMessage, family map[string]map[string]json.RawMessage) (skipped bool, err error) {
+	parts := []offeringPatch{{id: selected, params: params}}
+	ids := make([]string, 0, len(family))
+	for id, values := range family {
+		if id != selected && len(values) > 0 {
+			ids = append(ids, id)
+		}
+	}
+	sort.Strings(ids)
+	for _, id := range ids {
+		parts = append(parts, offeringPatch{id: id, params: family[id], family: true})
+	}
+	err = s.setOfferings(scope, parts, true)
+	if err == nil || len(parts) == 1 || !errors.Is(err, ErrParameterLimit) {
+		return false, err
+	}
+	return true, s.setOfferings(scope, parts[:1], true)
 }
 
 // SetUserOfferings writes the person's values for several Offerings as one
@@ -158,8 +195,9 @@ func (s *Store) setOfferings(scope string, patches []offeringPatch, user bool) e
 	var deleted []string
 	// Admission works on a copy: a failing part returns before anything is
 	// persisted or published, so earlier parts are discarded with it.
+	rows, bytes := s.limitsLocked()
 	for _, patch := range patches {
-		if err := admitOfferingPatch(current, accepted, &deleted, patch, user); err != nil {
+		if err := admitOfferingPatch(current, accepted, &deleted, patch, user, rows, bytes); err != nil {
 			if len(patches) > 1 {
 				return fmt.Errorf("offering %s: %w", patch.id, err)
 			}
@@ -179,7 +217,7 @@ func (s *Store) setOfferings(scope string, patches []offeringPatch, user bool) e
 
 // admitOfferingPatch applies one Offering's part to current within the
 // bounds, recording the rows to upsert and delete.
-func admitOfferingPatch(current, accepted map[string]json.RawMessage, deletedRows *[]string, patch offeringPatch, user bool) error {
+func admitOfferingPatch(current, accepted map[string]json.RawMessage, deletedRows *[]string, patch offeringPatch, user bool, maxKeysPerScope, maxScopeBytes int) error {
 	offeringID, params, reasons := patch.id, patch.params, patch.reasons
 	deleted := *deletedRows
 	defer func() { *deletedRows = deleted }()
@@ -192,11 +230,37 @@ func admitOfferingPatch(current, accepted map[string]json.RawMessage, deletedRow
 		if len(key) > maxValueKeyBytes || len(value) > maxValueKeyBytes || (len(value) > 0 && !json.Valid(value)) {
 			return errors.New("invalid offering parameter value")
 		}
+		if (len(value) == 0 || string(value) == "null") && patch.family {
+			// A family member's restore-default clears the person's value
+			// only. The tombstone is written where the person had a value or a
+			// legacy session value would otherwise apply; the member's Agent
+			// value and reason stay.
+			old, pinned := current[key]
+			_, legacy := current[name]
+			if (pinned && string(old) == "null") || (!pinned && !legacy) {
+				continue // already cleared, or nothing of the person's to clear
+			}
+			current[key] = json.RawMessage("null")
+			if !pinned && len(current) > maxKeysPerScope {
+				delete(current, key)
+				return limitError("offering parameter key limit exceeded")
+			}
+			if totalBytes(current) > maxScopeBytes {
+				if pinned {
+					current[key] = old
+				} else {
+					delete(current, key)
+				}
+				return limitError("offering parameter byte limit exceeded")
+			}
+			accepted[key] = current[key]
+			continue
+		}
 		if len(value) == 0 || string(value) == "null" {
 			// A bounded null tombstone suppresses this offering's legacy
 			// fallback, while allowing the next Agent suggestion in auto mode.
 			if _, exists := current[key]; !exists && len(current) >= maxKeysPerScope {
-				return errors.New("offering parameter key limit exceeded")
+				return limitError("offering parameter key limit exceeded")
 			}
 			if user {
 				old, existed := current[key]
@@ -207,7 +271,7 @@ func admitOfferingPatch(current, accepted map[string]json.RawMessage, deletedRow
 					} else {
 						delete(current, key)
 					}
-					return errors.New("offering parameter byte limit exceeded")
+					return limitError("offering parameter byte limit exceeded")
 				}
 				accepted[key] = current[key]
 			} else {
@@ -227,7 +291,7 @@ func admitOfferingPatch(current, accepted map[string]json.RawMessage, deletedRow
 		}
 		old, exists := current[key]
 		if !exists && len(current) >= maxKeysPerScope {
-			return errors.New("offering parameter key limit exceeded")
+			return limitError("offering parameter key limit exceeded")
 		}
 		current[key] = append(json.RawMessage(nil), value...)
 		if totalBytes(current) > maxScopeBytes {
@@ -236,7 +300,7 @@ func admitOfferingPatch(current, accepted map[string]json.RawMessage, deletedRow
 			} else {
 				delete(current, key)
 			}
-			return errors.New("offering parameter byte limit exceeded")
+			return limitError("offering parameter byte limit exceeded")
 		}
 		reasonKey := offeringReasonKey(offeringID, name)
 		if !user && strings.TrimSpace(reasons[name]) != "" {
@@ -256,7 +320,7 @@ func admitOfferingPatch(current, accepted map[string]json.RawMessage, deletedRow
 				} else {
 					delete(current, reasonKey)
 				}
-				return errors.New("offering parameter reason limit exceeded")
+				return limitError("offering parameter reason limit exceeded")
 			}
 			accepted[reasonKey] = encoded
 		} else {
