@@ -1850,6 +1850,44 @@
       "why_not_real": "这些形态没有入库样本（deepseek 的 usage 在 finish_reason 块上是已观测形态），待真实一轮"
     },
     {
+      "id": "openai-v1/chat-tool-call-request-validation",
+      "provider": "openai",
+      "api": "v1",
+      "endpoints": [
+        "POST /chat/completions"
+      ],
+      "category": "request-validation",
+      "status": "constructed",
+      "behavior": "#800：请求里回传的 assistant tool_calls 缺 function.name 或为空串、缺 function.arguments，或 tool 消息的 tool_call_id 不对应前面任何调用时，答 400 invalid_request_error（param 指到具体位置，空名 code empty_string、缺字段 code missing_required_parameter、孤立工具结果 param messages.[i].role）；不分模型。文案按官方 invalid-parameter 错误的格式构造。",
+      "basis": [
+        {
+          "source": "https://platform.openai.com/docs/api-reference/chat/create",
+          "section": "Chat create（messages[].tool_calls：id、type、function.name、function.arguments 必填；tool 消息回应前面的 tool_calls）"
+        }
+      ],
+      "checked_at": "2026-12-02",
+      "why_not_real": "#800 的 400 来自用户反馈表，没有入库的请求与应答样本；文案与 code 按官方错误格式构造"
+    },
+    {
+      "id": "openai-v1/chat-empty-tool-call",
+      "provider": "openai",
+      "api": "v1",
+      "endpoints": [
+        "POST /chat/completions"
+      ],
+      "category": "response-shape",
+      "status": "constructed",
+      "behavior": "#800：最后一条 user 消息带 [[fake:empty-tool-call]] 且请求带 tools 时，在工具标记的调用之后（没有时单独）再加一个只有 ID 的调用：流里是只带 index 与 id 的分片，非流式是只带 id 与 type 的 tool_calls 项；finish_reason 为 tool_calls。",
+      "basis": [
+        {
+          "source": "用户反馈表（2026-12-02，#800）：Agent 把空工具调用写入会话",
+          "section": "只有调用 ID、没有名称与参数的返回"
+        }
+      ],
+      "checked_at": "2026-12-02",
+      "why_not_real": "反馈表没有附带上游原始应答，这个形态按反馈描述构造；真实网关在什么条件下给出它未知"
+    },
+    {
       "id": "openai-v1/chat-skill-draft",
       "provider": "openai",
       "api": "v1",

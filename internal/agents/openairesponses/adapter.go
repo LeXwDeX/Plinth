@@ -275,6 +275,7 @@ func (adapter *Adapter) logCall(
 	if len(refused) > 0 {
 		echoes = upstreamhttp.RequestTexts(request)
 	}
+	_, omitted := agents.SendableMessages(request.Messages)
 	adapter.logs.Log(upstreamhttp.Call{
 		Model:        request.Model,
 		Connection:   request.Connection,
@@ -294,6 +295,7 @@ func (adapter *Adapter) logCall(
 		ResponseBody:       refused,
 		Echoes:             echoes,
 		Err:                err,
+		OmittedToolCalls:   omitted,
 	})
 }
 

@@ -270,7 +270,7 @@ var endpoints = []fakeupstream.Endpoint{
 		Note: "the model list and the gateway's text/plain 401 are real samples; the invalid-key 401 ErrorResponse is a constructed-from-docs answer built from the OpenAPI ErrorResponse and the error-code guide (" + docsCheckedAt + ")"},
 	{Method: "POST", Path: "/chat/completions", Evidence: fakeupstream.EvidenceReal, Sample: "POST /v1/chat/completions",
 		DocURL: "https://platform.openai.com/docs/api-reference/chat/create", CheckedAt: "2026-10-29",
-		Note: "non-streaming, SSE streaming, tool_calls, reasoning_content and the model_required error are all real samples; the newest one is the 2026-11-23 chat capture (testdata/openai-v1-chat-2026-11-23.candidate.json, five completions of the same model and round), which is the template of every text completion: its usage reports prompt_tokens_details.text_tokens and it carries no system_fingerprint. The fault scenarios are constructed-from-docs answers (no committed sample) built from the OpenAPI and " + docsErrors + " (" + docsCheckedAt + "): invalid-key 401 ErrorResponse, forbidden 403 (text/plain JSON error text), model-not-found 404, service-unavailable 503 with Retry-After, quota-exceeded 429 with error.quota, and " + StreamErrorMarker + " ending a started stream with an error frame, " + StreamCutMarker + " ending a started stream cleanly before any finish_reason or [DONE] and " + StreamPlainMarker + " answering a streaming request with the plain completion object (#509); the messages 400 follows the request schema's required/minItems 1. The gateway error envelope lacks the official param and carries path instead (see doc.go). Model constraints (#401, constraints.go): a request for gpt-astra or gpt-6.2-astra is judged by that model's rules and refused with a 400 invalid_request_error before any completion runs; the tools and temperature refusals are observed from the gateway's logs of 2026-11-20 (no committed sample); reasoning_effort minimal is refused as the gateway's HTTP answer of 2026-11-25 shows (#608, testdata/openai-v1-chat-astra-minimal-2026-11-25.candidate.json: unsupported_value, the Chat list of low, medium, high and xhigh, and the gateway's requestid between param and code, which every model refusal now carries); the none refusal uses the same words and is constructed. Forms and refusals added by #536, all constructed (no committed sample has them; a real round settles each, and the Y items of the live-matrix are the ones to replace): a qwen-family model streams its usage on a last chunk with empty choices after the finish_reason chunk (the Model Studio OpenAI-compatible documents, read 2026-11-24, and the official include_usage shape; the deepseek shape, usage on the finish_reason chunk, stays the observed gateway form, which differs from the official one); a picture is refused by the model's rules (qwen: height or width not larger than 32, the observed body of 2026-11-23; a model named " + TextOnlyModelPrefix + ": no image input, the #253 wording; the default stack model deepseek reads pictures here until a real round says otherwise) or by " + ImageRefusalMarkerPrefix + "KIND]] for the dimensions, size, format, count and unsupported kinds (size, format and count are constructed in the vendor's style); " + DSMLMarker + " writes the matched tool calls as DSML in the reply text (the Schema's chat.dsml spelling) and " + InlineImageMarker + " draws a picture in delta.images or message.images; " + DataInspectionMarker + " streams DashScope's data_inspection_failed refusal frame in a 200 stream when the request carries pictures (formal-test 2026-11-26, sanitized structure, no committed sample; chat_moderation.go); " + QuotaMarkerPrefix + "CODE]] answers 429 with a quota code the chat connection's error_mapping declares, or a rate limit: slow_down (rate_limit_error, the error-code guide's code, checked 2026-11-25, with Retry-After) or rate_limit_exceeded (not listed by the guide) (the official ErrorResponse envelope); deepseek (the family prefix) refuses a reasoning_effort outside low, high, max and the values the vendor maps onto them, and " + StrictReasoningMarker + " switches its reasoning_content rule to the broad reading of the vendor's guide (I28: the guide's wording supports it, the real API's enforcement is not observed)"},
+		Note: "non-streaming, SSE streaming, tool_calls, reasoning_content and the model_required error are all real samples; the newest one is the 2026-11-23 chat capture (testdata/openai-v1-chat-2026-11-23.candidate.json, five completions of the same model and round), which is the template of every text completion: its usage reports prompt_tokens_details.text_tokens and it carries no system_fingerprint. The fault scenarios are constructed-from-docs answers (no committed sample) built from the OpenAPI and " + docsErrors + " (" + docsCheckedAt + "): invalid-key 401 ErrorResponse, forbidden 403 (text/plain JSON error text), model-not-found 404, service-unavailable 503 with Retry-After, quota-exceeded 429 with error.quota, and " + StreamErrorMarker + " ending a started stream with an error frame, " + StreamCutMarker + " ending a started stream cleanly before any finish_reason or [DONE] and " + StreamPlainMarker + " answering a streaming request with the plain completion object (#509); the messages 400 follows the request schema's required/minItems 1. The gateway error envelope lacks the official param and carries path instead (see doc.go). Model constraints (#401, constraints.go): a request for gpt-astra or gpt-6.2-astra is judged by that model's rules and refused with a 400 invalid_request_error before any completion runs; the tools and temperature refusals are observed from the gateway's logs of 2026-11-20 (no committed sample); reasoning_effort minimal is refused as the gateway's HTTP answer of 2026-11-25 shows (#608, testdata/openai-v1-chat-astra-minimal-2026-11-25.candidate.json: unsupported_value, the Chat list of low, medium, high and xhigh, and the gateway's requestid between param and code, which every model refusal now carries); the none refusal uses the same words and is constructed. Forms and refusals added by #536, all constructed (no committed sample has them; a real round settles each, and the Y items of the live-matrix are the ones to replace): a qwen-family model streams its usage on a last chunk with empty choices after the finish_reason chunk (the Model Studio OpenAI-compatible documents, read 2026-11-24, and the official include_usage shape; the deepseek shape, usage on the finish_reason chunk, stays the observed gateway form, which differs from the official one); a picture is refused by the model's rules (qwen: height or width not larger than 32, the observed body of 2026-11-23; a model named " + TextOnlyModelPrefix + ": no image input, the #253 wording; the default stack model deepseek reads pictures here until a real round says otherwise) or by " + ImageRefusalMarkerPrefix + "KIND]] for the dimensions, size, format, count and unsupported kinds (size, format and count are constructed in the vendor's style); " + DSMLMarker + " writes the matched tool calls as DSML in the reply text (the Schema's chat.dsml spelling) and " + InlineImageMarker + " draws a picture in delta.images or message.images; " + DataInspectionMarker + " streams DashScope's data_inspection_failed refusal frame in a 200 stream when the request carries pictures (formal-test 2026-11-26, sanitized structure, no committed sample; chat_moderation.go); " + QuotaMarkerPrefix + "CODE]] answers 429 with a quota code the chat connection's error_mapping declares, or a rate limit: slow_down (rate_limit_error, the error-code guide's code, checked 2026-11-25, with Retry-After) or rate_limit_exceeded (not listed by the guide) (the official ErrorResponse envelope); deepseek (the family prefix) refuses a reasoning_effort outside low, high, max and the values the vendor maps onto them, and " + StrictReasoningMarker + " switches its reasoning_content rule to the broad reading of the vendor's guide (I28: the guide's wording supports it, the real API's enforcement is not observed); #800, constructed from the request schema and the #800 report: a request that sends back a tool call without a name or without arguments, or a tool result that answers no call, is refused with 400, and " + EmptyToolCallMarker + " adds a call with only its ID to the reply (chat_tool_calls.go)"},
 	{Method: "POST", Path: "/responses", Evidence: fakeupstream.EvidenceConstructed,
 		DocURL: "https://platform.openai.com/docs/api-reference/responses/create", CheckedAt: "2026-11-20",
 		Note: "the Responses API (#401). Aligned to two real probes of the gateway on 2026-11-20 whose sanitized excerpt is testdata/responses-2026-11-20.sample.json. Observed and in the sample: the streamed tool call, text answer and two parallel calls (event order, field set, the event: line), a reasoning item at effort xhigh (its added and done events, the three different encrypted_content values of added, done and completed, no status, no summary event without a requested summary), an input_image part, the non-stream response, a tool schema with strict false and an optional property, a function_call without id or status under a rewritten call_id, the replay of the reasoning item without its id and a round without any reasoning item (both accepted), and the 400s byte for byte: temperature on gpt-astra, an unknown reasoning.effort, none and minimal (refused as unsupported values, naming the dated snapshot gpt-6.2-astra-2026-11-17), a function_call_output with no function_call and a function_call with no output (no code member). Kept constructed, not real, because the probes are not wirefixture candidates (the sample is hand-sanitized, and its provenance says which parts were completed from the non-stream response; the capture pipeline records a named SSE stream with event: lines and no [DONE] since #536, so the next real stream is recorded and back-filled by the pipeline instead) and because some behavior has no sample: response.incomplete, response.failed, the in-stream error event, response.refusal.delta and response.refusal.done (" + RefusalMarker + ", members from the official event types, checked 2026-11-25), the reasoning summary events, and the 400 for a reasoning item with no following item. Two answers formal-test showed on 2026-11-26 (#638, sanitized structure from the gateway's and Plinth's logs, no committed sample; responses_self_image.go) send lines over the 1 MiB line bound of the shipped Schema, as the real ones did: " + SelfImageMarker + " (a reasoning item and an image_generation_call item whose base64 result is megabytes, the three response.image_generation_call progress events, the image_generation tool echoed in tools and tool_usage.image_gen; observed, with the item id, the progress events' members and the token counts constructed) and " + EmptyCompletionMarker + " (a reasoning item only and a terminal line over the bound; observed, with the line's padding constructed). " + GatewayMuteMarker + " (gateway_mute.go, #640) plays the gateway's weekly quota 429 and its own muted and recovering 503s that follow, on both routes. A refused picture is answered with the official ResponseError.code names image_too_small, image_file_too_large and invalid_image_format (constructed). Fake-only request conventions: the chat ones plus " + ReasoningMarker + ", " + IncompleteMarker + ", " + FailedMarker + ", " + UnknownEventMarker + " and " + RefusalMarker + ". The 2026-11-20 live window ended this route with the gateway's HTTP 429 daily model-group quota (testdata/openai-v1-quota-2026-11-20.candidate.json: error.code and error.type quota_exceeded plus the nested quota object), which is the envelope the quota-exceeded scenario answers and a test holds it to"},
@@ -496,6 +496,8 @@ type chatRequest struct {
 		Role      string            `json:"role"`
 		Content   json.RawMessage   `json:"content"`
 		ToolCalls []json.RawMessage `json:"tool_calls"`
+		// ToolCallID is the call a tool message answers (#800).
+		ToolCallID string `json:"tool_call_id"`
 		// ReasoningContent is a pointer so that a message which carries none
 		// tells from one that carries the empty string the thinking mode sends
 		// for a round that produced no reasoning at all.
@@ -549,9 +551,11 @@ func (r chatRequest) hasTool(name string) bool {
 	return false
 }
 
-// toolCall is one marker parsed from the last user message.
+// toolCall is one marker parsed from the last user message. idOnly is the
+// call EmptyToolCallMarker adds: an ID and nothing else (#800).
 type toolCall struct {
 	name, arguments string
+	idOnly          bool
 }
 
 // calls decides the reply: one call per marker the request offers, in order.
@@ -887,6 +891,12 @@ func (h *handler) chat(w http.ResponseWriter, r *http.Request) {
 		writeJSON(w, http.StatusBadRequest, refusal)
 		return
 	}
+	// #800: the tool calls the request sends back are judged by the request
+	// schema, whatever the model.
+	if refusal, refused := request.toolCallRefusal(); refused {
+		writeJSON(w, http.StatusBadRequest, refusal)
+		return
+	}
 	// #536: the pictures of the request are judged by the model's rules too.
 	if kind, message, refused := request.imageRefusal(); refused {
 		writeJSON(w, imageRefusalStatus, chatImageRefusalBody(kind, message))
@@ -943,6 +953,9 @@ func (h *handler) chat(w http.ResponseWriter, r *http.Request) {
 		// #536: the calls are written into the reply text, not as tool_calls.
 		reply, calls = dsmlBlock(calls), nil
 	}
+	if request.emptyToolCallAsked() {
+		calls = append(calls, toolCall{idOnly: true})
+	}
 	if streamed {
 		h.writeStream(w, request, calls, reasoning, reply, form)
 		return
@@ -963,6 +976,10 @@ func (h *handler) chat(w http.ResponseWriter, r *http.Request) {
 			template, _ := sample[0].(map[string]any)
 			rendered := make([]any, 0, len(calls))
 			for index, call := range calls {
+				if call.idOnly {
+					rendered = append(rendered, emptyToolCallBody(index))
+					continue
+				}
 				rendered = append(rendered, renderToolCall(template, index, call))
 			}
 			message["tool_calls"] = rendered
@@ -1158,6 +1175,10 @@ func (h *handler) writeStream(w http.ResponseWriter, request chatRequest, calls 
 	} else {
 		finish = "tool_calls"
 		for index, call := range calls {
+			if call.idOnly {
+				events = append(events, chunk(map[string]any{"tool_calls": []any{emptyToolCallFragment(index)}}, nil, nil))
+				continue
+			}
 			events = append(events,
 				chunk(map[string]any{"tool_calls": []any{map[string]any{
 					"index": index, "id": fmt.Sprintf("call_fake_%d", index), "type": "function",
@@ -1165,6 +1186,9 @@ func (h *handler) writeStream(w http.ResponseWriter, request chatRequest, calls 
 				}}}, nil, nil))
 		}
 		for index, call := range calls {
+			if call.idOnly {
+				continue
+			}
 			events = append(events,
 				chunk(map[string]any{"tool_calls": []any{map[string]any{
 					"index": index, "function": map[string]any{"arguments": call.arguments},
