@@ -1975,8 +1975,9 @@ func TestDefaultCatalogCoversCurrentProviderInventory(t *testing.T) {
 	// #100: the 17 Meshy Creative Lab Offerings stay defined but are not offered
 	// (enabled=false), so only the other 58 are listed. #103 adds the two free
 	// local model-parts Offerings (split and merge). #192 enables the three
-	// Tripo P2 low-poly Offerings with the official P Series price.
-	if len(offerings) != 58 {
+	// Tripo P2 low-poly Offerings with the official P Series price. #819 adds
+	// the two Jimeng Seedream 5.5 Offerings (text and image to image), so 60.
+	if len(offerings) != 60 {
 		t.Fatalf("offering count = %d", len(offerings))
 	}
 	for _, id := range []generation.OfferingID{
@@ -1987,6 +1988,8 @@ func TestDefaultCatalogCoversCurrentProviderInventory(t *testing.T) {
 		"gemini/gemini-3-pro-image/image-to-image",
 		"jimeng/seedream-4-5/text-to-image",
 		"jimeng/seedream-4-5/image-to-image",
+		"jimeng/seedream-5-5/text-to-image",
+		"jimeng/seedream-5-5/image-to-image",
 		"meshy/meshy-7/text-to-3d",
 		"meshy/meshy-7/image-to-3d",
 		"tripo/tripo-v3.1-full/image-to-3d",

@@ -25,9 +25,9 @@
 | `hyper3d/api-v2` | 9 | 13 | 0 | 22 | 2026-11-24 |
 | `openai/images-v1` | 4 | 8 | 1 | 13 | 2026-11-25 |
 | `gemini/images-v1` | 2 | 4 | 3 | 9 | 2026-10-29 |
-| `jimeng/api-v3` | 2 | 5 | 0 | 7 | 2026-10-29 |
+| `jimeng/api-v3` | 2 | 6 | 0 | 8 | 2026-10-29 |
 | `matting/api-v1` | 3 | 6 | 0 | 9 | 2026-11-23 |
-| 合计 | 84 | 116 | 6 | 206 | 2026-11-25 |
+| 合计 | 84 | 117 | 6 | 207 | 2026-11-25 |
 
 「最近一次真实调用」取该版本 `real` 条目所引样本中最新的 `captured_at_utc`；未入库的真实观测不计入。
 
@@ -1663,6 +1663,16 @@
 - 依据：https://docs.volcengine.com/docs/82379/1541523（Seedream 图片生成 API：size 与 image 参数（Seedream 4.0））
 - 核对日期：2026-11-25
 - 没有真实样本的原因：样本只请求过 2048x2048；真实措辞未记录，免费探针待做
+
+#### `jimeng-api-v3/seedream-5-5` · request-validation · constructed
+
+- 端点：`POST /images/generations`
+- 行为：Seedream 5.5（doubao-seedream-5-5-*，#819）按官方当前页：size 档位词 1K、1.5K、2K（正方形，无 4K），WxH 总像素 921600–8294400（2880x2880，16:9 为 3840x2160）、比例至多 16；参考图至多 10 张（无“参考图加生成图合计 15”）；不支持组图（sequential_image_generation=auto 答 400 InvalidParameter，真实服务是拒绝还是忽略未记录）；output_format 为 png（默认）或 jpeg、background 为 auto、transparent 或 opaque，transparent 配 jpeg 答 400；默认答 PNG，transparent 画 RGBA PNG，data[].output_format 与 data[].background 回显（background 回显实际取值 opaque 或 transparent）。其他模型的规则不变。
+- 依据：https://docs.volcengine.com/docs/ark/seedream-5-5?lang=zh（Doubao Seedream 5.5 教程（页面标注更新于 2026.12.03））
+- 依据：https://docs.volcengine.com/docs/ark/image-generation-api?lang=zh（图片生成 API：size、image、output_format、background、sequential_image_generation、响应字段）
+- 依据：https://docs.volcengine.com/docs/82379/1544106（模型价格：Seedream 5.5 按输出图总像素分档（≤2.61M 0.13 元、≤4.63M 0.23 元、≤8.30M 0.52 元），输入图 0.05 元/张；fake 不模拟计费）
+- 核对日期：2026-12-03
+- 没有真实样本的原因：没有对 Seedream 5.5 发起过真实调用（Issue #819 声明不允许走真实）；拒绝文案、响应 size 与请求 size 的对应、IPM 50 命中时的 Retry-After、组图字段的真实处理文档无法确认，官方页抓取经摘要且部分内容被截断
 
 #### `jimeng-api-v3/documented-codes` · error-code-and-text · constructed
 

@@ -1,7 +1,7 @@
 {
   "version": 1,
   "application": {
-    "revision": "2026-12-03.799.2",
+    "revision": "2026-12-03.819.1",
     "terminology": {
       "user_facing": [
         {
@@ -14022,6 +14022,11 @@
           "recommended": true
         },
         {
+          "model_id": "doubao-seedream-5-5-261028",
+          "provider_key": "jimeng",
+          "recommended": true
+        },
+        {
           "model_id": "gemini-3-pro-image",
           "provider_key": "gemini",
           "recommended": true
@@ -22915,6 +22920,16 @@
             "卧姿换弹 (Prone_Reload)": "Prone reload",
             "火山方舟 Seedream": "Volcengine Ark Seedream",
             "Seedream 4.5 (高质量)": "Seedream 4.5 (High quality)",
+            "Seedream 5.5 (高质量)": "Seedream 5.5 (High quality)",
+            "多轮编辑一致性强，适合基于上一张图继续修改。": "Stays consistent over many editing rounds, so it suits revising the previous picture.",
+            "多轮编辑一致性强，最多支持 10 张参考图。": "Stays consistent over many editing rounds and accepts up to 10 reference images.",
+            "最高约 830 万像素（2880x2880），分辨率低于 Seedream 4.5 的 4K。": "The largest output is about 8.3 million pixels (2880x2880), below the 4K of Seedream 4.5.",
+            "不支持组图，每个任务 1 张。": "Group generation is not supported; each task makes one picture.",
+            "火山方舟 Seedream 5.5 教程": "Volcengine Ark Seedream 5.5 guide",
+            "火山方舟 图片生成 API（参数契约）": "Volcengine Ark image generation API (parameter contract)",
+            "支持文生图、参考图编辑。中文提示词不超过 300 字（英文不超过 600 词），过长会被上游截断或忽略细节。": "Supports text-to-image and reference-image editing. Keep a Chinese prompt within 300 characters (English within 600 words); a longer prompt may be cut or lose detail upstream.",
+            "选择画面比例；每个比例都按该比例的最高分辨率出图，最高 2880x2880（约 830 万像素，官方上限 8294400 像素）。只发送明确宽x高，画布按它的比例对齐；不使用由模型自行决定比例的 1K/1.5K/2K 档位（#267）。": "Pick the aspect ratio; every ratio is drawn at its highest resolution, up to 2880x2880 (about 8.3 million pixels; the official ceiling is 8294400 pixels). Only an explicit width x height is sent and the canvas follows its ratio; the 1K/1.5K/2K tiers, where the model picks the ratio, are not used (#267).",
+            "提示词与参考图数量有上限，参考图最多 10 张。": "The prompt and the number of reference images are limited; at most 10 reference images.",
             "压缩质量": "Compression quality",
             "原地播放": "Play in place",
             "原点位置": "Origin position",
@@ -27719,6 +27734,538 @@
           "message": "参考图与生成图片合计最多15张"
         }
       ]
+    },
+    {
+      "id": "jimeng/seedream-5-5/text-to-image",
+      "revision": "2026-12-03.819.1",
+      "provider_id": "jimeng",
+      "provider_name": "火山方舟 Seedream",
+      "provider_short_label": "JIMENG",
+      "provider_order": 4,
+      "model_id": "doubao-seedream-5-5-261028",
+      "model_name": "Seedream 5.5 (高质量)",
+      "knowledge": {
+        "strengths": [
+          "中文提示词理解好，适合中文创作需求。",
+          "背景选透明时能直接输出带真实透明通道的 PNG，不需要再去背景。",
+          "多轮编辑一致性强，适合基于上一张图继续修改。"
+        ],
+        "weaknesses": [
+          "复杂空间关系和精确文字容易出错。",
+          "风格范围相对集中。",
+          "最高约 830 万像素（2880x2880），分辨率低于 Seedream 4.5 的 4K。"
+        ],
+        "limitations": [
+          "不提供独立反向提示词。",
+          "提示词长度上限较短。",
+          "不支持组图，每个任务 1 张。"
+        ],
+        "prompt": {
+          "language": "zh",
+          "form": "descriptive",
+          "unit": "characters",
+          "words_min": 20,
+          "words_max": 300,
+          "reads_text": true,
+          "negative_prompt": false
+        },
+        "reference_use": [
+          "none"
+        ],
+        "alpha_output": "native",
+        "sources": [
+          {
+            "title": "火山方舟 Seedream 5.5 教程",
+            "url": "https://docs.volcengine.com/docs/ark/seedream-5-5?lang=zh",
+            "checked_at": "2026-12-03"
+          },
+          {
+            "title": "火山方舟 图片生成 API（参数契约）",
+            "url": "https://docs.volcengine.com/docs/ark/image-generation-api?lang=zh",
+            "checked_at": "2026-12-03"
+          },
+          {
+            "title": "火山方舟 图片生成错误码",
+            "url": "https://docs.volcengine.com/docs/82379/1299023",
+            "checked_at": "2026-12-03"
+          }
+        ]
+      },
+      "capability": "text-to-image",
+      "adapter_key": "jimeng-images.v1",
+      "enabled": true,
+      "recommended": true,
+      "estimated_credits": 6,
+      "cancellation_supported": false,
+      "idempotent_submission": false,
+      "timeout_seconds": 1800,
+      "poll_interval_seconds": 5,
+      "retry": {
+        "max_attempts": 2,
+        "initial_backoff_seconds": 1,
+        "max_backoff_seconds": 30,
+        "retryable": [
+          "rate_limited"
+        ]
+      },
+      "materialize_attempts": 5,
+      "parameters": [
+        {
+          "name": "prompt",
+          "label": "提示词",
+          "type": "text",
+          "required": true,
+          "max_length": 300,
+          "semantic": "prompt",
+          "description": "支持文生图、参考图编辑。中文提示词不超过 300 字（英文不超过 600 词），过长会被上游截断或忽略细节。"
+        },
+        {
+          "name": "size",
+          "label": "输出尺寸",
+          "type": "text",
+          "options": [
+            {
+              "value": "2880x2880",
+              "label": "2880x2880"
+            },
+            {
+              "value": "3840x2160",
+              "label": "3840x2160"
+            },
+            {
+              "value": "2160x3840",
+              "label": "2160x3840"
+            },
+            {
+              "value": "3264x2448",
+              "label": "3264x2448"
+            },
+            {
+              "value": "2448x3264",
+              "label": "2448x3264"
+            }
+          ],
+          "presentation": {
+            "surface": "provider",
+            "control": "text"
+          },
+          "image_size": {
+            "min_pixels": 921600,
+            "max_pixels": 8294400,
+            "max_ratio": 16
+          },
+          "default": "2880x2880",
+          "semantic": "output-size",
+          "description": "选择画面比例；每个比例都按该比例的最高分辨率出图，最高 2880x2880（约 830 万像素，官方上限 8294400 像素）。只发送明确宽x高，画布按它的比例对齐；不使用由模型自行决定比例的 1K/1.5K/2K 档位（#267）。"
+        },
+        {
+          "name": "background",
+          "label": "背景",
+          "type": "select",
+          "options": [
+            {
+              "value": "auto",
+              "label": "自动"
+            },
+            {
+              "value": "opaque",
+              "label": "不透明"
+            },
+            {
+              "value": "transparent",
+              "label": "透明"
+            }
+          ],
+          "presentation": {
+            "surface": "provider",
+            "control": "select"
+          },
+          "default": "auto"
+        },
+        {
+          "name": "output_format",
+          "label": "图片格式",
+          "type": "select",
+          "options": [
+            {
+              "value": "png",
+              "label": "PNG"
+            }
+          ],
+          "presentation": {
+            "surface": "hidden",
+            "control": "select"
+          },
+          "default": "png",
+          "forced_when": [
+            {
+              "when": {
+                "parameter": "output_format",
+                "operator": "not-equals",
+                "value": "png"
+              },
+              "value": "png"
+            }
+          ],
+          "fixed": true
+        },
+        {
+          "name": "watermark",
+          "label": "添加AI生成水印",
+          "type": "boolean",
+          "default": false,
+          "forced_when": [
+            {
+              "when": {
+                "parameter": "watermark",
+                "operator": "truthy"
+              },
+              "value": false
+            }
+          ],
+          "presentation": {
+            "surface": "hidden",
+            "control": "boolean"
+          }
+        },
+        {
+          "name": "response_format",
+          "label": "结果传输方式",
+          "type": "select",
+          "options": [
+            {
+              "value": "b64_json",
+              "label": "内嵌图片"
+            }
+          ],
+          "presentation": {
+            "surface": "hidden",
+            "control": "select"
+          },
+          "default": "b64_json",
+          "forced_when": [
+            {
+              "when": {
+                "parameter": "response_format",
+                "operator": "not-equals",
+                "value": "b64_json"
+              },
+              "value": "b64_json"
+            }
+          ],
+          "fixed": true
+        }
+      ],
+      "outputs": [
+        {
+          "role": "image",
+          "minimum": 1,
+          "media_types": [
+            "image/*"
+          ],
+          "max_bytes": 52428800
+        }
+      ],
+      "asset_hosts": [
+        "ark-content-generation-v2-cn-beijing.tos-cn-beijing.volces.com"
+      ],
+      "provider_options": {
+        "endpoint": "api/v3/images/generations",
+        "request_template": {
+          "model": "$model"
+        },
+        "response": {
+          "images_path": "data.*",
+          "base64_field": "b64_json",
+          "url_field": "url",
+          "media_type_field": "mime_type",
+          "role": "image",
+          "default_media_type": "image/png"
+        },
+        "max_response_bytes": 268435456
+      },
+      "default": false,
+      "domain": "image",
+      "display_order": 5,
+      "capability_order": 0
+    },
+    {
+      "id": "jimeng/seedream-5-5/image-to-image",
+      "revision": "2026-12-03.819.1",
+      "provider_id": "jimeng",
+      "provider_name": "火山方舟 Seedream",
+      "provider_short_label": "JIMENG",
+      "model_id": "doubao-seedream-5-5-261028",
+      "model_name": "Seedream 5.5 (高质量)",
+      "knowledge": {
+        "strengths": [
+          "中文编辑指令理解好。",
+          "背景选透明时能直接输出带真实透明通道的 PNG，不需要再去背景。",
+          "多轮编辑一致性强，最多支持 10 张参考图。"
+        ],
+        "weaknesses": [
+          "多主体编辑容易混淆对象。",
+          "大幅改构图可能破坏主体身份。",
+          "最高约 830 万像素（2880x2880），分辨率低于 Seedream 4.5 的 4K。"
+        ],
+        "limitations": [
+          "不提供独立反向提示词。",
+          "提示词与参考图数量有上限，参考图最多 10 张。",
+          "不支持组图，每个任务 1 张。"
+        ],
+        "prompt": {
+          "language": "zh",
+          "form": "descriptive",
+          "unit": "characters",
+          "words_min": 20,
+          "words_max": 300,
+          "reads_text": true,
+          "negative_prompt": false
+        },
+        "reference_use": [
+          "identity",
+          "style"
+        ],
+        "alpha_output": "native",
+        "sources": [
+          {
+            "title": "火山方舟 Seedream 5.5 教程",
+            "url": "https://docs.volcengine.com/docs/ark/seedream-5-5?lang=zh",
+            "checked_at": "2026-12-03"
+          },
+          {
+            "title": "火山方舟 图片生成 API（参数契约）",
+            "url": "https://docs.volcengine.com/docs/ark/image-generation-api?lang=zh",
+            "checked_at": "2026-12-03"
+          },
+          {
+            "title": "火山方舟 图片生成错误码",
+            "url": "https://docs.volcengine.com/docs/82379/1299023",
+            "checked_at": "2026-12-03"
+          }
+        ]
+      },
+      "capability": "image-to-image",
+      "adapter_key": "jimeng-images.v1",
+      "enabled": true,
+      "recommended": true,
+      "estimated_credits": 6,
+      "cancellation_supported": false,
+      "idempotent_submission": false,
+      "timeout_seconds": 1800,
+      "poll_interval_seconds": 5,
+      "retry": {
+        "max_attempts": 2,
+        "initial_backoff_seconds": 1,
+        "max_backoff_seconds": 30,
+        "retryable": [
+          "rate_limited"
+        ]
+      },
+      "materialize_attempts": 5,
+      "parameters": [
+        {
+          "name": "prompt",
+          "label": "提示词",
+          "type": "text",
+          "required": true,
+          "max_length": 300,
+          "semantic": "prompt",
+          "description": "支持文生图、参考图编辑。中文提示词不超过 300 字（英文不超过 600 词），过长会被上游截断或忽略细节。"
+        },
+        {
+          "name": "reference_assets",
+          "label": "参考图",
+          "type": "asset-array",
+          "required": true,
+          "min_items": 1,
+          "max_items": 10,
+          "media_types": [
+            "image/*"
+          ],
+          "max_bytes": 30000000,
+          "image_input": {
+            "min_width": 15,
+            "min_height": 15,
+            "max_pixels": 36000000,
+            "max_aspect_ratio": 16
+          },
+          "alpha_flatten": {
+            "background_color": "#ffffff",
+            "max_pixels": 20000000
+          },
+          "semantic": "reference-image",
+          "wire_name": "image"
+        },
+        {
+          "name": "size",
+          "label": "输出尺寸",
+          "type": "text",
+          "options": [
+            {
+              "value": "2880x2880",
+              "label": "2880x2880"
+            },
+            {
+              "value": "3840x2160",
+              "label": "3840x2160"
+            },
+            {
+              "value": "2160x3840",
+              "label": "2160x3840"
+            },
+            {
+              "value": "3264x2448",
+              "label": "3264x2448"
+            },
+            {
+              "value": "2448x3264",
+              "label": "2448x3264"
+            }
+          ],
+          "presentation": {
+            "surface": "provider",
+            "control": "text"
+          },
+          "image_size": {
+            "min_pixels": 921600,
+            "max_pixels": 8294400,
+            "max_ratio": 16
+          },
+          "default": "2880x2880",
+          "semantic": "output-size",
+          "description": "选择画面比例；每个比例都按该比例的最高分辨率出图，最高 2880x2880（约 830 万像素，官方上限 8294400 像素）。只发送明确宽x高，画布按它的比例对齐；不使用由模型自行决定比例的 1K/1.5K/2K 档位（#267）。"
+        },
+        {
+          "name": "background",
+          "label": "背景",
+          "type": "select",
+          "options": [
+            {
+              "value": "auto",
+              "label": "自动"
+            },
+            {
+              "value": "opaque",
+              "label": "不透明"
+            },
+            {
+              "value": "transparent",
+              "label": "透明"
+            }
+          ],
+          "presentation": {
+            "surface": "provider",
+            "control": "select"
+          },
+          "default": "auto"
+        },
+        {
+          "name": "output_format",
+          "label": "图片格式",
+          "type": "select",
+          "options": [
+            {
+              "value": "png",
+              "label": "PNG"
+            }
+          ],
+          "presentation": {
+            "surface": "hidden",
+            "control": "select"
+          },
+          "default": "png",
+          "forced_when": [
+            {
+              "when": {
+                "parameter": "output_format",
+                "operator": "not-equals",
+                "value": "png"
+              },
+              "value": "png"
+            }
+          ],
+          "fixed": true
+        },
+        {
+          "name": "watermark",
+          "label": "添加AI生成水印",
+          "type": "boolean",
+          "default": false,
+          "forced_when": [
+            {
+              "when": {
+                "parameter": "watermark",
+                "operator": "truthy"
+              },
+              "value": false
+            }
+          ],
+          "presentation": {
+            "surface": "hidden",
+            "control": "boolean"
+          }
+        },
+        {
+          "name": "response_format",
+          "label": "结果传输方式",
+          "type": "select",
+          "options": [
+            {
+              "value": "b64_json",
+              "label": "内嵌图片"
+            }
+          ],
+          "presentation": {
+            "surface": "hidden",
+            "control": "select"
+          },
+          "default": "b64_json",
+          "forced_when": [
+            {
+              "when": {
+                "parameter": "response_format",
+                "operator": "not-equals",
+                "value": "b64_json"
+              },
+              "value": "b64_json"
+            }
+          ],
+          "fixed": true
+        }
+      ],
+      "outputs": [
+        {
+          "role": "image",
+          "minimum": 1,
+          "media_types": [
+            "image/*"
+          ],
+          "max_bytes": 52428800
+        }
+      ],
+      "asset_hosts": [
+        "ark-content-generation-v2-cn-beijing.tos-cn-beijing.volces.com"
+      ],
+      "provider_options": {
+        "endpoint": "api/v3/images/generations",
+        "request_template": {
+          "model": "$model"
+        },
+        "response": {
+          "images_path": "data.*",
+          "base64_field": "b64_json",
+          "url_field": "url",
+          "media_type_field": "mime_type",
+          "role": "image",
+          "default_media_type": "image/png"
+        },
+        "max_response_bytes": 268435456
+      },
+      "default": false,
+      "domain": "image",
+      "display_order": 5,
+      "capability_order": 1
     },
     {
       "id": "meshy/meshy-7/text-to-3d",

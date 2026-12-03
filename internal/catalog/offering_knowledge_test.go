@@ -57,8 +57,8 @@ func TestDefaultCatalogGivesEveryEnabledGenerationOfferingKnowledge(t *testing.T
 			t.Fatalf("%s reference_use disagrees with its reference parameter", offering.ID)
 		}
 	}
-	if count != 24 {
-		t.Fatalf("enabled generation offerings = %d, want 24", count)
+	if count != 26 {
+		t.Fatalf("enabled generation offerings = %d, want 26", count)
 	}
 }
 
@@ -205,7 +205,10 @@ func TestImageOfferingsDeclareWhetherTheyOutputAlpha(t *testing.T) {
 			native[string(offering.ID)] = true
 		}
 	}
-	for _, id := range []string{"openai/gpt-image-2/text-to-image", "openai/gpt-image-2/image-to-image"} {
+	for _, id := range []string{
+		"openai/gpt-image-2/text-to-image", "openai/gpt-image-2/image-to-image",
+		"jimeng/seedream-5-5/text-to-image", "jimeng/seedream-5-5/image-to-image",
+	} {
 		if !native[id] {
 			t.Fatalf("%s must declare native alpha output", id)
 		}

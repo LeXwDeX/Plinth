@@ -1,0 +1,169 @@
+package jimengapiv3
+
+import (
+	"bytes"
+	"encoding/base64"
+	"image"
+	"image/png"
+	"net/http"
+	"strings"
+	"testing"
+
+	"github.com/LeXwDeX/Plinth/internal/testutil/fakeupstream"
+	"github.com/LeXwDeX/Plinth/internal/testutil/fakeupstream/testkit"
+)
+
+// Seedream 5.5 (#819): the fake follows the current official pages (read
+// 2026-12-03) for this model only, the 4.0 and 4.5 rules stay as they were.
+const model55 = "doubao-seedream-5-5-261028"
+
+func request55(extra map[string]any) map[string]any {
+	request := map[string]any{"model": model55, "prompt": "a plain red cube", "response_format": "b64_json"}
+	for key, value := range extra {
+		request[key] = value
+	}
+	return request
+}
+
+func post55(f *testkit.Fixture, request map[string]any) (int, map[string]any) {
+	f.T.Helper()
+	status, _, decoded := f.Do("POST", Prefix+"/images/generations", key, request)
+	return status, decoded
+}
+
+func picture55(t *testing.T, body map[string]any) []byte {
+	t.Helper()
+	data, err := base64.StdEncoding.DecodeString(testkit.Field(t, body, "data", 0, "b64_json").(string))
+	if err != nil {
+		t.Fatal(err)
+	}
+	return data
+}
+
+func TestSeedream55AnswersPNGWithFormatAndBackgroundEchoed(t *testing.T) {
+	f := newFixture(t, fakeupstream.Config{})
+	status, body := post55(f, request55(map[string]any{"size": "3840x2160"}))
+	if status != http.StatusOK {
+		t.Fatalf("default: %d %v", status, body)
+	}
+	data := picture55(t, body)
+	if err := testkit.DeliveryErr(t, data, "image", "", "image/png"); err != nil {
+		t.Fatalf("5.5 answers PNG by default: %v", err)
+	}
+	if testkit.Field(t, body, "data", 0, "size") != "3840x2160" ||
+		testkit.Field(t, body, "data", 0, "output_format") != "png" ||
+		testkit.Field(t, body, "data", 0, "background") != "opaque" {
+		t.Fatalf("size, output_format or background not echoed: %v", body)
+	}
+
+	status, body = post55(f, request55(map[string]any{"output_format": "jpeg"}))
+	if status != http.StatusOK {
+		t.Fatalf("jpeg: %d %v", status, body)
+	}
+	if err := testkit.DeliveryErr(t, picture55(t, body), "image", "", "image/jpeg"); err != nil || testkit.Field(t, body, "data", 0, "output_format") != "jpeg" {
+		t.Fatalf("output_format jpeg must answer a JPEG: %v %v", err, body)
+	}
+}
+
+func TestSeedream55TransparentBackgroundDrawsAnRGBAPNG(t *testing.T) {
+	f := newFixture(t, fakeupstream.Config{})
+	status, body := post55(f, request55(map[string]any{"background": "transparent", "size": "2048x2048"}))
+	if status != http.StatusOK {
+		t.Fatalf("transparent: %d %v", status, body)
+	}
+	decoded, err := png.Decode(bytes.NewReader(picture55(t, body)))
+	if err != nil {
+		t.Fatal(err)
+	}
+	if _, _, _, alpha := decoded.At(0, 0).RGBA(); alpha != 0 {
+		t.Fatalf("the corner of a transparent answer must be transparent, alpha = %d", alpha)
+	}
+	if testkit.Field(t, body, "data", 0, "background") != "transparent" {
+		t.Fatalf("background not echoed: %v", body)
+	}
+	_ = image.Rect // the decoder registers through png.Decode
+}
+
+func TestSeedream55URLAnswerServesPNG(t *testing.T) {
+	f := newFixture(t, fakeupstream.Config{})
+	status, body := post55(f, request55(map[string]any{"response_format": "url"}))
+	if status != http.StatusOK {
+		t.Fatalf("url: %d %v", status, body)
+	}
+	link := testkit.Field(t, body, "data", 0, "url").(string)
+	if !strings.Contains(link, ".png?") {
+		t.Fatalf("the signed URL of a PNG answer should end in .png: %s", link)
+	}
+	code, contentType, data := f.Download(link)
+	if code != http.StatusOK || contentType != "image/png" || testkit.DeliveryErr(t, data, "image", "", contentType) != nil {
+		t.Fatalf("download: %d %s", code, contentType)
+	}
+}
+
+func TestSeedream55SizeRulesAreItsOwn(t *testing.T) {
+	f := newFixture(t, fakeupstream.Config{})
+	for _, accepted := range []string{"1K", "1.5K", "2K", "2880x2880", "3840x2160", "2160x3840", "1280x720"} {
+		if status, body := post55(f, request55(map[string]any{"size": accepted})); status != http.StatusOK {
+			t.Fatalf("size %s must be accepted: %d %v", accepted, status, body)
+		}
+	}
+	if _, body := post55(f, request55(map[string]any{"size": "1.5K"})); testkit.Field(t, body, "data", 0, "size") != "1536x1536" {
+		t.Fatalf("1.5K draws a 1536 square: %v", body)
+	}
+	for _, refused := range []string{"4K", "3K", "4096x4096", "2881x2881", "3841x2160", "1024x768"} {
+		status, body := post55(f, request55(map[string]any{"size": refused}))
+		if status != http.StatusBadRequest || testkit.Field(t, body, "error", "param") != "size" {
+			t.Fatalf("size %s must be refused for 5.5: %d", refused, status)
+		}
+	}
+	// The 4.5 rules are unchanged: 4096x4096 and 4K are fine, 2048x2048 is not
+	// below its documented minimum.
+	for _, accepted := range []string{"4K", "4096x4096"} {
+		request := request55(map[string]any{"size": accepted, "model": Model})
+		if status, body := post55(f, request); status != http.StatusOK {
+			t.Fatalf("4.5 must still accept %s: %d %v", accepted, status, body)
+		}
+	}
+}
+
+func TestSeedream55ReferenceLimitIsTen(t *testing.T) {
+	f := newFixture(t, fakeupstream.Config{})
+	references := func(count int) []string {
+		list := make([]string, count)
+		for index := range list {
+			list[index] = "https://example.test/reference.png"
+		}
+		return list
+	}
+	if status, body := post55(f, request55(map[string]any{"image": references(10)})); status != http.StatusOK {
+		t.Fatalf("10 references must be accepted: %d %v", status, body)
+	}
+	status, body := post55(f, request55(map[string]any{"image": references(11)}))
+	if status != http.StatusBadRequest || testkit.Field(t, body, "error", "param") != "image" {
+		t.Fatalf("11 references must be refused: %d %v", status, body)
+	}
+	// 4.5 still takes 14.
+	if status, body := post55(f, request55(map[string]any{"model": Model, "image": references(14)})); status != http.StatusOK {
+		t.Fatalf("4.5 must still accept 14 references: %d %v", status, body)
+	}
+}
+
+func TestSeedream55RefusesGroupGenerationAndBadFormats(t *testing.T) {
+	f := newFixture(t, fakeupstream.Config{})
+	for name, extra := range map[string]map[string]any{
+		"group auto":            {"sequential_image_generation": "auto"},
+		"output_format webp":    {"output_format": "webp"},
+		"background glass":      {"background": "glass"},
+		"transparent with jpeg": {"background": "transparent", "output_format": "jpeg"},
+	} {
+		status, body := post55(f, request55(extra))
+		if status != http.StatusBadRequest || testkit.Field(t, body, "error", "code") != "InvalidParameter" {
+			t.Fatalf("%s must be refused: %d %v", name, status, body)
+		}
+	}
+	// Turning group generation off is what the Catalog never sends, but it is
+	// not a group request, so the fake lets it through.
+	if status, body := post55(f, request55(map[string]any{"sequential_image_generation": "disabled"})); status != http.StatusOK {
+		t.Fatalf("disabled must pass: %d %v", status, body)
+	}
+}

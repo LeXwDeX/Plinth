@@ -25,6 +25,7 @@ func TestAlphaFlattenDeclaredOnlyWhereTransparencyIsUnverified(t *testing.T) {
 		"meshy/nano-banana-2/image-to-image":       white,
 		"gemini/gemini-3-pro-image/image-to-image": white,
 		"jimeng/seedream-4-5/image-to-image":       white,
+		"jimeng/seedream-5-5/image-to-image":       white,
 		"openai/gpt-image-2/image-to-image":        keepTransparent,
 	}
 	for _, offering := range append(c.List(schema.ImageToImage), c.List(schema.ImageTo3D)...) {
