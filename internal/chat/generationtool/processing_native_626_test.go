@@ -71,14 +71,13 @@ func TestTripoGeometryStepFreezesBasePlusEachExport(t *testing.T) {
 	}
 }
 
-// In the "approve" (budget) mode with no production plan, an Agent-started Tripo
-// geometry step still waits on a card. Its capability is not in
-// manual_approval_capabilities and its native price leaves the legacy estimate
-// at 0, so manual_credits_threshold does not apply: the card comes from the
-// extra-spend rule alone, because the fixed export formats are always an extra
-// part above 0 (#626). Manual mode cards every Agent step, so it cannot tell
-// which rule decided; this case can.
-func TestBudgetAgentTripoGeometryStepCardsForItsExtraSpend(t *testing.T) {
+// #799: in the "approve" (budget) mode only the listed modeling capabilities
+// card. An Agent-started Tripo geometry step is processing, so it is submitted
+// at its native quote without a card even though the fixed export formats are
+// an extra part (#626 used to card it through the extra-spend rule, which now
+// applies to the strict mode only). The frozen quote is still the one the
+// result reports.
+func TestBudgetAgentTripoGeometryStepIsNotCardedForItsExtraSpend(t *testing.T) {
 	for _, tc := range []struct{ step, offering, total, extra string }{
 		{"remesh", "tripo/geometry/decimate-triangle", "95", "60"},
 		{"mesh-segmentation", "tripo/geometry/segment", "90", "50"},
@@ -88,21 +87,11 @@ func TestBudgetAgentTripoGeometryStepCardsForItsExtraSpend(t *testing.T) {
 			h.gateway.normalize = true
 			result, _ := h.run("process_model",
 				`{"step":"`+tc.step+`","source_task_id":"tripo-model","offering_id":"`+tc.offering+`"}`)
-			if result.Suspend || !result.NoSubmission || h.gateway.submitCount != 0 {
-				t.Fatalf("budget mode submitted an extra-credit Agent step: %+v submits=%d", result, h.gateway.submitCount)
-			}
-			prepared, err := h.gateway.repo.GetPreparedInput(context.Background(), "owner-a", "prepared-1")
-			if err != nil || prepared.NativeQuote == nil || prepared.NativeQuote.TotalAmount != tc.total ||
-				prepared.NativeQuote.ExtraAmount != tc.extra || prepared.EstimatedCredits != 0 {
-				t.Fatalf("frozen quote = %+v (legacy %d), %v", prepared.NativeQuote, prepared.EstimatedCredits, err)
-			}
-			op, err := h.gateway.repo.LoadAgentOperation(context.Background(), "owner-a", "session-a", "turn-a", "call-1")
-			if err != nil || !op.Detached {
-				t.Fatalf("operation = %+v, %v", op, err)
-			}
-			grant, err := h.gateway.repo.GetExecutionGrant(context.Background(), "owner-a", op.GrantRequestID)
-			if err != nil || grant.Status != executiongrant.Pending {
-				t.Fatalf("grant = %+v, %v", grant, err)
+			content := h.content(result)
+			quote, _ := content["native_quote"].(map[string]any)
+			if result.Suspend || result.NoSubmission || h.gateway.submitCount != 1 ||
+				quote["total_amount"] != tc.total || quote["extra_amount"] != tc.extra {
+				t.Fatalf("budget mode carded or mis-quoted a processing Agent step: %v submits=%d", content, h.gateway.submitCount)
 			}
 		})
 	}

@@ -79,8 +79,10 @@ func TestNativeDeliveryFreezesAllFormatsAndCostsBeforeConsent(t *testing.T) {
 				if err != nil || !extra {
 					t.Fatalf("extra=%v err=%v", extra, err)
 				}
-				policy := approvalpolicy.New("manual", []string{"manual", "auto"}, nil, nil)
-				if !approvalpolicy.RequiresHumanForExtraSpend(policy, "manual", extra) || approvalpolicy.RequiresHumanForExtraSpend(policy, "auto", extra) {
+				policy := approvalpolicy.New("manual", []string{"manual", "budget", "auto"}, nil, nil)
+				if !approvalpolicy.RequiresHumanForExtraSpend(policy, "manual", extra) ||
+					approvalpolicy.RequiresHumanForExtraSpend(policy, "budget", extra) ||
+					approvalpolicy.RequiresHumanForExtraSpend(policy, "auto", extra) {
 					t.Fatal("extra-cost approval boundary changed")
 				}
 			}

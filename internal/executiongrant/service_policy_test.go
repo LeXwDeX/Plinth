@@ -17,7 +17,8 @@ func TestMultiviewAgentNativeExtraApprovalPreservesTwoDimensionalPolicy(t *testi
 		manualWait bool
 	}{
 		{"image-to-multiview", &schema.NativeQuote{Version: 1, Unit: "tripo.credit", UnitLabel: "Tripo credits", BaseAmount: "10", ExtraAmount: "0", TotalAmount: "10"}, false},
-		{"edit-multiview", &schema.NativeQuote{Version: 1, Unit: "tripo.credit", UnitLabel: "Tripo credits", BaseAmount: "0", ExtraAmount: "5", TotalAmount: "5", Components: []schema.NativeCharge{{ID: "front", Label: "Front", Amount: "5"}}}, true},
+		// #799: extra credits no longer hold a step in the budget mode.
+		{"edit-multiview", &schema.NativeQuote{Version: 1, Unit: "tripo.credit", UnitLabel: "Tripo credits", BaseAmount: "0", ExtraAmount: "5", TotalAmount: "5", Components: []schema.NativeCharge{{ID: "front", Label: "Front", Amount: "5"}}}, false},
 	} {
 		t.Run(tc.capability, func(t *testing.T) {
 			for _, mode := range []string{"budget", "auto"} {
@@ -207,11 +208,11 @@ func TestFrozenCreditsCardAStepTheCapabilityListLeavesAutomatic(t *testing.T) {
 	}
 }
 
-// An Agent step that spends extra credits is the person's to approve in manual
-// mode even on a capability that is otherwise automatic, and automatic mode
-// approves it with the rest. The panel's own grants (a checkbox the person
-// ticked themselves) keep following the capability alone.
-func TestExtraCreditsOfAnAgentStepNeedAHumanInManualModeOnly(t *testing.T) {
+// An Agent step that spends extra credits is the person's to approve in strict
+// mode even on a capability that is otherwise automatic; the budget ("approve",
+// #799) and automatic modes approve it with the rest. The panel's own grants (a
+// checkbox the person ticked themselves) keep following the capability alone.
+func TestExtraCreditsOfAnAgentStepNeedAHumanInStrictModeOnly(t *testing.T) {
 	agent := func() *fakeGrantStore {
 		store := policyFixture("text-to-image")
 		store.grant.Source = AgentPending
@@ -220,8 +221,12 @@ func TestExtraCreditsOfAnAgentStepNeedAHumanInManualModeOnly(t *testing.T) {
 		return store
 	}
 	store := agent()
-	if _, err := policyService(store, &modeReader{mode: "budget"}).ApproveByPolicy(context.Background(), "owner-a", "request-a", "budget"); !errors.Is(err, ErrHumanRequired) {
-		t.Fatalf("manual agent step with extra credits: %v", err)
+	if got, err := policyService(store, &modeReader{mode: "budget"}).ApproveByPolicy(context.Background(), "owner-a", "request-a", "budget"); err != nil || got.Status != Approved || store.approved != 1 {
+		t.Fatalf("budget agent step with extra credits: %+v err=%v", got, err)
+	}
+	store = agent()
+	if _, err := policyService(store, &modeReader{mode: "manual"}).ApproveByPolicy(context.Background(), "owner-a", "request-a", "manual"); !errors.Is(err, ErrHumanRequired) {
+		t.Fatalf("strict agent step with extra credits: %v", err)
 	}
 	if store.approved != 0 || store.grant.Status != Pending {
 		t.Fatalf("grant changed: %+v", store.grant)

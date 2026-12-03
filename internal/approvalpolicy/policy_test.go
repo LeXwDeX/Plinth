@@ -73,6 +73,13 @@ func TestRequiresHumanForExtraCredits(t *testing.T) {
 	if RequiresHumanForExtraCredits(policy, ModeAuto, 30) {
 		t.Error("auto mode asked a person to approve extra credits")
 	}
+	// #799: the budget mode never asks for extra credits; only strict does.
+	if !policy.Allows(ModeBudget) {
+		t.Fatal("test policy does not offer the budget mode")
+	}
+	if RequiresHumanForExtraCredits(policy, ModeBudget, 30) {
+		t.Error("budget mode asked a person to approve extra credits")
+	}
 	policy.Modes = []string{ModeManual}
 	if !RequiresHumanForExtraCredits(policy, ModeAuto, 5) {
 		t.Error("auto accepted although the Schema does not offer it")

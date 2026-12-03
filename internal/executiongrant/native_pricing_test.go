@@ -12,7 +12,7 @@ func TestNativeSmallestExtraNeverBecomesFreePolicy(t *testing.T) {
 	for _, tc := range []struct {
 		source, mode string
 		human        bool
-	}{{AgentPending, "budget", true}, {AgentPending, "auto", false}, {HumanBrowser, "budget", false}} {
+	}{{AgentPending, "manual", true}, {AgentPending, "budget", false}, {AgentPending, "auto", false}, {HumanBrowser, "budget", false}} {
 		t.Run(tc.source+tc.mode, func(t *testing.T) {
 			store := policyFixture("text-to-image")
 			store.grant.Source = tc.source

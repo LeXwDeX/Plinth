@@ -25,8 +25,8 @@ func shippedPolicy(t *testing.T, product *catalog.Catalog) approvalpolicy.Policy
 	for _, capability := range application.Capabilities {
 		known = append(known, string(capability.ID))
 	}
-	if declared.ManualCreditsThreshold <= 0 {
-		t.Fatalf("shipped manual_credits_threshold = %d", declared.ManualCreditsThreshold)
+	if declared.ManualCreditsThreshold != 0 {
+		t.Fatalf("shipped manual_credits_threshold = %d, want 0 (#799: no credit threshold)", declared.ManualCreditsThreshold)
 	}
 	return approvalpolicy.New(declared.DefaultMode, declared.Modes, manual, known).
 		WithCreditsThreshold(declared.ManualCreditsThreshold).
@@ -45,6 +45,11 @@ func shippedPolicy(t *testing.T, product *catalog.Catalog) approvalpolicy.Policy
 // this way). The same frozen step started by the Agent still waits on a card
 // for its extra spend, and smartsegment-image stays carded by its listed
 // image-to-3d capability.
+//
+// #799 supersedes the Agent half of this: the shipped threshold is 0 and the
+// extra-spend rule applies to the strict mode only, so in the approve mode the
+// Agent's step of the same frozen input is approved too, and so is a step with a
+// legacy estimate of any size. Only the listed modeling capabilities card.
 func TestBudgetBrowserTripoGeometryStepIsApprovedByPolicy(t *testing.T) {
 	product, err := catalog.LoadDefault()
 	if err != nil {
@@ -103,13 +108,13 @@ func TestBudgetBrowserTripoGeometryStepIsApprovedByPolicy(t *testing.T) {
 			if err != nil || got.Status != Approved || got.DecidedBy != PolicyActorPrefix+approvalpolicy.ModeBudget {
 				t.Fatalf("browser step at %s %s: %+v %v, want approved by policy", quote.TotalAmount, quote.Unit, got, err)
 			}
-			// The Agent's own step of the same frozen input asks for its extra spend.
-			if _, store, err := decide(AgentPending, 0); !errors.Is(err, ErrHumanRequired) || store.approved != 0 {
-				t.Fatalf("agent step was approved without a card: %v", err)
+			// #799: the Agent's own step of the same frozen input is approved too.
+			if got, _, err := decide(AgentPending, 0); err != nil || got.Status != Approved {
+				t.Fatalf("agent step of a processing capability was carded in the approve mode: %+v %v", got, err)
 			}
-			// What it was before #626: the legacy estimate reached the threshold.
-			if _, store, err := decide(HumanBrowser, 80); !errors.Is(err, ErrHumanRequired) || store.approved != 0 {
-				t.Fatalf("a legacy-priced browser step above the threshold was approved: %v", err)
+			// #799: no credit threshold, so even a large legacy estimate does not card.
+			if got, _, err := decide(HumanBrowser, 80); err != nil || got.Status != Approved {
+				t.Fatalf("a legacy-priced processing step was carded by credits: %+v %v", got, err)
 			}
 		})
 	}
