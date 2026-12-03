@@ -168,6 +168,11 @@ func TestOfferingsDeliverThePictureAtTheRequestedSize(t *testing.T) {
 		{"jimeng group", jimeng, "jimeng/seedream-4-5/text-to-image", `{"prompt":"a cube","size":"2560x1440","sequential_image_generation":"auto","max_images":2}`, nil, 2, "jpeg", 5504, 3040},
 		{"jimeng edit", jimeng, "jimeng/seedream-4-5/image-to-image", `{"prompt":"edit","reference_assets":["ref","ref"],"size":"4704x3520"}`,
 			map[string][]generation.InputAsset{"reference_assets": references("ref", 2)}, 1, "jpeg", 4704, 3520},
+		// #819: Seedream 5.5 answers PNG (output_format is fixed to png) at its own sizes.
+		{"seedream 5.5 default", jimeng, "jimeng/seedream-5-5/text-to-image", `{"prompt":"a cube"}`, nil, 1, "png", 2880, 2880},
+		{"seedream 5.5 wide", jimeng, "jimeng/seedream-5-5/text-to-image", `{"prompt":"a cube","size":"3840x2160"}`, nil, 1, "png", 3840, 2160},
+		{"seedream 5.5 edit", jimeng, "jimeng/seedream-5-5/image-to-image", `{"prompt":"edit","reference_assets":["ref","ref"],"size":"2448x3264"}`,
+			map[string][]generation.InputAsset{"reference_assets": references("ref", 2)}, 1, "png", 2448, 3264},
 	} {
 		t.Run(tc.name, func(t *testing.T) {
 			observation, err := stack.startOffering(t, tc.c, tc.offering, tc.input, store, tc.inputs)
@@ -241,6 +246,32 @@ func TestOpenAIOfferingsDeliverTransparencyAndMaskedEdits(t *testing.T) {
 	}
 }
 
+// #819: Seedream 5.5's background=transparent reaches the fake through the
+// shipped Offering and comes back as an alpha PNG; the default stays opaque.
+func TestSeedream55OfferingDeliversTransparency(t *testing.T) {
+	stack := newFakeStack(t)
+	jimeng := imageConnections[2]
+	for _, tc := range []struct {
+		input string
+		alpha uint32
+	}{
+		{`{"prompt":"a cube","size":"2880x2880","background":"transparent"}`, 0},
+		{`{"prompt":"a cube","size":"2880x2880"}`, 0xffff},
+	} {
+		observation, err := stack.startOffering(t, jimeng, "jimeng/seedream-5-5/text-to-image", tc.input, officialAssetStore{}, nil)
+		if err != nil {
+			t.Fatalf("%s: %v", tc.input, err)
+		}
+		_, format, decoded := pictureOf(t, observation.Artifacts[0])
+		if format != "png" || observation.Artifacts[0].MediaType != "image/png" {
+			t.Fatalf("%s: picture is %s (%s), want png", tc.input, format, observation.Artifacts[0].MediaType)
+		}
+		if _, _, _, alpha := decoded.At(2, 2).RGBA(); alpha != tc.alpha {
+			t.Fatalf("%s: corner alpha %d, want %d", tc.input, alpha, tc.alpha)
+		}
+	}
+}
+
 // I18: a reference list at the Offering's limit is accepted by the fake, one
 // over it is refused, and the limit the Offering declares is the official one.
 func TestFakeReferenceLimitsMatchTheOfferings(t *testing.T) {
@@ -258,6 +289,7 @@ func TestFakeReferenceLimitsMatchTheOfferings(t *testing.T) {
 		{imageConnections[0], "openai/gpt-image-2/image-to-image", 16},
 		{imageConnections[1], "gemini/gemini-3-pro-image/image-to-image", 14},
 		{imageConnections[2], "jimeng/seedream-4-5/image-to-image", 14},
+		{imageConnections[2], "jimeng/seedream-5-5/image-to-image", 10},
 	} {
 		t.Run(string(tc.offering), func(t *testing.T) {
 			offering := officialOffering(t, product, tc.offering)
@@ -327,6 +359,10 @@ func TestFakeSizeRulesAgreeWithTheCatalog(t *testing.T) {
 		{2560, 1440}, {2559, 1440}, {1920, 1920}, {1919, 1920}, {4096, 4096}, {4097, 4096}, {16384, 1024}, {16400, 1024},
 		{8192, 512}, {8208, 512}, {512, 8192}, {512, 8208}, {3750, 1250}, {1000, 1000}, {9000, 500}, {1, 1}, {2048, 2048}, {1024, 3600},
 	}
+	seedream55Bounds := [][2]int{
+		{2880, 2880}, {2881, 2880}, {3840, 2160}, {3841, 2160}, {1280, 720}, {1279, 720}, {960, 960}, {959, 960},
+		{3840, 240}, {3856, 240}, {240, 3840}, {1, 1}, {4096, 4096},
+	}
 	for _, tc := range []struct {
 		c        imageConnection
 		offering generation.OfferingID
@@ -339,8 +375,12 @@ func TestFakeSizeRulesAgreeWithTheCatalog(t *testing.T) {
 		{imageConnections[2], "jimeng/seedream-4-5/text-to-image", seedreamBounds, func(size string) map[string]any {
 			return map[string]any{"model": jimengapiv3.Model, "prompt": "x", "size": size, "response_format": "b64_json"}
 		}},
+		// #819: Seedream 5.5 has its own bounds (921600 to 8294400 pixels).
+		{imageConnections[2], "jimeng/seedream-5-5/text-to-image", seedream55Bounds, func(size string) map[string]any {
+			return map[string]any{"model": "doubao-seedream-5-5-261028", "prompt": "x", "size": size, "response_format": "b64_json"}
+		}},
 	} {
-		t.Run(tc.c.name, func(t *testing.T) {
+		t.Run(string(tc.offering), func(t *testing.T) {
 			var constraint *generation.ImageSizeConstraint
 			for _, parameter := range officialOffering(t, product, tc.offering).Parameters {
 				if parameter.Name == "size" {
@@ -399,6 +439,7 @@ func TestFakeAcceptsEveryOfferingSizeOption(t *testing.T) {
 		{imageConnections[1], "gemini/gemini-3-pro-image/text-to-image", "aspect_ratio", func(v string) string { return fmt.Sprintf(`{"prompt":"x","aspect_ratio":%q,"image_size":"1K"}`, v) }},
 		{imageConnections[1], "gemini/gemini-3-pro-image/text-to-image", "image_size", func(v string) string { return fmt.Sprintf(`{"prompt":"x","image_size":%q}`, v) }},
 		{imageConnections[2], "jimeng/seedream-4-5/text-to-image", "size", func(v string) string { return fmt.Sprintf(`{"prompt":"x","size":%q}`, v) }},
+		{imageConnections[2], "jimeng/seedream-5-5/text-to-image", "size", func(v string) string { return fmt.Sprintf(`{"prompt":"x","size":%q}`, v) }},
 	} {
 		offering := officialOffering(t, product, tc.offering)
 		for _, parameter := range offering.Parameters {

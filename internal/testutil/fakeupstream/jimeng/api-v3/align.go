@@ -8,7 +8,9 @@ import (
 // defaults to, plus the api/v3 route version.
 const OfficialBase = "https://ark.cn-beijing.volces.com/api/v3"
 
-// Model is the image model the Catalog's Jimeng Offerings send.
+// Model is the image model the Catalog's Seedream 4.5 Offerings send (the
+// wire samples and alignment probes use it); the Seedream 5.5 Offerings (#819)
+// send doubao-seedream-5-5-261028, which has no wire sample yet.
 const Model = "doubao-seedream-4-5-251128"
 
 func body(prompt, format string, extra map[string]any) map[string]any {

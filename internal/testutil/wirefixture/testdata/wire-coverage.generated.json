@@ -1,7 +1,7 @@
 {
   "version": 2,
   "catalog": "internal/catalog/default_catalog.json",
-  "catalog_sha256": "96695fbcf13e008f7a4c02922a8ca16fdb86946199750f9ef54f9a88bf468cfd",
+  "catalog_sha256": "cac21a08712ecb06c9080491f9002cbaea554fe35f1235d43c844ba4c2ae729c",
   "samples": [
     "internal/app/testdata/agent-flow/agent-flow.candidate.json",
     "internal/providers/hyper3d/testdata/rodin-image-to-3d.candidate.json",
@@ -89,11 +89,12 @@
     "offerings": {
       "disabled": 26,
       "disabled-zero-egress": 26,
-      "enabled": 58,
+      "enabled": 60,
       "local-no-wire": 6,
+      "missing": 2,
       "partial": 14,
       "real": 38,
-      "total": 84
+      "total": 86
     },
     "units": {
       "derived": 38,
@@ -725,6 +726,11 @@
           "id": "jimeng/seedream-4-5/image-to-image",
           "model_id": "doubao-seedream-4-5-251128",
           "enabled": true
+        },
+        {
+          "id": "jimeng/seedream-5-5/image-to-image",
+          "model_id": "doubao-seedream-5-5-261028",
+          "enabled": true
         }
       ]
     },
@@ -746,6 +752,11 @@
         {
           "id": "jimeng/seedream-4-5/text-to-image",
           "model_id": "doubao-seedream-4-5-251128",
+          "enabled": true
+        },
+        {
+          "id": "jimeng/seedream-5-5/text-to-image",
+          "model_id": "doubao-seedream-5-5-261028",
           "enabled": true
         }
       ]
@@ -4590,6 +4601,26 @@
       "adapter_key": "jimeng-images.v1",
       "enabled": true,
       "evidence": "real",
+      "units": [
+        "jimeng-images.v1|text-to-image|POST /api/v3/images/generations"
+      ]
+    },
+    {
+      "id": "jimeng/seedream-5-5/image-to-image",
+      "model_id": "doubao-seedream-5-5-261028",
+      "adapter_key": "jimeng-images.v1",
+      "enabled": true,
+      "evidence": "missing",
+      "units": [
+        "jimeng-images.v1|image-to-image|POST /api/v3/images/generations"
+      ]
+    },
+    {
+      "id": "jimeng/seedream-5-5/text-to-image",
+      "model_id": "doubao-seedream-5-5-261028",
+      "adapter_key": "jimeng-images.v1",
+      "enabled": true,
+      "evidence": "missing",
       "units": [
         "jimeng-images.v1|text-to-image|POST /api/v3/images/generations"
       ]

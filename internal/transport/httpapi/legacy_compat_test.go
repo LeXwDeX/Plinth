@@ -131,7 +131,7 @@ func TestLegacyProviderDiscoveryIsProjectedFromUnifiedSchema(t *testing.T) {
 		t.Fatal(err)
 	}
 	if discovered.DefaultModel != "nano-banana-pro" ||
-		len(discovered.Providers) != 5 {
+		len(discovered.Providers) != 6 { // #819 adds Seedream 5.5 to the five image-to-image providers
 		t.Fatalf("discovered = %#v", discovered)
 	}
 	first := discovered.Providers[0]
@@ -207,6 +207,7 @@ func TestLegacyProviderDiscoveryPreservesDefaultProjectionAndOptInExtensions(
 		{"nano-banana-2", "meshy"},
 		{"gpt-image-2.6-sunburst", "openai"},
 		{"doubao-seedream-4-5-251128", "jimeng"},
+		{"doubao-seedream-5-5-261028", "jimeng"},
 		{"gemini-3-pro-image", "gemini"},
 		{"meshy-7.1", "meshy-3d"},
 		{"meshy-t2.5", "meshy-3d"},

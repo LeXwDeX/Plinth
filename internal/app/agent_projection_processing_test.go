@@ -235,7 +235,9 @@ func TestAgentProjectionCompactsLargeOptionLists(t *testing.T) {
 	// The 2026-12-02 #626 batch prices eleven Meshy fixed-price and six Tripo geometry
 	// Offerings natively (a default and an upper native quote on each, 133,420 bytes
 	// on 2026-12-02, 2,348 over the old budget), so the budget moves to 132 KiB.
-	if len(raw) > 132*1024 {
+	// #819 adds the two Seedream 5.5 Offerings (136,871 bytes on 2026-12-03,
+	// 1,703 over that budget), so the budget moves to 136 KiB.
+	if len(raw) > 136*1024 {
 		t.Fatalf("agent list_offerings projection = %d bytes", len(raw))
 	}
 }
@@ -366,8 +368,9 @@ func TestAgentOfferingProjectionStatesReferenceImageCapacity(t *testing.T) {
 	// projection; the game-asset batch (#277, #278, #279) moved it to 120 KiB,
 	// and the Agent's 2D image count (#586) to 124 KiB; the native prices of #626 and the
 	// per-Offering alpha declaration of #775 to 128 KiB, and the 2026-12-02 #626 batch of
-	// native prices to 132 KiB (see the other budget above).
-	if len(raw) > 132*1024 {
+	// native prices to 132 KiB, and the two Seedream 5.5 Offerings of #819 to
+	// 136 KiB (see the other budget above).
+	if len(raw) > 136*1024 {
 		t.Fatalf("agent list_offerings projection = %d bytes", len(raw))
 	}
 }
