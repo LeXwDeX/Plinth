@@ -200,7 +200,8 @@ func TestSeedream55UsageAndSafetyIdentifier(t *testing.T) {
 func TestSeedream55ReferenceDataURIFormats(t *testing.T) {
 	f := newFixture(t, fakeupstream.Config{})
 	pixel := "iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mNkYPhfDwAChwGA60e6kgAAAABJRU5ErkJggg=="
-	for _, refused := range []string{"data:image/PNG;base64," + pixel, "data:image/svg+xml;base64," + pixel, "data:image/jpg;base64," + pixel} {
+	for _, refused := range []string{"data:image/PNG;base64," + pixel, "data:image/svg+xml;base64," + pixel, "data:image/jpg;base64," + pixel,
+		"data:image/png," + pixel, "data:image/png;base64,%%%not-base64"} {
 		status, body := post55(f, request55(map[string]any{"image": []string{refused}}))
 		if status != http.StatusBadRequest || testkit.Field(t, body, "error", "code") != "InvalidImageURL.InvalidFormat" ||
 			testkit.Field(t, body, "error", "message") != "Invalid base64 image url" {

@@ -58,7 +58,7 @@ const (
 var endpoints = []fakeupstream.Endpoint{
 	{Method: "POST", Path: "/images/generations", Evidence: fakeupstream.EvidenceReal, Sample: "POST /api/v3/images/generations",
 		DocURL: docsRoot, CheckedAt: docsChecked,
-		Note: "response_format b64_json answers an inline picture, url a signed TOS URL (both real samples); 401 AuthenticationError and 400 MissingParameter are real samples. The picture is a JPEG drawn at the requested size (an explicit WxH, the model's resolution words as squares, 2048x2048 when omitted) and data[].size reports it; the committed samples only ask for 2048x2048, so other sizes are constructed. The documented parameter contract is enforced with constructed 400 InvalidParameter answers that reuse the real envelope (param names the field; the real wording is not recorded, the free probe with size 1024x1024 is planned): size per model (Seedream 4.0 as documented: WxH with 921600 to 16777216 total pixels, or 1K, 2K or 4K; every other model keeps the 4.5 rules, which the current page no longer covers and only a secondary source gives: 3686400 to 16777216 total pixels, or 2K or 4K; both with a ratio of at most 16), response_format (url or b64_json), sequential_image_generation (auto or disabled), max_images (1 to 15, never clamped, only checked for group generation), at most 14 reference images (4.0 and 4.5), reference plus generated pictures at most 15 (the default max_images shrinks to the room left), and every readable reference picture (data URI) at least 15 pixels on each side, ratio at most 16, at most 6000x6000 pixels and 30 MB. The sequential generation fields (sequential_image_generation, sequential_image_generation_options.max_images, usage.generated_images) and the per-picture data[].error follow " + docsRoot + " (checked " + docsChecked + "); a content-policy refusal, the 403/404/408/429/5xx answers and the documented-code channel (" + UpstreamCodeHeader + ", now including the reason-suffixed content-safety, risk-detection, model-access (InvalidEndpointOrModel.ModelIDAccessDisabled), OperationDenied.ServiceOverdue and RequestBurstTooFast codes; 429 codes carry a constructed Retry-After the documents do not confirm) are constructed from " + errorDocsRoot + " (checked " + docsChecked + ") and reuse the real error envelope. " + GeneratedImagesHeader + " makes a group answer carry fewer pictures than max_images (constructed). Seedream 5.5 (doubao-seedream-5-5-*, #819) follows " + docs55Root + " and " + docs55API + " (checked " + docs55Checked + "): the words 1K, 1.5K and 2K (squares), WxH of 921600 to 8294400 total pixels with a ratio of at most 16, at most 10 reference pictures, no group generation (sequential_image_generation auto answers 400 InvalidParameter; whether the real service refuses or ignores it is not recorded), output_format png (default) or jpeg and background auto, transparent or opaque (transparent with jpeg is refused; a transparent background draws an RGBA PNG), with data[].output_format and data[].background echoed, usage with input_images, generated_images, output_tokens (sum of width x height / 256, rounded down) and an equal total_tokens, safety_identifier echoed, base64 references limited to the lowercase jpeg, png, webp, bmp, tiff, gif, heic and heif (InvalidImageURL.InvalidFormat otherwise, constructed); stream, layer_decomposition, optimize_prompt_options and watermark are not simulated; the refusal wording is constructed"},
+		Note: "response_format b64_json answers an inline picture, url a signed TOS URL (both real samples); 401 AuthenticationError and 400 MissingParameter are real samples. The picture is a JPEG drawn at the requested size (an explicit WxH, the model's resolution words as squares, 2048x2048 when omitted) and data[].size reports it; the committed samples only ask for 2048x2048, so other sizes are constructed. The documented parameter contract is enforced with constructed 400 InvalidParameter answers that reuse the real envelope (param names the field; the real wording is not recorded, the free probe with size 1024x1024 is planned): size per model (Seedream 4.0 as documented: WxH with 921600 to 16777216 total pixels, or 1K, 2K or 4K; every other model keeps the 4.5 rules, which the current page no longer covers and only a secondary source gives: 3686400 to 16777216 total pixels, or 2K or 4K; both with a ratio of at most 16), response_format (url or b64_json), sequential_image_generation (auto or disabled), max_images (1 to 15, never clamped, only checked for group generation), at most 14 reference images (4.0 and 4.5), reference plus generated pictures at most 15 (the default max_images shrinks to the room left), and every readable reference picture (data URI) at least 15 pixels on each side, ratio at most 16, at most 6000x6000 pixels and 30 MB. The sequential generation fields (sequential_image_generation, sequential_image_generation_options.max_images, usage.generated_images) and the per-picture data[].error follow " + docsRoot + " (checked " + docsChecked + "); a content-policy refusal, the 403/404/408/429/5xx answers and the documented-code channel (" + UpstreamCodeHeader + ", now including the reason-suffixed content-safety, risk-detection, model-access (InvalidEndpointOrModel.ModelIDAccessDisabled), OperationDenied.ServiceOverdue and RequestBurstTooFast codes; 429 codes carry a constructed Retry-After the documents do not confirm) are constructed from " + errorDocsRoot + " (checked " + docsChecked + ") and reuse the real error envelope; on that channel InputTextSensitiveContentDetected, OutputImageSensitiveContentDetected and ModelAccountIpmRateLimitExceeded answer the table's English message (read 2026-12-03), the other codes a constructed generic message. " + GeneratedImagesHeader + " makes a group answer carry fewer pictures than max_images (constructed). Seedream 5.5 (doubao-seedream-5-5-*, #819) follows " + docs55Root + " and " + docs55API + " (checked " + docs55Checked + "): the words 1K, 1.5K and 2K (squares), WxH of 921600 to 8294400 total pixels with a ratio of at most 16, at most 10 reference pictures, no group generation (sequential_image_generation auto answers 400 InvalidParameter; whether the real service refuses or ignores it is not recorded), output_format png (default) or jpeg and background auto, transparent or opaque (transparent with jpeg is refused; a transparent background draws an RGBA PNG), with data[].output_format and data[].background echoed, usage with input_images, generated_images, output_tokens (sum of width x height / 256, rounded down) and an equal total_tokens, safety_identifier echoed, base64 references limited to the lowercase jpeg, png, webp, bmp, tiff, gif, heic and heif (InvalidImageURL.InvalidFormat otherwise, and for a data URI without ;base64, or with undecodable data; constructed); stream, layer_decomposition, optimize_prompt_options and watermark are not simulated; the refusal wording is constructed"},
 	{Method: "GET", Path: "/files/{name}", Evidence: fakeupstream.EvidenceConstructed, DocURL: docsRoot, CheckedAt: captured,
 		Note: "the signed picture host is not part of the API; this route serves the fixed JPEG a response_format=url answer names. An expired URL answers the 403 JSON body the official TOS host returned for a URL past its X-Tos-Expires (observed 2026-10-29 by moving X-Tos-Date into the past)"},
 }
@@ -142,8 +142,9 @@ var documentedCodes = map[string]struct {
 }
 
 // officialMessages are the English messages the official error table
-// (errorDocsRoot, read 2026-12-03) gives these codes, word for word where the
-// table has no request-ID placeholder; the other codes keep a generic message
+// (errorDocsRoot, read 2026-12-03) gives these codes, word for word except that
+// the request-ID placeholder the table appends to InputTextSensitiveContentDetected
+// is left out; the other codes keep a generic message
 // because the real wording is not recorded. The IPM code is the one a Seedream
 // 5.5 caller meets at 50 images per minute (docs55API: the account-and-model
 // limit in images per minute).
@@ -441,23 +442,25 @@ func checkReferenceImage(index int, value string, strictFormats bool) *refusal {
 	case !strings.HasPrefix(value, "data:image/"):
 		return &refusal{param: "image", detail: label + " must be an http(s) URL or a data:image/<format>;base64,<data> URI"}
 	}
-	if strictFormats {
-		// Seedream 5.5 documents the data URI as data:image/<format>;base64,...
-		// with a lowercase format among jpeg, png, webp, bmp, tiff, gif, heic
-		// and heif. The table gives InvalidImageURL.InvalidFormat to a base64
-		// image that is malformed or in an unsupported format; the refusal for
-		// an uppercase or unlisted format is constructed from it.
-		header, _, _ := strings.Cut(strings.TrimPrefix(value, "data:image/"), ";base64,")
-		if !slices.Contains(referenceFormats55, header) {
-			return &refusal{code: "InvalidImageURL.InvalidFormat", message: "Invalid base64 image url"}
-		}
+	// Seedream 5.5 documents the data URI as data:image/<format>;base64,...
+	// with a lowercase format among jpeg, png, webp, bmp, tiff, gif, heic and
+	// heif. The table gives InvalidImageURL.InvalidFormat to a base64 image that
+	// is malformed or in an unsupported format; the refusal for an uppercase or
+	// unlisted format, a missing ;base64, marker or undecodable data is
+	// constructed from it.
+	invalidFormat := &refusal{code: "InvalidImageURL.InvalidFormat", message: "Invalid base64 image url"}
+	header, encoded, found := strings.Cut(strings.TrimPrefix(value, "data:image/"), ";base64,")
+	if strictFormats && (!found || !slices.Contains(referenceFormats55, header)) {
+		return invalidFormat
 	}
-	_, encoded, found := strings.Cut(value, ";base64,")
 	if !found {
 		return &refusal{param: "image", detail: label + " must be a base64 data URI"}
 	}
 	data, err := base64.StdEncoding.DecodeString(encoded)
 	if err != nil {
+		if strictFormats {
+			return invalidFormat
+		}
 		return &refusal{param: "image", detail: label + " is not valid base64"}
 	}
 	if len(data) > maxReferenceSize {

@@ -1667,7 +1667,7 @@
 #### `jimeng-api-v3/seedream-5-5` · request-validation · constructed
 
 - 端点：`POST /images/generations`
-- 行为：Seedream 5.5（doubao-seedream-5-5-*，#819）按官方当前页：size 档位词 1K、1.5K、2K（正方形，无 4K），WxH 总像素 921600–8294400（2880x2880，16:9 为 3840x2160）、比例至多 16；参考图至多 10 张（无“参考图加生成图合计 15”）；不支持组图（sequential_image_generation=auto 答 400 InvalidParameter，真实服务是拒绝还是忽略未记录）；output_format 为 png（默认）或 jpeg、background 为 auto、transparent 或 opaque，transparent 配 jpeg 答 400；默认答 PNG，transparent 画 RGBA PNG，data[].output_format 与 data[].background 回显（background 回显实际取值 opaque 或 transparent）。响应 usage 按页面给 input_images、generated_images、output_tokens（宽x高之和除以 256 取整）与相同的 total_tokens，请求带 safety_identifier 时原样回显（#819 严格审计）；base64 参考图须是小写的 jpeg、png、webp、bmp、tiff、gif、heic、heif，否则答 400 InvalidImageURL.InvalidFormat / “Invalid base64 image url”（错误码表对格式不支持的描述，是否用于大写与未列格式为构造）；错误码 ModelAccountIpmRateLimitExceeded（429）答表中的英文原文。fake 不模拟：stream（页面写 5.5 不支持，真实行为未写）、layer_decomposition 与 optimize_prompt_options 校验、watermark 对画面的影响、以 ep- 接入点为 model（按 4.5 规则处理）、IPM 50 的计数。其他模型的规则不变。
+- 行为：Seedream 5.5（doubao-seedream-5-5-*，#819）按官方当前页：size 档位词 1K、1.5K、2K（正方形，无 4K），WxH 总像素 921600–8294400（2880x2880，16:9 为 3840x2160）、比例至多 16；参考图至多 10 张（无“参考图加生成图合计 15”）；不支持组图（sequential_image_generation=auto 答 400 InvalidParameter，真实服务是拒绝还是忽略未记录）；output_format 为 png（默认）或 jpeg、background 为 auto、transparent 或 opaque，transparent 配 jpeg 答 400；默认答 PNG，transparent 画 RGBA PNG，data[].output_format 与 data[].background 回显（background 回显实际取值 opaque 或 transparent）。响应 usage 按页面给 input_images、generated_images、output_tokens（宽x高之和除以 256 取整）与相同的 total_tokens，请求带 safety_identifier 时原样回显（#819 严格审计）；base64 参考图须是小写的 jpeg、png、webp、bmp、tiff、gif、heic、heif，否则答 400 InvalidImageURL.InvalidFormat / “Invalid base64 image url”（缺 ;base64, 或 base64 解码失败同样答此码）（错误码表对格式不支持的描述，是否用于大写与未列格式为构造）；错误码 ModelAccountIpmRateLimitExceeded（429）答表中的英文原文。fake 不模拟：stream（页面写 5.5 不支持，真实行为未写）、layer_decomposition 与 optimize_prompt_options 校验、watermark 对画面的影响、以 ep- 接入点为 model（按 4.5 规则处理）、IPM 50 的计数。其他模型的规则不变。
 - 依据：https://docs.volcengine.com/docs/ark/seedream-5-5?lang=zh（Doubao Seedream 5.5 教程（页面标注更新于 2026.12.03））
 - 依据：https://docs.volcengine.com/docs/ark/image-generation-api?lang=zh（图片生成 API：size、image、output_format、background、sequential_image_generation、响应字段）
 - 依据：https://docs.volcengine.com/docs/82379/1299023（错误码：InvalidImageURL.InvalidFormat 与 ModelAccountIpmRateLimitExceeded 的说明与英文原文（2026-12-03 读取））
@@ -1681,7 +1681,7 @@
 - 行为：内容安全、风险检测、ContentSecurityDetectionError、模型访问码（官方全名 InvalidEndpointOrModel.ModelIDAccessDisabled，#579 前误为无前缀）、OperationDenied.ServiceOverdue（403 欠费）与 RequestBurstTooFast；欠费与限流。429 类带 Retry-After，文档无法确认；usage.generated_images 的取值文档无法确认。经错误码通道（X-Fake-Upstream-Code）时，InputTextSensitiveContentDetected、OutputImageSensitiveContentDetected 与 ModelAccountIpmRateLimitExceeded 答错误码表的英文原文（2026-12-03 读取；InputText 原文末尾的 Request ID 占位未带），其余码的 message 为构造的通用文案；task-failed 场景仍答构造文案（各模型共用，未改）。
 - 依据：https://docs.volcengine.com/docs/82379/1299023（错误码）
 - 依据：https://docs.volcengine.com/docs/82379/1541523（Seedream 图片生成 API：组图字段）
-- 核对日期：2026-11-25
+- 核对日期：2026-12-03
 - 没有真实样本的原因：官方 API 上没有触发过这种情况，没有已提交的样本
 
 #### `jimeng-api-v3/files-route` · artifact-shape · constructed
