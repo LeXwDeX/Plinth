@@ -60,15 +60,18 @@ func TestHarnessPublicEstimateIncludesMissingFixedNativeFormatsWithoutChangingSe
 	for _, tc := range []struct {
 		operation, id string
 		credits       int
-		// native is the total of the native quote (#626), in Tripo credits; the
-		// legacy estimate is then left out of the view.
-		native string
+		// native is the total of the native quote (#626) in unit; the legacy
+		// estimate is then left out of the view.
+		native, unit string
 	}{
 		// 25 for the rig and 10 for each of the two fixed exports (GLB and FBX, #305).
-		{"rigging", "tripo/processing/rigging", 0, "45"},
-		{"rigging", "tripo/processing/rigging-v3", 0, "45"},
-		{"retexture", "tripo/processing/texture", 0, "80"},
-		{"rigging", "meshy/processing/rigging", 5, ""},
+		{"rigging", "tripo/processing/rigging", 0, "45", "tripo.credit"},
+		{"rigging", "tripo/processing/rigging-v3", 0, "45", "tripo.credit"},
+		{"retexture", "tripo/processing/texture", 0, "80", "tripo.credit"},
+		// Meshy rigging is priced natively at 5 since the 2026-12-02 #626 batch;
+		// Meshy retexture keeps its legacy estimate (8K default, 15).
+		{"rigging", "meshy/processing/rigging", 0, "5", "meshy.credit"},
+		{"retexture", "meshy/processing/retexture", 15, "", ""},
 	} {
 		t.Run(tc.id, func(t *testing.T) {
 			c := defaultCatalog
@@ -95,7 +98,7 @@ func TestHarnessPublicEstimateIncludesMissingFixedNativeFormatsWithoutChangingSe
 				t.Fatal(err)
 			}
 			if tc.native != "" {
-				if view.PriceMode != "native" || view.Credits != nil || view.Native == nil || view.Native.Unit != "tripo.credit" || view.Native.TotalAmount != tc.native {
+				if view.PriceMode != "native" || view.Credits != nil || view.Native == nil || view.Native.Unit != tc.unit || view.Native.TotalAmount != tc.native {
 					t.Fatalf("public native estimate want=%s: %s", tc.native, response.Body.String())
 				}
 			} else if view.Credits == nil || *view.Credits != tc.credits || view.Native != nil {

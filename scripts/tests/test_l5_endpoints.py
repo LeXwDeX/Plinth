@@ -802,7 +802,13 @@ class MeshyChainTest(unittest.TestCase):
         self.assertTrue(by_name["analyze"].free)
 
     def test_the_default_ceiling_covers_the_estimates_with_room_and_not_the_fallback(self):
-        total = sum(self.catalog[step.offering].get("estimated_credits") or 0 for step in meshy.steps()
+        # A step costs its legacy credit estimate or, once the Offering declares native pricing (#626), its native
+        # base amount: such an Offering's estimate is 0, while the run reserves the native quote.
+        def step_cost(offering):
+            native = offering.get("native_pricing") or {}
+            return offering.get("estimated_credits") or int(native.get("base_amount") or 0)
+
+        total = sum(step_cost(self.catalog[step.offering]) for step in meshy.steps()
                     if step.offering != meshy.MULTIVIEW and not step.optional)
         total += 40  # the multi-image frozen quote
         self.assertLessEqual(total, meshy.DEFAULT_CEILING)

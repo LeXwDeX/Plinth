@@ -70,8 +70,24 @@ func TestReconcileAbsentWithSQLiteRetainsGrantIdentityAndSameKeyAdmission(t *tes
 		t.Fatal(err)
 	}
 	input := json.RawMessage(`{"source_task":"source"}`)
+	// Remesh is priced in Meshy credits since #626 (2026-12-02 batch): the step
+	// and its prepared input freeze the native quote, not a legacy estimate.
+	stepCredits := offering.EstimateTotalCredits(json.RawMessage(`{}`))
+	var stepQuote *generation.NativeQuote
+	if offering.NativePricing != nil {
+		if stepQuote, err = offering.DefaultNativeQuote(json.RawMessage(`{}`)); err != nil || stepQuote == nil {
+			t.Fatalf("remesh native quote = %+v %v", stepQuote, err)
+		}
+		stepCredits = 0
+	}
 	prepared := generation.PreparedInput{ID: "frozen-input", OwnerID: "owner", SessionID: "session", OfferingID: offering.ID,
-		OfferingRevision: offering.Revision, Capability: offering.Capability, NormalizedInput: input, InputHash: "original-input-hash", CreatedAt: now}
+		OfferingRevision: offering.Revision, Capability: offering.Capability, NormalizedInput: input, InputHash: "original-input-hash", NativeQuote: stepQuote, CreatedAt: now}
+	if stepQuote != nil {
+		// A native prepared input is trusted only under the hash of its quote too.
+		if prepared.InputHash, err = generation.PreparedInputHash(prepared); err != nil {
+			t.Fatal(err)
+		}
+	}
 	if err := repository.CreatePreparedInput(ctx, prepared); err != nil {
 		t.Fatal(err)
 	}
@@ -87,7 +103,7 @@ func TestReconcileAbsentWithSQLiteRetainsGrantIdentityAndSameKeyAdmission(t *tes
 	plan := processing.Plan{ID: "plan", OwnerID: "owner", SessionID: "session", SourceTaskID: "source", SourceAssetID: "asset",
 		State: processing.Paused, Failure: processing.ReasonSubmitUnreconciled, Version: 1, CreatedAt: now, UpdatedAt: now, RequestHash: "plan-request",
 		Steps: []processing.Step{{State: processing.Paused, Failure: processing.ReasonSubmitUnreconciled, Capability: offering.Capability,
-			OfferingID: offering.ID, Revision: offering.Revision, Input: json.RawMessage(`{}`), EstimatedCredits: offering.EstimateTotalCredits(json.RawMessage(`{}`)),
+			OfferingID: offering.ID, Revision: offering.Revision, Input: json.RawMessage(`{}`), EstimatedCredits: stepCredits, NativeQuote: stepQuote,
 			PreparedInputID: prepared.ID, PreparedInputHash: prepared.InputHash, OperationID: identity.OperationID, PlanStepID: identity.PlanStepID,
 			IdempotencyKey: identity.IdempotencyKey, AuthorizationRef: grant.RequestID}}}
 	if err := repository.CreateProcessingPlan(ctx, plan); err != nil {
@@ -150,7 +166,7 @@ func TestReconcileAbsentWithSQLiteRetainsGrantIdentityAndSameKeyAdmission(t *tes
 	}
 	// The normal kernel admission transaction can consume the retained exact
 	// grant once. This is test fixture setup, not a new Processing Task writer.
-	task := generation.Task{ID: "accepted-after-confirmation", OwnerID: "owner", SessionID: "session", Offering: offering, Capability: offering.Capability,
+	task := generation.Task{ID: "accepted-after-confirmation", OwnerID: "owner", SessionID: "session", Offering: offering, Capability: offering.Capability, NativeQuote: stepQuote,
 		Input: input, IdempotencyKey: step.IdempotencyKey, RequestHash: generation.ExpectedRequestHash(offering.ID, input), State: generation.TaskQueued, Version: 1,
 		CreatedAt: now, UpdatedAt: now, NextActionAt: now, Admission: &generation.ExecutionAdmission{RequestID: step.AuthorizationRef,
 			PreparedInputID: step.PreparedInputID, PreparedInputHash: step.PreparedInputHash, OperationID: step.OperationID, PlanStepID: step.PlanStepID}}

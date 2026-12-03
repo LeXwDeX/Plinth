@@ -4,6 +4,7 @@ import (
 	"encoding/json"
 	"reflect"
 	"slices"
+	"strconv"
 	"testing"
 
 	"github.com/LeXwDeX/Plinth/internal/generation"
@@ -30,8 +31,9 @@ func TestTripoSmartSegmentOfferingsAreDistinctAndEnabled(t *testing.T) {
 	} {
 		t.Run(test.segType, func(t *testing.T) {
 			o, ok := c.Get(generation.OfferingID(test.id))
-			// 185.5 declared the exports; #292 binds their texture size to the purpose.
-			if !ok || !o.Enabled || o.Default || string(o.Capability) != test.capability || o.EstimatedCredits != test.credits || o.Revision != "2026-11-12.292.1" {
+			// 185.5 declared the exports; #292 binds their texture size to the purpose;
+			// #626 (2026-12-02 batch) prices them natively in Tripo credits.
+			if !ok || !o.Enabled || o.Default || string(o.Capability) != test.capability || o.EstimatedCredits != 0 || o.Revision != "2026-12-02.626.1" {
 				t.Fatalf("incorrect Smart Segmentation Offering %s: %+v", test.id, o)
 			}
 			var options struct {
@@ -71,8 +73,21 @@ func TestTripoSmartSegmentOfferingsAreDistinctAndEnabled(t *testing.T) {
 			if !fixedType {
 				t.Fatalf("%s does not freeze seg_type=%s", test.id, test.segType)
 			}
-			if o.Cost == nil || o.Cost.BaseCredits != test.credits || o.Cost.ExtraCredits != 10 || o.Cost.SelectionParameter != "output_formats" || o.Cost.ConsentParameter != "authorize_extra_credits" || o.CostPolicy == nil || o.CostPolicy.MaxAuthorizedExtraCredits != 50 {
-				t.Fatalf("%s cost declaration: %+v %+v", test.id, o.Cost, o.CostPolicy)
+			if p := o.NativePricing; o.Cost != nil || o.CostPolicy != nil || p == nil || p.Unit != "tripo.credit" || p.BaseAmount != strconv.Itoa(test.credits) ||
+				p.Selection == nil || p.Selection.Amount != "10" || p.Selection.Parameter != "output_formats" || p.ConsentParameter != "authorize_extra_credits" || p.MaxAuthorizedExtraAmount != "50" {
+				t.Fatalf("%s price declaration: cost=%+v policy=%+v native=%+v", test.id, o.Cost, o.CostPolicy, o.NativePricing)
+			}
+			nativeTotal := func(normalized json.RawMessage) int {
+				t.Helper()
+				quote, err := o.EvaluateNativeQuote(normalized)
+				if err != nil {
+					t.Fatalf("%s native quote: %v", test.id, err)
+				}
+				total, err := strconv.Atoi(quote.TotalAmount)
+				if err != nil {
+					t.Fatal(err)
+				}
+				return total
 			}
 			input := json.RawMessage(`{"` + test.source + `":"owned","authorize_extra_credits":true}`)
 			if _, _, err := c.Normalize(o.Capability, o.ID, input); err != nil {
@@ -82,7 +97,7 @@ func TestTripoSmartSegmentOfferingsAreDistinctAndEnabled(t *testing.T) {
 			if err != nil {
 				t.Fatal(err)
 			}
-			if got := o.EstimateTotalCredits(normalized); got != test.total {
+			if got := nativeTotal(normalized); got != test.total {
 				t.Fatalf("%s full delivery quote %d, want %d", test.id, got, test.total)
 			}
 			for _, bad := range []string{`{"` + test.source + `":"owned"}`, `{"` + test.source + `":"owned","authorize_extra_credits":false}`} {
@@ -93,7 +108,7 @@ func TestTripoSmartSegmentOfferingsAreDistinctAndEnabled(t *testing.T) {
 			// The export set is fixed: a narrower selection can never freeze a
 			// cheaper partial delivery.
 			partial := json.RawMessage(`{"` + test.source + `":"owned","authorize_extra_credits":true,"output_formats":["FBX"]}`)
-			if normalized, err := normalizeInput(o, partial); err == nil && o.EstimateTotalCredits(normalized) != test.total {
+			if normalized, err := normalizeInput(o, partial); err == nil && nativeTotal(normalized) != test.total {
 				t.Fatalf("%s froze a partial export quote", test.id)
 			}
 			// GLB and five exports are required slots. The PNG mask is a separate

@@ -18,16 +18,16 @@
 
 | Provider / API | real | constructed | gap | 合计 | 最近一次真实调用 |
 |---|---|---|---|---|---|
-| `tripo/v3` | 27 | 28 | 2 | 57 | 2026-11-25 |
+| `tripo/v3` | 27 | 29 | 2 | 58 | 2026-11-25 |
 | `openai/v1` | 5 | 15 | 0 | 20 | 2026-11-25 |
-| `meshy/openapi-v1` | 25 | 27 | 0 | 52 | 2026-11-25 |
+| `meshy/openapi-v1` | 25 | 28 | 0 | 53 | 2026-11-25 |
 | `meshy/openapi-v2` | 7 | 6 | 0 | 13 | 2026-11-24 |
 | `hyper3d/api-v2` | 9 | 13 | 0 | 22 | 2026-11-24 |
 | `openai/images-v1` | 4 | 8 | 1 | 13 | 2026-11-25 |
 | `gemini/images-v1` | 2 | 4 | 3 | 9 | 2026-10-29 |
 | `jimeng/api-v3` | 2 | 5 | 0 | 7 | 2026-10-29 |
 | `matting/api-v1` | 3 | 6 | 0 | 9 | 2026-11-23 |
-| 合计 | 84 | 112 | 6 | 202 | 2026-11-25 |
+| 合计 | 84 | 114 | 6 | 204 | 2026-11-25 |
 
 「最近一次真实调用」取该版本 `real` 条目所引样本中最新的 `captured_at_utc`；未入库的真实观测不计入。
 
@@ -509,6 +509,14 @@
 - 依据：https://developers.tripo3d.ai/en/pricing（Pricing：Texture (8K Ultra) 30、Auto Rig 25、Format Convert (Advanced) 10（texture_format 等非默认值即按进阶计），2026-11-30 复核（#626））
 - 核对日期：2026-11-30
 - 没有真实样本的原因：单项价格在 tripo-v3/pricing-observed 的真实样本里出现过（texture extreme + PBR 30、rig 25、URL 输入的 convert 10），但没有一次完整的贴图或绑骨步骤（基础加全部 PNG 导出）的真实扣费合计；PNG 导出按进阶计来自价格页的触发条件，没有按 texture_format=PNG 单独观测过
+
+#### `tripo-v3/geometry-export-pricing` · pricing · constructed
+
+- 端点：`POST /mesh/decimate`、`POST /mesh/segment`、`POST /mesh/complete`、`POST /mesh/smartsegment`、`POST /models/convert`、`GET /tasks/{task_id}`
+- 行为：Catalog 的 tripo/geometry/decimate-triangle、segment、complete、quick-cap、smartsegment-image、smartsegment-model 自 #626（2026-12-02 批）起按 native_pricing 声明（tripo.credit），去掉旧 cost/cost_policy：基础价分别为 35、40、50、30、85、55；导出的 texture_format 固定为 PNG（非上游默认），每个导出按进阶转换 10，用 output_formats 的 selection 计价（降面 6 个导出、其余 5 个），额外上限 60 / 50，总价 95、90、100、80、135、105，与旧 cost 一致；revision 2026-12-02.626.1。fake 的 credits_consumed 按 billing.go 同口径。
+- 依据：https://developers.tripo3d.ai/en/pricing（Pricing：Retopology v3.0 Triangle 35、Mesh Segmentation 40、Mesh Completion 50、Quick Cap 30、Smart Segmentation 图片 85 / 模型 55、Format Convert (Advanced) 10（页面按美元列价，仓库按 1 credit = $0.01 记），2026-12-02 复核（#626））
+- 核对日期：2026-12-02
+- 没有真实样本的原因：这批没有发起真实调用（3D 只用 fake）。单项价格在 tripo-v3/pricing-observed 的真实样本里出现过（decimate 35、segment 40、quick_cap 30、smartsegment 85 / 55、URL 输入的 convert 10），但没有一次完整几何步骤（基础加全部 PNG 导出）的真实扣费合计；complete 的 50 只来自价格页
 
 #### `tripo-v3/rig-check-pricing` · pricing · constructed
 
@@ -1078,6 +1086,14 @@
 - 依据：https://docs.meshy.ai/en/api/pricing（Pricing：Text to 3D preview 20、refine 2K/4K 10、8K 15，Ultra 几何 +5（只 latest）；Image to 3D latest 无纹理 20、2K/4K 30、8K 35，t2.5 无纹理 5、2K/4K 15、8K 20，2026-11-30 复核（#626））
 - 核对日期：2026-11-30
 - 没有真实样本的原因：真实扣费只覆盖 7.1 的 4K 几何配 2K 贴图（35，pricing-observed）与 t2.5 的 2K 贴图（15，pricing-568）；8K 贴图、无纹理、standard 几何的组合没有真实扣费样本
+
+#### `meshy-openapi-v1/native-quote-626-fixed` · pricing · constructed
+
+- 端点：`POST /text-to-image`、`POST /image-to-image`、`POST /remesh`、`POST /rigging`、`POST /animations`、`POST /uv-unwrap`、`POST /resize`、`POST /print/multi-color`、`POST /text-to-motion`
+- 行为：Catalog 自 #626（2026-12-02 批）起为 11 个 Meshy 固定价 Offering 声明 native_pricing（meshy.credit，只有基础价，无附加项、无同意参数）：nano-banana-pro 文生图与图生图 9、nano-banana-2 文生图与图生图 6、remesh 5、rigging 5、animation 3（每次一个动作）、uv-unwrap 5、resize 1、multi-color-print 10、prime text-to-motion 10；revision 2026-12-02.626.1。提交时冻结的原生报价即这一个基础价；fake 的 consumed_credits 与之同表（core.Credits）。meshy/processing/convert（1）仍是旧 estimated_credits：它是模型交付自动补齐的付费路线，max_credits 只能按旧积分封顶。
+- 依据：https://docs.meshy.ai/en/api/pricing（Pricing：Nano Banana Pro 9、Nano Banana 2 6（文生图与图生图）、Remesh 5、Auto-Rigging 5、Animation 3、UV Unwrap 5、Resize 1、Multi-Color Print 10、Text to Motion 10，2026-12-02 复核（#626））
+- 核对日期：2026-12-02
+- 没有真实样本的原因：这批没有发起真实调用。单项价格在 pricing-observed（nano-banana-pro 9、remesh 5、rigging 5、动画 3、resize 1，real）与 pricing-568-unrecorded（其余，constructed）里出现过，但都早于原生报价冻结；没有一次提交时冻结的 meshy.credit 报价与上游 consumed_credits 对账的真实样本
 
 #### `meshy-openapi-v1/asset-file-names` · artifact-shape · constructed
 

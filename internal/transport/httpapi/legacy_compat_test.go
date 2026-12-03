@@ -101,11 +101,12 @@ func TestLegacyProviderDiscoveryIsProjectedFromUnifiedSchema(t *testing.T) {
 	}
 	var discovered struct {
 		Providers []struct {
-			ID               string   `json:"id"`
-			Name             string   `json:"name"`
-			Features         []string `json:"features"`
-			Recommended      bool     `json:"recommended"`
-			EstimatedCredits int      `json:"estimatedCredits"`
+			ID               string                                           `json:"id"`
+			Name             string                                           `json:"name"`
+			Features         []string                                         `json:"features"`
+			Recommended      bool                                             `json:"recommended"`
+			EstimatedCredits int                                              `json:"estimatedCredits"`
+			NativeQuotes     map[generation.Capability]generation.NativeQuote `json:"nativeQuotes"`
 			ParamSchemas     map[generation.Capability][]struct {
 				Name         string                          `json:"name"`
 				Label        string                          `json:"label"`
@@ -136,7 +137,11 @@ func TestLegacyProviderDiscoveryIsProjectedFromUnifiedSchema(t *testing.T) {
 	first := discovered.Providers[0]
 	if first.ID != "nano-banana-pro" ||
 		first.Name != "Nano Banana Pro (高质量)" ||
-		first.EstimatedCredits != 9 ||
+		// Priced in Meshy credits since #626 (2026-12-02 batch): the native quote
+		// replaces the legacy estimate.
+		first.EstimatedCredits != 0 ||
+		first.NativeQuotes[generation.ImageToImage].Unit != "meshy.credit" ||
+		first.NativeQuotes[generation.ImageToImage].TotalAmount != "9" ||
 		first.Recommended {
 		t.Fatalf("first provider = %#v", first)
 	}
@@ -330,7 +335,10 @@ func TestLegacyProviderDiscoveryPreservesDefaultProjectionAndOptInExtensions(
 		t.Fatal(err)
 	}
 	if len(extended.Providers) == 0 ||
-		extended.Providers[0]["estimatedCredits"] == nil ||
+		// The first provider is priced natively since #626 (2026-12-02 batch), so
+		// its price is the native quote, not a legacy estimate.
+		extended.Providers[0]["nativeQuotes"] == nil ||
+		extended.Providers[0]["estimatedCredits"] != nil ||
 		extended.Providers[0]["inputSchemas"] == nil {
 		t.Fatalf("extended providers = %#v", extended)
 	}
