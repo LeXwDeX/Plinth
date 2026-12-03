@@ -128,7 +128,13 @@ func checkInputLimits(
 		for _, asset := range sent {
 			if p.MaxBytes > 0 && asset.Size > p.MaxBytes {
 				values := schema.InputRefusalValues{Label: label, Size: schema.SizeText(asset.Size, true), Limit: schema.SizeText(p.MaxBytes, false)}
-				return inputLimitRefusal(offering, schema.InputRefusalImageTooLarge, values,
+				// The image text tells the person to shrink a picture; any
+				// other file (a Hyper3D source model) gets the source text.
+				reason := schema.InputRefusalTooLarge
+				if imageParameter(p) {
+					reason = schema.InputRefusalImageTooLarge
+				}
+				return inputLimitRefusal(offering, reason, values,
 					fmt.Sprintf("文件为 %s，超过 %s 上限", values.Size, values.Limit))
 			}
 		}
@@ -140,6 +146,10 @@ func checkInputLimits(
 			config, format, err := imageHeader(ctx, resolver, asset)
 			if err != nil || format == "jpeg" || !overFlattenPixels(config, policy) {
 				continue // flattenAlpha reports what the header cannot tell.
+			}
+			if config.Width <= 0 || config.Height <= 0 {
+				// An empty picture is not over the limit; it cannot be sent.
+				return inputLimitRefusal(offering, schema.InputRefusalInvalid, schema.InputRefusalValues{Label: label}, "图片尺寸无效")
 			}
 			values := schema.InputRefusalValues{Label: label, Width: int64(config.Width), Height: int64(config.Height), MaxPixels: policy.MaxPixels}
 			return inputLimitRefusal(offering, schema.InputRefusalImagePixels, values,
@@ -153,19 +163,31 @@ func checkInputLimits(
 // local bound. Its SafeDetail is what a Task failure shows when a frozen
 // input reaches Start: the Schema text itself, or the fallback diagnostic
 // (naming only the public label) when the Catalog has no text. A parameter
-// without a public label never puts its internal name in either: the refusal
-// becomes the neutral input_parameters_invalid, as Tripo and Hyper3D do.
+// without a public label never puts its internal name in either: a refusal
+// whose text names the label becomes the neutral input_parameters_invalid, as
+// Tripo and Hyper3D do; the source texts name no label and are kept.
 func inputLimitRefusal(offering generation.Offering, reason schema.InputRefusalReason, values schema.InputRefusalValues, fact string) error {
 	diagnostic := "输入" + fact
 	if values.Label != "" {
 		diagnostic = "「" + values.Label + "」的" + fact
-	} else {
+	} else if reason == schema.InputRefusalImageTooLarge || reason == schema.InputRefusalImagePixels {
 		reason, values = schema.InputRefusalParameters, schema.InputRefusalValues{}
 	}
 	if refusal := offering.ExecutionMessages.InputRefusal(reason, values); refusal != nil {
 		diagnostic = refusal.Detail
 	}
 	return generation.ProviderInputRefusal(offering, reason, values, generation.FailureInvalidInput, false, diagnostic)
+}
+
+// imageParameter reports whether the parameter takes pictures: it declares
+// no media type other than image/* (this is the image request wire).
+func imageParameter(p generation.Parameter) bool {
+	for _, mediaType := range p.MediaTypes {
+		if !strings.HasPrefix(strings.ToLower(strings.TrimSpace(mediaType)), "image/") {
+			return false
+		}
+	}
+	return true
 }
 
 func keepAlpha(policy *schema.AlphaFlatten, input map[string]any) bool {

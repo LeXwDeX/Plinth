@@ -185,3 +185,37 @@ func TestInputLimitRefusalWithoutALabelNamesNoParameter(t *testing.T) {
 	_, err = imagewire.Build(context.Background(), request, &fixtureAssets{data: boardPNG(t, false)})
 	requirePixelRefusal(t, err, "参数无效")
 }
+
+// A file that is not a picture (a Hyper3D source model sent through the same
+// multipart encoding) over max_bytes gets the source size text, never the
+// image text telling the person to shrink a picture.
+func TestOversizedNonImageFileGetsTheSourceSizeText(t *testing.T) {
+	offering := pixelLimitedMultipart(64)
+	offering.ExecutionMessages.InputImageTooLarge = "「{label}」{size} > {limit}，请压缩或缩图"
+	offering.ExecutionMessages.InputSourceTooLarge = "来源 {size} > {limit}"
+	for index := range offering.Parameters {
+		if offering.Parameters[index].Name == "reference_assets" {
+			offering.Parameters[index].AlphaFlatten = nil
+			offering.Parameters[index].MediaTypes = []string{"model/gltf-binary"}
+		}
+	}
+	request := pixelRequest(offering, `{"prompt":"p","reference_assets":["a"]}`)
+	request.InputAssets["reference_assets"][0].Size = 3 << 20
+	err := imagewire.CheckInputLimits(context.Background(), request.Offering, request.Input, request.InputAssets, &fixtureAssets{})
+	requirePixelRefusal(t, err, "来源 "+schema.SizeText(3<<20, true)+" > "+schema.SizeText(1<<20, false))
+}
+
+// A picture whose header declares a zero width or height is not "over the
+// pixel limit": it is refused as an unreadable source, never with a 0×0 size.
+func TestZeroSizedPictureIsRefusedAsInvalidNotOverThePixelLimit(t *testing.T) {
+	offering := pixelLimitedMultipart(7)
+	offering.ExecutionMessages.InputSourceInvalid = "来源无效"
+	// GIF89a with a 0×0 logical screen and no colour table.
+	zero := []byte("GIF89a\x00\x00\x00\x00\x00\x00\x00;")
+	if config, _, err := image.DecodeConfig(bytes.NewReader(zero)); err != nil || config.Width != 0 || config.Height != 0 {
+		t.Fatalf("fixture header = %+v, %v; want a readable 0×0 header", config, err)
+	}
+	request := pixelRequest(offering, `{"prompt":"p","reference_assets":["a"]}`)
+	err := imagewire.CheckInputLimits(context.Background(), request.Offering, request.Input, request.InputAssets, &fixtureAssets{data: zero})
+	requirePixelRefusal(t, err, "来源无效")
+}
