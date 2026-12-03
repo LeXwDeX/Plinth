@@ -191,9 +191,11 @@ func TestCanvasPromptLineAsksToLookBeforeUsingAHistoryImage753(t *testing.T) {
 	line := orchestrator.canvasPrompt(context.Background(), TurnOptions{CanvasContext: board})
 	for _, want := range []string{
 		"没有附图或选中",
-		"没用句柄指明素材",
+		"没指明是哪张素材",
 		"先调用 " + schema.CanvasLayers.ToolName + " 看一次",
 		"不要直接用对话里的历史图",
+		"技能做法里写着先查历史图片时也先看画板",
+		"上一轮之后新放的图层优先，其次才是对话里的历史图",
 		"出一张选择卡",
 	} {
 		if !strings.Contains(line, want) {
