@@ -79,6 +79,27 @@ describe('dismissing the multiview question keeps the hook order (#387)', () => 
   });
 });
 
+// #752: the chat column re-derives the target from the offerings projection, so a new views array arrives on every
+// render (and when the 3D pick changes to a model with the same views). The labels the person chose stay; only other view
+// keys reset them to the default order.
+describe('the views the person chose in the multiview panel', () => {
+  it('stay when the target is re-derived with the same view keys and reset when the keys change', () => {
+    const panel = (next: MultiviewOffering) => <MultiviewUploadPanel images={images} target={next} onConfirm={vi.fn()} />;
+    const view = render(panel(target));
+    const pickers = () => view.getAllByTestId('studio-multiview-upload-view') as HTMLSelectElement[];
+    fireEvent.change(pickers()[1], { target: { value: 'back' } });
+    expect(pickers().map((picker) => picker.value)).toEqual(['front', 'back']);
+
+    const sameKeys = { ...target, offering: { model_name: 'Tripo P2' }, views: target.views.map((option) => ({ ...option })) };
+    view.rerender(panel(sameKeys as unknown as MultiviewOffering));
+    expect(pickers().map((picker) => picker.value)).toEqual(['front', 'back']);
+
+    const otherKeys = { ...target, views: [target.views[0], target.views[3], target.views[1]] };
+    view.rerender(panel(otherKeys as unknown as MultiviewOffering));
+    expect(pickers().map((picker) => picker.value)).toEqual(['front', 'right']);
+  });
+});
+
 // #373: the panel makes the model it names even when the session's 3D pick takes no views; it says so in one line.
 describe('the multiview panel note about the picked 3D model', () => {
   it('names the pick that cannot make several views and the model this one uses', () => {
