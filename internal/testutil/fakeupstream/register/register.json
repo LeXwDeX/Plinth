@@ -5000,6 +5000,10 @@
           "section": "图片生成 API：size、image、output_format、background、sequential_image_generation、响应字段"
         },
         {
+          "source": "https://docs.volcengine.com/docs/82379/1299023",
+          "section": "错误码：InvalidImageURL.InvalidFormat 与 ModelAccountIpmRateLimitExceeded 的说明与英文原文（2026-12-03 读取）"
+        },
+        {
           "source": "https://docs.volcengine.com/docs/82379/1544106",
           "section": "模型价格：Seedream 5.5 按输出图总像素分档（≤2.61M 0.13 元、≤4.63M 0.23 元、≤8.30M 0.52 元），输入图 0.05 元/张；fake 不模拟计费"
         }
@@ -5016,7 +5020,7 @@
       ],
       "category": "error-code-and-text",
       "status": "constructed",
-      "behavior": "内容安全、风险检测、ContentSecurityDetectionError、模型访问码（官方全名 InvalidEndpointOrModel.ModelIDAccessDisabled，#579 前误为无前缀）、OperationDenied.ServiceOverdue（403 欠费）与 RequestBurstTooFast；欠费与限流。429 类带 Retry-After，文档无法确认；usage.generated_images 的取值文档无法确认。",
+      "behavior": "内容安全、风险检测、ContentSecurityDetectionError、模型访问码（官方全名 InvalidEndpointOrModel.ModelIDAccessDisabled，#579 前误为无前缀）、OperationDenied.ServiceOverdue（403 欠费）与 RequestBurstTooFast；欠费与限流。429 类带 Retry-After，文档无法确认；usage.generated_images 的取值文档无法确认。经错误码通道（X-Fake-Upstream-Code）时，InputTextSensitiveContentDetected、OutputImageSensitiveContentDetected 与 ModelAccountIpmRateLimitExceeded 答错误码表的英文原文（2026-12-03 读取；InputText 原文末尾的 Request ID 占位未带），其余码的 message 为构造的通用文案；task-failed 场景仍答构造文案（各模型共用，未改）。",
       "basis": [
         {
           "source": "https://docs.volcengine.com/docs/82379/1299023",

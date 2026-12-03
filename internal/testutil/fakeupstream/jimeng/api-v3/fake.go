@@ -517,30 +517,31 @@ func (request generationRequest) pictureFormat() string {
 }
 
 // validate applies the documented parameter contract and returns the pixel
-// size to draw and the number of pictures to answer.
-func (request generationRequest) validate() (width, height, count int, bad *refusal) {
+// size to draw, the number of pictures to answer and the number of reference
+// pictures the request carries.
+func (request generationRequest) validate() (width, height, count, references int, bad *refusal) {
 	if request.ResponseFormat != "" && request.ResponseFormat != "url" && request.ResponseFormat != "b64_json" {
-		return 0, 0, 0, &refusal{param: "response_format", detail: "response_format must be url or b64_json"}
+		return 0, 0, 0, 0, &refusal{param: "response_format", detail: "response_format must be url or b64_json"}
 	}
 	if mode := request.SequentialImageGeneration; mode != "" && mode != "auto" && mode != "disabled" {
-		return 0, 0, 0, &refusal{param: "sequential_image_generation", detail: "sequential_image_generation must be auto or disabled"}
+		return 0, 0, 0, 0, &refusal{param: "sequential_image_generation", detail: "sequential_image_generation must be auto or disabled"}
 	}
 	limits := limitsFor(request.Model)
 	if limits.v55 {
 		if bad := request.validate55(); bad != nil {
-			return 0, 0, 0, bad
+			return 0, 0, 0, 0, bad
 		}
 	}
 	width, height, bad = limits.resolveSize(request.Size)
 	if bad != nil {
-		return 0, 0, 0, bad
+		return 0, 0, 0, 0, bad
 	}
-	references, bad := referenceImages(request.Image, limits.maxReferenceImages, limits.v55)
+	references, bad = referenceImages(request.Image, limits.maxReferenceImages, limits.v55)
 	if bad != nil {
-		return 0, 0, 0, bad
+		return 0, 0, 0, 0, bad
 	}
 	if request.SequentialImageGeneration != "auto" {
-		return width, height, 1, nil
+		return width, height, 1, references, nil
 	}
 	// max_images only applies to group generation; the documented default
 	// (15) leaves room for the reference pictures, which count against the
@@ -548,14 +549,14 @@ func (request generationRequest) validate() (width, height, count int, bad *refu
 	count = min(defaultMaxImages, maxTotalImages-references)
 	if explicit := request.SequentialImageGenerationOptions.MaxImages; explicit != nil {
 		if *explicit < 1 || *explicit > maxImagesLimit {
-			return 0, 0, 0, &refusal{param: "sequential_image_generation_options.max_images", detail: fmt.Sprintf("max_images must be between 1 and %d", maxImagesLimit)}
+			return 0, 0, 0, 0, &refusal{param: "sequential_image_generation_options.max_images", detail: fmt.Sprintf("max_images must be between 1 and %d", maxImagesLimit)}
 		}
 		if references+*explicit > maxTotalImages {
-			return 0, 0, 0, &refusal{param: "sequential_image_generation_options.max_images", detail: fmt.Sprintf("%d reference images plus %d generated images exceed the total of %d", references, *explicit, maxTotalImages)}
+			return 0, 0, 0, 0, &refusal{param: "sequential_image_generation_options.max_images", detail: fmt.Sprintf("%d reference images plus %d generated images exceed the total of %d", references, *explicit, maxTotalImages)}
 		}
 		count = *explicit
 	}
-	return width, height, count, nil
+	return width, height, count, references, nil
 }
 
 func (h *handler) generate(w http.ResponseWriter, r *http.Request) {
@@ -580,7 +581,7 @@ func (h *handler) generate(w http.ResponseWriter, r *http.Request) {
 		writeJSON(w, http.StatusBadRequest, h.invalid)
 		return
 	}
-	width, height, count, bad := request.validate()
+	width, height, count, references, bad := request.validate()
 	if bad != nil {
 		code, message := "InvalidParameter", "The parameter `"+bad.param+"` specified in the request is not valid: "+bad.detail
 		if bad.code != "" {
@@ -690,10 +691,10 @@ func (h *handler) generate(w http.ResponseWriter, r *http.Request) {
 		// pictures that were made), output_tokens = sum(width x height) / 256
 		// rounded down, and total_tokens equal to it (input tokens are not
 		// counted); safety_identifier is echoed back when the request has one.
-		references := countReferences(request.Image)
+		tokens := generated * width * height / 256
 		body["usage"] = map[string]any{
 			"input_images": references, "generated_images": generated,
-			"output_tokens": generated * (width * height / 256), "total_tokens": generated * (width * height / 256),
+			"output_tokens": tokens, "total_tokens": tokens,
 		}
 		if request.SafetyIdentifier != "" {
 			body["safety_identifier"] = request.SafetyIdentifier
@@ -704,20 +705,6 @@ func (h *handler) generate(w http.ResponseWriter, r *http.Request) {
 		}
 	}
 	writeJSON(w, http.StatusOK, body)
-}
-
-// countReferences is the number of reference pictures in the image parameter
-// (a string or an array of strings); validation has already accepted it.
-func countReferences(raw json.RawMessage) int {
-	var values []string
-	if json.Unmarshal(raw, &values) == nil {
-		return len(values)
-	}
-	var single string
-	if json.Unmarshal(raw, &single) == nil && single != "" {
-		return 1
-	}
-	return 0
 }
 
 // expiredBody is the body the official TOS host answered for a signed URL past
