@@ -103,7 +103,9 @@ const (
 )
 
 func marshalRequest(request agents.Request, stream, parallelToolCalls bool, options *Options) ([]byte, error) {
-	instructions, input, err := convertMessages(request.Messages, reasoningSource(request))
+	// #800: a stored call that names no tool, and its result, are not sent.
+	messages, _ := agents.SendableMessages(request.Messages)
+	instructions, input, err := convertMessages(messages, reasoningSource(request))
 	if err != nil {
 		return nil, err
 	}

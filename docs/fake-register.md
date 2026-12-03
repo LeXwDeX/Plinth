@@ -19,7 +19,7 @@
 | Provider / API | real | constructed | gap | 合计 | 最近一次真实调用 |
 |---|---|---|---|---|---|
 | `tripo/v3` | 27 | 29 | 2 | 58 | 2026-11-25 |
-| `openai/v1` | 5 | 15 | 0 | 20 | 2026-11-25 |
+| `openai/v1` | 5 | 17 | 0 | 22 | 2026-11-25 |
 | `meshy/openapi-v1` | 25 | 28 | 0 | 53 | 2026-11-25 |
 | `meshy/openapi-v2` | 7 | 6 | 0 | 13 | 2026-11-24 |
 | `hyper3d/api-v2` | 9 | 13 | 0 | 22 | 2026-11-24 |
@@ -27,7 +27,7 @@
 | `gemini/images-v1` | 2 | 4 | 3 | 9 | 2026-10-29 |
 | `jimeng/api-v3` | 2 | 5 | 0 | 7 | 2026-10-29 |
 | `matting/api-v1` | 3 | 6 | 0 | 9 | 2026-11-23 |
-| 合计 | 84 | 114 | 6 | 204 | 2026-11-25 |
+| 合计 | 84 | 116 | 6 | 206 | 2026-11-25 |
 
 「最近一次真实调用」取该版本 `real` 条目所引样本中最新的 `captured_at_utc`；未入库的真实观测不计入。
 
@@ -624,6 +624,22 @@
 - 依据：Model Studio OpenAI 兼容文档（流式 usage）
 - 核对日期：2026-11-24
 - 没有真实样本的原因：这些形态没有入库样本（deepseek 的 usage 在 finish_reason 块上是已观测形态），待真实一轮
+
+#### `openai-v1/chat-tool-call-request-validation` · request-validation · constructed
+
+- 端点：`POST /chat/completions`
+- 行为：#800：请求里回传的 assistant tool_calls 缺 function.name 或为空串、缺 function.arguments，或 tool 消息的 tool_call_id 不对应前面任何调用时，答 400 invalid_request_error（param 指到具体位置，空名 code empty_string、缺字段 code missing_required_parameter、孤立工具结果 param messages.[i].role）；不分模型。文案按官方 invalid-parameter 错误的格式构造。
+- 依据：https://platform.openai.com/docs/api-reference/chat/create（Chat create（messages[].tool_calls：id、type、function.name、function.arguments 必填；tool 消息回应前面的 tool_calls））
+- 核对日期：2026-12-02
+- 没有真实样本的原因：#800 的 400 来自用户反馈表，没有入库的请求与应答样本；文案与 code 按官方错误格式构造
+
+#### `openai-v1/chat-empty-tool-call` · response-shape · constructed
+
+- 端点：`POST /chat/completions`
+- 行为：#800：最后一条 user 消息带 [[fake:empty-tool-call]] 且请求带 tools 时，在工具标记的调用之后（没有时单独）再加一个只有 ID 的调用：流里是只带 index 与 id 的分片，非流式是只带 id 与 type 的 tool_calls 项；finish_reason 为 tool_calls。
+- 依据：用户反馈表（2026-12-02，#800）：Agent 把空工具调用写入会话（只有调用 ID、没有名称与参数的返回）
+- 核对日期：2026-12-02
+- 没有真实样本的原因：反馈表没有附带上游原始应答，这个形态按反馈描述构造；真实网关在什么条件下给出它未知
 
 #### `openai-v1/chat-skill-draft` · response-shape · constructed
 

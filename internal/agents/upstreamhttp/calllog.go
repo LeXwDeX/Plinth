@@ -63,6 +63,12 @@ type Call struct {
 	Echoes []string
 	// Err is the call's error, nil when it succeeded.
 	Err error
+	// DroppedToolCalls are the IDs of the reply's tool calls that named no
+	// tool and were dropped before the reply was returned (#800).
+	DroppedToolCalls []string
+	// OmittedToolCalls counts the tool calls naming no tool that the request's
+	// stored history still held and that were not sent (#800).
+	OmittedToolCalls int
 }
 
 // ResponseExcerptBytes bounds the refusal body excerpt of a failed call.
@@ -134,7 +140,7 @@ func (calls *CallLogger) Log(call Call) {
 		call.RequestID = strconv.FormatUint(calls.requests.Add(1), 10)
 	}
 	level := slog.LevelInfo
-	if call.Err != nil {
+	if call.Err != nil || len(call.DroppedToolCalls) > 0 {
 		level = slog.LevelWarn
 	}
 	attributes := []any{
@@ -165,6 +171,16 @@ func (calls *CallLogger) Log(call Call) {
 		attributes = append(attributes,
 			"prompt_tokens", call.Usage.PromptTokens,
 			"completion_tokens", call.Usage.CompletionTokens)
+	}
+	// #800: calls that named no tool are named by their IDs only, never by
+	// what the model wrote.
+	if len(call.DroppedToolCalls) > 0 {
+		attributes = append(attributes,
+			"dropped_tool_calls", len(call.DroppedToolCalls),
+			"dropped_tool_call_ids", strings.Join(call.DroppedToolCalls, ","))
+	}
+	if call.OmittedToolCalls > 0 {
+		attributes = append(attributes, "omitted_history_tool_calls", call.OmittedToolCalls)
 	}
 	if call.Err != nil {
 		// A failed call (a refusal, a network error, a broken stream) always
