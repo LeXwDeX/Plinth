@@ -1,6 +1,9 @@
 package agents
 
-import "strings"
+import (
+	"slices"
+	"strings"
+)
 
 // UsableToolCall reports whether a tool call the model wrote can be kept and
 // sent back to a model (#800): it names a tool. A call that names none (a
@@ -45,26 +48,32 @@ func UsableToolCalls(calls []ToolCall) ([]ToolCall, []string) {
 // The count is the number of calls left out; the messages are returned as they
 // are when it is 0.
 func SendableMessages(messages []Message) ([]Message, int) {
-	dropped := map[string]bool{}
-	kept := map[string]bool{}
-	for _, message := range messages {
-		for _, call := range message.ToolCalls {
-			if UsableToolCall(call) {
-				kept[call.ID] = true
-			} else {
-				dropped[call.ID] = true
-			}
-		}
-	}
-	if len(dropped) == 0 {
+	if !slices.ContainsFunc(messages, func(message Message) bool {
+		return slices.ContainsFunc(message.ToolCalls, func(call ToolCall) bool { return !UsableToolCall(call) })
+	}) {
 		return messages, 0
 	}
 	omitted := 0
 	out := make([]Message, 0, len(messages))
+	// A result answers a call of the latest message that made calls, so it is
+	// judged against that message alone: a gateway that numbers its calls the
+	// same way every reply ("call_0") gives a dropped call the ID of a kept call
+	// of an earlier reply, and that earlier call must not keep this result.
+	var callsDropped, callsKept map[string]bool
 	for _, message := range messages {
-		// A result is left out only when no kept call shares its ID: an ID
-		// both calls carry cannot tell their results apart.
-		if message.ToolCallID != "" && dropped[message.ToolCallID] && !kept[message.ToolCallID] {
+		if len(message.ToolCalls) > 0 {
+			callsDropped, callsKept = map[string]bool{}, map[string]bool{}
+			for _, call := range message.ToolCalls {
+				if UsableToolCall(call) {
+					callsKept[call.ID] = true
+				} else {
+					callsDropped[call.ID] = true
+				}
+			}
+		}
+		// Within one message a result is left out only when no kept call
+		// shares its ID: an ID both calls carry cannot tell their results apart.
+		if message.ToolCallID != "" && callsDropped[message.ToolCallID] && !callsKept[message.ToolCallID] {
 			continue
 		}
 		if len(message.ToolCalls) > 0 {

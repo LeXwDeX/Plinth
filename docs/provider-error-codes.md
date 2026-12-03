@@ -14,9 +14,9 @@
 
 ### 创建请求上的 408 与 5xx 一律是「结果不明」
 
-- 创建请求（`submitting` 为真）收到 408 或任一 5xx 时，HTTP 客户端在 Provider 的 `error_mapping` 和专属分类之前就把失败定为 `submission_unknown`：`ambiguous` 为真、`retryable` 为假，不自动重试，也不给用户一步重试，无论 Catalog 对该状态或码怎么声明（`internal/providers/httpjson/client.go:405-434`；测试 `internal/providers/schemaimages/fake_error_mapping_test.go:123-125` 断言 OpenAI、Gemini、即梦的 fake 5xx 都得 `submission_unknown`）。
-- 唯一例外：连接声明 `retry_submit_server_error`（目前只有 Hyper3D，`internal/catalog/default_catalog.json:1450`），并且响应是 503 且带 `Retry-After` 时，归 `upstream_unavailable`、`retryable` 为真，可重发创建（`client.go:411-423`）。Hyper3D 的 500、502、504、不带 `Retry-After` 的 503 与 408 仍是 `submission_unknown`。
-- OpenAI、Gemini、即梦三家图片 Provider 经同一个 Adapter 只发创建请求（`internal/providers/schemaimages/adapter.go:74,82`，`submitting` 为真），所以它们的 408 与 5xx 总是 `submission_unknown`。Tripo、Meshy、Hyper3D 的 5xx 归 `upstream_unavailable` 可重试只对非创建请求（轮询、上传等）成立。
+- 创建请求（`submitting` 为真）收到 408 或任一 5xx 时，HTTP 客户端在 Provider 的 `error_mapping` 和专属分类之前就把失败定为 `submission_unknown`：`ambiguous` 为真、`retryable` 为假，不自动重试，也不给用户一步重试，无论 Catalog 对该状态或码怎么声明（`internal/providers/httpjson/client.go:420-449`；测试 `internal/providers/schemaimages/fake_error_mapping_test.go:123-125` 断言 OpenAI、Gemini、即梦的 fake 5xx 都得 `submission_unknown`）。
+- 唯一例外：连接声明 `retry_submit_server_error`（目前只有 Hyper3D，`internal/catalog/default_catalog.json:1450`），并且响应是 503 且带 `Retry-After` 时，归 `upstream_unavailable`、`retryable` 为真，可重发创建（`client.go:426-438`）。Hyper3D 的 500、502、504、不带 `Retry-After` 的 503 与 408 仍是 `submission_unknown`。
+- OpenAI、Gemini、即梦三家图片 Provider 经同一个 Adapter 只发创建请求（`internal/providers/schemaimages/adapter.go:76,84`，`submitting` 为真），所以它们的 408 与 5xx 总是 `submission_unknown`。Tripo、Meshy、Hyper3D 的 5xx 归 `upstream_unavailable` 可重试只对非创建请求（轮询、上传等）成立。
 
 ### 系统自动重试与用户一步重试是两个判断
 
@@ -31,14 +31,14 @@
 - **Tripo `task_error_code_map["1000"/"1001"].retryable: true` 两种用法**（`default_catalog.json:1312-1315`）：
   - 公开任务路径忽略它：`failed` 分支只从该表取类别，`Retryable` 用状态规则的值（`internal/providers/tripo/adapter.go:835-841`），所以任务级 `failed` + `1000`/`1001` 是 `upstream_unavailable`、`retryable` 为假，系统不重提，用户可一步重试。
   - 格式转换子作业路径把它当作「可自动重提」：`taskErrorCodeRetryable`（`adapter.go:963-969`）被 `conversion.go:526` 读取，重提最多 5 次（`conversion.go:357`），退避 1、2、4 秒起、封顶 32 秒（`conversion.go:445-453`、`526-537`）。
-- **Tripo `upstream_code_map["1000"/"1001"].retryable: true`**（`default_catalog.json:1317-1324`）在任务创建上永远到不了：创建请求的 500 先在 `client.go:405` 变成 `submission_unknown`；这条声明只在轮询、上传等非创建调用上生效。
+- **Tripo `upstream_code_map["1000"/"1001"].retryable: true`**（`default_catalog.json:1317-1324`）在任务创建上永远到不了：创建请求的 500 先在 `client.go:420` 变成 `submission_unknown`；这条声明只在轮询、上传等非创建调用上生效。
 - **Tripo 408/504**：HTTP 层归 `timed_out`、可重试（`adapter.go:673-674`），但 Tripo 全部 25 个 Offering 的 `retry.retryable` 只有 `rate_limited`、`upstream_unavailable`，没有 `timed_out`，系统不会因此重试，只有用户一步重试。
 - **Gemini `no_image`、`malformed_response`**（`default_catalog.json:976-983`）与**即梦 `ContentSecurityDetectionError`**（`default_catalog.json:1078-1081`）归 `upstream_unavailable` 且 `retryable: true`，但 Gemini、即梦的 Offering `retry.retryable` 只有 `rate_limited`，系统不重试，只有用户一步重试。
 - **即梦 `InvalidEndpoint.ClosedEndpoint`** 不在 Catalog 映射里，落兜底 `invalid_input`，不可重试、不给一步重试；官方写的是接入点关闭或暂不可用、稍后重试（见下文即梦一节）。修正见 #750，本 Issue 不改行为。
 
 ## 共同兜底：未映射的 HTTP 状态（`internal/providers/httpjson/client.go` 的 `classifyHTTP`）
 
-Provider 的 `error_mapping` 与专属分类都没命中时，HTTP 层按下面的兜底规则归类（`client.go:472-500`）。创建请求上的 408 与 5xx 不走这张表，先被定为 `submission_unknown`（见上一节）；表中 408、504、5xx 三行只对非创建请求成立。
+Provider 的 `error_mapping` 与专属分类都没命中时，HTTP 层按下面的兜底规则归类（`client.go:487-515`）。创建请求上的 408 与 5xx 不走这张表，先被定为 `submission_unknown`（见上一节）；表中 408、504、5xx 三行只对非创建请求成立。
 
 | HTTP | 兜底 class | retryable | 用户一步重试 |
 |---|---|---|---|
@@ -88,7 +88,7 @@ Provider 的 `error_mapping` 与专属分类都没命中时，HTTP 层按下面�
 | `2001` | 请求 | 任务不存在 | 404 | `rejected` | 否 | 否 | `real`（`tripo-v3/task-404`） |
 | `1007` | 请求 | 请求限流 | 429 | `rate_limited` | 是 | 是 | `constructed`（`tripo-v3/rate-limit-concurrency`） |
 | `2000` | 请求 | 并发超限，按 `Retry-After` 或等同类任务结束 | 429 | `rate_limited` | 是 | 是 | `constructed`（`tripo-v3/rate-limit-concurrency`） |
-| `1000`、`1001` | 请求 | 服务端未知或致命错误，安全时稍后重试 | 500 | 创建请求：`submission_unknown`（ambiguous，`client.go:405`）；非创建请求（轮询、上传）：`upstream_unavailable` | 创建：否；非创建：是 | 创建：否；非创建：是 | `constructed` |
+| `1000`、`1001` | 请求 | 服务端未知或致命错误，安全时稍后重试 | 500 | 创建请求：`submission_unknown`（ambiguous，`client.go:420`）；非创建请求（轮询、上传）：`upstream_unavailable` | 创建：否；非创建：是 | 创建：否；非创建：是 | `constructed` |
 | `failed` + `error_code 1001` | 任务 | task-query 只说 `error_code` 是可选的失败原因码，没有列取值；同一数字在任务级可能是别的含义 | 200（轮询） | `upstream_unavailable`（状态规则不带 class，`error_code` 经 `task_error_code_map` 细化，`adapter.go:835`、`948-957`） | **否** | **是**（#758） | 见下 |
 | `failed` + `error_code 1004` | 任务 | 同上 | 200（轮询） | `rejected`（`1004` 不在 `task_error_code_map`，落 `failed` 分支默认值，`adapter.go:826`；测试 `task_error_code_test.go:58-62` 断言未登记的任务级码为 `rejected`） | 否 | 否 | `real`（`tripo-v3/retarget-shape`） |
 | `banned`、`expired` | 任务 | lifecycle 页：对外报为 `failed` | 200（轮询） | 按 `failed` | 否 | 按 `error_code` | `constructed`（`tripo-v3/task-cancelled-unknown`） |
@@ -127,7 +127,7 @@ Provider 的 `error_mapping` 与专属分类都没命中时，HTTP 层按下面�
 | 409 | 请求 | 状态不允许，例如删除运行中的任务 | 409 | `rejected`（兜底） | 否 | 否 | `constructed`（`meshy-openapi-v1/delete-running-409`） |
 | 422 | 请求 | 输入无法处理 | 422 | `invalid_input`（兜底） | 否 | 否 | `constructed` |
 | 429 | 请求 | 限流，按 `Retry-After` 等待 | 429 | `rate_limited` | 是 | 是 | `constructed`（`meshy-openapi-v1/rate-limit`） |
-| 5xx | 请求 | Meshy 侧错误，退避重试 | 5xx | 创建请求：`submission_unknown`（ambiguous，`client.go:405`）；非创建请求：`upstream_unavailable` | 创建：否；非创建：是 | 创建：否；非创建：是 | `constructed` |
+| 5xx | 请求 | Meshy 侧错误，退避重试 | 5xx | 创建请求：`submission_unknown`（ambiguous，`client.go:420`）；非创建请求：`upstream_unavailable` | 创建：否；非创建：是 | 创建：否；非创建：是 | `constructed` |
 | `FAILED` + `task_error.type invalid_input` | 任务 | 先改输入 | 200（轮询） | `invalid_input` | 否 | 否 | `real`（`meshy-openapi-v1/rigging-failed-oversize`） |
 | `FAILED` + `timeout` | 任务 | 新建任务并退避 | 200（轮询） | `timed_out` | 是 | 是 | `constructed`（`meshy-openapi-v1/poll-failed-other-kinds`） |
 | `FAILED` + `service_unavailable`、`server_error` | 任务 | 新建任务并退避 | 200（轮询） | `upstream_unavailable` | 是 | 是 | `constructed`（同上） |
@@ -157,8 +157,8 @@ Provider 的 `error_mapping` 与专属分类都没命中时，HTTP 层按下面�
 | `PERMISSION_DENIED` | 请求 | 无权限 | 201 + `error` | `upstream_denied` | 否 | 否 | `constructed` |
 | `API_UNKNOWN` | 请求 | 服务端意外错误 | 201 + `error` | `upstream_unavailable` | 否（映射未声明可重试） | 是（#758） | `constructed` |
 | 429 | 请求 | 退避，遵守 `Retry-After` | 429 | `rate_limited` | 是 | 是 | `constructed` |
-| 503 + `Retry-After`（创建请求） | 请求 | 退避，遵守 `Retry-After` | 503 | `upstream_unavailable`（连接声明 `retry_submit_server_error`，`default_catalog.json:1450`、`client.go:411`） | 是 | 是 | `constructed` |
-| 其他 5xx 与 408（创建请求） | 请求 | 5xx：退避，遵守 `Retry-After`；408：官方未写 | 5xx / 408 | `submission_unknown`（ambiguous，`client.go:405`） | 否 | 否 | `constructed` |
+| 503 + `Retry-After`（创建请求） | 请求 | 退避，遵守 `Retry-After` | 503 | `upstream_unavailable`（连接声明 `retry_submit_server_error`，`default_catalog.json:1450`、`client.go:426`） | 是 | 是 | `constructed` |
+| 其他 5xx 与 408（创建请求） | 请求 | 5xx：退避，遵守 `Retry-After`；408：官方未写 | 5xx / 408 | `submission_unknown`（ambiguous，`client.go:420`） | 否 | 否 | `constructed` |
 | 5xx（非创建请求，如轮询） | 请求 | 退避，遵守 `Retry-After` | 5xx | `upstream_unavailable` | 是 | 是 | `constructed` |
 | 子作业 `Failed` | 任务 | 停止轮询 | 200（轮询） | `rejected`（Adapter 默认值，状态规则不带 class） | 否 | **否** | `real`（`hyper3d-api-v2/texture-failed-tiny-model`，原因是输入无效） |
 
@@ -180,7 +180,7 @@ Provider 的 `error_mapping` 与专属分类都没命中时，HTTP 层按下面�
 | 403 | 地区不支持 | 403 | `upstream_denied` | 否 | 否 | `constructed` |
 | 429 限流、`slow_down` | 按 `Retry-After` 或指数退避 | 429 | `rate_limited` | 是 | 是 | `constructed` |
 | 429 配额或余额（`insufficient_quota`、`credit_balance_exhausted` 等） | 重试无用 | 429 | `insufficient_balance` / `credential_quota` | 否 | 否 | `constructed` |
-| 500、503 | 500 稍后重试；503 模型过载，按 `Retry-After` 等待后重试（error-codes 页，2026-12-02 读）；408、502、504 官方未写 | 5xx | `submission_unknown`（ambiguous，`client.go:405`；测试 `fake_error_mapping_test.go:123-125`） | 否 | 否 | `constructed` |
+| 500、503 | 500 稍后重试；503 模型过载，按 `Retry-After` 等待后重试（error-codes 页，2026-12-02 读）；408、502、504 官方未写 | 5xx | `submission_unknown`（ambiguous，`client.go:420`；测试 `fake_error_mapping_test.go:123-125`） | 否 | 否 | `constructed` |
 
 ### 平台本地输入拒绝（#801）
 
@@ -210,7 +210,7 @@ Provider 的 `error_mapping` 与专属分类都没命中时，HTTP 层按下面�
 | `permission_denied` | 无权限 | 403 | `upstream_denied` | 否 | 否 | `constructed`（`gemini-images-v1/fault-scenarios`） |
 | `quota_exceeded` | 日配额，等重置 | 429 | `credential_quota` | 否 | 否 | `constructed` |
 | 其他 429 | 退避重试 | 429 | `rate_limited` | 是 | 是 | `constructed` |
-| 500、503、504 | 500 重试；503 指数退避重试；504 调整 deadline 后重试（api-errors 页，2026-12-02 读）；408 官方未写重试建议 | 5xx | `submission_unknown`（ambiguous，`client.go:405`；测试 `fake_error_mapping_test.go:123-125`） | 否 | 否 | `constructed` |
+| 500、503、504 | 500 重试；503 指数退避重试；504 调整 deadline 后重试（api-errors 页，2026-12-02 读）；408 官方未写重试建议 | 5xx | `submission_unknown`（ambiguous，`client.go:420`；测试 `fake_error_mapping_test.go:123-125`） | 否 | 否 | `constructed` |
 | `finishReason` `SAFETY`、`IMAGE_SAFETY`、`PROHIBITED_CONTENT` 等 | 内容安全 | 200 | `content_rejected` | 否 | 否 | `constructed` |
 | `NO_IMAGE`、`MALFORMED_RESPONSE` | 期望出图但没出 | 200 | `upstream_unavailable`（`default_catalog.json:976-983`） | 是（但 Offering `retry.retryable` 只有 `rate_limited`，系统不重试） | 是 | `constructed`（计费为 `gap`） |
 
@@ -228,7 +228,7 @@ Provider 的 `error_mapping` 与专属分类都没命中时，HTTP 层按下面�
 | `InvalidEndpointOrModel.NotFound`、`InvalidEndpointOrModel.ModelIDAccessDisabled`、`ModelNotOpen`、`UnsupportedModel` | 模型或接入点不存在或无权访问 | 404 / 403 | `upstream_denied` | 否 | 否 | `constructed`（`jimeng-api-v3/documented-codes`） |
 | `SensitiveContentDetected` 及输入、输出各子码、风险检测码 | 内容安全 | 400 | `content_rejected` | 否 | 否 | `constructed`（同上） |
 | `ContentSecurityDetectionError` | 审核服务出错 | — | `upstream_unavailable`（`default_catalog.json:1078-1081`） | 是（但 Offering `retry.retryable` 只有 `rate_limited`，系统不重试） | 是 | `constructed`（同上） |
-| `InternalServiceError`、`ModelLoading`、`ServiceConnectionRefused`、`NoAvailableService` | 服务内部错误、模型加载中、服务暂不可用，稍后重试（错误码页，2026-12-02 读） | 500 / 503 | `submission_unknown`（ambiguous，创建请求上的 5xx，`client.go:405`；测试 `fake_error_mapping_test.go:123-125`） | 否 | 否 | `constructed` |
+| `InternalServiceError`、`ModelLoading`、`ServiceConnectionRefused`、`NoAvailableService` | 服务内部错误、模型加载中、服务暂不可用，稍后重试（错误码页，2026-12-02 读） | 500 / 503 | `submission_unknown`（ambiguous，创建请求上的 5xx，`client.go:420`；测试 `fake_error_mapping_test.go:123-125`） | 否 | 否 | `constructed` |
 | `RequestBurstTooFast` | 突发保护，缓慢爬升流量 | 429 | `rate_limited` | 是 | 是 | `constructed` |
 | `ServerOverloaded`、`RateLimitExceeded.*`、`ModelAccount*LimitExceeded` | 限流或过载 | 429 | `rate_limited`（兜底） | 是 | 是 | `constructed` |
 | `QuotaExceeded`、`SetLimitExceeded`、`AccountQuotaExceeded` | 额度用尽 | 429 | `credential_quota`（`AccountQuotaExceeded` 走兜底 `rate_limited`） | 否（兜底为是） | 否（兜底为是） | `constructed`；`AccountQuotaExceeded` 未映射，状态为 `gap` |

@@ -4,7 +4,7 @@
 
 门禁由两部分组成：
 
-- `scripts/release-gate.py`：读本地 git 做确定性检查（下面的 ①、①b、②、⑤ 与 ⑥），另给出不拦截的警告（⑦），输出 `PASS`/`FAIL` 与原因，退出码 0/1，用法错误 2。git 之外它只读两样东西：单元行以 `CI` 为证据时，该行 revision 的提交状态 `host-ci/gates`（只读 `gh api`，见 ①）；调用方给出的机器报告文件（`--smoke-report`、`--prod-key-report`，见 ⑤；`--real-2d-report`，见 ⑦；`--real-calls-report`，见 ⑨）；以及本次修改点 Issue 的评论首行（只读 `gh api`，见 ⑦）。它自己不登录任何主机。
+- `scripts/release-gate.py`：读本地 git 做确定性检查（下面的 ①、①b、②、⑤、⑦ 与 ⑨），另给出不拦截的警告（⑧），输出 `PASS`/`FAIL` 与原因，退出码 0/1，用法错误 2。git 之外它只读三样东西：单元行以 `CI` 为证据时，该行 revision 的提交状态 `host-ci/gates`（只读 `gh api`，见 ①）；调用方给出的机器报告文件（`--smoke-report`、`--prod-key-report`，见 ⑤；`--real-2d-report`，见 ⑦；`--real-calls-report`，见 ⑨）；以及本次修改点 Issue 的评论首行（只读 `gh api`，见 ⑧）。它自己不登录任何主机。
 - 门禁 Agent（全局子 agent，不随仓库提供）：先读本文件，再跑脚本，然后用只读的 `gh` 核对脚本判断不了的证据（③），给出逐项结论；通过时输出回执 JSON。
 
 任一项不通过，整次门禁就是 `FAIL`，没有「基本通过」。
