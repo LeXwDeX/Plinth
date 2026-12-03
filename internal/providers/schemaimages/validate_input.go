@@ -16,3 +16,5 @@ import (
 func (a *Adapter) ValidateInput(ctx context.Context, request generation.InputValidationRequest) error {
 	return imagewire.CheckInputLimits(ctx, request.Offering, request.Input, request.InputAssets, a.inputs)
 }
+
+var _ generation.ProviderInputValidator = (*Adapter)(nil)

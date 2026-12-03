@@ -159,3 +159,29 @@ func TestEncodeMultipartRefusesAnOversizedFileBeforeTheBody(t *testing.T) {
 	_, err = imagewire.Build(context.Background(), request, &fixtureAssets{data: bytes.Repeat([]byte{0xff}, 3<<20)})
 	requirePixelRefusal(t, err, want)
 }
+
+// A parameter without a public label never puts its internal name in the
+// refusal: it becomes the neutral input_parameters_invalid text, or a
+// diagnostic naming no parameter when the Catalog has none.
+func TestInputLimitRefusalWithoutALabelNamesNoParameter(t *testing.T) {
+	offering := pixelLimitedMultipart(7)
+	for index := range offering.Parameters {
+		if offering.Parameters[index].Name == "reference_assets" {
+			offering.Parameters[index].Label = ""
+		}
+	}
+	request := pixelRequest(offering, `{"prompt":"p","reference_assets":["a"]}`)
+	_, _, err := imagewire.EncodeMultipart(context.Background(), request, &fixtureAssets{data: boardPNG(t, false)})
+	var provider *generation.ProviderError
+	if !errors.As(err, &provider) || provider.Failure.Class != generation.FailureInvalidInput || provider.Failure.Retryable {
+		t.Fatalf("want a non-retryable invalid_input, got %v", err)
+	}
+	if got := provider.Failure.SafeDetail; got == "" || strings.Contains(got, "reference_assets") {
+		t.Fatalf("diagnostic %q must not name the internal parameter", got)
+	}
+
+	offering.ExecutionMessages.InputParametersInvalid = "参数无效"
+	request = pixelRequest(offering, `{"prompt":"p","reference_assets":["a"]}`)
+	_, err = imagewire.Build(context.Background(), request, &fixtureAssets{data: boardPNG(t, false)})
+	requirePixelRefusal(t, err, "参数无效")
+}

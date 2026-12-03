@@ -106,6 +106,8 @@ func TestFitPixels(t *testing.T) {
 		{4000, 4000, 20_000_000, 4000, 4000},
 		{100000, 1, 1000, 1000, 1},
 		{4, 2, 7, 3, 1},
+		{2147483647, 1, 20_000_000, 20_000_000, 1},
+		{1, 2147483647, 20_000_000, 1, 20_000_000},
 	} {
 		width, height := schema.FitPixels(test.width, test.height, test.limit)
 		if width != test.wantWidth || height != test.wantHeight {

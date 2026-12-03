@@ -124,15 +124,12 @@ func checkInputLimits(
 		if p.Type == "asset" && len(sent) > 1 {
 			sent = sent[:1]
 		}
-		label := p.Label
-		if label == "" {
-			label = p.Name
-		}
+		label := strings.TrimSpace(p.Label)
 		for _, asset := range sent {
 			if p.MaxBytes > 0 && asset.Size > p.MaxBytes {
 				values := schema.InputRefusalValues{Label: label, Size: schema.SizeText(asset.Size, true), Limit: schema.SizeText(p.MaxBytes, false)}
 				return inputLimitRefusal(offering, schema.InputRefusalImageTooLarge, values,
-					fmt.Sprintf("「%s」的文件为 %s，超过 %s 上限", label, values.Size, values.Limit))
+					fmt.Sprintf("文件为 %s，超过 %s 上限", values.Size, values.Limit))
 			}
 		}
 		policy := p.AlphaFlatten
@@ -146,7 +143,7 @@ func checkInputLimits(
 			}
 			values := schema.InputRefusalValues{Label: label, Width: int64(config.Width), Height: int64(config.Height), MaxPixels: policy.MaxPixels}
 			return inputLimitRefusal(offering, schema.InputRefusalImagePixels, values,
-				fmt.Sprintf("「%s」的图片为 %dx%d，超过 %d 像素上限", label, config.Width, config.Height, policy.MaxPixels))
+				fmt.Sprintf("图片为 %dx%d，超过 %d 像素上限", config.Width, config.Height, policy.MaxPixels))
 		}
 	}
 	return nil
@@ -155,9 +152,16 @@ func checkInputLimits(
 // inputLimitRefusal is the non-retryable invalid_input for an input over a
 // local bound. Its SafeDetail is what a Task failure shows when a frozen
 // input reaches Start: the Schema text itself, or the fallback diagnostic
-// (naming only the public label) when the Catalog has no text.
-func inputLimitRefusal(offering generation.Offering, reason schema.InputRefusalReason, values schema.InputRefusalValues, fallback string) error {
-	diagnostic := fallback
+// (naming only the public label) when the Catalog has no text. A parameter
+// without a public label never puts its internal name in either: the refusal
+// becomes the neutral input_parameters_invalid, as Tripo and Hyper3D do.
+func inputLimitRefusal(offering generation.Offering, reason schema.InputRefusalReason, values schema.InputRefusalValues, fact string) error {
+	diagnostic := "输入" + fact
+	if values.Label != "" {
+		diagnostic = "「" + values.Label + "」的" + fact
+	} else {
+		reason, values = schema.InputRefusalParameters, schema.InputRefusalValues{}
+	}
 	if refusal := offering.ExecutionMessages.InputRefusal(reason, values); refusal != nil {
 		diagnostic = refusal.Detail
 	}

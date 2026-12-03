@@ -255,12 +255,14 @@ func FitPixels(width, height, maxPixels int64) (int64, int64) {
 	scale := math.Sqrt(float64(maxPixels) / (float64(width) * float64(height)))
 	fitWidth := max(int64(math.Floor(float64(width)*scale)), 1)
 	fitHeight := max(int64(math.Floor(float64(height)*scale)), 1)
-	// Floating point may land one step over; walk the longer side down.
-	for fitWidth*fitHeight > maxPixels && (fitWidth > 1 || fitHeight > 1) {
+	// Floating point may land one step over, and a side clamped to 1 leaves
+	// the other far over for an extreme aspect ratio: fit the longer side to
+	// the shorter directly instead of walking it down one pixel at a time.
+	if fitWidth*fitHeight > maxPixels {
 		if fitWidth >= fitHeight {
-			fitWidth--
+			fitWidth = max(maxPixels/fitHeight, 1)
 		} else {
-			fitHeight--
+			fitHeight = max(maxPixels/fitWidth, 1)
 		}
 	}
 	return fitWidth, fitHeight
