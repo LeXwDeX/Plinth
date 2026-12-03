@@ -7,47 +7,50 @@ import (
 	"github.com/LeXwDeX/Plinth/internal/catalog"
 )
 
-// #490: the per-step credit threshold declared by application.chat.approval_policy
-// reaches the pure policy the runtime decides with. Since #702 it is the budget
-// ("approve") mode's rule; strict asks for every step. The processing capabilities
-// (model-split among them) are not in the manual capability list, so only the
-// threshold can card them; a cheap 2D step stays automatic and the 15-credit
-// text-to-3d keeps the card the capability list already gave it.
-func TestShippedSchemaCardsAStepByItsCredits(t *testing.T) {
+// #799: the shipped Catalog cards only the modeling 3D steps in the budget
+// ("approve") mode, whatever a step costs. The processing capabilities (remesh,
+// rigging, animation, segmentation, model-split and the rest) and 2D are
+// approved automatically with no credit threshold: the person should not have
+// to work out how many credits a step is worth a card. The strict mode still
+// asks for every step and auto never asks. This walks every enabled Offering of
+// the default Catalog, so a new capability cannot drift into a card (or out of
+// one) without this test saying so.
+func TestShippedSchemaCardsOnlyModelingSteps(t *testing.T) {
 	product, err := catalog.LoadDefault()
 	if err != nil {
 		t.Fatal(err)
 	}
-	application := product.Application()
-	declared := application.Chat.ApprovalPolicy.ManualCreditsThreshold
-	if declared <= 0 {
-		t.Fatalf("declared manual_credits_threshold = %d, want a positive default", declared)
+	policy := approvalPolicyFromSchema(product.Application())
+	modeling := map[string]bool{"text-to-3d": true, "image-to-3d": true, "image-to-splat": true, "retexture": true}
+	if got := policy.ManualApprovalCapabilities; len(got) != len(modeling) {
+		t.Fatalf("manual approval capabilities = %v, want exactly %v", got, modeling)
 	}
-	policy := approvalPolicyFromSchema(application)
-	if got := policy.ManualCreditsThreshold; got != declared {
-		t.Fatalf("assembled threshold = %d, declared = %d", got, declared)
+	offerings := product.List("")
+	if len(offerings) == 0 {
+		t.Fatal("default Catalog has no enabled Offering")
 	}
-	// The expensive processing step this rule exists for: carded in manual mode
-	// although its capability is not listed, and left alone in auto mode.
-	if !approvalpolicy.RequiresHumanForCredits(policy, approvalpolicy.ModeBudget, "model-split", 50) {
-		t.Error("budget mode auto-approved a 50-credit processing step")
+	carded := map[string]bool{}
+	for _, offering := range offerings {
+		capability := string(offering.Capability)
+		for _, credits := range []int{0, 5, 50, 5000, 1000000} {
+			if got := approvalpolicy.RequiresHumanForCredits(policy, approvalpolicy.ModeBudget, capability, credits); got != modeling[capability] {
+				t.Errorf("budget mode, %s at %d credits: carded = %v, want %v", capability, credits, got, modeling[capability])
+			}
+			if approvalpolicy.RequiresHumanForCredits(policy, approvalpolicy.ModeAuto, capability, credits) {
+				t.Errorf("auto mode carded %s at %d credits", capability, credits)
+			}
+			if !approvalpolicy.RequiresHumanForCredits(policy, approvalpolicy.ModeManual, capability, credits) {
+				t.Errorf("strict mode did not card %s at %d credits", capability, credits)
+			}
+		}
+		if modeling[capability] {
+			carded[capability] = true
+		}
 	}
-	if !approvalpolicy.RequiresHumanForCredits(policy, approvalpolicy.ModeManual, "image-to-image", 5) {
-		t.Error("strict mode auto-approved a cheap 2D step")
+	if len(carded) == 0 {
+		t.Fatal("no enabled Offering of a modeling capability: the test checked nothing that is carded")
 	}
-	if approvalpolicy.RequiresHumanForCredits(policy, approvalpolicy.ModeAuto, "model-split", 50) {
-		t.Error("auto mode carded a processing step")
-	}
-	// Below the threshold nothing new is carded: a cheap 2D step of an unlisted
-	// capability stays automatic.
-	if approvalpolicy.RequiresHumanForCredits(policy, approvalpolicy.ModeBudget, "image-to-image", 5) {
-		t.Error("budget mode carded a cheap 2D step")
-	}
-	// The capability list is unchanged: the 15-credit text-to-3d keeps its card,
-	// and a capability the Schema does not know is still never auto-approved.
-	if !approvalpolicy.RequiresHumanForCredits(policy, approvalpolicy.ModeBudget, "text-to-3d", 15) {
-		t.Error("text-to-3d lost the card the capability list gives it")
-	}
+	// A capability the Schema does not know is still never auto-approved.
 	if !approvalpolicy.RequiresHumanForCredits(policy, approvalpolicy.ModeBudget, "text-to-video", 1) {
 		t.Error("budget mode auto-approved a capability the Schema does not know")
 	}

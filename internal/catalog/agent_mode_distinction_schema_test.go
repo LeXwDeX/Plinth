@@ -46,16 +46,18 @@ func TestAgentTextsSeparateAgentScopeFromApprovalMode(t *testing.T) {
 			// #665: the modes go by the names the person sees in the top bar.
 			"approval mode (Auto, Approve or Strict",
 			// #702: strict asks for every step; the budget ("approve") mode
-			// keeps the capability list and the cost threshold.
+			// keeps the capability list. #799: no credit threshold any more.
 			"In the Strict mode every step waits for the person",
 			"In the Approve mode the capabilities the policy lists",
-			"any step whose own credit estimate reaches the server's threshold",
 			"In the Approve mode a step the approved plan covers runs within its remaining budget without a card",
 			"unrelated to the Agent scope", "Never tell the person to switch the Agent scope or the approval mode")
+		if strings.Contains(tool.Description, "credit estimate reaches the server's threshold") {
+			t.Errorf("tool %s still tells the Agent a credit threshold cards a step (#799)", tool.Name)
+		}
 		// #521: only an Agent's own step is held for its extra credits alone
 		// (RequiresHumanForExtraSpend on AgentPending grants); a plan step is
 		// asked for as HumanBrowser or Delivery and is decided by the capability
-		// list and the threshold, so the plan tool must not claim the extra rule.
+		// list, so the plan tool must not claim the extra rule.
 		hasExtraRule := strings.Contains(tool.Description, "any step with extra credits")
 		if tool.Name == "process_model" && !hasExtraRule {
 			t.Errorf("tool %s omits the extra-credits rule of an Agent step", tool.Name)
