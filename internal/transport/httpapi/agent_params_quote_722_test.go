@@ -190,21 +190,21 @@ func TestAgentParamsProjectionQuotesEffectiveValuesNotHiddenResidue(t *testing.T
 	}
 }
 
-// Offerings priced in platform credits (Meshy rigging; Meshy single image was
-// the example until #626 priced it natively) carry no native quote; the
-// projection stays as before and does not fail.
+// Offerings priced in platform credits (Meshy retexture; Meshy single image and
+// then Meshy rigging were the example until #626 priced them natively) carry no
+// native quote; the projection stays as before and does not fail.
 func TestAgentParamsProjectionHasNoNativeQuoteWithoutNativePricing(t *testing.T) {
 	t.Parallel()
 	server, _ := newAgentParamsQuoteServer(t)
-	for _, id := range []string{"meshy/processing/rigging", "openai/gpt-image-2/text-to-image"} {
+	for _, id := range []string{"meshy/processing/retexture", "openai/gpt-image-2/text-to-image"} {
 		saved := agentParamsQuoteCall(t, server, http.MethodGet, id, "")
 		if saved.NativeQuote != nil {
 			t.Fatalf("%s: native_quote = %+v without native pricing", id, saved.NativeQuote)
 		}
 	}
-	saved := agentParamsQuoteCall(t, server, http.MethodPut, "meshy/processing/rigging", `{"params":{"include_fingers":false}}`)
-	if saved.NativeQuote != nil || string(saved.Params["include_fingers"]) != "false" {
-		t.Fatalf("meshy rigging: %+v", saved)
+	saved := agentParamsQuoteCall(t, server, http.MethodPut, "meshy/processing/retexture", `{"params":{"texture_resolution":"2k"}}`)
+	if saved.NativeQuote != nil || string(saved.Params["texture_resolution"]) != `"2k"` {
+		t.Fatalf("meshy retexture: %+v", saved)
 	}
 }
 

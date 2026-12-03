@@ -436,6 +436,14 @@ export function AssetListBoard({
               <span className="tabular-nums text-[11px] text-muted-foreground" data-testid="asset-board-selected-count">
                 {schemaCountMessage(schema, 'ui.asset_list.board.selected_count', selected.size, { count: selected.size })}
               </span>
+              {/* #675: the accept button counts only the items awaiting review; say so when the selection holds others. */}
+              {selectedReviewIDs.length !== selected.size ? (
+                <span className="tabular-nums text-[11px] text-muted-foreground" data-testid="asset-board-selected-pending">
+                  {schemaCountMessage(schema, 'ui.asset_list.board.selected_pending', selectedReviewIDs.length, {
+                    count: selectedReviewIDs.length,
+                  })}
+                </span>
+              ) : null}
               <span className="ml-auto flex flex-wrap items-center gap-2">
                 {cropItems.length > 0 ? (
                   <Action

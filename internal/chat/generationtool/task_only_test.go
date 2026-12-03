@@ -14,6 +14,7 @@ import (
 	"github.com/LeXwDeX/Plinth/internal/executiongrant"
 	"github.com/LeXwDeX/Plinth/internal/generation"
 	"github.com/LeXwDeX/Plinth/internal/harness"
+	"github.com/LeXwDeX/Plinth/internal/schema"
 )
 
 type taskOnlyReferences struct{ calls int }
@@ -132,14 +133,18 @@ func TestTaskOnlyMotionFreezesRealPreparedDurationWithoutReferenceSelection(t *t
 			if err != nil {
 				t.Fatal(err)
 			}
-			if grant.Status != executiongrant.Bound || grant.TaskID != result.TaskID || grant.PreparedInputID != string(prepared.ID) || grant.PreparedInputHash != prepared.InputHash || grant.TriggerTurnID != command.AssistantMessageID || grant.Harness != op.Harness || grant.DecidedBy != "policy:auto" || task.Offering.EstimateTotalCredits(prepared.NormalizedInput) != 10 || prepared.ExtraCredits != 0 {
+			if grant.Status != executiongrant.Bound || grant.TaskID != result.TaskID || grant.PreparedInputID != string(prepared.ID) || grant.PreparedInputHash != prepared.InputHash || grant.TriggerTurnID != command.AssistantMessageID || grant.Harness != op.Harness || grant.DecidedBy != "policy:auto" || prepared.ExtraCredits != 0 ||
+				// Text to Motion is priced at 10 Meshy credits since #626 (2026-12-02 batch):
+				// the prepared input and the Task freeze the same native quote.
+				prepared.NativeQuote == nil || prepared.NativeQuote.Unit != "meshy.credit" || prepared.NativeQuote.TotalAmount != "10" ||
+				prepared.NativeQuote.ExtraAmount != "0" || !schema.SameNativeQuote(task.NativeQuote, prepared.NativeQuote) {
 				t.Fatalf("wrong exact grant/cost: %+v", grant)
 			}
 			registered := false
 			for _, o := range observations {
 				if o.Registered {
 					registered = true
-					if o.EstimatedCredits != 10 || o.TaskID != result.TaskID {
+					if o.EstimatedCredits != 0 || !schema.SameNativeQuote(o.NativeQuote, prepared.NativeQuote) || o.TaskID != result.TaskID {
 						t.Fatalf("wrong accepted-cost evidence: %+v", o)
 					}
 				}

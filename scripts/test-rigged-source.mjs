@@ -119,7 +119,10 @@ async function waitTask(context, taskID, timeout = 180000) {
 }
 
 async function submitTask(context, sessionID, capability, offeringID, input) {
-  const prepared = await api(context, 'POST', routes.task_prepare, { session_id: sessionID, capability, offering_id: offeringID, input });
+  // #626: an Offering with a native extra part declares a consent parameter the person ticks (the panel's checkbox).
+  const consent = offering(offeringID).parameters.some((parameter) => parameter.name === 'authorize_extra_credits');
+  const prepared = await api(context, 'POST', routes.task_prepare, { session_id: sessionID, capability, offering_id: offeringID,
+    input: consent ? { authorize_extra_credits: true, ...input } : input });
   const key = `rigged-${prepared.prepared_input_id}`;
   const grant = await api(context, 'POST', routes.task_grants, { prepared_input_id: prepared.prepared_input_id }, { 'Idempotency-Key': key });
   if (grant.status === 'pending') await api(context, 'PUT', routes.task_grant_decision.replace('{requestID}', grant.request_id), { decision: 'approve' });
@@ -144,14 +147,22 @@ function age(taskID) {
  * 404 for the original task) and the plan kept plan_task_failed with a retryable step.
  */
 function oldFailedPlan(id, source, step) {
+  // #626: a natively priced step (the Meshy animation) carries the Offering's default native quote from the public
+  // projection and approves no legacy credits; a legacy-priced one (retexture) keeps its estimated credits.
+  const projected = step.projected;
+  const native = projected?.price_mode === 'native';
+  assert(!native || projected.default_native_quote, `${step.offering} is native without a default quote`);
+  const credits = native ? 0 : offering(step.offering).estimated_credits;
+  assert(Number.isInteger(credits), `${step.offering} has neither a native quote nor legacy credits`);
   sql(`UPDATE generation_tasks SET state = 'FAILED', failure_json = ${quote(JSON.stringify({ class: 'rejected', retryable: false, detail: 'Task not found' }))} WHERE id = ${quote(step.task.id)}`);
   const owner = sql(`SELECT owner_id FROM generation_tasks WHERE id = ${quote(source.task.id)}`);
   const session = sql(`SELECT session_id FROM generation_tasks WHERE id = ${quote(source.task.id)}`);
-  const steps = [{ capability: step.capability, offering_id: step.offering, input: step.input, estimated_credits: offering(step.offering).estimated_credits,
+  const steps = [{ capability: step.capability, offering_id: step.offering, input: step.input,
+    ...(native ? { native_quote: projected.default_native_quote } : {}), estimated_credits: credits,
     revision: offering(step.offering).revision, state: 'FAILED', task_id: step.task.id, retry: 0, failure: 'plan_task_failed', retryable: true }];
   const now = new Date(Date.now() - 3600 * 1000).toISOString();
   sql(`INSERT INTO processing_plans (id, owner_id, session_id, source_task_id, source_asset_id, state, approved_credits, request_hash, steps_json, failure, created_at, updated_at, version)
-    VALUES (${quote(id)}, ${quote(owner)}, ${quote(session)}, ${quote(source.task.id)}, ${quote(source.asset)}, 'FAILED', ${steps[0].estimated_credits}, 'old-plan', ${quote(JSON.stringify(steps))}, 'plan_task_failed', ${quote(now)}, ${quote(now)}, 3)`);
+    VALUES (${quote(id)}, ${quote(owner)}, ${quote(session)}, ${quote(source.task.id)}, ${quote(source.asset)}, 'FAILED', ${credits}, 'old-plan', ${quote(JSON.stringify(steps))}, 'plan_task_failed', ${quote(now)}, ${quote(now)}, 3)`);
 }
 
 const mainGLB = (task) => task.assets.find((asset) => asset.role === 'model' && asset.variant === 'rigged_character_glb_url');
@@ -230,15 +241,19 @@ const holder = await submitTask(setupContext, session.id, 'text-to-3d', SOURCE_O
 const recovered = await submitTask(setupContext, session.id, 'text-to-3d', SOURCE_OFFERING, { prompt: 'A wooden crate, recovered' });
 // Every engine and viewport signs in as this owner (a mock login makes a new user each time).
 const signedIn = await setupContext.storageState();
-await setup.close();
 
 const character = mainGLB(bigRig);
 assert(character && character.size > 73400320, `large rigged character ${JSON.stringify(character)}`);
 assert(firstGLB(bigRig).variant.startsWith('basic_animations.'), `the mock result does not list its attachments first: ${firstGLB(bigRig).variant}`);
+const projectedOffering = async (capability, id) =>
+  (await api(setupContext, 'GET', `${routes.offerings}?capability=${capability}`)).offerings.find((entry) => entry.id === id);
+const retexProjected = await projectedOffering('retexture', RETEXTURE);
+const animProjected = await projectedOffering('animation', ANIMATION);
+await setup.close();
 oldFailedPlan(`old-retexture-${Date.now()}`, { task: retexSource, asset: retexSource.assets.find((asset) => asset.variant === 'glb').id },
-  { capability: 'retexture', offering: RETEXTURE, input: retexInput, task: retexTask });
+  { capability: 'retexture', offering: RETEXTURE, input: retexInput, task: retexTask, projected: retexProjected });
 oldFailedPlan(`old-animation-${Date.now()}`, { task: smallRig2, asset: mainGLB(smallRig2).id },
-  { capability: 'animation', offering: ANIMATION, input: { action_id: 14 }, task: animTask });
+  { capability: 'animation', offering: ANIMATION, input: { action_id: 14 }, task: animTask, projected: animProjected });
 for (const task of [big, bigRig, small, smallRig, smallRig2, retexSource, holder]) age(task.id);
 {
   const owner = sql(`SELECT owner_id FROM generation_tasks WHERE id = ${quote(holder.id)}`);

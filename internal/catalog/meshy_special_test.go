@@ -3,6 +3,7 @@ package catalog
 import (
 	"encoding/json"
 	"slices"
+	"strconv"
 	"strings"
 	"testing"
 
@@ -21,6 +22,15 @@ var meshySpecial = []struct {
 	{"meshy/processing/repair-printability", "repair-printability", "print/repair", 10, []string{"model", "report"}},
 	{"meshy/processing/multi-color-print", "multi-color-print", "print/multi-color", 10, []string{"print-archive"}},
 	{"meshy/prime/text-to-motion", "text-to-motion", "text-to-motion", 10, []string{"clip"}},
+}
+
+// meshySpecialLegacyCredits is the legacy estimate a step still carries: only
+// the disabled Repair keeps one; a natively priced step carries zero.
+func meshySpecialLegacyCredits(capability string, credits int) int {
+	if capability == "repair-printability" {
+		return credits
+	}
+	return 0
 }
 
 func specialParameter(t *testing.T, o schema.Offering, name string) schema.Parameter {
@@ -59,14 +69,16 @@ func TestMeshySpecialQualifiedAvailabilityWithExactDelivery(t *testing.T) {
 				o.Retry.MaxAttempts != 2 || !slices.Contains(retryable, schema.FailureTimedOut) ||
 				!slices.Contains(retryable, schema.FailureUpstreamUnavailable) ||
 				!slices.Contains(retryable, schema.FailureRateLimited) ||
-				!o.CreditsMetered || o.EstimatedCredits != tc.credits {
+				!o.CreditsMetered || o.EstimatedCredits != meshySpecialLegacyCredits(tc.capability, tc.credits) {
 				t.Fatalf("unsafe qualification contract: %+v", o)
 			}
-			// The free analysis declares its zero in Meshy credits (#626).
-			if tc.capability == "analyze-printability" {
+			// The enabled steps declare their price in Meshy credits (#626): the free
+			// analysis its zero, the others the same flat price as before. The
+			// disabled Repair keeps its legacy estimate.
+			if tc.capability != "repair-printability" {
 				quote, err := o.DefaultNativeQuote(nil)
-				if err != nil || quote == nil || quote.Unit != "meshy.credit" || quote.TotalAmount != "0" || len(quote.Components) != 0 {
-					t.Fatalf("analysis native price = %+v %v", quote, err)
+				if err != nil || quote == nil || quote.Unit != "meshy.credit" || quote.TotalAmount != strconv.Itoa(tc.credits) || quote.ExtraAmount != "0" || len(quote.Components) != 0 {
+					t.Fatalf("%s native price = %+v %v", tc.capability, quote, err)
 				}
 			}
 			if tc.capability == "repair-printability" {
@@ -340,11 +352,9 @@ func TestMeshyQualifiedPromotionAvailabilityAndPublicContract(t *testing.T) {
 			}
 			continue
 		}
-		revision := "2026-11-04.93.1"
-		if tc.capability == "text-to-motion" {
-			revision = "2026-10-15.2"
-		}
-		// The free analysis is priced natively at zero Meshy credits since #626.
+		// The free analysis is priced natively at zero Meshy credits since #626, and
+		// the paid steps at their flat Meshy price since the 2026-12-02 batch.
+		revision := "2026-12-02.626.1"
 		if tc.capability == "analyze-printability" {
 			revision = "2026-11-30.626.3"
 		}
