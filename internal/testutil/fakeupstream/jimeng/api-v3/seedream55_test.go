@@ -165,3 +165,67 @@ func TestSeedream55RefusesGroupGenerationAndBadFormats(t *testing.T) {
 		t.Fatalf("disabled must pass: %d %v", status, body)
 	}
 }
+
+// The 5.5 page (read 2026-12-03) gives usage input_images, generated_images,
+// output_tokens = sum(width x height) / 256 rounded down and an equal
+// total_tokens; safety_identifier is echoed back.
+func TestSeedream55UsageAndSafetyIdentifier(t *testing.T) {
+	f := newFixture(t, fakeupstream.Config{})
+	status, body := post55(f, request55(map[string]any{
+		"size": "2880x1440", "safety_identifier": "user-hash-1",
+		"image": []string{"https://example.test/a.png", "https://example.test/b.png"},
+	}))
+	if status != http.StatusOK {
+		t.Fatalf("%d %v", status, body)
+	}
+	tokens := float64(2880 * 1440 / 256)
+	if testkit.Field(t, body, "usage", "input_images") != float64(2) ||
+		testkit.Field(t, body, "usage", "generated_images") != float64(1) ||
+		testkit.Field(t, body, "usage", "output_tokens") != tokens ||
+		testkit.Field(t, body, "usage", "total_tokens") != tokens {
+		t.Fatalf("usage does not follow the page: %v", body["usage"])
+	}
+	if body["safety_identifier"] != "user-hash-1" {
+		t.Fatalf("safety_identifier not echoed: %v", body)
+	}
+	_, plain := post55(f, request55(nil))
+	if _, present := plain["safety_identifier"]; present || testkit.Field(t, plain, "usage", "input_images") != float64(0) {
+		t.Fatalf("no safety_identifier was sent and no reference: %v", plain)
+	}
+}
+
+// The page requires data:image/<lowercase format>;base64,... with a format of
+// jpeg, png, webp, bmp, tiff, gif, heic or heif; the table's
+// InvalidImageURL.InvalidFormat is the constructed refusal for the others.
+func TestSeedream55ReferenceDataURIFormats(t *testing.T) {
+	f := newFixture(t, fakeupstream.Config{})
+	pixel := "iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mNkYPhfDwAChwGA60e6kgAAAABJRU5ErkJggg=="
+	for _, refused := range []string{"data:image/PNG;base64," + pixel, "data:image/svg+xml;base64," + pixel, "data:image/jpg;base64," + pixel} {
+		status, body := post55(f, request55(map[string]any{"image": []string{refused}}))
+		if status != http.StatusBadRequest || testkit.Field(t, body, "error", "code") != "InvalidImageURL.InvalidFormat" ||
+			testkit.Field(t, body, "error", "message") != "Invalid base64 image url" {
+			t.Fatalf("%.30s must be refused as InvalidFormat: %d %v", refused, status, body)
+		}
+	}
+	// A listed lowercase format passes the format check (the 1x1 picture then
+	// fails the size check, which is a different refusal).
+	status, body := post55(f, request55(map[string]any{"image": []string{"data:image/png;base64," + pixel}}))
+	if status != http.StatusBadRequest || testkit.Field(t, body, "error", "param") != "image" {
+		t.Fatalf("a 1x1 PNG is below the 15 pixel floor: %d %v", status, body)
+	}
+	// Seedream 4.5 keeps accepting what it accepted.
+	if status, body := post55(f, request55(map[string]any{"model": Model, "image": []string{"data:image/PNG;base64," + pixel}})); status != http.StatusBadRequest || testkit.Field(t, body, "error", "param") != "image" {
+		t.Fatalf("4.5 format handling changed: %d %v", status, body)
+	}
+}
+
+// The IPM 429 of the official table answers the table's English message.
+func TestSeedream55IPMRateLimitAnswersTheOfficialMessage(t *testing.T) {
+	f := newFixture(t, fakeupstream.Config{})
+	status, _, body := f.Do("POST", Prefix+"/images/generations", key, request55(nil), UpstreamCodeHeader, "ModelAccountIpmRateLimitExceeded")
+	if status != http.StatusTooManyRequests || testkit.Field(t, body, "error", "code") != "ModelAccountIpmRateLimitExceeded" ||
+		testkit.Field(t, body, "error", "type") != "TooManyRequests" ||
+		testkit.Field(t, body, "error", "message") != "IPM (Images Per Minute) limit of the model is exceeded." {
+		t.Fatalf("%d %v", status, body)
+	}
+}
