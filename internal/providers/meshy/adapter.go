@@ -134,6 +134,12 @@ func (a *Adapter) Start(
 	if request.Offering.Capability == generation.TextToImage || request.Offering.Capability == generation.ImageToImage {
 		body, err = imagewire.Build(ctx, request, a.inputAssets)
 		if err != nil {
+			// The input-limit refusal (#801) is already classified with its
+			// UserFacing Schema text; keep it so the turn language applies.
+			var provider *generation.ProviderError
+			if errors.As(err, &provider) && provider.Failure != nil {
+				return generation.Observation{}, err
+			}
 			return generation.Observation{}, providerFailure(generation.FailureInvalidInput, false, err.Error())
 		}
 	} else {

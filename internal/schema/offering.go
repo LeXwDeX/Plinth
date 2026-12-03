@@ -367,6 +367,13 @@ type ExecutionMessages struct {
 	// actual dimensions and the maximum pixel count without inventing a
 	// minimum width or height.
 	InputSourcePixels string `json:"input_source_pixels,omitempty"`
+	// InputImagePixels is the pixel-limit refusal for an image input the
+	// person can shrink (#801): {label}, {width}, {height}, {max_pixels} and
+	// the suggested {suggested_width}×{suggested_height} within the limit.
+	InputImagePixels string `json:"input_image_pixels,omitempty"`
+	// InputImageTooLarge is the byte-limit refusal for an input file at
+	// request encoding (#801): {label}, {size} and {limit}.
+	InputImageTooLarge string `json:"input_image_too_large,omitempty"`
 	// InputParameterInvalid is the refusal for one input parameter with an
 	// invalid value; {label} is the parameter's public Schema label.
 	// InputParametersInvalid is the same refusal when no public label exists.

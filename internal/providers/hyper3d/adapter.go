@@ -864,8 +864,13 @@ func fail(class generation.FailureClass, retryable bool, detail string) error {
 
 // multipartInputFailure refuses a request whose multipart body cannot be
 // built. A file without a reliable upload extension says so, because Hyper3D
-// reads the model format from the part's filename.
+// reads the model format from the part's filename. An input-limit refusal
+// (#801) is already classified with its Schema text and is kept as it is.
 func multipartInputFailure(detail string, err error) error {
+	var provider *generation.ProviderError
+	if errors.As(err, &provider) && provider.Failure != nil {
+		return err
+	}
 	if errors.Is(err, uploadname.ErrNoReliableExtension) {
 		detail += "：" + err.Error()
 	}
