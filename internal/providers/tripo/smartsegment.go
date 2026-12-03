@@ -124,7 +124,10 @@ func smartSegmentOptions(o generation.Offering) (providerOptions, error) {
 	exports := map[int]bool{}
 	controls := 0
 	if options.NativeConversion == nil {
-		if o.Cost != nil || o.CostPolicy != nil || options.ConvertEndpoint != "" {
+		// Neither the legacy cost nor a native price may charge exports the shape
+		// does not deliver (#626 prices them natively by the format selection).
+		if o.Cost != nil || o.CostPolicy != nil || options.ConvertEndpoint != "" ||
+			(o.NativePricing != nil && (o.NativePricing.Selection != nil || o.NativePricing.ConsentParameter != "")) {
 			return options, smartSegmentProtocolError()
 		}
 	} else {

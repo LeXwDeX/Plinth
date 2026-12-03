@@ -544,6 +544,8 @@ describe('AssetListBoard board actions (#329d)', () => {
     expect(accept.textContent).toContain('2');
     expect(screen.getByTestId('asset-board-selected-count').textContent)
       .toBe(messages['ui.asset_list.board.selected_count'].replace('{count}', '2'));
+    // #675: both selected items await review, so the two counts agree and no extra note is shown.
+    expect(screen.queryByTestId('asset-board-selected-pending')).toBeNull();
 
     fireEvent.click(accept);
     await waitFor(() => expect(review).toHaveBeenCalledTimes(1));
@@ -554,6 +556,26 @@ describe('AssetListBoard board actions (#329d)', () => {
     });
     await waitFor(() => expect(screen.getByTestId('asset-board-selected-count').textContent)
       .toBe(messages['ui.asset_list.board.selected_count'].replace('{count}', '0')));
+  });
+
+  // #675: the accept button counts only the items awaiting review while "selected" counts every
+  // ticked item; when they differ the board says how many of the selection await review.
+  it('says how many selected items await review when the selection holds others', async () => {
+    renderBoard(boardFixture());
+    await waitFor(() => expect(screen.getByTestId('asset-board-select-item-2d')).toBeTruthy());
+
+    fireEvent.click(screen.getByTestId('asset-board-select-item-2d'));
+    fireEvent.click(screen.getByTestId('asset-board-select-item-model-a'));
+    const accept = screen.getByTestId('asset-board-accept-selected') as HTMLButtonElement;
+    expect(accept.textContent).toBe(messages['ui.asset_list.board.accept_selected'].replace('{count}', '1'));
+    expect(screen.getByTestId('asset-board-selected-count').textContent)
+      .toBe(messages['ui.asset_list.board.selected_count'].replace('{count}', '2'));
+    expect(screen.getByTestId('asset-board-selected-pending').textContent)
+      .toBe(messages['ui.asset_list.board.selected_pending'].replace('{count}', '1'));
+
+    // Dropping the accepted item makes the counts agree again and the note goes away.
+    fireEvent.click(screen.getByTestId('asset-board-select-item-model-a'));
+    expect(screen.queryByTestId('asset-board-selected-pending')).toBeNull();
   });
 
   // A stale list version (409) is not a per-item refusal: the board re-reads

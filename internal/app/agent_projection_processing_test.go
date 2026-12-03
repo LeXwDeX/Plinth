@@ -9,6 +9,7 @@ import (
 	"github.com/LeXwDeX/Plinth/internal/catalog"
 	"github.com/LeXwDeX/Plinth/internal/catalog/catalogtest"
 	"github.com/LeXwDeX/Plinth/internal/generation"
+	"github.com/LeXwDeX/Plinth/internal/schema"
 )
 
 func TestAgentOfferingProjectionIncludesProcessingDependenciesAndCredits(t *testing.T) {
@@ -30,7 +31,9 @@ func TestAgentOfferingProjectionIncludesProcessingDependenciesAndCredits(t *test
 			if offering.OfferingID != "meshy/processing/animation" {
 				continue
 			}
-			if offering.EstimatedCredits != 3 || len(offering.Sources) != 1 || offering.Sources[0].Parameter != "source_task" || len(offering.Sources[0].TaskCapabilities) != 1 || offering.Sources[0].TaskCapabilities[0] != "rigging" {
+			// Priced natively at 3 Meshy credits per action since #626 (2026-12-02 batch).
+			if offering.PriceMode != "native" || offering.EstimatedCredits != 0 || offering.DefaultNativeQuote == nil ||
+				offering.DefaultNativeQuote.Unit != "meshy.credit" || offering.DefaultNativeQuote.TotalAmount != "3" || len(offering.Sources) != 1 || offering.Sources[0].Parameter != "source_task" || len(offering.Sources[0].TaskCapabilities) != 1 || offering.Sources[0].TaskCapabilities[0] != "rigging" {
 				t.Fatalf("animation projection = %#v", offering)
 			}
 			return
@@ -229,7 +232,10 @@ func TestAgentProjectionCompactsLargeOptionLists(t *testing.T) {
 	// (native quotes and the extra-credit consent parameter on the projected Offerings), and #775
 	// declares per Offering whether the output can carry an alpha channel (127,946 bytes on
 	// 2026-11-30, 970 over the old budget), so the budget moves to 128 KiB.
-	if len(raw) > 128*1024 {
+	// The 2026-12-02 #626 batch prices eleven Meshy fixed-price and six Tripo geometry
+	// Offerings natively (a default and an upper native quote on each, 133,420 bytes
+	// on 2026-12-02, 2,348 over the old budget), so the budget moves to 132 KiB.
+	if len(raw) > 132*1024 {
 		t.Fatalf("agent list_offerings projection = %d bytes", len(raw))
 	}
 }
@@ -257,18 +263,19 @@ func TestAgentOfferingProjectionPricesTheFixedExtraFormats(t *testing.T) {
 			if string(offering["offering_id"]) != `"tripo/geometry/smartsegment-model"` {
 				continue
 			}
-			var quote struct {
-				Base       int    `json:"base_credits"`
-				Extra      int    `json:"extra_credits"`
-				ExtraFor   string `json:"extra_for"`
-				ExtraFixed bool   `json:"extra_fixed"`
-				Total      int    `json:"total_credits"`
+			// Priced natively in Tripo credits since #626 (2026-12-02 batch): the
+			// default native quote is the step as it will be frozen, the five fixed
+			// exports included, so the Agent still never quotes the bare base.
+			if _, legacy := offering["default_quote"]; legacy {
+				t.Fatalf("a natively priced Offering also carries a legacy default_quote: %s", offering["default_quote"])
 			}
-			if err := json.Unmarshal(offering["default_quote"], &quote); err != nil {
-				t.Fatalf("default_quote = %s: %v", offering["default_quote"], err)
+			var quote schema.NativeQuote
+			if err := json.Unmarshal(offering["default_native_quote"], &quote); err != nil {
+				t.Fatalf("default_native_quote = %s: %v", offering["default_native_quote"], err)
 			}
-			if quote.Base != 55 || quote.Extra != 50 || quote.Total != 105 || !quote.ExtraFixed || !strings.Contains(quote.ExtraFor, "USDZ") {
-				t.Fatalf("default_quote = %+v", quote)
+			if quote.Unit != "tripo.credit" || quote.BaseAmount != "55" || quote.ExtraAmount != "50" || quote.TotalAmount != "105" ||
+				len(quote.Components) != 1 || quote.Components[0].ID != "format_conversions" || quote.Components[0].Amount != "50" {
+				t.Fatalf("default_native_quote = %+v", quote)
 			}
 			return
 		}
@@ -358,8 +365,9 @@ func TestAgentOfferingProjectionStatesReferenceImageCapacity(t *testing.T) {
 	// #249 moved the budget to 112 KiB when Offering knowledge joined the
 	// projection; the game-asset batch (#277, #278, #279) moved it to 120 KiB,
 	// and the Agent's 2D image count (#586) to 124 KiB; the native prices of #626 and the
-	// per-Offering alpha declaration of #775 to 128 KiB (see the other budget above).
-	if len(raw) > 128*1024 {
+	// per-Offering alpha declaration of #775 to 128 KiB, and the 2026-12-02 #626 batch of
+	// native prices to 132 KiB (see the other budget above).
+	if len(raw) > 132*1024 {
 		t.Fatalf("agent list_offerings projection = %d bytes", len(raw))
 	}
 }
