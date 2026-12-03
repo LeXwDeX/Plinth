@@ -184,7 +184,7 @@ Provider 的 `error_mapping` 与专属分类都没命中时，HTTP 层按下面�
 
 ### 平台本地输入拒绝（#801）
 
-请求编码前由平台自己判定，不是上游错误码；按 Offering 声明的上限执行，不放宽上限，也不静默缩图。图同步适配器（`schemaimages`，OpenAI、Gemini、Jimeng 共用）在 `ValidateInput`（建 Task 前）和 `Start`（冻结输入）两处做同一检查，只读资产记录的字节数与图片文件头，不向上游发请求。
+请求编码前由平台自己判定，不是上游错误码；按 Offering 声明的上限执行，不放宽上限，也不静默缩图。图同步适配器（`schemaimages`，OpenAI、Gemini、Jimeng 共用）在 `ValidateInput`（建 Task 前）和 `Start`（冻结输入）两处做同一检查，Meshy 的文生图、图生图 Offering 同样如此；只读资产记录的字节数与图片文件头，不向上游发请求。
 
 | 情况 | 依据的声明 | 现归类 | retryable | 用户一步重试 | 文案 |
 |---|---|---|---|---|---|

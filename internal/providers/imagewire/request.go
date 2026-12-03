@@ -421,6 +421,11 @@ func Build(ctx context.Context, request generation.StartRequest, resolver genera
 			if resolver == nil || len(assets) == 0 {
 				return nil, fmt.Errorf("参数 %s 缺少已解析资产", p.Name)
 			}
+			// A single asset sends only its first file, as EncodeMultipart and
+			// checkInputLimits do; the rest are never read.
+			if p.Type == "asset" && len(assets) > 1 {
+				assets = assets[:1]
+			}
 			values := make([]any, 0, len(assets))
 			for _, asset := range assets {
 				if p.MaxBytes <= 0 {
