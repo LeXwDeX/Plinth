@@ -52,3 +52,42 @@ func TestShippedPromptAsksBeforeAnUnapproved3DRedo_751(t *testing.T) {
 		t.Errorf("the 3D redo rule appears %d times in the craft briefs, want 1", found)
 	}
 }
+
+// #751: the system prompt's "send independent paid steps together" line is
+// what pushed the extra versions out in parallel. It keeps its rule for other
+// steps and points 3D redo and another model's version at the 3D craft brief,
+// so it does not override the ask-once rule there. It only points; the rule
+// itself stays in one place.
+func TestShippedSystemPromptLeavesThe3DRedoToTheCraftBrief_751(t *testing.T) {
+	product, err := catalog.LoadDefault()
+	if err != nil {
+		t.Fatal(err)
+	}
+	agent := product.Application().Chat.Agent
+	const parallel = "互不依赖的付费步骤在同一次回复里一起发出"
+	line := ""
+	for _, candidate := range strings.Split(agent.SystemPrompt, "\n") {
+		if strings.Contains(candidate, parallel) {
+			line = candidate
+		}
+	}
+	if line == "" {
+		t.Fatalf("the system prompt lost %q", parallel)
+	}
+	const pointer = "3D 整体重做或换模型另出一版除外，见 3D 制作要领"
+	if !strings.Contains(line, pointer) {
+		t.Errorf("the parallel-steps line %q does not exempt the 3D redo, want %q", line, pointer)
+	}
+	if count := strings.Count(agent.SystemPrompt, "3D 整体重做"); count != 1 {
+		t.Errorf("the system prompt mentions the 3D redo %d times, want only the pointer", count)
+	}
+	found := false
+	for _, prompt := range agent.CraftPrompts {
+		if prompt.ID == "model3d" {
+			found = strings.HasPrefix(prompt.Text, "【3D 制作要领】")
+		}
+	}
+	if !found {
+		t.Errorf("the pointer names 【3D 制作要领】 but no model3d craft brief starts with it")
+	}
+}

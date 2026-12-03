@@ -19,6 +19,7 @@ import (
 	"github.com/LeXwDeX/Plinth/internal/assets/modelinput/modelinputtest"
 	"github.com/LeXwDeX/Plinth/internal/catalog"
 	"github.com/LeXwDeX/Plinth/internal/generation"
+	"github.com/LeXwDeX/Plinth/internal/schema"
 )
 
 // smartSegmentDeliveryInputs serves one owned source asset to the adapter.
@@ -394,7 +395,7 @@ func TestSmartSegmentDeclarationShapes(t *testing.T) {
 			t.Fatalf("%s current declaration: %v", kind, err)
 		}
 		legacy := f.request.Offering
-		legacy.Cost, legacy.CostPolicy = nil, nil
+		legacy.Cost, legacy.CostPolicy, legacy.NativePricing = nil, nil, nil
 		legacy.Parameters = nil
 		for _, p := range f.request.Offering.Parameters {
 			if p.Name != "output_formats" && p.Name != "authorize_extra_credits" && p.Name != "export_texture_size" {
@@ -417,8 +418,18 @@ func TestSmartSegmentDeclarationShapes(t *testing.T) {
 		if err := ValidateOffering(legacy); err != nil {
 			t.Fatalf("%s legacy snapshot: %v", kind, err)
 		}
+		// Neither the current native price of the exports (#626) nor the legacy
+		// cost that priced them before may ride on the shape without exports.
 		mixed := legacy
-		mixed.Cost = f.request.Offering.Cost
+		mixed.NativePricing = f.request.Offering.NativePricing
+		if mixed.NativePricing == nil || mixed.NativePricing.Selection == nil {
+			t.Fatalf("%s current declaration does not price its exports natively", kind)
+		}
+		if err := ValidateOffering(mixed); err == nil {
+			t.Fatalf("%s native export price without exports accepted", kind)
+		}
+		mixed = legacy
+		mixed.Cost = &schema.CostDeclaration{BaseCredits: 85, ExtraCredits: 10, SelectionParameter: "output_formats", ConsentParameter: "authorize_extra_credits"}
 		if err := ValidateOffering(mixed); err == nil {
 			t.Fatalf("%s cost without exports accepted", kind)
 		}
