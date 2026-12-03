@@ -31,7 +31,9 @@ type Protocol = generation.ImageProtocol
 // 通过 CloseWithError 传播，使 httpjson 在上游提交前失败。
 // 每个文件分片的文件名在返回前按资产已核验的媒体类型确定；无可靠扩展名
 // 的资产在此同步拒绝（错误包裹 uploadname.ErrNoReliableExtension），
-// 调用方因此在任何派发许可或上游请求之前得知原因。
+// 调用方因此在任何派发许可或上游请求之前得知原因。超过 max_bytes 的资产、
+// alpha_flatten 适用且像素超过声明上限的图片也在此同步拒绝（#801），返回带 Schema 文案、不可
+// 重试的 invalid_input ProviderError，不再在管道里失败而被读成传输故障。
 func EncodeMultipart(
 	ctx context.Context,
 	request generation.StartRequest,
@@ -49,6 +51,9 @@ func EncodeMultipart(
 		return nil, "", err
 	}
 	if err := checkUploadFilenames(request, input); err != nil {
+		return nil, "", err
+	}
+	if err := checkInputLimits(ctx, request.Offering, input, request.InputAssets, resolver); err != nil {
 		return nil, "", err
 	}
 	reader, writer := io.Pipe()
@@ -399,6 +404,9 @@ func Build(ctx context.Context, request generation.StartRequest, resolver genera
 	if err := json.Unmarshal(request.Input, &input); err != nil {
 		return nil, err
 	}
+	if err := checkInputLimits(ctx, request.Offering, input, request.InputAssets, resolver); err != nil {
+		return nil, err
+	}
 	for _, p := range request.Offering.Parameters {
 		value, exists := input[p.Name]
 		if !exists || p.Name == request.Offering.ExtraConsentParameter() || generation.ParameterOmitted(p, input) {
@@ -412,6 +420,11 @@ func Build(ctx context.Context, request generation.StartRequest, resolver genera
 			assets := request.InputAssets[p.Name]
 			if resolver == nil || len(assets) == 0 {
 				return nil, fmt.Errorf("参数 %s 缺少已解析资产", p.Name)
+			}
+			// A single asset sends only its first file, as EncodeMultipart and
+			// checkInputLimits do; the rest are never read.
+			if p.Type == "asset" && len(assets) > 1 {
+				assets = assets[:1]
 			}
 			values := make([]any, 0, len(assets))
 			for _, asset := range assets {
