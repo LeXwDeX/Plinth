@@ -418,9 +418,6 @@ func (adapter *Adapter) Stream(
 		// call arguments so far may be half of what the model wrote.
 		return agents.Completion{}, agents.Transient(errors.New("agent stream ended before its last chunk"), 0)
 	}
-	if inlineImage && strings.TrimSpace(content.String()) == "" && len(calls) == 0 {
-		return agents.Completion{}, agents.ErrInlineImageOutput
-	}
 	result = agents.Completion{Content: content.String(), ReasoningContent: reasoning.String(), Usage: usage,
 		FinishReason: agents.FinishReasonOf(finish)}
 	for _, call := range calls {
@@ -431,6 +428,11 @@ func (adapter *Adapter) Stream(
 	// neither kept in the session nor sent back; the other calls of the reply
 	// stay as they are.
 	result.ToolCalls, dropped = agents.UsableToolCalls(result.ToolCalls)
+	// Judged after the drop: a drawn picture whose only call named no tool is
+	// still the model's own picture, never an empty answer sent again (#638).
+	if inlineImage && strings.TrimSpace(result.Content) == "" && len(result.ToolCalls) == 0 {
+		return agents.Completion{}, agents.ErrInlineImageOutput
+	}
 	return result, nil
 }
 

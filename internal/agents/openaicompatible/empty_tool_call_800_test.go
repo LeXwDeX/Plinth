@@ -3,6 +3,7 @@ package openaicompatible_test
 import (
 	"context"
 	"encoding/json"
+	"errors"
 	"io"
 	"log/slog"
 	"net/http"
@@ -174,5 +175,24 @@ func TestAStoredCallThatNamesNoToolIsNotSentAgain800(t *testing.T) {
 	want := `user|assistant+call-good(paint {"prompt":"cat"})+call-bare(list_assets {})|tool:call-good|tool:call-bare|user`
 	if got := strings.Join(shape, "|"); got != want {
 		t.Fatalf("sent = %s\nwant %s", got, want)
+	}
+}
+
+// #800 with #638: a stream that drew a picture and whose only call names no
+// tool still ends with ErrInlineImageOutput once that call is dropped, never
+// as an empty answer that would be sent again and billed again.
+func TestADrawnPictureWithOnlyACallThatNamesNoToolIsNotAnEmptyAnswer800(t *testing.T) {
+	stream := "data: {\"choices\":[{\"index\":0,\"delta\":{\"images\":[{\"type\":\"image_url\"}],\"tool_calls\":[{\"index\":0,\"id\":\"call_x\"}]}}]}\n\n" +
+		"data: {\"choices\":[{\"index\":0,\"delta\":{},\"finish_reason\":\"tool_calls\"}]}\n\n" +
+		"data: [DONE]\n\n"
+	transport := roundTripFunc(func(request *http.Request) (*http.Response, error) {
+		return &http.Response{StatusCode: http.StatusOK, Header: http.Header{"Content-Type": []string{"text/event-stream"}},
+			Body: io.NopCloser(strings.NewReader(stream))}, nil
+	})
+	adapter := resilienceAdapter(t, "https://configured-agent.test/v1/", "test-key",
+		func(config *openaicompatible.Config) { config.Client = &http.Client{Transport: transport} })
+	_, err := adapter.Stream(context.Background(), emptyToolCallRequest(), nil)
+	if !errors.Is(err, agents.ErrInlineImageOutput) {
+		t.Fatalf("err = %v, want ErrInlineImageOutput", err)
 	}
 }
