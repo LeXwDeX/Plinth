@@ -37,7 +37,11 @@ export function MultiviewUploadPanel({ images, target, lockNote = null, disabled
   const signature = images.join('\n');
   const [choices, setChoices] = useState<string[]>(() => defaultViewChoices(images.length, target.views));
   const [dismissedFor, setDismissedFor] = useState<string | null>(null);
-  useEffect(() => { setChoices(defaultViewChoices(images.length, target.views)); }, [signature, target.views, images.length]);
+  // The target is re-derived from the offerings projection (a new views array each time, #752), so the labels the person
+  // chose reset only when the view keys themselves change, not when the 3D pick changes to one with the same target.
+  const viewsKey = target.views.map((view) => view.value).join('\n');
+  // eslint-disable-next-line react-hooks/exhaustive-deps -- keyed by viewsKey, the value of target.views.
+  useEffect(() => { setChoices(defaultViewChoices(images.length, target.views)); }, [signature, viewsKey, images.length]);
   const messages = useSessionMessages(useChatStore((state) => state.activeSessionId));
   const sources = useWorkspaceStore((state) => state.attachmentSources);
   const openStageImage = useStudioStore((state) => state.openStageImage);

@@ -200,3 +200,31 @@ func TestUserOfferingFamilyRestoreDefaultClearsOnlyThePersonsLayer(t *testing.T)
 		})
 	}
 }
+
+// #813 review: the Agent's suggestion came first. The person's family value on
+// another shape overrides it there without dropping the Agent's reason, so a
+// later family restore-default shows the Agent's value with its reason.
+func TestUserOfferingFamilyValueKeepsTheAgentsReasonOnAMember(t *testing.T) {
+	for name, fixture := range familyStores(t) {
+		t.Run(name, func(t *testing.T) {
+			store, scope := fixture.store, agentparams.ScopeKey("owner", "session")
+			if err := store.SetAgentOffering(scope, "m/image", map[string]json.RawMessage{"texture": json.RawMessage(`true`)}, map[string]string{"texture": "needs textures"}); err != nil {
+				t.Fatal(err)
+			}
+			off := map[string]json.RawMessage{"texture": json.RawMessage(`false`)}
+			if _, err := store.SetUserOfferingFamily(scope, "m/text", off, map[string]map[string]json.RawMessage{"m/image": off}); err != nil {
+				t.Fatal(err)
+			}
+			if state := store.OfferingStates(scope, "m/image")["texture"]; state.Source != "user" || string(state.Value) != "false" {
+				t.Fatalf("m/image texture = %+v, want the person's false", state)
+			}
+			clear := map[string]json.RawMessage{"texture": json.RawMessage(`null`)}
+			if _, err := store.SetUserOfferingFamily(scope, "m/text", clear, map[string]map[string]json.RawMessage{"m/image": clear}); err != nil {
+				t.Fatal(err)
+			}
+			if state := store.OfferingStates(scope, "m/image")["texture"]; state.Source != "agent" || string(state.Value) != "true" || state.Reason != "needs textures" {
+				t.Fatalf("the Agent's value and reason on m/image did not survive: %+v", state)
+			}
+		})
+	}
+}
