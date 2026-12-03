@@ -210,6 +210,38 @@ func TestCanvasPromptLineAsksToLookBeforeUsingAHistoryImage753(t *testing.T) {
 	}
 }
 
+// #753: an English turn gets the same rules from the English bundle.
+func TestEnglishCanvasPromptLineAsksToLookBeforeUsingAHistoryImage753(t *testing.T) {
+	loaded, err := catalog.LoadDefault()
+	if err != nil {
+		t.Fatal(err)
+	}
+	texts, err := catalog.NewTextLocalizer(loaded.Application())
+	if err != nil {
+		t.Fatal(err)
+	}
+	schema := canvasLayersSchema709(t)
+	orchestrator := &Orchestrator{schema: schema, texts: texts}
+	board := &CanvasContext{Total: 5, OffConversation: 3}
+	line := orchestrator.canvasPrompt(catalog.WithLocale(context.Background(), "en"), TurnOptions{CanvasContext: board})
+	for _, want := range []string{
+		"no attached or selected image",
+		"did not say which asset",
+		"call " + schema.CanvasLayers.ToolName + " once to look",
+		"instead of reaching for an older image from the conversation",
+		"even where a skill says to look up history images first",
+		"layers added since the last turn come first, then images from the conversation",
+		"show a choice card",
+	} {
+		if !strings.Contains(line, want) {
+			t.Errorf("the English board line lacks %q: %q", want, line)
+		}
+	}
+	if strings.Contains(line, "{") {
+		t.Errorf("the English board line keeps a placeholder: %q", line)
+	}
+}
+
 func TestCanvasContextSurvivesTheStoredTurn709(t *testing.T) {
 	stored := TurnOptions{CanvasContext: &CanvasContext{Total: 1, Layers: []CanvasLayerContext{
 		{ID: "a", Handle: "@canvas1", Picture: &Attachment{Kind: "image", URL: "/api/assets/in_1"}}}}}
