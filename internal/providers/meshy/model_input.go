@@ -14,6 +14,7 @@ import (
 	"github.com/LeXwDeX/Plinth/internal/assets/modelinput"
 	"github.com/LeXwDeX/Plinth/internal/assets/modelsource"
 	"github.com/LeXwDeX/Plinth/internal/generation"
+	"github.com/LeXwDeX/Plinth/internal/providers/imagewire"
 	"github.com/LeXwDeX/Plinth/internal/schema"
 )
 
@@ -235,6 +236,14 @@ func (a *Adapter) readProfiledModel(ctx context.Context, request generation.Inpu
 func (a *Adapter) ValidateInput(ctx context.Context, request generation.InputValidationRequest) error {
 	if err := validateFrozenSourceResults(request); err != nil {
 		return err
+	}
+	if request.Offering.Capability == generation.TextToImage || request.Offering.Capability == generation.ImageToImage {
+		// The image request encoding (imagewire.Build in Start) refuses a
+		// reference over max_bytes or the alpha_flatten pixel bound; refuse it
+		// here too so no Task is created for it (#801).
+		if err := imagewire.CheckInputLimits(ctx, request.Offering, request.Input, request.InputAssets, a.inputAssets); err != nil {
+			return err
+		}
 	}
 	for _, p := range request.Offering.Parameters {
 		if p.ImageInput == nil {

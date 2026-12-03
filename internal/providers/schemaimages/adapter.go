@@ -5,6 +5,7 @@ import (
 	"context"
 	"encoding/base64"
 	"encoding/json"
+	"errors"
 	"fmt"
 	"io"
 	"net/http"
@@ -70,7 +71,7 @@ func (a *Adapter) Start(ctx context.Context, request generation.StartRequest) (g
 	if protocol.RequestEncoding == "multipart" {
 		multipartBody, contentType, err := imagewire.EncodeMultipart(ctx, request, a.inputs)
 		if err != nil {
-			return generation.Observation{}, failure(generation.FailureInvalidInput, err.Error())
+			return generation.Observation{}, encodeFailure(err)
 		}
 		if exchange, err = client.DoResponse(ctx, http.MethodPost, protocol.Endpoint, multipartBody, contentType, request.SubmissionKey, &response, true); err != nil {
 			return generation.Observation{}, err
@@ -78,7 +79,7 @@ func (a *Adapter) Start(ctx context.Context, request generation.StartRequest) (g
 	} else {
 		body, err := imagewire.Build(ctx, request, a.inputs)
 		if err != nil {
-			return generation.Observation{}, failure(generation.FailureInvalidInput, err.Error())
+			return generation.Observation{}, encodeFailure(err)
 		}
 		if exchange, err = client.DoJSONResponse(ctx, http.MethodPost, protocol.Endpoint, body, request.SubmissionKey, &response, true); err != nil {
 			return generation.Observation{}, err
@@ -186,6 +187,18 @@ func (a *Adapter) Observe(context.Context, generation.ObserveRequest) (generatio
 func (a *Adapter) OpenAsset(ctx context.Context, request generation.OpenAssetRequest) (io.ReadCloser, generation.AssetMetadata, error) {
 	return httpjson.OpenClaim(ctx, a.client.HTTPClient, request.Claim, request.Offering.AssetHosts, false)
 }
+
+// encodeFailure keeps a request-encoding refusal that already is a classified
+// ProviderError (the Schema pixel refusal, #801) and reads any other local
+// encoding error as invalid input.
+func encodeFailure(err error) error {
+	var provider *generation.ProviderError
+	if errors.As(err, &provider) && provider.Failure != nil {
+		return err
+	}
+	return failure(generation.FailureInvalidInput, err.Error())
+}
+
 func failure(class generation.FailureClass, message string) error {
 	return &generation.ProviderError{Failure: &generation.Failure{Class: class, SafeDetail: message}}
 }

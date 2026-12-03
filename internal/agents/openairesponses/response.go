@@ -301,7 +301,10 @@ func (o *outputs) completion(partial bool) agents.Completion {
 			case partial:
 				continue
 			}
-			if item.name == "" {
+			// #800: the same test as the Chat Completions Adapter, so a
+			// name of only spaces is never stored and later left out of
+			// the history (which would move the carried reasoning).
+			if !agents.UsableToolCall(agents.ToolCall{Name: item.name}) {
 				continue
 			}
 			result.ToolCalls = append(result.ToolCalls, agents.ToolCall{

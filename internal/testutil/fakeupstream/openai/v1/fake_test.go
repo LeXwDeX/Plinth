@@ -305,7 +305,10 @@ func TestToolResultsEchoMarkerAnswersWithTheRoundsToolResults(t *testing.T) {
 			{"role": "user", "content": "更早的一轮 " + ToolResultsEchoMarker},
 			{"role": "assistant", "content": "好的"},
 			{"role": "user", "content": text},
-			{"role": "assistant", "content": nil, "tool_calls": []map[string]any{{"id": "c1", "type": "function", "function": map[string]any{"name": "inspect_image", "arguments": "{}"}}}},
+			{"role": "assistant", "content": nil, "tool_calls": []map[string]any{
+				{"id": "c1", "type": "function", "function": map[string]any{"name": "inspect_image", "arguments": "{}"}},
+				{"id": "c2", "type": "function", "function": map[string]any{"name": "inspect_image", "arguments": "{}"}},
+			}},
 			{"role": "tool", "tool_call_id": "c1", "content": `{"message":"已检查"}`},
 			{"role": "tool", "tool_call_id": "c2", "content": "第二个结果"},
 		}

@@ -225,9 +225,10 @@ func (adapter *Adapter) Stream(
 		response  *http.Response
 		pictures  inlinepictures.Stats
 		refused   []byte
+		dropped   []string
 	)
 	defer func() {
-		adapter.logCall(request, true, started, first, bodyBytes, usage, response, pictures, refused, err)
+		adapter.logCall(request, true, started, first, bodyBytes, usage, response, pictures, refused, dropped, err)
 	}()
 	// An upstream that sends nothing ends at the first-byte timeout, not at the
 	// request timeout (#509).
@@ -417,13 +418,20 @@ func (adapter *Adapter) Stream(
 		// call arguments so far may be half of what the model wrote.
 		return agents.Completion{}, agents.Transient(errors.New("agent stream ended before its last chunk"), 0)
 	}
-	if inlineImage && strings.TrimSpace(content.String()) == "" && len(calls) == 0 {
-		return agents.Completion{}, agents.ErrInlineImageOutput
-	}
 	result = agents.Completion{Content: content.String(), ReasoningContent: reasoning.String(), Usage: usage,
 		FinishReason: agents.FinishReasonOf(finish)}
 	for _, call := range calls {
 		result.ToolCalls = append(result.ToolCalls, *call)
+	}
+	// #800: only the assembled call is judged, never a fragment: a call that
+	// names no tool once the stream has ended is dropped here, so it is
+	// neither kept in the session nor sent back; the other calls of the reply
+	// stay as they are.
+	result.ToolCalls, dropped = agents.UsableToolCalls(result.ToolCalls)
+	// Judged after the drop: a drawn picture whose only call named no tool is
+	// still the model's own picture, never an empty answer sent again (#638).
+	if inlineImage && strings.TrimSpace(result.Content) == "" && len(result.ToolCalls) == 0 {
+		return agents.Completion{}, agents.ErrInlineImageOutput
 	}
 	return result, nil
 }
@@ -441,10 +449,11 @@ func (adapter *Adapter) Complete(
 		pictures  inlinepictures.Stats
 		refused   []byte
 		usage     *agents.Usage
+		dropped   []string
 	)
 	defer func() {
 		// A call that failed before the response has no first byte to report.
-		adapter.logCall(request, false, started, first, bodyBytes, usage, response, pictures, refused, err)
+		adapter.logCall(request, false, started, first, bodyBytes, usage, response, pictures, refused, dropped, err)
 	}()
 	// A non-streamed answer arrives whole, so only the request timeout bounds
 	// it; the guard only classifies a broken connection as transient (#509).
@@ -504,6 +513,8 @@ func (adapter *Adapter) Complete(
 			Arguments: json.RawMessage(call.Function.Arguments),
 		})
 	}
+	// #800: as in Stream.
+	result.ToolCalls, dropped = agents.UsableToolCalls(result.ToolCalls)
 	return result, nil
 }
 
@@ -629,9 +640,10 @@ func (adapter *Adapter) send(
 func (adapter *Adapter) logCall(
 	request agents.Request, stream bool, started time.Time, first time.Duration,
 	bodyBytes int, usage *agents.Usage, response *http.Response,
-	pictures inlinepictures.Stats, refused []byte, err error,
+	pictures inlinepictures.Stats, refused []byte, dropped []string, err error,
 ) {
 	options := adapter.optionsFor(request)
+	_, omitted := agents.SendableMessages(request.Messages)
 	requestID, status := "", 0
 	if response != nil {
 		requestID = upstreamhttp.RequestID(response.Header)
@@ -660,6 +672,8 @@ func (adapter *Adapter) logCall(
 		ResponseBody:       refused,
 		Echoes:             echoes,
 		Err:                err,
+		DroppedToolCalls:   dropped,
+		OmittedToolCalls:   omitted,
 	})
 }
 
@@ -788,7 +802,9 @@ func marshalRequest(
 		Wire:       "chat_completions",
 		Kind:       thinking.reasoningKind(),
 	}
-	for _, message := range request.Messages {
+	// #800: a stored call that names no tool, and its result, are not sent.
+	messages, _ := agents.SendableMessages(request.Messages)
+	for _, message := range messages {
 		item := wireMessage{
 			Role:       message.Role,
 			Content:    message.Content,
@@ -827,12 +843,19 @@ func marshalRequest(
 			item.Content = parts
 		}
 		for _, call := range message.ToolCalls {
+			// The arguments member is required on a call sent back; a named call
+			// without arguments takes none, written as the empty object, as the
+			// Responses Adapter sends it (#800).
+			arguments := string(call.Arguments)
+			if strings.TrimSpace(arguments) == "" {
+				arguments = "{}"
+			}
 			item.ToolCalls = append(item.ToolCalls, wireToolCall{
 				ID:   call.ID,
 				Type: "function",
 				Function: wireToolFunction{
 					Name:      call.Name,
-					Arguments: string(call.Arguments),
+					Arguments: arguments,
 				},
 			})
 		}
