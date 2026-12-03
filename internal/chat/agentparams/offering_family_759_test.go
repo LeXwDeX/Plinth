@@ -4,6 +4,7 @@ import (
 	"encoding/json"
 	"fmt"
 	"path/filepath"
+	"strings"
 	"testing"
 
 	"github.com/LeXwDeX/Plinth/internal/adapters/sqlite/sqlitetest"
@@ -196,6 +197,42 @@ func TestUserOfferingFamilyRestoreDefaultClearsOnlyThePersonsLayer(t *testing.T)
 				if after := len(fixture.load()); after != before {
 					t.Fatalf("rows %d -> %d, want unchanged", before, after)
 				}
+			}
+		})
+	}
+}
+
+// #813 review: a session already over a lowered byte bound can still restore
+// the default. The tombstone replaces a longer value, so it never grows the
+// state and is admitted on both the family and the single-Offering path.
+func TestUserRestoreDefaultIsAdmittedOverALoweredByteBound(t *testing.T) {
+	for name, fixture := range familyStores(t) {
+		t.Run(name, func(t *testing.T) {
+			store, scope := fixture.store, agentparams.ScopeKey("owner", "session")
+			long := json.RawMessage(`"` + strings.Repeat("a", 512) + `"`)
+			set := map[string]json.RawMessage{"style": long, "prompt": long}
+			if _, err := store.SetUserOfferingFamily(scope, "m/text", set, map[string]map[string]json.RawMessage{"m/image": set}); err != nil {
+				t.Fatal(err)
+			}
+			store.SetLimits(0, 256) // the operator lowers the bound below what the session holds
+			clear := map[string]json.RawMessage{"style": json.RawMessage(`null`)}
+			if _, err := store.SetUserOfferingFamily(scope, "m/text", clear, map[string]map[string]json.RawMessage{"m/image": clear}); err != nil {
+				t.Fatalf("family restore-default over the bound: %v", err)
+			}
+			if err := store.SetUserOffering(scope, "m/image", map[string]json.RawMessage{"prompt": json.RawMessage(`null`)}); err != nil {
+				t.Fatalf("restore-default over the bound: %v", err)
+			}
+			for _, id := range []string{"m/text", "m/image"} {
+				if state := store.OfferingStates(scope, id)["style"]; state.Source != "default" {
+					t.Fatalf("%s style = %+v, want default", id, state)
+				}
+			}
+			if state := store.OfferingStates(scope, "m/image")["prompt"]; state.Source != "default" {
+				t.Fatalf("m/image prompt = %+v, want default", state)
+			}
+			// A value that grows the state is still refused.
+			if err := store.SetUserOffering(scope, "m/text", map[string]json.RawMessage{"extra": long}); err == nil {
+				t.Fatal("a new value over the bound was admitted")
 			}
 		})
 	}

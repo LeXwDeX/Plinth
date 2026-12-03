@@ -215,6 +215,12 @@ func (s *Store) setOfferings(scope string, patches []offeringPatch, user bool) e
 	return nil
 }
 
+// tombstoneGrows reports whether writing a null tombstone over the row (old,
+// when existed) adds bytes to the session's state.
+func tombstoneGrows(old json.RawMessage, existed bool) bool {
+	return !existed || len(old) < len("null")
+}
+
 // admitOfferingPatch applies one Offering's part to current within the
 // bounds, recording the rows to upsert and delete.
 func admitOfferingPatch(current, accepted map[string]json.RawMessage, deletedRows *[]string, patch offeringPatch, user bool, maxKeysPerScope, maxScopeBytes int) error {
@@ -245,7 +251,9 @@ func admitOfferingPatch(current, accepted map[string]json.RawMessage, deletedRow
 				delete(current, key)
 				return limitError("offering parameter key limit exceeded")
 			}
-			if totalBytes(current) > maxScopeBytes {
+			// A tombstone that does not grow the row is always admitted, so a
+			// session already over a lowered bound can still be cleared.
+			if tombstoneGrows(old, pinned) && totalBytes(current) > maxScopeBytes {
 				if pinned {
 					current[key] = old
 				} else {
@@ -265,7 +273,7 @@ func admitOfferingPatch(current, accepted map[string]json.RawMessage, deletedRow
 			if user {
 				old, existed := current[key]
 				current[key] = json.RawMessage("null")
-				if totalBytes(current) > maxScopeBytes {
+				if tombstoneGrows(old, existed) && totalBytes(current) > maxScopeBytes {
 					if existed {
 						current[key] = old
 					} else {

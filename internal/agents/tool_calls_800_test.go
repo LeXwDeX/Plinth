@@ -75,3 +75,33 @@ func TestSendableMessagesLeaveOutStoredCallsThatNameNoTool800(t *testing.T) {
 		t.Fatalf("a clean history = %#v, %d", out, omitted)
 	}
 }
+
+// #800 review: a gateway that numbers the calls of every reply the same way
+// gives a call that names no tool the ID of a kept call of an earlier reply.
+// The result of the later call answers that later call, so it goes with it.
+func TestSendableMessagesJudgeAResultByTheReplyItAnswers800(t *testing.T) {
+	messages := []agents.Message{
+		{Role: "user", Content: "paint a cat"},
+		{Role: "assistant", ToolCalls: []agents.ToolCall{{ID: "call_0", Name: "paint", Arguments: json.RawMessage(`{}`)}}},
+		{Role: "tool", ToolCallID: "call_0", Content: "done"},
+		{Role: "assistant", ToolCalls: []agents.ToolCall{{ID: "call_0"}}},
+		{Role: "tool", ToolCallID: "call_0", Content: "unknown tool"},
+		{Role: "assistant", Content: "here it is"},
+	}
+	sent, omitted := agents.SendableMessages(messages)
+	if omitted != 1 {
+		t.Fatalf("omitted = %d, want 1", omitted)
+	}
+	var shape []string
+	for _, message := range sent {
+		entry := message.Role + ":" + message.ToolCallID
+		for _, call := range message.ToolCalls {
+			entry += "+" + call.ID
+		}
+		shape = append(shape, entry)
+	}
+	want := []string{"user:", "assistant:+call_0", "tool:call_0", "assistant:"}
+	if !reflect.DeepEqual(shape, want) {
+		t.Fatalf("sent = %v, want %v", shape, want)
+	}
+}
