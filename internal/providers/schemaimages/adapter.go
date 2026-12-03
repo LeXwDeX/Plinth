@@ -133,12 +133,12 @@ func (a *Adapter) Start(ctx context.Context, request generation.StartRequest) (g
 			class := generation.FailureClass(rule.Class)
 			return generation.Observation{}, withExcerpt(
 				failureWithRetry(class, noPictureMessage(class, reason), rule.Retryable),
-				noPictureEvidence(response, protocol, exchange, reason, echoes),
+				noPictureEvidence(response, protocol, exchange, reason, request.SubmissionKey, echoes),
 			)
 		}
 		return generation.Observation{}, withExcerpt(
 			failure(generation.FailureProtocol, "上游完成但未返回图片"),
-			noPictureEvidence(response, protocol, exchange, "", echoes),
+			noPictureEvidence(response, protocol, exchange, "", request.SubmissionKey, echoes),
 		)
 	}
 	return generation.Observation{Phase: generation.UpstreamCompleted, Progress: 100, Artifacts: claims, DedupeKey: string(request.AttemptID) + ":completed"}, nil

@@ -455,7 +455,7 @@ func (c *Client) do(
 		return Response{}, classifyHTTP(response, payload)
 	}
 	if target == nil || response.StatusCode == http.StatusNoContent {
-		return Response{}, nil
+		return Response{StatusCode: response.StatusCode, Header: response.Header.Clone()}, nil
 	}
 	if err := json.Unmarshal(payload, target); err != nil {
 		return Response{}, &generation.ProviderError{Failure: withUpstreamEvidence(

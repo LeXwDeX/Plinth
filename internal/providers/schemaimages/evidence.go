@@ -56,11 +56,12 @@ const (
 // shape, the HTTP status, the upstream's request ID and the field structure
 // (names and JSON types, never values), so no image bytes, Base64 or prompt
 // text can reach a log. mappedReason is the reason word the connection maps,
-// when there was one.
-func noPictureEvidence(response map[string]any, protocol imagewire.Protocol, exchange httpjson.Response, mappedReason string, echoes []string) string {
+// when there was one. sentRequestID is the X-Request-ID the client sent; a
+// gateway that echoes it back has not given an upstream ID.
+func noPictureEvidence(response map[string]any, protocol imagewire.Protocol, exchange httpjson.Response, mappedReason, sentRequestID string, echoes []string) string {
 	shape, reason := noPictureShape(response, protocol, mappedReason)
 	parts := []string{"no_image=" + shape, fmt.Sprintf("http_status=%d", exchange.StatusCode)}
-	if id := upstreamRequestID(exchange.Header); id != "" {
+	if id := upstreamRequestID(exchange.Header, sentRequestID); id != "" {
 		parts = append(parts, "upstream_request_id="+id)
 	}
 	if reason != "" {
@@ -171,9 +172,13 @@ func token(word string) string {
 	return word
 }
 
-func upstreamRequestID(header http.Header) string {
+func upstreamRequestID(header http.Header, sent string) string {
 	for _, name := range upstreamRequestIDHeaders {
-		if value := strings.TrimSpace(header.Get(name)); evidenceRequestID.MatchString(value) {
+		value := strings.TrimSpace(header.Get(name))
+		if sent != "" && value == sent {
+			continue
+		}
+		if evidenceRequestID.MatchString(value) {
 			return value
 		}
 	}

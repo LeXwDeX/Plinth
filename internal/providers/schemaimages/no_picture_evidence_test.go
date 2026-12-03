@@ -144,6 +144,45 @@ func TestGPTImageEditNoPictureAnswerRecordsItsShape(t *testing.T) {
 	requireNoPayload(t, failure.UpstreamExcerpt, base64.StdEncoding.EncodeToString(png))
 }
 
+// A 204 still records its real status, and a request ID header that only
+// echoes the X-Request-ID the client sent is not taken for the upstream's own.
+func TestNoPictureEvidenceKeeps204StatusAndDropsEchoedRequestID(t *testing.T) {
+	product, err := catalog.LoadDefault()
+	if err != nil {
+		t.Fatal(err)
+	}
+	upstream := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		w.Header().Set("X-Request-Id", r.Header.Get("X-Request-ID"))
+		w.WriteHeader(http.StatusNoContent)
+	}))
+	t.Cleanup(upstream.Close)
+	adapter, err := schemaimages.New(schemaimages.Config{
+		BaseURL: upstream.URL, APIKey: "stub-key", HTTPClient: upstream.Client(),
+		ErrorMapping: declaredImageMapping(t, "openai-images"), InputAssets: officialAssetStore{},
+	})
+	if err != nil {
+		t.Fatal(err)
+	}
+	offering, input := normalizedInput(t, product, "openai/gpt-image-2/text-to-image", `{"prompt":"`+noPicturePrompt+`"}`)
+	_, err = adapter.Start(t.Context(), generation.StartRequest{
+		TaskID: "task", AttemptID: "attempt", OwnerID: "owner", SubmissionKey: "submission-802",
+		Offering: offering, Input: input,
+	})
+	failure := requireFailure(t, err)
+	if failure.Class != generation.FailureProtocol || failure.SafeDetail != "上游完成但未返回图片" {
+		t.Fatalf("failure = %+v", failure)
+	}
+	for _, want := range []string{"no_image=data_absent", "http_status=204"} {
+		if !strings.Contains(failure.UpstreamExcerpt, want) {
+			t.Errorf("excerpt %q lacks %q", failure.UpstreamExcerpt, want)
+		}
+	}
+	if strings.Contains(failure.UpstreamExcerpt, "upstream_request_id") {
+		t.Errorf("excerpt %q takes the echoed submission key for an upstream request ID", failure.UpstreamExcerpt)
+	}
+	requireNoPayload(t, failure.UpstreamExcerpt, "")
+}
+
 // A mapped refusal word keeps its class, retry flag and text, and the evidence
 // does not add a content-safety reason the user would see.
 func TestMappedRefusalKeepsItsClassAndRecordsTheReason(t *testing.T) {
