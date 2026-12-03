@@ -14,6 +14,7 @@ import (
 	"io"
 	"io/fs"
 	"net/http"
+	"slices"
 	"strconv"
 	"strings"
 	"sync"
@@ -57,7 +58,7 @@ const (
 var endpoints = []fakeupstream.Endpoint{
 	{Method: "POST", Path: "/images/generations", Evidence: fakeupstream.EvidenceReal, Sample: "POST /api/v3/images/generations",
 		DocURL: docsRoot, CheckedAt: docsChecked,
-		Note: "response_format b64_json answers an inline picture, url a signed TOS URL (both real samples); 401 AuthenticationError and 400 MissingParameter are real samples. The picture is a JPEG drawn at the requested size (an explicit WxH, the model's resolution words as squares, 2048x2048 when omitted) and data[].size reports it; the committed samples only ask for 2048x2048, so other sizes are constructed. The documented parameter contract is enforced with constructed 400 InvalidParameter answers that reuse the real envelope (param names the field; the real wording is not recorded, the free probe with size 1024x1024 is planned): size per model (Seedream 4.0 as documented: WxH with 921600 to 16777216 total pixels, or 1K, 2K or 4K; every other model keeps the 4.5 rules, which the current page no longer covers and only a secondary source gives: 3686400 to 16777216 total pixels, or 2K or 4K; both with a ratio of at most 16), response_format (url or b64_json), sequential_image_generation (auto or disabled), max_images (1 to 15, never clamped, only checked for group generation), at most 14 reference images (4.0 and 4.5), reference plus generated pictures at most 15 (the default max_images shrinks to the room left), and every readable reference picture (data URI) at least 15 pixels on each side, ratio at most 16, at most 6000x6000 pixels and 30 MB. The sequential generation fields (sequential_image_generation, sequential_image_generation_options.max_images, usage.generated_images) and the per-picture data[].error follow " + docsRoot + " (checked " + docsChecked + "); a content-policy refusal, the 403/404/408/429/5xx answers and the documented-code channel (" + UpstreamCodeHeader + ", now including the reason-suffixed content-safety, risk-detection, model-access (InvalidEndpointOrModel.ModelIDAccessDisabled), OperationDenied.ServiceOverdue and RequestBurstTooFast codes; 429 codes carry a constructed Retry-After the documents do not confirm) are constructed from " + errorDocsRoot + " (checked " + docsChecked + ") and reuse the real error envelope. " + GeneratedImagesHeader + " makes a group answer carry fewer pictures than max_images (constructed). Seedream 5.5 (doubao-seedream-5-5-*, #819) follows " + docs55Root + " and " + docs55API + " (checked " + docs55Checked + "): the words 1K, 1.5K and 2K (squares), WxH of 921600 to 8294400 total pixels with a ratio of at most 16, at most 10 reference pictures, no group generation (sequential_image_generation auto answers 400 InvalidParameter; whether the real service refuses or ignores it is not recorded), output_format png (default) or jpeg and background auto, transparent or opaque (transparent with jpeg is refused; a transparent background draws an RGBA PNG), with data[].output_format and data[].background echoed; the refusal wording is constructed"},
+		Note: "response_format b64_json answers an inline picture, url a signed TOS URL (both real samples); 401 AuthenticationError and 400 MissingParameter are real samples. The picture is a JPEG drawn at the requested size (an explicit WxH, the model's resolution words as squares, 2048x2048 when omitted) and data[].size reports it; the committed samples only ask for 2048x2048, so other sizes are constructed. The documented parameter contract is enforced with constructed 400 InvalidParameter answers that reuse the real envelope (param names the field; the real wording is not recorded, the free probe with size 1024x1024 is planned): size per model (Seedream 4.0 as documented: WxH with 921600 to 16777216 total pixels, or 1K, 2K or 4K; every other model keeps the 4.5 rules, which the current page no longer covers and only a secondary source gives: 3686400 to 16777216 total pixels, or 2K or 4K; both with a ratio of at most 16), response_format (url or b64_json), sequential_image_generation (auto or disabled), max_images (1 to 15, never clamped, only checked for group generation), at most 14 reference images (4.0 and 4.5), reference plus generated pictures at most 15 (the default max_images shrinks to the room left), and every readable reference picture (data URI) at least 15 pixels on each side, ratio at most 16, at most 6000x6000 pixels and 30 MB. The sequential generation fields (sequential_image_generation, sequential_image_generation_options.max_images, usage.generated_images) and the per-picture data[].error follow " + docsRoot + " (checked " + docsChecked + "); a content-policy refusal, the 403/404/408/429/5xx answers and the documented-code channel (" + UpstreamCodeHeader + ", now including the reason-suffixed content-safety, risk-detection, model-access (InvalidEndpointOrModel.ModelIDAccessDisabled), OperationDenied.ServiceOverdue and RequestBurstTooFast codes; 429 codes carry a constructed Retry-After the documents do not confirm) are constructed from " + errorDocsRoot + " (checked " + docsChecked + ") and reuse the real error envelope; on that channel InputTextSensitiveContentDetected, OutputImageSensitiveContentDetected and ModelAccountIpmRateLimitExceeded answer the table's English message (read 2026-12-03), the other codes a constructed generic message. " + GeneratedImagesHeader + " makes a group answer carry fewer pictures than max_images (constructed). Seedream 5.5 (doubao-seedream-5-5-*, #819) follows " + docs55Root + " and " + docs55API + " (checked " + docs55Checked + "): the words 1K, 1.5K and 2K (squares), WxH of 921600 to 8294400 total pixels with a ratio of at most 16, at most 10 reference pictures, no group generation (sequential_image_generation auto answers 400 InvalidParameter; whether the real service refuses or ignores it is not recorded), output_format png (default) or jpeg and background auto, transparent or opaque (transparent with jpeg is refused; a transparent background draws an RGBA PNG), with data[].output_format and data[].background echoed, usage with input_images, generated_images, output_tokens (sum of width x height / 256, rounded down) and an equal total_tokens, safety_identifier echoed, base64 references limited to the lowercase jpeg, png, webp, bmp, tiff, gif, heic and heif (InvalidImageURL.InvalidFormat otherwise, and for an uppercase data: scheme or a data URI without ;base64, or with empty or undecodable data; constructed); stream, layer_decomposition, optimize_prompt_options and watermark are not simulated; the refusal wording is constructed"},
 	{Method: "GET", Path: "/files/{name}", Evidence: fakeupstream.EvidenceConstructed, DocURL: docsRoot, CheckedAt: captured,
 		Note: "the signed picture host is not part of the API; this route serves the fixed JPEG a response_format=url answer names. An expired URL answers the 403 JSON body the official TOS host returned for a URL past its X-Tos-Expires (observed 2026-10-29 by moving X-Tos-Date into the past)"},
 }
@@ -138,6 +139,19 @@ var documentedCodes = map[string]struct {
 	"ModelAccountIpmRateLimitExceeded":            {http.StatusTooManyRequests, "TooManyRequests"},
 	"ModelAccountTpdRateLimitExceeded":            {http.StatusTooManyRequests, "TooManyRequests"},
 	"ModelAccountConcurrentRequestsLimitExceeded": {http.StatusTooManyRequests, "TooManyRequests"},
+}
+
+// officialMessages are the English messages the official error table
+// (errorDocsRoot, read 2026-12-03) gives these codes, word for word except that
+// the request-ID placeholder the table appends to InputTextSensitiveContentDetected
+// is left out; the other codes keep a generic message
+// because the real wording is not recorded. The IPM code is the one a Seedream
+// 5.5 caller meets at 50 images per minute (docs55API: the account-and-model
+// limit in images per minute).
+var officialMessages = map[string]string{
+	"ModelAccountIpmRateLimitExceeded":    "IPM (Images Per Minute) limit of the model is exceeded.",
+	"InputTextSensitiveContentDetected":   "The request failed because the input text may contain sensitive information.",
+	"OutputImageSensitiveContentDetected": "The request failed because the output image may contain sensitive information.",
 }
 
 // Version is the Jimeng (Volcengine Ark) api/v3 fake.
@@ -258,7 +272,11 @@ func (h *handler) renderDocumentedCode(w http.ResponseWriter, code string) {
 	if entry.status == http.StatusTooManyRequests && code != "QuotaExceeded" && code != "SetLimitExceeded" {
 		w.Header().Set("Retry-After", h.env.RetryAfterSeconds())
 	}
-	writeJSON(w, entry.status, errorBody(h.invalid, entry.kind, code, "the documented upstream error "+code))
+	message := "the documented upstream error " + code
+	if official, ok := officialMessages[code]; ok {
+		message = official
+	}
+	writeJSON(w, entry.status, errorBody(h.invalid, entry.kind, code, message))
 }
 
 type generationRequest struct {
@@ -269,6 +287,7 @@ type generationRequest struct {
 	Image                            json.RawMessage `json:"image"`
 	OutputFormat                     string          `json:"output_format"`
 	Background                       string          `json:"background"`
+	SafetyIdentifier                 string          `json:"safety_identifier"`
 	SequentialImageGeneration        string          `json:"sequential_image_generation"`
 	SequentialImageGenerationOptions struct {
 		MaxImages *int `json:"max_images"`
@@ -298,10 +317,17 @@ const (
 	maxReferenceSize = 30_000_000
 )
 
+// referenceFormats55 are the picture formats the Seedream 5.5 page lists for
+// reference images (docs55API, checked docs55Checked).
+var referenceFormats55 = []string{"jpeg", "png", "webp", "bmp", "tiff", "gif", "heic", "heif"}
+
 // refusal is a constructed 400 InvalidParameter for a value the documented
 // contract rejects. The real answer's wording for these is not recorded (the
 // free probe with size 1024x1024 is planned); the envelope is the real 400's.
-type refusal struct{ param, detail string }
+//
+// code, when set, names a documented code of the error table instead of
+// InvalidParameter (message is then the table's wording, and no param).
+type refusal struct{ param, detail, code, message string }
 
 // modelLimits are the size and reference rules that differ between the
 // Seedream models the Catalog registers. The official page (docsRoot, checked
@@ -371,11 +397,11 @@ func (limits modelLimits) resolveSize(value string) (width, height int, bad *ref
 	width, height, ok := fakeupstream.ParseSize(value)
 	switch {
 	case !ok:
-		return 0, 0, &refusal{"size", "size must be one of " + limits.wordList + " or WIDTHxHEIGHT in pixels"}
+		return 0, 0, &refusal{param: "size", detail: "size must be one of " + limits.wordList + " or WIDTHxHEIGHT in pixels"}
 	case width*height < limits.minSizePixels || width*height > limits.maxSizePixels:
-		return 0, 0, &refusal{"size", fmt.Sprintf("the total pixels of %dx%d must be between %d and %d", width, height, limits.minSizePixels, limits.maxSizePixels)}
+		return 0, 0, &refusal{param: "size", detail: fmt.Sprintf("the total pixels of %dx%d must be between %d and %d", width, height, limits.minSizePixels, limits.maxSizePixels)}
 	case width > maxSizeRatio*height || height > maxSizeRatio*width:
-		return 0, 0, &refusal{"size", fmt.Sprintf("the aspect ratio of %dx%d must be between 1/%d and %d", width, height, maxSizeRatio, maxSizeRatio)}
+		return 0, 0, &refusal{param: "size", detail: fmt.Sprintf("the aspect ratio of %dx%d must be between 1/%d and %d", width, height, maxSizeRatio, maxSizeRatio)}
 	}
 	return width, height, nil
 }
@@ -384,7 +410,7 @@ func (limits modelLimits) resolveSize(value string) (width, height int, bad *ref
 // and applies the documented limits to every reference picture it can read.
 // A URL is not fetched; a data URI is decoded far enough to read its size. A
 // picture whose format the fake cannot read is accepted as it is.
-func referenceImages(raw json.RawMessage, maxReferenceImages int) (count int, bad *refusal) {
+func referenceImages(raw json.RawMessage, maxReferenceImages int, strictFormats bool) (count int, bad *refusal) {
 	if len(bytes.TrimSpace(raw)) == 0 || string(bytes.TrimSpace(raw)) == "null" {
 		return 0, nil
 	}
@@ -395,52 +421,68 @@ func referenceImages(raw json.RawMessage, maxReferenceImages int) (count int, ba
 	case json.Unmarshal(raw, &single) == nil:
 		values = []string{single}
 	default:
-		return 0, &refusal{"image", "image must be a string or an array of strings"}
+		return 0, &refusal{param: "image", detail: "image must be a string or an array of strings"}
 	}
 	if len(values) > maxReferenceImages {
-		return 0, &refusal{"image", fmt.Sprintf("at most %d reference images are accepted, got %d", maxReferenceImages, len(values))}
+		return 0, &refusal{param: "image", detail: fmt.Sprintf("at most %d reference images are accepted, got %d", maxReferenceImages, len(values))}
 	}
 	for index, value := range values {
-		if bad := checkReferenceImage(index, value); bad != nil {
+		if bad := checkReferenceImage(index, value, strictFormats); bad != nil {
 			return 0, bad
 		}
 	}
 	return len(values), nil
 }
 
-func checkReferenceImage(index int, value string) *refusal {
+func checkReferenceImage(index int, value string, strictFormats bool) *refusal {
 	label := fmt.Sprintf("image[%d]", index)
+	// Seedream 5.5 documents the data URI as data:image/<format>;base64,...
+	// with a lowercase format among jpeg, png, webp, bmp, tiff, gif, heic and
+	// heif. The table gives InvalidImageURL.InvalidFormat to a base64 image that
+	// is malformed or in an unsupported format; the refusal for an uppercase
+	// scheme or format, an unlisted format, a missing ;base64, marker, empty or
+	// undecodable data is constructed from it.
+	invalidFormat := &refusal{code: "InvalidImageURL.InvalidFormat", message: "Invalid base64 image url"}
 	switch {
 	case strings.HasPrefix(value, "http://") || strings.HasPrefix(value, "https://"):
 		return nil
 	case !strings.HasPrefix(value, "data:image/"):
-		return &refusal{"image", label + " must be an http(s) URL or a data:image/<format>;base64,<data> URI"}
+		if strictFormats && strings.HasPrefix(strings.ToLower(value), "data:") {
+			return invalidFormat
+		}
+		return &refusal{param: "image", detail: label + " must be an http(s) URL or a data:image/<format>;base64,<data> URI"}
 	}
-	_, encoded, found := strings.Cut(value, ";base64,")
+	header, encoded, found := strings.Cut(strings.TrimPrefix(value, "data:image/"), ";base64,")
+	if strictFormats && (!found || !slices.Contains(referenceFormats55, header)) {
+		return invalidFormat
+	}
 	if !found {
-		return &refusal{"image", label + " must be a base64 data URI"}
+		return &refusal{param: "image", detail: label + " must be a base64 data URI"}
 	}
 	data, err := base64.StdEncoding.DecodeString(encoded)
-	if err != nil {
-		return &refusal{"image", label + " is not valid base64"}
+	if err != nil || (strictFormats && len(data) == 0) {
+		if strictFormats {
+			return invalidFormat
+		}
+		return &refusal{param: "image", detail: label + " is not valid base64"}
 	}
 	if len(data) > maxReferenceSize {
-		return &refusal{"image", fmt.Sprintf("%s is larger than %d bytes", label, maxReferenceSize)}
+		return &refusal{param: "image", detail: fmt.Sprintf("%s is larger than %d bytes", label, maxReferenceSize)}
 	}
 	config, _, err := image.DecodeConfig(bytes.NewReader(data))
 	if err != nil {
 		if errors.Is(err, image.ErrFormat) {
 			return nil // a format the fake cannot read: bmp, tiff, heic...
 		}
-		return &refusal{"image", label + " could not be decoded"}
+		return &refusal{param: "image", detail: label + " could not be decoded"}
 	}
 	switch {
 	case config.Width < minReferenceSide || config.Height < minReferenceSide:
-		return &refusal{"image", fmt.Sprintf("%s is %dx%d: each side must be greater than 14 pixels", label, config.Width, config.Height)}
+		return &refusal{param: "image", detail: fmt.Sprintf("%s is %dx%d: each side must be greater than 14 pixels", label, config.Width, config.Height)}
 	case config.Width > maxSizeRatio*config.Height || config.Height > maxSizeRatio*config.Width:
-		return &refusal{"image", fmt.Sprintf("%s is %dx%d: the aspect ratio must be between 1/16 and 16", label, config.Width, config.Height)}
+		return &refusal{param: "image", detail: fmt.Sprintf("%s is %dx%d: the aspect ratio must be between 1/16 and 16", label, config.Width, config.Height)}
 	case config.Width*config.Height > maxReferencePix:
-		return &refusal{"image", fmt.Sprintf("%s is %dx%d: at most %d pixels are accepted", label, config.Width, config.Height, maxReferencePix)}
+		return &refusal{param: "image", detail: fmt.Sprintf("%s is %dx%d: at most %d pixels are accepted", label, config.Width, config.Height, maxReferencePix)}
 	}
 	return nil
 }
@@ -455,18 +497,18 @@ func (request generationRequest) validate55() *refusal {
 	switch request.OutputFormat {
 	case "", "png", "jpeg":
 	default:
-		return &refusal{"output_format", "output_format must be png or jpeg"}
+		return &refusal{param: "output_format", detail: "output_format must be png or jpeg"}
 	}
 	switch request.Background {
 	case "", "auto", "opaque", "transparent":
 	default:
-		return &refusal{"background", "background must be auto, transparent or opaque"}
+		return &refusal{param: "background", detail: "background must be auto, transparent or opaque"}
 	}
 	if request.Background == "transparent" && request.OutputFormat == "jpeg" {
-		return &refusal{"background", "background transparent needs output_format png"}
+		return &refusal{param: "background", detail: "background transparent needs output_format png"}
 	}
 	if request.SequentialImageGeneration == "auto" {
-		return &refusal{"sequential_image_generation", "sequential_image_generation is not supported by this model"}
+		return &refusal{param: "sequential_image_generation", detail: "sequential_image_generation is not supported by this model"}
 	}
 	return nil
 }
@@ -481,30 +523,31 @@ func (request generationRequest) pictureFormat() string {
 }
 
 // validate applies the documented parameter contract and returns the pixel
-// size to draw and the number of pictures to answer.
-func (request generationRequest) validate() (width, height, count int, bad *refusal) {
+// size to draw, the number of pictures to answer and the number of reference
+// pictures the request carries.
+func (request generationRequest) validate() (width, height, count, references int, bad *refusal) {
 	if request.ResponseFormat != "" && request.ResponseFormat != "url" && request.ResponseFormat != "b64_json" {
-		return 0, 0, 0, &refusal{"response_format", "response_format must be url or b64_json"}
+		return 0, 0, 0, 0, &refusal{param: "response_format", detail: "response_format must be url or b64_json"}
 	}
 	if mode := request.SequentialImageGeneration; mode != "" && mode != "auto" && mode != "disabled" {
-		return 0, 0, 0, &refusal{"sequential_image_generation", "sequential_image_generation must be auto or disabled"}
+		return 0, 0, 0, 0, &refusal{param: "sequential_image_generation", detail: "sequential_image_generation must be auto or disabled"}
 	}
 	limits := limitsFor(request.Model)
 	if limits.v55 {
 		if bad := request.validate55(); bad != nil {
-			return 0, 0, 0, bad
+			return 0, 0, 0, 0, bad
 		}
 	}
 	width, height, bad = limits.resolveSize(request.Size)
 	if bad != nil {
-		return 0, 0, 0, bad
+		return 0, 0, 0, 0, bad
 	}
-	references, bad := referenceImages(request.Image, limits.maxReferenceImages)
+	references, bad = referenceImages(request.Image, limits.maxReferenceImages, limits.v55)
 	if bad != nil {
-		return 0, 0, 0, bad
+		return 0, 0, 0, 0, bad
 	}
 	if request.SequentialImageGeneration != "auto" {
-		return width, height, 1, nil
+		return width, height, 1, references, nil
 	}
 	// max_images only applies to group generation; the documented default
 	// (15) leaves room for the reference pictures, which count against the
@@ -512,14 +555,14 @@ func (request generationRequest) validate() (width, height, count int, bad *refu
 	count = min(defaultMaxImages, maxTotalImages-references)
 	if explicit := request.SequentialImageGenerationOptions.MaxImages; explicit != nil {
 		if *explicit < 1 || *explicit > maxImagesLimit {
-			return 0, 0, 0, &refusal{"sequential_image_generation_options.max_images", fmt.Sprintf("max_images must be between 1 and %d", maxImagesLimit)}
+			return 0, 0, 0, 0, &refusal{param: "sequential_image_generation_options.max_images", detail: fmt.Sprintf("max_images must be between 1 and %d", maxImagesLimit)}
 		}
 		if references+*explicit > maxTotalImages {
-			return 0, 0, 0, &refusal{"sequential_image_generation_options.max_images", fmt.Sprintf("%d reference images plus %d generated images exceed the total of %d", references, *explicit, maxTotalImages)}
+			return 0, 0, 0, 0, &refusal{param: "sequential_image_generation_options.max_images", detail: fmt.Sprintf("%d reference images plus %d generated images exceed the total of %d", references, *explicit, maxTotalImages)}
 		}
 		count = *explicit
 	}
-	return width, height, count, nil
+	return width, height, count, references, nil
 }
 
 func (h *handler) generate(w http.ResponseWriter, r *http.Request) {
@@ -544,11 +587,14 @@ func (h *handler) generate(w http.ResponseWriter, r *http.Request) {
 		writeJSON(w, http.StatusBadRequest, h.invalid)
 		return
 	}
-	width, height, count, bad := request.validate()
+	width, height, count, references, bad := request.validate()
 	if bad != nil {
-		refused := errorBody(h.invalid, "BadRequest", "InvalidParameter",
-			"The parameter `"+bad.param+"` specified in the request is not valid: "+bad.detail)
-		if object, ok := refused["error"].(map[string]any); ok {
+		code, message := "InvalidParameter", "The parameter `"+bad.param+"` specified in the request is not valid: "+bad.detail
+		if bad.code != "" {
+			code, message = bad.code, bad.message
+		}
+		refused := errorBody(h.invalid, "BadRequest", code, message)
+		if object, ok := refused["error"].(map[string]any); ok && bad.param != "" {
 			object["param"] = bad.param
 		}
 		writeJSON(w, http.StatusBadRequest, refused)
@@ -646,7 +692,20 @@ func (h *handler) generate(w http.ResponseWriter, r *http.Request) {
 		generated++
 	}
 	body["data"] = items
-	if request.SequentialImageGeneration == "auto" {
+	if limitsFor(request.Model).v55 {
+		// The 5.5 page: usage counts input_images, generated_images (only the
+		// pictures that were made), output_tokens = sum(width x height) / 256
+		// rounded down, and total_tokens equal to it (input tokens are not
+		// counted); safety_identifier is echoed back when the request has one.
+		tokens := generated * width * height / 256
+		body["usage"] = map[string]any{
+			"input_images": references, "generated_images": generated,
+			"output_tokens": tokens, "total_tokens": tokens,
+		}
+		if request.SafetyIdentifier != "" {
+			body["safety_identifier"] = request.SafetyIdentifier
+		}
+	} else if request.SequentialImageGeneration == "auto" {
 		if usage, ok := body["usage"].(map[string]any); ok {
 			usage["generated_images"] = generated
 		}
