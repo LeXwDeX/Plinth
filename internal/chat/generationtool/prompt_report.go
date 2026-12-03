@@ -494,13 +494,15 @@ func (executor *Executor) replayReferenceURLs(
 		}
 	}
 	// #752: an ordered Offering froze its front picture first; the replay
-	// moves it there the same way.
-	if multiview != nil && executor.fitMultiviewViews(command, offering, multiview, multiview.group) == "" &&
-		multiview.ordered {
-		if multiview.fromHandles {
-			referenceURLs = frontFirst(referenceURLs, multiview.front)
-		} else {
+	// moves it there the same way. A group's or a request's pictures are the
+	// ones fitMultiviewViews kept (a group's view the Offering does not name
+	// is left out), as the first submission sent them.
+	if multiview != nil && executor.fitMultiviewViews(command, offering, multiview, multiview.group) == "" {
+		switch {
+		case !multiview.fromHandles:
 			referenceURLs = multiview.URLs
+		case multiview.ordered:
+			referenceURLs = frontFirst(referenceURLs, multiview.front)
 		}
 	}
 	// #250: the reference list is rebuilt in the same priority order as the

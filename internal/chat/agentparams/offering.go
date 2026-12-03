@@ -323,7 +323,10 @@ func admitOfferingPatch(current, accepted map[string]json.RawMessage, deletedRow
 				return limitError("offering parameter reason limit exceeded")
 			}
 			accepted[reasonKey] = encoded
-		} else {
+		} else if !patch.family {
+			// A family member's value only overrides the Agent's on that shape;
+			// the Agent's value stays and so does its reason (#759), so a later
+			// family restore-default shows the Agent's value with its reason.
 			delete(current, reasonKey)
 			deleted = append(deleted, reasonKey)
 		}
