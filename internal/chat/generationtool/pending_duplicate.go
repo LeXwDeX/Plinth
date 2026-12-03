@@ -160,10 +160,12 @@ func canonicalInput(raw json.RawMessage, bySHA map[string]string) any {
 }
 
 // approvalNeedsHuman reports whether the session's approval mode would leave
-// this step waiting for a person (the only steps that get a card): a capability
-// the manual policy lists, a step that spends extra credits, or a step whose
-// own credit estimate reaches the policy's manual threshold (#490). credits is
-// the step's total estimate, the number its approval card shows.
+// this step waiting for a person (the only steps that get a card): every step in
+// the strict mode, a capability the budget ("approve") policy lists, or a step
+// whose own credit estimate reaches the policy's threshold (#490; 0, i.e. off,
+// in the default Catalog since #799). Extra credits alone card a step in the
+// strict mode only (#799). credits is the step's total estimate, the number its
+// approval card shows.
 func (executor *Executor) approvalNeedsHuman(ctx context.Context, owner, session string,
 	capability generation.Capability, credits int, extraSpend bool) bool {
 	if executor.grants == nil || executor.grants.Modes == nil {

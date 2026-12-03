@@ -45,10 +45,10 @@ func TestDefaultSchemaApprovalPolicyAutoApprovesRemeshRiggingAnimation(t *testin
 }
 
 // Tripo Rigging and decimation declare fixed additional export formats with extra
-// credits, so the budget ("approve") mode still asks a person for those steps
-// even though the capability itself is approved by policy. The Agent text states
-// that exception. Strict asks for every step anyway (#702).
-func TestDefaultSchemaTripoRiggingExtraCreditsNeedAPersonInBudgetMode(t *testing.T) {
+// credits. Since #799 the budget ("approve") mode approves those steps by policy,
+// extra credits included; only strict asks for the extra part (and strict asks
+// for every step anyway, #702).
+func TestDefaultSchemaTripoRiggingExtraCreditsNeedAPersonInStrictModeOnly(t *testing.T) {
 	product, err := catalog.LoadDefault()
 	if err != nil {
 		t.Fatal(err)

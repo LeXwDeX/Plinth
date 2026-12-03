@@ -431,10 +431,10 @@ func (s Service) ApproveByPolicyDecision(ctx context.Context, ownerID, requestID
 		noPlan = true
 		planSummary = result.Budget
 	}
-	// A step costs what it costs, not what capability it happens to be: in
-	// manual mode the policy's per-step credit threshold cards the expensive
-	// processing steps that the capability list does not name (#490). The
-	// estimate is the frozen one the approval card shows.
+	// In the budget ("approve") mode the policy's per-step credit threshold, when
+	// it is positive, cards the expensive processing steps that the capability
+	// list does not name (#490); the default Catalog sets it to 0, i.e. off
+	// (#799). The estimate is the frozen one the approval card shows.
 	// #702: strict asks for every step the Agent starts; a 2D step the person
 	// started in the browser (not one of an Agent-created plan) was their own
 	// click, which is the consent, so it does not ask a second time.

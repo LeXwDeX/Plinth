@@ -22,8 +22,17 @@ func TestShippedSchemaCardsOnlyModelingSteps(t *testing.T) {
 	}
 	policy := approvalPolicyFromSchema(product.Application())
 	modeling := map[string]bool{"text-to-3d": true, "image-to-3d": true, "image-to-splat": true, "retexture": true}
-	if got := policy.ManualApprovalCapabilities; len(got) != len(modeling) {
-		t.Fatalf("manual approval capabilities = %v, want exactly %v", got, modeling)
+	listed := map[string]bool{}
+	for _, capability := range policy.ManualApprovalCapabilities {
+		listed[capability] = true
+	}
+	if len(listed) != len(modeling) || len(policy.ManualApprovalCapabilities) != len(modeling) {
+		t.Fatalf("manual approval capabilities = %v, want exactly %v", policy.ManualApprovalCapabilities, modeling)
+	}
+	for capability := range modeling {
+		if !listed[capability] {
+			t.Fatalf("manual approval capabilities = %v, missing %s", policy.ManualApprovalCapabilities, capability)
+		}
 	}
 	offerings := product.List("")
 	if len(offerings) == 0 {

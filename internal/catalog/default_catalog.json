@@ -4194,7 +4194,7 @@
         "ui.workspace.approval.mode_budget": "审批",
         "ui.workspace.approval.mode_manual": "严格（逐步批准）",
         "ui.workspace.approval.tooltip_auto": "自动：付费步骤自动批准，每一步都会显示它消耗的积分；本会话每批准满 100 步，下一步会请你确认一次。",
-        "ui.workspace.approval.tooltip_budget": "审批：文生 3D、图生 3D、Gaussian Splat、换贴图每一步都需要你批准；2D 和其余步骤（含重拓扑、绑骨、动画等加工）自动批准，本会话每批准满 100 步，下一步会请你确认一次。三视图的后续视角在卡片上点「继续生成」。",
+        "ui.workspace.approval.tooltip_budget": "审批：文生 3D、图生 3D、高斯泼溅、换贴图每一步都需要你批准；2D 和其余步骤（含重拓扑、绑骨、动画等加工）自动批准，本会话每批准满 100 步，下一步会请你确认一次。三视图的后续视角在卡片上点「继续生成」。",
         "ui.workspace.approval.tooltip_manual": "严格（逐步批准）：Agent 的每一个付费步骤（包括 2D 生图）都需要你批准；你自己点的 2D 按钮不再确认第二次。",
         "ui.workspace.approval.step_credits": "本步消耗 {credits} 积分",
         "ui.workspace.approval.step_credits_one": "本步消耗 {credits} 积分",
