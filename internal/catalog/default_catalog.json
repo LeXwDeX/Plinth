@@ -27813,7 +27813,6 @@
           "label": "提示词",
           "type": "text",
           "required": true,
-          "max_length": 300,
           "semantic": "prompt",
           "description": "支持文生图、参考图编辑。中文提示词建议不超过 300 字，英文建议不超过 600 词。"
         },
@@ -28063,7 +28062,6 @@
           "label": "提示词",
           "type": "text",
           "required": true,
-          "max_length": 300,
           "semantic": "prompt",
           "description": "支持文生图、参考图编辑。中文提示词建议不超过 300 字，英文建议不超过 600 词。"
         },

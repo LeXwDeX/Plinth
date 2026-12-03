@@ -78,6 +78,9 @@ func TestSeedream55SizeIsItsOwnContract(t *testing.T) {
 	for _, id := range seedream55IDs() {
 		offering, _ := c.Get(generation.OfferingID(id))
 		for _, parameter := range offering.Parameters {
+			if parameter.Name == "prompt" && parameter.MaxLength != 0 {
+				t.Fatalf("%s: the official 300 characters is advice, not a limit the platform enforces (#700)", id)
+			}
 			if parameter.Name == "prompt_optimization" {
 				t.Fatalf("%s: 5.5 only has the default standard prompt optimization, nothing to declare", id)
 			}
