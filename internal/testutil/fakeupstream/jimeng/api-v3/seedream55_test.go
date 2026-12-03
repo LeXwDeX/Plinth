@@ -3,7 +3,6 @@ package jimengapiv3
 import (
 	"bytes"
 	"encoding/base64"
-	"image"
 	"image/png"
 	"net/http"
 	"strings"
@@ -81,7 +80,6 @@ func TestSeedream55TransparentBackgroundDrawsAnRGBAPNG(t *testing.T) {
 	if testkit.Field(t, body, "data", 0, "background") != "transparent" {
 		t.Fatalf("background not echoed: %v", body)
 	}
-	_ = image.Rect // the decoder registers through png.Decode
 }
 
 func TestSeedream55URLAnswerServesPNG(t *testing.T) {
