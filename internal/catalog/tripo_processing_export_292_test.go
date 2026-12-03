@@ -36,12 +36,18 @@ var glbExportingOfferings = map[string]bool{
 }
 
 // The texture and rig steps are priced natively in Tripo credits since #626, a
-// later revision again; their quote is the same total.
+// later revision again, and the enabled geometry steps since its 2026-12-02
+// batch; their quote is the same total.
 var nativelyPricedExportOfferings = map[string]bool{
 	"tripo/processing/texture": true, "tripo/processing/rigging": true, "tripo/processing/rigging-v3": true,
+	"tripo/geometry/decimate-triangle": true, "tripo/geometry/segment": true, "tripo/geometry/complete": true,
+	"tripo/geometry/quick-cap": true, "tripo/geometry/smartsegment-image": true, "tripo/geometry/smartsegment-model": true,
 }
 
 func exportRevision(id string) string {
+	if strings.HasPrefix(id, "tripo/geometry/") && nativelyPricedExportOfferings[id] {
+		return "2026-12-02.626.1"
+	}
 	if nativelyPricedExportOfferings[id] {
 		return "2026-11-30.626.2"
 	}

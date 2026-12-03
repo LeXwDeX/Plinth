@@ -108,7 +108,10 @@ func TestLegacyProviderDiscoveryWireContractComesFromProductSchema(
 		entry["model_id"] == "" ||
 		entry["display_name"] == "" ||
 		entry["family"] != "image" ||
-		entry["credits"] == nil {
+		// The first entry is priced natively since #626 (2026-12-02 batch): its
+		// price is under the native quotes field, not the renamed credits field.
+		entry["credits"] != nil ||
+		entry["nativeQuotes"] == nil {
 		t.Fatalf("configured provider = %#v", entries[0])
 	}
 	forms, ok := entry["forms"].(map[string]any)

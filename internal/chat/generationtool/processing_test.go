@@ -510,7 +510,9 @@ func TestAnimationNeedsARiggingSource(t *testing.T) {
 		t.Fatalf("frozen animation = %+v %v", h.gateway.frozen[0], input)
 	}
 	content := h.content(result)
-	if content["approval"] != "policy" || content["estimated_credits"] != float64(3) {
+	// One animation is 3 Meshy credits, priced natively since #626 (2026-12-02 batch).
+	quote, _ := content["native_quote"].(map[string]any)
+	if content["approval"] != "policy" || content["estimated_credits"] != nil || quote["unit"] != "meshy.credit" || quote["total_amount"] != "3" {
 		t.Fatalf("animation result = %v", content)
 	}
 }
@@ -521,7 +523,8 @@ func TestRiggingAndRemeshAreAutoApprovedInBudgetMode(t *testing.T) {
 	if result.Suspend || h.gateway.submitCount != 1 || h.gateway.frozen[0].Capability != "rigging" {
 		t.Fatalf("rigging: %+v submits=%d", result, h.gateway.submitCount)
 	}
-	if h.content(result)["estimated_credits"] != float64(5) {
+	// Rigging is 5 Meshy credits, priced natively since #626 (2026-12-02 batch).
+	if quote, _ := h.content(result)["native_quote"].(map[string]any); h.content(result)["estimated_credits"] != nil || quote["unit"] != "meshy.credit" || quote["total_amount"] != "5" {
 		t.Fatalf("rigging credits = %v", h.content(result))
 	}
 	h.run("process_model", `{"step":"remesh","source_task_id":"model-1","topology":"triangle","target_polycount":20000}`)

@@ -143,6 +143,18 @@ func seedSuccessfulTripoSegmentTask(t *testing.T, h *harness, taskCatalog *catal
 	if err != nil {
 		t.Fatal(err)
 	}
+	// The segment is priced in Tripo credits since #626, so a stored Task of it
+	// carries the quote the kernel froze at submission (the repository refuses a
+	// natively priced Task without one).
+	const sourceInput = `{"source_task":"fixture-model"}`
+	quote, err := offering.DefaultNativeQuote(json.RawMessage(sourceInput))
+	if err != nil {
+		t.Fatal(err)
+	}
+	quoteJSON, err := json.Marshal(quote)
+	if err != nil {
+		t.Fatal(err)
+	}
 	db, err := sql.Open("sqlite", h.dbPath)
 	if err != nil {
 		t.Fatal(err)
@@ -155,7 +167,7 @@ func seedSuccessfulTripoSegmentTask(t *testing.T, h *harness, taskCatalog *catal
 		query string
 		args  []any
 	}{
-		{`INSERT INTO generation_tasks(id,owner_id,session_id,capability,offering_json,input_json,request_hash,state,current_attempt_id,version,created_at,updated_at,finished_at) VALUES (?,?,?,?,?,?,'fixture-source-hash','SUCCEEDED',?,1,?,?,?)`, []any{taskID, owner, session, "mesh-segmentation", string(offeringJSON), `{"source_task":"fixture-model"}`, attemptID, stamp, stamp, stamp}},
+		{`INSERT INTO generation_tasks(id,owner_id,session_id,capability,offering_json,input_json,request_hash,state,current_attempt_id,version,created_at,updated_at,finished_at,native_quote_json,native_quote_required) VALUES (?,?,?,?,?,?,'fixture-source-hash','SUCCEEDED',?,1,?,?,?,?,1)`, []any{taskID, owner, session, "mesh-segmentation", string(offeringJSON), sourceInput, attemptID, stamp, stamp, stamp, string(quoteJSON)}},
 		{`INSERT INTO generation_attempts(id,task_id,ordinal,offering_json,state,submission_key,upstream_provider_id,upstream_job_id,started_at,updated_at,finished_at) VALUES (?,?,1,?,'UPSTREAM_SUCCEEDED','fixture-source-key','tripo','fixture-segment-job',?,?,?)`, []any{attemptID, taskID, string(offeringJSON), stamp, stamp, stamp}},
 	}
 	for _, statement := range statements {

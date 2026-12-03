@@ -6,6 +6,7 @@ import (
 
 	"github.com/LeXwDeX/Plinth/internal/agents"
 	"github.com/LeXwDeX/Plinth/internal/catalog"
+	"github.com/LeXwDeX/Plinth/internal/chat"
 )
 
 // The shipped model3d brief is part of the system context only when the turn
@@ -116,6 +117,39 @@ func TestCraftPromptSitsBetweenDomainContextAndScope(t *testing.T) {
 	}
 	if strings.Index(system, "【批准方式】") < end {
 		t.Fatal("the approval block does not follow the scope block")
+	}
+}
+
+// #751: on a 3D turn the Agent's request carries both halves of the
+// ask-before-redo wording, whatever the session's approval mode: the shipped
+// system prompt's pointer on the parallel-steps line and the rule in the 3D
+// craft brief. Whether the model follows it is sampled on dev-test (R-751-1),
+// not proved here.
+func TestThe3DRedoWordingReachesA3DTurn_751(t *testing.T) {
+	product, err := catalog.LoadDefault()
+	if err != nil {
+		t.Fatal(err)
+	}
+	rig := newScopeRig(t, agents.Completion{Content: "ok"})
+	// The rig replaces the system prompt with a marker; put the shipped one back.
+	rig.schema.Agent.SystemPrompt = product.Application().Chat.Agent.SystemPrompt
+	rig.orchestrator, err = chat.NewOrchestrator(chat.OrchestratorConfig{
+		Service: rig.service, Schema: rig.schema, Model: "m", Agent: rig.agent, Tools: rig.tools,
+	})
+	if err != nil {
+		t.Fatal(err)
+	}
+	rig.turnDomain(t, "auto", "model-3d")
+	system := rig.agent.requests[0].Messages[0].Content
+	for _, want := range []string{
+		"3D 整体重做或换模型另出一版除外，见 3D 制作要领",
+		"【3D 制作要领】",
+		"不出批准卡时先报告自检发现并用 ask_choice 问一次",
+		"修补照旧直接做",
+	} {
+		if !strings.Contains(system, want) {
+			t.Errorf("the 3D turn's system message lacks %q", want)
+		}
 	}
 }
 
