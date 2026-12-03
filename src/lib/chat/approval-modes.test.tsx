@@ -23,7 +23,7 @@ describe('approval modes', () => {
     expect(options.map((option) => option.mode)).toEqual(['auto', 'budget', 'manual']);
     expect(options[0].label).toBe('自动');
     expect(options[1].label).toBe('审批');
-    expect(options[1].tooltip).toContain('3D 步骤每一步');
+    expect(options[1].tooltip).toContain('换贴图每一步都需要你批准');
     expect(options[2].label).toBe('严格（逐步批准）');
     expect(options[2].tooltip).toContain('每一个付费步骤');
 
