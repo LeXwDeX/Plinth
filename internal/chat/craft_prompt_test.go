@@ -145,6 +145,7 @@ func TestThe3DRedoWordingReachesA3DTurn_751(t *testing.T) {
 		"3D 整体重做或换模型另出一版除外，见 3D 制作要领",
 		"【3D 制作要领】",
 		"不出批准卡时先报告自检发现并用 ask_choice 问一次",
+		"只有用户本轮明确要求重做或另出一版才直接做，只说转成 3D 只算一版",
 		"修补照旧直接做",
 	} {
 		if !strings.Contains(system, want) {
