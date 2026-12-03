@@ -444,8 +444,10 @@ func (s Service) ApproveByPolicyDecision(ctx context.Context, ownerID, requestID
 		return PolicyResult{Grant: grant, Outcome: PolicyOutcomeHuman, Reason: budgetReason(noPlan), Budget: planSummary}, ErrHumanRequired
 	}
 	// An Agent step that spends extra credits is the person's to approve in
-	// manual mode, even on a capability that is otherwise automatic: the
-	// extra part is shown on the approval card and agreed to there.
+	// strict mode, even on a capability that is otherwise automatic: the
+	// extra part is shown on the approval card and agreed to there. The budget
+	// ("approve") mode does not ask for it (#799): only its capability list
+	// cards a step.
 	extra := snapshot.ExtraCredits > 0
 	if snapshot.NativeQuote != nil {
 		extra, err = snapshot.NativeQuote.HasExtra()

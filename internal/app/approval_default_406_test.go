@@ -133,13 +133,14 @@ func TestApprovalPolicyScopeByModeForTheShippedSchema_406(t *testing.T) {
 	if len(askedInStrict) != len(strict) {
 		t.Fatalf("the Schema declares %v of the strict capabilities %v", askedInStrict, strict)
 	}
-	// Extra credits: a person decides them in strict and budget, nobody in auto.
-	if approvalpolicy.RequiresHumanForExtraCredits(policy, approvalpolicy.ModeAuto, 1) {
-		t.Error("auto asks a person about extra credits")
-	}
-	for _, mode := range []string{approvalpolicy.ModeManual, approvalpolicy.ModeBudget} {
-		if !approvalpolicy.RequiresHumanForExtraCredits(policy, mode, 1) {
-			t.Errorf("%s does not ask a person about extra credits", mode)
+	// Extra credits (#799): a person decides them in strict only; auto and
+	// budget ("approve") never ask for them.
+	for _, mode := range []string{approvalpolicy.ModeAuto, approvalpolicy.ModeBudget} {
+		if approvalpolicy.RequiresHumanForExtraCredits(policy, mode, 1) {
+			t.Errorf("%s asks a person about extra credits", mode)
 		}
+	}
+	if !approvalpolicy.RequiresHumanForExtraCredits(policy, approvalpolicy.ModeManual, 1) {
+		t.Error("strict does not ask a person about extra credits")
 	}
 }

@@ -8,17 +8,24 @@ import (
 
 // #665: a step of an Agent-created processing plan is asked for as a browser
 // grant carrying the plan's budget eligibility. It follows the Agent's extra
-// spend rule, like the Agent's own tool steps: in manual mode extra credits
-// under the cost threshold still wait for a person.
-func TestAgentPlanStepExtraSpendNeedsAPersonInManualMode(t *testing.T) {
+// spend rule, like the Agent's own tool steps. #799: the budget ("approve")
+// mode does not ask for extra credits; only strict asks, for every step.
+func TestAgentPlanStepExtraSpendNeedsAPersonInStrictModeOnly(t *testing.T) {
 	store := policyFixture("text-to-image")
 	store.grant.BudgetEligible = true // HumanBrowser + eligible: an Agent plan step
 	store.snapshot.ExtraCredits = 5
 	store.snapshot.EstimatedCredits = 10
 	service := policyService(store, &modeReader{mode: "budget"})
-	service.Policy = service.Policy.WithCreditsThreshold(20)
-	if _, err := service.ApproveByPolicy(context.Background(), "owner-a", "request-a", "budget"); !errors.Is(err, ErrHumanRequired) {
-		t.Fatalf("manual Agent plan step with extra credits: %v", err)
+	if got, err := service.ApproveByPolicy(context.Background(), "owner-a", "request-a", "budget"); err != nil || got.Status != Approved || store.approved != 1 {
+		t.Fatalf("budget Agent plan step with extra credits: %+v err=%v", got, err)
+	}
+	store = policyFixture("text-to-image")
+	store.grant.BudgetEligible = true
+	store.snapshot.ExtraCredits = 5
+	store.snapshot.EstimatedCredits = 10
+	service = policyService(store, &modeReader{mode: "manual"})
+	if _, err := service.ApproveByPolicy(context.Background(), "owner-a", "request-a", "manual"); !errors.Is(err, ErrHumanRequired) {
+		t.Fatalf("strict Agent plan step with extra credits: %v", err)
 	}
 	if store.approved != 0 || store.grant.Status != Pending {
 		t.Fatalf("grant changed: %+v", store.grant)

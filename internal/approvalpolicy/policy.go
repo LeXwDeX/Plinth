@@ -124,8 +124,8 @@ func RequiresHuman(policy Policy, mode, capability string) bool {
 //     extra), the number the approval card shows; a non-positive estimate never
 //     reaches a positive threshold.
 //
-// RequiresHumanForExtraCredits stays the rule for the extra part alone: a step
-// with extra credits is the person's to approve even when neither this rule nor
+// RequiresHumanForExtraCredits is the rule for the extra part alone: in the strict
+// mode a step with extra credits is the person's to approve even when neither this rule nor
 // the capability list asks for it.
 func RequiresHumanForCredits(policy Policy, mode, capability string, credits int) bool {
 	if RequiresHuman(policy, mode, capability) {
@@ -193,9 +193,11 @@ func (p Policy) WithCreditsThreshold(credits int) Policy {
 //   - auto: never; the session already approves every paid step, the extra
 //     part included.
 //   - steps: never. Money is not the constraint of the 3D step mode (#330).
-//   - manual (or any mode treated as manual): always, whatever the step's
-//     capability, because the extra credits are a spend the person has not
-//     agreed to until they see it on an approval card.
+//   - budget ("approve"): never (#799). Outside the capability list its steps
+//     are approved whatever they cost, extra credits included.
+//   - manual (strict, or any mode treated as strict): always, whatever the
+//     step's capability, because the extra credits are a spend the person has
+//     not agreed to until they see it on an approval card.
 //
 // A step without extra credits is decided by RequiresHuman alone.
 func RequiresHumanForExtraCredits(policy Policy, mode string, extraCredits int) bool {
@@ -214,6 +216,5 @@ func New(defaultMode string, modes, manualApproval, known []string) Policy {
 }
 
 func RequiresHumanForExtraSpend(policy Policy, mode string, extra bool) bool {
-	normalized := policy.NormalizeMode(mode)
-	return extra && normalized != ModeAuto && normalized != ModeSteps
+	return extra && policy.NormalizeMode(mode) == ModeManual
 }

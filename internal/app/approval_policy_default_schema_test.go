@@ -68,8 +68,12 @@ func TestDefaultSchemaTripoRiggingExtraCreditsNeedAPersonInBudgetMode(t *testing
 	if approvalpolicy.RequiresHuman(policy, approvalpolicy.ModeBudget, "rigging") {
 		t.Fatal("rigging itself needs a person")
 	}
-	if !approvalpolicy.RequiresHumanForExtraCredits(policy, approvalpolicy.ModeBudget, extra) {
-		t.Fatal("budget mode approves Tripo rigging extra credits without a person")
+	// #799: the budget mode cards only the capability list, extra credits included.
+	if approvalpolicy.RequiresHumanForExtraCredits(policy, approvalpolicy.ModeBudget, extra) {
+		t.Fatal("budget mode asks a person for Tripo rigging extra credits")
+	}
+	if !approvalpolicy.RequiresHumanForExtraCredits(policy, approvalpolicy.ModeManual, extra) {
+		t.Fatal("strict mode approves Tripo rigging extra credits without a person")
 	}
 	if !approvalpolicy.RequiresHuman(policy, approvalpolicy.ModeManual, "rigging") {
 		t.Fatal("strict mode approves rigging without a person")
