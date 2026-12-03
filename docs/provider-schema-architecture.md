@@ -546,7 +546,7 @@ Catalog 加载时校验：`options` 必须恰为 `"false"` 与 `"true"` 两项�
 
 未固定、留给用户的处理参数：Remesh 的拓扑与面数（这是该处理的目的）、去背景的透明物体模式。旧六格式 Tripo Offering 保持停用；上传转换固定 STL，本地转换方向也固定，不提供质量降档选项。
 
-待定：Seedream 5.0 Pro（`doubao-seedream-5-0-pro-260628`）已发布，但第三方资料显示它只有 1K/2K 档（约 4.2MP 上限），低于 4.5 的 4K（16.7MP）；且内网 llms 网关是否支持该模型名尚未核实。升级前需在 dev-test 做网关和付费探针。 2026-12-03 起 Seedream 5.5 已按官方方舟文档对接（上表，#819），5.0 Pro 仍不做。Gemini 官方另有更新的 `gemini-nano-banana-2.1`，属于 Flash 档，不替换 Pro。
+待定：Seedream 5.0 Pro（`doubao-seedream-5-0-pro-260628`）已发布，但第三方资料显示它只有 1K/2K 档（约 4.2MP 上限），低于 4.5 的 4K（16.7MP）；且内网 llms 网关是否支持该模型名尚未核实。升级前需在 dev-test 做网关和付费探针。2026-12-03 起 Seedream 5.5 已按官方方舟文档对接（上表，#819），5.0 Pro 仍不做。Gemini 官方另有更新的 `gemini-nano-banana-2.1`，属于 Flash 档，不替换 Pro。
 
 ## 3. Provider 插槽
 

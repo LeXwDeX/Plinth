@@ -114,8 +114,8 @@ func TestSeedream55SizeRulesAreItsOwn(t *testing.T) {
 			t.Fatalf("size %s must be refused for 5.5: %d", refused, status)
 		}
 	}
-	// The 4.5 rules are unchanged: 4096x4096 and 4K are fine, 2048x2048 is not
-	// below its documented minimum.
+	// The 4.5 rules are unchanged: 4096x4096 and 4K, which 5.5 refuses, are
+	// still accepted for 4.5.
 	for _, accepted := range []string{"4K", "4096x4096"} {
 		request := request55(map[string]any{"size": accepted, "model": Model})
 		if status, body := post55(f, request); status != http.StatusOK {
