@@ -16,7 +16,7 @@ import { isAlias, parseDocument, visit } from 'yaml';
  *   `verify-local.py --race`，其 GOFLAGS 不得带入跳过或削弱测试的开关；
  * - ci.yml 用 yaml 库结构化解析（#86）：引号键、流式 `{}`、锚点别名等写法都归一成同一结构，
  *   门禁步骤上出现 if、continue-on-error、shell、env 等字段，或作业级 if/needs/strategy，都会被拒绝。
- * - runner 路由（#685）：三个作业的 runs-on 都等于同一条受控表达式（push main 与同仓库 PR 走自托管，
+ * - runner 路由（#685）：三个作业的 runs-on 都等于同一条受控表达式（同仓库 PR 走自托管；push main 分支保留但工作流不由 push 触发，
  *   fork PR 与手动运行走 ubuntu-latest），并按事件求值核对；`self-hosted` 只允许出现在这条表达式里。
  * 其余检查（并发分组、权限）仍按文本解析，只依赖这些文件现有的固定写法；写法变了先改这里的解析。
  */

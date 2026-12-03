@@ -3,7 +3,8 @@
 # src/__tests__/ci-gate-parity.test.ts 校验 CI、本地入口与 §2 一致。作业之间没有依赖，同时排队
 # （自托管只有一台 runner，三个作业在其上依次执行，耗时约为各作业之和）。
 # runner 路由（#646、#685，三个作业同一条表达式，守门测试逐字核对并按事件求值）：
-# push main 与同仓库 PR 走维护者的自托管 runner（标签 azure-f16 只是自定义标签，与 Azure 无关）；
+# 同仓库 PR 走维护者的自托管 runner（标签 azure-f16 只是自定义标签，与 Azure 无关；表达式里的 push main 分支
+# 保留但本工作流不再由 push 触发）；
 # fork PR 与手动运行（workflow_dispatch）落回 GitHub 托管的 ubuntu-latest，fork 代码不进自建机器。
 # 自托管 runner 掉线时，取消排队的运行，在目标分支手动运行本工作流走托管 runner（dev_test.md §2）。
 # 该 runner 多项目共用、不是一次性的：每个作业由 actions/checkout 清理工作区后开始（不得关闭 clean），

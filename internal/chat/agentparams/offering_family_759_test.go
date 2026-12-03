@@ -238,6 +238,28 @@ func TestUserRestoreDefaultIsAdmittedOverALoweredByteBound(t *testing.T) {
 	}
 }
 
+// #813 review: a restore-default over an Agent suggestion the person never
+// pinned writes a new tombstone but clears the Agent's value and reason with
+// it. The state shrinks, so it is admitted over a lowered byte bound.
+func TestUserRestoreDefaultOverAnAgentValueIsAdmittedOverALoweredByteBound(t *testing.T) {
+	for name, fixture := range familyStores(t) {
+		t.Run(name, func(t *testing.T) {
+			store, scope := fixture.store, agentparams.ScopeKey("owner", "session")
+			long := json.RawMessage(`"` + strings.Repeat("a", 512) + `"`)
+			if err := store.SetAgentOffering(scope, "m/image", map[string]json.RawMessage{"style": long}, map[string]string{"style": strings.Repeat("r", 128)}); err != nil {
+				t.Fatal(err)
+			}
+			store.SetLimits(0, 256) // the operator lowers the bound below what the session holds
+			if err := store.SetUserOffering(scope, "m/image", map[string]json.RawMessage{"style": json.RawMessage(`null`)}); err != nil {
+				t.Fatalf("restore-default over an Agent value: %v", err)
+			}
+			if state := store.OfferingStates(scope, "m/image")["style"]; state.Source != "default" {
+				t.Fatalf("style = %+v, want default", state)
+			}
+		})
+	}
+}
+
 // #813 review: the Agent's suggestion came first. The person's family value on
 // another shape overrides it there without dropping the Agent's reason, so a
 // later family restore-default shows the Agent's value with its reason.
