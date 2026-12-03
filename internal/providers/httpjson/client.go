@@ -249,8 +249,23 @@ func (c *Client) Do(
 	target any,
 	submitting bool,
 ) error {
-	_, err := c.do(ctx, method, path, body, contentType, requestID, target, submitting, -1)
+	_, err := c.DoResponse(ctx, method, path, body, contentType, requestID, target, submitting)
 	return err
+}
+
+// DoResponse is Do plus the metadata of a completed exchange (the 2xx status
+// and the upstream's response headers), for evidence on a 2xx answer.
+func (c *Client) DoResponse(
+	ctx context.Context,
+	method string,
+	path string,
+	body io.Reader,
+	contentType string,
+	requestID string,
+	target any,
+	submitting bool,
+) (Response, error) {
+	return c.do(ctx, method, path, body, contentType, requestID, target, submitting, -1)
 }
 
 func (c *Client) do(
@@ -440,7 +455,7 @@ func (c *Client) do(
 		return Response{}, classifyHTTP(response, payload)
 	}
 	if target == nil || response.StatusCode == http.StatusNoContent {
-		return Response{}, nil
+		return Response{StatusCode: response.StatusCode, Header: response.Header.Clone()}, nil
 	}
 	if err := json.Unmarshal(payload, target); err != nil {
 		return Response{}, &generation.ProviderError{Failure: withUpstreamEvidence(
