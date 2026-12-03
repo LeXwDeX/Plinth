@@ -222,7 +222,22 @@ func admitOfferingPatch(current, accepted map[string]json.RawMessage, deletedRow
 	deleted := *deletedRows
 	defer func() { *deletedRows = deleted }()
 	prefix := offeringPrefix(offeringID, user)
-	for name, value := range params {
+	// Restore-defaults first, then by name: a part that clears one value and
+	// sets another is judged the same way every time, the clear making room
+	// before the new value is weighed against the bound.
+	names := make([]string, 0, len(params))
+	for name := range params {
+		names = append(names, name)
+	}
+	restore := func(value json.RawMessage) bool { return len(value) == 0 || string(value) == "null" }
+	sort.Slice(names, func(i, j int) bool {
+		if ri, rj := restore(params[names[i]]), restore(params[names[j]]); ri != rj {
+			return ri
+		}
+		return names[i] < names[j]
+	})
+	for _, name := range names {
+		value := params[name]
 		if name == "" || isPrivateAgentStateKey(name) || isOfferingStateKey(name) {
 			return errors.New("invalid offering parameter key")
 		}
@@ -240,20 +255,17 @@ func admitOfferingPatch(current, accepted map[string]json.RawMessage, deletedRow
 			if (pinned && string(old) == "null") || (!pinned && !legacy) {
 				continue // already cleared, or nothing of the person's to clear
 			}
-			before := totalBytes(current)
 			current[key] = json.RawMessage("null")
 			if !pinned && len(current) > maxKeysPerScope {
 				delete(current, key)
 				return limitError("offering parameter key limit exceeded")
 			}
-			// A tombstone that does not grow the state is always admitted, so a
-			// session already over a lowered bound can still be cleared.
-			if after := totalBytes(current); after > maxScopeBytes && after > before {
-				if pinned {
-					current[key] = old
-				} else {
-					delete(current, key)
-				}
+			// A tombstone that replaces the person's own value (at most three
+			// bytes more than a one-byte value such as `1`) is always admitted,
+			// so a session already over a lowered bound can still be cleared.
+			// Only a new row over a legacy value is weighed against the bound.
+			if !pinned && totalBytes(current) > maxScopeBytes {
+				delete(current, key)
 				return limitError("offering parameter byte limit exceeded")
 			}
 			accepted[key] = current[key]
@@ -262,14 +274,17 @@ func admitOfferingPatch(current, accepted map[string]json.RawMessage, deletedRow
 		if len(value) == 0 || string(value) == "null" {
 			// A bounded null tombstone suppresses this offering's legacy
 			// fallback, while allowing the next Agent suggestion in auto mode.
-			if _, exists := current[key]; !exists && len(current) >= maxKeysPerScope {
+			if _, exists := current[key]; !user && !exists && len(current) >= maxKeysPerScope {
 				return limitError("offering parameter key limit exceeded")
 			}
 			if user {
 				// The tombstone also clears this name's Agent value and reason
 				// (below), so it is judged by the state it leaves: a restore that
-				// does not grow the state is admitted over a lowered bound.
-				before := totalBytes(current)
+				// adds no row, and replaces a value row of this name (the person's
+				// or the Agent's, at most a few bytes more than a short value such
+				// as `1`) or does not grow the bytes, is admitted over a lowered
+				// bound.
+				before, beforeRows := totalBytes(current), len(current)
 				old, existed := current[key]
 				agentKey := offeringPrefix(offeringID, false) + base64.RawURLEncoding.EncodeToString([]byte(name))
 				reasonKey := offeringReasonKey(offeringID, name)
@@ -278,7 +293,13 @@ func admitOfferingPatch(current, accepted map[string]json.RawMessage, deletedRow
 				current[key] = json.RawMessage("null")
 				delete(current, agentKey)
 				delete(current, reasonKey)
-				if after := totalBytes(current); after > maxScopeBytes && after > before {
+				refused := ""
+				if len(current) > maxKeysPerScope && len(current) > beforeRows {
+					refused = "offering parameter key limit exceeded"
+				} else if after := totalBytes(current); after > maxScopeBytes && after > before && !existed && !hadAgent {
+					refused = "offering parameter byte limit exceeded"
+				}
+				if refused != "" {
 					if existed {
 						current[key] = old
 					} else {
@@ -290,7 +311,7 @@ func admitOfferingPatch(current, accepted map[string]json.RawMessage, deletedRow
 					if hadReason {
 						current[reasonKey] = oldReason
 					}
-					return limitError("offering parameter byte limit exceeded")
+					return limitError(refused)
 				}
 				accepted[key] = current[key]
 			} else {

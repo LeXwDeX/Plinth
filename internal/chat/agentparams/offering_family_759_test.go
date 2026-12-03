@@ -2,6 +2,7 @@ package agentparams_test
 
 import (
 	"encoding/json"
+	"errors"
 	"fmt"
 	"path/filepath"
 	"strings"
@@ -230,9 +231,9 @@ func TestUserRestoreDefaultIsAdmittedOverALoweredByteBound(t *testing.T) {
 			if state := store.OfferingStates(scope, "m/image")["prompt"]; state.Source != "default" {
 				t.Fatalf("m/image prompt = %+v, want default", state)
 			}
-			// A value that grows the state is still refused.
-			if err := store.SetUserOffering(scope, "m/text", map[string]json.RawMessage{"extra": long}); err == nil {
-				t.Fatal("a new value over the bound was admitted")
+			// A value that grows the state is still refused, by the bound.
+			if err := store.SetUserOffering(scope, "m/text", map[string]json.RawMessage{"extra": long}); !errors.Is(err, agentparams.ErrParameterLimit) {
+				t.Fatalf("a new value over the bound = %v, want the byte bound", err)
 			}
 		})
 	}
@@ -255,6 +256,135 @@ func TestUserRestoreDefaultOverAnAgentValueIsAdmittedOverALoweredByteBound(t *te
 			}
 			if state := store.OfferingStates(scope, "m/image")["style"]; state.Source != "default" {
 				t.Fatalf("style = %+v, want default", state)
+			}
+		})
+	}
+}
+
+// #818 review: a value shorter than `null` (a count of 1) grows by a few bytes
+// when its tombstone replaces it. It is the person's own row, so restoring the
+// default is still admitted over a lowered byte bound on both paths.
+func TestUserRestoreDefaultOfAShortValueIsAdmittedOverALoweredByteBound(t *testing.T) {
+	for name, fixture := range familyStores(t) {
+		t.Run(name, func(t *testing.T) {
+			store, scope := fixture.store, agentparams.ScopeKey("owner", "session")
+			set := map[string]json.RawMessage{"count": json.RawMessage(`1`), "prompt": json.RawMessage(`"` + strings.Repeat("a", 512) + `"`)}
+			if _, err := store.SetUserOfferingFamily(scope, "m/text", set, map[string]map[string]json.RawMessage{"m/image": set}); err != nil {
+				t.Fatal(err)
+			}
+			store.SetLimits(0, 256)
+			clear := map[string]json.RawMessage{"count": json.RawMessage(`null`)}
+			if _, err := store.SetUserOfferingFamily(scope, "m/text", clear, map[string]map[string]json.RawMessage{"m/image": clear}); err != nil {
+				t.Fatalf("restore-default of a short value over the bound: %v", err)
+			}
+			for _, id := range []string{"m/text", "m/image"} {
+				if state := store.OfferingStates(scope, id)["count"]; state.Source != "default" {
+					t.Fatalf("%s count = %+v, want default", id, state)
+				}
+			}
+		})
+	}
+}
+
+// #818 review: a restore-default over an Agent suggestion replaces the Agent's
+// value and reason rows with one tombstone, so it adds no row and is admitted
+// at a lowered row bound too.
+func TestUserRestoreDefaultOverAnAgentValueIsAdmittedAtALoweredRowBound(t *testing.T) {
+	for name, fixture := range familyStores(t) {
+		t.Run(name, func(t *testing.T) {
+			store, scope := fixture.store, agentparams.ScopeKey("owner", "session")
+			if err := store.SetAgentOffering(scope, "m/image", map[string]json.RawMessage{"style": json.RawMessage(`"oil"`)}, map[string]string{"style": "warm"}); err != nil {
+				t.Fatal(err)
+			}
+			store.SetLimits(2, 0) // the session holds exactly the Agent's value and reason
+			if err := store.SetUserOffering(scope, "m/image", map[string]json.RawMessage{"style": json.RawMessage(`null`)}); err != nil {
+				t.Fatalf("restore-default at the row bound: %v", err)
+			}
+			if state := store.OfferingStates(scope, "m/image")["style"]; state.Source != "default" {
+				t.Fatalf("style = %+v, want default", state)
+			}
+		})
+	}
+}
+
+// #818 review: an Agent value shorter than `null` (a count of 1, no reason)
+// grows by a few bytes when the tombstone replaces it. It replaces a value row
+// of this name, so the restore is admitted over a lowered byte bound.
+func TestUserRestoreDefaultOverAShortAgentValueIsAdmittedOverALoweredByteBound(t *testing.T) {
+	for name, fixture := range familyStores(t) {
+		t.Run(name, func(t *testing.T) {
+			store, scope := fixture.store, agentparams.ScopeKey("owner", "session")
+			if err := store.SetAgentOffering(scope, "m/image", map[string]json.RawMessage{"count": json.RawMessage(`1`)}, nil); err != nil {
+				t.Fatal(err)
+			}
+			if err := store.SetUserOffering(scope, "m/image", map[string]json.RawMessage{"prompt": json.RawMessage(`"` + strings.Repeat("a", 512) + `"`)}); err != nil {
+				t.Fatal(err)
+			}
+			store.SetLimits(0, 256)
+			if err := store.SetUserOffering(scope, "m/image", map[string]json.RawMessage{"count": json.RawMessage(`null`)}); err != nil {
+				t.Fatalf("restore-default over a short Agent value: %v", err)
+			}
+			if state := store.OfferingStates(scope, "m/image")["count"]; state.Source != "default" {
+				t.Fatalf("count = %+v, want default", state)
+			}
+		})
+	}
+}
+
+// #818 review: a restore-default that only adds a new tombstone row over the
+// bound is refused, and the whole part with it: the Agent value and reason it
+// cleared earlier in the same part stay, in memory and in the durable store.
+func TestUserRestoreDefaultThatAddsARowOverTheBoundIsRefusedWhole(t *testing.T) {
+	for name, fixture := range familyStores(t) {
+		t.Run(name, func(t *testing.T) {
+			store, scope := fixture.store, agentparams.ScopeKey("owner", "session")
+			if err := store.SetAgentOffering(scope, "m/image", map[string]json.RawMessage{"style": json.RawMessage(`"oil"`)}, map[string]string{"style": "warm"}); err != nil {
+				t.Fatal(err)
+			}
+			if err := store.SetUserOffering(scope, "m/image", map[string]json.RawMessage{"prompt": json.RawMessage(`"` + strings.Repeat("a", 512) + `"`)}); err != nil {
+				t.Fatal(err)
+			}
+			var before map[string]json.RawMessage
+			if fixture.load != nil {
+				before = fixture.load()
+			}
+			store.SetLimits(0, 256)
+			// "style" is cleared first (by name), then "zzz" adds a row over the bound.
+			err := store.SetUserOffering(scope, "m/image", map[string]json.RawMessage{"style": json.RawMessage(`null`), "zzz": json.RawMessage(`null`)})
+			if !errors.Is(err, agentparams.ErrParameterLimit) {
+				t.Fatalf("new tombstone row over the bound = %v, want the byte bound", err)
+			}
+			if state := store.OfferingStates(scope, "m/image")["style"]; state.Source != "agent" || state.Reason != "warm" {
+				t.Fatalf("style = %+v, want the Agent's value with its reason", state)
+			}
+			if fixture.load != nil {
+				if after := fixture.load(); fmt.Sprint(after) != fmt.Sprint(before) {
+					t.Fatalf("durable state changed on refusal:\n before %v\n after  %v", before, after)
+				}
+			}
+		})
+	}
+}
+
+// #818 review: a part that clears one value and sets another is judged with
+// the clear first every time, so whether it fits does not depend on map order.
+func TestUserPartClearsBeforeItSetsUnderTheByteBound(t *testing.T) {
+	for name, fixture := range familyStores(t) {
+		t.Run(name, func(t *testing.T) {
+			store, scope := fixture.store, agentparams.ScopeKey("owner", "session")
+			long := json.RawMessage(`"` + strings.Repeat("a", 512) + `"`)
+			if err := store.SetUserOffering(scope, "m/image", map[string]json.RawMessage{"style": long}); err != nil {
+				t.Fatal(err)
+			}
+			store.SetLimits(0, 700)
+			for i := 0; i < 20; i++ {
+				patch := map[string]json.RawMessage{"style": json.RawMessage(`null`), "prompt": long}
+				if i%2 == 1 {
+					patch = map[string]json.RawMessage{"prompt": json.RawMessage(`null`), "style": long}
+				}
+				if err := store.SetUserOffering(scope, "m/image", patch); err != nil {
+					t.Fatalf("round %d: %v", i, err)
+				}
 			}
 		})
 	}
