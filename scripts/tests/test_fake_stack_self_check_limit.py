@@ -49,6 +49,21 @@ class SelfCheckLimitText(unittest.TestCase):
                 found = fs._self_check_limit_refusal_texts(directory, "s1", fs._self_check_limit_texts(CATALOG), seconds=1)
                 self.assertEqual(found, [text])
 
+    def test_an_earlier_refusal_in_the_same_session_does_not_satisfy_a_later_check(self):
+        declared = fs._self_check_limit_texts(CATALOG)
+        with tempfile.TemporaryDirectory() as directory:
+            work_with_receipt(directory, "s1", declared[0])
+            before = len(fs._self_check_limit_refusals_now(directory, "s1", declared))
+            self.assertEqual(before, 1)
+            self.assertEqual(fs._self_check_limit_refusal_texts(directory, "s1", declared, seconds=1, before=before), [])
+            db = sqlite3.connect(os.path.join(directory, "self-check", "app.db"))
+            db.execute("INSERT INTO go_chat_turns VALUES (?, 2, ?)",
+                       ("s1", json.dumps({"completed": [{"content": declared[0]}]})))
+            db.commit()
+            db.close()
+            found = fs._self_check_limit_refusal_texts(directory, "s1", declared, seconds=1, before=before)
+            self.assertEqual(len(found), 2)
+
     def test_a_refusal_for_another_reason_is_not_found(self):
         with tempfile.TemporaryDirectory() as directory:
             work_with_receipt(directory, "s1", "未知的自检状态 foo。可用：passed。")

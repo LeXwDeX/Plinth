@@ -181,6 +181,9 @@ def answer_cards(live, tag, session, model, extra, before_tasks):
             break
         status, _ = live.send(session, "按默认选项继续。", "model-3d", model, **extra, choiceAnswer=answer)
         accepted = status in (200, 201, 202)
+        if accepted:
+            # Never answer the same card twice, even if the server still lists it as pending.
+            live._answered_choices.add(cards[0].get("id"))
         reply = live.wait_reply(session) if accepted else None
         continued = reply is not None and not common.reply_failed(reply)
         answers.append((accepted, continued))
@@ -244,7 +247,12 @@ def body(live, report):
     samples = []
     repeat = max(1, live.arguments.repeat)
     for index in range(1, repeat + 1):
-        run_sample(live, report, index, samples)
+        try:
+            run_sample(live, report, index, samples)
+        except KeyboardInterrupt:
+            raise
+        except Exception as error:  # one broken sample is a failure, the others still run
+            report.failed(f"[#{index}] sample error", f"{type(error).__name__}: {common.one_line(str(error), 120)}")
     print(f"INFO: {distribution(samples)}", flush=True)
 
 
