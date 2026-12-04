@@ -367,14 +367,17 @@ async function item586() {
   });
   await check('#586', 'Seedream 5.5：无计数控件与开关，也无组图（sequential_image_generation、max_images）只读行', async () => {
     await choose('Seedream');
+    // The three conditions below are all absences; the panel's 2D Offering is the positive anchor that the
+    // picker really moved to Seedream 5.5 (a missed click would leave GPT Image, which has none of them either).
+    const offering = (await body.locator('[data-testid=params-domain][data-domain=image]').first().getAttribute('data-offering')) || '';
     const found = await counters();
     const values = await readonly();
     const sequence = values.filter(([name]) => name === 'sequential_image_generation' || name === 'max_images');
     const switches = await body.locator('[role=switch],input[type=checkbox]').count();
     const file = await shot('586', 'params-seedream');
     return {
-      ok: found.length === 0 && sequence.length === 0 && switches === 0,
-      detail: `计数控件=[${found.join('; ')}] 开关=${switches} 组图行=${JSON.stringify(sequence)} 只读=${JSON.stringify(values)} 截图 ${file}`,
+      ok: offering.startsWith('jimeng/seedream-5-5/') && found.length === 0 && sequence.length === 0 && switches === 0,
+      detail: `2D Offering=${offering || '（无）'} 计数控件=[${found.join('; ')}] 开关=${switches} 组图行=${JSON.stringify(sequence)} 只读=${JSON.stringify(values)} 截图 ${file}`,
     };
   });
   await closeSettings();
