@@ -1,0 +1,203 @@
+package imageinspect
+
+import (
+	"bytes"
+	"image"
+	"image/color"
+	"image/png"
+	"testing"
+)
+
+var (
+	outlineBackdrop = color.NRGBA{R: 225, G: 225, B: 225, A: 255}
+	// outlinePale is under 32 from the backdrop (distance about 23) and over 16.
+	outlinePale = color.NRGBA{R: 212, G: 212, B: 210, A: 255}
+	outlineGold = color.NRGBA{R: 200, G: 160, B: 60, A: 255}
+)
+
+func outlinePNG(t *testing.T, picture *image.NRGBA) []byte {
+	t.Helper()
+	var encoded bytes.Buffer
+	if err := png.Encode(&encoded, picture); err != nil {
+		t.Fatal(err)
+	}
+	return encoded.Bytes()
+}
+
+// paleStatue is a pale body with a gold plate on a light backdrop; the body
+// covers x 20..60 and y 10..70 of a 80x80 picture.
+func paleStatue() *image.NRGBA {
+	return subjectPicture(80, 80, func(x, y int) color.NRGBA {
+		switch {
+		case x >= 30 && x < 50 && y >= 30 && y < 50:
+			return outlineGold
+		case x >= 20 && x < 60 && y >= 10 && y < 70:
+			return outlinePale
+		}
+		return outlineBackdrop
+	})
+}
+
+func TestOutlineSegmentsHoldsAPaleSubjectWhereSubjectSegmentsLosesIt(t *testing.T) {
+	picture := paleStatue()
+	plain := SubjectSegments(picture, 32)
+	if plain.Pixels != 20*20 {
+		t.Fatalf("SubjectSegments should see only the gold plate, got %d pixels", plain.Pixels)
+	}
+	outline := OutlineSegments(picture, 16)
+	if want := 40 * 60; outline.Pixels != want {
+		t.Fatalf("outline pixels = %d, want the whole body %d", outline.Pixels, want)
+	}
+	if outline.Box != [4]int{20, 10, 59, 69} || !outline.HasSubject {
+		t.Fatalf("outline box = %v", outline.Box)
+	}
+	if outline.Ratio != float64(40*60)/float64(80*80) {
+		t.Fatalf("outline ratio = %v", outline.Ratio)
+	}
+}
+
+// Background that the edge fill cannot reach is subject: a hole in a ring of
+// contrast colour, and a gap between a figure's arm and body.
+func TestOutlineSegmentsCountsEnclosedBackgroundAsSubject(t *testing.T) {
+	ring := subjectPicture(40, 40, func(x, y int) color.NRGBA {
+		inside := x >= 10 && x < 30 && y >= 10 && y < 30
+		hole := x >= 15 && x < 25 && y >= 15 && y < 25
+		if inside && !hole {
+			return outlineGold
+		}
+		return outlineBackdrop
+	})
+	if plain := SubjectSegments(ring, 32); plain.Mask[20*40+20] {
+		t.Fatal("SubjectSegments should leave the hole as background")
+	}
+	outline := OutlineSegments(ring, 16)
+	if !outline.Mask[20*40+20] || outline.Pixels != 20*20 {
+		t.Fatalf("the hole must be subject: pixels = %d", outline.Pixels)
+	}
+	if outline.Mask[2*40+2] {
+		t.Fatal("the corner backdrop must stay background")
+	}
+}
+
+// A subject that reaches the picture edge stays subject there: only border
+// pixels that look like the backdrop start the fill.
+func TestOutlineSegmentsKeepsASubjectThatTouchesTheEdge(t *testing.T) {
+	picture := subjectPicture(100, 100, func(x, y int) color.NRGBA {
+		if x < 14 && y >= 40 && y < 60 {
+			return outlineGold
+		}
+		return outlineBackdrop
+	})
+	outline := OutlineSegments(picture, 16)
+	if outline.Pixels != 14*20 || outline.Box != [4]int{0, 40, 13, 59} {
+		t.Fatalf("pixels = %d, box = %v", outline.Pixels, outline.Box)
+	}
+	report, _, err := MeasureOutline(outlinePNG(t, picture), Limits{}, AppearanceOptions{SubjectThreshold: 32, OutlineThreshold: 16})
+	if err != nil {
+		t.Fatal(err)
+	}
+	if !report.TouchesEdge {
+		t.Fatal("a subject that touches the edge must still be reported as touching it")
+	}
+}
+
+func TestOutlineSegmentsReadsAlphaLikeSubjectSegments(t *testing.T) {
+	picture := subjectPicture(40, 40, func(x, y int) color.NRGBA {
+		if x >= 10 && x < 30 && y >= 5 && y < 35 {
+			return color.NRGBA{R: 212, G: 212, B: 210, A: 255}
+		}
+		return color.NRGBA{A: 0}
+	})
+	plain, outline := SubjectSegments(picture, 32), OutlineSegments(picture, 16)
+	if outline.Pixels != plain.Pixels || outline.Box != plain.Box || outline.Pixels != 20*30 {
+		t.Fatalf("alpha pictures must read as before: outline %d %v, plain %d %v", outline.Pixels, outline.Box, plain.Pixels, plain.Box)
+	}
+	for index := range plain.Mask {
+		if plain.Mask[index] != outline.Mask[index] {
+			t.Fatalf("alpha masks differ at %d", index)
+		}
+	}
+}
+
+// On a high-contrast subject the two readings agree, so the three-view check
+// only changes where the plain distance rule was wrong.
+func TestMeasureOutlineAgreesWithTheDistanceRuleOnAHighContrastSubject(t *testing.T) {
+	picture := paintLook(lookWidth, lookHeight, lookCharacter(skinTone, coatBlue))
+	data := outlinePNG(t, picture)
+	options := lookOptions
+	options.OutlineThreshold = 16
+	report, look, err := MeasureOutline(data, Limits{}, options)
+	if err != nil {
+		t.Fatal(err)
+	}
+	baseReport, err := Inspect(data, Limits{})
+	if err != nil {
+		t.Fatal(err)
+	}
+	baseLook := MeasureAppearance(picture, lookOptions)
+	if report.SubjectRatio != baseReport.SubjectRatio || report.SubjectBBox != baseReport.SubjectBBox ||
+		report.ComponentCount != baseReport.ComponentCount || report.TouchesEdge != baseReport.TouchesEdge {
+		t.Fatalf("report differs: %+v vs %+v", report, baseReport)
+	}
+	if look.Parts != baseLook.Parts || look.Ratio != baseLook.Ratio || len(look.Palette) != len(baseLook.Palette) {
+		t.Fatalf("appearance differs: %+v vs %+v", look, baseLook)
+	}
+	for index := range look.Silhouette {
+		if look.Silhouette[index] != baseLook.Silhouette[index] {
+			t.Fatalf("silhouette differs at %d", index)
+		}
+	}
+}
+
+// The palette reads the pixels that stand out from the backdrop by
+// SubjectThreshold, so the pale body does not enter it.
+func TestMeasureOutlinePaletteStaysOnTheColourPixels(t *testing.T) {
+	data := outlinePNG(t, paleStatue())
+	options := AppearanceOptions{SubjectThreshold: 32, OutlineThreshold: 16, PaletteColours: 6, PaletteMinShare: 0.03,
+		PaletteMergeDistance: 48, PartMinShare: 0.01, NormalizedSide: 16}
+	report, look, err := MeasureOutline(data, Limits{}, options)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if report.SubjectRatio != float64(40*60)/float64(80*80) || look.Ratio != report.SubjectRatio {
+		t.Fatalf("report ratio %v, appearance ratio %v", report.SubjectRatio, look.Ratio)
+	}
+	if len(look.Palette) != 1 || look.Palette[0].Share != 1 || look.Parts != 1 || look.Side != 16 {
+		t.Fatalf("appearance = %+v", look)
+	}
+	if colour := look.Palette[0].RGB; colour != [3]float64{200, 160, 60} {
+		t.Fatalf("palette colour = %v", colour)
+	}
+}
+
+func TestMeasureOutlineFallsBackToTheSubjectThreshold(t *testing.T) {
+	data := outlinePNG(t, paleStatue())
+	options := AppearanceOptions{SubjectThreshold: 32, PaletteColours: 6, PaletteMinShare: 0.03,
+		PaletteMergeDistance: 48, PartMinShare: 0.01}
+	fallback, _, err := MeasureOutline(data, Limits{}, options)
+	if err != nil {
+		t.Fatal(err)
+	}
+	options.OutlineThreshold = 32
+	explicit, _, err := MeasureOutline(data, Limits{}, options)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if fallback.SubjectRatio != explicit.SubjectRatio {
+		t.Fatalf("fallback ratio %v != explicit %v", fallback.SubjectRatio, explicit.SubjectRatio)
+	}
+	// At 32 the pale body is backdrop that the fill passes through.
+	if fallback.SubjectRatio >= float64(40*60)/float64(80*80) {
+		t.Fatalf("the pale body must not be subject at a fill distance of 32: %v", fallback.SubjectRatio)
+	}
+}
+
+func TestMeasureOutlineRefusesWhatInspectRefuses(t *testing.T) {
+	if _, _, err := MeasureOutline([]byte("not a picture"), Limits{}, AppearanceOptions{SubjectThreshold: 32}); err == nil {
+		t.Fatal("expected a decode error")
+	}
+	data := outlinePNG(t, paleStatue())
+	if _, _, err := MeasureOutline(data, Limits{MaxPixels: 10}, AppearanceOptions{SubjectThreshold: 32}); err == nil {
+		t.Fatal("expected the pixel limit to apply")
+	}
+}

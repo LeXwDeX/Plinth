@@ -176,6 +176,7 @@ func (s *Service) appearanceOptions(consistency catalog.ChatThreeViewConsistency
 	appearance := consistency.Appearance
 	return imageinspect.AppearanceOptions{
 		SubjectThreshold:     appearance.SubjectThreshold,
+		OutlineThreshold:     appearance.SilhouetteThreshold,
 		PaletteColours:       appearance.Palette.Colours,
 		PaletteMinShare:      appearance.Palette.MinShare,
 		PaletteMergeDistance: appearance.Palette.MergeDistance,
@@ -194,19 +195,21 @@ func (s *Service) measure(ctx context.Context, owner generation.OwnerID, step sk
 		return measuredView{}, err
 	}
 	limits := imageinspect.Limits{MaxBytes: s.review.Limits.MaxBytes, MaxPixels: s.review.Limits.MaxPixels}
-	report, err := imageinspect.Inspect(data, limits)
-	if err != nil {
-		return measuredView{}, err
-	}
-	view := measuredView{report: report}
-	if s.comparesAppearance(consistency) {
-		picture, err := imageinspect.Decode(data, limits)
+	if !s.comparesAppearance(consistency) {
+		report, err := imageinspect.Inspect(data, limits)
 		if err != nil {
 			return measuredView{}, err
 		}
-		view.appearance = imageinspect.MeasureAppearance(picture, s.appearanceOptions(consistency))
+		return measuredView{report: report}, nil
 	}
-	return view, nil
+	// The views of one subject are compared by outline, so a pale subject on a
+	// light backdrop is as whole as its high-contrast accessories (#826): the
+	// geometry report and the appearance read the same outline mask.
+	report, appearance, err := imageinspect.MeasureOutline(data, limits, s.appearanceOptions(consistency))
+	if err != nil {
+		return measuredView{}, err
+	}
+	return measuredView{report: report, appearance: appearance}, nil
 }
 
 // assetData reads the bytes of one view's picture, within the review limits.

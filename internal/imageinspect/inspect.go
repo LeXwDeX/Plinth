@@ -75,6 +75,14 @@ func InspectFor(data []byte, limits Limits, requirements Requirements) (Report, 
 	if err != nil {
 		return Report{}, err
 	}
+	return inspectDecoded(nrgba, format, requirements, 0), nil
+}
+
+// inspectDecoded is InspectFor on pixels already decoded. A positive
+// outlineThreshold judges a picture without alpha by its outline (outlineMask)
+// instead of by the colour distance from the border colour; zero keeps the
+// distance rule every other caller reads.
+func inspectDecoded(nrgba *image.NRGBA, format string, requirements Requirements, outlineThreshold float64) Report {
 	width, height := nrgba.Bounds().Dx(), nrgba.Bounds().Dy()
 
 	report := Report{Format: format, Width: width, Height: height, ShortEdge: min(width, height)}
@@ -109,12 +117,21 @@ func InspectFor(data []byte, limits Limits, requirements Requirements) (Report, 
 		background, spread := borderBackground(nrgba)
 		report.BackgroundSpread = spread
 		subject := 0
-		for y := 0; y < height; y++ {
-			row := nrgba.Pix[y*nrgba.Stride:]
-			for x := 0; x < width; x++ {
-				if colourDistance(row[4*x:4*x+3], background) > 32*32 {
-					mask[y*width+x] = true
+		if outlineThreshold > 0 {
+			mask = outlineMask(nrgba, background, outlineThreshold)
+			for _, selected := range mask {
+				if selected {
 					subject++
+				}
+			}
+		} else {
+			for y := 0; y < height; y++ {
+				row := nrgba.Pix[y*nrgba.Stride:]
+				for x := 0; x < width; x++ {
+					if colourDistance(row[4*x:4*x+3], background) > 32*32 {
+						mask[y*width+x] = true
+						subject++
+					}
 				}
 			}
 		}
@@ -127,7 +144,7 @@ func InspectFor(data []byte, limits Limits, requirements Requirements) (Report, 
 	components, largest := subjectComponents(mask, width, height)
 	report.ComponentCount, report.LargestComponentRatio = components, largest
 	report.measure(nrgba, requirements)
-	return report, nil
+	return report
 }
 
 func colourDistance(pixel []byte, background [3]float64) float64 {
