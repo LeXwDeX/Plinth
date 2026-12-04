@@ -110,6 +110,12 @@ func LoadDefaultWithSeedream45(tb testing.TB) *catalog.Catalog {
 		}
 	}
 	frontend["retired_generation_models"] = kept
+	// Before #840 both Offerings were recommended as well as enabled.
+	for _, item := range document["offerings"].([]any) {
+		if offering := item.(map[string]any); offering["model_id"] == Seedream45Model {
+			offering["recommended"] = true
+		}
+	}
 	discovery, _ := application["provider_discovery"].(map[string]any)
 	discovery["legacy_models"] = append(discovery["legacy_models"].([]any),
 		map[string]any{"model_id": Seedream45Model, "provider_key": "jimeng", "recommended": true})

@@ -283,7 +283,7 @@ func TestDirectPreparationRefusesSeedream45NamingSeedream55(t *testing.T) {
 				!strings.Contains(detail, "Seedream 4.5") || !strings.Contains(detail, "Seedream 5.5") {
 				t.Fatalf("%s (%q) = %d %v", capability, locale, response.StatusCode, body)
 			}
-			if locale == "en" && strings.ContainsAny(detail, "已停用积分") {
+			if locale == "en" && (strings.ContainsAny(detail, "已停用积分") || strings.Contains(detail, "高质量")) {
 				t.Fatalf("English reason in Chinese: %q", detail)
 			}
 		}

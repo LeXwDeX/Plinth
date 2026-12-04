@@ -4,25 +4,25 @@ import (
 	"encoding/json"
 	"testing"
 
-	"github.com/LeXwDeX/Plinth/internal/catalog"
+	"github.com/LeXwDeX/Plinth/internal/catalog/catalogtest"
 )
 
 // #586: list_offerings shows the Agent each 2D count parameter as an advised
 // input it may set, with the range the Offering declares, now that no panel
 // count stands in for it.
 func TestAgentOfferingProjectionListsTheImageCountForTheAgent(t *testing.T) {
-	product, err := catalog.LoadDefault()
-	if err != nil {
-		t.Fatal(err)
-	}
+	// Seedream 4.5, the only Seedream with a group count, is retired (#840);
+	// its count rows run on the pre-#840 variant. Seedream 5.5 has no group
+	// output, so it shows no count at all.
+	product := catalogtest.LoadDefaultWithSeedream45(t)
 	for _, want := range []struct {
 		offering, parameter string
 		maximum             float64
 	}{
 		{"openai/gpt-image-2/text-to-image", "n", 10},
 		{"openai/gpt-image-2/image-to-image", "n", 10},
-		// Seedream 4.5 (the only Seedream with a group count) is retired (#840);
-		// Seedream 5.5 has no group output, so it shows no count at all.
+		{"jimeng/seedream-4-5/text-to-image", "max_images", 15},
+		{"jimeng/seedream-4-5/image-to-image", "sequential_image_generation", 0},
 	} {
 		raw := buildAgentOfferingsProjection(product.Application().Capabilities, product, nil, "", "", true, "")
 		var projection struct {

@@ -5,6 +5,7 @@ import (
 	"strings"
 
 	"github.com/LeXwDeX/Plinth/internal/catalog"
+	"github.com/LeXwDeX/Plinth/internal/catalog/catalogtest"
 	"github.com/LeXwDeX/Plinth/internal/generation"
 	"testing"
 )
@@ -66,6 +67,55 @@ func TestImageParameterBoundaries(t *testing.T) {
 	_ = json.Unmarshal(fixed, &geminiValues)
 	if geminiValues["image_size"] != "1K" {
 		t.Fatalf("gemini image_size = %v, want legal advised 1K", geminiValues["image_size"])
+	}
+}
+
+// Seedream 4.5 is retired (#840), but its Offerings are the only shipped
+// declarations of the same-ratio forced_when lift and of the max_total_items
+// input rule, so both stay covered on the pre-#840 variant.
+func TestSeedream45SizeLiftAndCombinedLimitOnTheRetiredVariant(t *testing.T) {
+	c := catalogtest.LoadDefaultWithSeedream45(t)
+	for _, id := range []string{"jimeng/seedream-4-5/text-to-image", "jimeng/seedream-4-5/image-to-image"} {
+		seedream, _ := c.Get(generation.OfferingID(id))
+		for chosen, want := range map[string]string{
+			"2K": "4096x4096", "2048x2048": "4096x4096", "2560x1440": "5504x3040", "1440x2560": "3040x5504",
+			"2304x1728": "4704x3520", "1728x2304": "3520x4704",
+			"4K": "4096x4096", "4096x4096": "4096x4096", "5504x3040": "5504x3040", "": "4096x4096",
+		} {
+			input := map[string]any{"prompt": "x"}
+			if seedream.Capability == "image-to-image" {
+				input["reference_assets"] = []string{"asset"}
+			}
+			if chosen != "" {
+				input["size"] = chosen
+			}
+			raw, _ := json.Marshal(input)
+			_, normalized, err := c.Normalize(seedream.Capability, seedream.ID, raw)
+			if err != nil {
+				t.Fatalf("%s size %q: %v", id, chosen, err)
+			}
+			var values map[string]any
+			_ = json.Unmarshal(normalized, &values)
+			if values["size"] != want {
+				t.Fatalf("%s size %q -> %v, want %s", id, chosen, values["size"], want)
+			}
+		}
+	}
+	text, _ := c.Get("jimeng/seedream-4-5/text-to-image")
+	if _, _, err := c.Normalize(text.Capability, text.ID, []byte(`{"prompt":"x","size":"1024x1024"}`)); err == nil {
+		t.Fatal("1024x1024 accepted below min_pixels")
+	}
+	o, _ := c.Get("jimeng/seedream-4-5/image-to-image")
+	refs := make([]string, 14)
+	for i := range refs {
+		refs[i] = "asset"
+	}
+	for _, mode := range []string{"auto", "disabled"} {
+		input, _ := json.Marshal(map[string]any{"prompt": "x", "reference_assets": refs, "sequential_image_generation": mode, "max_images": 2})
+		_, _, err := c.Normalize(o.Capability, o.ID, input)
+		if (err == nil) != (mode == "disabled") {
+			t.Fatalf("combined limit mode=%s error=%v", mode, err)
+		}
 	}
 }
 
