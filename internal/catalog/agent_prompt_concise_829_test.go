@@ -24,7 +24,7 @@ func TestSystemPromptAsksForShortDirectRepliesOnce(t *testing.T) {
 	}
 	for _, need := range []string{
 		"结论先行",
-		"卡片、任务卡和工具结果已展示的（选项、参数、价格、进度）不在正文重复",
+		"卡片和任务卡上已展示的（选项、参数、价格、进度）不在正文重复",
 		"开了方向卡，正文只说为什么要选，不列选项",
 		"不写“好的，我来…”式开场和“总之…”式收尾",
 		"不逐条复述各服务的限制",
@@ -35,7 +35,9 @@ func TestSystemPromptAsksForShortDirectRepliesOnce(t *testing.T) {
 	}
 	// What the person must be told stays required.
 	for _, kept := range []string{
-		"用一两句说明哪一步、哪个模型、什么原因，再给下一步",
+		"用一两句说明哪一步、哪个模型、工具给的原因，再给下一步",
+		"自检发现和剩余问题必须说",
+		"价格、积分、可导出格式、模型能力一律照工具结果写",
 		"如实列出剩余问题",
 		"不得说成设置过",
 		"说明哪部分没做出来并问是否只补",
@@ -60,7 +62,7 @@ func TestCardAndRefusalTextsDoNotAskTheModelToRetellTheCard(t *testing.T) {
 		t.Fatal(err)
 	}
 	chat := product.Application().Chat
-	retell := "回复正文不要再复述"
+	retell := "我不在回复里再列一遍"
 	listed := map[string]bool{"direction": false, "next_step": false}
 	for _, kind := range chat.Choice.Kinds {
 		if _, ok := listed[kind.ID]; !ok {
@@ -78,14 +80,17 @@ func TestCardAndRefusalTextsDoNotAskTheModelToRetellTheCard(t *testing.T) {
 	}
 	agent := chat.Agent
 	// A refused approval, a waiting approval and the call limit stay honest about the state.
-	for name, want := range map[string][]string{
-		agent.ConsentDeniedContent:  {"这一步没有执行", "没有花积分", "用一两句说明这一步没做"},
-		agent.ConsentWaitingContent: {"现在还没有提交或开始任何东西", "绝不要说请求已提交", "不在正文复述卡上的积分明细"},
-		agent.ConsentLimitContent:   {"生成次数已达上限", "用一两句说明已有结果", "问用户接下来怎么做"},
+	for _, consent := range []struct {
+		field, text string
+		want        []string
+	}{
+		{"consent_denied_content", agent.ConsentDeniedContent, []string{"这一步没有执行", "没有花积分", "用一两句说明这一步没做"}},
+		{"consent_waiting_content", agent.ConsentWaitingContent, []string{"现在还没有提交或开始任何东西", "绝不要说请求已提交", "不在正文复述卡上的积分明细"}},
+		{"consent_limit_content", agent.ConsentLimitContent, []string{"生成次数已达上限", "用一两句说明已有结果", "问用户接下来怎么做"}},
 	} {
-		for _, need := range want {
-			if !strings.Contains(name, need) {
-				t.Errorf("a consent text lost %q: %s", need, name)
+		for _, need := range consent.want {
+			if !strings.Contains(consent.text, need) {
+				t.Errorf("%s lost %q", consent.field, need)
 			}
 		}
 	}
