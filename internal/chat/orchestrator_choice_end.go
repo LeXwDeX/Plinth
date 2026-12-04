@@ -19,7 +19,8 @@ type choiceOpenedContextKey struct{}
 
 // choiceOpenedCalls are the IDs of the calls that opened a card during this
 // run of the turn. It lives in the turn's context only: a turn resumed after a
-// restart starts empty, which only means the follow-up round runs as before.
+// restart, or woken after it suspended for a task or an approval, starts
+// empty, which only means the follow-up round runs as before.
 type choiceOpenedCalls struct {
 	mu  sync.Mutex
 	ids map[string]struct{}
