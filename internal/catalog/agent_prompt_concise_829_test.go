@@ -97,4 +97,20 @@ func TestCardAndRefusalTextsDoNotAskTheModelToRetellTheCard(t *testing.T) {
 	if strings.Contains(agent.ConsentLimitContent, "总结") {
 		t.Error("the call-limit text still asks the model for a summary")
 	}
+	// The English bundle carries the same rules for an English session.
+	english := product.Application().Localization.Bundles["en"].Fields
+	for field, need := range map[string]string{
+		"chat.choice.kinds[id=direction].message": "I will not list them again in my reply",
+		"chat.choice.kinds[id=next_step].message": "I will not list them again in my reply",
+		"chat.agent.consent_denied_content":       "in one or two sentences",
+		"chat.agent.consent_waiting_content":      "without repeating the credit breakdown the card shows",
+		"chat.agent.consent_limit_content":        "in one or two sentences",
+	} {
+		if !strings.Contains(english[field], need) {
+			t.Errorf("the English %s lacks %q", field, need)
+		}
+	}
+	if strings.Contains(english["chat.agent.consent_limit_content"], "summarize") {
+		t.Error("the English call-limit text still asks the model for a summary")
+	}
 }
