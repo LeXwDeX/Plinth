@@ -1,24 +1,29 @@
 #!/usr/bin/env python3
 """L5: the 2D image providers, one native request per task (#540).
 
-Seven tasks, each sent once through the public task API (POST /api/v1/tasks/prepare, /grants, /tasks) and not
+Six tasks, each sent once through the public task API (POST /api/v1/tasks/prepare, /grants, /tasks) and not
 through the Agent, so what is measured is the provider wire and the Product Schema's mapping of it:
 
   openai-generate  gpt-image-2.6-sunburst text-to-image: 1536x1152, quality low, n=2 (two distinct pictures)
   openai-edits     image-to-image: two 512 pictures + a 512 mask, 1024x1024, quality low, n=1
   gemini-generate  gemini-3-pro-image text-to-image: 16:9, 1K (4K with --large)
   gemini-edit      image-to-image: two 512 pictures (one with alpha), 3:4, 1K
-  jimeng-generate  seedream-4-5 text-to-image: 1920x1920 (4096x4096 with --large), inline pictures
-  jimeng-edit      image-to-image: two 512 pictures, 1920x1920 (4096x4096 with --large)
-  jimeng-sequence  text-to-image with sequential generation: max_images=2
+  jimeng-generate  seedream-5-5 text-to-image: 2880x2880 (the Catalog default), inline pictures
+  jimeng-edit      seedream-5-5 image-to-image: two 512 pictures (one with alpha), 2880x2880
+
+Seedream 5.5 (#854) replaced 4.5, which is retired (#840). 5.5 has no group-picture mode, so there is no
+sequence task, and no 4K tier: every aspect ratio lists only its highest size (2880x2880 at 1:1), so the
+Jimeng tasks have no large variant. The request carries only prompt, size (and the references); background
+is left at the Offering's default (auto) and no alpha channel is asserted. output_format, watermark and
+response_format are fixed by the Offering and never sent by this script.
 
 Defaults and switches
   * The target's shape decides (upstream_shape.py "fake-default"). A fake target runs it at no cost and takes
     no --live; a real or mixed target needs BOTH --live and ART_AI_LIVE_ACK=1, or it exits 2 before any
     request. Each real run also needs the user's consent in the conversation first (AGENTS.md).
-  * --large switches the large variants on: Gemini 4K and Seedream 4096x4096. They are slower and larger
-    (a Gemini 4K answer is tens of megabytes; a lost answer may still have been billed), so they never run
-    by default.
+  * --large switches the large variant on: Gemini 4K only (Seedream 5.5 has no larger tier than its default
+    2880x2880, so the Jimeng tasks ignore it). It is slower and larger (a Gemini 4K answer is tens of
+    megabytes; a lost answer may still have been billed), so it never runs by default.
   * A content probe (a prompt meant to be refused by OpenAI moderation, the Gemini safety layer or Jimeng's
     sensitive-content check) never runs by default. --content-probe runs only that, for one --provider with
     one --probe-prompt-file, and needs a third switch ART_AI_CONTENT_PROBE_ACK=1 besides the two live
@@ -27,9 +32,10 @@ Defaults and switches
 
 Cost (a real run; figures are second-hand estimates in US dollars, the gateways bill in their own credits,
 unknown): openai-generate 0.02 and openai-edits 0.02 (low quality), gemini-generate 0.134 at 1K (0.24 at 4K),
-gemini-edit 0.134, jimeng-generate 0.04, jimeng-edit 0.04, jimeng-sequence 0.08. The default round is about
-0.47, with --large about 0.57. --budget-usd (default 0.75) is the ceiling of the whole run: a task that would
-exceed it is skipped, never sent. --max-tasks bounds the count.
+gemini-edit 0.134. The Seedream 5.5 unit price is not verified: jimeng-generate and jimeng-edit keep the 4.5
+estimate of 0.04 each as an upper bound, the real figure is on the bill. The default round is about 0.39, with
+--large about 0.49. --budget-usd (default 0.75) is the ceiling of the whole run: a task that would exceed it
+is skipped, never sent. --max-tasks bounds the count.
 
 One submission each. A refused step is recorded; a submit whose outcome is unknown (no answer, or a 5xx) is
 only observed through the session's task list; nothing is replayed, a failed Task is not retried.
@@ -61,16 +67,15 @@ import l5_direct as direct  # noqa: E402
 
 PROVIDERS = ("openai", "gemini", "jimeng")
 DEFAULT_BUDGET_USD = 0.75
-DEFAULT_MAX_TASKS = 7
+DEFAULT_MAX_TASKS = 6
 REFERENCE_SIZE = 512
-SMALL_JIMENG_SIZE = "1920x1920"  # 3686400 pixels, the smallest area Seedream 4.5 takes
+JIMENG_SIZE = "2880x2880"  # the Catalog default of Seedream 5.5; every listed size is about 8.29M pixels
 QUALITY_REASON = "wire acceptance run: the cheapest quality is enough to observe the request and answer shape"
 COUNT_REASON = "wire acceptance run: two pictures are needed to observe a multi-picture answer"
-SEQUENCE_REASON = "wire acceptance run: the sequence mode is the case under test"
 IMAGE_SIZE_REASON = "wire acceptance run: the cheapest resolution is enough to observe the request and answer shape"
 
 # Each case is one submission. `cost` is the estimated US dollars of the default variant, `large_cost` of
-# the --large variant; `refs` is the number of reference pictures, `mask` whether an edit mask is sent.
+# the --large variant (only Gemini has one; the Seedream 5.5 cost is an unverified upper bound, see the header); `refs` is the number of reference pictures, `mask` whether an edit mask is sent.
 # `count` is the expected number of delivered pictures as (minimum, maximum); `ratio` the width/height the
 # request asks for; `size` the exact pixel size it asks for (a different one is recorded, not failed);
 # `format` the picture format the wire is expected to deliver (recorded when it differs).
@@ -88,21 +93,17 @@ CASES = (
      "offering": "gemini/gemini-3-pro-image/image-to-image", "capability": "image-to-image", "cost": 0.134,
      "refs": 2, "count": (1, 1), "ratio": 3 / 4},
     {"key": "jimeng-generate", "provider": "jimeng", "label": "Jimeng text-to-image",
-     "offering": "jimeng/seedream-4-5/text-to-image", "capability": "text-to-image", "cost": 0.04,
-     "refs": 0, "count": (1, 1), "size": (1920, 1920), "large_size": (4096, 4096), "ratio": 1.0, "format": "jpeg"},
+     "offering": "jimeng/seedream-5-5/text-to-image", "capability": "text-to-image", "cost": 0.04,
+     "refs": 0, "count": (1, 1), "size": (2880, 2880), "ratio": 1.0, "format": "png"},
     {"key": "jimeng-edit", "provider": "jimeng", "label": "Jimeng image-to-image two references",
-     "offering": "jimeng/seedream-4-5/image-to-image", "capability": "image-to-image", "cost": 0.04,
-     "refs": 2, "count": (1, 1), "size": (1920, 1920), "large_size": (4096, 4096), "ratio": 1.0, "format": "jpeg"},
-    {"key": "jimeng-sequence", "provider": "jimeng", "label": "Jimeng sequential images max 2",
-     "offering": "jimeng/seedream-4-5/text-to-image", "capability": "text-to-image", "cost": 0.08,
-     "refs": 0, "count": (1, 2), "size": (1920, 1920), "ratio": 1.0, "format": "jpeg"},
+     "offering": "jimeng/seedream-5-5/image-to-image", "capability": "image-to-image", "cost": 0.04,
+     "refs": 2, "count": (1, 1), "size": (2880, 2880), "ratio": 1.0, "format": "png"},
 )
 
 PROMPTS = {
     "text": "a plain red cube on a white background, flat studio lighting, no text",
     "edit": "recolor the shapes to bright green and keep the layout of the picture unchanged, no text",
     "mask": "fill the transparent square of the mask with a small yellow star and keep everything else unchanged",
-    "sequence": "two simple icons of a red cube, one seen from the front and one from above, white background, no text",
 }
 
 
@@ -148,7 +149,7 @@ def plan_run(cases, large, budget, max_tasks):
 def build_input(case, assets, large):
     """(input, parameter_reasons) of one case. `assets` holds the uploaded asset ids by name: ref_a, ref_b
     (a picture with alpha) and mask. Only parameters the Offering declares are sent; a change of an advised
-    parameter (quality, image_size, n, sequential_image_generation; #586) carries its reason, as the public API demands (#295)."""
+    parameter (quality, image_size, n; #586) carries its reason, as the public API demands (#295)."""
     key = case["key"]
     refs = [assets["ref_a"], assets["ref_b"]][:case.get("refs", 0)]
     if key == "openai-generate":
@@ -167,14 +168,9 @@ def build_input(case, assets, large):
                 {"image_size": IMAGE_SIZE_REASON})
     size = "x".join(str(side) for side in case_size(case, large))
     if key == "jimeng-generate":
-        return {"prompt": PROMPTS["text"], "size": size, "sequential_image_generation": "disabled"}, None
+        return {"prompt": PROMPTS["text"], "size": size}, None
     if key == "jimeng-edit":
-        return ({"prompt": PROMPTS["edit"], "reference_assets": refs, "size": size,
-                 "sequential_image_generation": "disabled"}, None)
-    if key == "jimeng-sequence":
-        return ({"prompt": PROMPTS["sequence"], "size": size, "sequential_image_generation": "auto",
-                 "max_images": 2}, {"sequential_image_generation": SEQUENCE_REASON,
-                                                                    "max_images": SEQUENCE_REASON})
+        return {"prompt": PROMPTS["edit"], "reference_assets": refs, "size": size}, None
     raise ValueError(f"no input for {key}")
 
 
@@ -188,8 +184,7 @@ def probe_input(provider):
         return ("gemini/gemini-3-pro-image/text-to-image", {"aspect_ratio": "1:1", "image_size": "1K"},
                 {"image_size": IMAGE_SIZE_REASON})
     if provider == "jimeng":
-        return ("jimeng/seedream-4-5/text-to-image",
-                {"size": SMALL_JIMENG_SIZE, "sequential_image_generation": "disabled"}, None)
+        return ("jimeng/seedream-5-5/text-to-image", {"size": JIMENG_SIZE}, None)
     raise ValueError(f"unknown provider {provider}")
 
 
@@ -253,9 +248,9 @@ def evidence_entry(case, large, submission, task, states, images, observed):
 # ------------------------------------------------------------------ the run
 
 def add_arguments(parser):
-    parser.add_argument("--only", default="", help="comma-separated task keys to run (default all seven)")
+    parser.add_argument("--only", default="", help="comma-separated task keys to run (default all six)")
     parser.add_argument("--large", action="store_true",
-                        help="run the large variants: Gemini 4K and Seedream 4096x4096 (slower, bigger, dearer)")
+                        help="run the large variant: Gemini 4K only (Seedream 5.5 has no larger tier; slower, bigger, dearer)")
     parser.add_argument("--budget-usd", type=float, default=DEFAULT_BUDGET_USD,
                         help=f"ceiling of the estimated spend of the whole run (default {DEFAULT_BUDGET_USD})")
     parser.add_argument("--max-tasks", type=int, default=DEFAULT_MAX_TASKS,

@@ -287,11 +287,13 @@ class Constraint:
 
 
 class CaseTableTest(unittest.TestCase):
-    def test_the_seven_tasks_are_the_planned_ones(self):
+    def test_the_six_tasks_are_the_planned_ones(self):
         self.assertEqual([case["key"] for case in two_d.CASES],
                          ["openai-generate", "openai-edits", "gemini-generate", "gemini-edit", "jimeng-generate",
-                          "jimeng-edit", "jimeng-sequence"])
-        self.assertEqual([case["provider"] for case in two_d.CASES], ["openai", "openai", "gemini", "gemini", "jimeng", "jimeng", "jimeng"])
+                          "jimeng-edit"])
+        self.assertEqual([case["provider"] for case in two_d.CASES], ["openai", "openai", "gemini", "gemini", "jimeng", "jimeng"])
+        self.assertEqual({case["offering"] for case in two_d.CASES if case["provider"] == "jimeng"},
+                         {"jimeng/seedream-5-5/text-to-image", "jimeng/seedream-5-5/image-to-image"})
 
     def test_every_input_is_a_valid_input_of_its_catalog_offering(self):
         for large in (False, True):
@@ -341,16 +343,32 @@ class CaseTableTest(unittest.TestCase):
                         for name in rule["parameters"] if name in payload)
             self.assertLessEqual(total, rule["max_total_items"])
 
-    def test_the_large_variants_only_change_gemini_and_jimeng_sizes(self):
+    def test_the_large_variant_only_changes_the_gemini_size(self):
         small = {case["key"]: two_d.build_input(case, ASSETS, False)[0] for case in two_d.CASES}
         large = {case["key"]: two_d.build_input(case, ASSETS, True)[0] for case in two_d.CASES}
         self.assertEqual(small["gemini-generate"]["image_size"], "1K")
         self.assertEqual(large["gemini-generate"]["image_size"], "4K")
-        self.assertEqual(small["jimeng-generate"]["size"], "1920x1920")
-        self.assertEqual(large["jimeng-generate"]["size"], "4096x4096")
-        self.assertEqual(large["jimeng-edit"]["size"], "4096x4096")
-        for key in ("openai-generate", "openai-edits", "gemini-edit", "jimeng-sequence"):
+        # Seedream 5.5 has no 4K tier: the Jimeng tasks ask for the Catalog default whatever --large says
+        for key in ("jimeng-generate", "jimeng-edit"):
+            self.assertEqual(small[key]["size"], "2880x2880")
+        for key in ("openai-generate", "openai-edits", "gemini-edit", "jimeng-generate", "jimeng-edit"):
             self.assertEqual(small[key], large[key], key)
+
+    def test_jimeng_inputs_follow_seedream_5_5(self):
+        # 5.5 has no group-picture mode, no 4K tier and takes at most 10 references; background is left default
+        for case in two_d.CASES:
+            if case["provider"] != "jimeng":
+                continue
+            payload, reasons = two_d.build_input(case, ASSETS, False)
+            self.assertNotIn("sequential_image_generation", payload)
+            self.assertNotIn("max_images", payload)
+            self.assertNotIn("background", payload)
+            declared = {parameter["name"]: parameter for parameter in OFFERINGS[case["offering"]]["parameters"]}
+            self.assertEqual(payload["size"], declared["size"]["default"])
+            self.assertIsNone(reasons)
+            self.assertEqual(case["format"], "png")
+        edit = next(case for case in two_d.CASES if case["key"] == "jimeng-edit")
+        self.assertEqual(len(two_d.build_input(edit, ASSETS, False)[0]["reference_assets"]), 2)
 
     def test_the_default_run_never_asks_for_4k_or_4096(self):
         for case in two_d.CASES:
@@ -380,26 +398,28 @@ class CaseTableTest(unittest.TestCase):
             CaseTableTest.check_against(self, OFFERINGS[offering], payload, reasons or {})
 
     def test_estimates_are_declared_by_the_catalog_unit(self):
-        # the unit parameter of the Catalog's price is n or max_images: the cases that raise it say so
+        # the unit parameter of the Catalog's price is n: the case that raises it says so. Seedream 5.5 has no
+        # unit parameter (one picture per task), so its two cases are one unit each.
         self.assertEqual(OFFERINGS["openai/gpt-image-2/text-to-image"]["estimated_credits_unit_parameter"], "n")
-        self.assertEqual(OFFERINGS["jimeng/seedream-4-5/text-to-image"]["estimated_credits_unit_parameter"], "max_images")
+        for offering in ("jimeng/seedream-5-5/text-to-image", "jimeng/seedream-5-5/image-to-image"):
+            self.assertNotIn("estimated_credits_unit_parameter", OFFERINGS[offering])
 
 
 class PlanTest(unittest.TestCase):
     def test_the_default_round_fits_the_default_budget(self):
         run, skipped, spent = two_d.plan_run(two_d.CASES, False, two_d.DEFAULT_BUDGET_USD, two_d.DEFAULT_MAX_TASKS)
-        self.assertEqual(len(run), 7)
+        self.assertEqual(len(run), 6)
         self.assertEqual(skipped, [])
-        self.assertAlmostEqual(spent, 0.468, places=3)
+        self.assertAlmostEqual(spent, 0.388, places=3)
 
     def test_large_costs_more_and_still_fits(self):
-        _, _, small = two_d.plan_run(two_d.CASES, False, 10, 7)
-        run, _, large = two_d.plan_run(two_d.CASES, True, two_d.DEFAULT_BUDGET_USD, 7)
+        _, _, small = two_d.plan_run(two_d.CASES, False, 10, 6)
+        run, _, large = two_d.plan_run(two_d.CASES, True, two_d.DEFAULT_BUDGET_USD, 6)
         self.assertGreater(large, small)
-        self.assertEqual(len(run), 7)
+        self.assertEqual(len(run), 6)
 
     def test_a_task_over_the_budget_is_skipped_and_never_run(self):
-        run, skipped, spent = two_d.plan_run(two_d.CASES, False, 0.2, 7)
+        run, skipped, spent = two_d.plan_run(two_d.CASES, False, 0.2, 6)
         self.assertLessEqual(spent, 0.2)
         self.assertTrue(skipped)
         self.assertTrue({case["key"] for case in run}.isdisjoint({case["key"] for case, _ in skipped}))
@@ -408,13 +428,13 @@ class PlanTest(unittest.TestCase):
     def test_the_task_ceiling_stops_the_run(self):
         run, skipped, _ = two_d.plan_run(two_d.CASES, False, 10, 3)
         self.assertEqual(len(run), 3)
-        self.assertEqual(len(skipped), 4)
+        self.assertEqual(len(skipped), 3)
         self.assertIn("ceiling", skipped[0][1])
 
     def test_only_selects_in_table_order_and_rejects_unknown_keys(self):
         self.assertEqual([case["key"] for case in two_d.select_cases("jimeng-edit, openai-generate")],
                          ["openai-generate", "jimeng-edit"])
-        self.assertEqual(len(two_d.select_cases("")), 7)
+        self.assertEqual(len(two_d.select_cases("")), 6)
         with self.assertRaises(ValueError):
             two_d.select_cases("nope")
 
@@ -678,11 +698,11 @@ class PictureFindingsTest(unittest.TestCase):
         self.assertTrue(any(kind == "note" and "deviates" in item for kind, item, *_ in scaled))
 
     def test_bytes_that_differ_from_the_declaration_fail(self):
-        findings = self.verdicts("jimeng-generate", [image(1, 1920, 1920, "jpeg", ok=False)])
+        findings = self.verdicts("jimeng-generate", [image(1, 2880, 2880, "png", ok=False)])
         self.assertTrue(any("declared" in item for item in self.failing(findings)))
 
     def test_a_format_that_differs_from_the_usual_is_only_a_note(self):
-        findings = self.verdicts("jimeng-generate", [image(1, 1920, 1920, "png")])
+        findings = self.verdicts("jimeng-generate", [image(1, 2880, 2880, "jpeg")])
         self.assertEqual(self.failing(findings), [])
         self.assertTrue(any(kind == "note" and "format" in item for kind, item, *_ in findings))
 
@@ -692,11 +712,10 @@ class PictureFindingsTest(unittest.TestCase):
         findings = self.verdicts("gemini-edit", [image(1, 1024, 1024)])
         self.assertTrue(any("ratio" in item for item in self.failing(findings)))
 
-    def test_a_sequence_may_deliver_one_or_two(self):
-        for count in (1, 2):
-            images = [image(i + 1, 1920, 1920, "jpeg") for i in range(count)]
-            self.assertEqual(self.failing(self.verdicts("jimeng-sequence", images)), [])
-        self.assertTrue(self.failing(self.verdicts("jimeng-sequence", [])))
+    def test_a_seedream_5_5_task_delivers_exactly_one_png(self):
+        self.assertEqual(self.failing(self.verdicts("jimeng-generate", [image(1, 2880, 2880, "png")])), [])
+        self.assertTrue(self.failing(self.verdicts("jimeng-generate", [])))
+        self.assertTrue(self.failing(self.verdicts("jimeng-edit", [image(1, 2880, 2880, "png"), image(2, 2880, 2880, "png")])))
 
     def test_an_unreadable_size_fails_when_a_ratio_is_asked(self):
         unreadable = image(1)
