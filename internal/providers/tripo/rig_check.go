@@ -323,11 +323,19 @@ func (a *Adapter) observeRigCheck(ctx context.Context, request generation.Observ
 			return generation.Observation{}, rigCheckProtocolError()
 		}
 	}
+	value.FilesExpired, value.FilesExpireAt = data["files_expired"], data["files_expire_at"]
 	observation, err := a.observation(request, value)
 	if err != nil {
 		return generation.Observation{}, err
 	}
 	observation.Opaque = bytes.Clone(request.Opaque)
+	// The report is the task's output, and an expired task has none (#836):
+	// report it as it is, not as an invalid report (#852). The flag is the
+	// evidence; a missing output without it stays a protocol error.
+	if observation.Phase == generation.UpstreamCompleted && observation.ResultExpired {
+		observation.Artifacts = nil
+		return observation, nil
+	}
 	if observation.Phase == generation.UpstreamCompleted {
 		normalized, err := rigCheckOutput(data["output"])
 		if err != nil {
