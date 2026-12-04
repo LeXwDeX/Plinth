@@ -8,7 +8,7 @@
 //      结果卡「选用」第 3 张（data-picked=true，fake 系统上下文含 @img3）都不改画板；结果卡双击第 2 张只插入 @img2；
 //      删掉后再单击/选用第 2 张不复活；版本条双击第 3 格只插入 @img3；选中第 4 张后点结果卡「放入画板」只放 @img4；
 //      「全部产出」单击一张打开详情、不改画板，详情里有可见的「插入到画布」按钮，点它只放入这一张。
-//   A  一个任务 4 张的候选组（经公开任务 API 的 fake Seedream 组图）：候选弹层有 4 个候选，单击每一张不改画板；
+//   A  一个任务 4 张的候选组（经公开任务 API 的 fake GPT Image n=4 组图；#840 起 Seedream 4.5 已停用）：候选弹层有 4 个候选，单击每一张不改画板；
 //      弹层「选用」第 3 张不改画板且显示已选用；灯箱「选用」不改画板；版本条单击该格不改画板、双击只插入 1 张（不是 4 张）。
 //   B  重新打开会话（恢复态）后单击加选用不改画板；「放入画板」只放当前高亮的 @img2；舞台上的图双击打开大图。
 //
@@ -94,7 +94,8 @@ async function partA() {
   const [, s] = await h.api('POST', '/api/chat/sessions', { title: `${tag} group` });
   const sid = s.id;
   const reason = '回归：需要一组变体';
-  await h.directTask(sid, 'jimeng/seedream-4-5/text-to-image', 'text-to-image', { prompt: `${tag} group cube`, size: '1920x1920', sequential_image_generation: 'auto', max_images: 4 }, { sequential_image_generation: reason, max_images: reason });
+  // A group of four: Seedream 4.5 (retired, #840) was the only Seedream with a group output; GPT Image takes n.
+  await h.directTask(sid, 'openai/gpt-image-2/text-to-image', 'text-to-image', { prompt: `${tag} group cube`, size: '1024x1024', n: 4 }, { n: reason });
   await h.waitFor(async () => (await h.tasksOf(sid)).some((t) => t.state === 'SUCCEEDED'), 90, 1500);
   await h.openSession(sid); await sleep(1500);
   rec(await clearBoard(), 'A0 清空画板');

@@ -645,6 +645,7 @@ func offeringUserFacingCopy(offering schemacontract.Offering) []offeringCopyFiel
 		offeringCopyField{"execution_messages.submission_unknown", execution.SubmissionUnknown},
 		offeringCopyField{"execution_messages.refetch_source_unavailable", execution.RefetchSourceUnavailable},
 		offeringCopyField{"execution_messages.refetch_result_unavailable", execution.RefetchResultUnavailable},
+		offeringCopyField{"execution_messages.result_expired", execution.ResultExpired},
 		offeringCopyField{"execution_messages.upstream_job_conflict", execution.UpstreamJobConflict},
 		offeringCopyField{"execution_messages.retired_model", execution.RetiredModel},
 		offeringCopyField{"execution_messages.reference_limit", execution.ReferenceLimit},

@@ -14,6 +14,7 @@ import (
 	"testing"
 
 	"github.com/LeXwDeX/Plinth/internal/catalog"
+	"github.com/LeXwDeX/Plinth/internal/catalog/catalogtest"
 	"github.com/LeXwDeX/Plinth/internal/generation"
 	"github.com/LeXwDeX/Plinth/internal/providers/schemaimages"
 )
@@ -28,10 +29,7 @@ func (a assets) Open(context.Context, generation.InputAsset) (io.ReadCloser, err
 }
 
 func TestConfiguredParametersAndAssetsReachCurrentJSONAPI(t *testing.T) {
-	c, err := catalog.LoadDefault()
-	if err != nil {
-		t.Fatal(err)
-	}
+	c := catalogtest.LoadDefaultWithSeedream45(t)
 	png := opaqueFixturePNG(1)
 	for _, tc := range []struct {
 		id      string

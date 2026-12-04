@@ -85,6 +85,52 @@ func LoadDefaultWithTripoConversion(tb testing.TB) *catalog.Catalog {
 	return LoadDefaultEnabling(tb, TripoFormatConversionID)
 }
 
+// Seedream45Model is the Jimeng model taken down upstream on 2026-11-24 and
+// retired for Seedream 5.5 in the shipped Schema (#840).
+const Seedream45Model = "doubao-seedream-4-5-251128"
+
+// LoadDefaultWithSeedream45 loads the default Schema with the two Seedream 4.5
+// Offerings enabled, recommended and not retired, as before #840; the rest of
+// the Schema (the texture profile's Seedream 5.5 entries among them) stays as
+// shipped. The shipped Schema keeps those Offerings only for history, so the
+// Jimeng adapter's group output, JPEG delivery and 4K size paths, which
+// Seedream 5.5 does not use but the fake still serves from the real 4.5
+// samples, are exercised on this variant instead of being dropped.
+func LoadDefaultWithSeedream45(tb testing.TB) *catalog.Catalog {
+	tb.Helper()
+	var document map[string]any
+	if err := json.Unmarshal(DefaultCatalogBytes(tb, "jimeng/seedream-4-5/text-to-image", "jimeng/seedream-4-5/image-to-image"), &document); err != nil {
+		tb.Fatal(err)
+	}
+	application, _ := document["application"].(map[string]any)
+	frontend, _ := application["runtime"].(map[string]any)["frontend"].(map[string]any)
+	var kept []any
+	for _, entry := range frontend["retired_generation_models"].([]any) {
+		if entry.(map[string]any)["model_id"] != Seedream45Model {
+			kept = append(kept, entry)
+		}
+	}
+	frontend["retired_generation_models"] = kept
+	// Before #840 both Offerings were recommended as well as enabled.
+	for _, item := range document["offerings"].([]any) {
+		if offering := item.(map[string]any); offering["model_id"] == Seedream45Model {
+			offering["recommended"] = true
+		}
+	}
+	discovery, _ := application["provider_discovery"].(map[string]any)
+	discovery["legacy_models"] = append(discovery["legacy_models"].([]any),
+		map[string]any{"model_id": Seedream45Model, "provider_key": "jimeng", "recommended": true})
+	encoded, err := json.Marshal(document)
+	if err != nil {
+		tb.Fatal(err)
+	}
+	loaded, err := catalog.Load(bytes.NewReader(encoded))
+	if err != nil {
+		tb.Fatal(err)
+	}
+	return loaded
+}
+
 // SourceSideOfferingID is a test-local background removal whose
 // SourceSideParameter declares default_by_source_side (#284). No shipped
 // Offering declares that rule: on 2026-11-13 the matting service's shared GPU ran

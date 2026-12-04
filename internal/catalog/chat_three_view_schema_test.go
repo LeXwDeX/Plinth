@@ -90,6 +90,12 @@ func TestThreeViewDeclarationsAreValidated(t *testing.T) {
 		{"the appearance measure needs a subject threshold", func(a *catalog.ApplicationSchema) {
 			a.Chat.ThreeView.Consistency.Appearance.SubjectThreshold = 0
 		}},
+		{"the silhouette threshold must not be negative", func(a *catalog.ApplicationSchema) {
+			a.Chat.ThreeView.Consistency.Appearance.SilhouetteThreshold = -1
+		}},
+		{"the silhouette threshold stays inside the colour range", func(a *catalog.ApplicationSchema) {
+			a.Chat.ThreeView.Consistency.Appearance.SilhouetteThreshold = 443
+		}},
 		{"the part check needs a minimum share", func(a *catalog.ApplicationSchema) {
 			a.Chat.ThreeView.Consistency.Appearance.Parts.MinShare = 0
 		}},
@@ -359,5 +365,31 @@ func TestDefaultThreeViewComparesAppearanceAndFollowsTheSource(t *testing.T) {
 	}
 	if !strings.Contains(three.Messages.AgentCompleted, "{checklist}") {
 		t.Fatal("the completion receipt must carry the checklist")
+	}
+}
+
+// #826: the silhouette fill distance is declared by the Schema, and a Schema
+// that does not declare it (an older one) stays valid and falls back to
+// subject_threshold in the measurement.
+func TestSilhouetteThresholdIsDeclaredAndOptional(t *testing.T) {
+	c, err := catalog.LoadDefault()
+	if err != nil {
+		t.Fatal(err)
+	}
+	app := c.Application()
+	appearance := app.Chat.ThreeView.Consistency.Appearance
+	if appearance.SilhouetteThreshold <= 0 || appearance.SilhouetteThreshold >= appearance.SubjectThreshold {
+		t.Fatalf("silhouette_threshold = %v, want a positive value under subject_threshold %v",
+			appearance.SilhouetteThreshold, appearance.SubjectThreshold)
+	}
+	for _, purpose := range app.Chat.ThreeView.Purposes {
+		if purpose.Consistency != nil && purpose.Consistency.Appearance.SubjectThreshold > 0 &&
+			purpose.Consistency.Appearance.SilhouetteThreshold <= 0 {
+			t.Fatalf("purpose %s declares appearance without silhouette_threshold", purpose.ID)
+		}
+	}
+	app.Chat.ThreeView.Consistency.Appearance.SilhouetteThreshold = 0
+	if err := catalog.ValidateApplicationSchema(app); err != nil {
+		t.Fatalf("a Schema without silhouette_threshold must stay valid: %v", err)
 	}
 }

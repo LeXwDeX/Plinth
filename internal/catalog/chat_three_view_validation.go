@@ -200,6 +200,9 @@ func validateThreeViewAppearance(appearance ChatThreeViewAppearanceSchema, recip
 	if (paletteOn || partsOn || mirrorOn) && appearance.SubjectThreshold <= 0 {
 		return errors.New("three_view.consistency.appearance.subject_threshold 必须为正")
 	}
+	if appearance.SilhouetteThreshold < 0 || appearance.SilhouetteThreshold > 442 {
+		return errors.New("three_view.consistency.appearance.silhouette_threshold 必须在 0..442 之间（0 表示沿用 subject_threshold）")
+	}
 	if paletteOn {
 		if palette.Colours < 1 || palette.Colours > 16 || palette.MinShare <= 0 || palette.MinShare >= 1 ||
 			palette.MergeDistance <= 0 || palette.MergeDistance > 442 {

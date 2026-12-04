@@ -14,6 +14,7 @@ import (
 	"testing"
 
 	"github.com/LeXwDeX/Plinth/internal/catalog"
+	"github.com/LeXwDeX/Plinth/internal/catalog/catalogtest"
 	"github.com/LeXwDeX/Plinth/internal/generation"
 	"github.com/LeXwDeX/Plinth/internal/providers/schemaimages"
 	schemacontract "github.com/LeXwDeX/Plinth/internal/schema"
@@ -265,10 +266,7 @@ func TestOpenAIImagesMissingResultIsNotSuccess(t *testing.T) {
 }
 
 func TestSeedreamGenerationMatchesOfficialContract(t *testing.T) {
-	c, err := catalog.LoadDefault()
-	if err != nil {
-		t.Fatal(err)
-	}
+	c := catalogtest.LoadDefaultWithSeedream45(t)
 	offering, input := normalizedInput(t, c, "jimeng/seedream-4-5/text-to-image",
 		`{"prompt":"水墨山水","size":"2K","sequential_image_generation":"auto","max_images":3}`)
 	upstream := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
@@ -335,10 +333,7 @@ func TestSeedreamGenerationMatchesOfficialContract(t *testing.T) {
 }
 
 func TestSeedreamImageToImageMatchesOfficialContract(t *testing.T) {
-	c, err := catalog.LoadDefault()
-	if err != nil {
-		t.Fatal(err)
-	}
+	c := catalogtest.LoadDefaultWithSeedream45(t)
 	offering, input := normalizedInput(t, c, "jimeng/seedream-4-5/image-to-image",
 		`{"prompt":"把天空换成晚霞","reference_assets":["ref"],"sequential_image_generation":"disabled"}`)
 	upstream := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
@@ -408,10 +403,7 @@ func TestSeedreamImageToImageMatchesOfficialContract(t *testing.T) {
 }
 
 func TestSeedreamInvalidInputsAreRejectedByNormalization(t *testing.T) {
-	c, err := catalog.LoadDefault()
-	if err != nil {
-		t.Fatal(err)
-	}
+	c := catalogtest.LoadDefaultWithSeedream45(t)
 	generationOffering := officialOffering(t, c, "jimeng/seedream-4-5/text-to-image")
 	edits := officialOffering(t, c, "jimeng/seedream-4-5/image-to-image")
 	tooMany := make([]string, 15)

@@ -752,6 +752,16 @@ type task struct {
 	// 数值（官方 Go SDK types.go：十进制最多两位，VIP 折扣可为小数），
 	// 作为转换任务的计费证据写入 Provider 私有 Opaque，不截断。
 	CreditsConsumed json.RawMessage `json:"credits_consumed,omitempty"`
+	// FilesExpired / FilesExpireAt are the retention fields of the official task
+	// object (task lifecycle page, read 2026-12-04, #836): outputs are kept for
+	// 7 days, files_expire_at is the deadline in ISO 8601 UTC, and once it has
+	// passed files_expired is true and output is omitted. The page says to rely
+	// on the returned deadline, not recompute it, and to test files_expired
+	// rather than a null output.
+	FilesExpired bool `json:"files_expired,omitempty"`
+	// Kept raw: the field has no real sample yet (constructed), and a value of
+	// another JSON type must not fail decoding of the whole task object.
+	FilesExpireAt json.RawMessage `json:"files_expire_at,omitempty"`
 }
 
 // observation 按连接级 status_mapping 词表解析上游任务状态；未声明的
@@ -815,6 +825,19 @@ func (a *Adapter) observation(
 		}
 		observation.Artifacts = claims(value, request.AttemptID, options.ResponseAliases)
 		attachResponseMetadata(observation.Artifacts, value.Output, options.ResponseMetadata)
+		if value.FilesExpired {
+			// The job finished but its files are deleted: say so, and offer no
+			// claim (the kernel ends the Task with the Schema's expired text).
+			// The key differs from the earlier completed one, so the poll is not
+			// dropped as a repeat.
+			observation.ResultExpired = true
+			observation.Artifacts = nil
+			observation.DedupeKey = privateDedupeKey(request.Job.RemoteID, status, strconv.Itoa(value.Progress), "files-expired")
+		} else if deadline, ok := filesExpireAt(value.FilesExpireAt); ok {
+			for index := range observation.Artifacts {
+				observation.Artifacts[index].ExpiresAt = &deadline
+			}
+		}
 	case "canceled":
 		observation.Phase = generation.UpstreamCanceled
 		observation.Failure = &generation.Failure{
@@ -856,6 +879,25 @@ func (a *Adapter) observation(
 		observation.Opaque = mergeConversionEvidence(request.Opaque, value)
 	}
 	return observation, nil
+}
+
+// filesExpireAt reads the task's files_expire_at (ISO 8601 UTC). An absent or
+// unreadable value is no deadline: the declared retention window stays in force
+// rather than a guessed one.
+func filesExpireAt(value json.RawMessage) (time.Time, bool) {
+	var raw string
+	if len(value) == 0 || json.Unmarshal(value, &raw) != nil {
+		return time.Time{}, false
+	}
+	raw = strings.TrimSpace(raw)
+	if raw == "" {
+		return time.Time{}, false
+	}
+	deadline, err := time.Parse(time.RFC3339, raw)
+	if err != nil {
+		return time.Time{}, false
+	}
+	return deadline.UTC(), true
 }
 
 // unknownStatusExpired reports whether a status word the connection bounds has
