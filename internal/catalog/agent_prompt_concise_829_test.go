@@ -25,8 +25,8 @@ func TestSystemPromptAsksForShortDirectRepliesOnce(t *testing.T) {
 	for _, need := range []string{
 		"结论先行",
 		"卡片和任务卡上已展示的（选项、参数、价格、进度）不在正文重复",
-		"开了方向卡，正文只说为什么要选，不列选项",
-		"不写“好的，我来…”式开场和“总之…”式收尾",
+		"开卡到卡为止，卡前没写字才补一句为什么要选，不列选项",
+		"不写开场铺垫和总结收尾",
 		"不逐条复述各服务的限制",
 	} {
 		if !strings.Contains(prompt, need) {
