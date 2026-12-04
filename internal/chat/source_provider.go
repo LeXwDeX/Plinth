@@ -31,11 +31,29 @@ func SourceProviderCapabilities(tools []catalog.ChatToolSchema) []generation.Cap
 	return capabilities
 }
 
+// SourceProvider is the source provider of a model made or processed by an
+// Offering of provider: that provider when it makes 3D models in the Catalog
+// (offerings has one of its Offerings in the 3D model domain), "" otherwise.
+// An uploaded model or one the platform itself processed has no source
+// provider, so there is no "same provider" to keep: the rule then leaves the
+// step's services as they were and asks nothing more (#839 decision, #700).
+func SourceProvider(provider string, offerings []generation.Offering) string {
+	if provider == "" {
+		return ""
+	}
+	for _, offering := range offerings {
+		if offering.ProviderID == provider && offering.Domain == generation.DomainModel3D {
+			return provider
+		}
+	}
+	return ""
+}
+
 // KeepSourceProvider applies the rule to candidates: those whose provider is
 // the source's when there is any (kept), the candidates untouched otherwise.
 // none reports the case that asks the person instead of choosing: candidates
 // exist, the source's provider is known, and none of them is that provider's.
-// An unknown source provider keeps everything.
+// An unknown source provider ("", see SourceProvider) keeps everything.
 func KeepSourceProvider[T any](candidates []T, provider string, providerOf func(T) string) (kept []T, none bool) {
 	if provider == "" || len(candidates) == 0 {
 		return candidates, false

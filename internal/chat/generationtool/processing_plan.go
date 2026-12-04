@@ -182,7 +182,7 @@ func (executor *Executor) executeProcessingPlan(ctx context.Context, command cha
 		if choice != nil && step.OfferingID == "" && !namedServices && len(compatible) > 0 {
 			// #839: the provider that made the step's source runs it; with no
 			// service of it, one explanation card asks and no plan is created.
-			same, none := sourceProviderCandidates(config, step.Capability, previous, compatible)
+			same, none := executor.sourceProviderCandidates(config, step.Capability, previous, compatible)
 			if none {
 				offerings := make([]generation.Offering, 0, len(compatible))
 				for _, candidate := range compatible {
@@ -191,8 +191,10 @@ func (executor *Executor) executeProcessingPlan(ctx context.Context, command cha
 				index := stepIndex
 				return executor.askSourceProviderChoice(ctx, command, step.Capability, index, offerings,
 					func(offering generation.Offering) json.RawMessage {
+						// The call's use_default_offering stays: it still settles the
+						// other steps, so answering this card does not reopen a
+						// choice an earlier step already passed by default.
 						return withArguments(command.Call.Arguments, func(values map[string]any) {
-							delete(values, choice.DefaultArgument)
 							if steps, ok := values[config.Plan.StepsArgument].([]any); ok && index < len(steps) {
 								if item, ok := steps[index].(map[string]any); ok {
 									item["offering_id"] = string(offering.ID)

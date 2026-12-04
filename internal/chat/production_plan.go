@@ -665,17 +665,17 @@ func (policy *ProductionPlanPolicy) sourceProviderDefault(capability, sourceProv
 	}
 }
 
-// followProvider is the provider of the model after a step that ran offering:
-// a generation step or a declared processing step carries its own provider on;
-// a picture or an undeclared processing step (a remesh) leaves it as it was.
+// followProvider is the source provider of the model after a step that ran
+// offering: a generation or processing step carries its own on, because the
+// processing tools read the provider of the step's source task (a Meshy remesh
+// of a Tripo model is rigged as a Meshy model), and a platform step leaves
+// none (SourceProvider), as the tools do for its result; a picture leaves it
+// as it was.
 func (policy *ProductionPlanPolicy) followProvider(current string, offering generation.Offering) string {
-	switch {
-	case offering.Domain == generation.DomainImage, offering.ProviderID == "":
-		return current
-	case offering.Domain == generation.DomainProcessing && !slices.Contains(policy.SourceProviderFirst, offering.Capability):
+	if offering.Domain == generation.DomainImage {
 		return current
 	}
-	return offering.ProviderID
+	return SourceProvider(offering.ProviderID, policy.Offerings())
 }
 
 // planModelDecision is the person's lock and the workspace picker's value the

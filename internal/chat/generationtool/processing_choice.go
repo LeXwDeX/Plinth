@@ -43,13 +43,16 @@ func (executor *Executor) compatibleOfferings(
 // sourceProviderCandidates applies the Schema's source_provider_first to the
 // candidates of a step whose source is task (#839): only the services of the
 // provider that made the source when there are any. none reports that there
-// are candidates but no service of that provider (the caller asks).
-func sourceProviderCandidates(processing *catalog.ChatToolProcessingSchema, capability generation.Capability,
+// are candidates but no service of that provider (the caller asks). A source
+// without a source provider (an upload, a platform-processed model; see
+// chat.SourceProvider) keeps its candidates and never asks.
+func (executor *Executor) sourceProviderCandidates(processing *catalog.ChatToolProcessingSchema, capability generation.Capability,
 	source generation.Task, candidates []selectedOffering) (kept []selectedOffering, none bool) {
-	if processing == nil || !slices.Contains(processing.SourceProviderFirst, capability) {
+	if processing == nil || !slices.Contains(processing.SourceProviderFirst, capability) || len(candidates) == 0 {
 		return candidates, false
 	}
-	return chat.KeepSourceProvider(candidates, source.Offering.ProviderID, func(candidate selectedOffering) string {
+	provider := chat.SourceProvider(source.Offering.ProviderID, executor.gateway.Offerings(""))
+	return chat.KeepSourceProvider(candidates, provider, func(candidate selectedOffering) string {
 		return candidate.offering.ProviderID
 	})
 }
@@ -58,7 +61,9 @@ func sourceProviderCandidates(processing *catalog.ChatToolProcessingSchema, capa
 // provider cannot run (#839): nothing was submitted, the card says why in the
 // Schema's words and offers the services that could take the model; picking
 // one runs the step, as an offering_id the person named. It has no default
-// option, because accepting a default would be the choice it explains.
+// option (no DefaultOptionID, AllowDefault false): accepting a default would
+// be the choice it explains, and a "default" badge on another provider's
+// service would recommend it.
 func (executor *Executor) askSourceProviderChoice(
 	ctx context.Context, command chat.ToolCommand, capability generation.Capability, stepIndex int,
 	candidates []generation.Offering, optionArguments func(generation.Offering) json.RawMessage,
@@ -74,8 +79,7 @@ func (executor *Executor) askSourceProviderChoice(
 	choice := chat.Choice{
 		OwnerID: command.OwnerID, SessionID: command.SessionID, AssistantMessageID: command.AssistantMessageID,
 		CallID: command.Call.ID, ToolName: command.Tool.Name, Capability: string(capability), StepIndex: stepIndex,
-		DefaultOptionID: string(candidates[0].ID), Question: executor.localized(command, config.SourceProviderQuestion),
-		State: chat.ChoicePending, CreatedAt: executor.clock().UTC(),
+		Question: executor.localized(command, config.SourceProviderQuestion), State: chat.ChoicePending, CreatedAt: executor.clock().UTC(),
 	}
 	localize := executor.localizeText(command)
 	text := func(value string) string {

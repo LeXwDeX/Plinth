@@ -48,6 +48,7 @@ func sourceProviderHarness(t *testing.T, mode string) (*processingHarness, *sqli
 			sourceFrom(h, "tripo-p2", "tripo/tripo-p2/image-to-3d"),
 			sourceFrom(h, "tripo-multi", "tripo/tripo-v3.1-multiview/image-to-3d"),
 			sourceFrom(h, "upload-1", "local/existing-assets/recover"),
+			sourceFrom(h, "platform-1", "local/static-gltf/to-glb"),
 			old)
 	})
 	repo, err := sqlitetest.Open(h.databasePath)
@@ -115,7 +116,7 @@ func TestTripoFullModelAsksOnlyBetweenTheTwoTripoRiggers(t *testing.T) {
 // explanation card (Schema text) offers the other services, and its option
 // runs the step in one answer.
 func TestNoSameProviderServiceAsksOnceInsteadOfSubmitting(t *testing.T) {
-	for _, source := range []string{"tripo-p2", "tripo-multi", "tripo-old", "upload-1"} {
+	for _, source := range []string{"tripo-p2", "tripo-multi", "tripo-old"} {
 		t.Run(source, func(t *testing.T) {
 			h, repo := sourceProviderHarness(t, "auto")
 			result, _ := h.run("process_model", `{"step":"rigging","source_task_id":"`+source+`","use_default_offering":true}`)
@@ -130,7 +131,7 @@ func TestNoSameProviderServiceAsksOnceInsteadOfSubmitting(t *testing.T) {
 			if got := optionIDs(card); len(got) != 1 || got[0] != rigMeshy {
 				t.Fatalf("card options = %v", got)
 			}
-			if card.AllowDefault || card.Question == "" || strings.Contains(card.Question, "{") {
+			if card.AllowDefault || card.DefaultOptionID != "" || card.Question == "" || strings.Contains(card.Question, "{") {
 				t.Fatalf("card must carry the Schema's explanation and no default: %+v", card)
 			}
 			var next map[string]any
@@ -144,6 +145,49 @@ func TestNoSameProviderServiceAsksOnceInsteadOfSubmitting(t *testing.T) {
 				t.Fatalf("the chosen service did not run: %+v frozen=%+v", result, h.gateway.frozen)
 			}
 		})
+	}
+}
+
+// An uploaded model and one the platform processed have no source provider:
+// there is no "same provider" to keep, so the rule changes nothing and the
+// step runs as before (#839 decision; #700: no card the person would only
+// click through).
+func TestUploadedAndPlatformModelsKeepTheirChoiceWithoutTheCard(t *testing.T) {
+	for _, source := range []string{"upload-1", "platform-1"} {
+		for _, arguments := range []string{
+			`{"step":"rigging","source_task_id":"` + source + `"}`,
+			`{"step":"rigging","source_task_id":"` + source + `","use_default_offering":true}`,
+		} {
+			t.Run(arguments, func(t *testing.T) {
+				h, repo := sourceProviderHarness(t, "auto")
+				result, _ := h.run("process_model", arguments)
+				if result.Error != "" || result.NoSubmission || len(h.cards(repo)) != 0 ||
+					h.content(result)["source_provider_unavailable"] != nil ||
+					len(h.gateway.frozen) != 1 || h.gateway.frozen[0].OfferingID != rigMeshy {
+					t.Fatalf("an uploaded or platform model was held by the explanation card: %+v frozen=%+v cards=%v",
+						result, h.gateway.frozen, h.cards(repo))
+				}
+			})
+		}
+	}
+}
+
+// When the selected model is another one, the existing question about the
+// model comes before the explanation card about the service.
+func TestTheModelIsConfirmedBeforeTheExplanationCard(t *testing.T) {
+	h, repo := sourceProviderHarness(t, "auto")
+	history := []chat.Message{
+		{Role: "assistant", Attachments: []chat.Attachment{
+			{Handle: "@model1", Kind: chat.AttachmentKindModel, Role: chat.AttachmentRoleGenerated, TaskID: "rodin-1"}}},
+		{Role: "assistant", Attachments: []chat.Attachment{
+			{Handle: "@model2", Kind: chat.AttachmentKindModel, Role: chat.AttachmentRoleGenerated, TaskID: "tripo-p2"}}},
+		{Role: "user", Content: "给它绑骨"},
+	}
+	selected := chat.TurnOptions{Selection: []chat.Attachment{
+		{Handle: "@model1", Kind: chat.AttachmentKindModel, Role: chat.AttachmentRoleGenerated, TaskID: "rodin-1"}}}
+	result, _ := h.runWith("owner-a", "session-a", "process_model", `{"step":"rigging","source_task_id":"@model2"}`, history, selected)
+	if content := h.content(result); content["source_confirmation_required"] != true || len(h.cards(repo)) != 0 || len(h.gateway.frozen) != 0 {
+		t.Fatalf("the service was asked before the model: %v cards=%v", content, h.cards(repo))
 	}
 }
 
@@ -224,6 +268,7 @@ func planSourceProviderHarness(t *testing.T) (*agentPlanHarness, *sqlite.Reposit
 	h := newAgentPlanHarness(t, "auto", false)
 	for id, offering := range map[string]string{
 		"rodin-1": "hyper3d/rodin-gen-2.5/text-to-3d", "tripo-p2": "tripo/tripo-p2/image-to-3d",
+		"upload-1": "local/existing-assets/recover",
 	} {
 		h.gateway.tasks[generation.TaskID(id)] = sourceFrom(h.processingHarness, id, offering)
 	}
@@ -264,5 +309,35 @@ func TestPlanWithoutASameProviderServiceAsksOnce(t *testing.T) {
 	_, plan := h.propose(string(cards[0].Options[0].Arguments))
 	if len(plan.Steps) != 1 || plan.Steps[0].OfferingID != rigMeshy {
 		t.Fatalf("plan from the card = %+v", plan.Steps)
+	}
+}
+
+// The card's option keeps the call's use_default_offering: it still settles
+// the plan's other steps, so answering does not reopen their choices.
+func TestPlanCardOptionKeepsTheDefaultAnswer(t *testing.T) {
+	h, repo := planSourceProviderHarness(t)
+	result, err := h.executor.Execute(context.Background(),
+		h.command(`{"source_task_id":"tripo-p2","use_default_offering":true,"steps":[{"capability":"rigging","parameters":{}}]}`), nil)
+	if err != nil || h.content(result)["source_provider_unavailable"] != true {
+		t.Fatalf("result = %+v err=%v", result, err)
+	}
+	cards, _ := repo.ListChoices(context.Background(), "owner-a", "session-a", 5)
+	var next map[string]any
+	if len(cards) != 1 || json.Unmarshal(cards[0].Options[0].Arguments, &next) != nil || next["use_default_offering"] != true {
+		t.Fatalf("card option arguments = %+v", cards)
+	}
+}
+
+func TestPlanOnAnUploadedModelKeepsItsChoiceWithoutTheCard(t *testing.T) {
+	h, repo := planSourceProviderHarness(t)
+	arguments := `{"source_task_id":"upload-1","steps":[{"capability":"rigging","parameters":{}}]}`
+	result, err := h.executor.Execute(context.Background(), h.command(arguments), nil)
+	if err != nil || h.content(result)["plan_id"] == nil {
+		t.Fatalf("no plan on an uploaded model: %+v err=%v", result, err)
+	}
+	_, plan := h.propose(arguments)
+	cards, _ := repo.ListChoices(context.Background(), "owner-a", "session-a", 5)
+	if len(plan.Steps) != 1 || plan.Steps[0].OfferingID != rigMeshy || len(cards) != 0 {
+		t.Fatalf("plan on an uploaded model = %+v cards=%+v", plan.Steps, cards)
 	}
 }

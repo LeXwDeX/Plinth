@@ -26,6 +26,11 @@ func sourceProviderOfferings() []generation.Offering {
 			CreditsMetered: true, NativePricing: native("meshy.credit", "Meshy credits", "5")},
 		{ID: "tripo-rig", Revision: "v1", Capability: "rigging", Enabled: true, ProviderID: "tripo", Domain: generation.DomainProcessing,
 			CreditsMetered: true, NativePricing: native("tripo.credit", "Tripo credits", "25")},
+		{ID: "meshy-remesh", Revision: "v1", Capability: "remesh", Enabled: true, Default: true, ProviderID: "meshy", Domain: generation.DomainProcessing,
+			CreditsMetered: true, NativePricing: native("meshy.credit", "Meshy credits", "5")},
+		// The platform's own conversion: a provider that makes no 3D model,
+		// so its result has no source provider.
+		{ID: "local-convert", Revision: "v1", Capability: "format-conversion", Enabled: true, Default: true, ProviderID: "local", Domain: generation.DomainProcessing},
 	}
 }
 
@@ -54,6 +59,14 @@ func TestProductionPlanQuotesRiggingAtTheProviderOfTheModel(t *testing.T) {
 		},
 		"a Meshy model keeps the Meshy quote": {
 			`{"capability":"text-to-3d","purpose":"主体","model":"meshy-3d"},{"capability":"rigging","purpose":"绑骨"}`,
+			[]generation.Capability{"rigging"}, budget.Amount{Unit: "meshy.credit", UnitLabel: "Meshy credits", Micros: 5000000},
+		},
+		"a Meshy remesh of a Tripo model is rigged and quoted by Meshy, as the tools run it": {
+			`{"capability":"text-to-3d","purpose":"主体","model":"tripo-3d"},{"capability":"remesh","purpose":"减面"},{"capability":"rigging","purpose":"绑骨"}`,
+			[]generation.Capability{"rigging"}, budget.Amount{Unit: "meshy.credit", UnitLabel: "Meshy credits", Micros: 5000000},
+		},
+		"a platform-converted Tripo model has no source provider and keeps the default": {
+			`{"capability":"text-to-3d","purpose":"主体","model":"tripo-3d"},{"capability":"format-conversion","purpose":"转换"},{"capability":"rigging","purpose":"绑骨"}`,
 			[]generation.Capability{"rigging"}, budget.Amount{Unit: "meshy.credit", UnitLabel: "Meshy credits", Micros: 5000000},
 		},
 		"a rigging step alone has no model to follow": {
@@ -92,6 +105,12 @@ func TestAssetListRouteStepFollowsThePreviousStepsProvider(t *testing.T) {
 		[]assetlist.RouteStep{{Capability: "text-to-3d", OfferingID: "meshy-3d", Available: true}})
 	if err != nil || step.OfferingID != "meshy-rig" {
 		t.Fatalf("a Meshy route rigs with %+v, %v", step, err)
+	}
+	step, err = service.ResolveAssetListStepAfter(context.Background(), "owner-a", "session-a", "rigging",
+		[]assetlist.RouteStep{{Capability: "text-to-3d", OfferingID: "tripo-3d", Available: true},
+			{Capability: "format-conversion", OfferingID: "local-convert", Available: true}})
+	if err != nil || step.OfferingID != "meshy-rig" {
+		t.Fatalf("a route through a platform step rigs with %+v, %v", step, err)
 	}
 	step, err = service.ResolveAssetListStep(context.Background(), "owner-a", "session-a", "rigging")
 	if err != nil || step.OfferingID != "meshy-rig" {

@@ -209,7 +209,7 @@ describe('ChoiceCard (#321)', () => {
     const explained = parseChoiceCards({ choices: [{
       id: 'choice_2', assistant_message_id: 'a1', tool: 'process_model', capability: 'rigging', question: explanation,
       options: [{ id: 'meshy/processing/rigging', provider_name: 'Meshy AI', model_name: 'Meshy Rigging' }],
-      default_option_id: 'meshy/processing/rigging', allow_default: false, state: 'pending', created_at: '2026-12-04T00:00:00Z',
+      default_option_id: '', allow_default: false, state: 'pending', created_at: '2026-12-04T00:00:00Z',
     }] })[0];
     const html = render(explained);
     expect(html).toContain(explanation);
@@ -217,5 +217,6 @@ describe('ChoiceCard (#321)', () => {
     expect(html).toContain('Meshy AI · Meshy Rigging');
     expect(html).toContain(`>${messages['ui.chat.choice.confirm']}<`);
     expect(html).not.toContain('data-testid="chat-choice-default"');
+    expect(html).not.toContain('data-testid="chat-choice-default-badge"');
   });
 });
