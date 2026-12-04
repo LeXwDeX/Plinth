@@ -28,11 +28,13 @@ type viewCheck struct {
 
 // viewChecks lists the automatic checks of one finished view (#243, #283). The
 // front view has no reference: it must be a visible subject on a plain
-// background, the same deterministic facts the 3D input gate reads, in as many
-// pieces as the Schema allows. A later view is compared with the accepted
-// front view (geometry, then dominant colours and detached parts), and with
-// the view opposite to it when that one is already accepted (mirrored
-// silhouettes).
+// background, in as many pieces as the Schema allows. These are the facts the
+// 3D input gate reads, but when the Schema compares appearance the subject is
+// found by outline (#826) while the gate keeps the colour-distance rule, so a
+// pale subject the check accepts can still read differently at the gate. A
+// later view is compared with the accepted front view (geometry, then dominant
+// colours and detached parts), and with the view opposite to it when that one
+// is already accepted (mirrored silhouettes).
 func (s *Service) viewChecks(ctx context.Context, owner generation.OwnerID, run skillrun.Run,
 	step skillrun.Step,
 ) ([]viewCheck, error) {

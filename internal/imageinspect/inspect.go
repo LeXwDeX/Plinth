@@ -75,18 +75,18 @@ func InspectFor(data []byte, limits Limits, requirements Requirements) (Report, 
 	if err != nil {
 		return Report{}, err
 	}
-	return inspectDecoded(nrgba, format, requirements, 0), nil
+	return inspectDecoded(nrgba, format, requirements, nil), nil
 }
 
-// inspectDecoded is InspectFor on pixels already decoded. A positive
-// outlineThreshold judges a picture without alpha by its outline (outlineMask)
-// instead of by the colour distance from the border colour; zero keeps the
-// distance rule every other caller reads.
-func inspectDecoded(nrgba *image.NRGBA, format string, requirements Requirements, outlineThreshold float64) Report {
+// inspectDecoded is InspectFor on pixels already decoded. A non-nil outline
+// (the mask OutlineSegments found) is the subject of a picture without alpha
+// instead of the colour distance from the border colour; nil keeps the distance
+// rule every other caller reads. A picture with alpha is always read by alpha.
+func inspectDecoded(nrgba *image.NRGBA, format string, requirements Requirements, outline []bool) Report {
 	width, height := nrgba.Bounds().Dx(), nrgba.Bounds().Dy()
 
 	report := Report{Format: format, Width: width, Height: height, ShortEdge: min(width, height)}
-	mask := make([]bool, width*height)
+	var mask []bool
 	hasAlpha := false
 	for y := 0; y < height; y++ {
 		row := nrgba.Pix[y*nrgba.Stride:]
@@ -102,6 +102,7 @@ func inspectDecoded(nrgba *image.NRGBA, format string, requirements Requirements
 	}
 	report.HasAlpha = hasAlpha
 	if hasAlpha {
+		mask = make([]bool, width*height)
 		subject := 0
 		for y := 0; y < height; y++ {
 			row := nrgba.Pix[y*nrgba.Stride:]
@@ -117,14 +118,15 @@ func inspectDecoded(nrgba *image.NRGBA, format string, requirements Requirements
 		background, spread := borderBackground(nrgba)
 		report.BackgroundSpread = spread
 		subject := 0
-		if outlineThreshold > 0 {
-			mask = outlineMask(nrgba, background, outlineThreshold)
+		if outline != nil {
+			mask = outline
 			for _, selected := range mask {
 				if selected {
 					subject++
 				}
 			}
 		} else {
+			mask = make([]bool, width*height)
 			for y := 0; y < height; y++ {
 				row := nrgba.Pix[y*nrgba.Stride:]
 				for x := 0; x < width; x++ {

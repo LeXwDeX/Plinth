@@ -170,6 +170,33 @@ func TestMeasureOutlinePaletteStaysOnTheColourPixels(t *testing.T) {
 	}
 }
 
+// A subject with no pixel standing out by SubjectThreshold keeps its outline
+// but has no palette, so the palette comparison is skipped instead of reading
+// pale outline pixels against another view's high-contrast ones.
+func TestMeasureOutlineLeavesThePaletteEmptyWithoutColourPixels(t *testing.T) {
+	data := outlinePNG(t, subjectPicture(80, 80, func(x, y int) color.NRGBA {
+		if x >= 20 && x < 60 && y >= 10 && y < 70 {
+			return outlinePale
+		}
+		return outlineBackdrop
+	}))
+	options := AppearanceOptions{SubjectThreshold: 32, OutlineThreshold: 16, PaletteColours: 6, PaletteMinShare: 0.03,
+		PaletteMergeDistance: 48, PartMinShare: 0.01, NormalizedSide: 16}
+	_, look, err := MeasureOutline(data, Limits{}, options)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if !look.HasSubject || look.Ratio != float64(40*60)/float64(80*80) || len(look.Palette) != 0 {
+		t.Fatalf("appearance = %+v", look)
+	}
+	dark := Appearance{HasSubject: true, Palette: []PaletteColour{{RGB: [3]float64{20, 20, 20}, Share: 1}}}
+	for _, check := range CompareAppearance(look, dark, AppearanceLimits{MaxPaletteDistance: 0.1}) {
+		if check.Name == CheckPaletteDistance {
+			t.Fatalf("palette compared without colour pixels: %+v", check)
+		}
+	}
+}
+
 func TestMeasureOutlineFallsBackToTheSubjectThreshold(t *testing.T) {
 	data := outlinePNG(t, paleStatue())
 	options := AppearanceOptions{SubjectThreshold: 32, PaletteColours: 6, PaletteMinShare: 0.03,

@@ -38,7 +38,8 @@ const colourLevels = 16
 // than one cell count as one part.
 const maximumPartGrid = 256
 
-// AppearanceOptions are the measuring parameters of MeasureAppearance.
+// AppearanceOptions are the measuring parameters of MeasureAppearance and
+// MeasureOutline.
 type AppearanceOptions struct {
 	// SubjectThreshold is the colour distance from the background that makes a
 	// pixel subject, the measure of SubjectSegments.
@@ -345,8 +346,9 @@ type MirrorLimits struct {
 
 // CompareMirror judges whether the candidate is the mirror image of the
 // reference view, as the left and right views (or the front and back views) of
-// one subject are. Both appearances must come from MeasureAppearance with the
-// same NormalizedSide; otherwise there is nothing to compare.
+// one subject are. Both appearances must come from the same measure
+// (MeasureAppearance, or MeasureOutline on the three-view path) with the same
+// NormalizedSide; otherwise there is nothing to compare.
 func CompareMirror(reference, candidate Appearance, limits MirrorLimits) []Check {
 	if (limits.MinOverlap <= 0 && limits.MaxOrientationMargin <= 0) || !reference.HasSubject || !candidate.HasSubject ||
 		reference.Side <= 0 || reference.Side != candidate.Side ||

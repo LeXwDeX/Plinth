@@ -149,12 +149,13 @@ func MeasureOutline(data []byte, limits Limits, options AppearanceOptions) (Repo
 	if threshold <= 0 {
 		threshold = options.SubjectThreshold
 	}
-	report := inspectDecoded(picture, format, Requirements{}, threshold)
+	// One fill per picture: the report reads the same mask the appearance does.
 	outline := OutlineSegments(picture, threshold)
+	report := inspectDecoded(picture, format, Requirements{}, outline.Mask)
+	// No pixel standing out by SubjectThreshold leaves the palette empty, so
+	// CompareAppearance skips it rather than set this view's pale outline
+	// pixels against another view's high-contrast ones.
 	colour := intersectSubjects(picture, outline, SubjectSegments(picture, options.SubjectThreshold))
-	if !colour.HasSubject {
-		colour = outline
-	}
 	return report, measureAppearance(picture, outline, colour, options), nil
 }
 
