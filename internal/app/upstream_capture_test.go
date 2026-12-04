@@ -393,7 +393,7 @@ func TestUpstreamCaptureRecordsEveryProviderConnectionAgainstTheFakeStack(t *tes
 		{generation.TextTo3D, "hyper3d/rodin-gen-2.5/text-to-3d", `{"prompt":"a plain cube","authorize_extra_credits":true}`},
 		{generation.TextToImage, "openai/gpt-image-2/text-to-image", `{"prompt":"a fox"}`},
 		{generation.TextToImage, "gemini/gemini-3-pro-image/text-to-image", `{"prompt":"a fox"}`},
-		{generation.TextToImage, "jimeng/seedream-4-5/text-to-image", `{"prompt":"a fox"}`},
+		{generation.TextToImage, "jimeng/seedream-5-5/text-to-image", `{"prompt":"a fox"}`},
 	} {
 		accepted := harness.submitApproved(t, run.capability, run.offering, json.RawMessage(run.input), "capture-"+string(rune('a'+i)))
 		if task := harness.runUntilTerminal(t, "owner-acme", accepted.TaskID); task.State != generation.TaskSucceeded {

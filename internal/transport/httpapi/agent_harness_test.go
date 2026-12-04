@@ -238,7 +238,7 @@ func TestAgentParamsIgnoreTheRetiredSessionImageCount(t *testing.T) {
 	}
 	for _, input := range []struct{ offeringID, parameter string }{
 		{"openai/gpt-image-2/text-to-image", "n"},
-		{"jimeng/seedream-4-5/text-to-image", "max_images"},
+		// Seedream 4.5, the only Seedream with a group count, is retired (#840).
 	} {
 		response := httptest.NewRecorder()
 		server.agentParamsGet(response, httptest.NewRequest(http.MethodGet,

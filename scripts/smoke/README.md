@@ -225,9 +225,9 @@ ART_AI_LIVE_ACK=1 MATTING_BASE_URL=<服务地址> MATTING_API_KEY=<密钥> pytho
 | `openai-edits` | 图生图：两张 512 PNG（`image[]`）加同尺寸 mask，1024x1024、low、n=1 | 0.02 |
 | `gemini-generate` | gemini-3-pro-image 文生图：16:9、1K（`--large` 为 4K） | 0.134（4K 0.24，需复核） |
 | `gemini-edit` | 图生图：两张 512 参考图（其一带 alpha），3:4、1K | 0.134 |
-| `jimeng-generate` | seedream-4-5 文生图：1920x1920，内嵌图片（`--large` 为 4096x4096） | 0.04 |
-| `jimeng-edit` | 图生图：两张 512 参考图（其一带 alpha），1920x1920（`--large` 为 4096x4096） | 0.04 |
-| `jimeng-sequence` | 组图：`sequential_image_generation=auto`、`max_images=2`，交付 1 到 2 张 | 0.08 |
+| `jimeng-generate` | seedream-4-5 文生图（4.5 已于 #840 停用，目标的 `/api/v1/offerings` 不再列出它时本用例按「不可用」跳过，待按 5.5 改写）：1920x1920，内嵌图片（`--large` 为 4096x4096） | 0.04 |
+| `jimeng-edit` | 图生图（同上，4.5 停用后跳过）：两张 512 参考图（其一带 alpha），1920x1920（`--large` 为 4096x4096） | 0.04 |
+| `jimeng-sequence` | 组图（同上；5.5 没有组图，只有已停用的 4.5 有）：`sequential_image_generation=auto`、`max_images=2`，交付 1 到 2 张 | 0.08 |
 
 默认一轮约 0.47 美元，`--large` 约 0.57 美元；网关与方舟的积分换算未知。`--budget-usd`（默认 0.75）是整轮估算花费的上限，会超的任务被跳过而不是发送，`--max-tasks`（默认 7）限制次数。公开 API 要求「建议不更改」的参数改动附理由，脚本为 `quality` 与 `image_size` 带固定理由（`parameter_reasons`）。Gemini 4K 与 Seedream 4096x4096 响应很大、耗时长，丢了响应的请求可能已被计费，所以只在显式 `--large` 时运行。每项断言：Task SUCCEEDED，交付张数在预期范围内且字节与声明的大小和 SHA-256 一致，多张图互不相同，像素比例符合请求；精确像素尺寸与请求不同、图片格式与惯例不同只记录偏差。
 

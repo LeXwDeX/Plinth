@@ -2,12 +2,13 @@
 
 核对日期：2026-09-27。范围为 catalog 已登记的五个图片模型、文生图和图生图共十个 Offering。新增模型仍需配置模型身份、接线及可用性，不能由通用协议执行器推断。
 
-质量参数（产品设计宗旨「最新 API、最高质量」，见 `provider-schema-architecture.md`）由后端固定（`fixed`），用户与 Agent 不能选择（即梦 `size` 除外，见本段后文）。GPT 固定 `quality=max`、`output_format=png`；Gemini 固定 `image_size=4K`；Seedream `size` 可选比例，每个比例按最高分辨率出图（低档由 `forced_when` 升档，原选项与像素约束保留）；Meshy `nano-banana-2` 两个 Offering 启用（上游无质量参数）。下文 2026-09-27 及更早的探针记录是历史证据，其中的默认值（如 Gemini 1K、GPT WebP、Seedream 2K）不是现行配置。
+质量参数（产品设计宗旨「最新 API、最高质量」，见 `provider-schema-architecture.md`）由后端固定（`fixed`），用户与 Agent 不能选择（即梦 `size` 除外，见本段后文）。GPT 固定 `quality=max`、`output_format=png`；Gemini 固定 `image_size=4K`；Seedream 5.5 `size` 只列每个比例的最高档（默认 2880x2880）；已停用的 4.5 曾用 `forced_when` 把低档升到同比例最高档（#840）；Meshy `nano-banana-2` 两个 Offering 启用（上游无质量参数）。下文 2026-09-27 及更早的探针记录是历史证据，其中的默认值（如 Gemini 1K、GPT WebP、Seedream 2K）不是现行配置。
 
 当前启用身份（OpenAI 与 Google 在两类能力上各只有一个活跃模型；Meshy 两类能力仍各有两个活跃身份）：
 
 - OpenAI：`gpt-image-2.6-sunburst`（2026-11-09 上游网关由 2.5 升级为 2.6，2.5 已不可用，#224；`gpt-image-2`、`gpt-image-2.5-sunburst` 仅保留在历史任务快照与展示映射中，会话中保存的 2.5 选择经 `retired_generation_models` 自动改用 2.6）。
 - Google：仅 `gemini-3-pro-image`。`gemini-3.1-flash-image` 不在目录中：内网 llms 网关对该模型名返回 `model not supported by any target`（2026-09-27 用 gemini 密钥逐名实测），不保留禁用占位。
+- 即梦：`doubao-seedream-5-5-261028`（#819）。Seedream 4.5（`doubao-seedream-4-5-251128`）2026-11-24 已由方舟下线，2026-11-29 的回归里全部返回 `InvalidEndpoint.ClosedEndpoint`，已停用并经 `retired_generation_models` 把旧选择迁到 5.5（#840）；两个 4.5 Offering 仍留在 Catalog 供历史任务与冻结引用读取，不再出现在 `/api/v1/offerings`。
 - Offering ID 保持不变（如 `openai/gpt-image-2/image-to-image`），是历史任务与既有客户端提交的稳定路由键；模型身份来自 `model_id`。
 
 ## 参数覆盖
@@ -18,9 +19,10 @@
 | GPT Image 2.6 Sunburst | 文生图 JSON `images/generations`；图生图 multipart `images/edits` | auto、预设与自定义 WxH；边长为 16 倍数、最长 3840、比例至 3:1、总像素 655360–8294400 | quality（含 xhigh / max）、n、PNG/JPEG/WebP、压缩、背景、moderation、16 张参考图、PNG 蒙版 |
 | Gemini 3 Pro Image | 网宿 Chat Completions | 10 种比例；1K / 2K / 4K；已实测 9:16 / 2K | messages 文生图/参考图输入、data URI 图片返回；最多 14 张参考图 |
 | Gemini 3.1 Flash Image | 网宿 Chat Completions | 渠道声明 10 种比例；1K / 2K / 4K | 同上；保持禁用状态，未做该模型的付费验收 |
-| Seedream 4.5 | Ark v3 images/generations | 2K / 4K 与自定义 WxH；总像素 3686400–16777216 | 连续组图、max_images、水印、URL/base64 响应、standard 提示优化、14 张参考图；参考图与输出图合计不超过 15 |
+| Seedream 5.5 | Ark v3 images/generations | 只发明确 WxH，默认 2880x2880；总像素 921600–8294400，没有 4K 档 | 固定 PNG 与无水印、`background` 可选透明、无组图、最多 10 张参考图（#819；按官方文档构造，未做真实调用） |
+| Seedream 4.5（已停用，#840） | Ark v3 images/generations | 2K / 4K 与自定义 WxH；总像素 3686400–16777216 | 连续组图、max_images、水印、URL/base64 响应、standard 提示优化、14 张参考图；参考图与输出图合计不超过 15。仅保留历史记录与 fake 基线 |
 
-尺寸范围与选项以 `internal/catalog/default_catalog.json` 为执行真源。GPT Image 2.5 超过 2560×1440 的输出属于实验尺寸（catalog `max_pixels` 仍按官方上限 8294400 声明，超过 3686400 视为实验）。PNG 下省略压缩参数；JPEG 与透明背景的组合在服务端拒绝。Meshy 不发送文档未声明的 negative_prompt。Seedream 4.5 不声明旧模型 seed 或新版其他模型才有的格式选项。
+尺寸范围与选项以 `internal/catalog/default_catalog.json` 为执行真源。GPT Image 2.5 超过 2560×1440 的输出属于实验尺寸（catalog `max_pixels` 仍按官方上限 8294400 声明，超过 3686400 视为实验）。PNG 下省略压缩参数；JPEG 与透明背景的组合在服务端拒绝。Meshy 不发送文档未声明的 negative_prompt。Seedream 不声明旧模型 seed 或新版其他模型才有的格式选项。
 
 ## 数据路径
 
