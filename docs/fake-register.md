@@ -1441,7 +1441,7 @@
 - 行为：asset_id 与 model 恰好一个；bone_template 区分大小写（auto/human/quadruped/bird/dragon/kaiju/custom），预设不得带 hierarchy 或 skeleton_description，custom 恰好带其一；geometry_file_format 为 glb/fbx/usdz；export_skeleton_type 非 rodin 须 asset_id 加 fbx；animation_preset 与 animation_files 互斥，in_place 不与 animation_files 并用；skinning_method 只收 shell、core。
 - 依据：https://docs.hyper3d.ai/en/api-specification/rigging（Rigging：Request parameters 与 Export skeleton constraints，2026-12-04 通读（#838））
 - 核对日期：2026-12-04
-- 没有真实样本的原因：没有真实请求；拒绝时的错误码官方页没有给出，fake 统一答 HTTP 201 INVALID_REQUEST；skinning_method 官方页只在示例里出现（core、shell），未定义取值，fake 的拒绝是构造；不支持的上传格式、动画目录与动画 id、引擎骨架不兼容时的取消都没有建模
+- 没有真实样本的原因：没有真实请求；拒绝时的错误码官方页没有给出，fake 统一答 HTTP 201 INVALID_REQUEST；skinning_method 官方页只在示例里出现（core、shell），未定义取值与默认值，fake 的拒绝是构造，Plinth 因此始终发送该字段（含默认 shell）、不依赖上游默认；不支持的上传格式、动画目录与动画 id、引擎骨架不兼容时的取消都没有建模
 - 备注：官方页之间矛盾：Rigging 页把 conflicting input modes 列在 HTTP 201 加 error 的业务失败里，Bang 页写 HTTP 400 覆盖 conflicting input modes；fake 的 Rigging 按 Rigging 页答 HTTP 201 INVALID_REQUEST，Bang 保持原样（见 hyper3d-api-v2/bang-input-modes）。官方页另写「只有 uuid 非空且 error 缺失或为空的 HTTP 201 才算成功」，适配器按此检查 error。
 
 #### `hyper3d-api-v2/rigging-errors` · error-code-and-text · constructed
@@ -1465,7 +1465,7 @@
 #### `hyper3d-api-v2/rigging-download-file-name` · artifact-shape · gap
 
 - 端点：`POST /rigging`
-- 行为：官方 Rigging 页没有写输出文件名（仅动画目录预览有 <animation_id>.mp4 约定）。fake 的下载列表只有一个占位文件 rigged_model.glb，真实列表里有几个文件、叫什么、是否带动画或预览图都未知。适配器按下载列表里的 GLB 选取：唯一的 GLB 直接取；有多个时只取名字里有以 rig 起头的词（rig、rigged、rigging，original 这类词中间的 rig 不算）的那个，仍无法唯一确定则失败并说明原因；没有 GLB 时在轮询上限后失败并说明原因。
+- 行为：官方 Rigging 页没有写输出文件名（仅动画目录预览有 <animation_id>.mp4 约定）。fake 的下载列表只有一个占位文件 rigged_model.glb，真实列表里有几个文件、叫什么、是否带动画或预览图都未知。适配器按下载列表里的 GLB 选取：唯一的 GLB 直接取；有多个时只取名字里有 rig、rigged 或 rigging 这个词（不分大小写；original 这类词中间的 rig、right 这类以 rig 起头的其他词都不算）的那个，仍无法唯一确定则失败并说明原因；没有 GLB 时在轮询上限后失败并说明原因。
 - 依据：https://docs.hyper3d.ai/en/api-specification/rigging（Rigging：Polling and download，页面明确「does not specify output file names」，2026-12-04 通读（#838））
 - 核对日期：2026-12-04
 - 没有真实样本的原因：没有对 /rigging 发过真实请求，也没有已入库的下载列表样本

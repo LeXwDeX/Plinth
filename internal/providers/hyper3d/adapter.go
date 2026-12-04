@@ -567,10 +567,13 @@ func (a *Adapter) Observe(ctx context.Context, request generation.ObserveRequest
 				DedupeKey: state.TaskUUID + ":files-ambiguous",
 			}, nil
 		}
+		unmatchedDetail = "上游绑骨结果里没有 GLB 模型文件"
 		if chosen != "" {
 			files = []downloadFile{{Name: chosen}}
+			// The GLB is listed but no claim was made from it (an invalid
+			// locator), so "no GLB" would misstate why delivery failed.
+			unmatchedDetail = "上游绑骨结果里的 GLB 模型文件地址无效"
 		}
-		unmatchedDetail = "上游绑骨结果里没有 GLB 模型文件"
 	}
 	claims := downloadClaims(downloads, request.AttemptID, request.Offering, files)
 	modelFound := false

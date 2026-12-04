@@ -46098,9 +46098,6 @@
             "surface": "readonly",
             "control": "select"
           },
-          "omit_when": [
-            {"parameter": "skinning_method", "operator": "equals", "value": "shell"}
-          ],
           "adjustment_policy": "advised",
           "adjustment_reason": "官方没有说明两种蒙皮方式的差别，默认 shell 不建议更改。Agent 只有在默认结果的蒙皮明显有问题时才说明理由改用 core。"
         }

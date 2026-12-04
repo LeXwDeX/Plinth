@@ -732,10 +732,12 @@ func selectRiggingModel(response downloadResponse, rule downloadFile) (chosen st
 	}
 }
 
-// riggedName reports whether a file name has a word that starts with "rig"
-// (rig, rigged, rigging in any case, as in "model_rigged.glb", "RIG.glb" or
-// "modelRigged.glb"). "rig" inside another word is not one: "original.glb" (the
-// unrigged source), "bright.glb" or "trigger.glb" never count.
+// riggedName reports whether a file name has the word rig, rigged or rigging in
+// any case, as in "model_rigged.glb", "RIG.glb" or "modelRigged.glb" (a word
+// ends at a non-letter or where a camel-case capital starts the next one). "rig"
+// inside another word is not one: "original.glb" (the unrigged source),
+// "bright.glb" or "trigger.glb" never count, and neither do other words that
+// merely start with it ("right_hand.glb", "rigid.glb").
 func riggedName(name string) bool {
 	lower := func(b byte) byte {
 		if b >= 'A' && b <= 'Z' {
@@ -743,12 +745,22 @@ func riggedName(name string) bool {
 		}
 		return b
 	}
-	letter := func(b byte) bool { return b >= 'a' && b <= 'z' || b >= 'A' && b <= 'Z' }
+	isLower := func(b byte) bool { return b >= 'a' && b <= 'z' }
+	isUpper := func(b byte) bool { return b >= 'A' && b <= 'Z' }
+	letter := func(b byte) bool { return isLower(b) || isUpper(b) }
 	for index := 0; index+3 <= len(name); index++ {
 		if lower(name[index]) != 'r' || lower(name[index+1]) != 'i' || lower(name[index+2]) != 'g' {
 			continue
 		}
-		if index == 0 || !letter(name[index-1]) || name[index] == 'R' && name[index-1] >= 'a' && name[index-1] <= 'z' {
+		if index != 0 && letter(name[index-1]) && !(name[index] == 'R' && isLower(name[index-1])) {
+			continue
+		}
+		end := index + 3
+		for end < len(name) && letter(name[end]) && !(isUpper(name[end]) && isLower(name[end-1])) {
+			end++
+		}
+		switch strings.ToLower(name[index+3 : end]) {
+		case "", "ged", "ging":
 			return true
 		}
 	}

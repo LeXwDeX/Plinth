@@ -143,7 +143,7 @@ fake Tripo 按类别分池并返回 429 code 2000 + `Retry-After`（各类别默
 
 ### Rodin 绑骨（#838）
 
-`hyper3d/rigging/rodin-task`（revision `2026-12-04.838.1`）沿用 `hyper3d.rodin.v1` 薄 Adapter：`provider_options.endpoint: rigging`、`observe_endpoint: status`、`download_endpoint: download`、`request_template.geometry_file_format: glb`，下载文件由 `download_files` 的 `name_suffix: .glb` 先收窄，再由 Adapter 的选择规则取模型（只有一个 `.glb` 取它，否则只有一个名字里有以 `rig` 起头的词的取它，否则明确失败）。这条规则是官方未给文件名时的可解释策略，登记表标 gap，真实调用回灌后收紧。来源参数 `source_task` 声明 `wire_name: asset_id`，由 Schema 限定来源 Offering 与 Rodin 原生模型，上传来源、Texture、Bang 与绑骨结果在 Prepare 被拒，不另写 Provider 分支。本批不含动画、自定义骨架与非 GLB 格式；按来源任务路由到各家绑骨待 #839，在此之前 Rodin 来源仍可能被自动路由到 Meshy。
+`hyper3d/rigging/rodin-task`（revision `2026-12-04.838.1`）沿用 `hyper3d.rodin.v1` 薄 Adapter：`provider_options.endpoint: rigging`、`observe_endpoint: status`、`download_endpoint: download`、`request_template.geometry_file_format: glb`，下载文件由 `download_files` 的 `name_suffix: .glb` 先收窄，再由 Adapter 的选择规则取模型（只有一个 `.glb` 取它，否则只有一个名字里有 rig、rigged 或 rigging 这个词的取它，否则明确失败）。这条规则是官方未给文件名时的可解释策略，登记表标 gap，真实调用回灌后收紧。`bone_template` 以 `omit_when` 省略 `auto`（官方页写明省略即 auto），`skinning_method` 不设 `omit_when`、始终发送（官方页没有写默认值）。来源参数 `source_task` 声明 `wire_name: asset_id`，由 Schema 限定来源 Offering 与 Rodin 原生模型，上传来源、Texture、Bang 与绑骨结果在 Prepare 被拒，不另写 Provider 分支。本批不含动画、自定义骨架与非 GLB 格式；按来源任务路由到各家绑骨待 #839，在此之前 Rodin 来源仍可能被自动路由到 Meshy。
 
 ### 官方未说明（只记录，不定规则）
 

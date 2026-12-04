@@ -40,7 +40,9 @@ func TestRiggingCatalogOfferingIsAValidRodinOffering(t *testing.T) {
 
 // The wire of the shipped Offering: POST /rigging with asset_id (the source's
 // private uuid), the GLB format, the chosen template and skinning method, and no
-// file; the defaults stay off the wire.
+// file. The auto template stays off the wire (the page: omitting it is auto);
+// the skinning method is always sent, because the page defines no default for
+// it and Plinth's "shell" must not silently become whatever the upstream picks.
 func TestRiggingStartSendsAssetIDAndTheChosenOptions(t *testing.T) {
 	for name, tc := range map[string]struct {
 		input string
@@ -48,7 +50,7 @@ func TestRiggingStartSendsAssetIDAndTheChosenOptions(t *testing.T) {
 	}{
 		"defaults": {
 			`{"source_task":"source","bone_template":"auto","skinning_method":"shell"}`,
-			map[string][]string{"asset_id": {"private-rodin-uuid"}, "geometry_file_format": {"glb"}},
+			map[string][]string{"asset_id": {"private-rodin-uuid"}, "geometry_file_format": {"glb"}, "skinning_method": {"shell"}},
 		},
 		"chosen": {
 			`{"source_task":"source","bone_template":"quadruped","skinning_method":"core"}`,
@@ -184,15 +186,17 @@ func TestRiggingSelectsTheModelFromAnUndocumentedList(t *testing.T) {
 		want    string
 		failure string
 	}{
-		"the only GLB":            {[]string{"model.glb", "preview.webp", "notes.txt"}, "model.glb", ""},
-		"a GLB with another name": {[]string{"Armature_final.glb"}, "Armature_final.glb", ""},
-		"the rig among several":   {[]string{"base_basic_pbr.glb", "model_rigged.glb", "other.glb"}, "model_rigged.glb", ""},
-		"upper-case rig":          {[]string{"a.glb", "RIG.glb"}, "RIG.glb", ""},
-		"camel-case rig":          {[]string{"model.glb", "modelRigged.glb"}, "modelRigged.glb", ""},
-		"rig inside a word":       {[]string{"original.glb", "model_rigged.glb"}, "model_rigged.glb", ""},
-		"only rig inside words":   {[]string{"original.glb", "bright.glb"}, "", "多个"},
-		"several indistinct":      {[]string{"a.glb", "b.glb"}, "", "多个"},
-		"several rigs":            {[]string{"rig_a.glb", "rig_b.glb"}, "", "多个"},
+		"the only GLB":              {[]string{"model.glb", "preview.webp", "notes.txt"}, "model.glb", ""},
+		"a GLB with another name":   {[]string{"Armature_final.glb"}, "Armature_final.glb", ""},
+		"the rig among several":     {[]string{"base_basic_pbr.glb", "model_rigged.glb", "other.glb"}, "model_rigged.glb", ""},
+		"upper-case rig":            {[]string{"a.glb", "RIG.glb"}, "RIG.glb", ""},
+		"camel-case rig":            {[]string{"model.glb", "modelRigged.glb"}, "modelRigged.glb", ""},
+		"rig inside a word":         {[]string{"original.glb", "model_rigged.glb"}, "model_rigged.glb", ""},
+		"only rig inside words":     {[]string{"original.glb", "bright.glb"}, "", "多个"},
+		"words that start with rig": {[]string{"model.glb", "right_hand.glb", "rigid.glb"}, "", "多个"},
+		"upper-case rigged":         {[]string{"MODEL.glb", "MODEL_RIGGED.glb"}, "MODEL_RIGGED.glb", ""},
+		"several indistinct":        {[]string{"a.glb", "b.glb"}, "", "多个"},
+		"several rigs":              {[]string{"rig_a.glb", "rig_b.glb"}, "", "多个"},
 	} {
 		t.Run(name, func(t *testing.T) {
 			list := make([]map[string]string, 0, len(tc.list))
