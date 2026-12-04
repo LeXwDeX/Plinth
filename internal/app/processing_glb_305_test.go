@@ -43,6 +43,9 @@ type processingStack struct {
 	downloads *downloadLog
 	bodies    func() []map[string]any
 	failGLB   *atomic.Bool
+	// rigScenario, when set, is sent as the fake scenario of the rig's creating
+	// request only, so the source generation stays unaffected (#852).
+	rigScenario *atomic.Value
 }
 
 func newProcessingStack(t *testing.T, convertDelay time.Duration) processingStack {
@@ -52,6 +55,7 @@ func newProcessingStack(t *testing.T, convertDelay time.Duration) processingStac
 		t.Fatal(err)
 	}
 	failGLB := &atomic.Bool{}
+	rigScenario := &atomic.Value{}
 	downloads := &downloadLog{served: map[string]int{}, refused: map[string]int{}}
 	log := &pathLog{posts: map[string][]map[string]any{}}
 	server := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
@@ -60,6 +64,9 @@ func newProcessingStack(t *testing.T, convertDelay time.Duration) processingStac
 			fake.ServeHTTP(recorder, r)
 			downloads.record(r.URL.Path, recorder.status)
 			return
+		}
+		if scenario, _ := rigScenario.Load().(string); scenario != "" && r.Method == http.MethodPost && strings.HasSuffix(r.URL.Path, "/animations/rig") {
+			r.Header.Set(fakeupstream.ScenarioHeader, scenario)
 		}
 		if r.Method == http.MethodPost && strings.HasSuffix(r.URL.Path, "/models/convert") {
 			raw, _ := io.ReadAll(r.Body)
@@ -91,6 +98,8 @@ func newProcessingStack(t *testing.T, convertDelay time.Duration) processingStac
 		downloads: downloads,
 		bodies:    func() []map[string]any { return log.bodies("/models/convert") },
 		failGLB:   failGLB,
+
+		rigScenario: rigScenario,
 	}
 }
 

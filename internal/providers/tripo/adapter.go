@@ -758,9 +758,12 @@ type task struct {
 	// passed files_expired is true and output is omitted. The page says to rely
 	// on the returned deadline, not recompute it, and to test files_expired
 	// rather than a null output.
-	FilesExpired bool `json:"files_expired,omitempty"`
-	// Kept raw: the field has no real sample yet (constructed), and a value of
-	// another JSON type must not fail decoding of the whole task object.
+	//
+	// Both are kept raw: neither field has a real sample yet (constructed), and
+	// a value of another JSON type must not fail decoding of the whole task
+	// object, which every poll reads (#852). Read them with filesExpired and
+	// filesExpireAt.
+	FilesExpired  json.RawMessage `json:"files_expired,omitempty"`
 	FilesExpireAt json.RawMessage `json:"files_expire_at,omitempty"`
 }
 
@@ -825,7 +828,7 @@ func (a *Adapter) observation(
 		}
 		observation.Artifacts = claims(value, request.AttemptID, options.ResponseAliases)
 		attachResponseMetadata(observation.Artifacts, value.Output, options.ResponseMetadata)
-		if value.FilesExpired {
+		if filesExpired(value.FilesExpired) {
 			// The job finished but its files are deleted: say so, and offer no
 			// claim (the kernel ends the Task with the Schema's expired text).
 			// The key differs from the earlier completed one, so the poll is not
@@ -884,6 +887,15 @@ func (a *Adapter) observation(
 // filesExpireAt reads the task's files_expire_at (ISO 8601 UTC). An absent or
 // unreadable value is no deadline: the declared retention window stays in force
 // rather than a guessed one.
+// filesExpired reports the task object's files_expired flag. Only a JSON
+// boolean true counts: null, a string such as "true", a number or an object is
+// read as not expired, without an error (the page documents a boolean; anything
+// else is not evidence that the files are gone).
+func filesExpired(value json.RawMessage) bool {
+	var expired bool
+	return len(value) > 0 && json.Unmarshal(value, &expired) == nil && expired
+}
+
 func filesExpireAt(value json.RawMessage) (time.Time, bool) {
 	var raw string
 	if len(value) == 0 || json.Unmarshal(value, &raw) != nil {

@@ -370,7 +370,11 @@ func (policy *ProductionPlanPolicy) buildPlan(command ToolCommand, arguments pro
 		seenCorrections[capability] = true
 		plan.CorrectionCapabilities = append(plan.CorrectionCapabilities, capability)
 	}
-	// The provider of the model the steps so far make (#839).
+	// The provider of the model the steps so far make (#839). It starts empty:
+	// a step names no source Task, and the plan policy has no way to read a
+	// Task's provider, so a plan that begins with a rigging or animation step
+	// quotes the default service while the tool runs it at the source's own
+	// provider (#852; docs/architecture.md, #839 quote note).
 	sourceProvider := ""
 	// The provider each capability's last step was quoted at: a contingency
 	// repairs that step, so it runs on the same model (#839).

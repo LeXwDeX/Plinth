@@ -438,6 +438,9 @@ func (a *Adapter) observeNativeTask(ctx context.Context, options providerOptions
 		}
 		value.CreditsConsumed = bytes.Clone(credit)
 	}
+	// Retention fields (#836, #852): decoded loosely by filesExpired and
+	// filesExpireAt, so a value of another type is not a protocol error.
+	value.FilesExpired, value.FilesExpireAt = bytes.Clone(data["files_expired"]), bytes.Clone(data["files_expire_at"])
 	// A failed child's own error_code decides whether its format may be sent
 	// again (#487); the strict reader above drops it otherwise.
 	if code, ok := data["error_code"]; ok && !bytes.Equal(bytes.TrimSpace(code), []byte("null")) {

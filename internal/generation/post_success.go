@@ -266,8 +266,23 @@ func (m *Module) applyPostSuccessObservation(
 	}
 	attempt.UpdatedAt = now
 
+	// The upstream finished the job but no longer keeps its files (#836, #852):
+	// there is nothing to merge now or on a later poll, so the slots still owed
+	// close as incomplete at once instead of waiting for the deadline. An answer
+	// about a different job says nothing about this Attempt's (#298). The
+	// finished Task itself is not touched (a succeeded Task never moves back).
+	expired := obs.Phase == UpstreamCompleted && obs.ResultExpired &&
+		(obs.Job == nil || attempt.UpstreamJob == nil || *obs.Job == *attempt.UpstreamJob)
+
 	var newAssets []Asset
-	if obs.Phase == UpstreamCompleted {
+	if expired {
+		events = append(events, Event{
+			TaskID:    task.ID,
+			Type:      "materialization.claim_refresh_expired",
+			Data:      eventData(map[string]string{"code": UpstreamCodeResultExpired}),
+			CreatedAt: now,
+		})
+	} else if obs.Phase == UpstreamCompleted {
 		var mergeEvents []Event
 		var merged []Asset
 		var rejected []ResourceUpdate
@@ -300,7 +315,7 @@ func (m *Module) applyPostSuccessObservation(
 	task.Version++
 	clearLease := true
 	switch {
-	case len(pending) > 0 && now.Before(deadline):
+	case len(pending) > 0 && now.Before(deadline) && !expired:
 		task.NextActionAt = now.Add(pollAfterOrInterval(task, obs))
 	case len(pending) > 0:
 		finalizeExpiredResources(resources, task.Offering.Outputs, assets, ResourceReasonMessageKey)
