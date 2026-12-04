@@ -782,7 +782,16 @@ def evaluate(changes, matrix_text, rules_text, matrix_source=MATRIX_PATH, phase=
             "pull_requests": [{"pr": n, "issues": issues} for n, issues in sorted(prs.items())],
             "untracked_commits": [commit["sha"][:8] for commit in untracked], "known_untracked": known,
             "areas": areas, "coverage": coverage, "coverage_areas": release_areas, "fake": fake, "exemptions": exemptions,
-            "agent_checks": list(AGENT_CHECKS), "reasons": reasons}
+            "agent_checks": list(AGENT_CHECKS) + known_untracked_checks(known), "reasons": reasons}
+
+
+def known_untracked_checks(known):
+    """The gate Agent's item for the runtime files of passed known-untracked commits: no regression row covers them."""
+    runtime = sorted({path for item in known["used"] for path in item["runtime"]})
+    if not runtime:
+        return []
+    return [f"{KNOWN_SECTION}：放行提交改动的运行产物没有回归行覆盖，逐条核对其影响已被本次回归验证："
+            + ", ".join(runtime)]
 
 
 # Stricter than [a-z0-9._-]: without the dot a host name (gw.example.invalid) is no "plain word" either.
@@ -1086,7 +1095,7 @@ def render(result):
     if known is not None:
         lines.append(f"{KNOWN_SECTION}：已放行 "
                      + (", ".join(f"{e['sha'][:8]}（{e['agreed']}）{e['subject']}"
-                                  + (f"（未经回归行核对的运行产物：{', '.join(e['runtime'][:5])}）" if e.get("runtime") else "")
+                                  + (f"（未经回归行核对的运行产物：{', '.join(e['runtime'])}）" if e.get("runtime") else "")
                                   for e in known["used"]) or "无")
                      + "；无效 " + (", ".join(f"{e['sha']}：{'；'.join(e['problems'])}" for e in known["invalid"]) or "无")
                      + "；未用 " + (", ".join(e["sha"][:8] for e in known["unused"]) or "无"))

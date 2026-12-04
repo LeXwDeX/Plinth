@@ -245,6 +245,7 @@ class KnownUntrackedTests(unittest.TestCase):
                          [{"sha": self.SHA, "subject": "ci: 历史提交", "reason": "历史上没有 Issue 行",
                            "agreed": "2026-12-03", "runtime": []}])
         self.assertEqual(result["known_untracked"]["invalid"], [])
+        self.assertEqual(result["agent_checks"], list(gate.AGENT_CHECKS))
         text = gate.render(gate.decide(self.changes(), matrix(passing_rows()),
                                        rules(known=f"| {self.SHA} | 原因 | 2026-12-03 |")))
         self.assertIn("已知无 Issue 引用的提交：已放行 88888888（2026-12-03）ci: 历史提交；", text)
@@ -256,6 +257,12 @@ class KnownUntrackedTests(unittest.TestCase):
         result = gate.decide(changes, matrix(passing_rows()), rules(known=f"| {self.SHA} | 原因 | 2026-12-03 |"))
         self.assertEqual(result["known_untracked"]["used"][0]["runtime"], ["src/__tests__/ci-gate-parity.test.ts"])
         self.assertIn("未经回归行核对的运行产物：src/__tests__/ci-gate-parity.test.ts", gate.render(result))
+        # The gate Agent is told to check them, and every one is shown (no truncation).
+        self.assertEqual(len(result["agent_checks"]), len(gate.AGENT_CHECKS) + 1)
+        self.assertIn("src/__tests__/ci-gate-parity.test.ts", result["agent_checks"][-1])
+        changes["commits"][0]["files"] = [f"src/f{n}.ts" for n in range(7)]
+        text = gate.render(gate.decide(changes, matrix(passing_rows()), rules(known=f"| {self.SHA} | 原因 | 2026-12-03 |")))
+        self.assertIn("src/f6.ts", text.split("需门禁 Agent 核对")[0])
 
     def test_a_commit_that_is_not_listed_still_fails(self):
         changes = self.changes()
