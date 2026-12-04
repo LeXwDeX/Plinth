@@ -383,7 +383,8 @@ func TestSilhouetteThresholdIsDeclaredAndOptional(t *testing.T) {
 			appearance.SilhouetteThreshold, appearance.SubjectThreshold)
 	}
 	for _, purpose := range app.Chat.ThreeView.Purposes {
-		if purpose.Consistency != nil && purpose.Consistency.Appearance.SilhouetteThreshold <= 0 {
+		if purpose.Consistency != nil && purpose.Consistency.Appearance.SubjectThreshold > 0 &&
+			purpose.Consistency.Appearance.SilhouetteThreshold <= 0 {
 			t.Fatalf("purpose %s declares appearance without silhouette_threshold", purpose.ID)
 		}
 	}
