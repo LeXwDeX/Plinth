@@ -188,6 +188,9 @@ func TestRiggingSelectsTheModelFromAnUndocumentedList(t *testing.T) {
 		"a GLB with another name": {[]string{"Armature_final.glb"}, "Armature_final.glb", ""},
 		"the rig among several":   {[]string{"base_basic_pbr.glb", "model_rigged.glb", "other.glb"}, "model_rigged.glb", ""},
 		"upper-case rig":          {[]string{"a.glb", "RIG.glb"}, "RIG.glb", ""},
+		"camel-case rig":          {[]string{"model.glb", "modelRigged.glb"}, "modelRigged.glb", ""},
+		"rig inside a word":       {[]string{"original.glb", "model_rigged.glb"}, "model_rigged.glb", ""},
+		"only rig inside words":   {[]string{"original.glb", "bright.glb"}, "", "多个"},
 		"several indistinct":      {[]string{"a.glb", "b.glb"}, "", "多个"},
 		"several rigs":            {[]string{"rig_a.glb", "rig_b.glb"}, "", "多个"},
 	} {

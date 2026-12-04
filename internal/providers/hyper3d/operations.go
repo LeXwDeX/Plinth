@@ -702,9 +702,10 @@ func (a *Adapter) startRigging(ctx context.Context, request generation.StartRequ
 // selectRiggingModel picks the rigged model from a download list whose file
 // names the official Rigging page does not give (register gap, #838). Among the
 // files the declared selector matches: the only one; else the only one whose
-// name says "rig" (case-insensitively); with none matching it returns "" and the
-// caller waits for the list; with several that cannot be told apart it reports
-// ambiguous, so the Attempt fails with a reason instead of delivering a guess.
+// name has a word starting with "rig" (rig, rigged, rigging; see riggedName);
+// with none matching it returns "" and the caller waits for the list; with
+// several that cannot be told apart it reports ambiguous, so the Attempt fails
+// with a reason instead of delivering a guess.
 func selectRiggingModel(response downloadResponse, rule downloadFile) (chosen string, ambiguous bool) {
 	var matched, rigged []string
 	seen := map[string]bool{}
@@ -715,7 +716,7 @@ func selectRiggingModel(response downloadResponse, rule downloadFile) (chosen st
 		}
 		seen[name] = true
 		matched = append(matched, name)
-		if strings.Contains(strings.ToLower(name), "rig") {
+		if riggedName(name) {
 			rigged = append(rigged, name)
 		}
 	}
@@ -729,6 +730,29 @@ func selectRiggingModel(response downloadResponse, rule downloadFile) (chosen st
 	default:
 		return "", true
 	}
+}
+
+// riggedName reports whether a file name has a word that starts with "rig"
+// (rig, rigged, rigging in any case, as in "model_rigged.glb", "RIG.glb" or
+// "modelRigged.glb"). "rig" inside another word is not one: "original.glb" (the
+// unrigged source), "bright.glb" or "trigger.glb" never count.
+func riggedName(name string) bool {
+	lower := func(b byte) byte {
+		if b >= 'A' && b <= 'Z' {
+			return b + 'a' - 'A'
+		}
+		return b
+	}
+	letter := func(b byte) bool { return b >= 'a' && b <= 'z' || b >= 'A' && b <= 'Z' }
+	for index := 0; index+3 <= len(name); index++ {
+		if lower(name[index]) != 'r' || lower(name[index+1]) != 'i' || lower(name[index+2]) != 'g' {
+			continue
+		}
+		if index == 0 || !letter(name[index-1]) || name[index] == 'R' && name[index-1] >= 'a' && name[index-1] <= 'z' {
+			return true
+		}
+	}
+	return false
 }
 
 func offeringAssetParameter(offering generation.Offering, wire string) *generation.Parameter {

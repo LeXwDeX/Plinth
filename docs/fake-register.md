@@ -1465,7 +1465,7 @@
 #### `hyper3d-api-v2/rigging-download-file-name` · artifact-shape · gap
 
 - 端点：`POST /rigging`
-- 行为：官方 Rigging 页没有写输出文件名（仅动画目录预览有 <animation_id>.mp4 约定）。fake 的下载列表只有一个占位文件 rigged_model.glb，真实列表里有几个文件、叫什么、是否带动画或预览图都未知。适配器按下载列表里的 GLB 选取：唯一的 GLB 直接取；有多个时只取名字含 rig 的那个，仍无法唯一确定则失败并说明原因；没有 GLB 时在轮询上限后失败并说明原因。
+- 行为：官方 Rigging 页没有写输出文件名（仅动画目录预览有 <animation_id>.mp4 约定）。fake 的下载列表只有一个占位文件 rigged_model.glb，真实列表里有几个文件、叫什么、是否带动画或预览图都未知。适配器按下载列表里的 GLB 选取：唯一的 GLB 直接取；有多个时只取名字里有以 rig 起头的词（rig、rigged、rigging，original 这类词中间的 rig 不算）的那个，仍无法唯一确定则失败并说明原因；没有 GLB 时在轮询上限后失败并说明原因。
 - 依据：https://docs.hyper3d.ai/en/api-specification/rigging（Rigging：Polling and download，页面明确「does not specify output file names」，2026-12-04 通读（#838））
 - 核对日期：2026-12-04
 - 没有真实样本的原因：没有对 /rigging 发过真实请求，也没有已入库的下载列表样本
