@@ -18,7 +18,7 @@ func TestShippedPromptsKeepAReplyFromBeingWrittenTwice_827(t *testing.T) {
 	}
 	chat := loaded.Application().Chat
 	prompt := chat.Agent.SystemPrompt
-	for _, want := range []string{"用户已看到", "不重写", "就到卡为止，卡前没写字才补一句"} {
+	for _, want := range []string{"用户已看到", "不重写", "到卡为止，卡前没写字才补一句"} {
 		if strings.Count(prompt, want) != 1 {
 			t.Fatalf("the system prompt has %q %d times, want once", want, strings.Count(prompt, want))
 		}
