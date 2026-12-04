@@ -239,6 +239,7 @@ func (m *Module) refetchCandidate(ctx context.Context, owner OwnerID, taskID Tas
 	// SUCCEEDED through a local delivery completion (#330 third follow-ups).
 	// The source Task and every refetch keep their own history.
 	var repeated *Failure
+	upstreamExpired := false
 	for index := len(refetches) - 1; index >= 0; index-- {
 		existing, err := m.repository.Get(ctx, owner, refetches[index].TaskID)
 		if errors.Is(err, RepositoryNotFound) {
@@ -249,6 +250,9 @@ func (m *Module) refetchCandidate(ctx context.Context, owner OwnerID, taskID Tas
 		}
 		if existing.State == TaskFailed || existing.State == TaskCanceled {
 			view.FailedRefetches++
+			// The upstream itself said the files are gone (#836): no refetch can
+			// bring them back.
+			upstreamExpired = upstreamExpired || isResultExpiredFailure(existing.Failure)
 			if repeated == nil && existing.State == TaskFailed && task.Failure != nil && repeatsSourceFailure(task.Failure, existing.Failure) {
 				repeated = existing.Failure
 			}
@@ -267,6 +271,15 @@ func (m *Module) refetchCandidate(ctx context.Context, owner OwnerID, taskID Tas
 	if !upstreamResultAccepted(aggregate.CurrentAttempt) {
 		return view, aggregate, refetches, nil
 	}
+	// The upstream said the result is past retention, on the source itself (a
+	// download or claim refresh found it) or on an earlier refetch (#836).
+	if upstreamExpired || isResultExpiredFailure(task.Failure) {
+		view.Reason = RefetchExpired
+		if deadline, reported := upstreamRetentionDeadline(aggregate.Claims); reported {
+			view.AvailableUntil = &deadline
+		}
+		return view, aggregate, refetches, nil
+	}
 	if repeated != nil {
 		view.Reason, view.FailureClass = RefetchRepeatedFailure, repeated.Class
 		return view, aggregate, refetches, nil
@@ -281,12 +294,19 @@ func (m *Module) refetchCandidate(ctx context.Context, owner OwnerID, taskID Tas
 		view.Reason = RefetchProviderUnavailable
 		return view, aggregate, refetches, nil
 	}
-	if policy.RetentionHours > 0 {
+	// The window is the provider's own deadline when its observation reported
+	// one (Tripo files_expire_at, #836: the page says to rely on it rather than
+	// recompute the cutoff); otherwise the declared retention counted from when
+	// the job finished.
+	until, bounded := upstreamRetentionDeadline(aggregate.Claims)
+	if !bounded && policy.RetentionHours > 0 {
 		completed := attempt.LastObservationAt
 		if attempt.FinishedAt != nil {
 			completed = *attempt.FinishedAt
 		}
-		until := completed.Add(time.Duration(policy.RetentionHours) * time.Hour)
+		until, bounded = completed.Add(time.Duration(policy.RetentionHours)*time.Hour), true
+	}
+	if bounded {
 		view.AvailableUntil = &until
 		if !m.clock.Now().Before(until) {
 			view.Reason = RefetchExpired
@@ -507,6 +527,48 @@ func refetchFailure(detail string) *Failure {
 	return &Failure{Class: FailureRejected, SafeDetail: detail}
 }
 
+// UpstreamCodeResultExpired is the internal evidence code (Failure.UpstreamCode)
+// of a Task that ended because the upstream reported its result past the
+// retention period (Observation.ResultExpired, #836). The kernel sets it, not the
+// Adapter: refetch eligibility reads it from the failed source or from a failed
+// refetch, so a result the upstream says is gone is not read again.
+const UpstreamCodeResultExpired = "result_expired"
+
+// resultExpiredFailure is the terminal failure of a Task whose upstream result
+// expired: not retryable (the files are deleted, no download or read brings them
+// back) and not ambiguous (the upstream said so). The text is the Schema's
+// result_expired; a frozen snapshot that predates it falls back to the refetch
+// text so the failure never has an empty reason.
+func (m *Module) resultExpiredFailure(task Task, class FailureClass) *Failure {
+	messages := m.executionMessages(task)
+	detail := messages.ResultExpired
+	if detail == "" {
+		detail = messages.RefetchResultUnavailable
+	}
+	return &Failure{Class: class, SafeDetail: detail, UpstreamCode: UpstreamCodeResultExpired}
+}
+
+func isResultExpiredFailure(failure *Failure) bool {
+	return failure != nil && failure.UpstreamCode == UpstreamCodeResultExpired
+}
+
+// upstreamRetentionDeadline is the earliest deadline the upstream reported on
+// the claims of the Attempt's completed observation (Tripo files_expire_at), or
+// false when it reported none.
+func upstreamRetentionDeadline(claims []ArtifactClaim) (time.Time, bool) {
+	var deadline time.Time
+	found := false
+	for _, claim := range claims {
+		if claim.ExpiresAt == nil || claim.ExpiresAt.IsZero() {
+			continue
+		}
+		if !found || claim.ExpiresAt.Before(deadline) {
+			deadline, found = *claim.ExpiresAt, true
+		}
+	}
+	return deadline, found
+}
+
 // startRefetch replaces Start for a refetch Task: it opens an Attempt, reads
 // the source job once through Observe with paid dispatch denied, and hands a
 // completed observation to the ordinary pipeline. The source job is never
@@ -578,6 +640,11 @@ func (m *Module) startRefetch(ctx context.Context, lease Lease, binding Upstream
 		failure := providerFailure(err, false)
 		failure.Ambiguous = false
 		return m.handleAttemptFailure(ctx, lease, attempt, failure, nil)
+	}
+	// The upstream says the files are past retention (#836): the refetch ends
+	// here with the Schema's expired text, and the source is not offered again.
+	if validateObservation(obs) == nil && obs.Phase == UpstreamCompleted && obs.ResultExpired {
+		return m.finishFailed(ctx, lease, attempt, m.resultExpiredFailure(task, FailureRejected), "refetch.result_expired", nil)
 	}
 	if validateObservation(obs) != nil || obs.Phase != UpstreamCompleted ||
 		validateClaims(task.Offering.Outputs, obs.Artifacts) != nil {

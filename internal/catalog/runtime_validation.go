@@ -96,7 +96,7 @@ func validateRuntime(schema RuntimeSchema) error {
 		}
 	}
 	for _, connection := range schema.ProviderConnections {
-		if connection.ResultRefetch != nil && (messages.RefetchSourceUnavailable == "" || messages.RefetchResultUnavailable == "") {
+		if connection.ResultRefetch != nil && (messages.RefetchSourceUnavailable == "" || messages.RefetchResultUnavailable == "" || messages.ResultExpired == "") {
 			return errors.New("声明 result_refetch 时 generation_messages 必须声明重新取回失败的说明")
 		}
 	}

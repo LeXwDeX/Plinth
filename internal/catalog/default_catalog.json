@@ -1,7 +1,7 @@
 {
   "version": 1,
   "application": {
-    "revision": "2026-12-04.827.1",
+    "revision": "2026-12-04.836.1",
     "terminology": {
       "user_facing": [
         {
@@ -1723,6 +1723,7 @@
         "submission_unknown": "无法确认上游是否已接受提交，已停止自动重发以避免重复计费",
         "refetch_source_unavailable": "原失败任务或它在上游的作业已不可读取，无法重新取回结果；没有重新提交，也没有再次计费",
         "refetch_result_unavailable": "上游没有再返回完整的结果（可能已过保留期或已被删除），无法重新取回；没有重新提交，也没有再次计费",
+        "result_expired": "服务商已不再保留这次任务的结果（超过保留期，产物已过期），无法取回；没有重新提交，也没有再次计费",
         "upstream_job_conflict": "上游返回的任务 ID 已被另一个任务使用，无法跟踪这次提交；上游可能已接受并计费，已停止自动重发以避免重复计费",
         "retired_model": "{from} 已停用，不能再用它发起生成；这一步没有提交，也没有扣积分。请改用 {to}。",
         "reference_limit": "{model} 一次最多用 {count} 张参考图：这次共 {total} 张，只用前 {count} 张。要用更多张图，请改选能用更多图的模型。",
@@ -1929,6 +1930,30 @@
               "retryable",
               "ambiguous",
               "detail"
+            ]
+          },
+          {
+            "type": "refetch.result_expired",
+            "fields": [
+              "class",
+              "retryable",
+              "ambiguous",
+              "detail"
+            ]
+          },
+          {
+            "type": "materialization.result_expired",
+            "fields": [
+              "class",
+              "retryable",
+              "ambiguous",
+              "detail"
+            ]
+          },
+          {
+            "type": "materialization.claim_refresh_expired",
+            "fields": [
+              "code"
             ]
           },
           {
@@ -22529,6 +22554,7 @@
             "runtime.generation_messages.submission_unknown": "Unable to confirm whether the upstream accepted the submission; automatic resubmission was stopped to avoid duplicate billing",
             "runtime.generation_messages.refetch_source_unavailable": "The original failed task or its upstream job is no longer readable, so the result cannot be refetched; nothing was resubmitted and no further billing occurred",
             "runtime.generation_messages.refetch_result_unavailable": "The upstream no longer returns a complete result (it may be past its retention period or deleted), so it cannot be refetched; nothing was resubmitted and no further billing occurred",
+            "runtime.generation_messages.result_expired": "The provider no longer keeps this task's result (past its retention period, the files expired), so it cannot be fetched; nothing was resubmitted and no further billing occurred",
             "runtime.generation_messages.upstream_job_conflict": "The upstream returned a task ID already used by another task, so this submission cannot be tracked; the upstream may have accepted and billed it, and automatic resubmission was stopped to avoid duplicate billing",
             "runtime.generation_messages.retired_model": "{from} is no longer offered and can no longer start a generation; this step was not submitted and no credits were spent. Please use {to} instead.",
             "runtime.generation_messages.reference_limit": "{model} uses at most {count} reference pictures at a time: of the {total} pictures given, only the first {count} are used. To use more pictures, pick a model that takes more.",

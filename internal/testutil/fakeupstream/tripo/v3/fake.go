@@ -329,6 +329,15 @@ type task struct {
 	parent        string
 	model         string
 	format        string
+
+	// created is when the task was accepted; filesRetention shows the retention
+	// fields, filesExpiring marks a task of the files-expired scenario and
+	// finishedReads counts its finished reads (files_expiry.go, #836).
+	created        time.Time
+	filesRetention bool
+	filesExpiring  bool
+	finishedReads  int
+
 	// request is the accepted create body; a rig or retarget poll echoes parts
 	// of it and a retarget is checked against the rig's.
 	request map[string]any
@@ -826,7 +835,8 @@ func (h *handler) create(k kind) http.HandlerFunc {
 			writeJSON(w, http.StatusBadRequest, h.envelope(h.taskError, 1004, message, "Refer to the API documentation for parameter requirements"))
 			return
 		}
-		t := &task{id: h.newID(), kind: k, typ: k.Type, request: body, scenario: fakeupstream.ScenarioOf(r), expiredIssues: fakeupstream.ExpiredIssues(r)}
+		t := &task{id: h.newID(), kind: k, typ: k.Type, request: body, scenario: fakeupstream.ScenarioOf(r), expiredIssues: fakeupstream.ExpiredIssues(r), created: time.Now().UTC(), filesExpiring: requestedScenario(r, scenarioFilesExpired)}
+		t.filesRetention = t.filesExpiring || requestedScenario(r, scenarioFilesRetention)
 		if k.Path == "/models/convert" {
 			t.convert = convertEcho(body)
 		}
@@ -1260,7 +1270,13 @@ func (h *handler) pollBody(r *http.Request, t *task, status string) map[string]a
 		delete(data, "error_message")
 		return body
 	}
-	if output, ok := fakeupstream.DigMap(data, "output"); ok && status == statusSuccess {
+	// The retention fields (files_expiry.go, #836): lost is a read after the
+	// files of a files-expired task are gone, which has no output.
+	lost := status == statusSuccess && h.noteFinishedRead(t)
+	if status == statusSuccess {
+		defer t.showRetention(data, lost)
+	}
+	if output, ok := fakeupstream.DigMap(data, "output"); ok && status == statusSuccess && !lost {
 		issue := h.env.IssueArtifactURLs(t.id)
 		var render func(node map[string]any)
 		render = func(node map[string]any) {
@@ -1439,7 +1455,7 @@ func (h *handler) getArtifact(w http.ResponseWriter, r *http.Request) {
 		http.NotFound(w, r)
 		return
 	}
-	if fakeupstream.ArtifactURLExpired(r, t.scenario, t.expiredIssues) {
+	if fakeupstream.ArtifactURLExpired(r, t.scenario, t.expiredIssues) || t.filesExpiring {
 		writeExpired(w)
 		return
 	}

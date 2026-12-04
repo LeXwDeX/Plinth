@@ -307,6 +307,12 @@ type ExecutionMessages struct {
 	// result_refetch.
 	RefetchSourceUnavailable string `json:"refetch_source_unavailable,omitempty"`
 	RefetchResultUnavailable string `json:"refetch_result_unavailable,omitempty"`
+	// ResultExpired is the failure text of a Task whose upstream result is past
+	// the provider's retention period, as the provider itself reported it
+	// (Tripo files_expired, #836). Required when a connection declares
+	// result_refetch; an older frozen snapshot without it falls back to
+	// RefetchResultUnavailable.
+	ResultExpired string `json:"result_expired,omitempty"`
 	// UpstreamJobConflict is the failure text when the upstream returned a job
 	// ID already recorded for another Task (#298). The upstream may have
 	// accepted and charged the submission, so it is not sent again. Empty
