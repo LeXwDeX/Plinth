@@ -168,8 +168,14 @@ func TestThePlainDistanceRuleRejectsACorrectBackOfAPaleSubject(t *testing.T) {
 			failed[check.Name] = true
 		}
 	}
-	frontPicture, _ := imageinspect.Decode(frontData, limits)
-	backPicture, _ := imageinspect.Decode(backData, limits)
+	frontPicture, err := imageinspect.Decode(frontData, limits)
+	if err != nil {
+		t.Fatal(err)
+	}
+	backPicture, err := imageinspect.Decode(backData, limits)
+	if err != nil {
+		t.Fatal(err)
+	}
 	for _, check := range imageinspect.CompareMirror(imageinspect.MeasureAppearance(frontPicture, options),
 		imageinspect.MeasureAppearance(backPicture, options), imageinspect.MirrorLimits{MinOverlap: 0.5, MaxOrientationMargin: 0.1}) {
 		if check.Status == imageinspect.StatusFail {
