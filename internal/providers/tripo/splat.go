@@ -318,7 +318,8 @@ func (a *Adapter) observeSplat(ctx context.Context, request generation.ObserveRe
 		state.ConsumedCredit = append(json.RawMessage(nil), value.CreditsConsumed...)
 	}
 	observation.Opaque = state.encode()
-	if observation.Phase == generation.UpstreamCompleted {
+	// An expired result (#836) carries no output to check.
+	if observation.Phase == generation.UpstreamCompleted && !observation.ResultExpired {
 		if len(observation.Artifacts) != 1 || observation.Artifacts[0].Role != output.Role || observation.Artifacts[0].Variant != output.Variant {
 			return generation.Observation{}, splatProtocolError()
 		}

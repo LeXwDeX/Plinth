@@ -421,7 +421,8 @@ func (a *Adapter) observeMultiview(ctx context.Context, r generation.ObserveRequ
 		s.ConsumedCredit = append(json.RawMessage(nil), value.CreditsConsumed...)
 	}
 	obs.Opaque = s.encode()
-	if obs.Phase == generation.UpstreamCompleted {
+	// An expired result (#836) carries no output to rebuild the claims from.
+	if obs.Phase == generation.UpstreamCompleted && !obs.ResultExpired {
 		_, selected, _, err := multiviewInput(r.Offering, r.Input)
 		if err != nil {
 			return generation.Observation{}, err

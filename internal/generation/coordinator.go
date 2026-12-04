@@ -1604,8 +1604,10 @@ func (m *Module) tryRefreshClaims(
 			CreatedAt: now,
 		}, false, false
 	}
-	// The upstream finished the job but no longer keeps its files (#836).
-	if validateObservation(observation) == nil && observation.Phase == UpstreamCompleted && observation.ResultExpired {
+	// The upstream finished the job but no longer keeps its files (#836). An
+	// answer about a different job says nothing about this Attempt's (#298).
+	sameJob := observation.Job == nil || attempt.UpstreamJob == nil || *observation.Job == *attempt.UpstreamJob
+	if sameJob && validateObservation(observation) == nil && observation.Phase == UpstreamCompleted && observation.ResultExpired {
 		return nil, &Event{
 			TaskID:    task.ID,
 			Type:      "materialization.claim_refresh_expired",

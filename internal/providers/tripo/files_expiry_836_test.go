@@ -4,9 +4,11 @@ import (
 	"context"
 	"net/http"
 	"net/http/httptest"
+	"sync/atomic"
 	"testing"
 	"time"
 
+	"github.com/LeXwDeX/Plinth/internal/catalog"
 	"github.com/LeXwDeX/Plinth/internal/generation"
 )
 
@@ -92,5 +94,64 @@ func TestTaskWithoutRetentionFieldsIsUnchanged(t *testing.T) {
 		if claim.ExpiresAt != nil {
 			t.Fatalf("claim %s has a deadline nobody reported: %v", claim.ID, claim.ExpiresAt)
 		}
+	}
+}
+
+// A deadline of another JSON type is dropped like an unreadable one; it must
+// not fail decoding of the whole task object.
+func TestNonStringFilesExpireAtIsIgnored(t *testing.T) {
+	observed := observeRetention(t, map[string]any{
+		"files_expire_at": 1765497600,
+		"output":          map[string]any{"pbr_model_url": "https://tripo3d.ai/m.glb"},
+	})
+	if observed.ResultExpired || len(observed.Artifacts) == 0 {
+		t.Fatalf("observation = %#v", observed)
+	}
+	for _, claim := range observed.Artifacts {
+		if claim.ExpiresAt != nil {
+			t.Fatalf("claim %s got a deadline from a non-string value: %v", claim.ID, claim.ExpiresAt)
+		}
+	}
+}
+
+// An Offering that converts its result before completing reports an expired
+// base as it is, and starts no conversion of files that are gone.
+func TestExpiredBaseStartsNoConversion(t *testing.T) {
+	var converts atomic.Int32
+	upstream := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		switch {
+		case r.Method == http.MethodGet && r.URL.Path == "/tasks/base":
+			writeJSON(w, map[string]any{"code": 0, "data": map[string]any{
+				"task_id": "base", "status": "success", "progress": 100,
+				"files_expired": true, "files_expire_at": "2026-12-01T00:00:00Z",
+			}})
+		case r.Method == http.MethodPost && r.URL.Path == "/models/convert":
+			converts.Add(1)
+			writeJSON(w, map[string]any{"code": 0, "data": map[string]any{"task_id": "child"}})
+		default:
+			http.NotFound(w, r)
+		}
+	}))
+	defer upstream.Close()
+	c, err := catalog.LoadDefault()
+	if err != nil {
+		t.Fatal(err)
+	}
+	offering, ok := c.Get("tripo/tripo-v3.1-full/text-to-3d")
+	if !ok {
+		t.Fatal("missing full-format offering")
+	}
+	observed, err := newAdapter(t, upstream).Observe(context.Background(), generation.ObserveRequest{
+		AttemptID: "attempt", Offering: offering, Input: fullTextFrozenInput(t, c),
+		Job: generation.UpstreamJob{ProviderID: "tripo", RemoteID: "base"},
+	})
+	if err != nil {
+		t.Fatal(err)
+	}
+	if observed.Phase != generation.UpstreamCompleted || !observed.ResultExpired || len(observed.Artifacts) != 0 {
+		t.Fatalf("observation = %#v", observed)
+	}
+	if n := converts.Load(); n != 0 {
+		t.Fatalf("%d conversions started for an expired base", n)
 	}
 }

@@ -758,8 +758,10 @@ type task struct {
 	// passed files_expired is true and output is omitted. The page says to rely
 	// on the returned deadline, not recompute it, and to test files_expired
 	// rather than a null output.
-	FilesExpired  bool   `json:"files_expired,omitempty"`
-	FilesExpireAt string `json:"files_expire_at,omitempty"`
+	FilesExpired bool `json:"files_expired,omitempty"`
+	// Kept raw: the field has no real sample yet (constructed), and a value of
+	// another JSON type must not fail decoding of the whole task object.
+	FilesExpireAt json.RawMessage `json:"files_expire_at,omitempty"`
 }
 
 // observation 按连接级 status_mapping 词表解析上游任务状态；未声明的
@@ -882,7 +884,11 @@ func (a *Adapter) observation(
 // filesExpireAt reads the task's files_expire_at (ISO 8601 UTC). An absent or
 // unreadable value is no deadline: the declared retention window stays in force
 // rather than a guessed one.
-func filesExpireAt(raw string) (time.Time, bool) {
+func filesExpireAt(value json.RawMessage) (time.Time, bool) {
+	var raw string
+	if len(value) == 0 || json.Unmarshal(value, &raw) != nil {
+		return time.Time{}, false
+	}
 	raw = strings.TrimSpace(raw)
 	if raw == "" {
 		return time.Time{}, false

@@ -18,7 +18,7 @@ import (
 //
 // No real poll sample carries either field (the committed samples predate the
 // policy), so both are constructed from the page, not from a capture (register:
-// tripo-v3/files-retention). The drift tests hold every default poll to the real
+// tripo-v3/files-retention-fields and tripo-v3/files-expired). The drift tests hold every default poll to the real
 // samples, so the fields appear only on a task whose creating request names one
 // of the two words below.
 //
