@@ -884,9 +884,6 @@ func (a *Adapter) observation(
 	return observation, nil
 }
 
-// filesExpireAt reads the task's files_expire_at (ISO 8601 UTC). An absent or
-// unreadable value is no deadline: the declared retention window stays in force
-// rather than a guessed one.
 // filesExpired reports the task object's files_expired flag. Only a JSON
 // boolean true counts: null, a string such as "true", a number or an object is
 // read as not expired, without an error (the page documents a boolean; anything
@@ -896,6 +893,9 @@ func filesExpired(value json.RawMessage) bool {
 	return len(value) > 0 && json.Unmarshal(value, &expired) == nil && expired
 }
 
+// filesExpireAt reads the task's files_expire_at (ISO 8601 UTC). An absent or
+// unreadable value is no deadline: the declared retention window stays in force
+// rather than a guessed one.
 func filesExpireAt(value json.RawMessage) (time.Time, bool) {
 	var raw string
 	if len(value) == 0 || json.Unmarshal(value, &raw) != nil {
