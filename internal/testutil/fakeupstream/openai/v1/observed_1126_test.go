@@ -64,8 +64,6 @@ func TestSelfImageMarkerDrawsAPictureTheRequestNeverAskedFor(t *testing.T) {
 	}
 }
 
-// The hold before .completed (the real round took 80 to 125 seconds) is opt-in
-// and ends when the client goes away.
 // #720: a self-drawn picture differs between requests and repeats for the
 // same request.
 func TestSelfImagePictureFollowsTheRequest(t *testing.T) {
@@ -92,6 +90,8 @@ func TestSelfImagePictureFollowsTheRequest(t *testing.T) {
 	}
 }
 
+// The hold before .completed (the real round took 80 to 125 seconds) is opt-in
+// and ends when the client goes away.
 func TestSelfImageHoldIsOptIn(t *testing.T) {
 	f := newFixture(t, fakeupstream.Config{})
 	started := time.Now()
