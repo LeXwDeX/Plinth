@@ -38,20 +38,33 @@ const (
 	// docsChecked is the date the constructed fault answers were checked
 	// against the official documentation.
 	docsChecked = "2026-11-08"
+	// docsRootV2 and v2Checked are the v2 documentation root and the date the
+	// one-call request and the unified task route were read (#835).
+	docsRootV2 = "https://docs.meshy.ai/api/v2/"
+	v2Checked  = "2026-12-04"
 )
 
-// textTo3D is the route of this version. A request's mode decides the task
-// type: preview or refine. Only refine is textured (the preview is a mesh-only
-// task), so the OBJ MTL and texture_urls follow the mode.
+// textTo3D is the route of this version. Without mode it makes the textured
+// model in one call (type text-to-3d, the template of the textured refine);
+// with mode the legacy two-step flow stays: preview, a mesh-only task, then
+// refine. The OBJ MTL and texture_urls follow whether the task is textured.
 var textTo3D = core.Kind{
 	Path: "/text-to-3d", Type: "text-to-3d-preview", Real: true,
 	TypeOf: func(request map[string]any) string {
-		if mode, _ := request["mode"].(string); mode == "refine" {
+		switch mode, _ := request["mode"].(string); mode {
+		case "refine":
 			return "text-to-3d-refine"
+		case "preview":
+			return "text-to-3d-preview"
 		}
-		return "text-to-3d-preview"
+		return "text-to-3d"
 	},
-	Need:    [][]string{{"mode"}},
+	TemplateOf: func(request map[string]any) string {
+		if mode, _ := request["mode"].(string); mode == "preview" || (mode == "" && request["should_texture"] == false) {
+			return "text-to-3d-preview"
+		}
+		return "text-to-3d-refine"
+	},
 	Sources: []string{"preview_task_id"},
 	// A refine takes a succeeded preview of this account, and every other
 	// answer is a 400 ("invalid, not yours, or not ready").
@@ -59,25 +72,35 @@ var textTo3D = core.Kind{
 	SourceNotFoundStatus: http.StatusBadRequest,
 	Textured: func(request map[string]any) bool {
 		mode, _ := request["mode"].(string)
-		return mode == "refine"
+		return mode == "refine" || (mode == "" && request["should_texture"] != false)
 	},
-	// The remesh options of the preview and the stage-specific fields, as the
-	// Text to 3D page documents them (core/generation.go).
-	Validate: core.TextTo3DRequestError,
+	// The one-call fields and codes (core/generation.go), then the remesh
+	// options of the preview and the stage-specific fields of the two-step
+	// flow, as the Text to 3D page documents them.
+	ValidateCoded: core.TextTo3DV2CodedError,
+	Validate:      core.TextTo3DV2Error,
 	// A preview repeats a 2k or 4k geometry_resolution (2026-11-20, 2026-11-22);
 	// a refine sends none, so its object keeps the template's (none).
 	EchoResolution: true,
+	// The task object of the unified route (GET and DELETE /tasks/{id}).
+	OutputKeys: []string{"model_urls", "thumbnail_url", "alpha_thumbnail_url", "texture_urls", "seed"},
 }
 
 var endpoints = []fakeupstream.Endpoint{
 	{Method: "POST", Path: "/text-to-3d", Evidence: fakeupstream.EvidenceReal, Sample: "POST /openapi/v2/text-to-3d",
 		DocURL: docsRoot + "text-to-3d", CheckedAt: captured,
-		Note: "the create is checked as the page read on 2026-11-24 documents it (#542): a preview needs a prompt of at most 800 characters, a refine a preview_task_id that names a succeeded preview of the account (anything else is a 400, not a 404), geometry_resolution 2k needs meshy-7.1, latest or meshy-7 and 4k needs meshy-7.1 or latest, and the model, mode and format enums are enforced; a refine carries no ai_model (the Adapter sends none) yet any model name passes, since the real refine of 2026-11-20 sent meshy-7.1 and was accepted; consumed_credits follows the Pricing page (a preview 20 or 5, plus 5 for 2k or 4k geometry; a refine 10, or 15 at 8k) and the real prices of 2026-11-20, 2026-11-22 and 2026-11-24 (t2.5 preview 5, its 2k refine 10) are asserted; the refine texture conflicts of the page read on 2026-11-25 (#579) answer 400 when the refine names an ai_model: texture_resolution 4k or 8k (or hd_texture true) outside meshy-6, meshy-7, latest and meshy-7.1 (accepted as observed, not tightened), enable_pbr true, a texture_prompt or remove_lighting true with meshy-n1, and remove_lighting with meshy-6-lite; the refusal texts are constructed. preview and refine are one route; the task type follows mode; the forbidden scenario answers the documented 403 {message} envelope (constructed from docs, checked " + docsChecked + "). The 2026-11-20 window shows the create answering the whole queued task object (status PENDING, the task's own id and result, expires_at/started_at/finished_at null, preceding_tasks) with the accepted request echoed under input, which the fake reproduces; the 2026-10-29 sample answered only {result}"},
+		Note: "the create is checked as the page read on 2026-11-24 documents it (#542): a preview needs a prompt of at most 800 characters, a refine a preview_task_id that names a succeeded preview of the account (anything else is a 400, not a 404), geometry_resolution 2k needs meshy-7.1, latest or meshy-7 and 4k needs meshy-7.1 or latest, and the model, mode and format enums are enforced; a refine carries no ai_model (the Adapter sends none) yet any model name passes, since the real refine of 2026-11-20 sent meshy-7.1 and was accepted; consumed_credits follows the Pricing page (a preview 20 or 5, plus 5 for 2k or 4k geometry; a refine 10, or 15 at 8k) and the real prices of 2026-11-20, 2026-11-22 and 2026-11-24 (t2.5 preview 5, its 2k refine 10) are asserted; the refine texture conflicts of the page read on 2026-11-25 (#579) answer 400 when the refine names an ai_model: texture_resolution 4k or 8k (or hd_texture true) outside meshy-6, meshy-7, latest and meshy-7.1 (accepted as observed, not tightened), enable_pbr true, a texture_prompt or remove_lighting true with meshy-n1, and remove_lighting with meshy-6-lite; the refusal texts are constructed. preview and refine are one route; the task type follows mode; the forbidden scenario answers the documented 403 {message} envelope (constructed from docs, checked " + docsChecked + "). The 2026-11-20 window shows the create answering the whole queued task object (status PENDING, the task's own id and result, expires_at/started_at/finished_at null, preceding_tasks) with the accepted request echoed under input, which the fake reproduces; the 2026-10-29 sample answered only {result}. Since the v2 OpenAPI read on 2026-12-04 (#835, constructed: no real one-call request was run) a request without mode is a one-call task (type text-to-3d) that makes the textured model, so the create answers the unified task object plus result with Location and Retry-After headers; texture_model is required unless should_texture is false, a field the page does not define answers 400 parameter_unknown, texture_prompt with texture_image_url answers 400 parameters_conflict, ai_model meshy-7 answers 400, the texture-model conflicts of the page (meshy-6-lite with 4k or 8k, meshy-n1 with texture_prompt, PBR, 4k or 8k, or with meshy-6 and no texture_image_url) answer 400, and the refusals carry the v2 error body {type, code, message, doc_url}; a request with mode keeps the two-step rules above and the legacy {message} envelope"},
 	{Method: "GET", Path: "/text-to-3d/{id}", Evidence: fakeupstream.EvidenceReal, Sample: "GET /openapi/v2/text-to-3d/{id}",
 		DocURL: docsRoot + "text-to-3d", CheckedAt: captured,
 		Note: "IN_PROGRESS and SUCCEEDED polls are real for both types; since the 2026-11-20 capture the object adds input (the request as sent), expires_at null and an output object with model_urls/seed/texture_urls/thumbnail_url, and the 1.9 real round of 2026-11-24 (#568, a meshy-t2.5 Smart Topology preview of 15000 faces, 5 credits, and its 2k PBR refine, 10 credits) is the newest. The resolution keys follow the request, not the template: a preview repeats a 2k or 4k geometry_resolution with ultra_mode true (2026-11-20, 2026-11-22) and a t2.5 preview, which names none, carries neither; a refine repeats texture_resolution with hd_texture true only for a 4k or 8k texture (8k on 2026-11-22; the 2k refines of 2026-11-20 and 2026-11-24 carried neither). PENDING is constructed from the field docs and the observed poll (started_at/finished_at 0, preceding_tasks while queued; the create object has them null instead); FAILED is constructed from the in-progress structure (a failed one carries the task_error object and expires_at null); CANCELED is constructed (task-canceled scenario); texture_urls follow the request's enable_pbr in a refine, and a preview keeps the captured normal map when enable_pbr was asked for"},
 	{Method: "DELETE", Path: "/text-to-3d/{id}", Evidence: fakeupstream.EvidenceReal, Sample: "DELETE /openapi/v2/text-to-3d/{id}",
 		DocURL: docsRoot + "text-to-3d", CheckedAt: captured},
+	{Method: "GET", Path: "/tasks/{id}", Evidence: fakeupstream.EvidenceConstructed,
+		DocURL: docsRootV2 + "text-to-3d", CheckedAt: v2Checked,
+		Note: "the unified task route of the v2 OpenAPI (read 2026-12-04, #835), no real sample: every v2 task is read here, whatever endpoint created it. The object always carries the thirteen keys id, type, status, progress, created_at, started_at, finished_at, expires_at, preceding_tasks, consumed_credits, task_error, input and output (a value that does not exist yet is null); input is the request as sent, output is null until the task succeeds and then holds the kind's results (model_urls, thumbnail_url, alpha_thumbnail_url, texture_urls with all six maps per item, seed); expires_at is always null for the three Text to 3D types; a failed task carries all four task_error keys; the errors are {type, code, message, doc_url} (401 api_key_missing or api_key_invalid, 404 task_not_found with the id in quotes). A task the fake has no v2 body for (one made on the v1 routes) answers 404"},
+	{Method: "DELETE", Path: "/tasks/{id}", Evidence: fakeupstream.EvidenceConstructed,
+		DocURL: docsRootV2 + "text-to-3d", CheckedAt: v2Checked,
+		Note: "deletes a finished or queued task with an empty 200 (read 2026-12-04, #835); an IN_PROGRESS task answers 409 task_in_progress; afterwards the task answers 404 task_not_found on every read route"},
 	{Method: "GET", Path: "/assets/{task_id}/{name}", Evidence: fakeupstream.EvidenceConstructed,
 		DocURL: docsRoot + "text-to-3d", CheckedAt: captured,
 		Note: "the official CDN host is not part of the API; this route serves the fixed files the task's model_urls and thumbnail_url name. The content types of the six Catalog formats follow the v1 alignment's CDN observations and the Meshy adapter's notes (the v2 run requested glb only)"},
@@ -99,7 +122,7 @@ func newHandler(env *fakeupstream.Env) (http.Handler, error) {
 	return core.New(core.Config{
 		Env: env, Samples: samples, SamplePrefix: samplePrefix, Prefix: Prefix,
 		Kinds: []core.Kind{textTo3D}, Store: core.SharedStore(env), ContentTypes: ContentTypes,
-		Shape: core.ShapeV2TextTo3D,
+		Shape: core.ShapeV2TextTo3D, TasksRoute: true,
 	})
 }
 

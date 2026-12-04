@@ -233,3 +233,157 @@ func integerOf(value any) (int64, bool) {
 	parsed, err := number.Int64()
 	return parsed, err == nil
 }
+
+// The v2 one-call Text to 3D create (https://docs.meshy.ai/api/v2 OpenAPI,
+// TextTo3DRequest, read 2026-12-04). Without mode one request makes the textured
+// model; with mode the legacy two-step rules above apply and the one-call
+// fields are ignored. Every refusal answers the v2 error body with its code;
+// the codes are the documented ones, the texts are constructed (none of these
+// refusals has been requested from the real API).
+
+// textTo3DFields are the parameters the v2 Text to 3D request defines; a
+// one-call request with any other top-level parameter is a 400
+// parameter_unknown (a request with mode ignores it).
+var textTo3DFields = []string{
+	"should_texture", "texture_model", "mode", "prompt", "preview_task_id", "ai_model", "model_type",
+	"geometry_resolution", "should_remesh", "topology", "decimation_mode", "target_polycount", "pose_mode",
+	"texture_prompt", "texture_image_url", "enable_pbr", "texture_resolution", "remove_lighting",
+	"target_formats", "alpha_thumbnail", "thumbnail_resolution", "moderation", "auto_size", "origin_at",
+}
+
+var (
+	oneCallModels        = []string{"latest", "meshy-7.1", "meshy-6", "meshy-6-lite", "meshy-t2.5", "meshy-t2", "meshy-standard-latest", "meshy-smart-topology-latest"}
+	oneCallTextureModels = []string{"meshy-7", "meshy-n1", "meshy-6-lite"}
+)
+
+// TextTo3DV2CodedError is the one-call validation: it returns the error code and
+// text of a refusal, or "" for a valid request or one that names mode (which
+// TextTo3DV2Error judges).
+func TextTo3DV2CodedError(request map[string]any) (string, string) {
+	if has(request, "mode") {
+		return "", ""
+	}
+	for name := range request {
+		if !slices.Contains(textTo3DFields, name) {
+			return "parameter_unknown", "Unknown parameter \"" + name + "\" for Text to 3D. Remove it."
+		}
+	}
+	if prompt, _ := request["prompt"].(string); strings.TrimSpace(prompt) == "" {
+		return "parameter_missing", "prompt is required for a one-call Text to 3D task"
+	}
+	if message := lengthError(request, "prompt", maxPromptRunes); message != "" {
+		return "parameter_out_of_range", message
+	}
+	if message := lengthError(request, "texture_prompt", maxPromptRunes); message != "" {
+		return "parameter_out_of_range", message
+	}
+	if message := boolError(request, "should_texture", "enable_pbr", "auto_size", "alpha_thumbnail", "moderation", "remove_lighting"); message != "" {
+		return "parameter_invalid_type", message
+	}
+	if message := enumError(request, "ai_model", oneCallModels); message != "" {
+		if stringOf(request, "ai_model") == "meshy-7" {
+			return "parameter_invalid_value", "ai_model meshy-7 is not available for a one-call task; send meshy-7.1"
+		}
+		return "parameter_invalid_value", message
+	}
+	for _, check := range []string{
+		enumError(request, "model_type", []string{"standard", "smart-topology"}),
+		enumError(request, "origin_at", []string{"bottom", "center"}),
+		enumError(request, "texture_resolution", resolutions),
+		targetFormatsError(request),
+		thumbnailResolutionError(request),
+	} {
+		if check != "" {
+			return "parameter_invalid_value", check
+		}
+	}
+	textured := request["should_texture"] != false
+	if textured {
+		if !has(request, "texture_model") {
+			return "parameter_missing", "texture_model is required for a textured one-call task; send should_texture false for the mesh only"
+		}
+		if message := enumError(request, "texture_model", oneCallTextureModels); message != "" {
+			return "parameter_invalid_value", message
+		}
+		if has(request, "texture_prompt") && has(request, "texture_image_url") {
+			return "parameters_conflict", "send texture_prompt or texture_image_url, not both"
+		}
+		if message := oneCallTextureError(request); message != "" {
+			return "parameters_conflict", message
+		}
+	}
+	// The generation rules shared with the preview: the model and resolution
+	// pairs and the remesh options. The two aliases of the official models are
+	// judged as the models they stand for.
+	judged := make(map[string]any, len(request))
+	for key, value := range request {
+		judged[key] = value
+	}
+	switch stringOf(request, "ai_model") {
+	case "meshy-standard-latest":
+		judged["ai_model"] = "latest"
+	case "meshy-smart-topology-latest":
+		judged["ai_model"] = defaultSmartTopologyModel
+	}
+	if message := geometryResolutionError(judged); message != "" {
+		return "parameters_conflict", message
+	}
+	if message := GenerationRequestError(judged); message != "" {
+		if strings.HasPrefix(message, "target_polycount must be between") {
+			return "parameter_out_of_range", message
+		}
+		return "parameter_invalid_value", message
+	}
+	return "", ""
+}
+
+func thumbnailResolutionError(request map[string]any) string {
+	value, present := request["thumbnail_resolution"]
+	if !present {
+		return ""
+	}
+	if size, ok := integerOf(value); !ok || (size != 512 && size != 1024) {
+		return "thumbnail_resolution must be 512 or 1024"
+	}
+	return ""
+}
+
+// oneCallTextureError holds the texture-model conflicts of the page's
+// texture_model and texture_resolution text: meshy-6-lite makes a 2K texture
+// only; meshy-n1 makes a 2K base color texture from reference images, so
+// texture_prompt, enable_pbr true and 4k or 8k return 400, and with meshy-6 or
+// meshy-6-lite as ai_model it needs texture_image_url.
+func oneCallTextureError(request map[string]any) string {
+	texture := stringOf(request, "texture_model")
+	resolution := stringOf(request, "texture_resolution")
+	high := resolution == "4k" || resolution == "8k"
+	switch texture {
+	case "meshy-6-lite":
+		if high {
+			return "texture_resolution " + resolution + " is not available with texture_model meshy-6-lite"
+		}
+		if request["remove_lighting"] != nil {
+			return "remove_lighting is not available with texture_model meshy-6-lite"
+		}
+	case "meshy-n1":
+		if has(request, "texture_prompt") {
+			return "texture_prompt is not available with texture_model meshy-n1"
+		}
+		if request["enable_pbr"] == true || high {
+			return "enable_pbr and a 4k or 8k texture are not available with texture_model meshy-n1"
+		}
+		if model := stringOf(request, "ai_model"); (model == "meshy-6" || model == "meshy-6-lite") && !has(request, "texture_image_url") {
+			return "texture_model meshy-n1 with ai_model " + model + " needs texture_image_url"
+		}
+	}
+	return ""
+}
+
+// TextTo3DV2Error is the legacy two-step validation of a request that names
+// mode; a one-call request is judged by TextTo3DV2CodedError.
+func TextTo3DV2Error(request map[string]any) string {
+	if !has(request, "mode") {
+		return ""
+	}
+	return TextTo3DRequestError(request)
+}

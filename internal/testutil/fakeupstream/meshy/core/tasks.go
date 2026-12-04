@@ -1,0 +1,180 @@
+package core
+
+import (
+	"encoding/json"
+	"fmt"
+	"net/http"
+	"strings"
+
+	"github.com/LeXwDeX/Plinth/internal/testutil/fakeupstream"
+)
+
+// The v2 unified task route (docs.meshy.ai/api/v2 OpenAPI, read 2026-12-04):
+// every v2 task is read and deleted on /v2/tasks/{id}, whatever endpoint
+// created it, and answers one task object. Nothing here has been observed from
+// the real service (constructed): the v2 text-to-3d create and the legacy read
+// route were captured, the unified route was not. What the fake reproduces from
+// the page:
+//
+//   - the thirteen keys every task object carries, all always present: a value
+//     that does not exist yet is null, never 0 or ""; progress, created_at and
+//     the rest follow the fixed sample values like the other routes;
+//   - input is the request as sent (defaults are not filled in) and output is
+//     null until the task succeeds; its keys are the kind's OutputKeys, and
+//     texture_urls items carry all six maps, null for one the task did not make;
+//   - expires_at is always null for the three Text to 3D types;
+//   - preceding_tasks is the queue position while PENDING, else 0;
+//   - task_error has all four keys (code and doc_url null when the error has no
+//     public code);
+//   - errors answer {type, code, message, doc_url}: 401 api_key_missing or
+//     api_key_invalid, 404 task_not_found with the id in quotes, 409
+//     task_in_progress on deleting a running task.
+//
+// A task whose kind declares no OutputKeys (a v1-only task of this fake) answers
+// 404 here: the fake has no v2 body for it.
+
+// failCoded writes the v2 error body.
+func (e *engine) failCoded(w http.ResponseWriter, status int, typ, code, message string) {
+	writeJSON(w, status, map[string]any{"type": typ, "code": code, "message": message, "doc_url": nil})
+}
+
+// authV2 answers the v2 401 unless the request carries a bearer key.
+func (e *engine) authV2(w http.ResponseWriter, r *http.Request) bool {
+	if fakeupstream.BearerKey(r) != "" {
+		return true
+	}
+	if strings.TrimSpace(r.Header.Get("Authorization")) == "" {
+		e.failCoded(w, http.StatusUnauthorized, "authentication_error", "api_key_missing", "Missing API key")
+	} else {
+		e.failCoded(w, http.StatusUnauthorized, "authentication_error", "api_key_invalid", "Invalid API key")
+	}
+	return false
+}
+
+// renderV2 writes the v2-shaped error of an injected scenario.
+func (e *engine) renderV2(w http.ResponseWriter, _ *http.Request, scenario fakeupstream.Scenario) {
+	switch scenario {
+	case fakeupstream.ScenarioInsufficientBalance:
+		e.failCoded(w, http.StatusPaymentRequired, "insufficient_credits", "insufficient_credits", "Insufficient funds")
+	case fakeupstream.ScenarioKeyQuota:
+		e.failCoded(w, http.StatusPaymentRequired, "insufficient_credits", "credit_limit_reached", "API key credit limit reached")
+	case fakeupstream.ScenarioRateLimit:
+		w.Header().Set("Retry-After", e.cfg.Env.RetryAfterSeconds())
+		e.failCoded(w, http.StatusTooManyRequests, "rate_limited", "rate_limit_exceeded", "Rate limit exceeded.")
+	case fakeupstream.ScenarioForbidden:
+		e.failCoded(w, http.StatusForbidden, "permission_denied", "access_denied", "You aren't allowed to make this request")
+	default:
+		e.failCoded(w, http.StatusInternalServerError, "server_error", "internal_error", "Internal server error")
+	}
+}
+
+// taskOf looks a task up for the unified route; one this engine cannot render
+// is a 404 like a task of another account.
+func (e *engine) taskOf(w http.ResponseWriter, r *http.Request) *task {
+	id := r.PathValue("id")
+	var t *task
+	if validID(id) {
+		t = e.cfg.Store.lookup(id)
+	}
+	if t == nil || len(t.kind.OutputKeys) == 0 {
+		e.failCoded(w, http.StatusNotFound, "not_found", "task_not_found", fmt.Sprintf("Task %q not found", id))
+		return nil
+	}
+	return t
+}
+
+func (e *engine) getTask(w http.ResponseWriter, r *http.Request) {
+	if !e.authV2(w, r) || e.cfg.Env.Intercept(w, r, fakeupstream.PhaseRead, e.renderV2) {
+		return
+	}
+	t := e.taskOf(w, r)
+	if t == nil {
+		return
+	}
+	store := e.cfg.Store
+	store.mu.Lock()
+	t.polls++
+	n := t.polls
+	store.mu.Unlock()
+	status := e.statusAt(t, n)
+	e.announce(r, t, status)
+	if status == StatusPending || status == StatusInProgress {
+		w.Header().Set("Retry-After", e.cfg.Env.PollRetryAfterSeconds())
+	}
+	writeJSON(w, http.StatusOK, e.unifiedBody(r, t, status))
+}
+
+func (e *engine) deleteTask(w http.ResponseWriter, r *http.Request) {
+	if !e.authV2(w, r) || e.cfg.Env.Intercept(w, r, fakeupstream.PhaseRead, e.renderV2) {
+		return
+	}
+	t := e.taskOf(w, r)
+	if t == nil {
+		return
+	}
+	if e.statusOf(t) == StatusInProgress {
+		e.failCoded(w, http.StatusConflict, "conflict", "task_in_progress", "Task is IN_PROGRESS and cannot be deleted.")
+		return
+	}
+	e.removeTask(w, t)
+}
+
+// unifiedBody is the v2 task object of a task in a status, built from the
+// kind's poll body: the thirteen envelope keys plus input and output.
+func (e *engine) unifiedBody(r *http.Request, t *task, status string) map[string]any {
+	flat := e.pollBody(r, t, status)
+	final := status == StatusSucceeded || status == StatusFailed || status == StatusCanceled
+	body := map[string]any{
+		"id": t.id, "type": t.typ, "status": status, "progress": flat["progress"],
+		"created_at": sampleTimestamp, "started_at": nil, "finished_at": nil, "expires_at": nil,
+		"preceding_tasks": json.Number("0"), "consumed_credits": flat["consumed_credits"],
+		"task_error": nil, "input": fakeupstream.Clone(t.request), "output": nil,
+	}
+	if status != StatusPending {
+		body["started_at"] = sampleTimestamp
+	}
+	if status == StatusPending {
+		body["preceding_tasks"] = json.Number("3")
+	}
+	if final {
+		body["finished_at"] = sampleTimestamp
+	}
+	// The links of the other types stop working three days after the task
+	// finished; the three Text to 3D types have no expires_at.
+	if status == StatusSucceeded && !strings.HasPrefix(t.typ, "text-to-3d") {
+		body["expires_at"] = sampleTimestamp
+	}
+	if status == StatusFailed && t.failure != nil {
+		taskError := map[string]any{"type": t.failure.Type, "code": nil, "message": t.failure.Message, "doc_url": nil}
+		if t.failure.Code != "" {
+			taskError["code"] = t.failure.Code
+			taskError["doc_url"] = "https://docs.meshy.ai/en/api/v2/errors#" + strings.ReplaceAll(t.failure.Code, "_", "-")
+		}
+		body["task_error"] = taskError
+	}
+	if status == StatusSucceeded {
+		output := map[string]any{}
+		for _, key := range t.kind.OutputKeys {
+			value, has := flat[key]
+			if !has {
+				value = nil
+			}
+			output[key] = value
+		}
+		if entries, ok := output["texture_urls"].([]any); ok {
+			for _, value := range entries {
+				if entry, ok := value.(map[string]any); ok {
+					for _, key := range []string{"base_color", "metallic", "roughness", "normal", "metallic_roughness", "emission"} {
+						if _, has := entry[key]; !has {
+							entry[key] = nil
+						}
+					}
+				}
+			}
+		} else if _, listed := output["texture_urls"]; listed {
+			output["texture_urls"] = []any{}
+		}
+		body["output"] = output
+	}
+	return body
+}

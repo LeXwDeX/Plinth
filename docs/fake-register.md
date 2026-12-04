@@ -21,13 +21,13 @@
 | `tripo/v3` | 27 | 29 | 2 | 58 | 2026-11-25 |
 | `openai/v1` | 5 | 17 | 0 | 22 | 2026-11-25 |
 | `meshy/openapi-v1` | 25 | 28 | 0 | 53 | 2026-11-25 |
-| `meshy/openapi-v2` | 7 | 6 | 0 | 13 | 2026-11-24 |
+| `meshy/openapi-v2` | 7 | 9 | 1 | 17 | 2026-11-24 |
 | `hyper3d/api-v2` | 9 | 13 | 0 | 22 | 2026-11-24 |
 | `openai/images-v1` | 4 | 8 | 1 | 13 | 2026-11-25 |
 | `gemini/images-v1` | 2 | 4 | 3 | 9 | 2026-10-29 |
 | `jimeng/api-v3` | 2 | 6 | 0 | 8 | 2026-10-29 |
 | `matting/api-v1` | 3 | 6 | 0 | 9 | 2026-11-23 |
-| 合计 | 84 | 117 | 6 | 207 | 2026-11-25 |
+| 合计 | 84 | 120 | 7 | 211 | 2026-11-25 |
 
 「最近一次真实调用」取该版本 `real` 条目所引样本中最新的 `captured_at_utc`；未入库的真实观测不计入。
 
@@ -1201,7 +1201,7 @@
 #### `meshy-openapi-v2/text-to-3d-request` · request-validation · constructed
 
 - 端点：`POST /text-to-3d`
-- 行为：preview 需要不超过 800 字符的 prompt，refine 需要指向本账号已成功 preview 的 preview_task_id（否则 400），2k/4k 几何与模型的组合，模型、mode、格式枚举（#542）；refine 的任意已知模型名都接受。refine 显式带 ai_model 时按页面答 400（#579）：4k/8k 贴图（或 hd_texture true）须 meshy-6、meshy-7、latest（meshy-7.1 按实测放行）；meshy-n1 不配 enable_pbr true、texture_prompt、remove_lighting true；meshy-6-lite 不配 remove_lighting。不带 ai_model 的 refine 不判断。
+- 行为：带 mode 的两步请求（2027-03-15 停用，#835）：preview 需要不超过 800 字符的 prompt，refine 需要指向本账号已成功 preview 的 preview_task_id（否则 400），2k/4k 几何与模型的组合，模型、mode、格式枚举（#542）；refine 的任意已知模型名都接受。refine 显式带 ai_model 时按页面答 400（#579）：4k/8k 贴图（或 hd_texture true）须 meshy-6、meshy-7、latest（meshy-7.1 按实测放行）；meshy-n1 不配 enable_pbr true、texture_prompt、remove_lighting true；meshy-6-lite 不配 remove_lighting。不带 ai_model 的 refine 不判断。
 - 依据：https://docs.meshy.ai/en/api/text-to-3d（Text to 3D）
 - 核对日期：2026-11-25
 - 没有真实样本的原因：拒绝文案为构造，参数层面的拒绝没有真实请求过
@@ -1254,7 +1254,7 @@
 #### `meshy-openapi-v2/native-quote-626` · pricing · constructed
 
 - 端点：`POST /text-to-3d`、`GET /text-to-3d/{id}`
-- 行为：Catalog 自 #626 起为 meshy/meshy-7.1/text-to-3d 声明 native_pricing（meshy.credit）：一个公开任务含 preview 与 refine，基础 30（preview 20 + refine 10），refine 8K +5、Ultra 几何（geometry_resolution 不为 standard）+5，同意上限 10，附加项要隐藏参数 authorize_extra_credits 同意；fake 两阶段的 consumed_credits 与这份报价同表。
+- 行为：Catalog 自 #626 起为 meshy/meshy-7.1/text-to-3d 声明 native_pricing（meshy.credit）：基础 30（网格 20 + 2K 贴图 10），贴图 8K +5、Ultra 几何（geometry_resolution 不为 standard）+5，同意上限 10，附加项要隐藏参数 authorize_extra_credits 同意；#835 改为 v2 一次调用后，fake 一个 text-to-3d 任务的 consumed_credits 为网格价加贴图价，与这份报价同表（两步请求仍按 preview、refine 分别计价）。
 - 依据：https://docs.meshy.ai/en/api/pricing（Pricing：Text to 3D preview 20、refine 2K/4K 10、8K 15，Ultra 几何 +5（只 latest）；Image to 3D latest 无纹理 20、2K/4K 30、8K 35，t2.5 无纹理 5、2K/4K 15、8K 20，2026-11-30 复核（#626））
 - 核对日期：2026-11-30
 - 没有真实样本的原因：真实扣费只覆盖 4K 几何 preview 25 与 refine 2K 10、8K 15（pricing-observed）；standard 几何与 2K Ultra 几何没有真实扣费样本
@@ -1266,6 +1266,39 @@
 - 依据：https://docs.meshy.ai/en/api/text-to-3d（Delete：409）
 - 核对日期：2026-11-25
 - 没有真实样本的原因：官方 API 上没有触发过这种情况，没有已提交的样本
+
+#### `meshy-openapi-v2/one-call-text-to-3d-request` · request-validation · constructed
+
+- 端点：`POST /text-to-3d`
+- 行为：不带 mode 的请求是一次调用（type text-to-3d，#835）：prompt 必填且不超过 800 字符；should_texture 默认 true，贴图任务必须带 texture_model（meshy-7、meshy-n1、meshy-6-lite，否则 400 parameter_missing）；ai_model 取官方 v2 列表，meshy-7 答 400；页面没有定义的顶层参数（ultra_mode、symmetry_mode 等 v1 参数）答 400 parameter_unknown；texture_prompt 与 texture_image_url 同时给答 400 parameters_conflict；meshy-6-lite 不配 4k、8k，meshy-n1 不配 texture_prompt、enable_pbr true、4k、8k，meshy-n1 配 meshy-6 或 meshy-6-lite 时须带 texture_image_url；2k、4k 几何与模型的组合、remesh 选项、目标面数范围、thumbnail_resolution、格式枚举沿用两步请求的规则。should_texture false 为只出网格。带 mode 的请求忽略这些一次调用字段，仍按两步规则判断。
+- 依据：https://docs.meshy.ai/api/v2/text-to-3d（Text to 3D：请求体 TextTo3DRequest（OpenAPI v2，2026-12-04 读取））
+- 核对日期：2026-12-04
+- 没有真实样本的原因：没有真实的一次调用请求，拒绝文案为构造；8K 纹理配未重拓扑的四边面答 400 的规则没有建模（页面没说明何种网格算“四边面”）
+
+#### `meshy-openapi-v2/one-call-create-response` · response-shape · constructed
+
+- 端点：`POST /text-to-3d`
+- 行为：v2 创建应答 202 为统一任务对象（status PENDING，input 为请求原样，output null，preceding_tasks、consumed_credits 已带），另保留 result（任务 ID，写给 v2 之前的客户端）；Location 为 /openapi/v2/text-to-3d/{id}，Retry-After 为轮询等待秒数。创建应答里已有的 name 沿用 2026-11-24 的真实应答（null）。
+- 依据：https://docs.meshy.ai/api/v2/text-to-3d（POST /v2/text-to-3d：202（OpenAPI v2，2026-12-04 读取））
+- 核对日期：2026-12-04
+- 没有真实样本的原因：2026-11-20 与 11-24 的真实创建应答已是这个形状（带 mode 的请求），但不带 mode 的一次调用没有真实请求过
+
+#### `meshy-openapi-v2/tasks-route` · response-shape · constructed
+
+- 端点：`GET /tasks/{id}`、`DELETE /tasks/{id}`
+- 行为：统一任务路由（#835）：任务对象恒带 id、type、status、progress、created_at、started_at、finished_at、expires_at、preceding_tasks、consumed_credits、task_error、input、output 十三个键，不存在的值为 null；output 在成功前为 null，成功后是 model_urls、thumbnail_url、alpha_thumbnail_url、texture_urls（每项六张图，没有的为 null）、seed；Text to 3D 三种类型的 expires_at 恒为 null；失败任务的 task_error 四个键齐全（没有公开错误码时 code、doc_url 为 null）；排队时 preceding_tasks 为队列位置，其后为 0；删除答空 200，运行中答 409 task_in_progress，删除后各读取路由答 404 task_not_found。一次调用任务与两步任务（preview、refine）都能在此读取，v1 路由创建的任务答 404。webhook 对 v2 任务投递同一个任务对象（Meshy-Webhook-Version v2）。
+- 依据：https://docs.meshy.ai/api/v2/text-to-3d（GET、DELETE /v2/tasks/{id} 与 Task、TaskBase、TextTo3DOutput（OpenAPI v2，2026-12-04 读取））
+- 核对日期：2026-12-04
+- 没有真实样本的原因：v2 统一任务路由没有被真实调用过；真实轮询只观测过旧的 /v2/text-to-3d/{id}（含 output 的混合对象）
+
+#### `meshy-openapi-v2/v2-error-body` · error-code-and-text · gap
+
+- 端点：`POST /text-to-3d`、`GET /tasks/{id}`、`DELETE /tasks/{id}`
+- 行为：v2 错误体为 {type, code, message, doc_url}。fake 在统一任务路由与一次调用的 400 上按此回答；带 mode 的请求与创建路由的 401、402、429 仍用旧的 {message}。页面说 Text to 3D 在读取 API Key 之前拒绝的请求只返回 {message}，读取 Key 之后的拒绝是否带 type、code 没有真实样本。
+- 依据：https://docs.meshy.ai/api/v2/text-to-3d（Error（OpenAPI v2，2026-12-04 读取））
+- 核对日期：2026-12-04
+- 计划：创建路由在 Key 之后的拒绝与 401、402、429 的真实信封需要真实样本才能判断；3D 只在 Issue 声明允许走真实、一个 API 只走一次的前提下补，先在 #835 的真实调用小节登记缺口并取得声明，再回灌 fake 与登记表。
+- Issue：#835
 
 ### `hyper3d/api-v2`
 

@@ -94,7 +94,7 @@ func TestAcceptanceAssemblyDefaultsAndSingleProcessingService(t *testing.T) {
 	}
 }
 
-func TestAcceptanceMeshyRetainsDependencyResolver(t *testing.T) {
+func TestAcceptanceMeshyRetainsOptionalPorts(t *testing.T) {
 	adapter, err := meshy.New(meshy.Config{BaseURL: "https://example.invalid", APIKey: "test"})
 	if err != nil {
 		t.Fatal(err)
@@ -107,16 +107,6 @@ func TestAcceptanceMeshyRetainsDependencyResolver(t *testing.T) {
 	wrapped, ok := (acceptanceRegistry{registry, &acceptanceController{}}).Provider(offering)
 	if !ok {
 		t.Fatal("adapter missing")
-	}
-	resolver, ok := wrapped.(generation.DependencyJobResolver)
-	if !ok {
-		t.Fatal("dependency resolver lost")
-	}
-	request := generation.DependencyJobRequest{Offering: offering, Job: generation.UpstreamJob{ProviderID: "meshy", RemoteID: "source"}}
-	want, wantErr := adapter.ResolveDependencyJob(request)
-	got, gotErr := resolver.ResolveDependencyJob(request)
-	if !reflect.DeepEqual(want, got) || (wantErr == nil) != (gotErr == nil) {
-		t.Fatalf("resolver changed: %+v %v vs %+v %v", want, wantErr, got, gotErr)
 	}
 	if _, ok := wrapped.(generation.ProviderWebhookDecoder); !ok {
 		t.Fatal("webhook decoder lost")

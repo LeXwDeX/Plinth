@@ -3604,7 +3604,8 @@ func TestDefaultCatalogDeclaresSameProviderOnTaskDependencyParameters(t *testing
 	}
 	taskParameters := map[string]generation.Parameter{}
 	for _, id := range []generation.OfferingID{
-		"meshy/meshy-7/text-to-3d",
+		// #835: Text to 3D is one call and takes no source task; the
+		// image-to-3d Offerings never did. Meshy's dependent steps do.
 		"meshy/processing/remesh",
 		"meshy/processing/retexture",
 		"meshy/processing/rigging",
@@ -3620,7 +3621,7 @@ func TestDefaultCatalogDeclaresSameProviderOnTaskDependencyParameters(t *testing
 			}
 		}
 	}
-	if len(taskParameters) != 5 {
+	if len(taskParameters) != 4 {
 		t.Fatalf("task parameters = %#v", taskParameters)
 	}
 	for id, parameter := range taskParameters {

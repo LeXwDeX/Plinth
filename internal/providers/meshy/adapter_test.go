@@ -1135,71 +1135,6 @@ func TestOfferingSupportsOfflineAssets(t *testing.T) {
 	}
 }
 
-func TestTextTo3DRefineSubmissionOmitsUltraMode(t *testing.T) {
-	var refineBody map[string]any
-	var previewBody map[string]any
-	upstream := httptest.NewServer(http.HandlerFunc(func(
-		writer http.ResponseWriter,
-		request *http.Request,
-	) {
-		if request.URL.Path != "/openapi/v2/text-to-3d" {
-			t.Errorf("path = %s", request.URL.Path)
-			http.NotFound(writer, request)
-			return
-		}
-		var body map[string]any
-		if err := json.NewDecoder(request.Body).Decode(&body); err != nil {
-			t.Fatal(err)
-		}
-		if body["mode"] == "refine" {
-			refineBody = body
-		} else {
-			previewBody = body
-		}
-		_ = json.NewEncoder(writer).Encode(map[string]string{
-			"result": "remote-" + body["mode"].(string),
-		})
-	}))
-	defer upstream.Close()
-	adapter := newMeshyAdapter(t, meshy.Config{
-		BaseURL:    upstream.URL,
-		APIKey:     "meshy-key",
-		HTTPClient: upstream.Client(),
-	})
-	// omit_when 规则声明在 Offering 参数上（W2 从 adapter 身份分支迁移）：
-	// 直接采用默认目录 meshy 文生 3D Offering 的参数声明。
-	offering := catalogMeshyTextTo3DOffering(t)
-	offering.ProviderOptions = json.RawMessage(
-		`{"endpoint":"text-to-3d","api_version":"v2",` +
-			`"model_parameter":"ai_model","result_assets":[` +
-			`{"path":"model_urls","role":"model","mode":"map"}]}`,
-	)
-	if _, err := adapter.Start(context.Background(), generation.StartRequest{
-		TaskID:        "task-refine",
-		AttemptID:     "attempt-refine",
-		SubmissionKey: "submission-refine",
-		Offering:      offering,
-		Input:         []byte(`{"mode":"refine","ultra_mode":true}`),
-	}); err != nil {
-		t.Fatal(err)
-	}
-	if _, exists := refineBody["ultra_mode"]; exists {
-		t.Errorf("refine body must not carry ultra_mode, got %#v", refineBody)
-	}
-	if _, err := adapter.Start(context.Background(), generation.StartRequest{
-		TaskID:        "task-preview",
-		AttemptID:     "attempt-preview",
-		SubmissionKey: "submission-preview",
-		Offering:      offering,
-		Input:         []byte(`{"mode":"preview","ultra_mode":true}`),
-	}); err != nil {
-		t.Fatal(err)
-	}
-	if previewBody["ultra_mode"] != true {
-		t.Errorf("preview body must keep ultra_mode, got %#v", previewBody)
-	}
-}
-
 func TestTransientCongestionFailureIsRetryableUpstreamUnavailable(t *testing.T) {
 	upstream := httptest.NewServer(http.HandlerFunc(func(
 		writer http.ResponseWriter,
@@ -1493,25 +1428,30 @@ func TestTextureUrlsRemainNonContractualExtraAssets(t *testing.T) {
 		writer http.ResponseWriter,
 		request *http.Request,
 	) {
-		result := map[string]any{
-			"status":   "SUCCEEDED",
-			"progress": 100,
+		// The v2 task object: the results sit under output (#835).
+		output := map[string]any{
 			"model_urls": map[string]string{
 				"glb": upstream.URL + "/model.glb",
 			},
 			"thumbnail_url": upstream.URL + "/thumbnail.png",
 		}
+		result := map[string]any{
+			"type":     "text-to-3d",
+			"status":   "SUCCEEDED",
+			"progress": 100,
+			"output":   output,
+		}
 		switch request.URL.Path {
-		case "/openapi/v2/text-to-3d/remote-textured":
+		case "/openapi/v2/tasks/remote-textured":
 			result["id"] = "remote-textured"
-			result["texture_urls"] = []map[string]string{{
+			output["texture_urls"] = []map[string]string{{
 				"base_color": upstream.URL + "/base_color.png",
 				"metallic":   upstream.URL + "/metallic.png",
 				"normal":     upstream.URL + "/normal.png",
 				"roughness":  upstream.URL + "/roughness.png",
 			}}
 			_ = json.NewEncoder(writer).Encode(result)
-		case "/openapi/v2/text-to-3d/remote-plain":
+		case "/openapi/v2/tasks/remote-plain":
 			result["id"] = "remote-plain"
 			_ = json.NewEncoder(writer).Encode(result)
 		case "/model.glb":

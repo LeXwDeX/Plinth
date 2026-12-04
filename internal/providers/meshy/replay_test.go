@@ -45,20 +45,11 @@ func newReplayUpstream(t *testing.T) *replayUpstream {
 				t.Error(err)
 			}
 			upstream.creates = append(upstream.creates, body)
-			result := "raw-1"
-			if body["mode"] == "refine" {
-				result = "refine-1"
-			}
-			_ = json.NewEncoder(writer).Encode(map[string]string{"result": result})
-		case request.Method == http.MethodGet && request.URL.Path == "/openapi/v2/text-to-3d/raw-1":
+			_ = json.NewEncoder(writer).Encode(map[string]string{"id": "raw-1", "result": "raw-1"})
+		case request.Method == http.MethodGet && request.URL.Path == "/openapi/v2/tasks/raw-1":
 			_ = json.NewEncoder(writer).Encode(map[string]any{
-				"id": "raw-1", "status": "SUCCEEDED", "progress": 100,
-				"model_urls": map[string]string{"glb": "https://" + request.Host + "/asset.glb"},
-			})
-		case request.Method == http.MethodGet && request.URL.Path == "/openapi/v2/text-to-3d/refine-1":
-			_ = json.NewEncoder(writer).Encode(map[string]any{
-				"id": "refine-1", "status": "SUCCEEDED", "progress": 100,
-				"model_urls": map[string]string{"glb": "https://" + request.Host + "/asset.glb"},
+				"id": "raw-1", "type": "text-to-3d", "status": "SUCCEEDED", "progress": 100,
+				"output": map[string]any{"model_urls": map[string]string{"glb": "https://" + request.Host + "/asset.glb"}},
 			})
 		case request.Method == http.MethodGet && request.URL.Path == "/asset.glb":
 			_, glb, err := wirefixture.SyntheticMedia("glb-triangle")
@@ -83,11 +74,12 @@ func replayPolicy(host, assetHost string) wirefixture.Policy {
 		"alpha_thumbnail_url", "texture_urls", "prompt", "mode", "ai_model", "preview_task_id",
 		"target_formats", "target_polycount", "geometry_resolution", "texture_resolution",
 		"enable_pbr", "should_remesh", "topology", "pose_mode", "task_error", "type",
+		"texture_model", "output", "tasks",
 	}
 	allowed := []string{
 		"castle", "preview", "meshy-7.1", "glb", "obj", "fbx", "stl", "usdz", "3mf",
 		"4k", "8k", "triangle", "refine", "v2", "application/json", "openapi", "text-to-3d",
-		"SUCCEEDED", "PENDING", "IN_PROGRESS",
+		"SUCCEEDED", "PENDING", "IN_PROGRESS", "tasks", "meshy-7", "2k",
 	}
 	policy := wirefixture.Policy{
 		MaxBodyBytes: 8 << 20,
@@ -155,7 +147,7 @@ func TestMeshyAdapterOfflineReplay(t *testing.T) {
 		t.Fatal("missing Meshy offering")
 	}
 	offering.AssetHosts = []string{strings.Split(host, ":")[0]}
-	input := normalizedInput(t, offering, `{"prompt":"castle","mode":"preview","target_formats":["glb","obj","fbx","stl","usdz","3mf"]}`)
+	input := normalizedInput(t, offering, `{"prompt":"castle","target_formats":["glb","obj","fbx","stl","usdz","3mf"]}`)
 	start, err := adapter.Start(context.Background(), generation.StartRequest{
 		TaskID: "task", AttemptID: "attempt", SubmissionKey: "submission",
 		Offering: offering, Input: input,
@@ -166,24 +158,14 @@ func TestMeshyAdapterOfflineReplay(t *testing.T) {
 	if start.Job == nil || start.Job.RemoteID != "raw-1" {
 		t.Fatalf("start job = %+v", start.Job)
 	}
-	observe, err := adapter.Observe(context.Background(), generation.ObserveRequest{
+	completed, err := adapter.Observe(context.Background(), generation.ObserveRequest{
 		TaskID: "task", AttemptID: "attempt", Offering: offering, Job: *start.Job, Input: input,
 	})
 	if err != nil {
 		t.Fatal(err)
 	}
-	if observe.Phase != generation.UpstreamRunning || len(observe.Opaque) == 0 {
-		t.Fatalf("preview observe = %+v", observe)
-	}
-	completed, err := adapter.Observe(context.Background(), generation.ObserveRequest{
-		TaskID: "task", AttemptID: "attempt", Offering: offering, Job: *start.Job,
-		Input: input, Opaque: observe.Opaque,
-	})
-	if err != nil {
-		t.Fatal(err)
-	}
 	if completed.Phase != generation.UpstreamCompleted || len(completed.Artifacts) == 0 {
-		t.Fatalf("refine observe = %+v", completed)
+		t.Fatalf("observe = %+v", completed)
 	}
 	claim := completed.Artifacts[0]
 	claim.Locator = "https://" + host + "/asset.glb"
@@ -208,7 +190,7 @@ func TestMeshyAdapterOfflineReplay(t *testing.T) {
 		t.Fatal(err)
 	}
 	exchanges := recorder.Exchanges()
-	if len(exchanges) != 5 {
+	if len(exchanges) != 3 {
 		t.Fatalf("exchanges = %d", len(exchanges))
 	}
 	if len(recorder.MediaEvidence()) != 1 {
@@ -220,9 +202,7 @@ func TestMeshyAdapterOfflineReplay(t *testing.T) {
 		t.Fatal(err)
 	}
 	if !strings.Contains(string(exchanges[0].Response.Body.JSON), `"id-1"`) ||
-		!strings.Contains(string(exchanges[1].Response.Body.JSON), `"https://example.test/fixture-1.glb"`) ||
-		!strings.Contains(string(exchanges[2].Response.Body.JSON), `"id-2"`) ||
-		!strings.Contains(string(exchanges[3].Response.Body.JSON), `"https://example.test/fixture-1.glb"`) {
+		!strings.Contains(string(exchanges[1].Response.Body.JSON), `"https://example.test/fixture-1.glb"`) {
 		t.Fatalf("projected exchanges = %+v", exchanges)
 	}
 	replayPolicy := policy
@@ -262,24 +242,14 @@ func TestMeshyAdapterOfflineReplay(t *testing.T) {
 	if replayedStart.Job == nil || replayedStart.Job.RemoteID != "id-1" {
 		t.Fatalf("replayed start job = %+v", replayedStart.Job)
 	}
-	replayedObserve, err := replayAdapter.Observe(context.Background(), generation.ObserveRequest{
+	replayedCompleted, err := replayAdapter.Observe(context.Background(), generation.ObserveRequest{
 		TaskID: "task", AttemptID: "attempt", Offering: replayOffering, Job: *replayedStart.Job, Input: input,
 	})
 	if err != nil {
 		t.Fatal(err)
 	}
-	if replayedObserve.Phase != generation.UpstreamRunning || len(replayedObserve.Opaque) == 0 {
-		t.Fatalf("replayed preview observe = %+v", replayedObserve)
-	}
-	replayedCompleted, err := replayAdapter.Observe(context.Background(), generation.ObserveRequest{
-		TaskID: "task", AttemptID: "attempt", Offering: replayOffering, Job: *replayedStart.Job,
-		Input: input, Opaque: replayedObserve.Opaque,
-	})
-	if err != nil {
-		t.Fatal(err)
-	}
 	if replayedCompleted.Phase != generation.UpstreamCompleted || len(replayedCompleted.Artifacts) == 0 {
-		t.Fatalf("replayed refine observe = %+v", replayedCompleted)
+		t.Fatalf("replayed observe = %+v", replayedCompleted)
 	}
 	replayedClaim := replayedCompleted.Artifacts[0]
 	replayedClaim.Locator = "https://example.test/fixture-1.glb"
@@ -307,7 +277,7 @@ func TestMeshyAdapterOfflineReplay(t *testing.T) {
 	if err := replay.AssertConsumed(); err != nil {
 		t.Fatal(err)
 	}
-	if len(upstream.creates) != 2 {
+	if len(upstream.creates) != 1 {
 		t.Fatal("offline replay contacted the fake upstream")
 	}
 }

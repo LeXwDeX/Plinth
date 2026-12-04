@@ -55,20 +55,15 @@ func newUpgradeUpstream(t *testing.T) *upgradeUpstream {
 			}
 			upstream.posts[request.URL.Path] = append(upstream.posts[request.URL.Path], body)
 			result := "created-" + request.URL.Path
-			if body["mode"] == "refine" {
-				result = "refine-1"
-			} else if body["mode"] == "preview" {
-				result = "preview-1"
+			if request.URL.Path == "/openapi/v2/text-to-3d" {
+				result = "task-1"
 			}
 			_ = json.NewEncoder(writer).Encode(map[string]string{"result": result})
 			return
 		}
 		switch request.URL.Path {
-		case "/openapi/v2/text-to-3d/preview-1":
-			_ = json.NewEncoder(writer).Encode(map[string]any{"id": "preview-1", "status": "SUCCEEDED", "progress": 100,
-				"model_urls": map[string]string{"glb": upstream.server.URL + "/preview.glb"}})
-		case "/openapi/v2/text-to-3d/refine-1":
-			_ = json.NewEncoder(writer).Encode(map[string]any{"id": "refine-1", "status": "PENDING", "progress": 0})
+		case "/openapi/v2/tasks/task-1":
+			_ = json.NewEncoder(writer).Encode(map[string]any{"id": "task-1", "type": "text-to-3d", "status": "PENDING", "progress": 0})
 		default:
 			http.NotFound(writer, request)
 		}
@@ -157,35 +152,24 @@ func TestMeshy329SmartTopologyTextTo3DWire(t *testing.T) {
 		t.Fatal(err)
 	}
 	adapter := newMeshyAdapter(t, meshy.Config{BaseURL: upstream.server.URL, APIKey: "test", HTTPClient: upstream.server.Client(), AllowHTTPAssets: true})
-	started, err := adapter.Start(context.Background(), generation.StartRequest{TaskID: "task", AttemptID: "attempt", SubmissionKey: "submission", Offering: offering, Input: input})
-	if err != nil {
+	if _, err := adapter.Start(context.Background(), generation.StartRequest{TaskID: "task", AttemptID: "attempt", SubmissionKey: "submission", Offering: offering, Input: input}); err != nil {
 		t.Fatal(err)
 	}
-	preview := upstream.bodies("/openapi/v2/text-to-3d")[0]
-	if preview["mode"] != "preview" || preview["ai_model"] != "meshy-t2.5" || preview["model_type"] != "smart-topology" ||
-		preview["target_polycount"] != float64(15000) || preview["prompt"] != "low poly sword" {
-		t.Fatalf("preview body = %#v", preview)
-	}
-	assertAbsent(t, "Smart Topology preview", preview, "topology", "should_remesh", "geometry_resolution", "texture_resolution",
-		"enable_pbr", "preview_task_id", "texture_prompt")
-	assertNoDeprecatedFields(t, taskCatalog, "text-to-3d", preview)
-
-	if _, err := adapter.Observe(context.Background(), generation.ObserveRequest{
-		TaskID: "task", AttemptID: "attempt", Offering: offering, Job: *started.Job, Input: input,
-	}); err != nil {
-		t.Fatal(err)
-	}
+	// #835: one call, textured by the fixed v2 texture model; Meshy's one-call
+	// request takes ai_model for the Smart Topology mesh and texture_model for
+	// the texture, so there is no model_type and no refine.
 	creates := upstream.bodies("/openapi/v2/text-to-3d")
-	if len(creates) != 2 {
-		t.Fatalf("creates = %d, want preview and refine", len(creates))
+	if len(creates) != 1 {
+		t.Fatalf("creates = %d, want one", len(creates))
 	}
-	refine := creates[1]
-	if refine["mode"] != "refine" || refine["preview_task_id"] != "preview-1" || refine["texture_resolution"] != "2k" || refine["enable_pbr"] != true {
-		t.Fatalf("refine body = %#v", refine)
+	body := creates[0]
+	if body["ai_model"] != "meshy-t2.5" || body["texture_model"] != "meshy-7" || body["target_polycount"] != float64(15000) ||
+		body["prompt"] != "low poly sword" || body["texture_resolution"] != "2k" || body["enable_pbr"] != true {
+		t.Fatalf("one-call body = %#v", body)
 	}
-	// Meshy's refine documents no meshy-t2.5 value: leaving ai_model out keeps the preview's model.
-	assertAbsent(t, "Smart Topology refine", refine, "ai_model", "model_type", "target_polycount", "pose_mode", "geometry_resolution")
-	assertNoDeprecatedFields(t, taskCatalog, "text-to-3d", refine)
+	assertAbsent(t, "Smart Topology one call", body, "mode", "preview_task_id", "model_type", "topology", "should_remesh",
+		"geometry_resolution", "texture_prompt", "texture_image_url")
+	assertNoDeprecatedFields(t, taskCatalog, "text-to-3d", body)
 }
 
 func TestMeshy329SmartTopologyImageTo3DWire(t *testing.T) {
