@@ -438,6 +438,12 @@ func (a *Adapter) observeMultiview(ctx context.Context, r generation.ObserveRequ
 		if err != nil {
 			return generation.Observation{}, err
 		}
+		// The rebuilt claims keep the upstream's retention deadline (#836).
+		if deadline, ok := filesExpireAt(value.FilesExpireAt); ok {
+			for index := range obs.Artifacts {
+				obs.Artifacts[index].ExpiresAt = &deadline
+			}
+		}
 	}
 	return obs, nil
 }
