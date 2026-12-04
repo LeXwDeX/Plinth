@@ -22,12 +22,12 @@
 | `openai/v1` | 5 | 17 | 0 | 22 | 2026-11-25 |
 | `meshy/openapi-v1` | 25 | 28 | 0 | 53 | 2026-11-25 |
 | `meshy/openapi-v2` | 7 | 6 | 0 | 13 | 2026-11-24 |
-| `hyper3d/api-v2` | 9 | 13 | 0 | 22 | 2026-11-24 |
+| `hyper3d/api-v2` | 9 | 17 | 2 | 28 | 2026-11-24 |
 | `openai/images-v1` | 4 | 8 | 1 | 13 | 2026-11-25 |
 | `gemini/images-v1` | 2 | 4 | 3 | 9 | 2026-10-29 |
 | `jimeng/api-v3` | 2 | 6 | 0 | 8 | 2026-10-29 |
 | `matting/api-v1` | 3 | 6 | 0 | 9 | 2026-11-23 |
-| 合计 | 84 | 117 | 6 | 207 | 2026-11-25 |
+| 合计 | 84 | 121 | 8 | 213 | 2026-11-25 |
 
 「最近一次真实调用」取该版本 `real` 条目所引样本中最新的 `captured_at_utc`；未入库的真实观测不计入。
 
@@ -1427,9 +1427,64 @@
 - 核对日期：2026-11-25
 - 没有真实样本的原因：扣费只在观测中出现，没有入库样本
 
+#### `hyper3d-api-v2/rigging-submit` · response-shape · constructed
+
+- 端点：`POST /rigging`
+- 行为：提交回执是 {message: "Submitted.", uuid, jobs{uuids, subscription_key}, consumed: 0.5}，HTTP 201；子作业数沿用 Bang 样本的 4 个，状态与下载走共享的 /status、/download。
+- 依据：https://docs.hyper3d.ai/en/api-specification/rigging（Rigging：Response fields，2026-12-04 通读（#838））
+- 核对日期：2026-12-04
+- 没有真实样本的原因：没有对 /rigging 发过真实请求（Issue #838 声明不允许走真实）；回执字段取自官方页的示例，真实子作业数未知
+
+#### `hyper3d-api-v2/rigging-request` · request-validation · constructed
+
+- 端点：`POST /rigging`
+- 行为：asset_id 与 model 恰好一个；bone_template 区分大小写（auto/human/quadruped/bird/dragon/kaiju/custom），预设不得带 hierarchy 或 skeleton_description，custom 恰好带其一；geometry_file_format 为 glb/fbx/usdz；export_skeleton_type 非 rodin 须 asset_id 加 fbx；animation_preset 与 animation_files 互斥，in_place 不与 animation_files 并用；skinning_method 只收 shell、core。
+- 依据：https://docs.hyper3d.ai/en/api-specification/rigging（Rigging：Request parameters 与 Export skeleton constraints，2026-12-04 通读（#838））
+- 核对日期：2026-12-04
+- 没有真实样本的原因：没有真实请求；拒绝时的错误码官方页没有给出，fake 统一答 HTTP 201 INVALID_REQUEST；skinning_method 官方页只在示例里出现（core、shell），未定义取值，fake 的拒绝是构造；不支持的上传格式、动画目录与动画 id、引擎骨架不兼容时的取消都没有建模
+- 备注：官方页之间矛盾：Rigging 页把 conflicting input modes 列在 HTTP 201 加 error 的业务失败里，Bang 页写 HTTP 400 覆盖 conflicting input modes；fake 的 Rigging 按 Rigging 页答 HTTP 201 INVALID_REQUEST，Bang 保持原样（见 hyper3d-api-v2/bang-input-modes）。官方页另写「只有 uuid 非空且 error 缺失或为空的 HTTP 201 才算成功」，适配器按此检查 error。
+
+#### `hyper3d-api-v2/rigging-errors` · error-code-and-text · constructed
+
+- 端点：`POST /rigging`
+- 行为：asset_id 不存在答 HTTP 201 NO_SUCH_TASK；来源未完成、是 Generate Texture、Bang 或 Rigging 的结果、或上传模型做的绑骨任务 uuid，答 HTTP 201 ASSET_NOT_AVAILABLE。
+- 依据：https://docs.hyper3d.ai/en/api-specification/rigging（Rigging：asset_id constraints 与 Error handling，2026-12-04 通读（#838））
+- 依据：https://docs.hyper3d.ai/en/api-specification/errors（Errors：NO_SUCH_TASK、ASSET_NOT_AVAILABLE）
+- 核对日期：2026-12-04
+- 没有真实样本的原因：没有真实请求；Rigging 页写明 Texture 产物不支持、上传模型任务 uuid 不能作 asset_id，但没有给错误码，ASSET_NOT_AVAILABLE 取自 errors 页对该码的描述（Bang 同一来源状态答该码为已观测，见 hyper3d-api-v2/bang-input-modes），Rigging 与 Bang 结果作来源的拒绝为推定
+- 备注：官方页另写「模型须已确认」，fake 没有确认概念，完成的 Gen-2.5 任务即视为已确认。
+
+#### `hyper3d-api-v2/rigging-pricing` · pricing · constructed
+
+- 端点：`POST /rigging`
+- 行为：每次提交 0.5 credits：提交时预留（回执 consumed 为 0.5，check_balance 的余额扣掉 0.5），全部子作业 Done 后扣除（出现 usage 记录），任务失败后释放（余额恢复、没有 usage 记录）。
+- 依据：https://docs.hyper3d.ai/en/api-specification/rigging（Rigging：Pricing，2026-12-04 通读（#838））
+- 核对日期：2026-12-04
+- 没有真实样本的原因：没有真实扣费观测；usage 的 item 名 api_rigging_rodin 为构造，真实名称未见
+
+#### `hyper3d-api-v2/rigging-download-file-name` · artifact-shape · gap
+
+- 端点：`POST /rigging`
+- 行为：官方 Rigging 页没有写输出文件名（仅动画目录预览有 <animation_id>.mp4 约定）。fake 的下载列表只有一个占位文件 rigged_model.glb，真实列表里有几个文件、叫什么、是否带动画或预览图都未知。适配器按下载列表里的 GLB 选取：唯一的 GLB 直接取；有多个时只取名字含 rig 的那个，仍无法唯一确定则失败并说明原因；没有 GLB 时在轮询上限后失败并说明原因。
+- 依据：https://docs.hyper3d.ai/en/api-specification/rigging（Rigging：Polling and download，页面明确「does not specify output file names」，2026-12-04 通读（#838））
+- 核对日期：2026-12-04
+- 没有真实样本的原因：没有对 /rigging 发过真实请求，也没有已入库的下载列表样本
+- 计划：首次真实交付可能因找不到必需产物而失败，带着这个缺口发布，风险写入发布说明。需要真实样本时另开 Issue，按 AGENTS.md「fake 不全」一条声明单个 API（上传模式、最小 fixture GLB、不带动画、0.5 credits）、取得当次同意后回灌，并把本条改为 real。
+- Issue：#838
+
+#### `hyper3d-api-v2/rigging-artifact-form` · artifact-shape · gap
+
+- 端点：`POST /rigging`
+- 行为：fake 对 /rigging 交付的是固定的带单关节蒙皮的 fixture GLB（足够通过 fidelity skeleton 的检查），不是 Rodin 做出的骨架；真实交付的骨骼结构（骨骼数、命名、与所选 bone_template 的对应）、贴图是否复用、几何是否保持、单位与朝向都未验证，也没有真实的蒙皮 GLB 可对照。
+- 依据：https://docs.hyper3d.ai/en/api-specification/rigging（Rigging：asset_id constraints（源资产不被修改，已确认贴图作为 PBR 复用），2026-12-04 通读（#838））
+- 核对日期：2026-12-04
+- 没有真实样本的原因：没有真实交付字节，fixture 的单关节蒙皮与 Rodin 的真实骨架不同
+- 计划：随下载文件名那一项的真实样本一并核对；之前，Rodin 绑骨产物是否真带骨骼只有平台的 fidelity skeleton 检查把关，fake 不复现真实骨架。
+- Issue：#838
+
 #### `hyper3d-api-v2/rate-limit-faults` · rate-limit-concurrency · constructed
 
-- 端点：`POST /rodin`、`POST /bang`、`POST /rodin_texture_only`
+- 端点：`POST /rodin`、`POST /bang`、`POST /rodin_texture_only`、`POST /rigging`
 - 行为：rate-limit、5xx、超时与丢响应场景；并行上限 API_PARALLELISM_LIMIT_REACHED。
 - 依据：https://docs.hyper3d.ai/en/api-specification/errors（Errors）
 - 核对日期：2026-11-08

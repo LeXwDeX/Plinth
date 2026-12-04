@@ -123,6 +123,7 @@ func parseDownloadFiles(raw json.RawMessage, offering generation.Offering) ([]do
 const (
 	bangEndpoint    = "bang"
 	textureEndpoint = "rodin_texture_only"
+	riggingEndpoint = "rigging"
 )
 
 // checkpoint persists both Rodin identifiers: the top-level UUID is used for
@@ -257,6 +258,9 @@ func ValidateOffering(offering generation.Offering) error {
 	if options.Endpoint == textureEndpoint {
 		return validateTextureOffering(offering, options)
 	}
+	if options.Endpoint == riggingEndpoint {
+		return validateRiggingOffering(offering, options)
+	}
 	if offering.Capability != generation.TextTo3D && offering.Capability != generation.ImageTo3D {
 		return fmt.Errorf("Rodin 仅支持文生 3D 与图生 3D")
 	}
@@ -361,7 +365,7 @@ func (a *Adapter) Start(ctx context.Context, request generation.StartRequest) (g
 	}
 	var options wireOptions
 	_ = json.Unmarshal(request.Offering.ProviderOptions, &options)
-	if options.Endpoint == bangEndpoint || options.Endpoint == textureEndpoint {
+	if options.Endpoint == bangEndpoint || options.Endpoint == textureEndpoint || options.Endpoint == riggingEndpoint {
 		return a.startProcessing(ctx, request, options)
 	}
 	var input map[string]any
@@ -551,6 +555,23 @@ func (a *Adapter) Observe(ctx context.Context, request generation.ObserveRequest
 	if err != nil {
 		return generation.Observation{}, fail(generation.FailureProtocol, false, "上游下载文件声明无效")
 	}
+	unmatchedDetail := "上游未返回声明的模型文件"
+	if options.Endpoint == riggingEndpoint && files != nil {
+		// The official Rigging page names no output file (register gap, #838),
+		// so the declared ".glb" selector is narrowed to one file here.
+		chosen, ambiguous := selectRiggingModel(downloads, files[0])
+		if ambiguous {
+			return generation.Observation{
+				Phase: generation.UpstreamFailed, Job: &request.Job, Opaque: encoded,
+				Failure:   &generation.Failure{Class: generation.FailureProtocol, SafeDetail: "上游绑骨结果里有多个无法区分的 GLB 文件，无法确定绑骨后的模型"},
+				DedupeKey: state.TaskUUID + ":files-ambiguous",
+			}, nil
+		}
+		if chosen != "" {
+			files = []downloadFile{{Name: chosen}}
+		}
+		unmatchedDetail = "上游绑骨结果里没有 GLB 模型文件"
+	}
 	claims := downloadClaims(downloads, request.AttemptID, request.Offering, files)
 	modelFound := false
 	for _, claim := range claims {
@@ -565,7 +586,7 @@ func (a *Adapter) Observe(ctx context.Context, request generation.ObserveRequest
 		if state.UnmatchedLists >= maxUnmatchedLists {
 			return generation.Observation{
 				Phase: generation.UpstreamFailed, Job: &request.Job, Opaque: encoded,
-				Failure:   &generation.Failure{Class: generation.FailureProtocol, SafeDetail: "上游未返回声明的模型文件"},
+				Failure:   &generation.Failure{Class: generation.FailureProtocol, SafeDetail: unmatchedDetail},
 				DedupeKey: state.TaskUUID + ":files-unmatched",
 			}, nil
 		}

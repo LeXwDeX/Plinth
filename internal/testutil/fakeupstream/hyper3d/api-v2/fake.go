@@ -78,6 +78,10 @@ const (
 	// rejection, and the two sources of the Texture page disagree on the reference
 	// count (see textureReferenceNote).
 	contractDocs = "2026-11-24"
+	// riggingDocs is when the Rigging page (docsRoot+"rigging") was read in full
+	// (#838). Every rule of /rigging below is constructed from it: no real
+	// request was made, and the page gives no output file name.
+	riggingDocs = "2026-12-04"
 )
 
 // realRound568TextureNote records what the Rodin chain of the 1.9 real round
@@ -126,6 +130,13 @@ func textureCharge(fields map[string]string) float64 {
 	}
 	return chargeTextureBase
 }
+
+// chargeRigging is the Rigging page's price: "Each submission costs 0.5 credits,
+// including repeated submissions for the same asset", reserved at submission,
+// charged when packaging succeeds and released when the task fails or is
+// cancelled (docsRoot+"rigging", read on riggingDocs; constructed, no receipt
+// was observed).
+const chargeRigging = 0.5
 
 // The Gen-2.5 tier the price table and the extra mesh are about.
 const extremeHighTier = "Gen-2.5-Extreme-High"
@@ -184,7 +195,8 @@ type kind struct {
 	// committed sample.
 	DocPage string
 	// Need says what the form must carry: "prompt-or-images" (generation), "asset"
-	// (bang: a finished task's uuid or an uploaded model) or "model-and-image".
+	// (bang: a finished task's uuid or an uploaded model), "model-and-image" or
+	// "rigging" (asset_id or an uploaded model, with the Rigging page's rules).
 	Need string
 }
 
@@ -192,6 +204,7 @@ var kinds = []kind{
 	{Path: "/rodin", DocPage: "rodin-gen2-5", Need: "prompt-or-images"},
 	{Path: "/bang", DocPage: "bang", Need: "asset"},
 	{Path: textureRoute, DocPage: "generate-texture", Need: "model-and-image"},
+	{Path: riggingRoute, DocPage: "rigging", Need: "rigging"},
 }
 
 // rodinRealRunNote records the one paid game-character run and what the fake does
@@ -249,6 +262,13 @@ func buildEndpoints() []fakeupstream.Endpoint {
 			Note: "the official file host is not part of the API; this route serves the files the download list names (content types as observed): the fixed fixtures, except the PBR pack of a Gen-2.5 generation, which follows its request (see the /rodin note), and the Texture pack, which follows its form (see the /rodin_texture_only note)"},
 	}
 	for _, k := range kinds {
+		if k.Need == "rigging" {
+			out = append(out, fakeupstream.Endpoint{
+				Method: "POST", Path: k.Path, Evidence: fakeupstream.EvidenceConstructed,
+				DocURL: docsRoot + k.DocPage, CheckedAt: riggingDocs, Note: riggingNote,
+			})
+			continue
+		}
 		note := "multipart request, HTTP 201 for a handled request; a rejected request is HTTP 201 with an error body (observed). API_NO_ACTIVE_SUBSCRIPTION was observed on 2026-11-12 (#294): a real submission was refused with it and the product recorded no HTTP status for the refusal (upstream_status 0), which is what the HTTP 201 error body sent here gives; the message text of the real body was not kept, so the message stays the documented description. The other documented submission codes without a wire sample — API_PARALLELISM_LIMIT_REACHED, PERMISSION_DENIED, API_SUBSCRIPTION_PLAN_TOO_LOW, API_OBJECT_NOT_FOUND_ON_IMAGE, IMAGE_CONTENT_VIOLATION, API_UNKNOWN and the unknown-asset NO_SUCH_TASK — are constructed from " + docsRoot + "errors (checked 2026-11-08)"
 		if k.Need == "prompt-or-images" {
 			note += ". The value rules of the Gen-2.5 form (seed, mesh_mode, quality, texture_mode, quality_override with its Quad and tier ceilings, the TAPose and quad_normal switches, and the image_label marks) are constructed from " + docsRoot + k.DocPage + " (checked " + formDocs + "): a value outside them is answered INVALID_REQUEST, the documented code for invalid values. The real service may answer a schema-level violation with its HTTP 400 validator envelope instead; neither the status nor the message text of a rejected value is observed. " + rodinRealRunNote + ". " + rodinLabelNote + ". is_micro is refused with INVALID_REQUEST unless the tier is Gen-2.5-Extreme-High (the schema's own rule, " + contractDocs + ") and a prompt over 1024 characters (the schema's maxLength) is refused the same way (constructed message). " + submissionRefusalNote
@@ -292,6 +312,9 @@ type task struct {
 	form map[string]string
 	// charge is the receipt's consumed, which the usage records repeat.
 	charge float64
+	// uploaded marks a task made from an uploaded model (a Rigging task in model
+	// mode): its uuid cannot be a later asset_id (docsRoot+"rigging").
+	uploaded bool
 }
 
 type handler struct {
@@ -340,6 +363,11 @@ func newFake(env *fakeupstream.Env) (*handler, error) {
 		if err := h.index(samples.Exchanges); err != nil {
 			return nil, err
 		}
+	}
+	// Rigging has no committed sample: its receipt and download list are built
+	// from Bang's sampled shape (riggingSamples).
+	if bang := h.submit["/bang"]; bang != nil {
+		h.submit[riggingRoute], h.download[riggingRoute] = riggingSamples(bang)
 	}
 	for _, k := range kinds {
 		if h.submit[k.Path] == nil {
@@ -536,7 +564,9 @@ func (h *handler) getBalance(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	body := fakeupstream.Clone(h.balance)
-	body["balance"] = fixedBalance
+	h.mu.Lock()
+	body["balance"] = h.walletBalance()
+	h.mu.Unlock()
 	// "usage" is returned only when usage_page is given (the page's schema, read
 	// 2026-11-24): one-based, at most usagePageSize records a page, newest first.
 	// The page's minimum of 1 is enforced as the 400 validator envelope, which is
@@ -561,6 +591,7 @@ const usagePageSize = 20
 // values were not observed).
 var usageItems = map[string]string{
 	"/rodin": "api_generation_rodin", "/bang": "api_bang_rodin", "/rodin_texture_only": "api_texture_rodin",
+	riggingRoute: "api_rigging_rodin",
 }
 
 // usagePage lists the charges of the accepted tasks, newest first. Every record
@@ -569,10 +600,21 @@ var usageItems = map[string]string{
 func (h *handler) usagePage(page int) []any {
 	h.mu.Lock()
 	defer h.mu.Unlock()
-	records := []any{}
-	start := (page - 1) * usagePageSize
-	for index := len(h.order) - 1 - start; index >= 0 && len(records) < usagePageSize; index-- {
+	// Newest first. A Rigging task is charged only once its jobs are Done: a
+	// reserved or a released one leaves no usage record (riggingNote).
+	var charged []*task
+	for index := len(h.order) - 1; index >= 0; index-- {
 		t := h.order[index]
+		if t.kind.Path == riggingRoute {
+			if _, done := h.riggingHeld(t); !done {
+				continue
+			}
+		}
+		charged = append(charged, t)
+	}
+	records := []any{}
+	for index := (page - 1) * usagePageSize; index < len(charged) && len(records) < usagePageSize; index++ {
+		t := charged[index]
 		records = append(records, map[string]any{
 			"time": fixedUsageTime, "item": usageItems[t.kind.Path], "amount": t.charge,
 			"task_uuid": t.uuid, "api_key_id": 1, "api_key_description": "Fake key",
@@ -968,6 +1010,10 @@ func (h *handler) submitHandler(k kind) http.HandlerFunc {
 				h.reject(w, "INVALID_REQUEST", "Please upload a model or give an asset id.")
 				return
 			}
+		case "rigging":
+			if h.rejectRigging(w, form) {
+				return
+			}
 		case "model-and-image":
 			if message := validateProcessingForm(k.Path, form.fields); message != "" {
 				h.reject(w, "INVALID_REQUEST", message)
@@ -1025,6 +1071,9 @@ func (h *handler) submitHandler(k kind) http.HandlerFunc {
 			t.charge = generationCharge(form.fields)
 		case "model-and-image":
 			t.charge = textureCharge(form.fields)
+		case "rigging":
+			t.charge = chargeRigging
+			t.uploaded = form.files["model"] > 0
 		}
 		h.mu.Lock()
 		h.tasks[t.uuid], h.byKey[t.key] = t, t
@@ -1271,8 +1320,12 @@ func (h *handler) getFile(w http.ResponseWriter, r *http.Request) {
 	case ".glb":
 		// The PBR pack of a generation and the textures of a Texture task follow
 		// their request; the Extreme-High tier's extra mesh and the Bang outputs
-		// are the plain fixture.
+		// are the plain fixture; a Rigging task's model is the skinned fixture.
 		switch {
+		case t.kind.Path == riggingRoute:
+			// The fixture GLB with a one-joint skin: the Offering declares
+			// fidelity skeleton and Plinth inspects the delivered model for it.
+			file, err = fakeupstream.ModelFile("glb:skeleton")
 		case t.form != nil && t.kind.Path == textureRoute:
 			file, err = TextureModel(t.form)
 		case t.form != nil && name != extraMeshName:

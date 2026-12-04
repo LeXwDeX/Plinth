@@ -1,7 +1,7 @@
 {
   "version": 2,
   "catalog": "internal/catalog/default_catalog.json",
-  "catalog_sha256": "e9e24d95d19c28be7b5f45d175118c7edfb8072982b5ac1a6ed967a0d5e45e3c",
+  "catalog_sha256": "695885f1ab158b76edfe918305de13fa65988c115374854a75c652a83f0fbb68",
   "samples": [
     "internal/app/testdata/agent-flow/agent-flow.candidate.json",
     "internal/providers/hyper3d/testdata/rodin-image-to-3d.candidate.json",
@@ -89,22 +89,25 @@
     "offerings": {
       "disabled": 26,
       "disabled-zero-egress": 26,
-      "enabled": 60,
+      "enabled": 61,
       "local-no-wire": 6,
-      "missing": 2,
+      "missing": 3,
       "partial": 14,
       "real": 38,
-      "total": 86
+      "total": 87
     },
     "units": {
       "derived": 38,
       "disabled-zero-egress": 11,
       "local-no-wire": 4,
+      "missing": 1,
       "real": 150,
-      "total": 203
+      "total": 204
     }
   },
-  "incomplete": [],
+  "incomplete": [
+    "hyper3d.rodin.v1|rigging|declared:rigging"
+  ],
   "units": [
     {
       "adapter_key": "connection:GPT",
@@ -568,6 +571,20 @@
         {
           "id": "hyper3d/texture/local-model",
           "model_id": "texture-local-model",
+          "enabled": true
+        }
+      ]
+    },
+    {
+      "adapter_key": "hyper3d.rodin.v1",
+      "capability": "rigging",
+      "endpoint": "declared:rigging",
+      "evidence": "missing",
+      "evidence_files": [],
+      "offerings": [
+        {
+          "id": "hyper3d/rigging/rodin-task",
+          "model_id": "rigging-rodin-task",
           "enabled": true
         }
       ]
@@ -4542,6 +4559,16 @@
         "hyper3d.rodin.v1|mesh-segmentation|POST /api/v2/bang",
         "hyper3d.rodin.v1|mesh-segmentation|POST /api/v2/download",
         "hyper3d.rodin.v1|mesh-segmentation|POST /api/v2/status"
+      ]
+    },
+    {
+      "id": "hyper3d/rigging/rodin-task",
+      "model_id": "rigging-rodin-task",
+      "adapter_key": "hyper3d.rodin.v1",
+      "enabled": true,
+      "evidence": "missing",
+      "units": [
+        "hyper3d.rodin.v1|rigging|declared:rigging"
       ]
     },
     {

@@ -4,6 +4,7 @@ import (
 	"context"
 	"encoding/json"
 	"fmt"
+	"path"
 	"slices"
 	"strings"
 
@@ -89,6 +90,58 @@ func validateBangOffering(offering generation.Offering, options wireOptions) err
 	}
 	if modelSource && !imageSource {
 		return fmt.Errorf("Bang 本地模型来源必须声明单张 image 参数")
+	}
+	return nil
+}
+
+// validateRiggingOffering holds the first batch of Rodin Rigging (#838): a
+// native Rodin task as the source, a GLB with a skeleton as the output, the
+// template and skinning method as the only options. Uploaded models, custom
+// skeletons, engine skeletons and animation are not declared here.
+func validateRiggingOffering(offering generation.Offering, options wireOptions) error {
+	if !validSharedRoutes(options) || !noTemplateCollisions(offering, options) || offering.Capability != generation.Rigging {
+		return fmt.Errorf("Rigging 必须声明安全路由与 rigging capability")
+	}
+	var template map[string]any
+	if json.Unmarshal(options.RequestTemplate, &template) != nil || len(template) != 1 || template["geometry_file_format"] != "glb" {
+		return fmt.Errorf("Rigging 首版只交付 GLB，模板只能声明 geometry_file_format=glb")
+	}
+	if err := validateModelOutput(offering); err != nil {
+		return err
+	}
+	if !declaredRequiredModel(offering, "glb") {
+		return fmt.Errorf("Rigging 必须声明必需的 GLB 模型产物")
+	}
+	files, err := parseDownloadFiles(options.DownloadFiles, offering)
+	if err != nil {
+		return err
+	}
+	if len(files) != 1 || files[0].NameSuffix != ".glb" {
+		return fmt.Errorf("Rigging 必须声明 download_files 为 [{name_suffix: .glb}]")
+	}
+	taskSource := false
+	for _, parameter := range offering.Parameters {
+		wire := effectiveWireName(parameter)
+		switch wire {
+		case "asset_id":
+			if parameter.Type != "task" || !parameter.Required || !parameter.SameProvider || !hasRodinCapability(parameter.TaskCapabilities) {
+				return fmt.Errorf("Rigging asset_id 必须是必填的 Hyper3D Rodin 任务来源")
+			}
+			taskSource = true
+		case "bone_template":
+			if !validSelectParameter(parameter, "auto", "human", "quadruped", "bird", "dragon", "kaiju") {
+				return fmt.Errorf("Rigging bone_template 选项无效")
+			}
+		case "skinning_method":
+			if !validSelectParameter(parameter, "shell", "core") {
+				return fmt.Errorf("Rigging skinning_method 选项无效")
+			}
+		default:
+			return fmt.Errorf("Rigging 参数 wire name %q 未受支持", wire)
+		}
+	}
+	if !taskSource {
+		return fmt.Errorf("Rigging 必须声明 Rodin 原生任务来源")
 	}
 	return nil
 }
@@ -259,6 +312,8 @@ func isTemplateField(endpoint, field string) bool {
 		case "geometry_file_format", "strength", "material", "resolution", "seed", "escore", "reference_scale", "mesh_mode", "quality_override":
 			return true
 		}
+	case riggingEndpoint:
+		return field == "geometry_file_format"
 	case textureEndpoint:
 		switch field {
 		case "geometry_file_format", "escore", "reference_scale", "hd_texture", "texture_delight", "texture_mode", "seed", "material", "resolution":
@@ -503,6 +558,9 @@ func (a *Adapter) startProcessing(ctx context.Context, request generation.StartR
 	if err != nil {
 		return generation.Observation{}, err
 	}
+	if options.Endpoint == riggingEndpoint {
+		return a.startRigging(ctx, request, options, input)
+	}
 	if options.Endpoint == bangEndpoint {
 		var source *generation.Parameter
 		for i := range request.Offering.Parameters {
@@ -516,11 +574,7 @@ func (a *Adapter) startProcessing(ctx context.Context, request generation.StartR
 			dependency, hasDependency = request.TaskDependencies[source.Name]
 		}
 		if hasDependency {
-			sourceValue, ok := input[source.Name].(string)
-			if !ok || strings.TrimSpace(sourceValue) == "" || generation.TaskID(sourceValue) != dependency.TaskID || len(request.TaskDependencies) != 1 || hasAnyInputAssets(request.InputAssets) ||
-				dependency.ProviderID != request.Offering.ProviderID || dependency.UpstreamJob.ProviderID != request.Offering.ProviderID ||
-				len(source.TaskOfferings) != 0 && !slices.Contains(source.TaskOfferings, dependency.OfferingID) ||
-				strings.TrimSpace(dependency.UpstreamJob.RemoteID) == "" || !containsCapability(source.TaskCapabilities, dependency.Capability) {
+			if !validRodinTaskSource(request, input, *source, dependency) {
 				return generation.Observation{}, fail(generation.FailureInvalidInput, false, "Bang 仅接受已交付的 Hyper3D Rodin 原生任务")
 			}
 			input[source.Name] = dependency.UpstreamJob.RemoteID
@@ -603,6 +657,78 @@ func (a *Adapter) startProcessing(ctx context.Context, request generation.StartR
 		stage = "texture.create"
 	}
 	return a.submitMultipart(ctx, request, options, body, contentType, stage)
+}
+
+// validRodinTaskSource reports whether the one frozen task dependency is a
+// delivered task of this provider whose capability and Offering the source
+// parameter lists, named by the request's own input and carrying the upstream
+// id the wire needs; no uploaded file may accompany it.
+func validRodinTaskSource(request generation.StartRequest, input map[string]any, source generation.Parameter, dependency generation.TaskDependency) bool {
+	sourceValue, ok := input[source.Name].(string)
+	return ok && strings.TrimSpace(sourceValue) != "" && generation.TaskID(sourceValue) == dependency.TaskID &&
+		len(request.TaskDependencies) == 1 && !hasAnyInputAssets(request.InputAssets) &&
+		dependency.ProviderID == request.Offering.ProviderID && dependency.UpstreamJob.ProviderID == request.Offering.ProviderID &&
+		(len(source.TaskOfferings) == 0 || slices.Contains(source.TaskOfferings, dependency.OfferingID)) &&
+		strings.TrimSpace(dependency.UpstreamJob.RemoteID) != "" && containsCapability(source.TaskCapabilities, dependency.Capability)
+}
+
+// startRigging submits a Rodin Rigging request for a delivered Rodin task: the
+// task's private upstream uuid goes on the wire as asset_id and nothing else is
+// uploaded (#838).
+func (a *Adapter) startRigging(ctx context.Context, request generation.StartRequest, options wireOptions, input map[string]any) (generation.Observation, error) {
+	var source *generation.Parameter
+	for i := range request.Offering.Parameters {
+		if effectiveWireName(request.Offering.Parameters[i]) == "asset_id" && request.Offering.Parameters[i].Type == "task" {
+			source = &request.Offering.Parameters[i]
+		}
+	}
+	if source == nil {
+		return generation.Observation{}, fail(generation.FailureProtocol, false, "Rigging 缺少 Rodin 来源参数")
+	}
+	dependency, ok := request.TaskDependencies[source.Name]
+	if !ok || !validRodinTaskSource(request, input, *source, dependency) {
+		return generation.Observation{}, fail(generation.FailureInvalidInput, false, "Rigging 仅接受已交付的 Hyper3D Rodin 原生任务")
+	}
+	input[source.Name] = dependency.UpstreamJob.RemoteID
+	encoded, _ := json.Marshal(input)
+	request.Input = encoded
+	body, contentType, err := imagewire.EncodeMultipart(ctx, request, a.inputs)
+	if err != nil {
+		return generation.Observation{}, multipartInputFailure("Hyper3D 绑骨请求无效", err)
+	}
+	return a.submitMultipart(ctx, request, options, body, contentType, "rigging.create")
+}
+
+// selectRiggingModel picks the rigged model from a download list whose file
+// names the official Rigging page does not give (register gap, #838). Among the
+// files the declared selector matches: the only one; else the only one whose
+// name says "rig" (case-insensitively); with none matching it returns "" and the
+// caller waits for the list; with several that cannot be told apart it reports
+// ambiguous, so the Attempt fails with a reason instead of delivering a guess.
+func selectRiggingModel(response downloadResponse, rule downloadFile) (chosen string, ambiguous bool) {
+	var matched, rigged []string
+	seen := map[string]bool{}
+	for _, item := range response.List {
+		name := path.Base(strings.TrimSpace(item.Name))
+		if !rule.matches(name) || seen[name] {
+			continue
+		}
+		seen[name] = true
+		matched = append(matched, name)
+		if strings.Contains(strings.ToLower(name), "rig") {
+			rigged = append(rigged, name)
+		}
+	}
+	switch {
+	case len(matched) == 0:
+		return "", false
+	case len(matched) == 1:
+		return matched[0], false
+	case len(rigged) == 1:
+		return rigged[0], false
+	default:
+		return "", true
+	}
 }
 
 func offeringAssetParameter(offering generation.Offering, wire string) *generation.Parameter {

@@ -21,7 +21,7 @@ func TestHyper3DConnectionAndRodinOfferings(t *testing.T) {
 	if connection.Protocol != "hyper3d.rodin" || connection.AdapterKey != "hyper3d.rodin.v1" {
 		t.Fatalf("unexpected Hyper3D connection: %#v", connection)
 	}
-	wantCapabilities := []schema.Capability{schema.TextTo3D, schema.ImageTo3D, schema.Capability("mesh-segmentation"), schema.Retexture}
+	wantCapabilities := []schema.Capability{schema.TextTo3D, schema.ImageTo3D, schema.Capability("mesh-segmentation"), schema.Retexture, schema.Rigging}
 	if !reflect.DeepEqual(connection.Capabilities, wantCapabilities) {
 		t.Fatalf("Hyper3D connection capabilities = %v, want %v", connection.Capabilities, wantCapabilities)
 	}
