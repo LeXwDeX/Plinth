@@ -89,9 +89,9 @@ import (
 const generationDocsChecked = "2026-11-24"
 
 const (
-	textureQualityFast = "fast"
 	// textureV25 is retired: the official API answers HTTP 400, code 2015, for it
-	// as a model and as a texture_version since 2026-12-01 (#834).
+	// as a model and as a texture_version since 2026-12-01 (#834), and as the
+	// model of POST /models/texture (#837).
 	textureV25 = "v2.5-20250123"
 	textureV35 = "v3.5-20260815"
 	// versionDeprecated is the error-handling page's text of code 2015.

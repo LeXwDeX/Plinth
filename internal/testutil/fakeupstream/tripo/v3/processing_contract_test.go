@@ -197,7 +197,8 @@ func TestSegmentCompleteAndSmartSegmentValuesAreChecked(t *testing.T) {
 		body map[string]any
 		code int // 0 is accepted
 	}{
-		"segment v1.0":                 {"/mesh/segment", map[string]any{"input": text, "model": "v1.0-20250506"}, 0},
+		"segment v1.0 is retired":      {"/mesh/segment", map[string]any{"input": text, "model": "v1.0-20250506"}, 2015},
+		"segment default model":        {"/mesh/segment", map[string]any{"input": text}, 0},
 		"segment unknown model":        {"/mesh/segment", map[string]any{"input": text, "model": "v3.0-20260909"}, 1004},
 		"segment granularity detailed": {"/mesh/segment", map[string]any{"input": text, "model": "v2.0-20260430", "segmentation_granularity": "detailed"}, 0},
 		"segment granularity unknown":  {"/mesh/segment", map[string]any{"input": text, "model": "v2.0-20260430", "segmentation_granularity": "fine"}, 1004},
@@ -279,12 +280,13 @@ func TestTextureRequestValuesAreChecked(t *testing.T) {
 		"defaults":                       {nil, 0},
 		"v3.5 model":                     {map[string]any{"model": "v3.5-20260815", "texture_quality": "extreme"}, 0},
 		"v3.0 model":                     {map[string]any{"model": "v3.0-20250812"}, 0},
-		"v2.5 model":                     {map[string]any{"model": "v2.5-20250123", "texture_quality": "standard"}, 0},
 		"unknown model":                  {map[string]any{"model": "v4.0-20270101"}, 1004},
 		"unknown quality":                {map[string]any{"texture_quality": "ultra"}, 1004},
 		"fast on the default model":      {map[string]any{"texture_quality": "fast"}, 0},
 		"fast on v3.5":                   {map[string]any{"model": "v3.5-20260815", "texture_quality": "fast"}, 0},
-		"fast on v2.5":                   {map[string]any{"model": "v2.5-20250123", "texture_quality": "fast"}, 1004},
+		"fast on v3.0 runs as v3.5":      {map[string]any{"model": "v3.0-20250812", "texture_quality": "fast"}, 0},
+		"v2.5 is retired":                {map[string]any{"model": "v2.5-20250123"}, 2015},
+		"fast on retired v2.5":           {map[string]any{"model": "v2.5-20250123", "texture_quality": "fast"}, 2015},
 		"pbr type":                       {map[string]any{"pbr": "yes"}, 1004},
 		"bake type":                      {map[string]any{"bake": 1}, 1004},
 		"alignment unknown":              {map[string]any{"texture_alignment": "front"}, 1004},
