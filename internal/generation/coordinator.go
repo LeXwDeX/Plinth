@@ -490,6 +490,11 @@ func (m *Module) applyObservation(
 		task.Progress = max(task.Progress, clampProgress(obs.Progress))
 		task.NextActionAt = now.Add(observationDelay(task.Offering, obs))
 	case UpstreamCompleted:
+		// The upstream finished the job but no longer keeps its files (#836):
+		// there is nothing to download, now or on a later pass.
+		if obs.ResultExpired {
+			return m.finishFailed(ctx, lease, attempt, m.resultExpiredFailure(task, FailureIntegrity), "materialization.result_expired", settlement)
+		}
 		storedClaims, err := m.storeInlineImages(ctx, task, attempt, obs.Artifacts)
 		if err != nil {
 			// 内联落盘失败路径同样携带已验证回执结算（F1：含内联失败）。
@@ -1497,11 +1502,20 @@ func (m *Module) handleMaterializationFailure(
 		maxAttempts = 3
 	}
 	if failure.Retryable && task.MaterializeFailures < maxAttempts {
-		refreshedClaims, refreshEvent, refreshed := m.tryRefreshClaims(
+		refreshedClaims, refreshEvent, refreshed, expired := m.tryRefreshClaims(
 			ctx,
 			task,
 			attempt,
 		)
+		if expired {
+			// The refresh learned that the upstream no longer keeps the files
+			// (#836): the remaining passes could only fail the same way.
+			lease.Task.MaterializeFailures = task.MaterializeFailures
+			if refreshEvent != nil {
+				events = append(events, *refreshEvent)
+			}
+			return m.finishFailed(ctx, lease, attempt, m.resultExpiredFailure(task, FailureIntegrity), "materialization.result_expired", nil, events...)
+		}
 		task.State = TaskMaterializing
 		task.Failure = failure
 		task.NextActionAt = now.Add(m.jitter(exponentialDelay(2*time.Second, time.Minute, task.MaterializeFailures)))
@@ -1554,19 +1568,19 @@ func (m *Module) tryRefreshClaims(
 	ctx context.Context,
 	task Task,
 	attempt *Attempt,
-) ([]ArtifactClaim, *Event, bool) {
+) ([]ArtifactClaim, *Event, bool, bool) {
 	now := m.clock.Now()
 	if attempt == nil {
-		return nil, nil, false
+		return nil, nil, false, false
 	}
 	// A refetch Attempt holds no job of its own: refresh through its source's.
 	call, err := m.providerCallFor(ctx, task, attempt)
 	if err != nil || call.Job == nil {
-		return nil, nil, false
+		return nil, nil, false, false
 	}
 	port, available := m.providers.Provider(task.Offering)
 	if !available {
-		return nil, nil, false
+		return nil, nil, false, false
 	}
 	callCtx, cancel := m.withOfferingTimeout(ctx, task.Offering.Timeout)
 	defer cancel()
@@ -1588,7 +1602,18 @@ func (m *Module) tryRefreshClaims(
 			Type:      "materialization.claim_refresh_failed",
 			Data:      eventData(failure),
 			CreatedAt: now,
-		}, false
+		}, false, false
+	}
+	// The upstream finished the job but no longer keeps its files (#836). An
+	// answer about a different job says nothing about this Attempt's (#298).
+	sameJob := observation.Job == nil || attempt.UpstreamJob == nil || *observation.Job == *attempt.UpstreamJob
+	if sameJob && validateObservation(observation) == nil && observation.Phase == UpstreamCompleted && observation.ResultExpired {
+		return nil, &Event{
+			TaskID:    task.ID,
+			Type:      "materialization.claim_refresh_expired",
+			Data:      eventData(map[string]string{"code": UpstreamCodeResultExpired}),
+			CreatedAt: now,
+		}, false, true
 	}
 	if validateObservation(observation) != nil ||
 		observation.Phase != UpstreamCompleted ||
@@ -1601,7 +1626,7 @@ func (m *Module) tryRefreshClaims(
 				"detail": "Provider 未返回完整的 completed observation",
 			}),
 			CreatedAt: now,
-		}, false
+		}, false, false
 	}
 	// A refresh reads the job the Attempt already records. A different job in
 	// its answer is not adopted: it could belong to another Attempt (#298).
@@ -1614,7 +1639,7 @@ func (m *Module) tryRefreshClaims(
 				"detail": "Provider 刷新返回了不同的上游作业",
 			}),
 			CreatedAt: now,
-		}, false
+		}, false, false
 	}
 	// A refetch Attempt never takes over its source's job or checkpoint.
 	if attempt.UpstreamJob != nil {
@@ -1632,7 +1657,7 @@ func (m *Module) tryRefreshClaims(
 			"dedupe_key":  observation.DedupeKey,
 		}),
 		CreatedAt: now,
-	}, true
+	}, true, false
 }
 
 func (m *Module) finishFailed(

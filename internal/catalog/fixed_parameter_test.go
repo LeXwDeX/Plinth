@@ -153,55 +153,6 @@ func TestMeshy8KTextureQuadTopologyIsRejectedBySchemaRule(t *testing.T) {
 	}
 }
 
-// Seedream size keeps its full option list and pixel bounds; forced_when
-// lifts each lower option to the highest size of the same ratio. Dropping
-// those forced_when entries restores the original choice range.
-func TestSeedreamSizeReopensToDeclaredRange(t *testing.T) {
-	raw, err := os.ReadFile("default_catalog.json")
-	if err != nil {
-		t.Fatal(err)
-	}
-	var doc map[string]any
-	if err := json.Unmarshal(raw, &doc); err != nil {
-		t.Fatal(err)
-	}
-	for _, item := range doc["offerings"].([]any) {
-		offering := item.(map[string]any)
-		if offering["id"] != "jimeng/seedream-4-5/text-to-image" {
-			continue
-		}
-		for _, entry := range offering["parameters"].([]any) {
-			if parameter := entry.(map[string]any); parameter["name"] == "size" {
-				delete(parameter, "forced_when")
-			}
-		}
-	}
-	encoded, _ := json.Marshal(doc)
-	reopened, err := catalog.Load(strings.NewReader(string(encoded)))
-	if err != nil {
-		t.Fatal(err)
-	}
-	offering, _ := reopened.Get("jimeng/seedream-4-5/text-to-image")
-	for input, want := range map[string]string{
-		// #267: the retired auto-composition tier still names an explicit 1:1 size.
-		`{"prompt":"x","size":"2K"}`:        "4096x4096",
-		`{"prompt":"x","size":"2048x2048"}`: "2048x2048",
-		`{"prompt":"x","size":"1024x1024"}`: "",
-	} {
-		_, normalized, err := reopened.Normalize(offering.Capability, offering.ID, json.RawMessage(input))
-		if want == "" {
-			if err == nil {
-				t.Fatalf("%s: accepted below min_pixels", input)
-			}
-			continue
-		}
-		var values map[string]any
-		if err != nil || json.Unmarshal(normalized, &values) != nil || values["size"] != want {
-			t.Fatalf("%s: size = %v err = %v, want %s", input, values["size"], err, want)
-		}
-	}
-}
-
 // Legacy discovery keeps the default projections of parameters that are now
 // fixed and hidden. They are inert while hidden; dropping fixed and showing
 // the control brings back the original legacy defaults with no other edit.

@@ -1,7 +1,7 @@
 {
   "version": 1,
   "application": {
-    "revision": "2026-12-04.829.1",
+    "revision": "2026-12-04.840.1",
     "terminology": {
       "user_facing": [
         {
@@ -1452,7 +1452,8 @@
             "text-to-3d",
             "image-to-3d",
             "mesh-segmentation",
-            "retexture"
+            "retexture",
+            "rigging"
           ],
           "error_mapping": {
             "retry_after_header": "Retry-After",
@@ -1723,6 +1724,7 @@
         "submission_unknown": "无法确认上游是否已接受提交，已停止自动重发以避免重复计费",
         "refetch_source_unavailable": "原失败任务或它在上游的作业已不可读取，无法重新取回结果；没有重新提交，也没有再次计费",
         "refetch_result_unavailable": "上游没有再返回完整的结果（可能已过保留期或已被删除），无法重新取回；没有重新提交，也没有再次计费",
+        "result_expired": "服务商已不再保留这次任务的结果（超过保留期，产物已过期），无法取回；没有重新提交，也没有再次计费",
         "upstream_job_conflict": "上游返回的任务 ID 已被另一个任务使用，无法跟踪这次提交；上游可能已接受并计费，已停止自动重发以避免重复计费",
         "retired_model": "{from} 已停用，不能再用它发起生成；这一步没有提交，也没有扣积分。请改用 {to}。",
         "reference_limit": "{model} 一次最多用 {count} 张参考图：这次共 {total} 张，只用前 {count} 张。要用更多张图，请改选能用更多图的模型。",
@@ -1929,6 +1931,30 @@
               "retryable",
               "ambiguous",
               "detail"
+            ]
+          },
+          {
+            "type": "refetch.result_expired",
+            "fields": [
+              "class",
+              "retryable",
+              "ambiguous",
+              "detail"
+            ]
+          },
+          {
+            "type": "materialization.result_expired",
+            "fields": [
+              "class",
+              "retryable",
+              "ambiguous",
+              "detail"
+            ]
+          },
+          {
+            "type": "materialization.claim_refresh_expired",
+            "fields": [
+              "code"
             ]
           },
           {
@@ -2747,6 +2773,12 @@
             "model_id": "gpt-image-2.5-sunburst",
             "model_name": "GPT Image 2.5 Sunburst (OpenAI)",
             "successor_model_id": "gpt-image-2.6-sunburst"
+          },
+          {
+            "provider_id": "jimeng",
+            "model_id": "doubao-seedream-4-5-251128",
+            "model_name": "Seedream 4.5 (高质量)",
+            "successor_model_id": "doubao-seedream-5-5-261028"
           }
         ]
       }
@@ -4328,7 +4360,7 @@
         "ui.file_size.kilobytes": "{value} KB",
         "ui.file_size.megabytes": "{value} MB",
         "ui.tripo.parameters": "生成参数",
-        "ui.tripo.mode.parts_notice": "分部件模式：强制最高几何精度，无纹理，生成可单独编辑的分段部件，耗时较长。",
+        "ui.tripo.mode.parts_notice": "分部件模式：强制最高几何精度，无纹理，自动关闭智能低模，生成可单独编辑的分段部件，耗时较长。",
         "ui.tripo.negative_prompt_placeholder": "描述不希望出现的内容（可选）",
         "ui.tripo.face_limit": "面数上限",
         "ui.tripo.seed_placeholder": "留空 = 随机",
@@ -12016,12 +12048,12 @@
               "text-to-image": [
                 "openai/gpt-image-2/text-to-image",
                 "meshy/nano-banana-2/text-to-image",
-                "jimeng/seedream-4-5/text-to-image"
+                "jimeng/seedream-5-5/text-to-image"
               ],
               "image-to-image": [
                 "openai/gpt-image-2/image-to-image",
                 "meshy/nano-banana-2/image-to-image",
-                "jimeng/seedream-4-5/image-to-image"
+                "jimeng/seedream-5-5/image-to-image"
               ]
             },
             "parameter_overrides": {
@@ -12029,8 +12061,8 @@
               "openai/gpt-image-2/image-to-image": {"size": "2048x2048"},
               "meshy/nano-banana-2/text-to-image": {"aspect_ratio": "1:1"},
               "meshy/nano-banana-2/image-to-image": {"aspect_ratio": "1:1"},
-              "jimeng/seedream-4-5/text-to-image": {"size": "4096x4096"},
-              "jimeng/seedream-4-5/image-to-image": {"size": "4096x4096"}
+              "jimeng/seedream-5-5/text-to-image": {"size": "2880x2880"},
+              "jimeng/seedream-5-5/image-to-image": {"size": "2880x2880"}
             },
             "requirements": {
               "aspect_ratio": "1:1",
@@ -12040,7 +12072,7 @@
               "pose": "",
               "tileable": true
             },
-            "reason": "贴图要方形、均匀、无强透视，还要能无缝平铺；有损压缩的块状噪点会在法线、粗糙度这类数据贴图上变成明显瑕疵，所以优先无损（PNG）输出的模型。即梦 Seedream 4.5 固定输出 JPEG，只在没有其他可用模型时使用。",
+            "reason": "贴图要方形、均匀、无强透视，还要能无缝平铺；有损压缩的块状噪点会在法线、粗糙度这类数据贴图上变成明显瑕疵，所以优先无损（PNG）输出的模型。即梦 Seedream 5.5 固定输出 PNG，最大 2880x2880，排在 GPT Image 与 Nano Banana 之后作为备选。",
             "prompt_guidance": "按可平铺贴图写提示词：写明 seamless tileable texture；正面平视、无透视；均匀漫射光，没有投影、渐晕和高光热点；整幅细节密度一致，没有单一视觉焦点，也没有边框；图案越过每条边继续，不要把物体摆在边缘。"
           },
           {
@@ -12168,6 +12200,7 @@
               },
               "appearance": {
                 "subject_threshold": 32,
+                "silhouette_threshold": 16,
                 "palette": {
                   "max_distance": 0,
                   "colours": 6,
@@ -12244,6 +12277,7 @@
           },
           "appearance": {
             "subject_threshold": 32,
+            "silhouette_threshold": 16,
             "palette": {
               "max_distance": 0.1,
               "colours": 6,
@@ -14014,11 +14048,6 @@
         {
           "model_id": "gpt-image-2.6-sunburst",
           "provider_key": "openai",
-          "recommended": true
-        },
-        {
-          "model_id": "doubao-seedream-4-5-251128",
-          "provider_key": "jimeng",
           "recommended": true
         },
         {
@@ -19291,7 +19320,7 @@
             "ui.file_size.kilobytes": "{value} KB",
             "ui.file_size.megabytes": "{value} MB",
             "ui.tripo.parameters": "Generation parameters",
-            "ui.tripo.mode.parts_notice": "Parts mode: forces the highest geometry precision, no textures, and generates separately editable parts. Takes longer.",
+            "ui.tripo.mode.parts_notice": "Parts mode: forces the highest geometry precision, no textures, switches Smart Low-Poly off automatically, and generates separately editable parts. Takes longer.",
             "ui.tripo.negative_prompt_placeholder": "Describe what you don't want to appear (optional)",
             "ui.tripo.face_limit": "Face limit",
             "ui.tripo.seed_placeholder": "Empty = random",
@@ -22103,7 +22132,7 @@
             "chat.image2d_usage.profiles[id=icon_prop].reason": "Icons and prop images need one subject, a square frame and a removable background; prefer models that hold a single subject, support transparency directly and reach the required resolution.",
             "chat.image2d_usage.profiles[id=texture_asset].label": "Texture asset",
             "chat.image2d_usage.profiles[id=texture_asset].description": "A tileable material texture or surface pattern; square, evenly lit and weakly perspective, for 3D or graphic use.",
-            "chat.image2d_usage.profiles[id=texture_asset].reason": "A texture must be square, even, without strong perspective and tile seamlessly; lossy compression blocks become visible flaws on data textures such as normal and roughness maps, so lossless (PNG) models come first. Jimeng Seedream 4.5 always delivers JPEG and is used only when no other model is available.",
+            "chat.image2d_usage.profiles[id=texture_asset].reason": "A texture must be square, even, without strong perspective and tile seamlessly; lossy compression blocks become visible flaws on data textures such as normal and roughness maps, so lossless (PNG) models come first. Jimeng Seedream 5.5 always delivers PNG at up to 2880x2880 and comes after GPT Image and Nano Banana as a fallback.",
             "chat.image2d_usage.profiles[id=texture_asset].prompt_guidance": "Write the prompt for a tileable texture: say seamless tileable texture; flat-on view with no perspective; even diffuse light without cast shadows, vignette or highlight hot spots; the same detail density across the whole frame, with no single focal point and no border; the pattern continues across every edge, so keep objects away from the edges.",
             "chat.image2d_usage.profiles[id=model3d_input].label": "3D input image",
             "chat.image2d_usage.profiles[id=model3d_input].description": "A single-subject concept image used to generate a 3D model; solid or transparent background, complete and not cropped, characters in A-pose or T-pose, checked by the 3D input gate of #245.",
@@ -22529,6 +22558,7 @@
             "runtime.generation_messages.submission_unknown": "Unable to confirm whether the upstream accepted the submission; automatic resubmission was stopped to avoid duplicate billing",
             "runtime.generation_messages.refetch_source_unavailable": "The original failed task or its upstream job is no longer readable, so the result cannot be refetched; nothing was resubmitted and no further billing occurred",
             "runtime.generation_messages.refetch_result_unavailable": "The upstream no longer returns a complete result (it may be past its retention period or deleted), so it cannot be refetched; nothing was resubmitted and no further billing occurred",
+            "runtime.generation_messages.result_expired": "The provider no longer keeps this task's result (past its retention period, the files expired), so it cannot be fetched; nothing was resubmitted and no further billing occurred",
             "runtime.generation_messages.upstream_job_conflict": "The upstream returned a task ID already used by another task, so this submission cannot be tracked; the upstream may have accepted and billed it, and automatic resubmission was stopped to avoid duplicate billing",
             "runtime.generation_messages.retired_model": "{from} is no longer offered and can no longer start a generation; this step was not submitted and no credits were spent. Please use {to} instead.",
             "runtime.generation_messages.reference_limit": "{model} uses at most {count} reference pictures at a time: of the {total} pictures given, only the first {count} are used. To use more pictures, pick a model that takes more.",
@@ -22882,7 +22912,7 @@
             "分割粒度": "Segmentation granularity",
             "分割输入": "Segmentation input",
             "分部件": "Parts",
-            "分部件模式生成可单独编辑的分段部件，与纹理、PBR、四边面互斥；耗时较长（进度可能长时间停在 99%）。": "Part-based mode generates separately editable segmented parts; it is mutually exclusive with textures, PBR and quad faces, and takes longer (progress may stay at 99% for a long time).",
+            "分部件模式生成可单独编辑的分段部件；开启后会自动关闭纹理、PBR、四边面和智能低模（官方在智能低模开启时不产出分件）；耗时较长（进度可能长时间停在 99%）。": "Part-based mode generates separately editable segmented parts; turning it on automatically switches off textures, PBR, quad faces and Smart Low-Poly (the official API produces no parts while Smart Low-Poly is on); takes longer (progress may stay at 99% for a long time).",
             "分部件生成": "Part-based generation",
             "创建 Matting 下载请求失败": "Failed to create the Matting download request",
             "刻字": "Engraved text",
@@ -22927,7 +22957,7 @@
             "中文提示词建议不超过 300 字，英文不超过 600 词。": "A Chinese prompt of at most 300 characters (English at most 600 words) is recommended.",
             "不支持组图，参考图最多 10 张。": "Group generation is not supported; at most 10 reference images.",
             "支持文生图、参考图编辑。中文提示词建议不超过 300 字，英文建议不超过 600 词。": "Supports text-to-image and reference-image editing. A Chinese prompt of at most 300 characters (English at most 600 words) is recommended.",
-            "最高约 830 万像素（2880x2880），分辨率低于 Seedream 4.5 的 4K。": "The largest output is about 8.3 million pixels (2880x2880), below the 4K of Seedream 4.5.",
+            "最高约 830 万像素（2880x2880），没有 4K 档。": "The largest output is about 8.3 million pixels (2880x2880); there is no 4K tier.",
             "不支持组图，每个任务 1 张。": "Group generation is not supported; each task makes one picture.",
             "火山方舟 Seedream 5.5 教程": "Volcengine Ark Seedream 5.5 guide",
             "火山方舟 图片生成 API（参数契约）": "Volcengine Ark image generation API (parameter contract)",
@@ -23413,6 +23443,19 @@
             "官方为可选参数，仅在「材质不是 None」或「使用 instruction」时必填（https://docs.hyper3d.ai/en/api-specification/bang，2026-11-23 读取）。选材质 None 且不写 instruction 时可以不上传，只重建几何。": "Officially optional: it is required only when the material is not None or when an instruction is used (https://docs.hyper3d.ai/en/api-specification/bang, read 2026-11-23). With material None and no instruction it can be left out, rebuilding geometry only.",
             "来源 GLB": "Source GLB",
             "来源 Rodin 模型": "Source Rodin model",
+            "Rodin 绑骨（Rodin 来源）": "Rodin Rigging (Rodin source)",
+            "给 Rodin Gen-2.5 文生或图生 3D 生成的模型绑骨，骨架类型默认由上游自动判断，也可以按角色选人形、四足、鸟类、龙、怪兽模板；交付带骨骼的 GLB，不含动画。只接收本人本会话成功交付的 Rodin 原生模型：纹理重做、Bang 拆分与绑骨的结果，以及上传的模型文件都不能作为来源。": "Rigs a model made by Rodin Gen-2.5 text-to-3D or image-to-3D. The skeleton type is chosen automatically by default, or you can pick a humanoid, quadruped, bird, dragon or kaiju template for the character; it delivers a GLB with a skeleton and no animation. It only takes a native Rodin model of yours that this session delivered successfully: results of texture redo, Bang split or rigging, and uploaded model files cannot be the source.",
+            "可改走的路径：先用 Rodin Gen-2.5 文生或图生 3D 生成（或重新生成）模型，再对它绑骨；纹理重做、Bang 拆分和绑骨的结果，以及上传的模型文件，这一步都不接收，上传的模型文件可改用接受本地模型的绑骨服务。": "Another route: first make (or remake) the model with Rodin Gen-2.5 text-to-3D or image-to-3D, then rig it. This step does not take results of texture redo, Bang split or rigging, or uploaded model files; for an uploaded model file use a rigging service that accepts local models.",
+            "自动判断": "Automatic",
+            "人形": "Humanoid",
+            "龙": "Dragon",
+            "怪兽": "Kaiju",
+            "默认由上游按模型自动选择骨架；模型明显是某一类生物时，Agent 可以指定对应模板。": "By default the upstream picks the skeleton from the model; when the model is clearly one kind of creature, the Agent can name the matching template.",
+            "默认由上游自动判断骨架，通常不需要改。Agent 可在模型明显属于某一类生物时说明理由并指定模板。": "The upstream picks the skeleton automatically by default, so this rarely needs changing. When the model is clearly one kind of creature, the Agent may give a reason and name a template.",
+            "蒙皮方式": "Skinning method",
+            "Shell（默认）": "Shell (default)",
+            "官方页只在示例里列出 shell 与 core，没有定义取值差异；默认 shell。": "The official page lists shell and core only in its examples and does not define how they differ; the default is shell.",
+            "官方没有说明两种蒙皮方式的差别，默认 shell 不建议更改。Agent 只有在默认结果的蒙皮明显有问题时才说明理由改用 core。": "The official docs do not say how the two skinning methods differ, so the default shell is not advised to change. The Agent may switch to core, with a reason, only when the skinning of the default result is clearly wrong.",
             "来源四视角任务": "Source four-view task",
             "来源模型": "Source model",
             "极致 (extreme，最高纹理档，较标准纹理额外 +20 积分)": "Extreme (highest texture tier, +20 credits over standard texture)",
@@ -23883,7 +23926,7 @@
             "默认使用此多图端点最高的 2K Ultra 几何；可为草稿降低到 standard，但本端点不支持 4K。": "Defaults to 2K Ultra geometry, the highest on this multi-image endpoint. You can lower it to standard for drafts, but this endpoint does not support 4K.",
             "默认值优先保证生成质量和完整交付，不建议更改。Agent 可按需求说明理由并调整合法取值；必需格式、参数组合和交付要求仍须满足。": "The default prioritizes generation quality and complete delivery, so changing it is not recommended. The Agent may adjust it to any valid value when needed and explain why; required formats, parameter combinations and delivery requirements must still be met.",
             "默认六种格式保证完整交付且价格不变；只需要其中几种时可以减少选择，减少后该任务只承担所选格式的失败风险。无法选择未声明的格式。": "All six formats by default keep the delivery complete at the same price; you can select only the few you need, and then the task only carries the failure risk of the formats you picked. Formats the service does not declare cannot be selected.",
-            "默认关闭低模优化，保留完整几何细节。": "Low-poly optimization is off by default, preserving full geometric detail.",
+            "默认关闭低模优化，保留完整几何细节；开启分部件模式时会自动关闭智能低模。": "Low-poly optimization is off by default, preserving full geometric detail; turning on Parts mode switches Smart Low-Poly off automatically.",
             "默认关闭重拓扑以保留最高质量的原始几何；需要更规整网格时可说明理由启用。": "Remesh is off by default to preserve the highest-quality original geometry. Enable it with a stated reason when you need a cleaner mesh.",
             "默认启用 PBR 材质，并启用纹理。": "PBR materials are enabled by default, along with textures.",
             "默认建议三角面：Meshy 的 8K 纹理不支持四边面。": "Triangle faces are recommended by default: Meshy's 8K texture does not support quad faces.",
@@ -23912,23 +23955,22 @@
             "纹理参考图（可选，1–4 张，首张正面）": "Texture references (optional, 1–4, front first)",
             "网格类型": "Mesh type",
             "鼓劲欢呼 (Motivational_Cheer)": "Motivational cheer",
-            "P 系列官方默认 v3.0；本服务明确使用最新 v3.5，以启用 delight 与 fast 纹理质量。版本与纹理质量不匹配时上游返回错误 1004。": "The P series defaults to v3.0; this service explicitly uses the latest v3.5 to enable delight and fast texture quality. A version/texture-quality mismatch makes the upstream return error 1004.",
+            "P 系列官方默认纹理模型是 v3.5-20260815（delight 官方默认关闭）；v3.0-20250812 与省略该参数都按 v3.5 运行，纹理质量 fast 在这几种取值下都可用。v2.5-20250123 已下线：官方自 2026-12-01 起返回 HTTP 400、错误码 2015，不再提供（官方 P 页面与 models/p2，核对 2026-12-04）。": "The official default texture model of the P series is v3.5-20260815 (delight is off by default upstream); v3.0-20250812 and an omitted value both run as v3.5, and texture quality fast is available with each of them. v2.5-20250123 is retired: since 2026-12-01 the official API answers HTTP 400, error code 2015 (official P page and models/p2, checked 2026-12-04).",
             "P2 独有的四边面拓扑输出。2026-11-12 实测开启后只交付 FBX、没有 GLB：舞台无法预览，模型检查也读不了，所以默认关闭；只在确实要四边面 FBX 时才开启。": "P2-only quad topology output. Observed on 2026-11-12, with it on the task delivers an FBX only and no GLB: the stage cannot preview it and the model check cannot read it, so it is off by default; turn it on only when a quad FBX is really wanted.",
             "Tripo P2 低模 (P2-20260801)": "Tripo P2 low-poly (P2-20260801)",
             "Tripo P2 多视图低模 (P2-20260801)": "Tripo P2 multiview low-poly (P2-20260801)",
             "Tripo P2 文生低模 (P2-20260801)": "Tripo P2 text-to-3D low-poly (P2-20260801)",
-            "v3.0 (2025-08-12；P 系列默认值)": "v3.0 (2025-08-12; P-series default)",
-            "v3.5 (2026-08-15，最新；支持 delight 与 fast)": "v3.5 (2026-08-15, latest; enables delight and fast)",
+            "v3.0 (2025-08-12；官方按 v3.5 运行)": "v3.0 (2025-08-12; the official API runs it as v3.5)",
+            "v3.5 (2026-08-15，最新；P 系列默认值)": "v3.5 (2026-08-15, latest; the P-series default)",
             "仅在生成纹理时生效。": "Only effective when textures are generated.",
             "光照去除": "Delight",
-            "去除输入图片中的光照影响，只有 v3.5 纹理模型读取该参数；默认开启。": "Removes lighting from the input image. Only the v3.5 texture model reads this parameter; on by default.",
-            "快速 (fast，需 v3.5 纹理模型，与标准同价)": "Fast (requires the v3.5 texture model; same price as standard)",
-            "纹理质量 fast 仅支持纹理模型版本 v3.5-20260815": "Fast texture quality requires texture model version v3.5-20260815",
+            "去除输入图片中的光照影响；官方默认关闭，本服务默认开启。": "Removes lighting from the input image. Off by default upstream; on by default here.",
+            "快速 (fast，与标准同价)": "Fast (same price as standard)",
             "自动换算到真实世界的米制尺寸。": "Converts the model to real-world metric size.",
             "默认三角面；开启四边面只交付 FBX（无法预览，也无法做模型检查），Agent 只在用户明确要四边面 FBX 时说明理由并开启，同时遵守四边面 25000 面数上限。": "Triangles by default; quad output delivers an FBX only (no preview and no model check), so the Agent enables it only when the person explicitly wants a quad FBX, with a stated reason, and must stay within the 25,000-quad limit.",
             "P2 面向游戏与实时资产，输出低多边形、拓扑干净的模型。默认不设置面数，由上游自适应；官方建议简单模型约从 150 起步、复杂模型约从 250 起步。三角面 48–50000；四边面输出开启时 48–25000。Agent 指定具体面数时须说明理由。": "P2 targets game and real-time assets with a low-polygon, clean-topology model. The face count is not set by default and the upstream chooses it adaptively; the official guidance starts around 150 for simple models and 250 for complex ones. It supports 48–50,000 triangles, or 48–25,000 when quad output is on. The Agent must state a reason when setting a specific count.",
             "默认使用最新纹理模型；Agent 可基于兼容性需求说明理由并改用其他受支持版本。": "Uses the latest texture model by default; the Agent may switch to another supported version with a stated compatibility reason.",
-            "默认使用标准纹理档。快速档仅支持纹理模型版本 v3.5-20260815；官方说明 fast 与 standard 同价。detailed 与 extreme 档的官方加价未单列，本批暂不启用。": "Uses the standard texture tier by default. Fast requires texture model version v3.5-20260815; the official notes say fast costs the same as standard. The official surcharge for the detailed and extreme tiers is not listed separately, so this batch does not enable them.",
+            "默认使用标准纹理档。官方说明 fast 与 standard 同价，纹理模型版本取 v3.0 或省略（都按 v3.5 运行）时 fast 同样可用。detailed 与 extreme 档的官方加价未单列，本批暂不启用。": "Uses the standard texture tier by default. The official notes say fast costs the same as standard, and it is available with texture model v3.0 or an omitted version too (both run as v3.5). The official surcharge for the detailed and extreme tiers is not listed separately, so this batch does not enable them.",
             "默认使用标准纹理档；Agent 可在实时资产或草稿用途下说明理由并降低到快速档。": "Uses the standard texture tier by default; the Agent may lower it to fast with a stated reason for real-time assets or drafts.",
             "默认关闭，避免把残缺主体补全成完整物体；Agent 可基于输入质量的明确理由开启。": "Off by default so partial subjects are not completed into whole objects; the Agent may turn it on with a clear reason about input quality.",
             "默认启用 PBR 材质以交付完整材质；Agent 可基于只需要基础贴图的用途说明理由并关闭。": "PBR materials are on by default to deliver complete materials; the Agent may turn them off with a stated reason when only basic textures are needed.",
@@ -27088,8 +27130,8 @@
       },
       "capability": "text-to-image",
       "adapter_key": "jimeng-images.v1",
-      "enabled": true,
-      "recommended": true,
+      "enabled": false,
+      "recommended": false,
       "estimated_credits": 6,
       "cancellation_supported": false,
       "idempotent_submission": false,
@@ -27422,8 +27464,8 @@
       },
       "capability": "image-to-image",
       "adapter_key": "jimeng-images.v1",
-      "enabled": true,
-      "recommended": true,
+      "enabled": false,
+      "recommended": false,
       "estimated_credits": 6,
       "cancellation_supported": false,
       "idempotent_submission": false,
@@ -27752,7 +27794,7 @@
           "官方称多轮编辑更稳定，适合基于上一张图继续修改。"
         ],
         "weaknesses": [
-          "最高约 830 万像素（2880x2880），分辨率低于 Seedream 4.5 的 4K。"
+          "最高约 830 万像素（2880x2880），没有 4K 档。"
         ],
         "limitations": [
           "官方没有独立反向提示词参数。",
@@ -28000,7 +28042,7 @@
           "官方称多轮编辑更稳定，最多支持 10 张参考图。"
         ],
         "weaknesses": [
-          "最高约 830 万像素（2880x2880），分辨率低于 Seedream 4.5 的 4K。"
+          "最高约 830 万像素（2880x2880），没有 4K 档。"
         ],
         "limitations": [
           "官方没有独立反向提示词参数。",
@@ -30923,7 +30965,7 @@
     },
     {
       "id": "tripo/tripo-v3.1-full/text-to-3d",
-      "revision": "2026-11-22.462.2",
+      "revision": "2026-12-04.834.2",
       "provider_id": "tripo",
       "provider_name": "Tripo3D",
       "provider_short_label": "TRIPO",
@@ -31258,9 +31300,18 @@
         },
         {
           "name": "smart_low_poly",
+          "forced_when": [
+            {
+              "when": {
+                "parameter": "generate_parts",
+                "operator": "truthy"
+              },
+              "value": false
+            }
+          ],
           "label": "智能低模",
           "type": "boolean",
-          "description": "默认关闭低模优化，保留完整几何细节。",
+          "description": "默认关闭低模优化，保留完整几何细节；开启分部件模式时会自动关闭智能低模。",
           "default": false,
           "presentation": {
             "surface": "readonly",
@@ -31314,7 +31365,7 @@
           "name": "generate_parts",
           "label": "生成模式",
           "type": "boolean",
-          "description": "分部件模式生成可单独编辑的分段部件，与纹理、PBR、四边面互斥；耗时较长（进度可能长时间停在 99%）。",
+          "description": "分部件模式生成可单独编辑的分段部件；开启后会自动关闭纹理、PBR、四边面和智能低模（官方在智能低模开启时不产出分件）；耗时较长（进度可能长时间停在 99%）。",
           "default": false,
           "options": [
             {
@@ -31816,7 +31867,7 @@
     },
     {
       "id": "tripo/tripo-v3.1/text-to-3d",
-      "revision": "2026-11-06.139.1",
+      "revision": "2026-12-04.834.2",
       "provider_id": "tripo",
       "provider_name": "Tripo3D",
       "provider_short_label": "TRIPO",
@@ -32147,9 +32198,18 @@
         },
         {
           "name": "smart_low_poly",
+          "forced_when": [
+            {
+              "when": {
+                "parameter": "generate_parts",
+                "operator": "truthy"
+              },
+              "value": false
+            }
+          ],
           "label": "智能低模",
           "type": "boolean",
-          "description": "默认关闭低模优化，保留完整几何细节。",
+          "description": "默认关闭低模优化，保留完整几何细节；开启分部件模式时会自动关闭智能低模。",
           "default": false,
           "presentation": {
             "surface": "readonly",
@@ -32203,7 +32263,7 @@
           "name": "generate_parts",
           "label": "生成模式",
           "type": "boolean",
-          "description": "分部件模式生成可单独编辑的分段部件，与纹理、PBR、四边面互斥；耗时较长（进度可能长时间停在 99%）。",
+          "description": "分部件模式生成可单独编辑的分段部件；开启后会自动关闭纹理、PBR、四边面和智能低模（官方在智能低模开启时不产出分件）；耗时较长（进度可能长时间停在 99%）。",
           "default": false,
           "options": [
             {
@@ -32484,7 +32544,7 @@
     },
     {
       "id": "tripo/tripo-v3.1-full/image-to-3d",
-      "revision": "2026-11-22.462.2",
+      "revision": "2026-12-04.834.2",
       "provider_id": "tripo",
       "provider_name": "Tripo3D",
       "provider_short_label": "TRIPO",
@@ -32895,9 +32955,18 @@
         },
         {
           "name": "smart_low_poly",
+          "forced_when": [
+            {
+              "when": {
+                "parameter": "generate_parts",
+                "operator": "truthy"
+              },
+              "value": false
+            }
+          ],
           "label": "智能低模",
           "type": "boolean",
-          "description": "默认关闭低模优化，保留完整几何细节。",
+          "description": "默认关闭低模优化，保留完整几何细节；开启分部件模式时会自动关闭智能低模。",
           "default": false,
           "presentation": {
             "surface": "readonly",
@@ -32951,7 +33020,7 @@
           "name": "generate_parts",
           "label": "生成模式",
           "type": "boolean",
-          "description": "分部件模式生成可单独编辑的分段部件，与纹理、PBR、四边面互斥；耗时较长（进度可能长时间停在 99%）。",
+          "description": "分部件模式生成可单独编辑的分段部件；开启后会自动关闭纹理、PBR、四边面和智能低模（官方在智能低模开启时不产出分件）；耗时较长（进度可能长时间停在 99%）。",
           "default": false,
           "options": [
             {
@@ -33454,7 +33523,7 @@
     },
     {
       "id": "tripo/tripo-v3.1-multiview/image-to-3d",
-      "revision": "2026-11-22.462.2",
+      "revision": "2026-12-04.834.2",
       "provider_id": "tripo",
       "provider_name": "Tripo3D",
       "provider_short_label": "TRIPO",
@@ -33869,9 +33938,18 @@
         },
         {
           "name": "smart_low_poly",
+          "forced_when": [
+            {
+              "when": {
+                "parameter": "generate_parts",
+                "operator": "truthy"
+              },
+              "value": false
+            }
+          ],
           "label": "智能低模",
           "type": "boolean",
-          "description": "默认关闭低模优化，保留完整几何细节。",
+          "description": "默认关闭低模优化，保留完整几何细节；开启分部件模式时会自动关闭智能低模。",
           "default": false,
           "presentation": {
             "surface": "readonly",
@@ -33925,7 +34003,7 @@
           "name": "generate_parts",
           "label": "生成模式",
           "type": "boolean",
-          "description": "分部件模式生成可单独编辑的分段部件，与纹理、PBR、四边面互斥；耗时较长（进度可能长时间停在 99%）。",
+          "description": "分部件模式生成可单独编辑的分段部件；开启后会自动关闭纹理、PBR、四边面和智能低模（官方在智能低模开启时不产出分件）；耗时较长（进度可能长时间停在 99%）。",
           "default": false,
           "options": [
             {
@@ -34430,7 +34508,7 @@
     },
     {
       "id": "tripo/tripo-v3.1/image-to-3d",
-      "revision": "2026-11-06.139.1",
+      "revision": "2026-12-04.834.2",
       "provider_id": "tripo",
       "provider_name": "Tripo3D",
       "provider_short_label": "TRIPO",
@@ -34839,9 +34917,18 @@
         },
         {
           "name": "smart_low_poly",
+          "forced_when": [
+            {
+              "when": {
+                "parameter": "generate_parts",
+                "operator": "truthy"
+              },
+              "value": false
+            }
+          ],
           "label": "智能低模",
           "type": "boolean",
-          "description": "默认关闭低模优化，保留完整几何细节。",
+          "description": "默认关闭低模优化，保留完整几何细节；开启分部件模式时会自动关闭智能低模。",
           "default": false,
           "presentation": {
             "surface": "readonly",
@@ -34895,7 +34982,7 @@
           "name": "generate_parts",
           "label": "生成模式",
           "type": "boolean",
-          "description": "分部件模式生成可单独编辑的分段部件，与纹理、PBR、四边面互斥；耗时较长（进度可能长时间停在 99%）。",
+          "description": "分部件模式生成可单独编辑的分段部件；开启后会自动关闭纹理、PBR、四边面和智能低模（官方在智能低模开启时不产出分件）；耗时较长（进度可能长时间停在 99%）。",
           "default": false,
           "options": [
             {
@@ -35177,7 +35264,7 @@
     },
     {
       "id": "tripo/tripo-p2/image-to-3d",
-      "revision": "2026-11-12.294.1",
+      "revision": "2026-12-04.834.1",
       "provider_id": "tripo",
       "provider_name": "Tripo3D",
       "provider_short_label": "TRIPO",
@@ -35328,14 +35415,14 @@
           "options": [
             {
               "value": "fast",
-              "label": "快速 (fast，需 v3.5 纹理模型，与标准同价)"
+              "label": "快速 (fast，与标准同价)"
             },
             {
               "value": "standard",
               "label": "标准 (standard)"
             }
           ],
-          "description": "默认使用标准纹理档。快速档仅支持纹理模型版本 v3.5-20260815；官方说明 fast 与 standard 同价。detailed 与 extreme 档的官方加价未单列，本批暂不启用。",
+          "description": "默认使用标准纹理档。官方说明 fast 与 standard 同价，纹理模型版本取 v3.0 或省略（都按 v3.5 运行）时 fast 同样可用。detailed 与 extreme 档的官方加价未单列，本批暂不启用。",
           "presentation": {
             "surface": "readonly",
             "control": "select",
@@ -35357,18 +35444,14 @@
           "options": [
             {
               "value": "v3.5-20260815",
-              "label": "v3.5 (2026-08-15，最新；支持 delight 与 fast)"
+              "label": "v3.5 (2026-08-15，最新；P 系列默认值)"
             },
             {
               "value": "v3.0-20250812",
-              "label": "v3.0 (2025-08-12；P 系列默认值)"
-            },
-            {
-              "value": "v2.5-20250123",
-              "label": "v2.5 (2025-01-23)"
+              "label": "v3.0 (2025-08-12；官方按 v3.5 运行)"
             }
           ],
-          "description": "P 系列官方默认 v3.0；本服务明确使用最新 v3.5，以启用 delight 与 fast 纹理质量。版本与纹理质量不匹配时上游返回错误 1004。",
+          "description": "P 系列官方默认纹理模型是 v3.5-20260815（delight 官方默认关闭）；v3.0-20250812 与省略该参数都按 v3.5 运行，纹理质量 fast 在这几种取值下都可用。v2.5-20250123 已下线：官方自 2026-12-01 起返回 HTTP 400、错误码 2015，不再提供（官方 P 页面与 models/p2，核对 2026-12-04）。",
           "presentation": {
             "surface": "readonly",
             "control": "select",
@@ -35488,7 +35571,7 @@
           "label": "光照去除",
           "type": "boolean",
           "default": true,
-          "description": "去除输入图片中的光照影响，只有 v3.5 纹理模型读取该参数；默认开启。",
+          "description": "去除输入图片中的光照影响；官方默认关闭，本服务默认开启。",
           "presentation": {
             "surface": "readonly",
             "control": "boolean"
@@ -35540,23 +35623,6 @@
             "surface": "hidden",
             "control": "boolean"
           }
-        }
-      ],
-      "input_rules": [
-        {
-          "forbidden_when": [
-            {
-              "parameter": "texture_quality",
-              "operator": "equals",
-              "value": "fast"
-            },
-            {
-              "parameter": "texture_version",
-              "operator": "not-equals",
-              "value": "v3.5-20260815"
-            }
-          ],
-          "message": "纹理质量 fast 仅支持纹理模型版本 v3.5-20260815"
         }
       ],
       "outputs": [
@@ -35670,7 +35736,7 @@
     },
     {
       "id": "tripo/tripo-p2-multiview/image-to-3d",
-      "revision": "2026-11-12.294.1",
+      "revision": "2026-12-04.834.1",
       "provider_id": "tripo",
       "provider_name": "Tripo3D",
       "provider_short_label": "TRIPO",
@@ -35840,14 +35906,14 @@
           "options": [
             {
               "value": "fast",
-              "label": "快速 (fast，需 v3.5 纹理模型，与标准同价)"
+              "label": "快速 (fast，与标准同价)"
             },
             {
               "value": "standard",
               "label": "标准 (standard)"
             }
           ],
-          "description": "默认使用标准纹理档。快速档仅支持纹理模型版本 v3.5-20260815；官方说明 fast 与 standard 同价。detailed 与 extreme 档的官方加价未单列，本批暂不启用。",
+          "description": "默认使用标准纹理档。官方说明 fast 与 standard 同价，纹理模型版本取 v3.0 或省略（都按 v3.5 运行）时 fast 同样可用。detailed 与 extreme 档的官方加价未单列，本批暂不启用。",
           "presentation": {
             "surface": "readonly",
             "control": "select",
@@ -35869,18 +35935,14 @@
           "options": [
             {
               "value": "v3.5-20260815",
-              "label": "v3.5 (2026-08-15，最新；支持 delight 与 fast)"
+              "label": "v3.5 (2026-08-15，最新；P 系列默认值)"
             },
             {
               "value": "v3.0-20250812",
-              "label": "v3.0 (2025-08-12；P 系列默认值)"
-            },
-            {
-              "value": "v2.5-20250123",
-              "label": "v2.5 (2025-01-23)"
+              "label": "v3.0 (2025-08-12；官方按 v3.5 运行)"
             }
           ],
-          "description": "P 系列官方默认 v3.0；本服务明确使用最新 v3.5，以启用 delight 与 fast 纹理质量。版本与纹理质量不匹配时上游返回错误 1004。",
+          "description": "P 系列官方默认纹理模型是 v3.5-20260815（delight 官方默认关闭）；v3.0-20250812 与省略该参数都按 v3.5 运行，纹理质量 fast 在这几种取值下都可用。v2.5-20250123 已下线：官方自 2026-12-01 起返回 HTTP 400、错误码 2015，不再提供（官方 P 页面与 models/p2，核对 2026-12-04）。",
           "presentation": {
             "surface": "readonly",
             "control": "select",
@@ -36000,7 +36062,7 @@
           "label": "光照去除",
           "type": "boolean",
           "default": true,
-          "description": "去除输入图片中的光照影响，只有 v3.5 纹理模型读取该参数；默认开启。",
+          "description": "去除输入图片中的光照影响；官方默认关闭，本服务默认开启。",
           "presentation": {
             "surface": "readonly",
             "control": "boolean"
@@ -36052,23 +36114,6 @@
             "surface": "hidden",
             "control": "boolean"
           }
-        }
-      ],
-      "input_rules": [
-        {
-          "forbidden_when": [
-            {
-              "parameter": "texture_quality",
-              "operator": "equals",
-              "value": "fast"
-            },
-            {
-              "parameter": "texture_version",
-              "operator": "not-equals",
-              "value": "v3.5-20260815"
-            }
-          ],
-          "message": "纹理质量 fast 仅支持纹理模型版本 v3.5-20260815"
         }
       ],
       "outputs": [
@@ -36184,7 +36229,7 @@
     },
     {
       "id": "tripo/tripo-p2/text-to-3d",
-      "revision": "2026-11-12.294.1",
+      "revision": "2026-12-04.834.1",
       "provider_id": "tripo",
       "provider_name": "Tripo3D",
       "provider_short_label": "TRIPO",
@@ -36320,14 +36365,14 @@
           "options": [
             {
               "value": "fast",
-              "label": "快速 (fast，需 v3.5 纹理模型，与标准同价)"
+              "label": "快速 (fast，与标准同价)"
             },
             {
               "value": "standard",
               "label": "标准 (standard)"
             }
           ],
-          "description": "默认使用标准纹理档。快速档仅支持纹理模型版本 v3.5-20260815；官方说明 fast 与 standard 同价。detailed 与 extreme 档的官方加价未单列，本批暂不启用。",
+          "description": "默认使用标准纹理档。官方说明 fast 与 standard 同价，纹理模型版本取 v3.0 或省略（都按 v3.5 运行）时 fast 同样可用。detailed 与 extreme 档的官方加价未单列，本批暂不启用。",
           "presentation": {
             "surface": "readonly",
             "control": "select",
@@ -36349,18 +36394,14 @@
           "options": [
             {
               "value": "v3.5-20260815",
-              "label": "v3.5 (2026-08-15，最新；支持 delight 与 fast)"
+              "label": "v3.5 (2026-08-15，最新；P 系列默认值)"
             },
             {
               "value": "v3.0-20250812",
-              "label": "v3.0 (2025-08-12；P 系列默认值)"
-            },
-            {
-              "value": "v2.5-20250123",
-              "label": "v2.5 (2025-01-23)"
+              "label": "v3.0 (2025-08-12；官方按 v3.5 运行)"
             }
           ],
-          "description": "P 系列官方默认 v3.0；本服务明确使用最新 v3.5，以启用 delight 与 fast 纹理质量。版本与纹理质量不匹配时上游返回错误 1004。",
+          "description": "P 系列官方默认纹理模型是 v3.5-20260815（delight 官方默认关闭）；v3.0-20250812 与省略该参数都按 v3.5 运行，纹理质量 fast 在这几种取值下都可用。v2.5-20250123 已下线：官方自 2026-12-01 起返回 HTTP 400、错误码 2015，不再提供（官方 P 页面与 models/p2，核对 2026-12-04）。",
           "presentation": {
             "surface": "readonly",
             "control": "select",
@@ -36427,7 +36468,7 @@
           "label": "光照去除",
           "type": "boolean",
           "default": true,
-          "description": "去除输入图片中的光照影响，只有 v3.5 纹理模型读取该参数；默认开启。",
+          "description": "去除输入图片中的光照影响；官方默认关闭，本服务默认开启。",
           "presentation": {
             "surface": "readonly",
             "control": "boolean"
@@ -36479,23 +36520,6 @@
             "surface": "hidden",
             "control": "boolean"
           }
-        }
-      ],
-      "input_rules": [
-        {
-          "forbidden_when": [
-            {
-              "parameter": "texture_quality",
-              "operator": "equals",
-              "value": "fast"
-            },
-            {
-              "parameter": "texture_version",
-              "operator": "not-equals",
-              "value": "v3.5-20260815"
-            }
-          ],
-          "message": "纹理质量 fast 仅支持纹理模型版本 v3.5-20260815"
         }
       ],
       "outputs": [
@@ -45702,7 +45726,7 @@
     },
     {
       "id": "hyper3d/bang/local-model",
-      "revision": "2026-10-21.187.2",
+      "revision": "2026-12-04.834.1",
       "provider_id": "hyper3d",
       "provider_name": "Hyper3D",
       "provider_short_label": "HYPER3D",
@@ -45756,7 +45780,12 @@
         },
         "download_files": [
           {
-            "name_suffix": "_pbr.glb"
+            "name_suffix": "_pbr.glb",
+            "when": { "parameter": "material", "operator": "not-equals", "value": "None" }
+          },
+          {
+            "name": "base.glb",
+            "when": { "parameter": "material", "operator": "equals", "value": "None" }
           }
         ]
       },
@@ -45962,6 +45991,139 @@
         "unit": "hyper3d.credit",
         "unit_label": "Hyper3D credits",
         "base_amount": "2"
+      }
+    },
+    {
+      "id": "hyper3d/rigging/rodin-task",
+      "revision": "2026-12-04.838.1",
+      "provider_id": "hyper3d",
+      "provider_name": "Hyper3D",
+      "provider_short_label": "HYPER3D",
+      "model_id": "rigging-rodin-task",
+      "model_name": "Rodin 绑骨（Rodin 来源）",
+      "description": "给 Rodin Gen-2.5 文生或图生 3D 生成的模型绑骨，骨架类型默认由上游自动判断，也可以按角色选人形、四足、鸟类、龙、怪兽模板；交付带骨骼的 GLB，不含动画。只接收本人本会话成功交付的 Rodin 原生模型：纹理重做、Bang 拆分与绑骨的结果，以及上传的模型文件都不能作为来源。",
+      "adapter_key": "hyper3d.rodin.v1",
+      "enabled": true,
+      "default": false,
+      "recommended": false,
+      "cancellation_supported": false,
+      "idempotent_submission": false,
+      "timeout_seconds": 3600,
+      "job_timeout_seconds": 3600,
+      "poll_interval_seconds": 5,
+      "retry": {
+        "max_attempts": 2,
+        "initial_backoff_seconds": 30,
+        "max_backoff_seconds": 300,
+        "retryable": [
+          "rate_limited",
+          "upstream_unavailable"
+        ]
+      },
+      "materialize_attempts": 8,
+      "outputs": [
+        {
+          "role": "model",
+          "minimum": 1,
+          "media_types": [
+            "model/gltf-binary"
+          ],
+          "max_bytes": 1073741824,
+          "variant": "glb",
+          "delivery": "required",
+          "fidelity": "skeleton"
+        }
+      ],
+      "asset_hosts": [
+        "file.hyper3d.com"
+      ],
+      "provider_options": {
+        "endpoint": "rigging",
+        "observe_endpoint": "status",
+        "download_endpoint": "download",
+        "request_template": {
+          "geometry_file_format": "glb"
+        },
+        "download_files": [
+          {
+            "name_suffix": ".glb"
+          }
+        ]
+      },
+      "domain": "processing",
+      "display_order": 3,
+      "capability": "rigging",
+      "parameters": [
+        {
+          "name": "source_task",
+          "label": "来源 Rodin 模型",
+          "type": "task",
+          "required": true,
+          "wire_name": "asset_id",
+          "semantic": "source-task",
+          "task_source_kind": "upstream_job",
+          "same_provider": true,
+          "same_session": true,
+          "task_capabilities": [
+            "text-to-3d",
+            "image-to-3d"
+          ],
+          "task_offerings": [
+            "hyper3d/rodin-gen-2.5/text-to-3d",
+            "hyper3d/rodin-gen-2.5/image-to-3d"
+          ],
+          "task_source_alternative": "可改走的路径：先用 Rodin Gen-2.5 文生或图生 3D 生成（或重新生成）模型，再对它绑骨；纹理重做、Bang 拆分和绑骨的结果，以及上传的模型文件，这一步都不接收，上传的模型文件可改用接受本地模型的绑骨服务。",
+          "description": "本人本会话已成功交付的上述 Rodin 服务；不接受其他服务、加工结果或任意上游 UUID。"
+        },
+        {
+          "name": "bone_template",
+          "label": "骨架模板",
+          "type": "select",
+          "default": "auto",
+          "options": [
+            { "value": "auto", "label": "自动判断" },
+            { "value": "human", "label": "人形" },
+            { "value": "quadruped", "label": "四足" },
+            { "value": "bird", "label": "鸟类" },
+            { "value": "dragon", "label": "龙" },
+            { "value": "kaiju", "label": "怪兽" }
+          ],
+          "description": "默认由上游按模型自动选择骨架；模型明显是某一类生物时，Agent 可以指定对应模板。",
+          "presentation": {
+            "surface": "readonly",
+            "control": "select"
+          },
+          "omit_when": [
+            {"parameter": "bone_template", "operator": "equals", "value": "auto"}
+          ],
+          "adjustment_policy": "advised",
+          "adjustment_reason": "默认由上游自动判断骨架，通常不需要改。Agent 可在模型明显属于某一类生物时说明理由并指定模板。"
+        },
+        {
+          "name": "skinning_method",
+          "label": "蒙皮方式",
+          "type": "select",
+          "default": "shell",
+          "options": [
+            { "value": "shell", "label": "Shell（默认）" },
+            { "value": "core", "label": "Core" }
+          ],
+          "description": "官方页只在示例里列出 shell 与 core，没有定义取值差异；默认 shell。",
+          "presentation": {
+            "surface": "readonly",
+            "control": "select"
+          },
+          "adjustment_policy": "advised",
+          "adjustment_reason": "官方没有说明两种蒙皮方式的差别，默认 shell 不建议更改。Agent 只有在默认结果的蒙皮明显有问题时才说明理由改用 core。"
+        }
+      ],
+      "capability_order": 0,
+      "credits_metered": true,
+      "native_pricing": {
+        "version": 1,
+        "unit": "hyper3d.credit",
+        "unit_label": "Hyper3D credits",
+        "base_amount": "0.5"
       }
     },
     {

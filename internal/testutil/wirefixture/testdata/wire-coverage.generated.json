@@ -1,7 +1,7 @@
 {
   "version": 2,
   "catalog": "internal/catalog/default_catalog.json",
-  "catalog_sha256": "979113ef724aa3057ede1c60c49c05f2f495a8bfb6facdf352a0d1d606f38ac8",
+  "catalog_sha256": "9d574ffe8b8813227b8f896aeda4ca4750a5d702fa578f86b50f4b919e616d4f",
   "samples": [
     "internal/app/testdata/agent-flow/agent-flow.candidate.json",
     "internal/providers/hyper3d/testdata/rodin-image-to-3d.candidate.json",
@@ -87,24 +87,27 @@
   ],
   "counts": {
     "offerings": {
-      "disabled": 26,
-      "disabled-zero-egress": 26,
-      "enabled": 60,
+      "disabled": 28,
+      "disabled-zero-egress": 28,
+      "enabled": 59,
       "local-no-wire": 6,
-      "missing": 2,
+      "missing": 3,
       "partial": 14,
-      "real": 38,
-      "total": 86
+      "real": 36,
+      "total": 87
     },
     "units": {
       "derived": 38,
-      "disabled-zero-egress": 11,
+      "disabled-zero-egress": 13,
       "local-no-wire": 4,
+      "missing": 1,
       "real": 150,
-      "total": 203
+      "total": 206
     }
   },
-  "incomplete": [],
+  "incomplete": [
+    "hyper3d.rodin.v1|rigging|declared:rigging"
+  ],
   "units": [
     {
       "adapter_key": "connection:GPT",
@@ -574,6 +577,20 @@
     },
     {
       "adapter_key": "hyper3d.rodin.v1",
+      "capability": "rigging",
+      "endpoint": "declared:rigging",
+      "evidence": "missing",
+      "evidence_files": [],
+      "offerings": [
+        {
+          "id": "hyper3d/rigging/rodin-task",
+          "model_id": "rigging-rodin-task",
+          "enabled": true
+        }
+      ]
+    },
+    {
+      "adapter_key": "hyper3d.rodin.v1",
       "capability": "text-to-3d",
       "endpoint": "GET /api/v2/check_balance",
       "hosts": [
@@ -710,6 +727,20 @@
     {
       "adapter_key": "jimeng-images.v1",
       "capability": "image-to-image",
+      "endpoint": "(disabled)",
+      "evidence": "disabled-zero-egress",
+      "evidence_files": [],
+      "offerings": [
+        {
+          "id": "jimeng/seedream-4-5/image-to-image",
+          "model_id": "doubao-seedream-4-5-251128",
+          "enabled": false
+        }
+      ]
+    },
+    {
+      "adapter_key": "jimeng-images.v1",
+      "capability": "image-to-image",
       "endpoint": "POST /api/v3/images/generations",
       "hosts": [
         "ark.cn-beijing.volces.com"
@@ -723,14 +754,23 @@
       ],
       "offerings": [
         {
-          "id": "jimeng/seedream-4-5/image-to-image",
-          "model_id": "doubao-seedream-4-5-251128",
-          "enabled": true
-        },
-        {
           "id": "jimeng/seedream-5-5/image-to-image",
           "model_id": "doubao-seedream-5-5-261028",
           "enabled": true
+        }
+      ]
+    },
+    {
+      "adapter_key": "jimeng-images.v1",
+      "capability": "text-to-image",
+      "endpoint": "(disabled)",
+      "evidence": "disabled-zero-egress",
+      "evidence_files": [],
+      "offerings": [
+        {
+          "id": "jimeng/seedream-4-5/text-to-image",
+          "model_id": "doubao-seedream-4-5-251128",
+          "enabled": false
         }
       ]
     },
@@ -749,11 +789,6 @@
         "internal/testutil/fakeupstream/jimeng/api-v3/testdata/jimeng-api-v3-text-to-image.candidate.json"
       ],
       "offerings": [
-        {
-          "id": "jimeng/seedream-4-5/text-to-image",
-          "model_id": "doubao-seedream-4-5-251128",
-          "enabled": true
-        },
         {
           "id": "jimeng/seedream-5-5/text-to-image",
           "model_id": "doubao-seedream-5-5-261028",
@@ -4545,6 +4580,16 @@
       ]
     },
     {
+      "id": "hyper3d/rigging/rodin-task",
+      "model_id": "rigging-rodin-task",
+      "adapter_key": "hyper3d.rodin.v1",
+      "enabled": true,
+      "evidence": "missing",
+      "units": [
+        "hyper3d.rodin.v1|rigging|declared:rigging"
+      ]
+    },
+    {
       "id": "hyper3d/rodin-gen-2.5/image-to-3d",
       "model_id": "rodin-gen-2.5",
       "adapter_key": "hyper3d.rodin.v1",
@@ -4589,20 +4634,20 @@
       "id": "jimeng/seedream-4-5/image-to-image",
       "model_id": "doubao-seedream-4-5-251128",
       "adapter_key": "jimeng-images.v1",
-      "enabled": true,
-      "evidence": "real",
+      "enabled": false,
+      "evidence": "disabled-zero-egress",
       "units": [
-        "jimeng-images.v1|image-to-image|POST /api/v3/images/generations"
+        "jimeng-images.v1|image-to-image|(disabled)"
       ]
     },
     {
       "id": "jimeng/seedream-4-5/text-to-image",
       "model_id": "doubao-seedream-4-5-251128",
       "adapter_key": "jimeng-images.v1",
-      "enabled": true,
-      "evidence": "real",
+      "enabled": false,
+      "evidence": "disabled-zero-egress",
       "units": [
-        "jimeng-images.v1|text-to-image|POST /api/v3/images/generations"
+        "jimeng-images.v1|text-to-image|(disabled)"
       ]
     },
     {

@@ -389,6 +389,8 @@ func TestDefaultCatalogKeepsOtherOfferingsLegacy(t *testing.T) {
 		"hyper3d/bang/rodin-task":     true,
 		"hyper3d/bang/local-model":    true,
 		"hyper3d/texture/local-model": true,
+		// #838 Rodin Rigging (Rodin source): one required skeleton GLB.
+		"hyper3d/rigging/rodin-task": true,
 		// #189 Creative Lab first batch: exact image, model, material, texture
 		// and print slots from the current official stage contracts.
 		"meshy/creative-lab/fridge-magnet/prototype":     true,

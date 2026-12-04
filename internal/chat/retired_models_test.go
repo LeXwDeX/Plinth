@@ -269,3 +269,29 @@ func TestStartTurnStoresAMovedLockWithTheTurn(t *testing.T) {
 	}
 	requireLocksStored(t, service, session.ID, "meshy-7", "")
 }
+
+// #840: with the shipped Schema's retirements (Seedream 4.5 → 5.5 among them),
+// a session locked on the taken-down Seedream 4.5 runs its turn on Seedream
+// 5.5 and the turn records the switch for the generation step's note; the
+// session's own lock row stays the person's click.
+func TestStartTurnMovesASeedream45LockAndPickToSeedream55(t *testing.T) {
+	product, err := catalog.LoadDefault()
+	if err != nil {
+		t.Fatal(err)
+	}
+	service := newChatServiceWith(t, newMemoryChatRepository(), func(config *chat.ServiceConfig) {
+		config.RetiredModels = product.RetiredModelSuccessors()
+	})
+	session := lockedSession(t, service, "", "doubao-seedream-4-5-251128")
+	turn := startedTurn(t, service, session.ID, chat.TurnOptions{CreativeDomain: "image",
+		DomainModels: map[string]string{"image": "doubao-seedream-4-5-251128"}})
+	if turn.Options.ExplicitModelImage != "doubao-seedream-5-5-261028" || turn.Options.DomainModels["image"] != "doubao-seedream-5-5-261028" {
+		t.Fatalf("frozen lock %q, picks %v", turn.Options.ExplicitModelImage, turn.Options.DomainModels)
+	}
+	want := []chat.RetiredModelSwitch{{Domain: "image", From: "doubao-seedream-4-5-251128", FromName: "Seedream 4.5 (高质量)",
+		To: "doubao-seedream-5-5-261028", ToName: "Seedream 5.5 (高质量)"}}
+	if !reflect.DeepEqual(turn.Options.RetiredModels, want) {
+		t.Fatalf("recorded switches = %+v", turn.Options.RetiredModels)
+	}
+	requireLocksStored(t, service, session.ID, "", "doubao-seedream-4-5-251128")
+}

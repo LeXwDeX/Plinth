@@ -131,7 +131,7 @@ func TestAgentOfferingsProjectionCarriesAlphaOutput(t *testing.T) {
 	want := map[string]string{
 		"openai/gpt-image-2/image-to-image":        "native",
 		"gemini/gemini-3-pro-image/image-to-image": "none",
-		"jimeng/seedream-4-5/text-to-image":        "none",
+		"jimeng/seedream-5-5/text-to-image":        "native",
 	}
 	seen := map[string]bool{}
 	for _, capability := range projection.Capabilities {

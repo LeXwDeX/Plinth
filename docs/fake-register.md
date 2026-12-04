@@ -18,16 +18,16 @@
 
 | Provider / API | real | constructed | gap | 合计 | 最近一次真实调用 |
 |---|---|---|---|---|---|
-| `tripo/v3` | 27 | 29 | 2 | 58 | 2026-11-25 |
+| `tripo/v3` | 27 | 33 | 2 | 62 | 2026-11-25 |
 | `openai/v1` | 5 | 17 | 0 | 22 | 2026-11-25 |
 | `meshy/openapi-v1` | 25 | 28 | 0 | 53 | 2026-11-25 |
 | `meshy/openapi-v2` | 7 | 6 | 0 | 13 | 2026-11-24 |
-| `hyper3d/api-v2` | 9 | 13 | 0 | 22 | 2026-11-24 |
+| `hyper3d/api-v2` | 10 | 17 | 3 | 30 | 2026-11-24 |
 | `openai/images-v1` | 4 | 8 | 1 | 13 | 2026-11-25 |
 | `gemini/images-v1` | 2 | 4 | 3 | 9 | 2026-10-29 |
 | `jimeng/api-v3` | 2 | 6 | 0 | 8 | 2026-10-29 |
 | `matting/api-v1` | 3 | 6 | 0 | 9 | 2026-11-23 |
-| 合计 | 84 | 117 | 6 | 207 | 2026-11-25 |
+| 合计 | 85 | 125 | 9 | 219 | 2026-11-25 |
 
 「最近一次真实调用」取该版本 `real` 条目所引样本中最新的 `captured_at_utc`；未入库的真实观测不计入。
 
@@ -151,6 +151,23 @@
 - 核对日期：2026-10-29
 - 没有真实样本的原因：真实调用观测到了，但原始请求与响应没有作为脱敏样本入库；且不是自然过期，只是同一条服务端分支
 
+#### `tripo-v3/files-retention-fields` · response-shape · constructed
+
+- 端点：`GET /tasks/{task_id}`
+- 行为：files-retention 场景：已完成任务的轮询体带 files_expired:false 与 files_expire_at（ISO 8601 UTC，创建日 UTC 日期加 8 天的 00:00:00Z，至少 7 个整天）。未选该场景的任务不带这两个字段，因为已入库的真实样本早于该政策，默认轮询要与样本逐键一致。
+- 依据：Tripo 官方 Task Lifecycle 页：产物保留 7 天；files_expire_at 为 ISO 8601 UTC 截止时间，创建于 2026-12-01 及之后的任务按（创建日 UTC 日期 + 8 天）T00:00:00Z 计算；应以返回字段为准，不在客户端重算（Asset retention / files_expired，读取 2026-12-04）
+- 核对日期：2026-12-04
+- 没有真实样本的原因：已入库的真实样本均采于该政策生效之前，没有这两个字段；#836 不允许走真实调用（3D 只用 fake）。字段是否对未完成任务出现、是否对所有产文件的任务类型出现，官方只写“适用时存在”，未核实
+
+#### `tripo-v3/files-expired` · state-machine · constructed
+
+- 端点：`GET /tasks/{task_id}`、`GET /artifacts/{task_id}/{name}`
+- 行为：files-expired 场景：第一次完成读取返回正常成功体（带保留字段），其产物 URL 下载即失败（403 text/xml AccessDenied，与 artifact-expired 同一条分支）；之后每次读取仍是 200、status 仍为 success、计费信息保留，但 files_expired 为 true、files_expire_at 已过去、output 字段整个省略。
+- 依据：Tripo 官方 Task Lifecycle 页：过期后 files_expired 为 true 且 V3 响应省略 output；GET /v3/tasks/{task_id} 仍返回 200 且状态与计费元数据保留；应检查 files_expired === true 而不是 output === null；签名 URL 有有限寿命，保留期内重新查询任务可刷新（Asset retention / files_expired，读取 2026-12-04）
+- 核对日期：2026-12-04
+- 没有真实样本的原因：没有真实过期任务的样本（保留期 7 天，且 #836 不允许走真实调用）；过期后下载失败的 HTTP 状态与体沿用 CloudFront 对失效签名 URL 的已观测分支，是否与保留期删除后的文件一致未核实
+- 备注：fake 等不了 7 天，用场景词代替时间：第一次读取之后一律视为已过期。官方还写：过期的 task_id 传给下游端点返回 400（code=2006），fake 未模拟这一条（转换与加工的过期来源另案，不在 #836 范围）；旧响应里可能出现内部状态 banned / expired，官方说统一报为 failed，fake 不发出。
+
 #### `tripo-v3/text-to-model-h-shape` · response-shape · real
 
 - 端点：`POST /generation/text-to-model`
@@ -161,10 +178,10 @@
 #### `tripo-v3/create-400-1004` · error-code-and-text · real
 
 - 端点：`POST /generation/text-to-model`、`POST /mesh/smartsegment`、`POST /models/convert`
-- 行为：参数拒绝答 400/code 1004 信封（带 request_id）。真实文案：未知或退役的模型名答「invalid model '<name>', allowed values: P1-20260311, P2-20260801, v2.5-20250123, v3.0-20250812, v3.1-20260211」（按字节序，退役的 v2.0-20240919 也是这一答复）；未给 texture 时 generate_parts 答「generate_parts is incompatible with texture; set texture=false to generate parts」；v2.5 贴图配 fast 答「texture_quality 'fast' requires texture v3.5-20260815; got v2.5-20250123」；未知 seg_type 答「invalid seg_type; allowed: image, model」；转换到 GLB 答「invalid format 'GLB', allowed values: 3MF, FBX, GLTF, OBJ, STL, USDZ」。
+- 行为：参数拒绝答 400/code 1004 信封（带 request_id）。真实文案（2026-11-25 及之前的样本）：未知或退役的模型名答「invalid model '<name>', allowed values: P1-20260311, P2-20260801, v2.5-20250123, v3.0-20250812, v3.1-20260211」（按字节序，退役的 v2.0-20240919 也是这一答复；2026-12-01 起 v2.5-20250123 退役，名单是否随之变化未知，fake 保留样本里的名单）；未给 texture 时 generate_parts 答「generate_parts is incompatible with texture; set texture=false to generate parts」；2026-11-25 当日 v2.5 贴图配 fast 答「texture_quality 'fast' requires texture v3.5-20260815; got v2.5-20250123」（2026-12-01 起 v2.5 一律答 400/2015，fake 已改，见 tripo-v3/retired-v25）；未知 seg_type 答「invalid seg_type; allowed: image, model」；转换到 GLB 答「invalid format 'GLB', allowed values: 3MF, FBX, GLTF, OBJ, STL, USDZ」。
 - 样本：`internal/testutil/fakeupstream/tripo/v3/testdata/tripo-v3-account.candidate.json`（2026-10-29，captured，app_revision `unknown`，catalog_revision `unknown`）
 - 样本：`internal/testutil/fakeupstream/tripo/v3/testdata/evidence-577-negative-probes.candidate.json`（2026-11-24，captured，app_revision `b705f2032096c5c90cbbd180ead4f592dbf6b4ee`，catalog_revision `unknown`）
-- 备注：其余 1004 文案（其他枚举、范围、来源任务与 v3.0 门槛、pbr=true 时的 generate_parts、v2.5 模型隐含的 fast）没有免费请求能取到，仍为构造，见 tripo-v3/generation-request-contract。
+- 备注：其余 1004 文案（其他枚举、范围、来源任务与 v3.0 门槛、pbr=true 时的 generate_parts）没有免费请求能取到，仍为构造，见 tripo-v3/generation-request-contract。
 
 #### `tripo-v3/generation-h-echo` · request-validation · real
 
@@ -183,7 +200,27 @@
 - 依据：https://developers.tripo3d.ai/en/docs/generation-text-to-model/standard（Text to model：generate_parts、pbr 与 texture_quality，2026-11-25 复核（#579））
 - 核对日期：2026-11-25
 - 没有真实样本的原因：真实请求只覆盖 H 系列文生与图生的合法请求（见 tripo-v3/generation-h-echo）和 create-400-1004 所列的几种拒绝；P 系列从未请求
-- 备注：H 系列合法请求的回显已为 real（tripo-v3/generation-h-echo）；本条只覆盖其余部分。 2026-11-25 复核（#579）：以下三处文档不确定或内部冲突，行为不动，待零费用探测——generate_parts 为 true 且省略 pbr 时（generation.go 按 pbr 默认 false 放行，文档字面读法应答 1004）；v2.5 模型带 texture_quality；P 系列带 H 系列专属参数。
+- 备注：H 系列合法请求的回显已为 real（tripo-v3/generation-h-echo）；本条只覆盖其余部分。 2026-11-25 复核（#579）：以下三处文档不确定或内部冲突，行为不动，待零费用探测——generate_parts 为 true 且省略 pbr 时（generation.go 按 pbr 默认 false 放行，文档字面读法应答 1004）；P 系列带 H 系列专属参数。（v2.5 模型带 texture_quality 一项已随 v2.5 退役消失，见 tripo-v3/retired-v25。）
+
+#### `tripo-v3/retired-v25` · error-code-and-text · constructed
+
+- 端点：`POST /generation/text-to-model`、`POST /generation/image-to-model`、`POST /generation/multiview-to-model`
+- 行为：v2.5-20250123 作 model 或作 texture_version 都答 HTTP 400、code 2015「The version has been deprecated, please try higher version」（文案取错误页，官方页面没有引用退役版本得到的正文），先于其他参数取值检查（请求体无效或缺必填字段时仍先答 1003/1004）；texture_version 只收 v3.5-20260815 与 v3.0-20250812；texture_quality=fast 不再要求某个贴图版本，配 v3.0 或省略都接受（官方：v3.0 与省略都按 v3.5 运行）。
+- 依据：https://developers.tripo3d.ai/en/docs/generation-text-to-model/p（Text to model (P)：texture_version，v2.5-20250123 自 2026-12-01 起 400/2015，核对 2026-12-04（#834））
+- 依据：https://developers.tripo3d.ai/en/models/p2（P2：v3.0 与省略 texture_version 都按 v3.5 运行，fast 可用，核对 2026-12-04（#834））
+- 依据：https://developers.tripo3d.ai/en/docs/changelog（Changelog：2026-11 条目，核对 2026-12-04（#834））
+- 依据：https://developers.tripo3d.ai/en/docs/error-handling（Error handling：code 2015）
+- 核对日期：2026-12-04
+- 没有真实样本的原因：2026-12-01 退役之后没有真实请求：2015 的响应正文与 request_id 等信封细节取自错误页；2026-11-25 的免费探测（#577）取到的 1004 答复是退役前一天的，样本保持原样，探测表以 NowCode 记现行答复；模型名单文案（1004）是否随退役变化未知
+- 备注：2026-11-25 的探测样本（evidence-577-negative-probes）里 v2.5 的 1004 答复仍是真实记录，不是现行行为。后续如做零费用探测，先在 Issue 声明（3D 真实调用门禁）。
+
+#### `tripo-v3/generate-parts-smart-low-poly` · request-validation · constructed
+
+- 端点：`POST /generation/text-to-model`、`POST /generation/image-to-model`、`POST /generation/multiview-to-model`
+- 行为：generate_parts 与 smart_low_poly 同时为 true 时上游不拒绝（官方只写 smart_low_poly=true 时不产出分件）：fake 接受该请求，按定价页的各项加价计费（同开的账单文档没写），且本来就不为任何请求产出分件，所以同开时同样没有分件。Plinth 侧自动关闭智能低模：开分部件时 Schema 的 forced_when 把 smart_low_poly 强制为 false，同开请求不会从 Plinth 发到上游（不拒绝用户，#700）。
+- 依据：https://developers.tripo3d.ai/en/docs/generation-text-to-model/standard（Text to model：smart_low_poly=true 时不产出分件，核对 2026-12-04（#834））
+- 核对日期：2026-12-04
+- 没有真实样本的原因：没有用同开请求真实调用过；上游是否拒绝、是否仍收 generate_parts 的 +20，以及 fake 没有分件产物的建模缺口，都没有证据（#834 不允许真实调用）
 
 #### `tripo-v3/text-to-model-p-series` · request-validation · constructed
 
@@ -1395,6 +1432,23 @@
 - 没有真实样本的原因：冲突与缺图的拒绝状态没有真实请求过；来源未完成的 ASSET_NOT_AVAILABLE 为已观测
 - 备注：2026-11-25 复核（#579），行为不动：asset_id 与 model 两者都没有时 fake 答 HTTP 201 INVALID_REQUEST，页面只写「both or neither is rejected」，没有给状态码与正文，当前页面正文与 fake 不一致，OpenAPI schema 取不到，待核对。
 
+#### `hyper3d-api-v2/bang-pack-name-by-material` · artifact-shape · real
+
+- 端点：`POST /download`
+- 行为：Bang 完成后下载列表里模型文件的名字随材质：材质 None 的列表只有 base.glb（2026-10-29 样本，请求 material=None、Basic）；材质 PBR 且 High 的列表是一个 base_high_pbr.glb（2026-11-24 真实一轮，#568，文件名在样本的下载请求路径里）。fake 照此命名，Basic 的 PBR 为 base_basic_pbr.glb；Plinth 的下载规则按所选材质匹配（#834）。
+- 样本：`internal/testutil/fakeupstream/hyper3d/api-v2/testdata/hyper3d-api-v2-bang.candidate.json`（2026-10-29，captured，app_revision `unknown`，catalog_revision `unknown`）
+- 样本：`internal/testutil/fakeupstream/hyper3d/api-v2/testdata/evidence-568-processing-high.candidate.json`（2026-11-24，captured，app_revision `unknown`，catalog_revision `unknown`）
+- 备注：只覆盖 None 与 PBR 两种材质；Shaded、All、Hybrid 见 hyper3d-api-v2/bang-pack-name-other-materials。None 配 High 的文件名同样没有样本，按 None 样本的 base.glb 构造；PBR 配 Basic 的 base_basic_pbr.glb 也没有样本，按 High 的命名构造。
+
+#### `hyper3d-api-v2/bang-pack-name-other-materials` · artifact-shape · gap
+
+- 端点：`POST /download`
+- 行为：Bang 选 Shaded、All、Hybrid 时下载列表里模型文件的名字：官方没有文档化，也没有真实样本。fake 沿用 PBR 的名字 base_<分辨率>_pbr.glb（构造）；Plinth 的下载规则对这三种材质与 PBR 一样只认以 _pbr.glb 结尾的文件，上游若用别的名字，任务在上游完成并计费后按「上游未返回声明的模型文件」失败（有界，10 次轮询后，不可重试）。
+- 依据：https://docs.hyper3d.ai/en/api-specification/bang（Bang：material 取值 PBR / Shaded / All / Hybrid / None，核对 2026-12-04（#834）；页面没有下载文件名）
+- 核对日期：2026-12-04
+- 计划：不收窄材质选项（#700 少限制用户）。需要这三种材质的真实文件名时，先在 Issue 的「真实调用」小节声明允许、列出 API 与预计费用，再按「一个 API 只走一次」各取一次最便宜的 Bang 样本，回灌 fake 后把本条改为 real；在那之前不凭猜测改 Plinth 的匹配规则。
+- Issue：#834
+
 #### `hyper3d-api-v2/texture-shape` · response-shape · real
 
 - 端点：`POST /rodin_texture_only`
@@ -1427,9 +1481,64 @@
 - 核对日期：2026-11-25
 - 没有真实样本的原因：扣费只在观测中出现，没有入库样本
 
+#### `hyper3d-api-v2/rigging-submit` · response-shape · constructed
+
+- 端点：`POST /rigging`
+- 行为：提交回执是 {message: "Submitted.", uuid, jobs{uuids, subscription_key}, consumed: 0.5}，HTTP 201；子作业数沿用 Bang 样本的 4 个，状态与下载走共享的 /status、/download。
+- 依据：https://docs.hyper3d.ai/en/api-specification/rigging（Rigging：Response fields，2026-12-04 通读（#838））
+- 核对日期：2026-12-04
+- 没有真实样本的原因：没有对 /rigging 发过真实请求（Issue #838 声明不允许走真实）；回执字段取自官方页的示例，真实子作业数未知
+
+#### `hyper3d-api-v2/rigging-request` · request-validation · constructed
+
+- 端点：`POST /rigging`
+- 行为：asset_id 与 model 恰好一个；bone_template 区分大小写（auto/human/quadruped/bird/dragon/kaiju/custom），预设不得带 hierarchy 或 skeleton_description，custom 恰好带其一；geometry_file_format 为 glb/fbx/usdz；export_skeleton_type 非 rodin 须 asset_id 加 fbx；animation_preset 与 animation_files 互斥，in_place 不与 animation_files 并用；skinning_method 只收 shell、core。
+- 依据：https://docs.hyper3d.ai/en/api-specification/rigging（Rigging：Request parameters 与 Export skeleton constraints，2026-12-04 通读（#838））
+- 核对日期：2026-12-04
+- 没有真实样本的原因：没有真实请求；拒绝时的错误码官方页没有给出，fake 统一答 HTTP 201 INVALID_REQUEST；skinning_method 官方页只在示例里出现（core、shell），未定义取值与默认值，fake 的拒绝是构造，Plinth 因此始终发送该字段（含默认 shell）、不依赖上游默认；不支持的上传格式、动画目录与动画 id、引擎骨架不兼容时的取消都没有建模
+- 备注：官方页之间矛盾：Rigging 页把 conflicting input modes 列在 HTTP 201 加 error 的业务失败里，Bang 页写 HTTP 400 覆盖 conflicting input modes；fake 的 Rigging 按 Rigging 页答 HTTP 201 INVALID_REQUEST，Bang 保持原样（见 hyper3d-api-v2/bang-input-modes）。官方页另写「只有 uuid 非空且 error 缺失或为空的 HTTP 201 才算成功」，适配器按此检查 error。
+
+#### `hyper3d-api-v2/rigging-errors` · error-code-and-text · constructed
+
+- 端点：`POST /rigging`
+- 行为：asset_id 不存在答 HTTP 201 NO_SUCH_TASK；来源未完成、是 Generate Texture、Bang 或 Rigging 的结果、或上传模型做的绑骨任务 uuid，答 HTTP 201 ASSET_NOT_AVAILABLE。
+- 依据：https://docs.hyper3d.ai/en/api-specification/rigging（Rigging：asset_id constraints 与 Error handling，2026-12-04 通读（#838））
+- 依据：https://docs.hyper3d.ai/en/api-specification/errors（Errors：NO_SUCH_TASK、ASSET_NOT_AVAILABLE）
+- 核对日期：2026-12-04
+- 没有真实样本的原因：没有真实请求；Rigging 页写明 Texture 产物不支持、上传模型任务 uuid 不能作 asset_id，但没有给错误码，ASSET_NOT_AVAILABLE 取自 errors 页对该码的描述（Bang 同一来源状态答该码为已观测，见 hyper3d-api-v2/bang-input-modes），Rigging 与 Bang 结果作来源的拒绝为推定
+- 备注：官方页另写「模型须已确认」，fake 没有确认概念，完成的 Gen-2.5 任务即视为已确认。
+
+#### `hyper3d-api-v2/rigging-pricing` · pricing · constructed
+
+- 端点：`POST /rigging`
+- 行为：每次提交 0.5 credits：提交时预留（回执 consumed 为 0.5，check_balance 的余额扣掉 0.5），全部子作业 Done 后扣除（出现 usage 记录），任务失败后释放（余额恢复、没有 usage 记录）。
+- 依据：https://docs.hyper3d.ai/en/api-specification/rigging（Rigging：Pricing，2026-12-04 通读（#838））
+- 核对日期：2026-12-04
+- 没有真实样本的原因：没有真实扣费观测；usage 的 item 名 api_rigging_rodin 为构造，真实名称未见
+
+#### `hyper3d-api-v2/rigging-download-file-name` · artifact-shape · gap
+
+- 端点：`POST /rigging`
+- 行为：官方 Rigging 页没有写输出文件名（仅动画目录预览有 <animation_id>.mp4 约定）。fake 的下载列表只有一个占位文件 rigged_model.glb，真实列表里有几个文件、叫什么、是否带动画或预览图都未知。适配器按下载列表里的 GLB 选取：唯一的 GLB 直接取；有多个时只取名字里有 rig、rigged 或 rigging 这个词（不分大小写；original 这类词中间的 rig、right 这类以 rig 起头的其他词都不算）的那个，仍无法唯一确定则失败并说明原因；没有 GLB 时在轮询上限后失败并说明原因。
+- 依据：https://docs.hyper3d.ai/en/api-specification/rigging（Rigging：Polling and download，页面明确「does not specify output file names」，2026-12-04 通读（#838））
+- 核对日期：2026-12-04
+- 没有真实样本的原因：没有对 /rigging 发过真实请求，也没有已入库的下载列表样本
+- 计划：首次真实交付可能因找不到必需产物而失败，带着这个缺口发布，风险写入发布说明。需要真实样本时另开 Issue，按 AGENTS.md「fake 不全」一条声明单个 API（上传模式、最小 fixture GLB、不带动画、0.5 credits）、取得当次同意后回灌，并把本条改为 real。
+- Issue：#838
+
+#### `hyper3d-api-v2/rigging-artifact-form` · artifact-shape · gap
+
+- 端点：`POST /rigging`
+- 行为：fake 对 /rigging 交付的是固定的带单关节蒙皮的 fixture GLB（足够通过 fidelity skeleton 的检查），不是 Rodin 做出的骨架；真实交付的骨骼结构（骨骼数、命名、与所选 bone_template 的对应）、贴图是否复用、几何是否保持、单位与朝向都未验证，也没有真实的蒙皮 GLB 可对照。
+- 依据：https://docs.hyper3d.ai/en/api-specification/rigging（Rigging：asset_id constraints（源资产不被修改，已确认贴图作为 PBR 复用），2026-12-04 通读（#838））
+- 核对日期：2026-12-04
+- 没有真实样本的原因：没有真实交付字节，fixture 的单关节蒙皮与 Rodin 的真实骨架不同
+- 计划：随下载文件名那一项的真实样本一并核对；之前，Rodin 绑骨产物是否真带骨骼只有平台的 fidelity skeleton 检查把关，fake 不复现真实骨架。
+- Issue：#838
+
 #### `hyper3d-api-v2/rate-limit-faults` · rate-limit-concurrency · constructed
 
-- 端点：`POST /rodin`、`POST /bang`、`POST /rodin_texture_only`
+- 端点：`POST /rodin`、`POST /bang`、`POST /rodin_texture_only`、`POST /rigging`
 - 行为：rate-limit、5xx、超时与丢响应场景；并行上限 API_PARALLELISM_LIMIT_REACHED。
 - 依据：https://docs.hyper3d.ai/en/api-specification/errors（Errors）
 - 核对日期：2026-11-08

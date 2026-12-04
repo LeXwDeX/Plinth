@@ -13,7 +13,7 @@ import (
 	"strings"
 	"testing"
 
-	"github.com/LeXwDeX/Plinth/internal/catalog"
+	"github.com/LeXwDeX/Plinth/internal/catalog/catalogtest"
 	"github.com/LeXwDeX/Plinth/internal/generation"
 	"github.com/LeXwDeX/Plinth/internal/providers/schemaimages"
 	"github.com/LeXwDeX/Plinth/internal/testutil/fakeupstream"
@@ -89,10 +89,7 @@ func holedMaskPNG(width, height int) []byte {
 // what it delivered, or the failure.
 func (s fakeStack) startOffering(t *testing.T, c imageConnection, id generation.OfferingID, raw string, store officialAssetStore, inputs map[string][]generation.InputAsset) (generation.Observation, error) {
 	t.Helper()
-	product, err := catalog.LoadDefault()
-	if err != nil {
-		t.Fatal(err)
-	}
+	product := catalogtest.LoadDefaultWithSeedream45(t)
 	offering, input := normalizedInput(t, product, id, raw)
 	adapter, err := schemaimages.New(schemaimages.Config{
 		BaseURL: s.base(c), APIKey: "test-key", HTTPClient: s.server.Client(),
@@ -275,10 +272,7 @@ func TestSeedream55OfferingDeliversTransparency(t *testing.T) {
 // I18: a reference list at the Offering's limit is accepted by the fake, one
 // over it is refused, and the limit the Offering declares is the official one.
 func TestFakeReferenceLimitsMatchTheOfferings(t *testing.T) {
-	product, err := catalog.LoadDefault()
-	if err != nil {
-		t.Fatal(err)
-	}
+	product := catalogtest.LoadDefaultWithSeedream45(t)
 	stack := newFakeStack(t)
 	store := officialAssetStore{"ref": solidPNG(32, 32)}
 	for _, tc := range []struct {
@@ -340,10 +334,7 @@ func TestFakeReferenceLimitsMatchTheOfferings(t *testing.T) {
 // sizes around every bound, the fake answers 200 exactly where the Catalog
 // accepts the size.
 func TestFakeSizeRulesAgreeWithTheCatalog(t *testing.T) {
-	product, err := catalog.LoadDefault()
-	if err != nil {
-		t.Fatal(err)
-	}
+	product := catalogtest.LoadDefaultWithSeedream45(t)
 	stack := newFakeStack(t)
 	edges := []int{1, 16, 480, 512, 624, 640, 720, 1008, 1024, 1280, 1440, 1536, 1920, 2048, 2560, 3000, 3840, 3856, 4000, 4096, 4097, 4112, 8192}
 	var grid [][2]int
@@ -425,10 +416,7 @@ func TestFakeSizeRulesAgreeWithTheCatalog(t *testing.T) {
 // Every size option the Offerings list is a size the fake draws, and every
 // documented Gemini option is accepted.
 func TestFakeAcceptsEveryOfferingSizeOption(t *testing.T) {
-	product, err := catalog.LoadDefault()
-	if err != nil {
-		t.Fatal(err)
-	}
+	product := catalogtest.LoadDefaultWithSeedream45(t)
 	stack := newFakeStack(t)
 	for _, tc := range []struct {
 		c        imageConnection

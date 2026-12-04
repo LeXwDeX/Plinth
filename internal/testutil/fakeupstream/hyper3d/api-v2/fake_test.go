@@ -503,7 +503,7 @@ func TestFaultScenarios(t *testing.T) {
 	} {
 		t.Run(scenario+" is an application error", func(t *testing.T) {
 			f := newFixture(t, short)
-			for _, route := range []string{"/rodin", "/bang", "/rodin_texture_only"} {
+			for _, route := range []string{"/rodin", "/bang", "/rodin_texture_only", "/rigging"} {
 				status, _, body := f.Do("POST", Prefix+route, key, textForm(), "X-Fake-Scenario", scenario)
 				if status != http.StatusCreated || body["error"] != code {
 					t.Errorf("%s = %d %v", route, status, body)

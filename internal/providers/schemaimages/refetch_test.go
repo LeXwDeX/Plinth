@@ -30,7 +30,7 @@ func TestSyncImageResultsCannotBeFetchedAgain(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	for _, id := range []generation.OfferingID{"openai/gpt-image-2/text-to-image", "gemini/gemini-3-pro-image/text-to-image", "jimeng/seedream-4-5/text-to-image"} {
+	for _, id := range []generation.OfferingID{"openai/gpt-image-2/text-to-image", "gemini/gemini-3-pro-image/text-to-image", "jimeng/seedream-5-5/text-to-image"} {
 		offering, ok := c.Get(id)
 		if !ok {
 			t.Fatalf("offering %s missing", id)
