@@ -27,7 +27,7 @@ func TestShippedPromptsKeepAReplyFromBeingWrittenTwice_827(t *testing.T) {
 		if tool.Name != "ask_choice" {
 			continue
 		}
-		for _, want := range []string{"the last thing in your reply", "do not write it again", "never list the card's options as text"} {
+		for _, want := range []string{"the last thing in your reply", "do not write it again", "never list the card's options as text", "Only when you wrote nothing before the card"} {
 			if !strings.Contains(tool.Description, want) {
 				t.Fatalf("ask_choice description lacks %q", want)
 			}
