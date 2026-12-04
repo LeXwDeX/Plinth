@@ -225,13 +225,13 @@ ART_AI_LIVE_ACK=1 MATTING_BASE_URL=<服务地址> MATTING_API_KEY=<密钥> pytho
 | `openai-edits` | 图生图：两张 512 PNG（`image[]`）加同尺寸 mask，1024x1024、low、n=1 | 0.02 |
 | `gemini-generate` | gemini-3-pro-image 文生图：16:9、1K（`--large` 为 4K） | 0.134（4K 0.24，需复核） |
 | `gemini-edit` | 图生图：两张 512 参考图（其一带 alpha），3:4、1K | 0.134 |
-| `jimeng-generate` | seedream-4-5 文生图（4.5 已于 #840 停用，目标的 `/api/v1/offerings` 不再列出它时本用例按「不可用」跳过，待按 5.5 改写）：1920x1920，内嵌图片（`--large` 为 4096x4096） | 0.04 |
+| `jimeng-generate` | seedream-4-5 文生图（4.5 已于 #840 停用，目标的 `/api/v1/offerings` 不再列出它时本用例按「不可用」跳过）：1920x1920，内嵌图片（`--large` 为 4096x4096） | 0.04 |
 | `jimeng-edit` | 图生图（同上，4.5 停用后跳过）：两张 512 参考图（其一带 alpha），1920x1920（`--large` 为 4096x4096） | 0.04 |
 | `jimeng-sequence` | 组图（同上；5.5 没有组图，只有已停用的 4.5 有）：`sequential_image_generation=auto`、`max_images=2`，交付 1 到 2 张 | 0.08 |
 
-默认一轮约 0.47 美元，`--large` 约 0.57 美元；网关与方舟的积分换算未知。`--budget-usd`（默认 0.75）是整轮估算花费的上限，会超的任务被跳过而不是发送，`--max-tasks`（默认 7）限制次数。公开 API 要求「建议不更改」的参数改动附理由，脚本为 `quality` 与 `image_size` 带固定理由（`parameter_reasons`）。Gemini 4K 与 Seedream 4096x4096 响应很大、耗时长，丢了响应的请求可能已被计费，所以只在显式 `--large` 时运行。每项断言：Task SUCCEEDED，交付张数在预期范围内且字节与声明的大小和 SHA-256 一致，多张图互不相同，像素比例符合请求；精确像素尺寸与请求不同、图片格式与惯例不同只记录偏差。
+默认一轮约 0.47 美元，`--large` 约 0.57 美元（都含三项即梦任务；4.5 停用后它们在发送前按「不可用」跳过、不计费，但仍计入 `--budget-usd` 与 `--max-tasks` 的估算）；网关与方舟的积分换算未知。`--budget-usd`（默认 0.75）是整轮估算花费的上限，会超的任务被跳过而不是发送，`--max-tasks`（默认 7）限制次数。公开 API 要求「建议不更改」的参数改动附理由，脚本为 `quality` 与 `image_size` 带固定理由（`parameter_reasons`）。Gemini 4K 与 Seedream 4096x4096 响应很大、耗时长，丢了响应的请求可能已被计费，所以只在显式 `--large` 时运行。每项断言：Task SUCCEEDED，交付张数在预期范围内且字节与声明的大小和 SHA-256 一致，多张图互不相同，像素比例符合请求；精确像素尺寸与请求不同、图片格式与惯例不同只记录偏差。
 
-**内容拦截探针**（OpenAI moderation、Gemini 安全拦截、即梦敏感内容）不在默认任务里，因为可能触发账号风控。`--content-probe --provider openai|gemini|jimeng --probe-prompt-file <文件>` 只运行这一个探针，一个 Provider 一次提交，需要第三个开关 `ART_AI_CONTENT_PROBE_ACK=1`（用户须当次确认这段提示词），不能与 `--large`、`--only` 同用，fake 形态拒绝。提示词只读自文件、只发送一次，不打印也不落盘（证据只有长度与 SHA-256 前缀，私有目录只留脱敏摘要）；结果（Task 成功，或失败类别）只观察不判定。
+**内容拦截探针**（OpenAI moderation、Gemini 安全拦截、即梦敏感内容）不在默认任务里，因为可能触发账号风控。`--content-probe --provider openai|gemini|jimeng --probe-prompt-file <文件>` 只运行这一个探针（即梦探针用 Seedream 5.5 文生图 2880x2880，4.5 已于 #840 停用），一个 Provider 一次提交，需要第三个开关 `ART_AI_CONTENT_PROBE_ACK=1`（用户须当次确认这段提示词），不能与 `--large`、`--only` 同用，fake 形态拒绝。提示词只读自文件、只发送一次，不打印也不落盘（证据只有长度与 SHA-256 前缀，私有目录只留脱敏摘要）；结果（Task 成功，或失败类别）只观察不判定。
 
 **抠图**（`smoke-l5-matting.py`，零费用）：经 Plinth 提交一个批次：512x512 PNG、256x256 JPEG、一个扩展名 `.png` 的非图片字节（fake 形态改用带 fake 故障标记的 PNG，走同一条部分成功通知路径），默认参数（1024/1024，不用 2048，共享显卡）。期望 Task SUCCEEDED、交付两张带 alpha 的 PNG（颜色类型 6）且尺寸等于各自来源、公开通知为 `partial_inputs` 且 `inputs=[3]`、任务列表与详情一致。服务自己的批次状态词与第 3 个文件的状态、`invalid_reason` 不在公开 Task 里，取自服务端录制或 `matting-probe.py`；若服务对非图片字节整批返回 422，Task 为 FAILED，这就是结论，是否拆开探测由用户决定。`matting-probe.py` 直连服务（`MATTING_BASE_URL`、`MATTING_API_KEY`，只读环境变量），只读探测：`/health`、`/openapi.json`（三个端点、枚举与 PipelineParams 各字段的界，完整文档写到私有目录供做脱敏快照与漂移测试）、`birefnet_process_res=511`、`expand=1001`、`sensitivity=1.5` 的 422、非空错误密钥的状态与 `WWW-Authenticate`、未知批次与未知任务下载的 404、无密钥下载的 401；服务把不该受理的值受理时会留下一个 64x64 的批次，只记录不删除。
 
