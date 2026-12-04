@@ -218,6 +218,38 @@ func TestUpstreamResultExpiryRefetchStopsWhenTheUpstreamReportsTheFilesExpired(t
 	}
 }
 
+// The upstream reports the files expired before the deadline it gave: the
+// source is closed as expired without a future available_until, and the
+// deadline is shown again once it has passed.
+func TestUpstreamResultExpiryEarlyExpiryShowsNoFutureDeadline(t *testing.T) {
+	ctx := context.Background()
+	h, store, port := newRetentionHarness(t)
+	deadline := h.clock.Now().Add(8 * 24 * time.Hour)
+	port.set(func(p *retentionPort) { p.expiresAt = &deadline })
+	store.setFailing(true)
+	source := submitMeshyText(t, h, "stool")
+	store.setFailing(false)
+	if source.State != generation.TaskFailed {
+		t.Fatalf("source = %s", source.State)
+	}
+	port.set(func(p *retentionPort) { p.expired = true })
+	result, err := h.module.RefetchUpstreamResult(ctx, "owner-a", source.ID, generation.RefetchByOwner)
+	if err != nil {
+		t.Fatal(err)
+	}
+	h.runUntilTerminal(t, "owner-a", result.TaskID)
+
+	view, err := h.module.RefetchEligibility(ctx, "owner-a", source.ID)
+	if err != nil || view.Eligible || view.Reason != generation.RefetchExpired || view.AvailableUntil != nil {
+		t.Fatalf("eligibility = %#v, %v: expired early, want no future available_until", view, err)
+	}
+	h.clock.Advance(9 * 24 * time.Hour)
+	view, err = h.module.RefetchEligibility(ctx, "owner-a", source.ID)
+	if err != nil || view.Eligible || view.Reason != generation.RefetchExpired || view.AvailableUntil == nil || !view.AvailableUntil.Equal(deadline) {
+		t.Fatalf("eligibility past the deadline = %#v, %v: want the reported deadline %s", view, err, deadline)
+	}
+}
+
 // A result that expires before the first download: the completed observation
 // itself says the files are gone. The task ends with the expired text at once;
 // the three materialization passes are not spent on files that cannot come.

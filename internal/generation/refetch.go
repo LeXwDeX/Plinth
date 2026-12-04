@@ -275,7 +275,10 @@ func (m *Module) refetchCandidate(ctx context.Context, owner OwnerID, taskID Tas
 	// download or claim refresh found it) or on an earlier refetch (#836).
 	if upstreamExpired || isResultExpiredFailure(task.Failure) {
 		view.Reason = RefetchExpired
-		if deadline, reported := upstreamRetentionDeadline(aggregate.Claims); reported {
+		// The reported deadline is shown only once it has passed: an upstream
+		// that expired the files early would otherwise pair "expired" with a
+		// future date.
+		if deadline, reported := upstreamRetentionDeadline(aggregate.Claims); reported && !m.clock.Now().Before(deadline) {
 			view.AvailableUntil = &deadline
 		}
 		return view, aggregate, refetches, nil
