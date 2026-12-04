@@ -87,7 +87,7 @@ func TestTextureProfileUsesSeedream55AndNot45(t *testing.T) {
 					t.Fatalf("texture_asset %s still recommends %s", shape, id)
 				}
 			}
-			if want := "jimeng/seedream-5-5/" + shape; ids[len(ids)-1] != want {
+			if want := "jimeng/seedream-5-5/" + shape; len(ids) == 0 || ids[len(ids)-1] != want {
 				t.Fatalf("texture_asset %s = %v, want Seedream 5.5 last (%s)", shape, ids, want)
 			}
 		}

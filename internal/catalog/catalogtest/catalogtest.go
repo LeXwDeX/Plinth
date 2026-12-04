@@ -89,12 +89,13 @@ func LoadDefaultWithTripoConversion(tb testing.TB) *catalog.Catalog {
 // retired for Seedream 5.5 in the shipped Schema (#840).
 const Seedream45Model = "doubao-seedream-4-5-251128"
 
-// LoadDefaultWithSeedream45 loads the default Schema as it was before #840:
-// the two Seedream 4.5 Offerings enabled and not retired. The shipped Schema
-// keeps those Offerings only for history, so the Jimeng adapter's group
-// output, JPEG delivery and 4K size paths, which Seedream 5.5 does not use but
-// the fake still serves from the real 4.5 samples, are exercised on this
-// variant instead of being dropped.
+// LoadDefaultWithSeedream45 loads the default Schema with the two Seedream 4.5
+// Offerings enabled, recommended and not retired, as before #840; the rest of
+// the Schema (the texture profile's Seedream 5.5 entries among them) stays as
+// shipped. The shipped Schema keeps those Offerings only for history, so the
+// Jimeng adapter's group output, JPEG delivery and 4K size paths, which
+// Seedream 5.5 does not use but the fake still serves from the real 4.5
+// samples, are exercised on this variant instead of being dropped.
 func LoadDefaultWithSeedream45(tb testing.TB) *catalog.Catalog {
 	tb.Helper()
 	var document map[string]any
