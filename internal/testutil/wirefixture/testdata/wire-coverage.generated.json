@@ -18,6 +18,8 @@
     "internal/testutil/fakeupstream/hyper3d/api-v2/testdata/hyper3d-api-v2-text-to-3d.candidate.json",
     "internal/testutil/fakeupstream/hyper3d/api-v2/testdata/hyper3d-api-v2-texture-failed.candidate.json",
     "internal/testutil/fakeupstream/hyper3d/api-v2/testdata/hyper3d-api-v2-texture.candidate.json",
+    "internal/testutil/fakeupstream/jimeng/api-v3/testdata/jimeng-api-v3-closed-endpoint-image-to-image-2026-11-29.candidate.json",
+    "internal/testutil/fakeupstream/jimeng/api-v3/testdata/jimeng-api-v3-closed-endpoint-text-to-image-2026-11-29.candidate.json",
     "internal/testutil/fakeupstream/jimeng/api-v3/testdata/jimeng-api-v3-image-to-image.candidate.json",
     "internal/testutil/fakeupstream/jimeng/api-v3/testdata/jimeng-api-v3-text-to-image.candidate.json",
     "internal/testutil/fakeupstream/matting/api-v1/testdata/matting-api-v1-batch-2026-11-20.candidate.json",
@@ -733,6 +735,7 @@
       ],
       "evidence": "real",
       "evidence_files": [
+        "internal/testutil/fakeupstream/jimeng/api-v3/testdata/jimeng-api-v3-closed-endpoint-image-to-image-2026-11-29.candidate.json",
         "internal/testutil/fakeupstream/jimeng/api-v3/testdata/jimeng-api-v3-image-to-image.candidate.json"
       ],
       "offerings": [
@@ -769,6 +772,7 @@
       ],
       "evidence": "real",
       "evidence_files": [
+        "internal/testutil/fakeupstream/jimeng/api-v3/testdata/jimeng-api-v3-closed-endpoint-text-to-image-2026-11-29.candidate.json",
         "internal/testutil/fakeupstream/jimeng/api-v3/testdata/jimeng-api-v3-text-to-image.candidate.json"
       ],
       "offerings": [

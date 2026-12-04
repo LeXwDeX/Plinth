@@ -2174,7 +2174,7 @@
       ],
       "category": "response-shape",
       "status": "constructed",
-      "behavior": "#638：[[fake:self-image]] 让 gpt-astra 在请求没声明 image_generation 工具时自己画图：先一个 reasoning 项，再一个 image_generation_call 项，没有 message 也没有 function_call（请求里的工具标记被忽略）。流内依次为该项的 response.output_item.added、response.image_generation_call.in_progress、.generating、.completed、response.output_item.done，再 response.completed。来源：2026-11-26 formal-test 真实运行观察（脱敏结构），确证的部分：三个 image_generation_call 进度事件类型；输出项 {type: image_generation_call, status, result}，result 是几 MB 的 base64 PNG；response.completed 的 tools 在请求自带工具之后回显 {type: image_generation, background: auto, model: gpt-image-2.6-sunburst, moderation: auto, n: 1, output_compression: 100, output_format: png, quality: auto, size: auto}；tool_usage 含 image_gen 的 token 计数与 web_search.num_requests 0；整条响应 6～9 MB、终结事件行超过 Plinth 1 MiB 行长上限。构造部分：项 id（ig_ 加 50 字符）、进度事件的 item_id 与 output_index、image_gen 的具体 token 数、没有 partial_image 事件、created/in_progress 响应对象也回显该工具、added 项的 result 为 null，以及图本身（fake 图按 picture-bytes 选择器或默认 3,000,000 字节 PNG 填充，done 项与终结事件合计约 8 MB）。真实一轮 80～125 秒：fake 默认不等待，[[fake:self-image:<毫秒>]] 或 X-Fake-Delay-Millis 在 .completed 前等待（上限 180 秒，客户端断开即停）。回归：fakeupstream openai/v1 的 observed_1126_test、openairesponses 的 fake_observed_1126_test（ErrInlineImageOutput、读到首个迹象即断流、经 agents.Retrying 只发一次）、chat 的 empty_reply_fake_638_test（回合以 inline_image 结束）。",
+      "behavior": "#638：[[fake:self-image]] 让 gpt-astra 在请求没声明 image_generation 工具时自己画图：先一个 reasoning 项，再一个 image_generation_call 项，没有 message 也没有 function_call（请求里的工具标记被忽略）。流内依次为该项的 response.output_item.added、response.image_generation_call.in_progress、.generating、.completed、response.output_item.done，再 response.completed。来源：2026-11-26 formal-test 真实运行观察（脱敏结构），确证的部分：三个 image_generation_call 进度事件类型；输出项 {type: image_generation_call, status, result}，result 是几 MB 的 base64 PNG；response.completed 的 tools 在请求自带工具之后回显 {type: image_generation, background: auto, model: gpt-image-2.6-sunburst, moderation: auto, n: 1, output_compression: 100, output_format: png, quality: auto, size: auto}；tool_usage 含 image_gen 的 token 计数与 web_search.num_requests 0；整条响应 6～9 MB、终结事件行超过 Plinth 1 MiB 行长上限。构造部分：项 id（ig_ 加 50 字符）、进度事件的 item_id 与 output_index、image_gen 的具体 token 数、没有 partial_image 事件、created/in_progress 响应对象也回显该工具、added 项的 result 为 null，以及图本身（fake 图按 picture-bytes 选择器或默认 3,000,000 字节 PNG 填充，done 项与终结事件合计约 8 MB）。真实一轮 80～125 秒：fake 默认不等待，[[fake:self-image:<毫秒>]] 或 X-Fake-Delay-Millis 在 .completed 前等待（上限 180 秒，客户端断开即停）。回归：fakeupstream openai/v1 的 observed_1126_test、openairesponses 的 fake_observed_1126_test（ErrInlineImageOutput、读到首个迹象即断流、经 agents.Retrying 只发一次）、chat 的 empty_reply_fake_638_test（回合以 inline_image 结束）。所画的图按请求内容（model 与 input）加确定性标记，不同请求字节不同、同一请求字节相同（#720，构造）。",
       "basis": [
         {
           "source": "2026-11-26 formal-test 真实运行观察（脱敏结构）",
@@ -4836,6 +4836,30 @@
       "why_not_real": "没有真实大图的字节样本：PROD 抽样只给出 Gemini 4K 图超过 14,625,000 字节这一量级，具体字节数由测试按需指定（fake 栈场景用 20,000,000），不是对真实上游体积的复刻；OpenAI 与即梦没有观测到的字节量级，按同一量级构造"
     },
     {
+      "id": "openai-images-v1/request-distinct-picture-bytes",
+      "provider": "openai",
+      "api": "images-v1",
+      "endpoints": [
+        "POST /images/generations",
+        "POST /images/edits"
+      ],
+      "category": "artifact-shape",
+      "status": "constructed",
+      "behavior": "不同请求的图字节不同，同一请求（含重放）字节相同：标记取 model、prompt、按顺序的每张参考图字节摘要与 mask 字节，与 wire 形式无关，同一编辑经 multipart 或 JSON 发送得到相同字节；带 mask 的合成图同样加标记；n>1 的各候选仍按序号再区分。由请求内容派生的确定性标记（RequestMark，SHA-256 前 16 位十六进制）写进解码器跳过的一个附属块（PNG 的 tEXt「fake-request」、JPEG 的 COM 段），像素、尺寸、格式、MIME、状态序列不变；未缓存标记，绘制缓存仍按尺寸与变体有界。",
+      "basis": [
+        {
+          "source": "v1.9.7 发布门禁：fake 三视图的三张视角图 sha256 相同，3D 任务的血缘来源只能记为 unknown，测试也分不出哪张图是哪个视角",
+          "section": "#720"
+        },
+        {
+          "source": "真实上游对不同请求返回不同的图（各 Provider 的已入库真实样本都是逐次生成的新图；图片字节按 recipe 替换，不入库）"
+        }
+      ],
+      "checked_at": "2026-11-30",
+      "why_not_real": "真实图片字节不入库（样本里的媒体是占位），fake 只模拟「不同请求不同字节、同一请求相同字节」这一性质，不复刻真实像素或真实上游的随机性（真实上游同一请求重发通常也会出不同的图）",
+      "note": "解码后的像素仍与同尺寸的其他请求相同（见 openai-images-v1/generated-picture-pixel-entropy）：下游若解码再编码，字节会重新相同；WebP 答案（固定 1x1 夹具）不加标记。"
+    },
+    {
       "id": "openai-images-v1/generated-picture-pixel-entropy",
       "provider": "openai",
       "api": "images-v1",
@@ -5016,6 +5040,29 @@
       ]
     },
     {
+      "id": "gemini-images-v1/request-distinct-picture-bytes",
+      "provider": "gemini",
+      "api": "images-v1",
+      "endpoints": [
+        "POST /chat/completions"
+      ],
+      "category": "artifact-shape",
+      "status": "constructed",
+      "behavior": "不同请求的图字节不同，同一请求（含重放）字节相同：标记取 model 与压缩后的 messages（提示词与参考图 data URI）；eca_image_config 的比例与尺寸本身已改变所画的图。由请求内容派生的确定性标记（RequestMark，SHA-256 前 16 位十六进制）写进解码器跳过的一个附属块（PNG 的 tEXt「fake-request」、JPEG 的 COM 段），像素、尺寸、格式、MIME、状态序列不变；未缓存标记，绘制缓存仍按尺寸与变体有界。",
+      "basis": [
+        {
+          "source": "v1.9.7 发布门禁：fake 三视图的三张视角图 sha256 相同，3D 任务的血缘来源只能记为 unknown，测试也分不出哪张图是哪个视角",
+          "section": "#720"
+        },
+        {
+          "source": "真实上游对不同请求返回不同的图（各 Provider 的已入库真实样本都是逐次生成的新图；图片字节按 recipe 替换，不入库）"
+        }
+      ],
+      "checked_at": "2026-11-30",
+      "why_not_real": "真实图片字节不入库（样本里的媒体是占位），fake 只模拟「不同请求不同字节、同一请求相同字节」这一性质，不复刻真实像素或真实上游的随机性（真实上游同一请求重发通常也会出不同的图）",
+      "note": "解码后的像素仍与同尺寸的其他请求相同（见 openai-images-v1/generated-picture-pixel-entropy）：下游若解码再编码，字节会重新相同；WebP 答案（固定 1x1 夹具）不加标记。"
+    },
+    {
       "id": "gemini-images-v1/three-view-consistency-late-reject",
       "provider": "gemini",
       "api": "images-v1",
@@ -5105,6 +5152,34 @@
           "catalog_revision": "unknown"
         }
       ]
+    },
+    {
+      "id": "jimeng-api-v3/closed-endpoint",
+      "provider": "jimeng",
+      "api": "api-v3",
+      "endpoints": [
+        "POST /images/generations"
+      ],
+      "category": "error-code-and-text",
+      "status": "real",
+      "behavior": "请求头 X-Fake-Upstream-Code: InvalidEndpoint.ClosedEndpoint 时，文生图与图生图都答真实的 HTTP 400 {\"error\":{\"code\":\"InvalidEndpoint.ClosedEndpoint\",\"message\":\"The request targeted an endpoint that is currently closed or temporarily unavailable. Request id: [redacted]\",\"param\":\"\",\"type\":\"Bad Request\"}}（type 带空格，与官方错误码表里其他码的 BadRequest 写法不同；该码不在官方错误码表里）；不带该请求头时行为不变。真实样本的模型是 doubao-seedream-4-5；该请求头对任何模型（含 Seedream 4.0 与 5.5）都答同一份记录的响应体，但这两个模型没有该码的真实样本，其下的答案是构造（真实服务是否对它们也答此码未知）。",
+      "samples": [
+        {
+          "file": "internal/testutil/fakeupstream/jimeng/api-v3/testdata/jimeng-api-v3-closed-endpoint-text-to-image-2026-11-29.candidate.json",
+          "captured_at": "2026-11-29",
+          "provenance": "derived",
+          "app_revision": "61293298d8cd7f392983e7a557a6d164779a3ced",
+          "catalog_revision": "unknown"
+        },
+        {
+          "file": "internal/testutil/fakeupstream/jimeng/api-v3/testdata/jimeng-api-v3-closed-endpoint-image-to-image-2026-11-29.candidate.json",
+          "captured_at": "2026-11-29",
+          "provenance": "derived",
+          "app_revision": "61293298d8cd7f392983e7a557a6d164779a3ced",
+          "catalog_revision": "unknown"
+        }
+      ],
+      "note": "2026-11-29 dev-test 真实形态 2D 直连回归观测到；原始 wire capture 未保存，样本按回归记录转写：响应状态与响应体为真实，Request id 换成 [redacted]，请求体按 Adapter 的请求形态重建（固定提示词、参考图占位、不含媒体字节），时刻为占位，故 provenance 记 derived。该错误在什么条件下出现（账号、地域、模型开通）未知。Plinth 侧把它归为 invalid_input，产品侧归类见 #750，本条不涉及。"
     },
     {
       "id": "jimeng-api-v3/size-and-contract",
@@ -5237,6 +5312,30 @@
       ],
       "checked_at": "2026-11-26",
       "why_not_real": "没有真实大图的字节样本：PROD 抽样只给出 Gemini 4K 图超过 14,625,000 字节这一量级，具体字节数由测试按需指定（fake 栈场景用 20,000,000），不是对真实上游体积的复刻；OpenAI 与即梦没有观测到的字节量级，按同一量级构造"
+    },
+    {
+      "id": "jimeng-api-v3/request-distinct-picture-bytes",
+      "provider": "jimeng",
+      "api": "api-v3",
+      "endpoints": [
+        "POST /images/generations",
+        "GET /files/{name}"
+      ],
+      "category": "artifact-shape",
+      "status": "constructed",
+      "behavior": "不同请求的图字节不同，同一请求（含重放）字节相同：标记取 model、prompt 与压缩后的 image 字段（参考图），与键顺序、空白和 response_format 无关，签名 URL 取回的字节与同一请求的内嵌字节相同；组图各张仍按序号再区分；Seedream 5.5 的 PNG（含 transparent 的 RGBA PNG）与 JPEG 答案同样加标记（output_format、background 不进标记，它们本身已改变格式与像素）。由请求内容派生的确定性标记（RequestMark，SHA-256 前 16 位十六进制）写进解码器跳过的一个附属块（PNG 的 tEXt「fake-request」、JPEG 的 COM 段），像素、尺寸、格式、MIME、状态序列不变；未缓存标记，绘制缓存仍按尺寸与变体有界。",
+      "basis": [
+        {
+          "source": "v1.9.7 发布门禁：fake 三视图的三张视角图 sha256 相同，3D 任务的血缘来源只能记为 unknown，测试也分不出哪张图是哪个视角",
+          "section": "#720"
+        },
+        {
+          "source": "真实上游对不同请求返回不同的图（各 Provider 的已入库真实样本都是逐次生成的新图；图片字节按 recipe 替换，不入库）"
+        }
+      ],
+      "checked_at": "2026-11-30",
+      "why_not_real": "真实图片字节不入库（样本里的媒体是占位），fake 只模拟「不同请求不同字节、同一请求相同字节」这一性质，不复刻真实像素或真实上游的随机性（真实上游同一请求重发通常也会出不同的图）",
+      "note": "解码后的像素仍与同尺寸的其他请求相同（见 openai-images-v1/generated-picture-pixel-entropy）：下游若解码再编码，字节会重新相同；WebP 答案（固定 1x1 夹具）不加标记。"
     },
     {
       "id": "matting-api-v1/jobs-shape",
