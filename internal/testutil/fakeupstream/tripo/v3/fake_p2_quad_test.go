@@ -115,14 +115,49 @@ func TestP2QuadOutputDeliversAnFBXAndNoGLB(t *testing.T) {
 	}
 }
 
-// Only the P series was observed delivering an FBX for quad output: a quad
-// request to an H-series model keeps its GLB, and quad output on another
-// endpoint kind is not the generation's FBX.
-func TestQuadOutputOfOtherModelFamiliesStaysAGLB(t *testing.T) {
-	f := newFixture(t, fakeupstream.Config{})
-	body := map[string]any{"model": "v3.1-20260211", "prompt": "a robot", "quad": true, "face_limit": 10000}
-	_, done := f.finish(f.create("/generation/text-to-model", body, key), key)
-	if got := modelPath(f, done); !strings.HasSuffix(got, ".glb") {
-		t.Fatalf("a v3.1 quad task delivered %s, want the GLB the fake always gave it", got)
+// The H series was never observed delivering quad output, but the official H
+// pages say "Enabling quad will force the output format to FBX" (read 2026-12-04,
+// #837), so the fake delivers the FBX for a quad request to v3.1 and v3.0 on the
+// three generation endpoints (constructed), and keeps the GLB when quad is off or
+// when generate_parts is on ("quad is ignored; the returned parts are triangle
+// meshes"). The conversion of another task kind is not the generation's FBX.
+func TestQuadOutputOfTheHSeriesIsAnFBXToo(t *testing.T) {
+	f := newFixture(t, fakeupstream.Config{AccountConcurrencyLimit: -1})
+	endpoints := map[string]map[string]any{
+		"/generation/text-to-model":  {"prompt": "a robot"},
+		"/generation/image-to-model": {"input": "file_image"},
+		"/generation/multiview-to-model": {
+			"inputs": []any{map[string]any{"front": "t1"}, map[string]any{"left": "t2"}},
+		},
+	}
+	for path, extra := range endpoints {
+		for _, model := range []string{"v3.1-20260211", "v3.0-20250812"} {
+			t.Run(path+" "+model, func(t *testing.T) {
+				body := map[string]any{"model": model, "quad": true, "face_limit": 10000}
+				for name, value := range extra {
+					body[name] = value
+				}
+				_, done := f.finish(f.create(path, body, key), key)
+				if got := modelPath(f, done); !strings.HasSuffix(got, ".fbx") {
+					t.Fatalf("a %s quad task delivered %s, want an FBX", model, got)
+				}
+				status, _, data := f.download(f.outputURL(done, "model_url"))
+				if status != http.StatusOK || !strings.HasPrefix(string(data), "Kaydara FBX Binary") {
+					t.Fatalf("the quad model download = %d, not a binary FBX", status)
+				}
+
+				body["quad"] = false
+				_, done = f.finish(f.create(path, body, key), key)
+				if got := modelPath(f, done); !strings.HasSuffix(got, ".glb") {
+					t.Fatalf("a %s task without quad delivered %s, want the GLB", model, got)
+				}
+				// generate_parts needs texture=false and pbr=false; quad is ignored.
+				body["quad"], body["generate_parts"], body["texture"], body["pbr"] = true, true, false, false
+				_, done = f.finish(f.create(path, body, key), key)
+				if got := modelPath(f, done); !strings.HasSuffix(got, ".glb") {
+					t.Fatalf("a %s generate_parts task with quad delivered %s, want the GLB (quad is ignored)", model, got)
+				}
+			})
+		}
 	}
 }

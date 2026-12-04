@@ -339,7 +339,9 @@ type task struct {
 	created        time.Time
 	filesRetention bool
 	filesExpiring  bool
-	finishedReads  int
+	// usdAmounts shows the USD fields of the Billing page (usd_amounts.go, #837).
+	usdAmounts    bool
+	finishedReads int
 
 	// request is the accepted create body; a rig or retarget poll echoes parts
 	// of it and a retarget is checked against the rig's.
@@ -618,6 +620,9 @@ func (h *handler) getBalance(w http.ResponseWriter, r *http.Request) {
 		// read 2026-11-24): the frozen amount is the price of the tasks still in flight.
 		// The balance itself stays fixed so a long-lived fake never runs dry (#541).
 		data["frozen"] = h.frozenCredits()
+		if requestsUSD(r) {
+			showBalanceUSD(data)
+		}
 	}
 	writeJSON(w, http.StatusOK, body)
 }
@@ -817,6 +822,10 @@ func (h *handler) create(k kind) http.HandlerFunc {
 				return
 			}
 		}
+		if refused := retiredVersionRefusal(k.Path, body); refused != nil {
+			writeJSON(w, http.StatusBadRequest, h.envelope(h.taskError, refused.code, refused.message, "Refer to the API documentation for parameter requirements"))
+			return
+		}
 		// The rig, retarget, convert and decimate values are constructed from the
 		// official pages (rig.go, convert.go, decimate.go).
 		message := ""
@@ -846,6 +855,7 @@ func (h *handler) create(k kind) http.HandlerFunc {
 		}
 		t := &task{id: h.newID(), kind: k, typ: k.Type, request: body, scenario: fakeupstream.ScenarioOf(r), expiredIssues: fakeupstream.ExpiredIssues(r), created: time.Now().UTC(), filesExpiring: requestedScenario(r, scenarioFilesExpired)}
 		t.filesRetention = t.filesExpiring || requestedScenario(r, scenarioFilesRetention)
+		t.usdAmounts = requestsUSD(r)
 		if k.Path == "/models/convert" {
 			t.convert = convertEcho(body)
 		}
@@ -1228,6 +1238,7 @@ func (h *handler) pollBody(r *http.Request, t *task, status string) map[string]a
 		}
 	}
 	t.bill(data, status)
+	t.showCostUSD(data)
 	// Some task types omit progress in some states (edit_multiview while running,
 	// smartsegment_image while queued or failed): the sample decides.
 	if _, has := data["progress"]; has {

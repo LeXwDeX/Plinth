@@ -18,16 +18,16 @@
 
 | Provider / API | real | constructed | gap | 合计 | 最近一次真实调用 |
 |---|---|---|---|---|---|
-| `tripo/v3` | 27 | 33 | 2 | 62 | 2026-11-25 |
+| `tripo/v3` | 27 | 36 | 2 | 65 | 2026-11-25 |
 | `openai/v1` | 5 | 17 | 0 | 22 | 2026-11-25 |
 | `meshy/openapi-v1` | 25 | 28 | 0 | 53 | 2026-11-25 |
 | `meshy/openapi-v2` | 7 | 6 | 0 | 13 | 2026-11-24 |
-| `hyper3d/api-v2` | 10 | 17 | 3 | 30 | 2026-11-24 |
+| `hyper3d/api-v2` | 10 | 19 | 5 | 34 | 2026-11-24 |
 | `openai/images-v1` | 4 | 9 | 1 | 14 | 2026-11-25 |
 | `gemini/images-v1` | 2 | 5 | 3 | 10 | 2026-10-29 |
 | `jimeng/api-v3` | 3 | 7 | 0 | 10 | 2026-11-29 |
 | `matting/api-v1` | 3 | 6 | 0 | 9 | 2026-11-23 |
-| 合计 | 86 | 128 | 9 | 223 | 2026-11-29 |
+| 合计 | 86 | 133 | 11 | 230 | 2026-11-29 |
 
 「最近一次真实调用」取该版本 `real` 条目所引样本中最新的 `captured_at_utc`；未入库的真实观测不计入。
 
@@ -52,6 +52,16 @@
 - 行为：余额查询返回 {code:0, data:{balance, frozen}, status:success} 信封，值固定。
 - 样本：`internal/testutil/fakeupstream/tripo/v3/testdata/tripo-v3-account.candidate.json`（2026-10-29，captured，app_revision `unknown`，catalog_revision `unknown`）
 - 样本：`internal/testutil/fakeupstream/tripo/v3/testdata/evidence-305-rig-convert.candidate.json`（2026-11-16，captured，app_revision `unknown`，catalog_revision `unknown`）
+
+#### `tripo-v3/usd-amount-fields` · response-shape · constructed
+
+- 端点：`GET /account/balance`、`GET /tasks/{task_id}`
+- 行为：2026-12-01 起官方响应在积分字段旁新增 USD 金额（1 积分 = $0.01，两位小数的字符串）：余额接口加 currency「USD」、balance_amount、frozen_amount，任务对象加 cost_amount 与 currency。fake 只在请求带 usd-amounts 场景词（密钥 fake-usd-amounts 或 X-Fake-Scenario 头）时输出，默认答复保持真实样本（样本早于 2026-12-01）；cost_amount 跟随 credits_consumed 出现（排队中已显示冻结价，失败样本不带 credits_consumed 则也不带）。用量接口与 task.completed webhook 没有路由，未建模（#837）。
+- 依据：https://developers.tripo3d.ai/en/docs/billing（Billing：Account balance 与 View Usage 的响应示例和字段表，核对 2026-12-04（#837））
+- 依据：https://developers.tripo3d.ai/en/docs/changelog（Changelog：2026-12 条目“USD pricing & additive API fields”，核对 2026-12-04（#837））
+- 核对日期：2026-12-04
+- 没有真实样本的原因：没有 2026-12-01 之后的真实样本；字段名、类型与换算取自官方页面，任务对象里这两个字段的位置（data 层）按示例推定
+- 备注：余额接口的 real 样本（tripo-v3/balance）是 2026-10-29 的采样，不含这些字段；USD 字段做成场景词是为了不让 drift 测试偏离真实样本。
 
 #### `tripo-v3/auth-401` · error-code-and-text · real
 
@@ -198,9 +208,10 @@
 - 依据：https://developers.tripo3d.ai/en/docs/generation-multiview-to-model/standard（Multiview to model）
 - 依据：https://developers.tripo3d.ai/en/docs/changelog（Changelog）
 - 依据：https://developers.tripo3d.ai/en/docs/generation-text-to-model/standard（Text to model：generate_parts、pbr 与 texture_quality，2026-11-25 复核（#579））
-- 核对日期：2026-11-25
+- 依据：https://developers.tripo3d.ai/en/docs/generation-image-to-model/p（Image to model（H 与 P）、Multiview to model（H 与 P）、Text to model（P）：参数名单，核对 2026-12-04（#837））
+- 核对日期：2026-12-04
 - 没有真实样本的原因：真实请求只覆盖 H 系列文生与图生的合法请求（见 tripo-v3/generation-h-echo）和 create-400-1004 所列的几种拒绝；P 系列从未请求
-- 备注：H 系列合法请求的回显已为 real（tripo-v3/generation-h-echo）；本条只覆盖其余部分。 2026-11-25 复核（#579）：以下三处文档不确定或内部冲突，行为不动，待零费用探测——generate_parts 为 true 且省略 pbr 时（generation.go 按 pbr 默认 false 放行，文档字面读法应答 1004）；P 系列带 H 系列专属参数。（v2.5 模型带 texture_quality 一项已随 v2.5 退役消失，见 tripo-v3/retired-v25。）
+- 备注：H 系列合法请求的回显已为 real（tripo-v3/generation-h-echo）；本条只覆盖其余部分。 2026-11-25 复核（#579）：以下三处文档不确定或内部冲突，行为不动，待零费用探测——generate_parts 为 true 且省略 pbr 时（generation.go 按 pbr 默认 false 放行，文档字面读法应答 1004）；P 系列带 H 系列专属参数。（v2.5 模型带 texture_quality 一项已随 v2.5 退役消失，见 tripo-v3/retired-v25。） 2026-12-04 复核（#837）：H 与 P 各页再读一遍，参数名单与 fake 一致（P 页无 geometry_quality、smart_low_poly、generate_parts、compress，fake 拒；H 页的 compress、auto_size、quad 等“model ≥ v3.0”条件在 H 系列恒满足）。页面写 pbr 缺省 true 且“pbr 为 true 时 texture 被强制为 true”，因此 texture=false 而省略 pbr 的请求按字面应得到有贴图的结果；fake 按 #704 的观测只覆盖 texture=false 与 pbr=false 同发的写法，省略 pbr 时仍交付无贴图夹具，此差异没有真实依据，保持，待零费用探测。
 
 #### `tripo-v3/retired-v25` · error-code-and-text · constructed
 
@@ -213,6 +224,17 @@
 - 核对日期：2026-12-04
 - 没有真实样本的原因：2026-12-01 退役之后没有真实请求：2015 的响应正文与 request_id 等信封细节取自错误页；2026-11-25 的免费探测（#577）取到的 1004 答复是退役前一天的，样本保持原样，探测表以 NowCode 记现行答复；模型名单文案（1004）是否随退役变化未知
 - 备注：2026-11-25 的探测样本（evidence-577-negative-probes）里 v2.5 的 1004 答复仍是真实记录，不是现行行为。后续如做零费用探测，先在 Issue 声明（3D 真实调用门禁）。
+
+#### `tripo-v3/retired-processing-versions` · error-code-and-text · constructed
+
+- 端点：`POST /models/texture`、`POST /mesh/segment`
+- 行为：POST /models/texture 的 model=v2.5-20250123 与 POST /mesh/segment 的 model=v1.0-20250506 答 HTTP 400、code 2015「The version has been deprecated, please try higher version」，先于其他参数取值检查；texture 的 model 只收 v3.5-20260815 与 v3.0-20250812（后者按 v3.5 运行），segment 的 model 只收 v2.0-20260430（缺省即它）；mesh/complete 的 v1.0-20250506 与 animations/rig 的 v2.5-20260210 仍受理（#837）。
+- 依据：https://developers.tripo3d.ai/en/docs/changelog（Changelog：2026-12 条目“Legacy model retirement”，核对 2026-12-04（#837））
+- 依据：https://developers.tripo3d.ai/en/docs/models-texture（Texture：model，v2.5-20250123 自 2026-12-01 起 400/2015，核对 2026-12-04（#837））
+- 依据：https://developers.tripo3d.ai/en/docs/mesh-segment（Segmentation：model，v1.0-20250506 自 2026-12-01 起 400/2015，默认 v2.0-20260430，核对 2026-12-04（#837））
+- 依据：https://developers.tripo3d.ai/en/docs/error-handling（Error handling：code 2015）
+- 核对日期：2026-12-04
+- 没有真实样本的原因：2026-12-01 退役之后没有真实请求：2015 的响应正文与 request_id 等信封细节取自错误页与生成端点的同一处理（tripo-v3/retired-v25）；退役前的 2026-11-24 免费探测没有覆盖这两个端点
 
 #### `tripo-v3/generate-parts-smart-low-poly` · request-validation · constructed
 
@@ -239,6 +261,17 @@
 - 依据：dev-test 真实运行观测（文生与图生）（#294，2026-11-12）
 - 核对日期：2026-11-12
 - 没有真实样本的原因：真实调用观测到了，但原始请求与响应没有作为脱敏样本入库；multiview-to-model 未观测，按同系列推定
+
+#### `tripo-v3/h-quad-fbx` · artifact-shape · constructed
+
+- 端点：`POST /generation/text-to-model`、`POST /generation/image-to-model`、`POST /generation/multiview-to-model`
+- 行为：H 系列（v3.1、v3.0）quad=true 时输出只有 FBX、没有 GLB，与 P 系列一致；同时 generate_parts=true 时 quad 被忽略（“the returned parts are triangle meshes”），仍是 GLB。此前 fake 对 H 系列 quad 仍交付 GLB（#837）。
+- 依据：https://developers.tripo3d.ai/en/docs/generation-text-to-model/standard（Text to model（H）：quad“Enabling quad will force the output format to FBX”，generate_parts“quad is ignored”，核对 2026-12-04（#837））
+- 依据：https://developers.tripo3d.ai/en/docs/generation-image-to-model/standard（Image to model（H）：同上，核对 2026-12-04（#837））
+- 依据：https://developers.tripo3d.ai/en/docs/generation-multiview-to-model/standard（Multiview to model（H）：同上，核对 2026-12-04（#837））
+- 依据：https://developers.tripo3d.ai/en/models/v3-1（v3.1：quad“Output a quad mesh in FBX”，核对 2026-12-04（#837））
+- 核对日期：2026-12-04
+- 没有真实样本的原因：没有 H 系列 quad 的真实任务；P2 的 FBX 交付是 #294 的真实观测（tripo-v3/p-quad-fbx），H 系列只有官方页面文字。quad 与 smart_low_poly 同开的产物、generate_parts 同开时 quad 加价是否仍收（+5）页面没写，fake 照常计价且 smart_low_poly 同开仍交付 FBX
 
 #### `tripo-v3/generation-texture-off-glb` · artifact-shape · constructed
 
@@ -527,9 +560,9 @@
 - 依据：https://developers.tripo3d.ai/en/pricing（Pricing）
 - 依据：https://developers.tripo3d.ai/en/docs/mesh-decimate（Mesh decimate：model 默认 v2.0 与各版本积分，2026-11-25 复核（#579））
 - 依据：https://developers.tripo3d.ai/en/pricing（Pricing：Retopology 四行（v3.0 Triangle 35、v3.0 Quad 40、v2.0 Smart 30、v1.0 Basic 10），2026-11-25 复核（#579））
-- 核对日期：2026-11-25
+- 核对日期：2026-12-04
 - 没有真实样本的原因：只有 pricing-observed 所列组合被真实扣费过；P2 价格从未观测
-- 备注：2026-11-25 复核：真实样本只有 v3.0 三角面 35（2026-11-24，#577），与文档一致；v2.0、v1.0 与 v3.0 quad 的价格只来自文档。image-to-splat 的 30 积分是 2026-11-24 真实任务报的值，价格页没有 splat 价格，文档无法确认。其余已列价格与价格页一致。
+- 备注：2026-11-25 复核：真实样本只有 v3.0 三角面 35（2026-11-24，#577），与文档一致；v2.0、v1.0 与 v3.0 quad 的价格只来自文档。image-to-splat 的 30 积分是 2026-11-24 真实任务报的值，价格页没有 splat 价格，文档无法确认。其余已列价格与价格页一致。 2026-12-04 复核（#837）：定价页（H 文生 10/20、图生与多视图 20/30、加价 HD +10、8K +20、详细几何 +20、quad +5、smart_low_poly +10、generate_parts +20，转换、降面、纹理、分割、补全、绑骨、重定向、图转多视图、编辑多视图各行）与 v3.1、P2 模型页（P2 100/110/120/130）逐项核对，与 billing.go 一致，无需改价；fast 贴图与 standard 同价。页面没有列 P1 基础价与 P2 quad 是否加价，fake 对 P1 不报价、P2 quad 不加价。定价页另有 Smart UV（20）与 Splat 的 30 没有价格行：Smart UV 的端点 /mesh/uv Plinth 未接入，不铺路由。
 
 #### `tripo-v3/retarget-pricing` · pricing · constructed
 
@@ -570,9 +603,9 @@
 - 依据：https://developers.tripo3d.ai/en/docs/rate-limits（Rate limits）
 - 依据：https://developers.tripo3d.ai/en/docs/error-handling（Error handling）
 - 依据：https://developers.tripo3d.ai/en/docs/rate-limits（Rate limits：响应头与并发池，2026-11-25 复核（#579））
-- 核对日期：2026-11-25
+- 核对日期：2026-12-04
 - 没有真实样本的原因：官方 API 上没有触发过这种情况，没有已提交的样本；2026-11-24 的真实一轮与免费探测都没有触发 1007 或 2000
-- 备注：2026-11-25 复核（#579）：rate-limits 页写每个响应都带 X-RateLimit-Limit、X-RateLimit-Remaining、X-RateLimit-Reset，fake 只在 1007 答复上带（rate-limit-no-retry-after 场景三个都不带），未建模：录制器不保存响应头，真实非 429 响应是否带这些头没有样本；给每个响应加头会让刻意不带头的 429 场景也带上 Reset，改变 Adapter 回退路径的测试前提。任务类别到并发池的映射（哪些端点归哪个池）文档无法确认。
+- 备注：2026-11-25 复核（#579）：rate-limits 页写每个响应都带 X-RateLimit-Limit、X-RateLimit-Remaining、X-RateLimit-Reset，fake 只在 1007 答复上带（rate-limit-no-retry-after 场景三个都不带），未建模：录制器不保存响应头，真实非 429 响应是否带这些头没有样本；给每个响应加头会让刻意不带头的 429 场景也带上 Reset，改变 Adapter 回退路径的测试前提。任务类别到并发池的映射（哪些端点归哪个池）文档无法确认。 2026-12-04 复核（#837）：rate-limits 页的分类并发表（H 10、P 5、图像生成 1、动画 10、模型处理 5〔texture、format-convert、refine〕、网格操作 10〔segmentation、completion、retopology〕）与 fake 一致，超限答 429/code 2000 与 Retry-After 也一致。
 
 #### `tripo-v3/fault-scenarios` · error-code-and-text · constructed
 
@@ -1344,10 +1377,13 @@
 #### `hyper3d-api-v2/no-such-task` · error-code-and-text · constructed
 
 - 端点：`POST /status`、`POST /download`
-- 行为：未知 subscription_key 或 task_uuid 答 HTTP 201 {"error":"NO_SUCH_TASK"}。
+- 行为：未知 subscription_key 或 task_uuid 答 HTTP 201 {"error":"NO_SUCH_TASK"}；两种 ID 不能混用：/status 只认生成响应的 jobs.subscription_key，/download 只认顶层 uuid，把 uuid 或 jobs.uuids 里的作业 uuid 交给 /status、把 subscription_key 或作业 uuid 交给 /download 都答同一个 NO_SUCH_TASK（#837）。
 - 依据：真实观测（charge_evidence_test.go）（2026-10-21）
-- 核对日期：2026-10-21
-- 没有真实样本的原因：真实调用观测到了，但原始请求与响应没有作为脱敏样本入库
+- 依据：https://docs.hyper3d.ai/en/api-specification/errors（Errors：status 与 download 的 NO_SUCH_TASK，写明“两个标识符互换得 NO_SUCH_TASK”，2026-12-04 复核（#837））
+- 依据：https://docs.hyper3d.ai/en/api-specification/check-status（Check status：Identifier 一节，2026-12-04 复核（#837））
+- 依据：https://docs.hyper3d.ai/en/api-specification/download-results（Download results：Identifier 一节，2026-12-04 复核（#837））
+- 核对日期：2026-12-04
+- 没有真实样本的原因：未知 ID 的 NO_SUCH_TASK 是真实观测，但原始请求与响应没有作为脱敏样本入库；ID 互换的答复只有官方页面的文字，没有真实请求
 
 #### `hyper3d-api-v2/download` · response-shape · real
 
@@ -1402,9 +1438,33 @@
 - 行为：Gen-2.5 表单的取值规则（seed、mesh_mode、quality、texture_mode、quality_override 及 Quad 与档位上限、TAPose、quad_normal、image_label、参考图 1–5 张），越界答 INVALID_REQUEST。
 - 依据：https://docs.hyper3d.ai/en/api-specification/rodin-gen2-5（Gen-2.5）
 - 依据：https://docs.hyper3d.ai/en/api-specification/rodin-gen2-5（Gen-2.5：texture_mode、取值范围与档位，2026-11-25 复核（#579））
-- 核对日期：2026-11-25
+- 依据：https://docs.hyper3d.ai/en/api-specification/rodin-gen2-5（Gen-2.5：取值范围、texture_mode 含 legacy、Fast 模式条件与纹理分辨率表，2026-12-04 通读（#837））
+- 核对日期：2026-12-04
 - 没有真实样本的原因：拒绝值没有真实请求过；真实服务也可能答 HTTP 400 校验信封
-- 备注：2026-11-25 复核（#579），行为不动：texture_mode 的 legacy（fake.go）当前 Gen-2.5 页不含，当前页面正文与 fake 不一致，OpenAPI schema 取不到，待核对。seed 与 quality_override 的范围、各档位上限、reference_scale 下限文档取不到 schema，保持；Fast 档与 geometry_instruct_mode 未建模。
+- 备注：2026-12-04 复核（#837）：Gen-2.5 页现已把 legacy 列入 texture_mode（此前登记的“当前页不含 legacy”已过期），fake 收 legacy，与页面一致；seed 0–65535、quality_override 500–2000000（High 与 Extreme-High 到 2000000，其余档位到 1000000，Quad 另限 200000）、quality 预设表、reference_scale 下限等范围页面给出，fake 照此校验。页面把 texture_mode 的纹理分辨率表（2K/4K/6K/8K/12K）与 legacy 分开：表里没有 legacy 一行，fake 把 legacy 当 2K（构造）。Fast 模式（非 Extreme-High 档、glb/fbx/usdz、Raw、quality_override 不超过 20000）与低档 geometry_instruct_mode=creative 的限制未建模，见 hyper3d-api-v2/gen25-fast-and-plans。
+
+#### `hyper3d-api-v2/gen25-enum-rules` · request-validation · constructed
+
+- 端点：`POST /rodin`
+- 行为：生成表单把页面列出的枚举与范围按页面取值校验，越界答 HTTP 201 INVALID_REQUEST（文案为 fake 自拟）：tier（Gen-2.5 五档、Gen-2、Sketch、Regular、Detail、Smooth；省略为 Regular）、geometry_file_format（glb、usdz、fbx、obj、stl）、material（PBR、Shaded、All、Hybrid、None）、geometry_instruct_mode（creative、faithful）、is_symmetric（symmetric、balanced、asymmetric、unknown）、detail_level（1–3 整数）、bbox_condition（恰好三个 1–2048 整数）、addons（只有 HighPack）。此前这些字段 fake 全部放行（#837）。
+- 依据：https://docs.hyper3d.ai/en/api-specification/rodin-gen2-5（Gen-2.5：请求参数表，2026-12-04 通读（#837））
+- 依据：https://docs.hyper3d.ai/en/api-specification/rodin-gen2（Gen-2：tier=Gen-2，2026-12-04 通读（#837））
+- 依据：https://docs.hyper3d.ai/en/api-specification/rodin-gen1-1-5（Gen-1/1.5：tier=Sketch、Regular、Detail、Smooth，2026-12-04 通读（#837））
+- 依据：https://docs.hyper3d.ai/en/api-specification/bbox-control（BBOX Control：三个 1–2048 整数，按 X 宽、Y 高、Z 长的顺序，2026-12-04 通读（#837））
+- 核对日期：2026-12-04
+- 没有真实样本的原因：拒绝值没有真实请求过，真实服务也可能答 HTTP 400 校验信封；页面没有写 bbox_condition 与 addons 在 multipart 里怎么编码，fake 同时读重复字段、name[] 与一个 JSON 数组字符串；Gen-2.5 页自己写“tier 默认 Regular”而 schema 只列五个 Gen-2.5 值，两者并存
+- 备注：Plinth 不发送 bbox_condition、geometry_instruct_mode、is_symmetric、detail_level 与 soft，这些规则只防止 fake 放行官方会拒的值。
+
+#### `hyper3d-api-v2/gen25-fast-and-plans` · request-validation · gap
+
+- 端点：`POST /rodin`
+- 行为：三处官方文字没有可观测的行为或拒绝，fake 未建模：（1）Fast 模式：tier 不是 Gen-2.5-Extreme-High、geometry_file_format 为 glb/fbx/usdz、mesh_mode 为 Raw、quality_override 不超过 20000 同时满足时触发，页面只写生成更快、preview_render 被忽略，fake 始终按样本列出预览文件；（2）geometry_instruct_mode=creative：2026-06 更新日志限制为 Gen-2.5-Medium 及以上，Gen-2.5 页写“可用性取决于 tier”，没有写低档显式传 creative 的结果；（3）Quick Start 的 Basic 与 Full 两档 API 权限（Basic 只允许 Gen-2.5-Extreme-Low、Gen-2.5-Low 与 Rigging，默认档需 Full；官网定价页另写 API 仅 Business/Enterprise，未复核），fake 没有账户档位，用权限类注入场景代替拒绝。Plinth 尚未接入的 /polygen、/images、/rodin_agentic、GET /rigging_animations 不铺 fake 路由。
+- 依据：https://docs.hyper3d.ai/en/api-specification/rodin-gen2-5（Gen-2.5：Fast mode 与 geometry_instruct_mode，2026-12-04 通读（#837））
+- 依据：https://docs.hyper3d.ai/en/get-started/quick-start（Quick Start：Basic 与 Full API access，2026-12-04 通读（#837））
+- 依据：https://docs.hyper3d.ai/en/get-started/changelog（Changelog：2026-06 与 2026-07 的 geometry_instruct_mode 条目，2026-12-04 通读（#837））
+- 核对日期：2026-12-04
+- 计划：没有真实样本也没有官方拒绝文字，不凭猜测加行为。需要时由 Issue 声明单个 API 的真实调用（最便宜规格、当次同意）取得 Fast 模式的产物差异与低档 creative 的答复，回灌后改为 real；Plinth 接入 /polygen、/images 或动画列表时再铺对应路由。
+- Issue：#837
 
 #### `hyper3d-api-v2/rodin-pricing` · pricing · constructed
 
@@ -1425,12 +1485,22 @@
 #### `hyper3d-api-v2/bang-input-modes` · request-validation · constructed
 
 - 端点：`POST /bang`
-- 行为：asset_id 与 model 恰好一个；asset_id 带 model/image/prompt 答 HTTP 400；model 缺 image 且 material 不是 None 答 INVALID_REQUEST；asset_id 指向 Bang 或 Texture 结果答 ASSET_NOT_AVAILABLE（#537）。
+- 行为：asset_id 与 model 恰好一个；asset_id 带 model/image/prompt 答 HTTP 400；model 缺 image 且 material 不是 None 答 INVALID_REQUEST；asset_id 指向 Bang 或 Texture 结果答 ASSET_NOT_AVAILABLE（#537）。 带 instruction（去掉空白后非空）的 model 模式同样要求 image，即使 material 为 None，缺图答 INVALID_REQUEST（#837）。
 - 依据：https://docs.hyper3d.ai/en/api-specification/bang（Bang）
 - 依据：https://docs.hyper3d.ai/en/api-specification/bang（Bang：asset_id 与 model 二选一，2026-11-25 复核（#579））
-- 核对日期：2026-11-25
+- 依据：https://docs.hyper3d.ai/en/api-specification/bang（Bang：image 在“使用 model 且 material 不是 None”与“使用 model 且使用 instruction”两种情况必填，2026-12-04 复核（#837））
+- 核对日期：2026-12-04
 - 没有真实样本的原因：冲突与缺图的拒绝状态没有真实请求过；来源未完成的 ASSET_NOT_AVAILABLE 为已观测
-- 备注：2026-11-25 复核（#579），行为不动：asset_id 与 model 两者都没有时 fake 答 HTTP 201 INVALID_REQUEST，页面只写「both or neither is rejected」，没有给状态码与正文，当前页面正文与 fake 不一致，OpenAPI schema 取不到，待核对。
+- 备注：2026-11-25 复核（#579），行为不动：asset_id 与 model 两者都没有时 fake 答 HTTP 201 INVALID_REQUEST，页面只写「both or neither is rejected」，没有给状态码与正文，当前页面正文与 fake 不一致，OpenAPI schema 取不到，待核对。 2026-12-04 复核（#837）：asset_id 模式的可选参数页面不含 instruction，fake 对它不做限制（未证实）；model 文件格式（obj、glb、stl、fbx、usd、usda、usdz、usdc）与大小未建模。
+
+#### `hyper3d-api-v2/processing-output-formats` · request-validation · constructed
+
+- 端点：`POST /bang`、`POST /rodin_texture_only`
+- 行为：Bang 与 Texture 的 geometry_file_format 只收 glb、usdz、fbx、obj、stl 五种输出格式；usd、usda、usdc 是 Bang 的模型输入格式，不是输出格式，此前 fake 把它们当输出格式收下（#837）。
+- 依据：https://docs.hyper3d.ai/en/api-specification/bang（Bang：geometry_file_format 取值，model 支持的输入格式，2026-12-04 复核（#837））
+- 依据：https://docs.hyper3d.ai/en/api-specification/generate-texture（Generate texture：geometry_file_format 取值，2026-12-04 复核（#837））
+- 核对日期：2026-12-04
+- 没有真实样本的原因：拒绝值没有真实请求过，拒绝码与文案取自 fake 对其他取值的统一做法（HTTP 201 INVALID_REQUEST）
 
 #### `hyper3d-api-v2/bang-pack-name-by-material` · artifact-shape · real
 
@@ -1464,12 +1534,22 @@
 #### `hyper3d-api-v2/texture-request` · request-validation · constructed
 
 - 端点：`POST /rodin_texture_only`
-- 行为：参考图字段 images 与 image 都收，合计 1–5 张；image_label 与超过 1024 字符的 prompt 按 Gen-2.5 规则拒绝（#537）。
+- 行为：参考图字段 images 与单数 image 都收，合计恰好 1 张（取页面正文的较窄一侧，页面 schema 写 1–5 张，见 hyper3d-api-v2/texture-doc-conflicts）；material 只收 PBR、Shaded、All（取正文较窄一侧，schema 另有 Hybrid）；image_label 与超过 1024 字符的 prompt 按 Gen-2.5 规则拒绝（#537、#837）。
 - 依据：https://docs.hyper3d.ai/en/api-specification/generate-texture（Generate texture）
 - 依据：https://docs.hyper3d.ai/en/api-specification/generate-texture（Generate texture：material 与参考图数量，2026-11-25 复核（#579））
-- 核对日期：2026-11-25
+- 依据：https://docs.hyper3d.ai/en/api-specification/generate-texture（Generate texture：images 与 material 的 schema 与正文不一致，2026-12-04 复核（#837））
+- 核对日期：2026-12-04
 - 没有真实样本的原因：单数 image 是否仍被容忍待真实一轮
-- 备注：#568 经 Plinth 的 Texture 请求（Catalog 用单数 image）被受理并完成，说明 2026-11-24 单数字段仍被容忍；但创建请求没有入库，fake 两个名字都收的规则与 images 的 1–5 张上限都没有真实样本，保持 constructed。 2026-11-25 复核（#579），行为不动：material 枚举 fake 收 Hybrid（fake.go），当前 generate-texture 页正文只列 PBR、Shaded、All，当前页面正文与 fake 不一致，OpenAPI schema 取不到，待核对；images 数量 fake 收 1–5 张，页面写恰好一张，文档取不到 schema，保持。
+- 备注：#568 经 Plinth 的 Texture 请求（Catalog 用单数 image）被受理并完成，说明 2026-11-24 单数字段仍被容忍；但创建请求没有入库，fake 两个名字都收的规则没有真实样本，保持 constructed。 2026-12-04（#837）起 fake 对页面自相矛盾的 images 数量与 material 取较窄的正文一侧（此前取 schema 的较宽一侧），两处原文并列记在 hyper3d-api-v2/texture-doc-conflicts。
+
+#### `hyper3d-api-v2/texture-doc-conflicts` · request-validation · gap
+
+- 端点：`POST /rodin_texture_only`
+- 行为：Generate Texture 页自相矛盾，fake 取较窄的正文一侧，不替官方裁决。（1）参考图数量：schema 写 images 为 1 <= items <= 5，正文写“Upload exactly one reference image and exactly one 3D model”，fake 收恰好 1 张（images 与单数 image 合计）；（2）material：schema 的取值含 Hybrid，正文写“material accepts PBR, Shaded, or All and defaults to PBR”，fake 收 PBR、Shaded、All，拒绝 Hybrid。Bang 页的 material 取值含 None 与 Hybrid，没有矛盾，fake 照收。此前 fake 取 schema 的较宽一侧（1–5 张、含 Hybrid）。
+- 依据：https://docs.hyper3d.ai/en/api-specification/generate-texture（Generate texture：images 的 schema（Items 1 <= items <= 5）与 Input 一节正文“exactly one reference image”；material 的 schema（Value in PBR Shaded All Hybrid）与 Input 一节正文“PBR, Shaded, or All”，2026-12-04 通读（#837））
+- 核对日期：2026-12-04
+- 计划：需要裁决时由 Issue 声明 Texture 的单个真实调用（最便宜规格、当次同意）：一次 2 张参考图、一次 Hybrid，各取答复后回灌 fake 并改为 real；在此之前 Plinth 只发送 1 张参考图与 PBR，不依赖较宽一侧。
+- Issue：#837
 
 #### `hyper3d-api-v2/texture-pricing` · pricing · constructed
 
@@ -1554,12 +1634,13 @@
 #### `hyper3d-api-v2/texture-12288` · artifact-shape · constructed
 
 - 端点：`GET /files/{task_uuid}/{name}`
-- 行为：TextureModel 按表单给贴图边长：extreme-high + High 为 12288；High 视同 HighPack、hd_texture 视同 uhd_texture（fixture 几何）。
+- 行为：TextureModel 按表单给贴图边长，依 Generate Texture 页的分辨率表：texture_mode 低于 extreme-high 时 Basic 为 2K、High 为 4K，uhd_texture 只把基础色再抬一档（4K、8K）；extreme-high 时 Basic 为 6K、High 为 12288，uhd_texture 无影响；resolution=High 视同生成端的 HighPack；hd_texture 与最终分辨率无关（页面原文），不再被当作 uhd_texture（#837）。
 - 依据：smoke-l5-hyper3d.py 经 Plinth 的真实一轮运行记录（5 个请求，只入库处理步骤的对照证据）（#568，2026-11-24）
 - 依据：https://docs.hyper3d.ai/en/api-specification/generate-texture（Generate texture）
 - 依据：https://docs.hyper3d.ai/en/api-specification/generate-texture（Generate texture：贴图分辨率表与 fake 一致，2026-11-25 复核（#579））
-- 核对日期：2026-11-25
-- 没有真实样本的原因：12288 来自 #568 的私有媒体证据，录制器不保存媒体字节；其他组合的边长按页面表推定
+- 依据：https://docs.hyper3d.ai/en/api-specification/generate-texture（Generate texture：分辨率表与 hd_texture“独立于最终包分辨率”，2026-12-04 复核（#837））
+- 核对日期：2026-12-04
+- 没有真实样本的原因：12288 来自 #568 的私有媒体证据（该次请求带 hd_texture=true，按页面表无论 hd_texture 如何都是 12288），录制器不保存媒体字节；其他组合的边长按页面表推定；表里没有 legacy 一行
 
 #### `hyper3d-api-v2/subjob-counts` · state-machine · constructed
 
