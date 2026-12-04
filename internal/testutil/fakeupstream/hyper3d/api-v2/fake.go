@@ -78,13 +78,17 @@ const (
 	// rejection, and the two sources of the Texture page disagree on the reference
 	// count (see textureReferenceNote).
 	contractDocs = "2026-11-24"
+	// riggingDocs is when the Rigging page (docsRoot+"rigging") was read in full
+	// (#838). Every rule of /rigging below is constructed from it: no real
+	// request was made, and the page gives no output file name.
+	riggingDocs = "2026-12-04"
 )
 
 // realRound568TextureNote records what the Rodin chain of the 1.9 real round
 // (2026-11-24, #568) showed of Generate Texture and Bang. The sanitized evidence
 // is testdata/evidence-568-processing-high; real_round_568_test.go holds the fake
 // to it.
-const realRound568TextureNote = "The 1.9 real round on dev-test (2026-11-24, #568) sent the Catalog's form (texture_mode=extreme-high, resolution=High, hd_texture=true): 4 sub-jobs, one listed file served as base_high_pbr.glb with a 12288 base color. The fake names the pack base_<resolution>_pbr.glb like Bang (Basic stays base_basic_pbr.glb, as on 2026-10-29) and delivers TextureModel: the plain fixture's geometry (the real service keeps the uploaded mesh) under a PBR pack from the generation's resolution table, resolution=High taken for HighPack and hd_texture for uhd_texture, so extreme-high at High is 12288 beside two 4096 maps; only that cell is observed. Not modeled: the sub-job count follows the template (3, from the 2026-10-29 Basic sample), not the 4 of the High form; Bang's count likewise stays the sample's 4 while the round's High PBR Bang on a Rodin task ran 6 and on an uploaded model with a picture 8 (both served base_high_pbr.glb, which the fake already names)"
+const realRound568TextureNote = "The 1.9 real round on dev-test (2026-11-24, #568) sent the Catalog's form (texture_mode=extreme-high, resolution=High, hd_texture=true): 4 sub-jobs, one listed file served as base_high_pbr.glb with a 12288 base color. The fake names the pack base_<resolution>_pbr.glb like Bang (Basic stays base_basic_pbr.glb, as on 2026-10-29) and delivers TextureModel: the plain fixture's geometry (the real service keeps the uploaded mesh) under a PBR pack from the generation's resolution table, resolution=High taken for HighPack and only uhd_texture sharpening the base color (the Generate Texture page's own matrix, re-read 2026-12-04, #837; hd_texture is independent of the pack resolution there, and the fake took it for uhd_texture before), so extreme-high at High is 12288 beside two 4096 maps whatever hd_texture says; only that cell is observed. Not modeled: the sub-job count follows the template (3, from the 2026-10-29 Basic sample), not the 4 of the High form; Bang's count likewise stays the sample's 4 while the round's High PBR Bang on a Rodin task ran 6 and on an uploaded model with a picture 8 (both served base_high_pbr.glb, which the fake already names)"
 
 // Job statuses of the official API.
 const (
@@ -126,6 +130,13 @@ func textureCharge(fields map[string]string) float64 {
 	}
 	return chargeTextureBase
 }
+
+// chargeRigging is the Rigging page's price: "Each submission costs 0.5 credits,
+// including repeated submissions for the same asset", reserved at submission,
+// charged when packaging succeeds and released when the task fails or is
+// cancelled (docsRoot+"rigging", read on riggingDocs; constructed, no receipt
+// was observed).
+const chargeRigging = 0.5
 
 // The Gen-2.5 tier the price table and the extra mesh are about.
 const extremeHighTier = "Gen-2.5-Extreme-High"
@@ -184,7 +195,8 @@ type kind struct {
 	// committed sample.
 	DocPage string
 	// Need says what the form must carry: "prompt-or-images" (generation), "asset"
-	// (bang: a finished task's uuid or an uploaded model) or "model-and-image".
+	// (bang: a finished task's uuid or an uploaded model), "model-and-image" or
+	// "rigging" (asset_id or an uploaded model, with the Rigging page's rules).
 	Need string
 }
 
@@ -192,6 +204,7 @@ var kinds = []kind{
 	{Path: "/rodin", DocPage: "rodin-gen2-5", Need: "prompt-or-images"},
 	{Path: "/bang", DocPage: "bang", Need: "asset"},
 	{Path: textureRoute, DocPage: "generate-texture", Need: "model-and-image"},
+	{Path: riggingRoute, DocPage: "rigging", Need: "rigging"},
 }
 
 // rodinRealRunNote records the one paid game-character run and what the fake does
@@ -217,16 +230,31 @@ const rodinLabelNote = "image_label (#376): on " + labelRun + " two real request
 	"The sanitized exchanges are testdata/evidence-376-rodin-label-overflow and testdata/evidence-376-rodin-labeled (the capture replaces amounts with placeholders, so their consumed reads 0). They are evidence, not the samples the fake derives its templates from, and evidence_376_test.go holds the fake's answers to them"
 
 // textureReferenceNote records what the Texture reference field is, as of
-// contractDocs (#537). It is part of the /rodin_texture_only endpoint note.
-const textureReferenceNote = "The reference field of the Texture request: the page's cURL and Python examples and its OpenAPI schema name it images (an array of 1 to 5 files; the prose says \"exactly one reference image\" while the schema says up to five). " +
+// contractDocs (#537) and the re-read of #837. It is part of the
+// /rodin_texture_only endpoint note.
+const textureReferenceNote = "The reference field of the Texture request: the page's cURL and Python examples and its OpenAPI schema name it images; the schema allows 1 to 5 files while the prose says \"exactly one reference image\" (re-read 2026-12-04, #837). " +
+	"Until #837 the fake took the schema's 1 to 5; it now takes the narrower prose side, exactly one, and records both texts as a gap (hyper3d-api-v2/texture-doc-conflicts). " +
 	"Plinth's Catalog and the committed texture samples (2026-10-29) use the singular image, which the real service tolerated then. " +
-	"This fake takes both names, together 1 to 5 files, until a real request with the singular field says whether it is still tolerated: that is pending the real round, and if it is refused the Catalog's wire_name of the Texture reference and the Adapter's image check (internal/providers/hyper3d/operations.go) change to images. " +
+	"This fake takes both names, together exactly one file, until a real request with the singular field says whether it is still tolerated: that is pending the real round, and if it is refused the Catalog's wire_name of the Texture reference and the Adapter's image check (internal/providers/hyper3d/operations.go) change to images. " +
 	"image_label (the page lists it with the Gen-2.5 rule) and a prompt of more than 1024 characters are rejected like on the Gen-2.5 form (constructed)"
 
 // bangInputNote records the Bang input rules of contractDocs (#537).
 const bangInputNote = "Input modes (#537, " + contractDocs + "): the page says exactly one of asset_id and model is accepted (\"Sending both asset_id and model, or neither, is rejected\"), that asset_id mode omits model, image and prompt, that a model needs an image unless material is None (rejected with INVALID_REQUEST and a descriptive message) and that HTTP 400 covers conflicting input modes. " +
 	"So asset_id with model, image or prompt is answered with the 400 validator envelope, a model without image while material is not None (an omitted material counts) with INVALID_REQUEST, and neither input with INVALID_REQUEST. The statuses of the two conflict rejections and of the neither case are constructed (not observed; a real probe settles them), the missing-image code is the page's. " +
 	"asset_id must be \"a completed Rodin generation task\": the uuid of a Bang or Texture result is answered ASSET_NOT_AVAILABLE (constructed from that sentence); an unfinished generation is the observed ASSET_NOT_AVAILABLE"
+
+// officialReread837 records what the 2026-12-04 re-read of the Rodin pages (#837)
+// changed in the fake, and what it left alone. Every rule is constructed from the
+// pages; no real request backs any of them.
+const officialReread837 = "2026-12-04"
+
+const gen25Reread837Note = "Re-read on " + officialReread837 + " (#837): tier is checked against the values the shared endpoint documents (the five Gen-2.5 tiers, Gen-2, Sketch, Regular, Detail, Smooth; an omitted tier is Regular), and geometry_file_format (glb, usdz, fbx, obj, stl), material (PBR, Shaded, All, Hybrid, None), geometry_instruct_mode (creative, faithful), is_symmetric (symmetric, balanced, asymmetric, unknown), detail_level (1 to 3), bbox_condition (exactly three integers of 1 to 2048; the multipart encoding is not documented, so a repeated part, name[] and one JSON array string are all read) and addons (HighPack only) are refused with INVALID_REQUEST when outside their lists. " +
+	"Not modeled, because the pages give no observable effect or no refusal: Fast mode (not Extreme-High, glb, fbx or usdz, Raw, quality_override of at most 20000: the page says it generates faster and that preview_render is then ignored, and the fake always lists the preview the samples list), geometry_instruct_mode creative on the two lowest tiers (the 2026-06 changelog restricts it to Gen-2.5-Medium and higher, no refusal is documented), the Basic and Full API access levels of the Quick Start page (Basic permits Gen-2.5-Extreme-Low, Gen-2.5-Low and rigging; the fake has no plan, the permission scenarios stand in for the refusal) and the endpoints Plinth does not use (/polygen, /images, /rodin_agentic, GET /rigging_animations), which have no route here. " +
+	"The Gen-2.5 page's own tier default is Regular while its schema lists only the five Gen-2.5 values: both are kept as the page has them"
+
+const bangReread837Note = "Re-read on " + officialReread837 + " (#837): the image is also required when instruction is used with model (the page lists \"using model when using instruction\" next to the missing-material case), whatever material says, and is refused with INVALID_REQUEST; geometry_file_format is one of glb, usdz, fbx, obj, stl (usd, usda and usdc are input formats of model, not outputs). Not modeled: the model file's own format and size, instruction with asset_id (the page does not list it for that mode)"
+
+const textureReread837Note = "Re-read on " + officialReread837 + " (#837): the base color edge follows uhd_texture (and not hd_texture, which the page calls independent of the final pack resolution) with resolution and texture_mode as in the page's matrix: 2K Basic and 4K High for extreme-low to high, 4K and 8K with uhd_texture, 6K Basic and 12K High for extreme-high whatever uhd_texture says; the matrix has no row for legacy, which stays 2K (a construction). geometry_file_format is one of glb, usdz, fbx, obj, stl. The page's prose lists material as PBR, Shaded or All and its schema adds Hybrid; the fake takes the prose's narrower list (Hybrid is refused). The prose says exactly one reference image while the schema takes one to five; the fake takes exactly one. Not modeled: the accepted image and model file formats (JPEG, PNG, WebP, TIFF, GIF, AVIF, HEIC, HEIF, BMP and JPEG 2000 images; OBJ, STL, glTF, GLB, FBX and USDZ models) and their size limits"
 
 // submissionRefusalNote records the submission refusals' counter (#537).
 const submissionRefusalNote = "The injected submission refusals (concurrency-limit, permission-denied, no-active-subscription, plan-too-low, object-not-found-on-image, content-violation, api-unknown) follow the fake's fail-times counter (Config.FailTimes or the X-Fake-Fail-Times header, per scenario and key): the first n requests are refused and the next one is accepted, so \"retry once a running task finishes\" can be replayed; without a count the refusal is permanent. The API_INSUFFICIENT_FUNDS message is the errors page's example body. ANIMATION_PREVIEW_UNAVAILABLE is in the error enum of every generation page but has no description or trigger there, so the fake never emits it; the INVALID_REQUEST of a download with \"no downloadable files\" has no trigger the fake can tell from the observed empty list, so an existing task keeps that list"
@@ -249,15 +277,22 @@ func buildEndpoints() []fakeupstream.Endpoint {
 			Note: "the official file host is not part of the API; this route serves the files the download list names (content types as observed): the fixed fixtures, except the PBR pack of a Gen-2.5 generation, which follows its request (see the /rodin note), and the Texture pack, which follows its form (see the /rodin_texture_only note)"},
 	}
 	for _, k := range kinds {
+		if k.Need == "rigging" {
+			out = append(out, fakeupstream.Endpoint{
+				Method: "POST", Path: k.Path, Evidence: fakeupstream.EvidenceConstructed,
+				DocURL: docsRoot + k.DocPage, CheckedAt: riggingDocs, Note: riggingNote,
+			})
+			continue
+		}
 		note := "multipart request, HTTP 201 for a handled request; a rejected request is HTTP 201 with an error body (observed). API_NO_ACTIVE_SUBSCRIPTION was observed on 2026-11-12 (#294): a real submission was refused with it and the product recorded no HTTP status for the refusal (upstream_status 0), which is what the HTTP 201 error body sent here gives; the message text of the real body was not kept, so the message stays the documented description. The other documented submission codes without a wire sample — API_PARALLELISM_LIMIT_REACHED, PERMISSION_DENIED, API_SUBSCRIPTION_PLAN_TOO_LOW, API_OBJECT_NOT_FOUND_ON_IMAGE, IMAGE_CONTENT_VIOLATION, API_UNKNOWN and the unknown-asset NO_SUCH_TASK — are constructed from " + docsRoot + "errors (checked 2026-11-08)"
 		if k.Need == "prompt-or-images" {
-			note += ". The value rules of the Gen-2.5 form (seed, mesh_mode, quality, texture_mode, quality_override with its Quad and tier ceilings, the TAPose and quad_normal switches, and the image_label marks) are constructed from " + docsRoot + k.DocPage + " (checked " + formDocs + "): a value outside them is answered INVALID_REQUEST, the documented code for invalid values. The real service may answer a schema-level violation with its HTTP 400 validator envelope instead; neither the status nor the message text of a rejected value is observed. " + rodinRealRunNote + ". " + rodinLabelNote + ". is_micro is refused with INVALID_REQUEST unless the tier is Gen-2.5-Extreme-High (the schema's own rule, " + contractDocs + ") and a prompt over 1024 characters (the schema's maxLength) is refused the same way (constructed message). " + submissionRefusalNote
+			note += ". The value rules of the Gen-2.5 form (seed, mesh_mode, quality, texture_mode, quality_override with its Quad and tier ceilings, the TAPose and quad_normal switches, and the image_label marks) are constructed from " + docsRoot + k.DocPage + " (checked " + formDocs + "): a value outside them is answered INVALID_REQUEST, the documented code for invalid values. The real service may answer a schema-level violation with its HTTP 400 validator envelope instead; neither the status nor the message text of a rejected value is observed. " + rodinRealRunNote + ". " + rodinLabelNote + ". " + gen25Reread837Note + ". is_micro is refused with INVALID_REQUEST unless the tier is Gen-2.5-Extreme-High (the schema's own rule, " + contractDocs + ") and a prompt over 1024 characters (the schema's maxLength) is refused the same way (constructed message). " + submissionRefusalNote
 		}
 		if k.Need == "asset" {
-			note += ". " + bangInputNote
+			note += ". " + bangInputNote + ". " + bangReread837Note
 		}
 		if k.Need == "model-and-image" {
-			note += ". The receipt's consumed is 2 for texture_mode=extreme-high (real: the Offering's requests at Basic and at High resolution were charged 2, #187) and the base 0.5 for any other mode (the page's table, not observed): " + docsRoot + k.DocPage + " (read in full on " + formDocs + ") lists the two prices without saying they add up, and the receipts say they do not. " + realRound568TextureNote + " " + textureReferenceNote
+			note += ". The receipt's consumed is 2 for texture_mode=extreme-high (real: the Offering's requests at Basic and at High resolution were charged 2, #187) and the base 0.5 for any other mode (the page's table, not observed): " + docsRoot + k.DocPage + " (read in full on " + formDocs + ") lists the two prices without saying they add up, and the receipts say they do not. " + realRound568TextureNote + " " + textureReferenceNote + ". " + textureReread837Note
 		}
 		out = append(out, fakeupstream.Endpoint{
 			Method: "POST", Path: k.Path, Evidence: fakeupstream.EvidenceReal, Sample: "POST " + samplePrefix + k.Path,
@@ -292,6 +327,9 @@ type task struct {
 	form map[string]string
 	// charge is the receipt's consumed, which the usage records repeat.
 	charge float64
+	// uploaded marks a task made from an uploaded model (a Rigging task in model
+	// mode): its uuid cannot be a later asset_id (docsRoot+"rigging").
+	uploaded bool
 }
 
 type handler struct {
@@ -340,6 +378,11 @@ func newFake(env *fakeupstream.Env) (*handler, error) {
 		if err := h.index(samples.Exchanges); err != nil {
 			return nil, err
 		}
+	}
+	// Rigging has no committed sample: its receipt and download list are built
+	// from Bang's sampled shape (riggingSamples).
+	if bang := h.submit["/bang"]; bang != nil {
+		h.submit[riggingRoute], h.download[riggingRoute] = riggingSamples(bang)
 	}
 	for _, k := range kinds {
 		if h.submit[k.Path] == nil {
@@ -536,7 +579,9 @@ func (h *handler) getBalance(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	body := fakeupstream.Clone(h.balance)
-	body["balance"] = fixedBalance
+	h.mu.Lock()
+	body["balance"] = h.walletBalance()
+	h.mu.Unlock()
 	// "usage" is returned only when usage_page is given (the page's schema, read
 	// 2026-11-24): one-based, at most usagePageSize records a page, newest first.
 	// The page's minimum of 1 is enforced as the 400 validator envelope, which is
@@ -561,6 +606,7 @@ const usagePageSize = 20
 // values were not observed).
 var usageItems = map[string]string{
 	"/rodin": "api_generation_rodin", "/bang": "api_bang_rodin", "/rodin_texture_only": "api_texture_rodin",
+	riggingRoute: "api_rigging_rodin",
 }
 
 // usagePage lists the charges of the accepted tasks, newest first. Every record
@@ -569,10 +615,21 @@ var usageItems = map[string]string{
 func (h *handler) usagePage(page int) []any {
 	h.mu.Lock()
 	defer h.mu.Unlock()
-	records := []any{}
-	start := (page - 1) * usagePageSize
-	for index := len(h.order) - 1 - start; index >= 0 && len(records) < usagePageSize; index-- {
+	// Newest first. A Rigging task is charged only once its jobs are Done: a
+	// reserved or a released one leaves no usage record (riggingNote).
+	var charged []*task
+	for index := len(h.order) - 1; index >= 0; index-- {
 		t := h.order[index]
+		if t.kind.Path == riggingRoute {
+			if _, done := h.riggingHeld(t); !done {
+				continue
+			}
+		}
+		charged = append(charged, t)
+	}
+	records := []any{}
+	for index := (page - 1) * usagePageSize; index < len(charged) && len(records) < usagePageSize; index++ {
+		t := charged[index]
 		records = append(records, map[string]any{
 			"time": fixedUsageTime, "item": usageItems[t.kind.Path], "amount": t.charge,
 			"task_uuid": t.uuid, "api_key_id": 1, "api_key_description": "Fake key",
@@ -595,8 +652,12 @@ func (h *handler) badRequest(w http.ResponseWriter, message string) {
 // formData is a parsed multipart submission.
 type formData struct {
 	fields map[string]string
-	files  map[string]int
-	sizes  map[string]int
+	// lists holds every value of every text part by name, in wire order: fields
+	// keeps only the last one of a repeated name, and the array fields
+	// (bbox_condition, addons) are checked on all of them (formList).
+	lists map[string][]string
+	files map[string]int
+	sizes map[string]int
 	// labels counts the image_label parts (the name repeated, one per label, as
 	// the real service reads them, #376): the IMAGE_LABEL_LENGTH_TOO_LONG
 	// rejection compares their number with the uploaded images.
@@ -615,7 +676,7 @@ func readForm(r *http.Request) (formData, error) {
 	if err != nil {
 		return formData{}, err
 	}
-	parsed := formData{fields: map[string]string{}, files: map[string]int{}, sizes: map[string]int{}}
+	parsed := formData{fields: map[string]string{}, lists: map[string][]string{}, files: map[string]int{}, sizes: map[string]int{}}
 	for {
 		part, nextErr := reader.NextPart()
 		if nextErr == io.EOF {
@@ -636,6 +697,7 @@ func readForm(r *http.Request) (formData, error) {
 			parsed.labelValues = append(parsed.labelValues, string(raw))
 		}
 		parsed.fields[name] = string(raw)
+		parsed.lists[name] = append(parsed.lists[name], string(raw))
 	}
 }
 
@@ -681,6 +743,26 @@ var (
 	// fake does not need to model.
 	generationTextureModes = []string{"legacy", "extreme-low", "low", "medium", "high", "extreme-high"}
 	generationHighTiers    = []string{"Gen-2.5-High", "Gen-2.5-Extreme-High"}
+	// generationTiers are the tier values the shared /rodin endpoint documents: the
+	// five Gen-2.5 tiers (rodin-gen2-5), Gen-2 (rodin-gen2) and the four Gen-1/1.5
+	// tiers (rodin-gen1-1-5); the Gen-2.5 page's own default is Regular, which is a
+	// Gen-1/1.5 tier (read 2026-12-04, #837). An omitted tier is Regular.
+	generationTiers = []string{
+		"Gen-2.5-Extreme-Low", "Gen-2.5-Low", "Gen-2.5-Medium", "Gen-2.5-High", "Gen-2.5-Extreme-High",
+		"Gen-2", "Sketch", "Regular", "Detail", "Smooth",
+	}
+	// outputFormats are the geometry_file_format values of the generation, Bang
+	// and Texture pages (glb, usdz, fbx, obj, stl, read 2026-12-04, #837). usd, usda
+	// and usdc are accepted model INPUT formats of Bang, not output formats.
+	outputFormats = []string{"glb", "usdz", "fbx", "obj", "stl"}
+	// generationMaterials is the generation page's material enum (Bang has the same
+	// five; Texture lists the first four in its schema).
+	generationMaterials       = []string{"PBR", "Shaded", "All", "Hybrid", "None"}
+	geometryInstructModes     = []string{"creative", "faithful"}
+	symmetryModes             = []string{"symmetric", "balanced", "asymmetric", "unknown"}
+	generationAddons          = []string{"HighPack"}
+	minDetailLevel, maxDetail = int64(1), int64(3)
+	bboxEdgeMin, bboxEdgeMax  = int64(1), int64(2048)
 	// generationSwitches are the documented boolean fields.
 	generationSwitches = []string{
 		"TAPose", "quad_normal", "use_original_alpha", "preview_render", "hd_texture",
@@ -693,6 +775,26 @@ var (
 func validateGenerationForm(fields map[string]string) string {
 	if message := validatePromptLength(fields); message != "" {
 		return message
+	}
+	if tier, present := fields["tier"]; present && !slices.Contains(generationTiers, tier) {
+		return "tier must be one of " + strings.Join(generationTiers, ", ") + "."
+	}
+	if format, present := fields["geometry_file_format"]; present && !slices.Contains(outputFormats, format) {
+		return "geometry_file_format must be one of " + strings.Join(outputFormats, ", ") + "."
+	}
+	if material, present := fields["material"]; present && !slices.Contains(generationMaterials, material) {
+		return "material must be one of " + strings.Join(generationMaterials, ", ") + "."
+	}
+	if mode, present := fields["geometry_instruct_mode"]; present && !slices.Contains(geometryInstructModes, mode) {
+		return "geometry_instruct_mode must be one of " + strings.Join(geometryInstructModes, ", ") + "."
+	}
+	if mode, present := fields["is_symmetric"]; present && !slices.Contains(symmetryModes, mode) {
+		return "is_symmetric must be one of " + strings.Join(symmetryModes, ", ") + "."
+	}
+	if value, present := fields["detail_level"]; present {
+		if number, ok := wholeNumber(value); !ok || number < minDetailLevel || number > maxDetail {
+			return fmt.Sprintf("detail_level must be an integer between %d and %d.", minDetailLevel, maxDetail)
+		}
 	}
 	if fields["is_micro"] == "true" && fields["tier"] != extremeHighTier {
 		// The schema (rodin-gen2-5, read 2026-11-24): "Only allowed when tier is
@@ -748,15 +850,21 @@ func validateGenerationForm(fields map[string]string) string {
 
 // The value domains of the Bang and Texture forms, from
 // docsRoot+"bang" and docsRoot+"generate-texture" (read 2026-11-22, re-read
-// 2026-11-23 for #487): material accepts PBR, Shaded, All and Hybrid on both
-// pages, and Bang additionally takes None (the Bang page lists all five, the
-// Generate Texture page lists the first four); resolution is Basic or High, and
-// the geometry format one of the supported model formats.
+// 2026-11-23 for #487 and 2026-12-04 for #837): Bang takes the five materials PBR,
+// Shaded, All, Hybrid and None; the Generate Texture page contradicts itself: its
+// schema lists PBR, Shaded, All and Hybrid, its prose says "PBR, Shaded, or All".
+// The fake takes the narrower prose side (#837, the Issue's rule for a
+// contradiction: the more conservative side, both texts recorded in the register
+// entry hyper3d-api-v2/texture-doc-conflicts); until #837 it took the schema's
+// wider list. resolution is Basic or High, and geometry_file_format one of
+// outputFormats (glb, usdz, fbx, obj, stl on both pages: usd, usda and usdc are
+// model INPUT formats of Bang, never output ones, a difference the fake had
+// accepted until #837).
 var (
-	bangMaterials         = []string{"PBR", "Shaded", "All", "Hybrid", "None"}
-	textureMaterials      = []string{"PBR", "Shaded", "All", "Hybrid"}
+	bangMaterials         = generationMaterials
+	textureMaterials      = []string{"PBR", "Shaded", "All"}
 	processingResolutions = []string{"Basic", "High"}
-	processingFormats     = []string{"glb", "usdz", "fbx", "obj", "stl", "usd", "usda", "usdc"}
+	processingFormats     = outputFormats
 )
 
 // validateProcessingForm returns the rejection message of the first Bang or
@@ -815,6 +923,61 @@ func validateProcessingForm(endpoint string, fields map[string]string) string {
 		}
 		if err != nil || number < minimum || number > 1 {
 			return "reference_scale must be a number between " + strconv.FormatFloat(minimum, 'f', -1, 64) + " and 1."
+		}
+	}
+	return ""
+}
+
+// formList returns the values of an array field of the form. The values of one
+// spelling keep their wire order, but when a request mixes spellings (name and
+// name[], say) their order across spellings is not kept (form.lists is a map);
+// the callers only count and range-check the values, so the order does not matter
+// to them. The official pages do not say how a multipart request carries
+// bbox_condition or addons; the Rigging page says an array field is a repeated
+// part or a JSON array string (animation_preset), and image_label is a repeated
+// part (observed, #376), so the fake reads all three spellings: the repeated name,
+// name[] and one JSON array string. The encoding is not observed for these two
+// fields.
+func formList(form formData, name string) []string {
+	var values []string
+	for key, parts := range form.lists {
+		if key == name || key == name+"[]" || strings.HasPrefix(key, name+"[") {
+			values = append(values, parts...)
+		}
+	}
+	if len(values) == 1 && strings.HasPrefix(strings.TrimSpace(values[0]), "[") {
+		var decoded []any
+		decoder := json.NewDecoder(strings.NewReader(values[0]))
+		decoder.UseNumber()
+		if err := decoder.Decode(&decoded); err == nil {
+			values = values[:0]
+			for _, item := range decoded {
+				values = append(values, fmt.Sprint(item))
+			}
+		}
+	}
+	return values
+}
+
+// validateGenerationLists checks the array fields of the Gen-2.5 form that Plinth
+// does not send: bbox_condition is exactly three integers of 1 to 2048 (Width X,
+// Height Y, Length Z; the Gen-2.5 page and docsRoot+"bbox-control") and addons only
+// lists HighPack. A rejected value is INVALID_REQUEST like the other constructed
+// value rules (neither the status nor the text of a rejection was observed).
+func validateGenerationLists(form formData) string {
+	if edges := formList(form, "bbox_condition"); len(edges) > 0 {
+		if len(edges) != 3 {
+			return "bbox_condition must contain exactly three integers (Width, Height, Length)."
+		}
+		for _, edge := range edges {
+			if number, ok := wholeNumber(strings.TrimSpace(edge)); !ok || number < bboxEdgeMin || number > bboxEdgeMax {
+				return fmt.Sprintf("bbox_condition values must be integers between %d and %d.", bboxEdgeMin, bboxEdgeMax)
+			}
+		}
+	}
+	for _, addon := range formList(form, "addons") {
+		if !slices.Contains(generationAddons, addon) {
+			return "addons may only contain HighPack."
 		}
 	}
 	return ""
@@ -880,6 +1043,13 @@ func (h *handler) rejectBangInput(w http.ResponseWriter, form formData) bool {
 	case hasModel && form.files["image"] == 0 && form.fields["material"] != "None":
 		h.reject(w, "INVALID_REQUEST", "A reference image is required unless material is None.")
 		return true
+	case hasModel && form.files["image"] == 0 && strings.TrimSpace(form.fields["instruction"]) != "":
+		// The image parameter is "Required for ... using model when using
+		// instruction" (docsRoot+"bang", read 2026-12-04, #837), also when material
+		// is None; the rejection is constructed (INVALID_REQUEST, the code the page
+		// names for the missing image, with the fake's own message).
+		h.reject(w, "INVALID_REQUEST", "A reference image is required when instruction is used.")
+		return true
 	}
 	return false
 }
@@ -935,6 +1105,10 @@ func (h *handler) submitHandler(k kind) http.HandlerFunc {
 				h.reject(w, "INVALID_REQUEST", message)
 				return
 			}
+			if message := validateGenerationLists(form); message != "" {
+				h.reject(w, "INVALID_REQUEST", message)
+				return
+			}
 		case "asset":
 			if h.rejectBangInput(w, form) {
 				return
@@ -968,6 +1142,10 @@ func (h *handler) submitHandler(k kind) http.HandlerFunc {
 				h.reject(w, "INVALID_REQUEST", "Please upload a model or give an asset id.")
 				return
 			}
+		case "rigging":
+			if h.rejectRigging(w, form) {
+				return
+			}
 		case "model-and-image":
 			if message := validateProcessingForm(k.Path, form.fields); message != "" {
 				h.reject(w, "INVALID_REQUEST", message)
@@ -977,18 +1155,20 @@ func (h *handler) submitHandler(k kind) http.HandlerFunc {
 				h.reject(w, "INVALID_REQUEST", message)
 				return
 			}
-			// The Texture page names the reference field images (the schema: 1 to 5
-			// files; the prose: exactly one). Plinth sends the singular image, which
-			// the real service tolerated on 2026-10-29 (the committed texture
-			// samples), so both are taken until a real request settles whether the
-			// singular is still tolerated (#537, textureReferenceNote).
+			// The Texture page names the reference field images and contradicts itself
+			// on the count: the prose says "exactly one reference image", the schema
+			// 1 <= items <= 5. The fake takes the narrower prose side (#837, see
+			// textureReferenceNote). Plinth sends the singular image, which the real
+			// service tolerated on 2026-10-29 (the committed texture samples), so both
+			// names are read until a real request settles whether the singular is
+			// still tolerated (#537).
 			references := form.files["images"] + form.files["image"]
 			if form.files["model"] == 0 || references == 0 {
 				h.reject(w, "INVALID_REQUEST", "Please upload one model and one image.")
 				return
 			}
-			if references > maxGenerationImages {
-				h.reject(w, "INVALID_REQUEST", "Please upload between 1 and 5 images.")
+			if references > 1 {
+				h.reject(w, "INVALID_REQUEST", "Please upload exactly one reference image.")
 				return
 			}
 			// The Texture page lists image_label with the Gen-2.5 rule.
@@ -1025,6 +1205,9 @@ func (h *handler) submitHandler(k kind) http.HandlerFunc {
 			t.charge = generationCharge(form.fields)
 		case "model-and-image":
 			t.charge = textureCharge(form.fields)
+		case "rigging":
+			t.charge = chargeRigging
+			t.uploaded = form.files["model"] > 0
 		}
 		h.mu.Lock()
 		h.tasks[t.uuid], h.byKey[t.key] = t, t
@@ -1271,8 +1454,12 @@ func (h *handler) getFile(w http.ResponseWriter, r *http.Request) {
 	case ".glb":
 		// The PBR pack of a generation and the textures of a Texture task follow
 		// their request; the Extreme-High tier's extra mesh and the Bang outputs
-		// are the plain fixture.
+		// are the plain fixture; a Rigging task's model is the skinned fixture.
 		switch {
+		case t.kind.Path == riggingRoute:
+			// The fixture GLB with a one-joint skin: the Offering declares
+			// fidelity skeleton and Plinth inspects the delivered model for it.
+			file, err = fakeupstream.ModelFile("glb:skeleton")
 		case t.form != nil && t.kind.Path == textureRoute:
 			file, err = TextureModel(t.form)
 		case t.form != nil && name != extraMeshName:

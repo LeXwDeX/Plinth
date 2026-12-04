@@ -4,6 +4,7 @@ import (
 	"context"
 	"encoding/json"
 	"errors"
+	"slices"
 
 	"github.com/LeXwDeX/Plinth/internal/catalog"
 	"github.com/LeXwDeX/Plinth/internal/chat"
@@ -37,6 +38,84 @@ func (executor *Executor) compatibleOfferings(
 		}
 	}
 	return found
+}
+
+// sourceProviderCandidates applies the Schema's source_provider_first to the
+// candidates of a step whose source is task (#839): only the services of the
+// provider that made the source when there are any. none reports that there
+// are candidates but no service of that provider (the caller asks). A source
+// without a source provider (an upload, a platform-processed model; see
+// chat.SourceProvider) keeps its candidates and never asks.
+func (executor *Executor) sourceProviderCandidates(processing *catalog.ChatToolProcessingSchema, capability generation.Capability,
+	source generation.Task, candidates []selectedOffering) (kept []selectedOffering, none bool) {
+	if processing == nil || !slices.Contains(processing.SourceProviderFirst, capability) || len(candidates) == 0 {
+		return candidates, false
+	}
+	provider := chat.SourceProvider(source.Offering.ProviderID, executor.gateway.Offerings(""))
+	return chat.KeepSourceProvider(candidates, provider, func(candidate selectedOffering) string {
+		return candidate.offering.ProviderID
+	})
+}
+
+// askSourceProviderChoice is the explanation card of a step the source's own
+// provider cannot run (#839): nothing was submitted, the card says why in the
+// Schema's words and offers the services that could take the model; picking
+// one runs the step, as an offering_id the person named. It has no default
+// option (no DefaultOptionID, AllowDefault false): accepting a default would
+// be the choice it explains, and a "default" badge on another provider's
+// service would recommend it.
+func (executor *Executor) askSourceProviderChoice(
+	ctx context.Context, command chat.ToolCommand, capability generation.Capability, stepIndex int,
+	candidates []generation.Offering, optionArguments func(generation.Offering) json.RawMessage,
+) (chat.ToolResult, error) {
+	config := command.Tool.Processing.Choice
+	if executor.choices == nil {
+		// Without a card store the Agent still gets the reason and asks in words.
+		return executor.reject(command, executor.fillText(command, config.SourceProviderContent, "{step}", string(capability)))
+	}
+	if limit := executor.chat.Choice.MaxOptions; limit > 1 && len(candidates) > limit {
+		candidates = candidates[:limit]
+	}
+	choice := chat.Choice{
+		OwnerID: command.OwnerID, SessionID: command.SessionID, AssistantMessageID: command.AssistantMessageID,
+		CallID: command.Call.ID, ToolName: command.Tool.Name, Capability: string(capability), StepIndex: stepIndex,
+		Question: executor.localized(command, config.SourceProviderQuestion), State: chat.ChoicePending, CreatedAt: executor.clock().UTC(),
+	}
+	localize := executor.localizeText(command)
+	text := func(value string) string {
+		if localize == nil {
+			return value
+		}
+		return localize(value)
+	}
+	views := make([]map[string]any, 0, len(candidates))
+	for _, offering := range candidates {
+		option := choiceOption(offering, optionArguments(offering))
+		choice.Options = append(choice.Options, option)
+		view := map[string]any{"offering_id": option.ID, "provider": text(option.ProviderName), "model": text(option.ModelName)}
+		if option.NativeQuote != nil {
+			view["native_quote"] = map[string]string{"total_amount": option.NativeQuote.TotalAmount, "unit_label": option.NativeQuote.UnitLabel}
+		} else if option.CreditsMetered {
+			view["estimated_credits"] = option.EstimatedCredits
+		}
+		views = append(views, view)
+	}
+	stored, err := executor.choices.CreateChoice(ctx, choice)
+	if err != nil {
+		return chat.ToolResult{NoSubmission: true}, err
+	}
+	executor.logger.Info("agent tool call waits for the person: no service of the source's provider", "tool", command.Tool.Name,
+		"call_id", command.Call.ID, "owner_id", command.OwnerID, "session_id", command.SessionID, "step", string(capability))
+	content, _ := json.Marshal(map[string]any{
+		command.Tool.ResultFields.Success: false,
+		"choice_required":                 true,
+		"source_provider_unavailable":     true,
+		"choice_id":                       stored.ID,
+		"step":                            string(capability),
+		"offering_choices":                views,
+		"message":                         executor.fillText(command, config.SourceProviderContent, "{step}", string(capability)),
+	})
+	return chat.ToolResult{AgentContent: string(content), NoSubmission: true}, nil
 }
 
 func rawBool(encoded json.RawMessage) bool {

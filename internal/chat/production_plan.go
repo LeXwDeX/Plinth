@@ -123,6 +123,11 @@ type ProductionPlanPolicy struct {
 	// generation tools read, so a plan quote and the call that runs it agree
 	// (#380 step 2).
 	ConfirmsWorkspace bool
+	// SourceProviderFirst are the processing steps the model's own provider
+	// runs (#839), the union of the processing tools' source_provider_first.
+	// A step of them follows the provider of the model the plan makes or
+	// processes before it; the quote is the one of the service the tools run.
+	SourceProviderFirst []generation.Capability
 }
 
 // SetProductionPlanPurposeBudget installs the purpose budget check of planned
@@ -365,6 +370,11 @@ func (policy *ProductionPlanPolicy) buildPlan(command ToolCommand, arguments pro
 		seenCorrections[capability] = true
 		plan.CorrectionCapabilities = append(plan.CorrectionCapabilities, capability)
 	}
+	// The provider of the model the steps so far make (#839).
+	sourceProvider := ""
+	// The provider each capability's last step was quoted at: a contingency
+	// repairs that step, so it runs on the same model (#839).
+	stepProviders := map[string]string{}
 	for stepIndex, step := range arguments.Steps {
 		capability := strings.TrimSpace(step.Capability)
 		purpose := strings.TrimSpace(step.Purpose)
@@ -381,7 +391,8 @@ func (policy *ProductionPlanPolicy) buildPlan(command ToolCommand, arguments pro
 		if check != "" && !slices.Contains(policy.Checkpoints, check) {
 			return budget.Plan{}, nil, "step checkpoint " + check + " is not declared"
 		}
-		planned, refusal := policy.planStepCandidates(command, step, capability, purpose, check, stepIndex+1)
+		stepProviders[capability] = sourceProvider
+		planned, refusal := policy.planStepCandidates(command, step, capability, purpose, check, stepIndex+1, &sourceProvider)
 		if refusal != "" {
 			return budget.Plan{}, nil, refusal
 		}
@@ -401,7 +412,7 @@ func (policy *ProductionPlanPolicy) buildPlan(command ToolCommand, arguments pro
 		return budget.Plan{}, nil, refusal
 	}
 	plan.Checkpoints = checkpoints
-	contingencies, refusal := policy.buildContingencies(command, arguments, plan)
+	contingencies, refusal := policy.buildContingencies(command, arguments, plan, sourceProvider, stepProviders)
 	if refusal != "" {
 		return budget.Plan{}, nil, refusal
 	}
@@ -418,7 +429,7 @@ func (policy *ProductionPlanPolicy) buildPlan(command ToolCommand, arguments pro
 // when it names one (#242). Every candidate is quoted by the server in its own
 // unit, so the plan's uncovered totals and the approved limit cover them all.
 func (policy *ProductionPlanPolicy) planStepCandidates(command ToolCommand, step proposedPlanStep,
-	capability, purpose, check string, group int) ([]budget.PlanStep, string) {
+	capability, purpose, check string, group int, sourceProvider *string) ([]budget.PlanStep, string) {
 	models := []string{strings.TrimSpace(step.Model)}
 	declared := step.Candidates
 	if declared != nil {
@@ -460,10 +471,14 @@ func (policy *ProductionPlanPolicy) planStepCandidates(command ToolCommand, step
 		}
 	}
 	planned := make([]budget.PlanStep, 0, len(models))
+	next := *sourceProvider
 	for index, model := range models {
-		offering, locked, refusal := policy.stepOffering(command, capability, model)
+		offering, locked, refusal := policy.stepOfferingFor(command, capability, model, *sourceProvider)
 		if refusal != "" {
 			return nil, refusal
+		}
+		if index == 0 {
+			next = policy.followProvider(*sourceProvider, offering)
 		}
 		estimated := budget.EstimateOffering(offering)
 		if offering.CreditsMetered && estimated.Micros <= 0 {
@@ -497,6 +512,7 @@ func (policy *ProductionPlanPolicy) planStepCandidates(command ToolCommand, step
 		}
 		planned = append(planned, stepPlan)
 	}
+	*sourceProvider = next
 	return planned, ""
 }
 
@@ -593,6 +609,14 @@ func unitAmountsText(amounts []budget.Amount) string {
 // step planner's to choose and are not this model decision. The third result
 // is the Agent-facing refusal; it is empty when a model was resolved.
 func (policy *ProductionPlanPolicy) stepOffering(command ToolCommand, capability, pinned string) (generation.Offering, bool, string) {
+	return policy.stepOfferingFor(command, capability, pinned, "")
+}
+
+// stepOfferingFor is stepOffering for a step that follows a model of
+// sourceProvider (#839): a declared step with no named, locked or recommended
+// model defaults to that provider's service when it has one, which is what
+// the processing tools run and so what the plan quotes.
+func (policy *ProductionPlanPolicy) stepOfferingFor(command ToolCommand, capability, pinned, sourceProvider string) (generation.Offering, bool, string) {
 	candidates := policy.availableOfferings(capability)
 	if len(candidates) == 0 {
 		return generation.Offering{}, false, planUnavailableRefusal(capability)
@@ -623,11 +647,40 @@ func (policy *ProductionPlanPolicy) stepOffering(command ToolCommand, capability
 		// Catalog that declares the confirmation text behaves the same in both
 		// (#380 step 2).
 		ConfirmsWorkspace: confirmsWorkspace,
+		Default:           policy.sourceProviderDefault(capability, sourceProvider),
 	})
 	if resolution.Conflict != nil {
 		return generation.Offering{}, false, planModelRefusal(capability, domain, lock, pinned, resolution.Conflict)
 	}
 	return resolution.Offering, resolution.Source != ModelSourceDefault, ""
+}
+
+// sourceProviderDefault is the default pick of a declared step that follows a
+// model of sourceProvider (#839): the preferred Offering among that provider's
+// own. nil keeps the Catalog's default, which is also what a step with no
+// service of that provider keeps (the tools ask the person there).
+func (policy *ProductionPlanPolicy) sourceProviderDefault(capability, sourceProvider string) func([]generation.Offering) (generation.Offering, bool) {
+	if sourceProvider == "" || !slices.Contains(policy.SourceProviderFirst, generation.Capability(capability)) {
+		return nil
+	}
+	return func(running []generation.Offering) (generation.Offering, bool) {
+		kept, _ := KeepSourceProvider(running, sourceProvider, func(offering generation.Offering) string { return offering.ProviderID })
+		return PreferredOffering(kept)
+	}
+}
+
+// followProvider is the source provider of the model after a step that ran
+// offering: a generation or processing step carries its own on, because the
+// processing tools read the provider of the step's source task (a Meshy remesh
+// of a Tripo model is rigged as a Meshy model), and a platform step leaves
+// none (SourceProvider), as the tools do for its result; a step that makes no
+// model (a picture, a background removal, a report) leaves it as it was.
+func (policy *ProductionPlanPolicy) followProvider(current string, offering generation.Offering) string {
+	if offering.Domain == generation.DomainImage || (len(offering.Outputs) > 0 &&
+		!slices.ContainsFunc(offering.Outputs, func(output generation.AssetRequirement) bool { return output.Role == "model" })) {
+		return current
+	}
+	return SourceProvider(offering.ProviderID, policy.Offerings())
 }
 
 // planModelDecision is the person's lock and the workspace picker's value the

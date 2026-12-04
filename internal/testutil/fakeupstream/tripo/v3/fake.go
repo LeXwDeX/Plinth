@@ -99,8 +99,11 @@ const (
 //   - content-policy, version-deprecated, model-too-complex, task-type-unsupported,
 //     endpoint-not-found: a task creation refused with the business code of the
 //     same name on the error-handling page (2008, 2015, 2018, 2002, 4001; businessErrors).
-//     All five are constructed from the page; a retired model name does not draw 2015
-//     from the real API (1004, the free probes of 2026-11-25, #577).
+//     All five are constructed from the page; a retired model name such as
+//     v2.0-20240919 did not draw 2015 from the real API (1004, the free probes of
+//     2026-11-25, #577). v2.5-20250123 does: the official pages say HTTP 400, code
+//     2015 since 2026-12-01 (checked 2026-12-04, #834), which generation.go answers
+//     without the scenario word.
 //   - task-failed-content-policy, task-failed-model-too-complex,
 //     task-failed-version-deprecated, task-failed-task-type-unsupported: the task is
 //     created and ends "failed" with that business code as its error_code (the page says
@@ -329,6 +332,17 @@ type task struct {
 	parent        string
 	model         string
 	format        string
+
+	// created is when the task was accepted; filesRetention shows the retention
+	// fields, filesExpiring marks a task of the files-expired scenario and
+	// finishedReads counts its finished reads (files_expiry.go, #836).
+	created        time.Time
+	filesRetention bool
+	filesExpiring  bool
+	// usdAmounts shows the USD fields of the Billing page (usd_amounts.go, #837).
+	usdAmounts    bool
+	finishedReads int
+
 	// request is the accepted create body; a rig or retarget poll echoes parts
 	// of it and a retarget is checked against the rig's.
 	request map[string]any
@@ -606,6 +620,9 @@ func (h *handler) getBalance(w http.ResponseWriter, r *http.Request) {
 		// read 2026-11-24): the frozen amount is the price of the tasks still in flight.
 		// The balance itself stays fixed so a long-lived fake never runs dry (#541).
 		data["frozen"] = h.frozenCredits()
+		if requestsUSD(r) {
+			showBalanceUSD(data)
+		}
 	}
 	writeJSON(w, http.StatusOK, body)
 }
@@ -779,6 +796,12 @@ func (h *handler) create(k kind) http.HandlerFunc {
 		}
 		if isGenerationPath(k.Path) {
 			if refused := generationRequestError(body); refused != nil {
+				// The suggestion is the one every parameter refusal here carries. For the
+				// retired v2.5 (2015, #834) the real suggestion text is not known yet (no
+				// sample): the version-deprecated scenario word above answers 2015 with
+				// "...for the error codes", so the two differ. The real text is pending a
+				// sample; for now this path keeps the parameter-requirements text, and the
+				// behavior is not changed on a guess.
 				writeJSON(w, http.StatusBadRequest, h.envelope(h.taskError, refused.code, refused.message, "Refer to the API documentation for parameter requirements"))
 				return
 			}
@@ -798,6 +821,10 @@ func (h *handler) create(k kind) http.HandlerFunc {
 				writeJSON(w, http.StatusBadRequest, h.envelope(h.taskError, 1004, message, "Refer to the API documentation for parameter requirements"))
 				return
 			}
+		}
+		if refused := retiredVersionRefusal(k.Path, body); refused != nil {
+			writeJSON(w, http.StatusBadRequest, h.envelope(h.taskError, refused.code, refused.message, "Refer to the API documentation for parameter requirements"))
+			return
 		}
 		// The rig, retarget, convert and decimate values are constructed from the
 		// official pages (rig.go, convert.go, decimate.go).
@@ -826,7 +853,9 @@ func (h *handler) create(k kind) http.HandlerFunc {
 			writeJSON(w, http.StatusBadRequest, h.envelope(h.taskError, 1004, message, "Refer to the API documentation for parameter requirements"))
 			return
 		}
-		t := &task{id: h.newID(), kind: k, typ: k.Type, request: body, scenario: fakeupstream.ScenarioOf(r), expiredIssues: fakeupstream.ExpiredIssues(r)}
+		t := &task{id: h.newID(), kind: k, typ: k.Type, request: body, scenario: fakeupstream.ScenarioOf(r), expiredIssues: fakeupstream.ExpiredIssues(r), created: time.Now().UTC(), filesExpiring: requestedScenario(r, scenarioFilesExpired)}
+		t.filesRetention = t.filesExpiring || requestedScenario(r, scenarioFilesRetention)
+		t.usdAmounts = requestsUSD(r)
 		if k.Path == "/models/convert" {
 			t.convert = convertEcho(body)
 		}
@@ -1209,6 +1238,7 @@ func (h *handler) pollBody(r *http.Request, t *task, status string) map[string]a
 		}
 	}
 	t.bill(data, status)
+	t.showCostUSD(data)
 	// Some task types omit progress in some states (edit_multiview while running,
 	// smartsegment_image while queued or failed): the sample decides.
 	if _, has := data["progress"]; has {
@@ -1260,7 +1290,13 @@ func (h *handler) pollBody(r *http.Request, t *task, status string) map[string]a
 		delete(data, "error_message")
 		return body
 	}
-	if output, ok := fakeupstream.DigMap(data, "output"); ok && status == statusSuccess {
+	// The retention fields (files_expiry.go, #836): lost is a read after the
+	// files of a files-expired task are gone, which has no output.
+	lost := status == statusSuccess && h.noteFinishedRead(t)
+	if status == statusSuccess {
+		defer t.showRetention(data, lost)
+	}
+	if output, ok := fakeupstream.DigMap(data, "output"); ok && status == statusSuccess && !lost {
 		issue := h.env.IssueArtifactURLs(t.id)
 		var render func(node map[string]any)
 		render = func(node map[string]any) {
@@ -1439,7 +1475,7 @@ func (h *handler) getArtifact(w http.ResponseWriter, r *http.Request) {
 		http.NotFound(w, r)
 		return
 	}
-	if fakeupstream.ArtifactURLExpired(r, t.scenario, t.expiredIssues) {
+	if fakeupstream.ArtifactURLExpired(r, t.scenario, t.expiredIssues) || t.filesExpiring {
 		writeExpired(w)
 		return
 	}

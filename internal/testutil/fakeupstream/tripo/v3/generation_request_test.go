@@ -9,7 +9,8 @@ import (
 )
 
 // The generation endpoints (text, image and multiview to model) are shared by the
-// H series (v3.1, v3.0, v2.5) and the P series (P2, P1); the model names the family.
+// H series (v3.1, v3.0; v2.5 is retired since 2026-12-01, #834) and the P series
+// (P2, P1); the model names the family.
 // generationBody is a valid minimal request of each endpoint for a model; a case
 // adds or overrides fields on it. Every case below is checked against the official
 // pages read on 2026-11-24 (generation.go).
@@ -38,7 +39,7 @@ var generationPaths = []string{"/generation/text-to-model", "/generation/image-t
 const (
 	modelH31 = "v3.1-20260211"
 	modelH30 = "v3.0-20250812"
-	modelH25 = "v2.5-20250123"
+	modelH25 = "v2.5-20250123" // retired: 400/2015 since 2026-12-01, see TestRetiredV25IsDeprecated_834
 	modelP1  = "P1-20260311"
 	modelP2  = "P2-20260801"
 )
@@ -66,12 +67,12 @@ func TestGenerationRequestsAreCheckedAgainstTheOfficialContract(t *testing.T) {
 		{"unknown model", "v9.9-20990101", nil, 1004},
 		{"a name from no family", "default", nil, 1004},
 		// A retired name is an unknown name (v2.0 captured 2026-11-25, #577), not 2015.
+		// (v2.5-20250123 is the exception, #834: see TestRetiredV25IsDeprecated_834.)
 		{"retired v2.0 is 1004", "v2.0-20240919", nil, 1004},
 		{"retired v1.4 is 1004", "v1.4-20240625", nil, 1004},
 		{"retired Turbo is 1004", "Turbo-v1.0-20250506", nil, 1004},
 		{"H3.1 plain", modelH31, nil, 0},
 		{"H3.0 plain", modelH30, nil, 0},
-		{"H2.5 plain", modelH25, nil, 0},
 		{"P1 plain", modelP1, nil, 0},
 		{"P2 plain", modelP2, nil, 0},
 		// Enumerations.
@@ -96,12 +97,6 @@ func TestGenerationRequestsAreCheckedAgainstTheOfficialContract(t *testing.T) {
 		{"face_limit must be an integer", modelH31, map[string]any{"face_limit": 1000.5}, 1004},
 		{"face_limit must be a number", modelH31, map[string]any{"face_limit": "1000"}, 1004},
 		// Parameters that need model 3.0 or later.
-		{"geometry_quality on H2.5", modelH25, map[string]any{"geometry_quality": "standard"}, 1004},
-		{"quad on H2.5", modelH25, map[string]any{"quad": true}, 1004},
-		{"smart_low_poly on H2.5", modelH25, map[string]any{"smart_low_poly": true}, 1004},
-		{"auto_size on H2.5", modelH25, map[string]any{"auto_size": true}, 1004},
-		{"compress on H2.5", modelH25, map[string]any{"compress": "geometry"}, 1004},
-		{"generate_parts on H2.5", modelH25, map[string]any{"generate_parts": true, "texture": false, "pbr": false}, 1004},
 		{"geometry_quality on H3.0", modelH30, map[string]any{"geometry_quality": "detailed"}, 0},
 		{"quad on H3.0", modelH30, map[string]any{"quad": true}, 0},
 		// face_limit upper bounds.
@@ -113,8 +108,6 @@ func TestGenerationRequestsAreCheckedAgainstTheOfficialContract(t *testing.T) {
 		{"H3.0 standard 1,000,000", modelH30, map[string]any{"face_limit": 1000000}, 0},
 		{"H3.0 standard 1,000,001", modelH30, map[string]any{"face_limit": 1000001}, 1004},
 		{"H3.0 detailed 2,000,000", modelH30, map[string]any{"geometry_quality": "detailed", "face_limit": 2000000}, 0},
-		{"H2.5 500,000", modelH25, map[string]any{"face_limit": 500000}, 0},
-		{"H2.5 500,001", modelH25, map[string]any{"face_limit": 500001}, 1004},
 		{"H quad 150,000", modelH31, map[string]any{"quad": true, "face_limit": 150000}, 0},
 		{"H quad 150,001", modelH31, map[string]any{"quad": true, "face_limit": 150001, "geometry_quality": "detailed"}, 1004},
 		{"smart low poly 20,000", modelH31, map[string]any{"smart_low_poly": true, "face_limit": 20000}, 0},
@@ -152,13 +145,8 @@ func TestGenerationRequestsAreCheckedAgainstTheOfficialContract(t *testing.T) {
 		{"parts with texture and pbr off", modelH31, map[string]any{"generate_parts": true, "texture": false, "pbr": false}, 0},
 		{"parts false needs nothing", modelH31, map[string]any{"generate_parts": false}, 0},
 		// texture_quality fast.
-		{"fast on H2.5 geometry without a texture version", modelH25, map[string]any{"texture_quality": "fast"}, 1004},
-		{"fast with a v2.5 texture version", modelH31, map[string]any{"texture_quality": "fast", "texture_version": "v2.5-20250123"}, 1004},
-		{"fast with a v2.5 texture version on P2", modelP2, map[string]any{"texture_quality": "fast", "texture_version": "v2.5-20250123"}, 1004},
 		{"fast with the v3.5 texture version", modelH31, map[string]any{"texture_quality": "fast", "texture_version": "v3.5-20260815"}, 0},
-		{"fast on H2.5 with a v3.5 texture version", modelH25, map[string]any{"texture_quality": "fast", "texture_version": "v3.5-20260815"}, 0},
 		{"fast on P2 without a texture version", modelP2, map[string]any{"texture_quality": "fast"}, 0},
-		{"standard on H2.5 with a v2.5 texture version", modelH25, map[string]any{"texture_quality": "standard", "texture_version": "v2.5-20250123"}, 0},
 		// Text lengths (characters, not bytes).
 		{"prompt of 1024 characters", modelH31, map[string]any{"prompt": longText(1024), "input": nil}, 0},
 		{"prompt of 1025 characters", modelH31, map[string]any{"prompt": longText(1025), "input": nil}, 1004},
@@ -270,5 +258,59 @@ func TestModelRefusalsCarryTheRealText(t *testing.T) {
 				t.Errorf("%s model %q: %d %v, want 400/1004 %q", path, tc.model, status, response, tc.want)
 			}
 		}
+	}
+}
+
+// #834: the official pages (checked 2026-12-04) answer v2.5-20250123 with HTTP 400,
+// error code 2015, since 2026-12-01, as a model name and as a texture_version
+// alike. The 1004 of the 2026-11-25 probes ("fast requires texture v3.5; got
+// v2.5-20250123") is the answer of the day before the retirement. The text of
+// the 2015 answer is the error-handling page's, constructed: the pages do not
+// quote what a retired version gets.
+func TestRetiredV25IsDeprecated_834(t *testing.T) {
+	f := newFixture(t, fakeupstream.Config{AccountConcurrencyLimit: -1})
+	for _, path := range generationPaths {
+		for _, tc := range []generationCase{
+			{"H2.5 as the model", modelH25, nil, 2015},
+			{"H2.5 with parameters it never took", modelH25, map[string]any{"quad": true, "texture_quality": "fast"}, 2015},
+			{"v2.5 texture on H3.1", modelH31, map[string]any{"texture_version": "v2.5-20250123"}, 2015},
+			{"v2.5 texture on H3.0", modelH30, map[string]any{"texture_version": "v2.5-20250123"}, 2015},
+			{"v2.5 texture on P2", modelP2, map[string]any{"texture_version": "v2.5-20250123"}, 2015},
+			{"v2.5 texture with fast", modelH31, map[string]any{"texture_quality": "fast", "texture_version": "v2.5-20250123"}, 2015},
+			{"v3.0 texture with fast runs as v3.5", modelP2, map[string]any{"texture_quality": "fast", "texture_version": "v3.0-20250812"}, 0},
+			{"fast without a version", modelP2, map[string]any{"texture_quality": "fast"}, 0},
+		} {
+			t.Run(path+"/"+tc.name, func(t *testing.T) {
+				status, _, response := f.do(http.MethodPost, path, key, generationBody(path, tc.model, tc.extra))
+				if tc.code == 0 {
+					if status != http.StatusOK || codeOf(t, response) != 0 {
+						t.Fatalf("a valid request was refused: %d %v", status, response)
+					}
+					return
+				}
+				if status != http.StatusBadRequest || codeOf(t, response) != tc.code {
+					t.Fatalf("status %d code %d (%v), want 400 and %d", status, codeOf(t, response), response, tc.code)
+				}
+				if response["message"] != "The version has been deprecated, please try higher version" {
+					t.Fatalf("message = %v", response["message"])
+				}
+			})
+		}
+	}
+}
+
+// #834: official standard page: smart_low_poly=true produces no parts. The
+// request is not refused upstream (Plinth's own Schema switches smart_low_poly
+// off when generate_parts is on, so the pair is not sent); the fake accepts it, prices it as the pricing page lists
+// each add-on (parts +20 and smart low poly +10, the combination's bill is not
+// documented), and keeps no parts for it. The fake delivers no parts for any
+// request, so "no parts" is the same for the pair as for generate_parts alone.
+func TestPartsWithSmartLowPolyIsAcceptedUpstream_834(t *testing.T) {
+	f := newFixture(t, fakeupstream.Config{AccountConcurrencyLimit: -1})
+	path := "/generation/text-to-model"
+	body := generationBody(path, modelH31, map[string]any{"generate_parts": true, "texture": false, "pbr": false, "smart_low_poly": true})
+	status, _, response := f.do(http.MethodPost, path, key, body)
+	if status != http.StatusOK || codeOf(t, response) != 0 {
+		t.Fatalf("the pair was refused upstream: %d %v", status, response)
 	}
 }

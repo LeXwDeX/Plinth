@@ -4,17 +4,17 @@ import (
 	"encoding/json"
 	"testing"
 
-	"github.com/LeXwDeX/Plinth/internal/catalog"
+	"github.com/LeXwDeX/Plinth/internal/catalog/catalogtest"
 )
 
 // #586: list_offerings shows the Agent each 2D count parameter as an advised
 // input it may set, with the range the Offering declares, now that no panel
 // count stands in for it.
 func TestAgentOfferingProjectionListsTheImageCountForTheAgent(t *testing.T) {
-	product, err := catalog.LoadDefault()
-	if err != nil {
-		t.Fatal(err)
-	}
+	// Seedream 4.5, the only Seedream with a group count, is retired (#840);
+	// its count rows run on the pre-#840 variant. Seedream 5.5 has no group
+	// output, so it shows no count at all.
+	product := catalogtest.LoadDefaultWithSeedream45(t)
 	for _, want := range []struct {
 		offering, parameter string
 		maximum             float64

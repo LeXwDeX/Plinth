@@ -152,6 +152,8 @@ func (executor *Executor) executeProcessingPlan(ctx context.Context, command cha
 				}
 			}
 		}
+		namedServices := false
+		var mentions serviceMentions
 		if choice != nil && config.Messages.Service != nil {
 			// #321 G: the service the person named (or this step asks for)
 			// that cannot take the model is refused with its reason; no other
@@ -161,7 +163,8 @@ func (executor *Executor) executeProcessingPlan(ctx context.Context, command cha
 					return executor.refuseRequestedService(command, choice, step.Capability, step.OfferingID)
 				}
 			}
-			mentions := executor.serviceMentions(ctx, command, step.Capability)
+			mentions = executor.serviceMentions(ctx, command, step.Capability)
+			namedServices = len(mentions.named) > 0
 			wanted := executor.wantedServices(step.Capability, step.OfferingID, mentions)
 			accepted := slices.DeleteFunc(slices.Clone(compatible), func(candidate selectedOffering) bool {
 				return !slices.ContainsFunc(wanted, func(offering generation.Offering) bool { return offering.ID == candidate.offering.ID })
@@ -172,10 +175,47 @@ func (executor *Executor) executeProcessingPlan(ctx context.Context, command cha
 			case step.OfferingID == "" && len(mentions.named) > 0:
 				compatible, chosen, found = accepted, accepted[0], true
 			}
-			if found && bills(chosen.offering) && mentions.any() && !mentions.allows(chosen.offering.ID) {
-				return executor.serviceQuestion(ctx, command, step.Capability, previous, chosenAsset, wanted,
-					mentions.declined[chosen.offering.ID], &chosen.offering, compatible)
+		}
+		// The services the declined check below offers: the ones checked above,
+		// before the same-provider rule narrows them.
+		offered := compatible
+		if choice != nil && step.OfferingID == "" && !namedServices && len(compatible) > 0 {
+			// #839: the provider that made the step's source runs it; with no
+			// service of it, one explanation card asks and no plan is created.
+			same, none := executor.sourceProviderCandidates(config, step.Capability, previous, compatible)
+			if none {
+				offerings := make([]generation.Offering, 0, len(compatible))
+				for _, candidate := range compatible {
+					offerings = append(offerings, candidate.offering)
+				}
+				index := stepIndex
+				return executor.askSourceProviderChoice(ctx, command, step.Capability, index, offerings,
+					func(offering generation.Offering) json.RawMessage {
+						// The call's use_default_offering stays: it still settles the
+						// other steps, so answering this card does not reopen a
+						// choice an earlier step already passed by default.
+						return withArguments(command.Call.Arguments, func(values map[string]any) {
+							if steps, ok := values[config.Plan.StepsArgument].([]any); ok && index < len(steps) {
+								if item, ok := steps[index].(map[string]any); ok {
+									item["offering_id"] = string(offering.ID)
+								}
+							}
+						})
+					})
 			}
+			if len(same) != len(compatible) {
+				compatible, chosen, found = same, same[0], true
+			}
+		}
+		if choice != nil && config.Messages.Service != nil && found && bills(chosen.offering) &&
+			mentions.any() && !mentions.allows(chosen.offering.ID) {
+			// Checked on the service the step would run, after the same-provider
+			// rule: a declined same-provider service is not planned without the
+			// person's answer, and a declined other provider's service that the
+			// rule replaced does not ask (as the single-step tool does).
+			wanted := executor.wantedServices(step.Capability, step.OfferingID, mentions)
+			return executor.serviceQuestion(ctx, command, step.Capability, previous, chosenAsset, wanted,
+				mentions.declined[chosen.offering.ID], &chosen.offering, offered)
 		}
 		if step.OfferingID != "" && !found && incomplete {
 			// #251: a pinned Offering whose required input cannot come from the

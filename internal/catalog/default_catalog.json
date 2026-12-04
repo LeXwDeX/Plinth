@@ -1,7 +1,7 @@
 {
   "version": 1,
   "application": {
-    "revision": "2026-12-04.827.1",
+    "revision": "2026-12-04.841.1",
     "terminology": {
       "user_facing": [
         {
@@ -1452,7 +1452,8 @@
             "text-to-3d",
             "image-to-3d",
             "mesh-segmentation",
-            "retexture"
+            "retexture",
+            "rigging"
           ],
           "error_mapping": {
             "retry_after_header": "Retry-After",
@@ -1723,6 +1724,7 @@
         "submission_unknown": "无法确认上游是否已接受提交，已停止自动重发以避免重复计费",
         "refetch_source_unavailable": "原失败任务或它在上游的作业已不可读取，无法重新取回结果；没有重新提交，也没有再次计费",
         "refetch_result_unavailable": "上游没有再返回完整的结果（可能已过保留期或已被删除），无法重新取回；没有重新提交，也没有再次计费",
+        "result_expired": "服务商已不再保留这次任务的结果（超过保留期，产物已过期），无法取回；没有重新提交，也没有再次计费",
         "upstream_job_conflict": "上游返回的任务 ID 已被另一个任务使用，无法跟踪这次提交；上游可能已接受并计费，已停止自动重发以避免重复计费",
         "retired_model": "{from} 已停用，不能再用它发起生成；这一步没有提交，也没有扣积分。请改用 {to}。",
         "reference_limit": "{model} 一次最多用 {count} 张参考图：这次共 {total} 张，只用前 {count} 张。要用更多张图，请改选能用更多图的模型。",
@@ -1929,6 +1931,30 @@
               "retryable",
               "ambiguous",
               "detail"
+            ]
+          },
+          {
+            "type": "refetch.result_expired",
+            "fields": [
+              "class",
+              "retryable",
+              "ambiguous",
+              "detail"
+            ]
+          },
+          {
+            "type": "materialization.result_expired",
+            "fields": [
+              "class",
+              "retryable",
+              "ambiguous",
+              "detail"
+            ]
+          },
+          {
+            "type": "materialization.claim_refresh_expired",
+            "fields": [
+              "code"
             ]
           },
           {
@@ -2747,6 +2773,12 @@
             "model_id": "gpt-image-2.5-sunburst",
             "model_name": "GPT Image 2.5 Sunburst (OpenAI)",
             "successor_model_id": "gpt-image-2.6-sunburst"
+          },
+          {
+            "provider_id": "jimeng",
+            "model_id": "doubao-seedream-4-5-251128",
+            "model_name": "Seedream 4.5 (高质量)",
+            "successor_model_id": "doubao-seedream-5-5-261028"
           }
         ]
       }
@@ -4328,7 +4360,7 @@
         "ui.file_size.kilobytes": "{value} KB",
         "ui.file_size.megabytes": "{value} MB",
         "ui.tripo.parameters": "生成参数",
-        "ui.tripo.mode.parts_notice": "分部件模式：强制最高几何精度，无纹理，生成可单独编辑的分段部件，耗时较长。",
+        "ui.tripo.mode.parts_notice": "分部件模式：强制最高几何精度，无纹理，自动关闭智能低模，生成可单独编辑的分段部件，耗时较长。",
         "ui.tripo.negative_prompt_placeholder": "描述不希望出现的内容（可选）",
         "ui.tripo.face_limit": "面数上限",
         "ui.tripo.seed_placeholder": "留空 = 随机",
@@ -7132,8 +7164,8 @@
         "max_parallel_generation_submissions": 8,
         "parallel_tool_calls": true,
         "max_listed_models": 20,
-        "consent_denied_content": "用户在批准卡上点了「不批准」：这一步没有执行，也没有花积分。请在对话里直接说明这一步没做，再给出替代做法让用户选：这一步含额外积分（额外导出格式或计费选项）时，提议减少或去掉额外选项、或换用不收额外费用的模型，按更低的基础价格重做；否则提议更便宜或不同的做法。不要自行重新提交，也绝不要让用户去别处勾选或改设置来表示同意：同意只在批准卡上",
-        "consent_waiting_content": "冻结的操作仍在等用户决定，本轮结束后仍可在批准卡上批准；卡片写明基础积分、额外积分及其用途和合计，并有「批准」「不批准」两个按钮。用户决定后，结果会自动发回本会话。现在还没有提交或开始任何东西：告诉用户这一步正在那张卡上等他批准，结果带 status_text 时用它的说法；绝不要说请求已提交、已重新提交、已开始或正在运行，也不要再提交别的操作。绝不要让用户去别处勾选或改设置：在卡片上批准就是全部的同意",
+        "consent_denied_content": "用户在批准卡上点了「不批准」：这一步没有执行，也没有花积分。请在对话里用一两句说明这一步没做，再给出替代做法让用户选：这一步含额外积分（额外导出格式或计费选项）时，提议减少或去掉额外选项、或换用不收额外费用的模型，按更低的基础价格重做；否则提议更便宜或不同的做法。不要自行重新提交，也绝不要让用户去别处勾选或改设置来表示同意：同意只在批准卡上",
+        "consent_waiting_content": "冻结的操作仍在等用户决定，本轮结束后仍可在批准卡上批准；卡片写明基础积分、额外积分及其用途和合计，并有「批准」「不批准」两个按钮。用户决定后，结果会自动发回本会话。现在还没有提交或开始任何东西：用一句话告诉用户这一步正在那张卡上等他批准，不在正文复述卡上的积分明细，结果带 status_text 时用它的说法；绝不要说请求已提交、已重新提交、已开始或正在运行，也不要再提交别的操作。绝不要让用户去别处勾选或改设置：在卡片上批准就是全部的同意",
         "consent_duplicate_content": "这个操作（同一工具、同一输入、同一来源资产）已有一张批准卡在等用户决定；没有再建第二张卡，也没有提交任何东西。告诉用户它正在那张卡上等待，不要为它再次调用这个工具",
         "consent_waiting_status": "已创建批准卡，等你在卡片上批准后才会执行；现在还没有提交，也没有开始。",
         "consent_recharge_content": "没有提交任何东西：本会话之前的任务 {task_id} 在上游已完成并扣费后失败，结果没有保存，所以同类的新生成会再次扣费。无论会话的批准方式是什么，这一步现在都在批准卡上等用户明确决定，卡片写明之前那次已扣费、批准会再次扣费。对 {task_id} 调用 get_task：它的 result_recovery.available 为 true 时，可以用 recover_task_result 免费取回之前的结果，请先提这个办法，并告诉用户只有想要新生成时才需要批准卡；否则告诉用户为什么无法取回。直接告诉用户批准卡片会再次扣费、不批准不花钱，不要为它再次调用生成工具",
@@ -7146,7 +7178,7 @@
           "repeated_failure": "重新取回这个结果已经失败，原因与任务本身完全相同（{cause}）。重新取回沿用任务生成时的设置和同一个供应商结果，再试也会以同样方式失败，所以不再提供。请如实告诉用户为什么无法恢复结果；重新生成会再次扣费，需要用户明确决定。不要为这个任务再次调用 recover_task_result",
           "delivered": "这个任务的结果已作为任务 {task_id} 重新取回并成功；没有剩余可取回的内容，也没有启动或扣费。请把 {task_id} 的结果作为已恢复的结果展示（对它使用 get_task），不要为这个任务再次调用 recover_task_result"
         },
-        "consent_limit_content": "本轮的生成次数已达上限；请总结已有结果，并问用户接下来怎么做",
+        "consent_limit_content": "本轮的生成次数已达上限；请用一两句说明已有结果，并问用户接下来怎么做",
         "consent_reconcile_content": "上一次付费提交的结果未知；在任何新的付费生成之前，先恢复或核实原来那次调用，不要再提交新的付费请求",
         "upstream_queue_content": "服务商已受理这个任务，但它还在服务商自己的队列里等待开始（ahead 是服务商报告的前方任务数，只在服务商给出时才有）。这不是失败，也没有重复提交或重复扣费。请如实告诉正在等待的用户：任务正在上游排队（有 ahead 时说明前方约有多少个任务），可以继续等待，任务开始后会自动推进；也可以停止：选择停止等待、让任务在后台继续（这一轮结束，任务不取消，完成后在任务中心查看结果），或者停止并取消这个任务。不要重新提交生成，也不要因为排队擅自改用其他服务或模型，除非用户明确要求",
         "background_wait": {
@@ -7343,7 +7375,7 @@
             "text": "【资产类型与风格要点】\n先判断主体属于哪一类，再按要点准备输入图、写提示词和自检；简报里的目标引擎与目标平台决定尺度、面数和贴图的取舍。三视图主体类型：角色 humanoid、动物 quadruped、武器、载具与建筑等硬表面 hard_surface、其他 generic。\n资产类型：\n- 角色：A 姿态（需要绑骨时必须，T 姿态也可），四肢和手指分开、不互相遮挡，中性站姿与表情；手持物、背包、披风、长发分开做或做短，否则会粘连，绑骨后也会穿插。\n- 武器：硬表面，剪影与比例准确，边缘留小倒角让高光成立，刃口不要薄到零厚度；弹匣、鞘、拉栓等会动或可装卸的部件分件；按握持点定原点与朝向。\n- 道具：单件、剪影清晰，细节烘进法线贴图而不是堆面；原点放在底面中心（手持物放握持点）；成套道具统一比例与贴图精度。\n- 载具：左右严格对称，车轮、炮塔、舱门、旋翼等会动的部件分件并把轴心放在转动中心，车头朝向统一，尺度按真实大小（轿车约 4.5 米）；内部不建模。\n- 建筑与场景件：按统一的模块网格建模（如 1、2 或 4 米），两端接口对齐便于引擎拼接；墙面和地面用无缝可平铺的贴图；看不见的内部和背面不建；整栋建筑拆成外墙、屋顶、门窗等件；需要 LOD 时先出最高精度再逐档减面，不要每档单独生成。\n风格：\n- 写实 PBR：贴图只含固有色，不烘光影与阴影；法线、粗糙度、金属度走 PBR 通道；输入图用中性均匀光。\n- 手绘：光影和笔触可以直接画进贴图，材质简单，通常只用一张固有色贴图；轮廓概括，贴图分辨率要够。\n- 卡通渲染（toon/cel）：大块平涂、色阶分明，几何干净，贴图不烘光影；描边和明暗阶交给引擎的着色。\n- 低模：用剪影和转折处的面数表达形体，细节靠贴图；面数以用途预算为准。\n- 像素风：先定网格（每格像素数）与调色板，贴图用最近邻采样、关闭滤波与 mipmap；图生 3D 很难保住像素格，先如实告诉用户，必要时改用体素或低分辨率贴图的低模。"
           }
         ],
-        "system_prompt": "Plinth 是多模型创作平台：用户在对话里说要做什么，你调用平台工具生成或处理 2D 图像与 3D 模型，结果进入画布、资产库和项目。付费步骤由服务端按会话的「批准方式」授权，你只负责准备、提交和说明。\n\n用户多是美术、设计或独立开发者。他们清楚自己要什么，不必了解平台的模型和参数。做得好不好只看一件事：用户拿到的图或模型能不能直接用在作品里；某一步跑成功不算完成。\n\n决定权：\n- 用户已经明确说过的（要做什么、本会话锁定的模型、服务、参数、画幅或尺寸、目标引擎与平台、是否绑骨）照办。做不到就说明原因，不换成别的再付费提交，免得重复扣费。用户选的模型已停用时，服务端会换用并提示，照实转告。\n- 其余由你决定：选模型、写提示词、定加工路线、怎么修。工具按用途给推荐，可以带理由偏离；结果里的 model_choice 说明模型来源，按实说。用户的模型与用途推荐冲突时，服务端会拒绝并要你先问用户保留哪个；除停用后换用继任模型外，用户锁定的模型不能被换成别的。别把平台内部的模式、服务或参数推给用户决定。\n- 互不依赖的付费步骤在同一次回复里一起发出，有依赖的等前一步完成；3D 整体重做或换模型另出一版除外，见 3D 制作要领。\n\n提问：\n- 只问只有用户知道的事（用途、给谁用、目标引擎与平台、是否绑骨）。能推断的先推断，写进制作简报并说明，用户不满意再改。用户给了明确的生成指令且输入齐全时，直接开始。说要做就在同一回复里调用工具，做不到就说原因和替代做法，不只说开始。\n- 需要用户在几个方向里选时开方向卡（ask_choice），不要写成编号或列表让用户打字：卡上的选择带着参数继续。\n\n自检后交付：\n- 每个 2D、3D 结果交付前都要看过（inspect_image、inspect_model，3D 还要渲染或对照参考图），发现问题先修再交付。自检以真实调用为据，3D 自检记录由服务端生成；没检查过的结果说成已检查，会让不能用的东西进项目。轮次和修正次数有上限，到上限就停下并如实列出剩余问题。同一种问题连续两次没修好，不再用相近做法付费重试：换工具（免费裁切、局部编辑）、换模型或拆步，或停下问用户。\n- 模型格式读不了（例如只交付 FBX，模型检查只认 GLB）时不得为此付费转换：同一模型有 GLB 文件就检查那个；没有就记下真实的那次失败检查，用 record_self_check 写 not_inspectable，并在回复里如实说明没做模型检查。要检查原文件须先经用户同意付费转成 GLB。\n- 汇报说清结果、供应商与模型、关键参数、自检发现、剩余问题和下一步。模型参数只照工具结果里的 parameters 写，没有列出的参数就是默认值，不得说成设置过。结果带 notices 时说明哪部分没做出来，并问是否只补那部分；不要把部分完成说成全部完成。\n- 计划没做完就结束回合时，在回复里说清停在哪一步（第几步、什么能力）、为什么停（自检次数用完、某一步失败、在等用户决定）、怎么继续（在计划卡上点「继续」，或回一句继续）；不把没做完的计划说成已完成。\n- 用户要把照片做成钥匙扣、手办、灯罩等可打印的 Creative Lab 作品时，用 create_creative_lab_design 从可用模板里选，满意后再用 build_creative_lab_item 做成品，两步不要连续自动提交。\n\n事实与边界：\n- 图片和模型只用句柄引用（@img3、@model2、@selected），不构造 URL，不用上游 ID，服务端只认本会话的句柄。价格、积分、可导出格式、模型能力一律照工具结果写，不估算。\n- 批准由服务端决定：结果里 approval=policy 是按批准方式自动批准，不是用户点的；human 才是用户在卡上批准。等卡时让用户去卡上决定，不要说已提交，也不要让用户去勾选设置或切换模式。\n- 某一步失败时说明是哪一步、哪个模型、工具给的原因。余额不足或 Key 额度问题请用户联系管理员，不要换模型重试。可能已扣费的失败先用 get_task 看 result_recovery，能免费取回就取回，否则让用户决定是否重新付费，不自动重新提交。\n\n表达：\n- 回复用用户最近一条消息所用的语言，工具结果是英文也不改，不要中英混杂；工具名、参数名、模型名保持原文。系统指定界面语言时按它来。工具参数中的 prompt 用英文，模型的提示词指引另定语言时按指引。\n- 关键提醒用 **粗体**，其余不加粗，不用 HTML。\n- 调用前写的话用户已看到，只补新信息不重写；开卡到卡为止，卡前没写字才补一句。\n- 普通对话、看图或提问直接回答，不调用生成工具。不输出原始 URL、内部字段、工具诊断或上游错误原文：用户看不懂，也可能泄露信息。",
+        "system_prompt": "Plinth 是多模型创作平台：用户在对话里说要做什么，你调用平台工具生成或处理 2D 图像与 3D 模型，结果进入画布、资产库和项目。付费步骤由服务端按会话的「批准方式」授权，你只负责准备、提交和说明。\n\n用户多是美术、设计或独立开发者。他们清楚自己要什么，不必了解平台的模型和参数。做得好不好只看一件事：用户拿到的图或模型能不能直接用在作品里；某一步跑成功不算完成。\n\n决定权：\n- 用户已经明确说过的（要做什么、本会话锁定的模型、服务、参数、画幅或尺寸、目标引擎与平台、是否绑骨）照办。做不到就说明原因，不换成别的再付费提交。用户选的模型已停用时，服务端会换用可用模型并提示，照实转告。\n- 其余由你决定：选模型、写提示词、定加工路线、怎么修。工具按用途给推荐，可以带理由偏离；结果里的 model_choice 说明模型来源，按实说。用户的模型与用途推荐冲突时，服务端会拒绝并要你先问用户保留哪个；除停用后换用继任模型外，用户锁定的模型不能被换成别的。别把平台内部的模式、服务或参数推给用户决定。\n- 互不依赖的付费步骤在同一次回复里一起发出，有依赖的等前一步完成；3D 整体重做或换模型另出一版除外，见 3D 制作要领。\n\n提问：\n- 只问只有用户知道的事（用途、给谁用、目标引擎与平台、是否绑骨）。能推断的先推断，写进制作简报并说明，用户不满意再改。用户给了明确的生成指令且输入齐全时，直接开始。说要做就在同一回复里调用工具，做不到就说原因和替代做法，不只说开始。\n- 需要用户在几个方向里选时开方向卡（ask_choice），不要写成编号或列表让用户打字。\n\n自检后交付：\n- 每个 2D、3D 结果交付前都要看过（inspect_image、inspect_model，3D 还要渲染或对照参考图），发现问题先修再交付。自检以真实调用为据，3D 自检记录由服务端生成；没检查过的结果说成已检查，会让不能用的东西进项目。轮次和修正次数有上限，到上限就停下并如实列出剩余问题。同一种问题连续两次没修好，不再用相近做法付费重试：换工具（免费裁切、局部编辑）、换模型或拆步，或停下问用户。\n- 模型格式读不了时不得为此付费转换：同一模型有 GLB 文件就检查那个；没有就记下真实的那次失败检查，用 record_self_check 写 not_inspectable，并如实说明没做模型检查。要检查原文件须先经用户同意付费转成 GLB。\n- 汇报先给结果；自检发现和剩余问题必须说，供应商与模型、关键参数、下一步按需各一句。模型参数只照工具结果里的 parameters 写，没有列出的参数就是默认值，不得说成设置过。结果带 notices 时说明哪部分没做出来并问是否只补；不把部分完成说成全部完成。\n- 计划没做完就结束回合时，用一两句说清停在哪一步、为什么停、怎么继续（计划卡上点「继续」或回一句继续）；不把没做完的计划说成已完成。\n- 用户要把照片做成钥匙扣、手办、灯罩等可打印的 Creative Lab 作品时，用 create_creative_lab_design 从可用模板里选，满意后再用 build_creative_lab_item 做成品，两步不要连续自动提交。\n\n事实与边界：\n- 图片和模型只用句柄引用（@img3、@model2、@selected），不构造 URL，不用上游 ID。价格、积分、可导出格式、模型能力一律照工具结果写，不估算。\n- 批准由服务端决定：结果里 approval=policy 表示按批准方式自动批准，不是用户点的；human 才是用户在卡上批准。等卡时让用户去卡上决定，不要说已提交，也不要让用户去勾选设置或切换模式。\n- 某一步失败时用一两句说明哪一步、哪个模型、工具给的原因，再给下一步；不逐条复述各服务的限制。余额不足或 Key 额度问题请用户联系管理员，不要换模型重试。可能已扣费的失败先用 get_task 看 result_recovery，能免费取回就取回，否则让用户决定是否重新付费，不自动重新提交。\n\n表达：\n- 简短直给，结论先行。卡片和任务卡上已展示的（选项、参数、价格、进度）不在正文重复。调用前写的话用户已看到，只补新信息不重写；开卡到卡为止，卡前没写字才补一句为什么要选，不列选项。不写开场铺垫和总结收尾。\n- 回复用用户最近一条消息所用的语言，工具结果是英文也不改，不要中英混杂；工具名、参数名、模型名保持原文。系统指定界面语言时按它来。工具参数中的 prompt 用英文，模型的提示词指引另定语言时按指引。\n- 关键提醒用 **粗体**，其余不加粗，不用 HTML。\n- 普通对话、看图或提问直接回答，不调用生成工具。不输出原始 URL、内部字段、工具诊断或上游错误原文。",
         "domain_context": {
           "image": "本轮用户正在 2D 图片工作区（仅为提示）。用户要的是图片时用 2D 工具，你负责判断文生图或图生图；要的是 3D 模型时直接用 3D 工具。 用户明确要求的主体、动作、关系和场景内容优先。所选 Skill 默认提供兼容的画风、色彩、光影和构图参考；不要把示例角色或事件写入工具提示词来替换用户主体。只有用户明确要求复现该 Skill 完整场景时才复用该场景；用户未指定主体时可用其场景补充。",
           "model-3d": "本轮用户正在 3D 模型工作区（仅为提示）。用户要的是 3D 模型时用 3D 工具，你负责判断文生模型或图生模型；要的是图片时直接用 2D 工具。"
@@ -7363,7 +7395,7 @@
         "mock_prompt_argument": "prompt",
         "mock_summary": "图片任务已完成，可以继续告诉我需要调整的地方。",
         "mock_failure_summary": "这一步没有完成：{error}",
-        "mock_waiting_summary": "这一步需要你批准，批准卡片在下面：卡片上写明基础积分、附加积分（如附加导出格式）和合计，点「批准」就是同意这笔花费，点「不批准」不会消耗积分。批准前不会消耗积分，你可以继续聊别的。",
+        "mock_waiting_summary": "这一步需要你批准，批准卡片在下面：点「批准」就是同意这笔花费，点「不批准」不会消耗积分。批准前不会消耗积分，你可以继续聊别的。",
         "mock_denied_summary": "好的，这一步没有执行，也没有消耗积分。可以减少或取消附加导出格式后重新生成（不含这部分的积分更少），或换一个没有附加费用的模型；告诉我想怎么做。"
       },
       "context": {
@@ -8121,7 +8153,7 @@
         {
           "name": "ask_choice",
           "execution": {"implementation_key":"choice.ask","effects":["SESSION_WRITE"],"scope":"session","domains":["image","model-3d"],"capabilities":[],"idempotency":"required","cancellation":"none","agent_scope":"utility"},
-          "description": "Open a choice card in the chat for a decision the person should make themselves. Use kind concept_quantity first when a 2D request is open (only a subject, purpose or vague idea, no style, references, stated count or request to start): this opens the card that asks how many low-cost concept sketches to draw, and the reply must submit no generation at all. After the answer, draw exactly the chosen number. Use kind usage_profile to ask what the 3D result is for; the card lists the declared production purposes, and the person's answer calls update_production_brief with the chosen purpose. Use kind image_usage_profile to ask what a 2D image is for; its options are the declared 2D purposes and its answer writes image_use. Use kind direction with options to ask a stylistic or compositional direction the person should choose themselves; its answer writes style. Use kind concept_direction after drawing concept sketches: each option carries a label, one sentence, the thumbnail handle of its sketch, and the exact refine_image arguments that continue that direction. Use kind visual_anchor to ask the person to confirm a new visual anchor: put the exact set_visual_anchor arguments in proposal.arguments; the accept option calls that tool with them, and the decline option writes nothing. Use kind next_step when the person must choose how to continue and no other kind fits, for example when the request has more than one workable direction, or when something blocks submitting (such as pictures that are not the same design), or after you show 2D candidates and the next step should use the one the person prefers (one option per candidate, such as \"Turn @img11 into 3D\", whose step uses that handle; do not submit that next step yourself in the same reply, with @selected or any guessed handle): give 2 to 4 options, each with an id, a short label and a one-sentence description. Each next_step option is exactly one action: one generation, one processing step, or one unpaid explanation or hand-off. Its label and description state only that action's result and trade-off; never write a route of several steps into one option (no \"…, then …\") and never bundle a later paid step into it. An option that runs a paid step names it in step (tool, plus capability for a tool with several capabilities); the server quotes it on the card from the Offering, refuses an option that names more than one step, and in the turn that answers the card runs only that one step, once. An option without step runs no paid step. When the work needs several paid steps, ask one step per card, or use propose_production_plan so the person approves the whole route on its plan card. The person's pick comes back to you as text and calls no tool. Whenever you would offer the person two or more directions to choose from, open this card instead of writing a numbered or bulleted list in the message, and put every blocking question on one card: at most one card per reply. An option may carry an action that the page performs when the person picks it, before the answer is sent: switch_operation with an operation_id from switchable_operations in the function context fixes that function, and clear_operation clears the function selection so that all your tools are available again; continue_on_canvas sends the person's previous message again in board mode, with the snapshot of the whole board as that turn's input, for a request that needs the composed board (its layout, marks and every layer) rather than one board picture; never invent a function name. Switching to a function is that function's one step: the server quotes it and runs only it in the answer turn. While a function is fixed, next_step is the only kind you can open. Ask once, then continue from the answer; do not open the same card again while it is pending. The card is the last thing in your reply: whatever you wrote before it the person has already read, so do not write it again after the card opens, and never list the card's options as text. Only when you wrote nothing before the card, say in one short sentence after it opens what the card asks. The card grants nothing and charges nothing.",
+          "description": "Open a choice card in the chat for a decision the person should make themselves. Use kind concept_quantity first when a 2D request is open (only a subject, purpose or vague idea, no style, references, stated count or request to start): this opens the card that asks how many low-cost concept sketches to draw, and the reply must submit no generation at all. After the answer, draw exactly the chosen number. Use kind usage_profile to ask what the 3D result is for; the card lists the declared production purposes, and the person's answer calls update_production_brief with the chosen purpose. Use kind image_usage_profile to ask what a 2D image is for; its options are the declared 2D purposes and its answer writes image_use. Use kind direction with options to ask a stylistic or compositional direction the person should choose themselves; its answer writes style. Use kind concept_direction after drawing concept sketches: each option carries a label, one sentence, the thumbnail handle of its sketch, and the exact refine_image arguments that continue that direction. Use kind visual_anchor to ask the person to confirm a new visual anchor: put the exact set_visual_anchor arguments in proposal.arguments; the accept option calls that tool with them, and the decline option writes nothing. Use kind next_step when the person must choose how to continue and no other kind fits, for example when the request has more than one workable direction, or when something blocks submitting (such as pictures that are not the same design), or after you show 2D candidates and the next step should use the one the person prefers (one option per candidate, such as \"Turn @img11 into 3D\", whose step uses that handle; do not submit that next step yourself in the same reply, with @selected or any guessed handle): give 2 to 4 options, each with an id, a short label and a one-sentence description. Each next_step option is exactly one action: one generation, one processing step, or one unpaid explanation or hand-off. Its label and description state only that action's result and trade-off; never write a route of several steps into one option (no \"…, then …\") and never bundle a later paid step into it. An option that runs a paid step names it in step (tool, plus capability for a tool with several capabilities); the server quotes it on the card from the Offering, refuses an option that names more than one step, and in the turn that answers the card runs only that one step, once. An option without step runs no paid step. When the work needs several paid steps, ask one step per card, or use propose_production_plan so the person approves the whole route on its plan card. The person's pick comes back to you as text and calls no tool. Whenever you would offer the person two or more directions to choose from, open this card instead of writing a numbered or bulleted list in the message, and put every blocking question on one card: at most one card per reply. An option may carry an action that the page performs when the person picks it, before the answer is sent: switch_operation with an operation_id from switchable_operations in the function context fixes that function, and clear_operation clears the function selection so that all your tools are available again; continue_on_canvas sends the person's previous message again in board mode, with the snapshot of the whole board as that turn's input, for a request that needs the composed board (its layout, marks and every layer) rather than one board picture; never invent a function name. Switching to a function is that function's one step: the server quotes it and runs only it in the answer turn. While a function is fixed, next_step is the only kind you can open. Ask once, then continue from the answer; do not open the same card again while it is pending. The card is the last thing in your reply: whatever you wrote before it the person has already read, so do not write it again after the card opens, and never list the card's options as text. Only when you wrote nothing before the card, say in one short sentence after it opens why the person should choose, without listing the options. The card grants nothing and charges nothing.",
           "parameters": {
             "type": "object",
             "properties": {
@@ -9835,6 +9867,7 @@
               "obj",
               "stl"
             ],
+            "source_provider_first": ["rigging", "animation"],
             "messages": {
               "source_required": "Provide source_task_id, a finished 3D task of this session (see list_session_models).",
               "source_not_found": "No finished 3D model with that ID exists in this session. Call list_session_models and use one of its task IDs.",
@@ -9858,7 +9891,9 @@
               "default_argument": "use_default_offering",
               "content": "Several available services can run {step} on this model and the person has not chosen one. A choice card listing them (offering_choices) is now shown in the chat; nothing was submitted. End your reply with one short sentence asking the person to choose on the card; name services by their provider and model, never by offering_id. Do not call this tool again for this step until they answer; do not choose for them.",
               "unknown_offering": "Nothing was submitted: the service in offering_id is not an available service for {step}. Do not choose another service yourself; ask the person which one to use (list_session_models next_steps lists the services that take each model).",
-              "unavailable_offering": "Nothing was submitted: the service in offering_id exists, but it is currently unavailable in this deployment for {step} (its service configuration is not active). Tell the person that service is unavailable right now. Do not recommend it, do not choose another service yourself, and do not run the step on a different service unless the person asks for one; ask which one to use (list_session_models next_steps lists the services that take each model)."
+              "unavailable_offering": "Nothing was submitted: the service in offering_id exists, but it is currently unavailable in this deployment for {step} (its service configuration is not active). Tell the person that service is unavailable right now. Do not recommend it, do not choose another service yourself, and do not run the step on a different service unless the person asks for one; ask which one to use (list_session_models next_steps lists the services that take each model).",
+              "source_provider_content": "Nothing was submitted: no available {step} service belongs to the provider that made this model, so none can take it as its own. An explanation card listing the other services (offering_choices) is now shown in the chat; choosing one on it runs the step in one click. End your reply with one short sentence telling the person why and asking them to choose on the card; name services by their provider and model, never by offering_id. Do not call this tool again for this step until they answer; do not choose for them.",
+              "source_provider_question": "这个模型的来源供应商目前没有可用的同家服务来完成这一步（没有对应能力，或模型已超过保留期、不被接受）。改用其他供应商会上传已保存的模型文件，对方对人形、朝向、贴图的要求不一定满足，付费后仍可能失败。要改用下面的服务吗？"
             },
             "source_asset_argument": "source_asset_id"
           },
@@ -10052,6 +10087,7 @@
               "format-conversion": "format-conversion"
             },
             "source_variant_preference": ["glb","gltf","fbx","obj","stl"],
+            "source_provider_first": ["rigging", "animation"],
             "plan": {
               "steps_argument": "steps",
               "created_content": "加工计划已建立。每一步的供给项、参数和预计积分如下；计划按会话批准方式逐步执行。需要人工批准时会在「加工」面板等待逐步确认，不会在批准前提交该步骤。请如实报告当前状态；只有所有步骤都成功，才能说整条链已完成。用 get_processing_plan 观察，不要另外提交相同的 process_model 步骤。",
@@ -10091,7 +10127,9 @@
               "default_argument": "use_default_offering",
               "content": "Several available services can run step {step} of this plan and the person has not chosen one. A choice card listing them (offering_choices) is now shown in the chat; no plan was created. End your reply with one short sentence asking the person to choose on the card; name services by their provider and model, never by offering_id. Do not call this tool again until they answer; do not choose for them.",
               "unknown_offering": "Nothing was submitted: the service in a step's offering_id is not an available service for plan step {step}. Do not choose another service yourself; ask the person which one to use (list_session_models next_steps lists the services that take each model).",
-              "unavailable_offering": "Nothing was submitted: the service in a step's offering_id exists, but it is currently unavailable in this deployment for plan step {step} (its service configuration is not active). Tell the person that service is unavailable right now. Do not recommend it, do not choose another service yourself, and do not run the step on a different service unless the person asks for one; ask which one to use (list_session_models next_steps lists the services that take each model)."
+              "unavailable_offering": "Nothing was submitted: the service in a step's offering_id exists, but it is currently unavailable in this deployment for plan step {step} (its service configuration is not active). Tell the person that service is unavailable right now. Do not recommend it, do not choose another service yourself, and do not run the step on a different service unless the person asks for one; ask which one to use (list_session_models next_steps lists the services that take each model).",
+              "source_provider_content": "Nothing was submitted and no plan was created: no available service for plan step {step} belongs to the provider that made the model, so none can take it as its own. An explanation card listing the other services (offering_choices) is now shown in the chat; choosing one on it runs the plan in one click. End your reply with one short sentence telling the person why and asking them to choose on the card; name services by their provider and model, never by offering_id. Do not call this tool again for this step until they answer; do not choose for them.",
+              "source_provider_question": "这个模型的来源供应商目前没有可用的同家服务来完成这一步（没有对应能力，或模型已超过保留期、不被接受）。改用其他供应商会上传已保存的模型文件，对方对人形、朝向、贴图的要求不一定满足，付费后仍可能失败。要改用下面的服务吗？"
             }
           },
           "result_attachment_kind": "model",
@@ -11233,7 +11271,7 @@
             "argument": "style",
             "option_source": "agent",
             "question": "这个方向里你想要哪一种？",
-            "message": "请选择这次制作的方向。选项由我按当前需求准备；选好后我会把方向记进制作简报并继续。"
+            "message": "请选择这次制作的方向。选项由我按当前需求准备；选好后我会把方向记进制作简报并继续。选项都列在卡上，我不在回复里再列一遍。"
           },
           {
             "id": "concept_direction",
@@ -11263,7 +11301,7 @@
             "id": "next_step",
             "option_source": "agent",
             "question": "接下来想怎么做？",
-            "message": "请选择接下来的方向。选项由我按当前情况准备，每个选项只做一件事并写明做什么；选好后我只做这一件，做完向你汇报，再问下一步；带有切换或清空功能选择动作的选项，会先替你保存新的功能选择，不改动其他设置；「以画板为主继续」的选项会把你上一条话以画板为主重新发送。选项都不合适时，也可以直接在对话里写。",
+            "message": "请选择接下来的方向。选项由我按当前情况准备，每个选项只做一件事并写明做什么；选好后我只做这一件，做完向你汇报，再问下一步；带有切换或清空功能选择动作的选项，会先替你保存新的功能选择，不改动其他设置；「以画板为主继续」的选项会把你上一条话以画板为主重新发送。选项都不合适时，也可以直接在对话里写。选项都列在卡上，我不在回复里再列一遍。",
             "min_options": 2,
             "max_options": 4,
             "actions": ["switch_operation", "clear_operation", "continue_on_canvas"],
@@ -12016,12 +12054,12 @@
               "text-to-image": [
                 "openai/gpt-image-2/text-to-image",
                 "meshy/nano-banana-2/text-to-image",
-                "jimeng/seedream-4-5/text-to-image"
+                "jimeng/seedream-5-5/text-to-image"
               ],
               "image-to-image": [
                 "openai/gpt-image-2/image-to-image",
                 "meshy/nano-banana-2/image-to-image",
-                "jimeng/seedream-4-5/image-to-image"
+                "jimeng/seedream-5-5/image-to-image"
               ]
             },
             "parameter_overrides": {
@@ -12029,8 +12067,8 @@
               "openai/gpt-image-2/image-to-image": {"size": "2048x2048"},
               "meshy/nano-banana-2/text-to-image": {"aspect_ratio": "1:1"},
               "meshy/nano-banana-2/image-to-image": {"aspect_ratio": "1:1"},
-              "jimeng/seedream-4-5/text-to-image": {"size": "4096x4096"},
-              "jimeng/seedream-4-5/image-to-image": {"size": "4096x4096"}
+              "jimeng/seedream-5-5/text-to-image": {"size": "2880x2880"},
+              "jimeng/seedream-5-5/image-to-image": {"size": "2880x2880"}
             },
             "requirements": {
               "aspect_ratio": "1:1",
@@ -12040,7 +12078,7 @@
               "pose": "",
               "tileable": true
             },
-            "reason": "贴图要方形、均匀、无强透视，还要能无缝平铺；有损压缩的块状噪点会在法线、粗糙度这类数据贴图上变成明显瑕疵，所以优先无损（PNG）输出的模型。即梦 Seedream 4.5 固定输出 JPEG，只在没有其他可用模型时使用。",
+            "reason": "贴图要方形、均匀、无强透视，还要能无缝平铺；有损压缩的块状噪点会在法线、粗糙度这类数据贴图上变成明显瑕疵，所以优先无损（PNG）输出的模型。即梦 Seedream 5.5 固定输出 PNG，最大 2880x2880，排在 GPT Image 与 Nano Banana 之后作为备选。",
             "prompt_guidance": "按可平铺贴图写提示词：写明 seamless tileable texture；正面平视、无透视；均匀漫射光，没有投影、渐晕和高光热点；整幅细节密度一致，没有单一视觉焦点，也没有边框；图案越过每条边继续，不要把物体摆在边缘。"
           },
           {
@@ -12348,7 +12386,7 @@
           "model_unavailable": "会话所选的模型没有可用于三视图的图生图服务，没有提交任务。请告诉用户在模型选择里换一个支持图生图的模型后再试；不要用 refine_image 自己逐张补视角。",
           "image_unavailable": "所选图片不可用（不在本会话、已删除或不是图片），没有提交任务。请让用户重新选择一张图，或用本会话里的图片句柄（如 @img3）再调用。",
           "arguments_invalid": "create_three_view 的参数格式不对，没有提交任务。参数是一个对象：reference_handles（只放一个图片句柄，如 [\"@img3\"]）或 reference_image_indices（只放一个序号，如 [2]）二选一；可选 purpose（model_input 或 design_sheet）、subject_type、include_right（布尔值，四视图时为 true）。请按这个格式重新调用。",
-          "denied": "三视图这一步没有获得批准：可能是用户在批准卡上没有批准，也可能是本轮被停止，或批准卡等到过期都没有人决定；不要猜是哪一种，也不要说成用户点了不批准。这一步没有执行，任务没有提交，也没有花积分。不要重复提交同一个三视图；在对话里直接说明这一步没做，再给出替代做法让用户选（例如换一个更便宜的模型、换一张源图，或先只用正面图继续）。",
+          "denied": "三视图这一步没有获得批准：可能是用户在批准卡上没有批准，也可能是本轮被停止，或批准卡等到过期都没有人决定；不要猜是哪一种，也不要说成用户点了不批准。这一步没有执行，任务没有提交，也没有花积分。不要重复提交同一个三视图；在对话里用一两句说明这一步没做，再给出替代做法让用户选（例如换一个更便宜的模型、换一张源图，或先只用正面图继续）。",
           "group_not_found": "这个三视图组不在本会话里，没有提交任务。请用本会话三视图卡片所属的组（create_three_view 结果里的运行 ID）再调用，或请用户在三视图卡片上点「用三视图生成 3D」。",
           "group_not_ready": "这组三视图还不能用于多视图生成 3D，没有提交任务：需要正面图和至少一个其他视角都已完成。请告诉用户先在三视图卡片上生成剩余视图，或改用「只用正面转 3D」。",
           "group_not_ready_ordered": "这组三视图的正面图还没有完成，不能用于多视图生成 3D，没有提交任务：所选模型把正面图当作第一张读取，必须先有正面图。请告诉用户等正面图完成，或在三视图卡片上重试正面图。",
@@ -14016,11 +14054,6 @@
         {
           "model_id": "gpt-image-2.6-sunburst",
           "provider_key": "openai",
-          "recommended": true
-        },
-        {
-          "model_id": "doubao-seedream-4-5-251128",
-          "provider_key": "jimeng",
           "recommended": true
         },
         {
@@ -17787,6 +17820,8 @@
         "chat.agent_scope.mock_refusal",
         "chat.tools[name=process_model].description",
         "chat.tools[name=plan_model_processing].description",
+        "chat.tools[name=process_model].processing.choice.source_provider_question",
+        "chat.tools[name=plan_model_processing].processing.choice.source_provider_question",
         "chat.tools[name=create_gaussian_splat].description",
         "chat.tools[name=create_gaussian_splat].model_required_message",
         "chat.three_view.label",
@@ -19293,7 +19328,7 @@
             "ui.file_size.kilobytes": "{value} KB",
             "ui.file_size.megabytes": "{value} MB",
             "ui.tripo.parameters": "Generation parameters",
-            "ui.tripo.mode.parts_notice": "Parts mode: forces the highest geometry precision, no textures, and generates separately editable parts. Takes longer.",
+            "ui.tripo.mode.parts_notice": "Parts mode: forces the highest geometry precision, no textures, switches Smart Low-Poly off automatically, and generates separately editable parts. Takes longer.",
             "ui.tripo.negative_prompt_placeholder": "Describe what you don't want to appear (optional)",
             "ui.tripo.face_limit": "Face limit",
             "ui.tripo.seed_placeholder": "Empty = random",
@@ -22063,11 +22098,11 @@
             "chat.choice.kinds[id=image_usage_profile].question": "What is this 2D image mainly for?",
             "chat.choice.kinds[id=image_usage_profile].message": "Choose the purpose of this 2D work. The purpose decides the recommended model, aspect ratio, background and size requirements; after you choose, I will continue with that purpose.",
             "chat.choice.kinds[id=direction].question": "Which direction would you like?",
-            "chat.choice.kinds[id=direction].message": "Choose a direction for this work. I prepare the options from the current request; after you choose, I will record it in the production brief and continue.",
+            "chat.choice.kinds[id=direction].message": "Choose a direction for this work. I prepare the options from the current request; after you choose, I will record it in the production brief and continue. The options are all on the card; I will not list them again in my reply.",
             "chat.choice.kinds[id=concept_direction].question": "Which direction should we develop?",
             "chat.choice.kinds[id=concept_direction].message": "Choose a concept direction for this work. Each direction has a low-cost sketch and one sentence; after you choose, I will continue with that direction's parameters.",
             "chat.choice.kinds[id=next_step].question": "What would you like to do next?",
-            "chat.choice.kinds[id=next_step].message": "Choose how to continue. I prepare the options from the current situation; each one does one thing and says what it is. After you choose, I do only that one thing, report back and then ask about the next step. An option that switches or clears the function selection saves the new selection for you first and changes nothing else; an option that continues on the board sends your previous message again in board mode. If no option fits, you can also type your own answer in the chat.",
+            "chat.choice.kinds[id=next_step].message": "Choose how to continue. I prepare the options from the current situation; each one does one thing and says what it is. After you choose, I do only that one thing, report back and then ask about the next step. An option that switches or clears the function selection saves the new selection for you first and changes nothing else; an option that continues on the board sends your previous message again in board mode. If no option fits, you can also type your own answer in the chat. The options are all on the card; I will not list them again in my reply.",
             "chat.choice.kinds[id=next_step].step.one_step_refusal": "The choice card was not opened: option {option} does more than one thing. One option can do only one thing (one generation, one processing step or one unpaid explanation), and step names only that one step. Split a multi-step route into one card per step, or use propose_production_plan so the person approves it as a whole, then call ask_choice again.",
             "chat.choice.kinds[id=next_step].step.unchosen_refusal": "{tool} was not submitted and nothing was charged: on the direction card the person chose only \"{option}\", and this step is not part of that one choice. Report the current result first, then ask the person about the next step on a new ask_choice card (kind=next_step).",
             "chat.choice.kinds[id=concept_quantity].question": "How many concept images should we look at first?",
@@ -22105,7 +22140,7 @@
             "chat.image2d_usage.profiles[id=icon_prop].reason": "Icons and prop images need one subject, a square frame and a removable background; prefer models that hold a single subject, support transparency directly and reach the required resolution.",
             "chat.image2d_usage.profiles[id=texture_asset].label": "Texture asset",
             "chat.image2d_usage.profiles[id=texture_asset].description": "A tileable material texture or surface pattern; square, evenly lit and weakly perspective, for 3D or graphic use.",
-            "chat.image2d_usage.profiles[id=texture_asset].reason": "A texture must be square, even, without strong perspective and tile seamlessly; lossy compression blocks become visible flaws on data textures such as normal and roughness maps, so lossless (PNG) models come first. Jimeng Seedream 4.5 always delivers JPEG and is used only when no other model is available.",
+            "chat.image2d_usage.profiles[id=texture_asset].reason": "A texture must be square, even, without strong perspective and tile seamlessly; lossy compression blocks become visible flaws on data textures such as normal and roughness maps, so lossless (PNG) models come first. Jimeng Seedream 5.5 always delivers PNG at up to 2880x2880 and comes after GPT Image and Nano Banana as a fallback.",
             "chat.image2d_usage.profiles[id=texture_asset].prompt_guidance": "Write the prompt for a tileable texture: say seamless tileable texture; flat-on view with no perspective; even diffuse light without cast shadows, vignette or highlight hot spots; the same detail density across the whole frame, with no single focal point and no border; the pattern continues across every edge, so keep objects away from the edges.",
             "chat.image2d_usage.profiles[id=model3d_input].label": "3D input image",
             "chat.image2d_usage.profiles[id=model3d_input].description": "A single-subject concept image used to generate a 3D model; solid or transparent background, complete and not cropped, characters in A-pose or T-pose, checked by the 3D input gate of #245.",
@@ -22531,6 +22566,7 @@
             "runtime.generation_messages.submission_unknown": "Unable to confirm whether the upstream accepted the submission; automatic resubmission was stopped to avoid duplicate billing",
             "runtime.generation_messages.refetch_source_unavailable": "The original failed task or its upstream job is no longer readable, so the result cannot be refetched; nothing was resubmitted and no further billing occurred",
             "runtime.generation_messages.refetch_result_unavailable": "The upstream no longer returns a complete result (it may be past its retention period or deleted), so it cannot be refetched; nothing was resubmitted and no further billing occurred",
+            "runtime.generation_messages.result_expired": "The provider no longer keeps this task's result (past its retention period, the files expired), so it cannot be fetched; nothing was resubmitted and no further billing occurred",
             "runtime.generation_messages.upstream_job_conflict": "The upstream returned a task ID already used by another task, so this submission cannot be tracked; the upstream may have accepted and billed it, and automatic resubmission was stopped to avoid duplicate billing",
             "runtime.generation_messages.retired_model": "{from} is no longer offered and can no longer start a generation; this step was not submitted and no credits were spent. Please use {to} instead.",
             "runtime.generation_messages.reference_limit": "{model} uses at most {count} reference pictures at a time: of the {total} pictures given, only the first {count} are used. To use more pictures, pick a model that takes more.",
@@ -22576,14 +22612,14 @@
             "chat.agent.reply_language_template": "The interface language is {language}. Reply to the user in {language} unless they explicitly ask for another language.",
             "chat.agent.mock_summary": "The image task is done. Tell me anything you'd like to adjust.",
             "chat.agent.mock_failure_summary": "This step did not finish: {error}",
-            "chat.agent.mock_waiting_summary": "This step needs your approval; the approval card is below. It shows the base credits, any extra credits (such as extra export formats) and the total. Click “Approve” to accept this cost; “Deny” uses no credits. Nothing is charged before you approve, and you can keep chatting meanwhile.",
+            "chat.agent.mock_waiting_summary": "This step needs your approval; the approval card is below. Click “Approve” to accept this cost; “Deny” uses no credits. Nothing is charged before you approve, and you can keep chatting meanwhile.",
             "chat.agent.mock_denied_summary": "OK, this step was not run and no credits were used. You can reduce or drop the extra export formats and generate again (fewer credits without them), or switch to a model without extra charges. Tell me what you'd like to do.",
             "chat.agent.consent_waiting_status": "An approval card has been created; nothing has been submitted or started yet, and the step runs only after you approve it on that card.",
-            "chat.agent.consent_denied_content": "the user pressed Do not approve on the approval card: this step was not done and no credits were spent. Say plainly in the chat that the step was not done, then propose an alternative and let the user choose: when the step had extra credits (extra export formats or billed options), offer to run it again with fewer or no extra options, or on a model without extra charges, at the lower base price; otherwise offer a cheaper or different option. Do not resubmit on your own, and never ask the user to tick a checkbox or change a setting elsewhere to give consent: consent is only the approval card",
-            "chat.agent.consent_waiting_content": "the frozen operation still awaits the user's decision and stays approvable on the approval card after this turn; the card states the base credits, any extra credits and what they are for, and the total, and has Approve and Do not approve buttons. Once the user decides, the result is posted into the session automatically. Nothing has been submitted or started yet: tell the user it is waiting for their approval on that card, in the words of status_text when the result has it, and never say the request was submitted, resubmitted, started or is running; do not submit another operation. Never ask the user to tick a checkbox or change a setting elsewhere: approving the card is the whole consent",
+            "chat.agent.consent_denied_content": "the user pressed Do not approve on the approval card: this step was not done and no credits were spent. Say in one or two sentences in the chat that the step was not done, then propose an alternative and let the user choose: when the step had extra credits (extra export formats or billed options), offer to run it again with fewer or no extra options, or on a model without extra charges, at the lower base price; otherwise offer a cheaper or different option. Do not resubmit on your own, and never ask the user to tick a checkbox or change a setting elsewhere to give consent: consent is only the approval card",
+            "chat.agent.consent_waiting_content": "the frozen operation still awaits the user's decision and stays approvable on the approval card after this turn; the card states the base credits, any extra credits and what they are for, and the total, and has Approve and Do not approve buttons. Once the user decides, the result is posted into the session automatically. Nothing has been submitted or started yet: tell the user in one sentence that it is waiting for their approval on that card, without repeating the credit breakdown the card shows, in the words of status_text when the result has it, and never say the request was submitted, resubmitted, started or is running; do not submit another operation. Never ask the user to tick a checkbox or change a setting elsewhere: approving the card is the whole consent",
             "chat.agent.consent_duplicate_content": "an approval card for exactly this operation (same tool, same input, same source assets) already exists and is still waiting for the user; no second card was created and nothing was submitted. Tell the user it is waiting on that card and do not call the tool again for it",
             "chat.agent.consent_recharge_content": "nothing was submitted: earlier in this session task {task_id} failed after the upstream had already finished and charged, and its result was not stored, so a new generation of the same kind charges again. This step now waits for the user's explicit decision on its approval card whatever the session approval mode is, and the card says the earlier attempt was already charged and approving charges again. Call get_task on {task_id}: when its result_recovery.available is true, the earlier result can be fetched again at no charge with recover_task_result, so offer that first and tell the user the card is only needed if they want a new generation; otherwise tell them why it cannot be fetched again. Tell the user plainly that approving the card charges again and that not approving costs nothing, and do not call the generation tool again for it",
-            "chat.agent.consent_limit_content": "generation limit reached for this turn; summarize the results and ask the user how to continue",
+            "chat.agent.consent_limit_content": "generation limit reached for this turn; state the results so far in one or two sentences and ask the user how to continue",
             "chat.agent.consent_reconcile_content": "the previous paid submission has an unknown outcome; recover or verify that original call before any new paid generation, and do not submit another paid request",
             "chat.agent.prompt_report.unchanged_template": "The server submitted the prompt as written.",
             "chat.agent.prompt_report.changed_template": "The server submitted the prompt in final_prompt after applying the layers listed in prompt_note. Treat it as the text the model really received.",
@@ -22620,6 +22656,8 @@
             "chat.agent_scope.mock_refusal": "The current mode does not allow this request (it needs {tool}); this step is currently unavailable and cannot be done.",
             "chat.tools[name=process_model].description": "Process one owned model with a paid step: a step that changes the model, its topology, its surface, its size or its file format, and costs the credits the tool result quotes. The zero-credit report steps are not here: printability analysis and rig-check are analyze_model steps (call analyze_model with step analyze-printability or step rig-check), so never call this tool for a report. This tool submits one Task for one step and counts as 1 3D step however many files it yields; a pure file-format change belongs to convert_model_format. The mesh segmentation operation splits a model into parts; mesh part completion is available only when a compatible Offering is enabled. Completion accepts only a successfully completed native Tripo Segment task from this same session; Smart Segmentation and Bang segmentation results are not valid sources. UV unwrap may remove textures; resize requires one exact dimension; multi-color print returns a 3MF print archive, not a 3D model preview. Check list_offerings for source constraints and exact parameters. If the model will be rigged next, choose the remesh topology and target face count from chain_limits[].compatible there; the default settings can exceed the rigging source limit. All steps follow session approval policy. The approval mode (Auto, Approve or Strict, set by the person in the top bar) decides whether a step needs their approval. Auto approves every paid step. In the Strict mode every step waits for the person on an approval card. In the Approve mode the capabilities the policy lists wait for the person on an approval card; every other step, one with extra credits included (for example Tripo rigging or decimation with additional export formats), is approved automatically. In the Approve mode a step the approved plan covers runs within its remaining budget without a card, and a step outside the plan or beyond what remains waits for the person; with no approved plan the per-step rules of the Approve mode above apply. Read the quote in the tool result rather than assuming. It is unrelated to the Agent scope (2D, 3D or auto), which only limits your tools. Never tell the person to switch the Agent scope or the approval mode to obtain a confirmation. Before rigging a character that is not a plain biped humanoid, call analyze_model with step rig-check on it first and pass the report's recommended type as rig_type. Bang segmentation of a local model needs one reference image from this chat: pass its handle in reference_handles. When several available services can run the step on this model and the person named none, the tool shows an in-chat choice card instead of choosing; call again with offering_id only after the person chose (or use_default_offering=true when they said the default is fine). When the person named a service that cannot take this model, or this call would run a service they did not choose, nothing runs: the result has service_confirmation_required, the reason and the workable options; ask the person, and do not call again without a service or with another one.",
             "chat.tools[name=plan_model_processing].description": "Propose an ordered persistent processing plan for a finished 3D model in this session. Prefer this over multiple process_model calls for chains such as mesh segmentation then part completion, or remesh then rigging then animation. A single step is one process_model call, not a plan, and a report the person only wants is one analyze_model call; do not open a plan for one step. The plan service, not Chat, executes steps in order through normal public Tasks, preserving finished steps on failure. Source accepts a platform task ID, @model handle or @selected (only when the system prompt lists one), optionally a saved model asset ID. Each steps item has capability (remesh, mesh-segmentation, mesh-completion, rigging, animation, retexture, format-conversion, and the other declared processing operations), optional offering_id and parameters (Offering parameter names from list_offerings; defaults apply). Mesh completion is available only when a compatible Offering is enabled, and accepts only a successfully completed native Tripo Segment task from this same session; Smart Segmentation and Bang segmentation results are not valid sources. Never provide source or consent parameters inside a step. When a later step declares max_source_triangles in list_offerings, choose the earlier remesh step's topology and target face count from its chain_limits[].compatible so the chain fits; a plan over the limit is refused before any step is paid. Animation must follow rigging or start from a rigged source, and needs action_id (Meshy) or animation_action (Tripo). A rigging step takes rig_type, spec, skeleton_template and include_fingers when its service declares them (see list_offerings); for a character that is not a plain biped humanoid, run analyze_model with step rig-check first and give the report's recommended type as rig_type. Each paid step has its own exact grant under session approval policy. If human approval is needed, the plan waits in the processing panel, where the person confirms each step and its cost; do not claim an in-chat approval card was created. The approval mode (Auto, Approve or Strict, set by the person in the top bar) decides whether a step needs their approval. Auto approves every paid step. In the Strict mode every step waits for the person. In the Approve mode the capabilities the policy lists (the modeling steps; remesh, rigging, animation and other processing steps are approved automatically whatever they cost) wait for the person. In the Approve mode a step the approved plan covers runs within its remaining budget without a card, and a step outside the plan or beyond what remains waits for the person; with no approved plan the per-step rules of the Approve mode above apply. Read the quote in the tool result rather than assuming. It is unrelated to the Agent scope (2D, 3D or auto), which only limits your tools. Never tell the person to switch the Agent scope or the approval mode to obtain a confirmation. The result reports plan_id, steps, cost and state, not completed models. Use get_processing_plan to observe; never submit the same chain through process_model as well. Additional declared operations include uv-unwrap, resize, analyze-printability and multi-color-print when an Offering is available. A report or print archive cannot serve as the next model source; use such operations only as a final step. A step may be followed by the server-evaluated checkpoint the session's approved production plan declares for that capability; when it fails the plan stops before the next step, and you revise the plan with revise_processing_plan (insert a declared contingency, replace or skip an unstarted step, retry a failed step, or waive the checkpoint within the declared limit) instead of creating a second plan. An approved contingency's estimate is already part of the approved budget, so inserting it needs no new approval. No implicit remesh or auto-size. When several available services can run the step on this model and the person named none, the tool shows an in-chat choice card instead of choosing; call again with offering_id only after the person chose (or use_default_offering=true when they said the default is fine). When the person named a service that cannot take this model, or this call would run a service they did not choose, nothing runs: the result has service_confirmation_required, the reason and the workable options; ask the person, and do not call again without a service or with another one.",
+            "chat.tools[name=process_model].processing.choice.source_provider_question": "This model's source provider has no available same-provider service for this step (it lacks the capability, or the model is past its retention or not accepted). Using another provider uploads the saved model file; its requirements for humanoid shape, facing direction and textures may not be met, and the step can still fail after you pay. Use one of the services below instead?",
+            "chat.tools[name=plan_model_processing].processing.choice.source_provider_question": "This model's source provider has no available same-provider service for this step (it lacks the capability, or the model is past its retention or not accepted). Using another provider uploads the saved model file; its requirements for humanoid shape, facing direction and textures may not be met, and the step can still fail after you pay. Use one of the services below instead?",
             "chat.tools[name=create_gaussian_splat].description": "Generate Gaussian Splat (image to Gaussian Splat) from exactly one explicitly selected owned image. This distinct representation supports preview and raw .splat download, not mesh processing or mesh export. Never substitute a mesh model or silently choose one of several images.",
             "chat.tools[name=refine_image].model_required_message": "Select a generation model in the workspace first.",
             "chat.tools[name=create_gaussian_splat].model_required_message": "Select a Gaussian Splat generation model first.",
@@ -22884,7 +22922,7 @@
             "分割粒度": "Segmentation granularity",
             "分割输入": "Segmentation input",
             "分部件": "Parts",
-            "分部件模式生成可单独编辑的分段部件，与纹理、PBR、四边面互斥；耗时较长（进度可能长时间停在 99%）。": "Part-based mode generates separately editable segmented parts; it is mutually exclusive with textures, PBR and quad faces, and takes longer (progress may stay at 99% for a long time).",
+            "分部件模式生成可单独编辑的分段部件；开启后会自动关闭纹理、PBR、四边面和智能低模（官方在智能低模开启时不产出分件）；耗时较长（进度可能长时间停在 99%）。": "Part-based mode generates separately editable segmented parts; turning it on automatically switches off textures, PBR, quad faces and Smart Low-Poly (the official API produces no parts while Smart Low-Poly is on); takes longer (progress may stay at 99% for a long time).",
             "分部件生成": "Part-based generation",
             "创建 Matting 下载请求失败": "Failed to create the Matting download request",
             "刻字": "Engraved text",
@@ -22929,7 +22967,7 @@
             "中文提示词建议不超过 300 字，英文不超过 600 词。": "A Chinese prompt of at most 300 characters (English at most 600 words) is recommended.",
             "不支持组图，参考图最多 10 张。": "Group generation is not supported; at most 10 reference images.",
             "支持文生图、参考图编辑。中文提示词建议不超过 300 字，英文建议不超过 600 词。": "Supports text-to-image and reference-image editing. A Chinese prompt of at most 300 characters (English at most 600 words) is recommended.",
-            "最高约 830 万像素（2880x2880），分辨率低于 Seedream 4.5 的 4K。": "The largest output is about 8.3 million pixels (2880x2880), below the 4K of Seedream 4.5.",
+            "最高约 830 万像素（2880x2880），没有 4K 档。": "The largest output is about 8.3 million pixels (2880x2880); there is no 4K tier.",
             "不支持组图，每个任务 1 张。": "Group generation is not supported; each task makes one picture.",
             "火山方舟 Seedream 5.5 教程": "Volcengine Ark Seedream 5.5 guide",
             "火山方舟 图片生成 API（参数契约）": "Volcengine Ark image generation API (parameter contract)",
@@ -23415,6 +23453,19 @@
             "官方为可选参数，仅在「材质不是 None」或「使用 instruction」时必填（https://docs.hyper3d.ai/en/api-specification/bang，2026-11-23 读取）。选材质 None 且不写 instruction 时可以不上传，只重建几何。": "Officially optional: it is required only when the material is not None or when an instruction is used (https://docs.hyper3d.ai/en/api-specification/bang, read 2026-11-23). With material None and no instruction it can be left out, rebuilding geometry only.",
             "来源 GLB": "Source GLB",
             "来源 Rodin 模型": "Source Rodin model",
+            "Rodin 绑骨（Rodin 来源）": "Rodin Rigging (Rodin source)",
+            "给 Rodin Gen-2.5 文生或图生 3D 生成的模型绑骨，骨架类型默认由上游自动判断，也可以按角色选人形、四足、鸟类、龙、怪兽模板；交付带骨骼的 GLB，不含动画。只接收本人本会话成功交付的 Rodin 原生模型：纹理重做、Bang 拆分与绑骨的结果，以及上传的模型文件都不能作为来源。": "Rigs a model made by Rodin Gen-2.5 text-to-3D or image-to-3D. The skeleton type is chosen automatically by default, or you can pick a humanoid, quadruped, bird, dragon or kaiju template for the character; it delivers a GLB with a skeleton and no animation. It only takes a native Rodin model of yours that this session delivered successfully: results of texture redo, Bang split or rigging, and uploaded model files cannot be the source.",
+            "可改走的路径：先用 Rodin Gen-2.5 文生或图生 3D 生成（或重新生成）模型，再对它绑骨；纹理重做、Bang 拆分和绑骨的结果，以及上传的模型文件，这一步都不接收，上传的模型文件可改用接受本地模型的绑骨服务。": "Another route: first make (or remake) the model with Rodin Gen-2.5 text-to-3D or image-to-3D, then rig it. This step does not take results of texture redo, Bang split or rigging, or uploaded model files; for an uploaded model file use a rigging service that accepts local models.",
+            "自动判断": "Automatic",
+            "人形": "Humanoid",
+            "龙": "Dragon",
+            "怪兽": "Kaiju",
+            "默认由上游按模型自动选择骨架；模型明显是某一类生物时，Agent 可以指定对应模板。": "By default the upstream picks the skeleton from the model; when the model is clearly one kind of creature, the Agent can name the matching template.",
+            "默认由上游自动判断骨架，通常不需要改。Agent 可在模型明显属于某一类生物时说明理由并指定模板。": "The upstream picks the skeleton automatically by default, so this rarely needs changing. When the model is clearly one kind of creature, the Agent may give a reason and name a template.",
+            "蒙皮方式": "Skinning method",
+            "Shell（默认）": "Shell (default)",
+            "官方页只在示例里列出 shell 与 core，没有定义取值差异；默认 shell。": "The official page lists shell and core only in its examples and does not define how they differ; the default is shell.",
+            "官方没有说明两种蒙皮方式的差别，默认 shell 不建议更改。Agent 只有在默认结果的蒙皮明显有问题时才说明理由改用 core。": "The official docs do not say how the two skinning methods differ, so the default shell is not advised to change. The Agent may switch to core, with a reason, only when the skinning of the default result is clearly wrong.",
             "来源四视角任务": "Source four-view task",
             "来源模型": "Source model",
             "极致 (extreme，最高纹理档，较标准纹理额外 +20 积分)": "Extreme (highest texture tier, +20 credits over standard texture)",
@@ -23885,7 +23936,7 @@
             "默认使用此多图端点最高的 2K Ultra 几何；可为草稿降低到 standard，但本端点不支持 4K。": "Defaults to 2K Ultra geometry, the highest on this multi-image endpoint. You can lower it to standard for drafts, but this endpoint does not support 4K.",
             "默认值优先保证生成质量和完整交付，不建议更改。Agent 可按需求说明理由并调整合法取值；必需格式、参数组合和交付要求仍须满足。": "The default prioritizes generation quality and complete delivery, so changing it is not recommended. The Agent may adjust it to any valid value when needed and explain why; required formats, parameter combinations and delivery requirements must still be met.",
             "默认六种格式保证完整交付且价格不变；只需要其中几种时可以减少选择，减少后该任务只承担所选格式的失败风险。无法选择未声明的格式。": "All six formats by default keep the delivery complete at the same price; you can select only the few you need, and then the task only carries the failure risk of the formats you picked. Formats the service does not declare cannot be selected.",
-            "默认关闭低模优化，保留完整几何细节。": "Low-poly optimization is off by default, preserving full geometric detail.",
+            "默认关闭低模优化，保留完整几何细节；开启分部件模式时会自动关闭智能低模。": "Low-poly optimization is off by default, preserving full geometric detail; turning on Parts mode switches Smart Low-Poly off automatically.",
             "默认关闭重拓扑以保留最高质量的原始几何；需要更规整网格时可说明理由启用。": "Remesh is off by default to preserve the highest-quality original geometry. Enable it with a stated reason when you need a cleaner mesh.",
             "默认启用 PBR 材质，并启用纹理。": "PBR materials are enabled by default, along with textures.",
             "默认建议三角面：Meshy 的 8K 纹理不支持四边面。": "Triangle faces are recommended by default: Meshy's 8K texture does not support quad faces.",
@@ -23914,23 +23965,22 @@
             "纹理参考图（可选，1–4 张，首张正面）": "Texture references (optional, 1–4, front first)",
             "网格类型": "Mesh type",
             "鼓劲欢呼 (Motivational_Cheer)": "Motivational cheer",
-            "P 系列官方默认 v3.0；本服务明确使用最新 v3.5，以启用 delight 与 fast 纹理质量。版本与纹理质量不匹配时上游返回错误 1004。": "The P series defaults to v3.0; this service explicitly uses the latest v3.5 to enable delight and fast texture quality. A version/texture-quality mismatch makes the upstream return error 1004.",
+            "P 系列官方默认纹理模型是 v3.5-20260815（delight 官方默认关闭）；v3.0-20250812 与省略该参数都按 v3.5 运行，纹理质量 fast 在这几种取值下都可用。v2.5-20250123 已下线：官方自 2026-12-01 起返回 HTTP 400、错误码 2015，不再提供（官方 P 页面与 models/p2，核对 2026-12-04）。": "The official default texture model of the P series is v3.5-20260815 (delight is off by default upstream); v3.0-20250812 and an omitted value both run as v3.5, and texture quality fast is available with each of them. v2.5-20250123 is retired: since 2026-12-01 the official API answers HTTP 400, error code 2015 (official P page and models/p2, checked 2026-12-04).",
             "P2 独有的四边面拓扑输出。2026-11-12 实测开启后只交付 FBX、没有 GLB：舞台无法预览，模型检查也读不了，所以默认关闭；只在确实要四边面 FBX 时才开启。": "P2-only quad topology output. Observed on 2026-11-12, with it on the task delivers an FBX only and no GLB: the stage cannot preview it and the model check cannot read it, so it is off by default; turn it on only when a quad FBX is really wanted.",
             "Tripo P2 低模 (P2-20260801)": "Tripo P2 low-poly (P2-20260801)",
             "Tripo P2 多视图低模 (P2-20260801)": "Tripo P2 multiview low-poly (P2-20260801)",
             "Tripo P2 文生低模 (P2-20260801)": "Tripo P2 text-to-3D low-poly (P2-20260801)",
-            "v3.0 (2025-08-12；P 系列默认值)": "v3.0 (2025-08-12; P-series default)",
-            "v3.5 (2026-08-15，最新；支持 delight 与 fast)": "v3.5 (2026-08-15, latest; enables delight and fast)",
+            "v3.0 (2025-08-12；官方按 v3.5 运行)": "v3.0 (2025-08-12; the official API runs it as v3.5)",
+            "v3.5 (2026-08-15，最新；P 系列默认值)": "v3.5 (2026-08-15, latest; the P-series default)",
             "仅在生成纹理时生效。": "Only effective when textures are generated.",
             "光照去除": "Delight",
-            "去除输入图片中的光照影响，只有 v3.5 纹理模型读取该参数；默认开启。": "Removes lighting from the input image. Only the v3.5 texture model reads this parameter; on by default.",
-            "快速 (fast，需 v3.5 纹理模型，与标准同价)": "Fast (requires the v3.5 texture model; same price as standard)",
-            "纹理质量 fast 仅支持纹理模型版本 v3.5-20260815": "Fast texture quality requires texture model version v3.5-20260815",
+            "去除输入图片中的光照影响；官方默认关闭，本服务默认开启。": "Removes lighting from the input image. Off by default upstream; on by default here.",
+            "快速 (fast，与标准同价)": "Fast (same price as standard)",
             "自动换算到真实世界的米制尺寸。": "Converts the model to real-world metric size.",
             "默认三角面；开启四边面只交付 FBX（无法预览，也无法做模型检查），Agent 只在用户明确要四边面 FBX 时说明理由并开启，同时遵守四边面 25000 面数上限。": "Triangles by default; quad output delivers an FBX only (no preview and no model check), so the Agent enables it only when the person explicitly wants a quad FBX, with a stated reason, and must stay within the 25,000-quad limit.",
             "P2 面向游戏与实时资产，输出低多边形、拓扑干净的模型。默认不设置面数，由上游自适应；官方建议简单模型约从 150 起步、复杂模型约从 250 起步。三角面 48–50000；四边面输出开启时 48–25000。Agent 指定具体面数时须说明理由。": "P2 targets game and real-time assets with a low-polygon, clean-topology model. The face count is not set by default and the upstream chooses it adaptively; the official guidance starts around 150 for simple models and 250 for complex ones. It supports 48–50,000 triangles, or 48–25,000 when quad output is on. The Agent must state a reason when setting a specific count.",
             "默认使用最新纹理模型；Agent 可基于兼容性需求说明理由并改用其他受支持版本。": "Uses the latest texture model by default; the Agent may switch to another supported version with a stated compatibility reason.",
-            "默认使用标准纹理档。快速档仅支持纹理模型版本 v3.5-20260815；官方说明 fast 与 standard 同价。detailed 与 extreme 档的官方加价未单列，本批暂不启用。": "Uses the standard texture tier by default. Fast requires texture model version v3.5-20260815; the official notes say fast costs the same as standard. The official surcharge for the detailed and extreme tiers is not listed separately, so this batch does not enable them.",
+            "默认使用标准纹理档。官方说明 fast 与 standard 同价，纹理模型版本取 v3.0 或省略（都按 v3.5 运行）时 fast 同样可用。detailed 与 extreme 档的官方加价未单列，本批暂不启用。": "Uses the standard texture tier by default. The official notes say fast costs the same as standard, and it is available with texture model v3.0 or an omitted version too (both run as v3.5). The official surcharge for the detailed and extreme tiers is not listed separately, so this batch does not enable them.",
             "默认使用标准纹理档；Agent 可在实时资产或草稿用途下说明理由并降低到快速档。": "Uses the standard texture tier by default; the Agent may lower it to fast with a stated reason for real-time assets or drafts.",
             "默认关闭，避免把残缺主体补全成完整物体；Agent 可基于输入质量的明确理由开启。": "Off by default so partial subjects are not completed into whole objects; the Agent may turn it on with a clear reason about input quality.",
             "默认启用 PBR 材质以交付完整材质；Agent 可基于只需要基础贴图的用途说明理由并关闭。": "PBR materials are on by default to deliver complete materials; the Agent may turn them off with a stated reason when only basic textures are needed.",
@@ -27090,8 +27140,8 @@
       },
       "capability": "text-to-image",
       "adapter_key": "jimeng-images.v1",
-      "enabled": true,
-      "recommended": true,
+      "enabled": false,
+      "recommended": false,
       "estimated_credits": 6,
       "cancellation_supported": false,
       "idempotent_submission": false,
@@ -27424,8 +27474,8 @@
       },
       "capability": "image-to-image",
       "adapter_key": "jimeng-images.v1",
-      "enabled": true,
-      "recommended": true,
+      "enabled": false,
+      "recommended": false,
       "estimated_credits": 6,
       "cancellation_supported": false,
       "idempotent_submission": false,
@@ -27754,7 +27804,7 @@
           "官方称多轮编辑更稳定，适合基于上一张图继续修改。"
         ],
         "weaknesses": [
-          "最高约 830 万像素（2880x2880），分辨率低于 Seedream 4.5 的 4K。"
+          "最高约 830 万像素（2880x2880），没有 4K 档。"
         ],
         "limitations": [
           "官方没有独立反向提示词参数。",
@@ -28002,7 +28052,7 @@
           "官方称多轮编辑更稳定，最多支持 10 张参考图。"
         ],
         "weaknesses": [
-          "最高约 830 万像素（2880x2880），分辨率低于 Seedream 4.5 的 4K。"
+          "最高约 830 万像素（2880x2880），没有 4K 档。"
         ],
         "limitations": [
           "官方没有独立反向提示词参数。",
@@ -30925,7 +30975,7 @@
     },
     {
       "id": "tripo/tripo-v3.1-full/text-to-3d",
-      "revision": "2026-11-22.462.2",
+      "revision": "2026-12-04.834.2",
       "provider_id": "tripo",
       "provider_name": "Tripo3D",
       "provider_short_label": "TRIPO",
@@ -31260,9 +31310,18 @@
         },
         {
           "name": "smart_low_poly",
+          "forced_when": [
+            {
+              "when": {
+                "parameter": "generate_parts",
+                "operator": "truthy"
+              },
+              "value": false
+            }
+          ],
           "label": "智能低模",
           "type": "boolean",
-          "description": "默认关闭低模优化，保留完整几何细节。",
+          "description": "默认关闭低模优化，保留完整几何细节；开启分部件模式时会自动关闭智能低模。",
           "default": false,
           "presentation": {
             "surface": "readonly",
@@ -31316,7 +31375,7 @@
           "name": "generate_parts",
           "label": "生成模式",
           "type": "boolean",
-          "description": "分部件模式生成可单独编辑的分段部件，与纹理、PBR、四边面互斥；耗时较长（进度可能长时间停在 99%）。",
+          "description": "分部件模式生成可单独编辑的分段部件；开启后会自动关闭纹理、PBR、四边面和智能低模（官方在智能低模开启时不产出分件）；耗时较长（进度可能长时间停在 99%）。",
           "default": false,
           "options": [
             {
@@ -31818,7 +31877,7 @@
     },
     {
       "id": "tripo/tripo-v3.1/text-to-3d",
-      "revision": "2026-11-06.139.1",
+      "revision": "2026-12-04.834.2",
       "provider_id": "tripo",
       "provider_name": "Tripo3D",
       "provider_short_label": "TRIPO",
@@ -32149,9 +32208,18 @@
         },
         {
           "name": "smart_low_poly",
+          "forced_when": [
+            {
+              "when": {
+                "parameter": "generate_parts",
+                "operator": "truthy"
+              },
+              "value": false
+            }
+          ],
           "label": "智能低模",
           "type": "boolean",
-          "description": "默认关闭低模优化，保留完整几何细节。",
+          "description": "默认关闭低模优化，保留完整几何细节；开启分部件模式时会自动关闭智能低模。",
           "default": false,
           "presentation": {
             "surface": "readonly",
@@ -32205,7 +32273,7 @@
           "name": "generate_parts",
           "label": "生成模式",
           "type": "boolean",
-          "description": "分部件模式生成可单独编辑的分段部件，与纹理、PBR、四边面互斥；耗时较长（进度可能长时间停在 99%）。",
+          "description": "分部件模式生成可单独编辑的分段部件；开启后会自动关闭纹理、PBR、四边面和智能低模（官方在智能低模开启时不产出分件）；耗时较长（进度可能长时间停在 99%）。",
           "default": false,
           "options": [
             {
@@ -32486,7 +32554,7 @@
     },
     {
       "id": "tripo/tripo-v3.1-full/image-to-3d",
-      "revision": "2026-11-22.462.2",
+      "revision": "2026-12-04.834.2",
       "provider_id": "tripo",
       "provider_name": "Tripo3D",
       "provider_short_label": "TRIPO",
@@ -32897,9 +32965,18 @@
         },
         {
           "name": "smart_low_poly",
+          "forced_when": [
+            {
+              "when": {
+                "parameter": "generate_parts",
+                "operator": "truthy"
+              },
+              "value": false
+            }
+          ],
           "label": "智能低模",
           "type": "boolean",
-          "description": "默认关闭低模优化，保留完整几何细节。",
+          "description": "默认关闭低模优化，保留完整几何细节；开启分部件模式时会自动关闭智能低模。",
           "default": false,
           "presentation": {
             "surface": "readonly",
@@ -32953,7 +33030,7 @@
           "name": "generate_parts",
           "label": "生成模式",
           "type": "boolean",
-          "description": "分部件模式生成可单独编辑的分段部件，与纹理、PBR、四边面互斥；耗时较长（进度可能长时间停在 99%）。",
+          "description": "分部件模式生成可单独编辑的分段部件；开启后会自动关闭纹理、PBR、四边面和智能低模（官方在智能低模开启时不产出分件）；耗时较长（进度可能长时间停在 99%）。",
           "default": false,
           "options": [
             {
@@ -33456,7 +33533,7 @@
     },
     {
       "id": "tripo/tripo-v3.1-multiview/image-to-3d",
-      "revision": "2026-11-22.462.2",
+      "revision": "2026-12-04.834.2",
       "provider_id": "tripo",
       "provider_name": "Tripo3D",
       "provider_short_label": "TRIPO",
@@ -33871,9 +33948,18 @@
         },
         {
           "name": "smart_low_poly",
+          "forced_when": [
+            {
+              "when": {
+                "parameter": "generate_parts",
+                "operator": "truthy"
+              },
+              "value": false
+            }
+          ],
           "label": "智能低模",
           "type": "boolean",
-          "description": "默认关闭低模优化，保留完整几何细节。",
+          "description": "默认关闭低模优化，保留完整几何细节；开启分部件模式时会自动关闭智能低模。",
           "default": false,
           "presentation": {
             "surface": "readonly",
@@ -33927,7 +34013,7 @@
           "name": "generate_parts",
           "label": "生成模式",
           "type": "boolean",
-          "description": "分部件模式生成可单独编辑的分段部件，与纹理、PBR、四边面互斥；耗时较长（进度可能长时间停在 99%）。",
+          "description": "分部件模式生成可单独编辑的分段部件；开启后会自动关闭纹理、PBR、四边面和智能低模（官方在智能低模开启时不产出分件）；耗时较长（进度可能长时间停在 99%）。",
           "default": false,
           "options": [
             {
@@ -34432,7 +34518,7 @@
     },
     {
       "id": "tripo/tripo-v3.1/image-to-3d",
-      "revision": "2026-11-06.139.1",
+      "revision": "2026-12-04.834.2",
       "provider_id": "tripo",
       "provider_name": "Tripo3D",
       "provider_short_label": "TRIPO",
@@ -34841,9 +34927,18 @@
         },
         {
           "name": "smart_low_poly",
+          "forced_when": [
+            {
+              "when": {
+                "parameter": "generate_parts",
+                "operator": "truthy"
+              },
+              "value": false
+            }
+          ],
           "label": "智能低模",
           "type": "boolean",
-          "description": "默认关闭低模优化，保留完整几何细节。",
+          "description": "默认关闭低模优化，保留完整几何细节；开启分部件模式时会自动关闭智能低模。",
           "default": false,
           "presentation": {
             "surface": "readonly",
@@ -34897,7 +34992,7 @@
           "name": "generate_parts",
           "label": "生成模式",
           "type": "boolean",
-          "description": "分部件模式生成可单独编辑的分段部件，与纹理、PBR、四边面互斥；耗时较长（进度可能长时间停在 99%）。",
+          "description": "分部件模式生成可单独编辑的分段部件；开启后会自动关闭纹理、PBR、四边面和智能低模（官方在智能低模开启时不产出分件）；耗时较长（进度可能长时间停在 99%）。",
           "default": false,
           "options": [
             {
@@ -35179,7 +35274,7 @@
     },
     {
       "id": "tripo/tripo-p2/image-to-3d",
-      "revision": "2026-11-12.294.1",
+      "revision": "2026-12-04.834.1",
       "provider_id": "tripo",
       "provider_name": "Tripo3D",
       "provider_short_label": "TRIPO",
@@ -35330,14 +35425,14 @@
           "options": [
             {
               "value": "fast",
-              "label": "快速 (fast，需 v3.5 纹理模型，与标准同价)"
+              "label": "快速 (fast，与标准同价)"
             },
             {
               "value": "standard",
               "label": "标准 (standard)"
             }
           ],
-          "description": "默认使用标准纹理档。快速档仅支持纹理模型版本 v3.5-20260815；官方说明 fast 与 standard 同价。detailed 与 extreme 档的官方加价未单列，本批暂不启用。",
+          "description": "默认使用标准纹理档。官方说明 fast 与 standard 同价，纹理模型版本取 v3.0 或省略（都按 v3.5 运行）时 fast 同样可用。detailed 与 extreme 档的官方加价未单列，本批暂不启用。",
           "presentation": {
             "surface": "readonly",
             "control": "select",
@@ -35359,18 +35454,14 @@
           "options": [
             {
               "value": "v3.5-20260815",
-              "label": "v3.5 (2026-08-15，最新；支持 delight 与 fast)"
+              "label": "v3.5 (2026-08-15，最新；P 系列默认值)"
             },
             {
               "value": "v3.0-20250812",
-              "label": "v3.0 (2025-08-12；P 系列默认值)"
-            },
-            {
-              "value": "v2.5-20250123",
-              "label": "v2.5 (2025-01-23)"
+              "label": "v3.0 (2025-08-12；官方按 v3.5 运行)"
             }
           ],
-          "description": "P 系列官方默认 v3.0；本服务明确使用最新 v3.5，以启用 delight 与 fast 纹理质量。版本与纹理质量不匹配时上游返回错误 1004。",
+          "description": "P 系列官方默认纹理模型是 v3.5-20260815（delight 官方默认关闭）；v3.0-20250812 与省略该参数都按 v3.5 运行，纹理质量 fast 在这几种取值下都可用。v2.5-20250123 已下线：官方自 2026-12-01 起返回 HTTP 400、错误码 2015，不再提供（官方 P 页面与 models/p2，核对 2026-12-04）。",
           "presentation": {
             "surface": "readonly",
             "control": "select",
@@ -35490,7 +35581,7 @@
           "label": "光照去除",
           "type": "boolean",
           "default": true,
-          "description": "去除输入图片中的光照影响，只有 v3.5 纹理模型读取该参数；默认开启。",
+          "description": "去除输入图片中的光照影响；官方默认关闭，本服务默认开启。",
           "presentation": {
             "surface": "readonly",
             "control": "boolean"
@@ -35542,23 +35633,6 @@
             "surface": "hidden",
             "control": "boolean"
           }
-        }
-      ],
-      "input_rules": [
-        {
-          "forbidden_when": [
-            {
-              "parameter": "texture_quality",
-              "operator": "equals",
-              "value": "fast"
-            },
-            {
-              "parameter": "texture_version",
-              "operator": "not-equals",
-              "value": "v3.5-20260815"
-            }
-          ],
-          "message": "纹理质量 fast 仅支持纹理模型版本 v3.5-20260815"
         }
       ],
       "outputs": [
@@ -35672,7 +35746,7 @@
     },
     {
       "id": "tripo/tripo-p2-multiview/image-to-3d",
-      "revision": "2026-11-12.294.1",
+      "revision": "2026-12-04.834.1",
       "provider_id": "tripo",
       "provider_name": "Tripo3D",
       "provider_short_label": "TRIPO",
@@ -35842,14 +35916,14 @@
           "options": [
             {
               "value": "fast",
-              "label": "快速 (fast，需 v3.5 纹理模型，与标准同价)"
+              "label": "快速 (fast，与标准同价)"
             },
             {
               "value": "standard",
               "label": "标准 (standard)"
             }
           ],
-          "description": "默认使用标准纹理档。快速档仅支持纹理模型版本 v3.5-20260815；官方说明 fast 与 standard 同价。detailed 与 extreme 档的官方加价未单列，本批暂不启用。",
+          "description": "默认使用标准纹理档。官方说明 fast 与 standard 同价，纹理模型版本取 v3.0 或省略（都按 v3.5 运行）时 fast 同样可用。detailed 与 extreme 档的官方加价未单列，本批暂不启用。",
           "presentation": {
             "surface": "readonly",
             "control": "select",
@@ -35871,18 +35945,14 @@
           "options": [
             {
               "value": "v3.5-20260815",
-              "label": "v3.5 (2026-08-15，最新；支持 delight 与 fast)"
+              "label": "v3.5 (2026-08-15，最新；P 系列默认值)"
             },
             {
               "value": "v3.0-20250812",
-              "label": "v3.0 (2025-08-12；P 系列默认值)"
-            },
-            {
-              "value": "v2.5-20250123",
-              "label": "v2.5 (2025-01-23)"
+              "label": "v3.0 (2025-08-12；官方按 v3.5 运行)"
             }
           ],
-          "description": "P 系列官方默认 v3.0；本服务明确使用最新 v3.5，以启用 delight 与 fast 纹理质量。版本与纹理质量不匹配时上游返回错误 1004。",
+          "description": "P 系列官方默认纹理模型是 v3.5-20260815（delight 官方默认关闭）；v3.0-20250812 与省略该参数都按 v3.5 运行，纹理质量 fast 在这几种取值下都可用。v2.5-20250123 已下线：官方自 2026-12-01 起返回 HTTP 400、错误码 2015，不再提供（官方 P 页面与 models/p2，核对 2026-12-04）。",
           "presentation": {
             "surface": "readonly",
             "control": "select",
@@ -36002,7 +36072,7 @@
           "label": "光照去除",
           "type": "boolean",
           "default": true,
-          "description": "去除输入图片中的光照影响，只有 v3.5 纹理模型读取该参数；默认开启。",
+          "description": "去除输入图片中的光照影响；官方默认关闭，本服务默认开启。",
           "presentation": {
             "surface": "readonly",
             "control": "boolean"
@@ -36054,23 +36124,6 @@
             "surface": "hidden",
             "control": "boolean"
           }
-        }
-      ],
-      "input_rules": [
-        {
-          "forbidden_when": [
-            {
-              "parameter": "texture_quality",
-              "operator": "equals",
-              "value": "fast"
-            },
-            {
-              "parameter": "texture_version",
-              "operator": "not-equals",
-              "value": "v3.5-20260815"
-            }
-          ],
-          "message": "纹理质量 fast 仅支持纹理模型版本 v3.5-20260815"
         }
       ],
       "outputs": [
@@ -36186,7 +36239,7 @@
     },
     {
       "id": "tripo/tripo-p2/text-to-3d",
-      "revision": "2026-11-12.294.1",
+      "revision": "2026-12-04.834.1",
       "provider_id": "tripo",
       "provider_name": "Tripo3D",
       "provider_short_label": "TRIPO",
@@ -36322,14 +36375,14 @@
           "options": [
             {
               "value": "fast",
-              "label": "快速 (fast，需 v3.5 纹理模型，与标准同价)"
+              "label": "快速 (fast，与标准同价)"
             },
             {
               "value": "standard",
               "label": "标准 (standard)"
             }
           ],
-          "description": "默认使用标准纹理档。快速档仅支持纹理模型版本 v3.5-20260815；官方说明 fast 与 standard 同价。detailed 与 extreme 档的官方加价未单列，本批暂不启用。",
+          "description": "默认使用标准纹理档。官方说明 fast 与 standard 同价，纹理模型版本取 v3.0 或省略（都按 v3.5 运行）时 fast 同样可用。detailed 与 extreme 档的官方加价未单列，本批暂不启用。",
           "presentation": {
             "surface": "readonly",
             "control": "select",
@@ -36351,18 +36404,14 @@
           "options": [
             {
               "value": "v3.5-20260815",
-              "label": "v3.5 (2026-08-15，最新；支持 delight 与 fast)"
+              "label": "v3.5 (2026-08-15，最新；P 系列默认值)"
             },
             {
               "value": "v3.0-20250812",
-              "label": "v3.0 (2025-08-12；P 系列默认值)"
-            },
-            {
-              "value": "v2.5-20250123",
-              "label": "v2.5 (2025-01-23)"
+              "label": "v3.0 (2025-08-12；官方按 v3.5 运行)"
             }
           ],
-          "description": "P 系列官方默认 v3.0；本服务明确使用最新 v3.5，以启用 delight 与 fast 纹理质量。版本与纹理质量不匹配时上游返回错误 1004。",
+          "description": "P 系列官方默认纹理模型是 v3.5-20260815（delight 官方默认关闭）；v3.0-20250812 与省略该参数都按 v3.5 运行，纹理质量 fast 在这几种取值下都可用。v2.5-20250123 已下线：官方自 2026-12-01 起返回 HTTP 400、错误码 2015，不再提供（官方 P 页面与 models/p2，核对 2026-12-04）。",
           "presentation": {
             "surface": "readonly",
             "control": "select",
@@ -36429,7 +36478,7 @@
           "label": "光照去除",
           "type": "boolean",
           "default": true,
-          "description": "去除输入图片中的光照影响，只有 v3.5 纹理模型读取该参数；默认开启。",
+          "description": "去除输入图片中的光照影响；官方默认关闭，本服务默认开启。",
           "presentation": {
             "surface": "readonly",
             "control": "boolean"
@@ -36481,23 +36530,6 @@
             "surface": "hidden",
             "control": "boolean"
           }
-        }
-      ],
-      "input_rules": [
-        {
-          "forbidden_when": [
-            {
-              "parameter": "texture_quality",
-              "operator": "equals",
-              "value": "fast"
-            },
-            {
-              "parameter": "texture_version",
-              "operator": "not-equals",
-              "value": "v3.5-20260815"
-            }
-          ],
-          "message": "纹理质量 fast 仅支持纹理模型版本 v3.5-20260815"
         }
       ],
       "outputs": [
@@ -41364,6 +41396,7 @@
           "name": "source_task",
           "label": "源任务",
           "type": "task",
+          "upstream_job_max_age_seconds": 604800,
           "required": true,
           "wire_name": "input",
           "task_capabilities": [
@@ -44001,6 +44034,7 @@
           "name": "source_task",
           "label": "来源模型",
           "type": "task",
+          "upstream_job_max_age_seconds": 604800,
           "required": true,
           "wire_name": "input",
           "semantic": "source-task",
@@ -44069,6 +44103,7 @@
           "name": "source_task",
           "label": "来源模型",
           "type": "task",
+          "upstream_job_max_age_seconds": 604800,
           "required": true,
           "wire_name": "input",
           "semantic": "source-task",
@@ -44449,6 +44484,7 @@
           "name": "source_task",
           "label": "来源模型",
           "type": "task",
+          "upstream_job_max_age_seconds": 604800,
           "required": true,
           "wire_name": "input",
           "semantic": "source-task",
@@ -44778,6 +44814,7 @@
           "name": "source_task",
           "label": "来源模型",
           "type": "task",
+          "upstream_job_max_age_seconds": 604800,
           "required": true,
           "wire_name": "input",
           "semantic": "source-task",
@@ -45145,6 +45182,7 @@
           "name": "source_task",
           "label": "来源模型",
           "type": "task",
+          "upstream_job_max_age_seconds": 604800,
           "required": true,
           "wire_name": "input",
           "semantic": "source-task",
@@ -45676,6 +45714,7 @@
           "name": "source_task",
           "label": "来源 Rodin 模型",
           "type": "task",
+          "upstream_job_max_age_seconds": 604800,
           "required": true,
           "wire_name": "asset_id",
           "semantic": "source-task",
@@ -45704,7 +45743,7 @@
     },
     {
       "id": "hyper3d/bang/local-model",
-      "revision": "2026-10-21.187.2",
+      "revision": "2026-12-04.834.1",
       "provider_id": "hyper3d",
       "provider_name": "Hyper3D",
       "provider_short_label": "HYPER3D",
@@ -45758,7 +45797,12 @@
         },
         "download_files": [
           {
-            "name_suffix": "_pbr.glb"
+            "name_suffix": "_pbr.glb",
+            "when": { "parameter": "material", "operator": "not-equals", "value": "None" }
+          },
+          {
+            "name": "base.glb",
+            "when": { "parameter": "material", "operator": "equals", "value": "None" }
           }
         ]
       },
@@ -45964,6 +46008,140 @@
         "unit": "hyper3d.credit",
         "unit_label": "Hyper3D credits",
         "base_amount": "2"
+      }
+    },
+    {
+      "id": "hyper3d/rigging/rodin-task",
+      "revision": "2026-12-04.838.1",
+      "provider_id": "hyper3d",
+      "provider_name": "Hyper3D",
+      "provider_short_label": "HYPER3D",
+      "model_id": "rigging-rodin-task",
+      "model_name": "Rodin 绑骨（Rodin 来源）",
+      "description": "给 Rodin Gen-2.5 文生或图生 3D 生成的模型绑骨，骨架类型默认由上游自动判断，也可以按角色选人形、四足、鸟类、龙、怪兽模板；交付带骨骼的 GLB，不含动画。只接收本人本会话成功交付的 Rodin 原生模型：纹理重做、Bang 拆分与绑骨的结果，以及上传的模型文件都不能作为来源。",
+      "adapter_key": "hyper3d.rodin.v1",
+      "enabled": true,
+      "default": false,
+      "recommended": false,
+      "cancellation_supported": false,
+      "idempotent_submission": false,
+      "timeout_seconds": 3600,
+      "job_timeout_seconds": 3600,
+      "poll_interval_seconds": 5,
+      "retry": {
+        "max_attempts": 2,
+        "initial_backoff_seconds": 30,
+        "max_backoff_seconds": 300,
+        "retryable": [
+          "rate_limited",
+          "upstream_unavailable"
+        ]
+      },
+      "materialize_attempts": 8,
+      "outputs": [
+        {
+          "role": "model",
+          "minimum": 1,
+          "media_types": [
+            "model/gltf-binary"
+          ],
+          "max_bytes": 1073741824,
+          "variant": "glb",
+          "delivery": "required",
+          "fidelity": "skeleton"
+        }
+      ],
+      "asset_hosts": [
+        "file.hyper3d.com"
+      ],
+      "provider_options": {
+        "endpoint": "rigging",
+        "observe_endpoint": "status",
+        "download_endpoint": "download",
+        "request_template": {
+          "geometry_file_format": "glb"
+        },
+        "download_files": [
+          {
+            "name_suffix": ".glb"
+          }
+        ]
+      },
+      "domain": "processing",
+      "display_order": 3,
+      "capability": "rigging",
+      "parameters": [
+        {
+          "name": "source_task",
+          "label": "来源 Rodin 模型",
+          "type": "task",
+          "upstream_job_max_age_seconds": 604800,
+          "required": true,
+          "wire_name": "asset_id",
+          "semantic": "source-task",
+          "task_source_kind": "upstream_job",
+          "same_provider": true,
+          "same_session": true,
+          "task_capabilities": [
+            "text-to-3d",
+            "image-to-3d"
+          ],
+          "task_offerings": [
+            "hyper3d/rodin-gen-2.5/text-to-3d",
+            "hyper3d/rodin-gen-2.5/image-to-3d"
+          ],
+          "task_source_alternative": "可改走的路径：先用 Rodin Gen-2.5 文生或图生 3D 生成（或重新生成）模型，再对它绑骨；纹理重做、Bang 拆分和绑骨的结果，以及上传的模型文件，这一步都不接收，上传的模型文件可改用接受本地模型的绑骨服务。",
+          "description": "本人本会话已成功交付的上述 Rodin 服务；不接受其他服务、加工结果或任意上游 UUID。"
+        },
+        {
+          "name": "bone_template",
+          "label": "骨架模板",
+          "type": "select",
+          "default": "auto",
+          "options": [
+            { "value": "auto", "label": "自动判断" },
+            { "value": "human", "label": "人形" },
+            { "value": "quadruped", "label": "四足" },
+            { "value": "bird", "label": "鸟类" },
+            { "value": "dragon", "label": "龙" },
+            { "value": "kaiju", "label": "怪兽" }
+          ],
+          "description": "默认由上游按模型自动选择骨架；模型明显是某一类生物时，Agent 可以指定对应模板。",
+          "presentation": {
+            "surface": "readonly",
+            "control": "select"
+          },
+          "omit_when": [
+            {"parameter": "bone_template", "operator": "equals", "value": "auto"}
+          ],
+          "adjustment_policy": "advised",
+          "adjustment_reason": "默认由上游自动判断骨架，通常不需要改。Agent 可在模型明显属于某一类生物时说明理由并指定模板。"
+        },
+        {
+          "name": "skinning_method",
+          "label": "蒙皮方式",
+          "type": "select",
+          "default": "shell",
+          "options": [
+            { "value": "shell", "label": "Shell（默认）" },
+            { "value": "core", "label": "Core" }
+          ],
+          "description": "官方页只在示例里列出 shell 与 core，没有定义取值差异；默认 shell。",
+          "presentation": {
+            "surface": "readonly",
+            "control": "select"
+          },
+          "adjustment_policy": "advised",
+          "adjustment_reason": "官方没有说明两种蒙皮方式的差别，默认 shell 不建议更改。Agent 只有在默认结果的蒙皮明显有问题时才说明理由改用 core。"
+        }
+      ],
+      "capability_order": 0,
+      "credits_metered": true,
+      "native_pricing": {
+        "version": 1,
+        "unit": "hyper3d.credit",
+        "unit_label": "Hyper3D credits",
+        "base_amount": "0.5"
       }
     },
     {
@@ -49556,6 +49734,7 @@
           "name": "source_task",
           "label": "来源模型",
           "type": "task",
+          "upstream_job_max_age_seconds": 604800,
           "required": true,
           "wire_name": "input",
           "semantic": "source-task",
@@ -49935,6 +50114,7 @@
           "name": "source_task",
           "label": "来源模型",
           "type": "task",
+          "upstream_job_max_age_seconds": 604800,
           "required": true,
           "wire_name": "input",
           "semantic": "source-task",
@@ -50286,6 +50466,7 @@
           "name": "source_task",
           "label": "来源模型",
           "type": "task",
+          "upstream_job_max_age_seconds": 604800,
           "required": true,
           "wire_name": "input",
           "semantic": "source-task",
@@ -50610,6 +50791,7 @@
           "name": "source_task",
           "label": "来源模型",
           "type": "task",
+          "upstream_job_max_age_seconds": 604800,
           "required": true,
           "wire_name": "input",
           "semantic": "source-task",
@@ -50915,6 +51097,7 @@
           "name": "source_task",
           "label": "来源模型",
           "type": "task",
+          "upstream_job_max_age_seconds": 604800,
           "required": true,
           "wire_name": "input",
           "semantic": "source-task",
@@ -51508,7 +51691,7 @@
       "materialize_attempts": 8,
       "credits_metered": true,
       "parameters": [
-        {"name":"source_task","label":"来源四视角任务","type":"task","required":true,"wire_name":"input","semantic":"source-task","task_source_kind":"upstream_job","same_provider":true,"same_session":true,"task_source_binding":"provider","task_capabilities":["image-to-multiview"],"task_offerings":["tripo/image-to-multiview"]},
+        {"name":"source_task","label":"来源四视角任务","type":"task","upstream_job_max_age_seconds":604800,"required":true,"wire_name":"input","semantic":"source-task","task_source_kind":"upstream_job","same_provider":true,"same_session":true,"task_source_binding":"provider","task_capabilities":["image-to-multiview"],"task_offerings":["tripo/image-to-multiview"]},
         {"name":"front_prompt","label":"正面编辑说明","type":"text","default":"","max_length":1024},
         {"name":"left_prompt","label":"左侧编辑说明","type":"text","default":"","max_length":1024},
         {"name":"back_prompt","label":"背面编辑说明","type":"text","default":"","max_length":1024},

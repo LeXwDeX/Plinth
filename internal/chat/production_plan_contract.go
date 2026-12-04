@@ -184,7 +184,8 @@ func (policy *ProductionPlanPolicy) buildCheckpoints(command ToolCommand, steps 
 // repair must be offered by the fix table of a trigger check or be a retained
 // correction capability; its estimate counts toward the approved limit.
 func (policy *ProductionPlanPolicy) buildContingencies(command ToolCommand,
-	arguments proposedPlanArguments, plan budget.Plan) ([]budget.PlanContingency, string) {
+	arguments proposedPlanArguments, plan budget.Plan, sourceProvider string,
+	stepProviders map[string]string) ([]budget.PlanContingency, string) {
 	maximum := policy.Budget.MaxContingencies
 	if maximum > 0 && len(arguments.Contingencies) > maximum {
 		return nil, "at most " + strconv.Itoa(maximum) + " contingencies may be declared"
@@ -237,7 +238,17 @@ func (policy *ProductionPlanPolicy) buildContingencies(command ToolCommand,
 			return nil, "contingency " + id + " capability " + capability +
 				" is neither a declared correction capability nor a declared fix of its trigger"
 		}
-		offering, _, refusal := policy.stepOffering(command, capability, strings.TrimSpace(raw.Step.Model))
+		// A repair runs on the model the plan's steps make, so a declared
+		// source_provider_first step (rigging) is quoted and pinned at that
+		// model's provider, as the processing tools run it (#839): the
+		// provider its own step of the plan was quoted at when there is one
+		// (a later platform conversion leaves none, but the repaired rigging
+		// still runs on the model before it), otherwise the plan's last one.
+		provider := sourceProvider
+		if before, planned := stepProviders[capability]; planned {
+			provider = before
+		}
+		offering, _, refusal := policy.stepOfferingFor(command, capability, strings.TrimSpace(raw.Step.Model), provider)
 		if refusal != "" {
 			return nil, refusal
 		}
