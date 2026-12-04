@@ -408,7 +408,7 @@ func (policy *ProductionPlanPolicy) buildPlan(command ToolCommand, arguments pro
 		return budget.Plan{}, nil, refusal
 	}
 	plan.Checkpoints = checkpoints
-	contingencies, refusal := policy.buildContingencies(command, arguments, plan)
+	contingencies, refusal := policy.buildContingencies(command, arguments, plan, sourceProvider)
 	if refusal != "" {
 		return budget.Plan{}, nil, refusal
 	}
@@ -669,10 +669,11 @@ func (policy *ProductionPlanPolicy) sourceProviderDefault(capability, sourceProv
 // offering: a generation or processing step carries its own on, because the
 // processing tools read the provider of the step's source task (a Meshy remesh
 // of a Tripo model is rigged as a Meshy model), and a platform step leaves
-// none (SourceProvider), as the tools do for its result; a picture leaves it
-// as it was.
+// none (SourceProvider), as the tools do for its result; a step that makes no
+// model (a picture, a background removal, a report) leaves it as it was.
 func (policy *ProductionPlanPolicy) followProvider(current string, offering generation.Offering) string {
-	if offering.Domain == generation.DomainImage {
+	if offering.Domain == generation.DomainImage || (len(offering.Outputs) > 0 &&
+		!slices.ContainsFunc(offering.Outputs, func(output generation.AssetRequirement) bool { return output.Role == "model" })) {
 		return current
 	}
 	return SourceProvider(offering.ProviderID, policy.Offerings())

@@ -31,6 +31,9 @@ func sourceProviderOfferings() []generation.Offering {
 		// The platform's own conversion: a provider that makes no 3D model,
 		// so its result has no source provider.
 		{ID: "local-convert", Revision: "v1", Capability: "format-conversion", Enabled: true, Default: true, ProviderID: "local", Domain: generation.DomainProcessing},
+		// A processing step that makes a picture, not a model.
+		{ID: "matting-cutout", Revision: "v1", Capability: "background-removal", Enabled: true, Default: true, ProviderID: "matting", Domain: generation.DomainProcessing,
+			Outputs: []generation.AssetRequirement{{Role: "image"}}},
 	}
 }
 
@@ -69,6 +72,10 @@ func TestProductionPlanQuotesRiggingAtTheProviderOfTheModel(t *testing.T) {
 			`{"capability":"text-to-3d","purpose":"主体","model":"tripo-3d"},{"capability":"format-conversion","purpose":"转换"},{"capability":"rigging","purpose":"绑骨"}`,
 			[]generation.Capability{"rigging"}, budget.Amount{Unit: "meshy.credit", UnitLabel: "Meshy credits", Micros: 5000000},
 		},
+		"a step that makes no model (background removal) keeps the model's provider": {
+			`{"capability":"text-to-3d","purpose":"主体","model":"tripo-3d"},{"capability":"background-removal","purpose":"抠图"},{"capability":"rigging","purpose":"绑骨"}`,
+			[]generation.Capability{"rigging"}, budget.Amount{Unit: "tripo.credit", UnitLabel: "Tripo credits", Micros: 25000000},
+		},
 		"a rigging step alone has no model to follow": {
 			`{"capability":"rigging","purpose":"绑骨"}`,
 			[]generation.Capability{"rigging"}, budget.Amount{Unit: "meshy.credit", UnitLabel: "Meshy credits", Micros: 5000000},
@@ -91,6 +98,26 @@ func TestProductionPlanQuotesRiggingAtTheProviderOfTheModel(t *testing.T) {
 				t.Fatalf("rigging quote = %+v, want %+v", got, testCase.want)
 			}
 		})
+	}
+}
+
+// A repair rigging step is pinned at the provider of the model the plan makes,
+// not at the Catalog default: a contingency pinned to Meshy would otherwise
+// pin the plan's rigging to Meshy while the tools run Tripo's (#839).
+func TestProductionPlanContingencyFollowsTheProviderOfTheModel(t *testing.T) {
+	store := &recordingProductionPlans{}
+	service := sourceProviderService(t, store, "rigging")
+	result, err := service.ProposeProductionPlan(context.Background(), planCommand(`{"title":"绑骨",`+
+		`"steps":[{"capability":"text-to-3d","purpose":"主体","model":"tripo-3d"},{"capability":"rigging","purpose":"绑骨"}],`+
+		`"correction_capabilities":["rigging"],`+
+		`"contingencies":[{"id":"retry","trigger":["task_failed"],"step":{"capability":"rigging","purpose":"重新绑骨"}}],`+
+		sourceProviderBudgets+`}`))
+	if err != nil || result.Error != "" || len(store.plans) != 1 {
+		t.Fatalf("proposal = %+v err=%v", result, err)
+	}
+	contingencies := store.plans[0].Contingencies
+	if len(contingencies) != 1 || contingencies[0].Step.OfferingID != "tripo-rig" {
+		t.Fatalf("contingencies = %+v, want the Tripo rigging", contingencies)
 	}
 }
 

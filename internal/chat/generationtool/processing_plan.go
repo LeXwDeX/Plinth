@@ -153,6 +153,7 @@ func (executor *Executor) executeProcessingPlan(ctx context.Context, command cha
 			}
 		}
 		namedServices := false
+		var mentions serviceMentions
 		if choice != nil && config.Messages.Service != nil {
 			// #321 G: the service the person named (or this step asks for)
 			// that cannot take the model is refused with its reason; no other
@@ -162,7 +163,7 @@ func (executor *Executor) executeProcessingPlan(ctx context.Context, command cha
 					return executor.refuseRequestedService(command, choice, step.Capability, step.OfferingID)
 				}
 			}
-			mentions := executor.serviceMentions(ctx, command, step.Capability)
+			mentions = executor.serviceMentions(ctx, command, step.Capability)
 			namedServices = len(mentions.named) > 0
 			wanted := executor.wantedServices(step.Capability, step.OfferingID, mentions)
 			accepted := slices.DeleteFunc(slices.Clone(compatible), func(candidate selectedOffering) bool {
@@ -204,7 +205,15 @@ func (executor *Executor) executeProcessingPlan(ctx context.Context, command cha
 					})
 			}
 			if len(same) != len(compatible) {
+				all := compatible
 				compatible, chosen, found = same, same[0], true
+				if config.Messages.Service != nil && bills(chosen.offering) && mentions.any() && !mentions.allows(chosen.offering.ID) {
+					// The same-provider service replaced the one checked above: one
+					// the person declined is not planned without their answer.
+					wanted := executor.wantedServices(step.Capability, step.OfferingID, mentions)
+					return executor.serviceQuestion(ctx, command, step.Capability, previous, chosenAsset, wanted,
+						mentions.declined[chosen.offering.ID], &chosen.offering, all)
+				}
 			}
 		}
 		if step.OfferingID != "" && !found && incomplete {

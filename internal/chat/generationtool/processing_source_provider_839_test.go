@@ -341,3 +341,23 @@ func TestPlanOnAnUploadedModelKeepsItsChoiceWithoutTheCard(t *testing.T) {
 		t.Fatalf("plan on an uploaded model = %+v cards=%+v", plan.Steps, cards)
 	}
 }
+
+// A same-provider service the person declined is not planned in place of the
+// one they accepted: the plan asks, as the single-step tool does.
+func TestPlanDoesNotRigWithADeclinedSameProviderService(t *testing.T) {
+	h, _ := planSourceProviderHarness(t)
+	command := h.command(`{"source_task_id":"rodin-1","steps":[{"capability":"rigging","parameters":{}}]}`)
+	command.History = []chat.Message{
+		{ID: "a-1", Role: "assistant", Attachments: []chat.Attachment{
+			{Handle: "@model1", Kind: chat.AttachmentKindModel, Role: chat.AttachmentRoleGenerated, TaskID: "rodin-1"}}},
+		{ID: "u-1", Role: "user", Content: "给 @model1 绑骨，不要用 Rodin"},
+	}
+	result, err := h.executor.Execute(context.Background(), command, nil)
+	if err != nil {
+		t.Fatal(err)
+	}
+	content := h.content(result)
+	if content["plan_id"] != nil || content["service_confirmation_required"] != true {
+		t.Fatalf("a plan rigged with the declined same-provider service = %v", content)
+	}
+}
