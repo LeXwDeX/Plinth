@@ -228,3 +228,112 @@ func TestMeasureOutlineRefusesWhatInspectRefuses(t *testing.T) {
 		t.Fatal("expected the pixel limit to apply")
 	}
 }
+
+// backdropOptions are the production-like measurements of the three-view check.
+var backdropOptions = AppearanceOptions{SubjectThreshold: 32, OutlineThreshold: 16, PaletteColours: 6, PaletteMinShare: 0.03,
+	PaletteMergeDistance: 48, PartMinShare: 0.01, NormalizedSide: 16}
+
+// backdropFigure paints a gold figure (x 70..129, y 70..119) on a 200x200
+// backdrop given row by row.
+func backdropFigure(backdrop func(y int) color.NRGBA) *image.NRGBA {
+	return subjectPicture(200, 200, func(x, y int) color.NRGBA {
+		if x >= 70 && x < 130 && y >= 70 && y < 120 {
+			return color.NRGBA{R: 200, G: 120, B: 60, A: 255}
+		}
+		return backdrop(y)
+	})
+}
+
+// A backdrop that is not one colour must not be read as subject: the distance
+// rule sees only the figure there, and the outline reading falls back to it.
+func TestMeasureOutlineFallsBackToTheDistanceRuleOnAnUnevenBackdrop(t *testing.T) {
+	for _, test := range []struct {
+		name     string
+		backdrop func(y int) color.NRGBA
+	}{
+		// Border spread 20.8: each half is 12 per channel from the mean.
+		{"two tones", func(y int) color.NRGBA {
+			if y < 100 {
+				return color.NRGBA{R: 225, G: 225, B: 225, A: 255}
+			}
+			return color.NRGBA{R: 201, G: 201, B: 201, A: 255}
+		}},
+		// 234 to 212 over the height.
+		{"vertical gradient", func(y int) color.NRGBA {
+			value := uint8(234 - 22*y/199)
+			return color.NRGBA{R: value, G: value, B: value, A: 255}
+		}},
+		// A slight gradient: only the top and bottom rows pass the fill distance.
+		{"slight gradient", func(y int) color.NRGBA {
+			value := uint8(232 - 19*y/199)
+			return color.NRGBA{R: value, G: value, B: value, A: 255}
+		}},
+	} {
+		t.Run(test.name, func(t *testing.T) {
+			picture := backdropFigure(test.backdrop)
+			if plain := OutlineSegments(picture, 16); plain.Box != [4]int{0, 0, 199, 199} {
+				t.Fatalf("the picture no longer fools the plain outline (ratio %v, box %v)", plain.Ratio, plain.Box)
+			}
+			wantReport, err := Inspect(outlinePNG(t, picture), Limits{})
+			if err != nil {
+				t.Fatal(err)
+			}
+			report, look, err := MeasureOutline(outlinePNG(t, picture), Limits{}, backdropOptions)
+			if err != nil {
+				t.Fatal(err)
+			}
+			wantLook := MeasureAppearance(picture, backdropOptions)
+			if report.TouchesEdge || report.SubjectRatio != wantReport.SubjectRatio || report.SubjectBBox != wantReport.SubjectBBox ||
+				report.ComponentCount != wantReport.ComponentCount {
+				t.Fatalf("report %+v, the distance rule reads %+v", report, wantReport)
+			}
+			if look.Ratio != wantLook.Ratio || look.Parts != wantLook.Parts || len(look.Palette) != len(wantLook.Palette) {
+				t.Fatalf("appearance %+v, the distance rule reads %+v", look, wantLook)
+			}
+		})
+	}
+}
+
+// A pale subject cropped by the picture edge keeps its outline: it claims only
+// the stretch of the edge it covers, so it is still reported as touching.
+func TestMeasureOutlineKeepsACroppedPaleSubject(t *testing.T) {
+	picture := subjectPicture(80, 80, func(x, y int) color.NRGBA {
+		switch {
+		case x >= 30 && x < 50 && y >= 30 && y < 50:
+			return outlineGold
+		case x >= 20 && x < 60 && y >= 10:
+			return outlinePale
+		}
+		return outlineBackdrop
+	})
+	if plain, err := Inspect(outlinePNG(t, picture), Limits{}); err != nil || plain.TouchesEdge {
+		t.Fatalf("the distance rule must miss this crop for the test to mean anything: %+v, %v", plain, err)
+	}
+	report, _, err := MeasureOutline(outlinePNG(t, picture), Limits{}, backdropOptions)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if !report.TouchesEdge || report.SubjectRatio != float64(40*70)/float64(80*80) {
+		t.Fatalf("the cropped pale subject must stay read by outline: %+v", report)
+	}
+}
+
+// A cropped subject that the distance rule sees as well keeps touching.
+func TestMeasureOutlineKeepsAHighContrastCropOnAnUnevenBackdrop(t *testing.T) {
+	picture := subjectPicture(200, 200, func(x, y int) color.NRGBA {
+		if x >= 70 && x < 130 && y >= 120 {
+			return color.NRGBA{R: 200, G: 120, B: 60, A: 255}
+		}
+		if y < 100 {
+			return color.NRGBA{R: 225, G: 225, B: 225, A: 255}
+		}
+		return color.NRGBA{R: 201, G: 201, B: 201, A: 255}
+	})
+	report, _, err := MeasureOutline(outlinePNG(t, picture), Limits{}, backdropOptions)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if !report.TouchesEdge {
+		t.Fatalf("a subject cropped by the edge must still touch it: %+v", report)
+	}
+}

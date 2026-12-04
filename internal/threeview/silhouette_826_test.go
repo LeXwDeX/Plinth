@@ -42,6 +42,10 @@ type statueScene struct {
 	gold          color.NRGBA
 	// toBottomEdge lets the stand run off the bottom of the picture.
 	toBottomEdge bool
+	// backdrop paints the picture row by row instead of the plain backdrop, and
+	// body replaces the pale body: a scene whose backdrop is not one colour.
+	backdrop func(y int) color.NRGBA
+	body     *color.NRGBA
 }
 
 func (scene statueScene) picture() *image.NRGBA {
@@ -61,8 +65,17 @@ func (scene statueScene) picture() *image.NRGBA {
 		return x0, x1
 	}
 	fill(0, 0, sceneWidth, sceneHeight, paleBackdrop)
-	fill(70, 40, 130, 200, paleBody)
-	fill(85, 15, 115, 40, paleBody)
+	if scene.backdrop != nil {
+		for y := 0; y < sceneHeight; y++ {
+			fill(0, y, sceneWidth, y+1, scene.backdrop(y))
+		}
+	}
+	body := paleBody
+	if scene.body != nil {
+		body = *scene.body
+	}
+	fill(70, 40, 130, 200, body)
+	fill(85, 15, 115, 40, body)
 	standBottom := 220
 	if scene.toBottomEdge {
 		standBottom = sceneHeight
@@ -248,5 +261,50 @@ func TestWithoutASilhouetteThresholdTheSubjectThresholdIsTheFillDistance(t *test
 	checks := backChecks(t, schema, frontScene().picture(), correctBackScene().picture())
 	if failed := failedNames(checks); !failed["subject_size_delta"] {
 		t.Fatalf("with no silhouette_threshold the fill distance should be subject_threshold; failed: %v", failed)
+	}
+}
+
+// A backdrop that is two tones or a gradient is not one colour: the fill that
+// starts from the mean border colour never reaches the far end of it, and a rule
+// that took the unreached part for subject would reject every correct view, as
+// the plain distance rule never did. The figure here has strong colours, so the
+// distance rule reads it fully; the outline rule must not do worse.
+func TestAnUnevenBackdropDoesNotRejectACorrectBack(t *testing.T) {
+	blue := color.NRGBA{R: 50, G: 70, B: 150, A: 255}
+	for _, test := range []struct {
+		name     string
+		backdrop func(y int) color.NRGBA
+	}{
+		{"two tones", func(y int) color.NRGBA {
+			if y < sceneHeight/2 {
+				return color.NRGBA{R: 225, G: 225, B: 225, A: 255}
+			}
+			return color.NRGBA{R: 201, G: 201, B: 201, A: 255}
+		}},
+		{"vertical gradient", func(y int) color.NRGBA {
+			value := uint8(234 - 22*y/(sceneHeight-1))
+			return color.NRGBA{R: value, G: value, B: value, A: 255}
+		}},
+	} {
+		t.Run(test.name, func(t *testing.T) {
+			front, back := frontScene(), correctBackScene()
+			front.backdrop, back.backdrop = test.backdrop, test.backdrop
+			front.body, back.body = &blue, &blue
+			checks := backChecks(t, defaultThreeViewSchema(t), front.picture(), back.picture())
+			if failed := failedNames(checks); len(failed) != 0 {
+				t.Fatalf("a correct back view was rejected on an uneven backdrop: %v (%+v)", failed, checks)
+			}
+			// The front must also be accepted: it is the reference.
+			service := &Service{schema: defaultThreeViewSchema(t), assets: checkAssets{pictures: map[generation.AssetID][]byte{
+				"front-output": scenePNG(t, front.picture())}}}
+			run := frontBackRun()
+			frontChecks, err := service.viewChecks(context.Background(), "owner", run, run.Steps[0])
+			if err != nil {
+				t.Fatal(err)
+			}
+			if failed := failedNames(frontChecks); len(failed) != 0 {
+				t.Fatalf("the front view was rejected on an uneven backdrop: %v (%+v)", failed, frontChecks)
+			}
+		})
 	}
 }

@@ -5,8 +5,9 @@
 // It decodes PNG, JPEG and WebP through the standard library and x/image. It
 // never reads a URL, never calls a model, and never writes anything. A mask is
 // built from alpha when the picture has any, else from the distance to the mean
-// border colour; connected components are counted on a coarse grid so a large
-// picture costs linear time and bounded memory.
+// border colour (the three-view consistency check alone reads the subject by
+// outline instead, see MeasureOutline); connected components are counted on a
+// coarse grid so a large picture costs linear time and bounded memory.
 package imageinspect
 
 import (

@@ -134,6 +134,10 @@ func subjectFromMask(picture *image.NRGBA, mask []bool) Subject {
 // rule; the 3D input gate and every other caller keep Inspect and
 // MeasureAppearance.
 //
+// The outline assumes one backdrop colour. When it plainly absorbed a backdrop
+// that is a gradient or two tones (outlineAbsorbsBackdrop), the picture is read
+// by the distance rule instead, so the outline is never worse than that rule.
+//
 // The palette is the one measurement that does not follow the outline. A pale
 // subject's outline holds many pixels that are close to the backdrop in colour,
 // and whether such a pixel reaches the palette's minimum share varies from view
@@ -151,12 +155,52 @@ func MeasureOutline(data []byte, limits Limits, options AppearanceOptions) (Repo
 	}
 	// One fill per picture: the report reads the same mask the appearance does.
 	outline := OutlineSegments(picture, threshold)
+	distance := SubjectSegments(picture, options.SubjectThreshold)
+	if outlineAbsorbsBackdrop(picture.Bounds().Dx(), picture.Bounds().Dy(), outline.Mask, distance.Mask) {
+		// The backdrop is not one colour, so the fill left part of it
+		// standing and the outline read it as subject. The distance rule is
+		// no worse here than it was before the outline existed.
+		outline = distance
+	}
 	report := inspectDecoded(picture, format, Requirements{}, outline.Mask)
 	// No pixel standing out by SubjectThreshold leaves the palette empty, so
 	// CompareAppearance skips it rather than set this view's pale outline
 	// pixels against another view's high-contrast ones.
-	colour := intersectSubjects(picture, outline, SubjectSegments(picture, options.SubjectThreshold))
+	colour := intersectSubjects(picture, outline, distance)
 	return report, measureAppearance(picture, outline, colour, options), nil
+}
+
+// outlineBackdropShare is the share of one picture side that the outline may
+// claim as subject while the distance rule calls it background. The mean border
+// colour stands for the backdrop because most of every side is backdrop, so an
+// outline that takes most of a side for subject has been fooled by a backdrop
+// that is not one colour (a gradient, or two tones), whose far end lies more
+// than the fill distance from the mean and is never reached. A pale subject
+// cropped by the edge claims only the stretch it covers; one that fills most
+// of a side is read by the distance rule too, as before the outline existed.
+const outlineBackdropShare = 0.5
+
+// outlineAbsorbsBackdrop reports whether, on any one of the four sides, more
+// than outlineBackdropShare of the pixels are subject by outline and background
+// by distance. A subject that the distance rule also sees at the edge does not
+// count, so a genuinely cropped subject keeps its outline reading.
+func outlineAbsorbsBackdrop(width, height int, outline, distance []bool) bool {
+	if width <= 0 || height <= 0 || len(outline) != width*height || len(distance) != len(outline) {
+		return false
+	}
+	side := func(count int, index func(at int) int) bool {
+		absorbed := 0
+		for at := 0; at < count; at++ {
+			if i := index(at); outline[i] && !distance[i] {
+				absorbed++
+			}
+		}
+		return float64(absorbed) > outlineBackdropShare*float64(count)
+	}
+	return side(width, func(at int) int { return at }) ||
+		side(width, func(at int) int { return (height-1)*width + at }) ||
+		side(height, func(at int) int { return at * width }) ||
+		side(height, func(at int) int { return at*width + width - 1 })
 }
 
 // intersectSubjects is the subject of the pixels both subjects hold.
