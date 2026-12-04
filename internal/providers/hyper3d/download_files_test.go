@@ -118,8 +118,14 @@ func TestRodinDownloadFilesDeclarationIsValidated(t *testing.T) {
 			step := declaredFilesOffering()
 			step.ProviderOptions = json.RawMessage(`{"endpoint":"rodin","observe_endpoint":"status","download_endpoint":"download",` +
 				`"request_template":{"tier":"Gen-2.5-Extreme-High","geometry_file_format":"glb"},"download_files":` + files + `}`)
-			if err := hyper3d.ValidateOffering(step); err == nil {
+			err := hyper3d.ValidateOffering(step)
+			if err == nil {
 				t.Fatal("invalid download_files accepted")
+			}
+			if strings.HasPrefix(name, "when leaves") || strings.HasPrefix(name, "when pair") {
+				if !strings.Contains(err.Error(), "equals 与 not-equals") {
+					t.Fatalf("rejected for another reason: %v", err)
+				}
 			}
 		})
 	}
@@ -148,6 +154,15 @@ func TestRodinDownloadFilesWhenOnATemplateFieldIsValid(t *testing.T) {
 	})
 	if result.Phase != generation.UpstreamRunning || len(result.Artifacts) != 0 {
 		t.Fatalf("a rule whose when does not hold selected a file: %#v", result)
+	}
+	// The not-equals rule covers that run: once its file is listed, it is the model.
+	result = observeWithList(t, step, []map[string]string{
+		{"name": "base_high_pbr.glb", "path": "/u/pack/glb/base_high_pbr.glb"},
+		{"name": "base.glb", "path": "/u/pack/glb/base.glb"},
+	})
+	if result.Phase != generation.UpstreamCompleted || len(result.Artifacts) != 1 ||
+		!strings.HasSuffix(result.Artifacts[0].Locator, "/pack/glb/base.glb") {
+		t.Fatalf("the not-equals rule did not select its file: %#v", result)
 	}
 }
 

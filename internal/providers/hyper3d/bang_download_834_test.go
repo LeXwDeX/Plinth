@@ -129,8 +129,10 @@ func TestBangLocalModelNoneNeedsNoReferenceImage(t *testing.T) {
 	offering := r.catalogOffering("hyper3d/bang/local-model")
 	assets := map[string][]generation.InputAsset{"source_asset": bangLocalAssets()["source_asset"]}
 	run := r.runBang(offering, `{"source_asset":"model-owned","material":"None"}`, assets, nil)
-	if run.observation.Phase != generation.UpstreamCompleted || len(run.data) == 0 {
-		t.Fatalf("a None run without a reference image: phase %s, failure %+v", run.observation.Phase, run.observation.Failure)
+	if run.observation.Phase != generation.UpstreamCompleted || len(run.data) == 0 ||
+		len(run.files) != 1 || !strings.HasSuffix(run.files[0], "/base.glb") {
+		t.Fatalf("a None run without a reference image: phase %s, claims %v, failure %+v",
+			run.observation.Phase, run.files, run.observation.Failure)
 	}
 }
 
