@@ -40,7 +40,7 @@ v1.9.5、v1.9.6 两轮发布回归里调通的临时脚本，入库时合并整�
 | `texture-live-session-param.py` | prod-paid | 付费：Tripo 文生、Tripo 图生、Meshy 7.1 图生各一次与两张 2D 源图 | #704 真实：开关存成会话参数时三种 Offering 的冻结输入、报价与 GLB |
 | `board-agent.py` | dev-test-live-chat | 只耗对话 token（5 轮），生成卡全部拒绝 | #688 图只在画板上时 Agent 是否注意到画板 |
 | `style-transfer-live.py` | dev-test-live-chat（`--real-2d` 时要求 `--live-upstream` 形态） | 每个场景两到三轮对话加一次 2D 生成（mixed 形态下 2D 是 fake，live 形态下是真实 2D）；只批准 2D 批准卡，3D 等其余一律拒绝 | #699/#723 画风迁移：风格图无全身先出比例卡、答完只提交一次 2D 生成；有全身不出卡、直接提交 |
-| `three-d-compliance-live.py` | dev-test-live-chat（只认 mixed 形态，live 形态退出码 2） | 每次采样一个新会话、一到两轮对话（出选择卡时点一次选项）；3D 走 fake | #751 R-751-1 遵守率采样：自动批准方式下「把这张图转成 3D」，同回合 3D 生成任务不超过一个、不换 Offering；选择卡至多一张、点选项后继续 |
+| `three-d-compliance-live.py` | dev-test-live-chat（只认 mixed 形态，live 形态退出码 2） | 每次采样一个新会话、一到四轮对话（出选择卡时点选项，接续回合又出卡继续点，最多 3 张）；3D 走 fake | #751 R-751-1 遵守率采样：自动批准方式下「把这张图转成 3D」，同回合 3D 生成任务不超过一个、不换 Offering；选择卡至多一张、点选项后继续 |
 | `post-release-readonly.py` | prod-readonly | 免费，不调上游 | 发布后只读冒烟：版本、健康、Schema、CSP、登录、跨站拒绝、会话与批准接口 |
 | `run-fake-rows.py` | dev-test-fake 入口 | 免费（只跑 fake 行） | #718 依次运行回归表主表里 `dev-test-fake` 层、状态 `OK`/`MANUAL`、命令是单条 `python3`/`bash`/`node` 命令的行（命令前可带 `NAME=value` 环境变量），逐行 `PASS`/`FAIL` 加耗时与汇总，有失败时退出码 1；输出带本地 `HEAD` 与 UTC 日期；同一命令只跑一次；不写回回归表 |
 

@@ -489,8 +489,12 @@ def known_untracked(changes, entries):
         if problems:
             result["invalid"].append({"sha": shown, "problems": problems})
         elif entry["sha"] in by_sha:
-            result["used"].append({"sha": entry["sha"], "subject": by_sha[entry["sha"]]["message"].splitlines()[0],
-                                   "reason": entry["reason"], "agreed": entry["agreed"]})
+            # A listed commit belongs to no change point, so no regression row covers its files: name the
+            # runtime files it changed so the pass stays checkable.
+            commit = by_sha[entry["sha"]]
+            result["used"].append({"sha": entry["sha"], "subject": commit["message"].splitlines()[0],
+                                   "reason": entry["reason"], "agreed": entry["agreed"],
+                                   "runtime": runtime_files(commit.get("files") or [])})
         else:
             result["unused"].append({"sha": entry["sha"]})
     return result
@@ -1081,7 +1085,9 @@ def render(result):
     known = result.get("known_untracked")
     if known is not None:
         lines.append(f"{KNOWN_SECTION}：已放行 "
-                     + (", ".join(f"{e['sha'][:8]}（{e['agreed']}）{e['subject']}" for e in known["used"]) or "无")
+                     + (", ".join(f"{e['sha'][:8]}（{e['agreed']}）{e['subject']}"
+                                  + (f"（未经回归行核对的运行产物：{', '.join(e['runtime'][:5])}）" if e.get("runtime") else "")
+                                  for e in known["used"]) or "无")
                      + "；无效 " + (", ".join(f"{e['sha']}：{'；'.join(e['problems'])}" for e in known["invalid"]) or "无")
                      + "；未用 " + (", ".join(e["sha"][:8] for e in known["unused"]) or "无"))
     keys = result.get("provider_keys")

@@ -243,11 +243,19 @@ class KnownUntrackedTests(unittest.TestCase):
         self.assertEqual(result["untracked_commits"], [])
         self.assertEqual(result["known_untracked"]["used"],
                          [{"sha": self.SHA, "subject": "ci: 历史提交", "reason": "历史上没有 Issue 行",
-                           "agreed": "2026-12-03"}])
+                           "agreed": "2026-12-03", "runtime": []}])
         self.assertEqual(result["known_untracked"]["invalid"], [])
         text = gate.render(gate.decide(self.changes(), matrix(passing_rows()),
                                        rules(known=f"| {self.SHA} | 原因 | 2026-12-03 |")))
-        self.assertIn("已知无 Issue 引用的提交：已放行 88888888（2026-12-03）ci: 历史提交", text)
+        self.assertIn("已知无 Issue 引用的提交：已放行 88888888（2026-12-03）ci: 历史提交；", text)
+
+    def test_runtime_files_of_a_listed_commit_are_named(self):
+        # A listed commit belongs to no change point, so its runtime files are named in the output instead.
+        changes = self.changes()
+        changes["commits"][0]["files"] = [".github/workflows/ci.yml", "src/__tests__/ci-gate-parity.test.ts"]
+        result = gate.decide(changes, matrix(passing_rows()), rules(known=f"| {self.SHA} | 原因 | 2026-12-03 |"))
+        self.assertEqual(result["known_untracked"]["used"][0]["runtime"], ["src/__tests__/ci-gate-parity.test.ts"])
+        self.assertIn("未经回归行核对的运行产物：src/__tests__/ci-gate-parity.test.ts", gate.render(result))
 
     def test_a_commit_that_is_not_listed_still_fails(self):
         changes = self.changes()

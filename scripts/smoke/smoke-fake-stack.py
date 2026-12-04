@@ -5202,11 +5202,12 @@ def _self_check_limit_texts(catalog_path):
 
 
 def _self_check_limit_refusals_now(work, session, declared):
-    """The session's recent receipts that carry one of the declared limit
-    sentences in full, read once."""
+    """The session's receipts that carry one of the declared limit sentences
+    in full, read once over every turn (SQLite LIMIT -1): a recent window would
+    drop an old refusal as new turns arrive and break the before/after count."""
     found = []
     for needle in declared:
-        _, texts = _self_check_results_recent(work, session, needle)
+        _, texts = _self_check_results_recent(work, session, needle, limit=-1)
         found.extend(text for text in texts if needle in text)
     return found
 

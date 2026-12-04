@@ -3,7 +3,7 @@
 
 层：dev-test-live-chat（`release-env.py release dev-test --live-chat` 的 mixed 形态：对话模型真实，2D 与 3D 生成全走 fake）。
 花费：每次采样一个新会话、至少一轮真实对话（只耗对话 token；dev-test 上的 2D 与对话 token 不限量，见 AGENTS.md）；出选择卡时
-再点一次选项，多一轮对话。3D 只走 fake：chat-live 闸门之外，脚本自己再要求目标是 mixed 形态，目标是 live 形态
+点一次选项，多一轮对话；接续回合若又出卡继续点，最多点 MAX_ANSWER_ROUNDS（3）张，即每次采样最多四轮对话。3D 只走 fake：chat-live 闸门之外，脚本自己再要求目标是 mixed 形态，目标是 live 形态
 （3D 会真实付费）时退出码 2。每次运行须同时给出 --live 与 ART_AI_LIVE_ACK=1，否则退出码 2；目标是 fake 对话模型时也拒绝。
 
 每次采样（--repeat N，默认 10）：
