@@ -12174,6 +12174,7 @@
               },
               "appearance": {
                 "subject_threshold": 32,
+                "silhouette_threshold": 16,
                 "palette": {
                   "max_distance": 0,
                   "colours": 6,
@@ -12250,6 +12251,7 @@
           },
           "appearance": {
             "subject_threshold": 32,
+            "silhouette_threshold": 16,
             "palette": {
               "max_distance": 0.1,
               "colours": 6,

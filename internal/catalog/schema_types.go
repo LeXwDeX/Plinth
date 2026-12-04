@@ -4264,11 +4264,19 @@ type ChatThreeViewFrontSchema struct {
 // cannot see.
 type ChatThreeViewAppearanceSchema struct {
 	// SubjectThreshold is the colour distance from the background that makes a
-	// pixel part of the subject (the measure of model_review.reference).
-	SubjectThreshold float64                    `json:"subject_threshold"`
-	Palette          ChatThreeViewPaletteSchema `json:"palette"`
-	Parts            ChatThreeViewPartsSchema   `json:"parts"`
-	Mirror           ChatThreeViewMirrorSchema  `json:"mirror"`
+	// pixel part of the subject (the measure of model_review.reference); the
+	// palette reads the pixels that pass it.
+	SubjectThreshold float64 `json:"subject_threshold"`
+	// SilhouetteThreshold is the colour distance from the background within
+	// which a pixel still counts as background when the views' silhouettes are
+	// found: the background is filled in from the picture edge through such
+	// pixels and whatever it cannot reach is the subject, holes included, so a
+	// pale subject on a light backdrop keeps a whole outline (#826). Zero uses
+	// SubjectThreshold.
+	SilhouetteThreshold float64                    `json:"silhouette_threshold,omitempty"`
+	Palette             ChatThreeViewPaletteSchema `json:"palette"`
+	Parts               ChatThreeViewPartsSchema   `json:"parts"`
+	Mirror              ChatThreeViewMirrorSchema  `json:"mirror"`
 }
 
 // ChatThreeViewPaletteSchema bounds the dominant-colour difference. MaxDistance
