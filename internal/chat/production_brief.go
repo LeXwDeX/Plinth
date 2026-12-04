@@ -644,7 +644,7 @@ func (service *Service) AskChoice(
 	if err != nil {
 		return ToolResult{Error: "choice card unavailable", NoSubmission: true}, nil
 	}
-	return ToolResult{AgentContent: string(content), NoSubmission: true}, nil
+	return ToolResult{AgentContent: string(content), NoSubmission: true, ChoiceOpened: true}, nil
 }
 
 // choiceOptionsInvalid refuses an Agent-supplied option list with the reason

@@ -155,6 +155,11 @@ type ToolResult struct {
 	// then drops the call's units from the turn checkpoint, so an entry an
 	// earlier suspension persisted no longer counts for later calls (#665).
 	GenerationUnitsTakenBack bool `json:"-"`
+	// ChoiceOpened says this call opened a choice card the person has yet to
+	// answer (#827). The orchestrator ends the reply at the card when the
+	// reply already has text and this was the round's only call: the card is
+	// the reply's last word, and a follow-up round would only write it again.
+	ChoiceOpened bool `json:"-"`
 	// Suspend 表示该工具已登记等待用户输入（AGT-12）：调用方应中断
 	// 本批剩余工具并向编排器返回挂起信号，而不是在 worker 内阻塞。
 	Suspend   bool
@@ -1822,6 +1827,10 @@ func (orchestrator *Orchestrator) Process(
 		ctx = context.WithValue(ctx, turnRegistryContextKey{}, registry)
 		processCtx = context.WithValue(processCtx, turnRegistryContextKey{}, registry)
 	}
+	// #827: the calls of this run that opened a choice card; the reply ends at
+	// the card instead of writing itself again in a follow-up round.
+	var openedCards *choiceOpenedCalls
+	processCtx, openedCards = withChoiceOpenedCalls(processCtx)
 
 	// 恢复路径的持久化任务绑定必须在 assistant.ToolCalls 被重赋值
 	// 之前捕获：B11 恢复重放对已绑定调用直进观察等待，不重建输入。
@@ -2257,6 +2266,15 @@ func (orchestrator *Orchestrator) Process(
 			)
 		}
 		if len(toolContent) == 0 {
+			break
+		}
+		if toolErr == nil && openedCards.endsAtCard(completion.ToolCalls, assistant.Content) {
+			// #827: the card is the reply's last word. The follow-up round
+			// would only write the reply again and list the card's options.
+			orchestrator.logger.Info("对话回合开出选择卡，回复在卡片处结束，不再续跑",
+				"session_id", command.SessionID,
+				"assistant_message_id", command.AssistantMessageID,
+			)
 			break
 		}
 		followUp := orchestrator.followUpRequest(
@@ -3649,6 +3667,9 @@ func (orchestrator *Orchestrator) executeTools(
 		combined = errors.Join(combined, err)
 		if err != nil {
 			turn.Checkpoint.HadToolError = true
+		}
+		if result.ChoiceOpened {
+			noteChoiceOpened(ctx, call.ID)
 		}
 		imageURLs = append(imageURLs, result.ImageURLs...)
 		// 观察失败时 result.TaskID 可能为空：不要清空回调里已持久化
