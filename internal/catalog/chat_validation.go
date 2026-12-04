@@ -1566,6 +1566,24 @@ func validateChatToolProcessing(tool ChatToolSchema, capabilityDomains map[schem
 			return nil, errors.New("声明 choice 的处理工具必须声明 messages.service（#321 G）")
 		}
 	}
+	if len(processing.SourceProviderFirst) > 0 {
+		choice := processing.Choice
+		if choice == nil || !strings.Contains(choice.SourceProviderContent, "{step}") ||
+			strings.TrimSpace(choice.SourceProviderQuestion) == "" || strings.ContainsAny(choice.SourceProviderQuestion, "{}") {
+			return nil, errors.New("声明 source_provider_first 的处理工具必须声明 choice，且 choice.source_provider_content（含 {step}）与 choice.source_provider_question（无占位符）不能为空（#839）")
+		}
+		allowed := map[schemacontract.Capability]bool{tool.Capability: true}
+		for _, capability := range steps {
+			allowed[capability] = true
+		}
+		seen := map[schemacontract.Capability]bool{}
+		for _, capability := range processing.SourceProviderFirst {
+			if !allowed[capability] || seen[capability] {
+				return nil, fmt.Errorf("source_provider_first 的 %q 必须是该工具的步骤且不重复（#839）", capability)
+			}
+			seen[capability] = true
+		}
+	}
 	if service := processing.Messages.Service; service != nil {
 		if err := validateServiceMessages(*service); err != nil {
 			return nil, err

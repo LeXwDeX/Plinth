@@ -465,6 +465,8 @@ func (executor *Executor) nextSteps(task generation.Task, localize func(string) 
 			if len(compatible) == 0 {
 				continue
 			}
+			// The same rule the tool applies by default (#839).
+			compatible, _ = sourceProviderCandidates(tool.Processing, candidate.capability, task, compatible)
 			step := sessionModelNextStep{Tool: tool.Name, Step: candidate.step}
 			for _, service := range compatible {
 				step.Services = append(step.Services, sessionModelService{OfferingID: string(service.offering.ID),
@@ -802,6 +804,25 @@ func (executor *Executor) executeProcessing(
 				// The services the person named are the only candidates.
 				candidates = accepted
 			}
+		}
+		if requested == "" && len(mentions.named) == 0 {
+			// #839: the provider that made the model runs the step; with no
+			// service of it, ask on one explanation card instead of running
+			// another provider's. A named service or an offering_id skips this.
+			same, none := sourceProviderCandidates(processing, capability, source, candidates)
+			if none {
+				offerings := make([]generation.Offering, 0, len(candidates))
+				for _, candidate := range candidates {
+					offerings = append(offerings, candidate.offering)
+				}
+				return executor.askSourceProviderChoice(ctx, command, capability, -1, offerings, func(offering generation.Offering) json.RawMessage {
+					return withArguments(command.Call.Arguments, func(values map[string]any) {
+						delete(values, choice.DefaultArgument)
+						values[choice.OfferingArgument] = string(offering.ID)
+					})
+				})
+			}
+			candidates = same
 		}
 		if requested == "" && len(candidates) > 1 && slices.ContainsFunc(candidates, func(c selectedOffering) bool { return bills(c.offering) }) {
 			// Ask about the model before asking about the service.

@@ -6292,6 +6292,13 @@ type ChatToolProcessingSchema struct {
 	// service to use when two or more available Offerings accept the source
 	// and the call names none (#321). Without it the first compatible one runs.
 	Choice *ChatToolOfferingChoiceSchema `json:"choice,omitempty"`
+	// SourceProviderFirst lists the capabilities (steps) for which the model's
+	// own provider runs the step (#839): when a service of the source's
+	// provider accepts the source only those are candidates; when none does,
+	// nothing is submitted and one explanation card (Choice.SourceProviderQuestion)
+	// offers the other services. A service the person named or an explicit
+	// offering_id runs as given. Needs Choice.
+	SourceProviderFirst []schemacontract.Capability `json:"source_provider_first,omitempty"`
 }
 
 // ChatToolOfferingChoiceSchema declares how a processing tool names its
@@ -6312,6 +6319,12 @@ type ChatToolOfferingChoiceSchema struct {
 	// enabled for the step but whose runtime configuration is not available
 	// (#128). {step} is substituted; {offering} is not allowed.
 	UnavailableOffering string `json:"unavailable_offering"`
+	// SourceProviderContent is the tool result text when the explanation card
+	// of SourceProviderFirst was created ({step} is substituted); the Agent
+	// reads it, it is not translated. SourceProviderQuestion is what the card
+	// shows the person (no placeholders, translated in the turn locale).
+	SourceProviderContent  string `json:"source_provider_content,omitempty"`
+	SourceProviderQuestion string `json:"source_provider_question,omitempty"`
 }
 
 type ChatToolProcessingPlanSchema struct {

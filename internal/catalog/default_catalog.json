@@ -1,7 +1,7 @@
 {
   "version": 1,
   "application": {
-    "revision": "2026-12-04.840.1",
+    "revision": "2026-12-04.841.1",
     "terminology": {
       "user_facing": [
         {
@@ -9867,6 +9867,7 @@
               "obj",
               "stl"
             ],
+            "source_provider_first": ["rigging", "animation"],
             "messages": {
               "source_required": "Provide source_task_id, a finished 3D task of this session (see list_session_models).",
               "source_not_found": "No finished 3D model with that ID exists in this session. Call list_session_models and use one of its task IDs.",
@@ -9890,7 +9891,9 @@
               "default_argument": "use_default_offering",
               "content": "Several available services can run {step} on this model and the person has not chosen one. A choice card listing them (offering_choices) is now shown in the chat; nothing was submitted. End your reply with one short sentence asking the person to choose on the card; name services by their provider and model, never by offering_id. Do not call this tool again for this step until they answer; do not choose for them.",
               "unknown_offering": "Nothing was submitted: the service in offering_id is not an available service for {step}. Do not choose another service yourself; ask the person which one to use (list_session_models next_steps lists the services that take each model).",
-              "unavailable_offering": "Nothing was submitted: the service in offering_id exists, but it is currently unavailable in this deployment for {step} (its service configuration is not active). Tell the person that service is unavailable right now. Do not recommend it, do not choose another service yourself, and do not run the step on a different service unless the person asks for one; ask which one to use (list_session_models next_steps lists the services that take each model)."
+              "unavailable_offering": "Nothing was submitted: the service in offering_id exists, but it is currently unavailable in this deployment for {step} (its service configuration is not active). Tell the person that service is unavailable right now. Do not recommend it, do not choose another service yourself, and do not run the step on a different service unless the person asks for one; ask which one to use (list_session_models next_steps lists the services that take each model).",
+              "source_provider_content": "Nothing was submitted: no available {step} service belongs to the provider that made this model, so none can take it as its own. An explanation card listing the other services (offering_choices) is now shown in the chat; choosing one on it runs the step in one click. End your reply with one short sentence telling the person why and asking them to choose on the card; name services by their provider and model, never by offering_id. Do not call this tool again for this step until they answer; do not choose for them.",
+              "source_provider_question": "这个模型的来源供应商目前没有可用的同家服务来完成这一步（没有对应能力，或模型已超过保留期、不被接受）。改用其他供应商会上传已保存的模型文件，对方对人形、朝向、贴图的要求不一定满足，付费后仍可能失败。要改用下面的服务吗？"
             },
             "source_asset_argument": "source_asset_id"
           },
@@ -10084,6 +10087,7 @@
               "format-conversion": "format-conversion"
             },
             "source_variant_preference": ["glb","gltf","fbx","obj","stl"],
+            "source_provider_first": ["rigging", "animation"],
             "plan": {
               "steps_argument": "steps",
               "created_content": "加工计划已建立。每一步的供给项、参数和预计积分如下；计划按会话批准方式逐步执行。需要人工批准时会在「加工」面板等待逐步确认，不会在批准前提交该步骤。请如实报告当前状态；只有所有步骤都成功，才能说整条链已完成。用 get_processing_plan 观察，不要另外提交相同的 process_model 步骤。",
@@ -10123,7 +10127,9 @@
               "default_argument": "use_default_offering",
               "content": "Several available services can run step {step} of this plan and the person has not chosen one. A choice card listing them (offering_choices) is now shown in the chat; no plan was created. End your reply with one short sentence asking the person to choose on the card; name services by their provider and model, never by offering_id. Do not call this tool again until they answer; do not choose for them.",
               "unknown_offering": "Nothing was submitted: the service in a step's offering_id is not an available service for plan step {step}. Do not choose another service yourself; ask the person which one to use (list_session_models next_steps lists the services that take each model).",
-              "unavailable_offering": "Nothing was submitted: the service in a step's offering_id exists, but it is currently unavailable in this deployment for plan step {step} (its service configuration is not active). Tell the person that service is unavailable right now. Do not recommend it, do not choose another service yourself, and do not run the step on a different service unless the person asks for one; ask which one to use (list_session_models next_steps lists the services that take each model)."
+              "unavailable_offering": "Nothing was submitted: the service in a step's offering_id exists, but it is currently unavailable in this deployment for plan step {step} (its service configuration is not active). Tell the person that service is unavailable right now. Do not recommend it, do not choose another service yourself, and do not run the step on a different service unless the person asks for one; ask which one to use (list_session_models next_steps lists the services that take each model).",
+              "source_provider_content": "Nothing was submitted and no plan was created: no available service for plan step {step} belongs to the provider that made the model, so none can take it as its own. An explanation card listing the other services (offering_choices) is now shown in the chat; choosing one on it runs the plan in one click. End your reply with one short sentence telling the person why and asking them to choose on the card; name services by their provider and model, never by offering_id. Do not call this tool again for this step until they answer; do not choose for them.",
+              "source_provider_question": "这个模型的来源供应商目前没有可用的同家服务来完成这一步（没有对应能力，或模型已超过保留期、不被接受）。改用其他供应商会上传已保存的模型文件，对方对人形、朝向、贴图的要求不一定满足，付费后仍可能失败。要改用下面的服务吗？"
             }
           },
           "result_attachment_kind": "model",
@@ -17814,6 +17820,8 @@
         "chat.agent_scope.mock_refusal",
         "chat.tools[name=process_model].description",
         "chat.tools[name=plan_model_processing].description",
+        "chat.tools[name=process_model].processing.choice.source_provider_question",
+        "chat.tools[name=plan_model_processing].processing.choice.source_provider_question",
         "chat.tools[name=create_gaussian_splat].description",
         "chat.tools[name=create_gaussian_splat].model_required_message",
         "chat.three_view.label",
@@ -22648,6 +22656,8 @@
             "chat.agent_scope.mock_refusal": "The current mode does not allow this request (it needs {tool}); this step is currently unavailable and cannot be done.",
             "chat.tools[name=process_model].description": "Process one owned model with a paid step: a step that changes the model, its topology, its surface, its size or its file format, and costs the credits the tool result quotes. The zero-credit report steps are not here: printability analysis and rig-check are analyze_model steps (call analyze_model with step analyze-printability or step rig-check), so never call this tool for a report. This tool submits one Task for one step and counts as 1 3D step however many files it yields; a pure file-format change belongs to convert_model_format. The mesh segmentation operation splits a model into parts; mesh part completion is available only when a compatible Offering is enabled. Completion accepts only a successfully completed native Tripo Segment task from this same session; Smart Segmentation and Bang segmentation results are not valid sources. UV unwrap may remove textures; resize requires one exact dimension; multi-color print returns a 3MF print archive, not a 3D model preview. Check list_offerings for source constraints and exact parameters. If the model will be rigged next, choose the remesh topology and target face count from chain_limits[].compatible there; the default settings can exceed the rigging source limit. All steps follow session approval policy. The approval mode (Auto, Approve or Strict, set by the person in the top bar) decides whether a step needs their approval. Auto approves every paid step. In the Strict mode every step waits for the person on an approval card. In the Approve mode the capabilities the policy lists wait for the person on an approval card; every other step, one with extra credits included (for example Tripo rigging or decimation with additional export formats), is approved automatically. In the Approve mode a step the approved plan covers runs within its remaining budget without a card, and a step outside the plan or beyond what remains waits for the person; with no approved plan the per-step rules of the Approve mode above apply. Read the quote in the tool result rather than assuming. It is unrelated to the Agent scope (2D, 3D or auto), which only limits your tools. Never tell the person to switch the Agent scope or the approval mode to obtain a confirmation. Before rigging a character that is not a plain biped humanoid, call analyze_model with step rig-check on it first and pass the report's recommended type as rig_type. Bang segmentation of a local model needs one reference image from this chat: pass its handle in reference_handles. When several available services can run the step on this model and the person named none, the tool shows an in-chat choice card instead of choosing; call again with offering_id only after the person chose (or use_default_offering=true when they said the default is fine). When the person named a service that cannot take this model, or this call would run a service they did not choose, nothing runs: the result has service_confirmation_required, the reason and the workable options; ask the person, and do not call again without a service or with another one.",
             "chat.tools[name=plan_model_processing].description": "Propose an ordered persistent processing plan for a finished 3D model in this session. Prefer this over multiple process_model calls for chains such as mesh segmentation then part completion, or remesh then rigging then animation. A single step is one process_model call, not a plan, and a report the person only wants is one analyze_model call; do not open a plan for one step. The plan service, not Chat, executes steps in order through normal public Tasks, preserving finished steps on failure. Source accepts a platform task ID, @model handle or @selected (only when the system prompt lists one), optionally a saved model asset ID. Each steps item has capability (remesh, mesh-segmentation, mesh-completion, rigging, animation, retexture, format-conversion, and the other declared processing operations), optional offering_id and parameters (Offering parameter names from list_offerings; defaults apply). Mesh completion is available only when a compatible Offering is enabled, and accepts only a successfully completed native Tripo Segment task from this same session; Smart Segmentation and Bang segmentation results are not valid sources. Never provide source or consent parameters inside a step. When a later step declares max_source_triangles in list_offerings, choose the earlier remesh step's topology and target face count from its chain_limits[].compatible so the chain fits; a plan over the limit is refused before any step is paid. Animation must follow rigging or start from a rigged source, and needs action_id (Meshy) or animation_action (Tripo). A rigging step takes rig_type, spec, skeleton_template and include_fingers when its service declares them (see list_offerings); for a character that is not a plain biped humanoid, run analyze_model with step rig-check first and give the report's recommended type as rig_type. Each paid step has its own exact grant under session approval policy. If human approval is needed, the plan waits in the processing panel, where the person confirms each step and its cost; do not claim an in-chat approval card was created. The approval mode (Auto, Approve or Strict, set by the person in the top bar) decides whether a step needs their approval. Auto approves every paid step. In the Strict mode every step waits for the person. In the Approve mode the capabilities the policy lists (the modeling steps; remesh, rigging, animation and other processing steps are approved automatically whatever they cost) wait for the person. In the Approve mode a step the approved plan covers runs within its remaining budget without a card, and a step outside the plan or beyond what remains waits for the person; with no approved plan the per-step rules of the Approve mode above apply. Read the quote in the tool result rather than assuming. It is unrelated to the Agent scope (2D, 3D or auto), which only limits your tools. Never tell the person to switch the Agent scope or the approval mode to obtain a confirmation. The result reports plan_id, steps, cost and state, not completed models. Use get_processing_plan to observe; never submit the same chain through process_model as well. Additional declared operations include uv-unwrap, resize, analyze-printability and multi-color-print when an Offering is available. A report or print archive cannot serve as the next model source; use such operations only as a final step. A step may be followed by the server-evaluated checkpoint the session's approved production plan declares for that capability; when it fails the plan stops before the next step, and you revise the plan with revise_processing_plan (insert a declared contingency, replace or skip an unstarted step, retry a failed step, or waive the checkpoint within the declared limit) instead of creating a second plan. An approved contingency's estimate is already part of the approved budget, so inserting it needs no new approval. No implicit remesh or auto-size. When several available services can run the step on this model and the person named none, the tool shows an in-chat choice card instead of choosing; call again with offering_id only after the person chose (or use_default_offering=true when they said the default is fine). When the person named a service that cannot take this model, or this call would run a service they did not choose, nothing runs: the result has service_confirmation_required, the reason and the workable options; ask the person, and do not call again without a service or with another one.",
+            "chat.tools[name=process_model].processing.choice.source_provider_question": "This model's source provider has no available same-provider service for this step (it lacks the capability, or the model is past its retention or not accepted). Using another provider uploads the saved model file; its requirements for humanoid shape, facing direction and textures may not be met, and the step can still fail after you pay. Use one of the services below instead?",
+            "chat.tools[name=plan_model_processing].processing.choice.source_provider_question": "This model's source provider has no available same-provider service for this step (it lacks the capability, or the model is past its retention or not accepted). Using another provider uploads the saved model file; its requirements for humanoid shape, facing direction and textures may not be met, and the step can still fail after you pay. Use one of the services below instead?",
             "chat.tools[name=create_gaussian_splat].description": "Generate Gaussian Splat (image to Gaussian Splat) from exactly one explicitly selected owned image. This distinct representation supports preview and raw .splat download, not mesh processing or mesh export. Never substitute a mesh model or silently choose one of several images.",
             "chat.tools[name=refine_image].model_required_message": "Select a generation model in the workspace first.",
             "chat.tools[name=create_gaussian_splat].model_required_message": "Select a Gaussian Splat generation model first.",
@@ -41386,6 +41396,7 @@
           "name": "source_task",
           "label": "源任务",
           "type": "task",
+          "upstream_job_max_age_seconds": 604800,
           "required": true,
           "wire_name": "input",
           "task_capabilities": [
@@ -44023,6 +44034,7 @@
           "name": "source_task",
           "label": "来源模型",
           "type": "task",
+          "upstream_job_max_age_seconds": 604800,
           "required": true,
           "wire_name": "input",
           "semantic": "source-task",
@@ -44091,6 +44103,7 @@
           "name": "source_task",
           "label": "来源模型",
           "type": "task",
+          "upstream_job_max_age_seconds": 604800,
           "required": true,
           "wire_name": "input",
           "semantic": "source-task",
@@ -44471,6 +44484,7 @@
           "name": "source_task",
           "label": "来源模型",
           "type": "task",
+          "upstream_job_max_age_seconds": 604800,
           "required": true,
           "wire_name": "input",
           "semantic": "source-task",
@@ -44800,6 +44814,7 @@
           "name": "source_task",
           "label": "来源模型",
           "type": "task",
+          "upstream_job_max_age_seconds": 604800,
           "required": true,
           "wire_name": "input",
           "semantic": "source-task",
@@ -45167,6 +45182,7 @@
           "name": "source_task",
           "label": "来源模型",
           "type": "task",
+          "upstream_job_max_age_seconds": 604800,
           "required": true,
           "wire_name": "input",
           "semantic": "source-task",
@@ -45698,6 +45714,7 @@
           "name": "source_task",
           "label": "来源 Rodin 模型",
           "type": "task",
+          "upstream_job_max_age_seconds": 604800,
           "required": true,
           "wire_name": "asset_id",
           "semantic": "source-task",
@@ -46058,6 +46075,7 @@
           "name": "source_task",
           "label": "来源 Rodin 模型",
           "type": "task",
+          "upstream_job_max_age_seconds": 604800,
           "required": true,
           "wire_name": "asset_id",
           "semantic": "source-task",
@@ -49716,6 +49734,7 @@
           "name": "source_task",
           "label": "来源模型",
           "type": "task",
+          "upstream_job_max_age_seconds": 604800,
           "required": true,
           "wire_name": "input",
           "semantic": "source-task",
@@ -50095,6 +50114,7 @@
           "name": "source_task",
           "label": "来源模型",
           "type": "task",
+          "upstream_job_max_age_seconds": 604800,
           "required": true,
           "wire_name": "input",
           "semantic": "source-task",
@@ -50446,6 +50466,7 @@
           "name": "source_task",
           "label": "来源模型",
           "type": "task",
+          "upstream_job_max_age_seconds": 604800,
           "required": true,
           "wire_name": "input",
           "semantic": "source-task",
@@ -50770,6 +50791,7 @@
           "name": "source_task",
           "label": "来源模型",
           "type": "task",
+          "upstream_job_max_age_seconds": 604800,
           "required": true,
           "wire_name": "input",
           "semantic": "source-task",
@@ -51075,6 +51097,7 @@
           "name": "source_task",
           "label": "来源模型",
           "type": "task",
+          "upstream_job_max_age_seconds": 604800,
           "required": true,
           "wire_name": "input",
           "semantic": "source-task",
@@ -51668,7 +51691,7 @@
       "materialize_attempts": 8,
       "credits_metered": true,
       "parameters": [
-        {"name":"source_task","label":"来源四视角任务","type":"task","required":true,"wire_name":"input","semantic":"source-task","task_source_kind":"upstream_job","same_provider":true,"same_session":true,"task_source_binding":"provider","task_capabilities":["image-to-multiview"],"task_offerings":["tripo/image-to-multiview"]},
+        {"name":"source_task","label":"来源四视角任务","type":"task","upstream_job_max_age_seconds":604800,"required":true,"wire_name":"input","semantic":"source-task","task_source_kind":"upstream_job","same_provider":true,"same_session":true,"task_source_binding":"provider","task_capabilities":["image-to-multiview"],"task_offerings":["tripo/image-to-multiview"]},
         {"name":"front_prompt","label":"正面编辑说明","type":"text","default":"","max_length":1024},
         {"name":"left_prompt","label":"左侧编辑说明","type":"text","default":"","max_length":1024},
         {"name":"back_prompt","label":"背面编辑说明","type":"text","default":"","max_length":1024},

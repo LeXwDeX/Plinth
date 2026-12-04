@@ -1,0 +1,100 @@
+package chat_test
+
+import (
+	"context"
+	"testing"
+
+	"github.com/LeXwDeX/Plinth/internal/assetlist"
+	"github.com/LeXwDeX/Plinth/internal/budget"
+	"github.com/LeXwDeX/Plinth/internal/chat"
+	"github.com/LeXwDeX/Plinth/internal/generation"
+	"github.com/LeXwDeX/Plinth/internal/schema"
+)
+
+// #839: a rigging step is quoted at the provider that made the model, the
+// same rule the processing tools run it by.
+func sourceProviderOfferings() []generation.Offering {
+	native := func(unit, label, amount string) *schema.NativePricing {
+		return &schema.NativePricing{Version: 1, Unit: unit, UnitLabel: label, BaseAmount: amount}
+	}
+	return []generation.Offering{
+		{ID: "meshy-3d", Revision: "v1", Capability: "text-to-3d", Enabled: true, Default: true, ProviderID: "meshy", Domain: generation.DomainModel3D,
+			CreditsMetered: true, NativePricing: native("meshy.credit", "Meshy credits", "15")},
+		{ID: "tripo-3d", Revision: "v1", Capability: "text-to-3d", Enabled: true, ProviderID: "tripo", Domain: generation.DomainModel3D,
+			CreditsMetered: true, NativePricing: native("tripo.credit", "Tripo credits", "30")},
+		{ID: "meshy-rig", Revision: "v1", Capability: "rigging", Enabled: true, Default: true, ProviderID: "meshy", Domain: generation.DomainProcessing,
+			CreditsMetered: true, NativePricing: native("meshy.credit", "Meshy credits", "5")},
+		{ID: "tripo-rig", Revision: "v1", Capability: "rigging", Enabled: true, ProviderID: "tripo", Domain: generation.DomainProcessing,
+			CreditsMetered: true, NativePricing: native("tripo.credit", "Tripo credits", "25")},
+	}
+}
+
+func sourceProviderService(t *testing.T, store chat.ProductionPlanStore, declared ...generation.Capability) *chat.Service {
+	t.Helper()
+	repository := newMemoryChatRepository()
+	repository.sessions["session-a"] = chat.Session{ID: "session-a", OwnerID: "owner-a"}
+	service := newChatService(t, repository)
+	service.SetProductionPlans(chat.ProductionPlanPolicy{
+		Budget: shippedBudgetSchema(t), Offerings: sourceProviderOfferings, Store: store, SourceProviderFirst: declared,
+	})
+	return service
+}
+
+const sourceProviderBudgets = `"budgets":[{"unit":"meshy.credit","amount":100},{"unit":"tripo.credit","amount":100}]`
+
+func TestProductionPlanQuotesRiggingAtTheProviderOfTheModel(t *testing.T) {
+	for name, testCase := range map[string]struct {
+		steps    string
+		declared []generation.Capability
+		want     budget.Amount
+	}{
+		"a Tripo model is rigged and quoted by Tripo": {
+			`{"capability":"text-to-3d","purpose":"主体","model":"tripo-3d"},{"capability":"rigging","purpose":"绑骨"}`,
+			[]generation.Capability{"rigging"}, budget.Amount{Unit: "tripo.credit", UnitLabel: "Tripo credits", Micros: 25000000},
+		},
+		"a Meshy model keeps the Meshy quote": {
+			`{"capability":"text-to-3d","purpose":"主体","model":"meshy-3d"},{"capability":"rigging","purpose":"绑骨"}`,
+			[]generation.Capability{"rigging"}, budget.Amount{Unit: "meshy.credit", UnitLabel: "Meshy credits", Micros: 5000000},
+		},
+		"a rigging step alone has no model to follow": {
+			`{"capability":"rigging","purpose":"绑骨"}`,
+			[]generation.Capability{"rigging"}, budget.Amount{Unit: "meshy.credit", UnitLabel: "Meshy credits", Micros: 5000000},
+		},
+		"a Catalog that declares nothing keeps the default": {
+			`{"capability":"text-to-3d","purpose":"主体","model":"tripo-3d"},{"capability":"rigging","purpose":"绑骨"}`,
+			nil, budget.Amount{Unit: "meshy.credit", UnitLabel: "Meshy credits", Micros: 5000000},
+		},
+	} {
+		t.Run(name, func(t *testing.T) {
+			store := &recordingProductionPlans{}
+			service := sourceProviderService(t, store, testCase.declared...)
+			result, err := service.ProposeProductionPlan(context.Background(),
+				planCommand(`{"title":"绑骨","steps":[`+testCase.steps+`],`+sourceProviderBudgets+`}`))
+			if err != nil || result.Error != "" || len(store.plans) != 1 {
+				t.Fatalf("proposal = %+v err=%v", result, err)
+			}
+			steps := store.plans[0].Steps
+			if got := steps[len(steps)-1].Estimate; got != testCase.want {
+				t.Fatalf("rigging quote = %+v, want %+v", got, testCase.want)
+			}
+		})
+	}
+}
+
+func TestAssetListRouteStepFollowsThePreviousStepsProvider(t *testing.T) {
+	service := sourceProviderService(t, &recordingProductionPlans{}, "rigging")
+	previous := []assetlist.RouteStep{{Capability: "text-to-3d", OfferingID: "tripo-3d", Available: true}}
+	step, err := service.ResolveAssetListStepAfter(context.Background(), "owner-a", "session-a", "rigging", previous)
+	if err != nil || !step.Available || step.OfferingID != "tripo-rig" {
+		t.Fatalf("a Tripo route rigs with %+v, %v", step, err)
+	}
+	step, err = service.ResolveAssetListStepAfter(context.Background(), "owner-a", "session-a", "rigging",
+		[]assetlist.RouteStep{{Capability: "text-to-3d", OfferingID: "meshy-3d", Available: true}})
+	if err != nil || step.OfferingID != "meshy-rig" {
+		t.Fatalf("a Meshy route rigs with %+v, %v", step, err)
+	}
+	step, err = service.ResolveAssetListStep(context.Background(), "owner-a", "session-a", "rigging")
+	if err != nil || step.OfferingID != "meshy-rig" {
+		t.Fatalf("a step without a previous one = %+v, %v", step, err)
+	}
+}

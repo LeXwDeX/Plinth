@@ -59,7 +59,7 @@ export interface ChoiceCardModel {
   tool: string;
   /** #103: the generic choice kind (for example usage_profile); empty on a provider-choice card. */
   kind: string;
-  /** The Schema-declared question of a generic card; empty on older servers and provider-choice cards. */
+  /** The Schema-declared question of a generic card, or the explanation of a service card with no same-provider service (#839); empty otherwise. */
   question: string;
   /**
    * The step a provider-choice card chooses for (#321). A generic card (#103)

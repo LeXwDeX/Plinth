@@ -1947,7 +1947,7 @@ func newHTTPHarnessWithCatalogAndProviders(
 				MaximumImages: applicationSchema.Project.Limits.MaximumAssetImages,
 				MaximumModels: applicationSchema.Project.Limits.MaximumAssetModels,
 			},
-			ResolveStepFor: func(_ context.Context, _, _, capability string) (assetlist.RouteStep, error) {
+			ResolveStepFor: func(_ context.Context, _, _, capability string, _ []assetlist.RouteStep) (assetlist.RouteStep, error) {
 				if capability == "remesh" {
 					return assetlist.RouteStep{Capability: capability, Available: false,
 						Reason: "remesh provider is disabled in the harness"}, nil
