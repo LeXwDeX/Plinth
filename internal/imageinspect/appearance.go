@@ -38,11 +38,16 @@ const colourLevels = 16
 // than one cell count as one part.
 const maximumPartGrid = 256
 
-// AppearanceOptions are the measuring parameters of MeasureAppearance.
+// AppearanceOptions are the measuring parameters of MeasureAppearance and
+// MeasureOutline.
 type AppearanceOptions struct {
 	// SubjectThreshold is the colour distance from the background that makes a
 	// pixel subject, the measure of SubjectSegments.
 	SubjectThreshold float64
+	// OutlineThreshold is read by MeasureOutline only: the colour distance
+	// within which a pixel still counts as background the fill from the picture
+	// edge may pass through. Zero or negative uses SubjectThreshold.
+	OutlineThreshold float64
 	// PaletteColours bounds the dominant colours kept (heaviest first), and
 	// PaletteMinShare is the share of the subject a colour needs to be one.
 	PaletteColours  int
@@ -85,11 +90,18 @@ type Appearance struct {
 // MeasureAppearance reduces one decoded picture to its Appearance.
 func MeasureAppearance(picture *image.NRGBA, options AppearanceOptions) Appearance {
 	subject := SubjectSegments(picture, options.SubjectThreshold)
+	return measureAppearance(picture, subject, subject, options)
+}
+
+// measureAppearance reads the Appearance of a subject already segmented: its
+// ratio, parts and silhouette come from subject, its palette from the pixels of
+// colourSubject (the same subject in MeasureAppearance).
+func measureAppearance(picture *image.NRGBA, subject, colourSubject Subject, options AppearanceOptions) Appearance {
 	appearance := Appearance{HasSubject: subject.HasSubject, Ratio: subject.Ratio}
 	if !subject.HasSubject {
 		return appearance
 	}
-	appearance.Palette = dominantColours(picture, subject, options)
+	appearance.Palette = dominantColours(picture, colourSubject, options)
 	appearance.Parts = subjectParts(subject, options.PartMinShare)
 	if options.NormalizedSide > 0 {
 		appearance.Side = options.NormalizedSide
@@ -334,8 +346,9 @@ type MirrorLimits struct {
 
 // CompareMirror judges whether the candidate is the mirror image of the
 // reference view, as the left and right views (or the front and back views) of
-// one subject are. Both appearances must come from MeasureAppearance with the
-// same NormalizedSide; otherwise there is nothing to compare.
+// one subject are. Both appearances must come from the same measure
+// (MeasureAppearance, or MeasureOutline on the three-view path) with the same
+// NormalizedSide; otherwise there is nothing to compare.
 func CompareMirror(reference, candidate Appearance, limits MirrorLimits) []Check {
 	if (limits.MinOverlap <= 0 && limits.MaxOrientationMargin <= 0) || !reference.HasSubject || !candidate.HasSubject ||
 		reference.Side <= 0 || reference.Side != candidate.Side ||
