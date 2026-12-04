@@ -5186,6 +5186,47 @@ def _work_ledger_request_marker(work, session, stack, marker, seconds=120):
     return {}, ""
 
 
+def _self_check_limit_texts(catalog_path):
+    """Every Schema-declared self-check limit sentence: the default-locale text
+    and each locale bundle's override. The receipt follows the session language
+    (#632), so the check reads the declaration instead of a literal."""
+    with open(catalog_path, encoding="utf-8") as handle:
+        application = json.load(handle)["application"]
+    key = "chat.self_check.texts.limit_reached"
+    declared = [application["chat"]["self_check"]["texts"]["limit_reached"]]
+    for bundle in ((application.get("localization") or {}).get("bundles") or {}).values():
+        text = (bundle.get("fields") or {}).get(key)
+        if text:
+            declared.append(text)
+    return [text for text in declared if text]
+
+
+def _self_check_limit_refusals_now(work, session, declared):
+    """The session's receipts that carry one of the declared limit sentences
+    in full, read once over every turn (SQLite LIMIT -1): a recent window would
+    drop an old refusal as new turns arrive and break the before/after count."""
+    found = []
+    for needle in declared:
+        _, texts = _self_check_results_recent(work, session, needle, limit=-1)
+        found.extend(text for text in texts if needle in text)
+    return found
+
+
+def _self_check_limit_refusal_texts(work, session, declared, seconds=60, before=0):
+    """Receipts that carry one of the declared limit sentences in full, waiting
+    up to seconds until there are more than `before` of them (the count read
+    before the turn, so an earlier turn's refusal in the same session does not
+    satisfy a later check). A refusal for any other reason does not count;
+    returns [] when no new one appeared."""
+    deadline = time.time() + seconds
+    while True:
+        found = _self_check_limit_refusals_now(work, session, declared)
+        if len(found) > before or time.time() >= deadline:
+            break
+        time.sleep(0.5)
+    return found if len(found) > before else []
+
+
 def _self_check_results_recent(work, session, needle, limit=24):
     """Parse every recent checkpoint's tool receipts; return the JSON objects
     and the plain texts carrying the needle."""
@@ -5801,6 +5842,7 @@ def scenario_self_check(work, stack_binary, processes, catalog):
     """
     child, api = start_stack(processes, stack_binary, work, "self-check", catalog, GOOD_KEY)
     try:
+        limit_texts = _self_check_limit_texts(catalog)
         offerings = {o["id"]: o for o in api.json("GET", "/api/v1/offerings")[1]["offerings"]}
         model = next((item["model_id"] for item in offerings.values()
                       if item.get("available") and item.get("capability") == "text-to-3d"), "")
@@ -5900,17 +5942,13 @@ def scenario_self_check(work, stack_binary, processes, catalog):
         # stays available so the Agent can close the result truthfully.
         replies = assistant_reply_count(api, session)
         markers = " ".join(_work_ledger_marker("inspect_model", {"model": task_id}) for _ in range(2))
+        refusals = len(_self_check_limit_refusals_now(work, session, limit_texts))
         if not _self_check_send(api, session, "再检查一次 " + markers, model, replies_before=replies):
             record("#246 round limit turn", False, "turn did not finish")
             return
-        texts = []
-        deadline = time.time() + 60
-        while time.time() < deadline and not any("self-check limit declared" in text for text in texts):
-            _, texts = _self_check_results_recent(work, session, "self-check limit declared")
-            if not any("self-check limit declared" in text for text in texts):
-                time.sleep(0.5)
+        texts = _self_check_limit_refusal_texts(work, session, limit_texts, before=refusals)
         record("#246 the per-result round limit is refused with the Schema text",
-               any("self-check limit declared" in text for text in texts), f"{texts}")
+               bool(texts), f"{texts} declared={limit_texts}")
         prompt = _work_ledger_wait_system_all(work, session,
                                               [second_id, "未自检", "不得说成已检查"],
                                               seconds=60, stack="self-check")
@@ -5921,17 +5959,14 @@ def scenario_self_check(work, stack_binary, processes, catalog):
         replies = assistant_reply_count(api, session)
         markers = " ".join(_work_ledger_marker("render_model_views", {"model": task_id, "views": ["front"]})
                            for _ in range(3))
+        # The round-limit refusal above sits in the same session: only a new one counts here.
+        refusals = len(_self_check_limit_refusals_now(work, session, limit_texts))
         if not _self_check_send(api, session, "再渲染 " + markers, model, replies_before=replies):
             record("#246 render limit turn", False, "turn did not finish")
             return
-        texts = []
-        deadline = time.time() + 60
-        while time.time() < deadline and not any("self-check limit declared" in text for text in texts):
-            _, texts = _self_check_results_recent(work, session, "self-check limit declared")
-            if not any("self-check limit declared" in text for text in texts):
-                time.sleep(0.5)
+        texts = _self_check_limit_refusal_texts(work, session, limit_texts, before=refusals)
         record("#246 the per-round render limit is refused with the Schema text",
-               any("self-check limit declared" in text for text in texts), f"{texts}")
+               bool(texts), f"{texts} declared={limit_texts}")
         replies = assistant_reply_count(api, session)
         if not _self_check_send(api, session, "记录遗留问题 " + _work_ledger_marker("record_self_check", {
                 "model": task_id, "status": "has_issues", "summary": "one seam remains",

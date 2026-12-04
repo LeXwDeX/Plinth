@@ -92,6 +92,9 @@ DIFF_COLUMNS = ("差异", "状态", "Issue", "记录日期", "备注")
 DIFF_STATES = ("OPEN", "FIXED", "ACCEPTED")
 EXEMPTION_SECTION = "豁免清单"
 EXEMPTION_COLUMNS = ("Issue", "理由", "用户同意日期")
+# Commits that predate the `Issue: #N` rule and cannot be rewritten: listed by full SHA, each with the user's consent date.
+KNOWN_SECTION = "已知无 Issue 引用的提交"
+KNOWN_COLUMNS = ("完整 SHA", "原因", "用户同意日期")
 CHANGELOG_SECTION = "变更记录"
 EMPTY = ("", "—", "-", "–", "无", "N/A", "n/a")
 DATE = r"\d{4}-\d{2}-\d{2}"
@@ -449,15 +452,57 @@ def parse_rules(text):
         exemptions.append({"issue": int(issues[0]) if len(issues) == 1 else None, "raw": clean(row["Issue"]),
                            "reason": "" if empty(row["理由"]) else clean(row["理由"]),
                            "agreed": agreed[0] if agreed else None})
+    known_lines = section_lines(text, KNOWN_SECTION) or []
+    known_table = next((rows for header, rows in tables(known_lines) if all(c in header for c in KNOWN_COLUMNS)), [])
+    known = []
+    for row in known_table:
+        agreed = re.fullmatch(DATE, clean(row["用户同意日期"]))
+        known.append({"sha": clean(row["完整 SHA"]), "reason": "" if empty(row["原因"]) else clean(row["原因"]),
+                      "agreed": agreed[0] if agreed else None})
     changelog = section_lines(text, CHANGELOG_SECTION) or []
     entries = next((rows for header, rows in tables(changelog)), [])
-    return {"exemptions": exemptions, "rules_version": len(entries)}
+    return {"exemptions": exemptions, "known_untracked": known, "rules_version": len(entries)}
 
 
 # ---------------------------------------------------------------- pure decisions
 
-def change_points(changes):
-    """Issues (and Issue-less pull requests) changed in the range, with where they came from."""
+def untracked_commits(changes):
+    """The non-merge commits of the range that carry no `Issue: #N` line."""
+    return [commit for commit in changes["commits"]
+            if len(commit["parents"]) <= 1 and not trailer_issues(commit["message"])]
+
+
+def known_untracked(changes, entries):
+    """The known-untracked table against the range: used (listed, valid, a real untracked commit of the range),
+    unused (valid but no such untracked commit in the range: it lets nothing through) and invalid (bad entry)."""
+    by_sha = {commit["sha"]: commit for commit in untracked_commits(changes)}
+    result = {"used": [], "unused": [], "invalid": []}
+    for entry in entries:
+        problems = []
+        if not FULL_SHA.fullmatch(entry["sha"]):
+            problems.append("不是 40 位完整小写 SHA（只认完整 SHA，不认前缀）")
+        if not entry["reason"]:
+            problems.append("没有原因")
+        if not entry["agreed"]:
+            problems.append("没有用户在聊天里明确同意的日期")
+        shown = entry["sha"][:40] or "<空>"
+        if problems:
+            result["invalid"].append({"sha": shown, "problems": problems})
+        elif entry["sha"] in by_sha:
+            # A listed commit belongs to no change point, so no regression row covers its files: name the
+            # runtime files it changed so the pass stays checkable.
+            commit = by_sha[entry["sha"]]
+            result["used"].append({"sha": entry["sha"], "subject": commit["message"].splitlines()[0],
+                                   "reason": entry["reason"], "agreed": entry["agreed"],
+                                   "runtime": runtime_files(commit.get("files") or [])})
+        else:
+            result["unused"].append({"sha": entry["sha"]})
+    return result
+
+
+def change_points(changes, known=()):
+    """Issues (and Issue-less pull requests) changed in the range, with where they came from.
+    known: full SHAs of commits listed in the known-untracked table; they are not returned as untracked."""
     by_sha = {commit["sha"]: commit for commit in changes["commits"]}
     points, prs, untracked = {}, {}, []
 
@@ -468,7 +513,7 @@ def change_points(changes):
         if len(commit["parents"]) > 1:
             continue
         issues = trailer_issues(commit["message"])
-        if not issues:
+        if not issues and commit["sha"] not in known:
             untracked.append(commit)
         for number in issues:
             entry = point(number)
@@ -632,11 +677,15 @@ def evaluate(changes, matrix_text, rules_text, matrix_source=MATRIX_PATH, phase=
     revisions, ci = revisions or {}, ci or {}
     head8 = changes["head"][:8]
     reasons = []
-    points, prs, untracked = change_points(changes)
+    rules = parse_rules(rules_text) if rules_text is not None else {"exemptions": [], "known_untracked": [],
+                                                                    "rules_version": 0}
+    known = known_untracked(changes, rules["known_untracked"])
+    for item in known["invalid"]:
+        reasons.append(f"{KNOWN_SECTION}表：{item['sha']}：{'；'.join(item['problems'])}")
+    points, prs, untracked = change_points(changes, {item["sha"] for item in known["used"]})
     for commit in untracked:
         reasons.append(f"提交 {commit['sha'][:8]} 没有 `Issue: #N` 引用：{commit['message'].splitlines()[0]}")
     matrix = parse_matrix(matrix_text) if matrix_text is not None else None
-    rules = parse_rules(rules_text) if rules_text is not None else {"exemptions": [], "rules_version": 0}
     if rules_text is None:
         reasons.append(f"门禁规则文档缺失：{RULES_PATH}")
     elif rules["rules_version"] < 1:
@@ -731,9 +780,18 @@ def evaluate(changes, matrix_text, rules_text, matrix_source=MATRIX_PATH, phase=
             "change_points": [{"number": n, "kind": p["kind"], "commits": p["commits"], "prs": sorted(p["prs"])}
                               for n, p in sorted(points.items())],
             "pull_requests": [{"pr": n, "issues": issues} for n, issues in sorted(prs.items())],
-            "untracked_commits": [commit["sha"][:8] for commit in untracked],
+            "untracked_commits": [commit["sha"][:8] for commit in untracked], "known_untracked": known,
             "areas": areas, "coverage": coverage, "coverage_areas": release_areas, "fake": fake, "exemptions": exemptions,
-            "agent_checks": list(AGENT_CHECKS), "reasons": reasons}
+            "agent_checks": list(AGENT_CHECKS) + known_untracked_checks(known), "reasons": reasons}
+
+
+def known_untracked_checks(known):
+    """The gate Agent's item for the runtime files of passed known-untracked commits: no regression row covers them."""
+    runtime = sorted({path for item in known["used"] for path in item["runtime"]})
+    if not runtime:
+        return []
+    return [f"{KNOWN_SECTION}：放行提交改动的运行产物没有回归行覆盖，逐条核对其影响已被本次回归验证："
+            + ", ".join(runtime)]
 
 
 # Stricter than [a-z0-9._-]: without the dot a host name (gw.example.invalid) is no "plain word" either.
@@ -1033,6 +1091,14 @@ def render(result):
     lines.append("豁免：已用 " + (", ".join(f"#{e['issue']}（{e['agreed']}）" for e in exemptions["used"]) or "无")
                  + "；无效 " + (", ".join(f"{e['issue']}：{'；'.join(e['problems'])}" for e in exemptions["invalid"]) or "无")
                  + "；未用 " + (", ".join(f"#{e['issue']}" for e in exemptions["unused"]) or "无"))
+    known = result.get("known_untracked")
+    if known is not None:
+        lines.append(f"{KNOWN_SECTION}：已放行 "
+                     + (", ".join(f"{e['sha'][:8]}（{e['agreed']}）{e['subject']}"
+                                  + (f"（未经回归行核对的运行产物：{', '.join(e['runtime'])}）" if e.get("runtime") else "")
+                                  for e in known["used"]) or "无")
+                     + "；无效 " + (", ".join(f"{e['sha']}：{'；'.join(e['problems'])}" for e in known["invalid"]) or "无")
+                     + "；未用 " + (", ".join(e["sha"][:8] for e in known["unused"]) or "无"))
     keys = result.get("provider_keys")
     if keys is not None:
         lines.append("密钥一致性（#743）：" + "；".join(
