@@ -224,9 +224,6 @@ func acmeCatalogDocument(t *testing.T) map[string]any {
 	parts["cost_policy"] = nil
 	delete(parts, "native_pricing")
 	parts["post_success"] = nil
-	// #834: H-series Offerings carry an input rule over generate_parts and
-	// smart_low_poly; the replaced prompt-only parameter set has neither.
-	delete(parts, "input_rules")
 	parts["outputs"] = []any{map[string]any{
 		"role":      "model",
 		"minimum":   1,

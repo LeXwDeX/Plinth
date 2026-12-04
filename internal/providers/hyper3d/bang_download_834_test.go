@@ -122,8 +122,8 @@ func TestBangLocalModelDeliversForEveryMaterial(t *testing.T) {
 	}
 }
 
-// Leaving material out keeps the Offering's PBR default, and no reference image
-// is needed only when material is None (the page's rule, fake rejectBangInput).
+// A None run needs no reference image (the page's rule, fake rejectBangInput):
+// sent without one, it still completes and delivers the base pack.
 func TestBangLocalModelNoneNeedsNoReferenceImage(t *testing.T) {
 	r := newRoutedRodin(t)
 	offering := r.catalogOffering("hyper3d/bang/local-model")

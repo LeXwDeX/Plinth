@@ -146,6 +146,8 @@ func parseDownloadFiles(raw json.RawMessage, offering generation.Offering) ([]do
 		return nil, fmt.Errorf("Rodin download_files 必须是非空的文件选择列表")
 	}
 	requiredModel := false
+	unconditionalModel := false
+	var modelConditions []schema.ParameterCondition
 	for _, file := range files {
 		selector := file.Name
 		if file.When != nil && !validDownloadCondition(*file.When, offering) {
@@ -169,12 +171,43 @@ func parseDownloadFiles(raw json.RawMessage, offering generation.Offering) ([]do
 				return nil, fmt.Errorf("Rodin download_files 选择了未声明为必需产物的模型格式")
 			}
 			requiredModel = true
+			if file.When == nil {
+				unconditionalModel = true
+			} else {
+				modelConditions = append(modelConditions, *file.When)
+			}
 		}
 	}
 	if !requiredModel {
 		return nil, fmt.Errorf("Rodin download_files 必须选择必需模型")
 	}
+	// Every run must keep a model rule: otherwise a run whose value no when
+	// covers selects nothing and fails only after the upstream has charged.
+	if !unconditionalModel && !complementaryConditions(modelConditions) {
+		return nil, fmt.Errorf("Rodin download_files 的模型规则都带 when 时，须对同一字段同一取值同时声明 equals 与 not-equals，保证每次运行都选中必需模型")
+	}
 	return files, nil
+}
+
+// complementaryConditions reports whether an equals and a not-equals compare
+// the same field with the same value, so one of them holds on every run.
+// validDownloadCondition has already checked that each value is a string.
+func complementaryConditions(conditions []schema.ParameterCondition) bool {
+	for _, equals := range conditions {
+		if equals.Operator != "equals" {
+			continue
+		}
+		var want string
+		_ = json.Unmarshal(equals.Value, &want)
+		for _, other := range conditions {
+			var got string
+			if other.Operator == "not-equals" && other.Parameter == equals.Parameter &&
+				json.Unmarshal(other.Value, &got) == nil && got == want {
+				return true
+			}
+		}
+	}
+	return false
 }
 
 const (
