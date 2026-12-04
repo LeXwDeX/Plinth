@@ -251,7 +251,7 @@ func TestValidationAndSources(t *testing.T) {
 		status            int
 	}{
 		"no key":       {"GET", "/text-to-3d/" + missing, "", nil, http.StatusUnauthorized},
-		"no mode":      {"POST", "/text-to-3d", key, map[string]any{}, http.StatusBadRequest},
+		"no prompt":    {"POST", "/text-to-3d", key, map[string]any{"mode": "preview"}, http.StatusBadRequest},
 		"unknown task": {"GET", "/text-to-3d/" + missing, key, nil, http.StatusNotFound},
 		"malformed id": {"GET", "/text-to-3d/nope", key, nil, http.StatusBadRequest},
 		// The refine page lists an invalid, unowned or unfinished preview_task_id
@@ -394,7 +394,10 @@ func TestDriftFakeResponsesMatchTheRealSamples(t *testing.T) {
 	same("task not found", bySample("GET", "/text-to-3d/{id}", 404), raw)
 	_, _, raw = f.Raw("GET", Prefix+"/text-to-3d/"+missing, "", nil)
 	same("no auth", bySample("GET", "/text-to-3d/{id}", 401), raw)
-	_, _, raw = f.Raw("POST", Prefix+"/text-to-3d", key, map[string]any{})
+	// The 2026-10-29 sample answered {} (no mode) with this {message}; since the
+	// v2 page of 2026-12-04 a request without mode is a one-call task, so the
+	// two-step refusal of a preview without its prompt keeps that envelope.
+	_, _, raw = f.Raw("POST", Prefix+"/text-to-3d", key, map[string]any{"mode": "preview"})
 	same("invalid create", bySample("POST", "/text-to-3d", 400), raw)
 
 	preview := ""

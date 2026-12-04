@@ -128,6 +128,19 @@ type Kind struct {
 	// ForbiddenMessage, when set, is the text of the forbidden scenario's 403 on
 	// a create of this kind, in place of the generic one.
 	ForbiddenMessage string
+	// OutputKeys, when set, makes the kind readable on the v2 unified task route
+	// (GET and DELETE /tasks/{id}, Config.TasksRoute): the task object's output
+	// holds these keys of the poll body, and its create answers the unified task
+	// object. A kind without it is not served there.
+	OutputKeys []string
+	// TemplateOf, when set, names the sample type whose poll bodies a task of the
+	// request is derived from; the default is the task's own type (a one-call
+	// text-to-3d task has no sample of its own and takes the textured refine's).
+	TemplateOf func(request map[string]any) string
+	// ValidateCoded, when set, runs before Validate and answers the code and
+	// text of a v2 error body ({type, code, message, doc_url}); an empty code
+	// leaves the request to Validate.
+	ValidateCoded func(request map[string]any) (code, message string)
 	// RecordImages, when set, names the request's picture list field whose
 	// order and digests an accepted create adds to the fake's test-only
 	// multi-image record (fakeupstream.MultiImageRequestsPath, #752), with the
@@ -160,6 +173,9 @@ type Config struct {
 	// Shape is the task-object field semantics of this version's docs; the
 	// zero value is the v1 shape.
 	Shape TaskShape
+	// TasksRoute serves GET and DELETE /tasks/{id}, the v2 unified task route,
+	// for the kinds that declare OutputKeys (tasks.go).
+	TasksRoute bool
 }
 
 // Store holds the tasks of one fake across the Meshy route versions.
@@ -302,6 +318,10 @@ func New(cfg Config) (http.Handler, error) {
 	}
 	if cfg.Balance {
 		e.mux.HandleFunc("GET /balance", e.getBalance)
+	}
+	if cfg.TasksRoute {
+		e.mux.HandleFunc("GET /tasks/{id}", e.getTask)
+		e.mux.HandleFunc("DELETE /tasks/{id}", e.deleteTask)
 	}
 	e.mux.HandleFunc("GET /assets/{task_id}/{name}", e.getAsset)
 	return e.mux, nil
@@ -535,6 +555,12 @@ func (e *engine) create(kind Kind) http.HandlerFunc {
 				return
 			}
 		}
+		if kind.ValidateCoded != nil {
+			if code, message := kind.ValidateCoded(request); code != "" {
+				e.failCoded(w, http.StatusBadRequest, "invalid_input", code, message)
+				return
+			}
+		}
 		if kind.Validate != nil {
 			if message := kind.Validate(request); message != "" {
 				e.fail(w, http.StatusBadRequest, message)
@@ -641,6 +667,32 @@ func (e *engine) create(kind Kind) http.HandlerFunc {
 		}
 		if t.scenario == fakeupstream.ScenarioLostResponse {
 			fakeupstream.AbortConnection(w)
+			return
+		}
+		if len(kind.OutputKeys) > 0 {
+			// The v2 create answers the task object itself, with result kept
+			// for clients written before v2 (the text-to-3d page).
+			response := e.unifiedBody(r, t, StatusPending)
+			response["result"] = t.id
+			// A key the captured create carries and the page's object does not
+			// (name, null) stays, as the real create of 2026-11-24 answered.
+			for key, value := range e.creates[kind.Path].body {
+				if _, has := response[key]; !has {
+					response[key] = fakeupstream.Clone(map[string]any{"v": value})["v"]
+				}
+			}
+			w.Header().Set("Location", e.cfg.Prefix+kind.Path+"/"+t.id)
+			w.Header().Set("Retry-After", e.cfg.Env.PollRetryAfterSeconds())
+			if delay := fakeupstream.DelayOf(r); delay > 0 {
+				timer := time.NewTimer(delay)
+				defer timer.Stop()
+				select {
+				case <-r.Context().Done():
+					return
+				case <-timer.C:
+				}
+			}
+			writeJSON(w, http.StatusAccepted, response)
 			return
 		}
 		sample := e.creates[kind.Path]
@@ -774,32 +826,44 @@ func (e *engine) delete(kind Kind) http.HandlerFunc {
 			e.fail(w, http.StatusConflict, "Task is IN_PROGRESS and cannot be deleted.")
 			return
 		}
-		e.cfg.Store.mu.Lock()
-		delete(e.cfg.Store.tasks, t.id)
-		e.cfg.Store.mu.Unlock()
-		if e.deleteSam != nil {
-			if contentType := e.deleteSam.Response.Headers["content-type"]; contentType != "" {
-				w.Header().Set("Content-Type", contentType)
-			}
-		}
-		w.WriteHeader(http.StatusOK)
+		e.removeTask(w, t)
 	}
+}
+
+// removeTask deletes a task and answers the empty 200 of every delete route.
+func (e *engine) removeTask(w http.ResponseWriter, t *task) {
+	e.cfg.Store.mu.Lock()
+	delete(e.cfg.Store.tasks, t.id)
+	e.cfg.Store.mu.Unlock()
+	if e.deleteSam != nil {
+		if contentType := e.deleteSam.Response.Headers["content-type"]; contentType != "" {
+			w.Header().Set("Content-Type", contentType)
+		}
+	}
+	w.WriteHeader(http.StatusOK)
 }
 
 // ---- task bodies ----
 
 func (e *engine) pollBody(r *http.Request, t *task, status string) map[string]any {
-	template := e.pollTemplate(t.typ, status)
+	sampleType := t.typ
+	if t.kind.TemplateOf != nil {
+		sampleType = t.kind.TemplateOf(t.request)
+	}
+	template := e.pollTemplate(sampleType, status)
 	if template == nil {
 		// PENDING, FAILED and CANCELED bodies share the structure of the running
 		// body; shape* adjusts the fields the documentation describes per state.
-		template = e.pollTemplate(t.typ, StatusInProgress)
+		template = e.pollTemplate(sampleType, StatusInProgress)
 		if template == nil {
-			template = e.anyTemplate(t.typ)
+			template = e.anyTemplate(sampleType)
 		}
 	}
 	body := fakeupstream.Clone(template)
 	body["id"], body["status"] = t.id, status
+	if _, has := body["type"]; has {
+		body["type"] = t.typ
+	}
 	// The v2 text-to-3d task object repeats the request it accepted under
 	// input (captured 2026-11-20); every other version's object has no such
 	// key, so nothing is added there.

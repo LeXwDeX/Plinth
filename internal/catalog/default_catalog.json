@@ -1,7 +1,7 @@
 {
   "version": 1,
   "application": {
-    "revision": "2026-12-03.753.1",
+    "revision": "2026-12-04.835.1",
     "terminology": {
       "user_facing": [
         {
@@ -14039,10 +14039,10 @@
           "parameter_projections": {
             "text-to-3d": {
               "omit": [
-                "ai_model"
+                "ai_model",
+                "texture_model"
               ],
               "order": [
-                "mode",
                 "geometry_resolution",
                 "pose_mode",
                 "topology",
@@ -22669,6 +22669,14 @@
             "model_delivery.archive.readme.missing_line": "- {label}: {reason}"
           },
           "offering_texts": {
+            "官方 v2 一次调用不接受 meshy-7 作几何模型（返回 400，需改用 meshy-7.1），该服务保持停用。": "The official v2 one-call task refuses meshy-7 as the geometry model (400; use meshy-7.1), so this service stays disabled.",
+            "纹理模型": "Texture model",
+            "v2 一次调用里负责贴图的模型，官方没有默认值，贴图任务必须显式指定。Plinth 固定 meshy-7（官方：PBR 贴图、最高 8K），不向用户开放其他纹理模型。": "The model that textures the result in a v2 one-call task. The official API has no default, so a textured task must name one. Plinth fixes meshy-7 (official: PBR maps, up to 8K) and does not offer other texture models.",
+            "官方规定：贴图提示词与贴图参考图同时提交返回 400（https://docs.meshy.ai/api/v2/text-to-3d，2026-12-04 读取），请只保留一项。": "Official rule: sending a texture prompt together with a texture reference image returns 400 (https://docs.meshy.ai/api/v2/text-to-3d, read 2026-12-04). Keep only one of them.",
+            "几何模型；一次调用同时生成网格与贴图，贴图模型固定为 Meshy 7。": "The geometry model. One call makes the mesh and its textures; the texture model is fixed to Meshy 7.",
+            "默认建议为最高几何分辨率 4K（官方：仅 meshy-7.1 与 latest 支持，+5 积分）。": "The default is the highest geometry resolution, 4K (official: only meshy-7.1 and latest support it, +5 credits).",
+            "智能拓扑模型，固定 meshy-t2.5；一次调用同时生成网格与贴图。": "The Smart Topology model, fixed to meshy-t2.5. One call makes the mesh and its textures.",
+            "平台固定 2K（15 积分档）；官方 v2 的 meshy-7 贴图可到 8K，本服务不放开。": "Fixed to 2K on this platform (the 15-credit tier); the official v2 meshy-7 texture can reach 8K, which this service does not open.",
             "不能输出透明通道：提示词里写透明背景只会画出灰白棋盘格或纯色底；要透明底请先出纯色底，再去背景。": "Cannot output an alpha channel: asking for a transparent background in the prompt only draws a grey-and-white checkerboard or a flat colour. For a transparent background, generate on a plain solid colour first, then remove the background.",
             "不能保证输出透明通道：提示词里写透明背景只会画出灰白棋盘格；自带的去背景选项产出是否带透明通道没有核实，交付前要实测。": "Cannot guarantee an alpha channel: asking for a transparent background in the prompt only draws a grey-and-white checkerboard. Whether the built-in background removal option yields an alpha channel is unverified, so measure the result before delivering.",
             "背景选透明时能直接输出带真实透明通道的 PNG，不需要再去背景。": "With the background set to transparent it outputs a PNG with a real alpha channel directly, no background removal needed.",
@@ -22762,7 +22770,6 @@
             "平台保守约束：8K 纹理配四边面在本平台未验证，请改用三角面或降低纹理分辨率": "Platform constraint: 8K textures with quad faces are unverified here; use triangles or lower the texture resolution",
         "OBJ 网格（只能下载）": "OBJ mesh (download only)",
         "生成模型": "Generation models",
-        "精细化阶段的纹理模型；官方 refine 参数表没有该字段，留空即由上游沿用预览阶段的模型。": "The texture model of the refine step; the official refine parameter table has no such field, so leaving it empty keeps the model the preview used.",
             "Nano Banana 2 (新版)": "Nano Banana 2 (New)",
             "Nano Banana Pro (高质量)": "Nano Banana Pro (High quality)",
             "Not Your Mom 舞 (Not_Your_Mom)": "Not Your Mom dance",
@@ -22980,7 +22987,6 @@
             "高 (high，2K)": "High (2K)",
             "默认使用最高的极致档：官方表中不加 HighPack 时为 6K 贴图，较高档额外 +2 Hyper3D credits；高档为 2K 贴图，不加价。会话用途规定了贴图上限（如 2048）时，Agent 发起的生成按上限取值。": "The default is the highest, extreme tier: 6K textures without HighPack in the official table, +2 Hyper3D credits over the high tier. The high tier gives 2K textures at no extra charge. When the session purpose sets a texture limit (such as 2048), steps started by the Agent take a value within it.",
             "默认使用最高纹理分辨率 8K；会话用途规定了更低的贴图上限时，Agent 发起的换贴图按上限取值。": "Defaults to the highest texture resolution, 8K; when the session's purpose sets a lower texture limit, a retexture the Agent starts uses that limit.",
-            "后端固定从预览开始，预览完成后自动提交精细化，交付带贴图的最高质量模型。精细化阶段由适配器内部提交。": "The backend always starts with a preview and submits refinement automatically once the preview completes, delivering the highest-quality textured model. The refine stage is submitted internally by the adapter.",
             "后退射击 (Walk_Backward_While_Shooting)": "Walk backward while shooting",
             "后退射击·原地 (Walk_Backward_While_Shooting_inplace)": "Backward walk while shooting (in place)",
             "后退走 (Walk_Backward)": "Walk backward",
@@ -23439,7 +23445,6 @@
             "模型": "Model",
             "模型朝向": "Model orientation",
             "模型随机种子": "Model seed",
-            "模式": "Mode",
             "横扫踢 (Sweeping_Kick)": "Sweeping kick",
             "欢快摆手舞 (Joyful_Dance_with_Hand_Sway)": "Joyful dance with hand sway",
             "正常睡觉 (Sleep_Normally)": "Sleep normally",
@@ -23510,7 +23515,6 @@
             "默认 1 张；只在用户要同一提示词的几个变体时按他说的张数调。": "One image by default; change it only to the number of variants of one prompt the person asked for.",
             "默认关闭，每个任务 1 张；只在用户要同一提示词的一组变体时打开。": "Off by default, one image per task; turn it on only when the person wants a set of variants of one prompt.",
             "默认 1 张，只在打开组图时发送；按用户要的变体数调。": "One image by default, sent only with image sets on; set it to the number of variants the person asked for.",
-            "生成更高精度的几何细节，仅 Meshy 7 支持且仅在预览阶段生效，额外消耗 5 积分": "Generates higher-precision geometric detail; supported by Meshy 7 only and applies only in the preview stage; costs an extra 5 credits",
             "生成更高精度的几何细节，仅 Meshy 7 支持，额外消耗 5 积分": "Generates higher-precision geometric detail; supported by Meshy 7 only; costs an extra 5 credits",
             "生成模式": "Generation mode",
             "生成画面比例；模型按像素对齐输出，实际边长以生成图片为准。": "Sets the aspect ratio of the image; the model aligns the output to pixels, so the actual side lengths are those of the generated image.",
@@ -23810,8 +23814,6 @@
             "面部中拳 (Face_Punch_Reaction)": "Face punch reaction",
             "面部中拳 1 (Face_Punch_Reaction_1)": "Face punch reaction 1",
             "面部中拳 2 (Face_Punch_Reaction_2)": "Face punch reaction 2",
-            "预览": "Preview",
-            "预览任务": "Preview task",
             "颜色数上限": "Max colors",
             "颜色数量上限，不保证输出达到该种数；实际颜色以下载的 3MF 为准。": "Maximum number of colors. The output is not guaranteed to reach that count; the actual colors are those in the downloaded 3MF.",
             "颜色细分精度": "Color subdivision precision",
@@ -23893,7 +23895,6 @@
             "默认建议为上限 300000；需要控制面数时用独立的重拓扑。": "The default is the 300000 upper limit; use a separate remesh when you need to control the face count.",
             "只在开启自动重拓扑时生效。默认不重拓扑以保最高质量，面数由几何分辨率和模型本身决定（4K 实测约 25 万到 790 万面，单个格式可达数百 MB）；需要控制面数或交付体积时开启自动重拓扑，或用独立的重拓扑。": "Applies only when auto remesh is on. By default no remesh runs, for the highest quality, so the face count follows the geometry resolution and the model itself (at 4K, measured at about 250 thousand to 7.9 million faces, with single formats up to several hundred MB). To control the face count or delivery size, turn on auto remesh or use a separate remesh.",
             "默认建议为最高几何分辨率 4K。": "The default is the highest geometry resolution, 4K.",
-            "默认建议为最高几何分辨率 4K（仅预览阶段上线）。": "The default is the highest geometry resolution, 4K (preview stage only).",
             "默认建议为最高分辨率档位 4K，实际宽高随画面比例变化。": "The default is the highest resolution tier, 4K; the actual width and height vary with the aspect ratio.",
             "默认建议为最高纹理分辨率 8K。": "The default is the highest texture resolution, 8K.",
             "默认建议最高 8K 纹理；关闭纹理时此参数不参与生成，并规范化为 2K 以免产生纹理加价。": "8K texture is recommended by default. When texture is turned off, this parameter is not used for generation and is normalized to 2K to avoid a texture surcharge.",
@@ -23904,11 +23905,9 @@
             "Meshy T2.5 智能拓扑": "Meshy T2.5 Smart Topology",
             "可选。1–4 张同一对象的视角图，只引导纹理，可以与建模参考图不同；首张作为正面。不发送时由建模参考图引导纹理。每张与单张纹理参考图同规则：≤20 MB、每边 ≥32 px、≤178,956,970 px；与「生成纹理」关闭同时提交返回 400。": "Optional. One to four views of the same object that guide only the texture; they can differ from the modelling references, and the first is the front. Without them the modelling references guide the texture. Each picture follows the same rules as the single texture picture: at most 20 MB, at least 32 pixels on each side, at most 178,956,970 pixels; sending them with texture generation off returns 400.",
             "官方规定：纹理参考图与「生成纹理」关闭同时提交返回 400（https://docs.meshy.ai/en/api/multi-image-to-3d，2026-11-23 读取），请只保留一项。": "Official rule: the texture reference pictures sent with texture generation off return 400 (https://docs.meshy.ai/en/api/multi-image-to-3d, read 2026-11-23); keep only one of them.",
-            "官方只为 meshy-6、meshy-7.1 写明 4K/8K 精细化；智能拓扑预览的精细化固定 2K。": "Meshy documents 4K/8K refine only for meshy-6 and meshy-7.1, so a Smart Topology preview is refined at 2K.",
             "智能拓扑": "Smart Topology",
             "智能拓扑直接按这个面数生成三角面模型（官方范围 100–30000，默认 15000），不再另跑重拓扑。": "Smart Topology generates a triangle mesh at this face count directly (official range 100–30000, default 15000); no separate remesh runs.",
             "上游模型": "Upstream model",
-            "精细化阶段不发送：官方精细化不接受 meshy-t2.5，省略时沿用预览任务的模型。": "Not sent on refine: Meshy's refine does not accept meshy-t2.5 and, when omitted, uses the preview task's model.",
             "纹理参考图（可选，1–4 张，首张正面）": "Texture references (optional, 1–4, front first)",
             "网格类型": "Mesh type",
             "鼓劲欢呼 (Motivational_Cheer)": "Motivational cheer",
@@ -24076,7 +24075,7 @@
     "provider_deprecations": [
       {
         "provider_id": "meshy",
-        "verified_at": "2026-10-22",
+        "verified_at": "2026-12-04",
         "sources": [
           "https://docs.meshy.ai/en/api/changelog",
           "https://docs.meshy.ai/en/api/text-to-3d",
@@ -24085,7 +24084,8 @@
           "https://docs.meshy.ai/en/api/retexture",
           "https://docs.meshy.ai/en/api/remesh",
           "https://docs.meshy.ai/en/api/convert",
-          "https://docs.meshy.ai/en/api/pricing"
+          "https://docs.meshy.ai/en/api/pricing",
+          "https://docs.meshy.ai/api/v2/text-to-3d"
         ],
         "model_fields": [
           "ai_model"
@@ -24210,6 +24210,22 @@
             ],
             "replacement": "image_url；多张图改用 multi-image-to-3d",
             "reason": "Image to 3D 文档只列 image_url（一张图）（2026-10-22 核对）"
+          },
+          {
+            "name": "mode",
+            "endpoints": [
+              "text-to-3d"
+            ],
+            "replacement": "不传 mode，一次调用生成带贴图的模型",
+            "reason": "v2 文本生成 3D 已弃用 mode，2027-03-15 停用（2026-12-04 核对）；预览与精细化两步改为一次调用"
+          },
+          {
+            "name": "preview_task_id",
+            "endpoints": [
+              "text-to-3d"
+            ],
+            "replacement": "不传 mode，一次调用生成带贴图的模型",
+            "reason": "只属于已弃用的 refine 两步流程，随 mode 在 2027-03-15 停用（2026-12-04 核对）"
           }
         ],
         "values": [
@@ -28261,7 +28277,7 @@
     },
     {
       "id": "meshy/meshy-7/text-to-3d",
-      "revision": "2026-08-25.2",
+      "revision": "2026-12-04.835.1",
       "provider_id": "meshy",
       "provider_name": "Meshy AI",
       "provider_short_label": "MESHY",
@@ -28332,30 +28348,10 @@
           "semantic": "prompt"
         },
         {
-          "name": "mode",
-          "label": "模式",
-          "type": "select",
-          "default": "preview",
-          "options": [
-            {
-              "value": "preview",
-              "label": "预览"
-            },
-            {
-              "value": "refine",
-              "label": "精细"
-            }
-          ],
-          "presentation": {
-            "surface": "provider",
-            "control": "select"
-          }
-        },
-        {
           "name": "ai_model",
           "label": "生成模型",
           "type": "select",
-          "description": "精细化阶段的纹理模型；官方 refine 参数表没有该字段，留空即由上游沿用预览阶段的模型。",
+          "description": "官方 v2 一次调用不接受 meshy-7 作几何模型（返回 400，需改用 meshy-7.1），该服务保持停用。",
           "options": [
             {
               "value": "meshy-7",
@@ -28365,56 +28361,25 @@
           "presentation": {
             "surface": "hidden",
             "control": "select"
-          },
-          "omit_when": [
-            {
-              "parameter": "mode",
-              "operator": "equals",
-              "value": "refine"
-            }
-          ]
-        },
-        {
-          "name": "ultra_mode",
-          "label": "极致模式 (Ultra)",
-          "type": "boolean",
-          "default": true,
-          "omit_when": [
-            {
-              "parameter": "mode",
-              "operator": "not-equals",
-              "value": "preview"
-            }
-          ],
-          "description": "生成更高精度的几何细节，仅 Meshy 7 支持且仅在预览阶段生效，额外消耗 5 积分",
-          "presentation": {
-            "surface": "provider",
-            "control": "boolean"
           }
         },
         {
-          "name": "symmetry_mode",
-          "label": "对称模式",
+          "name": "texture_model",
+          "label": "纹理模型",
           "type": "select",
-          "default": "auto",
+          "default": "meshy-7",
+          "description": "v2 一次调用里负责贴图的模型，官方没有默认值，贴图任务必须显式指定。Plinth 固定 meshy-7（官方：PBR 贴图、最高 8K），不向用户开放其他纹理模型。",
           "options": [
             {
-              "value": "auto",
-              "label": "自动"
-            },
-            {
-              "value": "on",
-              "label": "开启"
-            },
-            {
-              "value": "off",
-              "label": "关闭"
+              "value": "meshy-7",
+              "label": "Meshy 7"
             }
           ],
           "presentation": {
-            "surface": "provider",
+            "surface": "hidden",
             "control": "select"
-          }
+          },
+          "fixed": true
         },
         {
           "name": "pose_mode",
@@ -28495,14 +28460,7 @@
           "presentation": {
             "surface": "provider",
             "control": "boolean"
-          },
-          "omit_when": [
-            {
-              "parameter": "mode",
-              "operator": "not-equals",
-              "value": "refine"
-            }
-          ]
+          }
         },
         {
           "name": "texture_prompt",
@@ -28512,14 +28470,7 @@
           "presentation": {
             "surface": "provider",
             "control": "text"
-          },
-          "omit_when": [
-            {
-              "parameter": "mode",
-              "operator": "not-equals",
-              "value": "refine"
-            }
-          ]
+          }
         },
         {
           "name": "auto_size",
@@ -28527,27 +28478,9 @@
           "type": "boolean"
         },
         {
-          "name": "preview_task_id",
-          "label": "预览任务",
-          "type": "task",
-          "wire_name": "preview_task_id",
-          "upstream_job_max_age_seconds": 172800,
-          "task_capabilities": [
-            "text-to-3d"
-          ],
-          "same_provider": true
-        },
-        {
           "name": "texture_image_url",
           "label": "纹理参考图",
-          "type": "text",
-          "omit_when": [
-            {
-              "parameter": "mode",
-              "operator": "not-equals",
-              "value": "refine"
-            }
-          ]
+          "type": "text"
         },
         {
           "name": "target_formats",
@@ -28608,21 +28541,23 @@
       "provider_options": {
         "endpoint": "text-to-3d",
         "api_version": "v2",
+        "task_endpoint": "tasks",
+        "task_type": "text-to-3d",
         "model_parameter": "ai_model",
         "result_assets": [
           {
-            "path": "model_urls",
+            "path": "output.model_urls",
             "role": "model",
             "mode": "map"
           },
           {
-            "path": "thumbnail_url",
+            "path": "output.thumbnail_url",
             "role": "thumbnail",
             "mode": "scalar",
             "variant": "primary"
           },
           {
-            "path": "texture_urls",
+            "path": "output.texture_urls",
             "role": "texture",
             "mode": "array-map"
           }
@@ -28630,11 +28565,27 @@
       },
       "domain": "model-3d",
       "display_order": 999,
-      "capability_order": 0
+      "capability_order": 0,
+      "input_rules": [
+        {
+          "forbidden_when": [
+            {
+              "parameter": "texture_prompt",
+              "operator": "present"
+            },
+            {
+              "parameter": "texture_image_url",
+              "operator": "present"
+            }
+          ],
+          "message": "官方规定：贴图提示词与贴图参考图同时提交返回 400（https://docs.meshy.ai/api/v2/text-to-3d，2026-12-04 读取），请只保留一项。",
+          "parameters": []
+        }
+      ]
     },
     {
       "id": "meshy/meshy-7.1/text-to-3d",
-      "revision": "2026-11-30.626.2",
+      "revision": "2026-12-04.835.1",
       "provider_id": "meshy",
       "provider_name": "Meshy AI",
       "provider_short_label": "MESHY",
@@ -28743,6 +28694,20 @@
           ],
           "message": "平台保守约束：8K 纹理配四边面在本平台未验证，请改用三角面或降低纹理分辨率",
           "parameters": []
+        },
+        {
+          "forbidden_when": [
+            {
+              "parameter": "texture_prompt",
+              "operator": "present"
+            },
+            {
+              "parameter": "texture_image_url",
+              "operator": "present"
+            }
+          ],
+          "message": "官方规定：贴图提示词与贴图参考图同时提交返回 400（https://docs.meshy.ai/api/v2/text-to-3d，2026-12-04 读取），请只保留一项。",
+          "parameters": []
         }
       ],
       "parameters": [
@@ -28754,32 +28719,10 @@
           "semantic": "prompt"
         },
         {
-          "name": "mode",
-          "label": "模式",
-          "type": "select",
-          "default": "preview",
-          "description": "后端固定从预览开始，预览完成后自动提交精细化，交付带贴图的最高质量模型。精细化阶段由适配器内部提交。",
-          "options": [
-            {
-              "value": "preview",
-              "label": "预览"
-            },
-            {
-              "value": "refine",
-              "label": "精细"
-            }
-          ],
-          "presentation": {
-            "surface": "hidden",
-            "control": "select"
-          },
-          "fixed": true
-        },
-        {
           "name": "ai_model",
           "label": "生成模型",
           "type": "select",
-          "description": "精细化阶段的纹理模型；官方 refine 参数表没有该字段，留空即由上游沿用预览阶段的模型。",
+          "description": "几何模型；一次调用同时生成网格与贴图，贴图模型固定为 Meshy 7。",
           "options": [
             {
               "value": "meshy-7.1",
@@ -28789,21 +28732,32 @@
           "presentation": {
             "surface": "hidden",
             "control": "select"
-          },
-          "omit_when": [
+          }
+        },
+        {
+          "name": "texture_model",
+          "label": "纹理模型",
+          "type": "select",
+          "default": "meshy-7",
+          "description": "v2 一次调用里负责贴图的模型，官方没有默认值，贴图任务必须显式指定。Plinth 固定 meshy-7（官方：PBR 贴图、最高 8K），不向用户开放其他纹理模型。",
+          "options": [
             {
-              "parameter": "mode",
-              "operator": "equals",
-              "value": "refine"
+              "value": "meshy-7",
+              "label": "Meshy 7"
             }
-          ]
+          ],
+          "presentation": {
+            "surface": "hidden",
+            "control": "select"
+          },
+          "fixed": true
         },
         {
           "name": "geometry_resolution",
           "label": "几何分辨率",
           "type": "select",
           "default": "4k",
-          "description": "默认建议为最高几何分辨率 4K（仅预览阶段上线）。",
+          "description": "默认建议为最高几何分辨率 4K（官方：仅 meshy-7.1 与 latest 支持，+5 积分）。",
           "presentation": {
             "surface": "readonly",
             "control": "select"
@@ -28820,13 +28774,6 @@
             {
               "value": "4k",
               "label": "4K Ultra"
-            }
-          ],
-          "omit_when": [
-            {
-              "parameter": "mode",
-              "operator": "not-equals",
-              "value": "preview"
             }
           ],
           "adjustment_policy": "advised",
@@ -28934,14 +28881,7 @@
             "control": "boolean"
           },
           "adjustment_policy": "advised",
-          "adjustment_reason": "默认值优先保证生成质量和完整交付，不建议更改。Agent 可按需求说明理由并调整合法取值；必需格式、参数组合和交付要求仍须满足。",
-          "omit_when": [
-            {
-              "parameter": "mode",
-              "operator": "not-equals",
-              "value": "refine"
-            }
-          ]
+          "adjustment_reason": "默认值优先保证生成质量和完整交付，不建议更改。Agent 可按需求说明理由并调整合法取值；必需格式、参数组合和交付要求仍须满足。"
         },
         {
           "name": "texture_resolution",
@@ -28968,13 +28908,6 @@
             "surface": "readonly",
             "control": "select"
           },
-          "omit_when": [
-            {
-              "parameter": "mode",
-              "operator": "not-equals",
-              "value": "refine"
-            }
-          ],
           "adjustment_policy": "advised",
           "adjustment_reason": "默认值优先保证生成质量和完整交付，不建议更改。Agent 可按需求说明理由并调整合法取值；必需格式、参数组合和交付要求仍须满足。"
         },
@@ -28986,14 +28919,7 @@
           "presentation": {
             "surface": "provider",
             "control": "text"
-          },
-          "omit_when": [
-            {
-              "parameter": "mode",
-              "operator": "not-equals",
-              "value": "refine"
-            }
-          ]
+          }
         },
         {
           "name": "auto_size",
@@ -29002,34 +28928,9 @@
           "type": "boolean"
         },
         {
-          "name": "preview_task_id",
-          "label": "预览任务",
-          "type": "task",
-          "wire_name": "preview_task_id",
-          "upstream_job_max_age_seconds": 172800,
-          "task_capabilities": [
-            "text-to-3d"
-          ],
-          "same_provider": true,
-          "omit_when": [
-            {
-              "parameter": "mode",
-              "operator": "equals",
-              "value": "preview"
-            }
-          ]
-        },
-        {
           "name": "texture_image_url",
           "label": "纹理参考图",
-          "type": "text",
-          "omit_when": [
-            {
-              "parameter": "mode",
-              "operator": "not-equals",
-              "value": "refine"
-            }
-          ]
+          "type": "text"
         },
         {
           "name": "target_formats",
@@ -29156,34 +29057,29 @@
       "provider_options": {
         "endpoint": "text-to-3d",
         "api_version": "v2",
-        "refine_after_preview": {
-          "set": {
-            "mode": "refine"
-          },
-          "source_parameter": "preview_task_id",
-          "rate_limit_retries": 5
-        },
+        "task_endpoint": "tasks",
+        "task_type": "text-to-3d",
         "model_parameter": "ai_model",
         "result_assets": [
           {
-            "path": "model_urls",
+            "path": "output.model_urls",
             "role": "model",
             "mode": "map"
           },
           {
-            "path": "thumbnail_url",
+            "path": "output.thumbnail_url",
             "role": "thumbnail",
             "mode": "scalar",
             "variant": "primary"
           },
           {
-            "path": "alpha_thumbnail_url",
+            "path": "output.alpha_thumbnail_url",
             "role": "thumbnail",
             "mode": "scalar",
             "variant": "alpha"
           },
           {
-            "path": "texture_urls",
+            "path": "output.texture_urls",
             "role": "texture",
             "mode": "array-map",
             "variant": "texture."
@@ -29196,7 +29092,7 @@
     },
     {
       "id": "meshy/meshy-t2.5/text-to-3d",
-      "revision": "2026-11-30.626.1",
+      "revision": "2026-12-04.835.1",
       "provider_id": "meshy",
       "provider_name": "Meshy AI",
       "provider_short_label": "MESHY",
@@ -29268,28 +29164,6 @@
           "semantic": "prompt"
         },
         {
-          "name": "mode",
-          "label": "模式",
-          "type": "select",
-          "default": "preview",
-          "description": "后端固定从预览开始，预览完成后自动提交精细化，交付带贴图的最高质量模型。精细化阶段由适配器内部提交。",
-          "options": [
-            {
-              "value": "preview",
-              "label": "预览"
-            },
-            {
-              "value": "refine",
-              "label": "精细"
-            }
-          ],
-          "presentation": {
-            "surface": "hidden",
-            "control": "select"
-          },
-          "fixed": true
-        },
-        {
           "name": "ai_model",
           "label": "上游模型",
           "type": "select",
@@ -29301,42 +29175,29 @@
               "label": "Meshy T2.5"
             }
           ],
-          "description": "精细化阶段不发送：官方精细化不接受 meshy-t2.5，省略时沿用预览任务的模型。",
+          "description": "智能拓扑模型，固定 meshy-t2.5；一次调用同时生成网格与贴图。",
           "presentation": {
             "surface": "hidden",
             "control": "select"
-          },
-          "omit_when": [
-            {
-              "parameter": "mode",
-              "operator": "not-equals",
-              "value": "preview"
-            }
-          ]
+          }
         },
         {
-          "name": "model_type",
-          "label": "网格类型",
+          "name": "texture_model",
+          "label": "纹理模型",
           "type": "select",
-          "default": "smart-topology",
-          "fixed": true,
+          "default": "meshy-7",
+          "description": "v2 一次调用里负责贴图的模型，官方没有默认值，贴图任务必须显式指定。Plinth 固定 meshy-7（官方：PBR 贴图、最高 8K），不向用户开放其他纹理模型。",
           "options": [
             {
-              "value": "smart-topology",
-              "label": "智能拓扑"
+              "value": "meshy-7",
+              "label": "Meshy 7"
             }
           ],
           "presentation": {
             "surface": "hidden",
             "control": "select"
           },
-          "omit_when": [
-            {
-              "parameter": "mode",
-              "operator": "not-equals",
-              "value": "preview"
-            }
-          ]
+          "fixed": true
         },
         {
           "name": "target_polycount",
@@ -29351,14 +29212,7 @@
             "surface": "provider",
             "control": "number",
             "step": 1000
-          },
-          "omit_when": [
-            {
-              "parameter": "mode",
-              "operator": "not-equals",
-              "value": "preview"
-            }
-          ]
+          }
         },
         {
           "name": "pose_mode",
@@ -29385,13 +29239,6 @@
           },
           "omit_when": [
             {
-              "parameter": "mode",
-              "operator": "not-equals",
-              "value": "preview"
-            }
-          ],
-          "omit_when": [
-            {
               "parameter": "pose_mode",
               "operator": "equals",
               "value": ""
@@ -29408,14 +29255,7 @@
             "control": "boolean"
           },
           "adjustment_policy": "advised",
-          "adjustment_reason": "默认值优先保证生成质量和完整交付，不建议更改。Agent 可按需求说明理由并调整合法取值；必需格式、参数组合和交付要求仍须满足。",
-          "omit_when": [
-            {
-              "parameter": "mode",
-              "operator": "not-equals",
-              "value": "refine"
-            }
-          ]
+          "adjustment_reason": "默认值优先保证生成质量和完整交付，不建议更改。Agent 可按需求说明理由并调整合法取值；必需格式、参数组合和交付要求仍须满足。"
         },
         {
           "name": "texture_resolution",
@@ -29430,18 +29270,11 @@
               "label": "2K"
             }
           ],
-          "description": "官方只为 meshy-6、meshy-7.1 写明 4K/8K 精细化；智能拓扑预览的精细化固定 2K。",
+          "description": "平台固定 2K（15 积分档）；官方 v2 的 meshy-7 贴图可到 8K，本服务不放开。",
           "presentation": {
             "surface": "readonly",
             "control": "select"
-          },
-          "omit_when": [
-            {
-              "parameter": "mode",
-              "operator": "not-equals",
-              "value": "refine"
-            }
-          ]
+          }
         },
         {
           "name": "texture_prompt",
@@ -29451,14 +29284,7 @@
           "presentation": {
             "surface": "provider",
             "control": "text"
-          },
-          "omit_when": [
-            {
-              "parameter": "mode",
-              "operator": "not-equals",
-              "value": "refine"
-            }
-          ]
+          }
         },
         {
           "name": "auto_size",
@@ -29466,34 +29292,9 @@
           "type": "boolean"
         },
         {
-          "name": "preview_task_id",
-          "label": "预览任务",
-          "type": "task",
-          "wire_name": "preview_task_id",
-          "upstream_job_max_age_seconds": 172800,
-          "task_capabilities": [
-            "text-to-3d"
-          ],
-          "same_provider": true,
-          "omit_when": [
-            {
-              "parameter": "mode",
-              "operator": "equals",
-              "value": "preview"
-            }
-          ]
-        },
-        {
           "name": "texture_image_url",
           "label": "纹理参考图",
-          "type": "text",
-          "omit_when": [
-            {
-              "parameter": "mode",
-              "operator": "not-equals",
-              "value": "refine"
-            }
-          ]
+          "type": "text"
         },
         {
           "name": "target_formats",
@@ -29610,33 +29411,28 @@
       "provider_options": {
         "endpoint": "text-to-3d",
         "api_version": "v2",
-        "refine_after_preview": {
-          "set": {
-            "mode": "refine"
-          },
-          "source_parameter": "preview_task_id",
-          "rate_limit_retries": 5
-        },
+        "task_endpoint": "tasks",
+        "task_type": "text-to-3d",
         "result_assets": [
           {
-            "path": "model_urls",
+            "path": "output.model_urls",
             "role": "model",
             "mode": "map"
           },
           {
-            "path": "thumbnail_url",
+            "path": "output.thumbnail_url",
             "role": "thumbnail",
             "mode": "scalar",
             "variant": "primary"
           },
           {
-            "path": "alpha_thumbnail_url",
+            "path": "output.alpha_thumbnail_url",
             "role": "thumbnail",
             "mode": "scalar",
             "variant": "alpha"
           },
           {
-            "path": "texture_urls",
+            "path": "output.texture_urls",
             "role": "texture",
             "mode": "array-map",
             "variant": "texture."
@@ -29645,7 +29441,23 @@
       },
       "domain": "model-3d",
       "display_order": 3,
-      "capability_order": 0
+      "capability_order": 0,
+      "input_rules": [
+        {
+          "forbidden_when": [
+            {
+              "parameter": "texture_prompt",
+              "operator": "present"
+            },
+            {
+              "parameter": "texture_image_url",
+              "operator": "present"
+            }
+          ],
+          "message": "官方规定：贴图提示词与贴图参考图同时提交返回 400（https://docs.meshy.ai/api/v2/text-to-3d，2026-12-04 读取），请只保留一项。",
+          "parameters": []
+        }
+      ]
     },
     {
       "id": "meshy/meshy-7/image-to-3d",

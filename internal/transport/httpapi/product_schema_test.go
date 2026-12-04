@@ -188,8 +188,8 @@ func TestOfferingsProjectionExposesSameProviderTaskDependencies(t *testing.T) {
 	if !formatContractFound {
 		t.Fatal("Meshy 7.1 text-to-3d must publicly require and default to all six official export formats")
 	}
+	// #835: the one-call Text to 3D has no source task to bind.
 	for _, id := range []string{
-		"meshy/meshy-7.1/text-to-3d",
 		"meshy/processing/remesh",
 		"meshy/processing/retexture",
 		"meshy/processing/rigging",

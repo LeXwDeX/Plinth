@@ -46,9 +46,10 @@ func TestPublicOfferingDistinguishesReadOnlyFromHiddenParameters(t *testing.T) {
 					t.Fatalf("geometry projection = %+v", parameter)
 				}
 				seen[key] = true
-			case "meshy/meshy-7.1/text-to-3d:mode":
-				if parameter.Presentation.Surface != "hidden" {
-					t.Fatalf("private protocol mode exposed: %+v", parameter)
+			case "meshy/meshy-7.1/text-to-3d:texture_model":
+				// #835: the one-call texture model is a private wire value.
+				if !parameter.Fixed || parameter.Presentation.Surface != "hidden" {
+					t.Fatalf("private texture model exposed: %+v", parameter)
 				}
 				seen[key] = true
 			}

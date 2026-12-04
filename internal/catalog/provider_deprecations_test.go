@@ -72,12 +72,21 @@ func TestProviderDeprecationsRejectDeprecatedMeshyWire(t *testing.T) {
 		{"hd_texture fixed in a request template", func(t *testing.T, document map[string]any) {
 			providerOptions(offeringByID(t, document, "meshy/processing/retexture"))["request_template"] = map[string]any{"hd_texture": true}
 		}},
-		{"is_a_t_pose set on refine", func(t *testing.T, document map[string]any) {
-			declaration := providerOptions(offeringByID(t, document, "meshy/meshy-7.1/text-to-3d"))["refine_after_preview"].(map[string]any)
-			declaration["set"].(map[string]any)["is_a_t_pose"] = true
+		{"is_a_t_pose fixed in a request template", func(t *testing.T, document map[string]any) {
+			providerOptions(offeringByID(t, document, "meshy/meshy-7.1/text-to-3d"))["request_template"] = map[string]any{"is_a_t_pose": true}
+		}},
+		// #835: v2 Text to 3D makes the textured model in one call; mode and
+		// the preview_task_id of the refine are deprecated (stop 2027-03-15).
+		{"mode on text to 3d", func(t *testing.T, document map[string]any) {
+			offering := offeringByID(t, document, "meshy/meshy-7.1/text-to-3d")
+			offering["parameters"] = append(offeringParameters(offering), map[string]any{"name": "mode", "label": "模式", "type": "text"})
+		}},
+		{"preview_task_id on text to 3d", func(t *testing.T, document map[string]any) {
+			offering := offeringByID(t, document, "meshy/meshy-7.1/text-to-3d")
+			offering["parameters"] = append(offeringParameters(offering), map[string]any{"name": "preview", "wire_name": "preview_task_id", "label": "预览任务", "type": "text"})
 		}},
 		{"lowpoly model type", func(t *testing.T, document map[string]any) {
-			for _, raw := range offeringParameters(offeringByID(t, document, "meshy/meshy-t2.5/text-to-3d")) {
+			for _, raw := range offeringParameters(offeringByID(t, document, "meshy/meshy-t2.5/image-to-3d")) {
 				parameter := raw.(map[string]any)
 				if parameter["name"] == "model_type" {
 					parameter["default"] = "lowpoly"

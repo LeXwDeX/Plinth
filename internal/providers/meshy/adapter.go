@@ -164,7 +164,11 @@ func (a *Adapter) Start(
 	if err != nil {
 		return generation.Observation{}, err
 	}
+	// The v2 create answers the task object (its id); the Creative Lab routes
+	// answer {"result": "<id>"} (docs.meshy.ai/api/v2 task lifecycle, read
+	// 2026-12-04). The Text to 3D create carries both, the same value.
 	var response struct {
+		ID     string `json:"id"`
 		Result string `json:"result"`
 	}
 	if err := a.client.DoJSON(
@@ -178,19 +182,23 @@ func (a *Adapter) Start(
 	); err != nil {
 		return generation.Observation{}, expiredSourceFailure(request, err)
 	}
-	if strings.TrimSpace(response.Result) == "" {
-		return generation.Observation{}, submissionUnknown("Meshy 创建响应缺少 result")
+	remoteID := strings.TrimSpace(response.ID)
+	if remoteID == "" {
+		remoteID = strings.TrimSpace(response.Result)
+	}
+	if remoteID == "" {
+		return generation.Observation{}, submissionUnknown("Meshy 创建响应缺少任务 id")
 	}
 	job := &generation.UpstreamJob{
 		ProviderID: request.Offering.ProviderID,
-		RemoteID:   response.Result,
+		RemoteID:   remoteID,
 	}
 	return generation.Observation{
 		Phase:     generation.UpstreamAccepted,
 		Job:       job,
 		Progress:  0,
 		PollAfter: request.Offering.PollInterval,
-		DedupeKey: response.Result + ":accepted",
+		DedupeKey: remoteID + ":accepted",
 		Dispatch:  dispatchPermit,
 	}, nil
 }
@@ -279,18 +287,15 @@ func (a *Adapter) Observe(
 	ctx context.Context,
 	request generation.ObserveRequest,
 ) (generation.Observation, error) {
-	endpoint, version, err := wireRoute(request.Offering)
+	taskRoute, version, err := wireTaskRoute(request.Offering)
 	if err != nil {
 		return generation.Observation{}, err
-	}
-	if refineAfterPreview(request.Offering) {
-		return a.observeWithRefine(ctx, request, endpoint, version)
 	}
 	var response taskResponse
 	metadata, err := a.client.DoJSONResponse(
 		ctx,
 		http.MethodGet,
-		fmt.Sprintf("openapi/%s/%s/%s", version, endpoint, url.PathEscape(request.Job.RemoteID)),
+		fmt.Sprintf("openapi/%s/%s/%s", version, taskRoute, url.PathEscape(request.Job.RemoteID)),
 		nil,
 		string(request.AttemptID),
 		&response,
@@ -311,11 +316,6 @@ func (a *Adapter) DecodeWebhook(
 	_ context.Context,
 	request generation.WebhookDecodeRequest,
 ) (generation.Observation, error) {
-	// 先预览后精细化的任务只由轮询推进：预览的 webhook 不能完成任务，
-	// 也不带私有检查点。
-	if refineAfterPreview(request.Offering) {
-		return generation.Observation{}, generation.ErrWebhookNotApplicable
-	}
 	var response taskResponse
 	if err := json.Unmarshal(request.Payload, &response); err != nil {
 		return generation.Observation{}, providerFailure(
@@ -323,6 +323,15 @@ func (a *Adapter) DecodeWebhook(
 			false,
 			"Meshy Webhook 返回了无效 JSON",
 		)
+	}
+	// A webhook keeps the payload version it was created with: a v1 body has no
+	// "output" (the results sit at the top level), and the v2 Offering's result
+	// paths read output.*. Such a delivery cannot complete the task; polling
+	// carries it (docs.meshy.ai/api/v2/webhooks, read 2026-12-04).
+	if declaresTaskRoute(request.Offering) {
+		if _, v2Body := response.Raw["output"]; !v2Body {
+			return generation.Observation{}, generation.ErrWebhookNotApplicable
+		}
 	}
 	payloadID := strings.TrimSpace(response.ID)
 	if payloadID == "" {
@@ -376,7 +385,7 @@ func (a *Adapter) DeleteProviderTask(
 	ctx context.Context,
 	request generation.DeleteProviderRequest,
 ) error {
-	endpoint, version, err := wireRoute(request.Offering)
+	taskRoute, version, err := wireTaskRoute(request.Offering)
 	if err != nil {
 		return err
 	}
@@ -394,7 +403,7 @@ func (a *Adapter) DeleteProviderTask(
 		fmt.Sprintf(
 			"openapi/%s/%s/%s",
 			version,
-			endpoint,
+			taskRoute,
 			url.PathEscape(request.Job.RemoteID),
 		),
 		nil,
@@ -418,10 +427,11 @@ type wireOptions struct {
 	ResultReports       []resultReportProjection         `json:"result_reports,omitempty"`
 	InlineModelInput    *inlineModelInput                `json:"inline_model_input,omitempty"`
 	ModelInputProfile   *schema.ModelInputProfileOptions `json:"model_input_profile,omitempty"`
-	// RefineAfterPreview 让 Text to 3D 在一次公开任务内先预览再精细化，
-	// 交付带贴图的最高质量模型（见 refine.go）。精细化请求的覆盖值与
-	// 预览任务引用参数都由 Schema 声明。
-	RefineAfterPreview *refineDeclaration `json:"refine_after_preview,omitempty"`
+	// TaskEndpoint 是读取与删除任务的路径（相对 openapi/<api_version>），
+	// 由 Schema 声明；未声明时沿用创建路径（Creative Lab 仍是每个端点各有
+	// 读取路径）。v2 的全部任务统一在 tasks，结果在 output，请求回显在 input
+	// （docs.meshy.ai/api/v2/tasks，2026-12-04 核对）。
+	TaskEndpoint string `json:"task_endpoint,omitempty"`
 }
 
 // inlineModelInput 声明该 Offering 的 asset 型输入在资产网关不可用时可以
@@ -442,7 +452,7 @@ type resultAssetProjection struct {
 // ValidateOffering 在进程启动时校验 Meshy wire Schema，避免任务已提交并扣费后
 // 才发现结果资产投影缺失或无效。
 func ValidateOffering(offering generation.Offering) error {
-	if _, _, err := wireRoute(offering); err != nil {
+	if _, _, err := wireTaskRoute(offering); err != nil {
 		return err
 	}
 	var options wireOptions
@@ -512,27 +522,6 @@ func ValidateOffering(offering generation.Offering) error {
 	if _, _, err := profiledModelContract(offering); err != nil {
 		return err
 	}
-	// 精细化声明不完整时不能静默退化成只交付预览网格：启动即拒绝。
-	if declaration := options.RefineAfterPreview; declaration != nil &&
-		(len(declaration.Set) > 0 || strings.TrimSpace(declaration.SourceParameter) != "") {
-		if declaration.RateLimitRetries < 0 {
-			return errors.New("refine_after_preview.rate_limit_retries 不能为负数")
-		}
-		resolved, ok := refineDeclarationOf(offering)
-		if !ok {
-			return errors.New("refine_after_preview 必须同时声明 set 与 source_parameter")
-		}
-		declared := false
-		for _, parameter := range offering.Parameters {
-			if parameter.Name == resolved.SourceParameter {
-				declared = true
-				break
-			}
-		}
-		if !declared {
-			return fmt.Errorf("refine_after_preview.source_parameter %q 不是该 Offering 的参数", resolved.SourceParameter)
-		}
-	}
 	// 下游内网零互联网：上游输入一律内联，不依赖公网签名 URL。
 	// asset-array 参考图固定内联；单个 asset 参数必须由 Schema 声明内联上限。
 	if options.InlineModelInput == nil {
@@ -554,6 +543,13 @@ func ValidateOffering(offering generation.Offering) error {
 		}
 	}
 	return nil
+}
+
+// declaresTaskRoute reports an Offering that reads its tasks on a Schema-declared
+// task route (the v2 task object).
+func declaresTaskRoute(offering generation.Offering) bool {
+	var options wireOptions
+	return json.Unmarshal(offering.ProviderOptions, &options) == nil && strings.TrimSpace(options.TaskEndpoint) != ""
 }
 
 // OfferingSupportsOfflineAssets 报告该 Offering 在没有公网资产网关时能否提交：
@@ -590,6 +586,27 @@ func CapabilitySupportsOfflineAssets(offerings []generation.Offering, capability
 		ready = true
 	}
 	return ready
+}
+
+// wireTaskRoute is the route a task is read and deleted on: the Schema's
+// task_endpoint, else the create endpoint.
+func wireTaskRoute(offering generation.Offering) (route string, version string, err error) {
+	endpoint, version, err := wireRoute(offering)
+	if err != nil {
+		return "", "", err
+	}
+	var options wireOptions
+	if err := json.Unmarshal(offering.ProviderOptions, &options); err != nil {
+		return "", "", providerFailure(generation.FailureInvalidInput, false, "Meshy Offering 的 provider_options 不是合法 JSON")
+	}
+	taskEndpoint := strings.TrimSpace(options.TaskEndpoint)
+	if taskEndpoint == "" {
+		return endpoint, version, nil
+	}
+	if !safeEndpointPath(taskEndpoint) {
+		return "", "", providerFailure(generation.FailureInvalidInput, false, "Meshy Offering Schema 的 task_endpoint 不安全")
+	}
+	return taskEndpoint, version, nil
 }
 
 func wireRoute(offering generation.Offering) (endpoint string, version string, err error) {
@@ -800,10 +817,8 @@ func (a *Adapter) projectInput(
 	if options.ModelParameter != "" {
 		_, exists := body[options.ModelParameter]
 		// The Offering's own declaration decides whether the model field is
-		// sent at all: a parameter the projection omits (Meshy's refine step,
-		// whose official parameter table has no ai_model — "Leave it out to
-		// texture with the model that matches the preview") is not injected
-		// here either, so the Provider keeps no branch of its own.
+		// sent at all: a parameter the projection omits (omit_when) is not
+		// injected here either, so the Provider keeps no branch of its own.
 		omitted := false
 		for _, parameter := range request.Offering.Parameters {
 			if parameter.Name == options.ModelParameter {

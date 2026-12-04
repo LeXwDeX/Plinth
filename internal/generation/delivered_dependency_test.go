@@ -16,8 +16,9 @@ import (
 	"github.com/LeXwDeX/Plinth/internal/providers/meshy"
 )
 
-// Exercise real preview/refine HTTP, durable checkpoints, materialization,
-// preparation, grant binding, and downstream HTTP with the default Catalog.
+// Exercise the real one-call Text to 3D HTTP (#835), durable checkpoints,
+// materialization, preparation, grant binding, and downstream HTTP with the
+// default Catalog. The dependency's remote ID is the single source task.
 func TestDeliveredMeshyDependencyFullKernelWire(t *testing.T) {
 	ctx := context.Background()
 	var mu sync.Mutex
@@ -46,23 +47,20 @@ func TestDeliveredMeshyDependencyFullKernelWire(t *testing.T) {
 			mu.Unlock()
 			id := "downstream-" + strings.TrimPrefix(r.URL.Path, "/openapi/v1/")
 			if r.URL.Path == "/openapi/v2/text-to-3d" {
-				id = "preview"
-				if body["mode"] == "refine" {
-					id = "refine"
-					if body["preview_task_id"] != "preview" {
-						t.Errorf("refine body=%#v", body)
-					}
+				id = "source-task"
+				if _, ok := body["mode"]; ok || body["preview_task_id"] != nil || body["texture_model"] != "meshy-7" {
+					t.Errorf("one-call body=%#v", body)
 				}
 			}
 			_ = json.NewEncoder(w).Encode(map[string]string{"result": id})
 			return
 		}
-		if strings.HasPrefix(r.URL.Path, "/openapi/v2/text-to-3d/") {
+		if strings.HasPrefix(r.URL.Path, "/openapi/v2/tasks/") {
 			urls := map[string]string{}
 			for _, format := range []string{"glb", "fbx", "obj", "stl", "usdz", "3mf"} {
 				urls[format] = server.URL + "/assets/" + format
 			}
-			_ = json.NewEncoder(w).Encode(map[string]any{"id": strings.TrimPrefix(r.URL.Path, "/openapi/v2/text-to-3d/"), "status": "SUCCEEDED", "progress": 100, "model_urls": urls})
+			_ = json.NewEncoder(w).Encode(map[string]any{"id": strings.TrimPrefix(r.URL.Path, "/openapi/v2/tasks/"), "type": "text-to-3d", "status": "SUCCEEDED", "progress": 100, "output": map[string]any{"model_urls": urls}})
 			return
 		}
 		_ = json.NewEncoder(w).Encode(map[string]any{"status": "IN_PROGRESS", "progress": 10})
@@ -103,7 +101,7 @@ func TestDeliveredMeshyDependencyFullKernelWire(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	if before.CurrentAttempt.UpstreamJob.RemoteID != "preview" || !strings.Contains(string(before.CurrentAttempt.Opaque), `"refine_task_id":"refine"`) {
+	if before.CurrentAttempt.UpstreamJob.RemoteID != "source-task" || strings.Contains(string(before.CurrentAttempt.Opaque), "refine") {
 		t.Fatalf("source attempt=%#v", before.CurrentAttempt)
 	}
 	for _, tc := range []struct {
@@ -117,7 +115,7 @@ func TestDeliveredMeshyDependencyFullKernelWire(t *testing.T) {
 			if err != nil {
 				t.Fatal(err)
 			}
-			if len(prepared.Dependencies) != 1 || prepared.Dependencies[0].RemoteID != "refine" {
+			if len(prepared.Dependencies) != 1 || prepared.Dependencies[0].RemoteID != "source-task" {
 				t.Fatalf("dependencies=%#v", prepared.Dependencies)
 			}
 			cmd := authorizePrepared(t, ctx, h.repository, prepared, "wire-"+tc.endpoint)
@@ -128,7 +126,7 @@ func TestDeliveredMeshyDependencyFullKernelWire(t *testing.T) {
 			mu.Lock()
 			bodies := posts["/openapi/v1/"+tc.endpoint]
 			mu.Unlock()
-			if len(bodies) != 1 || bodies[0]["input_task_id"] != "refine" {
+			if len(bodies) != 1 || bodies[0]["input_task_id"] != "source-task" {
 				t.Fatalf("wire bodies=%#v", bodies)
 			}
 		})
@@ -137,7 +135,7 @@ func TestDeliveredMeshyDependencyFullKernelWire(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	if after.Task.State != generation.TaskSucceeded || after.CurrentAttempt.UpstreamJob.RemoteID != "preview" || string(after.CurrentAttempt.Opaque) != string(before.CurrentAttempt.Opaque) {
+	if after.Task.State != generation.TaskSucceeded || after.CurrentAttempt.UpstreamJob.RemoteID != "source-task" || string(after.CurrentAttempt.Opaque) != string(before.CurrentAttempt.Opaque) {
 		t.Fatal("source terminal/checkpoint mutated")
 	}
 }

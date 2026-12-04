@@ -30,13 +30,12 @@ func pendingTaskFixture(t *testing.T) map[string]any {
 	return body
 }
 
-// queueUpstream serves one preview task and one refine task whose bodies the
-// test sets.
+// queueUpstream serves the one task the v2 create made, on the unified task
+// route, with the body the test sets.
 type queueUpstream struct {
-	mu      sync.Mutex
-	server  *httptest.Server
-	preview map[string]any
-	refine  map[string]any
+	mu     sync.Mutex
+	server *httptest.Server
+	task   map[string]any
 }
 
 func newQueueUpstream(t *testing.T) *queueUpstream {
@@ -47,19 +46,9 @@ func newQueueUpstream(t *testing.T) *queueUpstream {
 		defer upstream.mu.Unlock()
 		switch {
 		case request.Method == http.MethodPost && request.URL.Path == "/openapi/v2/text-to-3d":
-			var body map[string]any
-			if err := json.NewDecoder(request.Body).Decode(&body); err != nil {
-				t.Error(err)
-			}
-			result := "id-1"
-			if body["mode"] == "refine" {
-				result = "refine-1"
-			}
-			_ = json.NewEncoder(writer).Encode(map[string]string{"result": result})
-		case request.URL.Path == "/openapi/v2/text-to-3d/id-1" && upstream.preview != nil:
-			_ = json.NewEncoder(writer).Encode(upstream.preview)
-		case request.URL.Path == "/openapi/v2/text-to-3d/refine-1" && upstream.refine != nil:
-			_ = json.NewEncoder(writer).Encode(upstream.refine)
+			_ = json.NewEncoder(writer).Encode(map[string]string{"id": "id-1", "result": "id-1"})
+		case request.URL.Path == "/openapi/v2/tasks/id-1" && upstream.task != nil:
+			_ = json.NewEncoder(writer).Encode(upstream.task)
 		default:
 			http.NotFound(writer, request)
 		}
@@ -68,10 +57,10 @@ func newQueueUpstream(t *testing.T) *queueUpstream {
 	return upstream
 }
 
-func (u *queueUpstream) set(preview, refine map[string]any) {
+func (u *queueUpstream) set(task map[string]any) {
 	u.mu.Lock()
 	defer u.mu.Unlock()
-	u.preview, u.refine = preview, refine
+	u.task = task
 }
 
 // withFields copies body with the given fields replaced (nil deletes).
@@ -92,7 +81,7 @@ func withFields(body map[string]any, fields map[string]any) map[string]any {
 
 // #131: Meshy PENDING maps to the generic upstream queue through the
 // connection's status_mapping (queued status words, queue_ahead_field
-// preceding_tasks), in the preview stage and in the private refine stage.
+// preceding_tasks), read on the v2 unified task route (#835).
 func TestPendingMeshyTaskReportsItsUpstreamQueue(t *testing.T) {
 	upstream := newQueueUpstream(t)
 	adapter := newMeshyAdapter(t, meshy.Config{
@@ -101,7 +90,7 @@ func TestPendingMeshyTaskReportsItsUpstreamQueue(t *testing.T) {
 		HTTPClient:      upstream.server.Client(),
 		AllowHTTPAssets: true,
 	})
-	offering := refineOffering(t, upstream.server)
+	offering := textTo3DOffering(t, upstream.server)
 	input := normalizedInput(t, offering, `{"prompt":"castle"}`)
 	ctx := context.Background()
 	started, err := adapter.Start(ctx, generation.StartRequest{
@@ -118,9 +107,11 @@ func TestPendingMeshyTaskReportsItsUpstreamQueue(t *testing.T) {
 		TaskID: "task-1", AttemptID: "attempt-1", Offering: offering,
 		Job: *started.Job, Input: input,
 	}
-	pending := pendingTaskFixture(t)
+	// The recorded dev-test answer is a two-step preview; the v2 one-call task
+	// reports the type text-to-3d.
+	pending := withFields(pendingTaskFixture(t), map[string]any{"type": "text-to-3d"})
 
-	upstream.set(pending, nil)
+	upstream.set(pending)
 	queued, err := adapter.Observe(ctx, request)
 	if err != nil {
 		t.Fatal(err)
@@ -130,7 +121,7 @@ func TestPendingMeshyTaskReportsItsUpstreamQueue(t *testing.T) {
 		t.Fatalf("PENDING with preceding_tasks = phase %s progress %d queue %#v", queued.Phase, queued.Progress, queued.Queue)
 	}
 
-	upstream.set(withFields(pending, map[string]any{"preceding_tasks": nil}), nil)
+	upstream.set(withFields(pending, map[string]any{"preceding_tasks": nil}))
 	uncounted, err := adapter.Observe(ctx, request)
 	if err != nil {
 		t.Fatal(err)
@@ -139,7 +130,7 @@ func TestPendingMeshyTaskReportsItsUpstreamQueue(t *testing.T) {
 		t.Fatalf("PENDING without preceding_tasks still waits in the queue: %#v", uncounted.Queue)
 	}
 
-	upstream.set(withFields(pending, map[string]any{"preceding_tasks": "many"}), nil)
+	upstream.set(withFields(pending, map[string]any{"preceding_tasks": "many"}))
 	invalid, err := adapter.Observe(ctx, request)
 	if err != nil {
 		t.Fatal(err)
@@ -148,36 +139,27 @@ func TestPendingMeshyTaskReportsItsUpstreamQueue(t *testing.T) {
 		t.Fatalf("an invalid count is dropped, the queue is kept: %#v", invalid.Queue)
 	}
 
-	upstream.set(withFields(pending, map[string]any{"status": "IN_PROGRESS", "progress": 20, "preceding_tasks": nil}), nil)
+	upstream.set(withFields(pending, map[string]any{"status": "IN_PROGRESS", "progress": 20, "preceding_tasks": nil}))
 	running, err := adapter.Observe(ctx, request)
 	if err != nil {
 		t.Fatal(err)
 	}
-	if running.Phase != generation.UpstreamRunning || running.Queue != nil {
-		t.Fatalf("IN_PROGRESS = phase %s queue %#v", running.Phase, running.Queue)
+	if running.Phase != generation.UpstreamRunning || running.Progress != 20 || running.Queue != nil {
+		t.Fatalf("IN_PROGRESS = phase %s progress %d queue %#v", running.Phase, running.Progress, running.Queue)
 	}
 
-	succeeded := withFields(pending, map[string]any{
+	upstream.set(withFields(pending, map[string]any{
 		"status": "SUCCEEDED", "progress": 100, "preceding_tasks": nil,
-		"model_urls": map[string]string{"glb": upstream.server.URL + "/preview.glb"},
-	})
-	upstream.set(succeeded, nil)
-	submitted, err := adapter.Observe(ctx, request)
+		"output": map[string]any{
+			"model_urls": map[string]string{"glb": upstream.server.URL + "/model.glb"}, "thumbnail_url": nil,
+			"alpha_thumbnail_url": nil, "texture_urls": []any{},
+		},
+	}))
+	done, err := adapter.Observe(ctx, request)
 	if err != nil {
 		t.Fatal(err)
 	}
-	if submitted.Phase != generation.UpstreamRunning || submitted.Progress != 50 || submitted.Queue != nil {
-		t.Fatalf("refine submitted = phase %s progress %d queue %#v", submitted.Phase, submitted.Progress, submitted.Queue)
-	}
-
-	request.Opaque = submitted.Opaque
-	upstream.set(succeeded, withFields(pending, map[string]any{"id": "refine-1", "mode": "refine", "type": "text-to-3d-refine", "preceding_tasks": 7}))
-	refineQueued, err := adapter.Observe(ctx, request)
-	if err != nil {
-		t.Fatal(err)
-	}
-	if refineQueued.Phase != generation.UpstreamRunning || refineQueued.Progress != 50 ||
-		refineQueued.Queue == nil || refineQueued.Queue.Ahead == nil || *refineQueued.Queue.Ahead != 7 {
-		t.Fatalf("queued refine = phase %s progress %d queue %#v", refineQueued.Phase, refineQueued.Progress, refineQueued.Queue)
+	if done.Phase != generation.UpstreamCompleted || done.Queue != nil || len(done.Artifacts) != 1 {
+		t.Fatalf("SUCCEEDED = phase %s queue %#v artifacts %d", done.Phase, done.Queue, len(done.Artifacts))
 	}
 }

@@ -17,8 +17,8 @@ import (
 
 // The upstream refetch path (#295): after the Task ended, the kernel reads the
 // accepted Meshy task (GET) once more with paid dispatch denied, then downloads
-// the signed result URL. No create (POST) is ever sent. With refine after
-// preview the checkpointed refine task is read, never a new refine dispatch.
+// the signed result URL. No create (POST) is ever sent. A v2 Offering reads the
+// task on the unified task route (#835), a legacy declaration on its endpoint.
 func TestMeshyRefetchReadsTheAcceptedTaskWithoutCreate(t *testing.T) {
 	var posts atomic.Int32
 	var upstream *httptest.Server
@@ -29,10 +29,15 @@ func TestMeshyRefetchReadsTheAcceptedTaskWithoutCreate(t *testing.T) {
 			return
 		}
 		switch r.URL.Path {
-		case "/openapi/v2/text-to-3d/remote-42", "/openapi/v2/text-to-3d/refine-7":
+		case "/openapi/v2/text-to-3d/remote-42":
 			_ = json.NewEncoder(w).Encode(map[string]any{
 				"id": r.URL.Path, "status": "SUCCEEDED", "progress": 100,
 				"model_urls": map[string]string{"glb": upstream.URL + "/asset.glb"},
+			})
+		case "/openapi/v2/tasks/remote-42":
+			_ = json.NewEncoder(w).Encode(map[string]any{
+				"id": "remote-42", "type": "text-to-3d", "status": "SUCCEEDED", "progress": 100,
+				"output": map[string]any{"model_urls": map[string]string{"glb": upstream.URL + "/asset.glb"}},
 			})
 		case "/asset.glb":
 			w.Header().Set("Content-Type", "model/gltf-binary")
@@ -49,12 +54,12 @@ func TestMeshyRefetchReadsTheAcceptedTaskWithoutCreate(t *testing.T) {
 		AssetHosts:      []string{parsed.Hostname()},
 		ProviderOptions: json.RawMessage(`{"endpoint":"text-to-3d","api_version":"v2","model_parameter":"ai_model","result_assets":[{"path":"model_urls","role":"model","mode":"map"}]}`),
 	}
-	refine := single
-	refine.ProviderOptions = json.RawMessage(`{"endpoint":"text-to-3d","api_version":"v2","model_parameter":"ai_model","refine_after_preview":{"set":{"mode":"refine"},"source_parameter":"preview_task_id"},"result_assets":[{"path":"model_urls","role":"model","mode":"map"}]}`)
+	unified := single
+	unified.ProviderOptions = json.RawMessage(`{"endpoint":"text-to-3d","api_version":"v2","task_endpoint":"tasks","task_type":"text-to-3d","model_parameter":"ai_model","result_assets":[{"path":"output.model_urls","role":"model","mode":"map"}]}`)
 	ctx := generation.WithDeniedDispatchCheckpointer(context.Background())
 	for name, request := range map[string]generation.ObserveRequest{
-		"single stage":         {TaskID: "failed-task", AttemptID: "failed-attempt", Offering: single, Job: generation.UpstreamJob{ProviderID: "meshy", RemoteID: "remote-42"}},
-		"refine after preview": {TaskID: "failed-task", AttemptID: "failed-attempt", Offering: refine, Input: json.RawMessage(`{"prompt":"castle","mode":"refine"}`), Job: generation.UpstreamJob{ProviderID: "meshy", RemoteID: "remote-42"}, Opaque: json.RawMessage(`{"refine_task_id":"refine-7"}`)},
+		"endpoint route":     {TaskID: "failed-task", AttemptID: "failed-attempt", Offering: single, Job: generation.UpstreamJob{ProviderID: "meshy", RemoteID: "remote-42"}},
+		"unified task route": {TaskID: "failed-task", AttemptID: "failed-attempt", Offering: unified, Input: json.RawMessage(`{"prompt":"castle"}`), Job: generation.UpstreamJob{ProviderID: "meshy", RemoteID: "remote-42"}},
 	} {
 		t.Run(name, func(t *testing.T) {
 			observed, err := adapter.Observe(ctx, request)
