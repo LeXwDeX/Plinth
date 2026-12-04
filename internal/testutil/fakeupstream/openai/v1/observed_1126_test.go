@@ -64,6 +64,32 @@ func TestSelfImageMarkerDrawsAPictureTheRequestNeverAskedFor(t *testing.T) {
 	}
 }
 
+// #720: a self-drawn picture differs between requests and repeats for the
+// same request.
+func TestSelfImagePictureFollowsTheRequest(t *testing.T) {
+	f := newFixture(t, fakeupstream.Config{})
+	draw := func(prompt string) string {
+		t.Helper()
+		frames := f.respondStream(map[string]any{"model": "gpt-astra",
+			"input": []map[string]any{{"role": "user", "content": prompt + " " + SelfImageMarker}}})
+		for _, frame := range frames {
+			if item, ok := frame.data["item"].(map[string]any); ok && item["type"] == "image_generation_call" && item["status"] == "completed" {
+				result, _ := item["result"].(string)
+				return result
+			}
+		}
+		t.Fatalf("no completed image_generation_call in %v", types(frames))
+		return ""
+	}
+	front, side := draw("draw the front"), draw("draw the side")
+	if front == "" || front == side {
+		t.Fatal("two requests drew the same picture bytes")
+	}
+	if again := draw("draw the front"); again != front {
+		t.Fatal("the same request drew different bytes")
+	}
+}
+
 // The hold before .completed (the real round took 80 to 125 seconds) is opt-in
 // and ends when the client goes away.
 func TestSelfImageHoldIsOptIn(t *testing.T) {

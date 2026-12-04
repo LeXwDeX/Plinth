@@ -3,7 +3,9 @@ package fakeupstream
 import (
 	"bytes"
 	"compress/zlib"
+	"crypto/sha256"
 	"encoding/binary"
+	"encoding/hex"
 	"fmt"
 	"hash/crc32"
 	"image"
@@ -52,6 +54,15 @@ type PictureSpec struct {
 	Transparent bool
 	// Variant shades the subject so n>1 candidates differ byte for byte.
 	Variant int
+	// Mark tells requests apart (RequestMark): a non-empty mark is written into
+	// one ancillary chunk (a PNG tEXt chunk after IHDR, a JPEG COM segment
+	// after SOI) that every decoder skips, so two different requests answer
+	// different bytes while the pixels, size, format and MIME stay the same,
+	// and the same request answers the same bytes again. Real services answer
+	// different pictures for different requests; the fake used to answer the
+	// same bytes for every request of one size, so the three views of a
+	// three-view set had one SHA-256 and a lineage could not tell them apart.
+	Mark string
 }
 
 var pictureCache sync.Map // PictureSpec -> File
@@ -63,8 +74,12 @@ func Picture(spec PictureSpec) (File, error) {
 		int64(spec.Width)*int64(spec.Height) > MaxPicturePixels {
 		return File{}, fmt.Errorf("fakeupstream: picture size %dx%d is outside 1..%d pixels and 1..%d per side", spec.Width, spec.Height, MaxPicturePixels, MaxPictureEdge)
 	}
+	// The drawn picture is cached without its mark, so the cache stays bounded
+	// by the sizes and variants asked for, never by the number of requests.
+	mark := spec.Mark
+	spec.Mark = ""
 	if cached, ok := pictureCache.Load(spec); ok {
-		return cached.(File), nil
+		return MarkFile(cached.(File), mark), nil
 	}
 	var file File
 	switch spec.Format {
@@ -93,7 +108,62 @@ func Picture(spec PictureSpec) (File, error) {
 		return File{}, fmt.Errorf("fakeupstream: no picture for image format %q", spec.Format)
 	}
 	pictureCache.Store(spec, file)
-	return file, nil
+	return MarkFile(file, mark), nil
+}
+
+// RequestMark derives a picture mark from the parts of a request that tell it
+// apart (the decoded body, the digests of its pictures): the first 16 hex
+// digits of their SHA-256. It is deterministic, so a replayed request answers
+// the same bytes; nothing random or counted goes into it.
+func RequestMark(parts ...[]byte) string {
+	digest := sha256.New()
+	for _, part := range parts {
+		var length [8]byte
+		binary.BigEndian.PutUint64(length[:], uint64(len(part)))
+		digest.Write(length[:])
+		digest.Write(part)
+	}
+	return hex.EncodeToString(digest.Sum(nil))[:16]
+}
+
+// RequestMarkNote is the endpoint-table wording of PictureSpec.Mark for the 2D
+// fakes that mark their pictures.
+const RequestMarkNote = "Different requests answer different picture bytes and the same request the same bytes again: a mark derived from the request content (model, prompt, reference pictures) is written into one ancillary chunk (PNG tEXt, JPEG COM) that decoders skip, so the pixels, size, format and MIME are unchanged (constructed, #720: real services answer different pictures for different requests; WebP answers are not marked)."
+
+// markKeyword is the tEXt keyword (and the JPEG comment prefix) of a mark.
+const markKeyword = "fake-request"
+
+// MarkFile writes mark into a fake PNG or JPEG (see PictureSpec.Mark); an empty
+// mark, another format or bytes that are not a PNG or JPEG are returned as they
+// are. The result is a new slice: the input bytes are never changed.
+func MarkFile(file File, mark string) File {
+	if mark == "" {
+		return file
+	}
+	data := file.Data
+	switch {
+	case bytes.HasPrefix(data, []byte("\x89PNG\r\n\x1a\n")) && len(data) >= 33:
+		// Signature (8) and the IHDR chunk (25): the tEXt chunk goes right after.
+		const afterHeader = 33
+		payload := markKeyword + "\x00" + mark
+		out := make([]byte, 0, len(data)+12+len(payload))
+		out = append(out, data[:afterHeader]...)
+		out = binary.BigEndian.AppendUint32(out, uint32(len(payload)))
+		start := len(out)
+		out = append(out, "tEXt"...)
+		out = append(out, payload...)
+		out = binary.BigEndian.AppendUint32(out, crc32.ChecksumIEEE(out[start:]))
+		file.Data = append(out, data[afterHeader:]...)
+	case len(data) >= 2 && data[0] == 0xFF && data[1] == 0xD8:
+		text := markKeyword + " " + mark
+		length := len(text) + 2 // the length field counts itself
+		out := make([]byte, 0, len(data)+2+length)
+		out = append(out, data[:2]...)
+		out = append(out, 0xFF, 0xFE, byte(length>>8), byte(length))
+		out = append(out, text...)
+		file.Data = append(out, data[2:]...)
+	}
+	return file
 }
 
 // ParseSize reads a "WIDTHxHEIGHT" size (the form every 2D Offering sends).

@@ -120,6 +120,77 @@ func TestPictureIsDeterministicAndVariantsDiffer(t *testing.T) {
 	}
 }
 
+// #720: a mark (RequestMark) makes two requests answer different bytes while
+// the pixels, size, format and MIME stay those of the unmarked picture; the
+// same mark answers the same bytes again, and a weighted picture keeps both.
+func TestMarkedPicturesDifferOnlyInTheirBytes(t *testing.T) {
+	front, side := fakeupstream.RequestMark([]byte("front view")), fakeupstream.RequestMark([]byte("side view"))
+	if front == side || front != fakeupstream.RequestMark([]byte("front view")) {
+		t.Fatalf("RequestMark is not a deterministic digest: %q %q", front, side)
+	}
+	if fakeupstream.RequestMark([]byte("ab"), []byte("c")) == fakeupstream.RequestMark([]byte("a"), []byte("bc")) {
+		t.Fatal("RequestMark must tell its parts apart")
+	}
+	for _, spec := range []fakeupstream.PictureSpec{
+		{Format: "png", Width: 96, Height: 64},
+		{Format: "png", Width: 96, Height: 64, Transparent: true},
+		{Format: "jpeg", Width: 96, Height: 64, Variant: 2},
+	} {
+		plain, err := fakeupstream.Picture(spec)
+		if err != nil {
+			t.Fatal(err)
+		}
+		marked := map[string][]byte{}
+		for _, mark := range []string{front, side} {
+			spec.Mark = mark
+			first, err := fakeupstream.Picture(spec)
+			if err != nil {
+				t.Fatal(err)
+			}
+			again, _ := fakeupstream.Picture(spec)
+			if !bytes.Equal(first.Data, again.Data) {
+				t.Fatalf("%s: the same mark answered different bytes", spec.Format)
+			}
+			if first.MediaType != plain.MediaType || bytes.Equal(first.Data, plain.Data) {
+				t.Fatalf("%s: marked %s, plain %s, same bytes %v", spec.Format, first.MediaType, plain.MediaType, bytes.Equal(first.Data, plain.Data))
+			}
+			picture, format := decode(t, first.Data)
+			want, _ := decode(t, plain.Data)
+			if format != spec.Format || picture.Bounds() != want.Bounds() {
+				t.Fatalf("%s: marked picture decodes as %s %v", spec.Format, format, picture.Bounds())
+			}
+			for y := 0; y < want.Bounds().Dy(); y += 7 {
+				for x := 0; x < want.Bounds().Dx(); x += 7 {
+					if picture.At(x, y) != want.At(x, y) {
+						t.Fatalf("%s: the mark changed pixel %d,%d", spec.Format, x, y)
+					}
+				}
+			}
+			info, err := imageinspect.Inspect(first.Data, imageinspect.Limits{MaxBytes: 4 << 20, MaxPixels: 8 << 20})
+			if err != nil || info.Width != spec.Width || info.Height != spec.Height || info.HasAlpha != spec.Transparent {
+				t.Fatalf("%s: inspect %v %+v", spec.Format, err, info)
+			}
+			weighted, err := fakeupstream.WeightedPicture(spec, fakeupstream.PictureWeight{Bytes: 200000})
+			if err != nil || len(weighted.Data) < 200000 || !bytes.Contains(weighted.Data, []byte(mark)) {
+				t.Fatalf("%s: weighted marked picture %d bytes, %v", spec.Format, len(weighted.Data), err)
+			}
+			marked[mark] = first.Data
+		}
+		if bytes.Equal(marked[front], marked[side]) {
+			t.Fatalf("%s: two marks answered the same bytes", spec.Format)
+		}
+		// The unmarked picture is cached apart and stays as it was.
+		spec.Mark = ""
+		if again, _ := fakeupstream.Picture(spec); !bytes.Equal(again.Data, plain.Data) {
+			t.Fatalf("%s: a mark changed the unmarked picture", spec.Format)
+		}
+	}
+	other := fakeupstream.File{MediaType: "image/webp", Data: []byte("RIFF....WEBP")}
+	if got := fakeupstream.MarkFile(other, front); !bytes.Equal(got.Data, other.Data) {
+		t.Fatal("a format the mark does not know must be left alone")
+	}
+}
+
 // I19: a transparent PNG has a clear background and an opaque subject.
 func TestTransparentPictureHasAnAlphaChannel(t *testing.T) {
 	file, err := fakeupstream.Picture(fakeupstream.PictureSpec{Format: "png", Width: 128, Height: 128, Transparent: true})

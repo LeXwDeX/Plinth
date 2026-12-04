@@ -5,11 +5,13 @@ import (
 	"encoding/base64"
 	"encoding/json"
 	"net/http"
+	"reflect"
 	"strings"
 	"testing"
 	"time"
 
 	"github.com/LeXwDeX/Plinth/internal/testutil/fakeupstream"
+	"github.com/LeXwDeX/Plinth/internal/testutil/fakeupstream/align"
 	"github.com/LeXwDeX/Plinth/internal/testutil/fakeupstream/testkit"
 )
 
@@ -402,6 +404,54 @@ func TestDocumentedUpstreamCodesAreReachable(t *testing.T) {
 	})
 }
 
+// The real 2026-11-29 refusal of a closed endpoint (both text-to-image and
+// image-to-image) is answered byte for byte as recorded when a test names it,
+// and only then: without the header the same requests still succeed.
+func TestClosedEndpointAnswersTheRecordedRefusal(t *testing.T) {
+	samples, err := fakeupstream.LoadSamples(sampleFS,
+		"testdata/jimeng-api-v3-closed-endpoint-text-to-image-2026-11-29.candidate.json",
+		"testdata/jimeng-api-v3-closed-endpoint-image-to-image-2026-11-29.candidate.json")
+	if err != nil {
+		t.Fatal(err)
+	}
+	exchanges := samples.Find("POST "+samplePrefix+"/images/generations", "")
+	if len(exchanges) != 2 {
+		t.Fatalf("the closed-endpoint samples hold %d exchanges, want text-to-image and image-to-image", len(exchanges))
+	}
+	var want, other map[string]any
+	if json.Unmarshal(exchanges[0].Response.Body.JSON, &want) != nil || json.Unmarshal(exchanges[1].Response.Body.JSON, &other) != nil ||
+		!reflect.DeepEqual(want, other) {
+		t.Fatalf("the two recorded refusals differ: %s %s", exchanges[0].Response.Body.JSON, exchanges[1].Response.Body.JSON)
+	}
+	reference := align.DataURI(align.ReferencePNG(64))
+	requests := map[string]map[string]any{
+		"text-to-image":  body("a cube", "b64_json", nil),
+		"image-to-image": body("make the sphere blue", "b64_json", map[string]any{"image": []string{reference}}),
+	}
+	for name, request := range requests {
+		t.Run(name, func(t *testing.T) {
+			f := newFixture(t, fakeupstream.Config{})
+			status, header, raw := f.Raw("POST", Prefix+"/images/generations", key, request, UpstreamCodeHeader, ClosedEndpointCode)
+			var got map[string]any
+			if err := json.Unmarshal(raw, &got); err != nil {
+				t.Fatalf("%d %s", status, raw)
+			}
+			if status != http.StatusBadRequest || !strings.HasPrefix(header.Get("Content-Type"), "application/json") {
+				t.Fatalf("status %d, Content-Type %q", status, header.Get("Content-Type"))
+			}
+			if !reflect.DeepEqual(got, want) {
+				t.Fatalf("answered %v, recorded %v", got, want)
+			}
+			if testkit.Field(t, got, "error", "type") != "Bad Request" || testkit.Field(t, got, "error", "param") != "" {
+				t.Fatalf("the recorded type and param changed: %v", got)
+			}
+			if status, decoded := generateRequest(f, request); status != http.StatusOK || decoded["data"] == nil {
+				t.Fatalf("without the header the request answers %d %v", status, decoded)
+			}
+		})
+	}
+}
+
 func TestDriftFakeResponsesMatchTheRealSamples(t *testing.T) {
 	samples, err := fakeupstream.LoadSamples(sampleFS, sampleFiles...)
 	if err != nil {
@@ -420,6 +470,12 @@ func TestDriftFakeResponsesMatchTheRealSamples(t *testing.T) {
 			testkit.AssertSameShape(t, name+" success", exchange.Response.Body.JSON, raw)
 			checked[name] = true
 		case http.StatusBadRequest:
+			if strings.Contains(string(exchange.Response.Body.JSON), ClosedEndpointCode) {
+				_, _, raw := f.Raw("POST", Prefix+"/images/generations", key, body("a cube", "b64_json", nil), UpstreamCodeHeader, ClosedEndpointCode)
+				testkit.AssertSameShape(t, "closed endpoint", exchange.Response.Body.JSON, raw)
+				checked["closed endpoint"] = true
+				continue
+			}
 			_, _, raw := f.Raw("POST", Prefix+"/images/generations", key, map[string]any{"model": Model})
 			testkit.AssertSameShape(t, "400", exchange.Response.Body.JSON, raw)
 			checked["400"] = true
@@ -429,7 +485,7 @@ func TestDriftFakeResponsesMatchTheRealSamples(t *testing.T) {
 			checked["401"] = true
 		}
 	}
-	for _, want := range []string{"inline", "url", "400", "401"} {
+	for _, want := range []string{"inline", "url", "400", "401", "closed endpoint"} {
 		if !checked[want] {
 			t.Errorf("the sample has no %s exchange to compare", want)
 		}
