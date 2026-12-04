@@ -59,6 +59,16 @@ func (opened *choiceOpenedCalls) onlyOpened(calls []agents.ToolCall) bool {
 	return true
 }
 
+// any reports whether a call of this run opened a card.
+func (opened *choiceOpenedCalls) any() bool {
+	if opened == nil {
+		return false
+	}
+	opened.mu.Lock()
+	defer opened.mu.Unlock()
+	return len(opened.ids) > 0
+}
+
 // endsAtCard reports whether the reply ends at the card its last round opened:
 // the round's calls all opened one, and the reply already says something. A
 // reply with no visible text still gets its follow-up round, so the person is

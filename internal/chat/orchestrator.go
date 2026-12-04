@@ -1984,6 +1984,12 @@ func (orchestrator *Orchestrator) Process(
 	// followUpErr is the follow-up request's failure that ended the loop, if
 	// any; a reply left empty by it is told from it.
 	var followUpErr error
+	// cardStands says the reply holds a card that opened in this run and still
+	// waits for the person (#827): the card is then the reply's content, so a
+	// follow-up round that writes nothing is not an empty reply and the reply
+	// is not a missing result. A turn that failed or whose follow-up broke
+	// keeps its own notes.
+	cardStands := func() bool { return openedCards.any() && !failed && followUpErr == nil }
 	// malformedCalls are the calls of this round whose arguments the model
 	// wrote as invalid JSON (#378); the checkpoint keeps them.
 	var malformedCalls, invalidJSONCalls []string
@@ -2341,7 +2347,7 @@ func (orchestrator *Orchestrator) Process(
 			break
 		}
 		orchestrator.recordUsage(ctx, command, followUp.Model, next.Usage, followUp)
-		emptyReply = orchestrator.noteEmptyReply(command, next, effectiveRound+1)
+		emptyReply = !cardStands() && orchestrator.noteEmptyReply(command, next, effectiveRound+1)
 		if err := streamFilter.Flush(followUpRound.emitText); err != nil {
 			if orchestrator.turnCanceled(turnKey) {
 				return finalizeStop()
@@ -2389,7 +2395,7 @@ func (orchestrator *Orchestrator) Process(
 		} else {
 			assistant.Content += "\n\n" + note
 		}
-	} else if assistant.Content == "" && len(assistant.ImageURLs) == 0 {
+	} else if assistant.Content == "" && len(assistant.ImageURLs) == 0 && !cardStands() {
 		assistant.Content = orchestrator.text(ctx, orchestrator.schema.Presentation.Messages.NoResult)
 		// #120: a follow-up refused for a used-up balance or quota says so
 		// instead of asking for a retry that cannot succeed.

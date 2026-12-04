@@ -5,6 +5,7 @@ import (
 	"encoding/json"
 	"errors"
 	"fmt"
+	"strings"
 	"sync"
 	"testing"
 
@@ -194,6 +195,86 @@ func TestCardAfterAnEarlierRoundEndsTheReply_827(t *testing.T) {
 	if asked != 2 || stored != "先看一下。" {
 		t.Fatalf("asked %d times, reply %q; the card of a later round ends the reply too", asked, stored)
 	}
+}
+
+// A card the turn opened is the reply's content: the follow-up round that the
+// bare card (or the card next to another call) still gets writes nothing, as
+// the prompt asks, and that is neither an empty reply nor a missing result.
+func wantCardStands827(t *testing.T, stored string, turn chat.Turn, want string) {
+	t.Helper()
+	messages := configuredChatSchema(t).Presentation.Messages
+	if stored != want {
+		t.Fatalf("reply = %q, want the text written before the card %q and nothing else", stored, want)
+	}
+	for _, note := range []string{messages.AgentEmptyResponse, messages.NoResult} {
+		if note != "" && strings.Contains(stored, note) {
+			t.Fatalf("reply = %q carries the note %q beside a card that stands", stored, note)
+		}
+	}
+	wantTurnEnd(t, turn, "configured-turn-done", configuredEndReasons.Completed)
+}
+
+func TestSilentFollowUpAfterABareCardIsNotAnEmptyReply_827(t *testing.T) {
+	stored, asked, turn := runCardReply827(t, []cardRound827{
+		{calls: []string{"card"}},
+		{},
+	})
+	if asked != 2 {
+		t.Fatalf("asked %d times; a bare card keeps its follow-up round", asked)
+	}
+	wantCardStands827(t, stored, turn, "")
+}
+
+func TestSilentFollowUpAfterTheCardNextToAnotherCallIsNotAnEmptyReply_827(t *testing.T) {
+	stored, asked, turn := runCardReply827(t, []cardRound827{
+		{text: findings827, calls: []string{"card", "read"}},
+		{},
+	})
+	if asked != 2 {
+		t.Fatalf("asked %d times; the other call's result still needs its follow-up round", asked)
+	}
+	wantCardStands827(t, stored, turn, findings827)
+}
+
+// The card of an earlier round counts for the later rounds of the turn too.
+func TestSilentRoundAfterAnEarlierCardIsNotAnEmptyReply_827(t *testing.T) {
+	stored, asked, turn := runCardReply827(t, []cardRound827{
+		{text: findings827, calls: []string{"card", "read"}},
+		{calls: []string{"read"}},
+		{},
+	})
+	if asked != 3 {
+		t.Fatalf("asked %d times", asked)
+	}
+	wantCardStands827(t, stored, turn, findings827)
+}
+
+// Without an opened card a silent follow-up is still an empty reply: the
+// fallback covers the card only.
+func TestSilentFollowUpWithoutACardStillReportsAnEmptyReply_827(t *testing.T) {
+	stored, asked, turn := runCardReply827(t, []cardRound827{
+		{text: "我先看一下。", calls: []string{"read"}},
+		{},
+	})
+	empty := configuredChatSchema(t).Presentation.Messages.AgentEmptyResponse
+	if asked != 2 || !strings.HasPrefix(stored, "我先看一下。") || !strings.Contains(stored, empty) {
+		t.Fatalf("asked %d times, reply %q; want the empty-response note", asked, stored)
+	}
+	wantTurnEnd(t, turn, "configured-turn-done", configuredEndReasons.EmptyResponse)
+}
+
+// A card that was refused is no card: the silent follow-up that follows is
+// still an empty reply.
+func TestSilentFollowUpAfterARefusedCardStillReportsAnEmptyReply_827(t *testing.T) {
+	stored, asked, turn := runCardReply827(t, []cardRound827{
+		{text: findings827, calls: []string{"fail"}},
+		{},
+	})
+	empty := configuredChatSchema(t).Presentation.Messages.AgentEmptyResponse
+	if asked != 2 || !strings.HasPrefix(stored, findings827) || !strings.Contains(stored, empty) {
+		t.Fatalf("asked %d times, reply %q; want the empty-response note", asked, stored)
+	}
+	wantTurnEnd(t, turn, "configured-turn-done", configuredEndReasons.EmptyResponse)
 }
 
 // Only a card that was really opened marks its result: a refused or invalid
