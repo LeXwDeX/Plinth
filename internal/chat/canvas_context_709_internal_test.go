@@ -180,6 +180,68 @@ func TestCanvasPromptLineOnlyOutsideACanvasTurn709(t *testing.T) {
 	}
 }
 
+// #753: the board line is not only a count. It tells the Agent to look at the
+// board with the declared tool first when the turn names no material, and to
+// ask with a choice card when it cannot tell which image is meant. It is text
+// only: the tool still refuses on a turn that carries an image (server side).
+func TestCanvasPromptLineAsksToLookBeforeUsingAHistoryImage753(t *testing.T) {
+	schema := canvasLayersSchema709(t)
+	orchestrator := &Orchestrator{schema: schema}
+	board := &CanvasContext{Total: 5, OffConversation: 3}
+	line := orchestrator.canvasPrompt(context.Background(), TurnOptions{CanvasContext: board})
+	for _, want := range []string{
+		"没有附图或选中",
+		"没指明是哪张素材",
+		"先调用 " + schema.CanvasLayers.ToolName + " 看一次",
+		"不要直接用对话里的历史图",
+		"技能做法里写着先查历史图片时也先看画板",
+		"上一轮之后新放的图层优先，其次才是对话里的历史图",
+		"出一张选择卡",
+	} {
+		if !strings.Contains(line, want) {
+			t.Errorf("the board line lacks %q: %q", want, line)
+		}
+	}
+	if strings.Contains(line, "{") {
+		t.Errorf("the board line keeps a placeholder: %q", line)
+	}
+	if line := orchestrator.canvasPrompt(context.Background(), TurnOptions{CanvasContext: board, InputSource: "canvas"}); line != "" {
+		t.Errorf("a canvas turn carries the board line: %q", line)
+	}
+}
+
+// #753: an English turn gets the same rules from the English bundle.
+func TestEnglishCanvasPromptLineAsksToLookBeforeUsingAHistoryImage753(t *testing.T) {
+	loaded, err := catalog.LoadDefault()
+	if err != nil {
+		t.Fatal(err)
+	}
+	texts, err := catalog.NewTextLocalizer(loaded.Application())
+	if err != nil {
+		t.Fatal(err)
+	}
+	schema := canvasLayersSchema709(t)
+	orchestrator := &Orchestrator{schema: schema, texts: texts}
+	board := &CanvasContext{Total: 5, OffConversation: 3}
+	line := orchestrator.canvasPrompt(catalog.WithLocale(context.Background(), "en"), TurnOptions{CanvasContext: board})
+	for _, want := range []string{
+		"no attached or selected image",
+		"did not say which asset",
+		"call " + schema.CanvasLayers.ToolName + " once to look",
+		"instead of reaching for an older image from the conversation",
+		"even where a skill says to look up history images first",
+		"layers added since the last turn come first, then images from the conversation",
+		"show a choice card",
+	} {
+		if !strings.Contains(line, want) {
+			t.Errorf("the English board line lacks %q: %q", want, line)
+		}
+	}
+	if strings.Contains(line, "{") {
+		t.Errorf("the English board line keeps a placeholder: %q", line)
+	}
+}
+
 func TestCanvasContextSurvivesTheStoredTurn709(t *testing.T) {
 	stored := TurnOptions{CanvasContext: &CanvasContext{Total: 1, Layers: []CanvasLayerContext{
 		{ID: "a", Handle: "@canvas1", Picture: &Attachment{Kind: "image", URL: "/api/assets/in_1"}}}}}

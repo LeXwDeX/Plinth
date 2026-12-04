@@ -42,7 +42,7 @@ func TestShippedPromptAsksBeforeAnUnapproved3DRedo_751(t *testing.T) {
 		if end := strings.Index(paragraph, "\n"); end >= 0 {
 			paragraph = paragraph[:end]
 		}
-		for _, want := range []string{"不出批准卡时", "先报告自检发现", "ask_choice 问一次", "用户本轮已要求的直接做", "修补照旧直接做"} {
+		for _, want := range []string{"不出批准卡时", "先报告自检发现", "ask_choice 问一次", "只有用户本轮明确要求重做或另出一版才直接做", "只说转成 3D 只算一版", "修补照旧直接做"} {
 			if !strings.Contains(paragraph, want) {
 				t.Errorf("the 3D redo rule lacks %q", want)
 			}
@@ -50,6 +50,11 @@ func TestShippedPromptAsksBeforeAnUnapproved3DRedo_751(t *testing.T) {
 	}
 	if found != 1 {
 		t.Errorf("the 3D redo rule appears %d times in the craft briefs, want 1", found)
+	}
+	for _, prompt := range agent.CraftPrompts {
+		if strings.Contains(prompt.Text, "用户本轮已要求的直接做") {
+			t.Errorf("craft %q still lets \"asked for 3D\" count as asking for a redo", prompt.ID)
+		}
 	}
 }
 

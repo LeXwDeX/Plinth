@@ -2623,7 +2623,9 @@ func (orchestrator *Orchestrator) agentRequest(
 	sections.add("visual_anchors", orchestrator.visualAnchorsPrompt(options))
 	sections.add("selection", orchestrator.selectionPrompt(options))
 	// #709: one line when the frozen board holds layers on a turn that is not
-	// a canvas turn; the guidance itself lives in the tool's description.
+	// a canvas turn. Since #753 the line also says to look at the board before
+	// using a history image; the rest of the guidance is in the tool's
+	// description and result note.
 	sections.add("canvas_layers", orchestrator.canvasPrompt(ctx, options))
 	sections.add("brief", orchestrator.briefPrompt(options))
 	// The project block follows the brief and precedes the session settings;
