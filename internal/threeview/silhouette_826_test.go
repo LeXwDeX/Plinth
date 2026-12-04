@@ -308,3 +308,51 @@ func TestAnUnevenBackdropDoesNotRejectACorrectBack(t *testing.T) {
 		})
 	}
 }
+
+// One view on a plain backdrop keeps its outline while the other, on a two-tone
+// backdrop, falls back to the distance rule. Compared across the two rules the
+// pale body would count in one view and not in the other, and a correct back
+// would be rejected where both views read by the distance rule pass: the two
+// views are compared by the distance rule then.
+func TestAViewThatFellBackIsComparedByTheSameRule(t *testing.T) {
+	twoTones := func(y int) color.NRGBA {
+		if y < sceneHeight/2 {
+			return color.NRGBA{R: 225, G: 225, B: 225, A: 255}
+		}
+		return color.NRGBA{R: 201, G: 201, B: 201, A: 255}
+	}
+	plainFront := statueScene{props: true, gold: paleGold}
+	plainBack := statueScene{props: true, propsMirrored: true, gold: paleGold}
+	unevenFront, unevenBack := plainFront, plainBack
+	unevenFront.backdrop, unevenBack.backdrop = twoTones, twoTones
+	for _, test := range []struct {
+		name        string
+		front, back statueScene
+	}{
+		{"the back fell back", plainFront, unevenBack},
+		{"the front fell back", unevenFront, plainBack},
+	} {
+		t.Run(test.name, func(t *testing.T) {
+			checks := backChecks(t, defaultThreeViewSchema(t), test.front.picture(), test.back.picture())
+			if failed := failedNames(checks); len(failed) != 0 {
+				t.Fatalf("a correct back view was rejected across two rules: %v (%+v)", failed, checks)
+			}
+		})
+	}
+	// The scene is one where the outline matters: read by outline on both
+	// plain backdrops the pale body is counted.
+	limits := imageinspect.Limits{}
+	options := imageinspect.AppearanceOptions{SubjectThreshold: 32, OutlineThreshold: 16}
+	plain, err := imageinspect.MeasureOutline(scenePNG(t, plainBack.picture()), limits, options)
+	if err != nil {
+		t.Fatal(err)
+	}
+	uneven, err := imageinspect.MeasureOutline(scenePNG(t, unevenBack.picture()), limits, options)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if plain.FellBack || !uneven.FellBack || plain.Report.SubjectRatio-uneven.Report.SubjectRatio < 0.08 {
+		t.Fatalf("the scene no longer mixes the two rules: plain %v %v, uneven %v %v",
+			plain.FellBack, plain.Report.SubjectRatio, uneven.FellBack, uneven.Report.SubjectRatio)
+	}
+}

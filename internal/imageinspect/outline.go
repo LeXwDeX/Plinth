@@ -126,6 +126,22 @@ func subjectFromMask(picture *image.NRGBA, mask []bool) Subject {
 	return subject
 }
 
+// OutlineReading is one picture read for the three-view consistency check.
+// Report and Appearance are the outline reading; DistanceReport and
+// DistanceAppearance are the same picture read as Inspect and MeasureAppearance
+// read it, before the outline existed. FellBack says the outline could not be
+// trusted for this picture (outlineAbsorbsBackdrop): Report and Appearance are
+// then the distance readings too. Two views compared with each other must be
+// read by one rule, so a caller comparing a view that fell back with one that
+// did not compares both distance readings.
+type OutlineReading struct {
+	Report             Report
+	Appearance         Appearance
+	DistanceReport     Report
+	DistanceAppearance Appearance
+	FellBack           bool
+}
+
 // MeasureOutline decodes one picture once and reads it by outline: the geometry
 // Report whose subject facts (ratio, box, edge contact, components) follow the
 // outline mask, and the Appearance whose ratio, parts and silhouette follow the
@@ -144,10 +160,10 @@ func subjectFromMask(picture *image.NRGBA, mask []bool) Subject {
 // to view; a colour that comes and goes would read as a colour change. The
 // palette therefore stays on the pixels that stand out from the background by
 // options.SubjectThreshold (inside the outline), as MeasureAppearance reads it.
-func MeasureOutline(data []byte, limits Limits, options AppearanceOptions) (Report, Appearance, error) {
+func MeasureOutline(data []byte, limits Limits, options AppearanceOptions) (OutlineReading, error) {
 	picture, format, err := decodeNRGBA(data, limits)
 	if err != nil {
-		return Report{}, Appearance{}, err
+		return OutlineReading{}, err
 	}
 	threshold := options.OutlineThreshold
 	if threshold <= 0 {
@@ -156,18 +172,26 @@ func MeasureOutline(data []byte, limits Limits, options AppearanceOptions) (Repo
 	// One fill per picture: the report reads the same mask the appearance does.
 	outline := OutlineSegments(picture, threshold)
 	distance := SubjectSegments(picture, options.SubjectThreshold)
+	// The picture as it was read before the outline existed: the geometry
+	// report by Inspect's own rule (nil outline), the appearance by
+	// SubjectThreshold.
+	reading := OutlineReading{
+		DistanceReport:     inspectDecoded(picture, format, Requirements{}, nil),
+		DistanceAppearance: measureAppearance(picture, distance, distance, options),
+	}
 	if outlineAbsorbsBackdrop(picture.Bounds().Dx(), picture.Bounds().Dy(), outline.Mask, distance.Mask) {
 		// The backdrop is not one colour, so the fill left part of it
-		// standing and the outline read it as subject. The distance rule is
-		// no worse here than it was before the outline existed.
-		outline = distance
+		// standing and the outline read it as subject.
+		reading.Report, reading.Appearance, reading.FellBack = reading.DistanceReport, reading.DistanceAppearance, true
+		return reading, nil
 	}
-	report := inspectDecoded(picture, format, Requirements{}, outline.Mask)
+	reading.Report = inspectDecoded(picture, format, Requirements{}, outline.Mask)
 	// No pixel standing out by SubjectThreshold leaves the palette empty, so
 	// CompareAppearance skips it rather than set this view's pale outline
 	// pixels against another view's high-contrast ones.
 	colour := intersectSubjects(picture, outline, distance)
-	return report, measureAppearance(picture, outline, colour, options), nil
+	reading.Appearance = measureAppearance(picture, outline, colour, options)
+	return reading, nil
 }
 
 // outlineBackdropShare is the share of one picture side that the outline may

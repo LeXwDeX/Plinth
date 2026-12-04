@@ -13,10 +13,27 @@ import (
 )
 
 // measuredView is one view's picture read for the consistency decision: its
-// geometry report and, when the Schema compares appearance, its look.
+// geometry report and, when the Schema compares appearance, its look. When the
+// Schema compares appearance the reading is by outline (#826); distance is the
+// same picture read by the colour-distance rule, and fellBack says the outline
+// could not be trusted for this picture, so report and appearance already are
+// the distance reading.
 type measuredView struct {
 	report     imageinspect.Report
 	appearance imageinspect.Appearance
+	distance   *measuredView
+	fellBack   bool
+}
+
+// byOneRule returns two views to be compared with each other read by one rule:
+// by outline when both outlines hold, else both by colour distance, so a view
+// whose backdrop made the outline fall back is never set against another
+// view's outline (#826).
+func byOneRule(reference, candidate measuredView) (measuredView, measuredView) {
+	if (reference.fellBack || candidate.fellBack) && reference.distance != nil && candidate.distance != nil {
+		return *reference.distance, *candidate.distance
+	}
+	return reference, candidate
 }
 
 // viewCheck is one check of the decision. Partner is the label of the other
@@ -59,18 +76,20 @@ func (s *Service) viewChecks(ctx context.Context, owner generation.OwnerID, run 
 	if err != nil {
 		return nil, err
 	}
-	checks := wrapChecks(imageinspect.Compare(reference.report, candidate.report, imageinspect.Consistency{
+	compared, against := byOneRule(reference, candidate)
+	checks := wrapChecks(imageinspect.Compare(compared.report, against.report, imageinspect.Consistency{
 		MaxSubjectRatioDelta: consistency.MaxSubjectRatioDelta,
 		MaxBackgroundSpread:  consistency.MaxBackgroundSpread,
 		MaxBBoxHeightDelta:   consistency.MaxBBoxHeightDelta,
 	}), "")
 	// A later view is the same subject again, so it must be complete inside the
-	// frame, as the front view is (#409).
+	// frame, as the front view is (#409). This reads the view alone, so its own
+	// reading stands.
 	checks = append(checks, viewCheck{Check: imageinspect.EdgeCheck(candidate.report)})
 	if !s.comparesAppearance(consistency) {
 		return checks, nil
 	}
-	checks = append(checks, wrapChecks(imageinspect.CompareAppearance(reference.appearance, candidate.appearance,
+	checks = append(checks, wrapChecks(imageinspect.CompareAppearance(compared.appearance, against.appearance,
 		imageinspect.AppearanceLimits{
 			MaxPaletteDistance: consistency.Appearance.Palette.MaxDistance,
 			MaxPartCountDelta:  consistency.Appearance.Parts.MaxCountDelta,
@@ -138,7 +157,8 @@ func (s *Service) mirrorChecks(ctx context.Context, owner generation.OwnerID, ru
 		if label == "" {
 			label = partner.Spec.Key
 		}
-		checks = append(checks, wrapChecks(imageinspect.CompareMirror(view.appearance, candidate.appearance,
+		partnerView, candidateView := byOneRule(view, candidate)
+		checks = append(checks, wrapChecks(imageinspect.CompareMirror(partnerView.appearance, candidateView.appearance,
 			imageinspect.MirrorLimits{MinOverlap: pair.MinOverlap, MaxOrientationMargin: pair.MaxOrientationMargin}), label)...)
 	}
 	return checks, nil
@@ -206,12 +226,17 @@ func (s *Service) measure(ctx context.Context, owner generation.OwnerID, step sk
 	}
 	// The views of one subject are compared by outline, so a pale subject on a
 	// light backdrop is as whole as its high-contrast accessories (#826): the
-	// geometry report and the appearance read the same outline mask.
-	report, appearance, err := imageinspect.MeasureOutline(data, limits, s.appearanceOptions(consistency))
+	// geometry report and the appearance read the same outline mask. The
+	// distance reading is kept for comparisons with a view whose outline fell
+	// back (byOneRule).
+	reading, err := imageinspect.MeasureOutline(data, limits, s.appearanceOptions(consistency))
 	if err != nil {
 		return measuredView{}, err
 	}
-	return measuredView{report: report, appearance: appearance}, nil
+	return measuredView{
+		report: reading.Report, appearance: reading.Appearance, fellBack: reading.FellBack,
+		distance: &measuredView{report: reading.DistanceReport, appearance: reading.DistanceAppearance},
+	}, nil
 }
 
 // assetData reads the bytes of one view's picture, within the review limits.

@@ -24,6 +24,13 @@ func outlinePNG(t *testing.T, picture *image.NRGBA) []byte {
 	return encoded.Bytes()
 }
 
+// measureOutline is the reading the three-view check compares when no view fell
+// back: MeasureOutline's report and appearance.
+func measureOutline(data []byte, limits Limits, options AppearanceOptions) (Report, Appearance, error) {
+	reading, err := MeasureOutline(data, limits, options)
+	return reading.Report, reading.Appearance, err
+}
+
 // paleStatue is a pale body with a gold plate on a light backdrop; the body
 // covers x 20..60 and y 10..70 of a 80x80 picture.
 func paleStatue() *image.NRGBA {
@@ -92,7 +99,7 @@ func TestOutlineSegmentsKeepsASubjectThatTouchesTheEdge(t *testing.T) {
 	if outline.Pixels != 14*20 || outline.Box != [4]int{0, 40, 13, 59} {
 		t.Fatalf("pixels = %d, box = %v", outline.Pixels, outline.Box)
 	}
-	report, _, err := MeasureOutline(outlinePNG(t, picture), Limits{}, AppearanceOptions{SubjectThreshold: 32, OutlineThreshold: 16})
+	report, _, err := measureOutline(outlinePNG(t, picture), Limits{}, AppearanceOptions{SubjectThreshold: 32, OutlineThreshold: 16})
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -126,7 +133,7 @@ func TestMeasureOutlineAgreesWithTheDistanceRuleOnAHighContrastSubject(t *testin
 	data := outlinePNG(t, picture)
 	options := lookOptions
 	options.OutlineThreshold = 16
-	report, look, err := MeasureOutline(data, Limits{}, options)
+	report, look, err := measureOutline(data, Limits{}, options)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -155,7 +162,7 @@ func TestMeasureOutlinePaletteStaysOnTheColourPixels(t *testing.T) {
 	data := outlinePNG(t, paleStatue())
 	options := AppearanceOptions{SubjectThreshold: 32, OutlineThreshold: 16, PaletteColours: 6, PaletteMinShare: 0.03,
 		PaletteMergeDistance: 48, PartMinShare: 0.01, NormalizedSide: 16}
-	report, look, err := MeasureOutline(data, Limits{}, options)
+	report, look, err := measureOutline(data, Limits{}, options)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -182,7 +189,7 @@ func TestMeasureOutlineLeavesThePaletteEmptyWithoutColourPixels(t *testing.T) {
 	}))
 	options := AppearanceOptions{SubjectThreshold: 32, OutlineThreshold: 16, PaletteColours: 6, PaletteMinShare: 0.03,
 		PaletteMergeDistance: 48, PartMinShare: 0.01, NormalizedSide: 16}
-	_, look, err := MeasureOutline(data, Limits{}, options)
+	_, look, err := measureOutline(data, Limits{}, options)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -201,12 +208,12 @@ func TestMeasureOutlineFallsBackToTheSubjectThreshold(t *testing.T) {
 	data := outlinePNG(t, paleStatue())
 	options := AppearanceOptions{SubjectThreshold: 32, PaletteColours: 6, PaletteMinShare: 0.03,
 		PaletteMergeDistance: 48, PartMinShare: 0.01}
-	fallback, _, err := MeasureOutline(data, Limits{}, options)
+	fallback, _, err := measureOutline(data, Limits{}, options)
 	if err != nil {
 		t.Fatal(err)
 	}
 	options.OutlineThreshold = 32
-	explicit, _, err := MeasureOutline(data, Limits{}, options)
+	explicit, _, err := measureOutline(data, Limits{}, options)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -220,11 +227,11 @@ func TestMeasureOutlineFallsBackToTheSubjectThreshold(t *testing.T) {
 }
 
 func TestMeasureOutlineRefusesWhatInspectRefuses(t *testing.T) {
-	if _, _, err := MeasureOutline([]byte("not a picture"), Limits{}, AppearanceOptions{SubjectThreshold: 32}); err == nil {
+	if _, _, err := measureOutline([]byte("not a picture"), Limits{}, AppearanceOptions{SubjectThreshold: 32}); err == nil {
 		t.Fatal("expected a decode error")
 	}
 	data := outlinePNG(t, paleStatue())
-	if _, _, err := MeasureOutline(data, Limits{MaxPixels: 10}, AppearanceOptions{SubjectThreshold: 32}); err == nil {
+	if _, _, err := measureOutline(data, Limits{MaxPixels: 10}, AppearanceOptions{SubjectThreshold: 32}); err == nil {
 		t.Fatal("expected the pixel limit to apply")
 	}
 }
@@ -278,10 +285,14 @@ func TestMeasureOutlineFallsBackToTheDistanceRuleOnAnUnevenBackdrop(t *testing.T
 			if err != nil {
 				t.Fatal(err)
 			}
-			report, look, err := MeasureOutline(outlinePNG(t, picture), Limits{}, backdropOptions)
+			reading, err := MeasureOutline(outlinePNG(t, picture), Limits{}, backdropOptions)
 			if err != nil {
 				t.Fatal(err)
 			}
+			if !reading.FellBack {
+				t.Fatal("the reading must say it fell back, so a compared view is read by the same rule")
+			}
+			report, look := reading.Report, reading.Appearance
 			wantLook := MeasureAppearance(picture, backdropOptions)
 			if report.TouchesEdge || report.SubjectRatio != wantReport.SubjectRatio || report.SubjectBBox != wantReport.SubjectBBox ||
 				report.ComponentCount != wantReport.ComponentCount {
@@ -309,12 +320,89 @@ func TestMeasureOutlineKeepsACroppedPaleSubject(t *testing.T) {
 	if plain, err := Inspect(outlinePNG(t, picture), Limits{}); err != nil || plain.TouchesEdge {
 		t.Fatalf("the distance rule must miss this crop for the test to mean anything: %+v, %v", plain, err)
 	}
-	report, _, err := MeasureOutline(outlinePNG(t, picture), Limits{}, backdropOptions)
+	reading, err := MeasureOutline(outlinePNG(t, picture), Limits{}, backdropOptions)
 	if err != nil {
 		t.Fatal(err)
 	}
-	if !report.TouchesEdge || report.SubjectRatio != float64(40*70)/float64(80*80) {
-		t.Fatalf("the cropped pale subject must stay read by outline: %+v", report)
+	if report := reading.Report; reading.FellBack || !report.TouchesEdge || report.SubjectRatio != float64(40*70)/float64(80*80) {
+		t.Fatalf("the cropped pale subject must stay read by outline (fell back %v): %+v", reading.FellBack, report)
+	}
+}
+
+// A pale subject cropped so that it covers most of one side is read by the
+// distance rule, as before the outline existed: the rule cannot tell it from a
+// backdrop the fill did not reach.
+func TestMeasureOutlineFallsBackOnAPaleSubjectAcrossMostOfASide(t *testing.T) {
+	picture := subjectPicture(80, 80, func(x, y int) color.NRGBA {
+		switch {
+		case x >= 30 && x < 50 && y >= 30 && y < 50:
+			return outlineGold
+		case x >= 10 && x < 70 && y >= 10:
+			return outlinePale
+		}
+		return outlineBackdrop
+	})
+	reading, err := MeasureOutline(outlinePNG(t, picture), Limits{}, backdropOptions)
+	if err != nil {
+		t.Fatal(err)
+	}
+	want, err := Inspect(outlinePNG(t, picture), Limits{})
+	if err != nil {
+		t.Fatal(err)
+	}
+	if !reading.FellBack || reading.Report.SubjectRatio != want.SubjectRatio || reading.Report.TouchesEdge != want.TouchesEdge {
+		t.Fatalf("fell back %v, report %+v, the distance rule reads %+v", reading.FellBack, reading.Report, want)
+	}
+}
+
+// The distance reading is the picture as Inspect and MeasureAppearance read it,
+// whatever the outline found: Inspect's own 32 for the report and
+// SubjectThreshold for the appearance.
+func TestMeasureOutlineKeepsTheDistanceReading(t *testing.T) {
+	// The grey band is about 40 from the backdrop: subject at 32, backdrop at 48,
+	// so a reading on the wrong threshold differs.
+	picture := subjectPicture(80, 80, func(x, y int) color.NRGBA {
+		switch {
+		case x >= 30 && x < 50 && y >= 20 && y < 30:
+			return outlineGold
+		case x >= 30 && x < 50 && y >= 40 && y < 60:
+			return color.NRGBA{R: 202, G: 202, B: 202, A: 255}
+		case x >= 20 && x < 60 && y >= 10 && y < 70:
+			return outlinePale
+		}
+		return outlineBackdrop
+	})
+	data := outlinePNG(t, picture)
+	options := backdropOptions
+	options.SubjectThreshold = 48
+	reading, err := MeasureOutline(data, Limits{}, options)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if reading.FellBack {
+		t.Fatal("a pale statue on a plain backdrop must keep its outline")
+	}
+	want, err := Inspect(data, Limits{})
+	if err != nil {
+		t.Fatal(err)
+	}
+	got := reading.DistanceReport
+	if got.SubjectRatio != want.SubjectRatio || got.SubjectBBox != want.SubjectBBox || got.TouchesEdge != want.TouchesEdge ||
+		got.ComponentCount != want.ComponentCount {
+		t.Fatalf("distance report %+v, Inspect reads %+v", got, want)
+	}
+	wantLook, look := MeasureAppearance(picture, options), reading.DistanceAppearance
+	if look.Ratio != wantLook.Ratio || look.Parts != wantLook.Parts || len(look.Palette) != len(wantLook.Palette) {
+		t.Fatalf("distance appearance %+v, MeasureAppearance reads %+v", look, wantLook)
+	}
+	for index := range look.Silhouette {
+		if look.Silhouette[index] != wantLook.Silhouette[index] {
+			t.Fatalf("silhouette differs at %d", index)
+		}
+	}
+	if reading.Report.SubjectRatio == got.SubjectRatio || got.SubjectRatio == look.Ratio {
+		t.Fatalf("the picture no longer tells the readings apart: outline %v, report %v, appearance %v",
+			reading.Report.SubjectRatio, got.SubjectRatio, look.Ratio)
 	}
 }
 
@@ -329,7 +417,7 @@ func TestMeasureOutlineKeepsAHighContrastCropOnAnUnevenBackdrop(t *testing.T) {
 		}
 		return color.NRGBA{R: 201, G: 201, B: 201, A: 255}
 	})
-	report, _, err := MeasureOutline(outlinePNG(t, picture), Limits{}, backdropOptions)
+	report, _, err := measureOutline(outlinePNG(t, picture), Limits{}, backdropOptions)
 	if err != nil {
 		t.Fatal(err)
 	}
