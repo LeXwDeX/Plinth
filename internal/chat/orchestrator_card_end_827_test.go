@@ -85,6 +85,8 @@ func (cardExecutor827) Execute(
 		return chat.ToolResult{AgentContent: `{"choice_required":true}`, NoSubmission: true, ChoiceOpened: true}, nil
 	case "fail":
 		return chat.ToolResult{Error: "choice card not opened", NoSubmission: true}, nil
+	case "broken":
+		return chat.ToolResult{NoSubmission: true}, errors.New("card executor: tool broke")
 	}
 	return chat.ToolResult{AgentContent: `{"ok":true}`}, nil
 }
@@ -277,6 +279,31 @@ func TestSilentFollowUpAfterARefusedCardStillReportsAnEmptyReply_827(t *testing.
 	wantTurnEnd(t, turn, "configured-turn-done", configuredEndReasons.EmptyResponse)
 }
 
+// A card that opened does not hide a failure of the turn: a call next to it
+// that broke keeps the silent follow-up an empty reply.
+func TestSilentFollowUpAfterTheCardNextToABrokenCallStillReportsAnEmptyReply_827(t *testing.T) {
+	stored, asked, _ := runCardReply827(t, []cardRound827{
+		{text: findings827, calls: []string{"card", "broken"}},
+		{},
+	})
+	empty := configuredChatSchema(t).Presentation.Messages.AgentEmptyResponse
+	if asked != 2 || !strings.HasPrefix(stored, findings827) || !strings.Contains(stored, empty) {
+		t.Fatalf("asked %d times, reply %q; want the empty-response note", asked, stored)
+	}
+}
+
+// Nor does it hide a follow-up request that broke: a bare card whose follow-up
+// failed still says the reply has no result.
+func TestBrokenFollowUpAfterABareCardStillSaysNoResult_827(t *testing.T) {
+	stored, asked, _ := runCardReply827(t, []cardRound827{
+		{calls: []string{"card"}},
+	})
+	noResult := configuredChatSchema(t).Presentation.Messages.NoResult
+	if asked != 1 || noResult == "" || !strings.Contains(stored, noResult) {
+		t.Fatalf("asked %d times, reply %q; want the no-result note %q", asked, stored, noResult)
+	}
+}
+
 // Only a card that was really opened marks its result: a refused or invalid
 // call stores nothing and leaves the reply to its follow-up round.
 func TestAskChoiceMarksOnlyAnOpenedCard_827(t *testing.T) {
@@ -297,5 +324,15 @@ func TestAskChoiceMarksOnlyAnOpenedCard_827(t *testing.T) {
 	invalid, _ := service.AskChoice(ctx, oneStepCommand("turn-2"), oneStepNextStepKind(), chat.AskChoiceArguments{Kind: "next_step"})
 	if invalid.ChoiceOpened {
 		t.Fatalf("a card with no options is marked opened: %+v", invalid)
+	}
+	// A later reply's card supersedes the first; the first call replayed gets
+	// its stored card back, which no longer waits for the person.
+	later, err := service.AskChoice(ctx, oneStepCommand("turn-2"), oneStepNextStepKind(), arguments)
+	if err != nil || !later.ChoiceOpened {
+		t.Fatalf("later card = %+v %v; want ChoiceOpened", later, err)
+	}
+	replayed, err := service.AskChoice(ctx, oneStepCommand("turn-1"), oneStepNextStepKind(), arguments)
+	if err != nil || replayed.ChoiceOpened {
+		t.Fatalf("a replayed call whose card was superseded is marked opened: %+v %v", replayed, err)
 	}
 }

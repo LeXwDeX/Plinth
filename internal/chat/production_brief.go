@@ -644,7 +644,11 @@ func (service *Service) AskChoice(
 	if err != nil {
 		return ToolResult{Error: "choice card unavailable", NoSubmission: true}, nil
 	}
-	return ToolResult{AgentContent: string(content), NoSubmission: true, ChoiceOpened: true}, nil
+	// #827: a replayed call gets its stored card back from CreateChoice in
+	// whatever state it is now; only a card still waiting for the person ends
+	// the reply or stands in for its text.
+	return ToolResult{AgentContent: string(content), NoSubmission: true,
+		ChoiceOpened: choice.State == ChoicePending}, nil
 }
 
 // choiceOptionsInvalid refuses an Agent-supplied option list with the reason
