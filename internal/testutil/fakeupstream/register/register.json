@@ -467,7 +467,7 @@
       ],
       "category": "error-code-and-text",
       "status": "constructed",
-      "behavior": "v2.5-20250123 作 model 或作 texture_version 都答 HTTP 400、code 2015「The version has been deprecated, please try higher version」（文案取错误页，官方页面没有引用退役版本得到的正文），先于其他参数检查；texture_version 只收 v3.5-20260815 与 v3.0-20250812；texture_quality=fast 不再要求某个贴图版本，配 v3.0 或省略都接受（官方：v3.0 与省略都按 v3.5 运行）。",
+      "behavior": "v2.5-20250123 作 model 或作 texture_version 都答 HTTP 400、code 2015「The version has been deprecated, please try higher version」（文案取错误页，官方页面没有引用退役版本得到的正文），先于其他参数取值检查（请求体无效或缺必填字段时仍先答 1003/1004）；texture_version 只收 v3.5-20260815 与 v3.0-20250812；texture_quality=fast 不再要求某个贴图版本，配 v3.0 或省略都接受（官方：v3.0 与省略都按 v3.5 运行）。",
       "basis": [
         {
           "source": "https://developers.tripo3d.ai/en/docs/generation-text-to-model/p",
@@ -4339,7 +4339,7 @@
           "catalog_revision": "unknown"
         }
       ],
-      "note": "只覆盖 None 与 PBR 两种材质；Shaded、All、Hybrid 见 hyper3d-api-v2/bang-pack-name-other-materials。None 配 High 的文件名同样没有样本，按 None 样本的 base.glb 构造。"
+      "note": "只覆盖 None 与 PBR 两种材质；Shaded、All、Hybrid 见 hyper3d-api-v2/bang-pack-name-other-materials。None 配 High 的文件名同样没有样本，按 None 样本的 base.glb 构造；PBR 配 Basic 的 base_basic_pbr.glb 也没有样本，按 High 的命名构造。"
     },
     {
       "id": "hyper3d-api-v2/bang-pack-name-other-materials",

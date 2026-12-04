@@ -30,7 +30,8 @@ import (
 //     HTTP 400 and error code 2015, as a model and as a texture_version (the P page
 //     and the changelog, checked 2026-12-04, #834). The fake answers 2015 with the
 //     error-handling page's text ("The version has been deprecated, please try higher
-//     version"), before every other check; the text is constructed, the pages do not
+//     version"), before every other parameter check (a broken body or a missing required
+//     field is still answered 1003/1004 first); the text is constructed, the pages do not
 //     quote what the retired version gets. Any name no family has is 400/code 1004
 //     "invalid model '<name>', allowed values: P1-20260311, P2-20260801,
 //     v2.5-20250123, v3.0-20250812, v3.1-20260211" (the five names in byte order), and

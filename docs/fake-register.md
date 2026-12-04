@@ -188,7 +188,7 @@
 #### `tripo-v3/retired-v25` · error-code-and-text · constructed
 
 - 端点：`POST /generation/text-to-model`、`POST /generation/image-to-model`、`POST /generation/multiview-to-model`
-- 行为：v2.5-20250123 作 model 或作 texture_version 都答 HTTP 400、code 2015「The version has been deprecated, please try higher version」（文案取错误页，官方页面没有引用退役版本得到的正文），先于其他参数检查；texture_version 只收 v3.5-20260815 与 v3.0-20250812；texture_quality=fast 不再要求某个贴图版本，配 v3.0 或省略都接受（官方：v3.0 与省略都按 v3.5 运行）。
+- 行为：v2.5-20250123 作 model 或作 texture_version 都答 HTTP 400、code 2015「The version has been deprecated, please try higher version」（文案取错误页，官方页面没有引用退役版本得到的正文），先于其他参数取值检查（请求体无效或缺必填字段时仍先答 1003/1004）；texture_version 只收 v3.5-20260815 与 v3.0-20250812；texture_quality=fast 不再要求某个贴图版本，配 v3.0 或省略都接受（官方：v3.0 与省略都按 v3.5 运行）。
 - 依据：https://developers.tripo3d.ai/en/docs/generation-text-to-model/p（Text to model (P)：texture_version，v2.5-20250123 自 2026-12-01 起 400/2015，核对 2026-12-04（#834））
 - 依据：https://developers.tripo3d.ai/en/models/p2（P2：v3.0 与省略 texture_version 都按 v3.5 运行，fast 可用，核对 2026-12-04（#834））
 - 依据：https://developers.tripo3d.ai/en/docs/changelog（Changelog：2026-11 条目，核对 2026-12-04（#834））
@@ -1421,7 +1421,7 @@
 - 行为：Bang 完成后下载列表里模型文件的名字随材质：材质 None 的列表只有 base.glb（2026-10-29 样本，请求 material=None、Basic）；材质 PBR 且 High 的列表是一个 base_high_pbr.glb（2026-11-24 真实一轮，#568，文件名在样本的下载请求路径里）。fake 照此命名，Basic 的 PBR 为 base_basic_pbr.glb；Plinth 的下载规则按所选材质匹配（#834）。
 - 样本：`internal/testutil/fakeupstream/hyper3d/api-v2/testdata/hyper3d-api-v2-bang.candidate.json`（2026-10-29，captured，app_revision `unknown`，catalog_revision `unknown`）
 - 样本：`internal/testutil/fakeupstream/hyper3d/api-v2/testdata/evidence-568-processing-high.candidate.json`（2026-11-24，captured，app_revision `unknown`，catalog_revision `unknown`）
-- 备注：只覆盖 None 与 PBR 两种材质；Shaded、All、Hybrid 见 hyper3d-api-v2/bang-pack-name-other-materials。None 配 High 的文件名同样没有样本，按 None 样本的 base.glb 构造。
+- 备注：只覆盖 None 与 PBR 两种材质；Shaded、All、Hybrid 见 hyper3d-api-v2/bang-pack-name-other-materials。None 配 High 的文件名同样没有样本，按 None 样本的 base.glb 构造；PBR 配 Basic 的 base_basic_pbr.glb 也没有样本，按 High 的命名构造。
 
 #### `hyper3d-api-v2/bang-pack-name-other-materials` · artifact-shape · gap
 
