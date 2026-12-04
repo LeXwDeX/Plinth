@@ -222,41 +222,55 @@ func TestRiggingSelectsTheModelFromAnUndocumentedList(t *testing.T) {
 	}
 }
 
+// A list without a GLB, or whose only GLB has a locator that cannot be
+// delivered, waits and then fails with a reason that names which of the two it
+// was.
 func TestRiggingWithoutAGLBWaitsThenFailsClearly(t *testing.T) {
 	step := nativeCandidate(t, riggingOffering)
 	step.AssetHosts = []string{"127.0.0.1"}
-	opaque := json.RawMessage(`{"task_uuid":"task-uuid","subscription_key":"key"}`)
-	var server *httptest.Server
-	server = httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
-		switch r.URL.Path {
-		case "/api/v2/status":
-			_, _ = io.WriteString(w, `{"jobs":[{"status":"Done"}]}`)
-		case "/api/v2/download":
-			_ = json.NewEncoder(w).Encode(map[string]any{"list": []map[string]string{{"name": "preview.webp", "url": server.URL + "/u/preview.webp"}}})
-		}
-	}))
-	defer server.Close()
-	port := adapter(t, server.URL+"/api/v2", server.Client(), nil)
-	for poll := 1; poll <= 20; poll++ {
-		result, err := port.Observe(context.Background(), generation.ObserveRequest{
-			TaskID: "task", AttemptID: "attempt", Offering: step,
-			Job: generation.UpstreamJob{ProviderID: "hyper3d", RemoteID: "task-uuid"}, Opaque: opaque,
-		})
-		if err != nil {
-			t.Fatal(err)
-		}
-		if result.Phase == generation.UpstreamFailed {
-			if result.Failure == nil || result.Failure.Class != generation.FailureProtocol || result.Failure.Retryable || !strings.Contains(result.Failure.SafeDetail, "GLB") {
-				t.Fatalf("failure = %#v", result.Failure)
+	for name, tc := range map[string]struct {
+		file    string
+		url     func(server string) string
+		failure string
+	}{
+		"no GLB":            {"preview.webp", func(server string) string { return server + "/u/preview.webp" }, "没有 GLB 模型文件"},
+		"GLB with bad link": {"model_rigged.glb", func(string) string { return "relative/model_rigged.glb" }, "GLB 模型文件地址无效"},
+	} {
+		t.Run(name, func(t *testing.T) {
+			opaque := json.RawMessage(`{"task_uuid":"task-uuid","subscription_key":"key"}`)
+			var server *httptest.Server
+			server = httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+				switch r.URL.Path {
+				case "/api/v2/status":
+					_, _ = io.WriteString(w, `{"jobs":[{"status":"Done"}]}`)
+				case "/api/v2/download":
+					_ = json.NewEncoder(w).Encode(map[string]any{"list": []map[string]string{{"name": tc.file, "url": tc.url(server.URL)}}})
+				}
+			}))
+			defer server.Close()
+			port := adapter(t, server.URL+"/api/v2", server.Client(), nil)
+			for poll := 1; poll <= 20; poll++ {
+				result, err := port.Observe(context.Background(), generation.ObserveRequest{
+					TaskID: "task", AttemptID: "attempt", Offering: step,
+					Job: generation.UpstreamJob{ProviderID: "hyper3d", RemoteID: "task-uuid"}, Opaque: opaque,
+				})
+				if err != nil {
+					t.Fatal(err)
+				}
+				if result.Phase == generation.UpstreamFailed {
+					if result.Failure == nil || result.Failure.Class != generation.FailureProtocol || result.Failure.Retryable || !strings.Contains(result.Failure.SafeDetail, tc.failure) {
+						t.Fatalf("failure = %#v", result.Failure)
+					}
+					return
+				}
+				if result.Phase != generation.UpstreamRunning || len(result.Artifacts) != 0 {
+					t.Fatalf("poll %d = %#v", poll, result)
+				}
+				opaque = result.Opaque
 			}
-			return
-		}
-		if result.Phase != generation.UpstreamRunning || len(result.Artifacts) != 0 {
-			t.Fatalf("poll %d = %#v", poll, result)
-		}
-		opaque = result.Opaque
+			t.Fatal("the list was polled without bound")
+		})
 	}
-	t.Fatal("a list without a GLB was polled without bound")
 }
 
 // A Rigging Offering that asks for more than the first batch (an upload, a

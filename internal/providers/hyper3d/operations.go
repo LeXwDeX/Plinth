@@ -702,7 +702,7 @@ func (a *Adapter) startRigging(ctx context.Context, request generation.StartRequ
 // selectRiggingModel picks the rigged model from a download list whose file
 // names the official Rigging page does not give (register gap, #838). Among the
 // files the declared selector matches: the only one; else the only one whose
-// name has a word starting with "rig" (rig, rigged, rigging; see riggedName);
+// name has the word rig, rigged or rigging (see riggedName);
 // with none matching it returns "" and the caller waits for the list; with
 // several that cannot be told apart it reports ambiguous, so the Attempt fails
 // with a reason instead of delivering a guess.
