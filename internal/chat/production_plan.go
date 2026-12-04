@@ -372,6 +372,9 @@ func (policy *ProductionPlanPolicy) buildPlan(command ToolCommand, arguments pro
 	}
 	// The provider of the model the steps so far make (#839).
 	sourceProvider := ""
+	// The provider each capability's last step was quoted at: a contingency
+	// repairs that step, so it runs on the same model (#839).
+	stepProviders := map[string]string{}
 	for stepIndex, step := range arguments.Steps {
 		capability := strings.TrimSpace(step.Capability)
 		purpose := strings.TrimSpace(step.Purpose)
@@ -388,6 +391,7 @@ func (policy *ProductionPlanPolicy) buildPlan(command ToolCommand, arguments pro
 		if check != "" && !slices.Contains(policy.Checkpoints, check) {
 			return budget.Plan{}, nil, "step checkpoint " + check + " is not declared"
 		}
+		stepProviders[capability] = sourceProvider
 		planned, refusal := policy.planStepCandidates(command, step, capability, purpose, check, stepIndex+1, &sourceProvider)
 		if refusal != "" {
 			return budget.Plan{}, nil, refusal
@@ -408,7 +412,7 @@ func (policy *ProductionPlanPolicy) buildPlan(command ToolCommand, arguments pro
 		return budget.Plan{}, nil, refusal
 	}
 	plan.Checkpoints = checkpoints
-	contingencies, refusal := policy.buildContingencies(command, arguments, plan, sourceProvider)
+	contingencies, refusal := policy.buildContingencies(command, arguments, plan, sourceProvider, stepProviders)
 	if refusal != "" {
 		return budget.Plan{}, nil, refusal
 	}

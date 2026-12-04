@@ -144,3 +144,26 @@ func TestAssetListRouteStepFollowsThePreviousStepsProvider(t *testing.T) {
 		t.Fatalf("a step without a previous one = %+v, %v", step, err)
 	}
 }
+
+// A repair of the rigging step runs on the model that step rigs, so a later
+// platform conversion (which leaves no source provider) does not pin the
+// repair, and with it the plan's rigging, to the Catalog default (#839).
+func TestProductionPlanContingencyFollowsItsOwnStepNotALaterConversion(t *testing.T) {
+	store := &recordingProductionPlans{}
+	service := sourceProviderService(t, store, "rigging")
+	result, err := service.ProposeProductionPlan(context.Background(), planCommand(`{"title":"绑骨",`+
+		`"steps":[{"capability":"text-to-3d","purpose":"主体","model":"tripo-3d"},{"capability":"rigging","purpose":"绑骨"},{"capability":"format-conversion","purpose":"转换"}],`+
+		`"correction_capabilities":["rigging"],`+
+		`"contingencies":[{"id":"retry","trigger":["task_failed"],"step":{"capability":"rigging","purpose":"重新绑骨"}}],`+
+		sourceProviderBudgets+`}`))
+	if err != nil || result.Error != "" || len(store.plans) != 1 {
+		t.Fatalf("proposal = %+v err=%v", result, err)
+	}
+	contingencies := store.plans[0].Contingencies
+	if len(contingencies) != 1 || contingencies[0].Step.OfferingID != "tripo-rig" {
+		t.Fatalf("contingencies = %+v, want the Tripo rigging", contingencies)
+	}
+	if !store.plans[0].Allows("rigging", "tripo-rig") {
+		t.Fatalf("the plan does not allow the Tripo rigging its steps quote")
+	}
+}

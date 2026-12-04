@@ -361,3 +361,24 @@ func TestPlanDoesNotRigWithADeclinedSameProviderService(t *testing.T) {
 		t.Fatalf("a plan rigged with the declined same-provider service = %v", content)
 	}
 }
+
+// Declining another provider's service that the same-provider rule replaces
+// does not ask: the plan runs the source's own provider, as the single-step
+// tool does.
+func TestPlanRigsWithTheSameProviderWhenAnotherProviderIsDeclined(t *testing.T) {
+	h, _ := planSourceProviderHarness(t)
+	arguments := `{"source_task_id":"rodin-1","steps":[{"capability":"rigging","parameters":{}}]}`
+	command := h.command(arguments)
+	command.History = []chat.Message{
+		{ID: "a-1", Role: "assistant", Attachments: []chat.Attachment{
+			{Handle: "@model1", Kind: chat.AttachmentKindModel, Role: chat.AttachmentRoleGenerated, TaskID: "rodin-1"}}},
+		{ID: "u-1", Role: "user", Content: "给 @model1 绑骨，不要用 Meshy"},
+	}
+	result, err := h.executor.Execute(context.Background(), command, nil)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if content := h.content(result); content["plan_id"] == nil || content["service_confirmation_required"] == true {
+		t.Fatalf("declining Meshy blocked the Rodin rigging plan = %v", content)
+	}
+}
