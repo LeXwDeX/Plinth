@@ -101,7 +101,7 @@ stack reaches them): #284's notice naming the pictures that were not matted, #29
 partial success and as a capacity failure, and an unmarked batch (scripts/smoke/fake_faults.py,
 scripts/smoke/smoke-fake-faults.py runs the same checks on a fake-shaped dev-test);
 "l5-direct" the #540 acceptance scripts of the 2D image providers and the matting service run on the fake:
-seven native 2D tasks (smoke-l5-2d-direct.py), a three-file matting batch (smoke-l5-matting.py) and the read-only
+six native 2D tasks (smoke-l5-2d-direct.py), a three-file matting batch (smoke-l5-matting.py) and the read-only
 service probes (matting-probe.py); the fake's gaps (small fixed pictures, an opaque matting square, no OpenAPI
 document) are INFO lines there, not passes;
 "auto-approval" the #406/#432 automatic default: a new session and the public Schema start in auto,

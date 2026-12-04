@@ -2,7 +2,8 @@
 //
 // 覆盖（用户可见的界面与行为，每项 PASS/FAIL/SKIP 带截图）：
 //   批次 1
-//     #586  设置弹窗「生成参数」页没有单次出图张数的加减控件；GPT Image 的 n、Seedream 的组图开关只读显示。
+//     #586  设置弹窗「生成参数」页没有单次出图张数的加减控件；GPT Image 的 n 只读显示；Seedream 5.5 官方不支持组图，没有计数控件、开关，也没有
+//           sequential_image_generation、max_images 只读行（#854 起；4.5 已于 #840 停用，旧断言要求组图行已过期）。
 //     #559  版本条点 2D 版本只在舞台查看、不放上画布；从画布删掉该图层后再点（含刷新后）不复活；详情按钮是
 //           「插入到画布」，点了才放上画布。3D 版本点击仍在舞台打开，详情按钮仍是「在舞台中打开」。
 //     #587  Agent 裁图（fake 对话模型的 crop_image_regions 标记造出）出现在版本条与「全部产出」并标「裁图」，
@@ -364,16 +365,19 @@ async function item586() {
       detail: `计数控件=[${found.join('; ')}] 只读=${JSON.stringify(values)} 含「单次出图张数」=${panel.includes('单次出图张数')}（应为只读行） 截图 ${file}`,
     };
   });
-  await check('#586', 'Seedream：组图开关只读显示，无开关或计数控件', async () => {
+  await check('#586', 'Seedream 5.5：无计数控件与开关，也无组图（sequential_image_generation、max_images）只读行', async () => {
     await choose('Seedream');
+    // The three conditions below are all absences; the panel's 2D Offering is the positive anchor that the
+    // picker really moved to Seedream 5.5 (a missed click would leave GPT Image, which has none of them either).
+    const offering = (await body.locator('[data-testid=params-domain][data-domain=image]').first().getAttribute('data-offering')) || '';
     const found = await counters();
     const values = await readonly();
-    const sequential = values.find(([name]) => name === 'sequential_image_generation');
+    const sequence = values.filter(([name]) => name === 'sequential_image_generation' || name === 'max_images');
     const switches = await body.locator('[role=switch],input[type=checkbox]').count();
     const file = await shot('586', 'params-seedream');
     return {
-      ok: found.length === 0 && Boolean(sequential) && switches === 0,
-      detail: `计数控件=[${found.join('; ')}] 开关=${switches} 只读=${JSON.stringify(values)} 截图 ${file}`,
+      ok: offering.startsWith('jimeng/seedream-5-5/') && found.length === 0 && sequence.length === 0 && switches === 0,
+      detail: `2D Offering=${offering || '（无）'} 计数控件=[${found.join('; ')}] 开关=${switches} 组图行=${JSON.stringify(sequence)} 只读=${JSON.stringify(values)} 截图 ${file}`,
     };
   });
   await closeSettings();
