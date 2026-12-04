@@ -101,6 +101,12 @@ func TestRodinDownloadFilesDeclarationIsValidated(t *testing.T) {
 		"undeclared model": `[{"name_suffix":"_pbr.obj"}]`,
 		"unknown field":    `[{"name_suffix":"_pbr.glb","role":"model"}]`,
 		"not a list":       `{"name_suffix":"_pbr.glb"}`,
+		// #834: a rule's when names a field of the request and compares it to a
+		// string; anything else is a declaration error, not a rule that never fires.
+		"when unknown field": `[{"name_suffix":"_pbr.glb","when":{"parameter":"material","operator":"equals","value":"None"}}]`,
+		"when bad operator":  `[{"name_suffix":"_pbr.glb","when":{"parameter":"geometry_file_format","operator":"truthy"}}]`,
+		"when empty value":   `[{"name_suffix":"_pbr.glb","when":{"parameter":"geometry_file_format","operator":"equals","value":""}}]`,
+		"when not a string":  `[{"name_suffix":"_pbr.glb","when":{"parameter":"geometry_file_format","operator":"equals","value":1}}]`,
 	} {
 		t.Run(name, func(t *testing.T) {
 			step := declaredFilesOffering()
@@ -110,6 +116,31 @@ func TestRodinDownloadFilesDeclarationIsValidated(t *testing.T) {
 				t.Fatal("invalid download_files accepted")
 			}
 		})
+	}
+}
+
+func TestRodinDownloadFilesWhenOnATemplateFieldIsValid(t *testing.T) {
+	step := declaredFilesOffering()
+	step.ProviderOptions = json.RawMessage(`{"endpoint":"rodin","observe_endpoint":"status","download_endpoint":"download",` +
+		`"request_template":{"tier":"Gen-2.5-Extreme-High","geometry_file_format":"glb"},` +
+		`"download_files":[{"name_suffix":"_pbr.glb","when":{"parameter":"geometry_file_format","operator":"equals","value":"glb"}}]}`)
+	if err := hyper3d.ValidateOffering(step); err != nil {
+		t.Fatal(err)
+	}
+	// The rule applies: the template sends glb, so the PBR pack is the model.
+	result := observeWithList(t, step, []map[string]string{
+		{"name": "base_high_pbr.glb", "path": "/u/pack/glb/base_high_pbr.glb"},
+	})
+	if result.Phase != generation.UpstreamCompleted || len(result.Artifacts) != 1 {
+		t.Fatalf("a rule whose when holds did not select its file: %#v", result)
+	}
+	// The rule does not apply: nothing is selected and the run keeps waiting.
+	step.ProviderOptions = json.RawMessage(strings.Replace(string(step.ProviderOptions), `"value":"glb"}`, `"value":"fbx"}`, 1))
+	result = observeWithList(t, step, []map[string]string{
+		{"name": "base_high_pbr.glb", "path": "/u/pack/glb/base_high_pbr.glb"},
+	})
+	if result.Phase != generation.UpstreamRunning || len(result.Artifacts) != 0 {
+		t.Fatalf("a rule whose when does not hold selected a file: %#v", result)
 	}
 }
 

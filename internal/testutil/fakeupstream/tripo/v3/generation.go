@@ -20,38 +20,44 @@ import (
 //
 // An H and a P series request share the endpoint; the model names the family. Before
 // #541 the fake only required model and prompt/input, so a combination the real API
-// refuses (a P1 quad request, a v2.5 geometry_quality, a face_limit over the tier's
+// refuses (a P1 quad request, a face_limit over the tier's
 // ceiling, parts with a texture) looked fine against it.
 //
 // What the pages state, and what the fake does with it:
 //
-//   - model: H is v3.1-20260211, v3.0-20250812 or v2.5-20250123; P is P2-20260801 or
-//     P1-20260311. Any other name is 400/code 1004 "invalid model '<name>', allowed
-//     values: P1-20260311, P2-20260801, v2.5-20250123, v3.0-20250812, v3.1-20260211"
-//     (the five names in byte order), and an absent model is 1004 "model is required,
-//     allowed values: ..." with the same list (both captured: 2026-10-29 and the free
-//     probes of 2026-11-25, #577, evidence-577-negative-probes). A retired name is no
-//     exception: v2.0-20240919 got that same 1004, not the 2015 "version has been
-//     deprecated" of the error-handling page, so the fake keeps no list of retired
-//     names. Which request, if any, the real API answers 2015 is not known; the fake
-//     answers it only when a test asks for it (the version-deprecated scenario word,
-//     fake.go), and that answer stays constructed.
+//   - model: H is v3.1-20260211 or v3.0-20250812; P is P2-20260801 or P1-20260311.
+//     v2.5-20250123 is retired: since 2026-12-01 the official API answers it with
+//     HTTP 400 and error code 2015, as a model and as a texture_version (the P page
+//     and the changelog, checked 2026-12-04, #834). The fake answers 2015 with the
+//     error-handling page's text ("The version has been deprecated, please try higher
+//     version"), before every other check; the text is constructed, the pages do not
+//     quote what the retired version gets. Any name no family has is 400/code 1004
+//     "invalid model '<name>', allowed values: P1-20260311, P2-20260801,
+//     v2.5-20250123, v3.0-20250812, v3.1-20260211" (the five names in byte order), and
+//     an absent model is 1004 "model is required, allowed values: ..." with the same
+//     list (both captured: 2026-10-29 and the free probes of 2026-11-25, #577,
+//     evidence-577-negative-probes). That list is the one of the captures, which
+//     predate the retirement; whether the real list dropped v2.5 afterwards is not
+//     known, so the fake keeps the captured text. A retired name other than v2.5 is no
+//     exception to the 1004: v2.0-20240919 got that same 1004, not the 2015, so the
+//     fake keeps no list of retired names beyond v2.5. The other 2015 triggers of the
+//     error-handling page stay on the version-deprecated scenario word (fake.go).
 //   - texture_quality is fast, standard, detailed or extreme; texture_version is
-//     v3.5-20260815, v3.0-20250812 or v2.5-20250123; geometry_quality is standard or
-//     detailed; orientation (image and multiview) is default or align_image;
-//     texture_alignment is original_image or geometry; export_orientation is +x, -x, -y
-//     or +y; compress is geometry. Each is 1004 outside its list.
-//   - texture_quality=fast with a v2.5 texture model (an explicit texture_version of
-//     v2.5, or a v2.5 geometry model without texture_version) is 1004, "rather than
-//     silently falling back to standard" (official). The text of the explicit case is
-//     captured (2026-11-25): "texture_quality 'fast' requires texture v3.5-20260815; got
-//     v2.5-20250123"; that the implied case names the same version is assumed.
+//     v3.5-20260815 or v3.0-20250812; geometry_quality is standard or detailed;
+//     orientation (image and multiview) is default or align_image; texture_alignment is
+//     original_image or geometry; export_orientation is +x, -x, -y or +y; compress is
+//     geometry. Each is 1004 outside its list. v3.0-20250812 and an omitted
+//     texture_version both run as v3.5 on the P series (models/p2 and the 2026-11
+//     changelog, checked 2026-12-04; the polls of the 2026-11-25 real round for a
+//     request to model v3.0-20250812 without texture_version showed v3.5-20260815 and
+//     delight false, poll.go), so texture_quality=fast needs no particular texture
+//     version: it is accepted with either (before #834 the fake refused fast with v2.5 as 1004, "texture_quality
+//     'fast' requires texture v3.5-20260815; got v2.5-20250123", captured 2026-11-25;
+//     that answer is now the 2015 above).
 //   - geometry_quality, auto_size, quad, smart_low_poly, generate_parts and compress
-//     "require model >= v3.0" (image page); the fake answers 1004 for a v2.5 model.
-//     texture_quality is listed in the same group on the multiview page, but its only
-//     documented refusal is fast (above), so the other values pass on v2.5.
+//     "require model >= v3.0" (image page); every H model that is left is v3.0 or later.
 //   - face_limit ceilings: v3.1 1,500,000 standard or 2,000,000 with
-//     geometry_quality=detailed (Ultra); v3.0 1,000,000 or 2,000,000; v2.5 500,000;
+//     geometry_quality=detailed (Ultra); v3.0 1,000,000 or 2,000,000;
 //     quad 150,000; smart_low_poly 500-20,000 triangles or 500-10,000 quads. P1 50-20,000;
 //     P2 48-50,000, or 48-25,000 with quad. The page names no floor for the H series;
 //     the fake only requires a positive integer.
@@ -64,6 +70,12 @@ import (
 //     parts"). The fake accepts an omitted pbr next to texture=false (the page does not
 //     say whether the default pbr=true then conflicts) and refuses pbr=true with a
 //     message of the same form (constructed).
+//   - smart_low_poly=true produces no parts (the standard text page, checked 2026-12-04,
+//     #834). The page does not say the pair is refused, so the fake accepts
+//     generate_parts together with smart_low_poly, prices it as the pricing page lists
+//     each add-on (the bill of the pair is not documented: constructed) and, as it
+//     delivers no parts for any request, delivers none for the pair either. Plinth's
+//     Schema refuses the pair before it is sent.
 //   - prompt is at most 1024 characters, negative_prompt at most 255 (official).
 //
 // Constructed, not stated: that the P2 model refuses geometry_quality, smart_low_poly,
@@ -76,16 +88,20 @@ const generationDocsChecked = "2026-11-24"
 
 const (
 	textureQualityFast = "fast"
-	textureV25         = "v2.5-20250123"
-	textureV35         = "v3.5-20260815"
+	// textureV25 is retired: the official API answers HTTP 400, code 2015, for it
+	// as a model and as a texture_version since 2026-12-01 (#834).
+	textureV25 = "v2.5-20250123"
+	textureV35 = "v3.5-20260815"
+	// versionDeprecated is the error-handling page's text of code 2015.
+	versionDeprecated = "The version has been deprecated, please try higher version"
 )
 
 var (
-	generationModelsH = []string{"v3.1-20260211", "v3.0-20250812", textureV25}
+	generationModelsH = []string{"v3.1-20260211", "v3.0-20250812"}
 	generationModelsP = []string{"P2-20260801", "P1-20260311"}
 
 	textureQualities   = []string{"fast", "standard", "detailed", "extreme"}
-	textureVersions    = []string{textureV35, "v3.0-20250812", textureV25}
+	textureVersions    = []string{textureV35, "v3.0-20250812"}
 	geometryQualities  = []string{"standard", "detailed"}
 	orientations       = []string{"default", "align_image"}
 	textureAlignments  = []string{"original_image", "geometry"}
@@ -124,9 +140,12 @@ func modelFamily(model string) string {
 }
 
 // allowedModels is the model list of the real 1004 answers: every name of both
-// families in byte order, the order the official API lists them in.
+// families in byte order, the order the official API lists them in. It is the
+// list of the captures of 2026-10-29 and 2026-11-25 (#577), which still named
+// v2.5-20250123, so the retired name stays in the text; whether the list changed
+// with the retirement of 2026-12-01 is not known (#834).
 func allowedModels() string {
-	names := append(slices.Clone(generationModelsH), generationModelsP...)
+	names := append(append(slices.Clone(generationModelsH), generationModelsP...), textureV25)
 	slices.Sort(names)
 	return strings.Join(names, ", ")
 }
@@ -201,14 +220,15 @@ func flag(body map[string]any, name string, def bool) bool {
 	return def
 }
 
-// modelAtLeastV3 reports an H model of v3.0 or later: the names that sort after
-// v2.5 in the version number.
-func modelAtLeastV3(model string) bool { return strings.HasPrefix(model, "v3") }
-
 // generationRequestError returns what is wrong with a generation request body, or
 // nil. The body was decoded with UseNumber.
 func generationRequestError(body map[string]any) *refusal {
 	model, _ := body["model"].(string)
+	// The retired v2.5 is answered 2015 as a model and as a texture version, before
+	// any other check (#834; constructed, the page does not quote the text).
+	if version, _ := body["texture_version"].(string); model == textureV25 || version == textureV25 {
+		return &refusal{code: 2015, message: versionDeprecated}
+	}
 	family := modelFamily(model)
 	if family == "" {
 		return invalid("invalid model '%s', allowed values: %s", model, allowedModels())
@@ -260,22 +280,6 @@ func generationRequestError(body map[string]any) *refusal {
 				return invalid("%s is not supported by the P series", name)
 			}
 		}
-	} else if !modelAtLeastV3(model) {
-		for _, name := range []string{"geometry_quality", "auto_size", "quad", "smart_low_poly", "generate_parts", "compress"} {
-			if _, present := body[name]; present {
-				return invalid("%s requires a model of v3.0 or later", name)
-			}
-		}
-	}
-
-	if quality, _ := body["texture_quality"].(string); quality == textureQualityFast {
-		version, explicit := body["texture_version"].(string)
-		if !explicit && model == textureV25 {
-			version = textureV25
-		}
-		if version == textureV25 {
-			return invalid("texture_quality '%s' requires texture %s; got %s", textureQualityFast, textureV35, version)
-		}
 	}
 
 	if flag(body, "generate_parts", false) {
@@ -317,8 +321,6 @@ func faceLimitRange(model string, isP, quad, smart, detailed bool) (low, high in
 		return 500, 20000
 	case quad:
 		return 1, 150000
-	case model == textureV25:
-		return 1, 500000
 	case detailed:
 		return 1, 2000000
 	case strings.HasPrefix(model, "v3.1"):

@@ -22882,7 +22882,7 @@
             "分割粒度": "Segmentation granularity",
             "分割输入": "Segmentation input",
             "分部件": "Parts",
-            "分部件模式生成可单独编辑的分段部件，与纹理、PBR、四边面互斥；耗时较长（进度可能长时间停在 99%）。": "Part-based mode generates separately editable segmented parts; it is mutually exclusive with textures, PBR and quad faces, and takes longer (progress may stay at 99% for a long time).",
+            "分部件模式生成可单独编辑的分段部件，与纹理、PBR、四边面、智能低模互斥；耗时较长（进度可能长时间停在 99%）。": "Part-based mode generates separately editable segmented parts; it is mutually exclusive with textures, PBR, quad faces and Smart Low-Poly, and takes longer (progress may stay at 99% for a long time).",
             "分部件生成": "Part-based generation",
             "创建 Matting 下载请求失败": "Failed to create the Matting download request",
             "刻字": "Engraved text",
@@ -23912,23 +23912,23 @@
             "纹理参考图（可选，1–4 张，首张正面）": "Texture references (optional, 1–4, front first)",
             "网格类型": "Mesh type",
             "鼓劲欢呼 (Motivational_Cheer)": "Motivational cheer",
-            "P 系列官方默认 v3.0；本服务明确使用最新 v3.5，以启用 delight 与 fast 纹理质量。版本与纹理质量不匹配时上游返回错误 1004。": "The P series defaults to v3.0; this service explicitly uses the latest v3.5 to enable delight and fast texture quality. A version/texture-quality mismatch makes the upstream return error 1004.",
+            "P 系列官方默认纹理模型是 v3.5-20260815（delight 官方默认关闭）；v3.0-20250812 与省略该参数都按 v3.5 运行，纹理质量 fast 在这几种取值下都可用。v2.5-20250123 已下线：官方自 2026-12-01 起返回 HTTP 400、错误码 2015，不再提供（官方 P 页面与 models/p2，核对 2026-12-04）。": "The official default texture model of the P series is v3.5-20260815 (delight is off by default upstream); v3.0-20250812 and an omitted value both run as v3.5, and texture quality fast is available with each of them. v2.5-20250123 is retired: since 2026-12-01 the official API answers HTTP 400, error code 2015 (official P page and models/p2, checked 2026-12-04).",
             "P2 独有的四边面拓扑输出。2026-11-12 实测开启后只交付 FBX、没有 GLB：舞台无法预览，模型检查也读不了，所以默认关闭；只在确实要四边面 FBX 时才开启。": "P2-only quad topology output. Observed on 2026-11-12, with it on the task delivers an FBX only and no GLB: the stage cannot preview it and the model check cannot read it, so it is off by default; turn it on only when a quad FBX is really wanted.",
             "Tripo P2 低模 (P2-20260801)": "Tripo P2 low-poly (P2-20260801)",
             "Tripo P2 多视图低模 (P2-20260801)": "Tripo P2 multiview low-poly (P2-20260801)",
             "Tripo P2 文生低模 (P2-20260801)": "Tripo P2 text-to-3D low-poly (P2-20260801)",
-            "v3.0 (2025-08-12；P 系列默认值)": "v3.0 (2025-08-12; P-series default)",
-            "v3.5 (2026-08-15，最新；支持 delight 与 fast)": "v3.5 (2026-08-15, latest; enables delight and fast)",
+            "v3.0 (2025-08-12；官方按 v3.5 运行)": "v3.0 (2025-08-12; the official API runs it as v3.5)",
+            "v3.5 (2026-08-15，最新；P 系列默认值)": "v3.5 (2026-08-15, latest; the P-series default)",
             "仅在生成纹理时生效。": "Only effective when textures are generated.",
             "光照去除": "Delight",
-            "去除输入图片中的光照影响，只有 v3.5 纹理模型读取该参数；默认开启。": "Removes lighting from the input image. Only the v3.5 texture model reads this parameter; on by default.",
-            "快速 (fast，需 v3.5 纹理模型，与标准同价)": "Fast (requires the v3.5 texture model; same price as standard)",
-            "纹理质量 fast 仅支持纹理模型版本 v3.5-20260815": "Fast texture quality requires texture model version v3.5-20260815",
+            "去除输入图片中的光照影响；官方默认关闭，本服务默认开启。": "Removes lighting from the input image. Off by default upstream; on by default here.",
+            "快速 (fast，与标准同价)": "Fast (same price as standard)",
+            "分部件模式与智能低模不能同时开启：官方在智能低模开启时不产出分件。请关闭其中一个。": "Parts mode and Smart Low-Poly cannot both be on: the official API produces no parts while Smart Low-Poly is on. Turn one of them off.",
             "自动换算到真实世界的米制尺寸。": "Converts the model to real-world metric size.",
             "默认三角面；开启四边面只交付 FBX（无法预览，也无法做模型检查），Agent 只在用户明确要四边面 FBX 时说明理由并开启，同时遵守四边面 25000 面数上限。": "Triangles by default; quad output delivers an FBX only (no preview and no model check), so the Agent enables it only when the person explicitly wants a quad FBX, with a stated reason, and must stay within the 25,000-quad limit.",
             "P2 面向游戏与实时资产，输出低多边形、拓扑干净的模型。默认不设置面数，由上游自适应；官方建议简单模型约从 150 起步、复杂模型约从 250 起步。三角面 48–50000；四边面输出开启时 48–25000。Agent 指定具体面数时须说明理由。": "P2 targets game and real-time assets with a low-polygon, clean-topology model. The face count is not set by default and the upstream chooses it adaptively; the official guidance starts around 150 for simple models and 250 for complex ones. It supports 48–50,000 triangles, or 48–25,000 when quad output is on. The Agent must state a reason when setting a specific count.",
             "默认使用最新纹理模型；Agent 可基于兼容性需求说明理由并改用其他受支持版本。": "Uses the latest texture model by default; the Agent may switch to another supported version with a stated compatibility reason.",
-            "默认使用标准纹理档。快速档仅支持纹理模型版本 v3.5-20260815；官方说明 fast 与 standard 同价。detailed 与 extreme 档的官方加价未单列，本批暂不启用。": "Uses the standard texture tier by default. Fast requires texture model version v3.5-20260815; the official notes say fast costs the same as standard. The official surcharge for the detailed and extreme tiers is not listed separately, so this batch does not enable them.",
+            "默认使用标准纹理档。官方说明 fast 与 standard 同价，纹理模型版本取 v3.0 或省略（都按 v3.5 运行）时 fast 同样可用。detailed 与 extreme 档的官方加价未单列，本批暂不启用。": "Uses the standard texture tier by default. The official notes say fast costs the same as standard, and it is available with texture model v3.0 or an omitted version too (both run as v3.5). The official surcharge for the detailed and extreme tiers is not listed separately, so this batch does not enable them.",
             "默认使用标准纹理档；Agent 可在实时资产或草稿用途下说明理由并降低到快速档。": "Uses the standard texture tier by default; the Agent may lower it to fast with a stated reason for real-time assets or drafts.",
             "默认关闭，避免把残缺主体补全成完整物体；Agent 可基于输入质量的明确理由开启。": "Off by default so partial subjects are not completed into whole objects; the Agent may turn it on with a clear reason about input quality.",
             "默认启用 PBR 材质以交付完整材质；Agent 可基于只需要基础贴图的用途说明理由并关闭。": "PBR materials are on by default to deliver complete materials; the Agent may turn them off with a stated reason when only basic textures are needed.",
@@ -30923,7 +30923,7 @@
     },
     {
       "id": "tripo/tripo-v3.1-full/text-to-3d",
-      "revision": "2026-11-22.462.2",
+      "revision": "2026-12-04.834.1",
       "provider_id": "tripo",
       "provider_name": "Tripo3D",
       "provider_short_label": "TRIPO",
@@ -31314,7 +31314,7 @@
           "name": "generate_parts",
           "label": "生成模式",
           "type": "boolean",
-          "description": "分部件模式生成可单独编辑的分段部件，与纹理、PBR、四边面互斥；耗时较长（进度可能长时间停在 99%）。",
+          "description": "分部件模式生成可单独编辑的分段部件，与纹理、PBR、四边面、智能低模互斥；耗时较长（进度可能长时间停在 99%）。",
           "default": false,
           "options": [
             {
@@ -31519,6 +31519,21 @@
               }
             ]
           }
+        }
+      ],
+      "input_rules": [
+        {
+          "forbidden_when": [
+            {
+              "parameter": "generate_parts",
+              "operator": "truthy"
+            },
+            {
+              "parameter": "smart_low_poly",
+              "operator": "truthy"
+            }
+          ],
+          "message": "分部件模式与智能低模不能同时开启：官方在智能低模开启时不产出分件。请关闭其中一个。"
         }
       ],
       "outputs": [
@@ -31816,7 +31831,7 @@
     },
     {
       "id": "tripo/tripo-v3.1/text-to-3d",
-      "revision": "2026-11-06.139.1",
+      "revision": "2026-12-04.834.1",
       "provider_id": "tripo",
       "provider_name": "Tripo3D",
       "provider_short_label": "TRIPO",
@@ -32203,7 +32218,7 @@
           "name": "generate_parts",
           "label": "生成模式",
           "type": "boolean",
-          "description": "分部件模式生成可单独编辑的分段部件，与纹理、PBR、四边面互斥；耗时较长（进度可能长时间停在 99%）。",
+          "description": "分部件模式生成可单独编辑的分段部件，与纹理、PBR、四边面、智能低模互斥；耗时较长（进度可能长时间停在 99%）。",
           "default": false,
           "options": [
             {
@@ -32292,6 +32307,21 @@
               }
             ]
           }
+        }
+      ],
+      "input_rules": [
+        {
+          "forbidden_when": [
+            {
+              "parameter": "generate_parts",
+              "operator": "truthy"
+            },
+            {
+              "parameter": "smart_low_poly",
+              "operator": "truthy"
+            }
+          ],
+          "message": "分部件模式与智能低模不能同时开启：官方在智能低模开启时不产出分件。请关闭其中一个。"
         }
       ],
       "outputs": [
@@ -32484,7 +32514,7 @@
     },
     {
       "id": "tripo/tripo-v3.1-full/image-to-3d",
-      "revision": "2026-11-22.462.2",
+      "revision": "2026-12-04.834.1",
       "provider_id": "tripo",
       "provider_name": "Tripo3D",
       "provider_short_label": "TRIPO",
@@ -32951,7 +32981,7 @@
           "name": "generate_parts",
           "label": "生成模式",
           "type": "boolean",
-          "description": "分部件模式生成可单独编辑的分段部件，与纹理、PBR、四边面互斥；耗时较长（进度可能长时间停在 99%）。",
+          "description": "分部件模式生成可单独编辑的分段部件，与纹理、PBR、四边面、智能低模互斥；耗时较长（进度可能长时间停在 99%）。",
           "default": false,
           "options": [
             {
@@ -33156,6 +33186,21 @@
               }
             ]
           }
+        }
+      ],
+      "input_rules": [
+        {
+          "forbidden_when": [
+            {
+              "parameter": "generate_parts",
+              "operator": "truthy"
+            },
+            {
+              "parameter": "smart_low_poly",
+              "operator": "truthy"
+            }
+          ],
+          "message": "分部件模式与智能低模不能同时开启：官方在智能低模开启时不产出分件。请关闭其中一个。"
         }
       ],
       "outputs": [
@@ -33454,7 +33499,7 @@
     },
     {
       "id": "tripo/tripo-v3.1-multiview/image-to-3d",
-      "revision": "2026-11-22.462.2",
+      "revision": "2026-12-04.834.1",
       "provider_id": "tripo",
       "provider_name": "Tripo3D",
       "provider_short_label": "TRIPO",
@@ -33925,7 +33970,7 @@
           "name": "generate_parts",
           "label": "生成模式",
           "type": "boolean",
-          "description": "分部件模式生成可单独编辑的分段部件，与纹理、PBR、四边面互斥；耗时较长（进度可能长时间停在 99%）。",
+          "description": "分部件模式生成可单独编辑的分段部件，与纹理、PBR、四边面、智能低模互斥；耗时较长（进度可能长时间停在 99%）。",
           "default": false,
           "options": [
             {
@@ -34130,6 +34175,21 @@
               }
             ]
           }
+        }
+      ],
+      "input_rules": [
+        {
+          "forbidden_when": [
+            {
+              "parameter": "generate_parts",
+              "operator": "truthy"
+            },
+            {
+              "parameter": "smart_low_poly",
+              "operator": "truthy"
+            }
+          ],
+          "message": "分部件模式与智能低模不能同时开启：官方在智能低模开启时不产出分件。请关闭其中一个。"
         }
       ],
       "outputs": [
@@ -34430,7 +34490,7 @@
     },
     {
       "id": "tripo/tripo-v3.1/image-to-3d",
-      "revision": "2026-11-06.139.1",
+      "revision": "2026-12-04.834.1",
       "provider_id": "tripo",
       "provider_name": "Tripo3D",
       "provider_short_label": "TRIPO",
@@ -34895,7 +34955,7 @@
           "name": "generate_parts",
           "label": "生成模式",
           "type": "boolean",
-          "description": "分部件模式生成可单独编辑的分段部件，与纹理、PBR、四边面互斥；耗时较长（进度可能长时间停在 99%）。",
+          "description": "分部件模式生成可单独编辑的分段部件，与纹理、PBR、四边面、智能低模互斥；耗时较长（进度可能长时间停在 99%）。",
           "default": false,
           "options": [
             {
@@ -34984,6 +35044,21 @@
               }
             ]
           }
+        }
+      ],
+      "input_rules": [
+        {
+          "forbidden_when": [
+            {
+              "parameter": "generate_parts",
+              "operator": "truthy"
+            },
+            {
+              "parameter": "smart_low_poly",
+              "operator": "truthy"
+            }
+          ],
+          "message": "分部件模式与智能低模不能同时开启：官方在智能低模开启时不产出分件。请关闭其中一个。"
         }
       ],
       "outputs": [
@@ -35177,7 +35252,7 @@
     },
     {
       "id": "tripo/tripo-p2/image-to-3d",
-      "revision": "2026-11-12.294.1",
+      "revision": "2026-12-04.834.1",
       "provider_id": "tripo",
       "provider_name": "Tripo3D",
       "provider_short_label": "TRIPO",
@@ -35328,14 +35403,14 @@
           "options": [
             {
               "value": "fast",
-              "label": "快速 (fast，需 v3.5 纹理模型，与标准同价)"
+              "label": "快速 (fast，与标准同价)"
             },
             {
               "value": "standard",
               "label": "标准 (standard)"
             }
           ],
-          "description": "默认使用标准纹理档。快速档仅支持纹理模型版本 v3.5-20260815；官方说明 fast 与 standard 同价。detailed 与 extreme 档的官方加价未单列，本批暂不启用。",
+          "description": "默认使用标准纹理档。官方说明 fast 与 standard 同价，纹理模型版本取 v3.0 或省略（都按 v3.5 运行）时 fast 同样可用。detailed 与 extreme 档的官方加价未单列，本批暂不启用。",
           "presentation": {
             "surface": "readonly",
             "control": "select",
@@ -35357,18 +35432,14 @@
           "options": [
             {
               "value": "v3.5-20260815",
-              "label": "v3.5 (2026-08-15，最新；支持 delight 与 fast)"
+              "label": "v3.5 (2026-08-15，最新；P 系列默认值)"
             },
             {
               "value": "v3.0-20250812",
-              "label": "v3.0 (2025-08-12；P 系列默认值)"
-            },
-            {
-              "value": "v2.5-20250123",
-              "label": "v2.5 (2025-01-23)"
+              "label": "v3.0 (2025-08-12；官方按 v3.5 运行)"
             }
           ],
-          "description": "P 系列官方默认 v3.0；本服务明确使用最新 v3.5，以启用 delight 与 fast 纹理质量。版本与纹理质量不匹配时上游返回错误 1004。",
+          "description": "P 系列官方默认纹理模型是 v3.5-20260815（delight 官方默认关闭）；v3.0-20250812 与省略该参数都按 v3.5 运行，纹理质量 fast 在这几种取值下都可用。v2.5-20250123 已下线：官方自 2026-12-01 起返回 HTTP 400、错误码 2015，不再提供（官方 P 页面与 models/p2，核对 2026-12-04）。",
           "presentation": {
             "surface": "readonly",
             "control": "select",
@@ -35488,7 +35559,7 @@
           "label": "光照去除",
           "type": "boolean",
           "default": true,
-          "description": "去除输入图片中的光照影响，只有 v3.5 纹理模型读取该参数；默认开启。",
+          "description": "去除输入图片中的光照影响；官方默认关闭，本服务默认开启。",
           "presentation": {
             "surface": "readonly",
             "control": "boolean"
@@ -35540,23 +35611,6 @@
             "surface": "hidden",
             "control": "boolean"
           }
-        }
-      ],
-      "input_rules": [
-        {
-          "forbidden_when": [
-            {
-              "parameter": "texture_quality",
-              "operator": "equals",
-              "value": "fast"
-            },
-            {
-              "parameter": "texture_version",
-              "operator": "not-equals",
-              "value": "v3.5-20260815"
-            }
-          ],
-          "message": "纹理质量 fast 仅支持纹理模型版本 v3.5-20260815"
         }
       ],
       "outputs": [
@@ -35670,7 +35724,7 @@
     },
     {
       "id": "tripo/tripo-p2-multiview/image-to-3d",
-      "revision": "2026-11-12.294.1",
+      "revision": "2026-12-04.834.1",
       "provider_id": "tripo",
       "provider_name": "Tripo3D",
       "provider_short_label": "TRIPO",
@@ -35840,14 +35894,14 @@
           "options": [
             {
               "value": "fast",
-              "label": "快速 (fast，需 v3.5 纹理模型，与标准同价)"
+              "label": "快速 (fast，与标准同价)"
             },
             {
               "value": "standard",
               "label": "标准 (standard)"
             }
           ],
-          "description": "默认使用标准纹理档。快速档仅支持纹理模型版本 v3.5-20260815；官方说明 fast 与 standard 同价。detailed 与 extreme 档的官方加价未单列，本批暂不启用。",
+          "description": "默认使用标准纹理档。官方说明 fast 与 standard 同价，纹理模型版本取 v3.0 或省略（都按 v3.5 运行）时 fast 同样可用。detailed 与 extreme 档的官方加价未单列，本批暂不启用。",
           "presentation": {
             "surface": "readonly",
             "control": "select",
@@ -35869,18 +35923,14 @@
           "options": [
             {
               "value": "v3.5-20260815",
-              "label": "v3.5 (2026-08-15，最新；支持 delight 与 fast)"
+              "label": "v3.5 (2026-08-15，最新；P 系列默认值)"
             },
             {
               "value": "v3.0-20250812",
-              "label": "v3.0 (2025-08-12；P 系列默认值)"
-            },
-            {
-              "value": "v2.5-20250123",
-              "label": "v2.5 (2025-01-23)"
+              "label": "v3.0 (2025-08-12；官方按 v3.5 运行)"
             }
           ],
-          "description": "P 系列官方默认 v3.0；本服务明确使用最新 v3.5，以启用 delight 与 fast 纹理质量。版本与纹理质量不匹配时上游返回错误 1004。",
+          "description": "P 系列官方默认纹理模型是 v3.5-20260815（delight 官方默认关闭）；v3.0-20250812 与省略该参数都按 v3.5 运行，纹理质量 fast 在这几种取值下都可用。v2.5-20250123 已下线：官方自 2026-12-01 起返回 HTTP 400、错误码 2015，不再提供（官方 P 页面与 models/p2，核对 2026-12-04）。",
           "presentation": {
             "surface": "readonly",
             "control": "select",
@@ -36000,7 +36050,7 @@
           "label": "光照去除",
           "type": "boolean",
           "default": true,
-          "description": "去除输入图片中的光照影响，只有 v3.5 纹理模型读取该参数；默认开启。",
+          "description": "去除输入图片中的光照影响；官方默认关闭，本服务默认开启。",
           "presentation": {
             "surface": "readonly",
             "control": "boolean"
@@ -36052,23 +36102,6 @@
             "surface": "hidden",
             "control": "boolean"
           }
-        }
-      ],
-      "input_rules": [
-        {
-          "forbidden_when": [
-            {
-              "parameter": "texture_quality",
-              "operator": "equals",
-              "value": "fast"
-            },
-            {
-              "parameter": "texture_version",
-              "operator": "not-equals",
-              "value": "v3.5-20260815"
-            }
-          ],
-          "message": "纹理质量 fast 仅支持纹理模型版本 v3.5-20260815"
         }
       ],
       "outputs": [
@@ -36184,7 +36217,7 @@
     },
     {
       "id": "tripo/tripo-p2/text-to-3d",
-      "revision": "2026-11-12.294.1",
+      "revision": "2026-12-04.834.1",
       "provider_id": "tripo",
       "provider_name": "Tripo3D",
       "provider_short_label": "TRIPO",
@@ -36320,14 +36353,14 @@
           "options": [
             {
               "value": "fast",
-              "label": "快速 (fast，需 v3.5 纹理模型，与标准同价)"
+              "label": "快速 (fast，与标准同价)"
             },
             {
               "value": "standard",
               "label": "标准 (standard)"
             }
           ],
-          "description": "默认使用标准纹理档。快速档仅支持纹理模型版本 v3.5-20260815；官方说明 fast 与 standard 同价。detailed 与 extreme 档的官方加价未单列，本批暂不启用。",
+          "description": "默认使用标准纹理档。官方说明 fast 与 standard 同价，纹理模型版本取 v3.0 或省略（都按 v3.5 运行）时 fast 同样可用。detailed 与 extreme 档的官方加价未单列，本批暂不启用。",
           "presentation": {
             "surface": "readonly",
             "control": "select",
@@ -36349,18 +36382,14 @@
           "options": [
             {
               "value": "v3.5-20260815",
-              "label": "v3.5 (2026-08-15，最新；支持 delight 与 fast)"
+              "label": "v3.5 (2026-08-15，最新；P 系列默认值)"
             },
             {
               "value": "v3.0-20250812",
-              "label": "v3.0 (2025-08-12；P 系列默认值)"
-            },
-            {
-              "value": "v2.5-20250123",
-              "label": "v2.5 (2025-01-23)"
+              "label": "v3.0 (2025-08-12；官方按 v3.5 运行)"
             }
           ],
-          "description": "P 系列官方默认 v3.0；本服务明确使用最新 v3.5，以启用 delight 与 fast 纹理质量。版本与纹理质量不匹配时上游返回错误 1004。",
+          "description": "P 系列官方默认纹理模型是 v3.5-20260815（delight 官方默认关闭）；v3.0-20250812 与省略该参数都按 v3.5 运行，纹理质量 fast 在这几种取值下都可用。v2.5-20250123 已下线：官方自 2026-12-01 起返回 HTTP 400、错误码 2015，不再提供（官方 P 页面与 models/p2，核对 2026-12-04）。",
           "presentation": {
             "surface": "readonly",
             "control": "select",
@@ -36427,7 +36456,7 @@
           "label": "光照去除",
           "type": "boolean",
           "default": true,
-          "description": "去除输入图片中的光照影响，只有 v3.5 纹理模型读取该参数；默认开启。",
+          "description": "去除输入图片中的光照影响；官方默认关闭，本服务默认开启。",
           "presentation": {
             "surface": "readonly",
             "control": "boolean"
@@ -36479,23 +36508,6 @@
             "surface": "hidden",
             "control": "boolean"
           }
-        }
-      ],
-      "input_rules": [
-        {
-          "forbidden_when": [
-            {
-              "parameter": "texture_quality",
-              "operator": "equals",
-              "value": "fast"
-            },
-            {
-              "parameter": "texture_version",
-              "operator": "not-equals",
-              "value": "v3.5-20260815"
-            }
-          ],
-          "message": "纹理质量 fast 仅支持纹理模型版本 v3.5-20260815"
         }
       ],
       "outputs": [
@@ -45702,7 +45714,7 @@
     },
     {
       "id": "hyper3d/bang/local-model",
-      "revision": "2026-10-21.187.2",
+      "revision": "2026-12-04.834.1",
       "provider_id": "hyper3d",
       "provider_name": "Hyper3D",
       "provider_short_label": "HYPER3D",
@@ -45756,7 +45768,12 @@
         },
         "download_files": [
           {
-            "name_suffix": "_pbr.glb"
+            "name_suffix": "_pbr.glb",
+            "when": { "parameter": "material", "operator": "not-equals", "value": "None" }
+          },
+          {
+            "name": "base.glb",
+            "when": { "parameter": "material", "operator": "equals", "value": "None" }
           }
         ]
       },

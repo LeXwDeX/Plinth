@@ -24,6 +24,7 @@ import (
 	"github.com/LeXwDeX/Plinth/internal/providers/httpjson"
 	"github.com/LeXwDeX/Plinth/internal/providers/imagewire"
 	"github.com/LeXwDeX/Plinth/internal/providers/uploadname"
+	"github.com/LeXwDeX/Plinth/internal/schema"
 )
 
 type Config struct {
@@ -67,9 +68,17 @@ type wireOptions struct {
 // downloadFile selects one file from the download list by exact basename or
 // basename suffix. Role and media type still follow the file extension, so a
 // declaration can only narrow which returned files become claims.
+//
+// When, if declared, makes the rule apply only to runs whose request sent the
+// named wire field with that value (#834: Bang names its pack after the
+// material, so None lists "base.glb" where PBR lists "..._pbr.glb"). The value
+// is the one the run sent: the frozen input, else the parameter's default,
+// else the request template's, the same order the submission uses. A rule
+// without When always applies.
 type downloadFile struct {
-	Name       string `json:"name,omitempty"`
-	NameSuffix string `json:"name_suffix,omitempty"`
+	Name       string                     `json:"name,omitempty"`
+	NameSuffix string                     `json:"name_suffix,omitempty"`
+	When       *schema.ParameterCondition `json:"when,omitempty"`
 }
 
 func (f downloadFile) matches(name string) bool {
@@ -77,6 +86,51 @@ func (f downloadFile) matches(name string) bool {
 		return name == f.Name
 	}
 	return strings.HasSuffix(name, f.NameSuffix)
+}
+
+// activeDownloadFiles keeps the rules that apply to this run. A nil list (no
+// declaration) stays nil so every recognized file remains a candidate.
+func activeDownloadFiles(files []downloadFile, offering generation.Offering, rawTemplate, rawInput json.RawMessage) []downloadFile {
+	if files == nil {
+		return nil
+	}
+	var input map[string]any
+	_ = json.Unmarshal(rawInput, &input)
+	active := make([]downloadFile, 0, len(files))
+	for _, file := range files {
+		if file.When != nil {
+			value := resolvedParameterValue(offering, input, rawTemplate, file.When.Parameter)
+			if !schema.ConditionMatches(*file.When, map[string]any{file.When.Parameter: value}) {
+				continue
+			}
+		}
+		active = append(active, file)
+	}
+	return active
+}
+
+// validDownloadCondition accepts the two value operators on a wire field of the
+// request: a parameter's wire name or a request template field.
+func validDownloadCondition(condition schema.ParameterCondition, offering generation.Offering) bool {
+	if condition.Operator != "equals" && condition.Operator != "not-equals" {
+		return false
+	}
+	var expected string
+	if json.Unmarshal(condition.Value, &expected) != nil || expected == "" {
+		return false
+	}
+	for _, parameter := range offering.Parameters {
+		if effectiveWireName(parameter) == condition.Parameter {
+			return true
+		}
+	}
+	var options wireOptions
+	var template map[string]any
+	if json.Unmarshal(offering.ProviderOptions, &options) != nil || json.Unmarshal(options.RequestTemplate, &template) != nil {
+		return false
+	}
+	_, exists := template[condition.Parameter]
+	return exists
 }
 
 // parseDownloadFiles returns nil when the Offering declares no selection,
@@ -94,6 +148,9 @@ func parseDownloadFiles(raw json.RawMessage, offering generation.Offering) ([]do
 	requiredModel := false
 	for _, file := range files {
 		selector := file.Name
+		if file.When != nil && !validDownloadCondition(*file.When, offering) {
+			return nil, fmt.Errorf("Rodin download_files 的 when 只能用 equals/not-equals 比较请求中已声明的字段与非空字符串")
+		}
 		if (file.Name == "") == (file.NameSuffix == "") {
 			return nil, fmt.Errorf("Rodin download_files 每项必须恰好声明 name 或 name_suffix")
 		}
@@ -551,6 +608,7 @@ func (a *Adapter) Observe(ctx context.Context, request generation.ObserveRequest
 	if err != nil {
 		return generation.Observation{}, fail(generation.FailureProtocol, false, "上游下载文件声明无效")
 	}
+	files = activeDownloadFiles(files, request.Offering, options.RequestTemplate, request.Input)
 	claims := downloadClaims(downloads, request.AttemptID, request.Offering, files)
 	modelFound := false
 	for _, claim := range claims {

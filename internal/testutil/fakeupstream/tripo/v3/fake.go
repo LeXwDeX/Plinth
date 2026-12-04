@@ -99,8 +99,11 @@ const (
 //   - content-policy, version-deprecated, model-too-complex, task-type-unsupported,
 //     endpoint-not-found: a task creation refused with the business code of the
 //     same name on the error-handling page (2008, 2015, 2018, 2002, 4001; businessErrors).
-//     All five are constructed from the page; a retired model name does not draw 2015
-//     from the real API (1004, the free probes of 2026-11-25, #577).
+//     All five are constructed from the page; a retired model name such as
+//     v2.0-20240919 did not draw 2015 from the real API (1004, the free probes of
+//     2026-11-25, #577). v2.5-20250123 does: the official pages say HTTP 400, code
+//     2015 since 2026-12-01 (checked 2026-12-04, #834), which generation.go answers
+//     without the scenario word.
 //   - task-failed-content-policy, task-failed-model-too-complex,
 //     task-failed-version-deprecated, task-failed-task-type-unsupported: the task is
 //     created and ends "failed" with that business code as its error_code (the page says
