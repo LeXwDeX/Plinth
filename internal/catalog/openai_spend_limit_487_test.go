@@ -72,6 +72,8 @@ func TestSyncImageOfferingsRetryARefusedRequestOnce(t *testing.T) {
 		"gemini/gemini-3-pro-image/image-to-image",
 		"jimeng/seedream-4-5/text-to-image",
 		"jimeng/seedream-4-5/image-to-image",
+		"jimeng/seedream-5-5/text-to-image",
+		"jimeng/seedream-5-5/image-to-image",
 	} {
 		offering, ok := loaded.Get(id)
 		if !ok {

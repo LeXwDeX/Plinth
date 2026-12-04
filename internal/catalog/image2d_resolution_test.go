@@ -71,7 +71,7 @@ func TestShippedShortEdgesAreTheDeclaredOnes(t *testing.T) {
 		{"illustration", "gemini/gemini-3-pro-image/image-to-image", 3547},
 		{"icon_prop", "openai/gpt-image-2/text-to-image", 2048},
 		{"texture_asset", "openai/gpt-image-2/image-to-image", 2048},
-		{"texture_asset", "jimeng/seedream-4-5/text-to-image", 4096},
+		{"texture_asset", "jimeng/seedream-5-5/text-to-image", 2880},
 	} {
 		profile := profiles[test.profile]
 		offering, found := product.Get(generation.OfferingID(test.offering))

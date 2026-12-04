@@ -1,7 +1,7 @@
 {
   "version": 1,
   "application": {
-    "revision": "2026-12-04.827.1",
+    "revision": "2026-12-04.840.1",
     "terminology": {
       "user_facing": [
         {
@@ -2747,6 +2747,12 @@
             "model_id": "gpt-image-2.5-sunburst",
             "model_name": "GPT Image 2.5 Sunburst (OpenAI)",
             "successor_model_id": "gpt-image-2.6-sunburst"
+          },
+          {
+            "provider_id": "jimeng",
+            "model_id": "doubao-seedream-4-5-251128",
+            "model_name": "Seedream 4.5 (高质量)",
+            "successor_model_id": "doubao-seedream-5-5-261028"
           }
         ]
       }
@@ -12016,12 +12022,12 @@
               "text-to-image": [
                 "openai/gpt-image-2/text-to-image",
                 "meshy/nano-banana-2/text-to-image",
-                "jimeng/seedream-4-5/text-to-image"
+                "jimeng/seedream-5-5/text-to-image"
               ],
               "image-to-image": [
                 "openai/gpt-image-2/image-to-image",
                 "meshy/nano-banana-2/image-to-image",
-                "jimeng/seedream-4-5/image-to-image"
+                "jimeng/seedream-5-5/image-to-image"
               ]
             },
             "parameter_overrides": {
@@ -12029,8 +12035,8 @@
               "openai/gpt-image-2/image-to-image": {"size": "2048x2048"},
               "meshy/nano-banana-2/text-to-image": {"aspect_ratio": "1:1"},
               "meshy/nano-banana-2/image-to-image": {"aspect_ratio": "1:1"},
-              "jimeng/seedream-4-5/text-to-image": {"size": "4096x4096"},
-              "jimeng/seedream-4-5/image-to-image": {"size": "4096x4096"}
+              "jimeng/seedream-5-5/text-to-image": {"size": "2880x2880"},
+              "jimeng/seedream-5-5/image-to-image": {"size": "2880x2880"}
             },
             "requirements": {
               "aspect_ratio": "1:1",
@@ -12040,7 +12046,7 @@
               "pose": "",
               "tileable": true
             },
-            "reason": "贴图要方形、均匀、无强透视，还要能无缝平铺；有损压缩的块状噪点会在法线、粗糙度这类数据贴图上变成明显瑕疵，所以优先无损（PNG）输出的模型。即梦 Seedream 4.5 固定输出 JPEG，只在没有其他可用模型时使用。",
+            "reason": "贴图要方形、均匀、无强透视，还要能无缝平铺；有损压缩的块状噪点会在法线、粗糙度这类数据贴图上变成明显瑕疵，所以优先无损（PNG）输出的模型。即梦 Seedream 5.5 固定输出 PNG，最大 2880x2880，排在 GPT Image 与 Nano Banana 之后作为备选。",
             "prompt_guidance": "按可平铺贴图写提示词：写明 seamless tileable texture；正面平视、无透视；均匀漫射光，没有投影、渐晕和高光热点；整幅细节密度一致，没有单一视觉焦点，也没有边框；图案越过每条边继续，不要把物体摆在边缘。"
           },
           {
@@ -12168,6 +12174,7 @@
               },
               "appearance": {
                 "subject_threshold": 32,
+                "silhouette_threshold": 16,
                 "palette": {
                   "max_distance": 0,
                   "colours": 6,
@@ -12244,6 +12251,7 @@
           },
           "appearance": {
             "subject_threshold": 32,
+            "silhouette_threshold": 16,
             "palette": {
               "max_distance": 0.1,
               "colours": 6,
@@ -14014,11 +14022,6 @@
         {
           "model_id": "gpt-image-2.6-sunburst",
           "provider_key": "openai",
-          "recommended": true
-        },
-        {
-          "model_id": "doubao-seedream-4-5-251128",
-          "provider_key": "jimeng",
           "recommended": true
         },
         {
@@ -22103,7 +22106,7 @@
             "chat.image2d_usage.profiles[id=icon_prop].reason": "Icons and prop images need one subject, a square frame and a removable background; prefer models that hold a single subject, support transparency directly and reach the required resolution.",
             "chat.image2d_usage.profiles[id=texture_asset].label": "Texture asset",
             "chat.image2d_usage.profiles[id=texture_asset].description": "A tileable material texture or surface pattern; square, evenly lit and weakly perspective, for 3D or graphic use.",
-            "chat.image2d_usage.profiles[id=texture_asset].reason": "A texture must be square, even, without strong perspective and tile seamlessly; lossy compression blocks become visible flaws on data textures such as normal and roughness maps, so lossless (PNG) models come first. Jimeng Seedream 4.5 always delivers JPEG and is used only when no other model is available.",
+            "chat.image2d_usage.profiles[id=texture_asset].reason": "A texture must be square, even, without strong perspective and tile seamlessly; lossy compression blocks become visible flaws on data textures such as normal and roughness maps, so lossless (PNG) models come first. Jimeng Seedream 5.5 always delivers PNG at up to 2880x2880 and comes after GPT Image and Nano Banana as a fallback.",
             "chat.image2d_usage.profiles[id=texture_asset].prompt_guidance": "Write the prompt for a tileable texture: say seamless tileable texture; flat-on view with no perspective; even diffuse light without cast shadows, vignette or highlight hot spots; the same detail density across the whole frame, with no single focal point and no border; the pattern continues across every edge, so keep objects away from the edges.",
             "chat.image2d_usage.profiles[id=model3d_input].label": "3D input image",
             "chat.image2d_usage.profiles[id=model3d_input].description": "A single-subject concept image used to generate a 3D model; solid or transparent background, complete and not cropped, characters in A-pose or T-pose, checked by the 3D input gate of #245.",
@@ -22927,7 +22930,7 @@
             "中文提示词建议不超过 300 字，英文不超过 600 词。": "A Chinese prompt of at most 300 characters (English at most 600 words) is recommended.",
             "不支持组图，参考图最多 10 张。": "Group generation is not supported; at most 10 reference images.",
             "支持文生图、参考图编辑。中文提示词建议不超过 300 字，英文建议不超过 600 词。": "Supports text-to-image and reference-image editing. A Chinese prompt of at most 300 characters (English at most 600 words) is recommended.",
-            "最高约 830 万像素（2880x2880），分辨率低于 Seedream 4.5 的 4K。": "The largest output is about 8.3 million pixels (2880x2880), below the 4K of Seedream 4.5.",
+            "最高约 830 万像素（2880x2880），没有 4K 档。": "The largest output is about 8.3 million pixels (2880x2880); there is no 4K tier.",
             "不支持组图，每个任务 1 张。": "Group generation is not supported; each task makes one picture.",
             "火山方舟 Seedream 5.5 教程": "Volcengine Ark Seedream 5.5 guide",
             "火山方舟 图片生成 API（参数契约）": "Volcengine Ark image generation API (parameter contract)",
@@ -27087,8 +27090,8 @@
       },
       "capability": "text-to-image",
       "adapter_key": "jimeng-images.v1",
-      "enabled": true,
-      "recommended": true,
+      "enabled": false,
+      "recommended": false,
       "estimated_credits": 6,
       "cancellation_supported": false,
       "idempotent_submission": false,
@@ -27421,8 +27424,8 @@
       },
       "capability": "image-to-image",
       "adapter_key": "jimeng-images.v1",
-      "enabled": true,
-      "recommended": true,
+      "enabled": false,
+      "recommended": false,
       "estimated_credits": 6,
       "cancellation_supported": false,
       "idempotent_submission": false,
@@ -27751,7 +27754,7 @@
           "官方称多轮编辑更稳定，适合基于上一张图继续修改。"
         ],
         "weaknesses": [
-          "最高约 830 万像素（2880x2880），分辨率低于 Seedream 4.5 的 4K。"
+          "最高约 830 万像素（2880x2880），没有 4K 档。"
         ],
         "limitations": [
           "官方没有独立反向提示词参数。",
@@ -27999,7 +28002,7 @@
           "官方称多轮编辑更稳定，最多支持 10 张参考图。"
         ],
         "weaknesses": [
-          "最高约 830 万像素（2880x2880），分辨率低于 Seedream 4.5 的 4K。"
+          "最高约 830 万像素（2880x2880），没有 4K 档。"
         ],
         "limitations": [
           "官方没有独立反向提示词参数。",

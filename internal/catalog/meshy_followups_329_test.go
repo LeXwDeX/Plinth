@@ -42,12 +42,16 @@ func TestRetiredModelOfferingIsRefusedWithSuccessor(t *testing.T) {
 // Catalog to normalize a turn's model picks (#329 follow-up C).
 func TestRetiredModelSuccessorsNameBothModels(t *testing.T) {
 	successors := meshy329Catalog(t).RetiredModelSuccessors()
-	if len(successors) != 2 {
+	if len(successors) != 3 {
 		t.Fatalf("successors = %+v", successors)
 	}
 	if gpt := successors[1]; gpt.ModelID != "gpt-image-2.5-sunburst" || gpt.SuccessorModelID != "gpt-image-2.6-sunburst" ||
 		gpt.SuccessorModelName != "GPT Image 2.6 Sunburst (OpenAI)" {
 		t.Fatalf("gpt image successor = %+v (#224)", gpt)
+	}
+	if seedream := successors[2]; seedream.ModelID != "doubao-seedream-4-5-251128" || seedream.SuccessorModelID != "doubao-seedream-5-5-261028" ||
+		seedream.SuccessorModelName != "Seedream 5.5 (高质量)" {
+		t.Fatalf("seedream successor = %+v (#840)", seedream)
 	}
 	got := successors[0]
 	if got.ModelID != "meshy-7" || got.ModelName != "Meshy 7" || got.SuccessorModelID != "meshy-7.1" || got.SuccessorModelName != "Meshy 7.1" {
