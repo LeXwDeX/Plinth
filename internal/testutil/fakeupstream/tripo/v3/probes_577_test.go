@@ -160,11 +160,17 @@ func TestFreeNegativeProbesGetTheAnswersTheTableStates(t *testing.T) {
 			t.Errorf("%s: the answer is not JSON: %v", probe.Step.Name, err)
 			continue
 		}
-		if fmt.Sprint(envelope["code"]) != fmt.Sprint(probe.WantCode) {
-			t.Errorf("%s: code %v, the table says %d", probe.Step.Name, envelope["code"], probe.WantCode)
+		// The fake answers what the table says, unless the official answer changed
+		// after the run (Now fields, #834).
+		wantCode, wantMessage := probe.WantCode, probe.WantMessage
+		if probe.NowCode != 0 {
+			wantCode, wantMessage = probe.NowCode, probe.NowMessage
 		}
-		if envelope["message"] != probe.WantMessage {
-			t.Errorf("%s: message %q, the table says %q", probe.Step.Name, envelope["message"], probe.WantMessage)
+		if fmt.Sprint(envelope["code"]) != fmt.Sprint(wantCode) {
+			t.Errorf("%s: code %v, the table says %d", probe.Step.Name, envelope["code"], wantCode)
+		}
+		if envelope["message"] != wantMessage {
+			t.Errorf("%s: message %q, the table says %q", probe.Step.Name, envelope["message"], wantMessage)
 		}
 		if envelope["suggestion"] != probe.WantSuggestion {
 			t.Errorf("%s: suggestion %q, the table says %q", probe.Step.Name, envelope["suggestion"], probe.WantSuggestion)

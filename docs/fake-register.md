@@ -18,16 +18,16 @@
 
 | Provider / API | real | constructed | gap | 合计 | 最近一次真实调用 |
 |---|---|---|---|---|---|
-| `tripo/v3` | 27 | 31 | 2 | 60 | 2026-11-25 |
+| `tripo/v3` | 27 | 33 | 2 | 62 | 2026-11-25 |
 | `openai/v1` | 5 | 17 | 0 | 22 | 2026-11-25 |
 | `meshy/openapi-v1` | 25 | 28 | 0 | 53 | 2026-11-25 |
 | `meshy/openapi-v2` | 7 | 6 | 0 | 13 | 2026-11-24 |
-| `hyper3d/api-v2` | 9 | 13 | 0 | 22 | 2026-11-24 |
+| `hyper3d/api-v2` | 10 | 13 | 1 | 24 | 2026-11-24 |
 | `openai/images-v1` | 4 | 8 | 1 | 13 | 2026-11-25 |
 | `gemini/images-v1` | 2 | 4 | 3 | 9 | 2026-10-29 |
 | `jimeng/api-v3` | 2 | 6 | 0 | 8 | 2026-10-29 |
 | `matting/api-v1` | 3 | 6 | 0 | 9 | 2026-11-23 |
-| 合计 | 84 | 119 | 6 | 209 | 2026-11-25 |
+| 合计 | 85 | 121 | 7 | 213 | 2026-11-25 |
 
 「最近一次真实调用」取该版本 `real` 条目所引样本中最新的 `captured_at_utc`；未入库的真实观测不计入。
 
@@ -178,10 +178,10 @@
 #### `tripo-v3/create-400-1004` · error-code-and-text · real
 
 - 端点：`POST /generation/text-to-model`、`POST /mesh/smartsegment`、`POST /models/convert`
-- 行为：参数拒绝答 400/code 1004 信封（带 request_id）。真实文案：未知或退役的模型名答「invalid model '<name>', allowed values: P1-20260311, P2-20260801, v2.5-20250123, v3.0-20250812, v3.1-20260211」（按字节序，退役的 v2.0-20240919 也是这一答复）；未给 texture 时 generate_parts 答「generate_parts is incompatible with texture; set texture=false to generate parts」；v2.5 贴图配 fast 答「texture_quality 'fast' requires texture v3.5-20260815; got v2.5-20250123」；未知 seg_type 答「invalid seg_type; allowed: image, model」；转换到 GLB 答「invalid format 'GLB', allowed values: 3MF, FBX, GLTF, OBJ, STL, USDZ」。
+- 行为：参数拒绝答 400/code 1004 信封（带 request_id）。真实文案（2026-11-25 及之前的样本）：未知或退役的模型名答「invalid model '<name>', allowed values: P1-20260311, P2-20260801, v2.5-20250123, v3.0-20250812, v3.1-20260211」（按字节序，退役的 v2.0-20240919 也是这一答复；2026-12-01 起 v2.5-20250123 退役，名单是否随之变化未知，fake 保留样本里的名单）；未给 texture 时 generate_parts 答「generate_parts is incompatible with texture; set texture=false to generate parts」；2026-11-25 当日 v2.5 贴图配 fast 答「texture_quality 'fast' requires texture v3.5-20260815; got v2.5-20250123」（2026-12-01 起 v2.5 一律答 400/2015，fake 已改，见 tripo-v3/retired-v25）；未知 seg_type 答「invalid seg_type; allowed: image, model」；转换到 GLB 答「invalid format 'GLB', allowed values: 3MF, FBX, GLTF, OBJ, STL, USDZ」。
 - 样本：`internal/testutil/fakeupstream/tripo/v3/testdata/tripo-v3-account.candidate.json`（2026-10-29，captured，app_revision `unknown`，catalog_revision `unknown`）
 - 样本：`internal/testutil/fakeupstream/tripo/v3/testdata/evidence-577-negative-probes.candidate.json`（2026-11-24，captured，app_revision `b705f2032096c5c90cbbd180ead4f592dbf6b4ee`，catalog_revision `unknown`）
-- 备注：其余 1004 文案（其他枚举、范围、来源任务与 v3.0 门槛、pbr=true 时的 generate_parts、v2.5 模型隐含的 fast）没有免费请求能取到，仍为构造，见 tripo-v3/generation-request-contract。
+- 备注：其余 1004 文案（其他枚举、范围、来源任务与 v3.0 门槛、pbr=true 时的 generate_parts）没有免费请求能取到，仍为构造，见 tripo-v3/generation-request-contract。
 
 #### `tripo-v3/generation-h-echo` · request-validation · real
 
@@ -200,7 +200,27 @@
 - 依据：https://developers.tripo3d.ai/en/docs/generation-text-to-model/standard（Text to model：generate_parts、pbr 与 texture_quality，2026-11-25 复核（#579））
 - 核对日期：2026-11-25
 - 没有真实样本的原因：真实请求只覆盖 H 系列文生与图生的合法请求（见 tripo-v3/generation-h-echo）和 create-400-1004 所列的几种拒绝；P 系列从未请求
-- 备注：H 系列合法请求的回显已为 real（tripo-v3/generation-h-echo）；本条只覆盖其余部分。 2026-11-25 复核（#579）：以下三处文档不确定或内部冲突，行为不动，待零费用探测——generate_parts 为 true 且省略 pbr 时（generation.go 按 pbr 默认 false 放行，文档字面读法应答 1004）；v2.5 模型带 texture_quality；P 系列带 H 系列专属参数。
+- 备注：H 系列合法请求的回显已为 real（tripo-v3/generation-h-echo）；本条只覆盖其余部分。 2026-11-25 复核（#579）：以下三处文档不确定或内部冲突，行为不动，待零费用探测——generate_parts 为 true 且省略 pbr 时（generation.go 按 pbr 默认 false 放行，文档字面读法应答 1004）；P 系列带 H 系列专属参数。（v2.5 模型带 texture_quality 一项已随 v2.5 退役消失，见 tripo-v3/retired-v25。）
+
+#### `tripo-v3/retired-v25` · error-code-and-text · constructed
+
+- 端点：`POST /generation/text-to-model`、`POST /generation/image-to-model`、`POST /generation/multiview-to-model`
+- 行为：v2.5-20250123 作 model 或作 texture_version 都答 HTTP 400、code 2015「The version has been deprecated, please try higher version」（文案取错误页，官方页面没有引用退役版本得到的正文），先于其他参数取值检查（请求体无效或缺必填字段时仍先答 1003/1004）；texture_version 只收 v3.5-20260815 与 v3.0-20250812；texture_quality=fast 不再要求某个贴图版本，配 v3.0 或省略都接受（官方：v3.0 与省略都按 v3.5 运行）。
+- 依据：https://developers.tripo3d.ai/en/docs/generation-text-to-model/p（Text to model (P)：texture_version，v2.5-20250123 自 2026-12-01 起 400/2015，核对 2026-12-04（#834））
+- 依据：https://developers.tripo3d.ai/en/models/p2（P2：v3.0 与省略 texture_version 都按 v3.5 运行，fast 可用，核对 2026-12-04（#834））
+- 依据：https://developers.tripo3d.ai/en/docs/changelog（Changelog：2026-11 条目，核对 2026-12-04（#834））
+- 依据：https://developers.tripo3d.ai/en/docs/error-handling（Error handling：code 2015）
+- 核对日期：2026-12-04
+- 没有真实样本的原因：2026-12-01 退役之后没有真实请求：2015 的响应正文与 request_id 等信封细节取自错误页；2026-11-25 的免费探测（#577）取到的 1004 答复是退役前一天的，样本保持原样，探测表以 NowCode 记现行答复；模型名单文案（1004）是否随退役变化未知
+- 备注：2026-11-25 的探测样本（evidence-577-negative-probes）里 v2.5 的 1004 答复仍是真实记录，不是现行行为。后续如做零费用探测，先在 Issue 声明（3D 真实调用门禁）。
+
+#### `tripo-v3/generate-parts-smart-low-poly` · request-validation · constructed
+
+- 端点：`POST /generation/text-to-model`、`POST /generation/image-to-model`、`POST /generation/multiview-to-model`
+- 行为：generate_parts 与 smart_low_poly 同时为 true 时上游不拒绝（官方只写 smart_low_poly=true 时不产出分件）：fake 接受该请求，按定价页的各项加价计费（同开的账单文档没写），且本来就不为任何请求产出分件，所以同开时同样没有分件。Plinth 侧自动关闭智能低模：开分部件时 Schema 的 forced_when 把 smart_low_poly 强制为 false，同开请求不会从 Plinth 发到上游（不拒绝用户，#700）。
+- 依据：https://developers.tripo3d.ai/en/docs/generation-text-to-model/standard（Text to model：smart_low_poly=true 时不产出分件，核对 2026-12-04（#834））
+- 核对日期：2026-12-04
+- 没有真实样本的原因：没有用同开请求真实调用过；上游是否拒绝、是否仍收 generate_parts 的 +20，以及 fake 没有分件产物的建模缺口，都没有证据（#834 不允许真实调用）
 
 #### `tripo-v3/text-to-model-p-series` · request-validation · constructed
 
@@ -1411,6 +1431,23 @@
 - 核对日期：2026-11-25
 - 没有真实样本的原因：冲突与缺图的拒绝状态没有真实请求过；来源未完成的 ASSET_NOT_AVAILABLE 为已观测
 - 备注：2026-11-25 复核（#579），行为不动：asset_id 与 model 两者都没有时 fake 答 HTTP 201 INVALID_REQUEST，页面只写「both or neither is rejected」，没有给状态码与正文，当前页面正文与 fake 不一致，OpenAPI schema 取不到，待核对。
+
+#### `hyper3d-api-v2/bang-pack-name-by-material` · artifact-shape · real
+
+- 端点：`POST /download`
+- 行为：Bang 完成后下载列表里模型文件的名字随材质：材质 None 的列表只有 base.glb（2026-10-29 样本，请求 material=None、Basic）；材质 PBR 且 High 的列表是一个 base_high_pbr.glb（2026-11-24 真实一轮，#568，文件名在样本的下载请求路径里）。fake 照此命名，Basic 的 PBR 为 base_basic_pbr.glb；Plinth 的下载规则按所选材质匹配（#834）。
+- 样本：`internal/testutil/fakeupstream/hyper3d/api-v2/testdata/hyper3d-api-v2-bang.candidate.json`（2026-10-29，captured，app_revision `unknown`，catalog_revision `unknown`）
+- 样本：`internal/testutil/fakeupstream/hyper3d/api-v2/testdata/evidence-568-processing-high.candidate.json`（2026-11-24，captured，app_revision `unknown`，catalog_revision `unknown`）
+- 备注：只覆盖 None 与 PBR 两种材质；Shaded、All、Hybrid 见 hyper3d-api-v2/bang-pack-name-other-materials。None 配 High 的文件名同样没有样本，按 None 样本的 base.glb 构造；PBR 配 Basic 的 base_basic_pbr.glb 也没有样本，按 High 的命名构造。
+
+#### `hyper3d-api-v2/bang-pack-name-other-materials` · artifact-shape · gap
+
+- 端点：`POST /download`
+- 行为：Bang 选 Shaded、All、Hybrid 时下载列表里模型文件的名字：官方没有文档化，也没有真实样本。fake 沿用 PBR 的名字 base_<分辨率>_pbr.glb（构造）；Plinth 的下载规则对这三种材质与 PBR 一样只认以 _pbr.glb 结尾的文件，上游若用别的名字，任务在上游完成并计费后按「上游未返回声明的模型文件」失败（有界，10 次轮询后，不可重试）。
+- 依据：https://docs.hyper3d.ai/en/api-specification/bang（Bang：material 取值 PBR / Shaded / All / Hybrid / None，核对 2026-12-04（#834）；页面没有下载文件名）
+- 核对日期：2026-12-04
+- 计划：不收窄材质选项（#700 少限制用户）。需要这三种材质的真实文件名时，先在 Issue 的「真实调用」小节声明允许、列出 API 与预计费用，再按「一个 API 只走一次」各取一次最便宜的 Bang 样本，回灌 fake 后把本条改为 real；在那之前不凭猜测改 Plinth 的匹配规则。
+- Issue：#834
 
 #### `hyper3d-api-v2/texture-shape` · response-shape · real
 

@@ -101,7 +101,7 @@ func TestPrepareReturnsSchemaRefusalReasonOverHTTP(t *testing.T) {
 	}
 
 	prepare := send(httptest.NewRequest(http.MethodPost, "/api/v1/tasks/prepare", strings.NewReader(
-		`{"session_id":"`+created.ID+`","capability":"image-to-image","offering_id":"jimeng/seedream-4-5/image-to-image",`+
+		`{"session_id":"`+created.ID+`","capability":"image-to-image","offering_id":"jimeng/seedream-5-5/image-to-image",`+
 			`"input":{"prompt":"make it brighter","reference_assets":["`+assetID+`"]}}`)), cookie)
 	var refused struct {
 		Code       string `json:"code"`

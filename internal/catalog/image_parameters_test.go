@@ -5,6 +5,7 @@ import (
 	"strings"
 
 	"github.com/LeXwDeX/Plinth/internal/catalog"
+	"github.com/LeXwDeX/Plinth/internal/catalog/catalogtest"
 	"github.com/LeXwDeX/Plinth/internal/generation"
 	"testing"
 )
@@ -25,11 +26,7 @@ func TestImageParameterBoundaries(t *testing.T) {
 		{"openai/gpt-image-2/text-to-image", `{"prompt":"x","size":"3840x3840"}`, false},
 		{"openai/gpt-image-2/text-to-image", `{"prompt":"x","n":1.5}`, false},
 		{"openai/gpt-image-2/text-to-image", `{"prompt":"x","output_format":"jpeg","background":"transparent"}`, true},
-		// Seedream 低档尺寸由 forced_when 换成同比例最高档（见下方断言）。
-		{"jimeng/seedream-4-5/text-to-image", `{"prompt":"x","size":"4K"}`, true},
-		{"jimeng/seedream-4-5/text-to-image", `{"prompt":"x","size":"2K"}`, true},
-		{"jimeng/seedream-4-5/text-to-image", `{"prompt":"x","size":"5504x3040"}`, true},
-		{"jimeng/seedream-4-5/text-to-image", `{"prompt":"x","size":"1024x1024"}`, false},
+		// Seedream 5.5 的尺寸合同见 seedream55_819_test.go；4.5 已停用（#840），不再接受新请求。
 		// advised 不再覆盖非法值：仍按声明的合法范围拒绝。
 		{"gemini/gemini-3-pro-image/text-to-image", `{"prompt":"x","image_size":"512"}`, false},
 		{"gemini/gemini-3-pro-image/text-to-image", `{"prompt":"x","aspect_ratio":"16:9","image_size":"4K"}`, true},
@@ -71,8 +68,13 @@ func TestImageParameterBoundaries(t *testing.T) {
 	if geminiValues["image_size"] != "1K" {
 		t.Fatalf("gemini image_size = %v, want legal advised 1K", geminiValues["image_size"])
 	}
-	// 每个比例都按该比例的最高分辨率出图；最高档原样保留。#267：由模型自行决定比例的
-	// 2K/4K 已下线，旧取值与缺省都落到明确的 1:1 最高档 4096x4096。
+}
+
+// Seedream 4.5 is retired (#840), but its Offerings are the only shipped
+// declarations of the same-ratio forced_when lift and of the max_total_items
+// input rule, so both stay covered on the pre-#840 variant.
+func TestSeedream45SizeLiftAndCombinedLimitOnTheRetiredVariant(t *testing.T) {
+	c := catalogtest.LoadDefaultWithSeedream45(t)
 	for _, id := range []string{"jimeng/seedream-4-5/text-to-image", "jimeng/seedream-4-5/image-to-image"} {
 		seedream, _ := c.Get(generation.OfferingID(id))
 		for chosen, want := range map[string]string{
@@ -98,6 +100,10 @@ func TestImageParameterBoundaries(t *testing.T) {
 				t.Fatalf("%s size %q -> %v, want %s", id, chosen, values["size"], want)
 			}
 		}
+	}
+	text, _ := c.Get("jimeng/seedream-4-5/text-to-image")
+	if _, _, err := c.Normalize(text.Capability, text.ID, []byte(`{"prompt":"x","size":"1024x1024"}`)); err == nil {
+		t.Fatal("1024x1024 accepted below min_pixels")
 	}
 	o, _ := c.Get("jimeng/seedream-4-5/image-to-image")
 	refs := make([]string, 14)

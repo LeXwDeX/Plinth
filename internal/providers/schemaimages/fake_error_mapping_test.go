@@ -37,7 +37,7 @@ type imageConnection struct {
 var imageConnections = []imageConnection{
 	{"openai", "openai-images", "openai/gpt-image-2/text-to-image", openaiimagesv1.Prefix, openaiimagesv1.Version},
 	{"gemini", "gemini-images", "gemini/gemini-3-pro-image/text-to-image", geminiimagesv1.Prefix, geminiimagesv1.Version},
-	{"jimeng", "jimeng-images", "jimeng/seedream-4-5/text-to-image", jimengapiv3.Prefix, jimengapiv3.Version},
+	{"jimeng", "jimeng-images", "jimeng/seedream-5-5/text-to-image", jimengapiv3.Prefix, jimengapiv3.Version},
 }
 
 func declaredImageMapping(t *testing.T, connection string) *generation.ErrorMapping {

@@ -196,8 +196,12 @@ func TestHyper3DProcessingCandidatesDeclareQualifiedOutputContract(t *testing.T)
 			t.Fatalf("missing %s", id)
 		}
 		wantRevision := "2026-10-21.187.2"
-		if id == "hyper3d/bang/rodin-task" {
+		switch id {
+		case "hyper3d/bang/rodin-task":
 			wantRevision = "2026-10-21.187.3"
+		case "hyper3d/bang/local-model":
+			// #834: the download selection follows the material.
+			wantRevision = "2026-12-04.834.1"
 		}
 		if !o.Enabled || o.Default || o.Revision != wantRevision || len(o.AssetHosts) != 1 || o.AssetHosts[0] != "file.hyper3d.com" {
 			t.Fatalf("%s must be enabled at its accepted revision with the qualified host: %+v", id, o)
@@ -219,14 +223,22 @@ func TestHyper3DProcessingCandidatesDeclareQualifiedOutputContract(t *testing.T)
 			t.Fatalf("%s outputs must be one required GLB: %#v", id, o.Outputs)
 		}
 		var options struct {
-			Endpoint        string              `json:"endpoint"`
-			RequestTemplate map[string]any      `json:"request_template"`
-			DownloadFiles   []map[string]string `json:"download_files"`
+			Endpoint        string           `json:"endpoint"`
+			RequestTemplate map[string]any   `json:"request_template"`
+			DownloadFiles   []map[string]any `json:"download_files"`
 		}
 		if err := json.Unmarshal(o.ProviderOptions, &options); err != nil {
 			t.Fatal(err)
 		}
-		if len(options.DownloadFiles) != 1 || len(options.DownloadFiles[0]) != 1 || options.DownloadFiles[0]["name_suffix"] != "_pbr.glb" {
+		if id == "hyper3d/bang/local-model" {
+			// #834: a person may pick material None, whose list holds base.glb
+			// (sample of 2026-10-29); every other material keeps the PBR pack.
+			if len(options.DownloadFiles) != 2 ||
+				options.DownloadFiles[0]["name_suffix"] != "_pbr.glb" || options.DownloadFiles[0]["when"] == nil ||
+				options.DownloadFiles[1]["name"] != "base.glb" || options.DownloadFiles[1]["when"] == nil {
+				t.Fatalf("%s must select the PBR pack, or base.glb for material None: %s", id, o.ProviderOptions)
+			}
+		} else if len(options.DownloadFiles) != 1 || len(options.DownloadFiles[0]) != 1 || options.DownloadFiles[0]["name_suffix"] != "_pbr.glb" {
 			t.Fatalf("%s must select only the PBR pack: %s", id, o.ProviderOptions)
 		}
 		if !reflect.DeepEqual(options.RequestTemplate, template) {
@@ -268,7 +280,7 @@ func TestHyper3DBangAndTextureEnabledAtAcceptedRevisions(t *testing.T) {
 	}
 	for id, want := range map[string]struct{ revision, input, total string }{
 		"hyper3d/bang/rodin-task":     {"2026-10-21.187.3", `{"source_task":"source"}`, "0.5"},
-		"hyper3d/bang/local-model":    {"2026-10-21.187.2", `{"source_asset":"model","reference_image":"image"}`, "0.5"},
+		"hyper3d/bang/local-model":    {"2026-12-04.834.1", `{"source_asset":"model","reference_image":"image"}`, "0.5"},
 		"hyper3d/texture/local-model": {"2026-10-21.187.2", `{"source_asset":"model","reference_image":"image"}`, "2"},
 	} {
 		offering, ok := product.Get(schema.OfferingID(id))
