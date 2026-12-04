@@ -1,0 +1,12 @@
+{
+  "api_version": "v3",
+  "candidate_sha256": "982ab5ca67db27bc66501858f868ce4076e822398fa0f92e35b30faaf2b78d46",
+  "captured_at_utc": "2026-11-29",
+  "exchanges": 1,
+  "offering": "jimeng/seedream-4-5/image-to-image",
+  "provenance": "derived",
+  "scenario": "jimeng-api-v3-closed-endpoint",
+  "source_revision": "61293298d8cd7f392983e7a557a6d164779a3ced",
+  "transformation": "Transcribed from the dev-test live 2D regression of 2026-11-29 (the raw wire capture was not kept): the response status and body are the observed ones with the request id replaced by [redacted]; the request body is rebuilt in the Adapter's request shape with a fixed prompt, the reference picture as a placeholder and no media bytes; the time of day is a placeholder.",
+  "version": 1
+}
