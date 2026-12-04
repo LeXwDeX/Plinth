@@ -76,6 +76,12 @@ RULES = """# 发布门禁
 |---|---|---|---|
 {exemptions}
 
+## 已知无 Issue 引用的提交
+
+| 完整 SHA | 原因 | 用户同意日期 |
+|---|---|---|
+{known}
+
 ## 变更记录
 
 | 日期 | 内容 | 原因 | 同意依据 |
@@ -84,8 +90,8 @@ RULES = """# 发布门禁
 """
 
 
-def rules(exemptions=""):
-    return RULES.format(exemptions=exemptions)
+def rules(exemptions="", known=""):
+    return RULES.format(exemptions=exemptions, known=known)
 
 
 def passing_rows(last=f"{HEAD8} 2026-11-28"):
@@ -219,6 +225,112 @@ class ExemptionTests(unittest.TestCase):
         self.assertEqual(result["exemptions"]["unused"], [{"issue": 600}])
 
 
+class KnownUntrackedTests(unittest.TestCase):
+    """The table of known commits without an `Issue:` line: only a full SHA in the range, with reason and consent date."""
+    SHA = "8" * 40
+
+    def changes(self):
+        changes = v196_changes([gate.MATRIX_PATH, ".github/workflows/ci.yml"])
+        changes["commits"].insert(0, commit("8", "ci: 历史提交\n\n没有 Issue 行", [".github/workflows/ci.yml"]))
+        return changes
+
+    def evaluate(self, known, changes=None):
+        return gate.evaluate(changes or self.changes(), matrix(passing_rows()), rules(known=known))
+
+    def test_a_listed_full_sha_in_the_range_passes_and_stays_visible(self):
+        result = self.evaluate(f"| {self.SHA} | 历史上没有 Issue 行 | 2026-12-03 |")
+        self.assertEqual(result["status"], "pass", result["reasons"])
+        self.assertEqual(result["untracked_commits"], [])
+        self.assertEqual(result["known_untracked"]["used"],
+                         [{"sha": self.SHA, "subject": "ci: 历史提交", "reason": "历史上没有 Issue 行",
+                           "agreed": "2026-12-03"}])
+        self.assertEqual(result["known_untracked"]["invalid"], [])
+        text = gate.render(gate.decide(self.changes(), matrix(passing_rows()),
+                                       rules(known=f"| {self.SHA} | 原因 | 2026-12-03 |")))
+        self.assertIn("已知无 Issue 引用的提交：已放行 88888888（2026-12-03）ci: 历史提交", text)
+
+    def test_a_commit_that_is_not_listed_still_fails(self):
+        changes = self.changes()
+        changes["commits"].insert(0, commit("9", "fix: 另一个没有引用的提交", ["src/a.ts"]))
+        result = self.evaluate(f"| {self.SHA} | 原因 | 2026-12-03 |", changes)
+        self.assertEqual(result["status"], "fail")
+        self.assertEqual(result["untracked_commits"], ["99999999"])
+        self.assertEqual([item["sha"] for item in result["known_untracked"]["used"]], [self.SHA])
+        self.assertIn("没有 `Issue: #N` 引用", "\n".join(result["reasons"]))
+
+    def test_a_prefix_or_a_malformed_sha_is_invalid_and_does_not_let_the_commit_through(self):
+        for shown in (self.SHA[:8], self.SHA[:39], self.SHA.upper().replace("8", "A"), self.SHA + "0", "`" + self.SHA[:7] + "`"):
+            with self.subTest(sha=shown):
+                result = self.evaluate(f"| {shown} | 原因 | 2026-12-03 |")
+                self.assertEqual(result["status"], "fail")
+                self.assertEqual(result["untracked_commits"], ["88888888"])
+                self.assertEqual(result["known_untracked"]["used"], [])
+                self.assertEqual(len(result["known_untracked"]["invalid"]), 1)
+                self.assertIn("不是 40 位完整小写 SHA", "\n".join(result["reasons"]))
+
+    def test_a_row_without_reason_or_consent_date_is_invalid(self):
+        for row in (f"| {self.SHA} | — | 2026-12-03 |", f"| {self.SHA} | 原因 | — |", f"| {self.SHA} | 原因 | 昨天 |"):
+            with self.subTest(row=row):
+                result = self.evaluate(row)
+                self.assertEqual(result["status"], "fail")
+                self.assertEqual(result["untracked_commits"], ["88888888"])
+                self.assertTrue(result["known_untracked"]["invalid"])
+
+    def test_a_sha_outside_the_range_lets_nothing_through_and_is_reported_unused(self):
+        outside = "7" * 40
+        result = self.evaluate(f"| {outside} | 原因 | 2026-12-03 |")
+        self.assertEqual(result["known_untracked"]["unused"], [{"sha": outside}])
+        self.assertEqual(result["known_untracked"]["used"], [])
+        self.assertEqual(result["untracked_commits"], ["88888888"])
+        self.assertEqual(result["status"], "fail")
+        # With nothing untracked in the range the same row is harmless (a later release keeps the table).
+        clean_range = gate.evaluate(v196_changes([gate.MATRIX_PATH]), matrix(passing_rows()),
+                                    rules(known=f"| {outside} | 原因 | 2026-12-03 |"))
+        self.assertEqual(clean_range["status"], "pass", clean_range["reasons"])
+        self.assertEqual(clean_range["known_untracked"]["unused"], [{"sha": outside}])
+
+    def test_a_listed_sha_of_a_commit_with_an_issue_line_or_a_merge_is_unused(self):
+        changes = v196_changes([gate.MATRIX_PATH])
+        for listed in (changes["commits"][0]["sha"], changes["commits"][6]["sha"]):
+            with self.subTest(sha=listed):
+                result = gate.evaluate(changes, matrix(passing_rows()), rules(known=f"| {listed} | 原因 | 2026-12-03 |"))
+                self.assertEqual(result["known_untracked"]["used"], [])
+                self.assertEqual([item["sha"] for item in result["known_untracked"]["unused"]], [listed])
+
+    def test_the_committed_table_lists_only_the_agreed_commit(self):
+        parsed = gate.parse_rules((ROOT / gate.RULES_PATH).read_text(encoding="utf-8"))
+        self.assertEqual([(entry["sha"], entry["agreed"]) for entry in parsed["known_untracked"]],
+                         [("d14cb1747d40e8359e480a79da95f419971371f0", "2026-12-03")])
+        self.assertTrue(all(gate.FULL_SHA.fullmatch(entry["sha"]) and entry["reason"] for entry in parsed["known_untracked"]))
+
+    def test_the_table_is_read_from_a_real_range_by_main(self):
+        git = GitCollectionTests.git
+        with tempfile.TemporaryDirectory() as repo:
+            git(self, repo, "init", "-q", "-b", "main")
+            Path(repo, "README.md").write_text("x\n", encoding="utf-8")
+            git(self, repo, "add", "README.md")
+            git(self, repo, "commit", "-q", "-m", "init")
+            git(self, repo, "tag", "v0")
+            Path(repo, ".github").mkdir()
+            Path(repo, ".github/ci.yml").write_text("a\n", encoding="utf-8")
+            git(self, repo, "add", ".github/ci.yml")
+            git(self, repo, "commit", "-q", "-m", "ci: 历史提交")
+            old = git(self, repo, "rev-parse", "HEAD")
+            head = old
+            for known, expected in ((f"| {old} | 原因 | 2026-12-03 |", True), (f"| {old[:8]} | 原因 | 2026-12-03 |", False)):
+                rules_file = Path(repo, "rules.md")
+                rules_file.write_text(rules(known=known), encoding="utf-8")
+                matrix_file = Path(repo, "matrix.md")
+                matrix_file.write_text(matrix(passing_rows()), encoding="utf-8")
+                output = io.StringIO()
+                with contextlib.redirect_stdout(output):
+                    gate.main(["--repo", repo, "--base", "v0", "--head", head, "--json", "--rules", str(rules_file),
+                               "--matrix", str(matrix_file)])
+                result = json.loads(output.getvalue())
+                self.assertEqual(result["untracked_commits"], [] if expected else [old[:8]])
+                self.assertEqual([item["sha"] for item in result["known_untracked"]["used"]], [old] if expected else [])
+
+
 class FakeDifferenceTests(unittest.TestCase):
     def evaluate(self, diffs, extra_files=(gate.MATRIX_PATH,)):
         return gate.evaluate(v196_changes(extra_files), matrix(passing_rows(), diffs=diffs), rules())
@@ -262,6 +374,32 @@ class ParsingTests(unittest.TestCase):
         parsed = gate.parse_rules((ROOT / gate.RULES_PATH).read_text(encoding="utf-8"))
         self.assertGreaterEqual(parsed["rules_version"], 1)
         self.assertTrue(all(entry["issue"] and entry["reason"] and entry["agreed"] for entry in parsed["exemptions"]))
+
+    def test_the_committed_exemptions_are_the_consented_docs_and_ci_issues(self):
+        parsed = gate.parse_rules((ROOT / gate.RULES_PATH).read_text(encoding="utf-8"))
+        agreed = {entry["issue"]: entry["agreed"] for entry in parsed["exemptions"]}
+        for number in (777, 783):
+            self.assertEqual(agreed.get(number), "2026-12-03")
+        # The exemption covers an Issue whose files all sit in docs, scripts or CI (the files of #777 and #783 ...)
+        docs_issue = ["AGENTS.md", "dev_ops.md", "docs/regression-matrix.md", "docs/release-gate.md",
+                      "scripts/release-gate.py", "scripts/tests/test_release_gate.py", ".github/workflows/ci.yml"]
+        self.assertEqual(gate.runtime_files(docs_issue), [])
+        # ... but not one that also touches Catalog copy or frontend tests (#785, #787, #789).
+        self.assertTrue(gate.runtime_files(["internal/catalog/default_catalog.json"]))
+        self.assertEqual(gate.runtime_files([".github/workflows/ci.yml", "src/__tests__/ci-gate-parity.test.ts"]),
+                         ["src/__tests__/ci-gate-parity.test.ts"])
+
+    def test_committed_exemptions_clear_the_matrix_check_for_their_issues(self):
+        parsed = gate.parse_rules((ROOT / gate.RULES_PATH).read_text(encoding="utf-8"))
+        changes = v196_changes([gate.MATRIX_PATH, "docs/release-gate.md", ".github/workflows/ci.yml"])
+        changes["commits"].insert(0, commit("b", "docs: 写明 fake\n\nIssue: #777", ["docs/release-gate.md"]))
+        changes["commits"].insert(0, commit("c", "ci: 超时\n\nIssue: #783", [".github/workflows/ci.yml"]))
+        text = (ROOT / gate.RULES_PATH).read_text(encoding="utf-8")
+        result = gate.evaluate(changes, matrix(passing_rows()), text)
+        self.assertEqual([item["result"] for item in result["coverage"] if item["issue"] in (777, 783)], ["exempt"] * 2)
+        self.assertEqual(sorted(item["issue"] for item in result["exemptions"]["used"]), [777, 783])
+        self.assertEqual(result["exemptions"]["invalid"], [])
+        self.assertNotIn("回归表主表没有", "\n".join(r for r in result["reasons"] if "#777" in r or "#783" in r))
 
     def test_every_table_of_the_main_section_is_read(self):
         header = ("| ID | 功能 / 行为 | 来源 Issue | 验证层 | 命令或脚本 | 期望 | 状态 | 最后验证 | 证据 | 备注 |\n"
