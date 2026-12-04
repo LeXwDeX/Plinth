@@ -7660,6 +7660,7 @@ ASSET_LIST_RIGGING = (
     "meshy/processing/rigging",
     "tripo/processing/rigging",
     "tripo/processing/rigging-v3",
+    "hyper3d/rigging/rodin-task",
 )
 
 
