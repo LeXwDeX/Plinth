@@ -76,7 +76,8 @@ import (
 //     generate_parts together with smart_low_poly, prices it as the pricing page lists
 //     each add-on (the bill of the pair is not documented: constructed) and, as it
 //     delivers no parts for any request, delivers none for the pair either. Plinth's
-//     Schema refuses the pair before it is sent.
+//     Schema does not send the pair: forced_when switches smart_low_poly off when
+//     generate_parts is on, so nobody is refused for it.
 //   - prompt is at most 1024 characters, negative_prompt at most 255 (official).
 //
 // Constructed, not stated: that the P2 model refuses geometry_quality, smart_low_poly,

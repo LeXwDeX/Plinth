@@ -1,6 +1,7 @@
 package catalog
 
 import (
+	"encoding/json"
 	"slices"
 	"strings"
 	"testing"
@@ -122,36 +123,104 @@ func TestTripoP2TextureVersionTextFollowsTheOfficialPages_834(t *testing.T) {
 
 // The official standard page (checked 2026-12-04): with smart_low_poly=true the
 // task does not produce parts. Plinth priced generate_parts + smart_low_poly as
-// base + 10 + 20 and waited for parts, so the pair is refused by the Schema,
-// with a reason that tells the person which settings to change.
-func TestTripoGeneratePartsAndSmartLowPolyAreMutuallyExclusive_834(t *testing.T) {
+// base + 10 + 20 and waited for parts. The pair is not refused (#700: do not
+// stop the person for a setting they cannot see or change): the parts mode
+// wins and the Schema forces smart_low_poly off, the way texture, pbr and quad
+// already are.
+func TestTripoGeneratePartsForcesSmartLowPolyOff_834(t *testing.T) {
 	for _, id := range tripoPartsOfferings {
 		t.Run(id, func(t *testing.T) {
 			offering := loadP2Offering(t, id)
 			parts := map[string]any{"generate_parts": true, "texture": false, "pbr": false}
-			if _, err := normalizeP2(t, offering, parts); err != nil {
-				t.Fatalf("parts alone refused: %v", err)
+			if values, err := normalizeP2(t, offering, parts); err != nil || values["smart_low_poly"] != false {
+				t.Fatalf("parts alone: %v %+v", err, values["smart_low_poly"])
 			}
-			if _, err := normalizeP2(t, offering, map[string]any{"smart_low_poly": true}); err != nil {
-				t.Fatalf("smart_low_poly alone refused: %v", err)
+			if values, err := normalizeP2(t, offering, map[string]any{"smart_low_poly": true}); err != nil || values["smart_low_poly"] != true {
+				t.Fatalf("smart_low_poly alone must stay on: %v %+v", err, values["smart_low_poly"])
 			}
 			both := map[string]any{"generate_parts": true, "texture": false, "pbr": false, "smart_low_poly": true}
-			_, err := normalizeP2(t, offering, both)
-			if err == nil {
-				t.Fatal("generate_parts and smart_low_poly together were accepted")
+			values, err := normalizeP2(t, offering, both)
+			if err != nil {
+				t.Fatalf("generate_parts with smart_low_poly must not be refused: %v", err)
 			}
-			// The user-facing text names the settings by their labels.
-			for _, want := range []string{"分部件", "智能低模"} {
-				if !strings.Contains(err.Error(), want) {
-					t.Errorf("the refusal does not name %s: %v", want, err)
+			if values["generate_parts"] != true || values["smart_low_poly"] != false {
+				t.Fatalf("parts must win and smart_low_poly be forced off: %+v", values)
+			}
+			for _, rule := range offering.InputRules {
+				if len(rule.ForbiddenWhen) > 0 {
+					t.Fatalf("a forbidden_when rule is still declared: %+v", rule)
 				}
 			}
-			// Turning either off is one step: the reason names both settings and
-			// the pair with smart_low_poly off passes again.
-			both["smart_low_poly"] = false
-			if _, err := normalizeP2(t, offering, both); err != nil {
-				t.Fatalf("smart_low_poly off must pass again: %v", err)
+			var forced bool
+			for _, parameter := range offering.Parameters {
+				if parameter.Name == "smart_low_poly" {
+					forced = len(parameter.ForcedWhen) == 1
+				}
+			}
+			if !forced {
+				t.Fatal("smart_low_poly declares no forced_when")
 			}
 		})
+	}
+}
+
+// The game purposes override smart_low_poly=true on the multiview offering. A
+// person who then picks the parts mode must not be refused for a setting that
+// is hidden once parts are on: the frozen value is false and nothing stops.
+func TestTripoPartsWithGamePurposeOverrideIsForcedNotRefused_834(t *testing.T) {
+	product, err := LoadDefault()
+	if err != nil {
+		t.Fatal(err)
+	}
+	usage := product.Application().Chat.Model3DUsage
+	const id = "tripo/tripo-v3.1-multiview/image-to-3d"
+	offering := loadP2Offering(t, id)
+	for _, purpose := range []string{"game_character", "game_prop", "web_ar"} {
+		t.Run(purpose, func(t *testing.T) {
+			overrides := purposeProfile(t, usage, purpose).ParameterOverrides[id]
+			changes := map[string]any{"generate_parts": true}
+			for name, raw := range overrides {
+				var value any
+				if err := json.Unmarshal(raw, &value); err != nil {
+					t.Fatal(err)
+				}
+				changes[name] = value
+			}
+			if changes["smart_low_poly"] != true {
+				t.Fatalf("the purpose no longer overrides smart_low_poly: %+v", changes)
+			}
+			values, err := normalizeP2(t, offering, changes)
+			if err != nil {
+				t.Fatalf("parts with the purpose overrides refused: %v", err)
+			}
+			if values["generate_parts"] != true || values["smart_low_poly"] != false {
+				t.Fatalf("frozen values = generate_parts %v, smart_low_poly %v", values["generate_parts"], values["smart_low_poly"])
+			}
+			// Without parts the purpose keeps its low-poly path.
+			delete(changes, "generate_parts")
+			values, err = normalizeP2(t, offering, changes)
+			if err != nil || values["smart_low_poly"] != true {
+				t.Fatalf("without parts smart_low_poly must stay on: %v %v", err, values["smart_low_poly"])
+			}
+		})
+	}
+}
+
+// The text tells the person and the Agent what happens: no rule text is left,
+// and both settings say that parts mode switches smart low poly off.
+func TestTripoPartsSmartLowPolyTextSaysItIsSwitchedOff_834(t *testing.T) {
+	for _, id := range tripoPartsOfferings {
+		offering := loadP2Offering(t, id)
+		for _, parameter := range offering.Parameters {
+			switch parameter.Name {
+			case "generate_parts", "smart_low_poly":
+				if !strings.Contains(parameter.Description, "自动关闭") || !strings.Contains(parameter.Description, "智能低模") {
+					t.Errorf("%s: %s description does not say parts mode switches smart low poly off: %s", id, parameter.Name, parameter.Description)
+				}
+				if strings.Contains(parameter.Description, "互斥") && strings.Contains(parameter.Description, "智能低模") {
+					t.Errorf("%s: %s still calls smart low poly exclusive with parts: %s", id, parameter.Name, parameter.Description)
+				}
+			}
+		}
 	}
 }

@@ -200,7 +200,7 @@
 #### `tripo-v3/generate-parts-smart-low-poly` · request-validation · constructed
 
 - 端点：`POST /generation/text-to-model`、`POST /generation/image-to-model`、`POST /generation/multiview-to-model`
-- 行为：generate_parts 与 smart_low_poly 同时为 true 时上游不拒绝（官方只写 smart_low_poly=true 时不产出分件）：fake 接受该请求，按定价页的各项加价计费（同开的账单文档没写），且本来就不为任何请求产出分件，所以同开时同样没有分件。Plinth 的 Schema 在提交前拒绝同开。
+- 行为：generate_parts 与 smart_low_poly 同时为 true 时上游不拒绝（官方只写 smart_low_poly=true 时不产出分件）：fake 接受该请求，按定价页的各项加价计费（同开的账单文档没写），且本来就不为任何请求产出分件，所以同开时同样没有分件。Plinth 侧自动关闭智能低模：开分部件时 Schema 的 forced_when 把 smart_low_poly 强制为 false，同开请求不会从 Plinth 发到上游（不拒绝用户，#700）。
 - 依据：https://developers.tripo3d.ai/en/docs/generation-text-to-model/standard（Text to model：smart_low_poly=true 时不产出分件，核对 2026-12-04（#834））
 - 核对日期：2026-12-04
 - 没有真实样本的原因：没有用同开请求真实调用过；上游是否拒绝、是否仍收 generate_parts 的 +20，以及 fake 没有分件产物的建模缺口，都没有证据（#834 不允许真实调用）

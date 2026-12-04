@@ -4328,7 +4328,7 @@
         "ui.file_size.kilobytes": "{value} KB",
         "ui.file_size.megabytes": "{value} MB",
         "ui.tripo.parameters": "生成参数",
-        "ui.tripo.mode.parts_notice": "分部件模式：强制最高几何精度，无纹理，生成可单独编辑的分段部件，耗时较长。",
+        "ui.tripo.mode.parts_notice": "分部件模式：强制最高几何精度，无纹理，自动关闭智能低模，生成可单独编辑的分段部件，耗时较长。",
         "ui.tripo.negative_prompt_placeholder": "描述不希望出现的内容（可选）",
         "ui.tripo.face_limit": "面数上限",
         "ui.tripo.seed_placeholder": "留空 = 随机",
@@ -19291,7 +19291,7 @@
             "ui.file_size.kilobytes": "{value} KB",
             "ui.file_size.megabytes": "{value} MB",
             "ui.tripo.parameters": "Generation parameters",
-            "ui.tripo.mode.parts_notice": "Parts mode: forces the highest geometry precision, no textures, and generates separately editable parts. Takes longer.",
+            "ui.tripo.mode.parts_notice": "Parts mode: forces the highest geometry precision, no textures, switches Smart Low-Poly off automatically, and generates separately editable parts. Takes longer.",
             "ui.tripo.negative_prompt_placeholder": "Describe what you don't want to appear (optional)",
             "ui.tripo.face_limit": "Face limit",
             "ui.tripo.seed_placeholder": "Empty = random",
@@ -22882,7 +22882,7 @@
             "分割粒度": "Segmentation granularity",
             "分割输入": "Segmentation input",
             "分部件": "Parts",
-            "分部件模式生成可单独编辑的分段部件，与纹理、PBR、四边面、智能低模互斥；耗时较长（进度可能长时间停在 99%）。": "Part-based mode generates separately editable segmented parts; it is mutually exclusive with textures, PBR, quad faces and Smart Low-Poly, and takes longer (progress may stay at 99% for a long time).",
+            "分部件模式生成可单独编辑的分段部件；开启后会自动关闭纹理、PBR、四边面和智能低模（官方在智能低模开启时不产出分件）；耗时较长（进度可能长时间停在 99%）。": "Part-based mode generates separately editable segmented parts; turning it on automatically switches off textures, PBR, quad faces and Smart Low-Poly (the official API produces no parts while Smart Low-Poly is on); takes longer (progress may stay at 99% for a long time).",
             "分部件生成": "Part-based generation",
             "创建 Matting 下载请求失败": "Failed to create the Matting download request",
             "刻字": "Engraved text",
@@ -23883,7 +23883,7 @@
             "默认使用此多图端点最高的 2K Ultra 几何；可为草稿降低到 standard，但本端点不支持 4K。": "Defaults to 2K Ultra geometry, the highest on this multi-image endpoint. You can lower it to standard for drafts, but this endpoint does not support 4K.",
             "默认值优先保证生成质量和完整交付，不建议更改。Agent 可按需求说明理由并调整合法取值；必需格式、参数组合和交付要求仍须满足。": "The default prioritizes generation quality and complete delivery, so changing it is not recommended. The Agent may adjust it to any valid value when needed and explain why; required formats, parameter combinations and delivery requirements must still be met.",
             "默认六种格式保证完整交付且价格不变；只需要其中几种时可以减少选择，减少后该任务只承担所选格式的失败风险。无法选择未声明的格式。": "All six formats by default keep the delivery complete at the same price; you can select only the few you need, and then the task only carries the failure risk of the formats you picked. Formats the service does not declare cannot be selected.",
-            "默认关闭低模优化，保留完整几何细节。": "Low-poly optimization is off by default, preserving full geometric detail.",
+            "默认关闭低模优化，保留完整几何细节；开启分部件模式时会自动关闭智能低模。": "Low-poly optimization is off by default, preserving full geometric detail; turning on Parts mode switches Smart Low-Poly off automatically.",
             "默认关闭重拓扑以保留最高质量的原始几何；需要更规整网格时可说明理由启用。": "Remesh is off by default to preserve the highest-quality original geometry. Enable it with a stated reason when you need a cleaner mesh.",
             "默认启用 PBR 材质，并启用纹理。": "PBR materials are enabled by default, along with textures.",
             "默认建议三角面：Meshy 的 8K 纹理不支持四边面。": "Triangle faces are recommended by default: Meshy's 8K texture does not support quad faces.",
@@ -23923,7 +23923,6 @@
             "光照去除": "Delight",
             "去除输入图片中的光照影响；官方默认关闭，本服务默认开启。": "Removes lighting from the input image. Off by default upstream; on by default here.",
             "快速 (fast，与标准同价)": "Fast (same price as standard)",
-            "分部件模式与智能低模不能同时开启：官方在智能低模开启时不产出分件。请关闭其中一个。": "Parts mode and Smart Low-Poly cannot both be on: the official API produces no parts while Smart Low-Poly is on. Turn one of them off.",
             "自动换算到真实世界的米制尺寸。": "Converts the model to real-world metric size.",
             "默认三角面；开启四边面只交付 FBX（无法预览，也无法做模型检查），Agent 只在用户明确要四边面 FBX 时说明理由并开启，同时遵守四边面 25000 面数上限。": "Triangles by default; quad output delivers an FBX only (no preview and no model check), so the Agent enables it only when the person explicitly wants a quad FBX, with a stated reason, and must stay within the 25,000-quad limit.",
             "P2 面向游戏与实时资产，输出低多边形、拓扑干净的模型。默认不设置面数，由上游自适应；官方建议简单模型约从 150 起步、复杂模型约从 250 起步。三角面 48–50000；四边面输出开启时 48–25000。Agent 指定具体面数时须说明理由。": "P2 targets game and real-time assets with a low-polygon, clean-topology model. The face count is not set by default and the upstream chooses it adaptively; the official guidance starts around 150 for simple models and 250 for complex ones. It supports 48–50,000 triangles, or 48–25,000 when quad output is on. The Agent must state a reason when setting a specific count.",
@@ -30923,7 +30922,7 @@
     },
     {
       "id": "tripo/tripo-v3.1-full/text-to-3d",
-      "revision": "2026-12-04.834.1",
+      "revision": "2026-12-04.834.2",
       "provider_id": "tripo",
       "provider_name": "Tripo3D",
       "provider_short_label": "TRIPO",
@@ -31258,9 +31257,18 @@
         },
         {
           "name": "smart_low_poly",
+          "forced_when": [
+            {
+              "when": {
+                "parameter": "generate_parts",
+                "operator": "truthy"
+              },
+              "value": false
+            }
+          ],
           "label": "智能低模",
           "type": "boolean",
-          "description": "默认关闭低模优化，保留完整几何细节。",
+          "description": "默认关闭低模优化，保留完整几何细节；开启分部件模式时会自动关闭智能低模。",
           "default": false,
           "presentation": {
             "surface": "readonly",
@@ -31314,7 +31322,7 @@
           "name": "generate_parts",
           "label": "生成模式",
           "type": "boolean",
-          "description": "分部件模式生成可单独编辑的分段部件，与纹理、PBR、四边面、智能低模互斥；耗时较长（进度可能长时间停在 99%）。",
+          "description": "分部件模式生成可单独编辑的分段部件；开启后会自动关闭纹理、PBR、四边面和智能低模（官方在智能低模开启时不产出分件）；耗时较长（进度可能长时间停在 99%）。",
           "default": false,
           "options": [
             {
@@ -31519,21 +31527,6 @@
               }
             ]
           }
-        }
-      ],
-      "input_rules": [
-        {
-          "forbidden_when": [
-            {
-              "parameter": "generate_parts",
-              "operator": "truthy"
-            },
-            {
-              "parameter": "smart_low_poly",
-              "operator": "truthy"
-            }
-          ],
-          "message": "分部件模式与智能低模不能同时开启：官方在智能低模开启时不产出分件。请关闭其中一个。"
         }
       ],
       "outputs": [
@@ -31831,7 +31824,7 @@
     },
     {
       "id": "tripo/tripo-v3.1/text-to-3d",
-      "revision": "2026-12-04.834.1",
+      "revision": "2026-12-04.834.2",
       "provider_id": "tripo",
       "provider_name": "Tripo3D",
       "provider_short_label": "TRIPO",
@@ -32162,9 +32155,18 @@
         },
         {
           "name": "smart_low_poly",
+          "forced_when": [
+            {
+              "when": {
+                "parameter": "generate_parts",
+                "operator": "truthy"
+              },
+              "value": false
+            }
+          ],
           "label": "智能低模",
           "type": "boolean",
-          "description": "默认关闭低模优化，保留完整几何细节。",
+          "description": "默认关闭低模优化，保留完整几何细节；开启分部件模式时会自动关闭智能低模。",
           "default": false,
           "presentation": {
             "surface": "readonly",
@@ -32218,7 +32220,7 @@
           "name": "generate_parts",
           "label": "生成模式",
           "type": "boolean",
-          "description": "分部件模式生成可单独编辑的分段部件，与纹理、PBR、四边面、智能低模互斥；耗时较长（进度可能长时间停在 99%）。",
+          "description": "分部件模式生成可单独编辑的分段部件；开启后会自动关闭纹理、PBR、四边面和智能低模（官方在智能低模开启时不产出分件）；耗时较长（进度可能长时间停在 99%）。",
           "default": false,
           "options": [
             {
@@ -32307,21 +32309,6 @@
               }
             ]
           }
-        }
-      ],
-      "input_rules": [
-        {
-          "forbidden_when": [
-            {
-              "parameter": "generate_parts",
-              "operator": "truthy"
-            },
-            {
-              "parameter": "smart_low_poly",
-              "operator": "truthy"
-            }
-          ],
-          "message": "分部件模式与智能低模不能同时开启：官方在智能低模开启时不产出分件。请关闭其中一个。"
         }
       ],
       "outputs": [
@@ -32514,7 +32501,7 @@
     },
     {
       "id": "tripo/tripo-v3.1-full/image-to-3d",
-      "revision": "2026-12-04.834.1",
+      "revision": "2026-12-04.834.2",
       "provider_id": "tripo",
       "provider_name": "Tripo3D",
       "provider_short_label": "TRIPO",
@@ -32925,9 +32912,18 @@
         },
         {
           "name": "smart_low_poly",
+          "forced_when": [
+            {
+              "when": {
+                "parameter": "generate_parts",
+                "operator": "truthy"
+              },
+              "value": false
+            }
+          ],
           "label": "智能低模",
           "type": "boolean",
-          "description": "默认关闭低模优化，保留完整几何细节。",
+          "description": "默认关闭低模优化，保留完整几何细节；开启分部件模式时会自动关闭智能低模。",
           "default": false,
           "presentation": {
             "surface": "readonly",
@@ -32981,7 +32977,7 @@
           "name": "generate_parts",
           "label": "生成模式",
           "type": "boolean",
-          "description": "分部件模式生成可单独编辑的分段部件，与纹理、PBR、四边面、智能低模互斥；耗时较长（进度可能长时间停在 99%）。",
+          "description": "分部件模式生成可单独编辑的分段部件；开启后会自动关闭纹理、PBR、四边面和智能低模（官方在智能低模开启时不产出分件）；耗时较长（进度可能长时间停在 99%）。",
           "default": false,
           "options": [
             {
@@ -33186,21 +33182,6 @@
               }
             ]
           }
-        }
-      ],
-      "input_rules": [
-        {
-          "forbidden_when": [
-            {
-              "parameter": "generate_parts",
-              "operator": "truthy"
-            },
-            {
-              "parameter": "smart_low_poly",
-              "operator": "truthy"
-            }
-          ],
-          "message": "分部件模式与智能低模不能同时开启：官方在智能低模开启时不产出分件。请关闭其中一个。"
         }
       ],
       "outputs": [
@@ -33499,7 +33480,7 @@
     },
     {
       "id": "tripo/tripo-v3.1-multiview/image-to-3d",
-      "revision": "2026-12-04.834.1",
+      "revision": "2026-12-04.834.2",
       "provider_id": "tripo",
       "provider_name": "Tripo3D",
       "provider_short_label": "TRIPO",
@@ -33914,9 +33895,18 @@
         },
         {
           "name": "smart_low_poly",
+          "forced_when": [
+            {
+              "when": {
+                "parameter": "generate_parts",
+                "operator": "truthy"
+              },
+              "value": false
+            }
+          ],
           "label": "智能低模",
           "type": "boolean",
-          "description": "默认关闭低模优化，保留完整几何细节。",
+          "description": "默认关闭低模优化，保留完整几何细节；开启分部件模式时会自动关闭智能低模。",
           "default": false,
           "presentation": {
             "surface": "readonly",
@@ -33970,7 +33960,7 @@
           "name": "generate_parts",
           "label": "生成模式",
           "type": "boolean",
-          "description": "分部件模式生成可单独编辑的分段部件，与纹理、PBR、四边面、智能低模互斥；耗时较长（进度可能长时间停在 99%）。",
+          "description": "分部件模式生成可单独编辑的分段部件；开启后会自动关闭纹理、PBR、四边面和智能低模（官方在智能低模开启时不产出分件）；耗时较长（进度可能长时间停在 99%）。",
           "default": false,
           "options": [
             {
@@ -34175,21 +34165,6 @@
               }
             ]
           }
-        }
-      ],
-      "input_rules": [
-        {
-          "forbidden_when": [
-            {
-              "parameter": "generate_parts",
-              "operator": "truthy"
-            },
-            {
-              "parameter": "smart_low_poly",
-              "operator": "truthy"
-            }
-          ],
-          "message": "分部件模式与智能低模不能同时开启：官方在智能低模开启时不产出分件。请关闭其中一个。"
         }
       ],
       "outputs": [
@@ -34490,7 +34465,7 @@
     },
     {
       "id": "tripo/tripo-v3.1/image-to-3d",
-      "revision": "2026-12-04.834.1",
+      "revision": "2026-12-04.834.2",
       "provider_id": "tripo",
       "provider_name": "Tripo3D",
       "provider_short_label": "TRIPO",
@@ -34899,9 +34874,18 @@
         },
         {
           "name": "smart_low_poly",
+          "forced_when": [
+            {
+              "when": {
+                "parameter": "generate_parts",
+                "operator": "truthy"
+              },
+              "value": false
+            }
+          ],
           "label": "智能低模",
           "type": "boolean",
-          "description": "默认关闭低模优化，保留完整几何细节。",
+          "description": "默认关闭低模优化，保留完整几何细节；开启分部件模式时会自动关闭智能低模。",
           "default": false,
           "presentation": {
             "surface": "readonly",
@@ -34955,7 +34939,7 @@
           "name": "generate_parts",
           "label": "生成模式",
           "type": "boolean",
-          "description": "分部件模式生成可单独编辑的分段部件，与纹理、PBR、四边面、智能低模互斥；耗时较长（进度可能长时间停在 99%）。",
+          "description": "分部件模式生成可单独编辑的分段部件；开启后会自动关闭纹理、PBR、四边面和智能低模（官方在智能低模开启时不产出分件）；耗时较长（进度可能长时间停在 99%）。",
           "default": false,
           "options": [
             {
@@ -35044,21 +35028,6 @@
               }
             ]
           }
-        }
-      ],
-      "input_rules": [
-        {
-          "forbidden_when": [
-            {
-              "parameter": "generate_parts",
-              "operator": "truthy"
-            },
-            {
-              "parameter": "smart_low_poly",
-              "operator": "truthy"
-            }
-          ],
-          "message": "分部件模式与智能低模不能同时开启：官方在智能低模开启时不产出分件。请关闭其中一个。"
         }
       ],
       "outputs": [

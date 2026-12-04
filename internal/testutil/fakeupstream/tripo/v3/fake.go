@@ -782,6 +782,12 @@ func (h *handler) create(k kind) http.HandlerFunc {
 		}
 		if isGenerationPath(k.Path) {
 			if refused := generationRequestError(body); refused != nil {
+				// The suggestion is the one every parameter refusal here carries. For the
+				// retired v2.5 (2015, #834) the real suggestion text is not known yet (no
+				// sample): the version-deprecated scenario word above answers 2015 with
+				// "...for the error codes", so the two differ. The real text is pending a
+				// sample; for now this path keeps the parameter-requirements text, and the
+				// behavior is not changed on a guess.
 				writeJSON(w, http.StatusBadRequest, h.envelope(h.taskError, refused.code, refused.message, "Refer to the API documentation for parameter requirements"))
 				return
 			}

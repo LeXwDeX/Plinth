@@ -300,8 +300,8 @@ func TestRetiredV25IsDeprecated_834(t *testing.T) {
 }
 
 // #834: official standard page: smart_low_poly=true produces no parts. The
-// request is not refused upstream (Plinth's own Schema is the guard that
-// refuses the pair); the fake accepts it, prices it as the pricing page lists
+// request is not refused upstream (Plinth's own Schema switches smart_low_poly
+// off when generate_parts is on, so the pair is not sent); the fake accepts it, prices it as the pricing page lists
 // each add-on (parts +20 and smart low poly +10, the combination's bill is not
 // documented), and keeps no parts for it. The fake delivers no parts for any
 // request, so "no parts" is the same for the pair as for generate_parts alone.
