@@ -928,12 +928,16 @@ func validateProcessingForm(endpoint string, fields map[string]string) string {
 	return ""
 }
 
-// formList returns the values of an array field of the form in wire order. The
-// official pages do not say how a multipart request carries bbox_condition or
-// addons; the Rigging page says an array field is a repeated part or a JSON array
-// string (animation_preset), and image_label is a repeated part (observed, #376),
-// so the fake reads all three spellings: the repeated name, name[] and one JSON
-// array string. The encoding is not observed for these two fields.
+// formList returns the values of an array field of the form. The values of one
+// spelling keep their wire order, but when a request mixes spellings (name and
+// name[], say) their order across spellings is not kept (form.lists is a map);
+// the callers only count and range-check the values, so the order does not matter
+// to them. The official pages do not say how a multipart request carries
+// bbox_condition or addons; the Rigging page says an array field is a repeated
+// part or a JSON array string (animation_preset), and image_label is a repeated
+// part (observed, #376), so the fake reads all three spellings: the repeated name,
+// name[] and one JSON array string. The encoding is not observed for these two
+// fields.
 func formList(form formData, name string) []string {
 	var values []string
 	for key, parts := range form.lists {
