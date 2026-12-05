@@ -189,7 +189,7 @@ Codex 审核状态（#738 第 2 项）暂不进脚本：标记格式已查清（
 | #783 | CI | 只改 `.github/workflows/ci.yml`：go check 作业超时从 30 分钟调到 45 分钟；未改运行产物 | 2026-12-03 |
 | #860 | 文档 | 只改 `docs/regression-matrix.md`、`docs/release-gate.md` 与 `scripts/tests/test_release_gate.py`：v1.9.10 回归矩阵回填、MANUAL 行采样规则与已知无 Issue 引用提交表；未改运行产物 | 2026-12-05 |
 | #864 | 文档 | 只改 `docs/deployment.md`：补自定义 `CATALOG_FILE` 的 `result_expired` 升级说明；未改运行产物 | 2026-12-05 |
-| #868 | 文档 | 只改 `docs/release-gate.md`：本表新增 #860、#864 与本 Issue；未改运行产物 | 2026-12-05 |
+| #868 | 文档 | 只改 `docs/release-gate.md`：本表新增 #860、#864 与本 Issue，并在变更记录登记这次放宽；未改运行产物 | 2026-12-05 |
 
 ## 已知无 Issue 引用的提交
 
