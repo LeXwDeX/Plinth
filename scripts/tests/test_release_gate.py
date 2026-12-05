@@ -312,7 +312,7 @@ class KnownUntrackedTests(unittest.TestCase):
                 self.assertEqual(result["known_untracked"]["used"], [])
                 self.assertEqual([item["sha"] for item in result["known_untracked"]["unused"]], [listed])
 
-    def test_the_committed_table_lists_only_the_agreed_commit(self):
+    def test_the_committed_table_lists_only_the_agreed_commits(self):
         parsed = gate.parse_rules((ROOT / gate.RULES_PATH).read_text(encoding="utf-8"))
         self.assertEqual([(entry["sha"], entry["agreed"]) for entry in parsed["known_untracked"]],
                          [("d14cb1747d40e8359e480a79da95f419971371f0", "2026-12-03"),
