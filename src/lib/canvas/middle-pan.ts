@@ -34,13 +34,16 @@ export function dragPanOffset(current: Pan, last: Point, pointer: Point): Pan {
  * does not pan, and while a pan runs any other press (and its context menu) on the canvas is claimed, so two
  * gestures never overlap; the board's mouseup handlers ignore the middle release for the same reason.
  * Moves and the release are followed on `win`, so a drag that leaves the canvas still ends cleanly; the middle
- * release click after a claimed press is cancelled on `win`, wherever it lands. `win` also ends the pan when the
+ * release (and its click) after a claimed press is cancelled on `win`, wherever it lands. `win` also ends the pan when the
  * window loses focus. Returns the function that stops listening.
  */
 export function bindMiddleButtonPan(element: Listenable, win: Listenable, handlers: MiddlePanHandlers): () => void {
   let last: Point | null = null;
   // The last middle press was taken by the canvas: its release click is cancelled (reset by the next press anywhere).
   let claimed = false;
+  // A right press claimed during the pan whose context menu has not come yet (Windows opens it on the release,
+  // which may come after the middle release ended the pan).
+  let menuClaimed = false;
   const finish = () => {
     if (!last) return;
     last = null;
@@ -50,6 +53,7 @@ export function bindMiddleButtonPan(element: Listenable, win: Listenable, handle
     mouse.preventDefault();
     mouse.stopPropagation();
     if (mouse.button === MIDDLE_MOUSE_BUTTON) claimed = true;
+    if (mouse.button === 2) menuClaimed = true;
   };
   const down = (event: Event) => {
     const mouse = event as MouseEvent;
@@ -79,16 +83,24 @@ export function bindMiddleButtonPan(element: Listenable, win: Listenable, handle
     last = pointer;
   };
   const up = (event: Event) => {
-    if (last && (event as MouseEvent).button === MIDDLE_MOUSE_BUTTON) finish();
+    if ((event as MouseEvent).button !== MIDDLE_MOUSE_BUTTON) return;
+    // Chromium and Firefox paste the primary selection (Linux) on the middle mouseup itself, into the editable field
+    // under the pointer when the drag left the canvas: cancelling only the release click is not enough.
+    if (claimed) event.preventDefault();
+    if (last) finish();
   };
   const pressAnywhere = () => {
     // A press during the pan (claimed on the canvas, or anywhere else) keeps the pan's release click cancelled.
-    if (!last) claimed = false;
+    if (!last) {
+      claimed = false;
+      menuClaimed = false;
+    }
   };
   // A right press during the pan is claimed, but its context menu is a separate event: keep it from the Stage's
-  // selection change and the board's menu too.
+  // selection change and the board's menu too, even when it comes on the right release after the pan ended.
   const menu = (event: Event) => {
-    if (!last) return;
+    if (!last && !menuClaimed) return;
+    menuClaimed = false;
     event.preventDefault();
     event.stopPropagation();
   };
@@ -115,6 +127,7 @@ export function bindMiddleButtonPan(element: Listenable, win: Listenable, handle
     win.removeEventListener('mouseup', up);
     win.removeEventListener('blur', finish);
     claimed = false;
+    menuClaimed = false;
     finish();
   };
 }

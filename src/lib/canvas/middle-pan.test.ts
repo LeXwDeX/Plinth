@@ -159,6 +159,30 @@ describe('middle-button pan (#858)', () => {
     expect(fire(element, 'contextmenu', { button: 2 }).defaultPrevented).toBe(false);
   });
 
+  it('cancels the middle mouseup itself after a claimed press (Linux primary paste runs on the mouseup)', () => {
+    const { element, win, fire } = setup();
+    expect(fire(win, 'mouseup', { button: MIDDLE_MOUSE_BUTTON }).defaultPrevented).toBe(false);
+    fire(element, 'mousedown', { button: MIDDLE_MOUSE_BUTTON, buttons: 4 });
+    expect(fire(win, 'mouseup', { button: 0 }).defaultPrevented).toBe(false);
+    expect(fire(win, 'mouseup', { button: MIDDLE_MOUSE_BUTTON }).defaultPrevented).toBe(true);
+    fire(win, 'mousedown', { button: MIDDLE_MOUSE_BUTTON, buttons: 4 });
+    expect(fire(win, 'mouseup', { button: MIDDLE_MOUSE_BUTTON }).defaultPrevented).toBe(false);
+  });
+
+  it('keeps the context menu of a right press mid-pan away even when it comes after the pan ended (Windows)', () => {
+    const { element, win, fire } = setup();
+    fire(element, 'mousedown', { button: MIDDLE_MOUSE_BUTTON, buttons: 4 });
+    fire(win, 'mousedown', { button: 2, buttons: 6 });
+    fire(element, 'mousedown', { button: 2, buttons: 6 });
+    fire(win, 'mouseup', { button: MIDDLE_MOUSE_BUTTON });
+    const late = fire(element, 'contextmenu', { button: 2 });
+    expect(late.defaultPrevented).toBe(true);
+    expect((late as Event & { cancelBubble: boolean }).cancelBubble).toBe(true);
+    // Consumed: the next right click opens the menu as usual.
+    fire(win, 'mousedown', { button: 2, buttons: 2 });
+    expect(fire(element, 'contextmenu', { button: 2 }).defaultPrevented).toBe(false);
+  });
+
   it('drops a stale pan whose release was lost instead of swallowing the next press', () => {
     const { element, active, fire } = setup();
     fire(element, 'mousedown', { button: MIDDLE_MOUSE_BUTTON, buttons: 4 });
