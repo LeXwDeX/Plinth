@@ -612,7 +612,8 @@ RECOVERY
 - **对象**：容器带标签 `plinth.host-ci=1`、`plinth.host-ci.run=<run id>`、`plinth.host-ci.slot=<k>`，名称 `plinth-ci-<run id>-aN`；镜像名 `plinth-ci:<12 位 hash>`，保留最新 2 个。与 Plinth 栈和同机其他业务的 Compose 项目、容器、卷、镜像互不相干；它们不在这套清理的范围内。
 - **开跑条件**：`MemAvailable` ≥ 11 GiB（容器上限 10 GiB 加 1 GiB 余量，可配置）加上其他正在运行的 host-ci 容器还可能占用的余量，CI 目录与 Docker 根目录所在磁盘各 ≥ 10 GiB 空闲。同机其他业务忙时可能不满足，此时工具以退出码 70 停下，不会强行启动；这不是故障，等资源恢复后重跑。运行期间宿主 `MemAvailable` 若跌破 2 GiB 下限，工具会杀掉自己的容器并以退出码 70、状态 `host_memory_low` 结束（该保护用于避免共用主机出现主机级 OOM，见 `docs/history.md`）。并行槽位默认 1，`slots` 调大（最多 4）是显式选择，只应在已记录的 `memory_peak_bytes` 和主机剩余内存足以同时容纳多个运行时才这样做。
 - **手工排障**：只读查看 `docker ps -a --filter label=plinth.host-ci=1` 与 `<CI 目录>/results/`。需要清理时只删带这个标签的容器和 `<CI 目录>/run/` 下的子目录；下一次运行持锁后也会自动清理遗留。不要用 `docker system prune`、`docker image prune` 或通配符删除。
-- **工作流重放（#86）**：`python3 scripts/host-ci/run.py <sha> --workflows` 复用同一目录、同一套槽位锁与同一预检，用固定版本的 act（`<CI 目录>/tools/act-<版本>/act`，首次使用时下载并校验发布包摘要）和按摘要固定的运行器镜像 `catthehacker/ubuntu:act-24.04` 重放 `pull_request` 与 `push` 事件，作业容器同样带标签 `plinth.host-ci=1`、限 4 CPU / 10 GiB；`<CI 目录>/act-cache` 是 Action 缓存。这是本地模拟，不是 GitHub self-hosted runner，主机不接受平台事件。与门禁模式的差别：作业需要联网。两种运行结束后，本机用 `gh` 登录对被测 SHA 写 commit status `host-ci/gates` 与 `host-ci/workflows`（`--no-status` 可关）。排障时多出的只读检查：`docker ps -a --filter label=plinth.host-ci=1` 同样能看到 act 的作业容器；act 创建的 `act-` 前缀卷和网络在运行结束时按“本次新增”清理，不要用通配符手工删除。
+- **提交状态**：运行结束后，本机用 `gh` 登录对被测 SHA 写 commit status `host-ci/gates`（`--no-status` 可关），只写被测 SHA 的状态，不改分支保护。
+- **工作流重放已移除（#886）**：原 `run.py <sha> --workflows`（用固定版本的 act 重放 `ci.yml`，状态 `host-ci/workflows`）已下线，现在只有门禁模式。主机上遗留的 `<CI 目录>/tools/`、`<CI 目录>/act-cache` 与派生运行器镜像 `plinth-ci-act:<hash>` 不再被使用，维护者在主机侧自行清理，不在这套自动清理的范围内。
 - **定位**：GitHub Actions 不可用期间，本项目的 CI 替代（沿用 #79 的裁定），同时是本地的干净复现环境；镜像定义在 `Dockerfile.ci`，入口 `scripts/host-ci/entry.sh`，见 `dev_test.md`「主机 CI」。
 
 ## 内部运维资产（自部署不需要）

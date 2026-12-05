@@ -50,7 +50,7 @@
 |---|---|---|---|---|---|---|---|---|---|
 | G1 | 本机门禁（含 race） | #86、#218 | unit | `python3 scripts/verify-local.py --race` | `dev_test.md` §2 的 11 项门禁全部通过（`--race` 加跑第 7 项） | OK | — | | 装上本地门禁钩子后 pre-push 跑不带 `--race` 的同一套（钩子安装默认只预览，见 `dev_test.md`「本地统一入口与 pre-push 复用」；维护者本机目前没装，见「交付硬门禁」） |
 | G2 | 主机 CI：干净容器跑门禁 | #97 | unit | `python3 scripts/host-ci/run.py <sha>` | 提交状态 `host-ci/gates` success，11/11 | OK | fc2bf5f5 2026-11-28 | E2 | 集成 PR #706 的最终 head，合并后即 f5bc5e10；开发过程不运行 CI，这是发布前唯一的完整 CI，对发布候选运行一次，候选之后只改非运行产物的提交沿用该结果（#876） |
-| G3 | 工作流重放 | #86 | unit | `python3 scripts/host-ci/run.py <sha> --workflows` | 提交状态 `host-ci/workflows` success | OK | — | | GitHub Actions 不可用时使用 |
+| G3 | 工作流重放 | #86 | unit | `python3 scripts/host-ci/run.py <sha> --workflows` | 提交状态 `host-ci/workflows` success | OBSOLETE | — | | #886 下线：`ci.yml` 只剩手动触发，重放的 `pull_request` 与 `push` 事件匹配不到作业，必然失败；`--workflows`、act 与 `host-ci/workflows` 已删除，主机 CI 只有门禁模式（G2） |
 | G5 | 本表与脚本不脱节 | #705 | unit | `python3 -m unittest scripts.tests.test_regression_matrix` | 表里路径都存在、状态合法、`GAP` 有备注、必跑脚本在主表、`AGENTS.md` 引用本表 | OK | 5348f0d4 2026-11-29 | CI | 随 G1 的「scripts tests」运行 |
 | G6 | 发布门禁脚本的判定（修改点、主表全部小节、fake 差异表、豁免、祖先 revision 与运行产物、单元行认 CI、`--phase`） | #707、#718 | unit | `python3 -m unittest scripts.tests.test_release_gate` | 单测通过 | OK | 5348f0d4 2026-11-29 | CI | 随 G1 的「scripts tests」运行 |
 | G7 | 发布前过发布门禁 | #707、#718 | unit | `python3 scripts/release-gate.py --base <上一个 tag> --head <候选> --phase promote` | 门禁 Agent 运行脚本并按 `docs/release-gate.md` 核对脚本判断不了的证据，结论 PASS | MANUAL | 5348f0d4 2026-11-29 | E8 | 晋级 `prod` 前用 `--phase promote`，打 tag 前再用 `--phase tag` 跑一次；回执格式见 `docs/release-gate.md`；发布门禁脚本在候选上的试跑与最终运行见 E8、#2 回执 |

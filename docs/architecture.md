@@ -3324,8 +3324,8 @@ fake（`internal/testutil/fakeupstream/hyper3d/api-v2/rigging.go`）：没有真
 - `ci.yml` 用 `yaml` 库（开发依赖）结构化解析；门禁步骤或作业上的 `if`、`continue-on-error`、`shell`、`env`、`needs`、`strategy` 等字段、锚点别名、非 `-timeout=Nm` 的 `GOFLAGS` 必须被拒绝，引号键或流式写法的额外步骤因归一化而无法绕过。
 - 主机 CI 入口的门禁集合来自同一份 `selected_gates(race=True)`，其 `GOFLAGS` 只能是并行度；Node/Go 版本以 `ci.yml` 为准并与 `Dockerfile.ci` 核对。
 - 门禁集合含第 10 项「scripts tests」：发布与门禁脚本的 Python 单测（`scripts/tests`）进入 `verify-local.py`、`ci.yml` 的 `go check` 作业与 `dev_test.md` §2，主机 CI 的两种模式随之运行。依赖 macOS FSEvents 的监视/指纹测试类在非 macOS 上跳过（该部分覆盖只在 macOS 本机体现）；`Dockerfile.ci` 装有 `sqlite3`。
-- `scripts/host-ci/run.py --workflows` 是主机 CI 的第二种模式：复用 bundle、`flock`、资源预检和清理，在主机上用固定版本（发布包 sha256 固定）的 nektos/act 与按摘要固定的运行器镜像重放 `.github/workflows/ci.yml` 的 `pull_request` 与 `push` 事件；`ubuntu-latest`、自托管标签 `azure-f16`（#685）与旧提交中 race 路由的 `plinth-azure` 都映射到同一个受限运行器镜像；重放的 `pull_request` 事件带 `head.repo.full_name`，按同仓库 PR 走自托管标签。作业容器限 4 CPU、10 GiB，串行执行。它是本地模拟，不是 GitHub self-hosted runner，不监听平台事件。两种模式结束后由本机 `gh` 登录写 commit status（`host-ci/gates`、`host-ci/workflows`），只写被测 SHA 的状态，不改分支保护。
-- 范围限制：act 与官方 runner 的行为差异（调度、令牌、缓存服务、隔离）未验证，不能视为 Actions success；静态解析不证明 GitHub 的实际运行、runner 隔离或网络访问。镜像 hash 随 `pnpm-lock.yaml` 变化（`yaml` 属前端开发依赖），依赖变更后首次运行需要重建一次镜像。
+- 主机 CI 只有一种模式（门禁模式）：原 `--workflows`（用固定版本的 nektos/act 重放 `ci.yml` 的 `pull_request` 与 `push` 事件，状态 `host-ci/workflows`）已在 #886 移除，重放会因 `ci.yml` 只剩手动触发而必然失败。运行结束后由本机 `gh` 登录写 commit status `host-ci/gates`，只写被测 SHA 的状态，不改分支保护。
+- 范围限制：静态解析不证明 GitHub 的实际运行、runner 隔离或网络访问。镜像 hash 随 `pnpm-lock.yaml` 变化（`yaml` 属前端开发依赖），依赖变更后首次运行需要重建一次镜像。
 
 **账号密码登录（#249）。**
 
