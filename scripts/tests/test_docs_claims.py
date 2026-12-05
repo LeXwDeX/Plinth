@@ -12,9 +12,10 @@ ROOT = Path(__file__).resolve().parents[2]
 
 # Documents that describe when CI runs. docs/history.md (history) and docs/release-gate.md (its change log
 # names the retired rules on purpose) are not scanned for retired claims.
-TIMING_DOCS = ("AGENTS.md", "dev_test.md", "docs/deployment.md", "docs/architecture.md", "docs/acceptance-1.0.md",
+TIMING_DOCS = ("dev_test.md", "docs/deployment.md", "docs/architecture.md", "docs/acceptance-1.0.md",
                "CONTRIBUTING.md", "docs/specgit-project-integration.md")
-SCANNED_DOCS = TIMING_DOCS + ("docs/regression-matrix.md",)
+# AGENTS.md carries no CI rules at all since #889 (dev_test.md section 2 is the only source); it is still scanned.
+SCANNED_DOCS = ("AGENTS.md",) + TIMING_DOCS + ("docs/regression-matrix.md",)
 
 DEVELOPMENT_RUNS_NO_CI = re.compile(r"(开发过程|开发期)[^。\n]{0,40}不(运行|读|触发)\s*(CI|GitHub Actions|Actions)")
 
@@ -50,6 +51,12 @@ class CITimingTests(unittest.TestCase):
                 with self.subTest(path=path, claim=name):
                     found = re.search(pattern, text)
                     self.assertIsNone(found, f"{path} states the retired claim 「{name}」: {found and found[0]}")
+
+    def test_agents_md_carries_no_ci_rules(self):
+        # #889: CI rules live in dev_test.md section 2 and docs/deployment.md only.
+        # re.ASCII: without it CJK counts as a word character, so "主机CI" would slip past \bCI\b.
+        found = re.search(r"\bCI\b|GitHub Actions|host-ci|workflow_dispatch|ci\.yml", read("AGENTS.md"), re.ASCII)
+        self.assertIsNone(found, f"AGENTS.md must not carry CI rules (#889): {found and found[0]}")
 
     def test_the_regression_matrix_has_no_actions_gate(self):
         text = read("docs/regression-matrix.md")
