@@ -410,11 +410,12 @@
       "provider": "tripo",
       "api": "v3",
       "endpoints": [
-        "GET /tasks/{task_id}"
+        "GET /tasks/{task_id}",
+        "GET /artifacts/{task_id}/{name}"
       ],
       "category": "state-machine",
       "status": "constructed",
-      "behavior": "files-gone 场景：任务在保留期结束之后才第一次被读取，因此第一次完成读取就已是过期体：200、status 仍为 success、计费信息保留，files_expired 为 true、files_expire_at 已过去、output 字段整个省略。files-expired 场景的第一次完成读取仍是正常成功体，用来模拟“先取到 URL、之后下载失败”。",
+      "behavior": "files-gone 场景：任务在保留期结束之后才第一次被读取，因此第一次完成读取就已是过期体：200、status 仍为 success、计费信息保留，files_expired 为 true、files_expire_at 已过去、output 字段整个省略；之后每次读取相同，不给出产物 URL，直接请求产物下载也失败（403 text/xml AccessDenied，与 files-expired 同一条分支）。files-expired 场景的第一次完成读取仍是正常成功体，用来模拟“先取到 URL、之后下载失败”。",
       "note": "只用于第一次完成读取就会终结的步骤（如 Rig Check，其报告随第一次完成读取返回）或不想先消耗一次读取的测试。过期体与 files-expired 之后的读取完全相同；官方“过期 task_id 传给下游端点返回 400（code=2006）”同样未模拟。",
       "basis": [
         {

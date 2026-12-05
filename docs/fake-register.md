@@ -180,8 +180,8 @@
 
 #### `tripo-v3/files-gone` · state-machine · constructed
 
-- 端点：`GET /tasks/{task_id}`
-- 行为：files-gone 场景：任务在保留期结束之后才第一次被读取，因此第一次完成读取就已是过期体：200、status 仍为 success、计费信息保留，files_expired 为 true、files_expire_at 已过去、output 字段整个省略。files-expired 场景的第一次完成读取仍是正常成功体，用来模拟“先取到 URL、之后下载失败”。
+- 端点：`GET /tasks/{task_id}`、`GET /artifacts/{task_id}/{name}`
+- 行为：files-gone 场景：任务在保留期结束之后才第一次被读取，因此第一次完成读取就已是过期体：200、status 仍为 success、计费信息保留，files_expired 为 true、files_expire_at 已过去、output 字段整个省略；之后每次读取相同，不给出产物 URL，直接请求产物下载也失败（403 text/xml AccessDenied，与 files-expired 同一条分支）。files-expired 场景的第一次完成读取仍是正常成功体，用来模拟“先取到 URL、之后下载失败”。
 - 依据：Tripo 官方 Task Lifecycle 页：过期后 files_expired 为 true 且 V3 响应省略 output；GET /v3/tasks/{task_id} 仍返回 200 且状态与计费元数据保留；应检查 files_expired === true 而不是 output === null（Asset retention / files_expired，读取 2026-12-05）
 - 核对日期：2026-12-05
 - 没有真实样本的原因：没有真实过期任务的样本（保留期 7 天，3D 只用 fake）；场景词代替时间流逝，过期体形态与 files-expired 相同，同样未与真实样本核对

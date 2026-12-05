@@ -133,6 +133,11 @@ func TestRigCheckWithOutputIgnoresFilesExpiredFalse(t *testing.T) {
 	stack := newRigStack(t)
 	stack.scenarioOn("animations/rig-check", "files-retention")
 	request, accepted := stack.startShipped(schema.RigCheck, "tripo/processing/rig-check", `{"source_task":"source"}`)
+	// The task object the adapter reads does carry files_expired false (the
+	// files-retention scenario answers the same on every finished read).
+	if finished := stack.finish(accepted.Job.RemoteID); finished["status"] != "success" || finished["files_expired"] != false || finished["output"] == nil {
+		t.Fatalf("finished read = %v", finished)
+	}
 	observed, err := stack.observeSettled(request, accepted)
 	if err != nil || observed.Phase != generation.UpstreamCompleted || observed.ResultExpired || len(observed.Artifacts) != 1 {
 		t.Fatalf("observation = %#v, %v", observed, err)
