@@ -14,6 +14,11 @@
 // was detached from the turn. If the stop wins the race against the detach, the
 // sweep denies the grant as the system and posts a cancellation message, so a
 // card never ends as a silent dead one.
+//
+// A three-view card is not an Agent operation: it is a pending grant on a
+// SkillRun step and never leaves its turn. The sweep denies such a card as the
+// system when its turn was stopped, has ended or is gone, or when it expired,
+// without posting anything and without touching the step (#765).
 package pendingapproval
 
 import (
@@ -78,14 +83,35 @@ type Chat interface {
 	OwnsSession(ctx context.Context, owner, session string) (bool, error)
 	ListMessages(ctx context.Context, owner, session string) ([]chat.Message, error)
 	TurnStopRequested(ctx context.Context, owner, session, assistantMessageID string) (bool, error)
+	// TurnTerminalStates names the configured turn states that end a turn (done
+	// and error); the sweep reads a three-view card's turn against them.
+	TurnTerminalStates() []string
 	PostAssistantMessage(ctx context.Context, owner string, message chat.Message) (chat.Message, bool, error)
 	UpdateMessage(ctx context.Context, owner string, message chat.Message) error
 	AttachResults(ctx context.Context, owner string, message *chat.Message, modelTasks map[string]bool)
 }
 
-// Operations is the durable operation store, including the detached part.
+// Operations is the durable operation store, including the detached part, and
+// the SkillRun cards the sweep ends beside it (#765).
 type Operations interface {
 	generationtool.DetachedOperationStore
+	SkillGrants
+}
+
+// SkillGrants is the sweep's access to three-view cards: pending Agent grants
+// on a SkillRun step that waits on them. They have no Agent operation, so the
+// operation lists above never return them.
+type SkillGrants interface {
+	// ListUnansweredSkillGrants returns, in request ID order after the cursor,
+	// the pending cards whose trigger turn was stopped, has ended (one of the
+	// given states) or is gone, and, when expiredBefore is not zero, those that
+	// started waiting at or before it.
+	ListUnansweredSkillGrants(ctx context.Context, afterRequestID string, limit int,
+		endedTurnStates []string, expiredBefore time.Time) ([]executiongrant.Grant, error)
+	// CancelUnansweredSkillGrant denies such a card as the system
+	// (executiongrant.StoppedActor, audited). False, changing nothing, when it
+	// no longer applies (a decision committed first, or the turn is live).
+	CancelUnansweredSkillGrant(ctx context.Context, grant executiongrant.Grant, endedTurnStates []string) (bool, error)
 }
 
 // Config wires the service.
@@ -135,8 +161,10 @@ type Service struct {
 	locks [64]sync.Mutex
 	// The cursors page the background sweep through decided-but-unsettled
 	// operations, through waiting ones (to mark the expired) and through
-	// stopped ones that were never detached (to cancel them).
+	// stopped ones that were never detached (to cancel them). The last one
+	// pages through three-view cards by request ID.
 	cursor, waitingCursor, stoppedCursor int64
+	skillGrantCursor                     string
 }
 
 // New validates the dependencies.
@@ -1299,7 +1327,11 @@ func originalArguments(messages []chat.Message, op generationtool.Operation) []b
 //     never ran, posts denials, and finalizes the message of a finished task;
 //   - waiting operations past their expiry: it posts that they expired;
 //   - never-detached operations whose turn was stopped: it denies their grant
-//     as the system and posts the cancellation.
+//     as the system and posts the cancellation;
+//   - three-view cards whose turn was stopped, has ended or is gone, or that
+//     expired: it denies their grant as the system. It posts nothing and
+//     touches neither the step nor any Task: the card was never an operation,
+//     and the person restarts the view from the panel (#765).
 func (s *Service) Sweep(ctx context.Context) (int, error) {
 	batch := s.schema.PendingApprovals.MonitorBatchSize
 	var failures []error
@@ -1391,7 +1423,65 @@ func (s *Service) Sweep(ctx context.Context) (int, error) {
 	run(func(after int64, limit int) ([]generationtool.Operation, error) {
 		return s.operations.ListStoppedUndetached(ctx, after, limit)
 	}, &s.stoppedCursor, func(op generationtool.Operation) error { return s.cancelStopped(ctx, op) })
+	ended, err := s.endUnansweredSkillGrants(ctx, batch)
+	if err != nil {
+		failures = append(failures, err)
+	}
+	settled += ended
 	return settled, errors.Join(failures...)
+}
+
+// endUnansweredSkillGrants denies one batch of three-view cards nobody can
+// answer: a stopped, ended or missing trigger turn (executiongrant.StoppedActor)
+// or an expired card (executiongrant.ExpiredActor). Only a pending grant is
+// ever changed, and by one conditional statement, so a decision that committed
+// first wins. It returns how many cards it ended.
+func (s *Service) endUnansweredSkillGrants(ctx context.Context, batch int) (int, error) {
+	endedStates := s.chat.TurnTerminalStates()
+	grants, err := s.operations.ListUnansweredSkillGrants(ctx, s.skillGrantCursor, batch, endedStates, s.grants.ExpiryCutoff())
+	if err != nil {
+		return 0, err
+	}
+	if len(grants) < batch {
+		s.skillGrantCursor = ""
+	} else {
+		s.skillGrantCursor = grants[len(grants)-1].RequestID
+	}
+	var failures []error
+	ended := 0
+	for _, grant := range grants {
+		if ctx.Err() != nil {
+			break
+		}
+		done, err := s.endSkillGrant(ctx, grant, endedStates)
+		if err != nil {
+			failures = append(failures, err)
+			continue
+		}
+		if done {
+			ended++
+		}
+	}
+	return ended, errors.Join(failures...)
+}
+
+func (s *Service) endSkillGrant(ctx context.Context, grant executiongrant.Grant, endedStates []string) (bool, error) {
+	mutex := s.lock(grant.RequestID)
+	mutex.Lock()
+	defer mutex.Unlock()
+	cancelled, err := s.operations.CancelUnansweredSkillGrant(ctx, grant, endedStates)
+	if err != nil || cancelled {
+		return cancelled, err
+	}
+	// The turn can still answer it: the listing returned it because it expired.
+	if !s.grants.Expired(grant) {
+		return false, nil
+	}
+	after, err := s.grants.ExpirePending(ctx, grant)
+	if err != nil {
+		return false, err
+	}
+	return after.ExpiredUndecided(), nil
 }
 
 // expire posts the expiry of a waiting approval that nobody decided in time. A

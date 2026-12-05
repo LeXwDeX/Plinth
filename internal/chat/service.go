@@ -1856,6 +1856,12 @@ func (service *Service) SaveTurnCheckpoint(ctx context.Context, turn Turn, state
 		turn.AssistantMessageID, turn.CheckpointVersion, turn.State, state, checkpoint, allowStopped, service.clock())
 }
 
+// TurnTerminalStates lists the configured turn states that end a turn: done and
+// error (TurnStateTerminal reads the same two).
+func (service *Service) TurnTerminalStates() []string {
+	return []string{service.turnDone, service.turnError}
+}
+
 func (service *Service) TurnWaitingTaskState() string { return service.turnWaitingTask }
 func (service *Service) TurnQueuedState() string      { return service.turnQueued }
 func (service *Service) TurnRunningState() string     { return service.turnRunning }
