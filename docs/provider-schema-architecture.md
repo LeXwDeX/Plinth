@@ -170,7 +170,7 @@ Jimeng 连接的 `upstream_code_map` 新增 `RequestBurstTooFast`（官方错误
 
 `tripo/processing/rig-check` 已启用（`enabled:true`，revision `2026-10-16.1`），仅提供 `rig-check` 能力，并登记 legacy model `tripo-rig-check`。来源参数由 Schema 固定为同 Provider 原生 `upstream_job` Task，并精确允许当前两个 full 文生/图生 Offering；不接上传、URL、Texture/Rig/Retarget 或报告任务。实际 wire 为 v3 的 `animations/rig-check` 与 `tasks/{task_id}`，单次 Attempt、无幂等提交声明，结果未知不能盲重发。现有会话入口的来源校验保持，底层 owner 范围不额外收窄。
 
-Schema 声明零积分估算、按积分计量及唯一必需 `other/report` 槽位：32 KiB、`application/vnd.art-ai.rig-check-report+json`。Adapter 只解析对应 wire 并重建系统 DTO `art-ai.rig-check-report.v1`，不传原始响应/remote ID/token/自由文本；真实 `riggable:false` 保留，推荐类型必须是声明的七类之一；缺失、空值、null 或未知类型均拒绝。公开 Task 仍由 Generation 推进，以既有 Inline Claim 持久化与鉴权资产交付，不新增任意 result 字段。报告不是模型，不作为 Rig/Retarget 来源；检查结论不会自动执行绑骨。独立 Schema 展示块与 typed viewer 只消费本系统报告，打印报告协议保持独立。隔离资格（单次真实执行加禁用 Provider 复验）的范围见 #186 记录。这不证明 Texture、Rig、Retarget 或上传链可用。
+Schema 声明零积分估算、按积分计量及唯一必需 `other/report` 槽位：32 KiB、`application/vnd.art-ai.rig-check-report+json`。Adapter 只解析对应 wire 并重建系统 DTO `art-ai.rig-check-report.v1`，不传原始响应/remote ID/token/自由文本；真实 `riggable:false` 保留，推荐类型必须是声明的七类之一；缺失、空值、null 或未知类型均拒绝。公开 Task 仍由 Generation 推进，以既有 Inline Claim 持久化与鉴权资产交付，不新增任意 result 字段。报告不是模型，不作为 Rig/Retarget 来源；检查结论不会自动执行绑骨。独立 Schema 展示块与 typed viewer 只消费本系统报告，打印报告协议保持独立。隔离资格（单次真实执行加禁用 Provider 复验）的验收范围见 #186 记录，它不证明 Texture、Rig、Retarget 或上传链可用。
 
 ## Tripo Texture / Rig / Retarget 原生处理
 
