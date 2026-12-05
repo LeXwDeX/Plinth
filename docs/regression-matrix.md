@@ -240,7 +240,7 @@
 | P3 | L1、L1 Agent 全量 | #2 | prod-paid | `scripts/smoke/smoke-l1-free.sh`、`scripts/smoke/smoke-l1-agent-mode.sh` | 同 S2、S3 | MANUAL | — | | 真实形态会调用真实对话模型，每次先取得同意；平时以 P1 代替 |
 | P4 | 迁移后的旧会话能打开、旧卡片正常显示 | #2 | prod-readonly | 人工：打开发布前的会话 | 旧会话、旧选择卡、旧 2D 结果正常显示 | MANUAL | — | | |
 | P5 | 界面抽查（顶栏版本、设置面板生成参数、本次新功能） | #2 | prod-readonly | 人工抽查 | 与 dev-test 验收一致 | MANUAL | — | | |
-| P6 | 服务端日志只读检查 | #233 | prod-readonly | 人工：只读查看该栈的日志目录（`dev_ops.md` 日志一节） | 没有新的意外 ERROR；用户报错能按请求 ID 查到原因 | MANUAL | 5e61f489 2026-12-06 | E18 | 只读，不改动环境；v1.9.10（E18）：0 条 ERROR，WARN 里有 3 次管理员登录 401（#883）；「按请求 ID 查到原因」这一半本轮没有单独核对 |
+| P6 | 服务端日志只读检查 | #233 | prod-readonly | 人工：只读查看该栈的日志目录（`dev_ops.md` 日志一节） | 没有新的意外 ERROR；用户报错能按请求 ID 查到原因 | MANUAL | 5e61f489 2026-12-06 | E18 | 只读，不改动环境；v1.9.10（E18）：0 条 ERROR，WARN 里有 3 次管理员登录 401（#883）；「按请求 ID 查到原因」已核对：P1 里那次跨源创建会话被拒的 403，按其请求 ID 在服务端日志查到一条记录，带 `error_code=forbidden` 与原因文本 |
 
 ## 4. Fake 与真实的已知差异
 
