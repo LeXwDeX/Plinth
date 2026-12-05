@@ -1056,21 +1056,28 @@ class Real2DTests(unittest.TestCase):
 
 
 class IssueRecordTests(unittest.TestCase):
-    """#738: a changed Issue without the stage-1 research and analysis comments warns and never fails."""
+    """#738, #877: a changed Issue whose body and comments never mention 调研 or 需求分析 warns and never fails."""
 
-    def test_first_lines_name_the_records(self):
-        bodies = ["## Issue 调研（2026-11-30）\n\n内容", "\n\n**需求分析**\n内容", "## 分析与推荐方案\n需求分析", 5]
+    def test_either_keyword_anywhere_counts(self):
+        bodies = ["## Issue 调研（2026-11-30）\n\n内容", "\n\n**需求分析**\n内容", 5]
         self.assertEqual(gate.record_kinds(bodies), {"research", "analysis"})
-        self.assertEqual(gate.record_kinds(["## 分析与推荐方案\nIssue 调研"]), set())
+        # #877: no first-line format; a mention in the middle of a body is enough.
+        self.assertEqual(gate.record_kinds(["## 分析与推荐方案\n本 Issue 的调研结论如下"]), {"research"})
+        self.assertEqual(gate.record_kinds(["原因\n方案\n需求分析：只改文档"]), {"analysis"})
+        self.assertEqual(gate.record_kinds(["## 分析与推荐方案\n内容", None]), set())
 
     def test_missing_records_warn_without_failing(self):
         with tempfile.TemporaryDirectory() as folder:
             path = Path(folder, "comments.json")
-            path.write_text(json.dumps({"704": ["Issue 调研\nx", "需求分析\ny"], "705": ["需求分析"]}), encoding="utf-8")
-            records = gate.issue_records([704, 705, 699, 704], {gate.COMMENTS_FILE_VARIABLE: str(path)})
-        self.assertEqual(records, {699: {"missing": ["Issue 调研", "需求分析"], "error": None},
+            path.write_text(json.dumps({"704": ["Issue 调研\nx", "需求分析\ny"], "705": ["正文\n只有需求分析"],
+                                        "706": ["正文没有记录", "评论里写了调研结论"], "707": ["正文没有记录"]}),
+                            encoding="utf-8")
+            records = gate.issue_records([704, 705, 706, 707, 699, 704], {gate.COMMENTS_FILE_VARIABLE: str(path)})
+        self.assertEqual(records, {699: {"missing": [gate.ISSUE_RECORD_MISSING], "error": None},
                                    704: {"missing": [], "error": None},
-                                   705: {"missing": ["Issue 调研"], "error": None}})
+                                   705: {"missing": [], "error": None},
+                                   706: {"missing": [], "error": None},
+                                   707: {"missing": [gate.ISSUE_RECORD_MISSING], "error": None}})
         keys = {"dev-test": ("smoke.json", json.dumps(key_report("dev-test", HEAD)))}
         for phase in gate.PHASES:
             with self.subTest(phase=phase):
@@ -1080,7 +1087,7 @@ class IssueRecordTests(unittest.TestCase):
                                      key_reports=keys, records=records)
                 self.assertEqual(result["status"], "pass", result["reasons"])
                 self.assertEqual(len(result["warnings"]), 2)
-                self.assertIn("#705：缺少首行为「Issue 调研」的评论", result["warnings"][1])
+                self.assertIn("#707：Issue 正文和评论里都没有「调研」或「需求分析」的字样", result["warnings"][1])
                 self.assertIn("警告（不拦截）", gate.render(result))
 
     def test_an_unreadable_source_warns_per_issue(self):
@@ -1213,10 +1220,10 @@ class GitCollectionTests(unittest.TestCase):
             with mock.patch.dict(os.environ, {"RELEASE_GATE_STATUS_FILE": str(status)}), contextlib.redirect_stdout(output):
                 self.assertEqual(gate.main(["--repo", repo, "--base", "v0", "--head", head, "--phase", "promote"]), 1)
             self.assertIn("密钥一致性", output.getvalue())
-            # #738: a not_covered real 2D report fails; the missing stage-1 comments of #12 only warn.
+            # #738: a not_covered real 2D report fails; the missing stage-1 record of #12 only warns.
             status.write_text(json.dumps({code: "success"}), encoding="utf-8")
             comments = Path(repo, "comments.json")
-            comments.write_text(json.dumps({"12": ["Issue 调研"]}), encoding="utf-8")
+            comments.write_text(json.dumps({"12": ["只有原因和方案"]}), encoding="utf-8")
             real = Path(repo, "real-2d.json")
             env = {"RELEASE_GATE_STATUS_FILE": str(status), gate.COMMENTS_FILE_VARIABLE: str(comments)}
             for coverage, expected in (("not_covered", 1), ("covered", 0)):
@@ -1227,7 +1234,7 @@ class GitCollectionTests(unittest.TestCase):
                                        "--smoke-report", str(smoke), "--real-2d-report", str(real)])
                 self.assertEqual(code_, expected, output.getvalue())
                 result = json.loads(output.getvalue())
-                self.assertEqual(result["warnings"], ["#12：缺少首行为「需求分析」的评论（小修豁免由门禁 Agent 判断）"])
+                self.assertEqual(result["warnings"], ["#12：Issue 正文和评论里都没有「调研」或「需求分析」的字样（小修豁免由门禁 Agent 判断）"])
             # A later runtime change makes the same row stale.
             self.write(repo, "src/a.ts", "export const a = 1\n")
             self.git(repo, "commit", "-q", "-m", "fix: a\n\nIssue: #12")
