@@ -12,9 +12,10 @@ ROOT = Path(__file__).resolve().parents[2]
 
 # Documents that describe when CI runs. docs/history.md (history) and docs/release-gate.md (its change log
 # names the retired rules on purpose) are not scanned for retired claims.
-TIMING_DOCS = ("AGENTS.md", "dev_test.md", "docs/deployment.md", "docs/architecture.md", "docs/acceptance-1.0.md",
+TIMING_DOCS = ("dev_test.md", "docs/deployment.md", "docs/architecture.md", "docs/acceptance-1.0.md",
                "CONTRIBUTING.md", "docs/specgit-project-integration.md")
-SCANNED_DOCS = TIMING_DOCS + ("docs/regression-matrix.md",)
+# AGENTS.md carries no CI rules at all since #889 (dev_test.md section 2 is the only source); it is still scanned.
+SCANNED_DOCS = ("AGENTS.md",) + TIMING_DOCS + ("docs/regression-matrix.md",)
 
 DEVELOPMENT_RUNS_NO_CI = re.compile(r"(开发过程|开发期)[^。\n]{0,40}不(运行|读|触发)\s*(CI|GitHub Actions|Actions)")
 
