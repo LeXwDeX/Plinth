@@ -7,7 +7,7 @@
 - 主仓库在 GitHub：<https://github.com/LeXwDeX/Plinth>。Issue 与 Pull Request 都在这里提交。
 - 这是唯一的仓库，不存在第二个可推送的仓库；代码、Issue、PR 与 CI 都在这里。
 - 开发过程（草稿 PR、标为就绪、合并到 `main`）不运行 CI；仓库没有 CI 工作流，完整门禁只在发布前对精确的
-  `main` 发布候选运行一次（维护者的主机 CI）。门禁就是下文「测试与门禁」的十项，加上 `--race` 才有的
+  `main` 发布候选运行一次（维护者的主机 CI，在发布候选的审查与修复之后、同一轮里跑）。门禁就是下文「测试与门禁」的十项，加上 `--race` 才有的
   `go test race`；它们只用公共依赖源，不需要任何密钥，不构建镜像（#257）。
 - 零 Key 的 Mock 自部署冒烟（`scripts/smoke/smoke-public-mock.sh`）不属于上述门禁；需要时按
   README「Docker Compose 自部署」在本机运行。改了 README 的部署步骤、`docker-compose.yml` 或
@@ -102,7 +102,8 @@ Apache-2.0，见 [LICENSE](LICENSE) 与 [NOTICE](NOTICE)。提交贡献即表示
   requests and CI all live here.
 - CI does not run during development (draft PRs, ready PRs, merges to `main`). The repository
   has no CI workflow; the full set of checks runs once on the exact release candidate of `main`
-  before a release (the maintainers' host CI). The checks are the ten listed under "Tests and
+  before a release (the maintainers' host CI, run in the same round as the review and fixes of that
+  candidate). The checks are the ten listed under "Tests and
   checks" below plus the race test that only `--race` adds; they use public package sources
   only, need no secrets and build no images (#257).
 - The zero-key Mock self-deploy smoke (`scripts/smoke/smoke-public-mock.sh`) is not one of

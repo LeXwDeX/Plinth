@@ -598,8 +598,8 @@ def private_catalog(work, jimeng_urls=False, disabled=(), prompt_limits=None, se
 
 def web_assets_root(work):
     """The static shell the stack serves. The API under test does not depend on it, so a
-    checkout without a frontend build (a worktree, or the CI job that does not build the
-    frontend) falls back to the common checkout's build and then to a minimal shell."""
+    checkout without a frontend build (a worktree, or the host CI container, which does not
+    build the frontend) falls back to the common checkout's build and then to a minimal shell."""
     web = os.environ.get("WEB_ASSETS_ROOT") or os.path.join(REPO, "build", "go-web")
     if os.path.isfile(os.path.join(web, "index.html")):
         return web

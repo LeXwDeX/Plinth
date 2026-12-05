@@ -464,7 +464,9 @@ class DocsFastPath(unittest.TestCase):
         'internal/x/x_test.go': 'os.ReadFile("../../docs/read.md")\n',
         'src/__tests__/ui.test.ts': "readFileSync('docs/ui.md')\n",
         'scripts/tests/fixtures/odd.txt': 'docs/odd.md\n',  # names a doc but is no runnable test
+        'scripts/tests/test_docs_claims.py': 'pass\n',  # the fixed test (#893): this fixture names no doc
     }
+    CLAIMS = [run.sys.executable, '-m', 'unittest', 'discover', '-s', 'scripts/tests', '-p', 'test_docs_claims.py']
 
     def setUp(self):
         patcher = mock.patch.dict(os.environ, GIT_ENV)
@@ -612,9 +614,11 @@ class DocsFastPath(unittest.TestCase):
         self.assertEqual((result['mode'], result['verdict'], result['sha']), ('docs', 'pass', docs))
         self.assertEqual(result['docs_fast_path']['base'], self.base)
         self.assertEqual(sorted(result['docs_fast_path']['files']), ['docs/a.md', 'guide.md'])
-        self.assertEqual([check['result'] for check in result['docs_fast_path']['checks']], ['pass', 'pass'])
-        self.assertEqual((result['docs_fast_path']['tests'], result['docs_fast_path']['targets'], calls['tests']), ({}, [], []))
-        self.assertTrue(fields['description'].startswith(run.DOCS_FAST_PATH_LABEL + ':'))
+        self.assertEqual([check['result'] for check in result['docs_fast_path']['checks']], ['pass', 'pass', 'pass'])
+        # No test reads these docs, but the fixed test_docs_claims always runs (#893).
+        self.assertEqual((result['docs_fast_path']['tests'], result['docs_fast_path']['targets'], calls['tests']),
+                         ({}, ['scripts/tests/test_docs_claims.py'], [self.CLAIMS]))
+        self.assertTrue(fields['description'].startswith(run.DOCS_FAST_PATH_TESTS_LABEL + ':'))
         self.assert_checkout_removed()
 
     def test_a_doc_read_by_tests_runs_those_tests_on_the_checkout_and_says_so(self):
@@ -623,6 +627,7 @@ class DocsFastPath(unittest.TestCase):
         self.assertEqual((code, full), (0, False))
         self.assertEqual(calls['tests'], [
             ['go', 'test', '-count=1', './internal/x'],
+            self.CLAIMS,
             [run.sys.executable, '-m', 'unittest', 'discover', '-s', 'scripts/tests', '-p', 'test_readme.py'],
             ['pnpm', 'exec', 'vitest', 'run', 'src/__tests__/ui.test.ts']])
         (install,) = calls['install']
@@ -631,19 +636,20 @@ class DocsFastPath(unittest.TestCase):
         self.assertEqual(report['tests'], {'README.md': ['scripts/tests/test_readme.py'], 'docs/read.md': ['internal/x/x_test.go'],
                                            'docs/ui.md': ['src/__tests__/ui.test.ts']})
         self.assertEqual([check['name'] for check in report['checks']], [
-            'public snapshot', 'git diff --check', 'test ./internal/x', 'test scripts/tests/test_readme.py', 'test src/__tests__/ui.test.ts'])
+            'public snapshot', 'git diff --check', 'test ./internal/x', 'test scripts/tests/test_docs_claims.py',
+            'test scripts/tests/test_readme.py', 'test src/__tests__/ui.test.ts'])
         fields = self.status_fields(calls['gh'][0])
         self.assertEqual((fields['context'], fields['state']), ('host-ci/gates', 'success'))
-        self.assertTrue(fields['description'].startswith('纯文档轻量通道（含相关测试），未跑完整门禁: 5/5 checks passed'))
+        self.assertTrue(fields['description'].startswith('纯文档轻量通道（含相关测试），未跑完整门禁: 6/6 checks passed'))
         self.assert_checkout_removed()
 
     def test_only_the_tests_of_the_changed_doc_run_and_a_deleted_doc_still_maps_to_its_tests(self):
         readme = self.commit({'README.md': 'Plinth changed\n'})
         code, calls, _ = self.main(readme)
-        self.assertEqual((code, [command[-1] for command in calls['tests']], calls['install']), (0, ['test_readme.py'], []))
+        self.assertEqual((code, [command[-1] for command in calls['tests']], calls['install']), (0, ['test_docs_claims.py', 'test_readme.py'], []))
         deleted = self.commit({'docs/read.md': None}, parent=self.base)
         code, calls, _ = self.main(deleted)
-        self.assertEqual((code, calls['tests']), (0, [['go', 'test', '-count=1', './internal/x']]))
+        self.assertEqual((code, calls['tests']), (0, [['go', 'test', '-count=1', './internal/x'], self.CLAIMS]))
         self.assertEqual(self.results_of(deleted)['docs_fast_path']['tests'], {'docs/read.md': ['internal/x/x_test.go']})
 
     def test_a_failing_related_test_falls_back_to_the_full_gates_and_writes_no_status(self):
@@ -652,7 +658,7 @@ class DocsFastPath(unittest.TestCase):
         docs = self.commit({'docs/read.md': 'read changed\n'})
         code, calls, full = self.main(docs, test_codes={'./internal/x': 1})
         self.assertEqual((code, full, calls['gh']), (2, True, []))
-        self.assertEqual(calls['tests'], [['go', 'test', '-count=1', './internal/x']])  # it did run here first
+        self.assertEqual(calls['tests'], [['go', 'test', '-count=1', './internal/x'], self.CLAIMS])  # they did run here first
         self.assertFalse(self.out.exists())  # no fast-path result either
         self.assert_checkout_removed()
 
@@ -691,7 +697,11 @@ class DocsFastPath(unittest.TestCase):
         with self.assertRaisesRegex(run.DocsFallback, 'not in the commit'), mock.patch.object(run, 'markdown_read_by_tests', return_value=gone):
             run.plan_docs_tests(self.repo, ['docs/read.md'])
         with mock.patch.object(run.shutil, 'which', return_value='/usr/local/bin/tool'):
-            self.assertEqual(run.plan_docs_tests(self.repo, ['docs/a.md']), ({}, []))  # no changed doc is read: no tests
+            # No changed doc is read by a test: only the fixed test_docs_claims runs (#893).
+            self.assertEqual(run.plan_docs_tests(self.repo, ['docs/a.md']), ({}, [('python', 'scripts/tests/test_docs_claims.py')]))
+        with self.assertRaisesRegex(run.DocsFallback, 'scripts/tests/test_gone.py is not in the commit'), \
+                mock.patch.object(run, 'DOCS_FIXED_TESTS', (('python', 'scripts/tests/test_gone.py'),)):
+            run.plan_docs_tests(self.repo, ['docs/a.md'])
 
     def test_the_checkout_is_removed_even_when_a_check_raises(self):
         docs = self.commit({'docs/read.md': 'x\n'})
@@ -712,7 +722,7 @@ class DocsFastPath(unittest.TestCase):
         self.assertEqual((code, full), (1, False))
         fields = self.status_fields(calls['gh'][0])
         self.assertEqual((fields['context'], fields['state']), ('host-ci/gates', 'failure'))
-        self.assertTrue(fields['description'].startswith(run.DOCS_FAST_PATH_LABEL))
+        self.assertTrue(fields['description'].startswith(run.DOCS_FAST_PATH_TESTS_LABEL))
         self.assertIn('check public snapshot: fail', fields['description'])
         self.assertEqual(self.results()['reasons'], ['check public snapshot: fail'])
         for path in self.out.iterdir():
@@ -769,6 +779,19 @@ class DocsFastPathExclusions(unittest.TestCase):
         unknown = sorted({source for sources in found.values() for source in sources if run.docs_test_target(source) is None})
         self.assertEqual(unknown, [], 'these files name a doc but the docs fast path has no runner for them, so a change to '
                          'that doc falls back to the full gates; teach docs_test_target in scripts/host-ci/run.py to run them')
+
+    def test_a_changed_doc_always_maps_to_test_docs_claims(self):
+        # #893: the test scans every tracked doc through git ls-files but names only a few of them, so the scan alone
+        # picks it only for those few; the fast path adds it as a fixed target for any docs-only change.
+        root = HERE.parent.parent
+        self.assertEqual(run.DOCS_FIXED_TESTS, (('python', 'scripts/tests/test_docs_claims.py'),))
+        self.assertTrue((root / run.DOCS_FIXED_TESTS[0][1]).is_file())
+        self.assertIsNotNone(run.docs_test_target(run.DOCS_FIXED_TESTS[0][1]))
+        with mock.patch.object(run.shutil, 'which', return_value='/usr/local/bin/tool'):
+            for doc in ('README.md', 'docs/not-read-by-any-test.md'):
+                with self.subTest(doc=doc):
+                    _, targets = run.plan_docs_tests(root, [doc])
+                    self.assertIn(('python', 'scripts/tests/test_docs_claims.py'), targets)
 
     def test_the_exclusion_list_is_sorted_unique_and_names_tracked_files(self):
         excluded = list(run.DOCS_FAST_PATH_EXCLUDED)
