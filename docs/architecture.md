@@ -3283,7 +3283,7 @@ fake（`internal/testutil/fakeupstream/hyper3d/api-v2/rigging.go`）：没有真
 **CI 形态：只有主机 CI（#892；沿革 #79、#97、#86、#685、#876、#886）。**
 
 - 变化。仓库不再有 CI 工作流：删除 CI 工作流文件（`frontend`、`go check`、`go test race` 三个门禁作业，自 #876 起只剩手动触发且处于手动停用状态，分支保护没有必需检查）以及围绕它的一切——同仓库 PR 与 `push` 到 `main` 走自托管标签集的 `runs-on` 路由表达式（#646、#685）与对应的自托管 runner 回退流程、托管 runner 计费墙下的「主机自检替代 CI」一节（#79）、`run.py --workflows` 的 act 重放（#886，状态 `host-ci/workflows`）、`ci-gate-parity.test.ts` 里约 300 行的工作流结构、路由、权限与并发守门。原因：它们守的是一条没有任何人使用的备用路径，却占着文档与测试的维护成本；`--workflows` 在工作流只剩手动触发后必然失败。
-- 保留的边界。主机 CI 的门禁模式与提交状态 `host-ci/gates`（发布证据唯一可查的来源）、纯文档轻量通道、`Dockerfile.ci` 与 `scripts/host-ci/entry.sh` 不变；`scripts/verify-local.py`（门禁集合与命令）、`scripts/release-gate.py`、`scripts/release-env.py` 不变；`dev_test.md` §2 的 11 项门禁与命令逐字不变，只把执行位置标注从「本地 + CI / 仅本地 / 仅 CI」改为「默认 / `--race` 加跑」（默认运行十项，`--race` 多出 `go test race`，主机 CI 跑 `--race --force`）。CodeQL 与 Dependabot 由仓库设置提供，仓库里没有对应文件，本次不动。完整门禁的时机规则未变：开发过程（草稿 PR、标为就绪、合并到 `main`）不运行 CI，分支保护不要求状态检查，只在发布前对精确的 `main` 发布候选运行一次主机 CI；门禁形态文字另行收口（#892 的后续）。
+- 保留的边界。主机 CI 的门禁模式与提交状态 `host-ci/gates`（发布证据唯一可查的来源）、纯文档轻量通道、`Dockerfile.ci` 与 `scripts/host-ci/entry.sh` 的职责不变（`entry.sh` 只换了版本来源，见下条；`Dockerfile.ci` 只改注释，镜像 hash 因此变化，首次运行重建一次）；`scripts/verify-local.py`（门禁集合与命令）、`scripts/release-gate.py`、`scripts/release-env.py` 不变；`dev_test.md` §2 的 11 项门禁与命令逐字不变，只把执行位置标注从「本地 + CI / 仅本地 / 仅 CI」改为「默认 / `--race` 加跑」（默认运行十项，`--race` 多出 `go test race`，主机 CI 跑 `--race --force`）。CodeQL 与 Dependabot 由仓库设置提供，仓库里没有对应文件，本次不动。完整门禁的时机规则未变：开发过程（草稿 PR、标为就绪、合并到 `main`）不运行 CI，分支保护不要求状态检查，只在发布前对精确的 `main` 发布候选运行一次主机 CI；门禁形态文字另行收口（#892 的后续）。
 - 主机 CI 的版本来源（唯一的代码改动）。`entry.sh` 原先用 `sed` 从工作流的 `env` 读 Node/Go 版本，删掉工作流前必须换来源，否则入口的工具链核对读不到版本、以状态 22 失败。现在改读被测提交 `Dockerfile.go-runtime` 的第一条 `FROM node:<版本>` 与 `FROM golang:<版本>`（实际运行镜像的基础镜像，由 `runtime_version()` 提取），pnpm 仍读 `package.json`；读不到版本同样退出 22。`Dockerfile.go-runtime` 不在镜像 hash 的输入里，所以升级 Node 或 Go 时须同步改 `Dockerfile.ci` 的基础镜像（hash 随之变化，重建一次），否则入口核对失败；这与改动前对工作流的行为一致。
 - 安全前提并入主机 CI。#79 的前提（只运行已审查的精确提交、SHA 与树绑定、隔离、公共依赖源、不放行缺项与跳过、只称“主机 CI 结果”）原先写在「主机自检替代 CI」一节，现并入 `dev_test.md` §2「主机 CI」的「安全前提」一条，要求不变。
 - 守门与回归。`src/__tests__/ci-gate-parity.test.ts` 核对标注解析、默认集合与 `--race` 项、命令参数、主机 CI 与门禁一致，并对真实 `Dockerfile.go-runtime` 执行入口的 `runtime_version()`（写法变化时读不到版本即失败）；`scripts/host-ci/test_host_ci.py` 是门禁模式的离线单测，并断言 `--workflows` 已不存在；`scripts/tests/test_docs_claims.py` 守住现行文档不重新出现工作流编排字样；`test_fake_stack_local_processing.py` 改为核对 `verify-local.py` 与 `dev_test.md` 的场景登记一致。验证状态见 `docs/regression-matrix.md` R-892。主机上遗留的 act 二进制、`<CI 目录>/act-cache` 与 `plinth-ci-act:<hash>` 镜像、共享主机上自托管 runner 的注销、#685 的关闭不在仓库里，由维护者另行决定（见 #892）。
@@ -3305,7 +3305,7 @@ fake（`internal/testutil/fakeupstream/hyper3d/api-v2/rigging.go`）：没有真
 - 主机 CI 入口的门禁集合来自同一份 `selected_gates(race=True)`，其 `GOFLAGS` 只能是并行度；Node/Go 版本取自 `Dockerfile.go-runtime` 的 `FROM node:`、`FROM golang:` 行并与 `Dockerfile.ci` 核对。
 - 门禁集合含第 10 项「scripts tests」：发布与门禁脚本的 Python 单测（`scripts/tests`）进入 `verify-local.py` 与 `dev_test.md` §2，主机 CI 随之运行。依赖 macOS FSEvents 的监视/指纹测试类在非 macOS 上跳过（该部分覆盖只在 macOS 本机体现）；`Dockerfile.ci` 装有 `sqlite3`。
 - 主机 CI 只有一种模式（门禁模式）：原 `--workflows`（用固定版本的 nektos/act 重放 CI 工作流的 `pull_request` 与 `push` 事件，状态 `host-ci/workflows`）已在 #886 移除，重放会因工作流只剩手动触发而必然失败。运行结束后由本机 `gh` 登录写 commit status `host-ci/gates`，只写被测 SHA 的状态，不改分支保护。
-- 范围限制：`yaml` 库（前端开发依赖）原只被工作流解析用，现已无门禁测试读它，是否从依赖清单移除另议（本次不改依赖）。镜像 hash 随 `pnpm-lock.yaml` 变化，依赖变更后首次运行需要重建一次镜像。
+- 范围限制：`yaml` 库（前端开发依赖）原只被工作流解析用，现已无门禁测试读它，是否从依赖清单移除另议（本次不改依赖，见 #895）。镜像 hash 随 `pnpm-lock.yaml` 变化，依赖变更后首次运行需要重建一次镜像。
 
 **账号密码登录（#249）。**
 
