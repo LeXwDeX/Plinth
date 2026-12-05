@@ -19,7 +19,8 @@ After a run, the verdict is written as the commit status `host-ci/gates` with th
 Docs fast path (#714, #737): when every file changed between merge-base(origin/main, commit) and the commit
 ends in .md (generated docs, DOCS_FAST_PATH_EXCLUDED, excluded), the gates mode uploads nothing and starts no
 container: on a temporary detached checkout of that commit here it runs the public snapshot scan, `git diff
---check` over that range and the test files that name a changed doc (markdown_read_by_tests), and writes the
+--check` over that range, the test files that name a changed doc (markdown_read_by_tests) and the fixed
+DOCS_FIXED_TESTS (test_docs_claims scans every tracked .md, #893), and writes the
 same `host-ci/gates` status, described as docs fast path without the full gates (exit 0 pass, 1 fail).
 No merge-base, an empty or unreadable change set, any other file, or a related test that cannot be run here
 (scan failure or empty scan, missing toolchain, no known runner, failed install, or a related test that fails here) falls back to the full gates;
@@ -60,6 +61,9 @@ DOCS_BASE_REF = 'refs/remotes/origin/main'
 DOCS_FAST_PATH_EXCLUDED = (
     'docs/fake-register.md',
 )
+# Always run on the docs fast path (#893): test_docs_claims scans every tracked .md through `git ls-files`, so
+# markdown_read_by_tests (which only sees doc paths written in test sources) never selects it for a doc change.
+DOCS_FIXED_TESTS = (('python', 'scripts/tests/test_docs_claims.py'),)
 DOCS_FAST_PATH_LABEL = '纯文档轻量通道，未跑完整门禁'
 DOCS_FAST_PATH_TESTS_LABEL = '纯文档轻量通道（含相关测试），未跑完整门禁'
 DOCS_CHECK_TIMEOUT_SECONDS = 600
@@ -308,6 +312,10 @@ def plan_docs_tests(checkout, paths):
         if target is None:
             raise DocsFallback(f'no runner is known for test file {source}')
         targets.add(target)
+    for runner, target in DOCS_FIXED_TESTS:
+        if not (checkout / target).is_file():
+            raise DocsFallback(f'test file {target} is not in the commit')
+        targets.add((runner, target))
     for runner in sorted({runner for runner, _ in targets}):
         tool = DOCS_TEST_TOOLS.get(runner)
         if tool and not shutil.which(tool):

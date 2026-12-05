@@ -61,13 +61,13 @@
   - 主会话把两份输出的结论写进同一 Issue 的正文或任意评论（不要求固定首行格式，行文里出现「调研」或「需求分析」字样即可被门禁识别），审阅后进入开发。小修（文案、小 UX、纯文档订正）豁免。新增任何限制仍按 `AGENTS.md`「少限制用户」在 Issue 写明保护对象与更轻的替代。
 - **阶段 2 自测开发**：每个 Issue 单独分支、单独 PR，按依赖顺序提；PR 正文写完整，每个 PR 关闭其 Issue。
   - 改行为前写清预期、边界与验证路径。Schema/共享接口变更检查 Catalog 校验、公开投影、扩展 discovery、兼容 API、前端消费者、fixture/快照与运行时可用性；跨 Provider 链测成功、失败、跨用户、同/异 Provider、格式不兼容及重试/同意路径。
-  - TDD；本机门禁按 `dev_test.md` §2。合并不要求 CI，主机 CI 对版本的发布候选运行（`dev_test.md`「交付硬门禁」）。
+  - TDD；本机门禁按 `dev_test.md` §2。开发过程（草稿 PR、标为就绪、合并到 `main`）不运行 CI，合并不要求 CI；主机 CI 只在阶段 3 的 reviewer 发布轮里对发布候选运行（`dev_test.md`「交付硬门禁」）。
   - 合并条件：Codex 对当前 head 的审核已完成、无未解决发现（见下文「Codex 审核」）。有发现则修复并推送，必要时评论 `@codex review` 重审。
-- **阶段 3 `dev-test` 全量回归**：本轮全部 Issue 合并后，候选选定，先对精确 `main` revision 跑一次主机 CI（`python3 scripts/host-ci/run.py <完整 SHA>`，`host-ci/gates` success；开发过程不运行 CI，这是整个发布前唯一的完整 CI，见 `dev_test.md`「交付硬门禁」），再按下文「部署到开发测试环境」发布 `dev-test`（全新数据）。
+- **阶段 3 `dev-test` 全量回归**：本轮全部 Issue 合并后，候选选定，先做 reviewer 发布轮：reviewer 对该候选做 code-review（high）加修复，修复合入后在最终的精确 `main` revision 上跑一次主机 CI（`python3 scripts/host-ci/run.py <完整 SHA>`，`host-ci/gates` success；开发过程不运行 CI，这是整个发布前唯一的完整 CI，该 revision 即本版最终候选，见 `dev_test.md`「主机 CI」的「reviewer 发布轮」与「交付硬门禁」），再按下文「部署到开发测试环境」发布 `dev-test`（全新数据）。
   - 第一轮 fake：发布脚本自动跑 L0、L1、L1 Agent 并写机器报告（§4），再跑 `docs/regression-matrix.md` 中本次相关的行。fake 没有遗漏就不进第二轮。
   - 第二轮真实 2D：用真实对话模型驱动 2D 流程，使用真实数据，过程与结果记录在 Issue；`dev-test` 的 2D 真实调用不限量、无需逐次同意（`AGENTS.md`「上游接口与 Fake」）。据此补全 fake：改 fake 代码，补 fake 接口 SOP 文档。SOP 只回答三件事：fake 支持哪些接口、各返回什么、覆盖哪个 Provider 的哪个 API 版本；不写笔记与历史。回灌后复跑 fake 回归。3D 的遗漏只补 fake；真实 3D、`prod` 与带 `--live-upstream` 的发布须当次同意。
   - 对话模型探测兜底：第二轮的对话模型不通时，不卡在这里。去网关读当前模型列表，按该测试路线对应的模型系列（前缀）动态匹配候选，对各候选做一次极小的对话探测，用第一个能通的继续；探测次数与总时长设宽松上限；401 是凭据问题，直接报错，不换模型。全部不通则退回 fake，并记为测试缺口「真实 2D 回归本次未覆盖」：缺口必须补测（模型恢复后重跑第二轮），补齐前不进入阶段 4，确认卡风险栏也要写明。选用的模型与原因写进报告。
-  - 收尾：候选的主机 CI 已在上面取得，不再另跑第二套完整 CI；候选之后只改非运行产物（回填回归表、证据等）的提交沿用该结果，改了运行产物则对新候选重跑主机 CI。随后主会话派发 `release-gate`（只读，全局子 agent，规则见 [`release-gate.md`](release-gate.md)），回执贴到 #2；不通过不进入阶段 4。门禁对本次涉及的 Issue 缺少调研或分析记录只给警告，不拦截。
+  - 收尾：候选的主机 CI 已在 reviewer 发布轮取得，不再另跑第二套完整 CI；候选之后只改非运行产物（回填回归表、证据等）的提交沿用该结果，改了运行产物则对新候选重跑主机 CI。随后主会话派发 `release-gate`（只读，全局子 agent，规则见 [`release-gate.md`](release-gate.md)），回执贴到 #2；不通过不进入阶段 4。门禁对本次涉及的 Issue 缺少调研或分析记录只给警告，不拦截。
 - **阶段 4 构建与 `prod` 预准备**：运行镜像在阶段 3 的 `dev-test` 发布里构建（带计划版本名 `--release-version vX.Y.Z`），冒烟机器报告记下运行容器的本地 image ID 与层摘要；测哪个发哪个，送到 `prod` 的必须是这一份（运行镜像不含 fake，见 §5「fake 上游形态」）。`prod` 禁止开发与构建。经用户确认后用 `release-env.py prepare prod` 把镜像与源码送到 `prod` 并做预检，不停止、不重启运行中的服务。验收后尽快 prepare：`dev-test` 只保留最新 5 个镜像（不另加保护）。
 - **阶段 5 用户确认后重启更新**：先给用户一张确认卡（`release-env.py activate prod` 不带确认码时打印，退出码 2）：版本、revision、本地 image ID、前一版、风险、预计停机、回退方案。用户同意后才以 `--confirm-image <确认码>`（预准备记录全文 sha256 的前 12 位，绑定镜像、源码、配置、前一版与提示）依次执行：配置备份（最多一份）与命名清楚的临时回退副本 → 重启 → `prod` 冒烟（L0 免费；L1 会调用真实对话模型，须当次同意，可在确认卡里一并取得；按 §6 手动执行并留证；付费验收同样须当次同意）→ 验收 → 删除临时回退副本（`release-env.py finish prod`，之后只能前滚）→ `release-gate` 在打 tag 前再过一次 → tag 与 GitHub Release（§5「版本号与 tag」）。失败按 §7 回滚；回滚失败或环境阻塞如实报告，不降级验收、不跳过失败项。
 

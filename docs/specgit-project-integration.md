@@ -77,7 +77,7 @@ SpecGit 2.10.0 至 2.13.0 的 `setup` 和 `doctor` 会把无匹配 receipt 的�
 
 任务开始时检索同一目标的原生 Issue，检查状态、范围和验收；复用准确匹配的 Issue。新目标才创建完整 Issue，并按依赖拆分独立、可验收的工作。只读审查、审计和本地集成维护不要求另建 Issue。文档工作依项目适用的文档规则核对事实、引用和 diff；运行行为变更继续遵守 `dev_test.md` §2 及部署验收要求。
 
-写入 GitHub 前使用当前 CLI 的 dry-run 并核对目标、身份、Issue/PR 和变更。PR 关联相关 Issue；保持 draft 直到审阅准备完成。用原生状态读回精确 PR head、review、merge 以及应关闭 Issue 的结果；开发期 PR 不运行 CI，不读 CI 状态，发布候选的 CI（主机 CI）另行读回。CLI 命令成功、离线 status、hook 通知或历史报告都不能单独证明远端交付完成。Milestone、Issue、PR、merge 与 Release 是不同状态；按本轮授权收尾并报告未验证或受阻项。
+写入 GitHub 前使用当前 CLI 的 dry-run 并核对目标、身份、Issue/PR 和变更。PR 关联相关 Issue；保持 draft 直到审阅准备完成。用原生状态读回精确 PR head、review、merge 以及应关闭 Issue 的结果；开发期 PR 不运行 CI，不读 CI 状态，发布候选的 CI（reviewer 发布轮里跑的主机 CI）另行读回。CLI 命令成功、离线 status、hook 通知或历史报告都不能单独证明远端交付完成。Milestone、Issue、PR、merge 与 Release 是不同状态；按本轮授权收尾并报告未验证或受阻项。
 
 ### 同一目标复用准备结果
 
@@ -87,11 +87,11 @@ SpecGit 2.10.0 至 2.13.0 的 `setup` 和 `doctor` 会把无匹配 receipt 的�
 
 准备 Issue 正文、PR 最终摘要和关联引用时，把同一次事实变化的相关修改放在一起审阅。先原生读回，生成具体差异，执行适用 dry-run，再在现有授权内分别写入。写前再次确认正文/更新时间与预览一致；冲突就重新合并，不能覆盖并发编辑。超时或结果不明先读回，禁止盲目重发。只在规范、实现、验证或阻塞变化时更新。
 
-Issue 保存验收逐项结果、精确 source/deployment SHA、环境、关键证据链接、未覆盖范围与阻塞。PR 说明触发问题、最终行为、相关本地检查和评审结论（开发期 PR 没有 CI 状态；发布候选的主机 CI 状态记在发布的 Issue/PR 里）；合并与发布证据按 `dev_test.md` §2 核对。PR 链接 Issue 的规范证据；不复制完整验收台账或为每一步新增 Issue。临时命令输出与工作树私有门禁凭据是运行证据，不成为第二套计划或状态真源。
+Issue 保存验收逐项结果、精确 source/deployment SHA、环境、关键证据链接、未覆盖范围与阻塞。PR 说明触发问题、最终行为、相关本地检查和评审结论（开发期 PR 没有 CI 状态；发布候选的主机 CI 状态由 reviewer 发布轮取得，记在发布的 Issue/PR 里）；合并与发布证据按 `dev_test.md` §2 核对。PR 链接 Issue 的规范证据；不复制完整验收台账或为每一步新增 Issue。临时命令输出与工作树私有门禁凭据是运行证据，不成为第二套计划或状态真源。
 
 ### 每个 PR head 一个有界观察者
 
-开发期 PR 不运行 CI（`dev_test.md` §2），观察者不用来等 CI；它只用于两件事：Codex 对当前 head 的审核，以及发布候选的 CI（主机 CI，提交状态 `host-ci/gates`）。下面关于 CI 状态的要求只适用于后者。
+开发期 PR 不运行 CI（`dev_test.md` §2），观察者不用来等 CI；它只用于两件事：Codex 对当前 head 的审核，以及发布候选的 CI（reviewer 发布轮里的主机 CI，提交状态 `host-ci/gates`，见 `dev_test.md` §2「主机 CI」）。下面关于 CI 状态的要求只适用于后者。
 
 指定一个 Agent 负责一个明确 PR、完整 head SHA 和稳定 session；其他 Agent 向该负责人汇总，不同时轮询同一流水线。使用安装版支持的 `specgit watch --request <iid> --session <stable-id> --goal checks --timeout-seconds 1800 --poll-seconds 60 --json`，或一个有明确截止时间的原生轮询循环。`watch` 的参数范围先以本机 schema 核对。读取命令退出码之后还须检查报告中的实际 CI 状态；退出 0 不代表 CI 通过。
 
@@ -101,11 +101,11 @@ Issue 保存验收逐项结果、精确 source/deployment SHA、环境、关键�
 
 ### 实现合并与部署验收分离
 
-当实现必须先合入发布源才能部署验收，PR 使用 `Related: #<id>`，验收 Issue 保持开放。检查 PR 正文、源提交消息和平台的 closing-Issue 关联，避免夹带 `Closes`/`Fixes` 导致提前关闭。实现审阅、本地七门禁、当前 head 独立 CI 和保护全部照常执行；Related-only 只改变关闭时点。
+当实现必须先合入发布源才能部署验收，PR 使用 `Related: #<id>`，验收 Issue 保持开放。检查 PR 正文、源提交消息和平台的 closing-Issue 关联，避免夹带 `Closes`/`Fixes` 导致提前关闭。实现审阅、本地检查和保护全部照常执行（开发期 PR 不运行 CI，发布候选的主机 CI 在 reviewer 发布轮取得）；Related-only 只改变关闭时点。
 
 SpecGit 2.9.2 与 2.10.0 均已观察到 `pr --ready --dry-run` 要求选中 Issue 的 closing reference。2.10.0 创建 PR 默认追加 `Closes`，且没有显式延期验收关联模式；这是该版命令契约的限制，不能据此判定尚未完成的部署验收应关闭。每次先核对当前安装版能力并保留最小失败命令、版本、退出码与诊断。若仍要求 closing reference，保留 checkpoint/guard，原生创建或准备 Related-only PR，用 `specgit pr --request <iid> --status --json` 读回；审阅完成后在已有授权内用原生 GitHub ready/merge。不要为了 ready 补入虚假的 closing reference，也不要修改受管资产、共享 CLI、保护或 auto-merge 偏好。
 
-合并后原生确认目标 SHA 已合并且验收 Issue 仍开放；完成同 SHA 对应的发布、L0/L1 和受影响链验收后，把规范证据写入 Issue，再在已有关闭授权内显式关闭并读回。失败时保持开放并按发布协议恢复已验证版本。仅开发 hook/文档且不影响运行产物的改动，记录不需部署的范围依据，仍核对本地检查、CI、评审、合并和关闭。普通 merge 授权不等于 Release 发布授权，Related-only 路径不扩大任何授权范围。
+合并后原生确认目标 SHA 已合并且验收 Issue 仍开放；完成同 SHA 对应的发布、L0/L1 和受影响链验收后，把规范证据写入 Issue，再在已有关闭授权内显式关闭并读回。失败时保持开放并按发布协议恢复已验证版本。仅开发 hook/文档且不影响运行产物的改动，记录不需部署的范围依据，仍核对本地检查、评审、合并和关闭（CI 只在发布候选上核对）。普通 merge 授权不等于 Release 发布授权，Related-only 路径不扩大任何授权范围。
 
 ## 宿主 hooks
 

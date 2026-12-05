@@ -279,7 +279,7 @@ class CLIIntegrationTests(VerificationTests):
         self.assertEqual(calls, [' '.join(command[1:]) for _, command, _ in v.GATES])
         self.assertFalse(any('-race' in call for call in calls))
         self.assertIn(f'full: {len(v.GATES)} gates passed (', result.stdout)
-        self.assertIn('go test race runs in CI only (--race adds it)', result.stdout)
+        self.assertIn('go test race runs in the host CI only (--race adds it)', result.stdout)
         self.assertFalse((v.receipt_dir(self.root) / 'latest.json').exists())
     def test_race_flag_adds_race_gate_after_go_test(self):
         result = self.run_cli(['--race'])
@@ -288,7 +288,7 @@ class CLIIntegrationTests(VerificationTests):
         self.assertEqual(len(calls), len(v.GATES) + 1)
         self.assertEqual(calls[6], 'test -race -count=1 -timeout=30m ./...')
         self.assertIn(f'full: {len(v.GATES) + 1} gates passed (', result.stdout)
-        self.assertNotIn('CI only', result.stdout)
+        self.assertNotIn('host CI', result.stdout)
     def test_gate_failure_propagates(self):
         result = self.run_cli(extra={'GATE_TEST_EXIT': '8'})
         self.assertEqual(result.returncode, 1)
