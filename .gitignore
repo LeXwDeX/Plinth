@@ -13,10 +13,6 @@
 # testing
 /coverage
 
-# next.js
-/.next/
-/out/
-
 # production
 /build
 /art-ai
@@ -41,16 +37,8 @@ yarn-error.log*
 deploy/local/
 deploy/*.local.json
 
-# vercel
-.vercel
-
 # typescript
 *.tsbuildinfo
-next-env.d.ts
-
-# Prisma
-dev.db
-dev.db-journal
 
 # Docker 运行时数据（宿主机挂载目录，不入库）
 docker-data/
