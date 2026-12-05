@@ -79,9 +79,9 @@ type ModelDeliveryAutoCompletionSchema struct {
 	MaxInflightPlans int `json:"max_inflight_plans"`
 	// MaxCreditsPerTask bounds what one task's automatic runs may cost in
 	// total; MaxPaidRunsPerTask bounds how many of them may be paid runs.
-	MaxCreditsPerTask    int `json:"max_credits_per_task"`
-	MaxPaidRunsPerTask   int `json:"max_paid_runs_per_task"`
-	DeadlineHours        int `json:"deadline_hours"`
+	MaxCreditsPerTask  int `json:"max_credits_per_task"`
+	MaxPaidRunsPerTask int `json:"max_paid_runs_per_task"`
+	DeadlineHours      int `json:"deadline_hours"`
 	// PollIntervalMilliseconds is the ticker interval the App uses for the
 	// durable record; zero leaves the coordinator's poll interval in place.
 	PollIntervalMilliseconds int `json:"poll_interval_milliseconds,omitempty"`

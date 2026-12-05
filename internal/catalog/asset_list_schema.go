@@ -155,7 +155,7 @@ type AssetListDecomposeMessagesSchema struct {
 }
 
 // AssetListKindSchema 是清单项类型到项目库类型的映射：character→character，
-// weapon/prop→prop，vehicle/scene/image→other。更细的项目库分类留给 #329。
+// weapon/prop→prop，vehicle/scene/image→other；项目库类型的取值范围见 assetListProjectKinds。
 type AssetListKindSchema struct {
 	ID          string `json:"id"`
 	Label       string `json:"label"`

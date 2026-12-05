@@ -1847,8 +1847,8 @@ type CanvasFrontendSchema struct {
 	// SendSaveWaitMilliseconds bounds how long a chat send waits for the board's pending saves
 	// (the debounced node save, unuploaded brush bitmaps) before it goes out anyway (#709): the
 	// server then reads the board as it is on screen. The wait puts nothing of the board into the turn.
-	SendSaveWaitMilliseconds       int     `json:"send_save_wait_milliseconds"`
-	ModelCaptureLongEdgePixels     int     `json:"model_capture_long_edge_pixels"`
+	SendSaveWaitMilliseconds   int `json:"send_save_wait_milliseconds"`
+	ModelCaptureLongEdgePixels int `json:"model_capture_long_edge_pixels"`
 	// ToThreeDLongEdgePixels is the long edge of the board picture handed to an image-to-3D Offering when no
 	// 2D output size names exact pixels (the artboard itself is only max_edge units across).
 	ToThreeDLongEdgePixels int                  `json:"to_3d_long_edge_pixels"`
@@ -2267,18 +2267,18 @@ type CanvasKeyboardSchema struct {
 	MaskExitKey    string   `json:"mask_exit_key"`
 	DeleteKeys     []string `json:"delete_keys"`
 	// Shortcuts are written as "mod+alt+shift+e": modifiers (mod = Ctrl or Cmd) joined with the key by "+".
-	GenerateShortcut        string `json:"generate_shortcut"`
-	LockShortcut            string `json:"lock_shortcut"`
-	MergeVisibleShortcut    string `json:"merge_visible_shortcut"`
-	CutShortcut             string `json:"cut_shortcut"`
-	DuplicateShortcut       string `json:"duplicate_shortcut"`
-	DeselectShortcut        string `json:"deselect_shortcut"`
-	ZoomInShortcut          string `json:"zoom_in_shortcut"`
-	ZoomOutShortcut         string `json:"zoom_out_shortcut"`
-	ZoomActualShortcut      string `json:"zoom_actual_shortcut"`
-	ZoomSelectionShortcut   string `json:"zoom_selection_shortcut"`
-	LayersPanelShortcut     string `json:"layers_panel_shortcut"`
-	HistoryPanelShortcut    string `json:"history_panel_shortcut"`
+	GenerateShortcut      string `json:"generate_shortcut"`
+	LockShortcut          string `json:"lock_shortcut"`
+	MergeVisibleShortcut  string `json:"merge_visible_shortcut"`
+	CutShortcut           string `json:"cut_shortcut"`
+	DuplicateShortcut     string `json:"duplicate_shortcut"`
+	DeselectShortcut      string `json:"deselect_shortcut"`
+	ZoomInShortcut        string `json:"zoom_in_shortcut"`
+	ZoomOutShortcut       string `json:"zoom_out_shortcut"`
+	ZoomActualShortcut    string `json:"zoom_actual_shortcut"`
+	ZoomSelectionShortcut string `json:"zoom_selection_shortcut"`
+	LayersPanelShortcut   string `json:"layers_panel_shortcut"`
+	HistoryPanelShortcut  string `json:"history_panel_shortcut"`
 	// NudgePixels / NudgeLargePixels are the arrow-key (and Shift+arrow) move distances in canvas pixels.
 	NudgePixels      float64 `json:"nudge_pixels"`
 	NudgeLargePixels float64 `json:"nudge_large_pixels"`

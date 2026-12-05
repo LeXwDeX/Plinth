@@ -76,6 +76,7 @@ func (s *memoryStore) ListProcessingPlansBySource(_ context.Context, owner gener
 	sort.Slice(plans, func(i, j int) bool { return plans[i].ID < plans[j].ID })
 	return plans, nil
 }
+
 // ListActiveProcessingPlans mimics the SQLite repository: the PENDING/RUNNING
 // plans by ascending id, at most limit of them.
 func (s *memoryStore) ListActiveProcessingPlans(_ context.Context, after string, limit int) ([]processing.Plan, error) {
