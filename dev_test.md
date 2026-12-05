@@ -67,7 +67,7 @@ CI 作业分组：`frontend`（第 1–4 项，只装一次依赖）、`go check
 
 | | GitHub Actions |
 |---|---|
-| 触发 | 只保留手动运行（`workflow_dispatch`）。开发过程（草稿 PR、标为就绪、合并到 `main`）都不运行 CI；仓库里该工作流目前处于手动停用状态，需要时再启用后手动运行，运行完立即重新停用（启用期间下面残留的 `ready_for_review` 触发条目会生效，#876）。`ci.yml` 里仍留着 `pull_request`（`ready_for_review`，`paths-ignore: ['**/*.md']`）触发条目，清理它见 #876，发布后做 |
+| 触发 | 只保留手动运行（`workflow_dispatch`）。开发过程（草稿 PR、标为就绪、合并到 `main`）都不运行 CI；仓库里该工作流目前处于手动停用状态，需要时再启用后手动运行，运行完立即重新停用。`ci.yml` 的 `on:` 只有 `workflow_dispatch`，没有 `pull_request`、`push` 等自动触发（#876），`ci-gate-parity.test.ts` 核对这一点 |
 | runner | 三个作业用同一条 `runs-on` 路由表达式（#646、#685）：同仓库分支的 PR 走维护者的自托管 runner（标签 `azure-f16`；PR 不再触发 CI，这一支目前不会命中）；fork PR 与手动运行（`workflow_dispatch`）走 GitHub 托管的 `ubuntu-latest`。规则见下方「自托管 runner」 |
 | 依赖源 | 门禁作业仅使用公共 npm registry（`registry.npmjs.org`）与公共 Go proxy，不访问内网主机；须核验运行时配置与网络，静态工作流检查不能证明实际访问 |
 | 工具链 | Node 22、Go 1.27、pnpm 取 `package.json` 的 `packageManager`（与 `Dockerfile.go-runtime` 一致） |
@@ -219,6 +219,8 @@ python3 scripts/host-ci/run.py HEAD          # 或任一提交 / 完整 SHA
 ### 本地统一入口与 pre-push 复用
 
 安装本工作树依赖后，最终源内容使用 `python3 scripts/verify-local.py` 执行上述标为本地的各项（十项，不含 race）。开发过程中可先跑受影响的测试；最终全套和 pre-push 使用同一入口。`--force` 强制完整重跑，`--check` 只检查是否有可复用结果，不执行门禁，`--race` 额外执行仅 CI 的 race 项（可与前两者组合）。CI 仍独立执行标为 CI 的各项（`.github/workflows/ci.yml`），不读取本机凭据。
+
+开发期窄测试（#876）：开发过程不运行 CI，race、全量 `go test ./...`、`pnpm build` 等问题会推迟到发布前才暴露，所以改动时按类型先跑对应的窄检查：改 Go 并发代码跑受影响包的 `go test -race`；改前端跑 `pnpm exec tsc --noEmit` 与相关 vitest；改依赖或构建配置跑一次 `pnpm build`。这些只是开发期的自查，不是新增门禁，也不替代发布前的主机 CI。
 
 凭据记录实际通过的门禁名。默认运行的凭据不含 race，`--race`（含 `--check --race`）不会把它当作已覆盖 race，而是完整重跑；`--race` 运行的凭据覆盖默认十项，之后的 pre-push 可直接复用。输出中的复用与完整通过行列出实际覆盖的门禁，未跑 race 时注明它只在 CI 执行。
 
