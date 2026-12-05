@@ -2604,7 +2604,7 @@ func (orchestrator *Orchestrator) agentRequest(
 		sections.add("skill_directory", orchestrator.skillDirectoryPrompt(ctx, registry, scope, options))
 		sections.add("concept_directions", orchestrator.conceptDirectionsPrompt(registry, scope))
 		sections.add("session_parameters", orchestrator.sessionParametersPrompt(ownerID, sessionID))
-		sections.add("candidates", orchestrator.candidatesPrompt(registry, scope))
+		sections.add("candidates", orchestrator.candidatesPrompt(ctx, registry, scope, ownerID, sessionID))
 		sections.add("scope", orchestrator.scopePrompt(registry, scope))
 	}
 	// The session's real approval mode follows the scope it must not be mixed

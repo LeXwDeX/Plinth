@@ -109,7 +109,8 @@ func TestPlanCardWordingDoesNotAssumeTheBudgetDefault_406(t *testing.T) {
 	}
 	for _, want := range []string{
 		"自动方式下，付费步骤由系统按会话批准方式自动批准，不出批准卡",
-		"本会话每批准满 100 步，下一步会出一张批准卡",
+		// #856: the window is the Schema's number, filled in at render time.
+		"本会话每批准满 {checkpoint} 步，下一步会出一张批准卡",
 		"不需要制作计划，也不要提交制作计划",
 	} {
 		if !strings.Contains(auto, want) {

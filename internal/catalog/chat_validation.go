@@ -1238,6 +1238,16 @@ func validateApprovalPolicy(policy ChatApprovalPolicySchema, capabilities []Capa
 	if err := validateApprovalPrompt(policy.Prompt, offered); err != nil {
 		return err
 	}
+	// #856: a text that names {checkpoint} is filled from the window of its
+	// mode, so a mode without a window must not use the placeholder.
+	for _, mode := range policy.Prompt.Modes {
+		if strings.Contains(mode.Description, "{checkpoint}") && policy.GenerationCheckpoint[mode.ID] <= 0 {
+			return fmt.Errorf("approval_policy.prompt.modes[%s] 用了 {checkpoint}，但 generation_checkpoint 没有这个模式的窗口", mode.ID)
+		}
+	}
+	if strings.Contains(policy.Budget.ContextTemplate, "{checkpoint}") && policy.GenerationCheckpoint[approvalModeBudget] <= 0 {
+		return errors.New("approval_policy.budget.context_template 用了 {checkpoint}，但 generation_checkpoint 没有 budget 的窗口")
+	}
 	// Historical Catalogs that do not offer budget mode stay readable; a
 	// Catalog that offers it must declare a usable plan budget.
 	if offered[approvalModeBudget] {
