@@ -530,9 +530,10 @@ def main(argv=None):
     args = parser.parse_args(argv)
     if args.act_job and not args.workflows:
         parser.error('--act-job only applies with --workflows')
-    # The job id goes into the remote shell command; host_run.py accepts the same set only.
-    if args.act_job and not re.fullmatch(r'[\w-]+', args.act_job):
-        parser.error('--act-job takes a job id (letters, digits, _ and -)')
+    # The job id goes into the remote shell command; host_run.py accepts the same set only (its ACT_JOB).
+    # A leading dash would be read as an option by host_run.py or act.
+    if args.act_job and not re.fullmatch(r'[A-Za-z_][A-Za-z0-9_-]*', args.act_job):
+        parser.error('--act-job takes a job id (a letter or _, then letters, digits, _ and -)')
     repo = Path(args.repo).resolve()
     try:
         sha = git(repo, 'rev-parse', '--verify', f'{args.ref}^{{commit}}')

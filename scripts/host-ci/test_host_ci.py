@@ -552,13 +552,56 @@ class WorkflowReplay(unittest.TestCase):
         self.assertIn('act-job-1', removed)
 
     def test_act_job_is_checked_before_anything_is_uploaded(self):
-        for argv in (['--act-job', 'frontend'], ['--workflows', '--act-job', 'go test; true']):
+        # A leading dash would reach host_run.py's parser (or act) as an option, e.g. --help.
+        for argv in (['--act-job', 'frontend'], ['--workflows', '--act-job', 'go test; true'], ['--workflows', '--act-job=--help'],
+                     ['--workflows', '--act-job=-x']):
             with self.subTest(argv), mock.patch('sys.stderr', new=io.StringIO()), self.assertRaises(SystemExit) as stop, \
                     mock.patch.object(run, 'upload') as upload, \
                     mock.patch.object(run, 'load_environment', side_effect=AssertionError('reached the host')):
                 run.main(argv)
             self.assertEqual(stop.exception.code, 2)
             upload.assert_not_called()
+        self.assertTrue(host_run.ACT_JOB.fullmatch('go-test-race'))
+        for job in ('--help', '-x', 'go test', 'é'):
+            self.assertIsNone(host_run.ACT_JOB.fullmatch(job), job)
+
+    def test_a_timed_out_act_that_ignores_sigterm_is_killed(self):
+        # act may hang while stopping its containers; the slot must not stay held past the timeout.
+        with tempfile.TemporaryDirectory() as base:
+            root = Path(base)
+            (root / 'results' / 'r1').mkdir(parents=True)
+            run_dir = root / 'run' / 'r1'
+            run_dir.mkdir(parents=True)
+            args = preflight_args(run_id='r1', act_version='v0.2.89', act_sha256='0' * 64, runner_image='img@sha256:' + '0' * 64,
+                                  repo_slug='o/r', act_job='', act_cache=root / 'act-cache', sha='a' * 40, tree='b' * 40, timeout_min=0)
+            killed = threading.Event()
+            child = mock.Mock()
+            child.returncode = -9
+            child.poll.return_value = -9
+            def wait(timeout=None):
+                # SIGTERM is ignored: only the kill ends act.
+                if timeout is not None and not killed.is_set():
+                    raise subprocess.TimeoutExpired('act', timeout)
+                killed.wait(5)
+            child.wait.side_effect = wait
+            child.kill.side_effect = killed.set
+            child.stdout.read1.side_effect = lambda size: (killed.wait(5), b'')[1]
+            fake_docker = lambda *a, **k: subprocess.CompletedProcess(a, 0, stdout='', stderr='')
+            with mock.patch.object(host_run, 'ensure_act', return_value=Path('/act')), \
+                    mock.patch.object(host_run, 'ensure_runner_image', return_value='plinth-ci-act:abc'), \
+                    mock.patch.object(host_run, 'checkout_source', return_value=run_dir / 'src'), \
+                    mock.patch.object(host_run, 'act_list_jobs', return_value=[('frontend', 'frontend')]), \
+                    mock.patch.object(host_run, 'maintenance_lock', return_value=contextlib.nullcontext()), \
+                    mock.patch.object(host_run, 'peak_container_memory', return_value=0), \
+                    mock.patch.object(host_run, 'slot_containers', return_value=[]), \
+                    mock.patch.object(host_run, 'ACT_STOP_GRACE_SECONDS', 0.01), \
+                    mock.patch.object(host_run, 'docker', fake_docker), mock.patch.object(host_run, 'say'), \
+                    mock.patch.object(host_run.subprocess, 'run', return_value=subprocess.CompletedProcess([], 0, stdout='act version 0.2.89')), \
+                    mock.patch.object(host_run.subprocess, 'Popen', return_value=child):
+                report = host_run.run_workflows({'args': args, 'root': root, 'run_dir': run_dir, 'containers': []})
+        child.terminate.assert_called_once()
+        child.kill.assert_called_once()
+        self.assertTrue(report['events'][0]['timed_out'])
 
     def test_pins_are_well_formed(self):
         self.assertRegex(run.ACT_VERSION, host_run.ACT_VERSION.pattern)

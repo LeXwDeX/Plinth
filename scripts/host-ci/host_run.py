@@ -75,6 +75,10 @@ EVENTS = ('workflow_dispatch',)
 ACT_VERSION = re.compile(r'v\d+\.\d+\.\d+')
 RUNNER_IMAGE = re.compile(r'[a-z0-9./_-]+:[A-Za-z0-9._-]+@sha256:[0-9a-f]{64}')
 REPO_SLUG = re.compile(r'[A-Za-z0-9_.-]+/[A-Za-z0-9_.-]+')
+# A workflow job id (GitHub: starts with a letter or _, then letters, digits, - and _). Never a leading
+# dash, so it cannot be read as an option by this script's parser or by act.
+ACT_JOB = re.compile(r'[A-Za-z_][A-Za-z0-9_-]*')
+ACT_STOP_GRACE_SECONDS = 30
 ANSI = re.compile(r'\x1b\[[0-9;]*[A-Za-z]')
 JOB_RESULT = re.compile(r'^\[(?P<job>[^\]]+)\].*\bJob (?P<result>succeeded|failed)\b', re.M)
 
@@ -486,8 +490,19 @@ def run_workflows(ctx):
             with open(log_path, 'wb') as log:
                 child = subprocess.Popen(act_command(act, src, event, event_file, args), stdout=subprocess.PIPE, stderr=subprocess.STDOUT)
                 ctx['act_child'] = child
-                # The flag is set before the signal, so the reader never sees act exit without it.
-                timer = threading.Timer(args.timeout_min * 60, lambda: (ctx.__setitem__('timed_out', True), child.terminate()))
+
+                def stop_on_timeout(child=child):
+                    # The flag is set before the signal, so the reader never sees act exit without it.
+                    ctx['timed_out'] = True
+                    say(f'workflows: timeout after {args.timeout_min:g} minutes; stopping act')
+                    child.terminate()
+                    # act may hang while it stops its containers; the slot must not stay held past the timeout.
+                    try:
+                        child.wait(ACT_STOP_GRACE_SECONDS)
+                    except subprocess.TimeoutExpired:
+                        child.kill()
+
+                timer = threading.Timer(args.timeout_min * 60, stop_on_timeout)
                 timer.start()
                 try:
                     for chunk in iter(lambda: child.stdout.read1(65536), b''):
@@ -808,7 +823,7 @@ def main():
     if args.mode == 'workflows':
         if not (ACT_VERSION.fullmatch(args.act_version) and re.fullmatch(r'[0-9a-f]{64}', args.act_sha256)
                 and RUNNER_IMAGE.fullmatch(args.runner_image) and REPO_SLUG.fullmatch(args.repo_slug)
-                and (not args.act_job or re.fullmatch(r'[\w-]+', args.act_job))):
+                and (not args.act_job or ACT_JOB.fullmatch(args.act_job))):
             problems.append('workflows mode needs a pinned act version and sha256, a digest-pinned runner image and a repo slug')
     if problems:
         print(f"host_run: unacceptable limits: {'; '.join(problems)}", file=sys.stderr)
@@ -845,6 +860,10 @@ def main():
                'slot': args.slot, 'memory_peak_bytes': None, 'mem_available_min_bytes': None,
                'limits': {'cpus': args.cpus, 'memory_gib': args.memory_gib, 'slots': args.slots, 'min_mem_floor_gib': args.min_mem_floor_gib, 'swap': 'none', 'network': 'none'},
                'started_at': time.strftime('%Y-%m-%dT%H:%M:%SZ', time.gmtime())}
+    if args.mode == 'workflows':
+        # Recorded up front so a run that stops early still names what it was; act's job containers need network.
+        summary['command'] = f'act {" ".join(EVENTS)} (pinned {args.act_version}) on .github/workflows'
+        summary['limits']['network'] = 'bridge'
     code = 1
     began = time.monotonic()
     try:
@@ -859,7 +878,6 @@ def main():
         if args.mode == 'workflows':
             summary['workflows'] = report = run_workflows(ctx)
             reasons = workflows_verdict(report)
-            summary['command'] = f'act {" ".join(EVENTS)} (pinned {args.act_version}) on .github/workflows'
         else:
             with maintenance_lock(root, args.build_timeout_min * 60):
                 summary['image'] = ctx['image'] = ensure_image(run_dir, args.image_tag, args)
