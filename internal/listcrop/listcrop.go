@@ -707,9 +707,9 @@ func (service *Service) cropOne(
 		CreatedAt:          service.now().UTC(),
 	}
 	// The insert is atomic with the limit count. A parallel call that stored the
-// same rectangle first wins and this call's uploaded asset is left unused;
-// there is no input-asset delete port yet, so that rare orphan stays stored
-// (the storage guardrail bounds how many can accumulate).
+	// same rectangle first wins and this call's uploaded asset is left unused;
+	// there is no input-asset delete port yet, so that rare orphan stays stored
+	// (the storage guardrail bounds how many can accumulate).
 	stored, _, err = service.crops.InsertOrGetWithinLimit(ctx, crop, service.maximumCropsPerSource)
 	if err != nil {
 		var limit *LimitError

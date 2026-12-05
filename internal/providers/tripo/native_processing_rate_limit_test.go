@@ -498,9 +498,9 @@ func TestNativeExport429KeepsTheChildAttemptEvidence473(t *testing.T) {
 	}}
 	factory := func() *Adapter {
 		a, err := New(Config{
-			BaseURL:       server.URL + "/v3",
-			APIKey:        "test",
-			HTTPClient:    server.Client(),
+			BaseURL:    server.URL + "/v3",
+			APIKey:     "test",
+			HTTPClient: server.Client(),
 			// #487: whether a failed child may be resent is decided by the
 			// connection's task-level vocabulary, not by the Adapter.
 			ErrorMapping:  taskErrorMapping(t),

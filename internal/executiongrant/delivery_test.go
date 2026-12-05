@@ -72,9 +72,9 @@ func TestDeliveryGrantComesFromThePlatformActor(t *testing.T) {
 	service := policyService(store, &modeReader{mode: "auto"})
 	prepared := store.snapshot
 	_, err := service.Prepare(context.Background(), PrepareCommand{
-		Harness:   store.grant.Harness,
-		Principal: Principal{OwnerID: "owner-a", ActorID: "processing-plan", Source: Delivery},
-		SessionID: "session-a",
+		Harness:    store.grant.Harness,
+		Principal:  Principal{OwnerID: "owner-a", ActorID: "processing-plan", Source: Delivery},
+		SessionID:  "session-a",
 		OfferingID: "offering", OfferingRevision: "r1",
 		PreparedInputID: prepared.ID, PreparedInputHash: prepared.InputHash,
 	})

@@ -33,9 +33,9 @@ func TestCanvasTurnSizesSharedWithTheWebClient(t *testing.T) {
 		Offerings map[string]generation.Offering
 		Cases     []struct {
 			Name, Source, Offering, Parameter, Value, Ratio, Pixels string
-			Width, Height                                          int
-			Nearest                                                bool
-			Also                                                   map[string]string
+			Width, Height                                           int
+			Nearest                                                 bool
+			Also                                                    map[string]string
 		}
 	}
 	if err := json.Unmarshal(raw, &fixture); err != nil || len(fixture.Cases) == 0 {
