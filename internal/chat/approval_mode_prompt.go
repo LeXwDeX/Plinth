@@ -73,8 +73,12 @@ func (orchestrator *Orchestrator) productionBudgetPrompt(ctx context.Context, ow
 		return ""
 	}
 	format := budget.AmountFormat{LegacyLabel: config.LegacyUnitLabel, Separator: config.UnitSeparator}
+	// The notes and the no-plan text are inserted by the replacer below and
+	// never rescanned, so their own {checkpoint} is filled first. A plan's own
+	// line is the plan's data and is inserted as it is.
+	window := strconv.Itoa(orchestrator.schema.ApprovalPolicy.GenerationCheckpoint[approvalpolicy.ModeBudget])
 	state, limit, spent, reserved, remaining := config.NoPlanState, "0", "0", "0", "0"
-	planText := config.NoPlanText
+	planText := strings.ReplaceAll(config.NoPlanText, "{checkpoint}", window)
 	acceptance, checkpoints, contingencies := "", "", ""
 	summary, found, err := orchestrator.service.ProductionBudgetSummary(ctx, ownerID, sessionID)
 	if err != nil || !found {
@@ -115,6 +119,7 @@ func (orchestrator *Orchestrator) productionBudgetPrompt(ctx context.Context, ow
 	if orchestrator.texts != nil {
 		report = orchestrator.text(ctx, report)
 	}
+	autoApproval = strings.ReplaceAll(autoApproval, "{checkpoint}", window)
 	return strings.NewReplacer(
 		"{state}", label,
 		"{limit}", limit,
@@ -127,6 +132,6 @@ func (orchestrator *Orchestrator) productionBudgetPrompt(ctx context.Context, ow
 		"{contingencies}", contingencies,
 		"{auto_approval}", autoApproval,
 		"{report}", report,
-		"{checkpoint}", strconv.Itoa(orchestrator.schema.ApprovalPolicy.GenerationCheckpoint[approvalpolicy.ModeBudget]),
+		"{checkpoint}", window,
 	).Replace(config.ContextTemplate)
 }

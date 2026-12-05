@@ -83,6 +83,8 @@ type approvalPromptCase struct {
 	failLookup bool
 	// window overrides approval_policy.generation_checkpoint (#856).
 	window map[string]int
+	// policy edits the shipped approval policy before the turn.
+	policy func(*catalog.ChatApprovalPolicySchema)
 }
 
 // approvalPromptSystem runs one turn of a session set up by c, with the
@@ -102,6 +104,9 @@ func approvalPromptSystem(t *testing.T, c approvalPromptCase) string {
 	schema.Candidates = shipped.Candidates
 	if c.window != nil {
 		schema.ApprovalPolicy.GenerationCheckpoint = c.window
+	}
+	if c.policy != nil {
+		c.policy(&schema.ApprovalPolicy)
 	}
 	schema.Tools = shipped.Tools
 	repository := &sessionLookupRepository{memoryChatRepository: newMemoryChatRepository()}
@@ -369,13 +374,28 @@ func TestApprovalModePromptTakesTheWindowFromTheSchema(t *testing.T) {
 			t.Errorf("%s: the placeholder stays unfilled", name)
 		}
 	}
+	// The texts the budget block inserts (the notes and the no-plan text) are
+	// filled with the same window as its template.
+	system := approvalPromptSystem(t, approvalPromptCase{mode: "budget", window: window,
+		policy: func(policy *catalog.ChatApprovalPolicySchema) {
+			policy.Budget.NoPlanText += "（计划外每满 {checkpoint} 步确认）"
+			policy.Budget.AutoApprovalNote += "（预算外每满 {checkpoint} 步确认）"
+			for index := range policy.Budget.States {
+				if policy.Budget.States[index].Note != "" {
+					policy.Budget.States[index].Note += "（每满 {checkpoint} 步确认）"
+				}
+			}
+		}})
+	if !strings.Contains(system, "计划外每满 58 步确认") || strings.Contains(system, "{checkpoint}") {
+		t.Errorf("the inserted budget texts keep the placeholder: %q", system)
+	}
 	// With the shipped Schema the rendered number is the shipped window.
 	shipped, err := catalog.LoadDefault()
 	if err != nil {
 		t.Fatal(err)
 	}
 	policy := shipped.Application().Chat.ApprovalPolicy
-	system := approvalPromptSystem(t, approvalPromptCase{mode: "auto"})
+	system = approvalPromptSystem(t, approvalPromptCase{mode: "auto"})
 	if want := "本会话每批准满 " + strconv.Itoa(policy.GenerationCheckpoint["auto"]) + " 步"; !strings.Contains(system, want) {
 		t.Errorf("the auto context omits %q", want)
 	}

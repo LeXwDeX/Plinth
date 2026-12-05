@@ -190,6 +190,21 @@ func TestCheckpointPlaceholderNeedsADeclaredWindow856(t *testing.T) {
 					a.Chat.ApprovalPolicy.Prompt.Modes[index].Description, "{checkpoint}", "100")
 			}
 		},
+		// The texts the budget block inserts are filled with the same window.
+		"no-plan text without a budget window": func(a *catalog.ApplicationSchema) {
+			a.Chat.ApprovalPolicy.GenerationCheckpoint = map[string]int{"auto": 100}
+			for index := range a.Chat.ApprovalPolicy.Prompt.Modes {
+				a.Chat.ApprovalPolicy.Prompt.Modes[index].Description = strings.ReplaceAll(
+					a.Chat.ApprovalPolicy.Prompt.Modes[index].Description, "{checkpoint}", "100")
+			}
+			a.Chat.ApprovalPolicy.Budget.ContextTemplate = strings.ReplaceAll(
+				a.Chat.ApprovalPolicy.Budget.ContextTemplate, "{checkpoint}", "100")
+			a.Chat.ApprovalPolicy.Budget.NoPlanText += "每满 {checkpoint} 步确认一次。"
+		},
+		// The shared approval template is not filled per mode.
+		"approval context template": func(a *catalog.ApplicationSchema) {
+			a.Chat.ApprovalPolicy.Prompt.ContextTemplate += "{checkpoint}"
+		},
 	} {
 		t.Run(name, func(t *testing.T) {
 			app := loadApplication856(t)
