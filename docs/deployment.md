@@ -80,7 +80,7 @@
 | 阶段 4 的预准备入口（dev 主机构建后送 `prod`）与阶段 5 的「用户确认后重启」入口 | `release-env.py prepare/activate/finish/discard prod`（#733，§5）。只有离线契约测试（`scripts/smoke/test-release-prepare.sh` 等），跨主机 `save`/`load` 后 image ID 是否不变、截断 `load` 的残留、`app.next` 换入是否触发容器重建、新旧镜像运行 UID 不同时日志目录的 `chown`/还原、窗口内 ssh 中断的现场都未在真机验证。旧的「在主机上构建并一步重启」`release prod` 过渡期须显式 `--build-on-host` | 已实现，真机未验证 |
 | 对话模型探测兜底的共用小工具 | `scripts/smoke/chat_probe.py`（#734，用法见 `scripts/smoke/README.md`「对话模型探测兜底」）：按路线前缀匹配网关当前模型列表并做极小探测；只有本地桩与 fake 上游的单测，尚未对真实网关运行 | 已实现，真实网关未验证 |
 | Fake 接口 SOP 文档及其生成 | 只有 fake 验证登记表 [`fake-register.md`](fake-register.md)（记 `real`/`constructed`/`gap`），没有按接口回答「支持什么、返回什么、覆盖哪个 API 版本」的 SOP | 待实现 |
-| 门禁对调研与分析记录的警告项 | `scripts/release-gate.py` 的 ⑧（[`release-gate.md`](release-gate.md)）：Issue 正文和评论里都没有「调研」或「需求分析」字样只警告；同时新增 ⑥ 真实 2D `not_covered` 判失败（#738）。Codex 审核状态的脚本核对未做，仍由合并时人工核对 | 已实现（单测） |
+| 门禁对调研与分析记录的警告项 | `scripts/release-gate.py` 的 ⑧（[`release-gate.md`](release-gate.md)）：Issue 正文和评论里都没有「调研」或「需求分析」字样只警告；同时新增 ⑦ 真实 2D `not_covered` 判失败（#738）。Codex 审核状态的脚本核对未做，仍由合并时人工核对 | 已实现（单测） |
 
 其余各项另开 Issue 跟进。
 
