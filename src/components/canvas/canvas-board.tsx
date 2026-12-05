@@ -84,6 +84,7 @@ import {
 } from '@/lib/canvas/drawing-geometry';
 import { createRecenterGesture, isEditableTarget } from '@/lib/canvas/recenter-key';
 import { onHeldKeysLost } from '@/lib/canvas/held-keys';
+import { bindMiddleButtonPan } from '@/lib/canvas/middle-pan';
 import { panelShortcutTabs } from '@/lib/workspace/panel-tabs';
 import { ownsNavigationKeys } from '@/lib/workspace/stage-keys';
 import { canvasShapeOf } from '@/lib/workspace/canvas-size';
@@ -351,6 +352,8 @@ export function CanvasBoard({
     return () => window.clearInterval(timer);
   }, [hasOutlines, selectionSchema.ants_dash, selectionSchema.ants_tick_milliseconds]);
   const [spaceDown, setSpaceDown] = useState(false);
+  // #858: the middle button held and dragging pans the view like Space does; only the cursor reads it.
+  const [middlePanning, setMiddlePanning] = useState(false);
   const dragSnapshot = useRef(false);
   const dragSession = useRef<DragSession | null>(null);
   // #280: the right-click menu is Base UI's ContextMenu around the stage, so it opens at the pointer with
@@ -529,6 +532,21 @@ export function CanvasBoard({
         const current = state.viewportBySession[sessionId] ?? canvasDefaultViewport(config);
         state.setViewport(sessionId, { panX: current.panX + dx, panY: current.panY + dy });
       },
+    });
+  }, [canvasSchema.frontend.viewport, sessionId, store]);
+
+  // #858: middle-button drag pans the view on any tool; the press never reaches the Stage (no layer drag, no stroke).
+  useEffect(() => {
+    const element = stageRef.current?.container();
+    if (!element) return;
+    const config = canvasSchema.frontend.viewport;
+    return bindMiddleButtonPan(element, window, {
+      current: () => {
+        const view = store.getState().viewportBySession[sessionId] ?? canvasDefaultViewport(config);
+        return { panX: view.panX, panY: view.panY };
+      },
+      pan: (next) => store.getState().setViewport(sessionId, next),
+      active: setMiddlePanning,
     });
   }, [canvasSchema.frontend.viewport, sessionId, store]);
 
@@ -1194,7 +1212,7 @@ export function CanvasBoard({
   }), []);
 
   const cursor =
-    activeTool === 'hand' || spaceDown
+    activeTool === 'hand' || spaceDown || middlePanning
       ? 'grab'
       : activeTool === 'select'
         ? 'default'

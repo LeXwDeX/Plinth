@@ -1,0 +1,100 @@
+import { describe, expect, it, vi } from 'vitest';
+import catalog from '../../../internal/catalog/default_catalog.json';
+import { bindMiddleButtonPan, dragPanOffset, MIDDLE_MOUSE_BUTTON } from './middle-pan';
+
+function setup(start = { panX: 100, panY: 50 }) {
+  const element = new EventTarget();
+  const win = new EventTarget();
+  const pan = vi.fn();
+  const active = vi.fn();
+  const current = vi.fn(() => start);
+  const cleanup = bindMiddleButtonPan(element, win, { current, pan, active });
+  const fire = (target: EventTarget, type: string, values: Record<string, unknown> = {}) => {
+    const event = Object.assign(new Event(type, { cancelable: true }), { button: 0, buttons: 0, clientX: 0, clientY: 0 }, values);
+    target.dispatchEvent(event);
+    return event;
+  };
+  return { element, win, pan, active, current, cleanup, fire };
+}
+
+describe('middle-button pan (#858)', () => {
+  it('moves the view by the pointer displacement, one to one', () => {
+    expect(dragPanOffset({ panX: 100, panY: 50 }, { x: 10, y: 10 }, { x: 40, y: 5 })).toEqual({ panX: 130, panY: 45 });
+  });
+
+  it('pans while the middle button is held and stops on release', () => {
+    const { element, win, pan, active, fire } = setup();
+    fire(element, 'mousedown', { button: MIDDLE_MOUSE_BUTTON, buttons: 4, clientX: 10, clientY: 10 });
+    expect(active).toHaveBeenLastCalledWith(true);
+    fire(win, 'mousemove', { buttons: 4, clientX: 40, clientY: 25 });
+    expect(pan).toHaveBeenLastCalledWith({ panX: 130, panY: 65 });
+    fire(win, 'mousemove', { buttons: 4, clientX: 0, clientY: 0 });
+    expect(pan).toHaveBeenLastCalledWith({ panX: 90, panY: 40 });
+    fire(win, 'mouseup', { button: MIDDLE_MOUSE_BUTTON });
+    expect(active).toHaveBeenLastCalledWith(false);
+    pan.mockClear();
+    fire(win, 'mousemove', { buttons: 0, clientX: 200, clientY: 200 });
+    expect(pan).not.toHaveBeenCalled();
+  });
+
+  it('claims the press: the default (browser auto-scroll) is cancelled and Konva never sees it', () => {
+    const { element, fire } = setup();
+    const event = fire(element, 'mousedown', { button: MIDDLE_MOUSE_BUTTON, buttons: 4 });
+    expect(event.defaultPrevented).toBe(true);
+    // stopPropagation is real on a dispatched Event: the flag is what the browser honours.
+    expect((event as Event & { cancelBubble: boolean }).cancelBubble).toBe(true);
+  });
+
+  it('leaves the left and right buttons alone', () => {
+    const { element, win, pan, active, fire } = setup();
+    for (const button of [0, 2]) {
+      const event = fire(element, 'mousedown', { button, buttons: button === 0 ? 1 : 2, clientX: 5, clientY: 5 });
+      expect(event.defaultPrevented).toBe(false);
+      expect((event as Event & { cancelBubble: boolean }).cancelBubble).toBe(false);
+      fire(win, 'mousemove', { buttons: 1, clientX: 50, clientY: 50 });
+    }
+    expect(active).not.toHaveBeenCalled();
+    expect(pan).not.toHaveBeenCalled();
+  });
+
+  it('ends the pan when the button was released outside the window (a move with no middle button held)', () => {
+    const { element, win, pan, active, fire } = setup();
+    fire(element, 'mousedown', { button: MIDDLE_MOUSE_BUTTON, buttons: 4, clientX: 0, clientY: 0 });
+    fire(win, 'mousemove', { buttons: 0, clientX: 30, clientY: 30 });
+    expect(active).toHaveBeenLastCalledWith(false);
+    expect(pan).not.toHaveBeenCalled();
+  });
+
+  it('ends the pan when the window loses focus, and on cleanup', () => {
+    const first = setup();
+    first.fire(first.element, 'mousedown', { button: MIDDLE_MOUSE_BUTTON, buttons: 4 });
+    first.fire(first.win, 'blur');
+    expect(first.active).toHaveBeenLastCalledWith(false);
+
+    const second = setup();
+    second.fire(second.element, 'mousedown', { button: MIDDLE_MOUSE_BUTTON, buttons: 4 });
+    second.cleanup();
+    expect(second.active).toHaveBeenLastCalledWith(false);
+    second.pan.mockClear();
+    second.fire(second.win, 'mousemove', { buttons: 4, clientX: 99, clientY: 99 });
+    expect(second.pan).not.toHaveBeenCalled();
+  });
+
+  it('cancels the middle release click so no platform paste or link opens, and ignores other releases mid-pan', () => {
+    const { element, win, active, fire } = setup();
+    expect(fire(element, 'auxclick', { button: MIDDLE_MOUSE_BUTTON }).defaultPrevented).toBe(true);
+    expect(fire(element, 'auxclick', { button: 2 }).defaultPrevented).toBe(false);
+    fire(element, 'mousedown', { button: MIDDLE_MOUSE_BUTTON, buttons: 4 });
+    fire(win, 'mouseup', { button: 0 });
+    expect(active).toHaveBeenCalledTimes(1);
+  });
+});
+
+describe('middle-button pan hint (#858)', () => {
+  it('tells users in both languages that Space or the middle button also pans, from the Product Schema', () => {
+    const hints = JSON.stringify(catalog).match(/"ui\.canvas\.toolbar\.hand_hint":"[^"]*"/g) ?? [];
+    expect(hints).toHaveLength(2);
+    expect(hints.some((hint) => hint.includes('鼠标中键') && hint.includes('空格'))).toBe(true);
+    expect(hints.some((hint) => hint.includes('middle mouse button') && hint.includes('Space'))).toBe(true);
+  });
+});
