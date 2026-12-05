@@ -7,14 +7,18 @@ function setup(start = { panX: 100, panY: 50 }) {
   const win = new EventTarget();
   const pan = vi.fn();
   const active = vi.fn();
-  const current = vi.fn(() => start);
+  // The view follows the pan, as the store does: the next move reads the offset the last one wrote.
+  let view = start;
+  const current = vi.fn(() => view);
+  pan.mockImplementation((next: { panX: number; panY: number }) => { view = next; });
+  const setView = (next: { panX: number; panY: number }) => { view = next; };
   const cleanup = bindMiddleButtonPan(element, win, { current, pan, active });
   const fire = (target: EventTarget, type: string, values: Record<string, unknown> = {}) => {
     const event = Object.assign(new Event(type, { cancelable: true }), { button: 0, buttons: 0, clientX: 0, clientY: 0 }, values);
     target.dispatchEvent(event);
     return event;
   };
-  return { element, win, pan, active, current, cleanup, fire };
+  return { element, win, pan, active, current, cleanup, fire, setView };
 }
 
 describe('middle-button pan (#858)', () => {
@@ -82,10 +86,52 @@ describe('middle-button pan (#858)', () => {
 
   it('cancels the middle release click so no platform paste or link opens, and ignores other releases mid-pan', () => {
     const { element, win, active, fire } = setup();
-    expect(fire(element, 'auxclick', { button: MIDDLE_MOUSE_BUTTON }).defaultPrevented).toBe(true);
-    expect(fire(element, 'auxclick', { button: 2 }).defaultPrevented).toBe(false);
+    // No claimed press: a middle click elsewhere (a link in the chat) keeps its default.
+    expect(fire(win, 'auxclick', { button: MIDDLE_MOUSE_BUTTON }).defaultPrevented).toBe(false);
     fire(element, 'mousedown', { button: MIDDLE_MOUSE_BUTTON, buttons: 4 });
     fire(win, 'mouseup', { button: 0 });
+    expect(active).toHaveBeenCalledTimes(1);
+    fire(win, 'mouseup', { button: MIDDLE_MOUSE_BUTTON });
+    // The release click lands on the common ancestor (outside the canvas when the drag left it): cancelled on win.
+    expect(fire(win, 'auxclick', { button: 2 }).defaultPrevented).toBe(false);
+    expect(fire(win, 'auxclick', { button: MIDDLE_MOUSE_BUTTON }).defaultPrevented).toBe(true);
+    expect(fire(win, 'auxclick', { button: MIDDLE_MOUSE_BUTTON }).defaultPrevented).toBe(false);
+  });
+
+  it('a new press anywhere forgets a claimed press whose release click never came', () => {
+    const { element, win, fire } = setup();
+    fire(win, 'mousedown', { button: MIDDLE_MOUSE_BUTTON, buttons: 4 });
+    fire(element, 'mousedown', { button: MIDDLE_MOUSE_BUTTON, buttons: 4 });
+    fire(win, 'mouseup', { button: MIDDLE_MOUSE_BUTTON });
+    fire(win, 'mousedown', { button: MIDDLE_MOUSE_BUTTON, buttons: 4 });
+    expect(fire(win, 'auxclick', { button: MIDDLE_MOUSE_BUTTON }).defaultPrevented).toBe(false);
+  });
+
+  it('keeps a zoom or recenter made during the drag: each move adds only its own displacement', () => {
+    const { element, win, pan, fire, setView } = setup();
+    fire(element, 'mousedown', { button: MIDDLE_MOUSE_BUTTON, buttons: 4, clientX: 10, clientY: 10 });
+    fire(win, 'mousemove', { buttons: 4, clientX: 20, clientY: 10 });
+    expect(pan).toHaveBeenLastCalledWith({ panX: 110, panY: 50 });
+    setView({ panX: -300, panY: 7 });
+    fire(win, 'mousemove', { buttons: 4, clientX: 25, clientY: 12 });
+    expect(pan).toHaveBeenLastCalledWith({ panX: -295, panY: 9 });
+  });
+
+  it('claims but does not pan a middle press made during another button gesture, and swallows presses mid-pan', () => {
+    const { element, win, pan, active, fire } = setup();
+    // Left held (a stroke or a selection in progress): the middle press must not reach Konva, nor move the view.
+    const during = fire(element, 'mousedown', { button: MIDDLE_MOUSE_BUTTON, buttons: 5, clientX: 0, clientY: 0 });
+    expect(during.defaultPrevented).toBe(true);
+    expect((during as Event & { cancelBubble: boolean }).cancelBubble).toBe(true);
+    fire(win, 'mousemove', { buttons: 5, clientX: 30, clientY: 30 });
+    expect(active).not.toHaveBeenCalled();
+    expect(pan).not.toHaveBeenCalled();
+    fire(win, 'mouseup', { button: MIDDLE_MOUSE_BUTTON });
+
+    fire(element, 'mousedown', { button: MIDDLE_MOUSE_BUTTON, buttons: 4, clientX: 0, clientY: 0 });
+    const left = fire(element, 'mousedown', { button: 0, buttons: 5, clientX: 0, clientY: 0 });
+    expect(left.defaultPrevented).toBe(true);
+    expect((left as Event & { cancelBubble: boolean }).cancelBubble).toBe(true);
     expect(active).toHaveBeenCalledTimes(1);
   });
 });

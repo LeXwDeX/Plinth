@@ -192,11 +192,12 @@ describe('batch B wiring', () => {
     expect(board).toMatch(/id="crop-rect"[\s\S]*?draggable=\{!spaceDown\}/);
   });
 
-  // #858: the middle button pans like Space; the press never reaches Konva, the cursor matches Space's.
+  // #858: the middle button pans like Space; the press never reaches Konva, the cursor matches Space's. A middle pan
+  // counts as the drag of a held Space (as the Stage's onMouseDown does), so releasing Space does not recenter.
   it('wires middle-button drag to the viewport and shows the Space pan cursor meanwhile', () => {
     const board = withoutComments(read('canvas-board.tsx'));
     expect(board).toContain("import { bindMiddleButtonPan } from '@/lib/canvas/middle-pan';");
-    expect(board).toMatch(/bindMiddleButtonPan\(element, window, \{[\s\S]*?pan: \(next\) => store\.getState\(\)\.setViewport\(sessionId, next\)[\s\S]*?active: setMiddlePanning/);
+    expect(board).toMatch(/bindMiddleButtonPan\(element, window, \{[\s\S]*?pan: \(next\) => store\.getState\(\)\.setViewport\(sessionId, next\)[\s\S]*?active: \(on\) => \{\s*if \(on\) recenterGesture\.current\.pointerDown\(\);\s*setMiddlePanning\(on\);/);
     expect(board).toMatch(/activeTool === 'hand' \|\| spaceDown \|\| middlePanning\s*\? 'grab'/);
   });
 

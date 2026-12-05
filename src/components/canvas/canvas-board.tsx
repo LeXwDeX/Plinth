@@ -546,7 +546,12 @@ export function CanvasBoard({
         return { panX: view.panX, panY: view.panY };
       },
       pan: (next) => store.getState().setViewport(sessionId, next),
-      active: setMiddlePanning,
+      active: (on) => {
+        // The press never reaches the Stage's onMouseDown: tell the Space gesture a drag happened, so releasing Space
+        // after a middle pan does not count as a tap and recenter the view.
+        if (on) recenterGesture.current.pointerDown();
+        setMiddlePanning(on);
+      },
     });
   }, [canvasSchema.frontend.viewport, sessionId, store]);
 
