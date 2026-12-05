@@ -315,7 +315,13 @@ class KnownUntrackedTests(unittest.TestCase):
     def test_the_committed_table_lists_only_the_agreed_commit(self):
         parsed = gate.parse_rules((ROOT / gate.RULES_PATH).read_text(encoding="utf-8"))
         self.assertEqual([(entry["sha"], entry["agreed"]) for entry in parsed["known_untracked"]],
-                         [("d14cb1747d40e8359e480a79da95f419971371f0", "2026-12-03")])
+                         [("d14cb1747d40e8359e480a79da95f419971371f0", "2026-12-03"),
+                          ("1cdfe566131b9816be5796b884eb0528bb63696a", "2026-12-05"),
+                          ("420f1bd7b819196770030b68b94a0dc0068d907c", "2026-12-05"),
+                          ("f4f4119a5ef69c5f66933fbb6ea0f0925a5dc74e", "2026-12-05"),
+                          ("0da2631eb41e590aa54776a0cf64bc3e49b8afc8", "2026-12-05"),
+                          ("6ddac9ed3446a7343f6ee4bab55f7143797b914a", "2026-12-05"),
+                          ("3c5c28d0a34aaf7fa55d60454c0267ff855dc142", "2026-12-05")])
         self.assertTrue(all(gate.FULL_SHA.fullmatch(entry["sha"]) and entry["reason"] for entry in parsed["known_untracked"]))
 
     def test_the_table_is_read_from_a_real_range_by_main(self):
