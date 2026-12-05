@@ -11,6 +11,7 @@ import (
 	"net/http/httptest"
 	"net/url"
 	"strings"
+	"sync"
 	"sync/atomic"
 	"testing"
 	"time"
@@ -43,9 +44,16 @@ type processingStack struct {
 	downloads *downloadLog
 	bodies    func() []map[string]any
 	failGLB   *atomic.Bool
-	// rigScenario, when set, is sent as the fake scenario of the rig's creating
-	// request only, so the source generation stays unaffected (#852).
-	rigScenario *atomic.Value
+	// scenarios maps the end of a create path (animations/rig) to the fake
+	// scenario sent with that creating request only, so the source generation
+	// stays unaffected (#852, #861).
+	scenarios *sync.Map
+}
+
+// scenarioOn makes the fake create the tasks POSTed to the endpoint under the
+// scenario.
+func (s processingStack) scenarioOn(endpoint, scenario string) {
+	s.scenarios.Store("/"+endpoint, scenario)
 }
 
 func newProcessingStack(t *testing.T, convertDelay time.Duration) processingStack {
@@ -55,7 +63,7 @@ func newProcessingStack(t *testing.T, convertDelay time.Duration) processingStac
 		t.Fatal(err)
 	}
 	failGLB := &atomic.Bool{}
-	rigScenario := &atomic.Value{}
+	scenarios := &sync.Map{}
 	downloads := &downloadLog{served: map[string]int{}, refused: map[string]int{}}
 	log := &pathLog{posts: map[string][]map[string]any{}}
 	server := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
@@ -65,8 +73,20 @@ func newProcessingStack(t *testing.T, convertDelay time.Duration) processingStac
 			downloads.record(r.URL.Path, recorder.status)
 			return
 		}
-		if scenario, _ := rigScenario.Load().(string); scenario != "" && r.Method == http.MethodPost && strings.HasSuffix(r.URL.Path, "/animations/rig") {
-			r.Header.Set(fakeupstream.ScenarioHeader, scenario)
+		if r.Method == http.MethodPost {
+			// The longest matching ending wins, so overlapping endings
+			// (animations/rig and rig) pick the same scenario on every run
+			// whatever order the map ranges in.
+			matched, chosen := "", ""
+			scenarios.Range(func(suffix, scenario any) bool {
+				if s := suffix.(string); strings.HasSuffix(r.URL.Path, s) && len(s) > len(matched) {
+					matched, chosen = s, scenario.(string)
+				}
+				return true
+			})
+			if chosen != "" {
+				r.Header.Set(fakeupstream.ScenarioHeader, chosen)
+			}
 		}
 		if r.Method == http.MethodPost && strings.HasSuffix(r.URL.Path, "/models/convert") {
 			raw, _ := io.ReadAll(r.Body)
@@ -98,8 +118,7 @@ func newProcessingStack(t *testing.T, convertDelay time.Duration) processingStac
 		downloads: downloads,
 		bodies:    func() []map[string]any { return log.bodies("/models/convert") },
 		failGLB:   failGLB,
-
-		rigScenario: rigScenario,
+		scenarios: scenarios,
 	}
 }
 

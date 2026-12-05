@@ -192,6 +192,18 @@ describe('batch B wiring', () => {
     expect(board).toMatch(/id="crop-rect"[\s\S]*?draggable=\{!spaceDown\}/);
   });
 
+  // #858: the middle button pans like Space; the press never reaches Konva, the cursor matches Space's. A middle pan
+  // counts as the drag of a held Space (as the Stage's onMouseDown does), so releasing Space does not recenter.
+  it('wires middle-button drag to the viewport and shows the Space pan cursor meanwhile', () => {
+    const board = withoutComments(read('canvas-board.tsx'));
+    expect(board).toContain("import { bindMiddleButtonPan, MIDDLE_MOUSE_BUTTON } from '@/lib/canvas/middle-pan';");
+    expect(board).toMatch(/bindMiddleButtonPan\(element, window, \{[\s\S]*?pan: \(next\) => store\.getState\(\)\.setViewport\(sessionId, next\)[\s\S]*?active: \(on\) => \{\s*if \(on\) recenterGesture\.current\.pointerDown\(\);\s*setMiddlePanning\(on\);/);
+    expect(board).toMatch(/activeTool === 'hand' \|\| spaceDown \|\| middlePanning\s*\? 'grab'/);
+    // The middle release (even with the left button still drawing) ends no stroke, shape, selection or click collapse.
+    expect(board).toMatch(/const handleStageMouseUp = useCallback\(\(event\?: KonvaEventObject<MouseEvent>\) => \{\s*if \(event\?\.evt\.button === MIDDLE_MOUSE_BUTTON\) return;/);
+    expect(board).toMatch(/onMouseUp: \(event: KonvaEventObject<MouseEvent>\) => \{\s*if \(event\.evt\.button === MIDDLE_MOUSE_BUTTON\) return;/);
+  });
+
   // #148: a press on the frame or a handle bubbles to the stage; it must not restart the frame, and each drag or
   // resize records the frame it started from so Ctrl+Z steps back through the adjustments.
   // Konva gesture and undo/redo behavior cannot be exercised by this source-wiring test; frame presses have pure-function coverage in canvas-pick.test.ts.
