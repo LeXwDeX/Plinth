@@ -74,13 +74,19 @@ func newProcessingStack(t *testing.T, convertDelay time.Duration) processingStac
 			return
 		}
 		if r.Method == http.MethodPost {
+			// The longest matching ending wins, so overlapping endings
+			// (animations/rig and rig) pick the same scenario on every run
+			// whatever order the map ranges in.
+			matched, chosen := "", ""
 			scenarios.Range(func(suffix, scenario any) bool {
-				if strings.HasSuffix(r.URL.Path, suffix.(string)) {
-					r.Header.Set(fakeupstream.ScenarioHeader, scenario.(string))
-					return false
+				if s := suffix.(string); strings.HasSuffix(r.URL.Path, s) && len(s) > len(matched) {
+					matched, chosen = s, scenario.(string)
 				}
 				return true
 			})
+			if chosen != "" {
+				r.Header.Set(fakeupstream.ScenarioHeader, chosen)
+			}
 		}
 		if r.Method == http.MethodPost && strings.HasSuffix(r.URL.Path, "/models/convert") {
 			raw, _ := io.ReadAll(r.Body)

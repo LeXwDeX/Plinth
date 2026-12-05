@@ -27,8 +27,9 @@ func TestTripoRigWithExpiredFilesEndsWithTheSchemaReason(t *testing.T) {
 // one, and a Rig Check or a Retarget completes at it), so the task is created
 // under files-gone: the first finished read already says files_expired true.
 
-// expiredSourceModel is the finished text-to-3D task the steps work on.
-func expiredSourceModel(t *testing.T, stack processingStack, key string) generation.Task {
+// finishedSourceModel is the finished (not expired) text-to-3D task the steps
+// work on; only the step created on it meets the expiry.
+func finishedSourceModel(t *testing.T, stack processingStack, key string) generation.Task {
 	t.Helper()
 	accepted := submitStep(t, stack.harness, generation.TextTo3D, "tripo/tripo-v3.1-full/text-to-3d",
 		`{"prompt":"a game character in an A pose","authorize_extra_credits":true,"output_formats":["GLTF"]}`,
@@ -58,7 +59,7 @@ func wantSchemaExpiredReason(t *testing.T, task generation.Task) {
 // a missing output.
 func TestTripoRigCheckWithExpiredFilesEndsWithTheSchemaReason(t *testing.T) {
 	stack := newProcessingStack(t, 0)
-	source := expiredSourceModel(t, stack, "rig-check-861-files-gone")
+	source := finishedSourceModel(t, stack, "rig-check-861-files-gone")
 	stack.scenarioOn("animations/rig-check", "files-gone")
 	accepted := submitStep(t, stack.harness, generation.RigCheck, "tripo/processing/rig-check",
 		`{"source_task":"`+string(source.ID)+`"}`, "rig-check-861-files-gone", nil)

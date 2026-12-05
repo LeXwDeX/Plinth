@@ -20,7 +20,7 @@ import (
 // policy), so both are constructed from the page, not from a capture (register:
 // tripo-v3/files-retention-fields, tripo-v3/files-expired and tripo-v3/files-gone). The drift tests hold every default poll to the real
 // samples, so the fields appear only on a task whose creating request names one
-// of the two words below.
+// of the three words below.
 //
 //   - files-retention: a finished read shows files_expired false and the deadline.
 //   - files-expired: the fake cannot wait seven days, so this word stands in for

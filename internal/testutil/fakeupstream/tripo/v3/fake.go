@@ -1294,7 +1294,8 @@ func (h *handler) pollBody(r *http.Request, t *task, status string) map[string]a
 		return body
 	}
 	// The retention fields (files_expiry.go, #836): lost is a read after the
-	// files of a files-expired task are gone, which has no output.
+	// files are gone (every read of a files-gone task, every read after the first
+	// of a files-expired task), which has no output (#861).
 	lost := status == statusSuccess && h.noteFinishedRead(t)
 	if status == statusSuccess {
 		defer t.showRetention(data, lost)
