@@ -43,7 +43,9 @@ class EnsureAgentAccountTests(unittest.TestCase):
         self.addCleanup(httpd.server_close)
         self.addCleanup(httpd.shutdown)
         env = dict(os.environ, BASE=f"http://127.0.0.1:{httpd.server_address[1]}", ADMIN_USERNAME="admin",
-                   ADMIN_PASSWORD="not-a-secret", AGENT_TEST_USERNAME="agent", AGENT_TEST_PASSWORD="not-a-secret")
+                   ADMIN_PASSWORD="not-a-secret", AGENT_TEST_USERNAME="agent", AGENT_TEST_PASSWORD="not-a-secret",
+                   # curl must reach the local stand-in directly even when the shell has a proxy configured.
+                   NO_PROXY="127.0.0.1,localhost", no_proxy="127.0.0.1,localhost")
         result = subprocess.run(["bash", str(SCRIPT)], env=env, capture_output=True, text=True, timeout=60)
         return result, seen
 

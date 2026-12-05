@@ -1102,7 +1102,7 @@ class IssueRecordTests(unittest.TestCase):
                              key_reports={"dev-test": ("s.json", json.dumps(key_report("dev-test", HEAD)))},
                              records=records)
         self.assertEqual(result["status"], "pass", result["reasons"])
-        self.assertIn("读不到 Issue 评论", result["warnings"][0])
+        self.assertIn("读不到 Issue 正文或评论", result["warnings"][0])
 
     def test_the_fetch_is_called_once_per_issue(self):
         calls = []

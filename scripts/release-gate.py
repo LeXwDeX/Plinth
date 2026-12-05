@@ -286,7 +286,7 @@ def issue_records(numbers, env, fetch=None):
             return {n: {"missing": [], "error": f"{COMMENTS_FILE_VARIABLE} 不可读：{error}"} for n in numbers}
         fetch = lambda number: table.get(str(number), [])  # noqa: E731
     elif fetch is None:
-        return {n: {"missing": [], "error": f"gh 不可用，读不到 Issue 评论（可用 {COMMENTS_FILE_VARIABLE} 注入）"}
+        return {n: {"missing": [], "error": f"gh 不可用，读不到 Issue 正文或评论（可用 {COMMENTS_FILE_VARIABLE} 注入）"}
                 for n in numbers}
     records = {}
     for number in numbers:
@@ -1084,7 +1084,7 @@ def decide(changes, matrix_text, rules_text, matrix_source=MATRIX_PATH, phase="t
     warnings = []
     for number, record in sorted((records or {}).items()):
         if record["error"]:
-            warnings.append(f"#{number}：读不到 Issue 评论，未核对调研与分析记录（{record['error']}）")
+            warnings.append(f"#{number}：读不到 Issue 正文或评论，未核对调研与分析记录（{record['error']}）")
         elif record["missing"]:
             warnings.append(f"#{number}：Issue 正文和评论里都没有「调研」或「需求分析」的字样（小修豁免由门禁 Agent 判断）")
     result["issue_records"] = None if records is None else {
