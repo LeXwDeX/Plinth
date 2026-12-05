@@ -12,7 +12,7 @@
 
 发布原则：
 
-1. **不做 CI 发布**：主机 CI 只做发布前的门禁验证（`dev_test.md` §2）；发布由 Agent 在本地驱动脚本完成；`dev-test` 的发布无需人类干预（`docs/deployment.md`「授权与运维边界」的 dev-test 常设授权），`prod` 按 `docs/deployment.md`「五阶段发布流程」阶段 4、5 更新（预准备与用户确认）。
+1. **不做 CI 发布**：CI（主机 CI 与手动触发的 GitHub Actions）只做门禁验证（`dev_test.md` §2）；发布由 Agent 在本地驱动脚本完成；`dev-test` 的发布无需人类干预（`docs/deployment.md`「授权与运维边界」的 dev-test 常设授权），`prod` 按 `docs/deployment.md`「五阶段发布流程」阶段 4、5 更新（预准备与用户确认）。
 2. **失败协议**：候选启动或健康检查失败时，脚本先按本次备份范围恢复数据，再启动发布前实际运行的镜像（`database` 范围只恢复 `production/data`，候选写入的 `storage-go`/`web-data` 字节保留，不是完整回滚）。镜像标签从原容器读取。失败报告留服务器 `production/reports/release-failures/`，其中写明 `backup_scope` 与 `backup_targets`；Agent 在关联 GitHub Issue 中记录问题、证据、修复与重试结论，再回本地修复并重试。构建/preflight 失败直接中止，旧实例未动。
 3. **部署凭据全在本地**（SSH 目标与发布根只在本地 `deploy/local/environments.json`），不进任何远端系统。
 4. **各栈单实例**：`dev-test` 与 `prod` 分别只运行一个 `art-ai-go` 服务。

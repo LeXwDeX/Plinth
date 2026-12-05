@@ -1,0 +1,102 @@
+# CI（#257；本仓库唯一的 GitHub Actions 工作流）。门禁真源：dev_test.md §2「自动化门禁项」。
+# 触发（#876、#900）：只手动触发（workflow_dispatch），由 reviewer 发布轮或维护者在需要时手动运行；
+# 开发过程（草稿 PR、就绪 PR、合并到 main）不自动跑 CI，PR 与 push 都不触发它。
+# 它与主机 CI（scripts/host-ci，提交状态 host-ci/gates）并存：发布门禁核对的证据是主机 CI。
+# 门禁作业（frontend、go check、go test race）执行 §2 标为 CI 的各项；
+# src/__tests__/ci-gate-parity.test.ts 校验 CI、本地入口与 §2 一致。作业之间没有依赖，同时排队。
+# runner 路由（#646、#685，三个作业同一条表达式，守门测试逐字核对并按事件求值）：
+# 表达式保留 push main 与同仓库 PR 走维护者自托管 runner 的分支（标签 azure-f16 只是自定义标签，与 Azure 无关），
+# 但这两个事件已不再触发本工作流；手动运行（workflow_dispatch）一律落回 GitHub 托管的 ubuntu-latest，
+# 不进自建机器。
+# 该 runner 多项目共用、不是一次性的：每个作业由 actions/checkout 清理工作区后开始（不得关闭 clean），
+# 门禁结果只能依赖仓库内容；不使用自定义密钥。
+# CI 不构建镜像（#257）：运行镜像由发布流程从源码构建。
+# Action 固定到发布标签对应的完整提交 SHA（注释为标签），升级时一并核对。
+
+name: CI
+
+on:
+  # 只有手动触发：开发过程不自动跑 CI（#876），需要 Actions 验证时在目标分支手动运行（#900）。
+  # 不加 pull_request、push 等自动触发。
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: ci-${{ github.workflow }}-${{ github.event.pull_request.number || github.ref }}
+  cancel-in-progress: ${{ github.event_name == 'pull_request' }}
+
+env:
+  # 与 Dockerfile.go-runtime 的 node:22 与 golang:1.27 一致；pnpm 版本取 package.json 的 packageManager。
+  NODE_VERSION: '22'
+  GO_VERSION: '1.27'
+
+jobs:
+  frontend:
+    name: frontend
+    runs-on: ${{ (github.event_name == 'push' && github.ref == 'refs/heads/main' || github.event_name == 'pull_request' && github.event.pull_request.head.repo.full_name == github.repository) && fromJSON('["self-hosted","Linux","X64","azure-f16"]') || 'ubuntu-latest' }}
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - uses: pnpm/action-setup@ea17c68df8912ef543352723c149a84f56e3d413 # v6.1.0
+      - uses: actions/setup-node@949feb2413d6458794dcd2491c4babbbce0c15c1 # v7.1.0
+        with:
+          node-version: ${{ env.NODE_VERSION }}
+          cache: pnpm
+      - run: pnpm install --frozen-lockfile
+      # 前端静态门禁（#436）：只拦 react-hooks/rules-of-hooks（#387 的 React #300 根因）
+      - run: pnpm lint
+      - run: pnpm exec tsc --noEmit
+      - run: pnpm test
+      - run: pnpm build
+      # 构建产物不得含外链（脚本已随 pnpm build 执行，此处单独再验一次）
+      - run: node scripts/check-build-external-links.mjs
+
+  go-check:
+    name: go check
+    runs-on: ${{ (github.event_name == 'push' && github.ref == 'refs/heads/main' || github.event_name == 'pull_request' && github.event.pull_request.head.repo.full_name == github.repository) && fromJSON('["self-hosted","Linux","X64","azure-f16"]') || 'ubuntu-latest' }}
+    timeout-minutes: 45
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - uses: actions/setup-go@b7ad1dad31e06c5925ef5d2fc7ad053ef454303e # v7.0.0
+        with:
+          go-version: ${{ env.GO_VERSION }}
+          # 按 go.sum 缓存模块下载与构建缓存（setup-go 默认开启，这里写明）
+          cache: true
+          cache-dependency-path: go.sum
+      - run: go vet ./...
+      - run: CGO_ENABLED=0 go build -trimpath ./cmd/art-ai
+      # 公开快照扫描（#261）：已跟踪文件不得含内部标识
+      - run: bash scripts/check-public-tree.sh
+      # 发布与门禁脚本的单测（#86）
+      - run: PYTHONDONTWRITEBYTECODE=1 python3 -m unittest discover -s scripts/tests -p 'test_*.py'
+      # fake 上游整栈冒烟稳定子集（#218）：只用回环地址，零真实上游请求
+      - run: python3 scripts/smoke/smoke-fake-stack.py --only balance,meshy,images,model-convert,model-parts,p2,project,agent,agent-background,three-view,four-view,multiview-text,plan-checkpoint,concept-candidates,reroll,image-purpose,next-step,mask-selection,vision-budget,visual-anchors,preferences,mcp,asset-list,asset-list-crops,asset-list-run,asset-list-review,auto-completion,auto-approval,plan-state,work-ledger,image-self-check,faults --faults task-failed,artifact-expired-stuck
+
+  # 非 race 的 go test 不在 CI：race 跑同一批测试且更严格（dev_test.md §2）。
+  go-test-race:
+    name: go test race
+    runs-on: ${{ (github.event_name == 'push' && github.ref == 'refs/heads/main' || github.event_name == 'pull_request' && github.event.pull_request.head.repo.full_name == github.repository) && fromJSON('["self-hosted","Linux","X64","azure-f16"]') || 'ubuntu-latest' }}
+    timeout-minutes: 120
+    # httpapi 包在 -race 下接近 go test 默认的 10m 单包超时，
+    # 用 GOFLAGS 放宽，门禁命令本身保持与 dev_test.md §2 逐字一致。
+    # 公共 runner 为 8 核且多项目共用，app、catalog、generationtool 等包实测 45 到 55 分钟，
+    # 60m 已在超时边缘（2026-12-01 有一次整包撞线 panic），放宽到 90m；作业总超时 120 分钟仍够用。
+    env:
+      GOFLAGS: -timeout=90m
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - uses: actions/setup-go@b7ad1dad31e06c5925ef5d2fc7ad053ef454303e # v7.0.0
+        with:
+          go-version: ${{ env.GO_VERSION }}
+          # 按 go.sum 缓存模块下载与构建缓存（setup-go 默认开启，这里写明）
+          cache: true
+          cache-dependency-path: go.sum
+      - run: CGO_ENABLED=1 go test -race -count=1 ./...
