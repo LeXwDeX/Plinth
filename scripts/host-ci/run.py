@@ -528,6 +528,11 @@ def main(argv=None):
     parser.add_argument('--target-url', default=None, help='target_url of the commit status (default none)')
     parser.add_argument('--print-image-tag', action='store_true', help='print plinth-ci:<hash> for the commit and exit')
     args = parser.parse_args(argv)
+    if args.act_job and not args.workflows:
+        parser.error('--act-job only applies with --workflows')
+    # The job id goes into the remote shell command; host_run.py accepts the same set only.
+    if args.act_job and not re.fullmatch(r'[\w-]+', args.act_job):
+        parser.error('--act-job takes a job id (letters, digits, _ and -)')
     repo = Path(args.repo).resolve()
     try:
         sha = git(repo, 'rev-parse', '--verify', f'{args.ref}^{{commit}}')
@@ -549,6 +554,8 @@ def main(argv=None):
         tag = toolchain_hash(files)
         target, ci_dir, host_ci = load_environment(args.env)
         limits = resolve_limits(args, host_ci)
+        # Resolved before the upload, so a non-GitHub origin leaves nothing behind on the host.
+        slug = repo_slug(repo) if args.workflows else None
         run_id = f"{time.strftime('%Y%m%dT%H%M%SZ', time.gmtime())}-{sha[:12]}-{os.urandom(2).hex()}"
         out = Path(args.out) if args.out else TOOL_DIR.parent.parent / 'build' / 'host-ci'
         print(f'[host-ci] {run_id}: commit {sha}, image plinth-ci:{tag}', flush=True)
@@ -565,7 +572,7 @@ def main(argv=None):
                    f'--min-mem-floor-gib {limits["min_mem_floor_gib"]:g}')
         if args.workflows:
             command += (f' --mode workflows --act-version {ACT_VERSION} --act-sha256 {ACT_SHA256} --runner-image {RUNNER_IMAGE}'
-                        f' --repo-slug {repo_slug(repo)}' + (f' --act-job {args.act_job}' if args.act_job else ''))
+                        f' --repo-slug {slug}' + (f' --act-job {args.act_job}' if args.act_job else ''))
         # The open stdin pipe tells host_run.py that this client is alive; it stops the run when it closes.
         remote = subprocess.Popen(['ssh', *SSH_OPTIONS, target, command], stdin=subprocess.PIPE)
         try:

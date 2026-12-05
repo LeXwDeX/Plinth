@@ -485,7 +485,9 @@ def run_workflows(ctx):
             log_path = evidence / f'act-{event}.log'
             with open(log_path, 'wb') as log:
                 child = subprocess.Popen(act_command(act, src, event, event_file, args), stdout=subprocess.PIPE, stderr=subprocess.STDOUT)
-                timer = threading.Timer(args.timeout_min * 60, lambda: (child.terminate(), ctx.__setitem__('timed_out', True)))
+                ctx['act_child'] = child
+                # The flag is set before the signal, so the reader never sees act exit without it.
+                timer = threading.Timer(args.timeout_min * 60, lambda: (ctx.__setitem__('timed_out', True), child.terminate()))
                 timer.start()
                 try:
                     for chunk in iter(lambda: child.stdout.read1(65536), b''):
@@ -507,9 +509,19 @@ def run_workflows(ctx):
                 'peak_memory_bytes': peak['value']})
             for name in slot_containers(args.slot):
                 docker('rm', '-f', name, check=False)
-            if timed_out or child.returncode == 143:
+            # Popen reports death by SIGTERM as -15; a shell wrapper would report 143.
+            if timed_out or child.returncode in (-signal.SIGTERM, 128 + signal.SIGTERM):
                 break
     finally:
+        # Interrupted (client gone, SIGTERM) or failed mid-event: act must not outlive this run, or it
+        # keeps starting job containers on a slot whose lock is released when host_run.py exits.
+        child = ctx.pop('act_child', None)
+        if child is not None and child.poll() is None:
+            child.kill()
+            with contextlib.suppress(subprocess.TimeoutExpired):
+                child.wait(30)
+        for name in slot_containers(args.slot):
+            docker('rm', '-f', name, check=False)
         for kind, before in (('volume', volumes_before), ('network', networks_before)):
             now = set(docker(kind, 'ls', '-q', '--filter', 'name=act-', check=False).stdout.split())
             # Another slot's act run may have created some of these; Docker refuses to remove a volume

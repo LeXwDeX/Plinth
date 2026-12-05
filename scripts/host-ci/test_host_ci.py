@@ -5,6 +5,7 @@ OOM, timeout, preflight and lock paths run as regressions. This is the dev_test.
 "host ci test". The end-to-end proof is still a real run on the CI host.
 """
 import argparse
+import contextlib
 import importlib.util
 import io
 import json
@@ -516,6 +517,48 @@ class WorkflowReplay(unittest.TestCase):
         self.assertIn(b'FROM img@sha256:', build.call_args.kwargs['input'])
         other = host_run.RUNNER_DOCKERFILE.format(base='other@sha256:' + '1' * 64)
         self.assertNotEqual(name.split(':')[1], __import__('hashlib').sha256(other.encode()).hexdigest()[:12])
+
+    def test_an_interrupted_replay_stops_act_and_removes_its_job_containers(self):
+        # A signal (client gone) raises Stop while the log is being read; act and its job container must
+        # not outlive the run, since the slot lock is released when host_run.py exits.
+        with tempfile.TemporaryDirectory() as base:
+            root = Path(base)
+            (root / 'results' / 'r1').mkdir(parents=True)
+            run_dir = root / 'run' / 'r1'
+            run_dir.mkdir(parents=True)
+            args = preflight_args(run_id='r1', act_version='v0.2.89', act_sha256='0' * 64, runner_image='img@sha256:' + '0' * 64,
+                                  repo_slug='o/r', act_job='', act_cache=root / 'act-cache', sha='a' * 40, tree='b' * 40)
+            child = mock.Mock()
+            child.poll.return_value = None
+            child.stdout.read1.side_effect = host_run.Stop('interrupted', 130)
+            removed = []
+            def fake_docker(*a, **k):
+                if a[:2] == ('rm', '-f'):
+                    removed.append(a[2])
+                return subprocess.CompletedProcess(a, 0, stdout='', stderr='')
+            with mock.patch.object(host_run, 'ensure_act', return_value=Path('/act')), \
+                    mock.patch.object(host_run, 'ensure_runner_image', return_value='plinth-ci-act:abc'), \
+                    mock.patch.object(host_run, 'checkout_source', return_value=run_dir / 'src'), \
+                    mock.patch.object(host_run, 'act_list_jobs', return_value=[('frontend', 'frontend')]), \
+                    mock.patch.object(host_run, 'maintenance_lock', return_value=contextlib.nullcontext()), \
+                    mock.patch.object(host_run, 'peak_container_memory', return_value=0), \
+                    mock.patch.object(host_run, 'slot_containers', return_value=['act-job-1']), \
+                    mock.patch.object(host_run, 'docker', fake_docker), mock.patch.object(host_run, 'say'), \
+                    mock.patch.object(host_run.subprocess, 'run', return_value=subprocess.CompletedProcess([], 0, stdout='act version 0.2.89')), \
+                    mock.patch.object(host_run.subprocess, 'Popen', return_value=child), \
+                    self.assertRaises(host_run.Stop):
+                host_run.run_workflows({'args': args, 'root': root, 'run_dir': run_dir, 'containers': []})
+        child.kill.assert_called_once()
+        self.assertIn('act-job-1', removed)
+
+    def test_act_job_is_checked_before_anything_is_uploaded(self):
+        for argv in (['--act-job', 'frontend'], ['--workflows', '--act-job', 'go test; true']):
+            with self.subTest(argv), mock.patch('sys.stderr', new=io.StringIO()), self.assertRaises(SystemExit) as stop, \
+                    mock.patch.object(run, 'upload') as upload, \
+                    mock.patch.object(run, 'load_environment', side_effect=AssertionError('reached the host')):
+                run.main(argv)
+            self.assertEqual(stop.exception.code, 2)
+            upload.assert_not_called()
 
     def test_pins_are_well_formed(self):
         self.assertRegex(run.ACT_VERSION, host_run.ACT_VERSION.pattern)
