@@ -276,3 +276,42 @@ func TestThreeAndFourViewSkillsMatchTheirOwnViews(t *testing.T) {
 		t.Errorf("the picked message does not let the person's words win: %q", picked)
 	}
 }
+
+// #765: a retry on a three-view card redoes only that one view; it never goes
+// on to the other views. The Agent must not promise "it will finish by
+// itself" after a retry, so the paused receipt and both Skills say what a
+// retry does and what continues the rest (the "Generate remaining views"
+// button on the card, or a new turn that calls create_three_view again). The
+// server behaviour is unchanged; only the wording is pinned here.
+func TestThreeViewRetryDoesNotPromiseTheRestWillFollow765(t *testing.T) {
+	product, err := catalog.LoadDefault()
+	if err != nil {
+		t.Fatal(err)
+	}
+	application := product.Application()
+	paused := application.Chat.ThreeView.Messages.AgentPaused
+	for _, want := range []string{
+		"只重做这一张",
+		"其余视角不会因此自动开始",
+		"生成剩余视图",
+		"新回合里再调用 create_three_view",
+	} {
+		if !strings.Contains(paused, want) {
+			t.Errorf("agent_paused lacks %q: %q", want, paused)
+		}
+	}
+	_, bodies := systemSkillBodies(t, application.Chat)
+	for id, body := range bodies {
+		if !strings.Contains(body, "卡片上的重试不会接着出其余视角") {
+			t.Errorf("the %s Skill does not say a card retry does not go on to the other views", id)
+		}
+	}
+	english := application.Localization.Bundles["en"].Fields
+	for _, id := range []string{"system-three-view", "system-four-view"} {
+		en := english["chat.skills.system_skills[id="+id+"].prompt"]
+		if !strings.Contains(en, "A retry on the card does not go on to the other views") ||
+			!strings.Contains(en, "Generate remaining views") || !strings.Contains(en, "create_three_view again in a new turn") {
+			t.Errorf("%s English prompt lacks the card-retry rule", id)
+		}
+	}
+}
