@@ -300,6 +300,17 @@ func TestThreeViewRetryDoesNotPromiseTheRestWillFollow765(t *testing.T) {
 			t.Errorf("agent_paused lacks %q: %q", want, paused)
 		}
 	}
+	if !strings.Contains(paused, "从源图重新出一整组") {
+		t.Errorf("agent_paused does not say a new create_three_view call starts a whole new set: %q", paused)
+	}
+	// The consistency-exhausted receipt is the other one that sends the
+	// person to the card's retry; it says the same.
+	failed := application.Chat.ThreeView.Messages.ConsistencyFailed
+	for _, want := range []string{"其余视角不会因此自动开始", "生成剩余视图"} {
+		if !strings.Contains(failed, want) {
+			t.Errorf("consistency_failed lacks %q: %q", want, failed)
+		}
+	}
 	_, bodies := systemSkillBodies(t, application.Chat)
 	for id, body := range bodies {
 		if !strings.Contains(body, "卡片上的重试不会接着出其余视角") {

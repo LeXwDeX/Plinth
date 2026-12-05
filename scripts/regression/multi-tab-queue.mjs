@@ -1,6 +1,6 @@
 // #765 多标签页排队的真实浏览器回归（dev-test，fake 上游，零费用）。
 //
-// 单测（src/lib/chat/send-queue.test.ts、src/store/send-queue-store.test.ts）只覆盖逻辑；这里用真实浏览器检查
+// 单测（src/lib/chat/send-queue.test.ts、src/store/send-queue-store-665.test.ts）只覆盖逻辑；这里用真实浏览器检查
 // 单测碰不到的部分：同一个 BrowserContext 里两个 page 共享 localStorage、`storage` 事件和 Web Locks，对话里的排队消息
 // 在两页之间认领、持有、取消、刷新后保留，以及持有者崩溃后另一页接着发。
 //
@@ -93,7 +93,7 @@ async function sendFrom(tab, text) {
 }
 const queuedTexts = (tab) => tab.h.tid('chat-queued-turn').allInnerTexts();
 async function queuedCount(tab) { return tab.h.tid('chat-queued-turn').count(); }
-/** The markers, in the order the tab shows its queued turns; null when a marker is missing. */
+/** Whether the tab shows exactly these markers' queued turns, in this order; false when one is missing or extra. */
 async function queuedOrder(tab, markers) {
   const texts = await queuedTexts(tab);
   const found = markers.map((marker) => texts.findIndex((text) => text.includes(marker)));
@@ -127,7 +127,8 @@ async function stuckPair(pair, label) {
   rec(card, `${label} A 的回合停在批准卡上`);
   if (!card) throw new Error('no approval card');
   await B.h.openSession(sid);
-  const running = async (tab) => (await tab.h.tid('composer-stop').count()) > 0;
+  // The stop control is a plain button, or the stop menu once the turn may go on in the background.
+  const running = async (tab) => (await tab.h.tid('composer-stop').count()) + (await tab.h.tid('composer-stop-choices').count()) > 0;
   const bothRunning = await A.h.waitFor(async () => (await running(A)) && (await running(B)), 40, 500);
   rec(bothRunning, `${label} 两页都显示回合在跑`);
   const repliesBefore = await A.h.finalReplies(sid);
