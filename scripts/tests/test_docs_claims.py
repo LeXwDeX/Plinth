@@ -52,6 +52,11 @@ class CITimingTests(unittest.TestCase):
                     found = re.search(pattern, text)
                     self.assertIsNone(found, f"{path} states the retired claim 「{name}」: {found and found[0]}")
 
+    def test_agents_md_carries_no_ci_rules(self):
+        # #889: CI rules live in dev_test.md section 2 and docs/deployment.md only.
+        found = re.search(r"\bCI\b|GitHub Actions|host-ci|workflow_dispatch", read("AGENTS.md"))
+        self.assertIsNone(found, f"AGENTS.md must not carry CI rules (#889): {found and found[0]}")
+
     def test_the_regression_matrix_has_no_actions_gate(self):
         text = read("docs/regression-matrix.md")
         self.assertIsNone(re.search(r"(?m)^\| G4 \|", text), "row G4 (full GitHub Actions CI before promotion) is retired")
