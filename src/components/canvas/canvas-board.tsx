@@ -84,6 +84,7 @@ import {
 } from '@/lib/canvas/drawing-geometry';
 import { createRecenterGesture, isEditableTarget } from '@/lib/canvas/recenter-key';
 import { onHeldKeysLost } from '@/lib/canvas/held-keys';
+import { bindMiddleButtonPan, MIDDLE_MOUSE_BUTTON } from '@/lib/canvas/middle-pan';
 import { panelShortcutTabs } from '@/lib/workspace/panel-tabs';
 import { ownsNavigationKeys } from '@/lib/workspace/stage-keys';
 import { canvasShapeOf } from '@/lib/workspace/canvas-size';
@@ -351,6 +352,8 @@ export function CanvasBoard({
     return () => window.clearInterval(timer);
   }, [hasOutlines, selectionSchema.ants_dash, selectionSchema.ants_tick_milliseconds]);
   const [spaceDown, setSpaceDown] = useState(false);
+  // #858: the middle button held and dragging pans the view like Space does; only the cursor reads it.
+  const [middlePanning, setMiddlePanning] = useState(false);
   const dragSnapshot = useRef(false);
   const dragSession = useRef<DragSession | null>(null);
   // #280: the right-click menu is Base UI's ContextMenu around the stage, so it opens at the pointer with
@@ -528,6 +531,26 @@ export function CanvasBoard({
         const state = store.getState();
         const current = state.viewportBySession[sessionId] ?? canvasDefaultViewport(config);
         state.setViewport(sessionId, { panX: current.panX + dx, panY: current.panY + dy });
+      },
+    });
+  }, [canvasSchema.frontend.viewport, sessionId, store]);
+
+  // #858: middle-button drag pans the view on any tool; the press never reaches the Stage (no layer drag, no stroke).
+  useEffect(() => {
+    const element = stageRef.current?.container();
+    if (!element) return;
+    const config = canvasSchema.frontend.viewport;
+    return bindMiddleButtonPan(element, window, {
+      current: () => {
+        const view = store.getState().viewportBySession[sessionId] ?? canvasDefaultViewport(config);
+        return { panX: view.panX, panY: view.panY };
+      },
+      pan: (next) => store.getState().setViewport(sessionId, next),
+      active: (on) => {
+        // The press never reaches the Stage's onMouseDown: tell the Space gesture a drag happened, so releasing Space
+        // after a middle pan does not count as a tap and recenter the view.
+        if (on) recenterGesture.current.pointerDown();
+        setMiddlePanning(on);
       },
     });
   }, [canvasSchema.frontend.viewport, sessionId, store]);
@@ -841,7 +864,10 @@ export function CanvasBoard({
     [activeTool, artboard, brushBitmapReady, brushStroke, draftShape, draftStroke, marquee, nodes, maskState, selectionDraft, sessionId, sorted, toWorld],
   );
 
-  const handleStageMouseUp = useCallback(() => {
+  const handleStageMouseUp = useCallback((event?: KonvaEventObject<MouseEvent>) => {
+    // #858: the middle button never starts a gesture here (its press is the view pan's), so its release, even while
+    // the left button is still drawing, must not end a stroke, shape or selection early.
+    if (event?.evt.button === MIDDLE_MOUSE_BUTTON) return;
     if (selectionDraft) {
       const draft = selectionDraft;
       setSelectionDraft(null);
@@ -1194,7 +1220,7 @@ export function CanvasBoard({
   }), []);
 
   const cursor =
-    activeTool === 'hand' || spaceDown
+    activeTool === 'hand' || spaceDown || middlePanning
       ? 'grab'
       : activeTool === 'select'
         ? 'default'
@@ -1610,7 +1636,8 @@ export function CanvasBoard({
                   store.getState().selectNodes(selectionAfterClick(current, nodes, node.id, autoSelect, { shift: false, ctrl }));
                 }
               },
-              onMouseUp: () => {
+              onMouseUp: (event: KonvaEventObject<MouseEvent>) => {
+                if (event.evt.button === MIDDLE_MOUSE_BUTTON) return;
                 const pending = pendingCollapse.current;
                 if (pending && pending.id === node.id) store.getState().selectNodes(clickTargets(nodes, node.id, autoSelect, pending.ctrl));
                 pendingCollapse.current = null;
