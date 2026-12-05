@@ -132,6 +132,10 @@ func TestApprovalWindowIsBoundToTheSchema856(t *testing.T) {
 	for _, tool := range app.Chat.Tools {
 		texts["tool "+tool.Name] = tool.Description
 	}
+	// propose_production_plan and the other plan tools are Agent tools.
+	for _, tool := range app.Chat.AgentTools {
+		texts["agent tool "+tool.Name] = tool.Description
+	}
 	for _, skill := range app.Chat.Skills.SystemSkills {
 		texts["skill "+skill.ID] = skill.Prompt
 		texts["English skill "+skill.ID] = english["chat.skills.system_skills[id="+skill.ID+"].prompt"]
