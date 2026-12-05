@@ -480,11 +480,11 @@ class WorkflowReplay(unittest.TestCase):
         # ci.yml only has workflow_dispatch (#876), so it is the one event replayed (#900); the route
         # expression sends a manual run to ubuntu-latest, which is mapped to the limited runner image.
         self.assertEqual(host_run.EVENTS, ('workflow_dispatch',))
-        payload = host_run.event_payload('workflow_dispatch', 'a' * 40, 'owner/repo')
+        payload = host_run.event_payload('workflow_dispatch', 'owner/repo')
         self.assertEqual((payload['ref'], payload['inputs'], payload['repository']['full_name']), ('refs/heads/main', {}, 'owner/repo'))
         self.assertNotIn('pull_request', payload)
         with self.assertRaises(ValueError):
-            host_run.event_payload('pull_request', 'a' * 40, 'owner/repo')
+            host_run.event_payload('pull_request', 'owner/repo')
         workflow = (HERE.parent.parent / '.github' / 'workflows' / 'ci.yml').read_text()
         self.assertRegex(workflow, r'(?m)^on:\n(?:  #.*\n)*  workflow_dispatch:\n')
         self.assertNotRegex(workflow, r'(?m)^  (pull_request|push):')
@@ -602,6 +602,13 @@ class WorkflowReplay(unittest.TestCase):
         child.terminate.assert_called_once()
         child.kill.assert_called_once()
         self.assertTrue(report['events'][0]['timed_out'])
+
+    def test_jobs_are_listed_from_the_one_workflow_file_that_is_replayed(self):
+        # A job of another workflow file would be expected but never run (not_run), failing every replay.
+        with mock.patch.object(host_run.subprocess, 'run', return_value=subprocess.CompletedProcess([], 0, stdout='', stderr='')) as listed:
+            host_run.act_list_jobs(Path('/act'), Path('/ci/run/r1/src'), 'workflow_dispatch')
+        command = listed.call_args.args[0]
+        self.assertEqual(command[command.index('-W') + 1], '/ci/run/r1/src/.github/workflows/ci.yml')
 
     def test_pins_are_well_formed(self):
         self.assertRegex(run.ACT_VERSION, host_run.ACT_VERSION.pattern)

@@ -321,7 +321,7 @@ def checkout_source(run_dir, args):
     return src
 
 
-def event_payload(event, sha, repo):
+def event_payload(event, repo):
     # A manual run on main (workflow_dispatch, no inputs). The runner route in ci.yml sends it to
     # ubuntu-latest, which is mapped to the limited runner image (#900).
     repository = {'full_name': repo}
@@ -357,7 +357,10 @@ def parse_job_list(text):
 
 
 def act_list_jobs(act, src, event):
-    outcome = subprocess.run([str(act), '-l', event, '-C', str(src)], capture_output=True, text=True, timeout=120)
+    # Listed from the same single workflow file that act_command replays, so a job of any other workflow
+    # file is never expected (it would never run and be counted as not_run).
+    outcome = subprocess.run([str(act), '-l', event, '-C', str(src), '-W', str(src / '.github' / 'workflows' / 'ci.yml')],
+                             capture_output=True, text=True, timeout=120)
     if outcome.returncode:
         raise RuntimeError(f'act -l failed: {outcome.stderr.strip()[:300]}')
     return parse_job_list(outcome.stdout)
@@ -478,7 +481,7 @@ def run_workflows(ctx):
             if not expected:
                 raise RuntimeError(f'job {args.act_job} is not part of the {event} event')
             event_file = run_dir / f'event-{event}.json'
-            event_file.write_text(json.dumps(event_payload(event, args.sha, args.repo_slug)))
+            event_file.write_text(json.dumps(event_payload(event, args.repo_slug)))
             say(f'workflows: replaying {event} ({len(expected)} jobs: {", ".join(job_id for job_id, _ in expected)})')
             stop = threading.Event()
             peak = {'value': 0}
@@ -862,7 +865,7 @@ def main():
                'started_at': time.strftime('%Y-%m-%dT%H:%M:%SZ', time.gmtime())}
     if args.mode == 'workflows':
         # Recorded up front so a run that stops early still names what it was; act's job containers need network.
-        summary['command'] = f'act {" ".join(EVENTS)} (pinned {args.act_version}) on .github/workflows'
+        summary['command'] = f'act {" ".join(EVENTS)} (pinned {args.act_version}) on .github/workflows/ci.yml'
         summary['limits']['network'] = 'bridge'
     code = 1
     began = time.monotonic()
