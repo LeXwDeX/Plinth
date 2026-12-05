@@ -14,7 +14,9 @@ Issues their commits name, the fake / Provider / Catalog areas touched), then ch
   1. coverage: every change point has passing rows in the main tables (every table of section
      "3. 主表") of the regression matrix (docs/regression-matrix.md) with evidence, each verified
      at the candidate or at an ancestor with no runtime file changed since, and the matrix itself
-     changed in the range; or a valid exemption in docs/release-gate.md. Phase "promote" leaves the
+     changed in the range; or a valid exemption in docs/release-gate.md; or an automatic exemption
+     (#877): an Issue with no valid row whose files, with those of its pull requests, are all non-runtime
+     files. Phase "promote" leaves the
      current verification of the prod-* rows to the "tag" run;
   1b. coverage list (#738): section "2.1 发布覆盖清单" names rows for 2D（fake）, 3D（fake） and
      真实补漏; every one of them passes the row checks of 1 on every release, whatever changed;
@@ -310,7 +312,8 @@ def collect(repo, base, head):
         git(repo, "merge-base", "--is-ancestor", base_revision, head_revision)
     except UsageError:
         raise UsageError(f"{base} is not an ancestor of {head}") from None
-    log = git(repo, "log", "--no-renames", "--name-only", "--format=%x1e%H%x1f%P%x1f%B%x1f",
+    # --cc: a merge commit lists only the files it changed itself (conflict resolutions), not what it brought in.
+    log = git(repo, "log", "--no-renames", "--name-only", "--cc", "--format=%x1e%H%x1f%P%x1f%B%x1f",
               f"{base_revision}..{head_revision}")
     commits = []
     for chunk in log.split("\x1e")[1:]:
@@ -507,10 +510,17 @@ def change_points(changes, known=()):
     points, prs, untracked = {}, {}, []
 
     def point(number, kind="issue"):
-        return points.setdefault(number, {"kind": kind, "commits": [], "prs": [], "files": set()})
+        return points.setdefault(number, {"kind": kind, "commits": [], "prs": [], "files": set(), "pr_files": set()})
 
     for commit in changes["commits"]:
         if len(commit["parents"]) > 1:
+            # #875: what a merge commit changed itself (conflict resolution, generated files) belongs to the Issues
+            # its `Issue:` lines name; a clean merge has no files and makes no change point.
+            if commit["files"]:
+                for number in trailer_issues(commit["message"]):
+                    entry = point(number)
+                    entry["commits"].append(commit["sha"][:8])
+                    entry["files"].update(commit["files"])
             continue
         issues = trailer_issues(commit["message"])
         if not issues and commit["sha"] not in known:
@@ -531,8 +541,11 @@ def change_points(changes, known=()):
         prs[number] = sorted(linked)
         if not linked:
             point(number, "pr")["commits"].append(commit["sha"][:8])
+        pr_files = {path for sha in changes["pr_commits"].get(number, []) if sha in by_sha
+                    for path in by_sha[sha]["files"]}
         for issue in linked:
             entry = point(issue)
+            entry["pr_files"].update(pr_files)
             if number not in entry["prs"]:
                 entry["prs"].append(number)
     return points, prs, untracked
@@ -669,6 +682,18 @@ def coverage_areas(matrix, phase, head, revisions, ci):
     return summary, general
 
 
+def auto_exempt(point, matrix, number):
+    """#877: an Issue exempts itself from the matrix rows when every file it changed (its own commits and those of
+    its pull requests) is a non-runtime file and no valid row names it. A row is the maintainers' own claim, so an
+    Issue that has one is still checked through it; a pull request without an Issue is never exempted."""
+    files = point["files"] | point["pr_files"]
+    if point["kind"] != "issue" or not files or runtime_files(files):
+        return False
+    if matrix is None or not matrix["main_found"]:
+        return False  # whether a row names it cannot be told; the missing matrix fails the gate anyway
+    return not any(number in row["issues"] and row["state"] != "OBSOLETE" for row in matrix["rows"])
+
+
 def evaluate(changes, matrix_text, rules_text, matrix_source=MATRIX_PATH, phase="tag", revisions=None, ci=None):
     """The gate decision from plain data: changes (see collect), the matrix and rules texts or None,
     the phase, what inspect_revisions found for the rows' revisions and the CI states (ci_states)."""
@@ -697,7 +722,7 @@ def evaluate(changes, matrix_text, rules_text, matrix_source=MATRIX_PATH, phase=
     if MATRIX_PATH not in changes["files"]:
         reasons.append(f"回归表 {MATRIX_PATH} 在 {changes['base']}..{head8} 范围内没有被修改")
 
-    exemptions = {"used": [], "unused": [], "invalid": []}
+    exemptions = {"used": [], "unused": [], "invalid": [], "auto": []}
     valid = {}
     for entry in rules["exemptions"]:
         problems = []
@@ -722,7 +747,14 @@ def evaluate(changes, matrix_text, rules_text, matrix_source=MATRIX_PATH, phase=
     coverage = []
     for number in sorted(points):
         if number in valid:
-            coverage.append({"issue": number, "result": "exempt", "rows": [], "deferred": [], "problems": []})
+            coverage.append({"issue": number, "result": "exempt", "auto": False, "rows": [], "deferred": [],
+                             "problems": []})
+            continue
+        if auto_exempt(points[number], matrix, number):
+            touched = sorted(points[number]["files"] | points[number]["pr_files"])
+            exemptions["auto"].append({"issue": number, "files": len(touched)})
+            coverage.append({"issue": number, "result": "exempt", "auto": True, "rows": [], "deferred": [],
+                             "problems": []})
             continue
         problems, ids, deferred = [], [], []
         if matrix is None or not matrix["main_found"]:
@@ -740,8 +772,8 @@ def evaluate(changes, matrix_text, rules_text, matrix_source=MATRIX_PATH, phase=
             if matrix["main_found"]:
                 for problem in problems:
                     reasons.append(f"#{number}：{problem}")
-        coverage.append({"issue": number, "result": "fail" if problems else "ok", "rows": ids, "deferred": deferred,
-                         "problems": problems})
+        coverage.append({"issue": number, "result": "fail" if problems else "ok", "auto": False, "rows": ids,
+                         "deferred": deferred, "problems": problems})
 
     # #738: the coverage list is checked on every release, not only for the changed Issues.
     release_areas = []
@@ -1091,6 +1123,8 @@ def render(result):
     lines.append("豁免：已用 " + (", ".join(f"#{e['issue']}（{e['agreed']}）" for e in exemptions["used"]) or "无")
                  + "；无效 " + (", ".join(f"{e['issue']}：{'；'.join(e['problems'])}" for e in exemptions["invalid"]) or "无")
                  + "；未用 " + (", ".join(f"#{e['issue']}" for e in exemptions["unused"]) or "无"))
+    lines.append("自动豁免（改动全是非运行产物、没有回归行覆盖）：" + (", ".join(
+        f"#{e['issue']}（{e['files']} 个文件）" for e in exemptions.get("auto", [])) or "无"))
     known = result.get("known_untracked")
     if known is not None:
         lines.append(f"{KNOWN_SECTION}：已放行 "

@@ -24,7 +24,7 @@
 - 本系统依赖的背景去除服务与 `dev-test` 同机（接线地址见 dev-test 运行环境文件 `MATTING_*`，项目目录只记在本地环境资料中，不写入仓库）；若该服务异常，先检查现有容器状态、项目配置与 `/health`，再按实际故障修复并验证；
 
 ### 自动化门禁项
-每项后面的「」是门禁名（本地入口与 CI 作业日志里的名字），（）是执行位置：**本地** 指 `scripts/verify-local.py` 的默认运行（pre-push 即此），**CI** 指 GitHub Actions `.github/workflows/ci.yml`。
+每项后面的「」是门禁名（本地入口与 CI 作业日志里的名字），（）是执行位置：**本地** 指 `scripts/verify-local.py` 的默认运行（装上本地门禁钩子后 pre-push 即此，见「交付硬门禁」），**CI** 指 GitHub Actions `.github/workflows/ci.yml`。
 
 1. **前端 Hook 规则 lint**「frontend lint」（本地 + CI）：`pnpm lint` 必须零 error（ESLint flat config `eslint.config.mjs` 只把 `react-hooks/rules-of-hooks` 设为 error，拦住 #387 那类条件 hook；`react-hooks/exhaustive-deps` 只是 warning，不参与退出码）；
 2. **TypeScript 类型检查**「frontend typecheck」（本地 + CI）：`pnpm exec tsc --noEmit` 必须零错误；
@@ -46,7 +46,7 @@
 **为什么这样分**：第 6、7 项跑的是同一批 Go 测试，第 7 项多开 race detector，因而更严格也更慢（CI 约 21 分钟，本机 8–20 分钟，几个 worktree 同时 push 时还会因负载误报）。因此（决策背景见 `docs/history.md`）：
 
 - **race 只在 CI 跑**：它是最慢的一项，且在 CI 上与本地不争资源；本地需要时用 `python3 scripts/verify-local.py --race` 加跑（排在 `go test` 之后，与本节顺序一致）；
-- **普通 `go test` 只在本地跑**：pre-push 用它在几分钟内拦住测试失败；CI 不再单独跑，因为 race 作业已执行同一批测试；
+- **普通 `go test` 只在本地跑**：本地入口（装上钩子后的 pre-push）用它在几分钟内拦住测试失败；CI 不再单独跑，因为 race 作业已执行同一批测试；
 - **其余各项两处都跑**：都很快；CI 端是不依赖开发机环境的独立复核。
 
 CI 作业分组：`frontend`（第 1–4 项，只装一次依赖）、`go check`（第 5、8、9、10、11 项；第 9、10 项只需 git、python3 与 sqlite3，第 11 项只需 go 与 python3，放在已有作业里不多占 runner 槽位）、`go test race`（第 7 项）。三个作业放在同一 stage，同时排队、互不等待；前端几项合为一个作业，因为每个作业都要单独等一个 runner 槽位，排队时间远长于这几项本身的运行时间。CI 只有这三个作业，不构建镜像（#257）。
@@ -67,12 +67,12 @@ CI 作业分组：`frontend`（第 1–4 项，只装一次依赖）、`go check
 
 | | GitHub Actions |
 |---|---|
-| 触发 | PR 标为就绪（`ready_for_review`，推送新提交不触发）、手动；合并到 `main` 不自动运行；PR 只改 `.md` 文件时不触发（`paths-ignore: ['**/*.md']`，#714），手动运行不受影响 |
-| runner | 三个作业用同一条 `runs-on` 路由表达式（#646、#685）：同仓库分支的 PR 走维护者的自托管 runner（标签 `azure-f16`）；fork PR 与手动运行（`workflow_dispatch`）走 GitHub 托管的 `ubuntu-latest`。规则见下方「自托管 runner」 |
+| 触发 | 只保留手动运行（`workflow_dispatch`）。开发过程（草稿 PR、标为就绪、合并到 `main`）都不运行 CI；仓库里该工作流目前处于手动停用状态，需要时再启用后手动运行，运行完立即重新停用（启用期间下面残留的 `ready_for_review` 触发条目会生效，#876）。`ci.yml` 里仍留着 `pull_request`（`ready_for_review`，`paths-ignore: ['**/*.md']`）触发条目，清理它见 #876，发布后做 |
+| runner | 三个作业用同一条 `runs-on` 路由表达式（#646、#685）：同仓库分支的 PR 走维护者的自托管 runner（标签 `azure-f16`；PR 不再触发 CI，这一支目前不会命中）；fork PR 与手动运行（`workflow_dispatch`）走 GitHub 托管的 `ubuntu-latest`。规则见下方「自托管 runner」 |
 | 依赖源 | 门禁作业仅使用公共 npm registry（`registry.npmjs.org`）与公共 Go proxy，不访问内网主机；须核验运行时配置与网络，静态工作流检查不能证明实际访问 |
 | 工具链 | Node 22、Go 1.27、pnpm 取 `package.json` 的 `packageManager`（与 `Dockerfile.go-runtime` 一致） |
 | 作业 | 三个门禁作业；不新增平行作业，不构建镜像（#257）。自托管只有一台 runner，三个作业在其上依次执行，耗时约为各作业之和 |
-| 用途 | 所有 PR 的门禁与晋级前的最终完整验证；不承担发布。托管 runner 受计费墙影响时，按下方「主机自检替代 CI」执行本机初检与主机自检 |
+| 用途 | 手动运行的备用验证（例如对精确 `main` revision 复核）；不是合并条件，也不是发布前必需的一步，发布前的完整 CI 由主机 CI 承担（见下方「主机 CI」）；不承担发布。托管 runner 受计费墙影响时，按下方「主机自检替代 CI」执行本机初检与主机自检 |
 
 - **对齐守门**：`src/__tests__/ci-gate-parity.test.ts`（随 `pnpm test` 在本地、CI 和主机 CI 运行）解析本节「自动化门禁项」、`scripts/verify-local.py`（经 `--list-gates` 输出 JSON）、`scripts/host-ci` 与 `.github/workflows/ci.yml`，要求：
   - 标为 CI 的每项命令逐字出现在恰好一个 CI 作业里（同一项的多条命令在同一作业、按本节顺序），CI 作业里没有本节以外的命令；本地入口默认集合的门禁名与顺序等于标为本地的各项，`--race` 加跑的门禁名等于唯一标为仅 CI 的一项；
@@ -83,16 +83,16 @@ CI 作业分组：`frontend`（第 1–4 项，只装一次依赖）、`go check
 
   静态测试不证明 GitHub 的实际路由、runner 隔离或网络访问。增删、改写或改变执行位置时，同一提交里改这几处，测试才会通过。
 - **Action 版本**：工作流中的 Action 固定到发布标签对应的完整提交 SHA，行尾注释写标签；升级时在官方仓库核对标签与 SHA 再一起改。
-- **CI 与内部验收的分工**：三个门禁作业按上表的路由在自托管 runner 或 GitHub 托管的 `ubuntu-latest` 上运行。只改 `.md` 文件的 PR 不触发这三个作业（#714）：纯 `.md` 变更由主机 CI 的纯文档轻量通道负责（见下文「主机 CI」），Actions 三个作业本就不在分支保护里；含任何非 `.md` 文件的「PR 标为就绪」照常触发，合并到 `main` 不再自动触发（开发完毕标为就绪时跑一次，需要对 `main` 复核时手动运行）；PR 上推送新提交不再触发（避免小改动反复排队跑 `go test -race` 约 2 小时），开发期用草稿 PR，需要 Actions 验证时标为就绪或在目标分支手动运行，手动运行不受影响。PR 仍可修改工作流，合并前须审查工作流改动；工作流以 `persist-credentials: false` 检出。零 Key 的 Mock 自部署冒烟 `scripts/smoke/smoke-public-mock.sh` 要求环境文件显式写 `PROVIDER_MODE=mock`、`AGENT_MODE=mock`，保留为本地手动验收（自部署后运行，覆盖登录、健康、一次 Mock 图片与一次 Mock 3D 任务的全部产物下载核对、restart 与 down/up 持久化及 `down -v` 清理）。维护者内部环境（`dev-test`、`prod`）的部署与 L0/L1/L1 Agent 冒烟经 `scripts/release-env.py release`/`smoke` 走 `scripts/smoke/` 的脚本，真实模型付费验收也只由维护者在内部测试环境执行（§3、§11），都不进 CI，也不是外部 PR 的合并条件。
-- **主机 CI 的提交状态与分工**：合并到 `main` 不要求 CI；主机 CI 对版本的发布候选运行，不对 PR head 运行，结果写成提交状态 `host-ci/gates`。这个状态有两种来源，都由 `scripts/host-ci/run.py` 写出：含任何非文档文件的提交跑完整门禁；按下文「主机 CI」口径判定为纯文档的提交走纯文档轻量通道，只做公开快照扫描、`git diff --check` 和读取了改动文档的那些测试，状态描述以「纯文档轻量通道，未跑完整门禁」开头（跑了相关测试时为「纯文档轻量通道（含相关测试），未跑完整门禁」），可与完整门禁的结果区分（#714、#737）。GitHub Actions 的三个作业对含非 `.md` 文件的「PR 标为就绪」照常运行但不阻塞开发期合并，只在阶段 3 收尾（进入 `prod` 预准备前）对精确的 `main` revision 作为最终完整验证必须全绿（`docs/deployment.md`「五阶段发布流程」阶段 3）；这次验证在自托管 runner 上完成，或在它掉线时按下文手动回退到托管 runner 完成，两者都算。
+- **CI 与内部验收的分工**：开发过程（草稿 PR、标为就绪、合并到 `main`）都不运行 CI，分支保护不要求状态检查（#876）；CI 只在发布前对精确的 `main` 发布候选运行一次，由主机 CI（`host-ci/gates`，见下文「主机 CI」）承担。三个门禁作业只在手动运行时按上表的路由在 GitHub 托管的 `ubuntu-latest` 上运行（自托管那一支只对同仓库 PR 命中，而 PR 不再触发；工作流目前处于手动停用状态）。「标为就绪」这一步保留（触发 Codex 审核，见 `docs/deployment.md`「Codex 审核」），它不再触发 Actions；`ci.yml` 里残留的 `pull_request` 触发条目由 #876 在发布后清理，在那之前工作流停用状态是唯一的保护。纯 `.md` 变更由主机 CI 的纯文档轻量通道负责（见下文「主机 CI」）。开发期允许按需手动运行 `python3 scripts/host-ci/run.py` 做诊断，结果不是合并条件，也不作发布证据（只有对发布候选精确 SHA 的结果才算）。外部 fork PR 由维护者审查后合并，CI 在发布前统一运行。PR 仍可修改工作流，合并前须审查工作流改动；工作流以 `persist-credentials: false` 检出。零 Key 的 Mock 自部署冒烟 `scripts/smoke/smoke-public-mock.sh` 要求环境文件显式写 `PROVIDER_MODE=mock`、`AGENT_MODE=mock`，保留为本地手动验收（自部署后运行，覆盖登录、健康、一次 Mock 图片与一次 Mock 3D 任务的全部产物下载核对、restart 与 down/up 持久化及 `down -v` 清理）。维护者内部环境（`dev-test`、`prod`）的部署与 L0/L1/L1 Agent 冒烟经 `scripts/release-env.py release`/`smoke` 走 `scripts/smoke/` 的脚本，真实模型付费验收也只由维护者在内部测试环境执行（§3、§11），都不进 CI，也不是外部 PR 的合并条件。
+- **主机 CI 的提交状态与分工**：合并到 `main` 不要求 CI；主机 CI 对版本的发布候选运行，不对 PR head 运行，结果写成提交状态 `host-ci/gates`。这个状态有两种来源，都由 `scripts/host-ci/run.py` 写出：含任何非文档文件的提交跑完整门禁；按下文「主机 CI」口径判定为纯文档的提交走纯文档轻量通道，只做公开快照扫描、`git diff --check` 和读取了改动文档的那些测试，状态描述以「纯文档轻量通道，未跑完整门禁」开头（跑了相关测试时为「纯文档轻量通道（含相关测试），未跑完整门禁」），可与完整门禁的结果区分（#714、#737）。GitHub Actions 的三个作业不再是发布前的必需验证：发布前只用主机 CI，对精确的 `main` 发布候选运行一次（`docs/deployment.md`「五阶段发布流程」阶段 3），Actions 只在手动运行时作为主机 CI 不可用时的备用；自托管 runner 掉线时按下文手动回退到托管 runner 完成。
 - **自托管 runner（#685，推翻原「不做 GitHub self-hosted runner」的决定）**：维护者在自己的常开机器上注册了一台仓库级 runner，不按 GitHub 托管分钟计费，费用不作为路由的考虑因素。标签 `azure-f16` 沿用旧名，只是一个自定义标签，与 Azure 无关（runner 已不是 Azure 按需机器）。三条规则：
   1. **范围**：只有同仓库分支的 PR（`github.event.pull_request.head.repo.full_name == github.repository`）走自托管；fork PR 与手动运行一律走托管 `ubuntu-latest`。外部贡献者的 PR 不触发自托管：它们最终由维护者审阅合并，fork 的代码不进自建机器。剩下的风险是同仓库分支的 PR 也能改工作流，所以自托管等价于信任所有有写权限的人；合并前须审查工作流改动。
-  2. **掉线时手动回退**：自托管 runner 掉线时，作业会一直排队（GitHub 对没有 runner 接单的作业约 24 小时后取消）。这时先取消排队中的运行，再在目标分支上手动运行本工作流（`workflow_dispatch`，不需要输入参数），由托管 runner 完成完整验证。晋级前的目标是精确的 `main` revision：`main` 没有前进时直接在 `main` 上手动运行；已经前进时，把该精确 SHA 推成临时分支 `ci-verify-<SHA 前 8 位>`，在这个分支上手动运行（推送其他分支不触发本工作流，手动运行走托管），用完删除该分支。不在 PR 上为此改路由。
+  2. **掉线时手动回退**：自托管 runner 掉线时，作业会一直排队（GitHub 对没有 runner 接单的作业约 24 小时后取消）。这时先取消排队中的运行，再在目标分支上手动运行本工作流（`workflow_dispatch`，不需要输入参数），由托管 runner 完成完整验证。手动验证精确的 `main` revision 时：`main` 没有前进时直接在 `main` 上手动运行；已经前进时，把该精确 SHA 推成临时分支 `ci-verify-<SHA 前 8 位>`，在这个分支上手动运行（推送其他分支不触发本工作流，手动运行走托管），用完删除该分支。不在 PR 上为此改路由。
   3. **多项目共用、非临时**：这台 runner 由维护者的几个开源项目共用，不是一次性（ephemeral）的，工作区在作业之间复用。工作流因此不得依赖 runner 上的残留状态：每个作业先由 `actions/checkout` 清理工作区（默认 `clean: true`，即 `git clean -ffdx` 与 `git reset --hard`；守门测试拒绝 `clean` 等白名单外的检出输入），工作流只用 `contents: read` 与 `persist-credentials: false`，不引入任何自定义密钥。`setup-node` 的 pnpm 缓存与 `setup-go` 的模块和构建缓存仍按各 Action 的默认位置写在 runner 账号的家目录下，这只是加速：内容按锁文件和 `go.sum` 寻址，race 门禁带 `-count=1` 不读测试缓存，门禁结果只能依赖仓库内容。把这些缓存搬进工作区没有做（Go 模块缓存的只读目录会让下次检出的清理失败，前端工具也可能扫描到工作区里的缓存）。runner 主机的依赖（如 `sqlite3` 命令行）、服务化与最小权限由维护者在主机侧维护，不在仓库内。
 
 ### 主机自检替代 CI（#79）
 
-托管 runner 遇到计费墙时，直接先对本机同一精确提交 SHA 做快速初检；初检失败就停止，不送主机。通过后，在环境文件登记的 `dev-test` 主机对同一 SHA 执行与本节 CI 同集合的完整隔离自检，结果作为 CI 的替代证据。该主机须先满足安全前提（含平台级隔离、受信任 ref/SHA、公共依赖源与网络）；Git hooks、本机 `--race`、来源身份、隔离和下方独立的合并、发布和部署后门禁不因此跳过。作业因代码原因失败时不进入该替代路径，仍按失败处理，不得放行或记为通过。
+托管 runner 遇到计费墙时，直接先对本机同一精确提交 SHA 做快速初检；初检失败就停止，不送主机。通过后，在环境文件登记的 `dev-test` 主机对同一 SHA 执行与本节 CI 同集合的完整隔离自检，结果作为 CI 的替代证据。该主机须先满足安全前提（含平台级隔离、受信任 ref/SHA、公共依赖源与网络）；来源身份、隔离和下方独立的合并、发布和部署后门禁不因此跳过；本机 `--race` 全量仍按「交付硬门禁」处理。作业因代码原因失败时不进入该替代路径，仍按失败处理，不得放行或记为通过。
 
 - 只运行已审查的精确提交。先核对本机提交 SHA 和实际字节，并执行包含本地环境禁用值的公开树扫描；源代码只经该提交的有界 Git bundle 传输，不包含其他 refs、本地环境、密钥或数据。主机独立检出后，以及检查开始和结束时，核对完整 SHA、Git 树及跟踪字节。仅工作区差异的预演不能替代最终提交的证据。
 - 主机与其他业务共机。每次使用新建的私有临时目录和独立容器，不挂业务目录、数据库、资产存储、宿主 HOME、SSH 凭据或 Docker socket，不修改其他栈。执行前核查可用内存、磁盘和运行负载；容器限制 CPU、内存与 swap，测试阶段不接外网。依赖预取阶段只执行已审查的下载命令，使用公共源，不运行项目安装脚本；不可信代码不能以此在共享主机运行。
@@ -113,8 +113,8 @@ python3 scripts/host-ci/run.py HEAD          # 或任一提交 / 完整 SHA
   - **回落**：下列情况一律回落到完整门禁，不写轻量通道的结果与状态：检出失败、扫描出错或整仓扫描结果为空、相关测试文件在该提交里不存在、测试文件没有已知的运行方式（如 `scripts/tests/` 下的夹具文件）、所需工具链（`go`、`pnpm`）缺失、`pnpm install --frozen-lockfile` 失败，以及相关测试在本机失败（它在本机的工具链与环境上跑，不是干净容器，有的测试依赖本机的 specgit CLI、pnpm store，失败可能是机器的问题而不是提交的问题，所以不据此写 `failure`，由完整门禁在容器里判定）。
   - **不做什么**：不跑 `verify-local.py` 的任何门禁、不做外链检查、不核对工具链与镜像，相关测试在本机工具链上运行（不是干净容器，也不加 `-race`），资源阈值与超时也不因此放宽（完整门禁路径不变）。扫描只认测试源码里的字面量：测试通过拼接目录名、变量或非测试代码间接读取的文档识别不到，怀疑某份文档会影响测试时，用 `--no-docs-fast-path` 强制完整门禁。
   - **`--no-docs-fast-path`**：对任何提交都跳过判定，直接跑完整门禁。
-  - **与 GitHub Actions 的关系**：Actions 的 `paths-ignore: ['**/*.md']` 只看是否全是 `.md`，不区分上面的清单；Actions 本就不在分支保护里，判定以主机 CI 为准。`main` 上一次纯文档合并之后，推送不再触发 Actions，阶段 3 收尾「对精确 `main` revision 跑 GitHub Runner」（`docs/deployment.md`「五阶段发布流程」阶段 3）须手动 `workflow_dispatch`（`paths-ignore` 不影响手动运行）。`--workflows` 重放（act）对 `paths-ignore` 的行为未验证。
-- **与本机门禁的关系**：门禁集合和顺序仍只由本节「自动化门禁项」和 `scripts/verify-local.py` 决定，容器里运行的就是它，不另立清单、不改命令。本机 `verify-local.py` 与 Git hooks 照常执行，主机 CI 不替代 pre-push，也不让本机 `--race` 免跑。结果只称“主机 CI 结果”，不写成 GitHub Actions 的成功。
+  - **与 GitHub Actions 的关系**：Actions 的 `paths-ignore: ['**/*.md']` 只看是否全是 `.md`，不区分上面的清单；Actions 只保留手动运行，不在分支保护里，判定以主机 CI 为准；手动 `workflow_dispatch` 不受 `paths-ignore` 影响。`--workflows` 重放（act）对 `paths-ignore` 的行为未验证。
+- **与本机门禁的关系**：门禁集合和顺序仍只由本节「自动化门禁项」和 `scripts/verify-local.py` 决定，容器里运行的就是它，不另立清单、不改命令。本机 `verify-local.py`（及已安装的 Git hooks）照常可用，主机 CI 不替代它；同一 revision 已有完整门禁的 `host-ci/gates` success 时才视同本机 `--race` 全量已跑（「交付硬门禁」）。结果只称“主机 CI 结果”，不写成 GitHub Actions 的成功。
 - **镜像 `Dockerfile.ci`**：Node 22 与 Go 1.27（两个基础镜像按摘要固定）、pnpm 取 `package.json` 的 `packageManager`，并把 pnpm store 与 Go 模块缓存预取进镜像，所以容器可以 `--network none`。构建只访问公共来源（Docker Hub、`registry.npmjs.org`、`proxy.golang.org`），不依赖内网，任何有 Docker 和公网的 runner 都能直接构建。`verify-local.py` 不需要浏览器，镜像不含 Playwright 浏览器。在测试主机上标签是 `plinth-ci:<12 位 hash>`，hash 由 `Dockerfile.ci`、`scripts/host-ci/entry.sh` 和被测提交的 `package.json`、`pnpm-lock.yaml`、`pnpm-workspace.yaml`、`go.mod`、`go.sum` 决定；这些不变就复用已有镜像，不重建，变化时才联网构建一次（几分钟）。入口在每次运行时再核对容器里的 Node、Go、pnpm 与 `.github/workflows/ci.yml`/`package.json` 一致，不一致即失败（退出 22）；将来 CI 的版本声明搬家时，这条核对要随之改读新的位置。`python3 scripts/host-ci/run.py <sha> --print-image-tag` 只打印标签。
 - **容器**：`--network none`、4 CPU、10 GiB 内存且 swap 等于内存（即无 swap）、非 root（UID 10001）、移除全部 capability、`no-new-privileges`、只读根文件系统；不挂业务目录、数据库、资产存储、宿主 HOME、SSH 凭据或 Docker socket。挂载只有：只读的 `source.bundle`，可写的绑定目录 `/scratch`（HOME、Go 构建缓存、pnpm store 副本）和 `/out`（结果），以及两个 tmpfs：`/work`（容器内从 bundle 新检出，上限 6 GiB）和 `/tmp`（4 GiB）。两个 tmpfs 的占用计入 10 GiB 内存上限。`/work` 和 `/tmp` 不能是绑定挂载：`internal/testutil/wirefixture` 的测试会拒绝位于非根绑定挂载下的工作树或证据目录。“源码只读”指输入 bundle 只读；门禁必须能写 `node_modules` 和构建产物，所以 `/work` 可写，入口在检出后和结束时都核对 HEAD、tree、工作区干净与 `source_identity` 未变，变了即失败（退出 21）。`docker create` 之后，主机再按 `docker inspect` 核对上述参数（网络、内存、swap、CPU、只读根、用户、capability、挂载），与请求不符就不启动。
 - **并发、槽位与清理（测试主机，#5）**：并行是可选项，默认只有 1 个槽位（`slots` 默认 1，可设 1–4，其余值被主机拒绝，退出 2）。每个槽位一把 `flock`：槽位 0 沿用 `<目录>/.lock`（升级前的旧客户端仍只认这一把，因此仍与槽位 0 互斥），槽位 k>0 用 `<目录>/.lock-<k>`；一次运行按序取第一个空闲槽位，全部被占用就直接失败（退出 75，提示“所有槽位繁忙”）。开跑前先做资源预检：`MemAvailable` 至少 11 GiB（容器上限 10 GiB 加 1 GiB 余量），**再加上**主机上其他正在运行的 `plinth.host-ci=1` 容器还可能继续占用的余量（各自的内存上限减当前用量，用 `docker stats` 读取，读不到用量按零计即保留其全部上限），目录和 Docker 根目录所在磁盘各至少 10 GiB 空闲，不足就停下并在结果里写明（退出 70），不启动容器；`preflight.reserved_for_other_runs_bytes` 与 `preflight.other_runs` 记录这部分预留。预检只在开跑时看一次，两个运行恰好同时起步时可能都通过，所以并行槽位要靠下面的运行中保护兜底。清理按槽位划分：本工具创建的每个容器（门禁容器与 act 模式的作业容器）都带 `plinth.host-ci=1`、`plinth.host-ci.run=<run id>` 和 `plinth.host-ci.slot=<k>` 三个标签；崩溃遗留只在持有对应槽位锁后清掉本槽位的容器，槽位 0 的持有者另外清掉有 `plinth.host-ci=1` 却没有槽位标签的旧版遗留（旧客户端只在 `.lock` 下运行过）；绝不动其他槽位的容器。`<目录>/run/<run id>` 下的 bundle 与工作目录（超过 24 小时的遗留也清）、`<目录>/results` 只留最近 10 次（尚无 `result.json` 且不足 24 小时的目录视为运行中，不清）。构建镜像（门禁镜像、act 运行器镜像）、act 下载、旧镜像保留和 results 保留都在 `<目录>/.maint.lock` 这把短时阻塞锁下进行（等待上限为镜像构建超时，等不到则以 `maintenance_lock_timeout` 失败），不会在门禁容器整个运行期间持有。旧镜像保留最新 2 个 `plinth-ci:<hash>`（含本次所用的，也不动其他进行中运行在 `run/<run id>/image-in-use` 登记的镜像），其余按精确名称 `docker rmi`（不加 `-f`，Docker 本身拒绝删除仍被容器使用的镜像），失败只警告。不 prune，不删卷，不动其他 Compose 项目、容器和 Plinth 发布根。
@@ -144,9 +144,9 @@ python3 scripts/host-ci/run.py HEAD          # 或任一提交 / 完整 SHA
   - **结果 JSON**：`mode: workflows`，`workflows` 下记录 act 版本、运行器镜像 ID、每个事件的退出码、耗时、各作业结果（日志里找不到结果的作业标 `not_run`）和作业容器内存峰值（每 5 秒取一次带标签容器的 `docker stats`，是采样值）；通过条件是两个事件都重放、act 退出 0 且每个作业 `success`。
 - **结果 JSON**：`sha`、`tree`、`verdict`（pass/fail/not_run）与原因、预检读数（可用内存、swap 用量、磁盘）、镜像（标签、ID、是否本次构建、构建秒数）、每次尝试的容器退出码、`OOMKilled`、入口退出状态、各步骤与各门禁的结果和耗时（未运行的门禁标 `not_run`，不会被当作通过）、cgroup 的 `memory.peak` 与 `memory.events`（`oom_kill`）。通过的条件是：容器退出 0、未被 OOM（`OOMKilled` 与 cgroup `oom_kill` 计数都为 0）、没有超时、入口报告 `passed` 且每个门禁都是 `pass`。
 - **抖动**：启动器可能偶发“创建的身份/配置与请求不一致”，检出的提交/tree 与期望不符同属此类。遇到时自动用全新的暂存目录重试一次，首次尝试的证据（`attempt-1/` 下的创建配置、容器日志、结果）保留在结果里；第二次仍不一致就按失败处理，不再重试。门禁本身失败（测试红、类型错误等）不重试。
-- **本工具不是 GitHub self-hosted runner**：原先「不做 GitHub self-hosted runner」的决定（#79：公开仓库的 fork PR 可以改工作流，把任意代码送到内网主机上执行）已由 #685 改为只让推送 `main` 与同仓库 PR 使用上文「自托管 runner」，fork PR 仍不进自建机器。主机 CI 本身不变：由维护者手动对已审查的提交触发，不监听任何平台事件，也不注册 runner。
+- **本工具不是 GitHub self-hosted runner**：原先「不做 GitHub self-hosted runner」的决定（#79：公开仓库的 fork PR 可以改工作流，把任意代码送到内网主机上执行）已由 #685 改为只让同仓库 PR 使用上文「自托管 runner」（推送 `main` 早已不触发 Actions，PR 现在也不再触发，#876），fork PR 仍不进自建机器。主机 CI 本身不变：由维护者手动对已审查的提交触发，不监听任何平台事件，也不注册 runner。
 - **换 runner 时复用**：门禁逻辑只在 `scripts/verify-local.py` 和 `Dockerfile.ci` 构建出的镜像里，`run.py` 与 `host_run.py` 只是把镜像送到测试主机运行的薄封装。别的 runner 做三件事：`docker build -f Dockerfile.ci -t plinth-ci .`；按 `scripts/host-ci/entry.sh` 文件头列的挂载（只读 bundle、`/work` 与 `/tmp` tmpfs、可写的 `/scratch` 与 `/out`）和 `CI_SHA`、`CI_TREE` 两个变量 `docker run`（`host_run.py` 的 `container_command` 是现成的参数清单；`/scratch`、`/out` 要让 UID 10001 可写）；读 `/out/result.json` 与退出码。把镜像直接用作某平台的 container job 没有验证过：镜像以非 root 用户运行，各平台对容器用户的要求不同。
-- **边界**：只证明被测提交在该镜像、该资源上限下通过了本节门禁；不代替 Git hooks、本机 `--race`、独立评审、`dev-test` 发布和发布后 L0/L1/L1 Agent 回归。bundle 带有该提交可达的全部历史，传输前依赖仓库的公开快照检查（`scripts/check-public-tree.sh`）保证历史不含内部标识。镜像构建需要访问公共 npm registry 与 Go proxy，只在依赖或 Dockerfile 变化时发生；运行阶段无网络。纯逻辑与 OOM/超时/预检/锁的离线单测见上文「离线单测与自动化回归」，随 `pnpm test` 运行。
+- **边界**：只证明被测提交在该镜像、该资源上限下通过了本节门禁；不代替 Git hooks、独立评审、`dev-test` 发布和发布后 L0/L1/L1 Agent 回归。bundle 带有该提交可达的全部历史，传输前依赖仓库的公开快照检查（`scripts/check-public-tree.sh`）保证历史不含内部标识。镜像构建需要访问公共 npm registry 与 Go proxy，只在依赖或 Dockerfile 变化时发生；运行阶段无网络。纯逻辑与 OOM/超时/预检/锁的离线单测见上文「离线单测与自动化回归」，随 `pnpm test` 运行。
 
 ### 官方 API 契约驱动的 TDD 与 CI
 - 每个受影响的上游端点，在编写或调整该端点的测试前，先查该端点当前官方文档；记录官方 URL、核对日期、端点/API 版本、模型版本（适用时）及已知文档冲突。不要从一个端点推断其他端点使用相同版本。文档无法访问或信息冲突时，记录未知项并暂停对该项的契约推断。
@@ -163,7 +163,7 @@ python3 scripts/host-ci/run.py HEAD          # 或任一提交 / 完整 SHA
 ### 自动化门禁说明
 - **本节是发布前门禁清单的唯一真源**：`AGENTS.md`「验收要求」章节及
   发布操作均以本节为准，不得另行维护平行清单；
-- 远端 CI 只有 GitHub Actions（`.github/workflows/ci.yml`，见上节「CI」）；指定主机自检是按上节条件提供的替代证据，不是 GitHub 作业。交付须核对最终待发布 `main` 精确 SHA 的完整 CI 或合规主机自检结果；
+- 发布前的完整 CI 是主机 CI（`host-ci/gates`，见「主机 CI」）；GitHub Actions（`.github/workflows/ci.yml`，见上节「CI」）只保留手动运行；指定主机自检是按上节条件提供的替代证据，不是 GitHub 作业。交付须核对最终待发布 `main` 精确 SHA 的主机 CI 结果（或合规的主机自检结果）；
 - `gofmt` 格式检查与 `go mod verify` 不在门禁内：两者属格式/依赖完整性守门，不影响功能正确性，本地与 CI 门禁合起来覆盖 vet/test/race/build 已足以拦截功能性回归，需要时手动执行；
 - 任一失败则中止部署，必须修复后重试；
 - 单元测试配置：`vitest.config.ts`（默认 node 环境；需要真实 DOM 的组件渲染测试在文件头写 `// @vitest-environment jsdom`，用 `@testing-library/react` 渲染。工作台输入区的布局契约见 `src/components/studio/composer-layout.test.tsx`（#405 起：发送按钮右侧的设置齿轮、输入框下方只剩状态行）与 `composer-chips-405.test.tsx`（图片条的等宽两列与奇数条占一格、重复文字合并、截断时的完整内容，以及用途行共用的标签列与等宽三段控件）：jsdom 没有布局引擎，它们读渲染出的元素次序与类名，不读组件源码文本；设置页的 TAB、键盘与焦点见 `composer-settings-405.test.tsx`；真实像素位置仍由浏览器验收脚本负责）；
@@ -210,11 +210,11 @@ python3 scripts/host-ci/run.py HEAD          # 或任一提交 / 完整 SHA
 
 ### 交付硬门禁
 
-- 合并不需要 CI，合并前要验证什么由维护者的全局 agent 指令规定。本项目的事实：每个分支推送时 pre-push 会跑本地十项；证据（被测 SHA、命令与原始输出）写进 PR。推送与合并以整个任务为单位：任务内的中间步骤只跑受影响的测试、不 push，整个任务写完并完成 review 修复后再推送；同一 head 上已有输入未变的本机门禁凭据时（`python3 scripts/verify-local.py --check` 可检查），不重复跑。
-- 主机 CI 对版本的发布候选（精确 `main` SHA）运行，不是合并条件，也不按任务运行：在 `dev-test` 主机 `<发布根>/ci` 的一次性 Docker 容器里跑完整门禁（`host-ci/gates` success），并在 PR 或 Issue 记录实际结果。交付到 `dev-test` 以整个任务为单位，任务内的中间步骤不交付，交付本身不要求主机 CI；同一精确 SHA 已有 `host-ci/gates` success 的不重跑；门禁失败时先读完全部失败项并在本地修完，再重跑，不修一项跑一次。
-- 进入 `prod` 预准备（阶段 4）前，本轮所有问题已在主机 CI 与 `dev-test` 解决后，待晋级的精确 `main` SHA 须再有一次完整的 GitHub Actions `CI` 运行（全部测试与门禁，不按 diff 缩减）且所有作业 success；之后按 `docs/deployment.md`「五阶段发布流程」阶段 4、5 预准备并经用户确认更新 `prod`，验收与门禁通过才打 tag 并发布 GitHub Release。
-- 作业因代码原因失败时不得放行；主机 CI 不能冒称 Actions success。旧 SHA、其他提交的结果、缺项或 skip 都不算。
-- 发布到 `dev-test` 前，还要在同一个待发布 `main` revision 上再跑一次本机 `--race` 全量（该 revision 上已有输入未变的 `--race` 全量凭据时，`python3 scripts/verify-local.py --check --race` 判定可复用，则不重复跑）；发布后照常做 L0、L1、L1 Agent 和相关验收。L5 真实能力回归（`scripts/smoke/smoke-l5-*.py`，入口 `smoke-l5-all.sh`，用法与费用见 `scripts/smoke/README.md`）会产生真实费用，不再每次发布必跑，只在用户当次同意后运行，验收报告逐项列出每个脚本的 PASS/FAIL/SKIP 结果，真实结果回灌 fake（`AGENTS.md`「上游接口与 Fake」）。CI 只作门禁，不承担部署。
+- 开发过程不运行 CI，合并不需要 CI，合并前要验证什么由维护者的全局 agent 指令规定。本项目的事实：钩子不纳入仓库，维护者本机的 `.git/hooks/pre-push` 目前只执行 SpecGit 守卫，不跑 `scripts/verify-local.py`，推送不会自动跑本地十项，需要时手动运行该入口（下节的钩子安装脚本默认只预览）；证据（被测 SHA、命令与原始输出）写进 PR。推送与合并以整个任务为单位：任务内的中间步骤只跑受影响的测试、不 push，整个任务写完并完成 review 修复后再推送；同一 head 上已有输入未变的本机门禁凭据时（`python3 scripts/verify-local.py --check` 可检查），不重复跑。
+- 主机 CI 对版本的发布候选（精确 `main` SHA）运行，不是合并条件，也不按任务运行：在 `dev-test` 主机 `<发布根>/ci` 的一次性 Docker 容器里跑完整门禁（`host-ci/gates` success），并在 PR 或 Issue 记录实际结果。交付到 `dev-test` 以整个任务为单位，任务内的中间步骤不交付，交付本身不要求主机 CI；同一精确 SHA 已有 `host-ci/gates` success 的不重跑；开发期可以按需手动运行 `python3 scripts/host-ci/run.py <sha|HEAD>` 做诊断，不作合并条件、不作发布证据；门禁失败时先读完全部失败项并在本地修完，再重跑，不修一项跑一次。
+- 进入 `prod` 预准备（阶段 4）前，本轮所有问题已在 `dev-test` 解决后，待晋级的精确 `main` SHA 须有主机 CI 的完整门禁结果（`host-ci/gates` success，全部测试与门禁，不按 diff 缩减）；这是发布前唯一的完整 CI，不再要求 GitHub Actions 的运行。之后按 `docs/deployment.md`「五阶段发布流程」阶段 4、5 预准备并经用户确认更新 `prod`，验收与门禁通过才打 tag 并发布 GitHub Release。
+- 门禁因代码原因失败时不得放行；主机 CI 的结果只称主机 CI，不冒称 Actions success。旧 SHA、其他提交的结果、缺项或 skip 都不算；只有一种沿用：候选之后的提交只改非运行产物（口径同 `docs/release-gate.md` 的运行产物，脚本 `runtime_files`）时，可沿用候选的 CI 结果，改了运行产物就对新候选重跑。
+- 发布到 `dev-test` 前，还要在同一个待发布 `main` revision 上再跑一次本机 `--race` 全量（该 revision 上已有输入未变的 `--race` 全量凭据时，`python3 scripts/verify-local.py --check --race` 判定可复用，则不重复跑；同一 revision 已有完整门禁的 `host-ci/gates` success 时，视同本机 `--race` 全量已跑，同样不重复）；发布后照常做 L0、L1、L1 Agent 和相关验收。L5 真实能力回归（`scripts/smoke/smoke-l5-*.py`，入口 `smoke-l5-all.sh`，用法与费用见 `scripts/smoke/README.md`）会产生真实费用，不再每次发布必跑，只在用户当次同意后运行，验收报告逐项列出每个脚本的 PASS/FAIL/SKIP 结果，真实结果回灌 fake（`AGENTS.md`「上游接口与 Fake」）。CI 只作门禁，不承担部署。
 
 ### 本地统一入口与 pre-push 复用
 
@@ -250,7 +250,7 @@ SpecGit 初始化区块使用独立安装器 `scripts/install-specgit-required-h
 1. 本地代码修改完成；
 2. 在待合并 head 上运行本机 `python3 scripts/verify-local.py --race` 全量（清单见 §2，本地十项加 race 共 11 项），完成独立审核；
 3. 将已验收提交合并并推送到 `main`，以 `main` 的精确提交 SHA 生成不可变
-   镜像标签；生产不得部署只存在于功能分支或未提交工作区的源码。交付 `dev-test` 前，在最终待发布 `main` 的同一精确 SHA 上运行本机 `python3 scripts/verify-local.py --race`，并取得完整 GitHub Actions CI 或上节允许的主机自检证据；旧 SHA、缺项或有 skip 的结果不算；
+   镜像标签；生产不得部署只存在于功能分支或未提交工作区的源码。交付 `dev-test` 前，在最终待发布 `main` 的同一精确 SHA 上运行本机 `python3 scripts/verify-local.py --race`，并取得该 SHA 完整门禁的主机 CI 结果（`host-ci/gates` success，见 §2「交付硬门禁」）或上节允许的主机自检证据；旧 SHA、缺项或有 skip 的结果不算；
 4. `dev-test` 测试栈的普通 Go 发布不得重跑 ETL、不得改写
    `production/migration-ready.txt`。
    构建新镜像后，先执行
