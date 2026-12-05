@@ -204,12 +204,20 @@ class ExemptionTests(unittest.TestCase):
                                                          "agreed": "2026-11-28"}])
 
     def test_an_exemption_without_consent_date_or_reason_is_invalid(self):
-        for row in ("| #707 | 脚本/文档 | 只改门禁脚本与文档 | — |", "| #707 | 脚本/文档 | — | 2026-11-28 |",
-                    "| #707, #708 | 脚本/文档 | 理由 | 2026-11-28 |"):
+        """The manual row is still reported invalid; a docs-only Issue then rests on the automatic exemption (#877),
+        while an Issue that also changed a runtime file has neither."""
+        rows = ("| #707 | 脚本/文档 | 只改门禁脚本与文档 | — |", "| #707 | 脚本/文档 | — | 2026-11-28 |",
+                "| #707, #708 | 脚本/文档 | 理由 | 2026-11-28 |")
+        runtime = self.changes_with_docs_issue(("docs/release-gate.md", "internal/app/app.go"))
+        for row in rows:
             with self.subTest(row=row):
                 result = gate.evaluate(self.changes_with_docs_issue(), matrix(passing_rows()), rules(row))
-                self.assertEqual(result["status"], "fail")
                 self.assertTrue(result["exemptions"]["invalid"])
+                self.assertEqual(result["exemptions"]["used"], [])
+                self.assertEqual(result["exemptions"]["auto"], [{"issue": 707, "files": 2}])
+                self.assertEqual(result["status"], "pass", result["reasons"])
+                result = gate.evaluate(runtime, matrix(passing_rows()), rules(row))
+                self.assertEqual(result["status"], "fail")
                 self.assertIn("#707：回归表主表没有「来源 Issue」含它的有效行", result["reasons"])
 
     def test_an_issue_that_changed_runtime_files_cannot_be_exempted(self):
@@ -223,6 +231,103 @@ class ExemptionTests(unittest.TestCase):
                                rules("| #600 | 文档 | 理由 | 2026-11-01 |"))
         self.assertEqual(result["status"], "pass")
         self.assertEqual(result["exemptions"]["unused"], [{"issue": 600}])
+
+
+class AutoExemptionTests(unittest.TestCase):
+    """#877: an Issue whose files are all non-runtime exempts itself from the matrix rows, no table entry needed."""
+
+    def changes(self, files, issue="#707", extra=()):
+        changes = v196_changes([gate.MATRIX_PATH, *files])
+        for index, item in enumerate(extra):
+            changes["commits"].insert(0, commit(f"c{index}", f"fix: 后续\n\nIssue: {issue}", item))
+        changes["commits"].insert(0, commit("b", f"docs: 说明\n\nIssue: {issue}", files))
+        return changes
+
+    def evaluate(self, changes, rows=None):
+        return gate.evaluate(changes, matrix(passing_rows() if rows is None else rows), rules())
+
+    def issue(self, result, number=707):
+        return next(item for item in result["coverage"] if item["issue"] == number)
+
+    def test_a_docs_only_issue_passes_without_any_table_entry(self):
+        result = self.evaluate(self.changes(["docs/a.md", "scripts/b.py", "AGENTS.md", "README.md", ".github/x.yml"]))
+        self.assertEqual(result["status"], "pass", result["reasons"])
+        self.assertEqual(self.issue(result)["result"], "exempt")
+        self.assertTrue(self.issue(result)["auto"])
+        self.assertEqual(result["exemptions"]["auto"], [{"issue": 707, "files": 5}])
+        self.assertEqual(result["exemptions"]["used"], [])
+        self.assertIn("自动豁免（改动全是非运行产物、没有回归行覆盖）：#707（5 个文件）", gate.render(result))
+
+    def test_an_issue_that_changed_a_runtime_file_is_not_exempted(self):
+        for path in ("internal/app/app.go", "src/a.ts", "Makefile", "package.json"):
+            with self.subTest(path=path):
+                result = self.evaluate(self.changes(["docs/a.md", path]))
+                self.assertEqual(result["status"], "fail")
+                self.assertEqual(result["exemptions"]["auto"], [])
+                self.assertEqual(self.issue(result)["result"], "fail")
+                self.assertIn("#707：回归表主表没有「来源 Issue」含它的有效行", result["reasons"])
+
+    def test_a_later_runtime_change_of_the_same_issue_revokes_it(self):
+        changes = self.changes(["docs/a.md"], extra=[["internal/app/app.go"]])
+        result = self.evaluate(changes)
+        self.assertEqual(result["status"], "fail")
+        self.assertEqual(result["exemptions"]["auto"], [])
+
+    def test_fake_program_files_do_not_revoke_it(self):
+        result = self.evaluate(self.changes(["internal/testutil/fakeupstream/a.go", "docs/a.md"]))
+        self.assertEqual(result["status"], "pass", result["reasons"])
+        self.assertEqual(result["exemptions"]["auto"], [{"issue": 707, "files": 2}])
+
+    def test_the_runtime_files_of_a_linked_pull_request_count(self):
+        changes = self.changes(["docs/a.md"])
+        changes["commits"].insert(0, commit("d", "fix(core): 代码\n\nIssue: #708", ["internal/app/app.go"]))
+        changes["commits"].insert(0, commit("e", "Merge pull request #709 from owner/x\n\nCloses #707", parents=2))
+        changes["pr_commits"][709] = ["d" * 40]
+        result = self.evaluate(changes)
+        self.assertEqual(self.issue(result)["result"], "fail")
+
+    def test_an_issue_with_files_nowhere_is_not_exempted(self):
+        # linked only by `Closes #712` of a pull request: no file is known, so nothing is vouched for
+        changes = v196_changes([gate.MATRIX_PATH])
+        changes["commits"].append(commit("a", "Merge pull request #711 from owner/y\n\nCloses #712", parents=2))
+        result = self.evaluate(changes)
+        self.assertEqual(self.issue(result, 712)["result"], "fail")
+        self.assertEqual(result["exemptions"]["auto"], [])
+
+    def test_an_issue_that_has_a_row_is_still_checked_through_it(self):
+        stale = [("R-707", "#707", "OK", f"{OLD8} 2026-11-20", "链接"), *passing_rows()]
+        result = self.evaluate(self.changes(["docs/a.md"]), stale)
+        self.assertEqual(self.issue(result)["result"], "fail")
+        self.assertEqual(result["exemptions"]["auto"], [])
+        good = [("R-707", "#707", "OK", f"{HEAD8} 2026-12-06", "链接"), *passing_rows()]
+        self.assertEqual(self.issue(self.evaluate(self.changes(["docs/a.md"]), good))["result"], "ok")
+
+    def test_a_pull_request_without_an_issue_is_never_exempted(self):
+        changes = self.changes(["docs/a.md"])
+        changes["commits"].append(commit("9", "Merge pull request #710 from owner/x", parents=2))
+        result = self.evaluate(changes)
+        self.assertEqual(self.issue(result, 710)["result"], "fail")
+
+    def test_a_manual_exemption_wins_and_is_not_listed_as_automatic(self):
+        result = gate.evaluate(self.changes(["docs/a.md"]), matrix(passing_rows()),
+                               rules("| #707 | 文档 | 理由 | 2026-11-28 |"))
+        self.assertEqual(result["exemptions"]["auto"], [])
+        self.assertEqual([item["issue"] for item in result["exemptions"]["used"]], [707])
+        self.assertFalse(self.issue(result)["auto"])
+
+    def test_a_merge_commits_own_files_belong_to_the_issue_it_names(self):
+        """#875: conflict-resolution content of a merge that carries an `Issue:` line counts for that Issue."""
+        changes = self.changes(["docs/a.md"])
+        changes["commits"].insert(0, commit("m", "merge: 解冲突\n\nIssue: #707", ["internal/app/app.go"], parents=2))
+        points, _, _ = gate.change_points(changes)
+        self.assertIn("internal/app/app.go", points[707]["files"])
+        self.assertEqual(self.issue(self.evaluate(changes))["result"], "fail")
+        # a clean merge (no files of its own) neither makes a change point nor changes one
+        clean = self.changes(["docs/a.md"])
+        clean["commits"].insert(0, commit("m", "merge: 并入\n\nIssue: #999", [], parents=2))
+        points, _, _ = gate.change_points(clean)
+        self.assertNotIn(999, points)
+        self.assertEqual(self.issue(self.evaluate(clean))["result"], "exempt")
 
 
 class KnownUntrackedTests(unittest.TestCase):
@@ -401,6 +506,8 @@ class ParsingTests(unittest.TestCase):
         agreed = {entry["issue"]: entry["agreed"] for entry in parsed["exemptions"]}
         for number in (777, 783):
             self.assertEqual(agreed.get(number), "2026-12-03")
+        for number in (860, 864, 868):
+            self.assertEqual(agreed.get(number), "2026-12-05")
         # The exemption covers an Issue whose files all sit in docs, scripts or CI (the files of #777 and #783 ...)
         docs_issue = ["AGENTS.md", "dev_ops.md", "docs/regression-matrix.md", "docs/release-gate.md",
                       "scripts/release-gate.py", "scripts/tests/test_release_gate.py", ".github/workflows/ci.yml"]
@@ -415,10 +522,15 @@ class ParsingTests(unittest.TestCase):
         changes = v196_changes([gate.MATRIX_PATH, "docs/release-gate.md", ".github/workflows/ci.yml"])
         changes["commits"].insert(0, commit("b", "docs: 写明 fake\n\nIssue: #777", ["docs/release-gate.md"]))
         changes["commits"].insert(0, commit("c", "ci: 超时\n\nIssue: #783", [".github/workflows/ci.yml"]))
+        for index, number in enumerate((860, 864, 868)):
+            changes["commits"].insert(0, commit(f"d{index}", f"docs: 豁免\n\nIssue: #{number}", ["docs/release-gate.md"]))
         text = (ROOT / gate.RULES_PATH).read_text(encoding="utf-8")
         result = gate.evaluate(changes, matrix(passing_rows()), text)
-        self.assertEqual([item["result"] for item in result["coverage"] if item["issue"] in (777, 783)], ["exempt"] * 2)
-        self.assertEqual(sorted(item["issue"] for item in result["exemptions"]["used"]), [777, 783])
+        listed = (777, 783, 860, 864, 868)
+        self.assertEqual([item["result"] for item in result["coverage"] if item["issue"] in listed], ["exempt"] * 5)
+        # the table rows stay the record of the exemptions made before the rule turned automatic
+        self.assertEqual(sorted(item["issue"] for item in result["exemptions"]["used"]), list(listed))
+        self.assertEqual(result["exemptions"]["auto"], [])
         self.assertEqual(result["exemptions"]["invalid"], [])
         self.assertNotIn("回归表主表没有", "\n".join(r for r in result["reasons"] if "#777" in r or "#783" in r))
 
@@ -1024,6 +1136,34 @@ class GitCollectionTests(unittest.TestCase):
             with contextlib.redirect_stderr(io.StringIO()):
                 self.assertEqual(gate.main(["--repo", repo, "--base", "nope", "--head", head]), 2)
                 self.assertEqual(gate.main(["--repo", repo, "--base", head, "--head", "v0"]), 2)
+
+    def test_a_merge_commit_reports_only_what_it_changed_itself(self):
+        """#875: `git log --cc` lists a merge's own changes (a resolution), not the files it brought in."""
+        with tempfile.TemporaryDirectory() as repo:
+            self.git(repo, "init", "-q", "-b", "main")
+            self.write(repo, "README.md", "x\n")
+            self.git(repo, "commit", "-q", "-m", "init")
+            self.git(repo, "tag", "v0")
+            self.git(repo, "checkout", "-q", "-b", "feat")
+            self.write(repo, "docs/a.md", "a\n")
+            self.git(repo, "commit", "-q", "-m", "docs: a\n\nIssue: #12")
+            self.git(repo, "checkout", "-q", "main")
+            self.write(repo, "docs/b.md", "b\n")
+            self.git(repo, "commit", "-q", "-m", "docs: b\n\nIssue: #13")
+            self.git(repo, "merge", "-q", "--no-ff", "--no-commit", "feat")
+            self.git(repo, "commit", "-q", "-m", "merge: 并入 feat\n\nIssue: #12")
+            clean = gate.collect(repo, "v0", self.git(repo, "rev-parse", "HEAD"))
+            self.assertEqual(clean["commits"][0]["files"], [])
+            points, _, _ = gate.change_points(clean)
+            self.assertEqual(sorted(points[12]["files"]), ["docs/a.md"])
+            self.git(repo, "reset", "-q", "--hard", "HEAD~1")
+            self.git(repo, "merge", "-q", "--no-ff", "--no-commit", "feat")
+            self.write(repo, "src/resolved.ts", "export {}\n")
+            self.git(repo, "commit", "-q", "-m", "merge: 并入 feat 并改 src\n\nIssue: #12")
+            changes = gate.collect(repo, "v0", self.git(repo, "rev-parse", "HEAD"))
+            self.assertEqual(changes["commits"][0]["files"], ["src/resolved.ts"])
+            points, _, _ = gate.change_points(changes)
+            self.assertEqual(gate.runtime_files(points[12]["files"]), ["src/resolved.ts"])
 
     def test_a_row_verified_before_a_docs_only_commit_passes_end_to_end(self):
         """#718: the matrix cannot name its own revision; it names the code revision before it."""
