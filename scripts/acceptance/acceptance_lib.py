@@ -1,6 +1,6 @@
 """Shared helpers for the local acceptance scripts (mock_stack.py, cross_user.py): a small cookie-aware HTTP client,
 PNG encode/decode and multipart upload bodies. Standard library only."""
-import json, os, socket, struct, subprocess, sys, time, uuid, zlib, hashlib, urllib.request, urllib.error, http.cookiejar
+import json, os, socket, struct, subprocess, sys, time, uuid, zlib, urllib.request, urllib.error, http.cookiejar
 
 class NoRedirect(urllib.request.HTTPRedirectHandler):
     def redirect_request(self, *a, **k): return None
