@@ -99,3 +99,44 @@ func TestFilesExpiredScenario(t *testing.T) {
 		}
 	})
 }
+
+// The files-gone scenario is a task first read after its retention ended: the
+// first finished read already answers files_expired true with no output, and no
+// artifact URL is ever handed out (#861).
+func TestFilesGoneScenario(t *testing.T) {
+	const gone = "fake-files-gone"
+	f := newFixture(t, fakeupstream.Config{})
+	id := f.create("/generation/text-to-model", textBody(), gone)
+	_, first := f.finish(id, gone)
+	data, _ := first["data"].(map[string]any)
+	if data["status"] != statusSuccess {
+		t.Fatalf("status = %v, billing metadata and status stay (task lifecycle page)", data["status"])
+	}
+	if expired, ok := data["files_expired"].(bool); !ok || !expired {
+		t.Fatalf("files_expired = %v, want true on the first finished read", data["files_expired"])
+	}
+	if _, has := data["output"]; has {
+		t.Fatal("a task whose files are gone still has output")
+	}
+	raw, _ := data["files_expire_at"].(string)
+	if deadline, err := time.Parse(time.RFC3339, raw); err != nil || !deadline.Before(time.Now()) {
+		t.Fatalf("files_expire_at = %q (err %v), want a time already passed", raw, err)
+	}
+	// Every later read stays expired: no URL is handed out after the first one.
+	_, _, again := f.do(http.MethodGet, "/tasks/"+id, gone, nil)
+	againData, _ := again["data"].(map[string]any)
+	if expired, _ := againData["files_expired"].(bool); !expired || againData["output"] != nil {
+		t.Fatalf("a later read of a task whose files are gone = %v", againData)
+	}
+	// The files themselves are gone too: a direct request for one is refused.
+	status, _, body := f.download(f.base() + "/artifacts/" + id + "/model.glb")
+	if status != http.StatusForbidden || !strings.Contains(string(body), "<Code>AccessDenied</Code>") {
+		t.Fatalf("download of a gone task's file = %d %s", status, body)
+	}
+	// A task not created under the scenario keeps its first finished read.
+	other := f.create("/generation/text-to-model", textBody(), key)
+	_, normal := f.finish(other, key)
+	if normalData, _ := normal["data"].(map[string]any); normalData["output"] == nil {
+		t.Fatal("a normal task lost its output")
+	}
+}

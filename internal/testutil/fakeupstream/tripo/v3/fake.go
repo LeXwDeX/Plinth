@@ -334,11 +334,13 @@ type task struct {
 	format        string
 
 	// created is when the task was accepted; filesRetention shows the retention
-	// fields, filesExpiring marks a task of the files-expired scenario and
-	// finishedReads counts its finished reads (files_expiry.go, #836).
+	// fields, filesExpiring marks a task of the files-expired or files-gone
+	// scenario, filesGone one whose files are gone from its first finished read,
+	// and finishedReads counts its finished reads (files_expiry.go, #836, #861).
 	created        time.Time
 	filesRetention bool
 	filesExpiring  bool
+	filesGone      bool
 	// usdAmounts shows the USD fields of the Billing page (usd_amounts.go, #837).
 	usdAmounts    bool
 	finishedReads int
@@ -853,7 +855,8 @@ func (h *handler) create(k kind) http.HandlerFunc {
 			writeJSON(w, http.StatusBadRequest, h.envelope(h.taskError, 1004, message, "Refer to the API documentation for parameter requirements"))
 			return
 		}
-		t := &task{id: h.newID(), kind: k, typ: k.Type, request: body, scenario: fakeupstream.ScenarioOf(r), expiredIssues: fakeupstream.ExpiredIssues(r), created: time.Now().UTC(), filesExpiring: requestedScenario(r, scenarioFilesExpired)}
+		t := &task{id: h.newID(), kind: k, typ: k.Type, request: body, scenario: fakeupstream.ScenarioOf(r), expiredIssues: fakeupstream.ExpiredIssues(r), created: time.Now().UTC(), filesGone: requestedScenario(r, scenarioFilesGone)}
+		t.filesExpiring = t.filesGone || requestedScenario(r, scenarioFilesExpired)
 		t.filesRetention = t.filesExpiring || requestedScenario(r, scenarioFilesRetention)
 		t.usdAmounts = requestsUSD(r)
 		if k.Path == "/models/convert" {
@@ -1291,7 +1294,8 @@ func (h *handler) pollBody(r *http.Request, t *task, status string) map[string]a
 		return body
 	}
 	// The retention fields (files_expiry.go, #836): lost is a read after the
-	// files of a files-expired task are gone, which has no output.
+	// files are gone (every read of a files-gone task, every read after the first
+	// of a files-expired task), which has no output (#861).
 	lost := status == statusSuccess && h.noteFinishedRead(t)
 	if status == statusSuccess {
 		defer t.showRetention(data, lost)

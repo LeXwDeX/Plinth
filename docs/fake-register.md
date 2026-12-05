@@ -18,7 +18,7 @@
 
 | Provider / API | real | constructed | gap | 合计 | 最近一次真实调用 |
 |---|---|---|---|---|---|
-| `tripo/v3` | 27 | 36 | 2 | 65 | 2026-11-25 |
+| `tripo/v3` | 27 | 37 | 2 | 66 | 2026-11-25 |
 | `openai/v1` | 5 | 17 | 0 | 22 | 2026-11-25 |
 | `meshy/openapi-v1` | 25 | 28 | 0 | 53 | 2026-11-25 |
 | `meshy/openapi-v2` | 7 | 6 | 0 | 13 | 2026-11-24 |
@@ -27,7 +27,7 @@
 | `gemini/images-v1` | 2 | 5 | 3 | 10 | 2026-10-29 |
 | `jimeng/api-v3` | 3 | 7 | 0 | 10 | 2026-11-29 |
 | `matting/api-v1` | 3 | 6 | 0 | 9 | 2026-11-23 |
-| 合计 | 86 | 133 | 11 | 230 | 2026-11-29 |
+| 合计 | 86 | 134 | 11 | 231 | 2026-11-29 |
 
 「最近一次真实调用」取该版本 `real` 条目所引样本中最新的 `captured_at_utc`；未入库的真实观测不计入。
 
@@ -177,6 +177,15 @@
 - 核对日期：2026-12-04
 - 没有真实样本的原因：没有真实过期任务的样本（保留期 7 天，且 #836 不允许走真实调用）；过期后下载失败的 HTTP 状态与体沿用 CloudFront 对失效签名 URL 的已观测分支，是否与保留期删除后的文件一致未核实
 - 备注：fake 等不了 7 天，用场景词代替时间：第一次读取之后一律视为已过期。官方还写：过期的 task_id 传给下游端点返回 400（code=2006），fake 未模拟这一条（转换与加工的过期来源另案，不在 #836 范围）；旧响应里可能出现内部状态 banned / expired，官方说统一报为 failed，fake 不发出。
+
+#### `tripo-v3/files-gone` · state-machine · constructed
+
+- 端点：`GET /tasks/{task_id}`、`GET /artifacts/{task_id}/{name}`
+- 行为：files-gone 场景：任务在保留期结束之后才第一次被读取，因此第一次完成读取就已是过期体：200、status 仍为 success、计费信息保留，files_expired 为 true、files_expire_at 已过去、output 字段整个省略；之后每次读取相同，不给出产物 URL，直接请求产物下载也失败（403 text/xml AccessDenied，与 files-expired 同一条分支）。files-expired 场景的第一次完成读取仍是正常成功体，用来模拟“先取到 URL、之后下载失败”。
+- 依据：Tripo 官方 Task Lifecycle 页：过期后 files_expired 为 true 且 V3 响应省略 output；GET /v3/tasks/{task_id} 仍返回 200 且状态与计费元数据保留；应检查 files_expired === true 而不是 output === null（Asset retention / files_expired，读取 2026-12-05）
+- 核对日期：2026-12-05
+- 没有真实样本的原因：没有真实过期任务的样本（保留期 7 天，3D 只用 fake）；场景词代替时间流逝，过期体形态与 files-expired 相同，同样未与真实样本核对
+- 备注：只用于第一次完成读取就会终结的步骤（如 Rig Check，其报告随第一次完成读取返回）或不想先消耗一次读取的测试。过期体与 files-expired 之后的读取完全相同；官方“过期 task_id 传给下游端点返回 400（code=2006）”同样未模拟。
 
 #### `tripo-v3/text-to-model-h-shape` · response-shape · real
 
