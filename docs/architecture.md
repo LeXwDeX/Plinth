@@ -3309,7 +3309,7 @@ fake（`internal/testutil/fakeupstream/hyper3d/api-v2/rigging.go`）：没有真
 **CI 运行位置与主机自检（#79、#97、#86、#685）。**
 
 - `.github/workflows/ci.yml` 的三个门禁作业（`frontend`、`go check`、`go test race`）用同一条 `runs-on` 事件路由表达式（#646、#685）：同仓库分支的 PR（`head.repo.full_name == github.repository`）选择自托管标签集 `["self-hosted","Linux","X64","azure-f16"]`，即维护者自己的、多项目共用且非一次性的一台 runner（`azure-f16` 只是沿用的自定义标签，与 Azure 无关）；fork PR 与手动运行（`workflow_dispatch`，不带输入）选择 GitHub 托管的 `ubuntu-latest`。自托管 runner 掉线时，取消排队的运行，在目标分支手动运行该工作流走托管 runner（步骤见 `dev_test.md` §2「自托管 runner」）。门禁命令、`permissions: contents: read`、Action 的完整 SHA 与 `persist-credentials: false` 保持不变，不使用自定义密钥；每个作业由 `actions/checkout` 的默认清理（`clean: true`）从干净工作区开始，门禁结果不依赖 runner 残留状态。`ci-gate-parity.test.ts` 逐字核对这条表达式并按事件求值，`self-hosted` 只允许出现在其中。
-- 分工：开发期合并只要求主机 CI 状态 `host-ci/gates`；GitHub 作业是晋级 `prod` 前对精确 `main` revision 的最终完整验证，由自托管 runner 或手动回退的托管 runner 完成。
+- 分工：开发过程（草稿 PR、标为就绪、合并到 `main`）不运行 CI，分支保护不要求状态检查；CI 只在发布前对精确的 `main` 发布候选运行一次，由主机 CI 状态 `host-ci/gates` 承担。GitHub 作业只保留手动运行（工作流目前处于手动停用状态），不再是晋级 `prod` 前的必需验证。`ci.yml` 现有的 `pull_request`（`ready_for_review`）触发条目、上一条的自托管路由、守门测试对它们的描述暂保持与 `ci.yml` 现状一致（未实现的清理：移除 `pull_request` 触发条目，见 #876，发布后做）；在清理之前，防止开发期误触发靠工作流的手动停用，而不是 `ci.yml`。
 - 路由不是隔离边界：同仓库分支的 PR 可以修改工作流，自托管 runner 因此信任所有有写权限的人；合并前须审查工作流改动。静态检查不能证明实际调度、runner 隔离或网络访问；runner 主机的依赖、服务化与权限在仓库之外，由维护者核验。未验证：在自托管 runner 上三个作业多轮稳定全绿与耗时、手动运行实际落到托管 runner、fork PR 实际落到托管 runner（#685 验收项）。
 - 托管 runner 遇到计费墙时：先本机初检，再在指定 `dev-test` 主机对同一精确 SHA 做完整隔离自检，作为 CI 的替代证据（隔离、源码绑定、门禁和报告条件见 `dev_test.md` §2）。自检不生成 GitHub Actions success，不代替 Git hooks 或部署后回归。离线测试不证明实际 runner 调度或隔离。
 
