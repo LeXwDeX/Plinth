@@ -54,7 +54,8 @@ class CITimingTests(unittest.TestCase):
 
     def test_agents_md_carries_no_ci_rules(self):
         # #889: CI rules live in dev_test.md section 2 and docs/deployment.md only.
-        found = re.search(r"\bCI\b|GitHub Actions|host-ci|workflow_dispatch", read("AGENTS.md"))
+        # re.ASCII: without it CJK counts as a word character, so "主机CI" would slip past \bCI\b.
+        found = re.search(r"\bCI\b|GitHub Actions|host-ci|workflow_dispatch|ci\.yml", read("AGENTS.md"), re.ASCII)
         self.assertIsNone(found, f"AGENTS.md must not carry CI rules (#889): {found and found[0]}")
 
     def test_the_regression_matrix_has_no_actions_gate(self):
