@@ -247,7 +247,7 @@ art-ai（单个 Go 进程，单容器）
 
 ## 本地开发
 
-前置工具：Go（[安装说明](https://go.dev/doc/install)；最低 1.26，即 `go.mod`；镜像与 CI 使用 1.27，推荐 1.27）、Node 22（[下载页](https://nodejs.org/en/download)）、pnpm
+前置工具：Go（[安装说明](https://go.dev/doc/install)；最低 1.26，即 `go.mod`；镜像与主机 CI 使用 1.27，推荐 1.27）、Node 22（[下载页](https://nodejs.org/en/download)）、pnpm
 （版本以 `package.json` 的 `packageManager` 为准，用 `npm install -g pnpm@12.5.1` 安装；
 Node 22.21.1 自带的 corepack 0.34.0 执行 `corepack enable` 取不到该版本，若装过 corepack
 shim，先 `corepack disable`）、`git`、`python3`、`bash`、`jq` 与 `sqlite3`（部分前端测试和

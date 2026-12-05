@@ -9,7 +9,6 @@ import importlib.util
 import io
 import json
 import os
-import re
 from pathlib import Path
 import subprocess
 import tarfile
@@ -400,134 +399,31 @@ class AttemptOutcomes(unittest.TestCase):
         self.assertFalse(retry)
 
 
-ACT_LOG = (
-    "\x1b[36m[ci/frontend]\x1b[0m \U0001f3c1  Job succeeded\n"
-    "[ci/go check] \U0001f3c1  Job failed\n"
-    "[ci/go test race] \U0001f680  Start image=x\n")
-
-
-class WorkflowReplay(unittest.TestCase):
-    """The act mode (#86): output parsing, verdict, container limits, pinned download, commit status."""
-
-    def report(self, results, exit_code=0, timed_out=False, events=('pull_request', 'push')):
-        jobs = [{'name': name, 'result': result} for name, result in results.items()]
-        return {'events': [{'event': event, 'exit_code': exit_code, 'timed_out': timed_out, 'jobs': jobs} for event in events]}
-
-    def test_job_results_are_read_from_act_output(self):
-        self.assertEqual(host_run.parse_act_output(ACT_LOG), {'frontend': 'success', 'go check': 'failure'})
-
-    def test_job_ids_and_names_come_from_the_act_list_table(self):
-        table = ("Stage  Job ID        Job name       Workflow name  Workflow file  Events\n"
-                 "0      frontend      frontend       ci             ci.yml         pull_request,push\n"
-                 "0      go-check      go check       ci             ci.yml         pull_request,push\n"
-                 "0      go-test-race  go test race   ci             ci.yml         pull_request,push\n")
-        self.assertEqual(host_run.parse_job_list(table), [('frontend', 'frontend'), ('go-check', 'go check'), ('go-test-race', 'go test race')])
-        # act prefixes its log lines with the job name (padded), not the id.
-        results = host_run.parse_act_output("[ci/go test race    ] \U0001f3c1  Job succeeded\n")
-        self.assertEqual(results.get('go test race'), 'success')
+class CommitStatus(unittest.TestCase):
+    """Docker stats sizes and the `host-ci/gates` commit status."""
 
     def test_sizes_from_docker_stats(self):
         self.assertEqual(host_run.parse_size('1.5GiB'), int(1.5 * (1 << 30)))
         self.assertEqual(host_run.parse_size('512MiB'), 512 << 20)
         self.assertEqual(host_run.parse_size('garbage'), 0)
 
-    def test_verdict_needs_every_event_and_every_job_to_succeed(self):
-        ok = {'frontend': 'success', 'go check': 'success'}
-        self.assertEqual(host_run.workflows_verdict(self.report(ok)), [])
-        self.assertIn('pull_request/go check: failure', host_run.workflows_verdict(self.report({**ok, 'go check': 'failure'})))
-        self.assertIn('push/frontend: not_run', host_run.workflows_verdict(self.report({**ok, 'frontend': 'not_run'})))
-        self.assertIn('pull_request: act exit code 1', host_run.workflows_verdict(self.report(ok, exit_code=1)))
-        self.assertIn('pull_request: timeout', host_run.workflows_verdict(self.report(ok, timed_out=True)))
-        self.assertIn('not every event was replayed', host_run.workflows_verdict(self.report(ok, events=('push',))))
-        self.assertIn('no events were replayed', host_run.workflows_verdict({'events': []}))
-
-    def test_act_containers_get_the_same_limits_as_the_gate_container(self):
-        args = preflight_args(act_cache=Path('/ci/act-cache'), runner_image='img@sha256:' + '0' * 64, runner_name='plinth-ci-act:abc', act_job='', run_id='r1')
-        command = host_run.act_command(Path('/ci/tools/act'), Path('/ci/run/r1/src'), 'push', Path('/ci/run/r1/e.json'), args)
-        options = command[command.index('--container-options') + 1]
-        for fragment in ('--cpus 4', f'--memory {DEFAULT_MEMORY_GIB}g', f'--memory-swap {DEFAULT_MEMORY_GIB}g', 'no-new-privileges', host_run.LABEL, '--label plinth.host-ci.slot=0'):
-            self.assertIn(fragment, options)
-        self.assertIn('ubuntu-latest=plinth-ci-act:abc', command)
-        self.assertIn('azure-f16=plinth-ci-act:abc', command)  # self-hosted label for push main / same-repo PRs (#685)
-        self.assertIn('plinth-azure=plinth-ci-act:abc', command)  # kept for replaying older commits with the Azure race route (#78)
-        self.assertEqual(command[command.index('-W') + 1], '/ci/run/r1/src/.github/workflows/ci.yml')  # only ci.yml is replayed
-        self.assertIn('--pull=false', command)  # the derived image exists only locally; act must not try to pull it
-        self.assertEqual(command[command.index('--concurrent-jobs') + 1], '1')
-        self.assertEqual(command[command.index('--container-daemon-socket') + 1], '-')
-        self.assertNotIn('-j', command)
-        self.assertEqual(host_run.act_command(Path('a'), Path('s'), 'push', Path('e'), argparse.Namespace(**{**vars(args), 'act_job': 'frontend'}))[-2:], ['-j', 'frontend'])
-
-    def test_every_runner_label_the_workflow_routes_to_is_mapped_to_the_runner_image(self):
-        # act picks the first label of runs-on that has a -P mapping; generic self-hosted labels are not mapped.
-        workflow = (HERE.parent.parent / '.github' / 'workflows' / 'ci.yml').read_text()
-        routes = re.findall(r'^ {4}runs-on: (.+)$', workflow, re.M)
-        self.assertEqual(len(routes), 3)
-        labels = set()
-        for route in routes:
-            labels.update(label for listed in re.findall(r"fromJSON\('(\[[^']*\])'\)", route) for label in json.loads(listed))
-            labels.update(re.findall(r"\|\| '([\w.-]+)'", route) or [route.strip()])
-        specific = labels - {'self-hosted', 'Linux', 'X64'}
-        self.assertEqual(specific, {'azure-f16', 'ubuntu-latest'})
-        args = preflight_args(act_cache=Path('/c'), runner_image='i', runner_name='plinth-ci-act:abc', act_job='', run_id='r1')
-        command = host_run.act_command(Path('act'), Path('src'), 'push', Path('e.json'), args)
-        mapped = {command[i + 1].split('=')[0] for i, part in enumerate(command) if part == '-P'}
-        self.assertLessEqual(specific, mapped)
-        self.assertEqual({command[i + 1].split('=')[1] for i, part in enumerate(command) if part == '-P'}, {'plinth-ci-act:abc'})
-
-    def test_replayed_pull_request_comes_from_this_repository_so_it_takes_the_self_hosted_route(self):
-        pr = host_run.event_payload('pull_request', 'a' * 40, 'owner/repo')
-        self.assertEqual(pr['pull_request']['head']['repo']['full_name'], 'owner/repo')
-        self.assertEqual(pr['pull_request']['head']['sha'], 'a' * 40)
-        self.assertEqual(pr['repository']['full_name'], 'owner/repo')
-        push = host_run.event_payload('push', 'b' * 40, 'owner/repo')
-        self.assertEqual((push['ref'], push['after'], push['repository']['full_name']), ('refs/heads/main', 'b' * 40, 'owner/repo'))
-
-    def test_a_download_that_does_not_match_the_pinned_digest_is_refused_and_removed(self):
-        with tempfile.TemporaryDirectory() as base:
-            buffer = io.BytesIO()
-            with tarfile.open(fileobj=buffer, mode='w:gz') as archive:
-                info = tarfile.TarInfo('act')
-                info.size = 3
-                archive.addfile(info, io.BytesIO(b'abc'))
-            with mock.patch.object(host_run.urllib.request, 'urlopen', return_value=io.BytesIO(buffer.getvalue())), \
-                    mock.patch.object(host_run, 'say'), self.assertRaises(host_run.Stop) as stop:
-                host_run.ensure_act(Path(base), 'v0.2.89', '0' * 64)
-            self.assertEqual(stop.exception.status, 'act_checksum_mismatch')
-            self.assertFalse((Path(base) / 'tools' / 'act-v0.2.89' / 'act.tar.gz').exists())
-            self.assertFalse((Path(base) / 'tools' / 'act-v0.2.89' / 'act').exists())
-
-    def test_the_derived_runner_image_is_named_after_its_recipe_and_built_once(self):
-        args = preflight_args(runner_image='img@sha256:' + '0' * 64)
-        calls = []
-        def fake_docker(*a, **k):
-            calls.append(a)
-            return subprocess.CompletedProcess(a, 1 if a[0] == 'image' else 0, stdout='', stderr='')
-        with mock.patch.object(host_run, 'docker', fake_docker), mock.patch.object(host_run, 'say'), \
-                mock.patch.object(host_run.subprocess, 'run', return_value=subprocess.CompletedProcess([], 0)) as build:
-            name = host_run.ensure_runner_image(args)
-        self.assertRegex(name, r'^plinth-ci-act:[0-9a-f]{12}$')
-        self.assertIn(b'sqlite3', build.call_args.kwargs['input'])
-        self.assertIn(b'FROM img@sha256:', build.call_args.kwargs['input'])
-        other = host_run.RUNNER_DOCKERFILE.format(base='other@sha256:' + '1' * 64)
-        self.assertNotEqual(name.split(':')[1], __import__('hashlib').sha256(other.encode()).hexdigest()[:12])
-
-    def test_pins_are_well_formed(self):
-        self.assertRegex(run.ACT_VERSION, host_run.ACT_VERSION.pattern)
-        self.assertRegex(run.ACT_SHA256, r'^[0-9a-f]{64}$')
-        self.assertRegex(run.RUNNER_IMAGE, host_run.RUNNER_IMAGE.pattern)
+    def test_there_is_no_workflow_replay_left(self):
+        # The act replay of .github/workflows was removed (#886, #892): no flag, no status context, no host mode.
+        self.assertEqual(run.STATUS_CONTEXTS, {'gates': 'host-ci/gates', 'docs': 'host-ci/gates'})
+        for name in ('ACT_VERSION', 'ACT_SHA256', 'RUNNER_IMAGE'):
+            self.assertFalse(hasattr(run, name), name)
+        for name in ('run_workflows', 'workflows_verdict', 'act_command', 'ensure_act', 'ensure_runner_image', 'event_payload'):
+            self.assertFalse(hasattr(host_run, name), name)
+        with mock.patch('sys.stderr', new=io.StringIO()), self.assertRaises(SystemExit):
+            run.main(['--workflows'])
 
     def test_commit_status_reflects_the_verdict_and_counts(self):
-        passing = {'mode': 'workflows', 'verdict': 'pass', 'workflows': {'act_pinned': 'v0.2.89', **self.report({'a': 'success', 'b': 'success'})}}
-        self.assertEqual(run.status_of(passing), ('success', '4/4 workflow jobs passed in 2 events, act v0.2.89'))
-        failing = {'mode': 'workflows', 'verdict': 'fail', 'reasons': ['push/a: failure'],
-                   'workflows': {'act_pinned': 'v0.2.89', 'filter_job': 'a', **self.report({'a': 'failure'})}}
-        state, text = run.status_of(failing)
-        self.assertEqual(state, 'failure')
-        self.assertIn('0/2 workflow jobs passed', text)
-        self.assertIn('only job a', text)
         gates = [{'name': 'go vet', 'result': 'pass'}, {'name': 'go test race', 'result': 'fail'}, {'name': 'external links', 'result': 'not_run'}]
         self.assertEqual(run.status_of({'verdict': 'fail', 'attempts': [{'entry': {'gates': gates}}], 'reasons': ['gate go test race: fail']}),
                          ('failure', '1/2 gates passed (verify-local --race, clean container); gate go test race: fail'))
+        passing = [{'name': 'go vet', 'result': 'pass'}, {'name': 'go test race', 'result': 'pass'}]
+        self.assertEqual(run.status_of({'verdict': 'pass', 'attempts': [{'entry': {'gates': passing}}]}),
+                         ('success', '2/2 gates passed (verify-local --race, clean container)'))
         self.assertIsNone(run.status_of({'verdict': 'not_run'}))
 
     def test_status_is_written_with_gh_under_the_right_context_and_never_for_not_run(self):
@@ -538,13 +434,13 @@ class WorkflowReplay(unittest.TestCase):
         def fake_run(command, **kwargs):
             calls.append(command)
             return subprocess.CompletedProcess(command, 0, stdout='', stderr='')
-        result = {'mode': 'workflows', 'verdict': 'pass', 'workflows': {'act_pinned': 'v1.2.3', **self.report({'a': 'success'})}}
+        result = {'verdict': 'pass', 'attempts': [{'entry': {'gates': [{'name': 'go vet', 'result': 'pass'}]}}]}
         with mock.patch.object(run, 'repo_slug', return_value='o/r'), mock.patch.object(run.subprocess, 'run', fake_run):
             self.assertTrue(run.write_status(Path('.'), 'f' * 40, result))
             self.assertFalse(run.write_status(Path('.'), 'f' * 40, {'verdict': 'not_run'}))
         self.assertEqual(len(calls), 1)
         self.assertEqual(calls[0][:5], ['gh', 'api', '-X', 'POST', f"repos/o/r/statuses/{'f' * 40}"])
-        self.assertIn('context=host-ci/workflows', calls[0])
+        self.assertIn('context=host-ci/gates', calls[0])
         self.assertIn('state=success', calls[0])
         self.assertFalse(any(part.startswith('target_url') for part in calls[0]))
         with mock.patch.object(run, 'repo_slug', return_value='o/r'), mock.patch.object(run.subprocess, 'run', fake_run):
@@ -671,7 +567,7 @@ class DocsFastPath(unittest.TestCase):
                 self.assertFalse(run.is_docs_only([excluded]))
                 self.assertFalse(run.is_docs_only(['docs/a.md', excluded]))
         for paths in ([], ['guide.md', 'main.go'], ['docs/fake-register.md'], ['docs/fake-register.md', 'README.md'],
-                      ['notes.md.bak'], ['docs/a.md', '.github/workflows/ci.yml'], ['docs/image.png'], ['docs/A.MD']):
+                      ['notes.md.bak'], ['docs/a.md', 'scripts/verify-local.py'], ['docs/image.png'], ['docs/A.MD']):
             with self.subTest(paths):
                 self.assertFalse(run.is_docs_only(paths))
 
@@ -846,10 +742,8 @@ class DocsFastPath(unittest.TestCase):
             with self.subTest(label):
                 code, calls, full = self.main(sha)
                 self.assertEqual((code, full, calls), (2, True, nothing))
-        for label, extra in (('--no-docs-fast-path', ['--no-docs-fast-path']), ('--workflows', ['--workflows'])):
-            with self.subTest(label):
-                code, calls, full = self.main(docs, *extra)
-                self.assertEqual((code, full, calls), (2, True, nothing))
+        code, calls, full = self.main(docs, '--no-docs-fast-path')
+        self.assertEqual((code, full, calls), (2, True, nothing))
         self.git('update-ref', '-d', run.DOCS_BASE_REF)
         code, calls, full = self.main(docs)
         self.assertEqual((code, full, calls), (2, True, nothing))
