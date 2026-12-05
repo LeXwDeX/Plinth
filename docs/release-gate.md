@@ -38,7 +38,7 @@ python3 scripts/release-gate.py --base <上一个 tag> --head <候选完整 SHA>
 修改点按 `--base..--head` 的提交计算：
 
 - 非合并提交的 `Issue: #N` 行（`Issues:` 同样识别，一行可写多个 `#N`）引用的每个 Issue；
-- 带 `Issue: #N` 行的合并提交：只算它**自己**改的文件（`git log --cc` 列出的冲突解决、生成物重生成等，不含并入的内容）；这些文件归入它名下的 Issue，没有自己改动的干净合并不产生修改点（#875）；
+- 带 `Issue: #N` 行的合并提交：只算它**自己**改的文件（`git log --cc` 列出的冲突解决、生成物重生成等，不含并入的内容）；这些文件归入它名下的 Issue，没有自己改动的干净合并不产生修改点（#875）。不带 `Issue:` 行的合并提交自己改的文件目前不归入任何修改点，也不算「没有 Issue 引用的提交」（已知缺口，是否按后者处理待定，见 #875）；
 - 每个合并的 PR（提交标题 `Merge pull request #N …`）所关联的 Issue：该 PR 分支上提交的 `Issue:` 行，以及合并提交正文里的 `Closes/Fixes/Resolves #N`。一个 Issue 都没关联的 PR，本身作为修改点 `#N`；
 - 改动到的 fake/Provider/Catalog 区域：`internal/testutil/fakeupstream/`、`internal/providers/`、`internal/catalog/default_catalog.json`（Offering 与参数）。区域不单独要求回归表行，而是触发检查 ②。
 

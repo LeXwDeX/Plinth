@@ -48,7 +48,7 @@
 
 | ID | 功能 / 行为 | 来源 Issue | 验证层 | 命令或脚本 | 期望 | 状态 | 最后验证 | 证据 | 备注 |
 |---|---|---|---|---|---|---|---|---|---|
-| G1 | 本机门禁（含 race） | #86、#218 | unit | `python3 scripts/verify-local.py --race` | `dev_test.md` §2 的 11 项门禁全部通过（`--race` 加跑第 7 项） | OK | — | | pre-push 跑不带 `--race` 的同一套 |
+| G1 | 本机门禁（含 race） | #86、#218 | unit | `python3 scripts/verify-local.py --race` | `dev_test.md` §2 的 11 项门禁全部通过（`--race` 加跑第 7 项） | OK | — | | 装上本地门禁钩子后 pre-push 跑不带 `--race` 的同一套（钩子安装默认只预览，见 `dev_test.md`「本地统一入口与 pre-push 复用」；维护者本机目前没装，见「交付硬门禁」） |
 | G2 | 主机 CI：干净容器跑门禁 | #97 | unit | `python3 scripts/host-ci/run.py <sha>` | 提交状态 `host-ci/gates` success，11/11 | OK | fc2bf5f5 2026-11-28 | E2 | 集成 PR #706 的最终 head，合并后即 f5bc5e10；开发过程不运行 CI，这是发布前唯一的完整 CI，对发布候选运行一次，候选之后只改非运行产物的提交沿用该结果（#876） |
 | G3 | 工作流重放 | #86 | unit | `python3 scripts/host-ci/run.py <sha> --workflows` | 提交状态 `host-ci/workflows` success | OK | — | | GitHub Actions 不可用时使用 |
 | G5 | 本表与脚本不脱节 | #705 | unit | `python3 -m unittest scripts.tests.test_regression_matrix` | 表里路径都存在、状态合法、`GAP` 有备注、必跑脚本在主表、`AGENTS.md` 引用本表 | OK | 5348f0d4 2026-11-29 | CI | 随 G1 的「scripts tests」运行 |

@@ -67,7 +67,7 @@ CI 作业分组：`frontend`（第 1–4 项，只装一次依赖）、`go check
 
 | | GitHub Actions |
 |---|---|
-| 触发 | 只保留手动运行（`workflow_dispatch`）。开发过程（草稿 PR、标为就绪、合并到 `main`）都不运行 CI；仓库里该工作流目前处于手动停用状态，需要时再启用后手动运行（#876）。`ci.yml` 里仍留着 `pull_request`（`ready_for_review`，`paths-ignore: ['**/*.md']`）触发条目，清理它见 #876，发布后做 |
+| 触发 | 只保留手动运行（`workflow_dispatch`）。开发过程（草稿 PR、标为就绪、合并到 `main`）都不运行 CI；仓库里该工作流目前处于手动停用状态，需要时再启用后手动运行，运行完立即重新停用（启用期间下面残留的 `ready_for_review` 触发条目会生效，#876）。`ci.yml` 里仍留着 `pull_request`（`ready_for_review`，`paths-ignore: ['**/*.md']`）触发条目，清理它见 #876，发布后做 |
 | runner | 三个作业用同一条 `runs-on` 路由表达式（#646、#685）：同仓库分支的 PR 走维护者的自托管 runner（标签 `azure-f16`；PR 不再触发 CI，这一支目前不会命中）；fork PR 与手动运行（`workflow_dispatch`）走 GitHub 托管的 `ubuntu-latest`。规则见下方「自托管 runner」 |
 | 依赖源 | 门禁作业仅使用公共 npm registry（`registry.npmjs.org`）与公共 Go proxy，不访问内网主机；须核验运行时配置与网络，静态工作流检查不能证明实际访问 |
 | 工具链 | Node 22、Go 1.27、pnpm 取 `package.json` 的 `packageManager`（与 `Dockerfile.go-runtime` 一致） |
