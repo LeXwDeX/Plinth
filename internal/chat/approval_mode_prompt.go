@@ -2,6 +2,7 @@ package chat
 
 import (
 	"context"
+	"strconv"
 	"strings"
 
 	"github.com/LeXwDeX/Plinth/internal/approvalpolicy"
@@ -37,7 +38,7 @@ func (orchestrator *Orchestrator) approvalModePrompt(ctx context.Context, ownerI
 	}
 	block := strings.NewReplacer(
 		"{mode}", text.Label,
-		"{description}", text.Description,
+		"{description}", orchestrator.checkpointText(mode, text.Description),
 	).Replace(prompt.ContextTemplate)
 	if mode == approvalpolicy.ModeBudget {
 		// The budget mode's own fact: whether a plan is active, what it allows
@@ -47,6 +48,17 @@ func (orchestrator *Orchestrator) approvalModePrompt(ctx context.Context, ownerI
 		block += orchestrator.productionBudgetPrompt(ctx, ownerID, sessionID)
 	}
 	return block
+}
+
+// checkpointText fills the {checkpoint} placeholder of an Agent-facing text
+// with the approval window the Schema declares for the mode
+// (approval_policy.generation_checkpoint, #702), so the number the Agent reads
+// is the one the server enforces and a changed window changes the text too.
+// A mode without a window keeps no number: the Catalog validation refuses a
+// text that names the placeholder for such a mode.
+func (orchestrator *Orchestrator) checkpointText(mode, text string) string {
+	return strings.ReplaceAll(text, "{checkpoint}",
+		strconv.Itoa(orchestrator.schema.ApprovalPolicy.GenerationCheckpoint[mode]))
 }
 
 // productionBudgetPrompt renders the session's production budget through the
@@ -61,8 +73,12 @@ func (orchestrator *Orchestrator) productionBudgetPrompt(ctx context.Context, ow
 		return ""
 	}
 	format := budget.AmountFormat{LegacyLabel: config.LegacyUnitLabel, Separator: config.UnitSeparator}
+	// The notes and the no-plan text are inserted by the replacer below and
+	// never rescanned, so their own {checkpoint} is filled first. A plan's own
+	// line is the plan's data and is inserted as it is.
+	window := strconv.Itoa(orchestrator.schema.ApprovalPolicy.GenerationCheckpoint[approvalpolicy.ModeBudget])
 	state, limit, spent, reserved, remaining := config.NoPlanState, "0", "0", "0", "0"
-	planText := config.NoPlanText
+	planText := strings.ReplaceAll(config.NoPlanText, "{checkpoint}", window)
 	acceptance, checkpoints, contingencies := "", "", ""
 	summary, found, err := orchestrator.service.ProductionBudgetSummary(ctx, ownerID, sessionID)
 	if err != nil || !found {
@@ -103,6 +119,7 @@ func (orchestrator *Orchestrator) productionBudgetPrompt(ctx context.Context, ow
 	if orchestrator.texts != nil {
 		report = orchestrator.text(ctx, report)
 	}
+	autoApproval = strings.ReplaceAll(autoApproval, "{checkpoint}", window)
 	return strings.NewReplacer(
 		"{state}", label,
 		"{limit}", limit,
@@ -115,5 +132,6 @@ func (orchestrator *Orchestrator) productionBudgetPrompt(ctx context.Context, ow
 		"{contingencies}", contingencies,
 		"{auto_approval}", autoApproval,
 		"{report}", report,
+		"{checkpoint}", window,
 	).Replace(config.ContextTemplate)
 }

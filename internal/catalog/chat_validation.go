@@ -1238,6 +1238,34 @@ func validateApprovalPolicy(policy ChatApprovalPolicySchema, capabilities []Capa
 	if err := validateApprovalPrompt(policy.Prompt, offered); err != nil {
 		return err
 	}
+	// #856: a text that names {checkpoint} is filled from the window of its
+	// mode, so a mode without a window must not use the placeholder.
+	for _, mode := range policy.Prompt.Modes {
+		if strings.Contains(mode.Description, "{checkpoint}") && policy.GenerationCheckpoint[mode.ID] <= 0 {
+			return fmt.Errorf("approval_policy.prompt.modes[%s] 用了 {checkpoint}，但 generation_checkpoint 没有这个模式的窗口", mode.ID)
+		}
+	}
+	// The budget block fills {checkpoint} in its template and in the texts it
+	// inserts (the notes and the no-plan text) with the budget window.
+	budgetTexts := map[string]string{
+		"context_template":   policy.Budget.ContextTemplate,
+		"auto_approval_note": policy.Budget.AutoApprovalNote,
+		"completed_note":     policy.Budget.CompletedNote,
+		"no_plan_text":       policy.Budget.NoPlanText,
+	}
+	for _, state := range policy.Budget.States {
+		budgetTexts["states["+state.ID+"].note"] = state.Note
+	}
+	if policy.GenerationCheckpoint[approvalModeBudget] <= 0 {
+		for name, text := range budgetTexts {
+			if strings.Contains(text, "{checkpoint}") {
+				return fmt.Errorf("approval_policy.budget.%s 用了 {checkpoint}，但 generation_checkpoint 没有 budget 的窗口", name)
+			}
+		}
+	}
+	if strings.Contains(policy.Prompt.ContextTemplate, "{checkpoint}") {
+		return errors.New("approval_policy.prompt.context_template 不能用 {checkpoint}：只有各模式的 description 会按模式窗口填写")
+	}
 	// Historical Catalogs that do not offer budget mode stay readable; a
 	// Catalog that offers it must declare a usable plan budget.
 	if offered[approvalModeBudget] {
