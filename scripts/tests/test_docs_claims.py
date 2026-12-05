@@ -7,6 +7,7 @@ its consent. The patterns are phrases, not whole sentences, so rewording around 
 """
 from pathlib import Path
 import re
+import subprocess
 import unittest
 
 ROOT = Path(__file__).resolve().parents[2]
@@ -63,10 +64,13 @@ class CITimingTests(unittest.TestCase):
 
     def test_the_workflow_ci_removed_by_892_does_not_come_back_in_current_documents(self):
         self.assertFalse((ROOT / ".github" / "workflows" / "ci.yml").exists(), "the CI workflow file is gone (#892)")
-        documents = sorted(path for path in ROOT.rglob("*.md")
-                           if not {"node_modules", "build", ".git", ".claude", ".next", ".agents"} & set(path.relative_to(ROOT).parts))
+        # Only tracked documents: ignored local notes and stores (deploy/local, .pnpm-store, handoff.md) are not
+        # repository documents and must not fail the gate in a maintainer's checkout.
+        listed = subprocess.run(["git", "-C", str(ROOT), "ls-files", "-z", "--", "*.md"],
+                                capture_output=True, check=True).stdout.decode()
+        documents = sorted(name for name in listed.split("\0") if name and (ROOT / name).is_file())
         self.assertGreater(len(documents), 20, "the scan found the repository documents")
-        scanned = [str(path.relative_to(ROOT)) for path in documents] + list(WORKFLOW_FREE_FILES)
+        scanned = documents + list(WORKFLOW_FREE_FILES)
         for name in scanned:
             if name in WORKFLOW_EXEMPT_DOCS:
                 continue

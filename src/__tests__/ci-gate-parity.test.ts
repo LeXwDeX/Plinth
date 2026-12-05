@@ -189,8 +189,8 @@ describe('host CI parity with the gates (#86)', () => {
     const runtime = read('Dockerfile.go-runtime');
     const node = /^FROM node:(\d+(?:\.\d+)*)(?:[-@ ].*)?$/m.exec(runtime)![1];
     const go = /^FROM golang:(\d+(?:\.\d+)*)(?:[-@ ].*)?$/m.exec(runtime)![1];
-    expect(dockerfile).toMatch(new RegExp(`^FROM node:${node.replace('.', '\\.')}-bookworm@sha256:[0-9a-f]{64} AS node$`, 'm'));
-    expect(dockerfile).toMatch(new RegExp(`^FROM golang:${go.replace('.', '\\.')}-bookworm@sha256:[0-9a-f]{64}$`, 'm'));
+    expect(dockerfile).toMatch(new RegExp(`^FROM node:${node.replaceAll('.', '\\.')}-bookworm@sha256:[0-9a-f]{64} AS node$`, 'm'));
+    expect(dockerfile).toMatch(new RegExp(`^FROM golang:${go.replaceAll('.', '\\.')}-bookworm@sha256:[0-9a-f]{64}$`, 'm'));
   });
 
   it('keeps the tunable defaults identical in run.py, host_run.py and dev_test.md', () => {
