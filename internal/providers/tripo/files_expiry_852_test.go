@@ -107,7 +107,10 @@ func TestNativeProcessingWithConversionsReportsExpiredResult(t *testing.T) {
 			if finished := stack.finish(accepted.Job.RemoteID); finished["status"] != "success" || finished["files_expired"] != false {
 				t.Fatalf("first finished read = %v", finished)
 			}
-			observed, err := stack.adapter.Observe(context.Background(), rigObserve(request, accepted))
+			// The observe carries a dispatch permit, as the kernel's does, so a
+			// conversion could be dispatched here: none may be.
+			permitted := generation.WithDispatchCheckpointer(context.Background(), &nativeDeliveryPermit{})
+			observed, err := stack.adapter.Observe(permitted, rigObserve(request, accepted))
 			wantExpired(t, observed, err)
 			if converts := stack.recorder.posts("models/convert"); len(converts) != 0 {
 				t.Fatalf("%d conversions started for files that are gone: %v", len(converts), converts)
