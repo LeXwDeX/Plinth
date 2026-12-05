@@ -18,7 +18,7 @@ import (
 //
 // No real poll sample carries either field (the committed samples predate the
 // policy), so both are constructed from the page, not from a capture (register:
-// tripo-v3/files-retention-fields and tripo-v3/files-expired). The drift tests hold every default poll to the real
+// tripo-v3/files-retention-fields, tripo-v3/files-expired and tripo-v3/files-gone). The drift tests hold every default poll to the real
 // samples, so the fields appear only on a task whose creating request names one
 // of the two words below.
 //
@@ -27,9 +27,15 @@ import (
 //     the time. The first finished read answers a normal success (with the
 //     retention fields) whose URLs no longer download, which is what a late
 //     materialization sees, and every later read answers the expired object.
+//   - files-gone: the task is first read after its retention ended (a service
+//     that was down for a week), so even the first finished read answers the
+//     expired object. A step that never reads a finished task before it
+//     expires, such as a Rig Check, which completes at its first finished read,
+//     can only meet the expiry this way (#861).
 const (
 	scenarioFilesRetention = "files-retention"
 	scenarioFilesExpired   = "files-expired"
+	scenarioFilesGone      = "files-gone"
 )
 
 // filesRetentionDays is the deadline offset the page gives: creation date + 8
@@ -44,12 +50,13 @@ func filesExpireAt(created time.Time) time.Time {
 }
 
 // noteFinishedRead counts a finished read of the task and reports whether the
-// files of a files-expired task are gone by it: every read after the first.
+// files of a files-expired task are gone by it: every read after the first, or
+// every read of a files-gone task.
 func (h *handler) noteFinishedRead(t *task) bool {
 	h.mu.Lock()
 	defer h.mu.Unlock()
 	t.finishedReads++
-	return t.filesExpiring && t.finishedReads > 1
+	return t.filesExpiring && (t.filesGone || t.finishedReads > 1)
 }
 
 // showRetention adds the retention fields to a finished task's poll body.

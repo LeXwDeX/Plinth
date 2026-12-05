@@ -406,6 +406,26 @@
       "why_not_real": "没有真实过期任务的样本（保留期 7 天，且 #836 不允许走真实调用）；过期后下载失败的 HTTP 状态与体沿用 CloudFront 对失效签名 URL 的已观测分支，是否与保留期删除后的文件一致未核实"
     },
     {
+      "id": "tripo-v3/files-gone",
+      "provider": "tripo",
+      "api": "v3",
+      "endpoints": [
+        "GET /tasks/{task_id}"
+      ],
+      "category": "state-machine",
+      "status": "constructed",
+      "behavior": "files-gone 场景：任务在保留期结束之后才第一次被读取，因此第一次完成读取就已是过期体：200、status 仍为 success、计费信息保留，files_expired 为 true、files_expire_at 已过去、output 字段整个省略。files-expired 场景的第一次完成读取仍是正常成功体，用来模拟“先取到 URL、之后下载失败”。",
+      "note": "只用于第一次完成读取就会终结的步骤（如 Rig Check，其报告随第一次完成读取返回）或不想先消耗一次读取的测试。过期体与 files-expired 之后的读取完全相同；官方“过期 task_id 传给下游端点返回 400（code=2006）”同样未模拟。",
+      "basis": [
+        {
+          "source": "Tripo 官方 Task Lifecycle 页：过期后 files_expired 为 true 且 V3 响应省略 output；GET /v3/tasks/{task_id} 仍返回 200 且状态与计费元数据保留；应检查 files_expired === true 而不是 output === null",
+          "section": "Asset retention / files_expired，读取 2026-12-05"
+        }
+      ],
+      "checked_at": "2026-12-05",
+      "why_not_real": "没有真实过期任务的样本（保留期 7 天，3D 只用 fake）；场景词代替时间流逝，过期体形态与 files-expired 相同，同样未与真实样本核对"
+    },
+    {
       "id": "tripo-v3/text-to-model-h-shape",
       "provider": "tripo",
       "api": "v3",
