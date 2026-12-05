@@ -24,7 +24,7 @@
 - 本系统依赖的背景去除服务与 `dev-test` 同机（接线地址见 dev-test 运行环境文件 `MATTING_*`，项目目录只记在本地环境资料中，不写入仓库）；若该服务异常，先检查现有容器状态、项目配置与 `/health`，再按实际故障修复并验证；
 
 ### 自动化门禁项
-每项后面的「」是门禁名（本地入口与 CI 作业日志里的名字），（）是执行位置：**本地** 指 `scripts/verify-local.py` 的默认运行（pre-push 即此），**CI** 指 GitHub Actions `.github/workflows/ci.yml`。
+每项后面的「」是门禁名（本地入口与 CI 作业日志里的名字），（）是执行位置：**本地** 指 `scripts/verify-local.py` 的默认运行（装上本地门禁钩子后 pre-push 即此，见「交付硬门禁」），**CI** 指 GitHub Actions `.github/workflows/ci.yml`。
 
 1. **前端 Hook 规则 lint**「frontend lint」（本地 + CI）：`pnpm lint` 必须零 error（ESLint flat config `eslint.config.mjs` 只把 `react-hooks/rules-of-hooks` 设为 error，拦住 #387 那类条件 hook；`react-hooks/exhaustive-deps` 只是 warning，不参与退出码）；
 2. **TypeScript 类型检查**「frontend typecheck」（本地 + CI）：`pnpm exec tsc --noEmit` 必须零错误；
@@ -46,7 +46,7 @@
 **为什么这样分**：第 6、7 项跑的是同一批 Go 测试，第 7 项多开 race detector，因而更严格也更慢（CI 约 21 分钟，本机 8–20 分钟，几个 worktree 同时 push 时还会因负载误报）。因此（决策背景见 `docs/history.md`）：
 
 - **race 只在 CI 跑**：它是最慢的一项，且在 CI 上与本地不争资源；本地需要时用 `python3 scripts/verify-local.py --race` 加跑（排在 `go test` 之后，与本节顺序一致）；
-- **普通 `go test` 只在本地跑**：pre-push 用它在几分钟内拦住测试失败；CI 不再单独跑，因为 race 作业已执行同一批测试；
+- **普通 `go test` 只在本地跑**：本地入口（装上钩子后的 pre-push）用它在几分钟内拦住测试失败；CI 不再单独跑，因为 race 作业已执行同一批测试；
 - **其余各项两处都跑**：都很快；CI 端是不依赖开发机环境的独立复核。
 
 CI 作业分组：`frontend`（第 1–4 项，只装一次依赖）、`go check`（第 5、8、9、10、11 项；第 9、10 项只需 git、python3 与 sqlite3，第 11 项只需 go 与 python3，放在已有作业里不多占 runner 槽位）、`go test race`（第 7 项）。三个作业放在同一 stage，同时排队、互不等待；前端几项合为一个作业，因为每个作业都要单独等一个 runner 槽位，排队时间远长于这几项本身的运行时间。CI 只有这三个作业，不构建镜像（#257）。
@@ -144,7 +144,7 @@ python3 scripts/host-ci/run.py HEAD          # 或任一提交 / 完整 SHA
   - **结果 JSON**：`mode: workflows`，`workflows` 下记录 act 版本、运行器镜像 ID、每个事件的退出码、耗时、各作业结果（日志里找不到结果的作业标 `not_run`）和作业容器内存峰值（每 5 秒取一次带标签容器的 `docker stats`，是采样值）；通过条件是两个事件都重放、act 退出 0 且每个作业 `success`。
 - **结果 JSON**：`sha`、`tree`、`verdict`（pass/fail/not_run）与原因、预检读数（可用内存、swap 用量、磁盘）、镜像（标签、ID、是否本次构建、构建秒数）、每次尝试的容器退出码、`OOMKilled`、入口退出状态、各步骤与各门禁的结果和耗时（未运行的门禁标 `not_run`，不会被当作通过）、cgroup 的 `memory.peak` 与 `memory.events`（`oom_kill`）。通过的条件是：容器退出 0、未被 OOM（`OOMKilled` 与 cgroup `oom_kill` 计数都为 0）、没有超时、入口报告 `passed` 且每个门禁都是 `pass`。
 - **抖动**：启动器可能偶发“创建的身份/配置与请求不一致”，检出的提交/tree 与期望不符同属此类。遇到时自动用全新的暂存目录重试一次，首次尝试的证据（`attempt-1/` 下的创建配置、容器日志、结果）保留在结果里；第二次仍不一致就按失败处理，不再重试。门禁本身失败（测试红、类型错误等）不重试。
-- **本工具不是 GitHub self-hosted runner**：原先「不做 GitHub self-hosted runner」的决定（#79：公开仓库的 fork PR 可以改工作流，把任意代码送到内网主机上执行）已由 #685 改为只让推送 `main` 与同仓库 PR 使用上文「自托管 runner」，fork PR 仍不进自建机器。主机 CI 本身不变：由维护者手动对已审查的提交触发，不监听任何平台事件，也不注册 runner。
+- **本工具不是 GitHub self-hosted runner**：原先「不做 GitHub self-hosted runner」的决定（#79：公开仓库的 fork PR 可以改工作流，把任意代码送到内网主机上执行）已由 #685 改为只让同仓库 PR 使用上文「自托管 runner」（推送 `main` 早已不触发 Actions，PR 现在也不再触发，#876），fork PR 仍不进自建机器。主机 CI 本身不变：由维护者手动对已审查的提交触发，不监听任何平台事件，也不注册 runner。
 - **换 runner 时复用**：门禁逻辑只在 `scripts/verify-local.py` 和 `Dockerfile.ci` 构建出的镜像里，`run.py` 与 `host_run.py` 只是把镜像送到测试主机运行的薄封装。别的 runner 做三件事：`docker build -f Dockerfile.ci -t plinth-ci .`；按 `scripts/host-ci/entry.sh` 文件头列的挂载（只读 bundle、`/work` 与 `/tmp` tmpfs、可写的 `/scratch` 与 `/out`）和 `CI_SHA`、`CI_TREE` 两个变量 `docker run`（`host_run.py` 的 `container_command` 是现成的参数清单；`/scratch`、`/out` 要让 UID 10001 可写）；读 `/out/result.json` 与退出码。把镜像直接用作某平台的 container job 没有验证过：镜像以非 root 用户运行，各平台对容器用户的要求不同。
 - **边界**：只证明被测提交在该镜像、该资源上限下通过了本节门禁；不代替 Git hooks、独立评审、`dev-test` 发布和发布后 L0/L1/L1 Agent 回归。bundle 带有该提交可达的全部历史，传输前依赖仓库的公开快照检查（`scripts/check-public-tree.sh`）保证历史不含内部标识。镜像构建需要访问公共 npm registry 与 Go proxy，只在依赖或 Dockerfile 变化时发生；运行阶段无网络。纯逻辑与 OOM/超时/预检/锁的离线单测见上文「离线单测与自动化回归」，随 `pnpm test` 运行。
 

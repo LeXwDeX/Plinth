@@ -689,9 +689,9 @@ def auto_exempt(point, matrix, number):
     files = point["files"] | point["pr_files"]
     if point["kind"] != "issue" or not files or runtime_files(files):
         return False
-    if matrix is not None and matrix["main_found"]:
-        return not any(number in row["issues"] and row["state"] != "OBSOLETE" for row in matrix["rows"])
-    return True
+    if matrix is None or not matrix["main_found"]:
+        return False  # whether a row names it cannot be told; the missing matrix fails the gate anyway
+    return not any(number in row["issues"] and row["state"] != "OBSOLETE" for row in matrix["rows"])
 
 
 def evaluate(changes, matrix_text, rules_text, matrix_source=MATRIX_PATH, phase="tag", revisions=None, ci=None):

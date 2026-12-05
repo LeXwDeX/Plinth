@@ -286,6 +286,11 @@ class AutoExemptionTests(unittest.TestCase):
         result = self.evaluate(changes)
         self.assertEqual(self.issue(result)["result"], "fail")
 
+    def test_no_automatic_exemption_without_a_usable_matrix(self):
+        result = gate.evaluate(self.changes(["docs/a.md"]), None, rules())
+        self.assertEqual(result["status"], "fail")
+        self.assertEqual(result["exemptions"]["auto"], [])
+
     def test_every_coverage_entry_carries_auto(self):
         result = self.evaluate(self.changes(["docs/a.md", "internal/app/app.go"]))
         self.assertTrue(all("auto" in item for item in result["coverage"]))
