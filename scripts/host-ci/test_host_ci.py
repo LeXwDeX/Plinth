@@ -464,7 +464,7 @@ class DocsFastPath(unittest.TestCase):
         'internal/x/x_test.go': 'os.ReadFile("../../docs/read.md")\n',
         'src/__tests__/ui.test.ts': "readFileSync('docs/ui.md')\n",
         'scripts/tests/fixtures/odd.txt': 'docs/odd.md\n',  # names a doc but is no runnable test
-        'scripts/tests/test_docs_claims.py': 'pass\n',  # the fixed test (#893): scans every tracked doc, names none
+        'scripts/tests/test_docs_claims.py': 'pass\n',  # the fixed test (#893): this fixture names no doc
     }
     CLAIMS = [run.sys.executable, '-m', 'unittest', 'discover', '-s', 'scripts/tests', '-p', 'test_docs_claims.py']
 
@@ -781,8 +781,8 @@ class DocsFastPathExclusions(unittest.TestCase):
                          'that doc falls back to the full gates; teach docs_test_target in scripts/host-ci/run.py to run them')
 
     def test_a_changed_doc_always_maps_to_test_docs_claims(self):
-        # #893: the test scans every tracked doc through git ls-files, so no test source names it and the scan alone
-        # would never pick it; the fast path adds it as a fixed target for any docs-only change.
+        # #893: the test scans every tracked doc through git ls-files but names only a few of them, so the scan alone
+        # picks it only for those few; the fast path adds it as a fixed target for any docs-only change.
         root = HERE.parent.parent
         self.assertEqual(run.DOCS_FIXED_TESTS, (('python', 'scripts/tests/test_docs_claims.py'),))
         self.assertTrue((root / run.DOCS_FIXED_TESTS[0][1]).is_file())

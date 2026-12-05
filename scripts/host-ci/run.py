@@ -61,8 +61,9 @@ DOCS_BASE_REF = 'refs/remotes/origin/main'
 DOCS_FAST_PATH_EXCLUDED = (
     'docs/fake-register.md',
 )
-# Always run on the docs fast path (#893): test_docs_claims scans every tracked .md through `git ls-files`, so
-# markdown_read_by_tests (which only sees doc paths written in test sources) never selects it for a doc change.
+# Always run on the docs fast path (#893): test_docs_claims scans every tracked .md through `git ls-files`, but
+# markdown_read_by_tests only sees doc paths written in test sources, so it selects the test only for the few docs
+# it names (dev_test.md, AGENTS.md, ...) and misses it for a change to any other doc.
 DOCS_FIXED_TESTS = (('python', 'scripts/tests/test_docs_claims.py'),)
 DOCS_FAST_PATH_LABEL = '纯文档轻量通道，未跑完整门禁'
 DOCS_FAST_PATH_TESTS_LABEL = '纯文档轻量通道（含相关测试），未跑完整门禁'
