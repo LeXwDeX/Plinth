@@ -231,4 +231,14 @@ func TestSkillDirectiveGivesTheReadOnlyBoardFallback856(t *testing.T) {
 	containsNone856(t, "tool directive", directive, "没有图时，先查历史图片与项目资产，都没有就明说没看到图")
 	containsAll856(t, "English tool directive", app.Localization.Bundles["en"].Fields["chat.skills.tool_directive_template"],
 		"read-only look at the board with view_canvas as the fallback", "tell the user what you saw")
+	// The directive says to follow the picked Skill's own instructions, so a
+	// system Skill that skipped the fallback would override it; both defer to
+	// the #753 board line's order when it is present.
+	containsAll856(t, "tool directive", directive, "系统上下文里有画板一行时按它的顺序先看画板")
+	english := app.Localization.Bundles["en"].Fields
+	for _, skill := range app.Chat.Skills.SystemSkills {
+		containsAll856(t, "skill "+skill.ID, skill.Prompt, "只读调用 view_canvas 看画板兜底", "系统上下文里有画板一行时按它的顺序先看画板")
+		containsAll856(t, "English skill "+skill.ID, english["chat.skills.system_skills[id="+skill.ID+"].prompt"],
+			"read-only look at the board with view_canvas as the fallback", "follow its order and look at the board first")
+	}
 }
