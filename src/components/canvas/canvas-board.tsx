@@ -84,7 +84,7 @@ import {
 } from '@/lib/canvas/drawing-geometry';
 import { createRecenterGesture, isEditableTarget } from '@/lib/canvas/recenter-key';
 import { onHeldKeysLost } from '@/lib/canvas/held-keys';
-import { bindMiddleButtonPan } from '@/lib/canvas/middle-pan';
+import { bindMiddleButtonPan, MIDDLE_MOUSE_BUTTON } from '@/lib/canvas/middle-pan';
 import { panelShortcutTabs } from '@/lib/workspace/panel-tabs';
 import { ownsNavigationKeys } from '@/lib/workspace/stage-keys';
 import { canvasShapeOf } from '@/lib/workspace/canvas-size';
@@ -864,7 +864,10 @@ export function CanvasBoard({
     [activeTool, artboard, brushBitmapReady, brushStroke, draftShape, draftStroke, marquee, nodes, maskState, selectionDraft, sessionId, sorted, toWorld],
   );
 
-  const handleStageMouseUp = useCallback(() => {
+  const handleStageMouseUp = useCallback((event?: KonvaEventObject<MouseEvent>) => {
+    // #858: the middle button never starts a gesture here (its press is the view pan's), so its release, even while
+    // the left button is still drawing, must not end a stroke, shape or selection early.
+    if (event?.evt.button === MIDDLE_MOUSE_BUTTON) return;
     if (selectionDraft) {
       const draft = selectionDraft;
       setSelectionDraft(null);
@@ -1633,7 +1636,8 @@ export function CanvasBoard({
                   store.getState().selectNodes(selectionAfterClick(current, nodes, node.id, autoSelect, { shift: false, ctrl }));
                 }
               },
-              onMouseUp: () => {
+              onMouseUp: (event: KonvaEventObject<MouseEvent>) => {
+                if (event.evt.button === MIDDLE_MOUSE_BUTTON) return;
                 const pending = pendingCollapse.current;
                 if (pending && pending.id === node.id) store.getState().selectNodes(clickTargets(nodes, node.id, autoSelect, pending.ctrl));
                 pendingCollapse.current = null;

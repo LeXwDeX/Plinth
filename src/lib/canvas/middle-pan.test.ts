@@ -134,6 +134,39 @@ describe('middle-button pan (#858)', () => {
     expect((left as Event & { cancelBubble: boolean }).cancelBubble).toBe(true);
     expect(active).toHaveBeenCalledTimes(1);
   });
+
+  it('keeps the release click cancelled when another button is pressed mid-pan', () => {
+    const { element, win, fire } = setup();
+    fire(element, 'mousedown', { button: MIDDLE_MOUSE_BUTTON, buttons: 4 });
+    // The window capture listener sees every press first, as the browser dispatches it.
+    fire(win, 'mousedown', { button: 0, buttons: 5 });
+    fire(element, 'mousedown', { button: 0, buttons: 5 });
+    fire(win, 'mouseup', { button: 0 });
+    fire(win, 'mouseup', { button: MIDDLE_MOUSE_BUTTON });
+    expect(fire(win, 'auxclick', { button: MIDDLE_MOUSE_BUTTON }).defaultPrevented).toBe(true);
+  });
+
+  it('keeps the context menu of a right press mid-pan from the board, and leaves it alone otherwise', () => {
+    const { element, win, fire } = setup();
+    const before = fire(element, 'contextmenu', { button: 2 });
+    expect(before.defaultPrevented).toBe(false);
+    expect((before as Event & { cancelBubble: boolean }).cancelBubble).toBe(false);
+    fire(element, 'mousedown', { button: MIDDLE_MOUSE_BUTTON, buttons: 4 });
+    const during = fire(element, 'contextmenu', { button: 2 });
+    expect(during.defaultPrevented).toBe(true);
+    expect((during as Event & { cancelBubble: boolean }).cancelBubble).toBe(true);
+    fire(win, 'mouseup', { button: MIDDLE_MOUSE_BUTTON });
+    expect(fire(element, 'contextmenu', { button: 2 }).defaultPrevented).toBe(false);
+  });
+
+  it('drops a stale pan whose release was lost instead of swallowing the next press', () => {
+    const { element, active, fire } = setup();
+    fire(element, 'mousedown', { button: MIDDLE_MOUSE_BUTTON, buttons: 4 });
+    const left = fire(element, 'mousedown', { button: 0, buttons: 1 });
+    expect(active).toHaveBeenLastCalledWith(false);
+    expect(left.defaultPrevented).toBe(false);
+    expect((left as Event & { cancelBubble: boolean }).cancelBubble).toBe(false);
+  });
 });
 
 describe('middle-button pan hint (#858)', () => {

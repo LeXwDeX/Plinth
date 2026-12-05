@@ -31,7 +31,8 @@ export function dragPanOffset(current: Pan, last: Point, pointer: Point): Pan {
  * Listens on the Stage container (capture phase, before Konva sees the press). A middle press is claimed: the
  * default is cancelled, which stops the browser's auto-scroll, and propagation is stopped so no layer drag or
  * tool starts. A middle press while another button is held (a stroke or selection in progress) is claimed too but
- * does not pan, and while a pan runs any other press on the canvas is claimed, so two gestures never overlap.
+ * does not pan, and while a pan runs any other press (and its context menu) on the canvas is claimed, so two
+ * gestures never overlap; the board's mouseup handlers ignore the middle release for the same reason.
  * Moves and the release are followed on `win`, so a drag that leaves the canvas still ends cleanly; the middle
  * release click after a claimed press is cancelled on `win`, wherever it lands. `win` also ends the pan when the
  * window loses focus. Returns the function that stops listening.
@@ -52,6 +53,9 @@ export function bindMiddleButtonPan(element: Listenable, win: Listenable, handle
   };
   const down = (event: Event) => {
     const mouse = event as MouseEvent;
+    // A press without the middle button held means the pan already ended (its release and every move since were
+    // lost): drop it, so a stale pan never swallows the canvas's presses.
+    if (last && (mouse.buttons & MIDDLE_BUTTONS_BIT) === 0) finish();
     if (last) {
       claim(mouse);
       return;
@@ -78,7 +82,15 @@ export function bindMiddleButtonPan(element: Listenable, win: Listenable, handle
     if (last && (event as MouseEvent).button === MIDDLE_MOUSE_BUTTON) finish();
   };
   const pressAnywhere = () => {
-    claimed = false;
+    // A press during the pan (claimed on the canvas, or anywhere else) keeps the pan's release click cancelled.
+    if (!last) claimed = false;
+  };
+  // A right press during the pan is claimed, but its context menu is a separate event: keep it from the Stage's
+  // selection change and the board's menu too.
+  const menu = (event: Event) => {
+    if (!last) return;
+    event.preventDefault();
+    event.stopPropagation();
   };
   // Some platforms paste the selection or open links on the middle release; the pan owns the button. The release
   // click lands on the common ancestor of press and release, which is outside the canvas when the drag left it.
@@ -88,6 +100,7 @@ export function bindMiddleButtonPan(element: Listenable, win: Listenable, handle
     event.preventDefault();
   };
   element.addEventListener('mousedown', down, true);
+  element.addEventListener('contextmenu', menu, true);
   win.addEventListener('mousedown', pressAnywhere, true);
   win.addEventListener('auxclick', aux, true);
   win.addEventListener('mousemove', move);
@@ -95,6 +108,7 @@ export function bindMiddleButtonPan(element: Listenable, win: Listenable, handle
   win.addEventListener('blur', finish);
   return () => {
     element.removeEventListener('mousedown', down, true);
+    element.removeEventListener('contextmenu', menu, true);
     win.removeEventListener('mousedown', pressAnywhere, true);
     win.removeEventListener('auxclick', aux, true);
     win.removeEventListener('mousemove', move);

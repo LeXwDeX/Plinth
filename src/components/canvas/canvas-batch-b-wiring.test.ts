@@ -196,9 +196,12 @@ describe('batch B wiring', () => {
   // counts as the drag of a held Space (as the Stage's onMouseDown does), so releasing Space does not recenter.
   it('wires middle-button drag to the viewport and shows the Space pan cursor meanwhile', () => {
     const board = withoutComments(read('canvas-board.tsx'));
-    expect(board).toContain("import { bindMiddleButtonPan } from '@/lib/canvas/middle-pan';");
+    expect(board).toContain("import { bindMiddleButtonPan, MIDDLE_MOUSE_BUTTON } from '@/lib/canvas/middle-pan';");
     expect(board).toMatch(/bindMiddleButtonPan\(element, window, \{[\s\S]*?pan: \(next\) => store\.getState\(\)\.setViewport\(sessionId, next\)[\s\S]*?active: \(on\) => \{\s*if \(on\) recenterGesture\.current\.pointerDown\(\);\s*setMiddlePanning\(on\);/);
     expect(board).toMatch(/activeTool === 'hand' \|\| spaceDown \|\| middlePanning\s*\? 'grab'/);
+    // The middle release (even with the left button still drawing) ends no stroke, shape, selection or click collapse.
+    expect(board).toMatch(/const handleStageMouseUp = useCallback\(\(event\?: KonvaEventObject<MouseEvent>\) => \{\s*if \(event\?\.evt\.button === MIDDLE_MOUSE_BUTTON\) return;/);
+    expect(board).toMatch(/onMouseUp: \(event: KonvaEventObject<MouseEvent>\) => \{\s*if \(event\.evt\.button === MIDDLE_MOUSE_BUTTON\) return;/);
   });
 
   // #148: a press on the frame or a handle bubbles to the stage; it must not restart the frame, and each drag or
