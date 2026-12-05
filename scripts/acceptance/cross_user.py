@@ -23,7 +23,7 @@ success unless --keep). Needs go and build/go-web; --ui also needs Playwright (s
 
   python3 scripts/acceptance/cross_user.py [--ui] [--keep] [--work DIR] [--web-root DIR]
 """
-import argparse, atexit, copy, http.server, json, os, re, secrets, shutil, subprocess, sys, tempfile, threading, time
+import argparse, atexit, copy, hashlib, http.server, json, os, re, secrets, shutil, subprocess, sys, tempfile, threading, time
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
 from acceptance_lib import *
 

@@ -47,7 +47,7 @@
 - **dev-test 常设授权**：`dev-test` 的发布、重启、回滚及有界镜像清理，Agent 可直接执行，无需逐次请示，范围限 Plinth 的 `dev-test` 栈；真实模型验收与测试期付费同意见「付费验收」。
 - **dev-test 凭据**：Agent 可直接读取 `dev-test` Plinth 栈现有 `.env`、部署所用运行环境文件及其中的 Provider/API Key，用于本项目开发、调试、发布和真实模型验收；先按部署文档定位该栈实际配置，缺本地 Key 时直接用其已有配置，不再要求用户提供或确认。凭据只在必要的运行进程和受保护的环境文件中使用，只限 Plinth 栈，不用同机其他业务凭据。
 - **运维边界**：普通发布仅调用 `scripts/cutover-go-production.sh` 的 preflight，不调用 takeover、不重跑 ETL、不用旧 `deploy.sh` 或 `--remove-orphans`。各环境的发布、回滚、镜像清理和数据目录互相隔离，各栈互不操作；发布脚本不触碰环境文件 `dev-test` 条目 `host_ci.dir` 指定的自建 CI 目录。
-- **Agent 专用账号**：`dev-test` 与 `prod` 各留一个 Agent 专用账号做浏览器与 API 验收，按真实用户流程测试，不用用户本人账号。账号名与口令由维护者指定，只存于各环境发布根下不追踪的 `production/agent-test.env`（`AGENT_TEST_USERNAME`/`AGENT_TEST_PASSWORD`，`0600`）及本机不追踪的 `deploy/local/`，不写入 Git、日志或记忆。`release-env.py release <env>` 成功后自动运行 `scripts/smoke/ensure-agent-account.sh`：`dev-test` 由运行环境 `ADMIN_USERNAME`/`ADMIN_PASSWORD` 引导的管理员经管理接口重建，`prod` 保留数据、已存在时只校验可登录；主机缺该文件只提示不失败，建号失败时发布已完成、命令返回非零并说明。`release-env.py smoke <env>` 也自动注入这两个变量。Agent 在 `dev-test` 经本地环境文件对应条目的 `base_url` 用它自行登录，不再请用户登录、提供口令或确认。
+- **Agent 专用账号**：`dev-test` 与 `prod` 各留一个 Agent 专用账号做浏览器与 API 验收，按真实用户流程测试，不用用户本人账号。账号名与口令由维护者指定，只存于各环境发布根下不追踪的 `production/agent-test.env`（`AGENT_TEST_USERNAME`/`AGENT_TEST_PASSWORD`，`0600`）及本机不追踪的 `deploy/local/`，不写入 Git、日志或记忆。`release-env.py release <env>` 成功后自动运行 `scripts/smoke/ensure-agent-account.sh`：`dev-test` 由运行环境 `ADMIN_USERNAME`/`ADMIN_PASSWORD` 引导的管理员经管理接口重建，`prod` 保留数据、已存在时只校验可登录；管理员登录失败（如 401）但 Agent 账号能登录时只输出 `WARN` 并以 0 退出（#883），管理员与 Agent 账号都不能登录才失败；主机缺该文件只提示不失败，建号失败时发布已完成、命令返回非零并说明。`release-env.py smoke <env>` 也自动注入这两个变量。Agent 在 `dev-test` 经本地环境文件对应条目的 `base_url` 用它自行登录，不再请用户登录、提供口令或确认。
 - **数据与备份**：`dev-test` 每次发布全新数据（环境文件 `"data": "ephemeral"`，仅 `dev-test` 可设，与 `promote_from`、`backup` 互斥），不做发布备份，日志仍写主机 `logs/`。`prod` 保留数据，环境文件必须写 `"backup": {"scope": "full", "keep": 1}`：每次发布全量备份（不含镜像和日志），只在成功路径清理，留最新 1 份。`dev-test` 改写 `backup` 时可用 database 范围，它不是完整回滚：这类快照可能被使用时禁止离线 CAS/task 破坏性维护（`docs/storage-maintenance.md`），不得为回滚删除 CAS 字节。范围、保留、`.release.lock` 与清理边界按 `dev_ops.md`「发布备份范围与保留」执行。
 - **镜像保留**：构建前只查清单和容量，不删镜像；新实例健康且成功清单写入后，`dev-test` 才按 `dev_ops.md`「dev-test 主机与镜像保留」保留精确仓库 `art-ai-go-production` 最新五个不同镜像 ID，并保护运行镜像、回滚镜像、`protect_projects` 所列项目引用的镜像与跨仓库共享别名；`prod` 只留运行镜像与本次回滚镜像。只用非强制 `docker rmi <id>`，不得广域 prune 或删容器、卷、数据库备份及其他业务资源，删除失败只警告。
 
@@ -58,7 +58,7 @@
 - **阶段 1 需求与方案**：用户与主 agent 确认需求大致方向后，主会话自动派发 `issue-researcher`，调研完成后派发 `requirements-analyst`，两者只读。
   - 调研只取证、不判断：查重；找出相关的旧 Issue、PR 与提交；列出被新需求取代的旧决策；标出新需求与旧 Issue 要求冲突之处。
   - 分析读调研结果，评估对系统与产品（用户体验、使用方式）的影响，给出完整方案：必须含「不做或最小改动」选项，按奥卡姆剃刀选最小方案，每个新增项写明它保护什么；用户提出的方案不是最优解时明说分歧，不得悄悄替换。
-  - 主会话把两份输出写成同一 Issue 的两条评论，首行固定为「Issue 调研」「需求分析」，审阅后进入开发。小修（文案、小 UX、纯文档订正）豁免。新增任何限制仍按 `AGENTS.md`「少限制用户」在 Issue 写明保护对象与更轻的替代。
+  - 主会话把两份输出的结论写进同一 Issue 的正文或任意评论（不要求固定首行格式，行文里出现「调研」或「需求分析」字样即可被门禁识别），审阅后进入开发。小修（文案、小 UX、纯文档订正）豁免。新增任何限制仍按 `AGENTS.md`「少限制用户」在 Issue 写明保护对象与更轻的替代。
 - **阶段 2 自测开发**：每个 Issue 单独分支、单独 PR，按依赖顺序提；PR 正文写完整，每个 PR 关闭其 Issue。
   - 改行为前写清预期、边界与验证路径。Schema/共享接口变更检查 Catalog 校验、公开投影、扩展 discovery、兼容 API、前端消费者、fixture/快照与运行时可用性；跨 Provider 链测成功、失败、跨用户、同/异 Provider、格式不兼容及重试/同意路径。
   - TDD；本机门禁按 `dev_test.md` §2。合并不要求 CI，主机 CI 对版本的发布候选运行（`dev_test.md`「交付硬门禁」）。
@@ -80,7 +80,7 @@
 | 阶段 4 的预准备入口（dev 主机构建后送 `prod`）与阶段 5 的「用户确认后重启」入口 | `release-env.py prepare/activate/finish/discard prod`（#733，§5）。只有离线契约测试（`scripts/smoke/test-release-prepare.sh` 等），跨主机 `save`/`load` 后 image ID 是否不变、截断 `load` 的残留、`app.next` 换入是否触发容器重建、新旧镜像运行 UID 不同时日志目录的 `chown`/还原、窗口内 ssh 中断的现场都未在真机验证。旧的「在主机上构建并一步重启」`release prod` 过渡期须显式 `--build-on-host` | 已实现，真机未验证 |
 | 对话模型探测兜底的共用小工具 | `scripts/smoke/chat_probe.py`（#734，用法见 `scripts/smoke/README.md`「对话模型探测兜底」）：按路线前缀匹配网关当前模型列表并做极小探测；只有本地桩与 fake 上游的单测，尚未对真实网关运行 | 已实现，真实网关未验证 |
 | Fake 接口 SOP 文档及其生成 | 只有 fake 验证登记表 [`fake-register.md`](fake-register.md)（记 `real`/`constructed`/`gap`），没有按接口回答「支持什么、返回什么、覆盖哪个 API 版本」的 SOP | 待实现 |
-| 门禁对调研与分析记录的警告项 | `scripts/release-gate.py` 的 ⑧（[`release-gate.md`](release-gate.md)）：缺首行「Issue 调研」「需求分析」的评论只警告；同时新增 ⑥ 真实 2D `not_covered` 判失败（#738）。Codex 审核状态的脚本核对未做，仍由合并时人工核对 | 已实现（单测） |
+| 门禁对调研与分析记录的警告项 | `scripts/release-gate.py` 的 ⑧（[`release-gate.md`](release-gate.md)）：Issue 正文和评论里都没有「调研」或「需求分析」字样只警告；同时新增 ⑦ 真实 2D `not_covered` 判失败（#738）。Codex 审核状态的脚本核对未做，仍由合并时人工核对 | 已实现（单测） |
 
 其余各项另开 Issue 跟进。
 

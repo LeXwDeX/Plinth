@@ -2,7 +2,7 @@
 """Generate formal cutover baselines from one validated inventory and supplement."""
 
 import argparse
-from datetime import datetime, timezone
+from datetime import datetime
 import hashlib
 import json
 import os

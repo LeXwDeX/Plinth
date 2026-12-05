@@ -25,6 +25,8 @@ Upstream sources:
   <https://github.com/KhronosGroup/glTF-Sample-Assets/blob/edc7c9e67c639d230715049ee31f9a96a6babbbe/Models/CarConcept/LICENSE.md>
 - CC BY 4.0:
   <https://creativecommons.org/licenses/by/4.0/legalcode>
+- Khronos trademark or logo notice (referenced by `LICENSE.md`; this repository does not carry the upstream `LICENSES/` directory, so `LICENSE.md` links to the same pinned revision upstream):
+  <https://github.com/KhronosGroup/glTF-Sample-Assets/blob/edc7c9e67c639d230715049ee31f9a96a6babbbe/LICENSES/LicenseRef-LegalMark-Khronos.txt>
 
 ## SHA-256
 

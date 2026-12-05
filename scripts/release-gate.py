@@ -39,9 +39,9 @@ Issues their commits name, the fake / Provider / Catalog areas touched), then ch
      has a sample file committed at head with a captured_at date, and gained that sample since base. Anything else
      fails in both phases; only the Issue number, the item index and fixed words are echoed. Without the option
      the release counts as having no real call and the gate Agent is told to confirm that.
-Warnings, which never fail the gate (#738): a changed Issue without the stage-1 comments whose first line
-is 「Issue 调研」 / 「需求分析」 (gh api, or the JSON file named by RELEASE_GATE_COMMENTS_FILE: an object
-mapping an Issue number to its comment bodies).
+Warnings, which never fail the gate (#738, #877): a changed Issue whose body and comments never mention
+「调研」 or 「需求分析」 (gh api, or the JSON file named by RELEASE_GATE_COMMENTS_FILE: an object
+mapping an Issue number to the bodies of the Issue and its comments).
 
 The matrix and the rules are read from the head revision unless --matrix / --rules name a file.
 The evidence checks (smoke report, #2 receipt, prod regression links) need GitHub and are left to
@@ -109,8 +109,10 @@ REAL_2D_COVERAGES = ("covered", "covered_by_substitute_model", "not_covered")
 # #779: the register the real calls are fed back into, and the date format of a sample's captured_at.
 REAL_CALLS_REGISTER = "internal/testutil/fakeupstream/register/register.json"
 CAPTURED_AT = re.compile(r"\d{4}-\d{2}-\d{2}")
-# #738: the first lines of the two stage-1 comments (docs/deployment.md 阶段 1); a missing one only warns.
-ISSUE_RECORDS = (("research", "Issue 调研"), ("analysis", "需求分析"))
+# #738, #877: the stage-1 conclusions (docs/deployment.md 阶段 1) may sit anywhere in the Issue body or its
+# comments; one mention of either keyword is enough, and a missing one only warns.
+ISSUE_RECORDS = (("research", "调研"), ("analysis", "需求分析"))
+ISSUE_RECORD_MISSING = "调研或需求分析"
 COMMENTS_FILE_VARIABLE = "RELEASE_GATE_COMMENTS_FILE"
 AGENT_CHECKS = (
     "候选 revision 在 dev-test 的机器冒烟报告 L0/L1/L1_agent 三层 pass（0 skip、0 soft-fail）",
@@ -235,7 +237,7 @@ def ci_states(shas, env, fetch=None):
 
 
 def gh_comments(repo):
-    """A fetch(number) for issue_records over gh api: the first lines of an Issue's comments."""
+    """A fetch(number) for issue_records over gh api: the bodies of an Issue (first) and its comments."""
     try:
         slug = repository_slug(git(repo, "remote", "get-url", "origin"))
     except UsageError as error:
@@ -245,34 +247,35 @@ def gh_comments(repo):
             raise UsageError(problem)
         return unavailable
 
-    def fetch(number):
-        result = subprocess.run(["gh", "api", "--paginate", f"repos/{slug}/issues/{number}/comments?per_page=100",
-                                 "--jq", ".[].body | @json"], capture_output=True, check=False, timeout=60)
+    def read(endpoint, jq):
+        result = subprocess.run(["gh", "api", "--paginate", endpoint, "--jq", jq],
+                                capture_output=True, check=False, timeout=60)
         if result.returncode:
             raise UsageError("gh api 失败：" + result.stderr.decode("utf-8", "replace").strip()[:200])
         return [json.loads(line) for line in result.stdout.decode("utf-8").splitlines() if line.strip()]
+
+    def fetch(number):
+        body = read(f"repos/{slug}/issues/{number}", ".body | @json")
+        return body + read(f"repos/{slug}/issues/{number}/comments?per_page=100", ".[].body | @json")
     return fetch
 
 
 def record_kinds(bodies):
-    """Which stage-1 records (ISSUE_RECORDS) the comment bodies hold: the first non-empty line, without
-    heading or emphasis marks, starts with 「Issue 调研」 or 「需求分析」."""
+    """Which stage-1 records (ISSUE_RECORDS) the bodies of an Issue and its comments mention: the keyword
+    anywhere in any body (#877), no first-line format."""
     found = set()
     for body in bodies:
         if not isinstance(body, str):
             continue
-        first = next((line for line in body.splitlines() if line.strip()), "")
-        first = re.sub(r"^[\s#>*_]+", "", first)
-        found.update(kind for kind, title in ISSUE_RECORDS if first.startswith(title))
+        found.update(kind for kind, keyword in ISSUE_RECORDS if keyword in body)
     return found
 
 
 def issue_records(numbers, env, fetch=None):
-    """#738: {number: {"missing": [titles], "error"}} for the changed Issues; each Issue is read once.
-    The file named by RELEASE_GATE_COMMENTS_FILE (a JSON object mapping an Issue number to its comment
-    bodies) replaces gh; an Issue it does not name has no comments."""
+    """#738, #877: {number: {"missing": [ISSUE_RECORD_MISSING] or [], "error"}} for the changed Issues; each
+    Issue is read once. The file named by RELEASE_GATE_COMMENTS_FILE (a JSON object mapping an Issue number
+    to the bodies of the Issue and its comments) replaces gh; an Issue it does not name has no bodies."""
     numbers = sorted(set(numbers))
-    titles = dict(ISSUE_RECORDS)
     path = env.get(COMMENTS_FILE_VARIABLE)
     if path:
         try:
@@ -283,7 +286,7 @@ def issue_records(numbers, env, fetch=None):
             return {n: {"missing": [], "error": f"{COMMENTS_FILE_VARIABLE} 不可读：{error}"} for n in numbers}
         fetch = lambda number: table.get(str(number), [])  # noqa: E731
     elif fetch is None:
-        return {n: {"missing": [], "error": f"gh 不可用，读不到 Issue 评论（可用 {COMMENTS_FILE_VARIABLE} 注入）"}
+        return {n: {"missing": [], "error": f"gh 不可用，读不到 Issue 正文或评论（可用 {COMMENTS_FILE_VARIABLE} 注入）"}
                 for n in numbers}
     records = {}
     for number in numbers:
@@ -294,8 +297,7 @@ def issue_records(numbers, env, fetch=None):
         except (UsageError, OSError, ValueError, subprocess.TimeoutExpired) as error:
             records[number] = {"missing": [], "error": str(error)}
             continue
-        found = record_kinds(bodies)
-        records[number] = {"missing": [titles[kind] for kind, _ in ISSUE_RECORDS if kind not in found], "error": None}
+        records[number] = {"missing": [] if record_kinds(bodies) else [ISSUE_RECORD_MISSING], "error": None}
     return records
 
 
@@ -1082,9 +1084,9 @@ def decide(changes, matrix_text, rules_text, matrix_source=MATRIX_PATH, phase="t
     warnings = []
     for number, record in sorted((records or {}).items()):
         if record["error"]:
-            warnings.append(f"#{number}：读不到 Issue 评论，未核对调研与分析记录（{record['error']}）")
+            warnings.append(f"#{number}：读不到 Issue 正文或评论，未核对调研与分析记录（{record['error']}）")
         elif record["missing"]:
-            warnings.append(f"#{number}：缺少首行为「{'」「'.join(record['missing'])}」的评论（小修豁免由门禁 Agent 判断）")
+            warnings.append(f"#{number}：Issue 正文和评论里都没有「调研」或「需求分析」的字样（小修豁免由门禁 Agent 判断）")
     result["issue_records"] = None if records is None else {
         str(number): record for number, record in sorted(records.items())}
     result["warnings"] = warnings
