@@ -1,8 +1,11 @@
 package chat
 
 import (
+	"context"
 	"strconv"
 	"strings"
+
+	"github.com/LeXwDeX/Plinth/internal/approvalpolicy"
 )
 
 // conceptDirectionsPrompt adds the ask-count-then-draw rules (#242, #360) while
@@ -28,13 +31,23 @@ func (orchestrator *Orchestrator) conceptDirectionsPrompt(registry *toolRegistry
 }
 
 // candidatesPrompt adds the parallel-candidate rules (#242) while the plan tool
-// is offered to this turn.
-func (orchestrator *Orchestrator) candidatesPrompt(registry *toolRegistry, scope string) string {
+// is offered to this turn and the session is in the budget ("approve") mode,
+// the only mode whose Agent may be asked for a production plan. The auto and
+// strict modes tell the Agent not to propose or submit a plan, so a candidates
+// block there would contradict them (#856). When the mode cannot be read the
+// block is left out, like the approval block (#7).
+func (orchestrator *Orchestrator) candidatesPrompt(ctx context.Context, registry *toolRegistry, scope, ownerID, sessionID string) string {
 	candidates := orchestrator.schema.Candidates
 	if !candidates.Enabled || strings.TrimSpace(candidates.ContextTemplate) == "" {
 		return ""
 	}
 	if !registryOffers(registry, scope, orchestrator.planProposalTool()) {
+		return ""
+	}
+	if orchestrator.service == nil || sessionID == "" {
+		return ""
+	}
+	if mode, err := orchestrator.service.SessionApprovalMode(ctx, ownerID, sessionID); err != nil || mode != approvalpolicy.ModeBudget {
 		return ""
 	}
 	return strings.NewReplacer(
