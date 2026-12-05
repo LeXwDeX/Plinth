@@ -3,8 +3,9 @@
 
 Offline: no stack, no network. It holds the script's own GLB builder to what the platform's model
 input check reads (the container, the exact accessor bounds), the shape helpers to a hand-built
-document, and the registration of the two scenarios to the three places that must name them
-together (the script's own help/defaults/dispatch, verify-local.py and dev_test.md).
+document, and the registration of the two scenarios to the four places that must name them
+together (the script's own help/defaults/dispatch, verify-local.py, the CI workflow and
+dev_test.md).
 """
 import importlib.util
 import inspect
@@ -126,7 +127,7 @@ class Scenarios(unittest.TestCase):
 
 
 class Registration(unittest.TestCase):
-    """The scenario registration is written in three places; one forgotten place is a scenario the gate
+    """The scenario registration is written in four places; one forgotten place is a scenario the gate
     or the full run silently does not run."""
 
     def test_the_script_selects_documents_and_dispatches_both(self):
@@ -140,12 +141,16 @@ class Registration(unittest.TestCase):
         for name in NEW:
             self.assertIn(f'"{name}" the', fs.__doc__, f"the usage text describes {name}")
 
-    def test_the_gate_subset_verify_local_and_dev_test_run_the_same_scenarios(self):
+    def test_the_gate_subset_the_ci_job_and_dev_test_run_the_same_scenarios(self):
         verify = read("scripts", "verify-local.py")
         line = next(l for l in verify.splitlines() if l.startswith("FAKE_STACK_SCENARIOS"))
         gate = line.split("'")[1]
+        ci = read(".github", "workflows", "ci.yml")
+        ci_line = next(l for l in ci.splitlines() if "smoke-fake-stack.py --only" in l)
+        ci_only = ci_line.split("--only ")[1].split(" ")[0]
         dev = next(l for l in read("dev_test.md").splitlines() if "smoke-fake-stack.py --only" in l and "Fake 栈冒烟" in l)
         dev_only = dev.split("--only ")[1].split(" ")[0].split("`")[0]
+        self.assertEqual(gate, ci_only, "verify-local.py and ci.yml run different scenario sets")
         self.assertEqual(gate, dev_only, "dev_test.md names a different scenario set from verify-local.py")
         for name in NEW:
             self.assertIn(name, gate.split(","), f"{name} is not in the gate subset")

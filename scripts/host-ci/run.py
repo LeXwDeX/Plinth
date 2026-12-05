@@ -13,8 +13,10 @@ enabled to run in parallel), 2 usage or environment error. The resource prefligh
 thresholds, the container limits and the timeouts are options (and optional `host_ci`
 fields of the environment entry); the host refuses values that would weaken the gate.
 
-After a run, the verdict is written as the commit status `host-ci/gates` with the local `gh` login;
---no-status skips it.
+With --workflows it instead replays .github/workflows (its workflow_dispatch event, the only trigger ci.yml has) for that
+commit with a pinned nektos/act in throwaway containers on the same host, under the same slot lock,
+preflight and limits (not a GitHub runner; dev_test.md section 2). After a run, the verdict is written
+as a commit status (`host-ci/gates` or `host-ci/workflows`) with the local `gh` login; --no-status skips it.
 
 Docs fast path (#714, #737): when every file changed between merge-base(origin/main, commit) and the commit
 ends in .md (generated docs, DOCS_FAST_PATH_EXCLUDED, excluded), the gates mode uploads nothing and starts no
@@ -51,7 +53,12 @@ sys.path.insert(0, str(SCRIPTS_DIR))
 import local_environments  # noqa: E402
 
 DEFAULT_CI_DIR = '/var/lib/plinth-ci'
-STATUS_CONTEXTS = {'gates': 'host-ci/gates', 'docs': 'host-ci/gates'}
+# Workflow replay (#86): act is pinned by release tag and by the sha256 of its release tarball
+# (checksums.txt of the release); the runner image is pinned by index digest.
+ACT_VERSION = 'v0.2.89'
+ACT_SHA256 = '0191d6f1f3b716b5c55820032605d05fc3c1cdbf581ebeff655019e5dd1524c0'
+RUNNER_IMAGE = 'catthehacker/ubuntu:act-24.04@sha256:c58e2b364da03b0c804c7d660f2ecbedf2f221a382b9baa0b344b0144780ff43'
+STATUS_CONTEXTS = {'gates': 'host-ci/gates', 'workflows': 'host-ci/workflows', 'docs': 'host-ci/gates'}
 # Docs fast path (#714, #737): a commit whose changes since merge-base(origin/main) are only Markdown skips the
 # container and runs, locally, the public snapshot scan, `git diff --check` and the tests that read a changed doc.
 # A change to any file below still runs the full gates.
@@ -408,6 +415,16 @@ def summarize(result):
             lines.append(f"  {check['name']:<20} {check['result']:<8} {check['seconds']:.1f}s")
         lines.extend(f'  reason: {reason}' for reason in result.get('reasons') or [])
         return '\n'.join(lines)
+    if result.get('mode') == 'workflows':
+        report = result.get('workflows') or {}
+        lines.append(f"  act {report.get('act_version', '?')}  runner image {(report.get('runner_image') or '-')[:60]}")
+        for event in report.get('events') or []:
+            lines.append(f"  {event['event']:<14} {event['seconds']:.0f}s  exit {event['exit_code']}  peak memory {event.get('peak_memory_bytes', 0) / (1 << 30):.1f} GiB")
+            for job in event['jobs']:
+                lines.append(f"    {job['name']:<20} {job['result']}")
+        lines.append(f"  total {result.get('total_seconds', '?')}s  peak memory {report.get('peak_memory_bytes', 0) / (1 << 30):.1f} GiB")
+        lines.extend(f'  reason: {reason}' for reason in result.get('reasons') or [])
+        return '\n'.join(lines)
     for gate in entry.get('gates') or []:
         seconds = f"{gate['seconds']:.1f}s" if 'seconds' in gate else '-'
         lines.append(f"  {gate['name']:<20} {gate['result']:<8} {seconds}")
@@ -444,7 +461,13 @@ def status_of(result):
     if verdict not in ('pass', 'fail'):
         return None
     state = 'success' if verdict == 'pass' else 'failure'
-    if result.get('mode') == 'docs':
+    if result.get('mode') == 'workflows':
+        report = result.get('workflows') or {}
+        jobs = [job for event in report.get('events') or [] for job in event['jobs']]
+        passed = sum(job['result'] == 'success' for job in jobs)
+        scope = f" (only job {report['filter_job']})" if report.get('filter_job') else ''
+        text = f"{passed}/{len(jobs)} workflow jobs passed in {len(report.get('events') or [])} events{scope}, act {report.get('act_pinned', '?')}"
+    elif result.get('mode') == 'docs':
         # The label leads so that truncation can never drop it: this status is not a full gate run.
         report = result.get('docs_fast_path') or {}
         checks = report.get('checks') or []
@@ -498,6 +521,8 @@ def main(argv=None):
     parser.add_argument('--build-timeout-min', type=float, default=None, help=f"image build timeout in minutes (default {LIMIT_DEFAULTS['build_timeout_min']})")
     parser.add_argument('--slots', type=int, default=None, help=f"parallel run slots on the host, 1-4 (default {LIMIT_DEFAULTS['slots']}: parallel runs are opt-in)")
     parser.add_argument('--min-mem-floor-gib', type=float, default=None, help=f"runtime guard: the container is killed when host MemAvailable falls below this many GiB (default {LIMIT_DEFAULTS['min_mem_floor_gib']})")
+    parser.add_argument('--workflows', action='store_true', help='replay .github/workflows (the workflow_dispatch event) with pinned act instead of the gate image')
+    parser.add_argument('--act-job', default='', help='with --workflows: only this job (diagnosis; the status says so)')
     parser.add_argument('--no-docs-fast-path', action='store_true', help='run the full gates even when only Markdown changed since merge-base(origin/main)')
     parser.add_argument('--no-status', action='store_true', help='do not write the commit status')
     parser.add_argument('--target-url', default=None, help='target_url of the commit status (default none)')
@@ -513,7 +538,7 @@ def main(argv=None):
         if args.ref == 'HEAD' and git(repo, 'status', '--porcelain', '--untracked-files=no'):
             print('warning: uncommitted changes are not part of HEAD and are not tested', file=sys.stderr)
         # Decided before the environment file is read, so a docs-only commit needs neither it nor the host.
-        if not args.no_docs_fast_path:
+        if not args.workflows and not args.no_docs_fast_path:
             base, paths = docs_change_set(repo, sha)
             if base and paths is not None and is_docs_only(paths):
                 resolve_limits(args, {})  # the limit options are still validated, though nothing uses them here
@@ -538,6 +563,9 @@ def main(argv=None):
                    f'--min-disk-gib {limits["min_disk_gib"]:g} --memory-gib {limits["memory_gib"]:g} '
                    f'--cpus {limits["cpus"]:g} --build-timeout-min {limits["build_timeout_min"]:g} --slots {limits["slots"]:g} '
                    f'--min-mem-floor-gib {limits["min_mem_floor_gib"]:g}')
+        if args.workflows:
+            command += (f' --mode workflows --act-version {ACT_VERSION} --act-sha256 {ACT_SHA256} --runner-image {RUNNER_IMAGE}'
+                        f' --repo-slug {repo_slug(repo)}' + (f' --act-job {args.act_job}' if args.act_job else ''))
         # The open stdin pipe tells host_run.py that this client is alive; it stops the run when it closes.
         remote = subprocess.Popen(['ssh', *SSH_OPTIONS, target, command], stdin=subprocess.PIPE)
         try:

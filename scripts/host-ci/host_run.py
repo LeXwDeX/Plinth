@@ -10,8 +10,9 @@ plinth.host-ci.slot=<k>) and images named plinth-ci:<12 hex digits>. Up to `--sl
 parallel, one per slot lock; image builds, image retention and results retention serialize on
 the short maintenance lock.
 
-It runs scripts/verify-local.py in the offline image under a slot lock, after a resource preflight
-and a sweep of leftovers (dev_test.md section 2, "Host CI").
+Two modes share the slot lock, the preflight, the sweep and the result layout: `gates` (default) runs
+scripts/verify-local.py in the offline image; `workflows` replays .github/workflows with a pinned
+nektos/act in throwaway containers (not a GitHub runner; dev_test.md section 2, "Host CI").
 
 Exit status: 0 gates passed; 1 gates failed or the run was not clean; 70 the host
 failed the resource preflight or MemAvailable fell below the runtime floor and the container was
@@ -20,6 +21,7 @@ stopped (host_memory_low); 75 every slot is held by another run.
 import argparse
 import contextlib
 import fcntl
+import hashlib
 import json
 import os
 from pathlib import Path
@@ -28,8 +30,10 @@ import shutil
 import signal
 import subprocess
 import sys
+import tarfile
 import threading
 import time
+import urllib.request
 
 LABEL = 'plinth.host-ci=1'
 SLOT_LABEL_KEY = 'plinth.host-ci.slot'
@@ -66,6 +70,13 @@ class Stop(Exception):
         self.code = code
 
 
+# ci.yml only has workflow_dispatch (#876, #900), so that is the one event replayed.
+EVENTS = ('workflow_dispatch',)
+ACT_VERSION = re.compile(r'v\d+\.\d+\.\d+')
+RUNNER_IMAGE = re.compile(r'[a-z0-9./_-]+:[A-Za-z0-9._-]+@sha256:[0-9a-f]{64}')
+REPO_SLUG = re.compile(r'[A-Za-z0-9_.-]+/[A-Za-z0-9_.-]+')
+ANSI = re.compile(r'\x1b\[[0-9;]*[A-Za-z]')
+JOB_RESULT = re.compile(r'^\[(?P<job>[^\]]+)\].*\bJob (?P<result>succeeded|failed)\b', re.M)
 
 
 def say(message):
@@ -115,7 +126,7 @@ def acquire_lock(root, slots=1):
 @contextlib.contextmanager
 def maintenance_lock(root, timeout_s):
     """Short blocking lock for work that changes shared host state (image builds and retention,
-    results retention). Never held across a gate run."""
+    the act download, results retention). Never held across a gate run."""
     handle = open(root / MAINT_LOCK, 'a')
     deadline = time.monotonic() + timeout_s
     while True:
@@ -256,12 +267,96 @@ def preflight(root, args):
     return facts
 
 
+def sha256_file(path):
+    digest = hashlib.sha256()
+    with open(path, 'rb') as handle:
+        for chunk in iter(lambda: handle.read(1 << 20), b''):
+            digest.update(chunk)
+    return digest.hexdigest()
+
+
+def ensure_act(root, version, sha256):
+    """The pinned act binary under <root>/tools; the release tarball must match the pinned digest."""
+    target = root / 'tools' / f'act-{version}'
+    binary = target / 'act'
+    if binary.is_file() and os.access(binary, os.X_OK):
+        return binary
+    target.mkdir(parents=True, exist_ok=True)
+    tarball = target / 'act.tar.gz'
+    url = f'https://github.com/nektos/act/releases/download/{version}/act_Linux_x86_64.tar.gz'
+    say(f'downloading act {version}')
+    with urllib.request.urlopen(url, timeout=120) as response, open(tarball, 'wb') as out:
+        shutil.copyfileobj(response, out)
+    if sha256_file(tarball) != sha256:
+        tarball.unlink()
+        raise Stop('act_checksum_mismatch', 1)
+    with tarfile.open(tarball) as archive:
+        member = archive.getmember('act')
+        if not member.isfile():
+            raise Stop('act_archive_invalid', 1)
+        with archive.extractfile(member) as source, open(binary, 'wb') as out:
+            shutil.copyfileobj(source, out)
+    os.chmod(binary, 0o755)
+    tarball.unlink()
+    return binary
+
+
+def checkout_source(run_dir, args):
+    """Fresh checkout of the exact commit from the uploaded bundle, with an origin act can read the slug from."""
+    src = run_dir / 'src'
+    def git(*cmd):
+        return subprocess.run(['git', '-C', str(src), *cmd], capture_output=True, text=True, timeout=300)
+    src.mkdir()
+    for cmd in (('init', '-q'), ('fetch', '-q', '--no-tags', str(run_dir / 'source.bundle'), '+refs/plinth-host-ci/*:refs/remotes/bundle/*'),
+                ('checkout', '-q', '-B', 'main', args.sha), ('remote', 'add', 'origin', f'https://github.com/{args.repo_slug}.git')):
+        outcome = git(*cmd)
+        if outcome.returncode:
+            raise RuntimeError(f"git {cmd[0]} failed: {outcome.stderr.strip()[:300]}")
+    if git('rev-parse', 'HEAD').stdout.strip() != args.sha or git('rev-parse', 'HEAD^{tree}').stdout.strip() != args.tree:
+        raise Stop('stage_mismatch', 20)
+    return src
+
+
+def event_payload(event, sha, repo):
+    # A manual run on main (workflow_dispatch, no inputs). The runner route in ci.yml sends it to
+    # ubuntu-latest, which is mapped to the limited runner image (#900).
+    repository = {'full_name': repo}
+    if event == 'workflow_dispatch':
+        return {'ref': 'refs/heads/main', 'inputs': {}, 'repository': repository}
+    raise ValueError(f'unsupported workflow event: {event}')
+
+
 def parse_size(text):
     match = re.fullmatch(r'([0-9.]+)\s*([KMGT]?i?B)', text.strip())
     if not match:
         return 0
     scale = {'B': 1, 'KB': 1e3, 'MB': 1e6, 'GB': 1e9, 'TB': 1e12, 'KiB': 1 << 10, 'MiB': 1 << 20, 'GiB': 1 << 30, 'TiB': 1 << 40}
     return int(float(match.group(1)) * scale[match.group(2)])
+
+
+def parse_act_output(text):
+    """Per-job results from act's log: {job: 'success'|'failure'}; the last line for a job wins."""
+    results = {}
+    for match in JOB_RESULT.finditer(ANSI.sub('', text)):
+        results[match.group('job').split('/')[-1].strip()] = 'success' if match.group('result') == 'succeeded' else 'failure'
+    return results
+
+
+def parse_job_list(text):
+    """[(job id, job name)] from `act -l` (columns: Stage, Job ID, Job name, Workflow name, ...)."""
+    jobs = []
+    for line in ANSI.sub('', text).splitlines():
+        parts = re.split(r'\s{2,}', line.strip())
+        if len(parts) >= 3 and parts[0].isdigit():
+            jobs.append((parts[1], parts[2]))
+    return jobs
+
+
+def act_list_jobs(act, src, event):
+    outcome = subprocess.run([str(act), '-l', event, '-C', str(src)], capture_output=True, text=True, timeout=120)
+    if outcome.returncode:
+        raise RuntimeError(f'act -l failed: {outcome.stderr.strip()[:300]}')
+    return parse_job_list(outcome.stdout)
 
 
 def read_memory_peak(container_id):
@@ -308,6 +403,140 @@ def guard_host_memory(stop, floor_bytes, container, state):
                 state['killed'] = docker('kill', container, check=False, timeout=60).returncode == 0
         if stop.wait(MEM_GUARD_POLL_SECONDS):
             return
+
+
+def peak_container_memory(stop, label):
+    """Highest summed MemUsage of labelled containers seen while `stop` is unset."""
+    peak = 0
+    while not stop.wait(5):
+        ids = [i for i in docker('ps', '-q', '--filter', f'label={label}', check=False, timeout=30).stdout.split() if re.fullmatch(r'[0-9a-f]{12}', i)]
+        if not ids:
+            continue
+        rows = docker('stats', '--no-stream', '--format', '{{.MemUsage}}', *ids, check=False, timeout=30).stdout.split('\n')
+        peak = max(peak, sum(parse_size(row.split('/')[0]) for row in rows if row.strip()))
+    return peak
+
+
+# GitHub's ubuntu-latest has the sqlite3 command line; the pinned act image does not, and scripts/tests need it.
+RUNNER_DOCKERFILE = "FROM {base}\nRUN apt-get update && DEBIAN_FRONTEND=noninteractive apt-get install -y --no-install-recommends sqlite3 \\\n && rm -rf /var/lib/apt/lists/*\n"
+
+
+def ensure_runner_image(args):
+    """The pinned act runner image plus the few packages ubuntu-latest has that it lacks; tag derives from the recipe."""
+    recipe = RUNNER_DOCKERFILE.format(base=args.runner_image)
+    name = f'plinth-ci-act:{hashlib.sha256(recipe.encode()).hexdigest()[:12]}'
+    if docker('image', 'inspect', name, check=False).returncode != 0:
+        say(f'building {name} (pinned act runner image plus sqlite3)')
+        build = subprocess.run(['docker', 'build', '--tag', name, '--label', LABEL, '-'], input=recipe.encode(),
+                               timeout=args.build_timeout_min * 60)
+        if build.returncode:
+            raise Stop('runner_image_build_failed', 1)
+    return name
+
+
+def act_command(act, src, event, event_file, args):
+    # Only the CI workflow is replayed. Every runner label the workflow can route to maps to the same
+    # limited runner image: ubuntu-latest (manual runs, fork PRs), azure-f16 (the self-hosted label for
+    # push to main and same-repository PRs, #685; a plain custom label, not Azure), and plinth-azure for
+    # older commits whose race job still routed to the retired Azure runner (#78).
+    command = [str(act), event, '-C', str(src), '-W', str(src / '.github' / 'workflows' / 'ci.yml'), '-e', str(event_file),
+               '-P', f'ubuntu-latest={args.runner_name}', '-P', f'azure-f16={args.runner_name}', '-P', f'plinth-azure={args.runner_name}',
+               '--container-architecture', 'linux/amd64', '--concurrent-jobs', '1', '--container-daemon-socket', '-', '--rm', '--pull=false',
+               '--action-cache-path', str(args.act_cache),
+               '--container-options', f'--cpus {args.cpus:g} --memory {args.memory_gib}g --memory-swap {args.memory_gib}g --pids-limit 4096 '
+                                      f'--security-opt no-new-privileges --label {LABEL} --label plinth.host-ci.run={args.run_id} '
+                                      f'--label {slot_label(args.slot)}']
+    if args.act_job:
+        command += ['-j', args.act_job]
+    return command
+
+
+def run_workflows(ctx):
+    """Replays the workflows for each event; returns a report with per-job results."""
+    args, root, run_dir = ctx['args'], ctx['root'], ctx['run_dir']
+    with maintenance_lock(root, args.build_timeout_min * 60):
+        act = ensure_act(root, args.act_version, args.act_sha256)
+    version = subprocess.run([str(act), '--version'], capture_output=True, text=True, timeout=30).stdout.strip()
+    docker('pull', '-q', args.runner_image, timeout=1800)
+    with maintenance_lock(root, args.build_timeout_min * 60):
+        args.runner_name = ensure_runner_image(args)
+    src = checkout_source(run_dir, args)
+    evidence = root / 'results' / args.run_id
+    volumes_before = set(docker('volume', 'ls', '-q', '--filter', 'name=act-', check=False).stdout.split())
+    networks_before = set(docker('network', 'ls', '-q', '--filter', 'name=act-', check=False).stdout.split())
+    report = {'act_version': version, 'act_pinned': args.act_version, 'runner_image': args.runner_image, 'runner_derived': args.runner_name,
+              'image_id': docker('image', 'inspect', '--format', '{{.Id}}', args.runner_name).stdout.strip(),
+              'filter_job': args.act_job or None, 'events': [], 'peak_memory_bytes': 0}
+    try:
+        for event in EVENTS:
+            listed = act_list_jobs(act, src, event)
+            expected = [job for job in listed if not args.act_job or args.act_job in job]
+            if not expected:
+                raise RuntimeError(f'job {args.act_job} is not part of the {event} event')
+            event_file = run_dir / f'event-{event}.json'
+            event_file.write_text(json.dumps(event_payload(event, args.sha, args.repo_slug)))
+            say(f'workflows: replaying {event} ({len(expected)} jobs: {", ".join(job_id for job_id, _ in expected)})')
+            stop = threading.Event()
+            peak = {'value': 0}
+            sampler = threading.Thread(target=lambda: peak.__setitem__('value', peak_container_memory(stop, slot_label(args.slot))), daemon=True)
+            sampler.start()
+            started = time.monotonic()
+            timed_out = False
+            log_path = evidence / f'act-{event}.log'
+            with open(log_path, 'wb') as log:
+                child = subprocess.Popen(act_command(act, src, event, event_file, args), stdout=subprocess.PIPE, stderr=subprocess.STDOUT)
+                timer = threading.Timer(args.timeout_min * 60, lambda: (child.terminate(), ctx.__setitem__('timed_out', True)))
+                timer.start()
+                try:
+                    for chunk in iter(lambda: child.stdout.read1(65536), b''):
+                        log.write(chunk)
+                        sys.stdout.buffer.write(chunk)
+                        sys.stdout.buffer.flush()
+                    child.wait()
+                finally:
+                    timer.cancel()
+                    timed_out = bool(ctx.pop('timed_out', False))
+            stop.set()
+            sampler.join(10)
+            results = parse_act_output(log_path.read_text(errors='replace'))
+            report['peak_memory_bytes'] = max(report['peak_memory_bytes'], peak['value'])
+            report['events'].append({
+                'event': event, 'exit_code': child.returncode, 'timed_out': timed_out, 'seconds': round(time.monotonic() - started, 1),
+                'jobs': [{'name': job_id, 'job_name': job_name, 'result': results.get(job_name, results.get(job_id, 'not_run'))}
+                         for job_id, job_name in expected],
+                'peak_memory_bytes': peak['value']})
+            for name in slot_containers(args.slot):
+                docker('rm', '-f', name, check=False)
+            if timed_out or child.returncode == 143:
+                break
+    finally:
+        for kind, before in (('volume', volumes_before), ('network', networks_before)):
+            now = set(docker(kind, 'ls', '-q', '--filter', 'name=act-', check=False).stdout.split())
+            # Another slot's act run may have created some of these; Docker refuses to remove a volume
+            # or network that is still in use, which is what keeps this from hurting a parallel run.
+            for item in sorted(now - before):
+                docker(kind, 'rm', item, check=False)
+    return report
+
+
+def workflows_verdict(report):
+    reasons = []
+    if not report.get('events'):
+        reasons.append('no events were replayed')
+    for event in report.get('events') or []:
+        label = event['event']
+        if event.get('timed_out'):
+            reasons.append(f'{label}: timeout')
+        if event.get('exit_code') != 0:
+            reasons.append(f"{label}: act exit code {event.get('exit_code')}")
+        if not event.get('jobs'):
+            reasons.append(f'{label}: no jobs')
+        for job in event.get('jobs') or []:
+            if job['result'] != 'success':
+                reasons.append(f"{label}/{job['name']}: {job['result']}")
+    if len(report.get('events') or []) != len(EVENTS):
+        reasons.append('not every event was replayed')
+    return reasons
 
 
 IMAGE_IN_USE = 'image-in-use'
@@ -547,7 +776,14 @@ def main():
     parser.add_argument('--min-mem-floor-gib', type=float, default=DEFAULTS['min_mem_floor_gib'],
                         help='runtime guard: the container is killed when host MemAvailable falls below this many GiB')
     parser.add_argument('--keep-images', type=int, default=2)
+    parser.add_argument('--mode', choices=('gates', 'workflows'), default='gates')
+    parser.add_argument('--act-version', default='')
+    parser.add_argument('--act-sha256', default='')
+    parser.add_argument('--runner-image', default='')
+    parser.add_argument('--repo-slug', default='')
+    parser.add_argument('--act-job', default='')
     args = parser.parse_args()
+    args.act_cache = Path(args.root) / 'act-cache'
 
     root = Path(args.root)
     run_dir = root / 'run' / args.run_id
@@ -557,6 +793,11 @@ def main():
         print('host_run: invalid arguments or location', file=sys.stderr)
         return 2
     problems = limit_problems(args)
+    if args.mode == 'workflows':
+        if not (ACT_VERSION.fullmatch(args.act_version) and re.fullmatch(r'[0-9a-f]{64}', args.act_sha256)
+                and RUNNER_IMAGE.fullmatch(args.runner_image) and REPO_SLUG.fullmatch(args.repo_slug)
+                and (not args.act_job or re.fullmatch(r'[\w-]+', args.act_job))):
+            problems.append('workflows mode needs a pinned act version and sha256, a digest-pinned runner image and a repo slug')
     if problems:
         print(f"host_run: unacceptable limits: {'; '.join(problems)}", file=sys.stderr)
         remove_tree(run_dir, root / 'run')
@@ -588,7 +829,7 @@ def main():
     lock, args.slot = held
 
     ctx = {'args': args, 'root': root, 'run_dir': run_dir, 'containers': []}
-    summary = {'mode': 'gates', 'run_id': args.run_id, 'sha': args.sha, 'tree': args.tree, 'command': 'GOFLAGS=-p=4 python3 scripts/verify-local.py --race --force',
+    summary = {'mode': args.mode, 'run_id': args.run_id, 'sha': args.sha, 'tree': args.tree, 'command': 'GOFLAGS=-p=4 python3 scripts/verify-local.py --race --force',
                'slot': args.slot, 'memory_peak_bytes': None, 'mem_available_min_bytes': None,
                'limits': {'cpus': args.cpus, 'memory_gib': args.memory_gib, 'slots': args.slots, 'min_mem_floor_gib': args.min_mem_floor_gib, 'swap': 'none', 'network': 'none'},
                'started_at': time.strftime('%Y-%m-%dT%H:%M:%SZ', time.gmtime())}
@@ -603,27 +844,32 @@ def main():
             say(summary['reasons'][0] + '; nothing was started')
             raise Stop('preflight_failed', 70)
         os.chmod(run_dir / 'source.bundle', 0o444)
-        with maintenance_lock(root, args.build_timeout_min * 60):
-            summary['image'] = ctx['image'] = ensure_image(run_dir, args.image_tag, args)
-        attempts = []
-        for number in (1, 2):
-            record, retry = run_attempt(number, ctx)
-            attempts.append(record)
-            if record['status'] == 'created_config_mismatch':
-                retry = True
-            if not retry or number == 2:
-                break
-            say('identity or configuration mismatch; retrying once with a fresh staging directory (evidence of attempt 1 is kept)')
-            remove_tree(run_dir / f'a{number}', run_dir)
-        summary['attempts'] = attempts
-        summary['memory_peak_bytes'] = attempts[-1].get('memory_peak_bytes')
-        summary['mem_available_min_bytes'] = attempts[-1].get('mem_available_min_bytes')
-        reasons = verdict(attempts[-1])
-        if attempts[-1].get('status') == 'host_memory_low':
-            # The host, not the commit, ended the run: no pass/fail verdict, so no commit status either.
-            summary.update(verdict='not_run', reasons=reasons)
-            say(next(reason for reason in reasons if reason.startswith('host memory low')))
-            raise Stop('host_memory_low', 70)
+        if args.mode == 'workflows':
+            summary['workflows'] = report = run_workflows(ctx)
+            reasons = workflows_verdict(report)
+            summary['command'] = f'act {" ".join(EVENTS)} (pinned {args.act_version}) on .github/workflows'
+        else:
+            with maintenance_lock(root, args.build_timeout_min * 60):
+                summary['image'] = ctx['image'] = ensure_image(run_dir, args.image_tag, args)
+            attempts = []
+            for number in (1, 2):
+                record, retry = run_attempt(number, ctx)
+                attempts.append(record)
+                if record['status'] == 'created_config_mismatch':
+                    retry = True
+                if not retry or number == 2:
+                    break
+                say('identity or configuration mismatch; retrying once with a fresh staging directory (evidence of attempt 1 is kept)')
+                remove_tree(run_dir / f'a{number}', run_dir)
+            summary['attempts'] = attempts
+            summary['memory_peak_bytes'] = attempts[-1].get('memory_peak_bytes')
+            summary['mem_available_min_bytes'] = attempts[-1].get('mem_available_min_bytes')
+            reasons = verdict(attempts[-1])
+            if attempts[-1].get('status') == 'host_memory_low':
+                # The host, not the commit, ended the run: no pass/fail verdict, so no commit status either.
+                summary.update(verdict='not_run', reasons=reasons)
+                say(next(reason for reason in reasons if reason.startswith('host memory low')))
+                raise Stop('host_memory_low', 70)
         summary.update(verdict='pass' if not reasons else 'fail', reasons=reasons)
         code = 0 if not reasons else 1
     except Stop as stop:

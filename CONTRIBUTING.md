@@ -6,20 +6,22 @@
 
 - 主仓库在 GitHub：<https://github.com/LeXwDeX/Plinth>。Issue 与 Pull Request 都在这里提交。
 - 这是唯一的仓库，不存在第二个可推送的仓库；代码、Issue、PR 与 CI 都在这里。
-- 开发过程（草稿 PR、标为就绪、合并到 `main`）不运行 CI；仓库没有 CI 工作流，完整门禁只在发布前对精确的
-  `main` 发布候选运行一次（维护者的主机 CI，在发布候选的审查与修复之后、同一轮里跑）。门禁就是下文「测试与门禁」的十项，加上 `--race` 才有的
-  `go test race`；它们只用公共依赖源，不需要任何密钥，不构建镜像（#257）。
-- 零 Key 的 Mock 自部署冒烟（`scripts/smoke/smoke-public-mock.sh`）不属于上述门禁；需要时按
+- 开发过程（草稿 PR、标为就绪、合并到 `main`）不触发 CI；CI 有两条都保留、都手动触发的路径：维护者的主机 CI
+  在发布前对精确的 `main` 发布候选运行（发布门禁核对它的结果），GitHub Actions（`.github/workflows/ci.yml`）只手动触发，
+  由维护者或审查修复那一轮按需运行。公共门禁共三个作业：`frontend`
+  （lint、类型检查、单元测试、构建、外链检查）、`go check`（`go vet`、`go build`、公开快照扫描、
+  `scripts/tests` 脚本单测、fake 上游整栈冒烟）与 `go test race`；主机 CI 跑的是同一批门禁。CI 不构建镜像（#257），只用公共依赖源，不需要任何密钥。
+- 零 Key 的 Mock 自部署冒烟（`scripts/smoke/smoke-public-mock.sh`）不是公共 CI 作业；需要时按
   README「Docker Compose 自部署」在本机运行。改了 README 的部署步骤、`docker-compose.yml` 或
   `.env.example` 时，同步检查该脚本。
 - 真实 Provider 付费验收等较重的测试由维护者在内部测试环境执行，不是外部 PR 的
-  合并条件。分工细节见 `dev_test.md` §2「主机 CI」里的「何时运行与合并的关系」。
+  合并条件。分工细节见 `dev_test.md` §2「CI：GitHub Actions（#257）」里的「CI 与内部验收的分工」。
 
 ## 开发环境
 
 | 工具 | 版本 |
 |---|---|
-| Go | 1.26+（镜像与主机 CI 用 1.27） |
+| Go | 1.26+（CI 用 1.27） |
 | Node.js | 22 |
 | pnpm | `package.json` 的 `packageManager`，用 `npm install -g pnpm@12.5.1` 安装（Node 22.21.1 自带的 corepack 0.34.0 经 `corepack enable` 取不到该版本；已启用 corepack shim 时先 `corepack disable`） |
 | Python | 3（本地门禁脚本） |
@@ -47,7 +49,7 @@ WEB_ASSETS_ROOT=build/go-web go run ./cmd/art-ai
 
 ```bash
 python3 scripts/verify-local.py           # 十项本地门禁
-python3 scripts/verify-local.py --race    # 再加上 race 测试（发布前主机 CI 必跑，较慢）
+python3 scripts/verify-local.py --race    # 再加上 race 测试（发布前 CI 必跑，较慢）
 ```
 
 十项依次是：`pnpm lint`（ESLint 的 `react-hooks/rules-of-hooks`）、`pnpm exec tsc --noEmit`、`pnpm test`、`pnpm build`、`go vet ./...`、
@@ -56,7 +58,7 @@ python3 scripts/verify-local.py --race    # 再加上 race 测试（发布前主
 `python3 -m unittest discover -s scripts/tests -p 'test_*.py'`（发布与门禁脚本的单测），以及
 fake 上游整栈冒烟的稳定子集 `python3 scripts/smoke/smoke-fake-stack.py`（场景参数见 `dev_test.md` §2）；race 项是
 `CGO_ENABLED=1 go test -race -count=1 ./...`。门禁清单的唯一真源是 `dev_test.md` §2「自动化门禁项」，
-`src/__tests__/ci-gate-parity.test.ts` 保证本地入口、主机 CI 与该清单一致：增删门禁时要
+`src/__tests__/ci-gate-parity.test.ts` 保证本地入口、主机 CI、GitHub Actions 与该清单一致：增删门禁时要
 同一提交里一起改。
 
 - 行为改动先写能失败的测试，再改实现；修 bug 时补回归测试。
@@ -82,7 +84,7 @@ fake 上游整栈冒烟的稳定子集 `python3 scripts/smoke/smoke-fake-stack.p
   等，例如 `fix(i18n): ...`、`ci: ...`。中文或英文均可，摘要说明改了什么。
 - 一个 PR 只做一件可以独立验证的事；在描述里写清动机、改动、验证方法和结果
   （例如 `verify-local.py` 的输出）以及未验证的部分，并关联对应 Issue。
-- 外部贡献者的 PR 经维护者审查后合并；开发过程中不运行 CI，完整门禁在发布前统一运行（维护者对发布候选运行一次主机 CI）；维护者自己的交付按
+- 外部贡献者的 PR 经维护者审查后合并；开发过程中不触发 CI，CI 在发布前统一运行（维护者对发布候选运行一次）；维护者自己的交付按
   `docs/specgit-project-integration.md`「Git 交付授权与协作约定」执行。
 - Issue 与 PR 的语言：外部贡献者可以用英文；维护者的记录用中文。
 
@@ -100,24 +102,27 @@ Apache-2.0，见 [LICENSE](LICENSE) 与 [NOTICE](NOTICE)。提交贡献即表示
   requests there.
 - This is the only repository; there is no second repository to push to. Code, issues, pull
   requests and CI all live here.
-- CI does not run during development (draft PRs, ready PRs, merges to `main`). The repository
-  has no CI workflow; the full set of checks runs once on the exact release candidate of `main`
-  before a release (the maintainers' host CI, run in the same round as the review and fixes of that
-  candidate). The checks are the ten listed under "Tests and
-  checks" below plus the race test that only `--race` adds; they use public package sources
-  only, need no secrets and build no images (#257).
-- The zero-key Mock self-deploy smoke (`scripts/smoke/smoke-public-mock.sh`) is not one of
-  those checks; run it locally after following the README "Self-deploy with Docker Compose" steps when
+- CI does not run automatically during development (draft PRs, ready PRs, merges to `main`).
+  Both CI paths are kept and both are triggered by hand: the maintainers' host CI runs on the exact
+  release candidate of `main` before a release (the release gate checks its result), and GitHub Actions
+  (`.github/workflows/ci.yml`) is manual-only, run by a maintainer or in the review-and-fix round of a
+  release candidate when needed. The public checks are three jobs:
+  `frontend` (lint, type check, unit tests, build, external-link check), `go check` (`go vet`,
+  `go build`, public-tree scan, `scripts/tests` unit tests, fake-upstream stack smoke) and
+  `go test race`; the host CI runs the same checks. CI does not build images (#257). They use
+  public package sources only and need no secrets.
+- The zero-key Mock self-deploy smoke (`scripts/smoke/smoke-public-mock.sh`) is not a public CI
+  job; run it locally after following the README "Self-deploy with Docker Compose" steps when
   needed. When you change the README deployment steps, `docker-compose.yml` or `.env.example`,
   check that script too.
 - Heavier testing, such as paid acceptance against real Providers, is run by the maintainers
-  in internal test environments and is not a merge requirement for external PRs. The split is described in `dev_test.md` §2, "主机 CI", item "何时运行与合并的关系" (in Chinese).
+  in internal test environments and is not a merge requirement for external PRs. The split is described in `dev_test.md` §2, "CI：GitHub Actions（#257）", item "CI 与内部验收的分工" (in Chinese).
 
 ## Development setup
 
 | Tool | Version |
 |---|---|
-| Go | 1.26+ (the image and host CI use 1.27) |
+| Go | 1.26+ (CI uses 1.27) |
 | Node.js | 22 |
 | pnpm | the `packageManager` in `package.json`; install with `npm install -g pnpm@12.5.1` (the corepack 0.34.0 bundled with Node 22.21.1 cannot fetch it through `corepack enable`; if the corepack shims are already enabled, run `corepack disable` first) |
 | Python | 3 (local check script) |
@@ -146,7 +151,7 @@ Before opening a PR, run:
 
 ```bash
 python3 scripts/verify-local.py           # the ten local checks
-python3 scripts/verify-local.py --race    # plus the optional race test (always run by the pre-release host CI, slower)
+python3 scripts/verify-local.py --race    # plus the optional race test (always run in the pre-release CI, slower)
 ```
 
 The ten checks are `pnpm lint` (ESLint's `react-hooks/rules-of-hooks`), `pnpm exec tsc --noEmit`,
@@ -156,8 +161,8 @@ The ten checks are `pnpm lint` (ESLint's `react-hooks/rules-of-hooks`), `pnpm ex
 fake-upstream stack smoke `python3 scripts/smoke/smoke-fake-stack.py` (scenarios in
 `dev_test.md` §2); the race check is
 `CGO_ENABLED=1 go test -race -count=1 ./...`. The single source of truth for the list is
-`dev_test.md` §2; `src/__tests__/ci-gate-parity.test.ts` keeps the local script and host
-CI in line with it, so change them together in one commit when you add or remove a
+`dev_test.md` §2; `src/__tests__/ci-gate-parity.test.ts` keeps the local script, host CI and
+GitHub Actions in line with it, so change them together in one commit when you add or remove a
 check.
 
 - For behavior changes, write a failing test first, then change the code; add a regression
@@ -193,7 +198,7 @@ check.
   the change, how you verified it and the result (for example the `verify-local.py`
   output), what is not verified, and the related issue.
 - A PR from an external contributor is merged after a maintainer has reviewed it; CI does not
-  run during development and the full checks run once before a release (host CI); the maintainers' own delivery follows the Git delivery authorization in
+  run automatically during development and is run once before a release; the maintainers' own delivery follows the Git delivery authorization in
   `docs/specgit-project-integration.md` ("Git 交付授权与协作约定").
 - Language of issues and pull requests: external contributors may write in English; the
   maintainers' records are in Chinese.
