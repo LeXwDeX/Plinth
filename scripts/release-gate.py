@@ -772,8 +772,8 @@ def evaluate(changes, matrix_text, rules_text, matrix_source=MATRIX_PATH, phase=
             if matrix["main_found"]:
                 for problem in problems:
                     reasons.append(f"#{number}：{problem}")
-        coverage.append({"issue": number, "result": "fail" if problems else "ok", "rows": ids, "deferred": deferred,
-                         "problems": problems})
+        coverage.append({"issue": number, "result": "fail" if problems else "ok", "auto": False, "rows": ids,
+                         "deferred": deferred, "problems": problems})
 
     # #738: the coverage list is checked on every release, not only for the changed Issues.
     release_areas = []

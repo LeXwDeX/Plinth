@@ -24,7 +24,8 @@ RETIRED = {
                           r"|只在 PR 标为就绪或手动运行",
     "合并要求 host-ci/gates": r"分支保护只要求|合并(只)?要求 ?`?host-ci/gates|每个 PR 在 GitHub Actions",
     "晋级前 Actions 完整运行": r"跑一次 GitHub Runner|完整的 GitHub Actions `CI` 运行|GitHub Runner 完整 CI"
-                              r"|晋级 `prod` 前对精确 `main` revision 的最终完整验证|对精确的 `main` revision 必须全绿",
+                              r"|晋级 `prod` 前对精确 `main` revision 的最终完整验证|对精确的 `main` revision 必须全绿"
+                              r"|取得完整 GitHub Actions CI",
     "pre-push 跑本地十项": r"每个分支推送时 pre-push 会跑本地十项",
     "外部 PR 需要 CI 全部通过": r"外部贡献者的 PR 需要 CI 全部通过|merged after all CI checks pass",
     "主机 CI 时机由全局指令规定": r"主机 CI 何时运行由维护者的全局 agent 指令规定",

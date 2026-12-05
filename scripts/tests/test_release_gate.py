@@ -286,6 +286,11 @@ class AutoExemptionTests(unittest.TestCase):
         result = self.evaluate(changes)
         self.assertEqual(self.issue(result)["result"], "fail")
 
+    def test_every_coverage_entry_carries_auto(self):
+        result = self.evaluate(self.changes(["docs/a.md", "internal/app/app.go"]))
+        self.assertTrue(all("auto" in item for item in result["coverage"]))
+        self.assertFalse(self.issue(result)["auto"])
+
     def test_an_issue_with_files_nowhere_is_not_exempted(self):
         # linked only by `Closes #712` of a pull request: no file is known, so nothing is vouched for
         changes = v196_changes([gate.MATRIX_PATH])

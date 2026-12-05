@@ -250,7 +250,7 @@ SpecGit 初始化区块使用独立安装器 `scripts/install-specgit-required-h
 1. 本地代码修改完成；
 2. 在待合并 head 上运行本机 `python3 scripts/verify-local.py --race` 全量（清单见 §2，本地十项加 race 共 11 项），完成独立审核；
 3. 将已验收提交合并并推送到 `main`，以 `main` 的精确提交 SHA 生成不可变
-   镜像标签；生产不得部署只存在于功能分支或未提交工作区的源码。交付 `dev-test` 前，在最终待发布 `main` 的同一精确 SHA 上运行本机 `python3 scripts/verify-local.py --race`，并取得完整 GitHub Actions CI 或上节允许的主机自检证据；旧 SHA、缺项或有 skip 的结果不算；
+   镜像标签；生产不得部署只存在于功能分支或未提交工作区的源码。交付 `dev-test` 前，在最终待发布 `main` 的同一精确 SHA 上运行本机 `python3 scripts/verify-local.py --race`，并取得该 SHA 完整门禁的主机 CI 结果（`host-ci/gates` success，见 §2「交付硬门禁」）或上节允许的主机自检证据；旧 SHA、缺项或有 skip 的结果不算；
 4. `dev-test` 测试栈的普通 Go 发布不得重跑 ETL、不得改写
    `production/migration-ready.txt`。
    构建新镜像后，先执行
