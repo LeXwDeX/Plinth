@@ -238,7 +238,7 @@ func TestToolMarkerEmitsTheRealModelArgumentShape(t *testing.T) {
 		t.Run(name, func(t *testing.T) {
 			status, body := f.chat(map[string]any{
 				"model": "m", "messages": user("make a model " + ToolMarkerFor("create_model_3d_from_views", arguments)),
-				"tools":   tools,
+				"tools": tools,
 			})
 			call := dig(t, body, "choices", 0, "message", "tool_calls", 0)
 			if status != 200 || dig(t, call, "function", "arguments") != arguments {
