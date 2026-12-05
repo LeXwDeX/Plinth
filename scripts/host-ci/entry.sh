@@ -13,7 +13,7 @@
 #
 # Exit status: 0 all gates passed; 1 a gate failed; 20 staged checkout is not the
 # expected commit/tree (retried once by the host); 21 the source changed while the gates
-# ran; 22 the image does not match ci.yml/package.json or lacks dependencies.
+# ran; 22 the image does not match Dockerfile.go-runtime/package.json or lacks dependencies.
 set -uo pipefail
 umask 022
 
@@ -128,15 +128,17 @@ phase stage stage || fail stage_mismatch 20 stage
 phase stage-identity check_stage || fail stage_mismatch 20 stage-identity
 cd "$WORK" || exit 2
 
-workflow_version() { sed -n "s/^  $1: '\\([0-9.]*\\)'.*/\\1/p" .github/workflows/ci.yml; }
+# The toolchain the product is built with: the node: and golang: base images of the runtime image recipe.
+# Prints the version of the first `FROM <image>:<version>[-variant] ...` line (e.g. 22 or 1.27).
+runtime_version() { sed -En "s/^FROM $1:([0-9]+(\\.[0-9]+)*)([-@ ].*)?\$/\\1/p" Dockerfile.go-runtime | head -n 1; }
 check_toolchain() {
   local node_want go_want pnpm_want
-  node_want=$(workflow_version NODE_VERSION)
-  go_want=$(workflow_version GO_VERSION)
+  node_want=$(runtime_version node)
+  go_want=$(runtime_version golang)
   pnpm_want=$(node -p "require('./package.json').packageManager.replace(/^pnpm@/, '')")
-  [[ -n $node_want && -n $go_want && -n $pnpm_want ]] || { echo "toolchain: versions not found in ci.yml/package.json" >&2; return 1; }
-  [[ $(node --version) == v$node_want.* ]] || { echo "toolchain: node $(node --version), CI wants $node_want" >&2; return 1; }
-  [[ $(go version) == *" go$go_want"[.\ ]* ]] || { echo "toolchain: $(go version), CI wants $go_want" >&2; return 1; }
+  [[ -n $node_want && -n $go_want && -n $pnpm_want ]] || { echo "toolchain: versions not found in Dockerfile.go-runtime/package.json" >&2; return 1; }
+  [[ $(node --version) == v$node_want.* ]] || { echo "toolchain: node $(node --version), Dockerfile.go-runtime wants $node_want" >&2; return 1; }
+  [[ $(go version) == *" go$go_want"[.\ ]* ]] || { echo "toolchain: $(go version), Dockerfile.go-runtime wants $go_want" >&2; return 1; }
   [[ $(pnpm --version) == "$pnpm_want" ]] || { echo "toolchain: pnpm $(pnpm --version), package.json wants $pnpm_want" >&2; return 1; }
   node --version; go version; pnpm --version; python3 --version; git --version
 }

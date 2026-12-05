@@ -14,7 +14,7 @@ v = importlib.util.module_from_spec(SPEC)
 SPEC.loader.exec_module(v)
 
 # The native input monitor and the fingerprint binding use macOS FSEvents (dev_test.md section 2); the
-# gate "scripts tests" also runs on Linux (CI, host CI container), where these classes are skipped.
+# gate "scripts tests" also runs on Linux (the host CI container), where these classes are skipped.
 requires_macos = unittest.skipUnless(sys.platform == 'darwin', 'macOS FSEvents-based monitor and fingerprint tests')
 
 

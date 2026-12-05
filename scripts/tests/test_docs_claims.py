@@ -1,8 +1,9 @@
-"""The docs must agree on when CI runs and must not bring back retired claims (#876, #877).
+"""The docs must agree on when CI runs and must not bring back retired claims (#876, #877, #892).
 
 Only read-only checks of the committed text: every document that states the CI timing says development runs no CI,
-the claims retired by #876 do not reappear, and a rule relaxed in the release gate's change log names its consent.
-The patterns are phrases, not whole sentences, so rewording around them keeps the tests green.
+the claims retired by #876 do not reappear, no current document brings back the workflow-based CI removed by #892
+(GitHub Actions, the workflow file, its manual trigger), and a rule relaxed in the release gate's change log names
+its consent. The patterns are phrases, not whole sentences, so rewording around them keeps the tests green.
 """
 from pathlib import Path
 import re
@@ -14,6 +15,14 @@ ROOT = Path(__file__).resolve().parents[2]
 # names the retired rules on purpose) are not scanned for retired claims.
 TIMING_DOCS = ("dev_test.md", "docs/deployment.md", "docs/architecture.md", "docs/acceptance-1.0.md",
                "CONTRIBUTING.md", "docs/specgit-project-integration.md")
+# Retired by #892: the repository has no CI workflow, so a current document must not describe one. docs/history.md
+# (history) and docs/release-gate.md (its change log records the removal) are the only files exempt; CodeQL and
+# Dependabot are repository settings, not workflow files, and are not covered by this pattern.
+WORKFLOW_CI = re.compile(r"GitHub Actions|ci\.yml|workflow_dispatch|\.github/workflows|GitHub Runner")
+WORKFLOW_FREE_FILES = ("Dockerfile.ci", "Dockerfile.go-runtime", "scripts/host-ci/entry.sh", "scripts/host-ci/run.py",
+                       "scripts/host-ci/host_run.py")
+WORKFLOW_EXEMPT_DOCS = ("docs/history.md", "docs/release-gate.md")
+
 # AGENTS.md carries no CI rules at all since #889 (dev_test.md section 2 is the only source); it is still scanned.
 SCANNED_DOCS = ("AGENTS.md",) + TIMING_DOCS + ("docs/regression-matrix.md",)
 
@@ -51,6 +60,27 @@ class CITimingTests(unittest.TestCase):
                 with self.subTest(path=path, claim=name):
                     found = re.search(pattern, text)
                     self.assertIsNone(found, f"{path} states the retired claim 「{name}」: {found and found[0]}")
+
+    def test_the_workflow_ci_removed_by_892_does_not_come_back_in_current_documents(self):
+        self.assertFalse((ROOT / ".github" / "workflows" / "ci.yml").exists(), "the CI workflow file is gone (#892)")
+        documents = sorted(path for path in ROOT.rglob("*.md")
+                           if not {"node_modules", "build", ".git", ".claude", ".next", ".agents"} & set(path.relative_to(ROOT).parts))
+        self.assertGreater(len(documents), 20, "the scan found the repository documents")
+        scanned = [str(path.relative_to(ROOT)) for path in documents] + list(WORKFLOW_FREE_FILES)
+        for name in scanned:
+            if name in WORKFLOW_EXEMPT_DOCS:
+                continue
+            with self.subTest(path=name):
+                found = WORKFLOW_CI.search(read(name))
+                self.assertIsNone(found, f"{name} describes workflow-based CI again (#892): {found and found[0]}")
+
+    def test_the_workflow_pattern_catches_the_phrases_it_is_meant_to(self):
+        for phrase in ("GitHub Actions", "`.github/workflows/ci.yml`", "ci.yml", "on: workflow_dispatch", "GitHub Runner"):
+            with self.subTest(phrase=phrase):
+                self.assertIsNotNone(WORKFLOW_CI.search(f"见 {phrase} 的说明"))
+        for phrase in ("主机 CI", "仓库没有 CI 工作流", "CodeQL 默认扫描", "host-ci/gates"):
+            with self.subTest(phrase=phrase):
+                self.assertIsNone(WORKFLOW_CI.search(f"见 {phrase} 的说明"))
 
     def test_agents_md_carries_no_ci_rules(self):
         # #889: CI rules live in dev_test.md section 2 and docs/deployment.md only.

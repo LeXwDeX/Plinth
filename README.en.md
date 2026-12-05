@@ -297,7 +297,7 @@ Design details are in [docs/architecture.md](docs/architecture.md) and domain te
 
 ## Local development
 
-Prerequisites: Go ([install guide](https://go.dev/doc/install); minimum 1.26, per `go.mod`; the image and CI use 1.27, which is the
+Prerequisites: Go ([install guide](https://go.dev/doc/install); minimum 1.26, per `go.mod`; the image and host CI use 1.27, which is the
 recommended version), Node 22 ([download](https://nodejs.org/en/download)), pnpm (the version is the `packageManager` in `package.json`; install it with
 `npm install -g pnpm@12.5.1`: the corepack 0.34.0 bundled with Node 22.21.1 cannot fetch that
 version through `corepack enable`, and if you already enabled the corepack shims, run

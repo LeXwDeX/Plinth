@@ -1,4 +1,4 @@
-# 与 CI（GitHub Actions 的 NODE_VERSION）同一 Node 主版本。
+# 与主机 CI 镜像（Dockerfile.ci）同一 Node 主版本；主机 CI 入口以本文件的 FROM 行为准核对工具链。
 FROM node:22-alpine AS web-build
 
 ENV PNPM_HOME="/pnpm"
@@ -17,7 +17,7 @@ RUN pnpm install --frozen-lockfile --prefer-offline
 COPY . .
 RUN pnpm build:go-web
 
-# 与 CI（GitHub Actions 的 GO_VERSION）同一 Go 工具链；go.mod 的 go 行是最低语言版本。
+# 与主机 CI 镜像（Dockerfile.ci）同一 Go 工具链，主机 CI 入口以本文件的 FROM 行为准核对；go.mod 的 go 行是最低语言版本。
 FROM golang:1.27 AS build
 
 WORKDIR /src

@@ -1,36 +1,31 @@
 import { execFileSync } from 'node:child_process';
-import { readFileSync } from 'node:fs';
+import { mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
+import { tmpdir } from 'node:os';
+import { join } from 'node:path';
 
 import { describe, expect, it } from 'vitest';
-import { isAlias, parseDocument, visit } from 'yaml';
 
 /**
- * 门禁对齐守门（#257）。dev_test.md §2「自动化门禁项」是门禁的唯一真源：每项写明
- * 门禁名「…」与执行位置（本地 + CI / 仅本地 / 仅 CI）。这里要求：
- * - 标为 CI 的每项命令逐字出现在恰好一个 CI 作业里，同一项的命令在同一作业、按 §2 顺序；
- *   CI 作业里没有 §2 以外的命令；CI 只有 GitHub Actions（.github/workflows/ci.yml），不构建镜像（#257）；
- * - 本地入口（scripts/verify-local.py）默认集合 GATES 的门禁名与顺序等于标为本地的各项，
- *   --race 加跑的 RACE_GATE 等于唯一标为仅 CI 的一项；
- * - 本地入口、主机 CI（scripts/host-ci）与 ci.yml 的命令参数一致（#86）：本地命令只能比 §2 多出
- *   已登记的放宽项（单包超时、关闭增量、丢弃构建产物），环境变量一致；主机 CI 跑完整的
- *   `verify-local.py --race`，其 GOFLAGS 不得带入跳过或削弱测试的开关；
- * - ci.yml 用 yaml 库结构化解析（#86）：引号键、流式 `{}`、锚点别名等写法都归一成同一结构，
- *   门禁步骤上出现 if、continue-on-error、shell、env 等字段，或作业级 if/needs/strategy，都会被拒绝。
- * - 触发（#876）：ci.yml 的 `on:` 只有 workflow_dispatch，没有 pull_request、push 等自动触发；开发过程不跑 CI，
- *   发布前对 main 候选的 CI 由主机 CI 负责，本工作流只手动运行。
- * - runner 路由（#685）：三个作业的 runs-on 都等于同一条受控表达式（同仓库 PR 与 push main 走自托管的分支保留，但这两个事件
- *   已不触发工作流；手动运行与 fork PR 走 ubuntu-latest），并按事件求值核对；`self-hosted` 只允许出现在这条表达式里。
- * 其余检查（并发分组、权限）仍按文本解析，只依赖这些文件现有的固定写法；写法变了先改这里的解析。
+ * 门禁对齐守门（#257，#892 起仓库不再有 CI 工作流）。dev_test.md §2「自动化门禁项」是门禁的唯一真源：
+ * 每项写明门禁名「…」与执行位置（默认 / `--race` 加跑）。这里要求：
+ * - 本地入口（scripts/verify-local.py）默认集合 GATES 的门禁名与顺序等于标为默认的各项，
+ *   --race 加跑的 RACE_GATE 等于唯一标为 `--race` 加跑的一项；
+ * - 本地入口与 §2 的命令参数一致（#86）：本地命令只能比 §2 多出已登记的放宽项（单包超时、关闭增量、
+ *   丢弃构建产物），环境变量一致；
+ * - 主机 CI（scripts/host-ci）跑完整的 `verify-local.py --race --force`，其 GOFLAGS 不得带入跳过或削弱测试的开关；
+ *   Node/Go 版本取自 Dockerfile.go-runtime（实际运行镜像的基础镜像），与 Dockerfile.ci 一致；
+ * - 主机 CI 驱动的离线单测（scripts/host-ci/test_host_ci.py）随本文件运行。
+ * 其余检查只依赖这些文件现有的固定写法；写法变了先改这里的解析。
  */
 const read = (path: string) => readFileSync(path, 'utf8');
 
 const GATE_COMMAND = /^(?:pnpm |node |go |python3 |[A-Z_]+=|bash scripts\/)/;
-const PLACEMENTS = { '本地 + CI': { local: true, ci: true }, 仅本地: { local: true, ci: false }, '仅 CI': { local: false, ci: true } };
+/** The placement label after each gate name: the default `verify-local.py` run, or only with `--race`. */
+const PLACEMENTS = { 默认: { local: true }, '`--race` 加跑': { local: false } };
 
 interface Gate {
   name: string;
   local: boolean;
-  ci: boolean;
   commands: string[];
 }
 
@@ -102,243 +97,7 @@ function localArgvProblems(local: LocalGate, gate: Gate): string[] {
   return problems;
 }
 
-/**
- * Runner routing (#646, #685). Every gate job uses this one expression: a push to main and a pull
- * request from a branch of this repository run on the self-hosted runner (label azure-f16, a plain
- * custom label that no longer means Azure); a fork pull request and a manual run fall back to
- * GitHub-hosted ubuntu-latest, so fork code never reaches the self-hosted machine and a manual
- * dispatch is the fallback when that runner is offline. `self-hosted` may appear nowhere else.
- * This is a routing rule, not an isolation boundary: a same-repository pull request can still edit
- * this workflow, so workflow changes are reviewed before merge.
- */
-const hostedRunner = 'ubuntu-latest';
-const selfHostedLabels = ['self-hosted', 'Linux', 'X64', 'azure-f16'];
-const forkCheck = ' && github.event.pull_request.head.repo.full_name == github.repository';
-const runnerRoute = "${{ (github.event_name == 'push' && github.ref == 'refs/heads/main' || github.event_name == 'pull_request'"
-  + `${forkCheck}) && fromJSON('${JSON.stringify(selfHostedLabels)}') || '${hostedRunner}' }}`;
-const concurrencyGroup = 'ci-${{ github.workflow }}-${{ github.event.pull_request.number || github.ref }}';
-
-/** The workflow text with the controlled route expression cut out: what is left must not mention a self-hosted runner. */
-const outsideRoute = (text: string) => text.split(runnerRoute).join('');
-/** Any mention of the `secrets` context: `secrets.X`, `secrets['X']`, `toJSON(secrets)` and `secrets: inherit` alike. */
-const referencesSecrets = (text: string) => /\bsecrets\b/.test(text);
-const SELF_HOSTED_MARKERS = /self-hosted|plinth-azure|plinth-trusted-ci|use_self_hosted/;
-
-function hasRunnerRoute(text: string): boolean {
-  let workflow: Json;
-  try {
-    workflow = parseWorkflow(text);
-  } catch {
-    return false;
-  }
-  const jobs = isMap(workflow.jobs) ? Object.values(workflow.jobs) : [];
-  const expressions = [...text.matchAll(/^ {4}runs-on: (.+)$/gm)].map((match) => match[1].trim());
-  return jobs.length === 3 && jobs.every((job) => isMap(job) && job['runs-on'] === runnerRoute)
-    && expressions.length === 3 && expressions.every((expression) => expression === runnerRoute)
-    && !SELF_HOSTED_MARKERS.test(outsideRoute(text));
-}
-
-interface RouteContext {
-  event_name: string;
-  ref: string;
-  repository: string;
-  event: { pull_request?: { head: { repo: { full_name: string } } } };
-}
-
-/**
- * Evaluates a runs-on expression of the route's shape for one event. Only `github.*` paths, string
- * literals, `==`, `&&`, `||`, parentheses and `fromJSON('[...]')` are accepted; `&&` binds tighter
- * than `||` and both return an operand, as in GitHub expressions. Missing paths read as null.
- * String comparison is exact here (GitHub's is case-insensitive); the cases below do not differ by case.
- */
-function evaluateRoute(expression: string, github: RouteContext): unknown {
-  const body = /^\$\{\{ (.+) \}\}$/.exec(expression)?.[1];
-  if (!body) throw new Error(`not a single expression: ${expression}`);
-  const withoutStrings = body.replace(/'[^']*'/g, "''");
-  // Strip every allowed token one kind at a time (no nested quantifiers); anything left over is unsupported.
-  const leftover = withoutStrings
-    .replace(/fromJSON\(''\)/g, '')
-    .replace(/github(?:\.\w+)+/g, '')
-    .replace(/''|==|&&|\|\||[()\s]/g, '');
-  if (leftover !== '') {
-    throw new Error(`unsupported expression: ${expression}`);
-  }
-  const lookup = (path: string) => path.split('.').slice(1).reduce<unknown>((value, key) => (isMap(value) ? value[key] ?? null : null), github);
-  const js = body
-    .replace(/fromJSON\('([^']*)'\)/g, (_, json: string) => JSON.stringify(JSON.parse(json)))
-    .replace(/'([^']*)'/g, (_, literal: string) => JSON.stringify(literal))
-    .replace(/github(?:\.\w+)+/g, (path) => JSON.stringify(lookup(path)))
-    .replace(/==/g, '===');
-  return new Function(`return (${js});`)();
-}
-
-const ROUTE_CASES: { name: string; github: RouteContext; selfHosted: boolean }[] = [
-  { name: 'push to main', github: { event_name: 'push', ref: 'refs/heads/main', repository: 'owner/repo', event: {} }, selfHosted: true },
-  { name: 'push to another branch', github: { event_name: 'push', ref: 'refs/heads/topic', repository: 'owner/repo', event: {} }, selfHosted: false },
-  { name: 'same-repository pull request', github: { event_name: 'pull_request', ref: 'refs/pull/1/merge', repository: 'owner/repo', event: { pull_request: { head: { repo: { full_name: 'owner/repo' } } } } }, selfHosted: true },
-  { name: 'fork pull request', github: { event_name: 'pull_request', ref: 'refs/pull/2/merge', repository: 'owner/repo', event: { pull_request: { head: { repo: { full_name: 'someone/repo' } } } } }, selfHosted: false },
-  { name: 'manual run on main', github: { event_name: 'workflow_dispatch', ref: 'refs/heads/main', repository: 'owner/repo', event: {} }, selfHosted: false },
-  { name: 'manual run on a fallback branch', github: { event_name: 'workflow_dispatch', ref: 'refs/heads/ci-verify-0123abcd', repository: 'owner/repo', event: {} }, selfHosted: false },
-];
-
-/** Events the expression routes to the wrong runner, or to anything but the two allowed label sets. */
-function routeProblems(expression: string): string[] {
-  return ROUTE_CASES.flatMap(({ name, github, selfHosted }) => {
-    let runner: unknown;
-    try {
-      runner = evaluateRoute(expression, github);
-    } catch (error) {
-      return [`${name}: ${(error as Error).message}`];
-    }
-    const expected = selfHosted ? selfHostedLabels : hostedRunner;
-    return JSON.stringify(runner) === JSON.stringify(expected) ? [] : [`${name}: routed to ${JSON.stringify(runner)}, expected ${JSON.stringify(expected)}`];
-  });
-}
-
-function hasConcurrencyGroup(text: string): boolean {
-  return [...text.matchAll(/^ {2}group: (.+)$/gm)].map((match) => match[1]).join('\n') === concurrencyGroup;
-}
-
-function hasSafePermissions(text: string): boolean {
-  const blocks = [...text.matchAll(/^permissions:\n((?:[ \t].*\n|\n|#.*\n)*)/gm)];
-  const jobs = /^jobs:\n((?:[ \t].*\n|\n|#.*\n)*)/m.exec(text);
-  return blocks.length === 1 && blocks[0][1].trim() === 'contents: read' && jobs !== null
-    && jobs[1].split('\n').every((line) => {
-      if (!line.trim() || /^\s*#/.test(line)) return true;
-      if (/^ {2}\S/.test(line)) return /^ {2}[a-z0-9-]+:$/.test(line);
-      if (/^ {4}\S/.test(line)) return /^ {4}(?:name|runs-on|timeout-minutes|steps|env):(?:\s|$)/.test(line);
-      return /^ {6,}\S/.test(line);
-    });
-}
-
-function triggerBlock(onBlock: string, trigger: string): string {
-  const lines = onBlock.split('\n');
-  const start = lines.indexOf(`  ${trigger}:`);
-  expect(start, `${trigger} trigger`).toBeGreaterThan(-1);
-  const body: string[] = [];
-  for (const line of lines.slice(start + 1)) {
-    if (/^ {2}\S/.test(line)) break;
-    body.push(line);
-  }
-  return body.join('\n');
-}
-
-function validEvents(onBlock: string): boolean {
-  return /^ {2}workflow_dispatch:\s*$/m.test(onBlock);
-}
-
-// Keys a workflow, job or step may carry. Anything else (if, needs, strategy, continue-on-error, shell,
-// env on a step, working-directory, defaults, container, services, ...) can skip or weaken a gate.
-const WORKFLOW_KEYS = ['name', 'on', 'permissions', 'concurrency', 'env', 'jobs'];
-const JOB_KEYS = ['name', 'runs-on', 'timeout-minutes', 'steps', 'env'];
-const USES_STEP_KEYS = ['uses', 'with', 'name'];
-const RUN_STEP_KEYS = ['run', 'name'];
-const USES_WITH_KEYS = ['node-version', 'cache', 'cache-dependency-path', 'go-version', 'persist-credentials'];
-const WORKFLOW_ENV_KEYS = ['NODE_VERSION', 'GO_VERSION'];
-const SETUP_COMMAND = 'pnpm install --frozen-lockfile';
-/** The only GOFLAGS a job may set: a longer per-package test timeout (at least Go's default 10m). */
-const allowedGoflags = (value: unknown) => typeof value === 'string' && /^-timeout=(\d+)m$/.test(value) && Number(/\d+/.exec(value)![0]) >= 10;
-
-type Json = Record<string, unknown>;
-const isMap = (value: unknown): value is Json => typeof value === 'object' && value !== null && !Array.isArray(value);
-const stray = (value: Json, allowed: string[]) => Object.keys(value).filter((key) => !allowed.includes(key));
-
-/** Parses with a real YAML parser; every spelling (quoted keys, flow style, ...) lands in the same structure. */
-function parseWorkflow(text: string): Json {
-  const doc = parseDocument(text, { uniqueKeys: true, prettyErrors: false });
-  const failures = [...doc.errors, ...doc.warnings].map((error) => error.message);
-  visit(doc, {
-    Alias: () => void failures.push('YAML alias'),
-    Node: (_, node) => {
-      if ('anchor' in node && node.anchor) failures.push(`YAML anchor ${node.anchor}`);
-      if (isAlias(node)) failures.push('YAML alias');
-    },
-  });
-  if (failures.length) throw new Error(`workflow is not plain YAML: ${failures.join('; ')}`);
-  const value = doc.toJS();
-  if (!isMap(value)) throw new Error('workflow is not a mapping');
-  return value;
-}
-
-/** Everything that makes the CI workflow differ from "run exactly the §2 CI gates, unconditionally". */
-function workflowProblems(text: string, gates: Gate[]): string[] {
-  let workflow: Json;
-  try {
-    workflow = parseWorkflow(text);
-  } catch (error) {
-    return [(error as Error).message];
-  }
-  const problems: string[] = [];
-  stray(workflow, WORKFLOW_KEYS).forEach((key) => problems.push(`workflow key ${key} is not allowed`));
-  if (isMap(workflow.env)) {
-    stray(workflow.env, WORKFLOW_ENV_KEYS).forEach((key) => problems.push(`workflow env ${key} is not allowed`));
-  } else problems.push('workflow env is missing');
-  if (!isMap(workflow.jobs)) return [...problems, 'workflow has no jobs'];
-
-  const ciGates = gates.filter((gate) => gate.ci);
-  const owner = new Map<string, string>();
-  for (const [jobId, job] of Object.entries(workflow.jobs)) {
-    if (!isMap(job)) {
-      problems.push(`${jobId}: not a mapping`);
-      continue;
-    }
-    const label = typeof job.name === 'string' ? job.name : jobId;
-    stray(job, JOB_KEYS).forEach((key) => problems.push(`${label}: job key ${key} can skip or weaken a gate`));
-    if (job.env !== undefined) {
-      if (!isMap(job.env)) problems.push(`${label}: env is not a mapping`);
-      else {
-        stray(job.env, ['GOFLAGS']).forEach((key) => problems.push(`${label}: env ${key} is not allowed`));
-        if ('GOFLAGS' in job.env && !allowedGoflags(job.env.GOFLAGS)) {
-          problems.push(`${label}: GOFLAGS ${JSON.stringify(job.env.GOFLAGS)} may only raise the per-package test timeout`);
-        }
-      }
-    }
-    if (!Array.isArray(job.steps) || job.steps.length === 0) {
-      problems.push(`${label}: no steps`);
-      continue;
-    }
-    const commands: string[] = [];
-    for (const step of job.steps) {
-      if (!isMap(step)) {
-        problems.push(`${label}: step is not a mapping`);
-      } else if (typeof step.uses === 'string') {
-        stray(step, USES_STEP_KEYS).forEach((key) => problems.push(`${label}: step key ${key} on ${step.uses} can skip or weaken a gate`));
-        if (!/^[\w.-]+\/[\w.-]+@[0-9a-f]{40}$/.test(step.uses)) problems.push(`${label}: ${step.uses} is not pinned to a commit`);
-        if (isMap(step.with)) stray(step.with, USES_WITH_KEYS).forEach((key) => problems.push(`${label}: ${step.uses} input ${key} is not allowed`));
-      } else if (typeof step.run === 'string') {
-        stray(step, RUN_STEP_KEYS).forEach((key) => problems.push(`${label}: step key ${key} on "${step.run}" can skip or weaken a gate`));
-        commands.push(step.run);
-      } else {
-        problems.push(`${label}: a step with neither uses nor run (${Object.keys(step).join(', ')})`);
-      }
-    }
-    const setup = commands.filter((command) => command === SETUP_COMMAND);
-    if (setup.length > 1) problems.push(`${label}: dependency install runs more than once`);
-    const steps = commands.filter((command) => command !== SETUP_COMMAND);
-    if (steps.length === 0) problems.push(`${label} runs no gate`);
-    let cursor = 0;
-    let lastGate = -1;
-    while (cursor < steps.length) {
-      const index = ciGates.findIndex((gate) => gate.commands.every((command, offset) => steps[cursor + offset] === command));
-      if (index < 0) {
-        problems.push(`${label}: "${steps[cursor]}" is not a CI gate command in dev_test.md §2`);
-        cursor++;
-        continue;
-      }
-      if (index <= lastGate) problems.push(`${label}: gates out of dev_test.md §2 order`);
-      const gate = ciGates[index];
-      if (owner.has(gate.name)) problems.push(`${gate.name} runs more than once in CI`);
-      owner.set(gate.name, label);
-      lastGate = index;
-      cursor += gate.commands.length;
-    }
-  }
-  const missing = ciGates.filter((gate) => !owner.has(gate.name)).map((gate) => gate.name);
-  if (missing.length) problems.push(`CI does not run: ${missing.join(', ')}`);
-  return problems;
-}
-
-describe('CI and local gate parity with dev_test.md §2', () => {
+describe('local gate parity with dev_test.md §2', () => {
   const gates = devTestGates();
 
   it('dev_test.md §2 names every gate once, with commands and a placement', () => {
@@ -347,7 +106,7 @@ describe('CI and local gate parity with dev_test.md §2', () => {
     expect(new Set(gates.map((gate) => gate.name)).size).toBe(gates.length);
   });
 
-  it('the default local run is exactly the gates marked local; --race adds the CI-only gate', () => {
+  it('the default local run is exactly the gates marked default; --race adds the one marked --race', () => {
     const local = verifyLocal();
     expect(local.gates.map((gate) => gate.name)).toEqual(gates.filter((gate) => gate.local).map((gate) => gate.name));
     expect([local.race.name]).toEqual(gates.filter((gate) => !gate.local).map((gate) => gate.name));
@@ -366,222 +125,10 @@ describe('CI and local gate parity with dev_test.md §2', () => {
     expect(localArgvProblems({ ...race, argv: race.argv.filter((arg) => arg !== '-race') }, byName.get(race.name)!)).toHaveLength(1);
   });
 
-  it('the GitHub workflow runs every CI gate in exactly one job and nothing else', () => {
-    expect(workflowProblems(read('.github/workflows/ci.yml'), gates)).toEqual([]);
-  });
-
-  it('groups concurrent runs by pull request number or ref', () => {
-    const text = read('.github/workflows/ci.yml');
-    expect(hasConcurrencyGroup(text)).toBe(true);
-    expect(text).toContain("  cancel-in-progress: ${{ github.event_name == 'pull_request' }}\n");
-    expect(hasConcurrencyGroup(text.replace('github.event.pull_request.number || ', ''))).toBe(false);
-    // Model only the exact expression above, not the GitHub expression engine.
-    const cases = [
-      { event: 'push', ref: 'refs/heads/main', number: undefined, expected: 'ci-ci-refs/heads/main' },
-      { event: 'pull_request', ref: 'refs/pull/100/merge', number: 100, expected: 'ci-ci-100' },
-      { event: 'workflow_dispatch', ref: 'refs/heads/main', number: undefined, expected: 'ci-ci-refs/heads/main' },
-    ];
-    for (const { event, ref, number, expected } of cases) {
-      expect(`ci-ci-${number || ref}`, event).toBe(expected);
-    }
-  });
-
-  it('the workflow has no known internal host literal and pins every action to a commit', () => {
-    const text = read('.github/workflows/ci.yml');
-    expect(text).not.toMatch(/yc[g]ame|192\.168\.|pkgs\./);
-    const uses = [...text.matchAll(/uses: (\S+)/g)].map((m) => m[1]);
-    expect(uses.length).toBeGreaterThan(0);
-    uses.forEach((ref) => expect(ref).toMatch(/^[\w.-]+\/[\w.-]+@[0-9a-f]{40}$/));
-  });
-
-  it('routes every gate job with the one controlled runner expression', () => {
-    const text = read('.github/workflows/ci.yml');
-    expect(hasRunnerRoute(text)).toBe(true);
-    expect(text.split(runnerRoute)).toHaveLength(4);
-    expect(outsideRoute(text)).not.toMatch(SELF_HOSTED_MARKERS);
-    // Any other runs-on fails: a bare label, a fixed label set, the old routes, one job off the route.
-    const withRoute = (replacement: string) => text.replaceAll(runnerRoute, replacement);
-    expect(hasRunnerRoute(withRoute(hostedRunner))).toBe(false);
-    expect(hasRunnerRoute(withRoute('self-hosted'))).toBe(false);
-    expect(hasRunnerRoute(withRoute(`\${{ fromJSON('${JSON.stringify(selfHostedLabels)}') }}`))).toBe(false);
-    expect(hasRunnerRoute(withRoute("${{ fromJSON('[\"self-hosted\",\"Linux\",\"X64\",\"plinth-trusted-ci\"]') }}"))).toBe(false);
-    expect(hasRunnerRoute(text.replace(runnerRoute, hostedRunner))).toBe(false);
-    // Dropping the fork check would send fork pull requests to the self-hosted runner.
-    expect(hasRunnerRoute(text.replaceAll(forkCheck, ''))).toBe(false);
-    // self-hosted is allowed only inside the route expression, not in a comment, env or step.
-    expect(hasRunnerRoute(text.replace('\nname: CI\n', '\n# runs-on: [self-hosted]\nname: CI\n'))).toBe(false);
-    expect(hasRunnerRoute(text.replace('      - run: pnpm test\n', '      - run: pnpm test # self-hosted\n'))).toBe(false);
-  });
-
-  it('sends push to main and same-repository pull requests to the self-hosted runner, everything else to ubuntu-latest', () => {
-    expect(routeProblems(runnerRoute)).toEqual([]);
-    // The model must be able to fail: each weakened variant misroutes at least one event.
-    const variants: [string, string, RegExp][] = [
-      ['fork check removed', runnerRoute.replace(forkCheck, ''), /fork pull request/],
-      ['manual runs self-hosted', runnerRoute.replace(" || github.event_name == 'pull_request'", " || github.event_name == 'workflow_dispatch' || github.event_name == 'pull_request'"), /manual run/],
-      ['any branch push', runnerRoute.replace(" && github.ref == 'refs/heads/main'", ''), /push to another branch/],
-      ['no hosted fallback', runnerRoute.replace(`'${hostedRunner}'`, "'self-hosted'"), /fork pull request/],
-      ['hosted only', runnerRoute.replace(`fromJSON('${JSON.stringify(selfHostedLabels)}')`, `'${hostedRunner}'`), /push to main/],
-    ];
-    for (const [label, variant, problem] of variants) {
-      expect(variant, label).not.toBe(runnerRoute);
-      expect(routeProblems(variant).join('\n'), label).toMatch(problem);
-    }
-    expect(routeProblems('${{ github.event_name; alert(1) }}').join()).toMatch(/unsupported expression/);
-  });
-
-  it('keeps workflow_dispatch available without manual runner inputs', () => {
-    const text = read('.github/workflows/ci.yml');
-    const onBlock = text.slice(text.indexOf('\non:'), text.indexOf('\npermissions:'));
-    expect(validEvents(onBlock)).toBe(true);
-    expect(validEvents(onBlock.replace('  workflow_dispatch:', '  missing_workflow_dispatch:'))).toBe(false);
-    expect(triggerBlock(onBlock, 'workflow_dispatch').trim()).toBe('');
-  });
-
-  it('is triggered by workflow_dispatch only, with no automatic trigger (#876)', () => {
-    // 开发过程（草稿 PR、就绪 PR、合并到 main）不跑 CI；发布前对 main 候选的 CI 由主机 CI 负责。
-    const on = parseWorkflow(read('.github/workflows/ci.yml')).on as Record<string, Json | null>;
-    expect(Object.keys(on)).toEqual(['workflow_dispatch']);
-    expect(on.workflow_dispatch).toBeNull();
-    // The check must be able to fail: any automatic trigger added next to it is reported.
-    const withTrigger = (trigger: string) => read('.github/workflows/ci.yml').replace('\non:\n', `\non:\n  ${trigger}:\n`);
-    for (const trigger of ['pull_request', 'push', 'pull_request_target', 'schedule', 'workflow_run']) {
-      const mutated = parseWorkflow(withTrigger(trigger)).on as Record<string, Json | null>;
-      expect(Object.keys(mutated), trigger).not.toEqual(['workflow_dispatch']);
-    }
-  });
-
-  it('keeps the CI security preconditions', () => {
-    const text = read('.github/workflows/ci.yml');
-    expect(hasSafePermissions(text)).toBe(true);
-    expect(text.match(/^ {10}persist-credentials: false$/gm)).toHaveLength(3);
-    expect(outsideRoute(text)).not.toMatch(/inputs\.use_self_hosted|self-hosted/);
-    expect(text).not.toContain('github.event.inputs');
-    expect(referencesSecrets(text)).toBe(false);
-  });
-
-  it('rejects every form of the secrets context', () => {
-    const text = read('.github/workflows/ci.yml');
-    for (const reference of ['${{ secrets.TOKEN }}', "${{ secrets['TOKEN'] }}", '${{ toJSON(secrets) }}', 'secrets: inherit']) {
-      expect(referencesSecrets(text.replace('  frontend:\n', `  frontend:\n    # ${reference}\n`)), reference).toBe(true);
-    }
-  });
-
-  it('rejects extra top-level permissions', () => {
-    const text = read('.github/workflows/ci.yml');
-    expect(hasSafePermissions(text.replace('  contents: read\n', '  contents: read\n  actions: write\n'))).toBe(false);
-    expect(hasSafePermissions(text.replace('  contents: read\n', '  issues: read\n  contents: read\n'))).toBe(false);
-  });
-
-  it('rejects job-level permission overrides', () => {
-    const text = read('.github/workflows/ci.yml');
-    expect(hasSafePermissions(text.replace('  frontend:\n', '  frontend:\n    permissions: write-all\n'))).toBe(false);
-    expect(hasSafePermissions(text.replace('  go-check:\n', '  go-check:\n    permissions:\n      issues: write\n'))).toBe(false);
-    expect(hasSafePermissions(text.replace('  go-test-race:\n', '  go-test-race:\n    "permissions": {}\n'))).toBe(false);
-  });
-
   it('pins pnpm to the packageManager version in the Dockerfile', () => {
     const packageManager = /"packageManager": "pnpm@([0-9.]+)"/.exec(read('package.json'))![1];
     const dockerfile = /^ARG PNPM_VERSION=([0-9.]+)$/m.exec(read('Dockerfile.go-runtime'))![1];
     expect(dockerfile).toEqual(packageManager);
-  });
-});
-
-describe('CI workflow gate integrity (#86)', () => {
-  const gates = devTestGates();
-  const text = read('.github/workflows/ci.yml');
-  const mutate = (from: string, to: string) => {
-    expect(text, `mutation anchor missing: ${from}`).toContain(from);
-    return text.replace(from, to);
-  };
-  const flagged = (mutated: string, fragment: RegExp | string) => {
-    const problems = workflowProblems(mutated, gates);
-    expect(problems.length).toBeGreaterThan(0);
-    expect(problems.join('\n')).toMatch(fragment);
-  };
-  const TEST_STEP = '      - run: pnpm test\n';
-
-  it('accepts the checked-in workflow', () => {
-    expect(workflowProblems(text, gates)).toEqual([]);
-  });
-
-  it('rejects an extra step however its YAML is spelled', () => {
-    flagged(mutate(TEST_STEP, `${TEST_STEP}      - run: echo extra\n`), /not a CI gate command/);
-    flagged(mutate(TEST_STEP, `${TEST_STEP}      - "run": echo extra\n`), /not a CI gate command/);
-    flagged(mutate(TEST_STEP, `${TEST_STEP}      - 'run': 'echo extra'\n`), /not a CI gate command/);
-    flagged(mutate(TEST_STEP, `${TEST_STEP}      - {run: echo extra}\n`), /not a CI gate command/);
-    flagged(mutate(TEST_STEP, `${TEST_STEP}      - { "run": "echo extra" }\n`), /not a CI gate command/);
-    flagged(mutate(TEST_STEP, `${TEST_STEP}      - ? run\n        : echo extra\n`), /not a CI gate command/);
-    flagged(mutate(TEST_STEP, `${TEST_STEP}      - run: |\n          echo extra\n`), /not a CI gate command/);
-    flagged(mutate(TEST_STEP, `${TEST_STEP}      - run: >-\n          echo\n          extra\n`), /not a CI gate command/);
-  });
-
-  it('rejects a gate command that is chained, wrapped or duplicated', () => {
-    flagged(mutate(TEST_STEP, '      - run: pnpm test || true\n'), /not a CI gate command/);
-    flagged(mutate(TEST_STEP, '      - run: pnpm test; true\n'), /not a CI gate command/);
-    flagged(mutate(TEST_STEP, '      - { "run": "pnpm test" }\n      - { "run": "pnpm test" }\n'), /more than once/);
-    flagged(mutate(TEST_STEP, ''), /CI does not run: frontend test/);
-  });
-
-  it('rejects if, continue-on-error and other fields on a gate step', () => {
-    for (const field of ['if: false', "if: ${{ always() }}", 'continue-on-error: true', 'continue-on-error: ${{ true }}', 'shell: bash -c true {0}', 'working-directory: build', 'timeout-minutes: 1', 'id: gate']) {
-      flagged(mutate(TEST_STEP, `      - ${field}\n        run: pnpm test\n`), /can skip or weaken a gate/);
-      flagged(mutate(TEST_STEP, `      - run: pnpm test\n        ${field}\n`), /can skip or weaken a gate/);
-    }
-    flagged(mutate(TEST_STEP, '      - { "if": "false", "run": "pnpm test" }\n'), /can skip or weaken a gate/);
-    flagged(mutate(TEST_STEP, '      - "continue-on-error": true\n        run: pnpm test\n'), /can skip or weaken a gate/);
-  });
-
-  it('rejects environment overrides that skip or weaken a gate', () => {
-    for (const goflags of ['-run=NoSuchTest', '-short', '-tags=skip', '-timeout=1m', '-timeout=30m -run=X', '-p=1']) {
-      flagged(mutate(TEST_STEP, `${TEST_STEP}        env:\n          GOFLAGS: ${goflags}\n`), /can skip or weaken a gate/);
-      flagged(mutate('      GOFLAGS: -timeout=90m\n', `      GOFLAGS: ${goflags}\n`), /GOFLAGS/);
-    }
-    flagged(mutate('      GOFLAGS: -timeout=90m\n', '      GOFLAGS: -timeout=90m\n      CGO_ENABLED: 0\n'), /env CGO_ENABLED is not allowed/);
-    flagged(mutate("  NODE_VERSION: '22'\n", "  NODE_VERSION: '22'\n  GOFLAGS: -run=X\n"), /workflow env GOFLAGS is not allowed/);
-    flagged(mutate('\njobs:\n', '\ndefaults:\n  run:\n    shell: bash -c true {0}\njobs:\n'), /workflow key defaults/);
-  });
-
-  it('keeps a longer per-package test timeout as the only allowed GOFLAGS', () => {
-    expect(workflowProblems(mutate('GOFLAGS: -timeout=90m', 'GOFLAGS: -timeout=120m'), gates)).toEqual([]);
-    expect(workflowProblems(mutate('GOFLAGS: -timeout=90m', 'GOFLAGS: -timeout=9m'), gates).join()).toMatch(/GOFLAGS/);
-  });
-
-  it('rejects job-level fields that skip, reorder or fan out a gate job', () => {
-    for (const field of ['if: false', 'continue-on-error: true', 'needs: go-check', 'strategy:\n      matrix:\n        os: [a]', 'container: alpine', 'services: {}', 'permissions: write-all', 'defaults:\n      run:\n        shell: true', 'outputs: {}']) {
-      flagged(mutate('  frontend:\n', `  frontend:\n    ${field}\n`), /job key/);
-    }
-    flagged(mutate('  frontend:\n', '  "frontend":\n    "if": false\n'), /duplicate|job key|already/i);
-  });
-
-  it('rejects anchors, aliases, merge keys and duplicate keys', () => {
-    flagged(mutate(TEST_STEP, '      - &gate\n        run: pnpm test\n'), /anchor/);
-    flagged(mutate(TEST_STEP, `${TEST_STEP}      - *gate\n`), /alias|anchor|Unresolved/i);
-    flagged(mutate(TEST_STEP, '      - <<: {if: false}\n        run: pnpm test\n'), /can skip or weaken a gate/);
-    flagged(mutate(TEST_STEP, '      - run: pnpm test\n        run: echo changed\n'), /duplicate|unique|Map keys/i);
-  });
-
-  it('rejects steps that are neither a pinned action nor a plain run', () => {
-    flagged(mutate(TEST_STEP, `${TEST_STEP}      - uses: ./local-action\n`), /not pinned to a commit/);
-    flagged(mutate(TEST_STEP, `${TEST_STEP}      - name: nothing\n`), /neither uses nor run/);
-    flagged(mutate('      - run: pnpm exec tsc --noEmit\n', '      - run: pnpm exec tsc --noEmit --skipLibCheck\n'), /not a CI gate command/);
-  });
-
-  it('starts every job from a clean checkout on the shared, non-ephemeral runner (#685)', () => {
-    // actions/checkout cleans the workspace by default (git clean -ffdx, reset --hard); any checkout
-    // input outside the whitelist, such as keeping old files or a different path, is rejected.
-    for (const input of ['clean: false', 'path: ../shared', 'set-safe-directory: false']) {
-      flagged(mutate('          persist-credentials: false\n', `          persist-credentials: false\n          ${input}\n`), /input (clean|path|set-safe-directory) is not allowed/);
-    }
-    const checkouts = (parseWorkflow(text).jobs as Record<string, { steps: Json[] }>);
-    for (const [jobId, job] of Object.entries(checkouts)) {
-      expect(String(job.steps[0].uses), jobId).toMatch(/^actions\/checkout@/);
-    }
-  });
-
-  it('rejects a gate moved to the wrong order or duplicated across jobs', () => {
-    flagged(mutate('      - run: pnpm exec tsc --noEmit\n      - run: pnpm test\n', '      - run: pnpm test\n      - run: pnpm exec tsc --noEmit\n'), /out of dev_test.md §2 order/);
-    flagged(mutate('      - run: go vet ./...\n', '      - run: go vet ./...\n      - run: pnpm test\n'), /more than once/);
   });
 });
 
@@ -591,14 +138,12 @@ describe('host CI parity with the gates (#86)', () => {
   const hostRun = read('scripts/host-ci/host_run.py');
   const runPy = read('scripts/host-ci/run.py');
   const dockerfile = read('Dockerfile.ci');
-  const workflow = parseWorkflow(read('.github/workflows/ci.yml'));
-  const workflowEnv = workflow.env as Record<string, string>;
   const dev = read('dev_test.md');
 
   it('runs the whole local gate set including the race gate, not a private list', () => {
     expect(entry).toContain("python3 scripts/verify-local.py --race --force 2>&1 | tee /out/verify.log");
     expect(entry).toContain('module.selected_gates(race=True)');
-    // The race gate is placed right after go test, so --race yields every local gate plus the CI-only one.
+    // The race gate is placed right after go test, so --race yields every default gate plus the race one.
     const local = verifyLocal();
     const names = [...local.gates.map((gate) => gate.name), local.race.name];
     expect(names.sort()).toEqual(gates.map((gate) => gate.name).sort());
@@ -617,19 +162,35 @@ describe('host CI parity with the gates (#86)', () => {
     for (const flag of goflags) expect(flag).toMatch(/^-p=\d+$/);
   });
 
-  it('reads the toolchain versions from the workflow with a pattern that matches the real file', () => {
-    expect(entry, 'entry.sh workflow_version() no longer has the expected sed form').toContain(
-      String.raw`sed -n "s/^  $1: '\\([0-9.]*\\)'.*/\\1/p" .github/workflows/ci.yml`,
-    );
-    for (const key of WORKFLOW_ENV_KEYS) {
-      const match = new RegExp(`^  ${key}: '([0-9.]*)'.*$`, 'm').exec(read('.github/workflows/ci.yml'));
-      expect(match?.[1], key).toBe(workflowEnv[key]);
+  it('reads the toolchain versions from Dockerfile.go-runtime, not from a workflow file (#892)', () => {
+    expect(entry).not.toMatch(/\.github|ci\.yml|workflow/);
+    expect(entry).toContain('Dockerfile.go-runtime');
+    // Run the entry point's own function against the real file: a changed FROM form makes it print nothing,
+    // which entry.sh turns into the toolchain exit status 22.
+    const definition = /^runtime_version\(\) \{.*\}$/m.exec(entry)?.[0];
+    expect(definition, 'entry.sh runtime_version() is missing').toBeDefined();
+    const printed = execFileSync('bash', ['-c', `${definition}\nruntime_version node\nruntime_version golang`], { encoding: 'utf8' }).trim().split('\n');
+    const runtime = read('Dockerfile.go-runtime');
+    const want = [/^FROM node:(\d+(?:\.\d+)*)(?:[-@ ].*)?$/m.exec(runtime)?.[1], /^FROM golang:(\d+(?:\.\d+)*)(?:[-@ ].*)?$/m.exec(runtime)?.[1]];
+    expect(want.every(Boolean)).toBe(true);
+    expect(printed).toEqual(want);
+    // A recipe whose base image has no plain version (latest, a bare digest) prints nothing.
+    const scratch = mkdtempSync(join(tmpdir(), 'parity-'));
+    try {
+      writeFileSync(join(scratch, 'Dockerfile.go-runtime'), 'FROM node:latest AS web-build\nFROM golang@sha256:abc AS build\n');
+      const empty = execFileSync('bash', ['-c', `${definition}\nruntime_version node\nruntime_version golang`], { encoding: 'utf8', cwd: scratch });
+      expect(empty.trim()).toBe('');
+    } finally {
+      rmSync(scratch, { recursive: true, force: true });
     }
   });
 
-  it('builds the image from the same Node and Go versions as the workflow', () => {
-    expect(dockerfile).toMatch(new RegExp(`^FROM node:${workflowEnv.NODE_VERSION.replace('.', '\\.')}-bookworm@sha256:[0-9a-f]{64} AS node$`, 'm'));
-    expect(dockerfile).toMatch(new RegExp(`^FROM golang:${workflowEnv.GO_VERSION.replace('.', '\\.')}-bookworm@sha256:[0-9a-f]{64}$`, 'm'));
+  it('builds the image from the same Node and Go versions as the runtime image recipe', () => {
+    const runtime = read('Dockerfile.go-runtime');
+    const node = /^FROM node:(\d+(?:\.\d+)*)(?:[-@ ].*)?$/m.exec(runtime)![1];
+    const go = /^FROM golang:(\d+(?:\.\d+)*)(?:[-@ ].*)?$/m.exec(runtime)![1];
+    expect(dockerfile).toMatch(new RegExp(`^FROM node:${node.replace('.', '\\.')}-bookworm@sha256:[0-9a-f]{64} AS node$`, 'm'));
+    expect(dockerfile).toMatch(new RegExp(`^FROM golang:${go.replace('.', '\\.')}-bookworm@sha256:[0-9a-f]{64}$`, 'm'));
   });
 
   it('keeps the tunable defaults identical in run.py, host_run.py and dev_test.md', () => {

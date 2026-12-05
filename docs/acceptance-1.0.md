@@ -55,7 +55,7 @@
 | DEP-09 | M | 修改 `.env` 中端口与绑定地址后重新 `up -d` | 服务在新端口/地址监听；compose 中没有固定子网或固定 IP | #251 |
 | DEP-10 | L | 按 Provider 配置文档在 `.env` 写入一个或多个 Provider 的 key 与地址，并设真实模式，`docker compose up -d` 重建 | 配了 key 的 Provider 的 Offering 在 `GET /api/v1/offerings` 中 `available=true`；没配的明示不可用；按 PRV 组逐个验证 | #252 |
 | DEP-11 | M | `docker compose down -v` | 容器与数据卷被删除；文档写明这一步会删数据 | #251 |
-| DEP-12 | M | 源码门禁：装 README 要求的 Go 与 pnpm 版本，`pnpm install --frozen-lockfile` 后执行 `dev_test.md` §2 的全部十一项（或 `python3 scripts/verify-local.py --race`；不带 `--race` 时不含仅 CI 的 race 项） | 依赖全部从公共源安装；十一项全部通过 | #248、#257 |
+| DEP-12 | M | 源码门禁：装 README 要求的 Go 与 pnpm 版本，`pnpm install --frozen-lockfile` 后执行 `dev_test.md` §2 的全部十一项（或 `python3 scripts/verify-local.py --race`；不带 `--race` 时不含 `--race` 加跑的 race 项） | 依赖全部从公共源安装；十一项全部通过 | #248、#257 |
 
 ## Feature Checklist（功能验收清单）
 
@@ -210,7 +210,7 @@ Agent LLM 只用 OpenAI chat completions 兼容 API，模型必须能读图。�
 | I18N-04 | M | 英文界面下查看 Schema 驱动的表单、参数说明与错误提示 | 全部为英文；中文界面不退化 |
 | I18N-05 | L | 英文界面下与 Agent 对话 | Agent 用英文回复 |
 | I18N-06 | M | 日期、数字、积分显示 | 按当前语言格式化 |
-| I18N-07 | M | 检查硬编码文案的守门 | 检查在 CI 中运行，新增硬编码文案会失败 |
+| I18N-07 | M | 检查硬编码文案的守门 | 检查随 `pnpm test`（本地门禁与主机 CI）运行，新增硬编码文案会失败 |
 
 ### Security Baseline（安全基线）
 
@@ -229,7 +229,7 @@ Agent LLM 只用 OpenAI chat completions 兼容 API，模型必须能读图。�
 
 | ID | 模式 | 验证方式 | 预期结果 | 关联 |
 |---|---|---|---|---|
-| REL-01 | — | 在 GitHub 公开仓库开一个测试 PR；发布前对精确的 `main` 发布候选运行一次主机 CI（`python3 scripts/host-ci/run.py <完整 SHA>`） | 开发过程（草稿 PR、标为就绪、合并到 `main`）不运行 CI，分支保护不要求状态检查；候选上的主机 CI 提交状态 `host-ci/gates`（`scripts/host-ci/run.py` 回写）为 `success`。`.github/workflows/ci.yml` 的三个门禁作业（`frontend`、`go check`、`go test race`）只保留手动运行（`workflow_dispatch`），不是发布前的必需验证（见 `dev_test.md` §2「CI」）。CI 不构建镜像（#257） | #257 |
+| REL-01 | — | 在 GitHub 公开仓库开一个测试 PR；发布前对精确的 `main` 发布候选运行一次主机 CI（`python3 scripts/host-ci/run.py <完整 SHA>`） | 开发过程（草稿 PR、标为就绪、合并到 `main`）不运行 CI，分支保护不要求状态检查；候选上的主机 CI 提交状态 `host-ci/gates`（`scripts/host-ci/run.py` 回写）为 `success`。仓库没有 CI 工作流（#892），主机 CI 是唯一的完整门禁运行（见 `dev_test.md` §2「主机 CI」）。门禁不构建镜像（#257） | #257 |
 | REL-02 | — | （2026-10-27 取消：不再有内部仓库镜像，GitHub 是唯一仓库） | — | 存档 #60 |
 | REL-03 | — | 只读 README（中、英各一次）完成 DEP 组 | 不需要 README 之外的信息；中英文内容一致 | #258 |
 | REL-04 | — | 检查 `LICENSE`、`CONTRIBUTING.md`、`SECURITY.md` 与依赖许可证清单 | MIT（2026-10-21 用户决定，不需要 `NOTICE`）；依赖许可证无冲突；需要决定的随仓素材已处理（见 #258） | #258 |
@@ -237,4 +237,4 @@ Agent LLM 只用 OpenAI chat completions 兼容 API，模型必须能读图。�
 
 ## Automation（自动化）
 
-#260 要求把能自动化的步骤做成可运行的冒烟测试。公开 CI 只跑 `dev_test.md` §2 的三个门禁作业，不构建镜像（#257），因此零 Key 的 Mock 自部署冒烟保留为本地手动验收：自部署后按 README 从 `.env.example` 起 `docker compose`，再运行 `scripts/smoke/smoke-public-mock.sh`。它覆盖 DEP-01/02/03/04/05/07/08/11、AUTH-01/05、PRV-04、IMG-01、M3D-01、DLV-01/02/03/04、LOG-01、SEC-03/06（逐项对应见该脚本头部注释与 #260 的 note）；脚本只接受 Mock Provider、Mock Agent、所有 `*_API_KEY` 为空的回环地址栈，不花费用。`scripts/smoke` 的其余脚本面向内部测试环境，经 `scripts/release-env.py smoke <环境>` 运行，不进公共 CI。真实 Provider 项、未列入上面的项与双语走查仍需人工按本文执行，结果记在 #260。
+#260 要求把能自动化的步骤做成可运行的冒烟测试。门禁（`dev_test.md` §2，主机 CI 在发布前运行）不构建镜像（#257），因此零 Key 的 Mock 自部署冒烟保留为本地手动验收：自部署后按 README 从 `.env.example` 起 `docker compose`，再运行 `scripts/smoke/smoke-public-mock.sh`。它覆盖 DEP-01/02/03/04/05/07/08/11、AUTH-01/05、PRV-04、IMG-01、M3D-01、DLV-01/02/03/04、LOG-01、SEC-03/06（逐项对应见该脚本头部注释与 #260 的 note）；脚本只接受 Mock Provider、Mock Agent、所有 `*_API_KEY` 为空的回环地址栈，不花费用。`scripts/smoke` 的其余脚本面向内部测试环境，经 `scripts/release-env.py smoke <环境>` 运行，不属于门禁。真实 Provider 项、未列入上面的项与双语走查仍需人工按本文执行，结果记在 #260。
