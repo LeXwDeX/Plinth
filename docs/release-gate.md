@@ -4,7 +4,7 @@
 
 门禁由两部分组成：
 
-- `scripts/release-gate.py`：读本地 git 做确定性检查（下面的 ①、①b、②、⑤、⑦ 与 ⑨），另给出不拦截的警告（⑧），输出 `PASS`/`FAIL` 与原因，退出码 0/1，用法错误 2。git 之外它只读三样东西：单元行以 `CI` 为证据时，该行 revision 的提交状态 `host-ci/gates`（只读 `gh api`，见 ①）；调用方给出的机器报告文件（`--smoke-report`、`--prod-key-report`，见 ⑤；`--real-2d-report`，见 ⑦；`--real-calls-report`，见 ⑨）；以及本次修改点 Issue 的正文与评论（只读 `gh api`，见 ⑧）。它自己不登录任何主机。
+- `scripts/release-gate.py`：读本地 git 做确定性检查（下面的 ①、①b、②、⑤、⑦、⑨ 与 ⑩），另给出不拦截的警告（⑧），输出 `PASS`/`FAIL` 与原因，退出码 0/1，用法错误 2。git 之外它只读三样东西：单元行以 `CI` 为证据时，该行 revision 的提交状态 `host-ci/gates`（只读 `gh api`，见 ①）；调用方给出的机器报告文件（`--smoke-report`、`--prod-key-report`，见 ⑤；`--real-2d-report`，见 ⑦；`--real-calls-report`，见 ⑨）；本次修改点 Issue 的正文与评论（只读 `gh api`，见 ⑧）；以及本次发布范围内每个已合并 PR 的 head 与评论（只读 `gh api`，见 ⑩）。它自己不登录任何主机。
 - 门禁 Agent（全局子 agent，不随仓库提供）：先读本文件，再跑脚本，然后用只读的 `gh` 核对脚本判断不了的证据（③），给出逐项结论；通过时输出回执 JSON。
 
 任一项不通过，整次门禁就是 `FAIL`，没有「基本通过」。
@@ -13,8 +13,8 @@
 
 | 时机 | 运行者 | 范围 |
 |---|---|---|
-| 晋级 `prod` 前：`docs/deployment.md` 五阶段的阶段 3 收尾、进入阶段 4 之前（`dev-test` 发布、L0/L1/L1 Agent 与本次相关回归都做完之后） | 主会话调用门禁 Agent，`--phase promote` | ①①b②③⑤⑥⑦⑧（①、①b 中 `prod-` 层的行、③ 中「晋级后回归」与 ⑤ 中 `prod` 报告除外） |
-| 打 tag、发 GitHub Release 前：阶段 5 打 tag 之前（`prod` 人工 Review 与晋级后回归做完之后） | 主会话再次调用门禁 Agent，`--phase tag` | ①①b②③⑤⑥⑦⑧ 全部 |
+| 晋级 `prod` 前：`docs/deployment.md` 五阶段的阶段 3 收尾、进入阶段 4 之前（`dev-test` 发布、L0/L1/L1 Agent 与本次相关回归都做完之后） | 主会话调用门禁 Agent，`--phase promote` | ①①b②③⑤⑥⑦⑧⑩（①、①b 中 `prod-` 层的行、③ 中「晋级后回归」与 ⑤ 中 `prod` 报告除外） |
+| 打 tag、发 GitHub Release 前：阶段 5 打 tag 之前（`prod` 人工 Review 与晋级后回归做完之后） | 主会话再次调用门禁 Agent，`--phase tag` | ①①b②③⑤⑥⑦⑧⑩ 全部 |
 
 两次都对同一个候选 revision、以上一个 tag 为 `--base` 运行（其间只有不改运行产物的回填提交让 `main` 前移时，`--head` 取前移后的 HEAD，见 ⑥ 第 6 条与 ⑤ 第 6 条），只是阶段不同（不写 `--phase` 时按 `tag`，即全部要求）：
 
@@ -31,7 +31,7 @@ python3 scripts/release-gate.py --base <上一个 tag> --head <候选完整 SHA>
 
 报告按环境上激活时的 revision 命名：没有回填时它就是候选；回填使 `main` 前移之后（⑥ 第 6 条的 A 与 B），候选是 B、报告仍以 A 命名，⑤ 第 6 条核对它是候选的祖先且此后没有运行产物变化，所以示例里 `--revision` 不能照抄 `--head`。
 
-`--json` 输出里的 `phase` 记录本次是哪个阶段；去掉 `--json` 得到可读文本。进过第二轮真实 2D 时，两个阶段都再加 `--real-2d-report <文件>`（⑦）；本次发布涉及真实上游调用时，两个阶段都再加 `--real-calls-report <文件>`（⑨）。
+`--json` 输出里的 `phase` 记录本次是哪个阶段；去掉 `--json` 得到可读文本。进过第二轮真实 2D 时，两个阶段都再加 `--real-2d-report <文件>`（⑦）；本次发布涉及真实上游调用时，两个阶段都再加 `--real-calls-report <文件>`（⑨）。⑩ 不需要给文件，两个阶段都自动核对。
 
 脚本默认读取候选 revision 里的 `docs/regression-matrix.md` 与本文件（`git show <head>:<path>`），所以表和规则都必须已经提交进候选 revision。`--matrix`、`--rules` 只用于对照草稿，不能作为门禁结论的依据。
 
@@ -146,14 +146,13 @@ python3 scripts/release-gate.py --base <上一个 tag> --head <候选完整 SHA>
 
 1. `coverage` 为 `not_covered` 一律 `FAIL`，原因写成固定句式「真实 2D 回归本次未覆盖：<原因>，须补测」（前缀「真实 2D：」）。它不能计为通过，也不能写成 skip：模型恢复后重跑第二轮、改写为 `covered` 或 `covered_by_substitute_model` 再跑门禁。用户明确放行时，脚本结论仍是 `FAIL`，放行原话与日期由主会话记在 #2 与阶段 5 确认卡的风险栏，未覆盖项照写。
 2. `covered_by_substitute_model` 须同时写 `original_model` 与 `chat_model`，且两者不同，否则 `FAIL`；`covered` 通过。其他值、缺 `real_2d` 对象、文件不存在或不是 JSON 都 `FAIL`。
-3. 回显只留文件名，`reason` 先过 ⑤ 第 4 条的白名单（`chat_probe` 的 `gateway_unreachable`、`limit_reached` 等分类词能过），不合格写成 `<非法值>`；模型名不回显。`--json` 输出另有 `real_2d`（`given`、`source`、`coverage`、`reason`、`problems`）。
-4. 不给 `--real-2d-report` 表示本次没有第二轮（fake 一轮没有遗漏），脚本不核对这一项，文本输出写明「未给 --real-2d-report」。进过第二轮却不给文件，属于证据缺失，由门禁 Agent 对照 Issue 里的第二轮记录判断。
+3. 阶段 4 的预准备把同一个文件交给 `release-env.py prepare prod --real-2d-report <文件>`：`not_covered` 写成预准备记录的提示（`real-2d-not-covered-<原因词>`），阶段 5 确认卡的风险栏随之出现同一句式「真实 2D 回归本次未覆盖：<原因>，须补测」，用户放行时看得到；报告本身不成立（不是 JSON、缺字段、替代模型与原模型相同）时 `prepare` 直接拒绝，不把缺口藏起来；`covered`、`covered_by_substitute_model` 不加风险提示。
+4. 回显只留文件名，`reason` 先过 ⑤ 第 4 条的白名单（`chat_probe` 的 `gateway_unreachable`、`limit_reached` 等分类词能过），不合格写成 `<非法值>`；模型名不回显。`--json` 输出另有 `real_2d`（`given`、`source`、`coverage`、`reason`、`problems`）。
+5. 不给 `--real-2d-report` 表示本次没有第二轮（fake 一轮没有遗漏），脚本不核对这一项，文本输出写明「未给 --real-2d-report」。进过第二轮却不给文件，属于证据缺失，由门禁 Agent 对照 Issue 里的第二轮记录判断。
 
 ## ⑧ 调研与分析记录（#738，只警告）
 
 本次修改点里的每个 Issue（不含无关联 Issue 的 PR）的正文或任意一条评论里应写有阶段 1 的调研或需求分析结论（`docs/deployment.md`「阶段 1」；不要求首行格式，正文或任意评论里含「调研」或「需求分析」字样即视为有，#877）。都没有只输出警告，不改变结论；小修豁免由门禁 Agent 判断，脚本不区分。正文与评论用只读 `gh api` 读取；环境变量 `RELEASE_GATE_COMMENTS_FILE` 指向一个 JSON 对象（Issue 号 → Issue 正文与各评论正文的数组）时代替 `gh`（测试与离线运行）。读不到（没有 `gh`、`origin` 不是 GitHub、接口失败）也只警告。`--json` 输出有 `issue_records`（每个 Issue 的 `missing`、`error`）与 `warnings`，文本输出在「警告（不拦截）」下列出。
-
-Codex 审核状态（#738 第 2 项）暂不进脚本：标记格式已查清（PR 评论里的 `<!-- codex-review-state:v1 {...} -->`，`code_review` 下有 `status`、`commit_sha`、`has_unresolved_findings`），是否硬拦截待维护者决定，现由合并时人工核对（`docs/deployment.md`「Codex 审核」）。
 
 ## ⑨ 真实调用台账（#779，脚本判断）
 
@@ -172,6 +171,18 @@ Codex 审核状态（#738 第 2 项）暂不进脚本：标记格式已查清（
 5. 该条目相对 base 没有新增样本文件（本次真实调用没有回灌入库）；新增的样本文件在候选 revision 里没有（未入库），或缺 `captured_at` 真实调用日期（`YYYY-MM-DD`）。
 
 回显只留文件名、Issue 号、项序号与固定词，不回显 `api`、条目 ID、样本路径、地址或原始载荷。`--json` 输出另有 `real_calls`（`given`、`source`、`calls`、`problems`）。不给 `--real-calls-report` 表示本次没有真实调用，脚本不核对，文本输出写明「未提供台账，按「本次无真实调用」处理」；门禁 Agent 对照本次涉及 Issue 的「真实调用」小节与 #2 里的真实调用记录判断是否真的没有：有补缺口的真实调用却不给台账属于证据缺失，判 `FAIL`。Issue 正文「真实调用」小节本身由门禁 Agent 读取核对，脚本只核对台账里的 `declared_allowed`。
+
+## ⑩ Codex 审核状态（#738，脚本判断）
+
+本次发布范围（`--base..--head`）里每个已合并的 PR，最后一次 Codex 审核必须已完成、审的是 PR 当前 head、没有未解决发现；两个阶段规则相同，不需要给文件。
+
+- **PR 的来源**：提交标题 `Merge pull request #N …` 的 `N`，加上 `--base..--head` 第一父提交线（`git rev-list --first-parent`）上每个提交所属的已合并 PR（`gh api repos/<仓库>/commits/<SHA>/pulls`，只取 `merged_at` 非空的）。合并提交标题不一定带 PR 号（现行合并写成 `merge: …`），所以以接口为准。没有合并的 PR（例如直接推送的提交）不核对。
+- **状态标记**：Codex 在 PR 评论里留下一行机器可读的 HTML 注释 `<!-- codex-review-state:v1 {"code_review": {"status", "commit_sha", "has_any_findings", "has_unresolved_findings"}, "security_review": {...}} -->`。只认 Codex 自己账号（`chatgpt-codex-connector`）写的评论，别人评论里伪造的标记不算；有多条时取最后更新的一条；只看 `code_review`，`security_review` 不参与。
+- **判定**（任一项不满足即 `FAIL`，原因前缀「Codex 审核：」，逐个 PR 写 `#N：…`）：`status` 是 `completed`；`commit_sha` 等于该 PR 当前 head（`gh api repos/<仓库>/pulls/<N>` 的 `head.sha`；合并后 head 不变，旧 head 的审核不算）；`has_unresolved_findings` 是 `false`（`true`、空、缺字段都不算）。没有任何标记（Codex 没审、没触发、评论读不到）也是 `FAIL`：审核未完成。没有豁免表；某个 PR 确实不需要 Codex 审核时，须由用户在聊天里同意放宽并写进变更记录。
+- **读不到即失败**：PR 列表、PR 的 head 或评论读不到（没有 `gh`、`origin` 不是 GitHub、接口失败）一律 `FAIL`，不当作通过。环境变量 `RELEASE_GATE_CODEX_FILE` 指向一个 JSON 对象时代替 `gh`（测试与离线运行）：`{"pulls": {"<提交 SHA 或前 8 位以上>": [PR 号]}, "prs": {"<PR 号>": {"head": "<完整 SHA>", "comments": [{"author": "...", "body": "...", "updated_at": "..."}]}}}`。
+- **回显**：只留 PR 号、前 8 位 SHA 与固定词；`status` 过 ⑤ 第 4 条的白名单。`--json` 输出另有 `codex`（`given`、`prs`：每个 PR 的 `status` 与 `problems`，`problems`、`error`）。文本输出写「Codex 审核（#738）：N 个 PR，通过 M」。
+
+合并前的人工核对（`docs/deployment.md`「Codex 审核」）保留，本项是发布时的第二道核对，不替代它。
 
 ## 回执
 
@@ -264,3 +275,4 @@ Codex 审核状态（#738 第 2 项）暂不进脚本：标记格式已查清（
 | 2026-12-06 | 措辞澄清：⑥ 新增第 6 条，写明回填提交 B 与候选 A 的关系——门禁 `--head` 取回填后的 `main` HEAD，主机 CI 沿用 A 的结果，前提是 A..B 无运行产物变化；A 取回归表 G2 行的「最后验证」，转问用户时写明 A 与 B；⑥ 引言与「谁在何时运行」注明回填前移按第 6 条处理；脚本与全部检查不变（#898） | ⑥ 原措辞里「CI 已在它上面跑过」与「候选是 main 当前 HEAD」在回填之后互相有张力，实际放行一直按回归表第 1 节第 2 条的口径处理 | 不放宽：只把既有口径写进 ⑥，不删检查项、不扩豁免；用户 2026-12-06 在聊天里选择「写明」（同意） |
 | 2026-12-06 | 恢复（不放宽）：恢复手动触发的 GitHub Actions 工作流 `.github/workflows/ci.yml`（`on:` 只有 `workflow_dispatch`）、自托管 runner 路由、`ci-gate-parity.test.ts` 的工作流守门段与 `run.py --workflows` 的 act 重放（重放事件改为 `workflow_dispatch`），撤销 #892 的误删（#900）；主机 CI（`host-ci/gates`）与手动触发的 Actions CI 并存，reviewer 发布轮里两者都可手动触发，`dev_test.md`、`docs/architecture.md` 等文档同步；发布门禁各项检查与 `scripts/release-gate.py` 不变，门禁核对的证据仍是主机 CI 的 `host-ci/gates`，③第 6 项与 ⑥ 的 reviewer 发布轮措辞不变 | #892 把手动触发的 CI 与重放一并删除，超出了用户意图：要的是不自动跑 CI、由 reviewer 自己完成 code-review、修复和 CI，不是不要 CI | 用户 2026-12-06 在聊天里澄清：「我们是手工触发CI，并非是不要CI」，并选择「两者都保留」（主机 CI 与手动触发的 Actions CI）（同意）；不是放宽，发布门禁的各项检查不变 |
 | 2026-12-06 | 补充核对口径（收紧）：①第 2 项、①第 3 项与 ③ 第 6 项里 Agent 手动核对的文件列表命令统一写成 `git diff --no-renames --name-only`（此前缺 `--no-renames`；与脚本一致，运行产物被挪进 `docs/` 时删除不再被藏住）；脚本把带 `Issue:` 行的两父合并提交**丢弃**的改动（某个父提交改了、合并结果却与另一个父提交相同、也不同于 git 自己合并结果的文件，git 自己合并报冲突的文件不按它的结果排除，`--cc` 不列）归入它名下的 Issue，并让手工豁免核对的文件与自动豁免相同（含关联 PR 里的全部提交）；措辞澄清（不改检查）：开头示例命令与 ⑤ 第 5 项的 `--revision` 填环境激活时的 revision，⑥ 第 5 项写明「候选」指本次调用的 `--head`、回填后回答绑定第 6 条问题里的 A 与 B | PR #899、#881 的审查发现：命令与脚本口径不一致（#901）；合并提交整体采用一侧时丢弃的运行产物改动不归任何 Issue、手工豁免不看关联 PR 的文件（#875） | 只收紧与澄清，无需放宽同意；⑥ 第 6 条沿用「scripts/ 与 fake 上游算非运行产物」的口径不变，是否收紧留给维护者（#901） |
+| 2026-12-06 | 新增 ⑩ Codex 审核状态硬检查：本次范围内每个已合并 PR 的最后一次 Codex 审核（评论里的 `codex-review-state` 标记）须 `status` 为 `completed`、`commit_sha` 等于 PR 当前 head、`has_unresolved_findings` 为 `false`，缺标记、未完成、有未解决发现、读不到 PR 或评论都判失败（两个阶段相同）；`release-env.py prepare prod` 新增 `--real-2d-report`，真实 2D `not_covered` 写进预准备记录，阶段 5 确认卡风险栏写出固定句式；⑦ 与 ⑧ 的规则不变 | Issue #738 第 2、3 项：Codex 审核此前只在合并时人工核对，发布时没有机器核对；真实 2D 未覆盖须在确认卡上让用户看到 | 新增规则（收紧），无需放宽同意 |
