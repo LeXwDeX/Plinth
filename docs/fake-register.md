@@ -164,7 +164,7 @@
 #### `tripo-v3/files-retention-fields` · response-shape · constructed
 
 - 端点：`GET /tasks/{task_id}`
-- 行为：files-retention 场景：已完成任务的轮询体带 files_expired:false 与 files_expire_at（ISO 8601 UTC，创建日 UTC 日期加 8 天的 00:00:00Z，至少 7 个整天）。未选该场景的任务不带这两个字段，因为已入库的真实样本早于该政策，默认轮询要与样本逐键一致。
+- 行为：files-retention 场景：已完成任务的轮询体带 files_expired:false 与 files_expire_at（ISO 8601 UTC，创建日 UTC 日期加 8 天的 00:00:00Z，至少 7 个整天）。创建时间取 fake 的时钟（可注入），带保留字段的场景（files-retention、files-expired、files-gone）里轮询体的 created_at、completed_at 也换成这个创建时间，使截止时间能对照它推算（#847）。未选该场景的任务不带这两个字段，created_at、completed_at 仍是固定时间戳，因为已入库的真实样本早于该政策，默认轮询要与样本逐键一致。
 - 依据：Tripo 官方 Task Lifecycle 页：产物保留 7 天；files_expire_at 为 ISO 8601 UTC 截止时间，创建于 2026-12-01 及之后的任务按（创建日 UTC 日期 + 8 天）T00:00:00Z 计算；应以返回字段为准，不在客户端重算（Asset retention / files_expired，读取 2026-12-04）
 - 核对日期：2026-12-04
 - 没有真实样本的原因：已入库的真实样本均采于该政策生效之前，没有这两个字段；#836 不允许走真实调用（3D 只用 fake）。字段是否对未完成任务出现、是否对所有产文件的任务类型出现，官方只写“适用时存在”，未核实

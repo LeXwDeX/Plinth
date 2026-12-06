@@ -165,7 +165,7 @@ func TestFilesExpireAtIsKeptOnEveryClaim(t *testing.T) {
 	f := newRetentionFake(t, fakeupstream.Config{Now: func() time.Time { return now }})
 	id := f.createTask("files-retention")
 	observed := f.observe(tripoOffering(generation.TextTo3D), nil, id)
-	if observed.Phase != generation.UpstreamCompleted || observed.ResultExpired || len(observed.Artifacts) < 1 {
+	if observed.Phase != generation.UpstreamCompleted || observed.ResultExpired || len(observed.Artifacts) < 2 {
 		t.Fatalf("observation = %#v", observed)
 	}
 	// The fake's deadline is the creation date plus 8 days at 00:00:00Z on its own clock.

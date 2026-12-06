@@ -266,11 +266,20 @@ func rigCheckCheckpoint(request generation.ObserveRequest) (rigCheckState, error
 }
 
 // hasRigCheckOutput reports whether the task object carries an output at all: an
-// absent key and a JSON null are the omitted output of an expired task, any
+// absent key, a JSON null and an empty object are no report (Tripo answers
+// "output": {} on a task that has no output yet, the captured running polls),
+// so with files_expired they are the omitted output of an expired task; any
 // other value is a report to validate.
 func hasRigCheckOutput(raw json.RawMessage) bool {
 	trimmed := bytes.TrimSpace(raw)
-	return len(trimmed) > 0 && !bytes.Equal(trimmed, []byte("null"))
+	if len(trimmed) == 0 || bytes.Equal(trimmed, []byte("null")) {
+		return false
+	}
+	var fields map[string]json.RawMessage
+	if json.Unmarshal(trimmed, &fields) == nil && fields != nil && len(fields) == 0 {
+		return false
+	}
+	return true
 }
 
 func rigCheckOutput(raw json.RawMessage) ([]byte, error) {
