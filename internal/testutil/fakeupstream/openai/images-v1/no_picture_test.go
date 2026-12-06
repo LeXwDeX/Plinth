@@ -44,6 +44,9 @@ func TestNoPictureScenarioAnswersTheRequestedShape(t *testing.T) {
 		}},
 		"image-field-missing": {http.StatusOK, func(t *testing.T, body map[string]any) {
 			list, _ := body["data"].([]any)
+			if len(list) != 1 {
+				t.Fatalf("data = %v, want one entry", body["data"])
+			}
 			entry, _ := list[0].(map[string]any)
 			if _, present := entry["b64_json"]; present || entry["image_base64"] == nil || entry["revised_prompt"] != prompt {
 				t.Errorf("data = %v, want one entry without b64_json that carries the prompt and another image field", body["data"])
@@ -51,6 +54,9 @@ func TestNoPictureScenarioAnswersTheRequestedShape(t *testing.T) {
 		}},
 		"b64-empty": {http.StatusOK, func(t *testing.T, body map[string]any) {
 			list, _ := body["data"].([]any)
+			if len(list) != 1 {
+				t.Fatalf("data = %v, want one entry", body["data"])
+			}
 			entry, _ := list[0].(map[string]any)
 			if value, present := entry["b64_json"]; !present || value != "" {
 				t.Errorf("data = %v, want one entry with an empty b64_json", body["data"])
@@ -77,16 +83,27 @@ func TestNoPictureScenarioAnswersTheRequestedShape(t *testing.T) {
 			want.check(t, body)
 			// The key suffix selects the same shape.
 			keyStatus, _, keyBody := f.Do("POST", Prefix+"/images/generations", "fake-no-picture-"+shape, request)
-			if keyStatus != status || len(keyBody) != len(body) {
+			if keyStatus != status {
 				t.Errorf("key selector answered %d %v, header selector %d %v", keyStatus, keyBody, status, body)
 			}
+			want.check(t, keyBody)
+			// ScenarioFromKey also takes '_' after the scenario name.
+			keyStatus, _, keyBody = f.Do("POST", Prefix+"/images/generations", "fake-no-picture_"+shape, request)
+			if keyStatus != status {
+				t.Errorf("'_' key selector answered %d %v, header selector %d %v", keyStatus, keyBody, status, body)
+			}
+			want.check(t, keyBody)
 		})
 	}
 
 	t.Run("default shape", func(t *testing.T) {
-		_, _, body := f.Do("POST", Prefix+"/images/generations", "fake-no-picture", request)
-		if list, ok := body["data"].([]any); !ok || len(list) != 0 {
-			t.Errorf("data = %v, want an empty list", body["data"])
+		// A key suffix that names no shape is a free-form key suffix, as with
+		// every other fake-<scenario>[-suffix] key.
+		for _, apiKey := range []string{"fake-no-picture", "fake-no-picture-key1"} {
+			status, _, body := f.Do("POST", Prefix+"/images/generations", apiKey, request)
+			if list, ok := body["data"].([]any); status != http.StatusOK || !ok || len(list) != 0 {
+				t.Errorf("key %s: status %d, data = %v, want an empty list", apiKey, status, body["data"])
+			}
 		}
 	})
 	t.Run("no-content is a 204 that only echoes the request ID", func(t *testing.T) {
@@ -97,6 +114,15 @@ func TestNoPictureScenarioAnswersTheRequestedShape(t *testing.T) {
 		}
 		if header.Get("X-Request-Id") != "client-sent-id" {
 			t.Errorf("X-Request-Id = %q, want the id the client sent", header.Get("X-Request-Id"))
+		}
+		// Without a request ID to echo, the 204 carries no X-Request-Id.
+		status, header, _ = f.Raw("POST", Prefix+"/images/generations", key, request,
+			"X-Fake-Scenario", "no-picture", NoPictureShapeHeader, "no-content")
+		if status != http.StatusNoContent {
+			t.Fatalf("status = %d, want 204", status)
+		}
+		if _, present := header["X-Request-Id"]; present {
+			t.Errorf("X-Request-Id = %q, want no header when the client sent none", header.Get("X-Request-Id"))
 		}
 	})
 	t.Run("an unknown shape is refused", func(t *testing.T) {

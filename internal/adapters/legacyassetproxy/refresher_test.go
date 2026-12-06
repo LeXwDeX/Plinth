@@ -9,6 +9,7 @@ import (
 	"testing"
 
 	"github.com/LeXwDeX/Plinth/internal/generation"
+	"github.com/LeXwDeX/Plinth/internal/schema"
 )
 
 func TestProviderRefresherUsesSchemaOfferingAndPersistsFreshSignedURLs(t *testing.T) {
@@ -239,6 +240,59 @@ func TestProviderRefresherPassesTheFrozenInputToObserve(t *testing.T) {
 	}
 	if string(provider.request.Input) != `{"material":"None"}` {
 		t.Fatalf("Observe Input = %q, want the frozen input of the Attempt", provider.request.Input)
+	}
+}
+
+// #848: the refresher passes the same wire view of the frozen Input as the
+// kernel's Observe calls (schema.WireInput): a parameter the Offering delivers
+// through the prompt is left out.
+func TestProviderRefresherLeavesPromptDeliveredParametersOutOfObserve(t *testing.T) {
+	stale := "https://cdn.assets.test/models/base.glb?Signature=old"
+	fresh := "https://cdn.assets.test/models/base.glb?Signature=new"
+	repository := &refresherRepository{
+		record: LegacyAssetTask{
+			TaskID:     "task-native",
+			TaskType:   "image-to-3d",
+			Status:     "SUCCEEDED",
+			ProviderID: "future-provider",
+			Data:       `{"model_url":"` + stale + `"}`,
+			Input:      json.RawMessage(`{"material":"None","size":"1:1"}`),
+			AttemptID:  "attempt-native",
+			UpstreamJob: &generation.UpstreamJob{
+				ProviderID: "future-provider",
+				RemoteID:   "remote-native",
+			},
+		},
+		found: true,
+	}
+	offering := generation.Offering{
+		ID: "future-image-to-3d", ProviderID: "future-provider", AdapterKey: "future.v1",
+		Capability: generation.ImageTo3D, Enabled: true,
+		Parameters: []generation.Parameter{
+			{Name: "material", Type: "enum"},
+			{Name: "size", Type: "enum", PromptDelivery: &schema.PromptDelivery{Template: "尺寸：{value}"}},
+		},
+	}
+	provider := &refresherProvider{observation: generation.Observation{
+		Phase:     generation.UpstreamCompleted,
+		Artifacts: []generation.ArtifactClaim{{Locator: fresh}},
+	}}
+	refresher, err := NewProviderRefresher(ProviderRefresherConfig{
+		Repository: repository,
+		Catalog:    refresherCatalog{offerings: []generation.Offering{offering}},
+		Providers:  refresherRegistry{offeringID: offering.ID, provider: provider},
+		OfferingMappings: []OfferingMapping{{
+			LegacyProviderID: "future-provider", Capability: generation.ImageTo3D, OfferingID: offering.ID,
+		}},
+	})
+	if err != nil {
+		t.Fatal(err)
+	}
+	if _, err := refresher.Refresh(context.Background(), "task-native", stale); err != nil {
+		t.Fatal(err)
+	}
+	if string(provider.request.Input) != `{"material":"None"}` {
+		t.Fatalf("Observe Input = %q, want the frozen input without the prompt-delivered size", provider.request.Input)
 	}
 }
 

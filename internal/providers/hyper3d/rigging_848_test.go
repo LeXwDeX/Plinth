@@ -169,6 +169,13 @@ func TestRiggingCandidatesNeedAUsableAddress(t *testing.T) {
 	if result.Phase != generation.UpstreamFailed || result.Failure == nil || !strings.Contains(result.Failure.SafeDetail, "地址无效") {
 		t.Fatalf("result = %s", describeRigging(result))
 	}
+	// An undeliverable rig entry beside another deliverable rig entry: the two
+	// cannot be told apart, so the deliverable one is not taken for it.
+	result = observeRiggingList(t, []riggingListEntry{{name: "model_rigged.glb", url: "relative/model_rigged.glb"}, {name: "rig_preview.glb"}})
+	if result.Phase != generation.UpstreamFailed || len(result.Artifacts) != 0 || result.Failure == nil ||
+		!strings.Contains(result.Failure.SafeDetail, "多个") {
+		t.Fatalf("another rig GLB was taken for the undeliverable one: %s", describeRigging(result))
+	}
 	// The same name listed first without and then with a usable address is
 	// delivered from the usable entry.
 	result = observeRiggingList(t, []riggingListEntry{{name: "model_rigged.glb", url: "relative/model_rigged.glb"}, {name: "model_rigged.glb"}})

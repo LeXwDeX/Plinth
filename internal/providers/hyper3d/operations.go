@@ -744,6 +744,10 @@ func selectRiggingModel(response downloadResponse, rule downloadFile) (chosen st
 		return "", false, badLink
 	case riggedBadLink && len(rigged) == 0:
 		return "", false, true
+	case riggedBadLink:
+		// Another file says rig too: the undeliverable one may be the rigged
+		// model, so the deliverable one cannot be told apart from it.
+		return "", true, false
 	case len(matched) == 1:
 		return matched[0], false, false
 	case len(rigged) == 1:

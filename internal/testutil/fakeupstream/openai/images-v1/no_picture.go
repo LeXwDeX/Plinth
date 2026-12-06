@@ -3,6 +3,7 @@ package openaiimagesv1
 import (
 	"encoding/base64"
 	"net/http"
+	"slices"
 	"strings"
 
 	"github.com/LeXwDeX/Plinth/internal/testutil/fakeupstream"
@@ -54,7 +55,9 @@ var noPictureShapes = []string{
 }
 
 // noPictureShapeOf reads the shape a request asks for; an empty result is the
-// default shape.
+// default shape. A key suffix that names no shape is the free-form suffix every
+// fake-<scenario>[-suffix] key may carry (such as fake-no-picture-key1), so it
+// keeps the default shape; only the header refuses an unknown shape.
 func noPictureShapeOf(r *http.Request) string {
 	if shape := strings.TrimSpace(r.Header.Get(NoPictureShapeHeader)); shape != "" {
 		return shape
@@ -64,7 +67,9 @@ func noPictureShapeOf(r *http.Request) string {
 		if strings.HasPrefix(rest, "-") || strings.HasPrefix(rest, "_") {
 			rest = rest[1:]
 		}
-		return rest
+		if slices.Contains(noPictureShapes, rest) {
+			return rest
+		}
 	}
 	return ""
 }
