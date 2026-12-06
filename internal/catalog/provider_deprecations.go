@@ -304,6 +304,10 @@ type RetiredModelSuccessor struct {
 	ModelName          string
 	SuccessorModelID   string
 	SuccessorModelName string
+	// OfferingIDs are the retired model's Offering ids (disabled, kept for
+	// history), sorted. A pick or lock may name the model by any of its ids
+	// as well as by its model_id (#844).
+	OfferingIDs []string
 }
 
 // RetiredModelSuccessors lists runtime.frontend.retired_generation_models
@@ -317,10 +321,24 @@ func (c *Catalog) RetiredModelSuccessors() []RetiredModelSuccessor {
 			result = append(result, RetiredModelSuccessor{
 				ProviderID: entry.ProviderID, ModelID: entry.ModelID, ModelName: entry.ModelName,
 				SuccessorModelID: entry.SuccessorModelID, SuccessorModelName: name,
+				OfferingIDs: c.offeringIDsOfModel(entry.ProviderID, entry.ModelID),
 			})
 		}
 	}
 	return result
+}
+
+// offeringIDsOfModel lists the ids of every Offering of the provider's model,
+// enabled or not, sorted.
+func (c *Catalog) offeringIDsOfModel(providerID, modelID string) []string {
+	var ids []string
+	for id, offering := range c.byID {
+		if offering.ProviderID == providerID && offering.ModelID == modelID {
+			ids = append(ids, string(id))
+		}
+	}
+	slices.Sort(ids)
+	return ids
 }
 
 // successorName is the display name of an enabled Offering of the entry's

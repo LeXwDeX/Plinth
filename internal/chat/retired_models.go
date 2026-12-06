@@ -17,6 +17,9 @@ type RetiredModelSwitch struct {
 	ToName   string `json:"ToName"`
 }
 
+// retiredModelIndex maps every name a pick or lock may use for a retired model
+// to its entry: the model_id the picker sends, the "provider/model" pair and
+// the model's Offering ids, the three forms the generation tools match (#844).
 func retiredModelIndex(entries []catalog.RetiredModelSuccessor) map[string]catalog.RetiredModelSuccessor {
 	if len(entries) == 0 {
 		return nil
@@ -24,6 +27,12 @@ func retiredModelIndex(entries []catalog.RetiredModelSuccessor) map[string]catal
 	index := make(map[string]catalog.RetiredModelSuccessor, len(entries))
 	for _, entry := range entries {
 		index[entry.ModelID] = entry
+		if entry.ProviderID != "" {
+			index[entry.ProviderID+"/"+entry.ModelID] = entry
+		}
+		for _, offeringID := range entry.OfferingIDs {
+			index[offeringID] = entry
+		}
 	}
 	return index
 }

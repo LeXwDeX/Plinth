@@ -34,7 +34,7 @@
 - **Tripo `upstream_code_map["1000"/"1001"].retryable: true`**（`default_catalog.json:1317-1324`）在任务创建上永远到不了：创建请求的 500 先在 `client.go:420` 变成 `submission_unknown`；这条声明只在轮询、上传等非创建调用上生效。
 - **Tripo 408/504**：HTTP 层归 `timed_out`、可重试（`adapter.go:673-674`），但 Tripo 全部 25 个 Offering 的 `retry.retryable` 只有 `rate_limited`、`upstream_unavailable`，没有 `timed_out`，系统不会因此重试，只有用户一步重试。
 - **Gemini `no_image`、`malformed_response`**（`default_catalog.json:976-983`）与**即梦 `ContentSecurityDetectionError`**（`default_catalog.json:1078-1081`）归 `upstream_unavailable` 且 `retryable: true`，但 Gemini、即梦的 Offering `retry.retryable` 只有 `rate_limited`，系统不重试，只有用户一步重试。
-- **即梦 `InvalidEndpoint.ClosedEndpoint`** 不在 Catalog 映射里，落兜底 `invalid_input`，不可重试、不给一步重试；官方写的是接入点关闭或暂不可用、稍后重试（见下文即梦一节）。修正见 #750，本 Issue 不改行为。
+- **即梦 `InvalidEndpoint.ClosedEndpoint`**（已在 #750 修正，此条留作记录）：此前不在 Catalog 映射里，落兜底 `invalid_input`，任务卡显示「任务输入无效」；现在 `upstream_code_map` 归 `upstream_unavailable`、`retryable` 为假：系统不自动重提，用户可一步重试（见下文即梦一节）。
 
 ## 共同兜底：未映射的 HTTP 状态（`internal/providers/httpjson/client.go` 的 `classifyHTTP`）
 
@@ -65,7 +65,7 @@ Provider 的 `error_mapping` 与专属分类都没命中时，HTTP 层按下面�
   - Tripo `2008`（内容违规）、`2015`（版本弃用）、`2018`（模型过于复杂）按 `upstream_code_map` 分别归 `rejected` 或 `invalid_input`。
   - OpenAI、Gemini 的审核拦截码归 `content_rejected`。
 - **不成立，尚未修正**：
-  - **Jimeng `InvalidEndpoint.ClosedEndpoint`**：官方错误码页写的是 HTTP 400、接入点已关闭或暂不可用，建议稍后重试或联系管理员。它不在 `upstream_code_map` 里，所以落到兜底的 `invalid_input`，任务卡因此显示「任务输入无效」。应归供应商侧，见 #750。
+  - **Jimeng `InvalidEndpoint.ClosedEndpoint`**：官方错误码页写的是 HTTP 400、接入点已关闭或暂不可用，建议稍后重试或联系管理员。#750 之前它不在 `upstream_code_map` 里，落到兜底的 `invalid_input`，任务卡显示「任务输入无效」；现在归 `upstream_unavailable`、`retryable` 为假（供应商侧，文案是该类别的「不是你的输入问题」；官方没写是否计费与可否重试，所以不自动重提）。
   - **Meshy 400 中的审核拦截**：官方 errors 页说部分审核拦截也返回 400。这部分没有单独的 code 可以映射，今天归 `invalid_input`。归类是否该改，状态为 `gap`。
 
 ## Tripo（API v3）
@@ -189,7 +189,7 @@ Provider 的 `error_mapping` 与专属分类都没命中时，HTTP 层按下面�
 | 情况 | 依据的声明 | 现归类 | retryable | 用户一步重试 | 文案 |
 |---|---|---|---|---|---|
 | 参考图字节数超过参数 `max_bytes` | 参数 `max_bytes` | `invalid_input` | 否 | 否 | `runtime.generation_messages.input_image_too_large`（提示压缩或缩图） |
-| 参考图像素超过 `alpha_flatten.max_pixels`（铺底适用时：没有命中 `keep_when`，且不是 JPEG） | 参数 `alpha_flatten` | `invalid_input` | 否 | 否 | `runtime.generation_messages.input_image_pixels`（写明实际尺寸、上限与建议缩图尺寸） |
+| 参考图像素超过 `alpha_flatten.max_pixels`（铺底适用时：没有命中 `keep_when`，且不是 JPEG） | 参数 `alpha_flatten` | `invalid_input` | 否 | 否 | `runtime.generation_messages.input_image_pixels`（写明实际尺寸、上限与建议缩图尺寸；这是平台本地的解码内存保护上限，不是上游官方限制，文案说「平台处理图片的上限」，#812） |
 
 修复前，这两种情况在 multipart 管道里失败，`httpjson` 把它读成 `transport`（「读取本地上传文件失败，尚未向上游提交」，界面显示「无法连接上游服务」，可重试）。其他在管道里才发现的本地错误（例如图片无法解码）仍按 `transport` 归类，尚未处理。
 
@@ -224,7 +224,7 @@ Provider 的 `error_mapping` 与专属分类都没命中时，HTTP 层按下面�
 | 码 | 官方含义 | HTTP | 现归类 | retryable | 用户一步重试 | 依据 |
 |---|---|---|---|---|---|---|
 | `MissingParameter` 等参数错误 | 参数缺失或无效 | 400 | `invalid_input`（兜底） | 否 | 否 | `real`（`jimeng-api-v3/errors`） |
-| `InvalidEndpoint.ClosedEndpoint` | 接入点关闭或暂不可用，稍后重试或联系管理员 | 400 | **`invalid_input`（兜底，误判）** | 否 | 否 | `constructed`；归类修正见 #750 |
+| `InvalidEndpoint.ClosedEndpoint` | 接入点关闭或暂不可用，稍后重试或联系管理员 | 400 | `upstream_unavailable`（#750 起；此前落兜底 `invalid_input`，误判） | 否 | 是（供应商侧失败） | `real`（`jimeng-api-v3/closed-endpoint`） |
 | `InvalidEndpointOrModel.NotFound`、`InvalidEndpointOrModel.ModelIDAccessDisabled`、`ModelNotOpen`、`UnsupportedModel` | 模型或接入点不存在或无权访问 | 404 / 403 | `upstream_denied` | 否 | 否 | `constructed`（`jimeng-api-v3/documented-codes`） |
 | `SensitiveContentDetected` 及输入、输出各子码、风险检测码 | 内容安全 | 400 | `content_rejected` | 否 | 否 | `constructed`（同上） |
 | `ContentSecurityDetectionError` | 审核服务出错 | — | `upstream_unavailable`（`default_catalog.json:1078-1081`） | 是（但 Offering `retry.retryable` 只有 `rate_limited`，系统不重试） | 是 | `constructed`（同上） |
@@ -251,7 +251,7 @@ Provider 的 `error_mapping` 与专属分类都没命中时，HTTP 层按下面�
 - OpenAI Images、Gemini（`IMAGE_SAFETY`、`NO_IMAGE`）、Jimeng（超时、断连）的失败计费与幂等，官方没写。
 - Hyper3D 子作业 `Failed` 无法区分输入与供应商侧原因。
 - Meshy 400 中的审核拦截、`queue_timeout` 与 `moderation_unavailable` 没有单独映射。
-- Jimeng `InvalidEndpoint.ClosedEndpoint`、`AccountQuotaExceeded` 未映射（#750）。
+- Jimeng `AccountQuotaExceeded` 未映射。
 
 ### 未知项：失败是否计费、有无幂等键
 

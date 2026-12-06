@@ -295,3 +295,50 @@ func TestStartTurnMovesASeedream45LockAndPickToSeedream55(t *testing.T) {
 	}
 	requireLocksStored(t, service, session.ID, "", "doubao-seedream-4-5-251128")
 }
+
+// #844: the tools match a model by three forms (the model_id the picker sends,
+// the Offering id and the "provider/model" pair), so a lock or a pick that
+// names a retired model in either of the other two forms moves to the
+// successor too. Before, only the bare model_id was indexed and the turn kept
+// the retired name, which the disabled Offering then refused. The lock row
+// stays the person's own click.
+func TestStartTurnMovesRetiredModelsNamedByOfferingIDOrProviderModel(t *testing.T) {
+	product, err := catalog.LoadDefault()
+	if err != nil {
+		t.Fatal(err)
+	}
+	const successor = "doubao-seedream-5-5-261028"
+	for _, retired := range []string{
+		"doubao-seedream-4-5-251128",
+		"jimeng/doubao-seedream-4-5-251128",
+		"jimeng/seedream-4-5/text-to-image",
+		"jimeng/seedream-4-5/image-to-image",
+	} {
+		t.Run(retired, func(t *testing.T) {
+			service := newChatServiceWith(t, newMemoryChatRepository(), func(config *chat.ServiceConfig) {
+				config.RetiredModels = product.RetiredModelSuccessors()
+			})
+			session := lockedSession(t, service, "", retired)
+			turn := startedTurn(t, service, session.ID, chat.TurnOptions{CreativeDomain: "image", AIModel: retired,
+				DomainModels: map[string]string{"image": retired}})
+			if turn.Options.ExplicitModelImage != successor || turn.Options.AIModel != successor || turn.Options.DomainModels["image"] != successor {
+				t.Fatalf("frozen lock %q, pick %q, picks %v", turn.Options.ExplicitModelImage, turn.Options.AIModel, turn.Options.DomainModels)
+			}
+			want := []chat.RetiredModelSwitch{{Domain: "image", From: "doubao-seedream-4-5-251128", FromName: "Seedream 4.5 (高质量)",
+				To: successor, ToName: "Seedream 5.5 (高质量)"}}
+			if !reflect.DeepEqual(turn.Options.RetiredModels, want) {
+				t.Fatalf("recorded switches = %+v", turn.Options.RetiredModels)
+			}
+			requireLocksStored(t, service, session.ID, "", retired)
+		})
+	}
+	// A current model named by its Offering id or pair is left alone.
+	service := newChatServiceWith(t, newMemoryChatRepository(), func(config *chat.ServiceConfig) {
+		config.RetiredModels = product.RetiredModelSuccessors()
+	})
+	session := lockedSession(t, service, "", "jimeng/seedream-5-5/image-to-image")
+	turn := startedTurn(t, service, session.ID, chat.TurnOptions{CreativeDomain: "image", AIModel: "jimeng/doubao-seedream-5-5-261028"})
+	if turn.Options.ExplicitModelImage != "jimeng/seedream-5-5/image-to-image" || turn.Options.AIModel != "jimeng/doubao-seedream-5-5-261028" || len(turn.Options.RetiredModels) != 0 {
+		t.Fatalf("a current model changed: lock %q pick %q %+v", turn.Options.ExplicitModelImage, turn.Options.AIModel, turn.Options.RetiredModels)
+	}
+}

@@ -287,6 +287,11 @@ func TestJimengConnectionReadsTheDocumentedErrorCodes(t *testing.T) {
 		{"OutputImageSensitiveContentDetected 400", 400, body("OutputImageSensitiveContentDetected"), generation.FailureContentRejected, false},
 		{"InvalidParameter 400", 400, body("InvalidParameter"), generation.FailureInvalidInput, false},
 		{"AuthenticationError 401", 401, body("AuthenticationError"), generation.FailureAuthentication, false},
+		// #750: the real 2026-11-29 refusal of a closed endpoint (HTTP 400, official
+		// text "closed or temporarily unavailable"). It says nothing about the
+		// person's input, so it is not invalid_input; the same model id answers the
+		// same way until the provider reopens it, so the system does not resubmit.
+		{"InvalidEndpoint.ClosedEndpoint 400", 400, body("InvalidEndpoint.ClosedEndpoint"), generation.FailureUpstreamUnavailable, false},
 	}
 	runStubbedAnswers(t, jimeng, func(url string) string { return url }, answers)
 }
