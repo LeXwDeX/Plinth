@@ -709,7 +709,9 @@ func (a *Adapter) startRigging(ctx context.Context, request generation.StartRequ
 // several that cannot be told apart it reports ambiguous, so the Attempt fails
 // with a reason instead of delivering a guess. Plain files are not taken (as
 // "the only one" or as rivals) while an undeliverable entry beside them says
-// rig: that entry is the rigged model the list could not deliver. An entry
+// rig: that entry is the rigged model the list could not deliver. A deliverable
+// file whose name also says rig cannot be told apart from it, so that list is
+// reported ambiguous instead of delivering the file. An entry
 // whose name is also listed with a usable address is not undeliverable: the
 // claim is made from the usable one, as downloadClaims does.
 func selectRiggingModel(response downloadResponse, rule downloadFile) (chosen string, ambiguous, badLink bool) {

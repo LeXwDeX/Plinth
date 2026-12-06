@@ -1704,7 +1704,7 @@
 #### `openai-images-v1/no-picture-2xx-shapes` · response-shape · constructed
 
 - 端点：`POST /images/generations`、`POST /images/edits`
-- 行为：no-picture 场景（X-Fake-Scenario: no-picture，或测试 Key fake-no-picture[-<形态>]，形态也可由 X-Fake-No-Picture-Shape 指定，缺省 data-empty）在请求通过校验后答不带图片的 2xx：data-absent（无 data 成员）、data-null、data-empty（data 为空列表）、data-not-list（data 是对象）、image-field-missing（一条无 b64_json、带 revised_prompt 与另一图片字段）、b64-empty（b64_json 为空串）、refused（data 为空列表并带 moderation_blocked 的 error 对象，message 复述提示词）、no-content（HTTP 204 无正文，X-Request-Id 回显请求带来的值）；其余形态都带固定的 X-Request-Id。形态取自 Plinth #802 取证记录的字段结构（schemaimages 的 data_absent、data_empty、data_not_list、image_field_missing、upstream_refused），供 no_picture_evidence_test 经 Adapter 走 fake，不再手写 HTTP 桩。
+- 行为：no-picture 场景（X-Fake-Scenario: no-picture，或测试 Key fake-no-picture[-<形态>]，形态也可由 X-Fake-No-Picture-Shape 指定，缺省 data-empty；Key 后缀不是已知形态时按自由后缀取缺省形态，请求头里的未知形态答 400）在请求通过校验后答不带图片的 2xx：data-absent（无 data 成员）、data-null、data-empty（data 为空列表）、data-not-list（data 是对象）、image-field-missing（一条无 b64_json、带 revised_prompt 与另一图片字段）、b64-empty（b64_json 为空串）、refused（data 为空列表并带 moderation_blocked 的 error 对象，message 复述提示词）、no-content（HTTP 204 无正文，X-Request-Id 回显请求带来的值）；其余形态都带固定的 X-Request-Id。形态取自 Plinth #802 取证记录的字段结构（schemaimages 的 data_absent、data_empty、data_not_list、image_field_missing、upstream_refused），供 no_picture_evidence_test 经 Adapter 走 fake，不再手写 HTTP 桩。
 - 依据：https://github.com/openai/openai-openapi/blob/master/openapi.yaml（ImagesResponse 只要求 created，data 不在 required 里；Image 没有 required 成员，b64_json 可缺席（2026-12-06 核对））
 - 依据：https://developers.openai.com/api/docs/guides/error-codes（Error codes：moderation_blocked 等错误 code 的词汇（官方只把它们写成 4xx 错误，2xx 正文里的 error 对象为构造））
 - 核对日期：2026-12-06

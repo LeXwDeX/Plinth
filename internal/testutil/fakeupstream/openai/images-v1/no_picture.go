@@ -18,7 +18,9 @@ import (
 const (
 	// NoPictureShapeHeader picks the shape of a no-picture answer; the key
 	// suffix fake-no-picture-<shape> does the same for a caller that cannot
-	// add headers (the header wins). No shape means NoPictureDataEmpty.
+	// add headers (the header wins). No shape means NoPictureDataEmpty; a key
+	// suffix that names no shape is a free-form suffix and keeps the default,
+	// while an unknown shape in the header answers 400.
 	NoPictureShapeHeader = "X-Fake-No-Picture-Shape"
 
 	// NoPictureDataAbsent answers a body without a data member.
@@ -47,7 +49,7 @@ const (
 )
 
 // NoPictureNote is the endpoint-table wording of the no-picture scenario.
-const NoPictureNote = "The no-picture scenario (X-Fake-Scenario: no-picture, or the key fake-no-picture[-<shape>]; shape by " + NoPictureShapeHeader + ") answers a 2xx without a picture after the request passed validation, in the shapes data-absent, data-null, data-empty, data-not-list, image-field-missing, b64-empty, refused and no-content (a 204): constructed from the official schema, whose ImagesResponse requires only created (data may be absent) and whose Image requires no member (#811); every JSON shape keeps created; no real answer of this kind is recorded."
+const NoPictureNote = "The no-picture scenario (X-Fake-Scenario: no-picture, or the key fake-no-picture[-<shape>]; shape by " + NoPictureShapeHeader + "; a key suffix that names no shape keeps the default data-empty, an unknown shape in the header answers 400) answers a 2xx without a picture after the request passed validation, in the shapes data-absent, data-null, data-empty, data-not-list, image-field-missing, b64-empty, refused and no-content (a 204): constructed from the official schema, whose ImagesResponse requires only created (data may be absent) and whose Image requires no member (#811); every JSON shape keeps created; no real answer of this kind is recorded."
 
 var noPictureShapes = []string{
 	NoPictureDataAbsent, NoPictureDataNull, NoPictureDataEmpty, NoPictureDataNotList,
@@ -81,11 +83,7 @@ func (h *handler) writeNoPicture(w http.ResponseWriter, r *http.Request, endpoin
 	if shape == "" {
 		shape = NoPictureDataEmpty
 	}
-	known := false
-	for _, name := range noPictureShapes {
-		known = known || name == shape
-	}
-	if !known {
+	if !slices.Contains(noPictureShapes, shape) {
 		writeJSON(w, http.StatusBadRequest, h.errorBody(endpoint, "invalid_request_error", "invalid_value",
 			"Unknown no-picture shape '"+shape+"'; the fake knows "+strings.Join(noPictureShapes, ", ")+".", nil))
 		return
