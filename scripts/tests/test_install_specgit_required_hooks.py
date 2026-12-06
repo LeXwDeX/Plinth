@@ -484,8 +484,11 @@ class RequiredHookTests(unittest.TestCase):
                     self.assertEqual(purposes["declined"][0]["status"], "unsupported")
                 else:
                     self.assertIn("context", purposes["installed"])
-        # specgit 2.23 之后 setup 不再生成 CLAUDE.md，项目指令只在 AGENTS.md。
-        self.assertTrue((root / "AGENTS.md").is_file())
+        # specgit 2.23 起 setup 不再生成 CLAUDE.md，项目指令只在 AGENTS.md 的受管区块。
+        # AGENTS.md 由夹具拷入，只断言文件存在不能证明 setup 做了什么，这里核对受管区块仍恰好一份。
+        agents_text = (root / "AGENTS.md").read_text()
+        self.assertEqual(agents_text.count("<!-- specgit:project:v2:start -->"), 1)
+        self.assertEqual(agents_text.count("<!-- specgit:project:v2:end -->"), 1)
         self.assertTrue((root / ".agents/skills/specgit-native/SKILL.md").is_file())
         for relative in (".claude/settings.json", ".codex/hooks.json", ".opencode/hooks.json"):
             content = (root / relative).read_text()

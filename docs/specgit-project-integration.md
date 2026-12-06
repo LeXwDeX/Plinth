@@ -50,7 +50,7 @@ init 只写本工作树的 `.specgit.yaml`、Skill、私有状态和 `AGENTS.md`
 
 **对已有工作树的影响**：初始化后的工作树由 SpecGit guard 接管，下次 commit/push 前须先用 `specgit issue <id>` 选定 Issue checkpoint，否则 guard 拒绝并提示选择命令；这是规约本身的要求。`warn` 模式下未初始化工作树不受阻；`enforce` 后它们的 commit/push 被拒绝，直到 init 成功。`git rebase`、快进合并不经过 pre-commit，旧分支可以先变基再 init。
 
-**工作树数量上限与宿主 hooks**：SpecGit 2.14.0 的 `doctor` 与带 `--hook-purpose` 的 `setup` 会发现全部工作树，超过 64 个时报 `Worktree discovery exceeds 64 worktrees.` 并中止；`init`、`issue`、`status` 与 Git guard 不受影响。自动 helper 依次初始化并为四个声明的 Agent 运行 `setup`，再运行离线 doctor；任一步失败都会留下明确诊断，但不会撤销成功的 `init` 或失败 `setup` 前已完成的宿主配置，也不会让 worktree checkout 失败。执行 `setup` 或 `doctor` 前，先清理已完成的工作树使数量不超过 64。doctor 通过证明当前 CLI 对本地声明、受管资产和所选宿主 hook 的静态检查通过；它不证明宿主已加载配置或真实回调行为，真实运行仍需在对应宿主验证。`CLAUDE.md`、`.claude/settings.json`、`.codex/hooks.json` 和 `.opencode/hooks.json` 是 CLI 管理的产物，逐项回读确认后再报告接线完成。
+**工作树数量上限与宿主 hooks**：SpecGit 2.14.0 的 `doctor` 与带 `--hook-purpose` 的 `setup` 会发现全部工作树，超过 64 个时报 `Worktree discovery exceeds 64 worktrees.` 并中止；`init`、`issue`、`status` 与 Git guard 不受影响。自动 helper 依次初始化并为四个声明的 Agent 运行 `setup`，再运行离线 doctor；任一步失败都会留下明确诊断，但不会撤销成功的 `init` 或失败 `setup` 前已完成的宿主配置，也不会让 worktree checkout 失败。执行 `setup` 或 `doctor` 前，先清理已完成的工作树使数量不超过 64。doctor 通过证明当前 CLI 对本地声明、受管资产和所选宿主 hook 的静态检查通过；它不证明宿主已加载配置或真实回调行为，真实运行仍需在对应宿主验证。`.claude/settings.json`、`.codex/hooks.json` 和 `.opencode/hooks.json` 是 CLI 管理的产物，逐项回读确认后再报告接线完成；SpecGit 2.23 起 `setup` 不再生成 `CLAUDE.md`，项目指令只在 `AGENTS.md` 的受管区块。
 
 ## 初始化与升级
 
