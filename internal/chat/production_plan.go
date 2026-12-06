@@ -680,11 +680,17 @@ func (policy *ProductionPlanPolicy) sourceProviderDefault(capability, sourceProv
 // none (SourceProvider), as the tools do for its result; a step that makes no
 // model (a picture, a background removal, a report) leaves it as it was.
 func (policy *ProductionPlanPolicy) followProvider(current string, offering generation.Offering) string {
-	if offering.Domain == generation.DomainImage || (len(offering.Outputs) > 0 &&
-		!slices.ContainsFunc(offering.Outputs, func(output generation.AssetRequirement) bool { return output.Role == "model" })) {
+	if makesNoModel(offering) {
 		return current
 	}
 	return SourceProvider(offering.ProviderID, policy.Offerings())
+}
+
+// makesNoModel reports an Offering whose result is not a 3D model (a picture,
+// or outputs that list no model), so a route's source provider passes it by.
+func makesNoModel(offering generation.Offering) bool {
+	return offering.Domain == generation.DomainImage || (len(offering.Outputs) > 0 &&
+		!slices.ContainsFunc(offering.Outputs, func(output generation.AssetRequirement) bool { return output.Role == "model" }))
 }
 
 // planModelDecision is the person's lock and the workspace picker's value the

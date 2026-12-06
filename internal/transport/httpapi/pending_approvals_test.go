@@ -25,6 +25,7 @@ import (
 	"github.com/LeXwDeX/Plinth/internal/executiongrant"
 	"github.com/LeXwDeX/Plinth/internal/generation"
 	"github.com/LeXwDeX/Plinth/internal/pendingapproval"
+	"github.com/LeXwDeX/Plinth/internal/transport/httpapi"
 )
 
 // pendingApprovalWorld is a session with one Agent approval whose turn ended:
@@ -53,6 +54,19 @@ func pendingApprovalBrowsersWithCatalog(
 	taskCatalog *catalog.Catalog,
 ) pendingApprovalWorld {
 	t.Helper()
+	return pendingApprovalBrowsersWithScheduler(t, customize, taskCatalog, nil)
+}
+
+// pendingApprovalBrowsersWithScheduler is pendingApprovalBrowsersWithCatalog
+// with the chat scheduler the server wakes suspended turns through; nil is the
+// harness's no-op one.
+func pendingApprovalBrowsersWithScheduler(
+	t *testing.T,
+	customize func(*catalog.ApplicationSchema),
+	taskCatalog *catalog.Catalog,
+	scheduler httpapi.ChatTurnScheduler,
+) pendingApprovalWorld {
+	t.Helper()
 	hash := "$2b$04$UVs2NmHqVLnDFtkcPXeOhuCLZNX27fLFYc/TbHf7w5wkWsWZXCP2."
 	first := authentication.UserRecord{ID: "owner-a", Username: "grant-user", PasswordHash: hash,
 		Nickname: "A", Email: "a@example.test", Active: true}
@@ -63,7 +77,7 @@ func pendingApprovalBrowsersWithCatalog(
 		byID:       map[string]authentication.UserRecord{first.ID: first, second.ID: second},
 	}
 	module, handler, inputs, _ := newHTTPHarnessWithCatalogOverride(t, []string{"user"}, customize,
-		func(config *authentication.Config) { config.Directory = directory }, nil, nil, taskCatalog)
+		func(config *authentication.Config) { config.Directory = directory }, scheduler, nil, taskCatalog)
 	login := func(username string) *http.Cookie {
 		response := httptest.NewRecorder()
 		request := httptest.NewRequest(http.MethodPost, "/api/auth/login",
