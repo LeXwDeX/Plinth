@@ -514,7 +514,7 @@ class PnpmManagerStorageTests(FingerprintTests):
         push_data = f'refs/heads/test {head} refs/heads/test {"0" * 40}' if push else None
         with self.unknown_store(b'undefined'), patch.object(v, 'identity', identity), patch.object(v, 'run_gates', gates):
             if failure:
-                with self.assertRaisesRegex(v.GateError, 'frontend typecheck failed'):
+                with self.assertRaisesRegex(v.GateError, f'{v.GATES[0][0]} failed'):
                     v.verify(self.root, check=check, push_data=push_data)
                 result = None
             else:
