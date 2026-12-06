@@ -34,6 +34,7 @@ v1.9.5、v1.9.6 两轮发布回归里调通的临时脚本，入库时合并整�
 | `ui-fixes-1-9-7.mjs` | dev-test-fake，浏览器 | 免费 | v1.9.7 界面修复：A #721 附 2 张图不弹询问面板、附件行有「用作多视角」入口（可聚焦、带 aria-label），点开/收起面板，普通发送请求不带多视角声明，0/1 张无入口；B #719 严格方式下 Agent 图生图与抠图的批准卡：不计积分时「预计消耗」为 Schema 文案、无余额行、类型为 2D；C #722 「生成参数」里 Tripo v3.1 文生 3D 关纹理后估算等于 `agent/params` 的 `native_quote`（60）、不列纹理组件，打开后回到默认；D #720 图生图后血缘无上传节点、直接指向来源任务，版本条与「全部产出」无重复上传图，第二次生成中不出现「来源未知」 |
 | `three-view-continuation.py` | dev-test-fake，API | 免费 | #689/#693 续跑跨窗口点不打断、只计数；#611 手选 Skill 标记（3 种方式 × 三视图/四视图）；严格下用户点「继续生成」不再出卡 |
 | `three-view-card.mjs` | dev-test-fake，浏览器 | 免费 | #693 卡片：「稍后自动生成」只在 auto 且回合在跑时出现、不与手动按钮同现；审批方式下手动续跑 |
+| `multi-tab-queue.mjs` | dev-test-fake，浏览器（chromium、webkit） | 免费 | #765 多标签页排队：同一 BrowserContext 两页认领、跨页取消、刷新不丢、持有者崩溃（仅 chromium）后另一页接着发、无 Web Locks 回退；每条排队消息只发一次、会话零 Task；后台降频留作人工 |
 | `texture-switch-fake.py` | dev-test-fake，API | 免费 | #704 所有带「生成纹理」开关的 3D Offering：Schema 层、消息参数与会话参数两条路径、冻结输入、报价、交付 |
 | `three-view-to-multiview-fake.py` | dev-test-fake，API | 免费 | #738 三视图 → 多视图 3D：每个可用多视图 Offering 一个会话，Agent 出源图与三视图组后，分别走卡片「用三视图生成 3D」（结构化多视图请求）与 Agent 的 `three_view_group` 两条入口；每条恰好 1 个该 Offering 的 image-to-3d 任务、无批准卡、冻结 `reference_views` 与血缘来源是三个视角、SUCCEEDED、产物字节与 sha256 一致、Offering 无条件必需槽位齐全且资源 ready、GLB 可解析（贴图数只记 INFO）；#752 R-752-4：设了 `FAKE_CONTROL_ORIGIN` 时另断言 Meshy 7.1 多视图收到的第一张图是正面（见下文） |
 | `texture-live-tripo.py` | prod-paid | 付费：两次 Tripo 文生 3D（v1.9.6 实测 60 与 90 Tripo 积分） | #704 真实：关纹理报价 60、GLB 无贴图；默认 90、GLB 有贴图 |
@@ -52,6 +53,7 @@ v1.9.5、v1.9.6 两轮发布回归里调通的临时脚本，入库时合并整�
 ```bash
 # fake 专用（dev-test 的 fake 形态发布之后）
 python3 scripts/release-env.py smoke dev-test -- node scripts/regression/click-matrix.mjs
+python3 scripts/release-env.py smoke dev-test -- node scripts/regression/multi-tab-queue.mjs
 UI_PARTS=a,b,c,d python3 scripts/release-env.py smoke dev-test -- node scripts/regression/ui-fixes-1-9-7.mjs
 python3 scripts/release-env.py smoke dev-test -- python3 scripts/regression/approval-modes.py --only window,agent
 python3 scripts/release-env.py smoke dev-test -- python3 scripts/regression/texture-switch-fake.py --offering tripo/tripo-v3.1-full/text-to-3d
