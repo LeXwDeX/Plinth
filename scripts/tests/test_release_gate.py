@@ -1375,7 +1375,8 @@ class GitCollectionTests(unittest.TestCase):
             smoke = Path(repo, "smoke.json")
             smoke.write_text(json.dumps(key_report("dev-test", head)), encoding="utf-8")
             codex = Path(repo, "codex.json")  # no pull request in this history; keeps the run offline
-            codex.write_text("{}", encoding="utf-8")
+            codex.write_text(json.dumps({"pulls": {sha: [] for sha in gate.first_parent_commits(repo, "v0", head)}}),
+                             encoding="utf-8")
             for state, report, expected in (("success", ["--smoke-report", str(smoke)], 0), ("failure", ["--smoke-report", str(smoke)], 1),
                                             ("success", [], 1)):
                 status.write_text(json.dumps({code: state}), encoding="utf-8")
@@ -1617,6 +1618,7 @@ class CodexReviewTests(unittest.TestCase):
             "没有状态": codex_review(codex_comment(status=None)),
             "审核的是 00000000，不是 PR 当前 head 6d6ace61": codex_review(codex_comment(sha=other)),
             "没有 commit_sha": codex_review(codex_comment(sha=None)),
+            "commit_sha 不是 40 位小写十六进制": codex_review(codex_comment(sha=PR_HEAD.upper())),
             "有未解决发现": codex_review(codex_comment(unresolved=True)),
             "未写明是否有未解决发现": codex_review(codex_comment(unresolved=None)),
             "状态是 in_progress ": codex_review(codex_comment(), codex_comment(status="in_progress")),
@@ -1713,6 +1715,14 @@ class CodexReviewTests(unittest.TestCase):
             path = Path(folder, "codex.json")
             path.write_text(json.dumps({"pulls": {"aaaaaaaa": [917]}}), encoding="utf-8")
             env = {gate.CODEX_FILE_VARIABLE: str(path)}
+            # A commit the file does not list is unknown, like a failing lookup; a direct push is listed as [].
+            numbers, error = gate.codex_pull_numbers(["a" * 40, "c" * 40], [706], env)
+            self.assertEqual(numbers, [706, 917])
+            self.assertIn("cccccccc", error)
+            empty = Path(folder, "empty.json")
+            empty.write_text("{}", encoding="utf-8")
+            self.assertIn("没有列出提交", gate.codex_pull_numbers(["a" * 40], [], {gate.CODEX_FILE_VARIABLE: str(empty)})[1])
+            path.write_text(json.dumps({"pulls": {"aaaaaaaa": [917], "cccccccc": []}}), encoding="utf-8")
             self.assertEqual(gate.codex_pull_numbers(["a" * 40, "c" * 40], [706], env), ([706, 917], None))
             self.assertIn("不可读", gate.codex_pull_numbers(["a" * 40], [], {gate.CODEX_FILE_VARIABLE: "/nonexistent"})[1])
 

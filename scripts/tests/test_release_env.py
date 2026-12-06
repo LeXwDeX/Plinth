@@ -1037,6 +1037,13 @@ class ProdPhaseTest(unittest.TestCase):
                     release_env.real_2d_note(self.real_2d_file(directory, broken))
             with self.assertRaisesRegex(release_env.EnvironmentError_, "real 2D report"):
                 release_env.real_2d_note(str(Path(directory) / "missing.json"))
+            undecodable = Path(directory) / "gbk.json"
+            undecodable.write_bytes("{\"real_2d\": \"未覆盖\"}".encode("gbk"))
+            with self.assertRaisesRegex(release_env.EnvironmentError_, "real 2D report is refused: gbk.json cannot be read"):
+                release_env.real_2d_note(str(undecodable))
+            # A reason the gate's whitelist rejects is shown as rejected, not as missing.
+            gap["real_2d"]["reason"] = "gw.example.invalid"
+            self.assertEqual(release_env.real_2d_note(self.real_2d_file(directory, gap)), "real-2d-gap-reason-invalid")
         record = release_env.promotion_rules().prepared_record(
             self.RECORD.replace("notes=\n", "notes=real-2d-not-covered-gateway-unreachable\n"))
         record["code"] = self.CODE
@@ -1044,6 +1051,9 @@ class ProdPhaseTest(unittest.TestCase):
         self.assertIn("风险        真实 2D 回归本次未覆盖：gateway_unreachable，须补测", card)
         record["notes"] = ["real-2d-not-covered"]
         self.assertIn("真实 2D 回归本次未覆盖：原因未写，须补测", release_env.confirmation_card(
+            "prod", record, "bbbbbbb-20261001T000000Z"))
+        record["notes"] = ["real-2d-gap-reason-invalid"]
+        self.assertIn("真实 2D 回归本次未覆盖：<非法值>，须补测", release_env.confirmation_card(
             "prod", record, "bbbbbbb-20261001T000000Z"))
 
     def test_prepare_refuses_a_broken_real_2d_report_before_touching_a_host(self):

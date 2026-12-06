@@ -374,10 +374,17 @@ def codex_pull_numbers(shas, merge_prs, env, fetch=None):
         return sorted(numbers), error
     if table is not None:
         pulls = table.get("pulls") if isinstance(table.get("pulls"), dict) else {}
+        unlisted = []
         for sha in shas:
-            for key, found in pulls.items():
-                if len(key) >= 8 and sha.startswith(key) and isinstance(found, list):
-                    numbers.update(n for n in found if type(n) is int)
+            found = [listed for key, listed in pulls.items()
+                     if len(key) >= 8 and sha.startswith(key) and isinstance(listed, list)]
+            if not found:
+                unlisted.append(sha[:8])
+            for listed in found:
+                numbers.update(n for n in listed if type(n) is int)
+        if unlisted:
+            # Like a failing gh lookup: a commit the file does not answer for is unknown, not "no PR".
+            return sorted(numbers), f"{CODEX_FILE_VARIABLE} 没有列出提交 {'、'.join(unlisted)} 的 PR（直接推送写 []）"
         return sorted(numbers), None
     if shas and fetch is None:
         return sorted(numbers), f"gh 不可用，读不到合并的 PR（可用 {CODEX_FILE_VARIABLE} 注入）"
@@ -456,8 +463,10 @@ def codex_check(codex):
             status, sha, unresolved = state.get("status"), state.get("commit_sha"), state.get("has_unresolved_findings")
             if status != "completed":
                 mine.append(f"状态是 {safe(status)}，审核未完成" if status else "没有状态，审核未完成")
-            if not (isinstance(sha, str) and FULL_SHA.fullmatch(sha)):
+            if not sha:
                 mine.append("没有 commit_sha，无法对应 PR 当前 head")
+            elif not (isinstance(sha, str) and FULL_SHA.fullmatch(sha)):
+                mine.append("commit_sha 不是 40 位小写十六进制，无法对应 PR 当前 head")
             elif not (isinstance(head, str) and FULL_SHA.fullmatch(head)):
                 mine.append("读不到 PR 当前 head")
             elif sha != head:

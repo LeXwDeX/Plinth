@@ -1049,6 +1049,8 @@ NOTE_TEXT = {
 
 
 REAL_2D_NOTE = "real-2d-not-covered"
+# A reason the gate's whitelist rejected: the card says <非法值> like the gate, not that no reason was written.
+REAL_2D_BAD_REASON_NOTE = "real-2d-gap-reason-invalid"
 
 
 def real_2d_note(path):
@@ -1059,10 +1061,17 @@ def real_2d_note(path):
         return None
     gate = load_helper("release-gate.py", "release_gate_rules")
     file = Path(path)
-    check = gate.real_2d((str(file), file.read_text(encoding="utf-8") if file.is_file() else None))
+    try:
+        text = file.read_text(encoding="utf-8") if file.is_file() else None
+    except (OSError, UnicodeDecodeError) as error:
+        raise EnvironmentError_(f"the real 2D report is refused: {file.name} cannot be read "
+                                f"({type(error).__name__})") from None
+    check = gate.real_2d((str(file), text))
     if check["coverage"] == "not_covered":
         reason = check["reason"]
-        return REAL_2D_NOTE + (f"-{reason.replace('_', '-')}" if reason and gate.SAFE_WORD.fullmatch(reason) else "")
+        if reason and not gate.SAFE_WORD.fullmatch(reason):
+            return REAL_2D_BAD_REASON_NOTE
+        return REAL_2D_NOTE + (f"-{reason.replace('_', '-')}" if reason else "")
     if check["problems"]:
         raise EnvironmentError_("the real 2D report is refused: " + "; ".join(check["problems"]))
     return None
@@ -1070,6 +1079,8 @@ def real_2d_note(path):
 
 def note_text(note):
     """The risk line of a prepared-record note on the card."""
+    if note == REAL_2D_BAD_REASON_NOTE:
+        return "真实 2D 回归本次未覆盖：<非法值>，须补测"
     if note.startswith(REAL_2D_NOTE):
         reason = note[len(REAL_2D_NOTE) + 1:].replace("-", "_")
         return f"真实 2D 回归本次未覆盖：{reason or '原因未写'}，须补测"
