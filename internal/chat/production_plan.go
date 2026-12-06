@@ -383,6 +383,7 @@ func (policy *ProductionPlanPolicy) buildPlan(command ToolCommand, arguments pro
 	// repairs that step, so it runs on the same model (#839). With several
 	// providers it is the first, the one the step itself is quoted at.
 	stepProviders := map[string]string{}
+	alternatives := 0
 	for stepIndex, step := range arguments.Steps {
 		capability := strings.TrimSpace(step.Capability)
 		purpose := strings.TrimSpace(step.Purpose)
@@ -400,14 +401,17 @@ func (policy *ProductionPlanPolicy) buildPlan(command ToolCommand, arguments pro
 			return budget.Plan{}, nil, "step checkpoint " + check + " is not declared"
 		}
 		stepProviders[capability] = sourceProviders[0]
-		planned, refusal := policy.planStepCandidates(command, step, capability, purpose, check, stepIndex+1, &sourceProviders)
+		planned, refusal := policy.planStepCandidates(command, step, capability, purpose, check, stepIndex+1,
+			&sourceProviders, &alternatives)
 		if refusal != "" {
 			return budget.Plan{}, nil, refusal
 		}
 		plan.Steps = append(plan.Steps, planned...)
 	}
-	if maxSteps > 0 && len(plan.Steps) > maxSteps {
-		return budget.Plan{}, nil, "the plan expands to " + strconv.Itoa(len(plan.Steps)) +
+	// The other providers' optional quotes (#866) are the server's, not steps
+	// the Agent declared: they never push a plan over the declared maximum.
+	if maxSteps > 0 && len(plan.Steps)-alternatives > maxSteps {
+		return budget.Plan{}, nil, "the plan expands to " + strconv.Itoa(len(plan.Steps)-alternatives) +
 			" steps, over the declared maximum of " + strconv.Itoa(maxSteps) + "; reduce the candidates or steps"
 	}
 	acceptance, refusal := policy.acceptanceFor(command, plan.Steps)
@@ -443,9 +447,10 @@ func (policy *ProductionPlanPolicy) buildPlan(command ToolCommand, arguments pro
 // service, that service's quote is added as an optional step without candidate
 // identity: only one of them runs, the person's choice of model decides which,
 // so the plan may complete without the rest, and the approved limit covers the
-// unit of each. On return sourceProviders are the providers the step leaves.
+// unit of each. On return sourceProviders are the providers the step leaves,
+// and alternatives counts the optional quotes added for the other providers.
 func (policy *ProductionPlanPolicy) planStepCandidates(command ToolCommand, step proposedPlanStep,
-	capability, purpose, check string, group int, sourceProviders *[]string) ([]budget.PlanStep, string) {
+	capability, purpose, check string, group int, sourceProviders *[]string, alternatives *int) ([]budget.PlanStep, string) {
 	models := []string{strings.TrimSpace(step.Model)}
 	declared := step.Candidates
 	if declared != nil {
@@ -488,7 +493,15 @@ func (policy *ProductionPlanPolicy) planStepCandidates(command ToolCommand, step
 	}
 	planned := make([]budget.PlanStep, 0, len(models))
 	var next []string
-	quoted := map[generation.OfferingID]bool{}
+	// The services already quoted, per candidate position: an alternative
+	// that resolves to a service an earlier provider (the first or another
+	// alternative) already quoted at that position adds no second quote, while
+	// a seed group keeps one quote per candidate.
+	type quote struct {
+		offering generation.OfferingID
+		index    int
+	}
+	quoted := map[quote]bool{}
 	offerings := policy.Offerings()
 	for providerIndex, provider := range *sourceProviders {
 		for index, model := range models {
@@ -500,12 +513,14 @@ func (policy *ProductionPlanPolicy) planStepCandidates(command ToolCommand, step
 				next = append(next, followed)
 			}
 			alternative := providerIndex > 0
-			if alternative && quoted[offering.ID] {
+			key := quote{offering.ID, index}
+			if alternative && quoted[key] {
 				// The same service as an earlier provider's: one quote.
 				continue
 			}
-			if !alternative {
-				quoted[offering.ID] = true
+			quoted[key] = true
+			if alternative {
+				*alternatives++
 			}
 			estimated := budget.EstimateOffering(offering)
 			if offering.CreditsMetered && estimated.Micros <= 0 {

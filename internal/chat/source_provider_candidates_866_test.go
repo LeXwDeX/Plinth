@@ -155,3 +155,60 @@ func TestFollowSourceProviderLeavesTheProviderAcrossAStepThatMakesNoModel(t *tes
 		}
 	}
 }
+
+// The other providers' optional quotes are the server's own: a plan whose
+// declared steps expand to max_steps (12 in the shipped Schema) is not
+// refused because an alternative quote is added on top (#700).
+func TestProductionPlanOtherProviderQuotesDoNotCountTowardMaxSteps(t *testing.T) {
+	steps := candidateGroup + `,{"capability":"rigging","purpose":"绑骨"}`
+	for range 9 {
+		steps += `,{"capability":"remesh","purpose":"减面"}`
+	}
+	plan := proposeCrossProvider(t, steps, "")
+	if len(plan.Steps) != 13 {
+		t.Fatalf("steps = %d, want the 12 declared ones plus one alternative", len(plan.Steps))
+	}
+}
+
+// Two other providers that resolve to the same service (no rigging of their
+// own, so both fall back to the Catalog default) add one quote, not two.
+func TestProductionPlanQuotesOtherProvidersSharedServiceOnce(t *testing.T) {
+	product, err := catalog.LoadDefault()
+	if err != nil {
+		t.Fatal(err)
+	}
+	offerings := func() []generation.Offering {
+		list := sourceProviderOfferings()
+		for index := range list {
+			if list[index].ID == "hyper3d-rig" {
+				list[index].Enabled = false
+			}
+		}
+		return append(list, generation.Offering{ID: "acme-3d", Revision: "v1", Capability: "text-to-3d", Enabled: true,
+			ProviderID: "acme", Domain: generation.DomainModel3D, CreditsMetered: true,
+			NativePricing: sourceProviderOfferings()[1].NativePricing})
+	}
+	repository := newMemoryChatRepository()
+	repository.sessions["session-a"] = chat.Session{ID: "session-a", OwnerID: "owner-a"}
+	service := newChatService(t, repository)
+	store := &recordingProductionPlans{}
+	service.SetProductionPlans(chat.ProductionPlanPolicy{
+		Budget: shippedBudgetSchema(t), Offerings: offerings, Store: store,
+		SourceProviderFirst: []generation.Capability{"rigging"}, Candidates: product.Application().Chat.Candidates,
+	})
+	result, err := service.ProposeProductionPlan(context.Background(), planCommand(`{"title":"候选后绑骨","steps":[`+
+		`{"capability":"text-to-3d","purpose":"候选","candidates":{"source":"provider","models":["tripo-3d","hyper3d-3d","acme-3d"]}},`+
+		`{"capability":"rigging","purpose":"绑骨"}],`+crossProviderBudgets+`}`))
+	if err != nil || result.Error != "" || len(store.plans) != 1 {
+		t.Fatalf("proposal = %+v err=%v", result, err)
+	}
+	var rigging []budget.PlanStep
+	for _, step := range store.plans[0].Steps {
+		if step.Capability == "rigging" {
+			rigging = append(rigging, step)
+		}
+	}
+	if len(rigging) != 2 || rigging[0].Estimate != tripoRigQuote || rigging[1].Estimate != meshyRigQuote || !rigging[1].Optional {
+		t.Fatalf("rigging steps = %+v, want Tripo's and one Meshy alternative", rigging)
+	}
+}
