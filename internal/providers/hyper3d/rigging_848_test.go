@@ -3,61 +3,134 @@ package hyper3d_test
 import (
 	"context"
 	"encoding/json"
-	"io"
 	"net/http"
-	"net/http/httptest"
 	"strings"
+	"sync"
 	"testing"
 
 	"github.com/LeXwDeX/Plinth/internal/generation"
+	hyper3dapiv2 "github.com/LeXwDeX/Plinth/internal/testutil/fakeupstream/hyper3d/api-v2"
 )
 
-// riggingListEntry is one download list entry; url "" is replaced by the test
-// server's own address plus /u/<name>, anything else is sent as given.
-type riggingListEntry struct{ name, url string }
+// riggingListEntry is one download list entry the fake is asked to list
+// (hyper3dapiv2.DownloadListHeader). An empty url is the fake's own file route
+// for the name; anything else is listed verbatim. With fixAfterReads set, the
+// given url is listed for that many reads of the finished list and the fake's
+// own route from the next one.
+type riggingListEntry struct {
+	name, url     string
+	fixAfterReads int
+}
 
-// observeRiggingList polls a finished Rigging task whose download list is
-// exactly list, until the Attempt completes, fails or has been polled 20 times.
-func observeRiggingList(t *testing.T, list []riggingListEntry) generation.Observation {
+// riggingListTransport adds DownloadListHeader to the Rigging submission, the
+// one request the Adapter sends that carries the list a test wants.
+type riggingListTransport struct {
+	next http.RoundTripper
+	mu   sync.Mutex
+	list string
+}
+
+func (t *riggingListTransport) set(list string) {
+	t.mu.Lock()
+	defer t.mu.Unlock()
+	t.list = list
+}
+
+func (t *riggingListTransport) RoundTrip(request *http.Request) (*http.Response, error) {
+	t.mu.Lock()
+	list := t.list
+	t.mu.Unlock()
+	if request.Method == http.MethodPost && strings.HasSuffix(request.URL.Path, "/rigging") && list != "" {
+		request = request.Clone(request.Context())
+		request.Header.Set(hyper3dapiv2.DownloadListHeader, list)
+	}
+	return t.next.RoundTrip(request)
+}
+
+// riggingListRun is the real Adapter with the shipped Rigging Offering against
+// the Hyper3D fake, after a Rodin generation that the Rigging tasks start from.
+type riggingListRun struct {
+	t         *testing.T
+	rodin     *routedRodin
+	transport *riggingListTransport
+	rigging   generation.Offering
+	frozen    json.RawMessage
+	deps      map[string]generation.TaskDependency
+}
+
+func newRiggingListRun(t *testing.T) *riggingListRun {
 	t.Helper()
-	step := nativeCandidate(t, riggingOffering)
-	step.AssetHosts = []string{"127.0.0.1"}
-	var server *httptest.Server
-	server = httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
-		switch r.URL.Path {
-		case "/api/v2/status":
-			_, _ = io.WriteString(w, `{"jobs":[{"status":"Done"}]}`)
-		case "/api/v2/download":
-			items := make([]map[string]string, 0, len(list))
-			for _, entry := range list {
-				link := entry.url
-				if link == "" {
-					link = server.URL + "/u/" + entry.name
-				}
-				items = append(items, map[string]string{"name": entry.name, "url": link})
-			}
-			_ = json.NewEncoder(w).Encode(map[string]any{"list": items})
-		default:
-			http.NotFound(w, r)
+	run := &riggingListRun{t: t}
+	run.rodin = newRoutedRodinVia(t, func(next http.RoundTripper) http.RoundTripper {
+		run.transport = &riggingListTransport{next: next}
+		return run.transport
+	})
+	source, ok := run.rodin.product.Get("hyper3d/rodin-gen-2.5/text-to-3d")
+	if !ok {
+		t.Fatal("Rodin source Offering missing")
+	}
+	_, sourceInput, err := run.rodin.product.Normalize(source.Capability, source.ID, rodinInputJSON(t, string(source.ID), nil))
+	if err != nil {
+		t.Fatal(err)
+	}
+	sourceJob, _ := run.rodin.run(source, sourceInput, nil, nil)
+	run.rigging, ok = run.rodin.product.Get(riggingOffering)
+	if !ok {
+		t.Fatal("Rigging Offering missing")
+	}
+	_, run.frozen, err = run.rodin.product.Normalize(run.rigging.Capability, run.rigging.ID, json.RawMessage(`{"source_task":"source","bone_template":"human"}`))
+	if err != nil {
+		t.Fatalf("the Schema refused a valid Rigging input: %v", err)
+	}
+	run.deps = map[string]generation.TaskDependency{"source_task": {
+		TaskID: "source", ProviderID: "hyper3d", Capability: generation.TextTo3D, OfferingID: source.ID, UpstreamJob: sourceJob,
+	}}
+	return run
+}
+
+// observe starts a Rigging task whose finished download list is exactly list and
+// polls it until the Attempt completes or fails; the Adapter's own bound on a
+// list that never yields the model ends the loop.
+func (r *riggingListRun) observe(list []riggingListEntry) generation.Observation {
+	r.t.Helper()
+	entries := make([]map[string]any, 0, len(list))
+	for _, entry := range list {
+		item := map[string]any{"name": entry.name}
+		if entry.url != "" {
+			item["url"] = entry.url
 		}
-	}))
-	t.Cleanup(server.Close)
-	port := adapter(t, server.URL+"/api/v2", server.Client(), nil)
-	opaque := json.RawMessage(`{"task_uuid":"task-uuid","subscription_key":"key"}`)
-	for poll := 1; poll <= 20; poll++ {
-		result, err := port.Observe(context.Background(), generation.ObserveRequest{
-			TaskID: "task", AttemptID: "attempt", Offering: step,
-			Job: generation.UpstreamJob{ProviderID: "hyper3d", RemoteID: "task-uuid"}, Opaque: opaque,
+		if entry.fixAfterReads > 0 {
+			item["fix_after_reads"] = entry.fixAfterReads
+		}
+		entries = append(entries, item)
+	}
+	encoded, err := json.Marshal(entries)
+	if err != nil {
+		r.t.Fatal(err)
+	}
+	r.transport.set(string(encoded))
+	defer r.transport.set("")
+	ctx := context.Background()
+	observation, err := r.rodin.port.Start(ctx, generation.StartRequest{
+		OwnerID: "owner", TaskID: "rig", AttemptID: "attempt", SubmissionKey: "once", Offering: r.rigging,
+		Input: r.frozen, TaskDependencies: r.deps,
+	})
+	if err != nil || observation.Job == nil {
+		r.t.Fatalf("start = %+v, %v", observation, err)
+	}
+	job := *observation.Job
+	for polls := 0; polls < 60; polls++ {
+		if observation.Phase == generation.UpstreamCompleted || observation.Phase == generation.UpstreamFailed {
+			return observation
+		}
+		observation, err = r.rodin.port.Observe(ctx, generation.ObserveRequest{
+			TaskID: "rig", AttemptID: "attempt", Offering: r.rigging, Input: r.frozen, Job: job, Opaque: observation.Opaque,
 		})
 		if err != nil {
-			t.Fatal(err)
+			r.t.Fatal(err)
 		}
-		if result.Phase != generation.UpstreamRunning {
-			return result
-		}
-		opaque = result.Opaque
 	}
-	t.Fatal("the list was polled without bound")
+	r.t.Fatal("the list was polled without bound")
 	return generation.Observation{}
 }
 
@@ -78,6 +151,7 @@ func describeRigging(result generation.Observation) string {
 // no_rig, non_rigged) does not carry the word rig, so it is neither the rigged
 // model nor a rival of it.
 func TestRiggingNameWithANegationIsNotTheRiggedModel(t *testing.T) {
+	run := newRiggingListRun(t)
 	for name, tc := range map[string]struct {
 		list []string
 		want string
@@ -94,7 +168,7 @@ func TestRiggingNameWithANegationIsNotTheRiggedModel(t *testing.T) {
 			for _, file := range tc.list {
 				list = append(list, riggingListEntry{name: file})
 			}
-			result := observeRiggingList(t, list)
+			result := run.observe(list)
 			if result.Phase != generation.UpstreamCompleted || len(result.Artifacts) != 1 ||
 				!strings.HasSuffix(result.Artifacts[0].Locator, "/"+tc.want) {
 				t.Fatalf("result = %s, want %s", describeRigging(result), tc.want)
@@ -103,7 +177,7 @@ func TestRiggingNameWithANegationIsNotTheRiggedModel(t *testing.T) {
 	}
 	// Only negated names and nothing else that says rig: nothing tells the
 	// model apart, so the Attempt fails saying why instead of guessing.
-	result := observeRiggingList(t, []riggingListEntry{{name: "UnRigged.glb"}, {name: "not_rigged.glb"}})
+	result := run.observe([]riggingListEntry{{name: "UnRigged.glb"}, {name: "not_rigged.glb"}})
 	if result.Phase != generation.UpstreamFailed || result.Failure == nil || !strings.Contains(result.Failure.SafeDetail, "多个") {
 		t.Fatalf("result = %s", describeRigging(result))
 	}
@@ -112,6 +186,7 @@ func TestRiggingNameWithANegationIsNotTheRiggedModel(t *testing.T) {
 // #848: an upper-case acronym that runs into a camel-case word (RIGModel) still
 // holds the word rig.
 func TestRiggingAcronymFollowedByACamelCaseWordIsRig(t *testing.T) {
+	run := newRiggingListRun(t)
 	for name, tc := range map[string]struct {
 		list []string
 		want string
@@ -125,7 +200,7 @@ func TestRiggingAcronymFollowedByACamelCaseWordIsRig(t *testing.T) {
 			for _, file := range tc.list {
 				list = append(list, riggingListEntry{name: file})
 			}
-			result := observeRiggingList(t, list)
+			result := run.observe(list)
 			if result.Phase != generation.UpstreamCompleted || len(result.Artifacts) != 1 ||
 				!strings.HasSuffix(result.Artifacts[0].Locator, "/"+tc.want) {
 				t.Fatalf("result = %s, want %s", describeRigging(result), tc.want)
@@ -137,7 +212,8 @@ func TestRiggingAcronymFollowedByACamelCaseWordIsRig(t *testing.T) {
 // #848: the .glb suffix is compared without regard to case, as the file role
 // already is, so an upper-case extension is a model file.
 func TestRiggingGLBSuffixIsNotCaseSensitive(t *testing.T) {
-	result := observeRiggingList(t, []riggingListEntry{{name: "model_rigged.GLB"}, {name: "preview.webp"}})
+	run := newRiggingListRun(t)
+	result := run.observe([]riggingListEntry{{name: "model_rigged.GLB"}, {name: "preview.webp"}})
 	if result.Phase != generation.UpstreamCompleted || len(result.Artifacts) != 1 ||
 		result.Artifacts[0].Variant != "glb" || !strings.HasSuffix(result.Artifacts[0].Locator, "/model_rigged.GLB") {
 		t.Fatalf("result = %s", describeRigging(result))
@@ -150,36 +226,57 @@ func TestRiggingGLBSuffixIsNotCaseSensitive(t *testing.T) {
 // taken for the rigged model: the Attempt waits and then fails naming the
 // address.
 func TestRiggingCandidatesNeedAUsableAddress(t *testing.T) {
-	result := observeRiggingList(t, []riggingListEntry{{name: "a.glb"}, {name: "b.glb", url: "relative/b.glb"}})
+	run := newRiggingListRun(t)
+	result := run.observe([]riggingListEntry{{name: "a.glb"}, {name: "b.glb", url: "relative/b.glb"}})
 	if result.Phase != generation.UpstreamCompleted || len(result.Artifacts) != 1 || !strings.HasSuffix(result.Artifacts[0].Locator, "/a.glb") {
 		t.Fatalf("a GLB without an address made the choice ambiguous: %s", describeRigging(result))
 	}
-	result = observeRiggingList(t, []riggingListEntry{{name: "a.glb", url: " "}, {name: "model_rigged.glb"}, {name: "b.glb"}})
+	result = run.observe([]riggingListEntry{{name: "a.glb", url: " "}, {name: "model_rigged.glb"}, {name: "b.glb"}})
 	if result.Phase != generation.UpstreamCompleted || len(result.Artifacts) != 1 || !strings.HasSuffix(result.Artifacts[0].Locator, "/model_rigged.glb") {
 		t.Fatalf("result = %s", describeRigging(result))
 	}
-	result = observeRiggingList(t, []riggingListEntry{{name: "source.glb"}, {name: "model_rigged.glb", url: "relative/model_rigged.glb"}})
+	result = run.observe([]riggingListEntry{{name: "source.glb"}, {name: "model_rigged.glb", url: "relative/model_rigged.glb"}})
 	if result.Phase != generation.UpstreamFailed || len(result.Artifacts) != 0 || result.Failure == nil ||
 		!strings.Contains(result.Failure.SafeDetail, "地址无效") {
 		t.Fatalf("the plain GLB was taken for the rigged model: %s", describeRigging(result))
 	}
 	// Several plain GLBs beside an undeliverable rig entry are not "ambiguous":
 	// the failure names the address.
-	result = observeRiggingList(t, []riggingListEntry{{name: "a.glb"}, {name: "b.glb"}, {name: "model_rigged.glb", url: "relative/model_rigged.glb"}})
+	result = run.observe([]riggingListEntry{{name: "a.glb"}, {name: "b.glb"}, {name: "model_rigged.glb", url: "relative/model_rigged.glb"}})
 	if result.Phase != generation.UpstreamFailed || result.Failure == nil || !strings.Contains(result.Failure.SafeDetail, "地址无效") {
 		t.Fatalf("result = %s", describeRigging(result))
 	}
 	// An undeliverable rig entry beside another deliverable rig entry: the two
 	// cannot be told apart, so the deliverable one is not taken for it.
-	result = observeRiggingList(t, []riggingListEntry{{name: "model_rigged.glb", url: "relative/model_rigged.glb"}, {name: "rig_preview.glb"}})
+	result = run.observe([]riggingListEntry{{name: "model_rigged.glb", url: "relative/model_rigged.glb"}, {name: "rig_preview.glb"}})
 	if result.Phase != generation.UpstreamFailed || len(result.Artifacts) != 0 || result.Failure == nil ||
 		!strings.Contains(result.Failure.SafeDetail, "多个") {
 		t.Fatalf("another rig GLB was taken for the undeliverable one: %s", describeRigging(result))
 	}
 	// The same name listed first without and then with a usable address is
 	// delivered from the usable entry.
-	result = observeRiggingList(t, []riggingListEntry{{name: "model_rigged.glb", url: "relative/model_rigged.glb"}, {name: "model_rigged.glb"}})
+	result = run.observe([]riggingListEntry{{name: "model_rigged.glb", url: "relative/model_rigged.glb"}, {name: "model_rigged.glb"}})
 	if result.Phase != generation.UpstreamCompleted || len(result.Artifacts) != 1 || !strings.HasSuffix(result.Artifacts[0].Locator, "/model_rigged.glb") {
+		t.Fatalf("result = %s", describeRigging(result))
+	}
+}
+
+// #848: a rig entry whose address cannot be delivered is waited for, not
+// replaced by the plain GLB beside it, and the wait ends as soon as the list
+// carries a usable address: the rigged model is then delivered from it. The
+// first reads list the bad address, the later ones the fake's own file route.
+func TestRiggingAddressThatRecoversWithPollingIsDelivered(t *testing.T) {
+	run := newRiggingListRun(t)
+	result := run.observe([]riggingListEntry{
+		{name: "source.glb"},
+		{name: "model_rigged.glb", url: "relative/model_rigged.glb", fixAfterReads: 3},
+	})
+	if result.Phase != generation.UpstreamCompleted || len(result.Artifacts) != 1 || !strings.HasSuffix(result.Artifacts[0].Locator, "/model_rigged.glb") {
+		t.Fatalf("result = %s", describeRigging(result))
+	}
+	// An address that stays bad is still given up on at the Adapter's bound.
+	result = run.observe([]riggingListEntry{{name: "source.glb"}, {name: "model_rigged.glb", url: "relative/model_rigged.glb"}})
+	if result.Phase != generation.UpstreamFailed || result.Failure == nil || !strings.Contains(result.Failure.SafeDetail, "地址无效") {
 		t.Fatalf("result = %s", describeRigging(result))
 	}
 }

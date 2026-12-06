@@ -22,12 +22,12 @@
 | `openai/v1` | 5 | 17 | 0 | 22 | 2026-11-25 |
 | `meshy/openapi-v1` | 25 | 28 | 0 | 53 | 2026-11-25 |
 | `meshy/openapi-v2` | 7 | 6 | 0 | 13 | 2026-11-24 |
-| `hyper3d/api-v2` | 10 | 19 | 5 | 34 | 2026-11-24 |
+| `hyper3d/api-v2` | 10 | 20 | 5 | 35 | 2026-11-24 |
 | `openai/images-v1` | 4 | 10 | 2 | 16 | 2026-11-25 |
 | `gemini/images-v1` | 2 | 5 | 3 | 10 | 2026-10-29 |
 | `jimeng/api-v3` | 3 | 7 | 0 | 10 | 2026-11-29 |
 | `matting/api-v1` | 3 | 6 | 0 | 9 | 2026-11-23 |
-| 合计 | 86 | 135 | 12 | 233 | 2026-11-29 |
+| 合计 | 86 | 136 | 12 | 234 | 2026-11-29 |
 
 「最近一次真实调用」取该版本 `real` 条目所引样本中最新的 `captured_at_utc`；未入库的真实观测不计入。
 
@@ -1626,6 +1626,16 @@
 - 计划：随下载文件名那一项的真实样本一并核对；之前，Rodin 绑骨产物是否真带骨骼只有平台的 fidelity skeleton 检查把关，fake 不复现真实骨架。
 - Issue：#838、#848
 - 备注：端点归属 2026-12-06 由 POST /rigging 改为 POST /download：文件名与产物形态是下载列表的行为，提交回执与参数校验由 rigging-submit、rigging-request 等条目覆盖（#848）。
+
+#### `hyper3d-api-v2/rigging-download-list-header` · artifact-shape · constructed
+
+- 端点：`POST /rigging`、`POST /download`
+- 行为：测试可控的绑骨下载列表（#848）：提交 POST /rigging 时带请求头 X-Fake-Download-List（JSON 数组，每项 name、可选 url、可选 fix_after_reads），该任务完成后的下载列表就是它：没有 url 的项指向 fake 自己的文件路由，给出的 url（含空串、空格、相对地址）原样列出，fix_after_reads 为 n 时前 n 次读取列原样 url、之后列 fake 的文件路由（地址随轮询恢复）；空数组即完成但列表为空；头不合法答 400。不带头时列表仍是单个占位文件 rigged_model.glb，默认行为不变；其他路由不读这个头。文件路由对 .glb 扩展名不分大小写。用来让 Adapter 的绑骨选取规则（同名先无效后有效、多个 GLB、rig 名与普通 GLB 并存、地址无效、地址恢复、否定词）经 fake 回归，不再手写 httptest。
+- 依据：https://docs.hyper3d.ai/en/api-specification/rigging（Rigging：Polling and download，页面明确「does not specify output file names」，2026-12-04 通读（#838））
+- 依据：https://docs.hyper3d.ai/en/api-specification/download-results（Download results：列表项为 name 与 url）
+- 核对日期：2026-12-06
+- 没有真实样本的原因：官方没有给绑骨输出文件名，也没有真实列表样本；这些列表形态是为检验 Plinth 的选取规则构造的，不是 Rodin 的观察
+- 备注：#848：绑骨选取规则的回归经此注入，不再手写 httptest。
 
 #### `hyper3d-api-v2/rate-limit-faults` · rate-limit-concurrency · constructed
 

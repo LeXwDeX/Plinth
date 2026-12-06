@@ -4873,6 +4873,31 @@
       "note": "端点归属 2026-12-06 由 POST /rigging 改为 POST /download：文件名与产物形态是下载列表的行为，提交回执与参数校验由 rigging-submit、rigging-request 等条目覆盖（#848）。"
     },
     {
+      "id": "hyper3d-api-v2/rigging-download-list-header",
+      "provider": "hyper3d",
+      "api": "api-v2",
+      "endpoints": [
+        "POST /rigging",
+        "POST /download"
+      ],
+      "category": "artifact-shape",
+      "status": "constructed",
+      "behavior": "测试可控的绑骨下载列表（#848）：提交 POST /rigging 时带请求头 X-Fake-Download-List（JSON 数组，每项 name、可选 url、可选 fix_after_reads），该任务完成后的下载列表就是它：没有 url 的项指向 fake 自己的文件路由，给出的 url（含空串、空格、相对地址）原样列出，fix_after_reads 为 n 时前 n 次读取列原样 url、之后列 fake 的文件路由（地址随轮询恢复）；空数组即完成但列表为空；头不合法答 400。不带头时列表仍是单个占位文件 rigged_model.glb，默认行为不变；其他路由不读这个头。文件路由对 .glb 扩展名不分大小写。用来让 Adapter 的绑骨选取规则（同名先无效后有效、多个 GLB、rig 名与普通 GLB 并存、地址无效、地址恢复、否定词）经 fake 回归，不再手写 httptest。",
+      "basis": [
+        {
+          "source": "https://docs.hyper3d.ai/en/api-specification/rigging",
+          "section": "Rigging：Polling and download，页面明确「does not specify output file names」，2026-12-04 通读（#838）"
+        },
+        {
+          "source": "https://docs.hyper3d.ai/en/api-specification/download-results",
+          "section": "Download results：列表项为 name 与 url"
+        }
+      ],
+      "checked_at": "2026-12-06",
+      "why_not_real": "官方没有给绑骨输出文件名，也没有真实列表样本；这些列表形态是为检验 Plinth 的选取规则构造的，不是 Rodin 的观察",
+      "note": "#848：绑骨选取规则的回归经此注入，不再手写 httptest。"
+    },
+    {
       "id": "hyper3d-api-v2/rate-limit-faults",
       "provider": "hyper3d",
       "api": "api-v2",
