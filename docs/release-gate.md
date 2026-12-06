@@ -40,7 +40,7 @@ python3 scripts/release-gate.py --base <上一个 tag> --head <候选完整 SHA>
 修改点按 `--base..--head` 的提交计算：
 
 - 非合并提交的 `Issue: #N` 行（`Issues:` 同样识别，一行可写多个 `#N`）引用的每个 Issue；
-- 带 `Issue: #N` 行的两个父提交的合并提交：只算它**自己**改的文件（`git log --cc` 列出的冲突解决、生成物重生成等，不含并入的内容），再加它**丢弃**的改动：某个父提交相对两父提交的合并基点改了的文件，合并结果却与另一个父提交完全相同（整体采用一侧解决冲突、`-X ours`、检出某一侧的副本），`--cc` 不列这些文件，脚本用 `git diff --no-renames --name-only` 对合并基点与两个父提交逐一比对后补进来（运行产物的删除或撤销因此不再被藏住）；合并结果与 git 自己合并（`git merge-tree --write-tree`）得到的同一文件相同时不算丢弃（另一个父提交已经含有这处改动，如 cherry-pick、先合过同一批改动的分支、多个合并基点），git 自己合并不了（版本过旧、无共同历史）时候选全部保留；这些文件归入它名下的 Issue，没有自己改动也没有丢弃改动的干净合并不产生修改点（#875）。不带 `Issue:` 行的合并提交自己改的文件目前不归入任何修改点，也不算「没有 Issue 引用的提交」（已知缺口，是否按后者处理待定，见 #875）；
+- 带 `Issue: #N` 行的两个父提交的合并提交：只算它**自己**改的文件（`git log --cc` 列出的冲突解决、生成物重生成等，不含并入的内容），再加它**丢弃**的改动：某个父提交相对两父提交的合并基点改了的文件，合并结果却与另一个父提交完全相同（整体采用一侧解决冲突、`-X ours`、检出某一侧的副本），`--cc` 不列这些文件，脚本用 `git diff --no-renames --name-only` 对合并基点与两个父提交逐一比对后补进来（运行产物的删除或撤销因此不再被藏住）；合并结果与 git 自己合并（`git merge-tree --write-tree`）得到的同一文件相同时不算丢弃（另一个父提交已经含有这处改动，如 cherry-pick、先合过同一批改动的分支、多个合并基点），git 自己合并不了（版本过旧、无共同历史、对象库不可写：`git merge-tree --write-tree` 会把合并结果写入对象库）时候选全部保留；这些文件归入它名下的 Issue，没有自己改动也没有丢弃改动的干净合并不产生修改点（#875）。不带 `Issue:` 行的合并提交自己改的文件目前不归入任何修改点，也不算「没有 Issue 引用的提交」（已知缺口，是否按后者处理待定，见 #875）；
 - 每个合并的 PR（提交标题 `Merge pull request #N …`）所关联的 Issue：该 PR 分支上提交的 `Issue:` 行，以及合并提交正文里的 `Closes/Fixes/Resolves #N`。一个 Issue 都没关联的 PR，本身作为修改点 `#N`；
 - 改动到的 fake/Provider/Catalog 区域：`internal/testutil/fakeupstream/`、`internal/providers/`、`internal/catalog/default_catalog.json`（Offering 与参数）。区域不单独要求回归表行，而是触发检查 ②。
 
@@ -118,7 +118,7 @@ python3 scripts/release-gate.py --base <上一个 tag> --head <候选完整 SHA>
 2. `--phase tag` 另要求 `--prod-key-report` 给出的 `prod` 报告 `production/reports/provider-keys-<revision>.json`：`schema` 为 `plinth.provider-keys-report`、`environment` 为 `prod`、`revision` 等于候选（或是候选的祖先且此后没有运行产物变化，见第 6 条）、`phase` 为 `activate`（激活成功后那次检查覆盖写入；过渡期的 `--build-on-host` 一步发布写 `release`，同样接受），`provider_keys.status` 为 `pass`。`prepare` 写的 `phase: prepare` 报告只证明确认卡之前的状态，不能用于 tag。
 3. 没给文件、文件不存在或不是 JSON、旧报告缺字段（缺 `environment` 或 `provider_keys`，#743 之前的报告，先报这一条）、冒烟报告缺三层结构、tag 阶段 `phase` 不对、`status` 为 `skip`、`fail` 或其他值，一律 `FAIL`，原因写进 `reasons`（前缀「密钥一致性：」），`--json` 输出另有 `provider_keys`（`required`、每个环境的 `status`/`reason`/`source`/`not_enabled`、`problems`），文本输出有「密钥一致性（#743）」一行，未启用的连接写在括号里。
 4. 报告里只有状态、原因分类（`keys-differ`、`gateway-rejected`、`missing-variable`、`probe-unreachable`、`probe-inconclusive`；发布入口读不到脚本汇总行时记 `check-failed`）、`mode` 与变量名，没有任何密钥内容、地址或主机名。`plan` 模式（开了对齐的 prod 在确认卡前）若还有待对齐的变量，报告记 `fail`/`keys-differ` 并列出 `would_align`：磁盘上仍不相等，不算通过。门禁回显时 `source` 只留文件名，报告里的字符串先过 `[a-z0-9_-]{1,40}` 白名单（不含点，主机名也过不了），不合格的写成 `<非法值>`。
-5. 报告由主会话事先用只读的 `release-env.py report <环境> --revision <激活时的 revision> --kind smoke|provider-keys`（没有回填时就是候选，见开头示例与第 6 条）取到工作树外的文件，再把路径交给门禁；门禁 Agent 自己不对环境运行命令。
+5. 报告由主会话事先用只读的 `release-env.py report <环境> --revision <激活时的 revision> --kind smoke|provider-keys`（没有回填时就是候选；回填后见 ⑥ 第 6 条与本节第 6 条，及开头示例）取到工作树外的文件，再把路径交给门禁；门禁 Agent 自己不对环境运行命令。
 6. 报告的 `revision` 与候选不同时，须是 40 位完整 SHA、能在本仓库解析、是候选的祖先，且从它到候选没有运行产物变化（口径与①的「最后验证」一致，运行产物由同一个函数判定）；否则 `FAIL`，原因写明「不是候选的祖先」「改了运行产物」或无法解析。理由：回归证据在激活之后才提交，候选随之前移，而环境上跑的仍是激活时的 revision，报告按它命名。
 
 这一项不属于回归覆盖面，不放进主表的「每次发布必跑」；回归表 G11 只覆盖脚本与门禁逻辑（`unit`）。

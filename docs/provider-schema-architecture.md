@@ -589,7 +589,7 @@ multipart 文件请求与二进制响应只以类型化描述符进入 `Exchange
 
 上游完成后先物化；每份必需资源本地校验为 READY 才能公开成功。模型和递归依赖都须缓存、检查并安全改写，交付不能含外部上游引用。已返回必需资源中任何一份失败，都不能借最低数量条件清空 claim 并宣告成功。
 
-### Meshy 独立多图协议与公开引用策略（#191）
+### Meshy 独立多图协议与公开引用策略（内部存档 #191）
 
 依据 [Multi-Image to 3D](https://docs.meshy.ai/en/api/multi-image-to-3d) 与 [pricing](https://docs.meshy.ai/en/api/pricing)：`POST/GET /openapi/v1/multi-image-to-3d` 接受 1–4 张 PNG/JPEG/WebP 的 image_urls；第一张作为正面主视角。此端点不支持 4K 几何，最高 2K Ultra + 8K 纹理对应 35+5=40 积分。target_formats 必须明确包含 3mf 才返回它。候选保留全部六种模型产物为 required，FBX 与 3MF 分别冻结 binary-fbx-v1、3mf-package-v1；原容器、外部引用、像素和实际字节校验不放宽。
 
@@ -601,7 +601,7 @@ multipart 文件请求与二进制响应只以类型化描述符进入 `Exchange
 
 `reference_selection_policy` 是随 Task Offering 冻结的公开标量，空值保持旧兼容，preserve 仅用于有界 ImageTo3D 图片数组。Catalog → 原生 Offering DTO → TS OfferingWire 传递同一值，客户端不推断 Provider 路由；Agent 保留所选身份、顺序和重复引用，不执行历史 front 替换或截断。
 
-这些是源码候选合同；真实账号资格、已发布 revision、dev-test Agent/UI、六格式完整字节与鉴权交付仍须在关联 Issue/MR 记录验收，不能据本地启用宣称 #191 已完成。
+这些是源码候选合同；真实账号资格、已发布 revision、dev-test Agent/UI、六格式完整字节与鉴权交付仍须在关联 Issue/MR 记录验收，不能据本地启用宣称内部存档 #191 已完成。
 
 ### 服务端内容检查
 

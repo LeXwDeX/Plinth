@@ -322,8 +322,8 @@ def dropped_by_merge(repo, merge, first, second):
     equals one parent. A change of parent X (against the merge base) is dropped when the result equals the other
     parent Y there and X differs from Y. A file where the merge equals what git merges by itself (`git merge-tree`)
     dropped nothing: Y already held X's change (a cherry-pick, a branch that merged the same work first, criss-cross
-    merge bases), so it is not attributed. When git cannot merge by itself (an old git, unrelated histories) every
-    candidate is kept."""
+    merge bases), so it is not attributed. When git cannot merge by itself (an old git, unrelated histories, an
+    object store it may not write to: `merge-tree --write-tree` stores its result objects) every candidate is kept."""
     code, out, _ = run_git(repo, "merge-base", first, second)
     base = out.strip() if code == 0 and out.strip() else EMPTY_TREE
     changed_first, changed_second = names_between(repo, base, first), names_between(repo, base, second)
