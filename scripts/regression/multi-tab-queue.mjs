@@ -17,6 +17,8 @@
 //   crash   持有者崩溃（CDP Page.crash，仅 chromium）：先认领的一页发出的那条自己也停在批准卡上，崩掉它；回合结束后另一页在
 //           SEND_HOLD_MS 加余量内发出剩下那条，且每条仍只一次
 //   nolocks 无 Web Locks 回退：addInitScript 删掉 Navigator.prototype.locks 后重跑 basic（只靠存储里的持有记录）
+// Web Locks 只在安全上下文（HTTPS 或 localhost）里有：BASE 是普通 HTTP 时 basic、cancel、reload、crash 实际也走无锁回退，
+// basic 的 navigator.locks 检查打印 SKIP 而不判 FAIL，有锁的路径要在 HTTPS 的 BASE 上跑才覆盖。
 // 后台降频（标签长时间在后台，心跳变慢，Web Lock 仍挡住另一页）不自动化：见末尾打印的人工步骤。
 //
 // 用法（地址与 Agent 专用账号由 release-env.py 注入，口令不进脚本、日志或回复）：
@@ -56,8 +58,17 @@ async function pendingCards(h, sid) {
 }
 
 /** Two pages of one logged-in context, both on the same session, with a recorder of the message POSTs each one sends. */
-async function newPair(browser, label, { noLocks = false } = {}) {
+async function newPair(browser, label, options = {}) {
   const ctx = await newContext(browser);
+  try {
+    return await setUpPair(ctx, label, options);
+  } catch (error) {
+    // The callers close the context only once they have the pair.
+    await ctx.close().catch(() => undefined);
+    throw error;
+  }
+}
+async function setUpPair(ctx, label, { noLocks = false } = {}) {
   if (noLocks) {
     await ctx.addInitScript(() => {
       try { delete Navigator.prototype.locks; } catch { /* keep going: the next line also hides it */ }
@@ -178,10 +189,18 @@ async function assertClean(pair, label) {
 }
 
 async function lockExpectation(pair, label, present) {
-  const kinds = [];
-  for (const tab of [pair.A, pair.B]) kinds.push(await tab.page.evaluate(() => typeof navigator.locks));
+  const pages = [];
+  for (const tab of [pair.A, pair.B]) {
+    pages.push(await tab.page.evaluate(() => ({ kind: typeof navigator.locks, secure: window.isSecureContext })));
+  }
+  // Web Locks exist only in a secure context (HTTPS or localhost): on a plain-HTTP BASE neither page has them, and
+  // this case runs the stored-hold fallback exactly like nolocks. Say so instead of failing on the environment.
+  if (present && pages.some((page) => !page.secure)) {
+    console.log(`SKIP ${label} navigator.locks: BASE is not a secure context (Web Locks need HTTPS or localhost); this case ran without Web Locks, like nolocks`);
+    return;
+  }
   const expected = present ? 'object' : 'undefined';
-  rec(kinds.every((kind) => kind === expected), `${label} navigator.locks 为 ${expected}`, kinds.join(','));
+  rec(pages.every((page) => page.kind === expected), `${label} navigator.locks 为 ${expected}`, pages.map((page) => page.kind).join(','));
 }
 
 /** 用例 1（也是 5 的主体）：认领。 */
@@ -305,7 +324,8 @@ async function crash(browser, engine) {
     rec(postsOf(posts, m2).length === 0 && (await waitQueued(other, 1)), `${label} 崩溃前第二条仍在排队、没有发出`);
     const crashed = new Promise((resolve) => holder.page.once('crash', () => resolve(true)));
     const cdp = await ctx.newCDPSession(holder.page);
-    await cdp.send('Page.crash').catch(() => undefined);
+    // Not awaited: the renderer dies before it can answer, so the command may never settle; the race below bounds it.
+    cdp.send('Page.crash').catch(() => undefined);
     const didCrash = await Promise.race([crashed, sleep(15000).then(() => false)]);
     rec(didCrash, `${label} 持有者页（${holder.name}）已崩溃`);
     const crashedAt = Date.now();
