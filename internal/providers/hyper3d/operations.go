@@ -700,18 +700,31 @@ func (a *Adapter) startRigging(ctx context.Context, request generation.StartRequ
 }
 
 // selectRiggingModel picks the rigged model from a download list whose file
-// names the official Rigging page does not give (register gap, #838). Among the
-// files the declared selector matches: the only one; else the only one whose
-// name has the word rig, rigged or rigging (see riggedName);
-// with none matching it returns "" and the caller waits for the list; with
+// names the official Rigging page does not give (register gap, #838). A file is
+// a candidate when the declared selector matches its name and its entry has an
+// address a claim can be made from (#848). Among the candidates: the only one;
+// else the only one whose name has the word rig, rigged or rigging (see
+// riggedName); with none it returns "" and the caller waits for the list, with
+// badLink set when a matching file was listed but could not be delivered; with
 // several that cannot be told apart it reports ambiguous, so the Attempt fails
-// with a reason instead of delivering a guess.
-func selectRiggingModel(response downloadResponse, rule downloadFile) (chosen string, ambiguous bool) {
+// with a reason instead of delivering a guess. Plain files are not taken (as
+// "the only one" or as rivals) while an undeliverable entry beside them says
+// rig: that entry is the rigged model the list could not deliver. A deliverable
+// file whose name also says rig cannot be told apart from it, so that list is
+// reported ambiguous instead of delivering the file. An entry
+// whose name is also listed with a usable address is not undeliverable: the
+// claim is made from the usable one, as downloadClaims does.
+func selectRiggingModel(response downloadResponse, rule downloadFile) (chosen string, ambiguous, badLink bool) {
 	var matched, rigged []string
 	seen := map[string]bool{}
+	undeliverable := map[string]bool{}
 	for _, item := range response.List {
 		name := path.Base(strings.TrimSpace(item.Name))
 		if !rule.matches(name) || seen[name] {
+			continue
+		}
+		if !validDownloadURL(item.URL) {
+			undeliverable[name] = true
 			continue
 		}
 		seen[name] = true
@@ -720,51 +733,91 @@ func selectRiggingModel(response downloadResponse, rule downloadFile) (chosen st
 			rigged = append(rigged, name)
 		}
 	}
+	riggedBadLink := false
+	for name := range undeliverable {
+		if seen[name] {
+			continue
+		}
+		badLink = true
+		riggedBadLink = riggedBadLink || riggedName(name)
+	}
 	switch {
 	case len(matched) == 0:
-		return "", false
+		return "", false, badLink
+	case riggedBadLink && len(rigged) == 0:
+		return "", false, true
+	case riggedBadLink:
+		// Another file says rig too: the undeliverable one may be the rigged
+		// model, so the deliverable one cannot be told apart from it.
+		return "", true, false
 	case len(matched) == 1:
-		return matched[0], false
+		return matched[0], false, false
 	case len(rigged) == 1:
-		return rigged[0], false
+		return rigged[0], false, false
 	default:
-		return "", true
+		return "", true, false
 	}
 }
 
 // riggedName reports whether a file name has the word rig, rigged or rigging in
-// any case, as in "model_rigged.glb", "RIG.glb" or "modelRigged.glb" (a word
-// ends at a non-letter or where a camel-case capital starts the next one). "rig"
-// inside another word is not one: "original.glb" (the unrigged source),
-// "bright.glb" or "trigger.glb" never count, and neither do other words that
-// merely start with it ("right_hand.glb", "rigid.glb").
+// any case, as in "model_rigged.glb", "RIG.glb", "modelRigged.glb" or
+// "RIGModel.glb", unless the word before it negates it ("UnRigged.glb",
+// "not_rigged.glb", "no_rig.glb"). "rig" inside another word is not one:
+// "original.glb" (the unrigged source), "bright.glb" or "trigger.glb" never
+// count, and neither do other words that merely start with it ("right_hand.glb",
+// "rigid.glb").
 func riggedName(name string) bool {
-	lower := func(b byte) byte {
-		if b >= 'A' && b <= 'Z' {
-			return b + 'a' - 'A'
-		}
-		return b
-	}
-	isLower := func(b byte) bool { return b >= 'a' && b <= 'z' }
-	isUpper := func(b byte) bool { return b >= 'A' && b <= 'Z' }
-	letter := func(b byte) bool { return isLower(b) || isUpper(b) }
-	for index := 0; index+3 <= len(name); index++ {
-		if lower(name[index]) != 'r' || lower(name[index+1]) != 'i' || lower(name[index+2]) != 'g' {
+	words := nameWords(name)
+	for index, word := range words {
+		switch word {
+		case "rig", "rigged", "rigging":
+		default:
 			continue
 		}
-		if index != 0 && letter(name[index-1]) && !(name[index] == 'R' && isLower(name[index-1])) {
-			continue
+		if index > 0 {
+			switch words[index-1] {
+			case "un", "non", "not", "no", "without":
+				continue
+			}
 		}
-		end := index + 3
-		for end < len(name) && letter(name[end]) && !(isUpper(name[end]) && isLower(name[end-1])) {
-			end++
-		}
-		switch strings.ToLower(name[index+3 : end]) {
-		case "", "ged", "ging":
-			return true
-		}
+		return true
 	}
 	return false
+}
+
+// nameWords splits a file name into lower-case words: a word ends at a
+// non-letter, where a capital follows a lower-case letter ("modelRigged"), and
+// where an upper-case run gives way to a capitalised word ("RIGModel" is RIG
+// and Model).
+func nameWords(name string) []string {
+	isLower := func(b byte) bool { return b >= 'a' && b <= 'z' }
+	isUpper := func(b byte) bool { return b >= 'A' && b <= 'Z' }
+	var words []string
+	start := -1
+	flush := func(end int) {
+		if start >= 0 {
+			words = append(words, strings.ToLower(name[start:end]))
+			start = -1
+		}
+	}
+	for index := 0; index < len(name); index++ {
+		char := name[index]
+		if !isLower(char) && !isUpper(char) {
+			flush(index)
+			continue
+		}
+		if start >= 0 && isUpper(char) {
+			previous := name[index-1]
+			if isLower(previous) || isUpper(previous) && index+1 < len(name) && isLower(name[index+1]) {
+				flush(index)
+			}
+		}
+		if start < 0 {
+			start = index
+		}
+	}
+	flush(len(name))
+	return words
 }
 
 func offeringAssetParameter(offering generation.Offering, wire string) *generation.Parameter {

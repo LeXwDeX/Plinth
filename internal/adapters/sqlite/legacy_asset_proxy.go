@@ -63,11 +63,12 @@ func (r *Repository) getLegacyAssetTaskFromNative(
 ) (legacyassetproxy.LegacyAssetTask, bool, error) {
 	var record legacyassetproxy.LegacyAssetTask
 	var offeringJSON string
+	var inputJSON sql.NullString
 	var opaqueJSON sql.NullString
 	var upstreamProvider sql.NullString
 	var upstreamJob sql.NullString
 	err := r.db.QueryRowContext(ctx, `
-		SELECT task.id, task.capability, task.state, task.version,
+		SELECT task.id, task.capability, task.state, task.version, task.input_json,
 		       attempt.id, attempt.offering_json, attempt.opaque_json,
 		       attempt.upstream_provider_id, attempt.upstream_job_id
 		FROM generation_tasks AS task
@@ -80,6 +81,7 @@ func (r *Repository) getLegacyAssetTaskFromNative(
 		&record.TaskType,
 		&record.Status,
 		&record.Version,
+		&inputJSON,
 		&record.AttemptID,
 		&offeringJSON,
 		&opaqueJSON,
@@ -105,6 +107,9 @@ func (r *Repository) getLegacyAssetTaskFromNative(
 	record.ProviderID = record.Offering.ProviderID
 	if record.ProviderID == "" && upstreamProvider.Valid {
 		record.ProviderID = upstreamProvider.String
+	}
+	if inputJSON.Valid && json.Valid([]byte(inputJSON.String)) {
+		record.Input = json.RawMessage(inputJSON.String)
 	}
 	record.Data = "{}"
 	if opaqueJSON.Valid &&
