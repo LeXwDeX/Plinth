@@ -71,11 +71,12 @@ func KeepSourceProvider[T any](candidates []T, provider string, providerOf func(
 
 // FollowSourceProvider is the source provider of the model after a step that
 // ran offering, given the provider current before it (#866). One rule for the
-// production plan's quotes, the asset list's route and the processing plan: a
-// step that makes a model hands its own provider on (a Meshy remesh of a Tripo
-// model is rigged as a Meshy model), a platform step leaves none (see
-// SourceProvider), and a step that makes no model (a picture, a background
-// removal, a report) leaves the provider as it was.
+// production plan's quotes and the asset list's route: a step that makes a
+// model hands its own provider on (a Meshy remesh of a Tripo model is rigged as
+// a Meshy model), a platform step leaves none (see SourceProvider), and a step
+// that makes no model (a picture, a background removal, a report) leaves the
+// provider as it was. The processing plan does not use it: it binds each step
+// to the previous step's output, so it follows that step's own provider.
 func FollowSourceProvider(current string, offering generation.Offering, offerings []generation.Offering) string {
 	if MakesNoModel(offering) {
 		return current

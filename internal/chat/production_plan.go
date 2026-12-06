@@ -7,6 +7,7 @@ import (
 	"encoding/json"
 	"errors"
 	"io"
+	"log/slog"
 	"reflect"
 	"slices"
 	"sort"
@@ -110,6 +111,8 @@ type ProductionPlanPolicy struct {
 	// are over the session purpose's budget (#129), or "" when they fit. It is
 	// optional: without it a plan carries no purpose budget note.
 	PurposeBudgetNote func(command ToolCommand, offering generation.Offering) string
+	// Logger records a skipped alternative quote (#866). nil uses slog.Default.
+	Logger *slog.Logger
 	// Checkpoints are the check ids a step may declare (#246), from
 	// application.chat.self_check.checkpoints. Empty accepts none.
 	Checkpoints []string
@@ -506,21 +509,24 @@ func (policy *ProductionPlanPolicy) planStepCandidates(command ToolCommand, step
 	for providerIndex, provider := range *sourceProviders {
 		for index, model := range models {
 			offering, locked, refusal := policy.stepOfferingFor(command, capability, model, provider)
+			alternative := providerIndex > 0
 			if refusal != "" {
+				if alternative {
+					// An alternative is a courtesy quote for the other
+					// provider's model: one that cannot be quoted is left out
+					// of the plan instead of refusing it (#866).
+					policy.skipAlternative(command, capability, provider, refusal)
+					continue
+				}
 				return nil, refusal
 			}
 			if followed := FollowSourceProvider(provider, offering, offerings); !slices.Contains(next, followed) {
 				next = append(next, followed)
 			}
-			alternative := providerIndex > 0
 			key := quote{offering.ID, index}
 			if alternative && quoted[key] {
 				// The same service as an earlier provider's: one quote.
 				continue
-			}
-			quoted[key] = true
-			if alternative {
-				*alternatives++
 			}
 			estimated := budget.EstimateOffering(offering)
 			if offering.CreditsMetered && estimated.Micros <= 0 {
@@ -528,7 +534,15 @@ func (policy *ProductionPlanPolicy) planStepCandidates(command ToolCommand, step
 				// budget: reserving zero would let it spend outside the plan (#103
 				// review B1). The Agent must pick a priceable model or let the
 				// person approve the step directly.
+				if alternative {
+					policy.skipAlternative(command, capability, provider, "no server credit estimate")
+					continue
+				}
 				return nil, "step " + capability + " has no server credit estimate and cannot be budgeted"
+			}
+			quoted[key] = true
+			if alternative {
+				*alternatives++
 			}
 			offeringID := model
 			if locked {
@@ -933,4 +947,20 @@ func planToolMessage(declared, fallback string) string {
 func planRefusal(reason string) ToolResult {
 	content, _ := json.Marshal(map[string]any{"success": false, "error": reason})
 	return ToolResult{AgentContent: string(content), Error: reason, NoSubmission: true}
+}
+
+// skipAlternative leaves one alternative quote out of the plan and says so in
+// the log (#866): the person's chosen model is not known while the plan is
+// proposed, so a provider that cannot be quoted does not refuse the plan. If
+// that provider's model is the one chosen, its step runs outside the plan
+// through the one-step approval card. The log carries ids and the reason only,
+// never a prompt or a key.
+func (policy *ProductionPlanPolicy) skipAlternative(command ToolCommand, capability, provider, reason string) {
+	logger := policy.Logger
+	if logger == nil {
+		logger = slog.Default()
+	}
+	logger.Warn("制作计划的备选供应商报价失败，已跳过该备选步骤", "session_id", command.SessionID,
+		"message_id", command.AssistantMessageID, "call_id", command.Call.ID,
+		"capability", capability, "provider", provider, "reason", reason)
 }

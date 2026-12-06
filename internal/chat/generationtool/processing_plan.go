@@ -118,8 +118,10 @@ func (executor *Executor) executeProcessingPlan(ctx context.Context, command cha
 	connected := map[generation.Capability]bool{}
 	previous, chosenAsset := source, asset
 	// The provider of the model the steps so far leave (#839): the source's,
-	// then each step's by the one rule the production plan's quotes share
-	// (#866), so a step that makes no model does not change it.
+	// then the provider of the step before it. A plan binds each step to the
+	// previous step's output, so unlike the production plan's quotes
+	// (chat.FollowSourceProvider, #866) a step that makes no model is not
+	// passed by: the step after a report takes the report's provider.
 	allOfferings := executor.gateway.Offerings("")
 	provider := chat.SourceProvider(source.Offering.ProviderID, allOfferings)
 	type settled struct {
@@ -322,7 +324,7 @@ func (executor *Executor) executeProcessingPlan(ctx context.Context, command cha
 		}
 		create.Steps = append(create.Steps, requestedStep)
 		previous = previewProcessingOutput(chosen.offering, owner, command.SessionID)
-		provider = chat.FollowSourceProvider(provider, chosen.offering, allOfferings)
+		provider = chat.SourceProvider(chosen.offering.ProviderID, allOfferings)
 		chosenAsset = ""
 	}
 	plan, err := executor.plans.Create(ctx, create)

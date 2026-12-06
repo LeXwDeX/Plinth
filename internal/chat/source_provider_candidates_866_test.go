@@ -1,7 +1,10 @@
 package chat_test
 
 import (
+	"bytes"
 	"context"
+	"log/slog"
+	"strings"
 	"testing"
 
 	"github.com/LeXwDeX/Plinth/internal/budget"
@@ -210,5 +213,62 @@ func TestProductionPlanQuotesOtherProvidersSharedServiceOnce(t *testing.T) {
 	}
 	if len(rigging) != 2 || rigging[0].Estimate != tripoRigQuote || rigging[1].Estimate != meshyRigQuote || !rigging[1].Optional {
 		t.Fatalf("rigging steps = %+v, want Tripo's and one Meshy alternative", rigging)
+	}
+}
+
+// #866: the other provider's rigging is only an alternative quote. One that
+// cannot be quoted (here a Hyper3D rigging with no price) is skipped with a
+// WARN instead of refusing the whole plan, and the formal steps keep their
+// quotes; the first provider's own quote still refuses a plan it cannot price.
+func TestProductionPlanSkipsAnAlternativeThatCannotBeQuoted(t *testing.T) {
+	product, err := catalog.LoadDefault()
+	if err != nil {
+		t.Fatal(err)
+	}
+	propose := func(unpriced generation.OfferingID) (chat.ToolResult, []budget.Plan, string) {
+		offerings := func() []generation.Offering {
+			list := sourceProviderOfferings()
+			for index := range list {
+				if list[index].ID == unpriced {
+					list[index].NativePricing = nil
+				}
+			}
+			return list
+		}
+		var logs bytes.Buffer
+		repository := newMemoryChatRepository()
+		repository.sessions["session-a"] = chat.Session{ID: "session-a", OwnerID: "owner-a"}
+		service := newChatService(t, repository)
+		store := &recordingProductionPlans{}
+		service.SetProductionPlans(chat.ProductionPlanPolicy{
+			Budget: shippedBudgetSchema(t), Offerings: offerings, Store: store,
+			SourceProviderFirst: []generation.Capability{"rigging"}, Candidates: product.Application().Chat.Candidates,
+			Logger: slog.New(slog.NewTextHandler(&logs, &slog.HandlerOptions{})),
+		})
+		result, err := service.ProposeProductionPlan(context.Background(), planCommand(
+			`{"title":"候选后绑骨","steps":[`+candidateGroup+`,{"capability":"rigging","purpose":"绑骨"}],`+crossProviderBudgets+`}`))
+		if err != nil {
+			t.Fatal(err)
+		}
+		return result, store.plans, logs.String()
+	}
+
+	result, plans, logs := propose("hyper3d-rig")
+	if result.Error != "" || len(plans) != 1 {
+		t.Fatalf("an unquotable alternative refused the plan: %+v", result)
+	}
+	steps := plans[0].Steps
+	if len(steps) != 3 || steps[2].Capability != "rigging" || steps[2].Estimate != tripoRigQuote || steps[2].Optional {
+		t.Fatalf("steps = %+v, want the two candidates and the unchanged required Tripo rigging", steps)
+	}
+	if !strings.Contains(logs, "level=WARN") || !strings.Contains(logs, "provider=hyper3d") ||
+		!strings.Contains(logs, "session_id=session-a") || !strings.Contains(logs, "capability=rigging") {
+		t.Fatalf("the skipped alternative was not logged as a WARN: %q", logs)
+	}
+
+	// The step the plan formally runs is still refused when it cannot be quoted.
+	result, plans, _ = propose("tripo-rig")
+	if result.Error == "" || len(plans) != 0 {
+		t.Fatalf("an unquotable first-provider rigging was accepted: %+v", result)
 	}
 }
