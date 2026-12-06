@@ -119,14 +119,20 @@ func (service *Service) ValidateAssetListBrief(raw json.RawMessage) error {
 // routeProvider is the provider of the model the resolved steps of a route
 // make (#839); "" when none of them makes one.
 func (policy *ProductionPlanPolicy) routeProvider(previous []assetlist.RouteStep) string {
+	// One read of the enabled Offerings (a deep copy) for the whole route,
+	// not one per earlier step, and the first match settles a step (#875).
+	offerings := policy.Offerings()
 	provider := ""
 	for _, step := range previous {
 		if step.OfferingID == "" {
 			continue
 		}
-		for _, offering := range policy.Offerings() {
+		for _, offering := range offerings {
 			if string(offering.ID) == step.OfferingID {
-				provider = policy.followProvider(provider, offering)
+				if !makesNoModel(offering) {
+					provider = SourceProvider(offering.ProviderID, offerings)
+				}
+				break
 			}
 		}
 	}
