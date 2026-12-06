@@ -370,14 +370,18 @@ func (policy *ProductionPlanPolicy) buildPlan(command ToolCommand, arguments pro
 		seenCorrections[capability] = true
 		plan.CorrectionCapabilities = append(plan.CorrectionCapabilities, capability)
 	}
-	// The provider of the model the steps so far make (#839). It starts empty:
-	// a step names no source Task, and the plan policy has no way to read a
-	// Task's provider, so a plan that begins with a rigging or animation step
-	// quotes the default service while the tool runs it at the source's own
-	// provider (#852; docs/architecture.md, #839 quote note).
-	sourceProvider := ""
+	// The providers of the models the steps so far may leave (#839). It starts
+	// with one empty entry: a step names no source Task, and the plan policy
+	// has no way to read a Task's provider, so a plan that begins with a
+	// rigging or animation step quotes the default service while the tool runs
+	// it at the source's own provider (#852; docs/architecture.md, #839 quote
+	// note). A candidate group that spans providers leaves one entry per
+	// provider, and a step that follows its source's provider is quoted for
+	// each of them (#866).
+	sourceProviders := []string{""}
 	// The provider each capability's last step was quoted at: a contingency
-	// repairs that step, so it runs on the same model (#839).
+	// repairs that step, so it runs on the same model (#839). With several
+	// providers it is the first, the one the step itself is quoted at.
 	stepProviders := map[string]string{}
 	for stepIndex, step := range arguments.Steps {
 		capability := strings.TrimSpace(step.Capability)
@@ -395,8 +399,8 @@ func (policy *ProductionPlanPolicy) buildPlan(command ToolCommand, arguments pro
 		if check != "" && !slices.Contains(policy.Checkpoints, check) {
 			return budget.Plan{}, nil, "step checkpoint " + check + " is not declared"
 		}
-		stepProviders[capability] = sourceProvider
-		planned, refusal := policy.planStepCandidates(command, step, capability, purpose, check, stepIndex+1, &sourceProvider)
+		stepProviders[capability] = sourceProviders[0]
+		planned, refusal := policy.planStepCandidates(command, step, capability, purpose, check, stepIndex+1, &sourceProviders)
 		if refusal != "" {
 			return budget.Plan{}, nil, refusal
 		}
@@ -416,7 +420,7 @@ func (policy *ProductionPlanPolicy) buildPlan(command ToolCommand, arguments pro
 		return budget.Plan{}, nil, refusal
 	}
 	plan.Checkpoints = checkpoints
-	contingencies, refusal := policy.buildContingencies(command, arguments, plan, sourceProvider, stepProviders)
+	contingencies, refusal := policy.buildContingencies(command, arguments, plan, sourceProviders[0], stepProviders)
 	if refusal != "" {
 		return budget.Plan{}, nil, refusal
 	}
@@ -432,8 +436,16 @@ func (policy *ProductionPlanPolicy) buildPlan(command ToolCommand, arguments pro
 // planStepCandidates quotes one declared step, expanding its candidate group
 // when it names one (#242). Every candidate is quoted by the server in its own
 // unit, so the plan's uncovered totals and the approved limit cover them all.
+//
+// sourceProviders are the providers of the models the earlier steps may leave
+// (#866). A step that follows its source's provider (rigging after a model) is
+// quoted at the first one; for each other provider that gives it another
+// service, that service's quote is added as an optional step without candidate
+// identity: only one of them runs, the person's choice of model decides which,
+// so the plan may complete without the rest, and the approved limit covers the
+// unit of each. On return sourceProviders are the providers the step leaves.
 func (policy *ProductionPlanPolicy) planStepCandidates(command ToolCommand, step proposedPlanStep,
-	capability, purpose, check string, group int, sourceProvider *string) ([]budget.PlanStep, string) {
+	capability, purpose, check string, group int, sourceProviders *[]string) ([]budget.PlanStep, string) {
 	models := []string{strings.TrimSpace(step.Model)}
 	declared := step.Candidates
 	if declared != nil {
@@ -475,48 +487,62 @@ func (policy *ProductionPlanPolicy) planStepCandidates(command ToolCommand, step
 		}
 	}
 	planned := make([]budget.PlanStep, 0, len(models))
-	next := *sourceProvider
-	for index, model := range models {
-		offering, locked, refusal := policy.stepOfferingFor(command, capability, model, *sourceProvider)
-		if refusal != "" {
-			return nil, refusal
+	var next []string
+	quoted := map[generation.OfferingID]bool{}
+	offerings := policy.Offerings()
+	for providerIndex, provider := range *sourceProviders {
+		for index, model := range models {
+			offering, locked, refusal := policy.stepOfferingFor(command, capability, model, provider)
+			if refusal != "" {
+				return nil, refusal
+			}
+			if followed := FollowSourceProvider(provider, offering, offerings); !slices.Contains(next, followed) {
+				next = append(next, followed)
+			}
+			alternative := providerIndex > 0
+			if alternative && quoted[offering.ID] {
+				// The same service as an earlier provider's: one quote.
+				continue
+			}
+			if !alternative {
+				quoted[offering.ID] = true
+			}
+			estimated := budget.EstimateOffering(offering)
+			if offering.CreditsMetered && estimated.Micros <= 0 {
+				// A metered step the server cannot quote cannot be covered by a
+				// budget: reserving zero would let it spend outside the plan (#103
+				// review B1). The Agent must pick a priceable model or let the
+				// person approve the step directly.
+				return nil, "step " + capability + " has no server credit estimate and cannot be budgeted"
+			}
+			offeringID := model
+			if locked {
+				offeringID = string(offering.ID)
+			}
+			stepPlan := budget.PlanStep{
+				Capability: capability,
+				OfferingID: offeringID,
+				Purpose:    purpose,
+				Estimate:   estimated,
+				Check:      check,
+				Optional:   step.Optional || alternative,
+			}
+			if declared != nil && !alternative {
+				stepPlan.CandidateGroup = group
+				stepPlan.CandidateIndex = index + 1
+			}
+			if policy.PurposeBudgetNote != nil {
+				// A plan step names no parameters, so the check reads the values it
+				// would run with; the person sees an over-budget value on the card
+				// before approving the plan, not only after the step ran (#129).
+				stepPlan.PurposeBudgetNote = policy.PurposeBudgetNote(command, offering)
+			}
+			planned = append(planned, stepPlan)
 		}
-		if index == 0 {
-			next = policy.followProvider(*sourceProvider, offering)
-		}
-		estimated := budget.EstimateOffering(offering)
-		if offering.CreditsMetered && estimated.Micros <= 0 {
-			// A metered step the server cannot quote cannot be covered by a
-			// budget: reserving zero would let it spend outside the plan (#103
-			// review B1). The Agent must pick a priceable model or let the
-			// person approve the step directly.
-			return nil, "step " + capability + " has no server credit estimate and cannot be budgeted"
-		}
-		offeringID := model
-		if locked {
-			offeringID = string(offering.ID)
-		}
-		stepPlan := budget.PlanStep{
-			Capability: capability,
-			OfferingID: offeringID,
-			Purpose:    purpose,
-			Estimate:   estimated,
-			Check:      check,
-			Optional:   step.Optional,
-		}
-		if declared != nil {
-			stepPlan.CandidateGroup = group
-			stepPlan.CandidateIndex = index + 1
-		}
-		if policy.PurposeBudgetNote != nil {
-			// A plan step names no parameters, so the check reads the values it
-			// would run with; the person sees an over-budget value on the card
-			// before approving the plan, not only after the step ran (#129).
-			stepPlan.PurposeBudgetNote = policy.PurposeBudgetNote(command, offering)
-		}
-		planned = append(planned, stepPlan)
 	}
-	*sourceProvider = next
+	// The primary quotes first, then the alternatives, so the card and the
+	// step pairing (#410) read the first provider's quote as the step.
+	*sourceProviders = next
 	return planned, ""
 }
 
@@ -671,26 +697,6 @@ func (policy *ProductionPlanPolicy) sourceProviderDefault(capability, sourceProv
 		kept, _ := KeepSourceProvider(running, sourceProvider, func(offering generation.Offering) string { return offering.ProviderID })
 		return PreferredOffering(kept)
 	}
-}
-
-// followProvider is the source provider of the model after a step that ran
-// offering: a generation or processing step carries its own on, because the
-// processing tools read the provider of the step's source task (a Meshy remesh
-// of a Tripo model is rigged as a Meshy model), and a platform step leaves
-// none (SourceProvider), as the tools do for its result; a step that makes no
-// model (a picture, a background removal, a report) leaves it as it was.
-func (policy *ProductionPlanPolicy) followProvider(current string, offering generation.Offering) string {
-	if makesNoModel(offering) {
-		return current
-	}
-	return SourceProvider(offering.ProviderID, policy.Offerings())
-}
-
-// makesNoModel reports an Offering whose result is not a 3D model (a picture,
-// or outputs that list no model), so a route's source provider passes it by.
-func makesNoModel(offering generation.Offering) bool {
-	return offering.Domain == generation.DomainImage || (len(offering.Outputs) > 0 &&
-		!slices.ContainsFunc(offering.Outputs, func(output generation.AssetRequirement) bool { return output.Role == "model" }))
 }
 
 // planModelDecision is the person's lock and the workspace picker's value the

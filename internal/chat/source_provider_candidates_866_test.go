@@ -1,0 +1,157 @@
+package chat_test
+
+import (
+	"context"
+	"testing"
+
+	"github.com/LeXwDeX/Plinth/internal/budget"
+	"github.com/LeXwDeX/Plinth/internal/catalog"
+	"github.com/LeXwDeX/Plinth/internal/chat"
+	"github.com/LeXwDeX/Plinth/internal/generation"
+)
+
+// #866: a candidate group that spans providers hands the next step to
+// whichever model the person keeps, so a step that follows its source's
+// provider is quoted once per provider of the group. The first provider's
+// quote is the step; the others are optional alternatives, so a plan that runs
+// one of them is complete, and every unit the person may spend in is covered
+// by the approved budget.
+
+const crossProviderBudgets = `"budgets":[{"unit":"meshy.credit","amount":100},{"unit":"tripo.credit","amount":100},{"unit":"hyper3d.credit","amount":100}]`
+
+var (
+	tripoRigQuote  = budget.Amount{Unit: "tripo.credit", UnitLabel: "Tripo credits", Micros: 25000000}
+	hyperRigQuote  = budget.Amount{Unit: "hyper3d.credit", UnitLabel: "Hyper3D credits", Micros: 500000}
+	meshyRigQuote  = budget.Amount{Unit: "meshy.credit", UnitLabel: "Meshy credits", Micros: 5000000}
+	candidateGroup = `{"capability":"text-to-3d","purpose":"候选","candidates":{"source":"provider","models":["tripo-3d","hyper3d-3d"]}}`
+)
+
+// candidateService is the #839 service with the shipped plan candidates (#242).
+func candidateService(t *testing.T, store chat.ProductionPlanStore) *chat.Service {
+	t.Helper()
+	product, err := catalog.LoadDefault()
+	if err != nil {
+		t.Fatal(err)
+	}
+	repository := newMemoryChatRepository()
+	repository.sessions["session-a"] = chat.Session{ID: "session-a", OwnerID: "owner-a"}
+	service := newChatService(t, repository)
+	service.SetProductionPlans(chat.ProductionPlanPolicy{
+		Budget: shippedBudgetSchema(t), Offerings: sourceProviderOfferings, Store: store,
+		SourceProviderFirst: []generation.Capability{"rigging"}, Candidates: product.Application().Chat.Candidates,
+	})
+	return service
+}
+
+func proposeCrossProvider(t *testing.T, steps string, extra string) budget.Plan {
+	t.Helper()
+	store := &recordingProductionPlans{}
+	service := candidateService(t, store)
+	result, err := service.ProposeProductionPlan(context.Background(),
+		planCommand(`{"title":"候选后绑骨","steps":[`+steps+`],`+extra+crossProviderBudgets+`}`))
+	if err != nil || result.Error != "" || len(store.plans) != 1 {
+		t.Fatalf("proposal = %+v err=%v", result, err)
+	}
+	return store.plans[0]
+}
+
+func TestProductionPlanQuotesTheFollowingRiggingForEveryProviderOfACandidateGroup(t *testing.T) {
+	plan := proposeCrossProvider(t, candidateGroup+`,{"capability":"rigging","purpose":"绑骨"}`, "")
+	// Two candidates, the first provider's rigging, and the other provider's
+	// rigging as an optional alternative.
+	if len(plan.Steps) != 4 {
+		t.Fatalf("steps = %+v", plan.Steps)
+	}
+	main, alternative := plan.Steps[2], plan.Steps[3]
+	if main.Capability != "rigging" || main.Estimate != tripoRigQuote || main.Optional || main.OfferingID != "" {
+		t.Fatalf("first provider's rigging = %+v, want the required Tripo quote, unpinned", main)
+	}
+	if alternative.Capability != "rigging" || alternative.Estimate != hyperRigQuote || !alternative.Optional ||
+		alternative.OfferingID != "" || alternative.CandidateGroup != 0 {
+		t.Fatalf("other provider's rigging = %+v, want an optional unpinned Hyper3D quote", alternative)
+	}
+	// Both providers' rigging units are in the worst case the budget covers.
+	totals := plan.EstimatedTotals()
+	found := map[string]int64{}
+	for _, total := range totals {
+		found[total.Unit] = total.Micros
+	}
+	if found["tripo.credit"] != 30000000+25000000 || found["hyper3d.credit"] != 1500000+500000 {
+		t.Fatalf("totals = %+v", totals)
+	}
+	// Whichever provider's model is kept, its rigging may run under the plan.
+	if !plan.Allows("rigging", "tripo-rig") || !plan.Allows("rigging", "hyper3d-rig") {
+		t.Fatalf("the plan does not allow both providers' rigging")
+	}
+	// The alternative never blocks completion: one rigging Task completes it.
+	statuses := budget.PlanStepStatuses(budget.StepStatusInput{Plan: plan, PlanState: budget.StateActive,
+		Tasks: []budget.StepTask{
+			{TaskID: "a", Capability: "text-to-3d", OfferingID: "tripo-3d", Succeeded: true, Finished: true},
+			{TaskID: "b", Capability: "text-to-3d", OfferingID: "hyper3d-3d", Succeeded: true, Finished: true},
+			{TaskID: "c", Capability: "rigging", OfferingID: "hyper3d-rig", Succeeded: true, Finished: true},
+		}})
+	if !budget.RequiredStepsDone(statuses) {
+		t.Fatalf("a plan whose model was rigged by one provider is not complete: %+v", statuses)
+	}
+}
+
+// The budget has to cover the provider the person may pick, not only the first.
+func TestProductionPlanBudgetMustCoverEveryProviderOfACandidateGroup(t *testing.T) {
+	store := &recordingProductionPlans{}
+	service := candidateService(t, store)
+	result, err := service.ProposeProductionPlan(context.Background(), planCommand(
+		`{"title":"候选后绑骨","steps":[`+candidateGroup+`,{"capability":"rigging","purpose":"绑骨"}],`+
+			`"budgets":[{"unit":"tripo.credit","amount":100},{"unit":"hyper3d.credit","amount":1.5}]}`))
+	if err != nil || result.Error == "" || len(store.plans) != 0 {
+		t.Fatalf("a Hyper3D budget that leaves out its rigging was accepted: %+v err=%v", result, err)
+	}
+}
+
+func TestProductionPlanQuotesNoAlternativeWhenTheCandidatesShareAProvider(t *testing.T) {
+	plan := proposeCrossProvider(t,
+		`{"capability":"text-to-3d","purpose":"候选","model":"tripo-3d","candidates":{"source":"seed","count":2}},`+
+			`{"capability":"rigging","purpose":"绑骨"}`, "")
+	if len(plan.Steps) != 3 || plan.Steps[2].Estimate != tripoRigQuote || plan.Steps[2].Optional {
+		t.Fatalf("steps = %+v", plan.Steps)
+	}
+}
+
+// A step that does not follow its source's provider is quoted once, and a
+// provider-changing step (Meshy remesh) joins the groups' providers into one.
+func TestProductionPlanJoinsTheProvidersOfACandidateGroupAtAProviderChangingStep(t *testing.T) {
+	plan := proposeCrossProvider(t,
+		candidateGroup+`,{"capability":"remesh","purpose":"减面"},{"capability":"rigging","purpose":"绑骨"}`, "")
+	if len(plan.Steps) != 4 {
+		t.Fatalf("steps = %+v", plan.Steps)
+	}
+	if remesh, rigging := plan.Steps[2], plan.Steps[3]; remesh.Capability != "remesh" || remesh.Optional ||
+		rigging.Capability != "rigging" || rigging.Estimate != meshyRigQuote || rigging.Optional {
+		t.Fatalf("steps after the candidates = %+v", plan.Steps[2:])
+	}
+}
+
+// The person's own model choice is one quote: every provider resolves to it.
+func TestProductionPlanQuotesAnExplicitlyNamedRiggingOnceForEveryProvider(t *testing.T) {
+	plan := proposeCrossProvider(t, candidateGroup+`,{"capability":"rigging","purpose":"绑骨","model":"hyper3d-rig"}`, "")
+	if len(plan.Steps) != 3 || plan.Steps[2].Estimate != hyperRigQuote || plan.Steps[2].OfferingID != "hyper3d-rig" {
+		t.Fatalf("steps = %+v", plan.Steps)
+	}
+}
+
+// The shared rule for what passes the source provider by (#866).
+func TestFollowSourceProviderLeavesTheProviderAcrossAStepThatMakesNoModel(t *testing.T) {
+	offerings := sourceProviderOfferings()
+	byID := map[string]int{}
+	for index, offering := range offerings {
+		byID[string(offering.ID)] = index
+	}
+	for name, testCase := range map[string]struct{ current, offering, want string }{
+		"a model step carries its own provider": {"tripo", "meshy-remesh", "meshy"},
+		"a picture step keeps the provider":     {"tripo", "matting-cutout", "tripo"},
+		"a platform step leaves none":           {"tripo", "local-convert", ""},
+	} {
+		if got := chat.FollowSourceProvider(testCase.current, offerings[byID[testCase.offering]], offerings); got != testCase.want {
+			t.Errorf("%s: provider = %q, want %q", name, got, testCase.want)
+		}
+	}
+}

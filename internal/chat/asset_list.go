@@ -129,9 +129,7 @@ func (policy *ProductionPlanPolicy) routeProvider(previous []assetlist.RouteStep
 		}
 		for _, offering := range offerings {
 			if string(offering.ID) == step.OfferingID {
-				if !makesNoModel(offering) {
-					provider = SourceProvider(offering.ProviderID, offerings)
-				}
+				provider = FollowSourceProvider(provider, offering, offerings)
 				break
 			}
 		}

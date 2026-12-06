@@ -117,6 +117,11 @@ func (executor *Executor) executeProcessingPlan(ctx context.Context, command cha
 	inherited := executor.inheritedCheckpoints(ctx, command)
 	connected := map[generation.Capability]bool{}
 	previous, chosenAsset := source, asset
+	// The provider of the model the steps so far leave (#839): the source's,
+	// then each step's by the one rule the production plan's quotes share
+	// (#866), so a step that makes no model does not change it.
+	allOfferings := executor.gateway.Offerings("")
+	provider := chat.SourceProvider(source.Offering.ProviderID, allOfferings)
 	type settled struct {
 		capability generation.Capability
 		index      int
@@ -182,7 +187,7 @@ func (executor *Executor) executeProcessingPlan(ctx context.Context, command cha
 		if choice != nil && step.OfferingID == "" && !namedServices && len(compatible) > 0 {
 			// #839: the provider that made the step's source runs it; with no
 			// service of it, one explanation card asks and no plan is created.
-			same, none := executor.sourceProviderCandidates(config, step.Capability, previous, compatible)
+			same, none := executor.sourceProviderCandidatesOf(config, step.Capability, provider, compatible)
 			if none {
 				offerings := make([]generation.Offering, 0, len(compatible))
 				for _, candidate := range compatible {
@@ -317,6 +322,7 @@ func (executor *Executor) executeProcessingPlan(ctx context.Context, command cha
 		}
 		create.Steps = append(create.Steps, requestedStep)
 		previous = previewProcessingOutput(chosen.offering, owner, command.SessionID)
+		provider = chat.FollowSourceProvider(provider, chosen.offering, allOfferings)
 		chosenAsset = ""
 	}
 	plan, err := executor.plans.Create(ctx, create)

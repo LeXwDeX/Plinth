@@ -49,10 +49,17 @@ func (executor *Executor) compatibleOfferings(
 // chat.SourceProvider) keeps its candidates and never asks.
 func (executor *Executor) sourceProviderCandidates(processing *catalog.ChatToolProcessingSchema, capability generation.Capability,
 	source generation.Task, candidates []selectedOffering) (kept []selectedOffering, none bool) {
+	return executor.sourceProviderCandidatesOf(processing, capability,
+		chat.SourceProvider(source.Offering.ProviderID, executor.gateway.Offerings("")), candidates)
+}
+
+// sourceProviderCandidatesOf is sourceProviderCandidates for a source whose
+// provider is already known: the plan carries it across its steps (#866).
+func (executor *Executor) sourceProviderCandidatesOf(processing *catalog.ChatToolProcessingSchema, capability generation.Capability,
+	provider string, candidates []selectedOffering) (kept []selectedOffering, none bool) {
 	if processing == nil || !slices.Contains(processing.SourceProviderFirst, capability) || len(candidates) == 0 {
 		return candidates, false
 	}
-	provider := chat.SourceProvider(source.Offering.ProviderID, executor.gateway.Offerings(""))
 	return chat.KeepSourceProvider(candidates, provider, func(candidate selectedOffering) string {
 		return candidate.offering.ProviderID
 	})

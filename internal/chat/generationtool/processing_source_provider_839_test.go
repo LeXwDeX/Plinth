@@ -382,3 +382,20 @@ func TestPlanRigsWithTheSameProviderWhenAnotherProviderIsDeclined(t *testing.T) 
 		t.Fatalf("declining Meshy blocked the Rodin rigging plan = %v", content)
 	}
 }
+
+// #866: a plan step that makes no model (a printability report, made by
+// Meshy) does not hand its own provider on: the model after it is still the
+// Rodin model, so the same-provider rule keeps looking for a Rodin service
+// instead of taking the report's provider, as the production plan's quotes do.
+func TestPlanStepThatMakesNoModelKeepsTheModelsProvider(t *testing.T) {
+	h, _ := planSourceProviderHarness(t)
+	result, err := h.executor.Execute(context.Background(), h.command(
+		`{"source_task_id":"rodin-1","steps":[{"capability":"analyze-printability","parameters":{}},{"capability":"rigging","parameters":{}}]}`), nil)
+	if err != nil {
+		t.Fatal(err)
+	}
+	content := h.content(result)
+	if content["source_provider_unavailable"] != true || content["step"] != "rigging" {
+		t.Fatalf("rigging after a report on a Rodin model = %v", content)
+	}
+}
