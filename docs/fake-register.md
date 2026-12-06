@@ -18,7 +18,7 @@
 
 | Provider / API | real | constructed | gap | 合计 | 最近一次真实调用 |
 |---|---|---|---|---|---|
-| `tripo/v3` | 27 | 37 | 2 | 66 | 2026-11-25 |
+| `tripo/v3` | 27 | 38 | 2 | 67 | 2026-11-25 |
 | `openai/v1` | 5 | 17 | 0 | 22 | 2026-11-25 |
 | `meshy/openapi-v1` | 25 | 28 | 0 | 53 | 2026-11-25 |
 | `meshy/openapi-v2` | 7 | 6 | 0 | 13 | 2026-11-24 |
@@ -27,7 +27,7 @@
 | `gemini/images-v1` | 2 | 5 | 3 | 10 | 2026-10-29 |
 | `jimeng/api-v3` | 3 | 7 | 0 | 10 | 2026-11-29 |
 | `matting/api-v1` | 3 | 6 | 0 | 9 | 2026-11-23 |
-| 合计 | 86 | 134 | 11 | 231 | 2026-11-29 |
+| 合计 | 86 | 135 | 11 | 232 | 2026-11-29 |
 
 「最近一次真实调用」取该版本 `real` 条目所引样本中最新的 `captured_at_utc`；未入库的真实观测不计入。
 
@@ -176,7 +176,7 @@
 - 依据：Tripo 官方 Task Lifecycle 页：过期后 files_expired 为 true 且 V3 响应省略 output；GET /v3/tasks/{task_id} 仍返回 200 且状态与计费元数据保留；应检查 files_expired === true 而不是 output === null；签名 URL 有有限寿命，保留期内重新查询任务可刷新（Asset retention / files_expired，读取 2026-12-04）
 - 核对日期：2026-12-04
 - 没有真实样本的原因：没有真实过期任务的样本（保留期 7 天，且 #836 不允许走真实调用）；过期后下载失败的 HTTP 状态与体沿用 CloudFront 对失效签名 URL 的已观测分支，是否与保留期删除后的文件一致未核实
-- 备注：fake 等不了 7 天，用场景词代替时间：第一次读取之后一律视为已过期。官方还写：过期的 task_id 传给下游端点返回 400（code=2006），fake 未模拟这一条（转换与加工的过期来源另案，不在 #836 范围）；旧响应里可能出现内部状态 banned / expired，官方说统一报为 failed，fake 不发出。
+- 备注：fake 等不了 7 天，用场景词代替时间：第一次读取之后一律视为已过期。官方还写：过期的 task_id 传给下游端点返回 400（code=2006），该行为见条目 tripo-v3/expired-source-2006；旧响应里可能出现内部状态 banned / expired，官方说统一报为 failed，fake 不发出。
 
 #### `tripo-v3/files-gone` · state-machine · constructed
 
@@ -185,7 +185,16 @@
 - 依据：Tripo 官方 Task Lifecycle 页：过期后 files_expired 为 true 且 V3 响应省略 output；GET /v3/tasks/{task_id} 仍返回 200 且状态与计费元数据保留；应检查 files_expired === true 而不是 output === null（Asset retention / files_expired，读取 2026-12-05）
 - 核对日期：2026-12-05
 - 没有真实样本的原因：没有真实过期任务的样本（保留期 7 天，3D 只用 fake）；场景词代替时间流逝，过期体形态与 files-expired 相同，同样未与真实样本核对
-- 备注：只用于第一次完成读取就会终结的步骤（如 Rig Check，其报告随第一次完成读取返回）或不想先消耗一次读取的测试。过期体与 files-expired 之后的读取完全相同；官方“过期 task_id 传给下游端点返回 400（code=2006）”同样未模拟。
+- 备注：只用于第一次完成读取就会终结的步骤（如 Rig Check，其报告随第一次完成读取返回）或不想先消耗一次读取的测试。过期体与 files-expired 之后的读取完全相同；官方“过期 task_id 传给下游端点返回 400（code=2006）”见条目 tripo-v3/expired-source-2006。
+
+#### `tripo-v3/expired-source-2006` · error-code-and-text · constructed
+
+- 端点：`POST /animations/rig-check`、`POST /animations/rig`、`POST /models/convert`、`POST /mesh/decimate`、`POST /mesh/segment`、`POST /models/texture`
+- 行为：以文件已过期的任务（files-gone 场景从创建起，files-expired 场景从第二次完成读取起）的 task_id 作为 input 创建任何接收任务 id 的下游任务（登记的端点是测试覆盖的六个：Rig Check、Rig、格式转换、降面、分割、贴图；其余用 input 引用任务的创建端点走同一处检查），答 HTTP 400、code 2006；files-expired 任务在第二次完成读取之前、只显示保留字段的 files-retention 任务以及普通任务仍被受理。检查在来源类型校验之后、各端点自己的来源规则（如 Smart Segmentation 的 2006/2007）之前。
+- 依据：Tripo 官方 Task Lifecycle 页：过期的 task_id 传给下游转换或加工端点返回 400（code=2006）（Asset retention / files_expired，读取 2026-12-04）
+- 核对日期：2026-12-04
+- 没有真实样本的原因：没有真实过期任务的样本（保留期 7 天，3D 只用 fake）；HTTP 状态与消息文本未与真实响应核对
+- 备注：官方只写 code 与 HTTP 状态，没有给出消息文本：message 是 fake 自己的（The task's files have expired），suggestion 沿用参数拒绝的统一文本。2006 在 Smart Segmentation 里另有“任务没有可用图片或 GLB”的含义，两者同码不同因；过期来源对其余端点（如 Retarget、Edit Multiview）是否同样返回 2006，官方页没有逐个说明，fake 一律照此处理，未逐个端点核对。
 
 #### `tripo-v3/text-to-model-h-shape` · response-shape · real
 

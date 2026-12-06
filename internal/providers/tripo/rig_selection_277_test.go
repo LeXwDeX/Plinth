@@ -34,6 +34,11 @@ type rigRecorder struct {
 	// scenario, when set, is asked for the fault the fake injects into a request
 	// ("" for none) with the request's "METHOD path" and body.
 	scenario func(path, body string) string
+	// rewrite, when set, replaces the body of every GET response with the one it
+	// returns for the request's "GET path" and the fake's own body: a wire
+	// variation the fake does not produce by itself, laid over its real task
+	// object (#847).
+	rewrite func(path string, body []byte) []byte
 }
 
 func (r *rigRecorder) RoundTrip(request *http.Request) (*http.Response, error) {
@@ -50,7 +55,20 @@ func (r *rigRecorder) RoundTrip(request *http.Request) (*http.Response, error) {
 			request.Header.Set("X-Fake-Scenario", name)
 		}
 	}
-	return http.DefaultTransport.RoundTrip(request)
+	response, err := http.DefaultTransport.RoundTrip(request)
+	if err != nil || r.rewrite == nil || request.Method != http.MethodGet {
+		return response, err
+	}
+	body, readErr := io.ReadAll(response.Body)
+	_ = response.Body.Close()
+	if readErr != nil {
+		return nil, readErr
+	}
+	body = r.rewrite(request.Method+" "+request.URL.Path, body)
+	response.Body = io.NopCloser(bytes.NewReader(body))
+	response.ContentLength = int64(len(body))
+	response.Header.Del("Content-Length")
+	return response, nil
 }
 
 // posts returns the bodies sent to a path, oldest first.

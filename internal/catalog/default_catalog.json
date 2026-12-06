@@ -1,7 +1,7 @@
 {
   "version": 1,
   "application": {
-    "revision": "2026-12-06.765.1",
+    "revision": "2026-12-06.851.1",
     "terminology": {
       "user_facing": [
         {
@@ -23924,7 +23924,8 @@
             "默认": "Default",
             "默认三角面兼容最高 8K 纹理；需要四边面时须同时选择兼容的纹理分辨率。": "Triangle faces by default, which is compatible with up to 8K texture. If you need quad faces, also choose a compatible texture resolution.",
             "默认优化参考图以改善生成质量；需要严格保留原图外观时可说明理由关闭。": "Reference images are optimized by default to improve generation quality. Turn this off, with a stated reason, when the original image's look must be strictly preserved.",
-            "默认使用三角面输出。": "Triangle output is used by default.",
+            "默认使用三角面输出。开启四边面且不分部件时，上游只产出 FBX、没有 GLB（Tripo 官方 H 系列页面，核对 2026-12-04，尚无真实任务样本）：只交付单一格式的服务因此得到无法预览、也无法做模型检查的 FBX；多格式服务会再从这份 FBX 转换出 GLB 等格式，该转换路径目前只经 fake 验证。只在确实要四边面时才开启。": "Triangle output is used by default. With quad output on and parts not generated, the upstream delivers an FBX and no GLB (the official Tripo H-series pages, read 2026-12-04; no real task sample yet): a service that delivers a single format therefore gets an FBX that cannot be previewed or model-checked, while a multi-format service converts that FBX to GLB and the other formats afterwards, a path checked only against the fake so far. Turn it on only when quad topology is really wanted.",
+            "默认三角面；开启四边面且不分部件时上游只产出 FBX（无法预览，也无法做模型检查；多格式服务再从它转换），Agent 只在用户明确要四边面时说明理由并开启，同时遵守四边面面数上限。": "Triangles by default; with quad output on and parts not generated the upstream delivers an FBX only (no preview and no model check; a multi-format service converts it afterwards), so the Agent enables it only when the person explicitly wants quad topology, with a stated reason, and must stay within the quad face limit.",
             "默认使用当前最新纹理模型；Agent 可基于明确需求调整为本端点支持的其他版本并说明理由。": "Defaults to the latest texture model; the Agent may switch to another version supported by this endpoint based on explicit needs and explain why.",
             "默认使用最高 200 万面上限；标准几何质量最多 150 万面，四边面最多 15 万面，开启智能低模时三角面最多 20000、四边面最多 10000。未指定面数时默认值按当前组合收敛到范围内；会话用途规定了更低的三角面上限时，Agent 发起的生成按上限取值。": "Defaults to the highest limit of 2 million faces; standard geometry quality allows at most 1.5 million faces and a quad mesh at most 150,000, and with smart low poly a triangle mesh allows at most 20,000 and a quad mesh at most 10,000. Without a face count the default moves into the range of the chosen combination; when the session's purpose sets a lower triangle limit, a generation the Agent starts uses that limit.",
             "导出分辨率范围为 64–512，默认 512（最高档）；几何来自 512 像素深度图，更高网格不会增加细节。": "Export resolution ranges from 64 to 512, with a default of 512 (the highest); the geometry comes from a 512-pixel depth map, so a finer grid adds no detail.",
@@ -31293,7 +31294,7 @@
           ],
           "label": "四边面输出",
           "type": "boolean",
-          "description": "默认使用三角面输出。",
+          "description": "默认使用三角面输出。开启四边面且不分部件时，上游只产出 FBX、没有 GLB（Tripo 官方 H 系列页面，核对 2026-12-04，尚无真实任务样本）：只交付单一格式的服务因此得到无法预览、也无法做模型检查的 FBX；多格式服务会再从这份 FBX 转换出 GLB 等格式，该转换路径目前只经 fake 验证。只在确实要四边面时才开启。",
           "default": false,
           "presentation": {
             "surface": "readonly",
@@ -31306,7 +31307,7 @@
             ]
           },
           "adjustment_policy": "advised",
-          "adjustment_reason": "默认值优先保证生成质量和完整交付，不建议更改。Agent 可按需求说明理由并调整合法取值；必需格式、参数组合和交付要求仍须满足。"
+          "adjustment_reason": "默认三角面；开启四边面且不分部件时上游只产出 FBX（无法预览，也无法做模型检查；多格式服务再从它转换），Agent 只在用户明确要四边面时说明理由并开启，同时遵守四边面面数上限。"
         },
         {
           "name": "smart_low_poly",
@@ -32191,7 +32192,7 @@
           ],
           "label": "四边面输出",
           "type": "boolean",
-          "description": "默认使用三角面输出。",
+          "description": "默认使用三角面输出。开启四边面且不分部件时，上游只产出 FBX、没有 GLB（Tripo 官方 H 系列页面，核对 2026-12-04，尚无真实任务样本）：只交付单一格式的服务因此得到无法预览、也无法做模型检查的 FBX；多格式服务会再从这份 FBX 转换出 GLB 等格式，该转换路径目前只经 fake 验证。只在确实要四边面时才开启。",
           "default": false,
           "presentation": {
             "surface": "readonly",
@@ -32204,7 +32205,7 @@
             ]
           },
           "adjustment_policy": "advised",
-          "adjustment_reason": "默认值优先保证生成质量和完整交付，不建议更改。Agent 可按需求说明理由并调整合法取值；必需格式、参数组合和交付要求仍须满足。"
+          "adjustment_reason": "默认三角面；开启四边面且不分部件时上游只产出 FBX（无法预览，也无法做模型检查；多格式服务再从它转换），Agent 只在用户明确要四边面时说明理由并开启，同时遵守四边面面数上限。"
         },
         {
           "name": "smart_low_poly",
@@ -32948,7 +32949,7 @@
           ],
           "label": "四边面输出",
           "type": "boolean",
-          "description": "默认使用三角面输出。",
+          "description": "默认使用三角面输出。开启四边面且不分部件时，上游只产出 FBX、没有 GLB（Tripo 官方 H 系列页面，核对 2026-12-04，尚无真实任务样本）：只交付单一格式的服务因此得到无法预览、也无法做模型检查的 FBX；多格式服务会再从这份 FBX 转换出 GLB 等格式，该转换路径目前只经 fake 验证。只在确实要四边面时才开启。",
           "default": false,
           "presentation": {
             "surface": "readonly",
@@ -32961,7 +32962,7 @@
             ]
           },
           "adjustment_policy": "advised",
-          "adjustment_reason": "默认值优先保证生成质量和完整交付，不建议更改。Agent 可按需求说明理由并调整合法取值；必需格式、参数组合和交付要求仍须满足。"
+          "adjustment_reason": "默认三角面；开启四边面且不分部件时上游只产出 FBX（无法预览，也无法做模型检查；多格式服务再从它转换），Agent 只在用户明确要四边面时说明理由并开启，同时遵守四边面面数上限。"
         },
         {
           "name": "smart_low_poly",
@@ -33931,7 +33932,7 @@
           ],
           "label": "四边面输出",
           "type": "boolean",
-          "description": "默认使用三角面输出。",
+          "description": "默认使用三角面输出。开启四边面且不分部件时，上游只产出 FBX、没有 GLB（Tripo 官方 H 系列页面，核对 2026-12-04，尚无真实任务样本）：只交付单一格式的服务因此得到无法预览、也无法做模型检查的 FBX；多格式服务会再从这份 FBX 转换出 GLB 等格式，该转换路径目前只经 fake 验证。只在确实要四边面时才开启。",
           "default": false,
           "presentation": {
             "surface": "readonly",
@@ -33944,7 +33945,7 @@
             ]
           },
           "adjustment_policy": "advised",
-          "adjustment_reason": "默认值优先保证生成质量和完整交付，不建议更改。Agent 可按需求说明理由并调整合法取值；必需格式、参数组合和交付要求仍须满足。"
+          "adjustment_reason": "默认三角面；开启四边面且不分部件时上游只产出 FBX（无法预览，也无法做模型检查；多格式服务再从它转换），Agent 只在用户明确要四边面时说明理由并开启，同时遵守四边面面数上限。"
         },
         {
           "name": "smart_low_poly",
@@ -34910,7 +34911,7 @@
           ],
           "label": "四边面输出",
           "type": "boolean",
-          "description": "默认使用三角面输出。",
+          "description": "默认使用三角面输出。开启四边面且不分部件时，上游只产出 FBX、没有 GLB（Tripo 官方 H 系列页面，核对 2026-12-04，尚无真实任务样本）：只交付单一格式的服务因此得到无法预览、也无法做模型检查的 FBX；多格式服务会再从这份 FBX 转换出 GLB 等格式，该转换路径目前只经 fake 验证。只在确实要四边面时才开启。",
           "default": false,
           "presentation": {
             "surface": "readonly",
@@ -34923,7 +34924,7 @@
             ]
           },
           "adjustment_policy": "advised",
-          "adjustment_reason": "默认值优先保证生成质量和完整交付，不建议更改。Agent 可按需求说明理由并调整合法取值；必需格式、参数组合和交付要求仍须满足。"
+          "adjustment_reason": "默认三角面；开启四边面且不分部件时上游只产出 FBX（无法预览，也无法做模型检查；多格式服务再从它转换），Agent 只在用户明确要四边面时说明理由并开启，同时遵守四边面面数上限。"
         },
         {
           "name": "smart_low_poly",

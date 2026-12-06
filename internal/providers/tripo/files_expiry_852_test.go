@@ -170,3 +170,76 @@ func TestNativeProcessingWithoutConversionsReportsExpiredResult(t *testing.T) {
 	observed, err := stack.adapter.Observe(context.Background(), rigObserve(request, accepted))
 	wantExpired(t, observed, err)
 }
+
+// withTaskObject lays a change over the data object of every task the fake
+// answers to a GET: the fake's own task object with one field set or removed
+// (a nil value removes it).
+func (s *rigStack) withTaskObject(changes map[string]any) {
+	s.recorder.rewrite = func(path string, body []byte) []byte {
+		if !strings.Contains(path, "/tasks/") {
+			return body
+		}
+		var envelope map[string]any
+		if json.Unmarshal(body, &envelope) != nil {
+			return body
+		}
+		if data, _ := envelope["data"].(map[string]any); data != nil {
+			for name, value := range changes {
+				if value == nil {
+					delete(data, name)
+				} else {
+					data[name] = value
+				}
+			}
+		}
+		out, _ := json.Marshal(envelope)
+		return out
+	}
+}
+
+// #847 (R1): the report decides, not the flag. A Rig Check whose task object
+// carries files_expired true and still holds the report is delivered; only a
+// missing report together with the flag is the expired result; a missing report
+// without the flag stays a protocol error. The task object is the fake's own
+// files-retention one (files_expired false, the report in output) with the flag
+// or the output changed.
+func TestRigCheckDeliversAReportThatIsThereEvenWhenFilesExpiredIsTrue(t *testing.T) {
+	stack := newRigStack(t)
+	stack.scenarioOn("animations/rig-check", "files-retention")
+	stack.withTaskObject(map[string]any{"files_expired": true})
+	request, accepted := stack.startShipped(schema.RigCheck, "tripo/processing/rig-check", `{"source_task":"source"}`)
+	observed, err := stack.observeSettled(request, accepted)
+	if err != nil || observed.Phase != generation.UpstreamCompleted || observed.ResultExpired || observed.Failure != nil || len(observed.Artifacts) != 1 {
+		t.Fatalf("phase %s, expired %v, %d claims, failure %v, err %v: the report is there, so it is delivered", observed.Phase, observed.ResultExpired, len(observed.Artifacts), observed.Failure, err)
+	}
+	if !strings.Contains(string(observed.Artifacts[0].Inline), `"riggable"`) {
+		t.Fatalf("report = %s", observed.Artifacts[0].Inline)
+	}
+}
+
+func TestRigCheckWithoutAReportIsExpiredOnlyWhenTheFlagSaysSo(t *testing.T) {
+	for name, test := range map[string]struct {
+		changes map[string]any
+		expired bool
+	}{
+		"flag true and output omitted":      {map[string]any{"files_expired": true, "output": nil}, true},
+		"flag true and output null":         {map[string]any{"files_expired": true, "output": json.RawMessage("null")}, true},
+		"flag false and output omitted":     {map[string]any{"files_expired": false, "output": nil}, false},
+		"no flag at all and output omitted": {map[string]any{"files_expired": nil, "output": nil}, false},
+	} {
+		t.Run(name, func(t *testing.T) {
+			stack := newRigStack(t)
+			stack.scenarioOn("animations/rig-check", "files-retention")
+			stack.withTaskObject(test.changes)
+			request, accepted := stack.startShipped(schema.RigCheck, "tripo/processing/rig-check", `{"source_task":"source"}`)
+			observed, err := stack.observeSettled(request, accepted)
+			if test.expired {
+				wantExpired(t, observed, err)
+				return
+			}
+			if err == nil {
+				t.Fatalf("phase %s, expired %v: a missing report without the flag is a protocol error", observed.Phase, observed.ResultExpired)
+			}
+		})
+	}
+}

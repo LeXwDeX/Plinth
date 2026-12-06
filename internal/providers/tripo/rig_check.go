@@ -264,6 +264,15 @@ func rigCheckCheckpoint(request generation.ObserveRequest) (rigCheckState, error
 	}
 	return state, nil
 }
+
+// hasRigCheckOutput reports whether the task object carries an output at all: an
+// absent key and a JSON null are the omitted output of an expired task, any
+// other value is a report to validate.
+func hasRigCheckOutput(raw json.RawMessage) bool {
+	trimmed := bytes.TrimSpace(raw)
+	return len(trimmed) > 0 && !bytes.Equal(trimmed, []byte("null"))
+}
+
 func rigCheckOutput(raw json.RawMessage) ([]byte, error) {
 	if rigcheckreport.CheckJSONBounds(raw) != nil {
 		return nil, rigCheckProtocolError()
@@ -330,9 +339,12 @@ func (a *Adapter) observeRigCheck(ctx context.Context, request generation.Observ
 	}
 	observation.Opaque = bytes.Clone(request.Opaque)
 	// The report is the task's output, and an expired task has none (#836):
-	// report it as it is, not as an invalid report (#852). The flag is the
-	// evidence; a missing output without it stays a protocol error.
-	if observation.Phase == generation.UpstreamCompleted && observation.ResultExpired {
+	// report it as it is, not as an invalid report (#852). The report decides,
+	// not the flag (#847): a report that is there is delivered even when
+	// files_expired is true, so a task that never had files cannot turn every
+	// Rig Check into an expiry. Only a missing report together with the flag is
+	// the expired result; a missing report without it stays a protocol error.
+	if observation.Phase == generation.UpstreamCompleted && observation.ResultExpired && !hasRigCheckOutput(data["output"]) {
 		observation.Artifacts = nil
 		return observation, nil
 	}
@@ -344,6 +356,7 @@ func (a *Adapter) observeRigCheck(ctx context.Context, request generation.Observ
 		if int64(len(normalized)) > output.MaxBytes {
 			return generation.Observation{}, rigCheckProtocolError()
 		}
+		observation.ResultExpired = false
 		observation.Artifacts = []generation.ArtifactClaim{{ID: string(request.AttemptID) + ":rig-check-report", Role: output.Role, Variant: output.Variant, MediaType: rigcheckreport.MediaType, Inline: normalized}}
 	}
 	return observation, nil
