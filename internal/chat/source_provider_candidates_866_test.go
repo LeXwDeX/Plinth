@@ -11,6 +11,7 @@ import (
 	"github.com/LeXwDeX/Plinth/internal/catalog"
 	"github.com/LeXwDeX/Plinth/internal/chat"
 	"github.com/LeXwDeX/Plinth/internal/generation"
+	"github.com/LeXwDeX/Plinth/internal/schema"
 )
 
 // #866: a candidate group that spans providers hands the next step to
@@ -173,9 +174,13 @@ func TestProductionPlanOtherProviderQuotesDoNotCountTowardMaxSteps(t *testing.T)
 	}
 }
 
-// Two other providers that resolve to the same service (no rigging of their
-// own, so both fall back to the Catalog default) add one quote, not two.
-func TestProductionPlanQuotesOtherProvidersSharedServiceOnce(t *testing.T) {
+// Another provider that has no service of its own for a step is not quoted at
+// the Catalog default (#866): that default may not accept the model that
+// provider made (a Meshy animation for a Rodin-rigged model), so the
+// alternative is left out with a WARN and the provider drops out of the later
+// steps' sources. Two providers without their own rigging therefore add no
+// quote at all, which also keeps one default service from being quoted twice.
+func TestProductionPlanSkipsAnAlternativeThatFallsBackToTheCatalogDefault(t *testing.T) {
 	product, err := catalog.LoadDefault()
 	if err != nil {
 		t.Fatal(err)
@@ -191,6 +196,7 @@ func TestProductionPlanQuotesOtherProvidersSharedServiceOnce(t *testing.T) {
 			ProviderID: "acme", Domain: generation.DomainModel3D, CreditsMetered: true,
 			NativePricing: sourceProviderOfferings()[1].NativePricing})
 	}
+	var logs bytes.Buffer
 	repository := newMemoryChatRepository()
 	repository.sessions["session-a"] = chat.Session{ID: "session-a", OwnerID: "owner-a"}
 	service := newChatService(t, repository)
@@ -198,6 +204,7 @@ func TestProductionPlanQuotesOtherProvidersSharedServiceOnce(t *testing.T) {
 	service.SetProductionPlans(chat.ProductionPlanPolicy{
 		Budget: shippedBudgetSchema(t), Offerings: offerings, Store: store,
 		SourceProviderFirst: []generation.Capability{"rigging"}, Candidates: product.Application().Chat.Candidates,
+		Logger: slog.New(slog.NewTextHandler(&logs, &slog.HandlerOptions{})),
 	})
 	result, err := service.ProposeProductionPlan(context.Background(), planCommand(`{"title":"候选后绑骨","steps":[`+
 		`{"capability":"text-to-3d","purpose":"候选","candidates":{"source":"provider","models":["tripo-3d","hyper3d-3d","acme-3d"]}},`+
@@ -211,8 +218,87 @@ func TestProductionPlanQuotesOtherProvidersSharedServiceOnce(t *testing.T) {
 			rigging = append(rigging, step)
 		}
 	}
-	if len(rigging) != 2 || rigging[0].Estimate != tripoRigQuote || rigging[1].Estimate != meshyRigQuote || !rigging[1].Optional {
-		t.Fatalf("rigging steps = %+v, want Tripo's and one Meshy alternative", rigging)
+	if len(rigging) != 1 || rigging[0].Estimate != tripoRigQuote || rigging[0].Optional {
+		t.Fatalf("rigging steps = %+v, want only Tripo's required quote", rigging)
+	}
+	for _, provider := range []string{"provider=hyper3d", "provider=acme"} {
+		if !strings.Contains(logs.String(), "level=WARN") || !strings.Contains(logs.String(), provider) ||
+			!strings.Contains(logs.String(), "没有此能力的自家服务") {
+			t.Fatalf("the skipped %s alternative was not logged as a WARN: %q", provider, logs.String())
+		}
+	}
+}
+
+// #866 (code-review round 2): candidates [Tripo, Hyper3D] -> rigging ->
+// animation. Hyper3D has a rigging of its own but no animation, and the
+// Catalog's default animation (Meshy) is not known to accept a Hyper3D-rigged
+// model, so the plan carries no Meshy animation alternative and the budget
+// does not have to cover meshy.credit. The formal (Tripo) steps keep their
+// quotes and the rigging alternative the providers both have stays.
+func TestProductionPlanSkipsAnAnimationAlternativeWithoutTheProvidersOwnService(t *testing.T) {
+	product, err := catalog.LoadDefault()
+	if err != nil {
+		t.Fatal(err)
+	}
+	offerings := func() []generation.Offering {
+		native := func(unit, label, amount string) *schema.NativePricing {
+			return &schema.NativePricing{Version: 1, Unit: unit, UnitLabel: label, BaseAmount: amount}
+		}
+		return append(sourceProviderOfferings(),
+			generation.Offering{ID: "meshy-animation", Revision: "v1", Capability: "animation", Enabled: true, Default: true,
+				ProviderID: "meshy", Domain: generation.DomainProcessing, CreditsMetered: true,
+				NativePricing: native("meshy.credit", "Meshy credits", "3")},
+			generation.Offering{ID: "tripo-animation", Revision: "v1", Capability: "animation", Enabled: true,
+				ProviderID: "tripo", Domain: generation.DomainProcessing, CreditsMetered: true,
+				NativePricing: native("tripo.credit", "Tripo credits", "10")})
+	}
+	var logs bytes.Buffer
+	repository := newMemoryChatRepository()
+	repository.sessions["session-a"] = chat.Session{ID: "session-a", OwnerID: "owner-a"}
+	service := newChatService(t, repository)
+	store := &recordingProductionPlans{}
+	service.SetProductionPlans(chat.ProductionPlanPolicy{
+		Budget: shippedBudgetSchema(t), Offerings: offerings, Store: store,
+		SourceProviderFirst: []generation.Capability{"rigging", "animation"}, Candidates: product.Application().Chat.Candidates,
+		Logger: slog.New(slog.NewTextHandler(&logs, &slog.HandlerOptions{})),
+	})
+	// No meshy.credit budget: nothing in the plan is quoted in it.
+	result, err := service.ProposeProductionPlan(context.Background(), planCommand(`{"title":"候选后绑骨动画","steps":[`+
+		candidateGroup+`,{"capability":"rigging","purpose":"绑骨"},{"capability":"animation","purpose":"动画"}],`+
+		`"budgets":[{"unit":"tripo.credit","amount":100},{"unit":"hyper3d.credit","amount":100}]}`))
+	if err != nil || result.Error != "" || len(store.plans) != 1 {
+		t.Fatalf("proposal = %+v err=%v", result, err)
+	}
+	plan := store.plans[0]
+	var rigging, animation []budget.PlanStep
+	for _, step := range plan.Steps {
+		switch step.Capability {
+		case "rigging":
+			rigging = append(rigging, step)
+		case "animation":
+			animation = append(animation, step)
+		}
+	}
+	if len(rigging) != 2 || rigging[0].Estimate != tripoRigQuote || rigging[0].Optional ||
+		rigging[1].Estimate != hyperRigQuote || !rigging[1].Optional {
+		t.Fatalf("rigging steps = %+v, want Tripo's required quote and Hyper3D's optional one", rigging)
+	}
+	tripoAnimation := budget.Amount{Unit: "tripo.credit", UnitLabel: "Tripo credits", Micros: 10000000}
+	if len(animation) != 1 || animation[0].Estimate != tripoAnimation || animation[0].Optional {
+		t.Fatalf("animation steps = %+v, want only Tripo's required quote, no Meshy alternative", animation)
+	}
+	for _, total := range plan.EstimatedTotals() {
+		if total.Unit == "meshy.credit" {
+			t.Fatalf("the plan is quoted in meshy.credit: %+v", plan.EstimatedTotals())
+		}
+	}
+	for _, want := range []string{"level=WARN", "provider=hyper3d", "capability=animation", "没有此能力的自家服务"} {
+		if !strings.Contains(logs.String(), want) {
+			t.Fatalf("the skipped animation alternative was not logged (%s): %q", want, logs.String())
+		}
+	}
+	if strings.Contains(logs.String(), "capability=rigging") {
+		t.Fatalf("the rigging alternative Hyper3D does have was skipped: %q", logs.String())
 	}
 }
 
@@ -270,6 +356,54 @@ func TestProductionPlanSkipsAnAlternativeThatCannotBeQuoted(t *testing.T) {
 	result, plans, _ = propose("tripo-rig")
 	if result.Error == "" || len(plans) != 0 {
 		t.Fatalf("an unquotable first-provider rigging was accepted: %+v", result)
+	}
+}
+
+// A provider whose alternative was skipped leaves the later steps' sources
+// whichever way it was skipped (#866): with Hyper3D's rigging unpriced, its
+// animation is not quoted either, although Hyper3D has an animation service,
+// the same as when its rigging could not be resolved.
+func TestProductionPlanSkippedAlternativeProviderIsNotQuotedAtLaterSteps(t *testing.T) {
+	product, err := catalog.LoadDefault()
+	if err != nil {
+		t.Fatal(err)
+	}
+	offerings := func() []generation.Offering {
+		native := func(unit, label, amount string) *schema.NativePricing {
+			return &schema.NativePricing{Version: 1, Unit: unit, UnitLabel: label, BaseAmount: amount}
+		}
+		list := sourceProviderOfferings()
+		for index := range list {
+			if list[index].ID == "hyper3d-rig" {
+				list[index].NativePricing = nil
+			}
+		}
+		return append(list,
+			generation.Offering{ID: "tripo-animation", Revision: "v1", Capability: "animation", Enabled: true, Default: true,
+				ProviderID: "tripo", Domain: generation.DomainProcessing, CreditsMetered: true,
+				NativePricing: native("tripo.credit", "Tripo credits", "10")},
+			generation.Offering{ID: "hyper3d-animation", Revision: "v1", Capability: "animation", Enabled: true,
+				ProviderID: "hyper3d", Domain: generation.DomainProcessing, CreditsMetered: true,
+				NativePricing: native("hyper3d.credit", "Hyper3D credits", "1")})
+	}
+	repository := newMemoryChatRepository()
+	repository.sessions["session-a"] = chat.Session{ID: "session-a", OwnerID: "owner-a"}
+	service := newChatService(t, repository)
+	store := &recordingProductionPlans{}
+	service.SetProductionPlans(chat.ProductionPlanPolicy{
+		Budget: shippedBudgetSchema(t), Offerings: offerings, Store: store,
+		SourceProviderFirst: []generation.Capability{"rigging", "animation"}, Candidates: product.Application().Chat.Candidates,
+		Logger: slog.New(slog.NewTextHandler(&bytes.Buffer{}, nil)),
+	})
+	result, err := service.ProposeProductionPlan(context.Background(), planCommand(`{"title":"候选后绑骨动画","steps":[`+
+		candidateGroup+`,{"capability":"rigging","purpose":"绑骨"},{"capability":"animation","purpose":"动画"}],`+crossProviderBudgets+`}`))
+	if err != nil || result.Error != "" || len(store.plans) != 1 {
+		t.Fatalf("proposal = %+v err=%v", result, err)
+	}
+	for _, step := range store.plans[0].Steps {
+		if step.Capability == "rigging" && step.Optional || step.Capability == "animation" && step.Optional {
+			t.Fatalf("an alternative of the skipped provider is in the plan: %+v", store.plans[0].Steps)
+		}
 	}
 }
 

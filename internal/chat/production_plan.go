@@ -527,12 +527,25 @@ func (policy *ProductionPlanPolicy) planStepCandidates(command ToolCommand, step
 				}
 				return nil, refusal
 			}
-			if followed := FollowSourceProvider(provider, offering, offerings); !slices.Contains(next, followed) {
-				next = append(next, followed)
+			if alternative && !locked && policy.followsSourceProvider(capability) && offering.ProviderID != provider {
+				// The provider has no service of its own for this step, so the
+				// step fell back to the Catalog default. Whether that service
+				// accepts this provider's model is not known (a Meshy
+				// animation for a Rodin-rigged model), and quoting it would
+				// also put its unit into the budget the person approves: the
+				// alternative is left out. If this provider's model is the one
+				// chosen, the step runs outside the plan through the one-step
+				// approval card (#866).
+				policy.skipAlternative(command, capability, provider, "该来源供应商没有此能力的自家服务")
+				continue
 			}
+			followed := FollowSourceProvider(provider, offering, offerings)
 			key := quote{offering.ID, index}
 			if alternative && quoted[key] {
 				// The same service as an earlier provider's: one quote.
+				if !slices.Contains(next, followed) {
+					next = append(next, followed)
+				}
 				continue
 			}
 			estimated := budget.EstimateOffering(offering)
@@ -546,6 +559,12 @@ func (policy *ProductionPlanPolicy) planStepCandidates(command ToolCommand, step
 					continue
 				}
 				return nil, "step " + capability + " has no server credit estimate and cannot be budgeted"
+			}
+			// A skipped alternative leaves its provider out of the later steps'
+			// sources, whichever way it was skipped: only providers whose step
+			// is quoted (or already quoted by another) are followed on.
+			if !slices.Contains(next, followed) {
+				next = append(next, followed)
 			}
 			quoted[key] = true
 			offeringID := model
@@ -720,12 +739,19 @@ func (policy *ProductionPlanPolicy) stepOfferingFor(command ToolCommand, capabil
 	return resolution.Offering, resolution.Source != ModelSourceDefault, ""
 }
 
+// followsSourceProvider reports a capability whose service follows the
+// provider that made the source (#839): the steps the processing tools declare
+// in source_provider_first.
+func (policy *ProductionPlanPolicy) followsSourceProvider(capability string) bool {
+	return slices.Contains(policy.SourceProviderFirst, generation.Capability(capability))
+}
+
 // sourceProviderDefault is the default pick of a declared step that follows a
 // model of sourceProvider (#839): the preferred Offering among that provider's
 // own. nil keeps the Catalog's default, which is also what a step with no
 // service of that provider keeps (the tools ask the person there).
 func (policy *ProductionPlanPolicy) sourceProviderDefault(capability, sourceProvider string) func([]generation.Offering) (generation.Offering, bool) {
-	if sourceProvider == "" || !slices.Contains(policy.SourceProviderFirst, generation.Capability(capability)) {
+	if sourceProvider == "" || !policy.followsSourceProvider(capability) {
 		return nil
 	}
 	return func(running []generation.Offering) (generation.Offering, bool) {
