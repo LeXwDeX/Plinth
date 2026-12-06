@@ -458,7 +458,14 @@ func (s *Server) decideTaskGrant(writer http.ResponseWriter, request *http.Reque
 	// for) a later turn of the session that waits on another card.
 	if grant.Source == executiongrant.AgentPending && grant.SessionID != "" && grant.TriggerTurnID != "" &&
 		s.chatScheduler != nil {
-		if active, err := s.agentGrantTurnActive(request, owner, grant.SessionID, grant.TriggerTurnID); err == nil && active {
+		active, err := s.agentGrantTurnActive(request, owner, grant.SessionID, grant.TriggerTurnID)
+		if err != nil && s.logger != nil {
+			// The decision is written; the turn, if any, resumes at its consent
+			// wait timeout instead of now.
+			s.logger.WarnContext(request.Context(), "任务接口决定 Agent 授权后读取触发回合失败，未唤醒",
+				"grant_request_id", grant.RequestID, "error", err)
+		}
+		if err == nil && active {
 			s.chatScheduler.ResumeConsentWait(string(owner), grant.SessionID)
 		}
 	}
