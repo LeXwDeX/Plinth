@@ -125,6 +125,16 @@ func TestReviseInsertUsesEachContingencyOnce(t *testing.T) {
 		Reason: "再用一次预案"}); !errors.Is(err, ErrRevisionOutsidePlan) {
 		t.Fatalf("second insert of one contingency = %v, want ErrRevisionOutsidePlan", err)
 	}
+	// #922: the repair the server added for another provider is the same
+	// declared repair, so it does not insert after the declared one ran.
+	other := budget.PlanContingency{ID: "pivot@resize", Trigger: []string{"pivot_bottom_center"},
+		Step: budget.PlanStep{Capability: "resize", OfferingID: "resize", Estimate: budget.Legacy(3)}}
+	if _, err := service.Revise(ctx, ReviseCommand{OwnerID: "owner", SessionID: "session", PlanID: plan.ID,
+		ExpectedPlanVersion: paused.Version, Operation: OperationInsert, StepIndex: 0,
+		ContingencyID: other.ID, Contingency: &other, Parameters: json.RawMessage(`{"origin_at":"bottom"}`),
+		Reason: "换另一家的预案再修一次"}); !errors.Is(err, ErrRevisionOutsidePlan) {
+		t.Fatalf("another provider's repair after the declared one = %v, want ErrRevisionOutsidePlan", err)
+	}
 }
 
 // #665: the cap counts the Agent's retries only. A step the person retried

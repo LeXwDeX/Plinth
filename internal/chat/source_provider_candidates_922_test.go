@@ -91,10 +91,17 @@ func TestProductionPlanQuotesTheRepairForEveryProviderOfACandidateGroup(t *testi
 	}
 	// The worst case holds the Hyper3D repair as well: two candidates, the
 	// alternative rigging and its repair.
+	found := false
 	for _, total := range plan.EstimatedTotals() {
-		if total.Unit == "hyper3d.credit" && total.Micros != 1500000+500000+500000 {
-			t.Fatalf("hyper3d total = %+v", total)
+		if total.Unit == "hyper3d.credit" {
+			found = true
+			if total.Micros != 1500000+500000+500000 {
+				t.Fatalf("hyper3d total = %+v", total)
+			}
 		}
+	}
+	if !found {
+		t.Fatalf("the estimated totals leave out hyper3d.credit: %+v", plan.EstimatedTotals())
 	}
 }
 
@@ -121,7 +128,7 @@ func TestProductionPlanBudgetMustCoverTheRepairOfEveryProvider(t *testing.T) {
 			t.Fatal(err)
 		}
 		if accepted != (result.Error == "" && len(store.plans) == 1) {
-			t.Fatalf("hyper3d.credit %s: accepted = %v, result = %+v", amount, !accepted, result)
+			t.Fatalf("hyper3d.credit %s: want accepted = %v, result = %+v", amount, accepted, result)
 		}
 	}
 }

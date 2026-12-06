@@ -213,7 +213,13 @@ func (policy *ProductionPlanPolicy) buildContingencies(command ToolCommand,
 	}
 	seenIDs := map[string]bool{}
 	contingencies := make([]budget.PlanContingency, 0, len(arguments.Contingencies))
-	var added []budget.PlanContingency
+	// The other providers' repairs (#922), with the provider each is for so a
+	// dropped one can be logged.
+	type addedRepair struct {
+		contingency budget.PlanContingency
+		provider    string
+	}
+	var added []addedRepair
 	for _, raw := range arguments.Contingencies {
 		id := strings.TrimSpace(raw.ID)
 		if id == "" || seenIDs[id] {
@@ -303,16 +309,22 @@ func (policy *ProductionPlanPolicy) buildContingencies(command ToolCommand,
 			quoted = append(quoted, other.ID)
 			otherStep := step
 			otherStep.OfferingID, otherStep.Estimate = string(other.ID), otherEstimate
-			added = append(added, budget.PlanContingency{ID: otherID, Trigger: triggers, Step: otherStep})
+			added = append(added, addedRepair{
+				contingency: budget.PlanContingency{ID: otherID, Trigger: triggers, Step: otherStep},
+				provider:    provider,
+			})
 		}
 	}
 	// An added id never takes the place of one the Agent declared, whichever
-	// order they came in.
+	// order they came in; a dropped one is logged like any skipped alternative.
 	for _, extra := range added {
-		if !seenIDs[extra.ID] {
-			seenIDs[extra.ID] = true
-			contingencies = append(contingencies, extra)
+		if seenIDs[extra.contingency.ID] {
+			policy.skipAlternative(command, extra.contingency.Step.Capability, extra.provider,
+				"contingency id "+extra.contingency.ID+" is already declared")
+			continue
 		}
+		seenIDs[extra.contingency.ID] = true
+		contingencies = append(contingencies, extra.contingency)
 	}
 	return contingencies, ""
 }

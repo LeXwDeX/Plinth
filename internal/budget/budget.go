@@ -200,6 +200,18 @@ type PlanContingency struct {
 	Step    PlanStep `json:"step"`
 }
 
+// DeclaredContingencyID is the declared repair a contingency id stands for. A
+// repair the server adds for another provider of a candidate group (#922) has
+// the id "<declared id>@<Offering id>": it is the same declared repair for
+// that provider's model, and a declared repair inserts once (#665), whichever
+// provider's id the Agent names.
+func DeclaredContingencyID(id string) string {
+	if at := strings.LastIndex(id, "@"); at > 0 {
+		return id[:at]
+	}
+	return id
+}
+
 // AcceptanceCriterion is one final-delivery condition the person approves on
 // the plan card (#251). Statement is frozen in the proposal turn's language.
 type AcceptanceCriterion struct {
@@ -518,8 +530,13 @@ func (p Plan) CheckpointLine() string {
 func (p Plan) ContingencyLine(format AmountFormat) string {
 	parts := make([]string, 0, len(p.Contingencies))
 	for _, contingency := range p.Contingencies {
-		part := contingency.ID + "（触发 " + strings.Join(contingency.Trigger, "/") + "）：" +
-			contingency.Step.Capability + "，约 " + format.One(contingency.Step.Estimate)
+		part := contingency.ID + "（触发 " + strings.Join(contingency.Trigger, "/") + "）：" + contingency.Step.Capability
+		if contingency.Step.OfferingID != "" {
+			// One capability may have a repair per provider (#922): the
+			// Agent picks the id by the service of the model it repairs.
+			part += "（" + contingency.Step.OfferingID + "）"
+		}
+		part += "，约 " + format.One(contingency.Step.Estimate)
 		parts = append(parts, part)
 	}
 	return strings.Join(parts, "；")

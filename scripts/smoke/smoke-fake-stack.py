@@ -2077,7 +2077,7 @@ def scenario_plan_providers(api, offerings):
                for item in (card.get("plan") or {}).get("contingencies") or []]
     record("plan-providers: the card quotes the repair for each provider too (#922)",
            len(repairs) == 2 and repairs[0][0] == "retry" and repairs[0][2] == "tripo.credit" and
-           repairs[1][0].startswith("retry@") and repairs[1][2] == "hyper3d.credit" and repairs[0][1] != repairs[1][1],
+           str(repairs[1][0] or "").startswith("retry@") and repairs[1][2] == "hyper3d.credit" and repairs[0][1] != repairs[1][1],
            f"contingencies={repairs}")
     budget_id = card.get("request_id") or ""
     status, rejected = api.json("PUT", f"/api/v1/chat/sessions/{session}/budgets/{budget_id}",

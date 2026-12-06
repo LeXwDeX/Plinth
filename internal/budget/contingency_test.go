@@ -79,6 +79,22 @@ func TestPromptLinesListAcceptanceCheckpointsAndContingencies(t *testing.T) {
 	if _, found := plan.Contingency("pivot"); !found {
 		t.Fatal("Contingency must find the declared id")
 	}
+	// #922: with a repair per provider, the line names each one's service so
+	// the Agent picks the id by the model it repairs.
+	plan.Contingencies = append(plan.Contingencies, budget.PlanContingency{
+		ID: "pivot@hyper3d/resize", Trigger: []string{"pivot_bottom_center"},
+		Step: budget.PlanStep{Capability: "resize", OfferingID: "hyper3d/resize", Estimate: budget.Legacy(3)},
+	})
+	line = plan.ContingencyLine(budget.AmountFormat{LegacyLabel: "积分", Separator: " · "})
+	if !strings.Contains(line, "pivot@hyper3d/resize（触发 pivot_bottom_center）：resize（hyper3d/resize）") {
+		t.Fatalf("contingency line = %q", line)
+	}
+	if got := budget.DeclaredContingencyID("pivot@hyper3d/resize"); got != "pivot" {
+		t.Fatalf("declared id = %q", got)
+	}
+	if got := budget.DeclaredContingencyID("pivot"); got != "pivot" {
+		t.Fatalf("declared id = %q", got)
+	}
 	if _, found := plan.CheckpointAfter("remesh"); !found {
 		t.Fatal("CheckpointAfter must find the declared capability")
 	}
