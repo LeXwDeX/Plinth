@@ -75,7 +75,8 @@ func Picture(spec PictureSpec) (File, error) {
 		return File{}, fmt.Errorf("fakeupstream: picture size %dx%d is outside 1..%d pixels and 1..%d per side", spec.Width, spec.Height, MaxPicturePixels, MaxPictureEdge)
 	}
 	// The drawn picture is cached without its mark, so the cache stays bounded
-	// by the sizes and variants asked for, never by the number of requests.
+	// by the sizes and variants asked for, never by the number of requests;
+	// WeightedPicture keeps its padded pictures the same way (#875).
 	mark := spec.Mark
 	spec.Mark = ""
 	if cached, ok := pictureCache.Load(spec); ok {

@@ -322,6 +322,11 @@ type task struct {
 	polls         int
 	// names are the files the download list offers.
 	names []string
+	// listed, when not nil, replaces names with the list a Rigging submission
+	// asked for (DownloadListHeader); reads counts the finished download reads
+	// that list has answered (guarded by handler.mu).
+	listed []listedFile
+	reads  int
 	// form is the form of a /rodin or /rodin_texture_only task (nil for Bang):
 	// the PBR pack it delivers follows it (DeliveredModel, TextureModel).
 	form map[string]string
@@ -1184,6 +1189,16 @@ func (h *handler) submitHandler(k kind) http.HandlerFunc {
 		sample := h.submit[k.Path]
 		uuids, _ := fakeupstream.Dig(sample, "jobs", "uuids")
 		count := len(uuids.([]any))
+		var listed []listedFile
+		if k.Need == "rigging" {
+			var message string
+			if listed, message = downloadListOf(r); message != "" {
+				body := fakeupstream.Clone(h.badBody)
+				body["message"] = []any{message}
+				writeJSON(w, http.StatusBadRequest, body)
+				return
+			}
+		}
 		t := &task{uuid: h.newUUID(), kind: k, scenario: fakeupstream.ScenarioOf(r), expiredIssues: fakeupstream.ExpiredIssues(r)}
 		// Observed on the official service: a texture request whose model is the tiny
 		// one-triangle fixture GLB is accepted and then ends with every job Failed
@@ -1196,6 +1211,7 @@ func (h *handler) submitHandler(k kind) http.HandlerFunc {
 			t.jobs = append(t.jobs, h.newUUID())
 		}
 		t.names = h.downloadNames(k, form.fields)
+		t.listed = listed
 		if k.Need == "prompt-or-images" || k.Path == textureRoute {
 			t.form = form.fields
 		}
@@ -1422,11 +1438,21 @@ func (h *handler) postDownload(w http.ResponseWriter, r *http.Request) {
 	// Asked before the jobs finish, the official API answers an empty list.
 	if h.finished(t) {
 		issue := h.env.IssueArtifactURLs(t.uuid)
-		for _, name := range t.names {
-			list = append(list, map[string]any{
-				"name": name, "url": h.env.SignArtifactURL(
-					h.env.ArtifactOriginFor(r)+Prefix+"/files/"+t.uuid+"/"+name, t.scenario, issue),
-			})
+		sign := func(name string) string {
+			return h.env.SignArtifactURL(h.env.ArtifactOriginFor(r)+Prefix+"/files/"+t.uuid+"/"+name, t.scenario, issue)
+		}
+		if t.listed != nil {
+			h.mu.Lock()
+			t.reads++
+			reads := t.reads
+			h.mu.Unlock()
+			for _, file := range t.listed {
+				list = append(list, map[string]any{"name": file.Name, "url": file.link(reads, sign)})
+			}
+		} else {
+			for _, name := range t.names {
+				list = append(list, map[string]any{"name": name, "url": sign(name)})
+			}
 		}
 	}
 	body["list"] = list
@@ -1450,7 +1476,7 @@ func (h *handler) getFile(w http.ResponseWriter, r *http.Request) {
 	name := r.PathValue("name")
 	var file fakeupstream.File
 	var err error
-	switch path.Ext(name) {
+	switch strings.ToLower(path.Ext(name)) {
 	case ".glb":
 		// The PBR pack of a generation and the textures of a Texture task follow
 		// their request; the Extreme-High tier's extra mesh and the Bang outputs
