@@ -140,3 +140,93 @@ func TestFilesGoneScenario(t *testing.T) {
 		t.Fatal("a normal task lost its output")
 	}
 }
+
+// The official task lifecycle page (read 2026-12-04) says a task_id whose files
+// have expired, passed to a downstream conversion or processing endpoint, is
+// refused with HTTP 400 and code 2006 (#847). A task that still holds its files
+// (an ordinary one, one that only shows the retention fields, a files-expired
+// task before its expired read) is accepted as before.
+func TestExpiredSourceTaskIsRefusedByDownstreamEndpoints(t *testing.T) {
+	downstream := map[string]map[string]any{
+		"/animations/rig-check": {},
+		"/animations/rig":       {"model": "v3.0-20260909"},
+		"/models/convert":       {"format": "GLTF"},
+		"/mesh/decimate":        decimateSampleRequest("SOURCE"),
+		"/mesh/segment":         {"model": "v2.0-20260430"},
+		"/models/texture":       {"model": "v3.5-20260815"},
+	}
+	post := func(f *fixture, path, source string) (int, map[string]any) {
+		body := map[string]any{"input": source}
+		for name, value := range downstream[path] {
+			body[name] = value
+		}
+		if path == "/mesh/decimate" {
+			body = decimateSampleRequest(source)
+		}
+		status, _, response := f.do(http.MethodPost, path, key, body)
+		return status, response
+	}
+	for path := range downstream {
+		t.Run(path, func(t *testing.T) {
+			f := newFixture(t, fakeupstream.Config{})
+			gone := f.create("/generation/text-to-model", textBody(), "fake-files-gone")
+			f.finish(gone, "fake-files-gone")
+			status, response := post(f, path, gone)
+			if status != http.StatusBadRequest || field(t, response, "code") != float64(2006) {
+				t.Fatalf("a files-gone source = %d %v, want 400 with code 2006", status, response)
+			}
+
+			// files-expired: the first finished read still holds the files, every
+			// later read does not; the source is refused only from then on.
+			expiring := f.create("/generation/text-to-model", textBody(), "fake-files-expired")
+			f.finish(expiring, "fake-files-expired")
+			if status, response := post(f, path, expiring); status != http.StatusOK {
+				t.Fatalf("a files-expired source before its expired read = %d %v", status, response)
+			}
+			f.do(http.MethodGet, "/tasks/"+expiring, "fake-files-expired", nil)
+			if status, response := post(f, path, expiring); status != http.StatusBadRequest || field(t, response, "code") != float64(2006) {
+				t.Fatalf("a files-expired source after its expired read = %d %v, want 400 with code 2006", status, response)
+			}
+
+			// A task that only shows the retention fields, and an ordinary one, keep their files.
+			for _, word := range []string{"fake-files-retention", key} {
+				source := f.create("/generation/text-to-model", textBody(), word)
+				f.finish(source, word)
+				f.do(http.MethodGet, "/tasks/"+source, word, nil)
+				if status, response := post(f, path, source); status != http.StatusOK {
+					t.Fatalf("a source created as %s = %d %v", word, status, response)
+				}
+			}
+		})
+	}
+}
+
+// The deadline and the creation time the fake reports come from the fake's own
+// clock (fakeupstream.Config.Now), not from the wall clock, so a test that
+// injects a clock gets the same window every day (#847). The task object's
+// created_at agrees with the date the deadline was computed from.
+func TestRetentionFieldsFollowTheFakesClock(t *testing.T) {
+	now := time.Date(2030, time.March, 3, 10, 30, 0, 0, time.UTC)
+	f := newFixture(t, fakeupstream.Config{Now: func() time.Time { return now }})
+	id := f.create("/generation/text-to-model", textBody(), "fake-files-retention")
+	// Every poll of the task, not only the finished one, names the same creation time.
+	_, _, queued := f.do(http.MethodGet, "/tasks/"+id, "fake-files-retention", nil)
+	if got := field(t, queued, "data", "status"); got != "queued" {
+		t.Fatalf("first poll status = %v, want queued", got)
+	}
+	if got, has := queued["data"].(map[string]any)["created_at"]; !has || got != "2030-03-03T10:30:00Z" {
+		t.Fatalf("queued created_at = %v (present %v), want the task's creation time", got, has)
+	}
+	_, body := f.finish(id, "fake-files-retention")
+	if got := field(t, body, "data", "files_expire_at"); got != "2030-03-11T00:00:00Z" {
+		t.Fatalf("files_expire_at = %v, want the injected creation date plus 8 days", got)
+	}
+	if got := field(t, body, "data", "created_at"); got != "2030-03-03T10:30:00Z" {
+		t.Fatalf("created_at = %v, want the task's creation time (the deadline is computed from it)", got)
+	}
+	gone := f.create("/generation/text-to-model", textBody(), "fake-files-gone")
+	_, goneBody := f.finish(gone, "fake-files-gone")
+	if got := field(t, goneBody, "data", "files_expire_at"); got != "2030-03-03T00:00:00Z" {
+		t.Fatalf("an expired task's files_expire_at = %v, want the start of the creation day", got)
+	}
+}

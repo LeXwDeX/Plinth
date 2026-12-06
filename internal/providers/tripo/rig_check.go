@@ -7,6 +7,7 @@ import (
 	"errors"
 	"net/http"
 	"net/url"
+	"strconv"
 	"strings"
 
 	"github.com/LeXwDeX/Plinth/internal/generation"
@@ -264,6 +265,24 @@ func rigCheckCheckpoint(request generation.ObserveRequest) (rigCheckState, error
 	}
 	return state, nil
 }
+
+// hasRigCheckOutput reports whether the task object carries an output at all: an
+// absent key, a JSON null and an empty object are no report (Tripo answers
+// "output": {} on a task that has no output yet, the captured running polls),
+// so with files_expired they are the omitted output of an expired task; any
+// other value is a report to validate.
+func hasRigCheckOutput(raw json.RawMessage) bool {
+	trimmed := bytes.TrimSpace(raw)
+	if len(trimmed) == 0 || bytes.Equal(trimmed, []byte("null")) {
+		return false
+	}
+	var fields map[string]json.RawMessage
+	if json.Unmarshal(trimmed, &fields) == nil && fields != nil && len(fields) == 0 {
+		return false
+	}
+	return true
+}
+
 func rigCheckOutput(raw json.RawMessage) ([]byte, error) {
 	if rigcheckreport.CheckJSONBounds(raw) != nil {
 		return nil, rigCheckProtocolError()
@@ -330,9 +349,12 @@ func (a *Adapter) observeRigCheck(ctx context.Context, request generation.Observ
 	}
 	observation.Opaque = bytes.Clone(request.Opaque)
 	// The report is the task's output, and an expired task has none (#836):
-	// report it as it is, not as an invalid report (#852). The flag is the
-	// evidence; a missing output without it stays a protocol error.
-	if observation.Phase == generation.UpstreamCompleted && observation.ResultExpired {
+	// report it as it is, not as an invalid report (#852). The report decides,
+	// not the flag (#847): a report that is there is delivered even when
+	// files_expired is true, so a task that never had files cannot turn every
+	// Rig Check into an expiry. Only a missing report together with the flag is
+	// the expired result; a missing report without it stays a protocol error.
+	if observation.Phase == generation.UpstreamCompleted && observation.ResultExpired && !hasRigCheckOutput(data["output"]) {
 		observation.Artifacts = nil
 		return observation, nil
 	}
@@ -343,6 +365,12 @@ func (a *Adapter) observeRigCheck(ctx context.Context, request generation.Observ
 		}
 		if int64(len(normalized)) > output.MaxBytes {
 			return generation.Observation{}, rigCheckProtocolError()
+		}
+		if observation.ResultExpired {
+			// The report is delivered, so this is an ordinary completion: drop
+			// the expired flag and the files-expired observation key with it.
+			observation.ResultExpired = false
+			observation.DedupeKey = privateDedupeKey(request.Job.RemoteID, strings.ToLower(strings.TrimSpace(value.Status)), strconv.Itoa(value.Progress))
 		}
 		observation.Artifacts = []generation.ArtifactClaim{{ID: string(request.AttemptID) + ":rig-check-report", Role: output.Role, Variant: output.Variant, MediaType: rigcheckreport.MediaType, Inline: normalized}}
 	}

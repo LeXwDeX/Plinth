@@ -1752,12 +1752,16 @@ func (m *Module) newAttempt(task Task, ordinal int) *Attempt {
 	}
 }
 
+// genericUpstreamFailureDetail is the reason of a failure that has none of its
+// own, the last step after the Schema's texts (providerFailure, #867).
+const genericUpstreamFailureDetail = "上游调用失败"
+
 func providerFailure(err error, submitting bool) *Failure {
 	var providerErr *ProviderError
 	if errors.As(err, &providerErr) && providerErr.Failure != nil {
 		copy := *providerErr.Failure
 		if copy.SafeDetail == "" {
-			copy.SafeDetail = "上游调用失败"
+			copy.SafeDetail = genericUpstreamFailureDetail
 		}
 		return &copy
 	}

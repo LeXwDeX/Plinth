@@ -855,7 +855,7 @@ func (h *handler) create(k kind) http.HandlerFunc {
 			writeJSON(w, http.StatusBadRequest, h.envelope(h.taskError, 1004, message, "Refer to the API documentation for parameter requirements"))
 			return
 		}
-		t := &task{id: h.newID(), kind: k, typ: k.Type, request: body, scenario: fakeupstream.ScenarioOf(r), expiredIssues: fakeupstream.ExpiredIssues(r), created: time.Now().UTC(), filesGone: requestedScenario(r, scenarioFilesGone)}
+		t := &task{id: h.newID(), kind: k, typ: k.Type, request: body, scenario: fakeupstream.ScenarioOf(r), expiredIssues: fakeupstream.ExpiredIssues(r), created: h.env.Now().UTC(), filesGone: requestedScenario(r, scenarioFilesGone)}
 		t.filesExpiring = t.filesGone || requestedScenario(r, scenarioFilesExpired)
 		t.filesRetention = t.filesExpiring || requestedScenario(r, scenarioFilesRetention)
 		t.usdAmounts = requestsUSD(r)
@@ -958,6 +958,12 @@ func (h *handler) create(k kind) http.HandlerFunc {
 				}
 				if !h.acceptsSource(k, source) {
 					writeJSON(w, http.StatusBadRequest, h.envelope(h.taskError, 1004, "Invalid input parameter", "Refer to the API documentation for parameter requirements"))
+					return
+				}
+				if h.filesLost(source) {
+					// A task whose files have expired is no source for a downstream
+					// endpoint (task lifecycle page, read 2026-12-04, #847).
+					writeJSON(w, http.StatusBadRequest, h.envelope(h.taskError, 2006, expiredSourceMessage, "Refer to the API documentation for parameter requirements"))
 					return
 				}
 				if k.Path == "/mesh/smartsegment" {
@@ -1235,9 +1241,17 @@ func (h *handler) pollBody(r *http.Request, t *task, status string) map[string]a
 	// retarget poll) keeps its own input: only a task's own type repeats the request.
 	ownTemplate := data["type"] == t.typ
 	data["task_id"], data["type"], data["status"] = t.id, t.typ, status
+	// The default polls keep the real samples' fixed timestamp; a task that
+	// shows the retention fields reports its creation time on the fake's clock
+	// in every poll, so files_expire_at can be read against it (files_expiry.go,
+	// #847).
+	stamp := fixedTimestamp
+	if t.filesRetention {
+		stamp = t.created.Format(time.RFC3339)
+	}
 	for _, key := range []string{"created_at", "completed_at"} {
 		if _, has := data[key]; has {
-			data[key] = fixedTimestamp
+			data[key] = stamp
 		}
 	}
 	t.bill(data, status)

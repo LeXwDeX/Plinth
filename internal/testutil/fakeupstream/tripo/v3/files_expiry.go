@@ -32,6 +32,13 @@ import (
 //     expired object. A step that never reads a finished task before it
 //     expires, such as a Rig Check, which completes at its first finished read,
 //     can only meet the expiry this way (#861).
+//
+// A task whose files are gone is no source for a downstream endpoint: the page
+// says its task_id is refused with HTTP 400 and code 2006 (register:
+// tripo-v3/expired-source-2006, constructed; #847). The fake answers that at
+// creation for a files-gone task and, for a files-expired one, from its second
+// finished read on. The creation time (files_expire_at's date, and created_at
+// and completed_at on the retention scenarios) comes from the fake's clock.
 const (
 	scenarioFilesRetention = "files-retention"
 	scenarioFilesExpired   = "files-expired"
@@ -56,6 +63,20 @@ func (h *handler) noteFinishedRead(t *task) bool {
 	h.mu.Lock()
 	defer h.mu.Unlock()
 	t.finishedReads++
+	return t.filesExpiring && (t.filesGone || t.finishedReads > 1)
+}
+
+// expiredSourceMessage is the message of the 2006 refusal of a source task
+// whose files have expired. The code and the status are the page's; the text is
+// the fake's own (the page gives none).
+const expiredSourceMessage = "The task's files have expired"
+
+// filesLost reports whether the files of a task are already gone at this
+// moment: a files-gone task from the start, a files-expired one from its
+// second finished read on. It only reads; a read of the task is what counts.
+func (h *handler) filesLost(t *task) bool {
+	h.mu.Lock()
+	defer h.mu.Unlock()
 	return t.filesExpiring && (t.filesGone || t.finishedReads > 1)
 }
 

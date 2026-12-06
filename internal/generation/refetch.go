@@ -540,13 +540,27 @@ const UpstreamCodeResultExpired = "result_expired"
 // resultExpiredFailure is the terminal failure of a Task whose upstream result
 // expired: not retryable (the files are deleted, no download or read brings them
 // back) and not ambiguous (the upstream said so). The text is the Schema's
-// result_expired; a frozen snapshot that predates it falls back to the refetch
-// text so the failure never has an empty reason.
+// result_expired. A frozen snapshot that predates it (#295, #836) takes the
+// running Catalog's wording, then the refetch text, frozen before current; a
+// Catalog that declares none of them (result_expired is only required with
+// result_refetch) ends with the generic upstream failure text, so the failure
+// never has an empty reason (#867).
 func (m *Module) resultExpiredFailure(task Task, class FailureClass) *Failure {
-	messages := m.executionMessages(task)
-	detail := messages.ResultExpired
-	if detail == "" {
-		detail = messages.RefetchResultUnavailable
+	frozen := m.executionMessages(task)
+	var current ExecutionMessages
+	if found, ok := m.catalog.Get(task.Offering.ID); ok {
+		current = found.ExecutionMessages
+	}
+	detail := ""
+	for _, text := range []string{
+		frozen.ResultExpired, current.ResultExpired,
+		frozen.RefetchResultUnavailable, current.RefetchResultUnavailable,
+		genericUpstreamFailureDetail,
+	} {
+		if text != "" {
+			detail = text
+			break
+		}
 	}
 	return &Failure{Class: class, SafeDetail: detail, UpstreamCode: UpstreamCodeResultExpired}
 }
