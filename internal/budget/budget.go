@@ -204,9 +204,10 @@ type PlanContingency struct {
 // repair the server adds for another provider of a candidate group (#922) has
 // the id "<declared id>@<Offering id>": it is the same declared repair for
 // that provider's model, and a declared repair inserts once (#665), whichever
-// provider's id the Agent names.
+// provider's id the Agent names. A declared id never holds "@", so the cut is
+// at the first one: an Offering id holding "@" still reads as its declared id.
 func DeclaredContingencyID(id string) string {
-	if at := strings.LastIndex(id, "@"); at > 0 {
+	if at := strings.Index(id, "@"); at > 0 {
 		return id[:at]
 	}
 	return id

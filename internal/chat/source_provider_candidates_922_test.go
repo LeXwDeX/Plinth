@@ -226,7 +226,9 @@ func TestProductionPlanSkipsARepairAlternativeThatCannotBeQuoted(t *testing.T) {
 		if len(plans[0].Contingencies) != 1 || plans[0].Contingencies[0].Step.OfferingID != "tripo-rig" {
 			t.Fatalf("%s: contingencies = %+v, want only the Tripo repair", name, plans[0].Contingencies)
 		}
-		if !strings.Contains(logs, "level=WARN") || !strings.Contains(logs, "provider=hyper3d") {
+		// One WARN for the skipped rigging alternative and one for the
+		// skipped repair: the first alone must not satisfy the check.
+		if strings.Count(logs, "level=WARN") < 2 || strings.Count(logs, "provider=hyper3d") < 2 {
 			t.Fatalf("%s: the skipped repair was not logged: %q", name, logs)
 		}
 	}
