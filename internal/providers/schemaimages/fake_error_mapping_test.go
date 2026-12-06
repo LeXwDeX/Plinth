@@ -62,13 +62,20 @@ func declaredImageMapping(t *testing.T, connection string) *generation.ErrorMapp
 // the failure the Adapter reports (nil when it succeeded).
 func startImage(t *testing.T, c imageConnection, baseURL, key string) *generation.Failure {
 	t.Helper()
+	return startImageWith(t, c, baseURL, key, http.DefaultClient)
+}
+
+// startImageWith is startImage with the HTTP client the adapter sends through,
+// for faults a fake selects by a request header the adapter itself never sets.
+func startImageWith(t *testing.T, c imageConnection, baseURL, key string, client *http.Client) *generation.Failure {
+	t.Helper()
 	product, err := catalog.LoadDefault()
 	if err != nil {
 		t.Fatal(err)
 	}
 	offering, input := normalizedInput(t, product, c.offering, `{"prompt":"a plain red cube"}`)
 	adapter, err := schemaimages.New(schemaimages.Config{
-		BaseURL: baseURL, APIKey: key, HTTPClient: http.DefaultClient,
+		BaseURL: baseURL, APIKey: key, HTTPClient: client,
 		ErrorMapping: declaredImageMapping(t, c.connection), InputAssets: officialAssetStore{},
 	})
 	if err != nil {
@@ -287,14 +294,46 @@ func TestJimengConnectionReadsTheDocumentedErrorCodes(t *testing.T) {
 		{"OutputImageSensitiveContentDetected 400", 400, body("OutputImageSensitiveContentDetected"), generation.FailureContentRejected, false},
 		{"InvalidParameter 400", 400, body("InvalidParameter"), generation.FailureInvalidInput, false},
 		{"AuthenticationError 401", 401, body("AuthenticationError"), generation.FailureAuthentication, false},
-		// #750: the real 2026-11-29 refusal of a closed endpoint (HTTP 400, official
-		// text "closed or temporarily unavailable"). It says nothing about the
-		// person's input, so it is not invalid_input; the same model id answers the
-		// same way until the provider reopens it, so the system does not resubmit.
-		// The body is the recorded one (register jimeng-api-v3/closed-endpoint).
-		{"InvalidEndpoint.ClosedEndpoint 400", 400, `{"error":{"code":"InvalidEndpoint.ClosedEndpoint","message":"The request targeted an endpoint that is currently closed or temporarily unavailable. Request id: [redacted]","param":"","type":"Bad Request"}}`, generation.FailureUpstreamUnavailable, false},
 	}
 	runStubbedAnswers(t, jimeng, func(url string) string { return url }, answers)
+}
+
+// headerRoundTripper sets request headers on every call: the adapter sends no
+// X-Fake-* header of its own, so a fault the fake selects by header is driven
+// through the client the adapter uses.
+type headerRoundTripper struct {
+	next    http.RoundTripper
+	headers map[string]string
+}
+
+func (h headerRoundTripper) RoundTrip(request *http.Request) (*http.Response, error) {
+	request = request.Clone(request.Context())
+	for name, value := range h.headers {
+		request.Header.Set(name, value)
+	}
+	return h.next.RoundTrip(request)
+}
+
+// #750: the closed-endpoint refusal (the recorded 2026-11-29 answer, register
+// jimeng-api-v3/closed-endpoint) comes from the Jimeng fake itself, so the
+// adapter, the declared code table and the fake agree. It says nothing about
+// the person's input, so it is not invalid_input; the same model id answers the
+// same way until the provider reopens it, so the system does not resubmit.
+func TestJimengConnectionReadsTheFakesClosedEndpoint(t *testing.T) {
+	fake, err := fakeupstream.New(fakeupstream.Config{}, jimengapiv3.Version())
+	if err != nil {
+		t.Fatal(err)
+	}
+	server := httptest.NewServer(fake)
+	t.Cleanup(server.Close)
+	client := &http.Client{Transport: headerRoundTripper{
+		next:    http.DefaultTransport,
+		headers: map[string]string{jimengapiv3.UpstreamCodeHeader: jimengapiv3.ClosedEndpointCode},
+	}}
+	failure := startImageWith(t, imageConnections[2], server.URL+"/jimeng", "fake-key", client)
+	if failure == nil || failure.Class != generation.FailureUpstreamUnavailable || failure.Retryable {
+		t.Fatalf("closed endpoint: failure = %+v, want class %s, not retryable", failure, generation.FailureUpstreamUnavailable)
+	}
 }
 
 // The Catalog's declared code tables name only classes a Task can end in, and no
