@@ -183,9 +183,20 @@ func (policy *ProductionPlanPolicy) buildCheckpoints(command ToolCommand, steps 
 // buildContingencies validates the declared repair steps and quotes them. A
 // repair must be offered by the fix table of a trigger check or be a retained
 // correction capability; its estimate counts toward the approved limit.
+//
+// sourceProviders are the providers of the models the plan's steps may leave
+// (#866) and stepProviders the ones each capability's last step was quoted
+// for. A repair that follows its source's provider is quoted and pinned at the
+// first one, as before; for every other provider that gives it a service of
+// its own, the server adds that service's repair as a further contingency
+// (#922), so whichever provider's model the person keeps, its repair is in the
+// plan, its unit is in the approved limit and the pins of the capability
+// (Plan.PinnedOfferings) list that provider's service beside the first's.
+// The added ones are the server's, not declared by the Agent: they take the id
+// "<id>@<offering>" and do not count toward max_contingencies.
 func (policy *ProductionPlanPolicy) buildContingencies(command ToolCommand,
-	arguments proposedPlanArguments, plan budget.Plan, sourceProvider string,
-	stepProviders map[string]string) ([]budget.PlanContingency, string) {
+	arguments proposedPlanArguments, plan budget.Plan, sourceProviders []string,
+	stepProviders map[string][]string) ([]budget.PlanContingency, string) {
 	maximum := policy.Budget.MaxContingencies
 	if maximum > 0 && len(arguments.Contingencies) > maximum {
 		return nil, "at most " + strconv.Itoa(maximum) + " contingencies may be declared"
@@ -202,6 +213,7 @@ func (policy *ProductionPlanPolicy) buildContingencies(command ToolCommand,
 	}
 	seenIDs := map[string]bool{}
 	contingencies := make([]budget.PlanContingency, 0, len(arguments.Contingencies))
+	var added []budget.PlanContingency
 	for _, raw := range arguments.Contingencies {
 		id := strings.TrimSpace(raw.ID)
 		if id == "" || seenIDs[id] {
@@ -241,14 +253,18 @@ func (policy *ProductionPlanPolicy) buildContingencies(command ToolCommand,
 		// A repair runs on the model the plan's steps make, so a declared
 		// source_provider_first step (rigging) is quoted and pinned at that
 		// model's provider, as the processing tools run it (#839): the
-		// provider its own step of the plan was quoted at when there is one
+		// providers its own step of the plan was quoted for when there is one
 		// (a later platform conversion leaves none, but the repaired rigging
-		// still runs on the model before it), otherwise the plan's last one.
-		provider := sourceProvider
+		// still runs on the model before it), otherwise the plan's last ones.
+		providers := sourceProviders
 		if before, planned := stepProviders[capability]; planned {
-			provider = before
+			providers = before
 		}
-		offering, _, refusal := policy.stepOfferingFor(command, capability, strings.TrimSpace(raw.Step.Model), provider)
+		if len(providers) == 0 {
+			providers = []string{""}
+		}
+		model := strings.TrimSpace(raw.Step.Model)
+		offering, _, refusal := policy.stepOfferingFor(command, capability, model, providers[0])
 		if refusal != "" {
 			return nil, refusal
 		}
@@ -256,15 +272,47 @@ func (policy *ProductionPlanPolicy) buildContingencies(command ToolCommand,
 		if offering.CreditsMetered && estimated.Micros <= 0 {
 			return nil, "contingency " + id + " has no server credit estimate and cannot be budgeted"
 		}
-		contingencies = append(contingencies, budget.PlanContingency{
-			ID: id, Trigger: triggers,
-			Step: budget.PlanStep{
-				Capability: capability,
-				OfferingID: string(offering.ID),
-				Purpose:    purpose,
-				Estimate:   estimated,
-			},
-		})
+		step := budget.PlanStep{Capability: capability, OfferingID: string(offering.ID), Purpose: purpose, Estimate: estimated}
+		contingencies = append(contingencies, budget.PlanContingency{ID: id, Trigger: triggers, Step: step})
+		// The other providers' repairs (#922): left out, with a WARN, when the
+		// provider has no service of its own, the service cannot be quoted or
+		// it is one already quoted; none of them refuses the plan.
+		if !policy.followsSourceProvider(capability) {
+			continue
+		}
+		quoted := []generation.OfferingID{offering.ID}
+		for _, provider := range providers[1:] {
+			other, locked, refusal := policy.stepOfferingFor(command, capability, model, provider)
+			if refusal != "" {
+				policy.skipAlternative(command, capability, provider, refusal)
+				continue
+			}
+			if slices.Contains(quoted, other.ID) {
+				continue
+			}
+			if policy.fellBackToDefault(capability, provider, other, locked) {
+				policy.skipAlternative(command, capability, provider, "该来源供应商没有此能力的自家服务")
+				continue
+			}
+			otherEstimate := budget.EstimateOffering(other)
+			if other.CreditsMetered && otherEstimate.Micros <= 0 {
+				policy.skipAlternative(command, capability, provider, "no server credit estimate")
+				continue
+			}
+			otherID := id + "@" + string(other.ID)
+			quoted = append(quoted, other.ID)
+			otherStep := step
+			otherStep.OfferingID, otherStep.Estimate = string(other.ID), otherEstimate
+			added = append(added, budget.PlanContingency{ID: otherID, Trigger: triggers, Step: otherStep})
+		}
+	}
+	// An added id never takes the place of one the Agent declared, whichever
+	// order they came in.
+	for _, extra := range added {
+		if !seenIDs[extra.ID] {
+			seenIDs[extra.ID] = true
+			contingencies = append(contingencies, extra)
+		}
 	}
 	return contingencies, ""
 }
