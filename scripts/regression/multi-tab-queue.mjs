@@ -35,7 +35,7 @@
 // 批准或拒绝卡一律走卡片按钮用的 PUT /api/v1/agent/consent（它会唤醒挂在卡上的回合）；只决定授权（PUT /api/v1/tasks/grants/<id>）
 // 不会唤醒，回合要等 consent_wait_timeout_seconds（默认 120 秒）才收束，排队消息也就迟迟发不出来。
 // 前置：dev-test 已发布含 #765 本轮改动的 fake 形态；每个用例每个引擎约 1 至 3 分钟（crash 要等持有记录过期，最长约 60 秒）。
-// MTQ_PARTS 选段时 crash 等段只在 chromium 跑；webkit 没有 Page.crash。
+// crash 段只在 chromium 跑（webkit 没有 Page.crash，打印 SKIP）；其余各段两个引擎都跑。
 // 最后一行 `=== multi-tab-queue: PASS=n FAIL=n ===`；有 FAIL 时退出码 1。
 import { requireFake, launch, newContext, helpers, reporter, outDir, sleep, tag } from './lib.mjs';
 
@@ -59,7 +59,7 @@ const { rec, finish } = reporter('multi-tab-queue');
 // The decision goes through the route the card's buttons use (PUT /api/v1/agent/consent), which also wakes the turn that
 // is suspended on the card; deciding the grant alone (PUT /api/v1/tasks/grants/<id>) leaves that turn running until its
 // consent wait times out (consent_wait_timeout_seconds, 120 s), long after the queue should have drained.
-async function decide(h, sid, decision) {
+async function decide(h, sid, decision, label = '') {
   const cards = await pendingCards(h, sid);
   let decided = 0;
   for (const card of cards) {
@@ -68,7 +68,7 @@ async function decide(h, sid, decision) {
     else console.log(`INFO decide ${decision} ${card.request_id}: HTTP ${status}`);
   }
   // Nothing decided means the turn is never woken and the queue never drains: say so here, not as a later settle timeout.
-  rec(cards.length > 0 && decided > 0, `decide ${decision}: 至少一张卡经 agent/consent 决定成功`, `卡=${cards.length} 成功=${decided}`);
+  rec(cards.length > 0 && decided > 0, `${label ? `${label} ` : ''}decide ${decision}: 至少一张卡经 agent/consent 决定成功`, `卡=${cards.length} 成功=${decided}`);
   return decided;
 }
 async function pendingCards(h, sid) {
@@ -289,7 +289,7 @@ async function basic(browser, engine, { noLocks = false } = {}) {
     await sleep(4000);
     rec(postsOf(posts, m1).length + postsOf(posts, m2).length === 0, `${label} 回合进行中没有任何排队消息被发出`);
     await A.h.shot(`basic-${label.replace(' ', '-')}-queued`);
-    await decide(A.h, sid, 'deny');
+    await decide(A.h, sid, 'deny', label);
     const settled = await settle(pair, [m1, m2]);
     rec(settled, `${label} 拒绝批准卡后两条排队消息都已发出并回复`);
     await assertSentOnceInOrder(pair, label, [m1, m2]);
@@ -319,7 +319,7 @@ async function cancel(browser, engine) {
     rec(await waitQueued(A, 1) && await waitQueued(B, 1) && await queuedOrder(B, [m1]), `${label} A 取消 B 排的那条后两页只剩 1 条`);
     const left = await stored(A, sid);
     rec(left.queue.length === 1 && left.queue[0].includes(m1), `${label} 存储里只剩保留的那条`, `条数=${left.queue.length}`);
-    await decide(A.h, sid, 'deny');
+    await decide(A.h, sid, 'deny', label);
     const settled = await settle(pair, [m1]);
     rec(settled, `${label} 留下的那条发出并回复`);
     assertPostCounts(pair, label, [m1], '留下的那条');
@@ -356,7 +356,7 @@ async function reload(browser, engine) {
     rec(kept.queue.length === 2, `${label} 存储里还有 2 条`, `条数=${kept.queue.length}`);
     await sleep(4000);
     rec(postsOf(posts, m1).length + postsOf(posts, m2).length === 0, `${label} 刷新本身与回合进行中都没有发出排队消息`);
-    await decide(A.h, sid, 'deny');
+    await decide(A.h, sid, 'deny', label);
     const settled = await settle(pair, [m1, m2]);
     rec(settled, `${label} 回合结束后两条都发出并回复`);
     await assertSentOnceInOrder(pair, label, [m1, m2]);
@@ -379,7 +379,7 @@ async function crash(browser, engine) {
     await waitQueued(B, 1);
     await sendFrom(B, `崩溃二 ${m2}`);
     rec(await waitQueued(A, 2) && await waitQueued(B, 2), `${label} 两页都显示 2 条`);
-    await decide(A.h, sid, 'deny');
+    await decide(A.h, sid, 'deny', label);
     const first = await A.h.waitFor(async () => postsOf(posts, m1)[0] || null, 90, 500);
     rec(Boolean(first), `${label} 第一条被其中一页认领并发出`, first ? `由 ${first.tab} 发出` : '');
     if (!first) throw new Error('the first queued turn was never sent');
@@ -388,7 +388,7 @@ async function crash(browser, engine) {
     // Both tabs POSTing the first turn is the no-Web-Locks claim race (see assertPostCounts): the other tab then also holds the
     // send, so the crash below does not hand anything over and the timing checks pass trivially. Say so instead of claiming it.
     await sleep(500);
-    const raced = new Set(postsOf(posts, m1).map((post) => post.tab)).size > 1;
+    let raced = new Set(postsOf(posts, m1).map((post) => post.tab)).size > 1;
     if (raced) {
       console.log(`WARN ${label} 两页都 POST 了第一条（无 Web Locks 回退的已知竞态，#908）：另一页也持有发送，这次崩溃没有真正检验持有记录过期后的接管；` +
         '要覆盖接管需要有 Web Locks 的基址（HTTPS 或 localhost）或没有该竞态时再跑');
@@ -407,7 +407,11 @@ async function crash(browser, engine) {
     // Without a crash the holder keeps its hold and sends on: the checks below would blame the hand-over instead.
     if (!didCrash) throw new Error('the holder page did not crash');
     const crashedAt = Date.now();
-    await decide(A.h, sid, 'deny');
+    // A duplicate POST of the first turn may land after the 500 ms look above: judge the race on every POST before the crash.
+    const racedLate = !raced && new Set(postsOf(posts, m1).filter((post) => post.at <= crashedAt).map((post) => post.tab)).size > 1;
+    if (racedLate) console.log(`WARN ${label} 崩溃前另一页也 POST 了第一条（无 Web Locks 回退的已知竞态，#908），接管时限按竞态处理`);
+    raced = raced || racedLate;
+    await decide(A.h, sid, 'deny', label);
     const second = await other.h.waitFor(async () => postsOf(posts, m2)[0] || null, (SEND_HOLD_MS + CRASH_MARGIN_MS + 30_000) / 1000, 500);
     const waited = second ? second.at - crashedAt : -1;
     rec(Boolean(second) && second.tab === other.name, `${label} 另一页（${other.name}）发出第二条`, second ? `崩溃后 ${Math.round(waited / 1000)} 秒` : '没有发出');
