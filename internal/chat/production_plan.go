@@ -382,10 +382,11 @@ func (policy *ProductionPlanPolicy) buildPlan(command ToolCommand, arguments pro
 	// provider, and a step that follows its source's provider is quoted for
 	// each of them (#866).
 	sourceProviders := []string{""}
-	// The provider each capability's last step was quoted at: a contingency
+	// The providers each capability's last step may run at: a contingency
 	// repairs that step, so it runs on the same model (#839). With several
-	// providers it is the first, the one the step itself is quoted at.
-	stepProviders := map[string]string{}
+	// providers the first is the one the step itself is quoted at, and the
+	// others are the sources a contingency is quoted for as well (#922).
+	stepProviders := map[string][]string{}
 	// The other providers' optional quotes (#866), kept apart and placed after
 	// every declared step: the step pairing (#410) gives each step the next
 	// Task of its capability in plan order, so an unpinned alternative placed
@@ -408,7 +409,7 @@ func (policy *ProductionPlanPolicy) buildPlan(command ToolCommand, arguments pro
 		if check != "" && !slices.Contains(policy.Checkpoints, check) {
 			return budget.Plan{}, nil, "step checkpoint " + check + " is not declared"
 		}
-		stepProviders[capability] = sourceProviders[0]
+		stepProviders[capability] = slices.Clone(sourceProviders)
 		planned, refusal := policy.planStepCandidates(command, step, capability, purpose, check, stepIndex+1,
 			&sourceProviders, &alternatives)
 		if refusal != "" {
@@ -433,7 +434,7 @@ func (policy *ProductionPlanPolicy) buildPlan(command ToolCommand, arguments pro
 		return budget.Plan{}, nil, refusal
 	}
 	plan.Checkpoints = checkpoints
-	contingencies, refusal := policy.buildContingencies(command, arguments, plan, sourceProviders[0], stepProviders)
+	contingencies, refusal := policy.buildContingencies(command, arguments, plan, sourceProviders, stepProviders)
 	if refusal != "" {
 		return budget.Plan{}, nil, refusal
 	}
@@ -529,7 +530,7 @@ func (policy *ProductionPlanPolicy) planStepCandidates(command ToolCommand, step
 			}
 			followed := FollowSourceProvider(provider, offering, offerings)
 			key := quote{offering.ID, index}
-			fallback := alternative && !locked && policy.followsSourceProvider(capability) && offering.ProviderID != provider
+			fallback := alternative && policy.fellBackToDefault(capability, provider, offering, locked)
 			if alternative && quoted[key] {
 				// The same service as an earlier provider's: one quote. Checked
 				// before the fallback below, so a default service an earlier
@@ -748,6 +749,16 @@ func (policy *ProductionPlanPolicy) stepOfferingFor(command ToolCommand, capabil
 // in source_provider_first.
 func (policy *ProductionPlanPolicy) followsSourceProvider(capability string) bool {
 	return slices.Contains(policy.SourceProviderFirst, generation.Capability(capability))
+}
+
+// fellBackToDefault reports a step that follows a model of provider and found
+// no service of that provider's own (#866): it fell back to the Catalog's
+// default service, whose acceptance of that provider's model is not known. A
+// source with no provider (a platform-processed model or an upload, "") keeps
+// every service as it was and quotes the default (#839), so it never falls
+// back (#923); a named or locked service is the person's, not a fallback.
+func (policy *ProductionPlanPolicy) fellBackToDefault(capability, provider string, offering generation.Offering, locked bool) bool {
+	return !locked && provider != "" && policy.followsSourceProvider(capability) && offering.ProviderID != provider
 }
 
 // sourceProviderDefault is the default pick of a declared step that follows a

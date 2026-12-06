@@ -138,9 +138,12 @@ func (s *Service) reviseInsert(ctx context.Context, plan *Plan, command ReviseCo
 	}
 	// A declared contingency is one approved repair, not a loop: once its
 	// step is in the plan, the same contingency cannot be inserted again
-	// (#665). A further repair is the person's decision.
+	// (#665). A further repair is the person's decision. The repairs the
+	// server added for the other providers of a candidate group (#922) are
+	// the same declared repair, so one of them in the plan uses it up.
+	declared := budget.DeclaredContingencyID(contingency.ID)
 	for _, existing := range plan.Steps {
-		if existing.ContingencyID == contingency.ID {
+		if existing.ContingencyID != "" && budget.DeclaredContingencyID(existing.ContingencyID) == declared {
 			return Plan{}, ErrRevisionOutsidePlan
 		}
 	}

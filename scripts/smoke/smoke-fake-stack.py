@@ -112,7 +112,8 @@ budget-without-a-plan raise a card, and extra credits are granted with the step;
 "plan-checkpoint" the #251 budget plan checkpoint: a failed inherited check pauses the next step,
 the declared contingency is inserted within the approved budget, and no second approval card appears;
 "plan-providers" the #866 plan card for a candidate group that spans two providers followed by a rigging step:
-one rigging quote per provider (the second optional, in its own unit); the proposal is denied, no 3D Task starts;
+one rigging quote per provider (the second optional, in its own unit) and one repair quote per provider (#922);
+the proposal is denied, no 3D Task starts;
 "preferences" the #241 session choices: four candidates, pick/reject with reasons, the next prompt carrying them,
 the framed block surviving compaction, edit/delete effects, and a second owner's 404;
 "agent" runs both agent scenarios, "hyper3d-agent" the Hyper3D chain alone,
@@ -2044,6 +2045,9 @@ def scenario_plan_providers(api, offerings):
              "candidates": {"source": "provider", "models": [TRIPO_P2_TEXT_TO_3D, HYPER3D_TEXT_TO_3D]}},
             {"capability": "rigging", "purpose": "绑骨"},
         ],
+        # #922: the repair of the rigging is quoted for each provider as well.
+        "correction_capabilities": ["rigging"],
+        "contingencies": [{"id": "retry", "trigger": ["task_failed"], "step": {"capability": "rigging", "purpose": "重新绑骨"}}],
         "budgets": [{"unit": "tripo.credit", "amount": 1000}, {"unit": "hyper3d.credit", "amount": 100}],
     }
     marker = "[[fake:tool:propose_production_plan " + json.dumps(plan, ensure_ascii=False, separators=(",", ":")) + "]]"
@@ -2069,6 +2073,12 @@ def scenario_plan_providers(api, offerings):
     record("plan-providers: the card quotes one rigging per provider of the candidates, the second one optional",
            len(steps) == 4 and units == ["tripo.credit", "hyper3d.credit"] and optional == [False, True],
            f"steps={[(step.get('capability'), step.get('optional'), (step.get('estimate') or {}).get('unit')) for step in steps]}")
+    repairs = [(item.get("id"), (item.get("step") or {}).get("offering_id"), ((item.get("step") or {}).get("estimate") or {}).get("unit"))
+               for item in (card.get("plan") or {}).get("contingencies") or []]
+    record("plan-providers: the card quotes the repair for each provider too (#922)",
+           len(repairs) == 2 and repairs[0][0] == "retry" and repairs[0][2] == "tripo.credit" and
+           str(repairs[1][0] or "").startswith("retry@") and repairs[1][2] == "hyper3d.credit" and repairs[0][1] != repairs[1][1],
+           f"contingencies={repairs}")
     budget_id = card.get("request_id") or ""
     status, rejected = api.json("PUT", f"/api/v1/chat/sessions/{session}/budgets/{budget_id}",
                                 decision_body(api, "deny"))

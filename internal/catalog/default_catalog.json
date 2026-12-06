@@ -1,7 +1,7 @@
 {
   "version": 1,
   "application": {
-    "revision": "2026-12-06.851.4",
+    "revision": "2026-12-07.922.1",
     "terminology": {
       "user_facing": [
         {
@@ -8398,7 +8398,7 @@
                 "items": {
                   "type": "object",
                   "properties": {
-                    "id": {"type": "string", "description": "Stable id the revision tool names, such as pivot."},
+                    "id": {"type": "string", "description": "Stable id the revision tool names, such as pivot. It must not contain @: the server names the repairs it adds for the other providers of a candidate group <id>@<offering id>."},
                     "trigger": {
                       "type": "array",
                       "minItems": 1,
