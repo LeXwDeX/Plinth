@@ -4,27 +4,38 @@
 // 单测碰不到的部分：同一个 BrowserContext 里两个 page 共享 localStorage、`storage` 事件和 Web Locks，对话里的排队消息
 // 在两页之间认领、持有、取消、刷新后保留，以及持有者崩溃后另一页接着发。
 //
-// 造数：每个用例一个新会话（Agent 专用账号，标题 rg-<时间戳> mtq-<用例>），批准方式 manual。标签 A 发
-// `[[fake:tool:create_model_3d {"prompt":"a plain cube"}]]` 停在批准卡上，回合因此一直在跑；排队消息是不带工具标记的
-// 普通文字，fake 对话模型只回一句话，所以会话里不产生任何 Task，也没有费用。3D 只走 fake；目标不是 fake 形态时退出码 2。
+// 造数：每个用例一个新会话（Agent 专用账号，标题 rg-<时间戳> mtq-<用例>），批准方式 manual。先出一张源图（refine_image，
+// 1 个 2D Task），标签 A 再发 `[[fake:tool:create_three_view {...}]]`：三视图的待批准卡会让回合一直在跑（停止按钮可见、
+// 停止接口 stopped:true）。不用 create_model_3d 的批准卡来停住回合：那种卡一出现本轮就以“仍在等待”收束、输入框不锁
+// （docs/product.md「批准卡」一条），回合不在跑，排队也就排不起来。三视图卡不在 pending-approvals 列表里，要读
+// GET /api/v1/chat/sessions/<会话>/three-views 里 slot 的 request_id。排队消息是不带工具标记的普通文字，fake 对话模型只回
+// 一句话，所以除了源图那 1 个 Task 外会话里不产生任何 Task，也没有费用。3D 只走 fake；目标不是 fake 形态时退出码 2。
 //
 // 用例（MTQ_PARTS 选，默认全部）：
-//   basic   认领：A、B 各排一条，两页都显示 2 条且顺序一致；回合进行中一条也没发出；拒绝批准卡回合结束后，两条各 POST 恰好
-//           一次、按序（两页都监听 request，记 Idempotency-Key），服务端每条用户消息各一次，会话零 Task，结束后两页队列为空且
-//           plinth.queuedTurns.hold:<会话> 已清除
+//   basic   认领：A、B 各排一条，两页都显示 2 条且顺序一致；回合进行中一条也没发出；拒绝三视图卡回合结束后，两条按序发出
+//           （两页都监听 request，记 Idempotency-Key；有 Web Locks 时每条 POST 恰好一次，见下），服务端每条用户消息各一次，
+//           会话只有源图 1 个 Task，结束后两页队列为空且 plinth.queuedTurns.hold:<会话> 已清除
 //   cancel  跨页取消：B 取消 A 排的、A 取消 B 排的，两页同步少一条；被取消的从不发出，留下的恰好发一次
 //   reload  刷新不丢：两页都刷新后队列还在、顺序不变、刷新本身不发出任何一条；回合结束后同 basic 的结论
 //   crash   持有者崩溃（CDP Page.crash，仅 chromium）：先认领的一页发出的那条自己也停在批准卡上，崩掉它；回合结束后另一页在
-//           SEND_HOLD_MS 加余量内发出剩下那条，且每条仍只一次
+//           SEND_HOLD_MS 加余量内发出剩下那条，且每条仍只一次。无 Web Locks 时若两页都 POST 了第一条（上述竞态），另一页自己也持有
+//           发送，这次崩溃没有检验接管，脚本打印 WARN 说明；要真正覆盖接管需要有 Web Locks 的基址
 //   nolocks 无 Web Locks 回退：addInitScript 删掉 Navigator.prototype.locks 后重跑 basic（只靠存储里的持有记录）
 // Web Locks 只在安全上下文（HTTPS 或 localhost）里有：BASE 是普通 HTTP 时 basic、cancel、reload、crash 实际也走无锁回退，
-// basic 的 navigator.locks 检查打印 SKIP 而不判 FAIL，有锁的路径要在 HTTPS 的 BASE 上跑才覆盖。
+// basic 的 navigator.locks 检查打印 SKIP 而不判 FAIL，有锁的路径要在 HTTPS 或 localhost 的 BASE 上跑才覆盖。
+// “每条 POST 恰好一次”的口径随有无 Web Locks 而不同：有锁时严格要求恰好一次；无锁（HTTP 基址或 nolocks）时只靠存储里的持有记录，
+// 两页同时认领同一条会各 POST 一次（间隔几毫秒、Idempotency-Key 相同），服务端靠幂等键只收一条。这条无锁回退的竞态是已知的
+// 产品缺口，这里不判 FAIL：改断言“同一条消息的所有 POST 带相同 Idempotency-Key、服务端该消息只出现一次、每页最多 POST 一次”，
+// 不同页的重复 POST 打印 WARN；同一页重复 POST 不是这个竞态，仍判 FAIL。crash 段遇到该竞态时接管时限打印 SKIP 而不判 PASS。
 // 后台降频（标签长时间在后台，心跳变慢，Web Lock 仍挡住另一页）不自动化：见末尾打印的人工步骤。
 //
 // 用法（地址与 Agent 专用账号由 release-env.py 注入，口令不进脚本、日志或回复）：
 //   python3 scripts/release-env.py smoke dev-test -- node scripts/regression/multi-tab-queue.mjs
 // 环境变量：MTQ_ENGINES=chromium,webkit（默认）；MTQ_PARTS=basic,cancel,reload,crash,nolocks；OUT；PLAYWRIGHT_MODULE_PATH。
+// 批准或拒绝卡一律走卡片按钮用的 PUT /api/v1/agent/consent（它会唤醒挂在卡上的回合）；只决定授权（PUT /api/v1/tasks/grants/<id>）
+// 不会唤醒，回合要等 consent_wait_timeout_seconds（默认 120 秒）才收束，排队消息也就迟迟发不出来。
 // 前置：dev-test 已发布含 #765 本轮改动的 fake 形态；每个用例每个引擎约 1 至 3 分钟（crash 要等持有记录过期，最长约 60 秒）。
+// crash 段只在 chromium 跑（webkit 没有 Page.crash，打印 SKIP）；其余各段两个引擎都跑。
 // 最后一行 `=== multi-tab-queue: PASS=n FAIL=n ===`；有 FAIL 时退出码 1。
 import { requireFake, launch, newContext, helpers, reporter, outDir, sleep, tag } from './lib.mjs';
 
@@ -35,26 +46,42 @@ const SEND_QUEUE_KEY = 'plinth.queuedTurns';
 const SEND_HOLD_PREFIX = 'plinth.queuedTurns.hold:';
 const SEND_HOLD_MS = 30_000;
 const CRASH_MARGIN_MS = 20_000;
-const STUCK = '[[fake:tool:create_model_3d {"prompt":"a plain cube"}]]';
+// 先出一张源图（SOURCE，1 个 2D Task），再用三视图标记（STUCK）让回合停在三视图待批准卡上。
+const SOURCE = '[[fake:tool:refine_image {"prompt":"a plain standing character on a white background"}]]';
+const STUCK = '[[fake:tool:create_three_view {"reference_handles":["@img1"],"subject_type":"humanoid"}]]';
+const SOURCE_TASKS = 1;
 
 const ENGINES = (process.env.MTQ_ENGINES || 'chromium,webkit').split(',').map((e) => e.trim()).filter(Boolean);
 const PARTS = (process.env.MTQ_PARTS || 'basic,cancel,reload,crash,nolocks').split(',').map((p) => p.trim()).filter(Boolean);
 const dir = outDir('multi-tab-queue');
 const { rec, finish } = reporter('multi-tab-queue');
 
-let decisionFieldName = null;
-async function decide(h, sid, decision) {
-  if (!decisionFieldName) {
-    const [, schema] = await h.api('GET', '/api/v1/schema');
-    decisionFieldName = (schema.schema || schema)?.chat?.api?.fields?.decision || 'decision';
-  }
+// The decision goes through the route the card's buttons use (PUT /api/v1/agent/consent), which also wakes the turn that
+// is suspended on the card; deciding the grant alone (PUT /api/v1/tasks/grants/<id>) leaves that turn running until its
+// consent wait times out (consent_wait_timeout_seconds, 120 s), long after the queue should have drained.
+async function decide(h, sid, decision, label = '') {
   const cards = await pendingCards(h, sid);
-  for (const card of cards) await h.api('PUT', `/api/v1/tasks/grants/${card.request_id}`, { [decisionFieldName]: decision });
-  return cards.length;
+  let decided = 0;
+  for (const card of cards) {
+    const [status] = await h.api('PUT', `/api/v1/agent/consent?scope=${encodeURIComponent(sid)}`, { request_id: card.request_id, approved: decision === 'approve' });
+    if (status < 300) decided += 1;
+    else console.log(`INFO decide ${decision} ${card.request_id}: HTTP ${status}`);
+  }
+  // Nothing decided means the turn is never woken and the queue never drains: say so here, not as a later settle timeout.
+  rec(cards.length > 0 && decided > 0, `${label ? `${label} ` : ''}decide ${decision}: 至少一张卡经 agent/consent 决定成功`, `卡=${cards.length} 成功=${decided}`);
+  return decided;
 }
 async function pendingCards(h, sid) {
   const [, body] = await h.api('GET', `/api/v1/chat/sessions/${sid}/pending-approvals`);
-  return (body.items || []).filter((item) => item.status === 'pending');
+  const cards = (body?.items || []).filter((item) => item.status === 'pending');
+  // A three-view card is not in the pending-approvals list: its request id is on the slot of the view group.
+  const [, views] = await h.api('GET', `/api/v1/chat/sessions/${sid}/three-views`);
+  for (const group of views?.items || []) {
+    for (const slot of group.slots || []) if (slot.status === 'awaiting_approval' && slot.request_id) cards.push({ request_id: slot.request_id });
+  }
+  // One request may show on both lists or on several slots: decide each request once.
+  const seen = new Set();
+  return cards.filter((card) => !seen.has(card.request_id) && seen.add(card.request_id));
 }
 
 /** Two pages of one logged-in context, both on the same session, with a recorder of the message POSTs each one sends. */
@@ -133,11 +160,20 @@ async function stored(tab, sid) {
 async function stuckPair(pair, label) {
   const { A, B, sid } = pair;
   await A.h.openSession(sid);
+  await A.h.sendTurn(sid, `${tag} ${label} 画一个角色 ${SOURCE}`, 90);
+  const source = await A.h.waitFor(async () => (await A.h.tasksOf(sid)).length >= SOURCE_TASKS, 30, 500);
+  rec(source, `${label} 源图 Task 已建立`);
+  // Without the source picture the three-view marker's @img1 resolves to nothing and no card ever shows.
+  if (!source) throw new Error('the source picture Task was not created');
+  await sleep(3000);
   await sendFrom(A, `${tag} ${label} start ${STUCK}`);
   const card = await A.h.waitFor(async () => (await pendingCards(A.h, sid)).length > 0, 90, 1000);
-  rec(card, `${label} A 的回合停在批准卡上`);
+  rec(card, `${label} A 的回合停在三视图批准卡上`);
   if (!card) throw new Error('no approval card');
   await B.h.openSession(sid);
+  // Whether the browser has Web Locks decides how strictly the POST counts are judged (see assertPostCounts).
+  pair.locks = true;
+  for (const tab of [A, B]) if (await tab.page.evaluate(() => typeof navigator.locks) !== 'object') pair.locks = false;
   // The stop control is a plain button, or the stop menu once the turn may go on in the background.
   const running = async (tab) => (await tab.h.tid('composer-stop').count()) + (await tab.h.tid('composer-stop-choices').count()) > 0;
   const bothRunning = await A.h.waitFor(async () => (await running(A)) && (await running(B)), 40, 500);
@@ -146,7 +182,7 @@ async function stuckPair(pair, label) {
   await sleep(6000);
   const still = (await pendingCards(A.h, sid)).length > 0 && (await running(A)) && (await running(B)) &&
     (await A.h.finalReplies(sid)) === repliesBefore;
-  rec(still, `${label} 等待批准期间回合保持进行中（卡未决、停止按钮在、没有最终回复）`);
+  rec(still, `${label} 等待批准期间回合保持进行中（卡未决、停止按钮在、没有新的最终回复）`);
   if (!still) throw new Error('the turn did not stay running while waiting for the approval');
 }
 
@@ -161,10 +197,42 @@ async function settle(pair, markers, seconds = 150) {
   return Boolean(done);
 }
 
+/**
+ * How often each marker's turn was POSTed. With Web Locks the claim is exclusive, so exactly once. Without them (a plain-HTTP
+ * BASE, or nolocks) only the stored hold keeps two tabs apart, and two tabs that claim at the same moment each POST the one
+ * turn (a few milliseconds apart, same Idempotency-Key; the server keeps one by the key): a known race of that fallback, so
+ * the judgement is that every POST of a message carries the same key and the server has the message once, with a WARN for a
+ * repeated POST. The server side is checked by the callers (userCount).
+ */
+function assertPostCounts(pair, label, markers, what = '每条排队消息的回合') {
+  const { posts, locks } = pair;
+  const counts = markers.map((marker) => postsOf(posts, marker).length);
+  if (locks) {
+    rec(counts.every((n) => n === 1), `${label} ${what} POST 恰好一次`, `POST 次数=${counts.join(',')}`);
+    return;
+  }
+  rec(counts.every((n) => n >= 1), `${label} ${what}至少 POST 一次`, `POST 次数=${counts.join(',')}`);
+  const sameKey = markers.every((marker) => new Set(postsOf(posts, marker).map((post) => post.key)).size === 1 &&
+    postsOf(posts, marker).every((post) => post.key));
+  rec(sameKey, `${label} ${what}的所有 POST 带相同的 Idempotency-Key`);
+  // The known race is two tabs claiming the same turn; one tab POSTing a turn twice is not that race and stays a FAIL.
+  const oncePerTab = markers.every((marker) => {
+    const tabs = postsOf(posts, marker).map((post) => post.tab);
+    return new Set(tabs).size === tabs.length;
+  });
+  rec(oncePerTab, `${label} ${what}每页最多 POST 一次（重复只允许来自不同的页）`);
+  markers.forEach((marker, i) => {
+    const sent = postsOf(posts, marker);
+    if (sent.length > 1) {
+      console.log(`WARN ${label} 无 Web Locks：同一条消息被 POST 了 ${sent.length} 次（${sent.map((post) => post.tab).join(',')}，间隔 ${sent[sent.length - 1].at - sent[0].at} ms，` +
+        `Idempotency-Key ${new Set(sent.map((post) => post.key)).size === 1 ? '相同' : '不同'}）；无 Web Locks 回退不保证客户端只发一次，服务端按同键只收一条（#908、R-908），不判 FAIL（第 ${i + 1} 条）`);
+    }
+  });
+}
+
 async function assertSentOnceInOrder(pair, label, markers) {
   const { A, sid, posts } = pair;
-  const counts = markers.map((marker) => postsOf(posts, marker).length);
-  rec(counts.every((n) => n === 1), `${label} 每条排队消息的回合 POST 恰好一次`, `POST 次数=${counts.join(',')}`);
+  assertPostCounts(pair, label, markers);
   const sent = markers.map((marker) => postsOf(posts, marker)[0]);
   rec(sent.every(Boolean) && sent.every((post, i) => i === 0 || post.at >= sent[i - 1].at), `${label} 两条按排队顺序发出`,
     sent.map((post) => (post ? post.tab : '-')).join('>'));
@@ -173,7 +241,7 @@ async function assertSentOnceInOrder(pair, label, markers) {
   const users = [];
   for (const marker of markers) users.push(await userCount(A.h, sid, marker));
   rec(users.every((n) => n === 1), `${label} 服务端消息列表里每条用户消息恰好一次`, `用户消息次数=${users.join(',')}`);
-  rec((await A.h.tasksOf(sid)).length === 0, `${label} 会话零 Task`);
+  rec((await A.h.tasksOf(sid)).length === SOURCE_TASKS, `${label} 会话只有源图 ${SOURCE_TASKS} 个 Task`);
 }
 
 async function assertClean(pair, label) {
@@ -221,7 +289,7 @@ async function basic(browser, engine, { noLocks = false } = {}) {
     await sleep(4000);
     rec(postsOf(posts, m1).length + postsOf(posts, m2).length === 0, `${label} 回合进行中没有任何排队消息被发出`);
     await A.h.shot(`basic-${label.replace(' ', '-')}-queued`);
-    await decide(A.h, sid, 'deny');
+    await decide(A.h, sid, 'deny', label);
     const settled = await settle(pair, [m1, m2]);
     rec(settled, `${label} 拒绝批准卡后两条排队消息都已发出并回复`);
     await assertSentOnceInOrder(pair, label, [m1, m2]);
@@ -251,14 +319,14 @@ async function cancel(browser, engine) {
     rec(await waitQueued(A, 1) && await waitQueued(B, 1) && await queuedOrder(B, [m1]), `${label} A 取消 B 排的那条后两页只剩 1 条`);
     const left = await stored(A, sid);
     rec(left.queue.length === 1 && left.queue[0].includes(m1), `${label} 存储里只剩保留的那条`, `条数=${left.queue.length}`);
-    await decide(A.h, sid, 'deny');
+    await decide(A.h, sid, 'deny', label);
     const settled = await settle(pair, [m1]);
     rec(settled, `${label} 留下的那条发出并回复`);
-    rec(postsOf(posts, m1).length === 1, `${label} 留下的那条 POST 恰好一次`);
+    assertPostCounts(pair, label, [m1], '留下的那条');
     rec(postsOf(posts, m2).length === 0 && postsOf(posts, m3).length === 0, `${label} 被取消的两条从不发出`);
     rec(await userCount(A.h, sid, m1) === 1 && await userCount(A.h, sid, m2) === 0 && await userCount(A.h, sid, m3) === 0,
       `${label} 服务端只有留下的那条用户消息`);
-    rec((await A.h.tasksOf(sid)).length === 0, `${label} 会话零 Task`);
+    rec((await A.h.tasksOf(sid)).length === SOURCE_TASKS, `${label} 会话只有源图 ${SOURCE_TASKS} 个 Task`);
     await assertClean(pair, label);
   } finally {
     await pair.ctx.close();
@@ -288,7 +356,7 @@ async function reload(browser, engine) {
     rec(kept.queue.length === 2, `${label} 存储里还有 2 条`, `条数=${kept.queue.length}`);
     await sleep(4000);
     rec(postsOf(posts, m1).length + postsOf(posts, m2).length === 0, `${label} 刷新本身与回合进行中都没有发出排队消息`);
-    await decide(A.h, sid, 'deny');
+    await decide(A.h, sid, 'deny', label);
     const settled = await settle(pair, [m1, m2]);
     rec(settled, `${label} 回合结束后两条都发出并回复`);
     await assertSentOnceInOrder(pair, label, [m1, m2]);
@@ -311,12 +379,23 @@ async function crash(browser, engine) {
     await waitQueued(B, 1);
     await sendFrom(B, `崩溃二 ${m2}`);
     rec(await waitQueued(A, 2) && await waitQueued(B, 2), `${label} 两页都显示 2 条`);
-    await decide(A.h, sid, 'deny');
+    await decide(A.h, sid, 'deny', `${label} 崩溃前`);
     const first = await A.h.waitFor(async () => postsOf(posts, m1)[0] || null, 90, 500);
     rec(Boolean(first), `${label} 第一条被其中一页认领并发出`, first ? `由 ${first.tab} 发出` : '');
     if (!first) throw new Error('the first queued turn was never sent');
     const holder = first.tab === 'A' ? A : B;
     const other = holder === A ? B : A;
+    // Both tabs POSTing the first turn is the no-Web-Locks claim race (see assertPostCounts): the other tab then also holds the
+    // send, so the crash below does not hand anything over and the timing checks pass trivially. Say so instead of claiming it.
+    await sleep(500);
+    // With Web Locks a duplicate is not the known race: assertPostCounts judges it a FAIL, so do not call it the race here.
+    const raceNote = pair.locks ? '有 Web Locks 时不该出现，POST 次数判定为 FAIL' : '无 Web Locks 回退不保证客户端只发一次，服务端按同键只收一条，#908';
+    const gapOf = (list) => (list.length > 1 ? `间隔 ${list[list.length - 1].at - list[0].at} ms` : '');
+    let raced = new Set(postsOf(posts, m1).map((post) => post.tab)).size > 1;
+    if (raced) {
+      console.log(`WARN ${label} 两页都 POST 了第一条（${raceNote}，${gapOf(postsOf(posts, m1))}）：另一页也持有发送，这次崩溃没有真正检验持有记录过期后的接管；` +
+        '要覆盖接管需要有 Web Locks 的基址（HTTPS 或 localhost）或没有该竞态时再跑');
+    }
     const card = await A.h.waitFor(async () => (await pendingCards(A.h, sid)).length > 0, 90, 1000);
     rec(card, `${label} 第一条的回合停在批准卡上（持有者持有发送）`);
     const hold = await stored(other, sid);
@@ -331,15 +410,25 @@ async function crash(browser, engine) {
     // Without a crash the holder keeps its hold and sends on: the checks below would blame the hand-over instead.
     if (!didCrash) throw new Error('the holder page did not crash');
     const crashedAt = Date.now();
-    await decide(A.h, sid, 'deny');
+    // A duplicate POST of the first turn may land after the 500 ms look above: judge the race on every POST before the crash.
+    const beforeCrash = postsOf(posts, m1).filter((post) => post.at <= crashedAt);
+    const racedLate = !raced && new Set(beforeCrash.map((post) => post.tab)).size > 1;
+    // The gap tells the claim race (milliseconds apart) from a tab that ignored the stored hold later on.
+    if (racedLate) console.log(`WARN ${label} 崩溃前另一页也 POST 了第一条（${raceNote}，${gapOf(beforeCrash)}），接管时限按竞态处理`);
+    raced = raced || racedLate;
+    await decide(A.h, sid, 'deny', `${label} 崩溃后`);
     const second = await other.h.waitFor(async () => postsOf(posts, m2)[0] || null, (SEND_HOLD_MS + CRASH_MARGIN_MS + 30_000) / 1000, 500);
     const waited = second ? second.at - crashedAt : -1;
     rec(Boolean(second) && second.tab === other.name, `${label} 另一页（${other.name}）发出第二条`, second ? `崩溃后 ${Math.round(waited / 1000)} 秒` : '没有发出');
-    rec(Boolean(second) && waited <= SEND_HOLD_MS + CRASH_MARGIN_MS, `${label} 在 SEND_HOLD_MS(${SEND_HOLD_MS / 1000}s) 加余量(${CRASH_MARGIN_MS / 1000}s)内发出`, `${Math.round(waited / 1000)} 秒`);
+    if (raced) {
+      // The other tab held the send itself, so how soon it sent says nothing about taking over an expired hold.
+      console.log(`SKIP ${label} 接管时限：两页都持有发送（${raceNote}），第二条 ${Math.round(waited / 1000)} 秒后发出，不代表持有记录过期后的接管`);
+    } else {
+      rec(Boolean(second) && waited <= SEND_HOLD_MS + CRASH_MARGIN_MS, `${label} 在 SEND_HOLD_MS(${SEND_HOLD_MS / 1000}s) 加余量(${CRASH_MARGIN_MS / 1000}s)内发出`, `${Math.round(waited / 1000)} 秒`);
+    }
     const settled = await settle({ ...pair, A: other }, [m1, m2]);
     rec(settled, `${label} 两条都已回复`);
-    rec(postsOf(posts, m1).length === 1 && postsOf(posts, m2).length === 1, `${label} 每条 POST 仍恰好一次`,
-      `POST 次数=${postsOf(posts, m1).length},${postsOf(posts, m2).length}`);
+    assertPostCounts(pair, label, [m1, m2], '每条');
     rec(await userCount(other.h, sid, m1) === 1 && await userCount(other.h, sid, m2) === 1, `${label} 服务端每条用户消息恰好一次`);
     rec(await other.h.waitFor(async () => (await queuedCount(other)) === 0, 15, 500), `${label} 存活页的排队框已清空`);
     const left = await stored(other, sid);
