@@ -49,6 +49,11 @@ func (executor *Executor) compatibleOfferings(
 // chat.SourceProvider) keeps its candidates and never asks.
 func (executor *Executor) sourceProviderCandidates(processing *catalog.ChatToolProcessingSchema, capability generation.Capability,
 	source generation.Task, candidates []selectedOffering) (kept []selectedOffering, none bool) {
+	if processing == nil || !slices.Contains(processing.SourceProviderFirst, capability) || len(candidates) == 0 {
+		// Checked before reading the Catalog's Offerings: a step that does
+		// not follow its source's provider keeps its candidates as before.
+		return candidates, false
+	}
 	return executor.sourceProviderCandidatesOf(processing, capability,
 		chat.SourceProvider(source.Offering.ProviderID, executor.gateway.Offerings("")), candidates)
 }

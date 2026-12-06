@@ -272,3 +272,26 @@ func TestProductionPlanSkipsAnAlternativeThatCannotBeQuoted(t *testing.T) {
 		t.Fatalf("an unquotable first-provider rigging was accepted: %+v", result)
 	}
 }
+
+// The alternatives are placed after every declared step: the step pairing
+// (#410) gives each step the next Task of its capability in plan order, so an
+// unpinned alternative between two declared rigging steps would take the
+// second rigging Task and leave the declared step not run.
+func TestProductionPlanAlternativeDoesNotTakeALaterDeclaredStepsTask(t *testing.T) {
+	plan := proposeCrossProvider(t, candidateGroup+`,{"capability":"rigging","purpose":"绑骨"},`+
+		`{"capability":"remesh","purpose":"减面"},{"capability":"rigging","purpose":"再绑骨"}`, "")
+	if last := plan.Steps[len(plan.Steps)-1]; len(plan.Steps) != 6 || !last.Optional || last.Estimate != hyperRigQuote {
+		t.Fatalf("steps = %+v, want the Hyper3D alternative after every declared step", plan.Steps)
+	}
+	statuses := budget.PlanStepStatuses(budget.StepStatusInput{Plan: plan, PlanState: budget.StateActive,
+		Tasks: []budget.StepTask{
+			{TaskID: "a", Capability: "text-to-3d", OfferingID: "tripo-3d", Succeeded: true, Finished: true},
+			{TaskID: "b", Capability: "text-to-3d", OfferingID: "hyper3d-3d", Succeeded: true, Finished: true},
+			{TaskID: "c", Capability: "rigging", OfferingID: "tripo-rig", Succeeded: true, Finished: true},
+			{TaskID: "d", Capability: "remesh", OfferingID: "meshy-remesh", Succeeded: true, Finished: true},
+			{TaskID: "e", Capability: "rigging", OfferingID: "meshy-rig", Succeeded: true, Finished: true},
+		}})
+	if !budget.RequiredStepsDone(statuses) {
+		t.Fatalf("the alternative took a declared step's Task: %+v", statuses)
+	}
+}

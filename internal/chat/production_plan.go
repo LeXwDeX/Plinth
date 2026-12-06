@@ -386,7 +386,12 @@ func (policy *ProductionPlanPolicy) buildPlan(command ToolCommand, arguments pro
 	// repairs that step, so it runs on the same model (#839). With several
 	// providers it is the first, the one the step itself is quoted at.
 	stepProviders := map[string]string{}
-	alternatives := 0
+	// The other providers' optional quotes (#866), kept apart and placed after
+	// every declared step: the step pairing (#410) gives each step the next
+	// Task of its capability in plan order, so an unpinned alternative placed
+	// between declared steps would take the Task of a later declared step of
+	// the same capability and leave that step not run.
+	var alternatives []budget.PlanStep
 	for stepIndex, step := range arguments.Steps {
 		capability := strings.TrimSpace(step.Capability)
 		purpose := strings.TrimSpace(step.Purpose)
@@ -413,10 +418,11 @@ func (policy *ProductionPlanPolicy) buildPlan(command ToolCommand, arguments pro
 	}
 	// The other providers' optional quotes (#866) are the server's, not steps
 	// the Agent declared: they never push a plan over the declared maximum.
-	if maxSteps > 0 && len(plan.Steps)-alternatives > maxSteps {
-		return budget.Plan{}, nil, "the plan expands to " + strconv.Itoa(len(plan.Steps)-alternatives) +
+	if maxSteps > 0 && len(plan.Steps) > maxSteps {
+		return budget.Plan{}, nil, "the plan expands to " + strconv.Itoa(len(plan.Steps)) +
 			" steps, over the declared maximum of " + strconv.Itoa(maxSteps) + "; reduce the candidates or steps"
 	}
+	plan.Steps = append(plan.Steps, alternatives...)
 	acceptance, refusal := policy.acceptanceFor(command, plan.Steps)
 	if refusal != "" {
 		return budget.Plan{}, nil, refusal
@@ -451,9 +457,10 @@ func (policy *ProductionPlanPolicy) buildPlan(command ToolCommand, arguments pro
 // identity: only one of them runs, the person's choice of model decides which,
 // so the plan may complete without the rest, and the approved limit covers the
 // unit of each. On return sourceProviders are the providers the step leaves,
-// and alternatives counts the optional quotes added for the other providers.
+// and the optional quotes for the other providers are appended to
+// alternatives instead of the returned steps.
 func (policy *ProductionPlanPolicy) planStepCandidates(command ToolCommand, step proposedPlanStep,
-	capability, purpose, check string, group int, sourceProviders *[]string, alternatives *int) ([]budget.PlanStep, string) {
+	capability, purpose, check string, group int, sourceProviders *[]string, alternatives *[]budget.PlanStep) ([]budget.PlanStep, string) {
 	models := []string{strings.TrimSpace(step.Model)}
 	declared := step.Candidates
 	if declared != nil {
@@ -541,9 +548,6 @@ func (policy *ProductionPlanPolicy) planStepCandidates(command ToolCommand, step
 				return nil, "step " + capability + " has no server credit estimate and cannot be budgeted"
 			}
 			quoted[key] = true
-			if alternative {
-				*alternatives++
-			}
 			offeringID := model
 			if locked {
 				offeringID = string(offering.ID)
@@ -566,11 +570,13 @@ func (policy *ProductionPlanPolicy) planStepCandidates(command ToolCommand, step
 				// before approving the plan, not only after the step ran (#129).
 				stepPlan.PurposeBudgetNote = policy.PurposeBudgetNote(command, offering)
 			}
+			if alternative {
+				*alternatives = append(*alternatives, stepPlan)
+				continue
+			}
 			planned = append(planned, stepPlan)
 		}
 	}
-	// The primary quotes first, then the alternatives, so the card and the
-	// step pairing (#410) read the first provider's quote as the step.
 	*sourceProviders = next
 	return planned, ""
 }
