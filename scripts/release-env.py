@@ -11,7 +11,7 @@ secrets. deploy/environments.example.json is its template.
   release-env.py release <env> [--revision SHA] [--acceptance-note ID] [--release-version NAME] [--live-upstream]
   release-env.py release <env> [--revision SHA] [--acceptance-note ID] [--release-version NAME] [--live-chat]
   release-env.py release prod --build-on-host [--revision SHA] --acceptance-note ID [--release-version NAME]
-  release-env.py prepare prod --release-version NAME --acceptance-note ID [--revision SHA]
+  release-env.py prepare prod --release-version NAME --acceptance-note ID [--revision SHA] [--real-2d-report FILE]
   release-env.py activate prod [--confirm-image <first 12 hex of the image ID>]   # without it: card, exit 2
   release-env.py finish prod                                 # after acceptance: drop the full backup
   release-env.py discard prod [--tag TAG --revision SHA]
@@ -1048,6 +1048,45 @@ NOTE_TEXT = {
 }
 
 
+REAL_2D_NOTE = "real-2d-not-covered"
+# A reason the gate's whitelist rejected: the card says <非法值> like the gate, not that no reason was written.
+REAL_2D_BAD_REASON_NOTE = "real-2d-gap-reason-invalid"
+
+
+def real_2d_note(path):
+    """#738: the prepared-record note for a real 2D gap, from the report given to prepare (the file release-gate.py
+    reads with --real-2d-report); None for no report, covered, or a substitute model. A report that does not parse
+    or does not hold up is refused instead of hiding the gap. Only a whitelisted reason word reaches the record."""
+    if not path:
+        return None
+    gate = load_helper("release-gate.py", "release_gate_rules")
+    file = Path(path)
+    try:
+        text = file.read_text(encoding="utf-8") if file.is_file() else None
+    except (OSError, UnicodeDecodeError) as error:
+        raise EnvironmentError_(f"the real 2D report is refused: {file.name} cannot be read "
+                                f"({type(error).__name__})") from None
+    check = gate.real_2d((str(file), text))
+    if check["coverage"] == "not_covered":
+        reason = check["reason"]
+        if reason and not gate.SAFE_WORD.fullmatch(reason):
+            return REAL_2D_BAD_REASON_NOTE
+        return REAL_2D_NOTE + (f"-{reason.replace('_', '-')}" if reason else "")
+    if check["problems"]:
+        raise EnvironmentError_("the real 2D report is refused: " + "; ".join(check["problems"]))
+    return None
+
+
+def note_text(note):
+    """The risk line of a prepared-record note on the card."""
+    if note == REAL_2D_BAD_REASON_NOTE:
+        return "真实 2D 回归本次未覆盖：<非法值>，须补测"
+    if note.startswith(REAL_2D_NOTE):
+        reason = note[len(REAL_2D_NOTE) + 1:].replace("-", "_")
+        return f"真实 2D 回归本次未覆盖：{reason or '原因未写'}，须补测"
+    return NOTE_TEXT.get(note, note)
+
+
 def key_card_line(keys):
     """#743: the card says whether activate will rewrite image keys (local opt-in only) before the stop."""
     names = (keys or {}).get("would_align")
@@ -1062,7 +1101,7 @@ def key_card_line(keys):
 
 def confirmation_card(name, record, running, keys=None):
     """What the user approves: shown by prepare and by activate without --confirm-image."""
-    risks = [NOTE_TEXT.get(note, note) for note in record["notes"]]
+    risks = [note_text(note) for note in record["notes"]]
     if running != record["previous_tag"]:
         risks.append(f"{name} 现在运行 {running}，不是预准备时的 {record['previous_tag']}：activate 会拒绝，需重新 prepare")
     lines = [
@@ -1089,13 +1128,14 @@ def prepare(document, name, args):
     version = getattr(args, "release_version", None)
     if not isinstance(version, str) or not RELEASE_VERSION_NAME.fullmatch(version):
         raise EnvironmentError_("prepare needs --release-version: the release string dev-test was released and tested with")
+    gap = real_2d_note(getattr(args, "real_2d_report", None))
     promotion = promotion_revision(document, name, args.revision, args.acceptance_note)
     revision, tag = promotion.revision, promotion.tag
     source_name = environment["promote_from"]
     source = document["environments"][source_name]
     root = environment["root"]
     reference = f"{IMAGE}:{tag}"
-    notes = []
+    notes = [gap] if gap else []
     try:
         reported = rules.smoke_image_identity(promotion.smoke) if promotion.smoke else None
         tested = rules.image_identity(run("ssh", source["ssh"], f"docker image inspect {reference}"))
@@ -1343,6 +1383,9 @@ def main(argv=None):
     phase.add_argument("--acceptance-note", type=int)
     phase.add_argument("--release-version", required=True,
                        help="the release string dev-test was released with; the tested image must carry it")
+    phase.add_argument("--real-2d-report",
+                       help="the JSON file given to release-gate.py --real-2d-report (#738); a not_covered round is "
+                            "written to the confirmation card as a risk")
     phase = sub.add_parser("activate", help="prod stage 5 (#733): the confirmation card, or the restart with --confirm-image")
     phase.add_argument("environment")
     phase.add_argument("--confirm-image", help="the first 12 hex digits of the prepared local image ID, from the card")

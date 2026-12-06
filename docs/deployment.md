@@ -66,12 +66,12 @@
 - **阶段 3 `dev-test` 全量回归**：本轮全部 Issue 合并后，候选选定，先做 reviewer 发布轮：reviewer 对该候选做 code-review（high）加修复，修复合入后在最终的精确 `main` revision 上跑一次主机 CI（`python3 scripts/host-ci/run.py <完整 SHA>`，`host-ci/gates` success；开发过程不触发 CI，这是发布门禁核对的完整 CI 证据，该 revision 即本版最终候选，reviewer 在这一轮里也可手动触发 GitHub Actions 的 `ci.yml`，其结果不替代 `host-ci/gates`，见 `dev_test.md`「主机 CI」的「reviewer 发布轮」与「交付硬门禁」），再按下文「部署到开发测试环境」发布 `dev-test`（全新数据）。
   - 第一轮 fake：发布脚本自动跑 L0、L1、L1 Agent 并写机器报告（§4），再跑 `docs/regression-matrix.md` 中本次相关的行。fake 没有遗漏就不进第二轮。
   - 第二轮真实 2D：用真实对话模型驱动 2D 流程，使用真实数据，过程与结果记录在 Issue；`dev-test` 的 2D 真实调用不限量、无需逐次同意（`AGENTS.md`「上游接口与 Fake」）。据此补全 fake：改 fake 代码，补 fake 接口 SOP 文档。SOP 只回答三件事：fake 支持哪些接口、各返回什么、覆盖哪个 Provider 的哪个 API 版本；不写笔记与历史。回灌后复跑 fake 回归。3D 的遗漏只补 fake；真实 3D、`prod` 与带 `--live-upstream` 的发布须当次同意。
-  - 对话模型探测兜底：第二轮的对话模型不通时，不卡在这里。去网关读当前模型列表，按该测试路线对应的模型系列（前缀）动态匹配候选，对各候选做一次极小的对话探测，用第一个能通的继续；探测次数与总时长设宽松上限；401 是凭据问题，直接报错，不换模型。全部不通则退回 fake，并记为测试缺口「真实 2D 回归本次未覆盖」：缺口必须补测（模型恢复后重跑第二轮），补齐前不进入阶段 4，确认卡风险栏也要写明。选用的模型与原因写进报告。
+  - 对话模型探测兜底：第二轮的对话模型不通时，不卡在这里。去网关读当前模型列表，按该测试路线对应的模型系列（前缀）动态匹配候选，对各候选做一次极小的对话探测，用第一个能通的继续；探测次数与总时长设宽松上限；401 是凭据问题，直接报错，不换模型。全部不通则退回 fake，并记为测试缺口「真实 2D 回归本次未覆盖」：缺口必须补测（模型恢复后重跑第二轮），补齐前不进入阶段 4，确认卡风险栏也要写明。选用的模型与原因写进报告。覆盖情况写成带 `real_2d` 字段的 JSON 文件交给门禁（`--real-2d-report`，`not_covered` 判失败，用户明确放行时脚本结论仍是失败，放行原话记在 #2 与确认卡），阶段 4 的 `release-env.py prepare prod` 带同一个文件（`--real-2d-report`），未覆盖项会自动写进阶段 5 确认卡的风险栏（[`release-gate.md`](release-gate.md) ⑦）。
   - 收尾：候选的主机 CI 已在 reviewer 发布轮取得，不再另跑第二轮完整 CI；候选之后只改非运行产物（回填回归表、证据等）的提交沿用该结果，改了运行产物则对新候选重跑主机 CI。随后主会话派发 `release-gate`（只读，全局子 agent，规则见 [`release-gate.md`](release-gate.md)），回执贴到 #2；不通过不进入阶段 4。门禁对本次涉及的 Issue 缺少调研或分析记录只给警告，不拦截。
 - **阶段 4 构建与 `prod` 预准备**：运行镜像在阶段 3 的 `dev-test` 发布里构建（带计划版本名 `--release-version vX.Y.Z`），冒烟机器报告记下运行容器的本地 image ID 与层摘要；测哪个发哪个，送到 `prod` 的必须是这一份（运行镜像不含 fake，见 §5「fake 上游形态」）。`prod` 禁止开发与构建。经用户确认后用 `release-env.py prepare prod` 把镜像与源码送到 `prod` 并做预检，不停止、不重启运行中的服务。验收后尽快 prepare：`dev-test` 只保留最新 5 个镜像（不另加保护）。
 - **阶段 5 用户确认后重启更新**：先给用户一张确认卡（`release-env.py activate prod` 不带确认码时打印，退出码 2）：版本、revision、本地 image ID、前一版、风险、预计停机、回退方案。用户同意后才以 `--confirm-image <确认码>`（预准备记录全文 sha256 的前 12 位，绑定镜像、源码、配置、前一版与提示）依次执行：配置备份（最多一份）与命名清楚的临时回退副本 → 重启 → `prod` 冒烟（L0 免费；L1 会调用真实对话模型，须当次同意，可在确认卡里一并取得；按 §6 手动执行并留证；付费验收同样须当次同意）→ 验收 → 删除临时回退副本（`release-env.py finish prod`，之后只能前滚）→ `release-gate` 在打 tag 前再过一次 → tag 与 GitHub Release（§5「版本号与 tag」）。失败按 §7 回滚；回滚失败或环境阻塞如实报告，不降级验收、不跳过失败项。
 
-**Codex 审核**：Codex 是装在 GitHub 仓库上的应用，不在本仓库代码里。触发方式：开 PR 供审查、草稿 PR 转为 ready，或在 PR 评论 `@codex review`。它在 PR 评论里留下机器可读的状态标记，包含审核状态、对应的 head SHA 与是否有未解决发现；合并前核对标记中的 SHA 等于 PR 当前 head，旧 head 的审核不算。
+**Codex 审核**：Codex 是装在 GitHub 仓库上的应用，不在本仓库代码里。触发方式：开 PR 供审查、草稿 PR 转为 ready，或在 PR 评论 `@codex review`。它在 PR 评论里留下机器可读的状态标记，包含审核状态、对应的 head SHA 与是否有未解决发现；合并前核对标记中的 SHA 等于 PR 当前 head，旧 head 的审核不算。发布门禁在 `--base..--head` 范围内对每个已合并 PR 再核对一次这个标记：审核未完成、审的不是 PR 当前 head、有未解决发现都判失败（[`release-gate.md`](release-gate.md) ⑩）。
 
 **现状与差距**：
 
@@ -80,7 +80,7 @@
 | 阶段 4 的预准备入口（dev 主机构建后送 `prod`）与阶段 5 的「用户确认后重启」入口 | `release-env.py prepare/activate/finish/discard prod`（#733，§5）。只有离线契约测试（`scripts/smoke/test-release-prepare.sh` 等），跨主机 `save`/`load` 后 image ID 是否不变、截断 `load` 的残留、`app.next` 换入是否触发容器重建、新旧镜像运行 UID 不同时日志目录的 `chown`/还原、窗口内 ssh 中断的现场都未在真机验证。旧的「在主机上构建并一步重启」`release prod` 过渡期须显式 `--build-on-host` | 已实现，真机未验证 |
 | 对话模型探测兜底的共用小工具 | `scripts/smoke/chat_probe.py`（#734，用法见 `scripts/smoke/README.md`「对话模型探测兜底」）：按路线前缀匹配网关当前模型列表并做极小探测；只有本地桩与 fake 上游的单测，尚未对真实网关运行 | 已实现，真实网关未验证 |
 | Fake 接口 SOP 文档及其生成 | 只有 fake 验证登记表 [`fake-register.md`](fake-register.md)（记 `real`/`constructed`/`gap`），没有按接口回答「支持什么、返回什么、覆盖哪个 API 版本」的 SOP | 待实现 |
-| 门禁对调研与分析记录的警告项 | `scripts/release-gate.py` 的 ⑧（[`release-gate.md`](release-gate.md)）：Issue 正文和评论里都没有「调研」或「需求分析」字样只警告；同时新增 ⑦ 真实 2D `not_covered` 判失败（#738）。Codex 审核状态的脚本核对未做，仍由合并时人工核对 | 已实现（单测） |
+| 门禁对调研与分析记录的警告项 | `scripts/release-gate.py` 的 ⑧（[`release-gate.md`](release-gate.md)）：Issue 正文和评论里都没有「调研」或「需求分析」字样只警告；同时新增 ⑦ 真实 2D `not_covered` 判失败与 ⑩ 已合并 PR 的 Codex 审核状态核对（#738）；合并前仍由人工核对 Codex 审核 | 已实现（单测） |
 
 其余各项另开 Issue 跟进。
 

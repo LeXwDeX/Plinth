@@ -1374,11 +1374,15 @@ class GitCollectionTests(unittest.TestCase):
             status = Path(repo, "statuses.json")
             smoke = Path(repo, "smoke.json")
             smoke.write_text(json.dumps(key_report("dev-test", head)), encoding="utf-8")
+            codex = Path(repo, "codex.json")  # no pull request in this history; keeps the run offline
+            codex.write_text(json.dumps({"pulls": {sha: [] for sha in gate.first_parent_commits(repo, "v0", head)}}),
+                             encoding="utf-8")
             for state, report, expected in (("success", ["--smoke-report", str(smoke)], 0), ("failure", ["--smoke-report", str(smoke)], 1),
                                             ("success", [], 1)):
                 status.write_text(json.dumps({code: state}), encoding="utf-8")
                 output = io.StringIO()
-                with mock.patch.dict(os.environ, {"RELEASE_GATE_STATUS_FILE": str(status)}), \
+                with mock.patch.dict(os.environ, {"RELEASE_GATE_STATUS_FILE": str(status),
+                                                  gate.CODEX_FILE_VARIABLE: str(codex)}), \
                         contextlib.redirect_stdout(output):
                     result = gate.main(["--repo", repo, "--base", "v0", "--head", head, "--phase", "promote", "--json",
                                         *report])
@@ -1394,7 +1398,8 @@ class GitCollectionTests(unittest.TestCase):
             comments = Path(repo, "comments.json")
             comments.write_text(json.dumps({"12": ["只有原因和方案"]}), encoding="utf-8")
             real = Path(repo, "real-2d.json")
-            env = {"RELEASE_GATE_STATUS_FILE": str(status), gate.COMMENTS_FILE_VARIABLE: str(comments)}
+            env = {"RELEASE_GATE_STATUS_FILE": str(status), gate.COMMENTS_FILE_VARIABLE: str(comments),
+                   gate.CODEX_FILE_VARIABLE: str(codex)}
             for coverage, expected in (("not_covered", 1), ("covered", 0)):
                 real.write_text(json.dumps(real_2d_report(coverage, reason="limit_reached")), encoding="utf-8")
                 output = io.StringIO()
@@ -1535,6 +1540,233 @@ class RealCallTests(unittest.TestCase):
         self.assertNotIn("private-fixture", text)
         self.assertNotIn("secret-model", text)
         self.assertIn("第 1 项（#779）", text)
+
+
+PR_HEAD = "6d6ace61b5c4544cf5bd969c9fb0b8bb48b73e0e"
+CODEX_BOT = "chatgpt-codex-connector[bot]"
+# The marker as GitHub shows it on a real merged pull request (#917): one HTML comment with the JSON.
+REAL_CODEX_BODY = (
+    "<!-- codex-pull-request-review-summary -->\n"
+    '<!-- codex-review-state:v1 {"code_review":{"commit_sha":"6d6ace61b5c4544cf5bd969c9fb0b8bb48b73e0e",'
+    '"has_any_findings":false,"has_unresolved_findings":false,"status":"completed"},'
+    '"security_review":{"commit_sha":null,"has_any_findings":null,"has_unresolved_findings":null,"status":null}} -->\n\n'
+    "<details>\n<summary><strong>Codex Review Summary</strong>: Completed</summary>\n</details>")
+
+
+def codex_comment(sha=PR_HEAD, status="completed", unresolved=False, author=CODEX_BOT, updated=None, review="code_review"):
+    """A Codex state comment; review names the object the code review state sits under."""
+    state = {review: {"commit_sha": sha, "has_any_findings": bool(unresolved), "has_unresolved_findings": unresolved,
+                      "status": status},
+             "security_review": {"commit_sha": None, "has_any_findings": None, "has_unresolved_findings": None,
+                                 "status": None}}
+    comment = {"author": author, "body": "<!-- codex-pull-request-review-summary -->\n<!-- codex-review-state:v1 "
+               + json.dumps(state, separators=(",", ":")) + " -->\n\nsummary"}
+    if updated:
+        comment["updated_at"] = updated
+    return comment
+
+
+def codex_review(*comments, head=PR_HEAD):
+    return {"head": head, "state": gate.codex_state(list(comments)), "error": None}
+
+
+class CodexReviewTests(unittest.TestCase):
+    """#738: the last Codex review of every pull request in the range must be complete, on the PR head, with no
+    unresolved finding; the same in both phases. The marker is read only from Codex's own comments."""
+
+    def test_the_marker_of_a_real_comment_is_read(self):
+        state = gate.codex_state([{"author": "LeXwDeX", "body": "@codex review"},
+                                  {"author": "chatgpt-codex-connector", "body": REAL_CODEX_BODY}])
+        self.assertEqual(state, {"commit_sha": PR_HEAD, "has_any_findings": False, "has_unresolved_findings": False,
+                                 "status": "completed"})
+
+    def test_only_codex_authored_comments_count_and_the_last_one_wins(self):
+        forged = codex_comment(author="LeXwDeX")
+        self.assertIsNone(gate.codex_state([forged]))
+        self.assertIsNone(gate.codex_state([{"author": CODEX_BOT, "body": "<!-- codex-review-state:v1 {not json} -->"}]))
+        self.assertIsNone(gate.codex_state([{"author": CODEX_BOT, "body": '<!-- codex-review-state:v1 {"code_review": 3} -->'}]))
+        self.assertIsNone(gate.codex_state([]))
+        later = codex_comment(status="in_progress")
+        self.assertEqual(gate.codex_state([codex_comment(), later])["status"], "in_progress")
+        self.assertEqual(gate.codex_state([later, codex_comment()])["status"], "completed")
+        # A comment Codex edited in place after a newer one was written is the latest activity.
+        self.assertEqual(gate.codex_state([codex_comment(status="in_progress", updated="2026-12-06T15:00:00Z"),
+                                           codex_comment(updated="2026-12-06T14:00:00Z")])["status"], "in_progress")
+
+    def decide(self, phase, reviews, error=None, given=True):
+        codex = {"prs": reviews, "error": error} if given else None
+        keys = {"dev-test": ("smoke.json", json.dumps(key_report("dev-test", HEAD))),
+                "prod": ("prod.json", json.dumps(key_report("prod", HEAD)))}
+        return gate.decide(v196_changes([gate.MATRIX_PATH]), matrix(passing_rows()), rules(), phase=phase,
+                           key_reports=keys, codex=codex)
+
+    def test_a_completed_review_of_the_head_without_findings_passes_in_both_phases(self):
+        for phase in gate.PHASES:
+            with self.subTest(phase=phase):
+                result = self.decide(phase, {917: codex_review(codex_comment())})
+                self.assertEqual(result["status"], "pass", result["reasons"])
+                self.assertTrue(result["codex"]["given"])
+                self.assertEqual(result["codex"]["problems"], [])
+                self.assertIn("Codex 审核（#738）", gate.render(result))
+
+    def test_every_unfinished_or_unresolved_state_fails_in_both_phases(self):
+        other = "0" * 40
+        cases = {
+            "没有 Codex 审核状态标记": codex_review(),
+            "状态是 in_progress": codex_review(codex_comment(status="in_progress")),
+            "状态是 failed": codex_review(codex_comment(status="failed")),
+            "没有状态": codex_review(codex_comment(status=None)),
+            "审核的是 00000000，不是 PR 当前 head 6d6ace61": codex_review(codex_comment(sha=other)),
+            "没有 commit_sha": codex_review(codex_comment(sha=None)),
+            "commit_sha 不是 40 位小写十六进制": codex_review(codex_comment(sha=PR_HEAD.upper())),
+            "有未解决发现": codex_review(codex_comment(unresolved=True)),
+            "未写明是否有未解决发现": codex_review(codex_comment(unresolved=None)),
+            "状态是 in_progress ": codex_review(codex_comment(), codex_comment(status="in_progress")),
+            "读不到 Codex 审核状态（HTTP 403）": {"head": PR_HEAD, "state": None, "error": "HTTP 403"},
+            "没有 Codex 审核状态标记 ": {"head": None, "state": None, "error": None},
+        }
+        for expected, review in cases.items():
+            for phase in gate.PHASES:
+                with self.subTest(case=expected, phase=phase):
+                    result = self.decide(phase, {917: review})
+                    self.assertEqual(result["status"], "fail")
+                    self.assertIn("#917：" + expected.strip(), "\n".join(result["reasons"]))
+                    self.assertTrue(result["reasons"][0].startswith("Codex 审核："))
+
+    def test_a_security_review_state_or_an_old_complete_review_does_not_stand_in(self):
+        # Only the code review counts: a marker whose code_review is missing is no marker.
+        review = codex_review(codex_comment(review="security_review"))
+        self.assertIsNone(review["state"])
+        result = self.decide("promote", {917: review})
+        self.assertEqual(result["status"], "fail")
+        # An earlier complete review of an older head is not the review of the head.
+        old = codex_review(codex_comment(sha="1" * 40), head=PR_HEAD)
+        self.assertEqual(self.decide("tag", {917: old})["status"], "fail")
+
+    def test_one_failing_pull_request_fails_the_gate_and_the_others_still_pass(self):
+        result = self.decide("tag", {916: codex_review(codex_comment()), 917: codex_review(codex_comment(unresolved=True))})
+        self.assertEqual(result["status"], "fail")
+        self.assertEqual(sorted(result["codex"]["prs"]), ["916", "917"])
+        self.assertEqual(result["codex"]["prs"]["916"]["problems"], [])
+        self.assertEqual([r for r in result["reasons"] if r.startswith("Codex 审核：")],
+                         ["Codex 审核：#917：有未解决发现"])
+
+    def test_a_pull_request_list_that_cannot_be_read_fails_and_no_pull_request_passes(self):
+        result = self.decide("promote", {}, error="gh 不可用")
+        self.assertEqual(result["status"], "fail")
+        self.assertIn("Codex 审核：读不到本次涉及的 PR（gh 不可用）", result["reasons"])
+        result = self.decide("promote", {})
+        self.assertEqual(result["status"], "pass", result["reasons"])
+        self.assertIn("没有合并的 PR", gate.render(result))
+
+    def test_not_computed_changes_nothing(self):
+        result = self.decide("tag", {}, given=False)
+        self.assertEqual(result["status"], "pass", result["reasons"])
+        self.assertFalse(result["codex"]["given"])
+
+    def test_the_marker_never_relaxes_other_checks(self):
+        text = matrix(passing_rows(last=f"{OLD8} 2026-11-27"))
+        result = gate.decide(v196_changes([gate.MATRIX_PATH]), text, rules(), phase="promote",
+                             key_reports={"dev-test": ("s.json", json.dumps(key_report("dev-test", HEAD)))},
+                             codex={"prs": {917: codex_review(codex_comment())}, "error": None})
+        self.assertEqual(result["status"], "fail")
+
+    def test_reviews_come_from_the_file_or_the_fetch_once_per_pull_request(self):
+        with tempfile.TemporaryDirectory() as folder:
+            path = Path(folder, "codex.json")
+            path.write_text(json.dumps({"prs": {"917": {"head": PR_HEAD, "comments": [codex_comment()]},
+                                                "918": {"head": PR_HEAD, "comments": []}}}), encoding="utf-8")
+            reviews = gate.codex_reviews([917, 918, 919, 917], {gate.CODEX_FILE_VARIABLE: str(path)})
+            self.assertEqual(reviews[917]["state"]["status"], "completed")
+            self.assertEqual(reviews[917]["head"], PR_HEAD)
+            self.assertIsNone(reviews[918]["state"])
+            self.assertIsNone(reviews[919]["state"])
+            broken = gate.codex_reviews([917], {gate.CODEX_FILE_VARIABLE: "/nonexistent/c.json"})
+            self.assertIn("不可读", broken[917]["error"])
+        self.assertIn("gh 不可用", gate.codex_reviews([5], {})[5]["error"])
+        calls = []
+
+        def fetch(number):
+            calls.append(number)
+            if number == 6:
+                raise gate.UsageError("gh api 失败：HTTP 404")
+            return {"head": PR_HEAD, "comments": [codex_comment()]}
+        reviews = gate.codex_reviews([5, 6, 5], {}, fetch)
+        self.assertEqual(calls, [5, 6])
+        self.assertEqual(reviews[5]["state"]["status"], "completed")
+        self.assertIn("HTTP 404", reviews[6]["error"])
+
+    def test_pull_requests_come_from_merge_subjects_and_the_commit_lookup(self):
+        calls = []
+
+        def fetch(sha):
+            calls.append(sha)
+            return {"a" * 40: [917], "b" * 40: [917, 916]}.get(sha, [])
+        numbers, error = gate.codex_pull_numbers(["a" * 40, "b" * 40, "c" * 40], [706], {}, fetch)
+        self.assertEqual((numbers, error), ([706, 916, 917], None))
+        self.assertEqual(calls, ["a" * 40, "b" * 40, "c" * 40])
+
+        def failing(sha):
+            raise gate.UsageError("gh api 失败：HTTP 403")
+        numbers, error = gate.codex_pull_numbers(["a" * 40], [706], {}, failing)
+        self.assertIn("HTTP 403", error)
+        self.assertIn("gh 不可用", gate.codex_pull_numbers(["a" * 40], [], {})[1])
+        with tempfile.TemporaryDirectory() as folder:
+            path = Path(folder, "codex.json")
+            path.write_text(json.dumps({"pulls": {"aaaaaaaa": [917]}}), encoding="utf-8")
+            env = {gate.CODEX_FILE_VARIABLE: str(path)}
+            # A commit the file does not list is unknown, like a failing lookup; a direct push is listed as [].
+            numbers, error = gate.codex_pull_numbers(["a" * 40, "c" * 40], [706], env)
+            self.assertEqual(numbers, [706, 917])
+            self.assertIn("cccccccc", error)
+            empty = Path(folder, "empty.json")
+            empty.write_text("{}", encoding="utf-8")
+            self.assertIn("没有列出提交", gate.codex_pull_numbers(["a" * 40], [], {gate.CODEX_FILE_VARIABLE: str(empty)})[1])
+            path.write_text(json.dumps({"pulls": {"aaaaaaaa": [917], "cccccccc": []}}), encoding="utf-8")
+            self.assertEqual(gate.codex_pull_numbers(["a" * 40, "c" * 40], [706], env), ([706, 917], None))
+            # A PR number written as a string is not dropped silently: the commit counts as unanswered.
+            path.write_text(json.dumps({"pulls": {"aaaaaaaa": ["917"], "cccccccc": []}}), encoding="utf-8")
+            numbers, error = gate.codex_pull_numbers(["a" * 40, "c" * 40], [706], env)
+            self.assertEqual(numbers, [706])
+            self.assertIn("提交 aaaaaaaa 的 PR 列表不是整数数组", error)
+            self.assertNotIn("没有列出", error)
+            # A scalar next to another key that answers for the same commit is not dropped either.
+            path.write_text(json.dumps({"pulls": {"aaaaaaaa": 917, "a" * 40: [], "cccccccc": []}}), encoding="utf-8")
+            numbers, error = gate.codex_pull_numbers(["a" * 40, "c" * 40], [706], env)
+            self.assertEqual(numbers, [706])
+            self.assertIn("aaaaaaaa", error)
+            self.assertIn("非整数", gate.codex_pull_numbers(["a" * 40], [], {}, lambda sha: ["917"])[1])
+            self.assertIn("不可读", gate.codex_pull_numbers(["a" * 40], [], {gate.CODEX_FILE_VARIABLE: "/nonexistent"})[1])
+
+    def test_main_reads_the_codex_state_of_the_range(self):
+        host = "gw-internal.corp-fixture.invalid"
+        with tempfile.TemporaryDirectory() as repo:
+            git = GitCollectionTests().git
+            git(repo, "init", "-q", "-b", "main")
+            Path(repo, "README.md").write_text("x\n", encoding="utf-8")
+            git(repo, "add", "README.md")
+            git(repo, "commit", "-q", "-m", "init")
+            git(repo, "tag", "v0")
+            git(repo, "checkout", "-q", "-b", "feat")
+            Path(repo, "docs").mkdir()
+            Path(repo, "docs/a.md").write_text("a\n", encoding="utf-8")
+            git(repo, "add", "docs/a.md")
+            git(repo, "commit", "-q", "-m", "docs: a\n\nIssue: #12")
+            git(repo, "checkout", "-q", "main")
+            git(repo, "merge", "-q", "--no-ff", "feat", "-m", "merge: 并入 feat（#12）")
+            head = git(repo, "rev-parse", "HEAD")
+            self.assertEqual(gate.first_parent_commits(repo, "v0", head), [head])
+            path = Path(repo, "codex.json")
+            path.write_text(json.dumps({
+                "pulls": {head[:8]: [20]},
+                "prs": {"20": {"head": PR_HEAD, "comments": [codex_comment(sha="2" * 40, author=host)]}}}), encoding="utf-8")
+            output = io.StringIO()
+            with mock.patch.dict(os.environ, {gate.CODEX_FILE_VARIABLE: str(path)}), contextlib.redirect_stdout(output):
+                gate.main(["--repo", repo, "--base", "v0", "--head", head, "--json"])
+            result = json.loads(output.getvalue())
+            self.assertEqual(sorted(result["codex"]["prs"]), ["20"])
+            self.assertIn("Codex 审核：#20：没有 Codex 审核状态标记（codex-review-state）", "\n".join(result["reasons"]))
+            self.assertNotIn(host, json.dumps(result, ensure_ascii=False))
 
 
 if __name__ == "__main__":

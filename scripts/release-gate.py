@@ -39,6 +39,12 @@ Issues their commits name, the fake / Provider / Catalog areas touched), then ch
      has a sample file committed at head with a captured_at date, and gained that sample since base. Anything else
      fails in both phases; only the Issue number, the item index and fixed words are echoed. Without the option
      the release counts as having no real call and the gate Agent is told to confirm that.
+  6. Codex review (#738): for every pull request merged in base..head (the "Merge pull request #N" subjects and the
+     merged PRs each first-parent commit belongs to: gh api, or the JSON file named by RELEASE_GATE_CODEX_FILE), the
+     last review marker Codex left in a comment of its own account (<!-- codex-review-state:v1 {...} -->) must have
+     code_review.status "completed", code_review.commit_sha equal to the PR's current head and
+     has_unresolved_findings false. A missing marker, another state, a stale head, an unresolved finding and an
+     unreadable PR or comment list all fail, in both phases.
 Warnings, which never fail the gate (#738, #877): a changed Issue whose body and comments never mention
 「调研」 or 「需求分析」 (gh api, or the JSON file named by RELEASE_GATE_COMMENTS_FILE: an object
 mapping an Issue number to the bodies of the Issue and its comments).
@@ -114,6 +120,12 @@ CAPTURED_AT = re.compile(r"\d{4}-\d{2}-\d{2}")
 ISSUE_RECORDS = (("research", "调研"), ("analysis", "需求分析"))
 ISSUE_RECORD_MISSING = "调研或需求分析"
 COMMENTS_FILE_VARIABLE = "RELEASE_GATE_COMMENTS_FILE"
+# #738: the last Codex review of every pull request in the range. Codex leaves one machine-readable marker in a
+# comment of its own account: <!-- codex-review-state:v1 {"code_review": {"status", "commit_sha",
+# "has_unresolved_findings", ...}, "security_review": {...}} -->; only comments by these accounts count.
+CODEX_AUTHORS = ("chatgpt-codex-connector", "chatgpt-codex-connector[bot]")
+CODEX_MARKER = re.compile(r"<!--\s*codex-review-state:v1\s+(\{.*?\})\s*-->", re.S)
+CODEX_FILE_VARIABLE = "RELEASE_GATE_CODEX_FILE"
 AGENT_CHECKS = (
     "候选 revision 在 dev-test 的机器冒烟报告 L0/L1/L1_agent 三层 pass（0 skip、0 soft-fail）",
     "#2 里有该候选 revision 的 dev-test 验收证据评论（L0/L1/L1_agent/related），链接真实指向该 revision",
@@ -299,6 +311,188 @@ def issue_records(numbers, env, fetch=None):
             continue
         records[number] = {"missing": [] if record_kinds(bodies) else [ISSUE_RECORD_MISSING], "error": None}
     return records
+
+
+def gh_codex(repo):
+    """(review fetch, pulls fetch) over gh api: a fetch(number) giving a pull request's head SHA and comments, and a
+    fetch(sha) giving the merged pull requests a commit belongs to; an origin gh cannot read makes both fail."""
+    try:
+        slug = repository_slug(git(repo, "remote", "get-url", "origin"))
+    except UsageError as error:
+        problem = str(error)
+
+        def unavailable(_):
+            raise UsageError(problem)
+        return unavailable, unavailable
+
+    def read(endpoint, jq):
+        result = subprocess.run(["gh", "api", "--paginate", endpoint, "--jq", jq],
+                                capture_output=True, check=False, timeout=60)
+        if result.returncode:
+            raise UsageError("gh api 失败：" + result.stderr.decode("utf-8", "replace").strip()[:200])
+        return [json.loads(line) for line in result.stdout.decode("utf-8").splitlines() if line.strip()]
+
+    def review(number):
+        head = read(f"repos/{slug}/pulls/{number}", ".head.sha | @json")
+        comments = read(f"repos/{slug}/issues/{number}/comments?per_page=100",
+                        ".[] | {author: .user.login, body: .body, updated_at: .updated_at} | @json")
+        return {"head": head[0] if head else None, "comments": comments}
+
+    def pulls(sha):
+        return read(f"repos/{slug}/commits/{sha}/pulls?per_page=100", ".[] | select(.merged_at != null) | .number | @json")
+    return review, pulls
+
+
+def first_parent_commits(repo, base_revision, head):
+    """The commits on the first-parent line of base..head: what reached main, one per merged pull request or push."""
+    return git(repo, "rev-list", "--first-parent", f"{base_revision}..{head}").split()
+
+
+def codex_table(env):
+    """(table, error) of the file named by RELEASE_GATE_CODEX_FILE (a JSON object with "pulls": {commit SHA or prefix
+    of 8+ characters: [pull request numbers]} and "prs": {number: {"head", "comments": [{author, body,
+    updated_at}]}}), or (None, None) when the variable is not set."""
+    path = env.get(CODEX_FILE_VARIABLE)
+    if not path:
+        return None, None
+    try:
+        table = json.loads(Path(path).read_text(encoding="utf-8"))
+        if not isinstance(table, dict):
+            raise ValueError("not a JSON object")
+    except (OSError, ValueError) as error:
+        return None, f"{CODEX_FILE_VARIABLE} 不可读：{error}"
+    return table, None
+
+
+def codex_pull_numbers(shas, merge_prs, env, fetch=None):
+    """(sorted pull request numbers, error or None): the PRs named by "Merge pull request #N" subjects (merge_prs)
+    plus the merged PRs each first-parent commit belongs to. The file named by RELEASE_GATE_CODEX_FILE replaces gh;
+    a lookup that fails or cannot run is an error (the gate cannot say which PRs the release holds)."""
+    numbers = set(merge_prs)
+    table, error = codex_table(env)
+    if error:
+        return sorted(numbers), error
+    if table is not None:
+        pulls = table.get("pulls") if isinstance(table.get("pulls"), dict) else {}
+        unlisted, invalid = [], []
+        for sha in shas:
+            found = [listed for key, listed in pulls.items() if len(key) >= 8 and sha.startswith(key)]
+            if not found:
+                unlisted.append(sha[:8])
+                continue
+            # A value that is not a list of PR numbers (917, "917", null) does not answer either, even when another
+            # key for the same commit does: it would drop the PR.
+            if any(not isinstance(listed, list) or any(type(n) is not int for n in listed) for listed in found):
+                invalid.append(sha[:8])
+                continue
+            for listed in found:
+                numbers.update(listed)
+        if unlisted or invalid:
+            # Like a failing gh lookup: a commit the file does not answer for is unknown, not "no PR".
+            problems = []
+            if unlisted:
+                problems.append(f"没有列出提交 {'、'.join(unlisted)} 的 PR")
+            if invalid:
+                problems.append(f"提交 {'、'.join(invalid)} 的 PR 列表不是整数数组")
+            return sorted(numbers), (f"{CODEX_FILE_VARIABLE} " + "；".join(problems)
+                                     + "（PR 号写整数，直接推送写 []）")
+        return sorted(numbers), None
+    if shas and fetch is None:
+        return sorted(numbers), f"gh 不可用，读不到合并的 PR（可用 {CODEX_FILE_VARIABLE} 注入）"
+    for sha in shas:
+        try:
+            listed = list(fetch(sha))
+            if any(type(n) is not int for n in listed):
+                raise ValueError(f"提交 {sha[:8]} 的 PR 列表含非整数项")
+            numbers.update(listed)
+        except (UsageError, OSError, ValueError, TypeError, subprocess.TimeoutExpired) as problem:
+            return sorted(numbers), str(problem)
+    return sorted(numbers), None
+
+
+def codex_state(comments):
+    """The code_review state of the last Codex review marker among comments ({author, body, updated_at}); only
+    Codex's own accounts count, the latest edit or comment wins, and a marker without a code_review object is none."""
+    found = []
+    for index, comment in enumerate(comments if isinstance(comments, list) else []):
+        if not isinstance(comment, dict) or comment.get("author") not in CODEX_AUTHORS:
+            continue
+        body = comment.get("body")
+        match = CODEX_MARKER.search(body) if isinstance(body, str) else None
+        if not match:
+            continue
+        try:
+            state = json.loads(match[1]).get("code_review")
+        except (ValueError, AttributeError):
+            continue
+        if isinstance(state, dict):
+            updated = comment.get("updated_at")
+            found.append((updated if isinstance(updated, str) else "", index, state))
+    return max(found, key=lambda item: item[:2])[2] if found else None
+
+
+def codex_reviews(numbers, env, fetch=None):
+    """#738: {number: {"head", "state", "error"}} for the pull requests of the range; each is read once. The file
+    named by RELEASE_GATE_CODEX_FILE replaces gh; a PR it does not name has no comments and no head."""
+    numbers = sorted(set(numbers))
+    table, error = codex_table(env)
+    if error:
+        return {n: {"head": None, "state": None, "error": error} for n in numbers}
+    if table is not None:
+        prs = table.get("prs") if isinstance(table.get("prs"), dict) else {}
+        fetch = lambda number: prs.get(str(number)) or {"head": None, "comments": []}  # noqa: E731
+    elif fetch is None:
+        return {n: {"head": None, "state": None,
+                    "error": f"gh 不可用，读不到 PR 评论（可用 {CODEX_FILE_VARIABLE} 注入）"} for n in numbers}
+    reviews = {}
+    for number in numbers:
+        try:
+            read = fetch(number)
+            head = read.get("head")
+            reviews[number] = {"head": head if isinstance(head, str) else None,
+                               "state": codex_state(read.get("comments")), "error": None}
+        except (UsageError, OSError, ValueError, AttributeError, subprocess.TimeoutExpired) as problem:
+            reviews[number] = {"head": None, "state": None, "error": str(problem)}
+    return reviews
+
+
+def codex_check(codex):
+    """#738: the last Codex review of every pull request in the range must be completed, of the PR's current head,
+    and have no unresolved finding. codex is {"prs": {number: review}, "error"} or None (not read). An unreadable
+    list or PR, a missing marker and any other state fail; only fixed words and short SHAs are echoed."""
+    if codex is None:
+        return {"given": False, "prs": {}, "problems": [], "error": None}
+    problems = []
+    if codex.get("error"):
+        problems.append(f"读不到本次涉及的 PR（{codex['error']}）")
+    prs = {}
+    for number, review in sorted(codex["prs"].items()):
+        state, head = review["state"], review["head"]
+        mine = []
+        if review["error"]:
+            mine.append(f"读不到 Codex 审核状态（{review['error']}）")
+        elif state is None:
+            mine.append("没有 Codex 审核状态标记（codex-review-state），审核未完成")
+        else:
+            status, sha, unresolved = state.get("status"), state.get("commit_sha"), state.get("has_unresolved_findings")
+            if status != "completed":
+                mine.append(f"状态是 {safe(status)}，审核未完成" if status else "没有状态，审核未完成")
+            if not sha:
+                mine.append("没有 commit_sha，无法对应 PR 当前 head")
+            elif not (isinstance(sha, str) and FULL_SHA.fullmatch(sha)):
+                mine.append("commit_sha 不是 40 位小写十六进制，无法对应 PR 当前 head")
+            elif not (isinstance(head, str) and FULL_SHA.fullmatch(head)):
+                mine.append("读不到 PR 当前 head")
+            elif sha != head:
+                mine.append(f"审核的是 {sha[:8]}，不是 PR 当前 head {head[:8]}")
+            if unresolved is True:
+                mine.append("有未解决发现")
+            elif unresolved is not False:
+                mine.append("未写明是否有未解决发现")
+        prs[str(number)] = {"status": safe(state["status"]) if state and state.get("status") else None,
+                            "problems": mine}
+        problems.extend(f"#{number}：{problem}" for problem in mine)
+    return {"given": True, "prs": prs, "problems": problems, "error": codex.get("error")}
 
 
 def read_at(repo, revision, path):
@@ -1107,10 +1301,12 @@ def real_calls(given, head_text, base_text, exists):
 
 
 def decide(changes, matrix_text, rules_text, matrix_source=MATRIX_PATH, phase="tag", revisions=None, ci=None,
-           key_reports=None, real_2d_report=None, records=None, real_calls_report=None, register=None):
+           key_reports=None, real_2d_report=None, records=None, real_calls_report=None, register=None, codex=None):
     """The whole scripted gate: evaluate (① ②) plus the provider key check (#743), the real 2D coverage
-    (#738, real_2d_report: see real_2d), the real call ledger (#779, real_calls_report and register: see real_calls) and the stage-1 record warnings (#738, records: see issue_records,
-    or None when not read). Warnings never change the status."""
+    (#738, real_2d_report: see real_2d), the real call ledger (#779, real_calls_report and register: see real_calls),
+    the last Codex review of every pull request (#738, codex: see codex_check, or None when not read) and the
+    stage-1 record warnings (#738, records: see issue_records, or None when not read). Warnings never change the
+    status."""
     result = evaluate(changes, matrix_text, rules_text, matrix_source, phase, revisions, ci)
     keys = provider_keys(phase, changes["head"], key_reports or {}, revisions)
     result["provider_keys"] = keys
@@ -1120,6 +1316,8 @@ def decide(changes, matrix_text, rules_text, matrix_source=MATRIX_PATH, phase="t
     head_register, base_register, exists = register or (None, None, lambda path: False)
     result["real_calls"] = real_calls(real_calls_report, head_register, base_register, exists)
     result["reasons"].extend("真实调用：" + problem for problem in result["real_calls"]["problems"])
+    result["codex"] = codex_check(codex)
+    result["reasons"].extend("Codex 审核：" + problem for problem in result["codex"]["problems"])
     warnings = []
     for number, record in sorted((records or {}).items()):
         if record["error"]:
@@ -1196,6 +1394,16 @@ def render(result):
         else:
             lines.append(f"真实调用（#779）：{check['source']} {check['calls']} 项 {'FAIL' if check['problems'] else 'PASS'}")
             lines.extend(f"  - {problem}" for problem in check["problems"])
+    check = result.get("codex")
+    if check is not None:
+        if not check["given"]:
+            lines.append("Codex 审核（#738）：未核对")
+        elif not check["prs"]:
+            lines.append("Codex 审核（#738）：本次范围内没有合并的 PR" + ("，但读不到 PR 列表" if check["error"] else ""))
+        else:
+            passed = sum(1 for item in check["prs"].values() if not item["problems"])
+            lines.append(f"Codex 审核（#738）：{len(check['prs'])} 个 PR，通过 {passed} {'FAIL' if check['problems'] else 'PASS'}")
+        lines.extend(f"  - {problem}" for problem in check["problems"])
     if result.get("warnings"):
         lines.append("警告（不拦截）：")
         lines.extend(f"  - {warning}" for warning in result["warnings"])
@@ -1280,8 +1488,13 @@ def main(argv=None):
     numbers = [n for n, point in change_points(changes)[0].items() if point["kind"] == "issue"]
     comments = gh_comments(args.repo) if not os.environ.get(COMMENTS_FILE_VARIABLE) and shutil.which("gh") else None
     records = issue_records(numbers, os.environ, comments)
+    review_fetch, pulls_fetch = gh_codex(args.repo) if not os.environ.get(CODEX_FILE_VARIABLE) and shutil.which("gh") \
+        else (None, None)
+    pr_numbers, pr_error = codex_pull_numbers(first_parent_commits(args.repo, changes["base_revision"], changes["head"]),
+                                              list(changes["pr_commits"]), os.environ, pulls_fetch)
+    codex = {"prs": codex_reviews(pr_numbers, os.environ, review_fetch), "error": pr_error}
     result = decide(changes, matrix_text, rules_text, source, args.phase, revisions, ci, key_reports,
-                    real_2d_report, records, real_calls_report, register)
+                    real_2d_report, records, real_calls_report, register, codex)
     print(json.dumps(result, ensure_ascii=False, indent=2) if args.json else render(result))
     return 0 if result["status"] == "pass" else 1
 
