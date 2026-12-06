@@ -1728,6 +1728,12 @@ class CodexReviewTests(unittest.TestCase):
             path.write_text(json.dumps({"pulls": {"aaaaaaaa": ["917"], "cccccccc": []}}), encoding="utf-8")
             numbers, error = gate.codex_pull_numbers(["a" * 40, "c" * 40], [706], env)
             self.assertEqual(numbers, [706])
+            self.assertIn("提交 aaaaaaaa 的 PR 列表不是整数数组", error)
+            self.assertNotIn("没有列出", error)
+            # A scalar next to another key that answers for the same commit is not dropped either.
+            path.write_text(json.dumps({"pulls": {"aaaaaaaa": 917, "a" * 40: [], "cccccccc": []}}), encoding="utf-8")
+            numbers, error = gate.codex_pull_numbers(["a" * 40, "c" * 40], [706], env)
+            self.assertEqual(numbers, [706])
             self.assertIn("aaaaaaaa", error)
             self.assertIn("非整数", gate.codex_pull_numbers(["a" * 40], [], {}, lambda sha: ["917"])[1])
             self.assertIn("不可读", gate.codex_pull_numbers(["a" * 40], [], {gate.CODEX_FILE_VARIABLE: "/nonexistent"})[1])

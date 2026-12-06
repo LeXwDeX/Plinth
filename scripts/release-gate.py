@@ -374,20 +374,28 @@ def codex_pull_numbers(shas, merge_prs, env, fetch=None):
         return sorted(numbers), error
     if table is not None:
         pulls = table.get("pulls") if isinstance(table.get("pulls"), dict) else {}
-        unlisted = []
+        unlisted, invalid = [], []
         for sha in shas:
-            found = [listed for key, listed in pulls.items()
-                     if len(key) >= 8 and sha.startswith(key) and isinstance(listed, list)]
-            # A list holding anything but PR numbers ("917", null) does not answer either: it would drop the PR.
-            if not found or any(type(n) is not int for listed in found for n in listed):
+            found = [listed for key, listed in pulls.items() if len(key) >= 8 and sha.startswith(key)]
+            if not found:
                 unlisted.append(sha[:8])
+                continue
+            # A value that is not a list of PR numbers (917, "917", null) does not answer either, even when another
+            # key for the same commit does: it would drop the PR.
+            if any(not isinstance(listed, list) or any(type(n) is not int for n in listed) for listed in found):
+                invalid.append(sha[:8])
                 continue
             for listed in found:
                 numbers.update(listed)
-        if unlisted:
+        if unlisted or invalid:
             # Like a failing gh lookup: a commit the file does not answer for is unknown, not "no PR".
-            return sorted(numbers), (f"{CODEX_FILE_VARIABLE} 没有列出提交 {'、'.join(unlisted)} 的 PR"
-                                     "（PR 号写整数，直接推送写 []）")
+            problems = []
+            if unlisted:
+                problems.append(f"没有列出提交 {'、'.join(unlisted)} 的 PR")
+            if invalid:
+                problems.append(f"提交 {'、'.join(invalid)} 的 PR 列表不是整数数组")
+            return sorted(numbers), (f"{CODEX_FILE_VARIABLE} " + "；".join(problems)
+                                     + "（PR 号写整数，直接推送写 []）")
         return sorted(numbers), None
     if shas and fetch is None:
         return sorted(numbers), f"gh 不可用，读不到合并的 PR（可用 {CODEX_FILE_VARIABLE} 注入）"
