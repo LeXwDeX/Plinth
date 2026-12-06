@@ -485,7 +485,9 @@ class RequiredHookTests(unittest.TestCase):
                 else:
                     self.assertIn("context", purposes["installed"])
         # specgit 2.23 起 setup 不再生成 CLAUDE.md，项目指令只在 AGENTS.md 的受管区块。
-        # AGENTS.md 由夹具拷入，只断言文件存在不能证明 setup 做了什么，这里核对受管区块仍恰好一份。
+        # 钉住这条契约：setup 后不得出现 CLAUDE.md。AGENTS.md 由夹具拷入、setup 不改写它，
+        # 下面的区块计数只防止 setup 重复写入受管区块，不证明 setup 生成了它。
+        self.assertFalse((root / "CLAUDE.md").exists())
         agents_text = (root / "AGENTS.md").read_text()
         self.assertEqual(agents_text.count("<!-- specgit:project:v2:start -->"), 1)
         self.assertEqual(agents_text.count("<!-- specgit:project:v2:end -->"), 1)
