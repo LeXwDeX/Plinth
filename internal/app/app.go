@@ -917,6 +917,7 @@ func newWithDependencies(config Config, logger *slog.Logger, overrides assemblyO
 		},
 		OfferingAvailable: module.OfferingAvailable,
 		Store:             executionGrants,
+		Logger:            logger,
 		Checkpoints:       selfCheckCheckpointIDs(applicationSchema.Chat.SelfCheck),
 		// #242: a plan step may declare parallel candidates.
 		Candidates: applicationSchema.Chat.Candidates,

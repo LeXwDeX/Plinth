@@ -22,6 +22,12 @@ func sourceProviderOfferings() []generation.Offering {
 			CreditsMetered: true, NativePricing: native("meshy.credit", "Meshy credits", "15")},
 		{ID: "tripo-3d", Revision: "v1", Capability: "text-to-3d", Enabled: true, ProviderID: "tripo", Domain: generation.DomainModel3D,
 			CreditsMetered: true, NativePricing: native("tripo.credit", "Tripo credits", "30")},
+		// Hyper3D (#866): a third 3D provider, so a candidate group can span two
+		// providers whose units differ.
+		{ID: "hyper3d-3d", Revision: "v1", Capability: "text-to-3d", Enabled: true, ProviderID: "hyper3d", Domain: generation.DomainModel3D,
+			CreditsMetered: true, NativePricing: native("hyper3d.credit", "Hyper3D credits", "1.5")},
+		{ID: "hyper3d-rig", Revision: "v1", Capability: "rigging", Enabled: true, ProviderID: "hyper3d", Domain: generation.DomainProcessing,
+			CreditsMetered: true, NativePricing: native("hyper3d.credit", "Hyper3D credits", "0.5")},
 		{ID: "meshy-rig", Revision: "v1", Capability: "rigging", Enabled: true, Default: true, ProviderID: "meshy", Domain: generation.DomainProcessing,
 			CreditsMetered: true, NativePricing: native("meshy.credit", "Meshy credits", "5")},
 		{ID: "tripo-rig", Revision: "v1", Capability: "rigging", Enabled: true, ProviderID: "tripo", Domain: generation.DomainProcessing,

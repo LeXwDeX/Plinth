@@ -382,3 +382,23 @@ func TestPlanRigsWithTheSameProviderWhenAnotherProviderIsDeclined(t *testing.T) 
 		t.Fatalf("declining Meshy blocked the Rodin rigging plan = %v", content)
 	}
 }
+
+// #866: unlike the production plan, a processing plan binds every step to the
+// previous step's output, so the provider follows the previous step even when
+// it makes no model: after a printability report (made by Meshy) the rigging
+// step looks for a Meshy service, as before #866. No catalog service takes a
+// report as its source, so such a plan cannot be built whichever provider runs
+// it; it must not cost the person an extra explanation card about a provider
+// switch. The two plans differ here on purpose (docs/architecture.md).
+func TestPlanStepThatMakesNoModelPassesItsOwnProviderOn(t *testing.T) {
+	h, _ := planSourceProviderHarness(t)
+	result, err := h.executor.Execute(context.Background(), h.command(
+		`{"source_task_id":"rodin-1","steps":[{"capability":"analyze-printability","parameters":{}},{"capability":"rigging","parameters":{}}]}`), nil)
+	if err != nil {
+		t.Fatal(err)
+	}
+	content := h.content(result)
+	if content["source_provider_unavailable"] == true || content["choice_required"] == true {
+		t.Fatalf("rigging after a report asked a provider-switch card = %v", content)
+	}
+}

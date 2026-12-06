@@ -475,6 +475,12 @@ func (p Plan) PromptLine(format AmountFormat) string {
 			part += "：" + step.Purpose
 		}
 		part += "，约 " + format.One(step.Estimate)
+		if step.Optional {
+			// An optional step (such as a server-added quote for another
+			// provider's candidate, #866) need not run: the Agent must not
+			// read two steps of one capability as two runs.
+			part += "，可选"
+		}
 		if step.Check != "" {
 			part += "，检查点 " + step.Check
 		}

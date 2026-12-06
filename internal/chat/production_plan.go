@@ -7,6 +7,7 @@ import (
 	"encoding/json"
 	"errors"
 	"io"
+	"log/slog"
 	"reflect"
 	"slices"
 	"sort"
@@ -110,6 +111,8 @@ type ProductionPlanPolicy struct {
 	// are over the session purpose's budget (#129), or "" when they fit. It is
 	// optional: without it a plan carries no purpose budget note.
 	PurposeBudgetNote func(command ToolCommand, offering generation.Offering) string
+	// Logger records a skipped alternative quote (#866). nil uses slog.Default.
+	Logger *slog.Logger
 	// Checkpoints are the check ids a step may declare (#246), from
 	// application.chat.self_check.checkpoints. Empty accepts none.
 	Checkpoints []string
@@ -370,15 +373,25 @@ func (policy *ProductionPlanPolicy) buildPlan(command ToolCommand, arguments pro
 		seenCorrections[capability] = true
 		plan.CorrectionCapabilities = append(plan.CorrectionCapabilities, capability)
 	}
-	// The provider of the model the steps so far make (#839). It starts empty:
-	// a step names no source Task, and the plan policy has no way to read a
-	// Task's provider, so a plan that begins with a rigging or animation step
-	// quotes the default service while the tool runs it at the source's own
-	// provider (#852; docs/architecture.md, #839 quote note).
-	sourceProvider := ""
+	// The providers of the models the steps so far may leave (#839). It starts
+	// with one empty entry: a step names no source Task, and the plan policy
+	// has no way to read a Task's provider, so a plan that begins with a
+	// rigging or animation step quotes the default service while the tool runs
+	// it at the source's own provider (#852; docs/architecture.md, #839 quote
+	// note). A candidate group that spans providers leaves one entry per
+	// provider, and a step that follows its source's provider is quoted for
+	// each of them (#866).
+	sourceProviders := []string{""}
 	// The provider each capability's last step was quoted at: a contingency
-	// repairs that step, so it runs on the same model (#839).
+	// repairs that step, so it runs on the same model (#839). With several
+	// providers it is the first, the one the step itself is quoted at.
 	stepProviders := map[string]string{}
+	// The other providers' optional quotes (#866), kept apart and placed after
+	// every declared step: the step pairing (#410) gives each step the next
+	// Task of its capability in plan order, so an unpinned alternative placed
+	// between declared steps would take the Task of a later declared step of
+	// the same capability and leave that step not run.
+	var alternatives []budget.PlanStep
 	for stepIndex, step := range arguments.Steps {
 		capability := strings.TrimSpace(step.Capability)
 		purpose := strings.TrimSpace(step.Purpose)
@@ -395,17 +408,21 @@ func (policy *ProductionPlanPolicy) buildPlan(command ToolCommand, arguments pro
 		if check != "" && !slices.Contains(policy.Checkpoints, check) {
 			return budget.Plan{}, nil, "step checkpoint " + check + " is not declared"
 		}
-		stepProviders[capability] = sourceProvider
-		planned, refusal := policy.planStepCandidates(command, step, capability, purpose, check, stepIndex+1, &sourceProvider)
+		stepProviders[capability] = sourceProviders[0]
+		planned, refusal := policy.planStepCandidates(command, step, capability, purpose, check, stepIndex+1,
+			&sourceProviders, &alternatives)
 		if refusal != "" {
 			return budget.Plan{}, nil, refusal
 		}
 		plan.Steps = append(plan.Steps, planned...)
 	}
+	// The other providers' optional quotes (#866) are the server's, not steps
+	// the Agent declared: they never push a plan over the declared maximum.
 	if maxSteps > 0 && len(plan.Steps) > maxSteps {
 		return budget.Plan{}, nil, "the plan expands to " + strconv.Itoa(len(plan.Steps)) +
 			" steps, over the declared maximum of " + strconv.Itoa(maxSteps) + "; reduce the candidates or steps"
 	}
+	plan.Steps = append(plan.Steps, alternatives...)
 	acceptance, refusal := policy.acceptanceFor(command, plan.Steps)
 	if refusal != "" {
 		return budget.Plan{}, nil, refusal
@@ -416,7 +433,7 @@ func (policy *ProductionPlanPolicy) buildPlan(command ToolCommand, arguments pro
 		return budget.Plan{}, nil, refusal
 	}
 	plan.Checkpoints = checkpoints
-	contingencies, refusal := policy.buildContingencies(command, arguments, plan, sourceProvider, stepProviders)
+	contingencies, refusal := policy.buildContingencies(command, arguments, plan, sourceProviders[0], stepProviders)
 	if refusal != "" {
 		return budget.Plan{}, nil, refusal
 	}
@@ -432,8 +449,18 @@ func (policy *ProductionPlanPolicy) buildPlan(command ToolCommand, arguments pro
 // planStepCandidates quotes one declared step, expanding its candidate group
 // when it names one (#242). Every candidate is quoted by the server in its own
 // unit, so the plan's uncovered totals and the approved limit cover them all.
+//
+// sourceProviders are the providers of the models the earlier steps may leave
+// (#866). A step that follows its source's provider (rigging after a model) is
+// quoted at the first one; for each other provider that gives it another
+// service, that service's quote is added as an optional step without candidate
+// identity: only one of them runs, the person's choice of model decides which,
+// so the plan may complete without the rest, and the approved limit covers the
+// unit of each. On return sourceProviders are the providers the step leaves,
+// and the optional quotes for the other providers are appended to
+// alternatives instead of the returned steps.
 func (policy *ProductionPlanPolicy) planStepCandidates(command ToolCommand, step proposedPlanStep,
-	capability, purpose, check string, group int, sourceProvider *string) ([]budget.PlanStep, string) {
+	capability, purpose, check string, group int, sourceProviders *[]string, alternatives *[]budget.PlanStep) ([]budget.PlanStep, string) {
 	models := []string{strings.TrimSpace(step.Model)}
 	declared := step.Candidates
 	if declared != nil {
@@ -475,48 +502,105 @@ func (policy *ProductionPlanPolicy) planStepCandidates(command ToolCommand, step
 		}
 	}
 	planned := make([]budget.PlanStep, 0, len(models))
-	next := *sourceProvider
-	for index, model := range models {
-		offering, locked, refusal := policy.stepOfferingFor(command, capability, model, *sourceProvider)
-		if refusal != "" {
-			return nil, refusal
-		}
-		if index == 0 {
-			next = policy.followProvider(*sourceProvider, offering)
-		}
-		estimated := budget.EstimateOffering(offering)
-		if offering.CreditsMetered && estimated.Micros <= 0 {
-			// A metered step the server cannot quote cannot be covered by a
-			// budget: reserving zero would let it spend outside the plan (#103
-			// review B1). The Agent must pick a priceable model or let the
-			// person approve the step directly.
-			return nil, "step " + capability + " has no server credit estimate and cannot be budgeted"
-		}
-		offeringID := model
-		if locked {
-			offeringID = string(offering.ID)
-		}
-		stepPlan := budget.PlanStep{
-			Capability: capability,
-			OfferingID: offeringID,
-			Purpose:    purpose,
-			Estimate:   estimated,
-			Check:      check,
-			Optional:   step.Optional,
-		}
-		if declared != nil {
-			stepPlan.CandidateGroup = group
-			stepPlan.CandidateIndex = index + 1
-		}
-		if policy.PurposeBudgetNote != nil {
-			// A plan step names no parameters, so the check reads the values it
-			// would run with; the person sees an over-budget value on the card
-			// before approving the plan, not only after the step ran (#129).
-			stepPlan.PurposeBudgetNote = policy.PurposeBudgetNote(command, offering)
-		}
-		planned = append(planned, stepPlan)
+	var next []string
+	// The services already quoted, per candidate position: an alternative
+	// that resolves to a service an earlier provider (the first or another
+	// alternative) already quoted at that position adds no second quote, while
+	// a seed group keeps one quote per candidate.
+	type quote struct {
+		offering generation.OfferingID
+		index    int
 	}
-	*sourceProvider = next
+	quoted := map[quote]bool{}
+	offerings := policy.Offerings()
+	for providerIndex, provider := range *sourceProviders {
+		for index, model := range models {
+			offering, locked, refusal := policy.stepOfferingFor(command, capability, model, provider)
+			alternative := providerIndex > 0
+			if refusal != "" {
+				if alternative {
+					// An alternative is a courtesy quote for the other
+					// provider's model: one that cannot be quoted is left out
+					// of the plan instead of refusing it (#866).
+					policy.skipAlternative(command, capability, provider, refusal)
+					continue
+				}
+				return nil, refusal
+			}
+			followed := FollowSourceProvider(provider, offering, offerings)
+			key := quote{offering.ID, index}
+			fallback := alternative && !locked && policy.followsSourceProvider(capability) && offering.ProviderID != provider
+			if alternative && quoted[key] {
+				// The same service as an earlier provider's: one quote. Checked
+				// before the fallback below, so a default service an earlier
+				// provider already quoted logs no skipped alternative; a provider
+				// that fell back to it still does not join the later sources.
+				if !fallback && !slices.Contains(next, followed) {
+					next = append(next, followed)
+				}
+				continue
+			}
+			if fallback {
+				// The provider has no service of its own for this step, so the
+				// step fell back to the Catalog default. Whether that service
+				// accepts this provider's model is not known (a Meshy
+				// animation for a Rodin-rigged model), and quoting it would
+				// also put its unit into the budget the person approves: the
+				// alternative is left out. If this provider's model is the one
+				// chosen, the step runs outside the plan through the one-step
+				// approval card (#866).
+				policy.skipAlternative(command, capability, provider, "该来源供应商没有此能力的自家服务")
+				continue
+			}
+			estimated := budget.EstimateOffering(offering)
+			if offering.CreditsMetered && estimated.Micros <= 0 {
+				// A metered step the server cannot quote cannot be covered by a
+				// budget: reserving zero would let it spend outside the plan (#103
+				// review B1). The Agent must pick a priceable model or let the
+				// person approve the step directly.
+				if alternative {
+					policy.skipAlternative(command, capability, provider, "no server credit estimate")
+					continue
+				}
+				return nil, "step " + capability + " has no server credit estimate and cannot be budgeted"
+			}
+			// A skipped alternative leaves its provider out of the later steps'
+			// sources, whichever way it was skipped: only providers whose step
+			// is quoted (or already quoted by another) are followed on.
+			if !slices.Contains(next, followed) {
+				next = append(next, followed)
+			}
+			quoted[key] = true
+			offeringID := model
+			if locked {
+				offeringID = string(offering.ID)
+			}
+			stepPlan := budget.PlanStep{
+				Capability: capability,
+				OfferingID: offeringID,
+				Purpose:    purpose,
+				Estimate:   estimated,
+				Check:      check,
+				Optional:   step.Optional || alternative,
+			}
+			if declared != nil && !alternative {
+				stepPlan.CandidateGroup = group
+				stepPlan.CandidateIndex = index + 1
+			}
+			if policy.PurposeBudgetNote != nil {
+				// A plan step names no parameters, so the check reads the values it
+				// would run with; the person sees an over-budget value on the card
+				// before approving the plan, not only after the step ran (#129).
+				stepPlan.PurposeBudgetNote = policy.PurposeBudgetNote(command, offering)
+			}
+			if alternative {
+				*alternatives = append(*alternatives, stepPlan)
+				continue
+			}
+			planned = append(planned, stepPlan)
+		}
+	}
+	*sourceProviders = next
 	return planned, ""
 }
 
@@ -659,38 +743,25 @@ func (policy *ProductionPlanPolicy) stepOfferingFor(command ToolCommand, capabil
 	return resolution.Offering, resolution.Source != ModelSourceDefault, ""
 }
 
+// followsSourceProvider reports a capability whose service follows the
+// provider that made the source (#839): the steps the processing tools declare
+// in source_provider_first.
+func (policy *ProductionPlanPolicy) followsSourceProvider(capability string) bool {
+	return slices.Contains(policy.SourceProviderFirst, generation.Capability(capability))
+}
+
 // sourceProviderDefault is the default pick of a declared step that follows a
 // model of sourceProvider (#839): the preferred Offering among that provider's
 // own. nil keeps the Catalog's default, which is also what a step with no
 // service of that provider keeps (the tools ask the person there).
 func (policy *ProductionPlanPolicy) sourceProviderDefault(capability, sourceProvider string) func([]generation.Offering) (generation.Offering, bool) {
-	if sourceProvider == "" || !slices.Contains(policy.SourceProviderFirst, generation.Capability(capability)) {
+	if sourceProvider == "" || !policy.followsSourceProvider(capability) {
 		return nil
 	}
 	return func(running []generation.Offering) (generation.Offering, bool) {
 		kept, _ := KeepSourceProvider(running, sourceProvider, func(offering generation.Offering) string { return offering.ProviderID })
 		return PreferredOffering(kept)
 	}
-}
-
-// followProvider is the source provider of the model after a step that ran
-// offering: a generation or processing step carries its own on, because the
-// processing tools read the provider of the step's source task (a Meshy remesh
-// of a Tripo model is rigged as a Meshy model), and a platform step leaves
-// none (SourceProvider), as the tools do for its result; a step that makes no
-// model (a picture, a background removal, a report) leaves it as it was.
-func (policy *ProductionPlanPolicy) followProvider(current string, offering generation.Offering) string {
-	if makesNoModel(offering) {
-		return current
-	}
-	return SourceProvider(offering.ProviderID, policy.Offerings())
-}
-
-// makesNoModel reports an Offering whose result is not a 3D model (a picture,
-// or outputs that list no model), so a route's source provider passes it by.
-func makesNoModel(offering generation.Offering) bool {
-	return offering.Domain == generation.DomainImage || (len(offering.Outputs) > 0 &&
-		!slices.ContainsFunc(offering.Outputs, func(output generation.AssetRequirement) bool { return output.Role == "model" }))
 }
 
 // planModelDecision is the person's lock and the workspace picker's value the
@@ -912,4 +983,20 @@ func planToolMessage(declared, fallback string) string {
 func planRefusal(reason string) ToolResult {
 	content, _ := json.Marshal(map[string]any{"success": false, "error": reason})
 	return ToolResult{AgentContent: string(content), Error: reason, NoSubmission: true}
+}
+
+// skipAlternative leaves one alternative quote out of the plan and says so in
+// the log (#866): the person's chosen model is not known while the plan is
+// proposed, so a provider that cannot be quoted does not refuse the plan. If
+// that provider's model is the one chosen, its step runs outside the plan
+// through the one-step approval card. The log carries ids and the reason only,
+// never a prompt or a key.
+func (policy *ProductionPlanPolicy) skipAlternative(command ToolCommand, capability, provider, reason string) {
+	logger := policy.Logger
+	if logger == nil {
+		logger = slog.Default()
+	}
+	logger.Warn("制作计划的备选供应商报价失败，已跳过该备选步骤", "session_id", command.SessionID,
+		"message_id", command.AssistantMessageID, "call_id", command.Call.ID,
+		"capability", capability, "provider", provider, "reason", reason)
 }

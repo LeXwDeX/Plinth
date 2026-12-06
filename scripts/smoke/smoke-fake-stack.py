@@ -83,7 +83,7 @@ same HTTP API the browser uses:
 
 Usage: python3 scripts/smoke/smoke-fake-stack.py [--only NAME[,NAME]] [--keep] [--work DIR]
 (NAME: balance, chain, meshy, hyper3d, hyper3d-agent, images, matting-faults, model-parts, model-convert, tripo, p2, project, agent, agent-background,
-agent-quality, image-self-check, image-purpose, next-step, self-check, offering-knowledge, work-ledger, vision-budget, visual-anchors, plan-checkpoint, preferences, mcp, asset-list, asset-list-crops, asset-list-run, asset-list-review, auto-completion, faults, meshy-endpoints, hyper3d-endpoints, tripo-endpoints, l5-direct;
+agent-quality, image-self-check, image-purpose, next-step, self-check, offering-knowledge, work-ledger, vision-budget, visual-anchors, plan-checkpoint, plan-providers, preferences, mcp, asset-list, asset-list-crops, asset-list-run, asset-list-review, auto-completion, faults, meshy-endpoints, hyper3d-endpoints, tripo-endpoints, l5-direct;
 "meshy-endpoints", "hyper3d-endpoints" (#539) and "tripo-endpoints" (#567) run the L5 endpoint-chain scripts
 smoke-l5-meshy-endpoints.py, smoke-l5-hyper3d.py and smoke-l5-tripo-endpoints.py as processes against the main stack,
 with the fake target shape and no live switch: every Meshy, Rodin and Tripo API function once through prepare, grants
@@ -111,6 +111,8 @@ an image-to-image rework) submit without a card, one paid call past the private 
 budget-without-a-plan raise a card, and extra credits are granted with the step;
 "plan-checkpoint" the #251 budget plan checkpoint: a failed inherited check pauses the next step,
 the declared contingency is inserted within the approved budget, and no second approval card appears;
+"plan-providers" the #866 plan card for a candidate group that spans two providers followed by a rigging step:
+one rigging quote per provider (the second optional, in its own unit); the proposal is denied, no 3D Task starts;
 "preferences" the #241 session choices: four candidates, pick/reject with reasons, the next prompt carrying them,
 the framed block surviving compaction, edit/delete effects, and a second owner's 404;
 "agent" runs both agent scenarios, "hyper3d-agent" the Hyper3D chain alone,
@@ -2022,6 +2024,57 @@ def agent_tool_turn(api, session, content, image_urls=None, creative_domain=None
     while time.time() < end and assistant_reply_count(api, session) <= replies:
         time.sleep(0.5)
     return task, "", source
+
+
+def scenario_plan_providers(api, offerings):
+    """#866: a candidate group that spans two providers ([Tripo P2, Hyper3D Rodin]) followed by a rigging step.
+    The person's pick decides which provider rigs, so the plan card quotes the first provider's rigging as the step
+    and the other provider's rigging as an optional alternative in its own unit, and the plan's totals and the
+    approved budget cover both units. Only the proposal runs on the fake stack: the plan is denied afterwards,
+    so no 3D Task starts."""
+    session = new_session(api)
+    status, _ = api.json("PUT", f"/api/v1/chat/sessions/{session}/approval", {"approvalMode": "budget"})
+    if status != 200:
+        record("plan-providers: budget approval mode", False, f"PUT {status}")
+        return
+    plan = {
+        "title": "候选后绑骨",
+        "steps": [
+            {"capability": "text-to-3d", "purpose": "候选",
+             "candidates": {"source": "provider", "models": [TRIPO_P2_TEXT_TO_3D, HYPER3D_TEXT_TO_3D]}},
+            {"capability": "rigging", "purpose": "绑骨"},
+        ],
+        "budgets": [{"unit": "tripo.credit", "amount": 1000}, {"unit": "hyper3d.credit", "amount": 100}],
+    }
+    marker = "[[fake:tool:propose_production_plan " + json.dumps(plan, ensure_ascii=False, separators=(",", ":")) + "]]"
+    status, _ = _send_chat(api, session, {"content": "两家模型各做一个候选，再绑骨 " + marker,
+                                          "creative_domain": "model-3d", "ai_model": TRIPO_P2_TEXT_TO_3D})
+    if status not in (200, 201, 202):
+        record("plan-providers: propose the plan", False, f"send {status}")
+        return
+    card = None
+    end = time.time() + 40
+    while time.time() < end and not card:
+        pending = api.json("GET", f"/api/v1/chat/sessions/{session}/pending-approvals")[1].get("items") or []
+        card = next((item for item in pending if item.get("kind") == "plan"), None)
+        if not card:
+            time.sleep(0.4)
+    if not card:
+        record("plan-providers: the plan card appears", False, "no plan card")
+        return
+    steps = (card.get("plan") or {}).get("steps") or []
+    rigs = [step for step in steps if step.get("capability") == "rigging"]
+    units = [(step.get("estimate") or {}).get("unit") for step in rigs]
+    optional = [bool(step.get("optional")) for step in rigs]
+    record("plan-providers: the card quotes one rigging per provider of the candidates, the second one optional",
+           len(steps) == 4 and units == ["tripo.credit", "hyper3d.credit"] and optional == [False, True],
+           f"steps={[(step.get('capability'), step.get('optional'), (step.get('estimate') or {}).get('unit')) for step in steps]}")
+    budget_id = card.get("request_id") or ""
+    status, rejected = api.json("PUT", f"/api/v1/chat/sessions/{session}/budgets/{budget_id}",
+                                decision_body(api, "deny"))
+    record("plan-providers: the proposal-only plan is denied and no 3D Task starts",
+           status == 200 and not [task for task in session_tasks(api, session) if task.get("capability") == "text-to-3d"],
+           f"PUT {status} {json.dumps(rejected, ensure_ascii=False)[:160]}")
 
 
 def scenario_hyper3d_agent(api, offerings):
@@ -9497,7 +9550,7 @@ def scenario_auto_completion(work, stack_binary, processes):
 
 def main():
     parser = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
-    parser.add_argument("--only", default="", help="comma-separated: balance,chain,meshy,hyper3d,hyper3d-agent,images,matting-faults,model-parts,model-convert,tripo,p2,project,agent,agent-background,agent-quality,image-self-check,image-purpose,next-step,skill-draft,style-skill,mask-selection,offering-knowledge,work-ledger,self-check,vision-budget,three-view,four-view,multiview-text,visual-anchors,auto-approval,plan-checkpoint,plan-state,concept-candidates,reroll,preferences,mcp,asset-list,asset-list-crops,asset-list-run,asset-list-review,auto-completion,faults,meshy-endpoints,hyper3d-endpoints,tripo-endpoints,l5-direct")
+    parser.add_argument("--only", default="", help="comma-separated: balance,chain,meshy,hyper3d,hyper3d-agent,images,matting-faults,model-parts,model-convert,tripo,p2,project,agent,agent-background,agent-quality,image-self-check,image-purpose,next-step,skill-draft,style-skill,mask-selection,offering-knowledge,work-ledger,self-check,vision-budget,three-view,four-view,multiview-text,visual-anchors,auto-approval,plan-checkpoint,plan-providers,plan-state,concept-candidates,reroll,preferences,mcp,asset-list,asset-list-crops,asset-list-run,asset-list-review,auto-completion,faults,meshy-endpoints,hyper3d-endpoints,tripo-endpoints,l5-direct")
     # #241/#238: the preferences-off arm disables the feature in the private
     # Catalog (maximum_entries=0) without changing the revision.
     parser.add_argument("--preferences", choices=("on", "off"), default="on",
@@ -9523,7 +9576,7 @@ def main():
             raise RuntimeError(f"the fake upstream did not listen; see {work}/fake.log")
         print(f"# work {work}; fake on :{FAKE_PORT}, stack on :{STACK_PORT}, MCP on :{MCP_PORT}", flush=True)
 
-        if selected & {"balance", "chain", "meshy", "hyper3d", "hyper3d-agent", "images", "matting-faults", "l5-direct", "model-parts", "model-convert", "tripo", "p2", "project", "agent", "agent-background", "agent-quality", "image-self-check", "image-purpose", "next-step", "skill-draft", "style-skill", "work-ledger", "vision-budget", "three-view", "four-view", "multiview-text", "visual-anchors", "auto-approval", "plan-checkpoint", "concept-candidates", "reroll", "mcp", "meshy-endpoints", "hyper3d-endpoints", "tripo-endpoints"}:
+        if selected & {"balance", "chain", "meshy", "hyper3d", "hyper3d-agent", "images", "matting-faults", "l5-direct", "model-parts", "model-convert", "tripo", "p2", "project", "agent", "agent-background", "agent-quality", "image-self-check", "image-purpose", "next-step", "skill-draft", "style-skill", "work-ledger", "vision-budget", "three-view", "four-view", "multiview-text", "visual-anchors", "auto-approval", "plan-checkpoint", "plan-providers", "concept-candidates", "reroll", "mcp", "meshy-endpoints", "hyper3d-endpoints", "tripo-endpoints"}:
             child, api = start_stack(processes, stack_binary, work, "main", catalog, GOOD_KEY)
             offerings = {o["id"]: o for o in api.json("GET", "/api/v1/offerings")[1]["offerings"]}
             if "balance" in selected:
@@ -9554,6 +9607,8 @@ def main():
                 scenario_agent(api, offerings)
             if "agent" in selected or "hyper3d-agent" in selected:
                 scenario_hyper3d_agent(api, offerings)
+            if "plan-providers" in selected:
+                scenario_plan_providers(api, offerings)
             if "agent-background" in selected:
                 scenario_agent_background(api, offerings)
             if "mcp" in selected:
