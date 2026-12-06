@@ -1856,6 +1856,19 @@ func (service *Service) SaveTurnCheckpoint(ctx context.Context, turn Turn, state
 		turn.AssistantMessageID, turn.CheckpointVersion, turn.State, state, checkpoint, allowStopped, service.clock())
 }
 
+// TurnTerminalStates lists the configured turn states that end a turn: done and
+// error (TurnStateTerminal reads the same two).
+//
+// Two checks rely on the turn states being exactly queued, running,
+// waiting_task, done and error: the sweep's SQL (sqlite skillCardTurnCanAnswer,
+// "not stopped and not one of these") and the HTTP consent check
+// (httpapi agentGrantTurnActive, "not stopped and queued, running or
+// waiting_task") must agree on which turn can still answer a three-view card
+// (#765). A new turn state has to be added to both.
+func (service *Service) TurnTerminalStates() []string {
+	return []string{service.turnDone, service.turnError}
+}
+
 func (service *Service) TurnWaitingTaskState() string { return service.turnWaitingTask }
 func (service *Service) TurnQueuedState() string      { return service.turnQueued }
 func (service *Service) TurnRunningState() string     { return service.turnRunning }
