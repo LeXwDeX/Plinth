@@ -458,12 +458,21 @@ func (s *Server) decideTaskGrant(writer http.ResponseWriter, request *http.Reque
 	// for) a later turn of the session that waits on another card.
 	if grant.Source == executiongrant.AgentPending && grant.SessionID != "" && grant.TriggerTurnID != "" &&
 		s.chatScheduler != nil {
-		active, err := s.agentGrantTurnActive(request, owner, grant.SessionID, grant.TriggerTurnID)
-		if err != nil && s.logger != nil {
+		// The decision is already committed: a client that leaves now (a page
+		// refresh) must not cancel the lookup and so the wake.
+		lookup := request.WithContext(context.WithoutCancel(request.Context()))
+		active, err := s.agentGrantTurnActive(lookup, owner, grant.SessionID, grant.TriggerTurnID)
+		// A trigger turn that no longer exists has nothing waiting on the card;
+		// only a real read failure is worth a warning.
+		if err != nil && !errors.Is(err, chat.ErrMessageNotFound) && s.logger != nil {
 			// The decision is written; the turn, if any, resumes at its consent
 			// wait timeout instead of now.
-			s.logger.WarnContext(request.Context(), "任务接口决定 Agent 授权后读取触发回合失败，未唤醒",
-				"grant_request_id", grant.RequestID, "error", err)
+			attributes := []any{"grant_request_id", grant.RequestID, "session_id", grant.SessionID,
+				"trigger_turn_id", grant.TriggerTurnID, "error", err}
+			if trace := requestTraceFrom(request.Context()); trace != nil {
+				attributes = append(attributes, "request_id", trace.id)
+			}
+			s.logger.WarnContext(request.Context(), "任务接口决定 Agent 授权后读取触发回合失败，未唤醒", attributes...)
 		}
 		if err == nil && active {
 			s.chatScheduler.ResumeConsentWait(string(owner), grant.SessionID)
