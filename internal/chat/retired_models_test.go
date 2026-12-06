@@ -11,6 +11,7 @@ import (
 	"github.com/LeXwDeX/Plinth/internal/adapters/sqlite/sqlitetest"
 	"github.com/LeXwDeX/Plinth/internal/catalog"
 	"github.com/LeXwDeX/Plinth/internal/chat"
+	"github.com/LeXwDeX/Plinth/internal/generation"
 )
 
 var meshyRetired = []catalog.RetiredModelSuccessor{{
@@ -365,5 +366,50 @@ func TestStartTurnMovesRetiredModelsNamedByOfferingIDOrProviderModel(t *testing.
 	turn := startedTurn(t, service, session.ID, chat.TurnOptions{CreativeDomain: "image", AIModel: "jimeng/doubao-seedream-5-5-261028"})
 	if turn.Options.ExplicitModelImage != "jimeng/seedream-5-5/image-to-image" || turn.Options.AIModel != "jimeng/doubao-seedream-5-5-261028" || len(turn.Options.RetiredModels) != 0 {
 		t.Fatalf("a current model changed: lock %q pick %q %+v", turn.Options.ExplicitModelImage, turn.Options.AIModel, turn.Options.RetiredModels)
+	}
+}
+
+// #844: the asset list asks what a turn of the session would run, so a 3D
+// lock written as a retired Offering id moves as startTurn moves it: to the
+// successor's Offering of the same capability, and it stays off the other
+// capability instead of locking every step shape of the successor.
+func TestAssetListStepMovesARetiredOfferingLockToTheSameCapability(t *testing.T) {
+	repository := newMemoryChatRepository()
+	repository.sessions["session-a"] = chat.Session{ID: "session-a", OwnerID: "owner-a",
+		ExplicitModel3D: "meshy/meshy-7/image-to-3d"}
+	service := newChatServiceWith(t, repository, func(config *chat.ServiceConfig) {
+		config.RetiredModels = []catalog.RetiredModelSuccessor{{
+			ProviderID: "meshy", ModelID: "meshy-7", ModelName: "Meshy 7",
+			SuccessorModelID: "meshy-7.1", SuccessorModelName: "Meshy 7.1",
+			OfferingIDs: []string{"meshy/meshy-7/image-to-3d", "meshy/meshy-7/text-to-3d"},
+			SuccessorOfferingIDs: map[string]string{
+				"meshy/meshy-7/image-to-3d": "meshy/meshy-7.1/image-to-3d",
+				"meshy/meshy-7/text-to-3d":  "meshy/meshy-7.1/text-to-3d",
+			},
+		}}
+	})
+	offerings := func() []generation.Offering {
+		offering := func(id, model, capability string, enabled, isDefault bool, provider string) generation.Offering {
+			return generation.Offering{ID: generation.OfferingID(id), Revision: "v1", Capability: generation.Capability(capability),
+				Enabled: enabled, Default: isDefault, ProviderID: provider, ModelID: model, Domain: generation.DomainModel3D}
+		}
+		return []generation.Offering{
+			offering("tripo-3d", "tripo-v3", "text-to-3d", true, true, "tripo"),
+			offering("tripo-image-3d", "tripo-v3", "image-to-3d", true, true, "tripo"),
+			offering("meshy/meshy-7/text-to-3d", "meshy-7", "text-to-3d", false, false, "meshy"),
+			offering("meshy/meshy-7/image-to-3d", "meshy-7", "image-to-3d", false, false, "meshy"),
+			offering("meshy/meshy-7.1/text-to-3d", "meshy-7.1", "text-to-3d", true, false, "meshy"),
+			offering("meshy/meshy-7.1/image-to-3d", "meshy-7.1", "image-to-3d", true, false, "meshy"),
+		}
+	}
+	service.SetProductionPlans(chat.ProductionPlanPolicy{Budget: shippedBudgetSchema(t), Offerings: offerings, Store: &recordingProductionPlans{}})
+	ctx := context.Background()
+	step, err := service.ResolveAssetListStepAfter(ctx, "owner-a", "session-a", "image-to-3d", nil)
+	if err != nil || !step.Available || step.OfferingID != "meshy/meshy-7.1/image-to-3d" {
+		t.Fatalf("the locked step shape = %+v, %v", step, err)
+	}
+	step, err = service.ResolveAssetListStepAfter(ctx, "owner-a", "session-a", "text-to-3d", nil)
+	if err != nil || !step.Available || step.OfferingID != "tripo-3d" {
+		t.Fatalf("the other step shape = %+v, %v; the lock must not extend to it", step, err)
 	}
 }
