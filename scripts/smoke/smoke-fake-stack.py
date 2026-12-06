@@ -83,7 +83,7 @@ same HTTP API the browser uses:
 
 Usage: python3 scripts/smoke/smoke-fake-stack.py [--only NAME[,NAME]] [--keep] [--work DIR]
 (NAME: balance, chain, meshy, hyper3d, hyper3d-agent, images, matting-faults, model-parts, model-convert, tripo, p2, project, agent, agent-background,
-agent-quality, image-self-check, image-purpose, next-step, self-check, offering-knowledge, work-ledger, vision-budget, visual-anchors, plan-checkpoint, preferences, mcp, asset-list, asset-list-crops, asset-list-run, asset-list-review, auto-completion, faults, meshy-endpoints, hyper3d-endpoints, tripo-endpoints, l5-direct;
+agent-quality, image-self-check, image-purpose, next-step, self-check, offering-knowledge, work-ledger, vision-budget, visual-anchors, plan-checkpoint, plan-providers, preferences, mcp, asset-list, asset-list-crops, asset-list-run, asset-list-review, auto-completion, faults, meshy-endpoints, hyper3d-endpoints, tripo-endpoints, l5-direct;
 "meshy-endpoints", "hyper3d-endpoints" (#539) and "tripo-endpoints" (#567) run the L5 endpoint-chain scripts
 smoke-l5-meshy-endpoints.py, smoke-l5-hyper3d.py and smoke-l5-tripo-endpoints.py as processes against the main stack,
 with the fake target shape and no live switch: every Meshy, Rodin and Tripo API function once through prepare, grants

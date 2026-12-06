@@ -527,7 +527,20 @@ func (policy *ProductionPlanPolicy) planStepCandidates(command ToolCommand, step
 				}
 				return nil, refusal
 			}
-			if alternative && !locked && policy.followsSourceProvider(capability) && offering.ProviderID != provider {
+			followed := FollowSourceProvider(provider, offering, offerings)
+			key := quote{offering.ID, index}
+			fallback := alternative && !locked && policy.followsSourceProvider(capability) && offering.ProviderID != provider
+			if alternative && quoted[key] {
+				// The same service as an earlier provider's: one quote. Checked
+				// before the fallback below, so a default service an earlier
+				// provider already quoted logs no skipped alternative; a provider
+				// that fell back to it still does not join the later sources.
+				if !fallback && !slices.Contains(next, followed) {
+					next = append(next, followed)
+				}
+				continue
+			}
+			if fallback {
 				// The provider has no service of its own for this step, so the
 				// step fell back to the Catalog default. Whether that service
 				// accepts this provider's model is not known (a Meshy
@@ -537,15 +550,6 @@ func (policy *ProductionPlanPolicy) planStepCandidates(command ToolCommand, step
 				// chosen, the step runs outside the plan through the one-step
 				// approval card (#866).
 				policy.skipAlternative(command, capability, provider, "该来源供应商没有此能力的自家服务")
-				continue
-			}
-			followed := FollowSourceProvider(provider, offering, offerings)
-			key := quote{offering.ID, index}
-			if alternative && quoted[key] {
-				// The same service as an earlier provider's: one quote.
-				if !slices.Contains(next, followed) {
-					next = append(next, followed)
-				}
 				continue
 			}
 			estimated := budget.EstimateOffering(offering)

@@ -229,6 +229,54 @@ func TestProductionPlanSkipsAnAlternativeThatFallsBackToTheCatalogDefault(t *tes
 	}
 }
 
+// #866 (code-review round 3): when the default service a provider falls back
+// to is the one an earlier provider already quoted (candidates [Meshy, Hyper3D]
+// with no Hyper3D rigging, both resolve to Meshy rigging), it is one quote of
+// one service: no alternative and no skipped-alternative WARN.
+func TestProductionPlanLogsNoSkipWhenAProviderFallsBackToAServiceAlreadyQuoted(t *testing.T) {
+	product, err := catalog.LoadDefault()
+	if err != nil {
+		t.Fatal(err)
+	}
+	offerings := func() []generation.Offering {
+		list := sourceProviderOfferings()
+		for index := range list {
+			if list[index].ID == "hyper3d-rig" {
+				list[index].Enabled = false
+			}
+		}
+		return list
+	}
+	var logs bytes.Buffer
+	repository := newMemoryChatRepository()
+	repository.sessions["session-a"] = chat.Session{ID: "session-a", OwnerID: "owner-a"}
+	service := newChatService(t, repository)
+	store := &recordingProductionPlans{}
+	service.SetProductionPlans(chat.ProductionPlanPolicy{
+		Budget: shippedBudgetSchema(t), Offerings: offerings, Store: store,
+		SourceProviderFirst: []generation.Capability{"rigging"}, Candidates: product.Application().Chat.Candidates,
+		Logger: slog.New(slog.NewTextHandler(&logs, &slog.HandlerOptions{})),
+	})
+	result, err := service.ProposeProductionPlan(context.Background(), planCommand(`{"title":"候选后绑骨","steps":[`+
+		`{"capability":"text-to-3d","purpose":"候选","candidates":{"source":"provider","models":["meshy-3d","hyper3d-3d"]}},`+
+		`{"capability":"rigging","purpose":"绑骨"}],`+crossProviderBudgets+`}`))
+	if err != nil || result.Error != "" || len(store.plans) != 1 {
+		t.Fatalf("proposal = %+v err=%v", result, err)
+	}
+	var rigging []budget.PlanStep
+	for _, step := range store.plans[0].Steps {
+		if step.Capability == "rigging" {
+			rigging = append(rigging, step)
+		}
+	}
+	if len(rigging) != 1 || rigging[0].Estimate != meshyRigQuote || rigging[0].Optional {
+		t.Fatalf("rigging steps = %+v, want only Meshy's required quote", rigging)
+	}
+	if strings.Contains(logs.String(), "level=WARN") {
+		t.Fatalf("a default service already quoted was logged as a skipped alternative: %q", logs.String())
+	}
+}
+
 // #866 (code-review round 2): candidates [Tripo, Hyper3D] -> rigging ->
 // animation. Hyper3D has a rigging of its own but no animation, and the
 // Catalog's default animation (Meshy) is not known to accept a Hyper3D-rigged

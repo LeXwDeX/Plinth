@@ -46,3 +46,16 @@ func TestPlanPromptLineNamesTheCheckpoint(t *testing.T) {
 		t.Fatalf("only the declared step should name its checkpoint: %q", line)
 	}
 }
+
+// #866: a server-added alternative quote is optional; the Agent's plan line
+// marks it so two steps of one capability do not read as two runs.
+func TestPlanPromptLineMarksAnOptionalStep(t *testing.T) {
+	plan := budget.Plan{Title: "p", Steps: []budget.PlanStep{
+		{Capability: "rigging", Estimate: budget.Legacy(5)},
+		{Capability: "rigging", Estimate: budget.Legacy(1), Optional: true},
+	}}
+	line := plan.PromptLine(budget.AmountFormat{LegacyLabel: "积分"})
+	if strings.Count(line, "，可选") != 1 {
+		t.Fatalf("only the optional step should be marked: %q", line)
+	}
+}
