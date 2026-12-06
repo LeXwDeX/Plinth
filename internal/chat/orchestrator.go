@@ -1987,8 +1987,9 @@ func (orchestrator *Orchestrator) Process(
 	// followUpErr is the follow-up request's failure that ended the loop, if
 	// any; a reply left empty by it is told from it.
 	var followUpErr error
-	// cardStands says the reply holds a card that opened in this run and still
-	// waits for the person (#827): the card is then the reply's content, so a
+	// cardStands says the reply holds a card that opened in this run, or that
+	// waited under the reply when the run started (#832), and still waits for
+	// the person (#827): the card is then the reply's content, so a
 	// follow-up round that writes nothing is not an empty reply and the reply
 	// is not a missing result. A turn that failed or whose follow-up broke
 	// keeps its own notes.

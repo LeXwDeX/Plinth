@@ -87,7 +87,8 @@ func (opened *choiceOpenedCalls) onlyOpened(calls []agents.ToolCall) bool {
 	return true
 }
 
-// any reports whether a call of this run opened a card.
+// any reports whether a call of this run opened a card, or a card opened
+// before the run still waited under the reply when it started (#832).
 func (opened *choiceOpenedCalls) any() bool {
 	if opened == nil {
 		return false

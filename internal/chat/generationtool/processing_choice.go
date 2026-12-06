@@ -18,7 +18,8 @@ import (
 // compatible Offering in Schema order) only when the person accepts it.
 
 // SetChoices wires the store of the session's choice cards. Without it the
-// tools keep the first compatible Offering, as before #321.
+// tools keep the first compatible Offering, as before #321, except the
+// source-provider explanation card (#839), whose call fails (#875).
 func (executor *Executor) SetChoices(store chat.ChoiceStore) { executor.choices = store }
 
 // compatibleOfferings lists the available Offerings of the capability that
