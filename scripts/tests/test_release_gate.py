@@ -20,6 +20,11 @@ spec = importlib.util.spec_from_file_location("release_gate", ROOT / "scripts/re
 gate = importlib.util.module_from_spec(spec)
 spec.loader.exec_module(gate)
 
+# release-gate.py excuses a merge's file through `git merge-tree --write-tree` (git 2.38+) and keeps every
+# candidate without it; the tests that rely on the excuse are skipped on an older git.
+_GIT_VERSION = re.search(r"(\d+)\.(\d+)", subprocess.run(["git", "--version"], capture_output=True, text=True).stdout)
+GIT_MERGES_TREES = bool(_GIT_VERSION) and (int(_GIT_VERSION[1]), int(_GIT_VERSION[2])) >= (2, 38)
+
 HEAD = "f5bc5e10f3d9ae0a52593ec521e3af41537a97c3"
 HEAD8 = HEAD[:8]
 OLD8 = "a5176f3a"
@@ -225,6 +230,19 @@ class ExemptionTests(unittest.TestCase):
         result = gate.evaluate(changes, matrix(passing_rows()), rules("| #707 | 文档 | 理由 | 2026-11-28 |"))
         self.assertEqual(result["status"], "fail")
         self.assertIn("internal/app/app.go", json.dumps(result["exemptions"]["invalid"], ensure_ascii=False))
+
+    def test_the_runtime_files_of_a_linked_pull_request_invalidate_a_manual_exemption(self):
+        """#875: the manual exemption reads the same files as the automatic one (own commits and the pull request's)."""
+        changes = self.changes_with_docs_issue()
+        changes["commits"].insert(0, commit("d", "fix(core): 代码\n\nIssue: #708", ["internal/app/app.go"]))
+        changes["commits"].insert(0, commit("e", "Merge pull request #709 from owner/x\n\nCloses #707", parents=2))
+        changes["pr_commits"][709] = ["d" * 40]
+        text = rules("| #707 | 文档 | 理由 | 2026-11-28 |")
+        result = gate.evaluate(changes, matrix(passing_rows()), text)
+        self.assertEqual(result["status"], "fail")
+        self.assertEqual(result["exemptions"]["used"], [])
+        self.assertIn("internal/app/app.go", json.dumps(result["exemptions"]["invalid"], ensure_ascii=False))
+        self.assertIn("#707：回归表主表没有「来源 Issue」含它的有效行", result["reasons"])
 
     def test_an_exemption_for_an_issue_outside_the_range_is_reported_unused(self):
         result = gate.evaluate(v196_changes([gate.MATRIX_PATH]), matrix(passing_rows()),
@@ -510,6 +528,12 @@ class ParsingTests(unittest.TestCase):
         parsed = gate.parse_rules((ROOT / gate.RULES_PATH).read_text(encoding="utf-8"))
         self.assertGreaterEqual(parsed["rules_version"], 1)
         self.assertTrue(all(entry["issue"] and entry["reason"] and entry["agreed"] for entry in parsed["exemptions"]))
+
+    def test_the_rules_document_diffs_without_rename_detection(self):
+        """#901: git hides a runtime file moved into docs/ unless renames are off, as the script has it."""
+        text = (ROOT / gate.RULES_PATH).read_text(encoding="utf-8")
+        self.assertNotRegex(text, r"git diff --name-only")
+        self.assertIn("git diff --no-renames --name-only", text)
 
     def test_the_committed_exemptions_are_the_consented_docs_and_ci_issues(self):
         parsed = gate.parse_rules((ROOT / gate.RULES_PATH).read_text(encoding="utf-8"))
@@ -1181,6 +1205,151 @@ class GitCollectionTests(unittest.TestCase):
             self.assertEqual(changes["commits"][0]["files"], ["src/resolved.ts"])
             points, _, _ = gate.change_points(changes)
             self.assertEqual(gate.runtime_files(points[12]["files"]), ["src/resolved.ts"])
+
+    def merge_repo(self, repo):
+        """A repository with v0 (src/a.ts of three lines) and a branch feat cut from it; leaves feat checked out."""
+        self.git(repo, "init", "-q", "-b", "main")
+        self.write(repo, "README.md", "x\n")
+        self.write(repo, "src/a.ts", "one\ntwo\nthree\n")
+        self.git(repo, "commit", "-q", "-m", "init")
+        self.git(repo, "tag", "v0")
+        self.git(repo, "checkout", "-q", "-b", "feat")
+
+    def test_a_merge_that_keeps_one_side_whole_is_attributed_the_change_it_dropped(self):
+        """#875: `--cc` lists nothing when a conflict is resolved by taking one side, which silently undoes the other
+        side's runtime change; the merge's `Issue:` lines answer for what it dropped."""
+        with tempfile.TemporaryDirectory() as repo:
+            self.merge_repo(repo)
+            self.write(repo, "src/a.ts", "ONE\ntwo\nthree\n")
+            self.git(repo, "commit", "-q", "-m", "feat: 改 a\n\nIssue: #12")
+            self.git(repo, "checkout", "-q", "main")
+            self.write(repo, "docs/b.md", "b\n")
+            self.git(repo, "commit", "-q", "-m", "docs: b\n\nIssue: #13")
+            self.git(repo, "merge", "-q", "--no-ff", "--no-commit", "feat")
+            self.git(repo, "checkout", "HEAD", "--", "src/a.ts")  # the second parent's change is thrown away
+            self.git(repo, "commit", "-q", "-m", "merge: 并入 feat\n\nIssue: #14")
+            changes = gate.collect(repo, "v0", self.git(repo, "rev-parse", "HEAD"))
+            self.assertEqual(changes["commits"][0]["files"], ["src/a.ts"])
+            points, _, _ = gate.change_points(changes)
+            self.assertEqual(gate.runtime_files(points[14]["files"]), ["src/a.ts"])
+            self.assertEqual(sorted(points[12]["files"]), ["src/a.ts"])
+
+    def test_a_merge_that_adopts_the_other_side_drops_the_first_parents_change(self):
+        with tempfile.TemporaryDirectory() as repo:
+            self.merge_repo(repo)
+            self.write(repo, "docs/a.md", "a\n")
+            self.git(repo, "commit", "-q", "-m", "docs: a\n\nIssue: #12")
+            self.git(repo, "checkout", "-q", "main")
+            self.write(repo, "src/a.ts", "one\ntwo\nTHREE\n")
+            self.git(repo, "commit", "-q", "-m", "fix: 改 a\n\nIssue: #13")
+            self.git(repo, "merge", "-q", "--no-ff", "--no-commit", "feat")
+            self.git(repo, "checkout", "feat", "--", "src/a.ts")  # takes feat's (v0's) copy: main's change is gone
+            self.git(repo, "commit", "-q", "-m", "merge: 并入 feat\n\nIssue: #14")
+            changes = gate.collect(repo, "v0", self.git(repo, "rev-parse", "HEAD"))
+            self.assertEqual(changes["commits"][0]["files"], ["src/a.ts"])
+
+    def test_merges_that_keep_both_sides_changes_drop_nothing(self):
+        with tempfile.TemporaryDirectory() as repo:
+            self.merge_repo(repo)
+            self.write(repo, "src/f.ts", "f\n")
+            self.write(repo, "src/same.ts", "same\n")
+            self.git(repo, "commit", "-q", "-m", "feat: 改 f\n\nIssue: #12")
+            self.git(repo, "checkout", "-q", "main")
+            self.write(repo, "src/m.ts", "m\n")
+            self.write(repo, "src/same.ts", "same\n")  # the very same change on both sides
+            self.git(repo, "commit", "-q", "-m", "fix: 改 m\n\nIssue: #13")
+            self.git(repo, "merge", "-q", "--no-ff", "--no-commit", "feat")
+            self.git(repo, "commit", "-q", "-m", "merge: 并入 feat\n\nIssue: #14")
+            changes = gate.collect(repo, "v0", self.git(repo, "rev-parse", "HEAD"))
+            self.assertEqual(changes["commits"][0]["files"], [])
+            self.assertNotIn(14, gate.change_points(changes)[0])
+
+    def test_a_merge_whose_one_side_already_holds_the_other_sides_change_drops_nothing(self):
+        """#875: the result equals main's copy, but main already made feat's change (a cherry-pick, a branch that
+        merged the same work first); git's own merge gives the same file, so nothing was thrown away."""
+        lines = [f"line {n}" for n in range(1, 21)]
+        with tempfile.TemporaryDirectory() as repo:
+            self.git(repo, "init", "-q", "-b", "main")
+            self.write(repo, "src/a.ts", "\n".join(lines) + "\n")
+            self.git(repo, "commit", "-q", "-m", "init")
+            self.git(repo, "tag", "v0")
+            self.git(repo, "checkout", "-q", "-b", "feat")
+            self.write(repo, "src/a.ts", "\n".join(["ONE"] + lines[1:]) + "\n")
+            self.git(repo, "commit", "-q", "-m", "feat: 改 a 开头\n\nIssue: #12")
+            self.git(repo, "checkout", "-q", "main")
+            self.write(repo, "src/a.ts", "\n".join(["ONE"] + lines[1:-1] + ["TWENTY"]) + "\n")
+            self.git(repo, "commit", "-q", "-m", "fix: 改 a 开头与结尾\n\nIssue: #13")
+            self.git(repo, "merge", "-q", "--no-ff", "--no-commit", "feat")
+            self.git(repo, "commit", "-q", "-m", "merge: 并入 feat\n\nIssue: #14")
+            # When git cannot merge by itself (an old git, an unwritable object store) nothing is excused.
+            real = gate.run_git
+
+            def without_merge_tree(path, *args):
+                return (129, "", "unknown option") if args[:1] == ("merge-tree",) else real(path, *args)
+
+            with mock.patch.object(gate, "run_git", side_effect=without_merge_tree):
+                changes = gate.collect(repo, "v0", self.git(repo, "rev-parse", "HEAD"))
+            self.assertEqual(changes["commits"][0]["files"], ["src/a.ts"])
+            if not GIT_MERGES_TREES:
+                self.skipTest("git merge-tree --write-tree needs git 2.38+")
+            changes = gate.collect(repo, "v0", self.git(repo, "rev-parse", "HEAD"))
+            self.assertEqual(changes["commits"][0]["files"], [])
+            self.assertNotIn(14, gate.change_points(changes)[0])
+
+    @unittest.skipUnless(GIT_MERGES_TREES, "git merge-tree --write-tree needs git 2.38+")
+    def test_a_conflict_resolved_by_taking_one_side_whole_is_attributed_the_change_it_dropped(self):
+        """#875: git's own merge stops on the conflict (exit 1, markers in its tree), so a result that takes main's
+        copy whole still differs from it and the dropped feat change stays with the merge; a file main already
+        holds feat's change of (src/c.ts) is still excused by git's conflicted merge."""
+        lines = [f"line {n}" for n in range(1, 21)]
+        with tempfile.TemporaryDirectory() as repo:
+            self.git(repo, "init", "-q", "-b", "main")
+            self.write(repo, "src/a.ts", "one\ntwo\nthree\n")
+            self.write(repo, "src/c.ts", "\n".join(lines) + "\n")
+            self.git(repo, "commit", "-q", "-m", "init")
+            self.git(repo, "tag", "v0")
+            self.git(repo, "checkout", "-q", "-b", "feat")
+            self.write(repo, "src/a.ts", "FEAT\ntwo\nthree\n")
+            self.write(repo, "src/c.ts", "\n".join(["ONE"] + lines[1:]) + "\n")
+            self.git(repo, "commit", "-q", "-m", "feat: 改 a 与 c\n\nIssue: #12")
+            self.git(repo, "checkout", "-q", "main")
+            self.write(repo, "src/a.ts", "MAIN\ntwo\nthree\n")
+            self.write(repo, "src/c.ts", "\n".join(["ONE"] + lines[1:-1] + ["TWENTY"]) + "\n")
+            self.git(repo, "commit", "-q", "-m", "fix: 改 a 与 c\n\nIssue: #13")
+            self.git(repo, "merge", "-q", "--no-ff", "--no-commit", "-X", "ours", "feat")
+            self.git(repo, "commit", "-q", "-m", "merge: 并入 feat\n\nIssue: #14")
+            changes = gate.collect(repo, "v0", self.git(repo, "rev-parse", "HEAD"))
+            self.assertEqual(changes["commits"][0]["files"], ["src/a.ts"])
+            points, _, _ = gate.change_points(changes)
+            self.assertEqual(gate.runtime_files(points[14]["files"]), ["src/a.ts"])
+
+    @unittest.skipUnless(GIT_MERGES_TREES, "git merge-tree --write-tree needs git 2.38+")
+    def test_a_conflict_git_leaves_the_first_parents_copy_for_is_not_excused(self):
+        """#875: on a binary or modify/delete conflict git's own merge tree holds the first parent's copy as a
+        placeholder, so a merge that keeps main's copy whole equals it; the conflict keeps the dropped feat change
+        (a binary change, a deletion) with the merge."""
+        with tempfile.TemporaryDirectory() as repo:
+            self.git(repo, "init", "-q", "-b", "main")
+            self.write(repo, "src/a.ts", "one\ntwo\n")
+            Path(repo, "src/b.bin").write_bytes(b"\x00\x01base")
+            self.git(repo, "add", "src/b.bin")
+            self.git(repo, "commit", "-q", "-m", "init")
+            self.git(repo, "tag", "v0")
+            self.git(repo, "checkout", "-q", "-b", "feat")
+            self.git(repo, "rm", "-q", "src/a.ts")
+            Path(repo, "src/b.bin").write_bytes(b"\x00\x02feat")
+            self.git(repo, "add", "src/b.bin")
+            self.git(repo, "commit", "-q", "-m", "feat: 删 a、改 b\n\nIssue: #12")
+            self.git(repo, "checkout", "-q", "main")
+            self.write(repo, "src/a.ts", "ONE\ntwo\n")
+            Path(repo, "src/b.bin").write_bytes(b"\x00\x03main")
+            self.git(repo, "add", "src/b.bin")
+            self.git(repo, "commit", "-q", "-m", "fix: 改 a、改 b\n\nIssue: #13")
+            self.git(repo, "merge", "-q", "--no-ff", "-s", "ours", "-m", "merge: 并入 feat\n\nIssue: #14", "feat")
+            changes = gate.collect(repo, "v0", self.git(repo, "rev-parse", "HEAD"))
+            self.assertEqual(changes["commits"][0]["files"], ["src/a.ts", "src/b.bin"])
+            points, _, _ = gate.change_points(changes)
+            self.assertEqual(gate.runtime_files(points[14]["files"]), ["src/a.ts", "src/b.bin"])
 
     def test_a_row_verified_before_a_docs_only_commit_passes_end_to_end(self):
         """#718: the matrix cannot name its own revision; it names the code revision before it."""

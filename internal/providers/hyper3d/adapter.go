@@ -81,11 +81,21 @@ type downloadFile struct {
 	When       *schema.ParameterCondition `json:"when,omitempty"`
 }
 
+// matches compares a declared name exactly and a declared suffix without regard
+// to case, as the file role (fileKind) already is: an upper-case ".GLB" is a
+// model file too (#848).
 func (f downloadFile) matches(name string) bool {
 	if f.Name != "" {
 		return name == f.Name
 	}
-	return strings.HasSuffix(name, f.NameSuffix)
+	return strings.HasSuffix(strings.ToLower(name), strings.ToLower(f.NameSuffix))
+}
+
+// validDownloadURL reports whether a download entry's address can become an
+// artifact claim: it parses, names a host and carries no user info or fragment.
+func validDownloadURL(raw string) bool {
+	parsed, err := url.Parse(strings.TrimSpace(raw))
+	return err == nil && parsed.Hostname() != "" && parsed.User == nil && parsed.Fragment == ""
 }
 
 // activeDownloadFiles keeps the rules that apply to this run. A nil list (no
@@ -650,7 +660,7 @@ func (a *Adapter) Observe(ctx context.Context, request generation.ObserveRequest
 	if options.Endpoint == riggingEndpoint && len(files) > 0 {
 		// The official Rigging page names no output file (register gap, #838),
 		// so the declared ".glb" selector is narrowed to one file here.
-		chosen, ambiguous := selectRiggingModel(downloads, files[0])
+		chosen, ambiguous, badLink := selectRiggingModel(downloads, files[0])
 		if ambiguous {
 			return generation.Observation{
 				Phase: generation.UpstreamFailed, Job: &request.Job, Opaque: encoded,
@@ -659,11 +669,17 @@ func (a *Adapter) Observe(ctx context.Context, request generation.ObserveRequest
 			}, nil
 		}
 		unmatchedDetail = "上游绑骨结果里没有 GLB 模型文件"
-		if chosen != "" {
-			files = []downloadFile{{Name: chosen}}
-			// The GLB is listed but no claim was made from it (an invalid
+		if badLink {
+			// A GLB is listed but no claim can be made from it (an invalid
 			// locator), so "no GLB" would misstate why delivery failed.
 			unmatchedDetail = "上游绑骨结果里的 GLB 模型文件地址无效"
+		}
+		// Only the chosen file is claimed. With none chosen the empty (not
+		// nil) list matches nothing, so a plain GLB that was held back is not
+		// delivered while the list waits.
+		files = []downloadFile{}
+		if chosen != "" {
+			files = []downloadFile{{Name: chosen}}
 		}
 	}
 	claims := downloadClaims(downloads, request.AttemptID, request.Offering, files)
@@ -791,8 +807,7 @@ func downloadClaims(response downloadResponse, attemptID generation.AttemptID, o
 		if files != nil && rule < 0 {
 			continue
 		}
-		parsed, err := url.Parse(strings.TrimSpace(item.URL))
-		if err != nil || parsed.Hostname() == "" || parsed.User != nil || parsed.Fragment != "" {
+		if !validDownloadURL(item.URL) {
 			continue
 		}
 		role, mediaType, variant := fileKind(name)

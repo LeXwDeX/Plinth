@@ -11,6 +11,7 @@ import (
 	"github.com/LeXwDeX/Plinth/internal/adapters/sqlite/sqlitetest"
 	"github.com/LeXwDeX/Plinth/internal/catalog"
 	"github.com/LeXwDeX/Plinth/internal/chat"
+	"github.com/LeXwDeX/Plinth/internal/generation"
 )
 
 var meshyRetired = []catalog.RetiredModelSuccessor{{
@@ -294,4 +295,121 @@ func TestStartTurnMovesASeedream45LockAndPickToSeedream55(t *testing.T) {
 		t.Fatalf("recorded switches = %+v", turn.Options.RetiredModels)
 	}
 	requireLocksStored(t, service, session.ID, "", "doubao-seedream-4-5-251128")
+}
+
+// #844: the tools match a model by three forms (the model_id the picker sends,
+// the Offering id and the "provider/model" pair), so a lock or a pick that
+// names a retired model in either of the other two forms moves to the
+// successor too. Before, only the bare model_id was indexed and the turn kept
+// the retired name, which the disabled Offering then refused. The lock row
+// stays the person's own click.
+func TestStartTurnMovesRetiredModelsNamedByOfferingIDOrProviderModel(t *testing.T) {
+	product, err := catalog.LoadDefault()
+	if err != nil {
+		t.Fatal(err)
+	}
+	const successor = "doubao-seedream-5-5-261028"
+	// A lock on an Offering id applies to that capability only
+	// (ApplicableModelLock), so it moves to the successor's Offering of the
+	// same capability rather than to the bare model_id, which would lock every
+	// capability of the successor. Picks move to the model_id.
+	for _, c := range []struct{ retired, lock string }{
+		{"doubao-seedream-4-5-251128", successor},
+		{"jimeng/doubao-seedream-4-5-251128", successor},
+		{"jimeng/seedream-4-5/text-to-image", "jimeng/seedream-5-5/text-to-image"},
+		{"jimeng/seedream-4-5/image-to-image", "jimeng/seedream-5-5/image-to-image"},
+	} {
+		retired := c.retired
+		t.Run(retired, func(t *testing.T) {
+			service := newChatServiceWith(t, newMemoryChatRepository(), func(config *chat.ServiceConfig) {
+				config.RetiredModels = product.RetiredModelSuccessors()
+			})
+			session := lockedSession(t, service, "", retired)
+			turn := startedTurn(t, service, session.ID, chat.TurnOptions{CreativeDomain: "image", AIModel: retired,
+				DomainModels: map[string]string{"image": retired}})
+			if turn.Options.ExplicitModelImage != c.lock || turn.Options.AIModel != successor || turn.Options.DomainModels["image"] != successor {
+				t.Fatalf("frozen lock %q, pick %q, picks %v", turn.Options.ExplicitModelImage, turn.Options.AIModel, turn.Options.DomainModels)
+			}
+			// A turn stored before #844 kept a pick named by "provider/model" or
+			// an Offering id as it was. The session read reports its retired
+			// model by the model_id the workspace looks up in
+			// retired_generation_models, whatever form the turn named it in.
+			repository := newMemoryChatRepository()
+			before := newChatServiceWith(t, repository, func(*chat.ServiceConfig) {})
+			old, err := before.CreateSession(context.Background(), "owner-a", "Owner", "Old")
+			if err != nil {
+				t.Fatal(err)
+			}
+			if stored := startedTurn(t, before, old.ID, chat.TurnOptions{CreativeDomain: "image", AIModel: retired}); stored.Options.AIModel != retired {
+				t.Fatalf("the old turn stored %q", stored.Options.AIModel)
+			}
+			after := newChatServiceWith(t, repository, func(config *chat.ServiceConfig) {
+				config.RetiredModels = product.RetiredModelSuccessors()
+			})
+			models, retiredModels, err := after.SessionModels(context.Background(), "owner-a", old.ID)
+			if err != nil || models["image"] != successor || retiredModels["image"] != "doubao-seedream-4-5-251128" {
+				t.Fatalf("session models %v, retired %v, %v", models, retiredModels, err)
+			}
+			want := []chat.RetiredModelSwitch{{Domain: "image", From: "doubao-seedream-4-5-251128", FromName: "Seedream 4.5 (高质量)",
+				To: successor, ToName: "Seedream 5.5 (高质量)"}}
+			if !reflect.DeepEqual(turn.Options.RetiredModels, want) {
+				t.Fatalf("recorded switches = %+v", turn.Options.RetiredModels)
+			}
+			requireLocksStored(t, service, session.ID, "", retired)
+		})
+	}
+	// A current model named by its Offering id or pair is left alone.
+	service := newChatServiceWith(t, newMemoryChatRepository(), func(config *chat.ServiceConfig) {
+		config.RetiredModels = product.RetiredModelSuccessors()
+	})
+	session := lockedSession(t, service, "", "jimeng/seedream-5-5/image-to-image")
+	turn := startedTurn(t, service, session.ID, chat.TurnOptions{CreativeDomain: "image", AIModel: "jimeng/doubao-seedream-5-5-261028"})
+	if turn.Options.ExplicitModelImage != "jimeng/seedream-5-5/image-to-image" || turn.Options.AIModel != "jimeng/doubao-seedream-5-5-261028" || len(turn.Options.RetiredModels) != 0 {
+		t.Fatalf("a current model changed: lock %q pick %q %+v", turn.Options.ExplicitModelImage, turn.Options.AIModel, turn.Options.RetiredModels)
+	}
+}
+
+// #844: the asset list asks what a turn of the session would run, so a 3D
+// lock written as a retired Offering id moves as startTurn moves it: to the
+// successor's Offering of the same capability, and it stays off the other
+// capability instead of locking every step shape of the successor.
+func TestAssetListStepMovesARetiredOfferingLockToTheSameCapability(t *testing.T) {
+	repository := newMemoryChatRepository()
+	repository.sessions["session-a"] = chat.Session{ID: "session-a", OwnerID: "owner-a",
+		ExplicitModel3D: "meshy/meshy-7/image-to-3d"}
+	service := newChatServiceWith(t, repository, func(config *chat.ServiceConfig) {
+		config.RetiredModels = []catalog.RetiredModelSuccessor{{
+			ProviderID: "meshy", ModelID: "meshy-7", ModelName: "Meshy 7",
+			SuccessorModelID: "meshy-7.1", SuccessorModelName: "Meshy 7.1",
+			OfferingIDs: []string{"meshy/meshy-7/image-to-3d", "meshy/meshy-7/text-to-3d"},
+			SuccessorOfferingIDs: map[string]string{
+				"meshy/meshy-7/image-to-3d": "meshy/meshy-7.1/image-to-3d",
+				"meshy/meshy-7/text-to-3d":  "meshy/meshy-7.1/text-to-3d",
+			},
+		}}
+	})
+	offerings := func() []generation.Offering {
+		offering := func(id, model, capability string, enabled, isDefault bool, provider string) generation.Offering {
+			return generation.Offering{ID: generation.OfferingID(id), Revision: "v1", Capability: generation.Capability(capability),
+				Enabled: enabled, Default: isDefault, ProviderID: provider, ModelID: model, Domain: generation.DomainModel3D}
+		}
+		return []generation.Offering{
+			offering("tripo-3d", "tripo-v3", "text-to-3d", true, true, "tripo"),
+			offering("tripo-image-3d", "tripo-v3", "image-to-3d", true, true, "tripo"),
+			offering("meshy/meshy-7/text-to-3d", "meshy-7", "text-to-3d", false, false, "meshy"),
+			offering("meshy/meshy-7/image-to-3d", "meshy-7", "image-to-3d", false, false, "meshy"),
+			offering("meshy/meshy-7.1/text-to-3d", "meshy-7.1", "text-to-3d", true, false, "meshy"),
+			offering("meshy/meshy-7.1/image-to-3d", "meshy-7.1", "image-to-3d", true, false, "meshy"),
+		}
+	}
+	service.SetProductionPlans(chat.ProductionPlanPolicy{Budget: shippedBudgetSchema(t), Offerings: offerings, Store: &recordingProductionPlans{}})
+	ctx := context.Background()
+	step, err := service.ResolveAssetListStepAfter(ctx, "owner-a", "session-a", "image-to-3d", nil)
+	if err != nil || !step.Available || step.OfferingID != "meshy/meshy-7.1/image-to-3d" {
+		t.Fatalf("the locked step shape = %+v, %v", step, err)
+	}
+	step, err = service.ResolveAssetListStepAfter(ctx, "owner-a", "session-a", "text-to-3d", nil)
+	if err != nil || !step.Available || step.OfferingID != "tripo-3d" {
+		t.Fatalf("the other step shape = %+v, %v; the lock must not extend to it", step, err)
+	}
 }
