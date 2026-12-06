@@ -328,6 +328,8 @@ async function crash(browser, engine) {
     cdp.send('Page.crash').catch(() => undefined);
     const didCrash = await Promise.race([crashed, sleep(15000).then(() => false)]);
     rec(didCrash, `${label} 持有者页（${holder.name}）已崩溃`);
+    // Without a crash the holder keeps its hold and sends on: the checks below would blame the hand-over instead.
+    if (!didCrash) throw new Error('the holder page did not crash');
     const crashedAt = Date.now();
     await decide(A.h, sid, 'deny');
     const second = await other.h.waitFor(async () => postsOf(posts, m2)[0] || null, (SEND_HOLD_MS + CRASH_MARGIN_MS + 30_000) / 1000, 500);

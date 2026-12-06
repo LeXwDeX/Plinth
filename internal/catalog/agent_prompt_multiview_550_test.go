@@ -303,26 +303,58 @@ func TestThreeViewRetryDoesNotPromiseTheRestWillFollow765(t *testing.T) {
 	if !strings.Contains(paused, "从源图重新出一整组") {
 		t.Errorf("agent_paused does not say a new create_three_view call starts a whole new set: %q", paused)
 	}
+	// The card shows "Generate remaining views" only for required views not
+	// started yet whose front is done (remainingSlots, applyViewDependencies):
+	// not while the front is unfinished, and never for the optional right view.
+	for _, want := range []string{"正面已完成", "必需视角", "正面没完成时卡片上没有这个按钮", "右侧不在其中"} {
+		if !strings.Contains(paused, want) {
+			t.Errorf("agent_paused does not bound the button to what the card shows (lacks %q): %q", want, paused)
+		}
+	}
 	// The consistency-exhausted receipt is the other one that sends the
 	// person to the card's retry; it says the same.
 	failed := application.Chat.ThreeView.Messages.ConsistencyFailed
-	for _, want := range []string{"其余视角不会因此自动开始", "生成剩余视图"} {
+	for _, want := range []string{"其余视角不会因此自动开始", "生成剩余视图", "必需视角", "右侧不在其中"} {
 		if !strings.Contains(failed, want) {
 			t.Errorf("consistency_failed lacks %q: %q", want, failed)
 		}
 	}
 	_, bodies := systemSkillBodies(t, application.Chat)
 	for id, body := range bodies {
-		if !strings.Contains(body, "卡片上的重试不会接着出其余视角") {
+		if !strings.Contains(body, "卡片上的重试不会接着出其余视角") || !strings.Contains(body, "正面完成后") ||
+			!strings.Contains(body, "另计费用") {
 			t.Errorf("the %s Skill does not say a card retry does not go on to the other views", id)
 		}
+	}
+	if !strings.Contains(bodies["system-four-view"], "它不含右侧") {
+		t.Errorf("the four-view Skill does not say the remaining-views button leaves out the right view")
 	}
 	english := application.Localization.Bundles["en"].Fields
 	for _, id := range []string{"system-three-view", "system-four-view"} {
 		en := english["chat.skills.system_skills[id="+id+"].prompt"]
 		if !strings.Contains(en, "A retry on the card does not go on to the other views") ||
-			!strings.Contains(en, "Generate remaining views") || !strings.Contains(en, "create_three_view again in a new turn") {
+			!strings.Contains(en, "Generate remaining views") || !strings.Contains(en, "create_three_view again in a new turn") ||
+			!strings.Contains(en, "once the front is done") || !strings.Contains(en, "at its own cost") {
 			t.Errorf("%s English prompt lacks the card-retry rule", id)
 		}
+	}
+	if !strings.Contains(english["chat.skills.system_skills[id=system-four-view].prompt"], "it leaves out the right view") {
+		t.Errorf("the four-view English prompt does not say the remaining-views button leaves out the right view")
+	}
+	// The right view's own button reads ui.studio.three_view.start_optional with
+	// the view's label, not "Continue generating": name the words the card shows.
+	zhRight := strings.ReplaceAll(application.Content.Messages["ui.studio.three_view.start_optional"], "{view}", "右侧")
+	enRight := strings.ReplaceAll(application.Localization.Bundles["en"].Messages["ui.studio.three_view.start_optional"], "{view}",
+		english["chat.skills.recipes[id=image-three-view].steps[key=right].label"])
+	if zhRight != "加做右侧（可选）" || enRight != "Add Right (optional)" {
+		t.Fatalf("the right view's button reads %q / %q; update the wording that names it", zhRight, enRight)
+	}
+	for name, text := range map[string]string{"agent_paused": paused, "consistency_failed": failed, "system-four-view": bodies["system-four-view"]} {
+		if !strings.Contains(text, zhRight) {
+			t.Errorf("%s does not name the right view's button %q", name, zhRight)
+		}
+	}
+	if !strings.Contains(english["chat.skills.system_skills[id=system-four-view].prompt"], enRight) {
+		t.Errorf("the four-view English prompt does not name the right view's button %q", enRight)
 	}
 }
