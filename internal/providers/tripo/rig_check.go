@@ -7,6 +7,7 @@ import (
 	"errors"
 	"net/http"
 	"net/url"
+	"strconv"
 	"strings"
 
 	"github.com/LeXwDeX/Plinth/internal/generation"
@@ -365,7 +366,12 @@ func (a *Adapter) observeRigCheck(ctx context.Context, request generation.Observ
 		if int64(len(normalized)) > output.MaxBytes {
 			return generation.Observation{}, rigCheckProtocolError()
 		}
-		observation.ResultExpired = false
+		if observation.ResultExpired {
+			// The report is delivered, so this is an ordinary completion: drop
+			// the expired flag and the files-expired observation key with it.
+			observation.ResultExpired = false
+			observation.DedupeKey = privateDedupeKey(request.Job.RemoteID, strings.ToLower(strings.TrimSpace(value.Status)), strconv.Itoa(value.Progress))
+		}
 		observation.Artifacts = []generation.ArtifactClaim{{ID: string(request.AttemptID) + ":rig-check-report", Role: output.Role, Variant: output.Variant, MediaType: rigcheckreport.MediaType, Inline: normalized}}
 	}
 	return observation, nil
