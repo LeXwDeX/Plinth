@@ -3,6 +3,8 @@ package sqlite
 import (
 	"context"
 	"fmt"
+	"reflect"
+	"strings"
 	"testing"
 	"time"
 
@@ -318,6 +320,22 @@ func TestSkillCardTurnCanAnswerAgreesWithTheConsentCheckOnEveryTurnState(t *test
 	active := map[string]bool{state.TurnQueued: true, state.TurnRunning: true, state.TurnWaitingTask: true}
 	ended := []string{state.TurnDone, state.TurnError}
 	all := []string{state.TurnQueued, state.TurnRunning, state.TurnWaitingTask, state.TurnDone, state.TurnError}
+	// The list above is written out by hand, so a turn state added to the
+	// Schema would pass unnoticed: every Turn* string field of the Schema must
+	// be one of these five.
+	known := map[string]bool{}
+	for _, name := range all {
+		known[name] = true
+	}
+	stateValue := reflect.ValueOf(state)
+	for index := range stateValue.NumField() {
+		field := stateValue.Type().Field(index)
+		if strings.HasPrefix(field.Name, "Turn") && field.Type.Kind() == reflect.String &&
+			!known[stateValue.Field(index).String()] {
+			t.Errorf("turn state %s=%q is not covered: add it to the sweep's SQL (skillCardTurnCanAnswer), "+
+				"the HTTP consent check (agentGrantTurnActive) and this test", field.Name, stateValue.Field(index).String())
+		}
+	}
 	r := openGrantTestRepo(t)
 	for _, name := range all {
 		for _, stopped := range []bool{false, true} {
