@@ -225,6 +225,13 @@ func (policy *ProductionPlanPolicy) buildContingencies(command ToolCommand,
 		if id == "" || seenIDs[id] {
 			return nil, "every contingency needs a unique id"
 		}
+		// "@" marks a repair the server adds for another provider (#922):
+		// budget.DeclaredContingencyID cuts an id there, so a declared id
+		// holding one would read as another declared repair once inserted
+		// ("fix@a" and "fix@b" would both be "fix" and use each other up).
+		if strings.Contains(id, "@") {
+			return nil, "contingency id " + id + " must not contain @"
+		}
 		seenIDs[id] = true
 		capability := strings.TrimSpace(raw.Step.Capability)
 		if capability == "" || !policy.processingCapability(capability) {

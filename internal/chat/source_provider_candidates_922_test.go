@@ -156,6 +156,25 @@ func TestProductionPlanOtherProviderRepairsDoNotCountTowardMaxContingencies(t *t
 	}
 }
 
+// "@" is the server's mark for another provider's repair: a declared id that
+// held one would share its declared id with another declared repair once
+// inserted (#665), so the plan refuses it and the Agent proposes again.
+func TestProductionPlanRefusesADeclaredRepairIDWithTheServerMark(t *testing.T) {
+	store := &recordingProductionPlans{}
+	service := candidateService(t, store)
+	result, err := service.ProposeProductionPlan(context.Background(),
+		planCommand(`{"title":"候选后绑骨","steps":[`+candidateGroup+`,{"capability":"rigging","purpose":"绑骨"}],`+
+			`"correction_capabilities":["rigging"],"contingencies":[`+
+			`{"id":"fix@a","trigger":["task_failed"],"step":{"capability":"rigging","purpose":"重新绑骨"}},`+
+			`{"id":"fix@b","trigger":["task_failed"],"step":{"capability":"rigging","purpose":"再绑骨"}}],`+repairBudgets+`}`))
+	if err != nil {
+		t.Fatal(err)
+	}
+	if !strings.Contains(result.Error, "must not contain @") || len(store.plans) != 0 {
+		t.Fatalf("result = %+v, plans = %d, want the plan refused", result, len(store.plans))
+	}
+}
+
 func TestProductionPlanQuotesOneRepairWhenThereIsOnlyOneProviderOrOneService(t *testing.T) {
 	namedRepair := `"correction_capabilities":["rigging"],` +
 		`"contingencies":[{"id":"retry","trigger":["task_failed"],"step":{"capability":"rigging","model":"hyper3d-rig","purpose":"重新绑骨"}}],`
