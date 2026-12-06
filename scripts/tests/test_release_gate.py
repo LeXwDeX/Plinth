@@ -1724,6 +1724,12 @@ class CodexReviewTests(unittest.TestCase):
             self.assertIn("没有列出提交", gate.codex_pull_numbers(["a" * 40], [], {gate.CODEX_FILE_VARIABLE: str(empty)})[1])
             path.write_text(json.dumps({"pulls": {"aaaaaaaa": [917], "cccccccc": []}}), encoding="utf-8")
             self.assertEqual(gate.codex_pull_numbers(["a" * 40, "c" * 40], [706], env), ([706, 917], None))
+            # A PR number written as a string is not dropped silently: the commit counts as unanswered.
+            path.write_text(json.dumps({"pulls": {"aaaaaaaa": ["917"], "cccccccc": []}}), encoding="utf-8")
+            numbers, error = gate.codex_pull_numbers(["a" * 40, "c" * 40], [706], env)
+            self.assertEqual(numbers, [706])
+            self.assertIn("aaaaaaaa", error)
+            self.assertIn("非整数", gate.codex_pull_numbers(["a" * 40], [], {}, lambda sha: ["917"])[1])
             self.assertIn("不可读", gate.codex_pull_numbers(["a" * 40], [], {gate.CODEX_FILE_VARIABLE: "/nonexistent"})[1])
 
     def test_main_reads_the_codex_state_of_the_range(self):
