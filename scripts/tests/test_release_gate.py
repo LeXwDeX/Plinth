@@ -1202,7 +1202,7 @@ class GitCollectionTests(unittest.TestCase):
             self.assertEqual(gate.runtime_files(points[12]["files"]), ["src/resolved.ts"])
 
     def merge_repo(self, repo):
-        """A repository with v0 (src/a.ts of three lines) and main/feat to merge; returns nothing, leaves main checked out."""
+        """A repository with v0 (src/a.ts of three lines) and a branch feat cut from it; leaves feat checked out."""
         self.git(repo, "init", "-q", "-b", "main")
         self.write(repo, "README.md", "x\n")
         self.write(repo, "src/a.ts", "one\ntwo\nthree\n")
@@ -1253,6 +1253,27 @@ class GitCollectionTests(unittest.TestCase):
             self.write(repo, "src/m.ts", "m\n")
             self.write(repo, "src/same.ts", "same\n")  # the very same change on both sides
             self.git(repo, "commit", "-q", "-m", "fix: 改 m\n\nIssue: #13")
+            self.git(repo, "merge", "-q", "--no-ff", "--no-commit", "feat")
+            self.git(repo, "commit", "-q", "-m", "merge: 并入 feat\n\nIssue: #14")
+            changes = gate.collect(repo, "v0", self.git(repo, "rev-parse", "HEAD"))
+            self.assertEqual(changes["commits"][0]["files"], [])
+            self.assertNotIn(14, gate.change_points(changes)[0])
+
+    def test_a_merge_whose_one_side_already_holds_the_other_sides_change_drops_nothing(self):
+        """#875: the result equals main's copy, but main already made feat's change (a cherry-pick, a branch that
+        merged the same work first); git's own merge gives the same file, so nothing was thrown away."""
+        lines = [f"line {n}" for n in range(1, 21)]
+        with tempfile.TemporaryDirectory() as repo:
+            self.git(repo, "init", "-q", "-b", "main")
+            self.write(repo, "src/a.ts", "\n".join(lines) + "\n")
+            self.git(repo, "commit", "-q", "-m", "init")
+            self.git(repo, "tag", "v0")
+            self.git(repo, "checkout", "-q", "-b", "feat")
+            self.write(repo, "src/a.ts", "\n".join(["ONE"] + lines[1:]) + "\n")
+            self.git(repo, "commit", "-q", "-m", "feat: 改 a 开头\n\nIssue: #12")
+            self.git(repo, "checkout", "-q", "main")
+            self.write(repo, "src/a.ts", "\n".join(["ONE"] + lines[1:-1] + ["TWENTY"]) + "\n")
+            self.git(repo, "commit", "-q", "-m", "fix: 改 a 开头与结尾\n\nIssue: #13")
             self.git(repo, "merge", "-q", "--no-ff", "--no-commit", "feat")
             self.git(repo, "commit", "-q", "-m", "merge: 并入 feat\n\nIssue: #14")
             changes = gate.collect(repo, "v0", self.git(repo, "rev-parse", "HEAD"))

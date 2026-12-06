@@ -320,12 +320,21 @@ def dropped_by_merge(repo, merge, first, second):
     """#875: files where the merge threw one parent's change away by taking the other parent's copy whole (a conflict
     resolved wholesale, `-X ours`, a checkout of one side). `git log --cc` lists nothing for them, because the result
     equals one parent. A change of parent X (against the merge base) is dropped when the result equals the other
-    parent Y there and X differs from Y."""
+    parent Y there and X differs from Y. A file where the merge equals what git merges by itself (`git merge-tree`)
+    dropped nothing: Y already held X's change (a cherry-pick, a branch that merged the same work first, criss-cross
+    merge bases), so it is not attributed. When git cannot merge by itself (an old git, unrelated histories) every
+    candidate is kept."""
     code, out, _ = run_git(repo, "merge-base", first, second)
     base = out.strip() if code == 0 and out.strip() else EMPTY_TREE
     changed_first, changed_second = names_between(repo, base, first), names_between(repo, base, second)
     differs_first, differs_second = names_between(repo, first, merge), names_between(repo, second, merge)
-    return sorted((changed_second & differs_second - differs_first) | (changed_first & differs_first - differs_second))
+    candidates = (changed_second & differs_second - differs_first) | (changed_first & differs_first - differs_second)
+    if candidates:
+        code, out, _ = run_git(repo, "merge-tree", "--write-tree", "--no-messages", first, second)
+        automatic = out.split()[0] if code in (0, 1) and out.strip() else None
+        if automatic:
+            candidates &= names_between(repo, automatic, merge)
+    return sorted(candidates)
 
 
 def collect(repo, base, head):
