@@ -5085,7 +5085,7 @@
       "basis": [
         {
           "source": "https://github.com/openai/openai-openapi/blob/master/openapi.yaml",
-          "section": "ImagesResponse 与 Image：两个对象都没有 required 成员，data 与 b64_json 均可缺席（2026-12-06 核对）"
+          "section": "ImagesResponse 只要求 created，data 不在 required 里；Image 没有 required 成员，b64_json 可缺席（2026-12-06 核对）"
         },
         {
           "source": "https://developers.openai.com/api/docs/guides/error-codes",

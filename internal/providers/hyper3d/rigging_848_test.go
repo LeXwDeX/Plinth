@@ -163,4 +163,16 @@ func TestRiggingCandidatesNeedAUsableAddress(t *testing.T) {
 		!strings.Contains(result.Failure.SafeDetail, "地址无效") {
 		t.Fatalf("the plain GLB was taken for the rigged model: %s", describeRigging(result))
 	}
+	// Several plain GLBs beside an undeliverable rig entry are not "ambiguous":
+	// the failure names the address.
+	result = observeRiggingList(t, []riggingListEntry{{name: "a.glb"}, {name: "b.glb"}, {name: "model_rigged.glb", url: "relative/model_rigged.glb"}})
+	if result.Phase != generation.UpstreamFailed || result.Failure == nil || !strings.Contains(result.Failure.SafeDetail, "地址无效") {
+		t.Fatalf("result = %s", describeRigging(result))
+	}
+	// The same name listed first without and then with a usable address is
+	// delivered from the usable entry.
+	result = observeRiggingList(t, []riggingListEntry{{name: "model_rigged.glb", url: "relative/model_rigged.glb"}, {name: "model_rigged.glb"}})
+	if result.Phase != generation.UpstreamCompleted || len(result.Artifacts) != 1 || !strings.HasSuffix(result.Artifacts[0].Locator, "/model_rigged.glb") {
+		t.Fatalf("result = %s", describeRigging(result))
+	}
 }

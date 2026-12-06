@@ -46,7 +46,7 @@ const (
 )
 
 // NoPictureNote is the endpoint-table wording of the no-picture scenario.
-const NoPictureNote = "The no-picture scenario (X-Fake-Scenario: no-picture, or the key fake-no-picture[-<shape>]; shape by " + NoPictureShapeHeader + ") answers a 2xx without a picture after the request passed validation, in the shapes data-absent, data-null, data-empty, data-not-list, image-field-missing, b64-empty, refused and no-content (a 204): constructed from the official schema, which marks no member of the response as required (#811); no real answer of this kind is recorded."
+const NoPictureNote = "The no-picture scenario (X-Fake-Scenario: no-picture, or the key fake-no-picture[-<shape>]; shape by " + NoPictureShapeHeader + ") answers a 2xx without a picture after the request passed validation, in the shapes data-absent, data-null, data-empty, data-not-list, image-field-missing, b64-empty, refused and no-content (a 204): constructed from the official schema, whose ImagesResponse requires only created (data may be absent) and whose Image requires no member (#811); every JSON shape keeps created; no real answer of this kind is recorded."
 
 var noPictureShapes = []string{
 	NoPictureDataAbsent, NoPictureDataNull, NoPictureDataEmpty, NoPictureDataNotList,
@@ -60,7 +60,11 @@ func noPictureShapeOf(r *http.Request) string {
 		return shape
 	}
 	if rest, ok := strings.CutPrefix(fakeupstream.BearerKey(r), fakeupstream.KeyPrefix+string(fakeupstream.ScenarioNoPicture)); ok {
-		return strings.TrimPrefix(rest, "-")
+		// ScenarioFromKey takes '-' or '_' after the scenario name.
+		if strings.HasPrefix(rest, "-") || strings.HasPrefix(rest, "_") {
+			rest = rest[1:]
+		}
+		return rest
 	}
 	return ""
 }
@@ -82,7 +86,9 @@ func (h *handler) writeNoPicture(w http.ResponseWriter, r *http.Request, endpoin
 		return
 	}
 	if shape == NoPictureNoContent {
-		w.Header().Set("X-Request-Id", r.Header.Get("X-Request-ID"))
+		if id := r.Header.Get("X-Request-ID"); id != "" {
+			w.Header().Set("X-Request-Id", id)
+		}
 		w.WriteHeader(http.StatusNoContent)
 		return
 	}

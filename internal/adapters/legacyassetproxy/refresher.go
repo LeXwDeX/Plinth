@@ -9,6 +9,7 @@ import (
 	"strings"
 
 	"github.com/LeXwDeX/Plinth/internal/generation"
+	"github.com/LeXwDeX/Plinth/internal/schema"
 )
 
 type LegacyAssetTask struct {
@@ -189,7 +190,9 @@ func (refresher *ProviderRefresher) Refresh(
 				ProviderID: offering.ProviderID,
 				RemoteID:   remoteID,
 			},
-			Input:  record.Input,
+			// The same wire view the kernel's Observe calls pass: prompt
+			// parameters delivered by PromptDelivery are left out.
+			Input:  schema.WireInput(offering, record.Input),
 			Opaque: json.RawMessage(record.Data),
 		},
 	)

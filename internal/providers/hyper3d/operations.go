@@ -707,33 +707,42 @@ func (a *Adapter) startRigging(ctx context.Context, request generation.StartRequ
 // riggedName); with none it returns "" and the caller waits for the list, with
 // badLink set when a matching file was listed but could not be delivered; with
 // several that cannot be told apart it reports ambiguous, so the Attempt fails
-// with a reason instead of delivering a guess. A plain file is not taken as "the
-// only one" while an undeliverable entry beside it says rig: that entry is the
-// rigged model the list could not deliver.
+// with a reason instead of delivering a guess. Plain files are not taken (as
+// "the only one" or as rivals) while an undeliverable entry beside them says
+// rig: that entry is the rigged model the list could not deliver. An entry
+// whose name is also listed with a usable address is not undeliverable: the
+// claim is made from the usable one, as downloadClaims does.
 func selectRiggingModel(response downloadResponse, rule downloadFile) (chosen string, ambiguous, badLink bool) {
 	var matched, rigged []string
 	seen := map[string]bool{}
-	riggedBadLink := false
+	undeliverable := map[string]bool{}
 	for _, item := range response.List {
 		name := path.Base(strings.TrimSpace(item.Name))
 		if !rule.matches(name) || seen[name] {
 			continue
 		}
-		seen[name] = true
 		if !validDownloadURL(item.URL) {
-			badLink = true
-			riggedBadLink = riggedBadLink || riggedName(name)
+			undeliverable[name] = true
 			continue
 		}
+		seen[name] = true
 		matched = append(matched, name)
 		if riggedName(name) {
 			rigged = append(rigged, name)
 		}
 	}
+	riggedBadLink := false
+	for name := range undeliverable {
+		if seen[name] {
+			continue
+		}
+		badLink = true
+		riggedBadLink = riggedBadLink || riggedName(name)
+	}
 	switch {
 	case len(matched) == 0:
 		return "", false, badLink
-	case len(matched) == 1 && riggedBadLink && len(rigged) == 0:
+	case riggedBadLink && len(rigged) == 0:
 		return "", false, true
 	case len(matched) == 1:
 		return matched[0], false, false
