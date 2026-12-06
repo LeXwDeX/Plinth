@@ -1323,6 +1323,34 @@ class GitCollectionTests(unittest.TestCase):
             points, _, _ = gate.change_points(changes)
             self.assertEqual(gate.runtime_files(points[14]["files"]), ["src/a.ts"])
 
+    @unittest.skipUnless(GIT_MERGES_TREES, "git merge-tree --write-tree needs git 2.38+")
+    def test_a_conflict_git_leaves_the_first_parents_copy_for_is_not_excused(self):
+        """#875: on a binary or modify/delete conflict git's own merge tree holds the first parent's copy as a
+        placeholder, so a merge that keeps main's copy whole equals it; the conflict keeps the dropped feat change
+        (a binary change, a deletion) with the merge."""
+        with tempfile.TemporaryDirectory() as repo:
+            self.git(repo, "init", "-q", "-b", "main")
+            self.write(repo, "src/a.ts", "one\ntwo\n")
+            Path(repo, "src/b.bin").write_bytes(b"\x00\x01base")
+            self.git(repo, "add", "src/b.bin")
+            self.git(repo, "commit", "-q", "-m", "init")
+            self.git(repo, "tag", "v0")
+            self.git(repo, "checkout", "-q", "-b", "feat")
+            self.git(repo, "rm", "-q", "src/a.ts")
+            Path(repo, "src/b.bin").write_bytes(b"\x00\x02feat")
+            self.git(repo, "add", "src/b.bin")
+            self.git(repo, "commit", "-q", "-m", "feat: 删 a、改 b\n\nIssue: #12")
+            self.git(repo, "checkout", "-q", "main")
+            self.write(repo, "src/a.ts", "ONE\ntwo\n")
+            Path(repo, "src/b.bin").write_bytes(b"\x00\x03main")
+            self.git(repo, "add", "src/b.bin")
+            self.git(repo, "commit", "-q", "-m", "fix: 改 a、改 b\n\nIssue: #13")
+            self.git(repo, "merge", "-q", "--no-ff", "-s", "ours", "-m", "merge: 并入 feat\n\nIssue: #14", "feat")
+            changes = gate.collect(repo, "v0", self.git(repo, "rev-parse", "HEAD"))
+            self.assertEqual(changes["commits"][0]["files"], ["src/a.ts", "src/b.bin"])
+            points, _, _ = gate.change_points(changes)
+            self.assertEqual(gate.runtime_files(points[14]["files"]), ["src/a.ts", "src/b.bin"])
+
     def test_a_row_verified_before_a_docs_only_commit_passes_end_to_end(self):
         """#718: the matrix cannot name its own revision; it names the code revision before it."""
         with tempfile.TemporaryDirectory() as repo:

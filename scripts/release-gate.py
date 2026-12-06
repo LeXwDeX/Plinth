@@ -322,18 +322,22 @@ def dropped_by_merge(repo, merge, first, second):
     equals one parent. A change of parent X (against the merge base) is dropped when the result equals the other
     parent Y there and X differs from Y. A file where the merge equals what git merges by itself (`git merge-tree`)
     dropped nothing: Y already held X's change (a cherry-pick, a branch that merged the same work first, criss-cross
-    merge bases), so it is not attributed. When git cannot merge by itself (an old git, unrelated histories, an
-    object store it may not write to: `merge-tree --write-tree` stores its result objects) every candidate is kept."""
+    merge bases), so it is not attributed. A file git's own merge conflicts on is never excused: its tree then holds
+    a placeholder (the first parent's copy of a binary or modify/delete conflict), not a merge. When git cannot merge
+    by itself (an old git, unrelated histories, an object store it may not write to: `merge-tree --write-tree` stores
+    its result objects) every candidate is kept."""
     code, out, _ = run_git(repo, "merge-base", first, second)
     base = out.strip() if code == 0 and out.strip() else EMPTY_TREE
     changed_first, changed_second = names_between(repo, base, first), names_between(repo, base, second)
     differs_first, differs_second = names_between(repo, first, merge), names_between(repo, second, merge)
     candidates = (changed_second & differs_second - differs_first) | (changed_first & differs_first - differs_second)
     if candidates:
-        code, out, _ = run_git(repo, "merge-tree", "--write-tree", "--no-messages", first, second)
-        automatic = out.split()[0] if code in (0, 1) and out.strip() else None
+        code, out, _ = run_git(repo, "merge-tree", "--write-tree", "--no-messages", "--name-only", "-z", first, second)
+        fields = out.split("\0") if code in (0, 1) else []
+        automatic = fields[0].strip() if fields else ""
         if automatic:
-            candidates &= names_between(repo, automatic, merge)
+            conflicted = {path for path in fields[1:] if path}
+            candidates &= names_between(repo, automatic, merge) | conflicted
     return sorted(candidates)
 
 
