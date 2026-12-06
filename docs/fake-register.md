@@ -1911,7 +1911,7 @@
 - 行为：请求头 X-Fake-Upstream-Code: InvalidEndpoint.ClosedEndpoint 时，文生图与图生图都答真实的 HTTP 400 {"error":{"code":"InvalidEndpoint.ClosedEndpoint","message":"The request targeted an endpoint that is currently closed or temporarily unavailable. Request id: [redacted]","param":"","type":"Bad Request"}}（type 带空格，与官方错误码表里其他码的 BadRequest 写法不同；该码不在官方错误码表里）；不带该请求头时行为不变。真实样本的模型是 doubao-seedream-4-5；该请求头对任何模型（含 Seedream 4.0 与 5.5）都答同一份记录的响应体，但这两个模型没有该码的真实样本，其下的答案是构造（真实服务是否对它们也答此码未知）。
 - 样本：`internal/testutil/fakeupstream/jimeng/api-v3/testdata/jimeng-api-v3-closed-endpoint-text-to-image-2026-11-29.candidate.json`（2026-11-29，derived，app_revision `61293298d8cd7f392983e7a557a6d164779a3ced`，catalog_revision `unknown`）
 - 样本：`internal/testutil/fakeupstream/jimeng/api-v3/testdata/jimeng-api-v3-closed-endpoint-image-to-image-2026-11-29.candidate.json`（2026-11-29，derived，app_revision `61293298d8cd7f392983e7a557a6d164779a3ced`，catalog_revision `unknown`）
-- 备注：2026-11-29 dev-test 真实形态 2D 直连回归观测到；原始 wire capture 未保存，样本按回归记录转写：响应状态与响应体为真实，Request id 换成 [redacted]，请求体按 Adapter 的请求形态重建（固定提示词、参考图占位、不含媒体字节），时刻为占位，故 provenance 记 derived。该错误在什么条件下出现（账号、地域、模型开通）未知。Plinth 侧把它归为 invalid_input，产品侧归类见 #750，本条不涉及。
+- 备注：2026-11-29 dev-test 真实形态 2D 直连回归观测到；原始 wire capture 未保存，样本按回归记录转写：响应状态与响应体为真实，Request id 换成 [redacted]，请求体按 Adapter 的请求形态重建（固定提示词、参考图占位、不含媒体字节），时刻为占位，故 provenance 记 derived。该错误在什么条件下出现（账号、地域、模型开通）未知。Plinth 侧的归类见 #750：Catalog 的 upstream_code_map 归 upstream_unavailable、retryable 为假（此前落通用 400 兜底的 invalid_input）；本条的 fake 行为不变。
 
 #### `jimeng-api-v3/size-and-contract` · request-validation · constructed
 

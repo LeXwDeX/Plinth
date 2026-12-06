@@ -5637,7 +5637,7 @@
           "catalog_revision": "unknown"
         }
       ],
-      "note": "2026-11-29 dev-test 真实形态 2D 直连回归观测到；原始 wire capture 未保存，样本按回归记录转写：响应状态与响应体为真实，Request id 换成 [redacted]，请求体按 Adapter 的请求形态重建（固定提示词、参考图占位、不含媒体字节），时刻为占位，故 provenance 记 derived。该错误在什么条件下出现（账号、地域、模型开通）未知。Plinth 侧把它归为 invalid_input，产品侧归类见 #750，本条不涉及。"
+      "note": "2026-11-29 dev-test 真实形态 2D 直连回归观测到；原始 wire capture 未保存，样本按回归记录转写：响应状态与响应体为真实，Request id 换成 [redacted]，请求体按 Adapter 的请求形态重建（固定提示词、参考图占位、不含媒体字节），时刻为占位，故 provenance 记 derived。该错误在什么条件下出现（账号、地域、模型开通）未知。Plinth 侧的归类见 #750：Catalog 的 upstream_code_map 归 upstream_unavailable、retryable 为假（此前落通用 400 兜底的 invalid_input）；本条的 fake 行为不变。"
     },
     {
       "id": "jimeng-api-v3/size-and-contract",

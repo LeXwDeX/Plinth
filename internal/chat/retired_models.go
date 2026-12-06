@@ -17,6 +17,9 @@ type RetiredModelSwitch struct {
 	ToName   string `json:"ToName"`
 }
 
+// retiredModelIndex maps every name a pick or lock may use for a retired model
+// to its entry: the model_id the picker sends, the "provider/model" pair and
+// the model's Offering ids, the three forms the generation tools match (#844).
 func retiredModelIndex(entries []catalog.RetiredModelSuccessor) map[string]catalog.RetiredModelSuccessor {
 	if len(entries) == 0 {
 		return nil
@@ -24,6 +27,12 @@ func retiredModelIndex(entries []catalog.RetiredModelSuccessor) map[string]catal
 	index := make(map[string]catalog.RetiredModelSuccessor, len(entries))
 	for _, entry := range entries {
 		index[entry.ModelID] = entry
+		if entry.ProviderID != "" {
+			index[entry.ProviderID+"/"+entry.ModelID] = entry
+		}
+		for _, offeringID := range entry.OfferingIDs {
+			index[offeringID] = entry
+		}
 	}
 	return index
 }
@@ -35,6 +44,21 @@ func (service *Service) currentModel(model string) string {
 		return entry.SuccessorModelID
 	}
 	return model
+}
+
+// currentLock is the lock a stored lock stands for today. A lock on a retired
+// Offering id moves to the successor's Offering of the same capability, not
+// to the bare successor model_id: a lock on an Offering id applies to its own
+// capability only (ApplicableModelLock), and the bare model_id would extend
+// it to every capability of the successor. Other names move as currentModel.
+func (service *Service) currentLock(lock string) string {
+	if entry, retired := service.retiredModels[lock]; retired {
+		if successor, ok := entry.SuccessorOfferingIDs[lock]; ok {
+			return successor
+		}
+		return entry.SuccessorModelID
+	}
+	return lock
 }
 
 // moveRetiredModels moves the turn's picks of retired models to their
@@ -70,8 +94,8 @@ func (service *Service) moveRetiredModels(options *TurnOptions) {
 	}
 	record(options.CreativeDomain, options.AIModel)
 	options.AIModel = service.currentModel(options.AIModel)
-	options.ExplicitModel3D = service.currentModel(options.ExplicitModel3D)
-	options.ExplicitModelImage = service.currentModel(options.ExplicitModelImage)
+	options.ExplicitModel3D = service.currentLock(options.ExplicitModel3D)
+	options.ExplicitModelImage = service.currentLock(options.ExplicitModelImage)
 	if len(options.DomainModels) == 0 {
 		return
 	}

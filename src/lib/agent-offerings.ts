@@ -266,9 +266,11 @@ export function offeringFixedValues(offering: Pick<OfferingWire, 'parameters'>):
 
 /**
  * The options a person can actually pick: an option the parameter's own forced_when always replaces (when the
- * parameter equals that option) never takes effect, so it is not offered. Seedream 4.5 keeps its low tiers in
- * the Schema and forces each to the same ratio's highest one (#267); listing them made the picker show
- * 2048x2048 while the canvas said the model outputs 4096x4096. The Schema and server keep every declaration.
+ * parameter equals that option) never takes effect, so it is not offered. The retired Seedream 4.5 declaration
+ * (disabled, kept in the Schema; replaced by 5.5, #840) keeps its low tiers and forces each to the same
+ * ratio's highest one (#267); listing them made the picker show 2048x2048 while the canvas said the model
+ * outputs 4096x4096. Seedream 5.5 declares only its top-resolution sizes and no such rule, so today the filter
+ * only matters for a Schema (or external catalog) that declares one. The Schema and server keep every declaration.
  */
 export function selectableOptions(wire: OfferingParameterWire): NonNullable<OfferingParameterWire['options']> {
   const forcedAway = new Set((wire.forced_when ?? [])

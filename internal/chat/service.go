@@ -1064,8 +1064,11 @@ func (service *Service) SessionModels(
 			return
 		}
 		models[domain] = service.currentModel(model)
-		if models[domain] != model {
-			retired[domain] = model
+		if entry, ok := service.retiredModels[model]; ok {
+			// Named by model_id, "provider/model" or an Offering id (#844),
+			// the retired model is reported by the model_id the workspace
+			// looks up in runtime.frontend.retired_generation_models.
+			retired[domain] = entry.ModelID
 		} else if switched, ok := options.RetiredModelFor(domain); ok && switched.To == model {
 			// The turn named the retired model and was moved when it started.
 			retired[domain] = switched.From
