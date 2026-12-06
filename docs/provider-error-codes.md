@@ -6,7 +6,7 @@
   - `real`：有已提交的脱敏真实样本，列出登记表条目 ID。
   - `constructed`：有官方文档依据、没有真实样本；官方页面在 2026-11-30 读过。
   - `gap`：官方文档没写，或读不到。这类行不能当作事实使用。
-- 「现归类」读自默认 Catalog 的 `application.runtime.provider_connections[].error_mapping` / `status_mapping` 与各 Adapter 源码，核对日期 2026-11-30，2026-12-02 按源码复核订正（见下一节）。表里只写归类结果，映射本身以 Catalog 为准，不在这里复制。
+- 「现归类」读自默认 Catalog 的 `application.runtime.provider_connections[].error_mapping` / `status_mapping` 与各 Adapter 源码，核对日期 2026-11-30，2026-12-02 按源码复核订正（见下一节），2026-12-06 重新核对源码行号与 Catalog 的 Offering 计数。表里只写归类结果，映射本身以 Catalog 为准，不在这里复制。
 - 表中 `retryable` 一列是失败对象上的 `Failure.Retryable`，不等于系统一定会自动重试；系统是否重试还要看创建请求规则与 Offering 的 `retry` 声明，见下一节。
 - 本表不改变任何重试声明。任务级失败（如 Tripo `1001`）的系统自动重试属于 #758 第 3 块，要等计费证据，不在本表范围内。
 
@@ -20,7 +20,7 @@
 
 ### 系统自动重试与用户一步重试是两个判断
 
-- **系统自动重试**：协调器要求 `failure.Retryable` 为真，且 Offering 的 `retry` 允许该类别与序号（`internal/generation/coordinator.go:833`）。Start 阶段明确的 429 先排队，不计入 `max_attempts`（`coordinator.go:826-832`）。
+- **系统自动重试**：协调器要求 `failure.Retryable` 为真，且 Offering 的 `retry` 允许该类别与序号（`internal/generation/coordinator.go:838`）。Start 阶段明确的 429 先排队，不计入 `max_attempts`（`coordinator.go:831-834`）。
 - **用户一步重试**：`generation.UserRetryable`（`internal/generation/failure_category.go:96-101`）：失败不是 `ambiguous`，并且 `Retryable` 为真或属于供应商出错（`VendorFailure`：`rate_limited`、`upstream_unavailable`、`upstream_queue_timeout`、`timed_out`、`transport`，`failure_category.go:77-87`）。余额不足、鉴权、权限、内容审核、输入或参数无效都不给一步重试。
   - `internal/taskretry/retry.go:142-146` 以 `UserRetryable` 放行重试，不再要求 `Retryable`。重试会新建一个 Task，仍走会话的批准方式。
   - 公开失败投影同时带 `retryable` 与 `user_retryable`（`internal/transport/httpapi/server.go:3301,3516`）；`user_retryable` 为真而 `retryable` 为假时，重试卡写明「可能再次计费」（`server.go:3297-3300`）。
@@ -29,10 +29,11 @@
 ### 声明与行为不一致（如实记录，本 Issue 不改行为）
 
 - **Tripo `task_error_code_map["1000"/"1001"].retryable: true` 两种用法**（`default_catalog.json:1312-1315`）：
-  - 公开任务路径忽略它：`failed` 分支只从该表取类别，`Retryable` 用状态规则的值（`internal/providers/tripo/adapter.go:835-841`），所以任务级 `failed` + `1000`/`1001` 是 `upstream_unavailable`、`retryable` 为假，系统不重提，用户可一步重试。
-  - 格式转换子作业路径把它当作「可自动重提」：`taskErrorCodeRetryable`（`adapter.go:963-969`）被 `conversion.go:526` 读取，重提最多 5 次（`conversion.go:357`），退避 1、2、4 秒起、封顶 32 秒（`conversion.go:445-453`、`526-537`）。
+  - 公开任务路径忽略它：`failed` 分支只从该表取类别，`Retryable` 用状态规则的值（`internal/providers/tripo/adapter.go:850-870`），所以任务级 `failed` + `1000`/`1001` 是 `upstream_unavailable`、`retryable` 为假，系统不重提，用户可一步重试。
+  - 格式转换子作业路径把它当作「可自动重提」：`taskErrorCodeRetryable`（`adapter.go:1013-1024`）被 `conversion.go:526` 读取，重提最多 5 次（`conversion.go:357`），退避 1、2、4 秒起、封顶 32 秒（`conversion.go:445-453`、`526-537`）。
 - **Tripo `upstream_code_map["1000"/"1001"].retryable: true`**（`default_catalog.json:1317-1324`）在任务创建上永远到不了：创建请求的 500 先在 `client.go:420` 变成 `submission_unknown`；这条声明只在轮询、上传等非创建调用上生效。
 - **Tripo 408/504**：HTTP 层归 `timed_out`、可重试（`adapter.go:673-674`），但 Tripo 全部 25 个 Offering 的 `retry.retryable` 只有 `rate_limited`、`upstream_unavailable`，没有 `timed_out`，系统不会因此重试，只有用户一步重试。
+- **Meshy `timed_out` 只在一部分 Offering 的 `retry.retryable` 里**：39 个 Offering 中，14 个（`max_attempts` 为 2）同时列出 `rate_limited`、`upstream_unavailable`、`timed_out`，任务级 `timeout` 会开新 Attempt 重提；另 8 个（`max_attempts` 为 2）只列前两类——4 个 nano-banana 图像 Offering 与 `meshy/processing/` 下的 remesh、retexture、rigging、animation——任务级 `timeout` 不被系统重提，只有用户一步重试；其余 17 个 `max_attempts` 为 1，不重试。
 - **Gemini `no_image`、`malformed_response`**（`default_catalog.json:976-983`）与**即梦 `ContentSecurityDetectionError`**（`default_catalog.json:1078-1081`）归 `upstream_unavailable` 且 `retryable: true`，但 Gemini、即梦的 Offering `retry.retryable` 只有 `rate_limited`，系统不重试，只有用户一步重试。
 - **即梦 `InvalidEndpoint.ClosedEndpoint`** 不在 Catalog 映射里，落兜底 `invalid_input`，不可重试、不给一步重试；官方写的是接入点关闭或暂不可用、稍后重试（见下文即梦一节）。修正见 #750，本 Issue 不改行为。
 
@@ -89,8 +90,8 @@ Provider 的 `error_mapping` 与专属分类都没命中时，HTTP 层按下面�
 | `1007` | 请求 | 请求限流 | 429 | `rate_limited` | 是 | 是 | `constructed`（`tripo-v3/rate-limit-concurrency`） |
 | `2000` | 请求 | 并发超限，按 `Retry-After` 或等同类任务结束 | 429 | `rate_limited` | 是 | 是 | `constructed`（`tripo-v3/rate-limit-concurrency`） |
 | `1000`、`1001` | 请求 | 服务端未知或致命错误，安全时稍后重试 | 500 | 创建请求：`submission_unknown`（ambiguous，`client.go:420`）；非创建请求（轮询、上传）：`upstream_unavailable` | 创建：否；非创建：是 | 创建：否；非创建：是 | `constructed` |
-| `failed` + `error_code 1001` | 任务 | task-query 只说 `error_code` 是可选的失败原因码，没有列取值；同一数字在任务级可能是别的含义 | 200（轮询） | `upstream_unavailable`（状态规则不带 class，`error_code` 经 `task_error_code_map` 细化，`adapter.go:835`、`948-957`） | **否** | **是**（#758） | 见下 |
-| `failed` + `error_code 1004` | 任务 | 同上 | 200（轮询） | `rejected`（`1004` 不在 `task_error_code_map`，落 `failed` 分支默认值，`adapter.go:826`；测试 `task_error_code_test.go:58-62` 断言未登记的任务级码为 `rejected`） | 否 | 否 | `real`（`tripo-v3/retarget-shape`） |
+| `failed` + `error_code 1001` | 任务 | task-query 只说 `error_code` 是可选的失败原因码，没有列取值；同一数字在任务级可能是别的含义 | 200（轮询） | `upstream_unavailable`（状态规则不带 class，`error_code` 经 `task_error_code_map` 细化，`adapter.go:850`、`997-1011`） | **否** | **是**（#758） | 见下 |
+| `failed` + `error_code 1004` | 任务 | 同上 | 200（轮询） | `rejected`（`1004` 不在 `task_error_code_map`，落 `failed` 分支默认值，`adapter.go:852`；测试 `task_error_code_test.go:58-62` 断言未登记的任务级码为 `rejected`） | 否 | 否 | `real`（`tripo-v3/retarget-shape`） |
 | `banned`、`expired` | 任务 | lifecycle 页：对外报为 `failed` | 200（轮询） | 按 `failed` | 否 | 按 `error_code` | `constructed`（`tripo-v3/task-cancelled-unknown`） |
 | `cancelled` | 任务 | 已取消 | 200（轮询） | `rejected` | 否 | 否 | `constructed`（`tripo-v3/task-cancelled-unknown`） |
 | `unknown` | 任务 | 不是终态，继续轮询；超过 `max_duration_seconds` 后按结果不明结束 | 200（轮询） | `ambiguous` 失败 | 否 | 否 | `constructed`（`tripo-v3/task-cancelled-unknown`） |
@@ -106,8 +107,8 @@ Provider 的 `error_mapping` 与专属分类都没命中时，HTTP 层按下面�
   - 小结：官方说法与两次观测都指向「不计费」，但 R-704e 本身没有核实，所以系统自动重试仍等第 3 块的计费证据。
 - **重发**：重发会创建第二个上游任务，Tripo 没有幂等键。
 - **现状**：
-  - Catalog 的 `task_error_code_map` 把 `1000`、`1001` 声明为 `retryable: true`，但 Adapter 对公开任务只取类别，`Retryable` 仍取状态规则的值（`failed` 状态规则不可重试），所以 `retryable` 为假，系统不自动重提任务级失败（`internal/providers/tripo/adapter.go:835-841`）。
-  - 格式转换子作业的 `1000`/`1001` 读同一声明作为「可自动重提」，最多重提 5 次（`adapter.go:963-969`、`conversion.go:357,445-453,526-537`）。这条路径的计费依据只有 billing 页的通则，没有按码核实。
+  - Catalog 的 `task_error_code_map` 把 `1000`、`1001` 声明为 `retryable: true`，但 Adapter 对公开任务只取类别，`Retryable` 仍取状态规则的值（`failed` 状态规则不可重试），所以 `retryable` 为假，系统不自动重提任务级失败（`internal/providers/tripo/adapter.go:850-870`）。
+  - 格式转换子作业的 `1000`/`1001` 读同一声明作为「可自动重提」，最多重提 5 次（`adapter.go:1013-1024`、`conversion.go:357,445-453,526-537`）。这条路径的计费依据只有 billing 页的通则，没有按码核实。
 - **#758 之后**：用户可一步重试，沿用批准方式，重试卡写明可能再次计费。fake 的 task-failed 场景复现这一形态，系统只创建一个上游任务（`TestTripoTaskFailedWith1001IsNotResentBySystem`）。
 
 ## Meshy（OpenAPI v1 / v2）

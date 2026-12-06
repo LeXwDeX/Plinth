@@ -307,6 +307,40 @@ def read_at(repo, revision, path):
     return result.stdout.decode("utf-8") if result.returncode == 0 else None
 
 
+EMPTY_TREE = "4b825dc642cb6eb9a060e54bf8d69288fbee4904"
+
+
+def names_between(repo, left, right):
+    """Paths whose content differs between two revisions (renames off, so a move shows both paths)."""
+    out = git(repo, "diff", "--no-renames", "--name-only", "-z", left, right)
+    return {path for path in out.split("\0") if path}
+
+
+def dropped_by_merge(repo, merge, first, second):
+    """#875: files where the merge threw one parent's change away by taking the other parent's copy whole (a conflict
+    resolved wholesale, `-X ours`, a checkout of one side). `git log --cc` lists nothing for them, because the result
+    equals one parent. A change of parent X (against the merge base) is dropped when the result equals the other
+    parent Y there and X differs from Y. A file where the merge equals what git merges by itself (`git merge-tree`)
+    dropped nothing: Y already held X's change (a cherry-pick, a branch that merged the same work first, criss-cross
+    merge bases), so it is not attributed. A file git's own merge conflicts on is never excused: its tree then holds
+    a placeholder (the first parent's copy of a binary or modify/delete conflict), not a merge. When git cannot merge
+    by itself (an old git, unrelated histories, an object store it may not write to: `merge-tree --write-tree` stores
+    its result objects) every candidate is kept."""
+    code, out, _ = run_git(repo, "merge-base", first, second)
+    base = out.strip() if code == 0 and out.strip() else EMPTY_TREE
+    changed_first, changed_second = names_between(repo, base, first), names_between(repo, base, second)
+    differs_first, differs_second = names_between(repo, first, merge), names_between(repo, second, merge)
+    candidates = (changed_second & differs_second - differs_first) | (changed_first & differs_first - differs_second)
+    if candidates:
+        code, out, _ = run_git(repo, "merge-tree", "--write-tree", "--no-messages", "--name-only", "-z", first, second)
+        fields = out.split("\0") if code in (0, 1) else []
+        automatic = fields[0].strip() if fields else ""
+        if automatic:
+            conflicted = {path for path in fields[1:] if path}
+            candidates &= names_between(repo, automatic, merge) | conflicted
+    return sorted(candidates)
+
+
 def collect(repo, base, head):
     """Everything the checks need from git, as plain data (see evaluate)."""
     base_revision, head_revision = resolve(repo, base), resolve(repo, head)
@@ -320,8 +354,12 @@ def collect(repo, base, head):
     commits = []
     for chunk in log.split("\x1e")[1:]:
         sha, parents, body, files = chunk.split("\x1f", 3)
-        commits.append({"sha": sha, "parents": parents.split(), "message": body.strip(),
-                        "files": [line for line in files.splitlines() if line.strip()]})
+        commit = {"sha": sha, "parents": parents.split(), "message": body.strip(),
+                  "files": [line for line in files.splitlines() if line.strip()]}
+        if len(commit["parents"]) == 2 and trailer_issues(commit["message"]):
+            # A merge that answers for Issues also answers for the changes it dropped (#875).
+            commit["files"] = sorted(set(commit["files"]) | set(dropped_by_merge(repo, sha, *commit["parents"])))
+        commits.append(commit)
     pr_commits = {}
     for commit in commits:
         number = pr_number(commit["message"])
@@ -735,7 +773,8 @@ def evaluate(changes, matrix_text, rules_text, matrix_source=MATRIX_PATH, phase=
         if not entry["agreed"]:
             problems.append("没有用户在聊天里明确同意的日期")
         if entry["issue"] in points and not problems:
-            touched = runtime_files(points[entry["issue"]]["files"])
+            # #875: the same files as the automatic exemption reads, the Issue's own commits and its pull requests'.
+            touched = runtime_files(points[entry["issue"]]["files"] | points[entry["issue"]]["pr_files"])
             if touched:
                 problems.append("该 Issue 改了运行产物，不能豁免：" + ", ".join(touched[:5]))
         if problems:

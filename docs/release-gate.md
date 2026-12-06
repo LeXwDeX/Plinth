@@ -19,15 +19,17 @@
 两次都对同一个候选 revision、以上一个 tag 为 `--base` 运行（其间只有不改运行产物的回填提交让 `main` 前移时，`--head` 取前移后的 HEAD，见 ⑥ 第 6 条与 ⑤ 第 6 条），只是阶段不同（不写 `--phase` 时按 `tag`，即全部要求）：
 
 ```sh
-# 主会话先取机器报告（只读），交给门禁 Agent
-python3 scripts/release-env.py report dev-test --revision <候选完整 SHA> --kind smoke >smoke.json
-python3 scripts/release-env.py report prod --revision <候选完整 SHA> --kind provider-keys >prod-keys.json   # 打 tag 前
+# 主会话先取机器报告（只读），交给门禁 Agent；--revision 填环境上激活时的 revision
+python3 scripts/release-env.py report dev-test --revision <激活时的完整 SHA> --kind smoke >smoke.json
+python3 scripts/release-env.py report prod --revision <激活时的完整 SHA> --kind provider-keys >prod-keys.json   # 打 tag 前
 # 晋级 prod 前（阶段 3 收尾、进入阶段 4 之前）
 python3 scripts/release-gate.py --base <上一个 tag> --head <候选完整 SHA> --phase promote --smoke-report smoke.json --json
 # 打 tag、发 GitHub Release 前（阶段 5 打 tag 之前）
 python3 scripts/release-gate.py --base <上一个 tag> --head <候选完整 SHA> --phase tag --smoke-report smoke.json \
   --prod-key-report prod-keys.json --json
 ```
+
+报告按环境上激活时的 revision 命名：没有回填时它就是候选；回填使 `main` 前移之后（⑥ 第 6 条的 A 与 B），候选是 B、报告仍以 A 命名，⑤ 第 6 条核对它是候选的祖先且此后没有运行产物变化，所以示例里 `--revision` 不能照抄 `--head`。
 
 `--json` 输出里的 `phase` 记录本次是哪个阶段；去掉 `--json` 得到可读文本。进过第二轮真实 2D 时，两个阶段都再加 `--real-2d-report <文件>`（⑦）；本次发布涉及真实上游调用时，两个阶段都再加 `--real-calls-report <文件>`（⑨）。
 
@@ -38,7 +40,7 @@ python3 scripts/release-gate.py --base <上一个 tag> --head <候选完整 SHA>
 修改点按 `--base..--head` 的提交计算：
 
 - 非合并提交的 `Issue: #N` 行（`Issues:` 同样识别，一行可写多个 `#N`）引用的每个 Issue；
-- 带 `Issue: #N` 行的合并提交：只算它**自己**改的文件（`git log --cc` 列出的冲突解决、生成物重生成等，不含并入的内容）；这些文件归入它名下的 Issue，没有自己改动的干净合并不产生修改点（#875）。不带 `Issue:` 行的合并提交自己改的文件目前不归入任何修改点，也不算「没有 Issue 引用的提交」（已知缺口，是否按后者处理待定，见 #875）；
+- 带 `Issue: #N` 行的两个父提交的合并提交：只算它**自己**改的文件（`git log --cc` 列出的冲突解决、生成物重生成等，不含并入的内容），再加它**丢弃**的改动：某个父提交相对两父提交的合并基点改了的文件，合并结果却与另一个父提交完全相同（整体采用一侧解决冲突、`-X ours`、检出某一侧的副本），`--cc` 不列这些文件，脚本用 `git diff --no-renames --name-only` 对合并基点与两个父提交逐一比对后补进来（运行产物的删除或撤销因此不再被藏住）；合并结果与 git 自己合并（`git merge-tree --write-tree`）得到的同一文件相同时不算丢弃（另一个父提交已经含有这处改动，如 cherry-pick、先合过同一批改动的分支、多个合并基点），但 git 自己合并报冲突的文件不排除（二进制、修改/删除冲突时它的结果里放的是第一个父提交的副本，不是合并），git 自己合并不了（版本过旧、无共同历史、对象库不可写：`git merge-tree --write-tree` 会把合并结果写入对象库）时候选全部保留；这些文件归入它名下的 Issue，没有自己改动也没有丢弃改动的干净合并不产生修改点（#875）。不带 `Issue:` 行的合并提交自己改的文件目前不归入任何修改点，也不算「没有 Issue 引用的提交」（已知缺口，是否按后者处理待定，见 #875）；
 - 每个合并的 PR（提交标题 `Merge pull request #N …`）所关联的 Issue：该 PR 分支上提交的 `Issue:` 行，以及合并提交正文里的 `Closes/Fixes/Resolves #N`。一个 Issue 都没关联的 PR，本身作为修改点 `#N`；
 - 改动到的 fake/Provider/Catalog 区域：`internal/testutil/fakeupstream/`、`internal/providers/`、`internal/catalog/default_catalog.json`（Offering 与参数）。区域不单独要求回归表行，而是触发检查 ②。
 
@@ -49,10 +51,10 @@ python3 scripts/release-gate.py --base <上一个 tag> --head <候选完整 SHA>
 通过标准（脚本判断）：
 
 1. 候选 revision 里存在 `docs/regression-matrix.md`，且有主表（列：`ID`｜`功能 / 行为`｜`来源 Issue`｜`验证层`｜`命令或脚本`｜`期望`｜`状态`｜`最后验证`｜`证据`）。主表是「3. 主表」一节下按小节拆开的**全部**表（表头含 `ID`、`来源 Issue`、`状态`、`最后验证`），逐行读取；`来源 Issue` 里用 `,` 或 `、` 分隔的每个 `#N` 都算。回归表「5. 已知缺陷（不进门禁）」一节不是主表，门禁不读。
-2. 回归表本身在范围内被修改：`git diff --name-only base..head` 含 `docs/regression-matrix.md`。
+2. 回归表本身在范围内被修改：`git diff --no-renames --name-only base..head` 含 `docs/regression-matrix.md`。
 3. 每个修改点在主表里至少有一行 `来源 Issue` 含它（`OBSOLETE` 行不算），并且**含它的每一个非 `OBSOLETE` 行**都满足：
    - `状态` 为 `OK` 或 `MANUAL`（`GAP` 不通过）；
-   - `最后验证` 形如 `<revision 前 8 位> <YYYY-MM-DD>`，且这个 revision 对候选**仍然有效**：等于候选 revision 前 8 位；或者能被 git 解析为唯一的提交、是候选的祖先（`git merge-base --is-ancestor`），且 `git diff --name-only <该 revision>..<候选>` 里没有运行产物。运行产物的口径与「豁免清单」相同：不在 `docs/`、`scripts/`、`.github/`、`.claude/` 下、不是根目录 `*.md` 的文件，也不是 fake 上游程序的文件（`internal/testutil/fakeupstream/`、`Dockerfile.fake-upstream`、`docker-compose.go-fake-upstream.yml`；fake 是另一个程序，与产品本身无关，见变更记录 2026-11-30）（脚本里是同一个函数）。解析不了（不存在、前缀不唯一）、不是祖先、此后改了运行产物，都按无效处理并在原因里写明；
+   - `最后验证` 形如 `<revision 前 8 位> <YYYY-MM-DD>`，且这个 revision 对候选**仍然有效**：等于候选 revision 前 8 位；或者能被 git 解析为唯一的提交、是候选的祖先（`git merge-base --is-ancestor`），且 `git diff --no-renames --name-only <该 revision>..<候选>` 里没有运行产物。运行产物的口径与「豁免清单」相同：不在 `docs/`、`scripts/`、`.github/`、`.claude/` 下、不是根目录 `*.md` 的文件，也不是 fake 上游程序的文件（`internal/testutil/fakeupstream/`、`Dockerfile.fake-upstream`、`docker-compose.go-fake-upstream.yml`；fake 是另一个程序，与产品本身无关，见变更记录 2026-11-30）（脚本里是同一个函数）。解析不了（不存在、前缀不唯一）、不是祖先、此后改了运行产物，都按无效处理并在原因里写明；
    - `证据` 非空（不是空白或 `—`）。`验证层` 为 `unit` 的行可以写 `CI`：这时脚本还要求该行 revision 最新的提交状态 `host-ci/gates` 为 `success`（`gh api repos/<owner>/<repo>/commits/<完整 SHA>/statuses`，owner/repo 取自 `origin`；同一 revision 只查一次）。读不到状态（`gh` 不可用、认证或网络失败）、没有该状态或状态不是 `success`，该行不通过。离线或测试时用环境变量 `RELEASE_GATE_STATUS_FILE` 指向一个 JSON 对象代替 `gh`：键是完整 SHA 或至少 8 位的前缀，值是 `host-ci/gates` 的状态（如 `{"fc2bf5f5": "success"}`），没列出的 revision 视为没有状态。其他层的 `CI` 只是一段普通证据文字，不触发这项核对；
    - `--phase promote` 时，`验证层` 以 `prod-` 开头的行（`prod-readonly`、`prod-paid`；前缀不区分大小写）不要求上面两条：它们属于晋级后回归，在 `prod` 上验证，由 `--phase tag` 那次要求。这类行仍要存在、状态仍要是 `OK` 或 `MANUAL`（`GAP` 照样不通过）。
 4. 或者该修改点在下面「豁免清单」里有一条**有效**豁免，或满足「豁免清单」里的自动豁免。
@@ -106,7 +108,7 @@ python3 scripts/release-gate.py --base <上一个 tag> --head <候选完整 SHA>
 3. 晋级前回归证据（`dev-test` 上本次相关回归）存在且对应候选 revision；打 tag 前的第二次运行还要求晋级后回归证据（`prod` 上的回归）存在且对应候选 revision。
 4. 回归表里每一行的 `证据` 链接能打开，且记录的是该行「最后验证」revision 上的结果，而该 revision 已由脚本判定对候选有效（①）；抽查不够：本次修改点涉及的行逐条核对。`unit` 行的 `CI` 证据由脚本核对提交状态，不需要链接。
 5. 发布覆盖清单（①b）每个覆盖面的行，证据都对应其「最后验证」revision 且对候选有效；「真实补漏」这一面不能只有 fake 证据：`dev-test-live-chat` 行的证据必须来自 live 形态（真实对话模型）的运行记录，`prod-paid`/`prod-readonly` 行的证据必须来自 `prod` 或 `--live-upstream` 形态的运行记录。真实对话模型采样已做但未达验收口径的 MANUAL 行，「最后验证」可写采样的 revision 与日期（备注写明未达口径与处置，缺口列入发布确认卡风险，由用户在放行时明确接受）；没有采样记录的 MANUAL 行仍判失败（2026-12-05 起，同 v1.9.9 做法写成明文）。升级演练行 R-705-10 在本版相对上一个运行版本**没有新迁移**时，证据可以是 `prod` 激活后健康检查与只读检查通过的记录，代替 `upgrade-drill.py` 的演练结果；「最后验证」写该 `prod` 激活的 revision 与日期，备注必须写明本版没有新迁移、没有跑演练、是以真实激活代替。Agent 用 `git diff --name-status <上一个运行版本的 tag>..<候选> -- internal/adapters/sqlite/migrations/` 核对没有新迁移：输出为空才算没有新迁移，迁移目录里任何变化（新增、修改、改名、删除）都按有新迁移处理；有新迁移而没有演练结果，或备注没写明以上三点，判失败（2026-12-06 起，用户同意）。
-6. **code-review 已执行并修完**：#2 或本次修改点关联的 Issue/PR 里有 code-review 的记录评论，Agent 逐条核对：①评论写明被审范围（`--base..--head`，或各 PR 合并前的 head），审的是最终 diff，不是中间提交；②评论列出每条发现及处理结果（已修、不成立并说明、或用户明确接受），没有未处理项；③被审范围之后，到候选 revision 为止，没有运行产物的变化（口径同「豁免清单」，用 `git diff --name-only <被审 head>..<候选>` 核对），有变化就要对变化部分补审；④命中 `AGENTS.md` 与全局规程「需 advisor 复审」条件的 diff（公共接口、数据模型、多模块）另有 advisor 复审记录。只改 `docs/`、`scripts/`、`.github/`、`.claude/`、根目录 `*.md`、fake 上游程序文件的修改点不要求本项。只有口头「已审」、没有可打开的评论，按缺失处理。**没有 code-review 记录或记录不满足上面任一条，一律 `FAIL`，不放过**：Agent 在结论里要求主会话对候选 diff 执行 `/code-review` 并修完发现、把记录评论贴出来，之后重新调用门禁；Agent 自己不替代执行。本项核对的记录由 reviewer 发布轮产出（`dev_test.md` §2「主机 CI」的「reviewer 发布轮」：对发布候选做 code-review 与修复，再在修复合入后的 SHA 上跑主机 CI），该轮最终的候选就是本版最终候选（见 ⑥）；上面四条的核对标准不变。本项由 Agent 判断，脚本不核对。
+6. **code-review 已执行并修完**：#2 或本次修改点关联的 Issue/PR 里有 code-review 的记录评论，Agent 逐条核对：①评论写明被审范围（`--base..--head`，或各 PR 合并前的 head），审的是最终 diff，不是中间提交；②评论列出每条发现及处理结果（已修、不成立并说明、或用户明确接受），没有未处理项；③被审范围之后，到候选 revision 为止，没有运行产物的变化（口径同「豁免清单」，用 `git diff --no-renames --name-only <被审 head>..<候选>` 核对），有变化就要对变化部分补审；④命中 `AGENTS.md` 与全局规程「需 advisor 复审」条件的 diff（公共接口、数据模型、多模块）另有 advisor 复审记录。只改 `docs/`、`scripts/`、`.github/`、`.claude/`、根目录 `*.md`、fake 上游程序文件的修改点不要求本项。只有口头「已审」、没有可打开的评论，按缺失处理。**没有 code-review 记录或记录不满足上面任一条，一律 `FAIL`，不放过**：Agent 在结论里要求主会话对候选 diff 执行 `/code-review` 并修完发现、把记录评论贴出来，之后重新调用门禁；Agent 自己不替代执行。本项核对的记录由 reviewer 发布轮产出（`dev_test.md` §2「主机 CI」的「reviewer 发布轮」：对发布候选做 code-review 与修复，再在修复合入后的 SHA 上跑主机 CI），该轮最终的候选就是本版最终候选（见 ⑥）；上面四条的核对标准不变。本项由 Agent 判断，脚本不核对。
 
 ## ⑤ 密钥一致性（#743，脚本判断）
 
@@ -116,7 +118,7 @@ python3 scripts/release-gate.py --base <上一个 tag> --head <候选完整 SHA>
 2. `--phase tag` 另要求 `--prod-key-report` 给出的 `prod` 报告 `production/reports/provider-keys-<revision>.json`：`schema` 为 `plinth.provider-keys-report`、`environment` 为 `prod`、`revision` 等于候选（或是候选的祖先且此后没有运行产物变化，见第 6 条）、`phase` 为 `activate`（激活成功后那次检查覆盖写入；过渡期的 `--build-on-host` 一步发布写 `release`，同样接受），`provider_keys.status` 为 `pass`。`prepare` 写的 `phase: prepare` 报告只证明确认卡之前的状态，不能用于 tag。
 3. 没给文件、文件不存在或不是 JSON、旧报告缺字段（缺 `environment` 或 `provider_keys`，#743 之前的报告，先报这一条）、冒烟报告缺三层结构、tag 阶段 `phase` 不对、`status` 为 `skip`、`fail` 或其他值，一律 `FAIL`，原因写进 `reasons`（前缀「密钥一致性：」），`--json` 输出另有 `provider_keys`（`required`、每个环境的 `status`/`reason`/`source`/`not_enabled`、`problems`），文本输出有「密钥一致性（#743）」一行，未启用的连接写在括号里。
 4. 报告里只有状态、原因分类（`keys-differ`、`gateway-rejected`、`missing-variable`、`probe-unreachable`、`probe-inconclusive`；发布入口读不到脚本汇总行时记 `check-failed`）、`mode` 与变量名，没有任何密钥内容、地址或主机名。`plan` 模式（开了对齐的 prod 在确认卡前）若还有待对齐的变量，报告记 `fail`/`keys-differ` 并列出 `would_align`：磁盘上仍不相等，不算通过。门禁回显时 `source` 只留文件名，报告里的字符串先过 `[a-z0-9_-]{1,40}` 白名单（不含点，主机名也过不了），不合格的写成 `<非法值>`。
-5. 报告由主会话事先用只读的 `release-env.py report <环境> --revision <候选> --kind smoke|provider-keys` 取到工作树外的文件，再把路径交给门禁；门禁 Agent 自己不对环境运行命令。
+5. 报告由主会话事先用只读的 `release-env.py report <环境> --revision <激活时的 revision> --kind smoke|provider-keys`（没有回填时就是候选；回填后见 ⑥ 第 6 条与本节第 6 条，及开头示例）取到工作树外的文件，再把路径交给门禁；门禁 Agent 自己不对环境运行命令。
 6. 报告的 `revision` 与候选不同时，须是 40 位完整 SHA、能在本仓库解析、是候选的祖先，且从它到候选没有运行产物变化（口径与①的「最后验证」一致，运行产物由同一个函数判定）；否则 `FAIL`，原因写明「不是候选的祖先」「改了运行产物」或无法解析。理由：回归证据在激活之后才提交，候选随之前移，而环境上跑的仍是激活时的 revision，报告按它命名。
 
 这一项不属于回归覆盖面，不放进主表的「每次发布必跑」；回归表 G11 只覆盖脚本与门禁逻辑（`unit`）。
@@ -129,7 +131,7 @@ python3 scripts/release-gate.py --base <上一个 tag> --head <候选完整 SHA>
 2. 调用里没有用户对此问题的明确回答，Agent 判 `FAIL`（原因写「最终 CI 待确认」）并把问题列在结论最前，不继续放行。回答必须是用户在聊天里的原话与日期，主会话的转述不算。
 3. 用户答「是」：Agent 再核对不与之矛盾的可查证据，任一条矛盾就 `FAIL` 并写明：本次修改点关联的 Issue 仍有未完成的验收项或未合并的 PR；回归表有本次修改点的 `GAP` 行；候选不是 `main` 的当前 HEAD 或 `origin/main` 上已有更新的运行产物提交。核对用只读的 `gh` 与 git，Agent 不自行关闭 Issue。
 4. 用户答「否」或还在开发：`FAIL`，要求开发完毕后再调用；已有的 CI 与门禁结论不沿用，候选之后改了运行产物就按新候选重走 reviewer 发布轮。
-5. 同一候选已经有「是」的回答，且此后没有运行产物变化（口径同「豁免清单」），重新调用门禁不必再问；否则重新询问。
+5. 这里的「候选」指本次调用的 `--head`：没有回填时就是 A，回填后是 B（第 6 条）。同一候选已经有「是」的回答，且此后没有运行产物变化（口径同「豁免清单」），重新调用门禁不必再问；回填后回答绑定的是第 6 条问题里写明的那一对 A 与 B：A 不变、`--head` 仍是 B 或只多了不改运行产物的提交才沿用，A 换了（重做过 reviewer 发布轮）就重新询问。
 6. 回填提交与候选的关系：reviewer 发布轮选定并跑过主机 CI 的候选记为 A；A 之后只改非运行产物的回填提交（如回归表回填证据）不需要重走这一轮。此时门禁调用的 `--head` 取回填后的 `main` HEAD（记为 B），固定问题里的「主机 CI 已在它上面跑过」指 A，B 沿用 A 的主机 CI 结果，前提是 A..B 没有运行产物变化（口径同「豁免清单」，用 `git diff --no-renames --name-only A..B` 核对；有变化就按新候选重走 reviewer 发布轮）；第 3 项「候选是 `main` 的当前 HEAD」按 B 判断。A 取 B 里回归表 G2 行「最后验证」写的 revision（解析为完整 SHA，须是 B 的祖先，由 Agent 用只读 git 核对；G2 的来源 Issue 是 #97，不在 ①b 清单里，只有 #97 是本次修改点时脚本才按 ① 核对 G2 行，不能把脚本结果当作这项核对）；转问用户时在固定问题后同时写明 A 与 B 的完整 SHA，让用户知道「候选」指 B、「主机 CI 已在它上面跑过」指 A。这与 `docs/regression-matrix.md` 第 1 节第 2 条的口径相同（非运行产物的范围以「豁免清单」为准）：被测 revision（这里是 A）是候选（这里是 B）的祖先、此后只改了非运行产物，A 上的验证（含主机 CI）对 B 仍然有效，回填证据产生的文档提交不必为它重跑 CI。
 
 本项由 Agent 判断，脚本不核对；回执 JSON 的格式不变，回执出现即表示本项已通过。
@@ -192,7 +194,7 @@ Codex 审核状态（#738 第 2 项）暂不进脚本：标记格式已查清（
 
 脚本在输出里把自动豁免与手工登记的豁免分开：`--json` 的 `exemptions.auto`（`issue`、`files`），`coverage[].auto` 为 `true`（其余条目为 `false`），文本输出有「自动豁免」一行；`exemptions.used`、`unused`、`invalid` 只含下表的手工登记。
 
-**手工登记**（下表）：自动豁免成立之前登记的豁免保留为历史记录，不删；它们仍照旧生效，改了运行产物的 Issue 豁免无效。表里每一条写 Issue（恰好一个 `#N`）、理由和**用户在聊天里明确同意的日期**；没有同意日期的手工条目无效（该 Issue 若满足自动豁免仍然通过）。表里的 #777、#783、#860、#864、#868 是改规则前的逐条登记，改规则后不再需要新增条目。
+**手工登记**（下表）：自动豁免成立之前登记的豁免保留为历史记录，不删；它们仍照旧生效，改了运行产物的 Issue 豁免无效（核对的文件与自动豁免相同：Issue 自己的提交，加上它关联的 PR 里的全部提交，含带 `Issue:` 行的合并提交自己改与丢弃的文件）。表里每一条写 Issue（恰好一个 `#N`）、理由和**用户在聊天里明确同意的日期**；没有同意日期的手工条目无效（该 Issue 若满足自动豁免仍然通过）。表里的 #777、#783、#860、#864、#868 是改规则前的逐条登记，改规则后不再需要新增条目。
 
 | Issue | 类别 | 理由 | 用户同意日期 |
 |---|---|---|---|
@@ -261,3 +263,4 @@ Codex 审核状态（#738 第 2 项）暂不进脚本：标记格式已查清（
 | 2026-12-06 | 措辞调整：③第 6 项与 ⑥ 改用「reviewer 发布轮」的口径——发布候选选定后由 reviewer 做 code-review（high）加修复，修复合入后在该轮最终的候选 SHA 上跑一次主机 CI（`host-ci/gates`），这个候选就是本版最终候选；⑥ 的固定问题与 ③第 6 项的记录来源据此改写，其余核对条件、判定标准与脚本不变（`dev_test.md` §2、`docs/deployment.md` 阶段 2、3 同步） | 用户要求去掉所有与 CI 有关的开发流程、只在最后优化门禁，原话「所有关于CI方面的流程都移除，我们最后优化门禁就行。比如，仅review agent自身完成code-review+fix+CI。」（#893） | 不放宽：只改措辞，不删检查项、不降标准、不扩豁免；用户 2026-12-06 在聊天里确认保留主机 CI 并入 reviewer 发布轮，且 ⑥ 只改措辞、不放宽（同意） |
 | 2026-12-06 | 措辞澄清：⑥ 新增第 6 条，写明回填提交 B 与候选 A 的关系——门禁 `--head` 取回填后的 `main` HEAD，主机 CI 沿用 A 的结果，前提是 A..B 无运行产物变化；A 取回归表 G2 行的「最后验证」，转问用户时写明 A 与 B；⑥ 引言与「谁在何时运行」注明回填前移按第 6 条处理；脚本与全部检查不变（#898） | ⑥ 原措辞里「CI 已在它上面跑过」与「候选是 main 当前 HEAD」在回填之后互相有张力，实际放行一直按回归表第 1 节第 2 条的口径处理 | 不放宽：只把既有口径写进 ⑥，不删检查项、不扩豁免；用户 2026-12-06 在聊天里选择「写明」（同意） |
 | 2026-12-06 | 恢复（不放宽）：恢复手动触发的 GitHub Actions 工作流 `.github/workflows/ci.yml`（`on:` 只有 `workflow_dispatch`）、自托管 runner 路由、`ci-gate-parity.test.ts` 的工作流守门段与 `run.py --workflows` 的 act 重放（重放事件改为 `workflow_dispatch`），撤销 #892 的误删（#900）；主机 CI（`host-ci/gates`）与手动触发的 Actions CI 并存，reviewer 发布轮里两者都可手动触发，`dev_test.md`、`docs/architecture.md` 等文档同步；发布门禁各项检查与 `scripts/release-gate.py` 不变，门禁核对的证据仍是主机 CI 的 `host-ci/gates`，③第 6 项与 ⑥ 的 reviewer 发布轮措辞不变 | #892 把手动触发的 CI 与重放一并删除，超出了用户意图：要的是不自动跑 CI、由 reviewer 自己完成 code-review、修复和 CI，不是不要 CI | 用户 2026-12-06 在聊天里澄清：「我们是手工触发CI，并非是不要CI」，并选择「两者都保留」（主机 CI 与手动触发的 Actions CI）（同意）；不是放宽，发布门禁的各项检查不变 |
+| 2026-12-06 | 补充核对口径（收紧）：①第 2 项、①第 3 项与 ③ 第 6 项里 Agent 手动核对的文件列表命令统一写成 `git diff --no-renames --name-only`（此前缺 `--no-renames`；与脚本一致，运行产物被挪进 `docs/` 时删除不再被藏住）；脚本把带 `Issue:` 行的两父合并提交**丢弃**的改动（某个父提交改了、合并结果却与另一个父提交相同、也不同于 git 自己合并结果的文件，git 自己合并报冲突的文件不按它的结果排除，`--cc` 不列）归入它名下的 Issue，并让手工豁免核对的文件与自动豁免相同（含关联 PR 里的全部提交）；措辞澄清（不改检查）：开头示例命令与 ⑤ 第 5 项的 `--revision` 填环境激活时的 revision，⑥ 第 5 项写明「候选」指本次调用的 `--head`、回填后回答绑定第 6 条问题里的 A 与 B | PR #899、#881 的审查发现：命令与脚本口径不一致（#901）；合并提交整体采用一侧时丢弃的运行产物改动不归任何 Issue、手工豁免不看关联 PR 的文件（#875） | 只收紧与澄清，无需放宽同意；⑥ 第 6 条沿用「scripts/ 与 fake 上游算非运行产物」的口径不变，是否收紧留给维护者（#901） |
