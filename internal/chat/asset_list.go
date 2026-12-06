@@ -72,8 +72,8 @@ func (service *Service) ResolveAssetListStepAfter(
 		OwnerID:   ownerID,
 		SessionID: sessionID,
 		Options: TurnOptions{
-			ExplicitModel3D:    service.currentModel(explicitModel),
-			ExplicitModelImage: service.currentModel(explicitImage),
+			ExplicitModel3D:    service.currentLock(explicitModel),
+			ExplicitModelImage: service.currentLock(explicitImage),
 			CreativeDomain:     string(generation.DomainModel3D),
 			DomainModels:       map[string]string{"image": models["image"]},
 		},

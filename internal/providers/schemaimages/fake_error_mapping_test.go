@@ -291,7 +291,8 @@ func TestJimengConnectionReadsTheDocumentedErrorCodes(t *testing.T) {
 		// text "closed or temporarily unavailable"). It says nothing about the
 		// person's input, so it is not invalid_input; the same model id answers the
 		// same way until the provider reopens it, so the system does not resubmit.
-		{"InvalidEndpoint.ClosedEndpoint 400", 400, body("InvalidEndpoint.ClosedEndpoint"), generation.FailureUpstreamUnavailable, false},
+		// The body is the recorded one (register jimeng-api-v3/closed-endpoint).
+		{"InvalidEndpoint.ClosedEndpoint 400", 400, `{"error":{"code":"InvalidEndpoint.ClosedEndpoint","message":"The request targeted an endpoint that is currently closed or temporarily unavailable. Request id: [redacted]","param":"","type":"Bad Request"}}`, generation.FailureUpstreamUnavailable, false},
 	}
 	runStubbedAnswers(t, jimeng, func(url string) string { return url }, answers)
 }

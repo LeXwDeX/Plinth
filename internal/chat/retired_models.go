@@ -46,6 +46,21 @@ func (service *Service) currentModel(model string) string {
 	return model
 }
 
+// currentLock is the lock a stored lock stands for today. A lock on a retired
+// Offering id moves to the successor's Offering of the same capability, not
+// to the bare successor model_id: a lock on an Offering id applies to its own
+// capability only (ApplicableModelLock), and the bare model_id would extend
+// it to every capability of the successor. Other names move as currentModel.
+func (service *Service) currentLock(lock string) string {
+	if entry, retired := service.retiredModels[lock]; retired {
+		if successor, ok := entry.SuccessorOfferingIDs[lock]; ok {
+			return successor
+		}
+		return entry.SuccessorModelID
+	}
+	return lock
+}
+
 // moveRetiredModels moves the turn's picks of retired models to their
 // successors, the domain in view (AIModel) and every other domain
 // (DomainModels), and records each switch once per domain. The request's
@@ -79,8 +94,8 @@ func (service *Service) moveRetiredModels(options *TurnOptions) {
 	}
 	record(options.CreativeDomain, options.AIModel)
 	options.AIModel = service.currentModel(options.AIModel)
-	options.ExplicitModel3D = service.currentModel(options.ExplicitModel3D)
-	options.ExplicitModelImage = service.currentModel(options.ExplicitModelImage)
+	options.ExplicitModel3D = service.currentLock(options.ExplicitModel3D)
+	options.ExplicitModelImage = service.currentLock(options.ExplicitModelImage)
 	if len(options.DomainModels) == 0 {
 		return
 	}

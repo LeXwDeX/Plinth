@@ -308,6 +308,11 @@ type RetiredModelSuccessor struct {
 	// history), sorted. A pick or lock may name the model by any of its ids
 	// as well as by its model_id (#844).
 	OfferingIDs []string
+	// SuccessorOfferingIDs maps each retired Offering id to the enabled
+	// successor Offering of the same capability, so a lock that named one
+	// step shape keeps naming only that step shape (a lock on an Offering id
+	// applies to its own capability only, chat.ApplicableModelLock).
+	SuccessorOfferingIDs map[string]string
 }
 
 // RetiredModelSuccessors lists runtime.frontend.retired_generation_models
@@ -321,9 +326,40 @@ func (c *Catalog) RetiredModelSuccessors() []RetiredModelSuccessor {
 			result = append(result, RetiredModelSuccessor{
 				ProviderID: entry.ProviderID, ModelID: entry.ModelID, ModelName: entry.ModelName,
 				SuccessorModelID: entry.SuccessorModelID, SuccessorModelName: name,
-				OfferingIDs: c.offeringIDsOfModel(entry.ProviderID, entry.ModelID),
+				OfferingIDs:          c.offeringIDsOfModel(entry.ProviderID, entry.ModelID),
+				SuccessorOfferingIDs: c.successorOfferingIDs(entry),
 			})
 		}
+	}
+	return result
+}
+
+// successorOfferingIDs maps each Offering id of the retired model to the
+// first (by id) enabled Offering of the successor model with the same
+// capability; Catalog loading has checked that one exists.
+func (c *Catalog) successorOfferingIDs(entry RetiredGenerationModel) map[string]string {
+	ids := make([]schemacontract.OfferingID, 0, len(c.byID))
+	for id := range c.byID {
+		ids = append(ids, id)
+	}
+	slices.Sort(ids)
+	result := map[string]string{}
+	for _, id := range ids {
+		retired := c.byID[id]
+		if retired.ProviderID != entry.ProviderID || retired.ModelID != entry.ModelID {
+			continue
+		}
+		for _, candidateID := range ids {
+			candidate := c.byID[candidateID]
+			if candidate.Enabled && candidate.ProviderID == entry.ProviderID &&
+				candidate.ModelID == entry.SuccessorModelID && candidate.Capability == retired.Capability {
+				result[string(id)] = string(candidateID)
+				break
+			}
+		}
+	}
+	if len(result) == 0 {
+		return nil
 	}
 	return result
 }

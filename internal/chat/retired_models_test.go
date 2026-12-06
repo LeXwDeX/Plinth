@@ -308,12 +308,17 @@ func TestStartTurnMovesRetiredModelsNamedByOfferingIDOrProviderModel(t *testing.
 		t.Fatal(err)
 	}
 	const successor = "doubao-seedream-5-5-261028"
-	for _, retired := range []string{
-		"doubao-seedream-4-5-251128",
-		"jimeng/doubao-seedream-4-5-251128",
-		"jimeng/seedream-4-5/text-to-image",
-		"jimeng/seedream-4-5/image-to-image",
+	// A lock on an Offering id applies to that capability only
+	// (ApplicableModelLock), so it moves to the successor's Offering of the
+	// same capability rather than to the bare model_id, which would lock every
+	// capability of the successor. Picks move to the model_id.
+	for _, c := range []struct{ retired, lock string }{
+		{"doubao-seedream-4-5-251128", successor},
+		{"jimeng/doubao-seedream-4-5-251128", successor},
+		{"jimeng/seedream-4-5/text-to-image", "jimeng/seedream-5-5/text-to-image"},
+		{"jimeng/seedream-4-5/image-to-image", "jimeng/seedream-5-5/image-to-image"},
 	} {
+		retired := c.retired
 		t.Run(retired, func(t *testing.T) {
 			service := newChatServiceWith(t, newMemoryChatRepository(), func(config *chat.ServiceConfig) {
 				config.RetiredModels = product.RetiredModelSuccessors()
@@ -321,8 +326,28 @@ func TestStartTurnMovesRetiredModelsNamedByOfferingIDOrProviderModel(t *testing.
 			session := lockedSession(t, service, "", retired)
 			turn := startedTurn(t, service, session.ID, chat.TurnOptions{CreativeDomain: "image", AIModel: retired,
 				DomainModels: map[string]string{"image": retired}})
-			if turn.Options.ExplicitModelImage != successor || turn.Options.AIModel != successor || turn.Options.DomainModels["image"] != successor {
+			if turn.Options.ExplicitModelImage != c.lock || turn.Options.AIModel != successor || turn.Options.DomainModels["image"] != successor {
 				t.Fatalf("frozen lock %q, pick %q, picks %v", turn.Options.ExplicitModelImage, turn.Options.AIModel, turn.Options.DomainModels)
+			}
+			// A turn stored before #844 kept a pick named by "provider/model" or
+			// an Offering id as it was. The session read reports its retired
+			// model by the model_id the workspace looks up in
+			// retired_generation_models, whatever form the turn named it in.
+			repository := newMemoryChatRepository()
+			before := newChatServiceWith(t, repository, func(*chat.ServiceConfig) {})
+			old, err := before.CreateSession(context.Background(), "owner-a", "Owner", "Old")
+			if err != nil {
+				t.Fatal(err)
+			}
+			if stored := startedTurn(t, before, old.ID, chat.TurnOptions{CreativeDomain: "image", AIModel: retired}); stored.Options.AIModel != retired {
+				t.Fatalf("the old turn stored %q", stored.Options.AIModel)
+			}
+			after := newChatServiceWith(t, repository, func(config *chat.ServiceConfig) {
+				config.RetiredModels = product.RetiredModelSuccessors()
+			})
+			models, retiredModels, err := after.SessionModels(context.Background(), "owner-a", old.ID)
+			if err != nil || models["image"] != successor || retiredModels["image"] != "doubao-seedream-4-5-251128" {
+				t.Fatalf("session models %v, retired %v, %v", models, retiredModels, err)
 			}
 			want := []chat.RetiredModelSwitch{{Domain: "image", From: "doubao-seedream-4-5-251128", FromName: "Seedream 4.5 (高质量)",
 				To: successor, ToName: "Seedream 5.5 (高质量)"}}

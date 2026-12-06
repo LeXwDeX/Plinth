@@ -3,6 +3,7 @@ package catalog_test
 import (
 	"encoding/json"
 	"errors"
+	"maps"
 	"slices"
 	"strings"
 	"testing"
@@ -115,6 +116,15 @@ func TestRetiredModelSuccessorsListTheRetiredOfferingIDs(t *testing.T) {
 		want := []string{"jimeng/seedream-4-5/image-to-image", "jimeng/seedream-4-5/text-to-image"}
 		if !slices.Equal(retired.OfferingIDs, want) {
 			t.Fatalf("Offering ids = %v, want %v", retired.OfferingIDs, want)
+		}
+		// Each retired Offering maps to the successor's Offering of the same
+		// capability, so a lock on one step shape stays on that shape.
+		successors := map[string]string{
+			"jimeng/seedream-4-5/image-to-image": "jimeng/seedream-5-5/image-to-image",
+			"jimeng/seedream-4-5/text-to-image":  "jimeng/seedream-5-5/text-to-image",
+		}
+		if !maps.Equal(retired.SuccessorOfferingIDs, successors) {
+			t.Fatalf("successor Offering ids = %v, want %v", retired.SuccessorOfferingIDs, successors)
 		}
 		return
 	}
