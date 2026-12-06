@@ -225,7 +225,7 @@ function assertPostCounts(pair, label, markers, what = '每条排队消息的回
     const sent = postsOf(posts, marker);
     if (sent.length > 1) {
       console.log(`WARN ${label} 无 Web Locks：同一条消息被 POST 了 ${sent.length} 次（${sent.map((post) => post.tab).join(',')}，间隔 ${sent[sent.length - 1].at - sent[0].at} ms，` +
-        `Idempotency-Key ${new Set(sent.map((post) => post.key)).size === 1 ? '相同' : '不同'}）；这是无 Web Locks 回退的已知竞态（#908），不判 FAIL（第 ${i + 1} 条）`);
+        `Idempotency-Key ${new Set(sent.map((post) => post.key)).size === 1 ? '相同' : '不同'}）；无 Web Locks 回退不保证客户端只发一次，服务端按同键只收一条（#908、R-908），不判 FAIL（第 ${i + 1} 条）`);
     }
   });
 }
@@ -389,7 +389,7 @@ async function crash(browser, engine) {
     // send, so the crash below does not hand anything over and the timing checks pass trivially. Say so instead of claiming it.
     await sleep(500);
     // With Web Locks a duplicate is not the known race: assertPostCounts judges it a FAIL, so do not call it the race here.
-    const raceNote = pair.locks ? '有 Web Locks 时不该出现，POST 次数判定为 FAIL' : '无 Web Locks 回退的已知竞态，#908';
+    const raceNote = pair.locks ? '有 Web Locks 时不该出现，POST 次数判定为 FAIL' : '无 Web Locks 回退不保证客户端只发一次，服务端按同键只收一条，#908';
     const gapOf = (list) => (list.length > 1 ? `间隔 ${list[list.length - 1].at - list[0].at} ms` : '');
     let raced = new Set(postsOf(posts, m1).map((post) => post.tab)).size > 1;
     if (raced) {
