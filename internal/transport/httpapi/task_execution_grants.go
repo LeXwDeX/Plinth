@@ -452,9 +452,15 @@ func (s *Server) decideTaskGrant(writer http.ResponseWriter, request *http.Reque
 	// three-view) has a turn suspended on it. Wake that turn the way
 	// PUT /api/v1/agent/consent does, or it only resumes when the consent wait
 	// times out (#909). Approval and denial both wake it: the turn reports
-	// either. A grant of the processing panel has no turn waiting for it.
-	if grant.Source == executiongrant.AgentPending && grant.SessionID != "" && s.chatScheduler != nil {
-		s.chatScheduler.ResumeConsentWait(string(owner), grant.SessionID)
+	// either. A grant of the processing panel has no turn waiting for it. Only
+	// the grant's own trigger turn, while it is still active, is woken: a card
+	// left by a turn that already ended must not wake (or leave a wake token
+	// for) a later turn of the session that waits on another card.
+	if grant.Source == executiongrant.AgentPending && grant.SessionID != "" && grant.TriggerTurnID != "" &&
+		s.chatScheduler != nil {
+		if active, err := s.agentGrantTurnActive(request, owner, grant.SessionID, grant.TriggerTurnID); err == nil && active {
+			s.chatScheduler.ResumeConsentWait(string(owner), grant.SessionID)
+		}
 	}
 	writeJSON(writer, http.StatusOK, map[string]any{
 		"request_id":      grant.RequestID,

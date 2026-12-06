@@ -60,6 +60,30 @@ func TestTaskGrantDecisionWakesTheTurnSuspendedOnAnAgentStep(t *testing.T) {
 	}
 }
 
+// #909: a card whose turn already ended has no turn waiting for it. Deciding it
+// must not wake the session's later turn, which may be suspended on a card of
+// its own (or leave that turn a wake token that fires its next wait at once).
+func TestTaskGrantDecisionDoesNotWakeALaterTurnForAnEndedTurnsCard(t *testing.T) {
+	t.Parallel()
+	scheduler := &recordingChatScheduler{}
+	w := pendingApprovalBrowsersWithScheduler(t, nil, nil, scheduler)
+	runtime := w.skillRuntime(t)
+	asset := uploadSkillSource(t, w.handler, w.cookie)
+	firstTurn := w.startChatTurn(t, "three views of a knight")
+	_, card := w.threeViewCard(t, runtime, asset, "card-ended", firstTurn)
+	if err := w.state.chat.FinishTurn(context.Background(), firstTurn, false); err != nil {
+		t.Fatal(err)
+	}
+	w.startChatTurn(t, "something else")
+
+	if response := w.decide(t, w.cookie, card, "deny"); response.Code != http.StatusOK {
+		t.Fatalf("deny the ended turn's card: %d %s", response.Code, response.Body.String())
+	}
+	if len(scheduler.resumed) != 0 {
+		t.Fatalf("deciding an ended turn's card woke %v", scheduler.resumed)
+	}
+}
+
 // #909: a refused decision (another owner's card) changes nothing, so it wakes
 // nobody; and an approval whose turn already ended is submitted by the
 // pending-approval service, with no turn left to wake.
