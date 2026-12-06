@@ -33,11 +33,13 @@ func skillCardTurnCanAnswer(endedStates int) string {
 
 // skillCardWaiting is the card itself: a pending Agent grant that a waiting step
 // holds and no Agent operation carries (a detached operation's card belongs to
-// the other sweep kinds).
+// the other sweep kinds). The non-empty grant_request_id term lets SQLite use
+// the partial index agent_generation_operations_grant instead of scanning every
+// operation of the owner for each card.
 const skillCardWaiting = `g.status='pending' AND g.source='agent_human_decision'
  AND EXISTS (SELECT 1 FROM skill_run_steps ss WHERE ss.grant_request_id=g.request_id AND ss.phase='grant_pending')
  AND NOT EXISTS (SELECT 1 FROM agent_generation_operations o
-  WHERE o.owner_id=g.owner_id AND o.grant_request_id=g.request_id)`
+  WHERE o.owner_id=g.owner_id AND o.grant_request_id<>'' AND o.grant_request_id=g.request_id)`
 
 func stateArguments(states []string) []any {
 	arguments := make([]any, len(states))
