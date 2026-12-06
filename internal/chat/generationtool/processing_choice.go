@@ -70,8 +70,11 @@ func (executor *Executor) askSourceProviderChoice(
 ) (chat.ToolResult, error) {
 	config := command.Tool.Processing.Choice
 	if executor.choices == nil {
-		// Without a card store the Agent still gets the reason and asks in words.
-		return executor.reject(command, executor.fillText(command, config.SourceProviderContent, "{step}", string(capability)))
+		// #875: the Schema's text says the card is on screen, which is false
+		// without a store, and running another provider's service unasked is
+		// what the rule forbids. Production always wires the store, so this is
+		// a wiring defect: fail the call, submit nothing.
+		return chat.ToolResult{NoSubmission: true}, errors.New("generationtool: the source-provider explanation card needs a choice store")
 	}
 	if limit := executor.chat.Choice.MaxOptions; limit > 1 && len(candidates) > limit {
 		candidates = candidates[:limit]

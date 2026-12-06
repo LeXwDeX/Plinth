@@ -20,7 +20,7 @@ type choiceOpenedContextKey struct{}
 // choiceOpenedCalls are the IDs of the calls that opened a card during this
 // run of the turn. It lives in the turn's context only: a turn resumed after a
 // restart, or woken after it suspended for a task or an approval, starts
-// empty, which only means the follow-up round runs as before.
+// empty and is filled from the store (noteWaitingCards, #832).
 type choiceOpenedCalls struct {
 	mu  sync.Mutex
 	ids map[string]struct{}
@@ -36,12 +36,39 @@ func withChoiceOpenedCalls(ctx context.Context) (context.Context, *choiceOpenedC
 // records nothing.
 func noteChoiceOpened(ctx context.Context, callID string) {
 	opened, ok := ctx.Value(choiceOpenedContextKey{}).(*choiceOpenedCalls)
-	if !ok || opened == nil || callID == "" {
+	if !ok || opened == nil {
+		return
+	}
+	opened.add(callID)
+}
+
+func (opened *choiceOpenedCalls) add(callID string) {
+	if callID == "" {
 		return
 	}
 	opened.mu.Lock()
 	opened.ids[callID] = struct{}{}
 	opened.mu.Unlock()
+}
+
+// noteWaitingCards registers, at the start of a run, the ask_choice card that
+// still waits for the person under this reply (#832). A turn woken after it
+// suspended for a task or an approval, or resumed after a restart, starts a
+// new run whose recorder is empty, so a card the reply opened before the wait
+// was forgotten and its silent follow-up round showed as an empty reply. Only
+// pending ask_choice cards (they carry a Kind) count, the same cards that set
+// ChoiceOpened. A store that cannot be read leaves the recorder empty, as
+// before.
+func (orchestrator *Orchestrator) noteWaitingCards(ctx context.Context, command ProcessTurn, opened *choiceOpenedCalls) {
+	choices, err := orchestrator.service.ListChoices(ctx, command.OwnerID, command.SessionID)
+	if err != nil {
+		return
+	}
+	for _, choice := range choices {
+		if choice.State == ChoicePending && choice.Kind != "" && choice.AssistantMessageID == command.AssistantMessageID {
+			opened.add(choice.CallID)
+		}
+	}
 }
 
 // onlyOpened reports whether every call of the round opened a card (and the

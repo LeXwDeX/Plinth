@@ -1831,6 +1831,9 @@ func (orchestrator *Orchestrator) Process(
 	// the card instead of writing itself again in a follow-up round.
 	var openedCards *choiceOpenedCalls
 	processCtx, openedCards = withChoiceOpenedCalls(processCtx)
+	// #832: a run that starts after a wait or a restart knows nothing of the
+	// card its reply opened before; the card still waiting counts.
+	orchestrator.noteWaitingCards(ctx, command, openedCards)
 
 	// 恢复路径的持久化任务绑定必须在 assistant.ToolCalls 被重赋值
 	// 之前捕获：B11 恢复重放对已绑定调用直进观察等待，不重建输入。
@@ -2288,6 +2291,9 @@ func (orchestrator *Orchestrator) Process(
 			completion,
 			toolContent,
 		)
+		// #832: the retry layer does not send this round again for writing
+		// nothing when a card stands.
+		followUp.CardOpened = cardStands()
 		// #638: a round after tool results sends the turn's follow-up level
 		// (the person's choice, else the profile's tool_followup level); the
 		// first round of the turn kept the turn's own level.
