@@ -89,9 +89,10 @@ func (r *Repository) ListUnansweredSkillGrants(ctx context.Context, afterRequest
 	return grants, rows.Err()
 }
 
-// CancelUnansweredSkillGrant denies such a card as the system
-// (executiongrant.StoppedActor, audited): its turn was stopped, has ended or is
-// gone, so nothing can answer it. It is one conditional statement, so a
+// CancelUnansweredSkillGrant denies such a card as the system, audited: as
+// executiongrant.StoppedActor when its turn was stopped, as
+// executiongrant.TurnEndedActor when the turn ended (done or error) or is gone
+// without a stop, so nothing can answer it. It is one conditional statement, so a
 // decision that committed first wins and the cancel reports false, changing
 // nothing; only a pending grant is ever touched. An expired card is denied by
 // executiongrant.Service.ExpirePending instead.
@@ -112,9 +113,15 @@ func (r *Repository) CancelUnansweredSkillGrant(ctx context.Context, grant execu
 		}
 	}()
 	now := time.Now().UTC().Format(time.RFC3339Nano)
-	arguments := []any{executiongrant.StoppedActor, now, now, grant.OwnerID, grant.RequestID}
+	arguments := []any{executiongrant.StoppedActor, executiongrant.TurnEndedActor, now, now, grant.OwnerID, grant.RequestID}
 	arguments = append(arguments, stateArguments(endedTurnStates)...)
-	result, err := conn.ExecContext(ctx, `UPDATE execution_grants AS g SET status='denied', decided_by=?, decided_at=?, updated_at=?
+	// A stop wins the label: a stopped turn may also have reached an ended
+	// state by now.
+	result, err := conn.ExecContext(ctx, `UPDATE execution_grants AS g SET status='denied',
+ decided_by=CASE WHEN EXISTS (SELECT 1 FROM go_chat_turns t
+  WHERE t.assistant_message_id=g.trigger_turn_id AND t.owner_id=g.owner_id AND t.session_id=g.session_id
+  AND t.stop_requested<>0) THEN ? ELSE ? END,
+ decided_at=?, updated_at=?
  WHERE g.owner_id=? AND g.request_id=? AND `+skillCardWaiting+`
  AND NOT `+skillCardTurnCanAnswer(len(endedTurnStates)), arguments...)
 	if err != nil {
@@ -138,7 +145,7 @@ func (r *Repository) CancelUnansweredSkillGrant(ctx context.Context, grant execu
 	if _, err := conn.ExecContext(ctx, `INSERT INTO execution_grant_audit
 		(request_id,owner_id,request_version,event,actor_id,identity_json,occurred_at) VALUES (?,?,?,?,?,?,?)`,
 		denied.RequestID, denied.OwnerID, denied.RequestVersion, executiongrant.Denied,
-		executiongrant.StoppedActor, string(identityJSON), now); err != nil {
+		denied.DecidedBy, string(identityJSON), now); err != nil {
 		return false, err
 	}
 	if _, err := conn.ExecContext(ctx, "COMMIT"); err != nil {

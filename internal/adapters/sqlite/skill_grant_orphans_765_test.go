@@ -6,6 +6,7 @@ import (
 	"testing"
 	"time"
 
+	"github.com/LeXwDeX/Plinth/internal/catalog"
 	"github.com/LeXwDeX/Plinth/internal/executiongrant"
 	"github.com/LeXwDeX/Plinth/internal/skillrun"
 )
@@ -101,16 +102,21 @@ func TestUnansweredSkillGrantsAreOnlyThoseNoTurnCanAnswer(t *testing.T) {
 	add("stopped", true, executiongrant.Denied, executiongrant.StoppedActor, func(executiongrant.Grant) {
 		stopTurn(t, r, "stopped")
 	})
-	add("done", true, executiongrant.Denied, executiongrant.StoppedActor, func(executiongrant.Grant) {
+	add("stopped-then-ended", true, executiongrant.Denied, executiongrant.StoppedActor, func(executiongrant.Grant) {
+		// A stop wins the label over the state the stopped turn ended in.
+		stopTurn(t, r, "stopped-then-ended")
+		exec(`UPDATE go_chat_turns SET state='DONE' WHERE assistant_message_id='turn-stopped-then-ended'`)
+	})
+	add("done", true, executiongrant.Denied, executiongrant.TurnEndedActor, func(executiongrant.Grant) {
 		exec(`UPDATE go_chat_turns SET state='DONE' WHERE assistant_message_id='turn-done'`)
 	})
-	add("error", true, executiongrant.Denied, executiongrant.StoppedActor, func(executiongrant.Grant) {
+	add("error", true, executiongrant.Denied, executiongrant.TurnEndedActor, func(executiongrant.Grant) {
 		exec(`UPDATE go_chat_turns SET state='ERROR' WHERE assistant_message_id='turn-error'`)
 	})
 	add("waiting-task", false, executiongrant.Pending, "", func(executiongrant.Grant) {
 		exec(`UPDATE go_chat_turns SET state='WAITING_TASK' WHERE assistant_message_id='turn-waiting-task'`)
 	})
-	add("gone", true, executiongrant.Denied, executiongrant.StoppedActor, func(executiongrant.Grant) {
+	add("gone", true, executiongrant.Denied, executiongrant.TurnEndedActor, func(executiongrant.Grant) {
 		exec(`PRAGMA foreign_keys=OFF`)
 		exec(`DELETE FROM go_chat_turns WHERE assistant_message_id='turn-gone'`)
 	})
@@ -151,12 +157,15 @@ func TestUnansweredSkillGrantsAreOnlyThoseNoTurnCanAnswer(t *testing.T) {
 		if err != nil || got.Status != c.wantStatus || got.DecidedBy != c.wantDecidedB {
 			t.Errorf("%s: grant = %s decided by %q err=%v, want %s by %q", key, got.Status, got.DecidedBy, err, c.wantStatus, c.wantDecidedB)
 		}
-		wantAudit := 0
-		if c.wantListed {
-			wantAudit = 1
-		}
-		if n := auditCount(t, r, c.grant.RequestID, string(executiongrant.Denied), executiongrant.StoppedActor); n != wantAudit {
-			t.Errorf("%s: denial audit rows = %d, want %d", key, n, wantAudit)
+		// One denial audit row, by the same system actor as the grant.
+		for _, actor := range []string{executiongrant.StoppedActor, executiongrant.TurnEndedActor} {
+			want := 0
+			if c.wantListed && actor == c.wantDecidedB {
+				want = 1
+			}
+			if n := auditCount(t, r, c.grant.RequestID, string(executiongrant.Denied), actor); n != want {
+				t.Errorf("%s: denial audit rows by %s = %d, want %d", key, actor, n, want)
+			}
 		}
 	}
 	// A second pass changes and audits nothing more.
@@ -199,6 +208,38 @@ func TestCancelUnansweredSkillGrantLosesToAnApprovalThatCommittedFirst(t *testin
 	got, err := r.GetExecutionGrant(ctx, "owner-a", grant.RequestID)
 	if err != nil || got.Status != executiongrant.Approved || got.DecidedBy != "human-a" {
 		t.Fatalf("grant = %+v err=%v, want the approval kept", got, err)
+	}
+	if n := auditCount(t, r, grant.RequestID, string(executiongrant.Denied), executiongrant.TurnEndedActor); n != 0 {
+		t.Fatalf("a refused cancel was audited: %d", n)
+	}
+}
+
+// An approval by the session policy (auto mode) that commits before the cancel
+// wins the same way as a person's.
+func TestCancelUnansweredSkillGrantLosesToAPolicyApprovalThatCommittedFirst(t *testing.T) {
+	ctx := context.Background()
+	r := openGrantTestRepo(t)
+	grant := skillCard(t, r, "policy-race")
+	stopTurn(t, r, "policy-race")
+	if !unanswered(t, r, time.Time{})[grant.RequestID] {
+		t.Fatal("the card of a stopped turn was not listed")
+	}
+	// The policy approval itself is refused once the turn is stopped
+	// (turnOwnsStoppedGrantNot), so it commits while the turn still runs and
+	// the stop lands right after it.
+	if _, err := r.db.Exec(`UPDATE go_chat_turns SET stop_requested=0 WHERE assistant_message_id='turn-policy-race'`); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := r.ApproveExecutionGrantByPolicy(ctx, "owner-a", grant.RequestID, executiongrant.PolicyActorPrefix+"auto"); err != nil {
+		t.Fatal(err)
+	}
+	stopTurn(t, r, "policy-race")
+	if cancelled, err := r.CancelUnansweredSkillGrant(ctx, grant, endedTurnStatesForTest); err != nil || cancelled {
+		t.Fatalf("a committed policy approval was cancelled: %v %v", cancelled, err)
+	}
+	got, err := r.GetExecutionGrant(ctx, "owner-a", grant.RequestID)
+	if err != nil || got.Status != executiongrant.Approved || !got.ApprovedByPolicy() {
+		t.Fatalf("grant = %+v err=%v, want the policy approval kept", got, err)
 	}
 	if n := auditCount(t, r, grant.RequestID, string(executiongrant.Denied), executiongrant.StoppedActor); n != 0 {
 		t.Fatalf("a refused cancel was audited: %d", n)
@@ -261,5 +302,45 @@ func TestUnansweredSkillGrantsPageByRequestID(t *testing.T) {
 	}
 	if len(seen) != len(want) {
 		t.Fatalf("paged %d of %d cards", len(seen), len(want))
+	}
+}
+
+// The sweep's SQL and the HTTP consent check (httpapi agentGrantTurnActive:
+// not stopped and queued, running or waiting_task) must agree, for every turn
+// state the Schema names, on which turn can still answer a card; the SQL only
+// knows the ended states. A new turn state must be added to both (#765).
+func TestSkillCardTurnCanAnswerAgreesWithTheConsentCheckOnEveryTurnState(t *testing.T) {
+	product, err := catalog.LoadDefault()
+	if err != nil {
+		t.Fatal(err)
+	}
+	state := product.Application().Chat.State
+	active := map[string]bool{state.TurnQueued: true, state.TurnRunning: true, state.TurnWaitingTask: true}
+	ended := []string{state.TurnDone, state.TurnError}
+	all := []string{state.TurnQueued, state.TurnRunning, state.TurnWaitingTask, state.TurnDone, state.TurnError}
+	r := openGrantTestRepo(t)
+	for _, name := range all {
+		for _, stopped := range []bool{false, true} {
+			key := fmt.Sprintf("state-%s-%v", name, stopped)
+			grant := skillCard(t, r, key)
+			if _, err := r.db.Exec(`UPDATE go_chat_turns SET state=?, stop_requested=? WHERE assistant_message_id=?`,
+				name, stopped, "turn-"+key); err != nil {
+				t.Fatal(err)
+			}
+			listed, err := r.ListUnansweredSkillGrants(context.Background(), "", 50, ended, time.Time{})
+			if err != nil {
+				t.Fatal(err)
+			}
+			canAnswer := true
+			for _, item := range listed {
+				if item.RequestID == grant.RequestID {
+					canAnswer = false
+				}
+			}
+			if want := active[name] && !stopped; canAnswer != want {
+				t.Errorf("turn %s stopped=%v: the sweep reads it as able to answer=%v, the consent check as %v",
+					name, stopped, canAnswer, want)
+			}
+		}
 	}
 }

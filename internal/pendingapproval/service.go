@@ -108,8 +108,9 @@ type SkillGrants interface {
 	// started waiting at or before it.
 	ListUnansweredSkillGrants(ctx context.Context, afterRequestID string, limit int,
 		endedTurnStates []string, expiredBefore time.Time) ([]executiongrant.Grant, error)
-	// CancelUnansweredSkillGrant denies such a card as the system
-	// (executiongrant.StoppedActor, audited). False, changing nothing, when it
+	// CancelUnansweredSkillGrant denies such a card as the system, audited:
+	// executiongrant.StoppedActor for a stopped turn, TurnEndedActor for an
+	// ended or missing one. False, changing nothing, when it
 	// no longer applies (a decision committed first, or the turn is live).
 	CancelUnansweredSkillGrant(ctx context.Context, grant executiongrant.Grant, endedTurnStates []string) (bool, error)
 }
@@ -1432,8 +1433,9 @@ func (s *Service) Sweep(ctx context.Context) (int, error) {
 }
 
 // endUnansweredSkillGrants denies one batch of three-view cards nobody can
-// answer: a stopped, ended or missing trigger turn (executiongrant.StoppedActor)
-// or an expired card (executiongrant.ExpiredActor). Only a pending grant is
+// answer: a stopped trigger turn (executiongrant.StoppedActor), an ended or
+// missing one (executiongrant.TurnEndedActor) or an expired card
+// (executiongrant.ExpiredActor). Only a pending grant is
 // ever changed, and by one conditional statement, so a decision that committed
 // first wins. It returns how many cards it ended.
 func (s *Service) endUnansweredSkillGrants(ctx context.Context, batch int) (int, error) {

@@ -50,6 +50,13 @@ const StoppedActor = "system:turn_stopped"
 // trigger turn was stopped before the card was detached.
 func (g Grant) CancelledByStop() bool { return g.Status == Denied && g.DecidedBy == StoppedActor }
 
+// TurnEndedActor is Grant.DecidedBy of a three-view card the system denied
+// because its trigger turn ended (done or error) or no longer exists without
+// having been stopped, so nothing can answer it any more (#765). A card of a
+// stopped turn is denied as StoppedActor instead. A person never has this
+// actor ID.
+const TurnEndedActor = "system:turn_ended"
+
 // ExpiredActor is Grant.DecidedBy of an Agent approval the system denied
 // because nobody decided it within the Schema's pending_approvals expiry
 // (#665). A person never has this actor ID.

@@ -7,6 +7,7 @@ import (
 	"errors"
 	"fmt"
 	"path/filepath"
+	"sort"
 	"strings"
 	"sync/atomic"
 	"testing"
@@ -21,6 +22,7 @@ import (
 	"github.com/LeXwDeX/Plinth/internal/chat/references"
 	"github.com/LeXwDeX/Plinth/internal/executiongrant"
 	"github.com/LeXwDeX/Plinth/internal/generation"
+	"github.com/LeXwDeX/Plinth/internal/pendingapproval"
 	"github.com/LeXwDeX/Plinth/internal/skillrun"
 )
 
@@ -111,7 +113,7 @@ func newThreeViewKit(t *testing.T, w *world) *threeViewKit {
 		t.Fatal(err)
 	}
 	executor.SetThreeView(catalog.ChatThreeViewSchema{Messages: catalog.ChatThreeViewMessages{
-		DuplicateRun: "already running: {run}", ReferenceRequired: "one image"}})
+		DuplicateRun: "already running: {run}", ReferenceRequired: "one image", Denied: "three views denied"}})
 	executor.SetThreeViewTurnEnded(func(ctx context.Context, owner, session, turn string) (bool, error) {
 		current, err := w.chat.GetTurn(ctx, owner, session, turn)
 		if err != nil {
@@ -298,8 +300,9 @@ func TestThreeViewCardOfAnErroredTurnDoesNotRefuseTheSameSourceForever(t *testin
 	kit.endTurn(secondTurn, "done")
 
 	sweepTwice(t, w)
-	if got := kit.grantOf("call-first"); got.Status != executiongrant.Denied || got.DecidedBy != executiongrant.StoppedActor {
-		t.Fatalf("card of an errored turn = %+v, want denied by the system", got)
+	if got := kit.grantOf("call-first"); got.Status != executiongrant.Denied || got.DecidedBy != executiongrant.TurnEndedActor ||
+		got.CancelledByStop() {
+		t.Fatalf("card of an errored turn = %+v, want denied by the system as ended, not as stopped", got)
 	}
 	thirdTurn := kit.startTurn("call-third")
 	result, err = kit.executor.Execute(ctx, kit.command(thirdTurn, "call-third"), nil)
@@ -413,5 +416,129 @@ func TestSweepOfAThreeViewCardLeavesTheProductionPlanAlone(t *testing.T) {
 	}
 	if got, err := w.repo.GetExecutionGrant(ctx, "owner-a", paid.RequestID); err != nil || got.Status != executiongrant.Approved {
 		t.Fatalf("the paid view's approval = %+v err=%v, want it untouched", got, err)
+	}
+}
+
+// A card that expired while its turn still waits for it is denied as expired;
+// when the turn replays the call it reads the denial: no second card is raised
+// and nothing is submitted, so the replay ends instead of looping (#765).
+func TestReplayOfAnExpiredThreeViewCardReadsTheDenial(t *testing.T) {
+	w := openWorld(t, filepath.Join(t.TempDir(), "a.db"), time.Hour)
+	kit := newThreeViewKit(t, w)
+	ctx := context.Background()
+	turnID, run, grant := kit.ask("call-replay")
+	w.grants.Clock = func() time.Time { return time.Now().Add(2 * time.Hour) }
+	sweepTwice(t, w)
+	if got := kit.grantOf("call-replay"); !got.ExpiredUndecided() {
+		t.Fatalf("expired card = %+v, want denied as expired", got)
+	}
+	for range 2 {
+		result, err := kit.executor.Execute(ctx, kit.command(turnID, "call-replay"), nil)
+		if err != nil || result.Suspend || !result.NoSubmission || result.AgentContent != "three views denied" {
+			t.Fatalf("replay = %+v err=%v, want the denial text without a card", result, err)
+		}
+	}
+	stored, err := kit.runs.Get(ctx, "owner-a", run.ID)
+	if err != nil || stored.Steps[0].GrantRequestID != grant.RequestID || stored.Steps[0].Phase != skillrun.GrantPending {
+		t.Fatalf("step after the replay = %+v err=%v, want it kept on the expired grant", stored.Steps, err)
+	}
+	if pending, err := kit.runs.PendingGrant(ctx, "owner-a", "session-a"); !errors.Is(err, skillrun.ErrMissing) {
+		t.Fatalf("pending card after the replay = %+v err=%v, want none", pending, err)
+	}
+	if w.gateway.submits != 0 {
+		t.Fatal("a Task was submitted")
+	}
+}
+
+// With more cards than one batch the sweep pages through them over several
+// rounds and starts over once it reached the end, so a card that became
+// unanswerable behind the cursor is still reached (#765).
+func TestSweepPagesThroughThreeViewCardsAndStartsOver(t *testing.T) {
+	w := openWorldWithConfig(t, filepath.Join(t.TempDir(), "a.db"), time.Hour, nil, func(config *pendingapproval.Config) {
+		config.Schema.PendingApprovals.MonitorBatchSize = 2
+	})
+	kit := newThreeViewKit(t, w)
+	ctx := context.Background()
+	type card struct{ turn, requestID string }
+	cards := make([]card, 3)
+	for index := range cards {
+		key := fmt.Sprintf("page-%d", index)
+		turn := kit.startTurn("call-" + key)
+		_, grant := kit.rawCard(key, turn, false)
+		cards[index] = card{turn: turn, requestID: grant.RequestID}
+		// A session runs one turn at a time; the lowest card's turn is put
+		// back to running below, once the order of the IDs is known.
+		kit.endTurn(turn, "error")
+	}
+	sort.Slice(cards, func(i, j int) bool { return cards[i].requestID < cards[j].requestID })
+	setState := func(c card, state string) {
+		t.Helper()
+		if err := w.repo.UpdateTurnState(ctx, c.turn, state, "", time.Now().UTC()); err != nil {
+			t.Fatal(err)
+		}
+	}
+	setState(cards[0], "running")
+	status := func(c card) executiongrant.Status {
+		t.Helper()
+		got, err := w.repo.GetExecutionGrant(ctx, "owner-a", c.requestID)
+		if err != nil {
+			t.Fatal(err)
+		}
+		return got.Status
+	}
+	sweep := func() {
+		t.Helper()
+		if _, err := w.service.Sweep(ctx); err != nil {
+			t.Fatal(err)
+		}
+	}
+	// The two highest IDs fill one batch; the cursor stops on the last one.
+	sweep()
+	if status(cards[1]) != executiongrant.Denied || status(cards[2]) != executiongrant.Denied || status(cards[0]) != executiongrant.Pending {
+		t.Fatalf("after one round: %s %s %s", status(cards[0]), status(cards[1]), status(cards[2]))
+	}
+	// The lowest card's turn ends behind the cursor: the next round reaches
+	// the end of the list and starts over, the one after finds it.
+	setState(cards[0], "error")
+	sweep()
+	sweep()
+	if status(cards[0]) != executiongrant.Denied {
+		t.Fatalf("a card behind the cursor stayed %s", status(cards[0]))
+	}
+}
+
+// A plan's approval that commits between the listing and the cancel wins: the
+// cancel changes nothing and the reservation stays (#765).
+func TestCancelOfAThreeViewCardLosesToABudgetApprovalThatCommittedFirst(t *testing.T) {
+	w := openWorld(t, filepath.Join(t.TempDir(), "a.db"), time.Hour)
+	kit := newThreeViewKit(t, w)
+	ctx := context.Background()
+	plan := w.productionPlan(t, "views", 20,
+		budget.PlanStep{Capability: string(generation.ImageToImage), Purpose: "views", Estimate: budget.Legacy(5)})
+	if _, err := w.service.DecideBudget(ctx, w.operator, "session-a", plan.ID, executiongrant.Approve); err != nil {
+		t.Fatal(err)
+	}
+	turn := kit.startTurn("call-budget-race")
+	_, card := kit.rawCard("budget-race", turn, true)
+	kit.endTurn(turn, "done")
+	ended := w.chat.TurnTerminalStates()
+	listed, err := w.repo.ListUnansweredSkillGrants(ctx, "", 10, ended, time.Time{})
+	if err != nil || len(listed) != 1 || listed[0].RequestID != card.RequestID {
+		t.Fatalf("listed = %+v err=%v, want the card of the ended turn", listed, err)
+	}
+	if _, err := w.repo.ApproveExecutionGrantWithBudget(ctx, "owner-a", card.RequestID,
+		plan.ID, executiongrant.BudgetActorPrefix+plan.ID, budget.Legacy(5)); err != nil {
+		t.Fatal(err)
+	}
+	if cancelled, err := w.repo.CancelUnansweredSkillGrant(ctx, listed[0], ended); err != nil || cancelled {
+		t.Fatalf("a committed budget approval was cancelled: %v %v", cancelled, err)
+	}
+	got, err := w.repo.GetExecutionGrant(ctx, "owner-a", card.RequestID)
+	if err != nil || got.Status != executiongrant.Approved || !got.ApprovedByBudget() {
+		t.Fatalf("grant = %+v err=%v, want the budget approval kept", got, err)
+	}
+	summary, found, err := w.grants.BudgetSummary(ctx, "owner-a", "session-a")
+	if err != nil || !found || legacyFigure(t, summary).Reserved != credits(5) {
+		t.Fatalf("plan = %+v found=%v err=%v, want the view's reservation kept", summary, found, err)
 	}
 }
