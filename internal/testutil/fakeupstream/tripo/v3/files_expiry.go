@@ -85,14 +85,6 @@ func (t *task) showRetention(data map[string]any, lost bool) {
 	if !t.filesRetention {
 		return
 	}
-	// The creation time the deadline is computed from, on the fake's clock: the
-	// default polls keep the real samples' fixed timestamp, which a deadline
-	// could not be read against (#847).
-	for _, key := range []string{"created_at", "completed_at"} {
-		if _, has := data[key]; has {
-			data[key] = t.created.Format(time.RFC3339)
-		}
-	}
 	if !lost {
 		data["files_expired"] = false
 		data["files_expire_at"] = filesExpireAt(t.created).Format(time.RFC3339)

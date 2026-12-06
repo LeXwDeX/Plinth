@@ -226,6 +226,7 @@ func TestRigCheckWithoutAReportIsExpiredOnlyWhenTheFlagSaysSo(t *testing.T) {
 		"flag true and output null":         {map[string]any{"files_expired": true, "output": json.RawMessage("null")}, true},
 		"flag true and output empty object": {map[string]any{"files_expired": true, "output": map[string]any{}}, true},
 		"flag false and output empty":       {map[string]any{"files_expired": false, "output": map[string]any{}}, false},
+		"flag true and report lacks fields": {map[string]any{"files_expired": true, "output": map[string]any{"riggable": true}}, false},
 		"flag false and output omitted":     {map[string]any{"files_expired": false, "output": nil}, false},
 		"no flag at all and output omitted": {map[string]any{"files_expired": nil, "output": nil}, false},
 	} {

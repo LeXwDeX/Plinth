@@ -209,6 +209,14 @@ func TestRetentionFieldsFollowTheFakesClock(t *testing.T) {
 	now := time.Date(2030, time.March, 3, 10, 30, 0, 0, time.UTC)
 	f := newFixture(t, fakeupstream.Config{Now: func() time.Time { return now }})
 	id := f.create("/generation/text-to-model", textBody(), "fake-files-retention")
+	// Every poll of the task, not only the finished one, names the same creation time.
+	_, _, queued := f.do(http.MethodGet, "/tasks/"+id, "fake-files-retention", nil)
+	if got := field(t, queued, "data", "status"); got != "queued" {
+		t.Fatalf("first poll status = %v, want queued", got)
+	}
+	if got, has := queued["data"].(map[string]any)["created_at"]; !has || got != "2030-03-03T10:30:00Z" {
+		t.Fatalf("queued created_at = %v (present %v), want the task's creation time", got, has)
+	}
 	_, body := f.finish(id, "fake-files-retention")
 	if got := field(t, body, "data", "files_expire_at"); got != "2030-03-11T00:00:00Z" {
 		t.Fatalf("files_expire_at = %v, want the injected creation date plus 8 days", got)

@@ -1241,9 +1241,17 @@ func (h *handler) pollBody(r *http.Request, t *task, status string) map[string]a
 	// retarget poll) keeps its own input: only a task's own type repeats the request.
 	ownTemplate := data["type"] == t.typ
 	data["task_id"], data["type"], data["status"] = t.id, t.typ, status
+	// The default polls keep the real samples' fixed timestamp; a task that
+	// shows the retention fields reports its creation time on the fake's clock
+	// in every poll, so files_expire_at can be read against it (files_expiry.go,
+	// #847).
+	stamp := fixedTimestamp
+	if t.filesRetention {
+		stamp = t.created.Format(time.RFC3339)
+	}
 	for _, key := range []string{"created_at", "completed_at"} {
 		if _, has := data[key]; has {
-			data[key] = fixedTimestamp
+			data[key] = stamp
 		}
 	}
 	t.bill(data, status)
