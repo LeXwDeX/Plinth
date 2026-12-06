@@ -23,11 +23,11 @@
 | `meshy/openapi-v1` | 25 | 28 | 0 | 53 | 2026-11-25 |
 | `meshy/openapi-v2` | 7 | 6 | 0 | 13 | 2026-11-24 |
 | `hyper3d/api-v2` | 10 | 19 | 5 | 34 | 2026-11-24 |
-| `openai/images-v1` | 4 | 9 | 1 | 14 | 2026-11-25 |
+| `openai/images-v1` | 4 | 10 | 2 | 16 | 2026-11-25 |
 | `gemini/images-v1` | 2 | 5 | 3 | 10 | 2026-10-29 |
 | `jimeng/api-v3` | 3 | 7 | 0 | 10 | 2026-11-29 |
 | `matting/api-v1` | 3 | 6 | 0 | 9 | 2026-11-23 |
-| 合计 | 86 | 134 | 11 | 231 | 2026-11-29 |
+| 合计 | 86 | 135 | 12 | 233 | 2026-11-29 |
 
 「最近一次真实调用」取该版本 `real` 条目所引样本中最新的 `captured_at_utc`；未入库的真实观测不计入。
 
@@ -1607,23 +1607,25 @@
 
 #### `hyper3d-api-v2/rigging-download-file-name` · artifact-shape · gap
 
-- 端点：`POST /rigging`
-- 行为：官方 Rigging 页没有写输出文件名（仅动画目录预览有 <animation_id>.mp4 约定）。fake 的下载列表只有一个占位文件 rigged_model.glb，真实列表里有几个文件、叫什么、是否带动画或预览图都未知。适配器按下载列表里的 GLB 选取：唯一的 GLB 直接取；有多个时只取名字里有 rig、rigged 或 rigging 这个词（不分大小写；original 这类词中间的 rig、right 这类以 rig 起头的其他词都不算）的那个，仍无法唯一确定则失败并说明原因；没有 GLB 时在轮询上限后失败并说明原因。
+- 端点：`POST /download`
+- 行为：官方 Rigging 页没有写输出文件名（仅动画目录预览有 <animation_id>.mp4 约定）。fake 的下载列表只有一个占位文件 rigged_model.glb，真实列表里有几个文件、叫什么、是否带动画或预览图都未知。适配器按下载列表里的 GLB 选取：下载条目没有可用地址的不作候选；唯一的 GLB 直接取；有多个时只取名字里有 rig、rigged 或 rigging 这个词（不分大小写，RIGModel 这类全大写接驼峰也认；original 这类词中间的 rig、right 这类以 rig 起头的其他词都不算；前面紧挨 un、non、not、no、without 的否定名如 UnRigged、not_rigged、no_rig 也不算）的那个，仍无法唯一确定则失败并说明原因；.glb 后缀不分大小写；没有 GLB 时在轮询上限后失败并说明原因（#848）。
 - 依据：https://docs.hyper3d.ai/en/api-specification/rigging（Rigging：Polling and download，页面明确「does not specify output file names」，2026-12-04 通读（#838））
 - 核对日期：2026-12-04
 - 没有真实样本的原因：没有对 /rigging 发过真实请求，也没有已入库的下载列表样本
 - 计划：首次真实交付可能因找不到必需产物而失败，带着这个缺口发布，风险写入发布说明。需要真实样本时另开 Issue，按 AGENTS.md「fake 不全」一条声明单个 API（上传模式、最小 fixture GLB、不带动画、0.5 credits）、取得当次同意后回灌，并把本条改为 real。
-- Issue：#838
+- Issue：#838、#848
+- 备注：端点归属 2026-12-06 由 POST /rigging 改为 POST /download：文件名与产物形态是下载列表的行为，提交回执与参数校验由 rigging-submit、rigging-request 等条目覆盖（#848）。
 
 #### `hyper3d-api-v2/rigging-artifact-form` · artifact-shape · gap
 
-- 端点：`POST /rigging`
+- 端点：`POST /download`
 - 行为：fake 对 /rigging 交付的是固定的带单关节蒙皮的 fixture GLB（足够通过 fidelity skeleton 的检查），不是 Rodin 做出的骨架；真实交付的骨骼结构（骨骼数、命名、与所选 bone_template 的对应）、贴图是否复用、几何是否保持、单位与朝向都未验证，也没有真实的蒙皮 GLB 可对照。
 - 依据：https://docs.hyper3d.ai/en/api-specification/rigging（Rigging：asset_id constraints（源资产不被修改，已确认贴图作为 PBR 复用），2026-12-04 通读（#838））
 - 核对日期：2026-12-04
 - 没有真实样本的原因：没有真实交付字节，fixture 的单关节蒙皮与 Rodin 的真实骨架不同
 - 计划：随下载文件名那一项的真实样本一并核对；之前，Rodin 绑骨产物是否真带骨骼只有平台的 fidelity skeleton 检查把关，fake 不复现真实骨架。
-- Issue：#838
+- Issue：#838、#848
+- 备注：端点归属 2026-12-06 由 POST /rigging 改为 POST /download：文件名与产物形态是下载列表的行为，提交回执与参数校验由 rigging-submit、rigging-request 等条目覆盖（#848）。
 
 #### `hyper3d-api-v2/rate-limit-faults` · rate-limit-concurrency · constructed
 
@@ -1698,6 +1700,24 @@
 - 依据：https://github.com/openai/openai-openapi/blob/master/openapi.yaml（Error schema（param nullable））
 - 核对日期：2026-11-25
 - 没有真实样本的原因：官方 API 上没有触发过这种情况，没有已提交的样本
+
+#### `openai-images-v1/no-picture-2xx-shapes` · response-shape · constructed
+
+- 端点：`POST /images/generations`、`POST /images/edits`
+- 行为：no-picture 场景（X-Fake-Scenario: no-picture，或测试 Key fake-no-picture[-<形态>]，形态也可由 X-Fake-No-Picture-Shape 指定，缺省 data-empty）在请求通过校验后答不带图片的 2xx：data-absent（无 data 成员）、data-null、data-empty（data 为空列表）、data-not-list（data 是对象）、image-field-missing（一条无 b64_json、带 revised_prompt 与另一图片字段）、b64-empty（b64_json 为空串）、refused（data 为空列表并带 moderation_blocked 的 error 对象，message 复述提示词）、no-content（HTTP 204 无正文，X-Request-Id 回显请求带来的值）；其余形态都带固定的 X-Request-Id。形态取自 Plinth #802 取证记录的字段结构（schemaimages 的 data_absent、data_empty、data_not_list、image_field_missing、upstream_refused），供 no_picture_evidence_test 经 Adapter 走 fake，不再手写 HTTP 桩。
+- 依据：https://github.com/openai/openai-openapi/blob/master/openapi.yaml（ImagesResponse 与 Image：两个对象都没有 required 成员，data 与 b64_json 均可缺席（2026-12-06 核对））
+- 依据：https://developers.openai.com/api/docs/guides/error-codes（Error codes：moderation_blocked 等错误 code 的词汇（官方只把它们写成 4xx 错误，2xx 正文里的 error 对象为构造））
+- 核对日期：2026-12-06
+- 没有真实样本的原因：官方 API 与网关都没有记录过这类 2xx 无图应答，没有已提交的样本；形态只来自官方 schema 允许缺席的成员与 Plinth 线上日志的字段结构，不是真实应答的拷贝。
+
+#### `openai-images-v1/no-picture-2xx-trigger` · response-shape · gap
+
+- 端点：`POST /images/generations`、`POST /images/edits`
+- 行为：未知：真实网关在什么条件下对 gpt-image-2 答 2xx 无图、各形态的出现频率、2xx 正文里 error 对象的真实措辞、是否带自己的 X-Request-Id、204 是否真有；fake 的 no-picture 只按请求里的场景与形态触发，不随提示词、尺寸或质量变化。
+- 依据：#802 线上 gpt-image-2 的“上游完成但未返回图片”事件（日志只留了字段结构，没有留脱敏的原始应答）
+- 核对日期：2026-12-06
+- 计划：再出现该事件时按 #804 的取证日志取脱敏样本（只留字段结构与状态、请求 ID），按“真实结果回灌 fake”流程替换构造的形态并改为 real；不为此发起新的真实调用。
+- Issue：#802、#804、#811
 
 #### `openai-images-v1/quality-max` · request-validation · real
 

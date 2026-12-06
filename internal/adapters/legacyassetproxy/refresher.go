@@ -12,12 +12,16 @@ import (
 )
 
 type LegacyAssetTask struct {
-	Version     int64
-	TaskID      string
-	TaskType    string
-	Status      string
-	ProviderID  string
-	Data        string
+	Version    int64
+	TaskID     string
+	TaskType   string
+	Status     string
+	ProviderID string
+	Data       string
+	// Input is the task's frozen input (native tasks only; the legacy
+	// task_cache keeps none). Adapters read request-dependent choices from it
+	// when they observe a finished task again.
+	Input       json.RawMessage
 	AttemptID   generation.AttemptID
 	Offering    generation.Offering
 	UpstreamJob *generation.UpstreamJob
@@ -185,6 +189,7 @@ func (refresher *ProviderRefresher) Refresh(
 				ProviderID: offering.ProviderID,
 				RemoteID:   remoteID,
 			},
+			Input:  record.Input,
 			Opaque: json.RawMessage(record.Data),
 		},
 	)
