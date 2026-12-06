@@ -379,7 +379,7 @@ async function crash(browser, engine) {
     await waitQueued(B, 1);
     await sendFrom(B, `崩溃二 ${m2}`);
     rec(await waitQueued(A, 2) && await waitQueued(B, 2), `${label} 两页都显示 2 条`);
-    await decide(A.h, sid, 'deny', label);
+    await decide(A.h, sid, 'deny', `${label} 崩溃前`);
     const first = await A.h.waitFor(async () => postsOf(posts, m1)[0] || null, 90, 500);
     rec(Boolean(first), `${label} 第一条被其中一页认领并发出`, first ? `由 ${first.tab} 发出` : '');
     if (!first) throw new Error('the first queued turn was never sent');
@@ -388,9 +388,12 @@ async function crash(browser, engine) {
     // Both tabs POSTing the first turn is the no-Web-Locks claim race (see assertPostCounts): the other tab then also holds the
     // send, so the crash below does not hand anything over and the timing checks pass trivially. Say so instead of claiming it.
     await sleep(500);
+    // With Web Locks a duplicate is not the known race: assertPostCounts judges it a FAIL, so do not call it the race here.
+    const raceNote = pair.locks ? '有 Web Locks 时不该出现，POST 次数判定为 FAIL' : '无 Web Locks 回退的已知竞态，#908';
+    const gapOf = (list) => (list.length > 1 ? `间隔 ${list[list.length - 1].at - list[0].at} ms` : '');
     let raced = new Set(postsOf(posts, m1).map((post) => post.tab)).size > 1;
     if (raced) {
-      console.log(`WARN ${label} 两页都 POST 了第一条（无 Web Locks 回退的已知竞态，#908）：另一页也持有发送，这次崩溃没有真正检验持有记录过期后的接管；` +
+      console.log(`WARN ${label} 两页都 POST 了第一条（${raceNote}，${gapOf(postsOf(posts, m1))}）：另一页也持有发送，这次崩溃没有真正检验持有记录过期后的接管；` +
         '要覆盖接管需要有 Web Locks 的基址（HTTPS 或 localhost）或没有该竞态时再跑');
     }
     const card = await A.h.waitFor(async () => (await pendingCards(A.h, sid)).length > 0, 90, 1000);
@@ -408,16 +411,18 @@ async function crash(browser, engine) {
     if (!didCrash) throw new Error('the holder page did not crash');
     const crashedAt = Date.now();
     // A duplicate POST of the first turn may land after the 500 ms look above: judge the race on every POST before the crash.
-    const racedLate = !raced && new Set(postsOf(posts, m1).filter((post) => post.at <= crashedAt).map((post) => post.tab)).size > 1;
-    if (racedLate) console.log(`WARN ${label} 崩溃前另一页也 POST 了第一条（无 Web Locks 回退的已知竞态，#908），接管时限按竞态处理`);
+    const beforeCrash = postsOf(posts, m1).filter((post) => post.at <= crashedAt);
+    const racedLate = !raced && new Set(beforeCrash.map((post) => post.tab)).size > 1;
+    // The gap tells the claim race (milliseconds apart) from a tab that ignored the stored hold later on.
+    if (racedLate) console.log(`WARN ${label} 崩溃前另一页也 POST 了第一条（${raceNote}，${gapOf(beforeCrash)}），接管时限按竞态处理`);
     raced = raced || racedLate;
-    await decide(A.h, sid, 'deny', label);
+    await decide(A.h, sid, 'deny', `${label} 崩溃后`);
     const second = await other.h.waitFor(async () => postsOf(posts, m2)[0] || null, (SEND_HOLD_MS + CRASH_MARGIN_MS + 30_000) / 1000, 500);
     const waited = second ? second.at - crashedAt : -1;
     rec(Boolean(second) && second.tab === other.name, `${label} 另一页（${other.name}）发出第二条`, second ? `崩溃后 ${Math.round(waited / 1000)} 秒` : '没有发出');
     if (raced) {
       // The other tab held the send itself, so how soon it sent says nothing about taking over an expired hold.
-      console.log(`SKIP ${label} 接管时限：两页都持有发送（竞态，#908），第二条 ${Math.round(waited / 1000)} 秒后发出，不代表持有记录过期后的接管`);
+      console.log(`SKIP ${label} 接管时限：两页都持有发送（${raceNote}），第二条 ${Math.round(waited / 1000)} 秒后发出，不代表持有记录过期后的接管`);
     } else {
       rec(Boolean(second) && waited <= SEND_HOLD_MS + CRASH_MARGIN_MS, `${label} 在 SEND_HOLD_MS(${SEND_HOLD_MS / 1000}s) 加余量(${CRASH_MARGIN_MS / 1000}s)内发出`, `${Math.round(waited / 1000)} 秒`);
     }
