@@ -41,6 +41,19 @@ const (
 // https://docs.meshy.ai/en/api/errors (checked 2026-11-08).
 const TaskErrorHeader = "X-Fake-Task-Error"
 
+// CreateAnswerHeader selects, on the create request of a v2 task-object route,
+// a thinner answer than the full task object, for a client that must read the
+// task id from whichever shape the provider answers: CreateAnswerIDOnly drops
+// the result alias (the tasks page's {"id","status"} answer), CreateAnswerNoID
+// drops the id too, a 202 that names no task. Any other value is the full
+// object. Constructed from https://docs.meshy.ai/api/v2/tasks (checked
+// 2026-12-07); no real create answered either shape.
+const (
+	CreateAnswerHeader = "X-Fake-Create-Answer"
+	CreateAnswerIDOnly = "id-only"
+	CreateAnswerNoID   = "no-id"
+)
+
 // sampleTimestamp is the fixed value the committed samples project every real
 // timestamp to (see the alignment CaptureConfig).
 const sampleTimestamp = json.Number("1700000000000")
@@ -680,6 +693,13 @@ func (e *engine) create(kind Kind) http.HandlerFunc {
 				if _, has := response[key]; !has {
 					response[key] = fakeupstream.Clone(map[string]any{"v": value})["v"]
 				}
+			}
+			switch r.Header.Get(CreateAnswerHeader) {
+			case CreateAnswerIDOnly:
+				delete(response, "result")
+			case CreateAnswerNoID:
+				delete(response, "result")
+				delete(response, "id")
 			}
 			w.Header().Set("Location", e.cfg.Prefix+kind.Path+"/"+t.id)
 			w.Header().Set("Retry-After", e.cfg.Env.PollRetryAfterSeconds())

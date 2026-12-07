@@ -6130,7 +6130,7 @@
       ],
       "category": "response-shape",
       "status": "constructed",
-      "behavior": "v2 创建应答 202 为统一任务对象（status PENDING，input 为请求原样，output null，preceding_tasks、consumed_credits 已带），另保留 result（任务 ID，写给 v2 之前的客户端）；Location 为 /openapi/v2/text-to-3d/{id}，Retry-After 为轮询等待秒数。创建应答里已有的 name 沿用 2026-11-24 的真实应答（null）。",
+      "behavior": "v2 创建应答 202 为统一任务对象（status PENDING，input 为请求原样，output null，preceding_tasks、consumed_credits 已带），另保留 result（任务 ID，写给 v2 之前的客户端）；Location 为 /openapi/v2/text-to-3d/{id}，Retry-After 为轮询等待秒数。创建应答里已有的 name 沿用 2026-11-24 的真实应答（null）。请求头 X-Fake-Create-Answer 取 id-only 时去掉 result（任务页写的 {id, status} 形态），取 no-id 时连 id 也去掉（不带任务 ID 的 202），供客户端读任务 ID 的取舍测试用；这两种应答都是按任务页构造的，没有真实样本。",
       "basis": [
         {
           "source": "https://docs.meshy.ai/api/v2/text-to-3d",

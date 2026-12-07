@@ -1366,7 +1366,7 @@
 #### `meshy-openapi-v2/one-call-create-response` · response-shape · constructed
 
 - 端点：`POST /text-to-3d`
-- 行为：v2 创建应答 202 为统一任务对象（status PENDING，input 为请求原样，output null，preceding_tasks、consumed_credits 已带），另保留 result（任务 ID，写给 v2 之前的客户端）；Location 为 /openapi/v2/text-to-3d/{id}，Retry-After 为轮询等待秒数。创建应答里已有的 name 沿用 2026-11-24 的真实应答（null）。
+- 行为：v2 创建应答 202 为统一任务对象（status PENDING，input 为请求原样，output null，preceding_tasks、consumed_credits 已带），另保留 result（任务 ID，写给 v2 之前的客户端）；Location 为 /openapi/v2/text-to-3d/{id}，Retry-After 为轮询等待秒数。创建应答里已有的 name 沿用 2026-11-24 的真实应答（null）。请求头 X-Fake-Create-Answer 取 id-only 时去掉 result（任务页写的 {id, status} 形态），取 no-id 时连 id 也去掉（不带任务 ID 的 202），供客户端读任务 ID 的取舍测试用；这两种应答都是按任务页构造的，没有真实样本。
 - 依据：https://docs.meshy.ai/api/v2/text-to-3d（POST /v2/text-to-3d：202（OpenAPI v2，2026-12-04 读取））
 - 核对日期：2026-12-04
 - 没有真实样本的原因：2026-11-20 与 11-24 的真实创建应答已是这个形状（带 mode 的请求），但不带 mode 的一次调用没有真实请求过

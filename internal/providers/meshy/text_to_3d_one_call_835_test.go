@@ -24,6 +24,7 @@ import (
 	"github.com/LeXwDeX/Plinth/internal/providers"
 	"github.com/LeXwDeX/Plinth/internal/providers/meshy"
 	"github.com/LeXwDeX/Plinth/internal/testutil/fakeupstream"
+	meshycore "github.com/LeXwDeX/Plinth/internal/testutil/fakeupstream/meshy/core"
 	meshyopenapiv1 "github.com/LeXwDeX/Plinth/internal/testutil/fakeupstream/meshy/openapi-v1"
 	meshyopenapiv2 "github.com/LeXwDeX/Plinth/internal/testutil/fakeupstream/meshy/openapi-v2"
 )
@@ -41,9 +42,11 @@ type recordingUpstream struct {
 	server   *httptest.Server
 	scenario fakeupstream.Scenario
 	refusals int
-	posts    int
-	bodies   []map[string]any
-	requests []string
+	// createAnswer selects a thinner create answer of the fake (core.CreateAnswerHeader).
+	createAnswer string
+	posts        int
+	bodies       []map[string]any
+	requests     []string
 }
 
 func newRecordingUpstream(t *testing.T, scenario fakeupstream.Scenario, refusals int) *recordingUpstream {
@@ -63,6 +66,9 @@ func newRecordingUpstream(t *testing.T, scenario fakeupstream.Scenario, refusals
 			_ = json.Unmarshal(raw, &body)
 			upstream.bodies = append(upstream.bodies, body)
 			upstream.posts++
+			if upstream.createAnswer != "" {
+				r.Header.Set(meshycore.CreateAnswerHeader, upstream.createAnswer)
+			}
 			if upstream.refusals > 0 {
 				upstream.refusals--
 				r.Header.Set(fakeupstream.ScenarioHeader, string(upstream.scenario))
@@ -267,45 +273,48 @@ func TestTextTo3DCatalogRefusesTheRetiredTwoStepFieldsAndTheTextureConflict835(t
 	}
 }
 
-// The create answers the v2 task object, whose id is the remote identity; the
-// pre-v2 answer {result} is still read.
-func TestTextTo3DCreateReadsTheTaskIDFromBothAnswerShapes835(t *testing.T) {
-	for name, answer := range map[string]string{
-		"v2 task object":   `{"id":"task-object-1","result":"task-object-1","status":"PENDING","output":null}`,
-		"id without alias": `{"id":"task-object-2","status":"PENDING"}`,
-		"result only":      `{"result":"task-legacy-3"}`,
+// The create answers the v2 task object, whose id is the remote identity. The
+// fake can thin the answer (core.CreateAnswerHeader): without the result alias
+// the id alone names the task, and an answer without any id is an unknown
+// submission (the create may have been charged), never an empty remote ID. The
+// result-only answer is the v1 and Creative Lab create; it is read against the
+// fake by the v1 extension tests (extension_task_source_93_test.go).
+func TestTextTo3DCreateReadsTheTaskIDFromWhicheverAnswerShape835(t *testing.T) {
+	for _, c := range []struct {
+		name, answer string
+		named        bool
+	}{
+		{"v2 task object", "", true},
+		{"id without alias", meshycore.CreateAnswerIDOnly, true},
+		{"no task id", meshycore.CreateAnswerNoID, false},
 	} {
-		t.Run(name, func(t *testing.T) {
-			server := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
-				w.Header().Set("Content-Type", "application/json")
-				w.WriteHeader(http.StatusAccepted)
-				_, _ = w.Write([]byte(answer))
-			}))
-			t.Cleanup(server.Close)
-			taskCatalog, offering := upgradeOffering(t, "meshy/meshy-7.1/text-to-3d", server)
+		t.Run(c.name, func(t *testing.T) {
+			upstream := newRecordingUpstream(t, fakeupstream.ScenarioNone, 0)
+			upstream.createAnswer = c.answer
+			taskCatalog, offering := upgradeOffering(t, "meshy/meshy-7.1/text-to-3d", upstream.server)
 			input := normalizedOfferingInput(t, taskCatalog, offering, `{"prompt":"p"}`)
-			adapter := newMeshyAdapter(t, meshy.Config{BaseURL: server.URL, APIKey: "test", HTTPClient: server.Client()})
-			started, err := adapter.Start(context.Background(), generation.StartRequest{Offering: offering, Input: input})
-			if err != nil || started.Job == nil {
+			adapter := upstream.adapter(t)
+			started, err := adapter.Start(context.Background(), generation.StartRequest{
+				TaskID: "task-1", AttemptID: "attempt-1", SubmissionKey: "submission-1", Offering: offering, Input: input,
+			})
+			if !c.named {
+				var provider *generation.ProviderError
+				if !errors.As(err, &provider) || provider.Failure == nil ||
+					provider.Failure.Class != generation.FailureSubmissionUnknown || !provider.Failure.Ambiguous {
+					t.Fatalf("an answer without any task id = %+v, %v; want an ambiguous unknown submission", started, err)
+				}
+				return
+			}
+			if err != nil || started.Job == nil || started.Job.RemoteID == "" {
 				t.Fatalf("start = %+v %v", started, err)
 			}
-			want := map[string]string{"v2 task object": "task-object-1", "id without alias": "task-object-2", "result only": "task-legacy-3"}[name]
-			if started.Job.RemoteID != want {
-				t.Fatalf("remote id = %q, want %q", started.Job.RemoteID, want)
+			// The id read is the task the fake created: reading it is not a 404.
+			if _, err := adapter.Observe(context.Background(), generation.ObserveRequest{
+				TaskID: "task-1", AttemptID: "attempt-1", Offering: offering, Job: *started.Job, Input: input, Opaque: started.Opaque,
+			}); err != nil {
+				t.Fatalf("observe %q: %v", started.Job.RemoteID, err)
 			}
 		})
-	}
-	server := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
-		w.WriteHeader(http.StatusAccepted)
-		_, _ = w.Write([]byte(`{"status":"PENDING"}`))
-	}))
-	t.Cleanup(server.Close)
-	taskCatalog, offering := upgradeOffering(t, "meshy/meshy-7.1/text-to-3d", server)
-	adapter := newMeshyAdapter(t, meshy.Config{BaseURL: server.URL, APIKey: "test", HTTPClient: server.Client()})
-	if _, err := adapter.Start(context.Background(), generation.StartRequest{
-		Offering: offering, Input: normalizedOfferingInput(t, taskCatalog, offering, `{"prompt":"p"}`),
-	}); err == nil {
-		t.Fatal("an answer without any task id was accepted")
 	}
 }
 

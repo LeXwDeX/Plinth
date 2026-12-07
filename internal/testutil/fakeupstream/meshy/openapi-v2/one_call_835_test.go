@@ -240,3 +240,33 @@ func TestTwoStepTasksReadOnTheUnifiedRoute(t *testing.T) {
 		t.Fatalf("refine on tasks = %v", done)
 	}
 }
+
+// The create answer is the whole task object; the header thins it for a client
+// that has to read the task id from whichever shape the provider answers. Both
+// thin shapes still create the task, so a client that cannot name it has spent
+// the create.
+func TestCreateAnswerHeaderThinsTheCreateAnswer(t *testing.T) {
+	cases := []struct {
+		header    string
+		wantID    bool
+		wantAlias bool
+	}{
+		{"", true, true},
+		{core.CreateAnswerIDOnly, true, false},
+		{core.CreateAnswerNoID, false, false},
+	}
+	for _, c := range cases {
+		t.Run("answer="+c.header, func(t *testing.T) {
+			f := newFixture(t)
+			status, _, created := f.Do("POST", Prefix+"/text-to-3d", key, oneCall(nil), core.CreateAnswerHeader, c.header)
+			if status != http.StatusAccepted {
+				t.Fatalf("create = %d %v", status, created)
+			}
+			_, hasID := created["id"]
+			_, hasAlias := created["result"]
+			if hasID != c.wantID || hasAlias != c.wantAlias {
+				t.Fatalf("answer %q: id %v result %v in %v", c.header, hasID, hasAlias, created)
+			}
+		})
+	}
+}
