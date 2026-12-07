@@ -120,6 +120,11 @@ func (a *Adapter) Start(
 	if err != nil {
 		return generation.Observation{}, err
 	}
+	if legacyRefineDeclared(request.Offering) {
+		// A snapshot frozen before #835 would only send the paid preview: the
+		// refine that textured it is no longer submitted (legacy_refine.go).
+		return generation.Observation{}, providerFailure(generation.FailureInvalidInput, false, "该任务冻结的是已停用的两步文生 3D 声明，不再提交")
+	}
 	var body map[string]any
 	if err := json.Unmarshal(request.Input, &body); err != nil {
 		return generation.Observation{}, providerFailure(
@@ -291,11 +296,23 @@ func (a *Adapter) Observe(
 	if err != nil {
 		return generation.Observation{}, err
 	}
+	observed := request
+	legacy := legacyRefineDeclared(request.Offering)
+	if legacy {
+		// A two-stage task frozen before #835 delivers its refine task, never
+		// the untextured preview its job names; without a recorded refine it
+		// fails closed (legacy_refine.go).
+		refineID, ok := legacyRefineTaskID(request.Opaque)
+		if !ok {
+			return legacyRefineUnavailable(request), nil
+		}
+		observed.Job.RemoteID = refineID
+	}
 	var response taskResponse
 	metadata, err := a.client.DoJSONResponse(
 		ctx,
 		http.MethodGet,
-		fmt.Sprintf("openapi/%s/%s/%s", version, taskRoute, url.PathEscape(request.Job.RemoteID)),
+		fmt.Sprintf("openapi/%s/%s/%s", version, taskRoute, url.PathEscape(observed.Job.RemoteID)),
 		nil,
 		string(request.AttemptID),
 		&response,
@@ -304,11 +321,17 @@ func (a *Adapter) Observe(
 	if err != nil {
 		return generation.Observation{}, err
 	}
-	observation, err := a.observation(request, response)
+	observation, err := a.observation(observed, response)
 	if err != nil {
 		return generation.Observation{}, err
 	}
 	observation.PollAfter = httpjson.PollAfter(metadata.Header, observation.PollAfter)
+	if legacy {
+		// The public attempt keeps the preview job identity and its checkpoint.
+		observation.Job = &request.Job
+		observation.Opaque = request.Opaque
+		observation.DedupeKey = "refine:" + observation.DedupeKey
+	}
 	return observation, nil
 }
 
@@ -316,6 +339,11 @@ func (a *Adapter) DecodeWebhook(
 	_ context.Context,
 	request generation.WebhookDecodeRequest,
 ) (generation.Observation, error) {
+	// A two-stage task frozen before #835 is carried by polling only: the
+	// preview's webhook cannot complete it (legacy_refine.go).
+	if legacyRefineDeclared(request.Offering) {
+		return generation.Observation{}, generation.ErrWebhookNotApplicable
+	}
 	var response taskResponse
 	if err := json.Unmarshal(request.Payload, &response); err != nil {
 		return generation.Observation{}, providerFailure(
