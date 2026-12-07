@@ -191,58 +191,25 @@ if (cd "$WORK/repo" && python3 "$SCRIPTS/release-env.py" release dev-test --revi
 fi
 echo "PASS env/dev-test-equals-plain-entry"
 
-# 1d. prod: accepted running revision is promoted with the stack layout. Since #733 the old
-#     build-on-host path needs --build-on-host; without it nothing is contacted. With it the
-#     command sequence is the one recorded before the switch existed.
+# 1d. prod: since #733 the old one-step build-and-restart entry is refused, with or without --build-on-host, and
+#     nothing is contacted; the message points to prepare/activate (covered by test-release-prepare.sh).
 note "$SECOND" "$TAG2" pass
-: >"$MOCK_TRACE"
-if (cd "$WORK/repo" && python3 "$SCRIPTS/release-env.py" release prod --acceptance-note 11) >"$WORK/prod.log" 2>&1; then
-  fail "prod built on its host without --build-on-host"
-fi
-[ ! -s "$MOCK_TRACE" ] && grep -q 'refused: .*--build-on-host' "$WORK/prod.log" || fail "prod without --build-on-host contacted a host"
-(cd "$WORK/repo" && python3 "$SCRIPTS/release-env.py" release prod --build-on-host --acceptance-note 11) >"$WORK/prod.log"
-PROMOTED_VERSION=$(git -C "$WORK/repo" describe --tags --always "$SECOND")
-cat >"$WORK/expected" <<EOF
-ssh $DEFAULT_HOST docker inspect -f '{{index .Config.Labels "org.opencontainers.image.revision"}}' dev_project-art-ai-go-1
-gh api repos/owner/project/issues/comments/11
-gh api repos/owner/project/issues/comments/99
-ssh $DEFAULT_HOST cat $DEFAULT_ROOT/releases/manifest.txt
-ssh $DEFAULT_HOST test -f $DEFAULT_ROOT/production/reports/smoke-$SECOND.json
-ssh root@prod.example.invalid test -f /srv/prod/releases/prepared.env
-ssh root@prod.example.invalid mv /srv/prod/app /srv/prod/app.prev-\$(date -u +%Y%m%dT%H%M%SZ) 2>/dev/null || true; mkdir -p /srv/prod/app /srv/prod/releases
-scp -q archive:$ARCHIVE_SHA root@prod.example.invalid:/srv/prod/releases/source-$SHORT-20261020T010203Z.tar
-ssh root@prod.example.invalid tar -x -C /srv/prod/app -f /srv/prod/releases/source-$SHORT-20261020T010203Z.tar && rm -f /srv/prod/releases/source-$SHORT-20261020T010203Z.tar
-ssh root@prod.example.invalid mkdir -p /srv/prod/tmp && chmod 0711 /srv/prod/tmp && find /srv/prod/tmp -maxdepth 1 -type f '(' -name 'art-ai-release-steps.*' -o -name 'art-ai-retain-images.*' ')' -mtime +0 -delete
-scp -q $SCRIPTS/release-server-steps.sh root@prod.example.invalid:/srv/prod/tmp/art-ai-release-steps.$SHORT-20261020T010203Z.PID.sh
-scp -q $SCRIPTS/retain-art-ai-images.py root@prod.example.invalid:/srv/prod/tmp/art-ai-retain-images.$SHORT-20261020T010203Z.PID.py
-ssh root@prod.example.invalid RELEASE_COMPOSE_PROJECT=prod-project RELEASE_SINGLE_STACK=1 RELEASE_IMAGE_KEEP=1 RELEASE_ALLOW_BOOTSTRAP=1 GO_WEB_BIND_IP=10.0.0.9 GO_WEB_HOST_PORT=13333 GO_PROD_DB_DIR=/srv/prod/production/data GO_LEGACY_INPUT_ASSETS_DIR=/srv/prod/production/legacy-assets RELEASE_EXTRA_COMPOSE_FILE=/srv/prod/production/compose.network.yml RELEASE_BUILD_NETWORK=host RELEASE_GOPROXY=https://proxy.example.invalid/go/ RELEASE_BUILD_ADD_HOSTS=npm.example.invalid:10.0.0.5,proxy.example.invalid:10.0.0.6 ART_AI_PROTECTED_PATHS=/srv/prod RELEASE_VERSION=$PROMOTED_VERSION RETENTION_SCRIPT=/srv/prod/tmp/art-ai-retain-images.$SHORT-20261020T010203Z.PID.py bash /srv/prod/tmp/art-ai-release-steps.$SHORT-20261020T010203Z.PID.sh '$SHORT-20261020T010203Z' '$SECOND' '/srv/prod'; release_code=\$?; rm -f /srv/prod/tmp/art-ai-release-steps.$SHORT-20261020T010203Z.PID.sh /srv/prod/tmp/art-ai-retain-images.$SHORT-20261020T010203Z.PID.py; exit \$release_code
-ssh root@prod.example.invalid cd /srv/prod && ls -1d app.prev-[0-9]*T[0-9]*Z 2>/dev/null | sort | head -n -1 | xargs -r rm -rf --
-ssh root@prod.example.invalid docker inspect -f '{{index .Config.Labels "org.opencontainers.image.revision"}}' prod-project-art-ai-go-1
-ssh root@prod.example.invalid bash -s -- --mode check /srv/prod 2>&1; echo PROVIDER-KEYS-EXIT=\$?
-ssh root@prod.example.invalid mkdir -p /srv/prod/production/reports && cat > /srv/prod/production/reports/provider-keys-$SECOND.json && chmod 600 /srv/prod/production/reports/provider-keys-$SECOND.json
-EOF
-# #743 B: the one-step --build-on-host path also checks the keys after the release and writes its report.
-# #733 F4: the prepared-record probe follows the promotion checks; the remote helper names carry the tag and the process ID.
-diff -u "$WORK/expected" <(grep -v " python3 - .*/production/agent-test.env " "$MOCK_TRACE" | sed -E 's/(Z)\.[0-9]+\.(sh|py)/\1.PID.\2/g') ||
-  fail "prod release commands differ"
-[ -z "$(ls -A "$WORK/tmp")" ] || fail "local source archive left behind"
-echo "PASS env/prod-promotes-accepted-revision"
+for entry_flags in "--acceptance-note 11" "--build-on-host --acceptance-note 11"; do
+  : >"$MOCK_TRACE"
+  # shellcheck disable=SC2086
+  if (cd "$WORK/repo" && python3 "$SCRIPTS/release-env.py" release prod $entry_flags) >"$WORK/prod.log" 2>&1; then
+    fail "prod released in one step with: $entry_flags"
+  fi
+  [ ! -s "$MOCK_TRACE" ] && grep -q 'refused: .*prepare prod.*activate prod --confirm-image' "$WORK/prod.log" ||
+    { cat "$WORK/prod.log" >&2; fail "the old prod entry contacted a host or gave no pointer to prepare/activate ($entry_flags)"; }
+done
+echo "PASS env/prod-one-step-entry-refused"
 
-# 1e. An earlier accepted revision may be named; the archive is that commit.
-note "$FIRST" "${FIRST:0:7}-20261018T000000Z" pass
-export MOCK_MANIFEST="${FIRST:0:7}-20261018T000000Z $FIRST 2026-10-18T00:00:00Z
-$TAG2 $SECOND 2026-10-19T00:00:00Z"
-: >"$MOCK_TRACE"
-(cd "$WORK/repo" && python3 "$SCRIPTS/release-env.py" release prod --build-on-host --revision "$FIRST" --acceptance-note 12) >/dev/null
-grep -q "$(git -C "$WORK/repo" archive "$FIRST" | shasum -a 256 | cut -d' ' -f1)" "$MOCK_TRACE" || fail "named revision not archived"
-grep -q "'${FIRST:0:7}-20261020T010203Z' '$FIRST'" "$MOCK_TRACE" || fail "named revision tag/sha not passed"
-echo "PASS env/prod-named-earlier-revision"
-
-# 1f. Promotion refusals never contact the prod host.
+# 1f. Promotion refusals never contact the prod host (checked through prepare, the entry that takes promotions).
 refuse() { # $1=label, $2=expected refusal text, rest=release-env arguments
   local label=$1 expected=$2; shift 2
   : >"$MOCK_TRACE"
-  if (cd "$WORK/repo" && python3 "$SCRIPTS/release-env.py" release prod --build-on-host "$@") >"$WORK/refuse.log" 2>&1; then
+  if (cd "$WORK/repo" && python3 "$SCRIPTS/release-env.py" prepare prod --release-version v1.9.7 "$@") >"$WORK/refuse.log" 2>&1; then
     fail "prod accepted: $label"
   fi
   ! grep -q prod.example.invalid "$MOCK_TRACE" || fail "prod contacted for: $label"
@@ -271,15 +238,6 @@ note "$SECOND" "$TAG2" pass 2 "$FIRST"
 refuse "release gate receipt for another revision" "release gate refused: .*another revision" --acceptance-note 13
 note "$SECOND" "$TAG2" pass 2 "$SECOND" fail
 refuse "release gate receipt not passing" "release gate refused: .*not a pass" --acceptance-note 13
-export MOCK_MANIFEST="$TAG2 $SECOND 2026-10-19T00:00:00Z"
-note "$SECOND" "$TAG2" pass
-export MOCK_SERVER_FAIL=1
-: >"$MOCK_TRACE"
-if (cd "$WORK/repo" && python3 "$SCRIPTS/release-env.py" release prod --build-on-host --acceptance-note 14) >/dev/null 2>&1; then
-  fail "prod reported success after a server failure"
-fi
-! grep -q 'xargs -r rm' "$MOCK_TRACE" || fail "snapshots pruned after a failed release"
-unset MOCK_SERVER_FAIL
 echo "PASS env/promotion-refusals"
 
 # 1g. Smoke wrapper exports BASE, admin login, EXPECT_SHA and container only.

@@ -262,7 +262,7 @@ def smoke_image_identity(report):
 PREPARED_KEYS = ("tag", "revision", "release", "image_id", "image_layers_sha", "previous_tag",
                  "manifest_lines", "manifest_last", "app_tree_sha", "runtime_env_sha", "extra_compose_sha",
                  "log_owner", "legacy_missing", "notes", "prepared_at")
-NOTE = re.compile(r"[a-z0-9][a-z0-9-]{0,63}")
+NOTE = re.compile(r"[a-z0-9][a-z0-9_-]{0,63}")  # #921: a real 2D reason word keeps its underscores
 
 
 def prepared_record(text):
