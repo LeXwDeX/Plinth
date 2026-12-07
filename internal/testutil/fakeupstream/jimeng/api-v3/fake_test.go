@@ -17,9 +17,19 @@ import (
 
 const key = "test-key"
 
+// newFixture serves the default fake, which answers the retired Seedream 4.5
+// with the recorded 404 (#930). The tests that keep the real 4.5 samples as
+// their baseline (every request that names the 4.5 model, the default Model of
+// body) use newLegacyFixture.
 func newFixture(t *testing.T, config fakeupstream.Config) *testkit.Fixture {
 	t.Helper()
 	return testkit.New(t, config, Version())
+}
+
+// newLegacyFixture serves the fake with Seedream 4.5 drawing pictures again.
+func newLegacyFixture(t *testing.T, config fakeupstream.Config) *testkit.Fixture {
+	t.Helper()
+	return testkit.New(t, config, VersionWithLegacySeedream45())
 }
 
 func generate(f *testkit.Fixture, format string, headers ...string) (int, map[string]any) {
@@ -29,7 +39,7 @@ func generate(f *testkit.Fixture, format string, headers ...string) (int, map[st
 }
 
 func TestInlineAndURLResponsesDeliverAValidPicture(t *testing.T) {
-	f := newFixture(t, fakeupstream.Config{})
+	f := newLegacyFixture(t, fakeupstream.Config{})
 	status, inline := generate(f, "b64_json")
 	if status != http.StatusOK {
 		t.Fatalf("inline: %d %v", status, inline)
@@ -60,7 +70,7 @@ func TestInlineAndURLResponsesDeliverAValidPicture(t *testing.T) {
 }
 
 func TestRequestValidationAndAuthentication(t *testing.T) {
-	f := newFixture(t, fakeupstream.Config{})
+	f := newLegacyFixture(t, fakeupstream.Config{})
 	status, _, raw := f.Raw("POST", Prefix+"/images/generations", "", body("x", "b64_json", nil))
 	if status != http.StatusUnauthorized || !strings.Contains(string(raw), "AuthenticationError") {
 		t.Fatalf("no key: %d %s", status, raw)
@@ -90,21 +100,21 @@ func TestFaultScenarios(t *testing.T) {
 		"task-failed":          {http.StatusBadRequest, "BadRequest", "OutputImageSensitiveContentDetected"},
 	} {
 		t.Run(scenario, func(t *testing.T) {
-			status, decoded := generate(newFixture(t, short), "b64_json", "X-Fake-Scenario", scenario)
+			status, decoded := generate(newLegacyFixture(t, short), "b64_json", "X-Fake-Scenario", scenario)
 			if status != want.status || testkit.Field(t, decoded, "error", "code") != want.code || testkit.Field(t, decoded, "error", "type") != want.kind {
 				t.Fatalf("%d %v", status, decoded)
 			}
 		})
 	}
 	t.Run("rate limit has Retry-After", func(t *testing.T) {
-		_, header, _ := newFixture(t, short).Raw("POST", Prefix+"/images/generations", key, body("x", "b64_json", nil), "X-Fake-Scenario", "rate-limit")
+		_, header, _ := newLegacyFixture(t, short).Raw("POST", Prefix+"/images/generations", key, body("x", "b64_json", nil), "X-Fake-Scenario", "rate-limit")
 		if header.Get("Retry-After") != "1" {
 			t.Fatalf("Retry-After = %q", header.Get("Retry-After"))
 		}
 	})
 	t.Run("timeout and lost response drop the connection", func(t *testing.T) {
 		for _, scenario := range []string{"timeout", "lost-response"} {
-			f := newFixture(t, short)
+			f := newLegacyFixture(t, short)
 			raw, _ := json.Marshal(body("x", "b64_json", nil))
 			req, _ := http.NewRequest("POST", f.Server.URL+Prefix+"/images/generations", bytes.NewReader(raw))
 			req.Header.Set("Authorization", "Bearer "+key)
@@ -116,7 +126,7 @@ func TestFaultScenarios(t *testing.T) {
 		}
 	})
 	t.Run("corrupt pictures fail the delivery check, inline and by URL", func(t *testing.T) {
-		f := newFixture(t, short)
+		f := newLegacyFixture(t, short)
 		_, inline := generate(f, "b64_json", "X-Fake-Scenario", "artifact-corrupt")
 		data, _ := base64.StdEncoding.DecodeString(testkit.Field(t, inline, "data", 0, "b64_json").(string))
 		if testkit.DeliveryErr(t, data, "image", "", "image/jpeg") == nil {
@@ -129,14 +139,14 @@ func TestFaultScenarios(t *testing.T) {
 		}
 	})
 	t.Run("a missing picture URL answers 404", func(t *testing.T) {
-		f := newFixture(t, short)
+		f := newLegacyFixture(t, short)
 		_, remote := generate(f, "url", "X-Fake-Scenario", "artifact-404")
 		if code, _, _ := f.Download(testkit.Field(t, remote, "data", 0, "url").(string)); code != http.StatusNotFound {
 			t.Fatalf("status = %d", code)
 		}
 	})
 	t.Run("an expired signed URL answers the TOS 403 body", func(t *testing.T) {
-		f := newFixture(t, short)
+		f := newLegacyFixture(t, short)
 		_, remote := generate(f, "url", "X-Fake-Scenario", "artifact-expired")
 		link := testkit.Field(t, remote, "data", 0, "url").(string)
 		code, contentType, raw := f.Download(link)
@@ -150,7 +160,7 @@ func TestFaultScenarios(t *testing.T) {
 		}
 	})
 	t.Run("a key prefix selects the scenario", func(t *testing.T) {
-		f := newFixture(t, short)
+		f := newLegacyFixture(t, short)
 		if status, _, _ := f.Raw("POST", Prefix+"/images/generations", "fake-rate-limit-1", body("x", "b64_json", nil)); status != http.StatusTooManyRequests {
 			t.Fatalf("rate-limit status = %d", status)
 		}
@@ -189,7 +199,7 @@ func TestSequentialGenerationAnswersEveryRequestedImage(t *testing.T) {
 		{"one picture", 1, 1},
 	} {
 		t.Run(tc.name, func(t *testing.T) {
-			f := newFixture(t, fakeupstream.Config{})
+			f := newLegacyFixture(t, fakeupstream.Config{})
 			status, decoded := generateRequest(f, sequential("a cube", "b64_json", tc.maxImages))
 			if status != http.StatusOK {
 				t.Fatalf("%d %v", status, decoded)
@@ -213,7 +223,7 @@ func TestSequentialGenerationAnswersEveryRequestedImage(t *testing.T) {
 		})
 	}
 	t.Run("url answers a distinct working link per picture", func(t *testing.T) {
-		f := newFixture(t, fakeupstream.Config{})
+		f := newLegacyFixture(t, fakeupstream.Config{})
 		status, decoded := generateRequest(f, sequential("a cube", "url", 3))
 		if status != http.StatusOK {
 			t.Fatalf("%d %v", status, decoded)
@@ -235,7 +245,7 @@ func TestSequentialGenerationAnswersEveryRequestedImage(t *testing.T) {
 		}
 	})
 	t.Run("disabled ignores max_images", func(t *testing.T) {
-		f := newFixture(t, fakeupstream.Config{})
+		f := newLegacyFixture(t, fakeupstream.Config{})
 		request := body("a cube", "b64_json", map[string]any{
 			"sequential_image_generation_options": map[string]any{"max_images": 3},
 		})
@@ -251,7 +261,7 @@ func TestSequentialGenerationAnswersEveryRequestedImage(t *testing.T) {
 
 func TestPartialImagesKeepTheSuccessfulPictures(t *testing.T) {
 	t.Run("inline", func(t *testing.T) {
-		f := newFixture(t, fakeupstream.Config{})
+		f := newLegacyFixture(t, fakeupstream.Config{})
 		status, decoded := generateRequest(f, sequential("a cube", "b64_json", 3), "X-Fake-Scenario", "partial-images")
 		if status != http.StatusOK {
 			t.Fatalf("%d %v", status, decoded)
@@ -284,7 +294,7 @@ func TestPartialImagesKeepTheSuccessfulPictures(t *testing.T) {
 		}
 	})
 	t.Run("url", func(t *testing.T) {
-		f := newFixture(t, fakeupstream.Config{})
+		f := newLegacyFixture(t, fakeupstream.Config{})
 		status, decoded := generateRequest(f, sequential("a cube", "url", 3), "X-Fake-Scenario", "partial-images")
 		if status != http.StatusOK {
 			t.Fatalf("%d %v", status, decoded)
@@ -304,7 +314,7 @@ func TestPartialImagesKeepTheSuccessfulPictures(t *testing.T) {
 		}
 	})
 	t.Run("a single-picture request stays whole", func(t *testing.T) {
-		f := newFixture(t, fakeupstream.Config{})
+		f := newLegacyFixture(t, fakeupstream.Config{})
 		status, decoded := generateRequest(f, body("a cube", "b64_json", nil), "X-Fake-Scenario", "partial-images")
 		if status != http.StatusOK {
 			t.Fatalf("%d %v", status, decoded)
@@ -378,7 +388,7 @@ func TestDocumentedUpstreamCodesAreReachable(t *testing.T) {
 	}
 	for code, want := range codes {
 		t.Run(code, func(t *testing.T) {
-			f := newFixture(t, fakeupstream.Config{})
+			f := newLegacyFixture(t, fakeupstream.Config{})
 			status, decoded := generateRequest(f, body("a cube", "b64_json", nil), UpstreamCodeHeader, code)
 			if status != want.status || testkit.Field(t, decoded, "error", "code") != code || testkit.Field(t, decoded, "error", "type") != want.kind {
 				t.Fatalf("%d %v", status, decoded)
@@ -389,14 +399,14 @@ func TestDocumentedUpstreamCodesAreReachable(t *testing.T) {
 		})
 	}
 	t.Run("an unknown code is rejected", func(t *testing.T) {
-		f := newFixture(t, fakeupstream.Config{})
+		f := newLegacyFixture(t, fakeupstream.Config{})
 		status, decoded := generateRequest(f, body("a cube", "b64_json", nil), UpstreamCodeHeader, "NoSuchError")
 		if status != http.StatusBadRequest || testkit.Field(t, decoded, "error", "code") != "InvalidParameter" {
 			t.Fatalf("%d %v", status, decoded)
 		}
 	})
 	t.Run("the channel wins over a scenario", func(t *testing.T) {
-		f := newFixture(t, fakeupstream.Config{})
+		f := newLegacyFixture(t, fakeupstream.Config{})
 		status, decoded := generateRequest(f, body("a cube", "b64_json", nil), "X-Fake-Scenario", "rate-limit", UpstreamCodeHeader, "RequestTimeout")
 		if status != http.StatusRequestTimeout || testkit.Field(t, decoded, "error", "code") != "RequestTimeout" {
 			t.Fatalf("%d %v", status, decoded)
@@ -430,7 +440,7 @@ func TestClosedEndpointAnswersTheRecordedRefusal(t *testing.T) {
 	}
 	for name, request := range requests {
 		t.Run(name, func(t *testing.T) {
-			f := newFixture(t, fakeupstream.Config{})
+			f := newLegacyFixture(t, fakeupstream.Config{})
 			status, header, raw := f.Raw("POST", Prefix+"/images/generations", key, request, UpstreamCodeHeader, ClosedEndpointCode)
 			var got map[string]any
 			if err := json.Unmarshal(raw, &got); err != nil {
@@ -457,7 +467,7 @@ func TestDriftFakeResponsesMatchTheRealSamples(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	f := newFixture(t, fakeupstream.Config{})
+	f := newLegacyFixture(t, fakeupstream.Config{})
 	checked := map[string]bool{}
 	skipped55 := 0
 	for _, exchange := range samples.Find("POST "+samplePrefix+"/images/generations", "") {
@@ -490,9 +500,19 @@ func TestDriftFakeResponsesMatchTheRealSamples(t *testing.T) {
 			_, _, raw := f.Raw("POST", Prefix+"/images/generations", "", body("a cube", "b64_json", nil))
 			testkit.AssertSameShape(t, "401", exchange.Response.Body.JSON, raw)
 			checked["401"] = true
+		case http.StatusNotFound:
+			// The stopped 4.5 (#930) is answered by the default fake, not the
+			// legacy one this test otherwise uses; the sampled request is
+			// replayed as it is.
+			status, _, raw := newFixture(t, fakeupstream.Config{}).Raw("POST", Prefix+"/images/generations", key, json.RawMessage(exchange.Request.Body.JSON))
+			if status != http.StatusNotFound {
+				t.Errorf("the sampled 404 request answered %d %s", status, raw)
+			}
+			testkit.AssertSameShape(t, "404", exchange.Response.Body.JSON, raw)
+			checked["404"] = true
 		}
 	}
-	for _, want := range []string{"inline", "url", "400", "401", "closed endpoint"} {
+	for _, want := range []string{"inline", "url", "400", "401", "closed endpoint", "404"} {
 		if !checked[want] {
 			t.Errorf("the sample has no %s exchange to compare", want)
 		}
@@ -510,7 +530,7 @@ func TestEndpointTableIsCompleteAndHonest(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	f := newFixture(t, fakeupstream.Config{})
+	f := newLegacyFixture(t, fakeupstream.Config{})
 	testkit.AssertEndpointTable(t, endpoints, samples, func(endpoint fakeupstream.Endpoint) int {
 		path := strings.ReplaceAll(endpoint.Path, "{name}", "fake-image-0.jpeg")
 		status, _, _ := f.Raw(endpoint.Method, Prefix+path, key, map[string]any{})

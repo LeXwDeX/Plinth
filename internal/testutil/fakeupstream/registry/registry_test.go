@@ -9,6 +9,7 @@ import (
 
 	"github.com/LeXwDeX/Plinth/internal/testutil/fakeupstream"
 	"github.com/LeXwDeX/Plinth/internal/testutil/fakeupstream/align"
+	jimengapiv3 "github.com/LeXwDeX/Plinth/internal/testutil/fakeupstream/jimeng/api-v3"
 )
 
 // Every registered version builds together, has an alignment profile, and the
@@ -123,6 +124,14 @@ func TestImageAcceptanceRoundStepsArePaidAndRunOnTheFake(t *testing.T) {
 			}
 		}
 		handler, prefix, err := Handler(version)
+		if version == "jimeng/api-v3" {
+			// The profile's requests name Seedream 4.5, which the default fake
+			// answers with the recorded 404 since the model was stopped (#930); the
+			// legacy fake still draws it, so each acceptance step keeps running on
+			// the fake as the paid request it stands for.
+			server, serverErr := fakeupstream.New(fakeupstream.Config{QueuedPolls: 1, RunningPolls: 1}, jimengapiv3.VersionWithLegacySeedream45())
+			handler, prefix, err = server, jimengapiv3.Prefix, serverErr
+		}
 		if err != nil {
 			t.Fatal(err)
 		}
@@ -144,6 +153,9 @@ func TestImageAcceptanceRoundStepsArePaidAndRunOnTheFake(t *testing.T) {
 		for _, name := range names {
 			if answered[name] == 0 {
 				t.Errorf("%s step %q got no answer from the fake", version, name)
+			}
+			if version == "jimeng/api-v3" && answered[name] == http.StatusNotFound {
+				t.Errorf("%s step %q was answered with the retired-model 404 instead of running", version, name)
 			}
 		}
 	}

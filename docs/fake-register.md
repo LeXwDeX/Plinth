@@ -25,9 +25,9 @@
 | `hyper3d/api-v2` | 10 | 20 | 5 | 35 | 2026-11-24 |
 | `openai/images-v1` | 4 | 10 | 2 | 16 | 2026-11-25 |
 | `gemini/images-v1` | 2 | 5 | 3 | 10 | 2026-10-29 |
-| `jimeng/api-v3` | 5 | 7 | 0 | 12 | 2026-12-07 |
+| `jimeng/api-v3` | 6 | 8 | 0 | 14 | 2026-12-07 |
 | `matting/api-v1` | 3 | 6 | 0 | 9 | 2026-11-23 |
-| 合计 | 88 | 137 | 12 | 237 | 2026-12-07 |
+| 合计 | 89 | 138 | 12 | 239 | 2026-12-07 |
 
 「最近一次真实调用」取该版本 `real` 条目所引样本中最新的 `captured_at_utc`；未入库的真实观测不计入。
 
@@ -1907,12 +1907,14 @@
 - 行为：response_format b64_json 答内嵌图片、url 答签名 TOS URL；图生图（b64_json）结构相同。
 - 样本：`internal/testutil/fakeupstream/jimeng/api-v3/testdata/jimeng-api-v3-text-to-image.candidate.json`（2026-10-29，captured，app_revision `unknown`，catalog_revision `unknown`）
 - 样本：`internal/testutil/fakeupstream/jimeng/api-v3/testdata/jimeng-api-v3-image-to-image.candidate.json`（2026-10-29，captured，app_revision `unknown`，catalog_revision `unknown`）
+- 备注：样本的请求模型是已停服的 Seedream 4.5：fake 默认对 4.5 请求答 404（jimeng-api-v3/seedream-4-5-not-found，#930），这些样本的逐项对照在 VersionWithLegacySeedream45（旧基线开关）下进行；其他模型（4.0、5.5 等）仍按同一结构作答。
 
 #### `jimeng-api-v3/errors` · error-code-and-text · real
 
 - 端点：`POST /images/generations`
 - 行为：401 AuthenticationError 与 400 MissingParameter。
 - 样本：`internal/testutil/fakeupstream/jimeng/api-v3/testdata/jimeng-api-v3-text-to-image.candidate.json`（2026-10-29，captured，app_revision `unknown`，catalog_revision `unknown`）
+- 备注：样本的请求模型是已停服的 Seedream 4.5：fake 默认对 4.5 请求答 404（jimeng-api-v3/seedream-4-5-not-found，#930），这些样本的逐项对照在 VersionWithLegacySeedream45（旧基线开关）下进行；其他模型（4.0、5.5 等）仍按同一结构作答。
 
 #### `jimeng-api-v3/closed-endpoint` · error-code-and-text · real
 
@@ -1925,10 +1927,10 @@
 #### `jimeng-api-v3/size-and-contract` · request-validation · constructed
 
 - 端点：`POST /images/generations`
-- 行为：size 按请求 model 取规则：Seedream 4.0（doubao-seedream-4-0-*）WxH 总像素 921600–16777216 或 1K/2K/4K；其余模型（含 Catalog 的 4.5）总像素 3686400–16777216 或 2K/4K（4.5 的规则仅二手来源，官方页已不含 4.5）；比例至多 16。response_format、sequential_image_generation、max_images 1–15、参考图至多 14 张（4.0/4.5）与逐张尺寸（30MB、36M 像素），非法值答 400 InvalidParameter（param 指明字段；错误体 param 与措辞文档无法确认）（#543、#579）。
+- 行为：size 按请求 model 取规则：Seedream 4.0（doubao-seedream-4-0-*）WxH 总像素 921600–16777216 或 1K/2K/4K；其余模型（含 Catalog 已停用的 4.5，仅在旧基线开关 VersionWithLegacySeedream45 下，默认 fake 对 4.5 答 404）总像素 3686400–16777216 或 2K/4K（4.5 的规则仅二手来源，官方页已不含 4.5）；比例至多 16。response_format、sequential_image_generation、max_images 1–15、参考图至多 14 张（4.0/4.5）与逐张尺寸（30MB、36M 像素），非法值答 400 InvalidParameter（param 指明字段；错误体 param 与措辞文档无法确认）（#543、#579）。
 - 依据：https://docs.volcengine.com/docs/82379/1541523（Seedream 图片生成 API：size 与 image 参数（Seedream 4.0））
 - 核对日期：2026-11-25
-- 没有真实样本的原因：样本只请求过 2048x2048；真实措辞未记录，免费探针待做；2026-12-07 的真实探测显示 4.5 模型已停服（404 InvalidEndpointOrModel.NotFound，见 jimeng-api-v3/seedream-5-5-errors），fake 仍按本条规则对 4.5 出图，未改（#840 已在 Catalog 停用 4.5；是否让 fake 对 4.5 答 404 待决定）
+- 没有真实样本的原因：样本只请求过 2048x2048；真实措辞未记录，免费探针待做；2026-12-07 的真实探测显示 4.5 模型已停服（404 InvalidEndpointOrModel.NotFound，见 jimeng-api-v3/seedream-4-5-not-found）；4.5 已停服（#840 在 Catalog 停用），fake 默认对 4.5 答 404（见 jimeng-api-v3/seedream-4-5-not-found），本条对 4.5 的尺寸与参考图规则只在 VersionWithLegacySeedream45 下生效，作为 Adapter 回归的旧基线，真实服务不会再对 4.5 给出这些校验
 
 #### `jimeng-api-v3/seedream-5-5-generations-png` · response-shape · real
 
@@ -1940,9 +1942,25 @@
 #### `jimeng-api-v3/seedream-5-5-errors` · error-code-and-text · real
 
 - 端点：`POST /images/generations`
-- 行为：Seedream 5.5 请求缺 prompt：HTTP 400 {error:{code:MissingParameter, param:"prompt", type:"BadRequest", message:"The request failed because it is missing one or multiple required parameters. Request id: [redacted]"}}，fake 对 5.5 模型答记录下来的这份响应体（4.5 仍答 2026-10-29 样本：param 与 type 为空）；真实探测里 watermark 取 true 或 false 都不改变校验顺序（先查 prompt；该观察只记在本条，没有单独入库）。已停服的 doubao-seedream-4-5 请求：HTTP 404 {error:{code:InvalidEndpointOrModel.NotFound, param:"", type:"Not Found"（带空格，与错误码表的 NotFound 不同）, message:"The model or endpoint doubao-seedream-4-5-251128 does not exist or you do not have access to it. Request id: [redacted]"}}；fake 的错误码通道（X-Fake-Upstream-Code）与 model-not-found 场景答真实的状态、code 与 type（文案仍是不含模型名的通用句，不是真实原文），样本里的 404 不用于回放。fake 对 4.5 模型本身仍照旧出图，与真实的 404 不一致，不改（4.5 的 Offering 在 Catalog 已停用，#840；是否让 fake 对 4.5 也答 404 待决定）。
+- 行为：Seedream 5.5 请求缺 prompt：HTTP 400 {error:{code:MissingParameter, param:"prompt", type:"BadRequest", message:"The request failed because it is missing one or multiple required parameters. Request id: [redacted]"}}，fake 对 5.5 模型答记录下来的这份响应体（4.5 仍答 2026-10-29 样本：param 与 type 为空）；真实探测里 watermark 取 true 或 false 都不改变校验顺序（先查 prompt；该观察只记在本条，没有单独入库）。已停服的 doubao-seedream-4-5 请求的 404 拆到 jimeng-api-v3/seedream-4-5-not-found（real）与 jimeng-api-v3/seedream-4-5-not-found-extended（constructed）。
 - 样本：`internal/testutil/fakeupstream/jimeng/api-v3/testdata/jimeng-api-v3-seedream-5-5-text-to-image-2026-12-07.candidate.json`（2026-12-07，derived，app_revision `d7bf6b0f7cef79bc38842ef4a35d1e3624643e9e`，catalog_revision `unknown`）
-- 备注：同 jimeng-api-v3/seedream-5-5-generations-png 的样本与采集方式（直连探测、未经平台任务链、derived）。两个免费探测不计费；其他 5.5 参数违规（尺寸、参考图、组图字段、output_format 与 background）的 code 与文案、限流与审核错误仍是构造。
+- 备注：同 jimeng-api-v3/seedream-5-5-generations-png 的样本与采集方式（直连探测、未经平台任务链、derived）。两个免费探测不计费；其他 5.5 参数违规（尺寸、参考图、组图字段、output_format 与 background）的 code 与文案、限流与审核错误仍是构造。 同一样本文件的第三个交换（4.5 的 404）由 jimeng-api-v3/seedream-4-5-not-found 引用。
+
+#### `jimeng-api-v3/seedream-4-5-not-found` · error-code-and-text · real
+
+- 端点：`POST /images/generations`
+- 行为：已停服的 Seedream 4.5（doubao-seedream-4-5-251128）：真实探测只带 model、没有 prompt，答 HTTP 404 {error:{code:InvalidEndpointOrModel.NotFound, param:"", type:"Not Found"（带空格，与错误码表的 NotFound 不同）, message:"The model or endpoint doubao-seedream-4-5-251128 does not exist or you do not have access to it. Request id: [redacted]"}}。fake 默认（Version()，#930）对同一请求答逐字相同的响应体，并且先于 prompt 校验给出 404（真实探测没有 prompt 仍是 404 而不是 400 MissingParameter）；消息里的模型名取请求里的 model。只覆盖这一个请求形态：文生图形态、只有 model 字段、模型 doubao-seedream-4-5-251128；其余推广见 jimeng-api-v3/seedream-4-5-not-found-extended（constructed）。
+- 样本：`internal/testutil/fakeupstream/jimeng/api-v3/testdata/jimeng-api-v3-seedream-5-5-text-to-image-2026-12-07.candidate.json`（2026-12-07，derived，app_revision `d7bf6b0f7cef79bc38842ef4a35d1e3624643e9e`，catalog_revision `unknown`）
+- 备注：同 jimeng-api-v3/seedream-5-5-generations-png 的样本与采集方式（直连探测、未经平台任务链、derived）；探测免费、不计费。样本里的请求体是按 Adapter 的请求形态重建的最小请求（只有 model）。VersionWithLegacySeedream45（fake 的旧基线开关，只给仍以 4.5 真实样本为基线的测试）关闭这一 404，恢复 4.5 出图；默认的 fake 栈、冒烟与 dev-test 不使用它。
+
+#### `jimeng-api-v3/seedream-4-5-not-found-extended` · error-code-and-text · constructed
+
+- 端点：`POST /images/generations`
+- 行为：把 jimeng-api-v3/seedream-4-5-not-found 的真实 404 推广到没有样本的形态：（1）图生图（带参考图）、4.5 的其他构建号（doubao-seedream-4-5-<其他日期>）、带组图字段或非法 size 的 4.5 请求，都先于参数校验答同一份 404，消息回显请求里的 model（真实探测只证明了文生图形态与 251128 这个构建号，图生图的 404 与其他构建号没有探测过）；（2）错误码通道（X-Fake-Upstream-Code: InvalidEndpointOrModel.NotFound）与 model-not-found 场景答同一份记录的信封，消息回显请求里的 model，对 4.0、5.5 等其他模型也一样套用这句措辞（真实服务对其他模型名的文案没有样本）；请求体读不到 model 或不是 JSON 时回显固定占位模型名 unknown-model（真实服务此时的文案未记录；model-not-found 场景只在请求通过校验后触发，故它只在没有 model 的合法请求上回显占位）；（3）显式失败请求优先于 4.5 的 404：错误码通道的任何码、拒绝类场景（forbidden、model-not-found、service-unavailable、quota-exceeded、task-failed、lost-response）仍按所请求的答；（4）其他 404 类的码（ModelNotOpen、InvalidEndpointOrModel.ModelIDAccessDisabled、UnsupportedModel）仍是构造的通用文案与表里的 type，没有真实样本。
+- 依据：2026-12-07 直连探测（已入库，见 jimeng-api-v3/seedream-4-5-not-found）（4.5 的 404：状态、code、type、param、message 形态）
+- 依据：https://docs.volcengine.com/docs/82379/1299023（错误码：InvalidEndpointOrModel.NotFound 与同类 404 码（2026-12-03 读取））
+- 核对日期：2026-12-07
+- 没有真实样本的原因：真实探测只有一个请求：文生图形态、只有 model 字段、模型 doubao-seedream-4-5-251128。图生图的 404、其他模型名与构建号的消息、读不到 model 时的消息、404 与其他校验及显式失败的先后顺序（除“先于缺 prompt 的 400”外）都没有真实样本；4.5 已停服，以后也无法再对它取样，其他模型名的 404 文案要等有真实的不存在模型再核对
 
 #### `jimeng-api-v3/seedream-5-5` · request-validation · constructed
 
@@ -1958,7 +1976,7 @@
 #### `jimeng-api-v3/documented-codes` · error-code-and-text · constructed
 
 - 端点：`POST /images/generations`
-- 行为：内容安全、风险检测、ContentSecurityDetectionError、模型访问码（官方全名 InvalidEndpointOrModel.ModelIDAccessDisabled，#579 前误为无前缀）、OperationDenied.ServiceOverdue（403 欠费）与 RequestBurstTooFast；欠费与限流。429 类带 Retry-After，文档无法确认；usage.generated_images 的取值文档无法确认。经错误码通道（X-Fake-Upstream-Code）时，InputTextSensitiveContentDetected、OutputImageSensitiveContentDetected 与 ModelAccountIpmRateLimitExceeded 答错误码表的英文原文（2026-12-03 读取；InputText 原文末尾的 Request ID 占位未带），其余码的 message 为构造的通用文案；task-failed 场景仍答构造文案（各模型共用，未改）。InvalidEndpointOrModel.NotFound 的 error.type 取真实 404 的 "Not Found"（2026-12-07，见 jimeng-api-v3/seedream-5-5-errors），错误码表给的是 NotFound；表里其他 NotFound 类的码（ModelNotOpen、InvalidEndpointOrModel.ModelIDAccessDisabled、UnsupportedModel）的 type 仍按表，没有真实样本。
+- 行为：内容安全、风险检测、ContentSecurityDetectionError、模型访问码（官方全名 InvalidEndpointOrModel.ModelIDAccessDisabled，#579 前误为无前缀）、OperationDenied.ServiceOverdue（403 欠费）与 RequestBurstTooFast；欠费与限流。429 类带 Retry-After，文档无法确认；usage.generated_images 的取值文档无法确认。经错误码通道（X-Fake-Upstream-Code）时，InputTextSensitiveContentDetected、OutputImageSensitiveContentDetected 与 ModelAccountIpmRateLimitExceeded 答错误码表的英文原文（2026-12-03 读取；InputText 原文末尾的 Request ID 占位未带），其余码的 message 为构造的通用文案；task-failed 场景仍答构造文案（各模型共用，未改）。InvalidEndpointOrModel.NotFound 答真实 404 的信封：error.type 为 "Not Found"（错误码表给的是 NotFound）、message 为真实文案并回显请求里的 model（2026-12-07，见 jimeng-api-v3/seedream-4-5-not-found 与 jimeng-api-v3/seedream-4-5-not-found-extended）；表里其他 NotFound 类的码（ModelNotOpen、InvalidEndpointOrModel.ModelIDAccessDisabled、UnsupportedModel）的 type 仍按表，没有真实样本。
 - 依据：https://docs.volcengine.com/docs/82379/1299023（错误码）
 - 依据：https://docs.volcengine.com/docs/82379/1541523（Seedream 图片生成 API：组图字段）
 - 核对日期：2026-12-03

@@ -3,6 +3,7 @@ package schemaimages_test
 import (
 	"bytes"
 	"encoding/json"
+	"errors"
 	"fmt"
 	"image"
 	"image/color"
@@ -35,7 +36,23 @@ type fakeStack struct {
 
 func newFakeStack(t *testing.T) fakeStack {
 	t.Helper()
-	fake, err := fakeupstream.New(fakeupstream.Config{}, openaiimagesv1.Version(), geminiimagesv1.Version(), jimengapiv3.Version())
+	return newFakeStackWith(t, jimengapiv3.Version())
+}
+
+// newLegacyFakeStack serves the Jimeng fake with the retired Seedream 4.5
+// drawing pictures again (#930). The tests that keep the real 4.5 samples as
+// their baseline (the shipped Offerings of Seedream 4.5, loaded with
+// catalogtest.LoadDefaultWithSeedream45: group output, JPEG delivery and the 4K
+// size paths Seedream 5.5 does not have) use it; the default stack answers 4.5
+// with the recorded 404, like the real service.
+func newLegacyFakeStack(t *testing.T) fakeStack {
+	t.Helper()
+	return newFakeStackWith(t, jimengapiv3.VersionWithLegacySeedream45())
+}
+
+func newFakeStackWith(t *testing.T, jimeng fakeupstream.Version) fakeStack {
+	t.Helper()
+	fake, err := fakeupstream.New(fakeupstream.Config{}, openaiimagesv1.Version(), geminiimagesv1.Version(), jimeng)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -136,7 +153,7 @@ func assetNames(id string, count int) string {
 // I17: through the shipped Offerings, each picture arrives at the size the
 // request named, not at a placeholder's.
 func TestOfferingsDeliverThePictureAtTheRequestedSize(t *testing.T) {
-	stack := newFakeStack(t)
+	stack := newLegacyFakeStack(t)
 	openai, gemini, jimeng := imageConnections[0], imageConnections[1], imageConnections[2]
 	store := officialAssetStore{"ref": solidPNG(32, 32), "mask": holedMaskPNG(32, 32)}
 	for _, tc := range []struct {
@@ -186,6 +203,29 @@ func TestOfferingsDeliverThePictureAtTheRequestedSize(t *testing.T) {
 				}
 			}
 		})
+	}
+}
+
+// #930: the default Jimeng fake answers the stopped Seedream 4.5 with the
+// recorded 404 InvalidEndpointOrModel.NotFound, as the real service has since
+// 2026-11-24, and the connection reads it as the upstream denying the model (not
+// the person's input, and not worth a resubmission). The shipped Schema keeps
+// the 4.5 Offerings for history only, so the request goes out through the
+// variant that still enables them.
+func TestRetiredSeedream45ReadsAsDeniedThroughTheDefaultFake(t *testing.T) {
+	stack := newFakeStack(t)
+	for _, id := range []generation.OfferingID{"jimeng/seedream-4-5/text-to-image", "jimeng/seedream-4-5/image-to-image"} {
+		raw, inputs := `{"prompt":"a cube"}`, map[string][]generation.InputAsset(nil)
+		if strings.HasSuffix(string(id), "image-to-image") {
+			raw, inputs = `{"prompt":"edit","reference_assets":["ref"]}`, map[string][]generation.InputAsset{"reference_assets": references("ref", 1)}
+		}
+		store := officialAssetStore{"ref": solidPNG(64, 64)}
+		_, err := stack.startOffering(t, imageConnections[2], id, raw, store, inputs)
+		var provider *generation.ProviderError
+		if !errors.As(err, &provider) || provider.Failure == nil ||
+			provider.Failure.Class != generation.FailureUpstreamDenied || provider.Failure.Retryable {
+			t.Fatalf("%s: %v, want an upstream_denied failure that is not retryable", id, err)
+		}
 	}
 }
 
@@ -273,7 +313,7 @@ func TestSeedream55OfferingDeliversTransparency(t *testing.T) {
 // over it is refused, and the limit the Offering declares is the official one.
 func TestFakeReferenceLimitsMatchTheOfferings(t *testing.T) {
 	product := catalogtest.LoadDefaultWithSeedream45(t)
-	stack := newFakeStack(t)
+	stack := newLegacyFakeStack(t)
 	store := officialAssetStore{"ref": solidPNG(32, 32)}
 	for _, tc := range []struct {
 		c        imageConnection
@@ -335,7 +375,7 @@ func TestFakeReferenceLimitsMatchTheOfferings(t *testing.T) {
 // accepts the size.
 func TestFakeSizeRulesAgreeWithTheCatalog(t *testing.T) {
 	product := catalogtest.LoadDefaultWithSeedream45(t)
-	stack := newFakeStack(t)
+	stack := newLegacyFakeStack(t)
 	edges := []int{1, 16, 480, 512, 624, 640, 720, 1008, 1024, 1280, 1440, 1536, 1920, 2048, 2560, 3000, 3840, 3856, 4000, 4096, 4097, 4112, 8192}
 	var grid [][2]int
 	for _, width := range edges {
@@ -417,7 +457,7 @@ func TestFakeSizeRulesAgreeWithTheCatalog(t *testing.T) {
 // documented Gemini option is accepted.
 func TestFakeAcceptsEveryOfferingSizeOption(t *testing.T) {
 	product := catalogtest.LoadDefaultWithSeedream45(t)
-	stack := newFakeStack(t)
+	stack := newLegacyFakeStack(t)
 	for _, tc := range []struct {
 		c        imageConnection
 		offering generation.OfferingID
@@ -511,7 +551,7 @@ func TestJimengConnectionReadsTheBurstAndModelAccessCodes(t *testing.T) {
 // limit" (#543, F1). The table is constructed: if the real 4K sizes differ the
 // bound is re-checked in the real round.
 func TestOfferingsTakeAGemini4KPNGBackAsAReference(t *testing.T) {
-	stack := newFakeStack(t)
+	stack := newLegacyFakeStack(t)
 	gemini := imageConnections[1]
 	ratios := []string{"1:1", "2:3", "3:2", "3:4", "4:3", "4:5", "5:4", "9:16", "16:9", "21:9"}
 	back := []struct {
