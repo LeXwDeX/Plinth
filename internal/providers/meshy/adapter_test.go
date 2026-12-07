@@ -19,6 +19,7 @@ import (
 	"github.com/LeXwDeX/Plinth/internal/catalog"
 	"github.com/LeXwDeX/Plinth/internal/generation"
 	"github.com/LeXwDeX/Plinth/internal/providers/meshy"
+	"github.com/LeXwDeX/Plinth/internal/testutil/fakeupstream"
 )
 
 func TestAsyncProtocolCreateObserveAndOpenAsset(t *testing.T) {
@@ -1423,59 +1424,33 @@ func TestTextureUrlsRemainNonContractualExtraAssets(t *testing.T) {
 		t.Fatalf("thumbnail declaration = %#v", thumbnailOutput)
 	}
 
-	var upstream *httptest.Server
-	upstream = httptest.NewServer(http.HandlerFunc(func(
-		writer http.ResponseWriter,
-		request *http.Request,
-	) {
-		// The v2 task object: the results sit under output (#835).
-		output := map[string]any{
-			"model_urls": map[string]string{
-				"glb": upstream.URL + "/model.glb",
-			},
-			"thumbnail_url": upstream.URL + "/thumbnail.png",
-		}
-		result := map[string]any{
-			"type":     "text-to-3d",
-			"status":   "SUCCEEDED",
-			"progress": 100,
-			"output":   output,
-		}
-		switch request.URL.Path {
-		case "/openapi/v2/tasks/remote-textured":
-			result["id"] = "remote-textured"
-			output["texture_urls"] = []map[string]string{{
-				"base_color": upstream.URL + "/base_color.png",
-				"metallic":   upstream.URL + "/metallic.png",
-				"normal":     upstream.URL + "/normal.png",
-				"roughness":  upstream.URL + "/roughness.png",
-			}}
-			_ = json.NewEncoder(writer).Encode(result)
-		case "/openapi/v2/tasks/remote-plain":
-			result["id"] = "remote-plain"
-			_ = json.NewEncoder(writer).Encode(result)
-		case "/model.glb":
-			writer.Header().Set("Content-Type", "model/gltf-binary")
-			_, _ = writer.Write([]byte("glTF asset"))
-		case "/thumbnail.png", "/base_color.png", "/metallic.png",
-			"/normal.png", "/roughness.png":
-			writer.Header().Set("Content-Type", "image/png")
-			_, _ = writer.Write([]byte("png:" + request.URL.Path))
-		default:
-			http.NotFound(writer, request)
-		}
-	}))
-	defer upstream.Close()
-	parsed, err := url.Parse(upstream.URL)
+	// The shared Meshy fake answers the v2 task object, with the texture maps and
+	// the files they name (#835). Two one-call tasks are seeded on it directly:
+	// the textured model (PBR maps on) and one made with should_texture=false,
+	// the fake's untextured answer; each is read to its end.
+	upstream := newRecordingUpstream(t, fakeupstream.ScenarioNone, 0)
+	parsed, err := url.Parse(upstream.server.URL)
 	if err != nil {
 		t.Fatal(err)
 	}
-	adapter := newMeshyAdapter(t, meshy.Config{
-		BaseURL:         upstream.URL,
-		APIKey:          "meshy-key",
-		HTTPClient:      upstream.Client(),
-		AllowHTTPAssets: true,
-	})
+	seed := legacyFake{t: t, upstream: upstream}
+	create := func(body map[string]any) string {
+		t.Helper()
+		id, _ := seed.do(http.MethodPost, "/openapi/v2/text-to-3d", body)["result"].(string)
+		if id == "" {
+			t.Fatalf("the fake made no task for %#v", body)
+		}
+		for range 5 {
+			if seed.do(http.MethodGet, "/openapi/v2/tasks/"+id, nil)["status"] == "SUCCEEDED" {
+				return id
+			}
+		}
+		t.Fatalf("task %s never succeeded", id)
+		return ""
+	}
+	texturedID := create(map[string]any{"prompt": "castle", "ai_model": "meshy-7.1", "texture_model": "meshy-7", "enable_pbr": true, "target_formats": []string{"glb"}})
+	plainID := create(map[string]any{"prompt": "castle", "ai_model": "meshy-7.1", "should_texture": false, "target_formats": []string{"glb"}})
+	adapter := upstream.adapter(t)
 	// 沙箱只放宽资产主机白名单；ProviderOptions（wire result_assets，含
 	// texture_urls array-map 声明）与 Outputs（资源契约）保持真实目录原样。
 	sandbox := offering
@@ -1506,7 +1481,7 @@ func TestTextureUrlsRemainNonContractualExtraAssets(t *testing.T) {
 
 	// 锁 2：真实形状响应 → 索引族整体投影为 texture claims，变体恰为
 	// "1.<field>"（数组位置索引 = 现行 wire 形状，无稳定非索引变体）。
-	textured := observe("remote-textured")
+	textured := observe(texturedID)
 	if len(textured) != 6 {
 		t.Fatalf("claims = %#v", textured)
 	}
@@ -1561,7 +1536,7 @@ func TestTextureUrlsRemainNonContractualExtraAssets(t *testing.T) {
 
 	// 锁 4：无 texture_urls 的响应成功观察一致、契约相关 claims 相同——
 	// 任务成功与资源完成度不依赖 texture 资产（texture 纯增量）。
-	plain := observe("remote-plain")
+	plain := observe(plainID)
 	if len(plain) != 2 {
 		t.Fatalf("plain claims = %#v", plain)
 	}
@@ -1589,9 +1564,8 @@ func TestTextureUrlsRemainNonContractualExtraAssets(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	if string(content) != "png:/base_color.png" ||
-		metadata.MediaType != "image/png" {
-		t.Fatalf("content = %q, metadata = %#v", content, metadata)
+	if !bytes.HasPrefix(content, []byte("\x89PNG")) || metadata.MediaType != "image/png" {
+		t.Fatalf("content = %q, metadata = %#v", content[:min(len(content), 8)], metadata)
 	}
 }
 

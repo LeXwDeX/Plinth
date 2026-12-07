@@ -54,19 +54,10 @@ func newUpgradeUpstream(t *testing.T) *upgradeUpstream {
 				t.Error(err)
 			}
 			upstream.posts[request.URL.Path] = append(upstream.posts[request.URL.Path], body)
-			result := "created-" + request.URL.Path
-			if request.URL.Path == "/openapi/v2/text-to-3d" {
-				result = "task-1"
-			}
-			_ = json.NewEncoder(writer).Encode(map[string]string{"result": result})
+			_ = json.NewEncoder(writer).Encode(map[string]string{"result": "created-" + request.URL.Path})
 			return
 		}
-		switch request.URL.Path {
-		case "/openapi/v2/tasks/task-1":
-			_ = json.NewEncoder(writer).Encode(map[string]any{"id": "task-1", "type": "text-to-3d", "status": "PENDING", "progress": 0})
-		default:
-			http.NotFound(writer, request)
-		}
+		http.NotFound(writer, request)
 	}))
 	t.Cleanup(upstream.server.Close)
 	return upstream
@@ -145,20 +136,22 @@ func assertAbsent(t *testing.T, label string, body map[string]any, fields ...str
 }
 
 func TestMeshy329SmartTopologyTextTo3DWire(t *testing.T) {
-	upstream := newUpgradeUpstream(t)
+	// The one-call v2 create goes to the shared Meshy fake, which refuses a body
+	// the v2 page documents as a 400 (#835).
+	upstream := newPostRecorder(t)
 	taskCatalog, offering := upgradeOffering(t, "meshy/meshy-t2.5/text-to-3d", upstream.server)
 	_, input, err := taskCatalog.Normalize(offering.Capability, offering.ID, consented(t, offering, json.RawMessage(`{"prompt":"low poly sword"}`)))
 	if err != nil {
 		t.Fatal(err)
 	}
-	adapter := newMeshyAdapter(t, meshy.Config{BaseURL: upstream.server.URL, APIKey: "test", HTTPClient: upstream.server.Client(), AllowHTTPAssets: true})
+	adapter := newMeshyAdapter(t, meshy.Config{BaseURL: upstream.server.URL + "/meshy", APIKey: "test", HTTPClient: upstream.server.Client(), AllowHTTPAssets: true})
 	if _, err := adapter.Start(context.Background(), generation.StartRequest{TaskID: "task", AttemptID: "attempt", SubmissionKey: "submission", Offering: offering, Input: input}); err != nil {
-		t.Fatal(err)
+		t.Fatalf("the fake refused the create: %v", err)
 	}
 	// #835: one call, textured by the fixed v2 texture model; Meshy's one-call
 	// request takes ai_model for the Smart Topology mesh and texture_model for
 	// the texture, so there is no model_type and no refine.
-	creates := upstream.bodies("/openapi/v2/text-to-3d")
+	creates := upstream.bodies("/meshy/openapi/v2/text-to-3d")
 	if len(creates) != 1 {
 		t.Fatalf("creates = %d, want one", len(creates))
 	}
