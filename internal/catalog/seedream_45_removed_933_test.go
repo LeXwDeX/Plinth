@@ -3,6 +3,8 @@ package catalog_test
 import (
 	"encoding/json"
 	"errors"
+	"maps"
+	"slices"
 	"strings"
 	"testing"
 
@@ -104,18 +106,37 @@ func TestTextureProfileUsesSeedream55AndNot45(t *testing.T) {
 }
 
 // #844, #933: the successor list carries a retired model's Offering ids while
-// they are in the Catalog (Meshy 7 and GPT Image 2.5 keep theirs). Seedream 4.5
-// has none left, so a lock written as one of its former Offering ids is not
-// moved: only the model_id and the "provider/model" pair still are.
+// they are in the Catalog (Meshy 7, checked here, and GPT Image 2.5 keep theirs).
+// Seedream 4.5 has none left, so a lock written as one of its former Offering
+// ids is not moved: only the model_id and the "provider/model" pair still are.
 func TestRetiredModelSuccessorOfARemovedModelHasNoOfferingIDs(t *testing.T) {
+	var seedream, meshy bool
 	for _, retired := range meshy329Catalog(t).RetiredModelSuccessors() {
-		if retired.ModelID != "doubao-seedream-4-5-251128" {
-			continue
+		switch retired.ModelID {
+		case "doubao-seedream-4-5-251128":
+			seedream = true
+			if len(retired.OfferingIDs) != 0 || len(retired.SuccessorOfferingIDs) != 0 {
+				t.Fatalf("a removed model lists Offering ids %v -> %v", retired.OfferingIDs, retired.SuccessorOfferingIDs)
+			}
+		case "meshy-7":
+			// A retired model still in the Catalog lists its (disabled)
+			// Offering ids, sorted, each mapped to the successor's Offering of
+			// the same capability, so a lock on one step shape stays on it.
+			meshy = true
+			want := []string{"meshy/meshy-7/image-to-3d", "meshy/meshy-7/text-to-3d"}
+			if !slices.Equal(retired.OfferingIDs, want) {
+				t.Fatalf("Meshy 7 Offering ids = %v, want %v", retired.OfferingIDs, want)
+			}
+			successors := map[string]string{
+				"meshy/meshy-7/image-to-3d": "meshy/meshy-7.1/image-to-3d",
+				"meshy/meshy-7/text-to-3d":  "meshy/meshy-7.1/text-to-3d",
+			}
+			if !maps.Equal(retired.SuccessorOfferingIDs, successors) {
+				t.Fatalf("Meshy 7 successor Offering ids = %v, want %v", retired.SuccessorOfferingIDs, successors)
+			}
 		}
-		if len(retired.OfferingIDs) != 0 || len(retired.SuccessorOfferingIDs) != 0 {
-			t.Fatalf("a removed model lists Offering ids %v -> %v", retired.OfferingIDs, retired.SuccessorOfferingIDs)
-		}
-		return
 	}
-	t.Fatal("Seedream 4.5 is not a retired model")
+	if !seedream || !meshy {
+		t.Fatalf("retired models missing: Seedream 4.5 %v, Meshy 7 %v", seedream, meshy)
+	}
 }
