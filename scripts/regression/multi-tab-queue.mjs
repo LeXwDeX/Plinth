@@ -32,8 +32,8 @@
 // 用法（地址与 Agent 专用账号由 release-env.py 注入，口令不进脚本、日志或回复）：
 //   python3 scripts/release-env.py smoke dev-test -- node scripts/regression/multi-tab-queue.mjs
 // 环境变量：MTQ_ENGINES=chromium,webkit（默认）；MTQ_PARTS=basic,cancel,reload,crash,nolocks；OUT；PLAYWRIGHT_MODULE_PATH。
-// 批准或拒绝卡一律走卡片按钮用的 PUT /api/v1/agent/consent（它会唤醒挂在卡上的回合）；只决定授权（PUT /api/v1/tasks/grants/<id>）
-// 不会唤醒，回合要等 consent_wait_timeout_seconds（默认 120 秒）才收束，排队消息也就迟迟发不出来。
+// 批准或拒绝三视图卡一律走卡片按钮用的 PUT /api/v1/agent/consent（它会唤醒挂在卡上的回合）；只决定授权（PUT /api/v1/tasks/grants/<id>）
+// 在 #909 之后也会唤醒（R-909），之前的构建上回合要等 consent_wait_timeout_seconds（默认 120 秒）才收束。
 // 前置：dev-test 已发布含 #765 本轮改动的 fake 形态；每个用例每个引擎约 1 至 3 分钟（crash 要等持有记录过期，最长约 60 秒）。
 // crash 段只在 chromium 跑（webkit 没有 Page.crash，打印 SKIP）；其余各段两个引擎都跑。
 // 最后一行 `=== multi-tab-queue: PASS=n FAIL=n ===`；有 FAIL 时退出码 1。
@@ -177,10 +177,15 @@ async function stuckPair(pair, label) {
   }, 60, 500);
   rec(source === 'succeeded', `${label} 源图 Task 已建立并成功`, `states=${sourceStates.join(',') || '-'}`);
   // Without the source picture the three-view marker's @img1 resolves to nothing and no card ever shows.
-  if (source !== 'succeeded') throw new Error('the source picture Task was not created or did not succeed');
+  if (source !== 'succeeded') throw new Error(`the source picture Task was not created or did not succeed (states=${sourceStates.join(',') || '-'})`);
   // A grant approved after sendTurn returned can leave the source turn still replying; a message sent from the composer
-  // then is only queued and the three-view card never shows. Wait for nothing to be replying first.
-  await A.h.waitFor(async () => !(await replying(A.h, sid)), 60, 500);
+  // then is only queued and the three-view card never shows. Wait for nothing to be replying, on the server and on A's
+  // composer (its stop control goes away only once the page has seen the turn end).
+  // The stop control is a plain button, or the stop menu once the turn may go on in the background.
+  const running = async (tab) => (await tab.h.tid('composer-stop').count()) + (await tab.h.tid('composer-stop-choices').count()) > 0;
+  const sourceDone = await A.h.waitFor(async () => !(await replying(A.h, sid)) && !(await running(A)), 60, 500);
+  rec(sourceDone, `${label} 源图回合已结束（服务端没有回复中、A 的输入框没有停止按钮）`);
+  if (!sourceDone) throw new Error('the source picture turn was still replying');
   await sleep(3000);
   await sendFrom(A, `${tag} ${label} start ${STUCK}`);
   const card = await A.h.waitFor(async () => (await pendingCards(A.h, sid)).length > 0, 90, 1000);
@@ -190,8 +195,6 @@ async function stuckPair(pair, label) {
   // Whether the browser has Web Locks decides how strictly the POST counts are judged (see assertPostCounts).
   pair.locks = true;
   for (const tab of [A, B]) if (await tab.page.evaluate(() => typeof navigator.locks) !== 'object') pair.locks = false;
-  // The stop control is a plain button, or the stop menu once the turn may go on in the background.
-  const running = async (tab) => (await tab.h.tid('composer-stop').count()) + (await tab.h.tid('composer-stop-choices').count()) > 0;
   const bothRunning = await A.h.waitFor(async () => (await running(A)) && (await running(B)), 40, 500);
   rec(bothRunning, `${label} 两页都显示回合在跑`);
   const repliesBefore = await A.h.finalReplies(sid);
