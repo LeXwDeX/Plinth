@@ -9,7 +9,6 @@ import (
 
 	"github.com/LeXwDeX/Plinth/internal/testutil/fakeupstream"
 	"github.com/LeXwDeX/Plinth/internal/testutil/fakeupstream/align"
-	jimengapiv3 "github.com/LeXwDeX/Plinth/internal/testutil/fakeupstream/jimeng/api-v3"
 )
 
 // Every registered version builds together, has an alignment profile, and the
@@ -123,15 +122,12 @@ func TestImageAcceptanceRoundStepsArePaidAndRunOnTheFake(t *testing.T) {
 				t.Errorf("%s step %q must be marked paid: the official side bills it when it accepts it", version, name)
 			}
 		}
-		handler, prefix, err := Handler(version)
-		if version == "jimeng/api-v3" {
-			// The profile's requests name Seedream 4.5, which the default fake
-			// answers with the recorded 404 since the model was stopped (#930); the
-			// legacy fake still draws it, so each acceptance step keeps running on
-			// the fake as the paid request it stands for.
-			server, serverErr := fakeupstream.New(fakeupstream.Config{QueuedPolls: 1, RunningPolls: 1}, jimengapiv3.VersionWithLegacySeedream45())
-			handler, prefix, err = server, jimengapiv3.Prefix, serverErr
-		}
+		// The Jimeng profile's requests name Seedream 4.5, which the default fake
+		// answers with the recorded 404 since the model was stopped (#930);
+		// AlignmentHandler serves the legacy fake that still draws it, as the
+		// fake-upstream-align `fake` run does, so each acceptance step keeps
+		// running on the fake as the paid request it stands for.
+		handler, prefix, err := AlignmentHandler(version)
 		if err != nil {
 			t.Fatal(err)
 		}

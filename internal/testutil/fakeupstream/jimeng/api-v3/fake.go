@@ -200,8 +200,9 @@ func Version() fakeupstream.Version {
 // VersionWithLegacySeedream45 is Version with the retired Seedream 4.5 still
 // drawing pictures, as before #930. Only tests that keep the real 4.5 samples as
 // their baseline (the Adapter's group output, JPEG delivery and 4K size paths,
-// which Seedream 5.5 does not use) may use it; the default stack, the smoke run
-// and every other test use Version.
+// which Seedream 5.5 does not use) and the replay of the 4.5 alignment profile
+// (registry.AlignmentHandler) may use it; the default stack, the smoke run and
+// every other test use Version.
 func VersionWithLegacySeedream45() fakeupstream.Version {
 	return version(true)
 }
