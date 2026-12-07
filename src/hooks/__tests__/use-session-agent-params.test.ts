@@ -115,7 +115,7 @@ it('preserves explicit false and empty strings instead of converting them into a
  */
 describe('unsaved edits are one shared truth and are saved for the Offering they were made for', () => {
   const gpt = 'openai/gpt-image-2/text-to-image';
-  const seedream = 'jimeng/seedream-4-5/text-to-image';
+  const seedream = 'jimeng/seedream-5-5/text-to-image';
 
   it('every reader of the scope sees an edit at once', () => {
     render('s1', gpt).setValue('size', 7);

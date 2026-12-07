@@ -8,17 +8,17 @@ import (
 // defaults to, plus the api/v3 route version.
 const OfficialBase = "https://ark.cn-beijing.volces.com/api/v3"
 
-// Model is the image model the Catalog's Seedream 4.5 Offerings send (the
-// wire samples and alignment probes use it); the Seedream 5.5 Offerings (#819)
-// send doubao-seedream-5-5-261028, whose one real sample is
-// testdata/jimeng-api-v3-seedream-5-5-text-to-image-2026-12-07.
-//
-// Seedream 4.5 has been stopped upstream since 2026-11-24: the default fake
-// answers it with the recorded 404 (#930), so the alignment profile below, which
-// replays the 4.5 round of 2026-10-29, only runs on the legacy fake
-// (VersionWithLegacySeedream45, which registry.AlignmentHandler serves to the
-// fake-upstream-align `fake` run) and an official run of it would get the 404
-// too. A new round has to name a live model.
+// Model is the image model of the alignment round of 2026-10-29: the Seedream
+// 4.5 the Catalog's Offerings sent then (the wire samples and alignment probes
+// use it). Seedream 4.5 has been stopped upstream since 2026-11-24 and is gone
+// from the Catalog and the fake (#933): the fake answers it, like any model it
+// does not serve, with the recorded 404 (#930), and an official run of this
+// profile would get the same, so the profile below has no replayable baseline
+// and its committed alignment report (testdata/alignment-report.*) is the
+// historical record of that round. A new round (#932) has to name a live model
+// (the Catalog's Seedream 5.5 sends doubao-seedream-5-5-261028, whose one real
+// sample is testdata/jimeng-api-v3-seedream-5-5-text-to-image-2026-12-07) and
+// is a real, paid call that needs its own declaration and consent.
 const Model = "doubao-seedream-4-5-251128"
 
 func body(prompt, format string, extra map[string]any) map[string]any {
@@ -85,6 +85,7 @@ func Profile() align.Profile {
 			"图生图的 `image`（data URI 数组）在样本里是不透明占位 ok（wirefixture 的标识符投影拒绝 data URI），fake 只检查提示词。",
 			"官方签名 URL 用 TOS V4 签名（X-Tos-Expires=86400）；样本把它投影成占位。已过期 URL 的响应不是自然过期观测，而是把 X-Tos-Date 改到过去后由官方主机返回的 403 JSON（Code=AccessDenied、Message=Request has expired）。",
 			"内容审核拒绝、402、429、5xx 没有在官方 API 上触发，fake 沿用真实 400 信封并换成文档里的 code。",
+			"本脚本的请求模型是已停服的 Seedream 4.5（2026-11-24 停服；#933 起 Catalog 与 fake 都不再有它）：fake 与官方现在对它都答 404 InvalidEndpointOrModel.NotFound，所以脚本已无可回放的基线，随附的对齐报告只是 2026-10-29 那一轮的历史记录；换成仍在服务的模型重做一轮见 #932（真实调用，须先声明并取得当次同意）。",
 		},
 		Notes: align.Notes{},
 	}

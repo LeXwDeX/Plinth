@@ -249,8 +249,9 @@ func validateProviderDeprecations(entries []ProviderDeprecationSchema, offerings
 }
 
 // validateRetiredGenerationModels checks runtime.frontend.retired_generation_models
-// (#329): the retired model has Offerings but none enabled, and its successor
-// is offered by the same Provider for every capability the retired model had.
+// (#329): the retired model has no enabled Offering, and its successor is
+// offered by the same Provider for every capability the retired model still
+// has an Offering for (none when its Offerings were removed, #933).
 func validateRetiredGenerationModels(entries []RetiredGenerationModel, offerings map[schemacontract.OfferingID]schemacontract.Offering) error {
 	seen := map[string]struct{}{}
 	for index, entry := range entries {
@@ -284,8 +285,12 @@ func validateRetiredGenerationModels(entries []RetiredGenerationModel, offerings
 				}
 			}
 		}
-		if len(retired) == 0 {
-			return fmt.Errorf("%s 的模型 %q 没有任何 Offering", prefix, entry.ModelID)
+		// A model whose Offerings were removed from the Catalog (#933) keeps
+		// only this entry: a saved pick or lock that names its model_id or
+		// "provider/model" pair still moves to the successor, so the successor
+		// must be offered. Its capabilities are then unknown, so none is compared.
+		if len(retired) == 0 && len(successor) == 0 {
+			return fmt.Errorf("%s 的模型 %q 没有任何 Offering，后继模型 %q 也没有启用的 Offering", prefix, entry.ModelID, entry.SuccessorModelID)
 		}
 		for capability := range retired {
 			if _, offered := successor[capability]; !offered {
@@ -318,7 +323,9 @@ type RetiredModelSuccessor struct {
 // RetiredModelSuccessors lists runtime.frontend.retired_generation_models
 // with the successor's display name. The chat service uses it to move a
 // turn's model pick off a retired model; Catalog loading has checked that
-// every successor is offered for every capability the retired model had.
+// every successor is offered for every capability the retired model still has
+// an Offering for (a model whose Offerings were removed, #933, has none to
+// compare, and only an enabled successor Offering is required).
 func (c *Catalog) RetiredModelSuccessors() []RetiredModelSuccessor {
 	var result []RetiredModelSuccessor
 	for _, entry := range c.application.Runtime.Frontend.RetiredGenerationModels {

@@ -23,7 +23,7 @@ func TestReferenceImageLimitsFollowOfficialLimits(t *testing.T) {
 		input      *schema.ImageInputConstraint
 	}{
 		{"openai/gpt-image-2/image-to-image", 52428800, 0, nil},
-		{"jimeng/seedream-4-5/image-to-image", 30_000_000, 0,
+		{"jimeng/seedream-5-5/image-to-image", 30_000_000, 0,
 			&schema.ImageInputConstraint{MinWidth: 15, MinHeight: 15, MaxPixels: 36_000_000, MaxAspectRatio: 16}},
 		{"gemini/gemini-3-pro-image/image-to-image", 14_625_000, 19_500_000, nil},
 		{"meshy/nano-banana-pro/image-to-image", 20_000_000, 0, nil},
@@ -94,7 +94,7 @@ func TestInputImageLimitsRejectInvalidDeclarations(t *testing.T) {
 			reference(doc, "gemini/gemini-3-pro-image/image-to-image")["max_total_encoded_bytes"] = 1000
 		},
 		"aspect ratio below one": func(doc map[string]any) {
-			reference(doc, "jimeng/seedream-4-5/image-to-image")["image_input"].(map[string]any)["max_aspect_ratio"] = 0.5
+			reference(doc, "jimeng/seedream-5-5/image-to-image")["image_input"].(map[string]any)["max_aspect_ratio"] = 0.5
 		},
 	} {
 		var doc map[string]any

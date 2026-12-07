@@ -39,17 +39,6 @@ func newFakeStack(t *testing.T) fakeStack {
 	return newFakeStackWith(t, jimengapiv3.Version())
 }
 
-// newLegacyFakeStack serves the Jimeng fake with the retired Seedream 4.5
-// drawing pictures again (#930). The tests that keep the real 4.5 samples as
-// their baseline (the shipped Offerings of Seedream 4.5, loaded with
-// catalogtest.LoadDefaultWithSeedream45: group output, JPEG delivery and the 4K
-// size paths Seedream 5.5 does not have) use it; the default stack answers 4.5
-// with the recorded 404, like the real service.
-func newLegacyFakeStack(t *testing.T) fakeStack {
-	t.Helper()
-	return newFakeStackWith(t, jimengapiv3.VersionWithLegacySeedream45())
-}
-
 func newFakeStackWith(t *testing.T, jimeng fakeupstream.Version) fakeStack {
 	t.Helper()
 	fake, err := fakeupstream.New(fakeupstream.Config{}, openaiimagesv1.Version(), geminiimagesv1.Version(), jimeng)
@@ -106,10 +95,17 @@ func holedMaskPNG(width, height int) []byte {
 // what it delivered, or the failure.
 func (s fakeStack) startOffering(t *testing.T, c imageConnection, id generation.OfferingID, raw string, store officialAssetStore, inputs map[string][]generation.InputAsset) (generation.Observation, error) {
 	t.Helper()
-	product := catalogtest.LoadDefaultWithSeedream45(t)
+	return s.startOfferingWithKey(t, "test-key", c, id, raw, store, inputs)
+}
+
+// startOfferingWithKey is startOffering with another API key: the fake reads a
+// key that starts with fake-<scenario> as that scenario.
+func (s fakeStack) startOfferingWithKey(t *testing.T, key string, c imageConnection, id generation.OfferingID, raw string, store officialAssetStore, inputs map[string][]generation.InputAsset) (generation.Observation, error) {
+	t.Helper()
+	product := catalogtest.LoadDefaultEnabling(t)
 	offering, input := normalizedInput(t, product, id, raw)
 	adapter, err := schemaimages.New(schemaimages.Config{
-		BaseURL: s.base(c), APIKey: "test-key", HTTPClient: s.server.Client(),
+		BaseURL: s.base(c), APIKey: key, HTTPClient: s.server.Client(),
 		ErrorMapping: declaredImageMapping(t, c.connection), InputAssets: store,
 	})
 	if err != nil {
@@ -153,7 +149,7 @@ func assetNames(id string, count int) string {
 // I17: through the shipped Offerings, each picture arrives at the size the
 // request named, not at a placeholder's.
 func TestOfferingsDeliverThePictureAtTheRequestedSize(t *testing.T) {
-	stack := newLegacyFakeStack(t)
+	stack := newFakeStack(t)
 	openai, gemini, jimeng := imageConnections[0], imageConnections[1], imageConnections[2]
 	store := officialAssetStore{"ref": solidPNG(32, 32), "mask": holedMaskPNG(32, 32)}
 	for _, tc := range []struct {
@@ -176,12 +172,6 @@ func TestOfferingsDeliverThePictureAtTheRequestedSize(t *testing.T) {
 		{"gemini 16:9 2K", gemini, "gemini/gemini-3-pro-image/text-to-image", `{"prompt":"a cube","aspect_ratio":"16:9","image_size":"2K"}`, nil, 1, "jpeg", 2752, 1536},
 		{"gemini edit", gemini, "gemini/gemini-3-pro-image/image-to-image", `{"prompt":"edit","reference_assets":["ref","ref","ref"],"aspect_ratio":"3:4","image_size":"1K"}`,
 			map[string][]generation.InputAsset{"reference_assets": references("ref", 3)}, 1, "png", 896, 1200},
-		{"jimeng default", jimeng, "jimeng/seedream-4-5/text-to-image", `{"prompt":"a cube"}`, nil, 1, "jpeg", 4096, 4096},
-		{"jimeng wide", jimeng, "jimeng/seedream-4-5/text-to-image", `{"prompt":"a cube","size":"5504x3040"}`, nil, 1, "jpeg", 5504, 3040},
-		// The Offering maps the preset 2560x1440 to its 4K-class twin 5504x3040.
-		{"jimeng group", jimeng, "jimeng/seedream-4-5/text-to-image", `{"prompt":"a cube","size":"2560x1440","sequential_image_generation":"auto","max_images":2}`, nil, 2, "jpeg", 5504, 3040},
-		{"jimeng edit", jimeng, "jimeng/seedream-4-5/image-to-image", `{"prompt":"edit","reference_assets":["ref","ref"],"size":"4704x3520"}`,
-			map[string][]generation.InputAsset{"reference_assets": references("ref", 2)}, 1, "jpeg", 4704, 3520},
 		// #819: Seedream 5.5 answers PNG (output_format is fixed to png) at its own sizes.
 		{"seedream 5.5 default", jimeng, "jimeng/seedream-5-5/text-to-image", `{"prompt":"a cube"}`, nil, 1, "png", 2880, 2880},
 		{"seedream 5.5 wide", jimeng, "jimeng/seedream-5-5/text-to-image", `{"prompt":"a cube","size":"3840x2160"}`, nil, 1, "png", 3840, 2160},
@@ -206,21 +196,22 @@ func TestOfferingsDeliverThePictureAtTheRequestedSize(t *testing.T) {
 	}
 }
 
-// #930: the default Jimeng fake answers the stopped Seedream 4.5 with the
-// recorded 404 InvalidEndpointOrModel.NotFound, as the real service has since
-// 2026-11-24, and the connection reads it as the upstream denying the model (not
-// the person's input, and not worth a resubmission). The shipped Schema keeps
-// the 4.5 Offerings for history only, so the request goes out through the
-// variant that still enables them.
-func TestRetiredSeedream45ReadsAsDeniedThroughTheDefaultFake(t *testing.T) {
+// #930, #933: the 404 InvalidEndpointOrModel.NotFound the real service answers
+// for a model it does not serve (the stopped Seedream 4.5 in the 2026-12-07
+// probe) is read by the connection as the upstream denying the model (not the
+// person's input, and not worth a resubmission). The Catalog has no Offering of
+// an unserved model any more, so the 404 comes through the fake's model-not-found
+// scenario (key prefix fake-model-not-found) on the shipped Seedream 5.5
+// Offerings; it is the same recorded envelope.
+func TestUnservedModelNotFoundReadsAsDeniedThroughTheFake(t *testing.T) {
 	stack := newFakeStack(t)
-	for _, id := range []generation.OfferingID{"jimeng/seedream-4-5/text-to-image", "jimeng/seedream-4-5/image-to-image"} {
+	for _, id := range []generation.OfferingID{"jimeng/seedream-5-5/text-to-image", "jimeng/seedream-5-5/image-to-image"} {
 		raw, inputs := `{"prompt":"a cube"}`, map[string][]generation.InputAsset(nil)
 		if strings.HasSuffix(string(id), "image-to-image") {
 			raw, inputs = `{"prompt":"edit","reference_assets":["ref"]}`, map[string][]generation.InputAsset{"reference_assets": references("ref", 1)}
 		}
 		store := officialAssetStore{"ref": solidPNG(64, 64)}
-		_, err := stack.startOffering(t, imageConnections[2], id, raw, store, inputs)
+		_, err := stack.startOfferingWithKey(t, "fake-model-not-found", imageConnections[2], id, raw, store, inputs)
 		var provider *generation.ProviderError
 		if !errors.As(err, &provider) || provider.Failure == nil ||
 			provider.Failure.Class != generation.FailureUpstreamDenied || provider.Failure.Retryable {
@@ -312,8 +303,8 @@ func TestSeedream55OfferingDeliversTransparency(t *testing.T) {
 // I18: a reference list at the Offering's limit is accepted by the fake, one
 // over it is refused, and the limit the Offering declares is the official one.
 func TestFakeReferenceLimitsMatchTheOfferings(t *testing.T) {
-	product := catalogtest.LoadDefaultWithSeedream45(t)
-	stack := newLegacyFakeStack(t)
+	product := catalogtest.LoadDefaultEnabling(t)
+	stack := newFakeStack(t)
 	store := officialAssetStore{"ref": solidPNG(32, 32)}
 	for _, tc := range []struct {
 		c        imageConnection
@@ -322,7 +313,6 @@ func TestFakeReferenceLimitsMatchTheOfferings(t *testing.T) {
 	}{
 		{imageConnections[0], "openai/gpt-image-2/image-to-image", 16},
 		{imageConnections[1], "gemini/gemini-3-pro-image/image-to-image", 14},
-		{imageConnections[2], "jimeng/seedream-4-5/image-to-image", 14},
 		{imageConnections[2], "jimeng/seedream-5-5/image-to-image", 10},
 	} {
 		t.Run(string(tc.offering), func(t *testing.T) {
@@ -374,8 +364,8 @@ func TestFakeReferenceLimitsMatchTheOfferings(t *testing.T) {
 // sizes around every bound, the fake answers 200 exactly where the Catalog
 // accepts the size.
 func TestFakeSizeRulesAgreeWithTheCatalog(t *testing.T) {
-	product := catalogtest.LoadDefaultWithSeedream45(t)
-	stack := newLegacyFakeStack(t)
+	product := catalogtest.LoadDefaultEnabling(t)
+	stack := newFakeStack(t)
 	edges := []int{1, 16, 480, 512, 624, 640, 720, 1008, 1024, 1280, 1440, 1536, 1920, 2048, 2560, 3000, 3840, 3856, 4000, 4096, 4097, 4112, 8192}
 	var grid [][2]int
 	for _, width := range edges {
@@ -386,10 +376,6 @@ func TestFakeSizeRulesAgreeWithTheCatalog(t *testing.T) {
 	// A size the Catalog accepts is drawn at full size by the fake, and Seedream
 	// sizes reach 16 million pixels, so its probes sit right at each bound
 	// instead of covering a grid.
-	seedreamBounds := [][2]int{
-		{2560, 1440}, {2559, 1440}, {1920, 1920}, {1919, 1920}, {4096, 4096}, {4097, 4096}, {16384, 1024}, {16400, 1024},
-		{8192, 512}, {8208, 512}, {512, 8192}, {512, 8208}, {3750, 1250}, {1000, 1000}, {9000, 500}, {1, 1}, {2048, 2048}, {1024, 3600},
-	}
 	seedream55Bounds := [][2]int{
 		{2880, 2880}, {2881, 2880}, {3840, 2160}, {3841, 2160}, {1280, 720}, {1279, 720}, {960, 960}, {959, 960},
 		{3840, 240}, {3856, 240}, {240, 3840}, {1, 1}, {4096, 4096},
@@ -402,9 +388,6 @@ func TestFakeSizeRulesAgreeWithTheCatalog(t *testing.T) {
 	}{
 		{imageConnections[0], "openai/gpt-image-2/text-to-image", grid, func(size string) map[string]any {
 			return map[string]any{"model": openaiimagesv1.Model, "prompt": "x", "size": size, "quality": "low"}
-		}},
-		{imageConnections[2], "jimeng/seedream-4-5/text-to-image", seedreamBounds, func(size string) map[string]any {
-			return map[string]any{"model": jimengapiv3.Model, "prompt": "x", "size": size, "response_format": "b64_json"}
 		}},
 		// #819: Seedream 5.5 has its own bounds (921600 to 8294400 pixels).
 		{imageConnections[2], "jimeng/seedream-5-5/text-to-image", seedream55Bounds, func(size string) map[string]any {
@@ -456,8 +439,8 @@ func TestFakeSizeRulesAgreeWithTheCatalog(t *testing.T) {
 // Every size option the Offerings list is a size the fake draws, and every
 // documented Gemini option is accepted.
 func TestFakeAcceptsEveryOfferingSizeOption(t *testing.T) {
-	product := catalogtest.LoadDefaultWithSeedream45(t)
-	stack := newLegacyFakeStack(t)
+	product := catalogtest.LoadDefaultEnabling(t)
+	stack := newFakeStack(t)
 	for _, tc := range []struct {
 		c        imageConnection
 		offering generation.OfferingID
@@ -466,7 +449,6 @@ func TestFakeAcceptsEveryOfferingSizeOption(t *testing.T) {
 	}{
 		{imageConnections[1], "gemini/gemini-3-pro-image/text-to-image", "aspect_ratio", func(v string) string { return fmt.Sprintf(`{"prompt":"x","aspect_ratio":%q,"image_size":"1K"}`, v) }},
 		{imageConnections[1], "gemini/gemini-3-pro-image/text-to-image", "image_size", func(v string) string { return fmt.Sprintf(`{"prompt":"x","image_size":%q}`, v) }},
-		{imageConnections[2], "jimeng/seedream-4-5/text-to-image", "size", func(v string) string { return fmt.Sprintf(`{"prompt":"x","size":%q}`, v) }},
 		{imageConnections[2], "jimeng/seedream-5-5/text-to-image", "size", func(v string) string { return fmt.Sprintf(`{"prompt":"x","size":%q}`, v) }},
 	} {
 		offering := officialOffering(t, product, tc.offering)
@@ -500,7 +482,7 @@ func TestFakeProducesEveryCodeTheJimengCatalogMaps(t *testing.T) {
 	jimeng := imageConnections[2]
 	for code := range mapping.UpstreamCodeMap {
 		t.Run(code, func(t *testing.T) {
-			body, _ := json.Marshal(map[string]any{"model": jimengapiv3.Model, "prompt": "x", "size": "2048x2048"})
+			body, _ := json.Marshal(map[string]any{"model": "doubao-seedream-5-5-261028", "prompt": "x", "size": "2880x2880"})
 			request, _ := http.NewRequest(http.MethodPost, stack.base(jimeng)+"/api/v3/images/generations", bytes.NewReader(body))
 			request.Header.Set("Content-Type", "application/json")
 			request.Header.Set("Authorization", "Bearer test-key")
@@ -551,7 +533,7 @@ func TestJimengConnectionReadsTheBurstAndModelAccessCodes(t *testing.T) {
 // limit" (#543, F1). The table is constructed: if the real 4K sizes differ the
 // bound is re-checked in the real round.
 func TestOfferingsTakeAGemini4KPNGBackAsAReference(t *testing.T) {
-	stack := newLegacyFakeStack(t)
+	stack := newFakeStack(t)
 	gemini := imageConnections[1]
 	ratios := []string{"1:1", "2:3", "3:2", "3:4", "4:3", "4:5", "5:4", "9:16", "16:9", "21:9"}
 	back := []struct {
@@ -561,7 +543,7 @@ func TestOfferingsTakeAGemini4KPNGBackAsAReference(t *testing.T) {
 	}{
 		{imageConnections[0], "openai/gpt-image-2/image-to-image", `{"prompt":"edit","reference_assets":["ref"],"size":"1024x1024"}`},
 		{gemini, "gemini/gemini-3-pro-image/image-to-image", `{"prompt":"edit","reference_assets":["ref"],"aspect_ratio":"3:4","image_size":"4K"}`},
-		{imageConnections[2], "jimeng/seedream-4-5/image-to-image", `{"prompt":"edit","reference_assets":["ref"],"size":"4704x3520"}`},
+		{imageConnections[2], "jimeng/seedream-5-5/image-to-image", `{"prompt":"edit","reference_assets":["ref"],"size":"3840x2160"}`},
 	}
 	for _, ratio := range ratios {
 		t.Run(ratio, func(t *testing.T) {

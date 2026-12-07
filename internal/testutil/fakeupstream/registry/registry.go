@@ -48,19 +48,3 @@ func Handler(version string) (http.Handler, string, error) {
 	}
 	return nil, "", fmt.Errorf("registry: unknown version %q", version)
 }
-
-// AlignmentHandler is Handler for replaying a version's alignment profile
-// (the offline `fake` run of fake-upstream-align). The Jimeng profile still
-// replays the Seedream 4.5 round of 2026-10-29, which the default fake answers
-// with the retired-model 404 since #930, so it runs on the legacy fake that
-// still draws 4.5 pictures; every other version uses Handler.
-func AlignmentHandler(version string) (http.Handler, string, error) {
-	if version == "jimeng/api-v3" {
-		server, err := fakeupstream.New(fakeupstream.Config{QueuedPolls: 1, RunningPolls: 1}, jimengapiv3.VersionWithLegacySeedream45())
-		if err != nil {
-			return nil, "", err
-		}
-		return server, jimengapiv3.Prefix, nil
-	}
-	return Handler(version)
-}

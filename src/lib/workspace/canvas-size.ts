@@ -191,7 +191,7 @@ export interface CanvasTurnOutput {
 
 /**
  * The legal output size closest to a picture of `canvas` pixels (#284/#308): each output-size parameter the person
- * may choose is set to its canvasSizeChoice, then the Offering's forced_when applies (Seedream turns 2048x2048 into
+ * may choose is set to its canvasSizeChoice, then the Offering's forced_when applies (the former Seedream 4.5 declaration turned 2048x2048 into
  * 4096x4096). A larger size of the same shape still follows the picture; a smaller one or another shape is the
  * nearest legal size. Inpainting reads it (its result must match the canvas pixels), and so does one reference
  * picture (referenceTurnOutput). A canvas turn uses canvasRatioTurnOutput since #653. Null when the Offering has no

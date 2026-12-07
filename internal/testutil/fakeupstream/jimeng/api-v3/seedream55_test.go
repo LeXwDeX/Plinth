@@ -15,7 +15,7 @@ import (
 )
 
 // Seedream 5.5 (#819): the fake follows the current official pages (read
-// 2026-12-03) for this model only, the 4.0 and 4.5 rules stay as they were.
+// 2026-12-03) for this model only, the 4.0 rules stay as they were.
 const model55 = "doubao-seedream-5-5-261028"
 
 func request55(extra map[string]any) map[string]any {
@@ -121,13 +121,12 @@ func TestSeedream55SizeRulesAreItsOwn(t *testing.T) {
 			t.Fatalf("size %s must be refused for 5.5: %d", refused, status)
 		}
 	}
-	// The 4.5 rules are unchanged on the legacy fake (#930): 4096x4096 and 4K,
-	// which 5.5 refuses, are still accepted for 4.5.
-	legacy := newLegacyFixture(t, fakeupstream.Config{})
+	// The 4.0 rules are unchanged: 4096x4096 and 4K, which 5.5 refuses, are
+	// still accepted for 4.0.
 	for _, accepted := range []string{"4K", "4096x4096"} {
-		request := request55(map[string]any{"size": accepted, "model": Model})
-		if status, body := post55(legacy, request); status != http.StatusOK {
-			t.Fatalf("4.5 must still accept %s: %d %v", accepted, status, body)
+		request := request55(map[string]any{"size": accepted, "model": model40})
+		if status, body := post55(f, request); status != http.StatusOK {
+			t.Fatalf("4.0 must still accept %s: %d %v", accepted, status, body)
 		}
 	}
 }
@@ -148,9 +147,9 @@ func TestSeedream55ReferenceLimitIsTen(t *testing.T) {
 	if status != http.StatusBadRequest || testkit.Field(t, body, "error", "param") != "image" {
 		t.Fatalf("11 references must be refused: %d %v", status, body)
 	}
-	// 4.5 still takes 14 on the legacy fake (#930).
-	if status, body := post55(newLegacyFixture(t, fakeupstream.Config{}), request55(map[string]any{"model": Model, "image": references(14)})); status != http.StatusOK {
-		t.Fatalf("4.5 must still accept 14 references: %d %v", status, body)
+	// 4.0 still takes 14.
+	if status, body := post55(f, request55(map[string]any{"model": model40, "image": references(14)})); status != http.StatusOK {
+		t.Fatalf("4.0 must still accept 14 references: %d %v", status, body)
 	}
 }
 
@@ -222,9 +221,9 @@ func TestSeedream55ReferenceDataURIFormats(t *testing.T) {
 	if status != http.StatusBadRequest || testkit.Field(t, body, "error", "param") != "image" {
 		t.Fatalf("a 1x1 PNG is below the 15 pixel floor: %d %v", status, body)
 	}
-	// Seedream 4.5 keeps accepting what it accepted on the legacy fake (#930).
-	if status, body := post55(newLegacyFixture(t, fakeupstream.Config{}), request55(map[string]any{"model": Model, "image": []string{"data:image/PNG;base64," + pixel}})); status != http.StatusBadRequest || testkit.Field(t, body, "error", "param") != "image" {
-		t.Fatalf("4.5 format handling changed: %d %v", status, body)
+	// Seedream 4.0 keeps reading what the 5.5 format check refuses.
+	if status, body := post55(f, request55(map[string]any{"model": model40, "image": []string{"data:image/PNG;base64," + pixel}})); status != http.StatusBadRequest || testkit.Field(t, body, "error", "param") != "image" {
+		t.Fatalf("4.0 format handling changed: %d %v", status, body)
 	}
 }
 
@@ -316,8 +315,9 @@ func TestSeedream55FakeMatchesTheRealSample(t *testing.T) {
 			}
 		case http.StatusNotFound:
 			// The real service stopped Seedream 4.5 (404, #930): the probe sent
-			// only the model, no prompt, and the default fake answers the
-			// recorded body byte for byte (the 404 comes before the prompt check).
+			// only the model, no prompt, and the fake, which does not serve that
+			// model, answers the recorded body byte for byte (the 404 comes
+			// before the prompt check).
 			sampled := map[string]any{}
 			if err := json.Unmarshal(exchange.Request.Body.JSON, &sampled); err != nil {
 				t.Fatal(err)

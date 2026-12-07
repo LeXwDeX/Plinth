@@ -482,7 +482,7 @@ func mergeFetch(replayed, live []align.Obs) []align.Obs {
 func runFake(profile align.Profile, private, stem, fakeURL, fakeKey string) error {
 	target := align.Target{Name: "fake", Key: fakeKey, NoPollDelay: true, BodyHook: profile.FakeBodyHook}
 	if fakeURL == "" {
-		handler, prefix, err := registry.AlignmentHandler(profile.Provider + "/" + profile.API)
+		handler, prefix, err := registry.Handler(profile.Provider + "/" + profile.API)
 		if err != nil {
 			return err
 		}
