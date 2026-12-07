@@ -9,7 +9,7 @@
 
 **产品平台**：本项目仅面向 PC。新增工作区 UI 验收覆盖 Chromium/WebKit 的桌面视口，默认使用 1366×768、1440×900、1920×1080，并检查鼠标、键盘及缩小的 PC 浏览器窗口。历史移动验收记录保留，不作为新功能的目标设备矩阵。浏览器全新上下文、禁用缓存和同源资源检查继续必做。
 - 内部环境按名称区分（具体主机、端口与目录只在本地 `deploy/local/environments.json`）：`dev-test` 为多业务共用主机上的测试栈；`prod` 为独立主机上的生产环境，只晋级 `dev-test` 已完成 L0/L1/L1 Agent 及相关验收的精确 `main` revision。`legacy-formal` 已下线，不是可部署环境（存档 #74）。
-- 部署按环境名进行，入口 `docs/deployment.md`（目标在本地 `deploy/local/environments.json`）。`prod`（#270）只经 `scripts/release-env.py release prod --acceptance-note <noteID>` 接收已在 `dev-test` 发布成功且 L0、L1、L1 Agent 与相关验收全部 PASS 的精确 `main` revision；晋级后用 `release-env.py smoke prod -- <冒烟脚本>` 跑 L0、L1、L1 Agent 并核对容器 OCI revision。真实付费生成须当次取得用户同意（`AGENTS.md`「验收要求」）。
+- 部署按环境名进行，入口 `docs/deployment.md`（目标在本地 `deploy/local/environments.json`）。`prod`（#270）只经 `scripts/release-env.py prepare prod --release-version <名称> --acceptance-note <noteID>` 与确认后的 `activate prod`（#733）接收已在 `dev-test` 发布成功且 L0、L1、L1 Agent 与相关验收全部 PASS 的精确 `main` revision；晋级后用 `release-env.py smoke prod -- <冒烟脚本>` 跑 L0、L1、L1 Agent 并核对容器 OCI revision。真实付费生成须当次取得用户同意（`AGENTS.md`「验收要求」）。
 - LLM、OpenAI/Gemini 生图与对话的测试接线以 `production/runtime.env`
   的 `LLM_BASE_URL`、`OPENAI_BASE_URL` 为准；均指向 llms 正式服务器
   网关的 `/v1`（地址在 dev-test 运行环境文件 `LLM_BASE_URL`），不使用同机代理测试端口或历史 llms-proxy 端口。

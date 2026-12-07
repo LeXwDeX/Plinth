@@ -1537,9 +1537,14 @@ def main(argv=None):
     records = issue_records(numbers, os.environ, comments)
     review_fetch, pulls_fetch = gh_codex(args.repo) if not os.environ.get(CODEX_FILE_VARIABLE) and shutil.which("gh") \
         else (None, None)
+    # #921: a "Merge pull request #N" merge already names its PR (in pr_commits), so it is never an unowned merge.
+    named = {commit["sha"] for commit in changes["commits"]
+             if len(commit["parents"]) == 2 and pr_number(commit["message"]) is not None}
+    side_parents = {sha: parents for sha, parents
+                    in merge_side_parents(args.repo, changes["base_revision"], changes["head"]).items()
+                    if sha not in named}
     pr_numbers, pr_error = codex_pull_numbers(first_parent_commits(args.repo, changes["base_revision"], changes["head"]),
-                                              list(changes["pr_commits"]), os.environ, pulls_fetch,
-                                              merge_side_parents(args.repo, changes["base_revision"], changes["head"]))
+                                              list(changes["pr_commits"]), os.environ, pulls_fetch, side_parents)
     codex = {"prs": codex_reviews(pr_numbers, os.environ, review_fetch), "error": pr_error}
     result = decide(changes, matrix_text, rules_text, source, args.phase, revisions, ci, key_reports,
                     real_2d_report, records, real_calls_report, register, codex)

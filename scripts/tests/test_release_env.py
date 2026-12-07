@@ -1535,7 +1535,8 @@ class ProviderKeysTest(unittest.TestCase):
             self.assertEqual(release_env.post_release_smoke(document, "dev-test", "fake"), 0)
 
     def test_every_other_release_shape_writes_its_own_key_report(self):
-        # B: live and mixed dev-test releases and the prod --build-on-host path skip L0/L1 but not the key check.
+        # B: live and mixed dev-test releases skip L0/L1 but not the key check. The prod rows call post_release_smoke
+        # directly: since #733 `release prod` refuses before it, so they only pin the helper's own behaviour.
         document = ProdPhaseTest().document()
         for name, shape, keys, code in (("dev-test", "live", "pass", 0), ("dev-test", "mixed", "fail", 1),
                                         ("prod", "live", "pass", 0), ("prod", "live", "fail", 1)):

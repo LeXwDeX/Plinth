@@ -1817,6 +1817,23 @@ class CodexReviewTests(unittest.TestCase):
                 result = json.loads(output.getvalue())
                 self.assertEqual(result["status"], "fail")
                 self.assertIn(expected, "\n".join(result["reasons"]))
+            # A "Merge pull request #N" merge names its PR in the subject: it is not an unowned merge, even when the
+            # lookup lists nothing for it or its side parent (the gate goes on to check #13's Codex state).
+            git(repo, "checkout", "-q", "-b", "feat2")
+            Path(repo, "b.txt").write_text("b\n", encoding="utf-8")
+            git(repo, "add", "b.txt")
+            git(repo, "commit", "-q", "-m", "docs: b\n\nIssue: #12")
+            side2 = git(repo, "rev-parse", "HEAD")
+            git(repo, "checkout", "-q", "main")
+            git(repo, "merge", "-q", "--no-ff", "feat2", "-m", "Merge pull request #13 from owner/feat2")
+            head2 = git(repo, "rev-parse", "HEAD")
+            path.write_text(json.dumps({"pulls": {head2[:8]: [], side2[:8]: []}, "prs": {}}), encoding="utf-8")
+            output = io.StringIO()
+            with mock.patch.dict(os.environ, {gate.CODEX_FILE_VARIABLE: str(path)}), contextlib.redirect_stdout(output):
+                gate.main(["--repo", repo, "--base", head, "--head", head2, "--json"])
+            reasons = "\n".join(json.loads(output.getvalue())["reasons"])
+            self.assertNotIn("不当作直接推送", reasons)
+            self.assertIn("#13", reasons)
 
     def test_main_reads_the_codex_state_of_the_range(self):
         host = "gw-internal.corp-fixture.invalid"

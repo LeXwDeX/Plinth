@@ -140,7 +140,7 @@
 
 `related` 覆盖本次改动涉及的浏览器与 Agent 验收（本次需要 L2 真实模型链路时，只在用户当次同意后按 `scripts/smoke/README.md` 执行并计入，见 `AGENTS.md`「上游接口与 Fake」）。脚本无法判断「稳定」本身：报告只能在全部检查实际通过后写入，有失败、跳过或软失败就不写。
 
-格式 1（`"prod_promotion": 1`，没有 `release_gate`）是 #707 之前的历史回执：`scripts/release-promotion.py` 仍能解析它，#2 里已有的旧回执不需要补门禁；但 `release-env.py release prod` 对每一次新的晋级都要求格式 2，格式 1 报告、缺 `release_gate`、门禁回执的 revision 不一致或 `status` 不是 `pass` 一律拒绝，且不联系目标主机。
+格式 1（`"prod_promotion": 1`，没有 `release_gate`）是 #707 之前的历史回执：`scripts/release-promotion.py` 仍能解析它，#2 里已有的旧回执不需要补门禁；但 `release-env.py prepare prod` 对每一次新的晋级都要求格式 2，格式 1 报告、缺 `release_gate`、门禁回执的 revision 不一致或 `status` 不是 `pass` 一律拒绝，且不联系目标主机。
 
 ### 机器冒烟报告（`release-env.py` 自动产出，#411）
 

@@ -176,7 +176,7 @@ python3 scripts/release-gate.py --base <上一个 tag> --head <候选完整 SHA>
 
 本次发布范围（`--base..--head`）里每个已合并的 PR，最后一次 Codex 审核必须已完成、审的是 PR 当前 head、没有未解决发现；两个阶段规则相同，不需要给文件。
 
-- **PR 的来源**：提交标题 `Merge pull request #N …` 的 `N`，加上 `--base..--head` 第一父提交线（`git rev-list --first-parent`）上每个提交所属的已合并 PR（`gh api repos/<仓库>/commits/<SHA>/pulls`，只取 `merged_at` 非空的）。合并提交标题不一定带 PR 号（现行合并写成 `merge: …`），所以以接口为准。没有合并的 PR（例如直接推送的单父提交）不核对。**两父合并提交**（#921）自身查不到已合并 PR 时（本地改基后手工 `merge:`、PR 关闭后本地合入，GitHub 上没标已合并），再查它的第二父提交；仍查不到则 `FAIL`（原因写「合并提交 <前 8 位> 及其第二父提交都不属于任何已合并的 PR」），不当作直接推送。
+- **PR 的来源**：提交标题 `Merge pull request #N …` 的 `N`，加上 `--base..--head` 第一父提交线（`git rev-list --first-parent`）上每个提交所属的已合并 PR（`gh api repos/<仓库>/commits/<SHA>/pulls`，只取 `merged_at` 非空的）。合并提交标题不一定带 PR 号（现行合并写成 `merge: …`），所以以接口为准。没有合并的 PR（例如直接推送的单父提交）不核对。**两父合并提交**（#921）自身查不到已合并 PR 时（本地改基后手工 `merge:`、PR 关闭后本地合入，GitHub 上没标已合并），再查它的第二父提交；仍查不到则 `FAIL`（原因写「合并提交 <前 8 位> 及其第二父提交都不属于任何已合并的 PR」），不当作直接推送；标题已是 `Merge pull request #N …` 的合并提交以 `N` 为准，不走这条检查。
 - **状态标记**：Codex 在 PR 评论里留下一行机器可读的 HTML 注释 `<!-- codex-review-state:v1 {"code_review": {"status", "commit_sha", "has_any_findings", "has_unresolved_findings"}, "security_review": {...}} -->`。只认 Codex 自己账号（`chatgpt-codex-connector`）写的评论，别人评论里伪造的标记不算；有多条时取最后更新的一条；只看 `code_review`，`security_review` 不参与。
 - **判定**（任一项不满足即 `FAIL`，原因前缀「Codex 审核：」，逐个 PR 写 `#N：…`）：`status` 是 `completed`；`commit_sha` 等于该 PR 当前 head（`gh api repos/<仓库>/pulls/<N>` 的 `head.sha`；合并后 head 不变，旧 head 的审核不算）；`has_unresolved_findings` 是 `false`（`true`、空、缺字段都不算）。没有任何标记（Codex 没审、没触发、评论读不到）也是 `FAIL`：审核未完成。没有豁免表，也不加「用户同意免审」的豁免通道（#921）：某个 PR 确实不需要 Codex 审核时（机器人 PR、紧急合并），须由用户在聊天里同意放宽并写进变更记录，这条路径本来就是规则的放宽流程，不在脚本里另开口子。
 - **读不到即失败**：PR 列表、PR 的 head 或评论读不到（没有 `gh`、`origin` 不是 GitHub、接口失败）一律 `FAIL`，不当作通过。环境变量 `RELEASE_GATE_CODEX_FILE` 指向一个 JSON 对象时代替 `gh`（测试与离线运行）：`{"pulls": {"<提交 SHA 或前 8 位以上>": [PR 号]}, "prs": {"<PR 号>": {"head": "<完整 SHA>", "comments": [{"author": "...", "body": "...", "updated_at": "..."}]}}}`；第一父提交线上每个提交都要在 `pulls` 里列出（PR 号写整数，直接推送写 `[]`）；两父合并提交写 `[]` 时它的第二父提交也要列出（#921），两边都是 `[]` 判 `FAIL`；漏列、或任一匹配键的值不是整数数组（如 `917`、`["917"]`、`null`）的提交与 `gh` 读不到一样判 `FAIL`。
@@ -192,7 +192,7 @@ python3 scripts/release-gate.py --base <上一个 tag> --head <候选完整 SHA>
 {"release_gate": 1, "revision": "<完整 40 位 SHA>", "status": "pass", "rules_version": <本文件变更记录条数>, "base": "<上一个 tag>", "changed_issues": [704, 705], "checked_at": "<UTC 日期>"}
 ```
 
-晋级时，`prod_promotion` 验收报告（格式 2）的 `release_gate.evidence` 指向这条评论；`scripts/release-env.py release prod` 读取该评论，要求其中恰有一个 `release_gate` 块、`revision` 与候选完整一致、`status` 为 `pass`，否则拒绝晋级且不联系目标主机（格式见 `docs/deployment.md` §4）。
+晋级时，`prod_promotion` 验收报告（格式 2）的 `release_gate.evidence` 指向这条评论；`scripts/release-env.py prepare prod` 读取该评论，要求其中恰有一个 `release_gate` 块、`revision` 与候选完整一致、`status` 为 `pass`，否则拒绝晋级且不联系目标主机（格式见 `docs/deployment.md` §4）。
 
 ## 豁免清单
 
