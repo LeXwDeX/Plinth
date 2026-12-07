@@ -91,7 +91,8 @@ func TestOfficialRefusesTheRealRoundRodinStepsWithoutConfirmation(t *testing.T) 
 
 // #540: the acceptance-round steps the image profiles gained are costlier
 // than the routine refresh, so an official run skips them unless -steps names
-// them. The default paid list (what -confirm-paid has to acknowledge) leaves
+// them (so does Jimeng's generations-b64, which already has a real sample and
+// is not sent again, #932). The default paid list (what -confirm-paid has to acknowledge) leaves
 // them out, naming one brings it in, and the fake and compare commands keep
 // the whole script.
 func TestOfficialRunSkipsOptInStepsUnlessNamed(t *testing.T) {

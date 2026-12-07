@@ -24,9 +24,11 @@ const Model = "doubao-seedream-5-5-261028"
 // Offering's request_template plus its default parameters) sends for a 1024x1024
 // PNG with the product's fixed result transport and no watermark. Seedream 5.5
 // has no group generation and no optimize_prompt_options, so neither field is
-// sent. size is the smallest accepted resolution (921600 to 8294400 total
-// pixels); a smaller one costs less than the Offering's default 2880x2880
-// (4096 output tokens, as the sample reports).
+// sent. size is the 1K square (1048576 pixels, 4096 output tokens as the
+// sample reports), the size of the one real sample, so the round compares like
+// with like; it is far below the Offering's default 2880x2880. It is not the
+// documented minimum (921600 total pixels, e.g. 1280x720): a WxH at that floor
+// would be marginally cheaper if the service bills by output tokens.
 func body(prompt, format string, extra map[string]any) map[string]any {
 	request := map[string]any{
 		"model": Model, "prompt": prompt, "size": "1024x1024", "background": "auto", "output_format": "png",
@@ -39,8 +41,8 @@ func body(prompt, format string, extra map[string]any) map[string]any {
 }
 
 // Profile is the alignment script of the Jimeng fake, for Seedream 5.5 (#932).
-// One request per response shape at the smallest size (1024x1024, 4096 output
-// tokens): each paid request is sent once.
+// One request per response shape at 1024x1024 (the 1K square of the real
+// sample, 4096 output tokens): each paid request is sent once.
 //
 // generations-b64 already has a real sample (2026-12-07), so it is opt-in: an
 // official run sends it only when -steps names it, and it is not repeated in
@@ -79,7 +81,7 @@ func Profile() align.Profile {
 			},
 		},
 		RequestNotes: []string{
-			"每个付费请求只发一次：1024x1024（Seedream 5.5 接受的最小档，响应 usage 为 4096 output tokens）；url 响应形态一次（随后取回签名 URL 的图片字节），图生图一次（b64_json，一张 64x64 参考图，官方下限 15 像素）。请求体按平台 Adapter（jimeng-images.v1）对 5.5 Offering 实际发送的形态：model、prompt、size、background（默认 auto）、output_format png、watermark false、response_format，图生图另有 image（data URI 数组）；5.5 没有组图与 optimize_prompt_options，不发这两类字段。Plinth 的 Offering 把 response_format 固定为 b64_json，url 形态由 Adapter 支持但目前不被 Schema 使用。",
+			"每个付费请求只发一次：1024x1024（1K 正方形，与唯一的真实样本同尺寸，响应 usage 为 4096 output tokens；官方面积下限是 921600 像素，如 1280x720，1024x1024 不是最小值）；url 响应形态一次（随后取回签名 URL 的图片字节），图生图一次（b64_json，一张 64x64 参考图，官方下限 15 像素）。请求体按平台 Adapter（jimeng-images.v1）对 5.5 Offering 实际发送的形态：model、prompt、size、background（默认 auto）、output_format png、watermark false、response_format，图生图另有 image（data URI 数组）；5.5 没有组图与 optimize_prompt_options，不发这两类字段。Plinth 的 Offering 把 response_format 固定为 b64_json，url 形态由 Adapter 支持但目前不被 Schema 使用。",
 			"generations-b64 已有 2026-12-07 的真实样本（testdata/jimeng-api-v3-seedream-5-5-text-to-image-2026-12-07），标 OptIn：默认的官方运行不发，只有 -steps 点名才发，对齐时不再发。该样本是本地直连探测，请求体没有 background 字段，而 Adapter 默认发送 background=auto，所以本脚本的请求比样本多这一个字段，真实运行里 generations-url 与 edits-b64 会第一次验证官方接受 background=auto。",
 			"generations-invalid-size（OptIn）是低于官方面积下限（921600 像素）的 512x512，预期是 400 InvalidParameter；官方的 400 信封与 param 是要取的证据，fake 的对应行为在那之前是 constructed。需要发时按 AGENTS.md 说明次数与预计费用并取得当次同意；服务若接受请求会计费，所以标 Paid。",
 			"没有沿用 4.5 一轮（#540）的 4096x4096 文生图与双参考图编辑、组图（max_images）与 1024x1024 小于面积下限三个步骤：5.5 最高 2880x2880（8294400 像素），不支持组图，这些请求对它没有意义；4.5 的真实答复只保留在历史报告里。",
