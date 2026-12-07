@@ -2597,6 +2597,10 @@ func (orchestrator *Orchestrator) agentRequest(
 		domainContexts = snapshot.DomainContext
 	}
 	sections := &promptSectionList{}
+	// The approval mode is read once per model request and shared by the
+	// approval, candidates and step blocks (#872): a switch while the request
+	// is assembled cannot split them, and the next request reads it again.
+	approval := orchestrator.readApprovalMode(ctx, ownerID, sessionID)
 	sections.add("base", basePrompt)
 	if domainContext := domainContexts[options.CreativeDomain]; domainContext != "" {
 		sections.add("domain", "\n\n"+domainContext)
@@ -2611,16 +2615,16 @@ func (orchestrator *Orchestrator) agentRequest(
 		sections.add("skill_directory", orchestrator.skillDirectoryPrompt(ctx, registry, scope, options))
 		sections.add("concept_directions", orchestrator.conceptDirectionsPrompt(registry, scope))
 		sections.add("session_parameters", orchestrator.sessionParametersPrompt(ownerID, sessionID))
-		sections.add("candidates", orchestrator.candidatesPrompt(ctx, registry, scope, ownerID, sessionID))
+		sections.add("candidates", orchestrator.candidatesPrompt(registry, scope, approval))
 		sections.add("scope", orchestrator.scopePrompt(registry, scope))
 	}
 	// The session's real approval mode follows the scope it must not be mixed
 	// up with (#7).
-	sections.add("approval", orchestrator.approvalModePrompt(ctx, ownerID, sessionID))
+	sections.add("approval", orchestrator.approvalModePrompt(ctx, ownerID, sessionID, approval))
 	// The 3D step facts follow the approval section and appear only in a
 	// steps session (#330): the mode, the asset's used steps, the three
 	// providers' balances and what one step costs.
-	sections.add("step_policy", orchestrator.stepPolicyPrompt(ctx, ownerID, sessionID))
+	sections.add("step_policy", orchestrator.stepPolicyPrompt(ctx, ownerID, sessionID, approval))
 	// The scene-decomposition guidance (#331) appears only where the turn
 	// carries a picture of a project whose deployment offers production
 	// lists and propose_asset_list; it is server-injected like step_policy.
