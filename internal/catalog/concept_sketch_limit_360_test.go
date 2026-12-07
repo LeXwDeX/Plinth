@@ -22,14 +22,6 @@ func TestShippedConceptSketchesFixOneImagePerTask(t *testing.T) {
 		"openai/gpt-image-2/image-to-image":            {"n": `1`},
 		"openai/gpt-image-2.5-sunburst/text-to-image":  {"n": `1`},
 		"openai/gpt-image-2.5-sunburst/image-to-image": {"n": `1`},
-		"jimeng/seedream-4-5/text-to-image": {
-			"sequential_image_generation": `"disabled"`,
-			"max_images":                  `null`,
-		},
-		"jimeng/seedream-4-5/image-to-image": {
-			"sequential_image_generation": `"disabled"`,
-			"max_images":                  `null`,
-		},
 	} {
 		for name, want := range parameters {
 			got, exists := overrides[id][name]
@@ -60,13 +52,8 @@ func TestShippedTaskImageCountsAreTheAgentsAdvisedCall(t *testing.T) {
 	} {
 		assertAgentAdvisedCount(t, loaded, id, "n", json.RawMessage(`4`), 10)
 	}
-	for _, id := range []string{
-		"jimeng/seedream-4-5/text-to-image",
-		"jimeng/seedream-4-5/image-to-image",
-	} {
-		assertAgentAdvisedCount(t, loaded, id, "sequential_image_generation", json.RawMessage(`"auto"`), 0)
-		assertAgentAdvisedCount(t, loaded, id, "max_images", json.RawMessage(`4`), 15)
-	}
+	// Seedream 4.5, the only Seedream with a group count (sequential_image_generation
+	// and max_images), is gone (#933); Seedream 5.5 has no group generation.
 }
 
 func assertAgentAdvisedCount(t *testing.T, loaded *Catalog, id, name string, value json.RawMessage, maximum float64) {

@@ -13,9 +13,7 @@ func TestJimengOfferingsDeclareUpstreamAssetHosts(t *testing.T) {
 		t.Fatal(err)
 	}
 	const want = "ark-content-generation-v2-cn-beijing.tos-cn-beijing.volces.com"
-	// The retired Seedream 4.5 Offerings (#840) and the enabled Seedream 5.5 ones.
 	for _, id := range []string{
-		"jimeng/seedream-4-5/text-to-image", "jimeng/seedream-4-5/image-to-image",
 		"jimeng/seedream-5-5/text-to-image", "jimeng/seedream-5-5/image-to-image",
 	} {
 		o, ok := c.Get(generation.OfferingID(id))

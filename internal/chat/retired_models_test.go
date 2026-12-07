@@ -316,8 +316,10 @@ func TestStartTurnMovesRetiredModelsNamedByOfferingIDOrProviderModel(t *testing.
 	for _, c := range []struct{ retired, lock string }{
 		{"doubao-seedream-4-5-251128", successor},
 		{"jimeng/doubao-seedream-4-5-251128", successor},
-		{"jimeng/seedream-4-5/text-to-image", "jimeng/seedream-5-5/text-to-image"},
-		{"jimeng/seedream-4-5/image-to-image", "jimeng/seedream-5-5/image-to-image"},
+		// #933: the Seedream 4.5 Offerings are gone from the Catalog, so the
+		// Offering-id form of the retired model has nothing to map from; the
+		// Offering-id mapping itself is exercised by the retired models that
+		// still have Offerings (see the tests above).
 	} {
 		retired := c.retired
 		t.Run(retired, func(t *testing.T) {

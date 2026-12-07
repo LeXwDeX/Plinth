@@ -241,10 +241,13 @@ func TestPreparationRefusalsNameWhatToChange(t *testing.T) {
 	}
 }
 
-// #840: a direct request for a Seedream 4.5 Offering (taken down upstream on
-// 2026-11-24) is refused as invalid input before anything is frozen or sent,
-// and the reason names Seedream 5.5 in the requester's language.
-func TestDirectPreparationRefusesSeedream45NamingSeedream55(t *testing.T) {
+// #933: Seedream 4.5 (taken down upstream on 2026-11-24) is gone from the
+// Catalog, so a direct request for its Offering id is an unknown Offering: it
+// is refused before anything is frozen or sent. Unlike #840 the reason no
+// longer names Seedream 5.5 (the retired-Offering refusal needs the Offering
+// to exist); the model switch is still offered where a person picks a model
+// (retired_generation_models), not by guessing on a direct request.
+func TestDirectPreparationRefusesTheRemovedSeedream45Offering(t *testing.T) {
 	t.Parallel()
 	_, api, _ := newHTTPHarness(t)
 	server := httptest.NewServer(api)
@@ -279,12 +282,8 @@ func TestDirectPreparationRefusesSeedream45NamingSeedream55(t *testing.T) {
 			var body map[string]any
 			_ = json.Unmarshal(readBody(t, response), &body)
 			detail, _ := body["detail"].(string)
-			if response.StatusCode != http.StatusBadRequest || body["code"] != "invalid_input" || body["user_facing"] != true ||
-				!strings.Contains(detail, "Seedream 4.5") || !strings.Contains(detail, "Seedream 5.5") {
-				t.Fatalf("%s (%q) = %d %v", capability, locale, response.StatusCode, body)
-			}
-			if locale == "en" && (strings.ContainsAny(detail, "已停用积分") || strings.Contains(detail, "高质量")) {
-				t.Fatalf("English reason in Chinese: %q", detail)
+			if response.StatusCode != http.StatusBadRequest || body["code"] != "unknown_offering" || body["prepared_input_id"] != nil {
+				t.Fatalf("%s (%q) = %d %v, detail %q", capability, locale, response.StatusCode, body, detail)
 			}
 		}
 	}

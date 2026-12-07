@@ -131,7 +131,7 @@ func TestLegacyProviderDiscoveryIsProjectedFromUnifiedSchema(t *testing.T) {
 		t.Fatal(err)
 	}
 	if discovered.DefaultModel != "nano-banana-pro" ||
-		len(discovered.Providers) != 5 { // #819 adds Seedream 5.5 to the five image-to-image providers, #840 retires Seedream 4.5
+		len(discovered.Providers) != 5 { // #819 adds Seedream 5.5 to the five image-to-image providers, #933 removes Seedream 4.5
 		t.Fatalf("discovered = %#v", discovered)
 	}
 	first := discovered.Providers[0]

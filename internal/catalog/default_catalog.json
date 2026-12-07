@@ -1,7 +1,7 @@
 {
   "version": 1,
   "application": {
-    "revision": "2026-12-07.922.1",
+    "revision": "2026-12-07.933.1",
     "terminology": {
       "user_facing": [
         {
@@ -11348,8 +11348,6 @@
           "openai/gpt-image-2/image-to-image": {"quality": "low", "size": "1024x1024", "n": 1},
           "openai/gpt-image-2.5-sunburst/text-to-image": {"quality": "low", "size": "1024x1024", "n": 1},
           "openai/gpt-image-2.5-sunburst/image-to-image": {"quality": "low", "size": "1024x1024", "n": 1},
-          "jimeng/seedream-4-5/text-to-image": {"sequential_image_generation": "disabled", "max_images": null},
-          "jimeng/seedream-4-5/image-to-image": {"sequential_image_generation": "disabled", "max_images": null},
           "gemini/gemini-3-pro-image/text-to-image": {"image_size": "1K"}
         }
       },
@@ -22572,6 +22570,7 @@
             "runtime.generation_messages.result_expired": "The provider no longer keeps this task's result (past its retention period, the files expired), so it cannot be fetched; nothing was resubmitted and no further billing occurred",
             "runtime.generation_messages.upstream_job_conflict": "The upstream returned a task ID already used by another task, so this submission cannot be tracked; the upstream may have accepted and billed it, and automatic resubmission was stopped to avoid duplicate billing",
             "runtime.generation_messages.retired_model": "{from} is no longer offered and can no longer start a generation; this step was not submitted and no credits were spent. Please use {to} instead.",
+            "runtime.frontend.retired_generation_models[model_id=doubao-seedream-4-5-251128].model_name": "Seedream 4.5 (High quality)",
             "runtime.generation_messages.reference_limit": "{model} uses at most {count} reference pictures at a time: of the {total} pictures given, only the first {count} are used. To use more pictures, pick a model that takes more.",
             "runtime.generation_messages.reference_limit_one": "{model} uses only 1 reference picture at a time: of the {total} pictures given, only the first is used. To use several pictures from different angles, pick a model that takes several pictures.",
             "runtime.generation_messages.reference_selection_note": "The {model} reference picture count for this step is {count}. A source replacement or de-duplication means the pictures used are not stated as the first ones in the original order.",
@@ -22759,7 +22758,6 @@
             "Gemini 图片（网关）": "Gemini images (gateway)",
             "Google Gemini API errors（错误词表）": "Google Gemini API errors (error vocabulary)",
             "Google Gemini image generation（官方契约，非本连接上游，仅作能力与错误词表参考）": "Google Gemini image generation (official contract; not this connection's upstream, referenced for capabilities and error vocabulary only)",
-            "火山方舟 Seedream 图片生成 API（参数契约）": "Volcengine Ark Seedream image generation API (parameter contract)",
             "火山方舟 图片生成错误码": "Volcengine Ark image generation error codes",
             "网关的 OpenAI 兼容 chat/completions 图片契约（本连接的实际上游，需登录）": "The gateway's OpenAI-compatible chat/completions image contract (this connection's actual upstream, login required)",
             "HD 精细几何": "HD detailed geometry",
@@ -22962,7 +22960,6 @@
             "单膝跪地后站起 (Kneel_on_One_Knee_and_Stand)": "Kneel on one knee and stand",
             "卧姿换弹 (Prone_Reload)": "Prone reload",
             "火山方舟 Seedream": "Volcengine Ark Seedream",
-            "Seedream 4.5 (高质量)": "Seedream 4.5 (High quality)",
             "Seedream 5.5 (高质量)": "Seedream 5.5 (High quality)",
             "官方称多轮编辑更稳定，适合基于上一张图继续修改。": "The vendor says multi-round editing is more stable, so it suits revising the previous picture.",
             "官方称多轮编辑更稳定，最多支持 10 张参考图。": "The vendor says multi-round editing is more stable; up to 10 reference images are accepted.",
@@ -22980,7 +22977,6 @@
             "原点位置": "Origin position",
             "去除背景": "Remove background",
             "参考图": "Reference image",
-            "参考图与生成图片合计最多15张": "Reference images and generated images combined are limited to 15",
             "Meshy 同时收到两者时只用参考图、忽略提示词": "Meshy uses only the picture and ignores the prompt when it gets both",
             "参考图片": "Reference image",
             "参考图（1–4 张，首张正面）": "Reference images (1–4, first is front)",
@@ -23346,7 +23342,6 @@
             "描述不希望出现的内容（最多 255 字符）": "Describe what you don't want to appear (up to 255 characters)",
             "提水桶行走 (Carry_Water_Bucket_Walk)": "Carry water bucket walk",
             "提示词": "Prompt",
-            "提示词优化": "Prompt optimization",
             "搓手盘算 (Scheming_Hand_Rub)": "Scheming hand rub",
             "搞笑舞 1 (FunnyDancing_01)": "Funny dance 1",
             "搞笑舞 2 (FunnyDancing_02)": "Funny dance 2",
@@ -23366,7 +23361,6 @@
             "攀爬失败坠落 3 (Climb_Attempt_and_Fall_3)": "Failed climb and fall 3",
             "攀爬失败坠落 4 (Climb_Attempt_and_Fall_4)": "Failed climb and fall 4",
             "攀爬失败坠落 5 (Climb_Attempt_and_Fall_5)": "Failed climb and fall 5",
-            "支持文生图、参考图编辑；组图模式下可描述所需图像序列。中文提示词不超过 300 字（英文不超过 600 词），过长会被上游截断或忽略细节。": "Supports text-to-image and reference image editing; in image set mode you can describe the sequence of images you want. A Chinese prompt is limited to 300 characters (600 words in English); a longer one is truncated or has its details ignored upstream.",
             "收割横扫 (Reaping_Swing)": "Reaping swing",
             "收集物品 (Collect_Object)": "Collect object",
             "攻击 (Attack)": "Attack",
@@ -23393,8 +23387,6 @@
             "固定的纹理随机种子可复现相同纹理结果（需与模型随机种子配合）": "A fixed texture seed reproduces the same texture (used together with the model seed).",
             "曲线参数": "Curve parameter",
             "最多打印颜色数": "Max print colors",
-            "单次最多出图张数": "Maximum images per generation",
-            "开启组图生成时一个任务最多出几张图；概念图要画几张在概念图数量卡里单独选择。": "How many images one task may produce when image set generation is on; the number of concept sketches is chosen separately on the concept quantity card.",
             "最长边（米，最小 0.001）": "Longest edge (m, min 0.001)",
             "AI 估算真实高度": "AI-estimated height",
             "最高": "Maximum",
@@ -23564,8 +23556,6 @@
             "单次出图张数": "Images per generation",
             "一个生成任务出几张同一提示词的变体，按张数计费；要几张不同内容的图时分几次提交，概念图要画几张在概念图数量卡里单独选择。": "How many variants of the same prompt one generation task produces; billing follows the image count. Several different images are separate submissions, and the number of concept sketches is chosen separately on the concept quantity card.",
             "默认 1 张；只在用户要同一提示词的几个变体时按他说的张数调。": "One image by default; change it only to the number of variants of one prompt the person asked for.",
-            "默认关闭，每个任务 1 张；只在用户要同一提示词的一组变体时打开。": "Off by default, one image per task; turn it on only when the person wants a set of variants of one prompt.",
-            "默认 1 张，只在打开组图时发送；按用户要的变体数调。": "One image by default, sent only with image sets on; set it to the number of variants the person asked for.",
             "生成更高精度的几何细节，仅 Meshy 7 支持且仅在预览阶段生效，额外消耗 5 积分": "Generates higher-precision geometric detail; supported by Meshy 7 only and applies only in the preview stage; costs an extra 5 credits",
             "生成更高精度的几何细节，仅 Meshy 7 支持，额外消耗 5 积分": "Generates higher-precision geometric detail; supported by Meshy 7 only; costs an extra 5 credits",
             "生成模式": "Generation mode",
@@ -23661,7 +23651,6 @@
             "组合拳 3 (Punch_Combo_3)": "Punch combo 3",
             "组合拳 4 (Punch_Combo_4)": "Punch combo 4",
             "组合拳 5 (Punch_Combo_5)": "Punch combo 5",
-            "组图生成": "Image set generation",
             "绅士鞠躬 (Gentlemans_Bow)": "Gentleman's bow",
             "细": "Fine",
             "细分": "Fine",
@@ -23831,7 +23820,6 @@
             "过肩摔 (Over_Shoulder_Throw)": "Over-the-shoulder throw",
             "迈步坐下 (Step_to_Sit_Transition)": "Step to sit",
             "选择任何附加转换选项会额外消耗积分；对话里由批准卡片表达同意，工作区「处理」面板直接提交时在面板自带的勾选框同意；实际消耗以上游回执为准": "Selecting any additional conversion option consumes extra credits. In chat, consent is given through the approval card; when submitting directly from the workspace Process panel, consent is given with the panel's own checkbox. Actual consumption follows the upstream receipt.",
-            "选择画面比例；每个比例都按该比例的最高分辨率出图（低一档的选项会自动改用同比例的最高档）。只发送明确宽x高，画布按它的比例对齐；不使用由模型自行决定比例的 2K/4K 档位（#267）。": "Choose an aspect ratio; each ratio is rendered at its highest resolution (lower-tier options automatically use the highest tier of the same ratio). Only an explicit width x height is sent, and the canvas aligns to its ratio; the 2K/4K tiers where the model decides the ratio are not used (#267).",
             "透明": "Transparent",
             "透明区域为编辑区域；尺寸须与第一张参考图一致。": "The transparent area is the editable area; the size must match the first reference image.",
             "透明物体模式": "Transparent object mode",
@@ -23996,10 +23984,6 @@
             "不支持多视图输入。": "Multi-view input is not supported.",
             "不读取文本提示词。": "The text prompt is not read.",
             "不读取文本提示词，文字不会影响结果。": "The text prompt is not read, so the text does not affect the result.",
-            "中文提示词理解好，适合中文创作需求。": "Understands Chinese prompts well and suits Chinese-language creative briefs.",
-            "中文编辑指令理解好。": "Understands Chinese editing instructions well.",
-            "人像与商品图的风格统一。": "Keeps portraits and product shots in one consistent style.",
-            "人像和商业摄影质感强。": "Strong portrait and commercial-photography look.",
             "从单张图分割出指定部件并生成独立 3D 部件。": "Segments a named part from one image and produces it as a separate 3D part.",
             "从参考图还原造型，比例稳定。": "Restores the shape from a reference image with stable proportions.",
             "低成本快速生成，适合草稿和批量资产。": "Fast, low-cost generation that suits drafts and batch assets.",
@@ -24009,7 +23993,6 @@
             "依赖清晰的视角标注。": "Depends on clear view labels.",
             "几何与纹理细节好，适合展示和打印。": "Good geometric and texture detail, suited to display and printing.",
             "几何质量高，适合展示和打印。": "High geometric quality, suited to display and printing.",
-            "出图速度快、成本低。": "Fast and low-cost.",
             "出图速度快、成本低，适合草稿和批量变体。": "Fast and low-cost, suited to drafts and batch variants.",
             "出图速度较慢，单次成本较高。": "Slower generation at a higher cost per image.",
             "单图输入，使用简单。": "Single-image input that is simple to use.",
@@ -24023,19 +24006,16 @@
             "同一提示词不保证逐次可复现。": "The same prompt does not guarantee a reproducible result.",
             "场景延展和元素替换自然。": "Extends scenes and replaces elements naturally.",
             "复杂多物体场景容易失败。": "Complex multi-object scenes often fail.",
-            "复杂空间关系和精确文字容易出错。": "Complex spatial relations and precise text are error-prone.",
             "复杂结构可能被过度简化。": "Complex structures may be over-simplified.",
             "复杂结构容易简化。": "Complex structures tend to be simplified.",
             "复杂结构容易被过度简化。": "Complex structures are easily over-simplified.",
             "复杂编辑指令可能只完成一部分。": "Complex editing instructions may only be partly completed.",
-            "多主体编辑容易混淆对象。": "Multi-subject edits easily mix up objects.",
             "多图参考下的角色与场景一致性好。": "Good character and scene consistency across multiple references.",
             "多图参考仍以主体轮廓为主。": "Multiple references still mainly guide the subject silhouette.",
             "本服务固定使用 Gen-2.5-Extreme-High 档（官方 tier，2026-11-23 复核）：官方说明 Basic 计划只可用 Gen-2.5-Extreme-Low、Gen-2.5-Low 与 rigging，其余档位（含默认档）需要 Full API access；Basic 部署会在提交时收到「没有可用的 API 订阅」，需要升级套餐或改用其他服务。": "This service is fixed to the Gen-2.5-Extreme-High tier (official tier, read 2026-11-23): the official page says the Basic plan may only use Gen-2.5-Extreme-Low, Gen-2.5-Low and rigging, while the other tiers (including the default one) need Full API access; a Basic deployment is refused at submission with no active API subscription, and needs a plan upgrade or another service.",
             "多图输入提升多角度一致性。": "Multiple input pictures improve consistency across angles.",
             "多模态理解强，场景叙事和元素关系一致。": "Strong multimodal understanding with coherent scene narrative and element relations.",
             "多视角约束提升背面和侧面的准确性。": "Multiview constraints improve the accuracy of back and side views.",
-            "大幅改构图可能破坏主体身份。": "Large composition changes may damage the subject identity.",
             "大幅改构图时可能保留不需要的原图元素。": "Large composition changes may keep unwanted elements of the source.",
             "大范围重绘可能改变身份细节。": "Large redraws may change identity details.",
             "对参考风格的理解较好。": "Understands the reference style well.",
@@ -24045,19 +24025,16 @@
             "强风格迁移偶尔过度修饰。": "Strong style transfer sometimes over-polishes.",
             "成本低、速度快，适合草稿和批量资产。": "Low cost and fast, suited to drafts and batch assets.",
             "指令遵循强，能处理多主体关系和空间约束。": "Strong instruction following for multi-subject relations and spatial constraints.",
-            "提示词与参考图数量有上限。": "Prompt and reference-picture counts are limited.",
             "提示词应只描述一个物体。": "The prompt should describe a single object.",
             "提示词应只描述一个物体，不擅长复杂场景。": "The prompt should describe a single object; complex scenes are not its strength.",
             "提示词过长时靠后的约束可能被稀释。": "Very long prompts may dilute constraints near the end.",
             "提示词遵循能力强，复杂构图和多主体关系较稳定。": "Strong prompt following with stable complex compositions and multi-subject relations.",
-            "提示词长度上限较短。": "The prompt length limit is short.",
             "擅长文字排版、图解和信息图。": "Good at typography, diagrams and infographics.",
             "支持 2K 几何与 PBR。": "Supports 2K geometry and PBR.",
             "支持 A/T 姿势等角色设定。": "Supports A/T poses and other character settings.",
             "支持 PBR 材质。": "Supports PBR materials.",
             "支持 PBR 材质与多种导出格式。": "Supports PBR materials and several export formats.",
             "支持多参考图合成，可保持版式与身份。": "Supports multi-reference composition while keeping layout and identity.",
-            "支持多张参考图。": "Supports multiple reference pictures.",
             "支持多张参考图辅助主体轮廓。": "Supports several reference pictures to guide the subject silhouette.",
             "支持多张参考图，可分别约束身份、风格和元素。": "Supports several reference pictures for identity, style and elements separately.",
             "支持长提示词，适合细节密集的画面。": "Supports long prompts for detail-dense images.",
@@ -24118,7 +24095,6 @@
             "风格与媒介范围宽。": "Wide style and medium range.",
             "风格偏干净规整，粗粝质感需要明确要求。": "The style is clean and tidy; gritty textures need explicit wording.",
             "风格偏精致商业感，粗粝手绘或低饱和胶片感需要额外强调。": "The style is polished and commercial; gritty hand-drawn or low-saturation film looks need extra emphasis.",
-            "风格范围相对集中。": "The style range is relatively narrow.",
             "高保真还原单张参考图的造型与材质。": "High-fidelity restoration of shape and material from a single reference.",
             "高保真还原单张参考图的造型与纹理。": "High-fidelity restoration of shape and texture from a single reference.",
             "高分辨率输出能力有限。": "High-resolution output is limited.",
@@ -27090,708 +27066,6 @@
       "domain": "image",
       "display_order": 4,
       "capability_order": 1
-    },
-    {
-      "id": "jimeng/seedream-4-5/text-to-image",
-      "estimated_credits_unit_parameter": "max_images",
-      "revision": "2026-11-25.586.1",
-      "provider_id": "jimeng",
-      "provider_name": "火山方舟 Seedream",
-      "provider_short_label": "JIMENG",
-      "provider_order": 4,
-      "model_id": "doubao-seedream-4-5-251128",
-      "model_name": "Seedream 4.5 (高质量)",
-      "knowledge": {
-        "strengths": [
-          "中文提示词理解好，适合中文创作需求。",
-          "人像和商业摄影质感强。",
-          "出图速度快、成本低。"
-        ],
-        "weaknesses": [
-          "复杂空间关系和精确文字容易出错。",
-          "风格范围相对集中。",
-          "不能输出透明通道：提示词里写透明背景只会画出灰白棋盘格或纯色底；要透明底请先出纯色底，再去背景。"
-        ],
-        "limitations": [
-          "不提供独立反向提示词。",
-          "提示词长度上限较短。"
-        ],
-        "prompt": {
-          "language": "zh",
-          "form": "descriptive",
-          "unit": "characters",
-          "words_min": 20,
-          "words_max": 300,
-          "reads_text": true,
-          "negative_prompt": false
-        },
-        "reference_use": [
-          "none"
-        ],
-        "alpha_output": "none",
-        "sources": [
-          {
-            "title": "火山方舟 Seedream 图片生成 API（参数契约）",
-            "url": "https://docs.volcengine.com/docs/82379/1541523",
-            "checked_at": "2026-11-23"
-          },
-          {
-            "title": "火山方舟 图片生成错误码",
-            "url": "https://docs.volcengine.com/docs/82379/1299023",
-            "checked_at": "2026-11-23"
-          }
-        ]
-      },
-      "capability": "text-to-image",
-      "adapter_key": "jimeng-images.v1",
-      "enabled": false,
-      "recommended": false,
-      "estimated_credits": 6,
-      "cancellation_supported": false,
-      "idempotent_submission": false,
-      "timeout_seconds": 1800,
-      "poll_interval_seconds": 5,
-      "retry": {
-        "max_attempts": 2,
-        "initial_backoff_seconds": 1,
-        "max_backoff_seconds": 30,
-        "retryable": ["rate_limited"]
-      },
-      "materialize_attempts": 5,
-      "parameters": [
-        {
-          "name": "prompt",
-          "label": "提示词",
-          "type": "text",
-          "required": true,
-          "max_length": 300,
-          "semantic": "prompt",
-          "description": "支持文生图、参考图编辑；组图模式下可描述所需图像序列。中文提示词不超过 300 字（英文不超过 600 词），过长会被上游截断或忽略细节。"
-        },
-        {
-          "name": "size",
-          "label": "输出尺寸",
-          "type": "text",
-          "options": [
-            {
-              "value": "2048x2048",
-              "label": "2048x2048"
-            },
-            {
-              "value": "2560x1440",
-              "label": "2560x1440"
-            },
-            {
-              "value": "1440x2560",
-              "label": "1440x2560"
-            },
-            {
-              "value": "2304x1728",
-              "label": "2304x1728"
-            },
-            {
-              "value": "1728x2304",
-              "label": "1728x2304"
-            },
-            {
-              "value": "4096x4096",
-              "label": "4096x4096"
-            },
-            {
-              "value": "4704x3520",
-              "label": "4704x3520"
-            },
-            {
-              "value": "3520x4704",
-              "label": "3520x4704"
-            },
-            {
-              "value": "5504x3040",
-              "label": "5504x3040"
-            },
-            {
-              "value": "3040x5504",
-              "label": "3040x5504"
-            }
-          ],
-          "presentation": {
-            "surface": "provider",
-            "control": "text"
-          },
-          "image_size": {
-            "min_pixels": 3686400,
-            "max_pixels": 16777216,
-            "max_ratio": 16
-          },
-          "default": "4096x4096",
-          "semantic": "output-size",
-          "description": "选择画面比例；每个比例都按该比例的最高分辨率出图（低一档的选项会自动改用同比例的最高档）。只发送明确宽x高，画布按它的比例对齐；不使用由模型自行决定比例的 2K/4K 档位（#267）。",
-          "legacy_values": {
-            "2K": "4096x4096",
-            "4K": "4096x4096"
-          },
-          "forced_when": [
-            {
-              "when": {
-                "parameter": "size",
-                "operator": "equals",
-                "value": "2048x2048"
-              },
-              "value": "4096x4096"
-            },
-            {
-              "when": {
-                "parameter": "size",
-                "operator": "equals",
-                "value": "2560x1440"
-              },
-              "value": "5504x3040"
-            },
-            {
-              "when": {
-                "parameter": "size",
-                "operator": "equals",
-                "value": "1440x2560"
-              },
-              "value": "3040x5504"
-            },
-            {
-              "when": {
-                "parameter": "size",
-                "operator": "equals",
-                "value": "2304x1728"
-              },
-              "value": "4704x3520"
-            },
-            {
-              "when": {
-                "parameter": "size",
-                "operator": "equals",
-                "value": "1728x2304"
-              },
-              "value": "3520x4704"
-            }
-          ]
-        },
-        {
-          "name": "sequential_image_generation",
-          "label": "组图生成",
-          "adjustment_policy": "advised",
-          "adjustment_reason": "默认关闭，每个任务 1 张；只在用户要同一提示词的一组变体时打开。",
-          "type": "select",
-          "options": [
-            {
-              "value": "disabled",
-              "label": "关闭"
-            },
-            {
-              "value": "auto",
-              "label": "自动"
-            }
-          ],
-          "presentation": {
-            "surface": "readonly",
-            "control": "select"
-          },
-          "default": "disabled"
-        },
-        {
-          "name": "max_images",
-          "label": "单次最多出图张数",
-          "description": "开启组图生成时一个任务最多出几张图；概念图要画几张在概念图数量卡里单独选择。",
-          "adjustment_policy": "advised",
-          "adjustment_reason": "默认 1 张，只在打开组图时发送；按用户要的变体数调。",
-          "type": "number",
-          "minimum": 1,
-          "maximum": 15,
-          "integer": true,
-          "presentation": {
-            "surface": "readonly",
-            "control": "number",
-            "step": 1,
-            "disabled_when": [
-              {
-                "parameter": "sequential_image_generation",
-                "operator": "equals",
-                "value": "disabled"
-              }
-            ]
-          },
-          "wire_name": "sequential_image_generation_options.max_images",
-          "default": 1,
-          "omit_when": [
-            {
-              "parameter": "sequential_image_generation",
-              "operator": "equals",
-              "value": "disabled"
-            }
-          ]
-        },
-        {
-          "name": "watermark",
-          "label": "添加AI生成水印",
-          "type": "boolean",
-          "default": false,
-          "forced_when": [
-            {
-              "when": {
-                "parameter": "watermark",
-                "operator": "truthy"
-              },
-              "value": false
-            }
-          ],
-          "presentation": {
-            "surface": "hidden",
-            "control": "boolean"
-          }
-        },
-        {
-          "name": "response_format",
-          "label": "结果传输方式",
-          "type": "select",
-          "options": [
-            {
-              "value": "b64_json",
-              "label": "内嵌图片"
-            }
-          ],
-          "presentation": {
-            "surface": "hidden",
-            "control": "select"
-          },
-          "default": "b64_json",
-          "forced_when": [
-            {
-              "when": {
-                "parameter": "response_format",
-                "operator": "not-equals",
-                "value": "b64_json"
-              },
-              "value": "b64_json"
-            }
-          ],
-          "fixed": true
-        },
-        {
-          "name": "prompt_optimization",
-          "label": "提示词优化",
-          "type": "select",
-          "default": "standard",
-          "options": [
-            {
-              "value": "standard",
-              "label": "标准"
-            }
-          ],
-          "wire_name": "optimize_prompt_options.mode",
-          "presentation": {
-            "surface": "hidden",
-            "control": "select"
-          },
-          "fixed": true
-        }
-      ],
-      "outputs": [
-        {
-          "role": "image",
-          "minimum": 1,
-          "media_types": [
-            "image/*"
-          ],
-          "max_bytes": 52428800
-        }
-      ],
-      "asset_hosts": [
-        "ark-content-generation-v2-cn-beijing.tos-cn-beijing.volces.com"
-      ],
-      "provider_options": {
-        "endpoint": "api/v3/images/generations",
-        "request_template": {
-          "model": "$model"
-        },
-        "response": {
-          "images_path": "data.*",
-          "base64_field": "b64_json",
-          "url_field": "url",
-          "media_type_field": "mime_type",
-          "role": "image",
-          "default_media_type": "image/jpeg"
-        },
-        "max_response_bytes": 268435456
-      },
-      "default": false,
-      "domain": "image",
-      "display_order": 6,
-      "capability_order": 0
-    },
-    {
-      "id": "jimeng/seedream-4-5/image-to-image",
-      "estimated_credits_unit_parameter": "max_images",
-      "revision": "2026-11-25.586.1",
-      "provider_id": "jimeng",
-      "provider_name": "火山方舟 Seedream",
-      "provider_short_label": "JIMENG",
-      "model_id": "doubao-seedream-4-5-251128",
-      "model_name": "Seedream 4.5 (高质量)",
-      "knowledge": {
-        "strengths": [
-          "中文编辑指令理解好。",
-          "人像与商品图的风格统一。",
-          "支持多张参考图。"
-        ],
-        "weaknesses": [
-          "多主体编辑容易混淆对象。",
-          "大幅改构图可能破坏主体身份。",
-          "不能输出透明通道：提示词里写透明背景只会画出灰白棋盘格或纯色底；要透明底请先出纯色底，再去背景。"
-        ],
-        "limitations": [
-          "不提供独立反向提示词。",
-          "提示词与参考图数量有上限。"
-        ],
-        "prompt": {
-          "language": "zh",
-          "form": "descriptive",
-          "unit": "characters",
-          "words_min": 20,
-          "words_max": 300,
-          "reads_text": true,
-          "negative_prompt": false
-        },
-        "reference_use": [
-          "identity",
-          "style"
-        ],
-        "alpha_output": "none",
-        "sources": [
-          {
-            "title": "火山方舟 Seedream 图片生成 API（参数契约）",
-            "url": "https://docs.volcengine.com/docs/82379/1541523",
-            "checked_at": "2026-11-23"
-          },
-          {
-            "title": "火山方舟 图片生成错误码",
-            "url": "https://docs.volcengine.com/docs/82379/1299023",
-            "checked_at": "2026-11-23"
-          }
-        ]
-      },
-      "capability": "image-to-image",
-      "adapter_key": "jimeng-images.v1",
-      "enabled": false,
-      "recommended": false,
-      "estimated_credits": 6,
-      "cancellation_supported": false,
-      "idempotent_submission": false,
-      "timeout_seconds": 1800,
-      "poll_interval_seconds": 5,
-      "retry": {
-        "max_attempts": 2,
-        "initial_backoff_seconds": 1,
-        "max_backoff_seconds": 30,
-        "retryable": ["rate_limited"]
-      },
-      "materialize_attempts": 5,
-      "parameters": [
-        {
-          "name": "prompt",
-          "label": "提示词",
-          "type": "text",
-          "required": true,
-          "max_length": 300,
-          "semantic": "prompt",
-          "description": "支持文生图、参考图编辑；组图模式下可描述所需图像序列。中文提示词不超过 300 字（英文不超过 600 词），过长会被上游截断或忽略细节。"
-        },
-        {
-          "name": "reference_assets",
-          "label": "参考图",
-          "type": "asset-array",
-          "required": true,
-          "min_items": 1,
-          "max_items": 14,
-          "media_types": [
-            "image/*"
-          ],
-          "max_bytes": 30000000,
-          "image_input": {
-            "min_width": 15,
-            "min_height": 15,
-            "max_pixels": 36000000,
-            "max_aspect_ratio": 16
-          },
-          "alpha_flatten": {
-            "background_color": "#ffffff",
-            "max_pixels": 20000000
-          },
-          "semantic": "reference-image",
-          "wire_name": "image"
-        },
-        {
-          "name": "size",
-          "label": "输出尺寸",
-          "type": "text",
-          "options": [
-            {
-              "value": "2048x2048",
-              "label": "2048x2048"
-            },
-            {
-              "value": "2560x1440",
-              "label": "2560x1440"
-            },
-            {
-              "value": "1440x2560",
-              "label": "1440x2560"
-            },
-            {
-              "value": "2304x1728",
-              "label": "2304x1728"
-            },
-            {
-              "value": "1728x2304",
-              "label": "1728x2304"
-            },
-            {
-              "value": "4096x4096",
-              "label": "4096x4096"
-            },
-            {
-              "value": "4704x3520",
-              "label": "4704x3520"
-            },
-            {
-              "value": "3520x4704",
-              "label": "3520x4704"
-            },
-            {
-              "value": "5504x3040",
-              "label": "5504x3040"
-            },
-            {
-              "value": "3040x5504",
-              "label": "3040x5504"
-            }
-          ],
-          "presentation": {
-            "surface": "provider",
-            "control": "text"
-          },
-          "image_size": {
-            "min_pixels": 3686400,
-            "max_pixels": 16777216,
-            "max_ratio": 16
-          },
-          "default": "4096x4096",
-          "semantic": "output-size",
-          "description": "选择画面比例；每个比例都按该比例的最高分辨率出图（低一档的选项会自动改用同比例的最高档）。只发送明确宽x高，画布按它的比例对齐；不使用由模型自行决定比例的 2K/4K 档位（#267）。",
-          "legacy_values": {
-            "2K": "4096x4096",
-            "4K": "4096x4096"
-          },
-          "forced_when": [
-            {
-              "when": {
-                "parameter": "size",
-                "operator": "equals",
-                "value": "2048x2048"
-              },
-              "value": "4096x4096"
-            },
-            {
-              "when": {
-                "parameter": "size",
-                "operator": "equals",
-                "value": "2560x1440"
-              },
-              "value": "5504x3040"
-            },
-            {
-              "when": {
-                "parameter": "size",
-                "operator": "equals",
-                "value": "1440x2560"
-              },
-              "value": "3040x5504"
-            },
-            {
-              "when": {
-                "parameter": "size",
-                "operator": "equals",
-                "value": "2304x1728"
-              },
-              "value": "4704x3520"
-            },
-            {
-              "when": {
-                "parameter": "size",
-                "operator": "equals",
-                "value": "1728x2304"
-              },
-              "value": "3520x4704"
-            }
-          ]
-        },
-        {
-          "name": "sequential_image_generation",
-          "label": "组图生成",
-          "adjustment_policy": "advised",
-          "adjustment_reason": "默认关闭，每个任务 1 张；只在用户要同一提示词的一组变体时打开。",
-          "type": "select",
-          "options": [
-            {
-              "value": "disabled",
-              "label": "关闭"
-            },
-            {
-              "value": "auto",
-              "label": "自动"
-            }
-          ],
-          "presentation": {
-            "surface": "readonly",
-            "control": "select"
-          },
-          "default": "disabled"
-        },
-        {
-          "name": "max_images",
-          "label": "单次最多出图张数",
-          "description": "开启组图生成时一个任务最多出几张图；概念图要画几张在概念图数量卡里单独选择。",
-          "adjustment_policy": "advised",
-          "adjustment_reason": "默认 1 张，只在打开组图时发送；按用户要的变体数调。",
-          "type": "number",
-          "minimum": 1,
-          "maximum": 15,
-          "integer": true,
-          "presentation": {
-            "surface": "readonly",
-            "control": "number",
-            "step": 1,
-            "disabled_when": [
-              {
-                "parameter": "sequential_image_generation",
-                "operator": "equals",
-                "value": "disabled"
-              }
-            ]
-          },
-          "wire_name": "sequential_image_generation_options.max_images",
-          "default": 1,
-          "omit_when": [
-            {
-              "parameter": "sequential_image_generation",
-              "operator": "equals",
-              "value": "disabled"
-            }
-          ]
-        },
-        {
-          "name": "watermark",
-          "label": "添加AI生成水印",
-          "type": "boolean",
-          "default": false,
-          "forced_when": [
-            {
-              "when": {
-                "parameter": "watermark",
-                "operator": "truthy"
-              },
-              "value": false
-            }
-          ],
-          "presentation": {
-            "surface": "hidden",
-            "control": "boolean"
-          }
-        },
-        {
-          "name": "response_format",
-          "label": "结果传输方式",
-          "type": "select",
-          "options": [
-            {
-              "value": "b64_json",
-              "label": "内嵌图片"
-            }
-          ],
-          "presentation": {
-            "surface": "hidden",
-            "control": "select"
-          },
-          "default": "b64_json",
-          "forced_when": [
-            {
-              "when": {
-                "parameter": "response_format",
-                "operator": "not-equals",
-                "value": "b64_json"
-              },
-              "value": "b64_json"
-            }
-          ],
-          "fixed": true
-        },
-        {
-          "name": "prompt_optimization",
-          "label": "提示词优化",
-          "type": "select",
-          "default": "standard",
-          "options": [
-            {
-              "value": "standard",
-              "label": "标准"
-            }
-          ],
-          "wire_name": "optimize_prompt_options.mode",
-          "presentation": {
-            "surface": "hidden",
-            "control": "select"
-          },
-          "fixed": true
-        }
-      ],
-      "outputs": [
-        {
-          "role": "image",
-          "minimum": 1,
-          "media_types": [
-            "image/*"
-          ],
-          "max_bytes": 52428800
-        }
-      ],
-      "asset_hosts": [
-        "ark-content-generation-v2-cn-beijing.tos-cn-beijing.volces.com"
-      ],
-      "provider_options": {
-        "endpoint": "api/v3/images/generations",
-        "request_template": {
-          "model": "$model"
-        },
-        "response": {
-          "images_path": "data.*",
-          "base64_field": "b64_json",
-          "url_field": "url",
-          "media_type_field": "mime_type",
-          "role": "image",
-          "default_media_type": "image/jpeg"
-        },
-        "max_response_bytes": 268435456
-      },
-      "default": false,
-      "domain": "image",
-      "display_order": 6,
-      "capability_order": 1,
-      "input_rules": [
-        {
-          "parameters": [
-            "reference_assets",
-            "max_images"
-          ],
-          "max_total_items": 15,
-          "message": "参考图与生成图片合计最多15张"
-        }
-      ]
     },
     {
       "id": "jimeng/seedream-5-5/text-to-image",

@@ -57,7 +57,7 @@ func TestDefaultCatalogGivesEveryEnabledGenerationOfferingKnowledge(t *testing.T
 			t.Fatalf("%s reference_use disagrees with its reference parameter", offering.ID)
 		}
 	}
-	// #840 retires the two Seedream 4.5 Offerings: 26 before, 24 now.
+	// #840 retires the two Seedream 4.5 Offerings (#933 removes them): 26 before, 24 now.
 	if count != 24 {
 		t.Fatalf("enabled generation offerings = %d, want 24", count)
 	}
@@ -216,7 +216,6 @@ func TestImageOfferingsDeclareWhetherTheyOutputAlpha(t *testing.T) {
 	}
 	for _, id := range []string{
 		"gemini/gemini-3-pro-image/text-to-image", "gemini/gemini-3-pro-image/image-to-image",
-		"jimeng/seedream-4-5/text-to-image", "jimeng/seedream-4-5/image-to-image",
 		"meshy/nano-banana-pro/text-to-image", "meshy/nano-banana-2/text-to-image",
 	} {
 		if native[id] {

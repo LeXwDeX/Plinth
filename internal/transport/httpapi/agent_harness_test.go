@@ -220,7 +220,7 @@ func TestAgentParamsIgnoreTheRetiredSessionImageCount(t *testing.T) {
 	if err := repository.SaveAgentState("owner", "session", "image_count", json.RawMessage(`4`)); err != nil {
 		t.Fatal(err)
 	}
-	taskCatalog := catalogtest.LoadDefaultWithSeedream45(t)
+	taskCatalog := catalogtest.LoadDefaultEnabling(t)
 	assets, err := local.New(filepath.Join(t.TempDir(), "assets"))
 	if err != nil {
 		t.Fatal(err)
@@ -236,9 +236,6 @@ func TestAgentParamsIgnoreTheRetiredSessionImageCount(t *testing.T) {
 	}
 	for _, input := range []struct{ offeringID, parameter string }{
 		{"openai/gpt-image-2/text-to-image", "n"},
-		// Seedream 4.5, the only Seedream with a group count, is retired (#840);
-		// its row runs on the pre-#840 variant.
-		{"jimeng/seedream-4-5/text-to-image", "max_images"},
 	} {
 		response := httptest.NewRecorder()
 		server.agentParamsGet(response, httptest.NewRequest(http.MethodGet,

@@ -1,6 +1,7 @@
 package catalog_test
 
 import (
+	"bytes"
 	"encoding/json"
 	"strings"
 
@@ -70,48 +71,54 @@ func TestImageParameterBoundaries(t *testing.T) {
 	}
 }
 
-// Seedream 4.5 is retired (#840), but its Offerings are the only shipped
-// declarations of the same-ratio forced_when lift and of the max_total_items
-// input rule, so both stay covered on the pre-#840 variant.
-func TestSeedream45SizeLiftAndCombinedLimitOnTheRetiredVariant(t *testing.T) {
-	c := catalogtest.LoadDefaultWithSeedream45(t)
-	for _, id := range []string{"jimeng/seedream-4-5/text-to-image", "jimeng/seedream-4-5/image-to-image"} {
-		seedream, _ := c.Get(generation.OfferingID(id))
-		for chosen, want := range map[string]string{
-			"2K": "4096x4096", "2048x2048": "4096x4096", "2560x1440": "5504x3040", "1440x2560": "3040x5504",
-			"2304x1728": "4704x3520", "1728x2304": "3520x4704",
-			"4K": "4096x4096", "4096x4096": "4096x4096", "5504x3040": "5504x3040", "": "4096x4096",
-		} {
-			input := map[string]any{"prompt": "x"}
-			if seedream.Capability == "image-to-image" {
-				input["reference_assets"] = []string{"asset"}
-			}
-			if chosen != "" {
-				input["size"] = chosen
-			}
-			raw, _ := json.Marshal(input)
-			_, normalized, err := c.Normalize(seedream.Capability, seedream.ID, raw)
-			if err != nil {
-				t.Fatalf("%s size %q: %v", id, chosen, err)
-			}
-			var values map[string]any
-			_ = json.Unmarshal(normalized, &values)
-			if values["size"] != want {
-				t.Fatalf("%s size %q -> %v, want %s", id, chosen, values["size"], want)
-			}
+// The max_total_items input rule (a reference picture count plus a generated
+// picture count over one limit) was only declared by the Seedream 4.5 Offerings,
+// removed with the model (#933), so it is exercised on a test-local copy of the
+// Seedream 5.5 image-to-image Offering that declares it the way 4.5 did: a group
+// count parameter, shown only for group generation, and the rule over it and the
+// reference pictures. The size lift (forced_when) 4.5 also had is declared by
+// Seedream 5.5 itself and covered in seedream55_819_test.go.
+func TestMaxTotalItemsInputRuleOnATestLocalOffering(t *testing.T) {
+	var doc map[string]any
+	if err := json.Unmarshal(catalogtest.DefaultCatalogBytes(t), &doc); err != nil {
+		t.Fatal(err)
+	}
+	const id = "jimeng/seedream-5-5/image-to-image"
+	for _, raw := range doc["offerings"].([]any) {
+		offering := raw.(map[string]any)
+		if offering["id"] != id {
+			continue
 		}
+		var added []any
+		for _, parameter := range []string{
+			`{"name":"sequential_image_generation","label":"Group generation","adjustment_policy":"advised","adjustment_reason":"Off by default","type":"select","options":[{"value":"disabled","label":"Off"},{"value":"auto","label":"Auto"}],"presentation":{"surface":"readonly","control":"select"},"default":"disabled"}`,
+			`{"name":"max_images","label":"Pictures per task","adjustment_policy":"advised","adjustment_reason":"One by default","type":"number","minimum":1,"maximum":15,"integer":true,"presentation":{"surface":"readonly","control":"number","step":1,"disabled_when":[{"parameter":"sequential_image_generation","operator":"equals","value":"disabled"}]},"wire_name":"sequential_image_generation_options.max_images","default":1,"omit_when":[{"parameter":"sequential_image_generation","operator":"equals","value":"disabled"}]}`,
+		} {
+			var value any
+			if err := json.Unmarshal([]byte(parameter), &value); err != nil {
+				t.Fatal(err)
+			}
+			added = append(added, value)
+		}
+		offering["parameters"] = append(offering["parameters"].([]any), added...)
+		offering["input_rules"] = []any{map[string]any{
+			"parameters": []string{"reference_assets", "max_images"}, "max_total_items": 15, "message": "At most 15 pictures in all",
+		}}
 	}
-	text, _ := c.Get("jimeng/seedream-4-5/text-to-image")
-	if _, _, err := c.Normalize(text.Capability, text.ID, []byte(`{"prompt":"x","size":"1024x1024"}`)); err == nil {
-		t.Fatal("1024x1024 accepted below min_pixels")
+	raw, _ := json.Marshal(doc)
+	c, err := catalog.Load(bytes.NewReader(raw))
+	if err != nil {
+		t.Fatal(err)
 	}
-	o, _ := c.Get("jimeng/seedream-4-5/image-to-image")
-	refs := make([]string, 14)
+	o, _ := c.Get(id)
+	// Seedream 5.5 takes at most 10 reference pictures; with 6 generated ones
+	// that is 16 over the limit of 15.
+	refs := make([]string, 10)
 	for i := range refs {
 		refs[i] = "asset"
 	}
 	for _, mode := range []string{"auto", "disabled"} {
-		input, _ := json.Marshal(map[string]any{"prompt": "x", "reference_assets": refs, "sequential_image_generation": mode, "max_images": 2})
+		input, _ := json.Marshal(map[string]any{"prompt": "x", "reference_assets": refs, "sequential_image_generation": mode, "max_images": 6})
 		_, _, err := c.Normalize(o.Capability, o.ID, input)
 		if (err == nil) != (mode == "disabled") {
 			t.Fatalf("combined limit mode=%s error=%v", mode, err)

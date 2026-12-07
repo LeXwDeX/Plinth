@@ -122,12 +122,7 @@ func TestImageAcceptanceRoundStepsArePaidAndRunOnTheFake(t *testing.T) {
 				t.Errorf("%s step %q must be marked paid: the official side bills it when it accepts it", version, name)
 			}
 		}
-		// The Jimeng profile's requests name Seedream 4.5, which the default fake
-		// answers with the recorded 404 since the model was stopped (#930);
-		// AlignmentHandler serves the legacy fake that still draws it, as the
-		// fake-upstream-align `fake` run does, so each acceptance step keeps
-		// running on the fake as the paid request it stands for.
-		handler, prefix, err := AlignmentHandler(version)
+		handler, prefix, err := Handler(version)
 		if err != nil {
 			t.Fatal(err)
 		}
@@ -150,8 +145,13 @@ func TestImageAcceptanceRoundStepsArePaidAndRunOnTheFake(t *testing.T) {
 			if answered[name] == 0 {
 				t.Errorf("%s step %q got no answer from the fake", version, name)
 			}
-			if version == "jimeng/api-v3" && answered[name] == http.StatusNotFound {
-				t.Errorf("%s step %q was answered with the retired-model 404 instead of running", version, name)
+			// The Jimeng profile's requests name Seedream 4.5, a model the
+			// fake does not serve since #933 (stopped upstream, the official side
+			// answers the same 404), so the profile has no replayable baseline
+			// until #932 names a live model: every acceptance step is the 404.
+			// When that happens this expectation has to go with it.
+			if wantNotFound := version == "jimeng/api-v3"; wantNotFound != (answered[name] == http.StatusNotFound) {
+				t.Errorf("%s step %q answered %d, want the model-not-found 404 only for the Jimeng profile", version, name, answered[name])
 			}
 		}
 	}

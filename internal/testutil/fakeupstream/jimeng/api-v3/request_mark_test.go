@@ -14,7 +14,7 @@ import (
 // #720: different requests answer different picture bytes, the same request
 // (replayed, or asked for as a URL instead of inline) the same bytes.
 func TestDifferentRequestsAnswerDifferentPictureBytes(t *testing.T) {
-	f := newLegacyFixture(t, fakeupstream.Config{})
+	f := newFixture(t, fakeupstream.Config{})
 	inline := func(request map[string]any) []byte {
 		t.Helper()
 		status, decoded := generateRequest(f, request)
@@ -27,18 +27,18 @@ func TestDifferentRequestsAnswerDifferentPictureBytes(t *testing.T) {
 		}
 		return data
 	}
-	front := inline(body("front view of a cube", "b64_json", nil))
-	side := inline(body("side view of a cube", "b64_json", nil))
+	front := inline(body40("front view of a cube", "b64_json", nil))
+	side := inline(body40("side view of a cube", "b64_json", nil))
 	if bytes.Equal(front, side) {
 		t.Fatal("two prompts answered the same picture bytes")
 	}
-	if again := inline(body("front view of a cube", "b64_json", nil)); !bytes.Equal(front, again) {
+	if again := inline(body40("front view of a cube", "b64_json", nil)); !bytes.Equal(front, again) {
 		t.Fatal("a replayed request answered different bytes")
 	}
 	if testkit.DeliveryErr(t, front, "image", "", "image/jpeg") != nil || testkit.DeliveryErr(t, side, "image", "", "image/jpeg") != nil {
 		t.Fatal("a marked picture is not a valid JPEG")
 	}
-	status, remote := generateRequest(f, body("front view of a cube", "url", nil))
+	status, remote := generateRequest(f, body40("front view of a cube", "url", nil))
 	if status != http.StatusOK {
 		t.Fatalf("url: %d %v", status, remote)
 	}
@@ -47,8 +47,8 @@ func TestDifferentRequestsAnswerDifferentPictureBytes(t *testing.T) {
 	}
 	first := align.DataURI(align.ReferencePNG(64))
 	second := align.DataURI(align.TranslucentPNG(64))
-	withFirst := inline(body("make it blue", "b64_json", map[string]any{"image": []string{first}}))
-	withSecond := inline(body("make it blue", "b64_json", map[string]any{"image": []string{second}}))
+	withFirst := inline(body40("make it blue", "b64_json", map[string]any{"image": []string{first}}))
+	withSecond := inline(body40("make it blue", "b64_json", map[string]any{"image": []string{second}}))
 	if bytes.Equal(withFirst, withSecond) {
 		t.Fatal("two reference pictures answered the same bytes")
 	}
