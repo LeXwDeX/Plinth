@@ -16,8 +16,8 @@ import (
 // Provider may not send any of it, so a later edit cannot quietly bring an
 // old model or field back. The check reads the generic wire declarations an
 // Offering carries: parameter wire names and values, and the provider_options
-// keys endpoint, model_parameter, model_parameter_value, request_template,
-// refine_after_preview.set and input_paths.
+// keys endpoint, model_parameter, model_parameter_value, request_template and
+// input_paths.
 
 func cloneProviderDeprecations(source []ProviderDeprecationSchema) []ProviderDeprecationSchema {
 	if source == nil {
@@ -68,12 +68,11 @@ func (wire *offeringWire) addValue(field string, raw any) {
 func collectOfferingWire(offering schemacontract.Offering, modelFields []string) (offeringWire, error) {
 	wire := offeringWire{models: map[string]struct{}{}, fields: map[string]struct{}{}, values: map[string]map[string]struct{}{}}
 	var options struct {
-		Endpoint            string                        `json:"endpoint"`
-		ModelParameter      string                        `json:"model_parameter"`
-		ModelParameterValue string                        `json:"model_parameter_value"`
-		RequestTemplate     map[string]any                `json:"request_template"`
-		InputPaths          map[string][]string           `json:"input_paths"`
-		RefineAfterPreview  *struct{ Set map[string]any } `json:"refine_after_preview"`
+		Endpoint            string              `json:"endpoint"`
+		ModelParameter      string              `json:"model_parameter"`
+		ModelParameterValue string              `json:"model_parameter_value"`
+		RequestTemplate     map[string]any      `json:"request_template"`
+		InputPaths          map[string][]string `json:"input_paths"`
 	}
 	if len(offering.ProviderOptions) > 0 {
 		if err := json.Unmarshal(offering.ProviderOptions, &options); err != nil {
@@ -109,11 +108,6 @@ func collectOfferingWire(offering schemacontract.Offering, modelFields []string)
 	fixed := map[string]any{}
 	for key, value := range options.RequestTemplate {
 		fixed[key] = value
-	}
-	if options.RefineAfterPreview != nil {
-		for key, value := range options.RefineAfterPreview.Set {
-			fixed[key] = value
-		}
 	}
 	for key, value := range fixed {
 		wire.fields[key] = struct{}{}

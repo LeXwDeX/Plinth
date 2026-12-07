@@ -1,9 +1,11 @@
 package generation_test
 
 import (
+	"bytes"
 	"context"
 	"encoding/json"
 	"fmt"
+	"io"
 	"net/http"
 	"net/http/httptest"
 	"strings"
@@ -14,65 +16,47 @@ import (
 	"github.com/LeXwDeX/Plinth/internal/generation"
 	"github.com/LeXwDeX/Plinth/internal/providers"
 	"github.com/LeXwDeX/Plinth/internal/providers/meshy"
+	"github.com/LeXwDeX/Plinth/internal/testutil/fakeupstream"
+	meshyopenapiv1 "github.com/LeXwDeX/Plinth/internal/testutil/fakeupstream/meshy/openapi-v1"
+	meshyopenapiv2 "github.com/LeXwDeX/Plinth/internal/testutil/fakeupstream/meshy/openapi-v2"
 )
 
-// Exercise real preview/refine HTTP, durable checkpoints, materialization,
-// preparation, grant binding, and downstream HTTP with the default Catalog.
+// Exercise the real one-call Text to 3D HTTP (#835), durable checkpoints,
+// materialization, preparation, grant binding, and downstream HTTP with the
+// default Catalog. The upstream is the shared Meshy fake (create validation,
+// task states and artifacts come from it); the test only records the POST
+// bodies. The dependency's remote ID is the single source task.
 func TestDeliveredMeshyDependencyFullKernelWire(t *testing.T) {
 	ctx := context.Background()
+	fake, err := fakeupstream.New(fakeupstream.Config{}, meshyopenapiv1.Version(), meshyopenapiv2.Version())
+	if err != nil {
+		t.Fatal(err)
+	}
 	var mu sync.Mutex
 	posts := map[string][]map[string]any{}
-	var server *httptest.Server
-	server = httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
-		if strings.HasPrefix(r.URL.Path, "/assets/") {
-			format := strings.TrimPrefix(r.URL.Path, "/assets/")
-			body, media, err := fixtureModelPayload(format, "model/gltf-binary")
+	server := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		if r.Method == http.MethodPost {
+			raw, err := io.ReadAll(r.Body)
 			if err != nil {
 				t.Error(err)
-				w.WriteHeader(500)
-				return
 			}
-			w.Header().Set("Content-Type", media)
-			_, _ = w.Write(body)
-			return
-		}
-		if r.Method == http.MethodPost {
+			r.Body = io.NopCloser(bytes.NewReader(raw))
 			var body map[string]any
-			if err := json.NewDecoder(r.Body).Decode(&body); err != nil {
+			if err := json.Unmarshal(raw, &body); err != nil {
 				t.Error(err)
 			}
 			mu.Lock()
 			posts[r.URL.Path] = append(posts[r.URL.Path], body)
 			mu.Unlock()
-			id := "downstream-" + strings.TrimPrefix(r.URL.Path, "/openapi/v1/")
-			if r.URL.Path == "/openapi/v2/text-to-3d" {
-				id = "preview"
-				if body["mode"] == "refine" {
-					id = "refine"
-					if body["preview_task_id"] != "preview" {
-						t.Errorf("refine body=%#v", body)
-					}
-				}
-			}
-			_ = json.NewEncoder(w).Encode(map[string]string{"result": id})
-			return
 		}
-		if strings.HasPrefix(r.URL.Path, "/openapi/v2/text-to-3d/") {
-			urls := map[string]string{}
-			for _, format := range []string{"glb", "fbx", "obj", "stl", "usdz", "3mf"} {
-				urls[format] = server.URL + "/assets/" + format
-			}
-			_ = json.NewEncoder(w).Encode(map[string]any{"id": strings.TrimPrefix(r.URL.Path, "/openapi/v2/text-to-3d/"), "status": "SUCCEEDED", "progress": 100, "model_urls": urls})
-			return
-		}
-		_ = json.NewEncoder(w).Encode(map[string]any{"status": "IN_PROGRESS", "progress": 10})
+		fake.ServeHTTP(w, r)
 	}))
-	defer server.Close()
+	t.Cleanup(server.Close)
 	c, err := catalog.LoadDefault()
 	if err != nil {
 		t.Fatal(err)
 	}
-	config := meshy.Config{BaseURL: server.URL, APIKey: "test", HTTPClient: server.Client(), AllowHTTPAssets: true}
+	config := meshy.Config{BaseURL: server.URL + "/meshy", APIKey: "test", HTTPClient: server.Client(), AllowHTTPAssets: true}
 	for _, connection := range c.Application().Runtime.ProviderConnections {
 		if connection.AdapterKey == "meshy.v2" {
 			config.StatusMapping = connection.StatusMapping
@@ -103,8 +87,18 @@ func TestDeliveredMeshyDependencyFullKernelWire(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	if before.CurrentAttempt.UpstreamJob.RemoteID != "preview" || !strings.Contains(string(before.CurrentAttempt.Opaque), `"refine_task_id":"refine"`) {
+	sourceRemote := before.CurrentAttempt.UpstreamJob.RemoteID
+	if sourceRemote == "" || strings.Contains(string(before.CurrentAttempt.Opaque), "refine") {
 		t.Fatalf("source attempt=%#v", before.CurrentAttempt)
+	}
+	mu.Lock()
+	oneCall := posts["/meshy/openapi/v2/text-to-3d"]
+	mu.Unlock()
+	if len(oneCall) != 1 {
+		t.Fatalf("one-call creates=%#v", oneCall)
+	}
+	if _, ok := oneCall[0]["mode"]; ok || oneCall[0]["preview_task_id"] != nil || oneCall[0]["texture_model"] != "meshy-7" {
+		t.Fatalf("one-call body=%#v", oneCall[0])
 	}
 	for _, tc := range []struct {
 		cap             generation.Capability
@@ -117,7 +111,7 @@ func TestDeliveredMeshyDependencyFullKernelWire(t *testing.T) {
 			if err != nil {
 				t.Fatal(err)
 			}
-			if len(prepared.Dependencies) != 1 || prepared.Dependencies[0].RemoteID != "refine" {
+			if len(prepared.Dependencies) != 1 || prepared.Dependencies[0].RemoteID != sourceRemote {
 				t.Fatalf("dependencies=%#v", prepared.Dependencies)
 			}
 			cmd := authorizePrepared(t, ctx, h.repository, prepared, "wire-"+tc.endpoint)
@@ -126,9 +120,9 @@ func TestDeliveredMeshyDependencyFullKernelWire(t *testing.T) {
 			}
 			h.reconcile(t)
 			mu.Lock()
-			bodies := posts["/openapi/v1/"+tc.endpoint]
+			bodies := posts["/meshy/openapi/v1/"+tc.endpoint]
 			mu.Unlock()
-			if len(bodies) != 1 || bodies[0]["input_task_id"] != "refine" {
+			if len(bodies) != 1 || bodies[0]["input_task_id"] != sourceRemote {
 				t.Fatalf("wire bodies=%#v", bodies)
 			}
 		})
@@ -137,7 +131,7 @@ func TestDeliveredMeshyDependencyFullKernelWire(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	if after.Task.State != generation.TaskSucceeded || after.CurrentAttempt.UpstreamJob.RemoteID != "preview" || string(after.CurrentAttempt.Opaque) != string(before.CurrentAttempt.Opaque) {
+	if after.Task.State != generation.TaskSucceeded || after.CurrentAttempt.UpstreamJob.RemoteID != sourceRemote || string(after.CurrentAttempt.Opaque) != string(before.CurrentAttempt.Opaque) {
 		t.Fatal("source terminal/checkpoint mutated")
 	}
 }

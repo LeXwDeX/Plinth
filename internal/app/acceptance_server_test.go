@@ -987,7 +987,6 @@ func TestAcceptanceServer(t *testing.T) {
 }
 
 // These compile-time assertions preserve the concrete Meshy optional ports.
-var _ generation.DependencyJobResolver = (*acceptanceMeshy)(nil)
 var _ generation.ProviderWebhookDecoder = (*acceptanceMeshy)(nil)
 var _ generation.ProviderInputValidator = (*acceptanceTripo)(nil)
 var _ generation.ProviderPreparationResumer = (*acceptanceTripo)(nil)

@@ -28,7 +28,10 @@ import (
 // model; the one meshy-t2.5 refine observed was 10, the page's 2k price), the
 // price of an animation retargeted from a motion task (taken as one action),
 // and a nano-banana request that Meshy runs on nano-banana-pro for a pose_mode
-// (priced as the requested model).
+// (priced as the requested model). A one-call text-to-3d task is the mesh price
+// plus the texture price (30 for the 20-credit mesh and a 2k texture, the
+// consumed_credits of the v2 page's example, read 2026-12-04; constructed, no
+// real one-call task was run).
 func Credits(typ string, request map[string]any) (int64, bool) {
 	switch typ {
 	case "text-to-image":
@@ -39,7 +42,7 @@ func Credits(typ string, request map[string]any) (int64, bool) {
 		return meshCredits(request), true
 	case "text-to-3d-refine":
 		return textureCredits(request), true
-	case "image-to-3d", "multi-image-to-3d":
+	case "image-to-3d", "multi-image-to-3d", "text-to-3d":
 		credits := meshCredits(request)
 		if request["should_texture"] != false {
 			credits += textureCredits(request)

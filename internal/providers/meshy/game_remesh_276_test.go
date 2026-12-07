@@ -135,7 +135,10 @@ func poseIs(body map[string]any, want any) bool {
 	return pose == want
 }
 
-func TestMeshy71TextTo3DGeneratesTheGameLowPolyInOnePreviewAndRefine(t *testing.T) {
+// #835: the game low-poly is one v2 text-to-3d call: the remesh options, the pose,
+// the texture size and the PBR maps travel together, and the task is read on the
+// unified route until it completes.
+func TestMeshy71TextTo3DGeneratesTheGameLowPolyInOneCall(t *testing.T) {
 	for _, tc := range gameRemeshCases {
 		t.Run(tc.purpose+"/"+tc.platform, func(t *testing.T) {
 			upstream := newPostRecorder(t)
@@ -144,24 +147,23 @@ func TestMeshy71TextTo3DGeneratesTheGameLowPolyInOnePreviewAndRefine(t *testing.
 			adapter := newMeshyAdapter(t, meshy.Config{BaseURL: upstream.server.URL + "/meshy", APIKey: "test", HTTPClient: upstream.server.Client(), AllowHTTPAssets: true})
 			started, err := adapter.Start(context.Background(), generation.StartRequest{TaskID: "task", AttemptID: "attempt", SubmissionKey: "submission", Offering: offering, Input: input})
 			if err != nil || started.Job == nil {
-				t.Fatalf("the fake refused the preview: %+v, %v", started, err)
+				t.Fatalf("the fake refused the create: %+v, %v", started, err)
 			}
-			preview := upstream.bodies("/meshy/openapi/v2/text-to-3d")[0]
-			if preview["mode"] != "preview" || preview["ai_model"] != "meshy-7.1" || preview["should_remesh"] != true ||
-				preview["topology"] != tc.topology || preview["target_polycount"] != tc.target || !poseIs(preview, tc.pose) {
-				t.Fatalf("preview body = %#v", preview)
+			body := upstream.bodies("/meshy/openapi/v2/text-to-3d")[0]
+			if body["ai_model"] != "meshy-7.1" || body["texture_model"] != "meshy-7" || body["should_remesh"] != true ||
+				body["topology"] != tc.topology || body["target_polycount"] != tc.target || !poseIs(body, tc.pose) ||
+				body["texture_resolution"] != "2k" || body["enable_pbr"] != true {
+				t.Fatalf("one-call body = %#v", body)
 			}
-			// The texture size is a refine option: the preview carries none.
-			assertAbsent(t, "7.1 preview", preview, "texture_resolution", "preview_task_id", "decimation_mode")
-			assertNoDeprecatedFields(t, taskCatalog, "text-to-3d", preview)
+			assertAbsent(t, "7.1 one call", body, "mode", "preview_task_id", "decimation_mode")
+			assertNoDeprecatedFields(t, taskCatalog, "text-to-3d", body)
 
-			// The fake queues the preview, runs it, then succeeds; the adapter
-			// submits the refine once the preview has succeeded and finishes with it.
+			// The fake queues the task, runs it, then succeeds; there is no second stage.
 			request := generation.ObserveRequest{TaskID: "task", AttemptID: "attempt", Offering: offering, Job: *started.Job, Input: input}
 			var last generation.Observation
 			for range 10 {
 				if last, err = adapter.Observe(context.Background(), request); err != nil {
-					t.Fatalf("the fake refused the refine: %v", err)
+					t.Fatalf("the fake refused a read: %v", err)
 				}
 				request.Opaque = last.Opaque
 				if last.Phase == generation.UpstreamCompleted {
@@ -169,30 +171,11 @@ func TestMeshy71TextTo3DGeneratesTheGameLowPolyInOnePreviewAndRefine(t *testing.
 				}
 			}
 			if last.Phase != generation.UpstreamCompleted || len(last.Artifacts) == 0 {
-				t.Fatalf("the preview and the refine did not complete: %+v", last)
+				t.Fatalf("the task did not complete: %+v", last)
 			}
-			creates := upstream.bodies("/meshy/openapi/v2/text-to-3d")
-			if len(creates) != 2 {
-				t.Fatalf("creates = %d, want the preview and the refine", len(creates))
+			if creates := upstream.bodies("/meshy/openapi/v2/text-to-3d"); len(creates) != 1 {
+				t.Fatalf("creates = %d, want one", len(creates))
 			}
-			refine := creates[1]
-			if refine["mode"] != "refine" || refine["texture_resolution"] != "2k" || refine["enable_pbr"] != true {
-				t.Fatalf("refine body = %#v", refine)
-			}
-			// The mesh was fixed by the preview. The Text to 3D page lists the remesh
-			// options and the pose as preview options, yet the adapter repeats the
-			// ones the Offering does not restrict to a stage in the refine as well (the
-			// reviewed real sample of a default 7.1 task shows the same repetition and
-			// Meshy accepted it). Whether Meshy ignores them at the refine of a task that
-			// remeshed has not been requested; what must hold here is that the refine
-			// never contradicts the preview, and sends no geometry-resolution option.
-			assertAbsent(t, "7.1 refine", refine, "geometry_resolution")
-			for _, name := range []string{"should_remesh", "topology", "target_polycount", "pose_mode"} {
-				if repeated, sent := refine[name]; sent && repeated != preview[name] {
-					t.Errorf("the refine sends %s = %v after a preview of %v", name, repeated, preview[name])
-				}
-			}
-			assertNoDeprecatedFields(t, taskCatalog, "text-to-3d", refine)
 		})
 	}
 }

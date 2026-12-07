@@ -6,7 +6,7 @@ live mode whose Tripo, Meshy, Hyper3D and LLM base URLs point at it, and drives 
 same HTTP API the browser uses:
 
   * the Tripo, Meshy and Hyper3D balances show up in the provider balance panel;
-  * Meshy text-to-3d (preview + refine) -> remesh -> rigging -> animation, and
+  * Meshy text-to-3d (one call, v2) -> remesh -> rigging -> animation, and
     text-to-3d -> retexture / convert, and Hyper3D Rodin text-to-3d -> Bang and
     Rodin image-to-3d with five pictures, run to SUCCEEDED with the same file
     checks as the Tripo chains, and the delivered Rodin pack follows its request
@@ -1049,7 +1049,7 @@ def scenario_meshy(api, offerings):
     """Meshy: text-to-3d runs preview and refine inside one Task; the processing
     steps take it as their source (input_task_id), as the Plinth chain does."""
     session = new_session(api)
-    gen = step(api, offerings, "meshy text-to-3d (preview + refine)", MESHY_TEXT_TO_3D, "text-to-3d",
+    gen = step(api, offerings, "meshy text-to-3d (one call, v2)", MESHY_TEXT_TO_3D, "text-to-3d",
                {"prompt": "a plain humanoid robot"}, session)
     if not gen or gen.get("state") != "SUCCEEDED":
         return

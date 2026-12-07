@@ -63,6 +63,9 @@ func defaultsOf(offering map[string]any, stage string) map[string]any {
 			continue
 		}
 		name, _ := parameter["name"].(string)
+		if name == "authorize_extra_credits" {
+			continue // the consent flag is not a wire field: the Adapter drops it
+		}
 		if wire, _ := parameter["wire_name"].(string); wire != "" {
 			name = wire
 		}
@@ -103,16 +106,18 @@ func modelOf(offering map[string]any) string {
 // price the fake derives from the official Pricing page for the Catalog's
 // default parameters, with the reason. They are findings about the Catalog,
 // recorded in #542, not changed here.
-var knownPriceDifferences = map[string]string{
-	"meshy/meshy-7/text-to-3d": "Catalog 25 is the preview alone (20 plus 5 for the deprecated ultra_mode the offering sends); the page prices the refine too, 10 for the default 2k texture, so the two stages cost 35",
-}
+var knownPriceDifferences = map[string]string{}
 
 // knownRefusals are the Offerings whose default wire body the fake refuses, with
 // the reason. It is empty: the Smart Topology image-to-3d Offering used to send
 // "pose_mode": "" (empty default, no omit_when), which the fake has refused since
 // #460 B24; #539 gave it omit_when pose_mode == "", so the default body leaves
-// pose_mode out like the Text to 3D page says.
-var knownRefusals = map[string]string{}
+// pose_mode out like the Text to 3D page says. The disabled meshy-7 text-to-3d
+// Offering is refused by design (#835): a v2 one-call task with ai_model meshy-7
+// answers 400, so it stays disabled.
+var knownRefusals = map[string]string{
+	"meshy/meshy-7/text-to-3d": "a v2 one-call task refuses ai_model meshy-7 (400, send meshy-7.1); the Offering stays disabled",
+}
 
 func credits(body map[string]any) float64 {
 	value, _ := body["consumed_credits"].(float64)
@@ -153,20 +158,12 @@ func TestCatalogDefaultsAreAcceptedAndPricedLikeTheEstimate(t *testing.T) {
 		}
 		switch endpoint {
 		case "text-to-3d":
-			previewBody := defaultsOf(offering, "preview")
-			previewBody["ai_model"], previewBody["mode"], previewBody["prompt"] = model, "preview", "p"
-			preview, message := post("v2", "/text-to-3d", previewBody)
-			if message != "" {
-				return totals{err: "preview: " + message}
-			}
-			refineBody := defaultsOf(offering, "refine")
-			refineBody["mode"], refineBody["preview_task_id"] = "refine", preview["id"]
-			delete(refineBody, "ai_model") // the Catalog omits it for a refine
-			refine, message := post("v2", "/text-to-3d", refineBody)
-			if message != "" {
-				return totals{err: "refine: " + message}
-			}
-			return totals{price: credits(preview) + credits(refine)}
+			// v2 (#835): one call makes the textured model, so the Catalog's
+			// defaults go out as they are, with the prompt and no mode.
+			body := defaultsOf(offering, "")
+			body["ai_model"], body["prompt"] = model, "p"
+			polled, message := post("v2", "/text-to-3d", body)
+			return totals{price: credits(polled), err: message}
 		case "image-to-3d", "multi-image-to-3d":
 			body := defaultsOf(offering, "")
 			body["ai_model"] = model
@@ -222,8 +219,8 @@ func TestCatalogDefaultsAreAcceptedAndPricedLikeTheEstimate(t *testing.T) {
 			checked++
 			var want float64
 			if pricing, ok := offering["native_pricing"].(map[string]any); ok {
-				// The quote covers the whole step: a text-to-3d task is a preview plus its refine, so the
-				// refine stage's defaults (texture included) are the ones the components are matched against.
+				// The quote covers the whole task: the defaults (geometry and texture) are the ones the
+				// components are matched against.
 				want = nativePrice(t, pricing, defaultsOf(offering, "refine"))
 			} else {
 				want, _ = offering["estimated_credits"].(float64)

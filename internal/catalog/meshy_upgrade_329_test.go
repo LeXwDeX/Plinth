@@ -5,6 +5,7 @@ import (
 	"errors"
 	"slices"
 	"strconv"
+	"strings"
 	"testing"
 	"time"
 
@@ -99,7 +100,7 @@ func TestMeshy329SmartTopologyOfferings(t *testing.T) {
 		credits int
 		extra   string
 	}{
-		// Text to 3D: Smart Topology preview 5 + refine at 2K 10.
+		// Text to 3D (one call, #835): Smart Topology mesh 5 + 2K texture 10.
 		{"meshy/meshy-t2.5/text-to-3d", 15, "0"},
 		// Image to 3D: Smart Topology mesh 5 + texture 10 + 8K 5 (#626: the
 		// texture and 8K parts are consented extras of the native quote).
@@ -133,7 +134,13 @@ func TestMeshy329SmartTopologyOfferings(t *testing.T) {
 				t.Fatalf("target_polycount default = %s", polycount.Default)
 			}
 			modelType, ok := meshy329Parameter(offering, "model_type")
-			if !ok || !modelType.Fixed || string(modelType.Default) != `"smart-topology"` {
+			if strings.HasSuffix(string(tc.id), "/text-to-3d") {
+				// #835: the v2 one-call Text to 3D deprecates model_type; the
+				// Smart Topology ai_model alone picks the model.
+				if ok {
+					t.Fatalf("one-call text-to-3d still declares model_type = %#v", modelType)
+				}
+			} else if !ok || !modelType.Fixed || string(modelType.Default) != `"smart-topology"` {
 				t.Fatalf("model_type = %#v", modelType)
 			}
 			// Smart Topology output is triangle-only and these fields are

@@ -4,77 +4,61 @@ import (
 	"context"
 	"encoding/json"
 	"io"
-	"net/http"
-	"net/http/httptest"
-	"net/url"
-	"sync/atomic"
+	"strings"
 	"testing"
-	"time"
 
 	"github.com/LeXwDeX/Plinth/internal/generation"
-	"github.com/LeXwDeX/Plinth/internal/providers/meshy"
+	"github.com/LeXwDeX/Plinth/internal/testutil/fakeupstream"
 )
 
 // The upstream refetch path (#295): after the Task ended, the kernel reads the
 // accepted Meshy task (GET) once more with paid dispatch denied, then downloads
-// the signed result URL. No create (POST) is ever sent. With refine after
-// preview the checkpointed refine task is read, never a new refine dispatch.
+// the signed result URL. No create (POST) is ever sent. A v2 Offering reads the
+// task on the unified task route (#835), a pre-#835 declaration on its endpoint
+// (the fake serves both routes for the one task).
 func TestMeshyRefetchReadsTheAcceptedTaskWithoutCreate(t *testing.T) {
-	var posts atomic.Int32
-	var upstream *httptest.Server
-	upstream = httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
-		if r.Method != http.MethodGet {
-			posts.Add(1)
-			http.Error(w, "create must not be called", http.StatusTeapot)
-			return
-		}
-		switch r.URL.Path {
-		case "/openapi/v2/text-to-3d/remote-42", "/openapi/v2/text-to-3d/refine-7":
-			_ = json.NewEncoder(w).Encode(map[string]any{
-				"id": r.URL.Path, "status": "SUCCEEDED", "progress": 100,
-				"model_urls": map[string]string{"glb": upstream.URL + "/asset.glb"},
-			})
-		case "/asset.glb":
-			w.Header().Set("Content-Type", "model/gltf-binary")
-			_, _ = w.Write([]byte("glTF asset"))
-		default:
-			http.NotFound(w, r)
-		}
-	}))
-	defer upstream.Close()
-	parsed, _ := url.Parse(upstream.URL)
-	adapter := newMeshyAdapter(t, meshy.Config{BaseURL: upstream.URL, APIKey: "meshy-key", HTTPClient: upstream.Client(), AllowHTTPAssets: true})
-	single := generation.Offering{
-		ProviderID: "meshy", ModelID: "meshy-test", Capability: generation.TextTo3D, PollInterval: 3 * time.Second,
-		AssetHosts:      []string{parsed.Hostname()},
-		ProviderOptions: json.RawMessage(`{"endpoint":"text-to-3d","api_version":"v2","model_parameter":"ai_model","result_assets":[{"path":"model_urls","role":"model","mode":"map"}]}`),
+	upstream := newRecordingUpstream(t, fakeupstream.ScenarioNone, 0)
+	adapter, request := startedTextTo3D(t, upstream, "", "")
+	fake := legacyFake{t: t, upstream: upstream}
+	// Read the accepted task to its end, as the first Task did; the refetch is
+	// the read that follows it.
+	for i := 0; i < 2; i++ {
+		fake.do("GET", "/openapi/v2/tasks/"+request.Job.RemoteID, nil)
 	}
-	refine := single
-	refine.ProviderOptions = json.RawMessage(`{"endpoint":"text-to-3d","api_version":"v2","model_parameter":"ai_model","refine_after_preview":{"set":{"mode":"refine"},"source_parameter":"preview_task_id"},"result_assets":[{"path":"model_urls","role":"model","mode":"map"}]}`)
+	endpointRoute := request.Offering
+	endpointRoute.ProviderOptions = json.RawMessage(`{"endpoint":"text-to-3d","api_version":"v2","model_parameter":"ai_model","result_assets":[{"path":"model_urls","role":"model","mode":"map"}]}`)
+	created := upstream.posts
 	ctx := generation.WithDeniedDispatchCheckpointer(context.Background())
-	for name, request := range map[string]generation.ObserveRequest{
-		"single stage":         {TaskID: "failed-task", AttemptID: "failed-attempt", Offering: single, Job: generation.UpstreamJob{ProviderID: "meshy", RemoteID: "remote-42"}},
-		"refine after preview": {TaskID: "failed-task", AttemptID: "failed-attempt", Offering: refine, Input: json.RawMessage(`{"prompt":"castle","mode":"refine"}`), Job: generation.UpstreamJob{ProviderID: "meshy", RemoteID: "remote-42"}, Opaque: json.RawMessage(`{"refine_task_id":"refine-7"}`)},
+	for name, offering := range map[string]generation.Offering{
+		"unified task route": request.Offering,
+		"endpoint route":     endpointRoute,
 	} {
 		t.Run(name, func(t *testing.T) {
-			observed, err := adapter.Observe(ctx, request)
+			refetch := request
+			refetch.Offering = offering
+			observed, err := adapter.Observe(ctx, refetch)
 			if err != nil {
 				t.Fatal(err)
 			}
-			if observed.Phase != generation.UpstreamCompleted || len(observed.Artifacts) != 1 {
+			if observed.Phase != generation.UpstreamCompleted || len(observed.Artifacts) == 0 {
 				t.Fatalf("refetch observation = %#v", observed)
 			}
-			body, _, err := adapter.OpenAsset(ctx, generation.OpenAssetRequest{Offering: request.Offering, Claim: observed.Artifacts[0]})
+			body, _, err := adapter.OpenAsset(ctx, generation.OpenAssetRequest{Offering: offering, Claim: observed.Artifacts[0]})
 			if err != nil {
 				t.Fatal(err)
 			}
 			defer body.Close()
-			if content, _ := io.ReadAll(body); string(content) != "glTF asset" {
-				t.Fatalf("content = %q", content)
+			if content, _ := io.ReadAll(body); len(content) == 0 {
+				t.Fatal("the refetched model is empty")
 			}
 		})
 	}
-	if posts.Load() != 0 {
-		t.Fatalf("refetch sent %d non-GET requests", posts.Load())
+	if upstream.posts != created {
+		t.Fatalf("refetch sent %d create requests", upstream.posts-created)
+	}
+	for _, line := range upstream.requestLog() {
+		if strings.HasPrefix(line, "DELETE ") {
+			t.Fatalf("refetch sent %q", line)
+		}
 	}
 }

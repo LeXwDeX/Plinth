@@ -52,7 +52,11 @@ const (
 	WebhookUserHeader    = "X-MESHY-API-WEBHOOK-USER-ID"
 	WebhookVersionHeader = "Meshy-Webhook-Version"
 	WebhookVersion       = "v1"
-	WebhookUserAgent     = "MeshyAPIWebhook/1.0.0"
+	// WebhookVersionV2 is the header of a delivery of a v2 task object: the
+	// payload version belongs to the webhook, and a kind served on the unified
+	// task route (Kind.OutputKeys) is delivered as that object.
+	WebhookVersionV2 = "v2"
+	WebhookUserAgent = "MeshyAPIWebhook/1.0.0"
 
 	// WebhookModeHeader selects, on the create request of a task, how its
 	// updates are delivered: WebhookDuplicate sends each one twice,
@@ -196,20 +200,27 @@ func (e *engine) announce(r *http.Request, t *task, status string) {
 		updates = []string{status}
 	}
 	for _, update := range updates {
-		body := e.pollBody(r, t, update)
+		version := WebhookVersion
+		var body map[string]any
+		if len(t.kind.OutputKeys) > 0 {
+			version = WebhookVersionV2
+			body = e.unifiedBody(r, t, update)
+		} else {
+			body = e.pollBody(r, t, update)
+		}
 		body["progress"] = webhookProgress(update)
 		raw, err := json.Marshal(body)
 		if err != nil {
 			continue
 		}
 		for _, handle := range handles {
-			handle.send(t.id, update, raw, mode == WebhookDuplicate)
+			handle.send(t.id, update, raw, version, mode == WebhookDuplicate)
 		}
 	}
 }
 
 // send delivers one update to a webhook, retrying a failure.
-func (h *WebhookHandle) send(taskID, status string, raw []byte, twice bool) {
+func (h *WebhookHandle) send(taskID, status string, raw []byte, version string, twice bool) {
 	for round := 0; round < 1+b2i(twice); round++ {
 		h.mu.Lock()
 		if !h.active {
@@ -227,7 +238,7 @@ func (h *WebhookHandle) send(taskID, status string, raw []byte, twice bool) {
 				time.Sleep(h.webhook.RetryDelay)
 			}
 			record.Attempts++
-			if h.post(raw) {
+			if h.post(raw, version) {
 				record.Delivered = true
 				break
 			}
@@ -256,14 +267,14 @@ func b2i(value bool) int {
 }
 
 // post makes one delivery attempt and reports whether it succeeded.
-func (h *WebhookHandle) post(raw []byte) bool {
+func (h *WebhookHandle) post(raw []byte, version string) bool {
 	request, err := http.NewRequest(http.MethodPost, h.webhook.URL, bytes.NewReader(raw))
 	if err != nil {
 		return false
 	}
 	request.Header.Set("Content-Type", "application/json")
 	request.Header.Set("User-Agent", WebhookUserAgent)
-	request.Header.Set(WebhookVersionHeader, WebhookVersion)
+	request.Header.Set(WebhookVersionHeader, version)
 	request.Header.Set(WebhookSecretHeader, h.webhook.Secret)
 	request.Header.Set(WebhookUserHeader, h.webhook.UserID)
 	client := h.webhook.Client

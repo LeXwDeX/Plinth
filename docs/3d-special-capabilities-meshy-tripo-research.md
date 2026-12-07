@@ -27,7 +27,7 @@
 
 | 能力/端点 | 允许输入与限制 | 输出/版本/费用/权限 | 官方 URL |
 |---|---|---|---|
-| Text to 3D | `POST /openapi/v2/text-to-3d`；文本 prompt；Preview 后 Refine 的两阶段常规生成流程。不是头像专用 API。 | API 文档动态模型 ID；`latest` 会移动。具体 endpoint 参数、模型、价格需针对目标 ai_model 查看。 | [Text to 3D](https://docs.meshy.ai/en/api/text-to-3d) |
+| Text to 3D | `POST /openapi/v2/text-to-3d`；文本 prompt；v2 不带 `mode` 即一次调用生成网格与贴图（2026-12-04 读取 OpenAPI v2；`mode` 的 Preview 后 Refine 两阶段已弃用，2027-03-15 停用），读取走 `/openapi/v2/tasks/{id}`；`texture_model` 在贴图时必填。不是头像专用 API。 | API 文档动态模型 ID；`latest` 会移动。具体 endpoint 参数、模型、价格需针对目标 ai_model 查看。 | [Text to 3D](https://docs.meshy.ai/en/api/text-to-3d) |
 | Image to 3D | 图片 URL 或 Data URI；task ID 可引用成功 Text-to-Image/Image-to-Image API 产物。 | 普通单图生成；支持不同几何/纹理选项，不能称专用 face API。 | [Image to 3D](https://docs.meshy.ai/en/api/image-to-3d) |
 | Multi-Image to 3D | `POST /multi-image-to-3d`，1–4 张同一对象不同角度图片，URL或图片 Data URI；或受支持的成功图片生成 task。 | `meshy-7.1`/`latest`：首图作为正面视图，其余顺序无关；支持 standard/2k geometry_resolution（2k仅7.1/latest）；纹理参考视图有具体参数约束。不是场景拼接/世界生成。 | [Multi-Image to 3D](https://docs.meshy.ai/en/api/multi-image-to-3d) |
 | Remesh | `POST /remesh`。task ID只支持 SUCCEEDED 的 Text 3D Preview/Refine、Image 3D、Retexture；或公开 URL/Data URI，GLB/GLTF/OBJ/FBX/STL；Data URI MIME `application/octet-stream`。 | 输出 GLB/FBX/OBJ/USDZ/Blend/STL/3MF；triangle/quad；target polycount范围依 tier（文档列 100–300,000，输出可偏离目标）。转换/resize类旧参数 deprecated，宜用 Convert/Resize。 | [Remesh](https://docs.meshy.ai/en/api/remesh) |
