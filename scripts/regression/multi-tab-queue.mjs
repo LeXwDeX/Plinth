@@ -161,7 +161,10 @@ async function stuckPair(pair, label) {
   const { A, B, sid } = pair;
   await A.h.openSession(sid);
   await A.h.sendTurn(sid, `${tag} ${label} 画一个角色 ${SOURCE}`, 90);
-  const source = await A.h.waitFor(async () => (await A.h.tasksOf(sid)).length >= SOURCE_TASKS, 30, 500);
+  // sendTurn approves once and returns as soon as the first model reply is stored; on a manual session the
+  // 2D grant of the source picture can appear a few ms after that read, and nobody approves it, so no Task
+  // ever exists (the 2026-12-07 R-765-5 failures). Keep approving while waiting for the Task (#765).
+  const source = await A.h.waitFor(async () => { await A.h.approvePending(sid); return (await A.h.tasksOf(sid)).length >= SOURCE_TASKS; }, 30, 500);
   rec(source, `${label} 源图 Task 已建立`);
   // Without the source picture the three-view marker's @img1 resolves to nothing and no card ever shows.
   if (!source) throw new Error('the source picture Task was not created');
