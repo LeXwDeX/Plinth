@@ -58,7 +58,7 @@ const (
 var endpoints = []fakeupstream.Endpoint{
 	{Method: "POST", Path: "/images/generations", Evidence: fakeupstream.EvidenceReal, Sample: "POST /api/v3/images/generations",
 		DocURL: docsRoot, CheckedAt: docsChecked,
-		Note: "response_format b64_json answers an inline picture, url a signed TOS URL (both real samples); 401 AuthenticationError and 400 MissingParameter are real samples. The picture is a JPEG drawn at the requested size (an explicit WxH, the model's resolution words as squares, 2048x2048 when omitted) and data[].size reports it; the committed samples only ask for 2048x2048, so other sizes are constructed. The documented parameter contract is enforced with constructed 400 InvalidParameter answers that reuse the real envelope (param names the field; the real wording is not recorded, the free probe with size 1024x1024 is planned): size per model (Seedream 4.0 as documented: WxH with 921600 to 16777216 total pixels, or 1K, 2K or 4K; every other model keeps the 4.5 rules, which the current page no longer covers and only a secondary source gives: 3686400 to 16777216 total pixels, or 2K or 4K; both with a ratio of at most 16), response_format (url or b64_json), sequential_image_generation (auto or disabled), max_images (1 to 15, never clamped, only checked for group generation), at most 14 reference images (4.0 and 4.5), reference plus generated pictures at most 15 (the default max_images shrinks to the room left), and every readable reference picture (data URI) at least 15 pixels on each side, ratio at most 16, at most 6000x6000 pixels and 30 MB. The sequential generation fields (sequential_image_generation, sequential_image_generation_options.max_images, usage.generated_images) and the per-picture data[].error follow " + docsRoot + " (checked " + docsChecked + "); a content-policy refusal, the 403/404/408/429/5xx answers and the documented-code channel (" + UpstreamCodeHeader + ", now including the reason-suffixed content-safety, risk-detection, model-access (InvalidEndpointOrModel.ModelIDAccessDisabled), OperationDenied.ServiceOverdue and RequestBurstTooFast codes; 429 codes carry a constructed Retry-After the documents do not confirm) are constructed from " + errorDocsRoot + " (checked " + docsChecked + ") and reuse the real error envelope; on that channel InputTextSensitiveContentDetected, OutputImageSensitiveContentDetected and ModelAccountIpmRateLimitExceeded answer the table's English message (read 2026-12-03), the other codes a constructed generic message. " + GeneratedImagesHeader + " makes a group answer carry fewer pictures than max_images (constructed). Seedream 5.5 (doubao-seedream-5-5-*, #819) follows " + docs55Root + " and " + docs55API + " (checked " + docs55Checked + "): the words 1K, 1.5K and 2K (squares), WxH of 921600 to 8294400 total pixels with a ratio of at most 16, at most 10 reference pictures, no group generation (sequential_image_generation auto answers 400 InvalidParameter; whether the real service refuses or ignores it is not recorded), output_format png (default) or jpeg and background auto, transparent or opaque (transparent with jpeg is refused; a transparent background draws an RGBA PNG), with data[].output_format and data[].background echoed, usage with input_images, generated_images, output_tokens (sum of width x height / 256, rounded down) and an equal total_tokens, safety_identifier echoed, base64 references limited to the lowercase jpeg, png, webp, bmp, tiff, gif, heic and heif (InvalidImageURL.InvalidFormat otherwise, and for an uppercase data: scheme or a data URI without ;base64, or with empty or undecodable data; constructed); stream, layer_decomposition, optimize_prompt_options and watermark are not simulated; the refusal wording is constructed. " + UpstreamCodeHeader + ": " + ClosedEndpointCode + " answers the real 400 of 2026-11-29 (error.type \"Bad Request\", param empty; the sample is transcribed from the live regression record of doubao-seedream-4-5, its request id redacted and its request bodies rebuilt; when the service answers it is not known). The header answers it for every model, but no sample records it for Seedream 4.0 or 5.5 (constructed there)" + " " + fakeupstream.RequestMarkNote},
+		Note: "response_format b64_json answers an inline picture, url a signed TOS URL (both real samples); 401 AuthenticationError and 400 MissingParameter are real samples. The picture is a JPEG drawn at the requested size (an explicit WxH, the model's resolution words as squares, 2048x2048 when omitted) and data[].size reports it; the committed samples only ask for 2048x2048, so other sizes are constructed. The documented parameter contract is enforced with constructed 400 InvalidParameter answers that reuse the real envelope (param names the field; the real wording is not recorded, the free probe with size 1024x1024 is planned): size per model (Seedream 4.0 as documented: WxH with 921600 to 16777216 total pixels, or 1K, 2K or 4K; every other model keeps the 4.5 rules, which the current page no longer covers and only a secondary source gives: 3686400 to 16777216 total pixels, or 2K or 4K; both with a ratio of at most 16), response_format (url or b64_json), sequential_image_generation (auto or disabled), max_images (1 to 15, never clamped, only checked for group generation), at most 14 reference images (4.0 and 4.5), reference plus generated pictures at most 15 (the default max_images shrinks to the room left), and every readable reference picture (data URI) at least 15 pixels on each side, ratio at most 16, at most 6000x6000 pixels and 30 MB. The sequential generation fields (sequential_image_generation, sequential_image_generation_options.max_images, usage.generated_images) and the per-picture data[].error follow " + docsRoot + " (checked " + docsChecked + "); a content-policy refusal, the 403/404/408/429/5xx answers and the documented-code channel (" + UpstreamCodeHeader + ", now including the reason-suffixed content-safety, risk-detection, model-access (InvalidEndpointOrModel.ModelIDAccessDisabled), OperationDenied.ServiceOverdue and RequestBurstTooFast codes; 429 codes carry a constructed Retry-After the documents do not confirm) are constructed from " + errorDocsRoot + " (checked " + docsChecked + ") and reuse the real error envelope; on that channel InputTextSensitiveContentDetected, OutputImageSensitiveContentDetected and ModelAccountIpmRateLimitExceeded answer the table's English message (read 2026-12-03), the other codes a constructed generic message. " + GeneratedImagesHeader + " makes a group answer carry fewer pictures than max_images (constructed). Seedream 5.5 (doubao-seedream-5-5-*, #819) follows " + docs55Root + " and " + docs55API + " (checked " + docs55Checked + "): the words 1K, 1.5K and 2K (squares), WxH of 921600 to 8294400 total pixels with a ratio of at most 16, at most 10 reference pictures, no group generation (sequential_image_generation auto answers 400 InvalidParameter; whether the real service refuses or ignores it is not recorded), output_format png (default) or jpeg and background auto, transparent or opaque (transparent with jpeg is refused; a transparent background draws an RGBA PNG), with data[].output_format and data[].background echoed, usage with input_images, generated_images, output_tokens (sum of width x height / 256, rounded down) and an equal total_tokens, safety_identifier echoed, base64 references limited to the lowercase jpeg, png, webp, bmp, tiff, gif, heic and heif (InvalidImageURL.InvalidFormat otherwise, and for an uppercase data: scheme or a data URI without ;base64, or with empty or undecodable data; constructed); stream, layer_decomposition, optimize_prompt_options and watermark are not simulated; the refusal wording is constructed. One real 5.5 sample (2026-12-07, a direct local probe transcribed without the picture bytes, not through the platform task chain) covers a 1024x1024 PNG text-to-image (200: model, created in epoch seconds, data[].size equal to the requested size, output_format png, background opaque, an 8-bit RGB PNG, usage input_images 0, generated_images 1, output_tokens and total_tokens 4096) and two free probes: 5.5 without prompt answers 400 MissingParameter with param \"prompt\" and error.type \"BadRequest\" (the fake answers the recorded body for a 5.5 model; 4.5 keeps the 2026-10-29 sample, param empty), and doubao-seedream-4-5 answers 404 InvalidEndpointOrModel.NotFound with error.type \"Not Found\" and an empty param (the 4.5 model has been stopped upstream; the fake still draws a 4.5 picture, which is a known difference, and only its code channel and the model-not-found scenario answer the real code and type). Everything else about 5.5 (image-to-image, other sizes and formats, a transparent background, response_format url, group and error wording, rate limits, moderation) is still constructed. " + UpstreamCodeHeader + ": " + ClosedEndpointCode + " answers the real 400 of 2026-11-29 (error.type \"Bad Request\", param empty; the sample is transcribed from the live regression record of doubao-seedream-4-5, its request id redacted and its request bodies rebuilt; when the service answers it is not known). The header answers it for every model, but no sample records it for Seedream 4.0 or 5.5 (constructed there)" + " " + fakeupstream.RequestMarkNote},
 	{Method: "GET", Path: "/files/{name}", Evidence: fakeupstream.EvidenceConstructed, DocURL: docsRoot, CheckedAt: captured,
 		Note: "the signed picture host is not part of the API; this route serves the fixed JPEG a response_format=url answer names. An expired URL answers the 403 JSON body the official TOS host returned for a URL past its X-Tos-Expires (observed 2026-10-29 by moving X-Tos-Date into the past)"},
 }
@@ -106,10 +106,12 @@ var documentedCodes = map[string]struct {
 	"SensitiveContentDetected":            {http.StatusBadRequest, "BadRequest"},
 	"AuthenticationError":                 {http.StatusUnauthorized, "Unauthorized"},
 	"InvalidParameter":                    {http.StatusBadRequest, "BadRequest"},
-	"InvalidEndpointOrModel.NotFound":     {http.StatusNotFound, "NotFound"},
-	"ModelNotOpen":                        {http.StatusNotFound, "NotFound"},
-	"RequestTimeout":                      {http.StatusRequestTimeout, "RequestTimeout"},
-	"OperationDenied.ServiceNotOpen":      {http.StatusForbidden, "Forbidden"},
+	// error.type is "Not Found" (with a space) in the real 404 of 2026-12-07
+	// (testdata/jimeng-api-v3-seedream-5-5-*), unlike the table's NotFound.
+	"InvalidEndpointOrModel.NotFound": {http.StatusNotFound, "Not Found"},
+	"ModelNotOpen":                    {http.StatusNotFound, "NotFound"},
+	"RequestTimeout":                  {http.StatusRequestTimeout, "RequestTimeout"},
+	"OperationDenied.ServiceNotOpen":  {http.StatusForbidden, "Forbidden"},
 	// An overdue account balance; the Catalog reads it like AccountOverdueError.
 	"OperationDenied.ServiceOverdue":            {http.StatusForbidden, "Forbidden"},
 	"AccessDenied":                              {http.StatusForbidden, "Forbidden"},
@@ -197,6 +199,12 @@ type handler struct {
 	// closed is the recorded 400 InvalidEndpoint.ClosedEndpoint answer
 	// (ClosedEndpointCode).
 	closed map[string]any
+	// ok55 and missing55 are the real Seedream 5.5 answers of 2026-12-07
+	// (testdata/jimeng-api-v3-seedream-5-5-*): the 200 of a 1024x1024 PNG
+	// text-to-image and the 400 MissingParameter of a request without prompt
+	// (param "prompt", type "BadRequest"). The 4.5 samples keep serving the
+	// other models.
+	ok55, missing55 map[string]any
 
 	mu    sync.Mutex
 	files map[string]fileState
@@ -212,6 +220,26 @@ func newHandler(env *fakeupstream.Env) (http.Handler, error) {
 		body, err := fakeupstream.JSONBody(exchange)
 		if err != nil {
 			return nil, err
+		}
+		if limitsFor(sampleModel(exchange.Request.Body.JSON)).v55 {
+			// Only the inline 200 and the MissingParameter 400 are bound, so a
+			// later 5.5 sample (a URL answer, another refusal) cannot silently
+			// replace these templates; a second inline 200 or MissingParameter
+			// 400 is refused rather than chosen by file order.
+			object, _ := body["error"].(map[string]any)
+			switch {
+			case exchange.Response.Status == http.StatusOK && !strings.Contains(string(exchange.Response.Body.JSON), `"url"`):
+				if h.ok55 != nil {
+					return nil, errors.New("jimeng/api-v3 samples hold more than one inline Seedream 5.5 200; choose the template explicitly")
+				}
+				h.ok55 = body
+			case exchange.Response.Status == http.StatusBadRequest && object != nil && object["code"] == "MissingParameter":
+				if h.missing55 != nil {
+					return nil, errors.New("jimeng/api-v3 samples hold more than one Seedream 5.5 MissingParameter 400; choose the template explicitly")
+				}
+				h.missing55 = body
+			}
+			continue
 		}
 		switch exchange.Response.Status {
 		case http.StatusOK:
@@ -230,13 +258,23 @@ func newHandler(env *fakeupstream.Env) (http.Handler, error) {
 			h.denied = body
 		}
 	}
-	if h.ok == nil || h.url == nil || h.invalid == nil || h.denied == nil || h.closed == nil {
-		return nil, errors.New("jimeng/api-v3 sample lacks an inline, a URL, a 400, a 401 or the closed-endpoint exchange")
+	if h.ok == nil || h.url == nil || h.invalid == nil || h.denied == nil || h.closed == nil || h.ok55 == nil || h.missing55 == nil {
+		return nil, errors.New("jimeng/api-v3 sample lacks an inline, a URL, a 400, a 401, the closed-endpoint or a Seedream 5.5 200 or 400 exchange")
 	}
 	mux := http.NewServeMux()
 	mux.HandleFunc("POST /images/generations", h.generate)
 	mux.HandleFunc("GET /files/{name}", h.getFile)
 	return mux, nil
+}
+
+// sampleModel is the "model" a sampled request body names ("" when it names
+// none).
+func sampleModel(raw json.RawMessage) string {
+	var body struct {
+		Model string `json:"model"`
+	}
+	_ = json.Unmarshal(raw, &body)
+	return body.Model
 }
 
 func writeJSON(w http.ResponseWriter, status int, body any) {
@@ -270,7 +308,7 @@ func (h *handler) render(w http.ResponseWriter, _ *http.Request, scenario fakeup
 	case fakeupstream.ScenarioForbidden:
 		status, kind, code, message = http.StatusForbidden, "Forbidden", "AccessDenied", "the request is denied access to the requested resource"
 	case fakeupstream.ScenarioModelNotFound:
-		status, kind, code, message = http.StatusNotFound, "NotFound", "InvalidEndpointOrModel.NotFound", "the model or endpoint does not exist or is not accessible"
+		status, kind, code, message = http.StatusNotFound, "Not Found", "InvalidEndpointOrModel.NotFound", "the model or endpoint does not exist or is not accessible"
 	case fakeupstream.ScenarioServiceUnavailable:
 		status, kind, code, message = http.StatusServiceUnavailable, "ServiceUnavailable", "NoAvailableService", "no available service"
 	}
@@ -609,7 +647,13 @@ func (h *handler) generate(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	var request generationRequest
-	if err := json.NewDecoder(io.LimitReader(r.Body, 32<<20)).Decode(&request); err != nil || strings.TrimSpace(request.Prompt) == "" {
+	err := json.NewDecoder(io.LimitReader(r.Body, 32<<20)).Decode(&request)
+	if err != nil || strings.TrimSpace(request.Prompt) == "" {
+		if err == nil && limitsFor(request.Model).v55 {
+			// The real 5.5 names the missing field (param "prompt").
+			writeJSON(w, http.StatusBadRequest, fakeupstream.Clone(h.missing55))
+			return
+		}
 		writeJSON(w, http.StatusBadRequest, h.invalid)
 		return
 	}
@@ -639,11 +683,19 @@ func (h *handler) generate(w http.ResponseWriter, r *http.Request) {
 		h.render(w, r, scenario)
 		return
 	}
-	template := h.ok
+	template, v55 := h.ok, limitsFor(request.Model).v55
+	if v55 {
+		template = h.ok55
+	}
 	if request.ResponseFormat == "url" {
 		template = h.url
 	}
 	body := fakeupstream.Clone(template)
+	if v55 {
+		// created is epoch seconds (the sample's placeholder), unlike the
+		// millisecond-scale placeholder of the 4.5 samples.
+		body["created"] = h.ok55["created"]
+	}
 	if request.Model != "" {
 		body["model"] = request.Model
 	}

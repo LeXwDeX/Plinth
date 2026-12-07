@@ -10,7 +10,8 @@ const OfficialBase = "https://ark.cn-beijing.volces.com/api/v3"
 
 // Model is the image model the Catalog's Seedream 4.5 Offerings send (the
 // wire samples and alignment probes use it); the Seedream 5.5 Offerings (#819)
-// send doubao-seedream-5-5-261028, which has no wire sample yet.
+// send doubao-seedream-5-5-261028, whose one real sample is
+// testdata/jimeng-api-v3-seedream-5-5-text-to-image-2026-12-07.
 const Model = "doubao-seedream-4-5-251128"
 
 func body(prompt, format string, extra map[string]any) map[string]any {
