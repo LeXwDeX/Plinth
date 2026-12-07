@@ -723,8 +723,9 @@ func (h *handler) generate(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	// The body is read first: the 404 messages name the requested model. A body
-	// that does not decode answers like one without a model (the 400 below, or
-	// the placeholder model name on the 404 paths).
+	// that is not JSON answers like one without a model (the 400 below, or the
+	// placeholder model name on the 404 paths); a JSON body with a field of the
+	// wrong type still reports the fields that did decode, model included.
 	var request generationRequest
 	err := json.NewDecoder(io.LimitReader(r.Body, 32<<20)).Decode(&request)
 	if code := strings.TrimSpace(r.Header.Get(UpstreamCodeHeader)); code == ClosedEndpointCode {
