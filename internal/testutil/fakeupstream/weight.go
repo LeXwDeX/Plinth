@@ -140,8 +140,11 @@ type weightedKey struct {
 }
 
 // weightedCache keeps padded pictures up to MaxPictureBytes in all; when a new
-// one does not fit, the cache starts over. The returned bytes are shared like
-// Picture's.
+// one does not fit, the cache starts over. The key is what makes the padded
+// bytes (size, format, variant, weight, filler) and never the request mark: a
+// mark differs on nearly every request, so it is written into the shared
+// padded picture's copy after the lookup (#875). The cache returns the shared
+// padded bytes themselves only for an unmarked picture, as Picture's are.
 var weightedCache struct {
 	sync.Mutex
 	files map[weightedKey]File
@@ -149,25 +152,37 @@ var weightedCache struct {
 }
 
 // WeightedPicture is Picture padded to weight (see PictureWeightOf); a weight
-// at or below the drawn size returns the picture unchanged.
+// at or below the drawn size returns the picture unchanged. A marked spec is
+// padded so the marked picture still weighs what the weight asks for: the
+// padded picture is cached without the mark, and the mark is written into a
+// copy of it.
 func WeightedPicture(spec PictureSpec, weight PictureWeight) (File, error) {
-	file, err := Picture(spec)
-	if err != nil || weight.Bytes <= len(file.Data) {
-		return file, err
+	mark := spec.Mark
+	spec.Mark = ""
+	plain, err := Picture(spec)
+	if err != nil {
+		return File{}, err
 	}
-	key := weightedKey{spec: spec, bytes: weight.Bytes, filler: weight.Filler}
+	marked := MarkFile(plain, mark)
+	if weight.Bytes <= len(marked.Data) {
+		return marked, nil
+	}
+	// The mark adds a fixed number of bytes for a format, so the padded size
+	// (and with it the cache key) does not depend on the mark's value.
+	padTo := weight.Bytes - (len(marked.Data) - len(plain.Data))
+	key := weightedKey{spec: spec, bytes: padTo, filler: weight.Filler}
 	weightedCache.Lock()
 	defer weightedCache.Unlock()
-	if cached, ok := weightedCache.files[key]; ok {
-		return cached, nil
+	padded, ok := weightedCache.files[key]
+	if !ok {
+		padded = PadFileWith(plain, padTo, weight.Filler)
+		if weightedCache.files == nil || weightedCache.total+len(padded.Data) > MaxPictureBytes {
+			weightedCache.files, weightedCache.total = map[weightedKey]File{}, 0
+		}
+		if len(padded.Data) <= MaxPictureBytes {
+			weightedCache.files[key] = padded
+			weightedCache.total += len(padded.Data)
+		}
 	}
-	padded := PadFileWith(file, weight.Bytes, weight.Filler)
-	if weightedCache.files == nil || weightedCache.total+len(padded.Data) > MaxPictureBytes {
-		weightedCache.files, weightedCache.total = map[weightedKey]File{}, 0
-	}
-	if len(padded.Data) <= MaxPictureBytes {
-		weightedCache.files[key] = padded
-		weightedCache.total += len(padded.Data)
-	}
-	return padded, nil
+	return MarkFile(padded, mark), nil
 }

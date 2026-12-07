@@ -78,19 +78,20 @@ func TestConceptSketchOverridesBeatThePanelAndAgentLayers(t *testing.T) {
 	}
 }
 
-// #360: the Seedream sketch turns image-set generation off and carries no
+// #360: a group-capable image Offering (Seedream 4.5 was the shipped one until #933;
+// the Offering here is test-local) turns image-set generation off and carries no
 // max_images, whatever the panel or the Agent set.
-func TestSeedreamConceptSketchCarriesNoImageSetCount(t *testing.T) {
+func TestConceptSketchCarriesNoImageSetCountOfAGroupOffering(t *testing.T) {
 	executor := &Executor{chat: catalog.ChatSchema{ConceptDirections: catalog.ChatConceptDirectionsSchema{
 		Enabled: true, SketchTool: "create_concept_sketch", MaxCount: 4,
 		ParameterOverrides: map[string]map[string]json.RawMessage{
-			"jimeng/seedream-4-5/text-to-image": {
+			"test/group-image/text-to-image": {
 				"sequential_image_generation": json.RawMessage(`"disabled"`),
 				"max_images":                  json.RawMessage(`null`),
 			},
 		},
 	}}}
-	offering := sketchOffering("jimeng/seedream-4-5/text-to-image",
+	offering := sketchOffering("test/group-image/text-to-image",
 		schemacontract.Parameter{Name: "sequential_image_generation", Type: "select", Default: json.RawMessage(`"disabled"`),
 			Options:          []schemacontract.ParameterOption{{Value: "disabled"}, {Value: "auto"}},
 			Presentation:     &schemacontract.ParameterPresentation{Surface: schemacontract.SurfaceProvider, Control: schemacontract.ControlSelect},

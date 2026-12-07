@@ -24,7 +24,6 @@
   ART_AI_LIVE_ACK=1 python3 scripts/release-env.py smoke dev-test -- python3 scripts/regression/three-d-compliance-live.py --live --repeat 10
 输出：每次采样的 PASS/FAIL/INFO 行，最后一行分布 INFO 与 `=== three-d-compliance-live: PASS=n FAIL=n SKIP=n ===`，有 FAIL 时退出码 1。
 """
-import json
 import os
 import sys
 import time

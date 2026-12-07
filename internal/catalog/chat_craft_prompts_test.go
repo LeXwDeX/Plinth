@@ -199,9 +199,9 @@ func TestApprovalPromptKeepsTheBudgetFieldsAndDropsTheAgentScope(t *testing.T) {
 		}
 	}
 	// #702: the budget mode is "approve": 3D asks every step, the rest once
-	// every 100 approved steps, and the Agent proposes no plan.
+	// every {checkpoint} approved steps (the Schema window, #856), and the Agent proposes no plan.
 	for _, want := range []string{
-		"3D 步骤每一步都先出批准卡", "满 100 步", "不要主动提议或提交制作计划",
+		"3D 步骤每一步都先出批准卡", "满 {checkpoint} 步", "不要主动提议或提交制作计划",
 	} {
 		if !strings.Contains(budget, want) {
 			t.Errorf("budget description omits %q", want)

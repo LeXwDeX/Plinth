@@ -14,6 +14,7 @@ import (
 	"testing"
 
 	"github.com/LeXwDeX/Plinth/internal/catalog"
+	"github.com/LeXwDeX/Plinth/internal/catalog/catalogtest"
 	"github.com/LeXwDeX/Plinth/internal/generation"
 	"github.com/LeXwDeX/Plinth/internal/providers/schemaimages"
 )
@@ -28,10 +29,7 @@ func (a assets) Open(context.Context, generation.InputAsset) (io.ReadCloser, err
 }
 
 func TestConfiguredParametersAndAssetsReachCurrentJSONAPI(t *testing.T) {
-	c, err := catalog.LoadDefault()
-	if err != nil {
-		t.Fatal(err)
-	}
+	c := catalogtest.LoadDefaultEnabling(t)
 	png := opaqueFixturePNG(1)
 	for _, tc := range []struct {
 		id      string
@@ -44,8 +42,8 @@ func TestConfiguredParametersAndAssetsReachCurrentJSONAPI(t *testing.T) {
 				t.Errorf("body=%#v", b)
 			}
 		}},
-		{"jimeng/seedream-4-5/image-to-image", `{"prompt":"edit","reference_assets":["a"],"size":"5504x3040","sequential_image_generation":"auto","max_images":3}`, "/api/v3/images/generations", func(t *testing.T, b map[string]any) {
-			if b["sequential_image_generation_options"].(map[string]any)["max_images"] != float64(3) || len(b["image"].([]any)) != 1 {
+		{"jimeng/seedream-5-5/image-to-image", `{"prompt":"edit","reference_assets":["a"],"size":"3840x2160"}`, "/api/v3/images/generations", func(t *testing.T, b map[string]any) {
+			if b["size"] != "3840x2160" || b["output_format"] != "png" || len(b["image"].([]any)) != 1 {
 				t.Errorf("body=%#v", b)
 			}
 		}},

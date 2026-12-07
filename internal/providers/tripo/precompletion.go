@@ -181,7 +181,9 @@ func (a *Adapter) observePreCompletionFormats(ctx context.Context, request gener
 	// Generation replaces opaque state on each accepted observation. A source
 	// regression must retain confirmed private conversions and dispatch intent.
 	base.Opaque = request.Opaque
-	if base.Phase != generation.UpstreamCompleted {
+	// An expired base (#836) has no files to convert: report it as it is and
+	// poll or dispatch no conversion.
+	if base.Phase != generation.UpstreamCompleted || base.ResultExpired {
 		return base, nil
 	}
 	selections, err := validatePreCompletionInput(request.Offering, request.Input)

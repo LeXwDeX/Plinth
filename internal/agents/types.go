@@ -264,6 +264,11 @@ type Request struct {
 	// recovered turn cannot change how that turn's reasoning is sent. Nil: the
 	// Adapter's configured profile decides (every request that is not a turn).
 	Thinking *Thinking `json:",omitempty"`
+	// CardOpened says a choice card opened in this turn still waits for the
+	// person (#832): the card is then the reply's last word, so a round that
+	// writes nothing is an acceptable answer and the retry layer does not send
+	// it again as an empty one (#638). Model adapters send nothing of it.
+	CardOpened bool `json:"-"`
 }
 
 // Thinking is a request's frozen thinking contract: the part of a Catalog

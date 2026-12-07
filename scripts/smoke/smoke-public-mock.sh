@@ -1,6 +1,6 @@
 #!/usr/bin/env bash
 # Public Mock smoke for a self-deployed Plinth stack (#260; manual local run after a self-deploy).
-# Public CI does not build images (#257), so this is not a CI job.
+# The host CI gates do not build images (#257), so this is not a CI job.
 #
 # Zero keys, zero cost: it refuses to run unless the stack's .env says PROVIDER_MODE=mock and
 # AGENT_MODE=mock and every *_API_KEY is empty, and it only talks to a loopback address.

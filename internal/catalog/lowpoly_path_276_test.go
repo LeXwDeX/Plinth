@@ -166,7 +166,7 @@ func TestDecimationSourceDeclaresTheRouteToTakeInstead(t *testing.T) {
 		}
 	}
 	// The refusal template has a place for it, in both languages, and only the
-	// two decimations declare one: the route differs from step to step.
+	// two decimations and Rodin Rigging declare one: the route differs from step to step.
 	application := product.Application()
 	if !strings.Contains(application.Runtime.GenerationMessages.InputSourceTaskUnsupported, "{alternative}") {
 		t.Errorf("the refusal template has no {alternative}: %q", application.Runtime.GenerationMessages.InputSourceTaskUnsupported)
@@ -179,7 +179,10 @@ func TestDecimationSourceDeclaresTheRouteToTakeInstead(t *testing.T) {
 		for _, parameter := range offering.Parameters {
 			declares := parameter.TaskSourceAlternative != ""
 			isDecimation := offering.ID == decimateTriangleID || offering.ID == decimateQuadID
-			if declares && !(isDecimation && parameter.Name == "source_task") {
+			// #838: Rodin Rigging names the route for the sources it refuses
+			// (texture, Bang, rigging results and uploads).
+			declaresRoute := isDecimation || offering.ID == "hyper3d/rigging/rodin-task"
+			if declares && !(declaresRoute && parameter.Name == "source_task") {
 				t.Errorf("%s declares a route for %s", offering.ID, parameter.Name)
 			}
 		}

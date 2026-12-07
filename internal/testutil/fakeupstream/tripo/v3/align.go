@@ -148,6 +148,13 @@ type Probe struct {
 	WantCode       int
 	WantMessage    string
 	WantSuggestion string
+	// NowCode and NowMessage, when set, are the answer the fake gives since the
+	// official answer changed after the run of 2026-11-25 (#834: v2.5-20250123 is
+	// 400/2015 since 2026-12-01). The Want fields stay what the official API
+	// answered that day, as the evidence holds it; the Now fields are constructed
+	// from the official pages and the error-handling page, not observed.
+	NowCode    int
+	NowMessage string
 	// WantRequestID says the envelope carries a request_id (the 400 and 404 answers
 	// do, the two 401 answers do not).
 	WantRequestID bool
@@ -222,7 +229,8 @@ func Probes() []Probe {
 		{Step: optIn(align.Step{Name: "probe-fast-texture-v25", Method: "POST", Path: "/generation/text-to-model",
 			Body: text(map[string]any{"texture": true, "texture_quality": "fast", "texture_version": "v2.5-20250123"})}),
 			WantStatus: 400, WantCode: 1004,
-			WantMessage:    "texture_quality 'fast' requires texture v3.5-20260815; got v2.5-20250123",
+			WantMessage: "texture_quality 'fast' requires texture v3.5-20260815; got v2.5-20250123",
+			NowCode:     2015, NowMessage: versionDeprecated,
 			WantSuggestion: suggestParameters, WantRequestID: true,
 			Risk: "a fast-textured text model, about 20 credits, if fast is served with the v2.5 texture"},
 		{Step: optIn(align.Step{Name: "probe-seg-type-invalid", Method: "POST", Path: "/mesh/smartsegment", RequireVar: "file_token",

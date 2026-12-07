@@ -13,7 +13,7 @@ enabled to run in parallel), 2 usage or environment error. The resource prefligh
 thresholds, the container limits and the timeouts are options (and optional `host_ci`
 fields of the environment entry); the host refuses values that would weaken the gate.
 
-With --workflows it instead replays .github/workflows (the pull_request and push events) for that
+With --workflows it instead replays .github/workflows (its workflow_dispatch event, the only trigger ci.yml has) for that
 commit with a pinned nektos/act in throwaway containers on the same host, under the same slot lock,
 preflight and limits (not a GitHub runner; dev_test.md section 2). After a run, the verdict is written
 as a commit status (`host-ci/gates` or `host-ci/workflows`) with the local `gh` login; --no-status skips it.
@@ -21,7 +21,8 @@ as a commit status (`host-ci/gates` or `host-ci/workflows`) with the local `gh` 
 Docs fast path (#714, #737): when every file changed between merge-base(origin/main, commit) and the commit
 ends in .md (generated docs, DOCS_FAST_PATH_EXCLUDED, excluded), the gates mode uploads nothing and starts no
 container: on a temporary detached checkout of that commit here it runs the public snapshot scan, `git diff
---check` over that range and the test files that name a changed doc (markdown_read_by_tests), and writes the
+--check` over that range, the test files that name a changed doc (markdown_read_by_tests) and the fixed
+DOCS_FIXED_TESTS (test_docs_claims scans every tracked .md, #893), and writes the
 same `host-ci/gates` status, described as docs fast path without the full gates (exit 0 pass, 1 fail).
 No merge-base, an empty or unreadable change set, any other file, or a related test that cannot be run here
 (scan failure or empty scan, missing toolchain, no known runner, failed install, or a related test that fails here) falls back to the full gates;
@@ -67,6 +68,10 @@ DOCS_BASE_REF = 'refs/remotes/origin/main'
 DOCS_FAST_PATH_EXCLUDED = (
     'docs/fake-register.md',
 )
+# Always run on the docs fast path (#893): test_docs_claims scans every tracked .md through `git ls-files`, but
+# markdown_read_by_tests only sees doc paths written in test sources, so it selects the test only for the few docs
+# it names (dev_test.md, AGENTS.md, ...) and misses it for a change to any other doc.
+DOCS_FIXED_TESTS = (('python', 'scripts/tests/test_docs_claims.py'),)
 DOCS_FAST_PATH_LABEL = '纯文档轻量通道，未跑完整门禁'
 DOCS_FAST_PATH_TESTS_LABEL = '纯文档轻量通道（含相关测试），未跑完整门禁'
 DOCS_CHECK_TIMEOUT_SECONDS = 600
@@ -315,6 +320,10 @@ def plan_docs_tests(checkout, paths):
         if target is None:
             raise DocsFallback(f'no runner is known for test file {source}')
         targets.add(target)
+    for runner, target in DOCS_FIXED_TESTS:
+        if not (checkout / target).is_file():
+            raise DocsFallback(f'test file {target} is not in the commit')
+        targets.add((runner, target))
     for runner in sorted({runner for runner, _ in targets}):
         tool = DOCS_TEST_TOOLS.get(runner)
         if tool and not shutil.which(tool):
@@ -512,13 +521,19 @@ def main(argv=None):
     parser.add_argument('--build-timeout-min', type=float, default=None, help=f"image build timeout in minutes (default {LIMIT_DEFAULTS['build_timeout_min']})")
     parser.add_argument('--slots', type=int, default=None, help=f"parallel run slots on the host, 1-4 (default {LIMIT_DEFAULTS['slots']}: parallel runs are opt-in)")
     parser.add_argument('--min-mem-floor-gib', type=float, default=None, help=f"runtime guard: the container is killed when host MemAvailable falls below this many GiB (default {LIMIT_DEFAULTS['min_mem_floor_gib']})")
-    parser.add_argument('--workflows', action='store_true', help='replay .github/workflows (pull_request and push) with pinned act instead of the gate image')
+    parser.add_argument('--workflows', action='store_true', help='replay .github/workflows (the workflow_dispatch event) with pinned act instead of the gate image')
     parser.add_argument('--act-job', default='', help='with --workflows: only this job (diagnosis; the status says so)')
     parser.add_argument('--no-docs-fast-path', action='store_true', help='run the full gates even when only Markdown changed since merge-base(origin/main)')
     parser.add_argument('--no-status', action='store_true', help='do not write the commit status')
     parser.add_argument('--target-url', default=None, help='target_url of the commit status (default none)')
     parser.add_argument('--print-image-tag', action='store_true', help='print plinth-ci:<hash> for the commit and exit')
     args = parser.parse_args(argv)
+    if args.act_job and not args.workflows:
+        parser.error('--act-job only applies with --workflows')
+    # The job id goes into the remote shell command; host_run.py accepts the same set only (its ACT_JOB).
+    # A leading dash would be read as an option by host_run.py or act.
+    if args.act_job and not re.fullmatch(r'[A-Za-z_][A-Za-z0-9_-]*', args.act_job):
+        parser.error('--act-job takes a job id (a letter or _, then letters, digits, _ and -)')
     repo = Path(args.repo).resolve()
     try:
         sha = git(repo, 'rev-parse', '--verify', f'{args.ref}^{{commit}}')
@@ -540,6 +555,8 @@ def main(argv=None):
         tag = toolchain_hash(files)
         target, ci_dir, host_ci = load_environment(args.env)
         limits = resolve_limits(args, host_ci)
+        # Resolved before the upload, so a non-GitHub origin leaves nothing behind on the host.
+        slug = repo_slug(repo) if args.workflows else None
         run_id = f"{time.strftime('%Y%m%dT%H%M%SZ', time.gmtime())}-{sha[:12]}-{os.urandom(2).hex()}"
         out = Path(args.out) if args.out else TOOL_DIR.parent.parent / 'build' / 'host-ci'
         print(f'[host-ci] {run_id}: commit {sha}, image plinth-ci:{tag}', flush=True)
@@ -556,7 +573,7 @@ def main(argv=None):
                    f'--min-mem-floor-gib {limits["min_mem_floor_gib"]:g}')
         if args.workflows:
             command += (f' --mode workflows --act-version {ACT_VERSION} --act-sha256 {ACT_SHA256} --runner-image {RUNNER_IMAGE}'
-                        f' --repo-slug {repo_slug(repo)}' + (f' --act-job {args.act_job}' if args.act_job else ''))
+                        f' --repo-slug {slug}' + (f' --act-job {args.act_job}' if args.act_job else ''))
         # The open stdin pipe tells host_run.py that this client is alive; it stops the run when it closes.
         remote = subprocess.Popen(['ssh', *SSH_OPTIONS, target, command], stdin=subprocess.PIPE)
         try:

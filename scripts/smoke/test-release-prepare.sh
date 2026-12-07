@@ -284,7 +284,7 @@ record_value() { sed -n "s/^$2=//p" "$1/releases/prepared.env"; }
 # A1. prepare: no build, no stop, nothing replaced; the record names the image and the running release.
 root=$(prepared_root prepare)
 # shellcheck disable=SC2046
-run_steps "$root" "$TAG" S_CONTAINERS=1 $(phase_env "$root" prepare) RELEASE_PREPARE_NOTES=smoke-report-without-image-id
+run_steps "$root" "$TAG" S_CONTAINERS=1 $(phase_env "$root" prepare) RELEASE_PREPARE_NOTES=smoke-report-without-image-id,real-2d-not-covered-gateway_down-x
 [ "$RESULT" = 0 ] || { cat "$root/out.log" >&2; fail "prepare failed"; }
 no_service_change prepare
 grep -q "^image image inspect art-ai-go-production:$TAG" "$S_TRACE" || fail "prepare did not inspect the loaded image"
@@ -300,7 +300,7 @@ grep -q "^preflight preflight .*--image-tag $TAG --source-commit $SHA --no-build
   [ "$(record_value "$root" image_id)" = "$IMAGE_ID" ] && [ "$(record_value "$root" manifest_lines)" = 2 ] &&
   [ "$(record_value "$root" manifest_last)" = "$PREV $PREV_SHA 2026-10-01T00:00:00Z" ] &&
   [ "$(record_value "$root" log_owner)" = mismatch ] &&
-  [ "$(record_value "$root" notes)" = smoke-report-without-image-id,log-owner-mismatch ] || { cat "$root/releases/prepared.env" >&2; fail "prepared record"; }
+  [ "$(record_value "$root" notes)" = smoke-report-without-image-id,real-2d-not-covered-gateway_down-x,log-owner-mismatch ] || { cat "$root/releases/prepared.env" >&2; fail "prepared record"; }
 python3 - "$root/releases/prepared.env" "$SCRIPTS/release-promotion.py" <<'PY' || fail "the record does not parse"
 import importlib.util, sys
 spec = importlib.util.spec_from_file_location("p", sys.argv[2]); p = importlib.util.module_from_spec(spec); spec.loader.exec_module(p)
@@ -677,6 +677,21 @@ run_steps "$root" "$TAG" S_CONTAINERS=1 "${STABLE[@]}" RELEASE_PHASE=discard REL
 root=$(failed_activation discard-old-report)
 for report in "$root/production/reports/release-failures/$TAG-"*.txt; do sed -i.bak 's/^utc=.*/utc=2000-01-01T00:00:00Z/' "$report"; rm -f "$report.bak"; done
 discard_refused "only an older report" "no failure report"
+# #741 point 3: once a later prepare has dropped the record, the reports of this activation are those not older than
+# the snapshot's scope file (written when the activation began); no new file holds the start time.
+root=$(failed_activation discard-scope-fallback); reports="$root/production/reports/release-failures"
+rm -f "$root/releases/prepared.env" "$reports/$TAG-"*.txt
+[ -f "$root/backups/release-$TAG/scope" ] || fail "the failed activation left no scope file"
+TZ=UTC touch -t 202611011000.00 "$root/backups/release-$TAG/scope"
+printf '%s\n' "tag=$TAG sha=$SHA stage=rollback-also-unhealthy previous_image_tag=$PREV" "utc=2026-11-01T09:59:59Z" >"$reports/$TAG-rollback-also-unhealthy.txt"
+discard_refused "a report one second older than the scope file" "no failure report"
+printf '%s\n' "tag=$TAG sha=$SHA stage=rollback-also-unhealthy previous_image_tag=$PREV" "utc=2026-11-01T10:00:00Z" >"$reports/$TAG-rollback-also-unhealthy.txt"
+discard_refused "a report from the scope file's own second" "rollback-also-unhealthy"
+rm -f "$reports/$TAG-"*.txt
+printf '%s\n' "tag=$TAG sha=$SHA stage=unhealthy-after-up previous_image_tag=$PREV" "utc=2026-11-01T10:00:00Z" >"$reports/$TAG-unhealthy-after-up.txt"
+run_steps "$root" "$TAG" S_CONTAINERS=1 "${STABLE[@]}" RELEASE_PHASE=discard
+[ "$RESULT" = 0 ] && grep -qx "backup-retention --root $root --project prod-project --discard-tag $TAG --apply" "$S_TRACE" ||
+  { cat "$root/out.log" >&2; fail "discard did not take the report from the scope file's second"; }
 # M1: interrupted after the stop and before the new start: the container is stopped.
 root=$(failed_activation discard-stopped); echo stopped >"$S_STATE"
 discard_refused "container stopped" "not running"
@@ -874,7 +889,7 @@ prepare() { (cd "$WORK/repo" && python3 "$SCRIPTS/release-env.py" prepare prod -
 LOAD="python3 /srv/prod/app.next/scripts/release-lock.py run --root /srv/prod -- docker load"
 
 # B1. prepare: identity checks, streamed save/load, app.next, prepare phase; no build, no app/ change.
-fresh; smoke_report "$IMAGE_ID" "$LAYERS_SHA"; images "$IMAGE_ID" "$IMAGE_ID"; write_record
+fresh; smoke_report "$IMAGE_ID" "$LAYERS_SHA"; images "$IMAGE_ID" "$IMAGE_ID"; write_record real-2d-report-not-given
 prepare || { cat "$WORK/prepare.log" >&2; fail "prepare failed"; }
 inspect_line=$(line_of "ssh root@dev.example.invalid docker image inspect art-ai-go-production:$DTAG")
 save_line=$(line_of "ssh root@dev.example.invalid docker save art-ai-go-production:$DTAG")
@@ -892,12 +907,26 @@ case "$unpack_line" in
   *) echo "$unpack_line" >&2; fail "the unpack does not re-read the running tag under the lock or leave the marker" ;;
 esac
 grep "art-ai-release-steps." "$MOCK_TRACE" | grep -q "RELEASE_PREPARE_PENDING=[0-9][0-9]* " || fail "prepare did not name its marker"
-grep "art-ai-release-steps." "$MOCK_TRACE" | grep -q "RELEASE_PHASE=prepare RELEASE_APP_DIR=/srv/prod/app.next RELEASE_IMAGE_ID=$IMAGE_ID RELEASE_IMAGE_LAYERS_SHA=$LAYERS_SHA RELEASE_PREPARE_PENDING=[0-9]* RETENTION_SCRIPT=.* '$DTAG' '$REV' '/srv/prod'" ||
-  { grep "release-steps" "$MOCK_TRACE" >&2; fail "server steps did not get the prepare phase with the tested tag"; }
+grep "art-ai-release-steps." "$MOCK_TRACE" | grep -q "RELEASE_PHASE=prepare RELEASE_APP_DIR=/srv/prod/app.next RELEASE_IMAGE_ID=$IMAGE_ID RELEASE_IMAGE_LAYERS_SHA=$LAYERS_SHA RELEASE_PREPARE_PENDING=[0-9]* RELEASE_PREPARE_NOTES=real-2d-report-not-given RETENTION_SCRIPT=.* '$DTAG' '$REV' '/srv/prod'" ||
+  { grep "release-steps" "$MOCK_TRACE" >&2; fail "server steps did not get the prepare phase with the tested tag (and the real 2D note)"; }
 grep "art-ai-release-steps." "$MOCK_TRACE" | grep -q "RELEASE_VERSION=$RELEASE" || fail "release string not passed"
-! grep -q 'docker build\|mv /srv/prod/app \|xargs -r rm\|RELEASE_PREPARE_NOTES' "$MOCK_TRACE" || fail "prepare built, replaced app/, pruned snapshots or added notes"
+! grep -q 'docker build\|mv /srv/prod/app \|xargs -r rm' "$MOCK_TRACE" || fail "prepare built, replaced app/ or pruned snapshots"
 grep -q "confirm-image $(record_code)" "$WORK/prepare.log" && grep -q "本地 image ID $IMAGE_ID" "$WORK/prepare.log" || { cat "$WORK/prepare.log" >&2; fail "no confirmation card with the record code"; }
+# #921: without --real-2d-report the card says the real 2D coverage was not checked, and prepare still goes through.
+grep -q '风险        未给真实 2D 报告，未核对' "$WORK/prepare.log" || { cat "$WORK/prepare.log" >&2; fail "the card does not say the real 2D report was not given"; }
 echo "PASS env/prepare-streams-the-tested-image"
+
+# B1b. #921: a report that says covered adds no note; one that says not covered is the card's real 2D gap.
+printf '{"real_2d": {"coverage": "covered", "original_model": "m-a", "chat_model": null, "reason": null}}' >"$WORK/real-2d-covered.json"
+fresh; smoke_report "$IMAGE_ID" "$LAYERS_SHA"; images "$IMAGE_ID" "$IMAGE_ID"; write_record
+prepare --real-2d-report "$WORK/real-2d-covered.json" || { cat "$WORK/prepare.log" >&2; fail "prepare with a covered real 2D report failed"; }
+! grep -q 'RELEASE_PREPARE_NOTES' "$MOCK_TRACE" && ! grep -q '真实 2D' "$WORK/prepare.log" || { cat "$WORK/prepare.log" >&2; fail "a covered real 2D report still left a note or a card line"; }
+printf '{"real_2d": {"coverage": "not_covered", "original_model": "m-a", "chat_model": null, "reason": "gateway_down-x"}}' >"$WORK/real-2d-gap.json"
+fresh; smoke_report "$IMAGE_ID" "$LAYERS_SHA"; images "$IMAGE_ID" "$IMAGE_ID"; write_record real-2d-not-covered-gateway_down-x
+prepare --real-2d-report "$WORK/real-2d-gap.json" || { cat "$WORK/prepare.log" >&2; fail "prepare with a not_covered real 2D report failed"; }
+grep "art-ai-release-steps." "$MOCK_TRACE" | grep -q "RELEASE_PREPARE_NOTES=real-2d-not-covered-gateway_down-x " || fail "the reason word was not passed as written"
+grep -q '真实 2D 回归本次未覆盖：gateway_down-x，须补测' "$WORK/prepare.log" || { cat "$WORK/prepare.log" >&2; fail "the card changed the reason word"; }
+echo "PASS env/prepare-real-2d-report-note"
 
 # B2. prepare refusals: each stops before the transfer (or right after it) and never runs the server steps.
 prepare_refused() { # $1=label $2=expected text, rest=prepare arguments
@@ -973,15 +1002,22 @@ grep -q '密钥对齐.*GEMINI_API_KEY' "$WORK/prepare.log" || fail "the card doe
 cp "$WORK/environments.plain.json" "$ART_AI_ENVIRONMENTS_FILE"; unset MOCK_KEYS
 echo "PASS env/prepare-key-check-read-only-before-the-card"
 
-# B3. An old smoke report without image fields, or two image stores: warned and written into the card.
-fresh; smoke_report; images "$IMAGE_ID" "$OTHER_ID"; export MOCK_DEV_DRIVER=vfs
-write_record smoke-report-without-image-id,image-id-not-comparable "$OTHER_ID"
+# B3. An old smoke report without image fields: warned and written into the card.
+fresh; smoke_report; images "$IMAGE_ID" "$IMAGE_ID"
+write_record real-2d-report-not-given,smoke-report-without-image-id
 prepare || { cat "$WORK/prepare.log" >&2; fail "prepare with an old report failed"; }
-grep "art-ai-release-steps." "$MOCK_TRACE" | grep -q "RELEASE_IMAGE_ID=$OTHER_ID .*RELEASE_PREPARE_NOTES=smoke-report-without-image-id,image-id-not-comparable" ||
+grep "art-ai-release-steps." "$MOCK_TRACE" | grep -q "RELEASE_IMAGE_ID=$IMAGE_ID .*RELEASE_PREPARE_NOTES=real-2d-report-not-given,smoke-report-without-image-id" ||
   fail "notes or the loaded ID not passed"
-grep -q 'WARNING: the dev-test smoke report' "$WORK/prepare.log" && grep -q '旧版（version 1）报告，没有记录镜像身份' "$WORK/prepare.log" &&
-  grep -q 'image ID 不可比' "$WORK/prepare.log" || fail "card lacks the warnings"
-echo "PASS env/prepare-old-report-and-other-store-warn"
+grep -q 'WARNING: the dev-test smoke report' "$WORK/prepare.log" && grep -q '旧版（version 1）报告，没有记录镜像身份' "$WORK/prepare.log" ||
+  fail "card lacks the warning"
+echo "PASS env/prepare-old-report-warns"
+
+# B3b. #742: two image stores (the image ID cannot be compared): prepare refuses, nothing is transferred or written.
+fresh; smoke_report "$IMAGE_ID" "$LAYERS_SHA"; images "$IMAGE_ID" "$IMAGE_ID"; export MOCK_DEV_DRIVER=vfs
+prepare_refused "image stores differ" "different image\|image store.*cannot be compared"
+! grep -q 'docker save\|docker load\|tar -x -C /srv/prod/app.next' "$MOCK_TRACE" || fail "differing image stores still transferred or unpacked"
+unset MOCK_DEV_DRIVER
+echo "PASS env/prepare-refuses-image-stores-that-differ"
 
 # B4. discard: from the record, or by name; never the running release.
 fresh; write_record
@@ -1118,12 +1154,17 @@ if (cd "$WORK/repo" && python3 "$SCRIPTS/release-env.py" finish prod) >"$WORK/fi
 read_only "finish of a release that does not run"
 echo "PASS env/finish"
 
-# B7. F4: the old build-on-host entry refuses while a prepared release waits.
+# B7. #733: the old one-step entry is refused (also with --build-on-host and while a prepared release waits); it
+# contacts no host and points to prepare/activate.
 fresh; write_record
-if (cd "$WORK/repo" && python3 "$SCRIPTS/release-env.py" release prod --build-on-host --acceptance-note 11) >"$WORK/release.log" 2>&1; then
-  fail "release --build-on-host ran over a prepared release"
-fi
-grep -q 'prepared' "$WORK/release.log" && ! grep -q 'release-steps\|^scp' "$MOCK_TRACE" || { cat "$WORK/release.log" >&2; fail "build-on-host over a prepared release"; }
-echo "PASS env/build-on-host-refused-over-a-prepared-release"
+for flags in "" "--build-on-host"; do
+  # shellcheck disable=SC2086
+  if (cd "$WORK/repo" && python3 "$SCRIPTS/release-env.py" release prod $flags --acceptance-note 11) >"$WORK/release.log" 2>&1; then
+    fail "release prod ran in one step ($flags)"
+  fi
+  grep -q 'prepare prod.*activate prod --confirm-image' "$WORK/release.log" && ! grep -q 'release-steps\|^scp\|^ssh' "$MOCK_TRACE" ||
+    { cat "$WORK/release.log" >&2; fail "the old entry contacted a host or gave no pointer ($flags)"; }
+done
+echo "PASS env/one-step-entry-refused"
 
 echo 'release prepare contract passed'

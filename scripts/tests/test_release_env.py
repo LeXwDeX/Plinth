@@ -362,9 +362,15 @@ class EnvironmentRulesTest(unittest.TestCase):
             load(changed(mutate))
 
     def test_prod_full_backup_retention_rejects_bad_keep(self):
-        for keep in (0, 3):
-            with self.subTest(keep=keep), self.assertRaisesRegex(release_env.EnvironmentError_, "keep"):
+        # #735: prod keeps one full backup at most (the global "one configuration backup" rule); dev-test may keep two.
+        for keep in (0, 2, 3):
+            with self.subTest(keep=keep), self.assertRaisesRegex(release_env.EnvironmentError_, "prod backup keep must be 1"):
                 load(changed(lambda e: self.add_prod(e, backup={"scope": "full", "keep": keep})))
+        load(changed(lambda e: self.add_prod(e, backup={"scope": "full", "keep": 1})))
+        for keep in (1, 2):
+            def dev_test_keep(environments, keep=keep):
+                environments["dev-test"]["backup"] = {"scope": "full", "keep": keep}
+            load(changed(dev_test_keep))
 
     def test_unknown_backup_scope_is_refused(self):
         def mutate(environments):
@@ -1006,6 +1012,76 @@ class ProdPhaseTest(unittest.TestCase):
                 with self.assertRaises(SystemExit):
                     release_env.main(["--file", path, "prepare", "prod", "--acceptance-note", "5"])
 
+    def real_2d_file(self, directory, report, name="real-2d.json"):
+        path = Path(directory) / name
+        path.write_text(report if isinstance(report, str) else json.dumps(report), encoding="utf-8")
+        return str(path)
+
+    def test_prepare_takes_the_real_2d_report_and_a_gap_goes_on_the_card(self):
+        """#738: a real 2D gap is a risk the user sees on the stage 5 card, in the fixed sentence."""
+        with tempfile.TemporaryDirectory() as directory:
+            path = self.write(directory, self.document())
+            with mock.patch.object(release_env, "prepare", return_value=0) as prepare:
+                release_env.main(["--file", path, "prepare", "prod", "--release-version", "v1.9.7",
+                                  "--real-2d-report", "real-2d.json"])
+            self.assertEqual(prepare.call_args.args[2].real_2d_report, "real-2d.json")
+            gap = {"real_2d": {"coverage": "not_covered", "original_model": "m-a", "chat_model": None,
+                               "reason": "gateway_unreachable", "probe_report": "probe.json"}}
+            self.assertEqual(release_env.real_2d_note(None), None)
+            # #921: the reason word is stored as written; "_" and "-" stay what they were.
+            self.assertEqual(release_env.real_2d_note(self.real_2d_file(directory, gap)),
+                             "real-2d-not-covered-gateway_unreachable")
+            gap["real_2d"]["reason"] = "gateway-unreachable"
+            self.assertEqual(release_env.real_2d_note(self.real_2d_file(directory, gap)),
+                             "real-2d-not-covered-gateway-unreachable")
+            gap["real_2d"]["reason"] = None
+            self.assertEqual(release_env.real_2d_note(self.real_2d_file(directory, gap)), "real-2d-not-covered")
+            for coverage in ("covered", "covered_by_substitute_model"):
+                report = {"real_2d": {"coverage": coverage, "original_model": "m-a", "chat_model": "m-b",
+                                      "reason": None, "probe_report": "probe.json"}}
+                self.assertIsNone(release_env.real_2d_note(self.real_2d_file(directory, report)))
+            for broken in ("{not json", {"real_2d": {"coverage": "skip"}}, {"nothing": 1},
+                           {"real_2d": {"coverage": "covered_by_substitute_model", "original_model": "m",
+                                        "chat_model": "m"}}):
+                with self.subTest(report=broken), self.assertRaisesRegex(release_env.EnvironmentError_, "real 2D report"):
+                    release_env.real_2d_note(self.real_2d_file(directory, broken))
+            with self.assertRaisesRegex(release_env.EnvironmentError_, "real 2D report"):
+                release_env.real_2d_note(str(Path(directory) / "missing.json"))
+            undecodable = Path(directory) / "gbk.json"
+            undecodable.write_bytes("{\"real_2d\": \"未覆盖\"}".encode("gbk"))
+            with self.assertRaisesRegex(release_env.EnvironmentError_, "real 2D report is refused: gbk.json cannot be read"):
+                release_env.real_2d_note(str(undecodable))
+            # A reason the gate's whitelist rejects is shown as rejected, not as missing.
+            gap["real_2d"]["reason"] = "gw.example.invalid"
+            self.assertEqual(release_env.real_2d_note(self.real_2d_file(directory, gap)), "real-2d-gap-reason-invalid")
+        record = release_env.promotion_rules().prepared_record(
+            self.RECORD.replace("notes=\n", "notes=real-2d-not-covered-gateway_unreachable\n"))
+        record["code"] = self.CODE
+        card = release_env.confirmation_card("prod", record, "bbbbbbb-20261001T000000Z")
+        self.assertIn("风险        真实 2D 回归本次未覆盖：gateway_unreachable，须补测", card)
+        # #921: a reason word with a hyphen is shown with the hyphen, not turned into an underscore.
+        record["notes"] = ["real-2d-not-covered-gateway-down"]
+        self.assertIn("真实 2D 回归本次未覆盖：gateway-down，须补测", release_env.confirmation_card(
+            "prod", record, "bbbbbbb-20261001T000000Z"))
+        # #921: no report given is said on the card; it does not block anything.
+        record["notes"] = ["real-2d-report-not-given"]
+        self.assertIn("风险        未给真实 2D 报告，未核对", release_env.confirmation_card(
+            "prod", record, "bbbbbbb-20261001T000000Z"))
+        record["notes"] = ["real-2d-not-covered"]
+        self.assertIn("真实 2D 回归本次未覆盖：原因未写，须补测", release_env.confirmation_card(
+            "prod", record, "bbbbbbb-20261001T000000Z"))
+        record["notes"] = ["real-2d-gap-reason-invalid"]
+        self.assertIn("真实 2D 回归本次未覆盖：<非法值>，须补测", release_env.confirmation_card(
+            "prod", record, "bbbbbbb-20261001T000000Z"))
+
+    def test_prepare_refuses_a_broken_real_2d_report_before_touching_a_host(self):
+        args = release_env.argparse.Namespace(revision=None, acceptance_note=5, release_version="v1.9.7",
+                                              real_2d_report="/nonexistent/real-2d.json")
+        with mock.patch.object(release_env, "run", side_effect=AssertionError("no host call")), \
+                mock.patch.object(release_env, "promotion_revision", side_effect=AssertionError("no promotion")):
+            with self.assertRaisesRegex(release_env.EnvironmentError_, "real 2D report"):
+                release_env.prepare(self.document(), "prod", args)
+
     def test_the_phases_are_only_for_a_promoted_environment(self):
         document = self.document()
         args = release_env.argparse.Namespace(revision=None, acceptance_note=5, release_version="v1.9.7")
@@ -1015,14 +1091,19 @@ class ProdPhaseTest(unittest.TestCase):
                     with self.assertRaisesRegex(release_env.EnvironmentError_, "promote_from"):
                         release_env.prepare(document, name, args)
 
-    def test_the_old_prod_entry_needs_build_on_host(self):
+    def test_the_old_prod_entry_is_refused_with_or_without_build_on_host(self):
+        """#733: the one-step build-and-restart entry is gone; nothing is contacted, the message points to prepare/activate."""
         document = self.document()
-        args = release_env.argparse.Namespace(revision=None, acceptance_note=5, release_version=None,
-                                              live_upstream=False, live_chat=False, build_on_host=False)
         with mock.patch.object(release_env, "run", side_effect=AssertionError("no host call")), \
-                mock.patch.object(release_env, "promotion_revision", side_effect=AssertionError("no promotion")):
-            with self.assertRaisesRegex(release_env.EnvironmentError_, "--build-on-host"):
-                release_env.release(document, "prod", args)
+                mock.patch.object(release_env, "promotion_revision", side_effect=AssertionError("no promotion")), \
+                mock.patch.object(release_env, "host_file_state", side_effect=AssertionError("no host call")), \
+                mock.patch.object(release_env.subprocess, "run", side_effect=AssertionError("no release")):
+            for build_on_host in (False, True):
+                args = release_env.argparse.Namespace(revision=None, acceptance_note=5, release_version=None,
+                                                      live_upstream=False, live_chat=False, build_on_host=build_on_host)
+                with self.subTest(build_on_host=build_on_host), \
+                        self.assertRaisesRegex(release_env.EnvironmentError_, r"prepare prod.*activate prod --confirm-image"):
+                    release_env.release(document, "prod", args)
         # The dev-test entry does not know the switch and does not need it.
         args = release_env.argparse.Namespace(revision=None, acceptance_note=None, release_version="v1.9.7",
                                               live_upstream=False, live_chat=False, build_on_host=False)
@@ -1251,31 +1332,24 @@ class ProdPhaseTest(unittest.TestCase):
         result, words, _, _ = self.activate_with("PROVIDER-KEYS status=pass", True, True)
         self.assertNotIn("RELEASE_ALIGN_PROVIDER_KEYS=1", words)
 
-    def test_build_on_host_is_refused_while_a_release_is_prepared(self):
-        # F4: the old one-step entry must not run over a waiting preparation.
-        args = release_env.argparse.Namespace(revision=None, acceptance_note=5, release_version=None,
-                                              live_upstream=False, live_chat=False, build_on_host=True)
-        promotion = release_env.Promotion("a" * 40, "aaaaaaa-20261019T010000Z", None)
-        with mock.patch.object(release_env, "host_file_state", return_value=True) as state, \
-                mock.patch.object(release_env, "promotion_revision", return_value=promotion), \
-                mock.patch.object(release_env.subprocess, "run", side_effect=AssertionError("no release")):
-            with self.assertRaisesRegex(release_env.EnvironmentError_, "prepared"):
-                release_env.release(self.document(), "prod", args)
-        self.assertTrue(state.call_args.args[1].endswith("/releases/prepared.env"))
-
     def test_finish_refuses_a_release_that_does_not_run(self):
         with mock.patch.object(release_env, "run", self.host("bbbbbbb-20261001T000000Z")), \
                 mock.patch.object(release_env.subprocess, "run", side_effect=AssertionError("no release")):
             with self.assertRaisesRegex(release_env.EnvironmentError_, "does not run"):
                 release_env.finish(self.document(), "prod", release_env.argparse.Namespace())
 
-    def test_main_accepts_build_on_host_for_release(self):
+    def test_main_refuses_the_old_build_on_host_command(self):
+        # #733: the flag still parses so the old command gets the pointer to prepare/activate, not an argparse error.
         with tempfile.TemporaryDirectory() as directory:
             path = self.write(directory, self.document())
-            with mock.patch.object(release_env, "release", return_value=0) as release:
-                self.assertEqual(release_env.main(["--file", path, "release", "prod", "--build-on-host",
-                                                   "--acceptance-note", "5"]), 0)
-        self.assertIs(release.call_args.args[2].build_on_host, True)
+            errors = io.StringIO()
+            with mock.patch.object(release_env, "run", side_effect=AssertionError("no host call")), \
+                    mock.patch.object(release_env.subprocess, "run", side_effect=AssertionError("no release")), \
+                    contextlib.redirect_stderr(errors):
+                self.assertNotEqual(release_env.main(["--file", path, "release", "prod", "--build-on-host",
+                                                      "--acceptance-note", "5"]), 0)
+        self.assertIn("prepare prod", errors.getvalue())
+        self.assertIn("no longer builds", errors.getvalue())
 
 
 class ProviderKeysTest(unittest.TestCase):
@@ -1461,7 +1535,8 @@ class ProviderKeysTest(unittest.TestCase):
             self.assertEqual(release_env.post_release_smoke(document, "dev-test", "fake"), 0)
 
     def test_every_other_release_shape_writes_its_own_key_report(self):
-        # B: live and mixed dev-test releases and the prod --build-on-host path skip L0/L1 but not the key check.
+        # B: live and mixed dev-test releases skip L0/L1 but not the key check. The prod rows call post_release_smoke
+        # directly: since #733 `release prod` refuses before it, so they only pin the helper's own behaviour.
         document = ProdPhaseTest().document()
         for name, shape, keys, code in (("dev-test", "live", "pass", 0), ("dev-test", "mixed", "fail", 1),
                                         ("prod", "live", "pass", 0), ("prod", "live", "fail", 1)):

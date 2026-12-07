@@ -138,6 +138,9 @@ type postSuccessAdapter struct {
 	thumbnail     []byte
 	omitThumbnail bool
 	lateThumbnail []byte
+	// resultExpired 让成功后观察回答“上游完成但产物已被删除”
+	//（ResultExpired，#836/#852）。
+	resultExpired bool
 	// 子作业状态：format → {remote, polls, done}
 	children map[string]*postSuccessChild
 	starts   int
@@ -233,6 +236,15 @@ func (a *postSuccessAdapter) observePostSuccessLocked(
 	request generation.ObserveRequest,
 ) (generation.Observation, error) {
 	a.postSuccessCalls++
+	if a.resultExpired {
+		return generation.Observation{
+			Phase:         generation.UpstreamCompleted,
+			Job:           &request.Job,
+			Progress:      100,
+			ResultExpired: true,
+			DedupeKey:     "ps-parent:files-expired",
+		}, nil
+	}
 	var input struct {
 		OutputFormats []string `json:"output_formats"`
 	}

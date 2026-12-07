@@ -70,7 +70,9 @@ type Step struct {
 	// Paid marks a step that spends credits upstream; only counted/reported.
 	Paid bool
 	// OptIn marks a step an official or export run skips unless -steps names
-	// it: an extra, costlier request (acceptance rounds such as #540) that a
+	// it: an extra, costlier request (acceptance rounds such as #540), or a paid
+	// request whose API already has a real sample and must not be sent again
+	// (AGENTS.md: one real call per API; Jimeng generations-b64, #932), that a
 	// routine refresh must not send without being asked. The fake and compare
 	// commands ignore it: the fake costs nothing and compare reads the official
 	// bundle.

@@ -1064,8 +1064,11 @@ func (service *Service) SessionModels(
 			return
 		}
 		models[domain] = service.currentModel(model)
-		if models[domain] != model {
-			retired[domain] = model
+		if entry, ok := service.retiredModels[model]; ok {
+			// Named by model_id, "provider/model" or an Offering id (#844),
+			// the retired model is reported by the model_id the workspace
+			// looks up in runtime.frontend.retired_generation_models.
+			retired[domain] = entry.ModelID
 		} else if switched, ok := options.RetiredModelFor(domain); ok && switched.To == model {
 			// The turn named the retired model and was moved when it started.
 			retired[domain] = switched.From
@@ -1854,6 +1857,19 @@ func (service *Service) ListWakeCandidates(ctx context.Context, cursor TurnPageC
 func (service *Service) SaveTurnCheckpoint(ctx context.Context, turn Turn, state string, checkpoint TurnCheckpoint, allowStopped bool) (int64, error) {
 	return service.repository.CompareAndSwapTurnCheckpoint(ctx, turn.OwnerID, turn.SessionID,
 		turn.AssistantMessageID, turn.CheckpointVersion, turn.State, state, checkpoint, allowStopped, service.clock())
+}
+
+// TurnTerminalStates lists the configured turn states that end a turn: done and
+// error (TurnStateTerminal reads the same two).
+//
+// Two checks rely on the turn states being exactly queued, running,
+// waiting_task, done and error: the sweep's SQL (sqlite skillCardTurnCanAnswer,
+// "not stopped and not one of these") and the HTTP consent check
+// (httpapi agentGrantTurnActive, "not stopped and queued, running or
+// waiting_task") must agree on which turn can still answer a three-view card
+// (#765). A new turn state has to be added to both.
+func (service *Service) TurnTerminalStates() []string {
+	return []string{service.turnDone, service.turnError}
 }
 
 func (service *Service) TurnWaitingTaskState() string { return service.turnWaitingTask }

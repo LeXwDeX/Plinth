@@ -164,12 +164,16 @@ func TestRetiredGenerationModelsNameAnOfferedSuccessor(t *testing.T) {
 	}
 	if err := mutateDefaultCatalog(t, func(document map[string]any) {
 		entries := retired(document)
-		// meshy-7 → meshy-7.1 (#329) and gpt-image-2.5-sunburst → 2.6 (#224).
-		if len(entries) != 2 {
+		// meshy-7 → meshy-7.1 (#329), gpt-image-2.5-sunburst → 2.6 (#224) and
+		// doubao-seedream-4-5-251128 → 5.5 (#840).
+		if len(entries) != 3 {
 			t.Fatalf("retired models = %v", entries)
 		}
 		if gpt := entries[1].(map[string]any); gpt["provider_id"] != "openai" || gpt["model_id"] != "gpt-image-2.5-sunburst" || gpt["successor_model_id"] != "gpt-image-2.6-sunburst" {
 			t.Fatalf("gpt image retirement = %v", gpt)
+		}
+		if seedream := entries[2].(map[string]any); seedream["provider_id"] != "jimeng" || seedream["model_id"] != "doubao-seedream-4-5-251128" || seedream["successor_model_id"] != "doubao-seedream-5-5-261028" {
+			t.Fatalf("seedream retirement = %v", seedream)
 		}
 		entry := entries[0].(map[string]any)
 		if entry["provider_id"] != "meshy" || entry["model_id"] != "meshy-7" || entry["successor_model_id"] != "meshy-7.1" {
@@ -178,10 +182,23 @@ func TestRetiredGenerationModelsNameAnOfferedSuccessor(t *testing.T) {
 	}); err != nil {
 		t.Fatal(err)
 	}
+	// #933: a retired model whose Offerings were removed from the Catalog is
+	// still a valid entry while its successor is offered (Seedream 4.5 is
+	// one), so a model_id no Offering carries is accepted rather than
+	// reported as a typo; its successor must still be offered.
+	if err := mutateDefaultCatalog(t, func(document map[string]any) {
+		retired(document)[0].(map[string]any)["model_id"] = "meshy-3"
+	}); err != nil {
+		t.Fatalf("a retired model without Offerings: %v", err)
+	}
 	for _, tc := range []struct {
 		name   string
 		change func(t *testing.T, document map[string]any)
 	}{
+		{"retired model unknown and successor not offered", func(t *testing.T, document map[string]any) {
+			retired(document)[0].(map[string]any)["model_id"] = "meshy-3"
+			retired(document)[0].(map[string]any)["successor_model_id"] = "meshy-9"
+		}},
 		{"successor not offered", func(t *testing.T, document map[string]any) {
 			retired(document)[0].(map[string]any)["successor_model_id"] = "meshy-9"
 		}},
@@ -191,9 +208,6 @@ func TestRetiredGenerationModelsNameAnOfferedSuccessor(t *testing.T) {
 		}},
 		{"retired model name differs", func(t *testing.T, document map[string]any) {
 			retired(document)[0].(map[string]any)["model_name"] = "Meshy Seven"
-		}},
-		{"retired model unknown", func(t *testing.T, document map[string]any) {
-			retired(document)[0].(map[string]any)["model_id"] = "meshy-3"
 		}},
 		{"successor misses a capability", func(t *testing.T, document map[string]any) {
 			// The multi-view model has no text to 3D Offering.

@@ -10,8 +10,8 @@ secrets. deploy/environments.example.json is its template.
   release-env.py show <env>
   release-env.py release <env> [--revision SHA] [--acceptance-note ID] [--release-version NAME] [--live-upstream]
   release-env.py release <env> [--revision SHA] [--acceptance-note ID] [--release-version NAME] [--live-chat]
-  release-env.py release prod --build-on-host [--revision SHA] --acceptance-note ID [--release-version NAME]
-  release-env.py prepare prod --release-version NAME --acceptance-note ID [--revision SHA]
+  release-env.py release prod ...                           # refused (#733): use prepare / activate
+  release-env.py prepare prod --release-version NAME --acceptance-note ID [--revision SHA] [--real-2d-report FILE]
   release-env.py activate prod [--confirm-image <first 12 hex of the image ID>]   # without it: card, exit 2
   release-env.py finish prod                                 # after acceptance: drop the full backup
   release-env.py discard prod [--tag TAG --revision SHA]
@@ -65,8 +65,8 @@ preflight and a prepared-release record, nothing stopped or replaced. `activate`
 confirmation card and exits 2 until --confirm-image names the prepared image; then the server steps
 re-check the record against the host under the lock (drift), copy the configuration, move app.next
 into app/ and restart. `finish`, a separate step after acceptance, removes that release's full backup
-(prod only rolls forward from then on). `discard` drops a prepared or failed release and keeps evidence. The old build-on-host `release prod` needs --build-on-host during
-the transition.
+(prod only rolls forward from then on). `discard` drops a prepared or failed release and keeps evidence. The old one-step build-on-host `release prod`
+is refused (#733): the promoted environment only takes prepare and activate.
 
 Provider keys (#743): scripts/smoke/check-provider-keys.sh runs on the host (piped over ssh) and checks
 that the enabled image keys (GEMINI_API_KEY, OPENAI_API_KEY; a connection without its key is listed
@@ -250,7 +250,10 @@ def validate_environment(name, environment, document):
             # #66: a full backup keeps every tree; retention is allowed on dev-test and prod.
             need(name in ("dev-test", "prod"),
                  "backup retention is only supported for the dev-test and prod environments")
-        need(type(backup.get("keep")) is int and 1 <= backup["keep"] <= 2, "backup keep must be 1-2")
+        # #735: prod keeps one full backup at most (the global rule: one configuration backup); dev-test may keep two.
+        keep_limit = 1 if name == "prod" else 2
+        need(type(backup.get("keep")) is int and 1 <= backup["keep"] <= keep_limit,
+             "prod backup keep must be 1" if keep_limit == 1 else "backup keep must be 1-2")
     data = environment.get("data")
     if data is not None:
         # #28: only the disposable dev-test stack may run on throwaway data.
@@ -531,17 +534,13 @@ def release(document, name, args):
     environment = document["environments"][name]
     revision = None
     if environment.get("promote_from"):
-        # #733: the promoted environment does not build; the old one-step path is a transition switch.
-        if getattr(args, "build_on_host", False) is not True:
-            raise EnvironmentError_(f"{name} no longer builds on its host (#733): run `release-env.py prepare {name}` with the "
-                                    "tested dev-test image, then `activate` after the confirmation card; the old build-and-"
-                                    "restart path needs --build-on-host while the new one has not run on the real host")
-        revision = promotion_revision(document, name, args.revision, args.acceptance_note).revision
-        # F4: the first contact with the promoted host; the old path never runs over a waiting preparation.
-        if host_file_state(environment, f"{environment['root']}/{PREPARED_RECORD}"):
-            raise EnvironmentError_(f"{name} has a prepared release waiting ({PREPARED_RECORD}): activate, finish or discard "
-                                    "it first; --build-on-host does not run over a preparation")
-    elif args.revision or args.acceptance_note:
+        # #733: the promoted environment never builds on its host; the one-step build-on-host path is gone (the new
+        # entry ran on the real host twice), so --build-on-host does not bring it back. Nothing is contacted.
+        raise EnvironmentError_(f"{name} no longer builds or restarts in one step (#733): run `release-env.py prepare {name} "
+                                "--release-version NAME --acceptance-note ID` with the tested dev-test image, show the card, "
+                                f"then `release-env.py activate {name} --confirm-image CODE` (--build-on-host was removed "
+                                "from the entry; see docs/deployment.md §5)")
+    if args.revision or args.acceptance_note:
         raise EnvironmentError_(f"{name} always releases the pushed origin/main; --revision is for promotions")
     shape = upstream_shape(environment, live_upstream=getattr(args, "live_upstream", False) is True,
                            live_chat=getattr(args, "live_chat", False) is True)
@@ -1040,12 +1039,54 @@ def failure_hint(name, tag, stages, running=True):
             f"服务是否健康，按 docs/deployment.md §5「窗口内被中断」人工恢复，之后 `release-env.py discard {name} --i-have-recovered`")
 
 
+# #921: prepare was run without --real-2d-report, so the card cannot say whether the real 2D round was covered.
+REAL_2D_UNCHECKED_NOTE = "real-2d-report-not-given"
 NOTE_TEXT = {
     "smoke-report-without-image-id": "dev-test 没有冒烟报告或只有旧版（version 1）报告，没有记录镜像身份，只核对了 dev-test 现有镜像与 prod 载入后的镜像",
     "image-id-not-comparable": "两台主机的镜像存储类型不同，image ID 不可比，以层列表与标签为准",
+    REAL_2D_UNCHECKED_NOTE: "未给真实 2D 报告，未核对",
     "log-owner-mismatch": "日志目录属主与新镜像运行用户不一致，activate 在停服后 chown，回滚时还原原属主",
     "legacy-dir-missing": "有 legacy 兼容目录不存在，activate 会创建",
 }
+
+
+REAL_2D_NOTE = "real-2d-not-covered"
+# A reason the gate's whitelist rejected: the card says <非法值> like the gate, not that no reason was written.
+REAL_2D_BAD_REASON_NOTE = "real-2d-gap-reason-invalid"
+
+
+def real_2d_note(path):
+    """#738: the prepared-record note for a real 2D gap, from the report given to prepare (the file release-gate.py
+    reads with --real-2d-report); None for no report, covered, or a substitute model. A report that does not parse
+    or does not hold up is refused instead of hiding the gap. Only a whitelisted reason word reaches the record."""
+    if not path:
+        return None
+    gate = load_helper("release-gate.py", "release_gate_rules")
+    file = Path(path)
+    try:
+        text = file.read_text(encoding="utf-8") if file.is_file() else None
+    except (OSError, UnicodeDecodeError) as error:
+        raise EnvironmentError_(f"the real 2D report is refused: {file.name} cannot be read "
+                                f"({type(error).__name__})") from None
+    check = gate.real_2d((str(file), text))
+    if check["coverage"] == "not_covered":
+        reason = check["reason"]
+        if reason and not gate.SAFE_WORD.fullmatch(reason):
+            return REAL_2D_BAD_REASON_NOTE
+        return REAL_2D_NOTE + (f"-{reason}" if reason else "")
+    if check["problems"]:
+        raise EnvironmentError_("the real 2D report is refused: " + "; ".join(check["problems"]))
+    return None
+
+
+def note_text(note):
+    """The risk line of a prepared-record note on the card."""
+    if note == REAL_2D_BAD_REASON_NOTE:
+        return "真实 2D 回归本次未覆盖：<非法值>，须补测"
+    if note.startswith(REAL_2D_NOTE):
+        reason = note[len(REAL_2D_NOTE) + 1:]
+        return f"真实 2D 回归本次未覆盖：{reason or '原因未写'}，须补测"
+    return NOTE_TEXT.get(note, note)
 
 
 def key_card_line(keys):
@@ -1062,7 +1103,7 @@ def key_card_line(keys):
 
 def confirmation_card(name, record, running, keys=None):
     """What the user approves: shown by prepare and by activate without --confirm-image."""
-    risks = [NOTE_TEXT.get(note, note) for note in record["notes"]]
+    risks = [note_text(note) for note in record["notes"]]
     if running != record["previous_tag"]:
         risks.append(f"{name} 现在运行 {running}，不是预准备时的 {record['previous_tag']}：activate 会拒绝，需重新 prepare")
     lines = [
@@ -1089,13 +1130,15 @@ def prepare(document, name, args):
     version = getattr(args, "release_version", None)
     if not isinstance(version, str) or not RELEASE_VERSION_NAME.fullmatch(version):
         raise EnvironmentError_("prepare needs --release-version: the release string dev-test was released and tested with")
+    gap = real_2d_note(getattr(args, "real_2d_report", None))
     promotion = promotion_revision(document, name, args.revision, args.acceptance_note)
     revision, tag = promotion.revision, promotion.tag
     source_name = environment["promote_from"]
     source = document["environments"][source_name]
     root = environment["root"]
     reference = f"{IMAGE}:{tag}"
-    notes = []
+    # #921: no report is no answer: the card says the real 2D coverage was not checked (it does not block prepare).
+    notes = [gap] if gap else ([] if getattr(args, "real_2d_report", None) else [REAL_2D_UNCHECKED_NOTE])
     try:
         reported = rules.smoke_image_identity(promotion.smoke) if promotion.smoke else None
         tested = rules.image_identity(run("ssh", source["ssh"], f"docker image inspect {reference}"))
@@ -1116,12 +1159,17 @@ def prepare(document, name, args):
                                 f"{source_name} with --release-version {version} and accept that release")
     if reported and (reported["image_id"], reported["image_layers_sha"]) != (tested["id"], tested["layers_sha"]):
         raise EnvironmentError_(f"{source_name} {reference} is not the image its smoke report tested")
+    # #742: the image ID is only comparable between hosts with the same image store. With different stores the layer
+    # list and the labels cannot show that the loaded image is the tested one, so prepare refuses instead of
+    # shipping on weaker evidence; nothing has been transferred or written yet.
     driver = "docker info --format '{{.Driver}}'"
-    comparable = run("ssh", source["ssh"], driver).strip() == run("ssh", environment["ssh"], driver).strip()
-    if not comparable:
-        notes.append("image-id-not-comparable")
-        print("[release-env] WARNING: the two hosts use different image stores; the image ID is not comparable, "
-              "the layer list and the labels decide")
+    source_driver, target_driver = (run("ssh", host["ssh"], driver).strip() for host in (source, environment))
+    if source_driver != target_driver:
+        raise EnvironmentError_(
+            f"prepare refused: {source_name} uses the image store {source_driver or '(unknown)'} and {name} uses "
+            f"{target_driver or '(unknown)'}, so the image ID of {reference} cannot be compared after loading and the "
+            f"layer list and labels alone do not show it is the tested image; nothing was transferred or changed. "
+            f"A maintainer has to compare the image by hand (or align the image stores) before releasing")
     previous = running_tag(environment)
     if previous == tag:
         raise EnvironmentError_(f"{name} already runs {tag}; there is nothing to prepare")
@@ -1129,7 +1177,7 @@ def prepare(document, name, args):
     keys = provider_keys_preflight(environment, name, revision, "prepare")
 
     def same(found):
-        return (found["layers_sha"] == tested["layers_sha"] and (found["id"] == tested["id"] or not comparable)
+        return (found["layers_sha"] == tested["layers_sha"] and found["id"] == tested["id"]
                 and (found["revision"], found["version"], found["release"]) == (revision, tag, version))
 
     try:
@@ -1336,13 +1384,16 @@ def main(argv=None):
     entry.add_argument("--live-chat", action="store_true",
                        help=f"release the ephemeral dev-test stack with a real chat gateway and fake generation (#416, needs {LIVE_ACK}=1)")
     entry.add_argument("--build-on-host", action="store_true",
-                       help="transition only (#733): the promoted environment's old build-on-host, one-step release")
+                       help="removed (#733): kept only so the old command is refused with a pointer to prepare/activate")
     phase = sub.add_parser("prepare", help="prod stage 4 (#733): load the tested dev-test image, unpack app.next, no restart")
     phase.add_argument("environment")
     phase.add_argument("--revision")
     phase.add_argument("--acceptance-note", type=int)
     phase.add_argument("--release-version", required=True,
                        help="the release string dev-test was released with; the tested image must carry it")
+    phase.add_argument("--real-2d-report",
+                       help="the JSON file given to release-gate.py --real-2d-report (#738); a not_covered round is "
+                            "written to the confirmation card as a risk")
     phase = sub.add_parser("activate", help="prod stage 5 (#733): the confirmation card, or the restart with --confirm-image")
     phase.add_argument("environment")
     phase.add_argument("--confirm-image", help="the first 12 hex digits of the prepared local image ID, from the card")

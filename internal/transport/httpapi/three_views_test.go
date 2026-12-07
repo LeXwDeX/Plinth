@@ -18,6 +18,7 @@ type threeViewSlot struct {
 	Retryable     bool   `json:"retryable"`
 	Optional      bool   `json:"optional"`
 	Replaced      bool   `json:"replaced"`
+	RequestID     string `json:"request_id"`
 }
 
 type threeViewGroup struct {

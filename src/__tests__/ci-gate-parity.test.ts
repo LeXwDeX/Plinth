@@ -1,5 +1,7 @@
 import { execFileSync } from 'node:child_process';
-import { readFileSync } from 'node:fs';
+import { mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
+import { tmpdir } from 'node:os';
+import { join } from 'node:path';
 
 import { describe, expect, it } from 'vitest';
 import { isAlias, parseDocument, visit } from 'yaml';
@@ -16,8 +18,11 @@ import { isAlias, parseDocument, visit } from 'yaml';
  *   `verify-local.py --race`，其 GOFLAGS 不得带入跳过或削弱测试的开关；
  * - ci.yml 用 yaml 库结构化解析（#86）：引号键、流式 `{}`、锚点别名等写法都归一成同一结构，
  *   门禁步骤上出现 if、continue-on-error、shell、env 等字段，或作业级 if/needs/strategy，都会被拒绝。
- * - runner 路由（#685）：三个作业的 runs-on 都等于同一条受控表达式（同仓库 PR 走自托管；push main 分支保留但工作流不由 push 触发，
- *   fork PR 与手动运行走 ubuntu-latest），并按事件求值核对；`self-hosted` 只允许出现在这条表达式里。
+ * - 触发（#876、#900）：ci.yml 的 `on:` 只有 workflow_dispatch，没有 pull_request、push 等自动触发；开发过程不自动跑 CI，
+ *   本工作流只手动触发（reviewer 发布轮或维护者按需运行）；发布门禁核对的证据是主机 CI（`host-ci/gates`），
+ *   两者并存，工作流版本与 Dockerfile.go-runtime 一致，主机 CI 入口的 Node/Go 版本取自 Dockerfile.go-runtime。
+ * - runner 路由（#685）：三个作业的 runs-on 都等于同一条受控表达式（同仓库 PR 与 push main 走自托管的分支保留，但这两个事件
+ *   已不触发工作流；手动运行与 fork PR 走 ubuntu-latest），并按事件求值核对；`self-hosted` 只允许出现在这条表达式里。
  * 其余检查（并发分组、权限）仍按文本解析，只依赖这些文件现有的固定写法；写法变了先改这里的解析。
  */
 const read = (path: string) => readFileSync(path, 'utf8');
@@ -222,8 +227,7 @@ function triggerBlock(onBlock: string, trigger: string): string {
 }
 
 function validEvents(onBlock: string): boolean {
-  return /^ {2}pull_request:\s*$/m.test(onBlock)
-    && /^ {2}workflow_dispatch:\s*$/m.test(onBlock);
+  return /^ {2}workflow_dispatch:\s*$/m.test(onBlock);
 }
 
 // Keys a workflow, job or step may carry. Anything else (if, needs, strategy, continue-on-error, shell,
@@ -433,21 +437,21 @@ describe('CI and local gate parity with dev_test.md §2', () => {
     const text = read('.github/workflows/ci.yml');
     const onBlock = text.slice(text.indexOf('\non:'), text.indexOf('\npermissions:'));
     expect(validEvents(onBlock)).toBe(true);
-    for (const event of ['pull_request', 'workflow_dispatch']) {
-      expect(validEvents(onBlock.replace(`  ${event}:`, `  missing_${event}:`)), event).toBe(false);
-    }
+    expect(validEvents(onBlock.replace('  workflow_dispatch:', '  missing_workflow_dispatch:'))).toBe(false);
     expect(triggerBlock(onBlock, 'workflow_dispatch').trim()).toBe('');
-    // 合并到 main 不自动运行：没有 push 触发。
-    expect(onBlock).not.toMatch(/^ {2}push:/m);
   });
 
-  it('skips only pure Markdown pull requests (#714)', () => {
-    // Pure .md changes are covered by the host CI docs fast path; workflow_dispatch keeps no filter.
+  it('is triggered by workflow_dispatch only, with no automatic trigger (#876)', () => {
+    // 开发过程（草稿 PR、就绪 PR、合并到 main）不跑 CI；发布前对 main 候选的 CI 由主机 CI 负责。
     const on = parseWorkflow(read('.github/workflows/ci.yml')).on as Record<string, Json | null>;
-    // 没有 push 触发：合并到 main 不自动运行；PR 只在标为就绪时运行，推送新提交不触发。
-    expect(Object.keys(on).sort()).toEqual(['pull_request', 'workflow_dispatch']);
-    expect(on.pull_request).toEqual({ types: ['ready_for_review'], 'paths-ignore': ['**/*.md'] });
+    expect(Object.keys(on)).toEqual(['workflow_dispatch']);
     expect(on.workflow_dispatch).toBeNull();
+    // The check must be able to fail: any automatic trigger added next to it is reported.
+    const withTrigger = (trigger: string) => read('.github/workflows/ci.yml').replace('\non:\n', `\non:\n  ${trigger}:\n`);
+    for (const trigger of ['pull_request', 'push', 'pull_request_target', 'schedule', 'workflow_run']) {
+      const mutated = parseWorkflow(withTrigger(trigger)).on as Record<string, Json | null>;
+      expect(Object.keys(mutated), trigger).not.toEqual(['workflow_dispatch']);
+    }
   });
 
   it('keeps the CI security preconditions', () => {
@@ -616,19 +620,47 @@ describe('host CI parity with the gates (#86)', () => {
     for (const flag of goflags) expect(flag).toMatch(/^-p=\d+$/);
   });
 
-  it('reads the toolchain versions from the workflow with a pattern that matches the real file', () => {
-    expect(entry, 'entry.sh workflow_version() no longer has the expected sed form').toContain(
-      String.raw`sed -n "s/^  $1: '\\([0-9.]*\\)'.*/\\1/p" .github/workflows/ci.yml`,
-    );
+  it('reads the toolchain versions from Dockerfile.go-runtime, not from the workflow file (#892, #900)', () => {
+    expect(entry).not.toMatch(/\.github|ci\.yml|workflow/);
+    expect(entry).toContain('Dockerfile.go-runtime');
+    // Run the entry point's own function against the real file: a changed FROM form makes it print nothing,
+    // which entry.sh turns into the toolchain exit status 22.
+    const definition = /^runtime_version\(\) \{.*\}$/m.exec(entry)?.[0];
+    expect(definition, 'entry.sh runtime_version() is missing').toBeDefined();
+    const printed = execFileSync('bash', ['-c', `${definition}\nruntime_version node\nruntime_version golang`], { encoding: 'utf8' }).trim().split('\n');
+    const runtime = read('Dockerfile.go-runtime');
+    const want = [/^FROM node:(\d+(?:\.\d+)*)(?:[-@ ].*)?$/m.exec(runtime)?.[1], /^FROM golang:(\d+(?:\.\d+)*)(?:[-@ ].*)?$/m.exec(runtime)?.[1]];
+    expect(want.every(Boolean)).toBe(true);
+    expect(printed).toEqual(want);
+    // A recipe whose base image has no plain version (latest, a bare digest) prints nothing.
+    const scratch = mkdtempSync(join(tmpdir(), 'parity-'));
+    try {
+      writeFileSync(join(scratch, 'Dockerfile.go-runtime'), 'FROM node:latest AS web-build\nFROM golang@sha256:abc AS build\n');
+      const empty = execFileSync('bash', ['-c', `${definition}\nruntime_version node\nruntime_version golang`], { encoding: 'utf8', cwd: scratch });
+      expect(empty.trim()).toBe('');
+    } finally {
+      rmSync(scratch, { recursive: true, force: true });
+    }
+  });
+
+  it('builds the image from the same Node and Go versions as the runtime image recipe', () => {
+    const runtime = read('Dockerfile.go-runtime');
+    const node = /^FROM node:(\d+(?:\.\d+)*)(?:[-@ ].*)?$/m.exec(runtime)![1];
+    const go = /^FROM golang:(\d+(?:\.\d+)*)(?:[-@ ].*)?$/m.exec(runtime)![1];
+    expect(dockerfile).toMatch(new RegExp(`^FROM node:${node.replaceAll('.', '\\.')}-bookworm@sha256:[0-9a-f]{64} AS node$`, 'm'));
+    expect(dockerfile).toMatch(new RegExp(`^FROM golang:${go.replaceAll('.', '\\.')}-bookworm@sha256:[0-9a-f]{64}$`, 'm'));
+  });
+
+  it('keeps the workflow env versions equal to the runtime image recipe', () => {
+    const runtime = read('Dockerfile.go-runtime');
+    const node = /^FROM node:(\d+(?:\.\d+)*)(?:[-@ ].*)?$/m.exec(runtime)![1];
+    const go = /^FROM golang:(\d+(?:\.\d+)*)(?:[-@ ].*)?$/m.exec(runtime)![1];
+    expect(workflowEnv.NODE_VERSION).toBe(node);
+    expect(workflowEnv.GO_VERSION).toBe(go);
     for (const key of WORKFLOW_ENV_KEYS) {
       const match = new RegExp(`^  ${key}: '([0-9.]*)'.*$`, 'm').exec(read('.github/workflows/ci.yml'));
       expect(match?.[1], key).toBe(workflowEnv[key]);
     }
-  });
-
-  it('builds the image from the same Node and Go versions as the workflow', () => {
-    expect(dockerfile).toMatch(new RegExp(`^FROM node:${workflowEnv.NODE_VERSION.replace('.', '\\.')}-bookworm@sha256:[0-9a-f]{64} AS node$`, 'm'));
-    expect(dockerfile).toMatch(new RegExp(`^FROM golang:${workflowEnv.GO_VERSION.replace('.', '\\.')}-bookworm@sha256:[0-9a-f]{64}$`, 'm'));
   });
 
   it('keeps the tunable defaults identical in run.py, host_run.py and dev_test.md', () => {

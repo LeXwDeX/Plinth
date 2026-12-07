@@ -227,7 +227,9 @@
 //     allowed list is the fake's own five names; only their order changed.
 //   - generate_parts with texture omitted: "generate_parts is incompatible with texture;
 //     set texture=false to generate parts". fast with the v2.5 texture: "texture_quality
-//     'fast' requires texture v3.5-20260815; got v2.5-20250123". An unknown seg_type:
+//     'fast' requires texture v3.5-20260815; got v2.5-20250123" (the answer of that day:
+//     since 2026-12-01 v2.5-20250123 is 400/2015, which the probe table keeps as
+//     NowCode and the fake gives, #834). An unknown seg_type:
 //     "invalid seg_type; allowed: image, model". Conversion to GLB: "invalid format
 //     'GLB', allowed values: 3MF, FBX, GLTF, OBJ, STL, USDZ" (byte order again).
 //   - Upload refusals: 2003 "The image file is empty" with the suggestion "Check if the

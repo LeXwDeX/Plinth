@@ -66,9 +66,10 @@ export function ChoiceCard({ card, busy, disabled, waiting = false, error, onAns
   const locked = busy || disabled || waiting;
   const capability = schema.capabilities.find((item) => item.id === offeringCapability);
   const step = capability?.label_cn || capability?.label || offeringCapability || '';
+  // A service card that carries its own question (#839: no same-provider service) shows that text.
   const question = card.kind
     ? card.question || schemaText(schema, 'ui.chat.choice.label')
-    : formatSchemaText(schemaText(schema, 'ui.chat.choice.offering_question'), { step });
+    : card.question || formatSchemaText(schemaText(schema, 'ui.chat.choice.offering_question'), { step });
   const defaultOption = card.options.find((option) => option.id === card.defaultOptionId);
   const defaultLabel = defaultOption
     ? formatSchemaText(schemaText(schema, 'ui.chat.choice.use_default'), { title: choiceOptionTitle(defaultOption, offerings) })

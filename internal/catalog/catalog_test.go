@@ -1977,7 +1977,10 @@ func TestDefaultCatalogCoversCurrentProviderInventory(t *testing.T) {
 	// local model-parts Offerings (split and merge). #192 enables the three
 	// Tripo P2 low-poly Offerings with the official P Series price. #819 adds
 	// the two Jimeng Seedream 5.5 Offerings (text and image to image), so 60.
-	if len(offerings) != 60 {
+	// #838 adds Rodin Rigging (Rodin source) and #840 retires the two
+	// Seedream 4.5 Offerings (not offered; #933 removes them from the Catalog),
+	// so 59.
+	if len(offerings) != 59 {
 		t.Fatalf("offering count = %d", len(offerings))
 	}
 	for _, id := range []generation.OfferingID{
@@ -1986,8 +1989,6 @@ func TestDefaultCatalogCoversCurrentProviderInventory(t *testing.T) {
 
 		"openai/gpt-image-2/text-to-image",
 		"gemini/gemini-3-pro-image/image-to-image",
-		"jimeng/seedream-4-5/text-to-image",
-		"jimeng/seedream-4-5/image-to-image",
 		"jimeng/seedream-5-5/text-to-image",
 		"jimeng/seedream-5-5/image-to-image",
 		"meshy/meshy-7/text-to-3d",

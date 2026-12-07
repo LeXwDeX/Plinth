@@ -121,13 +121,20 @@ func (retrying *Retrying) Stream(parent context.Context, request Request, emit f
 // retriesEmpty reports whether an answer is sent again for being empty (#638):
 // a completion without text or a tool call, while the policy has empty
 // retries left, nothing visible was passed on and the caller still waits. It
-// waits the first backoff before saying yes. A picture the model drew itself
+// waits the first backoff before saying yes. A round after an open choice
+// card (Request.CardOpened) is never sent again (#832). A picture the model drew itself
 // (ErrInlineImageOutput) is never sent again: it is the model's own choice,
 // billed as a generated image, and a repeat would only be billed again.
 func (retrying *Retrying) retriesEmpty(
 	ctx context.Context, request Request, completion Completion, err error, shown bool, empties int,
 ) bool {
 	if err != nil || !completion.Empty() || shown || empties >= retrying.policy.EmptyRetries || ctx.Err() != nil {
+		return false
+	}
+	if request.CardOpened {
+		// #832: a card the person still has to answer ends the reply; a round
+		// that writes nothing after it is as the prompt asks, and a resend
+		// would bill the whole context again for nothing.
 		return false
 	}
 	if logger := retrying.policy.Logger; logger != nil {

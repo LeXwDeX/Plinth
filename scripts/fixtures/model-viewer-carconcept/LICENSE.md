@@ -6,9 +6,9 @@ All files in this directory tree are licensed as indicated below.
 
   * [Creative Commons Attribution 4.0 International](https://creativecommons.org/licenses/by/4.0/legalcode) [SPDX license identifier: "CC-BY-4.0"]
 
-  * [Khronos Trademark or Logo](../../LICENSES/LicenseRef-LegalMark-Khronos.txt)
+  * [Khronos Trademark or Logo](https://github.com/KhronosGroup/glTF-Sample-Assets/blob/edc7c9e67c639d230715049ee31f9a96a6babbbe/LICENSES/LicenseRef-LegalMark-Khronos.txt)
 
-  * [Khronos Trademark or Logo](../../LICENSES/LicenseRef-LegalMark-Khronos.txt)
+  * [Khronos Trademark or Logo](https://github.com/KhronosGroup/glTF-Sample-Assets/blob/edc7c9e67c639d230715049ee31f9a96a6babbbe/LICENSES/LicenseRef-LegalMark-Khronos.txt)
 
 * This file and all other metadocumentation files including "metadata.json":
 

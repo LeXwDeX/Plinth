@@ -216,6 +216,7 @@ func TestRetiredRouteMayNotCompleteAutomatically(t *testing.T) {
 		t.Fatalf("error = %v, want the retired-route refusal", err)
 	}
 }
+
 // TestLoaderRefusesAnAutomaticRouteOnTheManualApprovalList proves the wiring:
 // the check is not a helper a caller may forget, it runs while the Catalog
 // loads, so a document that declares one is refused as a whole.

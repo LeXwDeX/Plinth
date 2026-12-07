@@ -121,6 +121,10 @@ const (
 	// ScenarioAPIUnknown answers the provider's catch-all API_UNKNOWN
 	// submission error (Hyper3D).
 	ScenarioAPIUnknown Scenario = "api-unknown"
+	// ScenarioNoPicture answers a 2xx without a picture (OpenAI-compatible
+	// image fake, #811); the shape is chosen by that fake's own header or key
+	// suffix.
+	ScenarioNoPicture Scenario = "no-picture"
 )
 
 // Scenarios lists every injectable scenario.
@@ -132,6 +136,7 @@ var Scenarios = []Scenario{
 	ScenarioQuotaExceeded, ScenarioTaskCanceled, ScenarioTaskUnknown, ScenarioContentFiltered, ScenarioPartialImages,
 	ScenarioConcurrencyLimit, ScenarioRigNonHumanoid, ScenarioPermissionDenied,
 	ScenarioNoActiveSubscription, ScenarioPlanTooLow, ScenarioObjectNotFoundOnImage, ScenarioContentViolation, ScenarioAPIUnknown,
+	ScenarioNoPicture,
 }
 
 const (

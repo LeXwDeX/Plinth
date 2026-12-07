@@ -210,7 +210,7 @@ Agent LLM 只用 OpenAI chat completions 兼容 API，模型必须能读图。�
 | I18N-04 | M | 英文界面下查看 Schema 驱动的表单、参数说明与错误提示 | 全部为英文；中文界面不退化 |
 | I18N-05 | L | 英文界面下与 Agent 对话 | Agent 用英文回复 |
 | I18N-06 | M | 日期、数字、积分显示 | 按当前语言格式化 |
-| I18N-07 | M | 检查硬编码文案的守门 | 检查在 CI 中运行，新增硬编码文案会失败 |
+| I18N-07 | M | 检查硬编码文案的守门 | 检查随 `pnpm test`（本地门禁、主机 CI 与手动触发的 CI）运行，新增硬编码文案会失败 |
 
 ### Security Baseline（安全基线）
 
@@ -229,7 +229,7 @@ Agent LLM 只用 OpenAI chat completions 兼容 API，模型必须能读图。�
 
 | ID | 模式 | 验证方式 | 预期结果 | 关联 |
 |---|---|---|---|---|
-| REL-01 | — | 在 GitHub 公开仓库开一个测试 PR | `.github/workflows/ci.yml` 的三个门禁作业（`frontend`、`go check`、`go test race`）全部运行并通过；分支保护只要求主机 CI 提交状态 `host-ci/gates`（`scripts/host-ci/run.py` 回写），这三个作业不阻塞开发期合并，只在晋级 `prod` 前对精确的 `main` revision 必须全绿（见 `dev_test.md` §2「分支保护与分工」）。CI 不构建镜像（#257） | #257 |
+| REL-01 | — | 在 GitHub 公开仓库开一个测试 PR；发布前对精确的 `main` 发布候选运行一次主机 CI（`python3 scripts/host-ci/run.py <完整 SHA>`） | 开发过程（草稿 PR、标为就绪、合并到 `main`）不触发 CI，分支保护不要求状态检查；候选上的主机 CI 提交状态 `host-ci/gates`（`scripts/host-ci/run.py` 回写）为 `success`，这是发布门禁核对的证据。`.github/workflows/ci.yml` 的三个门禁作业（`frontend`、`go check`、`go test race`）保留，只手动触发（`workflow_dispatch`），可在发布候选的审查修复那一轮手动运行（见 `dev_test.md` §2「CI：GitHub Actions」）。CI 不构建镜像（#257） | #257 |
 | REL-02 | — | （2026-10-27 取消：不再有内部仓库镜像，GitHub 是唯一仓库） | — | 存档 #60 |
 | REL-03 | — | 只读 README（中、英各一次）完成 DEP 组 | 不需要 README 之外的信息；中英文内容一致 | #258 |
 | REL-04 | — | 检查 `LICENSE`、`CONTRIBUTING.md`、`SECURITY.md` 与依赖许可证清单 | MIT（2026-10-21 用户决定，不需要 `NOTICE`）；依赖许可证无冲突；需要决定的随仓素材已处理（见 #258） | #258 |
@@ -237,4 +237,4 @@ Agent LLM 只用 OpenAI chat completions 兼容 API，模型必须能读图。�
 
 ## Automation（自动化）
 
-#260 要求把能自动化的步骤做成可运行的冒烟测试。公开 CI 只跑 `dev_test.md` §2 的三个门禁作业，不构建镜像（#257），因此零 Key 的 Mock 自部署冒烟保留为本地手动验收：自部署后按 README 从 `.env.example` 起 `docker compose`，再运行 `scripts/smoke/smoke-public-mock.sh`。它覆盖 DEP-01/02/03/04/05/07/08/11、AUTH-01/05、PRV-04、IMG-01、M3D-01、DLV-01/02/03/04、LOG-01、SEC-03/06（逐项对应见该脚本头部注释与 #260 的 note）；脚本只接受 Mock Provider、Mock Agent、所有 `*_API_KEY` 为空的回环地址栈，不花费用。`scripts/smoke` 的其余脚本面向内部测试环境，经 `scripts/release-env.py smoke <环境>` 运行，不进公共 CI。真实 Provider 项、未列入上面的项与双语走查仍需人工按本文执行，结果记在 #260。
+#260 要求把能自动化的步骤做成可运行的冒烟测试。CI（主机 CI 与手动触发的 GitHub Actions）只跑 `dev_test.md` §2 的门禁，不构建镜像（#257），因此零 Key 的 Mock 自部署冒烟保留为本地手动验收：自部署后按 README 从 `.env.example` 起 `docker compose`，再运行 `scripts/smoke/smoke-public-mock.sh`。它覆盖 DEP-01/02/03/04/05/07/08/11、AUTH-01/05、PRV-04、IMG-01、M3D-01、DLV-01/02/03/04、LOG-01、SEC-03/06（逐项对应见该脚本头部注释与 #260 的 note）；脚本只接受 Mock Provider、Mock Agent、所有 `*_API_KEY` 为空的回环地址栈，不花费用。`scripts/smoke` 的其余脚本面向内部测试环境，经 `scripts/release-env.py smoke <环境>` 运行，不进公共 CI。真实 Provider 项、未列入上面的项与双语走查仍需人工按本文执行，结果记在 #260。

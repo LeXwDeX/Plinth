@@ -22,28 +22,30 @@ func repeat(name string, count int) []string {
 	return names
 }
 
-// I14: the page's multipart field for the Texture reference is images (the schema
-// allows 1 to 5, the prose says exactly one). Plinth sends the singular image,
-// which the real service tolerated on 2026-10-29. The fake takes both until a
-// real request settles it.
+// I14: the page's multipart field for the Texture reference is images. The page
+// contradicts itself on the count: the schema allows 1 to 5, the prose says exactly
+// one; the fake takes the narrower prose side since #837 (register:
+// hyper3d-api-v2/texture-doc-conflicts). Plinth sends the singular image, which the
+// real service tolerated on 2026-10-29, so the fake takes both names, together
+// exactly one file, until a real request settles it.
 func TestTextureTakesTheReferenceUnderImagesOrImage(t *testing.T) {
 	f := newFixture(t, fakeupstream.Config{})
 	fields := map[string]string{"material": "PBR"}
 	for name, files := range map[string][]string{
-		"singular image (observed)":     {"model", "image"},
-		"images (the page)":             {"model", "images"},
-		"five images":                   append([]string{"model"}, repeat("images", 5)...),
-		"both fields, within the count": {"model", "image", "images"},
+		"singular image (observed)": {"model", "image"},
+		"images (the page)":         {"model", "images"},
 	} {
 		if status, _, body := f.Do("POST", Prefix+"/rodin_texture_only", key, form(fields, files...)); status != http.StatusCreated || body["error"] != nil {
 			t.Errorf("%s = %d %v", name, status, body)
 		}
 	}
 	for name, files := range map[string][]string{
-		"no reference":          {"model"},
-		"six images":            append([]string{"model"}, repeat("images", 6)...),
-		"six across both names": append([]string{"model", "image"}, repeat("images", 5)...),
-		"no model":              {"images"},
+		"no reference":                   {"model"},
+		"two images (the schema's 1-5)":  {"model", "images", "images"},
+		"five images (the schema's top)": append([]string{"model"}, repeat("images", 5)...),
+		"six images":                     append([]string{"model"}, repeat("images", 6)...),
+		"both names":                     {"model", "image", "images"},
+		"no model":                       {"images"},
 	} {
 		if status, _, body := f.Do("POST", Prefix+"/rodin_texture_only", key, form(fields, files...)); status != http.StatusCreated || body["error"] != "INVALID_REQUEST" {
 			t.Errorf("%s = %d %v, want INVALID_REQUEST", name, status, body)

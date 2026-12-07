@@ -203,4 +203,20 @@ describe('ChoiceCard (#321)', () => {
     expect(closed).toContain(messages['ui.chat.choice.superseded']);
     expect(closed).not.toContain('data-testid="chat-choice-confirm"');
   });
+
+  it('shows the explanation of a card that carries its own question and offers no default (#839)', () => {
+    const explanation = '这个模型的来源供应商目前没有可用的同家服务来完成这一步，要改用下面的服务吗？';
+    const explained = parseChoiceCards({ choices: [{
+      id: 'choice_2', assistant_message_id: 'a1', tool: 'process_model', capability: 'rigging', question: explanation,
+      options: [{ id: 'meshy/processing/rigging', provider_name: 'Meshy AI', model_name: 'Meshy Rigging' }],
+      default_option_id: '', allow_default: false, state: 'pending', created_at: '2026-12-04T00:00:00Z',
+    }] })[0];
+    const html = render(explained);
+    expect(html).toContain(explanation);
+    expect(html).not.toContain(messages['ui.chat.choice.offering_question'].replace('{step}', ''));
+    expect(html).toContain('Meshy AI · Meshy Rigging');
+    expect(html).toContain(`>${messages['ui.chat.choice.confirm']}<`);
+    expect(html).not.toContain('data-testid="chat-choice-default"');
+    expect(html).not.toContain('data-testid="chat-choice-default-badge"');
+  });
 });

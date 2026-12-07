@@ -16,6 +16,7 @@ import (
 	"reflect"
 	"strings"
 	"testing"
+	"time"
 
 	"github.com/LeXwDeX/Plinth/internal/catalog"
 	"github.com/LeXwDeX/Plinth/internal/catalog/catalogtest"
@@ -122,7 +123,7 @@ func TestMultiviewGenerationUploadCreateAndFourExactClaims(t *testing.T) {
 			}
 			writeJSON(w, map[string]any{"code": 0, "data": map[string]any{"task_id": "aaaaaaaa-bbbb-cccc-dddd-eeeeeeeeeeee", "type": "image_to_multiview", "status": "queued"}})
 		case "GET /v3/tasks/aaaaaaaa-bbbb-cccc-dddd-eeeeeeeeeeee":
-			writeJSON(w, map[string]any{"code": 0, "data": map[string]any{"task_id": "aaaaaaaa-bbbb-cccc-dddd-eeeeeeeeeeee", "type": "image_to_multiview", "status": "success", "credits_consumed": 10, "output": map[string]any{"generate_multiview_image": map[string]any{"front_view_url": "https://cdn.tripo3d.ai/front.jpg", "left_view_url": "https://cdn.tripo3d.ai/left.jpg", "back_view_url": "https://cdn.tripo3d.ai/back.jpg", "right_view_url": "https://cdn.tripo3d.ai/right.jpg"}}}})
+			writeJSON(w, map[string]any{"code": 0, "data": map[string]any{"task_id": "aaaaaaaa-bbbb-cccc-dddd-eeeeeeeeeeee", "type": "image_to_multiview", "status": "success", "credits_consumed": 10, "files_expire_at": "2026-12-12T00:00:00Z", "output": map[string]any{"generate_multiview_image": map[string]any{"front_view_url": "https://cdn.tripo3d.ai/front.jpg", "left_view_url": "https://cdn.tripo3d.ai/left.jpg", "back_view_url": "https://cdn.tripo3d.ai/back.jpg", "right_view_url": "https://cdn.tripo3d.ai/right.jpg"}}}})
 		default:
 			t.Errorf("unexpected wire %s", key)
 			http.NotFound(w, r)
@@ -159,9 +160,15 @@ func TestMultiviewGenerationUploadCreateAndFourExactClaims(t *testing.T) {
 	if err != nil || completed.Phase != generation.UpstreamCompleted || len(completed.Artifacts) != 4 {
 		t.Fatalf("complete=%+v err=%v", completed, err)
 	}
+	// files_expire_at is constructed from the official task page, not part of
+	// the redacted sample: the rebuilt view claims keep the upstream deadline (#836).
+	expiresAt := time.Date(2026, 12, 12, 0, 0, 0, 0, time.UTC)
 	for i, view := range []string{"front", "left", "back", "right"} {
 		if completed.Artifacts[i].Role != "image" || completed.Artifacts[i].Variant != view {
 			t.Errorf("claim[%d]=%+v", i, completed.Artifacts[i])
+		}
+		if completed.Artifacts[i].ExpiresAt == nil || !completed.Artifacts[i].ExpiresAt.Equal(expiresAt) {
+			t.Errorf("claim[%d] expires at %v, want %s", i, completed.Artifacts[i].ExpiresAt, expiresAt)
 		}
 	}
 	if !bytes.Contains(completed.Opaque, []byte(`"consumed_credit":10`)) {

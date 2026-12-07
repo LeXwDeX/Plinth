@@ -664,6 +664,14 @@ type Observation struct {
 	// only from a completed observation, bounded and normalized; they never
 	// change the Task's state, assets or failure.
 	Notices []TaskNotice `json:"notices,omitempty"`
+	// ResultExpired is the Provider's assertion on a completed job that the
+	// upstream no longer keeps its result (Tripo's files_expired: past the
+	// retention period the files are deleted and the task answers without
+	// output, #836). Artifacts are empty then. The kernel ends the Task with
+	// the Schema's result_expired text instead of retrying materialization or
+	// offering another refetch; the deadline the upstream reported while the
+	// result was still there travels as the claims' ExpiresAt.
+	ResultExpired bool `json:"result_expired,omitempty"`
 }
 
 type SubmitCommand struct {
@@ -1328,12 +1336,18 @@ func validateObservation(obs Observation) error {
 		if obs.Failure != nil {
 			return errors.New("完成 observation 不能包含 failure")
 		}
+		if obs.ResultExpired && len(obs.Artifacts) != 0 {
+			return errors.New("产物已过期的 observation 不能携带产物")
+		}
 	case UpstreamFailed, UpstreamCanceled:
 		if obs.Failure == nil {
 			return fmt.Errorf("阶段 %s 缺少 failure", obs.Phase)
 		}
 	default:
 		return fmt.Errorf("未知上游阶段 %q", obs.Phase)
+	}
+	if obs.ResultExpired && obs.Phase != UpstreamCompleted {
+		return errors.New("只有完成 observation 可以声明产物已过期")
 	}
 	if obs.Progress < 0 || obs.Progress > 100 {
 		return fmt.Errorf("进度必须在 0 到 100 之间")

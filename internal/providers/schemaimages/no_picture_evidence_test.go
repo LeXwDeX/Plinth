@@ -11,6 +11,9 @@ import (
 	"github.com/LeXwDeX/Plinth/internal/catalog"
 	"github.com/LeXwDeX/Plinth/internal/generation"
 	"github.com/LeXwDeX/Plinth/internal/providers/schemaimages"
+	"github.com/LeXwDeX/Plinth/internal/testutil/fakeupstream"
+	geminiimagesv1 "github.com/LeXwDeX/Plinth/internal/testutil/fakeupstream/gemini/images-v1"
+	openaiimagesv1 "github.com/LeXwDeX/Plinth/internal/testutil/fakeupstream/openai/images-v1"
 )
 
 // #802: a GPT Image 2 answer with a 2xx status and no picture used to leave
@@ -26,58 +29,54 @@ func TestGPTImageNoPictureAnswerRecordsItsShape(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	png := opaqueFixturePNG(1)
-	encoded := base64.StdEncoding.EncodeToString(png)
+	encoded := fakePictureBase64(t)
+	base := noPictureFake(t)
 	for name, testCase := range map[string]struct {
-		body      string
+		shape     string
 		wantShape string
 		want      []string
+		notWant   []string
 	}{
 		"no data": {
-			body:      `{"created":1,"usage":{"total_tokens":3}}`,
+			shape:     openaiimagesv1.NoPictureDataAbsent,
 			wantShape: "data_absent",
-			want:      []string{"body={created:number,usage:object}"},
+			want:      []string{"body={", "created:number"},
+			notWant:   []string{"data:"},
 		},
 		"data null": {
-			body:      `{"created":1,"data":null}`,
+			shape:     openaiimagesv1.NoPictureDataNull,
 			wantShape: "data_absent",
 			want:      []string{"data:null"},
 		},
 		"data empty": {
-			body:      `{"created":1,"data":[]}`,
+			shape:     openaiimagesv1.NoPictureDataEmpty,
 			wantShape: "data_empty",
 			want:      []string{"data:array[0]"},
 		},
 		"data not a list": {
-			body:      `{"created":1,"data":{"b64_json":"` + encoded + `"}}`,
+			shape:     openaiimagesv1.NoPictureDataNotList,
 			wantShape: "data_not_list",
 			want:      []string{"data:object"},
 		},
 		"entry without b64_json": {
-			body:      `{"created":1,"data":[{"revised_prompt":"` + noPicturePrompt + `","image_base64":"` + encoded + `"}]}`,
+			shape:     openaiimagesv1.NoPictureImageFieldMissing,
 			wantShape: "image_field_missing",
 			want:      []string{"items=[{image_base64:string,revised_prompt:string}]"},
 		},
 		"entry with empty b64_json": {
-			body:      `{"created":1,"data":[{"b64_json":""}]}`,
+			shape:     openaiimagesv1.NoPictureB64Empty,
 			wantShape: "image_field_missing",
 			want:      []string{"items=[{b64_json:empty_string}]"},
 		},
 		"explicit refusal in a 2xx body": {
-			body:      `{"data":[],"error":{"code":"moderation_blocked","message":"Your request was rejected: ` + noPicturePrompt + `"}}`,
+			shape:     openaiimagesv1.NoPictureRefused,
 			wantShape: "upstream_refused",
 			want:      []string{"reason=moderation_blocked", "error:object"},
 		},
 	} {
 		t.Run(name, func(t *testing.T) {
-			upstream := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, _ *http.Request) {
-				w.Header().Set("Content-Type", "application/json")
-				w.Header().Set("X-Request-Id", "req_802abc")
-				_, _ = w.Write([]byte(testCase.body))
-			}))
-			t.Cleanup(upstream.Close)
 			adapter, err := schemaimages.New(schemaimages.Config{
-				BaseURL: upstream.URL, APIKey: "stub-key", HTTPClient: upstream.Client(),
+				BaseURL: base, APIKey: noPictureKey(testCase.shape), HTTPClient: http.DefaultClient,
 				ErrorMapping: declaredImageMapping(t, "openai-images"), InputAssets: officialAssetStore{},
 			})
 			if err != nil {
@@ -95,9 +94,14 @@ func TestGPTImageNoPictureAnswerRecordsItsShape(t *testing.T) {
 				t.Fatalf("failure = %+v, want the unchanged protocol failure", failure)
 			}
 			excerpt := failure.UpstreamExcerpt
-			for _, want := range append([]string{"no_image=" + testCase.wantShape, "http_status=200", "upstream_request_id=req_802abc"}, testCase.want...) {
+			for _, want := range append([]string{"no_image=" + testCase.wantShape, "http_status=200", "upstream_request_id=" + openaiimagesv1.NoPictureRequestID}, testCase.want...) {
 				if !strings.Contains(excerpt, want) {
 					t.Errorf("excerpt %q lacks %q", excerpt, want)
+				}
+			}
+			for _, notWant := range testCase.notWant {
+				if strings.Contains(excerpt, notWant) {
+					t.Errorf("excerpt %q has %q", excerpt, notWant)
 				}
 			}
 			requireNoPayload(t, excerpt, encoded)
@@ -113,14 +117,8 @@ func TestGPTImageEditNoPictureAnswerRecordsItsShape(t *testing.T) {
 		t.Fatal(err)
 	}
 	png := opaqueFixturePNG(1)
-	upstream := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, _ *http.Request) {
-		w.Header().Set("Content-Type", "application/json")
-		w.Header().Set("X-Request-Id", "req_802edit")
-		_, _ = w.Write([]byte(`{"created":1,"data":[]}`))
-	}))
-	t.Cleanup(upstream.Close)
 	adapter, err := schemaimages.New(schemaimages.Config{
-		BaseURL: upstream.URL, APIKey: "stub-key", HTTPClient: upstream.Client(),
+		BaseURL: noPictureFake(t), APIKey: noPictureKey(""), HTTPClient: http.DefaultClient,
 		ErrorMapping: declaredImageMapping(t, "openai-images"), InputAssets: assets{png},
 	})
 	if err != nil {
@@ -136,7 +134,7 @@ func TestGPTImageEditNoPictureAnswerRecordsItsShape(t *testing.T) {
 	if failure.Class != generation.FailureProtocol || failure.SafeDetail != "上游完成但未返回图片" {
 		t.Fatalf("failure = %+v", failure)
 	}
-	for _, want := range []string{"no_image=data_empty", "http_status=200", "upstream_request_id=req_802edit"} {
+	for _, want := range []string{"no_image=data_empty", "http_status=200", "upstream_request_id=" + openaiimagesv1.NoPictureRequestID} {
 		if !strings.Contains(failure.UpstreamExcerpt, want) {
 			t.Errorf("excerpt %q lacks %q", failure.UpstreamExcerpt, want)
 		}
@@ -151,13 +149,8 @@ func TestNoPictureEvidenceKeeps204StatusAndDropsEchoedRequestID(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	upstream := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
-		w.Header().Set("X-Request-Id", r.Header.Get("X-Request-ID"))
-		w.WriteHeader(http.StatusNoContent)
-	}))
-	t.Cleanup(upstream.Close)
 	adapter, err := schemaimages.New(schemaimages.Config{
-		BaseURL: upstream.URL, APIKey: "stub-key", HTTPClient: upstream.Client(),
+		BaseURL: noPictureFake(t), APIKey: noPictureKey(openaiimagesv1.NoPictureNoContent), HTTPClient: http.DefaultClient,
 		ErrorMapping: declaredImageMapping(t, "openai-images"), InputAssets: officialAssetStore{},
 	})
 	if err != nil {
@@ -184,20 +177,23 @@ func TestNoPictureEvidenceKeeps204StatusAndDropsEchoedRequestID(t *testing.T) {
 }
 
 // A mapped refusal word keeps its class, retry flag and text, and the evidence
-// does not add a content-safety reason the user would see.
+// does not add a content-safety reason the user would see. The Gemini fake's
+// content-filtered scenario is a 200 whose choice ends in finish_reason
+// content_filter, a word the connection maps to a content rejection.
 func TestMappedRefusalKeepsItsClassAndRecordsTheReason(t *testing.T) {
 	product, err := catalog.LoadDefault()
 	if err != nil {
 		t.Fatal(err)
 	}
-	upstream := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, _ *http.Request) {
-		w.Header().Set("Content-Type", "application/json")
-		_, _ = w.Write([]byte(`{"choices":[{"finish_reason":"IMAGE_SAFETY","content":{"parts":[]}}]}`))
-	}))
-	t.Cleanup(upstream.Close)
+	fake, err := fakeupstream.New(fakeupstream.Config{}, geminiimagesv1.Version())
+	if err != nil {
+		t.Fatal(err)
+	}
+	server := httptest.NewServer(fake)
+	t.Cleanup(server.Close)
 	adapter, err := schemaimages.New(schemaimages.Config{
-		BaseURL: upstream.URL, APIKey: "stub-key", HTTPClient: upstream.Client(),
-		ErrorMapping: declaredImageMapping(t, "gemini-images"), InputAssets: officialAssetStore{},
+		BaseURL: server.URL + geminiimagesv1.Prefix, APIKey: fakeupstream.KeyPrefix + string(fakeupstream.ScenarioContentFiltered),
+		HTTPClient: http.DefaultClient, ErrorMapping: declaredImageMapping(t, "gemini-images"), InputAssets: officialAssetStore{},
 	})
 	if err != nil {
 		t.Fatal(err)
@@ -210,7 +206,7 @@ func TestMappedRefusalKeepsItsClassAndRecordsTheReason(t *testing.T) {
 	if failure.Class != generation.FailureContentRejected || failure.Retryable || failure.UpstreamStatus != 0 || failure.UpstreamCode != "" {
 		t.Fatalf("failure = %+v", failure)
 	}
-	for _, want := range []string{"no_image=upstream_refused", "http_status=200", "reason=IMAGE_SAFETY"} {
+	for _, want := range []string{"no_image=upstream_refused", "http_status=200", "reason=content_filter"} {
 		if !strings.Contains(failure.UpstreamExcerpt, want) {
 			t.Errorf("excerpt %q lacks %q", failure.UpstreamExcerpt, want)
 		}
@@ -219,6 +215,39 @@ func TestMappedRefusalKeepsItsClassAndRecordsTheReason(t *testing.T) {
 		t.Fatalf("evidence must not add user-facing reasons, got %v", reasons)
 	}
 	requireNoPayload(t, failure.UpstreamExcerpt, "")
+}
+
+// noPictureFake serves the OpenAI-compatible images fake and returns the base
+// URL of its /v1 mount; the no-picture shape is chosen by the API key.
+func noPictureFake(t *testing.T) string {
+	t.Helper()
+	fake, err := fakeupstream.New(fakeupstream.Config{}, openaiimagesv1.Version())
+	if err != nil {
+		t.Fatal(err)
+	}
+	server := httptest.NewServer(fake)
+	t.Cleanup(server.Close)
+	return server.URL + openaiimagesv1.Prefix
+}
+
+// noPictureKey is the test key that selects the no-picture scenario and shape.
+func noPictureKey(shape string) string {
+	key := fakeupstream.KeyPrefix + string(fakeupstream.ScenarioNoPicture)
+	if shape != "" {
+		key += "-" + shape
+	}
+	return key
+}
+
+// fakePictureBase64 is the Base64 of the picture the fake tucks into the
+// misplaced shapes, so a log that repeated it would be caught.
+func fakePictureBase64(t *testing.T) string {
+	t.Helper()
+	file, err := fakeupstream.ImageFile("png")
+	if err != nil {
+		t.Fatal(err)
+	}
+	return base64.StdEncoding.EncodeToString(file.Data)
 }
 
 func requireNoPayload(t *testing.T, excerpt, encoded string) {

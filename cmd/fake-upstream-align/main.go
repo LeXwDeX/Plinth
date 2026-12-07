@@ -152,7 +152,8 @@ func tagSuffix(tag string) string {
 
 // selectSteps is the script an official or export run executes. -steps picks
 // steps by name, opt-in steps included; without it the opt-in steps (the
-// costlier acceptance-round requests) are left out, so a routine refresh keeps
+// costlier acceptance-round requests, and paid requests whose API already has a
+// real sample, such as Jimeng's generations-b64, #932) are left out, so a routine refresh keeps
 // its usual cost and its -confirm-paid list. The fake and compare commands keep
 // every step: the fake is free and compare reads the official bundle.
 func selectSteps(command string, steps []align.Step, only string) []align.Step {

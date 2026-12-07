@@ -74,7 +74,7 @@ func TestPictureHasTheRequestedSize(t *testing.T) {
 		"2048x2048": {2048, 2048}, "2560x1440": {2560, 1440}, "4096x4096": {4096, 4096}, "5504x3040": {5504, 3040},
 		"3750x1250": {3750, 1250}, "2K": {2048, 2048}, "4K": {4096, 4096}, "": {2048, 2048},
 	} {
-		request := body("a cube", "b64_json", nil)
+		request := body40("a cube", "b64_json", nil)
 		if size == "" {
 			delete(request, "size")
 		} else {
@@ -93,7 +93,7 @@ func TestPictureHasTheRequestedSize(t *testing.T) {
 		}
 	}
 	// A url answer serves the same size.
-	request := body("a cube", "url", map[string]any{"size": "2560x1440"})
+	request := body40("a cube", "url", map[string]any{"size": "2560x1440"})
 	status, decoded := generateRequest(f, request)
 	if status != http.StatusOK {
 		t.Fatalf("url: %d %v", status, decoded)
@@ -112,54 +112,54 @@ func TestPictureHasTheRequestedSize(t *testing.T) {
 // upstream's reference rules too.
 func TestAPictureCanBeUsedAsTheNextReference(t *testing.T) {
 	f := newFixture(t, fakeupstream.Config{})
-	status, decoded := generateRequest(f, body("a cube", "b64_json", nil))
+	status, decoded := generateRequest(f, body40("a cube", "b64_json", nil))
 	if status != http.StatusOK {
 		t.Fatalf("%d %v", status, decoded)
 	}
 	reference := "data:image/jpeg;base64," + testkit.Field(t, decoded, "data", 0, "b64_json").(string)
-	status, decoded = generateRequest(f, body("make it blue", "b64_json", map[string]any{"image": []string{reference}}))
+	status, decoded = generateRequest(f, body40("make it blue", "b64_json", map[string]any{"image": []string{reference}}))
 	if status != http.StatusOK {
 		t.Fatalf("a Jimeng picture as a reference: %d %v", status, decoded)
 	}
 }
 
 // I18 (constructed envelope): a size outside the documented bounds is a 400.
+// The bounds are Seedream 4.0's (the page checked 2026-11-25: WxH of 921600 to
+// 16777216 total pixels, ratio at most 16, the words 1K, 2K and 4K); Seedream
+// 5.5 has its own in seedream55_test.go.
 func TestSizeOutsideTheDocumentedBoundsIsRefused(t *testing.T) {
 	f := newFixture(t, fakeupstream.Config{})
 	for size, why := range map[string]string{
-		"1024x1024": "total below 3686400",
-		"2048x1024": "total below 3686400",
-		"1500x1500": "the documented invalid example",
+		"800x800":   "total below 921600",
+		"1279x720":  "total below 921600",
 		"4097x4096": "total above 16777216",
 		"8192x4096": "total above 16777216",
 		"9000x500":  "ratio above 16",
 		"1x4000":    "ratio above 16",
 		"big":       "not a size",
-		"1K":        "not a resolution word of this model",
-		"2k":        "the word is upper-case",
+		"1k":        "the word is lower-case",
+		"2k":        "the word is lower-case",
+		"3K":        "not a resolution word of this model",
 		"0x2048":    "not a size",
 		"2048*2048": "not a size",
 	} {
-		status, decoded := generateRequest(f, body("a cube", "b64_json", map[string]any{"size": size}))
+		status, decoded := generateRequest(f, body40("a cube", "b64_json", map[string]any{"size": size}))
 		refusedParam(t, status, decoded, "size")
 		_ = why
 	}
 	// The bounds themselves are accepted: the minimum total, the maximum total,
 	// and a ratio of exactly 16.
-	for _, size := range []string{"2560x1440", "4096x4096", "1920x1920", "8192x512"} {
-		if status, decoded := generateRequest(f, body("a cube", "b64_json", map[string]any{"size": size})); status != http.StatusOK {
+	for _, size := range []string{"1280x720", "4096x4096", "1920x1920", "8192x512"} {
+		if status, decoded := generateRequest(f, body40("a cube", "b64_json", map[string]any{"size": size})); status != http.StatusOK {
 			t.Fatalf("size %s: %d %v", size, status, decoded)
 		}
 	}
 }
 
-// #579: the official page (checked 2026-11-25) gives Seedream 4.0 a lower
-// size floor than 4.5 (921600 pixels, 1280x720) and the word 1K. The fake
-// picks the rules by the requested model, so a 4.0 request for 1024x1024 is
-// drawn while the same size for 4.5 stays refused.
-func TestSizeBoundsFollowTheRequestedModel(t *testing.T) {
+// #579: the official page (checked 2026-11-25) gives Seedream 4.0 the words 1K,
+// 2K and 4K, each drawn as a square, and a WxH from 1280x720 (921600 pixels) up.
+func TestSeedream40SizeWordsAndTheReferenceLimit(t *testing.T) {
 	f := newFixture(t, fakeupstream.Config{})
-	const seedream40 = "doubao-seedream-4-0-250828"
 	for size, want := range map[string][2]int{
 		"1024x1024": {1024, 1024},
 		"1280x720":  {1280, 720},
@@ -169,7 +169,7 @@ func TestSizeBoundsFollowTheRequestedModel(t *testing.T) {
 		"4K":        {4096, 4096},
 		"4096x4096": {4096, 4096},
 	} {
-		request := body("a cube", "b64_json", map[string]any{"model": seedream40, "size": size})
+		request := body40("a cube", "b64_json", map[string]any{"model": model40, "size": size})
 		status, decoded := generateRequest(f, request)
 		if status != http.StatusOK {
 			t.Fatalf("4.0 size %s: %d %v", size, status, decoded)
@@ -178,34 +178,22 @@ func TestSizeBoundsFollowTheRequestedModel(t *testing.T) {
 			t.Fatalf("4.0 size %s answered %v", size, got)
 		}
 	}
-	for _, size := range []string{"800x800", "1279x720", "4097x4096", "9000x500", "1k"} {
-		request := body("a cube", "b64_json", map[string]any{"model": seedream40, "size": size})
-		status, decoded := generateRequest(f, request)
-		refusedParam(t, status, decoded, "size")
-	}
-	// The 4.5 Offering the Catalog sends keeps its higher floor and no 1K.
-	for _, size := range []string{"1024x1024", "1K"} {
-		status, decoded := generateRequest(f, body("a cube", "b64_json", map[string]any{"size": size}))
-		refusedParam(t, status, decoded, "size")
-	}
-	// Both models accept at most 14 reference pictures.
-	for _, model := range []string{seedream40, Model} {
-		status, decoded := generateRequest(f, body("blend", "b64_json", map[string]any{"model": model, "image": references(t, 15)}))
-		refusedParam(t, status, decoded, "image")
-		if status, decoded = generateRequest(f, body("blend", "b64_json", map[string]any{"model": model, "image": references(t, 14)})); status != http.StatusOK {
-			t.Fatalf("%s with 14 references: %d %v", model, status, decoded)
-		}
+	// Seedream 4.0 accepts at most 14 reference pictures.
+	status, decoded := generateRequest(f, body40("blend", "b64_json", map[string]any{"image": references(t, 15)}))
+	refusedParam(t, status, decoded, "image")
+	if status, decoded = generateRequest(f, body40("blend", "b64_json", map[string]any{"image": references(t, 14)})); status != http.StatusOK {
+		t.Fatalf("4.0 with 14 references: %d %v", status, decoded)
 	}
 }
 
 func TestEnumValuesAreChecked(t *testing.T) {
 	f := newFixture(t, fakeupstream.Config{})
-	status, decoded := generateRequest(f, body("a cube", "base64", nil))
+	status, decoded := generateRequest(f, body40("a cube", "base64", nil))
 	refusedParam(t, status, decoded, "response_format")
-	status, decoded = generateRequest(f, body("a cube", "b64_json", map[string]any{"sequential_image_generation": "always"}))
+	status, decoded = generateRequest(f, body40("a cube", "b64_json", map[string]any{"sequential_image_generation": "always"}))
 	refusedParam(t, status, decoded, "sequential_image_generation")
 	for _, format := range []string{"url", "b64_json", ""} {
-		request := body("a cube", format, nil)
+		request := body40("a cube", format, nil)
 		if format == "" {
 			delete(request, "response_format")
 		}
@@ -220,7 +208,7 @@ func TestMaxImagesOutsideTheRangeIsRefused(t *testing.T) {
 	f := newFixture(t, fakeupstream.Config{})
 	const param = "sequential_image_generation_options.max_images"
 	for _, value := range []int{0, -1, 16, 99} {
-		request := body("a cube", "b64_json", map[string]any{
+		request := body40("a cube", "b64_json", map[string]any{
 			"sequential_image_generation":         "auto",
 			"sequential_image_generation_options": map[string]any{"max_images": value},
 		})
@@ -232,7 +220,7 @@ func TestMaxImagesOutsideTheRangeIsRefused(t *testing.T) {
 		t.Fatalf("no max_images: %d %v", status, decoded)
 	}
 	// max_images is for group generation only: a disabled request ignores it.
-	request := body("a cube", "b64_json", map[string]any{"sequential_image_generation_options": map[string]any{"max_images": 99}})
+	request := body40("a cube", "b64_json", map[string]any{"sequential_image_generation_options": map[string]any{"max_images": 99}})
 	if status, decoded := generateRequest(f, request); status != http.StatusOK {
 		t.Fatalf("disabled with max_images 99: %d %v", status, decoded)
 	}
@@ -242,11 +230,11 @@ func TestMaxImagesOutsideTheRangeIsRefused(t *testing.T) {
 // total at most 15.
 func TestReferenceImageCountsFollowTheDocumentedLimits(t *testing.T) {
 	f := newFixture(t, fakeupstream.Config{})
-	status, decoded := generateRequest(f, body("blend", "b64_json", map[string]any{"image": references(t, 14)}))
+	status, decoded := generateRequest(f, body40("blend", "b64_json", map[string]any{"image": references(t, 14)}))
 	if status != http.StatusOK {
 		t.Fatalf("14 references: %d %v", status, decoded)
 	}
-	status, decoded = generateRequest(f, body("blend", "b64_json", map[string]any{"image": references(t, 15)}))
+	status, decoded = generateRequest(f, body40("blend", "b64_json", map[string]any{"image": references(t, 15)}))
 	refusedParam(t, status, decoded, "image")
 	// 14 references leave room for one generated picture.
 	request := sequential("blend", "b64_json", 2)
@@ -275,7 +263,7 @@ func TestReferenceImageCountsFollowTheDocumentedLimits(t *testing.T) {
 		t.Fatalf("3 references and the default max_images answered %d pictures (%d), want 12", len(items), status)
 	}
 	// A single picture goes as a plain string too.
-	if status, decoded = generateRequest(f, body("blend", "b64_json", map[string]any{"image": references(t, 1)[0]})); status != http.StatusOK {
+	if status, decoded = generateRequest(f, body40("blend", "b64_json", map[string]any{"image": references(t, 1)[0]})); status != http.StatusOK {
 		t.Fatalf("a single string image: %d %v", status, decoded)
 	}
 }
@@ -284,7 +272,7 @@ func TestReferenceImageCountsFollowTheDocumentedLimits(t *testing.T) {
 func TestReferenceImageDimensionsFollowTheDocumentedLimits(t *testing.T) {
 	f := newFixture(t, fakeupstream.Config{})
 	send := func(image ...string) (int, map[string]any) {
-		return generateRequest(f, body("blend", "b64_json", map[string]any{"image": image}))
+		return generateRequest(f, body40("blend", "b64_json", map[string]any{"image": image}))
 	}
 	// Each side must be greater than 14 pixels: 15 is the floor.
 	if status, decoded := send(dataURI(t, 15, 15)); status != http.StatusOK {
@@ -310,7 +298,7 @@ func TestReferenceImageDimensionsFollowTheDocumentedLimits(t *testing.T) {
 	if status, decoded = send("https://example.test/picture.png"); status != http.StatusOK {
 		t.Fatalf("a URL: %d %v", status, decoded)
 	}
-	status, decoded = generateRequest(f, body("blend", "b64_json", map[string]any{"image": 7}))
+	status, decoded = generateRequest(f, body40("blend", "b64_json", map[string]any{"image": 7}))
 	refusedParam(t, status, decoded, "image")
 }
 
@@ -356,7 +344,7 @@ func TestGroupAnswerMayStopEarlyAndRateLimitCodesCarryRetryAfter(t *testing.T) {
 	if items, _ := decoded["data"].([]any); len(items) != 2 {
 		t.Fatalf("the header raised the count to %d", len(items))
 	}
-	_, decoded = generateRequest(f, body("a cube", "b64_json", nil), GeneratedImagesHeader, "2")
+	_, decoded = generateRequest(f, body40("a cube", "b64_json", nil), GeneratedImagesHeader, "2")
 	if items, _ := decoded["data"].([]any); len(items) != 1 {
 		t.Fatalf("a single request answered %d pictures", len(items))
 	}
@@ -364,7 +352,7 @@ func TestGroupAnswerMayStopEarlyAndRateLimitCodesCarryRetryAfter(t *testing.T) {
 		"RequestBurstTooFast": true, "RateLimitExceeded.EndpointRPMExceeded": true, "ServerOverloaded": true,
 		"QuotaExceeded": false, "SetLimitExceeded": false, "InvalidParameter": false, "AccessDenied": false,
 	} {
-		_, header, _ := f.Raw("POST", Prefix+"/images/generations", key, body("a cube", "b64_json", nil), UpstreamCodeHeader, code)
+		_, header, _ := f.Raw("POST", Prefix+"/images/generations", key, body40("a cube", "b64_json", nil), UpstreamCodeHeader, code)
 		if got := header.Get("Retry-After") != ""; got != want {
 			t.Fatalf("%s: Retry-After present = %v, want %v", code, got, want)
 		}

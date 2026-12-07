@@ -70,10 +70,15 @@ class Stop(Exception):
         self.code = code
 
 
-EVENTS = ('pull_request', 'push')
+# ci.yml only has workflow_dispatch (#876, #900), so that is the one event replayed.
+EVENTS = ('workflow_dispatch',)
 ACT_VERSION = re.compile(r'v\d+\.\d+\.\d+')
 RUNNER_IMAGE = re.compile(r'[a-z0-9./_-]+:[A-Za-z0-9._-]+@sha256:[0-9a-f]{64}')
 REPO_SLUG = re.compile(r'[A-Za-z0-9_.-]+/[A-Za-z0-9_.-]+')
+# A workflow job id (GitHub: starts with a letter or _, then letters, digits, - and _). Never a leading
+# dash, so it cannot be read as an option by this script's parser or by act.
+ACT_JOB = re.compile(r'[A-Za-z_][A-Za-z0-9_-]*')
+ACT_STOP_GRACE_SECONDS = 30
 ANSI = re.compile(r'\x1b\[[0-9;]*[A-Za-z]')
 JOB_RESULT = re.compile(r'^\[(?P<job>[^\]]+)\].*\bJob (?P<result>succeeded|failed)\b', re.M)
 
@@ -316,16 +321,13 @@ def checkout_source(run_dir, args):
     return src
 
 
-def event_payload(event, sha, repo):
-    # The pull request is replayed as one from a branch of this repository (head.repo.full_name equals
-    # github.repository, which act takes from the origin remote): the CI runner route sends exactly
-    # those, and pushes to main, to the self-hosted label set, which is mapped to the same image (#685).
+def event_payload(event, repo):
+    # A manual run on main (workflow_dispatch, no inputs). The runner route in ci.yml sends it to
+    # ubuntu-latest, which is mapped to the limited runner image (#900).
     repository = {'full_name': repo}
-    if event == 'pull_request':
-        return {'action': 'synchronize', 'number': 1, 'repository': repository, 'pull_request': {
-            'number': 1, 'head': {'sha': sha, 'ref': 'plinth-host-ci', 'repo': repository},
-            'base': {'ref': 'main', 'repo': repository}}}
-    return {'ref': 'refs/heads/main', 'after': sha, 'before': '0' * 40, 'repository': repository}
+    if event == 'workflow_dispatch':
+        return {'ref': 'refs/heads/main', 'inputs': {}, 'repository': repository}
+    raise ValueError(f'unsupported workflow event: {event}')
 
 
 def parse_size(text):
@@ -355,7 +357,10 @@ def parse_job_list(text):
 
 
 def act_list_jobs(act, src, event):
-    outcome = subprocess.run([str(act), '-l', event, '-C', str(src)], capture_output=True, text=True, timeout=120)
+    # Listed from the same single workflow file that act_command replays, so a job of any other workflow
+    # file is never expected (it would never run and be counted as not_run).
+    outcome = subprocess.run([str(act), '-l', event, '-C', str(src), '-W', str(src / '.github' / 'workflows' / 'ci.yml')],
+                             capture_output=True, text=True, timeout=120)
     if outcome.returncode:
         raise RuntimeError(f'act -l failed: {outcome.stderr.strip()[:300]}')
     return parse_job_list(outcome.stdout)
@@ -438,7 +443,7 @@ def ensure_runner_image(args):
 
 def act_command(act, src, event, event_file, args):
     # Only the CI workflow is replayed. Every runner label the workflow can route to maps to the same
-    # limited runner image: ubuntu-latest (fork PRs, manual runs), azure-f16 (the self-hosted label for
+    # limited runner image: ubuntu-latest (manual runs, fork PRs), azure-f16 (the self-hosted label for
     # push to main and same-repository PRs, #685; a plain custom label, not Azure), and plinth-azure for
     # older commits whose race job still routed to the retired Azure runner (#78).
     command = [str(act), event, '-C', str(src), '-W', str(src / '.github' / 'workflows' / 'ci.yml'), '-e', str(event_file),
@@ -476,7 +481,7 @@ def run_workflows(ctx):
             if not expected:
                 raise RuntimeError(f'job {args.act_job} is not part of the {event} event')
             event_file = run_dir / f'event-{event}.json'
-            event_file.write_text(json.dumps(event_payload(event, args.sha, args.repo_slug)))
+            event_file.write_text(json.dumps(event_payload(event, args.repo_slug)))
             say(f'workflows: replaying {event} ({len(expected)} jobs: {", ".join(job_id for job_id, _ in expected)})')
             stop = threading.Event()
             peak = {'value': 0}
@@ -487,7 +492,20 @@ def run_workflows(ctx):
             log_path = evidence / f'act-{event}.log'
             with open(log_path, 'wb') as log:
                 child = subprocess.Popen(act_command(act, src, event, event_file, args), stdout=subprocess.PIPE, stderr=subprocess.STDOUT)
-                timer = threading.Timer(args.timeout_min * 60, lambda: (child.terminate(), ctx.__setitem__('timed_out', True)))
+                ctx['act_child'] = child
+
+                def stop_on_timeout(child=child):
+                    # The flag is set before the signal, so the reader never sees act exit without it.
+                    ctx['timed_out'] = True
+                    say(f'workflows: timeout after {args.timeout_min:g} minutes; stopping act')
+                    child.terminate()
+                    # act may hang while it stops its containers; the slot must not stay held past the timeout.
+                    try:
+                        child.wait(ACT_STOP_GRACE_SECONDS)
+                    except subprocess.TimeoutExpired:
+                        child.kill()
+
+                timer = threading.Timer(args.timeout_min * 60, stop_on_timeout)
                 timer.start()
                 try:
                     for chunk in iter(lambda: child.stdout.read1(65536), b''):
@@ -509,9 +527,19 @@ def run_workflows(ctx):
                 'peak_memory_bytes': peak['value']})
             for name in slot_containers(args.slot):
                 docker('rm', '-f', name, check=False)
-            if timed_out or child.returncode == 143:
+            # Popen reports death by SIGTERM as -15; a shell wrapper would report 143.
+            if timed_out or child.returncode in (-signal.SIGTERM, 128 + signal.SIGTERM):
                 break
     finally:
+        # Interrupted (client gone, SIGTERM) or failed mid-event: act must not outlive this run, or it
+        # keeps starting job containers on a slot whose lock is released when host_run.py exits.
+        child = ctx.pop('act_child', None)
+        if child is not None and child.poll() is None:
+            child.kill()
+            with contextlib.suppress(subprocess.TimeoutExpired):
+                child.wait(30)
+        for name in slot_containers(args.slot):
+            docker('rm', '-f', name, check=False)
         for kind, before in (('volume', volumes_before), ('network', networks_before)):
             now = set(docker(kind, 'ls', '-q', '--filter', 'name=act-', check=False).stdout.split())
             # Another slot's act run may have created some of these; Docker refuses to remove a volume
@@ -798,7 +826,7 @@ def main():
     if args.mode == 'workflows':
         if not (ACT_VERSION.fullmatch(args.act_version) and re.fullmatch(r'[0-9a-f]{64}', args.act_sha256)
                 and RUNNER_IMAGE.fullmatch(args.runner_image) and REPO_SLUG.fullmatch(args.repo_slug)
-                and (not args.act_job or re.fullmatch(r'[\w-]+', args.act_job))):
+                and (not args.act_job or ACT_JOB.fullmatch(args.act_job))):
             problems.append('workflows mode needs a pinned act version and sha256, a digest-pinned runner image and a repo slug')
     if problems:
         print(f"host_run: unacceptable limits: {'; '.join(problems)}", file=sys.stderr)
@@ -835,6 +863,10 @@ def main():
                'slot': args.slot, 'memory_peak_bytes': None, 'mem_available_min_bytes': None,
                'limits': {'cpus': args.cpus, 'memory_gib': args.memory_gib, 'slots': args.slots, 'min_mem_floor_gib': args.min_mem_floor_gib, 'swap': 'none', 'network': 'none'},
                'started_at': time.strftime('%Y-%m-%dT%H:%M:%SZ', time.gmtime())}
+    if args.mode == 'workflows':
+        # Recorded up front so a run that stops early still names what it was; act's job containers need network.
+        summary['command'] = f'act {" ".join(EVENTS)} (pinned {args.act_version}) on .github/workflows/ci.yml'
+        summary['limits']['network'] = 'bridge'
     code = 1
     began = time.monotonic()
     try:
@@ -849,7 +881,6 @@ def main():
         if args.mode == 'workflows':
             summary['workflows'] = report = run_workflows(ctx)
             reasons = workflows_verdict(report)
-            summary['command'] = f'act {" ".join(EVENTS)} (pinned {args.act_version}) on .github/workflows'
         else:
             with maintenance_lock(root, args.build_timeout_min * 60):
                 summary['image'] = ctx['image'] = ensure_image(run_dir, args.image_tag, args)

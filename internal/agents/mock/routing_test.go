@@ -330,7 +330,7 @@ func TestPlainTextToolAnswerIsNotReportedAsDone(t *testing.T) {
 	if got := closing("refine_image", "请先在工作区选择生成模型。"); got != "这一步没有完成：请先在工作区选择生成模型。" {
 		t.Fatalf("model-required closing = %q", got)
 	}
-	if got := closing("create_model_3d", "generation limit reached for this turn; summarize the results and ask the user how to continue"); !strings.HasPrefix(got, "这一步没有完成：") {
+	if got := closing("create_model_3d", "generation limit reached for this turn; state the results so far in one or two sentences and ask the user how to continue"); !strings.HasPrefix(got, "这一步没有完成：") {
 		t.Fatalf("limit closing = %q", got)
 	}
 	// Saving the session notes is a plain-text success: the closing line is

@@ -82,8 +82,8 @@ func deliveredTriangles(fields map[string]string) int {
 // uhd_texture): 2K for every mode below extreme-high, 4K with uhd_texture or the
 // HighPack add-on, 8K with both; 6K for extreme-high, 12K with HighPack (uhd_texture
 // changes nothing there). K is 1024 pixels, as in the measured 6144 and 12288
-// maps. The page's own table has no row for legacy; the Generate Texture page
-// lists it with the 2K modes, so it is 2K here too.
+// maps. Neither the Gen-2.5 page's table nor the Generate Texture page's has a row
+// for legacy (re-read 2026-12-04, #837); it is 2K here, which is a construction.
 const (
 	textureEdge2K  = 2048
 	textureEdge4K  = 4096
@@ -161,16 +161,22 @@ const textureRoute = "/rodin_texture_only"
 // TextureModel is the GLB a valid Generate Texture task submitted with these form
 // fields delivers: the plain fixture's geometry (the real service keeps the
 // uploaded mesh; the fake does not read it) under a PBR pack whose edges follow
-// the request. The 1.9 real round (2026-11-24, #568) sent the Catalog's form
+// the request. The texture resolution table of the page (docsRoot+"generate-texture",
+// read 2026-12-04, #837) is texture_mode with resolution (Basic is 2K, High 4K) and
+// uhd_texture: 2K to 4K at Basic and 4K to 8K at High below extreme-high (uhd_texture
+// sharpens the base color only), 6K at Basic and 12K at High for extreme-high whatever
+// uhd_texture says. hd_texture is "independent of the final pack resolution" (the
+// page), so it changes nothing here; until #837 the fake took hd_texture for
+// uhd_texture. The 1.9 real round (2026-11-24, #568) sent the Catalog's form
 // (texture_mode=extreme-high, resolution=High, hd_texture=true) and got a
-// base_high_pbr.glb whose texture edge was 12288: the generation table's
-// extreme-high with HighPack. So resolution=High is taken for the HighPack
-// add-on and hd_texture for uhd_texture, and every other cell of the table
-// (6144 for extreme-high at Basic, 2K to 8K for the other modes) is that table
-// applied, not observed. The two other maps of the 12288 pack follow
-// packMapEdge (4096, as in the Bang sample of the 12K pack).
+// base_high_pbr.glb whose texture edge was 12288, which the table gives with or
+// without hd_texture; that cell is the only observed one, every other is the table
+// applied. resolution=High plays the HighPack add-on of the generation table. The
+// two other maps of the 12288 pack follow packMapEdge (4096, as in the Bang sample
+// of the 12K pack). The table has no row for legacy; it is 2K here, like the
+// generation's.
 func TextureModel(fields map[string]string) (fakeupstream.File, error) {
-	base := baseTextureEdge(fields["texture_mode"], fields["hd_texture"] == "true", fields["resolution"] == "High")
+	base := baseTextureEdge(fields["texture_mode"], fields["uhd_texture"] == "true", fields["resolution"] == "High")
 	other := packMapEdge(base)
 	return fakeupstream.SizedModelFile(fakeupstream.SizedModelTriangles(0), base, other, other)
 }

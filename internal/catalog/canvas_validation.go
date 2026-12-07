@@ -592,18 +592,18 @@ func validateCanvas(schema CanvasSchema, runtime RuntimeSchema, content ContentS
 		return errors.New("frontend.keyboard.brush_size_step_ratio 必须在 (0,1) 之间")
 	}
 	for name, value := range map[string]string{
-		"generate_shortcut":         keyboard.GenerateShortcut,
-		"lock_shortcut":             keyboard.LockShortcut,
-		"merge_visible_shortcut":    keyboard.MergeVisibleShortcut,
-		"cut_shortcut":              keyboard.CutShortcut,
-		"duplicate_shortcut":        keyboard.DuplicateShortcut,
-		"deselect_shortcut":         keyboard.DeselectShortcut,
-		"zoom_in_shortcut":          keyboard.ZoomInShortcut,
-		"zoom_out_shortcut":         keyboard.ZoomOutShortcut,
-		"zoom_actual_shortcut":      keyboard.ZoomActualShortcut,
-		"zoom_selection_shortcut":   keyboard.ZoomSelectionShortcut,
-		"layers_panel_shortcut":     keyboard.LayersPanelShortcut,
-		"history_panel_shortcut":    keyboard.HistoryPanelShortcut,
+		"generate_shortcut":       keyboard.GenerateShortcut,
+		"lock_shortcut":           keyboard.LockShortcut,
+		"merge_visible_shortcut":  keyboard.MergeVisibleShortcut,
+		"cut_shortcut":            keyboard.CutShortcut,
+		"duplicate_shortcut":      keyboard.DuplicateShortcut,
+		"deselect_shortcut":       keyboard.DeselectShortcut,
+		"zoom_in_shortcut":        keyboard.ZoomInShortcut,
+		"zoom_out_shortcut":       keyboard.ZoomOutShortcut,
+		"zoom_actual_shortcut":    keyboard.ZoomActualShortcut,
+		"zoom_selection_shortcut": keyboard.ZoomSelectionShortcut,
+		"layers_panel_shortcut":   keyboard.LayersPanelShortcut,
+		"history_panel_shortcut":  keyboard.HistoryPanelShortcut,
 	} {
 		if !validShortcut(value) {
 			return fmt.Errorf("frontend.keyboard.%s 无效: %q", name, value)

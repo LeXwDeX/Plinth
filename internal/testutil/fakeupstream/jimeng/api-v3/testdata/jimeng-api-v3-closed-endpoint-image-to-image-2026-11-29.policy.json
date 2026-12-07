@@ -1,0 +1,40 @@
+{
+  "MaxBodyBytes": 4194304,
+  "Keys": {
+    "code": true,
+    "error": true,
+    "image": true,
+    "message": true,
+    "model": true,
+    "param": true,
+    "prompt": true,
+    "response_format": true,
+    "sequential_image_generation": true,
+    "size": true,
+    "type": true,
+    "watermark": true
+  },
+  "Allowed": {
+    "2048x2048": true,
+    "Bad Request": true,
+    "InvalidEndpoint.ClosedEndpoint": true,
+    "The request targeted an endpoint that is currently closed or temporarily unavailable. Request id: [redacted]": true,
+    "[redacted]": true,
+    "api": true,
+    "application/json": true,
+    "b64_json": true,
+    "disabled": true,
+    "doubao-seedream-4-5-251128": true,
+    "generations": true,
+    "images": true,
+    "make the sphere blue": true,
+    "ok": true,
+    "v3": true
+  },
+  "Aliases": null,
+  "PublicHosts": {
+    "ark.cn-beijing.volces.com": true
+  },
+  "Projection": null,
+  "QueryKeys": {}
+}

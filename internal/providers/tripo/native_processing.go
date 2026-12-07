@@ -463,6 +463,13 @@ func (a *Adapter) observeNativeProcessing(ctx context.Context, request generatio
 			}
 		}
 	}
+	// An expired result (#836) has no files to convert: report it as it is and
+	// start no private conversion. The conversion path would otherwise find no
+	// source claim and answer a protocol error (#852).
+	if observation.Phase == generation.UpstreamCompleted && observation.ResultExpired {
+		a.releasePool(request.Offering, request.AttemptID)
+		return observation, nil
+	}
 	if options.NativeConversion != nil {
 		run := &nativeConversionRun{ledger: &state.nativeConversionLedger, baseRemoteID: state.RemoteID, sourceRemoteID: state.SourceRemoteID, submissionKey: state.SubmissionKey, encode: func() json.RawMessage { return state.encode() }}
 		return a.observeNativeConversions(ctx, request, options, run, observation)

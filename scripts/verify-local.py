@@ -1,10 +1,10 @@
 #!/usr/bin/env python3
 """dev_test.md §2 local gates, with conservative worktree-private reuse.
 
-The default (pre-push) run executes the gates §2 marks local. The race gate is
-CI-only there (slow, and it repeats the go test suite); --race adds it here.
-A receipt optimizes trusted local work; CI always executes its own gates. Only
-one latest success is retained. Unbindable inputs fall back to full validation.
+The default run executes the gates §2 marks default. The race gate runs only in
+the host CI there (slow, and it repeats the go test suite); --race adds it here.
+A receipt optimizes trusted local work; the host CI container always executes
+its own gates (--race --force). Only one latest success is retained. Unbindable inputs fall back to full validation.
 """
 import argparse
 import contextlib
@@ -56,7 +56,7 @@ GATES = [
     ('fake stack', ['python3', 'scripts/smoke/smoke-fake-stack.py', '--only', FAKE_STACK_SCENARIOS,
                     '--faults', FAKE_STACK_FAULTS], {}),
 ]
-# CI-only in dev_test.md §2: the slow gate, running the same tests as go test.
+# Host-CI-only by default in dev_test.md §2: the slow gate, running the same tests as go test.
 # --race opts in locally; it then runs right after go test, as in §2.
 RACE_GATE = ('go test race', ['go', 'test', '-race', '-count=1', '-timeout=30m', './...'], {'CGO_ENABLED': '1'})
 VERSION = 3
@@ -917,7 +917,7 @@ def run_gates_unqueued(root, gates=None):
 
 def coverage(gates, outcome):
     names = gate_names(gates)
-    note = '' if RACE_GATE[0] in names else f'; {RACE_GATE[0]} runs in CI only (--race adds it)'
+    note = '' if RACE_GATE[0] in names else f'; {RACE_GATE[0]} runs in the host CI only (--race adds it)'
     return f"{len(names)} gates {outcome} ({', '.join(names)}){note}"
 
 
@@ -1024,10 +1024,10 @@ def main():
     parser.add_argument('--check', action='store_true')
     parser.add_argument('--pre-push', action='store_true')
     parser.add_argument('--race', action='store_true',
-                        help='also run the CI-only go test race gate (dev_test.md §2)')
+                        help='also run the go test race gate, which only the host CI runs by default (dev_test.md §2)')
     parser.add_argument('--list-gates', action='store_true',
                         help='print the gate manifest (default set and the race gate) as JSON and exit; '
-                             'src/__tests__/ci-gate-parity.test.ts compares it with dev_test.md §2 and ci.yml')
+                             'src/__tests__/ci-gate-parity.test.ts compares it with dev_test.md §2 and the host CI entry')
     args = parser.parse_args()
     if args.list_gates:
         print(json.dumps(gate_manifest(), indent=2))

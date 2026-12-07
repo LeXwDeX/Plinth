@@ -584,6 +584,10 @@ func (a *Adapter) observeSmartSegment(ctx context.Context, request generation.Ob
 		state.ConsumedCredit = append(json.RawMessage(nil), value.CreditsConsumed...)
 	}
 	observation.Opaque = state.encode()
+	// An expired result (#836) has no output to check and no model to export.
+	if observation.ResultExpired {
+		return observation, nil
+	}
 	if observation.Phase == generation.UpstreamCompleted {
 		maskRequired := smartSegmentMaskRequired(request.Offering)
 		if len(observation.Artifacts) != 2 && (maskRequired || len(observation.Artifacts) != 1) {

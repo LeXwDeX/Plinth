@@ -5,6 +5,7 @@ OOM, timeout, preflight and lock paths run as regressions. This is the dev_test.
 "host ci test". The end-to-end proof is still a real run on the CI host.
 """
 import argparse
+import contextlib
 import importlib.util
 import io
 import json
@@ -409,7 +410,7 @@ ACT_LOG = (
 class WorkflowReplay(unittest.TestCase):
     """The act mode (#86): output parsing, verdict, container limits, pinned download, commit status."""
 
-    def report(self, results, exit_code=0, timed_out=False, events=('pull_request', 'push')):
+    def report(self, results, exit_code=0, timed_out=False, events=('workflow_dispatch',)):
         jobs = [{'name': name, 'result': result} for name, result in results.items()]
         return {'events': [{'event': event, 'exit_code': exit_code, 'timed_out': timed_out, 'jobs': jobs} for event in events]}
 
@@ -418,9 +419,9 @@ class WorkflowReplay(unittest.TestCase):
 
     def test_job_ids_and_names_come_from_the_act_list_table(self):
         table = ("Stage  Job ID        Job name       Workflow name  Workflow file  Events\n"
-                 "0      frontend      frontend       ci             ci.yml         pull_request,push\n"
-                 "0      go-check      go check       ci             ci.yml         pull_request,push\n"
-                 "0      go-test-race  go test race   ci             ci.yml         pull_request,push\n")
+                 "0      frontend      frontend       ci             ci.yml         workflow_dispatch\n"
+                 "0      go-check      go check       ci             ci.yml         workflow_dispatch\n"
+                 "0      go-test-race  go test race   ci             ci.yml         workflow_dispatch\n")
         self.assertEqual(host_run.parse_job_list(table), [('frontend', 'frontend'), ('go-check', 'go check'), ('go-test-race', 'go test race')])
         # act prefixes its log lines with the job name (padded), not the id.
         results = host_run.parse_act_output("[ci/go test race    ] \U0001f3c1  Job succeeded\n")
@@ -434,28 +435,29 @@ class WorkflowReplay(unittest.TestCase):
     def test_verdict_needs_every_event_and_every_job_to_succeed(self):
         ok = {'frontend': 'success', 'go check': 'success'}
         self.assertEqual(host_run.workflows_verdict(self.report(ok)), [])
-        self.assertIn('pull_request/go check: failure', host_run.workflows_verdict(self.report({**ok, 'go check': 'failure'})))
-        self.assertIn('push/frontend: not_run', host_run.workflows_verdict(self.report({**ok, 'frontend': 'not_run'})))
-        self.assertIn('pull_request: act exit code 1', host_run.workflows_verdict(self.report(ok, exit_code=1)))
-        self.assertIn('pull_request: timeout', host_run.workflows_verdict(self.report(ok, timed_out=True)))
-        self.assertIn('not every event was replayed', host_run.workflows_verdict(self.report(ok, events=('push',))))
+        self.assertIn('workflow_dispatch/go check: failure', host_run.workflows_verdict(self.report({**ok, 'go check': 'failure'})))
+        self.assertIn('workflow_dispatch/frontend: not_run', host_run.workflows_verdict(self.report({**ok, 'frontend': 'not_run'})))
+        self.assertIn('workflow_dispatch: act exit code 1', host_run.workflows_verdict(self.report(ok, exit_code=1)))
+        self.assertIn('workflow_dispatch: timeout', host_run.workflows_verdict(self.report(ok, timed_out=True)))
+        with mock.patch.object(host_run, 'EVENTS', ('workflow_dispatch', 'push')):
+            self.assertIn('not every event was replayed', host_run.workflows_verdict(self.report(ok, events=('workflow_dispatch',))))
         self.assertIn('no events were replayed', host_run.workflows_verdict({'events': []}))
 
     def test_act_containers_get_the_same_limits_as_the_gate_container(self):
         args = preflight_args(act_cache=Path('/ci/act-cache'), runner_image='img@sha256:' + '0' * 64, runner_name='plinth-ci-act:abc', act_job='', run_id='r1')
-        command = host_run.act_command(Path('/ci/tools/act'), Path('/ci/run/r1/src'), 'push', Path('/ci/run/r1/e.json'), args)
+        command = host_run.act_command(Path('/ci/tools/act'), Path('/ci/run/r1/src'), 'workflow_dispatch', Path('/ci/run/r1/e.json'), args)
         options = command[command.index('--container-options') + 1]
         for fragment in ('--cpus 4', f'--memory {DEFAULT_MEMORY_GIB}g', f'--memory-swap {DEFAULT_MEMORY_GIB}g', 'no-new-privileges', host_run.LABEL, '--label plinth.host-ci.slot=0'):
             self.assertIn(fragment, options)
         self.assertIn('ubuntu-latest=plinth-ci-act:abc', command)
-        self.assertIn('azure-f16=plinth-ci-act:abc', command)  # self-hosted label for push main / same-repo PRs (#685)
+        self.assertIn('azure-f16=plinth-ci-act:abc', command)  # self-hosted label of the route expression (push main / same-repo PRs, #685)
         self.assertIn('plinth-azure=plinth-ci-act:abc', command)  # kept for replaying older commits with the Azure race route (#78)
         self.assertEqual(command[command.index('-W') + 1], '/ci/run/r1/src/.github/workflows/ci.yml')  # only ci.yml is replayed
         self.assertIn('--pull=false', command)  # the derived image exists only locally; act must not try to pull it
         self.assertEqual(command[command.index('--concurrent-jobs') + 1], '1')
         self.assertEqual(command[command.index('--container-daemon-socket') + 1], '-')
         self.assertNotIn('-j', command)
-        self.assertEqual(host_run.act_command(Path('a'), Path('s'), 'push', Path('e'), argparse.Namespace(**{**vars(args), 'act_job': 'frontend'}))[-2:], ['-j', 'frontend'])
+        self.assertEqual(host_run.act_command(Path('a'), Path('s'), 'workflow_dispatch', Path('e'), argparse.Namespace(**{**vars(args), 'act_job': 'frontend'}))[-2:], ['-j', 'frontend'])
 
     def test_every_runner_label_the_workflow_routes_to_is_mapped_to_the_runner_image(self):
         # act picks the first label of runs-on that has a -P mapping; generic self-hosted labels are not mapped.
@@ -469,18 +471,23 @@ class WorkflowReplay(unittest.TestCase):
         specific = labels - {'self-hosted', 'Linux', 'X64'}
         self.assertEqual(specific, {'azure-f16', 'ubuntu-latest'})
         args = preflight_args(act_cache=Path('/c'), runner_image='i', runner_name='plinth-ci-act:abc', act_job='', run_id='r1')
-        command = host_run.act_command(Path('act'), Path('src'), 'push', Path('e.json'), args)
+        command = host_run.act_command(Path('act'), Path('src'), 'workflow_dispatch', Path('e.json'), args)
         mapped = {command[i + 1].split('=')[0] for i, part in enumerate(command) if part == '-P'}
         self.assertLessEqual(specific, mapped)
         self.assertEqual({command[i + 1].split('=')[1] for i, part in enumerate(command) if part == '-P'}, {'plinth-ci-act:abc'})
 
-    def test_replayed_pull_request_comes_from_this_repository_so_it_takes_the_self_hosted_route(self):
-        pr = host_run.event_payload('pull_request', 'a' * 40, 'owner/repo')
-        self.assertEqual(pr['pull_request']['head']['repo']['full_name'], 'owner/repo')
-        self.assertEqual(pr['pull_request']['head']['sha'], 'a' * 40)
-        self.assertEqual(pr['repository']['full_name'], 'owner/repo')
-        push = host_run.event_payload('push', 'b' * 40, 'owner/repo')
-        self.assertEqual((push['ref'], push['after'], push['repository']['full_name']), ('refs/heads/main', 'b' * 40, 'owner/repo'))
+    def test_the_replayed_event_is_the_manual_dispatch_ci_yml_declares_and_it_takes_the_hosted_route(self):
+        # ci.yml only has workflow_dispatch (#876), so it is the one event replayed (#900); the route
+        # expression sends a manual run to ubuntu-latest, which is mapped to the limited runner image.
+        self.assertEqual(host_run.EVENTS, ('workflow_dispatch',))
+        payload = host_run.event_payload('workflow_dispatch', 'owner/repo')
+        self.assertEqual((payload['ref'], payload['inputs'], payload['repository']['full_name']), ('refs/heads/main', {}, 'owner/repo'))
+        self.assertNotIn('pull_request', payload)
+        with self.assertRaises(ValueError):
+            host_run.event_payload('pull_request', 'owner/repo')
+        workflow = (HERE.parent.parent / '.github' / 'workflows' / 'ci.yml').read_text()
+        self.assertRegex(workflow, r'(?m)^on:\n(?:  #.*\n)*  workflow_dispatch:\n')
+        self.assertNotRegex(workflow, r'(?m)^  (pull_request|push):')
 
     def test_a_download_that_does_not_match_the_pinned_digest_is_refused_and_removed(self):
         with tempfile.TemporaryDirectory() as base:
@@ -511,6 +518,98 @@ class WorkflowReplay(unittest.TestCase):
         other = host_run.RUNNER_DOCKERFILE.format(base='other@sha256:' + '1' * 64)
         self.assertNotEqual(name.split(':')[1], __import__('hashlib').sha256(other.encode()).hexdigest()[:12])
 
+    def test_an_interrupted_replay_stops_act_and_removes_its_job_containers(self):
+        # A signal (client gone) raises Stop while the log is being read; act and its job container must
+        # not outlive the run, since the slot lock is released when host_run.py exits.
+        with tempfile.TemporaryDirectory() as base:
+            root = Path(base)
+            (root / 'results' / 'r1').mkdir(parents=True)
+            run_dir = root / 'run' / 'r1'
+            run_dir.mkdir(parents=True)
+            args = preflight_args(run_id='r1', act_version='v0.2.89', act_sha256='0' * 64, runner_image='img@sha256:' + '0' * 64,
+                                  repo_slug='o/r', act_job='', act_cache=root / 'act-cache', sha='a' * 40, tree='b' * 40)
+            child = mock.Mock()
+            child.poll.return_value = None
+            child.stdout.read1.side_effect = host_run.Stop('interrupted', 130)
+            removed = []
+            def fake_docker(*a, **k):
+                if a[:2] == ('rm', '-f'):
+                    removed.append(a[2])
+                return subprocess.CompletedProcess(a, 0, stdout='', stderr='')
+            with mock.patch.object(host_run, 'ensure_act', return_value=Path('/act')), \
+                    mock.patch.object(host_run, 'ensure_runner_image', return_value='plinth-ci-act:abc'), \
+                    mock.patch.object(host_run, 'checkout_source', return_value=run_dir / 'src'), \
+                    mock.patch.object(host_run, 'act_list_jobs', return_value=[('frontend', 'frontend')]), \
+                    mock.patch.object(host_run, 'maintenance_lock', return_value=contextlib.nullcontext()), \
+                    mock.patch.object(host_run, 'peak_container_memory', return_value=0), \
+                    mock.patch.object(host_run, 'slot_containers', return_value=['act-job-1']), \
+                    mock.patch.object(host_run, 'docker', fake_docker), mock.patch.object(host_run, 'say'), \
+                    mock.patch.object(host_run.subprocess, 'run', return_value=subprocess.CompletedProcess([], 0, stdout='act version 0.2.89')), \
+                    mock.patch.object(host_run.subprocess, 'Popen', return_value=child), \
+                    self.assertRaises(host_run.Stop):
+                host_run.run_workflows({'args': args, 'root': root, 'run_dir': run_dir, 'containers': []})
+        child.kill.assert_called_once()
+        self.assertIn('act-job-1', removed)
+
+    def test_act_job_is_checked_before_anything_is_uploaded(self):
+        # A leading dash would reach host_run.py's parser (or act) as an option, e.g. --help.
+        for argv in (['--act-job', 'frontend'], ['--workflows', '--act-job', 'go test; true'], ['--workflows', '--act-job=--help'],
+                     ['--workflows', '--act-job=-x']):
+            with self.subTest(argv), mock.patch('sys.stderr', new=io.StringIO()), self.assertRaises(SystemExit) as stop, \
+                    mock.patch.object(run, 'upload') as upload, \
+                    mock.patch.object(run, 'load_environment', side_effect=AssertionError('reached the host')):
+                run.main(argv)
+            self.assertEqual(stop.exception.code, 2)
+            upload.assert_not_called()
+        self.assertTrue(host_run.ACT_JOB.fullmatch('go-test-race'))
+        for job in ('--help', '-x', 'go test', 'é'):
+            self.assertIsNone(host_run.ACT_JOB.fullmatch(job), job)
+
+    def test_a_timed_out_act_that_ignores_sigterm_is_killed(self):
+        # act may hang while stopping its containers; the slot must not stay held past the timeout.
+        with tempfile.TemporaryDirectory() as base:
+            root = Path(base)
+            (root / 'results' / 'r1').mkdir(parents=True)
+            run_dir = root / 'run' / 'r1'
+            run_dir.mkdir(parents=True)
+            args = preflight_args(run_id='r1', act_version='v0.2.89', act_sha256='0' * 64, runner_image='img@sha256:' + '0' * 64,
+                                  repo_slug='o/r', act_job='', act_cache=root / 'act-cache', sha='a' * 40, tree='b' * 40, timeout_min=0)
+            killed = threading.Event()
+            child = mock.Mock()
+            child.returncode = -9
+            child.poll.return_value = -9
+            def wait(timeout=None):
+                # SIGTERM is ignored: only the kill ends act.
+                if timeout is not None and not killed.is_set():
+                    raise subprocess.TimeoutExpired('act', timeout)
+                killed.wait(5)
+            child.wait.side_effect = wait
+            child.kill.side_effect = killed.set
+            child.stdout.read1.side_effect = lambda size: (killed.wait(5), b'')[1]
+            fake_docker = lambda *a, **k: subprocess.CompletedProcess(a, 0, stdout='', stderr='')
+            with mock.patch.object(host_run, 'ensure_act', return_value=Path('/act')), \
+                    mock.patch.object(host_run, 'ensure_runner_image', return_value='plinth-ci-act:abc'), \
+                    mock.patch.object(host_run, 'checkout_source', return_value=run_dir / 'src'), \
+                    mock.patch.object(host_run, 'act_list_jobs', return_value=[('frontend', 'frontend')]), \
+                    mock.patch.object(host_run, 'maintenance_lock', return_value=contextlib.nullcontext()), \
+                    mock.patch.object(host_run, 'peak_container_memory', return_value=0), \
+                    mock.patch.object(host_run, 'slot_containers', return_value=[]), \
+                    mock.patch.object(host_run, 'ACT_STOP_GRACE_SECONDS', 0.01), \
+                    mock.patch.object(host_run, 'docker', fake_docker), mock.patch.object(host_run, 'say'), \
+                    mock.patch.object(host_run.subprocess, 'run', return_value=subprocess.CompletedProcess([], 0, stdout='act version 0.2.89')), \
+                    mock.patch.object(host_run.subprocess, 'Popen', return_value=child):
+                report = host_run.run_workflows({'args': args, 'root': root, 'run_dir': run_dir, 'containers': []})
+        child.terminate.assert_called_once()
+        child.kill.assert_called_once()
+        self.assertTrue(report['events'][0]['timed_out'])
+
+    def test_jobs_are_listed_from_the_one_workflow_file_that_is_replayed(self):
+        # A job of another workflow file would be expected but never run (not_run), failing every replay.
+        with mock.patch.object(host_run.subprocess, 'run', return_value=subprocess.CompletedProcess([], 0, stdout='', stderr='')) as listed:
+            host_run.act_list_jobs(Path('/act'), Path('/ci/run/r1/src'), 'workflow_dispatch')
+        command = listed.call_args.args[0]
+        self.assertEqual(command[command.index('-W') + 1], '/ci/run/r1/src/.github/workflows/ci.yml')
+
     def test_pins_are_well_formed(self):
         self.assertRegex(run.ACT_VERSION, host_run.ACT_VERSION.pattern)
         self.assertRegex(run.ACT_SHA256, r'^[0-9a-f]{64}$')
@@ -518,12 +617,12 @@ class WorkflowReplay(unittest.TestCase):
 
     def test_commit_status_reflects_the_verdict_and_counts(self):
         passing = {'mode': 'workflows', 'verdict': 'pass', 'workflows': {'act_pinned': 'v0.2.89', **self.report({'a': 'success', 'b': 'success'})}}
-        self.assertEqual(run.status_of(passing), ('success', '4/4 workflow jobs passed in 2 events, act v0.2.89'))
-        failing = {'mode': 'workflows', 'verdict': 'fail', 'reasons': ['push/a: failure'],
+        self.assertEqual(run.status_of(passing), ('success', '2/2 workflow jobs passed in 1 events, act v0.2.89'))
+        failing = {'mode': 'workflows', 'verdict': 'fail', 'reasons': ['workflow_dispatch/a: failure'],
                    'workflows': {'act_pinned': 'v0.2.89', 'filter_job': 'a', **self.report({'a': 'failure'})}}
         state, text = run.status_of(failing)
         self.assertEqual(state, 'failure')
-        self.assertIn('0/2 workflow jobs passed', text)
+        self.assertIn('0/1 workflow jobs passed', text)
         self.assertIn('only job a', text)
         gates = [{'name': 'go vet', 'result': 'pass'}, {'name': 'go test race', 'result': 'fail'}, {'name': 'external links', 'result': 'not_run'}]
         self.assertEqual(run.status_of({'verdict': 'fail', 'attempts': [{'entry': {'gates': gates}}], 'reasons': ['gate go test race: fail']}),
@@ -568,7 +667,9 @@ class DocsFastPath(unittest.TestCase):
         'internal/x/x_test.go': 'os.ReadFile("../../docs/read.md")\n',
         'src/__tests__/ui.test.ts': "readFileSync('docs/ui.md')\n",
         'scripts/tests/fixtures/odd.txt': 'docs/odd.md\n',  # names a doc but is no runnable test
+        'scripts/tests/test_docs_claims.py': 'pass\n',  # the fixed test (#893): this fixture names no doc
     }
+    CLAIMS = [run.sys.executable, '-m', 'unittest', 'discover', '-s', 'scripts/tests', '-p', 'test_docs_claims.py']
 
     def setUp(self):
         patcher = mock.patch.dict(os.environ, GIT_ENV)
@@ -716,9 +817,11 @@ class DocsFastPath(unittest.TestCase):
         self.assertEqual((result['mode'], result['verdict'], result['sha']), ('docs', 'pass', docs))
         self.assertEqual(result['docs_fast_path']['base'], self.base)
         self.assertEqual(sorted(result['docs_fast_path']['files']), ['docs/a.md', 'guide.md'])
-        self.assertEqual([check['result'] for check in result['docs_fast_path']['checks']], ['pass', 'pass'])
-        self.assertEqual((result['docs_fast_path']['tests'], result['docs_fast_path']['targets'], calls['tests']), ({}, [], []))
-        self.assertTrue(fields['description'].startswith(run.DOCS_FAST_PATH_LABEL + ':'))
+        self.assertEqual([check['result'] for check in result['docs_fast_path']['checks']], ['pass', 'pass', 'pass'])
+        # No test reads these docs, but the fixed test_docs_claims always runs (#893).
+        self.assertEqual((result['docs_fast_path']['tests'], result['docs_fast_path']['targets'], calls['tests']),
+                         ({}, ['scripts/tests/test_docs_claims.py'], [self.CLAIMS]))
+        self.assertTrue(fields['description'].startswith(run.DOCS_FAST_PATH_TESTS_LABEL + ':'))
         self.assert_checkout_removed()
 
     def test_a_doc_read_by_tests_runs_those_tests_on_the_checkout_and_says_so(self):
@@ -727,6 +830,7 @@ class DocsFastPath(unittest.TestCase):
         self.assertEqual((code, full), (0, False))
         self.assertEqual(calls['tests'], [
             ['go', 'test', '-count=1', './internal/x'],
+            self.CLAIMS,
             [run.sys.executable, '-m', 'unittest', 'discover', '-s', 'scripts/tests', '-p', 'test_readme.py'],
             ['pnpm', 'exec', 'vitest', 'run', 'src/__tests__/ui.test.ts']])
         (install,) = calls['install']
@@ -735,19 +839,20 @@ class DocsFastPath(unittest.TestCase):
         self.assertEqual(report['tests'], {'README.md': ['scripts/tests/test_readme.py'], 'docs/read.md': ['internal/x/x_test.go'],
                                            'docs/ui.md': ['src/__tests__/ui.test.ts']})
         self.assertEqual([check['name'] for check in report['checks']], [
-            'public snapshot', 'git diff --check', 'test ./internal/x', 'test scripts/tests/test_readme.py', 'test src/__tests__/ui.test.ts'])
+            'public snapshot', 'git diff --check', 'test ./internal/x', 'test scripts/tests/test_docs_claims.py',
+            'test scripts/tests/test_readme.py', 'test src/__tests__/ui.test.ts'])
         fields = self.status_fields(calls['gh'][0])
         self.assertEqual((fields['context'], fields['state']), ('host-ci/gates', 'success'))
-        self.assertTrue(fields['description'].startswith('纯文档轻量通道（含相关测试），未跑完整门禁: 5/5 checks passed'))
+        self.assertTrue(fields['description'].startswith('纯文档轻量通道（含相关测试），未跑完整门禁: 6/6 checks passed'))
         self.assert_checkout_removed()
 
     def test_only_the_tests_of_the_changed_doc_run_and_a_deleted_doc_still_maps_to_its_tests(self):
         readme = self.commit({'README.md': 'Plinth changed\n'})
         code, calls, _ = self.main(readme)
-        self.assertEqual((code, [command[-1] for command in calls['tests']], calls['install']), (0, ['test_readme.py'], []))
+        self.assertEqual((code, [command[-1] for command in calls['tests']], calls['install']), (0, ['test_docs_claims.py', 'test_readme.py'], []))
         deleted = self.commit({'docs/read.md': None}, parent=self.base)
         code, calls, _ = self.main(deleted)
-        self.assertEqual((code, calls['tests']), (0, [['go', 'test', '-count=1', './internal/x']]))
+        self.assertEqual((code, calls['tests']), (0, [['go', 'test', '-count=1', './internal/x'], self.CLAIMS]))
         self.assertEqual(self.results_of(deleted)['docs_fast_path']['tests'], {'docs/read.md': ['internal/x/x_test.go']})
 
     def test_a_failing_related_test_falls_back_to_the_full_gates_and_writes_no_status(self):
@@ -756,7 +861,7 @@ class DocsFastPath(unittest.TestCase):
         docs = self.commit({'docs/read.md': 'read changed\n'})
         code, calls, full = self.main(docs, test_codes={'./internal/x': 1})
         self.assertEqual((code, full, calls['gh']), (2, True, []))
-        self.assertEqual(calls['tests'], [['go', 'test', '-count=1', './internal/x']])  # it did run here first
+        self.assertEqual(calls['tests'], [['go', 'test', '-count=1', './internal/x'], self.CLAIMS])  # they did run here first
         self.assertFalse(self.out.exists())  # no fast-path result either
         self.assert_checkout_removed()
 
@@ -795,7 +900,11 @@ class DocsFastPath(unittest.TestCase):
         with self.assertRaisesRegex(run.DocsFallback, 'not in the commit'), mock.patch.object(run, 'markdown_read_by_tests', return_value=gone):
             run.plan_docs_tests(self.repo, ['docs/read.md'])
         with mock.patch.object(run.shutil, 'which', return_value='/usr/local/bin/tool'):
-            self.assertEqual(run.plan_docs_tests(self.repo, ['docs/a.md']), ({}, []))  # no changed doc is read: no tests
+            # No changed doc is read by a test: only the fixed test_docs_claims runs (#893).
+            self.assertEqual(run.plan_docs_tests(self.repo, ['docs/a.md']), ({}, [('python', 'scripts/tests/test_docs_claims.py')]))
+        with self.assertRaisesRegex(run.DocsFallback, 'scripts/tests/test_gone.py is not in the commit'), \
+                mock.patch.object(run, 'DOCS_FIXED_TESTS', (('python', 'scripts/tests/test_gone.py'),)):
+            run.plan_docs_tests(self.repo, ['docs/a.md'])
 
     def test_the_checkout_is_removed_even_when_a_check_raises(self):
         docs = self.commit({'docs/read.md': 'x\n'})
@@ -816,7 +925,7 @@ class DocsFastPath(unittest.TestCase):
         self.assertEqual((code, full), (1, False))
         fields = self.status_fields(calls['gh'][0])
         self.assertEqual((fields['context'], fields['state']), ('host-ci/gates', 'failure'))
-        self.assertTrue(fields['description'].startswith(run.DOCS_FAST_PATH_LABEL))
+        self.assertTrue(fields['description'].startswith(run.DOCS_FAST_PATH_TESTS_LABEL))
         self.assertIn('check public snapshot: fail', fields['description'])
         self.assertEqual(self.results()['reasons'], ['check public snapshot: fail'])
         for path in self.out.iterdir():
@@ -875,6 +984,19 @@ class DocsFastPathExclusions(unittest.TestCase):
         unknown = sorted({source for sources in found.values() for source in sources if run.docs_test_target(source) is None})
         self.assertEqual(unknown, [], 'these files name a doc but the docs fast path has no runner for them, so a change to '
                          'that doc falls back to the full gates; teach docs_test_target in scripts/host-ci/run.py to run them')
+
+    def test_a_changed_doc_always_maps_to_test_docs_claims(self):
+        # #893: the test scans every tracked doc through git ls-files but names only a few of them, so the scan alone
+        # picks it only for those few; the fast path adds it as a fixed target for any docs-only change.
+        root = HERE.parent.parent
+        self.assertEqual(run.DOCS_FIXED_TESTS, (('python', 'scripts/tests/test_docs_claims.py'),))
+        self.assertTrue((root / run.DOCS_FIXED_TESTS[0][1]).is_file())
+        self.assertIsNotNone(run.docs_test_target(run.DOCS_FIXED_TESTS[0][1]))
+        with mock.patch.object(run.shutil, 'which', return_value='/usr/local/bin/tool'):
+            for doc in ('README.md', 'docs/not-read-by-any-test.md'):
+                with self.subTest(doc=doc):
+                    _, targets = run.plan_docs_tests(root, [doc])
+                    self.assertIn(('python', 'scripts/tests/test_docs_claims.py'), targets)
 
     def test_the_exclusion_list_is_sorted_unique_and_names_tracked_files(self):
         excluded = list(run.DOCS_FAST_PATH_EXCLUDED)

@@ -917,6 +917,7 @@ func newWithDependencies(config Config, logger *slog.Logger, overrides assemblyO
 		},
 		OfferingAvailable: module.OfferingAvailable,
 		Store:             executionGrants,
+		Logger:            logger,
 		Checkpoints:       selfCheckCheckpointIDs(applicationSchema.Chat.SelfCheck),
 		// #242: a plan step may declare parallel candidates.
 		Candidates: applicationSchema.Chat.Candidates,
@@ -928,6 +929,9 @@ func newWithDependencies(config Config, logger *slog.Logger, overrides assemblyO
 		// the generation tools apply, so an approved plan covers the step that
 		// runs.
 		ConfirmsWorkspace: applicationSchema.Chat.Presentation.Messages.ModelChoiceWorkspaceConflict != "",
+		// #839: a rigging or animation step is quoted at the provider that made
+		// the model, the rule the processing tools run it by.
+		SourceProviderFirst: chat.SourceProviderCapabilities(applicationSchema.Chat.Tools),
 	})
 	// #331: the read-only crop_image_regions tool cuts normalized regions out
 	// of one owned picture at original resolution and stores every crop as a
@@ -1037,8 +1041,8 @@ func newWithDependencies(config Config, logger *slog.Logger, overrides assemblyO
 				MaximumImages: applicationSchema.Project.Limits.MaximumAssetImages,
 				MaximumModels: applicationSchema.Project.Limits.MaximumAssetModels,
 			},
-			ResolveStepFor: func(ctx context.Context, ownerID, sessionID, capability string) (assetlist.RouteStep, error) {
-				return chatService.ResolveAssetListStep(ctx, ownerID, sessionID, generation.Capability(capability))
+			ResolveStepFor: func(ctx context.Context, ownerID, sessionID, capability string, previous []assetlist.RouteStep) (assetlist.RouteStep, error) {
+				return chatService.ResolveAssetListStepAfter(ctx, ownerID, sessionID, generation.Capability(capability), previous)
 			},
 			ValidateBrief: chatService.ValidateAssetListBrief,
 		})

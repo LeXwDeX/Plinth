@@ -44,7 +44,7 @@ React 静态应用、SPA 路由、静态资源与全部 HTTP API。它不是 Typ
 
 ## 本地启动
 
-要求 Go 1.26+（`go.mod` 的最低版本；镜像与 CI 使用 1.27，推荐 1.27）。
+要求 Go 1.26+（`go.mod` 的最低版本；镜像与主机 CI 使用 1.27，推荐 1.27）。
 
 ```bash
 go test ./...
@@ -207,7 +207,7 @@ GO_IMAGE_TAG=替换为镜像标签 scripts/deploy-go-candidate.sh
 Plinth 的对话和图片模型出站请求访问 llms 正式服务器
 网关的 `/v1`（地址在 dev-test 运行环境文件 `LLM_BASE_URL`；链路：测试客户端 → `dev-test` Plinth 测试栈 →
 llms 正式服务器；后者不限制客户端与模型）。测试链路上游 key 为
-`<TEST_API_KEY>`（仅适用测试链路；`prod` 密钥只存 `prod` 自身运行环境文件，权限 `0600`）。测试栈使用无版本别名：默认连接 `LLM_MODEL=qwen-max`（2026-11-16 起，`formal-test` 相同，#309；网关当前解析为 qwen4-max，普通文本加图片多模态，Agent 不发送音频或视频）；第二连接 `LLM_CONNECTIONS=GPT`、`GPT_MODEL=gpt-astra`（网关自 2026-11-19 起解析为 gpt-6.2-astra，此前记为 gpt-6-astra；思考档位 low/medium/high/xhigh/max，默认 high；网关上它在 chat/completions 不能带函数工具，所以走 Responses 协议，Agent 回合可用，见下）。别名让上游网关升级版本时下游配置无需改动（#64）。请求走 OpenAI 兼容 `chat/completions`，profile 声明 `wire_api: responses` 的模型（`gpt-astra`）走 `responses`。思考参数按 Product Schema `chat.agent.thinking.model_profiles` 的模型前缀发送，`qwen-max` 命中通用 `qwen` profile（`enable_thinking=true`，思考档位只有 `xhigh` 一档；未声明上下文窗口，自动压缩按消息条数阈值触发），`gpt-astra` 命中同名 profile（`reasoning_effort` low/medium/high/xhigh/max 五档，默认 `high`；另声明 `omit_temperature` 与 `wire_api: responses`，#401）；其他中国大陆模型仍用官方最高档。部署只更新 dev-test Compose 项目（环境文件 `compose_project`）的 `art-ai-go`
+`<TEST_API_KEY>`（仅适用测试链路；`prod` 密钥只存 `prod` 自身运行环境文件，权限 `0600`）。测试栈默认连接 `LLM_MODEL=qwen3.8-flash`（带版本号的模型名，不是无版本别名，网关换代时须手动改配置；2026-11-30 起，`prod` 相同；此前的别名 `qwen-max` 已被网关下线，Agent 不发送音频或视频）；第二连接 `LLM_CONNECTIONS=GPT`、`GPT_MODEL=gpt-astra`（无版本别名，网关自 2026-11-19 起解析为 gpt-6.2-astra，此前记为 gpt-6-astra；思考档位 low/medium/high/xhigh/max，默认 high；网关上它在 chat/completions 不能带函数工具，所以走 Responses 协议，Agent 回合可用，见下）。别名让上游网关升级版本时下游配置无需改动（#64）。请求走 OpenAI 兼容 `chat/completions`，profile 声明 `wire_api: responses` 的模型（`gpt-astra`）走 `responses`。思考参数按 Product Schema `chat.agent.thinking.model_profiles` 的模型前缀发送，`qwen3.8-flash` 命中 `qwen3.8` profile（`enable_thinking=true`，`reasoning_effort` low/medium/xhigh 三档，默认 `xhigh`；未声明上下文窗口，自动压缩按消息条数阈值触发），`gpt-astra` 命中同名 profile（`reasoning_effort` low/medium/high/xhigh/max 五档，默认 `high`；另声明 `omit_temperature` 与 `wire_api: responses`，#401）；其他中国大陆模型仍用官方最高档。部署只更新 dev-test Compose 项目（环境文件 `compose_project`）的 `art-ai-go`
 服务，不操作同机其他业务或代理测试实例。接口目录可达不能替代真实
 生成、资产落盘和页面回归。
 
@@ -221,7 +221,7 @@ Go 已接管 `dev-test` 的入口（端口见本地环境文件）。当前生�
 
 ### 镜像构建的依赖源（#248/#257）
 
-`Dockerfile.go-runtime` 缺省从公共 npm registry（`https://registry.npmjs.org/`，构建参数 `NPM_REGISTRY`）安装 pnpm 与前端依赖，Go 模块走 `GOPROXY`（默认 `https://proxy.golang.org,direct`）；`pnpm-lock.yaml` 只记完整性校验值、不写死任何源，因此外部网络可直接 `docker build -f Dockerfile.go-runtime .`。仓库不写死内部源：内部环境由 `scripts/release-env.py` 把环境文件中的 npm 源（`build.npm_registry`）、Go 代理（`build.goproxy`）与 `--add-host`（`build.add_hosts`）传给 `scripts/release-server-steps.sh`（对应 `RELEASE_NPM_REGISTRY`、`RELEASE_GOPROXY`、`RELEASE_BUILD_ADD_HOSTS`），指向各环境的包缓存。构建阶段与 CI 同用 `golang:1.27`。
+`Dockerfile.go-runtime` 缺省从公共 npm registry（`https://registry.npmjs.org/`，构建参数 `NPM_REGISTRY`）安装 pnpm 与前端依赖，Go 模块走 `GOPROXY`（默认 `https://proxy.golang.org,direct`）；`pnpm-lock.yaml` 只记完整性校验值、不写死任何源，因此外部网络可直接 `docker build -f Dockerfile.go-runtime .`。仓库不写死内部源：内部环境由 `scripts/release-env.py` 把环境文件中的 npm 源（`build.npm_registry`）、Go 代理（`build.goproxy`）与 `--add-host`（`build.add_hosts`）传给 `scripts/release-server-steps.sh`（对应 `RELEASE_NPM_REGISTRY`、`RELEASE_GOPROXY`、`RELEASE_BUILD_ADD_HOSTS`），指向各环境的包缓存。构建阶段与主机 CI 同用 Go 1.27。
 
 镜像目标（#259）：默认目标 `runtime` 是自部署镜像，含 `art-ai`、`art-ai-storage`、`art-ai-retention`；`runtime-with-migration-tools` 在其上追加历史迁移与有界维护命令 `art-ai-etl`、`art-ai-recover-assets`、`art-ai-complete-conversion-delivery` 与 `/app/legacy-*` 挂载点，供内部环境（`dev-test` 与 `prod`）使用。`scripts/release-server-steps.sh` 以 `--target runtime-with-migration-tools` 构建，`docker-compose.go-production.yml` 与 `docker-compose.go-candidate.yml` 的 `build.target` 相同，内部运维与候选构建因此使用同一目标并包含同一组维护命令。
 

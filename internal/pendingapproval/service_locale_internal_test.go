@@ -23,6 +23,7 @@ func (emptyTurnChat) ListMessages(context.Context, string, string) ([]chat.Messa
 func (emptyTurnChat) TurnStopRequested(context.Context, string, string, string) (bool, error) {
 	return false, nil
 }
+func (emptyTurnChat) TurnTerminalStates() []string { return nil }
 func (emptyTurnChat) PostAssistantMessage(context.Context, string, chat.Message) (chat.Message, bool, error) {
 	return chat.Message{}, false, nil
 }

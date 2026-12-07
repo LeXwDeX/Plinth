@@ -12,11 +12,15 @@
 //
 //   - ScenarioForbidden answers the documented 403 {message} envelope
 //     (https://docs.meshy.ai/en/api/errors).
+//
 //   - ScenarioRigNonHumanoid answers the rigging page's 422 pose-estimation
 //     refusal (https://docs.meshy.ai/en/api/rigging).
+//
 //   - ScenarioTaskCanceled ends a task CANCELED (documented status enum).
+//
 //   - X-Fake-Task-Error selects a documented task_error type (invalid_input,
 //     timeout, service_unavailable, server_error).
+//
 //   - The rigging request is checked against the page read on 2026-11-12
 //     (https://docs.meshy.ai/en/api/rigging-and-animation, #277): skeleton_template
 //     is one of the nine documented templates, include_fingers a boolean that
@@ -26,12 +30,14 @@
 //     skeleton or without fingers; the fake judges no rig type and models neither
 //     422. None of this has been requested from the real API, except the one
 //     refusal below.
+//
 //   - include_fingers for a source task made with quad topology answers HTTP 400
 //     {message} like the real API did on 2026-11-12 (#294): "include_fingers is not
 //     available for a quad-topology model. Set include_fingers to false". The
 //     topology is the one the source task's own request, or the request chain
 //     behind it (a refine's preview, a remesh's or retexture's input task), names;
 //     a source whose requests name none, and a model_url upload, are accepted.
+//
 //   - The remesh options of an image-to-3d request (and of the v2 text-to-3d
 //     preview) are checked against the pages read on 2026-11-12 (#276,
 //     core.GenerationRequestError): target_polycount is 100-300000 for a
@@ -47,6 +53,7 @@
 //     triangles. Whether the texture of a remeshed image-to-3d task is generated
 //     on the remeshed mesh is not modelled. None of the range checks has been
 //     requested from the real API.
+//
 //   - PENDING, CANCELED and non-rigging FAILED poll bodies follow the field
 //     documentation of each task object; texture_urls and PBR maps follow the
 //     request's should_texture/enable_pbr options. An image-to-3d or
@@ -61,9 +68,11 @@
 //     counts, character limits and the documented conflicts answer 400
 //     {message}; image-to-image takes reference_image_urls or an input_task_id
 //     of a succeeded image task. The refusal texts are constructed.
+//
 //   - consumed_credits follows the request from the Pricing page (core/
 //     credits.go), from the first poll on; the prices real captures showed are
 //     asserted and the cells the page leaves open are named in core.Credits.
+//
 //   - core/webhook.go is the sender of the account-level webhook of the
 //     Webhooks page: whole task object, progress 50/100/0, the official headers,
 //     retries, duplicates, reordering and deactivation, all constructed from the

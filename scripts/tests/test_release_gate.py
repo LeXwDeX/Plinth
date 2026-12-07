@@ -20,6 +20,11 @@ spec = importlib.util.spec_from_file_location("release_gate", ROOT / "scripts/re
 gate = importlib.util.module_from_spec(spec)
 spec.loader.exec_module(gate)
 
+# release-gate.py excuses a merge's file through `git merge-tree --write-tree` (git 2.38+) and keeps every
+# candidate without it; the tests that rely on the excuse are skipped on an older git.
+_GIT_VERSION = re.search(r"(\d+)\.(\d+)", subprocess.run(["git", "--version"], capture_output=True, text=True).stdout)
+GIT_MERGES_TREES = bool(_GIT_VERSION) and (int(_GIT_VERSION[1]), int(_GIT_VERSION[2])) >= (2, 38)
+
 HEAD = "f5bc5e10f3d9ae0a52593ec521e3af41537a97c3"
 HEAD8 = HEAD[:8]
 OLD8 = "a5176f3a"
@@ -204,12 +209,20 @@ class ExemptionTests(unittest.TestCase):
                                                          "agreed": "2026-11-28"}])
 
     def test_an_exemption_without_consent_date_or_reason_is_invalid(self):
-        for row in ("| #707 | 脚本/文档 | 只改门禁脚本与文档 | — |", "| #707 | 脚本/文档 | — | 2026-11-28 |",
-                    "| #707, #708 | 脚本/文档 | 理由 | 2026-11-28 |"):
+        """The manual row is still reported invalid; a docs-only Issue then rests on the automatic exemption (#877),
+        while an Issue that also changed a runtime file has neither."""
+        rows = ("| #707 | 脚本/文档 | 只改门禁脚本与文档 | — |", "| #707 | 脚本/文档 | — | 2026-11-28 |",
+                "| #707, #708 | 脚本/文档 | 理由 | 2026-11-28 |")
+        runtime = self.changes_with_docs_issue(("docs/release-gate.md", "internal/app/app.go"))
+        for row in rows:
             with self.subTest(row=row):
                 result = gate.evaluate(self.changes_with_docs_issue(), matrix(passing_rows()), rules(row))
-                self.assertEqual(result["status"], "fail")
                 self.assertTrue(result["exemptions"]["invalid"])
+                self.assertEqual(result["exemptions"]["used"], [])
+                self.assertEqual(result["exemptions"]["auto"], [{"issue": 707, "files": 2}])
+                self.assertEqual(result["status"], "pass", result["reasons"])
+                result = gate.evaluate(runtime, matrix(passing_rows()), rules(row))
+                self.assertEqual(result["status"], "fail")
                 self.assertIn("#707：回归表主表没有「来源 Issue」含它的有效行", result["reasons"])
 
     def test_an_issue_that_changed_runtime_files_cannot_be_exempted(self):
@@ -218,11 +231,131 @@ class ExemptionTests(unittest.TestCase):
         self.assertEqual(result["status"], "fail")
         self.assertIn("internal/app/app.go", json.dumps(result["exemptions"]["invalid"], ensure_ascii=False))
 
+    def test_the_runtime_files_of_a_linked_pull_request_invalidate_a_manual_exemption(self):
+        """#875: the manual exemption reads the same files as the automatic one (own commits and the pull request's)."""
+        changes = self.changes_with_docs_issue()
+        changes["commits"].insert(0, commit("d", "fix(core): 代码\n\nIssue: #708", ["internal/app/app.go"]))
+        changes["commits"].insert(0, commit("e", "Merge pull request #709 from owner/x\n\nCloses #707", parents=2))
+        changes["pr_commits"][709] = ["d" * 40]
+        text = rules("| #707 | 文档 | 理由 | 2026-11-28 |")
+        result = gate.evaluate(changes, matrix(passing_rows()), text)
+        self.assertEqual(result["status"], "fail")
+        self.assertEqual(result["exemptions"]["used"], [])
+        self.assertIn("internal/app/app.go", json.dumps(result["exemptions"]["invalid"], ensure_ascii=False))
+        self.assertIn("#707：回归表主表没有「来源 Issue」含它的有效行", result["reasons"])
+
     def test_an_exemption_for_an_issue_outside_the_range_is_reported_unused(self):
         result = gate.evaluate(v196_changes([gate.MATRIX_PATH]), matrix(passing_rows()),
                                rules("| #600 | 文档 | 理由 | 2026-11-01 |"))
         self.assertEqual(result["status"], "pass")
         self.assertEqual(result["exemptions"]["unused"], [{"issue": 600}])
+
+
+class AutoExemptionTests(unittest.TestCase):
+    """#877: an Issue whose files are all non-runtime exempts itself from the matrix rows, no table entry needed."""
+
+    def changes(self, files, issue="#707", extra=()):
+        changes = v196_changes([gate.MATRIX_PATH, *files])
+        for index, item in enumerate(extra):
+            changes["commits"].insert(0, commit(f"c{index}", f"fix: 后续\n\nIssue: {issue}", item))
+        changes["commits"].insert(0, commit("b", f"docs: 说明\n\nIssue: {issue}", files))
+        return changes
+
+    def evaluate(self, changes, rows=None):
+        return gate.evaluate(changes, matrix(passing_rows() if rows is None else rows), rules())
+
+    def issue(self, result, number=707):
+        return next(item for item in result["coverage"] if item["issue"] == number)
+
+    def test_a_docs_only_issue_passes_without_any_table_entry(self):
+        result = self.evaluate(self.changes(["docs/a.md", "scripts/b.py", "AGENTS.md", "README.md", ".github/x.yml"]))
+        self.assertEqual(result["status"], "pass", result["reasons"])
+        self.assertEqual(self.issue(result)["result"], "exempt")
+        self.assertTrue(self.issue(result)["auto"])
+        self.assertEqual(result["exemptions"]["auto"], [{"issue": 707, "files": 5}])
+        self.assertEqual(result["exemptions"]["used"], [])
+        self.assertIn("自动豁免（改动全是非运行产物、没有回归行覆盖）：#707（5 个文件）", gate.render(result))
+
+    def test_an_issue_that_changed_a_runtime_file_is_not_exempted(self):
+        for path in ("internal/app/app.go", "src/a.ts", "Makefile", "package.json"):
+            with self.subTest(path=path):
+                result = self.evaluate(self.changes(["docs/a.md", path]))
+                self.assertEqual(result["status"], "fail")
+                self.assertEqual(result["exemptions"]["auto"], [])
+                self.assertEqual(self.issue(result)["result"], "fail")
+                self.assertIn("#707：回归表主表没有「来源 Issue」含它的有效行", result["reasons"])
+
+    def test_a_later_runtime_change_of_the_same_issue_revokes_it(self):
+        changes = self.changes(["docs/a.md"], extra=[["internal/app/app.go"]])
+        result = self.evaluate(changes)
+        self.assertEqual(result["status"], "fail")
+        self.assertEqual(result["exemptions"]["auto"], [])
+
+    def test_fake_program_files_do_not_revoke_it(self):
+        result = self.evaluate(self.changes(["internal/testutil/fakeupstream/a.go", "docs/a.md"]))
+        self.assertEqual(result["status"], "pass", result["reasons"])
+        self.assertEqual(result["exemptions"]["auto"], [{"issue": 707, "files": 2}])
+
+    def test_the_runtime_files_of_a_linked_pull_request_count(self):
+        changes = self.changes(["docs/a.md"])
+        changes["commits"].insert(0, commit("d", "fix(core): 代码\n\nIssue: #708", ["internal/app/app.go"]))
+        changes["commits"].insert(0, commit("e", "Merge pull request #709 from owner/x\n\nCloses #707", parents=2))
+        changes["pr_commits"][709] = ["d" * 40]
+        result = self.evaluate(changes)
+        self.assertEqual(self.issue(result)["result"], "fail")
+
+    def test_no_automatic_exemption_without_a_usable_matrix(self):
+        result = gate.evaluate(self.changes(["docs/a.md"]), None, rules())
+        self.assertEqual(result["status"], "fail")
+        self.assertEqual(result["exemptions"]["auto"], [])
+
+    def test_every_coverage_entry_carries_auto(self):
+        result = self.evaluate(self.changes(["docs/a.md", "internal/app/app.go"]))
+        self.assertTrue(all("auto" in item for item in result["coverage"]))
+        self.assertFalse(self.issue(result)["auto"])
+
+    def test_an_issue_with_files_nowhere_is_not_exempted(self):
+        # linked only by `Closes #712` of a pull request: no file is known, so nothing is vouched for
+        changes = v196_changes([gate.MATRIX_PATH])
+        changes["commits"].append(commit("a", "Merge pull request #711 from owner/y\n\nCloses #712", parents=2))
+        result = self.evaluate(changes)
+        self.assertEqual(self.issue(result, 712)["result"], "fail")
+        self.assertEqual(result["exemptions"]["auto"], [])
+
+    def test_an_issue_that_has_a_row_is_still_checked_through_it(self):
+        stale = [("R-707", "#707", "OK", f"{OLD8} 2026-11-20", "链接"), *passing_rows()]
+        result = self.evaluate(self.changes(["docs/a.md"]), stale)
+        self.assertEqual(self.issue(result)["result"], "fail")
+        self.assertEqual(result["exemptions"]["auto"], [])
+        good = [("R-707", "#707", "OK", f"{HEAD8} 2026-12-06", "链接"), *passing_rows()]
+        self.assertEqual(self.issue(self.evaluate(self.changes(["docs/a.md"]), good))["result"], "ok")
+
+    def test_a_pull_request_without_an_issue_is_never_exempted(self):
+        changes = self.changes(["docs/a.md"])
+        changes["commits"].append(commit("9", "Merge pull request #710 from owner/x", parents=2))
+        result = self.evaluate(changes)
+        self.assertEqual(self.issue(result, 710)["result"], "fail")
+
+    def test_a_manual_exemption_wins_and_is_not_listed_as_automatic(self):
+        result = gate.evaluate(self.changes(["docs/a.md"]), matrix(passing_rows()),
+                               rules("| #707 | 文档 | 理由 | 2026-11-28 |"))
+        self.assertEqual(result["exemptions"]["auto"], [])
+        self.assertEqual([item["issue"] for item in result["exemptions"]["used"]], [707])
+        self.assertFalse(self.issue(result)["auto"])
+
+    def test_a_merge_commits_own_files_belong_to_the_issue_it_names(self):
+        """#875: conflict-resolution content of a merge that carries an `Issue:` line counts for that Issue."""
+        changes = self.changes(["docs/a.md"])
+        changes["commits"].insert(0, commit("m", "merge: 解冲突\n\nIssue: #707", ["internal/app/app.go"], parents=2))
+        points, _, _ = gate.change_points(changes)
+        self.assertIn("internal/app/app.go", points[707]["files"])
+        self.assertEqual(self.issue(self.evaluate(changes))["result"], "fail")
+        # a clean merge (no files of its own) neither makes a change point nor changes one
+        clean = self.changes(["docs/a.md"])
+        clean["commits"].insert(0, commit("m", "merge: 并入\n\nIssue: #999", [], parents=2))
+        points, _, _ = gate.change_points(clean)
+        self.assertNotIn(999, points)
+        self.assertEqual(self.issue(self.evaluate(clean))["result"], "exempt")
 
 
 class KnownUntrackedTests(unittest.TestCase):
@@ -312,10 +445,16 @@ class KnownUntrackedTests(unittest.TestCase):
                 self.assertEqual(result["known_untracked"]["used"], [])
                 self.assertEqual([item["sha"] for item in result["known_untracked"]["unused"]], [listed])
 
-    def test_the_committed_table_lists_only_the_agreed_commit(self):
+    def test_the_committed_table_lists_only_the_agreed_commits(self):
         parsed = gate.parse_rules((ROOT / gate.RULES_PATH).read_text(encoding="utf-8"))
         self.assertEqual([(entry["sha"], entry["agreed"]) for entry in parsed["known_untracked"]],
-                         [("d14cb1747d40e8359e480a79da95f419971371f0", "2026-12-03")])
+                         [("d14cb1747d40e8359e480a79da95f419971371f0", "2026-12-03"),
+                          ("1cdfe566131b9816be5796b884eb0528bb63696a", "2026-12-05"),
+                          ("420f1bd7b819196770030b68b94a0dc0068d907c", "2026-12-05"),
+                          ("f4f4119a5ef69c5f66933fbb6ea0f0925a5dc74e", "2026-12-05"),
+                          ("0da2631eb41e590aa54776a0cf64bc3e49b8afc8", "2026-12-05"),
+                          ("6ddac9ed3446a7343f6ee4bab55f7143797b914a", "2026-12-05"),
+                          ("3c5c28d0a34aaf7fa55d60454c0267ff855dc142", "2026-12-05")])
         self.assertTrue(all(gate.FULL_SHA.fullmatch(entry["sha"]) and entry["reason"] for entry in parsed["known_untracked"]))
 
     def test_the_table_is_read_from_a_real_range_by_main(self):
@@ -390,11 +529,19 @@ class ParsingTests(unittest.TestCase):
         self.assertGreaterEqual(parsed["rules_version"], 1)
         self.assertTrue(all(entry["issue"] and entry["reason"] and entry["agreed"] for entry in parsed["exemptions"]))
 
+    def test_the_rules_document_diffs_without_rename_detection(self):
+        """#901: git hides a runtime file moved into docs/ unless renames are off, as the script has it."""
+        text = (ROOT / gate.RULES_PATH).read_text(encoding="utf-8")
+        self.assertNotRegex(text, r"git diff --name-only")
+        self.assertIn("git diff --no-renames --name-only", text)
+
     def test_the_committed_exemptions_are_the_consented_docs_and_ci_issues(self):
         parsed = gate.parse_rules((ROOT / gate.RULES_PATH).read_text(encoding="utf-8"))
         agreed = {entry["issue"]: entry["agreed"] for entry in parsed["exemptions"]}
         for number in (777, 783):
             self.assertEqual(agreed.get(number), "2026-12-03")
+        for number in (860, 864, 868):
+            self.assertEqual(agreed.get(number), "2026-12-05")
         # The exemption covers an Issue whose files all sit in docs, scripts or CI (the files of #777 and #783 ...)
         docs_issue = ["AGENTS.md", "dev_ops.md", "docs/regression-matrix.md", "docs/release-gate.md",
                       "scripts/release-gate.py", "scripts/tests/test_release_gate.py", ".github/workflows/ci.yml"]
@@ -409,10 +556,15 @@ class ParsingTests(unittest.TestCase):
         changes = v196_changes([gate.MATRIX_PATH, "docs/release-gate.md", ".github/workflows/ci.yml"])
         changes["commits"].insert(0, commit("b", "docs: 写明 fake\n\nIssue: #777", ["docs/release-gate.md"]))
         changes["commits"].insert(0, commit("c", "ci: 超时\n\nIssue: #783", [".github/workflows/ci.yml"]))
+        for index, number in enumerate((860, 864, 868)):
+            changes["commits"].insert(0, commit(f"d{index}", f"docs: 豁免\n\nIssue: #{number}", ["docs/release-gate.md"]))
         text = (ROOT / gate.RULES_PATH).read_text(encoding="utf-8")
         result = gate.evaluate(changes, matrix(passing_rows()), text)
-        self.assertEqual([item["result"] for item in result["coverage"] if item["issue"] in (777, 783)], ["exempt"] * 2)
-        self.assertEqual(sorted(item["issue"] for item in result["exemptions"]["used"]), [777, 783])
+        listed = (777, 783, 860, 864, 868)
+        self.assertEqual([item["result"] for item in result["coverage"] if item["issue"] in listed], ["exempt"] * 5)
+        # the table rows stay the record of the exemptions made before the rule turned automatic
+        self.assertEqual(sorted(item["issue"] for item in result["exemptions"]["used"]), list(listed))
+        self.assertEqual(result["exemptions"]["auto"], [])
         self.assertEqual(result["exemptions"]["invalid"], [])
         self.assertNotIn("回归表主表没有", "\n".join(r for r in result["reasons"] if "#777" in r or "#783" in r))
 
@@ -663,10 +815,10 @@ class ProviderKeyTests(unittest.TestCase):
         self.assertNotIn("prod", result["provider_keys"]["checks"])
 
     def test_the_tag_needs_the_check_after_the_restart(self):
-        # B: the prod report of prepare (before the card) is not enough; activate (or the one-step
-        # --build-on-host release) checks again after the restart and writes over it.
+        # B: the prod report of prepare (before the card) is not enough; activate checks again after the restart and
+        # writes over it. #733: the report of the removed one-step release (phase release) no longer counts.
         dev = key_report("dev-test", HEAD)
-        for phase, status in (("activate", "pass"), ("release", "pass"), ("prepare", "fail"), (None, "fail")):
+        for phase, status in (("activate", "pass"), ("release", "fail"), ("prepare", "fail"), (None, "fail")):
             with self.subTest(phase=phase):
                 prod = key_report("prod", HEAD)
                 if phase is None:
@@ -928,21 +1080,28 @@ class Real2DTests(unittest.TestCase):
 
 
 class IssueRecordTests(unittest.TestCase):
-    """#738: a changed Issue without the stage-1 research and analysis comments warns and never fails."""
+    """#738, #877: a changed Issue whose body and comments never mention 调研 or 需求分析 warns and never fails."""
 
-    def test_first_lines_name_the_records(self):
-        bodies = ["## Issue 调研（2026-11-30）\n\n内容", "\n\n**需求分析**\n内容", "## 分析与推荐方案\n需求分析", 5]
+    def test_either_keyword_anywhere_counts(self):
+        bodies = ["## Issue 调研（2026-11-30）\n\n内容", "\n\n**需求分析**\n内容", 5]
         self.assertEqual(gate.record_kinds(bodies), {"research", "analysis"})
-        self.assertEqual(gate.record_kinds(["## 分析与推荐方案\nIssue 调研"]), set())
+        # #877: no first-line format; a mention in the middle of a body is enough.
+        self.assertEqual(gate.record_kinds(["## 分析与推荐方案\n本 Issue 的调研结论如下"]), {"research"})
+        self.assertEqual(gate.record_kinds(["原因\n方案\n需求分析：只改文档"]), {"analysis"})
+        self.assertEqual(gate.record_kinds(["## 分析与推荐方案\n内容", None]), set())
 
     def test_missing_records_warn_without_failing(self):
         with tempfile.TemporaryDirectory() as folder:
             path = Path(folder, "comments.json")
-            path.write_text(json.dumps({"704": ["Issue 调研\nx", "需求分析\ny"], "705": ["需求分析"]}), encoding="utf-8")
-            records = gate.issue_records([704, 705, 699, 704], {gate.COMMENTS_FILE_VARIABLE: str(path)})
-        self.assertEqual(records, {699: {"missing": ["Issue 调研", "需求分析"], "error": None},
+            path.write_text(json.dumps({"704": ["Issue 调研\nx", "需求分析\ny"], "705": ["正文\n只有需求分析"],
+                                        "706": ["正文没有记录", "评论里写了调研结论"], "707": ["正文没有记录"]}),
+                            encoding="utf-8")
+            records = gate.issue_records([704, 705, 706, 707, 699, 704], {gate.COMMENTS_FILE_VARIABLE: str(path)})
+        self.assertEqual(records, {699: {"missing": [gate.ISSUE_RECORD_MISSING], "error": None},
                                    704: {"missing": [], "error": None},
-                                   705: {"missing": ["Issue 调研"], "error": None}})
+                                   705: {"missing": [], "error": None},
+                                   706: {"missing": [], "error": None},
+                                   707: {"missing": [gate.ISSUE_RECORD_MISSING], "error": None}})
         keys = {"dev-test": ("smoke.json", json.dumps(key_report("dev-test", HEAD)))}
         for phase in gate.PHASES:
             with self.subTest(phase=phase):
@@ -952,7 +1111,7 @@ class IssueRecordTests(unittest.TestCase):
                                      key_reports=keys, records=records)
                 self.assertEqual(result["status"], "pass", result["reasons"])
                 self.assertEqual(len(result["warnings"]), 2)
-                self.assertIn("#705：缺少首行为「Issue 调研」的评论", result["warnings"][1])
+                self.assertIn("#707：Issue 正文和评论里都没有「调研」或「需求分析」的字样", result["warnings"][1])
                 self.assertIn("警告（不拦截）", gate.render(result))
 
     def test_an_unreadable_source_warns_per_issue(self):
@@ -967,7 +1126,7 @@ class IssueRecordTests(unittest.TestCase):
                              key_reports={"dev-test": ("s.json", json.dumps(key_report("dev-test", HEAD)))},
                              records=records)
         self.assertEqual(result["status"], "pass", result["reasons"])
-        self.assertIn("读不到 Issue 评论", result["warnings"][0])
+        self.assertIn("读不到 Issue 正文或评论", result["warnings"][0])
 
     def test_the_fetch_is_called_once_per_issue(self):
         calls = []
@@ -1019,6 +1178,179 @@ class GitCollectionTests(unittest.TestCase):
                 self.assertEqual(gate.main(["--repo", repo, "--base", "nope", "--head", head]), 2)
                 self.assertEqual(gate.main(["--repo", repo, "--base", head, "--head", "v0"]), 2)
 
+    def test_a_merge_commit_reports_only_what_it_changed_itself(self):
+        """#875: `git log --cc` lists a merge's own changes (a resolution), not the files it brought in."""
+        with tempfile.TemporaryDirectory() as repo:
+            self.git(repo, "init", "-q", "-b", "main")
+            self.write(repo, "README.md", "x\n")
+            self.git(repo, "commit", "-q", "-m", "init")
+            self.git(repo, "tag", "v0")
+            self.git(repo, "checkout", "-q", "-b", "feat")
+            self.write(repo, "docs/a.md", "a\n")
+            self.git(repo, "commit", "-q", "-m", "docs: a\n\nIssue: #12")
+            self.git(repo, "checkout", "-q", "main")
+            self.write(repo, "docs/b.md", "b\n")
+            self.git(repo, "commit", "-q", "-m", "docs: b\n\nIssue: #13")
+            self.git(repo, "merge", "-q", "--no-ff", "--no-commit", "feat")
+            self.git(repo, "commit", "-q", "-m", "merge: 并入 feat\n\nIssue: #12")
+            clean = gate.collect(repo, "v0", self.git(repo, "rev-parse", "HEAD"))
+            self.assertEqual(clean["commits"][0]["files"], [])
+            points, _, _ = gate.change_points(clean)
+            self.assertEqual(sorted(points[12]["files"]), ["docs/a.md"])
+            self.git(repo, "reset", "-q", "--hard", "HEAD~1")
+            self.git(repo, "merge", "-q", "--no-ff", "--no-commit", "feat")
+            self.write(repo, "src/resolved.ts", "export {}\n")
+            self.git(repo, "commit", "-q", "-m", "merge: 并入 feat 并改 src\n\nIssue: #12")
+            changes = gate.collect(repo, "v0", self.git(repo, "rev-parse", "HEAD"))
+            self.assertEqual(changes["commits"][0]["files"], ["src/resolved.ts"])
+            points, _, _ = gate.change_points(changes)
+            self.assertEqual(gate.runtime_files(points[12]["files"]), ["src/resolved.ts"])
+
+    def merge_repo(self, repo):
+        """A repository with v0 (src/a.ts of three lines) and a branch feat cut from it; leaves feat checked out."""
+        self.git(repo, "init", "-q", "-b", "main")
+        self.write(repo, "README.md", "x\n")
+        self.write(repo, "src/a.ts", "one\ntwo\nthree\n")
+        self.git(repo, "commit", "-q", "-m", "init")
+        self.git(repo, "tag", "v0")
+        self.git(repo, "checkout", "-q", "-b", "feat")
+
+    def test_a_merge_that_keeps_one_side_whole_is_attributed_the_change_it_dropped(self):
+        """#875: `--cc` lists nothing when a conflict is resolved by taking one side, which silently undoes the other
+        side's runtime change; the merge's `Issue:` lines answer for what it dropped."""
+        with tempfile.TemporaryDirectory() as repo:
+            self.merge_repo(repo)
+            self.write(repo, "src/a.ts", "ONE\ntwo\nthree\n")
+            self.git(repo, "commit", "-q", "-m", "feat: 改 a\n\nIssue: #12")
+            self.git(repo, "checkout", "-q", "main")
+            self.write(repo, "docs/b.md", "b\n")
+            self.git(repo, "commit", "-q", "-m", "docs: b\n\nIssue: #13")
+            self.git(repo, "merge", "-q", "--no-ff", "--no-commit", "feat")
+            self.git(repo, "checkout", "HEAD", "--", "src/a.ts")  # the second parent's change is thrown away
+            self.git(repo, "commit", "-q", "-m", "merge: 并入 feat\n\nIssue: #14")
+            changes = gate.collect(repo, "v0", self.git(repo, "rev-parse", "HEAD"))
+            self.assertEqual(changes["commits"][0]["files"], ["src/a.ts"])
+            points, _, _ = gate.change_points(changes)
+            self.assertEqual(gate.runtime_files(points[14]["files"]), ["src/a.ts"])
+            self.assertEqual(sorted(points[12]["files"]), ["src/a.ts"])
+
+    def test_a_merge_that_adopts_the_other_side_drops_the_first_parents_change(self):
+        with tempfile.TemporaryDirectory() as repo:
+            self.merge_repo(repo)
+            self.write(repo, "docs/a.md", "a\n")
+            self.git(repo, "commit", "-q", "-m", "docs: a\n\nIssue: #12")
+            self.git(repo, "checkout", "-q", "main")
+            self.write(repo, "src/a.ts", "one\ntwo\nTHREE\n")
+            self.git(repo, "commit", "-q", "-m", "fix: 改 a\n\nIssue: #13")
+            self.git(repo, "merge", "-q", "--no-ff", "--no-commit", "feat")
+            self.git(repo, "checkout", "feat", "--", "src/a.ts")  # takes feat's (v0's) copy: main's change is gone
+            self.git(repo, "commit", "-q", "-m", "merge: 并入 feat\n\nIssue: #14")
+            changes = gate.collect(repo, "v0", self.git(repo, "rev-parse", "HEAD"))
+            self.assertEqual(changes["commits"][0]["files"], ["src/a.ts"])
+
+    def test_merges_that_keep_both_sides_changes_drop_nothing(self):
+        with tempfile.TemporaryDirectory() as repo:
+            self.merge_repo(repo)
+            self.write(repo, "src/f.ts", "f\n")
+            self.write(repo, "src/same.ts", "same\n")
+            self.git(repo, "commit", "-q", "-m", "feat: 改 f\n\nIssue: #12")
+            self.git(repo, "checkout", "-q", "main")
+            self.write(repo, "src/m.ts", "m\n")
+            self.write(repo, "src/same.ts", "same\n")  # the very same change on both sides
+            self.git(repo, "commit", "-q", "-m", "fix: 改 m\n\nIssue: #13")
+            self.git(repo, "merge", "-q", "--no-ff", "--no-commit", "feat")
+            self.git(repo, "commit", "-q", "-m", "merge: 并入 feat\n\nIssue: #14")
+            changes = gate.collect(repo, "v0", self.git(repo, "rev-parse", "HEAD"))
+            self.assertEqual(changes["commits"][0]["files"], [])
+            self.assertNotIn(14, gate.change_points(changes)[0])
+
+    def test_a_merge_whose_one_side_already_holds_the_other_sides_change_drops_nothing(self):
+        """#875: the result equals main's copy, but main already made feat's change (a cherry-pick, a branch that
+        merged the same work first); git's own merge gives the same file, so nothing was thrown away."""
+        lines = [f"line {n}" for n in range(1, 21)]
+        with tempfile.TemporaryDirectory() as repo:
+            self.git(repo, "init", "-q", "-b", "main")
+            self.write(repo, "src/a.ts", "\n".join(lines) + "\n")
+            self.git(repo, "commit", "-q", "-m", "init")
+            self.git(repo, "tag", "v0")
+            self.git(repo, "checkout", "-q", "-b", "feat")
+            self.write(repo, "src/a.ts", "\n".join(["ONE"] + lines[1:]) + "\n")
+            self.git(repo, "commit", "-q", "-m", "feat: 改 a 开头\n\nIssue: #12")
+            self.git(repo, "checkout", "-q", "main")
+            self.write(repo, "src/a.ts", "\n".join(["ONE"] + lines[1:-1] + ["TWENTY"]) + "\n")
+            self.git(repo, "commit", "-q", "-m", "fix: 改 a 开头与结尾\n\nIssue: #13")
+            self.git(repo, "merge", "-q", "--no-ff", "--no-commit", "feat")
+            self.git(repo, "commit", "-q", "-m", "merge: 并入 feat\n\nIssue: #14")
+            # When git cannot merge by itself (an old git, an unwritable object store) nothing is excused.
+            real = gate.run_git
+
+            def without_merge_tree(path, *args):
+                return (129, "", "unknown option") if args[:1] == ("merge-tree",) else real(path, *args)
+
+            with mock.patch.object(gate, "run_git", side_effect=without_merge_tree):
+                changes = gate.collect(repo, "v0", self.git(repo, "rev-parse", "HEAD"))
+            self.assertEqual(changes["commits"][0]["files"], ["src/a.ts"])
+            if not GIT_MERGES_TREES:
+                self.skipTest("git merge-tree --write-tree needs git 2.38+")
+            changes = gate.collect(repo, "v0", self.git(repo, "rev-parse", "HEAD"))
+            self.assertEqual(changes["commits"][0]["files"], [])
+            self.assertNotIn(14, gate.change_points(changes)[0])
+
+    @unittest.skipUnless(GIT_MERGES_TREES, "git merge-tree --write-tree needs git 2.38+")
+    def test_a_conflict_resolved_by_taking_one_side_whole_is_attributed_the_change_it_dropped(self):
+        """#875: git's own merge stops on the conflict (exit 1, markers in its tree), so a result that takes main's
+        copy whole still differs from it and the dropped feat change stays with the merge; a file main already
+        holds feat's change of (src/c.ts) is still excused by git's conflicted merge."""
+        lines = [f"line {n}" for n in range(1, 21)]
+        with tempfile.TemporaryDirectory() as repo:
+            self.git(repo, "init", "-q", "-b", "main")
+            self.write(repo, "src/a.ts", "one\ntwo\nthree\n")
+            self.write(repo, "src/c.ts", "\n".join(lines) + "\n")
+            self.git(repo, "commit", "-q", "-m", "init")
+            self.git(repo, "tag", "v0")
+            self.git(repo, "checkout", "-q", "-b", "feat")
+            self.write(repo, "src/a.ts", "FEAT\ntwo\nthree\n")
+            self.write(repo, "src/c.ts", "\n".join(["ONE"] + lines[1:]) + "\n")
+            self.git(repo, "commit", "-q", "-m", "feat: 改 a 与 c\n\nIssue: #12")
+            self.git(repo, "checkout", "-q", "main")
+            self.write(repo, "src/a.ts", "MAIN\ntwo\nthree\n")
+            self.write(repo, "src/c.ts", "\n".join(["ONE"] + lines[1:-1] + ["TWENTY"]) + "\n")
+            self.git(repo, "commit", "-q", "-m", "fix: 改 a 与 c\n\nIssue: #13")
+            self.git(repo, "merge", "-q", "--no-ff", "--no-commit", "-X", "ours", "feat")
+            self.git(repo, "commit", "-q", "-m", "merge: 并入 feat\n\nIssue: #14")
+            changes = gate.collect(repo, "v0", self.git(repo, "rev-parse", "HEAD"))
+            self.assertEqual(changes["commits"][0]["files"], ["src/a.ts"])
+            points, _, _ = gate.change_points(changes)
+            self.assertEqual(gate.runtime_files(points[14]["files"]), ["src/a.ts"])
+
+    @unittest.skipUnless(GIT_MERGES_TREES, "git merge-tree --write-tree needs git 2.38+")
+    def test_a_conflict_git_leaves_the_first_parents_copy_for_is_not_excused(self):
+        """#875: on a binary or modify/delete conflict git's own merge tree holds the first parent's copy as a
+        placeholder, so a merge that keeps main's copy whole equals it; the conflict keeps the dropped feat change
+        (a binary change, a deletion) with the merge."""
+        with tempfile.TemporaryDirectory() as repo:
+            self.git(repo, "init", "-q", "-b", "main")
+            self.write(repo, "src/a.ts", "one\ntwo\n")
+            Path(repo, "src/b.bin").write_bytes(b"\x00\x01base")
+            self.git(repo, "add", "src/b.bin")
+            self.git(repo, "commit", "-q", "-m", "init")
+            self.git(repo, "tag", "v0")
+            self.git(repo, "checkout", "-q", "-b", "feat")
+            self.git(repo, "rm", "-q", "src/a.ts")
+            Path(repo, "src/b.bin").write_bytes(b"\x00\x02feat")
+            self.git(repo, "add", "src/b.bin")
+            self.git(repo, "commit", "-q", "-m", "feat: 删 a、改 b\n\nIssue: #12")
+            self.git(repo, "checkout", "-q", "main")
+            self.write(repo, "src/a.ts", "ONE\ntwo\n")
+            Path(repo, "src/b.bin").write_bytes(b"\x00\x03main")
+            self.git(repo, "add", "src/b.bin")
+            self.git(repo, "commit", "-q", "-m", "fix: 改 a、改 b\n\nIssue: #13")
+            self.git(repo, "merge", "-q", "--no-ff", "-s", "ours", "-m", "merge: 并入 feat\n\nIssue: #14", "feat")
+            changes = gate.collect(repo, "v0", self.git(repo, "rev-parse", "HEAD"))
+            self.assertEqual(changes["commits"][0]["files"], ["src/a.ts", "src/b.bin"])
+            points, _, _ = gate.change_points(changes)
+            self.assertEqual(gate.runtime_files(points[14]["files"]), ["src/a.ts", "src/b.bin"])
+
     def test_a_row_verified_before_a_docs_only_commit_passes_end_to_end(self):
         """#718: the matrix cannot name its own revision; it names the code revision before it."""
         with tempfile.TemporaryDirectory() as repo:
@@ -1042,11 +1374,15 @@ class GitCollectionTests(unittest.TestCase):
             status = Path(repo, "statuses.json")
             smoke = Path(repo, "smoke.json")
             smoke.write_text(json.dumps(key_report("dev-test", head)), encoding="utf-8")
+            codex = Path(repo, "codex.json")  # no pull request in this history; keeps the run offline
+            codex.write_text(json.dumps({"pulls": {sha: [] for sha in gate.first_parent_commits(repo, "v0", head)}}),
+                             encoding="utf-8")
             for state, report, expected in (("success", ["--smoke-report", str(smoke)], 0), ("failure", ["--smoke-report", str(smoke)], 1),
                                             ("success", [], 1)):
                 status.write_text(json.dumps({code: state}), encoding="utf-8")
                 output = io.StringIO()
-                with mock.patch.dict(os.environ, {"RELEASE_GATE_STATUS_FILE": str(status)}), \
+                with mock.patch.dict(os.environ, {"RELEASE_GATE_STATUS_FILE": str(status),
+                                                  gate.CODEX_FILE_VARIABLE: str(codex)}), \
                         contextlib.redirect_stdout(output):
                     result = gate.main(["--repo", repo, "--base", "v0", "--head", head, "--phase", "promote", "--json",
                                         *report])
@@ -1057,12 +1393,13 @@ class GitCollectionTests(unittest.TestCase):
             with mock.patch.dict(os.environ, {"RELEASE_GATE_STATUS_FILE": str(status)}), contextlib.redirect_stdout(output):
                 self.assertEqual(gate.main(["--repo", repo, "--base", "v0", "--head", head, "--phase", "promote"]), 1)
             self.assertIn("密钥一致性", output.getvalue())
-            # #738: a not_covered real 2D report fails; the missing stage-1 comments of #12 only warn.
+            # #738: a not_covered real 2D report fails; the missing stage-1 record of #12 only warns.
             status.write_text(json.dumps({code: "success"}), encoding="utf-8")
             comments = Path(repo, "comments.json")
-            comments.write_text(json.dumps({"12": ["Issue 调研"]}), encoding="utf-8")
+            comments.write_text(json.dumps({"12": ["只有原因和方案"]}), encoding="utf-8")
             real = Path(repo, "real-2d.json")
-            env = {"RELEASE_GATE_STATUS_FILE": str(status), gate.COMMENTS_FILE_VARIABLE: str(comments)}
+            env = {"RELEASE_GATE_STATUS_FILE": str(status), gate.COMMENTS_FILE_VARIABLE: str(comments),
+                   gate.CODEX_FILE_VARIABLE: str(codex)}
             for coverage, expected in (("not_covered", 1), ("covered", 0)):
                 real.write_text(json.dumps(real_2d_report(coverage, reason="limit_reached")), encoding="utf-8")
                 output = io.StringIO()
@@ -1071,7 +1408,7 @@ class GitCollectionTests(unittest.TestCase):
                                        "--smoke-report", str(smoke), "--real-2d-report", str(real)])
                 self.assertEqual(code_, expected, output.getvalue())
                 result = json.loads(output.getvalue())
-                self.assertEqual(result["warnings"], ["#12：缺少首行为「需求分析」的评论（小修豁免由门禁 Agent 判断）"])
+                self.assertEqual(result["warnings"], ["#12：Issue 正文和评论里都没有「调研」或「需求分析」的字样（小修豁免由门禁 Agent 判断）"])
             # A later runtime change makes the same row stale.
             self.write(repo, "src/a.ts", "export const a = 1\n")
             self.git(repo, "commit", "-q", "-m", "fix: a\n\nIssue: #12")
@@ -1203,6 +1540,330 @@ class RealCallTests(unittest.TestCase):
         self.assertNotIn("private-fixture", text)
         self.assertNotIn("secret-model", text)
         self.assertIn("第 1 项（#779）", text)
+
+
+PR_HEAD = "6d6ace61b5c4544cf5bd969c9fb0b8bb48b73e0e"
+CODEX_BOT = "chatgpt-codex-connector[bot]"
+# The marker as GitHub shows it on a real merged pull request (#917): one HTML comment with the JSON.
+REAL_CODEX_BODY = (
+    "<!-- codex-pull-request-review-summary -->\n"
+    '<!-- codex-review-state:v1 {"code_review":{"commit_sha":"6d6ace61b5c4544cf5bd969c9fb0b8bb48b73e0e",'
+    '"has_any_findings":false,"has_unresolved_findings":false,"status":"completed"},'
+    '"security_review":{"commit_sha":null,"has_any_findings":null,"has_unresolved_findings":null,"status":null}} -->\n\n'
+    "<details>\n<summary><strong>Codex Review Summary</strong>: Completed</summary>\n</details>")
+
+
+def codex_comment(sha=PR_HEAD, status="completed", unresolved=False, author=CODEX_BOT, updated=None, review="code_review"):
+    """A Codex state comment; review names the object the code review state sits under."""
+    state = {review: {"commit_sha": sha, "has_any_findings": bool(unresolved), "has_unresolved_findings": unresolved,
+                      "status": status},
+             "security_review": {"commit_sha": None, "has_any_findings": None, "has_unresolved_findings": None,
+                                 "status": None}}
+    comment = {"author": author, "body": "<!-- codex-pull-request-review-summary -->\n<!-- codex-review-state:v1 "
+               + json.dumps(state, separators=(",", ":")) + " -->\n\nsummary"}
+    if updated:
+        comment["updated_at"] = updated
+    return comment
+
+
+def codex_review(*comments, head=PR_HEAD):
+    return {"head": head, "state": gate.codex_state(list(comments)), "error": None}
+
+
+class CodexReviewTests(unittest.TestCase):
+    """#738: the last Codex review of every pull request in the range must be complete, on the PR head, with no
+    unresolved finding; the same in both phases. The marker is read only from Codex's own comments."""
+
+    def test_the_marker_of_a_real_comment_is_read(self):
+        state = gate.codex_state([{"author": "LeXwDeX", "body": "@codex review"},
+                                  {"author": "chatgpt-codex-connector", "body": REAL_CODEX_BODY}])
+        self.assertEqual(state, {"commit_sha": PR_HEAD, "has_any_findings": False, "has_unresolved_findings": False,
+                                 "status": "completed"})
+
+    def test_only_codex_authored_comments_count_and_the_last_one_wins(self):
+        forged = codex_comment(author="LeXwDeX")
+        self.assertIsNone(gate.codex_state([forged]))
+        self.assertIsNone(gate.codex_state([{"author": CODEX_BOT, "body": "<!-- codex-review-state:v1 {not json} -->"}]))
+        self.assertIsNone(gate.codex_state([{"author": CODEX_BOT, "body": '<!-- codex-review-state:v1 {"code_review": 3} -->'}]))
+        self.assertIsNone(gate.codex_state([]))
+        later = codex_comment(status="in_progress")
+        self.assertEqual(gate.codex_state([codex_comment(), later])["status"], "in_progress")
+        self.assertEqual(gate.codex_state([later, codex_comment()])["status"], "completed")
+        # A comment Codex edited in place after a newer one was written is the latest activity.
+        self.assertEqual(gate.codex_state([codex_comment(status="in_progress", updated="2026-12-06T15:00:00Z"),
+                                           codex_comment(updated="2026-12-06T14:00:00Z")])["status"], "in_progress")
+
+    def decide(self, phase, reviews, error=None, given=True):
+        codex = {"prs": reviews, "error": error} if given else None
+        keys = {"dev-test": ("smoke.json", json.dumps(key_report("dev-test", HEAD))),
+                "prod": ("prod.json", json.dumps(key_report("prod", HEAD)))}
+        return gate.decide(v196_changes([gate.MATRIX_PATH]), matrix(passing_rows()), rules(), phase=phase,
+                           key_reports=keys, codex=codex)
+
+    def test_a_completed_review_of_the_head_without_findings_passes_in_both_phases(self):
+        for phase in gate.PHASES:
+            with self.subTest(phase=phase):
+                result = self.decide(phase, {917: codex_review(codex_comment())})
+                self.assertEqual(result["status"], "pass", result["reasons"])
+                self.assertTrue(result["codex"]["given"])
+                self.assertEqual(result["codex"]["problems"], [])
+                self.assertIn("Codex 审核（#738）", gate.render(result))
+
+    def test_every_unfinished_or_unresolved_state_fails_in_both_phases(self):
+        other = "0" * 40
+        cases = {
+            "没有 Codex 审核状态标记": codex_review(),
+            "状态是 in_progress": codex_review(codex_comment(status="in_progress")),
+            "状态是 failed": codex_review(codex_comment(status="failed")),
+            "没有状态": codex_review(codex_comment(status=None)),
+            "审核的是 00000000，不是 PR 当前 head 6d6ace61": codex_review(codex_comment(sha=other)),
+            "没有 commit_sha": codex_review(codex_comment(sha=None)),
+            "commit_sha 不是 40 位小写十六进制": codex_review(codex_comment(sha=PR_HEAD.upper())),
+            "有未解决发现": codex_review(codex_comment(unresolved=True)),
+            "未写明是否有未解决发现": codex_review(codex_comment(unresolved=None)),
+            "状态是 in_progress ": codex_review(codex_comment(), codex_comment(status="in_progress")),
+            "读不到 Codex 审核状态（HTTP 403）": {"head": PR_HEAD, "state": None, "error": "HTTP 403"},
+            "没有 Codex 审核状态标记 ": {"head": None, "state": None, "error": None},
+        }
+        for expected, review in cases.items():
+            for phase in gate.PHASES:
+                with self.subTest(case=expected, phase=phase):
+                    result = self.decide(phase, {917: review})
+                    self.assertEqual(result["status"], "fail")
+                    self.assertIn("#917：" + expected.strip(), "\n".join(result["reasons"]))
+                    self.assertTrue(result["reasons"][0].startswith("Codex 审核："))
+
+    def test_a_security_review_state_or_an_old_complete_review_does_not_stand_in(self):
+        # Only the code review counts: a marker whose code_review is missing is no marker.
+        review = codex_review(codex_comment(review="security_review"))
+        self.assertIsNone(review["state"])
+        result = self.decide("promote", {917: review})
+        self.assertEqual(result["status"], "fail")
+        # An earlier complete review of an older head is not the review of the head.
+        old = codex_review(codex_comment(sha="1" * 40), head=PR_HEAD)
+        self.assertEqual(self.decide("tag", {917: old})["status"], "fail")
+
+    def test_one_failing_pull_request_fails_the_gate_and_the_others_still_pass(self):
+        result = self.decide("tag", {916: codex_review(codex_comment()), 917: codex_review(codex_comment(unresolved=True))})
+        self.assertEqual(result["status"], "fail")
+        self.assertEqual(sorted(result["codex"]["prs"]), ["916", "917"])
+        self.assertEqual(result["codex"]["prs"]["916"]["problems"], [])
+        self.assertEqual([r for r in result["reasons"] if r.startswith("Codex 审核：")],
+                         ["Codex 审核：#917：有未解决发现"])
+
+    def test_a_pull_request_list_that_cannot_be_read_fails_and_no_pull_request_passes(self):
+        result = self.decide("promote", {}, error="gh 不可用")
+        self.assertEqual(result["status"], "fail")
+        self.assertIn("Codex 审核：读不到本次涉及的 PR（gh 不可用）", result["reasons"])
+        result = self.decide("promote", {})
+        self.assertEqual(result["status"], "pass", result["reasons"])
+        self.assertIn("没有合并的 PR", gate.render(result))
+
+    def test_not_computed_changes_nothing(self):
+        result = self.decide("tag", {}, given=False)
+        self.assertEqual(result["status"], "pass", result["reasons"])
+        self.assertFalse(result["codex"]["given"])
+
+    def test_the_marker_never_relaxes_other_checks(self):
+        text = matrix(passing_rows(last=f"{OLD8} 2026-11-27"))
+        result = gate.decide(v196_changes([gate.MATRIX_PATH]), text, rules(), phase="promote",
+                             key_reports={"dev-test": ("s.json", json.dumps(key_report("dev-test", HEAD)))},
+                             codex={"prs": {917: codex_review(codex_comment())}, "error": None})
+        self.assertEqual(result["status"], "fail")
+
+    def test_reviews_come_from_the_file_or_the_fetch_once_per_pull_request(self):
+        with tempfile.TemporaryDirectory() as folder:
+            path = Path(folder, "codex.json")
+            path.write_text(json.dumps({"prs": {"917": {"head": PR_HEAD, "comments": [codex_comment()]},
+                                                "918": {"head": PR_HEAD, "comments": []}}}), encoding="utf-8")
+            reviews = gate.codex_reviews([917, 918, 919, 917], {gate.CODEX_FILE_VARIABLE: str(path)})
+            self.assertEqual(reviews[917]["state"]["status"], "completed")
+            self.assertEqual(reviews[917]["head"], PR_HEAD)
+            self.assertIsNone(reviews[918]["state"])
+            self.assertIsNone(reviews[919]["state"])
+            broken = gate.codex_reviews([917], {gate.CODEX_FILE_VARIABLE: "/nonexistent/c.json"})
+            self.assertIn("不可读", broken[917]["error"])
+        self.assertIn("gh 不可用", gate.codex_reviews([5], {})[5]["error"])
+        calls = []
+
+        def fetch(number):
+            calls.append(number)
+            if number == 6:
+                raise gate.UsageError("gh api 失败：HTTP 404")
+            return {"head": PR_HEAD, "comments": [codex_comment()]}
+        reviews = gate.codex_reviews([5, 6, 5], {}, fetch)
+        self.assertEqual(calls, [5, 6])
+        self.assertEqual(reviews[5]["state"]["status"], "completed")
+        self.assertIn("HTTP 404", reviews[6]["error"])
+
+    def test_pull_requests_come_from_merge_subjects_and_the_commit_lookup(self):
+        calls = []
+
+        def fetch(sha):
+            calls.append(sha)
+            return {"a" * 40: [917], "b" * 40: [917, 916]}.get(sha, [])
+        numbers, error = gate.codex_pull_numbers(["a" * 40, "b" * 40, "c" * 40], [706], {}, fetch)
+        self.assertEqual((numbers, error), ([706, 916, 917], None))
+        self.assertEqual(calls, ["a" * 40, "b" * 40, "c" * 40])
+
+        def failing(sha):
+            raise gate.UsageError("gh api 失败：HTTP 403")
+        numbers, error = gate.codex_pull_numbers(["a" * 40], [706], {}, failing)
+        self.assertIn("HTTP 403", error)
+        self.assertIn("gh 不可用", gate.codex_pull_numbers(["a" * 40], [], {})[1])
+        with tempfile.TemporaryDirectory() as folder:
+            path = Path(folder, "codex.json")
+            path.write_text(json.dumps({"pulls": {"aaaaaaaa": [917]}}), encoding="utf-8")
+            env = {gate.CODEX_FILE_VARIABLE: str(path)}
+            # A commit the file does not list is unknown, like a failing lookup; a direct push is listed as [].
+            numbers, error = gate.codex_pull_numbers(["a" * 40, "c" * 40], [706], env)
+            self.assertEqual(numbers, [706, 917])
+            self.assertIn("cccccccc", error)
+            empty = Path(folder, "empty.json")
+            empty.write_text("{}", encoding="utf-8")
+            self.assertIn("没有列出提交", gate.codex_pull_numbers(["a" * 40], [], {gate.CODEX_FILE_VARIABLE: str(empty)})[1])
+            path.write_text(json.dumps({"pulls": {"aaaaaaaa": [917], "cccccccc": []}}), encoding="utf-8")
+            self.assertEqual(gate.codex_pull_numbers(["a" * 40, "c" * 40], [706], env), ([706, 917], None))
+            # A PR number written as a string is not dropped silently: the commit counts as unanswered.
+            path.write_text(json.dumps({"pulls": {"aaaaaaaa": ["917"], "cccccccc": []}}), encoding="utf-8")
+            numbers, error = gate.codex_pull_numbers(["a" * 40, "c" * 40], [706], env)
+            self.assertEqual(numbers, [706])
+            self.assertIn("提交 aaaaaaaa 的 PR 列表不是整数数组", error)
+            self.assertNotIn("没有列出", error)
+            # A scalar next to another key that answers for the same commit is not dropped either.
+            path.write_text(json.dumps({"pulls": {"aaaaaaaa": 917, "a" * 40: [], "cccccccc": []}}), encoding="utf-8")
+            numbers, error = gate.codex_pull_numbers(["a" * 40, "c" * 40], [706], env)
+            self.assertEqual(numbers, [706])
+            self.assertIn("aaaaaaaa", error)
+            self.assertIn("非整数", gate.codex_pull_numbers(["a" * 40], [], {}, lambda sha: ["917"])[1])
+            self.assertIn("不可读", gate.codex_pull_numbers(["a" * 40], [], {gate.CODEX_FILE_VARIABLE: "/nonexistent"})[1])
+
+    def test_a_merge_commit_no_merged_pr_owns_is_not_a_direct_push(self):
+        """#921: a merge commit on the first-parent line whose PR is not marked merged is looked up through its
+        second parent; when that names none either, the gate fails instead of treating it as a direct push."""
+        merge, side, push = "a" * 40, "b" * 40, "c" * 40
+        parents = {merge: [side]}
+        calls = []
+
+        def fetch(sha):
+            calls.append(sha)
+            return {side: [918]}.get(sha, [])
+        # The merge commit itself is owned by nothing, its second parent by #918; the plain commit is a direct push.
+        numbers, error = gate.codex_pull_numbers([merge, push], [], {}, fetch, parents)
+        self.assertEqual((numbers, error), ([918], None))
+        self.assertEqual(calls, [merge, side, push])
+        # Nothing on either side: an error naming the merge commit, not the direct push.
+        numbers, error = gate.codex_pull_numbers([merge, push], [], {}, lambda sha: [], parents)
+        self.assertEqual(numbers, [])
+        self.assertIn("aaaaaaaa", error)
+        self.assertNotIn("cccccccc", error)
+        self.assertIn("不当作直接推送", error)
+        # The first lookup alone is enough, and a merge commit without side parents data keeps the old behaviour.
+        calls.clear()
+        self.assertEqual(gate.codex_pull_numbers([merge], [], {}, lambda sha: calls.append(sha) or [917], parents),
+                         ([917], None))
+        self.assertEqual(calls, [merge])
+        self.assertEqual(gate.codex_pull_numbers([merge], [], {}, lambda sha: []), ([], None))
+        # A failing lookup of the side parent is the lookup error, as for any commit.
+        def failing(sha):
+            if sha == side:
+                raise gate.UsageError("gh api 失败：HTTP 403")
+            return []
+        self.assertIn("HTTP 403", gate.codex_pull_numbers([merge], [], {}, failing, parents)[1])
+        # The injected file answers the same way.
+        with tempfile.TemporaryDirectory() as folder:
+            path = Path(folder, "codex.json")
+            env = {gate.CODEX_FILE_VARIABLE: str(path)}
+            path.write_text(json.dumps({"pulls": {"aaaaaaaa": [], "bbbbbbbb": [918], "cccccccc": []}}), encoding="utf-8")
+            self.assertEqual(gate.codex_pull_numbers([merge, push], [], env, None, parents), ([918], None))
+            path.write_text(json.dumps({"pulls": {"aaaaaaaa": [], "bbbbbbbb": [], "cccccccc": []}}), encoding="utf-8")
+            numbers, error = gate.codex_pull_numbers([merge, push], [], env, None, parents)
+            self.assertIn("合并提交 aaaaaaaa", error)
+            self.assertNotIn("cccccccc", error)
+            # The side parent must be listed too: a missing key is unknown, like a missing commit.
+            path.write_text(json.dumps({"pulls": {"aaaaaaaa": [], "cccccccc": []}}), encoding="utf-8")
+            numbers, error = gate.codex_pull_numbers([merge, push], [], env, None, parents)
+            self.assertIn("没有列出提交 bbbbbbbb", error)
+            self.assertNotIn("不当作直接推送", error)
+            # An octopus merge: any side parent that a merged PR owns is enough.
+            path.write_text(json.dumps({"pulls": {"aaaaaaaa": [], "bbbbbbbb": [], "dddddddd": [919]}}), encoding="utf-8")
+            self.assertEqual(gate.codex_pull_numbers([merge], [], env, None, {merge: [side, "d" * 40]}), ([919], None))
+
+    def test_main_fails_a_locally_merged_branch_without_a_merged_pr(self):
+        with tempfile.TemporaryDirectory() as repo:
+            git = GitCollectionTests().git
+            git(repo, "init", "-q", "-b", "main")
+            Path(repo, "README.md").write_text("x\n", encoding="utf-8")
+            git(repo, "add", "README.md")
+            git(repo, "commit", "-q", "-m", "init")
+            git(repo, "tag", "v0")
+            git(repo, "checkout", "-q", "-b", "feat")
+            Path(repo, "a.txt").write_text("a\n", encoding="utf-8")
+            git(repo, "add", "a.txt")
+            git(repo, "commit", "-q", "-m", "docs: a\n\nIssue: #12")
+            side = git(repo, "rev-parse", "HEAD")
+            git(repo, "checkout", "-q", "main")
+            git(repo, "merge", "-q", "--no-ff", "feat", "-m", "merge: 并入 feat（#12）")
+            head = git(repo, "rev-parse", "HEAD")
+            self.assertEqual(gate.merge_side_parents(repo, "v0", head), {head: [side]})
+            self.assertEqual(gate.merge_side_parents(repo, "v0", side), {})
+            path = Path(repo, "codex.json")
+            for pulls, expected in (({head[:8]: [], side[:8]: []}, "不当作直接推送"),
+                                    ({head[:8]: []}, "没有列出提交")):
+                path.write_text(json.dumps({"pulls": pulls, "prs": {}}), encoding="utf-8")
+                output = io.StringIO()
+                with mock.patch.dict(os.environ, {gate.CODEX_FILE_VARIABLE: str(path)}), contextlib.redirect_stdout(output):
+                    gate.main(["--repo", repo, "--base", "v0", "--head", head, "--json"])
+                result = json.loads(output.getvalue())
+                self.assertEqual(result["status"], "fail")
+                self.assertIn(expected, "\n".join(result["reasons"]))
+            # A "Merge pull request #N" merge names its PR in the subject: it is not an unowned merge, even when the
+            # lookup lists nothing for it or its side parent (the gate goes on to check #13's Codex state).
+            git(repo, "checkout", "-q", "-b", "feat2")
+            Path(repo, "b.txt").write_text("b\n", encoding="utf-8")
+            git(repo, "add", "b.txt")
+            git(repo, "commit", "-q", "-m", "docs: b\n\nIssue: #12")
+            side2 = git(repo, "rev-parse", "HEAD")
+            git(repo, "checkout", "-q", "main")
+            git(repo, "merge", "-q", "--no-ff", "feat2", "-m", "Merge pull request #13 from owner/feat2")
+            head2 = git(repo, "rev-parse", "HEAD")
+            path.write_text(json.dumps({"pulls": {head2[:8]: [], side2[:8]: []}, "prs": {}}), encoding="utf-8")
+            output = io.StringIO()
+            with mock.patch.dict(os.environ, {gate.CODEX_FILE_VARIABLE: str(path)}), contextlib.redirect_stdout(output):
+                gate.main(["--repo", repo, "--base", head, "--head", head2, "--json"])
+            reasons = "\n".join(json.loads(output.getvalue())["reasons"])
+            self.assertNotIn("不当作直接推送", reasons)
+            self.assertIn("#13", reasons)
+
+    def test_main_reads_the_codex_state_of_the_range(self):
+        host = "gw-internal.corp-fixture.invalid"
+        with tempfile.TemporaryDirectory() as repo:
+            git = GitCollectionTests().git
+            git(repo, "init", "-q", "-b", "main")
+            Path(repo, "README.md").write_text("x\n", encoding="utf-8")
+            git(repo, "add", "README.md")
+            git(repo, "commit", "-q", "-m", "init")
+            git(repo, "tag", "v0")
+            git(repo, "checkout", "-q", "-b", "feat")
+            Path(repo, "docs").mkdir()
+            Path(repo, "docs/a.md").write_text("a\n", encoding="utf-8")
+            git(repo, "add", "docs/a.md")
+            git(repo, "commit", "-q", "-m", "docs: a\n\nIssue: #12")
+            git(repo, "checkout", "-q", "main")
+            git(repo, "merge", "-q", "--no-ff", "feat", "-m", "merge: 并入 feat（#12）")
+            head = git(repo, "rev-parse", "HEAD")
+            self.assertEqual(gate.first_parent_commits(repo, "v0", head), [head])
+            path = Path(repo, "codex.json")
+            path.write_text(json.dumps({
+                "pulls": {head[:8]: [20]},
+                "prs": {"20": {"head": PR_HEAD, "comments": [codex_comment(sha="2" * 40, author=host)]}}}), encoding="utf-8")
+            output = io.StringIO()
+            with mock.patch.dict(os.environ, {gate.CODEX_FILE_VARIABLE: str(path)}), contextlib.redirect_stdout(output):
+                gate.main(["--repo", repo, "--base", "v0", "--head", head, "--json"])
+            result = json.loads(output.getvalue())
+            self.assertEqual(sorted(result["codex"]["prs"]), ["20"])
+            self.assertIn("Codex 审核：#20：没有 Codex 审核状态标记（codex-review-state）", "\n".join(result["reasons"]))
+            self.assertNotIn(host, json.dumps(result, ensure_ascii=False))
 
 
 if __name__ == "__main__":

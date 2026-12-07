@@ -1831,6 +1831,9 @@ func (orchestrator *Orchestrator) Process(
 	// the card instead of writing itself again in a follow-up round.
 	var openedCards *choiceOpenedCalls
 	processCtx, openedCards = withChoiceOpenedCalls(processCtx)
+	// #832: a run that starts after a wait or a restart knows nothing of the
+	// card its reply opened before; the card still waiting counts.
+	orchestrator.noteWaitingCards(ctx, command, openedCards)
 
 	// 恢复路径的持久化任务绑定必须在 assistant.ToolCalls 被重赋值
 	// 之前捕获：B11 恢复重放对已绑定调用直进观察等待，不重建输入。
@@ -1984,8 +1987,9 @@ func (orchestrator *Orchestrator) Process(
 	// followUpErr is the follow-up request's failure that ended the loop, if
 	// any; a reply left empty by it is told from it.
 	var followUpErr error
-	// cardStands says the reply holds a card that opened in this run and still
-	// waits for the person (#827): the card is then the reply's content, so a
+	// cardStands says the reply holds a card that opened in this run, or that
+	// waited under the reply when the run started (#832), and still waits for
+	// the person (#827): the card is then the reply's content, so a
 	// follow-up round that writes nothing is not an empty reply and the reply
 	// is not a missing result. A turn that failed or whose follow-up broke
 	// keeps its own notes.
@@ -2288,6 +2292,9 @@ func (orchestrator *Orchestrator) Process(
 			completion,
 			toolContent,
 		)
+		// #832: the retry layer does not send this round again for writing
+		// nothing when a card stands.
+		followUp.CardOpened = cardStands()
 		// #638: a round after tool results sends the turn's follow-up level
 		// (the person's choice, else the profile's tool_followup level); the
 		// first round of the turn kept the turn's own level.
@@ -2590,6 +2597,10 @@ func (orchestrator *Orchestrator) agentRequest(
 		domainContexts = snapshot.DomainContext
 	}
 	sections := &promptSectionList{}
+	// The approval mode is read once per model request and shared by the
+	// approval, candidates and step blocks (#872): a switch while the request
+	// is assembled cannot split them, and the next request reads it again.
+	approval := orchestrator.readApprovalMode(ctx, ownerID, sessionID)
 	sections.add("base", basePrompt)
 	if domainContext := domainContexts[options.CreativeDomain]; domainContext != "" {
 		sections.add("domain", "\n\n"+domainContext)
@@ -2604,16 +2615,16 @@ func (orchestrator *Orchestrator) agentRequest(
 		sections.add("skill_directory", orchestrator.skillDirectoryPrompt(ctx, registry, scope, options))
 		sections.add("concept_directions", orchestrator.conceptDirectionsPrompt(registry, scope))
 		sections.add("session_parameters", orchestrator.sessionParametersPrompt(ownerID, sessionID))
-		sections.add("candidates", orchestrator.candidatesPrompt(registry, scope))
+		sections.add("candidates", orchestrator.candidatesPrompt(registry, scope, approval))
 		sections.add("scope", orchestrator.scopePrompt(registry, scope))
 	}
 	// The session's real approval mode follows the scope it must not be mixed
 	// up with (#7).
-	sections.add("approval", orchestrator.approvalModePrompt(ctx, ownerID, sessionID))
+	sections.add("approval", orchestrator.approvalModePrompt(ctx, ownerID, sessionID, approval))
 	// The 3D step facts follow the approval section and appear only in a
 	// steps session (#330): the mode, the asset's used steps, the three
 	// providers' balances and what one step costs.
-	sections.add("step_policy", orchestrator.stepPolicyPrompt(ctx, ownerID, sessionID))
+	sections.add("step_policy", orchestrator.stepPolicyPrompt(ctx, ownerID, sessionID, approval))
 	// The scene-decomposition guidance (#331) appears only where the turn
 	// carries a picture of a project whose deployment offers production
 	// lists and propose_asset_list; it is server-injected like step_policy.

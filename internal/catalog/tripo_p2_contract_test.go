@@ -45,9 +45,11 @@ func TestTripoP2OfferingsPublishTheListedNativePriceAndLowPolyContract(t *testin
 				t.Fatal("missing Offering")
 			}
 			// #294 moved the revision on from the priced 2026-11-08.192.1: the quad
-			// parameter now says what a real P2 task delivered.
-			if !o.Enabled || o.Revision != "2026-11-12.294.1" {
-				t.Fatalf("P2 must be enabled at the quad-delivery revision: enabled=%v revision=%q", o.Enabled, o.Revision)
+			// parameter now says what a real P2 task delivered. #834 moved it on
+			// again: texture_version drops the retired v2.5 and fast is no longer
+			// kept to one version.
+			if !o.Enabled || o.Revision != "2026-12-04.834.1" {
+				t.Fatalf("P2 must be enabled at the #834 revision: enabled=%v revision=%q", o.Enabled, o.Revision)
 			}
 			if o.Capability != tc.capability {
 				t.Fatalf("capability = %q, want %q", o.Capability, tc.capability)

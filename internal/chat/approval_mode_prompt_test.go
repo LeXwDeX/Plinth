@@ -3,6 +3,7 @@ package chat_test
 import (
 	"context"
 	"errors"
+	"strconv"
 	"strings"
 	"testing"
 
@@ -80,6 +81,10 @@ type approvalPromptCase struct {
 	budget *budget.Summary
 	// failLookup makes the session read fail from the turn on.
 	failLookup bool
+	// window overrides approval_policy.generation_checkpoint (#856).
+	window map[string]int
+	// policy edits the shipped approval policy before the turn.
+	policy func(*catalog.ChatApprovalPolicySchema)
 }
 
 // approvalPromptSystem runs one turn of a session set up by c, with the
@@ -96,6 +101,13 @@ func approvalPromptSystem(t *testing.T, c approvalPromptCase) string {
 	schema.Agent.SystemPrompt = shipped.Agent.SystemPrompt
 	schema.AgentScope = shipped.AgentScope
 	schema.ApprovalPolicy = shipped.ApprovalPolicy
+	schema.Candidates = shipped.Candidates
+	if c.window != nil {
+		schema.ApprovalPolicy.GenerationCheckpoint = c.window
+	}
+	if c.policy != nil {
+		c.policy(&schema.ApprovalPolicy)
+	}
 	schema.Tools = shipped.Tools
 	repository := &sessionLookupRepository{memoryChatRepository: newMemoryChatRepository()}
 	service := newChatServiceWith(t, repository, func(config *chat.ServiceConfig) {
@@ -329,5 +341,82 @@ func TestBudgetPromptStatesTheNoteOfEachPlanState(t *testing.T) {
 				t.Errorf("a %s plan still says %q", state, unwanted)
 			}
 		}
+	}
+}
+
+// #856: the approval window the Agent reads is the Schema's number, filled in
+// when the block is rendered, never a copy written into the text.
+func TestApprovalModePromptTakesTheWindowFromTheSchema(t *testing.T) {
+	window := map[string]int{"auto": 37, "budget": 58}
+	for name, testCase := range map[string]struct {
+		session    approvalPromptCase
+		want       []string
+		wantAbsent []string
+	}{
+		"auto": {approvalPromptCase{mode: "auto", window: window},
+			[]string{"本会话每批准满 37 步，下一步会出一张批准卡"}, []string{"满 100 步", "满 58 步"}},
+		"budget": {approvalPromptCase{mode: "budget", window: window},
+			[]string{"本会话每批准满 58 步，下一步会出一张批准卡", "本会话每批准满 58 步，下一步出一次批准卡"},
+			[]string{"满 100 步", "满 37 步"}},
+	} {
+		system := approvalPromptSystem(t, testCase.session)
+		for _, want := range testCase.want {
+			if !strings.Contains(system, want) {
+				t.Errorf("%s: the system context omits %q", name, want)
+			}
+		}
+		for _, absent := range testCase.wantAbsent {
+			if strings.Contains(system, absent) {
+				t.Errorf("%s: the system context carries %q", name, absent)
+			}
+		}
+		if strings.Contains(system, "{checkpoint}") {
+			t.Errorf("%s: the placeholder stays unfilled", name)
+		}
+	}
+	// The texts the budget block inserts (the notes and the no-plan text) are
+	// filled with the same window as its template.
+	system := approvalPromptSystem(t, approvalPromptCase{mode: "budget", window: window,
+		policy: func(policy *catalog.ChatApprovalPolicySchema) {
+			policy.Budget.NoPlanText += "（计划外每满 {checkpoint} 步确认）"
+			policy.Budget.AutoApprovalNote += "（预算外每满 {checkpoint} 步确认）"
+			for index := range policy.Budget.States {
+				if policy.Budget.States[index].Note != "" {
+					policy.Budget.States[index].Note += "（每满 {checkpoint} 步确认）"
+				}
+			}
+		}})
+	if !strings.Contains(system, "计划外每满 58 步确认") || strings.Contains(system, "{checkpoint}") {
+		t.Errorf("the inserted budget texts keep the placeholder: %q", system)
+	}
+	// With the shipped Schema the rendered number is the shipped window.
+	shipped, err := catalog.LoadDefault()
+	if err != nil {
+		t.Fatal(err)
+	}
+	policy := shipped.Application().Chat.ApprovalPolicy
+	system = approvalPromptSystem(t, approvalPromptCase{mode: "auto"})
+	if want := "本会话每批准满 " + strconv.Itoa(policy.GenerationCheckpoint["auto"]) + " 步"; !strings.Contains(system, want) {
+		t.Errorf("the auto context omits %q", want)
+	}
+}
+
+// #856: the candidates block teaches how to declare candidates in a plan, and
+// only the approve ("budget") mode may be asked for a plan. The auto and strict
+// modes tell the Agent not to propose or submit one, so the block must not
+// reach them.
+func TestCandidatesBlockOnlyReachesTheApproveMode(t *testing.T) {
+	const head = "候选（#242）"
+	if system := approvalPromptSystem(t, approvalPromptCase{mode: "budget"}); !strings.Contains(system, head) ||
+		!strings.Contains(system, "不要为了候选主动提议计划") {
+		t.Errorf("an approve session lacks the candidates block: %q", system)
+	}
+	for _, mode := range []string{"", "auto", "manual", "yolo"} {
+		if system := approvalPromptSystem(t, approvalPromptCase{mode: mode}); strings.Contains(system, head) {
+			t.Errorf("mode %q carries the candidates block", mode)
+		}
+	}
+	if system := approvalPromptSystem(t, approvalPromptCase{mode: "budget", failLookup: true}); strings.Contains(system, head) {
+		t.Error("a failed mode lookup still carries the candidates block")
 	}
 }

@@ -100,8 +100,12 @@ func TestTripoP2NormalizeEnforcesFaceLimitAndFastTextureRules(t *testing.T) {
 	} else if values["texture_version"] != "v3.5-20260815" {
 		t.Fatalf("fast texture lost the v3.5 version: %+v", values["texture_version"])
 	}
-	if _, err = normalizeP2(t, offering, map[string]any{"texture_quality": "fast", "texture_version": "v3.0-20250812"}); err == nil || !strings.Contains(err.Error(), "仅支持纹理模型版本") {
-		t.Fatalf("fast texture with v3.0 accepted: %v", err)
+	// #834: v3.0 runs as v3.5 upstream (official models/p2, checked 2026-12-04), so
+	// fast is no longer kept to one texture version.
+	if values, err = normalizeP2(t, offering, map[string]any{"texture_quality": "fast", "texture_version": "v3.0-20250812"}); err != nil {
+		t.Fatalf("fast texture with v3.0 refused: %v", err)
+	} else if values["texture_version"] != "v3.0-20250812" {
+		t.Fatalf("fast texture changed the version the person chose: %+v", values["texture_version"])
 	}
 	if values, err = normalizeP2(t, offering, map[string]any{"texture": false}); err != nil {
 		t.Fatal(err)

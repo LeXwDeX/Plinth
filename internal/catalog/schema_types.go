@@ -1847,8 +1847,8 @@ type CanvasFrontendSchema struct {
 	// SendSaveWaitMilliseconds bounds how long a chat send waits for the board's pending saves
 	// (the debounced node save, unuploaded brush bitmaps) before it goes out anyway (#709): the
 	// server then reads the board as it is on screen. The wait puts nothing of the board into the turn.
-	SendSaveWaitMilliseconds       int     `json:"send_save_wait_milliseconds"`
-	ModelCaptureLongEdgePixels     int     `json:"model_capture_long_edge_pixels"`
+	SendSaveWaitMilliseconds   int `json:"send_save_wait_milliseconds"`
+	ModelCaptureLongEdgePixels int `json:"model_capture_long_edge_pixels"`
 	// ToThreeDLongEdgePixels is the long edge of the board picture handed to an image-to-3D Offering when no
 	// 2D output size names exact pixels (the artboard itself is only max_edge units across).
 	ToThreeDLongEdgePixels int                  `json:"to_3d_long_edge_pixels"`
@@ -2267,18 +2267,18 @@ type CanvasKeyboardSchema struct {
 	MaskExitKey    string   `json:"mask_exit_key"`
 	DeleteKeys     []string `json:"delete_keys"`
 	// Shortcuts are written as "mod+alt+shift+e": modifiers (mod = Ctrl or Cmd) joined with the key by "+".
-	GenerateShortcut        string `json:"generate_shortcut"`
-	LockShortcut            string `json:"lock_shortcut"`
-	MergeVisibleShortcut    string `json:"merge_visible_shortcut"`
-	CutShortcut             string `json:"cut_shortcut"`
-	DuplicateShortcut       string `json:"duplicate_shortcut"`
-	DeselectShortcut        string `json:"deselect_shortcut"`
-	ZoomInShortcut          string `json:"zoom_in_shortcut"`
-	ZoomOutShortcut         string `json:"zoom_out_shortcut"`
-	ZoomActualShortcut      string `json:"zoom_actual_shortcut"`
-	ZoomSelectionShortcut   string `json:"zoom_selection_shortcut"`
-	LayersPanelShortcut     string `json:"layers_panel_shortcut"`
-	HistoryPanelShortcut    string `json:"history_panel_shortcut"`
+	GenerateShortcut      string `json:"generate_shortcut"`
+	LockShortcut          string `json:"lock_shortcut"`
+	MergeVisibleShortcut  string `json:"merge_visible_shortcut"`
+	CutShortcut           string `json:"cut_shortcut"`
+	DuplicateShortcut     string `json:"duplicate_shortcut"`
+	DeselectShortcut      string `json:"deselect_shortcut"`
+	ZoomInShortcut        string `json:"zoom_in_shortcut"`
+	ZoomOutShortcut       string `json:"zoom_out_shortcut"`
+	ZoomActualShortcut    string `json:"zoom_actual_shortcut"`
+	ZoomSelectionShortcut string `json:"zoom_selection_shortcut"`
+	LayersPanelShortcut   string `json:"layers_panel_shortcut"`
+	HistoryPanelShortcut  string `json:"history_panel_shortcut"`
 	// NudgePixels / NudgeLargePixels are the arrow-key (and Shift+arrow) move distances in canvas pixels.
 	NudgePixels      float64 `json:"nudge_pixels"`
 	NudgeLargePixels float64 `json:"nudge_large_pixels"`
@@ -4264,11 +4264,19 @@ type ChatThreeViewFrontSchema struct {
 // cannot see.
 type ChatThreeViewAppearanceSchema struct {
 	// SubjectThreshold is the colour distance from the background that makes a
-	// pixel part of the subject (the measure of model_review.reference).
-	SubjectThreshold float64                    `json:"subject_threshold"`
-	Palette          ChatThreeViewPaletteSchema `json:"palette"`
-	Parts            ChatThreeViewPartsSchema   `json:"parts"`
-	Mirror           ChatThreeViewMirrorSchema  `json:"mirror"`
+	// pixel part of the subject (the measure of model_review.reference); the
+	// palette reads the pixels that pass it.
+	SubjectThreshold float64 `json:"subject_threshold"`
+	// SilhouetteThreshold is the colour distance from the background within
+	// which a pixel still counts as background when the views' silhouettes are
+	// found: the background is filled in from the picture edge through such
+	// pixels and whatever it cannot reach is the subject, holes included, so a
+	// pale subject on a light backdrop keeps a whole outline (#826). Zero uses
+	// SubjectThreshold.
+	SilhouetteThreshold float64                    `json:"silhouette_threshold,omitempty"`
+	Palette             ChatThreeViewPaletteSchema `json:"palette"`
+	Parts               ChatThreeViewPartsSchema   `json:"parts"`
+	Mirror              ChatThreeViewMirrorSchema  `json:"mirror"`
 }
 
 // ChatThreeViewPaletteSchema bounds the dominant-colour difference. MaxDistance
@@ -6284,6 +6292,13 @@ type ChatToolProcessingSchema struct {
 	// service to use when two or more available Offerings accept the source
 	// and the call names none (#321). Without it the first compatible one runs.
 	Choice *ChatToolOfferingChoiceSchema `json:"choice,omitempty"`
+	// SourceProviderFirst lists the capabilities (steps) for which the model's
+	// own provider runs the step (#839): when a service of the source's
+	// provider accepts the source only those are candidates; when none does,
+	// nothing is submitted and one explanation card (Choice.SourceProviderQuestion)
+	// offers the other services. A service the person named or an explicit
+	// offering_id runs as given. Needs Choice.
+	SourceProviderFirst []schemacontract.Capability `json:"source_provider_first,omitempty"`
 }
 
 // ChatToolOfferingChoiceSchema declares how a processing tool names its
@@ -6304,6 +6319,12 @@ type ChatToolOfferingChoiceSchema struct {
 	// enabled for the step but whose runtime configuration is not available
 	// (#128). {step} is substituted; {offering} is not allowed.
 	UnavailableOffering string `json:"unavailable_offering"`
+	// SourceProviderContent is the tool result text when the explanation card
+	// of SourceProviderFirst was created ({step} is substituted); the Agent
+	// reads it, it is not translated. SourceProviderQuestion is what the card
+	// shows the person (no placeholders, translated in the turn locale).
+	SourceProviderContent  string `json:"source_provider_content,omitempty"`
+	SourceProviderQuestion string `json:"source_provider_question,omitempty"`
 }
 
 type ChatToolProcessingPlanSchema struct {

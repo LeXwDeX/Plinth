@@ -118,7 +118,7 @@ func TestLegacyAssetProxyRepositoryFallsBackToNativeCurrentAttempt(
 			current_attempt_id, materialize_failures, version,
 			created_at, updated_at, finished_at
 		) VALUES (
-			'task-native', 'owner-1', 'image-to-3d', ?, '{}',
+			'task-native', 'owner-1', 'image-to-3d', ?, '{"material":"None"}',
 			'', '', 'SUCCEEDED', 100,
 			'attempt-native', 0, 7,
 			'2026-07-01T00:00:00Z', '2026-07-02T00:00:00Z',
@@ -158,6 +158,7 @@ func TestLegacyAssetProxyRepositoryFallsBackToNativeCurrentAttempt(
 		record.Offering.ID != offering.ID ||
 		record.UpstreamJob == nil ||
 		record.UpstreamJob.RemoteID != "remote-native" ||
+		string(record.Input) != `{"material":"None"}` ||
 		record.Data != `{"thumbnail_url":"https://assets.test/old.png"}` {
 		t.Fatalf("native legacy task = %#v, found=%v", record, found)
 	}

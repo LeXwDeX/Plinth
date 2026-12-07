@@ -101,15 +101,68 @@ func TestRodinDownloadFilesDeclarationIsValidated(t *testing.T) {
 		"undeclared model": `[{"name_suffix":"_pbr.obj"}]`,
 		"unknown field":    `[{"name_suffix":"_pbr.glb","role":"model"}]`,
 		"not a list":       `{"name_suffix":"_pbr.glb"}`,
+		// #834: a rule's when names a field of the request and compares it to a
+		// string; anything else is a declaration error, not a rule that never fires.
+		"when unknown field": `[{"name_suffix":"_pbr.glb","when":{"parameter":"material","operator":"equals","value":"None"}}]`,
+		"when bad operator":  `[{"name_suffix":"_pbr.glb","when":{"parameter":"geometry_file_format","operator":"truthy"}}]`,
+		"when empty value":   `[{"name_suffix":"_pbr.glb","when":{"parameter":"geometry_file_format","operator":"equals","value":""}}]`,
+		"when not a string":  `[{"name_suffix":"_pbr.glb","when":{"parameter":"geometry_file_format","operator":"equals","value":1}}]`,
+		// Model rules that all carry a when must cover every run (an equals and a
+		// not-equals on the same value); otherwise an uncovered run selects nothing
+		// and fails only after the upstream has charged.
+		"when leaves runs without a model": `[{"name_suffix":"_pbr.glb","when":{"parameter":"geometry_file_format","operator":"equals","value":"glb"}}]`,
+		"when pair on different values": `[{"name_suffix":"_pbr.glb","when":{"parameter":"geometry_file_format","operator":"equals","value":"glb"}},` +
+			`{"name":"base.glb","when":{"parameter":"geometry_file_format","operator":"not-equals","value":"fbx"}}]`,
 	} {
 		t.Run(name, func(t *testing.T) {
 			step := declaredFilesOffering()
 			step.ProviderOptions = json.RawMessage(`{"endpoint":"rodin","observe_endpoint":"status","download_endpoint":"download",` +
 				`"request_template":{"tier":"Gen-2.5-Extreme-High","geometry_file_format":"glb"},"download_files":` + files + `}`)
-			if err := hyper3d.ValidateOffering(step); err == nil {
+			err := hyper3d.ValidateOffering(step)
+			if err == nil {
 				t.Fatal("invalid download_files accepted")
 			}
+			if strings.HasPrefix(name, "when leaves") || strings.HasPrefix(name, "when pair") {
+				if !strings.Contains(err.Error(), "equals 与 not-equals") {
+					t.Fatalf("rejected for another reason: %v", err)
+				}
+			}
 		})
+	}
+}
+
+func TestRodinDownloadFilesWhenOnATemplateFieldIsValid(t *testing.T) {
+	step := declaredFilesOffering()
+	step.ProviderOptions = json.RawMessage(`{"endpoint":"rodin","observe_endpoint":"status","download_endpoint":"download",` +
+		`"request_template":{"tier":"Gen-2.5-Extreme-High","geometry_file_format":"glb"},` +
+		`"download_files":[{"name_suffix":"_pbr.glb","when":{"parameter":"geometry_file_format","operator":"equals","value":"glb"}},` +
+		`{"name":"base.glb","when":{"parameter":"geometry_file_format","operator":"not-equals","value":"glb"}}]}`)
+	if err := hyper3d.ValidateOffering(step); err != nil {
+		t.Fatal(err)
+	}
+	// The equals rule applies: the template sends glb, so the PBR pack is the model.
+	result := observeWithList(t, step, []map[string]string{
+		{"name": "base_high_pbr.glb", "path": "/u/pack/glb/base_high_pbr.glb"},
+	})
+	if result.Phase != generation.UpstreamCompleted || len(result.Artifacts) != 1 {
+		t.Fatalf("a rule whose when holds did not select its file: %#v", result)
+	}
+	// Only the not-equals rule applies: the PBR pack is not selected and the run keeps waiting.
+	step.ProviderOptions = json.RawMessage(strings.Replace(string(step.ProviderOptions), `"geometry_file_format":"glb"}`, `"geometry_file_format":"fbx"}`, 1))
+	result = observeWithList(t, step, []map[string]string{
+		{"name": "base_high_pbr.glb", "path": "/u/pack/glb/base_high_pbr.glb"},
+	})
+	if result.Phase != generation.UpstreamRunning || len(result.Artifacts) != 0 {
+		t.Fatalf("a rule whose when does not hold selected a file: %#v", result)
+	}
+	// The not-equals rule covers that run: once its file is listed, it is the model.
+	result = observeWithList(t, step, []map[string]string{
+		{"name": "base_high_pbr.glb", "path": "/u/pack/glb/base_high_pbr.glb"},
+		{"name": "base.glb", "path": "/u/pack/glb/base.glb"},
+	})
+	if result.Phase != generation.UpstreamCompleted || len(result.Artifacts) != 1 ||
+		!strings.HasSuffix(result.Artifacts[0].Locator, "/pack/glb/base.glb") {
+		t.Fatalf("the not-equals rule did not select its file: %#v", result)
 	}
 }
 

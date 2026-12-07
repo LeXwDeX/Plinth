@@ -264,13 +264,19 @@ func TestOpenAIImagesMissingResultIsNotSuccess(t *testing.T) {
 	requireProtocolFailure(t, err)
 }
 
+// Seedream 4.5 停服并从 Catalog 移除（#933）；这三个测试按仍在服务的 Seedream 5.5
+// 的官方契约（核对日 2026-12-03，docs/provider-schema-architecture.md）重写：
+// 同一个端点与协议，请求体只带 5.5 声明的字段（没有组图字段，输出固定 PNG，
+// 尺寸是明确的宽x高）。随 4.5 删除的是它独有的规则：组图字段 sequential_image_generation
+// 与 max_images 的接线、2K/4K 档位词经 legacy_values 落到明确尺寸、14 张参考图上限、
+// 参考图与生成图合计 15 张、JPEG 交付。
 func TestSeedreamGenerationMatchesOfficialContract(t *testing.T) {
 	c, err := catalog.LoadDefault()
 	if err != nil {
 		t.Fatal(err)
 	}
-	offering, input := normalizedInput(t, c, "jimeng/seedream-4-5/text-to-image",
-		`{"prompt":"水墨山水","size":"2K","sequential_image_generation":"auto","max_images":3}`)
+	offering, input := normalizedInput(t, c, "jimeng/seedream-5-5/text-to-image",
+		`{"prompt":"水墨山水","size":"3840x2160","background":"transparent"}`)
 	upstream := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		if r.Method != http.MethodPost || r.URL.Path != "/api/v3/images/generations" {
 			t.Errorf("method/path = %s %s", r.Method, r.URL.Path)
@@ -287,39 +293,41 @@ func TestSeedreamGenerationMatchesOfficialContract(t *testing.T) {
 			http.Error(w, "decode body", http.StatusBadRequest)
 			return
 		}
-		if body["model"] != "doubao-seedream-4-5-251128" || body["prompt"] != "水墨山水" {
+		if body["model"] != "doubao-seedream-5-5-261028" || body["prompt"] != "水墨山水" {
 			t.Errorf("model/prompt = %#v", body)
 		}
-		// #267：由模型自行决定比例的 2K/4K 已下线，旧取值经 legacy_values 落到明确的
-		// 1:1 最高档宽x高，上游收到的是固定比例的像素尺寸。
-		if body["size"] != "4096x4096" {
-			t.Errorf("size = %#v, want explicit 4096x4096", body["size"])
+		// #267：只发送明确的宽x高，不用由模型自行决定比例的 1K/2K 档位词。
+		if body["size"] != "3840x2160" {
+			t.Errorf("size = %#v, want explicit 3840x2160", body["size"])
 		}
-		if body["sequential_image_generation"] != "auto" {
-			t.Errorf("sequential enum = %#v", body["sequential_image_generation"])
+		// 5.5 的输出格式固定为 png，背景取用户的选择。
+		if body["output_format"] != "png" || body["background"] != "transparent" {
+			t.Errorf("output_format/background = %#v/%#v", body["output_format"], body["background"])
 		}
-		options, _ := body["sequential_image_generation_options"].(map[string]any)
-		if options["max_images"] != float64(3) {
-			t.Errorf("max_images = %#v, want numeric 3", options["max_images"])
+		// 5.5 没有组图：两个组图字段都不会出现在请求里。
+		if _, exists := body["sequential_image_generation"]; exists {
+			t.Errorf("sequential_image_generation must not be sent: %#v", body)
+		}
+		if _, exists := body["sequential_image_generation_options"]; exists {
+			t.Errorf("sequential_image_generation_options must not be sent: %#v", body)
 		}
 		// Ark 默认 response_format=url、watermark=true；产品显式改为内嵌、无水印。
 		if body["response_format"] != "b64_json" || body["watermark"] != false {
 			t.Errorf("result transport = %#v", body)
-		}
-		if promptOptions, _ := body["optimize_prompt_options"].(map[string]any); promptOptions["mode"] != "standard" {
-			t.Errorf("optimize_prompt_options = %#v", body["optimize_prompt_options"])
 		}
 		if _, exists := body["image"]; exists {
 			t.Errorf("text-to-image must not send reference images")
 		}
 		_ = json.NewEncoder(w).Encode(map[string]any{
 			"created": 1760000000,
-			"model":   "doubao-seedream-4-5-251128",
+			"model":   "doubao-seedream-5-5-261028",
 			"data": []any{map[string]any{
-				"b64_json": base64.StdEncoding.EncodeToString(officialJPEG),
-				"size":     "4096x4096",
+				"b64_json":      base64.StdEncoding.EncodeToString(officialPNG),
+				"size":          "3840x2160",
+				"output_format": "png",
+				"background":    "transparent",
 			}},
-			"usage": map[string]any{"generated_images": 1, "output_tokens": 100, "total_tokens": 100},
+			"usage": map[string]any{"input_images": 0, "generated_images": 1, "output_tokens": 100, "total_tokens": 100},
 		})
 	}))
 	defer upstream.Close()
@@ -329,7 +337,7 @@ func TestSeedreamGenerationMatchesOfficialContract(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	if len(observation.Artifacts) != 1 || !bytes.Equal(observation.Artifacts[0].Inline, officialJPEG) || observation.Artifacts[0].MediaType != "image/jpeg" {
+	if len(observation.Artifacts) != 1 || !bytes.Equal(observation.Artifacts[0].Inline, officialPNG) || observation.Artifacts[0].MediaType != "image/png" {
 		t.Fatalf("observation = %#v", observation)
 	}
 }
@@ -339,8 +347,8 @@ func TestSeedreamImageToImageMatchesOfficialContract(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	offering, input := normalizedInput(t, c, "jimeng/seedream-4-5/image-to-image",
-		`{"prompt":"把天空换成晚霞","reference_assets":["ref"],"sequential_image_generation":"disabled"}`)
+	offering, input := normalizedInput(t, c, "jimeng/seedream-5-5/image-to-image",
+		`{"prompt":"把天空换成晚霞","reference_assets":["ref"]}`)
 	upstream := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		if r.Method != http.MethodPost || r.URL.Path != "/api/v3/images/generations" {
 			t.Errorf("method/path = %s %s", r.Method, r.URL.Path)
@@ -357,8 +365,11 @@ func TestSeedreamImageToImageMatchesOfficialContract(t *testing.T) {
 			http.Error(w, "decode body", http.StatusBadRequest)
 			return
 		}
-		if body["model"] != "doubao-seedream-4-5-251128" || body["prompt"] != "把天空换成晚霞" {
+		if body["model"] != "doubao-seedream-5-5-261028" || body["prompt"] != "把天空换成晚霞" {
 			t.Errorf("model/prompt = %#v", body)
+		}
+		if body["size"] != "2880x2880" || body["output_format"] != "png" {
+			t.Errorf("size/output_format = %#v/%#v, want the Offering's defaults", body["size"], body["output_format"])
 		}
 		images, ok := body["image"].([]any)
 		if !ok || len(images) != 1 {
@@ -380,12 +391,12 @@ func TestSeedreamImageToImageMatchesOfficialContract(t *testing.T) {
 			return
 		}
 		if _, exists := body["sequential_image_generation_options"]; exists {
-			t.Errorf("max_images must be omitted when sequential generation is disabled")
+			t.Errorf("Seedream 5.5 has no group generation")
 		}
 		_ = json.NewEncoder(w).Encode(map[string]any{
 			"created": 1760000000,
-			"model":   "doubao-seedream-4-5-251128",
-			"data":    []any{map[string]any{"b64_json": base64.StdEncoding.EncodeToString(officialJPEG)}},
+			"model":   "doubao-seedream-5-5-261028",
+			"data":    []any{map[string]any{"b64_json": base64.StdEncoding.EncodeToString(officialPNG)}},
 		})
 	}))
 	defer upstream.Close()
@@ -400,8 +411,8 @@ func TestSeedreamImageToImageMatchesOfficialContract(t *testing.T) {
 		t.Fatal(err)
 	}
 	if len(observation.Artifacts) != 1 ||
-		!bytes.Equal(observation.Artifacts[0].Inline, officialJPEG) ||
-		observation.Artifacts[0].MediaType != "image/jpeg" ||
+		!bytes.Equal(observation.Artifacts[0].Inline, officialPNG) ||
+		observation.Artifacts[0].MediaType != "image/png" ||
 		observation.Artifacts[0].Locator != "" {
 		t.Fatalf("observation = %#v", observation)
 	}
@@ -412,9 +423,9 @@ func TestSeedreamInvalidInputsAreRejectedByNormalization(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	generationOffering := officialOffering(t, c, "jimeng/seedream-4-5/text-to-image")
-	edits := officialOffering(t, c, "jimeng/seedream-4-5/image-to-image")
-	tooMany := make([]string, 15)
+	generationOffering := officialOffering(t, c, "jimeng/seedream-5-5/text-to-image")
+	edits := officialOffering(t, c, "jimeng/seedream-5-5/image-to-image")
+	tooMany := make([]string, 11)
 	for i := range tooMany {
 		tooMany[i] = "ref"
 	}
@@ -425,7 +436,7 @@ func TestSeedreamInvalidInputsAreRejectedByNormalization(t *testing.T) {
 		if !schemacontract.IsCode(err, schemacontract.ErrInvalidInput) || normalized != nil || reason == nil {
 			t.Fatalf("overflow must refuse normalization with a safe reason: input=%s err=%v", normalized, err)
 		}
-		if !strings.Contains(reason.Detail, "最多接受 14 张图片，这次提供了 15 张") ||
+		if !strings.Contains(reason.Detail, "最多接受 10 张图片，这次提供了 11 张") ||
 			strings.Contains(reason.Detail, "reference_assets") || reason.DetailTemplate == "" {
 			t.Fatalf("reference limit reason = %#v", reason)
 		}
@@ -439,11 +450,9 @@ func TestSeedreamInvalidInputsAreRejectedByNormalization(t *testing.T) {
 		raw        string
 		wantDetail string
 	}{
-		{"generation missing required prompt", generationOffering, `{"size":"4K"}`, `缺少必填参数 "prompt"`},
-		{"generation unknown sequential enum", generationOffering, `{"prompt":"fox","sequential_image_generation":"always"}`, `参数 "sequential_image_generation"`},
-		{"generation max_images out of range", generationOffering, `{"prompt":"fox","sequential_image_generation":"auto","max_images":16}`, `"max_images"`},
-		{"generation max_images wrong type", generationOffering, `{"prompt":"fox","sequential_image_generation":"auto","max_images":"three"}`, `参数 "max_images"`},
-		{"generation size below pixel floor", generationOffering, `{"prompt":"fox","size":"1000x1000"}`, "总像素必须在"},
+		{"generation missing required prompt", generationOffering, `{"size":"3840x2160"}`, `缺少必填参数 "prompt"`},
+		{"generation unknown background enum", generationOffering, `{"prompt":"fox","background":"checkerboard"}`, `参数 "background"`},
+		{"generation size below pixel floor", generationOffering, `{"prompt":"fox","size":"900x900"}`, "总像素必须在"},
 		{"edits missing required reference", edits, `{"prompt":"edit"}`, `缺少必填参数 "reference_assets"`},
 	} {
 		t.Run(tc.name, func(t *testing.T) {

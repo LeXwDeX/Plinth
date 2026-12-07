@@ -34,8 +34,12 @@ func TestShippedResultRefetchDeclarations(t *testing.T) {
 	}
 	app := c.Application()
 	messages := app.Runtime.GenerationMessages
-	if messages.RefetchSourceUnavailable == "" || messages.RefetchResultUnavailable == "" {
+	if messages.RefetchSourceUnavailable == "" || messages.RefetchResultUnavailable == "" || messages.ResultExpired == "" {
 		t.Fatal("refetch failure texts missing")
+	}
+	// #836: the expired text is the Schema's, in both locales.
+	if app.Localization.Bundles["en"].Fields["runtime.generation_messages.result_expired"] == "" {
+		t.Error("result_expired has no English text")
 	}
 	if app.Runtime.HTTP.Routes.TaskRefetch != "/api/v1/tasks/{taskID}/refetch" {
 		t.Fatalf("route = %q", app.Runtime.HTTP.Routes.TaskRefetch)
@@ -86,6 +90,9 @@ func TestResultRefetchDeclarationsAreValidated(t *testing.T) {
 		},
 		"failure texts missing": func(a map[string]any) {
 			delete(a["runtime"].(map[string]any)["generation_messages"].(map[string]any), "refetch_result_unavailable")
+		},
+		"expired text missing": func(a map[string]any) {
+			delete(a["runtime"].(map[string]any)["generation_messages"].(map[string]any), "result_expired")
 		},
 		"agent texts missing": func(a map[string]any) {
 			delete(a["chat"].(map[string]any)["agent"].(map[string]any)["refetch_unavailable_content"].(map[string]any), "expired")

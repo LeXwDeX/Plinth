@@ -188,7 +188,11 @@ export function writeQueue(storage: Pick<Storage, 'setItem' | 'removeItem'>, que
  * #665: claims a queued turn in the stored queue for the tab `owner`: refused while another tab holds the session's
  * send (`held`) or when the turn is no longer queued (`gone`: sent or cancelled elsewhere). A claim takes the turn out
  * and sets this tab's hold in one step; run it under a Web Lock where the browser has one, so no other tab reads
- * between. Without one the hold is read back: of two tabs writing at once, only the last writer sends.
+ * between. Without one (a page on plain HTTP has none) the claim is not atomic: the hold is read back, which refuses a
+ * tab that comes after another's write, but two tabs claiming within milliseconds can both read their own hold back and
+ * both send the turn (#908). The turn carries its stored `idempotencyKey`, so both sends are the same request and the
+ * server (POST .../messages, #665) starts one turn: the guarantee on this path is "once at the server", not "once per
+ * client".
  */
 export function claimStoredTurn(
   storage: Pick<Storage, 'getItem' | 'setItem' | 'removeItem'>,

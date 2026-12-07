@@ -425,7 +425,7 @@ func TestProposeAssetListReportsUnavailableItems(t *testing.T) {
 	repository := newAssetListRepo()
 	schema := defaultAssetListSchema(t)
 	service := newAssetListProposalService(t, repository, schema, func(config *assetlist.Config) {
-		config.ResolveStepFor = func(_ context.Context, _, _, capability string) (assetlist.RouteStep, error) {
+		config.ResolveStepFor = func(_ context.Context, _, _, capability string, _ []assetlist.RouteStep) (assetlist.RouteStep, error) {
 			if capability == "remesh" {
 				return assetlist.RouteStep{}, errors.New("remesh is not available now")
 			}

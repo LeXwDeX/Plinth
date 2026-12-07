@@ -17,10 +17,11 @@
 # exactly these files (scripts/host-ci/run.py toolchain_hash), so an unchanged toolchain
 # and lockfile set reuses the existing image.
 #
-# Versions follow dev_test.md section 2 / .github/workflows/ci.yml: Node 22, Go 1.27 and
-# the pnpm version of package.json "packageManager". The two base images are pinned by
-# digest; entry.sh re-checks the major versions against ci.yml on every run. verify-local.py
-# needs no browser, so no Playwright browsers are installed.
+# Versions follow the runtime image recipe Dockerfile.go-runtime (the node: and golang:
+# base images the product is built with): Node 22, Go 1.27 and the pnpm version of package.json
+# "packageManager". The two base images are pinned by digest; entry.sh re-checks the versions
+# against Dockerfile.go-runtime and package.json on every run. verify-local.py needs no
+# browser, so no Playwright browsers are installed.
 FROM node:22-bookworm@sha256:de636e50060a9908cf40a20a50d027ed74a99b2e31d2635f3b13e9e4e5e97e74 AS node
 FROM golang:1.27-bookworm@sha256:fea12ba16096adec0f699ce1c4da2154d320450e56c1f63671f95d2a3551c77b
 

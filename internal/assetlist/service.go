@@ -87,7 +87,9 @@ type Config struct {
 	// ResolveStepFor resolves one capability for a known owner and session and
 	// takes precedence over ResolveStep. The session is the list's proposal
 	// session: its explicit model picks shape the offering the step snapshots.
-	ResolveStepFor func(ctx context.Context, ownerID, sessionID, capability string) (RouteStep, error)
+	// previous are the route's steps resolved before this one, in order (#839:
+	// a rigging step follows the provider of the model they make).
+	ResolveStepFor func(ctx context.Context, ownerID, sessionID, capability string, previous []RouteStep) (RouteStep, error)
 	// ValidateBrief checks the shared production brief against
 	// chat.model3d_usage.brief.fields. nil only checks that it is JSON.
 	ValidateBrief func(json.RawMessage) error
@@ -134,7 +136,7 @@ type Service struct {
 	counted                   map[generation.Capability]bool
 	steps                     *StepsConfig
 	resolveStep               func(capability string) (RouteStep, error)
-	resolveStepFor            func(ctx context.Context, ownerID, sessionID, capability string) (RouteStep, error)
+	resolveStepFor            func(ctx context.Context, ownerID, sessionID, capability string, previous []RouteStep) (RouteStep, error)
 	validateBrief             func(json.RawMessage) error
 	// texts localizes the list's Schema copy for the request's UI locale
 	// (#425); nil keeps the default-locale copy.
@@ -746,7 +748,7 @@ func (service *Service) buildItems(ctx context.Context, ownerID, sessionID strin
 			resolved := RouteStep{Capability: capability, Available: true}
 			switch {
 			case service.resolveStepFor != nil && sessionID != "":
-				if value, err := service.resolveStepFor(ctx, ownerID, sessionID, capability); err != nil {
+				if value, err := service.resolveStepFor(ctx, ownerID, sessionID, capability, steps); err != nil {
 					resolved.Available = false
 					resolved.Reason = err.Error()
 				} else {

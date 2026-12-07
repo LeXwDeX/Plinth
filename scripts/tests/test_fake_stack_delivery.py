@@ -128,7 +128,7 @@ if __name__ == "__main__":
 
 
 class WebAssetsRootTest(unittest.TestCase):
-    """CI's go check job builds no frontend: the stack must still start (#218)."""
+    """A checkout without a frontend build (a worktree, the host CI container) must still start the stack (#218)."""
 
     def test_without_any_frontend_build_a_minimal_shell_is_served(self):
         import tempfile

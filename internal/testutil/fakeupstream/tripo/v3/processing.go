@@ -48,13 +48,19 @@ import (
 // sentence; the fake accepts any task for those two endpoints rather than guess.
 const processingDocsChecked = "2026-11-24"
 
+// segmentModelV1 is retired: the changelog (2026-12) and the mesh-segment page
+// (read 2026-12-04, #837) say the API answers HTTP 400, code 2015, for it since
+// 2026-12-01, and that v2.0-20260430 is the default. mesh/complete keeps its
+// v1.0-20250506 model (the changelog says it "remains supported").
+const segmentModelV1 = "v1.0-20250506"
+
 var (
-	segmentModels      = []string{"v1.0-20250506", "v2.0-20260430"}
+	segmentModels      = []string{"v2.0-20260430"}
 	segmentGranularity = []string{"simple", "balanced", "detailed"}
 	completeModels     = []string{"v1.0-20250506"}
 	completionModes    = []string{"ai_completion", "quick_cap"}
 	smartSegmentLevels = []string{"coarse", "medium", "fine"}
-	textureModels      = []string{"v3.5-20260815", "v3.0-20250812", textureV25}
+	textureModels      = []string{"v3.5-20260815", "v3.0-20250812"}
 	editMultiviewViews = []string{"front", "left", "back", "right"}
 )
 
@@ -90,6 +96,23 @@ func stringList(body map[string]any, name string) *refusal {
 	return nil
 }
 
+// retiredVersionRefusal answers the retired model of a processing endpoint: the
+// texture endpoint's v2.5-20250123 and the segmentation endpoint's v1.0-20250506
+// are HTTP 400, code 2015 since 2026-12-01 (the changelog 2026-12 entry and the
+// models-texture and mesh-segment pages, read 2026-12-04, #837), like the
+// generation endpoints' v2.5 (generation.go, #834). It is checked before every
+// other value, and its text is the error-handling page's, as there; no real
+// request has been sent for it (constructed).
+func retiredVersionRefusal(path string, body map[string]any) *refusal {
+	model, _ := body["model"].(string)
+	switch {
+	case path == "/models/texture" && model == textureV25,
+		path == "/mesh/segment" && model == segmentModelV1:
+		return &refusal{code: 2015, message: versionDeprecated}
+	}
+	return nil
+}
+
 // textureRequestError checks a POST /models/texture body.
 func textureRequestError(body map[string]any) string {
 	if problem := problemMessage(
@@ -101,11 +124,6 @@ func textureRequestError(body map[string]any) string {
 		stringList(body, "part_names"),
 	); problem != "" {
 		return problem
-	}
-	if quality, _ := body["texture_quality"].(string); quality == textureQualityFast {
-		if model, _ := body["model"].(string); model == textureV25 {
-			return "texture_quality fast requires the v3.5 texture model"
-		}
 	}
 	raw, present := body["texture_prompt"]
 	if !present {

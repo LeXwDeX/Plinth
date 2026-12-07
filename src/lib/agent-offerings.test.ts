@@ -9,6 +9,7 @@ import {
   offeringParamSchemas,
   pickDefaultOffering,
   selectableOptions,
+  type OfferingParameterWire,
   type OfferingWire,
 } from './agent-offerings';
 
@@ -217,17 +218,30 @@ it('keeps the public preservation policy and declared image bounds without choos
   expect(offeringParamSchemas(values[0])[0].validation).toMatchObject({ min_items: 1, max_items: 4, max_bytes: 20 * 1024 * 1024 });
 });
 
-// #267: Seedream 4.5 keeps its low tiers in the Schema and forces each to the same ratio's highest one; the
-// picker must not offer an option that never takes effect (the canvas then said the model outputs 4096×4096).
+// #267: a size parameter that keeps low tiers and forces each to the same ratio's highest one (Seedream 4.5's
+// declaration, removed from the Schema in #933, so it is test-local here); the picker must not offer an option
+// that never takes effect (the canvas then said the model outputs 4096x4096).
 describe('selectableOptions', () => {
-  const seedream = (defaultCatalog as unknown as { offerings: OfferingWire[] }).offerings
-    .find((entry) => entry.id === 'jimeng/seedream-4-5/text-to-image')!;
-  const size = seedream.parameters.find((wire) => wire.name === 'size')!;
+  const forcedSize = {
+    name: 'size', type: 'text',
+    options: ['2048x2048', '2560x1440', '4096x4096', '5504x3040'].map((value) => ({ value, label: value })),
+    forced_when: [
+      { when: { parameter: 'size', operator: 'equals', value: '2048x2048' }, value: '4096x4096' },
+      { when: { parameter: 'size', operator: 'equals', value: '2560x1440' }, value: '5504x3040' },
+    ],
+  } as unknown as OfferingParameterWire;
 
-  it('leaves out the Seedream low tiers that forced_when replaces, keeping every top tier', () => {
-    expect(size.options?.some((option) => option.value === '2048x2048')).toBe(true);
+  it('leaves out the low tiers that forced_when replaces, keeping every top tier', () => {
+    expect(selectableOptions(forcedSize).map((option) => option.value)).toEqual(['4096x4096', '5504x3040']);
+  });
+
+  it('keeps every declared size of the shipped Seedream 5.5 (it declares no such rule)', () => {
+    const seedream = (defaultCatalog as unknown as { offerings: OfferingWire[] }).offerings
+      .find((entry) => entry.id === 'jimeng/seedream-5-5/text-to-image')!;
+    const size = seedream.parameters.find((wire) => wire.name === 'size')!;
+    expect(size.options?.length).toBeGreaterThan(0);
     const shown = selectableOptions(size).map((option) => option.value);
-    expect(shown).toEqual(['4096x4096', '4704x3520', '3520x4704', '5504x3040', '3040x5504']);
+    expect(shown).toEqual(size.options!.map((option) => option.value));
     expect(offeringParamSchemas(seedream).find((param) => param.name === 'size')?.options?.map((option) => option.value)).toEqual(shown);
   });
 

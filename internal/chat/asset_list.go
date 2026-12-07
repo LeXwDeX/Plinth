@@ -32,6 +32,19 @@ func (service *Service) ResolveAssetListStep(
 	sessionID string,
 	capability generation.Capability,
 ) (assetlist.RouteStep, error) {
+	return service.ResolveAssetListStepAfter(ctx, ownerID, sessionID, capability, nil)
+}
+
+// ResolveAssetListStepAfter resolves a route step that follows the steps
+// already resolved before it: a declared processing step (rigging) is the one
+// of the provider that made the model those steps produce (#839).
+func (service *Service) ResolveAssetListStepAfter(
+	ctx context.Context,
+	ownerID string,
+	sessionID string,
+	capability generation.Capability,
+	previous []assetlist.RouteStep,
+) (assetlist.RouteStep, error) {
 	ownerID = strings.TrimSpace(ownerID)
 	sessionID = strings.TrimSpace(sessionID)
 	step := assetlist.RouteStep{Capability: string(capability)}
@@ -59,8 +72,8 @@ func (service *Service) ResolveAssetListStep(
 		OwnerID:   ownerID,
 		SessionID: sessionID,
 		Options: TurnOptions{
-			ExplicitModel3D:    service.currentModel(explicitModel),
-			ExplicitModelImage: service.currentModel(explicitImage),
+			ExplicitModel3D:    service.currentLock(explicitModel),
+			ExplicitModelImage: service.currentLock(explicitImage),
 			CreativeDomain:     string(generation.DomainModel3D),
 			DomainModels:       map[string]string{"image": models["image"]},
 		},
@@ -70,7 +83,7 @@ func (service *Service) ResolveAssetListStep(
 		step.Reason = "no available offering for capability " + string(capability)
 		return step, nil
 	}
-	offering, _, refusal := policy.stepOffering(command, string(capability), "")
+	offering, _, refusal := policy.stepOfferingFor(command, string(capability), "", policy.routeProvider(previous))
 	if refusal != "" {
 		step.Reason = refusal
 		return step, nil
@@ -101,4 +114,25 @@ func (service *Service) ValidateAssetListBrief(raw json.RawMessage) error {
 		fields,
 	)
 	return err
+}
+
+// routeProvider is the provider of the model the resolved steps of a route
+// make (#839); "" when none of them makes one.
+func (policy *ProductionPlanPolicy) routeProvider(previous []assetlist.RouteStep) string {
+	// One read of the enabled Offerings (a deep copy) for the whole route,
+	// not one per earlier step, and the first match settles a step (#875).
+	offerings := policy.Offerings()
+	provider := ""
+	for _, step := range previous {
+		if step.OfferingID == "" {
+			continue
+		}
+		for _, offering := range offerings {
+			if string(offering.ID) == step.OfferingID {
+				provider = FollowSourceProvider(provider, offering, offerings)
+				break
+			}
+		}
+	}
+	return provider
 }

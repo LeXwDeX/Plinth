@@ -5,8 +5,9 @@
 // It decodes PNG, JPEG and WebP through the standard library and x/image. It
 // never reads a URL, never calls a model, and never writes anything. A mask is
 // built from alpha when the picture has any, else from the distance to the mean
-// border colour; connected components are counted on a coarse grid so a large
-// picture costs linear time and bounded memory.
+// border colour (the three-view consistency check alone reads the subject by
+// outline instead, see MeasureOutline); connected components are counted on a
+// coarse grid so a large picture costs linear time and bounded memory.
 package imageinspect
 
 import (
@@ -75,10 +76,18 @@ func InspectFor(data []byte, limits Limits, requirements Requirements) (Report, 
 	if err != nil {
 		return Report{}, err
 	}
+	return inspectDecoded(nrgba, format, requirements, nil), nil
+}
+
+// inspectDecoded is InspectFor on pixels already decoded. A non-nil outline
+// (the mask OutlineSegments found) is the subject of a picture without alpha
+// instead of the colour distance from the border colour; nil keeps the distance
+// rule every other caller reads. A picture with alpha is always read by alpha.
+func inspectDecoded(nrgba *image.NRGBA, format string, requirements Requirements, outline []bool) Report {
 	width, height := nrgba.Bounds().Dx(), nrgba.Bounds().Dy()
 
 	report := Report{Format: format, Width: width, Height: height, ShortEdge: min(width, height)}
-	mask := make([]bool, width*height)
+	var mask []bool
 	hasAlpha := false
 	for y := 0; y < height; y++ {
 		row := nrgba.Pix[y*nrgba.Stride:]
@@ -94,6 +103,7 @@ func InspectFor(data []byte, limits Limits, requirements Requirements) (Report, 
 	}
 	report.HasAlpha = hasAlpha
 	if hasAlpha {
+		mask = make([]bool, width*height)
 		subject := 0
 		for y := 0; y < height; y++ {
 			row := nrgba.Pix[y*nrgba.Stride:]
@@ -109,12 +119,22 @@ func InspectFor(data []byte, limits Limits, requirements Requirements) (Report, 
 		background, spread := borderBackground(nrgba)
 		report.BackgroundSpread = spread
 		subject := 0
-		for y := 0; y < height; y++ {
-			row := nrgba.Pix[y*nrgba.Stride:]
-			for x := 0; x < width; x++ {
-				if colourDistance(row[4*x:4*x+3], background) > 32*32 {
-					mask[y*width+x] = true
+		if outline != nil {
+			mask = outline
+			for _, selected := range mask {
+				if selected {
 					subject++
+				}
+			}
+		} else {
+			mask = make([]bool, width*height)
+			for y := 0; y < height; y++ {
+				row := nrgba.Pix[y*nrgba.Stride:]
+				for x := 0; x < width; x++ {
+					if colourDistance(row[4*x:4*x+3], background) > 32*32 {
+						mask[y*width+x] = true
+						subject++
+					}
 				}
 			}
 		}
@@ -127,7 +147,7 @@ func InspectFor(data []byte, limits Limits, requirements Requirements) (Report, 
 	components, largest := subjectComponents(mask, width, height)
 	report.ComponentCount, report.LargestComponentRatio = components, largest
 	report.measure(nrgba, requirements)
-	return report, nil
+	return report
 }
 
 func colourDistance(pixel []byte, background [3]float64) float64 {

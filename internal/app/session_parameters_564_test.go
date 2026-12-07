@@ -26,10 +26,10 @@ func TestSessionParameterGroupsListWhatTheNextCallRunsWith(t *testing.T) {
 	}); err != nil {
 		t.Fatal(err)
 	}
-	const seedream = "jimeng/seedream-4-5/text-to-image"
+	const seedream = "jimeng/seedream-5-5/text-to-image"
 	if err := store.SetAgentOffering(scope, seedream, map[string]json.RawMessage{
-		"max_images": json.RawMessage(`4`),
-	}, map[string]string{"max_images": "用户要同一提示词的 4 个变体"}); err != nil {
+		"size": json.RawMessage(`"3840x2160"`),
+	}, map[string]string{"size": "用户要横版 16:9"}); err != nil {
 		t.Fatal(err)
 	}
 	if err := store.SetAgentOffering(scope, gpt, map[string]json.RawMessage{
@@ -65,8 +65,8 @@ func TestSessionParameterGroupsListWhatTheNextCallRunsWith(t *testing.T) {
 	if _, listed := values[labels["n"]]; listed {
 		t.Errorf("an old panel count is listed though the person may no longer set it: %+v", groups[0].Parameters)
 	}
-	if len(groups[1].Parameters) != 1 || groups[1].Parameters[0].Value != "4" || groups[1].Parameters[0].Source != "agent" {
-		t.Errorf("the Agent's Seedream count is missing or misattributed: %+v", groups[1].Parameters)
+	if len(groups[1].Parameters) != 1 || groups[1].Parameters[0].Value != "3840x2160" || groups[1].Parameters[0].Source != "agent" {
+		t.Errorf("the Agent's Seedream size is missing or misattributed: %+v", groups[1].Parameters)
 	}
 	if groups := read("owner", "other"); len(groups) != 0 {
 		t.Errorf("another session reads this session's values: %+v", groups)

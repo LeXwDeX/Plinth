@@ -54,6 +54,14 @@ type routedRodin struct {
 
 func newRoutedRodin(t *testing.T) *routedRodin {
 	t.Helper()
+	return newRoutedRodinVia(t, nil)
+}
+
+// newRoutedRodinVia is newRoutedRodin with the fake-bound transport wrapped by
+// wrap (nil keeps it as it is), for a test that must add a request header the
+// Adapter does not send itself.
+func newRoutedRodinVia(t *testing.T, wrap func(http.RoundTripper) http.RoundTripper) *routedRodin {
+	t.Helper()
 	product, err := catalog.LoadDefault()
 	if err != nil {
 		t.Fatal(err)
@@ -63,11 +71,15 @@ func newRoutedRodin(t *testing.T) *routedRodin {
 		if connection.ID != "hyper3d" {
 			continue
 		}
+		transport := fixture.RouteHosts(rodinAPIHost, rodinFileHost)
+		if wrap != nil {
+			transport = wrap(transport)
+		}
 		port, err := hyper3d.New(hyper3d.Config{
 			BaseURL: "https://" + rodinAPIHost + hyper3dapiv2.Prefix, APIKey: "synthetic-key",
 			AuthHeader: connection.AuthHeader, AuthPrefix: connection.AuthPrefix,
 			StatusMapping: connection.StatusMapping, ErrorMapping: connection.ErrorMapping,
-			HTTPClient:  &http.Client{Transport: fixture.RouteHosts(rodinAPIHost, rodinFileHost)},
+			HTTPClient:  &http.Client{Transport: transport},
 			InputAssets: imageInputs{},
 		})
 		if err != nil {

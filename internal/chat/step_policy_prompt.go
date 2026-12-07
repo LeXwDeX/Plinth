@@ -40,20 +40,14 @@ func (orchestrator *Orchestrator) stepPolicyPrompt(
 	ctx context.Context,
 	ownerID string,
 	sessionID string,
+	reading approvalModeReading,
 ) string {
 	policy := orchestrator.stepPolicy
 	if policy == nil || orchestrator.service == nil || sessionID == "" ||
 		strings.TrimSpace(policy.Prompt.ContextTemplate) == "" {
 		return ""
 	}
-	mode, err := orchestrator.service.SessionApprovalMode(ctx, ownerID, sessionID)
-	if err != nil {
-		if orchestrator.logger != nil {
-			orchestrator.logger.Warn("读取会话批准方式失败，本轮提示词不带 3D 步数段", "error", err)
-		}
-		return ""
-	}
-	if mode != approvalpolicy.ModeSteps {
+	if !reading.known || reading.mode != approvalpolicy.ModeSteps {
 		return ""
 	}
 	prompt := policy.Prompt

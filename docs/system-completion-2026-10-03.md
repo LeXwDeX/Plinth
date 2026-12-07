@@ -2,6 +2,8 @@
 
 关联 Issue：#90。前置架构整理 Issue #89 已另行交付；本文件记录后续系统管理闭环的源码与验证边界。
 
+> 历史记录：文中的文件路径与行为是 2026-10-03 当时的状态，之后部分文件已移动或删除（如 `src/components/workspace/skill-selector.tsx`），现行实现以 `docs/architecture.md` 与源码为准。
+
 当前状态：Skill 意图优先修复已合并并部署到测试栈，修复版橘猫图片及 L2 通过；修复版 L0/L1、API、owner 隔离、免费管理/同意界面、Meshy 与 Tripo 多格式资产物化，以及 Meshy/Tripo 3D→2D 画布往返的所记 Chromium/WebKit 桌面与移动范围均通过。Tripo 有纹理模型的浏览器组为 4/4 通过。本次定义的运行验收范围已完成。证据不代表真实 Safari 设备验收或全部 162 条 Skill 内容均已验证。首版物化失败根因未知、诊断版主体回归失败及其回滚作为历史记录保留。Issue #90 的原生状态为 closed。
 
 ## 1. 内容与权限真源

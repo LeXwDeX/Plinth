@@ -33,19 +33,19 @@ func (s *smartSegmentDeliveryInputs) Open(context.Context, generation.InputAsset
 }
 
 type smartSegmentDeliveryFixture struct {
-	mu                       sync.Mutex
-	adapter                  *Adapter
-	request                  generation.StartRequest
-	uploads, creates         int
-	converts                 []map[string]any
-	convertMode              string
-	missingMask              bool
-	remoteType               string
-	sourceBytes              []byte
-	sourceDownloads          int
-	latestIntent             json.RawMessage
-	permit                   *nativeDeliveryPermit
-	childStatus              string
+	mu               sync.Mutex
+	adapter          *Adapter
+	request          generation.StartRequest
+	uploads, creates int
+	converts         []map[string]any
+	convertMode      string
+	missingMask      bool
+	remoteType       string
+	sourceBytes      []byte
+	sourceDownloads  int
+	latestIntent     json.RawMessage
+	permit           *nativeDeliveryPermit
+	childStatus      string
 	// childCode is the task-level error_code a failed child reports (#487):
 	// 1001 is the official transient one, which the format retry path may
 	// resend; 1004/2008/2018 would end the format at once.
@@ -128,7 +128,7 @@ func newSmartSegmentDeliveryFixture(t *testing.T, kind string) *smartSegmentDeli
 	f.adapter, err = New(Config{BaseURL: server.URL + "/v3", APIKey: "fixture-key", HTTPClient: server.Client(), InputAssets: inputs,
 		// #487: a failed child's resubmission is decided by the connection's
 		// task-level vocabulary.
-		ErrorMapping: taskErrorMapping(t),
+		ErrorMapping:  taskErrorMapping(t),
 		StatusMapping: &generation.StatusMapping{UpstreamStatus: map[string]generation.StatusRule{"success": {Phase: "completed"}, "running": {Phase: "running"}, "failed": {Phase: "failed"}}}})
 	if err != nil {
 		t.Fatal(err)

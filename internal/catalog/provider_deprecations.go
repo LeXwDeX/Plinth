@@ -243,8 +243,9 @@ func validateProviderDeprecations(entries []ProviderDeprecationSchema, offerings
 }
 
 // validateRetiredGenerationModels checks runtime.frontend.retired_generation_models
-// (#329): the retired model has Offerings but none enabled, and its successor
-// is offered by the same Provider for every capability the retired model had.
+// (#329): the retired model has no enabled Offering, and its successor is
+// offered by the same Provider for every capability the retired model still
+// has an Offering for (none when its Offerings were removed, #933).
 func validateRetiredGenerationModels(entries []RetiredGenerationModel, offerings map[schemacontract.OfferingID]schemacontract.Offering) error {
 	seen := map[string]struct{}{}
 	for index, entry := range entries {
@@ -278,8 +279,12 @@ func validateRetiredGenerationModels(entries []RetiredGenerationModel, offerings
 				}
 			}
 		}
-		if len(retired) == 0 {
-			return fmt.Errorf("%s 的模型 %q 没有任何 Offering", prefix, entry.ModelID)
+		// A model whose Offerings were removed from the Catalog (#933) keeps
+		// only this entry: a saved pick or lock that names its model_id or
+		// "provider/model" pair still moves to the successor, so the successor
+		// must be offered. Its capabilities are then unknown, so none is compared.
+		if len(retired) == 0 && len(successor) == 0 {
+			return fmt.Errorf("%s 的模型 %q 没有任何 Offering，后继模型 %q 也没有启用的 Offering", prefix, entry.ModelID, entry.SuccessorModelID)
 		}
 		for capability := range retired {
 			if _, offered := successor[capability]; !offered {
@@ -298,12 +303,23 @@ type RetiredModelSuccessor struct {
 	ModelName          string
 	SuccessorModelID   string
 	SuccessorModelName string
+	// OfferingIDs are the retired model's Offering ids (disabled, kept for
+	// history), sorted. A pick or lock may name the model by any of its ids
+	// as well as by its model_id (#844).
+	OfferingIDs []string
+	// SuccessorOfferingIDs maps each retired Offering id to the enabled
+	// successor Offering of the same capability, so a lock that named one
+	// step shape keeps naming only that step shape (a lock on an Offering id
+	// applies to its own capability only, chat.ApplicableModelLock).
+	SuccessorOfferingIDs map[string]string
 }
 
 // RetiredModelSuccessors lists runtime.frontend.retired_generation_models
 // with the successor's display name. The chat service uses it to move a
 // turn's model pick off a retired model; Catalog loading has checked that
-// every successor is offered for every capability the retired model had.
+// every successor is offered for every capability the retired model still has
+// an Offering for (a model whose Offerings were removed, #933, has none to
+// compare, and only an enabled successor Offering is required).
 func (c *Catalog) RetiredModelSuccessors() []RetiredModelSuccessor {
 	var result []RetiredModelSuccessor
 	for _, entry := range c.application.Runtime.Frontend.RetiredGenerationModels {
@@ -311,10 +327,55 @@ func (c *Catalog) RetiredModelSuccessors() []RetiredModelSuccessor {
 			result = append(result, RetiredModelSuccessor{
 				ProviderID: entry.ProviderID, ModelID: entry.ModelID, ModelName: entry.ModelName,
 				SuccessorModelID: entry.SuccessorModelID, SuccessorModelName: name,
+				OfferingIDs:          c.offeringIDsOfModel(entry.ProviderID, entry.ModelID),
+				SuccessorOfferingIDs: c.successorOfferingIDs(entry),
 			})
 		}
 	}
 	return result
+}
+
+// successorOfferingIDs maps each Offering id of the retired model to the
+// first (by id) enabled Offering of the successor model with the same
+// capability; Catalog loading has checked that one exists.
+func (c *Catalog) successorOfferingIDs(entry RetiredGenerationModel) map[string]string {
+	ids := make([]schemacontract.OfferingID, 0, len(c.byID))
+	for id := range c.byID {
+		ids = append(ids, id)
+	}
+	slices.Sort(ids)
+	result := map[string]string{}
+	for _, id := range ids {
+		retired := c.byID[id]
+		if retired.ProviderID != entry.ProviderID || retired.ModelID != entry.ModelID {
+			continue
+		}
+		for _, candidateID := range ids {
+			candidate := c.byID[candidateID]
+			if candidate.Enabled && candidate.ProviderID == entry.ProviderID &&
+				candidate.ModelID == entry.SuccessorModelID && candidate.Capability == retired.Capability {
+				result[string(id)] = string(candidateID)
+				break
+			}
+		}
+	}
+	if len(result) == 0 {
+		return nil
+	}
+	return result
+}
+
+// offeringIDsOfModel lists the ids of every Offering of the provider's model,
+// enabled or not, sorted.
+func (c *Catalog) offeringIDsOfModel(providerID, modelID string) []string {
+	var ids []string
+	for id, offering := range c.byID {
+		if offering.ProviderID == providerID && offering.ModelID == modelID {
+			ids = append(ids, string(id))
+		}
+	}
+	slices.Sort(ids)
+	return ids
 }
 
 // successorName is the display name of an enabled Offering of the entry's

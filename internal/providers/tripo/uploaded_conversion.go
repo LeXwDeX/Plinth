@@ -527,7 +527,8 @@ func (a *Adapter) observeUploadedConversion(ctx context.Context, request generat
 		state.ConsumedCredit = append(json.RawMessage(nil), value.CreditsConsumed...)
 	}
 	observation.Opaque = state.encode()
-	if observation.Phase == generation.UpstreamCompleted {
+	// An expired result (#836) carries no output to check.
+	if observation.Phase == generation.UpstreamCompleted && !observation.ResultExpired {
 		output, outputErr := uploadedRequiredOutput(request.Offering)
 		if outputErr != nil {
 			return generation.Observation{}, outputErr

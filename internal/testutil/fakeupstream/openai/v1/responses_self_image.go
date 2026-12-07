@@ -2,6 +2,7 @@ package openaiv1
 
 import (
 	"encoding/base64"
+	"encoding/json"
 	"net/http"
 	"regexp"
 	"strconv"
@@ -104,7 +105,11 @@ func (h *handler) applyObserved(r *http.Request, request responsesRequest, chat 
 		if weight.Bytes == 0 {
 			weight = fakeupstream.PictureWeight{Bytes: SelfImagePictureBytes, Filler: fakeupstream.FillerNoise}
 		}
-		picture, err := fakeupstream.WeightedPicture(fakeupstream.PictureSpec{Format: "png", Width: 1024, Height: 1024}, weight)
+		// Different requests draw different bytes, the same request the same
+		// bytes again (fakeupstream.RequestMark over the model and the input).
+		input, _ := json.Marshal(request.Input)
+		picture, err := fakeupstream.WeightedPicture(fakeupstream.PictureSpec{Format: "png", Width: 1024, Height: 1024,
+			Mark: fakeupstream.RequestMark([]byte(request.Model), input)}, weight)
 		if err != nil {
 			return err
 		}

@@ -2,6 +2,7 @@ import importlib.util
 import json
 import os
 from pathlib import Path
+import re
 import subprocess
 import sys
 import tempfile
@@ -279,7 +280,7 @@ class CLIIntegrationTests(VerificationTests):
         self.assertEqual(calls, [' '.join(command[1:]) for _, command, _ in v.GATES])
         self.assertFalse(any('-race' in call for call in calls))
         self.assertIn(f'full: {len(v.GATES)} gates passed (', result.stdout)
-        self.assertIn('go test race runs in CI only (--race adds it)', result.stdout)
+        self.assertIn('go test race runs in the host CI only (--race adds it)', result.stdout)
         self.assertFalse((v.receipt_dir(self.root) / 'latest.json').exists())
     def test_race_flag_adds_race_gate_after_go_test(self):
         result = self.run_cli(['--race'])
@@ -288,7 +289,7 @@ class CLIIntegrationTests(VerificationTests):
         self.assertEqual(len(calls), len(v.GATES) + 1)
         self.assertEqual(calls[6], 'test -race -count=1 -timeout=30m ./...')
         self.assertIn(f'full: {len(v.GATES) + 1} gates passed (', result.stdout)
-        self.assertNotIn('CI only', result.stdout)
+        self.assertNotIn('host CI', result.stdout)
     def test_gate_failure_propagates(self):
         result = self.run_cli(extra={'GATE_TEST_EXIT': '8'})
         self.assertEqual(result.returncode, 1)
@@ -514,7 +515,7 @@ class PnpmManagerStorageTests(FingerprintTests):
         push_data = f'refs/heads/test {head} refs/heads/test {"0" * 40}' if push else None
         with self.unknown_store(b'undefined'), patch.object(v, 'identity', identity), patch.object(v, 'run_gates', gates):
             if failure:
-                with self.assertRaisesRegex(v.GateError, 'frontend typecheck failed'):
+                with self.assertRaisesRegex(v.GateError, re.escape(f'{v.GATES[0][0]} failed')):
                     v.verify(self.root, check=check, push_data=push_data)
                 result = None
             else:

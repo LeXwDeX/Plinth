@@ -503,7 +503,7 @@ func TestFaultScenarios(t *testing.T) {
 	} {
 		t.Run(scenario+" is an application error", func(t *testing.T) {
 			f := newFixture(t, short)
-			for _, route := range []string{"/rodin", "/bang", "/rodin_texture_only"} {
+			for _, route := range []string{"/rodin", "/bang", "/rodin_texture_only", "/rigging"} {
 				status, _, body := f.Do("POST", Prefix+route, key, textForm(), "X-Fake-Scenario", scenario)
 				if status != http.StatusCreated || body["error"] != code {
 					t.Errorf("%s = %d %v", route, status, body)
@@ -862,7 +862,8 @@ func TestBangAndTextureFormsValidateMaterialAndRanges(t *testing.T) {
 		{"bang none", "/bang", map[string]string{"material": "None", "geometry_file_format": "glb"}, []string{"model", "image"}, ""},
 		{"bang unknown material", "/bang", map[string]string{"material": "Plaster"}, []string{"model", "image"}, "material"},
 		{"bang strength range", "/bang", map[string]string{"material": "PBR", "strength": "13"}, []string{"model", "image"}, "strength"},
-		{"texture hybrid", "/rodin_texture_only", map[string]string{"material": "Hybrid", "texture_mode": "high", "resolution": "High"}, []string{"model", "image"}, ""},
+		{"texture hybrid is refused (the prose's narrower list, #837)", "/rodin_texture_only", map[string]string{"material": "Hybrid", "texture_mode": "high", "resolution": "High"}, []string{"model", "image"}, "material"},
+		{"texture shaded", "/rodin_texture_only", map[string]string{"material": "Shaded", "texture_mode": "high", "resolution": "High"}, []string{"model", "image"}, ""},
 		{"texture unknown material", "/rodin_texture_only", map[string]string{"material": "None"}, []string{"model", "image"}, "material"},
 		{"texture unknown resolution", "/rodin_texture_only", map[string]string{"material": "PBR", "resolution": "Ultra"}, []string{"model", "image"}, "resolution"},
 	}

@@ -6,6 +6,7 @@
 - 没有修改任何仓库文件，没有提交。scripts/ 未触碰。
 - 标记：[推断] 表示由代码推测，未运行验证。[未核对] 表示本次没有确认。
 - 行号指盘点当时的文件。文件:行 写法里，行号是起点。
+- 历史快照：文中的文件路径是盘点当时的状态，之后部分文件已被替换或删除（如 `canvas-toolbar.tsx` 已由 `canvas-tool-rail.tsx` 与 `canvas-tool-options.tsx` 取代），现行实现以源码为准。
 
 ---
 
@@ -164,7 +165,7 @@
 
 ### 3.3 画布工具栏（图片域）
 
-工具栏为 `CanvasToolbar`，在 `src/components/canvas/canvas-toolbar.tsx`。
+盘点当时的工具栏为 `CanvasToolbar`（`canvas-toolbar.tsx`，现已被 `src/components/canvas/canvas-tool-rail.tsx` 与 `canvas-tool-options.tsx` 取代，全文中该文件的行号仅作历史记录）。
 
 | 操作 | Schema key | 中文文案 | 行为 | 文件:行 |
 |---|---|---|---|---|
@@ -347,7 +348,7 @@
 | 上传数量上限 | `ui.chat.input.upload_limit` | 最多上传 {count} 张图片 | 超出时提示。 | 180；attachFiles 172-210 |
 | 附件缩略图 | `ui.chat.input.attachment_alt` | 附件 {index} | 图片替代文字。 | 895 |
 | 移除附件 | `ui.chat.input.remove_attachment` | 移除附件 {index} | 悬停时显示的删除按钮。 | 905；889-915 |
-| 设置入口（#405） | `ui.studio.composer.settings.title`、`.hint`、`.close`、`.tabs`、`.changed`、`.label_changed`、`.item_value` | 对话与生成设置 | 发送按钮右侧的齿轮（`data-testid="composer-settings-open"`），是生成模型、Skills、生成参数、对话模型与思考档位的唯一入口；输入区下方原来的四个选择器入口（`workspace-model-picker`、`workspace-skill-picker`、`composer-params`、`workspace-chat-model-picker`）已移除，只留状态行。有设置不同于默认时显示小圆点（`composer-settings-dot`），名称与悬停写明改了哪几类和当前值。源码已实现，未部署验收。 | composer.tsx:779；composer-settings.tsx:50-132（组件）、99-130（齿轮）；context-meter.tsx（状态行）；composer.tsx:807 |
+| 设置入口（#405） | `ui.studio.composer.settings.title`、`.hint`、`.close`、`.tabs`、`.changed`、`.label_changed`、`.item_value` | 对话与生成设置 | 发送按钮右侧的齿轮（`data-testid="composer-settings-open"`），是生成模型、Skills、生成参数、对话模型与思考档位的唯一入口；输入区下方原来的四个选择器入口（`workspace-model-picker`、`workspace-skill-picker`、`composer-params`、`workspace-chat-model-picker`）已移除，只留状态行。有设置不同于默认时显示小圆点（`composer-settings-dot`），名称与悬停写明改了哪几类和当前值。 | composer.tsx:779；composer-settings.tsx:50-132（组件）、99-130（齿轮）；context-meter.tsx（状态行）；composer.tsx:807 |
 | 设置页的 TAB（#405） | `ui.studio.composer.settings.tab.models`、`.skills`、`.params`、`.chat` | 生成模型 / Skills / 生成参数 / 对话模型与思考档位 | 居中的大模态页，顶部四个 TAB（`composer-settings-tab-*`），左右方向键切换并选中，Esc 关闭，焦点回到齿轮；打开时回到上次的 TAB；内容区滚动，不随窗口变窄而溢出。每页是原选择器弹层里的内容：模型表（`workspace-model-picker-panel`）、Skill 表（`workspace-skill-picker-panel`）、参数（`composer-params-panel`）、对话模型与档位（`workspace-chat-model-picker-panel`）。 | composer-settings.tsx:133-172（对话框与 TAB）、166-169（四页）；model-picker.tsx:170；skill-picker.tsx:96；params-popover.tsx:109；chat-model-picker.tsx:118-221；table-popover.tsx:101 |
 | 图片条（#405 范围补充） | `ui.studio.composer.chip.current`、`.chip.canvas`、`.attachment.*` | 当前：画布 / 上传的图 1 / 画板上的图 | 蒙版、分支、Skill 在两列网格里（`composer-chip-grid`，`grid grid-cols-2 gap-1.5`），每条填满一格、等宽，奇数个时最后一条仍占一格；当前对象、上传的图与来自画板的图是网格下方固定 68px 宽的竖排卡片（`composer-chip-cards`，缩略图在上、类型标记在下、✕ 在右上角，#593）；第二行只是重复名称时合成一行，文字被截断时悬停显示完整内容。每张图的用途行与整体「用途」行共用一个两列网格（`composer-attachments`）：标签列同宽，分段控件左缘对齐、宽度一致、三段等宽。 | composer.tsx:154-176、212、535、664-710；composer-chips.tsx:23、48、97、125 |
 | 请选模型 | `ui.workspace.harness.choose_model` | 请选择生成模型 | 没选模型时发送被拒。 | model-select.tsx:47；agent-dialog.tsx:467 |

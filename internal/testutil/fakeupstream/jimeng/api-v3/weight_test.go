@@ -32,7 +32,7 @@ func TestPictureWeightMakesAGeneratedPictureHeavy(t *testing.T) {
 	}
 	inline := func(prompt string) []byte {
 		t.Helper()
-		status, answer := generateRequest(f, body(prompt, "b64_json", nil))
+		status, answer := generateRequest(f, body40(prompt, "b64_json", nil))
 		if status != http.StatusOK {
 			t.Fatalf("%q: %d %v", prompt, status, answer)
 		}
@@ -45,7 +45,7 @@ func TestPictureWeightMakesAGeneratedPictureHeavy(t *testing.T) {
 	check("default", inline("a cube"), false)
 	check("prompt marker", inline("a cube [[fake:picture-bytes:4194304]]"), true)
 
-	status, answer := generateRequest(f, body("a cube [[fake:picture-bytes:4194304:noise]]", "url", nil))
+	status, answer := generateRequest(f, body40("a cube [[fake:picture-bytes:4194304:noise]]", "url", nil))
 	if status != http.StatusOK {
 		t.Fatalf("url: %d %v", status, answer)
 	}

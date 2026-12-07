@@ -19,8 +19,9 @@ const gpt = (capability: string, extra: object[] = []): OfferingWire => ({
 }) as unknown as OfferingWire;
 
 const seedream: OfferingWire = {
-  id: 'jimeng/seedream-4-5/text-to-image', revision: 'r', provider_id: 'jimeng', provider_name: 'Jimeng',
-  model_id: 'seedream-4-5', model_name: 'Seedream', capability: 'text-to-image', available: true, estimated_credits: 6, credits_metered: true,
+  // A group-capable fixture (Seedream 4.5 shaped it until #933 removed it from the Schema); test-local.
+  id: 'test/group-image/text-to-image', revision: 'r', provider_id: 'test', provider_name: 'Test',
+  model_id: 'group-image', model_name: 'Group image', capability: 'text-to-image', available: true, estimated_credits: 6, credits_metered: true,
   estimated_credits_unit_parameter: 'max_images',
   parameters: [
     { name: 'size', label: '输出尺寸', type: 'text', semantic: 'output-size', options: option('2K', '4K'), default: '2K', presentation: { surface: 'provider' } },

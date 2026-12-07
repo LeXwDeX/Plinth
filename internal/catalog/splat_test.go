@@ -130,6 +130,7 @@ func TestSplatCatalogRejectsRepresentationBypass(t *testing.T) {
 		})
 	}
 }
+
 // #487: the retry policy is the Catalog's now, so the closed splat protocol
 // rejects an unsupported wire, not a non-default retry block.
 func TestSplatAdapterRejectsUnsupportedWire(t *testing.T) {
