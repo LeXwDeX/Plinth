@@ -161,13 +161,18 @@ async function stuckPair(pair, label) {
   const { A, B, sid } = pair;
   await A.h.openSession(sid);
   await A.h.sendTurn(sid, `${tag} ${label} 画一个角色 ${SOURCE}`, 90);
-  // sendTurn approves once and returns as soon as the first model reply is stored; on a manual session the
-  // 2D grant of the source picture can appear a few ms after that read, and nobody approves it, so no Task
-  // ever exists (the 2026-12-07 R-765-5 failures). Keep approving while waiting for the Task (#765).
-  const source = await A.h.waitFor(async () => { await A.h.approvePending(sid); return (await A.h.tasksOf(sid)).length >= SOURCE_TASKS; }, 30, 500);
-  rec(source, `${label} 源图 Task 已建立`);
+  // sendTurn approves pending grants only until the first model reply is stored; on a manual session the 2D
+  // grant of the source picture can appear a few ms after its last look, and nobody approves it, so no Task
+  // ever exists (the 2026-12-07 R-765-5 failures). Keep approving while waiting for the Task (#765), and wait
+  // for it to succeed: @img1 below only resolves once the source picture is there.
+  const source = await A.h.waitFor(async () => {
+    await A.h.approvePending(sid);
+    const tasks = await A.h.tasksOf(sid);
+    return tasks.length >= SOURCE_TASKS && tasks.every((task) => task.state === 'SUCCEEDED');
+  }, 60, 500);
+  rec(source, `${label} 源图 Task 已建立并成功`);
   // Without the source picture the three-view marker's @img1 resolves to nothing and no card ever shows.
-  if (!source) throw new Error('the source picture Task was not created');
+  if (!source) throw new Error('the source picture Task was not created or did not succeed');
   await sleep(3000);
   await sendFrom(A, `${tag} ${label} start ${STUCK}`);
   const card = await A.h.waitFor(async () => (await pendingCards(A.h, sid)).length > 0, 90, 1000);
