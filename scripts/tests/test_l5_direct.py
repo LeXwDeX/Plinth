@@ -64,12 +64,14 @@ class StubLive:
         self.shape = shape
         self.arguments = types.SimpleNamespace(task_timeout=timeout)
         self.approvals = []
+        self.offering_queries = []
 
     def decide_grant(self, request_id, approve):
         self.approvals.append(request_id)
         return 200, {}
 
     def offerings(self, capability):
+        self.offering_queries.append(capability)
         if self._offerings is not None:
             return self._offerings
         return [{"id": two_d.probe_input(provider)[0], "available": True} for provider in two_d.PROVIDERS]
@@ -270,28 +272,32 @@ class ContentProbeRunTest(unittest.TestCase):
         self.assertEqual(report.counts()["FAIL"], 0)
         self.assertEqual(len(kept), 1)
 
-
     def test_an_offering_the_target_does_not_list_is_skipped_not_sent(self):
         # #844: the probe never reaches the provider when its Offering is absent or unavailable, and the run
         # records a skip instead of a FAIL.
         for listed in ([], [{"id": two_d.probe_input("jimeng")[0], "available": False}]):
-            live = StubLive(accepting(), offerings=listed)
-            report = common.Report("probe")
-            findings = direct.Findings(report, True)
-            with tempfile.TemporaryDirectory() as directory:
-                prompt_file = os.path.join(directory, "prompt.txt")
-                with open(prompt_file, "w") as handle:
-                    handle.write(self.PROMPT)
-                arguments = types.SimpleNamespace(provider="jimeng", probe_prompt_file=prompt_file, task_timeout=30)
-                private = direct.PrivateDir()
-                try:
-                    with contextlib.redirect_stdout(io.StringIO()):
-                        evidence = two_d.run_content_probe(live, report, findings, private, "session_1", arguments)
-                finally:
-                    private.close()
-            self.assertEqual(evidence["outcome"], "skipped")
-            self.assertEqual(live.posts("/api/v1/tasks"), [])
-            self.assertEqual(report.counts()["FAIL"], 0)
+            with self.subTest(listed=listed):
+                live = StubLive(accepting(), offerings=listed)
+                report = common.Report("probe")
+                findings = direct.Findings(report, True)
+                with tempfile.TemporaryDirectory() as directory:
+                    prompt_file = os.path.join(directory, "prompt.txt")
+                    with open(prompt_file, "w") as handle:
+                        handle.write(self.PROMPT)
+                    arguments = types.SimpleNamespace(provider="jimeng", probe_prompt_file=prompt_file,
+                                                      task_timeout=30)
+                    private = direct.PrivateDir()
+                    try:
+                        with contextlib.redirect_stdout(io.StringIO()):
+                            evidence = two_d.run_content_probe(live, report, findings, private, "session_1",
+                                                               arguments)
+                    finally:
+                        private.close()
+                self.assertEqual(evidence["outcome"], "skipped")
+                self.assertEqual(live.offering_queries, ["text-to-image"])
+                # nothing is sent at all: no prepare, no grant, no submit
+                self.assertEqual([call for call in live.client.calls if call[0] == "POST"], [])
+                self.assertEqual(report.counts(), {"PASS": 0, "FAIL": 0, "SKIP": 1})
 
 
 # ------------------------------------------------------------------ cases and the Catalog
