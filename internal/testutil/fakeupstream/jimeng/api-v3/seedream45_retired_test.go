@@ -76,7 +76,7 @@ func TestOtherModelsAndTheLegacyFakeAreNotRetired(t *testing.T) {
 // envelope with the requested model in the message (their interception used to
 // run before the body was read, and answered a generic sentence).
 func TestNotFoundCodeChannelAndScenarioNameTheRequestedModel(t *testing.T) {
-	for _, fixture := range map[string]*testkit.Fixture{
+	for variant, fixture := range map[string]*testkit.Fixture{
 		"default": newFixture(t, fakeupstream.Config{}),
 		"legacy":  newLegacyFixture(t, fakeupstream.Config{}),
 	} {
@@ -87,7 +87,7 @@ func TestNotFoundCodeChannelAndScenarioNameTheRequestedModel(t *testing.T) {
 				"scenario":     {"X-Fake-Scenario", "model-not-found"},
 			} {
 				status, _, decoded := fixture.Do("POST", Prefix+"/images/generations", key, request, headers...)
-				t.Run(name+"/"+model, func(t *testing.T) { requireRetired404(t, status, decoded, model) })
+				t.Run(variant+"/"+name+"/"+model, func(t *testing.T) { requireRetired404(t, status, decoded, model) })
 			}
 		}
 	}
@@ -128,6 +128,21 @@ func TestExplicitFailuresWinOverTheRetiredModel(t *testing.T) {
 	status, _, decoded = f.Do("POST", Prefix+"/images/generations", key, request, "X-Fake-Scenario", "forbidden")
 	if status != http.StatusForbidden || testkit.Field(t, decoded, "error", "code") != "AccessDenied" {
 		t.Fatalf("scenario: %d %v", status, decoded)
+	}
+	// The failure scenarios only answer a request that passes the parameter
+	// checks: a 4.5 request that would not (no prompt, a size out of bounds)
+	// skips the 404 for them and gets the 400 of those checks, as the endpoint
+	// note and the register say.
+	for name, invalid := range map[string]map[string]any{
+		"no prompt":    {"model": Model},
+		"invalid size": body("a cube", "b64_json", map[string]any{"size": "10x10"}),
+	} {
+		for _, scenario := range []string{"forbidden", "model-not-found"} {
+			status, _, decoded = f.Do("POST", Prefix+"/images/generations", key, invalid, "X-Fake-Scenario", scenario)
+			if status != http.StatusBadRequest {
+				t.Fatalf("%s with the %s scenario: %d %v", name, scenario, status, decoded)
+			}
+		}
 	}
 	status, _, decoded = f.Do("POST", Prefix+"/images/generations", key, request, UpstreamCodeHeader, "ModelNotOpen")
 	message, _ := testkit.Field(t, decoded, "error", "message").(string)
