@@ -91,14 +91,15 @@ func TestOfficialRefusesTheRealRoundRodinStepsWithoutConfirmation(t *testing.T) 
 
 // #540: the acceptance-round steps the image profiles gained are costlier
 // than the routine refresh, so an official run skips them unless -steps names
-// them. The default paid list (what -confirm-paid has to acknowledge) leaves
+// them (so does Jimeng's generations-b64, which already has a real sample and
+// is not sent again, #932). The default paid list (what -confirm-paid has to acknowledge) leaves
 // them out, naming one brings it in, and the fake and compare commands keep
 // the whole script.
 func TestOfficialRunSkipsOptInStepsUnlessNamed(t *testing.T) {
 	optIn := map[string][]string{
 		"openai/images-v1": {"generations-n2-1536x1152", "generations-quality-max", "generations-invalid-size", "edits-two-images-mask"},
 		"gemini/images-v1": {"generate-16x9-4k", "edit-3x4-two-references", "generate-invalid-ratio"},
-		"jimeng/api-v3":    {"generations-4096", "edits-two-references-4096", "generations-sequential-max2", "generations-invalid-size"},
+		"jimeng/api-v3":    {"generations-b64", "generations-invalid-size"},
 	}
 	for version, names := range optIn {
 		profile := registry.Profiles()[version]
