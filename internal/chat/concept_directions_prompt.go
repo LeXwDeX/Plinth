@@ -1,7 +1,6 @@
 package chat
 
 import (
-	"context"
 	"strconv"
 	"strings"
 
@@ -34,9 +33,17 @@ func (orchestrator *Orchestrator) conceptDirectionsPrompt(registry *toolRegistry
 // is offered to this turn and the session is in the budget ("approve") mode,
 // the only mode whose Agent may be asked for a production plan. The auto and
 // strict modes tell the Agent not to propose or submit a plan, so a candidates
-// block there would contradict them (#856). When the mode cannot be read the
-// block is left out, like the approval block (#7).
-func (orchestrator *Orchestrator) candidatesPrompt(ctx context.Context, registry *toolRegistry, scope, ownerID, sessionID string) string {
+// block there would contradict them (#856).
+//
+// The block follows the request's mode reading and nothing else (#872): whether
+// the session already holds a plan does not matter. Switching to a mode other
+// than approve drops the block and the stored plan with it (the plan is read
+// only in approve mode, by the prompt and by the grants); switching back to
+// approve brings both back, the block next to the 【制作预算】 block that states
+// the stored plan. The block only teaches how to declare candidates in a plan
+// the person asks for, so it never contradicts a plan already there. When the
+// mode cannot be read the block is left out, like the approval block (#7).
+func (orchestrator *Orchestrator) candidatesPrompt(registry *toolRegistry, scope string, reading approvalModeReading) string {
 	candidates := orchestrator.schema.Candidates
 	if !candidates.Enabled || strings.TrimSpace(candidates.ContextTemplate) == "" {
 		return ""
@@ -44,10 +51,7 @@ func (orchestrator *Orchestrator) candidatesPrompt(ctx context.Context, registry
 	if !registryOffers(registry, scope, orchestrator.planProposalTool()) {
 		return ""
 	}
-	if orchestrator.service == nil || sessionID == "" {
-		return ""
-	}
-	if mode, err := orchestrator.service.SessionApprovalMode(ctx, ownerID, sessionID); err != nil || mode != approvalpolicy.ModeBudget {
+	if !reading.known || reading.mode != approvalpolicy.ModeBudget {
 		return ""
 	}
 	return strings.NewReplacer(

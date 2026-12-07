@@ -9,29 +9,57 @@ import (
 	"github.com/LeXwDeX/Plinth/internal/budget"
 )
 
+// approvalModeReading is the session's approval mode as one model request read
+// it (#872). agentRequest reads it once and hands the same reading to every
+// block that depends on the mode (the approval block, the candidates block and
+// the 3D step block), so a switch made while the request is being assembled can
+// never leave the blocks of one prompt disagreeing. The prompt is assembled per
+// agentRequest call, that is once for a turn (or a turn resumed from its stored
+// plan); the tool loop's follow-up rounds reuse it, and a turn resumed from a
+// model checkpoint keeps the checkpoint's stored request instead, so a switch
+// made mid-turn shows in the next turn's prompt while the grants already read
+// the live mode.
+type approvalModeReading struct {
+	mode string
+	// known is false when the mode could not be read: no session yet, no
+	// service, or the lookup failed. The blocks then render nothing.
+	known bool
+}
+
+// readApprovalMode reads the session's approval mode, normalized by the
+// approval policy exactly as the execution grant reads it. A failed lookup is
+// logged once and reported as unknown: nothing is guessed in its place.
+func (orchestrator *Orchestrator) readApprovalMode(ctx context.Context, ownerID, sessionID string) approvalModeReading {
+	if orchestrator.service == nil || sessionID == "" {
+		return approvalModeReading{}
+	}
+	mode, err := orchestrator.service.SessionApprovalMode(ctx, ownerID, sessionID)
+	if err != nil {
+		if orchestrator.logger != nil {
+			orchestrator.logger.Warn("读取会话批准方式失败，本轮提示词不带批准方式、候选与 3D 步数段",
+				"session_id", sessionID, "error", err)
+		}
+		return approvalModeReading{}
+	}
+	return approvalModeReading{mode: mode, known: true}
+}
+
 // approvalModePrompt tells the Agent the session's real paid-step approval
 // mode (#7), so it states the mode from a fact instead of guessing it from
-// the conversation. The mode is the session's stored one, normalized by the
-// approval policy exactly as the execution grant reads it, and is read on
-// every model request, so a switch made between rounds shows up in the next
-// one. The words come from application.chat.approval_policy.prompt.
+// the conversation. The mode is the request's reading of the session's stored
+// one (readApprovalMode), so a switch shows up in the next request that is
+// assembled. The words come from application.chat.approval_policy.prompt.
 //
 // When the mode cannot be read (no session yet, or the lookup fails) the block
 // is left out: an Agent that is told nothing can only say it does not know,
 // while a defaulted mode could be wrong and send it into the confusion this
 // block exists to prevent.
-func (orchestrator *Orchestrator) approvalModePrompt(ctx context.Context, ownerID, sessionID string) string {
+func (orchestrator *Orchestrator) approvalModePrompt(ctx context.Context, ownerID, sessionID string, reading approvalModeReading) string {
 	prompt := orchestrator.schema.ApprovalPolicy.Prompt
-	if orchestrator.service == nil || sessionID == "" || strings.TrimSpace(prompt.ContextTemplate) == "" {
+	if !reading.known || strings.TrimSpace(prompt.ContextTemplate) == "" {
 		return ""
 	}
-	mode, err := orchestrator.service.SessionApprovalMode(ctx, ownerID, sessionID)
-	if err != nil {
-		if orchestrator.logger != nil {
-			orchestrator.logger.Warn("读取会话批准方式失败，本轮提示词不带批准方式", "error", err)
-		}
-		return ""
-	}
+	mode := reading.mode
 	text, ok := prompt.Mode(mode)
 	if !ok {
 		return ""

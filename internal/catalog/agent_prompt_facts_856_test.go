@@ -47,9 +47,13 @@ func containsNone856(t *testing.T, name, text string, absent ...string) {
 func TestModelConflictTextsMatchTheServerCard856(t *testing.T) {
 	app := loadApplication856(t)
 	prompt := app.Chat.Agent.SystemPrompt
-	containsAll856(t, "system prompt", prompt, "服务端会在对话里开模型选择卡", "你不再另问",
+	// #872: the card is opened only by a generation tool with a model argument
+	// and a card store; the plan path and the plain fallback refusal ask the
+	// Agent to ask, so the prompt says "no card, then ask" instead of "the
+	// server always opens a card".
+	containsAll856(t, "system prompt", prompt, "开了模型选择卡就让用户选，不再另问", "没开卡才一句话问",
 		"除停用后换用继任模型外，用户锁定的模型不能被换成别的", "别把平台内部的模式、服务或参数推给用户决定")
-	containsNone856(t, "system prompt", prompt, "服务端会拒绝并要你先问用户保留哪个")
+	containsNone856(t, "system prompt", prompt, "服务端会拒绝并要你先问用户保留哪个", "服务端会在对话里开模型选择卡", "你不再另问")
 	if size := utf8.RuneCountInString(prompt); size > 2000 {
 		t.Errorf("the system prompt is %d characters, want at most 2000", size)
 	}
