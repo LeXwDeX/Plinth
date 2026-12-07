@@ -76,8 +76,11 @@ func TestImageParameterBoundaries(t *testing.T) {
 // removed with the model (#933), so it is exercised on a test-local copy of the
 // Seedream 5.5 image-to-image Offering that declares it the way 4.5 did: a group
 // count parameter, shown only for group generation, and the rule over it and the
-// reference pictures. The size lift (forced_when) 4.5 also had is declared by
-// Seedream 5.5 itself and covered in seedream55_819_test.go.
+// reference pictures. The same-ratio size lift (a size forced_when) 4.5 also
+// had is not declared by Seedream 5.5 (seedream55_819_test.go asserts it has
+// no forced mapping), so it is gone from the Catalog with 4.5; the picker's
+// handling of such a rule (selectableOptions) is covered by a test-local
+// parameter in src/lib/agent-offerings.test.ts.
 func TestMaxTotalItemsInputRuleOnATestLocalOffering(t *testing.T) {
 	var doc map[string]any
 	if err := json.Unmarshal(catalogtest.DefaultCatalogBytes(t), &doc); err != nil {

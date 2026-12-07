@@ -218,8 +218,9 @@ type handler struct {
 	// ok55 and missing55 are the real Seedream 5.5 answers of 2026-12-07
 	// (testdata/jimeng-api-v3-seedream-5-5-*): the 200 of a 1024x1024 PNG
 	// text-to-image and the 400 MissingParameter of a request without prompt
-	// (param "prompt", type "BadRequest"). The 4.5 samples keep serving the
-	// other models.
+	// (param "prompt", type "BadRequest"). The 2026-10-29 samples (taken for
+	// the stopped Seedream 4.5) keep serving Seedream 4.0, the other model the
+	// fake serves.
 	ok55, missing55 map[string]any
 	// notFound is the real 404 InvalidEndpointOrModel.NotFound the service
 	// answers for a model it does not serve (the stopped Seedream 4.5,

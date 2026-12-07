@@ -323,7 +323,9 @@ type RetiredModelSuccessor struct {
 // RetiredModelSuccessors lists runtime.frontend.retired_generation_models
 // with the successor's display name. The chat service uses it to move a
 // turn's model pick off a retired model; Catalog loading has checked that
-// every successor is offered for every capability the retired model had.
+// every successor is offered for every capability the retired model still has
+// an Offering for (a model whose Offerings were removed, #933, has none to
+// compare, and only an enabled successor Offering is required).
 func (c *Catalog) RetiredModelSuccessors() []RetiredModelSuccessor {
 	var result []RetiredModelSuccessor
 	for _, entry := range c.application.Runtime.Frontend.RetiredGenerationModels {
