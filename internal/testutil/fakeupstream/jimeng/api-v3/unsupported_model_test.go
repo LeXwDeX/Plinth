@@ -47,7 +47,11 @@ func TestAnUnsupportedModelAnswersTheRecordedNotFound(t *testing.T) {
 		"another 4.5 build":          with("doubao-seedream-4-5-260101", nil),
 		"invalid size":               with(stopped, map[string]any{"size": "10x10"}),
 		"a model that never existed": with("doubao-seedream-9-9-990101", nil),
-		"an access point":            with("ep-20260101000000-abcde", nil),
+		// A deliberate difference: the real service serves an Ark inference
+		// access point ("ep-..."), but the platform sends Model IDs only (#819
+		// audit), so the fake does not model access points and answers the 404
+		// (register jimeng-api-v3/unsupported-model-not-found-extended).
+		"an access point": with("ep-20260101000000-abcde", nil),
 		// The real probe sent no prompt and still got the 404: the model is
 		// checked first.
 		"no prompt": {"model": stopped},

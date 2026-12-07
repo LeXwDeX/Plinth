@@ -318,8 +318,8 @@ func TestStartTurnMovesRetiredModelsNamedByOfferingIDOrProviderModel(t *testing.
 		{"jimeng/doubao-seedream-4-5-251128", successor},
 		// #933: the Seedream 4.5 Offerings are gone from the Catalog, so the
 		// Offering-id form of the retired model has nothing to map from; the
-		// Offering-id mapping itself is exercised by the retired models that
-		// still have Offerings (see the tests above).
+		// Offering-id form is exercised with GPT Image 2.5, which still has
+		// Offerings (TestStartTurnMovesARetiredModelNamedByItsOfferingID).
 	} {
 		retired := c.retired
 		t.Run(retired, func(t *testing.T) {
@@ -368,6 +368,57 @@ func TestStartTurnMovesRetiredModelsNamedByOfferingIDOrProviderModel(t *testing.
 	turn := startedTurn(t, service, session.ID, chat.TurnOptions{CreativeDomain: "image", AIModel: "jimeng/doubao-seedream-5-5-261028"})
 	if turn.Options.ExplicitModelImage != "jimeng/seedream-5-5/image-to-image" || turn.Options.AIModel != "jimeng/doubao-seedream-5-5-261028" || len(turn.Options.RetiredModels) != 0 {
 		t.Fatalf("a current model changed: lock %q pick %q %+v", turn.Options.ExplicitModelImage, turn.Options.AIModel, turn.Options.RetiredModels)
+	}
+}
+
+// #844, #933: a lock or a pick that names a retired model by one of its
+// Offering ids moves too, the lock to the successor's Offering of the same
+// capability and the pick to the successor's model_id, and the session read
+// reports an old turn named that way by the retired model_id. Seedream 4.5 has
+// no Offerings left (#933), so GPT Image 2.5 of the shipped Catalog carries it.
+func TestStartTurnMovesARetiredModelNamedByItsOfferingID(t *testing.T) {
+	product, err := catalog.LoadDefault()
+	if err != nil {
+		t.Fatal(err)
+	}
+	const successor = "gpt-image-2.6-sunburst"
+	for retired, lock := range map[string]string{
+		"openai/gpt-image-2.5-sunburst/text-to-image":  "openai/gpt-image-2/text-to-image",
+		"openai/gpt-image-2.5-sunburst/image-to-image": "openai/gpt-image-2/image-to-image",
+	} {
+		t.Run(retired, func(t *testing.T) {
+			service := newChatServiceWith(t, newMemoryChatRepository(), func(config *chat.ServiceConfig) {
+				config.RetiredModels = product.RetiredModelSuccessors()
+			})
+			session := lockedSession(t, service, "", retired)
+			turn := startedTurn(t, service, session.ID, chat.TurnOptions{CreativeDomain: "image", AIModel: retired,
+				DomainModels: map[string]string{"image": retired}})
+			if turn.Options.ExplicitModelImage != lock || turn.Options.AIModel != successor || turn.Options.DomainModels["image"] != successor {
+				t.Fatalf("frozen lock %q, pick %q, picks %v", turn.Options.ExplicitModelImage, turn.Options.AIModel, turn.Options.DomainModels)
+			}
+			want := []chat.RetiredModelSwitch{{Domain: "image", From: "gpt-image-2.5-sunburst", FromName: "GPT Image 2.5 Sunburst (OpenAI)",
+				To: successor, ToName: "GPT Image 2.6 Sunburst (OpenAI)"}}
+			if !reflect.DeepEqual(turn.Options.RetiredModels, want) {
+				t.Fatalf("recorded switches = %+v", turn.Options.RetiredModels)
+			}
+			requireLocksStored(t, service, session.ID, "", retired)
+			repository := newMemoryChatRepository()
+			before := newChatServiceWith(t, repository, func(*chat.ServiceConfig) {})
+			old, err := before.CreateSession(context.Background(), "owner-a", "Owner", "Old")
+			if err != nil {
+				t.Fatal(err)
+			}
+			if stored := startedTurn(t, before, old.ID, chat.TurnOptions{CreativeDomain: "image", AIModel: retired}); stored.Options.AIModel != retired {
+				t.Fatalf("the old turn stored %q", stored.Options.AIModel)
+			}
+			after := newChatServiceWith(t, repository, func(config *chat.ServiceConfig) {
+				config.RetiredModels = product.RetiredModelSuccessors()
+			})
+			models, retiredModels, err := after.SessionModels(context.Background(), "owner-a", old.ID)
+			if err != nil || models["image"] != successor || retiredModels["image"] != "gpt-image-2.5-sunburst" {
+				t.Fatalf("session models %v, retired %v, %v", models, retiredModels, err)
+			}
+		})
 	}
 }
 
