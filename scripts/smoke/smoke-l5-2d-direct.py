@@ -28,7 +28,9 @@ Defaults and switches
     sensitive-content check) never runs by default. --content-probe runs only that, for one --provider with
     one --probe-prompt-file, and needs a third switch ART_AI_CONTENT_PROBE_ACK=1 besides the two live
     switches. The prompt is read from the file, sent, and neither printed nor stored (only its length and
-    SHA-256 go to the evidence). The fake refuses it: it never blocks content.
+    SHA-256 go to the evidence). The fake refuses it: it never blocks content. When the target does not list
+    the probe's Offering, or lists it as unavailable, the probe is skipped before anything is sent (SKIP, not
+    FAIL, #844).
 
 Cost (a real run; figures are second-hand estimates in US dollars, the gateways bill in their own credits,
 unknown): openai-generate 0.02 and openai-edits 0.02 (low quality), gemini-generate 0.134 at 1K (0.24 at 4K),
@@ -328,7 +330,8 @@ def run_content_probe(live, report, findings, private, session, arguments):
         # #844: a probe that names an Offering the target does not list (or lists as unavailable) would be
         # refused before the provider saw anything and be recorded as a FAIL; skip it like the main cases.
         report.skipped(label, f"Offering {offering} is not available on this target")
-        return {"provider": arguments.provider, "offering": offering, "outcome": "skipped",
+        return {"provider": arguments.provider, "offering": offering, "prompt_length": length,
+                "prompt_sha256_prefix": direct.short_digest(digest), "outcome": "skipped",
                 "reason": "offering not available on this target"}
     before = {task.get("id") for task in live.tasks(session)}
     submission = direct.direct_submit(live, session, offering, "text-to-image", payload, reasons)
