@@ -186,7 +186,7 @@ case "$PHASE" in
       echo "[server] RELEASE_PHASE needs a test image tag and the full revision it names; nothing was changed" >&2
       exit 1
     fi
-    if ! [[ "$PREPARE_NOTES" =~ ^([a-z0-9][a-z0-9-]{0,63}(,[a-z0-9][a-z0-9-]{0,63})*)?$ ]]; then
+    if ! [[ "$PREPARE_NOTES" =~ ^([a-z0-9][a-z0-9_-]{0,63}(,[a-z0-9][a-z0-9_-]{0,63})*)?$ ]]; then
       echo "[server] RELEASE_PREPARE_NOTES must be comma-separated words; nothing was changed" >&2
       exit 1
     fi

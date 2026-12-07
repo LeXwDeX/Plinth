@@ -23,11 +23,14 @@ const key = "test-key"
 // (seedream55_test.go), and any other model answers the 404.
 const model40 = "doubao-seedream-4-0-250828"
 
-// body40 is body, the alignment profile's request builder (whose model is the
-// stopped 4.5 it replayed), for model40.
+// body40 builds the request of model40: 2048x2048, group output switched off
+// and prompt optimization on, the shape the alignment profile sent to the
+// former Seedream 4.5 (the profile itself now sends Seedream 5.5, #932).
 func body40(prompt, format string, extra map[string]any) map[string]any {
-	request := body(prompt, format, nil)
-	request["model"] = model40
+	request := map[string]any{
+		"model": model40, "prompt": prompt, "size": "2048x2048", "sequential_image_generation": "disabled",
+		"watermark": false, "response_format": format, "optimize_prompt_options": map[string]any{"mode": "standard"},
+	}
 	for key, value := range extra {
 		request[key] = value
 	}
