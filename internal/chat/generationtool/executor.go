@@ -1235,7 +1235,9 @@ func (executor *Executor) selectOffering(
 // when this turn runs that plan (#380 step 1). It is empty for an ordinary
 // turn, a turn that runs no plan and a plan that pins nothing for the
 // capability: only a plan continuation follows a plan, so a later ordinary
-// turn of the same session is not bound by it.
+// turn of the same session is not bound by it. A step that pins a service wins
+// (the first such step); otherwise the contingencies pin it only when they all
+// name the same one (#928).
 func (executor *Executor) planPinnedOffering(ctx context.Context, command chat.ToolCommand, capability generation.Capability) string {
 	budgetID := strings.TrimSpace(command.Options.PlanContinuation)
 	if budgetID == "" || executor.grants == nil || executor.grants.Budgets == nil || command.OwnerID == "" {
@@ -1253,12 +1255,22 @@ func (executor *Executor) planPinnedOffering(ctx context.Context, command chat.T
 			return step.OfferingID
 		}
 	}
+	// A capability only the contingencies pin is pinned only when they all name
+	// one service (#928). Contingencies of a candidate group name one service
+	// per provider (#922): which of them the person's model needs is not known
+	// here, so no service is pinned and budget.Plan.Allows alone keeps the step
+	// inside the plan, as it does for the steps themselves.
+	pinned := ""
 	for _, contingency := range production.Plan.Contingencies {
-		if contingency.Step.Capability == string(capability) && contingency.Step.OfferingID != "" {
-			return contingency.Step.OfferingID
+		if contingency.Step.Capability != string(capability) || contingency.Step.OfferingID == "" {
+			continue
 		}
+		if pinned != "" && pinned != contingency.Step.OfferingID {
+			return ""
+		}
+		pinned = contingency.Step.OfferingID
 	}
-	return ""
+	return pinned
 }
 
 // toolDomain is the workspace domain a tool belongs to. A tool that spans
