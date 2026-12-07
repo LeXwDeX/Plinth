@@ -2028,7 +2028,9 @@ def agent_tool_turn(api, session, content, image_urls=None, creative_domain=None
 
 
 def scenario_plan_providers(api, offerings):
-    """#866: a candidate group that spans two providers ([Tripo P2, Hyper3D Rodin]) followed by a rigging step.
+    """#866: a candidate group that spans two providers ([Tripo Full, Hyper3D Rodin]) followed by a rigging step.
+    The Tripo candidate is the Full model, the one Tripo rigging accepts as a source, so the rigging the card quotes
+    is the one that would run (#923).
     The person's pick decides which provider rigs, so the plan card quotes the first provider's rigging as the step
     and the other provider's rigging as an optional alternative in its own unit, and the plan's totals and the
     approved budget cover both units. Only the proposal runs on the fake stack: the plan is denied afterwards,
@@ -2042,7 +2044,7 @@ def scenario_plan_providers(api, offerings):
         "title": "候选后绑骨",
         "steps": [
             {"capability": "text-to-3d", "purpose": "候选",
-             "candidates": {"source": "provider", "models": [TRIPO_P2_TEXT_TO_3D, HYPER3D_TEXT_TO_3D]}},
+             "candidates": {"source": "provider", "models": [TEXT_TO_3D, HYPER3D_TEXT_TO_3D]}},
             {"capability": "rigging", "purpose": "绑骨"},
         ],
         # #922: the repair of the rigging is quoted for each provider as well.
@@ -2052,7 +2054,7 @@ def scenario_plan_providers(api, offerings):
     }
     marker = "[[fake:tool:propose_production_plan " + json.dumps(plan, ensure_ascii=False, separators=(",", ":")) + "]]"
     status, _ = _send_chat(api, session, {"content": "两家模型各做一个候选，再绑骨 " + marker,
-                                          "creative_domain": "model-3d", "ai_model": TRIPO_P2_TEXT_TO_3D})
+                                          "creative_domain": "model-3d", "ai_model": TEXT_TO_3D})
     if status not in (200, 201, 202):
         record("plan-providers: propose the plan", False, f"send {status}")
         return
