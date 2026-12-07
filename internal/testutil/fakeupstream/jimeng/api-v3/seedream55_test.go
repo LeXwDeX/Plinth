@@ -312,7 +312,8 @@ func TestSeedream55FakeMatchesTheRealSample(t *testing.T) {
 			}
 		case http.StatusNotFound:
 			// The real service stopped Seedream 4.5 (404). The fake still
-			// answers a 4.5 request as it did (#854, recorded in the register);
+			// answers a 4.5 request as it did (4.5 is disabled in the Catalog,
+			// #840; whether the fake should answer 404 is undecided, see the register);
 			// what it shares with the real answer is the code channel's envelope
 			// (code, status, error.type "Not Found" and the empty param).
 			status, _, raw := f.Raw("POST", Prefix+"/images/generations", key, map[string]any{"model": Model}, UpstreamCodeHeader, "InvalidEndpointOrModel.NotFound")

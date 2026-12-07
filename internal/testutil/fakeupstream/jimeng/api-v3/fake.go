@@ -222,10 +222,14 @@ func newHandler(env *fakeupstream.Env) (http.Handler, error) {
 			return nil, err
 		}
 		if limitsFor(sampleModel(exchange.Request.Body.JSON)).v55 {
-			switch exchange.Response.Status {
-			case http.StatusOK:
+			// Only the inline 200 and the MissingParameter 400 are bound, so a
+			// later 5.5 sample (a URL answer, another refusal) cannot silently
+			// replace these templates.
+			object, _ := body["error"].(map[string]any)
+			switch {
+			case exchange.Response.Status == http.StatusOK && !strings.Contains(string(exchange.Response.Body.JSON), `"url"`):
 				h.ok55 = body
-			case http.StatusBadRequest:
+			case exchange.Response.Status == http.StatusBadRequest && object != nil && object["code"] == "MissingParameter":
 				h.missing55 = body
 			}
 			continue
