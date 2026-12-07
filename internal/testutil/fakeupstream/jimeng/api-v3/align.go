@@ -84,7 +84,7 @@ func Profile() align.Profile {
 			"每个付费请求只发一次：1024x1024（1K 正方形，与唯一的真实样本同尺寸，响应 usage 为 4096 output tokens；官方面积下限是 921600 像素，如 1280x720，1024x1024 不是最小值）；url 响应形态一次（随后取回签名 URL 的图片字节），图生图一次（b64_json，一张 64x64 参考图，官方下限 15 像素）。请求体按平台 Adapter（jimeng-images.v1）对 5.5 Offering 实际发送的形态：model、prompt、size、background（默认 auto）、output_format png、watermark false、response_format，图生图另有 image（data URI 数组）；5.5 没有组图与 optimize_prompt_options，不发这两类字段。Plinth 的 Offering 把 response_format 固定为 b64_json，url 形态由 Adapter 支持但目前不被 Schema 使用。",
 			"generations-b64 已有 2026-12-07 的真实样本（testdata/jimeng-api-v3-seedream-5-5-text-to-image-2026-12-07），标 OptIn：默认的官方运行不发，只有 -steps 点名才发，对齐时不再发。该样本是本地直连探测，请求体没有 background 字段，而 Adapter 默认发送 background=auto，所以本脚本的请求比样本多这一个字段，真实运行里 generations-url 与 edits-b64 会第一次验证官方接受 background=auto。",
 			"generations-invalid-size（OptIn）是低于官方面积下限（921600 像素）的 512x512，预期是 400 InvalidParameter；官方的 400 信封与 param 是要取的证据，fake 的对应行为在那之前是 constructed。需要发时按 AGENTS.md 说明次数与预计费用并取得当次同意；服务若接受请求会计费，所以标 Paid。",
-			"没有沿用 4.5 一轮（#540）的 4096x4096 文生图与双参考图编辑、组图（max_images）与 1024x1024 小于面积下限三个步骤：5.5 最高 2880x2880（8294400 像素），不支持组图，这些请求对它没有意义；4.5 的真实答复只保留在历史报告里。",
+			"没有沿用 4.5 一轮（#540）的 4096x4096 文生图、4096x4096 双参考图编辑与组图（max_images）三个步骤：5.5 最高 2880x2880（8294400 像素），不支持组图，这些请求对它没有意义；4.5 的 generations-invalid-size（1024x1024 小于 4.5 的面积下限）改为上面 5.5 的 512x512；4.5 的真实答复只保留在历史报告里。",
 			"图生图的 `image`（data URI 数组）在样本里是不透明占位 ok（wirefixture 的标识符投影拒绝 data URI），fake 只检查提示词与参考图的格式和尺寸。",
 			"官方签名 URL 用 TOS V4 签名（X-Tos-Expires=86400）；样本把它投影成占位。已过期 URL 的响应不是自然过期观测，而是把 X-Tos-Date 改到过去后由官方主机返回的 403 JSON（Code=AccessDenied、Message=Request has expired）。",
 			"内容审核拒绝、402、429、5xx 没有在官方 API 上触发，fake 沿用真实 400 信封并换成文档里的 code。",
