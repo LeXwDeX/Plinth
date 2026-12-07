@@ -84,7 +84,7 @@ func TestFaultScenarios(t *testing.T) {
 		"rate-limit":           {http.StatusTooManyRequests, "TooManyRequests", "RateLimitExceeded.EndpointRPMExceeded"},
 		"server-error":         {http.StatusInternalServerError, "InternalServerError", "InternalServiceError"},
 		"forbidden":            {http.StatusForbidden, "Forbidden", "AccessDenied"},
-		"model-not-found":      {http.StatusNotFound, "NotFound", "InvalidEndpointOrModel.NotFound"},
+		"model-not-found":      {http.StatusNotFound, "Not Found", "InvalidEndpointOrModel.NotFound"},
 		"service-unavailable":  {http.StatusServiceUnavailable, "ServiceUnavailable", "NoAvailableService"},
 		"invalid-key":          {http.StatusUnauthorized, "Unauthorized", "AuthenticationError"},
 		"task-failed":          {http.StatusBadRequest, "BadRequest", "OutputImageSensitiveContentDetected"},
@@ -340,7 +340,7 @@ func TestDocumentedUpstreamCodesAreReachable(t *testing.T) {
 		// The authentication, refusal, timeout and unavailable answers.
 		"AuthenticationError":                       {http.StatusUnauthorized, "Unauthorized"},
 		"InvalidParameter":                          {http.StatusBadRequest, "BadRequest"},
-		"InvalidEndpointOrModel.NotFound":           {http.StatusNotFound, "NotFound"},
+		"InvalidEndpointOrModel.NotFound":           {http.StatusNotFound, "Not Found"},
 		"ModelNotOpen":                              {http.StatusNotFound, "NotFound"},
 		"RequestTimeout":                            {http.StatusRequestTimeout, "RequestTimeout"},
 		"OperationDenied.ServiceNotOpen":            {http.StatusForbidden, "Forbidden"},
@@ -460,6 +460,11 @@ func TestDriftFakeResponsesMatchTheRealSamples(t *testing.T) {
 	f := newFixture(t, fakeupstream.Config{})
 	checked := map[string]bool{}
 	for _, exchange := range samples.Find("POST "+samplePrefix+"/images/generations", "") {
+		if limitsFor(sampleModel(exchange.Request.Body.JSON)).v55 {
+			// The Seedream 5.5 samples are compared in
+			// TestSeedream55FakeMatchesTheRealSample.
+			continue
+		}
 		switch exchange.Response.Status {
 		case http.StatusOK:
 			format, name := "b64_json", "inline"

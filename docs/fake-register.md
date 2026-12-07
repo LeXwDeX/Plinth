@@ -25,9 +25,9 @@
 | `hyper3d/api-v2` | 10 | 20 | 5 | 35 | 2026-11-24 |
 | `openai/images-v1` | 4 | 10 | 2 | 16 | 2026-11-25 |
 | `gemini/images-v1` | 2 | 5 | 3 | 10 | 2026-10-29 |
-| `jimeng/api-v3` | 3 | 7 | 0 | 10 | 2026-11-29 |
+| `jimeng/api-v3` | 5 | 7 | 0 | 12 | 2026-12-07 |
 | `matting/api-v1` | 3 | 6 | 0 | 9 | 2026-11-23 |
-| 合计 | 86 | 137 | 12 | 235 | 2026-11-29 |
+| 合计 | 88 | 137 | 12 | 237 | 2026-12-07 |
 
 「最近一次真实调用」取该版本 `real` 条目所引样本中最新的 `captured_at_utc`；未入库的真实观测不计入。
 
@@ -1928,23 +1928,37 @@
 - 行为：size 按请求 model 取规则：Seedream 4.0（doubao-seedream-4-0-*）WxH 总像素 921600–16777216 或 1K/2K/4K；其余模型（含 Catalog 的 4.5）总像素 3686400–16777216 或 2K/4K（4.5 的规则仅二手来源，官方页已不含 4.5）；比例至多 16。response_format、sequential_image_generation、max_images 1–15、参考图至多 14 张（4.0/4.5）与逐张尺寸（30MB、36M 像素），非法值答 400 InvalidParameter（param 指明字段；错误体 param 与措辞文档无法确认）（#543、#579）。
 - 依据：https://docs.volcengine.com/docs/82379/1541523（Seedream 图片生成 API：size 与 image 参数（Seedream 4.0））
 - 核对日期：2026-11-25
-- 没有真实样本的原因：样本只请求过 2048x2048；真实措辞未记录，免费探针待做
+- 没有真实样本的原因：样本只请求过 2048x2048；真实措辞未记录，免费探针待做；2026-12-07 的真实探测显示 4.5 模型已停服（404 InvalidEndpointOrModel.NotFound，见 jimeng-api-v3/seedream-5-5-errors），fake 仍按本条规则对 4.5 出图，未改（#840 已在 Catalog 停用 4.5；是否让 fake 对 4.5 答 404 待决定）
+
+#### `jimeng-api-v3/seedream-5-5-generations-png` · response-shape · real
+
+- 端点：`POST /images/generations`
+- 行为：Seedream 5.5（doubao-seedream-5-5-261028）文生图 1024x1024、response_format b64_json、output_format png、watermark false 的 200 响应：顶层键 model、created（epoch 秒）、data、usage；data[0] 键 b64_json、size（等于请求 size）、output_format（png）、background（opaque）；usage 为 input_images 0、generated_images 1、output_tokens 与 total_tokens 均为 4096（宽x高除以 256）；图是 8 位 RGB 非隔行 PNG。fake 对该请求给出同样的键集与值（usage 数值与响应 size 逐项对照，created 取秒级占位而不是 4.5 样本的毫秒级占位）。只覆盖这一种形态：图生图与参考图、其他尺寸与档位词（1K、1.5K、2K 下响应 size 是否仍等于 fake 画的正方形）、jpeg、transparent 背景、response_format url、safety_identifier 回显、input_images 非 0 仍是构造（见 jimeng-api-v3/seedream-5-5）。
+- 样本：`internal/testutil/fakeupstream/jimeng/api-v3/testdata/jimeng-api-v3-seedream-5-5-text-to-image-2026-12-07.candidate.json`（2026-12-07，derived，app_revision `d7bf6b0f7cef79bc38842ef4a35d1e3624643e9e`，catalog_revision `unknown`）
+- 备注：2026-12-07 本机直连方舟的一次探测（用户当次同意，约 10 秒，未记录密钥），没有经过平台的任务链（Adapter、Task/Attempt、资产交付），所以不证明平台侧交付；原始抓包未保存，样本按探测记录转写：响应体为真实，created 与图片字节换成占位（b64_json 记为 ok，不存图字节），请求体按 Adapter 的请求形态重建（固定提示词），时刻为占位，故 provenance 记 derived。
+
+#### `jimeng-api-v3/seedream-5-5-errors` · error-code-and-text · real
+
+- 端点：`POST /images/generations`
+- 行为：Seedream 5.5 请求缺 prompt：HTTP 400 {error:{code:MissingParameter, param:"prompt", type:"BadRequest", message:"The request failed because it is missing one or multiple required parameters. Request id: [redacted]"}}，fake 对 5.5 模型答记录下来的这份响应体（4.5 仍答 2026-10-29 样本：param 与 type 为空）；真实探测里 watermark 取 true 或 false 都不改变校验顺序（先查 prompt；该观察只记在本条，没有单独入库）。已停服的 doubao-seedream-4-5 请求：HTTP 404 {error:{code:InvalidEndpointOrModel.NotFound, param:"", type:"Not Found"（带空格，与错误码表的 NotFound 不同）, message:"The model or endpoint doubao-seedream-4-5-251128 does not exist or you do not have access to it. Request id: [redacted]"}}；fake 的错误码通道（X-Fake-Upstream-Code）与 model-not-found 场景答真实的状态、code 与 type（文案仍是不含模型名的通用句，不是真实原文），样本里的 404 不用于回放。fake 对 4.5 模型本身仍照旧出图，与真实的 404 不一致，不改（4.5 的 Offering 在 Catalog 已停用，#840；是否让 fake 对 4.5 也答 404 待决定）。
+- 样本：`internal/testutil/fakeupstream/jimeng/api-v3/testdata/jimeng-api-v3-seedream-5-5-text-to-image-2026-12-07.candidate.json`（2026-12-07，derived，app_revision `d7bf6b0f7cef79bc38842ef4a35d1e3624643e9e`，catalog_revision `unknown`）
+- 备注：同 jimeng-api-v3/seedream-5-5-generations-png 的样本与采集方式（直连探测、未经平台任务链、derived）。两个免费探测不计费；其他 5.5 参数违规（尺寸、参考图、组图字段、output_format 与 background）的 code 与文案、限流与审核错误仍是构造。
 
 #### `jimeng-api-v3/seedream-5-5` · request-validation · constructed
 
 - 端点：`POST /images/generations`
-- 行为：Seedream 5.5（doubao-seedream-5-5-*，#819）按官方当前页：size 档位词 1K、1.5K、2K（正方形，无 4K），WxH 总像素 921600–8294400（2880x2880，16:9 为 3840x2160）、比例至多 16；参考图至多 10 张（无“参考图加生成图合计 15”）；不支持组图（sequential_image_generation=auto 答 400 InvalidParameter，真实服务是拒绝还是忽略未记录）；output_format 为 png（默认）或 jpeg、background 为 auto、transparent 或 opaque，transparent 配 jpeg 答 400；默认答 PNG，transparent 画 RGBA PNG，data[].output_format 与 data[].background 回显（background 回显实际取值 opaque 或 transparent）。响应 usage 按页面给 input_images、generated_images、output_tokens（宽x高之和除以 256 取整）与相同的 total_tokens，请求带 safety_identifier 时原样回显（#819 严格审计）；base64 参考图须是小写的 jpeg、png、webp、bmp、tiff、gif、heic、heif，否则答 400 InvalidImageURL.InvalidFormat / “Invalid base64 image url”（data: 前缀大写、缺 ;base64,、数据为空或 base64 解码失败同样答此码）（错误码表对格式不支持的描述，是否用于大写、未列格式与空数据为构造）；错误码 ModelAccountIpmRateLimitExceeded（429）答表中的英文原文。fake 不模拟：stream（页面写 5.5 不支持，真实行为未写）、layer_decomposition 与 optimize_prompt_options 校验、watermark 对画面的影响、以 ep- 接入点为 model（按 4.5 规则处理）、IPM 50 的计数。其他模型的规则不变。
+- 行为：Seedream 5.5（doubao-seedream-5-5-*，#819）按官方当前页：size 档位词 1K、1.5K、2K（正方形，无 4K），WxH 总像素 921600–8294400（2880x2880，16:9 为 3840x2160）、比例至多 16；参考图至多 10 张（无“参考图加生成图合计 15”）；不支持组图（sequential_image_generation=auto 答 400 InvalidParameter，真实服务是拒绝还是忽略未记录）；output_format 为 png（默认）或 jpeg、background 为 auto、transparent 或 opaque，transparent 配 jpeg 答 400；默认答 PNG，transparent 画 RGBA PNG，data[].output_format 与 data[].background 回显（background 回显实际取值 opaque 或 transparent）。响应 usage 按页面给 input_images、generated_images、output_tokens（宽x高之和除以 256 取整）与相同的 total_tokens，请求带 safety_identifier 时原样回显（#819 严格审计）；base64 参考图须是小写的 jpeg、png、webp、bmp、tiff、gif、heic、heif，否则答 400 InvalidImageURL.InvalidFormat / “Invalid base64 image url”（data: 前缀大写、缺 ;base64,、数据为空或 base64 解码失败同样答此码）（错误码表对格式不支持的描述，是否用于大写、未列格式与空数据为构造）；错误码 ModelAccountIpmRateLimitExceeded（429）答表中的英文原文。fake 不模拟：stream（页面写 5.5 不支持，真实行为未写）、layer_decomposition 与 optimize_prompt_options 校验、watermark 对画面的影响、以 ep- 接入点为 model（按 4.5 规则处理）、IPM 50 的计数。1024x1024 PNG 文生图的响应键集与 usage 数值、缺 prompt 的 400 已由 2026-12-07 的真实样本对照，拆到 jimeng-api-v3/seedream-5-5-generations-png 与 jimeng-api-v3/seedream-5-5-errors（real）；本条其余行为仍是构造。其他模型的规则不变。
 - 依据：https://docs.volcengine.com/docs/ark/seedream-5-5?lang=zh（Doubao Seedream 5.5 教程（页面标注更新于 2026.12.03））
 - 依据：https://docs.volcengine.com/docs/ark/image-generation-api?lang=zh（图片生成 API：size、image、output_format、background、sequential_image_generation、响应字段）
 - 依据：https://docs.volcengine.com/docs/82379/1299023（错误码：InvalidImageURL.InvalidFormat 与 ModelAccountIpmRateLimitExceeded 的说明与英文原文（2026-12-03 读取））
 - 依据：https://docs.volcengine.com/docs/82379/1544106（模型价格：Seedream 5.5 按输出图总像素分档（≤2.61M 0.13 元、≤4.63M 0.23 元、≤8.30M 0.52 元），输入图 0.05 元/张；fake 不模拟计费）
 - 核对日期：2026-12-03
-- 没有真实样本的原因：没有对 Seedream 5.5 发起过真实调用（Issue #819 声明不允许走真实）；拒绝文案、响应 size 与请求 size 的对应、IPM 50 命中时的 Retry-After、组图字段的真实处理文档无法确认，官方页抓取经摘要且部分内容被截断
+- 没有真实样本的原因：2026-12-07 之前没有对 Seedream 5.5 发起过真实调用（Issue #819 声明不允许走真实）；此后只有一次本机直连的真实样本（1024x1024 PNG 文生图、缺 prompt 的 400、已停服 4.5 的 404；没有经平台任务链），它只对照了上面两条拆出的行为。本条其余仍是构造且没有真实样本：图生图与参考图（数量上限、base64 格式与尺寸校验）、其他尺寸与档位词（1K、1.5K、2K 下真实 size 及比例）、jpeg 与 transparent 背景、response_format url、safety_identifier 回显、各参数违规的 code 与文案、sequential_image_generation 对 5.5 是拒绝还是忽略、限流与审核错误的真实文案与 Retry-After、stream；官方页抓取经摘要且部分内容被截断
 
 #### `jimeng-api-v3/documented-codes` · error-code-and-text · constructed
 
 - 端点：`POST /images/generations`
-- 行为：内容安全、风险检测、ContentSecurityDetectionError、模型访问码（官方全名 InvalidEndpointOrModel.ModelIDAccessDisabled，#579 前误为无前缀）、OperationDenied.ServiceOverdue（403 欠费）与 RequestBurstTooFast；欠费与限流。429 类带 Retry-After，文档无法确认；usage.generated_images 的取值文档无法确认。经错误码通道（X-Fake-Upstream-Code）时，InputTextSensitiveContentDetected、OutputImageSensitiveContentDetected 与 ModelAccountIpmRateLimitExceeded 答错误码表的英文原文（2026-12-03 读取；InputText 原文末尾的 Request ID 占位未带），其余码的 message 为构造的通用文案；task-failed 场景仍答构造文案（各模型共用，未改）。
+- 行为：内容安全、风险检测、ContentSecurityDetectionError、模型访问码（官方全名 InvalidEndpointOrModel.ModelIDAccessDisabled，#579 前误为无前缀）、OperationDenied.ServiceOverdue（403 欠费）与 RequestBurstTooFast；欠费与限流。429 类带 Retry-After，文档无法确认；usage.generated_images 的取值文档无法确认。经错误码通道（X-Fake-Upstream-Code）时，InputTextSensitiveContentDetected、OutputImageSensitiveContentDetected 与 ModelAccountIpmRateLimitExceeded 答错误码表的英文原文（2026-12-03 读取；InputText 原文末尾的 Request ID 占位未带），其余码的 message 为构造的通用文案；task-failed 场景仍答构造文案（各模型共用，未改）。InvalidEndpointOrModel.NotFound 的 error.type 取真实 404 的 "Not Found"（2026-12-07，见 jimeng-api-v3/seedream-5-5-errors），错误码表给的是 NotFound；表里其他 NotFound 类的码（ModelNotOpen、InvalidEndpointOrModel.ModelIDAccessDisabled、UnsupportedModel）的 type 仍按表，没有真实样本。
 - 依据：https://docs.volcengine.com/docs/82379/1299023（错误码）
 - 依据：https://docs.volcengine.com/docs/82379/1541523（Seedream 图片生成 API：组图字段）
 - 核对日期：2026-12-03

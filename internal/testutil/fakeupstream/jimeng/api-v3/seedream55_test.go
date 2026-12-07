@@ -3,8 +3,10 @@ package jimengapiv3
 import (
 	"bytes"
 	"encoding/base64"
+	"encoding/json"
 	"image/png"
 	"net/http"
+	"reflect"
 	"strings"
 	"testing"
 
@@ -87,6 +89,11 @@ func TestSeedream55URLAnswerServesPNG(t *testing.T) {
 	status, body := post55(f, request55(map[string]any{"response_format": "url"}))
 	if status != http.StatusOK {
 		t.Fatalf("url: %d %v", status, body)
+	}
+	// created is epoch seconds like the real 5.5 sample, not the millisecond
+	// placeholder of the 4.5 samples.
+	if created, _ := body["created"].(float64); created <= 0 || created >= 1e11 {
+		t.Fatalf("created should be epoch seconds: %v", body["created"])
 	}
 	link := testkit.Field(t, body, "data", 0, "url").(string)
 	if !strings.Contains(link, ".png?") {
@@ -228,5 +235,103 @@ func TestSeedream55IPMRateLimitAnswersTheOfficialMessage(t *testing.T) {
 		testkit.Field(t, body, "error", "type") != "TooManyRequests" ||
 		testkit.Field(t, body, "error", "message") != "IPM (Images Per Minute) limit of the model is exceeded." {
 		t.Fatalf("%d %v", status, body)
+	}
+}
+
+// The one real Seedream 5.5 sample (2026-12-07: a paid 1024x1024 PNG
+// text-to-image and two free probes, transcribed from a direct local probe; the
+// picture bytes are not stored). The fake answers the sampled requests with the
+// sampled envelopes, and its usage, sizes and error fields agree with them.
+func TestSeedream55FakeMatchesTheRealSample(t *testing.T) {
+	samples, err := fakeupstream.LoadSamples(sampleFS, "testdata/jimeng-api-v3-seedream-5-5-text-to-image-2026-12-07.candidate.json")
+	if err != nil {
+		t.Fatal(err)
+	}
+	exchanges := samples.Find("POST "+samplePrefix+"/images/generations", "")
+	if len(exchanges) != 3 {
+		t.Fatalf("the sample holds %d exchanges, want the 200, the 400 and the 404", len(exchanges))
+	}
+	checked := map[int]bool{}
+	for _, exchange := range exchanges {
+		f := newFixture(t, fakeupstream.Config{})
+		var want map[string]any
+		if err := json.Unmarshal(exchange.Response.Body.JSON, &want); err != nil {
+			t.Fatal(err)
+		}
+		switch exchange.Response.Status {
+		case http.StatusOK:
+			var request map[string]any
+			if err := json.Unmarshal(exchange.Request.Body.JSON, &request); err != nil {
+				t.Fatal(err)
+			}
+			status, _, raw := f.Raw("POST", Prefix+"/images/generations", key, request)
+			if status != http.StatusOK {
+				t.Fatalf("the sampled request answered %d %s", status, raw)
+			}
+			testkit.AssertSameShape(t, "5.5 success", exchange.Response.Body.JSON, raw)
+			var got map[string]any
+			if err := json.Unmarshal(raw, &got); err != nil {
+				t.Fatal(err)
+			}
+			// The sampled values, not only their shape: model, the response
+			// size equal to the requested size, the PNG/opaque echo and the
+			// usage (4096 = 1024*1024/256, one picture, no input image).
+			for _, path := range [][]any{{"model"}, {"created"}, {"usage"}, {"data", 0, "size"}, {"data", 0, "output_format"}, {"data", 0, "background"}} {
+				if g, w := testkit.Field(t, got, path...), testkit.Field(t, want, path...); !reflect.DeepEqual(g, w) {
+					t.Errorf("%v: the fake answered %v, the real service %v", path, g, w)
+				}
+			}
+			if testkit.Field(t, got, "data", 0, "size") != request["size"] {
+				t.Errorf("the response size must equal the requested size %v: %v", request["size"], got["data"])
+			}
+			picture, err := base64.StdEncoding.DecodeString(testkit.Field(t, got, "data", 0, "b64_json").(string))
+			if err != nil || testkit.DeliveryErr(t, picture, "image", "", "image/png") != nil {
+				t.Fatalf("the picture is not a PNG: %v", err)
+			}
+			// IHDR: the real picture is a non-interlaced 8-bit RGB PNG.
+			if len(picture) < 29 || picture[24] != 8 || picture[25] != 2 || picture[28] != 0 {
+				t.Errorf("the PNG should be 8-bit RGB (colour type 2) and not interlaced")
+			}
+		case http.StatusBadRequest:
+			status, _, raw := f.Raw("POST", Prefix+"/images/generations", key, map[string]any{"model": model55})
+			var got map[string]any
+			if status != http.StatusBadRequest || json.Unmarshal(raw, &got) != nil || !reflect.DeepEqual(got, want) {
+				t.Fatalf("a 5.5 request without prompt answered %d %s, the real service %v", status, raw, want)
+			}
+			if testkit.Field(t, got, "error", "param") != "prompt" || testkit.Field(t, got, "error", "type") != "BadRequest" {
+				t.Fatalf("the real MissingParameter names the prompt: %v", got)
+			}
+			// The same answer when watermark is set either way (the probe
+			// observed that the prompt is checked first).
+			for _, watermark := range []bool{true, false} {
+				_, _, raw := f.Raw("POST", Prefix+"/images/generations", key, map[string]any{"model": model55, "watermark": watermark})
+				var again map[string]any
+				if json.Unmarshal(raw, &again) != nil || !reflect.DeepEqual(again, want) {
+					t.Fatalf("watermark %v changed the answer: %s", watermark, raw)
+				}
+			}
+		case http.StatusNotFound:
+			// The real service stopped Seedream 4.5 (404). The fake still
+			// answers a 4.5 request as it did (#854, recorded in the register);
+			// what it shares with the real answer is the code channel's envelope
+			// (code, status, error.type "Not Found" and the empty param).
+			status, _, raw := f.Raw("POST", Prefix+"/images/generations", key, map[string]any{"model": Model}, UpstreamCodeHeader, "InvalidEndpointOrModel.NotFound")
+			testkit.AssertSameShape(t, "5.5 sample 404", exchange.Response.Body.JSON, raw)
+			var got map[string]any
+			if status != http.StatusNotFound || json.Unmarshal(raw, &got) != nil {
+				t.Fatalf("%d %s", status, raw)
+			}
+			for _, path := range [][]any{{"error", "code"}, {"error", "type"}, {"error", "param"}} {
+				if g, w := testkit.Field(t, got, path...), testkit.Field(t, want, path...); g != w {
+					t.Errorf("%v: the fake answered %v, the real service %v", path, g, w)
+				}
+			}
+		}
+		checked[exchange.Response.Status] = true
+	}
+	for _, status := range []int{200, 400, 404} {
+		if !checked[status] {
+			t.Errorf("no %d exchange was compared", status)
+		}
 	}
 }

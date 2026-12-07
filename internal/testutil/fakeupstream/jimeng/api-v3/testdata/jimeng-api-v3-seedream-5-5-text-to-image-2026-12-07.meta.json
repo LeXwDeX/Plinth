@@ -1,0 +1,11 @@
+{
+  "api_version": "v3",
+  "candidate_sha256": "573dc6accd312cffc6a8211be2805994e1d9fb96b1732856bb1205337c059a6c",
+  "captured_at_utc": "2026-12-07",
+  "exchanges": 3,
+  "offering": "jimeng/seedream-5-5/text-to-image",
+  "provenance": "derived",
+  "scenario": "jimeng-api-v3-seedream-5-5",
+  "source_revision": "d7bf6b0f7cef79bc38842ef4a35d1e3624643e9e",
+  "transformation": "Transcribed from a one-off direct local probe of the official Ark endpoint on 2026-12-07 (curl; it did not go through the platform task chain, and the raw wire capture was not kept): the response statuses and bodies are the observed ones with the created timestamp (epoch seconds) and the Request id replaced by placeholders and the generated picture (a 1024x1024 RGB PNG) replaced by the placeholder ok, no media bytes are stored; the request bodies are rebuilt in the Adapter's request shape with a fixed prompt. Exchange 1 is the paid 1024x1024 PNG text-to-image of doubao-seedream-5-5-261028; exchanges 2 and 3 are free probes (5.5 without prompt; the stopped 4.5 model). The time of day is a placeholder. Not covered: image-to-image, other sizes and output formats, transparent background, response_format url, rate-limit and content-moderation errors."
+}

@@ -21,6 +21,7 @@
     "internal/testutil/fakeupstream/jimeng/api-v3/testdata/jimeng-api-v3-closed-endpoint-image-to-image-2026-11-29.candidate.json",
     "internal/testutil/fakeupstream/jimeng/api-v3/testdata/jimeng-api-v3-closed-endpoint-text-to-image-2026-11-29.candidate.json",
     "internal/testutil/fakeupstream/jimeng/api-v3/testdata/jimeng-api-v3-image-to-image.candidate.json",
+    "internal/testutil/fakeupstream/jimeng/api-v3/testdata/jimeng-api-v3-seedream-5-5-text-to-image-2026-12-07.candidate.json",
     "internal/testutil/fakeupstream/jimeng/api-v3/testdata/jimeng-api-v3-text-to-image.candidate.json",
     "internal/testutil/fakeupstream/matting/api-v1/testdata/matting-api-v1-batch-2026-11-20.candidate.json",
     "internal/testutil/fakeupstream/matting/api-v1/testdata/matting-api-v1-batch-2026-11-23.candidate.json",
@@ -89,11 +90,12 @@
   ],
   "counts": {
     "offerings": {
+      "derived": 1,
       "disabled": 28,
       "disabled-zero-egress": 28,
       "enabled": 59,
       "local-no-wire": 6,
-      "missing": 3,
+      "missing": 2,
       "partial": 14,
       "real": 36,
       "total": 87
@@ -790,6 +792,7 @@
       "evidence": "real",
       "evidence_files": [
         "internal/testutil/fakeupstream/jimeng/api-v3/testdata/jimeng-api-v3-closed-endpoint-text-to-image-2026-11-29.candidate.json",
+        "internal/testutil/fakeupstream/jimeng/api-v3/testdata/jimeng-api-v3-seedream-5-5-text-to-image-2026-12-07.candidate.json",
         "internal/testutil/fakeupstream/jimeng/api-v3/testdata/jimeng-api-v3-text-to-image.candidate.json"
       ],
       "offerings": [
@@ -4669,7 +4672,7 @@
       "model_id": "doubao-seedream-5-5-261028",
       "adapter_key": "jimeng-images.v1",
       "enabled": true,
-      "evidence": "missing",
+      "evidence": "derived",
       "units": [
         "jimeng-images.v1|text-to-image|POST /api/v3/images/generations"
       ]
