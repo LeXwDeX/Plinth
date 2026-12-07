@@ -224,12 +224,19 @@ func newHandler(env *fakeupstream.Env) (http.Handler, error) {
 		if limitsFor(sampleModel(exchange.Request.Body.JSON)).v55 {
 			// Only the inline 200 and the MissingParameter 400 are bound, so a
 			// later 5.5 sample (a URL answer, another refusal) cannot silently
-			// replace these templates.
+			// replace these templates; a second inline 200 or MissingParameter
+			// 400 is refused rather than chosen by file order.
 			object, _ := body["error"].(map[string]any)
 			switch {
 			case exchange.Response.Status == http.StatusOK && !strings.Contains(string(exchange.Response.Body.JSON), `"url"`):
+				if h.ok55 != nil {
+					return nil, errors.New("jimeng/api-v3 samples hold more than one inline Seedream 5.5 200; choose the template explicitly")
+				}
 				h.ok55 = body
 			case exchange.Response.Status == http.StatusBadRequest && object != nil && object["code"] == "MissingParameter":
+				if h.missing55 != nil {
+					return nil, errors.New("jimeng/api-v3 samples hold more than one Seedream 5.5 MissingParameter 400; choose the template explicitly")
+				}
 				h.missing55 = body
 			}
 			continue

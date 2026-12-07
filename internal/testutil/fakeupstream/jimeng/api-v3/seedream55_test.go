@@ -285,7 +285,10 @@ func TestSeedream55FakeMatchesTheRealSample(t *testing.T) {
 				t.Errorf("the response size must equal the requested size %v: %v", request["size"], got["data"])
 			}
 			picture, err := base64.StdEncoding.DecodeString(testkit.Field(t, got, "data", 0, "b64_json").(string))
-			if err != nil || testkit.DeliveryErr(t, picture, "image", "", "image/png") != nil {
+			if err != nil {
+				t.Fatalf("the picture is not base64: %v", err)
+			}
+			if err := testkit.DeliveryErr(t, picture, "image", "", "image/png"); err != nil {
 				t.Fatalf("the picture is not a PNG: %v", err)
 			}
 			// IHDR: the real picture is a non-interlaced 8-bit RGB PNG.

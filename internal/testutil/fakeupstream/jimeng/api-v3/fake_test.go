@@ -459,10 +459,12 @@ func TestDriftFakeResponsesMatchTheRealSamples(t *testing.T) {
 	}
 	f := newFixture(t, fakeupstream.Config{})
 	checked := map[string]bool{}
+	skipped55 := 0
 	for _, exchange := range samples.Find("POST "+samplePrefix+"/images/generations", "") {
 		if limitsFor(sampleModel(exchange.Request.Body.JSON)).v55 {
 			// The Seedream 5.5 samples are compared in
 			// TestSeedream55FakeMatchesTheRealSample.
+			skipped55++
 			continue
 		}
 		switch exchange.Response.Status {
@@ -494,6 +496,12 @@ func TestDriftFakeResponsesMatchTheRealSamples(t *testing.T) {
 		if !checked[want] {
 			t.Errorf("the sample has no %s exchange to compare", want)
 		}
+	}
+	// TestSeedream55FakeMatchesTheRealSample only reads the 2026-12-07 file
+	// (its 200 and 400 are the 5.5 exchanges); a new 5.5 sample needs a
+	// comparison of its own instead of being skipped here unseen.
+	if skipped55 != 2 {
+		t.Errorf("%d Seedream 5.5 exchanges were skipped, want the 2 TestSeedream55FakeMatchesTheRealSample compares", skipped55)
 	}
 }
 
