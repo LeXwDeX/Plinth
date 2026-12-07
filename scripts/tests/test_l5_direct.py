@@ -57,8 +57,10 @@ class Scripted:
 
 
 class StubLive:
-    def __init__(self, answer, shape="live", timeout=30):
+    def __init__(self, answer, shape="live", timeout=30, offerings=None):
         self.client = Scripted(answer)
+        # The text-to-image Offerings the target lists; None lists the probe Offering of every provider.
+        self._offerings = offerings
         self.shape = shape
         self.arguments = types.SimpleNamespace(task_timeout=timeout)
         self.approvals = []
@@ -66,6 +68,11 @@ class StubLive:
     def decide_grant(self, request_id, approve):
         self.approvals.append(request_id)
         return 200, {}
+
+    def offerings(self, capability):
+        if self._offerings is not None:
+            return self._offerings
+        return [{"id": two_d.probe_input(provider)[0], "available": True} for provider in two_d.PROVIDERS]
 
     def tasks(self, session):
         status, data = self.client.call("GET", f"/api/v1/tasks?session_id={session}&limit=50")
@@ -262,6 +269,29 @@ class ContentProbeRunTest(unittest.TestCase):
         self.assertEqual(evidence["task"]["failure"]["class"], "content_blocked")
         self.assertEqual(report.counts()["FAIL"], 0)
         self.assertEqual(len(kept), 1)
+
+
+    def test_an_offering_the_target_does_not_list_is_skipped_not_sent(self):
+        # #844: the probe never reaches the provider when its Offering is absent or unavailable, and the run
+        # records a skip instead of a FAIL.
+        for listed in ([], [{"id": two_d.probe_input("jimeng")[0], "available": False}]):
+            live = StubLive(accepting(), offerings=listed)
+            report = common.Report("probe")
+            findings = direct.Findings(report, True)
+            with tempfile.TemporaryDirectory() as directory:
+                prompt_file = os.path.join(directory, "prompt.txt")
+                with open(prompt_file, "w") as handle:
+                    handle.write(self.PROMPT)
+                arguments = types.SimpleNamespace(provider="jimeng", probe_prompt_file=prompt_file, task_timeout=30)
+                private = direct.PrivateDir()
+                try:
+                    with contextlib.redirect_stdout(io.StringIO()):
+                        evidence = two_d.run_content_probe(live, report, findings, private, "session_1", arguments)
+                finally:
+                    private.close()
+            self.assertEqual(evidence["outcome"], "skipped")
+            self.assertEqual(live.posts("/api/v1/tasks"), [])
+            self.assertEqual(report.counts()["FAIL"], 0)
 
 
 # ------------------------------------------------------------------ cases and the Catalog

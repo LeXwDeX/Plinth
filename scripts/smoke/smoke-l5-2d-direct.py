@@ -322,9 +322,16 @@ def run_content_probe(live, report, findings, private, session, arguments):
     text, digest, length = direct.load_probe_prompt(arguments.probe_prompt_file)
     offering, payload, reasons = probe_input(arguments.provider)
     payload = dict(payload, prompt=text)
+    label = f"content probe {arguments.provider}"
+    available = {item.get("id"): item.get("available") for item in live.offerings("text-to-image")}
+    if not available.get(offering):
+        # #844: a probe that names an Offering the target does not list (or lists as unavailable) would be
+        # refused before the provider saw anything and be recorded as a FAIL; skip it like the main cases.
+        report.skipped(label, f"Offering {offering} is not available on this target")
+        return {"provider": arguments.provider, "offering": offering, "outcome": "skipped",
+                "reason": "offering not available on this target"}
     before = {task.get("id") for task in live.tasks(session)}
     submission = direct.direct_submit(live, session, offering, "text-to-image", payload, reasons)
-    label = f"content probe {arguments.provider}"
     evidence = {"provider": arguments.provider, "offering": offering, "prompt_length": length,
                 "prompt_sha256_prefix": direct.short_digest(digest), "outcome": submission.outcome,
                 "stopped_at": submission.step, "http_status": submission.status, "states": [], "task": None}
