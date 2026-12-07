@@ -14,9 +14,11 @@ import (
 // block that depends on the mode (the approval block, the candidates block and
 // the 3D step block), so a switch made while the request is being assembled can
 // never leave the blocks of one prompt disagreeing. The prompt is assembled per
-// agentRequest call, that is once for a turn (or a resumed turn); the tool
-// loop's follow-up rounds reuse it, so a switch made mid-turn shows in the next
-// turn's prompt while the grants already read the live mode.
+// agentRequest call, that is once for a turn (or a turn resumed from its stored
+// plan); the tool loop's follow-up rounds reuse it, and a turn resumed from a
+// model checkpoint keeps the checkpoint's stored request instead, so a switch
+// made mid-turn shows in the next turn's prompt while the grants already read
+// the live mode.
 type approvalModeReading struct {
 	mode string
 	// known is false when the mode could not be read: no session yet, no
@@ -34,7 +36,8 @@ func (orchestrator *Orchestrator) readApprovalMode(ctx context.Context, ownerID,
 	mode, err := orchestrator.service.SessionApprovalMode(ctx, ownerID, sessionID)
 	if err != nil {
 		if orchestrator.logger != nil {
-			orchestrator.logger.Warn("读取会话批准方式失败，本轮提示词不带批准方式、候选与 3D 步数段", "error", err)
+			orchestrator.logger.Warn("读取会话批准方式失败，本轮提示词不带批准方式、候选与 3D 步数段",
+				"session_id", sessionID, "error", err)
 		}
 		return approvalModeReading{}
 	}
