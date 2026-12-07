@@ -98,7 +98,7 @@ func TestOfficialRunSkipsOptInStepsUnlessNamed(t *testing.T) {
 	optIn := map[string][]string{
 		"openai/images-v1": {"generations-n2-1536x1152", "generations-quality-max", "generations-invalid-size", "edits-two-images-mask"},
 		"gemini/images-v1": {"generate-16x9-4k", "edit-3x4-two-references", "generate-invalid-ratio"},
-		"jimeng/api-v3":    {"generations-4096", "edits-two-references-4096", "generations-sequential-max2", "generations-invalid-size"},
+		"jimeng/api-v3":    {"generations-b64", "generations-invalid-size"},
 	}
 	for version, names := range optIn {
 		profile := registry.Profiles()[version]

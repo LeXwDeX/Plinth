@@ -103,7 +103,7 @@ func TestImageAcceptanceRoundStepsArePaidAndRunOnTheFake(t *testing.T) {
 	added := map[string][]string{
 		"openai/images-v1": {"generations-n2-1536x1152", "generations-quality-max", "generations-invalid-size", "edits-two-images-mask"},
 		"gemini/images-v1": {"generate-16x9-4k", "edit-3x4-two-references", "generate-invalid-ratio"},
-		"jimeng/api-v3":    {"generations-4096", "edits-two-references-4096", "generations-sequential-max2", "generations-invalid-size"},
+		"jimeng/api-v3":    {"generations-b64", "generations-invalid-size"},
 	}
 	for version, names := range added {
 		profile, ok := Profiles()[version]
@@ -145,13 +145,10 @@ func TestImageAcceptanceRoundStepsArePaidAndRunOnTheFake(t *testing.T) {
 			if answered[name] == 0 {
 				t.Errorf("%s step %q got no answer from the fake", version, name)
 			}
-			// The Jimeng profile's requests name Seedream 4.5, a model the
-			// fake does not serve since #933 (stopped upstream, the official side
-			// answers the same 404), so the profile has no replayable baseline
-			// until #932 names a live model: every acceptance step is the 404.
-			// When that happens this expectation has to go with it.
-			if wantNotFound := version == "jimeng/api-v3"; wantNotFound != (answered[name] == http.StatusNotFound) {
-				t.Errorf("%s step %q answered %d, want the model-not-found 404 only for the Jimeng profile", version, name, answered[name])
+			// Every step names a model the fake serves (Seedream 5.5 for the Jimeng
+			// profile, #932), so none may fall to the unserved-model 404.
+			if answered[name] == http.StatusNotFound {
+				t.Errorf("%s step %q answered the model-not-found 404: the profile names a model the fake does not serve", version, name)
 			}
 		}
 	}
