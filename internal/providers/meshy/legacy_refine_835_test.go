@@ -1,3 +1,11 @@
+// This test hand-builds its upstream instead of the Meshy fake (an exception to
+// the fake/testkit rule in AGENTS.md). It covers only frozen pre-#835
+// checkpoints of the retired two-stage flow, which no new task can reach: the
+// fake still accepts the deprecated mode route, but its poll-driven state
+// machine fixes IN_PROGRESS at 50 and serves the same model bytes for preview
+// and refine, so it cannot pin the refine progress mapping (40 -> 70) or tell a
+// delivered refine from a delivered preview, and seeding it would need the
+// preview and refine creates this test asserts are never sent.
 package meshy_test
 
 import (
@@ -8,6 +16,7 @@ import (
 	"net/http"
 	"net/http/httptest"
 	"net/url"
+	"strings"
 	"sync/atomic"
 	"testing"
 	"time"
@@ -94,8 +103,8 @@ func TestLegacyTwoStageSnapshotNeverDeliversThePreview835(t *testing.T) {
 			t.Fatalf("%s in progress = %#v, want running at %d", remote, observed, want)
 		}
 	}
-	if err := meshy.ValidateOffering(offering); err == nil {
-		t.Fatal("a live Offering may declare the retired refine_after_preview")
+	if err := meshy.ValidateOffering(offering); err == nil || !strings.Contains(err.Error(), "refine_after_preview") {
+		t.Fatalf("a live Offering may declare the retired refine_after_preview: %v", err)
 	}
 
 	for name, opaque := range map[string]string{
