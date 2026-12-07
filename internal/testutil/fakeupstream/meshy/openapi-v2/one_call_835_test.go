@@ -270,3 +270,33 @@ func TestCreateAnswerHeaderThinsTheCreateAnswer(t *testing.T) {
 		})
 	}
 }
+
+// A PENDING task object counts the tasks ahead of it; the header changes that
+// answer for a client that must tolerate a missing or malformed count. Only a
+// PENDING answer carries it.
+func TestPrecedingTasksHeaderChangesThePendingQueueCount(t *testing.T) {
+	for _, c := range []struct {
+		header string
+		want   any
+	}{
+		{"", float64(3)},
+		{"11", float64(11)},
+		{"null", nil},
+		{"many", "many"},
+		{"-4", float64(3)},
+	} {
+		t.Run("count="+c.header, func(t *testing.T) {
+			f := newFixture(t)
+			_, _, created := f.Do("POST", Prefix+"/text-to-3d", key, oneCall(nil))
+			id := created["id"].(string)
+			_, _, pending := f.Do("GET", Prefix+"/tasks/"+id, key, nil, core.PrecedingTasksHeader, c.header)
+			if pending["status"] != core.StatusPending || pending["preceding_tasks"] != c.want {
+				t.Fatalf("pending = %v, want preceding_tasks %v", pending, c.want)
+			}
+			_, _, running := f.Do("GET", Prefix+"/tasks/"+id, key, nil, core.PrecedingTasksHeader, "11")
+			if running["status"] != core.StatusInProgress || running["preceding_tasks"] != float64(0) {
+				t.Fatalf("a running task counts nothing ahead: %v", running)
+			}
+		})
+	}
+}

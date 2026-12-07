@@ -4,6 +4,7 @@ import (
 	"encoding/json"
 	"fmt"
 	"net/http"
+	"strconv"
 	"strings"
 
 	"github.com/LeXwDeX/Plinth/internal/testutil/fakeupstream"
@@ -135,6 +136,16 @@ func (e *engine) unifiedBody(r *http.Request, t *task, status string) map[string
 	}
 	if status == StatusPending {
 		body["preceding_tasks"] = json.Number("3")
+		switch value := strings.TrimSpace(r.Header.Get(PrecedingTasksHeader)); {
+		case value == "null":
+			body["preceding_tasks"] = nil
+		case value == "many":
+			body["preceding_tasks"] = "many"
+		case value != "":
+			if count, err := strconv.ParseInt(value, 10, 64); err == nil && count >= 0 {
+				body["preceding_tasks"] = json.Number(strconv.FormatInt(count, 10))
+			}
+		}
 	}
 	if final {
 		body["finished_at"] = sampleTimestamp

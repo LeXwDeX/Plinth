@@ -1374,7 +1374,7 @@
 #### `meshy-openapi-v2/tasks-route` · response-shape · constructed
 
 - 端点：`GET /tasks/{id}`、`DELETE /tasks/{id}`
-- 行为：统一任务路由（#835）：任务对象恒带 id、type、status、progress、created_at、started_at、finished_at、expires_at、preceding_tasks、consumed_credits、task_error、input、output 十三个键，不存在的值为 null；output 在成功前为 null，成功后是 model_urls、thumbnail_url、alpha_thumbnail_url、texture_urls（每项六张图，没有的为 null）、seed；Text to 3D 三种类型的 expires_at 恒为 null；失败任务的 task_error 四个键齐全（没有公开错误码时 code、doc_url 为 null）；排队时 preceding_tasks 为队列位置，其后为 0；删除答空 200，运行中答 409 task_in_progress，删除后各读取路由答 404 task_not_found。一次调用任务与两步任务（preview、refine）都能在此读取，v1 路由创建的任务答 404。webhook 对 v2 任务投递同一个任务对象（Meshy-Webhook-Version v2）。
+- 行为：统一任务路由（#835）：任务对象恒带 id、type、status、progress、created_at、started_at、finished_at、expires_at、preceding_tasks、consumed_credits、task_error、input、output 十三个键，不存在的值为 null；output 在成功前为 null，成功后是 model_urls、thumbnail_url、alpha_thumbnail_url、texture_urls（每项六张图，没有的为 null）、seed；Text to 3D 三种类型的 expires_at 恒为 null；失败任务的 task_error 四个键齐全（没有公开错误码时 code、doc_url 为 null）；排队时 preceding_tasks 为队列位置，其后为 0；删除答空 200，运行中答 409 task_in_progress，删除后各读取路由答 404 task_not_found。一次调用任务与两步任务（preview、refine）都能在此读取，v1 路由创建的任务答 404。webhook 对 v2 任务投递同一个任务对象（Meshy-Webhook-Version v2）。请求头 X-Fake-Preceding-Tasks 在 PENDING 的应答里改排队数（null、非数字 many 或指定整数），供客户端容错测试用，这些应答是构造的，没有真实样本。
 - 依据：https://docs.meshy.ai/api/v2/text-to-3d（GET、DELETE /v2/tasks/{id} 与 Task、TaskBase、TextTo3DOutput（OpenAPI v2，2026-12-04 读取））
 - 核对日期：2026-12-04
 - 没有真实样本的原因：v2 统一任务路由没有被真实调用过；真实轮询只观测过旧的 /v2/text-to-3d/{id}（含 output 的混合对象）

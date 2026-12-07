@@ -54,6 +54,14 @@ const (
 	CreateAnswerNoID   = "no-id"
 )
 
+// PrecedingTasksHeader selects, on a poll of a PENDING v2 task object, what the
+// queue field preceding_tasks reports, for a client that must tolerate the
+// provider leaving the count out or answering something that is not a number:
+// "null" is an uncounted queue, "many" a non-numeric answer, and a whole number
+// is that many tasks ahead. Any other value keeps the fake's own count. The
+// non-numeric and null answers are constructed (no real poll answered them).
+const PrecedingTasksHeader = "X-Fake-Preceding-Tasks"
+
 // sampleTimestamp is the fixed value the committed samples project every real
 // timestamp to (see the alignment CaptureConfig).
 const sampleTimestamp = json.Number("1700000000000")
