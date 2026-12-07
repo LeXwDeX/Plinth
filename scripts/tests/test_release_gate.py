@@ -815,10 +815,10 @@ class ProviderKeyTests(unittest.TestCase):
         self.assertNotIn("prod", result["provider_keys"]["checks"])
 
     def test_the_tag_needs_the_check_after_the_restart(self):
-        # B: the prod report of prepare (before the card) is not enough; activate (or the one-step
-        # --build-on-host release) checks again after the restart and writes over it.
+        # B: the prod report of prepare (before the card) is not enough; activate checks again after the restart and
+        # writes over it. #733: the report of the removed one-step release (phase release) no longer counts.
         dev = key_report("dev-test", HEAD)
-        for phase, status in (("activate", "pass"), ("release", "pass"), ("prepare", "fail"), (None, "fail")):
+        for phase, status in (("activate", "pass"), ("release", "fail"), ("prepare", "fail"), (None, "fail")):
             with self.subTest(phase=phase):
                 prod = key_report("prod", HEAD)
                 if phase is None:
@@ -1737,6 +1737,103 @@ class CodexReviewTests(unittest.TestCase):
             self.assertIn("aaaaaaaa", error)
             self.assertIn("非整数", gate.codex_pull_numbers(["a" * 40], [], {}, lambda sha: ["917"])[1])
             self.assertIn("不可读", gate.codex_pull_numbers(["a" * 40], [], {gate.CODEX_FILE_VARIABLE: "/nonexistent"})[1])
+
+    def test_a_merge_commit_no_merged_pr_owns_is_not_a_direct_push(self):
+        """#921: a merge commit on the first-parent line whose PR is not marked merged is looked up through its
+        second parent; when that names none either, the gate fails instead of treating it as a direct push."""
+        merge, side, push = "a" * 40, "b" * 40, "c" * 40
+        parents = {merge: [side]}
+        calls = []
+
+        def fetch(sha):
+            calls.append(sha)
+            return {side: [918]}.get(sha, [])
+        # The merge commit itself is owned by nothing, its second parent by #918; the plain commit is a direct push.
+        numbers, error = gate.codex_pull_numbers([merge, push], [], {}, fetch, parents)
+        self.assertEqual((numbers, error), ([918], None))
+        self.assertEqual(calls, [merge, side, push])
+        # Nothing on either side: an error naming the merge commit, not the direct push.
+        numbers, error = gate.codex_pull_numbers([merge, push], [], {}, lambda sha: [], parents)
+        self.assertEqual(numbers, [])
+        self.assertIn("aaaaaaaa", error)
+        self.assertNotIn("cccccccc", error)
+        self.assertIn("不当作直接推送", error)
+        # The first lookup alone is enough, and a merge commit without side parents data keeps the old behaviour.
+        calls.clear()
+        self.assertEqual(gate.codex_pull_numbers([merge], [], {}, lambda sha: calls.append(sha) or [917], parents),
+                         ([917], None))
+        self.assertEqual(calls, [merge])
+        self.assertEqual(gate.codex_pull_numbers([merge], [], {}, lambda sha: []), ([], None))
+        # A failing lookup of the side parent is the lookup error, as for any commit.
+        def failing(sha):
+            if sha == side:
+                raise gate.UsageError("gh api 失败：HTTP 403")
+            return []
+        self.assertIn("HTTP 403", gate.codex_pull_numbers([merge], [], {}, failing, parents)[1])
+        # The injected file answers the same way.
+        with tempfile.TemporaryDirectory() as folder:
+            path = Path(folder, "codex.json")
+            env = {gate.CODEX_FILE_VARIABLE: str(path)}
+            path.write_text(json.dumps({"pulls": {"aaaaaaaa": [], "bbbbbbbb": [918], "cccccccc": []}}), encoding="utf-8")
+            self.assertEqual(gate.codex_pull_numbers([merge, push], [], env, None, parents), ([918], None))
+            path.write_text(json.dumps({"pulls": {"aaaaaaaa": [], "bbbbbbbb": [], "cccccccc": []}}), encoding="utf-8")
+            numbers, error = gate.codex_pull_numbers([merge, push], [], env, None, parents)
+            self.assertIn("合并提交 aaaaaaaa", error)
+            self.assertNotIn("cccccccc", error)
+            # The side parent must be listed too: a missing key is unknown, like a missing commit.
+            path.write_text(json.dumps({"pulls": {"aaaaaaaa": [], "cccccccc": []}}), encoding="utf-8")
+            numbers, error = gate.codex_pull_numbers([merge, push], [], env, None, parents)
+            self.assertIn("没有列出提交 bbbbbbbb", error)
+            self.assertNotIn("不当作直接推送", error)
+            # An octopus merge: any side parent that a merged PR owns is enough.
+            path.write_text(json.dumps({"pulls": {"aaaaaaaa": [], "bbbbbbbb": [], "dddddddd": [919]}}), encoding="utf-8")
+            self.assertEqual(gate.codex_pull_numbers([merge], [], env, None, {merge: [side, "d" * 40]}), ([919], None))
+
+    def test_main_fails_a_locally_merged_branch_without_a_merged_pr(self):
+        with tempfile.TemporaryDirectory() as repo:
+            git = GitCollectionTests().git
+            git(repo, "init", "-q", "-b", "main")
+            Path(repo, "README.md").write_text("x\n", encoding="utf-8")
+            git(repo, "add", "README.md")
+            git(repo, "commit", "-q", "-m", "init")
+            git(repo, "tag", "v0")
+            git(repo, "checkout", "-q", "-b", "feat")
+            Path(repo, "a.txt").write_text("a\n", encoding="utf-8")
+            git(repo, "add", "a.txt")
+            git(repo, "commit", "-q", "-m", "docs: a\n\nIssue: #12")
+            side = git(repo, "rev-parse", "HEAD")
+            git(repo, "checkout", "-q", "main")
+            git(repo, "merge", "-q", "--no-ff", "feat", "-m", "merge: 并入 feat（#12）")
+            head = git(repo, "rev-parse", "HEAD")
+            self.assertEqual(gate.merge_side_parents(repo, "v0", head), {head: [side]})
+            self.assertEqual(gate.merge_side_parents(repo, "v0", side), {})
+            path = Path(repo, "codex.json")
+            for pulls, expected in (({head[:8]: [], side[:8]: []}, "不当作直接推送"),
+                                    ({head[:8]: []}, "没有列出提交")):
+                path.write_text(json.dumps({"pulls": pulls, "prs": {}}), encoding="utf-8")
+                output = io.StringIO()
+                with mock.patch.dict(os.environ, {gate.CODEX_FILE_VARIABLE: str(path)}), contextlib.redirect_stdout(output):
+                    gate.main(["--repo", repo, "--base", "v0", "--head", head, "--json"])
+                result = json.loads(output.getvalue())
+                self.assertEqual(result["status"], "fail")
+                self.assertIn(expected, "\n".join(result["reasons"]))
+            # A "Merge pull request #N" merge names its PR in the subject: it is not an unowned merge, even when the
+            # lookup lists nothing for it or its side parent (the gate goes on to check #13's Codex state).
+            git(repo, "checkout", "-q", "-b", "feat2")
+            Path(repo, "b.txt").write_text("b\n", encoding="utf-8")
+            git(repo, "add", "b.txt")
+            git(repo, "commit", "-q", "-m", "docs: b\n\nIssue: #12")
+            side2 = git(repo, "rev-parse", "HEAD")
+            git(repo, "checkout", "-q", "main")
+            git(repo, "merge", "-q", "--no-ff", "feat2", "-m", "Merge pull request #13 from owner/feat2")
+            head2 = git(repo, "rev-parse", "HEAD")
+            path.write_text(json.dumps({"pulls": {head2[:8]: [], side2[:8]: []}, "prs": {}}), encoding="utf-8")
+            output = io.StringIO()
+            with mock.patch.dict(os.environ, {gate.CODEX_FILE_VARIABLE: str(path)}), contextlib.redirect_stdout(output):
+                gate.main(["--repo", repo, "--base", head, "--head", head2, "--json"])
+            reasons = "\n".join(json.loads(output.getvalue())["reasons"])
+            self.assertNotIn("不当作直接推送", reasons)
+            self.assertIn("#13", reasons)
 
     def test_main_reads_the_codex_state_of_the_range(self):
         host = "gw-internal.corp-fixture.invalid"

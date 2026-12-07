@@ -25,8 +25,8 @@ Issues their commits name, the fake / Provider / Catalog areas touched), then ch
   3. provider keys (#743): the machine reports that release-env.py leaves under the release roots
      record a passing key check ("provider_keys") for the candidate: --smoke-report (the dev-test
      smoke report, with its L0/L1/L1_agent checks) in both phases, --prod-key-report (prod's
-     provider-keys report, written over by the check after activate or a --build-on-host release:
-     phase activate or release) in phase "tag". A missing file or field, a skip or a fail all fail;
+     provider-keys report, written over by the check after activate: phase activate; #733: the old
+     one-step release report no longer counts) in phase "tag". A missing file or field, a skip or a fail all fail;
      release-env.py report prints them. Only a file's name and whitelisted words are echoed;
   4. real 2D (#738): --real-2d-report names a JSON file with the field "real_2d": {coverage: covered |
      covered_by_substitute_model | not_covered, original_model, chat_model, reason, probe_report}.
@@ -40,7 +40,8 @@ Issues their commits name, the fake / Provider / Catalog areas touched), then ch
      fails in both phases; only the Issue number, the item index and fixed words are echoed. Without the option
      the release counts as having no real call and the gate Agent is told to confirm that.
   6. Codex review (#738): for every pull request merged in base..head (the "Merge pull request #N" subjects and the
-     merged PRs each first-parent commit belongs to: gh api, or the JSON file named by RELEASE_GATE_CODEX_FILE), the
+     merged PRs each first-parent commit belongs to: gh api, or the JSON file named by RELEASE_GATE_CODEX_FILE; a
+     two-parent merge commit no merged PR owns is looked up through its second parent, and fails when that has none (#921)), the
      last review marker Codex left in a comment of its own account (<!-- codex-review-state:v1 {...} -->) must have
      code_review.status "completed", code_review.commit_sha equal to the PR's current head and
      has_unresolved_findings false. A missing marker, another state, a stale head, an unresolved finding and an
@@ -348,6 +349,17 @@ def first_parent_commits(repo, base_revision, head):
     return git(repo, "rev-list", "--first-parent", f"{base_revision}..{head}").split()
 
 
+def merge_side_parents(repo, base_revision, head):
+    """#921: {merge commit: [its second and later parents]} for the merge commits on the first-parent line of
+    base..head. Their pull request may be marked merged on the side branch's tip only."""
+    side = {}
+    for line in git(repo, "rev-list", "--first-parent", "--parents", f"{base_revision}..{head}").splitlines():
+        commit, *parents = line.split()
+        if len(parents) > 1:
+            side[commit] = parents[1:]
+    return side
+
+
 def codex_table(env):
     """(table, error) of the file named by RELEASE_GATE_CODEX_FILE (a JSON object with "pulls": {commit SHA or prefix
     of 8+ characters: [pull request numbers]} and "prs": {number: {"head", "comments": [{author, body,
@@ -364,50 +376,84 @@ def codex_table(env):
     return table, None
 
 
-def codex_pull_numbers(shas, merge_prs, env, fetch=None):
+def codex_pull_numbers(shas, merge_prs, env, fetch=None, side_parents=None):
     """(sorted pull request numbers, error or None): the PRs named by "Merge pull request #N" subjects (merge_prs)
     plus the merged PRs each first-parent commit belongs to. The file named by RELEASE_GATE_CODEX_FILE replaces gh;
-    a lookup that fails or cannot run is an error (the gate cannot say which PRs the release holds)."""
+    a lookup that fails or cannot run is an error (the gate cannot say which PRs the release holds).
+    #921: a merge commit (side_parents: commit -> its second and later parents) that no merged PR owns is looked up
+    through its side parents; when those name none either, the merge is an error, not a direct push (a local merge
+    or a closed PR would otherwise skip the Codex check)."""
     numbers = set(merge_prs)
+    side_parents = side_parents or {}
+    unowned = []
     table, error = codex_table(env)
     if error:
         return sorted(numbers), error
     if table is not None:
         pulls = table.get("pulls") if isinstance(table.get("pulls"), dict) else {}
         unlisted, invalid = [], []
-        for sha in shas:
+
+        def answer(sha):
+            """The PR numbers the file lists for sha, or None (and a problem noted) when it does not answer."""
             found = [listed for key, listed in pulls.items() if len(key) >= 8 and sha.startswith(key)]
             if not found:
                 unlisted.append(sha[:8])
-                continue
+                return None
             # A value that is not a list of PR numbers (917, "917", null) does not answer either, even when another
             # key for the same commit does: it would drop the PR.
             if any(not isinstance(listed, list) or any(type(n) is not int for n in listed) for listed in found):
                 invalid.append(sha[:8])
-                continue
-            for listed in found:
-                numbers.update(listed)
-        if unlisted or invalid:
+                return None
+            return {n for listed in found for n in listed}
+
+        for sha in shas:
+            owned = answer(sha)
+            if owned == set() and sha in side_parents:
+                answers = [answer(parent) for parent in side_parents[sha]]
+                owned = None if None in answers else set().union(*answers)
+                if owned == set():
+                    unowned.append(sha)
+            numbers.update(owned or ())
+        if unlisted or invalid or unowned:
             # Like a failing gh lookup: a commit the file does not answer for is unknown, not "no PR".
             problems = []
             if unlisted:
                 problems.append(f"没有列出提交 {'、'.join(unlisted)} 的 PR")
             if invalid:
                 problems.append(f"提交 {'、'.join(invalid)} 的 PR 列表不是整数数组")
+            if unowned:
+                problems.append(unowned_message(unowned))
             return sorted(numbers), (f"{CODEX_FILE_VARIABLE} " + "；".join(problems)
-                                     + "（PR 号写整数，直接推送写 []）")
+                                     + "（PR 号写整数，直接推送写 []；合并提交须列出它或它的第二父提交所属的 PR）")
         return sorted(numbers), None
     if shas and fetch is None:
         return sorted(numbers), f"gh 不可用，读不到合并的 PR（可用 {CODEX_FILE_VARIABLE} 注入）"
+
+    def lookup(sha):
+        listed = list(fetch(sha))
+        if any(type(n) is not int for n in listed):
+            raise ValueError(f"提交 {sha[:8]} 的 PR 列表含非整数项")
+        return listed
+
     for sha in shas:
         try:
-            listed = list(fetch(sha))
-            if any(type(n) is not int for n in listed):
-                raise ValueError(f"提交 {sha[:8]} 的 PR 列表含非整数项")
+            listed = lookup(sha)
+            if not listed and sha in side_parents:
+                for parent in side_parents[sha]:
+                    listed += lookup(parent)
+                if not listed:
+                    unowned.append(sha)
             numbers.update(listed)
         except (UsageError, OSError, ValueError, TypeError, subprocess.TimeoutExpired) as problem:
             return sorted(numbers), str(problem)
+    if unowned:
+        return sorted(numbers), unowned_message(unowned)
     return sorted(numbers), None
+
+
+def unowned_message(shas):
+    return (f"合并提交 {'、'.join(sha[:8] for sha in shas)} 及其第二父提交都不属于任何已合并的 PR"
+            "（本地合入或 PR 没有标为已合并）；不当作直接推送，Codex 审核无从核对")
 
 
 def codex_state(comments):
@@ -1065,8 +1111,9 @@ def known_untracked_checks(known):
 SAFE_WORD = re.compile(r"[a-z0-9_-]{1,40}")
 SAFE_NAME = re.compile(r"[A-Z0-9_]{1,40}")
 SMOKE_LAYERS = ("L0", "L1", "L1_agent")
-# B: the prod check the tag reads runs after the restart: activate, or the one-step --build-on-host release.
-TAG_KEY_PHASES = ("activate", "release")
+# B: the prod check the tag reads runs after the restart: activate. #733: the one-step build-on-host release (phase
+# release) is gone; a prod report of that phase no longer counts.
+TAG_KEY_PHASES = ("activate",)
 
 
 def safe(value):
@@ -1146,7 +1193,7 @@ def provider_keys(phase, head, reports, revisions=None):
                 problem = f"{name} 的冒烟报告缺少 checks.L0/L1/L1_agent 结构，不是有效的冒烟报告"
             elif name == "prod" and phase == "tag" and report.get("phase") not in TAG_KEY_PHASES:
                 problem = (f"{name} 的报告 phase 是 {safe(report.get('phase'))}：tag 需要重启之后的检查"
-                           "（activate，或 --build-on-host 发布的 release）")
+                           "（activate；旧一步发布的 release 报告不再接受，#733）")
             elif not isinstance(field, dict):
                 problem = f"{name} 的报告 provider_keys 不是对象"
             elif field.get("status") != "pass":
@@ -1490,8 +1537,14 @@ def main(argv=None):
     records = issue_records(numbers, os.environ, comments)
     review_fetch, pulls_fetch = gh_codex(args.repo) if not os.environ.get(CODEX_FILE_VARIABLE) and shutil.which("gh") \
         else (None, None)
+    # #921: a "Merge pull request #N" merge already names its PR (in pr_commits), so it is never an unowned merge.
+    named = {commit["sha"] for commit in changes["commits"]
+             if len(commit["parents"]) == 2 and pr_number(commit["message"]) is not None}
+    side_parents = {sha: parents for sha, parents
+                    in merge_side_parents(args.repo, changes["base_revision"], changes["head"]).items()
+                    if sha not in named}
     pr_numbers, pr_error = codex_pull_numbers(first_parent_commits(args.repo, changes["base_revision"], changes["head"]),
-                                              list(changes["pr_commits"]), os.environ, pulls_fetch)
+                                              list(changes["pr_commits"]), os.environ, pulls_fetch, side_parents)
     codex = {"prs": codex_reviews(pr_numbers, os.environ, review_fetch), "error": pr_error}
     result = decide(changes, matrix_text, rules_text, source, args.phase, revisions, ci, key_reports,
                     real_2d_report, records, real_calls_report, register, codex)
