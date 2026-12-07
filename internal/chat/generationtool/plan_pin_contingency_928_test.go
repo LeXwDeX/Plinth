@@ -23,6 +23,12 @@ import (
 // provider its own contingency) was run on the first provider's service.
 // Contingencies that name different services pin nothing; the plan still
 // keeps the step inside the approved services through budget.Plan.Allows.
+//
+// The plan is stored directly, so its contingencies name text-to-3d, which the
+// plan tool itself refuses (contingencies are processing capabilities only).
+// It stands in for a processing capability whose tool declares
+// model_argument in a custom Catalog, the only shape that reads this pin: the
+// shipped Catalog runs rigging through process_model, which never reads it.
 func TestPlanContinuationPinsAContingencyOnlyCapabilityToOneService(t *testing.T) {
 	const (
 		offeringA = "vendor-a/default/text-to-3d"
