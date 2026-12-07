@@ -12,6 +12,13 @@ const OfficialBase = "https://ark.cn-beijing.volces.com/api/v3"
 // wire samples and alignment probes use it); the Seedream 5.5 Offerings (#819)
 // send doubao-seedream-5-5-261028, whose one real sample is
 // testdata/jimeng-api-v3-seedream-5-5-text-to-image-2026-12-07.
+//
+// Seedream 4.5 has been stopped upstream since 2026-11-24: the default fake
+// answers it with the recorded 404 (#930), so the alignment profile below, which
+// replays the 4.5 round of 2026-10-29, only runs on the legacy fake
+// (VersionWithLegacySeedream45, which registry.AlignmentHandler serves to the
+// fake-upstream-align `fake` run) and an official run of it would get the 404
+// too. A new round has to name a live model.
 const Model = "doubao-seedream-4-5-251128"
 
 func body(prompt, format string, extra map[string]any) map[string]any {

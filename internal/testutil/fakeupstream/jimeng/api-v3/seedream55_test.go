@@ -121,11 +121,12 @@ func TestSeedream55SizeRulesAreItsOwn(t *testing.T) {
 			t.Fatalf("size %s must be refused for 5.5: %d", refused, status)
 		}
 	}
-	// The 4.5 rules are unchanged: 4096x4096 and 4K, which 5.5 refuses, are
-	// still accepted for 4.5.
+	// The 4.5 rules are unchanged on the legacy fake (#930): 4096x4096 and 4K,
+	// which 5.5 refuses, are still accepted for 4.5.
+	legacy := newLegacyFixture(t, fakeupstream.Config{})
 	for _, accepted := range []string{"4K", "4096x4096"} {
 		request := request55(map[string]any{"size": accepted, "model": Model})
-		if status, body := post55(f, request); status != http.StatusOK {
+		if status, body := post55(legacy, request); status != http.StatusOK {
 			t.Fatalf("4.5 must still accept %s: %d %v", accepted, status, body)
 		}
 	}
@@ -147,8 +148,8 @@ func TestSeedream55ReferenceLimitIsTen(t *testing.T) {
 	if status != http.StatusBadRequest || testkit.Field(t, body, "error", "param") != "image" {
 		t.Fatalf("11 references must be refused: %d %v", status, body)
 	}
-	// 4.5 still takes 14.
-	if status, body := post55(f, request55(map[string]any{"model": Model, "image": references(14)})); status != http.StatusOK {
+	// 4.5 still takes 14 on the legacy fake (#930).
+	if status, body := post55(newLegacyFixture(t, fakeupstream.Config{}), request55(map[string]any{"model": Model, "image": references(14)})); status != http.StatusOK {
 		t.Fatalf("4.5 must still accept 14 references: %d %v", status, body)
 	}
 }
@@ -221,8 +222,8 @@ func TestSeedream55ReferenceDataURIFormats(t *testing.T) {
 	if status != http.StatusBadRequest || testkit.Field(t, body, "error", "param") != "image" {
 		t.Fatalf("a 1x1 PNG is below the 15 pixel floor: %d %v", status, body)
 	}
-	// Seedream 4.5 keeps accepting what it accepted.
-	if status, body := post55(f, request55(map[string]any{"model": Model, "image": []string{"data:image/PNG;base64," + pixel}})); status != http.StatusBadRequest || testkit.Field(t, body, "error", "param") != "image" {
+	// Seedream 4.5 keeps accepting what it accepted on the legacy fake (#930).
+	if status, body := post55(newLegacyFixture(t, fakeupstream.Config{}), request55(map[string]any{"model": Model, "image": []string{"data:image/PNG;base64," + pixel}})); status != http.StatusBadRequest || testkit.Field(t, body, "error", "param") != "image" {
 		t.Fatalf("4.5 format handling changed: %d %v", status, body)
 	}
 }
@@ -314,18 +315,20 @@ func TestSeedream55FakeMatchesTheRealSample(t *testing.T) {
 				}
 			}
 		case http.StatusNotFound:
-			// The real service stopped Seedream 4.5 (404). The fake still
-			// answers a 4.5 request as it did (4.5 is disabled in the Catalog,
-			// #840; whether the fake should answer 404 is undecided, see the register);
-			// what it shares with the real answer is the code channel's envelope
-			// (code, status, error.type "Not Found" and the empty param).
-			status, _, raw := f.Raw("POST", Prefix+"/images/generations", key, map[string]any{"model": Model}, UpstreamCodeHeader, "InvalidEndpointOrModel.NotFound")
+			// The real service stopped Seedream 4.5 (404, #930): the probe sent
+			// only the model, no prompt, and the default fake answers the
+			// recorded body byte for byte (the 404 comes before the prompt check).
+			sampled := map[string]any{}
+			if err := json.Unmarshal(exchange.Request.Body.JSON, &sampled); err != nil {
+				t.Fatal(err)
+			}
+			status, _, raw := f.Raw("POST", Prefix+"/images/generations", key, sampled)
 			testkit.AssertSameShape(t, "5.5 sample 404", exchange.Response.Body.JSON, raw)
 			var got map[string]any
-			if status != http.StatusNotFound || json.Unmarshal(raw, &got) != nil {
-				t.Fatalf("%d %s", status, raw)
+			if status != http.StatusNotFound || json.Unmarshal(raw, &got) != nil || !reflect.DeepEqual(got, want) {
+				t.Fatalf("the sampled 4.5 request answered %d %s, the real service %v", status, raw, want)
 			}
-			for _, path := range [][]any{{"error", "code"}, {"error", "type"}, {"error", "param"}} {
+			for _, path := range [][]any{{"error", "code"}, {"error", "type"}, {"error", "param"}, {"error", "message"}} {
 				if g, w := testkit.Field(t, got, path...), testkit.Field(t, want, path...); g != w {
 					t.Errorf("%v: the fake answered %v, the real service %v", path, g, w)
 				}

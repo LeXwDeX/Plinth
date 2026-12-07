@@ -15,7 +15,7 @@ import (
 // behind the signed URL, so a generated picture used as a later input crosses
 // an Offering's max_bytes on a fake stack. Without a weight they stay light.
 func TestPictureWeightMakesAGeneratedPictureHeavy(t *testing.T) {
-	f := newFixture(t, fakeupstream.Config{})
+	f := newLegacyFixture(t, fakeupstream.Config{})
 	const weight = 4 << 20
 	check := func(label string, data []byte, heavy bool) {
 		t.Helper()

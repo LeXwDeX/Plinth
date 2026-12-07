@@ -69,7 +69,7 @@ func references(t *testing.T, count int) []string {
 
 // I17: the picture has the size the request names, and the answer reports it.
 func TestPictureHasTheRequestedSize(t *testing.T) {
-	f := newFixture(t, fakeupstream.Config{})
+	f := newLegacyFixture(t, fakeupstream.Config{})
 	for size, want := range map[string][2]int{
 		"2048x2048": {2048, 2048}, "2560x1440": {2560, 1440}, "4096x4096": {4096, 4096}, "5504x3040": {5504, 3040},
 		"3750x1250": {3750, 1250}, "2K": {2048, 2048}, "4K": {4096, 4096}, "": {2048, 2048},
@@ -111,7 +111,7 @@ func TestPictureHasTheRequestedSize(t *testing.T) {
 // even though the fake served it. A picture at the real size passes the
 // upstream's reference rules too.
 func TestAPictureCanBeUsedAsTheNextReference(t *testing.T) {
-	f := newFixture(t, fakeupstream.Config{})
+	f := newLegacyFixture(t, fakeupstream.Config{})
 	status, decoded := generateRequest(f, body("a cube", "b64_json", nil))
 	if status != http.StatusOK {
 		t.Fatalf("%d %v", status, decoded)
@@ -125,7 +125,7 @@ func TestAPictureCanBeUsedAsTheNextReference(t *testing.T) {
 
 // I18 (constructed envelope): a size outside the documented bounds is a 400.
 func TestSizeOutsideTheDocumentedBoundsIsRefused(t *testing.T) {
-	f := newFixture(t, fakeupstream.Config{})
+	f := newLegacyFixture(t, fakeupstream.Config{})
 	for size, why := range map[string]string{
 		"1024x1024": "total below 3686400",
 		"2048x1024": "total below 3686400",
@@ -158,7 +158,7 @@ func TestSizeOutsideTheDocumentedBoundsIsRefused(t *testing.T) {
 // picks the rules by the requested model, so a 4.0 request for 1024x1024 is
 // drawn while the same size for 4.5 stays refused.
 func TestSizeBoundsFollowTheRequestedModel(t *testing.T) {
-	f := newFixture(t, fakeupstream.Config{})
+	f := newLegacyFixture(t, fakeupstream.Config{})
 	const seedream40 = "doubao-seedream-4-0-250828"
 	for size, want := range map[string][2]int{
 		"1024x1024": {1024, 1024},
@@ -199,7 +199,7 @@ func TestSizeBoundsFollowTheRequestedModel(t *testing.T) {
 }
 
 func TestEnumValuesAreChecked(t *testing.T) {
-	f := newFixture(t, fakeupstream.Config{})
+	f := newLegacyFixture(t, fakeupstream.Config{})
 	status, decoded := generateRequest(f, body("a cube", "base64", nil))
 	refusedParam(t, status, decoded, "response_format")
 	status, decoded = generateRequest(f, body("a cube", "b64_json", map[string]any{"sequential_image_generation": "always"}))
@@ -217,7 +217,7 @@ func TestEnumValuesAreChecked(t *testing.T) {
 
 // I18: max_images is 1 to 15 and is never clamped silently.
 func TestMaxImagesOutsideTheRangeIsRefused(t *testing.T) {
-	f := newFixture(t, fakeupstream.Config{})
+	f := newLegacyFixture(t, fakeupstream.Config{})
 	const param = "sequential_image_generation_options.max_images"
 	for _, value := range []int{0, -1, 16, 99} {
 		request := body("a cube", "b64_json", map[string]any{
@@ -241,7 +241,7 @@ func TestMaxImagesOutsideTheRangeIsRefused(t *testing.T) {
 // I18: at most 14 reference pictures, and references plus generated pictures
 // total at most 15.
 func TestReferenceImageCountsFollowTheDocumentedLimits(t *testing.T) {
-	f := newFixture(t, fakeupstream.Config{})
+	f := newLegacyFixture(t, fakeupstream.Config{})
 	status, decoded := generateRequest(f, body("blend", "b64_json", map[string]any{"image": references(t, 14)}))
 	if status != http.StatusOK {
 		t.Fatalf("14 references: %d %v", status, decoded)
@@ -282,7 +282,7 @@ func TestReferenceImageCountsFollowTheDocumentedLimits(t *testing.T) {
 
 // I18: the documented limits of one reference picture.
 func TestReferenceImageDimensionsFollowTheDocumentedLimits(t *testing.T) {
-	f := newFixture(t, fakeupstream.Config{})
+	f := newLegacyFixture(t, fakeupstream.Config{})
 	send := func(image ...string) (int, map[string]any) {
 		return generateRequest(f, body("blend", "b64_json", map[string]any{"image": image}))
 	}
@@ -316,7 +316,7 @@ func TestReferenceImageDimensionsFollowTheDocumentedLimits(t *testing.T) {
 
 // A sequential answer carries distinct pictures at the requested size.
 func TestSequentialPicturesAreDistinctAndSized(t *testing.T) {
-	f := newFixture(t, fakeupstream.Config{})
+	f := newLegacyFixture(t, fakeupstream.Config{})
 	request := sequential("a cube", "b64_json", 3)
 	request["size"] = "2560x1440"
 	status, decoded := generateRequest(f, request)
@@ -340,7 +340,7 @@ func TestSequentialPicturesAreDistinctAndSized(t *testing.T) {
 // m7: a group answer may carry fewer pictures than max_images, and a rate-limit
 // code tells the caller when to retry.
 func TestGroupAnswerMayStopEarlyAndRateLimitCodesCarryRetryAfter(t *testing.T) {
-	f := newFixture(t, fakeupstream.Config{})
+	f := newLegacyFixture(t, fakeupstream.Config{})
 	status, decoded := generateRequest(f, sequential("a cube", "b64_json", 4), GeneratedImagesHeader, "2")
 	if status != http.StatusOK {
 		t.Fatalf("%d %v", status, decoded)

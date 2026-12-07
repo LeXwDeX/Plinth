@@ -14,7 +14,7 @@ import (
 // #720: different requests answer different picture bytes, the same request
 // (replayed, or asked for as a URL instead of inline) the same bytes.
 func TestDifferentRequestsAnswerDifferentPictureBytes(t *testing.T) {
-	f := newFixture(t, fakeupstream.Config{})
+	f := newLegacyFixture(t, fakeupstream.Config{})
 	inline := func(request map[string]any) []byte {
 		t.Helper()
 		status, decoded := generateRequest(f, request)
