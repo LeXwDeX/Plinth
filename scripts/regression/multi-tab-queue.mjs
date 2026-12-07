@@ -164,15 +164,23 @@ async function stuckPair(pair, label) {
   // sendTurn approves pending grants only until the first model reply is stored; on a manual session the 2D
   // grant of the source picture can appear a few ms after its last look, and nobody approves it, so no Task
   // ever exists (the 2026-12-07 R-765-5 failures). Keep approving while waiting for the Task (#765), and wait
-  // for it to succeed: @img1 below only resolves once the source picture is there.
+  // for it to succeed: @img1 below only resolves once the source picture is there. approvePending decides through
+  // PUT /api/v1/tasks/grants, which wakes a turn suspended on that grant only on builds with #909 (R-909).
+  let sourceStates = [];
   const source = await A.h.waitFor(async () => {
     await A.h.approvePending(sid);
     const tasks = await A.h.tasksOf(sid);
-    return tasks.length >= SOURCE_TASKS && tasks.every((task) => task.state === 'SUCCEEDED');
+    sourceStates = tasks.map((task) => task.state);
+    // A source Task that ended without succeeding never turns into SUCCEEDED: stop waiting instead of using up the minute.
+    if (tasks.some((task) => ['FAILED', 'CANCELED', 'EXPIRED'].includes(task.state))) return 'ended';
+    return tasks.length >= SOURCE_TASKS && tasks.every((task) => task.state === 'SUCCEEDED') ? 'succeeded' : null;
   }, 60, 500);
-  rec(source, `${label} 源图 Task 已建立并成功`);
+  rec(source === 'succeeded', `${label} 源图 Task 已建立并成功`, `states=${sourceStates.join(',') || '-'}`);
   // Without the source picture the three-view marker's @img1 resolves to nothing and no card ever shows.
-  if (!source) throw new Error('the source picture Task was not created or did not succeed');
+  if (source !== 'succeeded') throw new Error('the source picture Task was not created or did not succeed');
+  // A grant approved after sendTurn returned can leave the source turn still replying; a message sent from the composer
+  // then is only queued and the three-view card never shows. Wait for nothing to be replying first.
+  await A.h.waitFor(async () => !(await replying(A.h, sid)), 60, 500);
   await sleep(3000);
   await sendFrom(A, `${tag} ${label} start ${STUCK}`);
   const card = await A.h.waitFor(async () => (await pendingCards(A.h, sid)).length > 0, 90, 1000);
