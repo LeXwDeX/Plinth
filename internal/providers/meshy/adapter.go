@@ -331,6 +331,14 @@ func (a *Adapter) Observe(
 		observation.Job = &request.Job
 		observation.Opaque = request.Opaque
 		observation.DedupeKey = "refine:" + observation.DedupeKey
+		// The refine is the second half of the task: its progress keeps the
+		// 50..100 scale the attempt already reports, and its queue wait never
+		// sends a running attempt back to accepted (a stale observation).
+		switch observation.Phase {
+		case generation.UpstreamAccepted, generation.UpstreamRunning:
+			observation.Phase = generation.UpstreamRunning
+			observation.Progress = 50 + min(max(response.Progress, 0), 100)/2
+		}
 	}
 	return observation, nil
 }
@@ -489,6 +497,10 @@ func ValidateOffering(offering generation.Offering) error {
 	}
 	if options.TaskType != "" && !safePathSegment(options.TaskType) {
 		return errors.New("provider_options.task_type 无效")
+	}
+	if legacyRefineDeclared(offering) {
+		// Only snapshots frozen before #835 may carry it; Start refuses them.
+		return errors.New("provider_options.refine_after_preview 已停用（#835），文生 3D 为一次调用")
 	}
 	for _, parameter := range offering.Parameters {
 		if err := validateImageInputParameter(parameter); err != nil {

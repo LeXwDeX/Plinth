@@ -35,6 +35,10 @@ func TestLegacyTwoStageSnapshotNeverDeliversThePreview835(t *testing.T) {
 				"id": "refine-7", "status": "SUCCEEDED", "progress": 100,
 				"model_urls": map[string]string{"glb": upstream.URL + "/refined.glb"},
 			})
+		case "/openapi/v2/text-to-3d/refine-8":
+			_ = json.NewEncoder(w).Encode(map[string]any{"id": "refine-8", "status": "IN_PROGRESS", "progress": 40})
+		case "/openapi/v2/text-to-3d/refine-9":
+			_ = json.NewEncoder(w).Encode(map[string]any{"id": "refine-9", "status": "PENDING", "progress": 0})
 		case "/openapi/v2/text-to-3d/preview-1":
 			_ = json.NewEncoder(w).Encode(map[string]any{
 				"id": "preview-1", "status": "SUCCEEDED", "progress": 100,
@@ -75,6 +79,23 @@ func TestLegacyTwoStageSnapshotNeverDeliversThePreview835(t *testing.T) {
 	_ = body.Close()
 	if string(content) != "/refined.glb" {
 		t.Fatalf("delivered %q, want the refine's model", content)
+	}
+
+	// A refine still under way keeps the attempt's second-half scale: running,
+	// 50..100, never back to accepted (the kernel would drop it as stale).
+	for remote, want := range map[string]int{"refine-8": 70, "refine-9": 50} {
+		request := recorded
+		request.Opaque = json.RawMessage(`{"refine_task_id":"` + remote + `"}`)
+		observed, err := adapter.Observe(ctx, request)
+		if err != nil {
+			t.Fatal(err)
+		}
+		if observed.Phase != generation.UpstreamRunning || observed.Progress != want {
+			t.Fatalf("%s in progress = %#v, want running at %d", remote, observed, want)
+		}
+	}
+	if err := meshy.ValidateOffering(offering); err == nil {
+		t.Fatal("a live Offering may declare the retired refine_after_preview")
 	}
 
 	for name, opaque := range map[string]string{
