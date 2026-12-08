@@ -62,7 +62,7 @@ func TestShippedProportionCardTriggerStaysInTheToolDescription_871(t *testing.T)
 		if prompt.ID == "restyle-proportion" {
 			t.Error("the restyle-proportion craft brief is back; #871: moving the trigger into a craft brief gave S1 0/10")
 		}
-		if strings.Contains(prompt.Text, "比例卡") || strings.Contains(prompt.Text, "站立全身") {
+		if strings.Contains(prompt.Text, "比例卡") || strings.Contains(prompt.Text, "站立全身") || strings.Contains(prompt.Text, "standing full body") {
 			t.Errorf("craft brief %q repeats the proportion card trigger; it belongs in the refine_image description only", prompt.ID)
 		}
 	}
@@ -79,6 +79,9 @@ func TestShippedProportionCardTriggerStaysInTheToolDescription_871(t *testing.T)
 		if tool.Name == "refine_image" {
 			refine = tool
 		}
+	}
+	if refine.Name == "" {
+		t.Fatal("refine_image is not declared")
 	}
 	if !strings.Contains(refine.Description, trigger) {
 		t.Error("the refine_image description lost the proportion card trigger")
