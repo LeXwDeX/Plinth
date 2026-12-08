@@ -3045,10 +3045,23 @@ def scenario_multiview_text(work, api, offerings):
         return
     run_id = (group or {}).get("run_id") or ""
     for key in ("left", "back", "right"):
-        slot = slots.get(key) or {}
+        # Read the slot again: the run may have moved on since the front view finished. "start" does not check the
+        # attempt (only "retry" does), so this keeps the request what the card would send, not a guard.
+        current = {item.get("key"): item for item in (_three_view_group(api, session) or {}).get("slots") or []}
+        slot = current.get(key) or slots.get(key) or {}
         status, _ = api.json("POST", f"/api/v1/chat/sessions/{session}/three-views/{run_id}/views/{key}",
                              {"action": "start", "attempt": slot.get("attempt", 0)})
-        if status != 200:
+        # A source picture that passes every check lets the group continue on its own (#970): a view the run has
+        # already started answers 409 to the person's click, which is the same outcome as starting it. A 409 on a
+        # view in any other state (not started, awaiting approval, denied, failed, rejected, canceled) is a real
+        # refusal and is reported with that state here.
+        if status == 409:
+            after = {item.get("key"): item for item in (_three_view_group(api, session) or {}).get("slots") or []}
+            if (after.get(key) or {}).get("status") not in ("starting", "running", "succeeded"):
+                record(f"multiview-text: the person starts the {key} view", False,
+                       f"POST 409 while the view is {(after.get(key) or {}).get('status')}")
+                return
+        elif status != 200:
             record(f"multiview-text: the person starts the {key} view", False, f"POST {status}")
             return
         group = _four_view_group(api, session, (key,), 120)

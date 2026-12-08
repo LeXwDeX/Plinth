@@ -46,11 +46,13 @@ func ModelFile(format string) (File, error) {
 	return file, nil
 }
 
-// ImageFile returns a fixed picture: "png", "jpeg" or "webp". The PNG is a
-// 64x64 plain background with one centered subject so the imageinspect
-// checklists (#245) and the three-view consistency checks (#243) see a usable
-// picture in the fake stack; the 1x1 recipes remain for wire fixtures that
-// only need decodable bytes.
+// ImageFile returns a fixed picture: "png", "jpeg" or "webp". It is a wire
+// fixture (an upload, a body that only has to decode), not what a 2D fake
+// answers: that is Picture (figure.go, #970). The PNG is a
+// 64x64 plain background with one centered subject (before #970 it was the 2D
+// answer the imageinspect checklists, #245, and the three-view checks, #243,
+// saw); the 1x1 recipes remain for wire fixtures that only need decodable
+// bytes.
 func ImageFile(format string) (File, error) {
 	if format == "png" {
 		data, err := subjectPNG()

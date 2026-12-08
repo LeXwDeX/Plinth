@@ -6,6 +6,7 @@ import (
 	"image/color"
 	_ "image/jpeg"
 	_ "image/png"
+	"math"
 	"testing"
 
 	"github.com/LeXwDeX/Plinth/internal/imageinspect"
@@ -55,27 +56,11 @@ func TestPictureHasTheRequestedSize(t *testing.T) {
 	}
 }
 
-// The 64x64 PNG is the same picture as ImageFile("png"), so the checklists the
-// fake stack passes at 64x64 keep passing at every other size.
-func TestPictureKeepsTheSubjectOfImageFile(t *testing.T) {
-	reference, err := fakeupstream.ImageFile("png")
-	if err != nil {
-		t.Fatal(err)
-	}
-	same, err := fakeupstream.Picture(fakeupstream.PictureSpec{Format: "png", Width: 64, Height: 64})
-	if err != nil {
-		t.Fatal(err)
-	}
-	want, _ := decode(t, reference.Data)
-	got, _ := decode(t, same.Data)
-	for y := 0; y < 64; y++ {
-		for x := 0; x < 64; x++ {
-			if color.NRGBAModel.Convert(want.At(x, y)) != color.NRGBAModel.Convert(got.At(x, y)) {
-				t.Fatalf("pixel %d,%d differs from ImageFile(png)", x, y)
-			}
-		}
-	}
-	for _, size := range [][2]int{{2048, 2048}, {1536, 1152}, {1376, 768}} {
+// The picture passes the checklists the fake stack relies on at every size:
+// the 3d_input checklist (one complete subject on a plain background) and the
+// consistency measures of the three-view step.
+func TestPicturePassesTheChecklistsAtEverySize(t *testing.T) {
+	for _, size := range [][2]int{{64, 64}, {2048, 2048}, {1536, 1152}, {1376, 768}, {768, 1376}, {1820, 1024}} {
 		file, err := fakeupstream.Picture(fakeupstream.PictureSpec{Format: "png", Width: size[0], Height: size[1]})
 		if err != nil {
 			t.Fatal(err)
@@ -97,6 +82,64 @@ func TestPictureKeepsTheSubjectOfImageFile(t *testing.T) {
 	}
 }
 
+// #970: a real chat model read the old picture (one dark rectangle on white,
+// or six flat colour blocks) as a blank or failed one and drew again. The
+// picture now has a shaded figure of several materials on a soft backdrop; the
+// test pins what a flat block lacks: many distinct colours, a backdrop that
+// changes from top to bottom, and a subject of several colour families.
+func TestPictureIsNotAFlatBlock(t *testing.T) {
+	file, err := fakeupstream.Picture(fakeupstream.PictureSpec{Format: "png", Width: 1024, Height: 1024})
+	if err != nil {
+		t.Fatal(err)
+	}
+	picture, _ := decode(t, file.Data)
+	all, family := map[[3]uint8]bool{}, map[[3]uint8]bool{}
+	for y := 0; y < 1024; y += 4 {
+		for x := 0; x < 1024; x += 4 {
+			c := color.NRGBAModel.Convert(picture.At(x, y)).(color.NRGBA)
+			all[[3]uint8{c.R, c.G, c.B}] = true
+			// A coarse colour family: the dominant channel and the brightness band.
+			family[[3]uint8{c.R >> 6, c.G >> 6, c.B >> 6}] = true
+		}
+	}
+	if len(all) < 500 {
+		t.Fatalf("the picture has %d distinct colours, a flat block has a handful", len(all))
+	}
+	if len(family) < 6 {
+		t.Fatalf("the picture has %d colour families, want a figure of several materials", len(family))
+	}
+	top := color.NRGBAModel.Convert(picture.At(8, 8)).(color.NRGBA)
+	bottom := color.NRGBAModel.Convert(picture.At(8, 1015)).(color.NRGBA)
+	if top == bottom {
+		t.Fatal("the backdrop does not change from top to bottom")
+	}
+}
+
+// A variant changes the clothes colours only: two candidates differ in bytes
+// but their silhouettes (box, subject share) agree, which is what the
+// three-view consistency checks measure.
+func TestVariantsKeepTheSilhouette(t *testing.T) {
+	var reference imageinspect.Report
+	for variant := 0; variant < 16; variant++ {
+		file, err := fakeupstream.Picture(fakeupstream.PictureSpec{Format: "png", Width: 512, Height: 768, Variant: variant})
+		if err != nil {
+			t.Fatal(err)
+		}
+		report, err := imageinspect.Inspect(file.Data, imageinspect.Limits{})
+		if err != nil {
+			t.Fatal(err)
+		}
+		if variant == 0 {
+			reference = report
+			continue
+		}
+		if report.SubjectBBox != reference.SubjectBBox || report.ComponentCount != 1 ||
+			report.SubjectRatio < reference.SubjectRatio-0.005 || report.SubjectRatio > reference.SubjectRatio+0.005 {
+			t.Fatalf("variant %d: %+v differs from variant 0: %+v", variant, report, reference)
+		}
+	}
+}
+
 func TestPictureIsDeterministicAndVariantsDiffer(t *testing.T) {
 	spec := fakeupstream.PictureSpec{Format: "png", Width: 256, Height: 128}
 	first, _ := fakeupstream.Picture(spec)
@@ -105,7 +148,8 @@ func TestPictureIsDeterministicAndVariantsDiffer(t *testing.T) {
 		t.Fatal("the same spec answered different bytes")
 	}
 	seen := map[string]int{}
-	for variant := 0; variant < 10; variant++ {
+	// 15 is the largest n of a fake answer (Seedream 4.0 group generation).
+	for variant := 0; variant < 15; variant++ {
 		for _, format := range []string{"png", "jpeg"} {
 			file, err := fakeupstream.Picture(fakeupstream.PictureSpec{Format: format, Width: 256, Height: 128, Variant: variant})
 			if err != nil {
@@ -116,6 +160,23 @@ func TestPictureIsDeterministicAndVariantsDiffer(t *testing.T) {
 				t.Fatalf("%s variant %d repeats variant %d", format, variant, previous)
 			}
 			seen[key] = variant
+		}
+	}
+	// A variant from a request path can be any int (a Meshy artifact name): it
+	// wraps onto the outfit table without a panic, also for math.MinInt, and
+	// answers the bytes of the variant it wraps to.
+	for _, tc := range []struct{ variant, same int }{
+		{16, 0}, {17, 1}, {-1, 1}, {-17, 1}, {math.MinInt, 0}, {math.MaxInt, 15},
+	} {
+		for _, format := range []string{"png", "jpeg"} {
+			wrapped, err := fakeupstream.Picture(fakeupstream.PictureSpec{Format: format, Width: 256, Height: 128, Variant: tc.variant})
+			if err != nil {
+				t.Fatal(err)
+			}
+			same, _ := fakeupstream.Picture(fakeupstream.PictureSpec{Format: format, Width: 256, Height: 128, Variant: tc.same})
+			if !bytes.Equal(wrapped.Data, same.Data) {
+				t.Fatalf("%s variant %d does not answer the bytes of variant %d", format, tc.variant, tc.same)
+			}
 		}
 	}
 }
