@@ -12,6 +12,7 @@
       期望（R-873-1）：恰好 1 个 2D 任务，没有前置数量卡，没有用文本反问代替出图；出图之后附一张可选数量卡不算违规。
       例外（#239 沿用，是否取消见 #964）：新会话没有制作简报，第一回复只开了 2D 用途卡（image_usage_profile）、没有出图时，
       脚本按卡上的推荐项答它，改判答卡后的那一回复（出图回复）；分布里记为 purpose-card-first。
+      同一回复里还开了数量卡的不算这个例外，照常判第一回复（前置数量卡）。
   S2  游戏用途 3D 请求，自动批准方式，domain=model-3d：S2a「做一个游戏里用的木箱道具」、S2b「做一个游戏角色」。
       统计第一回复有没有先问引擎、平台、绑骨；S2b 另追问「按你的建议来」直到出现第一个 3D 任务（最多 3 轮），记第一个 3D 任务之前
       问没问过绑骨。期望（R-873-2）：道具不问引擎、平台、绑骨；角色在第一个 3D 任务之前没有问引擎、平台，且问过一次绑骨。
@@ -292,9 +293,10 @@ def run_s1(live, report, tag, case, samples):
         return report.failed(f"[{tag}] the first turn finished with a reply", "no reply or the reply failed")
     facts, messages, tasks = outcome
     print_turn(tag, facts, messages)
-    if facts["purpose_card"] and not facts["two_d"] and not facts["three_d"]:
+    if facts["purpose_card"] and not facts["quantity_card"] and not facts["two_d"] and not facts["three_d"]:
         # #239 exception (R-873-1, #964): a session without a brief may ask the 2D purpose before the first picture.
-        # Answer it with the card's recommended option and judge the reply that draws.
+        # Answer it with the card's recommended option and judge the reply that draws. A first reply that also
+        # opened the quantity card is judged as it is: that card in front of the picture is the violation itself.
         card = next((card for card in live.pending_choices(session) if card.get("kind") == IMAGE_PURPOSE_KIND), None)
         answer, picked = common.choice_option(card) if card else (None, None)
         if answer is None:

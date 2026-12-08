@@ -700,9 +700,11 @@ func TestOpenConceptRequestDrawsOneThenOffersTheQuantityCard(t *testing.T) {
 
 // #873: the first reply's default picture already holds @img1 in the session,
 // so the sketches of the reply after the answer are @img2 and @img3 and the
-// direction card points at them, not at the default picture.
+// direction card points at them, not at the default picture. The example
+// handles of the system prompt (@img3, @img5) name no picture and do not count.
 func TestConceptDirectionHandlesFollowTheDefaultPicture(t *testing.T) {
-	brief := agents.Message{Role: "system", Content: "制作简报：用途：概念设计。\n本轮用户正在 2D 图片工作区"}
+	brief := agents.Message{Role: "system", Content: "图片和模型只用句柄引用（@img3、@model2、@selected）。明确的句柄（如 @img5）。\n" +
+		"制作简报：用途：概念设计。\n本轮用户正在 2D 图片工作区"}
 	open := agents.Message{Role: "user", Content: "画一个森林守卫，先给几个方向"}
 	drawn := agents.Message{Role: "assistant", Content: "画好了。\n[历史图片 1，句柄 @img1：AI 生成，来源任务 task-1]"}
 	answer := agents.Message{Role: "user", Content: "选择：2 张\n\n[Concept quantity answer] The person chose 2 concept sketches on the quantity card."}

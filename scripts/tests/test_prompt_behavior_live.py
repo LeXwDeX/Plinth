@@ -293,6 +293,16 @@ class RunnerTests(unittest.TestCase):
         self.assertFalse(verdict["exactly one 2D task in the first reply"])
         self.assertFalse(verdict["no quantity card in front of the picture"])
 
+    def test_s1_a_quantity_card_beside_the_purpose_card_is_judged_on_the_first_reply(self):
+        messages = [assistant("", [call("ask_choice", kind="image_usage_profile"), call("ask_choice", kind="concept_quantity")])]
+        turns = [{"messages": messages, "cards": [card("image_usage_profile", "用途？", ["概念设计"])]},
+                 {"messages": [assistant("画好了。", [call("refine_image", prompt="x")])], "tasks": [task("a")]}]
+        live, verdict, samples = self.run_case("S1a", turns)
+        self.assertEqual(len(live.sent), 1)
+        self.assertFalse(verdict["no quantity card in front of the picture"])
+        self.assertFalse(verdict["exactly one 2D task in the first reply"])
+        self.assertFalse(samples[0]["purpose_card_first"])
+
     def test_s1_a_purpose_card_beside_a_picture_needs_no_follow_up(self):
         messages = [assistant("画好了。", [call("ask_choice", kind="image_usage_profile"), call("refine_image", prompt="x")])]
         live, verdict, samples = self.run_case("S1a", [{"messages": messages, "tasks": [task("a")],

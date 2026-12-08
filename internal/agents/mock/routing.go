@@ -53,6 +53,9 @@ var (
 	rememberPrefix       = regexp.MustCompile(`^[\s，,：:]*(请)?(帮我)?(记住|设定)[\s，,：:]*`)
 	polycountPattern     = regexp.MustCompile(`(\d+)\s*(万)?\s*面`)
 	uploadedPattern      = regexp.MustCompile(`句柄\s*(@img\d+)[：:]\s*用户上传`)
+	// labeledImageHandlePattern reads the handle of a picture label the server
+	// appends to a message ("[历史图片 N，句柄 @imgN：…]", "[图片 句柄 @imgN：…]").
+	labeledImageHandlePattern = regexp.MustCompile(`句柄\s*@img(\d+)[：:]`)
 	// 只有明确的编辑动词才把四视角请求当作编辑；“保持/再来/继续”是新的一组。
 	// 多张视角图生成 3D：句中既有 3D 词又有视角词，且手上至少有两张图。
 	viewsTo3DPattern     = regexp.MustCompile(`(?i)(3d|模型|建模)`)
@@ -418,13 +421,15 @@ func (adapter *Adapter) conceptDirectionCalls(request agents.Request, text strin
 	return calls
 }
 
-// highestImageHandle is the largest @img number the messages name, history
-// picture labels included; 0 when they name none.
+// highestImageHandle is the largest @img number the picture labels of the
+// messages name ("句柄 @imgN："); 0 when they name none. Only labels count: the
+// system prompt and tool descriptions write example handles such as @img3 that
+// name no picture of the session.
 func highestImageHandle(messages []agents.Message) int {
 	highest := 0
 	note := func(text string) {
-		for _, token := range imageHandlePattern.FindAllString(text, -1) {
-			if number, err := strconv.Atoi(strings.TrimPrefix(token, "@img")); err == nil && number > highest {
+		for _, match := range labeledImageHandlePattern.FindAllStringSubmatch(text, -1) {
+			if number, err := strconv.Atoi(match[1]); err == nil && number > highest {
 				highest = number
 			}
 		}
