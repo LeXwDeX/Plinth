@@ -36,6 +36,9 @@ type continuationGateway struct {
 	submits  int
 	// refuse, when set, is returned by SubmitPrepared before any write.
 	refuse error
+	// unpriced makes every frozen input one the server cannot price: metered by
+	// the Offering with a zero estimate (#905).
+	unpriced bool
 }
 
 func (g *continuationGateway) PrepareInput(ctx context.Context, cmd generation.PrepareInputCommand) (generation.PreparedInput, error) {
@@ -57,6 +60,9 @@ func (g *continuationGateway) PrepareInput(ctx context.Context, cmd generation.P
 		Capability: cmd.Capability, OfferingID: cmd.OfferingID, OfferingRevision: "r7",
 		NormalizedInput: cmd.Input, InputHash: "hash-" + string(id), Assets: assets,
 		EstimatedCredits: 4, CreatedAt: time.Now().UTC()}
+	if g.unpriced {
+		prepared.EstimatedCredits, prepared.CreditsMetered = 0, true
+	}
 	if err := g.repo.CreatePreparedInput(ctx, prepared); err != nil {
 		return generation.PreparedInput{}, err
 	}

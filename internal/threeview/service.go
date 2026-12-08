@@ -162,6 +162,18 @@ type Group struct {
 	// view). The card then says the views not started come later and offers no
 	// manual start for them.
 	Continuing bool `json:"continuing"`
+	// RechargeHint says a view of the group not started yet would repeat a Task
+	// of the session that failed after the upstream charged for it and whose
+	// result was never stored (#294). The person's own 「继续生成」 click is not
+	// stopped by that guard (it only holds what an Agent starts), so the card
+	// says it in one line instead (#905). It is read for the card's listing and
+	// for the group a start returns; the version strip does not read it, and the
+	// Agent's group facts (AgentGroups lists through List) leave it out.
+	RechargeHint bool `json:"recharge_hint,omitempty"`
+	// startCapability is the capability of the first view (the optional right
+	// view too: the card offers its own start button) that is not started and
+	// could start now, the one RechargeHint is asked for.
+	startCapability string
 }
 
 // View is one finished view of a group, in the recipe's order (#65). TaskID
@@ -292,7 +304,12 @@ func (s *Service) List(ctx context.Context, owner, session string) ([]Group, err
 	if err := s.owns(ctx, owner, session); err != nil {
 		return nil, err
 	}
-	return s.groups(ctx, owner, session)
+	groups, err := s.groups(ctx, owner, session)
+	if err != nil {
+		return nil, err
+	}
+	s.markRechargeHints(ctx, owner, session, groups)
+	return groups, nil
 }
 
 func (s *Service) owns(ctx context.Context, owner, session string) error {
@@ -386,7 +403,40 @@ func (s *Service) project(ctx context.Context, run skillrun.Run) (Group, error) 
 	group.priceUnstartedViews()
 	group.RequestedViews = markRequested(group.Slots)
 	group.Continuing = s.continuing(ctx, run, group.Slots)
+	for index, slot := range group.Slots {
+		if slot.Status == NotStarted && slot.Startable && index < len(run.Steps) {
+			group.startCapability = string(run.Steps[index].Spec.Capability)
+			break
+		}
+	}
 	return group, nil
+}
+
+// markRechargeHints sets RechargeHint on the groups that have a view the person
+// could start now (#905). The #294 guard reads the session's recent Tasks, so it
+// is asked once per capability for the whole listing, and not at all for a
+// group with nothing to start.
+func (s *Service) markRechargeHints(ctx context.Context, owner, session string, groups []Group) {
+	guard := s.runtime.Grants.Recharge
+	if guard == nil {
+		return
+	}
+	asked := map[string]bool{}
+	for index := range groups {
+		capability := groups[index].startCapability
+		if capability == "" {
+			continue
+		}
+		held, known := asked[capability]
+		if !known {
+			// A guard that cannot be read says nothing: the hint is an extra line,
+			// never a reason to fail the listing or the start.
+			taskID, err := guard(ctx, owner, session, capability)
+			held = err == nil && taskID != ""
+			asked[capability] = held
+		}
+		groups[index].RechargeHint = held
+	}
 }
 
 // viewRequested is whether a group is asked for a view (#633, #691, #808): a
@@ -622,7 +672,13 @@ func (s *Service) Advance(ctx context.Context, principal executiongrant.Principa
 	if err != nil {
 		return Group{}, translate(err)
 	}
-	return s.project(ctx, run)
+	group, err := s.project(ctx, run)
+	if err != nil {
+		return Group{}, err
+	}
+	hinted := []Group{group}
+	s.markRechargeHints(ctx, principal.OwnerID, session, hinted)
+	return hinted[0], nil
 }
 
 // Replace puts an input asset the person uploaded in place of one view (#65).

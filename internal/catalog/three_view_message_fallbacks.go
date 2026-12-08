@@ -58,7 +58,41 @@ func fillThreeViewMessageFallbacks(application *ApplicationSchema) {
 	// generation bound (#689, #693).
 	fallback(&messages.AgentPausedStarted, builtIn.AgentPausedStarted, messages.AgentPaused)
 	fallback(&messages.ConsistencyRedraw, builtIn.ConsistencyRedraw)
+	// The words for a view the session would not start by itself (#905). A
+	// Catalog that enables the continuation but predates the code gets the
+	// release's own, so the Agent never reads the bare code.
+	reasons := &chat.ThreeView.Continuation.Reasons
+	if chat.ThreeView.Continuation.Enabled && (*reasons)[notStartedContinueReason] == "" {
+		if text := builtInThreeViewContinuationReasons()[notStartedContinueReason]; text != "" {
+			if *reasons == nil {
+				*reasons = map[string]string{}
+			}
+			(*reasons)[notStartedContinueReason] = text
+		}
+	}
 }
+
+// notStartedContinueReason is the continuation reason code of #905
+// (threeview.ReasonViewNotStartedContinue; the catalog package cannot import it).
+const notStartedContinueReason = "view_not_started_continue"
+
+// builtInThreeViewContinuationReasons reads the continuation reasons of the
+// built-in Catalog document once, like builtInThreeViewMessages.
+var builtInThreeViewContinuationReasons = sync.OnceValue(func() map[string]string {
+	var document struct {
+		Application struct {
+			Chat struct {
+				ThreeView struct {
+					Continuation struct {
+						Reasons map[string]string `json:"reasons"`
+					} `json:"continuation"`
+				} `json:"three_view"`
+			} `json:"chat"`
+		} `json:"application"`
+	}
+	_ = json.Unmarshal(defaultCatalog, &document)
+	return document.Application.Chat.ThreeView.Continuation.Reasons
+})
 
 // builtInThreeViewMessages reads the three-view texts of the built-in Catalog
 // document once. It decodes only that object, so it does not depend on the

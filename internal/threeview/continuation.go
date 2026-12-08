@@ -22,16 +22,28 @@ const (
 	ReasonBudgetNotCovered   = "budget_not_covered"
 	ReasonViewNotFinished    = "view_not_finished"
 	ReasonViewAlreadyStarted = "view_already_started"
-	// ReasonViewAwaitingApproval stops at a view whose grant waits for a
-	// decision or for its submit: a person may have started it on the card,
-	// or the continuation itself asked and the plan did not cover it. Neither
-	// is a failure; the Schema words it without naming who started it (#689).
+	// ReasonViewAwaitingApproval stops at a view whose grant already exists and
+	// waits for a decision or for its submit: a person started it on the card, or
+	// the continuation asked and the grant was left pending after all (the
+	// prediction below said it would be approved, and the plan's reservation or
+	// the #294 guard changed in between). Neither is a failure; the Schema words
+	// it without naming who started it (#689).
 	ReasonViewAwaitingApproval = "view_awaiting_approval"
-	ReasonConsistencyExhausted = "consistency_retries_exhausted"
+	// ReasonViewNotStartedContinue stops at a view the session would not approve
+	// by itself (#905): the continuation predicted it before creating a grant
+	// (the #294 recharge guard, a step the plan cannot price, extra spend in the
+	// strict mode, a positive manual credits threshold the step reaches) and left
+	// the view unstarted. A plan that does not cover a view or has no room is not
+	// one of them: it does not stop a series view (#808). No grant exists, so no
+	// approval is left dangling when the turn ends; the person starts it with
+	// 「继续生成」 on its card, which is their consent and goes through the same
+	// policy as any card start.
+	ReasonViewNotStartedContinue = "view_not_started_continue"
+	ReasonConsistencyExhausted   = "consistency_retries_exhausted"
 	// ReasonGenerationCheckpoint stops a bounded continuation before it
 	// submits past the turn's per-turn generation guard
 	// (max_generation_calls_per_turn, #693). The name stays from #694; the
-	// session's approval window (#702) pauses as ReasonViewAwaitingApproval.
+	// session's approval window (#702) does not stop a series: it only counts it.
 	ReasonGenerationCheckpoint = "generation_checkpoint"
 )
 
@@ -356,7 +368,10 @@ func (s *Service) advanceRequired(ctx context.Context, run skillrun.Run, turnID 
 					return s.continueRejected(ctx, run, step, ContinuationResult{View: step.Spec.Key, Attempt: step.Attempt}, turnID, remaining)
 				}
 			}
-		case skillrun.Planned:
+		case skillrun.Planned, skillrun.Prepared:
+			// A prepared view has a frozen input and no grant yet (an earlier
+			// continuation held it, #905, or a start stopped half way): PrepareStep
+			// is idempotent, so it goes the same way as a planned one.
 			if remaining == 0 {
 				return pausedAt(ctx, s, run, step.Spec.Key, ReasonGenerationCheckpoint)
 			}
@@ -513,8 +528,9 @@ type submission struct {
 // submits it only when the session policy or the plan approved the grant on the
 // basis the series continues on (#808): the auto and approve modes by their own
 // rules, the strict mode because a person approved the group's first view. A
-// grant left pending for a person stops as awaiting approval; a denial or an
-// approval a person made stops as not covered. None of them submits.
+// view the session would not approve by itself is foreseen before any grant is
+// made and stops as not started (#905); a denial or an approval a person made
+// stops as not covered. None of them submits.
 func (s *Service) prepareAndSubmit(ctx context.Context, owner generation.OwnerID, run skillrun.Run,
 	stepKey, turnID string,
 ) (submission, error) {
@@ -537,24 +553,46 @@ func (s *Service) submitView(ctx context.Context, owner generation.OwnerID, run 
 	if basis == executiongrant.ContinuationNone {
 		return submission{Reason: ReasonBudgetNotCovered}, nil
 	}
-	if _, _, err := s.runtime.PrepareStep(ctx, owner, run.ID, stepKey); err != nil {
+	_, prepared, err := s.runtime.PrepareStep(ctx, owner, run.ID, stepKey)
+	if err != nil {
 		return submission{}, translate(err)
+	}
+	// The view the session would not approve by itself (the #294 recharge guard,
+	// a step the plan cannot price, extra spend in the strict mode, a positive
+	// manual credits threshold the step reaches) is not asked for: a grant made here would be an Agent
+	// approval left pending, which nobody can answer once this turn is done (the
+	// consent card follows its turn). The step stays prepared, with no grant, and
+	// the person starts it with 「继续生成」 on its card (#905).
+	consented := basis == executiongrant.ContinuationConsent
+	prediction, err := s.runtime.Grants.PredictSeriesStep(ctx, executiongrant.SeriesStepQuery{
+		OwnerID: string(owner), SessionID: run.SessionID, PreparedInputID: string(prepared.ID), Consented: consented,
+	})
+	if err != nil {
+		return submission{}, translate(err)
+	}
+	if !prediction.AutoApproved {
+		return submission{Reason: ReasonViewNotStartedContinue}, nil
 	}
 	// The group is a bounded 2D series the person already let run: the approval
 	// window counts its views but does not stop one (#702). In the strict mode
 	// the person's approval of the first view is the consent of the later ones
 	// (#808).
 	seriesCtx := executiongrant.ContinuingSeries(ctx)
-	if basis == executiongrant.ContinuationConsent {
+	if consented {
 		seriesCtx = executiongrant.ConsentedSeries(ctx)
 	}
 	_, grant, err := s.runtime.RequestAgentGrantWithBudget(seriesCtx, owner, run.ID, stepKey, turnID)
 	if err != nil {
 		return submission{}, translate(err)
 	}
-	// A grant left pending for a person (the #294 recharge guard, or a step the
-	// mode's own rules leave to a person) is not a failure: the view waits on
-	// its card.
+	// The fallback of the prediction: between it and this request another step
+	// may have taken the plan's last credits or a charged-but-unstored failure
+	// may have appeared (the reservation and the guard are read again here), so
+	// a grant can still come back pending. It is the continuation's own Agent
+	// approval: the consent card answers it while this turn runs, and once the
+	// turn is done the sweep closes it as denied (the card then reads 「已拒绝」
+	// and its 「重试」 asks again). It is rare, never a failure, and it is the
+	// only way a continuation leaves a pending grant.
 	if grant.Status == executiongrant.Pending {
 		return submission{Reason: ReasonViewAwaitingApproval}, nil
 	}

@@ -73,6 +73,11 @@ export interface ThreeViewGroup {
   requestedViews: number;
   /** #808: the server is carrying the group on by itself (the approval mode lets the later views go on and the turn that started them runs). */
   continuing: boolean;
+  /**
+   * #905: a view not started yet would repeat a Task of the session that failed after the upstream charged for it
+   * (#294). The person's own 「继续生成」 is not stopped by that guard, so the card says it in one Schema line.
+   */
+  rechargeHint: boolean;
 }
 
 export type ThreeViewAction = 'start' | 'retry' | 'replace';
@@ -123,6 +128,7 @@ export function parseThreeViewGroup(value: unknown): ThreeViewGroup | null {
     slots,
     requestedViews: typeof value.requested_views === 'number' && Number.isFinite(value.requested_views) ? Math.max(0, Math.floor(value.requested_views)) : 0,
     continuing: flag(value.continuing),
+    rechargeHint: flag(value.recharge_hint),
     modelSource: {
       slot: text(source.slot),
       available: flag(source.available),
