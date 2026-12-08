@@ -2056,8 +2056,8 @@ func validatePendingApprovals(schema ChatPendingApprovalsSchema) error {
 		!strings.Contains(schema.Messages.Succeeded, "{model}") {
 		return errors.New("pending_approvals.messages 的 started 与 succeeded 必须包含 {model}")
 	}
-	if !strings.Contains(schema.Messages.DeniedExtraCredits, "{extra}") {
-		return errors.New("pending_approvals.messages.denied_extra_credits 必须包含 {extra}")
+	if !strings.Contains(schema.Messages.DeniedExtraCredits, "{model}") {
+		return errors.New("pending_approvals.messages.denied_extra_credits 必须包含 {model}")
 	}
 	// The note names the model itself; naming it here too repeats it (#329 note 99647).
 	if note := schema.Messages.SucceededWithNote; note != "" &&

@@ -20,14 +20,14 @@
 |---|---|---|---|---|---|
 | `tripo/v3` | 27 | 38 | 2 | 67 | 2026-11-25 |
 | `openai/v1` | 5 | 17 | 0 | 22 | 2026-11-25 |
-| `meshy/openapi-v1` | 25 | 29 | 0 | 54 | 2026-11-25 |
+| `meshy/openapi-v1` | 25 | 30 | 1 | 56 | 2026-11-25 |
 | `meshy/openapi-v2` | 7 | 9 | 1 | 17 | 2026-11-24 |
 | `hyper3d/api-v2` | 10 | 20 | 5 | 35 | 2026-11-24 |
 | `openai/images-v1` | 4 | 11 | 2 | 17 | 2026-11-25 |
 | `gemini/images-v1` | 2 | 6 | 3 | 11 | 2026-10-29 |
 | `jimeng/api-v3` | 5 | 10 | 0 | 15 | 2026-12-07 |
 | `matting/api-v1` | 3 | 6 | 0 | 9 | 2026-11-23 |
-| 合计 | 88 | 146 | 13 | 247 | 2026-12-07 |
+| 合计 | 88 | 147 | 14 | 249 | 2026-12-07 |
 
 「最近一次真实调用」取该版本 `real` 条目所引样本中最新的 `captured_at_utc`；未入库的真实观测不计入。
 
@@ -919,6 +919,23 @@
 - 端点：`POST /uv-unwrap`、`GET /uv-unwrap/{id}`
 - 行为：uv-unwrap 的创建信封（202，{result}）与 IN_PROGRESS → SUCCEEDED 轮询体结构；引擎以最新样本为模板。
 - 样本：`internal/testutil/fakeupstream/meshy/openapi-v1/testdata/meshy-openapi-v1-uv-unwrap.candidate.json`（2026-10-29，captured，app_revision `unknown`，catalog_revision `unknown`）
+
+#### `meshy-openapi-v1/uv-unwrap-face-limit` · request-validation · constructed
+
+- 端点：`POST /uv-unwrap`
+- 行为：UV 展开的来源任务（input_task_id）交付的模型超过 40000 面时，创建即答 HTTP 400 {message}，不建任务。fake 用 core.facesOf 估算来源面数（请求的 target_polycount，四边面按两倍三角面，未指定时 30000），所以只有来源请求了超过 40000 面的 target_polycount（或四边面超过 20000）才触发。这是回归表 R-829-1「一步 3D 加工失败」的替身：fake 没有真正按体积失败的加工，用这条创建期 400 造出加工步骤失败。
+- 依据：https://docs.meshy.ai/en/api/uv-unwrap（UV Unwrap 支持最多 40,000 面的网格，更大的模型返回 400，建议先 Remesh 降面；POST 的 400 列出「face count exceeded」（2026-11-04 首次核对，#93；2026-12-08 复核页面，与 core.MaxUVUnwrapFaces 一致））
+- 核对日期：2026-12-08
+- 没有真实样本的原因：没有向真实上游发起过面数超限的 UV 展开请求（3D 不做真实调用，样本里的 UV 展开都是未超限的成功任务）；页面写了上限 40,000 面与 400 状态码，没有写错误文案原文与四边面的计数口径，这两项见 meshy-openapi-v1/uv-unwrap-face-limit-text
+
+#### `meshy-openapi-v1/uv-unwrap-face-limit-text` · error-code-and-text · gap
+
+- 端点：`POST /uv-unwrap`
+- 行为：三处没有官方依据：（1）fake 答的 message「The input model exceeds the maximum of 40,000 faces. Run Remesh first to reduce the face count.」是构造的，页面没有写文案原文；（2）超限按三角面计、四边面计两倍，页面只写 faces；（3）fake 只在来源是 input_task_id 时检查面数，model_url 来源不检查（页面对 model_url 另写超过 100 MB 且 1000 万面以上答 400，未建模）。
+- 依据：https://docs.meshy.ai/en/api/uv-unwrap（上限与 400 的说明，没有错误文案与计数口径（2026-12-08 复核））
+- 核对日期：2026-12-08
+- 计划：3D 不做真实调用，不为此申请真实 UV 展开请求；Issue 声明「真实调用」小节允许走真实、取得当次同意时，才用一次最低规格（来源超 40000 面的最小例）取回真实文案与计数口径，按「真实结果回灌 fake」补进 fake，并把本条与 meshy-openapi-v1/uv-unwrap-face-limit 改为 real。
+- Issue：#870
 
 #### `meshy-openapi-v1/resize-shape` · response-shape · real
 

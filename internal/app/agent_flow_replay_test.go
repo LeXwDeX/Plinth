@@ -920,13 +920,17 @@ func TestAgentFlowRefusedApprovalSubmitsNothingAndAnswersInTheTurnLanguage(t *te
 	message := stack.awaitMessage(session, outcome.MessageID)
 	zh := stack.application.schema.Chat.PendingApprovals.Messages
 	content, _ := message["content"].(string)
-	// The refused quote carries the frozen native amounts, in the English copy
-	// of the Schema; no Chinese text of the default copy may remain.
-	if !strings.HasPrefix(content, "Declined: this Rodin Gen-2.5 step was not run.") ||
-		!strings.Contains(content, "a total of 3 Hyper3D credits") ||
+	// The refusal is the English copy of the Schema: the step was not run and how
+	// to continue, in at most two sentences, with none of the quote's amounts
+	// (the card showed them, #870); no Chinese text of the default copy remains.
+	const model = "Rodin Gen-2.5" // its digits and dot are not a sentence or an amount
+	bare := strings.Replace(content, model, "", 1)
+	if !strings.HasPrefix(content, "Declined: this "+model+" step was not run.") ||
+		strings.ContainsFunc(bare, unicode.IsDigit) || strings.Contains(content, "credits") ||
+		strings.Contains(content, "total") || strings.Count(bare, ".") > 2 ||
 		strings.ContainsFunc(content, func(r rune) bool { return unicode.Is(unicode.Han, r) }) ||
 		content == zh.Denied || content == zh.DeniedNativeExtra {
-		t.Fatalf("denial = %q, want the Schema's English copy of the frozen quote", content)
+		t.Fatalf("denial = %q, want the Schema's short English copy without the quote's amounts", content)
 	}
 	granted := stack.grant(card.RequestID)
 	if granted.Status != "denied" || granted.DecidedBy != stack.ownerID() || granted.TaskID != "" {

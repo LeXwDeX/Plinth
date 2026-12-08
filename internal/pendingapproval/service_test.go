@@ -10,6 +10,7 @@ import (
 	"sync"
 	"testing"
 	"time"
+	"unicode"
 
 	"github.com/LeXwDeX/Plinth/internal/adapters/sqlite"
 	"github.com/LeXwDeX/Plinth/internal/adapters/sqlite/sqlitetest"
@@ -1098,10 +1099,19 @@ func TestRefusingAnExtraCreditCardSubmitsNothingAndProposesAnAlternative(t *test
 	if !ok {
 		t.Fatal("the refusal was not posted")
 	}
-	for _, want := range []string{"Fake Model", "附加导出格式", "FBX、USDZ", "10", "20", "30"} {
-		if !strings.Contains(message.Content, want) {
-			t.Fatalf("refusal %q must mention %q", message.Content, want)
+	// #870: the refusal says the step was not done and how to continue, in at most
+	// two sentences, and repeats no amount, add-on or breakdown the card showed.
+	if !strings.Contains(message.Content, "Fake Model") {
+		t.Fatalf("refusal %q must name the model", message.Content)
+	}
+	for _, banned := range []string{"附加导出格式", "FBX", "USDZ", "基础", "合计"} {
+		if strings.Contains(message.Content, banned) {
+			t.Fatalf("refusal %q repeats the card's detail %q", message.Content, banned)
 		}
+	}
+	if strings.ContainsFunc(message.Content, unicode.IsDigit) ||
+		strings.Count(message.Content, "。")+strings.Count(message.Content, ".") > 2 {
+		t.Fatalf("refusal must be at most two sentences without amounts: %q", message.Content)
 	}
 	if strings.ContainsAny(message.Content, "{}") || strings.Contains(message.Content, "勾选") {
 		t.Fatalf("refusal has unfilled fields or points at a checkbox: %q", message.Content)
