@@ -211,6 +211,8 @@ func TestThreeViewCraftIsInjectedOnAnImageTurn(t *testing.T) {
 // follows refine_image alone. A 3D workspace's auto turn offers refine_image
 // (offeredInScope looks at the scope only), so the brief must reach that turn
 // too; it used to sit in image2d_production, which when_domain keeps out of it.
+// The brief also carries the card's format (each option's step names
+// refine_image), so the turn that decides to open a card reads how.
 func TestRestyleProportionBriefReachesEveryTurnThatOffersRefineImage(t *testing.T) {
 	// Each turn gets its own rig: one scripted response per turn, and the
 	// request read is the one this turn sent.
@@ -223,7 +225,7 @@ func TestRestyleProportionBriefReachesEveryTurnThatOffersRefineImage(t *testing.
 				restyle = renderedCraftText(prompt)
 			}
 		}
-		if restyle == "" || !strings.Contains(restyle, "next_step 比例卡") {
+		if restyle == "" || !strings.Contains(restyle, "next_step 比例卡") || !strings.Contains(restyle, "step={tool: refine_image, capability: image-to-image}") {
 			t.Fatalf("test setup: no restyle-proportion craft brief with the trigger, got %q", restyle)
 		}
 		rig.turnDomain(t, scope, domain)
