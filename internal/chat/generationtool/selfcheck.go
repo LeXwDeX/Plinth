@@ -11,6 +11,7 @@ import (
 	"io"
 	"strconv"
 	"strings"
+	"time"
 
 	"github.com/LeXwDeX/Plinth/internal/chat"
 )
@@ -30,11 +31,22 @@ type selfCheckStatusBlock struct {
 	Message string `json:"message,omitempty"`
 }
 
-func (executor *Executor) selfCheckBlock(record chat.SelfCheckRecord) *selfCheckStatusBlock {
+// selfCheckCounts derives the counters the limits are read from: what the
+// result had since the person's latest message (#873). A command without a
+// person's message in its history counts the whole record.
+func (executor *Executor) selfCheckCounts(command chat.ToolCommand, record chat.SelfCheckRecord) chat.SelfCheckCounters {
+	var since time.Time
+	if index := executor.latestUserIndex(command.History, len(command.History)); index >= 0 {
+		since = command.History[index].CreatedAt
+	}
+	return executor.selfChecks.CountsSince(record, since)
+}
+
+func (executor *Executor) selfCheckBlock(command chat.ToolCommand, record chat.SelfCheckRecord) *selfCheckStatusBlock {
 	if executor.selfChecks == nil {
 		return nil
 	}
-	counters := executor.selfChecks.Counts(record)
+	counters := executor.selfCheckCounts(command, record)
 	return &selfCheckStatusBlock{
 		Status:           counters.StatusID,
 		StatusLabel:      counters.StatusLabel,
@@ -82,7 +94,7 @@ func (executor *Executor) appendSelfCheckCheck(ctx context.Context, command chat
 			"task_id", source.task.ID, "kind", check.Kind, "error", err)
 		return nil
 	}
-	block := executor.selfCheckBlock(record)
+	block := executor.selfCheckBlock(command, record)
 	if block != nil {
 		block.Message = executor.checkRecordedMessage(command, record, check.Kind)
 	}
@@ -95,7 +107,7 @@ func (executor *Executor) appendSelfCheckCheck(ctx context.Context, command chat
 func (executor *Executor) checkRecordedMessage(command chat.ToolCommand, record chat.SelfCheckRecord,
 	kind string) string {
 	texts := executor.selfChecks.Schema().Texts
-	counters := executor.selfChecks.Counts(record)
+	counters := executor.selfCheckCounts(command, record)
 	parts := []string{executor.fillText(command, texts.CheckRecorded,
 		"{kind}", kind, "{round}", strconv.Itoa(counters.RoundsUsed))}
 	switch kind {
@@ -122,7 +134,7 @@ func (executor *Executor) selfCheckRoundRefusal(ctx context.Context, command cha
 		return nil
 	}
 	record := executor.selfCheckRecord(ctx, command, string(source.task.ID))
-	counters := executor.selfChecks.Counts(record)
+	counters := executor.selfCheckCounts(command, record)
 	if counters.RoundsLimit <= 0 || counters.RoundsUsed < counters.RoundsLimit {
 		return nil
 	}
@@ -139,7 +151,7 @@ func (executor *Executor) selfCheckRenderRefusal(ctx context.Context, command ch
 		return nil
 	}
 	record := executor.selfCheckRecord(ctx, command, string(source.task.ID))
-	counters := executor.selfChecks.Counts(record)
+	counters := executor.selfCheckCounts(command, record)
 	if counters.RendersLimit <= 0 || counters.RendersInRound < counters.RendersLimit {
 		return nil
 	}
@@ -199,7 +211,7 @@ func (executor *Executor) RecordSelfCheck(ctx context.Context, command chat.Tool
 		}
 		return chat.ToolResult{Error: "self-check record not saved", NoSubmission: true}, err
 	}
-	counters := executor.selfChecks.Counts(record)
+	counters := executor.selfCheckCounts(command, record)
 	label := source.task.Offering.ModelName
 	if label == "" {
 		label = source.task.Offering.ModelID
@@ -218,7 +230,7 @@ func (executor *Executor) RecordSelfCheck(ctx context.Context, command chat.Tool
 		"status":       counters.StatusID,
 		"status_role":  counters.StatusRole,
 		"status_label": counters.StatusLabel,
-		"self_check":   executor.selfCheckBlock(record),
+		"self_check":   executor.selfCheckBlock(command, record),
 		"checks":       record.Checks,
 		"conclusion":   record.Conclusion,
 	}
@@ -294,8 +306,8 @@ func (executor *Executor) attachOperationCorrection(ctx context.Context, command
 	if !found {
 		return result
 	}
-	block := executor.selfCheckBlock(record)
-	note, remaining := executor.correctionNote(command, executor.selfChecks.Counts(record))
+	block := executor.selfCheckBlock(command, record)
+	note, remaining := executor.correctionNote(command, executor.selfCheckCounts(command, record))
 	if block != nil {
 		block.Message = remaining
 	}
@@ -339,8 +351,8 @@ func (executor *Executor) attachCorrectionReceipt(ctx context.Context, command c
 	if err != nil || !found {
 		return result
 	}
-	block := executor.selfCheckBlock(record)
-	note, remaining := executor.correctionNote(command, executor.selfChecks.Counts(record))
+	block := executor.selfCheckBlock(command, record)
+	note, remaining := executor.correctionNote(command, executor.selfCheckCounts(command, record))
 	if block != nil {
 		block.Message = remaining
 	}

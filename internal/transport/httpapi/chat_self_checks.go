@@ -3,6 +3,7 @@ package httpapi
 import (
 	"errors"
 	"net/http"
+	"time"
 
 	"github.com/LeXwDeX/Plinth/internal/catalog"
 	"github.com/LeXwDeX/Plinth/internal/chat"
@@ -52,11 +53,11 @@ type chatSelfCheckConclusionWire struct {
 // chatSelfChecksWire renders the session's records with the response field
 // names the Product Schema declares.
 func (s *Server) chatSelfChecksWire(sessionID string, schema catalog.ChatSelfCheckSchema,
-	records []chat.SelfCheckRecord) map[string]any {
+	records []chat.SelfCheckRecord, since time.Time) map[string]any {
 	fields := s.application.Chat.API.ResponseFields
 	items := make([]map[string]any, 0, len(records))
 	for _, record := range records {
-		counters := chat.SelfCheckCounts(schema, record)
+		counters := chat.SelfCheckCountsSince(schema, record, since)
 		checks := make([]chatSelfCheckCheckWire, 0, len(record.Checks))
 		for _, check := range record.Checks {
 			item := chatSelfCheckCheckWire{
@@ -125,7 +126,15 @@ func (s *Server) getChatSessionSelfChecks(writer http.ResponseWriter, request *h
 		s.writeChatInternalError(writer, err)
 		return
 	}
+	// The round and correction counters count from the person's latest message,
+	// like the limits the Agent's tools enforce (#873).
+	since, err := s.chat.SelfCheckTurnStart(request.Context(), string(owner), sessionID)
+	if err != nil {
+		noteCause(writer, err)
+		s.writeChatInternalError(writer, err)
+		return
+	}
 	writer.Header().Set("Cache-Control", s.application.Runtime.HTTP.PrivateCacheControl)
 	writeJSON(writer, http.StatusOK, s.chatSelfChecksWire(sessionID,
-		s.application.Chat.SelfCheck, records))
+		s.application.Chat.SelfCheck, records, since))
 }

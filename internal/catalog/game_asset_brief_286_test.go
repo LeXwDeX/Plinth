@@ -201,9 +201,49 @@ func TestShippedBriefGuidanceAsksForEngineAndPlatformAndRigging(t *testing.T) {
 		}
 	}
 	// The brief context must not hand the decision to the Agent: engine,
-	// platform and rigging are the user's to state.
-	if !strings.Contains(brief.ContextTemplate, "不能替用户决定") {
-		t.Error("the brief context lets the Agent decide the engine, platform or rigging for the user")
+	// platform and rigging are the user's to state, so the Agent never writes
+	// an inferred value into the brief (#286, #873).
+	if !strings.Contains(brief.ContextTemplate, "不替用户写入简报") {
+		t.Error("the brief context lets the Agent write the engine, platform or rigging for the user")
+	}
+}
+
+// TestShippedBriefDoesNotBlockOnEngineAndPlatform873 is #873: engine and
+// platform are not a hard prerequisite. The Agent works to the purpose's
+// defaults and asks when one is needed; only a character's rigging is asked
+// once before its first 3D step, and the 2D stage never waits for it.
+func TestShippedBriefDoesNotBlockOnEngineAndPlatform873(t *testing.T) {
+	app := shippedApplication(t)
+	brief := app.Chat.Model3DUsage.Brief
+	var tool string
+	for _, candidate := range app.Chat.AgentTools {
+		if candidate.Execution.ImplementationKey == "session.brief" {
+			tool = candidate.Description
+		}
+	}
+	english := app.Localization.Bundles["en"].Fields
+	for name, check := range map[string]struct {
+		text      string
+		wants     []string
+		forbidden []string
+	}{
+		"brief context": {brief.ContextTemplate,
+			[]string{"按用途的默认制作", "可以在简报里改", "用到时", "不把推断值写进简报", "提交第一个 3D 步骤前问一句", "2D 阶段"},
+			[]string{"先用一两句话问清并记入简报，再开始制作"}},
+		"empty brief text": {brief.EmptyText,
+			[]string{"按用途默认制作", "用到时", "不把推断值写进简报", "提交第一个 3D 步骤前问一句", "2D 阶段不等"},
+			[]string{"以及角色是否需要绑骨与动画；用户话里"}},
+		"tool description": {tool,
+			[]string{"do not write an inferred value", "work to the purpose's defaults", "ask once before submitting the first 3D step", "do not wait during the 2D stage"},
+			[]string{"also ask for, and record, the target engine"}},
+		"en brief context": {english["chat.model3d_usage.brief.context_template"],
+			[]string{"work to the purpose's defaults", "ask once before submitting the first 3D step", "the 2D stage (concept pictures, three views) does not wait"},
+			[]string{"ask in one or two sentences and record the answer in the brief before starting"}},
+		"en empty brief text": {english["chat.model3d_usage.brief.empty_text"],
+			[]string{"work to the purpose's defaults", "ask once before submitting the first 3D step", "do not wait during the 2D stage"},
+			[]string{"also ask for the target engine"}},
+	} {
+		requireAll873(t, name, check.text, check.wants, check.forbidden)
 	}
 }
 

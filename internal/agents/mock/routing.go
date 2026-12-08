@@ -341,8 +341,9 @@ func splitVariants(list string) []string {
 }
 
 // conceptDirectionCalls answers an open 2D request with the shipped flow
-// (#242, #360): the first reply only asks how many low-cost sketches to draw,
-// then the reply after the answer draws exactly that many and, for two or
+// (#242, #360, #873): the first reply draws 1 image with refine_image and then
+// offers the quantity card, which blocks nothing; once the person answers it,
+// the reply after the answer draws exactly that many sketches and, for two or
 // more, opens one concept direction card whose options carry the sketch
 // handles and the exact refine_image arguments. The handles @img1..@imgN are
 // the pictures that reply draws; a message that already has a clear brief or
@@ -359,7 +360,10 @@ func (adapter *Adapter) conceptDirectionCalls(request agents.Request, text strin
 		if !openConceptPattern.MatchString(text) || explicitImageSpecPattern.MatchString(text) {
 			return nil
 		}
-		return []plannedCall{{name: toolAskChoice, arguments: map[string]any{"kind": "concept_quantity"}}}
+		return []plannedCall{
+			{name: toolRefineImage, arguments: map[string]any{"prompt": text}},
+			{name: toolAskChoice, arguments: map[string]any{"kind": "concept_quantity"}},
+		}
 	}
 	count, err := strconv.Atoi(match[1])
 	if err != nil || count < 1 {

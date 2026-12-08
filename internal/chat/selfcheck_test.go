@@ -182,6 +182,91 @@ func TestSelfCheckCountsDeriveRoundsRendersAndState(t *testing.T) {
 	}
 }
 
+// #873: the round, render and correction limits count from the person's latest
+// message. A reply that used them up reports the remaining issues, and the next
+// message opens a fresh allowance. Status and the lifetime counters do not move.
+func TestSelfCheckCountsSinceCountFromTheLatestUserMessage(t *testing.T) {
+	schema := testSelfCheckSchema(t)
+	base := time.Date(2026, 12, 8, 10, 0, 0, 0, time.UTC)
+	at := func(minutes int) time.Time { return base.Add(time.Duration(minutes) * time.Minute) }
+	record := chat.SelfCheckRecord{
+		Checks: []chat.SelfCheckCheck{
+			{Kind: chat.SelfCheckKindInspect, OK: true, At: at(1)},
+			{Kind: chat.SelfCheckKindRender, OK: true, At: at(2)},
+			{Kind: chat.SelfCheckKindInspect, OK: true, At: at(3)},
+			{Kind: chat.SelfCheckKindInspect, OK: true, At: at(4)},
+			// The next message arrives at minute 10.
+			{Kind: chat.SelfCheckKindRender, OK: true, At: at(11)},
+			{Kind: chat.SelfCheckKindCompare, OK: true, At: at(12)},
+			{Kind: chat.SelfCheckKindInspect, OK: true, At: at(13)},
+			{Kind: chat.SelfCheckKindReference, OK: true, At: at(14)},
+		},
+		CorrectionsUsed: 3,
+		CorrectionTimes: []time.Time{at(5), at(15)},
+		Conclusion:      &chat.SelfCheckConclusion{Status: "has_issues", Summary: "crack"},
+	}
+	whole := chat.SelfCheckCounts(schema, record)
+	if whole.RoundsUsed != 4 || whole.CorrectionsUsed != 3 {
+		t.Fatalf("whole record = %+v", whole)
+	}
+	// The reply that began at minute 0 used 3 of its rounds: the next inspect is
+	// over the limit, and the fourth round is the one the old counting refused.
+	first := chat.SelfCheckCountsSince(schema, chat.SelfCheckRecord{Checks: record.Checks[:4], CorrectionsUsed: 1,
+		CorrectionTimes: record.CorrectionTimes[:1]}, at(0))
+	if first.RoundsUsed != schema.Limits.MaxRoundsPerResult || first.CorrectionsUsed != 1 {
+		t.Fatalf("first message = %+v", first)
+	}
+	// After the message at minute 10 only the later evidence counts.
+	next := chat.SelfCheckCountsSince(schema, record, at(10))
+	if next.RoundsUsed != 1 || next.RendersInRound != 1 || next.CorrectionsUsed != 1 {
+		t.Fatalf("next message = %+v", next)
+	}
+	// A message after the last check starts clean.
+	fresh := chat.SelfCheckCountsSince(schema, record, at(20))
+	if fresh.RoundsUsed != 0 || fresh.RendersInRound != 0 || fresh.CorrectionsUsed != 0 {
+		t.Fatalf("fresh message = %+v", fresh)
+	}
+	// The delivery state never depends on since.
+	if fresh.StatusID != "has_issues" || fresh.StatusRole != chat.SelfCheckRoleIssues {
+		t.Fatalf("status = %+v", fresh)
+	}
+	// A correction counted before correction times existed has no time and
+	// counts as earlier, so it never keeps a new message at the limit.
+	legacy := chat.SelfCheckCountsSince(schema, chat.SelfCheckRecord{CorrectionsUsed: 2}, at(0))
+	if legacy.CorrectionsUsed != 0 {
+		t.Fatalf("legacy corrections = %+v", legacy)
+	}
+	// Without a message the whole record counts.
+	if got := chat.SelfCheckCountsSince(schema, record, time.Time{}); got != whole {
+		t.Fatalf("zero since = %+v, want %+v", got, whole)
+	}
+}
+
+func TestSelfCheckServiceStampsEachCorrectionOnce(t *testing.T) {
+	schema := testSelfCheckSchema(t)
+	service := chat.NewSelfCheckService(newMemorySelfCheckStore(), schema)
+	ctx := context.Background()
+	if _, err := service.AppendCheck(ctx, "owner-a", "session-a", "task-a", "", chat.SelfCheckCheck{
+		Kind: chat.SelfCheckKindInspect, Tool: "inspect_model", OK: true,
+	}); err != nil {
+		t.Fatal(err)
+	}
+	first, found, err := service.IncrementCorrectionsOnce(ctx, "owner-a", "session-a", "task-a", "op-1")
+	if err != nil || !found || first.CorrectionsUsed != 1 || len(first.CorrectionTimes) != 1 || first.CorrectionTimes[0].IsZero() {
+		t.Fatalf("first correction = %+v found=%v err=%v", first, found, err)
+	}
+	replayed, _, err := service.IncrementCorrectionsOnce(ctx, "owner-a", "session-a", "task-a", "op-1")
+	if err != nil || replayed.CorrectionsUsed != 1 || len(replayed.CorrectionTimes) != 1 {
+		t.Fatalf("a replayed key must not count twice: %+v err=%v", replayed, err)
+	}
+	if got := service.CountsSince(first, first.CorrectionTimes[0].Add(-time.Second)).CorrectionsUsed; got != 1 {
+		t.Fatalf("the correction must count in the message it happened in: %d", got)
+	}
+	if got := service.CountsSince(first, first.CorrectionTimes[0].Add(time.Second)).CorrectionsUsed; got != 0 {
+		t.Fatalf("the correction must not count in a later message: %d", got)
+	}
+}
+
 func TestSelfCheckServiceAppendsEvidenceAndKeepsTheConclusion(t *testing.T) {
 	schema := testSelfCheckSchema(t)
 	store := newMemorySelfCheckStore()

@@ -439,10 +439,11 @@ func TestDefaultCatalogDeclaresParallelGeneration(t *testing.T) {
 	}
 }
 
-// #360: the shipped flow asks how many concept sketches to draw before any
-// paid task, then draws exactly that many. The prompt keeps the count-first
-// rule for open requests and the no-question rules for stated counts, clear
-// styles, references and direct requests; the per-reply tool budget is 100.
+// #360, #873: an open 2D request draws 1 image by default and may offer the
+// quantity card after it, without blocking; a chosen count draws exactly that
+// many sketches. The prompt keeps the no-question rules for stated counts,
+// clear styles, references and direct requests; the per-reply tool budget is
+// 100.
 func TestDefaultCatalogDeclaresConceptQuantityFlow(t *testing.T) {
 	taskCatalog, err := catalog.LoadDefault()
 	if err != nil {
@@ -466,11 +467,26 @@ func TestDefaultCatalogDeclaresConceptQuantityFlow(t *testing.T) {
 		t.Fatalf("quantity copy lacks the count: %+v", quantity)
 	}
 	for _, rule := range []string{
-		"{quantity_kind}", "这一轮不要调用", "用户一开始就说了张数时不再询问",
+		"{quantity_kind}", "默认 1 张", "直接用 refine_image", "不阻塞", "用户一开始就说了张数时不再询问",
 		"已有明确风格、参考图", "N=1", "3D 模式不画概念草图",
 	} {
 		if !strings.Contains(concept.ContextTemplate, rule) {
 			t.Fatalf("concept_directions.context_template lacks %q", rule)
 		}
+	}
+	// The open request is no longer blocked behind the card (#873).
+	for _, gone := range []string{"这一轮不要调用", "不要调用 {sketch_tool} 或任何其他生成工具", "这一轮先用 ask_choice"} {
+		if strings.Contains(concept.ContextTemplate, gone) {
+			t.Fatalf("concept_directions.context_template still has %q", gone)
+		}
+	}
+	english := taskCatalog.Application().Localization.Bundles["en"].Fields["chat.concept_directions.context_template"]
+	for _, rule := range []string{"the default is 1 image", "call refine_image right away", "blocks nothing"} {
+		if !strings.Contains(english, rule) {
+			t.Fatalf("the English concept_directions.context_template lacks %q", rule)
+		}
+	}
+	if strings.Contains(english, "call no {sketch_tool} or any other generation tool") {
+		t.Fatal("the English concept_directions.context_template still blocks every generation tool")
 	}
 }
