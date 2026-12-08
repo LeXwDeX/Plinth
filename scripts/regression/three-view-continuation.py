@@ -175,8 +175,8 @@ def series(api, r):
                 group is not None and group.get("requested_views") == 3 and group.get("continuing") is False,
                 f"requested_views={group.get('requested_views') if group else None} continuing={group.get('continuing') if group else None}")
         r.check(f"series {mode}: image-to-image 任务数 = 3 且全部 SUCCEEDED",
-                len(i2i(api, sid)) == 3 and all(t.get("status") == "SUCCEEDED" for t in i2i(api, sid)),
-                json.dumps([t.get("status") for t in i2i(api, sid)]))
+                len(i2i(api, sid)) == 3 and all(t.get("state") == "SUCCEEDED" for t in i2i(api, sid)),
+                json.dumps([t.get("state") for t in i2i(api, sid)]))
 
 
 SECTIONS = {"window": window, "marks": marks, "series": series}
