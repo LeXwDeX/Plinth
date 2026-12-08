@@ -9,9 +9,11 @@ import (
 	"image/color"
 	"image/png"
 	"sort"
+	"strconv"
 	"strings"
 	"sync"
 	"testing"
+	"time"
 
 	"github.com/LeXwDeX/Plinth/internal/catalog"
 	"github.com/LeXwDeX/Plinth/internal/chat"
@@ -394,6 +396,73 @@ func TestSelfCheckLimitsRefuseMoreRoundsAndRendersButAllowTheConclusion(t *testi
 		`{"model":"task-a","status":"has_issues","summary":"no item"}`))
 	if err != nil || empty.Error == "" {
 		t.Fatalf("empty remaining = %+v err=%v", empty, err)
+	}
+}
+
+// #873: the round limit counts from the person's latest message. The fourth
+// round of one reply is refused with the Schema's words, which tell the person
+// how to go on, and the person's next message opens a fresh allowance.
+func TestSelfCheckRoundLimitCountsFromTheLatestUserMessage(t *testing.T) {
+	glb := reviewModelGLB(t, 1, 1)
+	gateway := newReviewGateway(referenceTask("task-a", "owner-a", "session-a", glb))
+	assets := newReviewAssets(map[generation.AssetID][]byte{"task-a-glb": glb})
+	pictures := &reviewPictures{pictures: map[string][]byte{"ref-asset": referencePNG(t, 32, 32)}}
+	store := newReviewSelfCheckStore()
+	executor := referenceExecutor(t, gateway, assets, pictures, store, nil)
+	schema := executorSelfCheckSchema(t)
+	userRole := "user"
+	inspect := func(since time.Time) chat.ToolResult {
+		t.Helper()
+		command := reviewCommand("inspect_model", `{"model":"task-a"}`)
+		command.History = []chat.Message{
+			{Role: "assistant", CreatedAt: since.Add(-time.Hour)},
+			{Role: userRole, CreatedAt: since},
+		}
+		result, err := executor.InspectModel(context.Background(), command)
+		if err != nil {
+			t.Fatal(err)
+		}
+		return result
+	}
+	firstMessage := time.Now().Add(-time.Minute)
+	for round := 1; round <= schema.Limits.MaxRoundsPerResult; round++ {
+		if result := inspect(firstMessage); result.Error != "" {
+			t.Fatalf("round %d of the first message refused: %+v", round, result)
+		}
+	}
+	over := inspect(firstMessage)
+	if over.Error == "" || !strings.Contains(over.Error, "自检上限") || !strings.Contains(over.Error, "继续") {
+		t.Fatalf("the round over the limit = %+v", over)
+	}
+	// The person writes again: the same result can be checked once more, and the
+	// new message has its own limit.
+	time.Sleep(5 * time.Millisecond)
+	secondMessage := time.Now()
+	for round := 1; round <= schema.Limits.MaxRoundsPerResult; round++ {
+		result := inspect(secondMessage)
+		if result.Error != "" {
+			t.Fatalf("round %d of the second message refused: %+v", round, result)
+		}
+		// The receipt names the stored evidence's own cumulative round, while
+		// the counters show what this message used.
+		block, _ := reviewPayload(t, result)["self_check"].(map[string]any)
+		stored := strconv.Itoa(schema.Limits.MaxRoundsPerResult + round)
+		if message, _ := block["message"].(string); !strings.Contains(message, "第 "+stored+" 轮") ||
+			block["rounds_used"] != float64(round) {
+			t.Fatalf("round %d of the second message: self_check = %v", round, block)
+		}
+	}
+	if over := inspect(secondMessage); over.Error == "" || !strings.Contains(over.Error, "自检上限") {
+		t.Fatalf("the second message's round over the limit = %+v", over)
+	}
+	// The record keeps the whole history: evidence is never dropped, and the
+	// conclusion stays writable at the limit.
+	record, found, err := store.SelfCheck(context.Background(), "owner-a", "session-a", "task-a")
+	if err != nil || !found || len(record.Checks) != 2*schema.Limits.MaxRoundsPerResult {
+		t.Fatalf("record = %+v found=%v err=%v", record, found, err)
+	}
+	if record.Checks[len(record.Checks)-1].Round != 2*schema.Limits.MaxRoundsPerResult {
+		t.Fatalf("evidence rounds must keep counting across messages: %+v", record.Checks[len(record.Checks)-1])
 	}
 }
 

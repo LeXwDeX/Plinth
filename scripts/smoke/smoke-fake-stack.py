@@ -5864,6 +5864,15 @@ def _self_check_records(api, session):
     return records if isinstance(records, list) else []
 
 
+def _self_check_evidence_round(record, kind):
+    """The round number of the record's first evidence of one kind, or None."""
+    return next((check.get("round") for check in (record or {}).get("checks") or [] if check.get("kind") == kind), None)
+
+
+def _self_check_evidence_count(record, kind):
+    return sum(1 for check in (record or {}).get("checks") or [] if check.get("kind") == kind)
+
+
 def _self_check_record(records, task_id):
     return next((record for record in records if record.get("taskId") == task_id), None)
 
@@ -5902,8 +5911,10 @@ def scenario_self_check(work, stack_binary, processes, catalog):
     renders at the Schema limits, records a has-issues conclusion at the limit,
     counts paid corrections, and a background-finished result is listed as
     unchecked on the next turn, then inspected, compared against the reference
-    and given its own passed record by that next turn. Fake only: no real
-    upstream, no paid call.
+    and given its own passed record by that next turn. The round, render and
+    correction limits count from the person's latest message (#873): a reply
+    that reaches them is refused with the Schema text, and the person's next
+    message opens a fresh allowance. Fake only: no real upstream, no paid call.
     """
     child, api = start_stack(processes, stack_binary, work, "self-check", catalog, GOOD_KEY)
     try:
@@ -5981,7 +5992,13 @@ def scenario_self_check(work, stack_binary, processes, catalog):
         conclusion = (first or {}).get("conclusion") or {}
         record("#246 passed conclusion is persisted",
                (first or {}).get("status") == "passed" and conclusion.get("status") == "passed"
-               and (first or {}).get("roundsUsed") == 1 and (first or {}).get("rendersInRound") >= 1,
+               and _self_check_evidence_round(first, "inspect") == 1,
+               f"record={first}")
+        # #873: the counters count from the latest message. The conclusion turn
+        # ran no check, so it shows a fresh allowance; the evidence keeps its round.
+        record("#873 the counters count from the person's latest message",
+               (first or {}).get("roundsUsed") == 0 and (first or {}).get("rendersInRound") == 0
+               and (first or {}).get("roundsLimit") == 2,
                f"record={first}")
 
         # A second result that is never checked is listed as unchecked and has no
@@ -6006,14 +6023,32 @@ def scenario_self_check(work, stack_binary, processes, catalog):
         # Round and render bounds are counted by the server; the record writer
         # stays available so the Agent can close the result truthfully.
         replies = assistant_reply_count(api, session)
-        markers = " ".join(_work_ledger_marker("inspect_model", {"model": task_id}) for _ in range(2))
+        # The limit is 2 per message and the earlier inspect belongs to an earlier
+        # message: the third call of this one is the refused call.
+        markers = " ".join(_work_ledger_marker("inspect_model", {"model": task_id}) for _ in range(3))
         refusals = len(_self_check_limit_refusals_now(work, session, limit_texts))
         if not _self_check_send(api, session, "再检查一次 " + markers, model, replies_before=replies):
             record("#246 round limit turn", False, "turn did not finish")
             return
         texts = _self_check_limit_refusal_texts(work, session, limit_texts, before=refusals)
-        record("#246 the per-result round limit is refused with the Schema text",
+        record("#246 the per-message round limit is refused with the Schema text",
                bool(texts), f"{texts} declared={limit_texts}")
+        record("#873 the refusal tells the person how to continue",
+               bool(texts) and all("继续" in text or "continue" in text for text in texts), f"{texts}")
+        # The person's next message opens a fresh allowance: one more inspect is
+        # recorded and nothing is refused.
+        inspects_before = _self_check_evidence_count(_self_check_record(_self_check_records(api, session), task_id), "inspect")
+        replies = assistant_reply_count(api, session)
+        refusals = len(_self_check_limit_refusals_now(work, session, limit_texts))
+        if not _self_check_send(api, session, "继续 " + _work_ledger_marker("inspect_model", {"model": task_id}),
+                                model, replies_before=replies):
+            record("#873 continue turn", False, "turn did not finish")
+            return
+        inspects_after = _self_check_evidence_count(_self_check_record(_self_check_records(api, session), task_id), "inspect")
+        record("#873 the next message checks another round",
+               inspects_after == inspects_before + 1
+               and len(_self_check_limit_refusals_now(work, session, limit_texts)) == refusals,
+               f"inspects {inspects_before} -> {inspects_after}")
         prompt = _work_ledger_wait_system_all(work, session,
                                               [second_id, "未自检", "不得说成已检查"],
                                               seconds=60, stack="self-check")
@@ -6045,10 +6080,15 @@ def scenario_self_check(work, stack_binary, processes, catalog):
                and ((first or {}).get("conclusion") or {}).get("remaining") == ["seam on the back"],
                f"record={first}")
 
-        # Two paid corrections: the first reaches the declared bound, the second
-        # is not refused but the result says the bound is reached.
+        # Two paid corrections in two messages: each reaches the declared bound
+        # of its own message and is never refused; the result says so.
         correction_blocks = []
         for attempt in range(2):
+            # Only a receipt that appears after this attempt's message is its own:
+            # an earlier attempt's receipt carries the same per-message count.
+            parsed, _ = _self_check_results_recent(work, session, "corrections_used")
+            seen = sum(1 for item in parsed if isinstance(item.get("self_check"), dict)
+                       and item.get("self_check", {}).get("corrections_used", 0) >= 1)
             step, why, _ = agent_tool_turn(
                 api, session,
                 f"修一下第 {attempt + 1} 次 " + _work_ledger_marker(
@@ -6059,10 +6099,12 @@ def scenario_self_check(work, stack_binary, processes, catalog):
             deadline = time.time() + 90
             while time.time() < deadline and result_item is None:
                 parsed, _ = _self_check_results_recent(work, session, "corrections_used")
+                # Each receipt counts the corrections of its own message (#873):
+                # the newest one is this attempt's once there are more than before it.
                 candidates = [item for item in parsed if isinstance(item.get("self_check"), dict)
-                              and item.get("self_check", {}).get("corrections_used", 0) >= attempt + 1]
-                if candidates:
-                    result_item = max(candidates, key=lambda item: item["self_check"]["corrections_used"])
+                              and item.get("self_check", {}).get("corrections_used", 0) >= 1]
+                if len(candidates) > seen:
+                    result_item = candidates[0]
                 else:
                     time.sleep(0.5)
             correction_blocks.append(result_item)
@@ -6073,7 +6115,7 @@ def scenario_self_check(work, stack_binary, processes, catalog):
         second_block = (correction_blocks[1] or {}).get("self_check") or {}
         record("#246 correction counts and the Schema limit note",
                first_block.get("corrections_used") == 1
-               and second_block.get("corrections_used") == 2
+               and second_block.get("corrections_used") == 1
                and second_block.get("corrections_limit") == 1
                and bool((correction_blocks[1] or {}).get("self_check_note")),
                f"blocks={correction_blocks}")
@@ -6190,7 +6232,7 @@ def scenario_self_check(work, stack_binary, processes, catalog):
                prompt[-400:])
         background_line = next(
             (line for line in prompt.splitlines()
-             if task_id_background in line and "｜轮次" in line), "")
+             if task_id_background in line and "｜本回合轮次" in line), "")
         record("#246 a checked background result is no longer listed as pending",
                "已自检通过" in background_line
                and "后台完成，待自检" not in background_line,

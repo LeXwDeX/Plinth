@@ -53,6 +53,9 @@ var (
 	rememberPrefix       = regexp.MustCompile(`^[\s，,：:]*(请)?(帮我)?(记住|设定)[\s，,：:]*`)
 	polycountPattern     = regexp.MustCompile(`(\d+)\s*(万)?\s*面`)
 	uploadedPattern      = regexp.MustCompile(`句柄\s*(@img\d+)[：:]\s*用户上传`)
+	// labeledImageHandlePattern reads the handle of a picture label the server
+	// appends to a message ("[历史图片 N，句柄 @imgN：…]", "[图片 句柄 @imgN：…]").
+	labeledImageHandlePattern = regexp.MustCompile(`句柄\s*@img(\d+)[：:]`)
 	// 只有明确的编辑动词才把四视角请求当作编辑；“保持/再来/继续”是新的一组。
 	// 多张视角图生成 3D：句中既有 3D 词又有视角词，且手上至少有两张图。
 	viewsTo3DPattern     = regexp.MustCompile(`(?i)(3d|模型|建模)`)
@@ -341,11 +344,14 @@ func splitVariants(list string) []string {
 }
 
 // conceptDirectionCalls answers an open 2D request with the shipped flow
-// (#242, #360): the first reply only asks how many low-cost sketches to draw,
-// then the reply after the answer draws exactly that many and, for two or
+// (#242, #360, #873): the first reply draws 1 image with refine_image and then
+// offers the quantity card, which blocks nothing; once the person answers it,
+// the reply after the answer draws exactly that many sketches and, for two or
 // more, opens one concept direction card whose options carry the sketch
-// handles and the exact refine_image arguments. The handles @img1..@imgN are
-// the pictures that reply draws; a message that already has a clear brief or
+// handles and the exact refine_image arguments. The sketch handles follow the
+// highest picture handle the session already shows (the default picture of
+// the first reply included), because HandlePolicy.Assign numbers pictures
+// across the whole session; a message that already has a clear brief or
 // explicit specs goes straight to refine_image instead.
 func (adapter *Adapter) conceptDirectionCalls(request agents.Request, text string) []plannedCall {
 	if !adapter.wants(request, toolCreateConceptSketch) || !adapter.wants(request, toolAskChoice) {
@@ -359,7 +365,11 @@ func (adapter *Adapter) conceptDirectionCalls(request agents.Request, text strin
 		if !openConceptPattern.MatchString(text) || explicitImageSpecPattern.MatchString(text) {
 			return nil
 		}
-		return []plannedCall{{name: toolAskChoice, arguments: map[string]any{"kind": "concept_quantity"}}}
+		card := plannedCall{name: toolAskChoice, arguments: map[string]any{"kind": "concept_quantity"}}
+		if !adapter.wants(request, toolRefineImage) {
+			return []plannedCall{card}
+		}
+		return []plannedCall{{name: toolRefineImage, arguments: map[string]any{"prompt": text}}, card}
 	}
 	count, err := strconv.Atoi(match[1])
 	if err != nil || count < 1 {
@@ -381,6 +391,7 @@ func (adapter *Adapter) conceptDirectionCalls(request agents.Request, text strin
 		count = len(directions)
 	}
 	directions = directions[:count]
+	shown := highestImageHandle(request.Messages)
 	options := make([]map[string]any, 0, len(directions))
 	calls := make([]plannedCall, 0, len(directions)+1)
 	for index, direction := range directions {
@@ -390,11 +401,11 @@ func (adapter *Adapter) conceptDirectionCalls(request agents.Request, text strin
 			"id":          direction.id,
 			"label":       direction.label,
 			"description": direction.description,
-			"thumbnail":   fmt.Sprintf("@img%d", index+1),
+			"thumbnail":   fmt.Sprintf("@img%d", shown+index+1),
 			"arguments": map[string]any{
 				"prompt": direction.prompt + ". Subject: " + text,
 				"reference_handles": []string{
-					fmt.Sprintf("@img%d", index+1),
+					fmt.Sprintf("@img%d", shown+index+1),
 				},
 			},
 		})
@@ -408,6 +419,28 @@ func (adapter *Adapter) conceptDirectionCalls(request agents.Request, text strin
 		"options":  options,
 	}})
 	return calls
+}
+
+// highestImageHandle is the largest @img number the picture labels of the
+// messages name ("句柄 @imgN："); 0 when they name none. Only labels count: the
+// system prompt and tool descriptions write example handles such as @img3 that
+// name no picture of the session.
+func highestImageHandle(messages []agents.Message) int {
+	highest := 0
+	note := func(text string) {
+		for _, match := range labeledImageHandlePattern.FindAllStringSubmatch(text, -1) {
+			if number, err := strconv.Atoi(match[1]); err == nil && number > highest {
+				highest = number
+			}
+		}
+	}
+	for _, message := range messages {
+		note(message.Content)
+		for _, part := range message.Parts {
+			note(part.Text)
+		}
+	}
+	return highest
 }
 
 // functionFixed reports whether the system context says a function is fixed in

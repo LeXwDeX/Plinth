@@ -361,6 +361,48 @@ func TestListMessagesHealsStaleOrphanUsingConfiguredPresentation(
 	}
 }
 
+// The self-check counters count from the person's latest message (#873). Late
+// approval results are posted as assistant messages without a user message, so
+// the scan pages back past them instead of falling back to the whole record.
+func TestSelfCheckTurnStartPagesPastAssistantOnlyMessages(t *testing.T) {
+	repository := newMemoryChatRepository()
+	service := newChatService(t, repository)
+	ctx := context.Background()
+	session, err := service.CreateSession(ctx, "owner-a", "Owner", "chat")
+	if err != nil {
+		t.Fatal(err)
+	}
+	if since, err := service.SelfCheckTurnStart(ctx, "owner-a", session.ID); err != nil || !since.IsZero() {
+		t.Fatalf("empty session since = %v, %v", since, err)
+	}
+	assistant, err := service.StartTurn(ctx, chat.StartTurn{OwnerID: "owner-a", SessionID: session.ID, Content: "create"})
+	if err != nil {
+		t.Fatal(err)
+	}
+	messages, err := service.ListMessages(ctx, "owner-a", session.ID)
+	if err != nil || len(messages) != 2 || messages[1].ID != assistant.ID {
+		t.Fatalf("messages = %#v, %v", messages, err)
+	}
+	user := messages[0]
+	for index := range 20 {
+		if _, _, err := service.PostAssistantMessage(ctx, "owner-a", chat.Message{
+			ID:        "late-result-" + strconv.Itoa(index),
+			SessionID: session.ID,
+			Content:   "approval result",
+			CreatedAt: user.CreatedAt.Add(time.Duration(index+1) * time.Minute),
+		}); err != nil {
+			t.Fatal(err)
+		}
+	}
+	since, err := service.SelfCheckTurnStart(ctx, "owner-a", session.ID)
+	if err != nil || !since.Equal(user.CreatedAt) || since.IsZero() {
+		t.Fatalf("since = %v, %v; want the user message at %v", since, err, user.CreatedAt)
+	}
+	if _, err := service.SelfCheckTurnStart(ctx, "owner-b", session.ID); !errors.Is(err, chat.ErrSessionNotFound) {
+		t.Fatalf("foreign session error = %v", err)
+	}
+}
+
 func TestListMessagesPageHealsStaleOrphanAndRejectsBadQueries(
 	t *testing.T,
 ) {

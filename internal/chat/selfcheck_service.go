@@ -148,9 +148,15 @@ func (service *SelfCheckService) SessionRecords(ctx context.Context, owner, sess
 	return byTask, nil
 }
 
-// Counts derives the persisted counters of a record.
+// Counts derives the persisted counters of a record over its whole life.
 func (service *SelfCheckService) Counts(record SelfCheckRecord) SelfCheckCounters {
 	return SelfCheckCounts(service.schema, record)
+}
+
+// CountsSince derives the counters the limits are read from: only what
+// happened at or after since, the person's latest message (#873).
+func (service *SelfCheckService) CountsSince(record SelfCheckRecord, since time.Time) SelfCheckCounters {
+	return SelfCheckCountsSince(service.schema, record, since)
 }
 
 // WritableStatuses lists the status ids a conclusion may name (every declared
@@ -313,6 +319,7 @@ func (service *SelfCheckService) IncrementCorrectionsOnce(ctx context.Context, o
 			record.CorrectionKeys = append(record.CorrectionKeys, key)
 		}
 		record.CorrectionsUsed++
+		record.CorrectionTimes = append(record.CorrectionTimes, service.now().UTC())
 		record.Conclusion = nil
 		return nil
 	})

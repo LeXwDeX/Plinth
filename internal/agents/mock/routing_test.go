@@ -620,11 +620,12 @@ func TestImageDrawingWithoutABriefAsksThe2DPurposeOnlyWhenSpecsAreOpen(t *testin
 	}
 }
 
-// #242/#360: an open 2D request first asks how many concept sketches to draw
-// and submits nothing; after the answer the mock draws exactly that many and,
-// from two on, opens the concept direction card with each sketch's handle and
-// the exact refine_image arguments. A fully specified request skips all of it.
-func TestOpenConceptRequestAsksTheQuantityThenDrawsDirections(t *testing.T) {
+// #242/#360/#873: an open 2D request draws 1 image at once and then offers the
+// quantity card, which blocks nothing; after the answer the mock draws exactly
+// that many sketches and, from two on, opens the concept direction card with
+// each sketch's handle and the exact refine_image arguments. A fully specified
+// request skips all of it.
+func TestOpenConceptRequestDrawsOneThenOffersTheQuantityCard(t *testing.T) {
 	brief := agents.Message{Role: "system", Content: "制作简报：用途：概念设计。\n本轮用户正在 2D 图片工作区"}
 	open := agents.Message{Role: "user", Content: "画一个森林守卫，先给几个方向"}
 	adapter := newRoutingAdapter(t)
@@ -635,14 +636,20 @@ func TestOpenConceptRequestAsksTheQuantityThenDrawsDirections(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	if len(first.ToolCalls) != 1 || first.ToolCalls[0].Name != "ask_choice" {
-		t.Fatalf("first reply = %+v, want only the quantity card", first.ToolCalls)
+	if len(first.ToolCalls) != 2 || first.ToolCalls[0].Name != "refine_image" || first.ToolCalls[1].Name != "ask_choice" {
+		t.Fatalf("first reply = %+v, want one image and then the quantity card", first.ToolCalls)
+	}
+	var drawn struct {
+		Prompt string `json:"prompt"`
+	}
+	if err := json.Unmarshal(first.ToolCalls[0].Arguments, &drawn); err != nil || drawn.Prompt == "" {
+		t.Fatalf("first image = %s %v", first.ToolCalls[0].Arguments, err)
 	}
 	var asked struct {
 		Kind string `json:"kind"`
 	}
-	if err := json.Unmarshal(first.ToolCalls[0].Arguments, &asked); err != nil || asked.Kind != "concept_quantity" {
-		t.Fatalf("quantity card = %s %v", first.ToolCalls[0].Arguments, err)
+	if err := json.Unmarshal(first.ToolCalls[1].Arguments, &asked); err != nil || asked.Kind != "concept_quantity" {
+		t.Fatalf("quantity card = %s %v", first.ToolCalls[1].Arguments, err)
 	}
 
 	answer := agents.Message{Role: "user", Content: "选择：2 张\n\n[Concept quantity answer] The person chose 2 concept sketches on the quantity card."}
@@ -687,6 +694,49 @@ func TestOpenConceptRequestAsksTheQuantityThenDrawsDirections(t *testing.T) {
 		}
 		if _, present := option.Arguments["prompt"]; !present {
 			t.Fatalf("option %d lacks refine_image prompt: %+v", index, option.Arguments)
+		}
+	}
+}
+
+// #873: the first reply's default picture already holds @img1 in the session,
+// so the sketches of the reply after the answer are @img2 and @img3 and the
+// direction card points at them, not at the default picture. The example
+// handles of the system prompt (@img3, @img5) name no picture and do not count.
+func TestConceptDirectionHandlesFollowTheDefaultPicture(t *testing.T) {
+	brief := agents.Message{Role: "system", Content: "图片和模型只用句柄引用（@img3、@model2、@selected）。明确的句柄（如 @img5）。\n" +
+		"制作简报：用途：概念设计。\n本轮用户正在 2D 图片工作区"}
+	open := agents.Message{Role: "user", Content: "画一个森林守卫，先给几个方向"}
+	drawn := agents.Message{Role: "assistant", Content: "画好了。\n[历史图片 1，句柄 @img1：AI 生成，来源任务 task-1]"}
+	answer := agents.Message{Role: "user", Content: "选择：2 张\n\n[Concept quantity answer] The person chose 2 concept sketches on the quantity card."}
+	completion, err := newRoutingAdapter(t).Stream(context.Background(), agents.Request{
+		Messages: []agents.Message{brief, open, drawn, answer},
+		Tools:    allTools,
+	}, nil)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if len(completion.ToolCalls) != 3 || completion.ToolCalls[2].Name != "ask_choice" {
+		t.Fatalf("tool calls = %+v, want 2 sketches + 1 card", completion.ToolCalls)
+	}
+	var arguments struct {
+		Options []struct {
+			ID        string `json:"id"`
+			Thumbnail string `json:"thumbnail"`
+			Arguments struct {
+				ReferenceHandles []string `json:"reference_handles"`
+			} `json:"arguments"`
+		} `json:"options"`
+	}
+	if err := json.Unmarshal(completion.ToolCalls[2].Arguments, &arguments); err != nil {
+		t.Fatal(err)
+	}
+	want := []string{"@img2", "@img3"}
+	if len(arguments.Options) != len(want) {
+		t.Fatalf("options = %+v", arguments.Options)
+	}
+	for index, option := range arguments.Options {
+		if option.Thumbnail != want[index] || !reflect.DeepEqual(option.Arguments.ReferenceHandles, []string{want[index]}) {
+			t.Fatalf("option %d = %+v, want %s", index, option, want[index])
 		}
 	}
 }

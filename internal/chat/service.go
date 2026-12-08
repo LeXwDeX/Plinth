@@ -1724,6 +1724,36 @@ func (service *Service) ListSelfChecks(ctx context.Context, ownerID, sessionID s
 	return service.selfChecks.List(ctx, ownerID, sessionID)
 }
 
+// selfCheckTurnPage is how many messages SelfCheckTurnStart reads per page,
+// newest first, while it looks for the person's latest one. A turn is usually
+// one user and one assistant message, but late approval results are posted as
+// assistant messages without a user message, so the scan pages back until it
+// finds one.
+const selfCheckTurnPage = 8
+
+// SelfCheckTurnStart returns when the person's latest message of the session
+// was created: the point the self-check round, render and correction limits
+// count from (#873). Zero means the session has none, so the whole record
+// counts. A missing or foreign session is ErrSessionNotFound.
+func (service *Service) SelfCheckTurnStart(ctx context.Context, ownerID, sessionID string) (time.Time, error) {
+	query := MessageListQuery{Limit: selfCheckTurnPage}
+	for {
+		page, err := service.repository.ListMessagesPage(ctx, ownerID, sessionID, query)
+		if err != nil {
+			return time.Time{}, err
+		}
+		for index := len(page.Messages) - 1; index >= 0; index-- {
+			if page.Messages[index].Role == service.userRole {
+				return page.Messages[index].CreatedAt, nil
+			}
+		}
+		if page.NextCursor == "" {
+			return time.Time{}, nil
+		}
+		query.Before = page.NextCursor
+	}
+}
+
 // SessionSelfChecks returns, for each listed task of the owner's session, the
 // record that states its delivery state: the session's own concluded record,
 // else the owner's newest concluded record of the task in another session (a

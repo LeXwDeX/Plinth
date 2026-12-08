@@ -104,10 +104,14 @@ type SelfCheckRecord struct {
 	// CorrectionKeys are the paid steps already counted, by stable operation
 	// or call identity (#246). They make a correction exactly-once across a
 	// restarted turn or an approval the background sweep retries.
-	CorrectionKeys []string  `json:"correction_keys,omitempty"`
-	Revision       int64     `json:"-"`
-	CreatedAt      time.Time `json:"created_at"`
-	UpdatedAt      time.Time `json:"updated_at"`
+	CorrectionKeys []string `json:"correction_keys,omitempty"`
+	// CorrectionTimes is when each counted correction happened (#873), so the
+	// correction limit can be read per user message. A correction counted
+	// before this field existed has no time and counts as earlier.
+	CorrectionTimes []time.Time `json:"correction_times,omitempty"`
+	Revision        int64       `json:"-"`
+	CreatedAt       time.Time   `json:"created_at"`
+	UpdatedAt       time.Time   `json:"updated_at"`
 }
 
 // SelfCheckCounters is the derived state the tools and the prompt report.
@@ -141,6 +145,7 @@ type selfCheckJSON struct {
 	Conclusion      *SelfCheckConclusion `json:"conclusion,omitempty"`
 	CorrectionsUsed int                  `json:"corrections_used"`
 	CorrectionKeys  []string             `json:"correction_keys,omitempty"`
+	CorrectionTimes []time.Time          `json:"correction_times,omitempty"`
 	CreatedAt       time.Time            `json:"created_at"`
 	UpdatedAt       time.Time            `json:"updated_at"`
 }
@@ -159,6 +164,7 @@ func EncodeSelfCheckRecord(record SelfCheckRecord) (string, error) {
 		Conclusion:      record.Conclusion,
 		CorrectionsUsed: record.CorrectionsUsed,
 		CorrectionKeys:  record.CorrectionKeys,
+		CorrectionTimes: record.CorrectionTimes,
 		CreatedAt:       record.CreatedAt,
 		UpdatedAt:       record.UpdatedAt,
 	})
@@ -182,6 +188,7 @@ func DecodeSelfCheckRecord(raw string, revision int64) (SelfCheckRecord, error) 
 		Conclusion:      document.Conclusion,
 		CorrectionsUsed: document.CorrectionsUsed,
 		CorrectionKeys:  document.CorrectionKeys,
+		CorrectionTimes: document.CorrectionTimes,
 		Revision:        revision,
 		CreatedAt:       document.CreatedAt,
 		UpdatedAt:       document.UpdatedAt,
@@ -227,25 +234,48 @@ func SelfCheckDerivedStatus(schema catalog.ChatSelfCheckSchema, record SelfCheck
 	return catalog.ChatSelfCheckStatusSchema{ID: SelfCheckRoleUnchecked, Role: SelfCheckRoleUnchecked}
 }
 
-// SelfCheckCounts derives the counters every tool result and the prompt show.
+// SelfCheckCounts derives the counters over the whole record: every round and
+// correction the result ever had. The limits are not read from it; see
+// SelfCheckCountsSince.
 func SelfCheckCounts(schema catalog.ChatSelfCheckSchema, record SelfCheckRecord) SelfCheckCounters {
+	return SelfCheckCountsSince(schema, record, time.Time{})
+}
+
+// SelfCheckCountsSince derives the counters every tool result and the prompt
+// show, counting only evidence and corrections at or after since (#873). since
+// is the person's latest message: the Schema's round, render and correction
+// limits are per message, so a reply that reaches them reports the remaining
+// issues and the person's next message opens a fresh allowance. A zero since
+// counts the whole record. The status never depends on since.
+func SelfCheckCountsSince(schema catalog.ChatSelfCheckSchema, record SelfCheckRecord, since time.Time) SelfCheckCounters {
 	status := SelfCheckDerivedStatus(schema, record)
 	rounds := 0
 	lastInspect := -1
 	for index, check := range record.Checks {
 		if check.Kind == SelfCheckKindInspect {
-			rounds++
 			lastInspect = index
+			if !check.At.Before(since) {
+				rounds++
+			}
 		}
 	}
 	renders := 0
 	for index, check := range record.Checks {
-		if index <= lastInspect {
+		if index <= lastInspect || check.At.Before(since) {
 			continue
 		}
 		switch check.Kind {
 		case SelfCheckKindRender, SelfCheckKindCompare, SelfCheckKindReference:
 			renders++
+		}
+	}
+	corrections := record.CorrectionsUsed
+	if !since.IsZero() {
+		corrections = 0
+		for _, at := range record.CorrectionTimes {
+			if !at.Before(since) {
+				corrections++
+			}
 		}
 	}
 	return SelfCheckCounters{
@@ -256,7 +286,7 @@ func SelfCheckCounts(schema catalog.ChatSelfCheckSchema, record SelfCheckRecord)
 		RoundsLimit:      schema.Limits.MaxRoundsPerResult,
 		RendersInRound:   renders,
 		RendersLimit:     schema.Limits.MaxRendersPerRound,
-		CorrectionsUsed:  record.CorrectionsUsed,
+		CorrectionsUsed:  corrections,
 		CorrectionsLimit: schema.Limits.MaxCorrectionsPerResult,
 	}
 }
