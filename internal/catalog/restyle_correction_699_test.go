@@ -1,6 +1,7 @@
 package catalog_test
 
 import (
+	"os"
 	"strings"
 	"testing"
 
@@ -45,24 +46,44 @@ func TestShippedRefineImageFixesTheProportionCorrection_699(t *testing.T) {
 	}
 }
 
-// #871: when the proportion card opens is written once, in the 2D craft brief
-// (the trigger sits with the other restyle rules); the refine_image
-// description keeps only the card's format.
+// #871: when the proportion card opens is written once, as its own craft brief
+// that follows refine_image and carries no domain filter (a 3D workspace's
+// auto turn offers refine_image too); the refine_image description keeps only
+// the card's format, and image2d_production does not repeat the trigger.
 func TestShippedProportionCardTriggerIsWrittenOnce_871(t *testing.T) {
 	product, err := catalog.LoadDefault()
 	if err != nil {
 		t.Fatal(err)
 	}
 	chat := product.Application().Chat
-	var production string
+	const trigger = "换画风时，所有风格图都没有站立全身、用户也没给头身比，就先开 next_step 比例卡，本回复不提交"
+	var restyle catalog.ChatAgentCraftPrompt
 	for _, prompt := range chat.Agent.CraftPrompts {
-		if prompt.ID == "image2d_production" {
-			production = prompt.Text
+		if strings.Contains(prompt.Text, trigger) {
+			if restyle.ID != "" {
+				t.Fatalf("the trigger is in craft briefs %q and %q", restyle.ID, prompt.ID)
+			}
+			restyle = prompt
+		}
+		if prompt.ID == "image2d_production" && strings.Contains(prompt.Text, "next_step 比例卡") {
+			t.Errorf("image2d_production repeats the proportion card trigger")
 		}
 	}
-	const trigger = "换画风时，风格图没有站立全身、用户也没给头身比，就先开 next_step 比例卡，本回复不提交"
-	if !strings.Contains(production, trigger) {
-		t.Errorf("the 2D craft brief lacks the proportion card trigger %q", trigger)
+	if restyle.ID != "restyle-proportion" {
+		t.Fatalf("the trigger is not in the restyle-proportion craft brief (found %q)", restyle.ID)
+	}
+	if restyle.WhenDomain != "" || len(restyle.WhenBriefAny) != 0 {
+		t.Errorf("the restyle-proportion brief is filtered by domain %q or brief %v; it must follow the tool alone", restyle.WhenDomain, restyle.WhenBriefAny)
+	}
+	if len(restyle.WhenToolsAny) != 1 || restyle.WhenToolsAny[0] != "refine_image" {
+		t.Errorf("when_tools_any = %v, want [refine_image]", restyle.WhenToolsAny)
+	}
+	raw, err := os.ReadFile("default_catalog.json")
+	if err != nil {
+		t.Fatal(err)
+	}
+	if got := strings.Count(string(raw), trigger); got != 1 {
+		t.Errorf("the trigger appears %d times in the Catalog, want 1", got)
 	}
 	var refine catalog.ChatToolSchema
 	for _, tool := range chat.Tools {

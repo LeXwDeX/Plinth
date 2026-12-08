@@ -206,3 +206,39 @@ func TestThreeViewCraftIsInjectedOnAnImageTurn(t *testing.T) {
 		}
 	}
 }
+
+// #871: the proportion card trigger for a restyle is its own craft brief that
+// follows refine_image alone. A 3D workspace's auto turn offers refine_image
+// (offeredInScope looks at the scope only), so the brief must reach that turn
+// too; it used to sit in image2d_production, which when_domain keeps out of it.
+func TestRestyleProportionBriefReachesEveryTurnThatOffersRefineImage(t *testing.T) {
+	rig := newScopeRig(t, agents.Completion{Content: "ok"})
+	var restyle string
+	for _, prompt := range rig.schema.Agent.CraftPrompts {
+		if prompt.ID == "restyle-proportion" {
+			restyle = renderedCraftText(prompt)
+		}
+	}
+	if restyle == "" || !strings.Contains(restyle, "next_step 比例卡") {
+		t.Fatalf("test setup: no restyle-proportion craft brief with the trigger, got %q", restyle)
+	}
+	for _, test := range []struct{ scope, domain string }{
+		{"auto", "image"},
+		{"auto", "model-3d"},
+		{"2d", "image"},
+	} {
+		t.Run(test.scope+"/"+test.domain, func(t *testing.T) {
+			rig.turnDomain(t, test.scope, test.domain)
+			system := rig.agent.requests[len(rig.agent.requests)-1].Messages[0].Content
+			if strings.Count(system, restyle) != 1 {
+				t.Fatalf("%s turn in %s carries the restyle proportion brief %d times, want 1",
+					test.scope, test.domain, strings.Count(system, restyle))
+			}
+		})
+	}
+	// 3d scope does not offer refine_image, so the brief is not paid for there.
+	rig.turnDomain(t, "3d", "model-3d")
+	if system := rig.agent.requests[len(rig.agent.requests)-1].Messages[0].Content; strings.Contains(system, restyle) {
+		t.Fatal("a 3d-scope turn, which offers no refine_image, carries the restyle proportion brief")
+	}
+}
