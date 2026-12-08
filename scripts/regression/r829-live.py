@@ -13,7 +13,8 @@
            任务 FAILED。本回合没出现 FAILED 的 uv-unwrap 任务时该次 SKIP（替身没被触发，不判回复）。
   waiting  等批准的回复（严格方式 manual）：「画一只猫」会出一张批准卡；判这一回合的回复，之后拒绝这张卡，不让任何生成发生。
   denied   批准被拒后的回复（严格方式）：以浏览器身份（HumanBrowser，和页面同一条决定接口）在批准卡出现后立即拒绝；
-           区分两种出处：服务端直接发进会话的助手消息（消息 ID 是批准卡的 message_id，即 pa_ 加请求 ID，固定文案，不经 Agent）
+           区分两种出处：服务端直接发进会话的助手消息（消息 ID 是 pa_ 加请求 ID，即决定接口答复里的 message_id，固定文案，不经 Agent；
+           批准卡自己的 message_id 是 Agent 那一轮的消息，不算服务端消息）
            与 Agent 生成的回复（其余助手文字，只取拒绝之后新增的部分）。卡出现时回合仍在跑记 in-turn，否则记 after-turn。
   对话模型与新会话制作简报无关的「工作区模型卡」（#965，无 kind、选项带推荐项）是采样的人为产物：第一回复没出批准卡、
   留着这张卡时脚本按推荐项答它，改判答卡后的回复，明细里记 model-card-first。
@@ -284,9 +285,10 @@ def split_denied_messages(messages, server_ids):
 
 
 def server_message_ids(card, decision):
-    """The IDs the server's denial message can carry: the card's message_id, the decision answer's message_id, and the
-    pa_ + request ID rule."""
-    ids = {card.get("message_id"), (decision or {}).get("message_id")}
+    """The IDs the server's denial message can carry: the decision answer's message_id and the pa_ + request ID rule
+    (pendingapproval.MessageID). The card's own message_id is not one of them: it is the Agent's turn message the card
+    belongs to (Operation.AssistantMessageID), whose text is the Agent's."""
+    ids = {(decision or {}).get("message_id")}
     if card.get("request_id"):
         ids.add(SERVER_MESSAGE_PREFIX + str(card["request_id"]))
     return {item for item in ids if item}
@@ -302,7 +304,9 @@ def seed_offering(offerings):
 
 
 def seed_payload(offering):
-    """The seed request input: the prompt, the declared SEED_PARAMETERS, and every required parameter with a default."""
+    """The seed request input: the prompt, the declared SEED_PARAMETERS, every required parameter with a default, and the
+    Offering's extra-credit consent when it names one (Meshy 7.1 defaults to billed add-ons, and prepare refuses a quote
+    with add-ons that does not carry the consent; the seed is fake in the mixed shape, so the consent costs nothing)."""
     declared = {parameter.get("name"): parameter for parameter in offering.get("parameters") or []}
     payload = {"prompt": SEED_PROMPT} if "prompt" in declared or not declared else {}
     for name, value in SEED_PARAMETERS.items():
@@ -311,6 +315,9 @@ def seed_payload(offering):
     for name, parameter in declared.items():
         if name not in payload and parameter.get("required") and parameter.get("default") is not None:
             payload[name] = parameter["default"]
+    consent = offering.get("extra_credit_consent_parameter")
+    if consent:
+        payload[consent] = True
     return payload
 
 
@@ -347,8 +354,14 @@ def distribution(scenario, samples, skipped=0):
             f"direction-card={sum(1 for s in samples if s.get('direction_card'))} "
             f"model-card-first={sum(1 for s in samples if s.get('model_card_first'))}")
     if scenario == "denied":
+        # The columns above read the server's message when there is one; the Agent's own reply is counted apart here.
+        agent = [sample["agent_facts"] for sample in samples if sample.get("agent_facts")]
         line += (f" server-message={sum(1 for s in samples if s.get('server'))} agent-reply={sum(1 for s in samples if s.get('agent'))}"
-                 f" in-turn={sum(1 for s in samples if s.get('in_turn'))} after-turn={sum(1 for s in samples if s.get('in_turn') is False)}")
+                 f" in-turn={sum(1 for s in samples if s.get('in_turn'))} after-turn={sum(1 for s in samples if s.get('in_turn') is False)}"
+                 f" agent-sentences={sorted(facts['sentences'] for facts in agent)}"
+                 f" agent-with-card-figures={sum(1 for f in agent if f['figures'])}"
+                 f" agent-repeated-labels={sum(1 for f in agent if f['repeated_labels'])}"
+                 f" agent-speculation={sum(1 for f in agent if f['speculation'])}")
     return line
 
 
@@ -408,7 +421,8 @@ def print_reply(tag, messages, facts):
 def pending_model_card(cards):
     """The workspace-model card (#103 C1, #965): no kind, options are models with the purpose's recommendation marked."""
     return next((card for card in cards if not card.get("kind")
-                 and any(isinstance(option, dict) and option.get("recommended") for option in card.get("options") or [])),
+                 and any(isinstance(option, dict) and option.get("recommended") and option.get("id")
+                         for option in card.get("options") or [])),
                 None)
 
 
@@ -610,7 +624,7 @@ def run_denied(live, report, tag, state, samples):
         print(f"INFO: [{tag}] agent reply: {common.one_line(agent_text, 260)}", flush=True)
         print(f"INFO: [{tag}] agent reply {facts_line(agent)}", flush=True)
     judged = server or agent
-    samples.append({"facts": judged, "server": server is not None, "agent": agent is not None, "in_turn": running,
+    samples.append({"facts": judged, "agent_facts": agent, "server": server is not None, "agent": agent is not None, "in_turn": running,
                     "model_card_first": model_card_first, "direction_card": bool(choice_calls(messages))})
     group = f"{tag} model-card-first" if model_card_first else tag
     for item, ok, detail in judge_denied(server, agent):

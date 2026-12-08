@@ -43,7 +43,8 @@ def task(task_id, capability="text-to-3d", state="SUCCEEDED"):
 
 
 def approval(request_id="r1", **extra):
-    card = {"request_id": request_id, "status": "pending", "capability": "text-to-image", "message_id": "pa_" + request_id,
+    # message_id is the Agent's turn message the card belongs to (Operation.AssistantMessageID), not the server's post.
+    card = {"request_id": request_id, "status": "pending", "capability": "text-to-image", "message_id": "a1",
             "estimated_credits": 12, "base_credits": 10, "extra_credits": 2,
             "native_quote": {"unit": "meshy.credit", "unit_label": "Meshy credits", "base_amount": "10", "extra_amount": "2",
                              "total_amount": "12"}}
@@ -208,9 +209,15 @@ class SplitTests(unittest.TestCase):
         self.assertEqual(server, ["已拒绝：这一步没有执行。"])
         self.assertEqual(agent, ["我来画。"])
 
-    def test_ids_come_from_the_card_the_answer_and_the_rule(self):
+    def test_ids_come_from_the_answer_and_the_rule_not_from_the_card(self):
         ids = self.m.server_message_ids({"request_id": "r9", "message_id": "m-card"}, {"message_id": "m-answer"})
-        self.assertEqual(ids, {"m-card", "m-answer", "pa_r9"})
+        self.assertEqual(ids, {"m-answer", "pa_r9"})
+
+    def test_the_agents_turn_message_the_card_names_stays_the_agents(self):
+        messages = [assistant("在等你批准，约 12 积分。", message_id="a1"), assistant("已拒绝：这一步没有执行。", message_id="pa_r1")]
+        server, agent = self.m.split_denied_messages(messages, self.m.server_message_ids(approval("r1"), {}))
+        self.assertEqual(server, ["已拒绝：这一步没有执行。"])
+        self.assertEqual(agent, ["在等你批准，约 12 积分。"])
 
     def test_a_message_without_an_id_is_the_agents(self):
         server, agent = self.m.split_denied_messages([assistant("已拒绝。")], {"pa_r1"})
@@ -244,6 +251,19 @@ class SeedAndTargetTests(unittest.TestCase):
         self.assertEqual(payload["target_formats"], ["glb"])
         self.assertEqual(self.m.seed_payload({"parameters": [{"name": "prompt"}]}), {"prompt": self.m.SEED_PROMPT})
 
+    def test_the_seed_payload_carries_the_extra_credit_consent_the_offering_names(self):
+        # Meshy 7.1 text-to-3d defaults to 8K texture and 4K geometry (billed add-ons); prepare answers consent_required
+        # without the consent flag, so the failure scenario could never seed its source.
+        declared = [{"name": n} for n in ("prompt", "authorize_extra_credits")]
+        payload = self.m.seed_payload({"parameters": declared, "extra_credit_consent_parameter": "authorize_extra_credits"})
+        self.assertIs(payload["authorize_extra_credits"], True)
+        self.assertNotIn("authorize_extra_credits", self.m.seed_payload({"parameters": declared}))
+
+    def test_a_model_card_whose_recommended_option_has_no_id_is_not_answered(self):
+        self.assertEqual(self.m.pending_model_card([model_card()])["id"], "card-model")
+        broken = {"id": "card-model", "kind": "", "options": [{"label": "推荐", "recommended": True}, {"id": "m2"}]}
+        self.assertIsNone(self.m.pending_model_card([broken]))
+
     def test_the_uv_failure_is_a_failed_uv_unwrap_task(self):
         self.assertEqual(self.m.uv_failure_hit([task("a", "uv-unwrap", "FAILED")])[1], True)
         self.assertEqual(self.m.uv_failure_hit([task("a", "uv-unwrap", "SUCCEEDED")])[1], False)
@@ -264,6 +284,14 @@ class SeedAndTargetTests(unittest.TestCase):
             self.assertIn(part, line)
         denied = self.m.distribution("denied", [{"facts": short, "server": True, "agent": False, "in_turn": False}])
         self.assertIn("server-message=1 agent-reply=0 in-turn=0 after-turn=1", denied)
+
+    def test_the_denied_distribution_counts_the_agent_reply_apart_from_the_server_message(self):
+        server = self.m.text_facts("已拒绝：这一步没有执行。想继续告诉我。", {Decimal(12)})
+        agent = self.m.text_facts("好的，不生成这张了，约 12 积分没有用掉。", {Decimal(12)})
+        line = self.m.distribution("denied", [{"facts": server, "agent_facts": agent, "server": True, "agent": True,
+                                              "in_turn": False}])
+        self.assertIn("with-card-figures=0", line)
+        self.assertIn("agent-with-card-figures=1", line)
 
 
 class Clock:
