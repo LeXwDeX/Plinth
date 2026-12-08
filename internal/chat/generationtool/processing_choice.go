@@ -131,7 +131,10 @@ func (executor *Executor) askSourceProviderChoice(
 		"offering_choices":                views,
 		"message":                         executor.fillText(command, config.SourceProviderContent, "{step}", string(capability)),
 	})
-	return chat.ToolResult{AgentContent: string(content), NoSubmission: true}, nil
+	// #832: the card ends the reply while it still waits for the person (a
+	// replayed call gets its stored card back in whatever state it is now).
+	return chat.ToolResult{AgentContent: string(content), NoSubmission: true,
+		ChoiceOpened: stored.State == chat.ChoicePending}, nil
 }
 
 func rawBool(encoded json.RawMessage) bool {
@@ -214,7 +217,10 @@ func (executor *Executor) askChoice(
 		"default_offering_id":             stored.DefaultOptionID,
 		"message":                         executor.fillText(command, config.Content, "{step}", string(capability)),
 	})
-	return chat.ToolResult{AgentContent: string(content), NoSubmission: true}, nil
+	// #832: the card ends the reply while it still waits for the person (a
+	// replayed call gets its stored card back in whatever state it is now).
+	return chat.ToolResult{AgentContent: string(content), NoSubmission: true,
+		ChoiceOpened: stored.State == chat.ChoicePending}, nil
 }
 
 // settleChoice records that the Agent ran an option of the session's open card

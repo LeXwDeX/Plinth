@@ -110,5 +110,8 @@ func (executor *Executor) modelCardResult(command chat.ToolCommand, capability g
 		"offering_choices":                views,
 		"message":                         message,
 	})
-	return chat.ToolResult{AgentContent: string(content), NoSubmission: true}
+	// #832: only a card still waiting for the person ends the reply; a replayed
+	// call can get back a card that was answered or replaced since.
+	return chat.ToolResult{AgentContent: string(content), NoSubmission: true,
+		ChoiceOpened: choice.State == chat.ChoicePending}
 }
