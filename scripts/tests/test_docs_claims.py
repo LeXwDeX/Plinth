@@ -54,7 +54,7 @@ RETIRED = {
     "自建 runner 无条件、不换 runner": r"无条件(使用|跑在|跑)自建 runner|没有落回其他 runner|不换 runner|无条件使用同一组自建 runner",
     # #960 (maintainer, 2026-12-08): CI/CD has no fixed exceptions; every exception is judged by the reviewer and logged.
     # No document may hard-code an exempt case (CodeQL "not counted", "never run" for some situation).
-    "写死的 CI 固定例外": r"不计入 ?[「\"]?(CI )?次数|不属于?发布门禁|一律不(跑|触发|运行)[^。\n]{0,8}(CI|门禁)|(?<!没有)固定例外",
+    "写死的 CI 固定例外": r"不计入 ?[「\"]?(CI )?次数|不属于?发布门禁|一律不(跑|触发|运行)[^。\n]{0,8}(CI|门禁)|(?<!没有)(?<!不设)(?<!无)固定例外",
 }
 
 
@@ -114,7 +114,8 @@ class CITimingTests(unittest.TestCase):
             with self.subTest(needle=needle):
                 self.assertIn(needle, overview)
         # The CodeQL stage no longer carries a hard-coded "not counted" exception; the reviewer judges its effect.
-        stage = next(line for line in overview.splitlines() if line.startswith("| ③合并 |"))
+        stage = next((line for line in overview.splitlines() if line.startswith("| ③合并 |")), None)
+        self.assertIsNotNone(stage, "the overview has no 「③合并」 row")
         self.assertIn("CodeQL", stage)
         self.assertIn("由 reviewer 判断并留痕", stage)
 
