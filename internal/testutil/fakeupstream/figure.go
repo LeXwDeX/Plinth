@@ -28,8 +28,10 @@ import (
 // function of the PictureSpec: the same spec answers the same bytes. The
 // silhouette depends on the size only; a variant changes the clothes colours
 // alone, so n>1 candidates differ byte for byte while a silhouette comparison
-// of two of them agrees. Rows are rendered, filtered and deflated one at a
-// time, so a 6000x6000 picture needs no pixel buffer.
+// of two of them agrees. A PNG's rows are rendered, filtered and deflated one
+// at a time, so it needs no pixel buffer; a JPEG is rendered a row pair at a
+// time into the YCbCr planes the standard encoder takes, its one full-size
+// buffer (about 1.5 bytes a pixel).
 
 // The figure is mirror symmetric except for one detail: the right hand sits
 // 0.009 figure heights further out. The three- and four-view consistency check
@@ -137,11 +139,15 @@ func newFigureShape(spec PictureSpec) *figureShape {
 		width: width, height: height, scale: scale, transparent: spec.Transparent,
 		centre: float64(width) / 2, top: (float64(height) - scale) / 2,
 	}
-	variant := spec.Variant
-	if variant < 0 {
-		variant = -variant
+	// The variant can come from a request path (the Meshy artifact name), so it
+	// may be any int. Negating the remainder rather than the variant keeps
+	// math.MinInt (whose negation is itself) inside the table; for every other
+	// value it is the same as |variant| % len.
+	index := spec.Variant % len(outfits)
+	if index < 0 {
+		index = -index
 	}
-	outfit := outfits[variant%len(outfits)]
+	outfit := outfits[index]
 	shape.colours[materialSkin] = skinColour
 	shape.colours[materialShirt] = outfit[0]
 	shape.colours[materialPants] = outfit[1]

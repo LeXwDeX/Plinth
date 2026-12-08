@@ -38,9 +38,9 @@ const MaxPaddedJPEGBytes = 64 << 20
 // the subject is now one a self check accepts, and the 3d_input checklist and
 // the consistency checks still see a usable picture at any size.
 //
-// The bytes are deterministic. Rows are rendered, filtered and deflated one at
-// a time, so a 4096x4096 picture needs no pixel buffer and costs well under a
-// few megabytes; pictures are cached per spec.
+// The bytes are deterministic. PNG rows are rendered, filtered and deflated one
+// at a time, so a 4096x4096 PNG needs no pixel buffer and costs about a
+// megabyte; a JPEG keeps only its YCbCr planes. Pictures are cached per spec.
 type PictureSpec struct {
 	// Format is "png", "jpeg" or "webp". WebP is not drawn: no encoder exists
 	// in the repository, so it answers the fixed 1x1 WebP of ImageFile whatever
@@ -48,7 +48,8 @@ type PictureSpec struct {
 	Format        string
 	Width, Height int
 	// Transparent gives a PNG a fully transparent background with an opaque
-	// subject (an RGBA picture), the shape of a background=transparent answer.
+	// subject whose anti-aliased rim is partly transparent (an RGBA picture),
+	// the shape of a background=transparent answer.
 	Transparent bool
 	// Variant changes the colours of the figure's clothes (not its silhouette)
 	// so n>1 candidates differ byte for byte.
