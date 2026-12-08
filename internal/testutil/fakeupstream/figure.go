@@ -98,6 +98,25 @@ var outfits = [...][2][3]float64{
 	{{100, 170, 60}, {70, 50, 100}},
 	{{210, 190, 70}, {90, 60, 60}},
 	{{70, 170, 200}, {110, 70, 40}},
+	// Sixteen outfits cover the largest n of a fake (Seedream 4.0 group
+	// generation answers up to 15 pictures under one mark), so no two pictures of
+	// one answer repeat the same bytes.
+	{{190, 100, 40}, {40, 70, 60}},
+	{{120, 60, 160}, {100, 90, 60}},
+	{{40, 120, 90}, {90, 50, 80}},
+	{{200, 80, 140}, {60, 90, 110}},
+}
+
+// outfitIndex is the outfit of a variant. The variant can come from a request
+// path (the Meshy artifact name), so it may be any int. Negating the remainder
+// rather than the variant keeps math.MinInt (whose negation is itself) inside
+// the table; for every other value it is the same as |variant| % len.
+func outfitIndex(variant int) int {
+	index := variant % len(outfits)
+	if index < 0 {
+		index = -index
+	}
+	return index
 }
 
 var (
@@ -139,15 +158,7 @@ func newFigureShape(spec PictureSpec) *figureShape {
 		width: width, height: height, scale: scale, transparent: spec.Transparent,
 		centre: float64(width) / 2, top: (float64(height) - scale) / 2,
 	}
-	// The variant can come from a request path (the Meshy artifact name), so it
-	// may be any int. Negating the remainder rather than the variant keeps
-	// math.MinInt (whose negation is itself) inside the table; for every other
-	// value it is the same as |variant| % len.
-	index := spec.Variant % len(outfits)
-	if index < 0 {
-		index = -index
-	}
-	outfit := outfits[index]
+	outfit := outfits[outfitIndex(spec.Variant)]
 	shape.colours[materialSkin] = skinColour
 	shape.colours[materialShirt] = outfit[0]
 	shape.colours[materialPants] = outfit[1]

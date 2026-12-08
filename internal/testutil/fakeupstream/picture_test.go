@@ -119,7 +119,7 @@ func TestPictureIsNotAFlatBlock(t *testing.T) {
 // three-view consistency checks measure.
 func TestVariantsKeepTheSilhouette(t *testing.T) {
 	var reference imageinspect.Report
-	for variant := 0; variant < 12; variant++ {
+	for variant := 0; variant < 16; variant++ {
 		file, err := fakeupstream.Picture(fakeupstream.PictureSpec{Format: "png", Width: 512, Height: 768, Variant: variant})
 		if err != nil {
 			t.Fatal(err)
@@ -147,7 +147,8 @@ func TestPictureIsDeterministicAndVariantsDiffer(t *testing.T) {
 		t.Fatal("the same spec answered different bytes")
 	}
 	seen := map[string]int{}
-	for variant := 0; variant < 10; variant++ {
+	// 15 is the largest n of a fake answer (Seedream 4.0 group generation).
+	for variant := 0; variant < 15; variant++ {
 		for _, format := range []string{"png", "jpeg"} {
 			file, err := fakeupstream.Picture(fakeupstream.PictureSpec{Format: format, Width: 256, Height: 128, Variant: variant})
 			if err != nil {

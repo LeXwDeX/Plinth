@@ -3063,8 +3063,8 @@ def scenario_multiview_text(work, api, offerings):
         return
     run_id = (group or {}).get("run_id") or ""
     for key in ("left", "back", "right"):
-        # Read the slot again: the run may have moved on since the front view finished, and a stale attempt
-        # would be refused for that reason alone.
+        # Read the slot again: the run may have moved on since the front view finished. "start" does not check the
+        # attempt (only "retry" does), so this keeps the request what the card would send, not a guard.
         current = {item.get("key"): item for item in (_three_view_group(api, session) or {}).get("slots") or []}
         slot = current.get(key) or slots.get(key) or {}
         status, _ = api.json("POST", f"/api/v1/chat/sessions/{session}/three-views/{run_id}/views/{key}",

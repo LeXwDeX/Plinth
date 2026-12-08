@@ -79,6 +79,9 @@ func Picture(spec PictureSpec) (File, error) {
 	// WeightedPicture keeps its padded pictures the same way (#875).
 	mark := spec.Mark
 	spec.Mark = ""
+	// Variants that draw the same outfit share one entry: a Meshy artifact name
+	// carries any int as its variant, which must not grow the cache.
+	spec.Variant = outfitIndex(spec.Variant)
 	if cached, ok := pictureCache.Load(spec); ok {
 		return MarkFile(cached.(File), mark), nil
 	}
