@@ -65,8 +65,8 @@ func TestShippedProportionCardTriggerIsWrittenOnce_871(t *testing.T) {
 			}
 			restyle = prompt
 		}
-		if prompt.ID == "image2d_production" && strings.Contains(prompt.Text, "next_step 比例卡") {
-			t.Errorf("image2d_production repeats the proportion card trigger")
+		if prompt.ID != "restyle-proportion" && (strings.Contains(prompt.Text, "比例卡") || strings.Contains(prompt.Text, "站立全身")) {
+			t.Errorf("craft brief %q repeats the proportion card trigger", prompt.ID)
 		}
 	}
 	if restyle.ID != "restyle-proportion" {
