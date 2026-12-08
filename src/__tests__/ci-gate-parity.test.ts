@@ -429,7 +429,7 @@ describe('CI and local gate parity with dev_test.md §2', () => {
     expect(routeProblems(runnerRoute)).toEqual([]);
     // The model must be able to fail: each weakened variant misroutes at least one input.
     const variants: [string, string, RegExp][] = [
-      ['hosted by default', runnerRoute.replace("== 'github-hosted'", "!= 'self-hosted'").replace("'ubuntu-latest' || fromJSON", "'ubuntu-latest' || fromJSON"), /unsupported expression|something-else|empty input|no input/],
+      ['hosted by default', runnerRoute.replace("== 'github-hosted'", "!= 'self-hosted'"), /unsupported expression|something-else|empty input|no input/],
       ['branches swapped', runnerRoute.replace("&& 'ubuntu-latest' ||", "&& fromJSON('[\"self-hosted\",\"Linux\",\"X64\",\"azure-f16\"]') ||").replace("|| fromJSON('[\"self-hosted\",\"Linux\",\"X64\",\"azure-f16\"]') }}", "|| 'ubuntu-latest' }}"), /GitHub-hosted last fallback|default run/],
       ['hosted only', runnerRoute.replace(`fromJSON('${JSON.stringify(selfHostedLabels)}')`, `'${hostedRunner}'`), /default run/],
       ['self-built only', runnerRoute.replace("'ubuntu-latest'", `fromJSON('${JSON.stringify(selfHostedLabels)}')`), /GitHub-hosted last fallback/],

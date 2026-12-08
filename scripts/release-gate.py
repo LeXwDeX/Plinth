@@ -272,6 +272,9 @@ def gh_runs_fetch(repo):
         runs = read(f"repos/{slug}/actions/workflows/{CI_WORKFLOW}/runs?head_sha={sha}&event=workflow_dispatch&per_page=100")
         found = []
         for run in runs.get("workflow_runs", []):
+            # The query already filters on both; a run of another commit or event is never evidence for `sha`.
+            if run.get("head_sha") != sha or run.get("event") != "workflow_dispatch":
+                continue
             item = {"status": run.get("status"), "conclusion": run.get("conclusion"), "runner": None}
             if item["status"] == "completed" and item["conclusion"] == "success":
                 jobs = read(f"repos/{slug}/actions/runs/{run['id']}/jobs?per_page=100").get("jobs", [])
@@ -369,8 +372,10 @@ def ci_states(shas, env, fetch=None, runs_fetch=None):
                             "path": min(paths, key=PATH_ORDER.index)}
             continue
         state, source = (status, CI_CONTEXT) if status else (run_state, f"{CI_WORKFLOW} 手动运行")
+        # A path that could not be read may hold the success, so its read failure is reported even when the other
+        # path has a non-success state (the row still fails, with the real reason).
         results[sha] = {"state": state, "path": None, "source": source if state else CI_CONTEXT,
-                        "error": None if state or not failures else "；".join(failures)}
+                        "error": "；".join(failures) if failures else None}
     return results
 
 
@@ -1055,7 +1060,7 @@ def ci_problem(row, head, revisions, ci):
     if not sha:
         return None  # the revision problem is already reported
     status = ci.get(sha)
-    prefix = f"{row['id']} 的证据是 CI，但 {revision} 的 {CI_CONTEXT} "
+    prefix = f"{row['id']} 的证据是 CI，但 {revision} 的 CI 结果（{CI_CONTEXT} 或 {CI_WORKFLOW} 运行）"
     if status is None:
         return prefix + "未查询"
     if status["error"]:

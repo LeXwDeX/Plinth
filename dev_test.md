@@ -42,7 +42,7 @@
 **fallback 链**：取得 CI 结果按顺序降级，每一级只在上一级不可用时才用，同一候选（同一棵树）只走链上一条并得到一次 success，不并行跑两条：
 
 1. 自建 runner 上的 Actions `ci.yml`（首选）> dev-test 主机 CI（`scripts/host-ci/run.py`，提交状态 `host-ci/gates`，自建 runner 不可用时用）> GitHub 托管 runner 上的 Actions `ci.yml`（`runner=github-hosted`，前两级都不可用时的最后兜底）。
-2. 先探测，再降级：reviewer 触发前先只读探测自建 runner 是否在线，如 `gh api repos/{owner}/{repo}/actions/runners --jq '.runners[] | select(any(.labels[]; .name=="azure-f16")) | {status, busy}'`（需要仓库管理权限；读不到按不可用处理）。`status` 为 `online` 才走第一级，否则降级到下一级。每一级降级都要在发布跟踪 Issue 或 PR 的回填里写明原因（探测结果、报错或排队超时）。
+2. 先探测，再降级：reviewer 触发前先只读探测自建 runner 是否在线，如 `gh api repos/{owner}/{repo}/actions/runners --jq '.runners[] | select(any(.labels[]; .name=="azure-f16")) | {status, busy}'`（需要仓库管理权限；读不到按不可用处理）。`status` 为 `online` 才走第一级，否则降级到下一级。每一级降级都要在发布跟踪 Issue 或 PR 的回填里写明原因（探测结果、报错或排队超时）。因排队超时从自建 runner 降级时，先 `gh run cancel <run-id>` 取消仍在排队的那次 `ci.yml` 运行：同一 ref 的手动运行共用一个并发分组且不取消进行中的运行，不取消的话后一次（托管 runner 上的）运行会一直等它结束。
 3. 触发前先查另两条路径是否已有成功：`gh api "repos/{owner}/{repo}/commits/<SHA>/statuses" --jq '[.[]|select(.context=="host-ci/gates")][0]'` 与 `gh api "repos/{owner}/{repo}/actions/workflows/ci.yml/runs?head_sha=<SHA>&event=workflow_dispatch" --jq '.workflow_runs[]|{status,conclusion,html_url}'`；`run.py` 开跑前只预检 `host-ci/gates`（见「同一棵树只过一次」），不读 `ci.yml` 的运行，所以这一步由 reviewer 在触发前做。
 4. 触发方式：Actions 用 `gh workflow run ci.yml --ref <分支或标签> -f runner=self-hosted`（默认）或 `-f runner=github-hosted`；运行精确的 `main` revision 的做法见「自建 runner」第 2 条；主机 CI 用 `python3 scripts/host-ci/run.py <完整 SHA>`。三条路径跑的是同一批门禁（见「自动化门禁项」），Actions 的结果只称 Actions 的结果，主机 CI 的结果只称主机 CI 的结果，发布门禁认链上任一路径。
 
@@ -103,7 +103,7 @@ CI 作业分组：`frontend`（第 1–4 项，只装一次依赖）、`go check
   - 标为 CI 的每项命令逐字出现在恰好一个 CI 作业里（同一项的多条命令在同一作业、按本节顺序），CI 作业里没有本节以外的命令；本地入口默认集合的门禁名与顺序等于标为本地的各项，`--race` 加跑的门禁名等于唯一标为仅 CI 的一项；
   - **参数一致（#86）**：本地每个门禁的命令去掉已登记的“只放宽、不跳过”的本地专用参数（`--incremental false`、`-timeout=30m`、`-o /dev/null`）后须等于本节所列命令，环境变量（`CGO_ENABLED`）相同；主机 CI 跑完整的 `verify-local.py --race --force`（门禁集合与本地入口同源），单独跑的外链检查就是本节第 4 项的命令，其 `GOFLAGS` 只能是并行度 `-p=N`；Node/Go 版本以 `ci.yml` 的 `env` 为准，入口脚本读取它们的 `sed` 写法、`Dockerfile.ci` 的基础镜像版本都与之核对；
   - **工作流按结构解析（#86）**：用 `yaml` 库解析 `ci.yml`，带引号的键、流式 `{}`、块标量等写法归一成同一结构，所以额外步骤无论怎么写都会被“不是本节门禁命令”拒绝；锚点、别名和重复键直接拒绝。步骤只允许 `run`（或固定到完整提交 SHA 的 `uses` 与 `with` 白名单）加 `name`，门禁步骤上出现 `if`、`continue-on-error`、`shell`、`env`、`working-directory`、`timeout-minutes` 等字段，或作业级 `if`、`needs`、`strategy`、`continue-on-error`、`container`、`defaults` 等字段，一律拒绝；`GOFLAGS` 只允许作业级的 `-timeout=Nm`（N 不小于 10），工作流级 `env` 只允许 Node/Go 版本；
-  - 工作流不含已知内网主机字面量且每个 Action 固定到完整提交 SHA；静态断言三个作业的 `runs-on` 无条件逐字等于同一组自建 runner 标签（`[self-hosted, Linux, X64, azure-f16]`，手动运行也在自建 runner 上），换成托管 runner 标签、加条件表达式、换标签集都会失败；`ci.yml` 里（含注释）不得出现 `ubuntu-`、`GitHub 托管` 等托管 runner 字样，`self-hosted` 只允许出现在这三行里；检出步骤不得带 `clean`、`path` 等白名单外的输入，工作流不得引用 `secrets`；并对并发分组建模。
+  - 工作流不含已知内网主机字面量且每个 Action 固定到完整提交 SHA；静态断言三个作业的 `runs-on` 逐字等于同一条按输入 `runner` 选 runner 的表达式（默认自建 runner 标签 `[self-hosted, Linux, X64, azure-f16]`，只有 `github-hosted` 才落到 `ubuntu-latest`），并按输入值求值核对；换成单一标签、固定标签列表、改默认值或换标签集都会失败；`ubuntu-`、`self-hosted` 等 runner 标签只允许出现在这条表达式与输入定义里；检出步骤不得带 `clean`、`path` 等白名单外的输入，工作流不得引用 `secrets`；并对并发分组建模。
   - 同一文件还运行 `python3 scripts/host-ci/test_host_ci.py`（主机 CI 驱动的离线单测，见「主机 CI」），因此该单测随 `pnpm test` 成为门禁的一部分，不单列门禁项。
 
   静态测试不证明 GitHub 的实际路由、runner 隔离或网络访问。增删、改写或改变执行位置时，同一提交里改这几处，测试才会通过。

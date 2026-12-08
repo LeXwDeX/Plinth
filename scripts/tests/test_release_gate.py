@@ -812,6 +812,25 @@ class CIPathTests(unittest.TestCase):
         states = gate.ci_states([HEAD], {}, fetch=broken, runs_fetch=broken)
         self.assertIsNone(states[HEAD]["state"])
         self.assertIn("gh api 失败", states[HEAD]["error"])
+        # A path that could not be read may hold the success: its failure is reported, not hidden behind the other path.
+        states = gate.ci_states([HEAD], {}, fetch=lambda sha: "failure", runs_fetch=broken)
+        self.assertIn("gh api 失败", states[HEAD]["error"])
+
+    def test_gh_runs_of_another_commit_or_event_are_not_evidence(self):
+        listing = {"workflow_runs": [
+            {"id": 1, "head_sha": OLD, "event": "workflow_dispatch", "status": "completed", "conclusion": "success"},
+            {"id": 2, "head_sha": HEAD, "event": "push", "status": "completed", "conclusion": "success"},
+            {"id": 3, "head_sha": HEAD, "event": "workflow_dispatch", "status": "completed", "conclusion": "failure"}]}
+        replies = {"runs": listing, "jobs": {"jobs": [{"labels": ["self-hosted", "Linux", "X64", "azure-f16"]}]}}
+
+        def gh(command, **kwargs):
+            body = replies["jobs" if "/jobs" in command[-1] else "runs"]
+            return subprocess.CompletedProcess(command, 0, json.dumps(body).encode("utf-8"), b"")
+        with mock.patch.object(gate, "git", return_value="https://github.com/o/r.git"), \
+                mock.patch.object(gate.subprocess, "run", side_effect=gh):
+            runs = gate.gh_runs_fetch("/repo")(HEAD)
+        self.assertEqual(runs, [{"status": "completed", "conclusion": "failure", "runner": None}])
+        self.assertEqual(gate.runs_result(runs), ("failure", None))
 
     def test_the_runner_of_a_job_comes_from_its_labels(self):
         self.assertEqual(gate.runner_kind(["self-hosted", "Linux", "X64", "azure-f16"]), "self-hosted")
