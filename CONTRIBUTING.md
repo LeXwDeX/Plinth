@@ -6,11 +6,11 @@
 
 - 主仓库在 GitHub：<https://github.com/LeXwDeX/Plinth>。Issue 与 Pull Request 都在这里提交。
 - 这是唯一的仓库，不存在第二个可推送的仓库；代码、Issue、PR 与 CI 都在这里。
-- 开发过程（草稿 PR、标为就绪、合并到 `main`）不触发 CI；CI 有两条都保留、都手动触发的路径：维护者的主机 CI
-  在发布前对精确的 `main` 发布候选运行（发布门禁核对它的结果），GitHub Actions（`.github/workflows/ci.yml`）只手动触发，
-  由维护者或审查修复那一轮按需运行。公共门禁共三个作业：`frontend`
+- 开发过程（草稿 PR、标为就绪、push、合并到 `main`）不触发 CI，贡献者与 Issue、PR 都不需要触发或等待 CI；
+  CI 由维护者在发布前对精确的 `main` 发布候选触发，触发人、路径与次数见 `dev_test.md` §2「CI/CD 流程总览」。
+  GitHub Actions（`.github/workflows/ci.yml`）只手动触发。公共门禁共三个作业：`frontend`
   （lint、类型检查、单元测试、构建、外链检查）、`go check`（`go vet`、`go build`、公开快照扫描、
-  `scripts/tests` 脚本单测、fake 上游整栈冒烟）与 `go test race`；主机 CI 跑的是同一批门禁。CI 不构建镜像（#257），只用公共依赖源，不需要任何密钥。
+  `scripts/tests` 脚本单测、fake 上游整栈冒烟）与 `go test race`；其他 CI 路径跑的是同一批门禁。CI 不构建镜像（#257），只用公共依赖源，不需要任何密钥。
 - 零 Key 的 Mock 自部署冒烟（`scripts/smoke/smoke-public-mock.sh`）不是公共 CI 作业；需要时按
   README「Docker Compose 自部署」在本机运行。改了 README 的部署步骤、`docker-compose.yml` 或
   `.env.example` 时，同步检查该脚本。
@@ -102,14 +102,14 @@ Apache-2.0，见 [LICENSE](LICENSE) 与 [NOTICE](NOTICE)。提交贡献即表示
   requests there.
 - This is the only repository; there is no second repository to push to. Code, issues, pull
   requests and CI all live here.
-- CI does not run automatically during development (draft PRs, ready PRs, merges to `main`).
-  Both CI paths are kept and both are triggered by hand: the maintainers' host CI runs on the exact
-  release candidate of `main` before a release (the release gate checks its result), and GitHub Actions
-  (`.github/workflows/ci.yml`) is manual-only, run by a maintainer or in the review-and-fix round of a
-  release candidate when needed. The public checks are three jobs:
+- CI does not run during development (draft PRs, ready PRs, pushes, merges to `main`); contributors,
+  issues and pull requests neither trigger nor wait for it. A maintainer triggers it on the exact
+  release candidate of `main` before a release; who triggers it, which path it takes and how often are
+  written only in `dev_test.md` §2, "CI/CD 流程总览" (in Chinese). GitHub Actions
+  (`.github/workflows/ci.yml`) is manual-only. The public checks are three jobs:
   `frontend` (lint, type check, unit tests, build, external-link check), `go check` (`go vet`,
   `go build`, public-tree scan, `scripts/tests` unit tests, fake-upstream stack smoke) and
-  `go test race`; the host CI runs the same checks. CI does not build images (#257). They use
+  `go test race`; every CI path runs the same checks. CI does not build images (#257). They use
   public package sources only and need no secrets.
 - The zero-key Mock self-deploy smoke (`scripts/smoke/smoke-public-mock.sh`) is not a public CI
   job; run it locally after following the README "Self-deploy with Docker Compose" steps when

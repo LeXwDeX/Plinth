@@ -322,8 +322,8 @@ def checkout_source(run_dir, args):
 
 
 def event_payload(event, repo):
-    # A manual run on main (workflow_dispatch, no inputs). The runner route in ci.yml sends it to
-    # ubuntu-latest, which is mapped to the limited runner image (#900).
+    # A manual run on main (workflow_dispatch, no inputs). Every job of ci.yml runs on the self-built runner label,
+    # which is mapped to the limited runner image (#900, #957).
     repository = {'full_name': repo}
     if event == 'workflow_dispatch':
         return {'ref': 'refs/heads/main', 'inputs': {}, 'repository': repository}
@@ -443,9 +443,9 @@ def ensure_runner_image(args):
 
 def act_command(act, src, event, event_file, args):
     # Only the CI workflow is replayed. Every runner label the workflow can route to maps to the same
-    # limited runner image: ubuntu-latest (manual runs, fork PRs), azure-f16 (the self-hosted label for
-    # push to main and same-repository PRs, #685; a plain custom label, not Azure), and plinth-azure for
-    # older commits whose race job still routed to the retired Azure runner (#78).
+    # limited runner image: azure-f16 (the label of the self-built runner every job of ci.yml uses, #685, #957;
+    # a plain custom label, not Azure), plus ubuntu-latest and plinth-azure for replaying older commits that
+    # routed to the hosted runner or to the retired Azure runner (#78).
     command = [str(act), event, '-C', str(src), '-W', str(src / '.github' / 'workflows' / 'ci.yml'), '-e', str(event_file),
                '-P', f'ubuntu-latest={args.runner_name}', '-P', f'azure-f16={args.runner_name}', '-P', f'plinth-azure={args.runner_name}',
                '--container-architecture', 'linux/amd64', '--concurrent-jobs', '1', '--container-daemon-socket', '-', '--rm', '--pull=false',

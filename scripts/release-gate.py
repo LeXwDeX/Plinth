@@ -6,14 +6,18 @@
                   [--matrix PATH] [--rules PATH] [--json]
 
 Reads the local git history (git log / git diff / git show); the only other read is the commit
-status "host-ci/gates" of the revisions that unit rows cite as "CI" evidence (gh api, or the JSON
-file named by RELEASE_GATE_STATUS_FILE). It never touches an environment. From base..head it lists
+CI results of the revisions that unit rows cite as "CI" evidence: the commit status "host-ci/gates" and the
+manual runs of the workflow ci.yml (gh api, or the JSON files named by RELEASE_GATE_STATUS_FILE and
+RELEASE_GATE_RUNS_FILE). It never touches an environment. From base..head it lists
 the change points (the Issues named by "Issue: #N" trailers, the merged pull requests and the
 Issues their commits name, the fake / Provider / Catalog areas touched), then checks:
 
   1. coverage: every change point has passing rows in the main tables (every table of section
      "3. 主表") of the regression matrix (docs/regression-matrix.md) with evidence, each verified
-     at the candidate or at an ancestor with no runtime file changed since, and the matrix itself
+     at the candidate or at an ancestor with no runtime file changed since (a unit row that cites "CI" also
+     counts on a commit with the candidate's tree, #957; the receipt "ci_evidence" names the candidate, the CI
+     commit, the basis and the path: a successful ci.yml run on the self-built runner, the dev-test host
+     CI status, or a ci.yml run on the GitHub-hosted runner, whichever of them succeeded), and the matrix itself
      changed in the range; or a valid exemption in docs/release-gate.md; or an automatic exemption
      (#877): an Issue with no valid row whose files, with those of its pull requests, are all non-runtime
      files. Phase "promote" leaves the
@@ -57,6 +61,11 @@ the release-gate Agent. Exit 0 = PASS, 1 = FAIL, 2 = usage error.
 RELEASE_GATE_STATUS_FILE: a JSON object mapping a revision (full SHA, or a prefix of at least 8
 characters) to the state of its latest host-ci/gates status ("success", "failure", ...); a
 revision it does not name has no status. Set, it replaces gh entirely (tests, offline runs).
+RELEASE_GATE_RUNS_FILE: the same for the ci.yml runs: a JSON object mapping a revision (full SHA, or a prefix
+of at least 8 characters) to a list of runs {"status", "conclusion", "runner"} where runner is "self-hosted",
+"github-hosted" or null (not determinable). Either file set replaces gh entirely, so the path without a file is
+not read at all: with only the status file there are no runs, with only the runs file there is no host-ci/gates
+status.
 """
 import argparse
 import json
@@ -92,6 +101,14 @@ UNIT_LAYER = "unit"
 CI_EVIDENCE = "CI"
 CI_CONTEXT = "host-ci/gates"
 STATUS_FILE_VARIABLE = "RELEASE_GATE_STATUS_FILE"
+RUNS_FILE_VARIABLE = "RELEASE_GATE_RUNS_FILE"
+CI_WORKFLOW = "ci.yml"
+# The CI paths of the fallback chain (dev_test.md "CI/CD 流程总览"), in the order the receipt prefers them.
+PATH_SELF_HOSTED = "自建 runner Actions"
+PATH_UNKNOWN = "Actions（runner 未判定）"
+PATH_HOST = "dev-test 主机 CI"
+PATH_HOSTED = "GitHub 托管 Actions"
+PATH_ORDER = (PATH_SELF_HOSTED, PATH_UNKNOWN, PATH_HOST, PATH_HOSTED)
 # The release coverage list (#738): rows checked on every release, whatever changed.
 COVERAGE_SECTION = "发布覆盖清单"
 COVERAGE_COLUMNS = ("覆盖面", "行", "说明")
@@ -169,22 +186,25 @@ def inspect_revisions(repo, head, revisions):
     """For each 8-character revision a row names: its full SHA, whether it is an ancestor of head,
     and the runtime files changed between it and head (#718). Each revision is inspected once."""
     found = {}
+    head_tree = run_git(repo, "rev-parse", "--verify", "--quiet", f"{head}^{{tree}}")[1].strip()
     for short in dict.fromkeys(revisions):
         code, out, err = run_git(repo, "rev-parse", "--verify", "--quiet", f"{short}^{{commit}}")
         if code:
-            found[short] = {"sha": None, "ancestor": False, "runtime": [],
+            found[short] = {"sha": None, "ancestor": False, "runtime": [], "tree_same": False,
                             "error": err[:200] or "不存在或前缀不唯一"}
             continue
         sha = out.strip()
+        # #957: the same tree is the same code, whatever the history between the two commits.
+        tree_same = bool(head_tree) and run_git(repo, "rev-parse", "--verify", "--quiet", f"{sha}^{{tree}}")[1].strip() == head_tree
         ancestor = run_git(repo, "merge-base", "--is-ancestor", sha, head)[0] == 0
         runtime = []
         if ancestor:
             code, out, err = run_git(repo, "diff", "--no-renames", "--name-only", sha, head)
             if code:
-                found[short] = {"sha": sha, "ancestor": False, "runtime": [], "error": err[:200]}
+                found[short] = {"sha": sha, "ancestor": False, "runtime": [], "tree_same": tree_same, "error": err[:200]}
                 continue
             runtime = runtime_files(out.split())
-        found[short] = {"sha": sha, "ancestor": ancestor, "runtime": runtime, "error": None}
+        found[short] = {"sha": sha, "ancestor": ancestor, "runtime": runtime, "tree_same": tree_same, "error": None}
     return found
 
 
@@ -217,36 +237,172 @@ def gh_fetch(repo):
                                 capture_output=True, check=False, timeout=60)
         if result.returncode:
             raise UsageError("gh api 失败：" + result.stderr.decode("utf-8", "replace").strip()[:200])
-        return latest_gates_state(json.loads(result.stdout.decode("utf-8")))
+        statuses = json.loads(result.stdout.decode("utf-8"))
+        # A malformed reply is a read failure (ValueError, reported per revision), never a crash of the gate.
+        if not isinstance(statuses, list) or not all(isinstance(item, dict) for item in statuses):
+            raise ValueError("gh api 返回的提交状态不是对象列表")
+        return latest_gates_state(statuses)
     return fetch
 
 
-def ci_states(shas, env, fetch=None):
-    """{full sha: {"state", "error"}} of the host-ci/gates status; each revision is read once.
-    The file named by RELEASE_GATE_STATUS_FILE replaces gh; without it and without gh every
-    revision gets an error instead of a state."""
+def runner_kind(labels):
+    """"self-hosted", "github-hosted" or None from the labels of a job."""
+    labels = set(labels or [])
+    if "self-hosted" in labels:
+        return "self-hosted"
+    if "ubuntu-latest" in labels:
+        return "github-hosted"
+    return None
+
+
+def gh_runs_fetch(repo):
+    """A fetch(sha) for ci_states over gh api: the manual runs of ci.yml on `sha` as [{"status", "conclusion", "runner"}];
+    the runner of a completed successful run is read from its jobs' labels."""
+    try:
+        slug = repository_slug(git(repo, "remote", "get-url", "origin"))
+    except UsageError as error:
+        problem = str(error)
+
+        def unavailable(sha):
+            raise UsageError(problem)
+        return unavailable
+
+    def read(endpoint):
+        result = subprocess.run(["gh", "api", endpoint], capture_output=True, check=False, timeout=60)
+        if result.returncode:
+            raise UsageError("gh api 失败：" + result.stderr.decode("utf-8", "replace").strip()[:200])
+        body = json.loads(result.stdout.decode("utf-8"))
+        if not isinstance(body, dict):
+            raise ValueError(f"gh api {endpoint} 返回的不是 JSON 对象")
+        return body
+
+    def listed(body, key):
+        # A malformed reply is a read failure (ValueError, reported per revision), never a crash of the gate.
+        items = body.get(key) or []
+        if not isinstance(items, list) or not all(isinstance(item, dict) for item in items):
+            raise ValueError(f"gh api 返回的 {key} 不是对象列表")
+        return items
+
+    def fetch(sha):
+        runs = read(f"repos/{slug}/actions/workflows/{CI_WORKFLOW}/runs?head_sha={sha}&event=workflow_dispatch&per_page=100")
+        found = []
+        for run in listed(runs, "workflow_runs"):
+            # The query already filters on both; a run of another commit or event is never evidence for `sha`.
+            if run.get("head_sha") != sha or run.get("event") != "workflow_dispatch":
+                continue
+            item = {"status": run.get("status"), "conclusion": run.get("conclusion"), "runner": None}
+            if item["status"] == "completed" and item["conclusion"] == "success":
+                if run.get("id") is None:
+                    raise ValueError("gh api 返回的运行缺少 id")
+                jobs = listed(read(f"repos/{slug}/actions/runs/{run['id']}/jobs?per_page=100"), "jobs")
+                kinds = {runner_kind(job.get("labels") if isinstance(job.get("labels"), list) else None) for job in jobs}
+                item["runner"] = kinds.pop() if len(kinds) == 1 else None
+            found.append(item)
+        return found
+    return fetch
+
+
+def runs_result(runs):
+    """(state, runner) of the ci.yml runs of one revision: a completed successful run wins, else the newest
+    run's conclusion (or its status while it is not completed); (None, None) without a run."""
+    runs = [item for item in runs if isinstance(item, dict)]
+    for item in runs:
+        if item.get("status") == "completed" and item.get("conclusion") == "success":
+            return "success", item.get("runner")
+    if not runs:
+        return None, None
+    newest = runs[0]
+    return (newest.get("conclusion") if newest.get("status") == "completed" else newest.get("status")) or None, None
+
+
+def read_table(path, variable):
+    """The JSON object a RELEASE_GATE_*_FILE names, or (None, the error)."""
+    try:
+        table = json.loads(Path(path).read_text(encoding="utf-8"))
+        if not isinstance(table, dict):
+            raise ValueError("not a JSON object")
+    except (OSError, ValueError) as error:
+        return None, f"{variable} 不可读：{error}"
+    return table, None
+
+
+def lookup(table, sha, default):
+    return next((value for key, value in table.items() if len(key) >= 8 and sha.startswith(key)), default)
+
+
+def ci_path(runner):
+    return {"self-hosted": PATH_SELF_HOSTED, "github-hosted": PATH_HOSTED}.get(runner, PATH_UNKNOWN)
+
+
+def ci_states(shas, env, fetch=None, runs_fetch=None):
+    """{full sha: {"state", "error", "path"}} of the CI result of each revision (read once): the commit status
+    host-ci/gates (the dev-test host CI) and the manual ci.yml runs (#957 fallback chain). "path" names the path that
+    succeeded (the preferred one when several did, see PATH_ORDER), None when none did; "source" names what a failed
+    or missing state was read from. The files named by RELEASE_GATE_STATUS_FILE and RELEASE_GATE_RUNS_FILE replace gh;
+    with only the status file the runs are not read, with only the runs file the status is not read; without them and
+    without gh every revision gets an error."""
     shas = list(dict.fromkeys(shas))
-    path = env.get(STATUS_FILE_VARIABLE)
-    if path:
-        try:
-            table = json.loads(Path(path).read_text(encoding="utf-8"))
-            if not isinstance(table, dict):
-                raise ValueError("not a JSON object")
-        except (OSError, ValueError) as error:
-            return {sha: {"state": None, "error": f"{STATUS_FILE_VARIABLE} 不可读：{error}"} for sha in shas}
-        return {sha: {"state": next((state for key, state in table.items()
-                                     if len(key) >= 8 and sha.startswith(key)), None), "error": None}
+    status_path, runs_path = env.get(STATUS_FILE_VARIABLE), env.get(RUNS_FILE_VARIABLE)
+    status_table = runs_table = None
+    errors = {}
+    if status_path:
+        # Like the runs file below: an unreadable file is a read failure of its path only, so a success on the other
+        # path still counts and the failure is reported when it does not.
+        status_table, problem = read_table(status_path, STATUS_FILE_VARIABLE)
+        if problem:
+            errors["status"] = problem
+    if runs_path:
+        runs_table, problem = read_table(runs_path, RUNS_FILE_VARIABLE)
+        if problem:
+            errors["runs"] = problem
+    offline = bool(status_path or runs_path)
+    if not offline and fetch is None and runs_fetch is None and shutil.which("gh") is None:
+        return {sha: {"state": None, "path": None, "source": CI_CONTEXT,
+                      "error": f"gh 不可用，读不到 {CI_CONTEXT} 或 {CI_WORKFLOW} 运行（可用 {STATUS_FILE_VARIABLE} 注入）"}
                 for sha in shas}
-    if fetch is None and shutil.which("gh") is None:
-        return {sha: {"state": None, "error": f"gh 不可用，读不到 {CI_CONTEXT}（可用 {STATUS_FILE_VARIABLE} 注入）"}
-                for sha in shas}
-    states = {}
+    results = {}
     for sha in shas:
-        try:
-            states[sha] = {"state": fetch(sha), "error": None}
-        except (UsageError, OSError, ValueError, subprocess.TimeoutExpired) as error:
-            states[sha] = {"state": None, "error": str(error)}
-    return states
+        status = runs = None
+        failures, unread = [], []
+        if status_table is not None:
+            status = lookup(status_table, sha, None)
+        elif status_path:
+            failures.append(errors["status"])
+        elif fetch is not None and not runs_path:
+            try:
+                status = fetch(sha)
+            except (UsageError, OSError, ValueError, subprocess.TimeoutExpired) as error:
+                failures.append(str(error))
+        else:
+            unread.append(CI_CONTEXT)
+        if runs_table is not None:
+            runs = lookup(runs_table, sha, [])
+            runs = runs if isinstance(runs, list) else [runs]
+        elif runs_path:
+            failures.append(errors["runs"])
+        elif runs_fetch is not None and not status_path:
+            try:
+                runs = runs_fetch(sha)
+            except (UsageError, OSError, ValueError, subprocess.TimeoutExpired) as error:
+                failures.append(str(error))
+        else:
+            unread.append(f"{CI_WORKFLOW} 运行")
+        run_state, runner = runs_result(runs or [])
+        paths = []
+        if status == "success":
+            paths.append(PATH_HOST)
+        if run_state == "success":
+            paths.append(ci_path(runner))
+        if paths:
+            results[sha] = {"state": "success", "error": None, "source": CI_CONTEXT,
+                            "path": min(paths, key=PATH_ORDER.index)}
+            continue
+        state, source = (status, CI_CONTEXT) if status else (run_state, f"{CI_WORKFLOW} 手动运行")
+        # A path that could not be read may hold the success, so its read failure is reported even when the other
+        # path has a non-success state (the row still fails, with the real reason).
+        results[sha] = {"state": state, "path": None, "source": source if state else CI_CONTEXT,
+                        "error": "；".join(failures) if failures else None, "unread": unread}
+    return results
 
 
 def gh_comments(repo):
@@ -873,6 +1029,36 @@ def ci_revisions(matrix, head, revisions):
     return found
 
 
+def ci_basis(sha, head, revisions):
+    """Why the host-ci/gates of `sha` counts for the candidate `head` (#957), or None when it does not: the candidate itself,
+    the same tree, or an ancestor with no runtime file changed since (the rule of #718)."""
+    if sha == head:
+        return "候选本身"
+    info = next((item for item in revisions.values() if item.get("sha") == sha), None)
+    if not info or info.get("error") and not info.get("tree_same"):
+        return None
+    if info.get("tree_same"):
+        return "同树"
+    if info["ancestor"] and not info["runtime"]:
+        return "祖先且无运行产物变化"
+    return None
+
+
+def ci_evidence(matrix, head, revisions, ci):
+    """The receipt of the CI evidence (#957): per host-ci/gates revision the unit rows rely on, the candidate, the revision
+    the CI ran on, its state and the basis on which it counts."""
+    rows = {}
+    for row in matrix["rows"]:
+        if row["state"] == "OBSOLETE" or not cites_ci(row) or not row["last"]:
+            continue
+        sha = head if row["last"][0] == head[:8] else (revisions.get(row["last"][0]) or {}).get("sha")
+        if sha:
+            rows.setdefault(sha, []).append(row["id"])
+    return [{"candidate": head, "ci_sha": sha, "state": (ci.get(sha) or {}).get("state"),
+             "path": (ci.get(sha) or {}).get("path"),
+             "basis": ci_basis(sha, head, revisions), "rows": ids} for sha, ids in rows.items()]
+
+
 def stale(row, head, revisions):
     """Why a row's "最后验证" does not count for the candidate, or None when it does (#718)."""
     revision, head8 = row["last"][0], head[:8]
@@ -882,6 +1068,8 @@ def stale(row, head, revisions):
     if not info or not info["sha"]:
         return (f"{row['id']} 最后验证于 {revision}，无法解析为本仓库的提交："
                 f"{(info or {}).get('error') or '未核对'}")
+    if info.get("tree_same") and cites_ci(row):
+        return None  # #957: CI evidence on a commit with the candidate's tree is CI evidence for the candidate
     if info.get("error"):
         return f"{row['id']} 最后验证于 {revision}，无法核对与候选 {head8} 的差异：{info['error']}"
     if not info["ancestor"]:
@@ -898,15 +1086,19 @@ def ci_problem(row, head, revisions, ci):
     if not sha:
         return None  # the revision problem is already reported
     status = ci.get(sha)
-    prefix = f"{row['id']} 的证据是 CI，但 {revision} 的 {CI_CONTEXT} "
+    prefix = f"{row['id']} 的证据是 CI，但 {revision} 的 CI 结果（{CI_CONTEXT} 或 {CI_WORKFLOW} 运行）"
     if status is None:
         return prefix + "未查询"
     if status["error"]:
         return prefix + "读取失败：" + status["error"]
     if status["state"] is None:
-        return f"{row['id']} 的证据是 CI，但 {revision} 没有 {CI_CONTEXT} 状态"
+        unread = status.get("unread") or []
+        return (f"{row['id']} 的证据是 CI，但 {revision} 没有 {CI_CONTEXT} 状态，"
+                f"也没有 {CI_WORKFLOW} 手动运行的成功记录"
+                + (f"（未读取：{'、'.join(unread)}）" if unread else ""))
     if status["state"] != "success":
-        return f"{row['id']} 的证据是 CI，但 {revision} 的 {CI_CONTEXT} 是 {status['state']}，不是 success"
+        return (f"{row['id']} 的证据是 CI，但 {revision} 的 {status.get('source') or CI_CONTEXT} 是 "
+                f"{status['state']}，不是 success")
     return None
 
 
@@ -1094,7 +1286,9 @@ def evaluate(changes, matrix_text, rules_text, matrix_source=MATRIX_PATH, phase=
                               for n, p in sorted(points.items())],
             "pull_requests": [{"pr": n, "issues": issues} for n, issues in sorted(prs.items())],
             "untracked_commits": [commit["sha"][:8] for commit in untracked], "known_untracked": known,
-            "areas": areas, "coverage": coverage, "coverage_areas": release_areas, "fake": fake, "exemptions": exemptions,
+            "areas": areas, "coverage": coverage, "coverage_areas": release_areas,
+            "ci_evidence": ci_evidence(matrix, changes["head"], revisions, ci) if matrix is not None and matrix["main_found"] else [],
+            "fake": fake, "exemptions": exemptions,
             "agent_checks": list(AGENT_CHECKS) + known_untracked_checks(known), "reasons": reasons}
 
 
@@ -1401,6 +1595,12 @@ def render(result):
                      f"未通过 {len(item['failed'])}")
         for failed in item["failed"]:
             lines.append(f"      - {failed['id']}：{'；'.join(failed['problems'])}")
+    evidence = result.get("ci_evidence") or []
+    if evidence:
+        lines.append("CI 证据回执（#957，单元行引用的 CI 结果；写明路径，候选与 CI 所在 SHA 不同时写明依据）：")
+        for item in evidence:
+            lines.append(f"  候选 {item['candidate']}；CI 所在 {item['ci_sha']}；状态 {item['state'] or '无'}；"
+                         f"路径 {item.get('path') or '无'}；依据 {item['basis'] or '不成立'}；行 {', '.join(item['rows'])}")
     fake = result["fake"]
     lines.append(f"fake 检查：登记表改动 {', '.join(fake['register_changed']) or '无'}；"
                  f"无新增差异核对行 {', '.join(fake['no_new_diff']) or '无'}")
@@ -1504,8 +1704,9 @@ def main(argv=None):
         revisions = inspect_revisions(args.repo, changes["head"], revision_refs(matrix, changes["head"]))
         shas = ci_revisions(matrix, changes["head"], revisions)
         if shas:
-            fetch = gh_fetch(args.repo) if not os.environ.get(STATUS_FILE_VARIABLE) and shutil.which("gh") else None
-            ci = ci_states(shas, os.environ, fetch)
+            online = not os.environ.get(STATUS_FILE_VARIABLE) and not os.environ.get(RUNS_FILE_VARIABLE) and shutil.which("gh")
+            ci = ci_states(shas, os.environ, gh_fetch(args.repo) if online else None,
+                           gh_runs_fetch(args.repo) if online else None)
     key_reports = {}
     for name, given in (("dev-test", args.smoke_report), ("prod", args.prod_key_report)):
         if given:

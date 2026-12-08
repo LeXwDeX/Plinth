@@ -14,8 +14,14 @@ ROOT = Path(__file__).resolve().parents[2]
 # names the retired rules on purpose) are not scanned for retired claims.
 TIMING_DOCS = ("dev_test.md", "docs/deployment.md", "docs/architecture.md", "docs/acceptance-1.0.md",
                "CONTRIBUTING.md", "docs/specgit-project-integration.md")
-# AGENTS.md carries no CI rules at all since #889 (dev_test.md section 2 is the only source); it is still scanned.
-SCANNED_DOCS = ("AGENTS.md",) + TIMING_DOCS + ("docs/regression-matrix.md",)
+# #957: dev_test.md section 2 "CI/CD 流程总览" is the only place that describes who triggers CI, how often and over which
+# path; every other document carries a pointer to it (AGENTS.md one sentence, no other CI rules, since #889).
+OVERVIEW = "CI/CD 流程总览"
+SCANNED_DOCS = ("AGENTS.md",) + TIMING_DOCS + ("docs/regression-matrix.md", "dev_ops.md")
+POINTER_DOCS = ("AGENTS.md", "docs/deployment.md", "docs/specgit-project-integration.md", "docs/architecture.md",
+                "docs/acceptance-1.0.md", "CONTRIBUTING.md", "dev_ops.md", "docs/regression-matrix.md")
+STAGES = ("①开发中", "②任务收尾", "③合并", "④发布候选冻结", "⑤发布门禁", "⑥dev-test 发布与验收", "⑦prod 预准备与激活")
+FALLBACK_CHAIN = re.compile(r"自建 runner 上的 Actions[^\n]*>[^\n]*dev-test 主机 CI[^\n]*>[^\n]*GitHub 托管 runner 上的 Actions")
 
 DEVELOPMENT_RUNS_NO_CI = re.compile(r"(开发过程|开发期)[^。\n]{0,40}不(运行|读|触发)\s*(CI|GitHub Actions|Actions)")
 
@@ -30,6 +36,22 @@ RETIRED = {
     "pre-push 跑本地十项": r"每个分支推送时 pre-push 会跑本地十项",
     "外部 PR 需要 CI 全部通过": r"外部贡献者的 PR 需要 CI 全部通过|merged after all CI checks pass",
     "主机 CI 时机由全局指令规定": r"主机 CI 何时运行由维护者的全局 agent 指令规定",
+    # #957: one path before a release, one run per tree.
+    "reviewer 可触发任一条 CI 路径": r"可手动触发任一|两者都可手动触发|reviewer[^。\n]{0,30}可(手动)?触发任一",
+    "两条 CI 路径并存": r"两条 CI 路径(都)?(并存|保留|都只手动触发)|并存保留|并存、都保留|并存、都只手动触发|两个 CI 路径并存",
+    "主机 CI 不对 PR head 运行": r"对 PR head 不运行|不对 PR head 运行",
+    "Actions 已停用": r"Actions 已手动停用|目前手动停用|Actions[^。\n]{0,10}已停用",
+    # #957 (maintainer, 2026-12-08): CI only after code-review, only by the reviewer, at best once before a release;
+    # Actions runs on the self-built runner, never on a hosted one.
+    "由主对话触发 CI": r"由主对话(来)?触发|主对话[^。\n]{0,12}负责触发|reviewer 不手动触发",
+    "开发期手动运行 run.py 诊断": r"开发期(可以|允许)?(按需)?手动运行 ?`?python3 scripts/host-ci/run\.py|按需手动运行 ?`?python3 scripts/host-ci/run\.py|开发期可以按需手动运行",
+    "维护者按需手动运行 CI": r"由维护者或审查修复那一轮按需运行|由 reviewer 或维护者在需要时手动运行|由维护者手动运行|维护者可对目标分支、发布候选的精确",
+    "手动运行落回托管 runner": r"落回 GitHub 托管|走托管 runner|由托管 runner 完成|走 GitHub 托管的 `?ubuntu-latest|托管 `ubuntu-latest`",
+    # #957 (maintainer, 2026-12-08): the paths are a fallback chain (self-built runner Actions > dev-test host CI >
+    # GitHub-hosted Actions); the gate accepts any of them. The single-path wording is retired.
+    "发布门禁只认 host-ci/gates": r"只认 ?`?host-ci/gates|只认主机 CI|发布前 CI 只有一条路径|只走主机 CI 一条路径|只走主机 CI（",
+    "Actions 只在主机不可用时替代": r"只在主机(CI )?不可用时|不替代 ?`?host-ci/gates|Actions[^。\n]{0,20}不替代",
+    "自建 runner 无条件、不换 runner": r"无条件(使用|跑在|跑)自建 runner|没有落回其他 runner|不换 runner|无条件使用同一组自建 runner",
 }
 
 
@@ -52,11 +74,81 @@ class CITimingTests(unittest.TestCase):
                     found = re.search(pattern, text)
                     self.assertIsNone(found, f"{path} states the retired claim 「{name}」: {found and found[0]}")
 
-    def test_agents_md_carries_no_ci_rules(self):
-        # #889: CI rules live in dev_test.md section 2 and docs/deployment.md only.
+    def test_the_gate_rules_text_outside_its_change_log_keeps_the_single_path_wording(self):
+        rules = read("docs/release-gate.md").split("## 变更记录", 1)[0]
+        for name, pattern in RETIRED.items():
+            with self.subTest(claim=name):
+                self.assertIsNone(re.search(pattern, rules), f"docs/release-gate.md states the retired claim 「{name}」")
+        header = read(".github/workflows/ci.yml").split("\nname: CI", 1)[0]
+        for name, pattern in RETIRED.items():
+            with self.subTest(claim=name, path="ci.yml"):
+                self.assertIsNone(re.search(pattern, header), f"ci.yml header states the retired claim 「{name}」")
+
+    def test_the_overview_in_dev_test_has_the_seven_stages_and_the_fallback_chain(self):
+        """#957: dev_test.md section 2 is the one place with the CI/CD overview."""
+        dev = read("dev_test.md")
+        self.assertEqual(dev.count("### CI/CD 流程总览"), 1)
+        overview = dev.split("### CI/CD 流程总览", 1)[1].split("\n### ", 1)[0]
+        position = -1
+        for stage in STAGES:
+            with self.subTest(stage=stage):
+                found = overview.find("| " + stage + " |")
+                self.assertGreater(found, position, f"stage {stage} is missing or out of order in the overview")
+                position = found
+        self.assertRegex(overview, FALLBACK_CHAIN)
+        for needle in ("只能由 reviewer 触发", "最佳情况下只触发一次", "同一棵树只过一次", "active", "CodeQL", "不计入「CI 次数」",
+                       "同一候选（同一棵树）只走链上一条", "不并行跑两条", "runner=github-hosted"):
+            with self.subTest(needle=needle):
+                self.assertIn(needle, overview)
+        self.assertIn("`--force`", dev)
+        self.assertRegex(overview, r"code-review[^\n]{0,60}之后", "CI is triggered only after a code-review")
+
+    def test_the_overview_says_issues_and_prs_do_not_deal_with_ci(self):
+        overview = read("dev_test.md").split("### CI/CD 流程总览", 1)[1].split("\n### ", 1)[0]
+        self.assertIn("**Issue 与 PR 不干涉 CI**", overview)
+        for needle in ("不写触发 CI 的步骤", "「CI 通过」", "Issue 验收项", "PR 合并条件", "历史 Issue 里与此不一致的旧措辞以本节为准"):
+            with self.subTest(needle=needle):
+                self.assertIn(needle, overview)
+
+    def test_other_documents_only_point_to_the_overview(self):
+        """#957: no other document restates the fallback chain; each one that talks about CI points to the overview."""
+        header = read(".github/workflows/ci.yml").split("\nname: CI", 1)[0]
+        for path in POINTER_DOCS:
+            text = read(path)
+            with self.subTest(path=path, topic="pointer"):
+                self.assertIn(OVERVIEW, text, f"{path} should point to dev_test.md section 2 「{OVERVIEW}」")
+            with self.subTest(path=path, topic="no chain"):
+                self.assertIsNone(FALLBACK_CHAIN.search(text), f"{path} restates the fallback chain")
+        rules = read("docs/release-gate.md").split("## 变更记录", 1)[0]
+        self.assertIn(OVERVIEW, rules)
+        self.assertIsNone(FALLBACK_CHAIN.search(rules), "docs/release-gate.md restates the fallback chain")
+        self.assertIn(OVERVIEW, header)
+        self.assertRegex(header, r"active", "the ci.yml header says Actions is enabled (the API reads back active), not disabled")
+
+    def test_the_gate_rules_describe_the_accepted_paths(self):
+        rules = read("docs/release-gate.md").split("## 变更记录", 1)[0]
+        for needle in ("自建 runner 上 Actions", "dev-test 主机 CI", "GitHub 托管 runner 上 Actions", "路径", "RELEASE_GATE_RUNS_FILE",
+                       "`status=completed`", "`conclusion=success`", "失败、取消或未完成的不算"):
+            with self.subTest(needle=needle):
+                self.assertIn(needle, rules)
+
+    def test_the_ci_workflow_routes_the_runner_by_one_input(self):
+        workflow = read(".github/workflows/ci.yml")
+        route = "${{ inputs.runner == 'github-hosted' && 'ubuntu-latest' || fromJSON('[\"self-hosted\",\"Linux\",\"X64\",\"azure-f16\"]') }}"
+        self.assertEqual(workflow.count("runs-on: " + route), 3)
+        self.assertEqual(workflow.count("ubuntu-latest"), 3, "the hosted runner label only appears in the three routes")
+
+    def test_agents_md_only_points_to_the_overview(self):
+        # #889: CI rules live in dev_test.md section 2; #957: AGENTS.md carries one pointer sentence.
         # re.ASCII: without it CJK counts as a word character, so "主机CI" would slip past \bCI\b.
-        found = re.search(r"\bCI\b|GitHub Actions|host-ci|workflow_dispatch|ci\.yml", read("AGENTS.md"), re.ASCII)
-        self.assertIsNone(found, f"AGENTS.md must not carry CI rules (#889): {found and found[0]}")
+        lines = read("AGENTS.md").splitlines()
+        pointers = [line for line in lines if OVERVIEW in line]
+        self.assertEqual(len(pointers), 1, "AGENTS.md has exactly one line that points to the CI/CD overview")
+        for needle in ("不自行触发 CI", "Issue、PR", "新对话直接遵循该节"):
+            self.assertIn(needle, pointers[0])
+        rest = "\n".join(line for line in lines if OVERVIEW not in line)
+        found = re.search(r"\bCI\b|GitHub Actions|host-ci|workflow_dispatch|ci\.yml", rest, re.ASCII)
+        self.assertIsNone(found, f"AGENTS.md must not carry other CI rules (#889): {found and found[0]}")
 
     def test_the_regression_matrix_has_no_actions_gate(self):
         text = read("docs/regression-matrix.md")
