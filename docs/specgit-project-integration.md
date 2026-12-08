@@ -91,7 +91,7 @@ Issue 保存验收逐项结果、精确 source/deployment SHA、环境、关键�
 
 ### 每个 PR head 一个有界观察者
 
-开发期 PR 不运行 CI（`dev_test.md` §2），观察者不用来等 CI；它只用于两件事：Codex 对当前 head 的审核，以及发布候选的 CI（reviewer 发布轮里的主机 CI，提交状态 `host-ci/gates`，见 `dev_test.md` §2「主机 CI」）。发布前 CI 只走主机 CI 一条路径，手动触发的 Actions `ci.yml` 只在主机不可用时替代，同一候选两条路径不能都跑；同一棵树只过一次（`run.py` 开跑前预检，同树沿用已有结果，#957）。PR 上看到的 CodeQL 是 GitHub 默认设置下的自动安全扫描，不属于 CI，不计入次数。下面关于 CI 状态的要求只适用于后者。
+开发期 PR 不运行 CI（`dev_test.md` §2），观察者不用来等 CI；它只用于两件事：Codex 对当前 head 的审核，以及发布候选的 CI（reviewer 发布轮里取得，触发人、路径、次数与证据见 `dev_test.md` §2「CI/CD 流程总览」，#957）。PR 上看到的 CodeQL 是 GitHub 默认设置下的自动安全扫描，不属于 CI，不计入次数。下面关于 CI 状态的要求只适用于后者。
 
 指定一个 Agent 负责一个明确 PR、完整 head SHA 和稳定 session；其他 Agent 向该负责人汇总，不同时轮询同一流水线。使用安装版支持的 `specgit watch --request <iid> --session <stable-id> --goal checks --timeout-seconds 1800 --poll-seconds 60 --json`，或一个有明确截止时间的原生轮询循环。`watch` 的参数范围先以本机 schema 核对。读取命令退出码之后还须检查报告中的实际 CI 状态；退出 0 不代表 CI 通过。
 

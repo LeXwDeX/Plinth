@@ -3,6 +3,10 @@
 
     python3 scripts/host-ci/run.py HEAD          # or any commit-ish; it is resolved to a full SHA
 
+Who and when (#957, dev_test.md section 2): CI is triggered only after a code-review and only by the reviewer, in the release
+round, on the release candidate, at best once before a release; development, pushes, PRs and merges do not run it, and there is
+no manual diagnosis run (use the narrow local tests or scripts/verify-local.py). --force and --workflows follow the same rule.
+
 It bundles that commit, uploads the bundle to the host named by the `dev-test` entry of
 the untracked environments file, runs `GOFLAGS=-p=4 python3 scripts/verify-local.py --race
 --force` plus the external-link check in a one-off container (no network, 4 CPUs, 8 GiB,
@@ -33,7 +37,7 @@ stops with exit 0 when `host-ci/gates` is already `success` there, printing that
 looks, among the latest commits of origin/main (merge commits and the PR heads they merge included), for a commit
 with the same tree that has a `host-ci/gates` success and reuses that, naming the source SHA; nothing is run and
 no status is written for the target. A docs fast path success is reused only for a docs-only target. --force skips
-both lookups (diagnosis, reruns). A status that cannot be read (no gh, no GitHub origin) only warns and the run
+both lookups (a deliberate rerun). A status that cannot be read (no gh, no GitHub origin) only warns and the run
 goes on. The status it writes carries `tree=<12 hex digits>` so a later lookup can match on it.
 
 The gate logic is not in this tool: it is `scripts/verify-local.py` plus the image built
@@ -540,14 +544,20 @@ def existing_gates_result(repo, sha, tree, docs_only):
     'sha' (success on the commit itself) or 'tree' (success on a commit with the same tree, #957). A recorded failure on the
     commit itself is not overridden: it is run again. A docs fast path success only stands for a docs-only target."""
     slug = repo_slug(repo)
+
+    def covers(status):
+        return status['state'] == 'success' and (docs_only or not status['description'].startswith(DOCS_STATUS_PREFIX))
+
     own = gates_status(slug, sha, repo)
-    if own and own['state'] == 'success':
+    if own and covers(own):
         return 'sha', sha, own, slug
-    if own and own['state'] in ('failure', 'error'):
+    # A failure is run again; so is a docs fast path success when the full gates are wanted (--no-docs-fast-path, or the
+    # commit is no longer docs-only), since it never ran them.
+    if own and own['state'] in ('failure', 'error', 'success'):
         return None
     for commit in same_tree_commits(repo, sha, tree):
         status = gates_status(slug, commit, repo)
-        if status and status['state'] == 'success' and (docs_only or not status['description'].startswith(DOCS_STATUS_PREFIX)):
+        if status and covers(status):
             return 'tree', commit, status, slug
     return None
 
@@ -561,7 +571,7 @@ def print_existing_result(existing, sha, tree):
         print(f'[host-ci] tree {tree[:12]} of {sha} already passed: {GATES_CONTEXT} is success on {source} '
               f'(same tree; reused, no status is written for {sha[:12]}): {status["description"]}')
     print(f'[host-ci] result: {link}')
-    print('[host-ci] nothing was run; --force runs the gates again (diagnosis, a deliberate rerun)')
+    print('[host-ci] nothing was run; --force runs the gates again (a deliberate rerun)')
 
 
 def write_status(repo, sha, result, target_url=None):
@@ -599,7 +609,7 @@ def main(argv=None):
     parser.add_argument('--slots', type=int, default=None, help=f"parallel run slots on the host, 1-4 (default {LIMIT_DEFAULTS['slots']}: parallel runs are opt-in)")
     parser.add_argument('--min-mem-floor-gib', type=float, default=None, help=f"runtime guard: the container is killed when host MemAvailable falls below this many GiB (default {LIMIT_DEFAULTS['min_mem_floor_gib']})")
     parser.add_argument('--workflows', action='store_true', help='replay .github/workflows (the workflow_dispatch event) with pinned act instead of the gate image')
-    parser.add_argument('--act-job', default='', help='with --workflows: only this job (diagnosis; the status says so)')
+    parser.add_argument('--act-job', default='', help='with --workflows: only this job (the status says so)')
     parser.add_argument('--no-docs-fast-path', action='store_true', help='run the full gates even when only Markdown changed since merge-base(origin/main)')
     parser.add_argument('--force', action='store_true', help='gates mode: run even though the commit or a commit with the same tree already has a host-ci/gates success')
     parser.add_argument('--no-status', action='store_true', help='do not write the commit status')

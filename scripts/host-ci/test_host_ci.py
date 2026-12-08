@@ -449,8 +449,8 @@ class WorkflowReplay(unittest.TestCase):
         options = command[command.index('--container-options') + 1]
         for fragment in ('--cpus 4', f'--memory {DEFAULT_MEMORY_GIB}g', f'--memory-swap {DEFAULT_MEMORY_GIB}g', 'no-new-privileges', host_run.LABEL, '--label plinth.host-ci.slot=0'):
             self.assertIn(fragment, options)
-        self.assertIn('ubuntu-latest=plinth-ci-act:abc', command)
-        self.assertIn('azure-f16=plinth-ci-act:abc', command)  # self-hosted label of the route expression (push main / same-repo PRs, #685)
+        self.assertIn('ubuntu-latest=plinth-ci-act:abc', command)  # kept for replaying older commits that routed to it
+        self.assertIn('azure-f16=plinth-ci-act:abc', command)  # the self-built runner label every job of ci.yml uses (#685, #957)
         self.assertIn('plinth-azure=plinth-ci-act:abc', command)  # kept for replaying older commits with the Azure race route (#78)
         self.assertEqual(command[command.index('-W') + 1], '/ci/run/r1/src/.github/workflows/ci.yml')  # only ci.yml is replayed
         self.assertIn('--pull=false', command)  # the derived image exists only locally; act must not try to pull it
@@ -461,13 +461,15 @@ class WorkflowReplay(unittest.TestCase):
 
     def test_every_runner_label_the_workflow_routes_to_is_mapped_to_the_runner_image(self):
         # act picks the first label of runs-on that has a -P mapping; generic self-hosted labels are not mapped.
+        # Since #957 the default is the self-built runner (azure-f16); ubuntu-latest is the explicit last-fallback input.
         workflow = (HERE.parent.parent / '.github' / 'workflows' / 'ci.yml').read_text()
         routes = re.findall(r'^ {4}runs-on: (.+)$', workflow, re.M)
         self.assertEqual(len(routes), 3)
+        self.assertEqual(len(set(routes)), 1)  # the same expression in all three jobs
         labels = set()
         for route in routes:
             labels.update(label for listed in re.findall(r"fromJSON\('(\[[^']*\])'\)", route) for label in json.loads(listed))
-            labels.update(re.findall(r"\|\| '([\w.-]+)'", route) or [route.strip()])
+            labels.update(re.findall(r"&& '([\w.-]+)'", route))
         specific = labels - {'self-hosted', 'Linux', 'X64'}
         self.assertEqual(specific, {'azure-f16', 'ubuntu-latest'})
         args = preflight_args(act_cache=Path('/c'), runner_image='i', runner_name='plinth-ci-act:abc', act_job='', run_id='r1')
@@ -476,9 +478,9 @@ class WorkflowReplay(unittest.TestCase):
         self.assertLessEqual(specific, mapped)
         self.assertEqual({command[i + 1].split('=')[1] for i, part in enumerate(command) if part == '-P'}, {'plinth-ci-act:abc'})
 
-    def test_the_replayed_event_is_the_manual_dispatch_ci_yml_declares_and_it_takes_the_hosted_route(self):
-        # ci.yml only has workflow_dispatch (#876), so it is the one event replayed (#900); the route
-        # expression sends a manual run to ubuntu-latest, which is mapped to the limited runner image.
+    def test_the_replayed_event_is_the_manual_dispatch_ci_yml_declares_and_it_takes_the_self_built_runner(self):
+        # ci.yml only has workflow_dispatch (#876), so it is the one event replayed (#900); every job runs on the
+        # self-built runner label by default (#957), which is mapped to the limited runner image.
         self.assertEqual(host_run.EVENTS, ('workflow_dispatch',))
         payload = host_run.event_payload('workflow_dispatch', 'owner/repo')
         self.assertEqual((payload['ref'], payload['inputs'], payload['repository']['full_name']), ('refs/heads/main', {}, 'owner/repo'))
@@ -1061,12 +1063,21 @@ class OncePerTree(unittest.TestCase):
         docs = self.success(f'{run.DOCS_FAST_PATH_TESTS_LABEL}: 3/3 checks passed; tree={self.tree[:12]}')
         code, out, read, full = self.main(self.merge, {self.head: docs})
         self.assertEqual((code, full), (2, True))
-        with mock.patch.object(run, 'docs_change_set', return_value=(self.base, ['docs/a.md'])):
-            read_docs = []
-            status = lambda slug, commit, repo: read_docs.append(commit) or ({self.head: docs}.get(commit))
-            with mock.patch.object(run, 'gates_status', status), mock.patch.object(run.sys, 'stdout', io.StringIO()):
-                found = run.existing_gates_result(self.repo, self.merge, self.tree, True)
-        self.assertEqual(found[:2], ('tree', self.head))
+        # A docs-only target (main() decides it from docs_change_set) reuses it and runs nothing.
+        out = io.StringIO()
+        with mock.patch.object(run, 'docs_change_set', return_value=(self.base, ['docs/a.md'])), \
+                mock.patch.object(run, 'gates_status', lambda slug, commit, repo: {self.head: docs}.get(commit)), \
+                mock.patch.object(run, 'run_docs_fast_path', side_effect=AssertionError('docs fast path reached')), \
+                mock.patch.object(run.sys, 'stdout', out), mock.patch.object(run.sys, 'stderr', io.StringIO()):
+            code = run.main([self.merge, '--repo', str(self.repo), '--out', str(self.repo / 'out')])
+        self.assertEqual(code, 0)
+        self.assertIn(self.head, out.getvalue())
+
+    def test_a_docs_fast_path_success_on_the_sha_itself_does_not_stand_in_for_the_full_gates(self):
+        # --no-docs-fast-path asks for the full gates; an earlier fast path success on the same SHA never ran them.
+        docs = self.success(f'{run.DOCS_FAST_PATH_TESTS_LABEL}: 3/3 checks passed; tree={self.tree[:12]}')
+        code, out, read, full = self.main(self.merge, {self.merge: docs, self.head: self.success()})
+        self.assertEqual((code, full, read), (2, True, [self.merge]))
 
     def test_a_status_that_cannot_be_read_warns_and_the_run_goes_on(self):
         def unreadable(slug, commit, repo):

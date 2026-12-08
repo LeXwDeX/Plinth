@@ -18,11 +18,12 @@ import { isAlias, parseDocument, visit } from 'yaml';
  *   `verify-local.py --race`，其 GOFLAGS 不得带入跳过或削弱测试的开关；
  * - ci.yml 用 yaml 库结构化解析（#86）：引号键、流式 `{}`、锚点别名等写法都归一成同一结构，
  *   门禁步骤上出现 if、continue-on-error、shell、env 等字段，或作业级 if/needs/strategy，都会被拒绝。
- * - 触发（#876、#900）：ci.yml 的 `on:` 只有 workflow_dispatch，没有 pull_request、push 等自动触发；开发过程不自动跑 CI，
- *   本工作流只手动触发（reviewer 发布轮或维护者按需运行）；发布门禁核对的证据是主机 CI（`host-ci/gates`），
- *   两者并存，工作流版本与 Dockerfile.go-runtime 一致，主机 CI 入口的 Node/Go 版本取自 Dockerfile.go-runtime。
- * - runner 路由（#685）：三个作业的 runs-on 都等于同一条受控表达式（同仓库 PR 与 push main 走自托管的分支保留，但这两个事件
- *   已不触发工作流；手动运行与 fork PR 走 ubuntu-latest），并按事件求值核对；`self-hosted` 只允许出现在这条表达式里。
+ * - 触发（#876、#900、#957）：ci.yml 的 `on:` 只有 workflow_dispatch（唯一输入 `runner`），没有 pull_request、push 等自动触发；开发过程不自动跑 CI，
+ *   CI 只在 code-review 之后触发，且只能由 reviewer 触发，发布前最佳情况只触发一次；取得 CI 结果是 fallback 链（自建 runner 上的 Actions >
+ *   dev-test 主机 CI > GitHub 托管 runner 上的 Actions），发布门禁认可链上任一路径；工作流版本与 Dockerfile.go-runtime 一致，
+ *   主机 CI 入口的 Node/Go 版本取自 Dockerfile.go-runtime。
+ * - runner（#685、#957）：三个作业的 runs-on 逐字等于同一条表达式：输入 `runner` 默认 self-hosted（自建 runner），只有显式选 github-hosted 才用托管 runner；
+ *   该表达式按输入值求值核对，`ubuntu-latest` 与 `self-hosted` 只允许出现在该表达式与输入定义里。
  * 其余检查（并发分组、权限）仍按文本解析，只依赖这些文件现有的固定写法；写法变了先改这里的解析。
  */
 const read = (path: string) => readFileSync(path, 'utf8');
@@ -106,26 +107,34 @@ function localArgvProblems(local: LocalGate, gate: Gate): string[] {
 }
 
 /**
- * Runner routing (#646, #685). Every gate job uses this one expression: a push to main and a pull
- * request from a branch of this repository run on the self-hosted runner (label azure-f16, a plain
- * custom label that no longer means Azure); a fork pull request and a manual run fall back to
- * GitHub-hosted ubuntu-latest, so fork code never reaches the self-hosted machine and a manual
- * dispatch is the fallback when that runner is offline. `self-hosted` may appear nowhere else.
- * This is a routing rule, not an isolation boundary: a same-repository pull request can still edit
- * this workflow, so workflow changes are reviewed before merge.
+ * Runner (#646, #685, #957). Every gate job uses this one expression: the manual run input `runner` defaults to the
+ * self-built runner (label azure-f16, a plain custom label that no longer means Azure) and only an explicit
+ * `github-hosted` selects ubuntu-latest, the last fallback after the self-built runner and the dev-test host CI.
+ * The self-built runner is shared by several projects and is not ephemeral, so every job starts from a clean
+ * checkout and the workflow uses no custom secret. `self-hosted` and `ubuntu-latest` may appear nowhere else
+ * (the input definition excepted). This is not an isolation boundary: a same-repository branch can still edit this
+ * workflow, so workflow changes are reviewed before merge.
  */
 const hostedRunner = 'ubuntu-latest';
 const selfHostedLabels = ['self-hosted', 'Linux', 'X64', 'azure-f16'];
-const forkCheck = ' && github.event.pull_request.head.repo.full_name == github.repository';
-const runnerRoute = "${{ (github.event_name == 'push' && github.ref == 'refs/heads/main' || github.event_name == 'pull_request'"
-  + `${forkCheck}) && fromJSON('${JSON.stringify(selfHostedLabels)}') || '${hostedRunner}' }}`;
+const runnerRoute = "${{ inputs.runner == 'github-hosted' && 'ubuntu-latest' || fromJSON('" + JSON.stringify(selfHostedLabels) + "') }}";
+const runnerInput = `    inputs:
+      runner:
+        description: 运行在哪类 runner：self-hosted 为自建 runner（默认，首选）；github-hosted 只在自建 runner 与 dev-test 主机 CI 都不可用时作最后兜底
+        type: choice
+        options:
+          - self-hosted
+          - github-hosted
+        default: self-hosted
+`;
 const concurrencyGroup = 'ci-${{ github.workflow }}-${{ github.event.pull_request.number || github.ref }}';
 
-/** The workflow text with the controlled route expression cut out: what is left must not mention a self-hosted runner. */
-const outsideRoute = (text: string) => text.split(runnerRoute).join('');
+/** The workflow text with the route expression and the input definition cut out: what is left must not mention either runner. */
+const outsideRoute = (text: string) => text.split(runnerRoute).join('').replace(runnerInput, '');
 /** Any mention of the `secrets` context: `secrets.X`, `secrets['X']`, `toJSON(secrets)` and `secrets: inherit` alike. */
 const referencesSecrets = (text: string) => /\bsecrets\b/.test(text);
 const SELF_HOSTED_MARKERS = /self-hosted|plinth-azure|plinth-trusted-ci|use_self_hosted/;
+const HOSTED_RUNNER_MARKERS = /ubuntu-|windows-|macos-|fromJSON/i;
 
 function hasRunnerRoute(text: string): boolean {
   let workflow: Json;
@@ -138,62 +147,55 @@ function hasRunnerRoute(text: string): boolean {
   const expressions = [...text.matchAll(/^ {4}runs-on: (.+)$/gm)].map((match) => match[1].trim());
   return jobs.length === 3 && jobs.every((job) => isMap(job) && job['runs-on'] === runnerRoute)
     && expressions.length === 3 && expressions.every((expression) => expression === runnerRoute)
-    && !SELF_HOSTED_MARKERS.test(outsideRoute(text));
+    && !SELF_HOSTED_MARKERS.test(outsideRoute(text)) && !HOSTED_RUNNER_MARKERS.test(outsideRoute(text))
+    && text.includes(runnerInput);
 }
 
 interface RouteContext {
-  event_name: string;
-  ref: string;
-  repository: string;
-  event: { pull_request?: { head: { repo: { full_name: string } } } };
+  inputs: { runner?: string | null };
 }
 
 /**
- * Evaluates a runs-on expression of the route's shape for one event. Only `github.*` paths, string
- * literals, `==`, `&&`, `||`, parentheses and `fromJSON('[...]')` are accepted; `&&` binds tighter
- * than `||` and both return an operand, as in GitHub expressions. Missing paths read as null.
- * String comparison is exact here (GitHub's is case-insensitive); the cases below do not differ by case.
+ * Evaluates a runs-on expression of the route's shape for one manual run. Only `inputs.*` paths, string literals,
+ * `==`, `&&`, `||`, parentheses and `fromJSON('[...]')` are accepted; `&&` binds tighter than `||` and both return an
+ * operand, as in GitHub expressions. A missing input reads as null. String comparison is exact here (GitHub's is
+ * case-insensitive); the cases below do not differ by case.
  */
-function evaluateRoute(expression: string, github: RouteContext): unknown {
+function evaluateRoute(expression: string, context: RouteContext): unknown {
   const body = /^\$\{\{ (.+) \}\}$/.exec(expression)?.[1];
   if (!body) throw new Error(`not a single expression: ${expression}`);
   const withoutStrings = body.replace(/'[^']*'/g, "''");
-  // Strip every allowed token one kind at a time (no nested quantifiers); anything left over is unsupported.
   const leftover = withoutStrings
     .replace(/fromJSON\(''\)/g, '')
-    .replace(/github(?:\.\w+)+/g, '')
+    .replace(/inputs(?:\.\w+)+/g, '')
     .replace(/''|==|&&|\|\||[()\s]/g, '');
-  if (leftover !== '') {
-    throw new Error(`unsupported expression: ${expression}`);
-  }
-  const lookup = (path: string) => path.split('.').slice(1).reduce<unknown>((value, key) => (isMap(value) ? value[key] ?? null : null), github);
+  if (leftover !== '') throw new Error(`unsupported expression: ${expression}`);
+  const lookup = (path: string) => path.split('.').slice(1).reduce<unknown>((value, key) => (isMap(value) ? value[key] ?? null : null), context.inputs as Json);
   const js = body
     .replace(/fromJSON\('([^']*)'\)/g, (_, json: string) => JSON.stringify(JSON.parse(json)))
     .replace(/'([^']*)'/g, (_, literal: string) => JSON.stringify(literal))
-    .replace(/github(?:\.\w+)+/g, (path) => JSON.stringify(lookup(path)))
+    .replace(/inputs(?:\.\w+)+/g, (path) => JSON.stringify(lookup(path)))
     .replace(/==/g, '===');
   return new Function(`return (${js});`)();
 }
 
-const ROUTE_CASES: { name: string; github: RouteContext; selfHosted: boolean }[] = [
-  { name: 'push to main', github: { event_name: 'push', ref: 'refs/heads/main', repository: 'owner/repo', event: {} }, selfHosted: true },
-  { name: 'push to another branch', github: { event_name: 'push', ref: 'refs/heads/topic', repository: 'owner/repo', event: {} }, selfHosted: false },
-  { name: 'same-repository pull request', github: { event_name: 'pull_request', ref: 'refs/pull/1/merge', repository: 'owner/repo', event: { pull_request: { head: { repo: { full_name: 'owner/repo' } } } } }, selfHosted: true },
-  { name: 'fork pull request', github: { event_name: 'pull_request', ref: 'refs/pull/2/merge', repository: 'owner/repo', event: { pull_request: { head: { repo: { full_name: 'someone/repo' } } } } }, selfHosted: false },
-  { name: 'manual run on main', github: { event_name: 'workflow_dispatch', ref: 'refs/heads/main', repository: 'owner/repo', event: {} }, selfHosted: false },
-  { name: 'manual run on a fallback branch', github: { event_name: 'workflow_dispatch', ref: 'refs/heads/ci-verify-0123abcd', repository: 'owner/repo', event: {} }, selfHosted: false },
+const ROUTE_CASES: { name: string; context: RouteContext; expected: unknown }[] = [
+  { name: 'default run (no input given, as act replays it)', context: { inputs: {} }, expected: selfHostedLabels },
+  { name: 'run with the default input', context: { inputs: { runner: 'self-hosted' } }, expected: selfHostedLabels },
+  { name: 'run with an empty input', context: { inputs: { runner: '' } }, expected: selfHostedLabels },
+  { name: 'run with an unknown input', context: { inputs: { runner: 'something-else' } }, expected: selfHostedLabels },
+  { name: 'run that asks for the GitHub-hosted last fallback', context: { inputs: { runner: 'github-hosted' } }, expected: hostedRunner },
 ];
 
-/** Events the expression routes to the wrong runner, or to anything but the two allowed label sets. */
+/** Inputs the expression routes to the wrong runner, or that it cannot be evaluated for. */
 function routeProblems(expression: string): string[] {
-  return ROUTE_CASES.flatMap(({ name, github, selfHosted }) => {
+  return ROUTE_CASES.flatMap(({ name, context, expected }) => {
     let runner: unknown;
     try {
-      runner = evaluateRoute(expression, github);
+      runner = evaluateRoute(expression, context);
     } catch (error) {
       return [`${name}: ${(error as Error).message}`];
     }
-    const expected = selfHosted ? selfHostedLabels : hostedRunner;
     return JSON.stringify(runner) === JSON.stringify(expected) ? [] : [`${name}: routed to ${JSON.stringify(runner)}, expected ${JSON.stringify(expected)}`];
   });
 }
@@ -397,34 +399,41 @@ describe('CI and local gate parity with dev_test.md §2', () => {
     uses.forEach((ref) => expect(ref).toMatch(/^[\w.-]+\/[\w.-]+@[0-9a-f]{40}$/));
   });
 
-  it('routes every gate job with the one controlled runner expression', () => {
+  it('runs every gate job with the one runner expression, self-built by default (#957)', () => {
     const text = read('.github/workflows/ci.yml');
     expect(hasRunnerRoute(text)).toBe(true);
     expect(text.split(runnerRoute)).toHaveLength(4);
     expect(outsideRoute(text)).not.toMatch(SELF_HOSTED_MARKERS);
-    // Any other runs-on fails: a bare label, a fixed label set, the old routes, one job off the route.
+    expect(outsideRoute(text)).not.toMatch(HOSTED_RUNNER_MARKERS);
+    // Any other runs-on fails: a bare label, a hosted default, a fixed list, one job off the expression.
     const withRoute = (replacement: string) => text.replaceAll(runnerRoute, replacement);
-    expect(hasRunnerRoute(withRoute(hostedRunner))).toBe(false);
+    expect(hasRunnerRoute(withRoute('ubuntu-latest'))).toBe(false);
     expect(hasRunnerRoute(withRoute('self-hosted'))).toBe(false);
-    expect(hasRunnerRoute(withRoute(`\${{ fromJSON('${JSON.stringify(selfHostedLabels)}') }}`))).toBe(false);
-    expect(hasRunnerRoute(withRoute("${{ fromJSON('[\"self-hosted\",\"Linux\",\"X64\",\"plinth-trusted-ci\"]') }}"))).toBe(false);
-    expect(hasRunnerRoute(text.replace(runnerRoute, hostedRunner))).toBe(false);
-    // Dropping the fork check would send fork pull requests to the self-hosted runner.
-    expect(hasRunnerRoute(text.replaceAll(forkCheck, ''))).toBe(false);
-    // self-hosted is allowed only inside the route expression, not in a comment, env or step.
+    expect(hasRunnerRoute(withRoute('[self-hosted, Linux, X64, azure-f16]'))).toBe(false);
+    expect(hasRunnerRoute(withRoute(runnerRoute.replace('github-hosted', 'self-hosted')))).toBe(false);
+    expect(hasRunnerRoute(text.replace(runnerRoute, 'ubuntu-latest'))).toBe(false);
+    // ubuntu-latest and self-hosted are allowed only in the expression and the input definition.
+    expect(hasRunnerRoute(text.replace('\nname: CI\n', '\n# 手动运行落回 ubuntu-latest\nname: CI\n'))).toBe(false);
     expect(hasRunnerRoute(text.replace('\nname: CI\n', '\n# runs-on: [self-hosted]\nname: CI\n'))).toBe(false);
     expect(hasRunnerRoute(text.replace('      - run: pnpm test\n', '      - run: pnpm test # self-hosted\n'))).toBe(false);
+    // The input keeps its self-built default and its two options.
+    expect(hasRunnerRoute(text.replace('        default: self-hosted\n', '        default: github-hosted\n'))).toBe(false);
+    const input = (parseWorkflow(text).on as Record<string, Json>).workflow_dispatch as Record<string, Json>;
+    expect(Object.keys(input)).toEqual(['inputs']);
+    expect(input.inputs).toEqual({
+      runner: { description: expect.any(String), type: 'choice', options: ['self-hosted', 'github-hosted'], default: 'self-hosted' },
+    });
   });
 
-  it('sends push to main and same-repository pull requests to the self-hosted runner, everything else to ubuntu-latest', () => {
+  it('evaluates the runner expression by input: self-built unless github-hosted is chosen, the hosted runner only as the last fallback', () => {
     expect(routeProblems(runnerRoute)).toEqual([]);
-    // The model must be able to fail: each weakened variant misroutes at least one event.
+    // The model must be able to fail: each weakened variant misroutes at least one input.
     const variants: [string, string, RegExp][] = [
-      ['fork check removed', runnerRoute.replace(forkCheck, ''), /fork pull request/],
-      ['manual runs self-hosted', runnerRoute.replace(" || github.event_name == 'pull_request'", " || github.event_name == 'workflow_dispatch' || github.event_name == 'pull_request'"), /manual run/],
-      ['any branch push', runnerRoute.replace(" && github.ref == 'refs/heads/main'", ''), /push to another branch/],
-      ['no hosted fallback', runnerRoute.replace(`'${hostedRunner}'`, "'self-hosted'"), /fork pull request/],
-      ['hosted only', runnerRoute.replace(`fromJSON('${JSON.stringify(selfHostedLabels)}')`, `'${hostedRunner}'`), /push to main/],
+      ['hosted by default', runnerRoute.replace("== 'github-hosted'", "!= 'self-hosted'").replace("'ubuntu-latest' || fromJSON", "'ubuntu-latest' || fromJSON"), /unsupported expression|something-else|empty input|no input/],
+      ['branches swapped', runnerRoute.replace("&& 'ubuntu-latest' ||", "&& fromJSON('[\"self-hosted\",\"Linux\",\"X64\",\"azure-f16\"]') ||").replace("|| fromJSON('[\"self-hosted\",\"Linux\",\"X64\",\"azure-f16\"]') }}", "|| 'ubuntu-latest' }}"), /GitHub-hosted last fallback|default run/],
+      ['hosted only', runnerRoute.replace(`fromJSON('${JSON.stringify(selfHostedLabels)}')`, `'${hostedRunner}'`), /default run/],
+      ['self-built only', runnerRoute.replace("'ubuntu-latest'", `fromJSON('${JSON.stringify(selfHostedLabels)}')`), /GitHub-hosted last fallback/],
+      ['another label set', runnerRoute.replace('azure-f16', 'plinth-trusted-ci'), /default run/],
     ];
     for (const [label, variant, problem] of variants) {
       expect(variant, label).not.toBe(runnerRoute);
@@ -433,19 +442,19 @@ describe('CI and local gate parity with dev_test.md §2', () => {
     expect(routeProblems('${{ github.event_name; alert(1) }}').join()).toMatch(/unsupported expression/);
   });
 
-  it('keeps workflow_dispatch available without manual runner inputs', () => {
+  it('keeps workflow_dispatch with the one runner input and no other', () => {
     const text = read('.github/workflows/ci.yml');
     const onBlock = text.slice(text.indexOf('\non:'), text.indexOf('\npermissions:'));
     expect(validEvents(onBlock)).toBe(true);
     expect(validEvents(onBlock.replace('  workflow_dispatch:', '  missing_workflow_dispatch:'))).toBe(false);
-    expect(triggerBlock(onBlock, 'workflow_dispatch').trim()).toBe('');
+    expect(onBlock).toContain(runnerInput);
+    expect(triggerBlock(onBlock, 'workflow_dispatch').replace(runnerInput, '').replace(/^\s*#.*$/gm, '').trim()).toBe('');
   });
 
   it('is triggered by workflow_dispatch only, with no automatic trigger (#876)', () => {
-    // 开发过程（草稿 PR、就绪 PR、合并到 main）不跑 CI；发布前对 main 候选的 CI 由主机 CI 负责。
+    // 开发过程（草稿 PR、就绪 PR、合并到 main）不跑 CI；CI 只在 code-review 之后由 reviewer 手动触发。
     const on = parseWorkflow(read('.github/workflows/ci.yml')).on as Record<string, Json | null>;
     expect(Object.keys(on)).toEqual(['workflow_dispatch']);
-    expect(on.workflow_dispatch).toBeNull();
     // The check must be able to fail: any automatic trigger added next to it is reported.
     const withTrigger = (trigger: string) => read('.github/workflows/ci.yml').replace('\non:\n', `\non:\n  ${trigger}:\n`);
     for (const trigger of ['pull_request', 'push', 'pull_request_target', 'schedule', 'workflow_run']) {
@@ -460,6 +469,7 @@ describe('CI and local gate parity with dev_test.md §2', () => {
     expect(text.match(/^ {10}persist-credentials: false$/gm)).toHaveLength(3);
     expect(outsideRoute(text)).not.toMatch(/inputs\.use_self_hosted|self-hosted/);
     expect(text).not.toContain('github.event.inputs');
+    expect(text.match(/\binputs\.\w+/g)).toEqual(['inputs.runner', 'inputs.runner', 'inputs.runner']);
     expect(referencesSecrets(text)).toBe(false);
   });
 
@@ -720,18 +730,27 @@ describe('one CI per tree (#957)', () => {
     }
   });
 
-  it('dev_test.md names Actions as a substitute only, CodeQL as outside the gate, and the same-tree rule', () => {
+  it('dev_test.md has the CI/CD overview with the seven stages and the fallback chain', () => {
     const dev = read('dev_test.md');
-    expect(dev).toMatch(/只在主机(CI )?不可用时/);
-    expect(dev).toContain('同一棵树只过一次');
-    expect(dev).toMatch(/CodeQL 是 GitHub 默认设置下的自动安全扫描/);
-    expect(dev).toContain('不计入「CI 次数」');
+    const start = dev.indexOf('### CI/CD 流程总览');
+    expect(start).toBeGreaterThan(-1);
+    const overview = dev.slice(start, dev.indexOf('\n### ', start + 1));
+    for (const stage of ['①开发中', '②任务收尾', '③合并', '④发布候选冻结', '⑤发布门禁', '⑥dev-test 发布与验收', '⑦prod 预准备与激活']) {
+      expect(overview, stage).toContain(stage);
+    }
+    expect(overview).toMatch(/自建 runner 上的 Actions[^\n]*>[^\n]*dev-test 主机 CI[^\n]*>[^\n]*GitHub 托管 runner 上的 Actions/);
+    expect(overview).toContain('只能由 reviewer 触发');
+    expect(overview).toContain('同一棵树只过一次');
+    expect(overview).toMatch(/CodeQL 是 GitHub 默认设置下的自动安全扫描/);
+    expect(overview).toContain('不计入「CI 次数」');
     expect(dev).toMatch(/API 读回 `active`/);
   });
 
-  it('the workflow header says the same and the workflow still exists', () => {
+  it('the workflow header points at the overview, names the fallback chain and keeps the workflow enabled', () => {
     const header = read('.github/workflows/ci.yml').split('\nname: CI')[0];
-    expect(header).toMatch(/只在主机不可用时作为替代/);
+    expect(header).toMatch(/fallback 链/);
+    expect(header).toMatch(/CI\/CD 流程总览/);
+    expect(header).toMatch(/最后兜底/);
     expect(header).toMatch(/active/);
     expect(header).not.toMatch(/可手动触发任一|两者都可手动触发/);
   });

@@ -695,9 +695,10 @@ class UnitCITests(unittest.TestCase):
             path = Path(folder, "statuses.json")
             path.write_text(json.dumps({HEAD: "success", OLD8: "failure"}), encoding="utf-8")
             states = gate.ci_states([HEAD, OLD, "c" * 40], {"RELEASE_GATE_STATUS_FILE": str(path)})
-        self.assertEqual(states[HEAD], {"state": "success", "error": None})
-        self.assertEqual(states[OLD], {"state": "failure", "error": None})
-        self.assertEqual(states["c" * 40], {"state": None, "error": None})
+        self.assertEqual((states[HEAD]["state"], states[HEAD]["error"], states[HEAD]["path"]),
+                         ("success", None, gate.PATH_HOST))
+        self.assertEqual((states[OLD]["state"], states[OLD]["error"], states[OLD]["path"]), ("failure", None, None))
+        self.assertEqual((states["c" * 40]["state"], states["c" * 40]["error"]), (None, None))
         calls = []
         states = gate.ci_states([HEAD, HEAD, OLD], {}, fetch=lambda sha: calls.append(sha) or "success")
         self.assertEqual(calls, [HEAD, OLD])
@@ -719,13 +720,112 @@ class UnitCITests(unittest.TestCase):
         self.assertEqual(gate.repository_slug("git@github.com:owner/name.git"), "owner/name")
 
 
+class CIPathTests(unittest.TestCase):
+    """#957 fallback chain: a successful ci.yml run (self-built or GitHub-hosted runner) or the dev-test host CI status is
+    CI evidence; the receipt names the path; failed, cancelled, other-tree and runtime-changed evidence still fails."""
+
+    def states(self, statuses=None, runs=None):
+        with tempfile.TemporaryDirectory() as folder:
+            env = {}
+            if statuses is not None:
+                Path(folder, "statuses.json").write_text(json.dumps(statuses), encoding="utf-8")
+                env["RELEASE_GATE_STATUS_FILE"] = str(Path(folder, "statuses.json"))
+            if runs is not None:
+                Path(folder, "runs.json").write_text(json.dumps(runs), encoding="utf-8")
+                env["RELEASE_GATE_RUNS_FILE"] = str(Path(folder, "runs.json"))
+            return gate.ci_states([HEAD, OLD], env)
+
+    def one_run(self, conclusion="success", runner="self-hosted", status="completed"):
+        return [{"status": status, "conclusion": conclusion, "runner": runner}]
+
+    def evaluate(self, ci, info=None, last=None):
+        rows = passing_rows()[:2] + [("R-003", "#691", "OK", last or f"{OLD8} 2026-12-08", "CI", "unit")]
+        return gate.evaluate(v196_changes([gate.MATRIX_PATH]), matrix(rows), rules(),
+                             revisions={OLD8: info or revision()}, ci=ci)
+
+    def test_each_of_the_three_paths_passes_and_is_named_in_the_receipt(self):
+        cases = {gate.PATH_SELF_HOSTED: self.states(runs={OLD: self.one_run()}),
+                 gate.PATH_HOST: self.states(statuses={OLD: "success"}),
+                 gate.PATH_HOSTED: self.states(runs={OLD: self.one_run(runner="github-hosted")}),
+                 gate.PATH_UNKNOWN: self.states(runs={OLD: self.one_run(runner=None)})}
+        for path, states in cases.items():
+            with self.subTest(path=path):
+                self.assertEqual(states[OLD]["path"], path)
+                result = self.evaluate({OLD: states[OLD]})
+                self.assertEqual(result["status"], "pass", result["reasons"])
+                self.assertEqual(result["ci_evidence"][0]["path"], path)
+                self.assertIn(f"路径 {path}；依据 祖先且无运行产物变化", gate.render(result))
+
+    def test_a_run_on_the_same_tree_passes_and_the_preferred_path_is_named_when_several_succeeded(self):
+        states = self.states(statuses={OLD: "success"}, runs={OLD: self.one_run(runner="github-hosted")})
+        self.assertEqual(states[OLD]["path"], gate.PATH_HOST)
+        states = self.states(statuses={OLD: "success"}, runs={OLD: self.one_run()})
+        self.assertEqual(states[OLD]["path"], gate.PATH_SELF_HOSTED)
+        result = self.evaluate({OLD: states[OLD]}, info={**revision(ancestor=False), "tree_same": True})
+        self.assertEqual((result["status"], result["ci_evidence"][0]["basis"]), ("pass", "同树"))
+
+    def test_a_failed_cancelled_or_unfinished_run_fails_and_names_the_workflow(self):
+        for conclusion, status, expected in (("failure", "completed", "failure"), ("cancelled", "completed", "cancelled"),
+                                             (None, "in_progress", "in_progress")):
+            with self.subTest(conclusion=conclusion, status=status):
+                states = self.states(runs={OLD: self.one_run(conclusion=conclusion, status=status)})
+                self.assertEqual((states[OLD]["state"], states[OLD]["path"]), (expected, None))
+                result = self.evaluate({OLD: states[OLD]})
+                self.assertEqual(result["status"], "fail")
+                self.assertIn(f"ci.yml 手动运行 是 {expected}，不是 success", "\n".join(result["reasons"]))
+                self.assertIsNone(result["ci_evidence"][0]["path"])
+
+    def test_a_failed_status_is_overridden_only_by_a_successful_run_of_the_same_revision(self):
+        states = self.states(statuses={OLD: "failure"}, runs={OLD: self.one_run()})
+        self.assertEqual((states[OLD]["state"], states[OLD]["path"]), ("success", gate.PATH_SELF_HOSTED))
+        states = self.states(statuses={OLD: "failure"}, runs={OLD: self.one_run(conclusion="cancelled")})
+        self.assertEqual((states[OLD]["state"], states[OLD]["source"]), ("failure", "host-ci/gates"))
+
+    def test_runtime_changes_and_other_trees_still_fail_whatever_the_path(self):
+        ok = {OLD: {"state": "success", "error": None, "path": gate.PATH_SELF_HOSTED}}
+        result = self.evaluate(ok, info={**revision(runtime=["internal/a.go"]), "tree_same": False})
+        self.assertIn("改了运行产物：internal/a.go", "\n".join(result["reasons"]))
+        result = self.evaluate(ok, info=revision(ancestor=False))
+        self.assertIn("不是候选", "\n".join(result["reasons"]))
+        self.assertIsNone(result["ci_evidence"][0]["basis"])
+
+    def test_with_only_a_status_file_the_runs_are_not_read_and_unreadable_files_are_errors(self):
+        called = []
+        with tempfile.TemporaryDirectory() as folder:
+            path = Path(folder, "statuses.json")
+            path.write_text(json.dumps({HEAD: "success"}), encoding="utf-8")
+            states = gate.ci_states([HEAD], {"RELEASE_GATE_STATUS_FILE": str(path)},
+                                    runs_fetch=lambda sha: called.append(sha) or self.one_run())
+        self.assertEqual((called, states[HEAD]["path"]), ([], gate.PATH_HOST))
+        states = gate.ci_states([HEAD], {"RELEASE_GATE_RUNS_FILE": "/nonexistent/runs.json"})
+        self.assertIsNone(states[HEAD]["state"])
+        self.assertIn("RELEASE_GATE_RUNS_FILE 不可读", states[HEAD]["error"])
+
+    def test_gh_reads_are_injectable_and_a_failing_read_is_an_error_not_a_pass(self):
+        states = gate.ci_states([HEAD, OLD], {}, fetch=lambda sha: None,
+                                runs_fetch=lambda sha: self.one_run(runner="github-hosted") if sha == OLD else [])
+        self.assertEqual(states[OLD]["path"], gate.PATH_HOSTED)
+        self.assertEqual((states[HEAD]["state"], states[HEAD]["error"]), (None, None))
+
+        def broken(sha):
+            raise gate.UsageError("gh api 失败")
+        states = gate.ci_states([HEAD], {}, fetch=broken, runs_fetch=broken)
+        self.assertIsNone(states[HEAD]["state"])
+        self.assertIn("gh api 失败", states[HEAD]["error"])
+
+    def test_the_runner_of_a_job_comes_from_its_labels(self):
+        self.assertEqual(gate.runner_kind(["self-hosted", "Linux", "X64", "azure-f16"]), "self-hosted")
+        self.assertEqual(gate.runner_kind(["ubuntu-latest"]), "github-hosted")
+        self.assertIsNone(gate.runner_kind(["windows-latest"]))
+
+
 class SameTreeCITests(unittest.TestCase):
     """#957: CI evidence on a commit with the candidate's tree counts; the receipt names the basis; nothing else is relaxed."""
 
     def evaluate(self, info, layer="unit", evidence="CI", ci_state="success"):
         rows = passing_rows()[:2] + [("R-003", "#691", "OK", f"{OLD8} 2026-12-07", evidence, layer)]
         return gate.evaluate(v196_changes([gate.MATRIX_PATH]), matrix(rows), rules(), revisions={OLD8: info},
-                             ci={OLD: {"state": ci_state, "error": None}})
+                             ci={OLD: {"state": ci_state, "error": None, "path": gate.PATH_HOST}})
 
     def same_tree(self, **fields):
         return {**revision(ancestor=False), "tree_same": True, **fields}
@@ -737,7 +837,7 @@ class SameTreeCITests(unittest.TestCase):
         self.assertEqual((item["candidate"], item["ci_sha"], item["basis"], item["state"], item["rows"]),
                          (HEAD, OLD, "同树", "success", ["R-003"]))
         text = gate.render(result)
-        self.assertIn(f"候选 {HEAD}；CI 所在 {OLD}；状态 success；依据 同树", text)
+        self.assertIn(f"候选 {HEAD}；CI 所在 {OLD}；状态 success；路径 {gate.PATH_HOST}；依据 同树", text)
 
     def test_the_same_tree_still_needs_a_successful_gates_status(self):
         for state in ("failure", None):
