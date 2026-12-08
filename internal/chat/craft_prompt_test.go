@@ -212,15 +212,25 @@ func TestThreeViewCraftIsInjectedOnAnImageTurn(t *testing.T) {
 // (offeredInScope looks at the scope only), so the brief must reach that turn
 // too; it used to sit in image2d_production, which when_domain keeps out of it.
 func TestRestyleProportionBriefReachesEveryTurnThatOffersRefineImage(t *testing.T) {
-	rig := newScopeRig(t, agents.Completion{Content: "ok"})
-	var restyle string
-	for _, prompt := range rig.schema.Agent.CraftPrompts {
-		if prompt.ID == "restyle-proportion" {
-			restyle = renderedCraftText(prompt)
+	// Each turn gets its own rig: one scripted response per turn, and the
+	// request read is the one this turn sent.
+	systemFor := func(t *testing.T, scope, domain string) (string, string) {
+		t.Helper()
+		rig := newScopeRig(t, agents.Completion{Content: "ok"})
+		var restyle string
+		for _, prompt := range rig.schema.Agent.CraftPrompts {
+			if prompt.ID == "restyle-proportion" {
+				restyle = renderedCraftText(prompt)
+			}
 		}
-	}
-	if restyle == "" || !strings.Contains(restyle, "next_step 比例卡") {
-		t.Fatalf("test setup: no restyle-proportion craft brief with the trigger, got %q", restyle)
+		if restyle == "" || !strings.Contains(restyle, "next_step 比例卡") {
+			t.Fatalf("test setup: no restyle-proportion craft brief with the trigger, got %q", restyle)
+		}
+		rig.turnDomain(t, scope, domain)
+		if len(rig.agent.requests) != 1 {
+			t.Fatalf("%s turn in %s sent %d model requests, want 1", scope, domain, len(rig.agent.requests))
+		}
+		return rig.agent.requests[0].Messages[0].Content, restyle
 	}
 	for _, test := range []struct{ scope, domain string }{
 		{"auto", "image"},
@@ -228,8 +238,7 @@ func TestRestyleProportionBriefReachesEveryTurnThatOffersRefineImage(t *testing.
 		{"2d", "image"},
 	} {
 		t.Run(test.scope+"/"+test.domain, func(t *testing.T) {
-			rig.turnDomain(t, test.scope, test.domain)
-			system := rig.agent.requests[len(rig.agent.requests)-1].Messages[0].Content
+			system, restyle := systemFor(t, test.scope, test.domain)
 			if strings.Count(system, restyle) != 1 {
 				t.Fatalf("%s turn in %s carries the restyle proportion brief %d times, want 1",
 					test.scope, test.domain, strings.Count(system, restyle))
@@ -237,8 +246,7 @@ func TestRestyleProportionBriefReachesEveryTurnThatOffersRefineImage(t *testing.
 		})
 	}
 	// 3d scope does not offer refine_image, so the brief is not paid for there.
-	rig.turnDomain(t, "3d", "model-3d")
-	if system := rig.agent.requests[len(rig.agent.requests)-1].Messages[0].Content; strings.Contains(system, restyle) {
+	if system, restyle := systemFor(t, "3d", "model-3d"); strings.Contains(system, restyle) {
 		t.Fatal("a 3d-scope turn, which offers no refine_image, carries the restyle proportion brief")
 	}
 }
