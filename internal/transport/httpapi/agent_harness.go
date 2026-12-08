@@ -166,26 +166,26 @@ func (s *Server) agentConsentGet(writer http.ResponseWriter, request *http.Reque
 		writeProblem(writer, http.StatusForbidden, "invalid_scope", agentScopeForbidden)
 		return
 	}
-	if operation, grant, found, err := s.currentAgentExecutionGrant(request, owner, scope); err != nil {
+	operation, grant, found, err := s.currentAgentExecutionGrant(request, owner, scope)
+	if err != nil {
 		s.writeChatInternalError(writer, err)
 		return
-	} else if found {
-		if operation.Detached {
-			// The card left the turn: the pending-approvals list shows it. The
-			// turn may still be streaming its closing text; projecting the card
-			// here too would put the same request on the page twice.
-			writeAgentJSON(writer, map[string]any{"consent": map[string]any{}})
-			return
-		}
-		active, err := s.agentGrantTurnActive(request, owner, scope, operation.AssistantMessageID)
-		if err != nil {
+	}
+	if found && !operation.Detached {
+		if found, err = s.agentGrantTurnActive(request, owner, scope, operation.AssistantMessageID); err != nil {
 			s.writeChatInternalError(writer, err)
 			return
 		}
-		if !active {
-			writeAgentJSON(writer, map[string]any{"consent": map[string]any{}})
-			return
-		}
+	} else {
+		// A detached card left the turn: the pending-approvals list shows it
+		// (the turn may still be streaming its closing text; projecting the card
+		// here too would put the same request on the page twice).
+		found = false
+	}
+	// Only an operation whose turn still runs is projected here. A detached
+	// operation or one whose turn is over does not hide a person's pending
+	// skill grant behind it (#975).
+	if found {
 		prepared, err := s.generation.GetPreparedInput(request.Context(), owner, operation.PreparedInputID)
 		if err != nil {
 			s.writeChatInternalError(writer, err)
@@ -425,19 +425,20 @@ func (s *Server) agentConsentPut(writer http.ResponseWriter, request *http.Reque
 			return
 		}
 	}
-	if operation, grant, found, err := s.currentAgentExecutionGrant(request, owner, scope); err != nil {
+	operation, grant, found, err := s.currentAgentExecutionGrant(request, owner, scope)
+	if err != nil {
 		s.writeChatInternalError(writer, err)
 		return
-	} else if found {
-		active, err := s.agentGrantTurnActive(request, owner, scope, operation.AssistantMessageID)
-		if err != nil {
+	}
+	if found {
+		// An operation whose turn is over takes no decision here and does not
+		// hide a person's pending skill grant behind it (#975): fall through.
+		if found, err = s.agentGrantTurnActive(request, owner, scope, operation.AssistantMessageID); err != nil {
 			s.writeChatInternalError(writer, err)
 			return
 		}
-		if !active {
-			writeProblem(writer, http.StatusConflict, "consent_not_pending", agentConsentNotPending)
-			return
-		}
+	}
+	if found {
 		if body.RequestID != operation.GrantRequestID || grant.Status != executiongrant.Pending {
 			writeProblem(writer, http.StatusConflict, "consent_not_pending", agentConsentNotPending)
 			return

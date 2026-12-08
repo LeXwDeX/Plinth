@@ -84,3 +84,35 @@ func TestRefusedAgentOperationDoesNotHideAPersonsPendingThreeViewCard(t *testing
 		t.Fatalf("refused Agent grant = %+v err=%v, want it still denied", stored, err)
 	}
 }
+
+// #975: an Agent operation that is not denied but can no longer take a decision
+// here (its card was detached to the pending-approvals list and its turn is
+// over) does not hide the person's pending skill grant either.
+func TestDetachedAgentOperationDoesNotHideAPersonsPendingThreeViewCard(t *testing.T) {
+	t.Parallel()
+	w := newThreeViewWorld(t)
+	ctx := context.Background()
+	operation, agentCard := w.inTurnApproval(t, "call-detached", "chair")
+	if _, detached, err := w.state.repository.DetachAgentOperation(ctx, operation); err != nil || !detached {
+		t.Fatalf("detach: %v %v", detached, err)
+	}
+	if err := w.state.chat.FinishTurn(ctx, operation.AssistantMessageID, false); err != nil {
+		t.Fatal(err)
+	}
+	card := w.humanCard(t)
+
+	if consent := w.consentBody(t); consent["consent_request_id"] != card || consent["consent_decision"] != "pending" {
+		t.Fatalf("consent read = %v, want the person's card %s", consent, card)
+	}
+	approved := w.consent(t, card, true)
+	if approved.Code != http.StatusOK || !strings.Contains(approved.Body.String(), `"approved":true`) {
+		t.Fatalf("approving the person's card: %d %s", approved.Code, approved.Body.String())
+	}
+	if stored, err := w.state.repository.GetExecutionGrant(ctx, "owner-a", card); err != nil || stored.Status != executiongrant.Approved {
+		t.Fatalf("person's card = %+v err=%v, want it approved", stored, err)
+	}
+	// The detached Agent card is left to the pending-approvals list.
+	if stored, err := w.state.repository.GetExecutionGrant(ctx, "owner-a", agentCard.RequestID); err != nil || stored.Status != executiongrant.Pending {
+		t.Fatalf("detached Agent grant = %+v err=%v, want it still pending", stored, err)
+	}
+}

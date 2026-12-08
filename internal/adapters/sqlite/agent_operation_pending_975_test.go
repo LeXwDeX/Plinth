@@ -79,9 +79,9 @@ func TestPendingAgentOperationSkipsOperationsWhoseGrantIsDenied(t *testing.T) {
 			if err != nil || got.OperationID != older.OperationID || got.GrantRequestID != olderGrant.RequestID {
 				t.Fatalf("after the newer grant was denied: %+v %v, want the older pending operation", got, err)
 			}
-			// Another session's operation is never the answer.
-			if got.SessionID == foreign.SessionID {
-				t.Fatalf("answered another session's operation: %+v", got)
+			// The skip stays inside the session: another session keeps its own answer.
+			if other, err := r.PendingAgentOperation(ctx, "owner-a", "session-b"); err != nil || other.OperationID != foreign.OperationID {
+				t.Fatalf("other session: %+v %v, want its own operation", other, err)
 			}
 			// Nothing live left: not found, not a stale denied operation.
 			if _, err := (executiongrant.Service{Grants: r, Prepared: r}).Decide(ctx, human, olderGrant.RequestID, executiongrant.Deny); err != nil {
