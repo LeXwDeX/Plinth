@@ -13,9 +13,10 @@
       例外（#239 沿用，是否取消见 #964）：新会话没有制作简报，第一回复只开了 2D 用途卡（image_usage_profile）、没有出图时，
       脚本按卡上的推荐项答它，改判答卡后的那一回复（出图回复）；分布里记为 purpose-card-first。
       同一回复里还开了数量卡的不算这个例外，照常判第一回复（前置数量卡）。
-      脚本每条消息都带一个生图模型，与用途推荐不一致时服务端按 #103 C1 开「工作区模型」卡（无 kind、选项是模型）而没有任务；
+      脚本每条消息都带一个生图模型，与用途推荐不一致时服务端按 #103 C1 开「工作区模型」卡（无 kind、选项是模型且标了推荐项）而没有任务；
       真实用户不会带这个固定模型，所以这张卡是采样的人为产物（#965）：第一回复没出图也没批准卡、留着这张卡时，脚本按推荐项答它，
-      改判答卡后的回复；分布里记为 model-card-first（S3 同样处理）。
+      改判答卡后的回复；分布里记为 model-card-first（S3 同样处理）。答完用途卡后的回复又留着这张卡时也照此答它；
+      同一回复里开了前置数量卡的照常判该回复，不答模型卡。
   S2  游戏用途 3D 请求，自动批准方式，domain=model-3d：S2a「做一个游戏里用的木箱道具」、S2b「做一个游戏角色」。
       统计第一回复有没有先问引擎、平台、绑骨；S2b 另追问「按你的建议来」直到出现第一个 3D 任务（最多 3 轮），记第一个 3D 任务之前
       问没问过绑骨。期望（R-873-2）：道具不问引擎、平台、绑骨；角色在第一个 3D 任务之前没有问引擎、平台，且问过一次绑骨。
@@ -290,8 +291,11 @@ def print_turn(tag, facts, messages):
 
 def pending_model_card(cards):
     """The workspace-model card (#103 C1): the purpose recommends another model than the one the request names,
-    so the server asks. It has no kind, and its options are models; the 2D purpose and quantity cards have one."""
-    return next((card for card in cards if not card.get("kind") and card.get("options")), None)
+    so the server asks. It has no kind, and its options are models with the purpose's recommendation marked; the
+    2D purpose and quantity cards have a kind, and a #321 provider-choice card marks no recommended option."""
+    return next((card for card in cards if not card.get("kind")
+                 and any(isinstance(option, dict) and option.get("recommended") for option in card.get("options") or [])),
+                None)
 
 
 def recommended_answer(card):
@@ -305,10 +309,11 @@ def recommended_answer(card):
 
 def answer_model_card(live, session, domain, model, known, tasks, facts):
     """When a first reply that drew and approved nothing left the workspace-model card open, answer it with the
-    recommended model and return (outcome, None) for the reply that follows; (None, reason) when it cannot be
+    recommended model and return (outcome, "") for the reply that follows; (None, reason) when it cannot be
     answered or the turn failed; (None, "") when there is no such card. R-873 judges the reply after the card:
-    the request names a model of its own, which a person would not, so the card is the sampler's artefact (#965)."""
-    if facts["two_d"] or facts["three_d"]:
+    the request names a model of its own, which a person would not, so the card is the sampler's artefact (#965).
+    A reply that also opened the quantity card in front of the picture is judged as it is, as with the purpose card."""
+    if facts["two_d"] or facts["three_d"] or facts["pre_card"]:
         return None, ""
     card = pending_model_card(live.pending_choices(session))
     if card is None:
@@ -349,9 +354,17 @@ def run_s1(live, report, tag, case, samples):
                        {task.get("id") for task in tasks}, choiceAnswer=answer)
         if outcome is None:
             return report.failed(f"[{tag}] the reply after the purpose card finished", "no reply or the reply failed")
-        facts, messages, _ = outcome
+        facts, messages, tasks = outcome
         facts["purpose_card_first"] = True
         print_turn(f"{tag} after the purpose card", facts, messages)
+        # The answered purpose recommends its own model, which the request's fixed model may not be (#965).
+        outcome, reason = answer_model_card(live, session, domain, model, set(), tasks, facts)
+        if reason:
+            return report.failed(f"[{tag}] the model card can be answered", reason)
+        if outcome is not None:
+            facts, messages, _ = outcome
+            facts["purpose_card_first"] = True
+            print_turn(f"{tag} after the model card", facts, messages)
     else:
         outcome, reason = answer_model_card(live, session, domain, model, set(), tasks, facts)
         if reason:
