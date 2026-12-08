@@ -31,6 +31,17 @@ import (
 // of two of them agrees. Rows are rendered, filtered and deflated one at a
 // time, so a 6000x6000 picture needs no pixel buffer.
 
+// The figure is mirror symmetric except for one detail: the right hand sits
+// 0.009 figure heights further out. The three- and four-view consistency check
+// (internal/imageinspect CompareMirror) crops the silhouette to its box and
+// samples it onto a 64 x 64 grid at the left edge of each cell, so even an
+// exactly symmetric silhouette overlaps its own mirror image by only about 0.89
+// (a one-cell shift); the Schema accepts a view only when the unmirrored overlap
+// does not beat the mirrored one by more than 0.1, and the fake answers the
+// same picture for every view. Widening the right side by half a cell of that
+// grid puts the sample points symmetric about the axis, and the mirrored
+// overlap reaches 0.99 at every size (internal/threeview/fake_views_970_test.go).
+
 // figurePart is one shaded capsule (a segment with a radius, in units of the
 // figure height measured from the figure's top centre) and the material it is
 // made of.
@@ -53,19 +64,19 @@ const (
 // figure heights; the box is x -0.30..0.30, y 0.01..0.99.
 var figureParts = func() []figurePart {
 	parts := []figurePart{
-		{0, 0.085, 0, 0.085, 0.072, materialSkin}, // head
-		{0, 0.16, 0, 0.19, 0.030, materialSkin},   // neck
-		{0, 0.25, 0, 0.40, 0.100, materialShirt},  // torso
-		{0, 0.44, 0, 0.47, 0.090, materialPants},  // hips
+		{0, 0.090, 0, 0.090, 0.085, materialSkin},  // head
+		{0, 0.165, 0, 0.195, 0.040, materialSkin},  // neck
+		{0, 0.255, 0, 0.400, 0.125, materialShirt}, // torso
+		{0, 0.440, 0, 0.470, 0.110, materialPants}, // hips
 	}
 	for _, side := range []float64{-1, 1} {
 		parts = append(parts,
-			figurePart{side * 0.105, 0.215, side * 0.190, 0.335, 0.036, materialShirt}, // upper arm
-			figurePart{side * 0.190, 0.335, side * 0.255, 0.450, 0.031, materialSkin},  // forearm
-			figurePart{side * 0.265, 0.475, side * 0.265, 0.475, 0.032, materialSkin},  // hand
-			figurePart{side * 0.052, 0.480, side * 0.070, 0.690, 0.052, materialPants}, // upper leg
-			figurePart{side * 0.070, 0.690, side * 0.082, 0.910, 0.042, materialPants}, // lower leg
-			figurePart{side * 0.085, 0.955, side * 0.135, 0.955, 0.032, materialShoes}, // foot
+			figurePart{side * 0.125, 0.225, side * 0.195, 0.335, 0.048, materialShirt},                                  // upper arm
+			figurePart{side * 0.195, 0.335, side * 0.245, 0.440, 0.042, materialSkin},                                   // forearm
+			figurePart{side*0.250 + (side+1)/2*0.009, 0.465, side*0.250 + (side+1)/2*0.009, 0.465, 0.044, materialSkin}, // hand
+			figurePart{side * 0.068, 0.480, side * 0.078, 0.690, 0.062, materialPants},                                  // upper leg
+			figurePart{side * 0.078, 0.690, side * 0.086, 0.900, 0.054, materialPants},                                  // lower leg
+			figurePart{side * 0.092, 0.950, side * 0.140, 0.950, 0.040, materialShoes},                                  // foot
 		)
 	}
 	return parts
