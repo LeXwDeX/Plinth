@@ -51,14 +51,12 @@ func TestPersonsPendingThreeViewCardIsServedByTheConsentEndpointsWithoutATurn(t 
 	}
 }
 
-// #905 (known gap, not fixed here): the consent endpoints look at the session's
-// latest Agent generation operation first. When that operation's grant was
-// refused earlier (it is not bound, so it still counts as the latest) and its
-// turn is over, the read answers an empty consent and the approval 409s before
-// either reaches the person's pending skill grant, so the card the panel points
-// to does not show (#975). The test pins today's behaviour; when the lookup learns to
-// skip an operation whose grant is settled, flip the three expectations.
-func TestRefusedAgentOperationHidesAPersonsPendingThreeViewCard(t *testing.T) {
+// #975: the consent endpoints look at the session's latest Agent generation
+// operation first. An operation whose grant was refused earlier (denied, so
+// settled) is skipped, so it does not hide the person's pending skill grant
+// behind it: after that turn is over, the read still serves the card the panel
+// points to and the approval still lands.
+func TestRefusedAgentOperationDoesNotHideAPersonsPendingThreeViewCard(t *testing.T) {
 	t.Parallel()
 	w := newThreeViewWorld(t)
 	ctx := context.Background()
@@ -71,13 +69,18 @@ func TestRefusedAgentOperationHidesAPersonsPendingThreeViewCard(t *testing.T) {
 	}
 	card := w.humanCard(t)
 
-	if consent := w.consentBody(t); consent["consent_request_id"] == card {
-		t.Fatalf("the consent read now shows the person's card (%v): the known gap is fixed, flip this test", consent)
+	if consent := w.consentBody(t); consent["consent_request_id"] != card || consent["consent_decision"] != "pending" {
+		t.Fatalf("consent read = %v, want the person's card %s", consent, card)
 	}
-	if response := w.consent(t, card, true); response.Code != http.StatusConflict {
-		t.Fatalf("approving the person's card = %d %s, want today's 409 (flip when the gap is fixed)", response.Code, response.Body.String())
+	approved := w.consent(t, card, true)
+	if approved.Code != http.StatusOK || !strings.Contains(approved.Body.String(), `"approved":true`) {
+		t.Fatalf("approving the person's card: %d %s", approved.Code, approved.Body.String())
 	}
-	if stored, err := w.state.repository.GetExecutionGrant(ctx, "owner-a", card); err != nil || stored.Status != executiongrant.Pending {
-		t.Fatalf("person's card = %+v err=%v, want it still pending", stored, err)
+	if stored, err := w.state.repository.GetExecutionGrant(ctx, "owner-a", card); err != nil || stored.Status != executiongrant.Approved {
+		t.Fatalf("person's card = %+v err=%v, want it approved", stored, err)
+	}
+	// The refused Agent grant stays refused: skipping it does not reopen it.
+	if stored, err := w.state.repository.GetExecutionGrant(ctx, "owner-a", agentCard.RequestID); err != nil || stored.Status != executiongrant.Denied {
+		t.Fatalf("refused Agent grant = %+v err=%v, want it still denied", stored, err)
 	}
 }
