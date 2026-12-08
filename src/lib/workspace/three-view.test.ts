@@ -3,7 +3,7 @@ import { describe, expect, it } from 'vitest';
 import type { OfferingWire } from '@/lib/agent-offerings';
 
 import {
-  fourViewRequested, groupIsActive, groupMultiview, groupProgress, groupTileStatus, interleaveGroups, requestedView, multiviewModelOf, multiviewPickState, multiviewWaitKey, parseThreeViewGroup, parseThreeViews, pickMultiviewModel,
+  fourViewRequested, groupIsActive, groupMultiview, groupProgress, groupTileStatus, interleaveGroups, multiviewModelOf, multiviewPickState, multiviewWaitKey, parseThreeViewGroup, parseThreeViews, pickMultiviewModel,
   remainingSlots, slotAction, succeededCount, threeViewAutoContinuing, viewLabelOfTask, type ThreeViewGroup,
 } from './three-view';
 
@@ -99,32 +99,41 @@ describe('group state', () => {
     expect(succeededCount(group)).toBe(2);
   });
 
-  // #633: the card and the version strip share one count; the right view joins it once it was asked for.
-  it('counts the optional view only once it was asked for', () => {
-    const slot = (status: string, optional = false) => ({ status, optional }) as { status: ThreeViewGroup['slots'][number]['status']; optional: boolean };
-    expect(groupProgress([slot('succeeded'), slot('succeeded'), slot('succeeded'), slot('not_started', true)])).toEqual({ done: 3, total: 3 });
-    expect(groupProgress([slot('succeeded'), slot('succeeded'), slot('succeeded'), slot('running', true)])).toEqual({ done: 3, total: 4 });
-    expect(groupProgress([slot('succeeded'), slot('not_started'), slot('succeeded'), slot('succeeded', true)])).toEqual({ done: 3, total: 4 });
-    expect(requestedView(slot('not_started', true))).toBe(false);
-    // #691: denied, failed, canceled or only waiting for approval: not asked for, so not in the denominator.
-    for (const status of ['denied', 'failed', 'canceled', 'awaiting_approval']) expect(requestedView(slot(status, true)), status).toBe(false);
-    for (const status of ['starting', 'running', 'succeeded', 'rejected']) expect(requestedView(slot(status, true)), status).toBe(true);
-    expect(groupProgress([slot('succeeded'), slot('succeeded'), slot('succeeded'), slot('failed', true)])).toEqual({ done: 3, total: 3 });
+  // #633, #808: the card and the version strip share one count, and the server says it: the right view joins it once
+  // it was asked for, so the client only follows `requested` and `requested_views`.
+  it('counts the views the server says the group is asked for', () => {
+    const slot = (status: string, requested: boolean) => ({ status, requested }) as { status: ThreeViewGroup['slots'][number]['status']; requested: boolean };
+    expect(groupProgress({ slots: [slot('succeeded', true), slot('succeeded', true), slot('succeeded', true), slot('not_started', false)], requestedViews: 3 })).toEqual({ done: 3, total: 3 });
+    expect(groupProgress({ slots: [slot('succeeded', true), slot('succeeded', true), slot('succeeded', true), slot('running', true)], requestedViews: 4 })).toEqual({ done: 3, total: 4 });
+    expect(groupProgress({ slots: [slot('succeeded', true), slot('not_started', true), slot('succeeded', true), slot('succeeded', true)], requestedViews: 4 })).toEqual({ done: 3, total: 4 });
+    // A finished view that was not asked for does not count as done.
+    expect(groupProgress({ slots: [slot('succeeded', true), slot('succeeded', false)], requestedViews: 1 })).toEqual({ done: 1, total: 1 });
+  });
+
+  it('reads the server\'s slot flag and count from the projection', () => {
+    const group = parseThreeViews({ items: [{
+      ...wire([]), requested_views: 4, continuing: true,
+      slots: [
+        { key: 'front', label: '正面', status: 'succeeded', requested: true },
+        { key: 'right', label: '右侧', status: 'running', optional: true, requested: true },
+        { key: 'back', label: '背面', status: 'not_started', optional: true },
+      ],
+    }] })[0];
+    expect(group.requestedViews).toBe(4);
+    expect(group.continuing).toBe(true);
+    expect(group.slots.map((slot) => slot.requested)).toEqual([true, true, false]);
+    // A projection that does not say counts nothing and does not continue.
+    const bare = parse([['succeeded', {}]]);
+    expect(bare.requestedViews).toBe(0);
+    expect(bare.continuing).toBe(false);
   });
 
   // #633: a four-view request names itself; a three-view group whose right view nobody started stays a three-view.
   it('says whether the right view was asked for', () => {
-    const slot = (status: string, optional = false) => ({ status, optional }) as { status: ThreeViewGroup['slots'][number]['status']; optional: boolean };
-    expect(fourViewRequested([slot('succeeded'), slot('succeeded'), slot('succeeded'), slot('not_started', true)])).toBe(false);
-    expect(fourViewRequested([slot('succeeded'), slot('succeeded'), slot('succeeded')])).toBe(false);
-    expect(fourViewRequested([slot('succeeded'), slot('succeeded'), slot('succeeded'), slot('running', true)])).toBe(true);
-    // #691: a right view that failed, was canceled or only waits for its approval goes back to the three-view.
-    expect(fourViewRequested([slot('succeeded'), slot('succeeded'), slot('succeeded'), slot('failed', true)])).toBe(false);
-    expect(fourViewRequested([slot('succeeded'), slot('succeeded'), slot('succeeded'), slot('canceled', true)])).toBe(false);
-    expect(fourViewRequested([slot('succeeded'), slot('succeeded'), slot('succeeded'), slot('awaiting_approval', true)])).toBe(false);
-    expect(fourViewRequested([slot('succeeded'), slot('succeeded'), slot('succeeded'), slot('succeeded', true)])).toBe(true);
-    // A right view the person denied was never started: the card stays a three-view.
-    expect(fourViewRequested([slot('succeeded'), slot('succeeded'), slot('succeeded'), slot('denied', true)])).toBe(false);
+    const slot = (requested: boolean, optional = false) => ({ requested, optional });
+    expect(fourViewRequested([slot(true), slot(true), slot(true), slot(false, true)])).toBe(false);
+    expect(fourViewRequested([slot(true), slot(true), slot(true)])).toBe(false);
+    expect(fourViewRequested([slot(true), slot(true), slot(true), slot(true, true)])).toBe(true);
   });
 });
 
@@ -347,27 +356,16 @@ describe('#691: which 3D model 用三视图生成 3D runs with', () => {
   });
 });
 
-describe('#693: when the server carries a three-view group on by itself', () => {
-  const continuing = parse([['succeeded', { task_id: 't1', output_asset_id: 'x1' }], ['running', { task_id: 't2' }], ['not_started', { startable: true }]]);
-  const idle = parse([['succeeded', { task_id: 't1', output_asset_id: 'x1' }], ['not_started', { startable: true }], ['not_started', { startable: true }]]);
+// #693, #808: whether the server carries a group on by itself is the server's projection; the card follows `continuing`
+// and no longer works it out from the approval mode and the turn.
+describe('#693, #808: when the server carries a three-view group on by itself', () => {
+  const shape: Array<[string, Record<string, unknown>]> = [['succeeded', { task_id: 't1', output_asset_id: 'x1' }], ['running', { task_id: 't2' }], ['not_started', { startable: true }]];
+  const group = (continuing: boolean) => parseThreeViews({ items: [wire(shape, { continuing })] })[0];
 
-  it('only inside the session\'s turn of an automatic-approval session', () => {
-    expect(threeViewAutoContinuing('auto', true, continuing)).toBe(true);
-    expect(threeViewAutoContinuing('manual', true, continuing)).toBe(false);
-    expect(threeViewAutoContinuing('budget', true, continuing)).toBe(false);
-    expect(threeViewAutoContinuing(undefined, true, continuing)).toBe(false);
-  });
-
-  it('not while a view the person started runs without a turn: nobody would start the others', () => {
-    // A running view on its own is not a reason.
-    expect(threeViewAutoContinuing('auto', false, continuing)).toBe(false);
-  });
-
-  it('not for a turn about something else: none of the group\'s views is in flight', () => {
-    // AC-1: an unrelated question in an automatic session leaves the group's manual starts (继续生成) in place.
-    expect(threeViewAutoContinuing('auto', true, idle)).toBe(false);
-    // AC-2: the real continuation (a view of the group starting or running in the turn) still says 稍后自动生成.
-    const starting = parse([['succeeded', { task_id: 't1', output_asset_id: 'x1' }], ['starting', {}], ['not_started', { startable: true }]]);
-    expect(threeViewAutoContinuing('auto', true, starting)).toBe(true);
+  it('is what the projection says, whatever the approval mode', () => {
+    expect(threeViewAutoContinuing(group(true))).toBe(true);
+    expect(threeViewAutoContinuing(group(false))).toBe(false);
+    // A projection that does not say is not a continuation: the manual starts stay in place.
+    expect(threeViewAutoContinuing(parse(shape))).toBe(false);
   });
 });

@@ -204,7 +204,12 @@ func TestThreeViewDuplicateGuardFollowsTheTurn665(t *testing.T) {
 		{"between views, budget turn running", between, grantOf(executiongrant.Bound, "budget:plan"), false, false, true},
 		{"between views, turn ended", between, grantOf(executiongrant.Bound, "policy:auto"), false, true, false},
 		{"between views, turn stopped", between, grantOf(executiongrant.Bound, "policy:auto"), true, false, false},
-		{"between views, strict mode", between, grantOf(executiongrant.Bound, "policy:manual"), false, false, false},
+		// #808: the approve and strict modes carry a group on too (policy:budget,
+		// and policy:manual under the person's consent), so between two views
+		// their running turn keeps the group active as well.
+		{"between views, approve turn running", between, grantOf(executiongrant.Bound, "policy:budget"), false, false, true},
+		{"between views, strict consent turn running", between, grantOf(executiongrant.Bound, "policy:manual"), false, false, true},
+		{"between views, strict consent turn ended", between, grantOf(executiongrant.Bound, "policy:manual"), false, true, false},
 	} {
 		t.Run(tt.name, func(t *testing.T) {
 			creates := 0

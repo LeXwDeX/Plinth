@@ -47,6 +47,8 @@ export interface VersionView {
   label: string;
   /** The group is complete without this view (the right one); it counts once it was asked for (#633). */
   optional: boolean;
+  /** #808: the server says the group is asked for this view. */
+  requested: boolean;
   status: ThreeViewStatus;
   taskId: string;
   assetId: string;
@@ -77,6 +79,8 @@ export interface VersionTile {
   slots: VersionSlot[];
   /** The group's views as the server projects them (all of them, finished or not); empty for an ordinary version. */
   views: VersionView[];
+  /** #808: how many views the group is asked for, as the server counts them; 0 for an ordinary version. */
+  requestedViews: number;
   parents: VersionParent[];
   /**
    * #720: only the task tracker knows this task so far; the version chain has not read its frozen source yet. Its
@@ -182,7 +186,7 @@ export function uploadObjectId(assetId: string): string {
 export function blankTile(partial: Pick<VersionTile, 'key' | 'taskId' | 'domain' | 'status'> & Partial<VersionTile>): VersionTile {
   return {
     taskIds: [], version: 0, progress: 1, capability: '', createdAt: '', assets: [], thumbnailUrl: '',
-    groupLabel: '', groupComplete: true, slots: [], views: [], parents: [], failure: '',
+    groupLabel: '', groupComplete: true, slots: [], views: [], requestedViews: 0, parents: [], failure: '',
     origin: 'task', operation: '', captureId: '', size: null,
     ...partial,
   };
@@ -444,8 +448,10 @@ function addThreeViewTiles({ tiles, byKey, byTask, groups }: {
     tile.groupLabel = group.label || tile.groupLabel;
     tile.groupComplete = group.complete;
     tile.views = group.slots.map((slot) => ({
-      key: slot.key, label: slot.label, optional: slot.optional, status: slot.status, taskId: slot.taskId, assetId: slot.outputAssetId,
+      key: slot.key, label: slot.label, optional: slot.optional, requested: slot.requested, status: slot.status,
+      taskId: slot.taskId, assetId: slot.outputAssetId,
     }));
+    tile.requestedViews = group.requestedViews;
     for (const slot of group.slots) if (slot.taskId) byTask.set(slot.taskId, key);
   }
 }

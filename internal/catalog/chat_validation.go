@@ -1235,6 +1235,21 @@ func validateApprovalPolicy(policy ChatApprovalPolicySchema, capabilities []Capa
 			return fmt.Errorf("approval_policy.generation_checkpoint[%s] 必须为正数", mode)
 		}
 	}
+	// #808: how a mode continues a three-view group is a declared word, so a
+	// typo cannot silently stop (or widen) the continuation.
+	for mode, how := range policy.SeriesContinuation {
+		if !known[mode] {
+			return fmt.Errorf("approval_policy.series_continuation 引用了未知模式 %q", mode)
+		}
+		if how != "every_view" && how != "after_first_approval" {
+			return fmt.Errorf("approval_policy.series_continuation[%s] 的值 %q 无效（可用 every_view、after_first_approval）", mode, how)
+		}
+		// The consent a person gives on a card exists only in the strict mode:
+		// no other mode asks a person for the group's first view.
+		if how == "after_first_approval" && mode != "manual" {
+			return fmt.Errorf("approval_policy.series_continuation[%s] 不能是 after_first_approval（只有严格方式 manual 在第一个视角由人批准）", mode)
+		}
+	}
 	if err := validateApprovalPrompt(policy.Prompt, offered); err != nil {
 		return err
 	}

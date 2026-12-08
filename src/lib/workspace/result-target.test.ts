@@ -95,7 +95,7 @@ it('opens an upload or an Agent crop as a file with no Task that still reaches t
 
 describe('three-view batch detail paging (#690)', () => {
   const picture = (id: string, ordinal = 0): TrackedAsset => ({ id, role: 'image', variant: '', delivery: 'required', ordinal, mediaType: 'image/png', size: 10, url: `/api/${id}`, kind: 'image' });
-  const view = (key: string, label: string, taskId: string, assetId: string, status: VersionView['status'] = 'succeeded'): VersionView => ({ key, label, optional: key === 'right', status, taskId, assetId });
+  const view = (key: string, label: string, taskId: string, assetId: string, status: VersionView['status'] = 'succeeded'): VersionView => ({ key, label, optional: key === 'right', requested: key !== 'right', status, taskId, assetId });
   // Slots arrive in finish order; views carry the group's own order.
   const batch = (overrides: Partial<VersionTile> = {}) => blankTile({
     key: 'g:run', taskId: 't-front', taskIds: ['t-right', 't-front', 't-back', 't-left'], domain: 'image', status: 'ready', groupLabel: '三视图',

@@ -10,7 +10,6 @@ import (
 	"sync"
 	"time"
 
-	"github.com/LeXwDeX/Plinth/internal/approvalpolicy"
 	"github.com/LeXwDeX/Plinth/internal/catalog"
 	"github.com/LeXwDeX/Plinth/internal/chat"
 	"github.com/LeXwDeX/Plinth/internal/chat/references"
@@ -39,8 +38,9 @@ func (e *Executor) createThreeView(ctx context.Context, command chat.ToolCommand
 	if err != nil && !errors.Is(err, skillrun.ErrMissing) {
 		return chat.ToolResult{}, err
 	}
-	// A run whose grants were recorded budget-eligible continues inside the
-	// approved plan (#243). A strict-mode run never becomes one later.
+	// A run whose grants were recorded budget-eligible is one the server
+	// continues (#243, #808): any approval mode's series continuation, the
+	// strict mode's once a person approved the front view.
 	continuationRun := err == nil && grant.BudgetEligible && e.threeViewService != nil &&
 		e.threeViewService.ContinuationEnabled()
 	if err == nil && grant.Status == executiongrant.Bound {
@@ -271,8 +271,10 @@ func (e *Executor) createThreeView(ctx context.Context, command chat.ToolCommand
 		}
 	}
 	if canContinue {
-		_, _, err = e.skillRuntime.RequestAgentGrantWithBudget(ctx, generation.OwnerID(command.OwnerID),
-			run.ID, stepKey, command.AssistantMessageID)
+		// The front view of a group the server will carry on: a plan that does
+		// not cover it does not leave it on a card (#808).
+		_, _, err = e.skillRuntime.RequestAgentGrantWithBudget(executiongrant.SeriesView(ctx),
+			generation.OwnerID(command.OwnerID), run.ID, stepKey, command.AssistantMessageID)
 	} else {
 		_, _, err = e.skillRuntime.RequestAgentGrant(ctx, generation.OwnerID(command.OwnerID),
 			run.ID, stepKey, command.AssistantMessageID)
@@ -632,8 +634,8 @@ func (e *Executor) threeViewStepActive(ctx context.Context, owner generation.Own
 // threeViewBetweenViews reports a group the server continues by itself that
 // sits between two views (#665): an earlier view is finished and a later
 // required view is still planned, while the turn that approved the latest
-// view on the continuation basis (a production plan or the auto mode) is
-// still going and was not stopped. That turn submits the next view when it
+// view on the continuation basis (any approval mode's series continuation,
+// #808) is still going and was not stopped. That turn submits the next view when it
 // replays the call. A group whose turn ended or stopped is paused.
 func (e *Executor) threeViewBetweenViews(ctx context.Context, owner generation.OwnerID, run skillrun.Run) (bool, error) {
 	if e.threeViewTurnEnded == nil {
@@ -656,9 +658,11 @@ func (e *Executor) threeViewBetweenViews(ctx context.Context, owner generation.O
 	if err != nil {
 		return false, err
 	}
-	continued := grant.BudgetEligible && (grant.ApprovedByBudget() ||
-		grant.DecidedBy == executiongrant.PolicyActorPrefix+approvalpolicy.ModeAuto)
-	if !continued || grant.TriggerTurnID == "" {
+	// #808: every approval mode can carry a group on (approve by policy:budget,
+	// strict by policy:manual after a person's approval of the front view), so
+	// a budget-eligible view of any of them marks a continuing group, not only
+	// a plan's or the auto mode's.
+	if !grant.BudgetEligible || grant.TriggerTurnID == "" {
 		return false, nil
 	}
 	if stopped, err := e.threeViewTurnStopped(ctx, grant); err != nil || stopped {

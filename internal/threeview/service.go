@@ -96,6 +96,10 @@ type Slot struct {
 	ReviewReasons string `json:"review_reasons,omitempty"`
 	// Optional: the group is complete without this view.
 	Optional bool `json:"optional,omitempty"`
+	// Requested: the group is asked for this view (#808): every required view,
+	// and the optional right view once it is past its approval and not given
+	// up. The card and the version strip count with it.
+	Requested bool `json:"requested"`
 	// Replaced: OutputAssetID is an input asset the person put in place of
 	// the generated picture; TaskID still names the generated attempt.
 	Replaced bool   `json:"replaced,omitempty"`
@@ -145,6 +149,19 @@ type Group struct {
 	Complete      bool        `json:"complete"`
 	Slots         []Slot      `json:"slots"`
 	ModelSource   ModelSource `json:"model_source"`
+	// RequestedViews is how many views the group is asked for (#808): every
+	// required view, and the optional right view once it was asked for (a
+	// four-view request starts it), so a three-view group reads 3 and a
+	// four-view group reads 4. The card and the version strip read it instead
+	// of counting slots themselves.
+	RequestedViews int `json:"requested_views"`
+	// Continuing says the server is carrying this group on by itself (#808): a
+	// view is in flight, the turn that started the group still runs, and the
+	// session's approval mode lets the later views go on without a person (the
+	// auto and approve modes; the strict mode once a person approved the front
+	// view). The card then says the views not started come later and offers no
+	// manual start for them.
+	Continuing bool `json:"continuing"`
 }
 
 // View is one finished view of a group, in the recipe's order (#65). TaskID
@@ -178,6 +195,9 @@ type Config struct {
 	Schema   catalog.ChatThreeViewSchema
 	Assets   AssetReader
 	Review   catalog.ChatImageReviewSchema
+	// TurnEnded reports whether a chat turn (the one that started a group) is
+	// over. Without it no group reads as continuing.
+	TurnEnded func(ctx context.Context, owner, session, turn string) (bool, error)
 }
 
 // Service projects and advances three-view groups.
@@ -187,6 +207,8 @@ type Service struct {
 	schema   catalog.ChatThreeViewSchema
 	assets   AssetReader
 	review   catalog.ChatImageReviewSchema
+	// turnEnded is Config.TurnEnded.
+	turnEnded func(ctx context.Context, owner, session, turn string) (bool, error)
 	// guards serialize requests for one view inside this process, so a double
 	// click waits for the first request and then finds the view started. The
 	// step identity and the ledger's compare-and-set keep it correct across
@@ -201,7 +223,7 @@ func New(config Config) (*Service, error) {
 		return nil, ErrInvalid
 	}
 	return &Service{runtime: config.Runtime, sessions: config.Sessions, schema: config.Schema,
-		assets: config.Assets, review: config.Review}, nil
+		assets: config.Assets, review: config.Review, turnEnded: config.TurnEnded}, nil
 }
 
 // purposeByID is the declared use with this id, if the Schema has one.
@@ -362,7 +384,32 @@ func (s *Service) project(ctx context.Context, run skillrun.Run) (Group, error) 
 	}
 	applyViewDependencies(run, group.Slots)
 	group.priceUnstartedViews()
+	group.RequestedViews = markRequested(group.Slots)
+	group.Continuing = s.continuing(ctx, run, group.Slots)
 	return group, nil
+}
+
+// viewRequested is whether a group is asked for a view (#633, #691, #808): a
+// required view always, the optional right view once it is starting, running,
+// finished or refused by the check. A right view nobody started, or one waiting
+// for approval, denied, failed or canceled, is not asked for, so a three-view
+// group reads 3.
+func viewRequested(slot Slot) bool {
+	return !slot.Optional || slot.Status == Starting || slot.Status == Running ||
+		slot.Status == Succeeded || slot.Status == Rejected
+}
+
+// markRequested sets every slot's Requested and returns how many views the
+// group is asked for.
+func markRequested(slots []Slot) int {
+	count := 0
+	for index := range slots {
+		slots[index].Requested = viewRequested(slots[index])
+		if slots[index].Requested {
+			count++
+		}
+	}
+	return count
 }
 
 // applyViewDependencies hides start and retry of a view whose source view is

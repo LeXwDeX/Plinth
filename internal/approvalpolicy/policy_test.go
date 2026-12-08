@@ -120,3 +120,31 @@ func TestStrictSparesPersonClick(t *testing.T) {
 		}
 	}
 }
+
+// #808: the series a mode declares is what continues a group of views, but only
+// for capabilities the mode could carry on without a person's click.
+func TestSeriesContinuationFollowsTheDeclarationAndTheModesRules(t *testing.T) {
+	policy := testPolicy().WithSeriesContinuation(map[string]string{
+		ModeAuto: SeriesEveryView, ModeBudget: SeriesEveryView, ModeManual: SeriesAfterFirstApproval,
+	})
+	cases := []struct {
+		mode, capability, want string
+	}{
+		{ModeAuto, "image-to-image", SeriesEveryView},
+		{ModeBudget, "image-to-image", SeriesEveryView},
+		{ModeManual, "image-to-image", SeriesAfterFirstApproval},
+		{ModeBudget, "image-to-3d", ""},                      // budget asks for this step, so nothing carries on
+		{ModeManual, "image-to-3d", ""},                      // a person's click is no consent for a 3D step
+		{ModeManual, "not-known", ""},                        // an unknown capability is never spared
+		{"yolo", "image-to-image", SeriesAfterFirstApproval}, // an unknown mode is read as the strict one
+		{ModeAuto, "", SeriesEveryView},                      // auto asks for nothing, whatever the step
+	}
+	for _, c := range cases {
+		if got := policy.SeriesContinuation(c.mode, c.capability); got != c.want {
+			t.Errorf("%s %q = %q, want %q", c.mode, c.capability, got, c.want)
+		}
+	}
+	if got := testPolicy().SeriesContinuation(ModeAuto, "image-to-image"); got != "" {
+		t.Errorf("a policy without the declaration continued a series: %q", got)
+	}
+}

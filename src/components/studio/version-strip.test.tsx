@@ -102,8 +102,8 @@ describe('output strip navigation and details', () => {
       taskIds: ['side', 'old'], assets: [side, tile().assets[0]],
       slots: [{ taskId: 'side', assetId: 'side-asset', slot: 'left', label: '左侧' }, { taskId: 'old', assetId: 'a', slot: 'front', label: '正面' }],
       views: [
-        { key: 'front', label: '正面', optional: false, status: 'succeeded', taskId: 'old', assetId: 'a' },
-        { key: 'left', label: '左侧', optional: false, status: 'succeeded', taskId: 'side', assetId: 'side-asset' },
+        { key: 'front', label: '正面', optional: false, requested: true, status: 'succeeded', taskId: 'old', assetId: 'a' },
+        { key: 'left', label: '左侧', optional: false, requested: true, status: 'succeeded', taskId: 'side', assetId: 'side-asset' },
       ],
     })];
     state.object = { kind: 'image', taskId: 'side', assetId: 'side-asset', url: '/side', sessionId: 'session' };

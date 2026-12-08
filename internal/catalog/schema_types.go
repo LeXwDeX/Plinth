@@ -4618,6 +4618,13 @@ type ChatApprovalPolicySchema struct {
 	// the next step asks a person once on its approval card. Only auto and
 	// budget have one; strict asks for every step. Server-only.
 	GenerationCheckpoint map[string]int `json:"generation_checkpoint,omitempty"`
+	// SeriesContinuation is, per approval mode, how the later views of a
+	// three-view group go on without a person (#808): "every_view" (auto and
+	// approve: the views only count toward the checkpoint window) or
+	// "after_first_approval" (strict: the person's approval of the group's
+	// first view is the consent of the whole group). A mode without a value
+	// never continues a group by itself. Server-only.
+	SeriesContinuation map[string]string `json:"series_continuation,omitempty"`
 	// Budget is the production-plan budget of budget mode. Server-only.
 	Budget ChatApprovalBudgetSchema `json:"budget"`
 	// Prompt is what the Agent is told about the session's approval mode

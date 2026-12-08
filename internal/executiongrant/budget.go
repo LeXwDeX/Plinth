@@ -446,7 +446,10 @@ func (s Service) applyBudgetPolicy(ctx context.Context, grant Grant, snapshot Pr
 	if summary.State == budget.StateExhausted {
 		// Once the approved budget is used up, no further Agent step runs
 		// without a person, even one manual mode would approve on its own: the
-		// person approved a total, and going past it needs a new decision.
+		// person approved a total, and going past it needs a new decision. The
+		// one exception is a view of a 2D series the mode declares every_view
+		// for (#808): ApproveByPolicyDecision lets it follow the mode's rules
+		// instead, since the plan only pays for what it names.
 		return PolicyResult{Grant: grant, Outcome: PolicyOutcomeHuman, Reason: BudgetReasonOver, Budget: &summary}, true, nil
 	}
 	amount := snapshot.BudgetAmount()

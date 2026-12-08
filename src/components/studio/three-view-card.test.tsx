@@ -16,9 +16,14 @@ vi.mock('@/components/product-schema-provider', () => ({
 
 type SlotWire = { native_quote?: unknown; price_mode?: string; price_source?: string; credits_metered?: boolean; status: string; attempt?: number; startable?: boolean; retryable?: boolean; task_id?: string; output_asset_id?: string };
 
+// #808: the server says which views are asked for and how many; these builders play the server (the optional right view
+// counts once it is starting, running, finished or refused by the check).
+const asked = (optional: boolean, status: string) => !optional || ['starting', 'running', 'succeeded', 'rejected'].includes(status);
+
 const group = (slots: SlotWire[], extra: Record<string, unknown> = {}): ThreeViewGroup => parseThreeViews({ items: [{
   run_id: 'run1', label: '三视图', source_asset_id: 'a0', created_at: '2026-10-08T10:00:00Z', complete: slots.every((slot) => slot.status === 'succeeded'),
-  slots: slots.map((slot, index) => ({ key: ['front', 'side', 'back'][index], label: ['正面', '侧面', '背面'][index], attempt: 1, startable: false, retryable: false, ...slot })),
+  requested_views: slots.length,
+  slots: slots.map((slot, index) => ({ key: ['front', 'side', 'back'][index], label: ['正面', '侧面', '背面'][index], requested: true, attempt: 1, startable: false, retryable: false, ...slot })),
   model_source: { slot: 'front', available: slots[0].status === 'succeeded', task_id: 't1', asset_id: 'x1', note: '用三视图做 3D 模型时只使用正面图。' },
   ...extra,
 }] })[0];
@@ -158,8 +163,9 @@ describe('three-view card with a multiview model', () => {
   ], mode: 'labelled' as const, firstViewOnly: false, requiredView: 'front', minimumViews: 2, mediaTypes: ['image/png', 'image/jpeg'] };
   const four = (slots: (SlotWire & { replaced?: boolean })[]): ThreeViewGroup => parseThreeViews({ items: [{
     run_id: 'run1', label: '三视图', source_asset_id: 'a0', created_at: '2026-11-03T10:00:00Z', complete: false,
+    requested_views: slots.filter((slot, index) => asked(index === 3, slot.status)).length,
     slots: slots.map((slot, index) => ({ key: ['front', 'left', 'back', 'right'][index], label: ['正面', '左侧', '背面', '右侧'][index],
-      optional: index === 3, attempt: 0, startable: false, retryable: false, ...slot })),
+      optional: index === 3, requested: asked(index === 3, slot.status), attempt: 0, startable: false, retryable: false, ...slot })),
     model_source: { slot: 'front', available: slots[0].status === 'succeeded', task_id: 't1', asset_id: 'x1', note: 'n' },
   }] })[0];
   const renderFour = (value: ThreeViewGroup, busy: string | null = null) => renderToStaticMarkup(

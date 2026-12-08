@@ -24,10 +24,14 @@ afterEach(cleanup);
 
 type SlotWire = Record<string, unknown> & { status: string };
 const model: MultiviewModel = { modelId: 'mv', modelName: 'MV', views: ['front', 'left', 'back', 'right'].map((value) => ({ value, label: value })), mode: 'labelled', firstViewOnly: false, requiredView: 'front', minimumViews: 2, mediaTypes: [] };
-const four = (slots: SlotWire[]): ThreeViewGroup => parseThreeViews({ items: [{
+// #808: the server says which views are asked for and how many; this helper plays the server (the optional right view
+// counts once it is starting, running, finished or refused by the check).
+const asked = (index: number, status: string) => index !== 3 || ['starting', 'running', 'succeeded', 'rejected'].includes(status);
+const four = (slots: SlotWire[], extra: Record<string, unknown> = {}): ThreeViewGroup => parseThreeViews({ items: [{
   run_id: 'run1', label: '三视图', source_asset_id: 'a0', created_at: '2026-11-27T10:00:00Z', complete: false,
+  requested_views: slots.filter((slot, index) => asked(index, slot.status)).length, ...extra,
   slots: slots.map((slot, index) => ({ key: ['front', 'left', 'back', 'right'][index], label: ['正面', '左侧', '背面', '右侧'][index],
-    optional: index === 3, attempt: 0, startable: false, retryable: false, ...slot })),
+    optional: index === 3, requested: asked(index, slot.status), attempt: 0, startable: false, retryable: false, ...slot })),
   model_source: { slot: 'front', available: slots[0].status === 'succeeded', task_id: 't1', asset_id: 'x1', note: 'n' },
 }] })[0];
 const ready = four([
@@ -166,10 +170,11 @@ describe('#693: while the automatic continuation carries the group on', () => {
   });
 });
 
-describe('#693: the card says 稍后自动生成 only while the session\'s turn runs', () => {
-  it('reads the approval mode and the turn, not whether one of its views runs', () => {
+describe('#693, #808: the card says 稍后自动生成 only while the server says it carries the group on', () => {
+  it('reads the server\'s projection, not the approval mode, the turn or whether one of its views runs', () => {
     const source = readFileSync(resolve(process.cwd(), 'src/components/studio/three-view-card.tsx'), 'utf8');
-    expect(source).toMatch(/const autoContinuing = threeViewAutoContinuing\(approvalMode, turnRunning, group\);/);
+    expect(source).toMatch(/const autoContinuing = threeViewAutoContinuing\(group\);/);
+    expect(source).not.toMatch(/approvalMode/);
     expect(source).not.toMatch(/autoContinuing[\s\S]{0,200}slot\.status === 'running'/);
   });
 
@@ -180,7 +185,7 @@ describe('#693: the card says 稍后自动生成 only while the session\'s turn 
       { status: 'not_started', startable: true, estimated_credits: 9, credits_metered: true },
       { status: 'not_started', startable: true, estimated_credits: 9, credits_metered: true },
     ]);
-    card({ group: idle, onStartRemaining: () => {}, autoContinuing: threeViewAutoContinuing('auto', true, idle) });
+    card({ group: idle, onStartRemaining: () => {}, autoContinuing: threeViewAutoContinuing(idle) });
     expect(screen.queryByTestId('three-view-auto-later')).toBeNull();
     expect(screen.getByTestId('three-view-start-remaining')).toBeTruthy();
   });
@@ -191,20 +196,20 @@ describe('#693: the card says 稍后自动生成 only while the session\'s turn 
       { status: 'running', task_id: 't2' },
       { status: 'not_started', startable: true, estimated_credits: 9, credits_metered: true },
       { status: 'not_started', startable: true, estimated_credits: 9, credits_metered: true },
-    ]);
-    card({ group: running, onStartRemaining: () => {}, autoContinuing: threeViewAutoContinuing('auto', true, running) });
+    ], { continuing: true });
+    card({ group: running, onStartRemaining: () => {}, autoContinuing: threeViewAutoContinuing(running) });
     expect(screen.getAllByTestId('three-view-auto-later').length).toBeGreaterThan(0);
     expect(screen.queryByTestId('three-view-start-remaining')).toBeNull();
   });
 
-  it('an automatic-approval session with a view running and no turn offers the manual starts', () => {
+  it('a view running that the server does not carry on (no turn runs it) offers the manual starts', () => {
     const running = four([
       { status: 'succeeded', task_id: 't1', output_asset_id: 'x1' },
       { status: 'running', task_id: 't2' },
       { status: 'not_started', startable: true, estimated_credits: 9, credits_metered: true },
       { status: 'not_started', startable: true, estimated_credits: 9, credits_metered: true },
     ]);
-    card({ group: running, onStartRemaining: () => {}, autoContinuing: threeViewAutoContinuing('auto', false, running) });
+    card({ group: running, onStartRemaining: () => {}, autoContinuing: threeViewAutoContinuing(running) });
     expect(slotOf('back').querySelector('[data-testid="three-view-start"]')).not.toBeNull();
     expect(screen.queryByTestId('three-view-auto-later')).toBeNull();
     expect(screen.getByTestId('three-view-start-remaining')).toBeTruthy();

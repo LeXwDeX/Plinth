@@ -32,8 +32,8 @@ v1.9.5、v1.9.6 两轮发布回归里调通的临时脚本，入库时合并整�
 | `click-matrix.mjs` | dev-test-fake，浏览器 | 免费 | #681 点击矩阵：单击不改画板、双击只插入这一张、选用不进画板、删掉不复活、Agent 新结果自动加入一次、舞台双击看大图 |
 | `approval-modes.py` | dev-test-fake，API | 免费 | #702 批准方式：自动的 100/101/201 窗口、审批 3D 每步问、严格下 Agent 的 2D 也问而用户自己点的 2D 不再问、三种方式的 Meshy 处理链 |
 | `ui-fixes-1-9-7.mjs` | dev-test-fake，浏览器 | 免费 | v1.9.7 界面修复：A #721 附 2 张图不弹询问面板、附件行有「用作多视角」入口（可聚焦、带 aria-label），点开/收起面板，普通发送请求不带多视角声明，0/1 张无入口；B #719 严格方式下 Agent 图生图与抠图的批准卡：不计积分时「预计消耗」为 Schema 文案、无余额行、类型为 2D；C #722 「生成参数」里 Tripo v3.1 文生 3D 关纹理后估算等于 `agent/params` 的 `native_quote`（60）、不列纹理组件，打开后回到默认；D #720 图生图后血缘无上传节点、直接指向来源任务，版本条与「全部产出」无重复上传图，第二次生成中不出现「来源未知」 |
-| `three-view-continuation.py` | dev-test-fake，API | 免费 | #689/#693 续跑跨窗口点不打断、只计数；#611 手选 Skill 标记（3 种方式 × 三视图/四视图）；严格下用户点「继续生成」不再出卡 |
-| `three-view-card.mjs` | dev-test-fake，浏览器 | 免费 | #693 卡片：「稍后自动生成」只在 auto 且回合在跑时出现、不与手动按钮同现；审批方式下手动续跑 |
+| `three-view-continuation.py` | dev-test-fake，API | 免费 | #689/#693 续跑跨窗口点不打断、只计数；#611 手选 Skill 标记（3 种方式 × 三视图/四视图）；#808 审批、严格方式下正面经批准后左、背自己接着出、不再出卡（`series` 段，投影 `requested_views`、`continuing`） |
+| `three-view-card.mjs` | dev-test-fake，浏览器 | 免费 | #693 卡片：「稍后自动生成」只在回合在跑且续跑时出现、不与手动按钮同现；#808 审批方式下三个视角自己出齐、做完后卡片无手动按钮 |
 | `multi-tab-queue.mjs` | dev-test-fake，浏览器（chromium、webkit） | 免费 | #765 多标签页排队：先出一张源图，再用 `create_three_view` 的待批准卡停住回合（create_model_3d 的批准卡会让本轮收束，不适合）；同一 BrowserContext 两页认领、跨页取消、刷新不丢、持有者崩溃（仅 chromium）后另一页接着发、无 Web Locks 回退；每条排队消息服务端只收一次、会话只有源图 1 个 Task；有 Web Locks 时每条 POST 恰好一次，无 Web Locks（HTTP 基址或 nolocks）时同一条消息的所有 POST 须带相同 Idempotency-Key、每页最多一次，不同页的重复 POST 只打 WARN（回退路径的保证口径是服务端同键只处理一次，见回归表 R-908，不判 FAIL）；后台降频留作人工 |
 | `texture-switch-fake.py` | dev-test-fake，API | 免费 | #704 所有带「生成纹理」开关的 3D Offering：Schema 层、消息参数与会话参数两条路径、冻结输入、报价、交付 |
 | `three-view-to-multiview-fake.py` | dev-test-fake，API | 免费 | #738 三视图 → 多视图 3D：每个可用多视图 Offering 一个会话，Agent 出源图与三视图组后，分别走卡片「用三视图生成 3D」（结构化多视图请求）与 Agent 的 `three_view_group` 两条入口；每条恰好 1 个该 Offering 的 image-to-3d 任务、无批准卡、冻结 `reference_views` 与血缘来源是三个视角、SUCCEEDED、产物字节与 sha256 一致、Offering 无条件必需槽位齐全且资源 ready、GLB 可解析（贴图数只记 INFO）；#752 R-752-4：设了 `FAKE_CONTROL_ORIGIN` 时另断言 Meshy 7.1 多视图收到的第一张图是正面（见下文） |
@@ -80,7 +80,7 @@ ART_AI_LIVE_ACK=1 python3 scripts/release-env.py smoke prod -- python3 scripts/r
 ## 已知限制
 
 - 入库后只做过 `node --check`、编译检查与离线拒绝路径自检，合并后的脚本还没有整段对环境跑过；各段的断言来自已跑通的临时脚本，
-  其中 `three-view-continuation.py` 的 `strict` 段与 `three-view-card.mjs` 的 AUTO 采样是按旧片段重组的，首次运行结果以实际输出为准。
+  其中 `three-view-continuation.py` 的 `series` 段与 `three-view-card.mjs` 的 AUTO 采样是按旧片段重组的，首次运行结果以实际输出为准。
 - `ui-fixes-1-9-7.mjs` 入库前已在 dev-test 的 fake 形态（revision `5afb5139`）整段跑过两遍，全部通过。D 段第三次连续图生图
   在 fake 上可能显示「来源未知」（fake 同尺寸同字节，见 #720），只打 INFO；B 段把 2D 模型锁成 GPT Image（不计积分），
   计积分的 Offering 出卡时只打 INFO、不断言不计费文案。

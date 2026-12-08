@@ -4,9 +4,9 @@
 //   AUTO    自动方式，经输入框发三视图请求，回合进行中每 40ms 采样卡片：出现「稍后自动生成」标记
 //           （three-view-auto-later）的采样里，回合必须在跑（composer-stop 可见），且同时没有「继续生成」「生成剩余视图」
 //           手动按钮；回复到达后三个视角都 succeeded。
-//   BUDGET  审批方式：Agent 只出正面（2D 自动、无卡、无计划卡）；卡片上没有「稍后自动生成」、有「继续生成」；
-//           用户点左侧「继续生成」直接执行、不出卡；「生成剩余视图」把其余视角做完、不出卡。
-// 接口一侧（窗口点、计数、严格方式、#611 标记）见 scripts/regression/three-view-continuation.py。
+//   BUDGET  审批方式（#808）：Agent 发起后三个视角自己出齐（2D 自动、无卡、无计划卡），投影 requested_views=3、
+//           continuing=false；做完后卡片上没有「稍后自动生成」「继续生成」「生成剩余视图」。
+// 接口一侧（窗口点、计数、审批/严格方式的接续、#611 标记）见 scripts/regression/three-view-continuation.py。
 //
 // 用法（地址与 Agent 专用账号由 release-env.py 注入）：
 //   python3 scripts/release-env.py smoke dev-test -- node scripts/regression/three-view-card.mjs
@@ -77,19 +77,14 @@ async function partBudget() {
   await h.openSession(sid);
   await sendThreeView();
   let g;
-  for (let i = 0; i < 60; i++) { g = await groupOf(sid); if (states(g).front === 'succeeded') break; await sleep(1000); }
-  await sleep(5000); g = await groupOf(sid);
+  for (let i = 0; i < 120; i++) { g = await groupOf(sid); const st = states(g); if (st.front === 'succeeded' && st.left === 'succeeded' && st.back === 'succeeded') break; await sleep(1000); }
+  await sleep(2000); g = await groupOf(sid);
   const st = states(g);
-  rec(st.front === 'succeeded' && st.left === 'not_started' && st.back === 'not_started' && await pendingCount(sid) === 0, 'BUDGET Agent 只出正面（2D 自动、无卡）', `${JSON.stringify(st)} pending=${await pendingCount(sid)}`);
+  rec(['front', 'left', 'back'].every((k) => st[k] === 'succeeded') && await pendingCount(sid) === 0 && await h.tid('studio-approval-card').count() === 0, 'BUDGET 审批方式：三个视角自己出齐、无卡', `${JSON.stringify(st)} pending=${await pendingCount(sid)}`);
+  rec(g.requested_views === 3 && g.continuing === false, 'BUDGET 投影给出要出 3 个视角且已不在续跑', `requested_views=${g.requested_views} continuing=${g.continuing}`);
   const card = h.tid('three-view-card').last();
-  rec(await card.locator('[data-testid=three-view-auto-later]').count() === 0 && await card.locator('[data-testid=three-view-start]').count() >= 1, 'BUDGET 卡片有「继续生成」、没有「稍后自动生成」');
+  rec(await card.locator('[data-testid=three-view-auto-later]').count() === 0 && await card.locator('li[data-slot]:not([data-slot=right]) [data-testid=three-view-start]').count() === 0 && await card.locator('[data-testid=three-view-start-remaining]').count() === 0, 'BUDGET 做完后卡片没有「稍后自动生成」「继续生成」「生成剩余视图」');
   await h.shot('budget-card');
-  await card.locator('[data-testid=three-view-slot][data-slot=left] [data-testid=three-view-start]').click();
-  for (let i = 0; i < 60; i++) { g = await groupOf(sid); if (states(g).left === 'succeeded') break; await sleep(1000); }
-  rec(states(g).left === 'succeeded' && await pendingCount(sid) === 0 && await h.tid('studio-approval-card').count() === 0, 'BUDGET 用户点左侧「继续生成」直接执行、不出卡', JSON.stringify(states(g)));
-  const rest = card.locator('[data-testid=three-view-start-remaining]');
-  if (await rest.count()) { await rest.click(); for (let i = 0; i < 60; i++) { g = await groupOf(sid); if (states(g).back === 'succeeded') break; await sleep(1000); } }
-  rec(states(g).back === 'succeeded' && await pendingCount(sid) === 0, 'BUDGET 「生成剩余视图」做完其余视角、不出卡', JSON.stringify(states(g)));
 }
 
 for (const [key, run] of [['auto', partAuto], ['budget', partBudget]]) {

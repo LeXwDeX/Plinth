@@ -86,7 +86,9 @@ func TestModeNamesAndCandidatesWordingAreCurrent856(t *testing.T) {
 			t.Errorf("%s does not name the approve mode: %s", name, text)
 		}
 	}
-	containsAll856(t, "agent_started", messages.AgentStarted, "严格（逐步批准）方式如此")
+	// #808: the strict mode continues after the person approved the front view, so the receipt of a group the
+	// server does not carry on names the cases of the approve and strict modes that ask step by step.
+	containsAll856(t, "agent_started", messages.AgentStarted, "审批方式或严格（逐步批准）方式下需要用户逐步批准的步骤")
 	candidates := app.Chat.Candidates.ContextTemplate
 	containsAll856(t, "candidates", candidates, "只有用户明确要求制作计划时才用", "不要为了候选主动提议计划")
 	containsNone856(t, "candidates", candidates, "预算制制作计划")
