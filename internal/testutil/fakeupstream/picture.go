@@ -2,15 +2,11 @@ package fakeupstream
 
 import (
 	"bytes"
-	"compress/zlib"
 	"crypto/sha256"
 	"encoding/binary"
 	"encoding/hex"
 	"fmt"
 	"hash/crc32"
-	"image"
-	"image/color"
-	"image/jpeg"
 	"slices"
 	"strconv"
 	"strings"
@@ -35,14 +31,16 @@ const MaxPaddedJPEGBytes = 64 << 20
 //
 // The fake used to answer every request with the same 64x64 PNG (or a 1x1
 // JPEG), so a request for 2048x2048 or a 16:9 4K picture came back at another
-// size and nothing downstream could notice. Picture draws the same subject as
-// ImageFile("png"), proportionally, at the requested size: a plain background
-// and one dark rectangle centered with margins, so the 3d_input checklist and
-// the consistency checks see a usable picture at any size.
+// size and nothing downstream could notice. Picture draws one fixed subject at
+// the requested size, proportionally: a studio backdrop and a shaded toy
+// mannequin in an A-pose, centered with margins (figure.go, #970). An earlier
+// plain dark rectangle was read by a real chat model as a blank picture, so
+// the subject is now one a self check accepts, and the 3d_input checklist and
+// the consistency checks still see a usable picture at any size.
 //
-// The bytes are deterministic and small. A PNG is written as a flat deflate
-// stream of two repeating scanlines and a JPEG is built from flat planes, so a
-// 4096x4096 picture costs a few hundred kilobytes and no pixel buffer.
+// The bytes are deterministic. Rows are rendered, filtered and deflated one at
+// a time, so a 4096x4096 picture needs no pixel buffer and costs well under a
+// few megabytes; pictures are cached per spec.
 type PictureSpec struct {
 	// Format is "png", "jpeg" or "webp". WebP is not drawn: no encoder exists
 	// in the repository, so it answers the fixed 1x1 WebP of ImageFile whatever
@@ -52,7 +50,8 @@ type PictureSpec struct {
 	// Transparent gives a PNG a fully transparent background with an opaque
 	// subject (an RGBA picture), the shape of a background=transparent answer.
 	Transparent bool
-	// Variant shades the subject so n>1 candidates differ byte for byte.
+	// Variant changes the colours of the figure's clothes (not its silhouette)
+	// so n>1 candidates differ byte for byte.
 	Variant int
 	// Mark tells requests apart (RequestMark): a non-empty mark is written into
 	// one ancillary chunk (a PNG tEXt chunk after IHDR, a JPEG COM segment
@@ -85,7 +84,7 @@ func Picture(spec PictureSpec) (File, error) {
 	var file File
 	switch spec.Format {
 	case "png":
-		data, err := subjectPNGAt(spec)
+		data, err := figurePNGAt(spec)
 		if err != nil {
 			return File{}, err
 		}
@@ -94,7 +93,7 @@ func Picture(spec PictureSpec) (File, error) {
 		if spec.Transparent {
 			return File{}, fmt.Errorf("fakeupstream: a JPEG cannot be transparent")
 		}
-		data, err := subjectJPEGAt(spec)
+		data, err := figureJPEGAt(spec)
 		if err != nil {
 			return File{}, err
 		}
@@ -179,127 +178,6 @@ func ParseSize(value string) (width, height int, ok bool) {
 		return 0, 0, false
 	}
 	return parsedWidth, parsedHeight, true
-}
-
-// subjectBox is the subject rectangle: 5/16..11/16 of the width and 1/8..7/8 of
-// the height, which is exactly x 20..44, y 8..56 on the 64x64 ImageFile picture.
-func subjectBox(width, height int) (x0, x1, y0, y1 int) {
-	return width * 5 / 16, width * 11 / 16, height / 8, height * 7 / 8
-}
-
-// subjectShade is the subject colour of a variant. Variant 0 is the colour of
-// ImageFile("png"); every further variant is a little lighter and still dark
-// enough to stay far from the white background.
-func subjectShade(variant int) (red, green, blue uint8) {
-	if variant < 0 {
-		variant = -variant
-	}
-	shift := (variant % 12) * 9
-	return uint8(52 + shift), uint8(58 + shift/2), uint8(70 + shift/3)
-}
-
-func subjectPNGAt(spec PictureSpec) ([]byte, error) {
-	width, height := spec.Width, spec.Height
-	if width < 1 || height < 1 || width > MaxPictureEdge || height > MaxPictureEdge {
-		return nil, fmt.Errorf("fakeupstream: picture size %dx%d is outside 1..%d per side", width, height, MaxPictureEdge)
-	}
-	x0, x1, y0, y1 := subjectBox(width, height)
-	red, green, blue := subjectShade(spec.Variant)
-	pixel := func(subject bool) []byte {
-		switch {
-		case spec.Transparent && subject:
-			return []byte{red, green, blue, 255}
-		case spec.Transparent:
-			return []byte{255, 255, 255, 0}
-		case subject:
-			return []byte{red, green, blue}
-		default:
-			return []byte{255, 255, 255}
-		}
-	}
-	background, subject := pixel(false), pixel(true)
-	bytesPerPixel := len(background)
-	colorType := byte(2) // truecolor
-	if spec.Transparent {
-		colorType = 6 // truecolor with alpha
-	}
-	plainRow := make([]byte, 1+width*bytesPerPixel) // filter byte 0 (None) + pixels
-	subjectRow := make([]byte, 1+width*bytesPerPixel)
-	for x := 0; x < width; x++ {
-		copy(plainRow[1+x*bytesPerPixel:], background)
-		if x >= x0 && x < x1 {
-			copy(subjectRow[1+x*bytesPerPixel:], subject)
-		} else {
-			copy(subjectRow[1+x*bytesPerPixel:], background)
-		}
-	}
-	var compressed bytes.Buffer
-	deflater, err := zlib.NewWriterLevel(&compressed, zlib.BestSpeed)
-	if err != nil {
-		return nil, err
-	}
-	for y := 0; y < height; y++ {
-		row := plainRow
-		if y >= y0 && y < y1 {
-			row = subjectRow
-		}
-		if _, err := deflater.Write(row); err != nil {
-			return nil, err
-		}
-	}
-	if err := deflater.Close(); err != nil {
-		return nil, err
-	}
-	header := make([]byte, 13)
-	binary.BigEndian.PutUint32(header[0:], uint32(width))
-	binary.BigEndian.PutUint32(header[4:], uint32(height))
-	header[8], header[9] = 8, colorType // 8 bits per sample; compression, filter, interlace stay 0
-	var out bytes.Buffer
-	out.WriteString("\x89PNG\r\n\x1a\n")
-	writePNGChunk(&out, "IHDR", header)
-	writePNGChunk(&out, "IDAT", compressed.Bytes())
-	writePNGChunk(&out, "IEND", nil)
-	return out.Bytes(), nil
-}
-
-// subjectJPEGAt draws the picture as flat YCbCr planes, so the standard
-// encoder takes its direct path and the picture needs no RGB pixel buffer.
-func subjectJPEGAt(spec PictureSpec) ([]byte, error) {
-	width, height := spec.Width, spec.Height
-	if width < 1 || height < 1 || width > MaxPictureEdge || height > MaxPictureEdge {
-		return nil, fmt.Errorf("fakeupstream: picture size %dx%d is outside 1..%d per side", width, height, MaxPictureEdge)
-	}
-	picture := image.NewYCbCr(image.Rect(0, 0, width, height), image.YCbCrSubsampleRatio420)
-	x0, x1, y0, y1 := subjectBox(width, height)
-	red, green, blue := subjectShade(spec.Variant)
-	subjectY, subjectCb, subjectCr := color.RGBToYCbCr(red, green, blue)
-	for y := 0; y < height; y++ {
-		row := picture.Y[y*picture.YStride : y*picture.YStride+width]
-		for x := range row {
-			if y >= y0 && y < y1 && x >= x0 && x < x1 {
-				row[x] = subjectY
-			} else {
-				row[x] = 255
-			}
-		}
-	}
-	chromaWidth, chromaHeight := (width+1)/2, (height+1)/2
-	for y := 0; y < chromaHeight; y++ {
-		cb := picture.Cb[y*picture.CStride : y*picture.CStride+chromaWidth]
-		cr := picture.Cr[y*picture.CStride : y*picture.CStride+chromaWidth]
-		for x := range cb {
-			if y*2 >= y0 && y*2 < y1 && x*2 >= x0 && x*2 < x1 {
-				cb[x], cr[x] = subjectCb, subjectCr
-			} else {
-				cb[x], cr[x] = 128, 128
-			}
-		}
-	}
-	var out bytes.Buffer
-	if err := jpeg.Encode(&out, picture, &jpeg.Options{Quality: 90}); err != nil {
-		return nil, err
-	}
-	return out.Bytes(), nil
 }
 
 // PadJPEG grows a JPEG to at least size bytes with COM (comment) segments,

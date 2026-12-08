@@ -20,14 +20,14 @@
 |---|---|---|---|---|---|
 | `tripo/v3` | 27 | 38 | 2 | 67 | 2026-11-25 |
 | `openai/v1` | 5 | 17 | 0 | 22 | 2026-11-25 |
-| `meshy/openapi-v1` | 25 | 28 | 0 | 53 | 2026-11-25 |
+| `meshy/openapi-v1` | 25 | 29 | 0 | 54 | 2026-11-25 |
 | `meshy/openapi-v2` | 7 | 9 | 1 | 17 | 2026-11-24 |
 | `hyper3d/api-v2` | 10 | 20 | 5 | 35 | 2026-11-24 |
-| `openai/images-v1` | 4 | 10 | 2 | 16 | 2026-11-25 |
-| `gemini/images-v1` | 2 | 5 | 3 | 10 | 2026-10-29 |
-| `jimeng/api-v3` | 5 | 9 | 0 | 14 | 2026-12-07 |
+| `openai/images-v1` | 4 | 11 | 2 | 17 | 2026-11-25 |
+| `gemini/images-v1` | 2 | 6 | 3 | 11 | 2026-10-29 |
+| `jimeng/api-v3` | 5 | 10 | 0 | 15 | 2026-12-07 |
 | `matting/api-v1` | 3 | 6 | 0 | 9 | 2026-11-23 |
-| 合计 | 88 | 142 | 13 | 243 | 2026-12-07 |
+| 合计 | 88 | 146 | 13 | 247 | 2026-12-07 |
 
 「最近一次真实调用」取该版本 `real` 条目所引样本中最新的 `captured_at_utc`；未入库的真实观测不计入。
 
@@ -1207,6 +1207,16 @@
 - 核对日期：2026-11-24
 - 没有真实样本的原因：真实文件名只在运行记录里，样本的 URL 已脱敏；Adapter 按字段取 URL，不依赖文件名，所以 fake 未改
 
+#### `meshy-openapi-v1/image-task-picture` · artifact-shape · constructed
+
+- 端点：`GET /text-to-image/{id}`、`GET /image-to-image/{id}`、`GET /assets/{task_id}/{name}`
+- 行为：text-to-image 与 image-to-image 的 image_urls 取回的是 PNG 样图，不再是 64×64 的六色贴图图集（那是模型任务的纹理夹具，仍用于 texture_urls 与模型包，不变）。图像字节是同一张固定样图（figure.go，按 PictureSpec 确定性绘制，同输入同字节）：柔和的竖向渐变背景加居中的带明暗渐变的玩具人偶（A 姿态、肢体分开、无地面阴影、无文字），不是单色矩形；背景边缘色散约 9，主体占比约 8% 至 19%，不贴边，单一连通域，通过 delivery 与 3d_input 清单；变体（n>1 的第几张）只换衣服颜色、不换轮廓。响应键集、状态序列、尺寸规则与格式不变，只换图像字节。尺寸构造为短边 1024、长边按 aspect_ratio（缺省 1:1，如 16:9 为 1820x1024）；image_urls_N 的序号 N 为变体；标记取整个请求体，不同请求不同字节。
+- 依据：#965 重采（2026-12-08，dev-test mixed，对话模型 qwen3.8-flash）：fake 2D 返回一整块深灰矩形或 64×64 色块，真实对话模型用 inspect_image 看后判为空白或生成失败并重画，抬高「一次出多张」（#970）
+- 依据：inspect_image 的 delivery 清单与默认 2D 用途 concept_art（最小短边 1024，internal/catalog/default_catalog.json 的 application.chat.image_review 与 image2d_usage）：生成图须有主体、非单色、尺寸合规、无水印文字
+- 依据：官方 Text to Image 与 Image to Image 页面没有写输出图的尺寸，入库样本的图片 URL 已脱敏、没有尺寸（docs.meshy.ai/en/api/text-to-image 与 image-to-image，2026-11-24 复读）（output）
+- 核对日期：2026-12-08
+- 没有真实样本的原因：真实输出图的尺寸与字节没有入库；1024 短边是取自 Catalog 各 2D 用途的最小短边的构造值，真实一轮跑过后按实测尺寸改
+
 #### `meshy-openapi-v1/remesh-request` · request-validation · constructed
 
 - 端点：`POST /remesh`
@@ -1837,10 +1847,20 @@
 - 没有真实样本的原因：真实图片字节不入库（样本里的媒体是占位），fake 只模拟「不同请求不同字节、同一请求相同字节」这一性质，不复刻真实像素或真实上游的随机性（真实上游同一请求重发通常也会出不同的图）
 - 备注：解码后的像素仍与同尺寸的其他请求相同（见 openai-images-v1/generated-picture-pixel-entropy）：下游若解码再编码，字节会重新相同；WebP 答案（固定 1x1 夹具）不加标记。
 
+#### `openai-images-v1/generated-picture-subject` · artifact-shape · constructed
+
+- 端点：`POST /images/generations`、`POST /images/edits`
+- 行为：生成图与无 mask 的编辑图：图像字节是同一张固定样图（figure.go，按 PictureSpec 确定性绘制，同输入同字节）：柔和的竖向渐变背景加居中的带明暗渐变的玩具人偶（A 姿态、肢体分开、无地面阴影、无文字），不是单色矩形；背景边缘色散约 9，主体占比约 8% 至 19%，不贴边，单一连通域，通过 delivery 与 3d_input 清单；变体（n>1 的第几张）只换衣服颜色、不换轮廓。响应键集、状态序列、尺寸规则与格式不变，只换图像字节。
+- 依据：#965 重采（2026-12-08，dev-test mixed，对话模型 qwen3.8-flash）：fake 2D 返回一整块深灰矩形或 64×64 色块，真实对话模型用 inspect_image 看后判为空白或生成失败并重画，抬高「一次出多张」（#970）
+- 依据：inspect_image 的 delivery 清单与默认 2D 用途 concept_art（最小短边 1024，internal/catalog/default_catalog.json 的 application.chat.image_review 与 image2d_usage）：生成图须有主体、非单色、尺寸合规、无水印文字
+- 核对日期：2026-12-08
+- 没有真实样本的原因：真实图片字节不入库（样本里的媒体是占位），fake 只保证图能通过 inspect_image 的确定性检查并让对话模型认得出是一张完整的图，不复刻真实像素；是否被真实对话模型认可只能在 dev-test 用 scripts/regression/prompt-behavior-live.py 采样确认
+- 备注：带 mask 的编辑仍把蒙版内区域合成到首图上，输出与首图同尺寸；no-picture 场景里夹带的 64x64 夹具图（ImageFile）不变，它只用来证明「图放错了位置」。
+
 #### `openai-images-v1/generated-picture-pixel-entropy` · artifact-shape · gap
 
 - 端点：`POST /images/generations`、`POST /images/edits`
-- 行为：fake 图（OpenAI、Gemini、即梦共用）的像素是平铺色块，体积靠解码器跳过的填充撑大；Plinth 压缩时解码后的像素很简单，无损 PNG 一步就压到几 KB，耗时可忽略。真实 4K 图像素熵高，PROD 上同一条 Fit 同步压缩约 51 秒（#629），fake 模拟不了这段耗时，也走不到 JPEG 降质或压不下去的分支。
+- 行为：fake 图（OpenAI、Gemini、即梦、Meshy 共用）的像素是平滑渐变的人偶样图（#970，不再是平铺色块），仍然低熵，体积靠解码器跳过的填充撑大；Plinth 压缩时解码后的像素很简单，无损 PNG 一步就压到几 KB，耗时可忽略。真实 4K 图像素熵高，PROD 上同一条 Fit 同步压缩约 51 秒（#629），fake 模拟不了这段耗时，也走不到 JPEG 降质或压不下去的分支。
 - 依据：2026-11-26 PROD 抽样（d68d1020）：Gemini 生成的三视图正面图 3072x5504 超过 Gemini 图生图 reference_assets 的 max_bytes 14,625,000 字节，点「继续生成」触发冻结前压缩（#276 的 Fit），约 51 秒（#629）
 - 核对日期：2026-11-26
 - 计划：压缩耗时只在 Go 单测里用可注入的仓库钩子模拟（internal/assets/input/fit_cancel_test.go 在重编码开始时取消请求、internal/adapters/sqlite/three_view_fitted_source_test.go 在压缩中断开），产品代码不加 sleep；若要在 fake 栈复现耗时或 JPEG 分支，需要一张真实 4K 图的脱敏像素统计（或经同意采集样本）后，再给 fake 加按尺寸生成的高熵像素模式。2026-11-26 复核（#636）：「刷新落在压缩窗口内」要的压缩耗时同样在 Plinth 侧，fake 无法用确定性延迟替代；仍缺真实 4K 图的脱敏像素统计（压缩前后字节数、是否走到 JPEG 降质、各阶段耗时），有了再加高熵像素模式，fake 栈的浏览器回归才能复现该窗口。
@@ -1913,6 +1933,15 @@
 - 核对日期：2026-11-30
 - 没有真实样本的原因：真实图片字节不入库（样本里的媒体是占位），fake 只模拟「不同请求不同字节、同一请求相同字节」这一性质，不复刻真实像素或真实上游的随机性（真实上游同一请求重发通常也会出不同的图）
 - 备注：解码后的像素仍与同尺寸的其他请求相同（见 openai-images-v1/generated-picture-pixel-entropy）：下游若解码再编码，字节会重新相同；WebP 答案（固定 1x1 夹具）不加标记。
+
+#### `gemini-images-v1/generated-picture-subject` · artifact-shape · constructed
+
+- 端点：`POST /chat/completions`
+- 行为：生成图（文生图 JPEG、图生图 PNG，尺寸仍按 eca_image_config）：图像字节是同一张固定样图（figure.go，按 PictureSpec 确定性绘制，同输入同字节）：柔和的竖向渐变背景加居中的带明暗渐变的玩具人偶（A 姿态、肢体分开、无地面阴影、无文字），不是单色矩形；背景边缘色散约 9，主体占比约 8% 至 19%，不贴边，单一连通域，通过 delivery 与 3d_input 清单；变体（n>1 的第几张）只换衣服颜色、不换轮廓。响应键集、状态序列、尺寸规则与格式不变，只换图像字节。
+- 依据：#965 重采（2026-12-08，dev-test mixed，对话模型 qwen3.8-flash）：fake 2D 返回一整块深灰矩形或 64×64 色块，真实对话模型用 inspect_image 看后判为空白或生成失败并重画，抬高「一次出多张」（#970）
+- 依据：inspect_image 的 delivery 清单与默认 2D 用途 concept_art（最小短边 1024，internal/catalog/default_catalog.json 的 application.chat.image_review 与 image2d_usage）：生成图须有主体、非单色、尺寸合规、无水印文字
+- 核对日期：2026-12-08
+- 没有真实样本的原因：真实图片字节不入库（样本里的媒体是占位），fake 只保证图能通过 inspect_image 的确定性检查并让对话模型认得出是一张完整的图，不复刻真实像素；是否被真实对话模型认可只能在 dev-test 用 scripts/regression/prompt-behavior-live.py 采样确认
 
 #### `gemini-images-v1/three-view-consistency-late-reject` · state-machine · gap
 
@@ -2049,6 +2078,15 @@
 - 核对日期：2026-11-30
 - 没有真实样本的原因：真实图片字节不入库（样本里的媒体是占位），fake 只模拟「不同请求不同字节、同一请求相同字节」这一性质，不复刻真实像素或真实上游的随机性（真实上游同一请求重发通常也会出不同的图）
 - 备注：解码后的像素仍与同尺寸的其他请求相同（见 openai-images-v1/generated-picture-pixel-entropy）：下游若解码再编码，字节会重新相同；WebP 答案（固定 1x1 夹具）不加标记。
+
+#### `jimeng-api-v3/generated-picture-subject` · artifact-shape · constructed
+
+- 端点：`POST /images/generations`、`GET /files/{name}`
+- 行为：生成图（JPEG、Seedream 5.5 的 PNG 与 transparent 的 RGBA PNG，尺寸仍按 size）：图像字节是同一张固定样图（figure.go，按 PictureSpec 确定性绘制，同输入同字节）：柔和的竖向渐变背景加居中的带明暗渐变的玩具人偶（A 姿态、肢体分开、无地面阴影、无文字），不是单色矩形；背景边缘色散约 9，主体占比约 8% 至 19%，不贴边，单一连通域，通过 delivery 与 3d_input 清单；变体（n>1 的第几张）只换衣服颜色、不换轮廓。响应键集、状态序列、尺寸规则与格式不变，只换图像字节。transparent 时背景全透明、人偶边缘按覆盖率带半透明像素，边缘颜色取人偶自身颜色，不带浅色毛边。
+- 依据：#965 重采（2026-12-08，dev-test mixed，对话模型 qwen3.8-flash）：fake 2D 返回一整块深灰矩形或 64×64 色块，真实对话模型用 inspect_image 看后判为空白或生成失败并重画，抬高「一次出多张」（#970）
+- 依据：inspect_image 的 delivery 清单与默认 2D 用途 concept_art（最小短边 1024，internal/catalog/default_catalog.json 的 application.chat.image_review 与 image2d_usage）：生成图须有主体、非单色、尺寸合规、无水印文字
+- 核对日期：2026-12-08
+- 没有真实样本的原因：真实图片字节不入库（样本里的媒体是占位），fake 只保证图能通过 inspect_image 的确定性检查并让对话模型认得出是一张完整的图，不复刻真实像素；是否被真实对话模型认可只能在 dev-test 用 scripts/regression/prompt-behavior-live.py 采样确认
 
 ### `matting/api-v1`
 

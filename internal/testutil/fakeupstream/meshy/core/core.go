@@ -1292,6 +1292,10 @@ func artifactFile(name string, t *task) (fakeupstream.File, error) {
 		_, mtl, err := fakeupstream.ObjFiles()
 		return mtl, err
 	case ".png":
+		if isImageTask(t) {
+			// A picture task delivers a picture, not the model fixture's texture (#970).
+			return imagePicture(name, t)
+		}
 		return fakeupstream.ModelFile("png")
 	case ".bvh":
 		return fakeupstream.File{MediaType: "application/octet-stream", Data: []byte("HIERARCHY\nROOT Hips\n{\n OFFSET 0 0 0\n CHANNELS 3 Xposition Yposition Zposition\n End Site\n {\n  OFFSET 0 1 0\n }\n}\nMOTION\nFrames: 1\nFrame Time: 0.033333\n0 0 0\n")}, nil
