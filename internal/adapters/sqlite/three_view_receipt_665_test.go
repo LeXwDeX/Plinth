@@ -34,9 +34,9 @@ func receiptSchema() catalog.ChatThreeViewSchema {
 }
 
 // #665: the front view's receipt says what happens next. Where the server goes
-// on with the views (auto mode, or a plan covering them) it says so; where they
-// wait on the card (strict mode, or budget mode without such a plan) it says
-// that, instead of always claiming the strict behaviour.
+// on with the views (the auto and approve modes, #808) it says so; where they
+// wait on the card (a run the server does not continue) it says that, instead
+// of always claiming one behaviour.
 func TestThreeViewStartedReceiptFollowsTheContinuation(t *testing.T) {
 	for _, test := range []struct {
 		name     string
@@ -46,9 +46,8 @@ func TestThreeViewStartedReceiptFollowsTheContinuation(t *testing.T) {
 	}{
 		{"auto mode", false, "auto", "server-continues"},
 		{"budget mode with a covering plan", true, "budget", "server-continues"},
-		// #702: strict cards the front view itself; the budget ("approve")
-		// mode without a plan is the one whose views wait on the card.
-		{"budget mode without a plan", false, "budget", "waits-on-card"},
+		// #808: the approve mode needs no plan to carry the views on.
+		{"budget mode without a plan", false, "budget", "server-continues"},
 	} {
 		t.Run(test.name, func(t *testing.T) {
 			f := newContinuationFixtureWithMode(t, test.withPlan, test.mode)

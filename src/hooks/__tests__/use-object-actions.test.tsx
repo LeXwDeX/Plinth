@@ -182,11 +182,11 @@ describe('转 3D on a result', () => {
       useModel3DConfirmStore.setState({ request: null });
       const model = { modelId: 'mv', modelName: 'MV', views: [{ value: 'front', label: '正面' }, { value: 'left', label: '左侧' }], mode: 'labelled' as const, firstViewOnly: false, requiredView: 'front', minimumViews: 2, mediaTypes: [] };
       const slot = (key: string, label: string, extra: Record<string, unknown>) => ({
-        key, label, optional: false, replaced: false, status: 'succeeded' as const, attempt: 0, taskId: '', outputAssetId: '', requestId: '',
+        key, label, optional: false, requested: true, replaced: false, status: 'succeeded' as const, attempt: 0, taskId: '', outputAssetId: '', requestId: '',
         startable: false, retryable: false, estimatedCredits: 0, creditsMetered: false, reviewReasons: '', ...extra,
       });
       const group = {
-        runId: 'run1', label: '三视图', sourceAssetId: '', createdAt: '', complete: false,
+        runId: 'run1', label: '三视图', sourceAssetId: '', createdAt: '', complete: false, requestedViews: 2, continuing: false,
         slots: [slot('front', '正面', { taskId: 't1', outputAssetId: 'x1' }), slot('left', '左侧', { taskId: 't2', outputAssetId: 'x2' })],
         modelSource: { slot: 'front', available: true, taskId: 't1', assetId: 'x1', note: '' },
       };
@@ -425,11 +425,11 @@ describe('three-view to 3D', () => {
   it('sends the group\'s finished views as the structured multiview request', () => {
     const model = { modelId: 'mv', modelName: 'MV', views: [{ value: 'front', label: '正面' }, { value: 'left', label: '左侧' }], mode: 'labelled' as const, firstViewOnly: false, requiredView: 'front', minimumViews: 2, mediaTypes: [] };
     const slot = (key: string, label: string, extra: Record<string, unknown>) => ({
-      key, label, optional: false, replaced: false, status: 'succeeded' as const, attempt: 0, taskId: '', outputAssetId: '', requestId: '',
+      key, label, optional: false, requested: true, replaced: false, status: 'succeeded' as const, attempt: 0, taskId: '', outputAssetId: '', requestId: '',
       startable: false, retryable: false, estimatedCredits: 0, creditsMetered: false, reviewReasons: '', ...extra,
     });
     const group = {
-      runId: 'run1', label: '三视图', sourceAssetId: '', createdAt: '', complete: false,
+      runId: 'run1', label: '三视图', sourceAssetId: '', createdAt: '', complete: false, requestedViews: 2, continuing: false,
       slots: [slot('front', '正面', { taskId: 't1', outputAssetId: 'x1' }), slot('left', '左侧', { outputAssetId: 'up2', replaced: true })],
       modelSource: { slot: 'front', available: true, taskId: 't1', assetId: 'x1', note: '' },
     };

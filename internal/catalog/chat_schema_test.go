@@ -490,3 +490,46 @@ func TestDefaultCatalogDeclaresConceptQuantityFlow(t *testing.T) {
 		t.Fatal("the English concept_directions.context_template still blocks every generation tool")
 	}
 }
+
+// #808: approval_policy.series_continuation says, per mode, how a group of
+// views goes on. A typo or a consent in a mode that never asks a person for the
+// group's first view is refused at load, not silently ignored.
+func TestApprovalPolicySeriesContinuationValidation808(t *testing.T) {
+	source, err := os.ReadFile("default_catalog.json")
+	if err != nil {
+		t.Fatal(err)
+	}
+	start := bytes.Index(source, []byte(`"approval_policy": {`))
+	length := bytes.Index(source[start:], []byte(`"choice": {`))
+	if start < 0 || length < 0 {
+		t.Fatal("default approval policy fixture not found")
+	}
+	end := start + length
+	withSeries := func(series string) string {
+		policy := approvalPolicyWithPrompt(validApprovalPrompt)
+		return policy[:len(policy)-1] + `, "series_continuation": ` + series + `}`
+	}
+	load := func(series string) error {
+		_, err := catalog.Load(bytes.NewReader(replaceRange(source, start, end, withSeries(series)+",\n      ")))
+		return err
+	}
+	for name, series := range map[string]string{
+		"every view in auto and consent in strict": `{"auto": "every_view", "manual": "after_first_approval"}`,
+		"strict going on every view":               `{"manual": "every_view"}`,
+		"empty":                                    `{}`,
+	} {
+		if err := load(series); err != nil {
+			t.Errorf("%s: a valid declaration is rejected: %v", name, err)
+		}
+	}
+	for name, testCase := range map[string]struct{ series, detail string }{
+		"unknown mode":                      {`{"yolo": "every_view"}`, "yolo"},
+		"unknown value":                     {`{"auto": "always"}`, "always"},
+		"consent in a mode that never asks": {`{"auto": "after_first_approval"}`, "after_first_approval"},
+		"consent in the approve-style mode": {`{"manual": "after_first_approval", "auto": "after_first_approval"}`, "after_first_approval"},
+	} {
+		if err := load(testCase.series); err == nil || !strings.Contains(err.Error(), testCase.detail) {
+			t.Errorf("%s: error = %v, want detail %q", name, err, testCase.detail)
+		}
+	}
+}

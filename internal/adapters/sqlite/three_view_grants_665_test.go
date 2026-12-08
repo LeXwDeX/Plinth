@@ -167,7 +167,8 @@ func TestThreeViewPermanentSubmitRefusalReleasesThePlanReservation(t *testing.T)
 }
 
 // #665: a four-view request started in the auto mode whose session switches to
-// another mode mid-run no longer makes the right view by itself. The group must
+// the strict mode mid-run (no person approved its front view, so there is no
+// consent, #808) no longer makes the right view by itself. The group must
 // not then report itself complete: it pauses at the right view so the Agent
 // tells the person it waits for them on the card.
 func TestFourViewRequestPausesAtTheRightViewAfterLeavingTheAutoMode(t *testing.T) {
@@ -184,7 +185,7 @@ func TestFourViewRequestPausesAtTheRightViewAfterLeavingTheAutoMode(t *testing.T
 		}
 		task = result.TaskID
 	}
-	modes.mode = "budget"
+	modes.mode = "manual"
 	f.finish(t, task, "asset-switch-done")
 	submits := f.gateway.submits
 	result, err := f.views.ContinueWith(ctx, "owner-a", "session-a", f.run.ID, task, "turn-a", true)

@@ -9,7 +9,7 @@ const asset = (id: string, kind: 'image' | 'model') => ({
 const tile = (patch: Partial<VersionTile>): VersionTile => ({
   key: 'n:t1', taskId: 't1', taskIds: ['t1'], domain: 'image', version: 1, status: 'ready', progress: 1,
   capability: 'text-to-image', createdAt: '', assets: [], thumbnailUrl: '', groupLabel: '', groupComplete: true,
-  slots: [], views: [], parents: [], failure: '', origin: 'task', operation: '', captureId: '', size: null, ...patch,
+  slots: [], views: [], requestedViews: 0, parents: [], failure: '', origin: 'task', operation: '', captureId: '', size: null, ...patch,
 });
 
 describe('objectOfTile', () => {

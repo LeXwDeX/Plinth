@@ -123,11 +123,47 @@ type continuingSeriesKey struct{}
 // would show its card; its grant still counts toward the window. Every other
 // rule of the mode applies as usual.
 func ContinuingSeries(ctx context.Context) context.Context {
-	return context.WithValue(ctx, continuingSeriesKey{}, true)
+	return context.WithValue(SeriesView(ctx), continuingSeriesKey{}, true)
+}
+
+type seriesViewKey struct{}
+
+// SeriesView marks a policy decision made for one view of a bounded 2D series
+// the Agent started (#808), the group's first view included. In the approve
+// mode an approved plan still pays for the view when it covers it; a plan that
+// does not (the view is off the plan, or the plan is used up) does not stop the
+// series: the view follows the mode's own rules, so no grant is left pending on
+// a card nobody can reach. A plan decides the views it names; it never takes
+// away what the mode would approve anyway.
+func SeriesView(ctx context.Context) context.Context {
+	return context.WithValue(ctx, seriesViewKey{}, true)
+}
+
+func seriesView(ctx context.Context) bool {
+	marked, _ := ctx.Value(seriesViewKey{}).(bool)
+	return marked
 }
 
 func continuingSeries(ctx context.Context) bool {
 	marked, _ := ctx.Value(continuingSeriesKey{}).(bool)
+	return marked
+}
+
+type consentedSeriesKey struct{}
+
+// ConsentedSeries is ContinuingSeries for the strict mode (#808): the caller
+// proved that a person approved the group's first step on its card, so the
+// later steps of the same group are consented to and the strict mode does not
+// ask again for a step a person's own click would spare. It only widens the
+// strict mode's capability and cost rule: the recharge guard, the extra-spend
+// rule and the unpriced-step rule still apply, and a step outside the series
+// (any other grant) is never decided with this mark.
+func ConsentedSeries(ctx context.Context) context.Context {
+	return context.WithValue(ContinuingSeries(ctx), consentedSeriesKey{}, true)
+}
+
+func consentedSeries(ctx context.Context) bool {
+	marked, _ := ctx.Value(consentedSeriesKey{}).(bool)
 	return marked
 }
 
@@ -427,7 +463,12 @@ func (s Service) ApproveByPolicyDecision(ctx context.Context, ownerID, requestID
 		if budgetErr != nil {
 			return result, budgetErr
 		}
-		if handled {
+		// A view of a 2D series the plan does not cover (off the plan or used up)
+		// follows the mode's rules below instead of waiting on a card (#808).
+		skipPlan := handled && result.Outcome == PolicyOutcomeHuman && seriesView(ctx) &&
+			s.Policy.SeriesContinuation(normalized, snapshot.Capability) == approvalpolicy.SeriesEveryView &&
+			(result.Reason == BudgetReasonOffPlan || result.Reason == BudgetReasonOver)
+		if handled && !skipPlan {
 			if result.Outcome == PolicyOutcomeHuman {
 				return result, ErrHumanRequired
 			}
@@ -445,9 +486,17 @@ func (s Service) ApproveByPolicyDecision(ctx context.Context, ownerID, requestID
 	// #702: strict asks for every step the Agent starts; a 2D step the person
 	// started in the browser (not one of an Agent-created plan) was their own
 	// click, which is the consent, so it does not ask a second time.
-	personClick := normalized == approvalpolicy.ModeManual && grant.Source == HumanBrowser &&
+	consented := normalized == approvalpolicy.ModeManual && grant.Source == HumanBrowser &&
 		!grant.AgentOriginated() && s.Policy.StrictSparesPersonClick(snapshot.Capability)
-	if !personClick && approvalpolicy.RequiresHumanForCredits(s.Policy, mode, snapshot.Capability, snapshot.EstimatedCredits) {
+	// #808: the later steps of a group whose first step a person approved are
+	// consented to as a whole. The caller proved the consent (ConsentedSeries);
+	// only an Agent step of that series the declared strict continuation covers
+	// is spared, so a 3D step or an unknown capability still asks.
+	if normalized == approvalpolicy.ModeManual && consentedSeries(ctx) && grant.AgentOriginated() &&
+		s.Policy.SeriesContinuation(normalized, snapshot.Capability) == approvalpolicy.SeriesAfterFirstApproval {
+		consented = true
+	}
+	if !consented && approvalpolicy.RequiresHumanForCredits(s.Policy, mode, snapshot.Capability, snapshot.EstimatedCredits) {
 		return PolicyResult{Grant: grant, Outcome: PolicyOutcomeHuman, Reason: budgetReason(noPlan), Budget: planSummary}, ErrHumanRequired
 	}
 	// An Agent step that spends extra credits is the person's to approve in
@@ -490,18 +539,26 @@ type ContinuationBasis string
 const (
 	// ContinuationNone: every step waits for a person.
 	ContinuationNone ContinuationBasis = ""
-	// ContinuationBudget: the session's approved production plan covers the steps.
+	// ContinuationBudget: the approve mode (the Schema's "budget" mode) lets a
+	// 2D series go on; its views are decided by the mode's own rules (an
+	// approved plan or the policy) and only count toward the checkpoint window.
 	ContinuationBudget ContinuationBasis = "budget"
 	// ContinuationAuto: the session approves every paid step by itself (the auto
 	// mode), so the next step is exactly what a person clicking it would start.
 	ContinuationAuto ContinuationBasis = "auto"
+	// ContinuationConsent: the strict mode lets the later steps of a group go on
+	// once a person approved the group's first step on its card. The mode only
+	// says the series may go on; the caller proves the approval (ConsentedSeries).
+	ContinuationConsent ContinuationBasis = "consent"
 )
 
 // Continuation is the basis on which a series of count steps of the capability
-// at the Offering continues without a person. The auto mode needs no plan; the
-// budget mode needs a plan that covers the steps (BudgetContinuation); the
-// strict (manual) mode never continues by itself. A missing mode reader answers
-// none.
+// continues without a person (#808). The Schema declares it per mode
+// (approval_policy.series_continuation): the auto and approve modes go on with
+// every later view, only counting them toward the checkpoint window; the strict
+// mode goes on after the person approved the group's first step. A missing mode
+// reader, a mode without a declaration, and a capability the mode itself asks a
+// person for answer none.
 func (s Service) Continuation(ctx context.Context, ownerID, sessionID, capability, offeringID string,
 	count int,
 ) (ContinuationBasis, error) {
@@ -512,46 +569,39 @@ func (s Service) Continuation(ctx context.Context, ownerID, sessionID, capabilit
 	if err != nil {
 		return ContinuationNone, err
 	}
-	switch s.Policy.NormalizeMode(mode) {
-	case approvalpolicy.ModeAuto:
-		return ContinuationAuto, nil
-	case approvalpolicy.ModeBudget:
-		covered, err := s.BudgetContinuation(ctx, ownerID, sessionID, capability, offeringID, count)
-		if err != nil || !covered {
-			return ContinuationNone, err
+	normalized := s.Policy.NormalizeMode(mode)
+	switch s.Policy.SeriesContinuation(normalized, capability) {
+	case approvalpolicy.SeriesEveryView:
+		if normalized == approvalpolicy.ModeAuto {
+			return ContinuationAuto, nil
 		}
 		return ContinuationBudget, nil
+	case approvalpolicy.SeriesAfterFirstApproval:
+		return ContinuationConsent, nil
 	}
 	return ContinuationNone, nil
 }
 
-// BudgetContinuation reports whether the session's active, approved production
-// plan explicitly covers count steps of the capability at the given Offering.
-// Only the budget mode answers true here: the auto mode continues on its own
-// basis (Continuation, #663) and the strict mode keeps its per-step behavior
-// (#243). A missing mode reader, plan store or plan, a
-// plan that is not active, or a mode that is not budget answers false.
-func (s Service) BudgetContinuation(ctx context.Context, ownerID, sessionID, capability, offeringID string,
+// PlanLimitsSeries reports whether the session's approved plan names the
+// capability but reserves fewer than count steps of it (#808). A group the plan
+// pays for does not grow past the plan: the optional right view of a four-view
+// request is left to the person on the card when the plan only covers the
+// required views. A session without an active plan, and a plan that does not
+// list the capability at all, leave the series as the mode declares it.
+func (s Service) PlanLimitsSeries(ctx context.Context, ownerID, sessionID, capability, offeringID string,
 	count int,
 ) (bool, error) {
-	if ownerID == "" || sessionID == "" || capability == "" || count < 1 || s.Modes == nil || s.Budgets == nil {
-		return false, nil
-	}
-	mode, err := s.Modes.SessionApprovalMode(ctx, ownerID, sessionID)
-	if err != nil {
-		return false, err
-	}
-	if s.Policy.NormalizeMode(mode) != approvalpolicy.ModeBudget {
+	if s.Budgets == nil || ownerID == "" || sessionID == "" {
 		return false, nil
 	}
 	summary, found, err := s.Budgets.ProductionBudgetSummary(ctx, ownerID, sessionID)
 	if err != nil || !found {
 		return false, err
 	}
-	if summary.State != budget.StateActive {
+	if summary.State != budget.StateActive && summary.State != budget.StateExhausted {
 		return false, nil
 	}
-	return summary.Plan.Covers(capability, offeringID, count), nil
+	return summary.Plan.ListsCapability(capability) && !summary.Plan.Covers(capability, offeringID, count), nil
 }
 
 // ApplyPolicy looks up the session approval mode and approves the grant by

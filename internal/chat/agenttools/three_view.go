@@ -271,8 +271,10 @@ func (e *Executor) createThreeView(ctx context.Context, command chat.ToolCommand
 		}
 	}
 	if canContinue {
-		_, _, err = e.skillRuntime.RequestAgentGrantWithBudget(ctx, generation.OwnerID(command.OwnerID),
-			run.ID, stepKey, command.AssistantMessageID)
+		// The front view of a group the server will carry on: a plan that does
+		// not cover it does not leave it on a card (#808).
+		_, _, err = e.skillRuntime.RequestAgentGrantWithBudget(executiongrant.SeriesView(ctx),
+			generation.OwnerID(command.OwnerID), run.ID, stepKey, command.AssistantMessageID)
 	} else {
 		_, _, err = e.skillRuntime.RequestAgentGrant(ctx, generation.OwnerID(command.OwnerID),
 			run.ID, stepKey, command.AssistantMessageID)

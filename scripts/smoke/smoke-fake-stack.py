@@ -2382,8 +2382,9 @@ def _wait_view_grant(api, session, key, seconds=45):
 def _three_view_budget_and_strict(work, api, offerings):
     """#243: an approved budget finishes front, left and back without a click,
     feeds the front output into the later views and submits a P2 multiview 3D
-    step; manual mode asks a card for the Agent's front view (#702) and starts
-    only it until the person clicks the next one, which starts on that click. #283: the reference is a tall character (32x144 in a 96x192
+    step; manual mode asks a card for the Agent's front view (#702), and the
+    person's approval of it consents the rest of the group (#808): left and back
+    follow without a click or a second card. #283: the reference is a tall character (32x144 in a 96x192
     picture), so the frozen size of every view is a portrait one instead of the
     model's default square."""
     picture = upload_asset(api, "reference.png",
@@ -2548,50 +2549,38 @@ def _three_view_budget_and_strict(work, api, offerings):
         time.sleep(0.3)
     slots = {slot.get("key"): slot for slot in (group or {}).get("slots") or []}
     front = slots.get("front") or {}
-    record("three-view strict: the approved front view starts, and only it",
-           status == 200 and bool(group) and front.get("status") in ("succeeded", "running") and
-           slots.get("left", {}).get("status") == "not_started" and
-           len([t for t in session_tasks(api, strict)
-                if t.get("capability") == "image-to-image" and t.get("state") != "CANCELED"]) == 1,
-           f"approve {status}, front {front.get('status')}, left {slots.get('left', {}).get('status')}")
+    record("three-view strict: the approved front view starts",
+           status == 200 and bool(group) and front.get("status") in ("succeeded", "running"),
+           f"approve {status}, front {front.get('status')}")
     if front.get("task_id"):
         wait_task(api, front.get("task_id"))
     else:
         record("three-view strict: front task exists", False, "no front task")
         return
     _record_picked_skill_mark(api, strict, "three-view strict", THREE_VIEW_PICK["id"])
-    # Strict mode has no server-side continuation: even after the front view
-    # finished, left and back stay not started until the person clicks.
-    group = _three_view_group(api, strict)
-    slots = {slot.get("key"): slot for slot in (group or {}).get("slots") or []}
-    strict_tasks = [t for t in session_tasks(api, strict)
-                    if t.get("capability") == "image-to-image" and t.get("state") != "CANCELED"]
-    record("three-view strict: the finished front does not start the next view",
-           bool(group) and slots.get("left", {}).get("status") == "not_started" and
-           slots.get("back", {}).get("status") == "not_started" and len(strict_tasks) == 1,
-           f"front {slots.get('front', {}).get('status')}, left {slots.get('left', {}).get('status')}, "
-           f"back {slots.get('back', {}).get('status')}, tasks {[t.get('state') for t in strict_tasks]}")
-    view_route = f"/api/v1/chat/sessions/{strict}/three-views/{(group or {}).get('run_id')}/views/left"
-    status, body = api.json("POST", view_route, {"action": "start", "attempt": 0})
-    left_status = next((slot.get("status") for slot in body.get("group", {}).get("slots", [])
-                        if slot.get("key") == "left"), "")
-    # The person's own click on a 2D view is the consent (#702): no second card.
-    record("three-view strict: the person's click starts the left view without a card",
-           status == 200 and left_status in ("starting", "running", "succeeded"),
-           f"POST {status}, left {left_status}")
-    end = time.time() + 90
+    # #808: the person's approval of the group's first view consents the rest of the
+    # group, so left and back follow on their own: no click, no second card.
+    end = time.time() + 120
     group = None
     while time.time() < end:
         group = _three_view_group(api, strict)
         slots = {slot.get("key"): slot for slot in (group or {}).get("slots") or []}
-        if slots.get("left", {}).get("status") in ("succeeded", "failed", "rejected", "denied", "canceled"):
+        if all(slots.get(key, {}).get("status") in ("succeeded", "failed", "rejected", "denied", "canceled")
+               for key in ("left", "back")):
             break
         time.sleep(0.3)
     slots = {slot.get("key"): slot for slot in (group or {}).get("slots") or []}
-    front, left = slots.get("front") or {}, slots.get("left") or {}
-    record("three-view strict: the clicked left view succeeds and back never starts",
-           left.get("status") == "succeeded" and slots.get("back", {}).get("status") == "not_started",
-           f"left {left.get('status')}, back {slots.get('back', {}).get('status')}")
+    strict_tasks = [t for t in session_tasks(api, strict)
+                    if t.get("capability") == "image-to-image" and t.get("state") != "CANCELED"]
+    pending_cards = api.json("GET", f"/api/v1/chat/sessions/{strict}/pending-approvals")[1].get("items") or []
+    record("three-view strict: the approved front consents left and back, which finish without a click",
+           bool(group) and slots.get("left", {}).get("status") == "succeeded" and
+           slots.get("back", {}).get("status") == "succeeded" and len(strict_tasks) == 3 and not pending_cards,
+           f"left {slots.get('left', {}).get('status')}, back {slots.get('back', {}).get('status')}, "
+           f"tasks {[t.get('state') for t in strict_tasks]}")
+    record("three-view strict: the projection says three views and no longer continuing",
+           bool(group) and group.get("requested_views") == 3 and group.get("continuing") is False,
+           f"requested_views {(group or {}).get('requested_views')}, continuing {(group or {}).get('continuing')}")
     prepared = _prepared_inputs(work, "main", strict)
     match = next((item for item in prepared
                   if "clean left view" in json.dumps(item.get("normalized_input"), ensure_ascii=False)), None)

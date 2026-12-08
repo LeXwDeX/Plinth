@@ -27,7 +27,7 @@ vi.mock('@/hooks/use-session-versions', () => ({ useSessionVersions: () => ({ ti
 const tile = (taskId: string, version: number): VersionTile => ({
   key: taskId, taskId, taskIds: [taskId], domain: 'model', version, status: 'ready', progress: 0,
   capability: '', createdAt: '', thumbnailUrl: '', groupLabel: '', groupComplete: false,
-  slots: [], views: [], parents: [], failure: '', origin: 'task', operation: '', captureId: '', size: null,
+  slots: [], views: [], requestedViews: 0, parents: [], failure: '', origin: 'task', operation: '', captureId: '', size: null,
   assets: [{ id: `${taskId}-glb`, kind: 'model', url: `/${taskId}.glb`, mediaType: 'model/gltf-binary', role: 'model', variant: 'glb', ordinal: 0 }],
 });
 const tiles = [tile('m1', 1), tile('m2', 2)];

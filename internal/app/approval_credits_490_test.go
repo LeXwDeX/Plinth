@@ -82,3 +82,27 @@ func TestShippedSchemaCheckpointWindows(t *testing.T) {
 		t.Error("strict mode has a checkpoint window")
 	}
 }
+
+// #808: approval_policy.series_continuation reaches the assembled policy: the
+// auto and approve modes go on with every view of a 2D series, the strict mode
+// after a person approved the first one, and a 3D step never continues a series.
+func TestShippedSchemaSeriesContinuation(t *testing.T) {
+	product, err := catalog.LoadDefault()
+	if err != nil {
+		t.Fatal(err)
+	}
+	policy := approvalPolicyFromSchema(product.Application())
+	want := map[string]string{
+		approvalpolicy.ModeAuto:   approvalpolicy.SeriesEveryView,
+		approvalpolicy.ModeBudget: approvalpolicy.SeriesEveryView,
+		approvalpolicy.ModeManual: approvalpolicy.SeriesAfterFirstApproval,
+	}
+	for mode, series := range want {
+		if got := policy.SeriesContinuation(mode, "image-to-image"); got != series {
+			t.Errorf("%s image-to-image series = %q, want %q (policy %v)", mode, got, series, policy.Series)
+		}
+		if got := policy.SeriesContinuation(mode, "image-to-3d"); mode != approvalpolicy.ModeAuto && got != "" {
+			t.Errorf("%s image-to-3d series = %q, want none", mode, got)
+		}
+	}
+}

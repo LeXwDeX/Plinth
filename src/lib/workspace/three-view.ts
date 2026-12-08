@@ -24,6 +24,11 @@ export interface ThreeViewSlot {
   label: string;
   /** The group is complete without this view (the right view). */
   optional: boolean;
+  /**
+   * #808: the server says whether the group is asked for this view: every required view, and the optional right view
+   * once a four-view request started it. The card and the version strip only follow it.
+   */
+  requested: boolean;
   /** The person put an uploaded picture in place of this view: `outputAssetId` is an input asset. */
   replaced: boolean;
   status: ThreeViewStatus;
@@ -64,6 +69,10 @@ export interface ThreeViewGroup {
   complete: boolean;
   slots: ThreeViewSlot[];
   modelSource: ThreeViewModelSource;
+  /** #808: how many views the group is asked for (3, or 4 for a four-view request), as the server counts them. */
+  requestedViews: number;
+  /** #808: the server is carrying the group on by itself (the approval mode lets the later views go on and the turn that started them runs). */
+  continuing: boolean;
 }
 
 export type ThreeViewAction = 'start' | 'retry' | 'replace';
@@ -83,6 +92,7 @@ function parseSlot(value: unknown): ThreeViewSlot | null {
     key,
     label: text(value.label) || key,
     optional: flag(value.optional),
+    requested: flag(value.requested),
     replaced: flag(value.replaced),
     status,
     attempt: typeof value.attempt === 'number' && Number.isFinite(value.attempt) ? Math.max(0, Math.floor(value.attempt)) : 0,
@@ -111,6 +121,8 @@ export function parseThreeViewGroup(value: unknown): ThreeViewGroup | null {
     createdAt: text(value.created_at),
     complete: flag(value.complete),
     slots,
+    requestedViews: typeof value.requested_views === 'number' && Number.isFinite(value.requested_views) ? Math.max(0, Math.floor(value.requested_views)) : 0,
+    continuing: flag(value.continuing),
     modelSource: {
       slot: text(source.slot),
       available: flag(source.available),
@@ -157,32 +169,21 @@ export function succeededCount(group: ThreeViewGroup): number {
   return group.slots.filter((slot) => !slot.optional && slot.status === 'succeeded').length;
 }
 
-/** #691: the states in which an optional view counts as asked for: past its approval and not given up. */
-const OPTIONAL_REQUESTED: ReadonlySet<ThreeViewStatus> = new Set<ThreeViewStatus>(['starting', 'running', 'succeeded', 'rejected']);
-
-/**
- * The views the group is asked for (#633): every required view, and the optional one (the right view) once it was
- * asked for — a four-view request starts it, so it is no longer "可选" and counts in the denominator. An optional
- * view nobody started stays out, so a three-view group reads 3 / 3, not 3 / 4. #691: a right view only waiting for
- * its approval (nothing spent yet), or denied, failed or canceled, is not asked for either, so the title and the
- * denominator go back to the three-view and agree with each other.
- */
-export function requestedView(slot: Pick<ThreeViewSlot, 'optional' | 'status'>): boolean {
-  return !slot.optional || OPTIONAL_REQUESTED.has(slot.status);
-}
-
 /**
  * Whether the group was asked for the right view too (a four-view request starts it, #633): the card says so in its
- * title instead of "三视图". The group's own label is the Schema's one fixed three-view name.
+ * title instead of "三视图". #808: the server says which views are asked for (`requested`); the group's own label is the
+ * Schema's one fixed three-view name.
  */
-export function fourViewRequested(slots: readonly Pick<ThreeViewSlot, 'optional' | 'status'>[]): boolean {
-  return slots.some((slot) => slot.optional && requestedView(slot));
+export function fourViewRequested(slots: readonly Pick<ThreeViewSlot, 'optional' | 'requested'>[]): boolean {
+  return slots.some((slot) => slot.optional && slot.requested);
 }
 
-/** Finished and asked-for views of a group, the one count the card and the version strip both show (#633). */
-export function groupProgress(slots: readonly Pick<ThreeViewSlot, 'optional' | 'status'>[]): { done: number; total: number } {
-  const requested = slots.filter(requestedView);
-  return { done: requested.filter((slot) => slot.status === 'succeeded').length, total: requested.length };
+/**
+ * Finished and asked-for views of a group, the one count the card and the version strip both show (#633). #808: the
+ * total is the server's `requestedViews`, so a three-view group reads 3 / 3 and a four-view group 3 / 4.
+ */
+export function groupProgress(group: { slots: readonly Pick<ThreeViewSlot, 'requested' | 'status'>[]; requestedViews: number }): { done: number; total: number } {
+  return { done: group.slots.filter((slot) => slot.requested && slot.status === 'succeeded').length, total: group.requestedViews };
 }
 
 /** The view ("正面") a Task made in one of the session's three-view groups; empty for any other Task (#618). */
@@ -273,15 +274,12 @@ export function multiviewPickState(model: MultiviewModel | null, picked: string 
 }
 
 /**
- * #693: whether the server carries a three-view group on by itself, so its required views not started yet say they
- * come later instead of offering a manual start. That happens only inside the session's turn (continueThreeView) of an
- * automatic-approval session; a view the person started that runs without a turn does not start the others. The turn
- * is session-wide, so it must also be this group's: one of its views is in flight (groupIsActive). A turn about
- * something else leaves the group's manual starts in place; between two views of a real continuation they may show
- * for a moment, and pressing one then is not an error (the continuation waits for it).
+ * #693, #808: whether the server carries a three-view group on by itself, so its required views not started yet say they
+ * come later instead of offering a manual start. The server decides (`continuing`: the approval mode lets the later
+ * views go on, a view of the group is in flight and the turn that started it still runs); the card only follows it.
  */
-export function threeViewAutoContinuing(approvalMode: string | undefined, turnRunning: boolean, group: ThreeViewGroup): boolean {
-  return approvalMode === 'auto' && turnRunning && groupIsActive(group);
+export function threeViewAutoContinuing(group: Pick<ThreeViewGroup, 'continuing'>): boolean {
+  return group.continuing;
 }
 
 /**

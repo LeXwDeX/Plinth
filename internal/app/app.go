@@ -2217,18 +2217,20 @@ func newWithDependencies(config Config, logger *slog.Logger, overrides assemblyO
 		return nil, err
 	}
 	agentToolExecutor.SetThreeView(applicationSchema.Chat.ThreeView)
-	agentToolExecutor.SetThreeViewTurnEnded(func(ctx context.Context, owner, session, turn string) (bool, error) {
+	threeViewTurnEnded := func(ctx context.Context, owner, session, turn string) (bool, error) {
 		current, err := chatService.GetTurn(ctx, owner, session, turn)
 		if err != nil {
 			return false, err
 		}
 		return chatService.TurnStateTerminal(current.State), nil
-	})
+	}
+	agentToolExecutor.SetThreeViewTurnEnded(threeViewTurnEnded)
 	if applicationSchema.Chat.ThreeView.RecipeID != "" {
 		threeViewService, err = threeview.New(threeview.Config{
 			Runtime: skillRuntime, Sessions: chatService, Schema: applicationSchema.Chat.ThreeView,
-			Assets: threeViewAssetStore{inputs: inputAssetService, tasks: module},
-			Review: applicationSchema.Chat.ImageReview,
+			Assets:    threeViewAssetStore{inputs: inputAssetService, tasks: module},
+			Review:    applicationSchema.Chat.ImageReview,
+			TurnEnded: threeViewTurnEnded,
 		})
 		if err != nil {
 			return nil, err
@@ -2884,7 +2886,8 @@ func approvalPolicyFromSchema(application catalog.ApplicationSchema) approvalpol
 	}
 	policy := approvalpolicy.New(declared.DefaultMode, declared.Modes, manual, known).
 		WithCreditsThreshold(declared.ManualCreditsThreshold).
-		WithCheckpoints(declared.GenerationCheckpoint)
+		WithCheckpoints(declared.GenerationCheckpoint).
+		WithSeriesContinuation(declared.SeriesContinuation)
 	if application.StepPolicy != nil {
 		// The internal steps mode exists only when the Catalog declares the 3D
 		// step policy (#330). It is not an offered mode: nothing assigns it to a
