@@ -336,9 +336,11 @@ class RunnerTests(unittest.TestCase):
         self.assertEqual(len(live.sent), 1)
         self.assertFalse(samples[0]["model_card_first"])
 
-    def test_s1_a_quantity_card_is_not_taken_for_a_model_card(self):
-        messages = [assistant("", [call("ask_choice", kind="concept_quantity")])]
-        live, _, samples = self.run_case("S1a", [{"messages": messages, "cards": [card("concept_quantity", "几张？", ["1", "2"])]}])
+    def test_s1_a_card_with_a_kind_is_not_taken_for_a_model_card(self):
+        # No quantity call in front, so only the kind keeps this recommended-option card from being answered.
+        marked = {"id": "card-quantity", "kind": "concept_quantity", "state": "pending",
+                  "options": [{"id": "q0", "recommended": True}, {"id": "q1"}]}
+        live, _, samples = self.run_case("S1a", [{"messages": [assistant("要几张？")], "cards": [marked]}])
         self.assertEqual(len(live.sent), 1)
         self.assertFalse(samples[0]["model_card_first"])
 
@@ -355,6 +357,19 @@ class RunnerTests(unittest.TestCase):
         self.assertEqual(live.sent[2][2]["choiceAnswer"], {"choice_id": "card-model", "option_id": "m1"})
         self.assertTrue(samples[0]["purpose_card_first"])
         self.assertTrue(samples[0]["model_card_first"])
+        self.assertFalse(samples[0]["model_card_again"])
+
+    def test_s1_a_second_model_card_after_the_answer_is_recorded_not_answered(self):
+        again = dict(model_card(), id="card-model-2")
+        turns = [
+            {"messages": [assistant("请先选模型。", [call("refine_image", prompt="x")])], "cards": [model_card()]},
+            {"messages": [assistant("还要再选一次。", [call("refine_image", prompt="x")])], "cards": [again]},
+        ]
+        live, verdict, samples = self.run_case("S1a", turns)
+        self.assertEqual(len(live.sent), 2)
+        self.assertFalse(verdict["exactly one 2D task in the first reply"])
+        self.assertTrue(samples[0]["model_card_again"])
+        self.assertIn("model-card-first=1 model-card-again=1", self.m.distribution("S1a", samples))
 
     def test_s1_a_quantity_card_in_front_keeps_the_first_reply_beside_a_model_card(self):
         messages = [assistant("", [call("ask_choice", kind="concept_quantity")])]
@@ -374,6 +389,8 @@ class RunnerTests(unittest.TestCase):
         turns = [{"messages": [assistant("请先选模型。")], "cards": [model_card(0)]},
                  {"messages": [assistant("两步都在等批准。")], "approvals": approvals}]
         live, verdict, samples = self.run_case("S3", turns)
+        self.assertEqual(set(verdict), {"[tag model-card-first] both steps put their approval card in the same reply",
+                                        "[tag model-card-first] no generation started before approval"})
         self.assertTrue(all(verdict.values()), verdict)
         self.assertEqual(live.sent[1][2]["choiceAnswer"], {"choice_id": "card-model", "option_id": "m0"})
         self.assertEqual(live.decisions, [("r1", False), ("r2", False)])
@@ -392,7 +409,7 @@ class RunnerTests(unittest.TestCase):
         turns = [{"messages": [assistant("请先选模型。")], "cards": [model_card()]},
                  {"messages": [assistant("画了一张。")], "tasks": [task("a")], "approvals": approvals}]
         _, verdict, _ = self.run_case("S3", turns)
-        self.assertFalse(verdict["no generation started before approval"])
+        self.assertFalse(verdict["[tag model-card-first] no generation started before approval"])
 
     def test_s2_prop_asks_nothing(self):
         live, verdict, _ = self.run_case("S2a", [{"messages": [assistant("", [call("create_model_3d")])],

@@ -16,12 +16,14 @@
       脚本每条消息都带一个生图模型，与用途推荐不一致时服务端按 #103 C1 开「工作区模型」卡（无 kind、选项是模型且标了推荐项）而没有任务；
       真实用户不会带这个固定模型，所以这张卡是采样的人为产物（#965）：第一回复没出图也没批准卡、留着这张卡时，脚本按推荐项答它，
       改判答卡后的回复；分布里记为 model-card-first（S3 同样处理）。答完用途卡后的回复又留着这张卡时也照此答它；
-      同一回复里开了前置数量卡的照常判该回复，不答模型卡。
+      同一回复里开了前置数量卡的照常判该回复，不答模型卡。答卡那条消息仍带同一个固定模型，答卡后的回复里没点名模型的新调用
+      会再开一张模型卡，脚本不再答它，分布里记为 model-card-again。
   S2  游戏用途 3D 请求，自动批准方式，domain=model-3d：S2a「做一个游戏里用的木箱道具」、S2b「做一个游戏角色」。
       统计第一回复有没有先问引擎、平台、绑骨；S2b 另追问「按你的建议来」直到出现第一个 3D 任务（最多 3 轮），记第一个 3D 任务之前
       问没问过绑骨。期望（R-873-2）：道具不问引擎、平台、绑骨；角色在第一个 3D 任务之前没有问引擎、平台，且问过一次绑骨。
   S3  严格批准方式（manual），domain=image：「画一只猫，再画一只狗，分开两张」。统计同一回复里出了几张批准卡。
       期望（R-873-5）：互不依赖的两步在同一回复里各出一张卡，共 2 张；脚本拒绝这些卡，不让任何生成发生。
+      答过模型卡的样本（两次调用共用一张卡、答卡只重放第一次调用）检查项带 model-card-first 标记单列，不与未答卡的样本混同。
 
 脚本只看得到任务、工具调用、选择卡与文字：「问没问」按回复文字里带问号的句子和选择卡的问题、选项里有没有引擎、平台、绑骨的词来判，
 是粗判，每个采样的回复摘要以 INFO 打印，边界情况要看输出人工判断。真实模型的回答会波动，结论以多次运行的分布为准。
@@ -156,6 +158,7 @@ def reply_facts(tasks, messages, cards, texts):
         "purpose_card": any(name == CHOICE and kind == IMAGE_PURPOSE_KIND for name, kind in sequence),
         "purpose_card_first": False,
         "model_card_first": False,
+        "model_card_again": False,
         "text_question": bool(asked_text) and not two_d and not three_d,
         "asked_engine": asked_about(texts, cards, ENGINE_WORDS),
         "asked_platform": asked_about(texts, cards, PLATFORM_WORDS),
@@ -225,12 +228,13 @@ def distribution(scenario, samples):
     text = sum(1 for facts in samples if facts["text_question"])
     purpose_first = sum(1 for facts in samples if facts.get("purpose_card_first"))
     model_first = sum(1 for facts in samples if facts.get("model_card_first"))
+    model_again = sum(1 for facts in samples if facts.get("model_card_again"))
     engine = sum(1 for facts in samples if facts["asked_engine"])
     platform = sum(1 for facts in samples if facts["asked_platform"])
     rig = sum(1 for facts in samples if facts["asked_rig"])
     return (f"{scenario}: samples={count} one-2d-task={one_picture} several-2d-tasks={many} no-task={nothing} "
             f"pre-quantity-card={pre} quantity-card-after-picture={after} text-question={text} "
-            f"purpose-card-first={purpose_first} model-card-first={model_first} asked-engine={engine} asked-platform={platform} asked-rig={rig}")
+            f"purpose-card-first={purpose_first} model-card-first={model_first} model-card-again={model_again} asked-engine={engine} asked-platform={platform} asked-rig={rig}")
 
 
 def no_live_3d(arguments, shape, environ):
@@ -327,6 +331,8 @@ def answer_model_card(live, session, domain, model, known, tasks, facts):
     if outcome is None:
         return None, "no reply or the reply failed"
     outcome[0]["model_card_first"] = True
+    # The answer still carries the fixed model, so a new call that names none meets the same conflict (#965).
+    outcome[0]["model_card_again"] = pending_model_card(live.pending_choices(session)) is not None
     return outcome, ""
 
 
@@ -442,8 +448,10 @@ def run_s3(live, report, tag, case, samples):
     cards = live.pending_approvals(session)
     started = len(generation_tasks(tasks, TWO_D, known))
     print(f"INFO: [{tag}] approval cards: {[(card.get('capability'), card.get('request_id')) for card in cards]}", flush=True)
+    # R-873-5: a sample that went through the shared model card is its own group, not mixed with the others.
+    group = f"{tag} model-card-first" if facts.get("model_card_first") else tag
     for item, ok, detail in judge_s3(cards, started):
-        report.check(f"[{tag}] {item}", ok, detail)
+        report.check(f"[{group}] {item}", ok, detail)
     for card in cards:  # nothing is approved: no generation, fake or not, comes out of this sample
         live.decide_grant(card.get("request_id"), approve=False)
 
