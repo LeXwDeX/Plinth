@@ -1210,7 +1210,7 @@
 #### `meshy-openapi-v1/image-task-picture` · artifact-shape · constructed
 
 - 端点：`GET /text-to-image/{id}`、`GET /image-to-image/{id}`、`GET /assets/{task_id}/{name}`
-- 行为：text-to-image 与 image-to-image 的 image_urls 取回的是 PNG 样图，不再是 64×64 的六色贴图图集（那是模型任务的纹理夹具，仍用于 texture_urls 与模型包，不变）。图像字节是同一张固定样图（figure.go，按 PictureSpec 确定性绘制，同输入同字节）：柔和的竖向渐变背景加居中的带明暗渐变的玩具人偶（A 姿态、肢体分开、无地面阴影、无文字），不是单色矩形；背景边缘色散约 9，主体占比约 10% 至 27%（随画幅），不贴边，单一连通域，通过 delivery 与 3d_input 清单，也通过三视图与四视图的一致性检查（右手比左手靠外约 0.9% 画高，用来抵消 64×64 轮廓网格按格左缘取样造成的镜像偏差，见 figure.go 与 internal/threeview/fake_views_970_test.go）；变体（n>1 的第几张）只换衣服颜色、不换轮廓。响应键集、状态序列、尺寸规则与格式不变，只换图像字节。尺寸构造为短边 1024、长边按 aspect_ratio（缺省 1:1，如 16:9 为 1820x1024）；image_urls_N 的序号 N 为变体；标记取整个请求体，不同请求不同字节。
+- 行为：text-to-image 与 image-to-image 的 image_urls 取回的是 PNG 样图，不再是 64×64 的六色贴图图集（那是模型任务的纹理夹具，仍用于 texture_urls 与模型包，不变）。图像字节是同一张固定样图（figure.go，按 PictureSpec 确定性绘制，同输入同字节）：柔和的竖向渐变背景加居中的带明暗渐变的玩具人偶（A 姿态、肢体分开、无地面阴影、无文字），不是单色矩形；背景边缘色散约 9，主体占比随画幅约 7.5%（21:9）至 27%（2:3），不贴边，单一连通域，通过 delivery 清单；常用画幅（21:9 至 1:8）也通过 3d_input 清单，宽于约 3.5:1 或高于约 1:8 的极端画幅主体占比低于 3d_input 的 5% 下限，也通过三视图与四视图的一致性检查（右手比左手靠外约 0.9% 画高，用来抵消 64×64 轮廓网格按格左缘取样造成的镜像偏差，见 figure.go 与 internal/threeview/fake_views_970_test.go）；变体（n>1 的第几张）只换衣服颜色、不换轮廓。响应键集、状态序列、尺寸规则与格式不变，只换图像字节。尺寸构造为短边 1024、长边按 aspect_ratio（缺省 1:1，如 16:9 为 1820x1024）；image_urls_N 的序号 N 为变体；标记取整个请求体，不同请求不同字节。
 - 依据：#965 重采（2026-12-08，dev-test mixed，对话模型 qwen3.8-flash）：fake 2D 返回一整块深灰矩形或 64×64 色块，真实对话模型用 inspect_image 看后判为空白或生成失败并重画，抬高「一次出多张」（#970）
 - 依据：inspect_image 的 delivery 清单与默认 2D 用途 concept_art（最小短边 1024，internal/catalog/default_catalog.json 的 application.chat.image_review 与 image2d_usage）：生成图须有主体、非单色、尺寸合规、无水印文字
 - 依据：官方 Text to Image 与 Image to Image 页面没有写输出图的尺寸，入库样本的图片 URL 已脱敏、没有尺寸（docs.meshy.ai/en/api/text-to-image 与 image-to-image，2026-11-24 复读）（output）
@@ -1850,7 +1850,7 @@
 #### `openai-images-v1/generated-picture-subject` · artifact-shape · constructed
 
 - 端点：`POST /images/generations`、`POST /images/edits`
-- 行为：生成图与无 mask 的编辑图：图像字节是同一张固定样图（figure.go，按 PictureSpec 确定性绘制，同输入同字节）：柔和的竖向渐变背景加居中的带明暗渐变的玩具人偶（A 姿态、肢体分开、无地面阴影、无文字），不是单色矩形；背景边缘色散约 9，主体占比约 10% 至 27%（随画幅），不贴边，单一连通域，通过 delivery 与 3d_input 清单，也通过三视图与四视图的一致性检查（右手比左手靠外约 0.9% 画高，用来抵消 64×64 轮廓网格按格左缘取样造成的镜像偏差，见 figure.go 与 internal/threeview/fake_views_970_test.go）；变体（n>1 的第几张）只换衣服颜色、不换轮廓。响应键集、状态序列、尺寸规则与格式不变，只换图像字节。
+- 行为：生成图与无 mask 的编辑图：图像字节是同一张固定样图（figure.go，按 PictureSpec 确定性绘制，同输入同字节）：柔和的竖向渐变背景加居中的带明暗渐变的玩具人偶（A 姿态、肢体分开、无地面阴影、无文字），不是单色矩形；背景边缘色散约 9，主体占比随画幅约 7.5%（21:9）至 27%（2:3），不贴边，单一连通域，通过 delivery 清单；常用画幅（21:9 至 1:8）也通过 3d_input 清单，宽于约 3.5:1 或高于约 1:8 的极端画幅主体占比低于 3d_input 的 5% 下限，也通过三视图与四视图的一致性检查（右手比左手靠外约 0.9% 画高，用来抵消 64×64 轮廓网格按格左缘取样造成的镜像偏差，见 figure.go 与 internal/threeview/fake_views_970_test.go）；变体（n>1 的第几张）只换衣服颜色、不换轮廓。响应键集、状态序列、尺寸规则与格式不变，只换图像字节。
 - 依据：#965 重采（2026-12-08，dev-test mixed，对话模型 qwen3.8-flash）：fake 2D 返回一整块深灰矩形或 64×64 色块，真实对话模型用 inspect_image 看后判为空白或生成失败并重画，抬高「一次出多张」（#970）
 - 依据：inspect_image 的 delivery 清单与默认 2D 用途 concept_art（最小短边 1024，internal/catalog/default_catalog.json 的 application.chat.image_review 与 image2d_usage）：生成图须有主体、非单色、尺寸合规、无水印文字
 - 核对日期：2026-12-08
@@ -1937,7 +1937,7 @@
 #### `gemini-images-v1/generated-picture-subject` · artifact-shape · constructed
 
 - 端点：`POST /chat/completions`
-- 行为：生成图（文生图 JPEG、图生图 PNG，尺寸仍按 eca_image_config）：图像字节是同一张固定样图（figure.go，按 PictureSpec 确定性绘制，同输入同字节）：柔和的竖向渐变背景加居中的带明暗渐变的玩具人偶（A 姿态、肢体分开、无地面阴影、无文字），不是单色矩形；背景边缘色散约 9，主体占比约 10% 至 27%（随画幅），不贴边，单一连通域，通过 delivery 与 3d_input 清单，也通过三视图与四视图的一致性检查（右手比左手靠外约 0.9% 画高，用来抵消 64×64 轮廓网格按格左缘取样造成的镜像偏差，见 figure.go 与 internal/threeview/fake_views_970_test.go）；变体（n>1 的第几张）只换衣服颜色、不换轮廓。响应键集、状态序列、尺寸规则与格式不变，只换图像字节。
+- 行为：生成图（文生图 JPEG、图生图 PNG，尺寸仍按 eca_image_config）：图像字节是同一张固定样图（figure.go，按 PictureSpec 确定性绘制，同输入同字节）：柔和的竖向渐变背景加居中的带明暗渐变的玩具人偶（A 姿态、肢体分开、无地面阴影、无文字），不是单色矩形；背景边缘色散约 9，主体占比随画幅约 7.5%（21:9）至 27%（2:3），不贴边，单一连通域，通过 delivery 清单；常用画幅（21:9 至 1:8）也通过 3d_input 清单，宽于约 3.5:1 或高于约 1:8 的极端画幅主体占比低于 3d_input 的 5% 下限，也通过三视图与四视图的一致性检查（右手比左手靠外约 0.9% 画高，用来抵消 64×64 轮廓网格按格左缘取样造成的镜像偏差，见 figure.go 与 internal/threeview/fake_views_970_test.go）；变体（n>1 的第几张）只换衣服颜色、不换轮廓。响应键集、状态序列、尺寸规则与格式不变，只换图像字节。
 - 依据：#965 重采（2026-12-08，dev-test mixed，对话模型 qwen3.8-flash）：fake 2D 返回一整块深灰矩形或 64×64 色块，真实对话模型用 inspect_image 看后判为空白或生成失败并重画，抬高「一次出多张」（#970）
 - 依据：inspect_image 的 delivery 清单与默认 2D 用途 concept_art（最小短边 1024，internal/catalog/default_catalog.json 的 application.chat.image_review 与 image2d_usage）：生成图须有主体、非单色、尺寸合规、无水印文字
 - 核对日期：2026-12-08
@@ -2082,7 +2082,7 @@
 #### `jimeng-api-v3/generated-picture-subject` · artifact-shape · constructed
 
 - 端点：`POST /images/generations`、`GET /files/{name}`
-- 行为：生成图（JPEG、Seedream 5.5 的 PNG 与 transparent 的 RGBA PNG，尺寸仍按 size）：图像字节是同一张固定样图（figure.go，按 PictureSpec 确定性绘制，同输入同字节）：柔和的竖向渐变背景加居中的带明暗渐变的玩具人偶（A 姿态、肢体分开、无地面阴影、无文字），不是单色矩形；背景边缘色散约 9，主体占比约 10% 至 27%（随画幅），不贴边，单一连通域，通过 delivery 与 3d_input 清单，也通过三视图与四视图的一致性检查（右手比左手靠外约 0.9% 画高，用来抵消 64×64 轮廓网格按格左缘取样造成的镜像偏差，见 figure.go 与 internal/threeview/fake_views_970_test.go）；变体（n>1 的第几张）只换衣服颜色、不换轮廓。响应键集、状态序列、尺寸规则与格式不变，只换图像字节。transparent 时背景全透明、人偶边缘按覆盖率带半透明像素，边缘颜色取人偶自身颜色，不带浅色毛边。
+- 行为：生成图（JPEG、Seedream 5.5 的 PNG 与 transparent 的 RGBA PNG，尺寸仍按 size）：图像字节是同一张固定样图（figure.go，按 PictureSpec 确定性绘制，同输入同字节）：柔和的竖向渐变背景加居中的带明暗渐变的玩具人偶（A 姿态、肢体分开、无地面阴影、无文字），不是单色矩形；背景边缘色散约 9，主体占比随画幅约 7.5%（21:9）至 27%（2:3），不贴边，单一连通域，通过 delivery 清单；常用画幅（21:9 至 1:8）也通过 3d_input 清单，宽于约 3.5:1 或高于约 1:8 的极端画幅主体占比低于 3d_input 的 5% 下限，也通过三视图与四视图的一致性检查（右手比左手靠外约 0.9% 画高，用来抵消 64×64 轮廓网格按格左缘取样造成的镜像偏差，见 figure.go 与 internal/threeview/fake_views_970_test.go）；变体（n>1 的第几张）只换衣服颜色、不换轮廓。响应键集、状态序列、尺寸规则与格式不变，只换图像字节。transparent 时背景全透明、人偶边缘按覆盖率带半透明像素，边缘颜色取人偶自身颜色，不带浅色毛边。
 - 依据：#965 重采（2026-12-08，dev-test mixed，对话模型 qwen3.8-flash）：fake 2D 返回一整块深灰矩形或 64×64 色块，真实对话模型用 inspect_image 看后判为空白或生成失败并重画，抬高「一次出多张」（#970）
 - 依据：inspect_image 的 delivery 清单与默认 2D 用途 concept_art（最小短边 1024，internal/catalog/default_catalog.json 的 application.chat.image_review 与 image2d_usage）：生成图须有主体、非单色、尺寸合规、无水印文字
 - 核对日期：2026-12-08

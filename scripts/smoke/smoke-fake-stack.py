@@ -3071,10 +3071,11 @@ def scenario_multiview_text(work, api, offerings):
                              {"action": "start", "attempt": slot.get("attempt", 0)})
         # A source picture that passes every check lets the group continue on its own (#970): a view the run has
         # already started answers 409 to the person's click, which is the same outcome as starting it. A 409 on a
-        # view that is still not started is a real refusal.
+        # view in any other state (not started, awaiting approval, denied, failed, rejected, canceled) is a real
+        # refusal and is reported with that state here.
         if status == 409:
             after = {item.get("key"): item for item in (_three_view_group(api, session) or {}).get("slots") or []}
-            if (after.get(key) or {}).get("status") in (None, "not_started"):
+            if (after.get(key) or {}).get("status") not in ("starting", "running", "succeeded"):
                 record(f"multiview-text: the person starts the {key} view", False,
                        f"POST 409 while the view is {(after.get(key) or {}).get('status')}")
                 return

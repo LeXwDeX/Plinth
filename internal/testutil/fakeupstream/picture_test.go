@@ -6,6 +6,7 @@ import (
 	"image/color"
 	_ "image/jpeg"
 	_ "image/png"
+	"math"
 	"testing"
 
 	"github.com/LeXwDeX/Plinth/internal/imageinspect"
@@ -159,6 +160,23 @@ func TestPictureIsDeterministicAndVariantsDiffer(t *testing.T) {
 				t.Fatalf("%s variant %d repeats variant %d", format, variant, previous)
 			}
 			seen[key] = variant
+		}
+	}
+	// A variant from a request path can be any int (a Meshy artifact name): it
+	// wraps onto the outfit table without a panic, also for math.MinInt, and
+	// answers the bytes of the variant it wraps to.
+	for _, tc := range []struct{ variant, same int }{
+		{16, 0}, {17, 1}, {-1, 1}, {-17, 1}, {math.MinInt, 0}, {math.MaxInt, 15},
+	} {
+		for _, format := range []string{"png", "jpeg"} {
+			wrapped, err := fakeupstream.Picture(fakeupstream.PictureSpec{Format: format, Width: 256, Height: 128, Variant: tc.variant})
+			if err != nil {
+				t.Fatal(err)
+			}
+			same, _ := fakeupstream.Picture(fakeupstream.PictureSpec{Format: format, Width: 256, Height: 128, Variant: tc.same})
+			if !bytes.Equal(wrapped.Data, same.Data) {
+				t.Fatalf("%s variant %d does not answer the bytes of variant %d", format, tc.variant, tc.same)
+			}
 		}
 	}
 }

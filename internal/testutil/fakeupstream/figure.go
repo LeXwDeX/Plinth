@@ -21,7 +21,9 @@ import (
 // vertical backdrop and one shaded, front-facing figure in an A-pose, centered
 // with margins, with limbs apart, no ground shadow and no text, so the same
 // picture also passes the 3d_input checklist (plain background, one complete
-// subject that does not touch the edge) at every size.
+// subject that does not touch the edge) at the usual aspect ratios (21:9 to
+// 1:8); wider than about 3.5:1 or taller than about 1:8 the subject falls below
+// the 5% share of that checklist.
 //
 // It is drawn from signed distances of a few capsules, so it needs no assets
 // and no dependencies, scales to any size and aspect ratio, and is a pure
@@ -63,7 +65,8 @@ const (
 // figureParts is the mannequin: head, neck, torso, hips, and per side an upper
 // arm, a forearm, a hand, an upper leg, a lower leg and a foot. Coordinates are
 // x from the vertical axis (right is positive) and y down from the top, both in
-// figure heights; the box is x -0.30..0.30, y 0.01..0.99.
+// figure heights; the box is x -0.294..0.303 (the right hand's 0.009, see
+// above), y 0.005..0.99.
 var figureParts = func() []figurePart {
 	parts := []figurePart{
 		{0, 0.090, 0, 0.090, 0.085, materialSkin},  // head
