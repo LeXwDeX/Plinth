@@ -127,8 +127,12 @@ func (s *Server) getChatSessionSelfChecks(writer http.ResponseWriter, request *h
 		return
 	}
 	// The round and correction counters count from the person's latest message,
-	// like the limits the Agent's tools enforce (#873).
-	since, err := s.chat.SelfCheckTurnStart(request.Context(), string(owner), sessionID)
+	// like the limits the Agent's tools enforce (#873). A session without
+	// records has no counters to show, so its messages are not paged through.
+	var since time.Time
+	if len(records) > 0 {
+		since, err = s.chat.SelfCheckTurnStart(request.Context(), string(owner), sessionID)
+	}
 	if err != nil {
 		noteCause(writer, err)
 		if errors.Is(err, chat.ErrSessionNotFound) {
