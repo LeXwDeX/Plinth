@@ -49,14 +49,19 @@ func TestShippedRefineImageFixesTheProportionCorrection_699(t *testing.T) {
 // #871: when the proportion card opens is written once, as its own craft brief
 // that follows refine_image and carries no domain filter (a 3D workspace's
 // auto turn offers refine_image too); the refine_image description keeps only
-// the card's format, and image2d_production does not repeat the trigger.
+// no card format sentence, and image2d_production does not repeat the trigger.
+// The trigger and the card's format share one sentence, so a model that
+// judges "open a card" also reads how the options name the step (dev-test
+// sampling saw cards whose options carried no refine_image step).
 func TestShippedProportionCardTriggerIsWrittenOnce_871(t *testing.T) {
 	product, err := catalog.LoadDefault()
 	if err != nil {
 		t.Fatal(err)
 	}
 	chat := product.Application().Chat
-	const trigger = "换画风时，所有风格图都没有站立全身、用户也没给头身比，就先开 next_step 比例卡，本回复不提交"
+	const trigger = "换画风时所有风格图都没有站立全身、用户也没给头身比，先用 ask_choice 开 next_step 比例卡，本回复不提交"
+	// The card's format, written next to the trigger.
+	formats := []string{"2 到 4 项", "step={tool: refine_image, capability: image-to-image}", "可自己输入头身比"}
 	var restyle catalog.ChatAgentCraftPrompt
 	for _, prompt := range chat.Agent.CraftPrompts {
 		if strings.Contains(prompt.Text, trigger) {
@@ -71,6 +76,11 @@ func TestShippedProportionCardTriggerIsWrittenOnce_871(t *testing.T) {
 	}
 	if restyle.ID != "restyle-proportion" {
 		t.Fatalf("the trigger is not in the restyle-proportion craft brief (found %q)", restyle.ID)
+	}
+	for _, format := range formats {
+		if !strings.Contains(restyle.Text, format) {
+			t.Errorf("the restyle-proportion brief lacks the card format %q", format)
+		}
 	}
 	if restyle.WhenDomain != "" || len(restyle.WhenBriefAny) != 0 {
 		t.Errorf("the restyle-proportion brief is filtered by domain %q or brief %v; it must follow the tool alone", restyle.WhenDomain, restyle.WhenBriefAny)
@@ -98,14 +108,16 @@ func TestShippedProportionCardTriggerIsWrittenOnce_871(t *testing.T) {
 		"no style picture shows a standing full body",
 		"submit no generation in that reply",
 		"first open ask_choice",
+		"A proportion card is",
+		"ask_choice kind next_step",
+		"2 to 4 options",
+		"image-to-image as its step",
 	} {
 		if strings.Contains(refine.Description, repeated) {
 			t.Errorf("the refine_image description repeats the trigger %q", repeated)
 		}
 	}
-	for _, format := range []string{"ask_choice kind next_step", "2 to 4 options", "image-to-image as its step"} {
-		if !strings.Contains(refine.Description, format) {
-			t.Errorf("the refine_image description lacks the card format %q", format)
-		}
+	if !strings.Contains(refine.Description, "When the proportions can be read from a style picture they are part of the style.") {
+		t.Error("the refine_image description lost the proportions-are-style sentence")
 	}
 }

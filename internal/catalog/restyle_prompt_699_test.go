@@ -10,7 +10,9 @@ import (
 // #699: a restyle (draw this character in that picture's style) was handled
 // as an image edit. The shipped wording names it a redraw at the call point,
 // splits what a style picture and a character picture give, asks for the
-// proportions on a card when no style picture shows them, and keeps the model
+// proportions on a card when no style picture shows them (trigger and card
+// format live in the restyle-proportion craft brief, not in this description,
+// #871), and keeps the model
 // that made the result being corrected.
 func TestShippedRefineImageWordsARestyleAsARedraw_699(t *testing.T) {
 	product, err := catalog.LoadDefault()
@@ -33,9 +35,6 @@ func TestShippedRefineImageWordsARestyleAsARedraw_699(t *testing.T) {
 		"body proportions, line work, shading, palette",
 		"never its character, pose, background or text",
 		"identity, outfit, hair, expression and gestures",
-		"ask_choice kind next_step",
-		"2 to 4 options",
-		"image-to-image as its step",
 		"never by number",
 		"never name a look to avoid",
 		"never describe the character picture with style words",
@@ -44,6 +43,24 @@ func TestShippedRefineImageWordsARestyleAsARedraw_699(t *testing.T) {
 	} {
 		if !strings.Contains(refine.Description, want) {
 			t.Errorf("the refine_image description lacks %q", want)
+		}
+	}
+	// The card's format is written once, next to its trigger in the
+	// restyle-proportion craft brief (#871), not repeated in the description.
+	for _, repeated := range []string{"proportion card", "ask_choice kind next_step", "2 to 4 options", "image-to-image as its step"} {
+		if strings.Contains(refine.Description, repeated) {
+			t.Errorf("the refine_image description repeats the card format %q", repeated)
+		}
+	}
+	var brief string
+	for _, prompt := range chat.Agent.CraftPrompts {
+		if prompt.ID == "restyle-proportion" {
+			brief = prompt.Text
+		}
+	}
+	for _, want := range []string{"ask_choice", "next_step", "refine_image", "image-to-image"} {
+		if !strings.Contains(brief, want) {
+			t.Errorf("the restyle-proportion brief lacks %q", want)
 		}
 	}
 	properties := string(refine.Parameters)
