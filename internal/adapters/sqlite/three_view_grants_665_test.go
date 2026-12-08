@@ -7,6 +7,7 @@ import (
 	"github.com/LeXwDeX/Plinth/internal/approvalpolicy"
 	"github.com/LeXwDeX/Plinth/internal/executiongrant"
 	"github.com/LeXwDeX/Plinth/internal/generation"
+	"github.com/LeXwDeX/Plinth/internal/skillrun"
 	"github.com/LeXwDeX/Plinth/internal/threeview"
 )
 
@@ -47,9 +48,9 @@ func TestThreeViewPendingCardIsNotApprovedByALaterModeSwitch(t *testing.T) {
 	}
 }
 
-// #665 (#294): in the auto mode a later view that would repeat a charged but
-// unstored attempt is not submitted by the continuation: its grant waits for a
-// person and the group pauses.
+// #665 (#294), #905: in the auto mode a later view that would repeat a charged
+// but unstored attempt is not submitted by the continuation: it is foreseen and
+// left unstarted for the person on the card, and the group pauses.
 func TestThreeViewContinuationLeavesARechargeToAPerson(t *testing.T) {
 	ctx := context.Background()
 	f := newContinuationFixtureWithMode(t, false, "auto")
@@ -76,16 +77,14 @@ func TestThreeViewContinuationLeavesARechargeToAPerson(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	// #702: a grant left to a person waits on its card; it is not a budget gap.
-	if !result.Paused || result.Reason != threeview.ReasonViewAwaitingApproval || result.TaskID != "" || f.gateway.submits != submits {
+	// #905: the continuation foresaw that the guard would hold the view, so it asked
+	// for no grant: the view stays unstarted and prepared, on its card, for the person's click.
+	if !result.Paused || result.Reason != threeview.ReasonViewNotStartedContinue || result.TaskID != "" || f.gateway.submits != submits {
 		t.Fatalf("continuation = %+v submits %d->%d, want paused without a submit", result, submits, f.gateway.submits)
 	}
 	left := f.step(t, "left")
-	if left.GrantRequestID == "" {
-		t.Fatalf("left view has no grant for the person: %+v", left)
-	}
-	if got, err := f.repo.GetExecutionGrant(ctx, "owner-a", left.GrantRequestID); err != nil || got.Status != executiongrant.Pending {
-		t.Fatalf("left grant = %+v err=%v, want pending", got, err)
+	if left.GrantRequestID != "" || left.Phase != skillrun.Prepared {
+		t.Fatalf("left view = %+v, want prepared without a grant (nothing left pending for the turn's end to close)", left)
 	}
 }
 

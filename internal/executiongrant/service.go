@@ -424,14 +424,12 @@ func (s Service) ApproveByPolicyDecision(ctx context.Context, ownerID, requestID
 	// A step the Agent started that repeats a charged-but-unstored attempt of
 	// the session charges again: it is never the policy's to approve, whatever
 	// the mode, plan or step setting says (#294, #665).
-	if grant.AgentOriginated() && s.Recharge != nil {
-		taskID, err := s.Recharge(ctx, ownerID, grant.SessionID, snapshot.Capability)
-		if err != nil {
-			return PolicyResult{Grant: grant, Outcome: PolicyOutcomeNone}, err
-		}
-		if taskID != "" {
-			return PolicyResult{Grant: grant, Outcome: PolicyOutcomeHuman}, ErrHumanRequired
-		}
+	held, err := s.rechargeHeld(ctx, grant, snapshot)
+	if err != nil {
+		return PolicyResult{Grant: grant, Outcome: PolicyOutcomeNone}, err
+	}
+	if held {
+		return PolicyResult{Grant: grant, Outcome: PolicyOutcomeHuman}, ErrHumanRequired
 	}
 	// The internal steps mode decides on its own: nothing waits for a person
 	// and the owner's 3D step setting is the only limit (#330).
@@ -483,6 +481,39 @@ func (s Service) ApproveByPolicyDecision(ctx context.Context, ownerID, requestID
 		}
 		planSummary = result.Budget
 	}
+	leave, err := s.leftToPerson(ctx, mode, normalized, grant, snapshot)
+	if err != nil {
+		return PolicyResult{Grant: Grant{}, Outcome: PolicyOutcomeNone}, err
+	}
+	if leave {
+		return PolicyResult{Grant: grant, Outcome: PolicyOutcomeHuman, Reason: humanReason, Budget: planSummary}, ErrHumanRequired
+	}
+	approved, err := s.Grants.ApproveExecutionGrantByPolicy(ctx, ownerID, requestID, actor)
+	if err != nil {
+		return PolicyResult{Grant: grant, Outcome: PolicyOutcomeNone}, err
+	}
+	return PolicyResult{Grant: approved, Outcome: PolicyOutcomeApproved}, nil
+}
+
+// rechargeHeld reports whether the #294 recharge guard keeps the step from the
+// policy: a step the Agent started that repeats a charged-but-unstored attempt
+// of the session charges again (#294, #665).
+func (s Service) rechargeHeld(ctx context.Context, grant Grant, snapshot PreparedSnapshot) (bool, error) {
+	if !grant.AgentOriginated() || s.Recharge == nil {
+		return false, nil
+	}
+	taskID, err := s.Recharge(ctx, grant.OwnerID, grant.SessionID, snapshot.Capability)
+	return taskID != "", err
+}
+
+// leftToPerson applies the rules that follow a plan's decision (or stand alone
+// when no plan decides the step) and reports whether one of them leaves the
+// step to a person. ApproveByPolicyDecision decides with it and
+// PredictSeriesStep foresees with it, so the two never read different rules. A
+// frozen quote that cannot be read is ErrConflict.
+func (s Service) leftToPerson(ctx context.Context, mode, normalized string, grant Grant,
+	snapshot PreparedSnapshot,
+) (bool, error) {
 	// In the budget ("approve") mode the policy's per-step credit threshold, when
 	// it is positive, cards the expensive processing steps that the capability
 	// list does not name (#490); the default Catalog sets it to 0, i.e. off
@@ -501,7 +532,7 @@ func (s Service) ApproveByPolicyDecision(ctx context.Context, ownerID, requestID
 		consented = true
 	}
 	if !consented && approvalpolicy.RequiresHumanForCredits(s.Policy, mode, snapshot.Capability, snapshot.EstimatedCredits) {
-		return PolicyResult{Grant: grant, Outcome: PolicyOutcomeHuman, Reason: humanReason, Budget: planSummary}, ErrHumanRequired
+		return true, nil
 	}
 	// An Agent step that spends extra credits is the person's to approve in
 	// strict mode, even on a capability that is otherwise automatic: the
@@ -510,15 +541,16 @@ func (s Service) ApproveByPolicyDecision(ctx context.Context, ownerID, requestID
 	// cards a step.
 	extra := snapshot.ExtraCredits > 0
 	if snapshot.NativeQuote != nil {
+		var err error
 		extra, err = snapshot.NativeQuote.HasExtra()
 		if err != nil {
-			return PolicyResult{Grant: Grant{}, Outcome: PolicyOutcomeNone}, ErrConflict
+			return false, ErrConflict
 		}
 	}
 	// A step of an Agent-created processing plan is the Agent's step too, even
 	// though the plan asks for it as a browser grant (#665).
 	if grant.AgentOriginated() && approvalpolicy.RequiresHumanForExtraSpend(s.Policy, mode, extra) {
-		return PolicyResult{Grant: grant, Outcome: PolicyOutcomeHuman, Reason: humanReason, Budget: planSummary}, ErrHumanRequired
+		return true, nil
 	}
 	// An Agent step the server cannot price (an Offering that bills in credits
 	// with no estimate and no native quote) cannot be judged against the manual
@@ -527,13 +559,9 @@ func (s Service) ApproveByPolicyDecision(ctx context.Context, ownerID, requestID
 	if grant.AgentOriginated() && snapshot.CreditsMetered && snapshot.EstimatedCredits <= 0 &&
 		snapshot.NativeQuote == nil && s.Policy.ManualCreditsThreshold > 0 &&
 		normalized != approvalpolicy.ModeAuto {
-		return PolicyResult{Grant: grant, Outcome: PolicyOutcomeHuman, Reason: humanReason, Budget: planSummary}, ErrHumanRequired
+		return true, nil
 	}
-	approved, err := s.Grants.ApproveExecutionGrantByPolicy(ctx, ownerID, requestID, actor)
-	if err != nil {
-		return PolicyResult{Grant: grant, Outcome: PolicyOutcomeNone}, err
-	}
-	return PolicyResult{Grant: approved, Outcome: PolicyOutcomeApproved}, nil
+	return false, nil
 }
 
 // ContinuationBasis says what lets the server submit the next step of a series

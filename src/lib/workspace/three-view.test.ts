@@ -112,7 +112,7 @@ describe('group state', () => {
 
   it('reads the server\'s slot flag and count from the projection', () => {
     const group = parseThreeViews({ items: [{
-      ...wire([]), requested_views: 4, continuing: true,
+      ...wire([]), requested_views: 4, continuing: true, recharge_hint: true,
       slots: [
         { key: 'front', label: '正面', status: 'succeeded', requested: true },
         { key: 'right', label: '右侧', status: 'running', optional: true, requested: true },
@@ -121,11 +121,13 @@ describe('group state', () => {
     }] })[0];
     expect(group.requestedViews).toBe(4);
     expect(group.continuing).toBe(true);
+    expect(group.rechargeHint).toBe(true);
     expect(group.slots.map((slot) => slot.requested)).toEqual([true, true, false]);
     // A projection that does not say counts nothing and does not continue.
     const bare = parse([['succeeded', {}]]);
     expect(bare.requestedViews).toBe(0);
     expect(bare.continuing).toBe(false);
+    expect(bare.rechargeHint).toBe(false);
   });
 
   // #633: a four-view request names itself; a three-view group whose right view nobody started stays a three-view.

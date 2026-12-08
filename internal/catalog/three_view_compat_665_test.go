@@ -203,3 +203,19 @@ func TestDefaultCatalogDeclaresThe665ThreeViewTexts(t *testing.T) {
 		}
 	}
 }
+
+// #905: a Catalog written before the continuation reason view_not_started_continue
+// still loads and the Agent reads the release's words, not the bare code.
+func TestCatalogWithoutTheNotStartedContinueReasonStillLoads905(t *testing.T) {
+	loaded, err := loadAdjustedDefault(t, func(chat map[string]any) {
+		reasons := chat["three_view"].(map[string]any)["continuation"].(map[string]any)["reasons"].(map[string]any)
+		delete(reasons, "view_not_started_continue")
+	})
+	if err != nil {
+		t.Fatalf("a pre-#905 Catalog does not load: %v", err)
+	}
+	got := loaded.Application().Chat.ThreeView.Continuation.Reasons["view_not_started_continue"]
+	if want := builtInThreeViewContinuationReasons()["view_not_started_continue"]; got == "" || got != want {
+		t.Errorf("view_not_started_continue = %q, want the built-in %q", got, want)
+	}
+}

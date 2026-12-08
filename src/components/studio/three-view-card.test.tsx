@@ -97,6 +97,29 @@ describe('three-view card', () => {
     expect(slotHtml(html, 'back')).not.toContain('<button');
   });
 
+  // #905: a view the turn left unstarted shows 「继续生成」 on the card (the person's own click is the start), and the one-line
+  // recharge reminder shows only when the server says the #294 guard would have held the Agent's own start.
+  it('shows the continue button on views a finished turn left unstarted, with the recharge reminder only when flagged', () => {
+    const slots = [
+      { status: 'succeeded', task_id: 't1', output_asset_id: 'x1' },
+      { status: 'not_started', startable: true },
+      { status: 'not_started', startable: true },
+    ];
+    const plain = render(group(slots));
+    expect(slotHtml(plain, 'side')).toContain('data-testid="three-view-start"');
+    expect(slotHtml(plain, 'side')).toContain('继续生成');
+    expect(plain).not.toContain('three-view-recharge-hint');
+    const flagged = render(group(slots, { recharge_hint: true }));
+    expect(flagged).toContain('data-testid="three-view-recharge-hint"');
+    expect(flagged).toContain(messages['ui.studio.three_view.recharge_hint']);
+    const nothingToStart = render(group([
+      { status: 'succeeded', task_id: 't1', output_asset_id: 'x1' },
+      { status: 'running', task_id: 't2' },
+      { status: 'running', task_id: 't3' },
+    ], { recharge_hint: true }));
+    expect(nothingToStart).not.toContain('three-view-recharge-hint');
+  });
+
   it('disables every button while one request is in flight', () => {
     const html = render(group([
       { status: 'succeeded', task_id: 't1', output_asset_id: 'x1' },

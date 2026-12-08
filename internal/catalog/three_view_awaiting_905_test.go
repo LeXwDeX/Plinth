@@ -7,39 +7,69 @@ import (
 	"github.com/LeXwDeX/Plinth/internal/catalog"
 )
 
-// #905: a view whose approval card the continuation left to a person is not
-// approvable once the turn is done: the consent card stops projecting and the
-// system closes it (the card then reads "已拒绝" with 「重试」). The words the
-// Agent gets for that stop must say so and must not promise an approval on the
-// card; they name the labels the card really shows.
-func TestThreeViewAwaitingApprovalWordingMatchesWhatTheCardOffers(t *testing.T) {
+// #905: a view the continuation does not start itself stays unstarted on its
+// card, and the person continues it with the card's 「继续生成」. The words the
+// Agent gets for every stop of that kind say so with the label the card really
+// shows; they no longer talk about a pending approval, a missing approve button
+// or a rejected card, which the new flow never leaves behind.
+func TestThreeViewPausedWordingSendsThePersonToContinueOnTheCard(t *testing.T) {
 	product, err := catalog.LoadDefault()
 	if err != nil {
 		t.Fatal(err)
 	}
 	application := product.Application()
 	three := application.Chat.ThreeView
-	denied := application.Content.Messages["ui.studio.three_view.status.denied"]
-	retry := application.Content.Messages["ui.studio.three_view.retry"]
-	if denied != "已拒绝" || retry != "重试" {
-		t.Fatalf("the card reads %q and %q after the system closes a view's card; update the wording that names them", denied, retry)
+	start := application.Content.Messages["ui.studio.three_view.start"]
+	if start != "继续生成" {
+		t.Fatalf("the card's start button reads %q; update the wording that names it", start)
 	}
-	reason := three.Continuation.Reasons["view_awaiting_approval"]
-	started := three.Messages.AgentPausedStarted
-	for name, text := range map[string]string{"view_awaiting_approval": reason, "agent_paused_started": started} {
-		if !strings.Contains(text, "没有批准按钮") {
-			t.Errorf("%s does not say the card has no approve button once the turn ends: %q", name, text)
+	reasons := three.Continuation.Reasons
+	for _, key := range []string{"view_awaiting_approval", "view_not_started_continue"} {
+		if reasons[key] == "" {
+			t.Errorf("continuation reason %q is not declared", key)
 		}
-		// The old wording said the view "waits for approval on the card".
-		for _, stale := range []string{"在等待批准或正在生成", "等待卡片上的批准", "批准或完成后可以在卡片上继续"} {
+	}
+	texts := map[string]string{
+		"view_awaiting_approval":    reasons["view_awaiting_approval"],
+		"view_not_started_continue": reasons["view_not_started_continue"],
+		"agent_paused_started":      three.Messages.AgentPausedStarted,
+	}
+	for name, text := range texts {
+		// A view already started (a person's click whose approval is still open, or the
+		// continuation's own request that lost a race) has no 「继续生成」 on its card yet:
+		// its words name the chat's approval card; the others send the person to the card.
+		if name == "view_awaiting_approval" {
+			if !strings.Contains(text, "批准卡") {
+				t.Errorf("%s does not name the chat's approval card: %q", name, text)
+			}
+		} else if !strings.Contains(text, "「"+start+"」") {
+			t.Errorf("%s does not send the person to the card's %q: %q", name, start, text)
+		}
+		for _, stale := range []string{"等待批准", "没有批准按钮", "已拒绝", "重试", "重新请求批准", "一步继续"} {
 			if strings.Contains(text, stale) {
 				t.Errorf("%s still says %q: %q", name, stale, text)
 			}
 		}
 	}
-	for _, want := range []string{denied, "「" + retry + "」", "重新请求批准", "正在生成", "不要让用户去点重试", "不要说是谁启动的"} {
+	// Each unstarted view takes its own click; the card's button for the rest is named.
+	rest := application.Content.Messages["ui.studio.three_view.generate_rest"]
+	if rest == "" || !strings.Contains(three.Messages.AgentPausedStarted, "「"+rest+"」") {
+		t.Errorf("agent_paused_started does not name the card's %q: %q", rest, three.Messages.AgentPausedStarted)
+	}
+	started := three.Messages.AgentPausedStarted
+	for _, want := range []string{"正在生成", "不要说是谁启动的", "不是失败"} {
 		if !strings.Contains(started, want) {
 			t.Errorf("agent_paused_started lacks %q: %q", want, started)
 		}
+	}
+	// The panel's own text for a view whose approval waits on the chat's approval card
+	// names that card and the button that follows; it does not claim the view's card
+	// has an approve button.
+	waiting := application.Content.Messages["ui.studio.three_view.waiting_approval"]
+	if !strings.Contains(waiting, "批准卡") || !strings.Contains(waiting, "「"+start+"」") || strings.Contains(waiting, "按钮") {
+		t.Errorf("waiting_approval = %q, want it to point to the approval card and the card's %q", waiting, start)
+	}
+	if application.Content.Messages["ui.studio.three_view.recharge_hint"] == "" {
+		t.Error("ui.studio.three_view.recharge_hint is not declared: the card's line for a person's start the #294 guard does not hold")
 	}
 }

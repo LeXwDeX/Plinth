@@ -145,12 +145,15 @@ func TestThreeViewContinuationCountsTowardTheTurnBound(t *testing.T) {
 	}
 }
 
-// #689: a view the person started on the card that still waits for its
-// approval pauses the call with the started wording, not the failure one.
+// #689, #905: a view that already waits for its approval (a person started it
+// on the card), and a view the session would not start by itself, pause the
+// call with the started wording, not the failure one.
 func TestAgentToolSaysAStartedViewIsNotAFailure(t *testing.T) {
 	f := newContinuationFixtureWithMode(t, false, "auto")
 	f.toolSchema = func(schema *catalog.ChatThreeViewSchema) {
 		schema.Messages.AgentPausedStarted = "started-not-failed {run} {view} {reason}"
+		schema.Continuation.Reasons["view_awaiting_approval"] = "waiting"
+		schema.Continuation.Reasons["view_not_started_continue"] = "held-for-the-card"
 	}
 	executor, command := f.toolFor(t, `{"subject_type":"humanoid"}`)
 	ctx := context.Background()
@@ -165,7 +168,7 @@ func TestAgentToolSaysAStartedViewIsNotAFailure(t *testing.T) {
 	if err != nil || !result.AwaitTask {
 		t.Fatalf("left: %+v err=%v", result, err)
 	}
-	// The call made its own run; the person prepares its back view.
+	// The call made its own run; the person already asked for the back view's grant.
 	runID := ""
 	groups, err := f.views.List(ctx, "owner-a", "session-a")
 	if err != nil {
@@ -179,19 +182,23 @@ func TestAgentToolSaysAStartedViewIsNotAFailure(t *testing.T) {
 	if _, _, err := f.runtime.PrepareStep(ctx, "owner-a", runID, "back"); err != nil {
 		t.Fatal(err)
 	}
+	if _, _, err := f.runtime.RequestAgentGrantWithBudget(ctx, "owner-a", runID, "back", "turn-a"); err != nil {
+		t.Fatal(err)
+	}
 	command.BoundTaskID = result.TaskID
 	f.finish(t, command.BoundTaskID, "asset-started-1")
 	result, err = executor.Execute(ctx, command, observe)
 	if err != nil || result.AwaitTask || !strings.HasPrefix(result.AgentContent, "started-not-failed") ||
-		!strings.Contains(result.AgentContent, "busy") {
-		t.Fatalf("prepared back view: %+v err=%v", result, err)
+		!strings.Contains(result.AgentContent, "waiting") {
+		t.Fatalf("back with a grant: %+v err=%v", result, err)
 	}
 }
 
 // #689: a view whose grant waits (a person started it on the card, or the
-// continuation's own grant was left for approval) pauses with
-// view_awaiting_approval, not with the started reason that named the card;
-// a view only prepared keeps view_already_started.
+// prediction was overtaken and the continuation's own grant was left pending)
+// pauses with view_awaiting_approval, not with the started reason that named
+// the card. A view only prepared is not waiting for anything (#905): the
+// continuation takes it up again, see three_view_hold_905_test.go.
 func TestContinuationSaysAViewWaitsForItsApproval(t *testing.T) {
 	f := newContinuationFixtureWithMode(t, false, "auto")
 	ctx := context.Background()
@@ -206,10 +213,6 @@ func TestContinuationSaysAViewWaitsForItsApproval(t *testing.T) {
 		t.Fatal(err)
 	}
 	f.finish(t, leftTask, "asset-left")
-	result, err = f.views.ContinueWith(ctx, "owner-a", "session-a", f.run.ID, leftTask, "turn-a", false)
-	if err != nil || !result.Paused || result.Reason != threeview.ReasonViewAlreadyStarted || result.View != "back" {
-		t.Fatalf("prepared back view: %+v err=%v", result, err)
-	}
 	if _, _, err := f.runtime.RequestAgentGrantWithBudget(ctx, "owner-a", f.run.ID, "back", "turn-a"); err != nil {
 		t.Fatal(err)
 	}
