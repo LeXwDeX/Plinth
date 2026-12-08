@@ -155,8 +155,9 @@ type ToolResult struct {
 	// then drops the call's units from the turn checkpoint, so an entry an
 	// earlier suspension persisted no longer counts for later calls (#665).
 	GenerationUnitsTakenBack bool `json:"-"`
-	// ChoiceOpened says this call opened a choice card the person has yet to
-	// answer (#827). The orchestrator ends the reply at the card when the
+	// ChoiceOpened says this call opened a card (ask_choice, model confirmation,
+	// processing choice or source-provider explanation, #832) the person has
+	// yet to answer (#827). The orchestrator ends the reply at the card when the
 	// reply already has text and this was the round's only call: the card is
 	// the reply's last word, and a follow-up round would only write it again.
 	ChoiceOpened bool `json:"-"`

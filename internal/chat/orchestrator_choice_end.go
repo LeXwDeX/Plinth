@@ -14,6 +14,9 @@ import (
 // and the public message joined both rounds, so the person read the text
 // twice. A round whose only call opened a card ends the reply when the reply
 // already has visible text; the card carries the question and the options.
+// Since #832 every card that waits for the person's answer follows this rule:
+// ask_choice, the model confirmation card, the processing choice card and the
+// source-provider explanation card.
 
 type choiceOpenedContextKey struct{}
 
@@ -51,21 +54,22 @@ func (opened *choiceOpenedCalls) add(callID string) {
 	opened.mu.Unlock()
 }
 
-// noteWaitingCards registers, at the start of a run, the ask_choice card that
+// noteWaitingCards registers, at the start of a run, the card that
 // still waits for the person under this reply (#832). A turn woken after it
 // suspended for a task or an approval, or resumed after a restart, starts a
 // new run whose recorder is empty, so a card the reply opened before the wait
-// was forgotten and its silent follow-up round showed as an empty reply. Only
-// pending ask_choice cards (they carry a Kind) count, the same cards that set
-// ChoiceOpened. A store that cannot be read leaves the recorder empty, as
-// before.
+// was forgotten and its silent follow-up round showed as an empty reply. Every
+// pending card under the reply counts - ask_choice, model confirmation,
+// processing choice and source-provider explanation cards alike, the same
+// cards that set ChoiceOpened. A store that cannot be read leaves the recorder
+// empty, as before.
 func (orchestrator *Orchestrator) noteWaitingCards(ctx context.Context, command ProcessTurn, opened *choiceOpenedCalls) {
 	choices, err := orchestrator.service.ListChoices(ctx, command.OwnerID, command.SessionID)
 	if err != nil {
 		return
 	}
 	for _, choice := range choices {
-		if choice.State == ChoicePending && choice.Kind != "" && choice.AssistantMessageID == command.AssistantMessageID {
+		if choice.State == ChoicePending && choice.AssistantMessageID == command.AssistantMessageID {
 			opened.add(choice.CallID)
 		}
 	}

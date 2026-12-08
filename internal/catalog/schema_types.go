@@ -6871,6 +6871,11 @@ type ChatMessageTexts struct {
 	// Catalog that declares no text, or an executor with no card store, keeps
 	// the plain ModelChoiceWorkspaceConflict refusal.
 	ModelChoiceCard string `json:"model_choice_card,omitempty"`
+	// ModelChoiceCardQuestion is the question the person reads on that model
+	// card ({workspace}, {recommended}; #832): the reply may end at the card
+	// with no sentence before it, so the card says by itself why it asks. It is
+	// required whenever ModelChoiceCard is declared.
+	ModelChoiceCardQuestion string `json:"model_choice_card_question,omitempty"`
 	// ChoiceOptionInvalid refuses a direction card whose Agent-supplied
 	// options are too few, too many, or not bounded tokens (#239).
 	ChoiceOptionInvalid string `json:"choice_option_invalid,omitempty"`

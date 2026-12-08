@@ -44,6 +44,11 @@ func (executor *Executor) askModelChoice(ctx context.Context, command chat.ToolC
 		OwnerID: command.OwnerID, SessionID: command.SessionID, AssistantMessageID: command.AssistantMessageID,
 		CallID: command.Call.ID, ToolName: command.Tool.Name, Capability: string(capability), StepIndex: -1,
 		DefaultOptionID: string(candidates[0].ID), State: chat.ChoicePending, CreatedAt: executor.clock().UTC(),
+		// #832: the reply may end at this card with nothing before it, so the
+		// card says by itself why it asks. A Catalog without the text keeps the
+		// card's generic question.
+		Question: executor.workspaceChoiceText(command, executor.chat.Presentation.Messages.ModelChoiceCardQuestion,
+			card.Workspace, card.Proposed, card.Profile),
 	}
 	for _, offering := range candidates {
 		id := string(offering.ID)
@@ -110,5 +115,8 @@ func (executor *Executor) modelCardResult(command chat.ToolCommand, capability g
 		"offering_choices":                views,
 		"message":                         message,
 	})
-	return chat.ToolResult{AgentContent: string(content), NoSubmission: true}
+	// #832: only a card still waiting for the person ends the reply; a replayed
+	// call can get back a card that was answered or replaced since.
+	return chat.ToolResult{AgentContent: string(content), NoSubmission: true,
+		ChoiceOpened: choice.State == chat.ChoicePending}
 }
