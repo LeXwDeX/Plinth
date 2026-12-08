@@ -2671,15 +2671,8 @@ def _three_view_heavy_front(work, api, offerings):
         if not front_asset:
             return
         run_id = (group or {}).get("run_id") or ""
-        answers = {}
-        for key in ("left", "back"):
-            status, body = api.json("POST", f"/api/v1/chat/sessions/{session}/three-views/{run_id}/views/{key}",
-                                    {"action": "start", "attempt": 0})
-            answers[key] = (status, next((slot.get("status") for slot in body.get("group", {}).get("slots", [])
-                                          if slot.get("key") == key), ""))
-        record("three-view heavy front: starting left and back answers 200, not 409",
-               all(status == 200 and state in ("starting", "running", "succeeded")
-                   for status, state in answers.values()), f"answers {answers}")
+        # #808: the person's approval of the front is consent for the rest of the group, so left and back follow
+        # on their own; a second click on a started view answers 409. Nothing is started by hand here.
         end = time.time() + 120
         while time.time() < end:
             group = _three_view_group(api, session)
@@ -2689,7 +2682,7 @@ def _three_view_heavy_front(work, api, offerings):
                 break
             time.sleep(0.3)
         slots = {slot.get("key"): slot for slot in (group or {}).get("slots") or []}
-        record("three-view heavy front: left and back succeed",
+        record("three-view heavy front: left and back succeed on their own after the front is approved",
                slots.get("left", {}).get("status") == "succeeded" and slots.get("back", {}).get("status") == "succeeded",
                f"left {slots.get('left', {}).get('status')}, back {slots.get('back', {}).get('status')}")
         prepared = _prepared_inputs(work, "main", session)
