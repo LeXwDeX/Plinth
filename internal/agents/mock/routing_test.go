@@ -698,6 +698,47 @@ func TestOpenConceptRequestDrawsOneThenOffersTheQuantityCard(t *testing.T) {
 	}
 }
 
+// #873: the first reply's default picture already holds @img1 in the session,
+// so the sketches of the reply after the answer are @img2 and @img3 and the
+// direction card points at them, not at the default picture.
+func TestConceptDirectionHandlesFollowTheDefaultPicture(t *testing.T) {
+	brief := agents.Message{Role: "system", Content: "制作简报：用途：概念设计。\n本轮用户正在 2D 图片工作区"}
+	open := agents.Message{Role: "user", Content: "画一个森林守卫，先给几个方向"}
+	drawn := agents.Message{Role: "assistant", Content: "画好了。\n[历史图片 1，句柄 @img1：AI 生成，来源任务 task-1]"}
+	answer := agents.Message{Role: "user", Content: "选择：2 张\n\n[Concept quantity answer] The person chose 2 concept sketches on the quantity card."}
+	completion, err := newRoutingAdapter(t).Stream(context.Background(), agents.Request{
+		Messages: []agents.Message{brief, open, drawn, answer},
+		Tools:    allTools,
+	}, nil)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if len(completion.ToolCalls) != 3 || completion.ToolCalls[2].Name != "ask_choice" {
+		t.Fatalf("tool calls = %+v, want 2 sketches + 1 card", completion.ToolCalls)
+	}
+	var arguments struct {
+		Options []struct {
+			ID        string `json:"id"`
+			Thumbnail string `json:"thumbnail"`
+			Arguments struct {
+				ReferenceHandles []string `json:"reference_handles"`
+			} `json:"arguments"`
+		} `json:"options"`
+	}
+	if err := json.Unmarshal(completion.ToolCalls[2].Arguments, &arguments); err != nil {
+		t.Fatal(err)
+	}
+	want := []string{"@img2", "@img3"}
+	if len(arguments.Options) != len(want) {
+		t.Fatalf("options = %+v", arguments.Options)
+	}
+	for index, option := range arguments.Options {
+		if option.Thumbnail != want[index] || !reflect.DeepEqual(option.Arguments.ReferenceHandles, []string{want[index]}) {
+			t.Fatalf("option %d = %+v, want %s", index, option, want[index])
+		}
+	}
+}
+
 // A chosen count of one draws one sketch and opens no direction card.
 func TestOpenConceptRequestForOneSketchOpensNoCard(t *testing.T) {
 	brief := agents.Message{Role: "system", Content: "制作简报：用途：概念设计。\n本轮用户正在 2D 图片工作区"}

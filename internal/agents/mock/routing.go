@@ -345,8 +345,10 @@ func splitVariants(list string) []string {
 // offers the quantity card, which blocks nothing; once the person answers it,
 // the reply after the answer draws exactly that many sketches and, for two or
 // more, opens one concept direction card whose options carry the sketch
-// handles and the exact refine_image arguments. The handles @img1..@imgN are
-// the pictures that reply draws; a message that already has a clear brief or
+// handles and the exact refine_image arguments. The sketch handles follow the
+// highest picture handle the session already shows (the default picture of
+// the first reply included), because HandlePolicy.Assign numbers pictures
+// across the whole session; a message that already has a clear brief or
 // explicit specs goes straight to refine_image instead.
 func (adapter *Adapter) conceptDirectionCalls(request agents.Request, text string) []plannedCall {
 	if !adapter.wants(request, toolCreateConceptSketch) || !adapter.wants(request, toolAskChoice) {
@@ -386,6 +388,7 @@ func (adapter *Adapter) conceptDirectionCalls(request agents.Request, text strin
 		count = len(directions)
 	}
 	directions = directions[:count]
+	shown := highestImageHandle(request.Messages)
 	options := make([]map[string]any, 0, len(directions))
 	calls := make([]plannedCall, 0, len(directions)+1)
 	for index, direction := range directions {
@@ -395,11 +398,11 @@ func (adapter *Adapter) conceptDirectionCalls(request agents.Request, text strin
 			"id":          direction.id,
 			"label":       direction.label,
 			"description": direction.description,
-			"thumbnail":   fmt.Sprintf("@img%d", index+1),
+			"thumbnail":   fmt.Sprintf("@img%d", shown+index+1),
 			"arguments": map[string]any{
 				"prompt": direction.prompt + ". Subject: " + text,
 				"reference_handles": []string{
-					fmt.Sprintf("@img%d", index+1),
+					fmt.Sprintf("@img%d", shown+index+1),
 				},
 			},
 		})
@@ -413,6 +416,26 @@ func (adapter *Adapter) conceptDirectionCalls(request agents.Request, text strin
 		"options":  options,
 	}})
 	return calls
+}
+
+// highestImageHandle is the largest @img number the messages name, history
+// picture labels included; 0 when they name none.
+func highestImageHandle(messages []agents.Message) int {
+	highest := 0
+	note := func(text string) {
+		for _, token := range imageHandlePattern.FindAllString(text, -1) {
+			if number, err := strconv.Atoi(strings.TrimPrefix(token, "@img")); err == nil && number > highest {
+				highest = number
+			}
+		}
+	}
+	for _, message := range messages {
+		note(message.Content)
+		for _, part := range message.Parts {
+			note(part.Text)
+		}
+	}
+	return highest
 }
 
 // functionFixed reports whether the system context says a function is fixed in

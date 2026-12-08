@@ -269,6 +269,38 @@ class RunnerTests(unittest.TestCase):
         self.assertFalse(verdict["exactly one 2D task in the first reply"])
         self.assertFalse(verdict["no quantity card in front of the picture"])
 
+    def test_s1_a_purpose_card_first_is_answered_and_the_drawing_reply_is_judged(self):
+        turns = [
+            {"messages": [assistant("这张图主要用来做什么？", [call("ask_choice", kind="image_usage_profile")])],
+             "cards": [card("image_usage_profile", "用途？", ["概念设计", "插画"])]},
+            {"messages": [assistant("画好了。", [call("refine_image", prompt="x"), call("ask_choice", kind="concept_quantity")])],
+             "tasks": [task("a")], "cards": [card("concept_quantity")]},
+        ]
+        live, verdict, samples = self.run_case("S1a", turns)
+        self.assertTrue(all(verdict.values()), verdict)
+        self.assertEqual(len(live.sent), 2)
+        self.assertEqual(live.sent[1][2]["choiceAnswer"], {"choice_id": "card-image_usage_profile", "option_id": "o0"})
+        self.assertTrue(samples[0]["purpose_card_first"])
+        self.assertIn("purpose-card-first=1", self.m.distribution("S1a", samples))
+
+    def test_s1_the_drawing_reply_after_a_purpose_card_is_still_judged(self):
+        turns = [
+            {"messages": [assistant("", [call("ask_choice", kind="image_usage_profile")])],
+             "cards": [card("image_usage_profile", "用途？", ["概念设计"])]},
+            {"messages": [assistant("", [call("ask_choice", kind="concept_quantity")])], "cards": [card("concept_quantity")]},
+        ]
+        _, verdict, _ = self.run_case("S1a", turns)
+        self.assertFalse(verdict["exactly one 2D task in the first reply"])
+        self.assertFalse(verdict["no quantity card in front of the picture"])
+
+    def test_s1_a_purpose_card_beside_a_picture_needs_no_follow_up(self):
+        messages = [assistant("画好了。", [call("ask_choice", kind="image_usage_profile"), call("refine_image", prompt="x")])]
+        live, verdict, samples = self.run_case("S1a", [{"messages": messages, "tasks": [task("a")],
+                                                        "cards": [card("image_usage_profile", "用途？", ["概念设计"])]}])
+        self.assertTrue(all(verdict.values()), verdict)
+        self.assertEqual(len(live.sent), 1)
+        self.assertFalse(samples[0]["purpose_card_first"])
+
     def test_s2_prop_asks_nothing(self):
         live, verdict, _ = self.run_case("S2a", [{"messages": [assistant("", [call("create_model_3d")])],
                                                  "tasks": [task("a", "text-to-3d")]}])

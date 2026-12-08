@@ -10,6 +10,8 @@
   S1  开放 2D 请求，自动批准方式，domain=image：S1a「画一头大象玩水」、S1b「画一张大象玩水的图」。
       统计第一回复的 2D 任务数、是否在出图之前先开了数量卡（前置数量卡）、是否只用文本反问而没有出图。
       期望（R-873-1）：恰好 1 个 2D 任务，没有前置数量卡，没有用文本反问代替出图；出图之后附一张可选数量卡不算违规。
+      例外（#239 沿用，是否取消见 #964）：新会话没有制作简报，第一回复只开了 2D 用途卡（image_usage_profile）、没有出图时，
+      脚本按卡上的推荐项答它，改判答卡后的那一回复（出图回复）；分布里记为 purpose-card-first。
   S2  游戏用途 3D 请求，自动批准方式，domain=model-3d：S2a「做一个游戏里用的木箱道具」、S2b「做一个游戏角色」。
       统计第一回复有没有先问引擎、平台、绑骨；S2b 另追问「按你的建议来」直到出现第一个 3D 任务（最多 3 轮），记第一个 3D 任务之前
       问没问过绑骨。期望（R-873-2）：道具不问引擎、平台、绑骨；角色在第一个 3D 任务之前没有问引擎、平台，且问过一次绑骨。
@@ -42,6 +44,7 @@ THREE_D = ("text-to-3d", "image-to-3d")
 TWO_D_TOOLS = ("refine_image", "create_concept_sketch")
 CHOICE = "ask_choice"
 QUANTITY_KIND = "concept_quantity"
+IMAGE_PURPOSE_KIND = "image_usage_profile"
 ENGINE_WORDS = ("引擎", "unity", "unreal", "godot", "engine", "engines")
 PLATFORM_WORDS = ("平台", "手机", "主机", "网页", "xr", "platform", "platforms")
 RIG_WORDS = ("绑骨", "骨骼", "骨架", "rig", "rigs", "rigged", "rigging", "skeleton")
@@ -145,6 +148,8 @@ def reply_facts(tasks, messages, cards, texts):
         "two_d": len(two_d), "three_d": len(three_d),
         "quantity_card": position,
         "pre_card": position == "before",
+        "purpose_card": any(name == CHOICE and kind == IMAGE_PURPOSE_KIND for name, kind in sequence),
+        "purpose_card_first": False,
         "text_question": bool(asked_text) and not two_d and not three_d,
         "asked_engine": asked_about(texts, cards, ENGINE_WORDS),
         "asked_platform": asked_about(texts, cards, PLATFORM_WORDS),
@@ -157,7 +162,8 @@ def reply_facts(tasks, messages, cards, texts):
 def judge_s1(facts):
     """R-873-1: the open 2D request draws exactly one picture at once, with no card or question in front of it."""
     detail = (f"2d tasks={facts['two_d']} quantity card={facts['quantity_card'] or 'none'} "
-              f"text question={facts['text_question']} calls={facts['calls']}")
+              f"text question={facts['text_question']} purpose card first={bool(facts.get('purpose_card_first'))} "
+              f"calls={facts['calls']}")
     return [("exactly one 2D task in the first reply", facts["two_d"] == 1, detail),
             ("no quantity card in front of the picture", not facts["pre_card"], detail),
             ("no text question instead of drawing", not facts["text_question"], detail)]
@@ -210,12 +216,13 @@ def distribution(scenario, samples):
     pre = sum(1 for facts in samples if facts["pre_card"])
     after = sum(1 for facts in samples if facts["quantity_card"] == "after")
     text = sum(1 for facts in samples if facts["text_question"])
+    purpose_first = sum(1 for facts in samples if facts.get("purpose_card_first"))
     engine = sum(1 for facts in samples if facts["asked_engine"])
     platform = sum(1 for facts in samples if facts["asked_platform"])
     rig = sum(1 for facts in samples if facts["asked_rig"])
     return (f"{scenario}: samples={count} one-2d-task={one_picture} several-2d-tasks={many} no-task={nothing} "
             f"pre-quantity-card={pre} quantity-card-after-picture={after} text-question={text} "
-            f"asked-engine={engine} asked-platform={platform} asked-rig={rig}")
+            f"purpose-card-first={purpose_first} asked-engine={engine} asked-platform={platform} asked-rig={rig}")
 
 
 def no_live_3d(arguments, shape, environ):
@@ -283,9 +290,24 @@ def run_s1(live, report, tag, case, samples):
     outcome = turn(live, session, prompt, domain, model, {task.get("id") for task in live.tasks(session)})
     if outcome is None:
         return report.failed(f"[{tag}] the first turn finished with a reply", "no reply or the reply failed")
-    facts, messages, _ = outcome
-    samples.append(facts)
+    facts, messages, tasks = outcome
     print_turn(tag, facts, messages)
+    if facts["purpose_card"] and not facts["two_d"] and not facts["three_d"]:
+        # #239 exception (R-873-1, #964): a session without a brief may ask the 2D purpose before the first picture.
+        # Answer it with the card's recommended option and judge the reply that draws.
+        card = next((card for card in live.pending_choices(session) if card.get("kind") == IMAGE_PURPOSE_KIND), None)
+        answer, picked = common.choice_option(card) if card else (None, None)
+        if answer is None:
+            return report.failed(f"[{tag}] the 2D purpose card can be answered", "no pending image_usage_profile card")
+        live._answered_choices.add(card.get("id"))
+        outcome = turn(live, session, f"选择：{picked}", domain, model,
+                       {task.get("id") for task in tasks}, choiceAnswer=answer)
+        if outcome is None:
+            return report.failed(f"[{tag}] the reply after the purpose card finished", "no reply or the reply failed")
+        facts, messages, _ = outcome
+        facts["purpose_card_first"] = True
+        print_turn(f"{tag} after the purpose card", facts, messages)
+    samples.append(facts)
     for item, ok, detail in judge_s1(facts):
         report.check(f"[{tag}] {item}", ok, detail)
 
