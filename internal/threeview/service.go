@@ -167,8 +167,8 @@ type Group struct {
 	// result was never stored (#294). The person's own 「继续生成」 click is not
 	// stopped by that guard (it only holds what an Agent starts), so the card
 	// says it in one line instead (#905). It is read for the card's listing and
-	// for the group a start returns; the version strip does not read it, and the
-	// Agent's group facts (AgentGroups lists through List) leave it out.
+	// for the group a start or a replacement returns; the version strip does not
+	// read it, and the Agent's group facts (AgentGroups) leave it out.
 	RechargeHint bool `json:"recharge_hint,omitempty"`
 	// startCapability is the capability of the first view (the optional right
 	// view too: the card offers its own start button) that is not started and
@@ -713,7 +713,15 @@ func (s *Service) Replace(ctx context.Context, principal executiongrant.Principa
 	if err != nil {
 		return Group{}, translate(err)
 	}
-	return s.project(ctx, run)
+	// The card puts the returned group in place of the listed one, so it carries
+	// the same recharge reminder as the listing (#905).
+	group, err := s.project(ctx, run)
+	if err != nil {
+		return Group{}, err
+	}
+	hinted := []Group{group}
+	s.markRechargeHints(ctx, principal.OwnerID, session, hinted)
+	return hinted[0], nil
 }
 
 func (s *Service) guard(owner, runID, viewKey string) *sync.Mutex {
@@ -896,7 +904,12 @@ func (s *Service) SourceOf(ctx context.Context, owner, session, taskID string) (
 // the run ID it passes as the group and where each view stands. A view the
 // person started on the card is in it as soon as the ledger has it.
 func (s *Service) AgentGroups(ctx context.Context, owner, session string) ([]chat.ThreeViewGroupFact, error) {
-	groups, err := s.List(ctx, owner, session)
+	// The facts leave the recharge reminder out, so the #294 guard is not read
+	// for them (List reads it for the card).
+	if err := s.owns(ctx, owner, session); err != nil {
+		return nil, err
+	}
+	groups, err := s.groups(ctx, owner, session)
 	if err != nil {
 		return nil, err
 	}

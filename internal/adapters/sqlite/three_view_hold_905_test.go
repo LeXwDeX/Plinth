@@ -296,6 +296,34 @@ func TestAgentToolReportsAHeldViewWithoutAskingForAGrant(t *testing.T) {
 	}
 }
 
+// The card puts the group a replacement returns in place of the listed one, so that
+// group carries the hint too: replacing a view does not drop the line while a view
+// the guard would hold is still there to start.
+func TestReplacementKeepsTheRechargeHint(t *testing.T) {
+	ctx := context.Background()
+	f := newContinuationFixtureWithMode(t, false, "auto")
+	held := true
+	if _, result := f.holdLeftByGuard(t, &held); result.Reason != threeview.ReasonViewNotStartedContinue {
+		t.Fatalf("not held: %+v", result)
+	}
+	if _, err := f.repo.db.Exec(`INSERT INTO generation_input_assets
+		(id,owner_id,storage_key,media_type,size_bytes,sha256,created_at)
+		VALUES ('asset-front-upload-905','owner-a','blobs/asset-front-upload-905','image/png',4,'abcd',
+		'2026-01-01T00:00:00Z')`); err != nil {
+		t.Fatal(err)
+	}
+	group, err := f.views.Replace(ctx, cardPerson, "session-a", f.run.ID, "front", "asset-front-upload-905")
+	if err != nil {
+		t.Fatal(err)
+	}
+	if front := slotOf(group, "front"); !front.Replaced {
+		t.Fatalf("front = %+v, want replaced", front)
+	}
+	if !group.RechargeHint {
+		t.Fatal("the group a replacement returns dropped the #294 hint the listing carries")
+	}
+}
+
 // The card offers its own start on the optional right view, so the hint reads the
 // capability of a startable right view too: a group whose only view left to start is
 // the right one carries it, in step with what the card shows.

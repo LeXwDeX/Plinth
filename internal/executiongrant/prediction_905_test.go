@@ -28,8 +28,7 @@ type predictionCase struct {
 	// quote is the frozen native quote, nil for a step priced in credits.
 	quote *schema.NativeQuote
 	// plan is the session's production plan, nil for none.
-	plan *budget.Summary
-	// reservable is false when the plan's atomic reservation would refuse the amount.
+	plan       *budget.Summary
 	want       bool
 	wantReason string
 }
