@@ -839,7 +839,7 @@ const minimalApplication = `"application":{
 			"messages":{
 				"started":"started {model}","succeeded":"done {model}",
 				"denied":"denied","submit_failed":"submit failed","expired":"expired","cancelled":"cancelled",
-				"denied_extra_credits":"denied {extra}","extra_items_separator":", "
+				"denied_extra_credits":"denied {model}","extra_items_separator":", "
 			}
 		}
 	},

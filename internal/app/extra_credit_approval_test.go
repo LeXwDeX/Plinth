@@ -271,9 +271,14 @@ func TestRefusingTheExtraCreditCardSubmitsNothingAndTheChatProposesAnAlternative
 	}
 	texts := stack.assistantTexts(session)
 	last := texts[len(texts)-1]
-	for _, want := range []string{"没有执行", "附加导出格式转换", "80", "10", "90", "Tripo credits"} {
-		if !strings.Contains(last, want) {
-			t.Fatalf("the refusal %q must mention %q", last, want)
+	// #870: the refusal says the step was not run and how to continue, in at most
+	// two sentences; the card already showed the amounts, so none is repeated.
+	if !strings.Contains(last, "没有执行") || strings.Count(last, "。") > 2 {
+		t.Fatalf("the refusal %q must say the step was not run in at most two sentences", last)
+	}
+	for _, banned := range []string{"附加导出格式转换", "80", "10", "90", "Tripo credits", "基础金额", "合计"} {
+		if strings.Contains(last, banned) {
+			t.Fatalf("the refusal %q repeats the card's detail %q", last, banned)
 		}
 	}
 	if strings.Contains(last, "勾选") || strings.ContainsAny(last, "{}") {

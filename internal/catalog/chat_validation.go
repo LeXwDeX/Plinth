@@ -2056,13 +2056,76 @@ func validatePendingApprovals(schema ChatPendingApprovalsSchema) error {
 		!strings.Contains(schema.Messages.Succeeded, "{model}") {
 		return errors.New("pending_approvals.messages 的 started 与 succeeded 必须包含 {model}")
 	}
-	if !strings.Contains(schema.Messages.DeniedExtraCredits, "{extra}") {
-		return errors.New("pending_approvals.messages.denied_extra_credits 必须包含 {extra}")
+	if !strings.Contains(schema.Messages.DeniedExtraCredits, "{model}") {
+		return errors.New("pending_approvals.messages.denied_extra_credits 必须包含 {model}")
+	}
+	if err := rejectRetiredDeniedExtraPlaceholders("pending_approvals.messages.", map[string]string{
+		"denied_extra_credits": schema.Messages.DeniedExtraCredits,
+		"denied_native_extra":  schema.Messages.DeniedNativeExtra,
+	}); err != nil {
+		return err
 	}
 	// The note names the model itself; naming it here too repeats it (#329 note 99647).
 	if note := schema.Messages.SucceededWithNote; note != "" &&
 		(strings.Contains(note, "{model}") || !strings.Contains(note, "{note}")) {
 		return errors.New("pending_approvals.messages.succeeded_with_note 必须包含 {note}，且不含 {model}（备注已写出模型名）")
+	}
+	return nil
+}
+
+// retiredDeniedExtraPlaceholders are the fields the extra-charge denial texts
+// filled before #870. The texts now repeat no amount and fill only {model}, so
+// a custom Catalog still carrying one would show the literal braces to the user.
+var retiredDeniedExtraPlaceholders = []string{"label", "items", "extra", "base", "total", "unit"}
+
+// rejectRetiredDeniedExtraPlaceholders names the first text (by field name)
+// that still carries a pre-#870 placeholder, and every such placeholder in it.
+func rejectRetiredDeniedExtraPlaceholders(prefix string, texts map[string]string) error {
+	names := make([]string, 0, len(texts))
+	for name := range texts {
+		names = append(names, name)
+	}
+	slices.Sort(names)
+	for _, name := range names {
+		present := placeholderSet(texts[name])
+		stale := []string{}
+		for _, placeholder := range retiredDeniedExtraPlaceholders {
+			if present[placeholder] {
+				stale = append(stale, "{"+placeholder+"}")
+			}
+		}
+		if len(stale) > 0 {
+			return fmt.Errorf("%s%s 含 #870 起不再填充的占位符 %s（批准被拒文案不复述积分明细），请删掉它们，只保留 {model}",
+				prefix, name, strings.Join(stale, "、"))
+		}
+	}
+	return nil
+}
+
+// validateDeniedExtraTranslations applies the same rule to the translated
+// denial texts, so a bundle that kept the old wording is named directly rather
+// than reported as a placeholder mismatch.
+func validateDeniedExtraTranslations(localization *LocalizationSchema) error {
+	if localization == nil {
+		return nil
+	}
+	locales := make([]string, 0, len(localization.Bundles))
+	for locale := range localization.Bundles {
+		locales = append(locales, locale)
+	}
+	slices.Sort(locales)
+	for _, locale := range locales {
+		fields := localization.Bundles[locale].Fields
+		texts := map[string]string{}
+		for _, name := range []string{"denied_extra_credits", "denied_native_extra"} {
+			if text, ok := fields["chat.pending_approvals.messages."+name]; ok {
+				texts[name] = text
+			}
+		}
+		if err := rejectRetiredDeniedExtraPlaceholders(
+			"bundles."+locale+".fields.chat.pending_approvals.messages.", texts); err != nil {
+			return err
+		}
 	}
 	return nil
 }

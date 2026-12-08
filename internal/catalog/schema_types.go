@@ -4585,12 +4585,17 @@ type ChatPendingApprovalMessages struct {
 	// could be handed over to the person.
 	Expired   string `json:"expired"`
 	Cancelled string `json:"cancelled"`
-	// DeniedExtraCredits replaces Denied when the refused step also asked to
-	// spend extra credits (extra export formats, billed options). It says the
-	// step was not done and proposes an alternative. Fields: {model}, {label},
-	// {items}, {extra}, {base}, {total}. ExtraItemsSeparator joins {items}.
-	DeniedExtraCredits  string `json:"denied_extra_credits"`
-	DeniedNativeExtra   string `json:"denied_native_extra,omitempty"`
+	// DeniedExtraCredits (credit-priced Offerings) and DeniedNativeExtra
+	// (native-quote Offerings) replace Denied when the refused step also asked
+	// to spend extra credits (extra export formats, billed options). They say in
+	// one or two sentences that the step was not done and how to continue, and
+	// repeat no amount (the approval card showed them, #870). The only field is
+	// {model}.
+	DeniedExtraCredits string `json:"denied_extra_credits"`
+	DeniedNativeExtra  string `json:"denied_native_extra,omitempty"`
+	// ExtraItemsSeparator joined the add-on names of the former denial text; no
+	// text reads it since #870. The key stays so a Schema that declares it still
+	// loads (the Catalog decoder rejects unknown fields).
 	ExtraItemsSeparator string `json:"extra_items_separator"`
 }
 

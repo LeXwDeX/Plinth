@@ -1,7 +1,7 @@
 {
   "version": 1,
   "application": {
-    "revision": "2026-12-08.905.2",
+    "revision": "2026-12-08.870.1",
     "terminology": {
       "user_facing": [
         {
@@ -12176,8 +12176,8 @@
           "submit_failed": "批准后提交没有成功，没有消耗积分。如仍需要，请在对话里重新发起。",
           "expired": "这项生成的批准已过期，没有消耗积分。如仍需要，请在对话里重新发起。",
           "cancelled": "这项生成在你停止对话时被取消了，没有消耗积分。如仍需要，请在对话里重新发起。",
-          "denied_native_extra": "已拒绝：{model} 的这一步没有执行。冻结估算包含附加项目（{items}）{extra} {unit}，基础金额 {base} {unit}，合计 {total} {unit}。可重新选择服务并准备新的报价；不会沿用此次批准执行。",
-          "denied_extra_credits": "已拒绝：用 {model} 的这一步没有执行，没有消耗积分。被拒绝的部分包含{label}（{items}）约 {extra} 积分，合计约 {total} 积分。可以减少{label}后重新生成（不含这部分约 {base} 积分），或换一个没有附加费用的模型；告诉我想怎么做，我来安排。",
+          "denied_native_extra": "已拒绝：{model} 的这一步没有执行。想继续的话告诉我一声，我重新准备报价。",
+          "denied_extra_credits": "已拒绝：用 {model} 的这一步没有执行，没有消耗积分。想继续的话告诉我一声，我重新安排。",
           "extra_items_separator": "、"
         }
       },
@@ -22682,8 +22682,8 @@
             "chat.pending_approvals.messages.submit_failed": "Submitting after approval did not succeed. No credits were used. If you still need it, ask again in the chat.",
             "chat.pending_approvals.messages.expired": "The approval for this generation expired. No credits were used. If you still need it, ask again in the chat.",
             "chat.pending_approvals.messages.cancelled": "This generation was cancelled when you stopped the chat. No credits were used. If you still need it, ask again in the chat.",
-            "chat.pending_approvals.messages.denied_native_extra": "Declined: this {model} step was not run. The frozen estimate includes add-ons ({items}) of {extra} {unit}, a base amount of {base} {unit} and a total of {total} {unit}. You can choose a service again and prepare a new quote; this approval will not be reused.",
-            "chat.pending_approvals.messages.denied_extra_credits": "Declined: this step with {model} was not run, and no credits were used. The declined part included {label} ({items}) of about {extra} credits, for a total of about {total} credits. You can remove some of the {label} and generate again (about {base} credits without that part), or switch to a model without extra charges. Tell me what you'd like and I'll set it up.",
+            "chat.pending_approvals.messages.denied_native_extra": "Declined: this {model} step was not run. To continue, just tell me and I will prepare a new quote.",
+            "chat.pending_approvals.messages.denied_extra_credits": "Declined: this step with {model} was not run, and no credits were used. To continue, just tell me and I will set it up again.",
             "chat.pending_approvals.messages.extra_items_separator": ", ",
             "model_delivery.reasons.no_route": "This provider does not output this format, and no conversion route is available.",
             "model_delivery.reasons.source_blocked": "Converting a rigged or animated result would lose its skeleton and motion, so format conversion is not offered.",

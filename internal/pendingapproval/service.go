@@ -28,7 +28,6 @@ import (
 	"fmt"
 	"hash/fnv"
 	"sort"
-	"strconv"
 	"strings"
 	"sync"
 	"time"
@@ -1017,70 +1016,40 @@ func (s *Service) settleDenied(ctx context.Context, op generationtool.Operation,
 }
 
 // deniedExtraCredits words the refusal of a step that also asked to spend extra
-// credits: the step was not done, what the extra credits were for, and the
-// alternative (the same step without them). ok is false for a step with no
-// extra credits, whose refusal keeps the plain message.
+// credits: the step was not done and how to continue, in the Schema's own two
+// sentences. The card already showed the amounts, so the message repeats none of
+// them (#870). ok is false for a step with no extra credits, whose refusal keeps
+// the plain message.
 func (s *Service) deniedExtraCredits(ctx context.Context, op generationtool.Operation) (string, bool) {
 	prepared, err := s.gateway.GetPreparedInput(ctx, generation.OwnerID(op.OwnerID), op.PreparedInputID)
 	if err != nil {
-		return "", false
-	}
-	if prepared.NativeQuote != nil {
-		q := prepared.NativeQuote
-		extra, e := q.HasExtra()
-		if e != nil || !extra {
-			return "", false
-		}
-		o, found := s.offering(prepared.Capability, op.OfferingID, op.OfferingRevision)
-		if !found {
-			return "", false
-		}
-		template := s.schema.PendingApprovals.Messages.DeniedNativeExtra
-		if template == "" {
-			return "", false
-		}
-		items := []string{}
-		for _, c := range q.Components {
-			items = append(items, s.text(ctx, c.Label))
-		}
-		model := o.ModelName
-		if model == "" {
-			model = o.ModelID
-		}
-		separator := s.text(ctx, s.schema.PendingApprovals.Messages.ExtraItemsSeparator)
-		// UnitLabel is Provider data and is never translated, even when the
-		// dictionary contains an identical source text.
-		return strings.NewReplacer("{model}", s.text(ctx, model), "{unit}", q.UnitLabel, "{items}", strings.Join(items, separator), "{extra}", q.ExtraAmount, "{base}", q.BaseAmount, "{total}", q.TotalAmount).Replace(s.text(ctx, template)), true
-	}
-	if prepared.ExtraCredits <= 0 {
 		return "", false
 	}
 	offering, found := s.offering(prepared.Capability, op.OfferingID, op.OfferingRevision)
 	if !found {
 		return "", false
 	}
-	extra := offering.ExtraCreditDetail(prepared.NormalizedInput)
-	if extra.Credits <= 0 {
+	var template string
+	if prepared.NativeQuote != nil {
+		extra, e := prepared.NativeQuote.HasExtra()
+		if e != nil || !extra {
+			return "", false
+		}
+		template = s.schema.PendingApprovals.Messages.DeniedNativeExtra
+	} else {
+		if prepared.ExtraCredits <= 0 || offering.ExtraCreditDetail(prepared.NormalizedInput).Credits <= 0 {
+			return "", false
+		}
+		template = s.schema.PendingApprovals.Messages.DeniedExtraCredits
+	}
+	if template == "" {
 		return "", false
 	}
-	total := offering.EstimateTotalCredits(prepared.NormalizedInput)
 	model := offering.ModelName
 	if model == "" {
 		model = offering.ModelID
 	}
-	messages := s.schema.PendingApprovals.Messages
-	items := make([]string, 0, len(extra.Items))
-	for _, item := range extra.Items {
-		items = append(items, s.text(ctx, item))
-	}
-	return strings.NewReplacer(
-		"{model}", s.text(ctx, model),
-		"{label}", s.text(ctx, extra.Label),
-		"{items}", strings.Join(items, s.text(ctx, messages.ExtraItemsSeparator)),
-		"{extra}", strconv.Itoa(extra.Credits),
-		"{base}", strconv.Itoa(total-extra.Credits),
-		"{total}", strconv.Itoa(total),
-	).Replace(s.text(ctx, messages.DeniedExtraCredits)), true
+	return strings.NewReplacer("{model}", s.text(ctx, model)).Replace(s.text(ctx, template)), true
 }
 
 // settleExpired posts that the approval expired without a decision.

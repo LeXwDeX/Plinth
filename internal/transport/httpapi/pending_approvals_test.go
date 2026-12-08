@@ -798,10 +798,14 @@ func TestPendingApprovalDenialMarksGrantDeniedAndPostsAMessage(t *testing.T) {
 	}
 	message, ok := world.messageByID(t, body.MessageID)
 	product, _ := catalog.LoadDefault()
-	// #626: the default Meshy 7.1 step carries native extras, so the refusal
-	// names them with the Schema's native-extra wording instead of the plain one.
-	wantDenied := strings.NewReplacer("{model}", "Meshy 7.1", "{items}", "8K 纹理、2K/4K Ultra 几何", "{extra}", "10",
-		"{base}", "30", "{total}", "40", "{unit}", "Meshy credits").Replace(product.Application().Chat.PendingApprovals.Messages.DeniedNativeExtra)
+	// #626: the default Meshy 7.1 step carries native extras, so the refusal uses
+	// the Schema's native-extra wording instead of the plain one. #870: that
+	// wording names the model only; the card's amounts are not repeated.
+	wantDenied := strings.NewReplacer("{model}", "Meshy 7.1").Replace(product.Application().Chat.PendingApprovals.Messages.DeniedNativeExtra)
+	if strings.ContainsAny(message.Content, "{}") || strings.Contains(message.Content, "Meshy credits") ||
+		strings.Contains(message.Content, "基础金额") || strings.Contains(message.Content, "合计") {
+		t.Fatalf("denial repeats the quote: %q", message.Content)
+	}
 	if !ok || message.Content != wantDenied ||
 		message.Role != "assistant" || len(message.ImageURLs) != 0 {
 		t.Fatalf("denial message = %+v ok=%v", message, ok)
