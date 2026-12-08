@@ -582,6 +582,12 @@ func (s *Service) submitView(ctx context.Context, owner generation.OwnerID, run 
 		seriesCtx = executiongrant.ConsentedSeries(ctx)
 	}
 	_, grant, err := s.runtime.RequestAgentGrantWithBudget(seriesCtx, owner, run.ID, stepKey, turnID)
+	if errors.Is(err, skillrun.ErrConflict) {
+		// A prepared view is taken up again (#905), so a person's own start on the
+		// card may have recorded its grant between this call's read and its request:
+		// the view is started by someone else, which is not a failure.
+		return submission{Reason: ReasonViewAlreadyStarted}, nil
+	}
 	if err != nil {
 		return submission{}, translate(err)
 	}
