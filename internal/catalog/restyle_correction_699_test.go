@@ -48,8 +48,9 @@ func TestShippedRefineImageFixesTheProportionCorrection_699(t *testing.T) {
 
 // #871: when the proportion card opens is written once, as its own craft brief
 // that follows refine_image and carries no domain filter (a 3D workspace's
-// auto turn offers refine_image too); the refine_image description keeps only
-// no card format sentence, and image2d_production does not repeat the trigger.
+// auto turn offers refine_image too); the refine_image description carries
+// neither the trigger nor the card format, and image2d_production does not
+// repeat the trigger.
 // The trigger and the card's format share one sentence, so a model that
 // judges "open a card" also reads how the options name the step (dev-test
 // sampling saw cards whose options carried no refine_image step).
@@ -94,6 +95,9 @@ func TestShippedProportionCardTriggerIsWrittenOnce_871(t *testing.T) {
 	}
 	if got := strings.Count(string(raw), trigger); got != 1 {
 		t.Errorf("the trigger appears %d times in the Catalog, want 1", got)
+	}
+	if got := strings.Count(string(raw), formats[1]); got != 1 {
+		t.Errorf("the card's step format appears %d times in the Catalog, want 1", got)
 	}
 	var refine catalog.ChatToolSchema
 	for _, tool := range chat.Tools {
