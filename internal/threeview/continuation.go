@@ -5,6 +5,7 @@ import (
 	"errors"
 	"strings"
 
+	"github.com/LeXwDeX/Plinth/internal/approvalpolicy"
 	"github.com/LeXwDeX/Plinth/internal/executiongrant"
 	"github.com/LeXwDeX/Plinth/internal/generation"
 	"github.com/LeXwDeX/Plinth/internal/imageinspect"
@@ -256,7 +257,11 @@ func (s *Service) seriesBasis(ctx context.Context, run skillrun.Run, step skillr
 
 // firstViewApprovedByPerson reports whether a person approved the group's
 // first required view on its card: the grant is approved (or already claimed or
-// bound) and was not decided by the policy or a plan (#808).
+// bound) and was not decided by the policy or a plan (#808). A redraw of the
+// first view that the consent itself carried (a later attempt of an Agent step
+// the strict policy approved, which it only does under ConsentedSeries) keeps
+// that consent: restarting the rejected view gave it a new grant, and the group
+// must not lose the person's approval because its front view was redrawn.
 func (s *Service) firstViewApprovedByPerson(ctx context.Context, run skillrun.Run, required []skillrun.Step) (bool, error) {
 	if len(required) == 0 || required[0].GrantRequestID == "" {
 		return false, nil
@@ -267,6 +272,10 @@ func (s *Service) firstViewApprovedByPerson(ctx context.Context, run skillrun.Ru
 	}
 	switch grant.Status {
 	case executiongrant.Approved, executiongrant.Claimed, executiongrant.Bound:
+		if required[0].Attempt > 0 && grant.Source == executiongrant.AgentPending &&
+			grant.DecidedBy == executiongrant.PolicyActorPrefix+approvalpolicy.ModeManual {
+			return true, nil
+		}
 		return !grant.ApprovedByPolicy() && !grant.ApprovedByBudget(), nil
 	}
 	return false, nil

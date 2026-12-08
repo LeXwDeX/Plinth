@@ -350,3 +350,26 @@ func TestAgentToolFinishesTheGroupAfterTheStrictApproval808(t *testing.T) {
 		}
 	}
 }
+
+// #808: the strict consent is the person's approval of the group, not of one
+// attempt of its front view. A front view the check rejected is redrawn on that
+// consent, and the views after it still go on without a card.
+func TestStrictConsentSurvivesARedrawOfTheFrontView808(t *testing.T) {
+	f := newContinuationFixtureWithMode(t, false, "manual")
+	ctx := context.Background()
+	front := f.startFrontApprovedByPerson(t)
+	f.finish(t, front, "asset-front")
+	f.assets.bad["asset-front"] = continuationPicture(t, 64, 64, 0, 0, 40) // touches the frame: rejected
+	result, err := f.views.ContinueWithin(ctx, "owner-a", "session-a", f.run.ID, front, "turn-a", false, 50)
+	if err != nil || !result.Retried || result.View != "front" || result.TaskID == "" {
+		t.Fatalf("front redraw = %+v err=%v", result, err)
+	}
+	f.finish(t, result.TaskID, "asset-front-2")
+	result, err = f.views.ContinueWithin(ctx, "owner-a", "session-a", f.run.ID, result.TaskID, "turn-a", false, 50)
+	if err != nil || result.Paused || result.View != "left" || result.TaskID == "" {
+		t.Fatalf("left after the front redraw = %+v err=%v, want it to go on on the person's consent", result, err)
+	}
+	if grant := f.grantOf(t, "left"); grant.Status == executiongrant.Pending {
+		t.Fatalf("the left view asked a person again: %+v", grant)
+	}
+}
