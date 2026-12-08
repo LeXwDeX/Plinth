@@ -63,6 +63,9 @@ type offeringChoice struct {
 	Reason   string
 	Refusal  string
 	Code     string
+	// nothingToPick says the refusal leaves the person no model to pick: the
+	// capability has no available Offering at all (#832).
+	nothingToPick bool
 	// card is the model card that asks the person instead of the Refusal, set
 	// only for a purpose recommendation that differs from the visible
 	// workspace pick (#612, #613). The executor opens it when it has a card
@@ -546,8 +549,9 @@ func (executor *Executor) modelConflictChoice(
 		}
 	}
 	return offeringChoice{
-		Refusal: executor.modelUnavailableText(command, conflict.Candidates, conflict.Named),
-		Code:    refusalModelUnavailable,
+		Refusal:       executor.modelUnavailableText(command, conflict.Candidates, conflict.Named),
+		Code:          refusalModelUnavailable,
+		nothingToPick: len(conflict.Candidates) == 0,
 	}
 }
 
@@ -694,7 +698,7 @@ func (executor *Executor) workspaceChoiceText(
 // modelChoiceFailure is the Schema's refusal with no submission: the Agent
 // sees the reason and that the person must decide, not a generic failure. The
 // server log records the refusal under code (#378).
-func (executor *Executor) modelChoiceFailure(command chat.ToolCommand, code, message string) chat.ToolResult {
+func (executor *Executor) modelChoiceFailure(command chat.ToolCommand, code, message string, nothingToPick bool) chat.ToolResult {
 	executor.logRefusal(command, code)
 	message = executor.localized(command, message)
 	content, _ := json.Marshal(map[string]any{
@@ -703,9 +707,11 @@ func (executor *Executor) modelChoiceFailure(command chat.ToolCommand, code, mes
 		"service_confirmation_required":   true,
 	})
 	// The person must decide (service_confirmation_required): not a failure to
-	// tell (#832). A mask no model can take is the exception: nothing the
-	// person can pick in the session makes the step run.
-	return chat.ToolResult{Error: message, AgentContent: string(content), NoSubmission: true, NotFailure: code != refusalMask}
+	// tell (#832). A mask no model can take, and a capability with no
+	// available model at all, are the exceptions: nothing the person can pick
+	// in the session makes the step run.
+	return chat.ToolResult{Error: message, AgentContent: string(content), NoSubmission: true,
+		NotFailure: code != refusalMask && !nothingToPick}
 }
 
 // modelInputFor is the input-shape test of a call being selected, before its

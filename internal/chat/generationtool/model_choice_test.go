@@ -155,6 +155,10 @@ func TestChooseOfferingFollowsTheModelChoiceLayers(t *testing.T) {
 		profile   string
 		refusal   string
 		code      string
+		// noModels leaves the capability with no available Offering;
+		// failed says the refusal is a failed step, not a question (#832).
+		noModels bool
+		failed   bool
 	}{
 		{name: "the person's explicit pick wins over the purpose", locked: choiceFullID,
 			purpose: "game_character", wantID: choiceFullID, source: "user"},
@@ -167,6 +171,8 @@ func TestChooseOfferingFollowsTheModelChoiceLayers(t *testing.T) {
 			refusal: "锁定", code: "model_choice_conflict"},
 		{name: "an unavailable Agent model is refused", named: "missing/model", refusal: "不可用",
 			code: "model_choice_unavailable"},
+		{name: "a capability with no available model is a failed step", noModels: true, refusal: "不可用",
+			code: "model_choice_unavailable", failed: true},
 		{name: "a purpose step that differs from the workspace model asks first", purpose: "game_character",
 			workspace: choiceFullID, refusal: "确认", code: "model_choice_workspace_conflict"},
 		{name: "the purpose step runs when the workspace model already matches", purpose: "render",
@@ -182,6 +188,9 @@ func TestChooseOfferingFollowsTheModelChoiceLayers(t *testing.T) {
 	for _, test := range tests {
 		t.Run(test.name, func(t *testing.T) {
 			gateway := &choiceTestGateway{offerings: []generation.Offering{full, p2, meshy}}
+			if test.noModels {
+				gateway.offerings = nil
+			}
 			executor := choiceTestExecutor(gateway)
 			var logs bytes.Buffer
 			executor.logger = slog.New(slog.NewTextHandler(&logs, nil))
@@ -200,9 +209,14 @@ func TestChooseOfferingFollowsTheModelChoiceLayers(t *testing.T) {
 				}
 				// The tool turns a refusal into the Agent's confirmation result;
 				// nothing is submitted there.
-				result := executor.modelChoiceFailure(command, choice.Code, choice.Refusal)
+				result := executor.modelChoiceFailure(command, choice.Code, choice.Refusal, choice.nothingToPick)
 				if !result.NoSubmission || result.TaskID != "" || result.Error == "" {
 					t.Fatalf("refusal result = %+v", result)
+				}
+				// #832: a refusal the person can answer is a question; one that
+				// leaves nothing to pick is a failed step.
+				if result.NotFailure == test.failed {
+					t.Fatalf("refusal result NotFailure = %v, want %v", result.NotFailure, !test.failed)
 				}
 				// #378: the refusal is a warning in the server log, with the
 				// session, the turn, the tool and the refusal's code, and none of

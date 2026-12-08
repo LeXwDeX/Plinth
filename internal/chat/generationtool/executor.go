@@ -637,7 +637,7 @@ func (executor *Executor) execute(
 			if result, asked, err := executor.askModelChoice(ctx, command, capability, choice.card); asked {
 				return result, err
 			}
-			return executor.modelChoiceFailure(command, choice.Code, choice.Refusal), nil
+			return executor.modelChoiceFailure(command, choice.Code, choice.Refusal, choice.nothingToPick), nil
 		}
 		if choice.Source == "agent" {
 			// A typed reply to an open model card is the Agent naming the

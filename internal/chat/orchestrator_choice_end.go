@@ -78,8 +78,12 @@ func (orchestrator *Orchestrator) noteWaitingCards(ctx context.Context, command 
 // forgetAnsweredCards drops, after a round of tools, the registered cards that
 // were answered meanwhile (#832): a tool of the round may run the step a card
 // offered and settle it, and a reply whose only card was answered no longer
-// ends at a card. A card replaced by a newer one stays registered, the newer
-// card is registered too, and a store that cannot be read changes nothing.
+// ends at a card. A card replaced by a newer one stays registered while the
+// newer card waits. Some registrations name no stored card of their own (a
+// second call that shares the reply's open model card, an older card replaced
+// by a newer one): once the reply has answered cards and none still waits,
+// they are dropped too, so an answered card cannot keep standing through them.
+// A store that cannot be read changes nothing.
 func (orchestrator *Orchestrator) forgetAnsweredCards(ctx context.Context, command ProcessTurn, opened *choiceOpenedCalls) {
 	if !opened.any() {
 		return
@@ -88,16 +92,37 @@ func (orchestrator *Orchestrator) forgetAnsweredCards(ctx context.Context, comma
 	if err != nil {
 		return
 	}
+	pending := false
+	var answered []string
 	for _, choice := range choices {
-		if choice.State == ChoiceAnswered && choice.AssistantMessageID == command.AssistantMessageID {
-			opened.forget(choice.CallID)
+		if choice.AssistantMessageID != command.AssistantMessageID {
+			continue
 		}
+		switch choice.State {
+		case ChoicePending:
+			pending = true
+		case ChoiceAnswered:
+			answered = append(answered, choice.CallID)
+		}
+	}
+	if !pending && len(answered) > 0 {
+		opened.clear()
+		return
+	}
+	for _, callID := range answered {
+		opened.forget(callID)
 	}
 }
 
 func (opened *choiceOpenedCalls) forget(callID string) {
 	opened.mu.Lock()
 	delete(opened.ids, callID)
+	opened.mu.Unlock()
+}
+
+func (opened *choiceOpenedCalls) clear() {
+	opened.mu.Lock()
+	clear(opened.ids)
 	opened.mu.Unlock()
 }
 

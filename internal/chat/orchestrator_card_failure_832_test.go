@@ -458,7 +458,17 @@ func (executor settlingExecutor832) Execute(
 // stands any more: the empty reply is told as before (#832), instead of being
 // swallowed by a registration that was never taken back.
 func TestCardAnsweredByTheRoundsToolsNoLongerStandsForAnEmptyReply_832(t *testing.T) {
-	for name, answered := range map[string]bool{"answered by a tool of the round": true, "still waiting": false} {
+	for name, test := range map[string]struct {
+		calls    []string
+		answered bool
+	}{
+		"answered by a tool of the round": {[]string{"settle"}, true},
+		"still waiting":                   {[]string{"read"}, false},
+		// A call registered without a stored card of its own (the second call
+		// sharing the reply's model card) does not keep the answered card standing.
+		"answered beside a call that shares it": {[]string{"card", "settle"}, true},
+	} {
+		answered := test.answered
 		t.Run(name, func(t *testing.T) {
 			repository, err := sqlitetest.Open(filepath.Join(t.TempDir(), "chat.db"))
 			if err != nil {
@@ -468,12 +478,8 @@ func TestCardAnsweredByTheRoundsToolsNoLongerStandsForAnEmptyReply_832(t *testin
 			service := newChatServiceWith(t, repository, nil)
 			service.SetChoices(repository, 20)
 			schema := configuredChatSchema(t)
-			kind := "read"
-			if answered {
-				kind = "settle"
-			}
 			agent := &cardAgent827{rounds: []cardRound827{
-				{text: findings827, calls: []string{kind}},
+				{text: findings827, calls: test.calls},
 				{},
 			}, toolName: schema.Tools[0].Name}
 			orchestrator, err := chat.NewOrchestrator(chat.OrchestratorConfig{

@@ -2419,6 +2419,12 @@ func (orchestrator *Orchestrator) Process(
 		// failed and the follow-up round wrote nothing, so nothing in the
 		// reply would say the step failed. The card stays; the person
 		// answers it or asks for the step again.
+		// The error reference shown with the notice has this log line.
+		orchestrator.logger.Warn("回复在卡片处结束，同轮有工具没有做成，追加失败说明",
+			"session_id", command.SessionID,
+			"assistant_message_id", command.AssistantMessageID,
+			"failed_steps", turn.Checkpoint.FailedSteps,
+		)
 		note := orchestrator.withErrorReference(ctx, failureText, assistant.ID)
 		if assistant.Content == "" {
 			assistant.Content = note
