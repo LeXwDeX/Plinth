@@ -4368,7 +4368,7 @@ type ChatThreeViewReviewItem struct {
 type ChatThreeViewContinuationSchema struct {
 	Enabled bool `json:"enabled"`
 	// Reasons keys: budget_not_covered, view_not_finished,
-	// view_already_started, view_awaiting_approval,
+	// view_already_started, view_awaiting_approval, view_not_started_continue,
 	// consistency_retries_exhausted, generation_checkpoint.
 	Reasons map[string]string `json:"reasons,omitempty"`
 }
@@ -4478,12 +4478,13 @@ type ChatThreeViewMessages struct {
 	// AgentPaused says the budget continuation stopped without finishing the
 	// group and what the person can do. Fields: {run}, {view}, {reason}.
 	AgentPaused string `json:"agent_paused,omitempty"`
-	// AgentPausedStarted is AgentPaused for a view that was already started
-	// or waits for its approval (view_already_started,
-	// view_awaiting_approval): it is not a failure, and the Agent does not
-	// send the person to click or retry (#689). It does not say who started
-	// the view: the continuation's own grant left for approval stops the same
-	// way. Same fields; a Catalog without it uses AgentPaused.
+	// AgentPausedStarted is AgentPaused for a view that was already started,
+	// waits for its approval, or was left unstarted for the person
+	// (view_already_started, view_awaiting_approval, view_not_started_continue):
+	// it is not a failure. The turn stops there and the Agent tells the person
+	// the other views continue with the card's 「继续生成」 (#905); it does not
+	// say who started the view. Same fields; a Catalog without it uses
+	// AgentPaused.
 	AgentPausedStarted string `json:"agent_paused_started,omitempty"`
 	// ConsistencyRetry reports one automatically redrawn view: {view},
 	// {attempt}, {maximum}, {reasons}. The reasons are worded by
