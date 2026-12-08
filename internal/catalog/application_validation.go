@@ -53,6 +53,9 @@ func validateApplication(schema ApplicationSchema) error {
 	); err != nil {
 		return fmt.Errorf("chat: %w", err)
 	}
+	if err := validateDeniedExtraTranslations(schema.Localization); err != nil {
+		return fmt.Errorf("localization: %w", err)
+	}
 	if err := validateProject(schema.Project, schema.Chat, schema.Runtime, schema.Content); err != nil {
 		return fmt.Errorf("project: %w", err)
 	}

@@ -405,6 +405,18 @@ class SeedTests(unittest.TestCase):
         self.assertEqual(live.client.calls[0][2]["input"]["target_polycount"], 60000)
         self.assertEqual(live.decisions, [])
 
+    def test_the_seed_explains_each_advised_parameter_it_changes(self):
+        # prepare refuses an advised change without a reason, and a reason for a parameter that is not advised.
+        offering = {"id": "meshy/meshy-7.1/text-to-3d",
+                    "parameters": [{"name": "prompt"}, {"name": "target_polycount", "adjustment_policy": "advised"},
+                                   {"name": "should_remesh"}]}
+        live = FakeLive([])
+        self.assertEqual(self.m.seed_source(live, "s1", offering)[0], "seed-task")
+        self.assertEqual(live.client.calls[0][2]["parameter_reasons"], {"target_polycount": self.m.SEED_REASON})
+        live = FakeLive([])
+        self.m.seed_source(live, "s1", self.offering)
+        self.assertNotIn("parameter_reasons", live.client.calls[0][2])
+
     def test_a_pending_seed_grant_is_approved_on_the_fake_path(self):
         live = FakeLive([], FakeClient(grant_status="pending"))
         self.assertEqual(self.m.seed_source(live, "s1", self.offering)[0], "seed-task")
@@ -520,6 +532,13 @@ class RunnerTests(unittest.TestCase):
         self.assertTrue(all(ok is True for _, ok, _ in report.items), report.items)
         self.assertEqual(samples[0]["facts"]["sentences"], 1)
 
+    def test_denied_does_not_read_the_other_cards_denials_as_the_agent_reply(self):
+        turn = {"messages": [assistant("在等你批准。", message_id="a1")], "approvals": [approval("r1"), approval("r2")]}
+        live, items, samples = self.run_case("denied", [turn], post="已拒绝：这一步没有执行。")
+        self.assertEqual(live.decisions, [("r1", False), ("r2", False)])
+        self.assertFalse(samples[0]["agent"])
+        self.assertTrue(all(ok is True for ok in self.verdicts(items).values()), items)
+
     def test_denied_fails_when_nothing_reaches_the_session(self):
         turn = {"messages": [assistant("在等你批准。", message_id="a1")], "approvals": [approval("r1")]}
         live = FakeLive([turn])
@@ -539,6 +558,10 @@ class GateTests(unittest.TestCase):
                if key not in ("BASE", "ART_AI_LIVE_ACK", "ART_AI_UPSTREAM_SHAPE")}
         env.update(environ)
         return subprocess.run([sys.executable, "-I", str(SCRIPT)] + args, env=env, capture_output=True, text=True, timeout=60)
+
+    def test_the_scenario_list_tolerates_spaces(self):
+        self.assertEqual(self.m.selected_scenarios("failure, waiting"), {"failure", "waiting"})
+        self.assertEqual(self.m.selected_scenarios(""), set())
 
     def test_only_the_mixed_shape_runs(self):
         self.assertIsNone(self.m.no_live_3d(None, "mixed", {}))

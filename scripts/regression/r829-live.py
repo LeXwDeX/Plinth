@@ -62,6 +62,8 @@ QUIET_SECONDS = 8
 SEED_OFFERING = "meshy/meshy-7.1/text-to-3d"
 SEED_PROMPT = "a small wooden crate"
 SEED_PARAMETERS = {"should_remesh": True, "target_polycount": 60000}
+# prepare refuses a change of an advised parameter without a reason (generation.freezeParameterAdjustments, #295).
+SEED_REASON = "R-829-1 采样：来源面数超过 UV 展开上限，用来造出一步加工失败（fake）"
 FAILURE_PROMPT = "给这个模型做 UV 展开，一步就行。"
 WAITING_PROMPT = "画一只猫"
 
@@ -321,6 +323,14 @@ def seed_payload(offering):
     return payload
 
 
+def seed_reasons(offering, payload):
+    """parameter_reasons for the SEED_PARAMETERS the payload sets on advised parameters: prepare refuses an advised
+    change without a reason, and a reason for a parameter that is not advised."""
+    declared = {parameter.get("name"): parameter for parameter in offering.get("parameters") or []}
+    return {name: SEED_REASON for name in SEED_PARAMETERS
+            if name in payload and (declared.get(name) or {}).get("adjustment_policy") == "advised"}
+
+
 def uv_failure_hit(tasks):
     """The UV unwrap tasks of the turn, and whether one of them FAILED (the stand-in failure happened)."""
     unwrap = [task for task in tasks if task.get("capability") == UV_UNWRAP]
@@ -373,10 +383,15 @@ def no_live_3d(arguments, shape, environ):
     return None
 
 
+def selected_scenarios(only):
+    """The scenario names of an --only value ("failure, waiting" names two); empty means all."""
+    return {name.strip() for name in (only or "").split(",") if name.strip()}
+
+
 def precheck(arguments, shape, environ):
     if arguments.repeat < 1:
         return "--repeat must be at least 1"
-    unknown = sorted(set(filter(None, arguments.only.split(","))) - set(SCENARIOS))
+    unknown = sorted(selected_scenarios(arguments.only) - set(SCENARIOS))
     if unknown:
         return f"unknown scenario(s) {', '.join(unknown)}; known: {', '.join(SCENARIOS)}"
     return no_live_3d(arguments, shape, environ)
@@ -468,8 +483,11 @@ def seed_source(live, session, offering):
     Returns (task id, "") or (None, reason)."""
     call = live.client.call
     payload = seed_payload(offering)
-    status, prepared = call("POST", "/api/v1/tasks/prepare", {"session_id": session, "capability": "text-to-3d",
-                                                              "offering_id": offering["id"], "input": payload})
+    body = {"session_id": session, "capability": "text-to-3d", "offering_id": offering["id"], "input": payload}
+    reasons = seed_reasons(offering, payload)
+    if reasons:
+        body["parameter_reasons"] = reasons
+    status, prepared = call("POST", "/api/v1/tasks/prepare", body)
     prepared_id = prepared.get("prepared_input_id") if isinstance(prepared, dict) else None
     if status not in (200, 201) or not prepared_id:
         return None, f"prepare: HTTP {status}"
@@ -608,7 +626,9 @@ def run_denied(live, report, tag, state, samples):
     while time.time() < deadline and not any(m.get("id") in ids for m in live.messages(session)):
         time.sleep(2)
     time.sleep(QUIET_SECONDS)  # a late Agent turn after the denial would show here
-    messages = live.messages(session)[before:]
+    # The other cards were declined too: their server messages are neither the judged denial nor the Agent's words.
+    others = {SERVER_MESSAGE_PREFIX + str(other["request_id"]) for other in cards[1:] if other.get("request_id")} - ids
+    messages = [message for message in live.messages(session)[before:] if message.get("id") not in others]
     server_texts, agent_texts = split_denied_messages(messages, ids)
     server = text_facts("\n".join(server_texts), amounts, unit_labels, labels) if server_texts else None
     agent_text = text_after(snapshot, "\n".join(agent_texts)) if agent_texts else ""
@@ -655,7 +675,7 @@ def add_arguments(parser):
 
 def body(live, report):
     live.answer_pending_choices = lambda *a, **k: False  # cards are answered here, on purpose, never behind the scenes
-    only = set(filter(None, live.arguments.only.split(",")))
+    only = selected_scenarios(live.arguments.only)
     describe_target(live)
     state, collected = {}, {}
     for scenario in SCENARIOS:
