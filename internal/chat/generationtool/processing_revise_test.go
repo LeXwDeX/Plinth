@@ -211,6 +211,10 @@ func TestReviseProcessingPlanMarksAnAmbiguousRetryForThePerson(t *testing.T) {
 	if text == "" || content["error"] != text || content["user_decision_required"] != true || content["next_action"] != "ask_user" {
 		t.Fatalf("ambiguous retry refusal = %v, want %q", content, text)
 	}
+	if !result.NotFailure || result.Failed {
+		// #832: the person decides whether to charge again; not a failed step.
+		t.Fatalf("the decision for the person counts as a failure: %+v", result)
+	}
 	if len(h.gateway.commands) != submissions {
 		t.Fatal("an ambiguous retry submitted paid work")
 	}

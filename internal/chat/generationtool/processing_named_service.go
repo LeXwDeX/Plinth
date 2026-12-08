@@ -774,7 +774,8 @@ func (executor *Executor) serviceQuestion(ctx context.Context, command chat.Tool
 	executor.logger.Info("agent tool call waits for the person to confirm the service", "tool", command.Tool.Name,
 		"call_id", command.Call.ID, "owner_id", command.OwnerID, "session_id", command.SessionID, "step", string(capability))
 	encoded, _ := json.Marshal(content)
-	return chat.ToolResult{Error: message, AgentContent: string(encoded), NoSubmission: true}, nil
+	// The text asks the person which service to use: not a failure (#832).
+	return chat.ToolResult{Error: message, AgentContent: string(encoded), NoSubmission: true, NotFailure: true}, nil
 }
 
 // unknownService refuses an Offering ID that is no available service of the

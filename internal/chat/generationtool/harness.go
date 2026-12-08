@@ -58,7 +58,7 @@ func (executor *Executor) harnessRefusal(command chat.ToolCommand, err error) (c
 		if message == "" {
 			message = executor.chat.Harness.MissingInputMessage
 		}
-		return executor.reject(command, message)
+		return asking(executor.reject(command, message))
 	}
 	if errors.Is(err, harness.ErrStale) {
 		return executor.reject(command, executor.chat.Harness.ChangedMessage)
@@ -88,8 +88,12 @@ func (executor *Executor) executeHarnessOperation(ctx context.Context, command c
 	if snapshot.Status != resolve.StatusReady {
 		if snapshot.Status == resolve.StatusNeedsInput && snapshot.CallableWithMissing {
 			if message := executor.missingParametersMessage(command, *snapshot); message != "" {
-				return executor.reject(command, message)
+				return asking(executor.reject(command, message))
 			}
+		}
+		if snapshot.Status == resolve.StatusNeedsInput {
+			// The person still has to pick a source or fill a parameter.
+			return asking(executor.reject(command, executor.chat.Harness.MissingInputMessage))
 		}
 		return executor.reject(command, executor.chat.Harness.MissingInputMessage)
 	}
@@ -200,9 +204,9 @@ func (executor *Executor) executeHarnessOperation(ctx context.Context, command c
 		return executor.harnessRefusal(command, err)
 	}
 	if missing := executor.missingConversationInputs(command, offering, snapshot.ConversationParameters, input); len(missing) > 0 {
-		return executor.reject(command, strings.ReplaceAll(
+		return asking(executor.reject(command, strings.ReplaceAll(
 			executor.localized(command, executor.chat.Harness.MissingConversationInputMessage),
-			"{parameters}", strings.Join(missing, executor.harnessParameterSeparator(command))))
+			"{parameters}", strings.Join(missing, executor.harnessParameterSeparator(command)))))
 	}
 	encoded, err := json.Marshal(input)
 	if err != nil {

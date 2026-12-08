@@ -1,7 +1,7 @@
 {
   "version": 1,
   "application": {
-    "revision": "2026-12-09.832.2",
+    "revision": "2026-12-09.832.3",
     "terminology": {
       "user_facing": [
         {
@@ -11073,6 +11073,7 @@
           "agent_inline_image_output": "对话模型自己画了图，而没有调用生成工具。平台只接收生成工具的结果，这张图已丢弃、没有保存，也不会重复请求。请重新描述需求后发送，或点「重新生成」；如果反复出现，请换一个对话模型。",
           "agent_request_rejected": "对话模型拒绝了这次请求里的参数「{param}」，可能是所选模型不支持这项设置。请换一个对话模型后重试，或把本条消息的错误 ID 发给管理员查看日志。",
           "agent_upstream_interrupted": "对话模型服务暂时出错（限流、服务端错误、连接中断或回复中途断开），自动重试后仍没有完成，本轮回复已停止。请稍后重新发送这条消息；本轮已经提交的生成任务不受影响，可以在任务中心查看。",
+          "card_failure_notice": "这一轮有一步没有做成：{step}。可以先回答下方的卡片继续，也可以让我重试这一步。",
           "agent_empty_response": "对话模型这一轮没有返回任何文字或工具调用，自动重试后仍是空的，本轮回复到此为止。前面已经说明或提交的内容不受影响；如果还有没做完的步骤，请点「重新生成」或重新发送这条消息，已经提交的生成任务可以在任务中心查看。",
           "agent_reply_truncated": "对话模型这一轮写到了输出长度上限，回复在这里被截断；如果截断时正在写工具调用，这个调用没有执行。如果还有没做完的步骤，请点「重新生成」或把需求拆小后重新发送。",
           "agent_reply_filtered": "对话模型服务的内容过滤中止了这一轮回复，下面没有更多内容。请调整描述后重新发送，或换一个对话模型。",
@@ -22373,6 +22374,7 @@
             "chat.presentation.messages.agent_inline_image_output": "The chat model drew a picture itself instead of calling a generation tool. The platform only accepts results from generation tools, so the picture was discarded, not saved, and not requested again. Describe what you need again and send it, or click Regenerate; if this keeps happening, switch to another chat model.",
             "chat.presentation.messages.agent_request_rejected": "The chat model rejected the \"{param}\" parameter of this request, possibly because the selected model does not support that setting. Please switch to another chat model and retry, or send this message's error ID to an administrator to check the log.",
             "chat.presentation.messages.agent_upstream_interrupted": "The chat model service failed for now (a rate limit, a server error, a broken connection or a reply cut off midway) and automatic retries did not help, so this reply stopped. Please send the message again later; generation tasks this turn already submitted are not affected and can be found in the task center.",
+            "chat.presentation.messages.card_failure_notice": "A step in this reply did not go through: {step}. You can answer the card below to continue, or ask me to try that step again.",
             "chat.presentation.messages.agent_empty_response": "The chat model returned no text and no tool call in this round, and it was still empty after an automatic retry, so this reply stops here. What it already said or submitted is unaffected; if steps are left undone, click Regenerate or send the message again. Generation tasks already submitted are in the Task Center.",
             "chat.presentation.messages.agent_reply_truncated": "The chat model reached its output length limit in this round, so the reply is cut off here; a tool call that was being written when it was cut off did not run. If steps are left undone, click Regenerate or split the request and send it again.",
             "chat.presentation.messages.agent_reply_filtered": "The chat model service's content filter ended this reply; nothing more follows. Please adjust the description and send it again, or switch to another chat model.",

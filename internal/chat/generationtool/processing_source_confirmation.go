@@ -223,5 +223,6 @@ func (executor *Executor) confirmSource(command chat.ToolCommand, question *sour
 		fields["selected_source"] = question.selected
 	}
 	content, _ := json.Marshal(fields)
-	return chat.ToolResult{Error: question.message, AgentContent: string(content), NoSubmission: true}, nil
+	// The text in Error is a question for the person, not a failure (#832).
+	return chat.ToolResult{Error: question.message, AgentContent: string(content), NoSubmission: true, NotFailure: true}, nil
 }

@@ -1917,6 +1917,7 @@ func testProductDocument(offerings string) []byte {
 	application.Chat.Presentation.Messages.ChoiceRejected = defaultChat.Presentation.Messages.ChoiceRejected
 	application.Chat.Presentation.Messages.ModelChoiceConflict = defaultChat.Presentation.Messages.ModelChoiceConflict
 	application.Chat.Presentation.Messages.ModelChoiceUnavailable = defaultChat.Presentation.Messages.ModelChoiceUnavailable
+	application.Chat.Presentation.Messages.CardFailureNotice = defaultChat.Presentation.Messages.CardFailureNotice
 	harness := defaultChat.Harness
 	harness.BaseTools = []string{"list_offerings"}
 	harness.Operations = []catalog.HarnessOperationSchema{{

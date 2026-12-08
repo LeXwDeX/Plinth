@@ -681,6 +681,15 @@ func (executor *Executor) rejectBecause(command chat.ToolCommand, message string
 	return chat.ToolResult{Error: message, AgentContent: string(content), NoSubmission: true}, nil
 }
 
+// asking marks a refusal whose text is a question or a request to the person
+// (a missing input, a choice only they can make), not a failure of the step
+// (#832): the Agent relays it, and a reply that ends at a card does not add a
+// failure notice for it.
+func asking(result chat.ToolResult, err error) (chat.ToolResult, error) {
+	result.NotFailure = true
+	return result, err
+}
+
 func fill(template string, replacements ...string) string {
 	return strings.NewReplacer(replacements...).Replace(template)
 }
@@ -948,7 +957,7 @@ func (executor *Executor) executeProcessing(
 			return executor.reject(command, err.Error())
 		}
 		if referenceRequired && (len(urls) == 0 || (len(urls) > 1 && referenceParameter.Type == "asset")) {
-			return executor.reject(command, messages.ReferenceRequired)
+			return asking(executor.reject(command, messages.ReferenceRequired))
 		}
 		if len(urls) > 0 {
 			parameter, ok := semanticParameter(chosen.offering, generation.SemanticReferenceImage)

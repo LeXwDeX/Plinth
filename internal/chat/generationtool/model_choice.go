@@ -702,7 +702,10 @@ func (executor *Executor) modelChoiceFailure(command chat.ToolCommand, code, mes
 		command.Tool.ResultFields.Error:   message,
 		"service_confirmation_required":   true,
 	})
-	return chat.ToolResult{Error: message, AgentContent: string(content), NoSubmission: true}
+	// The person must decide (service_confirmation_required): not a failure to
+	// tell (#832). A mask no model can take is the exception: nothing the
+	// person can pick in the session makes the step run.
+	return chat.ToolResult{Error: message, AgentContent: string(content), NoSubmission: true, NotFailure: code != refusalMask}
 }
 
 // modelInputFor is the input-shape test of a call being selected, before its

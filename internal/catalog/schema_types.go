@@ -6956,6 +6956,12 @@ type ChatMessageTexts struct {
 	// empty_response end reason instead of passing as completed. Optional:
 	// without it the no_result text is shown when the reply has nothing else.
 	AgentEmptyResponse string `json:"agent_empty_response,omitempty"`
+	// CardFailureNotice is what the reply says when it ends at an open card
+	// while a tool of the same round failed and the follow-up round wrote
+	// nothing (#832): {step} names the failed tool or tools. The card stays,
+	// and the person answers it or asks for the step again. Required, and
+	// {step} is its only placeholder.
+	CardFailureNotice string `json:"card_failure_notice,omitempty"`
 	// AgentReplyTruncated is appended to a reply whose model round stopped at
 	// its output token limit (finish_reason length, #665): the text may be cut
 	// and the round's tool calls, whose arguments may be cut, did not run.

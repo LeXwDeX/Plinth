@@ -156,7 +156,7 @@ func (e *Executor) createThreeView(ctx context.Context, command chat.ToolCommand
 		}
 		selected := e.threeViewModel(command, toolDomain)
 		if selected.ID == "" {
-			return chat.ToolResult{AgentContent: e.threeView.Messages.ModelUnavailable, NoSubmission: true}, nil
+			return chat.ToolResult{AgentContent: e.threeView.Messages.ModelUnavailable, NoSubmission: true, Failed: true}, nil
 		}
 		urls, handleErr := e.threeViewImages(command, args.ReferenceImageIndices, args.ReferenceHandles)
 		if handleErr != "" {
@@ -169,7 +169,7 @@ func (e *Executor) createThreeView(ctx context.Context, command chat.ToolCommand
 			Owner: generation.OwnerID(command.OwnerID), SessionID: command.SessionID, ProjectID: command.Options.ProjectID,
 		}, urls)
 		if err != nil || len(assets) != 1 || assets[0] == "" {
-			return chat.ToolResult{AgentContent: e.threeView.Messages.ImageUnavailable, NoSubmission: true}, nil
+			return chat.ToolResult{AgentContent: e.threeView.Messages.ImageUnavailable, NoSubmission: true, Failed: true}, nil
 		}
 		revision := e.skillRecipes[purpose.RecipeID]
 		if revision == "" {
@@ -1006,7 +1006,10 @@ func (e *Executor) continueThreeView(ctx context.Context, command chat.ToolComma
 			content = strings.NewReplacer("{run}", run.ID, "{view}", e.threeViewSlotLabel(result, result.View),
 				"{reason}", reason).Replace(template)
 		}
-		return chat.ToolResult{AgentContent: content, Pictures: pictures}, nil
+		// A view that kept failing its consistency check is a failure; the
+		// other pauses wait for the person or for a later step (#832).
+		return chat.ToolResult{AgentContent: content, Pictures: pictures,
+			Failed: result.Reason == threeview.ReasonConsistencyExhausted}, nil
 	}
 	content := strings.NewReplacer("{run}", run.ID, "{views}", e.threeViewViewLabels(result),
 		"{group}", run.ID, "{model_source}", e.threeView.ModelSourceStepKey,

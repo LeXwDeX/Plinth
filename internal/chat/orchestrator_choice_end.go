@@ -75,6 +75,32 @@ func (orchestrator *Orchestrator) noteWaitingCards(ctx context.Context, command 
 	}
 }
 
+// forgetAnsweredCards drops, after a round of tools, the registered cards that
+// were answered meanwhile (#832): a tool of the round may run the step a card
+// offered and settle it, and a reply whose only card was answered no longer
+// ends at a card. A card replaced by a newer one stays registered, the newer
+// card is registered too, and a store that cannot be read changes nothing.
+func (orchestrator *Orchestrator) forgetAnsweredCards(ctx context.Context, command ProcessTurn, opened *choiceOpenedCalls) {
+	if !opened.any() {
+		return
+	}
+	choices, err := orchestrator.service.ListChoices(ctx, command.OwnerID, command.SessionID)
+	if err != nil {
+		return
+	}
+	for _, choice := range choices {
+		if choice.State == ChoiceAnswered && choice.AssistantMessageID == command.AssistantMessageID {
+			opened.forget(choice.CallID)
+		}
+	}
+}
+
+func (opened *choiceOpenedCalls) forget(callID string) {
+	opened.mu.Lock()
+	delete(opened.ids, callID)
+	opened.mu.Unlock()
+}
+
 // onlyOpened reports whether every call of the round opened a card (and the
 // round has a call at all).
 func (opened *choiceOpenedCalls) onlyOpened(calls []agents.ToolCall) bool {
@@ -108,4 +134,16 @@ func (opened *choiceOpenedCalls) any() bool {
 // not left with a bare card.
 func (opened *choiceOpenedCalls) endsAtCard(calls []agents.ToolCall, replyText string) bool {
 	return strings.TrimSpace(replyText) != "" && opened.onlyOpened(calls)
+}
+
+// failedStep reports whether a tool result says its step did not get done
+// (#832): the tool marked it Failed, or it carries an Error text (the
+// historical form of most tools). A result that only opened a card, one the
+// tool marked NotFailure (a question for the person), and the person's own
+// refusal of an approval (plain text, no Error) are not failures.
+func failedStep(result ToolResult) bool {
+	if result.ChoiceOpened {
+		return false
+	}
+	return result.Failed || (result.Error != "" && !result.NotFailure)
 }

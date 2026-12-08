@@ -161,6 +161,18 @@ type ToolResult struct {
 	// reply already has text and this was the round's only call: the card is
 	// the reply's last word, and a follow-up round would only write it again.
 	ChoiceOpened bool `json:"-"`
+	// Failed says the step did not get done: a technical failure, a failed
+	// Task or a refusal of the submission (#832). It is the explicit mark;
+	// a result that only sets Error counts as failed too (see failedStep).
+	// Opening a card, a question put to the person and the person's own
+	// refusal of an approval are not failures. A failed call is a result the
+	// Agent reads, never a Go error: the turn does not become failed by it.
+	Failed bool `json:"-"`
+	// NotFailure says the text in Error is not a failure the person should
+	// hear of: a question the Agent puts to the person, or a second card
+	// refused while the first waits for its answer (#832). It only takes the
+	// call out of the Error fallback of failedStep.
+	NotFailure bool `json:"-"`
 	// Suspend 表示该工具已登记等待用户输入（AGT-12）：调用方应中断
 	// 本批剩余工具并向编排器返回挂起信号，而不是在 worker 内阻塞。
 	Suspend   bool
@@ -1988,6 +2000,11 @@ func (orchestrator *Orchestrator) Process(
 	// followUpErr is the follow-up request's failure that ended the loop, if
 	// any; a reply left empty by it is told from it.
 	var followUpErr error
+	// quietFollowUp says the last follow-up round answered with no text and no
+	// tool call. emptyReply covers it unless a card stands; then the round is
+	// not an empty reply, but the failed steps of its round are still told
+	// (#832).
+	quietFollowUp := false
 	// cardStands says the reply holds a card that opened in this run, or that
 	// waited under the reply when the run started (#832), and still waits for
 	// the person (#827): the card is then the reply's content, so a
@@ -2276,6 +2293,8 @@ func (orchestrator *Orchestrator) Process(
 				"error", toolErr,
 			)
 		}
+		// #832: a card the round's tools answered no longer stands.
+		orchestrator.forgetAnsweredCards(ctx, command, openedCards)
 		if len(toolContent) == 0 {
 			break
 		}
@@ -2356,6 +2375,7 @@ func (orchestrator *Orchestrator) Process(
 		}
 		orchestrator.recordUsage(ctx, command, followUp.Model, next.Usage, followUp)
 		emptyReply = !cardStands() && orchestrator.noteEmptyReply(command, next, effectiveRound+1)
+		quietFollowUp = next.Empty()
 		if err := streamFilter.Flush(followUpRound.emitText); err != nil {
 			if orchestrator.turnCanceled(turnKey) {
 				return finalizeStop()
@@ -2381,6 +2401,7 @@ func (orchestrator *Orchestrator) Process(
 		// #665: a reply the upstream cut, or one stopped at the tool round
 		// bound, keeps what it wrote and says why it ends there.
 		emptyReply = false
+		quietFollowUp = false
 		assistant.Content = joinNarration(assistant.Content, "\n\n"+note)
 		if strings.TrimSpace(assistant.Content) == note {
 			assistant.Content = note
@@ -2388,6 +2409,17 @@ func (orchestrator *Orchestrator) Process(
 	}
 	if inlineImageReply && inlineText != "" {
 		note := orchestrator.withErrorReference(ctx, inlineText, assistant.ID)
+		if assistant.Content == "" {
+			assistant.Content = note
+		} else {
+			assistant.Content += "\n\n" + note
+		}
+	} else if failureText := orchestrator.cardFailureNotice(ctx, turn.Checkpoint.FailedSteps); quietFollowUp && cardStands() && failureText != "" {
+		// #832: the reply ends at an open card, a tool of the card's round
+		// failed and the follow-up round wrote nothing, so nothing in the
+		// reply would say the step failed. The card stays; the person
+		// answers it or asks for the step again.
+		note := orchestrator.withErrorReference(ctx, failureText, assistant.ID)
 		if assistant.Content == "" {
 			assistant.Content = note
 		} else {
@@ -3689,6 +3721,13 @@ func (orchestrator *Orchestrator) executeTools(
 		if result.ChoiceOpened {
 			noteChoiceOpened(ctx, call.ID)
 		}
+		if err == nil && failedStep(result) {
+			// #832: the round's failed steps, by tool name, for the notice an
+			// empty follow-up round after an open card would otherwise leave
+			// unsaid. A call that failed as a Go error ends the turn failed
+			// instead and is not recorded.
+			turn.Checkpoint.noteFailedStep(call.Name)
+		}
 		imageURLs = append(imageURLs, result.ImageURLs...)
 		// 观察失败时 result.TaskID 可能为空：不要清空回调里已持久化
 		// 的绑定，否则停止轮次时找不到在飞任务（计费止损依赖它）。
@@ -4392,6 +4431,20 @@ func requestHasPictures(request agents.Request) bool {
 		}
 	}
 	return false
+}
+
+// cardFailureNotice is the Schema's notice for the steps that failed in the
+// round of an open card (#832), with {step} filled by their tool names; empty
+// when no step failed or the Schema declares no text.
+func (orchestrator *Orchestrator) cardFailureNotice(ctx context.Context, steps []string) string {
+	if len(steps) == 0 {
+		return ""
+	}
+	template := orchestrator.text(ctx, orchestrator.schema.Presentation.Messages.CardFailureNotice)
+	if template == "" {
+		return ""
+	}
+	return strings.ReplaceAll(template, "{step}", strings.Join(steps, ", "))
 }
 
 // withErrorReference appends the Schema's error reference with the assistant

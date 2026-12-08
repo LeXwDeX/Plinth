@@ -2522,10 +2522,13 @@ func (executor *Executor) failureWithReport(
 		payload["user_decision_required"] = report.UserDecisionRequired
 	}
 	content, _ := json.Marshal(payload)
+	// Failed is the explicit mark (#832): refusal, failure and taskFailure all
+	// end here.
 	return chat.ToolResult{
 		TaskID:       taskID,
 		Error:        publicMessage,
 		AgentContent: string(content),
+		Failed:       true,
 	}
 }
 

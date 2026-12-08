@@ -123,6 +123,10 @@ func TestHarnessRefusesAMissingOrUnknownConversationPictureBeforePreparing(t *te
 				t.Fatalf("unsafe call prepared %+v", result)
 			}
 			if name == "missing" {
+				if !result.NotFailure || result.Failed {
+					// #832: the text asks the person to attach a picture.
+					t.Fatalf("the request for a picture counts as a failure: %+v", result)
+				}
 				if !strings.Contains(result.Error, "材质参考图") || len(references.urls) != 0 {
 					t.Fatalf("missing picture not named: %q", result.Error)
 				}
@@ -153,6 +157,10 @@ func TestHarnessNamesMissingSettingsParameters(t *testing.T) {
 	}
 	if !strings.Contains(result.Error, "材质参考图、提示词") || !strings.Contains(result.Error, strings.Split(h.app.Chat.Harness.MissingParametersMessage, "{parameters}")[1]) {
 		t.Fatalf("missing parameter refusal %q", result.Error)
+	}
+	if !result.NotFailure || result.Failed {
+		// #832: the text asks the person to fill the parameters in.
+		t.Fatalf("the request for parameters counts as a failure: %+v", result)
 	}
 }
 
