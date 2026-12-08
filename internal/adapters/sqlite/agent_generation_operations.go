@@ -165,10 +165,15 @@ func (r *Repository) AttachAgentGrantRequest(ctx context.Context, operation gene
 }
 
 // PendingAgentOperation exposes only the durable exact grant request identity
-// to an authenticated owner/session HTTP endpoint.
+// to an authenticated owner/session HTTP endpoint. An operation whose grant is
+// already denied (refused, cancelled by Stop, or expired) is skipped, so it does
+// not shadow a person's pending skill grant behind it (#975); a bound grant of
+// the latest operation still answers not found.
 func (r *Repository) PendingAgentOperation(ctx context.Context, owner, session string) (generationtool.Operation, error) {
 	op, err := scanAgentOperation(r.db.QueryRowContext(ctx, agentOperationSelect+`
- WHERE owner_id=? AND session_id=? AND grant_request_id<>''
+ WHERE o.owner_id=? AND o.session_id=? AND o.grant_request_id<>''
+ AND NOT EXISTS (SELECT 1 FROM execution_grants g
+  WHERE g.owner_id=o.owner_id AND g.request_id=o.grant_request_id AND g.status='denied')
  ORDER BY o.rowid DESC LIMIT 1`, owner, session))
 	if err != nil {
 		return op, err
