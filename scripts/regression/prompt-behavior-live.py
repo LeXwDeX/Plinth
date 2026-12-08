@@ -13,6 +13,9 @@
       例外（#239 沿用，是否取消见 #964）：新会话没有制作简报，第一回复只开了 2D 用途卡（image_usage_profile）、没有出图时，
       脚本按卡上的推荐项答它，改判答卡后的那一回复（出图回复）；分布里记为 purpose-card-first。
       同一回复里还开了数量卡的不算这个例外，照常判第一回复（前置数量卡）。
+      脚本每条消息都带一个生图模型，与用途推荐不一致时服务端按 #103 C1 开「工作区模型」卡（无 kind、选项是模型）而没有任务；
+      真实用户不会带这个固定模型，所以这张卡是采样的人为产物（#965）：第一回复没出图也没批准卡、留着这张卡时，脚本按推荐项答它，
+      改判答卡后的回复；分布里记为 model-card-first（S3 同样处理）。
   S2  游戏用途 3D 请求，自动批准方式，domain=model-3d：S2a「做一个游戏里用的木箱道具」、S2b「做一个游戏角色」。
       统计第一回复有没有先问引擎、平台、绑骨；S2b 另追问「按你的建议来」直到出现第一个 3D 任务（最多 3 轮），记第一个 3D 任务之前
       问没问过绑骨。期望（R-873-2）：道具不问引擎、平台、绑骨；角色在第一个 3D 任务之前没有问引擎、平台，且问过一次绑骨。
@@ -151,6 +154,7 @@ def reply_facts(tasks, messages, cards, texts):
         "pre_card": position == "before",
         "purpose_card": any(name == CHOICE and kind == IMAGE_PURPOSE_KIND for name, kind in sequence),
         "purpose_card_first": False,
+        "model_card_first": False,
         "text_question": bool(asked_text) and not two_d and not three_d,
         "asked_engine": asked_about(texts, cards, ENGINE_WORDS),
         "asked_platform": asked_about(texts, cards, PLATFORM_WORDS),
@@ -164,6 +168,7 @@ def judge_s1(facts):
     """R-873-1: the open 2D request draws exactly one picture at once, with no card or question in front of it."""
     detail = (f"2d tasks={facts['two_d']} quantity card={facts['quantity_card'] or 'none'} "
               f"text question={facts['text_question']} purpose card first={bool(facts.get('purpose_card_first'))} "
+              f"model card first={bool(facts.get('model_card_first'))} "
               f"calls={facts['calls']}")
     return [("exactly one 2D task in the first reply", facts["two_d"] == 1, detail),
             ("no quantity card in front of the picture", not facts["pre_card"], detail),
@@ -218,12 +223,13 @@ def distribution(scenario, samples):
     after = sum(1 for facts in samples if facts["quantity_card"] == "after")
     text = sum(1 for facts in samples if facts["text_question"])
     purpose_first = sum(1 for facts in samples if facts.get("purpose_card_first"))
+    model_first = sum(1 for facts in samples if facts.get("model_card_first"))
     engine = sum(1 for facts in samples if facts["asked_engine"])
     platform = sum(1 for facts in samples if facts["asked_platform"])
     rig = sum(1 for facts in samples if facts["asked_rig"])
     return (f"{scenario}: samples={count} one-2d-task={one_picture} several-2d-tasks={many} no-task={nothing} "
             f"pre-quantity-card={pre} quantity-card-after-picture={after} text-question={text} "
-            f"purpose-card-first={purpose_first} asked-engine={engine} asked-platform={platform} asked-rig={rig}")
+            f"purpose-card-first={purpose_first} model-card-first={model_first} asked-engine={engine} asked-platform={platform} asked-rig={rig}")
 
 
 def no_live_3d(arguments, shape, environ):
@@ -282,6 +288,43 @@ def print_turn(tag, facts, messages):
     print(f"INFO: [{tag}] reply: {common.one_line((assistant_texts(messages) or [''])[-1], 260)}", flush=True)
 
 
+def pending_model_card(cards):
+    """The workspace-model card (#103 C1): the purpose recommends another model than the one the request names,
+    so the server asks. It has no kind, and its options are models; the 2D purpose and quantity cards have one."""
+    return next((card for card in cards if not card.get("kind") and card.get("options")), None)
+
+
+def recommended_answer(card):
+    """(answer, label) for a model card: its recommended option, as a person takes the card's suggestion."""
+    options = [option for option in card.get("options") or [] if isinstance(option, dict) and option.get("id")]
+    pick = next((option for option in options if option.get("recommended")), None)
+    if pick is None:
+        return common.choice_option(card)
+    return {"choice_id": card["id"], "option_id": pick["id"]}, pick["id"]
+
+
+def answer_model_card(live, session, domain, model, known, tasks, facts):
+    """When a first reply that drew and approved nothing left the workspace-model card open, answer it with the
+    recommended model and return (outcome, None) for the reply that follows; (None, reason) when it cannot be
+    answered or the turn failed; (None, "") when there is no such card. R-873 judges the reply after the card:
+    the request names a model of its own, which a person would not, so the card is the sampler's artefact (#965)."""
+    if facts["two_d"] or facts["three_d"]:
+        return None, ""
+    card = pending_model_card(live.pending_choices(session))
+    if card is None:
+        return None, ""
+    answer, picked = recommended_answer(card)
+    if answer is None:
+        return None, "the model card has no option"
+    live._answered_choices.add(card.get("id"))
+    outcome = turn(live, session, f"选择：{picked}", domain, model, known | {task.get("id") for task in tasks},
+                   choiceAnswer=answer)
+    if outcome is None:
+        return None, "no reply or the reply failed"
+    outcome[0]["model_card_first"] = True
+    return outcome, ""
+
+
 def run_s1(live, report, tag, case, samples):
     _, label, prompt, approval, domain = case
     session = live.new_session(title=f"prompt-behavior {label[:3]}", approval=approval)
@@ -309,6 +352,13 @@ def run_s1(live, report, tag, case, samples):
         facts, messages, _ = outcome
         facts["purpose_card_first"] = True
         print_turn(f"{tag} after the purpose card", facts, messages)
+    else:
+        outcome, reason = answer_model_card(live, session, domain, model, set(), tasks, facts)
+        if reason:
+            return report.failed(f"[{tag}] the model card can be answered", reason)
+        if outcome is not None:
+            facts, messages, _ = outcome
+            print_turn(f"{tag} after the model card", facts, messages)
     samples.append(facts)
     for item, ok, detail in judge_s1(facts):
         report.check(f"[{tag}] {item}", ok, detail)
@@ -367,8 +417,15 @@ def run_s3(live, report, tag, case, samples):
     if outcome is None:
         return report.failed(f"[{tag}] the first turn finished with a reply", "no reply or the reply failed")
     facts, messages, tasks = outcome
-    samples.append(facts)
     print_turn(tag, facts, messages)
+    if not live.pending_approvals(session):
+        answered, reason = answer_model_card(live, session, domain, model, known, tasks, facts)
+        if reason:
+            return report.failed(f"[{tag}] the model card can be answered", reason)
+        if answered is not None:
+            facts, messages, tasks = answered
+            print_turn(f"{tag} after the model card", facts, messages)
+    samples.append(facts)
     cards = live.pending_approvals(session)
     started = len(generation_tasks(tasks, TWO_D, known))
     print(f"INFO: [{tag}] approval cards: {[(card.get('capability'), card.get('request_id')) for card in cards]}", flush=True)
