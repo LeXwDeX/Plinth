@@ -12,7 +12,7 @@ const asset = (id: string, kind: 'image' | 'model') => ({ id, role: kind, varian
 const tile = (key: string, taskId: string, patch: Partial<VersionTile> = {}): VersionTile => ({
   key, taskId, taskIds: [taskId], domain: 'image', version: 1, status: 'ready', progress: 1, capability: 'text-to-image',
   createdAt: '', assets: [asset(`${taskId}-a`, 'image'), asset(`${taskId}-b`, 'image')], thumbnailUrl: '', groupLabel: '', groupComplete: true,
-  slots: [], views: [], parents: [], failure: '', origin: 'task', operation: '', captureId: '', size: null, ...patch,
+  slots: [], views: [], requestedViews: 0, parents: [], failure: '', origin: 'task', operation: '', captureId: '', size: null, ...patch,
 });
 
 describe('remembering the object on the stage', () => {

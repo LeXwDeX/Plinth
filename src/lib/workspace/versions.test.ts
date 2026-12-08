@@ -436,10 +436,15 @@ describe('three-view groups', () => {
   it('keeps which view is optional on the tile', () => {
     const [threeView] = group([['front', 'succeeded', 'tv1'], ['left', 'succeeded', 'tv2'], ['back', 'succeeded', 'tv3'], ['right', 'not_started', '']]);
     threeView.slots[3].optional = true;
+    // The server's count: the right view nobody started is not asked for.
+    threeView.slots.forEach((slot, index) => { slot.requested = index < 3; });
+    threeView.requestedViews = 3;
     const { tiles } = buildVersionTiles({ schema, graph, tracked: [], sessionId: 's1', threeViews: [threeView] });
     const tile = tiles.find((item) => item.key === 'g:run1')!;
     expect(tile.views.map((view) => view.optional)).toEqual([false, false, false, true]);
-    expect(groupProgress(tile.views)).toEqual({ done: 3, total: 3 });
+    // #808: the count is the server's: the right view nobody started is not asked for.
+    expect(tile.views.map((view) => view.requested)).toEqual([true, true, true, false]);
+    expect(groupProgress({ slots: tile.views, requestedViews: tile.requestedViews })).toEqual({ done: 3, total: 3 });
   });
 });
 

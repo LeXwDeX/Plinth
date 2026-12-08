@@ -16,12 +16,11 @@ import { formatSchemaText, schemaCountMessage, schemaText, type ProductSchema } 
 import { unavailableLabel } from '@/lib/unavailable';
 import { taskAssetRoute } from '@/lib/workspace/model-formats';
 import {
-  fourViewRequested, groupMultiview, groupProgress, multiviewPickState, multiviewWaitKey, pickMultiviewModel, remainingCredits, remainingSlots, requestedView, slotAction, slotReplaceable, threeViewAutoContinuing,
+  fourViewRequested, groupMultiview, groupProgress, multiviewPickState, multiviewWaitKey, pickMultiviewModel, remainingCredits, remainingSlots, slotAction, slotReplaceable, threeViewAutoContinuing,
   type MultiviewModel, type ThreeViewGroup, type ThreeViewSlot,
 } from '@/lib/workspace/three-view';
 import { cn } from '@/lib/utils';
 import { formatNativePrice } from '@/lib/pricing';
-import { defaultApprovalMode } from '@/lib/chat/approval-modes';
 import { useChatStore } from '@/store/chat-store';
 import { useModel3DConfirmStore } from '@/store/model3d-confirm-store';
 import { stageTurnPending, useStudioStore } from '@/store/studio-store';
@@ -124,7 +123,7 @@ export function ThreeViewCardView({
   turnRunning = false, turnPending = false, autoContinuing = false,
 }: ThreeViewCardViewProps) {
   // #633: the same count as the version strip; a started right view (a four-view request) is part of it.
-  const { done, total } = groupProgress(group.slots);
+  const { done, total } = groupProgress(group);
   // #633: a four-view request names itself; the group's label is the one fixed three-view name.
   const cardTitle = fourViewRequested(group.slots) ? text(schema, 'title_four') : group.label || text(schema, 'title');
   const front = group.slots.find((slot) => slot.key === group.modelSource.slot);
@@ -217,7 +216,7 @@ export function ThreeViewCardView({
               />
               <div className="flex min-w-0 items-center gap-1">
                 <span className="truncate font-medium">{slot.label}</span>
-                {!requestedView(slot) ? (
+                {!slot.requested ? (
                   <span className="shrink-0 rounded-sm bg-muted px-1 text-[10px] text-muted-foreground" data-testid="three-view-optional">{text(schema, 'optional')}</span>
                 ) : null}
                 {slot.replaced ? (
@@ -401,11 +400,9 @@ export function useTurnButtonsPending(): boolean {
 export function ThreeViewCard({ group }: { group: ThreeViewGroup }) {
   const { schema } = useProductSchema();
   const { busy, queued, advance, startRemaining, replace, turnRunning } = useThreeViews();
-  const approvalMode = useChatStore((state) => state.sessions.find((item) => item.id === state.activeSessionId)?.approvalMode) ?? defaultApprovalMode(schema);
-  // #693: in an automatic-approval session the server starts the remaining views itself, inside the session's turn
-  // (continueThreeView). Without a turn nobody carries the group on, even while a view the person started runs; a turn
-  // with none of this group's views in flight is about something else.
-  const autoContinuing = threeViewAutoContinuing(approvalMode, turnRunning, group);
+  // #693, #808: the server says whether it is carrying the group on by itself (the approval mode lets the later views
+  // go on, a view of the group is in flight, and the turn that started it still runs); the card does not work it out.
+  const autoContinuing = threeViewAutoContinuing(group);
   const turnPending = useTurnButtonsPending();
   const { viewOnStage, toThreeD, inputPictureToThreeD, multiviewToThreeD } = useObjectActions();
   const { proxyAssetUrl } = useAssetURLRewriter();

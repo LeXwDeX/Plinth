@@ -133,7 +133,7 @@ function Thumb({ tile, size, handle }: { tile: VersionTile; size: 'regular' | 'c
   const text = (key: string) => schemaText(schema, `ui.studio.strip.${key}`);
   const dimension = size === 'regular' ? 'size-14' : 'size-7';
   // #633: the three-view card's count — the right view joins it once asked for, so a three-view group reads 3/3.
-  const progress = groupProgress(tile.views);
+  const progress = groupProgress({ slots: tile.views, requestedViews: tile.requestedViews });
   return (
     <span className={cn('relative flex shrink-0 items-center justify-center overflow-hidden rounded-md bg-muted', dimension)} data-testid="version-thumb" data-grid={grid ? grid.length : undefined}>
       {grid ? (

@@ -8,12 +8,12 @@
           Agent 接着不再出卡；窗口从批准处重新计 100（批准 1 + Agent 1 + 直接 98 后再问，允许 97–99 的边界误差）。
   marks   #611：手选「三视图」「四视图」Skill，在 auto / budget / manual 三种方式下各发一次（共 6 次）：最终回复的
           used_skills 含该 Skill 且 source=user（严格/审批下脚本代为批准正面的卡）。
-  strict  严格方式：Agent 发起的正面经人工批准后，用户在卡片上点左侧「继续生成」（views/left start）直接执行，
-          不再出第二张卡（image-to-image 任务 +1）。
-界面一侧（「稍后自动生成」只在 auto 且回合在跑时出现）见 scripts/regression/three-view-card.mjs。
+  series  #808：审批、严格两种方式下，Agent 发起的正面经人工批准后，左、背两个视角自己接着出（不点「继续生成」、
+          不出第二张卡），投影 requested_views=3、continuing=false，image-to-image 任务数 = 3 且全部 SUCCEEDED。
+界面一侧（「稍后自动生成」只在回合在跑且投影 continuing 时出现）见 scripts/regression/three-view-card.mjs。
 
 用法（地址与 Agent 专用账号由 release-env.py 注入）：
-  python3 scripts/release-env.py smoke dev-test -- python3 scripts/regression/three-view-continuation.py [--only window,marks,strict]
+  python3 scripts/release-env.py smoke dev-test -- python3 scripts/regression/three-view-continuation.py [--only window,marks,series]
 造数：Agent 专用账号下标题带 rg-tv 的若干会话，约 450 个 fake 2D 授权与二十几张 fake 视角图；约 10 分钟。
 目标不是 fake 形态或给了 --live 时退出码 2。最后一行 `=== three-view-continuation: PASS=n FAIL=n ===`；有 FAIL 时退出码 1。
 """
@@ -135,48 +135,51 @@ def marks(api, r):
                     any(u.get("id") == skill and u.get("source") == "user" for u in used), json.dumps(used, ensure_ascii=False)[:160])
 
 
-def strict(api, r):
-    sid = new_session(api, "rg-tv-strict")
-    set_mode(api, sid, "manual")
-    turn(api, sid, "画一个角色 " + SOURCE_PICTURE, seconds=60)
-    for card in wait_pending(api, sid, 20):
-        _, body = api.json("PUT", f"/api/v1/tasks/grants/{card['request_id']}", decision_body(api, "approve"))
-        if body.get("task_id"):
-            wait_task(api, body["task_id"])
-    time.sleep(3)
-    send_end = time.time() + 150
-    status = 0
-    for _ in range(60):
-        status, _ = api.json("POST", f"/api/chat/sessions/{sid}/messages", {"content": "做三视图 " + three_view_marker(), "creative_domain": "image"})
-        if status != 409:
-            break
-        time.sleep(1)
-    group = None
-    while time.time() < send_end:
-        for card in pending(api, sid):
-            api.json("PUT", f"/api/v1/tasks/grants/{card['request_id']}", decision_body(api, "approve"))
-        found = groups(api, sid)
-        group = found[0] if found else None
-        front = slots_of(group).get("front") or {}
-        if front.get("status") == "awaiting_approval" and front.get("request_id"):  # the slot card is not always listed
-            api.json("PUT", f"/api/v1/tasks/grants/{front['request_id']}", decision_body(api, "approve"))
-        if group and slot_states(group).get("front") == "succeeded":
-            break
-        time.sleep(1)
-    group = wait_group(api, sid, lambda g: slot_states(g).get("front") == "succeeded" and slot_states(g).get("left") in ("not_started",) + TERMINAL, 60)
-    if not r.check("strict: 正面经人工批准后 succeeded", group is not None and slot_states(group).get("front") == "succeeded",
-                   str(slot_states(group))):
-        return
-    before = len(i2i(api, sid))
-    status, body = api.json("POST", f"/api/v1/chat/sessions/{sid}/three-views/{group['run_id']}/views/left", {"action": "start", "attempt": 0})
-    group = wait_group(api, sid, lambda g: slot_states(g).get("left") in TERMINAL + ("awaiting_approval",), 90)
-    states = slot_states(group)
-    r.check("strict: 用户点左侧「继续生成」直接执行、不出第二张卡",
-            status in (200, 201, 202) and states.get("left") == "succeeded" and not pending(api, sid) and len(i2i(api, sid)) == before + 1,
-            f"start={status} {states} i2i {before}->{len(i2i(api, sid))}")
+def series(api, r):
+    """#808：审批、严格两种方式下，正面经人批准后左、背两个视角自己接着出，不再出卡、不需要点「继续生成」。"""
+    for mode in ("budget", "manual"):
+        sid = new_session(api, f"rg-tv-series-{mode}")
+        set_mode(api, sid, mode)
+        turn(api, sid, "画一个角色 " + SOURCE_PICTURE, seconds=60)
+        for card in wait_pending(api, sid, 20):
+            _, body = api.json("PUT", f"/api/v1/tasks/grants/{card['request_id']}", decision_body(api, "approve"))
+            if body.get("task_id"):
+                wait_task(api, body["task_id"])
+        time.sleep(3)
+        send_end = time.time() + 150
+        status = 0
+        for _ in range(60):
+            status, _ = api.json("POST", f"/api/chat/sessions/{sid}/messages", {"content": "做三视图 " + three_view_marker(), "creative_domain": "image"})
+            if status != 409:
+                break
+            time.sleep(1)
+        group = None
+        while time.time() < send_end:
+            for card in pending(api, sid):  # the front view's card (strict always asks it; approve asks it only at the window point)
+                api.json("PUT", f"/api/v1/tasks/grants/{card['request_id']}", decision_body(api, "approve"))
+            found = groups(api, sid)
+            group = found[0] if found else None
+            front = slots_of(group).get("front") or {}
+            if front.get("status") == "awaiting_approval" and front.get("request_id"):  # the slot card is not always listed
+                api.json("PUT", f"/api/v1/tasks/grants/{front['request_id']}", decision_body(api, "approve"))
+            if group and slot_states(group).get("front") == "succeeded":
+                break
+            time.sleep(1)
+        group = wait_group(api, sid, lambda g: slot_states(g).get("left") in TERMINAL and slot_states(g).get("back") in TERMINAL, 150)
+        states = slot_states(group)
+        r.check(f"series {mode}: 正面经批准后左、背自己接着出且不再出卡",
+                group is not None and states.get("front") == "succeeded" and states.get("left") == "succeeded"
+                and states.get("back") == "succeeded" and not pending(api, sid),
+                str(states))
+        r.check(f"series {mode}: 投影给出要出的视角数且已不在续跑",
+                group is not None and group.get("requested_views") == 3 and group.get("continuing") is False,
+                f"requested_views={group.get('requested_views') if group else None} continuing={group.get('continuing') if group else None}")
+        r.check(f"series {mode}: image-to-image 任务数 = 3 且全部 SUCCEEDED",
+                len(i2i(api, sid)) == 3 and all(t.get("status") == "SUCCEEDED" for t in i2i(api, sid)),
+                json.dumps([t.get("status") for t in i2i(api, sid)]))
 
 
-SECTIONS = {"window": window, "marks": marks, "strict": strict}
+SECTIONS = {"window": window, "marks": marks, "series": series}
 
 
 def main():

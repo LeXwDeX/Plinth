@@ -44,6 +44,10 @@ type Policy struct {
 	// one asks a person once (CheckpointDue). A mode without a positive value
 	// has no checkpoint.
 	Checkpoints map[string]int
+	// Series is application.chat.approval_policy.series_continuation (#808): per
+	// mode, how the next view of a bounded 2D series (the three-view group) goes
+	// on without a person. A mode without a value never continues a series.
+	Series map[string]string
 	// Steps is set by WithSteps when application.step_policy is declared. It
 	// enables the internal steps mode (ModeSteps), which is deliberately not in
 	// Modes: only the server derives it for a session (#330).
@@ -157,6 +161,46 @@ func (p Policy) StrictSparesPersonClick(capability string) bool {
 func (p Policy) WithCheckpoints(checkpoints map[string]int) Policy {
 	p.Checkpoints = maps.Clone(checkpoints)
 	return p
+}
+
+// How a mode lets the next view of a series (a three-view group) go on without
+// a person (application.chat.approval_policy.series_continuation, #808).
+const (
+	// SeriesEveryView: every later view goes on by itself; the views only count
+	// toward the mode's checkpoint window (auto and approve).
+	SeriesEveryView = "every_view"
+	// SeriesAfterFirstApproval: the later views go on once a person approved the
+	// group's first view on its card; that approval is the consent of the whole
+	// group (strict).
+	SeriesAfterFirstApproval = "after_first_approval"
+)
+
+// WithSeriesContinuation returns the policy with the series declaration of
+// each mode (application.chat.approval_policy.series_continuation, #808).
+func (p Policy) WithSeriesContinuation(series map[string]string) Policy {
+	p.Series = maps.Clone(series)
+	return p
+}
+
+// SeriesContinuation is how the mode continues a series of steps of the
+// capability ("" when it does not). It only reads the declaration: a capability
+// the mode itself asks a person for (the card list, or one the Schema does not
+// know) never continues, and the strict mode's consent is limited to the steps
+// a person's own click would spare (StrictSparesPersonClick).
+func (p Policy) SeriesContinuation(mode, capability string) string {
+	normalized := p.NormalizeMode(mode)
+	declared := p.Series[normalized]
+	switch declared {
+	case SeriesEveryView:
+		if RequiresHuman(p, normalized, capability) {
+			return ""
+		}
+	case SeriesAfterFirstApproval:
+		if !p.StrictSparesPersonClick(capability) {
+			return ""
+		}
+	}
+	return declared
 }
 
 // CheckpointDue reports whether the next step of a session whose approved

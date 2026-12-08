@@ -16,7 +16,7 @@ const tile: VersionTile = {
   key: 't1', taskId: 't1', taskIds: ['t1'], domain: 'image', version: 1, status: 'ready', progress: 1,
   capability: 'text-to-image', createdAt: '2026-10-21T00:00:00Z',
   assets: [{ id: 'a1', role: 'image', kind: 'image', variant: '', mediaType: 'image/png', ordinal: 1, url: '/a1.png' }],
-  thumbnailUrl: '', groupLabel: '', groupComplete: false, slots: [], views: [], parents: [], failure: '',
+  thumbnailUrl: '', groupLabel: '', groupComplete: false, slots: [], views: [], requestedViews: 0, parents: [], failure: '',
   origin: 'task', operation: '', captureId: '', size: null,
 };
 

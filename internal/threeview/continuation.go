@@ -57,13 +57,17 @@ type ContinuationResult struct {
 }
 
 // ContinuationEnabled reports whether this Schema lets the server finish a
-// group inside an approved budget.
+// group on the basis its approval mode declares (#808).
 func (s *Service) ContinuationEnabled() bool { return s.schema.Continuation.Enabled }
 
-// CanContinue reports whether the server may submit this run's views by itself:
-// the session approves every paid step (the auto mode, #663), or its active
-// production plan explicitly covers every required view of the run (#243). The
-// strict mode never continues. It never submits anything.
+// CanContinue reports whether the server may carry this run's views on by
+// itself (#808): the Schema declares it for the session's approval mode
+// (approval_policy.series_continuation) and the run is one series of the same
+// 2D Offering. The auto and approve modes go on with every later view; the
+// strict mode goes on once a person approved the front view, so the front view
+// still asks on its card and its approval is the consent of the whole group
+// (seriesBasis checks it when a later view is submitted). It never submits
+// anything.
 func (s *Service) CanContinue(ctx context.Context, owner, session, runID string) (bool, error) {
 	if !s.schema.Continuation.Enabled {
 		return false, nil
@@ -92,19 +96,50 @@ func (s *Service) CanContinue(ctx context.Context, owner, session, runID string)
 	return basis != executiongrant.ContinuationNone, err
 }
 
+// continuing reports whether the server is carrying this group on by itself
+// right now (#808), the projection the card reads instead of working it out
+// from the approval mode and the turn: a view is in flight, the group was
+// started as a continuing series by an Agent turn that has not ended, and the
+// session's approval mode still lets the later views go on (the strict mode
+// only after a person approved the front view). A lookup that fails reads as
+// not continuing: the card then offers the manual start, which is always safe.
+func (s *Service) continuing(ctx context.Context, run skillrun.Run, slots []Slot) bool {
+	if !s.schema.Continuation.Enabled || s.turnEnded == nil {
+		return false
+	}
+	flying := false
+	for _, slot := range slots {
+		flying = flying || inFlight(slot.Status)
+	}
+	required := s.requiredSteps(run)
+	if !flying || len(required) < 2 || required[0].GrantRequestID == "" {
+		return false
+	}
+	first, err := s.runtime.Grants.Grants.GetExecutionGrant(ctx, string(run.OwnerID), required[0].GrantRequestID)
+	if err != nil || !first.BudgetEligible || first.TriggerTurnID == "" {
+		return false
+	}
+	basis, err := s.seriesBasis(ctx, run, required[0], required)
+	if err != nil || basis == executiongrant.ContinuationNone {
+		return false
+	}
+	ended, err := s.turnEnded(ctx, string(run.OwnerID), run.SessionID, first.TriggerTurnID)
+	return err == nil && !ended
+}
+
 // Continue advances one group after a Task the Agent (or a person) started
 // finished. It settles that view, compares a later view against the accepted
 // front view, redraws only a rejected view within the declared attempts, and
-// submits the next required view only when the budget plan approves it. It
-// never submits a view outside the plan and never touches an accepted view.
+// submits the next required view only on the basis the session's approval mode
+// declares (seriesBasis, #808). It never touches an accepted view.
 func (s *Service) Continue(ctx context.Context, owner, session, runID, taskID, turnID string) (ContinuationResult, error) {
 	return s.ContinueWith(ctx, owner, session, runID, taskID, turnID, false)
 }
 
 // ContinueWith is Continue for a four-view request: with includeRight, the
-// optional right view is also made in sequence when the session approves every
-// paid step (the auto mode, #663). A budget plan covers the required views only,
-// so there the right view stays the person's choice on the card, as before.
+// optional right view is also made in sequence on the same basis as the other
+// views (#808): every approval mode the Schema lets continue makes it, the
+// strict mode once a person approved the front view.
 func (s *Service) ContinueWith(ctx context.Context, owner, session, runID, taskID, turnID string,
 	includeRight bool,
 ) (ContinuationResult, error) {
@@ -113,11 +148,12 @@ func (s *Service) ContinueWith(ctx context.Context, owner, session, runID, taskI
 
 // ContinueWithin is ContinueWith inside the turn's generation checkpoint
 // (#693): remaining is how many more views the continuation may submit before
-// the checkpoint, or negative for no bound. A bounded continuation (the auto
-// mode, or the budget mode inside its plan) never pauses a group because a
-// view stayed inconsistent: it keeps redrawing that view until the
-// checkpoint, where it stops before submitting (ReasonGenerationCheckpoint).
-// Without a bound a redraw stays within consistency.max_attempts_per_view.
+// the checkpoint, or negative for no bound. A bounded continuation of the auto
+// or approve mode never pauses a group because a view stayed inconsistent: it
+// keeps redrawing that view until the checkpoint, where it stops before
+// submitting (ReasonGenerationCheckpoint). Without a bound, and always in the
+// strict mode's consent (#808), a redraw stays within
+// consistency.max_attempts_per_view.
 func (s *Service) ContinueWithin(ctx context.Context, owner, session, runID, taskID, turnID string,
 	includeRight bool, remaining int,
 ) (ContinuationResult, error) {
@@ -149,17 +185,31 @@ func (s *Service) ContinueWithin(ctx context.Context, owner, session, runID, tas
 	}
 	steps := s.requiredSteps(settled)
 	rightDropped := false
-	if includeRight {
-		basis, err := s.autoBasis(ctx, settled, steps)
+	if includeRight && len(steps) > 0 {
+		basis, err := s.seriesBasis(ctx, settled, steps[0], steps)
 		if err != nil {
 			return ContinuationResult{}, err
 		}
-		if basis {
-			steps = s.stepsWithOptional(settled, steps)
+		if basis != executiongrant.ContinuationNone {
+			// A group an approved plan pays for does not grow past the plan: the
+			// right view the plan does not reserve is left out and the group
+			// reports complete (the person can still make it on the card).
+			limited := false
+			if basis == executiongrant.ContinuationBudget {
+				limited, err = s.runtime.Grants.PlanLimitsSeries(ctx, owner, session, string(steps[0].Spec.Capability),
+					string(steps[0].Spec.OfferingID), len(steps)+1)
+				if err != nil {
+					return ContinuationResult{}, err
+				}
+			}
+			if !limited {
+				steps = s.stepsWithOptional(settled, steps)
+			}
 		} else {
-			// The group started in the auto mode and the person switched away
-			// from it: the right view no longer continues by itself (#665).
-			rightDropped, err = s.startedOnPolicy(ctx, settled, steps)
+			// The group started on a basis the session no longer gives (the
+			// person switched the approval mode, #665): the right view does not
+			// continue by itself, and the group says so below.
+			rightDropped, err = s.firstViewApproved(ctx, settled, steps)
 			if err != nil {
 				return ContinuationResult{}, err
 			}
@@ -182,12 +232,38 @@ func (s *Service) ContinueWithin(ctx context.Context, owner, session, runID, tas
 	return result, nil
 }
 
-// startedOnPolicy reports whether the group's first required view was approved
-// by the auto mode's policy actor, so a four-view request was made on the auto
-// basis. The strict and budget modes approve cheap views by policy too
-// (policy:manual, policy:budget); such a group never had the right view on
-// that basis and finishes as a three-view group (#665).
-func (s *Service) startedOnPolicy(ctx context.Context, run skillrun.Run, required []skillrun.Step) (bool, error) {
+// seriesBasis is the basis the run's views go on with right now (#808): what
+// the session's approval mode declares for the step's capability, and, in the
+// strict mode, only once a person approved the group's first view on its card
+// (a first view the policy approved, or one that waits for its card, is no
+// consent). It is read again at every view, so a mode switched away from the one
+// the group started in takes effect at the next view.
+func (s *Service) seriesBasis(ctx context.Context, run skillrun.Run, step skillrun.Step,
+	required []skillrun.Step,
+) (executiongrant.ContinuationBasis, error) {
+	if len(required) == 0 {
+		return executiongrant.ContinuationNone, nil
+	}
+	basis, err := s.runtime.Grants.Continuation(ctx, string(run.OwnerID), run.SessionID,
+		string(step.Spec.Capability), string(step.Spec.OfferingID), len(required))
+	if err != nil || basis != executiongrant.ContinuationConsent {
+		return basis, err
+	}
+	consented, err := s.firstViewApprovedByPerson(ctx, run, required)
+	if err != nil || !consented {
+		return executiongrant.ContinuationNone, err
+	}
+	return basis, nil
+}
+
+// firstViewApprovedByPerson reports whether a person approved the group's
+// first required view on its card: the grant is approved (or already claimed or
+// bound) and was not decided by the policy or a plan (#808). A redraw of the
+// first view that the consent itself carried (a later attempt of an Agent step
+// the strict policy approved, which it only does under ConsentedSeries) keeps
+// that consent: restarting the rejected view gave it a new grant, and the group
+// must not lose the person's approval because its front view was redrawn.
+func (s *Service) firstViewApprovedByPerson(ctx context.Context, run skillrun.Run, required []skillrun.Step) (bool, error) {
 	if len(required) == 0 || required[0].GrantRequestID == "" {
 		return false, nil
 	}
@@ -195,20 +271,37 @@ func (s *Service) startedOnPolicy(ctx context.Context, run skillrun.Run, require
 	if err != nil {
 		return false, err
 	}
-	return grant.Status != executiongrant.Pending &&
-		grant.DecidedBy == executiongrant.PolicyActorPrefix+approvalpolicy.ModeAuto, nil
+	switch grant.Status {
+	case executiongrant.Approved, executiongrant.Claimed, executiongrant.Bound:
+		if required[0].Attempt > 0 && grant.Source == executiongrant.AgentPending &&
+			grant.DecidedBy == executiongrant.PolicyActorPrefix+approvalpolicy.ModeManual {
+			return true, nil
+		}
+		// The person's own click on the front view's card (start or retry) is
+		// their consent (#702): the strict policy approves it as policy:manual
+		// only because the click itself is the person's decision.
+		if grant.Source == executiongrant.HumanBrowser && !grant.AgentOriginated() &&
+			grant.DecidedBy == executiongrant.PolicyActorPrefix+approvalpolicy.ModeManual {
+			return true, nil
+		}
+		return !grant.ApprovedByPolicy() && !grant.ApprovedByBudget(), nil
+	}
+	return false, nil
 }
 
-// autoBasis reports whether the session approves every paid step by itself, the
-// one basis on which the optional right view continues with the others.
-func (s *Service) autoBasis(ctx context.Context, run skillrun.Run, required []skillrun.Step) (bool, error) {
-	if len(required) == 0 {
+// firstViewApproved reports whether the group's first required view was
+// approved at all (by a person, the policy or a plan), which is what a
+// four-view request that lost its continuation was made on (#665, #808).
+func (s *Service) firstViewApproved(ctx context.Context, run skillrun.Run, required []skillrun.Step) (bool, error) {
+	if len(required) == 0 || required[0].GrantRequestID == "" {
 		return false, nil
 	}
-	first := required[0]
-	basis, err := s.runtime.Grants.Continuation(ctx, string(run.OwnerID), run.SessionID,
-		string(first.Spec.Capability), string(first.Spec.OfferingID), len(required))
-	return basis == executiongrant.ContinuationAuto, err
+	grant, err := s.runtime.Grants.Grants.GetExecutionGrant(ctx, string(run.OwnerID), required[0].GrantRequestID)
+	if err != nil {
+		return false, err
+	}
+	return grant.Status == executiongrant.Approved || grant.Status == executiongrant.Claimed ||
+		grant.Status == executiongrant.Bound, nil
 }
 
 // stepsWithOptional is the required views followed by the run's optional views
@@ -351,27 +444,48 @@ func (s *Service) continueRejected(ctx context.Context, run skillrun.Run, step s
 	// and the exhausted case (#283); a picture that cannot be read again
 	// leaves them empty.
 	result.FailedReasons, _ = s.rejectionReasons(ctx, owner, run, step)
+	// Whether the series may redraw at all is read before the step is
+	// restarted: a basis that no longer holds (the session left the mode, or
+	// the strict mode has no person's approval of the first view) keeps the
+	// rejected picture and its reasons, so the person can still replace it or
+	// retry it on the card instead of finding the view blank (#808).
+	basis, err := s.seriesBasis(ctx, run, step, s.requiredSteps(run))
+	if err != nil {
+		return result, err
+	}
+	if basis == executiongrant.ContinuationNone {
+		result.Paused, result.Reason = true, ReasonBudgetNotCovered
+		result.Group, _ = s.project(ctx, run)
+		return result, nil
+	}
+	// The strict mode's consent is one person's approval of the group, so a
+	// redraw it carries stays within max_attempts_per_view whatever the turn's
+	// checkpoint allows: the worst spend is the number of views times that
+	// limit, and past it the view waits on the card for one click (#808).
+	strict := basis == executiongrant.ContinuationConsent
 	switch {
 	case remaining == 0:
 		result.Paused, result.Reason = true, ReasonGenerationCheckpoint
 		result.Group, _ = s.project(ctx, run)
 		return result, nil
-	case remaining < 0 && step.Attempt+1 >= maximum:
+	case (remaining < 0 || strict) && step.Attempt+1 >= maximum:
 		result.Paused, result.Reason = true, ReasonConsistencyExhausted
 		result.Group, _ = s.project(ctx, run)
 		return result, nil
-	case remaining > 0:
+	case remaining > 0 && !strict:
 		// No attempt limit here: the checkpoint bounds the redraws.
 		result.MaximumAttempts = 0
 	}
 	if _, err := s.runtime.RestartStep(ctx, owner, run.ID, step.Spec.Key, step.Attempt); err != nil {
 		return result, translate(err)
 	}
-	run, err := s.runtime.Get(ctx, owner, run.ID)
+	run, err = s.runtime.Get(ctx, owner, run.ID)
 	if err != nil {
 		return result, translate(err)
 	}
-	submission, err := s.prepareAndSubmit(ctx, owner, run, step.Spec.Key, turnID)
+	// The restart reset the step's grant, so the basis read above (which may be
+	// the first view's own approval) is carried to the submission.
+	submission, err := s.submitView(ctx, owner, run, step.Spec.Key, turnID, basis)
 	if err != nil {
 		return result, err
 	}
@@ -396,10 +510,11 @@ type submission struct {
 }
 
 // prepareAndSubmit prepares one view's frozen input, requests its grant, and
-// submits it only when the basis the series continues on approved the grant: the
-// active plan (budget mode) or the session policy (auto mode, #663). A grant
-// left pending for a person stops as awaiting approval; a denial or an approval
-// from the other source stops as not covered. None of them submits.
+// submits it only when the session policy or the plan approved the grant on the
+// basis the series continues on (#808): the auto and approve modes by their own
+// rules, the strict mode because a person approved the group's first view. A
+// grant left pending for a person stops as awaiting approval; a denial or an
+// approval a person made stops as not covered. None of them submits.
 func (s *Service) prepareAndSubmit(ctx context.Context, owner generation.OwnerID, run skillrun.Run,
 	stepKey, turnID string,
 ) (submission, error) {
@@ -408,12 +523,17 @@ func (s *Service) prepareAndSubmit(ctx context.Context, owner generation.OwnerID
 		return submission{}, skillrun.ErrMissing
 	}
 	step := run.Steps[index]
-	required := s.requiredSteps(run)
-	basis, err := s.runtime.Grants.Continuation(ctx, string(owner), run.SessionID,
-		string(step.Spec.Capability), string(step.Spec.OfferingID), len(required))
+	basis, err := s.seriesBasis(ctx, run, step, s.requiredSteps(run))
 	if err != nil {
 		return submission{}, err
 	}
+	return s.submitView(ctx, owner, run, stepKey, turnID, basis)
+}
+
+// submitView is prepareAndSubmit on a basis the caller already read.
+func (s *Service) submitView(ctx context.Context, owner generation.OwnerID, run skillrun.Run,
+	stepKey, turnID string, basis executiongrant.ContinuationBasis,
+) (submission, error) {
 	if basis == executiongrant.ContinuationNone {
 		return submission{Reason: ReasonBudgetNotCovered}, nil
 	}
@@ -421,8 +541,14 @@ func (s *Service) prepareAndSubmit(ctx context.Context, owner generation.OwnerID
 		return submission{}, translate(err)
 	}
 	// The group is a bounded 2D series the person already let run: the approval
-	// window counts its views but does not stop one (#702).
-	_, grant, err := s.runtime.RequestAgentGrantWithBudget(executiongrant.ContinuingSeries(ctx), owner, run.ID, stepKey, turnID)
+	// window counts its views but does not stop one (#702). In the strict mode
+	// the person's approval of the first view is the consent of the later ones
+	// (#808).
+	seriesCtx := executiongrant.ContinuingSeries(ctx)
+	if basis == executiongrant.ContinuationConsent {
+		seriesCtx = executiongrant.ConsentedSeries(ctx)
+	}
+	_, grant, err := s.runtime.RequestAgentGrantWithBudget(seriesCtx, owner, run.ID, stepKey, turnID)
 	if err != nil {
 		return submission{}, translate(err)
 	}
@@ -432,12 +558,9 @@ func (s *Service) prepareAndSubmit(ctx context.Context, owner generation.OwnerID
 	if grant.Status == executiongrant.Pending {
 		return submission{Reason: ReasonViewAwaitingApproval}, nil
 	}
-	// The grant must come from the basis the series continues on: the plan's
-	// budget, or (auto mode) the session policy. A denial or an approval from
-	// the other source stops here.
-	approved := grant.Status == executiongrant.Approved &&
-		((basis == executiongrant.ContinuationBudget && grant.ApprovedByBudget()) ||
-			(basis == executiongrant.ContinuationAuto && grant.ApprovedByPolicy()))
+	// The grant must come from the policy or the plan, not from a person's
+	// decision on a card: a denial or a person's approval stops here.
+	approved := grant.Status == executiongrant.Approved && (grant.ApprovedByPolicy() || grant.ApprovedByBudget())
 	if !approved {
 		return submission{Reason: ReasonBudgetNotCovered}, nil
 	}

@@ -315,7 +315,14 @@ func newContinuationFixtureWithMode(t *testing.T, withPlan bool, mode string) *c
 func budgetContinuationPolicy() approvalpolicy.Policy {
 	return approvalpolicy.New("budget", []string{"auto", "manual", "budget"},
 		[]string{"text-to-3d", "image-to-3d", "retexture"},
-		[]string{"text-to-image", "image-to-image", "image-to-3d", "text-to-3d", "retexture"})
+		[]string{"text-to-image", "image-to-image", "image-to-3d", "text-to-3d", "retexture"}).
+		WithSeriesContinuation(shippedSeriesContinuation())
+}
+
+// shippedSeriesContinuation is approval_policy.series_continuation of the
+// default Catalog (#808).
+func shippedSeriesContinuation() map[string]string {
+	return map[string]string{"auto": "every_view", "budget": "every_view", "manual": "after_first_approval"}
 }
 
 func (f *continuationFixture) startFront(t *testing.T) string {
@@ -552,75 +559,6 @@ func TestReplacingARejectedFrontViewReopensTheDependentViews(t *testing.T) {
 	}
 }
 
-// Strict (manual) mode never continues the views from an approved plan, even
-// when the plan covers them: the person still starts each view. The front view
-// itself keeps the shipped 2D policy (an image step is auto-approved), so the
-func TestStrictModeNeverContinuesViewsByBudget(t *testing.T) {
-	f := newContinuationFixtureWithMode(t, true, "manual")
-	ctx := context.Background()
-	if ok, err := f.views.CanContinue(ctx, "owner-a", "session-a", f.run.ID); err != nil || ok {
-		t.Fatalf("strict mode reported a budget continuation: %v %v", ok, err)
-	}
-	if _, _, err := f.runtime.PrepareStep(ctx, "owner-a", f.run.ID, "front"); err != nil {
-		t.Fatal(err)
-	}
-	// #702: strict asks for every step, the front view too; the person approves it.
-	_, grant, err := f.runtime.RequestAgentGrant(ctx, "owner-a", f.run.ID, "front", "turn-a")
-	if err != nil || grant.Status != executiongrant.Pending || grant.ApprovedByBudget() {
-		t.Fatalf("front grant = %+v err=%v", grant, err)
-	}
-	if _, err := f.repo.DecideExecutionGrant(ctx, "owner-a", grant.RequestID, "owner-a", executiongrant.Approve); err != nil {
-		t.Fatal(err)
-	}
-	_, accepted, err := f.runtime.SubmitStep(ctx, "owner-a", f.run.ID, "front")
-	if err != nil {
-		t.Fatal(err)
-	}
-	f.finish(t, string(accepted.TaskID), "asset-front")
-	result, err := f.views.Continue(ctx, "owner-a", "session-a", f.run.ID, string(accepted.TaskID), "turn-a")
-	if err != nil || !result.Paused || result.Reason != threeview.ReasonBudgetNotCovered || result.TaskID != "" {
-		t.Fatalf("strict continuation = %+v err=%v", result, err)
-	}
-	if left := f.step(t, "left"); left.TaskID != "" || left.Phase != skillrun.Planned {
-		t.Fatalf("strict mode submitted a later view without a person: %+v", left)
-	}
-	if f.gateway.submits != 1 {
-		t.Fatalf("submissions = %d, want only the front view", f.gateway.submits)
-	}
-}
-
-func TestContinuationWithoutAnActivePlanPausesWithoutSubmitting(t *testing.T) {
-	f := newContinuationFixture(t, false)
-	ctx := context.Background()
-	if ok, err := f.views.CanContinue(ctx, "owner-a", "session-a", f.run.ID); err != nil || ok {
-		t.Fatalf("no plan reported covered: %v %v", ok, err)
-	}
-	if _, _, err := f.runtime.PrepareStep(ctx, "owner-a", f.run.ID, "front"); err != nil {
-		t.Fatal(err)
-	}
-	// The front view still runs through the ordinary Agent grant (image steps
-	// are auto-approved in manual mode); the continuation must not submit more.
-	_, grant, err := f.runtime.RequestAgentGrant(ctx, "owner-a", f.run.ID, "front", "turn-a")
-	if err != nil || grant.Status != executiongrant.Approved {
-		t.Fatalf("front grant = %+v err=%v", grant, err)
-	}
-	_, accepted, err := f.runtime.SubmitStep(ctx, "owner-a", f.run.ID, "front")
-	if err != nil {
-		t.Fatal(err)
-	}
-	f.finish(t, string(accepted.TaskID), "asset-front")
-	result, err := f.views.Continue(ctx, "owner-a", "session-a", f.run.ID, string(accepted.TaskID), "turn-a")
-	if err != nil || !result.Paused || result.Reason != threeview.ReasonBudgetNotCovered || result.TaskID != "" {
-		t.Fatalf("continuation without plan = %+v err=%v", result, err)
-	}
-	if left := f.step(t, "left"); left.TaskID != "" || left.Phase != skillrun.Planned {
-		t.Fatalf("left was submitted without a plan: %+v", left)
-	}
-	if f.gateway.submits != 1 {
-		t.Fatalf("submissions = %d, want only the front view", f.gateway.submits)
-	}
-}
-
 // The Agent tool starts the front view, then reuses its own call to finish the
 // required views inside the approved plan and returns one completed receipt
 // with the accepted pictures (#243). Strict mode never enters this path.
@@ -803,51 +741,6 @@ func TestAutoModeMakesTheRightViewForAFourViewRequest(t *testing.T) {
 	}
 }
 
-// #663: a budget plan covers the required views only, so include_right changes
-// nothing in the budget mode: the right view stays the person's choice.
-func TestBudgetModeIgnoresIncludeRight(t *testing.T) {
-	f := newContinuationFixture(t, true)
-	order, last := f.continueAll(t, true, f.startFront(t))
-	if len(order) != 2 || last.Paused || len(last.Completed) != 3 {
-		t.Fatalf("budget series = %v, last %+v", order, last)
-	}
-	if right := f.step(t, "right"); right.TaskID != "" {
-		t.Fatalf("the budget mode started the right view: %+v", right)
-	}
-}
-
-// #663: the strict mode still does not continue, whatever the request asks.
-func TestStrictModeIgnoresIncludeRight(t *testing.T) {
-	f := newContinuationFixtureWithMode(t, false, "manual")
-	ctx := context.Background()
-	if ok, err := f.views.CanContinue(ctx, "owner-a", "session-a", f.run.ID); err != nil || ok {
-		t.Fatalf("strict mode can continue: %v %v", ok, err)
-	}
-	if _, _, err := f.runtime.PrepareStep(ctx, "owner-a", f.run.ID, "front"); err != nil {
-		t.Fatal(err)
-	}
-	// #702: strict asks for every step, the front view too; the person approves it.
-	_, grant, err := f.runtime.RequestAgentGrant(ctx, "owner-a", f.run.ID, "front", "turn-a")
-	if err != nil || grant.Status != executiongrant.Pending {
-		t.Fatalf("front grant = %+v err=%v", grant, err)
-	}
-	if _, err := f.repo.DecideExecutionGrant(ctx, "owner-a", grant.RequestID, "owner-a", executiongrant.Approve); err != nil {
-		t.Fatal(err)
-	}
-	_, accepted, err := f.runtime.SubmitStep(ctx, "owner-a", f.run.ID, "front")
-	if err != nil {
-		t.Fatal(err)
-	}
-	f.finish(t, string(accepted.TaskID), "asset-front")
-	result, err := f.views.ContinueWith(ctx, "owner-a", "session-a", f.run.ID, string(accepted.TaskID), "turn-a", true)
-	if err != nil || !result.Paused || result.TaskID != "" {
-		t.Fatalf("strict continuation = %+v err=%v", result, err)
-	}
-	if f.gateway.submits != 1 {
-		t.Fatalf("submissions = %d, want only the front view", f.gateway.submits)
-	}
-}
-
 // toolFor builds the create_three_view tool over the fixture, the way the chat
 // turn runs it, and the command of one call with the given arguments.
 func (f *continuationFixture) toolFor(t *testing.T, arguments string) (*agenttools.Executor, chat.ToolCommand) {
@@ -948,9 +841,9 @@ func TestAgentToolMakesAllFourViewsInOneCallInAutoMode(t *testing.T) {
 	}
 }
 
-// #663: the strict mode keeps the card: the call does not continue the views.
-// Since #702 strict asks for every step, so the call already stops at the
-// front view's approval card and submits nothing.
+// #702: strict asks for every step, so the call stops at the front view's
+// approval card and submits nothing until the person approves it (#808: that
+// approval then carries the rest of the group, see three_view_consent_808_test.go).
 func TestAgentToolStopsAfterTheFrontViewInStrictMode(t *testing.T) {
 	f := newContinuationFixtureWithMode(t, false, "manual")
 	executor, command := f.toolFor(t, `{"subject_type":"humanoid","include_right":true}`)

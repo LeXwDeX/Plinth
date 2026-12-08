@@ -6,7 +6,7 @@ import type { VersionTile } from '@/lib/workspace/versions';
 function tile(key: string, domain: 'image' | 'model', version: number, parents: string[] = [], status: VersionTile['status'] = 'ready'): VersionTile {
   return {
     key, taskId: key, taskIds: [key], domain, version, status, progress: 0, capability: '', createdAt: '', assets: [], thumbnailUrl: '',
-    groupLabel: '', groupComplete: false, slots: [], views: [], failure: '',
+    groupLabel: '', groupComplete: false, slots: [], views: [], requestedViews: 0, failure: '',
     origin: 'task', operation: '', captureId: '', size: null,
     parents: parents.map((parent) => ({ key: parent, known: parent !== '', kind: 'source_task', evidence: 'recorded', link: 'process' })) as VersionTile['parents'],
   };

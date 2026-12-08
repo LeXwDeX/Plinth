@@ -14,7 +14,7 @@ import type { VersionTile } from './versions';
 const asset = (id: string, kind: 'image' | 'model', url: string, mediaType: string) => ({ id, role: kind, variant: '', mediaType, ordinal: 0, url, kind });
 const tile = (key: string, patch: Partial<VersionTile>): VersionTile => ({
   key, taskId: key, taskIds: [key], domain: 'image', version: 1, status: 'ready', progress: 1, capability: '',
-  createdAt: '', assets: [], thumbnailUrl: '', groupLabel: '', groupComplete: true, slots: [], views: [], parents: [], failure: '', origin: 'task', operation: '', captureId: '', size: null, ...patch,
+  createdAt: '', assets: [], thumbnailUrl: '', groupLabel: '', groupComplete: true, slots: [], views: [], requestedViews: 0, parents: [], failure: '', origin: 'task', operation: '', captureId: '', size: null, ...patch,
 });
 const label = (item: VersionTile) => `${item.domain === 'model' ? '3D' : '2D'} v${item.version}`;
 
