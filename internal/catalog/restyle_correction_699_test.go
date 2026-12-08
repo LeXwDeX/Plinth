@@ -46,58 +46,33 @@ func TestShippedRefineImageFixesTheProportionCorrection_699(t *testing.T) {
 	}
 }
 
-// #871: when the proportion card opens is written once, as its own craft brief
-// that follows refine_image and carries no domain filter (a 3D workspace's
-// auto turn offers refine_image too); the refine_image description carries
-// neither the trigger nor the card format, and image2d_production does not
-// repeat the trigger.
-// The trigger and the card's format share one sentence, so a model that
-// judges "open a card" also reads how the options name the step (dev-test
-// sampling saw cards whose options carried no refine_image step).
-func TestShippedProportionCardTriggerIsWrittenOnce_871(t *testing.T) {
+// #871: the proportion card trigger stays in the refine_image description,
+// written once. Moving it into its own craft brief (restyle-proportion,
+// Catalog 871.2 to 871.4) made real-chat sampling worse (S1 11/13 with the
+// rule in the tool description, 6/10 after the first move, 0/10 after the
+// second): the further the rule sits from the tool description, the less it
+// is followed. Do not move it again.
+func TestShippedProportionCardTriggerStaysInTheToolDescription_871(t *testing.T) {
 	product, err := catalog.LoadDefault()
 	if err != nil {
 		t.Fatal(err)
 	}
 	chat := product.Application().Chat
-	const trigger = "换画风时所有风格图都没有站立全身、用户也没给头身比，先用 ask_choice 开 next_step 比例卡（"
-	// The card's format, written next to the trigger, and the closing that keeps the reply from submitting.
-	formats := []string{"2 到 4 项", "step={tool: refine_image, capability: image-to-image}", "可自己输入头身比", "），本回复不提交"}
-	var restyle catalog.ChatAgentCraftPrompt
 	for _, prompt := range chat.Agent.CraftPrompts {
-		if strings.Contains(prompt.Text, trigger) {
-			if restyle.ID != "" {
-				t.Fatalf("the trigger is in craft briefs %q and %q", restyle.ID, prompt.ID)
-			}
-			restyle = prompt
+		if prompt.ID == "restyle-proportion" {
+			t.Error("the restyle-proportion craft brief is back; #871: moving the trigger into a craft brief gave S1 0/10")
 		}
-		if prompt.ID != "restyle-proportion" && (strings.Contains(prompt.Text, "比例卡") || strings.Contains(prompt.Text, "站立全身")) {
-			t.Errorf("craft brief %q repeats the proportion card trigger", prompt.ID)
+		if strings.Contains(prompt.Text, "比例卡") || strings.Contains(prompt.Text, "站立全身") || strings.Contains(prompt.Text, "standing full body") {
+			t.Errorf("craft brief %q repeats the proportion card trigger; it belongs in the refine_image description only", prompt.ID)
 		}
 	}
-	if restyle.ID != "restyle-proportion" {
-		t.Fatalf("the trigger is not in the restyle-proportion craft brief (found %q)", restyle.ID)
-	}
-	for _, format := range formats {
-		if !strings.Contains(restyle.Text, format) {
-			t.Errorf("the restyle-proportion brief lacks the card format %q", format)
-		}
-	}
-	if restyle.WhenDomain != "" || len(restyle.WhenBriefAny) != 0 {
-		t.Errorf("the restyle-proportion brief is filtered by domain %q or brief %v; it must follow the tool alone", restyle.WhenDomain, restyle.WhenBriefAny)
-	}
-	if len(restyle.WhenToolsAny) != 1 || restyle.WhenToolsAny[0] != "refine_image" {
-		t.Errorf("when_tools_any = %v, want [refine_image]", restyle.WhenToolsAny)
-	}
+	const trigger = "when no style picture shows a standing full body, first open ask_choice kind next_step"
 	raw, err := os.ReadFile("default_catalog.json")
 	if err != nil {
 		t.Fatal(err)
 	}
 	if got := strings.Count(string(raw), trigger); got != 1 {
-		t.Errorf("the trigger appears %d times in the Catalog, want 1", got)
-	}
-	if got := strings.Count(string(raw), formats[1]); got != 1 {
-		t.Errorf("the card's step format appears %d times in the Catalog, want 1", got)
+		t.Errorf("the trigger appears %d times in the Catalog, want 1 (in the refine_image description)", got)
 	}
 	var refine catalog.ChatToolSchema
 	for _, tool := range chat.Tools {
@@ -108,20 +83,7 @@ func TestShippedProportionCardTriggerIsWrittenOnce_871(t *testing.T) {
 	if refine.Name == "" {
 		t.Fatal("refine_image is not declared")
 	}
-	for _, repeated := range []string{
-		"no style picture shows a standing full body",
-		"submit no generation in that reply",
-		"first open ask_choice",
-		"A proportion card is",
-		"ask_choice kind next_step",
-		"2 to 4 options",
-		"image-to-image as its step",
-	} {
-		if strings.Contains(refine.Description, repeated) {
-			t.Errorf("the refine_image description repeats the trigger %q", repeated)
-		}
-	}
-	if !strings.Contains(refine.Description, "When the proportions can be read from a style picture they are part of the style.") {
-		t.Error("the refine_image description lost the proportions-are-style sentence")
+	if !strings.Contains(refine.Description, trigger) {
+		t.Error("the refine_image description lost the proportion card trigger")
 	}
 }
