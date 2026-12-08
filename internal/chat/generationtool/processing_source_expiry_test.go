@@ -57,6 +57,10 @@ func TestAnimationOfAnExpiredRiggingTaskSaysWhy(t *testing.T) {
 	result, _ := h.run("process_model", `{"step":"animation","source_task_id":"old-rig","action_id":3}`)
 	// #326: the reason per service, then what works: rigging the saved file again first.
 	h.expectRejected(result, "no longer keeps (past its retention)")
+	if result.NotFailure {
+		// #832: an expired source cannot be fixed by an answer: a failed step.
+		t.Fatalf("an expired source is not a question for the person: %+v", result)
+	}
 	h.expectRejected(result, "rigging can run on old-rig first")
 
 	listed, err := h.executor.ListSessionModels(context.Background(), "owner-a", "session-a")

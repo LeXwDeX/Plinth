@@ -34,4 +34,8 @@ func TestAskChoiceRefusesASecondCardOfTheSameReplyInSchemaWords_615(t *testing.T
 	if err != nil || !result.NoSubmission || result.Error != "本轮已经打开了一张选择卡，等用户在卡上回答。" {
 		t.Fatalf("second card = %+v %v", result, err)
 	}
+	if !result.NotFailure {
+		// #832: the first card still waits; this refusal is not a failure to tell.
+		t.Fatalf("second card refusal counts as a failure: %+v", result)
+	}
 }

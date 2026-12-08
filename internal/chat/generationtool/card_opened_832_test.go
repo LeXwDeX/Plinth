@@ -160,3 +160,24 @@ func TestModelCardCarriesItsOwnQuestion_832(t *testing.T) {
 		t.Fatalf("question = %q leaks internal wording", card.Question)
 	}
 }
+
+// #832: without a card store the workspace conflict is the plain refusal that
+// asks the person which model to keep (service_confirmation_required). It is a
+// question, not a failed step, so a reply that ends at another card does not
+// say the step failed.
+func TestWorkspaceConflictRefusalIsAQuestionNotAFailure_832(t *testing.T) {
+	h := newWorkspaceModelHarness(t)
+	tool := h.tool(t, "create_concept_sketch")
+	executor := h.executor(t, nil)
+	result, err := executor.Execute(context.Background(),
+		h.command(tool, generation.TextToImage, "nano-banana-2", conceptArtBrief(), "call-1"), nil)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if !result.NoSubmission || result.ChoiceOpened || result.Error == "" || !strings.Contains(result.AgentContent, "service_confirmation_required") {
+		t.Fatalf("result = %+v, want the plain confirmation refusal", result)
+	}
+	if !result.NotFailure || result.Failed {
+		t.Fatalf("the question about the model counts as a failure: %+v", result)
+	}
+}

@@ -49,6 +49,10 @@ func TestAgentAsksBeforePayingForAnotherModelThanTheSelectedOne(t *testing.T) {
 	if !result.NoSubmission || len(h.gateway.frozen) != 0 || h.gateway.submitCount != 0 {
 		t.Fatalf("the Agent paid for another model without asking: %+v frozen=%d", result, len(h.gateway.frozen))
 	}
+	if result.Failed || !result.NotFailure {
+		// #832: the text in Error is a question for the person, not a failure.
+		t.Fatalf("question marked as a failure: %+v", result)
+	}
 	content := h.content(result)
 	message, _ := content["error"].(string)
 	if content["source_confirmation_required"] != true || content["success"] != false ||

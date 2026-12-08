@@ -218,6 +218,10 @@ func TestRequiredReferenceImageComesFromTheTurnOrIsAskedFor(t *testing.T) {
 			h, _ := choiceHarness(t, "auto")
 			result, _ := h.runAs("owner-a", "session-a", "retexture_model", call, history)
 			h.expectRejected(result, "Ask the person to attach exactly one image")
+			if !result.NotFailure || result.Failed {
+				// #832: the text asks the person to attach an image.
+				t.Fatalf("a request for the person's image counts as a failure: %+v", result)
+			}
 		})
 	}
 }

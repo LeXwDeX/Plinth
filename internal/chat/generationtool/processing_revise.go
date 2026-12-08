@@ -164,7 +164,8 @@ func (executor *Executor) revisionDecisionRefusal(command chat.ToolCommand, conf
 		"success": false, "error": executor.localized(command, text),
 		"next_action": "ask_user", "user_decision_required": true,
 	})
-	return chat.ToolResult{AgentContent: string(content), Error: text, NoSubmission: true}, nil
+	// The person decides whether to charge again: not a failure to tell (#832).
+	return chat.ToolResult{AgentContent: string(content), Error: text, NoSubmission: true, NotFailure: true}, nil
 }
 
 func (executor *Executor) approvalRequiredRefusal(command chat.ToolCommand, config *catalog.ChatToolProcessingSchema) (chat.ToolResult, error) {
@@ -176,7 +177,8 @@ func (executor *Executor) approvalRequiredRefusal(command chat.ToolCommand, conf
 		"success": false, "approval_required": true,
 		"error": executor.localized(command, text), "next_action": "ask_user",
 	})
-	return chat.ToolResult{AgentContent: string(content), Error: text, NoSubmission: true}, nil
+	// The person approves the revision: not a failure to tell (#832).
+	return chat.ToolResult{AgentContent: string(content), Error: text, NoSubmission: true, NotFailure: true}, nil
 }
 
 // revisedPlanResult is the ordinary plan result plus the revision note.

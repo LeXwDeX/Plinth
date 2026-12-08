@@ -1042,7 +1042,9 @@ func (e *Executor) askChoiceCard(ctx context.Context, command chat.ToolCommand) 
 			if message == "" {
 				message = "choice card not opened: this reply already opened a card that is still pending; wait for the person's answer instead of calling ask_choice again"
 			}
-			return chat.ToolResult{Error: message, NoSubmission: true}
+			// The first card still waits for the person: this refusal is not a
+			// failure to tell them of (#832).
+			return chat.ToolResult{Error: message, NoSubmission: true, NotFailure: true}
 		}
 		return chat.ToolResult{Error: "choice card not opened", NoSubmission: true}
 	}

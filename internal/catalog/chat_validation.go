@@ -248,6 +248,9 @@ func validateChat(schema ChatSchema, content ContentSchema, runtime RuntimeSchem
 	if err := validateModelChoiceCardQuestion(schema.Presentation.Messages); err != nil {
 		return err
 	}
+	if err := validateCardFailureNotice(schema.Presentation.Messages); err != nil {
+		return err
+	}
 	if schema.API.Fields.AttachmentPurposes != "" {
 		if strings.TrimSpace(schema.API.Attachment.Purpose) == "" || schema.API.Attachment.Purpose == schema.API.Attachment.ImageSlot {
 			return fmt.Errorf("api.attachment.purpose 无效")
@@ -4748,6 +4751,23 @@ func validateModelChoiceCardQuestion(messages ChatMessageTexts) error {
 	rest := strings.NewReplacer("{workspace}", "", "{recommended}", "").Replace(question)
 	if strings.ContainsAny(rest, "{}") {
 		return errors.New("presentation.model_choice_card_question 只能含 {workspace}、{recommended} 占位符（#832）")
+	}
+	return nil
+}
+
+// validateCardFailureNotice requires the notice a reply gives when a failed
+// tool of the card's round would otherwise go unmentioned (#832), and the
+// notice to use only the placeholder the orchestrator fills.
+func validateCardFailureNotice(messages ChatMessageTexts) error {
+	notice := messages.CardFailureNotice
+	if strings.TrimSpace(notice) == "" {
+		return errors.New("presentation.card_failure_notice 不能为空（#832）")
+	}
+	if !strings.Contains(notice, "{step}") {
+		return errors.New("presentation.card_failure_notice 必须含 {step} 占位符（#832）")
+	}
+	if strings.ContainsAny(strings.ReplaceAll(notice, "{step}", ""), "{}") {
+		return errors.New("presentation.card_failure_notice 只能含 {step} 占位符（#832）")
 	}
 	return nil
 }

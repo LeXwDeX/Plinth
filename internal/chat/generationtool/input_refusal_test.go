@@ -74,6 +74,10 @@ func TestReferenceRefusalReachesAgentWithItsReason(t *testing.T) {
 			if err != nil || !result.NoSubmission || result.Error != reason {
 				t.Fatalf("result=%+v error=%v", result, err)
 			}
+			if !result.Failed || result.NotFailure {
+				// #832: a refusal is a failed step the person may need to hear of.
+				t.Fatalf("result=%+v, want it marked Failed", result)
+			}
 			var content map[string]any
 			if err := json.Unmarshal([]byte(result.AgentContent), &content); err != nil {
 				t.Fatal(err)

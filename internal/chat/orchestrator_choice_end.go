@@ -75,6 +75,57 @@ func (orchestrator *Orchestrator) noteWaitingCards(ctx context.Context, command 
 	}
 }
 
+// forgetAnsweredCards drops, after a round of tools, the registered cards that
+// were answered meanwhile (#832): a tool of the round may run the step a card
+// offered and settle it, and a reply whose only card was answered no longer
+// ends at a card. A card replaced by a newer one stays registered while the
+// newer card waits. Some registrations name no stored card of their own (a
+// second call that shares the reply's open model card, an older card replaced
+// by a newer one): once the reply has answered cards and none still waits,
+// they are dropped too, so an answered card cannot keep standing through them.
+// A store that cannot be read changes nothing.
+func (orchestrator *Orchestrator) forgetAnsweredCards(ctx context.Context, command ProcessTurn, opened *choiceOpenedCalls) {
+	if !opened.any() {
+		return
+	}
+	choices, err := orchestrator.service.ListChoices(ctx, command.OwnerID, command.SessionID)
+	if err != nil {
+		return
+	}
+	pending := false
+	var answered []string
+	for _, choice := range choices {
+		if choice.AssistantMessageID != command.AssistantMessageID {
+			continue
+		}
+		switch choice.State {
+		case ChoicePending:
+			pending = true
+		case ChoiceAnswered:
+			answered = append(answered, choice.CallID)
+		}
+	}
+	if !pending && len(answered) > 0 {
+		opened.clear()
+		return
+	}
+	for _, callID := range answered {
+		opened.forget(callID)
+	}
+}
+
+func (opened *choiceOpenedCalls) forget(callID string) {
+	opened.mu.Lock()
+	delete(opened.ids, callID)
+	opened.mu.Unlock()
+}
+
+func (opened *choiceOpenedCalls) clear() {
+	opened.mu.Lock()
+	clear(opened.ids)
+	opened.mu.Unlock()
+}
+
 // onlyOpened reports whether every call of the round opened a card (and the
 // round has a call at all).
 func (opened *choiceOpenedCalls) onlyOpened(calls []agents.ToolCall) bool {
@@ -108,4 +159,16 @@ func (opened *choiceOpenedCalls) any() bool {
 // not left with a bare card.
 func (opened *choiceOpenedCalls) endsAtCard(calls []agents.ToolCall, replyText string) bool {
 	return strings.TrimSpace(replyText) != "" && opened.onlyOpened(calls)
+}
+
+// failedStep reports whether a tool result says its step did not get done
+// (#832): the tool marked it Failed, or it carries an Error text (the
+// historical form of most tools). A result that only opened a card, one the
+// tool marked NotFailure (a question for the person), and the person's own
+// refusal of an approval (plain text, no Error) are not failures.
+func failedStep(result ToolResult) bool {
+	if result.ChoiceOpened {
+		return false
+	}
+	return result.Failed || (result.Error != "" && !result.NotFailure)
 }

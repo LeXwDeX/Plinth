@@ -87,6 +87,10 @@ func (h *processingHarness) assertAsksAboutService(result chat.ToolResult) (map[
 	if content["success"] != false || content["service_confirmation_required"] != true || message == "" {
 		h.t.Fatalf("result = %v", content)
 	}
+	if !result.NotFailure || result.Failed {
+		// #832: the question for the person is not a failed step.
+		h.t.Fatalf("the question about the service counts as a failure: %+v", result)
+	}
 	if found := offeringIDPattern.FindString(message); found != "" {
 		h.t.Fatalf("the text names an internal ID %q: %s", found, message)
 	}

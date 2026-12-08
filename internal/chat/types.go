@@ -281,6 +281,12 @@ type TurnCheckpoint struct {
 	WaitingCallID string    `json:"waiting_call_id,omitempty"`
 	WaitDeadline  time.Time `json:"wait_deadline,omitempty"`
 	HadToolError  bool      `json:"had_tool_error,omitempty"`
+	// FailedSteps are the tools whose calls of this round returned a failed
+	// result (#832), in call order and without repeats. Each round starts a
+	// new checkpoint, so a step that failed in an earlier round and was done
+	// again in a later one is not listed. It is kept with the checkpoint so a
+	// turn woken or restarted after the round still knows what failed.
+	FailedSteps []string `json:"failed_steps,omitempty"`
 	// Background records that the person chose to stop waiting while the
 	// Tasks of Waiting keep running (#137). The next Process of the turn ends
 	// it without cancelling them, also after a restart, and a stop that comes
@@ -343,6 +349,14 @@ func (checkpoint TurnCheckpoint) WithoutRequests() TurnCheckpoint {
 func (checkpoint *TurnCheckpoint) markUnexecuted(callID string) {
 	if !slices.Contains(checkpoint.UnexecutedCalls, callID) {
 		checkpoint.UnexecutedCalls = append(checkpoint.UnexecutedCalls, callID)
+	}
+}
+
+// noteFailedStep records that a call of this round failed (#832), once per
+// tool.
+func (checkpoint *TurnCheckpoint) noteFailedStep(name string) {
+	if name != "" && !slices.Contains(checkpoint.FailedSteps, name) {
+		checkpoint.FailedSteps = append(checkpoint.FailedSteps, name)
 	}
 }
 
