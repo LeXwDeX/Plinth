@@ -1076,8 +1076,12 @@ class OncePerTree(unittest.TestCase):
     def test_a_docs_fast_path_success_on_the_sha_itself_does_not_stand_in_for_the_full_gates(self):
         # --no-docs-fast-path asks for the full gates; an earlier fast path success on the same SHA never ran them.
         docs = self.success(f'{run.DOCS_FAST_PATH_TESTS_LABEL}: 3/3 checks passed; tree={self.tree[:12]}')
+        code, out, read, full = self.main(self.merge, {self.merge: docs})
+        self.assertEqual((code, full, read), (2, True, [self.merge, self.head]))
+        # A full gates success on a commit with the same tree still covers it (once per tree).
         code, out, read, full = self.main(self.merge, {self.merge: docs, self.head: self.success()})
-        self.assertEqual((code, full, read), (2, True, [self.merge]))
+        self.assertEqual((code, full, read), (0, False, [self.merge, self.head]))
+        self.assertIn(self.head, out)
 
     def test_a_status_that_cannot_be_read_warns_and_the_run_goes_on(self):
         def unreadable(slug, commit, repo):

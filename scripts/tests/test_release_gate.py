@@ -832,6 +832,20 @@ class CIPathTests(unittest.TestCase):
         self.assertEqual(runs, [{"status": "completed", "conclusion": "failure", "runner": None}])
         self.assertEqual(gate.runs_result(runs), ("failure", None))
 
+    def test_a_malformed_gh_runs_reply_is_a_read_error_not_a_crash(self):
+        replies = [[], {"workflow_runs": "x"}, {"workflow_runs": [1]},
+                   {"workflow_runs": [{"head_sha": HEAD, "event": "workflow_dispatch", "status": "completed",
+                                       "conclusion": "success"}]}]
+        for reply in replies:
+            with self.subTest(reply=reply):
+                def gh(command, **kwargs):
+                    return subprocess.CompletedProcess(command, 0, json.dumps(reply).encode("utf-8"), b"")
+                with mock.patch.object(gate, "git", return_value="https://github.com/o/r.git"), \
+                        mock.patch.object(gate.subprocess, "run", side_effect=gh):
+                    states = gate.ci_states([HEAD], {}, fetch=lambda sha: None, runs_fetch=gate.gh_runs_fetch("/repo"))
+                self.assertIsNone(states[HEAD]["state"])
+                self.assertTrue(states[HEAD]["error"])
+
     def test_the_runner_of_a_job_comes_from_its_labels(self):
         self.assertEqual(gate.runner_kind(["self-hosted", "Linux", "X64", "azure-f16"]), "self-hosted")
         self.assertEqual(gate.runner_kind(["ubuntu-latest"]), "github-hosted")

@@ -63,8 +63,9 @@ characters) to the state of its latest host-ci/gates status ("success", "failure
 revision it does not name has no status. Set, it replaces gh entirely (tests, offline runs).
 RELEASE_GATE_RUNS_FILE: the same for the ci.yml runs: a JSON object mapping a revision (full SHA, or a prefix
 of at least 8 characters) to a list of runs {"status", "conclusion", "runner"} where runner is "self-hosted",
-"github-hosted" or null (not determinable). Only when the status file is set and the runs file is not, the
-runs are not read at all.
+"github-hosted" or null (not determinable). Either file set replaces gh entirely, so the path without a file is
+not read at all: with only the status file there are no runs, with only the runs file there is no host-ci/gates
+status.
 """
 import argparse
 import json
@@ -266,19 +267,31 @@ def gh_runs_fetch(repo):
         result = subprocess.run(["gh", "api", endpoint], capture_output=True, check=False, timeout=60)
         if result.returncode:
             raise UsageError("gh api 失败：" + result.stderr.decode("utf-8", "replace").strip()[:200])
-        return json.loads(result.stdout.decode("utf-8"))
+        body = json.loads(result.stdout.decode("utf-8"))
+        if not isinstance(body, dict):
+            raise ValueError(f"gh api {endpoint} 返回的不是 JSON 对象")
+        return body
+
+    def listed(body, key):
+        # A malformed reply is a read failure (ValueError, reported per revision), never a crash of the gate.
+        items = body.get(key) or []
+        if not isinstance(items, list) or not all(isinstance(item, dict) for item in items):
+            raise ValueError(f"gh api 返回的 {key} 不是对象列表")
+        return items
 
     def fetch(sha):
         runs = read(f"repos/{slug}/actions/workflows/{CI_WORKFLOW}/runs?head_sha={sha}&event=workflow_dispatch&per_page=100")
         found = []
-        for run in runs.get("workflow_runs", []):
+        for run in listed(runs, "workflow_runs"):
             # The query already filters on both; a run of another commit or event is never evidence for `sha`.
             if run.get("head_sha") != sha or run.get("event") != "workflow_dispatch":
                 continue
             item = {"status": run.get("status"), "conclusion": run.get("conclusion"), "runner": None}
             if item["status"] == "completed" and item["conclusion"] == "success":
-                jobs = read(f"repos/{slug}/actions/runs/{run['id']}/jobs?per_page=100").get("jobs", [])
-                kinds = {runner_kind(job.get("labels")) for job in jobs}
+                if run.get("id") is None:
+                    raise ValueError("gh api 返回的运行缺少 id")
+                jobs = listed(read(f"repos/{slug}/actions/runs/{run['id']}/jobs?per_page=100"), "jobs")
+                kinds = {runner_kind(job.get("labels") if isinstance(job.get("labels"), list) else None) for job in jobs}
                 item["runner"] = kinds.pop() if len(kinds) == 1 else None
             found.append(item)
         return found
@@ -322,7 +335,8 @@ def ci_states(shas, env, fetch=None, runs_fetch=None):
     host-ci/gates (the dev-test host CI) and the manual ci.yml runs (#957 fallback chain). "path" names the path that
     succeeded (the preferred one when several did, see PATH_ORDER), None when none did; "source" names what a failed
     or missing state was read from. The files named by RELEASE_GATE_STATUS_FILE and RELEASE_GATE_RUNS_FILE replace gh;
-    with only the status file the runs are not read; without them and without gh every revision gets an error."""
+    with only the status file the runs are not read, with only the runs file the status is not read; without them and
+    without gh every revision gets an error."""
     shas = list(dict.fromkeys(shas))
     status_path, runs_path = env.get(STATUS_FILE_VARIABLE), env.get(RUNS_FILE_VARIABLE)
     status_table = runs_table = None

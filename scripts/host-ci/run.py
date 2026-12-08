@@ -38,7 +38,8 @@ looks, among the latest commits of origin/main (merge commits and the PR heads t
 with the same tree that has a `host-ci/gates` success and reuses that, naming the source SHA; nothing is run and
 no status is written for the target. A docs fast path success is reused only for a docs-only target. --force skips
 both lookups (a deliberate rerun). A status that cannot be read (no gh, no GitHub origin) only warns and the run
-goes on. The status it writes carries `tree=<12 hex digits>` so a later lookup can match on it.
+goes on. The status it writes carries `tree=<12 hex digits>` so a reader can see which tree it covers (the lookup
+itself compares the git trees of the commits, not this text).
 
 The gate logic is not in this tool: it is `scripts/verify-local.py` plus the image built
 from `Dockerfile.ci`. Any other runner can build that same image and run the same entry
@@ -502,7 +503,8 @@ def status_of(result):
         text = f'{passed}/{len(gates)} gates passed (verify-local --race, clean container)'
     if state == 'failure' and result.get('reasons'):
         text += f"; {result['reasons'][0]}"
-    # The tree goes last and is never cut, so a later lookup can match on it (#957).
+    # The tree goes last and is never cut, so a reader can see which tree the status covers (#957); the pre-run lookup
+    # compares the git trees of the commits, not this text.
     suffix = f"; tree={result['tree'][:12]}" if result.get('tree') else ''
     return state, text[:140 - len(suffix)] + suffix
 
@@ -551,9 +553,10 @@ def existing_gates_result(repo, sha, tree, docs_only):
     own = gates_status(slug, sha, repo)
     if own and covers(own):
         return 'sha', sha, own, slug
-    # A failure is run again; so is a docs fast path success when the full gates are wanted (--no-docs-fast-path, or the
-    # commit is no longer docs-only), since it never ran them.
-    if own and own['state'] in ('failure', 'error', 'success'):
+    # A failure is run again and not overridden by the tree. A docs fast path success never ran the full gates, so when
+    # they are wanted (--no-docs-fast-path, or the commit is no longer docs-only) it does not count, but a full gates
+    # success on a commit with the same tree still does (once per tree).
+    if own and own['state'] in ('failure', 'error'):
         return None
     for commit in same_tree_commits(repo, sha, tree):
         status = gates_status(slug, commit, repo)
