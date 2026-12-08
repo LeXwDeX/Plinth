@@ -237,7 +237,11 @@ def gh_fetch(repo):
                                 capture_output=True, check=False, timeout=60)
         if result.returncode:
             raise UsageError("gh api 失败：" + result.stderr.decode("utf-8", "replace").strip()[:200])
-        return latest_gates_state(json.loads(result.stdout.decode("utf-8")))
+        statuses = json.loads(result.stdout.decode("utf-8"))
+        # A malformed reply is a read failure (ValueError, reported per revision), never a crash of the gate.
+        if not isinstance(statuses, list) or not all(isinstance(item, dict) for item in statuses):
+            raise ValueError("gh api 返回的提交状态不是对象列表")
+        return latest_gates_state(statuses)
     return fetch
 
 
@@ -342,9 +346,11 @@ def ci_states(shas, env, fetch=None, runs_fetch=None):
     status_table = runs_table = None
     errors = {}
     if status_path:
+        # Like the runs file below: an unreadable file is a read failure of its path only, so a success on the other
+        # path still counts and the failure is reported when it does not.
         status_table, problem = read_table(status_path, STATUS_FILE_VARIABLE)
         if problem:
-            return {sha: {"state": None, "error": problem, "path": None, "source": CI_CONTEXT} for sha in shas}
+            errors["status"] = problem
     if runs_path:
         runs_table, problem = read_table(runs_path, RUNS_FILE_VARIABLE)
         if problem:
@@ -357,14 +363,18 @@ def ci_states(shas, env, fetch=None, runs_fetch=None):
     results = {}
     for sha in shas:
         status = runs = None
-        failures = []
+        failures, unread = [], []
         if status_table is not None:
             status = lookup(status_table, sha, None)
-        elif fetch is not None and not status_path:
+        elif status_path:
+            failures.append(errors["status"])
+        elif fetch is not None and not runs_path:
             try:
                 status = fetch(sha)
             except (UsageError, OSError, ValueError, subprocess.TimeoutExpired) as error:
                 failures.append(str(error))
+        else:
+            unread.append(CI_CONTEXT)
         if runs_table is not None:
             runs = lookup(runs_table, sha, [])
             runs = runs if isinstance(runs, list) else [runs]
@@ -375,6 +385,8 @@ def ci_states(shas, env, fetch=None, runs_fetch=None):
                 runs = runs_fetch(sha)
             except (UsageError, OSError, ValueError, subprocess.TimeoutExpired) as error:
                 failures.append(str(error))
+        else:
+            unread.append(f"{CI_WORKFLOW} 运行")
         run_state, runner = runs_result(runs or [])
         paths = []
         if status == "success":
@@ -389,7 +401,7 @@ def ci_states(shas, env, fetch=None, runs_fetch=None):
         # A path that could not be read may hold the success, so its read failure is reported even when the other
         # path has a non-success state (the row still fails, with the real reason).
         results[sha] = {"state": state, "path": None, "source": source if state else CI_CONTEXT,
-                        "error": "；".join(failures) if failures else None}
+                        "error": "；".join(failures) if failures else None, "unread": unread}
     return results
 
 
@@ -1080,8 +1092,10 @@ def ci_problem(row, head, revisions, ci):
     if status["error"]:
         return prefix + "读取失败：" + status["error"]
     if status["state"] is None:
+        unread = status.get("unread") or []
         return (f"{row['id']} 的证据是 CI，但 {revision} 没有 {CI_CONTEXT} 状态，"
-                f"也没有 {CI_WORKFLOW} 手动运行的成功记录")
+                f"也没有 {CI_WORKFLOW} 手动运行的成功记录"
+                + (f"（未读取：{'、'.join(unread)}）" if unread else ""))
     if status["state"] != "success":
         return (f"{row['id']} 的证据是 CI，但 {revision} 的 {status.get('source') or CI_CONTEXT} 是 "
                 f"{status['state']}，不是 success")

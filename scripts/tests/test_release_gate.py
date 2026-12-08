@@ -846,6 +846,32 @@ class CIPathTests(unittest.TestCase):
                 self.assertIsNone(states[HEAD]["state"])
                 self.assertTrue(states[HEAD]["error"])
 
+    def test_a_malformed_gh_statuses_reply_is_a_read_error_not_a_crash(self):
+        for reply in ({"message": "Not Found"}, ["x"]):
+            with self.subTest(reply=reply):
+                def gh(command, **kwargs):
+                    return subprocess.CompletedProcess(command, 0, json.dumps(reply).encode("utf-8"), b"")
+                with mock.patch.object(gate, "git", return_value="https://github.com/o/r.git"), \
+                        mock.patch.object(gate.subprocess, "run", side_effect=gh):
+                    states = gate.ci_states([HEAD], {}, fetch=gate.gh_fetch("/repo"), runs_fetch=lambda sha: [])
+                self.assertIsNone(states[HEAD]["state"])
+                self.assertIn("不是对象列表", states[HEAD]["error"])
+
+    def test_an_unreadable_status_file_is_a_read_error_of_its_path_only(self):
+        with tempfile.TemporaryDirectory() as folder:
+            Path(folder, "runs.json").write_text(json.dumps({OLD: self.one_run()}), encoding="utf-8")
+            env = {"RELEASE_GATE_STATUS_FILE": "/nonexistent/statuses.json",
+                   "RELEASE_GATE_RUNS_FILE": str(Path(folder, "runs.json"))}
+            states = gate.ci_states([HEAD, OLD], env)
+        self.assertEqual((states[OLD]["state"], states[OLD]["path"]), ("success", gate.PATH_SELF_HOSTED))
+        self.assertIsNone(states[HEAD]["state"])
+        self.assertIn("RELEASE_GATE_STATUS_FILE 不可读", states[HEAD]["error"])
+
+    def test_a_missing_result_names_the_path_that_was_not_read(self):
+        states = self.states(statuses={})
+        result = self.evaluate({OLD: states[OLD]})
+        self.assertIn("未读取：ci.yml 运行", "\n".join(result["reasons"]))
+
     def test_the_runner_of_a_job_comes_from_its_labels(self):
         self.assertEqual(gate.runner_kind(["self-hosted", "Linux", "X64", "azure-f16"]), "self-hosted")
         self.assertEqual(gate.runner_kind(["ubuntu-latest"]), "github-hosted")
