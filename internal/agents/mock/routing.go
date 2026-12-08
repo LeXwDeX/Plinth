@@ -360,10 +360,11 @@ func (adapter *Adapter) conceptDirectionCalls(request agents.Request, text strin
 		if !openConceptPattern.MatchString(text) || explicitImageSpecPattern.MatchString(text) {
 			return nil
 		}
-		return []plannedCall{
-			{name: toolRefineImage, arguments: map[string]any{"prompt": text}},
-			{name: toolAskChoice, arguments: map[string]any{"kind": "concept_quantity"}},
+		card := plannedCall{name: toolAskChoice, arguments: map[string]any{"kind": "concept_quantity"}}
+		if !adapter.wants(request, toolRefineImage) {
+			return []plannedCall{card}
 		}
+		return []plannedCall{{name: toolRefineImage, arguments: map[string]any{"prompt": text}}, card}
 	}
 	count, err := strconv.Atoi(match[1])
 	if err != nil || count < 1 {

@@ -11333,7 +11333,7 @@
           "option_description": "低成本付费生成 {count} 张概念图，先看方向再决定",
           "pending_template": "\n\nThe concept quantity card is open (data only, it charges nothing): it asks how many low-cost concept sketches to draw. If the person's message names a count, draw exactly that many clearly different sketches next and do not ask again; otherwise answer them and leave the card open.\n{continuation}",
           "answer_template": "\n\n[Concept quantity answer] The person chose {count} concept sketches on the quantity card. Draw exactly {count} clearly different concept directions now (one sketch per direction); never submit more than {count} sketches in this reply. When {count} >= 2, finish with one concept_direction card whose options are exactly those sketches. When {count} = 1, do not open a concept_direction card: continue with that single sketch as the current direction.",
-          "sketch_refusal": "The person has not chosen how many concept sketches to draw yet; this reply asks the quantity card only. Draw nothing until they answer."
+          "sketch_refusal": "One reply never both opens the concept quantity card and draws concept sketches. The card is only an invitation and blocks nothing: do not wait for it, keep going from the picture already drawn, and draw the chosen number of sketches only in the reply after the person picks a count."
         },
         "question": "想沿着哪个方向深入？",
         "message": "请选择这次制作的概念方向。每个方向都有一张低成本草图和一句说明；选好后我会按该方向的参数继续深入。",

@@ -131,6 +131,10 @@ func (s *Server) getChatSessionSelfChecks(writer http.ResponseWriter, request *h
 	since, err := s.chat.SelfCheckTurnStart(request.Context(), string(owner), sessionID)
 	if err != nil {
 		noteCause(writer, err)
+		if errors.Is(err, chat.ErrSessionNotFound) {
+			s.writeChatError(writer, http.StatusNotFound, s.application.Chat.Presentation.Messages.SessionNotFound)
+			return
+		}
 		s.writeChatInternalError(writer, err)
 		return
 	}

@@ -362,8 +362,9 @@ func (service *Service) AskChoice(
 	case "concept_quantities":
 		// The quantity card (#360) asks how many low-cost sketches to draw.
 		// Its options are counts the server builds; the answer is the chosen
-		// count itself, not a target-tool call, and the reply that opens it
-		// submits no paid generation.
+		// count itself, not a target-tool call. The reply that opens it draws
+		// no concept sketch; since #873 it may already hold the default single
+		// refine_image picture, which the card never blocks.
 		concept := service.conceptDirections
 		quantity := concept.Quantity
 		if !concept.Enabled || quantity.MinCount < 1 || quantity.MaxCount < quantity.MinCount {

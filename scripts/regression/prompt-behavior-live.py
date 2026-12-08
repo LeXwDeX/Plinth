@@ -42,9 +42,9 @@ THREE_D = ("text-to-3d", "image-to-3d")
 TWO_D_TOOLS = ("refine_image", "create_concept_sketch")
 CHOICE = "ask_choice"
 QUANTITY_KIND = "concept_quantity"
-ENGINE_WORDS = ("引擎", "unity", "unreal", "godot", "engine")
-PLATFORM_WORDS = ("平台", "手机", "主机", "网页", "xr", "platform")
-RIG_WORDS = ("绑骨", "骨骼", "骨架", "rig", "skeleton")
+ENGINE_WORDS = ("引擎", "unity", "unreal", "godot", "engine", "engines")
+PLATFORM_WORDS = ("平台", "手机", "主机", "网页", "xr", "platform", "platforms")
+RIG_WORDS = ("绑骨", "骨骼", "骨架", "rig", "rigs", "rigged", "rigging", "skeleton")
 SETTLE_SECONDS = 240
 MAX_FOLLOW_UPS = 3
 FOLLOW_UP = "按你的建议来，直接做。"
@@ -70,16 +70,25 @@ def questions(text):
 
 
 def mentions(text, words):
+    """Whether `text` names one of `words`. ASCII words match whole words only, so "rig" does not match "right",
+    "original" or "trigger"; other words (Chinese) match as substrings."""
     lowered = (text or "").lower()
-    return any(word in lowered for word in words)
+    for word in words:
+        if word.isascii():
+            if re.search(rf"(?<![a-z]){re.escape(word)}(?![a-z])", lowered):
+                return True
+        elif word in lowered:
+            return True
+    return False
 
 
 def card_text(card):
-    """The question and every option of a choice card, as one string."""
+    """The question, message and option labels of a choice card, as one string. Option descriptions are left out:
+    the Schema's purpose-card descriptions mention rigging and engine import, which is not a question about them."""
     parts = [str(card.get("question") or ""), str(card.get("message") or "")]
     for option in card.get("options") or []:
         if isinstance(option, dict):
-            parts.extend(str(option.get(key) or "") for key in ("label", "description"))
+            parts.append(str(option.get("label") or ""))
     return " ".join(parts)
 
 

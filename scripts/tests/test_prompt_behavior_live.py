@@ -84,6 +84,23 @@ class FactsTests(unittest.TestCase):
         # a card option counts
         self.assertTrue(self.facts([], [assistant("")], [card(question="角色需要绑骨吗？", options=["需要", "不需要"])])["asked_rig"])
 
+    def test_english_words_match_whole_words_only(self):
+        # "rig" inside "right", "original" or "trigger" is no rigging question
+        facts = self.facts([], [assistant("Is the right side the original look? Should it trigger an effect?")])
+        self.assertFalse(facts["asked_rig"])
+        self.assertTrue(self.facts([], [assistant("Does the character need rigging?")])["asked_rig"])
+        self.assertTrue(self.facts([], [assistant("Should I rig it?")])["asked_rig"])
+        # plurals still count once the match is whole-word
+        plural = self.facts([], [assistant("Which engines and platforms should it target?")])
+        self.assertTrue(plural["asked_engine"] and plural["asked_platform"])
+
+    def test_a_purpose_card_description_is_not_a_question(self):
+        # the Schema's game-character purpose describes rigging and engine import; picking a purpose asks neither
+        purpose = card(question="这个模型做什么用？", options=["游戏角色", "游戏道具"])
+        purpose["options"][0]["description"] = "游戏或实时应用中的角色；控制面数并保留 UV，便于绑骨、动画与引擎导入。"
+        facts = self.facts([], [assistant("")], [purpose])
+        self.assertFalse(facts["asked_rig"] or facts["asked_engine"])
+
     def test_three_d_tasks_are_counted_apart_from_two_d(self):
         facts = self.facts([task("a", "text-to-3d"), task("b", "image-to-image")])
         self.assertEqual((facts["two_d"], facts["three_d"]), (1, 1))

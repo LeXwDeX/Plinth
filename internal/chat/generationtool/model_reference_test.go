@@ -9,6 +9,7 @@ import (
 	"image/color"
 	"image/png"
 	"sort"
+	"strconv"
 	"strings"
 	"sync"
 	"testing"
@@ -438,8 +439,17 @@ func TestSelfCheckRoundLimitCountsFromTheLatestUserMessage(t *testing.T) {
 	time.Sleep(5 * time.Millisecond)
 	secondMessage := time.Now()
 	for round := 1; round <= schema.Limits.MaxRoundsPerResult; round++ {
-		if result := inspect(secondMessage); result.Error != "" {
+		result := inspect(secondMessage)
+		if result.Error != "" {
 			t.Fatalf("round %d of the second message refused: %+v", round, result)
+		}
+		// The receipt names the stored evidence's own cumulative round, while
+		// the counters show what this message used.
+		block, _ := reviewPayload(t, result)["self_check"].(map[string]any)
+		stored := strconv.Itoa(schema.Limits.MaxRoundsPerResult + round)
+		if message, _ := block["message"].(string); !strings.Contains(message, "第 "+stored+" 轮") ||
+			block["rounds_used"] != float64(round) {
+			t.Fatalf("round %d of the second message: self_check = %v", round, block)
 		}
 	}
 	if over := inspect(secondMessage); over.Error == "" || !strings.Contains(over.Error, "自检上限") {

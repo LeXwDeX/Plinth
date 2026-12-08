@@ -108,8 +108,15 @@ func (executor *Executor) checkRecordedMessage(command chat.ToolCommand, record 
 	kind string) string {
 	texts := executor.selfChecks.Schema().Texts
 	counters := executor.selfCheckCounts(command, record)
+	// The recorded round is the stored evidence's own, cumulative round (#873):
+	// the per-message counters start at 0 and would name a round the record
+	// does not have.
+	round := counters.RoundsUsed
+	if count := len(record.Checks); count > 0 {
+		round = record.Checks[count-1].Round
+	}
 	parts := []string{executor.fillText(command, texts.CheckRecorded,
-		"{kind}", kind, "{round}", strconv.Itoa(counters.RoundsUsed))}
+		"{kind}", kind, "{round}", strconv.Itoa(round))}
 	switch kind {
 	case chat.SelfCheckKindInspect:
 		if remaining := counters.RoundsLimit - counters.RoundsUsed; remaining > 0 {

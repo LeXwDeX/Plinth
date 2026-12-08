@@ -6084,6 +6084,11 @@ def scenario_self_check(work, stack_binary, processes, catalog):
         # of its own message and is never refused; the result says so.
         correction_blocks = []
         for attempt in range(2):
+            # Only a receipt that appears after this attempt's message is its own:
+            # an earlier attempt's receipt carries the same per-message count.
+            parsed, _ = _self_check_results_recent(work, session, "corrections_used")
+            seen = sum(1 for item in parsed if isinstance(item.get("self_check"), dict)
+                       and item.get("self_check", {}).get("corrections_used", 0) >= 1)
             step, why, _ = agent_tool_turn(
                 api, session,
                 f"修一下第 {attempt + 1} 次 " + _work_ledger_marker(
@@ -6095,10 +6100,10 @@ def scenario_self_check(work, stack_binary, processes, catalog):
             while time.time() < deadline and result_item is None:
                 parsed, _ = _self_check_results_recent(work, session, "corrections_used")
                 # Each receipt counts the corrections of its own message (#873):
-                # the newest one is this attempt's once there are attempt + 1.
+                # the newest one is this attempt's once there are more than before it.
                 candidates = [item for item in parsed if isinstance(item.get("self_check"), dict)
                               and item.get("self_check", {}).get("corrections_used", 0) >= 1]
-                if len(candidates) >= attempt + 1:
+                if len(candidates) > seen:
                     result_item = candidates[0]
                 else:
                     time.sleep(0.5)
