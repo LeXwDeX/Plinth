@@ -1,7 +1,7 @@
 {
   "version": 1,
   "application": {
-    "revision": "2026-12-09.871.3",
+    "revision": "2026-12-09.871.4",
     "terminology": {
       "user_facing": [
         {
@@ -7345,7 +7345,7 @@
             "when_tools_any": [
               "refine_image"
             ],
-            "text": "换画风时所有风格图都没有站立全身、用户也没给头身比，先用 ask_choice 开 next_step 比例卡，本回复不提交：2 到 4 项，每项 step={tool: refine_image, capability: image-to-image}，并说明可自己输入头身比。"
+            "text": "换画风时所有风格图都没有站立全身、用户也没给头身比，先用 ask_choice 开 next_step 比例卡（2 到 4 项，每项 step={tool: refine_image, capability: image-to-image}，并说明可自己输入头身比），本回复不提交。"
           },
           {
             "id": "image2d",

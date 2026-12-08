@@ -60,9 +60,9 @@ func TestShippedProportionCardTriggerIsWrittenOnce_871(t *testing.T) {
 		t.Fatal(err)
 	}
 	chat := product.Application().Chat
-	const trigger = "换画风时所有风格图都没有站立全身、用户也没给头身比，先用 ask_choice 开 next_step 比例卡，本回复不提交"
-	// The card's format, written next to the trigger.
-	formats := []string{"2 到 4 项", "step={tool: refine_image, capability: image-to-image}", "可自己输入头身比"}
+	const trigger = "换画风时所有风格图都没有站立全身、用户也没给头身比，先用 ask_choice 开 next_step 比例卡（"
+	// The card's format, written next to the trigger, and the closing that keeps the reply from submitting.
+	formats := []string{"2 到 4 项", "step={tool: refine_image, capability: image-to-image}", "可自己输入头身比", "），本回复不提交"}
 	var restyle catalog.ChatAgentCraftPrompt
 	for _, prompt := range chat.Agent.CraftPrompts {
 		if strings.Contains(prompt.Text, trigger) {
