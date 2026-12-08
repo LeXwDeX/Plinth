@@ -5,7 +5,7 @@
 # 取得 CI 结果是一条 fallback 链（全文见 dev_test.md §2「CI/CD 流程总览」，这里不重复）：本工作流跑在自建 runner 上是首选，
 # 自建 runner 不可用时降级到 dev-test 主机 CI（scripts/host-ci，提交状态 host-ci/gates），两者都不可用时才用输入
 # runner=github-hosted 在 GitHub 托管 runner 上运行，那是最后兜底。发布门禁认可链上任一路径的成功证据（docs/release-gate.md）。
-# CodeQL 是 GitHub 默认设置下的自动安全扫描，不是本工作流，也不属发布门禁。
+# CodeQL 是 GitHub 默认设置下的自动安全扫描，不是本工作流；它的结果对发布的影响由 reviewer 判断并留痕（dev_test.md §2）。
 # 门禁作业（frontend、go check、go test race）执行 §2 标为 CI 的各项；
 # src/__tests__/ci-gate-parity.test.ts 校验 CI、本地入口与 §2 一致。作业之间没有依赖，同时排队。
 # runner（#646、#685、#957）：三个作业用同一条 runs-on 表达式（守门测试逐字核对并按输入值求值）：输入 runner 的

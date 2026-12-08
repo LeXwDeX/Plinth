@@ -742,7 +742,8 @@ describe('one CI per tree (#957)', () => {
     expect(overview).toContain('只能由 reviewer 触发');
     expect(overview).toContain('同一棵树只过一次');
     expect(overview).toMatch(/CodeQL 是 GitHub 默认设置下的自动安全扫描/);
-    expect(overview).toContain('不计入「CI 次数」');
+    expect(overview).not.toContain('不计入「CI 次数」');
+    expect(overview).toContain('例外由 reviewer 判断并留痕');
     expect(dev).toMatch(/API 读回 `active`/);
   });
 

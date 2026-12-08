@@ -52,6 +52,10 @@ RETIRED = {
     "发布门禁只认 host-ci/gates": r"只认 ?`?host-ci/gates|只认主机 CI|发布前 CI 只有一条路径|只走主机 CI 一条路径|只走主机 CI（",
     "Actions 只在主机不可用时替代": r"只在主机(CI )?不可用时|不替代 ?`?host-ci/gates|Actions[^。\n]{0,20}不替代",
     "自建 runner 无条件、不换 runner": r"无条件(使用|跑在|跑)自建 runner|没有落回其他 runner|不换 runner|无条件使用同一组自建 runner",
+    # #960 (maintainer, 2026-12-08): CI/CD has no fixed exceptions; every exception is judged by the reviewer and logged.
+    # No document may hard-code an exempt case (CodeQL "not counted", "never run" for some situation).
+    "写死的 CI 固定例外": r"不(计入|算) ?[「\"]?(CI )?次数|不属于?发布门禁|一律不(跑|触发|运行)[^。\n]{0,8}(CI|门禁)"
+                         r"|(?<!没有)(?<!不设)(?<!无)(?<!不是)(?<!并非)(?<!没有任何)(?<!不再有)(?<!不存在)固定例外",
 }
 
 
@@ -96,12 +100,25 @@ class CITimingTests(unittest.TestCase):
                 self.assertGreater(found, position, f"stage {stage} is missing or out of order in the overview")
                 position = found
         self.assertRegex(overview, FALLBACK_CHAIN)
-        for needle in ("只能由 reviewer 触发", "最佳情况下只触发一次", "同一棵树只过一次", "active", "CodeQL", "不计入「CI 次数」",
+        for needle in ("只能由 reviewer 触发", "最佳情况下只触发一次", "同一棵树只过一次", "active", "CodeQL",
                        "同一候选（同一棵树）只走链上一条", "不并行跑两条", "runner=github-hosted"):
             with self.subTest(needle=needle):
                 self.assertIn(needle, overview)
         self.assertIn("`--force`", dev)
         self.assertRegex(overview, r"code-review[^\n]{0,60}之后", "CI is triggered only after a code-review")
+
+    def test_the_overview_says_there_are_no_fixed_exceptions(self):
+        """#960: the reuse and skip cases are defaults judged by the reviewer, not a fixed list of exceptions."""
+        overview = read("dev_test.md").split("### CI/CD 流程总览", 1)[1].split("\n### ", 1)[0]
+        self.assertIn("**没有固定例外**", overview)
+        for needle in ("例外由 reviewer 判断并留痕", "默认沿用、不重跑", "拿不准按沿用、不重跑处理", "只能让 CI 次数不变或更少"):
+            with self.subTest(needle=needle):
+                self.assertIn(needle, overview)
+        # The CodeQL stage no longer carries a hard-coded "not counted" exception; the reviewer judges its effect.
+        stage = next((line for line in overview.splitlines() if line.startswith("| ③合并 |")), None)
+        self.assertIsNotNone(stage, "the overview has no 「③合并」 row")
+        self.assertIn("CodeQL", stage)
+        self.assertIn("由 reviewer 判断并留痕", stage)
 
     def test_the_overview_says_issues_and_prs_do_not_deal_with_ci(self):
         overview = read("dev_test.md").split("### CI/CD 流程总览", 1)[1].split("\n### ", 1)[0]
