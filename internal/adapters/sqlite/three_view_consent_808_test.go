@@ -373,3 +373,59 @@ func TestStrictConsentSurvivesARedrawOfTheFrontView808(t *testing.T) {
 		t.Fatalf("the left view asked a person again: %+v", grant)
 	}
 }
+
+// #808: a person's own click that starts the front view on the card is their
+// consent too (#702), so the strict mode carries the rest of the group on it
+// just as on an approval of the Agent's card.
+func TestStrictConsentAcceptsThePersonsClickOnTheFrontView808(t *testing.T) {
+	f := newContinuationFixtureWithMode(t, false, "manual")
+	ctx := context.Background()
+	principal := executiongrant.Principal{OwnerID: "owner-a", ActorID: "owner-a", Source: executiongrant.HumanBrowser}
+	group, err := f.views.Advance(ctx, principal, "session-a", f.run.ID, "front", threeview.Start, 0)
+	if err != nil {
+		t.Fatal(err)
+	}
+	front := slotOf(group, "front")
+	if front.TaskID == "" || front.Status == threeview.AwaitingApproval {
+		t.Fatalf("the person's click on the front view = %+v, want it running without a card", front)
+	}
+	f.finish(t, front.TaskID, "asset-front")
+	result, err := f.views.Continue(ctx, "owner-a", "session-a", f.run.ID, front.TaskID, "turn-a")
+	if err != nil || result.Paused || result.View != "left" || result.TaskID == "" {
+		t.Fatalf("left after the person's click on the front = %+v err=%v, want it to go on", result, err)
+	}
+	if grant := f.grantOf(t, "left"); grant.Status == executiongrant.Pending {
+		t.Fatalf("the left view asked a person again: %+v", grant)
+	}
+}
+
+// #808: only a redraw the strict consent itself carried keeps the consent. A
+// front view redrawn by another mode's policy (here auto) is no person's
+// approval, so after a switch to strict the next view still waits for one.
+func TestStrictModeDoesNotTakeAnotherModesFrontRedrawAsConsent808(t *testing.T) {
+	f := newContinuationFixtureWithMode(t, false, "auto")
+	ctx := context.Background()
+	modes := &switchModes{mode: "auto"}
+	f.runtime.Grants.Modes = modes
+	front := f.startFrontByPolicy(t)
+	f.finish(t, front, "asset-front")
+	f.assets.bad["asset-front"] = continuationPicture(t, 64, 64, 0, 0, 40) // touches the frame: rejected
+	result, err := f.views.ContinueWithin(ctx, "owner-a", "session-a", f.run.ID, front, "turn-a", false, 50)
+	if err != nil || !result.Retried || result.View != "front" || result.TaskID == "" {
+		t.Fatalf("front redraw = %+v err=%v", result, err)
+	}
+	if grant := f.grantOf(t, "front"); grant.DecidedBy != executiongrant.PolicyActorPrefix+"auto" {
+		t.Fatalf("the redraw grant = %+v, want approved by policy:auto", grant)
+	}
+	modes.mode = "manual"
+	f.finish(t, result.TaskID, "asset-front-2")
+	submits := f.gateway.submits
+	result, err = f.views.ContinueWithin(ctx, "owner-a", "session-a", f.run.ID, result.TaskID, "turn-a", false, 50)
+	if err != nil || !result.Paused || result.Reason != threeview.ReasonBudgetNotCovered || result.TaskID != "" ||
+		f.gateway.submits != submits {
+		t.Fatalf("strict continuation after an auto redraw of the front = %+v err=%v", result, err)
+	}
+	if left := f.step(t, "left"); left.TaskID != "" || left.Phase != skillrun.Planned {
+		t.Fatalf("the left view started without consent: %+v", left)
+	}
+}

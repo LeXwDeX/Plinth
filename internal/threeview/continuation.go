@@ -57,7 +57,7 @@ type ContinuationResult struct {
 }
 
 // ContinuationEnabled reports whether this Schema lets the server finish a
-// group inside an approved budget.
+// group on the basis its approval mode declares (#808).
 func (s *Service) ContinuationEnabled() bool { return s.schema.Continuation.Enabled }
 
 // CanContinue reports whether the server may carry this run's views on by
@@ -130,8 +130,8 @@ func (s *Service) continuing(ctx context.Context, run skillrun.Run, slots []Slot
 // Continue advances one group after a Task the Agent (or a person) started
 // finished. It settles that view, compares a later view against the accepted
 // front view, redraws only a rejected view within the declared attempts, and
-// submits the next required view only when the budget plan approves it. It
-// never submits a view outside the plan and never touches an accepted view.
+// submits the next required view only on the basis the session's approval mode
+// declares (seriesBasis, #808). It never touches an accepted view.
 func (s *Service) Continue(ctx context.Context, owner, session, runID, taskID, turnID string) (ContinuationResult, error) {
 	return s.ContinueWith(ctx, owner, session, runID, taskID, turnID, false)
 }
@@ -148,11 +148,12 @@ func (s *Service) ContinueWith(ctx context.Context, owner, session, runID, taskI
 
 // ContinueWithin is ContinueWith inside the turn's generation checkpoint
 // (#693): remaining is how many more views the continuation may submit before
-// the checkpoint, or negative for no bound. A bounded continuation (the auto
-// mode, or the budget mode inside its plan) never pauses a group because a
-// view stayed inconsistent: it keeps redrawing that view until the
-// checkpoint, where it stops before submitting (ReasonGenerationCheckpoint).
-// Without a bound a redraw stays within consistency.max_attempts_per_view.
+// the checkpoint, or negative for no bound. A bounded continuation of the auto
+// or approve mode never pauses a group because a view stayed inconsistent: it
+// keeps redrawing that view until the checkpoint, where it stops before
+// submitting (ReasonGenerationCheckpoint). Without a bound, and always in the
+// strict mode's consent (#808), a redraw stays within
+// consistency.max_attempts_per_view.
 func (s *Service) ContinueWithin(ctx context.Context, owner, session, runID, taskID, turnID string,
 	includeRight bool, remaining int,
 ) (ContinuationResult, error) {
@@ -273,6 +274,13 @@ func (s *Service) firstViewApprovedByPerson(ctx context.Context, run skillrun.Ru
 	switch grant.Status {
 	case executiongrant.Approved, executiongrant.Claimed, executiongrant.Bound:
 		if required[0].Attempt > 0 && grant.Source == executiongrant.AgentPending &&
+			grant.DecidedBy == executiongrant.PolicyActorPrefix+approvalpolicy.ModeManual {
+			return true, nil
+		}
+		// The person's own click on the front view's card (start or retry) is
+		// their consent (#702): the strict policy approves it as policy:manual
+		// only because the click itself is the person's decision.
+		if grant.Source == executiongrant.HumanBrowser && !grant.AgentOriginated() &&
 			grant.DecidedBy == executiongrant.PolicyActorPrefix+approvalpolicy.ModeManual {
 			return true, nil
 		}

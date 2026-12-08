@@ -456,7 +456,7 @@ func (s Service) ApproveByPolicyDecision(ctx context.Context, ownerID, requestID
 	// A budget-mode Agent step is decided against the approved plan before the
 	// per-capability rules. A browser-started step and a grant created before
 	// budget eligibility existed still follow manual's rules below.
-	noPlan := false
+	humanReason := ""
 	var planSummary *budget.Summary
 	if normalized == approvalpolicy.ModeBudget && grant.BudgetEligible {
 		result, handled, budgetErr := s.applyBudgetPolicy(ctx, grant, snapshot)
@@ -475,8 +475,12 @@ func (s Service) ApproveByPolicyDecision(ctx context.Context, ownerID, requestID
 			return result, nil
 		}
 		// No active plan: the step follows manual's rules. If those leave it to
-		// a person, the tool result says why the budget did not decide it.
-		noPlan = true
+		// a person, the tool result says why the budget did not decide it. A
+		// series view the plan skipped (#808) keeps the plan's own reason.
+		humanReason = BudgetReasonNoPlan
+		if skipPlan {
+			humanReason = result.Reason
+		}
 		planSummary = result.Budget
 	}
 	// In the budget ("approve") mode the policy's per-step credit threshold, when
@@ -497,7 +501,7 @@ func (s Service) ApproveByPolicyDecision(ctx context.Context, ownerID, requestID
 		consented = true
 	}
 	if !consented && approvalpolicy.RequiresHumanForCredits(s.Policy, mode, snapshot.Capability, snapshot.EstimatedCredits) {
-		return PolicyResult{Grant: grant, Outcome: PolicyOutcomeHuman, Reason: budgetReason(noPlan), Budget: planSummary}, ErrHumanRequired
+		return PolicyResult{Grant: grant, Outcome: PolicyOutcomeHuman, Reason: humanReason, Budget: planSummary}, ErrHumanRequired
 	}
 	// An Agent step that spends extra credits is the person's to approve in
 	// strict mode, even on a capability that is otherwise automatic: the
@@ -514,7 +518,7 @@ func (s Service) ApproveByPolicyDecision(ctx context.Context, ownerID, requestID
 	// A step of an Agent-created processing plan is the Agent's step too, even
 	// though the plan asks for it as a browser grant (#665).
 	if grant.AgentOriginated() && approvalpolicy.RequiresHumanForExtraSpend(s.Policy, mode, extra) {
-		return PolicyResult{Grant: grant, Outcome: PolicyOutcomeHuman, Reason: budgetReason(noPlan), Budget: planSummary}, ErrHumanRequired
+		return PolicyResult{Grant: grant, Outcome: PolicyOutcomeHuman, Reason: humanReason, Budget: planSummary}, ErrHumanRequired
 	}
 	// An Agent step the server cannot price (an Offering that bills in credits
 	// with no estimate and no native quote) cannot be judged against the manual
@@ -523,7 +527,7 @@ func (s Service) ApproveByPolicyDecision(ctx context.Context, ownerID, requestID
 	if grant.AgentOriginated() && snapshot.CreditsMetered && snapshot.EstimatedCredits <= 0 &&
 		snapshot.NativeQuote == nil && s.Policy.ManualCreditsThreshold > 0 &&
 		normalized != approvalpolicy.ModeAuto {
-		return PolicyResult{Grant: grant, Outcome: PolicyOutcomeHuman, Reason: budgetReason(noPlan), Budget: planSummary}, ErrHumanRequired
+		return PolicyResult{Grant: grant, Outcome: PolicyOutcomeHuman, Reason: humanReason, Budget: planSummary}, ErrHumanRequired
 	}
 	approved, err := s.Grants.ApproveExecutionGrantByPolicy(ctx, ownerID, requestID, actor)
 	if err != nil {
@@ -667,13 +671,4 @@ func (s Service) approveDeliveryPolicy(ctx context.Context, grant Grant) (Policy
 		return PolicyResult{Grant: Grant{}, Outcome: PolicyOutcomeNone}, err
 	}
 	return PolicyResult{Grant: approved, Outcome: PolicyOutcomeApproved}, nil
-}
-
-// budgetReason names the budget reason only when a budget-mode step without an
-// active plan was left to a person by manual's rules.
-func budgetReason(noPlan bool) string {
-	if noPlan {
-		return BudgetReasonNoPlan
-	}
-	return ""
 }
