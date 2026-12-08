@@ -2,6 +2,7 @@ package generationtool_test
 
 import (
 	"context"
+	"strings"
 	"testing"
 	"time"
 
@@ -114,8 +115,9 @@ func TestSourceProviderExplanationCardSetsChoiceOpenedWhilePending_832(t *testin
 }
 
 // Two processing cards of one reply replace each other: each call set
-// ChoiceOpened when it created its card, and the reply still does not end at
-// the first one because a replay of that call finds its card superseded.
+// ChoiceOpened when it created its card, so the round still ends at the card
+// (the orchestrator test pins that). Only a replay of the first call (a turn
+// resumed after a restart) finds its card superseded and does not set it.
 func TestTwoProcessingCardsOfOneReplySupersedeEachOther_832(t *testing.T) {
 	h, _ := choiceHarness(t, "auto")
 	call := `{"step":"mesh-segmentation","source_task_id":"rodin-1"}`
@@ -126,5 +128,35 @@ func TestTwoProcessingCardsOfOneReplySupersedeEachOther_832(t *testing.T) {
 	}
 	if replay := h.runCall("call-1", "process_model", call); replay.ChoiceOpened {
 		t.Fatalf("the first card was replaced by the second; its replay must not set ChoiceOpened: %+v", replay)
+	}
+}
+
+// The reply may end at the model card with no sentence before it, so the card
+// carries its own question (Schema text): the workspace model and the
+// recommended model by name, no placeholder left, and the same on a replay.
+func TestModelCardCarriesItsOwnQuestion_832(t *testing.T) {
+	h := newWorkspaceModelHarness(t)
+	tool := h.tool(t, "create_concept_sketch")
+	store := &modelCardStore{}
+	executor := h.executor(t, store)
+	for _, callID := range []string{"call-1", "call-2"} {
+		if _, err := executor.Execute(context.Background(),
+			h.command(tool, generation.TextToImage, "nano-banana-2", conceptArtBrief(), callID), nil); err != nil {
+			t.Fatal(err)
+		}
+	}
+	if len(store.created) != 1 {
+		t.Fatalf("opened %d cards, want the one shared card", len(store.created))
+	}
+	card := store.created[0]
+	recommended := card.Options[0].ModelName
+	if card.Question == "" || strings.ContainsAny(card.Question, "{}") {
+		t.Fatalf("question = %q, want text with every placeholder filled", card.Question)
+	}
+	if !strings.Contains(card.Question, recommended) || !strings.Contains(card.Question, "Nano Banana 2") {
+		t.Fatalf("question = %q, want the workspace model and the recommended %q named", card.Question, recommended)
+	}
+	if strings.Contains(card.Question, "ask_choice") || strings.Contains(card.Question, "offering") {
+		t.Fatalf("question = %q leaks internal wording", card.Question)
 	}
 }

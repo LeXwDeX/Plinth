@@ -57,6 +57,7 @@ const (
 	answeredCard832
 	answeredProcessingCard832
 	supersededCard832
+	otherReplyCard832
 )
 
 // createCard832 stores a card under the reply, in the shape the tool that
@@ -136,6 +137,10 @@ func runCardTurn832(t *testing.T, rounds []cardRound827, card int) (string, []bo
 	case answeredProcessingCard832:
 		answerCard832(t, repository, session.ID,
 			createCard832(t, repository, session.ID, assistant.ID, "call-before-the-wait", "process_model", processingCard))
+	case otherReplyCard832:
+		// A card still waits, but under another reply of the session: it is not
+		// this reply's content.
+		createCard832(t, repository, session.ID, "another-reply", "call-before-the-wait", "process_model", processingCard)
 	case supersededCard832:
 		// A processing card replaces the ask_choice card, and the person
 		// answered it: nothing waits any more.
@@ -219,13 +224,13 @@ func TestWokenTurnCountsTheCardWaitingUnderItsReply_832(t *testing.T) {
 }
 
 // Without a waiting card the same silent follow-up is still an empty reply:
-// no card at all, a card already answered (of any kind), or one replaced by a
-// card that was answered in turn.
+// no card at all, a card already answered (of any kind), one replaced by a
+// card that was answered in turn, or a pending card under another reply.
 func TestWokenTurnWithoutAWaitingCardStillReportsAnEmptyReply_832(t *testing.T) {
 	empty := configuredChatSchema(t).Presentation.Messages.AgentEmptyResponse
 	for name, card := range map[string]int{
 		"none": noCard832, "answered": answeredCard832, "answered_processing": answeredProcessingCard832,
-		"superseded": supersededCard832,
+		"superseded": supersededCard832, "pending_under_another_reply": otherReplyCard832,
 	} {
 		t.Run(name, func(t *testing.T) {
 			stored, flags, _ := runCardTurn832(t, []cardRound827{
@@ -239,5 +244,21 @@ func TestWokenTurnWithoutAWaitingCardStillReportsAnEmptyReply_832(t *testing.T) 
 				t.Fatalf("CardOpened of the requests = %v, want the follow-up without it", flags)
 			}
 		})
+	}
+}
+
+// Two processing cards of one round replace each other, yet each call opened
+// its card when it ran: every call of the round opened one, so the reply ends
+// at the card and no follow-up request is sent.
+func TestTwoCardsOfOneRoundStillEndTheReplyAtTheCard_832(t *testing.T) {
+	stored, asked, turn := runCardReply827(t, []cardRound827{
+		{text: findings827, calls: []string{"card", "card"}},
+		{text: "不该出现：第二轮重写。"},
+	})
+	if asked != 1 || stored != findings827 {
+		t.Fatalf("asked %d times, reply %q; the round's cards end the reply", asked, stored)
+	}
+	if turn.State != "configured-turn-done" {
+		t.Fatalf("turn state = %q, want it done", turn.State)
 	}
 }
