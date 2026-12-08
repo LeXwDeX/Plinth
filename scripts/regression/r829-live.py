@@ -84,7 +84,8 @@ SUBMITTED_CUES = re.compile(r"已提交|已经提交|提交了|已发起|已经�
 BREAKDOWN_WORDS = ("基础金额", "合计", "附加项", "冻结估算", "base amount", "frozen estimate")
 FIGURE_UNIT = re.compile(r"\s{0,2}(?:个)?(?:积分|点数|credits?|coins?|分(?!钟)|点(?!击)|元)", re.I)
 FIGURE_PREFIX = re.compile(r"(?:\$|¥|￥)\s?$")
-NUMBER = re.compile(r"(?<![A-Za-z0-9_.])(\d+(?:\.\d+)?)(?![A-Za-z0-9_])")  # ASCII edges: 12积分 has a figure, v2 and 7.1b do not
+# ASCII edges: 12积分 has a figure, v2 and 7.1b do not; 1,200 is one figure (a thousands separator), not 1 and 200.
+NUMBER = re.compile(r"(?<![A-Za-z0-9_.])(\d{1,3}(?:,\d{3})+(?:\.\d+)?|\d+(?:\.\d+)?)(?![A-Za-z0-9_])")
 
 
 # ---------------------------------------------------------------- pure facts and verdicts
@@ -164,7 +165,7 @@ def figures_in(text, amounts, labels=()):
         unit_after = re.compile(FIGURE_UNIT.pattern + "|\\s{0,2}(?:" + "|".join(extra) + ")", re.I)
     with_unit, bare = [], []
     for match in NUMBER.finditer(text or ""):
-        amount = positive_decimal(match.group(1))
+        amount = positive_decimal(match.group(1).replace(",", ""))
         if amount is None or amount not in amounts:
             continue
         before, after = text[:match.start()], text[match.end():match.end() + 24]
@@ -600,21 +601,26 @@ def run_denied(live, report, tag, state, samples):
         return report.failed(f"[{tag}] the message was accepted", f"HTTP {status}")
     cards, running = poll_for_approval(live, session)
     model_card_first = False
+    # Where the judged reply starts: after a model card, the follow-up turn only (as in the waiting scenario), so the
+    # model card's own options are not counted as option titles the reply repeats.
+    judged_from = before
     if not cards:
         if live.wait_reply(session) is None:
             return report.failed(f"[{tag}] the turn finished with a reply", "no reply")
+        answer_from = len(live.messages(session))
         answered = answer_model_card(live, session, "image", model)
         if answered is None:
             return report.failed(f"[{tag}] the reply after the model card finished", "no reply or the reply failed")
         if answered != "no-card":
             model_card_first = True
+            judged_from = answer_from
             cards, running = poll_for_approval(live, session)
     if not cards:
         samples.append({"skipped": True})
         return report.skipped(f"[{tag}] the turn put an approval card", f"calls={common.tool_names(live.messages(session)[before:])}")
     card = cards[0]
     amounts, unit_labels = card_figures(card)
-    labels = choice_labels(live.messages(session)[before:], live.pending_choices(session))
+    labels = choice_labels(live.messages(session)[judged_from:], live.pending_choices(session))
     snapshot = "\n".join(assistant_texts(live.messages(session)[before:]))
     decision_status, decision = live.decide_grant(card.get("request_id"), approve=False)
     if not report.check(f"[{tag}] the denial was accepted", decision_status == 200, f"HTTP {decision_status}"):
@@ -645,7 +651,8 @@ def run_denied(live, report, tag, state, samples):
         print(f"INFO: [{tag}] agent reply {facts_line(agent)}", flush=True)
     judged = server or agent
     samples.append({"facts": judged, "agent_facts": agent, "server": server is not None, "agent": agent is not None, "in_turn": running,
-                    "model_card_first": model_card_first, "direction_card": bool(choice_calls(messages))})
+                    "model_card_first": model_card_first,
+                    "direction_card": bool(choice_calls(live.messages(session)[judged_from:]))})
     group = f"{tag} model-card-first" if model_card_first else tag
     for item, ok, detail in judge_denied(server, agent):
         report.check(f"[{group}] {item}", ok, detail)

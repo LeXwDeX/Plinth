@@ -111,6 +111,10 @@ class FigureTests(unittest.TestCase):
         with_unit, _ = self.m.figures_in("合计 12.00 积分", {Decimal("12")})
         self.assertEqual(with_unit, ["12.00"])
 
+    def test_a_thousands_separator_keeps_one_figure(self):
+        with_unit, bare = self.m.figures_in("a total of 1,200 credits", {Decimal("1200"), Decimal("200")})
+        self.assertEqual((with_unit, bare), (["1,200"], []))
+
 
 class FactsTests(unittest.TestCase):
     @classmethod
