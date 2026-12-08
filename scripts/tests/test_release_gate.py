@@ -719,6 +719,58 @@ class UnitCITests(unittest.TestCase):
         self.assertEqual(gate.repository_slug("git@github.com:owner/name.git"), "owner/name")
 
 
+class SameTreeCITests(unittest.TestCase):
+    """#957: CI evidence on a commit with the candidate's tree counts; the receipt names the basis; nothing else is relaxed."""
+
+    def evaluate(self, info, layer="unit", evidence="CI", ci_state="success"):
+        rows = passing_rows()[:2] + [("R-003", "#691", "OK", f"{OLD8} 2026-12-07", evidence, layer)]
+        return gate.evaluate(v196_changes([gate.MATRIX_PATH]), matrix(rows), rules(), revisions={OLD8: info},
+                             ci={OLD: {"state": ci_state, "error": None}})
+
+    def same_tree(self, **fields):
+        return {**revision(ancestor=False), "tree_same": True, **fields}
+
+    def test_a_ci_row_on_a_commit_with_the_same_tree_passes_even_when_it_is_not_an_ancestor(self):
+        result = self.evaluate(self.same_tree())
+        self.assertEqual(result["status"], "pass", result["reasons"])
+        (item,) = result["ci_evidence"]
+        self.assertEqual((item["candidate"], item["ci_sha"], item["basis"], item["state"], item["rows"]),
+                         (HEAD, OLD, "同树", "success", ["R-003"]))
+        text = gate.render(result)
+        self.assertIn(f"候选 {HEAD}；CI 所在 {OLD}；状态 success；依据 同树", text)
+
+    def test_the_same_tree_still_needs_a_successful_gates_status(self):
+        for state in ("failure", None):
+            with self.subTest(state=state):
+                result = self.evaluate(self.same_tree(), ci_state=state)
+                self.assertEqual(result["status"], "fail")
+                self.assertIn(f"R-003 的证据是 CI，但 {OLD8}", "\n".join(result["reasons"]))
+
+    def test_the_same_tree_does_not_stand_in_for_other_evidence_or_a_different_tree(self):
+        # Not a CI row: the rule of #718 (ancestor, no runtime change) is unchanged.
+        result = self.evaluate(self.same_tree(), layer="L1", evidence="冒烟日志")
+        self.assertIn(f"最后验证于 {OLD8}，不是候选 {HEAD8} 的祖先", "\n".join(result["reasons"]))
+        # A CI row on a commit with another tree that is not an ancestor still fails.
+        result = self.evaluate(revision(ancestor=False))
+        self.assertIn(f"最后验证于 {OLD8}，不是候选 {HEAD8} 的祖先", "\n".join(result["reasons"]))
+        self.assertEqual(result["ci_evidence"][0]["basis"], None)
+        self.assertIn("依据 不成立", gate.render(result))
+
+    def test_a_runtime_change_since_the_ci_commit_still_fails_and_an_ancestor_is_named_as_such(self):
+        result = self.evaluate({**revision(runtime=["internal/a.go"]), "tree_same": False})
+        self.assertEqual(result["status"], "fail")
+        self.assertIn("改了运行产物：internal/a.go", "\n".join(result["reasons"]))
+        self.assertIsNone(result["ci_evidence"][0]["basis"])
+        result = self.evaluate(revision())
+        self.assertEqual((result["status"], result["ci_evidence"][0]["basis"]), ("pass", "祖先且无运行产物变化"))
+
+    def test_the_candidate_itself_is_named_as_such(self):
+        rows = passing_rows()[:2] + [("R-003", "#691", "OK", f"{HEAD8} 2026-12-08", "CI", "unit")]
+        result = gate.evaluate(v196_changes([gate.MATRIX_PATH]), matrix(rows), rules(),
+                               ci={HEAD: {"state": "success", "error": None}})
+        self.assertEqual(result["ci_evidence"][0]["basis"], "候选本身")
+
+
 def key_report(environment, revision, field="default", schema=None, **changes):
     """A machine report with the provider_keys field (#743): the dev-test smoke report or the prod key report."""
     report = {"schema": schema or ("plinth.smoke-report" if environment == "dev-test" else "plinth.provider-keys-report"),
@@ -1368,7 +1420,7 @@ class GitCollectionTests(unittest.TestCase):
             self.git(repo, "commit", "-q", "-m", "docs: 回归表\n\nIssue: #12")
             head = self.git(repo, "rev-parse", "HEAD")
             infos = gate.inspect_revisions(repo, head, [code[:8], "0123abcd"])
-            self.assertEqual(infos[code[:8]], {"sha": code, "ancestor": True, "runtime": [], "error": None})
+            self.assertEqual(infos[code[:8]], {"sha": code, "ancestor": True, "runtime": [], "tree_same": False, "error": None})
             self.assertIsNone(infos["0123abcd"]["sha"])
             self.assertTrue(infos["0123abcd"]["error"])
             status = Path(repo, "statuses.json")
@@ -1414,6 +1466,29 @@ class GitCollectionTests(unittest.TestCase):
             self.git(repo, "commit", "-q", "-m", "fix: a\n\nIssue: #12")
             later = self.git(repo, "rev-parse", "HEAD")
             self.assertEqual(gate.inspect_revisions(repo, later, [code[:8]])[code[:8]]["runtime"], ["src/a.ts"])
+
+    def test_a_commit_with_the_same_tree_on_another_branch_is_found_by_inspect_revisions(self):
+        """#957: not an ancestor, same tree; and a runtime change on top of the ancestor stays a runtime change."""
+        with tempfile.TemporaryDirectory() as repo:
+            self.git(repo, "init", "-q", "-b", "main")
+            self.write(repo, "README.md", "x\n")
+            self.git(repo, "commit", "-q", "-m", "init")
+            self.git(repo, "checkout", "-q", "-b", "side")
+            self.write(repo, "src/a.ts", "export {}\n")
+            self.git(repo, "commit", "-q", "-m", "side")
+            side = self.git(repo, "rev-parse", "HEAD")
+            self.git(repo, "checkout", "-q", "main")
+            self.write(repo, "src/a.ts", "export {}\n")
+            self.git(repo, "commit", "-q", "-m", "main")
+            head = self.git(repo, "rev-parse", "HEAD")
+            info = gate.inspect_revisions(repo, head, [side[:8]])[side[:8]]
+            self.assertEqual((info["sha"], info["ancestor"], info["tree_same"]), (side, False, True))
+            self.write(repo, "src/a.ts", "export const a = 1\n")
+            self.git(repo, "commit", "-q", "-am", "runtime")
+            later = self.git(repo, "rev-parse", "HEAD")
+            info = gate.inspect_revisions(repo, later, [side[:8], head[:8]])
+            self.assertFalse(info[side[:8]]["tree_same"])
+            self.assertEqual((info[head[:8]]["tree_same"], info[head[:8]]["runtime"]), (False, ["src/a.ts"]))
 
 
 REGISTER_ID = "tripo-v3/rig"

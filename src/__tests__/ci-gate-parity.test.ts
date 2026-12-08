@@ -686,6 +686,57 @@ describe('host CI parity with the gates (#86)', () => {
   });
 });
 
+describe('one CI per tree (#957)', () => {
+  const runPy = read('scripts/host-ci/run.py');
+  const gateScript = read('scripts/release-gate.py');
+  const docs = ['dev_test.md', 'docs/deployment.md', 'docs/specgit-project-integration.md', 'docs/architecture.md'].map((path) => [path, read(path)] as const);
+
+  it('run.py reads the existing host-ci/gates status before running and only --force skips it', () => {
+    expect(runPy).toContain("'--force'");
+    expect(runPy).toContain('def existing_gates_result(');
+    expect(runPy).toContain('def gates_status(');
+    expect(runPy).toContain('def same_tree_commits(');
+    // The pre-run lookup is guarded by --force and comes before any upload or environment read.
+    const main = runPy.slice(runPy.indexOf('def main('));
+    expect(main).toMatch(/if not args\.workflows and not args\.force:\s+try:\s+existing = existing_gates_result\(/);
+    expect(main.indexOf('existing_gates_result(')).toBeLessThan(main.indexOf('load_environment('));
+    expect(main.indexOf('existing_gates_result(')).toBeLessThan(main.indexOf('run_docs_fast_path('));
+    // The written status carries the tree.
+    expect(runPy).toContain("; tree=");
+  });
+
+  it('release-gate.py accepts the same tree for CI evidence and writes the receipt', () => {
+    expect(gateScript).toContain('"tree_same"');
+    expect(gateScript).toContain('def ci_evidence(');
+    expect(gateScript).toContain('"同树"');
+    expect(gateScript).toContain('"祖先且无运行产物变化"');
+  });
+
+  it('no document lets the reviewer trigger either CI path or says the host CI skips PR heads', () => {
+    for (const [path, text] of docs) {
+      expect(text, path).not.toMatch(/可手动触发任一|两者都可手动触发|reviewer[^。\n]{0,30}可(手动)?触发任一/);
+      expect(text, path).not.toMatch(/对 PR head 不运行|不对 PR head 运行/);
+      expect(text, path).not.toMatch(/两条 CI 路径(都)?(并存|保留|都只手动触发)/);
+    }
+  });
+
+  it('dev_test.md names Actions as a substitute only, CodeQL as outside the gate, and the same-tree rule', () => {
+    const dev = read('dev_test.md');
+    expect(dev).toMatch(/只在主机(CI )?不可用时/);
+    expect(dev).toContain('同一棵树只过一次');
+    expect(dev).toMatch(/CodeQL 是 GitHub 默认设置下的自动安全扫描/);
+    expect(dev).toContain('不计入「CI 次数」');
+    expect(dev).toMatch(/API 读回 `active`/);
+  });
+
+  it('the workflow header says the same and the workflow still exists', () => {
+    const header = read('.github/workflows/ci.yml').split('\nname: CI')[0];
+    expect(header).toMatch(/只在主机不可用时作为替代/);
+    expect(header).toMatch(/active/);
+    expect(header).not.toMatch(/可手动触发任一|两者都可手动触发/);
+  });
+});
+
 describe('host CI driver unit tests (#86, #97)', () => {
   it('pass: OOM, timeout, preflight, lock and limit validation run against a stubbed Docker', () => {
     const output = execFileSync('python3', ['scripts/host-ci/test_host_ci.py'], { encoding: 'utf8', env: { ...process.env, PYTHONDONTWRITEBYTECODE: '1' }, stdio: ['ignore', 'pipe', 'pipe'], timeout: 120_000 });

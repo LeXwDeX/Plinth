@@ -13,7 +13,9 @@ Issues their commits name, the fake / Provider / Catalog areas touched), then ch
 
   1. coverage: every change point has passing rows in the main tables (every table of section
      "3. 主表") of the regression matrix (docs/regression-matrix.md) with evidence, each verified
-     at the candidate or at an ancestor with no runtime file changed since, and the matrix itself
+     at the candidate or at an ancestor with no runtime file changed since (a unit row that cites "CI" also
+     counts on a commit with the candidate's tree, #957; the receipt "ci_evidence" names the candidate, the CI
+     commit and the basis), and the matrix itself
      changed in the range; or a valid exemption in docs/release-gate.md; or an automatic exemption
      (#877): an Issue with no valid row whose files, with those of its pull requests, are all non-runtime
      files. Phase "promote" leaves the
@@ -169,22 +171,25 @@ def inspect_revisions(repo, head, revisions):
     """For each 8-character revision a row names: its full SHA, whether it is an ancestor of head,
     and the runtime files changed between it and head (#718). Each revision is inspected once."""
     found = {}
+    head_tree = run_git(repo, "rev-parse", "--verify", "--quiet", f"{head}^{{tree}}")[1].strip()
     for short in dict.fromkeys(revisions):
         code, out, err = run_git(repo, "rev-parse", "--verify", "--quiet", f"{short}^{{commit}}")
         if code:
-            found[short] = {"sha": None, "ancestor": False, "runtime": [],
+            found[short] = {"sha": None, "ancestor": False, "runtime": [], "tree_same": False,
                             "error": err[:200] or "不存在或前缀不唯一"}
             continue
         sha = out.strip()
+        # #957: the same tree is the same code, whatever the history between the two commits.
+        tree_same = bool(head_tree) and run_git(repo, "rev-parse", "--verify", "--quiet", f"{sha}^{{tree}}")[1].strip() == head_tree
         ancestor = run_git(repo, "merge-base", "--is-ancestor", sha, head)[0] == 0
         runtime = []
         if ancestor:
             code, out, err = run_git(repo, "diff", "--no-renames", "--name-only", sha, head)
             if code:
-                found[short] = {"sha": sha, "ancestor": False, "runtime": [], "error": err[:200]}
+                found[short] = {"sha": sha, "ancestor": False, "runtime": [], "tree_same": tree_same, "error": err[:200]}
                 continue
             runtime = runtime_files(out.split())
-        found[short] = {"sha": sha, "ancestor": ancestor, "runtime": runtime, "error": None}
+        found[short] = {"sha": sha, "ancestor": ancestor, "runtime": runtime, "tree_same": tree_same, "error": None}
     return found
 
 
@@ -873,6 +878,35 @@ def ci_revisions(matrix, head, revisions):
     return found
 
 
+def ci_basis(sha, head, revisions):
+    """Why the host-ci/gates of `sha` counts for the candidate `head` (#957), or None when it does not: the candidate itself,
+    the same tree, or an ancestor with no runtime file changed since (the rule of #718)."""
+    if sha == head:
+        return "候选本身"
+    info = next((item for item in revisions.values() if item.get("sha") == sha), None)
+    if not info or info.get("error") and not info.get("tree_same"):
+        return None
+    if info.get("tree_same"):
+        return "同树"
+    if info["ancestor"] and not info["runtime"]:
+        return "祖先且无运行产物变化"
+    return None
+
+
+def ci_evidence(matrix, head, revisions, ci):
+    """The receipt of the CI evidence (#957): per host-ci/gates revision the unit rows rely on, the candidate, the revision
+    the CI ran on, its state and the basis on which it counts."""
+    rows = {}
+    for row in matrix["rows"]:
+        if row["state"] == "OBSOLETE" or not cites_ci(row) or not row["last"]:
+            continue
+        sha = head if row["last"][0] == head[:8] else (revisions.get(row["last"][0]) or {}).get("sha")
+        if sha:
+            rows.setdefault(sha, []).append(row["id"])
+    return [{"candidate": head, "ci_sha": sha, "state": (ci.get(sha) or {}).get("state"),
+             "basis": ci_basis(sha, head, revisions), "rows": ids} for sha, ids in rows.items()]
+
+
 def stale(row, head, revisions):
     """Why a row's "最后验证" does not count for the candidate, or None when it does (#718)."""
     revision, head8 = row["last"][0], head[:8]
@@ -882,6 +916,8 @@ def stale(row, head, revisions):
     if not info or not info["sha"]:
         return (f"{row['id']} 最后验证于 {revision}，无法解析为本仓库的提交："
                 f"{(info or {}).get('error') or '未核对'}")
+    if info.get("tree_same") and cites_ci(row):
+        return None  # #957: CI evidence on a commit with the candidate's tree is CI evidence for the candidate
     if info.get("error"):
         return f"{row['id']} 最后验证于 {revision}，无法核对与候选 {head8} 的差异：{info['error']}"
     if not info["ancestor"]:
@@ -1094,7 +1130,9 @@ def evaluate(changes, matrix_text, rules_text, matrix_source=MATRIX_PATH, phase=
                               for n, p in sorted(points.items())],
             "pull_requests": [{"pr": n, "issues": issues} for n, issues in sorted(prs.items())],
             "untracked_commits": [commit["sha"][:8] for commit in untracked], "known_untracked": known,
-            "areas": areas, "coverage": coverage, "coverage_areas": release_areas, "fake": fake, "exemptions": exemptions,
+            "areas": areas, "coverage": coverage, "coverage_areas": release_areas,
+            "ci_evidence": ci_evidence(matrix, changes["head"], revisions, ci) if matrix is not None and matrix["main_found"] else [],
+            "fake": fake, "exemptions": exemptions,
             "agent_checks": list(AGENT_CHECKS) + known_untracked_checks(known), "reasons": reasons}
 
 
@@ -1401,6 +1439,12 @@ def render(result):
                      f"未通过 {len(item['failed'])}")
         for failed in item["failed"]:
             lines.append(f"      - {failed['id']}：{'；'.join(failed['problems'])}")
+    evidence = result.get("ci_evidence") or []
+    if evidence:
+        lines.append("CI 证据回执（#957，单元行引用的 host-ci/gates；候选与 CI 所在 SHA 不同时写明依据）：")
+        for item in evidence:
+            lines.append(f"  候选 {item['candidate']}；CI 所在 {item['ci_sha']}；状态 {item['state'] or '无'}；"
+                         f"依据 {item['basis'] or '不成立'}；行 {', '.join(item['rows'])}")
     fake = result["fake"]
     lines.append(f"fake 检查：登记表改动 {', '.join(fake['register_changed']) or '无'}；"
                  f"无新增差异核对行 {', '.join(fake['no_new_diff']) or '无'}")

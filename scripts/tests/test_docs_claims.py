@@ -30,6 +30,11 @@ RETIRED = {
     "pre-push 跑本地十项": r"每个分支推送时 pre-push 会跑本地十项",
     "外部 PR 需要 CI 全部通过": r"外部贡献者的 PR 需要 CI 全部通过|merged after all CI checks pass",
     "主机 CI 时机由全局指令规定": r"主机 CI 何时运行由维护者的全局 agent 指令规定",
+    # #957: one path before a release, one run per tree.
+    "reviewer 可触发任一条 CI 路径": r"可手动触发任一|两者都可手动触发|reviewer[^。\n]{0,30}可(手动)?触发任一",
+    "两条 CI 路径并存": r"两条 CI 路径(都)?(并存|保留|都只手动触发)|并存保留|并存、都保留|并存、都只手动触发|两个 CI 路径并存",
+    "主机 CI 不对 PR head 运行": r"对 PR head 不运行|不对 PR head 运行",
+    "Actions 已停用": r"Actions 已手动停用|目前手动停用|Actions[^。\n]{0,10}已停用",
 }
 
 
@@ -51,6 +56,34 @@ class CITimingTests(unittest.TestCase):
                 with self.subTest(path=path, claim=name):
                     found = re.search(pattern, text)
                     self.assertIsNone(found, f"{path} states the retired claim 「{name}」: {found and found[0]}")
+
+    def test_the_gate_rules_text_outside_its_change_log_keeps_the_single_path_wording(self):
+        rules = read("docs/release-gate.md").split("## 变更记录", 1)[0]
+        for name, pattern in RETIRED.items():
+            with self.subTest(claim=name):
+                self.assertIsNone(re.search(pattern, rules), f"docs/release-gate.md states the retired claim 「{name}」")
+        header = read(".github/workflows/ci.yml").split("\nname: CI", 1)[0]
+        for name, pattern in RETIRED.items():
+            with self.subTest(claim=name, path="ci.yml"):
+                self.assertIsNone(re.search(pattern, header), f"ci.yml header states the retired claim 「{name}」")
+
+    def test_one_ci_path_and_one_run_per_tree_are_written_down_the_same_way(self):
+        """#957: dev_test.md, deployment, the integration doc, ci.yml and the gate rules say who runs CI, how often and
+        whether Actions is disabled with the same words."""
+        header = read(".github/workflows/ci.yml").split("\nname: CI", 1)[0]
+        for path, text in (("dev_test.md", read("dev_test.md")), ("docs/deployment.md", read("docs/deployment.md")),
+                           ("docs/specgit-project-integration.md", read("docs/specgit-project-integration.md")),
+                           ("docs/release-gate.md", read("docs/release-gate.md")), (".github/workflows/ci.yml", header)):
+            with self.subTest(path=path):
+                self.assertRegex(text, r"只在主机(CI )?不可用时", f"{path}: Actions is only a substitute when the host is unavailable")
+        for path, text in (("dev_test.md", read("dev_test.md")), ("docs/release-gate.md", read("docs/release-gate.md")),
+                           (".github/workflows/ci.yml", header)):
+            with self.subTest(path=path, topic="not disabled"):
+                self.assertRegex(text, r"active", f"{path}: Actions is enabled (the API reads back active), not disabled")
+        dev = read("dev_test.md")
+        for needle in ("同一棵树只过一次", "`--force`", "CodeQL", "不计入「CI 次数」", "tree=<tree 前 12 位>"):
+            with self.subTest(needle=needle):
+                self.assertIn(needle, dev)
 
     def test_agents_md_carries_no_ci_rules(self):
         # #889: CI rules live in dev_test.md section 2 and docs/deployment.md only.

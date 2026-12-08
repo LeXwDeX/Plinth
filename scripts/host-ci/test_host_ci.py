@@ -741,7 +741,7 @@ class DocsFastPath(unittest.TestCase):
         which = mock.Mock(side_effect=lambda tool: None if tool in missing_tools else f'/usr/local/bin/{tool}')
         with mock.patch.object(run.subprocess, 'run', fake_run), mock.patch.object(run, 'toolchain_inputs', return_value=[]), \
                 mock.patch.object(run, 'load_environment', full), mock.patch.object(run.shutil, 'which', which), \
-                mock.patch.object(run.tempfile, 'mkdtemp', mkdtemp), \
+                mock.patch.object(run.tempfile, 'mkdtemp', mkdtemp), mock.patch.object(run, 'gates_status', return_value=None), \
                 mock.patch.object(run.sys, 'stdout', io.StringIO()), mock.patch.object(run.sys, 'stderr', io.StringIO()):
             code = run.main([sha, '--repo', str(self.repo), '--out', str(self.out), *extra])
         return code, calls, full.called
@@ -971,6 +971,140 @@ class DocsFastPath(unittest.TestCase):
         self.assertTrue(text.startswith('纯文档轻量通道，未跑完整门禁: 1/2 checks passed'))
         self.assertLessEqual(len(text), 140)
         self.assertEqual(run.STATUS_CONTEXTS['docs'], run.STATUS_CONTEXTS['gates'])
+
+
+class OncePerTree(unittest.TestCase):
+    """Once per tree (#957): an existing host-ci/gates success on the commit, or on a commit of origin/main with the same
+    tree, ends run.py before anything starts; --force runs anyway; the written status carries tree=<12 hex digits>."""
+
+    def setUp(self):
+        patcher = mock.patch.dict(os.environ, GIT_ENV)
+        patcher.start()
+        self.addCleanup(patcher.stop)
+        base = tempfile.TemporaryDirectory()
+        self.addCleanup(base.cleanup)
+        self.repo = Path(base.name) / 'repo'
+        self.repo.mkdir()
+        self.git('init', '-q')
+        self.git('remote', 'add', 'origin', 'https://github.com/o/r.git')
+        (self.repo / 'main.go').write_text('package main\n')
+        self.git('add', 'main.go')
+        self.git('commit', '-q', '-m', 'base')
+        self.base = self.git('rev-parse', 'HEAD')
+        # A PR head, then the merge commit that lands it: two SHAs, one tree (the shape of #843, #862 and #937).
+        self.git('checkout', '-q', '-b', 'pr')
+        (self.repo / 'main.go').write_text('package main // pr\n')
+        self.git('commit', '-q', '-am', 'pr')
+        self.head = self.git('rev-parse', 'HEAD')
+        self.git('checkout', '-q', '--detach', self.base)
+        self.git('merge', '-q', '--no-ff', '-m', 'merge', self.head)
+        self.merge = self.git('rev-parse', 'HEAD')
+        self.git('update-ref', run.DOCS_BASE_REF, self.merge)
+        self.tree = self.git('rev-parse', f'{self.merge}^{{tree}}')
+
+    def git(self, *args):
+        return REAL_RUN(['git', '-C', str(self.repo), *args], check=True, capture_output=True, text=True).stdout.strip()
+
+    def main(self, sha, statuses, *extra):
+        """(exit code, stdout, shas whose status was read, whether the full run was reached)."""
+        read = []
+
+        def gates_status(slug, commit, repo):
+            read.append(commit)
+            return statuses.get(commit)
+
+        full = mock.Mock(side_effect=run.UsageError('full gates reached'))
+        out = io.StringIO()
+        with mock.patch.object(run, 'gates_status', gates_status), mock.patch.object(run, 'load_environment', full), \
+                mock.patch.object(run, 'toolchain_inputs', return_value=[]), \
+                mock.patch.object(run.sys, 'stdout', out), mock.patch.object(run.sys, 'stderr', io.StringIO()):
+            code = run.main([sha, '--repo', str(self.repo), '--out', str(self.repo / 'out'), '--no-docs-fast-path', *extra])
+        return code, out.getvalue(), read, full.called
+
+    def success(self, text='11/11 gates passed', url=''):
+        return {'state': 'success', 'description': text, 'target_url': url}
+
+    def test_a_sha_with_a_gates_success_is_not_run_again_and_the_result_is_printed(self):
+        code, out, read, full = self.main(self.merge, {self.merge: self.success(url='https://example.invalid/r')})
+        self.assertEqual((code, full, read), (0, False, [self.merge]))
+        self.assertIn('already success', out)
+        self.assertIn('11/11 gates passed', out)
+        self.assertIn('https://example.invalid/r', out)
+        self.assertIn('--force', out)
+
+    def test_force_skips_the_lookup_and_runs(self):
+        code, out, read, full = self.main(self.merge, {self.merge: self.success()}, '--force')
+        self.assertEqual((code, read, full), (2, [], True))
+
+    def test_the_same_tree_on_another_sha_is_reused_and_the_source_is_named(self):
+        code, out, read, full = self.main(self.merge, {self.head: self.success()})
+        self.assertEqual((code, full), (0, False))
+        self.assertEqual(read[0], self.merge)
+        self.assertIn(self.head, out)
+        self.assertIn(f'tree {self.tree[:12]}', out)
+        self.assertIn('same tree', out)
+        self.assertIn(f'https://github.com/o/r/commit/{self.head}', out)
+
+    def test_a_different_tree_is_run_normally(self):
+        (self.repo / 'main.go').write_text('package main // changed\n')
+        self.git('commit', '-q', '-am', 'later')
+        later = self.git('rev-parse', 'HEAD')
+        code, out, read, full = self.main(later, {self.head: self.success(), self.merge: self.success()})
+        self.assertEqual((code, full, read), (2, True, [later]))
+
+    def test_a_failure_on_the_sha_itself_is_run_again_and_not_overridden_by_the_tree(self):
+        failed = {'state': 'failure', 'description': '1/2 gates passed', 'target_url': ''}
+        code, out, read, full = self.main(self.merge, {self.merge: failed, self.head: self.success()})
+        self.assertEqual((code, full, read), (2, True, [self.merge]))
+
+    def test_a_docs_fast_path_success_is_reused_only_for_a_docs_only_target(self):
+        docs = self.success(f'{run.DOCS_FAST_PATH_TESTS_LABEL}: 3/3 checks passed; tree={self.tree[:12]}')
+        code, out, read, full = self.main(self.merge, {self.head: docs})
+        self.assertEqual((code, full), (2, True))
+        with mock.patch.object(run, 'docs_change_set', return_value=(self.base, ['docs/a.md'])):
+            read_docs = []
+            status = lambda slug, commit, repo: read_docs.append(commit) or ({self.head: docs}.get(commit))
+            with mock.patch.object(run, 'gates_status', status), mock.patch.object(run.sys, 'stdout', io.StringIO()):
+                found = run.existing_gates_result(self.repo, self.merge, self.tree, True)
+        self.assertEqual(found[:2], ('tree', self.head))
+
+    def test_a_status_that_cannot_be_read_warns_and_the_run_goes_on(self):
+        def unreadable(slug, commit, repo):
+            raise run.UsageError('gh api failed: no auth')
+        full = mock.Mock(side_effect=run.UsageError('full gates reached'))
+        err = io.StringIO()
+        with mock.patch.object(run, 'gates_status', unreadable), mock.patch.object(run, 'load_environment', full), \
+                mock.patch.object(run, 'toolchain_inputs', return_value=[]), \
+                mock.patch.object(run.sys, 'stdout', io.StringIO()), mock.patch.object(run.sys, 'stderr', err):
+            code = run.main([self.merge, '--repo', str(self.repo), '--no-docs-fast-path'])
+        self.assertEqual((code, full.called), (2, True))
+        self.assertIn('running anyway', err.getvalue())
+
+    def test_the_lookup_is_bounded_and_only_gates_mode_does_it(self):
+        self.assertEqual(run.same_tree_commits(self.repo, self.merge, self.tree), [self.head])
+        self.assertEqual(run.same_tree_commits(self.repo, self.merge, '0' * 40), [])
+        self.git('update-ref', '-d', run.DOCS_BASE_REF)
+        self.assertEqual(run.same_tree_commits(self.repo, self.merge, self.tree), [])
+        self.git('update-ref', run.DOCS_BASE_REF, self.merge)
+        code, out, read, full = self.main(self.merge, {self.merge: self.success()}, '--workflows')
+        self.assertEqual((read, full), ([], True))
+
+    def test_the_status_description_carries_the_tree_and_still_fits(self):
+        tree = 'ab12cd34ef56' + '0' * 28
+        state, text = run.status_of({'verdict': 'pass', 'tree': tree, 'attempts': [{'entry': {'gates': [{'name': 'a', 'result': 'pass'}]}}]})
+        self.assertEqual(state, 'success')
+        self.assertTrue(text.endswith('; tree=ab12cd34ef56'), text)
+        state, text = run.status_of({'verdict': 'fail', 'tree': tree, 'reasons': ['x' * 400], 'attempts': [{'entry': {'gates': []}}]})
+        self.assertLessEqual(len(text), 140)
+        self.assertTrue(text.endswith('; tree=ab12cd34ef56'), text)
+        docs = {'mode': 'docs', 'verdict': 'pass', 'tree': tree, 'docs_fast_path': {'checks': [{'result': 'pass'}]}}
+        self.assertTrue(run.status_of(docs)[1].startswith(run.DOCS_STATUS_PREFIX))
+        self.assertIn('tree=ab12cd34ef56', run.status_of(docs)[1])
+
+    def test_run_py_has_the_precheck_and_force(self):
+        source = (HERE / 'run.py').read_text()
+        self.assertIn("'--force'", source)
+        self.assertIn('existing_gates_result', source)
 
 
 class DocsFastPathExclusions(unittest.TestCase):

@@ -28,6 +28,14 @@ No merge-base, an empty or unreadable change set, any other file, or a related t
 (scan failure or empty scan, missing toolchain, no known runner, failed install, or a related test that fails here) falls back to the full gates;
 --no-docs-fast-path forces them.
 
+Once per tree (#957): before anything starts, the gates mode reads the commit statuses of the target SHA and
+stops with exit 0 when `host-ci/gates` is already `success` there, printing that result and its link. It then
+looks, among the latest commits of origin/main (merge commits and the PR heads they merge included), for a commit
+with the same tree that has a `host-ci/gates` success and reuses that, naming the source SHA; nothing is run and
+no status is written for the target. A docs fast path success is reused only for a docs-only target. --force skips
+both lookups (diagnosis, reruns). A status that cannot be read (no gh, no GitHub origin) only warns and the run
+goes on. The status it writes carries `tree=<12 hex digits>` so a later lookup can match on it.
+
 The gate logic is not in this tool: it is `scripts/verify-local.py` plus the image built
 from `Dockerfile.ci`. Any other runner can build that same image and run the same entry
 point (scripts/host-ci/entry.sh) against the same mounts. This tool is the local / test-host
@@ -72,6 +80,12 @@ DOCS_FAST_PATH_EXCLUDED = (
 # markdown_read_by_tests only sees doc paths written in test sources, so it selects the test only for the few docs
 # it names (dev_test.md, AGENTS.md, ...) and misses it for a change to any other doc.
 DOCS_FIXED_TESTS = (('python', 'scripts/tests/test_docs_claims.py'),)
+# Once per tree (#957): how far back and how many same-tree commits the pre-run lookup reads. A merge commit and the
+# head of the PR it merges have the same tree, and both are reachable from origin/main.
+GATES_CONTEXT = STATUS_CONTEXTS['gates']
+TREE_HISTORY_LIMIT = 200
+TREE_STATUS_LOOKUPS = 5
+DOCS_STATUS_PREFIX = '纯文档轻量通道'
 DOCS_FAST_PATH_LABEL = '纯文档轻量通道，未跑完整门禁'
 DOCS_FAST_PATH_TESTS_LABEL = '纯文档轻量通道（含相关测试），未跑完整门禁'
 DOCS_CHECK_TIMEOUT_SECONDS = 600
@@ -484,7 +498,70 @@ def status_of(result):
         text = f'{passed}/{len(gates)} gates passed (verify-local --race, clean container)'
     if state == 'failure' and result.get('reasons'):
         text += f"; {result['reasons'][0]}"
-    return state, text[:140]
+    # The tree goes last and is never cut, so a later lookup can match on it (#957).
+    suffix = f"; tree={result['tree'][:12]}" if result.get('tree') else ''
+    return state, text[:140 - len(suffix)] + suffix
+
+
+def gates_status(slug, sha, repo):
+    """The newest `host-ci/gates` commit status of `sha` as {state, description, target_url}, None when it has none.
+    UsageError when gh cannot read it. Tests replace this function; nothing else here talks to GitHub for reading."""
+    try:
+        read = subprocess.run(['gh', 'api', f'repos/{slug}/commits/{sha}/statuses?per_page=100'],
+                              capture_output=True, text=True, cwd=str(repo), timeout=60)
+    except (OSError, subprocess.TimeoutExpired) as error:
+        raise UsageError(f'gh api failed: {type(error).__name__}') from None
+    if read.returncode:
+        raise UsageError(f'gh api failed: {read.stderr.strip()[:200]}')
+    try:
+        listing = json.loads(read.stdout)
+    except ValueError:
+        raise UsageError('gh api returned unreadable JSON') from None
+    for item in listing if isinstance(listing, list) else []:  # GitHub lists the newest status first
+        if isinstance(item, dict) and item.get('context') == GATES_CONTEXT:
+            return {'state': item.get('state'), 'description': item.get('description') or '',
+                    'target_url': item.get('target_url') or ''}
+    return None
+
+
+def same_tree_commits(repo, sha, tree):
+    """Up to TREE_STATUS_LOOKUPS commits other than `sha` with `tree` among the newest TREE_HISTORY_LIMIT of origin/main."""
+    try:
+        listed = git(repo, 'log', f'-n{TREE_HISTORY_LIMIT}', '--format=%H %T', DOCS_BASE_REF)
+    except UsageError:
+        return []
+    found = [commit for commit, _, other in (line.partition(' ') for line in listed.splitlines())
+             if other == tree and commit != sha]
+    return found[:TREE_STATUS_LOOKUPS]
+
+
+def existing_gates_result(repo, sha, tree, docs_only):
+    """(basis, source sha, status, slug) of a passing `host-ci/gates` that already covers `sha`, else None. basis is
+    'sha' (success on the commit itself) or 'tree' (success on a commit with the same tree, #957). A recorded failure on the
+    commit itself is not overridden: it is run again. A docs fast path success only stands for a docs-only target."""
+    slug = repo_slug(repo)
+    own = gates_status(slug, sha, repo)
+    if own and own['state'] == 'success':
+        return 'sha', sha, own, slug
+    if own and own['state'] in ('failure', 'error'):
+        return None
+    for commit in same_tree_commits(repo, sha, tree):
+        status = gates_status(slug, commit, repo)
+        if status and status['state'] == 'success' and (docs_only or not status['description'].startswith(DOCS_STATUS_PREFIX)):
+            return 'tree', commit, status, slug
+    return None
+
+
+def print_existing_result(existing, sha, tree):
+    basis, source, status, slug = existing
+    link = status['target_url'] or f'https://github.com/{slug}/commit/{source}'
+    if basis == 'sha':
+        print(f'[host-ci] {GATES_CONTEXT} is already success on {sha}: {status["description"]}')
+    else:
+        print(f'[host-ci] tree {tree[:12]} of {sha} already passed: {GATES_CONTEXT} is success on {source} '
+              f'(same tree; reused, no status is written for {sha[:12]}): {status["description"]}')
+    print(f'[host-ci] result: {link}')
+    print('[host-ci] nothing was run; --force runs the gates again (diagnosis, a deliberate rerun)')
 
 
 def write_status(repo, sha, result, target_url=None):
@@ -524,6 +601,7 @@ def main(argv=None):
     parser.add_argument('--workflows', action='store_true', help='replay .github/workflows (the workflow_dispatch event) with pinned act instead of the gate image')
     parser.add_argument('--act-job', default='', help='with --workflows: only this job (diagnosis; the status says so)')
     parser.add_argument('--no-docs-fast-path', action='store_true', help='run the full gates even when only Markdown changed since merge-base(origin/main)')
+    parser.add_argument('--force', action='store_true', help='gates mode: run even though the commit or a commit with the same tree already has a host-ci/gates success')
     parser.add_argument('--no-status', action='store_true', help='do not write the commit status')
     parser.add_argument('--target-url', default=None, help='target_url of the commit status (default none)')
     parser.add_argument('--print-image-tag', action='store_true', help='print plinth-ci:<hash> for the commit and exit')
@@ -543,10 +621,21 @@ def main(argv=None):
             return 0
         if args.ref == 'HEAD' and git(repo, 'status', '--porcelain', '--untracked-files=no'):
             print('warning: uncommitted changes are not part of HEAD and are not tested', file=sys.stderr)
+        base, paths = (None, None) if args.workflows or args.no_docs_fast_path else docs_change_set(repo, sha)
+        docs_only = bool(base and paths is not None and is_docs_only(paths))
+        # Once per tree (#957): an existing host-ci/gates success on this commit or on one with the same tree ends the run.
+        if not args.workflows and not args.force:
+            try:
+                existing = existing_gates_result(repo, sha, tree, docs_only)
+            except (UsageError, OSError) as error:
+                existing = None
+                print(f'[host-ci] could not read the existing host-ci/gates statuses, running anyway: {error}', file=sys.stderr)
+            if existing:
+                print_existing_result(existing, sha, tree)
+                return 0
         # Decided before the environment file is read, so a docs-only commit needs neither it nor the host.
         if not args.workflows and not args.no_docs_fast_path:
-            base, paths = docs_change_set(repo, sha)
-            if base and paths is not None and is_docs_only(paths):
+            if docs_only:
                 resolve_limits(args, {})  # the limit options are still validated, though nothing uses them here
                 code = run_docs_fast_path(repo, sha, tree, base, paths, args)
                 if code is not None:
