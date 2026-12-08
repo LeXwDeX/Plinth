@@ -116,3 +116,28 @@ func TestDetachedAgentOperationDoesNotHideAPersonsPendingThreeViewCard(t *testin
 		t.Fatalf("detached Agent grant = %+v err=%v, want it still pending", stored, err)
 	}
 }
+
+// #975: while a detached Agent card's turn still streams its closing text, the
+// read and the approval agree: the read serves the person's pending card, and
+// approving that card lands instead of answering 409 against the detached one.
+func TestDetachedAgentOperationInARunningTurnDoesNotHideAPersonsPendingThreeViewCard(t *testing.T) {
+	t.Parallel()
+	w := newThreeViewWorld(t)
+	ctx := context.Background()
+	_, agentCard := w.detachedApprovalInRunningTurn(t, "call-detached-running", "chair")
+	card := w.humanCard(t)
+
+	if consent := w.consentBody(t); consent["consent_request_id"] != card || consent["consent_decision"] != "pending" {
+		t.Fatalf("consent read = %v, want the person's card %s", consent, card)
+	}
+	approved := w.consent(t, card, true)
+	if approved.Code != http.StatusOK || !strings.Contains(approved.Body.String(), `"approved":true`) {
+		t.Fatalf("approving the person's card: %d %s", approved.Code, approved.Body.String())
+	}
+	if stored, err := w.state.repository.GetExecutionGrant(ctx, "owner-a", card); err != nil || stored.Status != executiongrant.Approved {
+		t.Fatalf("person's card = %+v err=%v, want it approved", stored, err)
+	}
+	if stored, err := w.state.repository.GetExecutionGrant(ctx, "owner-a", agentCard.RequestID); err != nil || stored.Status != executiongrant.Pending {
+		t.Fatalf("detached Agent grant = %+v err=%v, want it still pending", stored, err)
+	}
+}

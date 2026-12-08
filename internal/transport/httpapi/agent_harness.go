@@ -430,13 +430,18 @@ func (s *Server) agentConsentPut(writer http.ResponseWriter, request *http.Reque
 		s.writeChatInternalError(writer, err)
 		return
 	}
-	if found {
+	if found && !operation.Detached {
 		// An operation whose turn is over takes no decision here and does not
 		// hide a person's pending skill grant behind it (#975): fall through.
 		if found, err = s.agentGrantTurnActive(request, owner, scope, operation.AssistantMessageID); err != nil {
 			s.writeChatInternalError(writer, err)
 			return
 		}
+	} else {
+		// A detached card is decided above by the pending-approval service; like
+		// the read, it does not hide a person's pending skill grant while its
+		// turn streams the closing text (#975).
+		found = false
 	}
 	if found {
 		if body.RequestID != operation.GrantRequestID || grant.Status != executiongrant.Pending {
