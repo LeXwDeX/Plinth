@@ -172,8 +172,9 @@ func (s *Service) resolve(ctx context.Context, owner generation.OwnerID, offerin
 		for _, candidate := range resolved[parameter.Name] {
 			asset, body, openErr := s.native.OpenOwnedUpload(ctx, owner, candidate.ID)
 			if openErr == nil && asset.AssetType == schema.ImportSourceAssetType {
-				// Compared with "!=" on purpose: historical rows have an empty
-				// asset type, so only the identity itself is refused (#949).
+				// Compared with "==" (not "!= model") on purpose: historical rows
+				// have an empty asset type, so only the import identity itself is
+				// refused (#949).
 				_ = body.Close()
 				return nil, domain(generation.ErrUnsupportedModelInput, nil)
 			}

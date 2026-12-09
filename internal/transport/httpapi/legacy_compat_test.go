@@ -218,6 +218,7 @@ func TestLegacyProviderDiscoveryPreservesDefaultProjectionAndOptInExtensions(
 		{"local-generated-glb-to-gltf", "local-model"},
 		{"local-model-split", "local-model-parts"},
 		{"local-model-merge", "local-model-parts"},
+		{"local-model-import", "local-model"},
 		{"tripo-uploaded-glb-to-stl", "tripo-processing"},
 		{"meshy-uv-unwrap", "meshy-uv-unwrap"},
 		{"meshy-resize", "meshy-resize"},

@@ -635,6 +635,11 @@ func validateRuntime(schema RuntimeSchema) error {
 	if err := validateInputAssetRuntime(schema.InputAssets); err != nil {
 		return fmt.Errorf("input_assets: %w", err)
 	}
+	// The import route reads its file through the same multipart body limit; a
+	// ceiling at or above it could never be reached (#949).
+	if imports := schema.InputAssets.ModelImport; imports != nil && imports.MaxBytes >= schema.HTTP.MultipartBodyMaxBytes {
+		return errors.New("input_assets.model_import.max_bytes 必须小于 http.multipart_body_max_bytes")
+	}
 	legacyInputRootSetting := strings.TrimSpace(
 		schema.InputAssets.LegacyStorageRootSetting,
 	)

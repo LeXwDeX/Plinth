@@ -421,6 +421,7 @@ describe('Go Product Schema frontend projection', () => {
       'edit-multiview',
       'model-split',
       'model-merge',
+      'model-import',
     ]);
   });
 
