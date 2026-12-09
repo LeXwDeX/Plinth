@@ -3175,7 +3175,7 @@
       ],
       "category": "request-validation",
       "status": "constructed",
-      "behavior": "skeleton_template（九种）、include_fingers（不与 texture_image_url 同用）、height_meters（非负）按官方页校验（riggingRequestError）；rig-non-humanoid 场景答文档的 422。2026-11-25 补（#579）：animation_type 只收 biped、quadruped；quadruped 不收 skeleton_template 与 include_fingers true；texture_image_url 非 PNG（data URI 的媒体类型或 URL 扩展名，无扩展名放行）答 400。2026-12-09 补（#1049）：model_url 是扩展名不是 .glb 的 URL 答 400「Only .glb is supported.」（页面 Invalid model format 的原文；只判 URL 扩展名，页面没有给出 data URI 的媒体类型写法，data URI 不判）。",
+      "behavior": "skeleton_template（九种）、include_fingers（不与 texture_image_url 同用）、height_meters（非负）按官方页校验（riggingRequestError）；rig-non-humanoid 场景答文档的 422。2026-11-25 补（#579）：animation_type 只收 biped、quadruped；quadruped 不收 skeleton_template 与 include_fingers true；texture_image_url 非 PNG（data URI 的媒体类型或 URL 扩展名，无扩展名放行）答 400。2026-12-09 补（#1049）：model_url 是扩展名不是 .glb 的 URL 答 400「Only .glb is supported.」（取自页面 Invalid model format 失败说明的后半句，页面没有给出字面错误文案，文案为构造；只判 URL 扩展名，页面没有给出 data URI 的媒体类型写法，data URI 不判）。",
       "basis": [
         {
           "source": "https://docs.meshy.ai/en/api/rigging",
@@ -3199,7 +3199,7 @@
         }
       ],
       "checked_at": "2026-12-09",
-      "why_not_real": "取值未真实请求过；非 .glb 的 URL 的拒绝文案取自页面原文，没有真实请求验证"
+      "why_not_real": "取值未真实请求过；页面对非 .glb 的 URL 只给失败说明、没有字面错误文案，拒绝文案为构造，没有真实请求验证"
     },
     {
       "id": "meshy-openapi-v1/rigging-quad-fingers",
