@@ -194,6 +194,7 @@ func TestRetextureRequestRules(t *testing.T) {
 		"a view under 32 px":                       {retextureBody(map[string]any{"texture_prompt": nil, "multiview_image_urls": []string{picture, pictureURI(t, 16)}}), "parameter_invalid_value"},
 		"enable_pbr as text":                       {retextureBody(map[string]any{"enable_pbr": "yes"}), "parameter_invalid_type"},
 		"a data URI holding something else":        {retextureBody(map[string]any{"model_url": "data:image/png;base64,AAAA"}), "parameter_invalid_value"},
+		"a style picture labelled as a model":      {retextureBody(map[string]any{"texture_prompt": nil, "texture_image_url": strings.Replace(picture, "data:image/png", "data:model/gltf-binary", 1)}), "parameter_invalid_value"},
 		"a GLB data URI of the official form":      {retextureBody(map[string]any{"model_url": "data:model/gltf-binary;base64,Z2xURg=="}), ""},
 		"the octet-stream data URI Plinth used":    {retextureBody(map[string]any{"model_url": "data:application/octet-stream;base64,Z2xURg=="}), ""},
 		"a data URI that is not base64":            {retextureBody(map[string]any{"model_url": "data:model/gltf-binary,Z2xURg=="}), "parameter_invalid_value"},

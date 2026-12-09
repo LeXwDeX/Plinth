@@ -1221,7 +1221,7 @@ func (e *engine) shapeTextures(t *task, body map[string]any) {
 		if !strings.HasPrefix(seed, "http") {
 			seed = textureSeed(body)
 		}
-		if t.kind.CodedErrors && !enablePBR {
+		if t.kind.CodedErrors && t.typ == "retexture" && !enablePBR {
 			// A v2 retexture sample captured with PBR maps: the request without
 			// enable_pbr asks for the base color alone.
 			for _, key := range []string{"metallic", "normal", "roughness"} {

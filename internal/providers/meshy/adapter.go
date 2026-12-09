@@ -1050,12 +1050,14 @@ func (a *Adapter) assetWireValue(
 			),
 		)
 	}
+	// The declared inline media type names the model data URI only; a picture
+	// (Retexture's texture_image_url) keeps its own type (#944).
 	mediaType := asset.MediaType
 	if !strings.HasPrefix(mediaType, "image/") {
 		mediaType = "application/octet-stream"
-	}
-	if options.InlineModelInput.MediaType != "" {
-		mediaType = options.InlineModelInput.MediaType
+		if options.InlineModelInput.MediaType != "" {
+			mediaType = options.InlineModelInput.MediaType
+		}
 	}
 	return "data:" + mediaType + ";base64," +
 		base64.StdEncoding.EncodeToString(content), nil

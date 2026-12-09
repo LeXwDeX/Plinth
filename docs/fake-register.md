@@ -1465,7 +1465,7 @@
 #### `meshy-openapi-v2/retexture-request` · request-validation · constructed
 
 - 端点：`POST /retexture`
-- 行为：v2 贴图（#944）：input_task_id 与 model_url 二选一；texture_model（meshy-7、meshy-n1、meshy-6-lite）必填，取代 v1 的 ai_model；texture_prompt、texture_image_url、multiview_image_urls（1 至 4 张）恰好给一个（v1 的 text_style_prompt、image_style_url 改名为前两者）；uv_mode（auto、preserve、regenerate）取代 enable_original_uv，hd_texture 已移除（texture_resolution 4k 表达同一件事）；v1 的字段答 400 parameter_unknown 并提示改用的字段；target_formats 取 glb、obj、fbx、stl、usdz、3mf（不含 blend，默认 glb）；meshy-n1 不收 texture_prompt、enable_pbr true、4k、8k，meshy-6-lite 不收 4k、8k 与多视角图；model_url 的 data URI 按官方写法 data:model/gltf-binary;base64,…。不判断文件大小、面数上限与 uv_mode preserve 的 model_insufficient_uv 任务失败。
+- 行为：v2 贴图（#944）：input_task_id 与 model_url 二选一；texture_model（meshy-7、meshy-n1、meshy-6-lite）必填，取代 v1 的 ai_model；texture_prompt、texture_image_url、multiview_image_urls（1 至 4 张）恰好给一个（v1 的 text_style_prompt、image_style_url 改名为前两者）；uv_mode（auto、preserve、regenerate）取代 enable_original_uv，hd_texture 已移除（texture_resolution 4k 表达同一件事）；v1 的字段答 400 parameter_unknown 并提示改用的字段；target_formats 取 glb、obj、fbx、stl、usdz、3mf（不含 blend，默认 glb）；meshy-n1 不收 texture_prompt、enable_pbr true、4k、8k，meshy-6-lite 不收 4k、8k 与多视角图；model_url 的 data URI 按官方写法 data:model/gltf-binary;base64,…；texture_image_url 的 data URI 须为图片类型（data:image/…），标成模型等其他类型答 400 parameter_invalid_value（构造）。不判断文件大小、面数上限与 uv_mode preserve 的 model_insufficient_uv 任务失败。
 - 依据：https://docs.meshy.ai/api/v2/openapi.yaml（RetextureRequest（OpenAPI v2，2026-12-09 读取））
 - 依据：https://docs.meshy.ai/api/v2/retexture（POST /v2/retexture（页面由小模型摘要，字段以 OpenAPI 原件为准，2026-12-09 读取））
 - 核对日期：2026-12-09

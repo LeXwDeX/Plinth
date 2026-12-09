@@ -117,6 +117,11 @@ func RetextureV2CodedError(request map[string]any) (string, string) {
 	if message := lengthError(request, "texture_prompt", maxPromptRunes); message != "" {
 		return "parameter_out_of_range", message
 	}
+	// The style picture is an image: a data URI labelled as another type (a
+	// model, say) is refused, as model_url refuses a picture (constructed).
+	if uri, _ := request["texture_image_url"].(string); strings.HasPrefix(uri, "data:") && !strings.HasPrefix(uri, "data:image/") {
+		return "parameter_invalid_value", "texture_image_url must be an image URL or an image data URI (data:image/png;base64,...)"
+	}
 	if message := ImageRequestError(request); message != "" {
 		return "parameter_invalid_value", message
 	}
