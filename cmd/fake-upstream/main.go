@@ -182,6 +182,10 @@ var requestArchivePaths = map[string]bool{
 // follow the request it needs.
 const requestArchiveLimit = 8
 
+// requestArchiveBodyLimit is the largest body the archive keeps. A larger one
+// is passed through whole and not archived.
+const requestArchiveBodyLimit = 8 << 20
+
 // requestArchive keeps the recent POST bodies the fake served, keyed by path.
 // It lets the smoke script assert what the stack sent to the fake LLM: which
 // tool descriptions carried the Offering knowledge, and which prompt layers
@@ -200,9 +204,17 @@ func newRequestArchive() *requestArchive {
 func (archive *requestArchive) record(next http.Handler) http.Handler {
 	return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		if r.Method == http.MethodPost && requestArchivePaths[r.URL.Path] {
-			body, err := io.ReadAll(io.LimitReader(r.Body, 8<<20))
-			r.Body = io.NopCloser(bytes.NewReader(body))
-			if err == nil {
+			body, err := io.ReadAll(io.LimitReader(r.Body, requestArchiveBodyLimit+1))
+			if err != nil || len(body) > requestArchiveBodyLimit {
+				// Too large (a Seedream reference may be 30 MB) or unreadable:
+				// not archived, and the handler still reads every byte rather
+				// than a truncated body.
+				r.Body = struct {
+					io.Reader
+					io.Closer
+				}{io.MultiReader(bytes.NewReader(body), r.Body), r.Body}
+			} else {
+				r.Body = io.NopCloser(bytes.NewReader(body))
 				archive.mu.Lock()
 				bodies := append(archive.bodies[r.URL.Path], body)
 				if len(bodies) > requestArchiveLimit {

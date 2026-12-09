@@ -164,7 +164,8 @@ func TestHeaderOpaqueIsConservativeOnMalformedInput(t *testing.T) {
 		"chunk longer than the file":  append(append([]byte(nil), head...), beyondFile...),
 		"IEND before any image data":  append(append([]byte(nil), head...), pngChunk("IEND", nil)...),
 		"too many chunks before data": manyChunks,
-		"WebP truncated after VP8X":   webpFile(webpChunk("VP8X", []byte{0, 0, 0, 0, 15, 0, 0, 15, 0, 0}))[:30],
+		// A 6000×5000 VP8X canvas, over the bound, so the header scan decides.
+		"WebP truncated after VP8X": webpFile(webpChunk("VP8X", []byte{0, 0, 0, 0, 0x6f, 0x17, 0, 0x87, 0x13, 0}))[:30],
 	}
 	for name, data := range cases {
 		t.Run(name, func(t *testing.T) {
