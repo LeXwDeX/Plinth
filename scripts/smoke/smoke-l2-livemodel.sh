@@ -24,7 +24,8 @@
 # 只能打到以 --live-upstream 发布的 dev-test（fake 形态拒绝，#219）。
 # 可选环境变量: BASE、IMAGE_MODEL（默认 gpt-image-2.6-sunburst）、
 #   SMOKE_3D_MODEL（默认取 /api/v1/offerings 中第一个可用推荐的文生 3D 模型）、
-#   ART_AI_DB（SQLite 路径，用于核对 decided_by；服务器上缺省为 $ART_AI_SERVER_ROOT/production/data/art-ai.db）。
+#   ART_AI_DB（SQLite 路径，用于核对 decided_by；服务器上缺省为 $ART_AI_SERVER_ROOT/production/data/art-ai.db）、
+#   S2_TMP（临时文件目录，缺省 /tmp）。
 # 凭据：服务器上读 production/runtime.env；本地用 ADMIN_* 环境变量。数据保留不清理。
 set -u
 # #219：真实上游，需 --live 与 ART_AI_LIVE_ACK=1 双重开关，且目标须为 live 形态发布；
@@ -37,6 +38,8 @@ python3 "$(cd "$(dirname "$0")" && pwd)/upstream_shape.py" live-only $LIVE_ARG >
 # 才选定，开跑前无法绑定端点，所以核对放在选定模型之后（见下方 GUARD），缺失或不覆盖该模型的端点即拒绝
 # （退出码 2）。只做 2D 与对话（不设 L2_APPROVE_3D）不受此限。
 HERE="$(cd "$(dirname "$0")" && pwd)"
+# 临时文件目录（#1022）：缺省 /tmp；同机并行运行（含单测）时设 S2_TMP 为各自的私有目录，免得互相覆盖。
+T="${S2_TMP:-/tmp}"
 BASE="${BASE:-http://127.0.0.1:13333}"
 IMAGE_MODEL="${IMAGE_MODEL:-gpt-image-2.6-sunburst}"
 ART_AI_DB="${ART_AI_DB:-${ART_AI_SERVER_ROOT:+$ART_AI_SERVER_ROOT/production/data/art-ai.db}}"
@@ -49,28 +52,28 @@ req() { local out="$1"; shift; curl -s -o "$out" -w "%{http_code}" "$@"; }
 if [ -n "${ART_AI_SERVER_ROOT:-}" ] && [ -f "$ART_AI_SERVER_ROOT/production/runtime.env" ] && [ -z "${ADMIN_USERNAME:-}" ]; then
   set -a; . "$ART_AI_SERVER_ROOT/production/runtime.env"; set +a
 fi
-C=$(req /tmp/s2.json -X POST "$BASE/api/auth/login" -H 'Content-Type: application/json' \
-  -d "{\"username\":\"${ADMIN_USERNAME:-}\",\"password\":\"${ADMIN_PASSWORD:-}\"}" -c /tmp/s2-cookies.txt)
+C=$(req "$T/s2.json" -X POST "$BASE/api/auth/login" -H 'Content-Type: application/json' \
+  -d "{\"username\":\"${ADMIN_USERNAME:-}\",\"password\":\"${ADMIN_PASSWORD:-}\"}" -c "$T/s2-cookies.txt")
 [ "$C" = 200 ] && ok "login" || { bad "login ($C)"; exit 1; }
-J=/tmp/s2-cookies.txt
-req /tmp/s2-schema.json "$BASE/api/v1/schema" -b "$J" >/dev/null
+J="$T/s2-cookies.txt"
+req "$T/s2-schema.json" "$BASE/api/v1/schema" -b "$J" >/dev/null
 # The approval decision member is Schema data (chat.api.fields.decision, #120): the server reads
 # the same declaration, so the body is built from the public schema like the browser builds it.
 decision_body() { # approve|deny -> {"<member>": "<decision>"}; empty when the Schema declares none
   python3 -c 'import json,sys
 d=json.load(open(sys.argv[1])); d=d.get("schema", d)
 m=((d.get("chat") or {}).get("api") or {}).get("fields",{}).get("decision")
-sys.exit(1) if not m else print(json.dumps({m: sys.argv[2]}))' "/tmp/s2-schema.json" "$1" 2>/dev/null
+sys.exit(1) if not m else print(json.dumps({m: sys.argv[2]}))' "$T/s2-schema.json" "$1" 2>/dev/null
 }
 
 mk() { # 创建会话，失败重试一次
   local sid=""
   for attempt in 1 2; do
     local status
-    status=$(req /tmp/s2-s.json -X POST "$BASE/api/chat/sessions" -H 'Content-Type: application/json' -H "Origin: $BASE" \
+    status=$(req "$T/s2-s.json" -X POST "$BASE/api/chat/sessions" -H 'Content-Type: application/json' -H "Origin: $BASE" \
       -b "$J" -d "{\"title\":\"$1-$attempt\"}")
     case "$status" in 2[0-9][0-9]) ;; *) continue ;; esac
-    sid=$(python3 -c "import json;print(json.load(open('/tmp/s2-s.json')).get('id',''))" 2>/dev/null)
+    sid=$(python3 -c "import json;print(json.load(open('$T/s2-s.json')).get('id',''))" 2>/dev/null)
     [ -n "$sid" ] && break
     sleep 2
   done
@@ -78,29 +81,29 @@ mk() { # 创建会话，失败重试一次
 }
 set_mode() { # $1=session $2=auto|budget|manual；返回 0 仅当服务端回读与请求一致
   local status mode
-  status=$(req /tmp/s2-mode.json -X PUT "$BASE/api/v1/chat/sessions/$1/approval" \
+  status=$(req "$T/s2-mode.json" -X PUT "$BASE/api/v1/chat/sessions/$1/approval" \
     -H 'Content-Type: application/json' -H "Origin: $BASE" -b "$J" -d "{\"approvalMode\":\"$2\"}")
-  mode=$(python3 -c "import json;print(json.load(open('/tmp/s2-mode.json')).get('approvalMode',''))" 2>/dev/null)
+  mode=$(python3 -c "import json;print(json.load(open('$T/s2-mode.json')).get('approvalMode',''))" 2>/dev/null)
   [ "$status" = 200 ] && [ "$mode" = "$2" ]
 }
 send() { # $1=session $2=content $3=domain(image|model-3d) $4=model
   local status
-  status=$(req /tmp/s2-m.json -X POST "$BASE/api/chat/sessions/$1/messages" \
+  status=$(req "$T/s2-m.json" -X POST "$BASE/api/chat/sessions/$1/messages" \
     -H 'Content-Type: application/json' -H "Origin: $BASE" -b "$J" \
     -d "{\"content\":\"$2\",\"creative_domain\":\"$3\",\"ai_model\":\"$4\"}")
   case "$status" in 2[0-9][0-9]) ;; *) return 1 ;; esac
-  python3 -c "import json;print(json.load(open('/tmp/s2-m.json')).get('messageId',''))" 2>/dev/null
+  python3 -c "import json;print(json.load(open('$T/s2-m.json')).get('messageId',''))" 2>/dev/null
 }
 # 批准卡片（2026-10 起）独立于轮次保存，Stop 后仍可决定；旧的 /api/v1/agent/consent
 # 轮次挂起状态不再反映它。这里读会话的待批准卡片，决定走任务授权接口。
-pending_list() { # $1=session → /tmp/s2-cs.json；读取失败返回非零
-  [ "$(req /tmp/s2-cs.json "$BASE/api/v1/chat/sessions/$1/pending-approvals" -b "$J")" = 200 ]
+pending_list() { # $1=session → "$T/s2-cs.json"；读取失败返回非零
+  [ "$(req "$T/s2-cs.json" "$BASE/api/v1/chat/sessions/$1/pending-approvals" -b "$J")" = 200 ]
 }
 consent_state() { # $1=session → pending|none|error
   pending_list "$1" || { echo error; return; }
   python3 -c "
 import json
-items=(json.load(open('/tmp/s2-cs.json')) or {}).get('items') or []
+items=(json.load(open('$T/s2-cs.json')) or {}).get('items') or []
 print('pending' if any(i.get('status') == 'pending' for i in items) else 'none')
 " 2>/dev/null || echo error
 }
@@ -108,7 +111,7 @@ pending_cards() { # $1=session → 每行 "request_id capability provider_id"（
   pending_list "$1" || return 0
   python3 -c "
 import json
-for i in (json.load(open('/tmp/s2-cs.json')) or {}).get('items') or []:
+for i in (json.load(open('$T/s2-cs.json')) or {}).get('items') or []:
     if i.get('status') == 'pending':
         print(i.get('request_id',''), i.get('capability',''), i.get('provider_id',''))" 2>/dev/null
 }
@@ -122,7 +125,7 @@ approve_consent() { # session request_id true|false：只决定这一张卡片�
     case "$cap" in text-to-3d|image-to-3d) decision=approve ;; *) return 1 ;; esac
   fi
   local status
-  status=$(req /tmp/s2-decision.json -X PUT "$BASE/api/v1/tasks/grants/$request_id" \
+  status=$(req "$T/s2-decision.json" -X PUT "$BASE/api/v1/tasks/grants/$request_id" \
     -H 'Content-Type: application/json' -H "Origin: $BASE" -b "$J" \
     -d "$(decision_body "$decision")")
   case "$status" in 2[0-9][0-9]) return 0 ;; *) return 1 ;; esac
@@ -134,18 +137,18 @@ deny_all() { # $1=session：拒绝会话里所有待批准卡片（免费）；�
 }
 
 task_state() { # $1=session → 最新任务状态（无任务为 none）
-  req /tmp/s2-t.json "$BASE/api/v1/tasks?session_id=$1&limit=5" -b "$J" >/dev/null
+  req "$T/s2-t.json" "$BASE/api/v1/tasks?session_id=$1&limit=5" -b "$J" >/dev/null
   python3 -c "
 import json
-d=json.load(open('/tmp/s2-t.json'))
+d=json.load(open('$T/s2-t.json'))
 ts=d.get('tasks') or d.get('data') or []
 print(ts[0].get('state','none') if ts else 'none')" 2>/dev/null
 }
 task_count() { # $1=session
-  req /tmp/s2-t.json "$BASE/api/v1/tasks?session_id=$1&limit=5" -b "$J" >/dev/null
+  req "$T/s2-t.json" "$BASE/api/v1/tasks?session_id=$1&limit=5" -b "$J" >/dev/null
   python3 -c "
 import json
-d=json.load(open('/tmp/s2-t.json'))
+d=json.load(open('$T/s2-t.json'))
 print(len(d.get('tasks') or d.get('data') or []))" 2>/dev/null
 }
 
@@ -153,8 +156,8 @@ print(len(d.get('tasks') or d.get('data') or []))" 2>/dev/null
 # 计费上限的第一个文生 3D 模型；SMOKE_3D_MODEL 可覆盖。
 M3D="${SMOKE_3D_MODEL:-}"
 if [ -z "$M3D" ] || [ "${L2_APPROVE_3D:-}" = 1 ]; then
-  rm -f /tmp/s2-off.json
-  C=$(req /tmp/s2-off.json "$BASE/api/v1/offerings?capability=text-to-3d" -b "$J")
+  rm -f "$T/s2-off.json"
+  C=$(req "$T/s2-off.json" "$BASE/api/v1/offerings?capability=text-to-3d" -b "$J")
   # 运行时绑定只能按本次读到的清单做：读取失败时不沿用上一轮留下的文件（#1022）。
   if [ "${L2_APPROVE_3D:-}" = 1 ] && [ "$C" != 200 ]; then
     echo "refusing to run: L2_APPROVE_3D=1 but the text-to-3d Offerings cannot be read (HTTP $C); the declaration cannot be bound" >&2
@@ -162,9 +165,9 @@ if [ -z "$M3D" ] || [ "${L2_APPROVE_3D:-}" = 1 ]; then
   fi
 fi
 if [ -z "$M3D" ]; then
-  M3D=$(python3 - <<'PYEOF' 2>/dev/null
-import json
-offs = [o for o in json.load(open('/tmp/s2-off.json')).get('offerings', []) if o.get('available')]
+  M3D=$(python3 - "$T/s2-off.json" <<'PYEOF' 2>/dev/null
+import json, sys
+offs = [o for o in json.load(open(sys.argv[1])).get('offerings', []) if o.get('available')]
 safe = [o for o in offs if o.get('recommended') and (o.get('maximum_estimated_credits') or 0) <= (o.get('estimated_credits') or 0)]
 print(((safe or offs or [{}])[0]).get('model_id', ''))
 PYEOF
@@ -175,9 +178,9 @@ fi
 # 逐个按 Catalog 端点绑定核对在声明内；核对失败退出码 2，此时还没创建任何会话、没有任何批准。
 M3D_OFFERINGS=""
 if [ "${L2_APPROVE_3D:-}" = 1 ]; then
-  M3D_OFFERINGS=$(python3 - "$M3D" <<'PYEOF' 2>/dev/null
+  M3D_OFFERINGS=$(python3 - "$M3D" "$T/s2-off.json" <<'PYEOF' 2>/dev/null
 import json, sys
-offs = json.load(open('/tmp/s2-off.json')).get('offerings', [])
+offs = json.load(open(sys.argv[2])).get('offerings', [])
 print(' '.join(o['id'] for o in offs if o.get('available') and o.get('id') and sys.argv[1] and o.get('model_id') == sys.argv[1]))
 PYEOF
 )
@@ -190,9 +193,19 @@ PYEOF
   GUARD_OUT=$(python3 "$HERE/live_guard.py" require $GUARD_OFFERINGS "$@") || exit 2
   # 守卫对 2D 或非 3D 上游的 Offering 返回 0 但什么都没绑定（stdout 没有声明行）：此时不设 M3D_PROVIDER，
   # 后面任何卡片都不批准，避免未经绑定核对的 3D 被批准。
+  # 待批准卡的 provider_id 是 Offering 的 provider_id，所以取清单里的 provider_id（缺省时才退回 ID 前缀）。
+  M3D_PROVIDER=""
   case "$GUARD_OUT" in
-    "declared in Issue"*) M3D_PROVIDER="${M3D_OFFERINGS%%/*}" ;;
-    *) M3D_PROVIDER="" ;;
+    "declared in Issue"*)
+      M3D_PROVIDER=$(python3 - "$M3D" "$T/s2-off.json" <<'PYEOF' 2>/dev/null
+import json, sys
+offs = json.load(open(sys.argv[2])).get('offerings', [])
+found = {o.get('provider_id') or o['id'].split('/')[0] for o in offs
+         if o.get('available') and o.get('id') and o.get('model_id') == sys.argv[1]}
+print(found.pop() if len(found) == 1 else '')
+PYEOF
+)
+      ;;
   esac
 fi
 
@@ -231,10 +244,10 @@ esac
 
 # 批准来源与积分：消息工具调用的 approvalSource / estimatedCredits，会话累计积分
 if [ "$P1" = ok ]; then
-  req /tmp/s2-msgs.json "$BASE/api/chat/sessions/$S2D/messages?limit=20" -b "$J" >/dev/null
-  SRC=$(python3 - <<'PYEOF' 2>/dev/null
-import json
-msgs = json.load(open('/tmp/s2-msgs.json'))
+  req "$T/s2-msgs.json" "$BASE/api/chat/sessions/$S2D/messages?limit=20" -b "$J" >/dev/null
+  SRC=$(python3 - "$T/s2-msgs.json" <<'PYEOF' 2>/dev/null
+import json, sys
+msgs = json.load(open(sys.argv[1]))
 msgs = msgs.get('messages', []) if isinstance(msgs, dict) else msgs  # limit 返回 {messages, next_cursor}
 src, credits = '', 0
 for m in msgs if isinstance(msgs, list) else []:
@@ -251,8 +264,8 @@ PYEOF
 )
   [ "${SRC%%|*}" = policy ] && ok "2D: approval source = policy" || bad "2D: approval source '${SRC%%|*}' (expected policy)"
   [ "${SRC##*|}" -gt 0 ] 2>/dev/null && ok "2D: step credits shown (${SRC##*|})" || bad "2D: step credits missing"
-  req /tmp/s2-ap.json "$BASE/api/v1/chat/sessions/$S2D/approval" -b "$J" >/dev/null
-  CRED=$(python3 -c "import json;d=json.load(open('/tmp/s2-ap.json'));print(d.get('approvalMode',''),d.get('estimatedCredits',0))" 2>/dev/null)
+  req "$T/s2-ap.json" "$BASE/api/v1/chat/sessions/$S2D/approval" -b "$J" >/dev/null
+  CRED=$(python3 -c "import json;d=json.load(open('$T/s2-ap.json'));print(d.get('approvalMode',''),d.get('estimatedCredits',0))" 2>/dev/null)
   case "$CRED" in
     "budget "[1-9]*) ok "2D: session still budget, accumulated credits=${CRED#budget }" ;;
     *) bad "2D: session approval state '$CRED' (expected budget with credits > 0)" ;;
@@ -295,7 +308,7 @@ ok "A/B set to manual"
 # #1022：会批准 A 时，像人一样在模型选择器里选定这个 3D 模型（只有这一步才绑定 3D 工具），
 # 让 Agent 用的就是上面已按端点绑定核对过的模型。
 if [ "${L2_APPROVE_3D:-}" = 1 ]; then
-  C=$(req /tmp/s2-lock.json -X PUT "$BASE/api/v1/chat/sessions/$SA/model3d" \
+  C=$(req "$T/s2-lock.json" -X PUT "$BASE/api/v1/chat/sessions/$SA/model3d" \
     -H 'Content-Type: application/json' -H "Origin: $BASE" -b "$J" -d "{\"explicit_model_3d\":\"$M3D\"}")
   case "$C" in 2[0-9][0-9]) ok "A: 3D model locked to the bound model $M3D" ;; *) bad "A: lock 3D model ($C)"; exit 1 ;; esac
 fi
@@ -347,10 +360,10 @@ A_SUSPENDED=$( [ "$(consent_state "$SA")" = "pending" ] && echo 1 || echo 0 )
 send "$SC" "1加1等于几？直接回答数字" image "$IMAGE_MODEL" >/dev/null
 COK=0; dl=$((SECONDS+120))
 while [ $SECONDS -lt $dl ]; do
-  req /tmp/s2-msgs.json "$BASE/api/chat/sessions/$SC/messages?limit=3" -b "$J" >/dev/null
+  req "$T/s2-msgs.json" "$BASE/api/chat/sessions/$SC/messages?limit=3" -b "$J" >/dev/null
   python3 -c "
 import json
-msgs=json.load(open('/tmp/s2-msgs.json'))
+msgs=json.load(open('$T/s2-msgs.json'))
 msgs=msgs.get('messages', []) if isinstance(msgs, dict) else msgs  # limit 返回 {messages, next_cursor}
 last=[m for m in msgs if m.get('role')=='assistant'][-1] if msgs else {}
 exit(0 if (last.get('content') or '').strip() else 1)
@@ -377,7 +390,7 @@ if [ "$(consent_state "$SA")" = "pending" ]; then
     done
     [ "$A_OK" = 1 ] && ok "A 3D generation SUCCEEDED (L2_APPROVE_3D=1)" || bad "A 3D generation not SUCCEEDED (state=$ST)"
   else
-    C=$(req /tmp/s2.json -X POST "$BASE/api/chat/sessions/$SA/turn/cancel" -H "Origin: $BASE" -b "$J")
+    C=$(req "$T/s2.json" -X POST "$BASE/api/chat/sessions/$SA/turn/cancel" -H "Origin: $BASE" -b "$J")
     if [ "${L2_APPROVE_3D:-}" = 1 ]; then
       [ "$C" = 200 ] && ok "A canceled: pending consent is '$A_CAP' of '$A_PROV', not a text-to-3d generation of the bound Provider '${M3D_PROVIDER:-}', so it was not approved" || bad "A cancel ($C)"
     else

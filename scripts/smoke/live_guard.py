@@ -488,6 +488,11 @@ def main(argv=None, environ=None):
             print("refusing to run: " + problem, file=sys.stderr)
             return 2
         if not steps and not bindings and not provider and not arguments.endpoint:
+            # "not a 3D Offering" is read from this checkout's Catalog too: a target whose Catalog differs is refused.
+            mismatch = target_catalog_problem(environ)
+            if mismatch:
+                print("refusing to run: " + mismatch, file=sys.stderr)
+                return 2
             print("# not a real 3D upstream call (a 2D or non-3D Offering): nothing to declare", file=sys.stderr)
             return 0
         if steps and provider and provider != offering_provider:

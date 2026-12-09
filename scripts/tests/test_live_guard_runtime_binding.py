@@ -113,6 +113,12 @@ class CatalogFactsTest(unittest.TestCase):
                 self.assertEqual(guard.accompanying_endpoints(offering_id), ["POST /" + options["convert_endpoint"].strip("/")],
                                  offering_id)
 
+    def test_every_offering_id_starts_with_its_provider_id(self):
+        # offering_binding and smoke-l2-livemodel.sh fall back to the id prefix when provider_id is missing, and the L2
+        # approval compares the card's provider_id with the bound Offering's: both stand on this.
+        for offering_id, offering in guard.catalog_offerings().items():
+            self.assertEqual(offering.get("provider_id"), offering_id.split("/")[0], offering_id)
+
 
 class AccompanyingProblemsTest(unittest.TestCase):
     def problems(self, entries, declared, accompanying, provider="tripo"):
@@ -250,6 +256,14 @@ class OfferingCliTest(unittest.TestCase):
                                      body_for("tripo-x/both"))
         self.assertEqual((code, out), (2, ""))
         self.assertIn("the checkout's Catalog differs", err)
+
+    def test_a_target_revision_whose_catalog_differs_is_refused_for_a_2d_offering_too(self):
+        # "2D, nothing to declare" is read from the same checkout's Catalog, so it is not trusted on a different target.
+        with mock.patch.object(guard, "target_catalog_problem", lambda environ: "the checkout's Catalog differs"):
+            code, out, err = run_cli(["--offering", MESHY_2D], [], "")
+        self.assertEqual((code, out), (2, ""))
+        self.assertIn("the checkout's Catalog differs", err)
+        self.assertNotIn("nothing to declare", err)
 
     def test_a_provider_that_does_not_match_the_offering_is_refused(self):
         code, _, err = run_cli(["--provider", "meshy", "--offering", TRIPO_FULL, "--live-register", "tripo-x/both"], [BOTH_GAP],
@@ -603,9 +617,12 @@ class L2RuntimeBindingTest(unittest.TestCase):
         Stub.log, Stub.full, Stub.card, Stub.sessions, Stub.decided, Stub.decisions = (
             [], False, ("text-to-3d", "tripo"), [], {}, [])
         Stub.offerings_status = 200
-        Stub.offerings = [{"id": TRIPO_FULL, "model_id": "tripo-v3.1-full", "available": True, "recommended": True,
-                           "estimated_credits": 25, "maximum_estimated_credits": 25},
-                          {"id": TRIPO_P2, "model_id": "tripo-p2", "available": True}]
+        Stub.offerings = [{"id": TRIPO_FULL, "provider_id": "tripo", "model_id": "tripo-v3.1-full", "available": True,
+                           "recommended": True, "estimated_credits": 25, "maximum_estimated_credits": 25},
+                          {"id": TRIPO_P2, "provider_id": "tripo", "model_id": "tripo-p2", "available": True}]
+        # the script's scratch files go to a private directory, not the shared /tmp/s2-* of a real run
+        self.scratch = os.path.join(self.tree, "scratch")
+        os.makedirs(self.scratch)
 
     def run_l2(self, entries, body, extra_env=None, argv=()):
         write_register(self.register_dir, entries)
@@ -614,6 +631,7 @@ class L2RuntimeBindingTest(unittest.TestCase):
             handle.write(body)
         environment = {**ENV, **LIVE, "BASE": self.base, "GH_BODY_FILE": body_file,
                        "PATH": self.bin + os.pathsep + os.environ.get("PATH", ""), "HOME": self.tree,
+                       "S2_TMP": self.scratch,
                        **(extra_env or {})}
         declared = [x for item in entries if item["status"] != "real" for x in ("--live-register", item["id"])]
         return subprocess.run(["bash", os.path.join(self.tree, "scripts", "smoke", "smoke-l2-livemodel.sh"), "--live",
@@ -695,6 +713,17 @@ class L2RuntimeBindingTest(unittest.TestCase):
         self.assertEqual(self.approvals(), ["req-s2"], result.stdout + result.stderr)  # A only; B is denied
         self.assertIn("PUT /api/v1/chat/sessions/s2/model3d", Stub.log)
         self.assertIn("PASS: A 3D generation SUCCEEDED", result.stdout)
+
+    def test_the_scratch_files_stay_in_the_private_directory(self):
+        self.run_full(("text-to-3d", "tripo"))
+        self.assertTrue(os.path.exists(os.path.join(self.scratch, "s2-cookies.txt")))
+        self.assertTrue(os.path.exists(os.path.join(self.scratch, "s2-off.json")))
+
+    def test_an_offering_list_without_provider_id_falls_back_to_the_id_prefix(self):
+        for item in Stub.offerings:
+            item.pop("provider_id")
+        result = self.run_full(("text-to-3d", "tripo"))
+        self.assertEqual(self.approvals(), ["req-s2"], result.stdout + result.stderr)
 
     def test_a_card_of_another_provider_is_not_approved(self):
         result = self.run_full(("text-to-3d", "meshy"))
