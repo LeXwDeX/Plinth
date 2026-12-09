@@ -20,9 +20,9 @@ import (
 // observe. #970 answered with a toy mannequin; the same model then compared it
 // with the request ("draw an elephant"), called an unrelated person a
 // placeholder and drew again (#979). The picture is therefore one featureless
-// solid: a matte, evenly lit sphere in a single muted clay tone on a soft
-// vertical backdrop, centered with margins, with no limbs, face, clothes,
-// ground shadow or text. A sphere names no creature or object that a request
+// solid: a matte sphere lit from the upper left, in a single muted clay tone
+// on a soft vertical backdrop, centered with margins, with no limbs, face,
+// clothes, ground shadow or text. A sphere names no creature or object that a request
 // could contradict, while its shading still reads as a lit volume, not as a
 // blank block. It is one complete subject on a plain background that does not
 // touch the edge, so it passes the delivery and 3d_input checklists from about

@@ -62,8 +62,9 @@ func TestPictureHasTheRequestedSize(t *testing.T) {
 // consistency measures of the three-view step.
 func TestPicturePassesTheChecklistsAtEverySize(t *testing.T) {
 	for _, size := range [][2]int{{64, 64}, {2048, 2048}, {1536, 1152}, {1376, 768}, {768, 1376}, {1820, 1024},
-		// The extremes the docs name: 21:9 and 1:8.
-		{2352, 1008}, {128, 1024}} {
+		// The usual extremes the docs name (21:9 and 1:8) and the outer limits
+		// figure.go states (about 7:1 wide and 1:10 tall).
+		{2352, 1008}, {128, 1024}, {7168, 1024}, {128, 1280}} {
 		file, err := fakeupstream.Picture(fakeupstream.PictureSpec{Format: "png", Width: size[0], Height: size[1]})
 		if err != nil {
 			t.Fatal(err)
