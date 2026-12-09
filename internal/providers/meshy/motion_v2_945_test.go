@@ -367,6 +367,9 @@ func TestRiggingOfAnExpiredSourceFailsAsSourceExpired945(t *testing.T) {
 	if failure.Class != generation.FailureSourceExpired || failure.Retryable || failure.UpstreamStatus != http.StatusBadRequest || failure.UpstreamCode != "input_task_not_found" {
 		t.Fatalf("failure = %+v; want a non-retryable source_expired from the 400 input_task_not_found", failure)
 	}
+	if !strings.Contains(failure.SafeDetail, "400 input_task_not_found") {
+		t.Fatalf("safe detail = %q; want the upstream status and code it was judged by", failure.SafeDetail)
+	}
 }
 
 // scenarioTransport945 sets the fake's scenario header on every request.

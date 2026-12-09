@@ -1564,8 +1564,8 @@ func expiredSourceFailure(request generation.StartRequest, err error) error {
 	failure.Class, failure.Retryable, failure.Ambiguous = generation.FailureSourceExpired, false, false
 	failure.RetryAfter = 0
 	failure.SafeDetail = "Meshy 已不保留来源模型的原任务（上游返回 404 Task not found）"
-	if provider.Failure.UpstreamStatus != http.StatusNotFound {
-		failure.SafeDetail = "Meshy 已不保留来源模型的原任务（上游返回 input_task_not_found）"
+	if code != "" {
+		failure.SafeDetail = fmt.Sprintf("Meshy 已不保留来源模型的原任务（上游返回 %d %s）", provider.Failure.UpstreamStatus, code)
 	}
 	return &generation.ProviderError{Failure: &failure, Cause: provider.Cause}
 }
