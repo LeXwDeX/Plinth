@@ -1,0 +1,19 @@
+{
+  "ufbx_version": "0.24.0",
+  "ufbx_commit": "11d3539f95bd65216549f2a961fb3f087c6df800",
+  "ufbx_license": "MIT OR Unlicense",
+  "source_url": "https://github.com/ufbx/ufbx/archive/refs/tags/v0.24.0.tar.gz",
+  "source_sha256": "88905580adc06bac03540c5b9bb0320227983ae8314278578d27651cd83999f6",
+  "source_files": {
+    "ufbx.c": "8f56802e4b7760cf86bd8674440dc89bef0d48f21dc1bfa29d9037bd84dd7b2c",
+    "ufbx.h": "944ab643602fcc8aef6637b5e459831ddcb56fa102216e4c481d361793d8950e"
+  },
+  "wasi_sdk": "34.0",
+  "sdk_arm64_macos_sha256": "9c59398106b417f8f14913380fdf0097a8cc0ff4af9eb3ce0065a859e88d49e9",
+  "wasi_libc_commit": "2e6fb9d8ee0cdf9e431fbcabe8af3115de000a13",
+  "llvm_commit": "895aa2c896ada719451be2e3673c83da8ddf1141",
+  "files": {
+    "extract.c": "aac3a527aab4f3b06ec476c8f1ec4a63786ec4a79eb02bdc0fbb98b4d0127903",
+    "extract.wasm": "0506be61d1e3fa0a74f9e94ad2aef2222b3de1769323d51dcfa5e76bd64154e0"
+  }
+}
