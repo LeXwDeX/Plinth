@@ -105,6 +105,7 @@ func TestMeasureImportPeak1030(t *testing.T) {
 	format, _ := ByID(c.format)
 	results := make([]Result, slots)
 	errs := make([]error, slots)
+	readErrs := make([]error, slots)
 	var size int64
 	var wg sync.WaitGroup
 	for i := 0; i < slots; i++ {
@@ -113,7 +114,7 @@ func TestMeasureImportPeak1030(t *testing.T) {
 			defer wg.Done()
 			raw, err := os.ReadFile(path)
 			if err != nil {
-				errs[i] = err
+				readErrs[i] = err
 				return
 			}
 			atomic.StoreInt64(&size, int64(len(raw)))
@@ -121,6 +122,13 @@ func TestMeasureImportPeak1030(t *testing.T) {
 		}()
 	}
 	wg.Wait()
+	// A sample that cannot be read (not generated yet) is a harness error, not
+	// a refusal to print next to a peak.
+	for _, err := range readErrs {
+		if err != nil {
+			t.Fatal(err)
+		}
+	}
 	result, err := results[0], errs[0]
 	digest := sha256.Sum256(result.Body)
 	var usage syscall.Rusage

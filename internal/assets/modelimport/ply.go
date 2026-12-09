@@ -18,9 +18,11 @@ import (
 // COLOR_0 vertex attributes and are not baked into a texture; texture
 // coordinates and a referenced texture file are ignored (single-file rule);
 // polygons are cut as a fan from their first corner; every other element
-// (edges, materials, user data) is read past and dropped. Header counts are
-// never used to size an allocation: data is appended as it is read, and the
-// whole file is already bounded by the upload size.
+// (edges, materials, user data) is read past and dropped. A header count never
+// sizes an allocation on its own: the arrays are reserved for at most the rows
+// the rest of the file can hold (backedRows) within the vertex and triangle
+// limits (#1030), then filled as the data is read, and the whole file is
+// already bounded by the upload size.
 
 func sniffPLY(head []byte, size int64) error {
 	if len(head) < 4 {
@@ -294,6 +296,8 @@ func convertPLY(ctx context.Context, raw []byte, policy modelinput.Policy, budge
 		// The rows the file can still hold bound what is reserved: a header
 		// count alone never sizes an allocation, but the bytes behind it do,
 		// so the arrays are made once instead of grown by doubling (#1030).
+		// Faces are reserved at one triangle each: polygons cut into more
+		// triangles still grow the index array past the reservation.
 		rows := min(element.count, r.backedRows(element))
 		switch {
 		case isVertex:

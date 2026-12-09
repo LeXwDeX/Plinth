@@ -315,6 +315,10 @@ func (n outNode) document() map[string]any {
 // asked to respect. It is reported before any of the file is allocated.
 var errOutputTooLarge = errors.New("modelimport: the converted model is over the byte limit")
 
+// errAttributeLength: a texture coordinate or color set does not have one
+// element per position (reported as output_invalid).
+var errAttributeLength = errors.New("modelimport: an attribute set does not match the vertex count")
+
 // glb writes the model as one GLB of at most maxBytes. The output depends only
 // on the model, so a repeated import of the same bytes gives the same result
 // bytes. The exact size is known from the layout alone: a model whose file
@@ -326,6 +330,22 @@ func (m *outModel) glb(maxBytes int64) ([]byte, error) {
 	for i, mesh := range m.meshes {
 		primitives := make([]any, len(mesh.primitives))
 		for j, p := range mesh.primitives {
+			// The writer fills count elements of every set in place: a set of
+			// another length is a converter fault, refused rather than read
+			// past its end.
+			for _, uv := range p.uvs {
+				if len(uv) != len(p.positions) {
+					return nil, errAttributeLength
+				}
+			}
+			for _, color := range p.colors {
+				if len(color) != len(p.positions) {
+					return nil, errAttributeLength
+				}
+			}
+			if len(p.colorAlpha) < len(p.colors) {
+				return nil, errAttributeLength
+			}
 			primitives[j] = w.primitive(p)
 		}
 		meshes[i] = map[string]any{"primitives": primitives}
