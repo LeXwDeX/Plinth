@@ -71,7 +71,7 @@ func TestCanvasTurnSnapshotLeadsWhateverTheBoardHolds(t *testing.T) {
 			}
 		})
 	}
-	// A version Task with several pictures was never told apart; the snapshot is sent as it is.
+	// Whatever pictures the history holds for the layer's Task (here two), the snapshot is sent as it is.
 	rig := newPurposeRig(t, 4)
 	history := poseAndOutfitHistory(rig.schema)
 	history[1].ImageURLs = append(history[1].ImageURLs, "/api/v1/tasks/task-pose/assets/pose-b")
