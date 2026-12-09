@@ -15,6 +15,7 @@ import { safeAssetURL } from '@/lib/core/tasks/asset-url-rewriter';
 import { formatSchemaText, schemaCountMessage, schemaText, type ProductSchema } from '@/lib/product-schema';
 import { unavailableLabel } from '@/lib/unavailable';
 import { taskAssetRoute } from '@/lib/workspace/model-formats';
+import { routeDroppedFiles, unsupportedDropText } from '@/lib/workspace/window-drop';
 import {
   fourViewRequested, groupMultiview, groupProgress, multiviewPickState, multiviewWaitKey, pickMultiviewModel, remainingCredits, remainingSlots, slotAction, slotReplaceable, threeViewAutoContinuing,
   type MultiviewModel, type ThreeViewGroup, type ThreeViewSlot,
@@ -36,24 +37,28 @@ const text = (schema: ProductSchema, key: string) => schemaText(schema, `ui.stud
  */
 const SLOT_BUTTON = 'h-auto min-h-6 w-full min-w-0 whitespace-normal py-0.5 text-center leading-4';
 
-function SlotThumb({ src, status, label, onDropPicture }: {
+function SlotThumb({ src, status, label, onDropFiles }: {
   src: string;
   status: ThreeViewSlot['status'];
   label: string;
-  /** Set while the view may be replaced: a picture dropped on the thumbnail replaces it (#65). */
-  onDropPicture?: (picture: File) => void;
+  /**
+   * Set while the view may be replaced: files dropped on the thumbnail replace it (#65). It gets everything the drop
+   * carried (#996), so nothing is dropped unseen; the card splits it the way the whole window does (#954).
+   */
+  onDropFiles?: (files: File[]) => void;
 }) {
   const [failed, setFailed] = useState(false);
   const [over, setOver] = useState(false);
   const working = status === 'starting' || status === 'running';
-  const drop = onDropPicture ? {
+  const drop = onDropFiles ? {
     onDragOver: (event: DragEvent) => { event.preventDefault(); setOver(true); },
     onDragLeave: () => setOver(false),
     onDrop: (event: DragEvent) => {
       event.preventDefault();
       setOver(false);
-      const picture = event.dataTransfer.files[0];
-      if (picture) onDropPicture(picture);
+      // The drop is taken here (preventDefault), so the window-wide layer leaves it alone: everything it carried is answered below.
+      const files = Array.from(event.dataTransfer.files ?? []);
+      if (files.length > 0) onDropFiles(files);
     },
   } : {};
   return (
@@ -156,6 +161,20 @@ export function ThreeViewCardView({
     }
     onReplace(slot, picture);
   };
+  // #996: one slot takes one picture. The drop goes through the same split as the rest of the window (#954): the first
+  // picture replaces the view, the other pictures and everything that is not a picture are said (Schema text), none is
+  // dropped unseen. Nothing is refused: the person can drop again with the one they meant.
+  const dropOnSlot = (slot: ThreeViewSlot, files: File[]) => {
+    routeDroppedFiles(files, {
+      images: ([first, ...extra]) => {
+        replaceWith(slot, first);
+        if (extra.length > 0) {
+          toast.info(schemaCountMessage(schema, 'ui.studio.three_view.drop_extra', extra.length, { count: extra.length, filename: first.name }));
+        }
+      },
+      rejected: (rest) => { toast.error(unsupportedDropText(schema, rest)); },
+    }, schema.runtime.frontend.image_upload.conversions);
+  };
   return (
     <article
       data-testid="three-view-card"
@@ -212,7 +231,7 @@ export function ThreeViewCardView({
                 src={thumbnail(slot)}
                 status={slot.status}
                 label={slot.label}
-                {...(onReplace && slotReplaceable(slot) && busy === null ? { onDropPicture: (picture: File) => replaceWith(slot, picture) } : {})}
+                {...(onReplace && slotReplaceable(slot) && busy === null ? { onDropFiles: (files: File[]) => dropOnSlot(slot, files) } : {})}
               />
               <div className="flex min-w-0 items-center gap-1">
                 <span className="truncate font-medium">{slot.label}</span>
