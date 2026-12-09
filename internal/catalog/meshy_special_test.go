@@ -111,11 +111,9 @@ func TestMeshySpecialQualifiedAvailabilityWithExactDelivery(t *testing.T) {
 			if err := json.Unmarshal(o.ProviderOptions, &wire); err != nil {
 				t.Fatal(err)
 			}
-			// uv-unwrap and resize moved to the v2 task routes in #944, text-to-motion in #945.
-			wantVersion := "v1"
-			if tc.capability == "uv-unwrap" || tc.capability == "resize" || tc.capability == "text-to-motion" {
-				wantVersion = "v2"
-			}
+			// uv-unwrap and resize moved to the v2 task routes in #944, text-to-motion in
+			// #945 and the three printability Offerings in #946.
+			wantVersion := "v2"
 			if wire.Endpoint != tc.endpoint || wire.APIVersion != wantVersion {
 				t.Fatalf("wrong endpoint: %+v", wire)
 			}
@@ -351,7 +349,7 @@ func TestMeshyQualifiedPromotionAvailabilityAndPublicContract(t *testing.T) {
 			t.Fatal("missing offering")
 		}
 		if tc.capability == "repair-printability" {
-			if o.Enabled || published[o.ModelID] || o.Revision != "2026-11-04.93.1" {
+			if o.Enabled || published[o.ModelID] || o.Revision != "2026-12-09.946.1" {
 				t.Fatal("unqualified Repair became executable")
 			}
 			continue
@@ -360,14 +358,15 @@ func TestMeshyQualifiedPromotionAvailabilityAndPublicContract(t *testing.T) {
 		// the paid steps at their flat Meshy price since the 2026-12-02 batch.
 		revision := "2026-12-02.626.1"
 		switch tc.capability {
-		case "analyze-printability":
-			revision = "2026-11-30.626.3"
 		case "uv-unwrap", "resize":
 			// Moved to the v2 task routes in #944; the price is the 626 one.
 			revision = "2026-12-09.944.1"
 		case "text-to-motion":
 			// Moved to the v2 task route in #945; the price is the 626 one.
 			revision = "2026-12-09.945.1"
+		case "analyze-printability", "multi-color-print":
+			// Moved to the v2 task routes in #946; the price is the 626 one.
+			revision = "2026-12-09.946.1"
 		}
 		if !o.Enabled || o.Revision != revision || !published[o.ModelID] || strings.Contains(o.ModelName, "候选") {
 			t.Errorf("qualified %s missing exact promoted availability", tc.id)

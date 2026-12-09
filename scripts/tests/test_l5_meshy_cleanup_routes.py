@@ -216,12 +216,14 @@ class NotFoundTest(CleanupCase):
         self.assertIn("gone", text)
 
     def test_a_404_on_the_only_route_an_offering_has_is_gone_and_says_so(self):
-        # Analyze Printability is an Offering whose route no version move touches yet (Rigging was the example until
-        # #945, and Text to Image moved in #947).
+        # Since #946 every Offering in the tables has a route before its version move (Rigging was the example until
+        # #945, Analyze Printability until #946), so the test takes the legacy entry of one out to drive the branch.
         offering = meshy.ANALYZE
-        self.assertEqual(meshy.UPSTREAM_PATH[offering], meshy.LEGACY_V1_PATH[offering])
-        base, log = self.serve(deletes={"/openapi/v1/print/analyze/j1": 404})
-        code, text = self.run_cleanup(base, evidence_for(offering), {"img": ["j1"]})
+        with mock.patch.dict(meshy.LEGACY_V1_PATH):
+            del meshy.LEGACY_V1_PATH[offering]
+            self.assertEqual(meshy.alternate_routes(offering, meshy.UPSTREAM_PATH[offering]), [])
+            base, log = self.serve(deletes={"/openapi/v2/tasks/j1": 404})
+            code, text = self.run_cleanup(base, evidence_for(offering), {"img": ["j1"]})
         self.assertEqual(code, 0, text)
         self.assertIn("only route", text)
         self.assertEqual([entry for entry in log if entry[0] == "GET" and entry[1] != "/api/v1/schema"], [])

@@ -68,7 +68,9 @@ func Credits(typ string, request map[string]any) (int64, bool) {
 		return 10, true
 	case "print-analyze":
 		return 0, true
-	case "print-multi-color":
+	case "print-multi-color", "print-repair":
+		// Repair Printability: 10 credits on the Pricing page, 3D Printing table, re-read
+		// 2026-12-09 (#946); no real sample of it exists.
 		return 10, true
 	}
 	return 0, false

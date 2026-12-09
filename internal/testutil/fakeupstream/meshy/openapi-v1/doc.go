@@ -78,8 +78,10 @@
 //     retries, duplicates, reordering and deactivation, all constructed from the
 //     page (no real delivery has been received).
 //
-// print/repair (POST /openapi/v1/print/repair and its poll/delete routes) is
-// deliberately not served: the Catalog offering meshy/processing/
-// repair-printability is disabled, so no egress is expected. Enabling it needs
-// a captured sample, a Kind and endpoint rows.
+// print/analyze and print/multi-color are served here for the tasks created
+// before #946 moved the three printability Offerings to /openapi/v2/print/*
+// (their frozen snapshots still read these routes). print/repair (POST
+// /openapi/v1/print/repair and its poll/delete routes) is deliberately not
+// served on v1: it was never enabled there and no real v1 sample exists. Its
+// fake is the constructed v2 one in openapi-v2 (#946).
 package meshyopenapiv1

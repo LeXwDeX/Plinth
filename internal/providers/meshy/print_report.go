@@ -18,8 +18,10 @@ type resultReportProjection struct {
 
 // Report decoding is an explicit protocol projection, never a generic JSON
 // path copier. Only the normalized domain envelope enters a durable claim.
+// Version stays raw so the v2 path can ignore _version like any other unknown
+// field; the v1 path still requires the string "v1".
 type wirePrintability struct {
-	Version       string                     `json:"_version"`
+	Version       json.RawMessage            `json:"_version"`
 	Status        string                     `json:"status"`
 	IssueCount    *int64                     `json:"issue_count"`
 	ErrorCount    *int64                     `json:"error_count"`
@@ -130,16 +132,32 @@ func validateResultReports(offering generation.Offering, options wireOptions) er
 	}
 	return nil
 }
-func strictReportField(raw json.RawMessage, target any) error {
+
+// decodeReportField decodes one report field. strict rejects unknown fields (the
+// frozen v1 route); the v2 task object ignores them, because the official
+// TaskBase says new fields can appear at any time and must be ignored
+// (docs.meshy.ai/api/v2, read 2026-12-09). Known fields of the wrong type fail
+// either way, and printreport.Marshal still enforces the required fields and
+// values, so a v2 report the product cannot use still fails closed.
+func decodeReportField(raw json.RawMessage, target any, strict bool) error {
 	if len(raw) == 0 || bytes.Equal(bytes.TrimSpace(raw), []byte("null")) {
 		return printreport.ErrInvalid
 	}
 	decoder := json.NewDecoder(bytes.NewReader(raw))
-	decoder.DisallowUnknownFields()
+	if strict {
+		decoder.DisallowUnknownFields()
+	}
 	if err := decoder.Decode(target); err != nil {
 		return printreport.ErrInvalid
 	}
 	return nil
+}
+func reportVersion(raw json.RawMessage) string {
+	var version string
+	if len(raw) == 0 || json.Unmarshal(raw, &version) != nil {
+		return ""
+	}
+	return version
 }
 func (response taskResponse) reportClaims(attemptID generation.AttemptID, offering generation.Offering, options wireOptions) ([]generation.ArtifactClaim, error) {
 	if len(options.ResultReports) == 0 {
@@ -156,10 +174,26 @@ func (response taskResponse) reportClaims(attemptID generation.AttemptID, offeri
 	projection := options.ResultReports[0]
 	requirement, _ := reportRequirement(offering, projection)
 	envelope := printreport.Report{Format: printreport.Format, Kind: projection.Kind}
+	// The report sits in the top-level body on the v1 routes and under output on
+	// the v2 task object (docs.meshy.ai/api/v2, PrintAnalyzeOutput and
+	// PrintRepairOutput, read 2026-12-09). The v1 analysis carries a _version
+	// key that the v2 one does not have; on v2 it is ignored like any other
+	// unknown field. The repair's intended_print is on the v2 task object itself,
+	// not in output. The frozen v1 route keeps its strict decoding.
+	source, v2 := response.Raw, strings.TrimSpace(options.TaskEndpoint) != ""
+	strict := !v2
+	if v2 {
+		source = nil
+		if raw := response.Raw["output"]; len(raw) > 0 && !bytes.Equal(bytes.TrimSpace(raw), []byte("null")) {
+			if err := decodeReportField(raw, &source, false); err != nil {
+				return nil, invalidPrintReport()
+			}
+		}
+	}
 	switch projection.Kind {
 	case "analysis":
 		var wire wirePrintability
-		if err := strictReportField(response.Raw["printability"], &wire); err != nil || wire.Version != "v1" {
+		if err := decodeReportField(source["printability"], &wire, strict); err != nil || (strict && reportVersion(wire.Version) != "v1") {
 			return nil, invalidPrintReport()
 		}
 		value := &printreport.Analysis{Status: wire.Status, IssueCount: wire.IssueCount, ErrorCount: wire.ErrorCount, WarningCount: wire.WarningCount, IntendedPrint: wire.IntendedPrint, ThinWalls: wire.ThinWalls, EvaluatedAtMS: wire.EvaluatedAt}
@@ -171,13 +205,13 @@ func (response taskResponse) reportClaims(attemptID generation.AttemptID, offeri
 		value := &printreport.Repair{DetailsStatus: "not_reported"}
 		if raw := response.Raw["intended_print"]; len(raw) > 0 && !bytes.Equal(bytes.TrimSpace(raw), []byte("null")) {
 			value.IntendedPrint = &printreport.IntendedPrint{}
-			if err := strictReportField(raw, value.IntendedPrint); err != nil {
+			if err := decodeReportField(raw, value.IntendedPrint, strict); err != nil {
 				return nil, invalidPrintReport()
 			}
 		}
-		if raw := response.Raw["print_repair_report"]; len(raw) > 0 && !bytes.Equal(bytes.TrimSpace(raw), []byte("null")) {
+		if raw := source["print_repair_report"]; len(raw) > 0 && !bytes.Equal(bytes.TrimSpace(raw), []byte("null")) {
 			var wire wirePrintRepair
-			if err := strictReportField(raw, &wire); err != nil {
+			if err := decodeReportField(raw, &wire, strict); err != nil {
 				return nil, invalidPrintReport()
 			}
 			value.DetailsStatus = "reported"
