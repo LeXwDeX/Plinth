@@ -23,14 +23,26 @@ export interface SplitDrop {
   rejected: File[];
 }
 
+type ImageConversions = ProductSchema['runtime']['frontend']['image_upload']['conversions'];
+
+/**
+ * A picture by its media type, or by a conversion rule's extension (a `.dib` or `.bmp` often arrives with no
+ * media type, and the upload path converts it by name).
+ */
+function isDroppedPicture(file: File, conversions: ImageConversions | undefined): boolean {
+  if (file.type.startsWith('image/')) return true;
+  const name = file.name.toLowerCase();
+  return (conversions ?? []).some((rule) => (rule.source_extensions ?? []).some((extension) => name.endsWith(extension.toLowerCase())));
+}
+
 /**
  * Pictures and the rest, order kept. `DataTransfer.files` is read-only, so one drop can only be split by
  * handing each part to its own receiver. Whether a picture is acceptable (type list, size, pixels) is the
  * upload path's check, not this one's.
  */
-export function splitDroppedFiles(files: ArrayLike<File> | null | undefined): SplitDrop {
+export function splitDroppedFiles(files: ArrayLike<File> | null | undefined, conversions?: ImageConversions): SplitDrop {
   const split: SplitDrop = { images: [], rejected: [] };
-  for (const file of Array.from(files ?? [])) (file.type.startsWith('image/') ? split.images : split.rejected).push(file);
+  for (const file of Array.from(files ?? [])) (isDroppedPicture(file, conversions) ? split.images : split.rejected).push(file);
   return split;
 }
 
@@ -43,8 +55,9 @@ export function dropZoneAt(clientX: number, chatRight: number | null): DropZone 
 export function routeDroppedFiles(
   files: ArrayLike<File> | null | undefined,
   deliver: { images: (files: File[]) => void; rejected: (files: File[]) => void },
+  conversions?: ImageConversions,
 ): void {
-  const { images, rejected } = splitDroppedFiles(files);
+  const { images, rejected } = splitDroppedFiles(files, conversions);
   if (images.length > 0) deliver.images(images);
   if (rejected.length > 0) deliver.rejected(rejected);
 }
@@ -60,7 +73,8 @@ export function unsupportedDropText(schema: ProductSchema, rejected: readonly Fi
 export interface ChatDropTarget {
   /** The composer is uploading or preparing: it does not take files, and the drop says so. */
   locked: boolean;
-  accept: (files: File[]) => void;
+  /** `false` when the files were not attached (the receiver said why); anything else means they were. */
+  accept: (files: File[]) => boolean | void;
 }
 
 export interface BoardDropTarget {

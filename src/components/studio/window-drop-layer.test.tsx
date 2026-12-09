@@ -39,9 +39,9 @@ const cleanups: Array<() => void> = [];
 const chat = { locked: false, accept: vi.fn() };
 const board = { accept: vi.fn() };
 
-function open(options: { withBoard?: boolean; chatLocked?: boolean } = {}) {
+function open(options: { withBoard?: boolean; chatLocked?: boolean; withChat?: boolean } = {}) {
   chat.locked = options.chatLocked ?? false;
-  cleanups.push(registerChatDropTarget(chat));
+  if (options.withChat !== false) cleanups.push(registerChatDropTarget(chat));
   if (options.withBoard !== false) cleanups.push(registerBoardDropTarget(board));
   chatSlot = createRef<HTMLDivElement>();
   const view = render(<><div ref={chatSlot} data-testid="slot" /><WindowDropLayer chatSlot={chatSlot} /></>);
@@ -182,6 +182,39 @@ describe('window-wide drop layer (#954)', () => {
     fire(document, dragEvent('drop', { clientX: 900, files: [png] }));
     expect(chat.accept).toHaveBeenCalledWith([png]);
     expect(toastInfo).toHaveBeenCalledWith(schema.content.messages['ui.studio.window_drop.board_fallback']);
+  });
+
+  it('with no session (no chat receiver, no canvas) the hints say so and a drop reports only that', () => {
+    const view = open({ withBoard: false, withChat: false });
+    fire(document, dragEvent('dragover', { clientX: 900 }));
+    const noSession = schema.content.messages['ui.studio.window_drop.no_session'];
+    expect(view.getByTestId('window-drop-zone-chat').textContent).toContain(noSession);
+    expect(view.getByTestId('window-drop-zone-board').textContent).toContain(noSession);
+    fire(document, dragEvent('drop', { clientX: 900, files: [png] }));
+    expect(toastError).toHaveBeenCalledWith(noSession);
+    expect(toastInfo).not.toHaveBeenCalled();
+  });
+
+  it('ignores a drag that started in the page even when the browser lists Files for it', () => {
+    const view = open();
+    fire(document, new Event('dragstart', { bubbles: true }));
+    const over = fire(document, dragEvent('dragover', { clientX: 900 }));
+    expect(over.defaultPrevented).toBe(false);
+    expect(view.queryByTestId('window-drop-layer')).toBeNull();
+    fire(document, dragEvent('drop', { clientX: 900, files: [png] }));
+    expect(board.accept).not.toHaveBeenCalled();
+    fire(document, new Event('dragend', { bubbles: true }));
+    expect(fire(document, dragEvent('dragover', { clientX: 900 })).defaultPrevented).toBe(true);
+  });
+
+  it('takes outside drags again when an in-page drag source left the document without a dragend', () => {
+    open();
+    const source = document.createElement('img');
+    document.body.appendChild(source);
+    source.dispatchEvent(new Event('dragstart', { bubbles: true }));
+    expect(fire(document, dragEvent('dragover', { clientX: 900 })).defaultPrevented).toBe(false);
+    source.remove();
+    expect(fire(document, dragEvent('dragover', { clientX: 900 })).defaultPrevented).toBe(true);
   });
 
   it('a drop while the composer is locked gets feedback instead of vanishing', () => {

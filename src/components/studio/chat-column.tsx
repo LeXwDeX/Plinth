@@ -707,16 +707,19 @@ export function ChatColumn() {
 
   // #954: pictures dropped on the chat side of the window, outside the composer, attach like the composer's own
   // drop; the column opens when it was folded to its rail so the attachment is seen. Without an open session
-  // there is nothing to attach to, and the drop says so.
+  // there is nothing to attach to: no receiver is registered, so the layer's hint and the drop both say so.
   const dropLocked = uploading || preparing;
-  useEffect(() => registerChatDropTarget({
-    locked: dropLocked,
-    accept: (files) => {
-      if (!activeSessionId) { toast.error(schemaText(schema, 'ui.studio.window_drop.no_session')); return; }
-      if (useStudioStore.getState().chatCollapsed) setCollapsed(false);
-      void attachFiles(files);
-    },
-  }), [activeSessionId, attachFiles, dropLocked, schema, setCollapsed]);
+  useEffect(() => {
+    if (!activeSessionId) return undefined;
+    return registerChatDropTarget({
+      locked: dropLocked,
+      accept: (files) => {
+        if (useStudioStore.getState().chatCollapsed) setCollapsed(false);
+        void attachFiles(files);
+        return true;
+      },
+    });
+  }, [activeSessionId, attachFiles, dropLocked, setCollapsed]);
 
   const ui = useMemo(
     () => ({

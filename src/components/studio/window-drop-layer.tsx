@@ -26,9 +26,10 @@ function leftWindow(event: DragEvent): boolean {
   return (x === 0 && y === 0) || x <= 0 || y <= 0 || x >= window.innerWidth - 1 || y >= window.innerHeight - 1;
 }
 
-/** The two receivers' state as one comparable string: the chat locked, and whether a canvas is mounted. */
+/** The two receivers' state as one comparable string: the chat absent (no session), locked or open, and whether a canvas is mounted. */
 function targetsSnapshot(): string {
-  return `${getChatDropTarget()?.locked ? 'locked' : 'open'}|${getBoardDropTarget() ? 'board' : 'none'}`;
+  const chat = getChatDropTarget();
+  return `${chat ? (chat.locked ? 'locked' : 'open') : 'none'}|${getBoardDropTarget() ? 'board' : 'none'}`;
 }
 
 /**
@@ -46,6 +47,11 @@ export function WindowDropLayer({ chatSlot }: { chatSlot: RefObject<HTMLElement 
   const [state, setState] = useState<{ zone: DropZone; chatRight: number | null } | null>(null);
   const targets = useSyncExternalStore(subscribeDropTargets, targetsSnapshot, targetsSnapshot);
   const idle = useRef<number | null>(null);
+  // A drag that started in the page (an image or link of the app) is not one from outside, even when the browser
+  // lists `Files` for it (Chromium does for a dragged <img>); outside drags send no `dragstart` to the page. The
+  // source is kept rather than a flag: its `dragend` is not seen here once it left the document (a list
+  // re-rendered under the drag), and a flag left set would let every later outside drop open the file.
+  const dragSource = useRef<Node | null>(null);
   const schemaRef = useRef(schema);
   schemaRef.current = schema;
 
@@ -57,8 +63,12 @@ export function WindowDropLayer({ chatSlot }: { chatSlot: RefObject<HTMLElement 
     const hide = () => { clearIdle(); setState(null); };
     const measure = () => chatSlot.current?.getBoundingClientRect().right ?? null;
 
+    const external = (event: DragEvent) => !dragSource.current?.isConnected && isExternalFileDrag(event.dataTransfer?.types);
+    const onDragStart = (event: DragEvent) => { dragSource.current = event.target instanceof Node ? event.target : null; };
+    const onDragEnd = () => { dragSource.current = null; hide(); };
+
     const onDragOver = (event: DragEvent) => {
-      if (!isExternalFileDrag(event.dataTransfer?.types)) return;
+      if (!external(event)) return;
       // Whether a drop here is useful is only known at the drop (the file names are hidden while dragging):
       // every point of the window is a valid target so the browser never navigates.
       event.preventDefault();
@@ -70,14 +80,16 @@ export function WindowDropLayer({ chatSlot }: { chatSlot: RefObject<HTMLElement 
       idle.current = window.setTimeout(hide, DRAGOVER_IDLE_MILLISECONDS);
     };
     const onDragLeave = (event: DragEvent) => {
-      if (!isExternalFileDrag(event.dataTransfer?.types)) return;
+      if (!external(event)) return;
       if (leftWindow(event)) hide();
     };
     const onKeyDown = (event: KeyboardEvent) => { if (event.key === 'Escape') hide(); };
 
     const onDrop = (event: DragEvent) => {
       hide();
-      if (!isExternalFileDrag(event.dataTransfer?.types)) return;
+      const fromOutside = external(event);
+      dragSource.current = null;
+      if (!fromOutside) return;
       // A local receiver took it (composer, canvas, a three-view slot, an image field): it is theirs.
       if (event.defaultPrevented) return;
       event.preventDefault();
@@ -87,8 +99,7 @@ export function WindowDropLayer({ chatSlot }: { chatSlot: RefObject<HTMLElement 
         const chat = getChatDropTarget();
         if (!chat) { toast.error(schemaText(schemaRef.current, 'ui.studio.window_drop.no_session')); return false; }
         if (chat.locked) { toast.error(schemaText(schemaRef.current, 'ui.studio.window_drop.locked')); return false; }
-        chat.accept(files);
-        return true;
+        return chat.accept(files) !== false;
       };
       routeDroppedFiles(event.dataTransfer?.files, {
         images: (files) => {
@@ -99,41 +110,46 @@ export function WindowDropLayer({ chatSlot }: { chatSlot: RefObject<HTMLElement 
           if (attached && zone === 'board') toast.info(schemaText(schemaRef.current, 'ui.studio.window_drop.board_fallback'));
         },
         rejected: (files) => { toast.error(unsupportedDropText(schemaRef.current, files)); },
-      });
+      }, schemaRef.current.runtime.frontend.image_upload.conversions);
     };
 
+    document.addEventListener('dragstart', onDragStart);
     document.addEventListener('dragenter', onDragOver);
     document.addEventListener('dragover', onDragOver);
     document.addEventListener('dragleave', onDragLeave);
     document.addEventListener('drop', onDrop);
-    document.addEventListener('dragend', hide);
+    document.addEventListener('dragend', onDragEnd);
     document.addEventListener('keydown', onKeyDown);
     return () => {
+      document.removeEventListener('dragstart', onDragStart);
       document.removeEventListener('dragenter', onDragOver);
       document.removeEventListener('dragover', onDragOver);
       document.removeEventListener('dragleave', onDragLeave);
       document.removeEventListener('drop', onDrop);
-      document.removeEventListener('dragend', hide);
+      document.removeEventListener('dragend', onDragEnd);
       document.removeEventListener('keydown', onKeyDown);
       clearIdle();
     };
   }, [chatSlot]);
 
   if (!state) return null;
-  const [chatLocked, boardMounted] = targets.split('|').map((part) => part === 'locked' || part === 'board');
+  const [chatState, boardState] = targets.split('|');
+  const boardMounted = boardState === 'board';
+  // What a drop that ends up in the chat does: nothing without a session, nothing while locked, else it attaches.
+  const chatRefusal = chatState === 'none' ? 'ui.studio.window_drop.no_session' : chatState === 'locked' ? 'ui.studio.window_drop.locked' : null;
   const chatRight = state.chatRight ?? 0;
   const zones: Array<{ zone: DropZone; title: string; hint: string; icon: typeof Paperclip; style: { width: number } | { left: number } }> = [
     {
       zone: 'chat',
       title: schemaText(schema, 'ui.studio.window_drop.chat_title'),
-      hint: schemaText(schema, chatLocked ? 'ui.studio.window_drop.locked' : 'ui.studio.window_drop.chat_hint'),
+      hint: schemaText(schema, chatRefusal ?? 'ui.studio.window_drop.chat_hint'),
       icon: Paperclip,
       style: { width: chatRight },
     },
     {
       zone: 'board',
       title: schemaText(schema, 'ui.studio.window_drop.board_title'),
-      hint: schemaText(schema, boardMounted ? 'ui.studio.window_drop.board_hint' : 'ui.studio.window_drop.board_unavailable_hint'),
+      hint: schemaText(schema, boardMounted ? 'ui.studio.window_drop.board_hint' : chatRefusal ?? 'ui.studio.window_drop.board_unavailable_hint'),
       icon: ImagePlus,
       style: { left: chatRight },
     },

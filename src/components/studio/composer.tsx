@@ -511,7 +511,8 @@ export function Composer({
           const dropped = dropFiles(event.dataTransfer.files);
           // #954: a locked box says so instead of swallowing the files; pictures attach, the rest is reported.
           if (disabled) { if (dropped.length > 0) toast.error(schemaText(schema, 'ui.studio.window_drop.locked')); return; }
-          routeDroppedFiles(dropped, { images: onFiles, rejected: (files) => { toast.error(unsupportedDropText(schema, files)); } });
+          routeDroppedFiles(dropped, { images: onFiles, rejected: (files) => { toast.error(unsupportedDropText(schema, files)); } },
+            schema.runtime.frontend.image_upload.conversions);
           return;
         }
         if (disabled) return;

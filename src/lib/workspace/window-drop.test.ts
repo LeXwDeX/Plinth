@@ -30,6 +30,13 @@ describe('window-wide drop (#954)', () => {
     expect(splitDroppedFiles([])).toEqual({ images: [], rejected: [] });
   });
 
+  it('counts a file with no media type as a picture when a Schema conversion takes its extension', () => {
+    const dib = new File(['x'], 'scan.DIB', { type: '' });
+    const conversions = schema.runtime.frontend.image_upload.conversions;
+    expect(splitDroppedFiles([dib, glb], conversions)).toEqual({ images: [dib], rejected: [glb] });
+    expect(splitDroppedFiles([dib])).toEqual({ images: [], rejected: [dib] });
+  });
+
   it('owns the left of the chat edge for the chat and the rest for the board, with no gap', () => {
     expect(dropZoneAt(0, 440)).toBe('chat');
     expect(dropZoneAt(439.9, 440)).toBe('chat');

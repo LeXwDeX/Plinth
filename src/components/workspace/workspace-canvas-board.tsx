@@ -904,7 +904,7 @@ export function WorkspaceCanvasBoard() {
       routeDroppedFiles(event.dataTransfer?.files, {
         images: (files) => placeFiles(files, { x: event.clientX, y: event.clientY }),
         rejected: (files) => { toast.error(unsupportedDropText(dropContext.current.schema, files)); },
-      });
+      }, dropContext.current.schema.runtime.frontend.image_upload.conversions);
     };
     const onDragOver = (event: DragEvent) => {
       if (hasCanvasDrag(event.dataTransfer?.types)) {
