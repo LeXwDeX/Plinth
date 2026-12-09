@@ -2773,7 +2773,11 @@ func (s *Server) uploadAsset(
 		// A model the static-model rule judges takes that profile's byte limit
 		// (#952), not the picture ceiling. The predicate is the validator's own,
 		// so a file read under the larger limit is always checked as a GLB.
-		if profile := inputRuntime.ModelProfile; profile != nil && modelsource.SelectsModelUpload(profile.AssetType, profile.Extensions, profile.MediaTypes, generation.InputAssetUpload{
+		// A selected file whose extension the profile does not take (.fbx,
+		// .obj and the other "model" type rules) is refused by the validator
+		// whatever its size, so it keeps the picture ceiling and read time and
+		// never gets the "choose a smaller file" text.
+		if profile := inputRuntime.ModelProfile; profile != nil && slices.Contains(profile.Extensions, strings.ToLower(filepath.Ext(part.FileName()))) && modelsource.SelectsModelUpload(profile.AssetType, profile.Extensions, profile.MediaTypes, generation.InputAssetUpload{
 			OriginalFilename: part.FileName(), AssetType: assetType, MediaType: mediaType,
 		}) {
 			maxBytes = profile.Limits.MaxBytes

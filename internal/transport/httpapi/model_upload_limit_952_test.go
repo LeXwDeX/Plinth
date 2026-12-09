@@ -55,8 +55,9 @@ func TestHundredMiBModelUploadAcceptsAStaticModelWhilePicturesKeepTheirCeiling(t
 	if _, total, err := repository.ListOwnedInputAssets(context.Background(), "owner-a", 1, 20); err != nil || total != 1 {
 		t.Fatalf("registered %d assets after the refused picture: %v", total, err)
 	}
-	// ...and so is a picture that claims the model media type: it is read under
-	// the model limit but judged as a GLB, which a PNG is not.
+	// ...and so is a picture that claims the model media type: its extension is
+	// not the profile's, so it keeps the picture ceiling and is judged as a GLB,
+	// which a PNG is not.
 	disguised := importUploadHTTP(t, handler, cookie, application, "", "same-size.png", input.ModelProfile.UploadMediaType, png)
 	if disguised.Code != http.StatusBadRequest {
 		t.Fatalf("a PNG claiming the GLB media type = %d %s", disguised.Code, disguised.Body.String())
@@ -85,6 +86,15 @@ func TestHundredMiBModelUploadOverTheLimitIsRefusedWithSchemaText(t *testing.T) 
 		// as every size is written) and says a smaller file goes straight through.
 		if response.Code != http.StatusBadRequest || !strings.Contains(response.Body.String(), "104.85 MB") || !strings.Contains(response.Body.String(), "直接重试") {
 			t.Fatalf("%s: over the profile limit = %d %s", name, response.Code, response.Body.String())
+		}
+		if name == "just over" {
+			// A model format the profile never takes (.fbx and the other "model"
+			// type rules) is refused whatever its size, so it keeps the picture
+			// ceiling: the generic refusal, never "choose a smaller file".
+			other := importUploadHTTP(t, handler, cookie, application, "", "too-big.fbx", "application/octet-stream", model)
+			if other.Code != http.StatusBadRequest || strings.Contains(other.Body.String(), "直接重试") {
+				t.Fatalf("a %d-byte .fbx = %d %s", len(model), other.Code, other.Body.String())
+			}
 		}
 	}
 	// The next, smaller file goes through at once: nothing is held back.
