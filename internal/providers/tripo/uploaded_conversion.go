@@ -178,13 +178,14 @@ func uploadedConversionInput(offering generation.Offering, raw json.RawMessage) 
 			return generation.Parameter{}, "", "", "", uploadedInputError()
 		}
 		// The legacy planner also required the value among the select's options
-		// (conversionFormatDeclared); the native path keeps that check.
+		// (conversionFormatDeclared); the native path keeps that check with the
+		// same non-ambiguous rejection.
 		declared := false
 		for _, option := range parameter.Options {
 			declared = declared || option.Value == selected
 		}
 		if !declared {
-			return generation.Parameter{}, "", "", "", uploadedInputError()
+			return generation.Parameter{}, "", "", "", failure(generation.FailureRejected, false, "目标格式不在供给项声明的可选范围内")
 		}
 		wire = selected
 		if mapping, ok := parameter.WireValues[selected]; ok && json.Unmarshal(mapping, &wire) != nil {

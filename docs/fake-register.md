@@ -578,6 +578,7 @@
 - 行为：未观测的参数组合（P 系列、其他纹理档位、quad 等）按官方价格表计价（billing.go）；降面按 model 计价：v3.0 三角面 35、v3.0 quad 40、v2.0 30（省略 model 即 v2.0）、v1.0 10（#579，此前一律 35）。
 - 依据：https://developers.tripo3d.ai/en/pricing（Pricing）
 - 依据：https://developers.tripo3d.ai/en/docs/mesh-decimate（Mesh decimate：model 默认 v2.0 与各版本积分，2026-11-25 复核（#579））
+- 依据：https://developers.tripo3d.ai/en/docs/generation-image-to-splat（Image-to-Splat：每次固定 30 credits，2026-12-09 复核（#626））
 - 依据：https://developers.tripo3d.ai/en/pricing（Pricing：Retopology 四行（v3.0 Triangle 35、v3.0 Quad 40、v2.0 Smart 30、v1.0 Basic 10），2026-11-25 复核（#579））
 - 核对日期：2026-12-04
 - 没有真实样本的原因：只有 pricing-observed 所列组合被真实扣费过；P2 价格从未观测

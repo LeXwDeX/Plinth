@@ -3,6 +3,7 @@ package tripo_test
 import (
 	"context"
 	"encoding/json"
+	"errors"
 	"testing"
 
 	"github.com/LeXwDeX/Plinth/internal/catalog"
@@ -53,8 +54,14 @@ func TestUploadedConversionWithoutAnyPriceDeclarationSendsNothing626(t *testing.
 // A different format on a natively priced Offering is still rejected: the fixed
 // select, not the legacy cost declaration, pins STL.
 func TestUploadedConversionNativePriceStillPinsTheFixedFormat626(t *testing.T) {
-	product, _ := catalog.LoadDefault()
-	offering, _ := product.Get("tripo/format-conversion/uploaded-glb-to-stl")
+	product, err := catalog.LoadDefault()
+	if err != nil {
+		t.Fatal(err)
+	}
+	offering, ok := product.Get("tripo/format-conversion/uploaded-glb-to-stl")
+	if !ok || offering.NativePricing == nil {
+		t.Fatalf("default offering = %+v", offering)
+	}
 	f := uploadedConversionFixtureFor(t, offering, "")
 	f.request.Input = json.RawMessage(`{"source_asset":"owned-upload","format":"obj"}`)
 	cp := &recordingCheckpointer{}
@@ -67,8 +74,14 @@ func TestUploadedConversionNativePriceStillPinsTheFixedFormat626(t *testing.T) {
 // The fixed format must also be among the select's declared options, as the
 // legacy planner required (conversionFormatDeclared); otherwise nothing is sent.
 func TestUploadedConversionNativePriceRequiresADeclaredOption626(t *testing.T) {
-	product, _ := catalog.LoadDefault()
-	offering, _ := product.Get("tripo/format-conversion/uploaded-glb-to-stl")
+	product, err := catalog.LoadDefault()
+	if err != nil {
+		t.Fatal(err)
+	}
+	offering, ok := product.Get("tripo/format-conversion/uploaded-glb-to-stl")
+	if !ok || offering.NativePricing == nil {
+		t.Fatalf("default offering = %+v", offering)
+	}
 	parameters := append([]generation.Parameter(nil), offering.Parameters...)
 	for i := range parameters {
 		if parameters[i].Name == "format" {
@@ -81,5 +94,10 @@ func TestUploadedConversionNativePriceRequiresADeclaredOption626(t *testing.T) {
 	if _, err := f.adapter.Start(generation.WithDispatchCheckpointer(context.Background(), cp), f.request); err == nil ||
 		f.inputs.opens.Load() != 0 || f.uploads.Load() != 0 || f.converts.Load() != 0 || cp.count() != 0 {
 		t.Fatalf("a format outside the declared options was dispatched (%v)", err)
+	}
+	var provider *generation.ProviderError
+	if _, err := f.adapter.Start(context.Background(), f.request); !errors.As(err, &provider) || provider.Failure == nil ||
+		provider.Failure.Class != generation.FailureRejected || provider.Failure.Retryable {
+		t.Fatalf("err = %v, want the legacy planner's non-retryable rejection", err)
 	}
 }

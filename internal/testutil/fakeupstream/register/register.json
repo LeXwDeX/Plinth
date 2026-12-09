@@ -1705,6 +1705,10 @@
           "section": "Mesh decimate：model 默认 v2.0 与各版本积分，2026-11-25 复核（#579）"
         },
         {
+          "source": "https://developers.tripo3d.ai/en/docs/generation-image-to-splat",
+          "section": "Image-to-Splat：每次固定 30 credits，2026-12-09 复核（#626）"
+        },
+        {
           "source": "https://developers.tripo3d.ai/en/pricing",
           "section": "Pricing：Retopology 四行（v3.0 Triangle 35、v3.0 Quad 40、v2.0 Smart 30、v1.0 Basic 10），2026-11-25 复核（#579）"
         }
