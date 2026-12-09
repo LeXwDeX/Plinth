@@ -32,7 +32,8 @@ import (
 //     task_in_progress on deleting a running task.
 //
 // A task whose kind declares no OutputKeys (a v1-only task of this fake) answers
-// 404 here: the fake has no v2 body for it.
+// 404 here: the route serves no v2 body for it (only a v2 webhook delivers one,
+// webhook.go).
 
 // v1ResultKeys are the result keys of a v1 poll body copied into the output of
 // the v2 object a v2 webhook delivers for a v1-route task (constructed).

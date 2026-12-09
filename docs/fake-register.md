@@ -1147,7 +1147,7 @@
 #### `meshy-openapi-v1/webhook-sender` · other · constructed
 
 - 端点：`POST /text-to-image`、`POST /image-to-image`、`POST /image-to-3d`、`POST /multi-image-to-3d`、`POST /remesh`、`POST /convert`、`POST /retexture`、`POST /rigging`、`POST /animations`、`POST /uv-unwrap`、`POST /resize`、`POST /print/analyze`、`POST /print/multi-color`、`POST /text-to-motion`
-- 行为：按账号登记的 webhook 收到全部 API 任务的状态更新（webhook.go，#542）。投递体的版本属于 webhook（Webhook.Version，缺省 v1），与创建任务的路由版本无关（#942）：v1 webhook 投递任务所在端点的 v1 任务对象，v2 webhook 投递 v2 任务对象，头 Meshy-Webhook-Version 写明每次投递的形态；因此 v1 路由任务会以 v2 对象到达 v2 webhook，v2 路由任务会以 v1 体（结果在顶层、无 input 与 output）到达 v1 webhook。v1 路由任务的 v2 对象里 output 取其 v1 轮询体的结果键，v2 路由任务的 v1 体由 v2 对象去掉 input、output 构造，官方页面都没有样本。Creative Lab 在 v2 webhook 上仍投递 v1 体，fake 没有 Creative Lab 类型。
+- 行为：按账号登记的 webhook 收到全部 API 任务的状态更新（webhook.go，#542）。投递体的版本属于 webhook（Webhook.Version，缺省 v1），与创建任务的路由版本无关（#942）：v1 webhook 投递任务所在端点的 v1 任务对象，v2 webhook 投递 v2 任务对象，头 Meshy-Webhook-Version 写明每次投递的形态；因此 v1 路由任务会以 v2 对象到达 v2 webhook，v2 路由任务会以 v1 体（结果在顶层、无 input 与 output）到达 v1 webhook。v1 路由任务的 v2 对象里 output 取其 v1 轮询体的结果键，v2 路由任务的 v1 体由 v2 对象去掉 input、output 构造，官方页面都没有样本。该构造与 2026-11-20 真实 GET 样本（/openapi/v2/text-to-3d 分端点任务体，顶层结果与 input、output 并存）对不上；真实 v1 webhook 投递体的形态没有样本（gap，本条保持 constructed，未与真实对齐）。线上两种形态都安全：真实体若带 output，声明 task_endpoint 的 Offering 读 output.* 由 webhook 完成（TestPerEndpointShapedV1BodyStillCompletesAV2Offering942）；若不带 output，被守卫丢弃，由轮询完成。Creative Lab 在 v2 webhook 上仍投递 v1 体，fake 没有 Creative Lab 类型。
 - 依据：https://docs.meshy.ai/en/api/webhooks（Webhooks）
 - 依据：https://docs.meshy.ai/api/v2/webhooks（Payload versions、Meshy-Webhook-Version（2026-12-09 读取））
 - 核对日期：2026-12-09

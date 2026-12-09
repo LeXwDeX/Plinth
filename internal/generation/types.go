@@ -885,6 +885,9 @@ type WebhookNotApplicableError struct {
 }
 
 func (e *WebhookNotApplicableError) Error() string {
+	if e.Reason == "" {
+		return ErrWebhookNotApplicable.Error()
+	}
 	return ErrWebhookNotApplicable.Error() + ": " + e.Reason
 }
 

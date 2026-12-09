@@ -185,6 +185,34 @@ func TestPerEndpointV2TextTo3DBodyStillCompletesAFrozenOffering942(t *testing.T)
 	}
 }
 
+// The fake's v1 body of a v2-route task drops input and output (constructed),
+// but the real per-endpoint GET body of /openapi/v2/text-to-3d (2026-11-20)
+// carries output next to its top-level results; no v1 webhook body of a v2-route
+// task has been captured. If the real delivery is that shape, the guard lets it
+// through to a v2 Offering, which must then read output.* and complete.
+func TestPerEndpointShapedV1BodyStillCompletesAV2Offering942(t *testing.T) {
+	adapter, offering, job, payload := deliveredTask(t, "meshy/meshy-7.1/text-to-3d", `{"prompt":"a small robot"}`, "v1")
+	var body map[string]any
+	if err := json.Unmarshal(payload, &body); err != nil {
+		t.Fatal(err)
+	}
+	output := map[string]any{}
+	for _, key := range []string{"model_urls", "thumbnail_url", "alpha_thumbnail_url", "texture_urls", "seed"} {
+		if value, has := body[key]; has {
+			output[key] = value
+		}
+	}
+	if _, has := output["model_urls"]; !has {
+		t.Fatalf("the fake's v1 body has no top-level model_urls: %s", payload)
+	}
+	body["output"] = output
+	payload, _ = json.Marshal(body)
+	observed, err := decodeDelivery(adapter, offering, job, payload)
+	if err != nil || observed.Phase != generation.UpstreamCompleted || len(observed.Artifacts) == 0 {
+		t.Fatalf("decode = %+v, %v; want a completed observation with artifacts", observed, err)
+	}
+}
+
 // A delivery of the form the Offering reads still decodes: the guard drops only
 // the wrong version.
 func TestMatchingWebhookVersionStillCompletesTheTask942(t *testing.T) {

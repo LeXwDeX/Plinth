@@ -62,8 +62,8 @@ const (
 	WebhookVersionHeader = "Meshy-Webhook-Version"
 	WebhookVersion       = "v1"
 	// WebhookVersionV2 is the header of a delivery of a v2 task object: the
-	// payload version belongs to the webhook, and a kind served on the unified
-	// task route (Kind.OutputKeys) is delivered as that object.
+	// payload version belongs to the webhook (Webhook.Version), not to the route
+	// that made the task, so every task reaches a v2 webhook as that object.
 	WebhookVersionV2 = "v2"
 	WebhookUserAgent = "MeshyAPIWebhook/1.0.0"
 
@@ -228,7 +228,9 @@ func (e *engine) announce(r *http.Request, t *task, status string) {
 					if len(t.kind.OutputKeys) > 0 {
 						// The v1 body of a v2-route task: the results at the top
 						// level, none of the v2 object's input and output
-						// (constructed; the page has no sample of it).
+						// (constructed; the page has no sample of it, and the real
+						// per-endpoint GET body of 2026-11-20 keeps output next to
+						// the top-level results, so the real delivery may too).
 						delete(body, "input")
 						delete(body, "output")
 					}

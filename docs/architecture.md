@@ -562,7 +562,7 @@ Tripo 的 `rig-check` 是独立的报告型 Offering，已在 Schema 启用（`e
   - **两种 HTTP 与语言。** 普通 `/api/v1/tasks/prepare` 的 `writeDomainError` 与兼容层的 `writeLegacyDomainError` 都走 `schema.UserFacingError.LocalizedDetail`，按请求语言重写模板和公开 label；英文在 `application.localization.bundles.en.fields`。本段新增的拒绝文案不进入公开投影；当前容量文案见上文 #80，不新增前端状态表。
   - **校验与验证。** Catalog 校验要求 `reference_limit_exceeded` 含 `{label}`、`{max}`、`{actual}`，本地化覆盖要求英文翻译。Go：`catalog/refusal_reasons_329_test.go`（中文与英文、边界 4 张、Rodin 同意前后、无内部字段）、`catalog/refusal_schema_329_test.go`（占位符校验）、`generationtool/three_view_test.go`（preserve 超限不解析/不提交/可读理由）、`httpapi/meshy_followups_329_test.go`（`POST /api/v1/tasks/prepare` 的中英文拒绝、拒绝后无 Task/待批准、4 张与 Rodin 同意后的 201）、`httpapi/domain_error_reason_test.go`（普通与兼容错误按语言重写模板）。共享 Catalog 校验也适用于其他参考图数组，`providers/schemaimages/official_contract_test.go` 保留 Seedream 15 张超过 14 张的拒绝，分别核对公开理由与内部 Cause，不要求用户文案暴露参数名。`scripts/test-meshy-upgrade-329.mjs` 的 G/H 用例在本机 Mock 栈核对中英 API 拒绝、五张图经对话完整保留、可读理由与零新增 Task/待批准；覆盖 Chromium/WebKit 的两个桌面视口。Mock Agent 复述的是 Schema 默认语言，不能据此证明真实 LLM 的英文回复；验收记录见 #329。
 
-### Meshy webhook 的载荷版本守卫与路由切换（#942，本机 Go 测试覆盖，未调用真实上游）
+### Meshy webhook 的载荷版本守卫与路由切换（#942）
 
 官方写明 webhook 的载荷版本属于 webhook 本身，与创建任务的路由版本无关（v2 webhooks 页，2026-12-09 读取；两种形态的 fake 样本均为 `constructed`）：v1 webhook 投递 v1 体，v2 webhook 投递带 `output` 的 v2 任务对象，Creative Lab 在 v2 webhook 上仍是 v1 体。Plinth 把 webhook 改成 v2 的前后、以及 #835 各分组把 Offering 从 v1 路由迁到 v2 路由的过程中，任一 Offering 都可能收到另一种形态。契约：
 
@@ -571,7 +571,7 @@ Tripo 的 `rig-check` 是独立的报告型 Offering，已在 Schema 启用（`e
 - **丢弃有日志。** `internal/transport/httpapi` 在确认收到（避免对方重试）后写告警日志 `provider webhook dropped as not applicable`，带 `request_id`（同响应头 `X-Request-ID`）、`provider_id`、`remote_id`、`task_id` 与 `reason`；日志不含载荷。
 - **在途任务不要求用户重做。** 任务冻结提交时的 Offering 快照，读取与删除继续走快照里的路由；分组上线只影响新任务，旧路由任务自然收尾，不重发。发布前核对与排空步骤见 `docs/deployment.md`「Meshy 迁移的发布前核对（#942）」。
 - **fake。** `meshy/core.Webhook` 增加 `Version`（缺省 v1），按 webhook 的版本而不是任务的路由版本决定投递体与 `Meshy-Webhook-Version` 头；此前 fake 对 v2 路由任务总是投递 v2 对象，与官方不符，已改正。登记表 `meshy-openapi-v1/webhook-sender` 记录构造部分。
-- **局限。** 守卫只看载荷形态，不读 `Meshy-Webhook-Version` 头（HTTP 层不把请求头交给 Provider，且形态与头一一对应）；两种形态没有真实投递样本。
+- **局限。** 守卫只看载荷形态，不读 `Meshy-Webhook-Version` 头（HTTP 层不把请求头交给 Provider，且形态与头一一对应）；两种形态没有真实投递样本。fake 给 v2 路由任务的 v1 体按删 `input`、`output` 构造，与 2026-11-20 真实 GET 样本（分端点任务体顶层结果与 `output` 并存）对不上；真实 v1 体若带 `output`，它不会被丢弃，而是由声明 `task_endpoint` 的 Offering 读 `output.*` 完成（`TestPerEndpointShapedV1BodyStillCompletesAV2Offering942`），不带时被丢弃、由轮询完成，两种结果都不丢产物。取样缺口见登记表 `meshy-openapi-v1/webhook-sender`。
 
 ### Meshy Creative Lab 的阶段与来源合同
 
