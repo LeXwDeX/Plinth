@@ -1092,6 +1092,9 @@ func newHTTPHarnessWithCatalogAndProviders(
 	profile := applicationSchema.Runtime.InputAssets.ModelProfile
 	if profile != nil {
 		uploadValidator = modelsource.UploadValidator(httpModelInputPolicy(t, profile), profile.AssetType, profile.Extensions, profile.MediaTypes)
+		if applicationSchema.Runtime.InputAssets.ModelImport != nil {
+			uploadValidator = modelsource.WithImportUploads(uploadValidator)
+		}
 	}
 	inputs, err := inputassets.NewWithConfig(
 		repository,

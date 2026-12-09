@@ -22,6 +22,11 @@ const (
 	// Task produced into a ZIP of model.gltf, model.bin and image files. Its
 	// source is a Task model output only, under the generated model profile.
 	ModelConversionGLBToGLTFPackage = "glb-to-gltf-package"
+	// ModelConversionImportToGLB turns a person's own import-source upload into
+	// a static GLB Task result (#949). Its source formats are a closed registry
+	// inside the adapter; the first entry, .glb, re-validates the upload under
+	// the upload profile and emits the same bytes.
+	ModelConversionImportToGLB = "import-to-glb"
 )
 
 // ModelConversionOptions is the closed local-model protocol. Source and output

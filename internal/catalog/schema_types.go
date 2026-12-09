@@ -1362,6 +1362,7 @@ type PublicHTTPRuntimeSchema struct {
 
 type PublicInputAssetRuntimeSchema struct {
 	ModelProfile     *ModelInputProfile   `json:"model_profile,omitempty"`
+	ModelImport      *ModelImportProfile  `json:"model_import,omitempty"`
 	UploadFieldName  string               `json:"upload_field_name"`
 	UploadMaxBytes   int64                `json:"upload_max_bytes"`
 	DefaultAssetType string               `json:"default_asset_type"`
@@ -7697,21 +7698,25 @@ type InputAssetRuntimeSchema struct {
 	// GeneratedModelProfile bounds local conversions whose source is a model a
 	// successful platform Task already stored. Server-only; never an upload
 	// profile and never projected.
-	GeneratedModelProfile    *GeneratedModelProfile `json:"generated_model_profile,omitempty"`
-	UploadFieldName          string                 `json:"upload_field_name"`
-	UploadMaxBytes           int64                  `json:"upload_max_bytes"`
-	DefaultMediaType         string                 `json:"default_media_type"`
-	DefaultAssetType         string                 `json:"default_asset_type"`
-	StoredContentPolicy      string                 `json:"stored_content_policy"`
-	JSONFormatParameter      string                 `json:"json_format_parameter"`
-	JSONFormatValue          string                 `json:"json_format_value"`
-	BinaryCacheControl       string                 `json:"binary_cache_control"`
-	LegacyStorageRootSetting string                 `json:"legacy_storage_root_setting"`
-	AllowedUploadMediaTypes  []string               `json:"allowed_upload_media_types"`
-	InlineMediaTypes         []string               `json:"inline_media_types"`
-	API                      InputAssetAPISchema    `json:"api"`
-	Audit                    InputAssetAuditSchema  `json:"audit"`
-	TypeRules                []InputAssetTypeRule   `json:"type_rules"`
+	GeneratedModelProfile *GeneratedModelProfile `json:"generated_model_profile,omitempty"`
+	// ModelImport declares the upload identity of a raw model file made for
+	// import (#949): its own asset type, the purpose that selects it, the
+	// byte ceiling of that type and the formats it takes.
+	ModelImport              *ModelImportProfile   `json:"model_import,omitempty"`
+	UploadFieldName          string                `json:"upload_field_name"`
+	UploadMaxBytes           int64                 `json:"upload_max_bytes"`
+	DefaultMediaType         string                `json:"default_media_type"`
+	DefaultAssetType         string                `json:"default_asset_type"`
+	StoredContentPolicy      string                `json:"stored_content_policy"`
+	JSONFormatParameter      string                `json:"json_format_parameter"`
+	JSONFormatValue          string                `json:"json_format_value"`
+	BinaryCacheControl       string                `json:"binary_cache_control"`
+	LegacyStorageRootSetting string                `json:"legacy_storage_root_setting"`
+	AllowedUploadMediaTypes  []string              `json:"allowed_upload_media_types"`
+	InlineMediaTypes         []string              `json:"inline_media_types"`
+	API                      InputAssetAPISchema   `json:"api"`
+	Audit                    InputAssetAuditSchema `json:"audit"`
+	TypeRules                []InputAssetTypeRule  `json:"type_rules"`
 	// GeneratedReferenceMaxBytes bounds copying an asset a platform Task
 	// already generated into an input asset when it is used as a reference
 	// (#276). upload_max_bytes is for files people upload and must not refuse

@@ -2476,6 +2476,46 @@ func (s *Server) legacyGetAsset(
 	_, _ = io.Copy(writer, body)
 }
 
+type importPurposeState int
+
+const (
+	importPurposeNone importPurposeState = iota
+	// importPurposeModel: the request asked for the declared import purpose.
+	importPurposeModel
+	// importPurposeUnknown: the purpose parameter is present with another value.
+	importPurposeUnknown
+)
+
+// importUploadPurpose reads the Schema-declared purpose query parameter of the
+// native upload route (#949). It is a query value because the multipart reader
+// drops every field before the file part. A catalog without model_import
+// ignores the parameter, so older Schemas keep their upload behavior.
+func (s *Server) importUploadPurpose(request *http.Request) (*catalog.ModelImportProfile, importPurposeState) {
+	profile := s.application.Runtime.InputAssets.ModelImport
+	if profile == nil {
+		return nil, importPurposeNone
+	}
+	values, present := request.URL.Query()[profile.PurposeParameter]
+	if !present {
+		return nil, importPurposeNone
+	}
+	if len(values) != 1 || values[0] != profile.Purpose {
+		return profile, importPurposeUnknown
+	}
+	return profile, importPurposeModel
+}
+
+// modelImportFormat is the Schema-declared format of a file name's extension.
+func modelImportFormat(profile *catalog.ModelImportProfile, filename string) (catalog.ModelImportFormat, bool) {
+	extension := strings.ToLower(filepath.Ext(filename))
+	for _, format := range profile.Formats {
+		if format.Extension == extension {
+			return format, true
+		}
+	}
+	return catalog.ModelImportFormat{}, false
+}
+
 func (s *Server) inputAssetType(mediaType string, filename string) string {
 	runtime := s.application.Runtime.InputAssets
 	normalizedMediaType := strings.ToLower(strings.TrimSpace(
@@ -2653,14 +2693,36 @@ func (s *Server) uploadAsset(
 	if mediaType == "" {
 		mediaType = inputRuntime.DefaultMediaType
 	}
-	if !s.uploadMediaTypeAllowed(mediaType) {
-		s.writeMessageProblem(
-			writer,
-			http.StatusBadRequest,
-			"invalid_input",
-			"error.input_media_type_not_allowed",
-		)
+	assetType, maxBytes := "", inputRuntime.UploadMaxBytes
+	importing, purpose := s.importUploadPurpose(request)
+	switch purpose {
+	case importPurposeUnknown:
+		s.writeMessageProblem(writer, http.StatusBadRequest, "invalid_input", "error.invalid_upload")
 		return
+	case importPurposeModel:
+		// An upload made for import (#949): its type, byte ceiling and media
+		// type come from the Schema, never from the client's Content-Type.
+		// Content is judged by the import validator, not as a static GLB.
+		format, known := modelImportFormat(importing, part.FileName())
+		if !known {
+			s.writeDomainError(writer, &generation.Error{
+				Code: generation.ErrUnsupportedModelInput, Operation: "upload_input_asset", UserFacing: true,
+				Detail: "暂不支持导入这种格式的文件",
+			})
+			return
+		}
+		assetType, mediaType, maxBytes = importing.AssetType, format.MediaType, importing.MaxBytes
+	default:
+		if !s.uploadMediaTypeAllowed(mediaType) {
+			s.writeMessageProblem(
+				writer,
+				http.StatusBadRequest,
+				"invalid_input",
+				"error.input_media_type_not_allowed",
+			)
+			return
+		}
+		assetType = s.inputAssetType(mediaType, part.FileName())
 	}
 	asset, err := s.inputAssets.UploadAsset(
 		request.Context(),
@@ -2668,9 +2730,9 @@ func (s *Server) uploadAsset(
 		generation.InputAssetUpload{
 			Body:             part,
 			OriginalFilename: part.FileName(),
-			AssetType:        s.inputAssetType(mediaType, part.FileName()),
+			AssetType:        assetType,
 			MediaType:        mediaType,
-			MaxBytes:         inputRuntime.UploadMaxBytes,
+			MaxBytes:         maxBytes,
 		},
 	)
 	if err != nil {

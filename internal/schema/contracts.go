@@ -23,6 +23,9 @@ const (
 	AssetRecovery    Capability = "asset-recovery"
 	ModelSplit       Capability = "model-split"
 	ModelMerge       Capability = "model-merge"
+	// ModelImport turns a person's own uploaded model file into a platform
+	// Task result (#949). It is free and local, and reads only a native upload.
+	ModelImport Capability = "model-import"
 )
 
 func (c Capability) Valid() bool {
@@ -175,7 +178,52 @@ const (
 	SemanticSourceAsset ParameterSemantic = "source-asset"
 	SemanticSourceURL   ParameterSemantic = "source-url"
 	SemanticAction      ParameterSemantic = "action"
+	// SemanticImportSource marks the one native upload a model-import step
+	// reads (#949). It is deliberately not a source role: no Task output, no
+	// source-asset resolver and no harness source binding may take it.
+	SemanticImportSource ParameterSemantic = "import-source"
 )
+
+// ImportSourceAssetType is the stored asset type of a raw model upload made
+// for import. It is a different identity from the uploaded static model so a
+// downstream parameter that expects a validated GLB can never receive it.
+const ImportSourceAssetType = "import-source"
+
+// ImportFormat is one source format a model import may take. The list lives
+// here, not next to the converters, so Catalog validation can check a declared
+// format without importing the converter packages (#949). The converters are
+// registered in internal/assets/modelimport and a test keeps the two in step.
+type ImportFormat struct {
+	ID        string
+	Extension string
+	MediaType string
+}
+
+var importFormats = []ImportFormat{{ID: "glb", Extension: ".glb", MediaType: "model/gltf-binary"}}
+
+// ImportFormats lists the importable source formats.
+func ImportFormats() []ImportFormat { return append([]ImportFormat(nil), importFormats...) }
+
+// ImportFormatByID returns the importable format with this ID.
+func ImportFormatByID(id string) (ImportFormat, bool) {
+	for _, format := range importFormats {
+		if format.ID == id {
+			return format, true
+		}
+	}
+	return ImportFormat{}, false
+}
+
+// ImportFormatByExtension returns the importable format of a lowercase file
+// extension such as ".glb".
+func ImportFormatByExtension(extension string) (ImportFormat, bool) {
+	for _, format := range importFormats {
+		if format.Extension == extension {
+			return format, true
+		}
+	}
+	return ImportFormat{}, false
+}
 
 func (semantic ParameterSemantic) Valid() bool {
 	switch semantic {
@@ -192,7 +240,8 @@ func (semantic ParameterSemantic) Valid() bool {
 		SemanticSourceTask,
 		SemanticSourceAsset,
 		SemanticSourceURL,
-		SemanticAction:
+		SemanticAction,
+		SemanticImportSource:
 		return true
 	default:
 		return false

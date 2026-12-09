@@ -127,6 +127,9 @@ func Load(reader io.Reader) (*Catalog, error) {
 		if err := validateUploadedModelParameters(offering, doc.Application.Runtime.InputAssets.ModelProfile); err != nil {
 			return nil, fmt.Errorf("offerings[%d]: %w", index, err)
 		}
+		if err := validateImportSourceParameters(offering, doc.Application.Runtime.InputAssets.ModelImport); err != nil {
+			return nil, fmt.Errorf("offerings[%d]: %w", index, err)
+		}
 		if err := validateGeneratedReferenceCoverage(offering, doc.Application.Runtime.InputAssets); err != nil {
 			return nil, fmt.Errorf("offerings[%d]: %w", index, err)
 		}

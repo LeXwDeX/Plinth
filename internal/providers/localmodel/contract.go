@@ -6,9 +6,11 @@ import (
 	"errors"
 	"io"
 	"math"
+	"slices"
 	"strings"
 	"unicode/utf8"
 
+	"github.com/LeXwDeX/Plinth/internal/assets/modelimport"
 	"github.com/LeXwDeX/Plinth/internal/assets/modelinput"
 	"github.com/LeXwDeX/Plinth/internal/generation"
 	"github.com/LeXwDeX/Plinth/internal/schema"
@@ -21,6 +23,19 @@ type contract struct {
 	format                               generation.Parameter
 	output                               generation.AssetRequirement
 	sourceMIME, targetMIME, targetFormat string
+}
+
+// capabilityOf is the one public capability a direction belongs to: imports
+// are their own capability (#949), every container conversion is a format
+// conversion. The pairing is closed so a Schema edit cannot move a direction.
+func capabilityOf(direction string) (generation.Capability, bool) {
+	switch direction {
+	case schema.ModelConversionGLBToGLTF, schema.ModelConversionGLTFToGLB, schema.ModelConversionGLBToGLTFPackage:
+		return generation.FormatConversion, true
+	case schema.ModelConversionImportToGLB:
+		return generation.ModelImport, true
+	}
+	return "", false
 }
 
 func invalidContract() error { return errors.New("local model conversion contract is invalid") }
@@ -87,13 +102,16 @@ func closedJSON(raw []byte, target any) error {
 }
 func conversionContract(offering generation.Offering) (contract, error) {
 	var c contract
-	if offering.Capability != generation.FormatConversion || offering.ID == "" || offering.ProviderID == "" || offering.EstimatedCredits != 0 || len(offering.Parameters) != 2 || len(offering.Outputs) != 1 {
+	if offering.ID == "" || offering.ProviderID == "" || offering.EstimatedCredits != 0 || len(offering.Parameters) != 2 || len(offering.Outputs) != 1 {
 		return c, invalidContract()
 	}
 	if offering.Cost != nil && (offering.Cost.BaseCredits != 0 || offering.Cost.ExtraCredits != 0) {
 		return c, invalidContract()
 	}
 	if closedJSON(offering.ProviderOptions, &c.options) != nil || c.options.ProfileLimits == nil || c.options.MaxWork <= 0 || c.options.MaxWork > 1<<32 {
+		return c, invalidContract()
+	}
+	if capability, known := capabilityOf(c.options.Direction); !known || capability != offering.Capability {
 		return c, invalidContract()
 	}
 	if (c.options.Direction == schema.ModelConversionGLBToGLTFPackage) != (c.options.MaxConcurrent > 0) || c.options.MaxConcurrent > maxPackageConcurrency {
@@ -121,17 +139,32 @@ func conversionContract(offering generation.Offering) (contract, error) {
 		if c.policy.ProfileID != modelinput.GeneratedProfileID {
 			return c, invalidContract()
 		}
+	case schema.ModelConversionImportToGLB:
+		// The source is a person's raw upload, not a GLB: its bytes are read
+		// and checked by the format registry under the upload profile.
+		c.targetMIME, c.targetFormat = "model/gltf-binary", "glb"
+		if !c.policy.Uploadable() {
+			return c, invalidContract()
+		}
 	default:
 		return c, invalidContract()
 	}
 	sources := 0
+	imports := c.options.Direction == schema.ModelConversionImportToGLB
 	for _, parameter := range offering.Parameters {
-		if _, source := schema.SourceParameterRole(parameter); source {
+		source := parameter.Semantic == schema.SemanticImportSource
+		if !imports {
+			_, source = schema.SourceParameterRole(parameter)
+		}
+		if source {
 			c.source = parameter
 			sources++
 		} else {
 			c.format = parameter
 		}
+	}
+	if imports {
+		return finishImportContract(offering, c, sources)
 	}
 	if sources != 1 || !c.source.Required || c.source.MaxBytes <= 0 || c.source.MaxBytes > math.MaxUint32 || c.source.Name == c.format.Name || len(c.source.MediaTypes) == 0 || len(c.source.Extensions) == 0 {
 		return c, invalidContract()
@@ -189,4 +222,49 @@ func conversionContract(offering generation.Offering) (contract, error) {
 func ValidateOffering(offering generation.Offering) error {
 	_, err := conversionContract(offering)
 	return err
+}
+
+// finishImportContract closes the import-to-glb declaration: one required
+// native import-source parameter over registered formats, one fixed GLB format
+// parameter and one GLB model output. Nothing here reads a Task output; the
+// source parameter has no source role, no uploaded_model route and no task type.
+func finishImportContract(offering generation.Offering, c contract, sources int) (contract, error) {
+	source := c.source
+	if sources != 1 || !source.Required || source.Type != "asset" || source.ImportSource == nil || source.ImportSource.AssetType != schema.ImportSourceAssetType ||
+		source.UploadedModel != nil || source.MaxBytes <= 0 || source.MaxBytes > math.MaxUint32 || source.Name == c.format.Name ||
+		len(source.MediaTypes) == 0 || len(source.Extensions) == 0 {
+		return c, invalidContract()
+	}
+	if _, isSource := schema.SourceParameterRole(source); isSource {
+		return c, invalidContract()
+	}
+	for _, extension := range source.Extensions {
+		format, known := modelimport.ByExtension(extension)
+		if !known || extension != format.Extension || !contains(source.MediaTypes, format.MediaType) {
+			return c, invalidContract()
+		}
+	}
+	for _, mediaType := range source.MediaTypes {
+		if !slices.ContainsFunc(source.Extensions, func(extension string) bool {
+			format, known := modelimport.ByExtension(extension)
+			return known && format.MediaType == mediaType
+		}) {
+			return c, invalidContract()
+		}
+	}
+	var fixed string
+	if c.format.Type != "select" || !c.format.Required || !c.format.Fixed || json.Unmarshal(c.format.Default, &fixed) != nil || fixed != c.targetFormat || len(c.format.Options) != 1 || c.format.Options[0].Value != fixed {
+		return c, invalidContract()
+	}
+	if offering.Cost != nil && offering.Cost.FormatParameter != "" && offering.Cost.FormatParameter != c.format.Name {
+		return c, invalidContract()
+	}
+	c.output = offering.Outputs[0]
+	// The output must hold the largest file the profile accepts, so widening
+	// the profile without widening the slot fails at startup, not on a Task.
+	if c.output.Role != "model" || c.output.Variant == "" || c.output.Minimum == nil || *c.output.Minimum != 1 || c.output.MaxBytes < c.policy.Limits.MaxBytes || c.output.MaxBytes > math.MaxUint32 ||
+		len(c.output.MediaTypes) != 1 || c.output.MediaTypes[0] != c.targetMIME || c.output.Delivery != "" || c.output.VariantFrom != "" {
+		return c, invalidContract()
+	}
+	return c, nil
 }

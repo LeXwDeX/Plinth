@@ -8,7 +8,7 @@ import (
 func TestLocalModelConnectionHasNoNetworkSettings(t *testing.T) {
 	for _, name := range []string{"valid", "base", "key", "auth", "timeout", "http", "conditional", "error mapping", "status mapping", "capability"} {
 		t.Run(name, func(t *testing.T) {
-			c := ProviderConnectionSchema{ID: "local", Protocol: "local-model", AdapterKey: "local.model", Capabilities: []schema.Capability{schema.FormatConversion}}
+			c := ProviderConnectionSchema{ID: "local", Protocol: "local-model", AdapterKey: "local.model", Capabilities: []schema.Capability{schema.FormatConversion, schema.ModelImport}}
 			switch name {
 			case "base":
 				c.BaseURLSetting = "base"

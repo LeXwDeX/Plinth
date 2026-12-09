@@ -28,11 +28,11 @@ func freezeLocalConversionProfile(offering *schema.Offering, application Applica
 	if options.ProfileLimits != nil {
 		return fmt.Errorf("local model conversion cannot override model_profile limits")
 	}
-	// Upload-profile conversions keep the upload limits. Only the package
+	// Upload-profile conversions and imports keep the upload limits. Only the package
 	// direction, whose source is a stored Task model, uses the generated profile.
 	var limits schema.ModelInputLimits
 	switch options.Direction {
-	case schema.ModelConversionGLBToGLTF, schema.ModelConversionGLTFToGLB:
+	case schema.ModelConversionGLBToGLTF, schema.ModelConversionGLTFToGLB, schema.ModelConversionImportToGLB:
 		profile := application.Runtime.InputAssets.ModelProfile
 		if profile == nil || options.ProfileID != profile.ID || options.ProfileRevision != profile.Revision {
 			return fmt.Errorf("local model conversion references an unknown model_profile")
@@ -50,8 +50,14 @@ func freezeLocalConversionProfile(offering *schema.Offering, application Applica
 	if options.MaxWork <= 0 || options.MaxWork > 1<<32 {
 		return fmt.Errorf("invalid local model conversion work bound")
 	}
-	if offering.Capability != schema.FormatConversion || offering.CreditsMetered || offering.EstimatedCredits != 0 {
-		return fmt.Errorf("local model conversion must be an unmetered format conversion")
+	// An import is its own capability (#949); every container conversion stays
+	// a format conversion. Both are free local steps.
+	capability := schema.FormatConversion
+	if options.Direction == schema.ModelConversionImportToGLB {
+		capability = schema.ModelImport
+	}
+	if offering.Capability != capability || offering.CreditsMetered || offering.EstimatedCredits != 0 {
+		return fmt.Errorf("local model conversion must be an unmetered %s step", capability)
 	}
 	options.ProfileLimits = &limits
 	encoded, err := json.Marshal(options)

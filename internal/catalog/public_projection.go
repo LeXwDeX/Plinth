@@ -290,6 +290,7 @@ func (source ApplicationSchema) Public() PublicApplicationSchema {
 			},
 			InputAssets: PublicInputAssetRuntimeSchema{
 				ModelProfile:     cloned.Runtime.InputAssets.ModelProfile,
+				ModelImport:      cloned.Runtime.InputAssets.ModelImport,
 				UploadFieldName:  cloned.Runtime.InputAssets.UploadFieldName,
 				UploadMaxBytes:   cloned.Runtime.InputAssets.UploadMaxBytes,
 				DefaultAssetType: cloned.Runtime.InputAssets.DefaultAssetType,

@@ -267,6 +267,9 @@ func validateInputAssetRuntime(schema InputAssetRuntimeSchema) error {
 	if err := validateModelInputProfile(schema); err != nil {
 		return err
 	}
+	if err := validateModelImportProfile(schema); err != nil {
+		return err
+	}
 	if strings.TrimSpace(schema.UploadFieldName) == "" ||
 		schema.UploadMaxBytes <= 0 ||
 		strings.TrimSpace(schema.DefaultMediaType) == "" ||

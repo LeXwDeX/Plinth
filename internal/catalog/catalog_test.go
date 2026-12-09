@@ -1980,8 +1980,8 @@ func TestDefaultCatalogCoversCurrentProviderInventory(t *testing.T) {
 	// the two Jimeng Seedream 5.5 Offerings (text and image to image), so 60.
 	// #838 adds Rodin Rigging (Rodin source) and #840 retires the two
 	// Seedream 4.5 Offerings (not offered; #933 removes them from the Catalog),
-	// so 59.
-	if len(offerings) != 59 {
+	// so 59. #949 adds the free local model-import Offering, so 60.
+	if len(offerings) != 60 {
 		t.Fatalf("offering count = %d", len(offerings))
 	}
 	for _, id := range []generation.OfferingID{
@@ -2060,7 +2060,7 @@ func TestDefaultCatalogOwnsCapabilityRoutesLabelsAndRuntimePresentation(t *testi
 		t.Fatal(err)
 	}
 	application := taskCatalog.Application()
-	if len(application.Capabilities) != 27 {
+	if len(application.Capabilities) != 28 {
 		t.Fatalf("capability count = %d", len(application.Capabilities))
 	}
 	legacyPaths := map[string]generation.Capability{}

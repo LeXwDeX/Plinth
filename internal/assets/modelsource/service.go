@@ -12,6 +12,7 @@ import (
 	"slices"
 	"strings"
 
+	"github.com/LeXwDeX/Plinth/internal/assets/modelimport"
 	"github.com/LeXwDeX/Plinth/internal/assets/modelinput"
 	"github.com/LeXwDeX/Plinth/internal/generation"
 	"github.com/LeXwDeX/Plinth/internal/schema"
@@ -75,6 +76,12 @@ func (s *Service) inspectOwned(ctx context.Context, owner generation.OwnerID, id
 			err = domain(generation.ErrNotFound, err)
 		}
 		return generation.InputAsset{}, modelinput.Profile{}, err
+	}
+	if asset.AssetType == schema.ImportSourceAssetType {
+		// A raw import upload is not a validated model: no source selection or
+		// downstream parameter may take it (#949).
+		_ = body.Close()
+		return generation.InputAsset{}, modelinput.Profile{}, domain(generation.ErrUnsupportedModelInput, nil)
 	}
 	profile, validateErr := s.inspect(ctx, owner, id, asset, body, policy)
 	closeErr := body.Close()
@@ -164,6 +171,12 @@ func (s *Service) resolve(ctx context.Context, owner generation.OwnerID, offerin
 		}
 		for _, candidate := range resolved[parameter.Name] {
 			asset, body, openErr := s.native.OpenOwnedUpload(ctx, owner, candidate.ID)
+			if openErr == nil && asset.AssetType == schema.ImportSourceAssetType {
+				// Compared with "!=" on purpose: historical rows have an empty
+				// asset type, so only the identity itself is refused (#949).
+				_ = body.Close()
+				return nil, domain(generation.ErrUnsupportedModelInput, nil)
+			}
 			if openErr != nil {
 				// The native resolver already validated ownership, successful source Task
 				// and the original Offering constraints for this historical Task output.
@@ -200,7 +213,60 @@ func (s *Service) resolve(ctx context.Context, owner generation.OwnerID, offerin
 			}
 		}
 	}
+	for _, parameter := range offering.Parameters {
+		if parameter.ImportSource == nil {
+			continue
+		}
+		for _, candidate := range resolved[parameter.Name] {
+			if err := s.checkImportSource(ctx, owner, parameter, candidate); err != nil {
+				return nil, err
+			}
+		}
+	}
 	return resolved, nil
+}
+
+// checkImportSource is the explicit branch of an import parameter (#949). It
+// takes only the owner's own native upload of the import-source type, with a
+// registered extension and a matching signature. It is deliberately not
+// ValidateGLB: a skeleton or an animation would fail that, and the verdict on
+// the model belongs to the import Task, which fails with its reason. The
+// native Resolve alone cannot tell this from a Task output (media_types may be
+// empty, a missing file name passes the extension check, and LoadInputAssets
+// also returns the owner's Task outputs), so every condition is checked here.
+func (s *Service) checkImportSource(ctx context.Context, owner generation.OwnerID, parameter generation.Parameter, candidate generation.InputAsset) error {
+	if parameter.ImportSource.AssetType != schema.ImportSourceAssetType || parameter.Type != "asset" || candidate.Role != "" || candidate.TaskID != "" {
+		return domain(generation.ErrUnsupportedModelInput, nil)
+	}
+	asset, body, err := s.native.OpenOwnedUpload(ctx, owner, candidate.ID)
+	if err != nil {
+		if schema.IsCode(err, generation.ErrNotFound) || schema.IsCode(err, generation.ErrForbidden) || errors.Is(err, generation.RepositoryNotFound) {
+			// Not one of the owner's uploads: a Task output or someone else's file.
+			return domain(generation.ErrUnsupportedModelInput, err)
+		}
+		return err
+	}
+	defer body.Close()
+	if asset.ID != candidate.ID || asset.OwnerID != owner || asset.AssetType != schema.ImportSourceAssetType ||
+		asset.SHA256 != candidate.SHA256 || asset.Size != candidate.Size || asset.StorageKey != candidate.StorageKey {
+		return domain(generation.ErrUnsupportedModelInput, nil)
+	}
+	format, known := modelimport.ByExtension(strings.ToLower(filepath.Ext(asset.OriginalFilename)))
+	if !known || !slices.Contains(parameter.Extensions, format.Extension) || asset.MediaType != format.MediaType || !slices.Contains(parameter.MediaTypes, asset.MediaType) {
+		return domain(generation.ErrUnsupportedModelInput, nil)
+	}
+	if parameter.MaxBytes > 0 && asset.Size > parameter.MaxBytes {
+		return domain(generation.ErrModelInputLimit, nil)
+	}
+	head := make([]byte, modelimport.HeadBytes)
+	n, readErr := io.ReadFull(body, head)
+	if readErr != nil && readErr != io.ErrUnexpectedEOF && readErr != io.EOF {
+		return domain(generation.ErrUnavailable, readErr)
+	}
+	if sniffErr := format.Sniff(head[:n], asset.Size); sniffErr != nil {
+		return &generation.Error{Code: generation.ErrInvalidModelInput, Operation: "validate_model_input", UserFacing: true, Detail: modelimport.Explain(sniffErr), Cause: sniffErr}
+	}
+	return nil
 }
 func (s *Service) Open(ctx context.Context, asset generation.InputAsset) (io.ReadCloser, error) {
 	return s.native.Open(ctx, asset)
@@ -273,4 +339,38 @@ func validationError(err error) error {
 }
 func domain(code generation.ErrorCode, cause error) error {
 	return &generation.Error{Code: code, Operation: "validate_model_input", Cause: cause}
+}
+
+// WithImportUploads adds the import-source branch in front of an existing
+// upload validator (#949). An upload typed import-source is judged only by its
+// extension and file-header signature, never by static-glb-v1: an animated GLB
+// must be accepted here so its import Task can fail or strip it with a reason.
+// Every other upload is handed to next unchanged, and the import-source type
+// cannot be produced by a plain upload (Catalog keeps it out of type_rules).
+func WithImportUploads(next func(context.Context, *os.File, generation.InputAssetUpload) error) func(context.Context, *os.File, generation.InputAssetUpload) error {
+	return func(ctx context.Context, file *os.File, upload generation.InputAssetUpload) error {
+		if upload.AssetType != schema.ImportSourceAssetType {
+			if next == nil {
+				return nil
+			}
+			return next(ctx, file, upload)
+		}
+		format, known := modelimport.ByExtension(filepath.Ext(upload.OriginalFilename))
+		if !known {
+			return &generation.Error{Code: generation.ErrUnsupportedModelInput, Operation: "validate_model_input", UserFacing: true, Detail: "暂不支持导入这种格式的文件"}
+		}
+		info, err := file.Stat()
+		if err != nil {
+			return domain(generation.ErrUnavailable, err)
+		}
+		head := make([]byte, modelimport.HeadBytes)
+		n, readErr := file.ReadAt(head, 0)
+		if readErr != nil && readErr != io.EOF {
+			return domain(generation.ErrUnavailable, readErr)
+		}
+		if err := format.Sniff(head[:n], info.Size()); err != nil {
+			return &generation.Error{Code: generation.ErrInvalidModelInput, Operation: "validate_model_input", UserFacing: true, Detail: modelimport.Explain(err), Cause: err}
+		}
+		return nil
+	}
 }

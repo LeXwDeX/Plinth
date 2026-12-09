@@ -131,8 +131,8 @@ func validateProviderConnections(schema RuntimeSchema) error {
 			)
 		}
 		if connection.Protocol == "local-model" {
-			if connection.BaseURLSetting != "" || connection.APIKeySetting != "" || connection.AuthHeader != "" || connection.AuthPrefix != "" || connection.RequestTimeoutSeconds != 0 || connection.AllowHTTPAssets || len(connection.ConditionalCapabilities) != 0 || connection.ErrorMapping != nil || connection.StatusMapping != nil || len(connection.Capabilities) != 1 || connection.Capabilities[0] != schemacontract.FormatConversion {
-				return fmt.Errorf("local-model connection %q must declare only local format conversion without network settings", connection.ID)
+			if connection.BaseURLSetting != "" || connection.APIKeySetting != "" || connection.AuthHeader != "" || connection.AuthPrefix != "" || connection.RequestTimeoutSeconds != 0 || connection.AllowHTTPAssets || len(connection.ConditionalCapabilities) != 0 || connection.ErrorMapping != nil || connection.StatusMapping != nil || !sameCapabilitySet(connection.Capabilities, schemacontract.FormatConversion, schemacontract.ModelImport) {
+				return fmt.Errorf("local-model connection %q must declare only local format conversion and model import without network settings", connection.ID)
 			}
 		}
 		if connection.Protocol == "local-recovery" {
