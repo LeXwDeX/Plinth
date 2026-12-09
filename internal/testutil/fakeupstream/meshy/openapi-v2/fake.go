@@ -48,6 +48,9 @@ const (
 	// processingV2Checked is the date the v2 Retexture, Remesh, Resize, Convert
 	// and UV Unwrap pages and OpenAPI schemas were read (#944).
 	processingV2Checked = "2026-12-09"
+	// imageGenV2Checked is the date the v2 Text to Image and Image to Image pages
+	// and OpenAPI schemas were read (#947).
+	imageGenV2Checked = "2026-12-09"
 )
 
 // textTo3D is the route of this version. Without mode it makes the textured
@@ -168,6 +171,24 @@ var uvUnwrap = core.Kind{
 	ValidateCoded: core.UVUnwrapV2CodedError, ValidateSourceCoded: core.UVUnwrapV2SourceError,
 }
 
+// The v2 picture routes (#947). Like the other v2 routes they are read and deleted
+// on /tasks/{id} only and answer the v2 error body; the poll bodies are templated
+// from the v1 captures of the same types, and the output holds image_urls.
+var imageOutputURLs = []string{"image_urls"}
+
+var textToImage = core.Kind{
+	Path: "/text-to-image", Type: "text-to-image", TasksRouteOnly: true, CodedErrors: true, OutputKeys: imageOutputURLs,
+	ValidateCoded: func(request map[string]any) (string, string) { return core.ImageGenV2CodedError(request, false) },
+}
+
+// The Image to Image input_task_id answers 404 input_task_not_found for an unknown
+// task and 400 for another task type or a task that has not succeeded (the page).
+var imageToImage = core.Kind{
+	Path: "/image-to-image", Type: "image-to-image", Sources: []string{"input_task_id"}, SourceTypes: imageSources,
+	InputTaskCodes: true, TasksRouteOnly: true, CodedErrors: true, OutputKeys: imageOutputURLs,
+	ValidateCoded: func(request map[string]any) (string, string) { return core.ImageGenV2CodedError(request, true) },
+}
+
 var endpoints = []fakeupstream.Endpoint{
 	{Method: "POST", Path: "/text-to-3d", Evidence: fakeupstream.EvidenceReal, Sample: "POST /openapi/v2/text-to-3d",
 		DocURL: docsRoot + "text-to-3d", CheckedAt: captured,
@@ -193,6 +214,12 @@ var endpoints = []fakeupstream.Endpoint{
 	{Method: "POST", Path: "/uv-unwrap", Evidence: fakeupstream.EvidenceConstructed,
 		DocURL: docsRootV2 + "uv-unwrap", CheckedAt: processingV2Checked,
 		Note: "the v2 UV Unwrap create (OpenAPI v2 UVUnwrapRequest read 2026-12-09, #944), constructed. A GLB only (a model_url whose path ends in .glb or a data URI; any other format goes through Convert first); the output has model_urls (glb) and thumbnail_url and no texture_urls; a mesh over 40000 faces and the quad mesh of a Meshy T3 Preview task answer 400 input_task_unsupported (the code is constructed; the page names the limit in the message only). consumed_credits 5"},
+	{Method: "POST", Path: "/text-to-image", Evidence: fakeupstream.EvidenceConstructed,
+		DocURL: docsRootV2 + "text-to-image", CheckedAt: imageGenV2Checked,
+		Note: "the v2 Text to Image create (OpenAPI v2 TextToImageRequest and the page read 2026-12-09, #947), constructed: no real v2 request was run. It answers 202 with the unified task object (PENDING, input echoing the request, output null, consumed_credits, no result alias) and Location and Retry-After; the task is read and deleted on /tasks/{id} only and its output is image_urls. ai_model and prompt are required (parameter_missing), ai_model is one of the ten names of the page (any other value answers 400 parameter_invalid_value), remove_background is removed (400 parameter_unknown, the page: a request with it returns 400) and background (transparent, the default, or opaque) replaces it, so a request that names no background gets it removed: the fake draws the subject on a transparent PNG unless background is opaque (a multi-view picture is always transparent); generate_multi_view true answers one image_urls entry per view (three) and conflicts with aspect_ratio and with background opaque (400 parameters_conflict, the texts are the page's), 3:2 and 2:3 conflict with a nano-banana model (the page: 400; parameters_conflict is our code), a nano-banana model with pose_mode always draws 3:4 whatever aspect_ratio says (the page). Not modelled: the 402 of nano-banana-pro and of pose_mode below the Pro plan, moderation refusals and a failed background removal (the task still succeeds with the original image). consumed_credits is the Pricing page (read 2026-12-09): nano-banana 3, nano-banana-2 6, nano-banana-2-lite 3, nano-banana-2-1 4, nano-banana-pro 9, a GPT Image model 9. The poll bodies are templated from the real v1 text-to-image captures; every refusal code and text is constructed except where quoted"},
+	{Method: "POST", Path: "/image-to-image", Evidence: fakeupstream.EvidenceConstructed,
+		DocURL: docsRootV2 + "image-to-image", CheckedAt: imageGenV2Checked,
+		Note: "the v2 Image to Image create (OpenAPI v2 ImageToImageRequest and the page read 2026-12-09, #947), constructed like the text route above and answering the same task object. reference_image_urls takes 1 to 5 pictures (an empty list or more than five answers 400 parameter_out_of_range; the pixel bounds of an inlined picture answer 400 input_file_invalid) or an input_task_id of a succeeded text-to-image or image-to-image task, which wins when both are sent and whose pictures (up to three of a multi-view task) become the references; a reference_image_urls that is not a list or an input_task_id that is not a string answers 400 parameter_invalid_type and is never taken as a source; neither answers 400 parameter_missing (the page's text), an unknown task answers 404 input_task_not_found and another task type or a task that has not succeeded answers 400 (input_task_unsupported, input_task_not_ready: the codes are the Errors page's, the statuses the Image to Image page's). pose_mode is a text-to-image field, so it answers parameter_unknown here. consumed_credits as the text route, with 12 for a GPT Image model (Pricing page). Not modelled: input_task_expired after the retention window and the 402 of nano-banana-pro below the Pro plan"},
 	{Method: "GET", Path: "/text-to-3d/{id}", Evidence: fakeupstream.EvidenceReal, Sample: "GET /openapi/v2/text-to-3d/{id}",
 		DocURL: docsRoot + "text-to-3d", CheckedAt: captured,
 		Note: "IN_PROGRESS and SUCCEEDED polls are real for both types; since the 2026-11-20 capture the object adds input (the request as sent), expires_at null and an output object with model_urls/seed/texture_urls/thumbnail_url, and the 1.9 real round of 2026-11-24 (#568, a meshy-t2.5 Smart Topology preview of 15000 faces, 5 credits, and its 2k PBR refine, 10 credits) is the newest. The resolution keys follow the request, not the template: a preview repeats a 2k or 4k geometry_resolution with ultra_mode true (2026-11-20, 2026-11-22) and a t2.5 preview, which names none, carries neither; a refine repeats texture_resolution with hd_texture true only for a 4k or 8k texture (8k on 2026-11-22; the 2k refines of 2026-11-20 and 2026-11-24 carried neither). PENDING is constructed from the field docs and the observed poll (started_at/finished_at 0, preceding_tasks while queued; the create object has them null instead); FAILED is constructed from the in-progress structure (a failed one carries the task_error object and expires_at null); CANCELED is constructed (task-canceled scenario); texture_urls follow the request's enable_pbr in a refine, and a preview keeps the captured normal map when enable_pbr was asked for"},
@@ -230,9 +257,9 @@ func newHandler(env *fakeupstream.Env) (http.Handler, error) {
 	}
 	return core.New(core.Config{
 		Env: env, Samples: samples, SamplePrefix: samplePrefix, Prefix: Prefix,
-		Kinds: []core.Kind{textTo3D, imageTo3D, multiImageTo3D, retexture, remesh, resize, convert, uvUnwrap}, Store: core.SharedStore(env), ContentTypes: ContentTypes,
+		Kinds: []core.Kind{textTo3D, imageTo3D, multiImageTo3D, retexture, remesh, resize, convert, uvUnwrap, textToImage, imageToImage}, Store: core.SharedStore(env), ContentTypes: ContentTypes,
 		Shape: core.ShapeV2TextTo3D, TasksRoute: true,
-		TemplateSamples: templates, TemplatePrefix: "/openapi/v1", TemplateTypes: []string{"image-to-3d", "multi-image-to-3d", "retexture", "remesh", "resize", "convert", "uv-unwrap"},
+		TemplateSamples: templates, TemplatePrefix: "/openapi/v1", TemplateTypes: []string{"image-to-3d", "multi-image-to-3d", "retexture", "remesh", "resize", "convert", "uv-unwrap", "text-to-image", "image-to-image"},
 	})
 }
 

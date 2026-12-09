@@ -29,7 +29,13 @@ func isImageTask(t *task) bool {
 // request content, the same bytes for the same request. The name is the
 // artifact name artifactName derived from the URL field.
 func imagePicture(name string, t *task) (fakeupstream.File, error) {
-	width, height := imageSize(t.request)
+	request := t.request
+	if isV2Image(t) && request["pose_mode"] != nil && isNanoBanana(stringOf(request, "ai_model")) {
+		// The v2 Text to Image page: with a nano-banana model a posed image is
+		// always 3:4, whatever aspect_ratio says (constructed from the page).
+		request = map[string]any{"aspect_ratio": "3:4"}
+	}
+	width, height := imageSize(request)
 	variant := 0
 	stem := strings.TrimSuffix(name, path.Ext(name))
 	if index, err := strconv.Atoi(stem[strings.LastIndex(stem, "_")+1:]); err == nil {
@@ -38,7 +44,8 @@ func imagePicture(name string, t *task) (fakeupstream.File, error) {
 	raw, _ := json.Marshal(t.request) // map keys marshal sorted: the same request, the same bytes
 	return fakeupstream.Picture(fakeupstream.PictureSpec{
 		Format: "png", Width: width, Height: height, Variant: variant,
-		Mark: fakeupstream.RequestMark(raw),
+		Transparent: isV2Image(t) && transparentBackground(t.request),
+		Mark:        fakeupstream.RequestMark(raw),
 	})
 }
 
@@ -57,4 +64,40 @@ func imageSize(request map[string]any) (width, height int) {
 		return imageShortEdge * w / h, imageShortEdge
 	}
 	return imageShortEdge, imageShortEdge * h / w
+}
+
+// isV2Image is true for a picture task made on the v2 routes, which serve only
+// the unified task route.
+func isV2Image(t *task) bool {
+	return isImageTask(t) && t.kind.TasksRouteOnly
+}
+
+// transparentBackground is whether a v2 picture has its background removed:
+// background defaults to transparent, and a multi-view picture is always
+// transparent (the v2 Text to Image and Image to Image pages, read 2026-12-09;
+// the pages say the background is removed, so the fake draws the subject on a
+// transparent background).
+func transparentBackground(request map[string]any) bool {
+	return stringOf(request, "background") != "opaque" || request["generate_multi_view"] == true
+}
+
+// multiViewImages is how many views a multi-view task delivers: the pages say
+// "usually three", fewer when the views cannot all be separated; the fake
+// always separates them.
+const multiViewImages = 3
+
+// shapeImageViews makes the image_urls of a v2 multi-view task hold one entry per
+// view (front, side and back).
+func shapeImageViews(t *task, body map[string]any) {
+	if !isV2Image(t) || t.request["generate_multi_view"] != true {
+		return
+	}
+	entries, _ := body["image_urls"].([]any)
+	if len(entries) == 0 {
+		return
+	}
+	for len(entries) < multiViewImages {
+		entries = append(entries, entries[0])
+	}
+	body["image_urls"] = entries
 }

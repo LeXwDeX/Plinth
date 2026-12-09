@@ -73,6 +73,36 @@ func (r *webhookReceiver) finalDelivery(t *testing.T, taskID string) []byte {
 // polling, and returns the final delivery the webhook received.
 func deliveredTask(t *testing.T, offeringID generation.OfferingID, rawInput, webhookVersion string) (*meshy.Adapter, generation.Offering, generation.UpstreamJob, []byte) {
 	t.Helper()
+	return deliveredTaskAs(t, offeringID, rawInput, webhookVersion, false)
+}
+
+// frozenAsV1 is the Offering as a snapshot frozen before its move to v2 holds
+// it: the v1 route, no task route or type, results at the top of the body. The
+// Catalog has no Offering left on those routes that the tests could name (the
+// moves of #943, #944 and #947 took them), so the v1 form is rebuilt from a
+// current one.
+func frozenAsV1(t *testing.T, offering generation.Offering) generation.Offering {
+	t.Helper()
+	var options map[string]any
+	if err := json.Unmarshal(offering.ProviderOptions, &options); err != nil {
+		t.Fatal(err)
+	}
+	options["api_version"] = "v1"
+	delete(options, "task_endpoint")
+	delete(options, "task_type")
+	for _, entry := range options["result_assets"].([]any) {
+		asset := entry.(map[string]any)
+		asset["path"] = strings.TrimPrefix(asset["path"].(string), "output.")
+	}
+	frozen := offering
+	frozen.ProviderOptions, _ = json.Marshal(options)
+	return frozen
+}
+
+// deliveredTaskAs runs a task to its finished webhook delivery; v1 makes the
+// Offering the v1 snapshot of a task created before its move to v2.
+func deliveredTaskAs(t *testing.T, offeringID generation.OfferingID, rawInput, webhookVersion string, v1 bool) (*meshy.Adapter, generation.Offering, generation.UpstreamJob, []byte) {
+	t.Helper()
 	fake, err := fakeupstream.New(fakeupstream.Config{}, meshyopenapiv1.Version(), meshyopenapiv2.Version())
 	if err != nil {
 		t.Fatal(err)
@@ -87,6 +117,9 @@ func deliveredTask(t *testing.T, offeringID generation.OfferingID, rawInput, web
 	upstream := &recordingUpstream{server: server}
 	taskCatalog, offering := upgradeOffering(t, offeringID, server)
 	input := normalizedOfferingInput(t, taskCatalog, offering, rawInput)
+	if v1 {
+		offering = frozenAsV1(t, offering)
+	}
 	adapter := upstream.adapter(t)
 	started, err := adapter.Start(context.Background(), generation.StartRequest{
 		TaskID: "task-942", AttemptID: "attempt-942", SubmissionKey: "submission-942", Offering: offering, Input: input,
@@ -136,7 +169,7 @@ func TestV1WebhookPayloadToAV2OfferingIsDroppedWithAReason942(t *testing.T) {
 // keeps its results under output, where the v1 Offering reads none; without the
 // guard it completes with no artifacts.
 func TestV2WebhookPayloadToAV1OfferingIsDroppedWithAReason942(t *testing.T) {
-	adapter, offering, job, payload := deliveredTask(t, "meshy/nano-banana-pro/text-to-image", `{"prompt":"a small robot"}`, "v2")
+	adapter, offering, job, payload := deliveredTaskAs(t, "meshy/nano-banana-pro/text-to-image", `{"prompt":"a small robot"}`, "v2", true)
 	if !bytes.Contains(payload, []byte(`"output"`)) {
 		t.Fatalf("the fake's v2 webhook delivered a v1 body: %s", payload)
 	}
@@ -218,12 +251,13 @@ func TestPerEndpointShapedV1BodyStillCompletesAV2Offering942(t *testing.T) {
 func TestMatchingWebhookVersionStillCompletesTheTask942(t *testing.T) {
 	for _, tc := range []struct {
 		name, offering, input, version string
+		v1                             bool
 	}{
-		{"v2 webhook, v2 Offering", "meshy/meshy-7.1/text-to-3d", `{"prompt":"a small robot"}`, "v2"},
-		{"v1 webhook, v1 Offering", "meshy/nano-banana-pro/text-to-image", `{"prompt":"a small robot"}`, "v1"},
+		{"v2 webhook, v2 Offering", "meshy/meshy-7.1/text-to-3d", `{"prompt":"a small robot"}`, "v2", false},
+		{"v1 webhook, v1 Offering", "meshy/nano-banana-pro/text-to-image", `{"prompt":"a small robot"}`, "v1", true},
 	} {
 		t.Run(tc.name, func(t *testing.T) {
-			adapter, offering, job, payload := deliveredTask(t, generation.OfferingID(tc.offering), tc.input, tc.version)
+			adapter, offering, job, payload := deliveredTaskAs(t, generation.OfferingID(tc.offering), tc.input, tc.version, tc.v1)
 			observed, err := decodeDelivery(adapter, offering, job, payload)
 			if err != nil || observed.Phase != generation.UpstreamCompleted || len(observed.Artifacts) == 0 {
 				t.Fatalf("decode = %+v, %v; want a completed observation with artifacts", observed, err)
