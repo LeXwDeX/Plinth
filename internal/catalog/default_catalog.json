@@ -23054,7 +23054,7 @@
             "原点位置": "Origin position",
             "去除背景": "Remove background",
             "参考图": "Reference image",
-            "Meshy 同时收到两者时只用参考图、忽略提示词": "Meshy uses only the picture and ignores the prompt when it gets both",
+            "Meshy 只接受提示词或风格参考图其中一项，两者同给会被拒绝": "Meshy takes either the prompt or the style picture; sending both is refused",
             "参考图片": "Reference image",
             "参考图（1–4 张，首张正面）": "Reference images (1–4, first is front)",
             "叉腰手势 (Hand_on_Hip_Gesture)": "Hand on hip gesture",
@@ -24380,6 +24380,17 @@
             "value": "lowpoly",
             "replacement": "ai_model meshy-t2.5（v2 已移除 model_type）",
             "reason": "已弃用，2026-10-30 退役"
+          },
+          {
+            "field": "texture_model",
+            "value": "meshy-5",
+            "replacement": "meshy-6-lite",
+            "reason": "2026-10-10 已退役，请求返回 400（v2 的模型字段 texture_model 不在 model_fields 内，按取值拦截，#944）"
+          },
+          {
+            "field": "texture_model",
+            "value": "latest",
+            "reason": "latest 随官方发布改指向，冻结报价与执行身份无法复现；Offering 须写明具体模型（v2 的 texture_model 按取值拦截，#944）"
           }
         ],
         "exemptions": []
@@ -36607,7 +36618,7 @@
           ],
           "minimum": 1,
           "maximum": 1,
-          "message": "Meshy 同时收到两者时只用参考图、忽略提示词"
+          "message": "Meshy 只接受提示词或风格参考图其中一项，两者同给会被拒绝"
         }
       ],
       "outputs": [

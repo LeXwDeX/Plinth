@@ -36,6 +36,14 @@ func TestMeshyProcessingV1WireIsDeprecatedOnV2(t *testing.T) {
 		{"retexture model sent as the v1 ai_model", func(t *testing.T, document map[string]any) {
 			providerOptions(offeringByID(t, document, "meshy/processing/retexture"))["model_parameter"] = "ai_model"
 		}},
+		// texture_model is not a model_fields entry (the generation Offerings send
+		// meshy-7 there), so the retired and moving values are refused by value.
+		{"retexture texture_model meshy-5", func(t *testing.T, document map[string]any) {
+			providerOptions(offeringByID(t, document, "meshy/processing/retexture"))["model_parameter_value"] = "meshy-5"
+		}},
+		{"retexture texture_model latest", func(t *testing.T, document map[string]any) {
+			providerOptions(offeringByID(t, document, "meshy/processing/retexture"))["model_parameter_value"] = "latest"
+		}},
 	} {
 		t.Run(tc.name, func(t *testing.T) {
 			err := mutateDefaultCatalog(t, func(document map[string]any) { tc.change(t, document) })
