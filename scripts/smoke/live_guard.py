@@ -44,7 +44,7 @@ NEXT_STEP = ("next step: declare the call in the Issue's 「真实调用」 sect
              "this run, then pass --live-issue N and --live-register ENTRY_ID "
              f"(or {ISSUE_VARIABLE} / {REGISTER_VARIABLE}); AGENTS.md \"上游接口与 Fake\"")
 HEADING = re.compile(r"^\s{0,3}(#{1,6})\s+(.*?)\s*#*\s*$")
-ANSWER = re.compile(r"是否允许[^\n：:]*[：:]\s*[*_`\s]*(不允许|允许)")
+ANSWER = re.compile(r"是否允许[^\n：:]*[：:]\s*[*_`\s]*(不允许|允许)([^\n]*)")
 
 
 class Refusal(Exception):
@@ -90,18 +90,24 @@ def read_issue_body(number, run=subprocess.run):
     return result.stdout or ""
 
 
+def heading_title(text):
+    """A heading's title without emphasis, quotes or a trailing note: "**「真实调用」**（声明）" -> "真实调用"."""
+    title = re.sub(r"[\s*_`「」『』\"“”]", "", text or "")
+    return re.sub(r"[（(][^（()）]*[)）]$", "", title)
+
+
 def declared_section(body):
     """The text of the Issue's 「真实调用」 section (its heading excluded, up to the next heading of the same or a
-    higher level), or None when the body has none."""
+    higher level), or None when the body has none. A heading titled exactly 「真实调用」 wins over an earlier one that
+    only contains the words (「不涉及真实调用」, 「真实调用门禁说明」); with no exact title, the first that contains them."""
     lines = (body or "").splitlines()
-    level, start = None, None
-    for index, line in enumerate(lines):
-        match = HEADING.match(line)
-        if match and SECTION_TITLE in match.group(2):
-            level, start = len(match.group(1)), index + 1
-            break
-    if start is None:
+    headings = [(index, HEADING.match(line)) for index, line in enumerate(lines)]
+    headings = [(index, match) for index, match in headings if match and SECTION_TITLE in match.group(2)]
+    exact = [(index, match) for index, match in headings if heading_title(match.group(2)) == SECTION_TITLE]
+    if not headings:
         return None
+    index, match = (exact or headings)[0]
+    level, start = len(match.group(1)), index + 1
     end = len(lines)
     for index in range(start, len(lines)):
         match = HEADING.match(lines[index])
@@ -112,9 +118,17 @@ def declared_section(body):
 
 
 def section_allows(section):
-    """The section answers 是否允许走真实 and every answer is 允许 (not written counts as not allowed)."""
+    """The section answers 是否允许走真实 and every answer is 允许 (not written counts as not allowed). An answer line
+    that also says 不允许 ("允许/不允许", "允许或不允许": the question left unanswered) is not an answer of 允许."""
     answers = ANSWER.findall(section or "")
-    return bool(answers) and all(answer == "允许" for answer in answers)
+    return bool(answers) and all(answer == "允许" and "不允许" not in rest for answer, rest in answers)
+
+
+def names_entry(section, entry_id):
+    """The section names the entry as a whole ID: "tripo-v3/rig-check-pricing" does not name "tripo-v3/rig-check"
+    (register IDs are letters, digits, '-' and '/', and some are prefixes of others)."""
+    pattern = r"(?<![A-Za-z0-9_/-])" + re.escape(entry_id) + r"(?![A-Za-z0-9_/-])"
+    return re.search(pattern, section or "") is not None
 
 
 def load_register(path):
@@ -165,7 +179,7 @@ def declared_live_3d_problems(provider, endpoint, issue_ref, entry_ids, register
         problems.append(f"Issue #{number}: its 「{SECTION_TITLE}」 section does not declare \"是否允许走真实：允许\" "
                         "(not written or 不允许 counts as not allowed)")
     for entry_id in entry_ids:
-        if entry_id not in section:
+        if not names_entry(section, entry_id):
             problems.append(f"Issue #{number}: its 「{SECTION_TITLE}」 section does not name the register entry {entry_id!r}")
     return problems
 

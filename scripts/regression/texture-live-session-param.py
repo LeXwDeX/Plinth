@@ -97,4 +97,4 @@ def body(live, report):
 
 if __name__ == "__main__":
     use_agent_account_for_l5()
-    sys.exit(common.execute("texture-live-session-param", body, __doc__))
+    sys.exit(common.execute("texture-live-session-param", body, __doc__, three_d=True))

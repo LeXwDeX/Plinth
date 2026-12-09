@@ -11,6 +11,7 @@ set -u
 cd "$(dirname "$0")" || exit 2
 LIVE_ARGS=()
 REPORT_ARGS=()
+REGISTER_IDS=""
 while [ $# -gt 0 ]; do
   case "$1" in
     --live) LIVE_ARGS=(--live); shift ;;
@@ -18,10 +19,12 @@ while [ $# -gt 0 ]; do
     # #1004：真实 3D 脚本须有 Issue「真实调用」小节的声明；经环境变量交给每个子脚本，2D 与对话脚本不看它们。
     --live-issue) [ -n "${2:-}" ] || { echo "--live-issue needs an Issue number" >&2; exit 2; }; export ART_AI_LIVE_ISSUE="$2"; shift 2 ;;
     --live-register) [ -n "${2:-}" ] || { echo "--live-register needs a register entry id" >&2; exit 2; }
-      export ART_AI_LIVE_REGISTER="${ART_AI_LIVE_REGISTER:+$ART_AI_LIVE_REGISTER,}$2"; shift 2 ;;
+      REGISTER_IDS="${REGISTER_IDS:+$REGISTER_IDS,}$2"; shift 2 ;;
     *) echo "unknown argument $1" >&2; exit 2 ;;
   esac
 done
+# The command line wins over an inherited ART_AI_LIVE_REGISTER (as in live_guard.py), never appends to it.
+[ -z "$REGISTER_IDS" ] || export ART_AI_LIVE_REGISTER="$REGISTER_IDS"
 python3 upstream_shape.py live-only "${LIVE_ARGS[@]+"${LIVE_ARGS[@]}"}" >/dev/null || exit 2
 
 scripts=(chat-models astra-tools chat-wire 2d-to-3d parallel three-view split 2d-params canvas 3d-params 2d-split agent-hard budget)

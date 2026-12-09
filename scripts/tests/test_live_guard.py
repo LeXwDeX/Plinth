@@ -93,6 +93,16 @@ class IssueTextTest(unittest.TestCase):
         self.assertIn("是否允许走真实：允许", section)
         self.assertNotIn("其他", section)
 
+    def test_a_heading_titled_exactly_wins_over_an_earlier_one_that_only_contains_the_words(self):
+        decoy = ("## 真实调用门禁说明\n\n示例：是否允许走真实：允许，缺口 meshy-x/gap-entry\n\n"
+                 "## 真实调用\n\n是否允许走真实：不允许\n")
+        self.assertFalse(guard.section_allows(guard.declared_section(decoy)))
+        for heading in ("## **真实调用**", "## 「真实调用」（声明）", "### 真实调用 (2026-12)"):
+            body = "## 不涉及真实调用\n\n是否允许走真实：允许\n\n" + heading + "\n\n是否允许走真实：不允许\n"
+            self.assertNotIn("允许走真实：允许", guard.declared_section(body), heading)
+        only_contains = "## 真实调用声明\n\n是否允许走真实：允许\n"
+        self.assertIn("是否允许走真实：允许", guard.declared_section(only_contains))
+
     def test_no_section(self):
         for body in ("", None, "## 背景\n\n是否允许走真实：允许\n", "真实调用：允许（不是标题）\n"):
             self.assertIsNone(guard.declared_section(body), body)
@@ -102,7 +112,9 @@ class IssueTextTest(unittest.TestCase):
                      "是否允许走真实（允许或不允许，没写视为不允许）：允许"):
             self.assertTrue(guard.section_allows(text), text)
         for text in ("是否允许走真实：不允许", "是否允许走真实（允许或不允许，没写视为不允许）", "允许", "", None,
-                     "是否允许走真实：允许\n是否允许走真实：不允许"):
+                     "是否允许走真实：允许\n是否允许走真实：不允许",
+                     # the template copied without an answer is not 允许
+                     "是否允许走真实：允许/不允许", "是否允许走真实：允许或不允许", "是否允许走真实：允许 | 不允许"):
             self.assertFalse(guard.section_allows(text), text)
 
 
@@ -146,6 +158,15 @@ class ProblemsTest(unittest.TestCase):
         self.assertIn("does not declare", self.problems(body=unwritten)[0])
         elsewhere = DECLARED.replace("meshy-x/gap-entry", "other").replace("meshy-x/constructed-entry", "other2")
         self.assertIn("does not name the register entry 'meshy-x/gap-entry'", self.problems(body=elsewhere)[0])
+        # A longer ID that starts with the entry's ID does not name it (register IDs prefix one another).
+        longer = DECLARED.replace("meshy-x/gap-entry", "meshy-x/gap-entry-other")
+        self.assertIn("does not name the register entry 'meshy-x/gap-entry'", self.problems(body=longer)[0])
+
+    def test_an_entry_is_named_as_a_whole_id(self):
+        for text in ("条目meshy-x/gap-entry。", "`meshy-x/gap-entry`", "（meshy-x/gap-entry）", "meshy-x/gap-entry."):
+            self.assertTrue(guard.names_entry(text, "meshy-x/gap-entry"), text)
+        for text in ("meshy-x/gap-entry-2", "pre-meshy-x/gap-entry", "x/meshy-x/gap-entry", ""):
+            self.assertFalse(guard.names_entry(text, "meshy-x/gap-entry"), text)
 
     def test_an_unreadable_register_or_issue_is_a_refusal_not_a_pass(self):
         with self.assertRaises(guard.Refusal):
@@ -245,7 +266,8 @@ ENV = {"PATH": os.environ.get("PATH", ""), "BASE": "http://127.0.0.1:1", "ADMIN_
 THREE_D_SCRIPTS = ("smoke-l5-meshy-endpoints.py", "smoke-l5-hyper3d.py", "smoke-l5-tripo-endpoints.py",
                    "smoke-l5-2d-to-3d.py", "smoke-l5-three-view.py", "smoke-l5-split.py", "smoke-l5-canvas.py",
                    "smoke-l5-3d-params.py", "smoke-l5-2d-split.py", "smoke-l5-agent-hard.py", "smoke-l5-budget.py",
-                   "smoke-l5-four-view-multiview.py", "smoke-l4-3d-isolation.py")
+                   "smoke-l5-four-view-multiview.py", "smoke-l4-3d-isolation.py",
+                   "../regression/texture-live-tripo.py", "../regression/texture-live-session-param.py")
 # 2D and chat model entries: real runs of these are the AGENTS.md exception and must not be stopped by the guard.
 NOT_THREE_D_SCRIPTS = ("smoke-l5-2d-params.py", "smoke-l5-chat-models.py", "smoke-l5-parallel.py", "smoke-l5-astra-tools.py")
 
@@ -269,6 +291,14 @@ class ScriptWiringTest(unittest.TestCase):
             result = self.run_script("smoke-l5-meshy-endpoints.py", argv)
             self.assertEqual(result.returncode, 2, argv)
             self.assertIn("a real 3D call needs a declaration", result.stderr)
+
+    def test_an_endpoint_chain_with_only_its_2d_steps_selected_is_not_stopped_by_the_guard(self):
+        result = self.run_script("smoke-l5-meshy-endpoints.py", ["--only", "t2i,i2i"])
+        self.assertNotIn("a real 3D call needs a declaration", result.stderr)
+        self.assertNotEqual(result.returncode, 2, result.stderr)
+        result = self.run_script("smoke-l5-meshy-endpoints.py", ["--only", "t2i,i2i,t25_image"])
+        self.assertEqual(result.returncode, 2, result.stderr)
+        self.assertIn("a real 3D call needs a declaration", result.stderr)
 
     def test_2d_and_chat_entries_are_not_stopped_by_the_guard(self):
         for script in NOT_THREE_D_SCRIPTS:

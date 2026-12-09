@@ -154,7 +154,10 @@ class GateTest(unittest.TestCase):
 
     def test_both_switches_still_stop_at_a_failed_login_without_running_a_step(self):
         out = io.StringIO()
-        entry = "hyper3d-api-v2/gen25-fast-and-plans"  # a real 3D run is declared in an Issue (#1004): the reader is injected
+        # A real 3D run is declared in an Issue (#1004): the reader is injected. Any hyper3d entry that is not yet real
+        # (a fixed ID would break the day its gap is backfilled to real).
+        entry = next(key for key, item in live_guard.load_register(live_guard.DEFAULT_REGISTER).items()
+                     if item.get("provider") == "hyper3d" and item.get("status") != "real")
         body = f"## 真实调用\n\n缺口：{entry}\n是否允许走真实：允许\n"
         with contextlib.redirect_stdout(out), mock.patch.object(live_guard, "read_issue_body", lambda number: body):
             code = hyper3d.main(["--live", "--live-issue", "1004", "--live-register", entry, "--poll", "0.1"],

@@ -11,8 +11,9 @@ Rules every run keeps (AGENTS.md "上游接口与 Fake"):
 * The target decides the gate (upstream_shape.py, fake-default). A fake-shaped target runs with no
   switch and refuses --live; any other target (live, mixed or unknown) needs both --live and
   ART_AI_LIVE_ACK=1, or the script exits 2 before a single request. Each real run also needs the
-  user's consent in the conversation first. On a live target the run is also a real 3D call: it needs the Issue
-  declaration of live_guard.py (--live-issue, --live-register) or exits 2 before a request (#1004).
+  user's consent in the conversation first. On a live target the run is also a real 3D call (unless --only selects
+  2D image steps only): it needs the Issue declaration of live_guard.py (--live-issue, --live-register) or exits 2
+  before a request (#1004).
 * Every POST is sent once. A failed or timed-out submission is observed (the task is read, never
   re-sent); no step is ever replayed. A step that has to run again is a new request the operator
   starts, with --only and --seed, after reading why the first one failed.
@@ -200,6 +201,14 @@ def selected_steps(steps, only, seeds=()):
     chosen = set(only)
     seeded = set(seeds)
     return [step for step in steps if (not chosen or step.name in chosen) and step.name not in seeded]
+
+
+TWO_D_CAPABILITIES = ("text-to-image", "image-to-image")
+
+
+def needs_3d_declaration(selected):
+    """Whether the steps to send include anything beyond 2D image generation (the 2D exception of AGENTS.md)."""
+    return any(step.capability not in TWO_D_CAPABILITIES for step in selected)
 
 
 def cleanup_order(results):
@@ -771,7 +780,9 @@ def execute(name, provider, steps, description, default_ceiling, unit_label, arg
         print("; ".join(selection), file=sys.stderr)
         return 2
     declaration = None
-    if shape == "live":  # a fake or mixed target generates 3D on the fake, nothing to declare (#1004)
+    # A fake or mixed target generates 3D on the fake, and a selection of 2D steps only (--only t2i,i2i) is the 2D
+    # exception: neither has anything to declare (#1004).
+    if shape == "live" and needs_3d_declaration(selected_steps(steps, arguments.only_steps, arguments.seeds)):
         declaration, refusal = live_guard.check_arguments(arguments, environ, provider)
         if refusal:
             print(refusal, file=sys.stderr)
