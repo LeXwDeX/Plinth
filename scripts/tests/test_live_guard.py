@@ -351,13 +351,25 @@ class InjectedRegisterTest(unittest.TestCase):
     (the Go official run's cases, these) owns the statuses it asserts on and does not follow the repository's
     register.json, whose entries turn `real` as their calls are backfilled. Only where the entries are read changes."""
 
-    def run_cli(self, argv, register, default="/nonexistent/default-register.json", body=DECLARED, entry="meshy-x/gap-entry"):
+    def run_cli(self, argv, register, default="/nonexistent/default-register.json", body=DECLARED, entry="meshy-x/gap-entry",
+                environ=None):
         out, err = io.StringIO(), io.StringIO()
         with mock.patch.object(guard, "DEFAULT_REGISTER", default), mock.patch.object(guard, "read_issue_body", issue(body)):
             with contextlib.redirect_stdout(out), contextlib.redirect_stderr(err):
                 code = guard.main(["require", "--provider", "meshy", "--live-issue", "1", "--live-register", entry,
-                                   *([] if register is None else ["--register", register]), *argv], {})
+                                   *([] if register is None else ["--register", register]), *argv], environ or {})
         return code, out.getvalue(), err.getvalue()
+
+    def test_it_is_refused_with_the_live_switch_on(self):
+        # A script that forwards its own arguments to the guard (the L2 probe) must not hand a real run a register in
+        # which an entry that is already real reads as a gap.
+        with Directory() as directory:
+            path = write_register(directory)
+            code, out, err = self.run_cli(["--step-endpoint", "image-to-3d:openapi-v2:POST /image-to-3d"], path,
+                                          environ={"ART_AI_LIVE_ACK": "1"})
+        self.assertEqual(code, 2)
+        self.assertEqual(out, "")
+        self.assertIn("--register is for tests with a synthetic register only", err)
 
     def test_the_injected_register_is_read_instead_of_the_default_and_says_so(self):
         with Directory() as directory:
@@ -416,7 +428,9 @@ class InjectedRegisterTest(unittest.TestCase):
         real = guard.load_register(guard.DEFAULT_REGISTER)
         backfilled = [dict(entry, status="real") if entry["provider"] in guard.THREE_D_PROVIDERS else entry
                       for entry in real.values()]
-        first = next(entry["id"] for entry in backfilled if entry["provider"] == "meshy")
+        first = next((entry["id"] for entry in backfilled if entry["provider"] == "meshy"), None)
+        if first is None:
+            self.skipTest("the repository's register has no meshy entry")
         with Directory() as directory:
             flipped = os.path.join(directory, "flipped.json")
             with open(flipped, "w", encoding="utf-8") as handle:
@@ -448,6 +462,7 @@ class InjectedRegisterTest(unittest.TestCase):
             environment = {**os.environ, "PATH": bin_dir + os.pathsep + os.environ.get("PATH", "")}
             environment.pop("ART_AI_LIVE_ISSUE", None)
             environment.pop("ART_AI_LIVE_REGISTER", None)
+            environment.pop("ART_AI_LIVE_ACK", None)
             result = subprocess.run([sys.executable, str(SMOKE / "live_guard.py"), "require", "--provider=meshy",
                                      "--live-issue=1", "--live-register=meshy-x/gap-entry", f"--register={path}",
                                      "--step-endpoint=image-to-3d:openapi-v2:POST /image-to-3d"],

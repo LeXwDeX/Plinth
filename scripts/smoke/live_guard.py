@@ -42,7 +42,9 @@ Shell entries call the same checks:
 tests that must not depend on the statuses of the real entries (an entry turns `real` once its call is backfilled, and
 a case written against it then stops testing what it was written for): they write a synthetic register.json and hand
 it to the guard subprocess. It changes where the entries are read, not a single rule, and a run that used it prints a
-line saying so; the scripts do not offer it and the default stays the repository's register.json.
+line saying so; the scripts do not offer it (smoke-l2-livemodel.sh, which forwards its own arguments here, refuses it),
+it is refused whenever ART_AI_LIVE_ACK is set (the live switch of a real run), and the default stays the repository's
+register.json.
 """
 import argparse
 import json
@@ -191,7 +193,7 @@ def load_register(path):
             entries = json.load(handle)["entries"]
         return {entry["id"]: entry for entry in entries}
     except (OSError, ValueError, KeyError, TypeError):
-        raise Refusal("cannot read the fake register (register.json)") from None
+        raise Refusal(f"cannot read the fake register ({path})") from None
 
 
 # ------------------------------------------------------------------ the Catalog
@@ -511,6 +513,12 @@ def main(argv=None, environ=None):
         provider = offering_provider or provider
         bindings += steps
     register_path = arguments.register or None
+    if register_path and environ.get("ART_AI_LIVE_ACK"):
+        # A script that forwards its own arguments here must not hand a real run a register in which an entry that is
+        # already real reads as a gap: with the live switch on, only the repository's register.json is read.
+        print("refusing to run: --register is for tests with a synthetic register only (#1032); it is not accepted "
+              "with ART_AI_LIVE_ACK set (a real run reads the repository's register.json)", file=sys.stderr)
+        return 2
     declaration, refusal = check_arguments(arguments, environ, provider, arguments.endpoint, register_path=register_path,
                                            endpoints=bindings, accompanying=accompanying)
     # The --offering bindings are read from this checkout's Catalog: as the endpoint-chain scripts and L4, refuse when

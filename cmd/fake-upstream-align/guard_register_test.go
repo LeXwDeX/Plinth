@@ -56,6 +56,7 @@ func useRegister(t *testing.T, entries []syntheticEntry) string {
 	original := liveGuardRegister
 	liveGuardRegister = path
 	t.Cleanup(func() { liveGuardRegister = original })
+	t.Setenv("ART_AI_LIVE_ACK", "") // the guard refuses --register while the live switch is on
 	return path
 }
 
@@ -94,6 +95,7 @@ func captureStderr(t *testing.T, f func()) string {
 	if err != nil {
 		t.Fatal(err)
 	}
+	defer func() { _ = file.Close() }()
 	original := os.Stderr
 	os.Stderr = file
 	defer func() { os.Stderr = original }()
@@ -173,6 +175,7 @@ func TestOfficialGuardCasesFollowTheInjectedRegisterNotTheRealOne(t *testing.T) 
 	t.Setenv("ALIGN_GUARD_KEY", "dummy-not-a-key")
 	t.Setenv("ART_AI_LIVE_ISSUE", "")
 	t.Setenv("ART_AI_LIVE_REGISTER", "")
+	t.Setenv("ART_AI_LIVE_ACK", "")
 	upstream, hits := countingUpstream(t)
 	declare := func() error {
 		return run(officialArgs(t, "tripo/v3", upstream.URL, "-confirm-paid", "-steps", "rig", "-live-issue", "1032", "-live-register", synTripoGap))
@@ -200,7 +203,8 @@ func TestOfficialGuardCasesFollowTheInjectedRegisterNotTheRealOne(t *testing.T) 
 	if err := declare(); err == nil || !strings.Contains(err.Error(), "already real") {
 		t.Fatalf("got %v", err)
 	}
-	// the cases that own their register are unaffected by the repository's register.json in either state
+	// back on the case's own register the answer is the binding again: it follows the injected file only, so the
+	// repository's register.json (never read here) cannot change it
 	useSyntheticRegister(t)
 	if err := declare(); err == nil || !strings.Contains(err.Error(), "step 'rig' sends POST /animations/rig (v3)") {
 		t.Fatalf("got %v", err)

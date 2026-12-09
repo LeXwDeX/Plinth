@@ -32,6 +32,15 @@ set -u
 # 缺省或只设一半时拒绝（退出码 2）。upstream_shape.py 与本脚本同目录。
 LIVE_ARG=""
 for argument in "$@"; do [ "$argument" = --live ] && LIVE_ARG=--live; done
+# #1032：下方把本脚本的参数原样转交 live_guard.py require；守卫的 --register（换登记表，仅供测试）不对本脚本开放，
+# 否则一张把已 real 条目写成 gap 的登记表就能绕过「一个 API 只走一次」。
+for argument in "$@"; do
+  case "$argument" in
+    --register|--register=*)
+      echo "refusing to run: --register is the guard's test-only option (#1032); this script reads the repository's register.json" >&2
+      exit 2 ;;
+  esac
+done
 python3 "$(cd "$(dirname "$0")" && pwd)/upstream_shape.py" live-only $LIVE_ARG >/dev/null || exit 2
 # #1004、#1022：L2_APPROVE_3D=1 会产生一次真实 3D 生成，必须有 Issue「真实调用」小节的声明
 # （--live-issue N 与 --live-register 条目 ID，或 ART_AI_LIVE_ISSUE / ART_AI_LIVE_REGISTER）。3D 模型在运行时
