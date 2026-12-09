@@ -292,6 +292,32 @@ describe('approval card', () => {
   });
 });
 
+describe('approval card kind exposes the Offering it is for (#1028)', () => {
+  const kindOf = (html: string) => html.match(/<dd[^>]*data-testid="studio-approval-kind"[^>]*>/)?.[0] ?? '';
+
+  it('names the Provider and capability beside data-domain, so a script judges 3D by the same rule as the ledger', () => {
+    // Tripo multiview and Meshy repair-printability are 3D Provider calls whose data-domain stays `image`: the front end behaves as before.
+    const multiview = kindOf(render({ ...card(null), capability: 'image-to-multiview', model: 'tripo-v3.1', provider: 'Tripo', providerId: 'tripo' }));
+    expect(multiview).toContain('data-domain="image"');
+    expect(multiview).toContain('data-provider="tripo"');
+    expect(multiview).toContain('data-capability="image-to-multiview"');
+    const repair = kindOf(render({ ...card(null), capability: 'repair-printability', model: 'default', provider: 'Meshy AI', providerId: 'meshy' }));
+    expect(repair).toContain('data-domain="image"');
+    expect(repair).toContain('data-provider="meshy"');
+    expect(repair).toContain('data-capability="repair-printability"');
+    expect(kindOf(render({ ...card(null), capability: 'text-to-image', model: 'gpt-image-2', provider: 'OpenAI', providerId: 'openai' }))).toContain('data-provider="openai"');
+  });
+
+  it('reads the Provider from the matched Offering when the pending record carries only display names (turn cards)', () => {
+    swr.offerings = [offering('meshy', 'meshy-6', true)];
+    const turn = { ...card(null), source: 'turn' as const, capability: 'text-to-3d', model: 'meshy-6', provider: 'meshy', providerId: '' };
+    expect(kindOf(render(turn))).toContain('data-provider="meshy"');
+    // an Offering the list does not know gives no Provider: the card never guesses one
+    swr.offerings = [];
+    expect(kindOf(render({ ...turn, model: 'unknown-model', provider: 'Somebody' }))).toContain('data-provider=""');
+  });
+});
+
 it('shows frozen advised adjustments as one compact Agent line without changing the quoted credit total', () => {
  const model={...card(null),parameterAdjustments:[{name:'quality',label:'Frozen quality',recommendedValue:'extreme',value:'detailed',reason:'Frozen reason for this step',advice:'Frozen not-recommended advice',source:'agent' as const}]};
  const html=render(model);

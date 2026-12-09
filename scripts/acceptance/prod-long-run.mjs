@@ -54,8 +54,10 @@
 //   发起 Agent 轮次（say、choose、click --button 点到「重新生成」、选择卡的「确认」「用默认」或读不出的按钮）前，真实目标上会话须是手工批准：Agent 准备的付费步骤
 //   在非手工方式下不出批准卡就提交，上面的守卫拦不到。init 设手工失败、读不出批准方式或读出的不是 manual，都不发这一轮，记 ALERT
 //   （写明原因与改用手工方式的一步办法）并以退出码 2 结束；fake、mixed 形态不查。这是验收脚本的守卫，不限制产品用户。
-//   已知限制：卡片类别取自前端 data-domain，Tripo 多视图（image-to-multiview、edit-multiview）与 Meshy repair-printability 被标成
-//   image，批准它们不会被要求声明（#1028 跟进）；卡片 DOM 不带 Offering，脚本侧按显示文字补判会误判同家的 2D 卡，所以不补。
+//   卡片是不是 2D 不只看 data-domain（#1028）：它来自前端的显示分类，Tripo 多视图（image-to-multiview、edit-multiview）、
+//   Meshy repair-printability 与 creative-lab-prototype 都显示成 image，却是 3D Provider 的付费调用。批准卡的类别行同时带出
+//   Offering 的 Provider 与能力（data-provider、data-capability），脚本按「3D Provider 且不是文生图/图生图」（与 3D 台账、
+//   live_guard.py 同一口径）判定；类别不是 image、Provider 读不出（含 Offering 未加载完）都按 3D 处理，不按显示文字猜。
 // 输出：OUT（环境变量或 --out，缺省系统临时目录 plinth-prod-long-*）下的截图（时间戳命名）、log.jsonl、state.json。
 // 不打印口令、Cookie 或签名 URL；资产 URL 只记路径。退出码：0 正常，1 本步出现 FAIL/ALERT，2 被拒绝或用法错误。
 import crypto from 'node:crypto';
@@ -63,7 +65,7 @@ import fs from 'node:fs';
 import os from 'node:os';
 import path from 'node:path';
 import { resolvePlaywright } from './browser_matrix/lib.mjs';
-import { agentTurnRefusal, approvalGuard, minimumWaitMs, needsClickDeclaration, needsDeclaration, quoteOf, skillRowIndex, startsAgentTurn, taskStartsThreeD } from './prod-long-run-lib.mjs';
+import { agentTurnRefusal, approvalGuard, isThreeDUpstream, minimumWaitMs, needsClickDeclaration, needsDeclaration, quoteOf, skillRowIndex, startsAgentTurn, taskStartsThreeD, unreadableProviderHint } from './prod-long-run-lib.mjs';
 
 // ---------------------------------------------------------------- arguments and gate
 function parseArgs(argv) {
@@ -130,10 +132,8 @@ function logEntry(entry) {
 }
 
 // ---------------------------------------------------------------- 3D coverage (no browser needed)
-const THREE_D_PROVIDERS = new Set(['meshy', 'tripo', 'hyper3d']);
-const TWO_D_CAPABILITIES = new Set(['text-to-image', 'image-to-image']);
-/** The 3D universe: every Offering of the three 3D providers except their 2D picture Offerings. */
-const isThreeDOffering = (offering) => THREE_D_PROVIDERS.has(offering.provider_id) && !TWO_D_CAPABILITIES.has(offering.capability);
+/** The 3D universe: every Offering of the three 3D providers except their 2D picture Offerings (the lib's isThreeDUpstream, one rule for the ledger and the approval guard). */
+const isThreeDOffering = (offering) => isThreeDUpstream({ provider: offering.provider_id, capability: offering.capability });
 
 /**
  * The ledger of 3D feature points: one row per provider × capability (several Offerings of one capability count once).
@@ -513,10 +513,33 @@ function quoteText(card) {
 let approvalRefused = false;
 let declarationNoted = false;
 let declarationVerdict = null;
-function approvalDeclared(domain) {
-  if (!needsDeclaration({ shape, decision: 'approve', domain })) return { allowed: true, message: '' };
-  declarationVerdict ||= approvalGuard({ shape, decision: 'approve', domain, argv: process.argv.slice(2), env: process.env });
-  return declarationVerdict;
+function approvalDeclared(kind) {
+  if (!needsDeclaration({ shape, decision: 'approve', ...kind })) return { allowed: true, message: '' };
+  declarationVerdict ||= approvalGuard({ shape, decision: 'approve', ...kind, argv: process.argv.slice(2), env: process.env });
+  const hint = declarationVerdict.allowed ? '' : unreadableProviderHint(kind);
+  return hint ? { ...declarationVerdict, message: `${hint} ${declarationVerdict.message}` } : declarationVerdict;
+}
+/**
+ * What a card says about its step (#1028): the display kind (data-domain), and the Provider and capability of its Offering.
+ * `root` is the card, or any element inside it. The Provider fills in once the card has matched its Offering, so a 2D-looking
+ * card without one is read again for a few seconds before it counts as unreadable (and so as 3D); a card that is not `image`
+ * is 3D whatever its Provider, so it is not waited for. Pass a pinned element handle, not a locator: a locator re-resolves
+ * after the wait and could read (and then click) another card than the one that was judged.
+ */
+const readKind = (root) => {
+  const kind = (root.closest?.('[data-testid=studio-approval-card]') || root).querySelector('[data-testid=studio-approval-kind]');
+  return { domain: kind?.getAttribute('data-domain') || '', provider: kind?.getAttribute('data-provider') || '', capability: kind?.getAttribute('data-capability') || '' };
+};
+async function cardKind(target) {
+  let kind = { domain: '', provider: '', capability: '' };
+  // fake and mixed targets never ask for the declaration, so the kind decides nothing there: read it once, do not wait.
+  const attempts = shape === 'fake' || shape === 'mixed' ? 1 : 10;
+  for (let attempt = 0; attempt < attempts; attempt += 1) {
+    kind = await target.evaluate(readKind).catch(() => kind);
+    if (kind.provider || kind.domain !== 'image' || attempt === attempts - 1) break;
+    await page.waitForTimeout(500);
+  }
+  return kind;
 }
 /** Approve every visible card whose quote is within the ceiling; a card over it, or without a readable quote, is denied. */
 async function decideCards(ceiling, decision) {
@@ -525,16 +548,20 @@ async function decideCards(ceiling, decision) {
   for (let round = 0; round < 10; round += 1) {
     const card = tid('studio-approval-card').filter({ has: page.locator('[data-testid=studio-approval-approve]') }).nth(skipped);
     if (!await card.count()) break;
-    const info = { text: (await card.innerText()).replace(/\s+/g, ' ').trim().slice(0, 300), credits: await card.evaluate(quoteText).catch(() => '') };
-    info.domain = await card.evaluate((element) => element.querySelector('[data-testid=studio-approval-kind]')?.getAttribute('data-domain') || '').catch(() => '');
+    // Pin this card (#1028): the kind may be read again for a few seconds, and the click must land on the card that was judged.
+    const pinned = await card.elementHandle().catch(() => null);
+    if (!pinned) continue;
+    const info = { text: (await pinned.innerText()).replace(/\s+/g, ' ').trim().slice(0, 300), credits: await pinned.evaluate(quoteText).catch(() => '') };
     const { amount: quote, unit } = quoteOf(info.credits);
     info.unit = unit;
     const approve = decision === 'approve' && Number.isFinite(quote) && quote <= ceiling;
+    // Only an approval is judged by the kind, so only an approval waits for the Provider; a denial reads it once for the record.
+    Object.assign(info, approve ? await cardKind(pinned) : await pinned.evaluate(readKind).catch(() => ({ domain: '', provider: '', capability: '' })));
     info.quote = quote;
     info.decision = approve ? 'approve' : 'deny';
     if (decision === 'approve' && !approve) note('ALERT', 'approval card over the ceiling or without a readable quote — denied', `quote=${info.credits} ceiling=${ceiling}`);
     if (approve) {
-      const verdict = approvalDeclared(info.domain);
+      const verdict = approvalDeclared({ domain: info.domain, provider: info.provider, capability: info.capability });
       if (!verdict.allowed) {
         info.decision = 'refused';
         info.refusal = redactText(verdict.message, 400);
@@ -549,7 +576,20 @@ async function decideCards(ceiling, decision) {
       if (verdict.message && !declarationNoted) { declarationNoted = true; console.log(verdict.message); }
     }
     await shot(`card-${info.decision}`);
-    await card.locator(`[data-testid=studio-approval-${info.decision}]`).first().click();
+    const control = await pinned.$(`[data-testid=studio-approval-${info.decision}]`);
+    if (!control || !await control.evaluate((element) => element.isConnected).catch(() => false)) {
+      // The judged card went away (decided elsewhere or re-rendered): never click another card; read the cards again.
+      note('INFO', 'approval card changed before the click — reading the cards again', info.decision);
+      continue;
+    }
+    // A handle does not re-resolve: a card that goes away between the check and the click throws; read the cards again.
+    // A failure on a card that is still there (covered, timed out) is not a re-render: surface it as before.
+    const clickError = await control.click().then(() => null, (error) => error);
+    if (clickError) {
+      if (await control.evaluate((element) => element.isConnected).catch(() => false)) throw clickError;
+      note('INFO', 'approval card changed during the click — reading the cards again', info.decision);
+      continue;
+    }
     await page.waitForTimeout(2500);
     decided.push(info);
   }
@@ -632,16 +672,15 @@ async function cmdSay(sid, content, options = {}) {
     // A control that starts 3D with no approval card after it (automatic or review mode: 转 3D, 多视图 3D, 批准计划 …) needs
     // the declaration at the click; in a manual session such a click only prepares a card, and its approval is guarded.
     // A re-roll of a 3D result and a retry of a failed 3D task confirm their paid step without a card, in any mode.
-    const UNREADABLE = { domain: '', control: 'unreadable button' };
-    const approval = await button.evaluate((element) => {
-      if (!element.closest('[data-testid=studio-approval-approve]')) return null;
-      const card = element.closest('[data-testid=studio-approval-card]');
-      return { domain: card?.querySelector('[data-testid=studio-approval-kind]')?.getAttribute('data-domain') || '' };
-    }).catch(() => UNREADABLE); // unreadable button: fail closed like an unreadable card (3D on a real target)
+    const UNREADABLE = { domain: '', provider: '', capability: '', control: 'unreadable button' };
+    // Pin the button (#1028): `.last()` re-resolves, and a card that arrives while the kind is read again would take the click.
+    const pinned = await button.elementHandle().catch(() => null);
+    const isApprove = pinned ? await pinned.evaluate((element) => Boolean(element.closest('[data-testid=studio-approval-approve]'))).catch(() => null) : null;
+    const approval = isApprove === null ? UNREADABLE : isApprove ? await cardKind(pinned) : null; // unreadable button: fail closed like an unreadable card (3D on a real target)
     let gate = approval;
     let turnAncestors = approval === UNREADABLE ? null : []; // an approval-card button is not a regenerate; unreadable may be
     if (!gate) {
-      const found = await button.evaluate((element) => {
+      const found = await (pinned || button).evaluate((element) => {
         const ids = [];
         for (let node = element; node; node = node.parentElement) { const id = node.getAttribute?.('data-testid'); if (id) ids.push(id); }
         return { ids, retryTask: element.closest('[data-testid=chat-task-failure]')?.getAttribute('data-task-id') || '' };
@@ -656,25 +695,37 @@ async function cmdSay(sid, content, options = {}) {
         const [modeStatus, modeBody] = needsClickDeclaration({ shape, ancestors, mode: 'unknown', retryThreeD })
           ? await api('GET', `/api/v1/chat/sessions/${sid}/approval`).catch(() => [0, {}]) : [0, {}];
         const mode = modeStatus === 200 ? String(modeBody.approvalMode || '') : '';
-        if (needsClickDeclaration({ shape, ancestors, mode, retryThreeD })) gate = { domain: 'model', control: ancestors[0] || '' };
+        if (needsClickDeclaration({ shape, ancestors, mode, retryThreeD })) gate = { domain: 'model', provider: '', capability: '', control: ancestors[0] || '' };
       }
     }
     // #1020: 「重新生成」 and a choice card's 「确认」「用默认」 start an Agent turn like say and choose; on a real target they
     // need a manual-approval session.
     if (startsAgentTurn({ clickButton: true, ancestors: turnAncestors }) && await agentTurnRefused(sid, content)) return;
     if (gate) {
-      const verdict = approvalDeclared(gate.domain);
+      const verdict = approvalDeclared({ domain: gate.domain, provider: gate.provider, capability: gate.capability });
       if (!verdict.allowed) {
         approvalRefused = true;
         console.error(verdict.message);
         note('ALERT', gate.control ? `click on a control that starts 3D refused (${gate.control}) — no real 3D declaration` : 'approval of a 3D card refused — no real 3D declaration; the card stays pending', redactText(verdict.message, 400));
         await shot('card-refused');
-        record({ input: content, summary: 'click refused: no real 3D declaration', decided: [{ decision: 'refused', domain: gate.domain, refusal: redactText(verdict.message, 400) }], stoppedOnCard: true });
+        record({ input: content, summary: 'click refused: no real 3D declaration', decided: [{ decision: 'refused', domain: gate.domain, provider: gate.provider, capability: gate.capability, refusal: redactText(verdict.message, 400) }], stoppedOnCard: true });
         return;
       }
       if (verdict.message && !declarationNoted) { declarationNoted = true; console.log(verdict.message); }
     }
-    await button.click();
+    if (pinned && !await pinned.evaluate((element) => element.isConnected).catch(() => false)) {
+      // The judged button went away (re-rendered, or its card was decided elsewhere): never click another one.
+      note('FAIL', 'button changed before the click — nothing clicked', String(options.clickButton));
+      record({ input: content, summary: 'click: button changed before the click' });
+      return;
+    }
+    const clickError = await (pinned || button).click().then(() => null, (error) => error);
+    if (clickError) {
+      // A pinned handle does not re-resolve: a button that goes away during the click throws; report it, click nothing else.
+      note('FAIL', 'button click failed — nothing clicked', `${String(options.clickButton)}: ${redactText(String(clickError.message || clickError), 200)}`);
+      record({ input: content, summary: 'click: button click failed' });
+      return;
+    }
   } else if (options.choose) {
     const card = tid('chat-choice-card').last();
     await card.scrollIntoViewIfNeeded().catch(() => {});

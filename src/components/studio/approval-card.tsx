@@ -12,7 +12,7 @@ import { useBalance } from '@/hooks/use-balance';
 import { useHandleReferences } from '@/hooks/use-handle-references';
 import { HandleTag } from '@/components/chat/handle-tag';
 import { fetchCapabilityOfferings, NO_CREDITS } from '@/lib/agent-offerings';
-import { accountOfCard, approvalInputParameterLabel, approvalOffering, approvalOfferingNames, approvalShowsCredits, creditBalanceOf, isRetextureCard, remainingValidity, type ApprovalCardModel } from '@/lib/chat/approval-card';
+import { accountOfCard, approvalInputParameterLabel, approvalOffering, approvalOfferingNames, approvalProviderId, approvalShowsCredits, creditBalanceOf, isRetextureCard, remainingValidity, type ApprovalCardModel } from '@/lib/chat/approval-card';
 import type { ParameterAdjustment } from '@/lib/chat/pending-approvals';
 import { safeAssetURL, safePreviewURL } from '@/lib/core/tasks/asset-url-rewriter';
 import { useAssetURLRewriter } from '@/hooks/use-asset-url-rewriter';
@@ -120,6 +120,8 @@ export function ApprovalCard({ model, busy, now, onDecide, onRerequest, error = 
   const capability = schema.capabilities.find((item) => item.id === model.capability);
   // #719: 2D or 3D by what the step makes, as the version strip decides it: a `processing` capability
   // (抠图) is 3D only when the Schema lists it among runtime.frontend.model_processing_capabilities.
+  // #1028: data-domain is that display decision only (Tripo multiview and Meshy repair-printability show 2D there); the card
+  // also exposes its Provider and capability (data-provider, data-capability) so scripts judge 3D upstream calls by those.
   const kindDomain = domainOfCapability(schema, model.capability) ?? 'model';
   const { data: offerings, isLoading: offeringsLoading } = useSWR(
     model.capability ? ['approval-card-offerings', schema.revision, model.capability] : null,
@@ -249,7 +251,7 @@ export function ApprovalCard({ model, busy, now, onDecide, onRerequest, error = 
         {capability ? (
           <>
             <dt className="text-muted-foreground">{schemaText(schema, 'ui.studio.approval.card.kind')}</dt>
-            <dd className="font-medium" data-testid="studio-approval-kind" data-domain={kindDomain}>
+            <dd className="font-medium" data-testid="studio-approval-kind" data-domain={kindDomain} data-provider={approvalProviderId(offerings, model)} data-capability={model.capability}>
               {schemaText(schema, kindDomain === 'image' ? 'ui.studio.picker.image.prefix' : 'ui.studio.picker.model.prefix')}
             </dd>
           </>

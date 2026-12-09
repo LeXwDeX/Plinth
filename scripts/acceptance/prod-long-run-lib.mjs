@@ -44,15 +44,46 @@ export function minimumWaitMs(options = {}) {
 }
 
 /**
+ * 3D 上游的调用（#1028）：Provider 是 meshy、tripo、hyper3d 之一，且能力不是它们的 2D 出图（文生图、图生图）。与 3D 台账
+ * （prod-long-run.mjs 的 isThreeDOffering）、`scripts/smoke/live_guard.py` 与端点链脚本同一口径；单测核对两处清单一致。
+ * Provider 读不出（空）不算 3D 上游，由调用方按「读不出」另行处理。
+ */
+const THREE_D_PROVIDERS = new Set(['meshy', 'tripo', 'hyper3d']);
+const TWO_D_CAPABILITIES = new Set(['text-to-image', 'image-to-image']);
+export function isThreeDUpstream({ provider, capability } = {}) {
+  return THREE_D_PROVIDERS.has(String(provider || '').toLowerCase()) && !TWO_D_CAPABILITIES.has(String(capability || ''));
+}
+
+/**
+ * 一张批准卡是不是明确的 2D（#1028）：前端把卡片类别 `data-domain` 标成 image 还不够——它来自 Schema 的
+ * `model_processing_capabilities`，Tripo 多视图、Meshy repair-printability、creative-lab-prototype 都标成 image，却是 3D Provider 的付费调用。
+ * 所以 2D 要同时满足：类别是 image、卡片带出了 Provider（`data-provider`，读不出就不知道它是谁）、且 Provider 与能力
+ * （`data-capability`）按 isThreeDUpstream 不是 3D 上游。类别不是 image（前端已标 3D）仍按 3D，不因 Provider 放行。
+ */
+export function approvalCardIsTwoD({ domain, provider, capability } = {}) {
+  return domain === 'image' && String(provider || '') !== '' && !isThreeDUpstream({ provider, capability });
+}
+
+/**
+ * 显示为 2D 的卡被按 3D 拒绝时的原因说明（#1028）：卡片没带出 Provider。#1028 之前的前端根本没有 `data-provider`，
+ * 那里的每张 2D 卡在没有声明时都会被拒；拒绝时把这一点写在最前面（记录会截断），不只给一句 3D 拒绝。
+ */
+export function unreadableProviderHint({ domain, provider } = {}) {
+  if (domain !== 'image' || String(provider || '') !== '') return '';
+  return 'this card shows 2D (data-domain image) but exposes no Provider (data-provider): the front end predates #1028 or the card '
+    + 'had not matched its Offering, so it counts as 3D; run against a front end with #1028, or decide such a card by hand.';
+}
+
+/**
  * 批准一张批准卡是否要先有「真实 3D 调用」声明（#1020，AGENTS.md「上游接口与 Fake」）：批准 3D 卡才会真正发起 3D 生成，
- * 所以守卫放在批准的动作上，而不是命令入口。只有真实目标（live，或形态未知）上的「批准」且卡片不是明确的 2D 才要声明：
- * 卡片的 `studio-approval-kind` 标 `data-domain="image"` 才算 2D，读不出、不是 image 一律按 3D 处理；拒绝不花钱；
+ * 所以守卫放在批准的动作上，而不是命令入口。只有真实目标（live，或形态未知）上的「批准」且卡片不是明确的 2D（approvalCardIsTwoD）
+ * 才要声明：读不出、不是 image、或 Provider 与能力是 3D 上游，一律按 3D 处理；拒绝不花钱；
  * fake 与 mixed 形态的 3D 走 fake。对话没有批准卡，不经过这里。
  */
-export function needsDeclaration({ shape, decision, domain }) {
+export function needsDeclaration({ shape, decision, domain, provider, capability }) {
   if (decision !== 'approve') return false;
   if (shape === 'fake' || shape === 'mixed') return false;
-  return domain !== 'image';
+  return !approvalCardIsTwoD({ domain, provider, capability });
 }
 
 /**
@@ -78,16 +109,11 @@ export function startsThreeD(ancestors = [], retryThreeD = true) {
   return bypassesCard(ancestors, retryThreeD);
 }
 
-/**
- * 一个任务是不是 3D 上游的调用：Offering 属于 meshy、tripo、hyper3d 且能力不是它们的 2D 出图（与 3D 台账 isThreeDOffering
- * 同一口径）；没有任务或读不出 Offering 时按 3D 处理。
- */
-const THREE_D_PROVIDERS = new Set(['meshy', 'tripo', 'hyper3d']);
-const TWO_D_CAPABILITIES = new Set(['text-to-image', 'image-to-image']);
+/** 一个任务是不是 3D 上游的调用：Offering 的 Provider 与能力按 isThreeDUpstream 判；没有任务或读不出 Offering 时按 3D 处理。 */
 export function taskStartsThreeD(task) {
   const provider = String(task?.offering_id || task?.offeringId || '').split('/')[0];
   if (!task || !provider) return true;
-  return THREE_D_PROVIDERS.has(provider) && !TWO_D_CAPABILITIES.has(task.capability);
+  return isThreeDUpstream({ provider, capability: task.capability });
 }
 
 /**
@@ -151,8 +177,8 @@ export function declarationArguments(argv) {
  * 所以不传 --provider：和 Agent 驱动的冒烟脚本一样，声明是前置门票，范围靠声明条目与人工控制。
  * 返回 { allowed, message }；守卫跑不起来（没有 python3 等）按拒绝处理。
  */
-export function approvalGuard({ shape, decision, domain, argv, env, run = spawnSync, guard = GUARD }) {
-  if (!needsDeclaration({ shape, decision, domain })) return { allowed: true, message: '' };
+export function approvalGuard({ shape, decision, domain, provider, capability, argv, env, run = spawnSync, guard = GUARD }) {
+  if (!needsDeclaration({ shape, decision, domain, provider, capability })) return { allowed: true, message: '' };
   const result = run('python3', [guard, 'require', ...declarationArguments(argv)], { encoding: 'utf8', env, timeout: 90000 });
   const text = `${result.stderr || ''}`.trim();
   if (result.error) return { allowed: false, message: `refusing to approve: the real 3D declaration guard cannot run (${result.error.message}); ${guard}` };
