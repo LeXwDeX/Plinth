@@ -229,6 +229,7 @@ func TestPrintRequestRules(t *testing.T) {
 		"multi-color: a printer type is not a field":       {"/print/multi-color", printBody(map[string]any{"printer_type": "fdm"}), "parameter_unknown"},
 		"multi-color: no source":                           {"/print/multi-color", printBody(map[string]any{"model_url": nil}), "parameter_missing"},
 		"multi-color: a GLB data URI of the official form": {"/print/multi-color", printBody(map[string]any{"model_url": "data:model/gltf-binary;base64,Z2xURg=="}), ""},
+		"multi-color: a glTF data URI is not a GLB":        {"/print/multi-color", printBody(map[string]any{"model_url": "data:model/gltf+json;base64,e30="}), "parameter_invalid_value"},
 	} {
 		t.Run(name, func(t *testing.T) {
 			status, _, response := f.Do("POST", Prefix+tc.route, key, tc.body)
@@ -257,13 +258,20 @@ func TestPrintAnalyzeSourceTasks(t *testing.T) {
 	if status, _, response := f.Do("POST", Prefix+"/print/analyze", key, map[string]any{"input_task_id": source}); status != http.StatusAccepted {
 		t.Fatalf("a text-to-3d source = %d %v", status, response)
 	}
-	// A repaired model is analysable, and so is a remesh of a generation.
+	// A repaired model is analysable, and so is a remesh of a generation and either
+	// stage of a two-step Text to 3D task (text-to-3d-preview, text-to-3d-refine).
+	preview := create(t, f, map[string]any{"mode": "preview", "prompt": "p"})
+	finishOnTasks(t, f, preview)
+	if status, _, response := f.Do("POST", Prefix+"/print/analyze", key, map[string]any{"input_task_id": preview}); status != http.StatusAccepted {
+		t.Fatalf("a text-to-3d-preview source = %d %v", status, response)
+	}
 	for _, step := range []struct {
 		route string
 		body  map[string]any
 	}{
 		{"/print/repair", map[string]any{"input_task_id": source}},
 		{"/remesh", map[string]any{"input_task_id": source}},
+		{"/text-to-3d", map[string]any{"mode": "refine", "preview_task_id": preview}},
 	} {
 		status, _, created := f.Do("POST", Prefix+step.route, key, step.body)
 		if status != http.StatusAccepted {
@@ -296,6 +304,42 @@ func TestPrintAnalyzeSourceTasks(t *testing.T) {
 	}
 	if status, _, response := f.Do("POST", Prefix+"/print/analyze", key, map[string]any{"input_task_id": "01a18514-059e-73f7-a0ce-0f88a12c9300"}); status != http.StatusNotFound {
 		t.Fatalf("an unknown task = %d %v", status, response)
+	}
+}
+
+// Repair Printability takes a task with a GLB model: a Multi-Color Print task (a
+// 3MF only) and an analysis of a file other than a GLB or an OBJ answer 400; an
+// analysis of a task or of a GLB or OBJ file works (OpenAPI v2
+// PrintRepairRequest.input_task_id).
+func TestPrintRepairSourceTasks(t *testing.T) {
+	f := processingFixture(t)
+	source := source944(t, f)
+	for _, step := range []struct {
+		route  string
+		body   map[string]any
+		reject bool
+	}{
+		{"/print/analyze", map[string]any{"input_task_id": source}, false},
+		{"/print/analyze", map[string]any{"model_url": "https://example.com/a.obj"}, false},
+		{"/print/analyze", map[string]any{"model_url": "data:model/gltf-binary;base64,Z2xURg=="}, false},
+		{"/print/analyze", map[string]any{"model_url": "https://example.com/a.stl"}, true},
+		{"/print/analyze", map[string]any{"model_url": "data:model/gltf+json;base64,e30="}, true},
+		{"/print/multi-color", map[string]any{"input_task_id": source}, true},
+	} {
+		status, _, created := f.Do("POST", Prefix+step.route, key, step.body)
+		if status != http.StatusAccepted {
+			t.Fatalf("%s %v = %d %v", step.route, step.body, status, created)
+		}
+		id := created["id"].(string)
+		finishOnTasks(t, f, id)
+		status, _, response := f.Do("POST", Prefix+"/print/repair", key, map[string]any{"input_task_id": id})
+		if step.reject {
+			if status != http.StatusBadRequest || response["code"] != "input_task_unsupported" {
+				t.Errorf("a repair of %s %v = %d %v, want 400 input_task_unsupported", step.route, step.body, status, response)
+			}
+		} else if status != http.StatusAccepted {
+			t.Errorf("a repair of %s %v = %d %v, want 202", step.route, step.body, status, response)
+		}
 	}
 }
 

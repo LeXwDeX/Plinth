@@ -1397,7 +1397,7 @@
 #### `meshy-openapi-v2/one-call-create-response` · response-shape · constructed
 
 - 端点：`POST /text-to-3d`
-- 行为：v2 创建应答 202 为统一任务对象（status PENDING，input 为请求原样，output null，preceding_tasks、consumed_credits 已带），另保留 result（任务 ID，写给 v2 之前的客户端）；Location 为 /openapi/v2/text-to-3d/{id}，Retry-After 为轮询等待秒数。创建应答里已有的 name 沿用 2026-11-24 的真实应答（null）。请求头 X-Fake-Create-Answer 取 id-only 时去掉 result（任务页写的 {id, status} 形态），取 no-id 时连 id 也去掉（不带任务 ID 的 202），供客户端读任务 ID 的取舍测试用；这两种应答都是按任务页构造的，没有真实样本。
+- 行为：v2 创建应答 202 为统一任务对象（status PENDING，input 为请求原样（以 data URI 发出的模型或图片按 TaskBase.input 缩写为 data:…;base64,[omitted ~N]，#946），output null，preceding_tasks、consumed_credits 已带），另保留 result（任务 ID，写给 v2 之前的客户端）；Location 为 /openapi/v2/text-to-3d/{id}，Retry-After 为轮询等待秒数。创建应答里已有的 name 沿用 2026-11-24 的真实应答（null）。请求头 X-Fake-Create-Answer 取 id-only 时去掉 result（任务页写的 {id, status} 形态），取 no-id 时连 id 也去掉（不带任务 ID 的 202），供客户端读任务 ID 的取舍测试用；这两种应答都是按任务页构造的，没有真实样本。
 - 依据：https://docs.meshy.ai/api/v2/text-to-3d（POST /v2/text-to-3d：202（OpenAPI v2，2026-12-04 读取））
 - 核对日期：2026-12-04
 - 没有真实样本的原因：2026-11-20 与 11-24 的真实创建应答已是这个形状（带 mode 的请求），但不带 mode 的一次调用没有真实请求过
@@ -1440,7 +1440,7 @@
 #### `meshy-openapi-v2/image-to-3d-create-response` · response-shape · constructed
 
 - 端点：`POST /image-to-3d`、`POST /multi-image-to-3d`
-- 行为：创建应答 202 为统一任务对象（status PENDING，input 为请求原样，preceding_tasks、consumed_credits 已带），Location 为 /openapi/v2/tasks/{id}，Retry-After 为轮询等待秒数；不带 v1 的 result 兼容别名。input_task_id 指向本账号已成功的文生图、图生图任务，未成功答 400，不存在或类型不符答 404 task_not_found。任务的 output 沿用同 Offering 的 v1 真实捕获的 model_urls、thumbnail_url、texture_urls，另加 thumbnail_urls（空）；Smart Topology 的 output 带 target_polycount。
+- 行为：创建应答 202 为统一任务对象（status PENDING，input 为请求原样（以 data URI 发出的模型或图片按 TaskBase.input 缩写为 data:…;base64,[omitted ~N]，#946），preceding_tasks、consumed_credits 已带），Location 为 /openapi/v2/tasks/{id}，Retry-After 为轮询等待秒数；不带 v1 的 result 兼容别名。input_task_id 指向本账号已成功的文生图、图生图任务，未成功答 400，不存在或类型不符答 404 task_not_found。任务的 output 沿用同 Offering 的 v1 真实捕获的 model_urls、thumbnail_url、texture_urls，另加 thumbnail_urls（空）；Smart Topology 的 output 带 target_polycount。
 - 依据：https://docs.meshy.ai/api/v2/image-to-3d（POST /v2/image-to-3d：202（OpenAPI v2，2026-12-09 读取））
 - 依据：https://docs.meshy.ai/api/v2/multi-image-to-3d（POST /v2/multi-image-to-3d：202（OpenAPI v2，2026-12-09 读取））
 - 核对日期：2026-12-09
@@ -1496,7 +1496,7 @@
 #### `meshy-openapi-v2/processing-create-response` · response-shape · constructed
 
 - 端点：`POST /retexture`、`POST /remesh`、`POST /resize`、`POST /convert`、`POST /uv-unwrap`
-- 行为：创建应答 202 为统一任务对象（PENDING，input 为请求原样，consumed_credits 已带，无 result 别名），Location 为 /openapi/v2/tasks/{id}，任务只在 /tasks/{id} 读取与删除，没有按类型的读取路由。output 按页面的输出结构：贴图与重拓扑为 model_urls、thumbnail_url、texture_urls；转换与缩放为 model_urls、texture_urls（无 thumbnail_url，model_url 来源的 texture_urls 为空数组）；UV 展开为 model_urls（glb）与 thumbnail_url（无 texture_urls）。轮询体的内容取自 v1 同类型的真实捕获，v2 外壳为构造；贴图任务未要求 enable_pbr 时只带 base_color。
+- 行为：创建应答 202 为统一任务对象（PENDING，input 为请求原样（以 data URI 发出的模型或图片按 TaskBase.input 缩写为 data:…;base64,[omitted ~N]，#946），consumed_credits 已带，无 result 别名），Location 为 /openapi/v2/tasks/{id}，任务只在 /tasks/{id} 读取与删除，没有按类型的读取路由。output 按页面的输出结构：贴图与重拓扑为 model_urls、thumbnail_url、texture_urls；转换与缩放为 model_urls、texture_urls（无 thumbnail_url，model_url 来源的 texture_urls 为空数组）；UV 展开为 model_urls（glb）与 thumbnail_url（无 texture_urls）。轮询体的内容取自 v1 同类型的真实捕获，v2 外壳为构造；贴图任务未要求 enable_pbr 时只带 base_color。
 - 依据：https://docs.meshy.ai/api/v2/openapi.yaml（Model3DOutput、MeshOutput、ModelWithThumbnailOutput 与五个创建的 202（OpenAPI v2，2026-12-09 读取））
 - 核对日期：2026-12-09
 - 没有真实样本的原因：v2 的五个处理路由没有真实请求过（3D 只走 fake，#944）；轮询体来自 v1 的真实捕获（meshy-openapi-v1 条目）
@@ -1649,7 +1649,7 @@
 #### `meshy-openapi-v2/print-request` · request-validation · constructed
 
 - 端点：`POST /print/analyze`、`POST /print/repair`、`POST /print/multi-color`
-- 行为：v2 可打印性三端点（#946）。Analyze 与 Repair：input_task_id 与 model_url 二选一（同给答 400 parameters_conflict，都没有答 parameter_missing）；model_url 的 URL 路径以 .glb、.stl、.obj、.fbx 或 .gltf 结尾，data URI 在 Analyze 只收 data:model/gltf-binary 与 data:model/gltf+json（其他 data URI 答 400，页面原文），在 Repair 与其他处理端点同口径（fake 接受 model/gltf-binary、model/gltf+json、application/octet-stream）；printer_type 为 fdm（默认，最薄壁 1.0 mm）、sla（0.8）、full_color（2.0），其他值答 400；intended_print_height_mm 与 intended_print_longest_side_mm 为 1 到 1000 的数或 null，两个都给答 400 parameters_conflict，高度只收 GLB（input_task_id、.glb 的 URL 或 GLB 的 data URI）；Repair 另有 thumbnail_resolution（512 或 1024）。Multi-Color：model_url 的路径以 .glb 或 .fbx 结尾；max_colors 1 到 16（页面写“省略即默认 4，不要传 0”，fake 把 0 按 OpenAPI 的 minimum 1 答 400），style 为 realistic 或 cartoon，max_depth 为 3 到 6（0 等于省略），printer_brand 为九个品牌之一，没有 printer_type 与尺寸字段。三者对页面没有的字段答 400 parameter_unknown。拒绝文案与错误码取页面写明的码（parameter_missing、parameters_conflict），其余为构造。
+- 行为：v2 可打印性三端点（#946）。Analyze 与 Repair：input_task_id 与 model_url 二选一（同给答 400 parameters_conflict，都没有答 parameter_missing）；model_url 的 URL 路径以 .glb、.stl、.obj、.fbx 或 .gltf 结尾，data URI 在 Analyze 只收 data:model/gltf-binary 与 data:model/gltf+json（其他 data URI 答 400，页面原文），在 Repair 与其他处理端点同口径（fake 接受 model/gltf-binary、model/gltf+json、application/octet-stream）；printer_type 为 fdm（默认，最薄壁 1.0 mm）、sla（0.8）、full_color（2.0），其他值答 400；intended_print_height_mm 与 intended_print_longest_side_mm 为 1 到 1000 的数或 null，两个都给答 400 parameters_conflict，高度只收 GLB（input_task_id、.glb 的 URL 或 GLB 的 data URI）；Repair 另有 thumbnail_resolution（512 或 1024）；Repair 的 input_task_id 须带 GLB 模型（原件与页面：没有 GLB 的任务答 400；Analyze 任务只在分析的是任务或 .glb、.obj 文件时可用），fake 对 Multi-Color Print 任务（只有 3MF）与分析其他格式文件的 Analyze 任务答 400 input_task_unsupported（错误码为构造，页面只写 400）。Multi-Color：model_url 的路径以 .glb 或 .fbx 结尾，data URI 只收 GLB（OpenAPI 原件写 data:model/gltf-binary，fake 对 model/gltf+json 答 400，octet-stream 同其他处理端点）；max_colors 1 到 16（页面写“省略即默认 4，不要传 0”，fake 把 0 按 OpenAPI 的 minimum 1 答 400），style 为 realistic 或 cartoon，max_depth 为 3 到 6（0 等于省略），printer_brand 为九个品牌之一，没有 printer_type 与尺寸字段。三者对页面没有的字段答 400 parameter_unknown。拒绝文案与错误码取页面写明的码（parameter_missing、parameters_conflict），其余为构造。
 - 依据：https://docs.meshy.ai/api/v2/openapi.yaml（PrintAnalyzeRequest、PrintRepairRequest、PrintMultiColorRequest（OpenAPI v2，2026-12-09 读取））
 - 依据：https://docs.meshy.ai/api/v2/analyze-printability.md（请求参数、默认打印尺寸、400 列表（2026-12-09 读取））
 - 依据：https://docs.meshy.ai/api/v2/repair-printability.md（请求参数、默认打印尺寸、400 列表（2026-12-09 读取））
@@ -1680,21 +1680,21 @@
 #### `meshy-openapi-v2/print-analyze-source-task-rules` · request-validation · constructed
 
 - 端点：`POST /print/analyze`
-- 行为：Analyze 的 input_task_id 须是本账号已成功的文生 3D、图生 3D、多图生 3D、Retexture、它们的 Remesh，或 Repair Printability 任务；没有 Meshy 模型的任务（Convert、Resize、Multi-Color Print）答 404（页面原文 “Printability not available for this model”）。页面没有列的类型（UV 展开、绑骨等）fake 同样按 404 回答，这是取舍，不是官方行为；未成功的任务与不存在的任务按 v2 体回答（未成功 400，不存在 404）。文案与错误码为构造。
+- 行为：Analyze 的 input_task_id 须是本账号已成功的文生 3D（preview、refine 与一次完成三种类型）、图生 3D、多图生 3D、Retexture、它们的 Remesh，或 Repair Printability 任务；没有 Meshy 模型的任务（Convert、Resize、Multi-Color Print）答 404（页面原文 “Printability not available for this model”）。未成功的任务答 400，不存在的任务答 404。状态码按 OpenAPI 原件与页面；fake 的文案为构造，错误码与原件不一致（见 meshy-openapi-v2/print-gaps 第 7 项）；页面没有列的类型（UV 展开、绑骨等）fake 的回答没有依据，记在 print-gaps 第 6 项。
 - 依据：https://docs.meshy.ai/api/v2/openapi.yaml（PrintAnalyzeRequest.input_task_id（OpenAPI v2，2026-12-09 读取））
 - 依据：https://docs.meshy.ai/api/v2/analyze-printability.md（input_task_id 与 404 说明（2026-12-09 读取））
 - 核对日期：2026-12-09
-- 没有真实样本的原因：没有真实请求过这些来源；页面写了 404 与 “Printability not available for this model”，没有写错误码；类型清单之外的来源（UV 展开等）与 “上传文件的 Remesh” 页面没有展开，fake 前者按 404 回答、后者不判断
+- 没有真实样本的原因：没有真实请求过这些来源；页面写了 404 与 “Printability not available for this model”，没有写这条 404 的错误码；OpenAPI 原件给不存在的任务写 input_task_not_found（404）、未成功的任务写 input_task_not_ready（400），fake 的共享 v2 引擎答 task_not_found 与 parameter_invalid_value（偏差，记在 print-gaps）；类型清单之外的来源（UV 展开等）与 “上传文件的 Remesh” 页面没有展开，前者记为缺口，后者不判断
 
 #### `meshy-openapi-v2/print-gaps` · other · gap
 
 - 端点：`POST /print/analyze`、`POST /print/repair`、`POST /print/multi-color`
-- 行为：v2 可打印性三端点有五处没有依据或没有建模：（1）Analyze 的来源模型要求，页面写 Meshy 6 或更新，OpenAPI 写 Meshy 5.3 或更新，两处互相冲突，fake 不判断来源的模型版本；（2）命中缓存的 Analyze 创建即答 SUCCEEDED、带 output、没有 Retry-After 头，fake 总是先答 PENDING（Plinth 的 Adapter 只读创建应答里的任务 id，之后一律轮询，不受影响）；（3）Multi-Color 的颜色检查（缺基础色贴图时创建答 400，或运行中以 model_missing_texture 失败）fake 不读模型文件，不会触发；（4）Repair 的 thin_wall 路线（faces_before、faces_after、applied）与非 GLB 来源时 model_urls 的键（输入文件的格式）fake 不建模，恒答 topology 路线与 glb；（5）v1 创建的任务 ID 能否作为 v2 print 端点的 input_task_id、v2 任务能否作为 v1 端点的来源页面没有说明（与 meshy-openapi-v2/image-to-3d-v1-processing-source 同类），fake 的任务库在版本间共享，接受这些任务，但这是 fake 的实现，不是官方行为。
+- 行为：v2 可打印性三端点有七处没有依据、没有建模或与原件不一致：（1）Analyze 的来源模型要求，页面写 Meshy 6 或更新，OpenAPI 写 Meshy 5.3 或更新，两处互相冲突，fake 不判断来源的模型版本；（2）命中缓存的 Analyze 创建即答 SUCCEEDED、带 output、没有 Retry-After 头，fake 总是先答 PENDING（Plinth 的 Adapter 只读创建应答里的任务 id，之后一律轮询，不受影响）；（3）Multi-Color 的颜色检查（缺基础色贴图时创建答 400，或运行中以 model_missing_texture 失败）fake 不读模型文件，不会触发；（4）Repair 的 thin_wall 路线（faces_before、faces_after、applied）与非 GLB 来源时 model_urls 的键（输入文件的格式）fake 不建模，恒答 topology 路线与 glb；（5）v1 创建的任务 ID 能否作为 v2 print 端点的 input_task_id、v2 任务能否作为 v1 端点的来源页面没有说明（与 meshy-openapi-v2/image-to-3d-v1-processing-source 同类），fake 的任务库在版本间共享，接受这些任务，但这是 fake 的实现，不是官方行为；（6）Analyze 的 input_task_id 指向页面与原件都没有列出的类型（UV 展开、绑骨等）时官方如何回答没有依据，fake 按“没有 Meshy 模型”答 404，这是 fake 的取舍；（7）来源任务被拒时的错误码：OpenAPI 原件写不存在的任务为 input_task_not_found（404）、未成功的任务为 input_task_not_ready（400），fake 的共享 v2 引擎（#944 起，加工端点同样如此）答 task_not_found 与 parameter_invalid_value，状态码一致而错误码不一致；Plinth 的 Adapter 不读这两个码，修正放在共享引擎的后续改动里。
 - 依据：https://docs.meshy.ai/api/v2/openapi.yaml（PrintAnalyzeRequest、PrintMultiColorRequest、PrintRepairOutputReport（OpenAPI v2，2026-12-09 读取））
 - 依据：https://docs.meshy.ai/api/v2/analyze-printability.md（input_task_id 的 Meshy 6 要求、Cached Results（2026-12-09 读取））
 - 依据：https://docs.meshy.ai/api/v2/multi-color-print.md（Model requirements 与 Task failure（2026-12-09 读取））
 - 核对日期：2026-12-09
-- 计划：3D 不做真实调用，不为此申请真实请求；需要真实样本时，在 #946 的真实调用小节声明允许走真实、取得当次同意，并只用最低规格（Analyze 免费，一次探测可同时核对 _version 是否存在与缓存应答）取回，再按「真实结果回灌 fake」补进 fake，并把本条与上面的 constructed 条目改为 real。
+- 计划：3D 不做真实调用，不为此申请真实请求；需要真实样本时，在 #946 的真实调用小节声明允许走真实、取得当次同意，并只用最低规格（Analyze 免费，一次探测可同时核对 _version 是否存在与缓存应答）取回，再按「真实结果回灌 fake」补进 fake，并把本条与上面的 constructed 条目改为 real。第 7 项不需要真实调用：在共享 v2 引擎里按原件改码（同时影响 #944 的加工端点），另开改动处理。
 - Issue：#835、#946
 
 ### `hyper3d/api-v2`

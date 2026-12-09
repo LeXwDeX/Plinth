@@ -73,12 +73,13 @@ var (
 	printV2Styles = []string{"realistic", "cartoon"}
 	printV2Brands = []string{"bambu", "anycubic", "creality", "flashforge", "snapmaker", "elegoo", "prusa", "qidi", "ankermake"}
 	// PrintAnalyzeV2Sources are the task types an Analyze Printability input_task_id
-	// may name: Text to 3D, Image to 3D, Multi-Image to 3D, Retexture and the Remesh
-	// of those, and a Repair Printability task. A task with no Meshy model behind it
-	// (Convert, Resize, Multi-Color Print) answers 404 "Printability not available
-	// for this model"; the page lists no other type, so UV Unwrap and the rest are
-	// refused the same way (constructed).
-	PrintAnalyzeV2Sources = []string{"text-to-3d", "image-to-3d", "multi-image-to-3d", "retexture", "remesh", "print-repair"}
+	// may name: Text to 3D (all three of its types: text-to-3d-preview,
+	// text-to-3d-refine and the one-call text-to-3d), Image to 3D, Multi-Image to
+	// 3D, Retexture and the Remesh of those, and a Repair Printability task. A task
+	// with no Meshy model behind it (Convert, Resize, Multi-Color Print) answers 404
+	// "Printability not available for this model"; the page lists no other type, so
+	// UV Unwrap and the rest are refused the same way (constructed).
+	PrintAnalyzeV2Sources = []string{"text-to-3d-preview", "text-to-3d-refine", "text-to-3d", "image-to-3d", "multi-image-to-3d", "retexture", "remesh", "print-repair"}
 )
 
 // PrintAnalyzeV2CodedError, PrintRepairV2CodedError and
@@ -117,6 +118,16 @@ func PrintMultiColorV2CodedError(request map[string]any) (string, string) {
 	if code, message := printV2ModelURLExtension(request, []string{".glb", ".fbx"}); code != "" {
 		return code, message
 	}
+	// PrintMultiColorRequest.model_url: "a base64 data URI of a GLB file
+	// (data:model/gltf-binary;base64,...)"; a glTF data URI is not a GLB. The
+	// octet-stream form stays accepted with the other processing routes (gap
+	// meshy-openapi-v2/processing-model-data-uri).
+	if uri, _ := request["model_url"].(string); strings.HasPrefix(uri, "data:") {
+		header, _, _ := strings.Cut(uri, ",")
+		if strings.TrimPrefix(strings.TrimSuffix(header, ";base64"), "data:") == "model/gltf+json" {
+			return "parameter_invalid_value", "a model_url data URI must hold a GLB file (data:model/gltf-binary;base64,...)"
+		}
+	}
 	// max_colors 1 to 16 (omit it for the default 4); max_depth 3 to 6, where 0
 	// is the same as leaving it out.
 	if value, present := request["max_colors"]; present {
@@ -142,6 +153,35 @@ func PrintMultiColorV2CodedError(request map[string]any) (string, string) {
 	}
 	if message := enumError(request, "printer_brand", printV2Brands); message != "" {
 		return "parameter_invalid_value", message
+	}
+	return "", ""
+}
+
+// PrintRepairV2SourceError judges the input_task_id of a Repair Printability
+// create (PrintRepairRequest.input_task_id and the repair-printability page,
+// read 2026-12-09): the task must have a GLB model, and an Analyze Printability
+// task counts only when it analyzed a task or a .glb or .obj file. A task without
+// a GLB answers 400; the fake knows two such kinds, a Multi-Color Print (a 3MF
+// only) and an analysis of another file format. The code is constructed (the
+// page gives the 400 and no code).
+func PrintRepairV2SourceError(_ map[string]any, field string, source SourceTask) (string, string) {
+	if field != "input_task_id" {
+		return "", ""
+	}
+	switch source.Type {
+	case "print-multi-color":
+		return "input_task_unsupported", "the input task has no GLB model to repair"
+	case "print-analyze":
+		modelURL, _ := source.Request["model_url"].(string)
+		if strings.TrimSpace(modelURL) == "" || printV2IsGLB(source.Request) {
+			return "", ""
+		}
+		if !strings.HasPrefix(modelURL, "data:") {
+			if parsed, err := url.Parse(modelURL); err == nil && strings.EqualFold(pathExt(parsed.Path), ".obj") {
+				return "", ""
+			}
+		}
+		return "input_task_unsupported", "an Analyze Printability task can be repaired only when it analyzed a task or a .glb or .obj file"
 	}
 	return "", ""
 }

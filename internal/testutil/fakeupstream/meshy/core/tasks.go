@@ -269,5 +269,10 @@ func shortenDataURI(value string) string {
 	if !strings.HasPrefix(value, "data:") || !found || !strings.HasSuffix(header, ";base64") {
 		return value
 	}
-	return header + ",[omitted ~" + strconv.Itoa(len(payload)/4*3) + "]"
+	// N is the decoded size: three bytes per four characters, less the padding.
+	size := len(payload)/4*3 - (len(payload) - len(strings.TrimRight(payload, "=")))
+	if size < 0 {
+		size = 0
+	}
+	return header + ",[omitted ~" + strconv.Itoa(size) + "]"
 }
