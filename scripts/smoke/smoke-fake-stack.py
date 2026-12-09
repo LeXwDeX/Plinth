@@ -10199,7 +10199,8 @@ def scenario_import_model_approval(work, stack_binary, processes):
             states.append(grant.get("status"))
             if grant.get("status") == "pending":
                 status, decided = api.json("PUT", f"/api/v1/tasks/grants/{grant['request_id']}", decision_body(api, "approve"))
-                extra = f"approve {status}"
+                # Appended, not assigned: an earlier import's failure must stay in `extra` for the check below.
+                extra += f" approve {status}"
             task = finish(pid, key, grant)
             if task.get("state") != "SUCCEEDED":
                 extra += f" import {index + 1}: {task.get('state')}"
