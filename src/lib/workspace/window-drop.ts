@@ -73,8 +73,11 @@ export function unsupportedDropText(schema: ProductSchema, rejected: readonly Fi
 export interface ChatDropTarget {
   /** The composer is uploading or preparing: it does not take files, and the drop says so. */
   locked: boolean;
-  /** `false` when the files were not attached (the receiver said why); anything else means they were. */
-  accept: (files: File[]) => boolean | void;
+  /**
+   * Resolves `false` when no picture was attached (the receiver said why: limit reached, unreadable, session
+   * changed); anything else means at least one was.
+   */
+  accept: (files: File[]) => boolean | void | Promise<boolean | void>;
 }
 
 export interface BoardDropTarget {
@@ -82,8 +85,9 @@ export interface BoardDropTarget {
   accept: (files: File[], point: { x: number; y: number }) => void;
 }
 
-// One receiver per area, registered by the component that owns the state behind it. The 3D stage mounts no
-// canvas, so the board receiver is simply absent then and the manager says so.
+// One receiver per area, registered by the component that owns the state behind it. The board receiver is
+// absent whenever no canvas is ready: a 3D model on the stage, but also a canvas still loading or switching
+// sessions; the manager reads the stage itself before saying which.
 let chatTarget: ChatDropTarget | null = null;
 let boardTarget: BoardDropTarget | null = null;
 const listeners = new Set<() => void>();

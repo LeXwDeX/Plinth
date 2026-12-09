@@ -21,7 +21,9 @@ describe('window-wide drop wiring (#954)', () => {
   it('the chat column registers its attach path and reports its locked state', () => {
     expect(chat).toContain('registerChatDropTarget({');
     expect(chat).toContain('locked: dropLocked');
-    expect(chat).toContain('void attachFiles(files)');
+    // The receiver hands back what was really attached, so "added" is only said when a picture was.
+    expect(chat).toContain('return attachFiles(files);');
+    expect(chat).toContain('const attachFiles = useCallback(async (files: File[]): Promise<boolean> => {');
   });
 
   it('the canvas board takes every outside file drop, splits it, and registers the placement for the rest of the window', () => {

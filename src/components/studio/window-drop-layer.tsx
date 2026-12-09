@@ -7,10 +7,13 @@ import { toast } from 'sonner';
 import { useProductSchema } from '@/components/product-schema-provider';
 import { schemaText } from '@/lib/product-schema';
 import { cn } from '@/lib/utils';
+import { selectionForSession } from '@/lib/workspace/session-scope';
 import {
   dropZoneAt, getBoardDropTarget, getChatDropTarget, isExternalFileDrag, routeDroppedFiles, subscribeDropTargets,
   unsupportedDropText, type DropZone,
 } from '@/lib/workspace/window-drop';
+import { useChatStore } from '@/store/chat-store';
+import { useWorkspaceStore, type CurrentObject } from '@/store/workspace-store';
 
 /**
  * Browsers send no `dragover` once a drag is cancelled outside the page (Esc, or released over another app), and
@@ -24,6 +27,14 @@ function leftWindow(event: DragEvent): boolean {
   if (event.relatedTarget) return false;
   const { clientX: x, clientY: y } = event;
   return (x === 0 && y === 0) || x <= 0 || y <= 0 || x >= window.innerWidth - 1 || y >= window.innerHeight - 1;
+}
+
+/**
+ * Whether the stage really shows a 3D model, read the way the stage itself picks its view. A missing board
+ * receiver alone does not say so: the canvas is also absent while it loads or switches sessions.
+ */
+function stageShowsModel(currentObject: CurrentObject | null, sessionId: string | null): boolean {
+  return selectionForSession(currentObject, sessionId)?.kind === 'model';
 }
 
 /** The two receivers' state as one comparable string: the chat absent (no session), locked or open, and whether a canvas is mounted. */
@@ -46,6 +57,8 @@ export function WindowDropLayer({ chatSlot }: { chatSlot: RefObject<HTMLElement 
   const { schema } = useProductSchema();
   const [state, setState] = useState<{ zone: DropZone; chatRight: number | null } | null>(null);
   const targets = useSyncExternalStore(subscribeDropTargets, targetsSnapshot, targetsSnapshot);
+  const sessionId = useChatStore((store) => store.activeSessionId);
+  const stageModel = useWorkspaceStore((store) => stageShowsModel(store.currentObject, sessionId));
   const idle = useRef<number | null>(null);
   // A drag that started in the page (an image or link of the app) is not one from outside, even when the browser
   // lists `Files` for it (Chromium does for a dragged <img>); outside drags send no `dragstart` to the page. The
@@ -95,19 +108,23 @@ export function WindowDropLayer({ chatSlot }: { chatSlot: RefObject<HTMLElement 
       event.preventDefault();
       const zone = dropZoneAt(event.clientX, measure());
       const point = { x: event.clientX, y: event.clientY };
-      const attachToChat = (files: File[]) => {
+      // Resolves whether a picture was really attached; the refusals are said at once, before any wait.
+      const attachToChat = async (files: File[]): Promise<boolean> => {
         const chat = getChatDropTarget();
         if (!chat) { toast.error(schemaText(schemaRef.current, 'ui.studio.window_drop.no_session')); return false; }
         if (chat.locked) { toast.error(schemaText(schemaRef.current, 'ui.studio.window_drop.locked')); return false; }
-        return chat.accept(files) !== false;
+        return (await chat.accept(files)) !== false;
       };
       routeDroppedFiles(event.dataTransfer?.files, {
         images: (files) => {
           const board = zone === 'board' ? getBoardDropTarget() : null;
           if (board) { board.accept(files, point); return; }
-          const attached = attachToChat(files);
-          // The canvas side with no canvas mounted (a 3D model on the stage): say where the pictures went.
-          if (attached && zone === 'board') toast.info(schemaText(schemaRef.current, 'ui.studio.window_drop.board_fallback'));
+          // The canvas side with a 3D model on the stage: say where the pictures went, once they are really there.
+          // A canvas still loading is not named as a model; its hint said "add as an attachment" already.
+          const onModel = zone === 'board' && stageShowsModel(useWorkspaceStore.getState().currentObject, useChatStore.getState().activeSessionId);
+          void attachToChat(files).then((attached) => {
+            if (attached && onModel) toast.info(schemaText(schemaRef.current, 'ui.studio.window_drop.board_fallback'));
+          });
         },
         rejected: (files) => { toast.error(unsupportedDropText(schemaRef.current, files)); },
       }, schemaRef.current.runtime.frontend.image_upload.conversions);
@@ -137,6 +154,8 @@ export function WindowDropLayer({ chatSlot }: { chatSlot: RefObject<HTMLElement 
   const boardMounted = boardState === 'board';
   // What a drop that ends up in the chat does: nothing without a session, nothing while locked, else it attaches.
   const chatRefusal = chatState === 'none' ? 'ui.studio.window_drop.no_session' : chatState === 'locked' ? 'ui.studio.window_drop.locked' : null;
+  // No canvas ready: the 3D wording only when a model is really on the stage, else the plain attachment hint.
+  const boardFallbackHint = stageModel ? 'ui.studio.window_drop.board_unavailable_hint' : 'ui.studio.window_drop.chat_hint';
   const chatRight = state.chatRight ?? 0;
   const zones: Array<{ zone: DropZone; title: string; hint: string; icon: typeof Paperclip; style: { width: number } | { left: number } }> = [
     {
@@ -149,7 +168,7 @@ export function WindowDropLayer({ chatSlot }: { chatSlot: RefObject<HTMLElement 
     {
       zone: 'board',
       title: schemaText(schema, 'ui.studio.window_drop.board_title'),
-      hint: schemaText(schema, boardMounted ? 'ui.studio.window_drop.board_hint' : chatRefusal ?? 'ui.studio.window_drop.board_unavailable_hint'),
+      hint: schemaText(schema, boardMounted ? 'ui.studio.window_drop.board_hint' : chatRefusal ?? boardFallbackHint),
       icon: ImagePlus,
       style: { left: chatRight },
     },

@@ -8,6 +8,8 @@ import { WindowDropLayer } from '@/components/studio/window-drop-layer';
 import type { ProductSchema } from '@/lib/product-schema';
 import { CANVAS_ITEM_MIME } from '@/lib/workspace/canvas-drag';
 import { registerBoardDropTarget, registerChatDropTarget } from '@/lib/workspace/window-drop';
+import { useChatStore } from '@/store/chat-store';
+import { useWorkspaceStore } from '@/store/workspace-store';
 
 // #954: a file dropped anywhere in the window is taken, so the browser never opens it. The jsdom window has no
 // layout, so the chat edge is a stubbed rectangle at x = 400 and the pointer is a clientX on either side.
@@ -36,7 +38,7 @@ const fire = (target: EventTarget, event: Event) => { act(() => { target.dispatc
 
 let chatSlot: React.RefObject<HTMLDivElement | null>;
 const cleanups: Array<() => void> = [];
-const chat = { locked: false, accept: vi.fn() };
+const chat = { locked: false, accept: vi.fn<(files: File[]) => boolean | void | Promise<boolean | void>>() };
 const board = { accept: vi.fn() };
 
 function open(options: { withBoard?: boolean; chatLocked?: boolean; withChat?: boolean } = {}) {
@@ -52,10 +54,19 @@ function open(options: { withBoard?: boolean; chatLocked?: boolean; withChat?: b
 beforeEach(() => {
   vi.stubGlobal('React', React);
   vi.useFakeTimers();
-  chat.accept.mockClear(); board.accept.mockClear(); toastError.mockClear(); toastInfo.mockClear();
+  chat.accept.mockReset(); board.accept.mockClear(); toastError.mockClear(); toastInfo.mockClear();
 });
+/** Puts a 3D model of the open session on the stage, as the stage itself reads it. */
+function modelOnStage() {
+  useChatStore.setState({ activeSessionId: 'session-954' });
+  useWorkspaceStore.setState({ currentObject: { taskId: 'task-1', kind: 'model', url: '/assets/model', sessionId: 'session-954' } });
+}
+/** The chat receiver's attach resolves after the drop; the notice waits for it. */
+const settle = () => act(async () => { await Promise.resolve(); await Promise.resolve(); });
 afterEach(() => {
   cleanup();
+  useWorkspaceStore.setState({ currentObject: null });
+  useChatStore.setState({ activeSessionId: null });
   cleanups.splice(0).forEach((cleanup) => cleanup());
   vi.useRealTimers();
   vi.restoreAllMocks();
@@ -175,13 +186,40 @@ describe('window-wide drop layer (#954)', () => {
     local.remove();
   });
 
-  it('with no canvas (a 3D model on the stage) says so on the hint and attaches to the chat with a notice', () => {
+  it('with no canvas (a 3D model on the stage) says so on the hint and attaches to the chat with a notice', async () => {
+    modelOnStage();
+    chat.accept.mockResolvedValue(true);
     const view = open({ withBoard: false });
     fire(document, dragEvent('dragover', { clientX: 900 }));
     expect(view.getByTestId('window-drop-zone-board').textContent).toContain(schema.content.messages['ui.studio.window_drop.board_unavailable_hint']);
     fire(document, dragEvent('drop', { clientX: 900, files: [png] }));
     expect(chat.accept).toHaveBeenCalledWith([png]);
+    await settle();
     expect(toastInfo).toHaveBeenCalledWith(schema.content.messages['ui.studio.window_drop.board_fallback']);
+  });
+
+  it('a canvas still loading is not called a 3D model: neutral hint, pictures still attach, no model notice', async () => {
+    useChatStore.setState({ activeSessionId: 'session-954' });
+    chat.accept.mockResolvedValue(true);
+    const view = open({ withBoard: false });
+    fire(document, dragEvent('dragover', { clientX: 900 }));
+    const hint = view.getByTestId('window-drop-zone-board').textContent;
+    expect(hint).toContain(schema.content.messages['ui.studio.window_drop.chat_hint']);
+    expect(hint).not.toContain(schema.content.messages['ui.studio.window_drop.board_unavailable_hint']);
+    fire(document, dragEvent('drop', { clientX: 900, files: [png] }));
+    expect(chat.accept).toHaveBeenCalledWith([png]);
+    await settle();
+    expect(toastInfo).not.toHaveBeenCalled();
+  });
+
+  it('says "added" only when the chat really attached a picture (the limit reached attaches none)', async () => {
+    modelOnStage();
+    chat.accept.mockResolvedValue(false);
+    open({ withBoard: false });
+    fire(document, dragEvent('drop', { clientX: 900, files: [png] }));
+    expect(chat.accept).toHaveBeenCalledWith([png]);
+    await settle();
+    expect(toastInfo).not.toHaveBeenCalled();
   });
 
   it('with no session (no chat receiver, no canvas) the hints say so and a drop reports only that', () => {

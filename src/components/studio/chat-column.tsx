@@ -634,10 +634,11 @@ export function ChatColumn() {
     schema.runtime.frontend.image_upload,
   );
 
-  const attachFiles = useCallback(async (files: File[]) => {
-    if (files.length === 0) return;
+  // Resolves whether any picture was attached (#954: the window-wide drop only says "added" when one was).
+  const attachFiles = useCallback(async (files: File[]): Promise<boolean> => {
+    if (files.length === 0) return false;
     const scope = captureSessionScope();
-    if (!scope.sessionId || scope.sessionId !== activeSessionId) return;
+    if (!scope.sessionId || scope.sessionId !== activeSessionId) return false;
     const epoch = draftEpoch.current;
     beginAttachmentRead(attachmentReads, scope);
     setUploading(true);
@@ -650,7 +651,7 @@ export function ChatColumn() {
       }
       const prepared: string[] = [];
       for (const file of files.slice(0, available)) {
-        if (!isCurrentSessionScope(scope) || draftEpoch.current !== epoch) return;
+        if (!isCurrentSessionScope(scope) || draftEpoch.current !== epoch) return false;
         try {
           const picture = await prepareImageUpload(file, {
             accept: schema.chat.frontend.image_file_accept,
@@ -662,7 +663,7 @@ export function ChatColumn() {
           if (!safePreviewURL(picture)) throw new ImageUploadError('unsupported');
           prepared.push(picture);
         } catch (error) {
-          if (!isCurrentSessionScope(scope) || draftEpoch.current !== epoch) return;
+          if (!isCurrentSessionScope(scope) || draftEpoch.current !== epoch) return false;
           const code = error instanceof ImageUploadError ? error.code : 'read_failed';
           toast.error(schemaMessage(schema, `ui.form.image_upload.${code}`, {
             filename: file.name,
@@ -671,12 +672,12 @@ export function ChatColumn() {
           }));
         }
       }
-      if (!isCurrentSessionScope(scope) || draftEpoch.current !== epoch) return;
-      if (prepared.length > 0) {
-        // The same picture twice (pasted again, or a file and its copy) is attached once.
-        const next = [...new Set([...attachedImages, ...prepared])].slice(0, maximumImages);
-        setAttachedImages(next);
-      }
+      if (!isCurrentSessionScope(scope) || draftEpoch.current !== epoch) return false;
+      if (prepared.length === 0) return false;
+      // The same picture twice (pasted again, or a file and its copy) is attached once.
+      const next = [...new Set([...attachedImages, ...prepared])].slice(0, maximumImages);
+      setAttachedImages(next);
+      return true;
     } finally {
       if (endAttachmentRead(attachmentReads, scope)) setUploading(false);
     }
@@ -715,8 +716,9 @@ export function ChatColumn() {
       locked: dropLocked,
       accept: (files) => {
         if (useStudioStore.getState().chatCollapsed) setCollapsed(false);
-        void attachFiles(files);
-        return true;
+        // What was really attached: at the limit, or when no picture could be read, `attachFiles` has already
+        // said why and the layer adds no "added" notice on top.
+        return attachFiles(files);
       },
     });
   }, [activeSessionId, attachFiles, dropLocked, setCollapsed]);
