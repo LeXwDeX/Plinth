@@ -29,6 +29,14 @@ const (
 	// the #294 guard changed in between). Neither is a failure; the Schema words
 	// it without naming who started it (#689).
 	ReasonViewAwaitingApproval = "view_awaiting_approval"
+	// ReasonViewApprovalMayLapse is the same stop when the pending grant is the
+	// continuation's own Agent approval (#978): the prediction said it would be
+	// approved and the real request came back pending (the plan's reservation or
+	// the #294 guard changed in between). The consent card answers it while this
+	// turn runs; once the turn is done the sweep denies it and the view reads
+	// refused with a retry, so the words say that instead of promising a card
+	// that stays. A person's own pending approval keeps view_awaiting_approval.
+	ReasonViewApprovalMayLapse = "view_approval_may_lapse"
 	// ReasonViewNotStartedContinue stops at a view the session would not approve
 	// by itself (#905): the continuation predicted it before creating a grant
 	// (the #294 recharge guard, a step the plan cannot price, extra spend in the
@@ -387,7 +395,7 @@ func (s *Service) advanceRequired(ctx context.Context, run skillrun.Run, turnID 
 			result := ContinuationResult{View: step.Spec.Key}
 			if submission.TaskID == "" {
 				result.Paused, result.Reason = true, submission.Reason
-				result.Group = projectOrEmpty(ctx, s, run)
+				result.Group = projectAfter(ctx, s, owner, run.ID, run)
 				return result, nil
 			}
 			result.TaskID, result.Task = submission.TaskID, submission.Task
@@ -419,7 +427,7 @@ func (s *Service) advanceRequired(ctx context.Context, run skillrun.Run, turnID 
 			}
 			return pausedAt(ctx, s, run, step.Spec.Key, ReasonViewNotFinished)
 		case skillrun.GrantPending:
-			return pausedAt(ctx, s, run, step.Spec.Key, ReasonViewAwaitingApproval)
+			return pausedAt(ctx, s, run, step.Spec.Key, s.pendingReason(ctx, run.OwnerID, step))
 		default:
 			return pausedAt(ctx, s, run, step.Spec.Key, ReasonViewAlreadyStarted)
 		}
@@ -496,6 +504,28 @@ func (s *Service) continueRejected(ctx context.Context, run skillrun.Run, step s
 		// No attempt limit here: the checkpoint bounds the redraws.
 		result.MaximumAttempts = 0
 	}
+	// The person's own 「重试」 on the card restarts this same view under its
+	// guard, so the redraw takes the guard too (#978) and reads the step again:
+	// a view the person already redrew is theirs, not this call's.
+	guard := s.guard(string(owner), run.ID, step.Spec.Key)
+	guard.Lock()
+	defer guard.Unlock()
+	if current, err := s.runtime.Get(ctx, owner, run.ID); err == nil {
+		index := stepIndexByKey(current, step.Spec.Key)
+		if index < 0 {
+			return result, skillrun.ErrMissing
+		}
+		now := current.Steps[index]
+		if now.Attempt != step.Attempt || now.Phase != skillrun.OutputReady || now.Review != skillrun.Rejected ||
+			now.ReplacementAssetID != "" {
+			result.Paused, result.Reason = true, s.startedReason(ctx, current, now)
+			result.Group = projectOrEmpty(ctx, s, current)
+			return result, nil
+		}
+		run, step = current, now
+	} else {
+		return result, translate(err)
+	}
 	// Whether the session would approve the redraw is also read before the
 	// restart (#976): the restart empties the step (no picture, no reasons), so
 	// a redraw that would wait for the person's click must not have restarted
@@ -503,19 +533,26 @@ func (s *Service) continueRejected(ctx context.Context, run skillrun.Run, step s
 	// prompt and the source view do not change), so the rejected attempt's own
 	// frozen input is what the prediction reads. A view that waits stays the
 	// rejected attempt, with its picture and reasons on the card, and the
-	// person's 「重试」 there redraws it. A prediction that cannot be made here
-	// (no frozen input stored, or it cannot be read) falls through: the restart
-	// and the prediction in submitView decide as before. Should the quote change
-	// between the rejected attempt and now, the two predictions can differ either
-	// way: the restart may still stop at submitView (the picture is gone, as
-	// before #976), or this one may hold a redraw the new quote would approve
-	// (one extra click on 「重试」); both are rare and neither spends anything.
+	// person's 「重试」 there redraws it. Only a frozen input that cannot be read
+	// as a snapshot (none stored, or its row gone or no longer matching: a
+	// conflict) falls through: the restart and the prediction in submitView decide
+	// as before. Any other error says nothing about the redraw (a busy database),
+	// and restarting on it would empty the view and could hold it afterwards, so it
+	// is returned before anything changed (#978); a replay decides again. Should
+	// the quote change between the rejected attempt and now, the two predictions
+	// can differ either way: the restart may still stop at submitView (the picture
+	// is gone, as before #976), or this one may hold a redraw the new quote would
+	// approve (one extra click on 「重试」); both are rare and neither spends
+	// anything.
 	if step.PreparedInputID != "" {
 		prediction, err := s.predictSeriesStep(ctx, run, step.PreparedInputID, basis)
-		if err == nil && !prediction.AutoApproved {
+		switch {
+		case err == nil && !prediction.AutoApproved:
 			result.Paused, result.Reason = true, ReasonViewRejectedContinue
 			result.Group, _ = s.project(ctx, run)
 			return result, nil
+		case err != nil && !errors.Is(err, ErrConflict):
+			return result, err
 		}
 	}
 	if _, err := s.runtime.RestartStep(ctx, owner, run.ID, step.Spec.Key, step.Attempt); err != nil {
@@ -571,19 +608,74 @@ type submission struct {
 // view the session would not approve by itself is foreseen before any grant is
 // made and stops as not started (#905); a denial or an approval a person made
 // stops as not covered. None of them submits.
+//
+// The view's guard is held from the first read to the submission, the one the
+// card's start and retry take (#978): a person's click on the same view waits for
+// this call (and then finds the view started) instead of racing it between the
+// freeze and the grant, and the step is read again once the guard is held, so a
+// view the person started while this call waited is reported as theirs.
 func (s *Service) prepareAndSubmit(ctx context.Context, owner generation.OwnerID, run skillrun.Run,
 	stepKey, turnID string,
 ) (submission, error) {
-	index := stepIndexByKey(run, stepKey)
+	guard := s.guard(string(owner), run.ID, stepKey)
+	guard.Lock()
+	defer guard.Unlock()
+	current, err := s.runtime.Get(ctx, owner, run.ID)
+	if err != nil {
+		return submission{}, translate(err)
+	}
+	index := stepIndexByKey(current, stepKey)
 	if index < 0 {
 		return submission{}, skillrun.ErrMissing
 	}
-	step := run.Steps[index]
-	basis, err := s.seriesBasis(ctx, run, step, s.requiredSteps(run))
+	step := current.Steps[index]
+	if (step.Phase != skillrun.Planned && step.Phase != skillrun.Prepared) || step.ReplacementAssetID != "" {
+		return submission{Reason: s.startedReason(ctx, current, step)}, nil
+	}
+	basis, err := s.seriesBasis(ctx, current, step, s.requiredSteps(current))
 	if err != nil {
 		return submission{}, err
 	}
-	return s.submitView(ctx, owner, run, stepKey, turnID, basis)
+	return s.submitView(ctx, owner, current, stepKey, turnID, basis)
+}
+
+// startedReason words why a view this call meant to start is not this call's to
+// start: a person's pending approval on it (their start at the approval window),
+// or simply started (a Task, an approval, a replacement, a redraw).
+func (s *Service) startedReason(ctx context.Context, run skillrun.Run, step skillrun.Step) string {
+	if step.Phase == skillrun.GrantPending {
+		return s.pendingReason(ctx, run.OwnerID, step)
+	}
+	return ReasonViewAlreadyStarted
+}
+
+// currentStartedReason is startedReason on the step as the ledger holds it now.
+func (s *Service) currentStartedReason(ctx context.Context, owner generation.OwnerID, runID, stepKey string) string {
+	run, err := s.runtime.Get(ctx, owner, runID)
+	if err != nil {
+		return ReasonViewAlreadyStarted
+	}
+	index := stepIndexByKey(run, stepKey)
+	if index < 0 {
+		return ReasonViewAlreadyStarted
+	}
+	return s.startedReason(ctx, run, run.Steps[index])
+}
+
+// pendingReason words a view that waits on a grant: the continuation's own Agent
+// approval, which lapses with its turn (#978), or an approval a person answers on
+// the consent card whether or not a turn runs. A grant that cannot be read reads
+// as the person's, the plain wording.
+func (s *Service) pendingReason(ctx context.Context, owner generation.OwnerID, step skillrun.Step) string {
+	if step.GrantRequestID == "" {
+		return ReasonViewAwaitingApproval
+	}
+	grant, err := s.runtime.Grants.Grants.GetExecutionGrant(ctx, string(owner), step.GrantRequestID)
+	if err == nil && grant.Status == executiongrant.Pending && grant.Source == executiongrant.AgentPending &&
+		grant.TriggerTurnID != "" {
+		return ReasonViewApprovalMayLapse
+	}
+	return ReasonViewAwaitingApproval
 }
 
 // submitView is prepareAndSubmit on a basis the caller already read.
@@ -621,10 +713,10 @@ func (s *Service) submitView(ctx context.Context, owner generation.OwnerID, run 
 	}
 	_, grant, err := s.runtime.RequestAgentGrantWithBudget(seriesCtx, owner, run.ID, stepKey, turnID)
 	if errors.Is(err, skillrun.ErrConflict) {
-		// A prepared view is taken up again (#905), so a person's own start on the
-		// card may have recorded its grant between this call's read and its request:
-		// the view is started by someone else, which is not a failure.
-		return submission{Reason: ReasonViewAlreadyStarted}, nil
+		// Another process (the guard only serializes this one) recorded the view's
+		// grant between this call's read and its request: the view is started by
+		// someone else, which is not a failure.
+		return submission{Reason: s.currentStartedReason(ctx, owner, run.ID, stepKey)}, nil
 	}
 	if err != nil {
 		return submission{}, translate(err)
@@ -635,10 +727,11 @@ func (s *Service) submitView(ctx context.Context, owner generation.OwnerID, run 
 	// a grant can still come back pending. It is the continuation's own Agent
 	// approval: the consent card answers it while this turn runs, and once the
 	// turn is done the sweep closes it as denied (the card then reads 「已拒绝」
-	// and its 「重试」 asks again). It is rare, never a failure, and it is the
-	// only way a continuation leaves a pending grant.
+	// and its 「重试」 asks again), which its own reason says (#978). It is rare,
+	// never a failure, and it is the only way a continuation leaves a pending
+	// grant.
 	if grant.Status == executiongrant.Pending {
-		return submission{Reason: ReasonViewAwaitingApproval}, nil
+		return submission{Reason: ReasonViewApprovalMayLapse}, nil
 	}
 	// The grant must come from the policy or the plan, not from a person's
 	// decision on a card: a denial or a person's approval stops here.

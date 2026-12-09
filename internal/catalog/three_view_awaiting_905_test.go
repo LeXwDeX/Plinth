@@ -101,3 +101,38 @@ func TestThreeViewPausedWordingSendsThePersonToContinueOnTheCard(t *testing.T) {
 		t.Error("ui.studio.three_view.recharge_hint is not declared: the card's line for a person's start the #294 guard does not hold")
 	}
 }
+
+// #978: the continuation's own approval that is left pending lapses when its
+// turn ends and the view then reads refused with a retry, so its words say so
+// and name the card's retry (the other pending-approval wording promises a card
+// that stays); a rejected view's words carry the failed checks, which the Agent
+// tells the person (the card shows them too).
+func TestThreeViewLapsingApprovalAndRejectedReasonWording978(t *testing.T) {
+	product, err := catalog.LoadDefault()
+	if err != nil {
+		t.Fatal(err)
+	}
+	application := product.Application()
+	reasons := application.Chat.ThreeView.Continuation.Reasons
+	retry := application.Content.Messages["ui.studio.three_view.retry"]
+	lapse := reasons["view_approval_may_lapse"]
+	if lapse == "" {
+		t.Fatal("continuation reason view_approval_may_lapse is not declared")
+	}
+	for _, want := range []string{"批准卡", "已拒绝", "「" + retry + "」", "不是失败"} {
+		if !strings.Contains(lapse, want) {
+			t.Errorf("view_approval_may_lapse lacks %q: %q", want, lapse)
+		}
+	}
+	for _, stale := range []string{"计划", "预算", "没有批准按钮"} {
+		if strings.Contains(lapse, stale) {
+			t.Errorf("view_approval_may_lapse mentions %q: %q", stale, lapse)
+		}
+	}
+	if !strings.Contains(reasons["view_rejected_continue"], "{reasons}") {
+		t.Errorf("view_rejected_continue does not carry {reasons}: %q", reasons["view_rejected_continue"])
+	}
+	if !strings.Contains(application.Chat.ThreeView.Messages.AgentPausedStarted, "批准请求") {
+		t.Errorf("agent_paused_started has no branch for the lapsing approval: %q", application.Chat.ThreeView.Messages.AgentPausedStarted)
+	}
+}

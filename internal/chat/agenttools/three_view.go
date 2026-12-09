@@ -994,9 +994,11 @@ func (e *Executor) continueThreeView(ctx context.Context, command chat.ToolComma
 			if reason == "" {
 				reason = result.Reason
 			}
+			reason = fillThreeViewReasons(reason, result.FailedReasons)
 			template := messages.AgentPaused
 			if (result.Reason == threeview.ReasonViewAlreadyStarted ||
 				result.Reason == threeview.ReasonViewAwaitingApproval ||
+				result.Reason == threeview.ReasonViewApprovalMayLapse ||
 				result.Reason == threeview.ReasonViewNotStartedContinue ||
 				result.Reason == threeview.ReasonViewRejectedContinue) && messages.AgentPausedStarted != "" {
 				// Not a failure: the view was started and waits for its approval or
@@ -1016,6 +1018,18 @@ func (e *Executor) continueThreeView(ctx context.Context, command chat.ToolComma
 		"{group}", run.ID, "{model_source}", e.threeView.ModelSourceStepKey,
 		"{checklist}", e.threeViewChecklist(result)).Replace(messages.AgentCompleted)
 	return chat.ToolResult{AgentContent: content, Pictures: pictures}, nil
+}
+
+// fillThreeViewReasons fills {reasons} in a continuation reason's own text. A
+// stop that keeps a rejected picture (#976) may word why the check refused it
+// (#978); the reason is substituted into the template as a value, so it is
+// filled here. A picture whose reasons could not be read leaves no empty
+// brackets.
+func fillThreeViewReasons(reason, failed string) string {
+	if failed == "" {
+		reason = strings.NewReplacer("（{reasons}）", "", "({reasons})", "", " ({reasons})", "").Replace(reason)
+	}
+	return strings.ReplaceAll(reason, "{reasons}", failed)
 }
 
 // threeViewChecklist is the Agent's visual checklist for the finished views

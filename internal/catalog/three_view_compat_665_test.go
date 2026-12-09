@@ -235,3 +235,19 @@ func TestCatalogWithoutTheRejectedContinueReasonStillLoads976(t *testing.T) {
 		t.Errorf("view_rejected_continue = %q, want the built-in %q", got, want)
 	}
 }
+
+// #978: a Catalog written before the continuation reason view_approval_may_lapse
+// still loads and the Agent reads the release's words, not the bare code.
+func TestCatalogWithoutTheApprovalMayLapseReasonStillLoads978(t *testing.T) {
+	loaded, err := loadAdjustedDefault(t, func(chat map[string]any) {
+		reasons := chat["three_view"].(map[string]any)["continuation"].(map[string]any)["reasons"].(map[string]any)
+		delete(reasons, "view_approval_may_lapse")
+	})
+	if err != nil {
+		t.Fatalf("a pre-#978 Catalog does not load: %v", err)
+	}
+	got := loaded.Application().Chat.ThreeView.Continuation.Reasons["view_approval_may_lapse"]
+	if want := builtInThreeViewContinuationReasons()["view_approval_may_lapse"]; got == "" || got != want {
+		t.Errorf("view_approval_may_lapse = %q, want the built-in %q", got, want)
+	}
+}

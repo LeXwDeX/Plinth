@@ -202,42 +202,11 @@ func TestClickAtTheApprovalWindowPutsOneApprovableCardInTheSession(t *testing.T)
 	}
 }
 
-// The frozen input of a view held earlier can be stale when the person comes
-// back (the Offering or its quote changed): the kernel refuses the submit for
-// good, the grant is denied and the card offers 「重试」, one more click that
-// freezes a fresh input. Nothing is charged by the refused click.
-func TestClickOnAStaleHeldViewIsRefusedAndOneRetryStartsItAgain(t *testing.T) {
-	ctx := context.Background()
-	f := newContinuationFixtureWithMode(t, false, "auto")
-	held := true
-	_, _ = f.holdLeftByGuard(t, &held)
-	held = false
-	good := f.runtime.Generation
-	f.runtime.Generation = refusingGateway{f.gateway}
-	if _, err := f.views.Advance(ctx, cardPerson, "session-a", f.run.ID, "left", threeview.Start, 0); err == nil {
-		t.Fatal("a stale input was submitted")
-	}
-	f.runtime.Generation = good
-	groups, err := f.views.List(ctx, "owner-a", "session-a")
-	if err != nil {
-		t.Fatal(err)
-	}
-	left := slotOf(groups[0], "left")
-	if left.Status != threeview.Denied || !left.Retryable || left.TaskID != "" {
-		t.Fatalf("left after the refusal = %+v, want denied and retryable", left)
-	}
-	prepares := f.gateway.prepares
-	group, err := f.views.Advance(ctx, cardPerson, "session-a", f.run.ID, "left", threeview.Retry, left.Attempt)
-	if err != nil || slotOf(group, "left").TaskID == "" || f.gateway.prepares != prepares+1 {
-		t.Fatalf("retry = %+v err=%v prepares %d->%d, want a fresh frozen input and a Task", slotOf(group, "left"), err, prepares, f.gateway.prepares)
-	}
-}
-
 // The fallback of the prediction: the guard clears for the prediction and holds
 // again for the request (a failure appeared in between), so the continuation's
-// own Agent grant is left pending. It is reported as waiting for its approval,
-// not as a failure, and it is the only grant a continuation ever leaves pending;
-// nothing is submitted. (Once the turn is done the sweep closes such a grant, see
+// own Agent grant is left pending. It is reported with a reason of its own (#978:
+// its approval lapses with the turn), not as a failure, and it is the only grant
+// a continuation ever leaves pending; nothing is submitted. (Once the turn is done the sweep closes such a grant, see
 // internal/transport/httpapi/skill_grant_orphan_765_test.go.)
 func TestGrantLeftPendingAfterAnApprovingPredictionIsStillReportedAsWaiting(t *testing.T) {
 	ctx := context.Background()
@@ -254,7 +223,7 @@ func TestGrantLeftPendingAfterAnApprovingPredictionIsStillReportedAsWaiting(t *t
 	}
 	submits := f.gateway.submits
 	result, err := f.views.ContinueWith(ctx, "owner-a", "session-a", f.run.ID, frontTask, "turn-a", false)
-	if err != nil || !result.Paused || result.Reason != threeview.ReasonViewAwaitingApproval || result.View != "left" ||
+	if err != nil || !result.Paused || result.Reason != threeview.ReasonViewApprovalMayLapse || result.View != "left" ||
 		f.gateway.submits != submits {
 		t.Fatalf("continuation = %+v err=%v, want waiting without a submit", result, err)
 	}

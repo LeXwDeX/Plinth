@@ -168,6 +168,14 @@ func (s *Service) PendingGrant(ctx context.Context, owner generation.OwnerID, se
 	return s.store.PendingGrant(ctx, owner, session)
 }
 
+// PendingGrants is PendingGrant for the oldest limit of them, oldest first (#978).
+func (s *Service) PendingGrants(ctx context.Context, owner generation.OwnerID, session string, limit int) ([]PendingGrant, error) {
+	if !validID(string(owner)) || !validID(session) || limit < 1 {
+		return nil, ErrInvalid
+	}
+	return s.store.PendingGrants(ctx, owner, session, limit)
+}
+
 func (s *Service) AttachPrepared(ctx context.Context, cmd PreparedCommand) (Run, error) {
 	return s.store.AttachSkillPrepared(ctx, cmd)
 }

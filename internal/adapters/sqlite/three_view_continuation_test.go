@@ -10,6 +10,7 @@ import (
 	"io"
 	"strconv"
 	"strings"
+	"sync"
 	"testing"
 	"time"
 
@@ -39,9 +40,28 @@ type continuationGateway struct {
 	// unpriced makes every frozen input one the server cannot price: metered by
 	// the Offering with a zero estimate (#905).
 	unpriced bool
+	// onPrepare, when set, runs once inside the next PrepareInput, before the
+	// frozen input is stored: a test uses it to interleave a second caller
+	// with a step that is half way through its checkpoints (#978).
+	hookMu    sync.Mutex
+	onPrepare func()
+	// refuseOnce, when set, is returned by the next SubmitPrepared only
+	// (a stale frozen input that the kernel refuses for good, #978).
+	refuseOnce error
+}
+
+func (g *continuationGateway) takePrepareHook() func() {
+	g.hookMu.Lock()
+	defer g.hookMu.Unlock()
+	hook := g.onPrepare
+	g.onPrepare = nil
+	return hook
 }
 
 func (g *continuationGateway) PrepareInput(ctx context.Context, cmd generation.PrepareInputCommand) (generation.PreparedInput, error) {
+	if hook := g.takePrepareHook(); hook != nil {
+		hook()
+	}
 	g.prepares++
 	id := generation.PreparedInputID("prepared-cont-" + strconv.Itoa(g.prepares))
 	var input map[string]json.RawMessage
@@ -79,6 +99,13 @@ func (g *continuationGateway) SubmitPrepared(ctx context.Context, cmd generation
 	g.submits++
 	if g.refuse != nil {
 		return generation.Accepted{}, g.refuse
+	}
+	g.hookMu.Lock()
+	once := g.refuseOnce
+	g.refuseOnce = nil
+	g.hookMu.Unlock()
+	if once != nil {
+		return generation.Accepted{}, once
 	}
 	prepared, err := g.GetPreparedInput(ctx, cmd.OwnerID, cmd.PreparedInputID)
 	if err != nil {

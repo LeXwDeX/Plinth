@@ -4369,8 +4369,11 @@ type ChatThreeViewReviewItem struct {
 type ChatThreeViewContinuationSchema struct {
 	Enabled bool `json:"enabled"`
 	// Reasons keys: budget_not_covered, view_not_finished,
-	// view_already_started, view_awaiting_approval, view_not_started_continue,
-	// view_rejected_continue, consistency_retries_exhausted, generation_checkpoint.
+	// view_already_started, view_awaiting_approval, view_approval_may_lapse,
+	// view_not_started_continue, view_rejected_continue,
+	// consistency_retries_exhausted, generation_checkpoint. The text of
+	// view_rejected_continue may carry {reasons}, the failed checks of the
+	// rejected picture, worded by consistency.reasons (#978).
 	Reasons map[string]string `json:"reasons,omitempty"`
 }
 
@@ -4482,8 +4485,8 @@ type ChatThreeViewMessages struct {
 	// AgentPausedStarted is AgentPaused for a view that was already started,
 	// waits for its approval, was left unstarted for the person, or was rejected
 	// by the consistency check and left for the person to redraw
-	// (view_already_started, view_awaiting_approval, view_not_started_continue,
-	// view_rejected_continue): it is not a failure. The turn stops there and the
+	// (view_already_started, view_awaiting_approval, view_approval_may_lapse,
+	// view_not_started_continue, view_rejected_continue): it is not a failure. The turn stops there and the
 	// Agent tells the person the other views continue with the card's 「继续生成」
 	// (#905), and a rejected view is redrawn with its 「重试」 (#976); it does not
 	// say who started the view. Same fields; a Catalog without it uses

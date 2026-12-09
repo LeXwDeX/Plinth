@@ -134,6 +134,22 @@ describe('three-view card', () => {
     expect(flagged).toContain('data-testid="three-view-recharge-hint"');
   });
 
+  // #978: the reminder follows every view the person can act on, not only a start or a rejected retry: the retry of a
+  // failed or canceled view spends again too.
+  it('shows the recharge reminder for the retry of a failed or canceled view when flagged', () => {
+    for (const status of ['failed', 'canceled', 'denied']) {
+      const slots = [
+        { status: 'succeeded', task_id: 't1', output_asset_id: 'x1' },
+        { status: 'succeeded', task_id: 't2', output_asset_id: 'x2' },
+        { status, task_id: status === 'denied' ? '' : 't3', retryable: true },
+      ];
+      expect(render(group(slots))).not.toContain('three-view-recharge-hint');
+      const flagged = render(group(slots, { recharge_hint: true }));
+      expect(slotHtml(flagged, 'back')).toContain('data-testid="three-view-retry"');
+      expect(flagged).toContain('data-testid="three-view-recharge-hint"');
+    }
+  });
+
   it('disables every button while one request is in flight', () => {
     const html = render(group([
       { status: 'succeeded', task_id: 't1', output_asset_id: 'x1' },

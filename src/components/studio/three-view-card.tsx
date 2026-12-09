@@ -312,9 +312,10 @@ export function ThreeViewCardView({
           );
         })}
       </ul>
-      {group.rechargeHint && group.slots.some((slot) => !(autoContinuing && !slot.optional && slot.status === 'not_started') && (slotAction(slot) === 'start' || (slot.status === 'rejected' && slotAction(slot) === 'retry'))) ? (
+      {group.rechargeHint && group.slots.some((slot) => !(autoContinuing && !slot.optional && slot.status === 'not_started') && slotAction(slot) !== null) ? (
         // #905: the person's own start is not held by the #294 recharge guard, so the card says what the start repeats;
-        // #976: the same for the 「重试」 of a rejected view the continuation left for the person.
+        // #976, #978: the same for the 「重试」 of any view the person can try again (rejected, failed, canceled, denied): the
+        // click spends again whatever the view's status, in step with the server's recharge_hint.
         <p className="text-[11px] leading-4 text-muted-foreground" data-testid="three-view-recharge-hint">{text(schema, 'recharge_hint')}</p>
       ) : null}
       <footer className="flex flex-col gap-1.5 border-t border-border pt-2">
