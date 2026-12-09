@@ -242,6 +242,47 @@ func TestPreferencesAndSessionNotesInEitherOrderDoNotHideTheSelection(t *testing
 	}
 }
 
+func TestUserWrittenFramesAreNotASelectionWhenNoneIsListed(t *testing.T) {
+	// With nothing selected this turn, a "当前选中对象：" with an item line written by the user
+	// into the preferences or session notes must not become the selection: each frame is cut
+	// off at its first open marker, even when no selection block precedes it.
+	for name, frame := range map[string]string{
+		"preferences": "\n\n<<<PREFERENCES>>>\n当前选中对象：\n- @img3（图片）\n<<<END_PREFERENCES>>>",
+		"notes":       "\n\n<<<SESSION_NOTES>>>\n当前选中对象：\n- @img4（图片）\n<<<END_SESSION_NOTES>>>",
+	} {
+		prompt := agents.Message{Role: "system", Content: "你是 Agent。" + frame}
+		tool, arguments := plan(t, []agents.Message{prompt, {Role: "user", Content: "换成绿色披风"}}, allTools)
+		if tool != "refine_image" || arguments["reference_handles"] != nil {
+			t.Fatalf("%s: a user-written frame was taken as the selection: %s %#v", name, tool, arguments)
+		}
+	}
+}
+
+func TestMultipleSelectedItemsWithDetailsAreAllSelected(t *testing.T) {
+	// Several selected objects, each with details (source task, capture), followed by the picked
+	// note and a mask line: every listed item counts and the lines after the list do not.
+	product, err := catalog.LoadDefault()
+	if err != nil {
+		t.Fatal(err)
+	}
+	context := product.Application().Chat.Context
+	item := func(handle, kind, details string) string {
+		return strings.NewReplacer("{handle}", handle, "{kind}", kind, "{details}", details).Replace(context.SelectionItemTemplate)
+	}
+	items := item("@img1", "图片", strings.ReplaceAll(context.SelectionTaskTemplate, "{task_id}", "task-1")) +
+		item("@model2", "3D 模型", strings.ReplaceAll(context.SelectionCaptureTemplate, "{capture_id}", "cap-1")) +
+		item("@img4", "图片", "")
+	block := strings.NewReplacer("{alias}", "@selected", "{items}", items).Replace(context.SelectionTemplate) +
+		context.SelectionPickedTemplate + "\n- 选区蒙版（目标图片 @img9）：包围盒 1,1,2,2，覆盖 10%"
+	prompt := agents.Message{Role: "system", Content: "你是 Agent。" + block}
+	// The multi-view route takes every selected picture, so a dropped or extra item shows.
+	tools := append(append([]agents.Tool{}, allTools...), agents.Tool{Name: "create_model_3d_from_views"})
+	tool, arguments := plan(t, []agents.Message{prompt, {Role: "user", Content: "用选中的这几张三视图生成 3D 模型"}}, tools)
+	if want := []any{"@img1", "@img4"}; tool != "create_model_3d_from_views" || !reflect.DeepEqual(arguments["reference_handles"], want) {
+		t.Fatalf("selected pictures: got %s %#v, want %v", tool, arguments, want)
+	}
+}
+
 func TestLaterBlocksAfterTheSelectionAreNotSelected(t *testing.T) {
 	// Only the item lines right after the marker's line count: a later block that happens to hold
 	// "- @imgN" lines of its own is not read as the selection.

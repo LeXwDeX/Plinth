@@ -55,10 +55,29 @@ func TestSelectionMarkersMatchTheCatalog(t *testing.T) {
 	if !strings.HasPrefix(chat.Context.SelectionItemTemplate, "\n- {handle}") {
 		t.Fatalf("selection_item_template must render one \"- @handle\" line: %q", chat.Context.SelectionItemTemplate)
 	}
+	// An item stays one line, details included: a line break inside it would end the list there
+	// and drop every item after it.
+	for name, template := range map[string]string{
+		"selection_item_template":    strings.TrimPrefix(chat.Context.SelectionItemTemplate, "\n"),
+		"selection_task_template":    chat.Context.SelectionTaskTemplate,
+		"selection_capture_template": chat.Context.SelectionCaptureTemplate,
+		"selection_canvas_template":  chat.Context.SelectionCanvasTemplate,
+		"canvas_layout_template":     chat.Context.CanvasLayoutTemplate,
+		"canvas_layers_template":     chat.Context.CanvasLayersTemplate,
+	} {
+		if strings.Contains(template, "\n") {
+			t.Fatalf("%s must not break the item's line: %q", name, template)
+		}
+	}
 	if chat.Preferences.OpenMarker != preferencesOpenMarker {
 		t.Fatalf("preferences open_marker = %q, mock cuts at %q", chat.Preferences.OpenMarker, preferencesOpenMarker)
 	}
 	if chat.Context.SessionNotesOpenMarker != sessionNotesOpenMarker {
 		t.Fatalf("session_notes_open_marker = %q, mock cuts at %q", chat.Context.SessionNotesOpenMarker, sessionNotesOpenMarker)
+	}
+	// selectionItemPattern and the handle patterns spell the Schema's handle prefixes; a renamed
+	// prefix would end the item list at its first line.
+	if prefixes := chat.Context.HandlePrefixes; prefixes["image"] != "@img" || prefixes["model"] != "@model" || len(prefixes) != 2 {
+		t.Fatalf("handle_prefixes = %v, mock matches @img and @model", prefixes)
 	}
 }
