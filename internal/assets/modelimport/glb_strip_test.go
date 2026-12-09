@@ -437,3 +437,39 @@ func TestImportGLTFWithEmbeddedBufferImportsAndExternalBufferIsRefused(t *testin
 		t.Fatalf("notices = %v", skinned.Notices)
 	}
 }
+
+// A node matrix with a zero-scale axis keeps the rotation of its other axes:
+// recomposing the decomposed transform gives the same matrix.
+func TestImportDecomposeKeepsRotationOfAFlattenedNode(t *testing.T) {
+	s := math.Sqrt(0.5)
+	for _, scale := range [][3]float64{{1, 0, 1}, {0, 2, 1}, {1, 1, 0}, {0, 0, 3}, {2, 0, 0}, {0, 1, 0}} {
+		for _, q := range [][4]float64{{0, s, 0, s}, {s, 0, 0, s}, {0.5, 0.5, 0.5, 0.5}} {
+			m := fromTRS([3]float64{1, 2, 3}, q, scale)
+			translation, rotation, decomposed, ok := m.decompose()
+			back := fromTRS(translation, rotation, decomposed)
+			for i := range m {
+				if !ok || math.Abs(m[i]-back[i]) > 1e-9 {
+					t.Fatalf("scale %v rotation %v: element %d is %v, recomposed %v", scale, q, i, m[i], back[i])
+				}
+			}
+		}
+	}
+}
+
+// A texture whose coordinate set the primitive lacks is dropped with its image:
+// nothing in the result references it, so its bytes and pixels stay out.
+func TestImportTextureWithoutItsCoordinateSetLeavesNoImage(t *testing.T) {
+	b := texturedQuad(nil)
+	primitive := b.doc["meshes"].([]any)[0].(map[string]any)["primitives"].([]any)[0].(map[string]any)
+	delete(primitive["attributes"].(map[string]any), "TEXCOORD_0")
+	result := mustConvert(t, "glb", b.glb())
+	if len(result.Notices) != 1 || result.Notices[0] != NoticeSimplifiedAppearance {
+		t.Fatalf("notices = %v", result.Notices)
+	}
+	doc := glbJSON(t, result.Body)
+	for _, key := range []string{"images", "textures"} {
+		if _, kept := doc[key]; kept {
+			t.Fatalf("%s kept for a texture nothing can use: %v", key, doc[key])
+		}
+	}
+}

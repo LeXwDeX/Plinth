@@ -1658,6 +1658,7 @@
               ".obj",
               ".fbx",
               ".stl",
+              ".ply",
               ".usdz"
             ],
             "media_types": [
@@ -42094,7 +42095,7 @@
         "direction": "import-to-glb",
         "profile_id": "static-glb-v1",
         "profile_revision": "1",
-        "max_work": 268435456,
+        "max_work": 134217728,
         "max_concurrent": 2
       }
     },

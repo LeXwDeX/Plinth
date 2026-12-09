@@ -59,9 +59,13 @@ func (s *Server) mcpUploadImage(call *mcpCall) (mcpOutcome, error) {
 		filename = ""
 	}
 	inputRuntime := s.application.Runtime.InputAssets
+	// The type comes from the bytes the server read, not from the caller's file
+	// name: the picture is already checked to be one, so a name ending in .obj
+	// does not make it a model (the web upload trusts the extension instead,
+	// because there the media type is the client's claim).
 	asset, err := s.inputAssets.UploadAsset(call.ctx, call.owner, generation.InputAssetUpload{
 		Body: bytes.NewReader(decoded), OriginalFilename: filename,
-		AssetType: s.inputAssetType(mediaType, filename), MediaType: mediaType, MaxBytes: limit,
+		AssetType: s.inputAssetType(mediaType, ""), MediaType: mediaType, MaxBytes: limit,
 	})
 	if err != nil {
 		if outcome, failure := s.mcpDomainProblem(call, err, mcppublic.Subject{}); outcome != nil || failure != nil {

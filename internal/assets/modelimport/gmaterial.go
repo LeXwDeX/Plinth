@@ -390,15 +390,18 @@ func (r *reader) materialFor(index int, has func(set int) bool) (materialPlan, e
 		if !ref.present {
 			continue
 		}
+		// The set is checked first: a texture this primitive cannot use must
+		// not put its image into the result (its bytes and pixels would still
+		// count against the profile, and nothing would reference them).
+		if !has(ref.texCoord) {
+			r.notice(NoticeSimplifiedAppearance)
+			continue
+		}
 		out, ok, err := r.textureOut(ref.texture)
 		if err != nil {
 			return materialPlan{}, err
 		}
 		if !ok {
-			continue
-		}
-		if !has(ref.texCoord) {
-			r.notice(NoticeSimplifiedAppearance)
 			continue
 		}
 		active[slot], textures[slot] = true, out

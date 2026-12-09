@@ -168,3 +168,36 @@ func TestImportSkinBakeMatchesThePlatformInspector(t *testing.T) {
 		})
 	}
 }
+
+// TestImportStripExpansionIsBoundedBeforeTheListIsBuilt: a strip (or fan) of
+// one-byte indices expands to three indices per triangle. Its triangle count is
+// checked against the limit before the expanded list is allocated, so a small
+// file cannot make the expansion allocate past what the limit allows.
+func TestImportStripExpansionIsBoundedBeforeTheListIsBuilt(t *testing.T) {
+	count := int(3 * policy().Limits.MaxTriangles)
+	expanded := uint64(3 * (count - 2) * 4)
+	for _, mode := range []int{5, 6} {
+		b := newDoc()
+		attributes := b.quad(unitQuad)
+		strip := make([]byte, count)
+		for i := range strip {
+			strip[i] = byte(i % 4)
+		}
+		indices := b.accessor(b.view(strip, 34963), 5121, count, "SCALAR", nil)
+		b.doc["meshes"] = []any{map[string]any{"primitives": []any{map[string]any{"attributes": attributes, "indices": indices, "mode": mode}}}}
+		b.doc["nodes"] = []any{map[string]any{"mesh": 0}}
+		b.doc["scenes"] = []any{map[string]any{"nodes": []any{0}}}
+		raw := b.glb()
+		var before, after runtime.MemStats
+		runtime.GC()
+		runtime.ReadMemStats(&before)
+		_, err := convert(t, "glb", raw)
+		runtime.ReadMemStats(&after)
+		if got := reason(t, err); got != "limit_geometry" {
+			t.Fatalf("mode %d: reason = %q", mode, got)
+		}
+		if grown := after.TotalAlloc - before.TotalAlloc; grown >= expanded {
+			t.Fatalf("mode %d: refusal allocated %d bytes, as much as the expansion (%d)", mode, grown, expanded)
+		}
+	}
+}

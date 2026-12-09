@@ -473,13 +473,19 @@ func (r *reader) primitive(p gPrimitive, skin *skinPose) (primitive, bool, error
 			return primitive{}, false, refuse("corrupt", "", nil)
 		}
 	}
+	if mode != 4 && len(indices) > 2 && r.triangles+int64(len(indices)-2) > r.policy.Limits.MaxTriangles {
+		// A strip or fan expands to len-2 triangles (three indices each): the
+		// limit is checked before the list is built, so a small file of byte
+		// indices cannot make the expansion allocate past it.
+		return primitive{}, false, refuse("limit_geometry", "", nil)
+	}
 	switch mode {
 	case 4:
 		if len(indices)%3 != 0 {
 			return primitive{}, false, refuse("corrupt", "", nil)
 		}
 	case 5:
-		var list []uint32
+		list := make([]uint32, 0, 3*max(len(indices)-2, 0))
 		for i := 0; i+2 < len(indices); i++ {
 			if i%2 == 0 {
 				list = append(list, indices[i], indices[i+1], indices[i+2])
@@ -489,7 +495,7 @@ func (r *reader) primitive(p gPrimitive, skin *skinPose) (primitive, bool, error
 		}
 		indices = list
 	case 6:
-		var list []uint32
+		list := make([]uint32, 0, 3*max(len(indices)-2, 0))
 		for i := 1; i+1 < len(indices); i++ {
 			list = append(list, indices[0], indices[i], indices[i+1])
 		}

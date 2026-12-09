@@ -130,13 +130,41 @@ func (a mat4) decompose() (t [3]float64, q [4]float64, s [3]float64, ok bool) {
 	if a.det3() < 0 {
 		s[0] = -s[0]
 	}
+	zero := []int{}
 	for i := range cols {
 		if s[i] == 0 {
-			return t, [4]float64{0, 0, 0, 1}, s, true
+			zero = append(zero, i)
+			continue
 		}
 		for k := 0; k < 3; k++ {
 			cols[i][k] /= s[i]
 		}
+	}
+	// A zero-scale axis has no direction of its own, but the other axes still
+	// carry the rotation: complete the basis so a flattened node keeps its
+	// orientation (the zero scale collapses the filled axis again).
+	cross := func(a, b [3]float64) [3]float64 {
+		return [3]float64{a[1]*b[2] - a[2]*b[1], a[2]*b[0] - a[0]*b[2], a[0]*b[1] - a[1]*b[0]}
+	}
+	switch len(zero) {
+	case 3:
+		return t, [4]float64{0, 0, 0, 1}, s, true
+	case 2:
+		kept := 3 - zero[0] - zero[1]
+		a := cols[kept]
+		// Any unit vector perpendicular to the kept axis.
+		helper := [3]float64{1, 0, 0}
+		if math.Abs(a[0]) > 0.9 {
+			helper = [3]float64{0, 1, 0}
+		}
+		b := cross(a, helper)
+		length := math.Sqrt(b[0]*b[0] + b[1]*b[1] + b[2]*b[2])
+		b = [3]float64{b[0] / length, b[1] / length, b[2] / length}
+		next, last := (kept+1)%3, (kept+2)%3
+		cols[next], cols[last] = b, cross(a, b)
+	case 1:
+		missing := zero[0]
+		cols[missing] = cross(cols[(missing+1)%3], cols[(missing+2)%3])
 	}
 	// Rotation matrix R with columns cols[0..2]; standard quaternion extraction.
 	r00, r10, r20 := cols[0][0], cols[0][1], cols[0][2]

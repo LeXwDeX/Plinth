@@ -228,3 +228,27 @@ func TestPlainUploadOfARawModelFormatBecomesAnImportSource(t *testing.T) {
 		}
 	}
 }
+
+// The legacy upload routes have no import road: a raw model file there takes
+// the model rule and is refused as an unsupported model, never kept as an
+// unvalidated picture because the client called it image/png (#953).
+func TestModelImportFormatsOnTheLegacyUploadAreNotPictures(t *testing.T) {
+	t.Parallel()
+	module, handler, cookie, _ := grantTestBrowserWithApplication(t, nil, []string{"user"})
+	repository := uploadedModelRepository(t, module)
+	for _, name := range []string{"a.ply", "a.obj", "a.stl", "a.gltf"} {
+		for _, claimed := range []string{"image/png", "application/octet-stream"} {
+			request := legacyAssetUploadRequest(t, []byte("ply\nformat ascii 1.0\nend_header\n"), name, claimed)
+			request.Header.Set("Origin", "http://example.com")
+			request.AddCookie(cookie)
+			response := httptest.NewRecorder()
+			handler.ServeHTTP(response, request)
+			if response.Code != http.StatusBadRequest {
+				t.Errorf("legacy %s as %s: %d %s", name, claimed, response.Code, response.Body.String())
+			}
+		}
+	}
+	if _, total, err := repository.ListOwnedInputAssets(context.Background(), "owner-a", 1, 20); err != nil || total != 0 {
+		t.Fatalf("legacy raw model uploads registered %d assets: %v", total, err)
+	}
+}
