@@ -485,6 +485,17 @@ def main(argv=None, environ=None):
                              "tests with a synthetic register, #1032; the rules do not change)")
     add_arguments(parser)
     arguments, _ = parser.parse_known_args(argv[1:])  # the calling script's own options (--live ...) are not ours
+    register_path = arguments.register or None
+    if register_path:
+        if environ.get("ART_AI_LIVE_ACK"):
+            # A script that forwards its own arguments here must not hand a real run a register in which an entry that
+            # is already real reads as a gap: with the live switch on, only the repository's register.json is read.
+            print("refusing to run: --register is for tests with a synthetic register only (#1032); it is not accepted "
+                  "with ART_AI_LIVE_ACK set (a real run reads the repository's register.json)", file=sys.stderr)
+            return 2
+        # Said before any verdict, so a refusal read from a synthetic register says so too.
+        print(f"# register entries read from {register_path} (--register: tests with a synthetic register only)",
+              file=sys.stderr)
     bindings, accompanying = [], []
     for text in arguments.step_endpoint:
         binding = parse_step_endpoint(text)
@@ -512,13 +523,6 @@ def main(argv=None, environ=None):
             return 2
         provider = offering_provider or provider
         bindings += steps
-    register_path = arguments.register or None
-    if register_path and environ.get("ART_AI_LIVE_ACK"):
-        # A script that forwards its own arguments here must not hand a real run a register in which an entry that is
-        # already real reads as a gap: with the live switch on, only the repository's register.json is read.
-        print("refusing to run: --register is for tests with a synthetic register only (#1032); it is not accepted "
-              "with ART_AI_LIVE_ACK set (a real run reads the repository's register.json)", file=sys.stderr)
-        return 2
     declaration, refusal = check_arguments(arguments, environ, provider, arguments.endpoint, register_path=register_path,
                                            endpoints=bindings, accompanying=accompanying)
     # The --offering bindings are read from this checkout's Catalog: as the endpoint-chain scripts and L4, refuse when
@@ -528,9 +532,6 @@ def main(argv=None, environ=None):
         print(refusal or "refusing to run: " + mismatch, file=sys.stderr)
         return 2
     print(f"declared in Issue #{declaration['issue']}: " + ", ".join(declaration["register_entries"]))
-    if register_path:
-        print(f"# register entries read from {register_path} (--register: tests with a synthetic register only)",
-              file=sys.stderr)
     if bindings:
         for notice in (real_endpoint_notices(provider, bindings, register_path)
                        + real_endpoint_notices(provider, accompanying, register_path, accompanying=True)):

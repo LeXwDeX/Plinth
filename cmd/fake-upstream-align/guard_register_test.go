@@ -162,7 +162,7 @@ func TestOfficialNoticesAnEndpointThatRealEntriesAlsoList(t *testing.T) {
 			t.Fatalf("stderr lacks %q:\n%s", want, stderr)
 		}
 	}
-	if !strings.Contains(stderr, "--register") {
+	if !strings.Contains(stderr, "register entries read from") {
 		t.Fatalf("a run that read a synthetic register must say so:\n%s", stderr)
 	}
 }
@@ -176,6 +176,8 @@ func TestOfficialGuardCasesFollowTheInjectedRegisterNotTheRealOne(t *testing.T) 
 	t.Setenv("ART_AI_LIVE_ISSUE", "")
 	t.Setenv("ART_AI_LIVE_REGISTER", "")
 	t.Setenv("ART_AI_LIVE_ACK", "")
+	// every case refuses before the Issue is read; should one get that far, it reads this stand-in, not the network
+	useIssueBody(t, "## 背景\n\nx\n")
 	upstream, hits := countingUpstream(t)
 	declare := func() error {
 		return run(officialArgs(t, "tripo/v3", upstream.URL, "-confirm-paid", "-steps", "rig", "-live-issue", "1032", "-live-register", synTripoGap))

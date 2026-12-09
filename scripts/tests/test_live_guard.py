@@ -395,6 +395,7 @@ class InjectedRegisterTest(unittest.TestCase):
             code, _, err = self.run_cli([], os.path.join(directory, "missing.json"), default=default)
         self.assertEqual(code, 2)
         self.assertIn("cannot read the fake register", err)
+        self.assertIn("register entries read from", err)  # a refusal says the register was injected too
 
     def test_the_rules_do_not_change_with_it(self):
         with Directory() as directory:
