@@ -377,11 +377,17 @@ func (a *Adapter) DecodeWebhook(
 	// Offering, and a v2 object has no top-level results for a v1 Offering, which
 	// would succeed with no artifacts. Both directions are dropped with a reason
 	// the transport logs with its request ID; polling carries the task (#942).
+	// The per-endpoint body of /openapi/v2/text-to-3d carries "output" next to
+	// its top-level results (captured 2026-11-20: model_urls once it runs). It is
+	// the body a text-to-3d Offering frozen before #835 without task_endpoint
+	// reads, so a body with top-level model_urls is never taken for the v2 task
+	// object, which has no top-level results.
 	_, v2Body := response.Raw["output"]
+	_, topLevelResults := response.Raw["model_urls"]
 	switch declared := declaresTaskRoute(request.Offering); {
 	case declared && !v2Body:
 		return generation.Observation{}, &generation.WebhookNotApplicableError{Reason: webhookVersionV1ToV2Offering}
-	case !declared && v2Body:
+	case !declared && v2Body && !topLevelResults:
 		return generation.Observation{}, &generation.WebhookNotApplicableError{Reason: webhookVersionV2ToV1Offering}
 	}
 	payloadID := strings.TrimSpace(response.ID)

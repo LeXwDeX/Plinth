@@ -147,6 +147,44 @@ func TestV2WebhookPayloadToAV1OfferingIsDroppedWithAReason942(t *testing.T) {
 	}
 }
 
+// The per-endpoint body of /openapi/v2/text-to-3d carries "output" next to its
+// top-level results (real capture 2026-11-20). A text-to-3d Offering frozen
+// before #835 without task_endpoint reads those top-level results, so the body
+// is not taken for the v2 task object and still completes the task.
+func TestPerEndpointV2TextTo3DBodyStillCompletesAFrozenOffering942(t *testing.T) {
+	adapter, offering, job, payload := deliveredTask(t, "meshy/meshy-7.1/text-to-3d", `{"prompt":"a small robot"}`, "v1")
+	var body map[string]any
+	if err := json.Unmarshal(payload, &body); err != nil {
+		t.Fatal(err)
+	}
+	if _, has := body["model_urls"]; !has {
+		t.Fatalf("the fake's v1 body has no top-level model_urls: %s", payload)
+	}
+	body["output"] = map[string]any{"model_urls": body["model_urls"]}
+	payload, _ = json.Marshal(body)
+	var options map[string]any
+	if err := json.Unmarshal(offering.ProviderOptions, &options); err != nil {
+		t.Fatal(err)
+	}
+	delete(options, "task_endpoint")
+	delete(options, "task_type")
+	if assets, ok := options["result_assets"].([]any); ok {
+		for _, entry := range assets {
+			if asset, ok := entry.(map[string]any); ok {
+				if path, ok := asset["path"].(string); ok {
+					asset["path"] = strings.TrimPrefix(path, "output.")
+				}
+			}
+		}
+	}
+	frozen := offering
+	frozen.ProviderOptions, _ = json.Marshal(options)
+	observed, err := decodeDelivery(adapter, frozen, job, payload)
+	if err != nil || observed.Phase != generation.UpstreamCompleted || len(observed.Artifacts) == 0 {
+		t.Fatalf("decode = %+v, %v; want a completed observation with artifacts", observed, err)
+	}
+}
+
 // A delivery of the form the Offering reads still decodes: the guard drops only
 // the wrong version.
 func TestMatchingWebhookVersionStillCompletesTheTask942(t *testing.T) {

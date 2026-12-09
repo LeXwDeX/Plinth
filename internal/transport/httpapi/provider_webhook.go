@@ -143,6 +143,8 @@ func (s *Server) providerWebhookReceive(
 			schema.API.Values.BadRequest,
 		)
 	default:
+		// The request log carries the internal reason with the request ID.
+		noteCause(writer, err)
 		s.logger.Error(
 			"provider webhook ingestion failed",
 			"provider_id",

@@ -566,7 +566,7 @@ Tripo 的 `rig-check` 是独立的报告型 Offering，已在 Schema 启用（`e
 
 官方写明 webhook 的载荷版本属于 webhook 本身，与创建任务的路由版本无关（v2 webhooks 页，2026-12-09 读取；两种形态的 fake 样本均为 `constructed`）：v1 webhook 投递 v1 体，v2 webhook 投递带 `output` 的 v2 任务对象，Creative Lab 在 v2 webhook 上仍是 v1 体。Plinth 把 webhook 改成 v2 的前后、以及 #835 各分组把 Offering 从 v1 路由迁到 v2 路由的过程中，任一 Offering 都可能收到另一种形态。契约：
 
-- **守卫在 Adapter 层，双向。** `internal/providers/meshy` 的 `DecodeWebhook` 按载荷有无 `output` 键判形态，Offering 只读一种形态（声明 `task_endpoint` 的读 v2 对象，其余读 v1 体）。错版本的载荷不推进任务：v1 体到 v2 Offering 没有 `output.*` 可读；v2 对象到 v1 Offering 在顶层读不到结果，不报错而不带产物，不守卫就会零产物完成。守卫不新增任务状态，任务继续由轮询推进，已付费任务的结果不丢。
+- **守卫在 Adapter 层，双向。** `internal/providers/meshy` 的 `DecodeWebhook` 按载荷有无 `output` 键判形态（`/openapi/v2/text-to-3d` 分端点任务体在顶层结果旁也带 `output`，带顶层 `model_urls` 的体不算 v2 对象，#835 前冻结、未声明 `task_endpoint` 的文生 Offering 照常读取），Offering 只读一种形态（声明 `task_endpoint` 的读 v2 对象，其余读 v1 体）。错版本的载荷不推进任务：v1 体到 v2 Offering 没有 `output.*` 可读；v2 对象到 v1 Offering 在顶层读不到结果，不报错而不带产物，不守卫就会零产物完成。守卫不新增任务状态，任务继续由轮询推进，已付费任务的结果不丢。
 - **内核报告丢弃。** Adapter 返回带原因的 `generation.WebhookNotApplicableError`（`errors.Is(err, ErrWebhookNotApplicable)` 仍成立，既有的两阶段旧任务也走它）；`IngestProviderWebhook` 的 `ProviderWebhookResult` 增加 `Dropped` 与 `DropReason`，不改任务状态、不当作非法载荷。
 - **丢弃有日志。** `internal/transport/httpapi` 在确认收到（避免对方重试）后写告警日志 `provider webhook dropped as not applicable`，带 `request_id`（同响应头 `X-Request-ID`）、`provider_id`、`remote_id`、`task_id` 与 `reason`；日志不含载荷。
 - **在途任务不要求用户重做。** 任务冻结提交时的 Offering 快照，读取与删除继续走快照里的路由；分组上线只影响新任务，旧路由任务自然收尾，不重发。发布前核对与排空步骤见 `docs/deployment.md`「Meshy 迁移的发布前核对（#942）」。
