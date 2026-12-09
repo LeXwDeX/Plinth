@@ -3,7 +3,10 @@ package meshy_test
 import (
 	"bytes"
 	"context"
+	"encoding/base64"
 	"encoding/json"
+	"image"
+	"image/png"
 	"io"
 	"net/http"
 	"net/http/httptest"
@@ -230,6 +233,43 @@ func TestProcessingOfferingsCreateAndReadOnV2944(t *testing.T) {
 				t.Errorf("body has %d fields, want %d: %v", len(body), len(tc.wire)+1, body)
 			}
 		})
+	}
+}
+
+// The declared inline model media type names the model data URI only; the
+// Retexture style picture keeps its own image type, and the v2 fake takes it.
+func TestRetextureStylePictureKeepsItsImageMediaType944(t *testing.T) {
+	upstream := newProcessing944(t)
+	source := upstream.source(t)
+	var encoded bytes.Buffer
+	if err := png.Encode(&encoded, image.NewRGBA(image.Rect(0, 0, 64, 64))); err != nil {
+		t.Fatal(err)
+	}
+	picture := encoded.Bytes()
+	taskCatalog, offering := upgradeOffering(t, "meshy/processing/retexture", upstream.server)
+	input := normalizedOfferingInput(t, taskCatalog, offering, `{"source_task":"task-local","style_asset":"asset-style"}`)
+	adapter := newMeshyAdapter(t, meshy.Config{
+		BaseURL: upstream.server.URL + "/meshy", APIKey: "test", HTTPClient: upstream.server.Client(), AllowHTTPAssets: true,
+		InputAssets: memoryInputAssets{content: picture},
+	})
+	started, err := adapter.Start(context.Background(), generation.StartRequest{
+		TaskID: "task-944-style", AttemptID: "attempt-944-style", SubmissionKey: "submission-944-style", OwnerID: "owner",
+		Offering: offering, Input: input,
+		TaskDependencies: map[string]generation.TaskDependency{"source_task": {
+			TaskID: "task-local", Capability: generation.TextTo3D, ProviderID: "meshy",
+			UpstreamJob: generation.UpstreamJob{ProviderID: "meshy", RemoteID: source},
+		}},
+		InputAssets: map[string][]generation.InputAsset{"style_asset": {{
+			ID: "asset-style", OwnerID: "owner", MediaType: "image/png",
+		}}},
+	})
+	if err != nil || started.Job == nil {
+		t.Fatalf("the fake refused the create: %+v, %v", started, err)
+	}
+	bodies := upstream.posts("/meshy/openapi/v2/retexture")
+	want := "data:image/png;base64," + base64.StdEncoding.EncodeToString(picture)
+	if len(bodies) != 1 || bodies[0]["texture_image_url"] != want {
+		t.Fatalf("texture_image_url = %.60v", bodies)
 	}
 }
 

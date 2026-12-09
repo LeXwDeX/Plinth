@@ -988,7 +988,8 @@ func (a *Adapter) projectInput(
 // assetWireValue 把平台资产转换为上游可消费的取值。Offering 声明
 // inline_model_input 时一律以 data URI 内联（下游内网零互联网，不依赖
 // PUBLIC_BASE_URL 与签名公网 URL）；未声明时才退回公网签名 URL。
-// 模型类资产沿用旧站实测可用的 application/octet-stream，图片保留自身类型。
+// 图片保留自身类型；模型类资产用 inline_model_input.media_type 声明的类型
+// （#944 起 v2 端点为 model/gltf-binary），未声明时为 application/octet-stream。
 func (a *Adapter) assetWireValue(
 	ctx context.Context,
 	options wireOptions,

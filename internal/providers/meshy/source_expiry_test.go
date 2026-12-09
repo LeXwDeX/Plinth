@@ -108,35 +108,6 @@ func TestRetextureSendsTheSavedModelAsModelURL(t *testing.T) {
 	}
 }
 
-// #944: the declared inline model media type names the model data URI only; the
-// style picture keeps its own image type.
-func TestRetextureStylePictureKeepsItsImageMediaType944(t *testing.T) {
-	picture := []byte("png-bytes")
-	want := "data:image/png;base64," + base64.StdEncoding.EncodeToString(picture)
-	upstream := retextureUpstream(t, func(body map[string]any, writer http.ResponseWriter) {
-		if body["texture_image_url"] != want {
-			t.Errorf("texture_image_url = %.60v", body["texture_image_url"])
-		}
-		_ = json.NewEncoder(writer).Encode(map[string]string{"id": "retexture-remote-2", "type": "retexture", "status": "PENDING"})
-	})
-	defer upstream.Close()
-	adapter := newMeshyAdapter(t, meshy.Config{BaseURL: upstream.URL, APIKey: "meshy-key", HTTPClient: upstream.Client(),
-		InputAssets: memoryInputAssets{content: picture}})
-	if _, err := adapter.Start(context.Background(), generation.StartRequest{
-		Offering: shippedRetexture(t),
-		Input:    []byte(`{"source_task":"task-local","style_asset":"asset-style","target_formats":["glb","obj","fbx","stl","usdz","3mf"]}`),
-		TaskDependencies: map[string]generation.TaskDependency{"source_task": {
-			TaskID: "task-local", Capability: generation.TextTo3D, ProviderID: "meshy",
-			UpstreamJob: generation.UpstreamJob{ProviderID: "meshy", RemoteID: "remote-text-to-3d"},
-		}},
-		InputAssets: map[string][]generation.InputAsset{"style_asset": {{
-			ID: "asset-style", OwnerID: "owner-a", MediaType: "image/png",
-		}}},
-	}); err != nil {
-		t.Fatal(err)
-	}
-}
-
 func TestA404WithoutATaskReferenceIsNotASourceExpiry(t *testing.T) {
 	upstream := retextureUpstream(t, func(_ map[string]any, writer http.ResponseWriter) {
 		writer.Header().Set("Content-Type", "application/json")
