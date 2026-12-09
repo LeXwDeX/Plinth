@@ -1,0 +1,96 @@
+// @vitest-environment jsdom
+import React from 'react';
+import { cleanup, fireEvent, render } from '@testing-library/react';
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
+
+import defaultCatalog from '../../../internal/catalog/default_catalog.json';
+import { Composer, type ComposerProps } from '@/components/studio/composer';
+import type { ProductSchema } from '@/lib/product-schema';
+import { CANVAS_ITEM_MIME } from '@/lib/workspace/canvas-drag';
+import { useChatStore } from '@/store/chat-store';
+import { useSessionContextStore } from '@/store/session-context-store';
+
+// #954: the composer is a local receiver of the window-wide drop. It takes pictures only, reports what it cannot take
+// (a 3D file or a PDF used to reach the picture check as a failing attachment), and answers a drop while locked.
+const schema = { ...(defaultCatalog.application as unknown as ProductSchema) };
+const toastError = vi.hoisted(() => vi.fn());
+
+vi.mock('sonner', () => ({ toast: { error: toastError, info: vi.fn(), message: vi.fn() } }));
+vi.mock('@/components/product-schema-provider', () => ({ useProductSchema: () => ({ schema }) }));
+vi.mock('@/hooks/use-auth', () => ({ useAuth: () => ({ user: { id: 'owner' } }) }));
+vi.mock('@/hooks/use-session-harness', () => ({ useSessionHarness: () => ({ view: null, busy: false, error: null }) }));
+vi.mock('@/components/workspace/harness-summary', () => ({ HarnessSummary: () => null }));
+vi.mock('@/components/result/result-card-parts', () => ({ openResultDetail: vi.fn() }));
+vi.mock('@/components/ui/hint-tooltip', () => ({ HintTooltip: ({ children }: { children: React.ReactNode }) => <>{children}</> }));
+vi.mock('@/components/studio/composer-settings', () => ({ ComposerSettings: () => null }));
+vi.mock('@/components/studio/model-picker', () => ({ GenerationModelNotice: () => null }));
+vi.mock('@/components/studio/chat-model-picker', () => ({ ChatModelNotice: () => null }));
+
+const noop = () => undefined;
+const onFiles = vi.fn();
+const props: ComposerProps = {
+  value: '', onChange: noop, onSend: noop, onStop: noop, streaming: false, locked: false, canSend: true,
+  chip: null, onDeselectChip: noop, images: [], onRemoveImage: noop, pinnedImage: null, onUnpin: noop,
+  acceptedImages: undefined, onFiles, onPasteImages: noop, editing: false, onCancelEdit: noop, sendCredits: null, mentions: [],
+  params: {} as ComposerProps['params'],
+  skill: { sessionId: 's1', catalog: null, effective: null, selectedId: null, unavailable: false, loading: false, failed: false, disabled: false, onSelect: noop, onCreated: noop },
+};
+const png = new File(['x'], 'a.png', { type: 'image/png' });
+const glb = new File(['x'], 'model.glb', { type: '' });
+
+function drop(view: ReturnType<typeof render>, files: File[], types = ['Files']) {
+  const event = new Event('drop', { bubbles: true, cancelable: true });
+  Object.defineProperty(event, 'dataTransfer', { value: { types, files, getData: () => '' } });
+  view.getByTestId('studio-composer').dispatchEvent(event);
+  return event;
+}
+
+beforeEach(() => {
+  vi.stubGlobal('React', React);
+  useChatStore.setState({ activeSessionId: 's1', streamingBuffers: {} });
+  useSessionContextStore.setState({ context: {}, compacting: {} });
+  onFiles.mockClear(); toastError.mockClear();
+});
+afterEach(() => { cleanup(); useChatStore.setState({ activeSessionId: null, streamingBuffers: {} }); });
+
+describe('composer as a receiver of the window-wide drop (#954)', () => {
+  it('attaches the pictures of a drop and takes the event', () => {
+    const view = render(<Composer {...props} />);
+    const event = drop(view, [png]);
+    expect(event.defaultPrevented).toBe(true);
+    expect(onFiles).toHaveBeenCalledWith([png]);
+    expect(toastError).not.toHaveBeenCalled();
+  });
+
+  it('a 3D file is not an attachment: only the picture of a mixed drop is attached and the rest is reported', () => {
+    const view = render(<Composer {...props} />);
+    drop(view, [png, glb]);
+    expect(onFiles).toHaveBeenCalledTimes(1);
+    expect(onFiles).toHaveBeenCalledWith([png]);
+    expect(toastError).toHaveBeenCalledTimes(1);
+    expect(toastError.mock.calls[0][0]).toContain('model.glb');
+  });
+
+  it('a drop of only non-pictures attaches nothing, reports it, and still takes the event', () => {
+    const view = render(<Composer {...props} />);
+    const event = drop(view, [glb]);
+    expect(event.defaultPrevented).toBe(true);
+    expect(onFiles).not.toHaveBeenCalled();
+    expect(toastError).toHaveBeenCalledTimes(1);
+  });
+
+  it('while locked a dropped file is taken (not opened) and the person is told it was not added', () => {
+    const view = render(<Composer {...props} locked />);
+    const event = drop(view, [png]);
+    expect(event.defaultPrevented).toBe(true);
+    expect(onFiles).not.toHaveBeenCalled();
+    expect(toastError).toHaveBeenCalledWith(schema.content.messages['ui.studio.window_drop.locked']);
+  });
+
+  it('a result card dropped while locked is still taken silently, as before', () => {
+    const view = render(<Composer {...props} locked />);
+    const event = drop(view, [], [CANVAS_ITEM_MIME]);
+    expect(event.defaultPrevented).toBe(true);
+    expect(toastError).not.toHaveBeenCalled();
+  });
+});

@@ -51,6 +51,7 @@ import { imageNodePlacement } from '@/lib/canvas/image-placement';
 import { exportBoardFilename } from '@/lib/canvas/export-filename';
 import { dropNodeRect, dropPointToWorld } from '@/lib/canvas/drop-placement';
 import { dataURIFile, decodeCanvasDrag, hasCanvasDrag, CANVAS_ITEM_MIME } from '@/lib/workspace/canvas-drag';
+import { isExternalFileDrag, registerBoardDropTarget, routeDroppedFiles, unsupportedDropText } from '@/lib/workspace/window-drop';
 import { computeNodesHash, nodeToRecord, recordToNode } from '@/lib/canvas/node-persistence';
 import { boardAutosaveTrigger, conflictReloadApplies } from '@/lib/canvas/board-autosave';
 import { beginSessionCanvasCreate, enqueueSessionCanvasSave, finishSessionCanvasCreate, waitForSessionCanvasSaves } from '@/lib/canvas/session-persistence';
@@ -852,11 +853,19 @@ export function WorkspaceCanvasBoard() {
   // uploader through this ref instead of closing over stale render values.
   const pointer = useRef<{ clientX: number; clientY: number; inside: boolean } | null>(null);
   const uploadTaskId = schema.canvas.frontend.upload_task_id;
-  const dropContext = useRef({ artboard, proxyAssetUrl, uploadFiles, uploadTaskId });
-  dropContext.current = { artboard, proxyAssetUrl, uploadFiles, uploadTaskId };
+  const dropContext = useRef({ artboard, proxyAssetUrl, schema, uploadFiles, uploadTaskId });
+  dropContext.current = { artboard, proxyAssetUrl, schema, uploadFiles, uploadTaskId };
   useEffect(() => {
     const element = boardContainer.current;
     if (!element || !sessionID || loadedSessionID !== sessionID) return;
+    // Files land where they were dropped (client coordinates), whoever received the drop. A drop over the right
+    // panel or the version strip is not over the board: those land at the middle of the view like the upload button.
+    const placeFiles = (files: File[], point: { x: number; y: number }) => {
+      const rectangle = (drawingArea.current ?? element).getBoundingClientRect();
+      const over = point.x >= rectangle.left && point.x <= rectangle.right && point.y >= rectangle.top && point.y <= rectangle.bottom;
+      const at = over ? dropPointToWorld(point, rectangle, useCanvasStore.getState().getViewport(sessionID)) : undefined;
+      void dropContext.current.uploadFiles(files, at ? { at } : {});
+    };
     const onDrop = (event: DragEvent) => {
       setCardOver(false);
       if (hasCanvasDrag(event.dataTransfer?.types)) {
@@ -888,13 +897,14 @@ export function WorkspaceCanvasBoard() {
         })();
         return;
       }
-      const files = Array.from(event.dataTransfer?.files ?? []).filter((file) => file.type.startsWith('image/'));
-      if (files.length === 0) return;
+      // #954: any file dropped here is taken (the browser would open it in place of the workspace); the pictures
+      // land where they were dropped, the rest is reported. The window-wide manager sees the taken drop and leaves it.
+      if (!isExternalFileDrag(event.dataTransfer?.types)) return;
       event.preventDefault();
-      // Files land where they were dropped.
-      const rectangle = (drawingArea.current ?? element).getBoundingClientRect();
-      const at = dropPointToWorld({ x: event.clientX, y: event.clientY }, rectangle, useCanvasStore.getState().getViewport(sessionID));
-      void dropContext.current.uploadFiles(files, { at });
+      routeDroppedFiles(event.dataTransfer?.files, {
+        images: (files) => placeFiles(files, { x: event.clientX, y: event.clientY }),
+        rejected: (files) => { toast.error(unsupportedDropText(dropContext.current.schema, files)); },
+      });
     };
     const onDragOver = (event: DragEvent) => {
       if (hasCanvasDrag(event.dataTransfer?.types)) {
@@ -936,7 +946,10 @@ export function WorkspaceCanvasBoard() {
     element.addEventListener('dragover', onDragOver);
     element.addEventListener('dragleave', onDragLeave);
     window.addEventListener('paste', onPaste);
+    // #954: pictures dropped on the canvas side of the window, outside the board itself, are placed the same way.
+    const forgetDropTarget = registerBoardDropTarget({ accept: placeFiles });
     return () => {
+      forgetDropTarget();
       element.removeEventListener('mousemove', onPointerMove);
       element.removeEventListener('mouseleave', onPointerLeave);
       element.removeEventListener('drop', onDrop);

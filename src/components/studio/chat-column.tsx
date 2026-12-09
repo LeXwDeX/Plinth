@@ -111,6 +111,7 @@ import { createUncertainSendStore, newSendKey, sendSignature, sendUnderKey } fro
 import { idempotencyRefused } from '@/lib/chat/send-error-codes';
 import { activeLocale } from '@/lib/i18n/locale';
 import { groupedCount } from '@/lib/workspace/model-stats';
+import { registerChatDropTarget } from '@/lib/workspace/window-drop';
 import { releaseAllHolds, useSendQueueStore } from '@/store/send-queue-store';
 import { ChatHistorySkeleton } from '@/components/chat/chat-history-skeleton';
 import { lastReadStarted, recoverChatSession } from '@/lib/chat/session-recovery';
@@ -703,6 +704,19 @@ export function ChatColumn() {
       if (endAttachmentRead(attachmentReads, scope)) setUploading(false);
     }
   }, [activeSessionId, attachFiles, schema, setUploading]);
+
+  // #954: pictures dropped on the chat side of the window, outside the composer, attach like the composer's own
+  // drop; the column opens when it was folded to its rail so the attachment is seen. Without an open session
+  // there is nothing to attach to, and the drop says so.
+  const dropLocked = uploading || preparing;
+  useEffect(() => registerChatDropTarget({
+    locked: dropLocked,
+    accept: (files) => {
+      if (!activeSessionId) { toast.error(schemaText(schema, 'ui.studio.window_drop.no_session')); return; }
+      if (useStudioStore.getState().chatCollapsed) setCollapsed(false);
+      void attachFiles(files);
+    },
+  }), [activeSessionId, attachFiles, dropLocked, schema, setCollapsed]);
 
   const ui = useMemo(
     () => ({
