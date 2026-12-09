@@ -37,6 +37,19 @@ func TestSmartSegmentPrepareLargeDeliveredGLBAndDirectUploadBoundary(t *testing.
 		MaxTriangles: limits.MaxTriangles, MaxNodes: limits.MaxNodes, MaxWork: limits.MaxWork,
 		MaxImagePixels: limits.MaxImagePixels, MaxTotalImagePixels: limits.MaxTotalImagePixels,
 	}}
+	// Since #952 the global profile takes 100 MiB; the direct-upload ceiling of
+	// this route is the byte limit its source parameter froze (10 MiB budget).
+	directLimit := int64(0)
+	if offering, ok := product.Get(offeringID); ok {
+		for _, parameter := range offering.Parameters {
+			if parameter.Name == "source_asset" && parameter.UploadedModel != nil && parameter.UploadedModel.ProfileLimits != nil {
+				directLimit = parameter.UploadedModel.ProfileLimits.MaxBytes
+			}
+		}
+	}
+	if directLimit <= 0 || directLimit >= limits.MaxBytes {
+		t.Fatalf("source_asset does not freeze a tighter byte limit than the global profile: %d", directLimit)
+	}
 	h := newConfiguredHarness(t, mock.New(), nil, func(d *generation.Dependencies) {
 		d.Catalog = product
 		wrapped, err := modelsource.New(d.Inputs.(*inputassets.Service), policy)
@@ -50,7 +63,7 @@ func TestSmartSegmentPrepareLargeDeliveredGLBAndDirectUploadBoundary(t *testing.
 	bin = append(bin, make([]byte, 11<<20)...)
 	doc["buffers"].([]any)[0].(map[string]any)["byteLength"] = len(bin)
 	raw := modelinputtest.GLB(doc, bin)
-	if int64(len(raw)) <= limits.MaxBytes {
+	if int64(len(raw)) <= directLimit {
 		t.Fatal("test GLB does not cross the native-upload profile limit")
 	}
 	store := h.assets.(*local.Store)
@@ -107,7 +120,7 @@ func TestSmartSegmentPrepareLargeDeliveredGLBAndDirectUploadBoundary(t *testing.
 	// The public direct-upload ceiling remains the platform's 10 MiB budget.
 	if _, err := h.inputs.UploadAsset(ctx, "owner", generation.InputAssetUpload{
 		Body: bytes.NewReader(raw), OriginalFilename: "large.glb", AssetType: "model",
-		MediaType: "model/gltf-binary", MaxBytes: limits.MaxBytes,
+		MediaType: "model/gltf-binary", MaxBytes: directLimit,
 	}); err == nil {
 		t.Fatalf("oversized direct upload passed the public size limit: %v", err)
 	}

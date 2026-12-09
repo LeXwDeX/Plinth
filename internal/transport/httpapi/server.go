@@ -27,6 +27,7 @@ import (
 	"github.com/LeXwDeX/Plinth/internal/agentconfiguration"
 	"github.com/LeXwDeX/Plinth/internal/assetdelivery"
 	"github.com/LeXwDeX/Plinth/internal/assetlist"
+	"github.com/LeXwDeX/Plinth/internal/assets/modelsource"
 	"github.com/LeXwDeX/Plinth/internal/authentication"
 	"github.com/LeXwDeX/Plinth/internal/cachemanagement"
 	"github.com/LeXwDeX/Plinth/internal/canvas"
@@ -2648,6 +2649,47 @@ func (s *Server) writeTemplatedLegacyError(
 	writeJSON(writer, status, map[string]string{"error": detail})
 }
 
+// uploadSizeProbe remembers how much of an upload was read and why reading
+// stopped, so a refused model upload can be told apart as "too large" from
+// every other refusal (the blob store reports all of them alike).
+type uploadSizeProbe struct {
+	reader  io.Reader
+	read    int64
+	readErr error
+}
+
+func (p *uploadSizeProbe) Read(buffer []byte) (int, error) {
+	n, err := p.reader.Read(buffer)
+	p.read += int64(n)
+	if err != nil && err != io.EOF {
+		p.readErr = err
+	}
+	return n, err
+}
+
+// exceeded reports that more than limit bytes were offered, or that the body
+// limit cut the request off. A nil probe (not a model upload) never is.
+func (p *uploadSizeProbe) exceeded(limit int64) bool {
+	if p == nil {
+		return false
+	}
+	var tooLarge *http.MaxBytesError
+	return p.read > limit || errors.As(p.readErr, &tooLarge)
+}
+
+// extendModelUploadDeadline gives one model upload the Schema's own read time
+// (#952). The server-wide read timeout covers the whole request body, so a
+// 100 MiB file over a slow link would be cut at it; only model uploads get the
+// longer limit, pictures keep the server-wide one. A transport that cannot
+// move the deadline (tests, some wrappers) keeps the server-wide value.
+func (s *Server) extendModelUploadDeadline(writer http.ResponseWriter) {
+	seconds := s.application.Runtime.InputAssets.ModelUploadReadTimeoutSeconds
+	if seconds <= 0 {
+		return
+	}
+	_ = http.NewResponseController(writer).SetReadDeadline(time.Now().Add(time.Duration(seconds) * time.Second))
+}
+
 func (s *Server) uploadAsset(
 	writer http.ResponseWriter,
 	request *http.Request,
@@ -2694,6 +2736,9 @@ func (s *Server) uploadAsset(
 		mediaType = inputRuntime.DefaultMediaType
 	}
 	assetType, maxBytes := "", inputRuntime.UploadMaxBytes
+	// modelClass: the upload takes a model byte limit above the picture
+	// ceiling (an import or a static model, #952).
+	modelClass := false
 	importing, purpose := s.importUploadPurpose(request)
 	switch purpose {
 	case importPurposeUnknown:
@@ -2712,6 +2757,8 @@ func (s *Server) uploadAsset(
 			return
 		}
 		assetType, mediaType, maxBytes = importing.AssetType, format.MediaType, importing.MaxBytes
+		modelClass = true
+		s.extendModelUploadDeadline(writer)
 	default:
 		if !s.uploadMediaTypeAllowed(mediaType) {
 			s.writeMessageProblem(
@@ -2723,12 +2770,32 @@ func (s *Server) uploadAsset(
 			return
 		}
 		assetType = s.inputAssetType(mediaType, part.FileName())
+		// A model the static-model rule judges takes that profile's byte limit
+		// (#952), not the picture ceiling. The predicate is the validator's own,
+		// so a file read under the larger limit is always checked as a GLB.
+		// A selected file whose extension the profile does not take (.fbx,
+		// .obj and the other "model" type rules) is refused by the validator
+		// whatever its size, so it keeps the picture ceiling and read time and
+		// never gets the "choose a smaller file" text.
+		if profile := inputRuntime.ModelProfile; profile != nil && slices.Contains(profile.Extensions, strings.ToLower(filepath.Ext(part.FileName()))) && modelsource.SelectsModelUpload(profile.AssetType, profile.Extensions, profile.MediaTypes, generation.InputAssetUpload{
+			OriginalFilename: part.FileName(), AssetType: assetType, MediaType: mediaType,
+		}) {
+			maxBytes = profile.Limits.MaxBytes
+			modelClass = true
+			s.extendModelUploadDeadline(writer)
+		}
+	}
+	var body io.Reader = part
+	var probe *uploadSizeProbe
+	if modelClass {
+		probe = &uploadSizeProbe{reader: part}
+		body = probe
 	}
 	asset, err := s.inputAssets.UploadAsset(
 		request.Context(),
 		owner,
 		generation.InputAssetUpload{
-			Body:             part,
+			Body:             body,
 			OriginalFilename: part.FileName(),
 			AssetType:        assetType,
 			MediaType:        mediaType,
@@ -2736,6 +2803,15 @@ func (s *Server) uploadAsset(
 		},
 	)
 	if err != nil {
+		if probe.exceeded(maxBytes) {
+			// Say what happened and that a smaller file goes through at once,
+			// instead of the generic invalid-input text (#952).
+			noteCause(writer, err)
+			s.writeTemplatedMessageProblem(writer, http.StatusBadRequest, "invalid_input", "error.model_upload_too_large", map[string]string{
+				"limit": schemacontract.SizeText(maxBytes, false),
+			})
+			return
+		}
 		s.writeDomainError(writer, err)
 		return
 	}

@@ -140,7 +140,7 @@ var unsupportedReasons = map[string]string{
 }
 
 var limitReasons = map[string]string{
-	"byte_limit":              "文件超过当前可导入的静态模型大小上限（比上传上限更小）",
+	"byte_limit":              "文件超过当前可导入的静态模型大小上限",
 	"json_byte_limit":         "模型描述数据过大",
 	"json_depth_limit":        "模型描述数据层级过深",
 	"element_limit":           "模型描述数据元素过多",

@@ -25,9 +25,14 @@ func freezeOfferingModelProfiles(offering *schema.Offering, application Applicat
 		if profile == nil || constraint.ProfileID != profile.ID {
 			return fmt.Errorf("uploaded_model references an undeclared profile")
 		}
-		limits := profile.Limits
+		limits, err := narrowedModelLimits(profile.Limits, constraint.Budget)
+		if err != nil {
+			return err
+		}
 		constraint.ProfileRevision = profile.Revision
 		constraint.ProfileLimits = &limits
+		// The snapshot is the only copy a task or the browser reads.
+		constraint.Budget = nil
 	}
 	var options map[string]json.RawMessage
 	if len(offering.ProviderOptions) == 0 {
@@ -65,10 +70,11 @@ func freezeOfferingModelProfiles(offering *schema.Offering, application Applicat
 			continue
 		}
 		role, declared := schema.SourceParameterRole(*parameter)
-		// Direct uploads stay within the profile (the upload contract); the
-		// parameter's byte limit is the inline ceiling for a successful
-		// platform Task's GLB (#93), never below the profile.
-		if source != nil || !declared || role != schema.SemanticSourceAsset || parameter.Type != "asset" || parameter.UploadedModel == nil || parameter.UploadedModel.ProfileID != binding.ProfileID || parameter.MaxBytes < profile.Limits.MaxBytes || parameter.MaxBytes != inlineModelInputMaxBytes(options) {
+		// Direct uploads stay within the parameter's frozen limits (the profile
+		// narrowed by its own budget, #952); the parameter's byte limit is the
+		// inline ceiling for a successful platform Task's GLB (#93), never
+		// below what an upload may carry.
+		if source != nil || !declared || role != schema.SemanticSourceAsset || parameter.Type != "asset" || parameter.UploadedModel == nil || parameter.UploadedModel.ProfileID != binding.ProfileID || parameter.UploadedModel.ProfileLimits == nil || parameter.MaxBytes < parameter.UploadedModel.ProfileLimits.MaxBytes || parameter.MaxBytes != inlineModelInputMaxBytes(options) {
 			return fmt.Errorf("model_input_profile requires one exact uploaded model source")
 		}
 		source = parameter
@@ -76,7 +82,9 @@ func freezeOfferingModelProfiles(offering *schema.Offering, application Applicat
 	if source == nil {
 		return fmt.Errorf("model_input_profile source parameter is not declared")
 	}
-	limits := profile.Limits
+	// The Provider adapter compares this with the source parameter's snapshot,
+	// so both are the same synthesized limits.
+	limits := *source.UploadedModel.ProfileLimits
 	binding.ProfileLimits = &limits
 	encoded, err := json.Marshal(binding)
 	if err != nil {
@@ -85,6 +93,45 @@ func freezeOfferingModelProfiles(offering *schema.Offering, application Applicat
 	options["model_input_profile"] = encoded
 	offering.ProviderOptions, err = json.Marshal(options)
 	return err
+}
+
+// narrowedModelLimits is the immutable limits snapshot of one downstream
+// parameter (#952): the profile's value for every field, replaced by the
+// parameter's budget only where that is positive and smaller. A budget can
+// never widen the profile, so relaxing the profile leaves a parameter that
+// declared its old budget exactly as it was.
+func narrowedModelLimits(profile schema.ModelInputLimits, budget *schema.ModelInputLimits) (schema.ModelInputLimits, error) {
+	limits := profile
+	if budget == nil {
+		return limits, nil
+	}
+	pairs := []struct {
+		name            string
+		limit, declared *int64
+	}{
+		{"max_bytes", &limits.MaxBytes, &budget.MaxBytes},
+		{"max_json_bytes", &limits.MaxJSONBytes, &budget.MaxJSONBytes},
+		{"max_depth", &limits.MaxDepth, &budget.MaxDepth},
+		{"max_elements", &limits.MaxElements, &budget.MaxElements},
+		{"max_vertices", &limits.MaxVertices, &budget.MaxVertices},
+		{"max_triangles", &limits.MaxTriangles, &budget.MaxTriangles},
+		{"max_nodes", &limits.MaxNodes, &budget.MaxNodes},
+		{"max_work", &limits.MaxWork, &budget.MaxWork},
+		{"max_image_pixels", &limits.MaxImagePixels, &budget.MaxImagePixels},
+		{"max_total_image_pixels", &limits.MaxTotalImagePixels, &budget.MaxTotalImagePixels},
+	}
+	for _, pair := range pairs {
+		switch {
+		case *pair.declared < 0:
+			return schema.ModelInputLimits{}, fmt.Errorf("uploaded_model.budget.%s must not be negative", pair.name)
+		case *pair.declared > 0 && *pair.declared < *pair.limit:
+			*pair.limit = *pair.declared
+		}
+	}
+	if limits.MaxJSONBytes > limits.MaxBytes || limits.MaxTotalImagePixels < limits.MaxImagePixels {
+		return schema.ModelInputLimits{}, fmt.Errorf("uploaded_model.budget leaves inconsistent limits")
+	}
+	return limits, nil
 }
 
 func cloneParametersWithModelProfiles(source []schema.Parameter) []schema.Parameter {
@@ -110,6 +157,10 @@ func cloneParametersWithModelProfiles(source []schema.Parameter) []schema.Parame
 		if constraint.ProfileLimits != nil {
 			limits := *constraint.ProfileLimits
 			constraint.ProfileLimits = &limits
+		}
+		if constraint.Budget != nil {
+			budget := *constraint.Budget
+			constraint.Budget = &budget
 		}
 		result[index].UploadedModel = &constraint
 	}

@@ -16,7 +16,8 @@ export async function uploadModelInputSource(schema: ProductSchema, file: File, 
   const profile = input.model_profile;
   if (!profile) throw new ModelInputUploadError('ui.harness.upload.unavailable', 'unavailable');
   if (!profile.extensions.some(extension => file.name.toLowerCase().endsWith(extension.toLowerCase()))) throw new ModelInputUploadError('ui.harness.upload.format_unsupported', 'extension');
-  if (file.size > Math.min(input.upload_max_bytes, profile.limits.max_bytes)) throw new ModelInputUploadError('ui.harness.upload.file_too_large', 'size');
+  // The model limit is the profile's own (#952); upload_max_bytes bounds pictures and does not apply here.
+  if (file.size > profile.limits.max_bytes) throw new ModelInputUploadError('ui.harness.upload.file_too_large', 'size');
   const body = new FormData();
   body.append(input.upload_field_name, new Blob([file], { type: profile.upload_media_type }), file.name);
   const response = await fetcher(schema.runtime.http.routes.assets, { method: 'POST', body, signal: scope.signal });

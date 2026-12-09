@@ -415,6 +415,9 @@ func newWithDependencies(config Config, logger *slog.Logger, overrides assemblyO
 		// other upload keeps the static model rule (#949).
 		modelValidator = modelsource.WithImportUploads(modelValidator)
 	}
+	if err := configureModelValidationQueue(applicationSchema.Runtime.InputAssets, logger); err != nil {
+		return nil, err
+	}
 	inputAssetService, err := inputassets.NewWithConfig(
 		repository,
 		assetStore,

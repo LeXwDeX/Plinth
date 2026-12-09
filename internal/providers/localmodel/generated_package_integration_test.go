@@ -106,8 +106,18 @@ func TestGeneratedGLBBecomesAGLTFPackageThroughTheKernelAndStore(t *testing.T) {
 		t.Fatal(err)
 	}
 	source := runLocalTask(t, module, submitApprovedLocal(t, module, repo, sourceOffering, json.RawMessage(`{}`), "generated-source").TaskID)
-	if len(source.Assets) != 1 || source.Assets[0].Size != int64(len(raw)) || source.Assets[0].Size <= profile.Limits.MaxBytes {
-		t.Fatalf("source task did not store the generation-sized model: %#v", source.Assets)
+	// Generation-sized means beyond what the upload-profile route accepts. Since
+	// #952 the global profile takes 100 MiB, but the static route's source keeps
+	// its pre-relaxation budget (10 MiB) in its frozen snapshot, which this
+	// model (about 30 MB) exceeds by its byte size.
+	var staticLimit int64
+	for _, parameter := range static.Parameters {
+		if parameter.UploadedModel != nil && parameter.UploadedModel.ProfileLimits != nil {
+			staticLimit = parameter.UploadedModel.ProfileLimits.MaxBytes
+		}
+	}
+	if len(source.Assets) != 1 || source.Assets[0].Size != int64(len(raw)) || staticLimit <= 0 || source.Assets[0].Size <= staticLimit {
+		t.Fatalf("source task did not store the generation-sized model (static route limit %d): %#v", staticLimit, source.Assets)
 	}
 	modelAsset := source.Assets[0]
 	sourceInput, _ := json.Marshal(map[string]string{"source_asset": string(modelAsset.ID)})

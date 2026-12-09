@@ -172,10 +172,17 @@ type PromptDelivery struct {
 // NativeOnly explicitly restricts the source to the owner's upload table.
 // Catalog captures ProfileRevision and ProfileLimits together. Both absent
 // retains the historical current-policy contract; a partial snapshot is invalid.
+//
+// Budget is the one authored resource declaration (#952): it can only narrow
+// the profile. A field left at zero inherits the profile; a positive field is
+// compared with the profile's and the smaller wins, field by field, when
+// Catalog freezes ProfileLimits. Catalog clears Budget after freezing, so
+// ProfileLimits is the only copy a task or a browser reads.
 type UploadedModel struct {
 	ProfileID                     string            `json:"profile_id"`
 	ProfileRevision               string            `json:"profile_revision,omitempty"`
 	ProfileLimits                 *ModelInputLimits `json:"profile_limits,omitempty"`
+	Budget                        *ModelInputLimits `json:"budget,omitempty"`
 	NativeOnly                    bool              `json:"native_only,omitempty"`
 	RequireTextures               bool              `json:"require_textures,omitempty"`
 	RequireSingleBaseColorTexture bool              `json:"require_single_base_color_texture,omitempty"`

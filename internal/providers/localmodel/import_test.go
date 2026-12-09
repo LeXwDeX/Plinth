@@ -184,6 +184,35 @@ func TestImportRechecksTheSignatureAndTheFrozenDigestInStart(t *testing.T) {
 	}
 }
 
+// #952: the import output and the validating profile both take a model of the
+// size a person drops from a local tool. This one is well over the 10 MiB the
+// profile had in #949 and just under the 100 MiB it has now.
+func TestHundredMiBImportAcceptsAStaticModel(t *testing.T) {
+	offering := importOffering(t)
+	var options schema.ModelConversionOptions
+	if err := json.Unmarshal(offering.ProviderOptions, &options); err != nil {
+		t.Fatal(err)
+	}
+	if options.ProfileLimits.MaxBytes != 100<<20 || offering.Outputs[0].MaxBytes < options.ProfileLimits.MaxBytes {
+		t.Fatalf("profile %d, output slot %d: both must hold 100 MiB", options.ProfileLimits.MaxBytes, offering.Outputs[0].MaxBytes)
+	}
+	for name, grid := range map[string]int{"over the old 10 MiB limit": 500, "near the profile limit": 1360} {
+		raw := modelinputtest.Large(modelinputtest.LargeOptions{Grid: grid})
+		if name == "over the old 10 MiB limit" && int64(len(raw)) <= 10<<20 || int64(len(raw)) > options.ProfileLimits.MaxBytes {
+			t.Fatalf("%s: fixture is %d bytes", name, len(raw))
+		}
+		store := &capturingStore{}
+		port, err := localmodel.New(localmodel.Config{Inputs: &inputMemory{body: raw}, Assets: store})
+		if err != nil {
+			t.Fatal(err)
+		}
+		observation, err := port.Start(generation.WithDeniedDispatchCheckpointer(context.Background()), importRequest(offering, importUpload(raw)))
+		if err != nil || len(observation.Artifacts) != 1 || len(store.writes) != 1 || !bytes.Equal(store.bodies[0], raw) {
+			t.Fatalf("%s: import of %d bytes = %v", name, len(raw), err)
+		}
+	}
+}
+
 func TestImportOversizedUploadIsRefusedBeforeReading(t *testing.T) {
 	offering := importOffering(t)
 	var options schema.ModelConversionOptions

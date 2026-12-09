@@ -127,7 +127,9 @@ func validateModelInputProfile(runtime InputAssetRuntimeSchema) error {
 			return fmt.Errorf("model_profile limits must be positive")
 		}
 	}
-	if l.MaxBytes > runtime.UploadMaxBytes || l.MaxJSONBytes > l.MaxBytes || l.MaxTotalImagePixels < l.MaxImagePixels {
+	// The byte limit may exceed upload_max_bytes: that value bounds pictures and
+	// documents, while the model upload route takes this profile's limit (#952).
+	if l.MaxJSONBytes > l.MaxBytes || l.MaxTotalImagePixels < l.MaxImagePixels {
 		return fmt.Errorf("model_profile resource limits are inconsistent")
 	}
 	return nil
@@ -146,9 +148,9 @@ func validateUploadedModelParameters(offering schemacontract.Offering, profile *
 		if profile == nil || constraint.ProfileID != profile.ID {
 			return fmt.Errorf("uploaded_model references an undeclared profile")
 		}
-		if parameter.MaxBytes > 0 && parameter.MaxBytes < profile.Limits.MaxBytes {
-			return fmt.Errorf("uploaded_model profile exceeds parameter byte limit")
-		}
+		// parameter.max_bytes is only this entry's byte ceiling. The effective
+		// limit of an upload is the smaller of it and the frozen profile limit,
+		// enforced by modelsource.ValidateRoute (#952).
 		if len(parameter.Extensions) > 0 {
 			for _, extension := range profile.Extensions {
 				if !slices.Contains(parameter.Extensions, extension) {

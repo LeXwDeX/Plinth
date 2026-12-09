@@ -41,6 +41,13 @@ func ValidateGLBBytes(ctx context.Context, raw []byte, policy Policy) (Profile, 
 	if string(raw[binHeader+4:binHeader+8]) != "BIN\x00" || binLength%4 != 0 || int64(binHeader)+8+binLength != int64(len(raw)) {
 		return Profile{}, failure(Invalid, "bin_chunk")
 	}
+	// A large file waits here for a validation slot (#952); an invalid one was
+	// refused above without queueing. A caller that already holds a slot passes.
+	ctx, release, err := EnterGate(ctx, int64(len(raw)))
+	if err != nil {
+		return Profile{}, err
+	}
+	defer release()
 	v := &validator{ctx: ctx, policy: policy, remaining: policy.Limits.MaxWork, bin: raw[binHeader+8:], imageKeys: map[string]bool{}, profile: Profile{ProfileID: policy.ProfileID, Revision: policy.Revision, Size: int64(len(raw))}}
 	// Reserve read, isolation traversal and the two identity hash passes.
 	v.work(4 * int64(len(raw)))

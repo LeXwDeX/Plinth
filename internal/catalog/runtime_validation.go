@@ -640,6 +640,24 @@ func validateRuntime(schema RuntimeSchema) error {
 	if imports := schema.InputAssets.ModelImport; imports != nil && imports.MaxBytes >= schema.HTTP.MultipartBodyMaxBytes {
 		return errors.New("input_assets.model_import.max_bytes 必须小于 http.multipart_body_max_bytes")
 	}
+	// The same holds for a static model uploaded directly: its profile limit
+	// may exceed upload_max_bytes (#952) but not the multipart body limit.
+	if profile := schema.InputAssets.ModelProfile; profile != nil && profile.Limits.MaxBytes >= schema.HTTP.MultipartBodyMaxBytes {
+		return errors.New("input_assets.model_profile.limits.max_bytes 必须小于 http.multipart_body_max_bytes")
+	}
+	if seconds := schema.InputAssets.ModelUploadReadTimeoutSeconds; seconds != 0 && (seconds < schema.HTTP.ReadTimeoutSeconds || seconds > 3600) {
+		return errors.New("input_assets.model_upload_read_timeout_seconds 必须在 http.read_timeout_seconds 到 3600 之间，或为 0")
+	}
+	// Large model validations queue instead of being refused (#952); the queue
+	// needs both numbers wherever a model file is validated.
+	if schema.InputAssets.ModelProfile != nil || schema.InputAssets.ModelImport != nil {
+		if concurrency := schema.InputAssets.ModelValidationConcurrency; concurrency < 1 || concurrency > 64 {
+			return errors.New("input_assets.model_validation_concurrency 必须在 1 到 64 之间")
+		}
+		if schema.InputAssets.ModelValidationQueueMinBytes < 1 {
+			return errors.New("input_assets.model_validation_queue_min_bytes 必须大于 0")
+		}
+	}
 	legacyInputRootSetting := strings.TrimSpace(
 		schema.InputAssets.LegacyStorageRootSetting,
 	)

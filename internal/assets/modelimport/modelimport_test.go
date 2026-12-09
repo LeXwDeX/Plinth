@@ -117,6 +117,11 @@ func TestExplainNamesTheConcreteCause(t *testing.T) {
 			}
 		}
 	}
+	// #952: the static-model limit is no longer smaller than the upload limit,
+	// so the text must not claim it is (#949 worded it that way as a stopgap).
+	if text := Explain(&modelinput.Error{Kind: modelinput.Limit, Reason: "byte_limit"}); strings.Contains(text, "比上传上限更小") || strings.Contains(text, "上传上限") {
+		t.Fatalf("byte limit text compares with the upload limit: %q", text)
+	}
 	if text := Explain(&SignatureError{Reason: "magic"}); !strings.Contains(text, "文件头") {
 		t.Fatalf("signature failure not explained: %q", text)
 	}

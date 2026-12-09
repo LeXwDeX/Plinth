@@ -3,10 +3,12 @@ package modelsource
 import (
 	"bytes"
 	"context"
+	"crypto/sha256"
 	"encoding/hex"
 	"errors"
 	"io"
 	"strings"
+	"sync"
 
 	"github.com/LeXwDeX/Plinth/internal/assets/modelinput"
 	"github.com/LeXwDeX/Plinth/internal/generation"
@@ -54,6 +56,15 @@ func (s *Service) OpenPreview(ctx context.Context, owner generation.OwnerID, id 
 		return generation.InputAsset{}, nil, domain(generation.ErrModelInputLimit, nil)
 	}
 
+	// A large file waits for a validation slot before it is read, so queued
+	// previews hold no file bytes (#952). Waiting never refuses: it ends only
+	// when the request's own context does.
+	ctx, release, gateErr := modelinput.EnterGate(ctx, asset.Size)
+	if gateErr != nil {
+		return generation.InputAsset{}, nil, domain(generation.ErrUnavailable, gateErr)
+	}
+	defer release()
+
 	raw, readErr := io.ReadAll(io.LimitReader(contextReader{ctx: ctx, reader: body}, s.policy.Limits.MaxBytes+1))
 	if readErr != nil {
 		return generation.InputAsset{}, nil, domain(generation.ErrUnavailable, readErr)
@@ -64,12 +75,24 @@ func (s *Service) OpenPreview(ctx context.Context, owner generation.OwnerID, id 
 	if int64(len(raw)) > s.policy.Limits.MaxBytes {
 		return generation.InputAsset{}, nil, domain(generation.ErrModelInputLimit, nil)
 	}
-	profile, err := modelinput.ValidateGLBBytes(ctx, raw, s.policy)
-	if err != nil {
-		return generation.InputAsset{}, nil, validationError(err)
-	}
-	if !strings.EqualFold(profile.SHA256, asset.SHA256) || profile.Size != asset.Size {
-		return generation.InputAsset{}, nil, domain(generation.ErrConflict, nil)
+	// A content hash already judged valid under this policy is not parsed again:
+	// the bytes just read are hashed and must still equal the stored identity,
+	// so a cached verdict never vouches for bytes it did not see.
+	key := strings.ToLower(asset.SHA256)
+	if s.verified.has(key) {
+		digest := sha256.Sum256(raw)
+		if hex.EncodeToString(digest[:]) != key || int64(len(raw)) != asset.Size {
+			return generation.InputAsset{}, nil, domain(generation.ErrConflict, nil)
+		}
+	} else {
+		profile, err := s.validate(ctx, raw, s.policy)
+		if err != nil {
+			return generation.InputAsset{}, nil, validationError(err)
+		}
+		if !strings.EqualFold(profile.SHA256, asset.SHA256) || profile.Size != asset.Size {
+			return generation.InputAsset{}, nil, domain(generation.ErrConflict, nil)
+		}
+		s.verified.add(key)
 	}
 	if ctx.Err() != nil {
 		return generation.InputAsset{}, nil, domain(generation.ErrUnavailable, ctx.Err())
@@ -96,4 +119,48 @@ func validPreviewMetadata(asset generation.InputAsset) bool {
 	}
 	_, err := hex.DecodeString(asset.SHA256)
 	return err == nil
+}
+
+// verifiedPreviewCapacity bounds how many validated content hashes the preview
+// route remembers (#952). Entries are 64-character digests only, never bytes,
+// so the set costs a few kilobytes; the oldest verdict is dropped first.
+const verifiedPreviewCapacity = 64
+
+// verifiedPreviews remembers content hashes that passed whole-file validation
+// under this Service's policy. Validity is a pure function of the bytes and
+// the policy, so the verdict is shared across owners; only successes are kept.
+type verifiedPreviews struct {
+	mu    sync.Mutex
+	seen  map[string]struct{}
+	order []string
+}
+
+func (v *verifiedPreviews) has(key string) bool {
+	v.mu.Lock()
+	defer v.mu.Unlock()
+	_, ok := v.seen[key]
+	return ok
+}
+
+func (v *verifiedPreviews) add(key string) {
+	v.mu.Lock()
+	defer v.mu.Unlock()
+	if _, ok := v.seen[key]; ok {
+		return
+	}
+	if v.seen == nil {
+		v.seen = map[string]struct{}{}
+	}
+	if len(v.order) >= verifiedPreviewCapacity {
+		delete(v.seen, v.order[0])
+		v.order = v.order[1:]
+	}
+	v.seen[key] = struct{}{}
+	v.order = append(v.order, key)
+}
+
+func (v *verifiedPreviews) len() int {
+	v.mu.Lock()
+	defer v.mu.Unlock()
+	return len(v.seen)
 }
