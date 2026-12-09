@@ -131,7 +131,10 @@ func validateProviderConnections(schema RuntimeSchema) error {
 			)
 		}
 		if connection.Protocol == "local-model" {
-			if connection.BaseURLSetting != "" || connection.APIKeySetting != "" || connection.AuthHeader != "" || connection.AuthPrefix != "" || connection.RequestTimeoutSeconds != 0 || connection.AllowHTTPAssets || len(connection.ConditionalCapabilities) != 0 || connection.ErrorMapping != nil || connection.StatusMapping != nil || !sameCapabilitySet(connection.Capabilities, schemacontract.FormatConversion, schemacontract.ModelImport) {
+			if connection.BaseURLSetting != "" || connection.APIKeySetting != "" || connection.AuthHeader != "" || connection.AuthPrefix != "" || connection.RequestTimeoutSeconds != 0 || connection.AllowHTTPAssets || len(connection.ConditionalCapabilities) != 0 || connection.ErrorMapping != nil || connection.StatusMapping != nil ||
+				// A Schema written before #949 declares format conversion only;
+				// model import is an optional second capability, never alone.
+				!(sameCapabilitySet(connection.Capabilities, schemacontract.FormatConversion) || sameCapabilitySet(connection.Capabilities, schemacontract.FormatConversion, schemacontract.ModelImport)) {
 				return fmt.Errorf("local-model connection %q must declare only local format conversion and model import without network settings", connection.ID)
 			}
 		}

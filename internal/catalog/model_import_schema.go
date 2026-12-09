@@ -91,7 +91,7 @@ func validateModelImportProfile(runtime InputAssetRuntimeSchema) error {
 		ids[declared.ID], extensions[declared.Extension] = true, true
 		// The extension would otherwise belong to two asset types.
 		for _, rule := range runtime.TypeRules {
-			if rule.AssetType != "model" && slices.Contains(rule.Extensions, declared.Extension) {
+			if rule.AssetType != runtime.ModelProfile.AssetType && slices.Contains(rule.Extensions, declared.Extension) {
 				return fmt.Errorf("model_import extension %q belongs to type_rules asset type %q", declared.Extension, rule.AssetType)
 			}
 		}
