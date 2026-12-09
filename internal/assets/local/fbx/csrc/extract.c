@@ -252,14 +252,16 @@ int main(void) {
 	out.limit = (size_t)req.max_output_bytes;
 	uint32_t material_count = (uint32_t)scene->materials.count + 1; // last slot: default material
 	material_out *materials = (material_out *)calloc(material_count, sizeof *materials);
-	int32_t *texture_of_file = (int32_t *)malloc((scene->texture_files.count + 1) * sizeof(int32_t));
+	// Texture cache: one slot per file, then one per texture for embedded images that have no file name.
+	size_t texture_slots = scene->texture_files.count + scene->textures.count;
+	int32_t *texture_of_file = (int32_t *)malloc((texture_slots + 1) * sizeof(int32_t));
 	if (!materials || !texture_of_file) {
 		free(materials);
 		free(texture_of_file);
 		ufbx_free_scene(scene);
 		return send_failure(ST_BUDGET, "out of memory");
 	}
-	for (size_t i = 0; i < scene->texture_files.count + 1; i++) texture_of_file[i] = -1;
+	for (size_t i = 0; i < texture_slots + 1; i++) texture_of_file[i] = -1;
 	for (uint32_t i = 0; i < material_count; i++) {
 		materials[i].base_color[0] = materials[i].base_color[1] = materials[i].base_color[2] = materials[i].base_color[3] = 1.0f;
 		materials[i].texture = -1;
@@ -273,12 +275,17 @@ int main(void) {
 	uint32_t primitive_count = 0, texture_count = 0;
 	uint32_t *tri_idx = NULL;
 	size_t tri_idx_cap = 0;
+	int internal_error = 0; // converter invariant broken: reported as ST_INTERNAL, not as a budget problem
 
-	for (size_t ni = 0; ni < scene->nodes.count && !prim.failed; ni++) {
+	for (size_t ni = 0; ni < scene->nodes.count && !prim.failed && !internal_error; ni++) {
 		const ufbx_node *node = scene->nodes.data[ni];
 		const ufbx_mesh *mesh = node->mesh;
 		if (!mesh || mesh->num_triangles == 0) continue;
 		ufbx_matrix nmat = ufbx_matrix_for_normals(&node->geometry_to_world);
+		// A mirroring node transform (negative determinant) turns the baked triangles
+		// inside out; swap two corners so the winding matches the normals again.
+		// Skinned positions are already in world space and need no correction.
+		int mirrored = mesh->skinned_is_local && ufbx_matrix_determinant(&node->geometry_to_world) < 0;
 		size_t need = mesh->max_face_triangles * 3;
 		if (need > tri_idx_cap) {
 			uint32_t *p = (uint32_t *)realloc(tri_idx, need * sizeof(uint32_t));
@@ -286,7 +293,7 @@ int main(void) {
 			tri_idx = p;
 			tri_idx_cap = need;
 		}
-		for (size_t pi = 0; pi < mesh->material_parts.count && !prim.failed; pi++) {
+		for (size_t pi = 0; pi < mesh->material_parts.count && !prim.failed && !internal_error; pi++) {
 			const ufbx_mesh_part *part = &mesh->material_parts.data[pi];
 			if (part->num_triangles == 0) continue;
 			size_t corners = part->num_triangles * 3;
@@ -315,16 +322,19 @@ int main(void) {
 						v->uv[0] = finite_or_zero((float)uv.x);
 						v->uv[1] = 1.0f - finite_or_zero((float)uv.y); // glTF origin is top-left
 					}
-					if (k % 3 == 0 && !finish_triangle(&vs[k - 3])) bad_geometry = 1;
+					if (k % 3 == 0) {
+						if (mirrored) { vertex tmp = vs[k - 2]; vs[k - 2] = vs[k - 1]; vs[k - 1] = tmp; }
+						if (!finish_triangle(&vs[k - 3])) bad_geometry = 1;
+					}
 				}
 			}
 			if (bad_geometry) { free(vs); free(idx); free(tri_idx); ufbx_free_scene(scene); free(materials); free(texture_of_file); free(prim.data); free(tex.data); return send_failure(ST_INVALID_FBX, "Non-finite vertex position"); }
-			if (k != corners) { free(vs); free(idx); prim.failed = 1; break; }
+			if (k != corners) { free(vs); free(idx); internal_error = 1; break; }
 			ufbx_vertex_stream stream = { vs, corners, sizeof(vertex) };
 			ufbx_error gerr;
 			memset(&gerr, 0, sizeof gerr);
 			size_t unique = ufbx_generate_indices(&stream, 1, idx, corners, NULL, &gerr);
-			if (gerr.type != UFBX_ERROR_NONE) { free(vs); free(idx); prim.failed = 1; break; }
+			if (gerr.type != UFBX_ERROR_NONE) { free(vs); free(idx); internal_error = 1; break; }
 
 			// Material for this part: node override first, then mesh slot.
 			uint32_t mat_index = (uint32_t)scene->materials.count; // default
@@ -334,16 +344,21 @@ int main(void) {
 			if (mat) {
 				mat_index = (uint32_t)mat->element.typed_id;
 				const ufbx_material_map *bc = &mat->pbr.base_color;
+				// FBX DiffuseFactor scales DiffuseColor (and the texture); glTF has one baseColorFactor.
+				double factor = mat->pbr.base_factor.has_value ? mat->pbr.base_factor.value_real : 1.0;
+				if (!isfinite(factor)) factor = 1.0;
 				if (bc->has_value) {
-					materials[mat_index].base_color[0] = clamp01((float)bc->value_vec4.x);
-					materials[mat_index].base_color[1] = clamp01((float)bc->value_vec4.y);
-					materials[mat_index].base_color[2] = clamp01((float)bc->value_vec4.z);
+					materials[mat_index].base_color[0] = clamp01((float)(bc->value_vec4.x * factor));
+					materials[mat_index].base_color[1] = clamp01((float)(bc->value_vec4.y * factor));
+					materials[mat_index].base_color[2] = clamp01((float)(bc->value_vec4.z * factor));
+				} else {
+					for (int c = 0; c < 3; c++) materials[mat_index].base_color[c] = clamp01((float)factor);
 				}
 				const ufbx_texture *t = bc->texture_enabled ? bc->texture : NULL;
 				if (t && t->type == UFBX_TEXTURE_FILE && materials[mat_index].texture < 0) {
 					const ufbx_blob *c = &t->content;
 					if (c->size && (is_png(c) || is_jpeg(c))) {
-						size_t fi2 = t->file_index == UFBX_NO_INDEX ? scene->texture_files.count : t->file_index;
+						size_t fi2 = t->file_index == UFBX_NO_INDEX ? scene->texture_files.count + t->element.typed_id : t->file_index;
 						if (texture_of_file[fi2] < 0) {
 							buf_u32(&tex, is_png(c) ? 0u : 1u);
 							buf_u32(&tex, (uint32_t)c->size);
@@ -380,10 +395,11 @@ int main(void) {
 	ufbx_free_scene(scene);
 	scene = NULL;
 
-	if (prim.failed || tex.failed) {
-		int budget = prim.failed == 2 || tex.failed == 2;
+	if (internal_error || prim.failed || tex.failed) {
+		int over_limit = prim.failed == 2 || tex.failed == 2;
 		free(prim.data); free(tex.data); free(materials); free(texture_of_file);
-		return send_failure(budget ? ST_BUDGET : ST_BUDGET, budget ? "output exceeds budget" : "out of memory");
+		if (internal_error) return send_failure(ST_INTERNAL, "internal conversion error");
+		return send_failure(ST_BUDGET, over_limit ? "output exceeds budget" : "out of memory");
 	}
 	if (primitive_count == 0) h.flags |= FL_NO_GEOMETRY;
 	h.material_count = material_count;

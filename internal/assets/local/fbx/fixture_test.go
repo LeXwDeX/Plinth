@@ -250,10 +250,14 @@ func pProp(name, typ, label, flags string, vals ...any) *fnode {
 	return n("P", props...)
 }
 
-func tinyPNG() []byte {
-	img := image.NewNRGBA(image.Rect(0, 0, 2, 2))
-	img.Set(0, 0, color.NRGBA{255, 0, 0, 255})
-	img.Set(1, 1, color.NRGBA{0, 0, 255, 255})
+func tinyPNG() []byte { return pngOf(2, color.NRGBA{255, 0, 0, 255}) }
+
+// pngOf returns a size x size PNG whose first pixel has colour c; different
+// (size, colour) pairs give different bytes.
+func pngOf(size int, c color.NRGBA) []byte {
+	img := image.NewNRGBA(image.Rect(0, 0, size, size))
+	img.Set(0, 0, c)
+	img.Set(size-1, size-1, color.NRGBA{0, 0, 255, 255})
 	var b bytes.Buffer
 	if err := png.Encode(&b, img); err != nil {
 		panic(err)
@@ -273,6 +277,10 @@ type sceneOpts struct {
 	twoMaterials bool // faces 0-2 use the blue material, faces 3-5 a red second one
 	texBytes     int  // when > 0 the embedded image is padded to this many bytes (PNG signature + noise)
 	animKeys     int  // when > 0 the Bone2 curve gets this many keys
+
+	mirrorX      bool    // cube node has Lcl Scaling (-1, 1, 1): a negative-determinant node transform
+	diffuseFact  float64 // when > 0 the first material carries a DiffuseFactor of this value
+	anonTextures bool    // twoMaterials: each material gets its own embedded PNG with no file name at all
 }
 
 func oname(o sceneOpts, class, name string) string {
@@ -305,6 +313,9 @@ func cube() (verts []float64, poly []int32, normals []float64, uvs []float64) {
 	}
 	return
 }
+
+// anonPNG is the embedded image of the i-th anonymous texture.
+func anonPNG(i int, c color.NRGBA) []byte { return pngOf(2+i, c) }
 
 func identity() []float64 { return translation(0, 0, 0) }
 func translation(x, y, z float64) []float64 {
@@ -344,11 +355,17 @@ func buildScene(o sceneOpts) []*fnode {
 	)
 	geom.deflate = o.deflate
 	cubeT := []any{100.0, 0.0, 0.0} // node translation in file units
+	modelProps := n("Properties70").add(pProp("Lcl Translation", "Lcl Translation", "", "A", cubeT...))
+	if o.mirrorX {
+		modelProps.add(pProp("Lcl Scaling", "Lcl Scaling", "", "A", -1.0, 1.0, 1.0))
+	}
 	model := n("Model", int64(2001), oname(o, "Model", "Cube"), "Mesh").add(
-		n("Version", int32(232)),
-		n("Properties70").add(pProp("Lcl Translation", "Lcl Translation", "", "A", cubeT...)),
+		n("Version", int32(232)), modelProps,
 		n("Shading", true), n("Culling", "CullingOff"))
 	matProps := n("Properties70").add(pProp("DiffuseColor", "Color", "", "A", 0.2, 0.4, 0.8))
+	if o.diffuseFact > 0 {
+		matProps.add(pProp("DiffuseFactor", "Number", "", "A", o.diffuseFact))
+	}
 	material := n("Material", int64(3001), oname(o, "Material", "Mat"), "").add(
 		n("Version", int32(102)), n("ShadingModel", "phong"), n("MultiLayer", int32(0)), matProps)
 
@@ -364,6 +381,22 @@ func buildScene(o sceneOpts) []*fnode {
 			n("Version", int32(102)), n("ShadingModel", "phong"), n("MultiLayer", int32(0)),
 			n("Properties70").add(pProp("DiffuseColor", "Color", "", "A", 1.0, 0.0, 0.0))))
 		oo(3002, 2001)
+		if o.anonTextures {
+			// Embedded images with no FileName/RelativeFilename: ufbx gives these textures no file index.
+			for i, c := range []color.NRGBA{{255, 0, 0, 255}, {0, 255, 0, 255}} {
+				vid, tid := int64(5101+i), int64(4101+i)
+				objects.add(
+					n("Video", vid, oname(o, "Video", "Anon"+strconv.Itoa(i)), "Clip").add(
+						n("Type", "Clip"), n("Properties70"), n("UseMipMap", int32(0)),
+						n("Filename", ""), n("RelativeFilename", ""), n("Content", anonPNG(i, c))),
+					n("Texture", tid, oname(o, "Texture", "Anon"+strconv.Itoa(i)), "").add(
+						n("Type", "TextureVideoClip"), n("Version", int32(202)), n("TextureName", oname(o, "Texture", "Anon"+strconv.Itoa(i))),
+						n("Properties70"), n("Media", oname(o, "Video", "Anon"+strconv.Itoa(i))),
+						n("FileName", ""), n("RelativeFilename", "")))
+				oo(vid, tid)
+				op(tid, 3001+int64(i), "DiffuseColor")
+			}
+		}
 	}
 
 	if o.texture {

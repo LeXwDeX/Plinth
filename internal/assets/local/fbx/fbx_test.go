@@ -1,9 +1,11 @@
 package fbx_test
 
 import (
+	"bytes"
 	"context"
 	"encoding/binary"
 	"errors"
+	"image/color"
 	"math"
 	"os"
 	"path/filepath"
@@ -221,6 +223,82 @@ func TestExtractHandednessAndWinding(t *testing.T) {
 				t.Fatalf("winding disagrees with normals on %d of %d triangles", bad, total)
 			}
 		})
+	}
+}
+
+// A node with a negative-determinant transform (mirror scale) mirrors the baked
+// positions, so the triangle winding must be swapped back to stay consistent with
+// the (inverse-transpose) normals; otherwise the mesh renders inside out.
+func TestExtractMirroredNodeKeepsWindingAndNormals(t *testing.T) {
+	for name, o := range map[string]sceneOpts{
+		"mirror":                  {mirrorX: true},
+		"mirror z-up":             {mirrorX: true, zUp: true},
+		"mirror in left-handed":   {mirrorX: true, leftHanded: true},
+		"mirror in left-handed z": {mirrorX: true, leftHanded: true, zUp: true},
+		"mirror skinned":          {mirrorX: true, skin: true},
+		"mirror ascii":            {mirrorX: true, binary: false},
+	} {
+		t.Run(name, func(t *testing.T) {
+			raw := binaryFixture(o)
+			if name == "mirror ascii" {
+				raw = asciiFixture(o)
+			}
+			r := extract(t, raw)
+			bad, total := windingMatchesNormals(r)
+			if bad != 0 || total != 12 {
+				t.Fatalf("mirrored node: winding disagrees with normals on %d of %d triangles", bad, total)
+			}
+			// Normals themselves must still point away from the cube centre.
+			lo, hi := bounds(r)
+			var c [3]float64
+			for k := range c {
+				c[k] = (lo[k] + hi[k]) / 2
+			}
+			for _, p := range r.Primitives {
+				for i := 0; i+2 < len(p.Positions); i += 3 {
+					d := 0.0
+					for k := 0; k < 3; k++ {
+						d += (float64(p.Positions[i+k]) - c[k]) * float64(p.Normals[i+k])
+					}
+					if d <= 0 {
+						t.Fatalf("vertex %d normal points into the cube", i/3)
+					}
+				}
+			}
+		})
+	}
+}
+
+// Embedded images without any file name get no ufbx file index; each material
+// must still receive its own image rather than the first one seen.
+func TestExtractAnonymousEmbeddedTexturesStaySeparate(t *testing.T) {
+	r := extract(t, binaryFixture(sceneOpts{twoMaterials: true, anonTextures: true}))
+	if len(r.Primitives) != 2 || len(r.Textures) != 2 {
+		t.Fatalf("want 2 primitives and 2 textures, got %d and %d", len(r.Primitives), len(r.Textures))
+	}
+	for i, wantColor := range []color.NRGBA{{255, 0, 0, 255}, {0, 255, 0, 255}} {
+		m := r.Materials[r.Primitives[i].Material]
+		if m.Texture < 0 || int(m.Texture) >= len(r.Textures) {
+			t.Fatalf("primitive %d has no texture: %+v", i, m)
+		}
+		if !bytes.Equal(r.Textures[m.Texture].Data, anonPNG(i, wantColor)) {
+			t.Fatalf("primitive %d got the wrong image (texture %d)", i, m.Texture)
+		}
+	}
+}
+
+// FBX DiffuseFactor scales the diffuse colour (glTF baseColorFactor is the product).
+func TestExtractBaseColorAppliesDiffuseFactor(t *testing.T) {
+	r := extract(t, binaryFixture(sceneOpts{diffuseFact: 0.5}))
+	m := r.Materials[r.Primitives[0].Material]
+	want := [3]float64{0.1, 0.2, 0.4}
+	for k := 0; k < 3; k++ {
+		if !near(float64(m.BaseColor[k]), want[k]) {
+			t.Fatalf("base colour %v, want %v (DiffuseColor * DiffuseFactor)", m.BaseColor, want)
+		}
+	}
+	if m.BaseColor[3] != 1 {
+		t.Fatalf("alpha %v", m.BaseColor[3])
 	}
 }
 
