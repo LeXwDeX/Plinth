@@ -488,7 +488,7 @@ def route_unconfirmed(evidence, current):
 
 
 def alternate_routes(offering, used):
-    """The other routes a job of this Offering may live on: the Catalog's current route and the one before #835/#943/#944/#945,
+    """The other routes a job of this Offering may live on: the Catalog's current route and the one before #835/#943/#944/#945/#946,
     minus the route tried. Empty when the Offering has one route only or is unknown."""
     return sorted({path for path in (UPSTREAM_PATH.get(offering), LEGACY_V1_PATH.get(offering)) if path and path != used})
 

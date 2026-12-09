@@ -170,3 +170,158 @@ func TestPrintReportDeclarationAndWireBudgetsFailClosed(t *testing.T) {
 		t.Fatal("repair without required model accepted")
 	}
 }
+
+// #946: the v2 task object follows the official TaskBase rule "New fields can
+// appear at any time, so ignore fields you don't know", so unknown fields
+// (including a _version the v2 page does not list) are ignored. Known fields of
+// the wrong type and missing required fields still fail closed. The frozen v1
+// route keeps its strict decoding.
+func reportOfferingV2(kind string) generation.Offering {
+	offering := reportOffering(kind)
+	var options map[string]any
+	_ = json.Unmarshal(offering.ProviderOptions, &options)
+	options["api_version"] = "v2"
+	options["task_endpoint"] = "tasks"
+	if kind == "repair" {
+		options["result_assets"] = []map[string]string{{"path": "output.model_urls", "role": "model", "mode": "map"}}
+	}
+	offering.ProviderOptions, _ = json.Marshal(options)
+	return offering
+}
+
+func v2ReportClaims(t *testing.T, kind, body string) ([]generation.ArtifactClaim, error) {
+	t.Helper()
+	offering := reportOfferingV2(kind)
+	var options wireOptions
+	if err := json.Unmarshal(offering.ProviderOptions, &options); err != nil {
+		t.Fatal(err)
+	}
+	var response taskResponse
+	if err := json.Unmarshal([]byte(body), &response); err != nil {
+		t.Fatal("fixture malformed")
+	}
+	return response.reportClaims("attempt", offering, options)
+}
+
+const analysisWireV2 = `{"status":"error","issue_count":1,"error_count":1,"warning_count":0,"metrics":{"is_watertight":false,"volume":-2.5,"non_manifold_edges":0,"degenerate_faces":0,"holes":0},"intended_print":{"printer_type":"sla","height_mm":90,"wall_thickness_mm":0.8},"evaluated_at":1700000001000}`
+const repairWireV2 = `{"route":"thin_wall","applied":false,"faces_before":12,"faces_after":12,"thin_area_ratio_before":0.08,"thin_area_ratio_after":0.08}`
+
+func v2Body(output, intended string) string {
+	body := `{"id":"t","type":"print-repair","status":"SUCCEEDED","new_task_field":{"x":1},"output":` + output
+	if intended != "" {
+		body += `,"intended_print":` + intended
+	}
+	return body + `}`
+}
+
+func TestPrintReportV2IgnoresUnknownFields946(t *testing.T) {
+	analysis := map[string]string{
+		"plain":               `{"printability":` + analysisWireV2 + `}`,
+		"unknown top field":   `{"printability":` + strings.TrimSuffix(analysisWireV2, "}") + `,"new_metric":{"a":[1,2]}},"new_output_field":true}`,
+		"unknown nested":      `{"printability":` + strings.Replace(strings.Replace(analysisWireV2, `"holes":0`, `"holes":0,"shells":3`, 1), `"wall_thickness_mm":0.8`, `"wall_thickness_mm":0.8,"unit":"mm"`, 1) + `}`,
+		"_version string":     `{"printability":{"_version":"v1",` + strings.TrimPrefix(analysisWireV2, "{") + `}`,
+		"_version non-string": `{"printability":{"_version":2,` + strings.TrimPrefix(analysisWireV2, "{") + `}`,
+	}
+	for name, output := range analysis {
+		t.Run("analysis "+name, func(t *testing.T) {
+			claims, err := v2ReportClaims(t, "analysis", v2Body(output, ""))
+			if err != nil || len(claims) != 1 {
+				t.Fatalf("claims=%#v err=%v", claims, err)
+			}
+			raw := string(claims[0].Inline)
+			for _, leaked := range []string{"new_metric", "shells", "unit", "_version", "new_output_field", "new_task_field"} {
+				if strings.Contains(raw, leaked) {
+					t.Fatalf("unknown field %q reached the normalized report: %s", leaked, raw)
+				}
+			}
+			if !strings.Contains(raw, `"status":"error"`) || !strings.Contains(raw, `"printer_type":"sla"`) {
+				t.Fatal(raw)
+			}
+		})
+	}
+	for name, body := range map[string]string{
+		"unknown report field": v2Body(`{"print_repair_report":`+strings.TrimSuffix(repairWireV2, "}")+`,"new_detail":"x"}}`, `{"printer_type":"fdm","height_mm":50,"wall_thickness_mm":1.2,"new_hint":1}`),
+		"unknown output field": v2Body(`{"print_repair_report":`+repairWireV2+`,"model_urls":{"glb":"https://assets.meshy.ai/a.glb"},"new_output":[]}`, ""),
+	} {
+		t.Run("repair "+name, func(t *testing.T) {
+			claims, err := v2ReportClaims(t, "repair", body)
+			if err != nil || len(claims) != 1 {
+				t.Fatalf("claims=%#v err=%v", claims, err)
+			}
+			raw := string(claims[0].Inline)
+			if !strings.Contains(raw, `"details_status":"reported"`) || strings.Contains(raw, "new_") {
+				t.Fatal(raw)
+			}
+		})
+	}
+}
+
+func TestPrintReportV2StillRejectsWrongTypesAndMissingFields946(t *testing.T) {
+	for name, output := range map[string]string{
+		"no output":             `null`,
+		"no printability":       `{}`,
+		"printability null":     `{"printability":null}`,
+		"output wrong type":     `[]`,
+		"status wrong type":     `{"printability":` + strings.Replace(analysisWireV2, `"status":"error"`, `"status":3`, 1) + `}`,
+		"count wrong type":      `{"printability":` + strings.Replace(analysisWireV2, `"issue_count":1`, `"issue_count":"1"`, 1) + `}`,
+		"metric wrong type":     `{"printability":` + strings.Replace(analysisWireV2, `"is_watertight":false`, `"is_watertight":"no"`, 1) + `}`,
+		"printer wrong type":    `{"printability":` + strings.Replace(analysisWireV2, `"printer_type":"sla"`, `"printer_type":["sla"]`, 1) + `}`,
+		"status missing":        `{"printability":` + strings.Replace(analysisWireV2, `"status":"error",`, ``, 1) + `}`,
+		"status unknown value":  `{"printability":` + strings.Replace(analysisWireV2, `"status":"error"`, `"status":"broken"`, 1) + `}`,
+		"metrics missing":       `{"printability":` + strings.Replace(analysisWireV2, `"metrics":{"is_watertight":false,"volume":-2.5,"non_manifold_edges":0,"degenerate_faces":0,"holes":0},`, ``, 1) + `}`,
+		"metric missing":        `{"printability":` + strings.Replace(analysisWireV2, `"holes":0`, `"shells":0`, 1) + `}`,
+		"counts partly missing": `{"printability":` + strings.Replace(analysisWireV2, `"warning_count":0,`, ``, 1) + `}`,
+	} {
+		t.Run("analysis "+name, func(t *testing.T) {
+			if claims, err := v2ReportClaims(t, "analysis", v2Body(output, "")); err == nil || len(claims) != 0 {
+				t.Fatalf("claims=%#v err=%v", claims, err)
+			}
+		})
+	}
+	for name, body := range map[string]string{
+		"faces wrong type":    v2Body(`{"print_repair_report":`+strings.Replace(repairWireV2, `"faces_before":12`, `"faces_before":"12"`, 1)+`}`, ""),
+		"applied missing":     v2Body(`{"print_repair_report":`+strings.Replace(repairWireV2, `"applied":false,`, ``, 1)+`}`, ""),
+		"route unknown value": v2Body(`{"print_repair_report":`+strings.Replace(repairWireV2, `"thin_wall"`, `"other"`, 1)+`}`, ""),
+		"intended wrong type": v2Body(`{"print_repair_report":`+repairWireV2+`}`, `{"printer_type":"fdm","height_mm":"50"}`),
+		"intended no printer": v2Body(`{"print_repair_report":`+repairWireV2+`}`, `{"height_mm":50,"new_hint":1}`),
+	} {
+		t.Run("repair "+name, func(t *testing.T) {
+			if claims, err := v2ReportClaims(t, "repair", body); err == nil || len(claims) != 0 {
+				t.Fatalf("claims=%#v err=%v", claims, err)
+			}
+		})
+	}
+}
+
+func TestPrintReportV1StaysStrict946(t *testing.T) {
+	for name, body := range map[string]string{
+		"no _version":     `{"printability":` + strings.Replace(analysisWire, `"_version":"v1",`, ``, 1) + `}`,
+		"_version number": `{"printability":` + strings.Replace(analysisWire, `"v1"`, `1`, 1) + `}`,
+		"_version null":   `{"printability":` + strings.Replace(analysisWire, `"v1"`, `null`, 1) + `}`,
+		"unknown nested":  `{"printability":` + strings.Replace(analysisWire, `"holes":0`, `"holes":0,"shells":3`, 1) + `}`,
+	} {
+		t.Run("analysis "+name, func(t *testing.T) {
+			var response taskResponse
+			if json.Unmarshal([]byte(body), &response) != nil {
+				t.Fatal("fixture malformed")
+			}
+			if claims, err := response.claims("attempt", reportOffering("analysis")); err == nil || len(claims) != 0 {
+				t.Fatalf("claims=%#v err=%v", claims, err)
+			}
+		})
+	}
+	for name, body := range map[string]string{
+		"unknown report field":   `{"print_repair_report":` + strings.TrimSuffix(repairWireV2, "}") + `,"new_detail":"x"}}`,
+		"unknown intended field": `{"intended_print":{"printer_type":"fdm","new_hint":1}}`,
+	} {
+		t.Run("repair "+name, func(t *testing.T) {
+			var response taskResponse
+			if json.Unmarshal([]byte(body), &response) != nil {
+				t.Fatal("fixture malformed")
+			}
+			if claims, err := response.claims("attempt", reportOffering("repair")); err == nil || len(claims) != 0 {
+				t.Fatalf("claims=%#v err=%v", claims, err)
+			}
+		})
+	}
+}
