@@ -260,6 +260,11 @@ func (a *Adapter) ValidateInput(ctx context.Context, request generation.InputVal
 	if err != nil {
 		return modelSourceFailure(generation.ErrUnavailable, err)
 	}
+	if !bound {
+		if err := checkSavedModelFormats(request); err != nil {
+			return err
+		}
+	}
 	if !bound || c.taskRoute(request) {
 		// A source task travels as input_task_id: no bytes are inlined, and the
 		// step's source_model_limit is checked on the GLB the Task delivered.
@@ -267,6 +272,39 @@ func (a *Adapter) ValidateInput(ctx context.Context, request generation.InputVal
 	}
 	_, err = a.readProfiledModel(ctx, request, c)
 	return err
+}
+
+// checkSavedModelFormats refuses a model a platform Task delivered (Role "model")
+// whose type is not one the step's source-asset parameter declares (#1017). A
+// step without a model_input_profile inlines the file as a data URI, which the
+// official v2 pages say holds a GLB or glTF file only: a model in another format
+// (FBX, OBJ, STL) is refused here, before approval, instead of by the upstream
+// after it. A direct upload (no Role) is bound by the upload profile where it
+// is resolved, and a parameter that declares no media types accepts any.
+func checkSavedModelFormats(request generation.InputValidationRequest) error {
+	for _, p := range request.Offering.Parameters {
+		if role, source := schema.SourceParameterRole(p); !source || role != schema.SemanticSourceAsset || p.Type != "asset" || len(p.MediaTypes) == 0 {
+			continue
+		}
+		formats := make([]string, 0, len(p.Extensions))
+		for _, extension := range p.Extensions {
+			formats = append(formats, strings.ToUpper(strings.TrimPrefix(extension, ".")))
+		}
+		if len(formats) == 0 {
+			formats = p.MediaTypes
+		}
+		for _, asset := range request.InputAssets[p.Name] {
+			if asset.Role != "model" || slices.ContainsFunc(p.MediaTypes, func(mediaType string) bool {
+				return strings.EqualFold(strings.TrimSpace(mediaType), strings.TrimSpace(asset.MediaType))
+			}) {
+				continue
+			}
+			return inputRefusal(request.Offering, schema.InputRefusalMediaType, schema.InputRefusalValues{
+				MediaType: asset.MediaType, Formats: strings.Join(formats, ", "),
+			}, generation.ErrInvalidInput, nil)
+		}
+	}
+	return nil
 }
 
 // profiledModelWireValue validates and encodes the same single read buffer.

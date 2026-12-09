@@ -1690,6 +1690,21 @@ func validateTaskSourceParameter(parameter schemacontract.Parameter) error {
 			return fmt.Errorf("参数 %q 的 source_input_rules[%d].message 必须是不含首尾空白与花括号、不超过 %d 个字符的完整说明",
 				parameter.Name, index, maxSourceInputRuleMessageRunes)
 		}
+		// through (#1017) names the steps that keep a model's faces; the lineage
+		// walk reads the Task parameter each of them names its source by.
+		if through := rule.Through; through != nil {
+			if len(through.Offerings) == 0 || strings.TrimSpace(through.Parameter) == "" {
+				return fmt.Errorf("参数 %q 的 source_input_rules[%d].through 必须声明 offerings 与 parameter", parameter.Name, index)
+			}
+			listed := map[schemacontract.OfferingID]bool{}
+			for _, id := range through.Offerings {
+				if !slices.Contains(parameter.TaskOfferings, id) || listed[id] {
+					return fmt.Errorf("参数 %q 的 source_input_rules[%d].through.offerings 的 %q 必须是 task_offerings 中的不重复项",
+						parameter.Name, index, id)
+				}
+				listed[id] = true
+			}
+		}
 	}
 	if parameter.TaskSourceKind != schemacontract.TaskSourceAssets {
 		return nil
@@ -1757,6 +1772,14 @@ func validateSourceInputRuleReferences(
 ) error {
 	for ruleIndex, rule := range parameter.SourceInputRules {
 		path := fmt.Sprintf("Offering %q 参数 %q 的 source_input_rules[%d]", offering.ID, parameter.Name, ruleIndex)
+		if through := rule.Through; through != nil {
+			for _, id := range through.Offerings {
+				target, ok := offeringParameter(offerings[id].Parameters, through.Parameter)
+				if !ok || target.Type != "task" || target.TaskSourceKind == schemacontract.TaskSourceAssets {
+					return fmt.Errorf("%s 的 through.parameter %q 不是 Offering %q 的上游任务来源参数", path, through.Parameter, id)
+				}
+			}
+		}
 		for _, condition := range rule.SourceConditions {
 			declared := false
 			for _, id := range parameter.TaskOfferings {

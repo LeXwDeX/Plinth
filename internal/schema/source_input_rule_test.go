@@ -67,3 +67,38 @@ func TestSourceInputRuleNeedsSourceConditions(t *testing.T) {
 		t.Fatal("a rule must need all of its source conditions")
 	}
 }
+
+// #1017: `through` names the steps that keep the faces of the model they take;
+// SourceHolds and RequestHolds are the two halves Refuses joins, so the kernel
+// can judge each Task of a lineage by the source conditions alone.
+func TestSourceInputRuleThroughDecodesAndHalvesJoin(t *testing.T) {
+	var rule schema.SourceInputRule
+	const declared = `{
+		"through": {"offerings": ["a/retexture"], "parameter": "source_task"},
+		"source_conditions": [{"parameter": "topology", "operator": "equals", "value": "quad"}],
+		"request_conditions": [{"parameter": "include_fingers", "operator": "truthy"}],
+		"message": "reason"
+	}`
+	if err := json.Unmarshal([]byte(declared), &rule); err != nil {
+		t.Fatal(err)
+	}
+	if rule.Through == nil || len(rule.Through.Offerings) != 1 || rule.Through.Offerings[0] != "a/retexture" || rule.Through.Parameter != "source_task" {
+		t.Fatalf("decoded through = %+v", rule.Through)
+	}
+	quad, triangle := map[string]any{"topology": "quad"}, map[string]any{"topology": "triangle"}
+	fingers := map[string]any{"include_fingers": true}
+	if !rule.SourceHolds(quad) || rule.SourceHolds(triangle) || rule.SourceHolds(nil) {
+		t.Fatal("SourceHolds must follow the source conditions")
+	}
+	if !rule.RequestHolds(fingers) || rule.RequestHolds(nil) {
+		t.Fatal("RequestHolds must follow the request conditions")
+	}
+	if !rule.Refuses(quad, fingers) || rule.Refuses(triangle, fingers) || rule.Refuses(quad, nil) {
+		t.Fatal("Refuses is the two halves together")
+	}
+	// A rule with no source conditions holds for no source, and one with no
+	// request conditions holds for every request.
+	if (schema.SourceInputRule{}).SourceHolds(quad) || !(schema.SourceInputRule{}).RequestHolds(nil) {
+		t.Fatal("an empty rule must hold for no source and every request")
+	}
+}

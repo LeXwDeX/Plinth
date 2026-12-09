@@ -463,7 +463,7 @@ func (m *Module) resolveTaskDependencies(
 		}
 		// A Task that fits the parameter can still be a source this request
 		// cannot use, judged by its own frozen input (#294).
-		if err := sourceInputRefusal(parameter, aggregate.Task, values); err != nil {
+		if err := m.sourceInputRefusal(ctx, parameter, aggregate.Task, values); err != nil {
 			return nil, err
 		}
 		boundSession := ""

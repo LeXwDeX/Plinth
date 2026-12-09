@@ -2464,7 +2464,7 @@ func TestDefaultCatalogOwnsLegacyRemeshSourcesAndMultipartProtocol(t *testing.T)
 		sourceParameters["source_task"].WireName != "input_task_id" ||
 		sourceParameters["source_url"].WireName != "model_url" ||
 		sourceParameters["source_asset"].WireName != "model_url" ||
-		len(sourceParameters["source_asset"].Extensions) != 5 ||
+		len(sourceParameters["source_asset"].Extensions) != 2 || // GLB and glTF only (#1017)
 		sourceParameters["source_asset"].MaxBytes != 70*1024*1024 {
 		t.Fatalf("remesh source schema = %#v", sourceParameters)
 	}
@@ -2551,7 +2551,7 @@ func TestDefaultCatalogOwnsLegacyRetextureInputsOutputsAndMultipartProtocol(t *t
 		parameters["source_task"].WireName != "input_task_id" ||
 		parameters["source_url"].WireName != "model_url" ||
 		parameters["source_asset"].WireName != "model_url" ||
-		len(parameters["source_asset"].Extensions) != 5 ||
+		len(parameters["source_asset"].Extensions) != 2 || // GLB and glTF only (#1017)
 		parameters["source_asset"].MaxBytes != 70*1024*1024 ||
 		// The v2 request names them texture_prompt and texture_image_url (#944).
 		parameters["prompt"].WireName != "texture_prompt" ||

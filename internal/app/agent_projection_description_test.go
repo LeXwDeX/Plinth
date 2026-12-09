@@ -56,6 +56,11 @@ func TestAgentOfferingProjectionCarriesTheSchemaDescription(t *testing.T) {
 	if !strings.Contains(remesh, "不保留贴图") || !strings.Contains(remesh, "尺寸") {
 		t.Fatalf("remesh description missing from list_offerings: %q", remesh)
 	}
+	// #1017: the Agent reads the order before it plans, not from a refusal: Meshy
+	// refuses a remesh of a retexture that kept its quads.
+	if !strings.Contains(remesh, "重拓扑要放在换贴图之前") || !strings.Contains(remesh, "保留了四边面的换贴图任务") {
+		t.Fatalf("remesh description does not tell the retexture order: %q", remesh)
+	}
 	if !strings.Contains(seen["tripo/geometry/decimate-triangle"], "带烘焙的减面") {
 		t.Fatalf("decimation description missing from list_offerings: %q", seen["tripo/geometry/decimate-triangle"])
 	}

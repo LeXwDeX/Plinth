@@ -20,6 +20,7 @@ import (
 	"net/url"
 	"os"
 	"path/filepath"
+	"slices"
 	"strings"
 	"sync"
 	"sync/atomic"
@@ -268,11 +269,20 @@ func TestHTTPVerticalSliceUploadSubmitObserveAndDownload(t *testing.T) {
 		len(modelTask.Assets) != 6 {
 		t.Fatalf("model task = %#v", modelTask)
 	}
+	// Remesh takes a GLB or glTF as its saved model (#1017), so the reuse below
+	// names the task's GLB, not whichever asset comes first.
+	glbIndex := slices.IndexFunc(modelTask.Assets, func(asset generation.Asset) bool {
+		return asset.Role == "model" && asset.MediaType == "model/gltf-binary"
+	})
+	if glbIndex < 0 {
+		t.Fatalf("model task has no GLB: %#v", modelTask.Assets)
+	}
+	glbID := string(modelTask.Assets[glbIndex].ID)
 	secondBody := `{
 		"capability":"remesh",
 		"offering_id":"meshy/processing/remesh",
 		"input":{"source_asset":"` +
-		string(modelTask.Assets[0].ID) + `"}
+		glbID + `"}
 	}`
 	response = doRequest(
 		t,
@@ -294,14 +304,14 @@ func TestHTTPVerticalSliceUploadSubmitObserveAndDownload(t *testing.T) {
 	if _, err := submitHarnessTask(t, module, context.Background(), generation.SubmitCommand{
 		OwnerID: "owner-a", Capability: generation.Remesh,
 		OfferingID: "meshy/processing/remesh",
-		Input:      json.RawMessage(`{"source_asset":"` + string(modelTask.Assets[0].ID) + `"}`),
+		Input:      json.RawMessage(`{"source_asset":"` + glbID + `"}`),
 	}); err != nil {
 		t.Fatalf("owned output Asset could not be reused: %v", err)
 	}
 	if _, err := submitHarnessTask(t, module, context.Background(), generation.SubmitCommand{
 		OwnerID: "owner-b", Capability: generation.Remesh,
 		OfferingID: "meshy/processing/remesh",
-		Input:      json.RawMessage(`{"source_asset":"` + string(modelTask.Assets[0].ID) + `"}`),
+		Input:      json.RawMessage(`{"source_asset":"` + glbID + `"}`),
 	}); err == nil {
 		t.Fatal("cross-owner output Asset was accepted")
 	}

@@ -67,7 +67,8 @@ func TestMeshy330ConvertOfferingFollowsTheDocumentedContract(t *testing.T) {
 	}
 	sourceAsset, ok := meshy330Parameter(convert, "source_asset")
 	if !ok || sourceAsset.Type != "asset" || sourceAsset.WireName != "model_url" || sourceAsset.MaxBytes != 70<<20 ||
-		!slices.Equal(sourceAsset.Extensions, []string{".glb", ".gltf", ".obj", ".fbx", ".stl"}) {
+		!slices.Equal(sourceAsset.Extensions, []string{".glb", ".gltf"}) ||
+		!slices.Equal(sourceAsset.MediaTypes, []string{"model/gltf-binary", "model/gltf+json"}) {
 		t.Fatalf("source_asset = %#v", sourceAsset)
 	}
 	formats, ok := meshy330Parameter(convert, "target_formats")
