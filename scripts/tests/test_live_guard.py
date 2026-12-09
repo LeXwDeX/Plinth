@@ -16,6 +16,7 @@ import subprocess
 import sys
 import tempfile
 import threading
+import types
 import unittest
 from unittest import mock
 
@@ -587,6 +588,40 @@ class BoundRunTest(unittest.TestCase):
         code, _, err, _ = self.run_chain(tripo, ["--only", "text_geo,i2mv"], [entry])
         self.assertEqual(code, 2)
         self.assertIn("step 'i2mv' sends POST /generation/image-to-multiview", err)
+
+    def test_the_bindings_are_read_from_the_target_revisions_catalog(self):
+        result = lambda code: types.SimpleNamespace(returncode=code)  # noqa: E731
+        self.assertIsNone(engine.target_catalog_problem({}))
+        self.assertIsNone(engine.target_catalog_problem({"EXPECT_SHA": "abc"}, run=lambda *a, **k: result(0)))
+        self.assertIn("differs from the target revision", engine.target_catalog_problem({"EXPECT_SHA": "abc"},
+                                                                                        run=lambda *a, **k: result(1)))
+        self.assertIn("fetch it first", engine.target_catalog_problem({"EXPECT_SHA": "abc"}, run=lambda *a, **k: result(128)))
+
+    def test_a_target_on_another_catalog_refuses_before_a_request(self):
+        entry = {"id": "hyper3d-x/rodin", "provider": "hyper3d", "api": "api-v2", "endpoints": ["POST /rodin"], "status": "gap"}
+        with mock.patch.object(engine, "target_catalog_problem", lambda environ: "the checkout's Catalog differs"):
+            code, out, err, _ = self.run_chain(hyper3d, ["--only", "text"], [entry])
+        self.assertEqual(code, 2)
+        self.assertIn("the checkout's Catalog differs", err)
+        self.assertEqual(out, "")
+
+    def test_a_bound_endpoint_with_real_entries_is_named(self):
+        real = {"id": "hyper3d-x/real", "provider": "hyper3d", "api": "api-v2", "endpoints": ["POST /rodin"], "status": "real"}
+        gap = dict(real, id="hyper3d-x/gap", status="gap")
+        register = {entry["id"]: entry for entry in (real, gap)}
+        self.assertEqual(engine.real_entries_on([("text", None, "POST /rodin")], "hyper3d", register),
+                         {"text": ["hyper3d-x/real"]})
+        self.assertEqual(engine.real_entries_on([("text", None, "POST /rodin")], "meshy", register), {})
+        body = "## 真实调用\n\nhyper3d-x/gap\n是否允许走真实：允许\n"
+        with Directory() as directory:
+            path = temp_register(directory, [gap, real])
+            with mock.patch.object(guard, "DEFAULT_REGISTER", path), mock.patch.object(guard, "read_issue_body", lambda n: body):
+                with contextlib.redirect_stdout(io.StringIO()) as out, contextlib.redirect_stderr(io.StringIO()) as err:
+                    code = hyper3d.main(["--live", "--live-issue", "1004", "--live-register", "hyper3d-x/gap",
+                                         "--only", "text"], {**ENV, **LIVE_SWITCHES})
+        out, err = out.getvalue(), err.getvalue()
+        self.assertEqual((code, err), (1, ""))
+        self.assertIn("NOTICE: step text: its endpoint already has real register entries (hyper3d-x/real)", out)
 
     def test_every_3d_step_of_the_three_chains_has_a_catalog_endpoint_some_register_entry_lists(self):
         register = guard.load_register(guard.DEFAULT_REGISTER)

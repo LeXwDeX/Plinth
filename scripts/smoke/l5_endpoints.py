@@ -31,6 +31,7 @@ import json
 import os
 import shutil
 import struct
+import subprocess
 import sys
 import tempfile
 import time
@@ -243,6 +244,45 @@ def live_endpoint(offering_id):
     options = (catalog_offerings().get(offering_id) or {}).get("provider_options") or {}
     endpoint = options.get("endpoint")
     return (options.get("api_version") or None, "POST /" + endpoint.strip("/")) if isinstance(endpoint, str) and endpoint else None
+
+
+CATALOG_PATH = "internal/catalog/default_catalog.json"
+
+
+def target_catalog_problem(environ, run=None):
+    """Why the checkout's Catalog may not be the target's (#1004): the bindings are read from this checkout, so when the
+    release tool names the target's revision (EXPECT_SHA) the Catalog file must be the same at that revision, or a step
+    could be bound to an endpoint or api_version the deployed service does not send. None when it is the same or no
+    revision is named (a direct run against a local stack)."""
+    revision = (environ.get("EXPECT_SHA") or "").strip()
+    if not revision:
+        return None
+    run = run or subprocess.run
+    try:
+        result = run(["git", "diff", "--quiet", revision, "--", CATALOG_PATH], cwd=REPO, capture_output=True, timeout=60)
+    except (OSError, subprocess.SubprocessError):
+        return "cannot compare the checkout's Catalog with the target revision (git is not usable)"
+    if result.returncode == 0:
+        return None
+    if result.returncode == 1:
+        return (f"the checkout's {CATALOG_PATH} differs from the target revision {revision[:12]}: the declaration would be "
+                "bound to endpoints the target may not send; check out the target revision first")
+    return f"cannot compare the checkout's Catalog with the target revision {revision[:12]} (fetch it first)"
+
+
+def real_entries_on(bindings, provider, register):
+    """{step: [register entry ids]} of the `real` entries that already list a bound step's endpoint (same Provider and
+    api version): one API is walked once, so the operator checks the declared call is another Offering or parameter
+    shape. A notice, not a refusal: the register does not record the Offering that made an entry real."""
+    found = {}
+    for label, version, endpoint in bindings:
+        ids = sorted(entry_id for entry_id, entry in register.items()
+                     if entry.get("provider") == provider and entry.get("status") == "real"
+                     and endpoint in (entry.get("endpoints") or [])
+                     and (not version or str(entry.get("api") or "").endswith(version)))
+        if ids:
+            found[label] = ids
+    return found
 
 
 def live_bindings(selected, only):
@@ -842,10 +882,14 @@ def execute(name, provider, steps, description, default_ceiling, unit_label, arg
     if shape == "live" and needs_3d_declaration(chosen):
         bindings, unbound = live_bindings(chosen, arguments.only_steps)
         declaration, refusal = live_guard.check_arguments(arguments, environ, provider, endpoints=bindings)
-        if refusal or unbound:
-            print(refusal or "refusing to run: " + unbound, file=sys.stderr)
+        mismatch = None if refusal or unbound else target_catalog_problem(environ)
+        if refusal or unbound or mismatch:
+            print(refusal or "refusing to run: " + (unbound or mismatch), file=sys.stderr)
             return 2
         print("# real 3D declaration: " + ", ".join(f"{label} -> {endpoint}" for label, _, endpoint in bindings), flush=True)
+        for label, ids in real_entries_on(bindings, provider, live_guard.load_register(live_guard.DEFAULT_REGISTER)).items():
+            print(f"NOTICE: step {label}: its endpoint already has real register entries ({', '.join(ids)}); one API is "
+                  "walked once, so make sure this call is another Offering or parameter shape", flush=True)
     report = common.Report(name, arguments.report)
     private = private_directory()
     print(f"# target shape {shape}; spending ceiling {arguments.ceiling}; raw files in a private directory "
