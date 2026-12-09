@@ -43,6 +43,8 @@ func TestConsumedCreditsFollowTheRequestOptions(t *testing.T) {
 		"meshy-t2 image-to-3d, 4k texture":                     {"/image-to-3d", map[string]any{"image_url": views[0], "ai_model": "meshy-t2", "texture_resolution": "4k"}, 15},
 		"multi-image 2k geometry, 2k texture, real":            {"/multi-image-to-3d", map[string]any{"image_urls": views, "ai_model": "meshy-7.1", "geometry_resolution": "2k", "texture_resolution": "2k"}, 35},
 		"multi-image 2k geometry, 8k texture":                  {"/multi-image-to-3d", map[string]any{"image_urls": views, "ai_model": "meshy-7.1", "geometry_resolution": "2k", "texture_resolution": "8k"}, 40},
+		"multi-image 2k geometry, texture off, 8k asked":       {"/multi-image-to-3d", map[string]any{"image_urls": views, "ai_model": "meshy-7.1", "geometry_resolution": "2k", "should_texture": false, "texture_resolution": "8k"}, 25},
+		"meshy-7.1 image-to-3d, texture off, 8k asked":         {"/image-to-3d", map[string]any{"image_url": views[0], "ai_model": "meshy-7.1", "should_texture": false, "texture_resolution": "8k"}, 20},
 		"multi-image standard, mesh only":                      {"/multi-image-to-3d", map[string]any{"image_urls": views, "should_texture": false}, 20},
 		"retexture 8k, real":                                   {"/retexture", map[string]any{"input_task_id": source, "text_style_prompt": "p", "ai_model": "meshy-7", "texture_resolution": "8k"}, 15},
 		"retexture 4k":                                         {"/retexture", map[string]any{"input_task_id": source, "text_style_prompt": "p", "texture_resolution": "4k"}, 10},

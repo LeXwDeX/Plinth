@@ -1,7 +1,7 @@
 {
   "version": 1,
   "application": {
-    "revision": "2026-12-09.944.3",
+    "revision": "2026-12-09.1006.1",
     "terminology": {
       "user_facing": [
         {
@@ -48579,7 +48579,7 @@
     },
     {
       "id": "meshy/meshy-7.1-multiview/image-to-3d",
-      "revision": "2026-12-09.943.1",
+      "revision": "2026-12-09.1006.1",
       "provider_id": "meshy",
       "provider_name": "Meshy AI",
       "provider_short_label": "MESHY",
@@ -49168,11 +49168,18 @@
             "id": "texture_8k",
             "label": "8K 纹理",
             "amount": "5",
-            "when": {
-              "parameter": "texture_resolution",
-              "operator": "equals",
-              "value": "8k"
-            }
+            "when_all": [
+              {
+                "parameter": "should_texture",
+                "operator": "equals",
+                "value": true
+              },
+              {
+                "parameter": "texture_resolution",
+                "operator": "equals",
+                "value": "8k"
+              }
+            ]
           },
           {
             "id": "ultra_geometry",

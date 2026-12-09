@@ -1447,8 +1447,8 @@
 #### `meshy-openapi-v2/image-to-3d-pricing` · pricing · constructed
 
 - 端点：`POST /image-to-3d`、`POST /multi-image-to-3d`
-- 行为：沿用 v1 的积分表（#943 没有重读 Pricing 页）：7.1 无贴图 20、2K/4K 贴图 30、8K 35，t2.5 无贴图 5、2K/4K 15、8K 20，meshy-smart-topology-latest 按 5 计；4k 几何、meshy-7.5、meshy-t3-preview 与低模的价格没有来源，fake 不另加价。
-- 依据：https://docs.meshy.ai/en/api/pricing（Pricing：Image to 3D（2026-11-30 复核，#626））
+- 行为：沿用 v1 的积分表（#943 迁移时没有重读 Pricing 页，#1006 于 2026-12-09 重读）：7.1 无贴图 20、2K/4K 贴图 30、8K 35，t2.5 无贴图 5、2K/4K 15、8K 20，meshy-smart-topology-latest 按 5 计；4k 几何、meshy-7.5、meshy-t3-preview 与低模的价格没有来源，fake 不另加价。关纹理（should_texture false）时 fake 按网格价计，不含任何纹理价，与 Catalog 报价同口径（#1006：多图 Offering 的 8K 纹理加价补上 should_texture 为 true 的条件，2026-12-09 重读 Pricing 页：7.1 无贴图 20、2K/4K 30、8K 35，多图同表，与 fake 一致；catalog 测试 TestMeshyNativeQuoteMatchesFakeConsumedCredits1006 逐组合对账报价与 core.Credits）。
+- 依据：https://docs.meshy.ai/en/api/pricing（Pricing：Image to 3D（2026-11-30 复核，#626；2026-12-09 复核，#1006））
 - 核对日期：2026-12-09
 - 没有真实样本的原因：v2 路由没有真实扣费过；v1 同 Offering 的价格有真实样本，v2 的新增组合没有
 
