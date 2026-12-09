@@ -47,3 +47,33 @@ func (orchestrator *Orchestrator) modelUsedNote(ctx context.Context, uses []Mode
 	return strings.ReplaceAll(orchestrator.text(ctx, messages.ModelUsedNote), "{models}",
 		strings.Join(items, orchestrator.text(ctx, messages.ModelUsedSeparator)))
 }
+
+// withModelUsedNote puts the closing model line at the end of a reply that
+// ended any way: a finished turn, a stop (#1087) or a turn that went on in the
+// background (#1087). The line is placed once: a reply that already ends with
+// it (a finalizer that runs again after a failed write) does not get a second,
+// and a reply that was empty becomes the line alone.
+func withModelUsedNote(content, note string) string {
+	if note == "" {
+		return content
+	}
+	if strings.TrimSpace(content) == "" {
+		return note
+	}
+	if strings.HasSuffix(content, note) {
+		return content
+	}
+	return content + "\n\n" + note
+}
+
+// withoutModelUsedNote removes the closing model line a finalizer wrote, so the
+// text ahead of it can be checked as it was before the line was added.
+func withoutModelUsedNote(content, note string) string {
+	if note == "" {
+		return content
+	}
+	if content == note {
+		return ""
+	}
+	return strings.TrimSuffix(content, "\n\n"+note)
+}

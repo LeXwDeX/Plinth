@@ -859,10 +859,11 @@ func validateChat(schema ChatSchema, content ContentSchema, runtime RuntimeSchem
 			return fmt.Errorf("tools[%d] require_unique_offering requires independent model selection", index)
 		}
 		if tool.CrossDomainModelFallback {
-			selectsModel := tool.RequireUserModel || tool.ModelArgument != ""
-			if !selectsModel || len(tool.Execution.Domains) != 1 ||
+			// A tool with no model_argument cannot declare require_user_model any
+			// more (#1087), so only the model argument selects the model here.
+			if tool.ModelArgument == "" || len(tool.Execution.Domains) != 1 ||
 				strings.TrimSpace(tool.ResultFields.Model) == "" || strings.TrimSpace(tool.ResultFields.ModelFallback) == "" {
-				return fmt.Errorf("tools[%d] cross_domain_model_fallback 需要 require_user_model 或 model_argument、单一 domain 与 result_fields.model/model_fallback", index)
+				return fmt.Errorf("tools[%d] cross_domain_model_fallback 需要 model_argument、单一 domain 与 result_fields.model/model_fallback", index)
 			}
 		}
 		switch tool.ResultAttachmentKind {

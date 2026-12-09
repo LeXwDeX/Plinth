@@ -1195,12 +1195,13 @@ func (executor *Executor) selectOffering(
 		}
 		return selected, nil
 	}
-	// A tool with no model argument that follows the user model (a Catalog
-	// that declares one) runs the workspace picker's value, and refuses a value
-	// no Offering of the capability carries: the value names a model this step
-	// cannot run. A tool that ignores the user model never reads the picker.
-	// The model-argument tools do not come here: chat.ResolveModel decides them
-	// and the picker's value is no layer of it (#810).
+	// A tool with no model argument that follows the user model would run the
+	// workspace picker's value, and refuse a value no Offering of the capability
+	// carries. Catalog validation no longer lets a Catalog declare such a tool
+	// (#1087: the picker's value is a display value, not a decision, #810), so
+	// only a hand-built tool reaches that branch. A tool that ignores the user
+	// model never reads the picker. The model-argument tools do not come here:
+	// chat.ResolveModel decides them and the picker's value is no layer of it.
 	workspace := strings.TrimSpace(model)
 	if tool.IgnoreUserModel {
 		workspace = ""
@@ -1283,10 +1284,18 @@ func (executor *Executor) userModel(command chat.ToolCommand) string {
 
 // retiredModelNote is the Schema note for a step that ran on the successor
 // of the retired model the person picked for the tool's domain (#329
-// follow-up): the service moved the pick when the turn started.
-func (executor *Executor) retiredModelNote(command chat.ToolCommand, offering generation.Offering) string {
+// follow-up): the service moved the pick when the turn started. It is the
+// person's decision that was moved, so the note is written only when the
+// person's own choice (the session lock, this turn's structured request) made
+// this step; a step the production purpose or the Offering default chose says
+// so in the reply's closing model line (#810), and "the model you picked was
+// retired" would contradict it (#1087).
+func (executor *Executor) retiredModelNote(command chat.ToolCommand, offering generation.Offering, choice *modelChoice) string {
 	template := executor.localized(command, executor.chat.Presentation.Messages.RetiredModelFallback)
 	if template == "" || command.Tool.ResultFields.ModelNote == "" || command.Tool.IgnoreUserModel {
+		return ""
+	}
+	if choice == nil || choice.Source != "user" || choice.Planned {
 		return ""
 	}
 	switched, ok := command.Options.RetiredModelFor(toolDomain(command))
@@ -2003,10 +2012,6 @@ func (executor *Executor) wait(
 		}
 	}
 	info.Fallback = executor.usedFallbackModel(command)
-	info.ModelNote = executor.retiredModelNote(command, offering)
-	if switchNote := executor.maskModelSwitchNote(ctx, command, offering); switchNote != "" {
-		info.ModelNote = strings.TrimSpace(strings.Join([]string{info.ModelNote, switchNote}, "\n"))
-	}
 	info.MaskNote = executor.maskNotAppliedNote(command, offering)
 	{
 		task, err := executor.gateway.Get(
@@ -2018,6 +2023,20 @@ func (executor *Executor) wait(
 			return executor.awaitTask(command, taskID, deadline, err)
 		}
 		info.ModelChoice = executor.modelChoiceFor(ctx, command, task.Offering, task.Input)
+		// The retired-model note needs who chose the model (#1087), so it is
+		// written once the Task's own Offering and input are known. A tool that
+		// reports no model_choice key gets no choice from modelChoiceFor, yet
+		// its note still depends on who chose: ask with the key set.
+		noteChoice := info.ModelChoice
+		if noteChoice == nil && command.Tool.ResultFields.ModelNote != "" {
+			probe := command
+			probe.Tool.ResultFields.ModelChoice = "model_choice"
+			noteChoice = executor.modelChoiceFor(ctx, probe, task.Offering, task.Input)
+		}
+		info.ModelNote = executor.retiredModelNote(command, offering, noteChoice)
+		if switchNote := executor.maskModelSwitchNote(ctx, command, offering, task.Input); switchNote != "" {
+			info.ModelNote = strings.TrimSpace(strings.Join([]string{info.ModelNote, switchNote}, "\n"))
+		}
 		info.ModelUse = executor.modelUseOf(command, task.Offering, info.ModelChoice)
 		info.PurposeBudgetNote = executor.purposeBudgetNote(command, task.Offering, task.Input)
 		status := executor.publicStates[task.State]

@@ -831,6 +831,9 @@ type fakeReferences struct {
 	// fail marks references the resolver cannot prove, like a deleted or
 	// expired picture.
 	fail map[string]bool
+	// perURL answers one asset for every picture, as the real resolver does,
+	// so the submitted input carries as many reference pictures as the call.
+	perURL bool
 }
 
 func (resolver *fakeReferences) Resolve(
@@ -844,6 +847,13 @@ func (resolver *fakeReferences) Resolve(
 		if resolver.fail[url] {
 			return nil, errors.New("reference picture unavailable")
 		}
+	}
+	if resolver.perURL {
+		assets := make([]generation.AssetID, len(urls))
+		for index := range urls {
+			assets[index] = generation.AssetID(fmt.Sprintf("configured-input-asset-%d", index+1))
+		}
+		return assets, nil
 	}
 	return []generation.AssetID{"configured-input-asset"}, nil
 }

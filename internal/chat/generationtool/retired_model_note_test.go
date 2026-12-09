@@ -9,20 +9,42 @@ import (
 	"github.com/LeXwDeX/Plinth/internal/generation"
 )
 
-// #329 follow-up C: when the turn's pick was a retired model that the
+// newRetiredNoteHarness is the cross-domain harness with the shipped contract
+// of the 3D tool back: the Agent's optional model argument and the layers of
+// chat.ResolveModel, not the legacy workspace-model contract the harness gives
+// it for the cross-domain tests (#1087).
+func newRetiredNoteHarness(t *testing.T, offerings ...generation.Offering) *crossDomainHarness {
+	t.Helper()
+	h := newCrossDomainHarness(t, offerings...)
+	product, err := catalog.LoadDefault()
+	if err != nil {
+		t.Fatal(err)
+	}
+	for _, candidate := range product.Application().Chat.Tools {
+		if candidate.Name == h.tool.Name {
+			h.tool = candidate
+		}
+	}
+	if h.tool.ModelArgument == "" || h.tool.RequireUserModel || h.tool.IgnoreUserModel {
+		t.Fatalf("the shipped 3D tool declares no model argument: %+v", h.tool)
+	}
+	return h
+}
+
+// #329 follow-up C, #1087: when the person's lock was a retired model that the
 // service moved to its successor, the generation step runs on the successor
 // and its result says so in the Schema's words, so the Agent tells the person.
-func TestStepOnTheSuccessorOfARetiredPickSaysSo(t *testing.T) {
-	h := newCrossDomainHarness(t,
+func TestStepOnTheSuccessorOfALockedRetiredModelSaysSo(t *testing.T) {
+	h := newRetiredNoteHarness(t,
 		generation.Offering{ID: "meshy/meshy-7.1/text-to-3d", ModelID: "meshy-7.1", ModelName: "Meshy 7.1", Default: true},
 	)
 	h.expectOffering("meshy/meshy-7.1/text-to-3d")
 	if h.tool.ResultFields.ModelNote == "" || !strings.Contains(h.chat.Presentation.Messages.RetiredModelFallback, "{from}") {
 		t.Fatalf("the 3D tool declares no model note: %+v / %q", h.tool.ResultFields, h.chat.Presentation.Messages.RetiredModelFallback)
 	}
-	_, payload := h.run(t, chat.TurnOptions{
-		CreativeDomain: "model-3d", AIModel: "meshy-7.1",
-		RetiredModels: []chat.RetiredModelSwitch{{Domain: "model-3d", From: "meshy-7", FromName: "Meshy 7", To: "meshy-7.1", ToName: "Meshy 7.1"}},
+	switched := []chat.RetiredModelSwitch{{Domain: "model-3d", From: "meshy-7", FromName: "Meshy 7", To: "meshy-7.1", ToName: "Meshy 7.1"}}
+	result, payload := h.run(t, chat.TurnOptions{
+		CreativeDomain: "model-3d", AIModel: "meshy-7.1", ExplicitModel3D: "meshy-7.1", RetiredModels: switched,
 	})
 	if h.gateway.submitted.OfferingID != "meshy/meshy-7.1/text-to-3d" {
 		t.Fatalf("submitted = %#v", h.gateway.submitted)
@@ -31,14 +53,17 @@ func TestStepOnTheSuccessorOfARetiredPickSaysSo(t *testing.T) {
 	if payload[h.tool.ResultFields.ModelNote] != want {
 		t.Fatalf("model note = %v, want %q (payload %v)", payload[h.tool.ResultFields.ModelNote], want, payload)
 	}
+	if result.ModelUse == nil || result.ModelUse.Source != "user" {
+		t.Fatalf("the lock decided this step: model use = %+v", result.ModelUse)
+	}
 
 	// A turn without a switch (or a switch for the other domain) has no note.
 	for name, options := range map[string]chat.TurnOptions{
-		"no switch": {CreativeDomain: "model-3d", AIModel: "meshy-7.1"},
-		"other domain": {CreativeDomain: "model-3d", AIModel: "meshy-7.1",
+		"no switch": {CreativeDomain: "model-3d", AIModel: "meshy-7.1", ExplicitModel3D: "meshy-7.1"},
+		"other domain": {CreativeDomain: "model-3d", AIModel: "meshy-7.1", ExplicitModel3D: "meshy-7.1",
 			RetiredModels: []chat.RetiredModelSwitch{{Domain: "image", From: "old", FromName: "Old", To: "new", ToName: "New"}}},
 	} {
-		h := newCrossDomainHarness(t,
+		h := newRetiredNoteHarness(t,
 			generation.Offering{ID: "meshy/meshy-7.1/text-to-3d", ModelID: "meshy-7.1", ModelName: "Meshy 7.1", Default: true},
 		)
 		h.expectOffering("meshy/meshy-7.1/text-to-3d")
@@ -46,6 +71,71 @@ func TestStepOnTheSuccessorOfARetiredPickSaysSo(t *testing.T) {
 		if _, noted := payload[h.tool.ResultFields.ModelNote]; noted {
 			t.Fatalf("%s: got a note %v", name, payload)
 		}
+	}
+}
+
+// #1087: the workspace picker's retired value is only a display value now. A
+// step that no lock and no structured request decided ran on the successor
+// because the purpose recommended it (or the Agent named it, or it is the
+// default): the reply's closing model line says which, and "the model you
+// picked is retired, this step used the successor" would contradict it.
+func TestRetiredPickNoteIsNotWrittenForAStepThePurposeOrTheAgentChose(t *testing.T) {
+	switched := []chat.RetiredModelSwitch{{Domain: "model-3d", From: "meshy-7", FromName: "Meshy 7", To: "meshy-7.1", ToName: "Meshy 7.1"}}
+	offering := generation.Offering{ID: "meshy/meshy-7.1/text-to-3d", ModelID: "meshy-7.1", ModelName: "Meshy 7.1", Default: true}
+	for name, testCase := range map[string]struct {
+		arguments  string
+		wantSource string
+	}{
+		"the purpose recommended the successor": {arguments: `{"prompt":"a stone fox"}`, wantSource: "profile"},
+		"the Agent named the successor":         {arguments: `{"prompt":"a stone fox","model":"meshy-7.1"}`, wantSource: "agent"},
+	} {
+		t.Run(name, func(t *testing.T) {
+			h := newRetiredNoteHarness(t, offering)
+			h.expectOffering("meshy/meshy-7.1/text-to-3d")
+			h.arguments = testCase.arguments
+			// The picker still shows the successor, the session has no lock.
+			result, payload := h.run(t, chat.TurnOptions{CreativeDomain: "model-3d", AIModel: "meshy-7.1", RetiredModels: switched})
+			if h.gateway.submitted.OfferingID != "meshy/meshy-7.1/text-to-3d" {
+				t.Fatalf("submitted = %#v", h.gateway.submitted)
+			}
+			if result.ModelUse == nil || result.ModelUse.Source != testCase.wantSource {
+				t.Fatalf("model use = %+v, want source %q", result.ModelUse, testCase.wantSource)
+			}
+			if note, noted := payload[h.tool.ResultFields.ModelNote]; noted {
+				t.Fatalf("a step the lock did not decide got the retired-pick note %v", note)
+			}
+		})
+	}
+}
+
+// #1087: a tool that declares a model note but no model_choice result key
+// still says the person's retired lock moved: who chose the step is worked out
+// for the note even though the result does not report it. A step no lock
+// decided still has no note.
+func TestRetiredLockNoteWithoutAModelChoiceKey1087(t *testing.T) {
+	switched := []chat.RetiredModelSwitch{{Domain: "model-3d", From: "meshy-7", FromName: "Meshy 7", To: "meshy-7.1", ToName: "Meshy 7.1"}}
+	offering := generation.Offering{ID: "meshy/meshy-7.1/text-to-3d", ModelID: "meshy-7.1", ModelName: "Meshy 7.1", Default: true}
+	for name, testCase := range map[string]struct {
+		lock     string
+		wantNote bool
+	}{
+		"the lock decided": {lock: "meshy-7.1", wantNote: true},
+		"no lock":          {lock: "", wantNote: false},
+	} {
+		t.Run(name, func(t *testing.T) {
+			h := newRetiredNoteHarness(t, offering)
+			h.tool.ResultFields.ModelChoice = ""
+			h.expectOffering("meshy/meshy-7.1/text-to-3d")
+			result, payload := h.run(t, chat.TurnOptions{CreativeDomain: "model-3d", AIModel: "meshy-7.1",
+				ExplicitModel3D: testCase.lock, RetiredModels: switched})
+			if result.ModelUse != nil {
+				t.Fatalf("a tool without model_choice reported a model use: %+v", result.ModelUse)
+			}
+			_, noted := payload[h.tool.ResultFields.ModelNote]
+			if noted != testCase.wantNote {
+				t.Fatalf("model note present = %v, want %v (payload %v)", noted, testCase.wantNote, payload)
+			}
+		})
 	}
 }
 
@@ -70,12 +160,12 @@ func TestRetiredModelNoteTranslatesOnlySchemaNames(t *testing.T) {
 		t.Fatalf("need distinct default and English Schema names: %q/%q %q/%q", fromZH, fromEN, toZH, toEN)
 	}
 
-	h := newCrossDomainHarness(t,
+	h := newRetiredNoteHarness(t,
 		generation.Offering{ID: "meshy/meshy-7.1/text-to-3d", ModelID: "meshy-7.1", Default: true},
 	)
 	h.expectOffering("meshy/meshy-7.1/text-to-3d")
 	_, payload := h.run(t, chat.TurnOptions{
-		CreativeDomain: "model-3d", AIModel: "meshy-7.1", Locale: "en",
+		CreativeDomain: "model-3d", AIModel: "meshy-7.1", ExplicitModel3D: "meshy-7.1", Locale: "en",
 		RetiredModels: []chat.RetiredModelSwitch{{Domain: "model-3d", From: "meshy-7", FromName: fromZH,
 			To: "meshy-7.1", ToName: toZH}},
 	})
@@ -86,12 +176,12 @@ func TestRetiredModelNoteTranslatesOnlySchemaNames(t *testing.T) {
 	}
 
 	// A name that is not Schema copy is not translated.
-	h = newCrossDomainHarness(t,
+	h = newRetiredNoteHarness(t,
 		generation.Offering{ID: "meshy/meshy-7.1/text-to-3d", ModelID: "meshy-7.1", Default: true},
 	)
 	h.expectOffering("meshy/meshy-7.1/text-to-3d")
 	_, payload = h.run(t, chat.TurnOptions{
-		CreativeDomain: "model-3d", AIModel: "meshy-7.1", Locale: "en",
+		CreativeDomain: "model-3d", AIModel: "meshy-7.1", ExplicitModel3D: "meshy-7.1", Locale: "en",
 		RetiredModels: []chat.RetiredModelSwitch{{Domain: "model-3d", From: "meshy-7", FromName: "user named model",
 			To: "meshy-7.1", ToName: "user successor"}},
 	})

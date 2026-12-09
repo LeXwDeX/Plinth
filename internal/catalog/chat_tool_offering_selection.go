@@ -119,6 +119,21 @@ func validateChatToolModelSelection(tools []ChatToolSchema, offerings generation
 			if tool.ModelChoices != nil {
 				return fmt.Errorf("chat.tools[%d] 声明了 model_choices 却没有 model_argument", index)
 			}
+			// #1087: the workspace picker's value is a display value, not a
+			// decision (#810). A tool with no model argument that does not
+			// ignore the user's model would still read it to pick the model, so
+			// it has to say which: name the argument the Agent chooses by
+			// (model_argument, decided by the lock, the Agent, the purpose and
+			// the default) or ignore the user's model altogether.
+			if !tool.IgnoreUserModel {
+				return fmt.Errorf("chat.tools[%d]（%s）没有 model_argument 的工具必须声明 ignore_user_model：工作区选择器的值只是显示值，不能决定模型（#810）", index, tool.Name)
+			}
+			// require_user_model refuses a call while the picker is empty, and
+			// ignore_user_model never reads the picker: together the tool only
+			// ever refuses or ignores the value it demanded.
+			if tool.RequireUserModel {
+				return fmt.Errorf("chat.tools[%d]（%s）没有 model_argument 的工具不能声明 require_user_model：它已忽略用户模型（ignore_user_model），工作区选择器的值不能决定模型（#810）", index, tool.Name)
+			}
 			continue
 		}
 		if tool.OfferingArgument != "" || tool.OfferingFromSource != "" {

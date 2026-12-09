@@ -252,6 +252,12 @@ func (orchestrator *Orchestrator) finalizeBackgroundTurnOnce(ctx context.Context
 				"assistant_message_id", command.AssistantMessageID, "call_id", entry.CallID)
 		}
 	}
+	// Steps the turn finished before it went on in the background keep their
+	// closing model line (#1087); the waiting steps have no model to report
+	// yet. A finalizer that runs again (a retry, the restart) finds its own
+	// line at the end and writes it once.
+	modelNote := orchestrator.modelUsedNote(ctx, turn.Checkpoint.ModelUses)
+	assistant.Content = withoutModelUsedNote(assistant.Content, modelNote)
 	if policy := orchestrator.schema.Agent.BackgroundWait; policy != nil {
 		note := orchestrator.text(ctx, policy.TurnContent)
 		switch {
@@ -261,6 +267,7 @@ func (orchestrator *Orchestrator) finalizeBackgroundTurnOnce(ctx context.Context
 			assistant.Content += "\n" + note
 		}
 	}
+	assistant.Content = withModelUsedNote(assistant.Content, modelNote)
 	// Pictures that calls of this reply already returned stay with it.
 	for _, url := range turn.Checkpoint.ImageURLs {
 		known := false

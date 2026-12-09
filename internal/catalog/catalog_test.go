@@ -733,7 +733,7 @@ const minimalApplication = `"application":{
 			}
 		},
 		"tools":[{
-			"name":"refine_image","description":"configured tool","canvas_source":"bind",
+			"name":"refine_image","description":"configured tool","canvas_source":"bind","ignore_user_model":true,
 			"execution":{"implementation_key":"generation.execute","effects":["PAID_TASK"],"scope":"session","domains":["image"],"capabilities":["text-to-image"],"idempotency":"required","cancellation":"task","agent_scope":"2d"},
 			"capability":"text-to-image",
 			"fallback_capability":"text-to-image",

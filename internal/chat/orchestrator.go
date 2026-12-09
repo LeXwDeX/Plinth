@@ -776,10 +776,15 @@ func (orchestrator *Orchestrator) markActiveTurnCanceled(key, assistantMessageID
 // finalizeStoppedTurn 把被用户停止的轮次落成可见的停止终态：追加停止
 // 文案、写 done 事件并让 defer 以“未失败”收尾。不标记 failed，
 // 进程停机之外的停止不应把轮次伪装成错误。
+//
+// 停止前已成功交付的生成步骤确实运行过（其任务与资产仍在），所以末尾的
+// “本次使用的模型”一行同样要写（uses 是回合检查点里的 ModelUses，#1087）；
+// 注意停止的回复本身会清空 ImageURLs/Attachments，图片不随这条回复展示。
 func (orchestrator *Orchestrator) finalizeStoppedTurn(
 	ctx context.Context,
 	command ProcessTurn,
 	assistant *Message,
+	uses []ModelUse,
 ) error {
 	ctx = catalog.WithLocale(context.WithoutCancel(ctx), command.Options.Locale)
 	// A submit callback may have persisted a TaskID after Process copied the
@@ -814,12 +819,17 @@ func (orchestrator *Orchestrator) finalizeStoppedTurn(
 		return err
 	}
 	stopped := orchestrator.text(ctx, orchestrator.schema.Presentation.Messages.TurnStopped)
+	// A finalizer that runs again after a failed write already carries the
+	// model line: take it off before the stop text is checked, put it back last.
+	modelNote := orchestrator.modelUsedNote(ctx, uses)
+	assistant.Content = withoutModelUsedNote(assistant.Content, modelNote)
 	if assistant.Content == "" ||
 		assistant.Content == orchestrator.schema.State.PendingContent {
 		assistant.Content = stopped
 	} else if !strings.HasSuffix(assistant.Content, stopped) {
 		assistant.Content += "\n" + stopped
 	}
+	assistant.Content = withModelUsedNote(assistant.Content, modelNote)
 	assistant.ImageURLs = nil
 	assistant.Attachments = nil
 	if err := orchestrator.service.UpdateMessage(
@@ -1619,7 +1629,7 @@ func (orchestrator *Orchestrator) Process(
 	// ends with the inline_image reason and says so.
 	inlineImageReply := false
 	finalizeStop := func() error {
-		err := orchestrator.finalizeStoppedTurn(ctx, command, &assistant)
+		err := orchestrator.finalizeStoppedTurn(ctx, command, &assistant, turn.Checkpoint.ModelUses)
 		if err == nil {
 			stopFinalized = true
 		}
@@ -2470,13 +2480,7 @@ func (orchestrator *Orchestrator) Process(
 		assistant.Content += "\n\n" + orchestrator.withErrorReference(ctx, message, assistant.ID)
 	}
 	// #810: the server states which models the reply's steps ran on and why.
-	if note := orchestrator.modelUsedNote(ctx, turn.Checkpoint.ModelUses); note != "" {
-		if strings.TrimSpace(assistant.Content) == "" {
-			assistant.Content = note
-		} else {
-			assistant.Content += "\n\n" + note
-		}
-	}
+	assistant.Content = withModelUsedNote(assistant.Content, orchestrator.modelUsedNote(ctx, turn.Checkpoint.ModelUses))
 	orchestrator.attachAssistantResults(context.WithoutCancel(ctx), command.OwnerID, &assistant)
 	if err := orchestrator.service.UpdateMessage(
 		context.WithoutCancel(ctx),
