@@ -4516,6 +4516,21 @@ def _quality_promote_first_image(api, project_id, request, step, session):
     return True
 
 
+def _quality_compact(api, session, timeout=15):
+    """The manual compaction of the session's context. The chat stream's done
+    event is published a moment before the turn row is stored as finished, so a
+    request right after it can still meet "the reply is still running" (409);
+    that is the one answer worth waiting out, like _quality_send does for the
+    next message. Every other answer (200, or 422 while there is nothing older
+    to summarise) is returned as it is."""
+    end = time.time() + timeout
+    status, body = api.json("POST", f"/api/v1/chat/sessions/{session}/context/compaction")
+    while status == 409 and time.time() < end:
+        time.sleep(0.2)
+        status, body = api.json("POST", f"/api/v1/chat/sessions/{session}/context/compaction")
+    return status, body
+
+
 def _quality_feedback(api, session, feedback, tasks, facts, domain=None, model=None):
     """Run #241 feedback actions between turns; returns (stage, why). A step's
     tasks are named by their frozen prompt (or index), so the actions never
@@ -4560,7 +4575,7 @@ def _quality_feedback(api, session, feedback, tasks, facts, domain=None, model=N
                 facts["rejected_id"] = rejected.get("id") or ""
             continue
         if kind == "compact":
-            status, body = api.json("POST", f"/api/v1/chat/sessions/{session}/context/compaction")
+            status, body = _quality_compact(api, session)
             # The shipped Catalog keeps five recent rounds. A trajectory that
             # reaches the compact action earlier gets plain filler turns (no
             # tool, no Task, no tool-call budget) until the manual compaction has
@@ -4572,7 +4587,7 @@ def _quality_feedback(api, session, feedback, tasks, facts, domain=None, model=N
                     return stage, "a filler turn was refused"
                 if not _quality_turn_done(api, session):
                     return stage, "a filler turn did not finish"
-                status, body = api.json("POST", f"/api/v1/chat/sessions/{session}/context/compaction")
+                status, body = _quality_compact(api, session)
             if status != 200:
                 return stage, f"compact {status} {body}"
             stage = "after_compaction"
@@ -4922,8 +4937,9 @@ def scenario_project(api, offerings, work):
            f"status {status}, {len(raw)} bytes, want {picture['size']}")
 
 
-def scenario_agent_quality(api, offerings, report_dir="", work=""):
-    """Run the fixed request set (#238) and write a trajectory report."""
+def scenario_agent_quality(api, offerings, report_dir="", work="", only=()):
+    """Run the fixed request set (#238) and write a trajectory report. only
+    narrows it to the named request ids (an unknown id is an error)."""
     import agent_quality as quality
 
     data, path, digest = quality.load_requests()
@@ -4932,7 +4948,12 @@ def scenario_agent_quality(api, offerings, report_dir="", work=""):
     model_3d = next((item["model_id"] for item in offerings.values()
                      if item.get("available") and item.get("capability") == "text-to-3d" and item.get("model_id")), "")
     cases = []
+    unknown = sorted(set(only) - {request["id"] for request in data["requests"]})
+    if unknown:
+        raise RuntimeError(f"--quality-case names no request of the set: {', '.join(unknown)}")
     for request in data["requests"]:
+        if only and request["id"] not in only:
+            continue
         domain = "image" if request.get("modality") == "2d" else "model-3d"
         model = image_model if request.get("modality") == "2d" else model_3d
         # A request may pin the session's 3D model when its plan names one
@@ -5162,28 +5183,45 @@ def scenario_offering_knowledge(work, stack_binary, processes, catalog):
         api.json("PUT", f"/api/v1/chat/sessions/{session}/approval", {"approvalMode": "auto"})
         model = next((item["model_id"] for item in offerings.values()
                       if item.get("available") and item.get("capability") == "text-to-3d"), "")
-        if not _offering_turn(api, session, "列一下可用模型 [[fake:tool:list_offerings {}]]", "model-3d", model):
-            record("#249 list_offerings turn", False, "turn did not finish")
-        else:
+        # #382: list_offerings without a capability or model is the ids-only view
+        # (no knowledge, so a round-trip stays small); the knowledge projection
+        # is what the call returns once it names the capability it is choosing in.
+        def _list_offerings(capability):
+            marker = '[[fake:tool:list_offerings {"capability":"%s"}]]' % capability if capability \
+                else "[[fake:tool:list_offerings {}]]"
+            if not _offering_turn(api, session, "列一下可用模型 " + marker, "model-3d", model):
+                return None
             content = _checkpoint_content_with(work, "offering-knowledge", session,
                                                '"capabilities"', start='{"capabilities"')
-            projected = {}
             try:
                 projected = json.loads(content) if content else {}
             except ValueError:
                 projected = {}
             by_id = {}
-            for capability in projected.get("capabilities") or []:
-                for offering in capability.get("offerings") or []:
+            for capability_view in projected.get("capabilities") or []:
+                for offering in capability_view.get("offerings") or []:
                     by_id[offering.get("offering_id")] = offering
-            sample = by_id.get("meshy/nano-banana-pro/text-to-image", {})
+            return by_id
+
+        ids_only = _list_offerings("")
+        image_view = _list_offerings("text-to-image")
+        model_view = _list_offerings("text-to-3d")
+        if ids_only is None or image_view is None or model_view is None:
+            record("#249 list_offerings turn", False, "turn did not finish")
+        else:
+            sample = image_view.get("meshy/nano-banana-pro/text-to-image", {})
             sample_knowledge = sample.get("knowledge") or {}
             record("#249 list_offerings projects knowledge",
                    bool(sample_knowledge.get("strengths")) and bool(sample_knowledge.get("prompt"))
-                   and "sources" not in sample_knowledge,
-                   f"projected={len(by_id)} knowledge keys={sorted(sample_knowledge)}")
-            record("#249 list_offerings follows the enabled Offerings", disabled_id not in by_id,
-                   f"disabled_id present={disabled_id in by_id}")
+                   and "sources" not in sample_knowledge
+                   and not any(item.get("knowledge") for item in ids_only.values()),
+                   f"projected={len(image_view)} knowledge keys={sorted(sample_knowledge)} "
+                   f"ids_only={len(ids_only)} (no knowledge)")
+            record("#249 list_offerings follows the enabled Offerings",
+                   disabled_id not in ids_only and disabled_id not in model_view
+                   and "meshy/meshy-7.1/text-to-3d" in model_view,
+                   f"disabled_id present={disabled_id in ids_only or disabled_id in model_view} "
+                   f"text-to-3d={len(model_view)}")
 
         # A prompt over the variant's 20-character limit is refused before a
         # Task exists: no card, no charge. The session's explicit 3D model makes
@@ -5195,7 +5233,7 @@ def scenario_offering_knowledge(work, stack_binary, processes, catalog):
         if not _offering_turn(api, session, "做一个模型 " + marker, "model-3d", "meshy-7.1"):
             record("#249 over-limit prompt", False, "turn did not finish")
         else:
-            content = _checkpoint_content_with(work, "offering-knowledge", session, "over the limit of 20 characters")
+            content = _checkpoint_content_with(work, "offering-knowledge", session, "上限 20 个字符")
             new_tasks = {task.get("id") for task in session_tasks(api, session)} - before_tasks
             record("#249 over-limit prompt is refused before submission", bool(content) and not new_tasks,
                    f"refusal={'yes' if content else 'no'} new_tasks={len(new_tasks)}")
@@ -5257,7 +5295,7 @@ def scenario_offering_knowledge(work, stack_binary, processes, catalog):
             prepared_prompt = _prepared_prompt(work, "offering-knowledge", session2, "make the cube blue")
             record("#249 final_prompt is the frozen prepared input",
                    bool(prepared_prompt) and result.get("final_prompt") == prepared_prompt
-                   and any(layer.get("layer") == "reference-image template" for layer in layers),
+                   and any(layer.get("layer") == "参考图模板" for layer in layers),
                    f"prepared={prepared_prompt[:80]!r} final={str(result.get('final_prompt'))[:80]!r} "
                    f"layers={[l.get('layer') for l in layers]}")
     finally:
@@ -10439,6 +10477,7 @@ def main():
     parser.add_argument("--work", default="", help="work directory (default: a temporary one, removed afterwards)")
     parser.add_argument("--motion-glb", default="", help="#951: a real exported motion GLB (skin and animation) the import-model group imports as well; supplied by the maintainer, not part of the repository")
     parser.add_argument("--import-browser", default="", help="#951: also run the browser half of import-model (scripts/regression/import-fake-stack.mjs) in these engines, e.g. chromium,webkit; needs node, Playwright and a frontend build (WEB_ASSETS_ROOT)")
+    parser.add_argument("--quality-case", default="", help="comma-separated request ids: run only these cases of the agent-quality request set")
     parser.add_argument("--keep", action="store_true", help="keep the work directory")
     parser.add_argument("--report", default="", help="directory for the #238 agent-quality report (default: a temporary one)")
     args = parser.parse_args()
@@ -10497,7 +10536,8 @@ def main():
             if "mcp" in selected:
                 scenario_mcp(api, f"http://127.0.0.1:{MCP_PORT}")
             if "agent-quality" in selected:
-                scenario_agent_quality(api, offerings, args.report or os.path.join(work, "agent-quality"), work)
+                scenario_agent_quality(api, offerings, args.report or os.path.join(work, "agent-quality"), work,
+                                       tuple(filter(None, args.quality_case.split(","))))
             if "image-self-check" in selected:
                 scenario_image_self_check(api, offerings, work)
             if "three-view" in selected:
