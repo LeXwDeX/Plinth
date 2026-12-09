@@ -264,3 +264,27 @@ func TestMeshyInlineProcessingBindsOnlyGLBOrGLTFSavedModels(t *testing.T) {
 		})
 	}
 }
+
+// A processing plan predicts a step from the source Offering's declared outputs.
+// Narrowing the Meshy steps to GLB and glTF must not turn away a source whose
+// model output declares no media types (Tripo v3.1 and P2): its saved file is
+// checked by BindModelSourceAt when the step binds it, not by the prediction.
+func TestMeshyInlineProcessingStillProjectsFromUndeclaredModelOutputs(t *testing.T) {
+	product, err := catalog.LoadDefault()
+	if err != nil {
+		t.Fatal(err)
+	}
+	for _, sourceID := range []OfferingID{"tripo/tripo-v3.1-full/text-to-3d", "tripo/tripo-p2/image-to-3d"} {
+		source, found := product.Get(sourceID)
+		if !found {
+			t.Fatalf("%s is not in the Catalog", sourceID)
+		}
+		for _, id := range []OfferingID{"meshy/processing/remesh", "meshy/processing/convert", "meshy/processing/retexture"} {
+			target, _ := product.Get(id)
+			contract, err := BindProjectedModelSource(target, source)
+			if err != nil || contract.Parameter != "source_asset" {
+				t.Errorf("%s -> %s: contract %+v, %v", sourceID, id, contract, err)
+			}
+		}
+	}
+}

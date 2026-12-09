@@ -294,7 +294,9 @@ func checkSavedModelFormats(request generation.InputValidationRequest) error {
 			formats = p.MediaTypes
 		}
 		for _, asset := range request.InputAssets[p.Name] {
-			if asset.Role != "model" || slices.ContainsFunc(p.MediaTypes, func(mediaType string) bool {
+			// A model with no recorded type is not known to be another format;
+			// the binding (generation.BindModelSourceAt) treats it the same way.
+			if asset.Role != "model" || strings.TrimSpace(asset.MediaType) == "" || slices.ContainsFunc(p.MediaTypes, func(mediaType string) bool {
 				return strings.EqualFold(strings.TrimSpace(mediaType), strings.TrimSpace(asset.MediaType))
 			}) {
 				continue

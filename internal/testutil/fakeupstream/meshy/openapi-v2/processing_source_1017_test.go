@@ -39,6 +39,10 @@ func TestProcessingSourceRefusalsFollowTheOfficialText(t *testing.T) {
 	// A Remesh that leaves topology out is a triangle mesh, whatever it was made from.
 	triangleRemesh := finished("/remesh", map[string]any{"input_task_id": quadRemesh})
 	remeshedQuadGeneration := generated(map[string]any{"should_remesh": true, "topology": "quad", "target_polycount": 20000})
+	// The two-step Text to 3D makes text-to-3d-preview and text-to-3d-refine tasks;
+	// the refine has the preview's mesh.
+	remeshedQuadPreview := finished("/text-to-3d", map[string]any{"mode": "preview", "prompt": "p", "should_remesh": true, "topology": "quad", "target_polycount": 20000})
+	remeshedQuadRefine := finished("/text-to-3d", map[string]any{"mode": "refine", "preview_task_id": remeshedQuadPreview})
 	// "A standard model ignores it without a remesh": topology quad does nothing.
 	unremeshedQuadGeneration := generated(map[string]any{"should_remesh": false, "topology": "quad"})
 	t3Quad := generated(map[string]any{"ai_model": "meshy-t3-preview", "topology": "quad", "target_polycount": 10000})
@@ -57,6 +61,8 @@ func TestProcessingSourceRefusalsFollowTheOfficialText(t *testing.T) {
 		{"remesh of a T3 Preview triangle task", "/remesh", map[string]any{"input_task_id": t3Triangle}, "input_task_unsupported"},
 		{"remesh of a retexture of a quad remesh", "/remesh", map[string]any{"input_task_id": retextured(quadRemesh)}, "input_task_unsupported"},
 		{"remesh of a retexture of a remeshed quad generation", "/remesh", map[string]any{"input_task_id": retextured(remeshedQuadGeneration)}, "input_task_unsupported"},
+		{"remesh of a retexture of a remeshed quad text preview", "/remesh", map[string]any{"input_task_id": retextured(remeshedQuadPreview)}, "input_task_unsupported"},
+		{"remesh of a retexture of the refine of a remeshed quad text preview", "/remesh", map[string]any{"input_task_id": retextured(remeshedQuadRefine)}, "input_task_unsupported"},
 		{"remesh of a retexture of a retexture of a quad remesh", "/remesh", map[string]any{"input_task_id": retextured(retextured(quadRemesh))}, "input_task_unsupported"},
 		{"remesh of a quad remesh itself", "/remesh", map[string]any{"input_task_id": quadRemesh}, ""},
 		{"remesh of a remeshed quad generation itself", "/remesh", map[string]any{"input_task_id": remeshedQuadGeneration}, ""},

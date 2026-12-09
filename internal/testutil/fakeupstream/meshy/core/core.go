@@ -651,7 +651,7 @@ func (s *Store) quadMesh(t *task) bool {
 			return stringOf(t.request, "topology") == "quad"
 		case "retexture", "resize", "convert":
 			t = s.lookup(stringOf(t.request, "input_task_id"))
-		case "text-to-3d", "image-to-3d", "multi-image-to-3d":
+		case "text-to-3d", "text-to-3d-preview", "text-to-3d-refine", "image-to-3d", "multi-image-to-3d":
 			if preview := stringOf(t.request, "preview_task_id"); preview != "" {
 				t = s.lookup(preview)
 				continue
@@ -680,7 +680,7 @@ func (s *Store) quadMesh(t *task) bool {
 func (s *Store) t3Preview(t *task) bool {
 	for hops := 0; t != nil && hops < maxSourceChain; hops++ {
 		switch t.typ {
-		case "text-to-3d", "image-to-3d", "multi-image-to-3d":
+		case "text-to-3d", "text-to-3d-preview", "text-to-3d-refine", "image-to-3d", "multi-image-to-3d":
 			if stringOf(t.request, "ai_model") == T3PreviewModel {
 				return true
 			}
