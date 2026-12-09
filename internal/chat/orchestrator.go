@@ -777,8 +777,9 @@ func (orchestrator *Orchestrator) markActiveTurnCanceled(key, assistantMessageID
 // 文案、写 done 事件并让 defer 以“未失败”收尾。不标记 failed，
 // 进程停机之外的停止不应把轮次伪装成错误。
 //
-// 已成功交付的生成步骤仍用了哪个模型：停止前交付的结果留在回复里，末尾的
-// “本次使用的模型”一行同样要写（uses 是回合检查点里的 ModelUses，#1087）。
+// 停止前已成功交付的生成步骤确实运行过（其任务与资产仍在），所以末尾的
+// “本次使用的模型”一行同样要写（uses 是回合检查点里的 ModelUses，#1087）；
+// 注意停止的回复本身会清空 ImageURLs/Attachments，图片不随这条回复展示。
 func (orchestrator *Orchestrator) finalizeStoppedTurn(
 	ctx context.Context,
 	command ProcessTurn,

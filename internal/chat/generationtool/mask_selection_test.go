@@ -3,6 +3,7 @@ package generationtool_test
 import (
 	"context"
 	"encoding/json"
+	"fmt"
 	"strings"
 	"testing"
 	"time"
@@ -42,6 +43,13 @@ func maskRig(t *testing.T, offerings []generation.Offering, completed generation
 func maskRigWith(t *testing.T, offerings []generation.Offering, completed generation.Offering,
 	adjust func(*catalog.ChatSchema)) (*generationtool.Executor, catalog.ChatToolSchema, *fakeGateway) {
 	t.Helper()
+	return maskRigResolving(t, offerings, completed, adjust, &fakeReferences{})
+}
+
+// maskRigResolving is maskRigWith over a reference resolver of the test's own.
+func maskRigResolving(t *testing.T, offerings []generation.Offering, completed generation.Offering,
+	adjust func(*catalog.ChatSchema), resolver *fakeReferences) (*generationtool.Executor, catalog.ChatToolSchema, *fakeGateway) {
+	t.Helper()
 	taskCatalog, err := catalog.LoadDefault()
 	if err != nil {
 		t.Fatal(err)
@@ -66,7 +74,7 @@ func maskRigWith(t *testing.T, offerings []generation.Offering, completed genera
 	}
 	now := time.Date(2026, 11, 10, 10, 0, 0, 0, time.UTC)
 	executor, err := generationtool.New(generationtool.Config{
-		Gateway: gateway, References: &fakeReferences{}, Chat: application.Chat,
+		Gateway: gateway, References: resolver, Chat: application.Chat,
 		TaskStates: application.TaskStates,
 		Clock:      func() time.Time { return now },
 		Sleep: func(_ context.Context, duration time.Duration) error {
@@ -319,52 +327,64 @@ func TestFrozenMaskSwitchNoteFollowsThePurposeRecommendation(t *testing.T) {
 // take the step's reference pictures. A recommendation that the step's pictures
 // were too many for never was the model the step would have used, so the switch
 // to the mask-capable model is not put down to the mask; one that takes the
-// pictures still is the model the mask moved the step away from.
+// pictures still is the model the mask moved the step away from. An
+// image-to-image Offering cannot preserve a bounded list (Catalog validation:
+// preserve is image-to-3d only), so the recommendation that cannot take the
+// pictures is one with a single reference picture.
 func TestFrozenMaskSwitchNoteSkipsARecommendationThePicturesDoNotFit(t *testing.T) {
 	for name, testCase := range map[string]struct {
-		plainMaxItems int
-		wantNote      bool
+		plainSingle bool
+		pictures    int
+		wantNote    bool
 	}{
-		"the recommendation takes the pictures":       {plainMaxItems: 8, wantNote: true},
-		"too many pictures for the recommendation":    {plainMaxItems: 2, wantNote: false},
-		"the limit is exactly the number of pictures": {plainMaxItems: 3, wantNote: true},
+		"the recommendation takes the pictures":         {plainSingle: false, pictures: 2, wantNote: true},
+		"too many pictures for the recommendation":      {plainSingle: true, pictures: 2, wantNote: false},
+		"one picture fits a one-picture recommendation": {plainSingle: true, pictures: 1, wantNote: true},
 	} {
 		t.Run(name, func(t *testing.T) {
 			plain := maskOffering("vendor/plain", "plain-model", false, true)
-			plain.ReferenceSelectionPolicy = "preserve"
-			for index := range plain.Parameters {
-				if plain.Parameters[index].Semantic == generation.SemanticReferenceImage {
-					plain.Parameters[index].MaxItems = testCase.plainMaxItems
+			if testCase.plainSingle {
+				for index := range plain.Parameters {
+					if plain.Parameters[index].Semantic == generation.SemanticReferenceImage {
+						plain.Parameters[index].Type = "asset"
+					}
 				}
 			}
 			masked := maskOffering("vendor/mask", "mask-model", true, false)
-			executor, tool, gateway := maskRigWith(t, []generation.Offering{plain, masked}, masked,
+			executor, tool, gateway := maskRigResolving(t, []generation.Offering{plain, masked}, masked,
 				func(schema *catalog.ChatSchema) {
 					for index := range schema.Image2DUsage.Profiles {
 						schema.Image2DUsage.Profiles[index].RecommendedOfferings = map[string][]string{
 							chat.ModelShapeImageToImage: {"vendor/plain", "vendor/mask"},
 						}
 					}
-				})
-			// The Task's frozen input carries three reference pictures, which is
-			// what the note reads (the executor's own submission is not the
-			// subject here).
-			input := json.RawMessage(`{"prompt":"fill","reference":["a","b","c"]}`)
-			for index := range gateway.tasks {
-				gateway.tasks[index].Input = input
-			}
+				}, &fakeReferences{perURL: true})
 			options := chat.TurnOptions{
-				ReferenceImageIndices: []int{1},
 				SelectionMask: &chat.SelectionMask{MaskAssetID: "frozen-mask-asset", Width: 64, Height: 64,
 					BBox: [4]int{0, 0, 1, 1}, Coverage: 0.1},
 			}
+			uploads := make([]string, testCase.pictures)
+			for index := range uploads {
+				uploads[index] = fmt.Sprintf("upload-url-%d", index+1)
+				options.ReferenceImageIndices = append(options.ReferenceImageIndices, index+1)
+			}
 			command := maskCommand(tool, options, `{"prompt":"fill"}`)
+			command.History = []chat.Message{{Role: "user", ImageURLs: uploads}}
 			result, err := executor.Execute(context.Background(), command, nil)
 			if err != nil {
 				t.Fatal(err)
 			}
 			if gateway.submitted.OfferingID != "vendor/mask" {
 				t.Fatalf("offering = %q, want the mask-capable recommendation", gateway.submitted.OfferingID)
+			}
+			// The note reads the Task's frozen input: the one this call submitted,
+			// with all of its reference pictures.
+			submitted, _ := submittedInput(t, gateway)["reference"].([]any)
+			if len(submitted) != testCase.pictures {
+				t.Fatalf("submitted references = %v, want %d", submitted, testCase.pictures)
+			}
+			for index := range gateway.tasks {
+				gateway.tasks[index].Input = gateway.submitted.Input
 			}
 			result = finish(t, executor, command, result)
 			payload := resultObject(t, result.AgentContent)

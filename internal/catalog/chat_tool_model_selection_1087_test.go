@@ -65,13 +65,13 @@ func TestToolWithoutModelArgumentMustIgnoreTheUserModel1087(t *testing.T) {
 		t.Fatalf("the unchanged default Catalog is refused: %v", err)
 	}
 	err = load(func(tools []any) { tool(tools, "remove_background")["ignore_user_model"] = false })
-	if err == nil || !strings.Contains(err.Error(), "ignore_user_model") {
-		t.Fatalf("a tool that follows the picker with no model argument was accepted: %v", err)
+	if err == nil || !strings.Contains(err.Error(), "ignore_user_model") || !strings.Contains(err.Error(), "remove_background") {
+		t.Fatalf("a tool that follows the picker with no model argument was accepted, or the error does not name it: %v", err)
 	}
 	// Ignoring the user's model while requiring it is no way out either.
 	err = load(func(tools []any) { tool(tools, "remove_background")["require_user_model"] = true })
-	if err == nil || !strings.Contains(err.Error(), "require_user_model") {
-		t.Fatalf("a tool that both ignores and requires the user model was accepted: %v", err)
+	if err == nil || !strings.Contains(err.Error(), "require_user_model") || !strings.Contains(err.Error(), "remove_background") {
+		t.Fatalf("a tool that both ignores and requires the user model was accepted, or the error does not name it: %v", err)
 	}
 	err = load(func(tools []any) {
 		entry := tool(tools, "create_model_3d")
