@@ -78,9 +78,10 @@ const (
 	ShapeV2TextTo3D TaskShape = "v2-text-to-3d"
 )
 
-// MaxRigFaces is the input face limit the official Rigging documentation names
-// ("at most 380,000 triangles";
-// https://docs.meshy.ai/en/api/rigging-and-animation, checked 2026-11-22).
+// MaxRigFaces is the input triangle limit the official Rigging documentation
+// names ("at most 380,000 triangles", a quad counts as 2;
+// https://docs.meshy.ai/en/api/rigging-and-animation, checked 2026-11-22, and
+// rechecked on the v1 page and the v2 OpenAPI RiggingRequest 2026-12-09, #1063).
 const MaxRigFaces = 380000
 
 // MaxUVUnwrapFaces is the input face limit the official UV Unwrap documentation

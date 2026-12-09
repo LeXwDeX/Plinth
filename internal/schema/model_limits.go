@@ -146,7 +146,7 @@ func (o Offering) EstimateOutputTriangles(input json.RawMessage) (triangles int6
 
 // CompatibleFaceBudgets lists, for every topology the estimate declares, the
 // largest face budget whose delivered model still fits limit, in ascending
-// order of budget ("quad 160000", "triangle 320000"). It is the compatibility
+// order of budget ("quad 190000", "triangle 380000"). It is the compatibility
 // advice the Schema's refusal text and the Agent's service description show.
 func (e OutputTriangleEstimate) CompatibleFaceBudgets(limit SourceModelLimit) []TopologyBudget {
 	budgets := make([]TopologyBudget, 0, len(e.TrianglesPerFace))
@@ -175,7 +175,7 @@ func (b TopologyBudget) String() string {
 	return b.Topology + " ≤ " + strconv.FormatInt(b.MaxFaces, 10)
 }
 
-// FormatTopologyBudgets joins budgets as "quad ≤ 160000 / triangle ≤ 320000".
+// FormatTopologyBudgets joins budgets as "quad ≤ 190000 / triangle ≤ 380000".
 func FormatTopologyBudgets(budgets []TopologyBudget) string {
 	parts := make([]string, len(budgets))
 	for index, budget := range budgets {
