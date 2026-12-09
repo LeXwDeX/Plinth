@@ -87,7 +87,7 @@ async function run(engine) {
   // The raw file the import was made from is a read-only record in the version strip.
   const rawTile = page.locator('[data-testid="version-strip"] button, [data-testid="version-strip"] [role="button"]').filter({ hasText: '导入的原文件' });
   const rawTiles = await rawTile.count();
-  rec(rawTiles <= 1, label('PICK 版本条里导入的原文件至多一格，且标为“导入的原文件”'), `tiles=${rawTiles}`);
+  rec(rawTiles === 1, label('PICK 版本条里导入的原文件恰有一格，且标为“导入的原文件”'), `tiles=${rawTiles}`);
   if (rawTiles === 1) {
     const stageBefore = await h.tid('stage-version').innerText().catch(() => '');
     await rawTile.first().click({ force: true }).catch(() => {});

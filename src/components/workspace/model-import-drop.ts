@@ -11,6 +11,7 @@ import { findTaskState, resolveErrorText, viewableModelAsset } from '@/lib/works
 import { modelImportProfile, modelImportTextValues } from '@/lib/workspace/model-import-files';
 import { NO_SESSION_DROP_TOAST_ID } from '@/lib/workspace/window-drop';
 import { useChatStore } from '@/store/chat-store';
+import { useConnectivityStore } from '@/store/connectivity-store';
 import { useWorkspaceStore, type TrackedTask } from '@/store/workspace-store';
 
 /**
@@ -48,6 +49,8 @@ function sendUpload(url: string, body: FormData, signal: AbortSignal, onProgress
     request.upload.onprogress = (event) => { if (event.lengthComputable) onProgress(event.loaded, event.total); };
     request.onload = () => {
       done();
+      // The global `fetch` wrapper (`watchConnectivity`) never sees an XHR: a 401 here must still say the login ended.
+      if (request.status === 401) useConnectivityStore.getState().markSessionExpired();
       let payload: unknown = null;
       try { payload = JSON.parse(request.responseText); } catch { /* an answer that is not JSON has no reason to read */ }
       resolve({ status: request.status, payload, requestId: problemRequestId({ request_id: request.getResponseHeader('X-Request-ID') ?? '' }) });
@@ -221,7 +224,16 @@ export function importDroppedModels(schema: ProductSchema, files: readonly File[
   // sonner removes the toast whose "cancel" was pressed right after the handler, 200 ms later and by its ID, so the
   // answer is a toast of its own: under the same ID it would be taken away with the loading one (Chromium).
   const canceledToast = (filename: string) => toast.info(schemaMessage(schema, 'ui.studio.window_drop.model_canceled', { filename }));
-  const cancelOf = (index: number) => ({ label: cancelLabel, onClick: () => controllers[index].abort() });
+  // A file still waiting its turn is said to be canceled at once, not when its turn comes (which may be minutes later).
+  const started = batch.map(() => false);
+  const cancelOf = (index: number) => ({
+    label: cancelLabel,
+    onClick: () => {
+      if (controllers[index].signal.aborted) return;
+      controllers[index].abort();
+      if (!started[index]) canceledToast(batch[index].name);
+    },
+  });
   const toastIds = batch.map((file, index) => toast.loading(schemaMessage(
     schema, busy || index > 0 ? 'ui.studio.window_drop.model_queued' : 'ui.studio.window_drop.model_uploading', { filename: file.name, percent: '0' },
   ), { cancel: cancelOf(index) }));
@@ -238,7 +250,9 @@ export function importDroppedModels(schema: ProductSchema, files: readonly File[
         // repeats the file name and the reason this text already says, so it is cleared.
         toast.error(withErrorReference(text, cause), { id, description: undefined, cancel: undefined, ...reselect });
       };
-      if (signal.aborted) { canceledToast(file.name); continue; }
+      // Canceled while it waited: the cancel already said so.
+      if (signal.aborted) continue;
+      started[index] = true;
       const uploading = (percent: number | null) => toast.loading(schemaMessage(
         schema, percent === null ? 'ui.studio.window_drop.model_importing' : 'ui.studio.window_drop.model_uploading', { filename: file.name, percent: String(percent ?? 0) },
       ), { id: toastId, cancel: cancelOf(index) });
@@ -294,7 +308,8 @@ export function importDroppedModels(schema: ProductSchema, files: readonly File[
         }
         console.error('model import failed', cause);
         // A refused request is already in the server log under its request ID; a failure found here is reported there.
-        if (!(cause instanceof RequestFailure) && !(cause instanceof ImportUploadInterrupted)) reportClientError('model-import-drop', cause);
+        // A lost upload is a front-end failure the server never saw, so it is reported too.
+        if (!(cause instanceof RequestFailure)) reportClientError('model-import-drop', cause);
         // A refusal the server explains (unsupported content, over the ceiling) is shown as it says; a lost connection
         // says so; anything else is plain.
         failed(reasonOf(cause), cause, toastId, cause instanceof ImportUploadInterrupted ? 'ui.studio.window_drop.model_upload_interrupted' : undefined);

@@ -8,6 +8,7 @@ import { NO_SESSION_DROP_TOAST_ID } from '@/lib/workspace/window-drop';
 import type { ProductSchema } from '@/lib/product-schema';
 import type { TrackedTaskProjection } from '@/lib/workspace/task-projection';
 import { useChatStore } from '@/store/chat-store';
+import { useConnectivityStore } from '@/store/connectivity-store';
 import { useWorkspaceStore } from '@/store/workspace-store';
 
 // #955/#950: the import path against the real routes of the Schema, with the server faked at `fetch` and (for the
@@ -510,13 +511,29 @@ describe('the stage import entry (#950)', () => {
 
   it('a file canceled while it waits behind another import is never uploaded', async () => {
     const second = new File(['glTF'], 'second.glb', { type: '' });
+    uploadMode = 'hold';
     const done = importDroppedModels(schema, [glb, second]);
     (toast.loading.mock.calls[1][1] as { cancel: { onClick: () => void } }).cancel.onClick();
+    // Said at once, not when its turn comes (the first upload is still running).
+    expect(toast.info).toHaveBeenCalledWith(messages['ui.studio.window_drop.model_canceled'].replace('{filename}', 'second.glb'));
+    toast.info.mockClear();
+    await settle();
+    uploads[0].respond();
     await settle();
     finish('task-1');
     await done;
     expect(calls((call) => call.method === 'POST' && call.url.startsWith(routes.assets))).toHaveLength(1);
-    expect(toast.info).toHaveBeenCalledWith(messages['ui.studio.window_drop.model_canceled'].replace('{filename}', 'second.glb'));
+    // And not said a second time when its turn comes.
+    expect(toast.info).not.toHaveBeenCalled();
+  });
+
+  it('an upload answered 401 marks the login as ended, as the global fetch watch does for every other API call', async () => {
+    useConnectivityStore.setState({ sessionExpired: false });
+    uploadFailure = { status: 401, body: { detail: 'unauthorized' } };
+    await importDroppedModels(schema, [glb]);
+    expect(useConnectivityStore.getState().sessionExpired).toBe(true);
+    expect(calls((call) => call.url === routes.tasks)).toHaveLength(0);
+    useConnectivityStore.setState({ sessionExpired: false });
   });
 
   it('a connection lost during the upload says so, creates no Task, and offers one step to choose again', async () => {
