@@ -3710,9 +3710,10 @@ def _image_default_size_816(api, offerings, work):
     status, _ = api.json("PUT", f"/api/v1/chat/sessions/{gpt_session}/model2d", {"explicit_model_2d": gpt_offering})
     declared = next((parameter.get("default") for parameter in (offerings.get(gpt_offering) or {}).get("parameters") or []
                      if parameter.get("name") == "size"), None)
+    check = "#816 GPT Image default size is the highest 1:1 size, drawn by the fake"
     before_tasks = {item.get("id") for item in session_tasks(api, gpt_session)}
     if status != 200 or not _image_message(api, gpt_session, "画一个红色方块 [[fake:tool:refine_image {\"prompt\":\"a plain red cube\"}]]"):
-        record("#816 GPT Image default size", False, f"model2d PUT {status} or the turn did not finish")
+        record(check, False, f"model2d PUT {status} or the turn did not finish")
     else:
         task = {}
         deadline = time.time() + 90
@@ -3730,7 +3731,7 @@ def _image_default_size_816(api, offerings, work):
                 if status == 200 and raw[:8] == b"\x89PNG\r\n\x1a\n":
                     delivered = struct.unpack(">II", raw[16:24])
                 break
-        record("#816 GPT Image default size is the highest 1:1 size, drawn by the fake",
+        record(check,
                task.get("state") == "SUCCEEDED" and task.get("offering_id") == gpt_offering
                and declared == "2880x2880" and normalized.get("size") == "2880x2880"
                and normalized.get("quality") == "max" and delivered == (2880, 2880),
