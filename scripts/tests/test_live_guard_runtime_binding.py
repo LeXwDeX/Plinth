@@ -8,6 +8,10 @@
   3. smoke-l2-livemodel.sh binds the 3D model it selects at run time (L2_APPROVE_3D=1) to its Catalog endpoints before
      any session or approval.
 
+#1037 (leftovers of the #1022 review) adds three more: the L2 approval also checks the card's model against the bound
+model, one step may carry several accompanying calls in the endpoint-chain evidence, and the astra script that cannot
+list the pending cards fails a check and still writes its evidence instead of crashing.
+
 The registers here are synthetic (the statuses of the real register.json do not matter), no gh and no network: the Issue
 reader is injected or a fake `gh` on PATH, the shell script talks to a loopback stub. Nothing here reaches an upstream.
 """
@@ -44,6 +48,7 @@ MESHY_2D = "meshy/nano-banana-pro/text-to-image"
 OPENAI_2D = "openai/gpt-image-2/text-to-image"
 CREATE = "POST /generation/text-to-model"
 CONVERT = "POST /models/convert"
+OTHER_CALL = "POST /models/other"
 LIVE = {"ART_AI_UPSTREAM_SHAPE": "live", "ART_AI_LIVE_ACK": "1"}
 ENV = {"PATH": os.environ.get("PATH", ""), "BASE": "http://127.0.0.1:1", "ADMIN_USERNAME": "u", "ADMIN_PASSWORD": "p",
        "PYTHONDONTWRITEBYTECODE": "1"}
@@ -325,7 +330,7 @@ class ChainBindingTest(unittest.TestCase):
         code, out, err, evidence = self.run_chain(["--only", "text_geo"], [BOTH_GAP])
         self.assertEqual((code, err), (1, ""))
         self.assertIn("text_geo -> POST /models/convert", out)
-        self.assertEqual(evidence["live_accompanying_calls"], {"text_geo": CONVERT})
+        self.assertEqual(evidence["live_accompanying_calls"], {"text_geo": [CONVERT]})
         self.assertEqual(evidence["live_bound_steps"], {"text_geo": CREATE})
 
     def test_convert_listed_by_real_entries_only_is_a_notice_not_a_refusal(self):
@@ -343,6 +348,43 @@ class ChainBindingTest(unittest.TestCase):
         code, _, err, evidence = self.run_chain(["--only", "p2_text"], [CREATE_GAP])
         self.assertEqual((code, err), (1, ""))
         self.assertNotIn("live_accompanying_calls", evidence)
+
+    # ---- #1037: one step may carry several accompanying calls; the evidence and the notices keep every one
+
+    def with_two_accompanying(self):
+        return mock.patch.object(guard, "accompanying_endpoints", lambda offering: [CONVERT, OTHER_CALL])
+
+    def test_a_step_with_two_accompanying_calls_is_bound_to_both(self):
+        chosen = [step for step in tripo.steps() if step.name == "text_geo"]
+        bindings, problem = engine.live_bindings(chosen, ["text_geo"])
+        self.assertIsNone(problem)
+        with self.with_two_accompanying():
+            found = engine.accompanying_bindings(chosen, bindings)
+        self.assertEqual([(label, endpoint) for label, _, endpoint in found],
+                         [("text_geo", CONVERT), ("text_geo", OTHER_CALL)])
+
+    def test_the_evidence_keeps_every_accompanying_call_of_a_step(self):
+        both = entry("tripo-x/both-two", "tripo", [CREATE, CONVERT, OTHER_CALL], "constructed")
+        with self.with_two_accompanying():
+            code, out, err, evidence = self.run_chain(["--only", "text_geo"], [both])
+        self.assertEqual((code, err), (1, ""))
+        self.assertEqual(evidence["live_accompanying_calls"], {"text_geo": [CONVERT, OTHER_CALL]})
+        self.assertEqual(evidence["live_bound_steps"], {"text_geo": CREATE})
+        self.assertIn(f"text_geo -> {CONVERT}, text_geo -> {OTHER_CALL}", out)
+
+    def test_the_second_accompanying_call_of_a_step_is_checked_too(self):
+        # only the first call is listed by a declared entry: the second one must refuse the run, naming the step
+        with self.with_two_accompanying():
+            code, out, err, _ = self.run_chain(["--only", "text_geo"], [BOTH_GAP])
+        self.assertEqual((code, out), (2, ""))
+        self.assertIn(f"step 'text_geo' also sends {OTHER_CALL}", err)
+        self.assertNotIn(f"also sends {CONVERT}", err)
+
+    def test_real_entries_of_every_accompanying_call_of_a_step_are_noticed(self):
+        register = {"tripo-x/convert-real": CONVERT_REAL, "tripo-x/other-real": entry("tripo-x/other-real", "tripo", [OTHER_CALL], "real"),
+                    "tripo-x/gap": CREATE_GAP}
+        found = engine.real_entries_on([("text_geo", "v3", CONVERT), ("text_geo", "v3", OTHER_CALL)], "tripo", register)
+        self.assertEqual(found, {"text_geo": ["tripo-x/convert-real", "tripo-x/other-real"]})
 
     def test_the_2d_steps_of_a_selection_bind_nothing_and_a_fake_target_is_not_guarded(self):
         result = subprocess.run([sys.executable, str(SMOKE / "smoke-l5-tripo-endpoints.py")],
@@ -414,9 +456,12 @@ class AstraClient:
 class AstraLive:
     """The part of l5_common.Live the astra script uses, with pending cards the Agent left behind."""
 
-    def __init__(self, cards, tasks=()):
+    def __init__(self, cards, tasks=(), list_status=200, report_directory=None, schema_status=200, tasks_status=200):
         self.client = AstraClient()
-        self.arguments = type("A", (), {"chat_model": "gpt-astra", "report": None})()
+        self.tasks_status = tasks_status
+        self.arguments = type("A", (), {"chat_model": "gpt-astra", "report": report_directory})()
+        self.list_status = list_status
+        self.schema_status = schema_status
         self.cards = [dict(card) for card in cards]
         self.sessions, self.grants, self.plans = [], [], []
         self.task_list = list(tasks)
@@ -439,12 +484,15 @@ class AstraLive:
                  "toolCalls": json.dumps([{"name": "list_offerings", "arguments": {}}])}]
 
     def tasks(self, session):
+        common.require_ok(self.tasks_status, "list tasks")  # what the real Live does
         return self.task_list
 
     def pending_approvals(self, session):
+        common.require_ok(self.list_status, "list pending approvals")  # what the real Live does
         return [card for card in self.cards if card.get("status") == "pending"]
 
     def decide_grant(self, request_id, approve):
+        common.require_ok(self.schema_status, "read product schema")  # the real Live reads the Schema first
         self.grants.append((request_id, approve))
         return 200, {}
 
@@ -457,8 +505,8 @@ astra = load("smoke_l5_astra_1022", "smoke-l5-astra-tools.py")
 
 
 class AstraToolsTest(unittest.TestCase):
-    def run_body(self, cards=(), tasks=()):
-        live = AstraLive(cards, tasks)
+    def run_body(self, cards=(), tasks=(), **options):
+        live = AstraLive(cards, tasks, **options)
         report = common.Report("astra-test")
         with contextlib.redirect_stdout(io.StringIO()):
             astra.body(live, report)
@@ -483,6 +531,52 @@ class AstraToolsTest(unittest.TestCase):
         self.assertEqual(live.plans, [("b1", False)])
         self.assertEqual(live.grants, [])
         self.assertNotEqual(report.exit_code(), 0)
+
+    def test_a_pending_list_that_cannot_be_read_is_a_failed_check_and_the_evidence_is_still_written(self):
+        # #1037: the listing answered a non-2xx; this used to raise out of body() before the evidence was written
+        card = {"request_id": "r1", "status": "pending", "capability": "image-to-3d", "kind": "step"}
+        for status in (500, 403, 404):
+            with self.subTest(status=status), Directory() as directory:
+                live, report, failed = self.run_body([card], list_status=status, report_directory=directory)
+                self.assertEqual(live.grants, [])  # nothing could be listed, so nothing was decided, nothing approved
+                self.assertEqual(failed, ["pending approvals readable"])
+                self.assertNotEqual(report.exit_code(), 0)
+                detail = [item["detail"] for item in report.items if item["item"] == "pending approvals readable"][0]
+                self.assertIn(f"HTTP {status}", detail)
+                self.assertIn("deny", detail)  # tells the operator the cards were not denied
+                path = os.path.join(directory, "smoke-l5-astra-tools-evidence.json")
+                with open(path, encoding="utf-8") as handle:
+                    evidence = json.load(handle)
+                self.assertEqual(evidence["approval_cards_denied"], [])
+                self.assertIn(f"HTTP {status}", evidence["approval_cards_unreadable"])
+                # the other checks of the turn still ran after it
+                self.assertIn("toolCalls include list_offerings", [item["item"] for item in report.items])
+
+    def test_a_card_whose_decision_route_cannot_be_read_is_not_denied_and_the_evidence_is_still_written(self):
+        card = {"request_id": "r1", "status": "pending", "capability": "image-to-3d", "kind": "step"}
+        with Directory() as directory:
+            live, report, failed = self.run_body([card], schema_status=500, report_directory=directory)
+            with open(os.path.join(directory, "smoke-l5-astra-tools-evidence.json"), encoding="utf-8") as handle:
+                evidence = json.load(handle)
+        self.assertEqual(live.grants, [])
+        self.assertEqual(evidence["approval_cards_denied"],
+                         [{"kind": "step", "capability": "image-to-3d", "denied": False}])
+        self.assertEqual(failed, ["no approval card left pending (every one denied, none approved)"])
+
+    def test_the_cards_are_denied_before_a_later_read_can_raise(self):
+        # #1037: the task list answering a non-2xx still raises out of body(), but the card is already denied
+        card = {"request_id": "r1", "status": "pending", "capability": "image-to-3d", "kind": "step"}
+        live = AstraLive([card], tasks_status=500)
+        with contextlib.redirect_stdout(io.StringIO()), self.assertRaises(RuntimeError):
+            astra.body(live, common.Report("astra-test"))
+        self.assertEqual(live.grants, [("r1", False)])
+
+    def test_a_readable_list_writes_the_evidence_without_an_unreadable_mark(self):
+        with Directory() as directory:
+            self.run_body(report_directory=directory)
+            with open(os.path.join(directory, "smoke-l5-astra-tools-evidence.json"), encoding="utf-8") as handle:
+                evidence = json.load(handle)
+        self.assertNotIn("approval_cards_unreadable", evidence)
 
     def test_nothing_in_the_script_approves(self):
         source = (SMOKE / "smoke-l5-astra-tools.py").read_text(encoding="utf-8")
@@ -511,6 +605,7 @@ class Stub(http.server.BaseHTTPRequestHandler):
     log = []
     full = False
     card = ("text-to-3d", "tripo")
+    card_model = "Tripo v3.1 Full"  # the card's `model`: the Offering's display name (None: the card has none)
     sessions = []
     decided = {}
     decisions = []
@@ -553,6 +648,8 @@ class Stub(http.server.BaseHTTPRequestHandler):
                 request_id = "req-" + session
                 items.append({"request_id": request_id, "capability": Stub.card[0], "provider_id": Stub.card[1],
                               "status": "decided" if request_id in Stub.decided else "pending"})
+                if Stub.card_model is not None:
+                    items[-1]["model"] = Stub.card_model
             self.reply(200, {"items": items})
         elif parts[:4] == ["api", "v1", "tasks", "grants"]:
             Stub.decided[parts[4]] = body
@@ -617,9 +714,12 @@ class L2RuntimeBindingTest(unittest.TestCase):
         Stub.log, Stub.full, Stub.card, Stub.sessions, Stub.decided, Stub.decisions = (
             [], False, ("text-to-3d", "tripo"), [], {}, [])
         Stub.offerings_status = 200
-        Stub.offerings = [{"id": TRIPO_FULL, "provider_id": "tripo", "model_id": "tripo-v3.1-full", "available": True,
+        Stub.card_model = "Tripo v3.1 Full"
+        Stub.offerings = [{"id": TRIPO_FULL, "provider_id": "tripo", "model_id": "tripo-v3.1-full",
+                           "model_name": "Tripo v3.1 Full", "available": True,
                            "recommended": True, "estimated_credits": 25, "maximum_estimated_credits": 25},
-                          {"id": TRIPO_P2, "provider_id": "tripo", "model_id": "tripo-p2", "available": True}]
+                          {"id": TRIPO_P2, "provider_id": "tripo", "model_id": "tripo-p2", "model_name": "Tripo P2",
+                           "available": True}]
         # the script's scratch files go to a private directory, not the shared /tmp/s2-* of a real run
         self.scratch = os.path.join(self.tree, "scratch")
         os.makedirs(self.scratch)
@@ -714,8 +814,8 @@ class L2RuntimeBindingTest(unittest.TestCase):
     def approvals(self):
         return [request_id for request_id, body in Stub.decisions if '"approve"' in body]
 
-    def run_full(self, card, entries=(BOTH_GAP,), body=None, extra_env=None):
-        Stub.full, Stub.card = True, card
+    def run_full(self, card, entries=(BOTH_GAP,), body=None, extra_env=None, model="Tripo v3.1 Full"):
+        Stub.full, Stub.card, Stub.card_model = True, card, model
         environment = {"L2_APPROVE_3D": "1", **(extra_env or {})}
         return self.run_l2(list(entries), body_for(*[item["id"] for item in entries]) if body is None else body,
                            environment)
@@ -746,6 +846,56 @@ class L2RuntimeBindingTest(unittest.TestCase):
         # the run-time binding covered the text-to-3d Offerings only
         result = self.run_full(("image-to-3d", "tripo"))
         self.assertEqual(self.approvals(), [], result.stdout + result.stderr)
+
+    # ---- #1037: the card's model must also be the bound model, not another model of the same Provider
+
+    def test_a_card_of_another_model_of_the_bound_provider_is_not_approved(self):
+        # the Agent ignored PUT model3d and picked tripo-p2: same Provider, same capability, a different model
+        result = self.run_full(("text-to-3d", "tripo"), model="Tripo P2")
+        self.assertEqual(self.approvals(), [], result.stdout + result.stderr)
+        self.assertIn("POST /api/chat/sessions/s2/turn/cancel", Stub.log)
+        self.assertIn("not approved", result.stdout)
+        self.assertIn("'Tripo P2'", result.stdout)
+
+    def test_a_card_without_a_model_is_not_approved(self):
+        result = self.run_full(("text-to-3d", "tripo"), model=None)
+        self.assertEqual(self.approvals(), [], result.stdout + result.stderr)
+        self.assertIn("POST /api/chat/sessions/s2/turn/cancel", Stub.log)
+
+    def test_the_card_model_is_the_display_name_with_the_model_id_as_the_server_falls_back_to(self):
+        # the server fills the card's model with the Offering's model_name, and with model_id when it has no name
+        for item in Stub.offerings:
+            item.pop("model_name")
+        result = self.run_full(("text-to-3d", "tripo"), model="tripo-v3.1-full")
+        self.assertEqual(self.approvals(), ["req-s2"], result.stdout + result.stderr)
+
+    def test_a_card_that_shows_the_name_when_the_offering_has_none_is_not_approved(self):
+        for item in Stub.offerings:
+            item.pop("model_name")
+        result = self.run_full(("text-to-3d", "tripo"), model="Tripo v3.1 Full")
+        self.assertEqual(self.approvals(), [], result.stdout + result.stderr)
+
+    def test_a_display_name_shared_with_another_model_cannot_tell_them_apart_and_approves_nothing(self):
+        for item in Stub.offerings:
+            item["model_name"] = "Tripo"
+        result = self.run_full(("text-to-3d", "tripo"), model="Tripo")
+        self.assertEqual(self.approvals(), [], result.stdout + result.stderr)
+        self.assertIn("POST /api/chat/sessions/s2/turn/cancel", Stub.log)
+
+    def test_a_model_name_with_quotes_and_runs_of_spaces_is_read_whole_and_the_card_fields_do_not_shift(self):
+        # pending_cards gives one space-separated "request_id capability provider_id" line per card; the model is read
+        # on its own (card_model), so a name with quotes, a run of spaces and a trailing space reaches the comparison
+        # whole and the provider and capability stay in place. Carried in that line instead, `read` would trim the
+        # trailing space (or, before the provider, shift it) and the card of the bound model would not be approved.
+        name = 'Tripo "v3.1"  Full '
+        Stub.offerings[0]["model_name"] = name
+        result = self.run_full(("text-to-3d", "tripo"), model=name)
+        self.assertEqual(self.approvals(), ["req-s2"], result.stdout + result.stderr)
+        # the comparison is exact: the same name with the run of spaces collapsed is another model's card
+        Stub.log, Stub.sessions, Stub.decided, Stub.decisions = [], [], {}, []
+        result = self.run_full(("text-to-3d", "tripo"), model='Tripo "v3.1" Full ')
+        self.assertEqual(self.approvals(), [], result.stdout + result.stderr)
+        self.assertIn("POST /api/chat/sessions/s2/turn/cancel", Stub.log)
 
     def test_a_card_without_a_provider_is_not_approved(self):
         result = self.run_full(("text-to-3d", ""))
