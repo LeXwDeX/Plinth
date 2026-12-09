@@ -6431,7 +6431,7 @@
       ],
       "category": "pricing",
       "status": "constructed",
-      "behavior": "沿用 v1 的积分表（#943 没有重读 Pricing 页）：7.1 无贴图 20、2K/4K 贴图 30、8K 35，t2.5 无贴图 5、2K/4K 15、8K 20，meshy-smart-topology-latest 按 5 计；4k 几何、meshy-7.5、meshy-t3-preview 与低模的价格没有来源，fake 不另加价。",
+      "behavior": "沿用 v1 的积分表（#943 没有重读 Pricing 页）：7.1 无贴图 20、2K/4K 贴图 30、8K 35，t2.5 无贴图 5、2K/4K 15、8K 20，meshy-smart-topology-latest 按 5 计；4k 几何、meshy-7.5、meshy-t3-preview 与低模的价格没有来源，fake 不另加价。关纹理（should_texture false）时 fake 按网格价计，不含任何纹理价，与 Catalog 报价同口径（#1006：多图 Offering 的 8K 纹理加价补上 should_texture 为 true 的条件，2026-12-09 重读 Pricing 页：7.1 无贴图 20、2K/4K 30、8K 35，多图同表，与 fake 一致；catalog 测试 TestMeshyNativeQuoteMatchesFakeConsumedCredits1006 逐组合对账报价与 core.Credits）。",
       "basis": [
         {
           "source": "https://docs.meshy.ai/en/api/pricing",

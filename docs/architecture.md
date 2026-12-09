@@ -3167,7 +3167,7 @@ Tripo 连接的 Base URL 已包含 `/v3`；Offering 的 `files`、`models/conver
 
 ### 可选供应商原生报价与冻结授权
 
-`Offering.native_pricing` 是与旧整数 `cost`/`estimated_credits` 互斥的可选合同。`internal/schema/native_pricing.go` 以十进制字符串和 checked int64 微单位（10^-6）计算基础价与最多八项加价；固定组件可不带条件，标量条件只引用本 Offering 声明并有默认值的参数。`when_all` 将最多四个标量条件合取；可选 `selection` 对已声明的 `string-array` 每个不同选项按单价计费，在冻结报价中合成一个组件。Catalog 核对选项、默认值、最大项数与同意参数，评估器拒绝未知、重复或超数选择；保守最高报价纳入声明的全部组件和选择上限。单任务上限为十亿原生单位，累计另做溢出检查。金额不经过 float、四舍五入、汇率或平台积分缩放。unit、unit_label、组件和公开文字来自 Schema；`legacy.credits` 只表示历史整数估算桶，不代表任何供应商币种。
+`Offering.native_pricing` 是与旧整数 `cost`/`estimated_credits` 互斥的可选合同。`internal/schema/native_pricing.go` 以十进制字符串和 checked int64 微单位（10^-6）计算基础价与最多八项加价；固定组件可不带条件，标量条件只引用本 Offering 声明并有默认值的参数。`when_all` 将最多四个标量条件合取（只在某开关开启时才生效的参数加价，如 Meshy 的 8K 纹理加价，必须用它同时要求该开关开启；`forced_when` 只规范化输入、不替代计价条件，#1006）；可选 `selection` 对已声明的 `string-array` 每个不同选项按单价计费，在冻结报价中合成一个组件。Catalog 核对选项、默认值、最大项数与同意参数，评估器拒绝未知、重复或超数选择；保守最高报价纳入声明的全部组件和选择上限。单任务上限为十亿原生单位，累计另做溢出检查。金额不经过 float、四舍五入、汇率或平台积分缩放。unit、unit_label、组件和公开文字来自 Schema；`legacy.credits` 只表示历史整数估算桶，不代表任何供应商币种。
 
 Prepare 在现有 Normalize/forced 之后求值，将完整 canonical `native_quote` 纳入 PreparedInput hash；nil 报价省略，旧 hash 字节及旧 Grant/Task 不迁移。原生报价只携带估算，不是供应商实扣。SubmitPrepared 保留已受理 Task 优先重放，新准入按同修订目录重算并比较完整报价。Generation 继续是唯一公开 Task 写入者，没有新报价执行器或旁路授权。native 准入必须使用 Prepared/Grant；SQLite 在领取 Grant 与创建 Task 的原事务中比较 Prepared 和 Task 的报价及 hash。0055 增加 Task 的可空 `native_quote_json`，并为 Task/Prepared 增加不可变 `native_quote_required` 标志：旧最小身份快照保持旧合同，新 native payload 丢失报价不能退化为 legacy。读取损坏/缺失报价硬错误，不按零估算。恢复回执的来源摘要对旧 Task 只省略 0055 新增报价列的 NULL/0 默认值，使 0054 已封存的来源身份跨迁移保持不变；非默认、原生或损坏报价字段仍纳入摘要，不重签旧回执、不修改历史 Task。
 
