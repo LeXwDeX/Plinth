@@ -317,6 +317,16 @@ func TestMCPUploadImageStoresThroughTheSameIngestionAndFeedsGeneration(t *testin
 	if rows := f.countRows(`SELECT COUNT(*) FROM generation_input_assets WHERE owner_id = 'owner-a' AND id = ? AND original_filename = 'ref.png'`, id); rows != 1 {
 		t.Fatal("the picture is not registered as the person's input asset, with the file's base name")
 	}
+	// The type is read from the bytes: a picture named like a model file is
+	// still a picture (#953), not refused as an unsupported model.
+	named := f.call(key, "upload_image", map[string]any{"data": base64.StdEncoding.EncodeToString(picture), "filename": "ref.obj"})
+	namedImage, _ := named.structured["image"].(map[string]any)
+	if named.isError || namedImage["media_type"] != "image/png" {
+		t.Fatalf("a picture named ref.obj = %s", named.raw)
+	}
+	if rows := f.countRows(`SELECT COUNT(*) FROM generation_input_assets WHERE id = ? AND asset_type = 'image'`, namedImage["id"].(string)); rows != 1 {
+		t.Fatal("a picture named ref.obj must be stored as an image")
+	}
 	if log := f.countRows(`SELECT COUNT(*) FROM administration_audit_events WHERE action = 'upload_file' AND resource_id = ?`, id); log != 1 {
 		t.Fatalf("the upload is not in the audit: %d", log)
 	}

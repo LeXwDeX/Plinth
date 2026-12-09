@@ -27,6 +27,7 @@ import (
 	"github.com/LeXwDeX/Plinth/internal/agentconfiguration"
 	"github.com/LeXwDeX/Plinth/internal/assetdelivery"
 	"github.com/LeXwDeX/Plinth/internal/assetlist"
+	"github.com/LeXwDeX/Plinth/internal/assets/modelimport"
 	"github.com/LeXwDeX/Plinth/internal/assets/modelsource"
 	"github.com/LeXwDeX/Plinth/internal/authentication"
 	"github.com/LeXwDeX/Plinth/internal/cachemanagement"
@@ -2517,15 +2518,34 @@ func modelImportFormat(profile *catalog.ModelImportProfile, filename string) (ca
 	return catalog.ModelImportFormat{}, false
 }
 
+// importOnlyExtension reports whether a file name belongs to a declared import
+// format that the static model profile does not take (everything but .glb).
+func importOnlyExtension(model *catalog.ModelInputProfile, imports *catalog.ModelImportProfile, filename string) bool {
+	if _, declared := modelImportFormat(imports, filename); !declared {
+		return false
+	}
+	return model == nil || !slices.Contains(model.Extensions, strings.ToLower(filepath.Ext(filename)))
+}
+
 func (s *Server) inputAssetType(mediaType string, filename string) string {
 	runtime := s.application.Runtime.InputAssets
 	normalizedMediaType := strings.ToLower(strings.TrimSpace(
 		strings.SplitN(mediaType, ";", 2)[0],
 	))
 	extension := strings.ToLower(filepath.Ext(filename))
+	// The file name's extension is the person's own; the Content-Type is the
+	// client's claim. A model file a browser labels image/png (it labels what it
+	// does not know) is still a model, and is refused as one rather than kept
+	// as a picture (#953).
+	if extension != "" {
+		for _, rule := range runtime.TypeRules {
+			if slicesContains(rule.Extensions, extension) {
+				return rule.AssetType
+			}
+		}
+	}
 	for _, rule := range runtime.TypeRules {
-		if slicesContains(rule.MediaTypes, normalizedMediaType) ||
-			slicesContains(rule.Extensions, extension) {
+		if slicesContains(rule.MediaTypes, normalizedMediaType) {
 			return rule.AssetType
 		}
 	}
@@ -2740,6 +2760,15 @@ func (s *Server) uploadAsset(
 	// ceiling (an import or a static model, #952).
 	modelClass := false
 	importing, purpose := s.importUploadPurpose(request)
+	if purpose == importPurposeNone {
+		// A plain upload of a raw model format (.obj, .stl, .ply, .gltf) takes
+		// the same path as one made for import: the extension decides, the
+		// client's Content-Type does not (#953). Only .glb needs the purpose,
+		// because without it a GLB is a validated static model.
+		if profile := inputRuntime.ModelImport; profile != nil && importOnlyExtension(inputRuntime.ModelProfile, profile, part.FileName()) {
+			importing, purpose = profile, importPurposeModel
+		}
+	}
 	switch purpose {
 	case importPurposeUnknown:
 		s.writeMessageProblem(writer, http.StatusBadRequest, "invalid_input", "error.invalid_upload")
@@ -2750,10 +2779,7 @@ func (s *Server) uploadAsset(
 		// Content is judged by the import validator, not as a static GLB.
 		format, known := modelImportFormat(importing, part.FileName())
 		if !known {
-			s.writeDomainError(writer, &generation.Error{
-				Code: generation.ErrUnsupportedModelInput, Operation: "upload_input_asset", UserFacing: true,
-				Detail: "暂不支持导入这种格式的文件",
-			})
+			s.writeDomainError(writer, (&modelimport.Refusal{Reason: "unsupported_format"}).DomainError("upload_input_asset"))
 			return
 		}
 		assetType, mediaType, maxBytes = importing.AssetType, format.MediaType, importing.MaxBytes
@@ -3647,6 +3673,11 @@ func (s *Server) publicFailureOf(locale, provider string, failure *generation.Fa
 	detail := s.messageIn(locale, "failure."+string(failure.Class)) +
 		moderation.Explain(messages.ContentRejectedReasons, generation.ContentRejectedReasons(failure),
 			messages.ContentRejectedReasonLabels, messages.ContentRejectedReasonSeparator, localize)
+	if reason := s.failureReasonText(locale, failure); reason != "" {
+		// A cause the platform named itself (an import's file is not usable)
+		// is the whole answer: the class text would only say "input invalid".
+		detail = reason
+	}
 	withUpstream := generationtool.PublicFailureDetail(s.application.Chat, provider, failure, detail, localize)
 	return &publicFailure{
 		Class:         failure.Class,
@@ -3656,6 +3687,24 @@ func (s *Server) publicFailureOf(locale, provider string, failure *generation.Fa
 		Detail:        withUpstream,
 		upstream:      withUpstream != detail,
 	}
+}
+
+// failureReasonKeyPrefix limits Failure.Reason to the Schema's reason texts, so
+// a stored value can never select any other message.
+const failureReasonKeyPrefix = "failure.reason."
+
+// failureReasonText is the Schema text of a failure's platform-named reason in
+// the reader's language, or "" when the failure has none or the Schema has no
+// text for it.
+func (s *Server) failureReasonText(locale string, failure *generation.Failure) string {
+	if failure == nil || !strings.HasPrefix(failure.Reason, failureReasonKeyPrefix) {
+		return ""
+	}
+	text := s.messageIn(locale, failure.Reason)
+	if text == "" {
+		return ""
+	}
+	return strings.ReplaceAll(text, "{detail}", failure.ReasonArg)
 }
 
 // localizedText is textIn that keeps the default copy without a localizer.

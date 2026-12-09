@@ -5,8 +5,11 @@ import (
 	"context"
 	"encoding/json"
 	"errors"
+	"io"
 	"strings"
+	"sync"
 	"testing"
+	"time"
 
 	"github.com/LeXwDeX/Plinth/internal/assets/modelinput/modelinputtest"
 	"github.com/LeXwDeX/Plinth/internal/catalog"
@@ -131,12 +134,20 @@ func TestImportContentIsJudgedOnlyInStartWithAConcreteReason(t *testing.T) {
 	offering := importOffering(t)
 	cases := map[string]struct {
 		mutate func(map[string]any)
-		want   string
+		reason string
+		text   string
 	}{
-		"skeleton":  {func(d map[string]any) { d["skins"] = []any{map[string]any{"joints": []any{0}}} }, "骨骼"},
-		"animation": {func(d map[string]any) { d["animations"] = []any{map[string]any{}} }, "动画"},
-		"extension": {func(d map[string]any) { d["extensionsUsed"] = []any{"KHR_draco_mesh_compression"} }, "扩展"},
-		"external":  {func(d map[string]any) { d["buffers"].([]any)[0].(map[string]any)["uri"] = "http://example.com/x.bin" }, "外部"},
+		"required draco": {func(d map[string]any) {
+			d["extensionsUsed"] = []any{"KHR_draco_mesh_compression"}
+			d["extensionsRequired"] = []any{"KHR_draco_mesh_compression"}
+		}, "failure.reason.import_draco", "Draco"},
+		"required unknown extension": {func(d map[string]any) {
+			d["extensionsUsed"] = []any{"VENDOR_effect"}
+			d["extensionsRequired"] = []any{"VENDOR_effect"}
+		}, "failure.reason.import_required_extension", "VENDOR_effect"},
+		"external buffer": {func(d map[string]any) {
+			d["buffers"].([]any)[0].(map[string]any)["uri"] = "http://example.com/x.bin"
+		}, "failure.reason.import_external_buffer", "外部文件"},
 	}
 	for name, test := range cases {
 		document, binary := modelinputtest.Document(modelinputtest.Options{Indexed: true})
@@ -154,13 +165,101 @@ func TestImportContentIsJudgedOnlyInStartWithAConcreteReason(t *testing.T) {
 		if !errors.As(err, &provider) || provider.Failure == nil || provider.Failure.Retryable || provider.Failure.Class != generation.FailureInvalidInput {
 			t.Fatalf("%s: want a terminal invalid-input failure, got %v", name, err)
 		}
-		if !strings.Contains(provider.Failure.SafeDetail, test.want) || !strings.Contains(provider.Failure.SafeDetail, "没有生成模型") {
-			t.Errorf("%s: failure text %q does not name the cause %q", name, provider.Failure.SafeDetail, test.want)
+		if provider.Failure.Reason != test.reason || !strings.Contains(provider.Failure.SafeDetail+provider.Failure.ReasonArg, test.text) || !strings.Contains(provider.Failure.SafeDetail, "没有生成模型") {
+			t.Errorf("%s: reason %q arg %q detail %q", name, provider.Failure.Reason, provider.Failure.ReasonArg, provider.Failure.SafeDetail)
 		}
 		if len(store.writes) != 0 {
 			t.Errorf("%s: a refused import stored bytes", name)
 		}
 	}
+}
+
+// A skeleton and an animation do not refuse the file: they are stripped, the
+// model is stored, and the Task says what was ignored.
+func TestImportStripsMotionAndSaysSo(t *testing.T) {
+	offering := importOffering(t)
+	document, binary := modelinputtest.Document(modelinputtest.Options{Indexed: true})
+	document["animations"] = []any{map[string]any{}}
+	document["skins"] = []any{map[string]any{"joints": []any{0}}}
+	raw := modelinputtest.GLB(document, binary)
+	store := &capturingStore{}
+	port, _ := localmodel.New(localmodel.Config{Inputs: &inputMemory{body: bytes.Clone(raw)}, Assets: store})
+	observation, err := port.Start(context.Background(), importRequest(offering, importUpload(raw)))
+	if err != nil {
+		t.Fatal(err)
+	}
+	if len(store.writes) != 1 || bytes.Equal(store.bodies[0], raw) {
+		t.Fatal("the stripped model must be stored, and it is not the uploaded bytes")
+	}
+	if len(observation.Notices) != 1 || observation.Notices[0].Code != "import_ignored_motion" {
+		t.Fatalf("notices = %+v", observation.Notices)
+	}
+}
+
+// Conversion of a source holds it in memory, so Start takes one of the
+// Offering's declared slots: a third concurrent import waits for one of two.
+func TestImportConversionsAreBoundedByTheDeclaredSlots(t *testing.T) {
+	offering := importOffering(t)
+	var options schema.ModelConversionOptions
+	if err := json.Unmarshal(offering.ProviderOptions, &options); err != nil || options.MaxConcurrent != 2 {
+		t.Fatalf("the default Schema must declare two import slots: %v %d", err, options.MaxConcurrent)
+	}
+	raw := modelinputtest.Triangle(modelinputtest.Options{Indexed: true})
+	gate := &gatedInputs{release: make(chan struct{}), body: raw}
+	port, _ := localmodel.New(localmodel.Config{Inputs: gate, Assets: &capturingStore{}})
+	done := make(chan error, 3)
+	for i := 0; i < 3; i++ {
+		go func() {
+			_, err := port.Start(context.Background(), importRequest(offering, importUpload(raw)))
+			done <- err
+		}()
+	}
+	deadline := time.Now().Add(5 * time.Second)
+	for gate.opened() < 2 && time.Now().Before(deadline) {
+		time.Sleep(5 * time.Millisecond)
+	}
+	time.Sleep(100 * time.Millisecond)
+	if got := gate.opened(); got != 2 {
+		t.Fatalf("%d imports read their source at once, want exactly the 2 declared slots", got)
+	}
+	close(gate.release)
+	for i := 0; i < 3; i++ {
+		if err := <-done; err != nil {
+			t.Fatal(err)
+		}
+	}
+	if gate.opened() != 3 {
+		t.Fatalf("the waiting import never ran: %d", gate.opened())
+	}
+}
+
+type gatedInputs struct {
+	mu      sync.Mutex
+	opens   int
+	release chan struct{}
+	body    []byte
+}
+
+func (*gatedInputs) Resolve(context.Context, generation.OwnerID, generation.Offering, json.RawMessage) (map[string][]generation.InputAsset, error) {
+	return nil, nil
+}
+
+func (g *gatedInputs) opened() int {
+	g.mu.Lock()
+	defer g.mu.Unlock()
+	return g.opens
+}
+
+func (g *gatedInputs) Open(ctx context.Context, _ generation.InputAsset) (io.ReadCloser, error) {
+	g.mu.Lock()
+	g.opens++
+	g.mu.Unlock()
+	select {
+	case <-g.release:
+	case <-ctx.Done():
+		return nil, ctx.Err()
+	}
+	return io.NopCloser(bytes.NewReader(g.body)), nil
 }
 
 func TestImportRechecksTheSignatureAndTheFrozenDigestInStart(t *testing.T) {
@@ -255,21 +354,34 @@ func TestImportContractIsClosed(t *testing.T) {
 		"uploaded_model_route": func(o *generation.Offering) {
 			o.Parameters[0].UploadedModel = &schema.UploadedModel{ProfileID: "static-glb-v1"}
 		},
-		"no_declaration": func(o *generation.Offering) { o.Parameters[0].ImportSource = nil },
-		"wrong_type":     func(o *generation.Offering) { o.Parameters[0].ImportSource.AssetType = "model" },
-		"task_parameter": func(o *generation.Offering) { o.Parameters[0].Type = "task" },
-		"optional":       func(o *generation.Offering) { o.Parameters[0].Required = false },
-		"obj_extension":  func(o *generation.Offering) { o.Parameters[0].Extensions = []string{".obj"} },
-		"png_media":      func(o *generation.Offering) { o.Parameters[0].MediaTypes = []string{"image/png"} },
+		"no_declaration":          func(o *generation.Offering) { o.Parameters[0].ImportSource = nil },
+		"wrong_type":              func(o *generation.Offering) { o.Parameters[0].ImportSource.AssetType = "model" },
+		"task_parameter":          func(o *generation.Offering) { o.Parameters[0].Type = "task" },
+		"optional":                func(o *generation.Offering) { o.Parameters[0].Required = false },
+		"fbx_extension":           func(o *generation.Offering) { o.Parameters[0].Extensions = []string{".fbx"} },
+		"obj_only_with_glb_media": func(o *generation.Offering) { o.Parameters[0].Extensions = []string{".obj"} },
+		"png_media":               func(o *generation.Offering) { o.Parameters[0].MediaTypes = []string{"image/png"} },
 		"extra_media": func(o *generation.Offering) {
 			o.Parameters[0].MediaTypes = []string{"model/gltf-binary", "application/octet-stream"}
 		},
 		"gltf_target":      func(o *generation.Offering) { o.Outputs[0].MediaTypes = []string{"model/gltf+json"} },
 		"output_too_small": func(o *generation.Offering) { o.Outputs[0].MaxBytes = 1 << 20 },
-		"concurrency": func(o *generation.Offering) {
+		"no_concurrency_bound": func(o *generation.Offering) {
 			var options schema.ModelConversionOptions
 			_ = json.Unmarshal(o.ProviderOptions, &options)
-			options.MaxConcurrent = 1
+			options.MaxConcurrent = 0
+			o.ProviderOptions, _ = json.Marshal(options)
+		},
+		"unbounded_concurrency": func(o *generation.Offering) {
+			var options schema.ModelConversionOptions
+			_ = json.Unmarshal(o.ProviderOptions, &options)
+			options.MaxConcurrent = 99
+			o.ProviderOptions, _ = json.Marshal(options)
+		},
+		"unknown_direction": func(o *generation.Offering) {
+			var options schema.ModelConversionOptions
+			_ = json.Unmarshal(o.ProviderOptions, &options)
+			options.Direction = "fbx-to-glb"
 			o.ProviderOptions, _ = json.Marshal(options)
 		},
 		"conversion_direction_on_import_capability": func(o *generation.Offering) {

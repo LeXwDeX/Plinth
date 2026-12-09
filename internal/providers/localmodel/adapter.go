@@ -189,7 +189,8 @@ func (a *Adapter) readSource(ctx context.Context, request generation.InputValida
 	if err := ctx.Err(); err != nil {
 		return nil, err
 	}
-	if c.options.Direction != schema.ModelConversionGLTFToGLB {
+	switch c.options.Direction {
+	case schema.ModelConversionGLBToGLTF, schema.ModelConversionGLBToGLTFPackage:
 		asset, err := sourceAsset(request, c)
 		if err != nil {
 			return nil, err
@@ -199,7 +200,17 @@ func (a *Adapter) readSource(ctx context.Context, request generation.InputValida
 			return nil, err
 		}
 		return checkedRead(ctx, reader, asset.Size, c.source.MaxBytes, asset.SHA256)
+	case schema.ModelConversionGLTFToGLB:
+		return a.readTaskSource(ctx, request, c)
 	}
+	// The import direction reads its own upload in startImport; no other
+	// direction exists. Never fall through to a different source rule.
+	return nil, invalidContract()
+}
+
+// readTaskSource reads the successful, owned Task model a gltf-to-glb
+// conversion was frozen against.
+func (a *Adapter) readTaskSource(ctx context.Context, request generation.InputValidationRequest, c contract) ([]byte, error) {
 	if request.OwnerID == "" {
 		return nil, sourceError()
 	}
@@ -227,10 +238,16 @@ func (a *Adapter) readSource(ctx context.Context, request generation.InputValida
 }
 func convert(ctx context.Context, raw []byte, c contract) ([]byte, error) {
 	limits := modelconvert.Limits{MaxInputBytes: c.source.MaxBytes, MaxOutputBytes: c.output.MaxBytes, MaxWork: c.options.MaxWork}
-	if c.options.Direction == schema.ModelConversionGLBToGLTF {
+	// An explicit switch: a direction this function does not know errors
+	// instead of being routed to GLTFToGLB. The package and import directions
+	// stream or store their own result and never come through here.
+	switch c.options.Direction {
+	case schema.ModelConversionGLBToGLTF:
 		return modelconvert.GLBToGLTF(ctx, raw, c.policy, limits)
+	case schema.ModelConversionGLTFToGLB:
+		return modelconvert.GLTFToGLB(ctx, raw, c.policy, limits)
 	}
-	return modelconvert.GLTFToGLB(ctx, raw, c.policy, limits)
+	return nil, invalidContract()
 }
 func (a *Adapter) convertInput(ctx context.Context, request generation.InputValidationRequest) ([]byte, contract, error) {
 	c, err := conversionContract(request.Offering)
@@ -309,10 +326,13 @@ func (*Adapter) OpenAsset(ctx context.Context, request generation.OpenAssetReque
 	body := bytes.Clone(claim.Inline)
 	// Revalidate the delivered container, not its declared suffix or metadata.
 	limits := modelconvert.Limits{MaxInputBytes: c.output.MaxBytes, MaxOutputBytes: c.policy.Limits.MaxBytes, MaxWork: c.options.MaxWork}
-	if c.options.Direction == schema.ModelConversionGLBToGLTF {
+	switch c.options.Direction {
+	case schema.ModelConversionGLBToGLTF:
 		_, err = modelconvert.GLTFToGLB(ctx, body, c.policy, limits)
-	} else {
+	case schema.ModelConversionGLTFToGLB:
 		_, err = modelinput.ValidateGLBBytes(ctx, body, c.policy)
+	default:
+		err = invalidContract()
 	}
 	if err != nil {
 		return nil, generation.AssetMetadata{}, providerError(domainError(err))

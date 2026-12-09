@@ -108,8 +108,10 @@ func TestModelImportUploadRefusesWithAConcreteReasonAndRegistersNothing(t *testi
 	}{
 		"png bytes named glb": {query, "a.glb", []byte("\x89PNG\r\n\x1a\n0000000000000000"), "文件头"},
 		"declared length":     {query, "a.glb", truncated, "长度"},
-		"other format":        {query, "a.obj", []byte("v 0 0 0\n"), "暂不支持导入"},
-		"no extension":        {query, "model", modelinputtest.Triangle(modelinputtest.Options{}), "暂不支持导入"},
+		"other format":        {query, "a.fbx", []byte("Kaydara FBX Binary  \x00"), "暂不支持这种格式"},
+		"glb bytes named obj": {query, "a.obj", modelinputtest.Triangle(modelinputtest.Options{}), "不是 OBJ"},
+		"text named ply":      {query, "a.ply", []byte("v 0 0 0\n"), "不是 PLY"},
+		"no extension":        {query, "model", modelinputtest.Triangle(modelinputtest.Options{}), "暂不支持这种格式"},
 		"unknown purpose":     {"?" + profile.PurposeParameter + "=other", "a.glb", modelinputtest.Triangle(modelinputtest.Options{}), ""},
 		"repeated purpose":    {query + "&" + profile.PurposeParameter + "=x", "a.glb", modelinputtest.Triangle(modelinputtest.Options{}), ""},
 	} {
@@ -150,5 +152,103 @@ func TestModelImportUploadCeilingIsItsOwnAndSchemaDeclared(t *testing.T) {
 	}
 	if _, total, err := uploadedModelRepository(t, module).ListOwnedInputAssets(context.Background(), "owner-a", 1, 20); err != nil || total != 1 {
 		t.Fatalf("registered %d assets: %v", total, err)
+	}
+}
+
+func withLanguage(handler http.Handler, language string) http.Handler {
+	return http.HandlerFunc(func(writer http.ResponseWriter, request *http.Request) {
+		request.Header.Set("Accept-Language", language)
+		handler.ServeHTTP(writer, request)
+	})
+}
+
+// A raw model file made for import is recognized by its extension, with or
+// without the purpose parameter and whatever Content-Type the client claims:
+// a person who drops an .obj into the chat must not get a picture error.
+func TestPlainUploadOfARawModelFormatBecomesAnImportSource(t *testing.T) {
+	t.Parallel()
+	source := uploadedModelCatalog(t)
+	application := source.Application()
+	module, handler, cookie, _ := grantTestBrowserWithApplication(t, nil, []string{"user"})
+	repository := uploadedModelRepository(t, module)
+	samples := map[string]struct {
+		mediaType string
+		body      []byte
+	}{
+		"a.obj":  {"model/obj", []byte("v 0 0 0\nv 1 0 0\nv 0 1 0\nf 1 2 3\n")},
+		"a.stl":  {"model/stl", []byte("solid x\nendsolid x\n")},
+		"a.ply":  {"model/ply", []byte("ply\nformat ascii 1.0\nend_header\n")},
+		"a.gltf": {"model/gltf+json", []byte(`{"asset":{"version":"2.0"}}`)},
+	}
+	for name, sample := range samples {
+		for _, claimed := range []string{"image/png", "application/octet-stream", sample.mediaType} {
+			response := importUploadHTTP(t, handler, cookie, application, "", name, claimed, sample.body)
+			if response.Code != http.StatusCreated {
+				t.Fatalf("%s as %s: %d %s", name, claimed, response.Code, response.Body.String())
+			}
+			asset, err := repository.GetInputAsset(context.Background(), uploadModelIdentity(t, response, application, false))
+			if err != nil || asset.AssetType != schema.ImportSourceAssetType || asset.MediaType != sample.mediaType {
+				t.Fatalf("%s as %s stored as %+v: %v", name, claimed, asset, err)
+			}
+		}
+	}
+	// Its own signature still decides: GLB bytes named .ply are refused, in the reader's language.
+	glb := modelinputtest.Triangle(modelinputtest.Options{})
+	zh := importUploadHTTP(t, handler, cookie, application, "", "a.ply", "image/png", glb)
+	if zh.Code != http.StatusBadRequest || !strings.Contains(zh.Body.String(), "不是 PLY") {
+		t.Fatalf("zh: %d %s", zh.Code, zh.Body.String())
+	}
+	en := importUploadHTTP(t, withLanguage(handler, "en"), cookie, application, "", "a.ply", "image/png", glb)
+	if en.Code != http.StatusBadRequest || !strings.Contains(en.Body.String(), "is not PLY") {
+		t.Fatalf("en: %d %s", en.Code, en.Body.String())
+	}
+	// FBX and USDZ stay with the model rules until their converters exist: refused, never taken for a picture.
+	for _, name := range []string{"a.fbx", "a.usdz"} {
+		response := importUploadHTTP(t, handler, cookie, application, "", name, "image/png", []byte("0000"))
+		if response.Code != http.StatusBadRequest || strings.Contains(response.Body.String(), "图片") {
+			t.Fatalf("%s: %d %s", name, response.Code, response.Body.String())
+		}
+	}
+	// A plain static .glb a browser labels image/png is a model by its
+	// extension and is stored with the profile's media type, not as a picture.
+	labelled := importUploadHTTP(t, handler, cookie, application, "", "static.glb", "image/png", modelinputtest.Triangle(modelinputtest.Options{}))
+	if labelled.Code != http.StatusCreated {
+		t.Fatalf("plain .glb as image/png: %d %s", labelled.Code, labelled.Body.String())
+	}
+	model, err := repository.GetInputAsset(context.Background(), uploadModelIdentity(t, labelled, application, false))
+	if err != nil || model.AssetType != application.Runtime.InputAssets.ModelProfile.AssetType || model.MediaType != application.Runtime.InputAssets.ModelProfile.UploadMediaType {
+		t.Fatalf("plain .glb as image/png stored as %+v: %v", model, err)
+	}
+	// A real picture is untouched.
+	picture := importUploadHTTP(t, handler, cookie, application, "", "a.png", "image/png", []byte("\x89PNG\r\n\x1a\n"))
+	if picture.Code == http.StatusCreated {
+		asset, err := repository.GetInputAsset(context.Background(), uploadModelIdentity(t, picture, application, false))
+		if err == nil && asset.AssetType == schema.ImportSourceAssetType {
+			t.Fatal("a picture became an import source")
+		}
+	}
+}
+
+// The legacy upload routes have no import road: a raw model file there takes
+// the model rule and is refused as an unsupported model, never kept as an
+// unvalidated picture because the client called it image/png (#953).
+func TestModelImportFormatsOnTheLegacyUploadAreNotPictures(t *testing.T) {
+	t.Parallel()
+	module, handler, cookie, _ := grantTestBrowserWithApplication(t, nil, []string{"user"})
+	repository := uploadedModelRepository(t, module)
+	for _, name := range []string{"a.ply", "a.obj", "a.stl", "a.gltf"} {
+		for _, claimed := range []string{"image/png", "application/octet-stream"} {
+			request := legacyAssetUploadRequest(t, []byte("ply\nformat ascii 1.0\nend_header\n"), name, claimed)
+			request.Header.Set("Origin", "http://example.com")
+			request.AddCookie(cookie)
+			response := httptest.NewRecorder()
+			handler.ServeHTTP(response, request)
+			if response.Code != http.StatusBadRequest {
+				t.Errorf("legacy %s as %s: %d %s", name, claimed, response.Code, response.Body.String())
+			}
+		}
+	}
+	if _, total, err := repository.ListOwnedInputAssets(context.Background(), "owner-a", 1, 20); err != nil || total != 0 {
+		t.Fatalf("legacy raw model uploads registered %d assets: %v", total, err)
 	}
 }

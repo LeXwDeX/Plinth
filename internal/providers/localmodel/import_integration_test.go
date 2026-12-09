@@ -169,7 +169,7 @@ func TestImportThroughTheKernelProducesTheSameBytesAndRefusesTheRest(t *testing.
 		t.Fatal("stored result differs from the uploaded bytes")
 	}
 
-	// An animated GLB uploads (its Task gives the verdict) and the Task fails with the reason.
+	// An animated GLB uploads and imports as a static model; the Task says what was ignored.
 	document, binary := modelinputtest.Document(modelinputtest.Options{Indexed: true})
 	document["animations"] = []any{map[string]any{}}
 	animated := stack.upload(t, "dance.glb", modelinputtest.GLB(document, binary))
@@ -177,9 +177,23 @@ func TestImportThroughTheKernelProducesTheSameBytesAndRefusesTheRest(t *testing.
 	if err != nil {
 		t.Fatal(err)
 	}
+	stripped := stack.settle(t, accepted.TaskID)
+	if stripped.State != generation.TaskSucceeded || len(stripped.Assets) != 1 || len(stripped.Notices) != 1 || stripped.Notices[0].Code != "import_ignored_motion" {
+		t.Fatalf("animated import = %s notices=%+v failure=%+v", stripped.State, stripped.Notices, stripped.Failure)
+	}
+
+	// A Draco model uploads (its Task gives the verdict) and the Task fails with the reason.
+	document, binary = modelinputtest.Document(modelinputtest.Options{Indexed: true})
+	document["extensionsUsed"] = []any{"KHR_draco_mesh_compression"}
+	document["extensionsRequired"] = []any{"KHR_draco_mesh_compression"}
+	draco := stack.upload(t, "squeezed.glb", modelinputtest.GLB(document, binary))
+	accepted, err = stack.submit(t, draco.ID, "import-draco")
+	if err != nil {
+		t.Fatal(err)
+	}
 	failed := stack.settle(t, accepted.TaskID)
-	if failed.State != generation.TaskFailed || failed.Failure == nil || failed.Failure.SafeDetail == "" || len(failed.Assets) != 0 {
-		t.Fatalf("animated import = %s %+v", failed.State, failed.Failure)
+	if failed.State != generation.TaskFailed || failed.Failure == nil || failed.Failure.Reason != "failure.reason.import_draco" || failed.Failure.SafeDetail == "" || len(failed.Assets) != 0 {
+		t.Fatalf("Draco import = %s %+v", failed.State, failed.Failure)
 	}
 
 	// The import Task's own output is not an import source.

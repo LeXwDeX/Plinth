@@ -269,7 +269,7 @@ func (s *Service) checkImportSource(ctx context.Context, owner generation.OwnerI
 		return domain(generation.ErrUnavailable, readErr)
 	}
 	if sniffErr := format.Sniff(head[:n], asset.Size); sniffErr != nil {
-		return &generation.Error{Code: generation.ErrInvalidModelInput, Operation: "validate_model_input", UserFacing: true, Detail: modelimport.Explain(sniffErr), Cause: sniffErr}
+		return modelimport.RefusalOf(sniffErr).DomainError("validate_model_input")
 	}
 	return nil
 }
@@ -373,7 +373,7 @@ func WithImportUploads(next func(context.Context, *os.File, generation.InputAsse
 		}
 		format, known := modelimport.ByExtension(filepath.Ext(upload.OriginalFilename))
 		if !known {
-			return &generation.Error{Code: generation.ErrUnsupportedModelInput, Operation: "validate_model_input", UserFacing: true, Detail: "暂不支持导入这种格式的文件"}
+			return (&modelimport.Refusal{Reason: "unsupported_format"}).DomainError("validate_model_input")
 		}
 		info, err := file.Stat()
 		if err != nil {
@@ -385,7 +385,7 @@ func WithImportUploads(next func(context.Context, *os.File, generation.InputAsse
 			return domain(generation.ErrUnavailable, readErr)
 		}
 		if err := format.Sniff(head[:n], info.Size()); err != nil {
-			return &generation.Error{Code: generation.ErrInvalidModelInput, Operation: "validate_model_input", UserFacing: true, Detail: modelimport.Explain(err), Cause: err}
+			return modelimport.RefusalOf(err).DomainError("validate_model_input")
 		}
 		return nil
 	}

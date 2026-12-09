@@ -199,7 +199,13 @@ type ImportFormat struct {
 	MediaType string
 }
 
-var importFormats = []ImportFormat{{ID: "glb", Extension: ".glb", MediaType: "model/gltf-binary"}}
+var importFormats = []ImportFormat{
+	{ID: "glb", Extension: ".glb", MediaType: "model/gltf-binary"},
+	{ID: "gltf", Extension: ".gltf", MediaType: "model/gltf+json"},
+	{ID: "obj", Extension: ".obj", MediaType: "model/obj"},
+	{ID: "stl", Extension: ".stl", MediaType: "model/stl"},
+	{ID: "ply", Extension: ".ply", MediaType: "model/ply"},
+}
 
 // ImportFormats lists the importable source formats.
 func ImportFormats() []ImportFormat { return append([]ImportFormat(nil), importFormats...) }

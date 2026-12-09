@@ -16,6 +16,7 @@ import (
 	"io"
 	"os"
 	"path/filepath"
+	"strings"
 	"testing"
 )
 
@@ -263,10 +264,27 @@ func TestImportUploadValidatorSkipsGLBValidationAndChecksTheSignatureOnly(t *tes
 			t.Errorf("%s: want a described invalid_model_input, got %v", name, err)
 		}
 	}
+	for _, name := range []string{"a.fbx", "a.usdz", "a.3mf", "a"} {
+		err := validator(context.Background(), write(animated), upload(schema.ImportSourceAssetType, name))
+		var domain *generation.Error
+		if !errors.As(err, &domain) || domain.Code != generation.ErrUnsupportedModelInput || domain.DetailTemplate == "" {
+			t.Errorf("%s: unregistered format accepted: %v", name, err)
+		}
+	}
+	// Registered formats are judged by their own signature: GLB bytes named .obj are not an OBJ.
 	err := validator(context.Background(), write(animated), upload(schema.ImportSourceAssetType, "a.obj"))
 	var domain *generation.Error
-	if !errors.As(err, &domain) || domain.Code != generation.ErrUnsupportedModelInput {
-		t.Errorf("unregistered format accepted: %v", err)
+	if !errors.As(err, &domain) || domain.Code != generation.ErrInvalidModelInput || !strings.Contains(domain.Detail, "OBJ") {
+		t.Errorf("GLB bytes accepted as OBJ: %v", err)
+	}
+	for name, body := range map[string][]byte{
+		"a.obj": []byte("# cube\nv 0 0 0\nv 1 0 0\nv 0 1 0\nf 1 2 3\n"),
+		"a.ply": []byte("ply\nformat ascii 1.0\nend_header\n"),
+		"a.stl": []byte("solid x\nendsolid x\n"),
+	} {
+		if err := validator(context.Background(), write(body), upload(schema.ImportSourceAssetType, name)); err != nil {
+			t.Errorf("%s: a plain signature was refused: %v", name, err)
+		}
 	}
 	// Any other upload keeps the ordinary model rule: an animated GLB is refused.
 	if err := validator(context.Background(), write(animated), upload("model", "a.glb")); err == nil {
