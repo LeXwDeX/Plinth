@@ -107,7 +107,8 @@ export function useObjectActions() {
    * 发送到 3D from the board. The Agent runs the usual image-to-3D flow, so a manual-approval session shows its
    * approval card with the cost. The dashed frame is rasterised like every other delivery (export, send to chat,
    * inpaint), uploaded as an input asset and handed to the Agent as the turn's picture, even when it holds just the
-   * current untouched picture. Only the stage toolbar's 转 3D reaches here (boardConvertedTo3D, #736).
+   * current untouched picture. In the product only the stage toolbar's 转 3D reaches here (boardConvertedTo3D, #736);
+   * boardToThreeD, which also calls it, has no production caller.
    */
   const convertBoard = useCallback(async (sessionId: string, models?: Record<string, string>): Promise<boolean> => {
     const delivery = boardDeliveryOf(sessionId);
