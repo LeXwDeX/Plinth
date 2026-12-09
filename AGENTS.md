@@ -4,7 +4,7 @@ Plinth 是开源的多模型创作平台：Go 后端（`cmd/`、`internal/`）�
 
 本文与代码、Schema 或部署状态不一致时，先核实真源，再更新文档。
 
-**开发全套流程以 fake 为主，fake 的核心是 3D**：编码、调试、TDD、本机自测、冒烟、`dev-test` 发布验收与回归必须用 fake 上游（例外只有下文明确列出的几类）；2D 的 fake 兼有、不强求完整。fake 眼下只以官方文档为依据，对实际请求的反应不得少于文档所述；实际请求与文档不符时，再完善 fake。入口：实现 `internal/testutil/fakeupstream`（含 `register/register.json` 登记表）、进程 `cmd/fake-upstream`、全栈冒烟 `scripts/smoke/smoke-fake-stack.py`、覆盖状态 `docs/fake-register.md`；规则见下文「上游接口与 Fake」。
+**开发全套流程以 fake 为主，fake 的核心是 3D**：编码、调试、TDD、本机自测、冒烟、`dev-test` 发布验收与回归必须用 fake 上游（例外只有下文明确列出的几类）；2D 的 fake 兼有、不强求完整。fake 构造时只以官方文档为依据，对实际请求的反应不得少于文档所述；实际请求与文档不符时，再完善 fake。入口：实现 `internal/testutil/fakeupstream`（含 `register/register.json` 登记表）、进程 `cmd/fake-upstream`、全栈冒烟 `scripts/smoke/smoke-fake-stack.py`、覆盖状态 `docs/fake-register.md`；规则见下文「上游接口与 Fake」。
 
 发布流程、环境运维、授权与协作工作流不在本文：见 `docs/deployment.md` 与 `docs/specgit-project-integration.md`。
 
@@ -58,7 +58,7 @@ Plinth 是开源的多模型创作平台：Go 后端（`cmd/`、`internal/`）�
 fake 上游（`internal/testutil/fakeupstream` 与 fake 栈）模拟各 Provider：接口结构与官方文档所述一致，结果固定（3D 固定返回模型），不经真实运算、不产生费用。fake 的核心是 3D，2D 兼有、不强求完整；真实上游只是下文明确列出的例外。
 
 - **开发自测必须 fake**：开发自测阶段——编码、调试、TDD、本机自测与冒烟，以及 `dev-test` 上的发布验收与回归——必须用 fake 上游；`dev-test` 发布用默认的 fake 形态（不加 `--live-upstream`、`--live-chat`）。不得使用真实生产密钥，不得发起真实上游调用。唯一的例外有两类：下面「fake 不全」一条通过全部要求后的补缺口调用，以及「真实调用须先问」里 `dev-test` 上 2D 与对话的既有例外。
-- **fake 以官方文档为依据，不符再完善（fake 的质量底线）**：fake 的端点、请求与响应字段、状态序列、错误码与文案、产物形态、计费口径，眼下只以该端点当前官方文档为依据，按端点核实 API 版本与模型版本，不按版本字符串大小猜；fake 对实际请求的反应不得少于文档所述，不要求预先覆盖文档之外的行为。按文档构造的行为登记为 `constructed`（`basis`、`checked_at`、`why_not_real`，缺一登记表测试即失败），文档没写明又无依据的登记为 `gap`，不写成已对齐。实际请求、线上日志或已回灌的真实样本与文档不符时，以实际为准再完善 fake，并补回归与 drift 测试，差异记在登记表备注与 Issue；接口与 fake 不一致时，fake 有偏差先修 fake，再改项目实现，不得为迁就项目实现而偏离文档或实际，也不得绕过 fake 以便利方式改项目或加 stub。
+- **fake 以官方文档为依据，不符再完善（fake 的质量底线）**：fake 的端点、请求与响应字段、状态序列、错误码与文案、产物形态、计费口径，构造时只以该端点当前官方文档为依据，按端点核实 API 版本与模型版本，不按版本字符串大小猜；fake 对实际请求的反应不得少于文档所述，不要求预先覆盖文档之外的行为。按文档构造的行为登记为 `constructed`（`basis`、`checked_at`、`why_not_real`，缺一登记表测试即失败），文档没写明又无依据的登记为 `gap`，不写成已对齐。实际请求、线上日志或已回灌的真实样本与文档不符时，以实际为准再完善 fake，并补回归与 drift 测试，差异记在登记表备注与 Issue；接口与 fake 不一致时，fake 有偏差先修 fake，再改项目实现，不得为迁就项目实现而偏离文档或实际，也不得绕过 fake 以便利方式改项目或加 stub。
 - **脚本默认 fake**：开发中涉及上游的脚本（测试、冒烟、对齐、采集、回放等）默认连 fake，不需任何参数；连真实上游必须显式打开开关（如 `--live` / `ART_AI_LIVE_ACK=1`），缺省或只设一半时拒绝执行；新增脚本必须遵守同样的默认值。
 - **3D 必须 fake（拦截）**：3D 没有 2D 那样的例外。开发、自测、`dev-test` 验收与回归里的 3D 必须只用 fake；3D 真实调用只可能出现在下面「fake 不全」一条的 Issue 声明路径里（补一个缺口、一个 API 只走一次、当次同意、门禁核对回灌），其余一律不得发起。现有的技术拦截：真实开关必须成对打开（`--live` 与 `ART_AI_LIVE_ACK=1` 缺一或只设一半即拒绝）；能发起真实 3D 的脚本入口（`prod-long-run.mjs` 在批准 3D 批准卡、以及点不经批准卡发起 3D 的控件的动作上）与 `fake-upstream-align official` 对 3D Provider 另须 Issue 声明，后者还把声明绑定到所选付费步骤的端点与 API 版本（共享守卫 `scripts/smoke/live_guard.py`：`--live-issue` 与 `--live-register`，缺失即拒绝）；`dev-test` 发布默认 fake 形态，需要真实 2D 或对话时不得同时打开 3D 通道；单测、集成测试与门禁读不到真实密钥。目前没有统一的自动检查来发现「3D 走了真实」，由上述开关、本条和「真实调用门禁」约束：Agent 与子 agent 发现脚本、测试或手工步骤指向未经声明的真实 3D 上游，应停下改回 fake，并在回复里说明，不得照做；委派子 agent 时 brief 里写明 3D 只用 fake。新增或修改带真实开关的脚本，入口处须调用该守卫拒绝未经声明的 3D 真实模式。
 - **fake 不全：以 Issue 为单位声明是否允许走真实，一个 API 只走一次**：登记表里是 `gap`，或要验证的接口行为（字段、状态序列、错误码、产物、计费）fake 没有时，先在登记表与 Issue 里写明缺口。默认路径是按官方文档补 fake（登记表标 `constructed`）；确需真实调用的，再走下面的 Issue 声明路径：
