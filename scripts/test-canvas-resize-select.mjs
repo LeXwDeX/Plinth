@@ -352,12 +352,6 @@ async function openComposerSettings(page, tab) {
     await page.locator(`[data-testid=composer-settings-tab-${tab}][aria-selected=true]`).waitFor({ timeout: 10000 });
   }
 }
-async function closeComposerSettings(page) {
-  const dialog = page.locator('[data-testid=composer-settings-dialog]');
-  if (!(await dialog.count())) return;
-  await page.keyboard.press('Escape');
-  await dialog.waitFor({ state: 'detached', timeout: 5000 });
-}
 
 async function openParams(page) {
   if (!(await page.locator('[data-testid=composer-params-panel]').isVisible().catch(() => false))) {
@@ -386,6 +380,7 @@ function ratioTarget(ratio) {
 async function resizeTo(page, target, anchor = 'center') {
   await openParams(page);
   await page.locator(`[data-testid=canvas-resize-anchor] button[data-anchor="${anchor}"]`).click();
+  assert.equal(await page.locator('[data-testid=canvas-resize-anchor]').getAttribute('data-anchor'), anchor, `the anchor is not ${anchor}`);
   const picker = page.locator('[data-testid=canvas-ratio-picker]');
   await picker.getByRole('radio', { name: target.ratio, exact: true }).click();
   await page.waitForTimeout(200);
@@ -396,7 +391,12 @@ async function resizeTo(page, target, anchor = 'center') {
   assert.deepEqual(now, { width: target.width, height: target.height }, `canvas is ${JSON.stringify(now)} after choosing ${target.ratio}`);
 }
 
-/** Drag the picture by (dx, dy) world units with the select tool and check where it ended up. */
+/**
+ * Drag the picture by (dx, dy) world units with the select tool and check where it ended up. Snapping is on
+ * (Schema `canvas.frontend.snap`), so the end may be pulled by up to its threshold (screen pixels, so more world
+ * units at a small zoom) onto a guide such as the canvas centre line; the later steps check the geometry they need.
+ */
+const SNAP = application.canvas.frontend.snap;
 async function movePicture(page, id, dx, dy) {
   const before = (await board(page)).nodes.find((n) => n.id === id);
   const from = await pointOn(page, id);
@@ -410,7 +410,8 @@ async function movePicture(page, id, dx, dy) {
   await page.mouse.up();
   await page.waitForTimeout(300);
   const after = (await board(page)).nodes.find((n) => n.id === id);
-  assert(Math.abs(after.x - before.x - dx) <= 2 && Math.abs(after.y - before.y - dy) <= 2, `the picture moved by ${after.x - before.x},${after.y - before.y}, not ${dx},${dy}`);
+  const slack = 2 + (SNAP?.default_enabled ? SNAP.threshold_pixels / zoom : 0);
+  assert(Math.abs(after.x - before.x - dx) <= slack && Math.abs(after.y - before.y - dy) <= slack, `the picture moved by ${after.x - before.x},${after.y - before.y}, not ${dx},${dy}`);
 }
 
 /**
@@ -463,6 +464,8 @@ async function checks(engine, browser, [width, height]) {
     // Off the centre, so a top-left anchored 16:9 puts the canvas edge through it and 21:9 leaves it fully outside.
     await movePicture(page, picture.id, 0, 100);
     await recenter(page);
+    // The drag may have selected it: start from nothing selected, so the click is what selects it.
+    await clickEmpty(page);
     await clickPicture(page, picture.id);
     await expectSelected(page, [picture.id], 'before');
     // The picture is inside the canvas: how its handles and pixels look selected there.
@@ -554,11 +557,10 @@ async function checks(engine, browser, [width, height]) {
   await step('two grouped pictures are selected together after a resize', async () => {
     await resizeTo(page, initial, 'top-left');
     await upload(page, 1, NOISE);
-    const [, second] = await pictures(page);
+    const [first, second] = await pictures(page);
     // Both pictures must be clickable: when the new one landed on the first, move it off by its own height.
-    const [first, added] = (await pictures(page));
-    if (first.x < added.x + added.width && added.x < first.x + first.width && first.y < added.y + added.height && added.y < first.y + first.height) {
-      await movePicture(page, added.id, 0, added.height + 100);
+    if (first.x < second.x + second.width && second.x < first.x + first.width && first.y < second.y + second.height && second.y < first.y + first.height) {
+      await movePicture(page, second.id, 0, second.height + 100);
     }
     await recenter(page);
     await clickEmpty(page);
