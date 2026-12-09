@@ -108,7 +108,7 @@ func Profile() align.Profile {
 			pollStep("animation-poll", "/animations", "anim", "result.*"),
 
 			// The #103 shape: a 300000-face quad remesh is about 600000 triangles, over
-			// the 320000-face limit rigging documents. Whether the official API refuses at
+			// the 380000-triangle limit rigging documents (320000 faces when it was captured). Whether the official API refuses at
 			// submit (400) or fails the task is recorded as observed.
 			create("remesh-quad", "/remesh", "remeshquad", map[string]any{
 				"input_task_id": "{i23d}", "target_formats": []string{"glb"}, "topology": "quad", "target_polycount": 300000,
@@ -185,7 +185,7 @@ func Profile() align.Profile {
 		RequestNotes: []string{
 			"每个付费请求都取该端点最便宜的参数（nano-banana-2、meshy-7.1、standard 几何、2k 贴图、1 万面三角形、无 PBR），每个端点只发一次，没有重放已消费的请求。",
 			"处理类端点（remesh、convert、retexture、rigging、animations）经 `input_task_id` 引用前面步骤的任务；uv-unwrap、resize、print/analyze、print/multi-color 与 image-to-3d 的图片经 `model_url`/`image_url` 引用前面步骤产物的公开 URL。Plinth 对本地来源改发 data URI（`inline_model_input`），端点与响应结构相同，只有该字段的值不同。",
-			"官方 API 对 `rigging` 的输入面数上限（32 万）在提交时不返回 400：300000 面 quad 的 Remesh 来源（约 60 万三角面）被接受（202），任务在运行 10% 处以 FAILED、`task_error.type=invalid_input` 结束。fake 按此复现（见 `rigging-oversized` 两步）。",
+			"官方 API 对 `rigging` 超过输入面数上限的输入在提交时不返回 400：300000 面 quad 的 Remesh 来源（约 60 万三角面）被接受（202），任务在运行 10% 处以 FAILED、`task_error.type=invalid_input` 结束。采集时文档写的上限是 32 万面，现行官方页与 v2 OpenAPI（2026-12-09 复核）写 38 万三角面（四边面计 2）；实测只有约 60 万三角面这一个点，32 万与 38 万之间没有实测。fake 取现行文档的 38 万三角面，超过时按此复现（见 `rigging-oversized` 两步）。",
 			"16 个删除步骤中，4 个随主运行发出，其余 12 个在主运行结束后用同一批任务 id 补发（两段官方请求按步骤合并到报告）；删除不收费。",
 			"官方 DELETE 任务返回 200 且无响应体；任务在 IN_PROGRESS 时删除按官方文档返回 409，实测运行只删除了已结束任务，该情形按文档构造。",
 		},

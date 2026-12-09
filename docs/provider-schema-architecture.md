@@ -104,7 +104,7 @@ Provider 连接可以声明私有运行配置 `result_refetch: {mode: "observe",
 - **B9 / B14 `timeout`/`service_unavailable`/`server_error` 自动重排**：官方 Errors：“Create the task again”。`meshy/{meshy-7,meshy-7.1,meshy-t2.5}/{text-to-3d,image-to-3d}`、`meshy-7.1-multiview`、`meshy/processing/convert` 的 `retry.retryable` 补 `timed_out`；`service_unavailable`/`server_error` 已映射 `upstream_unavailable`。已实现（`internal/catalog/result_refetch_schema_test.go` 与 Catalog 回归）。
 - **B10（H1）preview 不再发送 refine 专用字段**：`meshy/{meshy-7,meshy-7.1}/text-to-3d` 的 `enable_pbr`、`texture_prompt`、`texture_image_url` 补 `omit_when: mode != refine`（照 T2.5）。已实现（Catalog + 线上样本 `internal/providers/meshy/testdata/meshy-text-to-3d.candidate.json` 的请求体随官方 wire 更新，响应体保持捕获原样）。
 - **B11（H2）refine 不发送 `ai_model`**：`projectInput` 不再注入被 Offering 投影省略的模型字段（`ai_model` 在这两个 Offering 声明为 `omit_when: mode == refine`），由上游沿用 preview 的模型。已实现。
-- **B12（M1）Rigging 上限 380000**：官方 Rigging 写明 “at most 380,000 triangles”；Catalog `source_model_limit.max_triangles`、fake `MaxRigFaces` 与文档同步为 380000。已实现（fake 的 `core.go` 未改，`MaxRigFaces` 见下）。
+- **B12（M1）Rigging 上限 380000**：官方 Rigging 写明 “at most 380,000 triangles”；Catalog `source_model_limit.max_triangles`、fake `MaxRigFaces` 与文档同步为 380000。已实现（fake 的 `core.MaxRigFaces` 就是 380000；#1063 于 2026-12-09 按 v1 Rigging 页与 v2 OpenAPI 原件复核，两处都写 at most 380,000 triangles、超过答 400，fake 与 Catalog 一致，不再有 320000）。
 - **B13（M2）Meshy 403**：连接 `error_mapping.http_status_ranges` 增加 403 → `upstream_denied`（不可重试、非 authentication）。已实现。
 - **B15（L6）四边面 + 8K**：官方没有这条约束，保留为**平台保守约束**并改述文案（不删除守卫，因为没有真实失败样本可以证明可以放开）。已实现（Schema + 本地化）。
 - **B16（L7）图片像素上下限**：`meshy/{meshy-7.1,meshy-t2.5}/image-to-3d` 与 `meshy-7.1-multiview/image-to-3d` 的 `reference_assets` 声明 `image_input`（每边 ≥32 px、总像素 ≤178,956,970）；Catalog 允许 Meshy 在参考图数组上声明 `image_input`，Adapter 逐个检查列表中的每张图。已实现。
@@ -159,7 +159,7 @@ Rodin：Texture 价格是 2 还是 2.5；各 `material` 实际交付的文件；
 ### 本批次的证据边界
 
 - Meshy 的 `internal/providers/meshy/testdata/meshy-text-to-3d.candidate.json` 是捕获样本：响应体保持原样，两个创建请求的请求体按官方 2026-11-22 的 wire 更新（preview 去掉 `enable_pbr`/`pose_mode`，refine 去掉 `ai_model`），交换元数据保持 wirefixture 的原字段集。
-- Rigging 上限 380000 之后，`internal/testutil/fakeupstream/meshy/openapi-v1` 的对齐报告与端点说明里仍保留 2026-10-29 捕获时“320000 面以上被接受后 FAILED”的历史记录，它们记录的是当时的观测，不改为 380000。
+- Rigging 上限 380000 之后，`internal/testutil/fakeupstream/meshy/openapi-v1` 的对齐报告与端点说明里仍保留 2026-10-29 捕获时“320000 面以上被接受后 FAILED”的历史记录，它们记录的是当时的观测（约 60 万三角面的输入被受理后 FAILED），文字已标明采集时文档写的 32 万与现行的 38 万，观测本身不改（#1063）。
 - 本批次新增的 fake 校验（preview 专属字段、图片像素、`pose_mode:""`、Hyper3D 表单值域）是按官方页面构造的拒绝；没有真实拒绝样本，消息与代码按页面写，未声称已观测。
 
 ### 2D 图像连接的错误码补充（#543）

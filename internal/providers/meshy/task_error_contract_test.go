@@ -61,10 +61,10 @@ func TestObserveTaskErrorTypeClassification(t *testing.T) {
 		},
 		{
 			name:          "上游面数超限原文留存",
-			taskError:     `{"type":"invalid_input","message":"The model has too many faces: 597400 exceeds 320000. See https://assets.meshy.ai/m.glb?token=secret Authorization: Bearer abc123"}`,
+			taskError:     `{"type":"invalid_input","message":"The model has too many faces: 597400 exceeds 380000. See https://assets.meshy.ai/m.glb?token=secret Authorization: Bearer abc123"}`,
 			wantClass:     generation.FailureInvalidInput,
 			wantRetryable: false,
-			wantExcerpt:   "too many faces: 597400 exceeds 320000",
+			wantExcerpt:   "too many faces: 597400 exceeds 380000",
 		},
 		{
 			name:          "上游错误不得回显签名URL",
