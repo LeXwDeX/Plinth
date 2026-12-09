@@ -249,7 +249,14 @@ func (r *Repository) PendingGrants(ctx context.Context, owner generation.OwnerID
 			preparedID != grantPreparedID || preparedHash != grantPreparedHash ||
 			offeringID != grantOfferingID || offeringRevision != grantOfferingRevision ||
 			operationID != grantOperationID || key != grantKey || planStep != grantPlanStep {
-			return nil, skillrun.ErrConflict
+			// Only the oldest row's mismatch is a conflict, as PendingGrant has always
+			// read it. A mismatched row further back ends the list there: it must not
+			// turn the cards before it, which PendingGrant never read past, into an
+			// error for the whole session (#978).
+			if len(results) == 0 {
+				return nil, skillrun.ErrConflict
+			}
+			break
 		}
 		result.PreparedInputID = generation.PreparedInputID(preparedID)
 		result.PreparedInputHash = preparedHash

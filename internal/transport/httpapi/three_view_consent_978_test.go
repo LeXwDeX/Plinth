@@ -4,6 +4,7 @@ import (
 	"context"
 	"net/http"
 	"strings"
+	"sync"
 	"testing"
 
 	"github.com/LeXwDeX/Plinth/internal/executiongrant"
@@ -49,6 +50,84 @@ func TestEndedTurnThreeViewCardDoesNotHideTheNextOneBeforeTheSweep(t *testing.T)
 	// The ended turn's card is left to the sweep, not decided here.
 	if stored, err := w.state.repository.GetExecutionGrant(ctx, "owner-a", first); err != nil || stored.Status != executiongrant.Pending {
 		t.Fatalf("ended turn's card = %+v err=%v, want it left pending for the sweep", stored, err)
+	}
+}
+
+// raceDeniesOnFirstRead decides the card first as the sweep would (denied as
+// expired) the first time the API reads it: after the consent endpoint listed
+// the session's pending cards, before it read this one (#978).
+func (w pendingApprovalWorld) raceDeniesOnFirstRead(t *testing.T, first string) {
+	t.Helper()
+	var denied sync.Once
+	hook := func(requestID string) {
+		if requestID != first {
+			return
+		}
+		denied.Do(func() {
+			if _, err := w.state.repository.DecideExecutionGrant(context.Background(), "owner-a", first,
+				executiongrant.ExpiredActor, executiongrant.Deny); err != nil {
+				t.Errorf("deny the first card: %v", err)
+			}
+		})
+	}
+	w.state.beforeGrantRead.Store(&hook)
+	t.Cleanup(func() { w.state.beforeGrantRead.Store(nil) })
+}
+
+// twoCardsFirstEnded is an ended turn's three-view card followed by a running
+// turn's card, both pending.
+func (w pendingApprovalWorld) twoCardsFirstEnded(t *testing.T, key string) (string, string) {
+	t.Helper()
+	runtime := w.skillRuntime(t)
+	asset := uploadSkillSource(t, w.handler, w.cookie)
+	firstTurn := w.startChatTurn(t, "three views of a knight")
+	_, first := w.threeViewCard(t, runtime, asset, "card-first-"+key, firstTurn)
+	if err := w.state.chat.FinishTurn(context.Background(), firstTurn, false); err != nil {
+		t.Fatal(err)
+	}
+	secondTurn := w.startChatTurn(t, "three views again")
+	_, second := w.threeViewCard(t, runtime, asset, "card-second-"+key, secondTurn)
+	return first, second
+}
+
+// #978: a card the consent endpoint listed as pending can be decided before the
+// endpoint reads it (the sweep denying an ended turn's card, or a decision on
+// another page). That card is no longer a candidate: the read passes over it
+// instead of answering 500, and serves the next card.
+func TestConsentReadPassesOverACardDecidedAfterTheListIsRead(t *testing.T) {
+	t.Parallel()
+	w := pendingApprovalBrowsers(t, nil)
+	ctx := context.Background()
+	first, second := w.twoCardsFirstEnded(t, "race-get-978")
+	w.raceDeniesOnFirstRead(t, first)
+
+	consent := w.consentBody(t)
+	if consent["consent_request_id"] != second {
+		t.Fatalf("the consent read shows %v, want the next card %s: %v", consent["consent_request_id"], second, consent)
+	}
+	if stored, err := w.state.repository.GetExecutionGrant(ctx, "owner-a", first); err != nil || stored.Status != executiongrant.Denied {
+		t.Fatalf("first card = %+v err=%v, want it denied during the read", stored, err)
+	}
+}
+
+// The same race on the approval: the card is decided between the list and the
+// read inside PUT, and the person's answer to the next card still lands.
+func TestConsentApprovalPassesOverACardDecidedAfterTheListIsRead(t *testing.T) {
+	t.Parallel()
+	w := pendingApprovalBrowsers(t, nil)
+	ctx := context.Background()
+	first, second := w.twoCardsFirstEnded(t, "race-put-978")
+	w.raceDeniesOnFirstRead(t, first)
+
+	approved := w.consent(t, second, true)
+	if approved.Code != http.StatusOK || !strings.Contains(approved.Body.String(), `"approved":true`) {
+		t.Fatalf("approving the next card: %d %s", approved.Code, approved.Body.String())
+	}
+	if stored, err := w.state.repository.GetExecutionGrant(ctx, "owner-a", second); err != nil || stored.Status != executiongrant.Approved {
+		t.Fatalf("next card = %+v err=%v", stored, err)
+	}
+	if stored, err := w.state.repository.GetExecutionGrant(ctx, "owner-a", first); err != nil || stored.Status != executiongrant.Denied {
+		t.Fatalf("first card = %+v err=%v, want it denied during the approval", stored, err)
 	}
 }
 
