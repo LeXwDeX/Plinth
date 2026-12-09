@@ -160,6 +160,8 @@ func TestImageToImageRequestRules(t *testing.T) {
 		"no prompt":                          {catalogEditImage(t, map[string]any{"prompt": nil}), 400, "parameter_missing"},
 		"neither pictures nor a task":        {catalogEditImage(t, map[string]any{"reference_image_urls": nil}), 400, "parameter_missing"},
 		"an empty picture list":              {catalogEditImage(t, map[string]any{"reference_image_urls": []string{}}), 400, "parameter_out_of_range"},
+		"pictures that are not a list":       {catalogEditImage(t, map[string]any{"reference_image_urls": "data:image/png;base64,AA=="}), 400, "parameter_invalid_type"},
+		"a task id that is not a string":     {catalogEditImage(t, map[string]any{"reference_image_urls": nil, "input_task_id": 7}), 400, "parameter_invalid_type"},
 		"five pictures":                      {catalogEditImage(t, map[string]any{"reference_image_urls": []string{picture, picture, picture, picture, picture}}), 0, ""},
 		"six pictures":                       {catalogEditImage(t, map[string]any{"reference_image_urls": []string{picture, picture, picture, picture, picture, picture}}), 400, "parameter_out_of_range"},
 		"a picture under 32 px":              {catalogEditImage(t, map[string]any{"reference_image_urls": []string{pictureURI(t, 16)}}), 400, "input_file_invalid"},

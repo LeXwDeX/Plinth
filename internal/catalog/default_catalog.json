@@ -24752,7 +24752,14 @@
           ],
           "presentation": {
             "surface": "provider",
-            "control": "boolean"
+            "control": "boolean",
+            "disabled_when": [
+              {
+                "parameter": "generate_multi_view",
+                "operator": "equals",
+                "value": true
+              }
+            ]
           }
         }
       ],
@@ -24960,7 +24967,14 @@
           ],
           "presentation": {
             "surface": "provider",
-            "control": "boolean"
+            "control": "boolean",
+            "disabled_when": [
+              {
+                "parameter": "generate_multi_view",
+                "operator": "equals",
+                "value": true
+              }
+            ]
           }
         }
       ],
@@ -25188,7 +25202,14 @@
           ],
           "presentation": {
             "surface": "provider",
-            "control": "boolean"
+            "control": "boolean",
+            "disabled_when": [
+              {
+                "parameter": "generate_multi_view",
+                "operator": "equals",
+                "value": true
+              }
+            ]
           }
         }
       ],
@@ -25412,7 +25433,14 @@
           ],
           "presentation": {
             "surface": "provider",
-            "control": "boolean"
+            "control": "boolean",
+            "disabled_when": [
+              {
+                "parameter": "generate_multi_view",
+                "operator": "equals",
+                "value": true
+              }
+            ]
           }
         }
       ],

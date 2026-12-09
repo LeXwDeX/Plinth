@@ -108,7 +108,18 @@ func ImageGenV2CodedError(request map[string]any, edit bool) (string, string) {
 		return "", ""
 	}
 	// The picture source: input_task_id wins when both are sent, and then the
-	// reference pictures are not read.
+	// reference pictures are not read. A source of the wrong JSON type is a
+	// type error, not a range error, and is never taken as a usable source.
+	if value, present := request["input_task_id"]; present && value != nil {
+		if _, ok := value.(string); !ok {
+			return "parameter_invalid_type", "input_task_id must be a string"
+		}
+	}
+	if value, present := request["reference_image_urls"]; present && value != nil {
+		if _, ok := value.([]any); !ok {
+			return "parameter_invalid_type", "reference_image_urls must be an array"
+		}
+	}
 	if list, ok := request["reference_image_urls"].([]any); ok && len(list) == 0 {
 		return "parameter_out_of_range", "reference_image_urls must hold 1 to 5 items"
 	}
