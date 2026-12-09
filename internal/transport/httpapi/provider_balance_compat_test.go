@@ -292,14 +292,13 @@ func TestLegacyProviderBalanceNeverWaitsOnSilentProviders(t *testing.T) {
 	}
 
 	// The next polls are answered from the short cache, failed reads included.
+	// Judged by how often the providers were asked, not by how long the poll took: a wall-clock bound fails on a
+	// loaded machine (a cached poll was seen taking 1.1 s on a busy CI runner) without any provider being read again.
 	for range 3 {
-		// A read of the silent providers would take the whole timeout (1 s) again.
-		if _, elapsed := poll(); elapsed > 800*time.Millisecond {
-			t.Fatalf("cached poll took %v", elapsed)
+		poll()
+		if meshy.calls.Load() != 1 || tripo.calls.Load() != 1 {
+			t.Fatalf("providers were asked again within the TTL: meshy=%d tripo=%d", meshy.calls.Load(), tripo.calls.Load())
 		}
-	}
-	if meshy.calls.Load() != 1 || tripo.calls.Load() != 1 {
-		t.Fatalf("providers were asked again within the TTL: meshy=%d tripo=%d", meshy.calls.Load(), tripo.calls.Load())
 	}
 }
 
