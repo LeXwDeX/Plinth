@@ -425,6 +425,15 @@ var ContentTypes = map[string]string{
 	".obj": "model/obj", ".mtl": "text/plain", ".usdz": "application/octet-stream",
 }
 
+// SamplesName is the name the committed v1 samples are registered under. The v2
+// fake templates the poll bodies of the kinds it has no capture of from them
+// (the Image to 3D kinds, #943); the samples are read-only data and v2 never
+// serves them. v2 cannot import this package (its tests import v2), hence the
+// registration (core/templates.go).
+const SamplesName = "meshy-openapi-v1"
+
+func init() { core.RegisterTemplateSource(SamplesName, sampleFS, sampleFiles) }
+
 func globSamples() ([]string, error) {
 	entries, err := sampleFS.ReadDir("testdata")
 	if err != nil {

@@ -162,6 +162,22 @@ type Kind struct {
 	// text of a v2 error body ({type, code, message, doc_url}); an empty code
 	// leaves the request to Validate.
 	ValidateCoded func(request map[string]any) (code, message string)
+	// TasksRouteOnly marks a kind of the v2 task-object API that has no per-type
+	// read or delete route: it serves its create only, and the task is read and
+	// deleted on /tasks/{id} (the v2 Image to 3D pages list no other route). The
+	// create answers the task object without the result alias and its Location
+	// is the task URL; the kind needs no create sample, and its poll bodies are
+	// templated from the Config's TemplateSamples. It needs OutputKeys.
+	TasksRouteOnly bool
+	// CodedErrors answers the validation and source-lookup refusals of the
+	// create with the v2 error body {type, code, message, doc_url}. The 401 and
+	// the injected 402, 429, 403 and 5xx keep the {message} envelope: their v2
+	// form has no source (register meshy-openapi-v2/v2-error-body, gap).
+	CodedErrors bool
+	// OutputExtra, when set, adds keys to the output of a succeeded task
+	// object that depend on its request (the v2 Image to 3D target_polycount of a
+	// Smart Topology task).
+	OutputExtra func(request map[string]any) map[string]any
 	// RecordImages, when set, names the request's picture list field whose
 	// order and digests an accepted create adds to the fake's test-only
 	// multi-image record (fakeupstream.MultiImageRequestsPath, #752), with the
@@ -197,6 +213,16 @@ type Config struct {
 	// TasksRoute serves GET and DELETE /tasks/{id}, the v2 unified task route,
 	// for the kinds that declare OutputKeys (tasks.go).
 	TasksRoute bool
+	// TemplateSamples are the committed samples of another route version that
+	// this version's kinds without samples of their own take their poll bodies
+	// from (the v2 Image to 3D kinds template from the v1 captures: the object
+	// the unified route answers is built from the same result fields). Only the
+	// GET 200 bodies of the TemplateTypes are indexed, under TemplatePrefix, the
+	// path prefix those samples recorded; a type this version captured itself
+	// keeps its own newer sample.
+	TemplateSamples *fakeupstream.Samples
+	TemplatePrefix  string
+	TemplateTypes   []string
 }
 
 // Store holds the tasks of one fake across the Meshy route versions.
@@ -311,6 +337,11 @@ func New(cfg Config) (http.Handler, error) {
 			return nil, err
 		}
 	}
+	if cfg.TemplateSamples != nil {
+		for _, exchange := range cfg.TemplateSamples.Exchanges {
+			e.indexTemplate(exchange)
+		}
+	}
 	if cfg.Balance && e.balance == nil {
 		return nil, fmt.Errorf("meshy: samples lack the balance exchange")
 	}
@@ -321,7 +352,10 @@ func New(cfg Config) (http.Handler, error) {
 	}
 	for _, kind := range cfg.Kinds {
 		e.kinds[kind.Path] = kind
-		if _, ok := e.creates[kind.Path]; !ok {
+		if kind.TasksRouteOnly && (len(kind.OutputKeys) == 0 || !cfg.TasksRoute) {
+			return nil, fmt.Errorf("meshy: %s serves only the unified task route and needs OutputKeys and TasksRoute", kind.Path)
+		}
+		if _, ok := e.creates[kind.Path]; !ok && !kind.TasksRouteOnly {
 			return nil, fmt.Errorf("meshy: samples lack the create response of %s", kind.Path)
 		}
 		for _, status := range []string{StatusInProgress, StatusSucceeded} {
@@ -330,6 +364,9 @@ func New(cfg Config) (http.Handler, error) {
 			}
 		}
 		e.mux.HandleFunc("POST "+kind.Path, e.create(kind))
+		if kind.TasksRouteOnly {
+			continue
+		}
 		e.mux.HandleFunc("GET "+kind.Path+"/{id}", e.get(kind))
 		if cfg.ListAndStream {
 			e.mux.HandleFunc("GET "+kind.Path, e.list(kind))
@@ -396,6 +433,33 @@ func (e *engine) index(exchange wirefixture.Exchange) error {
 	return nil
 }
 
+// indexTemplate indexes one exchange of the Config's TemplateSamples: only a
+// 200 poll body of a listed type, which the version's own newer sample of the
+// same type and status outranks.
+func (e *engine) indexTemplate(exchange wirefixture.Exchange) {
+	apiPath := strings.TrimPrefix(exchange.Request.Path, e.cfg.TemplatePrefix)
+	if apiPath == exchange.Request.Path || exchange.Request.Method != http.MethodGet ||
+		exchange.Response.Status != http.StatusOK || exchange.Response.Body.Encoding != wirefixture.PayloadJSON {
+		return
+	}
+	body, err := fakeupstream.JSONBody(exchange)
+	if err != nil {
+		return
+	}
+	typ, _ := body["type"].(string)
+	state, _ := body["status"].(string)
+	if typ == "" || state == "" || !slices.Contains(e.cfg.TemplateTypes, typ) {
+		return
+	}
+	if e.polls[typ] == nil {
+		e.polls[typ] = map[string]pollSample{}
+	}
+	capturedAt := exchange.Metadata.CapturedAt
+	if held, has := e.polls[typ][state]; !has || capturedAt.After(held.capturedAt) {
+		e.polls[typ][state] = pollSample{body: body, capturedAt: capturedAt}
+	}
+}
+
 // pollTemplate returns the real poll body of a type and status.
 func (e *engine) pollTemplate(typ, status string) map[string]any {
 	return e.polls[typ][status].body
@@ -424,6 +488,21 @@ func (e *engine) errorBody(status int, message string) map[string]any {
 
 func (e *engine) fail(w http.ResponseWriter, status int, message string) {
 	writeJSON(w, status, e.errorBody(status, message))
+}
+
+// refuse answers a refusal of a create in the error envelope of the kind: the
+// v2 body {type, code, message, doc_url} for a CodedErrors kind (404 is a missing
+// task, anything else an invalid value), the {message} envelope otherwise.
+func (e *engine) refuse(w http.ResponseWriter, kind Kind, status int, message string) {
+	if !kind.CodedErrors {
+		e.fail(w, status, message)
+		return
+	}
+	if status == http.StatusNotFound {
+		e.failCoded(w, status, "not_found", "task_not_found", message)
+		return
+	}
+	e.failCoded(w, status, "invalid_input", "parameter_invalid_value", message)
 }
 
 // render writes the Meshy-shaped error of an injected scenario.
@@ -563,7 +642,7 @@ func (e *engine) create(kind Kind) http.HandlerFunc {
 		decoder := json.NewDecoder(io.LimitReader(r.Body, 128<<20))
 		decoder.UseNumber()
 		if err := decoder.Decode(&request); err != nil || request == nil {
-			e.fail(w, http.StatusBadRequest, "Invalid request body")
+			e.refuse(w, kind, http.StatusBadRequest, "Invalid request body")
 			return
 		}
 		for _, group := range kind.Need {
@@ -608,7 +687,7 @@ func (e *engine) create(kind Kind) http.HandlerFunc {
 				continue
 			}
 			if !validID(source) {
-				e.fail(w, http.StatusBadRequest, "Invalid ID")
+				e.refuse(w, kind, http.StatusBadRequest, "Invalid ID")
 				return
 			}
 			found := store.lookup(source)
@@ -617,15 +696,21 @@ func (e *engine) create(kind Kind) http.HandlerFunc {
 				if status == 0 {
 					status = http.StatusNotFound
 				}
-				e.fail(w, status, "Task not found")
+				e.refuse(w, kind, status, "Task not found")
 				return
 			}
 			if allowed := kind.SourceTypes[field]; len(allowed) > 0 && !slices.Contains(allowed, found.typ) {
-				e.fail(w, http.StatusBadRequest, field+" must name a task of type "+strings.Join(allowed, " or "))
+				// The v2 Image to 3D pages answer 404 for a task that is not a
+				// matching image task ("Unknown or non-matching ID").
+				status := http.StatusBadRequest
+				if kind.CodedErrors {
+					status = http.StatusNotFound
+				}
+				e.refuse(w, kind, status, field+" must name a task of type "+strings.Join(allowed, " or "))
 				return
 			}
 			if e.statusOf(found) != StatusSucceeded {
-				e.fail(w, http.StatusBadRequest, "The input task has not succeeded")
+				e.refuse(w, kind, http.StatusBadRequest, "The input task has not succeeded")
 				return
 			}
 			if kind.ValidateSource != nil {
@@ -694,12 +779,18 @@ func (e *engine) create(kind Kind) http.HandlerFunc {
 			// The v2 create answers the task object itself, with result kept
 			// for clients written before v2 (the text-to-3d page).
 			response := e.unifiedBody(r, t, StatusPending)
-			response["result"] = t.id
-			// A key the captured create carries and the page's object does not
-			// (name, null) stays, as the real create of 2026-11-24 answered.
-			for key, value := range e.creates[kind.Path].body {
-				if _, has := response[key]; !has {
-					response[key] = fakeupstream.Clone(map[string]any{"v": value})["v"]
+			location := e.cfg.Prefix + kind.Path + "/" + t.id
+			if kind.TasksRouteOnly {
+				// The task object alone, read on the unified route.
+				location = e.cfg.Prefix + "/tasks/" + t.id
+			} else {
+				response["result"] = t.id
+				// A key the captured create carries and the page's object does not
+				// (name, null) stays, as the real create of 2026-11-24 answered.
+				for key, value := range e.creates[kind.Path].body {
+					if _, has := response[key]; !has {
+						response[key] = fakeupstream.Clone(map[string]any{"v": value})["v"]
+					}
 				}
 			}
 			switch r.Header.Get(CreateAnswerHeader) {
@@ -709,7 +800,7 @@ func (e *engine) create(kind Kind) http.HandlerFunc {
 				delete(response, "result")
 				delete(response, "id")
 			}
-			w.Header().Set("Location", e.cfg.Prefix+kind.Path+"/"+t.id)
+			w.Header().Set("Location", location)
 			w.Header().Set("Retry-After", e.cfg.Env.PollRetryAfterSeconds())
 			if delay := fakeupstream.DelayOf(r); delay > 0 {
 				timer := time.NewTimer(delay)

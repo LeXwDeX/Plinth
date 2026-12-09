@@ -88,11 +88,12 @@ ANALYZE = "meshy/processing/analyze-printability"
 MULTI_COLOR = "meshy/processing/multi-color-print"
 MOTION = "meshy/prime/text-to-motion"
 
-# Where each Offering's upstream job lives (Catalog provider_options: api_version and endpoint), for the clean-up.
+# Where each Offering's upstream job lives (Catalog provider_options: api_version and endpoint; the Image to 3D and
+# Multi Image to 3D Offerings read and delete on the v2 unified task route, #943), for the clean-up.
 UPSTREAM_PATH = {
     T2I: "/openapi/v1/text-to-image", I2I: "/openapi/v1/image-to-image",
-    T25_TEXT: "/openapi/v2/text-to-3d", T25_IMAGE: "/openapi/v1/image-to-3d",
-    MULTIVIEW: "/openapi/v1/multi-image-to-3d", REMESH: "/openapi/v1/remesh", CONVERT: "/openapi/v1/convert",
+    T25_TEXT: "/openapi/v2/text-to-3d", T25_IMAGE: "/openapi/v2/tasks",
+    MULTIVIEW: "/openapi/v2/tasks", REMESH: "/openapi/v1/remesh", CONVERT: "/openapi/v1/convert",
     RETEXTURE: "/openapi/v1/retexture", RIGGING: "/openapi/v1/rigging", ANIMATION: "/openapi/v1/animations",
     UV_UNWRAP: "/openapi/v1/uv-unwrap", RESIZE: "/openapi/v1/resize", ANALYZE: "/openapi/v1/print/analyze",
     MULTI_COLOR: "/openapi/v1/print/multi-color", MOTION: "/openapi/v1/text-to-motion",

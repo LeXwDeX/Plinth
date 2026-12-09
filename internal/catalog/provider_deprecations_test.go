@@ -85,14 +85,12 @@ func TestProviderDeprecationsRejectDeprecatedMeshyWire(t *testing.T) {
 			offering := offeringByID(t, document, "meshy/meshy-7.1/text-to-3d")
 			offering["parameters"] = append(offeringParameters(offering), map[string]any{"name": "preview", "wire_name": "preview_task_id", "label": "预览任务", "type": "text"})
 		}},
-		{"lowpoly model type", func(t *testing.T, document map[string]any) {
-			for _, raw := range offeringParameters(offeringByID(t, document, "meshy/meshy-t2.5/image-to-3d")) {
-				parameter := raw.(map[string]any)
-				if parameter["name"] == "model_type" {
-					parameter["default"] = "lowpoly"
-					parameter["options"] = []any{map[string]any{"value": "lowpoly", "label": "低模"}}
-				}
-			}
+		{"model_type on image to 3d", func(t *testing.T, document map[string]any) {
+			offering := offeringByID(t, document, "meshy/meshy-t2.5/image-to-3d")
+			offering["parameters"] = append(offeringParameters(offering), map[string]any{
+				"name": "model_type", "label": "网格类型", "type": "select", "default": "lowpoly",
+				"options": []any{map[string]any{"value": "lowpoly", "label": "低模"}},
+			})
 		}},
 		{"remesh resize field", func(t *testing.T, document map[string]any) {
 			offering := offeringByID(t, document, "meshy/processing/remesh")

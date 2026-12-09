@@ -12,7 +12,7 @@ import (
 )
 
 // Synthetic fixed responses follow https://docs.meshy.ai/en/api/multi-image-to-3d
-// (v1, Meshy 7.1; checked 2026-10-17).
+// (v2 unified task object, Meshy 7.1; checked 2026-12-09, #943).
 // The source/job/asset values differ deliberately; their contents are not protocol constants.
 func TestSimpleMultiImageContractAcceptsDifferentBusinessValues(t *testing.T) {
 	for _, tc := range []struct{ source, created, asset string }{
@@ -25,7 +25,7 @@ func TestSimpleMultiImageContractAcceptsDifferentBusinessValues(t *testing.T) {
 				switch r.Method {
 				case http.MethodPost:
 					posts++
-					if r.URL.Path != "/openapi/v1/multi-image-to-3d" {
+					if r.URL.Path != "/openapi/v2/multi-image-to-3d" {
 						t.Errorf("POST path = %s", r.URL.Path)
 					}
 					var body map[string]json.RawMessage
@@ -48,10 +48,10 @@ func TestSimpleMultiImageContractAcceptsDifferentBusinessValues(t *testing.T) {
 					_ = json.NewEncoder(w).Encode(map[string]any{"result": tc.created})
 				case http.MethodGet:
 					gets++
-					if r.URL.Path != "/openapi/v1/multi-image-to-3d/"+tc.created {
+					if r.URL.Path != "/openapi/v2/tasks/"+tc.created {
 						t.Errorf("GET path = %s", r.URL.Path)
 					}
-					_ = json.NewEncoder(w).Encode(map[string]any{"id": tc.created, "status": "SUCCEEDED", "progress": 100, "model_urls": map[string]string{"glb": "https://assets.meshy.ai/simple/" + tc.asset}})
+					_ = json.NewEncoder(w).Encode(map[string]any{"id": tc.created, "type": "multi-image-to-3d", "status": "SUCCEEDED", "progress": 100, "output": map[string]any{"model_urls": map[string]string{"glb": "https://assets.meshy.ai/simple/" + tc.asset}}})
 				default:
 					t.Errorf("method = %s", r.Method)
 				}

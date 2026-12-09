@@ -45,9 +45,10 @@ func multiImageOffering() generation.Offering {
 			{Name: "source_task", Type: "task", Semantic: schema.SemanticSourceTask, WireName: "input_task_id", TaskSourceKind: schema.TaskSourceUpstreamJob, SameProvider: true, TaskCapabilities: []generation.Capability{generation.TextToImage, generation.ImageToImage}, TaskOfferings: []generation.OfferingID{"meshy/test/text-to-image", "meshy/test/image-to-image"}},
 			{Name: "reference_assets", Type: "asset-array", Semantic: schema.SemanticReferenceImage, WireName: "image_urls", MinItems: 1, MaxItems: 4, MaxBytes: maxBytes, MediaTypes: []string{"image/jpeg", "image/png", "image/webp"}},
 			{Name: "target_formats", Type: "string-array", WireName: "target_formats"},
+			{Name: "texture_model", Type: "select", WireName: "texture_model", Default: json.RawMessage(`"meshy-7"`), Fixed: true, Options: []schema.ParameterOption{{Value: "meshy-7", Label: "Meshy 7"}}},
 		},
 		Outputs:         []generation.AssetRequirement{{Role: "model", Variant: "glb", MediaTypes: []string{"model/gltf-binary"}, Minimum: &one}, {Role: "thumbnail", Variant: "primary", Delivery: "background", Minimum: &zero}},
-		ProviderOptions: json.RawMessage(`{"endpoint":"multi-image-to-3d","api_version":"v1","model_parameter":"ai_model","model_parameter_value":"meshy-7.1","result_assets":[{"path":"model_urls","role":"model","mode":"map"},{"path":"thumbnail_url","role":"thumbnail","mode":"scalar","variant":"primary"},{"path":"texture_urls","role":"texture","mode":"array-map"}]}`),
+		ProviderOptions: json.RawMessage(`{"endpoint":"multi-image-to-3d","api_version":"v2","task_endpoint":"tasks","task_type":"multi-image-to-3d","model_parameter":"ai_model","model_parameter_value":"meshy-7.1","result_assets":[{"path":"output.model_urls","role":"model","mode":"map"},{"path":"output.thumbnail_url","role":"thumbnail","mode":"scalar","variant":"primary"},{"path":"output.texture_urls","role":"texture","mode":"array-map"}]}`),
 	}
 }
 
@@ -56,12 +57,50 @@ func TestMultiImageOfferingSchemaContract(t *testing.T) {
 	if err := meshy.ValidateOffering(offering); err != nil {
 		t.Fatalf("valid multi-image schema rejected: %v", err)
 	}
+	// v2 gives 2k geometry to meshy-7.1 (as the default Offering sends) and
+	// standard to every model, so meshy-6 without a 2k option still loads.
+	for model, options := range map[string][]schema.ParameterOption{
+		"meshy-7.1": {{Value: "standard", Label: "Standard"}, {Value: "2k", Label: "2K"}},
+		"meshy-6":   {{Value: "standard", Label: "Standard"}},
+	} {
+		candidate := multiImageOffering()
+		candidate.ProviderOptions = json.RawMessage(strings.Replace(string(candidate.ProviderOptions), `"meshy-7.1"`, `"`+model+`"`, 1))
+		candidate.Parameters = append(candidate.Parameters, schema.Parameter{Name: "geometry_resolution", Type: "select", WireName: "geometry_resolution", Default: json.RawMessage(`"standard"`), Options: options})
+		if err := meshy.ValidateOffering(candidate); err != nil {
+			t.Fatalf("%s geometry %v rejected: %v", model, options, err)
+		}
+	}
 	for name, mutate := range map[string]func(*generation.Offering){
 		"idempotent replay":    func(o *generation.Offering) { o.IdempotentSubmission = true },
 		"wrong capability":     func(o *generation.Offering) { o.Capability = generation.TextTo3D },
 		"oversized byte bound": func(o *generation.Offering) { o.Parameters[1].MaxBytes = 21 << 20 },
-		"wrong API version": func(o *generation.Offering) {
-			o.ProviderOptions = json.RawMessage(strings.Replace(string(o.ProviderOptions), `"v1"`, `"v2"`, 1))
+		"v1 route": func(o *generation.Offering) {
+			o.ProviderOptions = json.RawMessage(strings.Replace(string(o.ProviderOptions), `"v2"`, `"v1"`, 1))
+		},
+		"no tasks route": func(o *generation.Offering) {
+			o.ProviderOptions = json.RawMessage(strings.Replace(string(o.ProviderOptions), `"task_endpoint":"tasks",`, ``, 1))
+		},
+		"wrong task type": func(o *generation.Offering) {
+			o.ProviderOptions = json.RawMessage(strings.Replace(string(o.ProviderOptions), `"task_type":"multi-image-to-3d"`, `"task_type":"image-to-3d"`, 1))
+		},
+		"no texture model": func(o *generation.Offering) { o.Parameters = o.Parameters[:3] },
+		"texture model outside meshy-7 and meshy-n1": func(o *generation.Offering) {
+			o.Parameters[3].Options = []schema.ParameterOption{{Value: "meshy-6-lite", Label: "x"}}
+			o.Parameters[3].Default = json.RawMessage(`"meshy-6-lite"`)
+		},
+		"4k geometry needs a newer model": func(o *generation.Offering) {
+			o.Parameters = append(o.Parameters, schema.Parameter{Name: "geometry_resolution", Type: "select", WireName: "geometry_resolution", Options: []schema.ParameterOption{{Value: "2k", Label: "2K"}, {Value: "4k", Label: "4K"}}})
+		},
+		"2k geometry needs meshy-7.1": func(o *generation.Offering) {
+			o.ProviderOptions = json.RawMessage(strings.Replace(string(o.ProviderOptions), `"meshy-7.1"`, `"meshy-6"`, 1))
+			o.Parameters = append(o.Parameters, schema.Parameter{Name: "geometry_resolution", Type: "select", WireName: "geometry_resolution", Default: json.RawMessage(`"standard"`), Options: []schema.ParameterOption{{Value: "standard", Label: "Standard"}, {Value: "2k", Label: "2K"}}})
+		},
+		"2k geometry default needs meshy-7.1": func(o *generation.Offering) {
+			o.ProviderOptions = json.RawMessage(strings.Replace(string(o.ProviderOptions), `"meshy-7.1"`, `"meshy-6-lite"`, 1))
+			o.Parameters = append(o.Parameters, schema.Parameter{Name: "geometry_resolution", Type: "select", WireName: "geometry_resolution", Default: json.RawMessage(`"2k"`)})
+		},
+		"model_type was removed in v2": func(o *generation.Offering) {
+			o.Parameters = append(o.Parameters, schema.Parameter{Name: "model_type", Type: "select", WireName: "model_type"})
 		},
 		"deprecated model": func(o *generation.Offering) {
 			o.ProviderOptions = json.RawMessage(strings.Replace(string(o.ProviderOptions), `"meshy-7.1"`, `"meshy-7"`, 1))
@@ -75,7 +114,7 @@ func TestMultiImageOfferingSchemaContract(t *testing.T) {
 			o.Parameters[1].MediaTypes = append(o.Parameters[1].MediaTypes, "image/gif")
 		},
 		"missing model projection": func(o *generation.Offering) {
-			o.ProviderOptions = json.RawMessage(`{"endpoint":"multi-image-to-3d","api_version":"v1","model_parameter":"ai_model","result_assets":[{"path":"thumbnail_url","role":"thumbnail","mode":"scalar"}]}`)
+			o.ProviderOptions = json.RawMessage(`{"endpoint":"multi-image-to-3d","api_version":"v2","task_endpoint":"tasks","task_type":"multi-image-to-3d","model_parameter":"ai_model","result_assets":[{"path":"output.thumbnail_url","role":"thumbnail","mode":"scalar"}]}`)
 		},
 	} {
 		t.Run(name, func(t *testing.T) {
@@ -92,9 +131,9 @@ func TestMultiImageOfferingSchemaContract(t *testing.T) {
 // 混合 map 与标量投影会重复交付同一槽位。否则配置错误要等付费任务进入物化
 // 阶段才暴露（#191）。
 func TestMultiImageScalarProjectionsMustCoverEveryRequiredModelSlot(t *testing.T) {
-	glb := `{"path":"model_urls.glb","role":"model","mode":"scalar","variant":"glb","media_type":"model/gltf-binary"}`
+	glb := `{"path":"output.model_urls.glb","role":"model","mode":"scalar","variant":"glb","media_type":"model/gltf-binary"}`
 	options := func(projections ...string) json.RawMessage {
-		return json.RawMessage(`{"endpoint":"multi-image-to-3d","api_version":"v1","model_parameter":"ai_model","model_parameter_value":"meshy-7.1","result_assets":[` + strings.Join(projections, ",") + `]}`)
+		return json.RawMessage(`{"endpoint":"multi-image-to-3d","api_version":"v2","task_endpoint":"tasks","task_type":"multi-image-to-3d","model_parameter":"ai_model","model_parameter_value":"meshy-7.1","result_assets":[` + strings.Join(projections, ",") + `]}`)
 	}
 	one := 1
 
@@ -115,14 +154,14 @@ func TestMultiImageScalarProjectionsMustCoverEveryRequiredModelSlot(t *testing.T
 	})
 	t.Run("path does not match variant", func(t *testing.T) {
 		offering := multiImageOffering()
-		offering.ProviderOptions = options(`{"path":"model_urls.glbx","role":"model","mode":"scalar","variant":"glb","media_type":"model/gltf-binary"}`)
+		offering.ProviderOptions = options(`{"path":"output.model_urls.glbx","role":"model","mode":"scalar","variant":"glb","media_type":"model/gltf-binary"}`)
 		if err := meshy.ValidateOffering(offering); err == nil {
 			t.Fatal("projection whose path does not match its variant was accepted")
 		}
 	})
 	t.Run("mixed map and scalar", func(t *testing.T) {
 		offering := multiImageOffering()
-		offering.ProviderOptions = options(`{"path":"model_urls","role":"model","mode":"map"}`, glb)
+		offering.ProviderOptions = options(`{"path":"output.model_urls","role":"model","mode":"map"}`, glb)
 		if err := meshy.ValidateOffering(offering); err == nil {
 			t.Fatal("mixed map and scalar projections were accepted")
 		}
@@ -134,7 +173,7 @@ func TestMultiImageDirectAssetsAlwaysUsePluralFieldAndPreserveBytes(t *testing.T
 	var upstreamCalls int
 	server := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		upstreamCalls++
-		if r.Method != http.MethodPost || r.URL.Path != "/openapi/v1/multi-image-to-3d" {
+		if r.Method != http.MethodPost || r.URL.Path != "/openapi/v2/multi-image-to-3d" {
 			t.Errorf("request = %s %s", r.Method, r.URL.Path)
 		}
 		if got := r.Header.Get("Authorization"); got != "Bearer test-key" {
@@ -177,7 +216,7 @@ func TestMultiImageTaskSourceUsesResolvedRemoteTaskID(t *testing.T) {
 	var upstreamCalls int
 	server := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		upstreamCalls++
-		if r.Method != http.MethodPost || r.URL.Path != "/openapi/v1/multi-image-to-3d" {
+		if r.Method != http.MethodPost || r.URL.Path != "/openapi/v2/multi-image-to-3d" {
 			t.Errorf("request = %s %s", r.Method, r.URL.Path)
 		}
 		var body map[string]any
@@ -273,14 +312,16 @@ func TestMultiImageRejectsMissingOrAmbiguousInputBeforePost(t *testing.T) {
 
 func TestMultiImageObserveProjectsDeclaredModelSlots(t *testing.T) {
 	server := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
-		if r.Method != http.MethodGet || r.URL.Path != "/openapi/v1/multi-image-to-3d/remote-task" {
+		if r.Method != http.MethodGet || r.URL.Path != "/openapi/v2/tasks/remote-task" {
 			t.Errorf("request = %s %s", r.Method, r.URL.Path)
 		}
 		_ = json.NewEncoder(w).Encode(map[string]any{
-			"id": "remote-task", "status": "SUCCEEDED", "progress": 100,
-			"model_urls":    map[string]string{"glb": "https://assets.meshy.ai/model.glb?Expires=fixture"},
-			"thumbnail_url": "https://assets.meshy.ai/thumbnail.png?Expires=fixture",
-			"texture_urls":  []map[string]string{{"base_color": "https://assets.meshy.ai/base-color.png?Expires=fixture"}},
+			"id": "remote-task", "type": "multi-image-to-3d", "status": "SUCCEEDED", "progress": 100,
+			"output": map[string]any{
+				"model_urls":    map[string]string{"glb": "https://assets.meshy.ai/model.glb?Expires=fixture"},
+				"thumbnail_url": "https://assets.meshy.ai/thumbnail.png?Expires=fixture",
+				"texture_urls":  []map[string]string{{"base_color": "https://assets.meshy.ai/base-color.png?Expires=fixture"}},
+			},
 		})
 	}))
 	defer server.Close()
@@ -309,22 +350,24 @@ func TestMultiImageObserveProjectsDeclaredModelSlots(t *testing.T) {
 // 使物化不依赖 CDN 的 octet-stream 或 OBJ 的 application/x-tgif 错标（#191）。
 func TestDefaultMultiviewObservationCarriesExactDeliveryTypes(t *testing.T) {
 	server := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
-		if r.Method != http.MethodGet || r.URL.Path != "/openapi/v1/multi-image-to-3d/remote-multiview" {
+		if r.Method != http.MethodGet || r.URL.Path != "/openapi/v2/tasks/remote-multiview" {
 			t.Errorf("request = %s %s", r.Method, r.URL.Path)
 		}
 		_ = json.NewEncoder(w).Encode(map[string]any{
-			"id": "remote-multiview", "status": "SUCCEEDED", "progress": 100,
-			"model_urls": map[string]string{
-				"glb":  "https://assets.meshy.ai/model.glb?Expires=fixture",
-				"obj":  "https://assets.meshy.ai/model.obj?Expires=fixture",
-				"fbx":  "https://assets.meshy.ai/model.fbx?Expires=fixture",
-				"stl":  "https://assets.meshy.ai/model.stl?Expires=fixture",
-				"usdz": "https://assets.meshy.ai/model.usdz?Expires=fixture",
-				"3mf":  "https://assets.meshy.ai/model.3mf?Expires=fixture",
-				"mtl":  "https://assets.meshy.ai/model.mtl?Expires=fixture",
+			"id": "remote-multiview", "type": "multi-image-to-3d", "status": "SUCCEEDED", "progress": 100,
+			"output": map[string]any{
+				"model_urls": map[string]string{
+					"glb":  "https://assets.meshy.ai/model.glb?Expires=fixture",
+					"obj":  "https://assets.meshy.ai/model.obj?Expires=fixture",
+					"fbx":  "https://assets.meshy.ai/model.fbx?Expires=fixture",
+					"stl":  "https://assets.meshy.ai/model.stl?Expires=fixture",
+					"usdz": "https://assets.meshy.ai/model.usdz?Expires=fixture",
+					"3mf":  "https://assets.meshy.ai/model.3mf?Expires=fixture",
+					"mtl":  "https://assets.meshy.ai/model.mtl?Expires=fixture",
+				},
+				"thumbnail_url": "https://assets.meshy.ai/thumbnail.png?Expires=fixture",
+				"texture_urls":  []map[string]string{{"base_color": "https://assets.meshy.ai/base-color.png?Expires=fixture"}},
 			},
-			"thumbnail_url": "https://assets.meshy.ai/thumbnail.png?Expires=fixture",
-			"texture_urls":  []map[string]string{{"base_color": "https://assets.meshy.ai/base-color.png?Expires=fixture"}},
 		})
 	}))
 	defer server.Close()

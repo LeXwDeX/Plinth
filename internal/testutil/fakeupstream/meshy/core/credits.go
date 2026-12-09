@@ -97,7 +97,7 @@ func imageCredits(request map[string]any, edit bool) int64 {
 func meshCredits(request map[string]any) int64 {
 	var credits int64 = 20
 	switch effectiveModel(request) {
-	case "meshy-6-lite", "meshy-t2", "meshy-t2.5":
+	case "meshy-6-lite", "meshy-t2", "meshy-t2.5", "meshy-smart-topology-latest":
 		credits = 5
 	}
 	resolution := stringOf(request, "geometry_resolution")

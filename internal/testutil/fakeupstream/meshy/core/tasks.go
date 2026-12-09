@@ -199,6 +199,11 @@ func (e *engine) unifiedBody(r *http.Request, t *task, status string) map[string
 		} else if _, listed := output["texture_urls"]; listed {
 			output["texture_urls"] = []any{}
 		}
+		if t.kind.OutputExtra != nil {
+			for key, value := range t.kind.OutputExtra(t.request) {
+				output[key] = value
+			}
+		}
 		body["output"] = output
 	}
 	return body
