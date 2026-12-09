@@ -456,10 +456,11 @@ class AstraClient:
 class AstraLive:
     """The part of l5_common.Live the astra script uses, with pending cards the Agent left behind."""
 
-    def __init__(self, cards, tasks=(), list_status=200, report_directory=None):
+    def __init__(self, cards, tasks=(), list_status=200, report_directory=None, schema_status=200):
         self.client = AstraClient()
         self.arguments = type("A", (), {"chat_model": "gpt-astra", "report": report_directory})()
         self.list_status = list_status
+        self.schema_status = schema_status
         self.cards = [dict(card) for card in cards]
         self.sessions, self.grants, self.plans = [], [], []
         self.task_list = list(tasks)
@@ -489,6 +490,7 @@ class AstraLive:
         return [card for card in self.cards if card.get("status") == "pending"]
 
     def decide_grant(self, request_id, approve):
+        common.require_ok(self.schema_status, "read product schema")  # the real Live reads the Schema first
         self.grants.append((request_id, approve))
         return 200, {}
 
@@ -547,6 +549,17 @@ class AstraToolsTest(unittest.TestCase):
                 self.assertIn(f"HTTP {status}", evidence["approval_cards_unreadable"])
                 # the other checks of the turn still ran after it
                 self.assertIn("toolCalls include list_offerings", [item["item"] for item in report.items])
+
+    def test_a_card_whose_decision_route_cannot_be_read_is_not_denied_and_the_evidence_is_still_written(self):
+        card = {"request_id": "r1", "status": "pending", "capability": "image-to-3d", "kind": "step"}
+        with Directory() as directory:
+            live, report, failed = self.run_body([card], schema_status=500, report_directory=directory)
+            with open(os.path.join(directory, "smoke-l5-astra-tools-evidence.json"), encoding="utf-8") as handle:
+                evidence = json.load(handle)
+        self.assertEqual(live.grants, [])
+        self.assertEqual(evidence["approval_cards_denied"],
+                         [{"kind": "step", "capability": "image-to-3d", "denied": False}])
+        self.assertEqual(failed, ["no approval card left pending (every one denied, none approved)"])
 
     def test_a_readable_list_writes_the_evidence_without_an_unreadable_mark(self):
         with Directory() as directory:

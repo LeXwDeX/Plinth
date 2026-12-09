@@ -21,7 +21,7 @@ The session is created in manual approval mode and the script never approves a c
 for the turn only sets the creative domain, and an Agent that ignores the read-only prompt would otherwise start an
 undeclared real 3D generation in the old auto mode. Any approval card the turn leaves pending is denied (a plan card
 too), is reported as a failed check and is never approved; the script has no 3D declaration of its own to need. When the
-pending list cannot be read (a non-2xx answer) no card could be denied: that is a failed check ("pending approvals
+pending list cannot be read (any answer but 200) no card could be denied: that is a failed check ("pending approvals
 readable", the exit code is non-zero), the evidence file is still written with approval_cards_unreadable, and the
 operator denies the cards by hand (#1037).
 Needs both --live and ART_AI_LIVE_ACK=1 and a live release; see README.md (L5).
@@ -55,8 +55,9 @@ def offered_models(live, session):
 def deny_pending_cards(live, session):
     """Deny every approval card the session has pending (a step card on the grant route, a plan card on the budget
     route); nothing is ever approved here. Returns ([{kind, capability, denied}], unreadable) for the evidence:
-    `unreadable` is None, or why the pending list could not be read (a non-2xx answer): then no card was seen or
-    denied, and the caller records a failed check (#1037) instead of the run crashing before its evidence is written."""
+    `unreadable` is None, or why the pending list could not be read (any answer but 200): then no card was seen or
+    denied, and the caller records a failed check (#1037) instead of the run crashing before its evidence is written.
+    A card whose decision route cannot be read (the Schema read fails) is recorded as not denied, for the same reason."""
     try:
         pending = live.pending_approvals(session)
     except RuntimeError as error:
@@ -64,10 +65,13 @@ def deny_pending_cards(live, session):
     denied = []
     for card in pending:
         request_id = card.get("request_id") or card.get("requestId") or card.get("id")
-        if common.plan_cards([card]):
-            status, _ = live.decide_plan(session, request_id, approve=False)
-        else:
-            status, _ = live.decide_grant(request_id, approve=False)
+        try:
+            if common.plan_cards([card]):
+                status, _ = live.decide_plan(session, request_id, approve=False)
+            else:
+                status, _ = live.decide_grant(request_id, approve=False)
+        except RuntimeError:  # the Schema naming the decision route could not be read: not denied, evidence still kept
+            status = 0
         denied.append({"kind": card.get("kind") or "step", "capability": card.get("capability"),
                        "denied": 200 <= status < 300})
     return denied, None

@@ -888,8 +888,8 @@ def execute(name, provider, steps, description, default_ceiling, unit_label, arg
             print(f"NOTICE: step {label}: its endpoint already has real register entries ({', '.join(ids)}); one API is "
                   "walked once, so make sure this call is another Offering or parameter shape", flush=True)
         for label, ids in real_entries_on(accompanying, provider, register).items():
-            print(f"NOTICE: step {label}: it also sends its Offering's accompanying call, whose endpoint already has real "
-                  f"register entries ({', '.join(ids)}); one API is walked once, so make sure this call is another "
+            print(f"NOTICE: step {label}: it also sends its Offering's accompanying call(s), whose endpoint(s) already "
+                  f"have real register entries ({', '.join(ids)}); one API is walked once, so make sure each is another "
                   "Offering or parameter shape", flush=True)
     report = common.Report(name, arguments.report)
     private = private_directory()
