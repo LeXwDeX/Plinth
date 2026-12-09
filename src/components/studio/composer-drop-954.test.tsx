@@ -22,7 +22,11 @@ vi.mock('@/hooks/use-session-harness', () => ({ useSessionHarness: () => ({ view
 vi.mock('@/components/workspace/harness-summary', () => ({ HarnessSummary: () => null }));
 vi.mock('@/components/result/result-card-parts', () => ({ openResultDetail: vi.fn() }));
 vi.mock('@/components/ui/hint-tooltip', () => ({ HintTooltip: ({ children }: { children: React.ReactNode }) => <>{children}</> }));
-vi.mock('@/components/studio/composer-settings', () => ({ ComposerSettings: () => null }));
+// The settings dialog is portaled out of the composer's box but stays in its React tree (#1012).
+vi.mock('@/components/studio/composer-settings', async () => {
+  const { createPortal } = await import('react-dom');
+  return { ComposerSettings: () => createPortal(<div data-testid="portaled-settings" />, document.body) };
+});
 vi.mock('@/components/studio/model-picker', () => ({ GenerationModelNotice: () => null }));
 vi.mock('@/components/studio/chat-model-picker', () => ({ ChatModelNotice: () => null }));
 
@@ -62,6 +66,21 @@ describe('composer as a receiver of the window-wide drop (#954)', () => {
     view.getByTestId('studio-composer').dispatchEvent(event);
     expect(onFiles).not.toHaveBeenCalled();
     expect(toastError).not.toHaveBeenCalled();
+  });
+
+  it('#1012: a drag or drop on the portaled settings dialog outside any picture field is not the composer\'s', () => {
+    const view = render(<Composer {...props} />);
+    const settings = view.getByTestId('portaled-settings');
+    const over = new Event('dragover', { bubbles: true, cancelable: true });
+    Object.defineProperty(over, 'dataTransfer', { value: { types: ['Files'], files: [png], getData: () => '' } });
+    settings.dispatchEvent(over);
+    expect(over.defaultPrevented).toBe(false);
+    expect(view.queryByTestId('composer-drop-hint')).toBeNull();
+    const event = new Event('drop', { bubbles: true, cancelable: true });
+    Object.defineProperty(event, 'dataTransfer', { value: { types: ['Files'], files: [png], getData: () => '' } });
+    settings.dispatchEvent(event);
+    expect(event.defaultPrevented).toBe(false);
+    expect(onFiles).not.toHaveBeenCalled();
   });
 
   it('attaches the pictures of a drop and takes the event', () => {

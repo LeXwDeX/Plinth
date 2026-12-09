@@ -496,17 +496,19 @@ export function Composer({
       className={cn('@container relative flex flex-col gap-2 border-t border-border bg-panel p-3', dragging && 'ring-2 ring-inset ring-primary')}
       data-testid="studio-composer"
       onDragOver={(event) => {
-        // #1012: a receiver inside the composer's React tree (a picture field in the portaled settings dialog) that
-        // already took the drag keeps it: React events bubble through portals, so the composer must not answer too.
-        if (event.defaultPrevented || disabled || !composerDragKind(event.dataTransfer?.types)) return;
+        // #1012: React events bubble through portals, so a drag over the portaled settings dialog reaches here too. Only
+        // a drag over the composer's own box is answered (the dialog sits over the canvas area, where the window-wide
+        // layer promises the canvas), and one a receiver inside already took (a picture field) stays theirs.
+        if (!event.currentTarget.contains(event.target as Node) || event.defaultPrevented || disabled || !composerDragKind(event.dataTransfer?.types)) return;
         event.preventDefault();
         setDragging(true);
       }}
       onDragLeave={(event) => { if (!event.currentTarget.contains(event.relatedTarget as Node | null)) setDragging(false); }}
       onDrop={(event) => {
         setDragging(false);
-        // #1012: taken by a receiver inside (the settings dialog's picture field): it is theirs, not an attachment.
-        if (event.defaultPrevented) return;
+        // #1012: dropped on a portaled dialog (not the composer's own box), or taken by a receiver inside (the settings
+        // dialog's picture field): not an attachment; the window-wide layer or that receiver answers it.
+        if (!event.currentTarget.contains(event.target as Node) || event.defaultPrevented) return;
         const kind = composerDragKind(event.dataTransfer?.types);
         if (!kind) return;
         // Taken even while locked: the browser's own drop would type the card's url into the box.
