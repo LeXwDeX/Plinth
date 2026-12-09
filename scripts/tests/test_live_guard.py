@@ -371,6 +371,25 @@ class InjectedRegisterTest(unittest.TestCase):
         self.assertEqual(out, "")
         self.assertIn("--register is for tests with a synthetic register only", err)
 
+    def test_it_is_refused_with_the_live_switch_on_before_a_non_3d_offering_passes(self):
+        # The refusal comes before every branch: a 2D Offering, which needs no declaration, does not get past it.
+        with Directory() as directory:
+            path = write_register(directory)
+            out, err = io.StringIO(), io.StringIO()
+            with contextlib.redirect_stdout(out), contextlib.redirect_stderr(err):
+                code = guard.main(["require", "--offering", "openai/gpt-image-2/text-to-image", "--register", path],
+                                  {"ART_AI_LIVE_ACK": "1"})
+        self.assertEqual(code, 2, err.getvalue())
+        self.assertIn("--register is for tests with a synthetic register only", err.getvalue())
+
+    def test_an_empty_path_is_refused_and_does_not_fall_back_to_the_default(self):
+        with Directory() as directory:
+            default = write_register(directory)
+            for environ in ({}, {"ART_AI_LIVE_ACK": "1"}):
+                code, out, err = self.run_cli([], "", default=default, environ=environ)
+                self.assertEqual(code, 2, err)
+                self.assertEqual(out, "")
+
     def test_the_injected_register_is_read_instead_of_the_default_and_says_so(self):
         with Directory() as directory:
             path = write_register(directory)
