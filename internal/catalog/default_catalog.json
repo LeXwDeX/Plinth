@@ -1,7 +1,7 @@
 {
   "version": 1,
   "application": {
-    "revision": "2026-12-09.1017.3",
+    "revision": "2026-12-09.1049.1",
     "terminology": {
       "user_facing": [
         {
@@ -24072,6 +24072,7 @@
             "Meshy 不允许对保留了四边面的换贴图任务再做重拓扑。这个来源是换贴图任务，它的原模型是四边面拓扑，或无法确认不是；这一步没有提交，也没有扣积分。请改选这个换贴图任务之前的模型作为来源再重拓扑，或把原模型改用三角面拓扑重新生成后再换贴图。": "Meshy does not allow remeshing a retexture task that kept its quads. This source is a retexture task whose original model has quad topology, or could not be confirmed not to. This step was not submitted and no credits were spent. Choose the model from before the retexture as the source and remesh that, or regenerate the original model with triangle topology and retexture it again.",
             "Meshy 不允许对保留了四边面的换贴图任务再做重拓扑。这个来源是用链接指向的模型做的换贴图任务，无法确认它是否保留了四边面；这一步没有提交，也没有扣积分。请改用本平台上已有的 GLB 模型重新换贴图后再重拓扑，或换一个来源。": "Meshy does not allow remeshing a retexture task that kept its quads. This source is a retexture task made from a model at a link, and it could not be confirmed whether it kept its quads. This step was not submitted and no credits were spent. Retexture a GLB model that is already on this platform and remesh that, or choose another source.",
             "只接收 GLB 或 glTF：官方的模型内联只收这两种格式。FBX、OBJ、STL 请先转成 GLB。": "Only GLB or glTF: the official inline model input takes only these two formats. Convert FBX, OBJ and STL to GLB first.",
+            "只接收 GLB：官方的绑骨只收 GLB 文件。glTF、FBX、OBJ、STL 请先转成 GLB。": "Only GLB: the official rigging endpoint takes only GLB files. Convert glTF, FBX, OBJ and STL to GLB first.",
             "Meshy 绑骨不支持给四边面拓扑的来源模型加手指骨骼；这一步没有提交，也没有扣积分。请关闭「包含手指骨骼」后重试，或改用三角面拓扑重新生成来源模型。": "Meshy rigging cannot add finger bones to a source model with quad topology. This step was not submitted and no credits were spent. Turn off “Include finger bones” and try again, or regenerate the source model with triangle topology.",
             "待机": "Idle",
             "扑跃": "Dive",
@@ -36918,7 +36919,7 @@
     },
     {
       "id": "meshy/processing/rigging",
-      "revision": "2026-12-02.626.1",
+      "revision": "2026-12-09.1049.1",
       "provider_id": "meshy",
       "provider_name": "Meshy AI",
       "provider_short_label": "MESHY",
@@ -37002,7 +37003,14 @@
           "label": "源模型",
           "type": "asset",
           "wire_name": "model_url",
+          "media_types": [
+            "model/gltf-binary"
+          ],
+          "extensions": [
+            ".glb"
+          ],
           "max_bytes": 73400320,
+          "description": "只接收 GLB：官方的绑骨只收 GLB 文件。glTF、FBX、OBJ、STL 请先转成 GLB。",
           "semantic": "source-asset",
           "uploaded_model": {
             "profile_id": "static-glb-v1",

@@ -1953,6 +1953,8 @@ Agent 的生成工具返回 `AwaitTask` 后，该轮挂起，直到任务结束�
 
 #1017（Offering revision 为 `2026-12-09.1017.1`，Catalog 顶层 revision 为 `2026-12-09.1017.3`）：Meshy Remesh、Convert、Retexture 的 Offering revision 升为 `2026-12-09.1017.1`（Remesh 声明来源规则与 Offering 说明里的顺序提示，三者的 `source_asset` 收窄为 GLB 与 glTF）；价格与 #1025 的报价不动。官方来源限制与规则、依据见 `docs/provider-schema-architecture.md`「Meshy 加工类迁到 v2」（#944）与「来源任务的冻结输入条件」；fake 只按官方直接来源判断，登记表 `meshy-openapi-v2/processing-source-task-rules` 仍为 constructed。已知缺口：绑骨（v1）仍读不出换贴图后的四边面模型的拓扑（#294）；处理计划创建时前一步产出的模型还不是任务，规则到该步骤提交时才评估，计划级预检没有做。
 
+#1049（Offering revision 为 `2026-12-09.1049.1`，Catalog 顶层 revision 为 `2026-12-09.1049.1`）：Meshy 内联模型输入的 data URI 按资产实际类型标注（`model/gltf+json` 的 `.gltf` 不再标成 GLB；`internal/providers/meshy` 的 `assetWireValue`），`meshy/processing/rigging` 的 `source_asset` 收窄为 GLB（官方绑骨只收 GLB，Offering revision 升为 `2026-12-09.1049.1`），平台任务交付的其他格式在提交前按 Schema 声明的媒体类型拒绝。带外部文件的 glTF 由资产库的交付检查挡在存储之外（文件包是 `application/zip`，同样被来源格式拒绝），Adapter 不另读文件检查。依据与未验证部分见 `docs/provider-schema-architecture.md`「Meshy 加工类迁到 v2」；登记表 `processing-model-data-uri` 仍为 `gap`、`rigging-request` 为 `constructed`。
+
 前端：`src/lib/workspace/task-retry.ts`（入口判断与应答解析）、托盘按钮；对话里的“重新生成”“编辑后重发”见 `src/lib/chat/turn-actions.ts`，仅作用于最后一轮，替换旧一轮发生在 `send` 的校验之后、流式占位之前，删不掉就保持原状。
 
 ### 任务结束提醒（边界见下）

@@ -29,6 +29,10 @@ const (
 	officialLargeSubmitTimeout = 120 * time.Second
 )
 
+// gltfJSONMediaType is the type a standalone glTF file is stored under; the
+// inline data URI names it by that type (#1049).
+const gltfJSONMediaType = "model/gltf+json"
+
 type Config struct {
 	BaseURL         string
 	APIKey          string
@@ -989,7 +993,8 @@ func (a *Adapter) projectInput(
 // inline_model_input 时一律以 data URI 内联（下游内网零互联网，不依赖
 // PUBLIC_BASE_URL 与签名公网 URL）；未声明时才退回公网签名 URL。
 // 图片保留自身类型；模型类资产用 inline_model_input.media_type 声明的类型
-// （#944 起 v2 端点为 model/gltf-binary），未声明时为 application/octet-stream。
+// （#944 起 v2 端点为 model/gltf-binary），未声明时为 application/octet-stream；
+// model/gltf+json 的 glTF 文件按自己的类型标注（#1049）。
 func (a *Adapter) assetWireValue(
 	ctx context.Context,
 	options wireOptions,
@@ -1052,12 +1057,19 @@ func (a *Adapter) assetWireValue(
 		)
 	}
 	// The declared inline media type names the model data URI only; a picture
-	// (Retexture's texture_image_url) keeps its own type (#944).
+	// (Retexture's texture_image_url) keeps its own type (#944). A glTF file is
+	// named as glTF, not as the declared GLB type (#1049): the stored asset
+	// holds the whole file (the store refuses a standalone glTF that points at
+	// another file); the official Analyze Printability page names a glTF data
+	// URI model/gltf+json, the other pages give no separate form.
 	mediaType := asset.MediaType
 	if !strings.HasPrefix(mediaType, "image/") {
 		mediaType = "application/octet-stream"
 		if options.InlineModelInput.MediaType != "" {
 			mediaType = options.InlineModelInput.MediaType
+			if strings.EqualFold(strings.TrimSpace(asset.MediaType), gltfJSONMediaType) {
+				mediaType = gltfJSONMediaType
+			}
 		}
 	}
 	return "data:" + mediaType + ";base64," +

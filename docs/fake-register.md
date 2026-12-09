@@ -1057,12 +1057,14 @@
 #### `meshy-openapi-v1/rigging-request` · request-validation · constructed
 
 - 端点：`POST /rigging`
-- 行为：skeleton_template（九种）、include_fingers（不与 texture_image_url 同用）、height_meters（非负）按官方页校验（riggingRequestError）；rig-non-humanoid 场景答文档的 422。2026-11-25 补（#579）：animation_type 只收 biped、quadruped；quadruped 不收 skeleton_template 与 include_fingers true；texture_image_url 非 PNG（data URI 的媒体类型或 URL 扩展名，无扩展名放行）答 400。
+- 行为：skeleton_template（九种）、include_fingers（不与 texture_image_url 同用）、height_meters（非负）按官方页校验（riggingRequestError）；rig-non-humanoid 场景答文档的 422。2026-11-25 补（#579）：animation_type 只收 biped、quadruped；quadruped 不收 skeleton_template 与 include_fingers true；texture_image_url 非 PNG（data URI 的媒体类型或 URL 扩展名，无扩展名放行）答 400。2026-12-09 补（#1049）：model_url 是扩展名不是 .glb 的 URL 答 400「Only .glb is supported.」（取自页面 Invalid model format 失败说明的后半句，页面没有给出字面错误文案，文案为构造；只判 URL 扩展名，页面没有给出 data URI 的媒体类型写法，data URI 不判）。
 - 依据：https://docs.meshy.ai/en/api/rigging（Rigging）
 - 依据：https://docs.meshy.ai/en/api/rigging-and-animation（Rigging and animation）
 - 依据：https://docs.meshy.ai/en/api/rigging（Quadruped / Failure modes（2026-11-25））
-- 核对日期：2026-11-25
-- 没有真实样本的原因：取值未真实请求过
+- 依据：https://docs.meshy.ai/en/api/rigging-and-animation（Create a Rigging Task 的 model_url 说明（只收 GLB，URL 至多 400 MB，data URI 至多 100 MB，页面没有给出 data URI 的媒体类型示例）与 400 Invalid model format（2026-12-09 读取，#1049））
+- 依据：https://docs.meshy.ai/api/v2/openapi.yaml（RiggingRequest 的 model_url 说明：公网 URL 的路径以 .glb 结尾，或 GLB 文件的 data URI（OpenAPI v2，2026-12-09 读取，#1049；Plinth 绑骨仍走 v1））
+- 核对日期：2026-12-09
+- 没有真实样本的原因：取值未真实请求过；页面对非 .glb 的 URL 只给失败说明、没有字面错误文案，拒绝文案为构造，没有真实请求验证
 
 #### `meshy-openapi-v1/rigging-quad-fingers` · error-code-and-text · constructed
 
@@ -1520,11 +1522,13 @@
 #### `meshy-openapi-v2/processing-model-data-uri` · request-validation · gap
 
 - 端点：`POST /retexture`、`POST /remesh`、`POST /resize`、`POST /convert`、`POST /uv-unwrap`
-- 行为：model_url 的 data URI 官方写法是 data:model/gltf-binary;base64,…，v1 时 Plinth 发 application/octet-stream。文档没有说明 v2 是否仍接受旧写法，也没有说明是否判断媒体类型；Plinth 迁移后改发官方写法，fake 接受 model/gltf-binary、model/gltf+json 与 application/octet-stream，拒绝其他类型，这是 fake 的取舍，不是官方行为。
+- 行为：model_url 的 data URI 官方写法是 data:model/gltf-binary;base64,…，v1 时 Plinth 发 application/octet-stream。文档没有说明 v2 是否仍接受旧写法，也没有说明是否判断媒体类型；Plinth 迁移后改发官方写法，fake 接受 model/gltf-binary、model/gltf+json 与 application/octet-stream，拒绝其他类型，这是 fake 的取舍，不是官方行为。#1049 起 Plinth 按资产实际类型标注：GLB 发 model/gltf-binary，glTF 发 model/gltf+json（官方只有 Analyze Printability 页明写 GLB 与 glTF 两种写法、其他 data URI 答 400；Remesh、Convert、Retexture、Resize 页只写“必须是 GLB 或 glTF（data:model/gltf-binary;base64,…）”，没有给 glTF 的单独写法）。官方页没有说明带外部文件引用（外部 .bin 或贴图）的 glTF 作为 data URI 会怎样，fake 不判断 data URI 的内容与媒体类型是否相符、也不判断 glTF 的外部引用（没有依据，不编造）；Plinth 的资产库不接收引用外部文件的独立 glTF（带外部文件的 glTF 文件包是 application/zip，不在来源格式内，提交前拒绝），所以这种内联不会由 Plinth 发出。
 - 依据：https://docs.meshy.ai/api/v2/openapi.yaml（model_url 说明（OpenAPI v2，2026-12-09 读取））
+- 依据：https://docs.meshy.ai/api/v2/openapi.yaml（RemeshRequest、ConvertRequest、RetextureRequest、ResizeRequest 的 model_url：“A data URI must hold a GLB or glTF file (data:model/gltf-binary;base64,...)”，没有说明外部引用（2026-12-09 读取，#1049））
+- 依据：https://docs.meshy.ai/api/v2/openapi.yaml（Analyze Printability 请求的 model_url：data:model/gltf-binary 或 data:model/gltf+json，其他 data URI 答 400；Repair 页只写 gltf-binary（2026-12-09 读取，#1049））
 - 核对日期：2026-12-09
-- 计划：需要真实样本时按 Issue 声明走一次最低价请求（Convert 或 Resize，1 积分），先在 #944 的真实调用小节登记缺口并取得声明，再回灌 fake。
-- Issue：#835、#944
+- 计划：需要真实样本时按 Issue 声明走一次最低价请求（Convert 或 Resize，1 积分），先在 #944 的真实调用小节登记缺口并取得声明，再回灌 fake；#1049 的 glTF 写法（model/gltf+json）与外部引用的结果也只能由那次真实样本确认，本 Issue 不允许真实调用。
+- Issue：#835、#944、#1049
 
 ### `hyper3d/api-v2`
 

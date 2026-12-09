@@ -204,6 +204,13 @@ func riggingRequestError(request map[string]any) string {
 	if message := rigAnimationTypeError(request); message != "" {
 		return message
 	}
+	// The page read on 2026-12-09 (#1049), failure modes, Invalid model format:
+	// "The model_url file has an unsupported extension. Only .glb is
+	// supported." Only a URL's extension is judged; the page names no data URI
+	// media type for Rigging, so a data URI is not.
+	if modelURL, _ := request["model_url"].(string); notGLBURL(modelURL) {
+		return "Only .glb is supported."
+	}
 	if texture, _ := request["texture_image_url"].(string); strings.TrimSpace(texture) != "" && !pngLocator(texture) {
 		return "The texture_image_url image isn't a PNG file."
 	}
@@ -231,6 +238,22 @@ func rigAnimationTypeError(request map[string]any) string {
 		return ""
 	}
 	return "animation_type must be biped or quadruped"
+}
+
+// notGLBURL reports whether a model_url is a URL whose path ends in an
+// extension other than .glb. A data URI or a path without an extension is not
+// judged.
+func notGLBURL(locator string) bool {
+	locator = strings.TrimSpace(locator)
+	if locator == "" || strings.HasPrefix(locator, "data:") {
+		return false
+	}
+	parsed, err := url.Parse(locator)
+	if err != nil {
+		return false
+	}
+	extension := strings.ToLower(path.Ext(parsed.Path))
+	return extension != "" && extension != ".glb"
 }
 
 // pngLocator reports whether a texture locator can be a PNG: a data URI of
@@ -307,7 +330,7 @@ func buildEndpoints() []fakeupstream.Endpoint {
 		var parts []string
 		switch kind.Path {
 		case "/rigging":
-			parts = append(parts, "an input over 320000 faces is accepted (202) and the task ends FAILED with an invalid_input task_error (observed with a 300000-face quad remesh); the documentation says 400, the official API did not answer it at submit; the rig-non-humanoid scenario answers the documented 422 (constructed from docs); the request values skeleton_template (nine templates), include_fingers (not with texture_image_url) and height_meters (not negative) are checked as the page read on 2026-11-12 documents them, which has not been requested from the real API (riggingRequestError); include_fingers on a source task made with quad topology answers the real HTTP 400 {message} observed 2026-11-12 (#294, riggingSourceError)")
+			parts = append(parts, "an input over 320000 faces is accepted (202) and the task ends FAILED with an invalid_input task_error (observed with a 300000-face quad remesh); the documentation says 400, the official API did not answer it at submit; the rig-non-humanoid scenario answers the documented 422 (constructed from docs); the request values skeleton_template (nine templates), include_fingers (not with texture_image_url) and height_meters (not negative) are checked as the page read on 2026-11-12 documents them, which has not been requested from the real API (riggingRequestError); a model_url whose URL path ends in an extension other than .glb answers 400 'Only .glb is supported.' (the page read on 2026-12-09 lists Invalid model format without a literal message, so the text is constructed; a data URI is not judged, #1049); include_fingers on a source task made with quad topology answers the real HTTP 400 {message} observed 2026-11-12 (#294, riggingSourceError)")
 		case "/print/analyze":
 			parts = append(parts, "the report's printability._version key cannot be held by a sample (a policy key must start with a letter or a digit), so the draft drops it and the fake adds it back")
 		case "/resize":
