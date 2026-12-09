@@ -28,6 +28,8 @@ type backgroundFacts struct {
 	// readErr fails every Task read; logger receives the orchestrator's log.
 	readErr error
 	logger  *slog.Logger
+	// texts is the Schema localizer the orchestrator writes reasons with.
+	texts *catalog.TextLocalizer
 }
 
 func newBackgroundFacts() *backgroundFacts {
@@ -99,7 +101,7 @@ func backgroundOrchestratorWith(t *testing.T, service *chat.Service, schema cata
 ) *chat.Orchestrator {
 	t.Helper()
 	o, err := chat.NewOrchestrator(chat.OrchestratorConfig{Service: service, Schema: schema, Model: "model",
-		Agent: agent, Tools: tools, Logger: facts.logger,
+		Agent: agent, Tools: tools, Logger: facts.logger, Texts: facts.texts,
 		TaskGet: func(ctx context.Context, ownerID, taskID string) (generation.Task, error) {
 			facts.mu.Lock()
 			readErr := facts.readErr
@@ -582,6 +584,58 @@ func TestBackgroundPromptListsAFailedTaskAfterTheLastReply(t *testing.T) {
 		Replace(schema.Agent.BackgroundWait.TaskLineTemplate)
 	if !strings.Contains(system, want) {
 		t.Fatalf("the Agent was not told about the failed Task:\n%s", system)
+	}
+}
+
+// #1029: an import refusal keeps only a diagnostic name in SafeDetail; the
+// Agent is told the Schema's reason (with its {detail} filled), never the name.
+func TestBackgroundPromptWritesAPlatformNamedReasonFromTheSchema1029(t *testing.T) {
+	ctx := context.Background()
+	service := newChatService(t, newMemoryChatRepository())
+	executor := newWaitingExecutor()
+	facts := newBackgroundFacts()
+	product, err := catalog.LoadDefault()
+	if err != nil {
+		t.Fatal(err)
+	}
+	if facts.texts, err = catalog.NewTextLocalizer(product.Application()); err != nil {
+		t.Fatal(err)
+	}
+	schema := backgroundSchema(t)
+	o := backgroundOrchestrator(t, service, schema, executor, facts, nil)
+	command, taskID := waitingTurn(t, service, o, "import failure")
+	facts.mu.Lock()
+	facts.queued[taskID] = true
+	facts.mu.Unlock()
+	if err := o.ContinueTurnInBackground(ctx, "owner-a", command.SessionID); err != nil {
+		t.Fatal(err)
+	}
+	if err := o.Process(ctx, command); err != nil {
+		t.Fatal(err)
+	}
+	executor.set(taskID, generation.TaskFailed)
+	facts.mu.Lock()
+	facts.finished[taskID] = time.Now()
+	facts.failures[taskID] = &generation.Failure{Class: generation.FailureInvalidInput, SafeDetail: "model_import.format_mismatch",
+		Reason: "failure.reason.import_format_mismatch", ReasonArg: "PLY"}
+	facts.mu.Unlock()
+
+	agent := &backgroundContextAgent{}
+	next := backgroundOrchestrator(t, service, schema, executor, facts, agent)
+	second, err := service.StartTurn(ctx, chat.StartTurn{OwnerID: "owner-a", SessionID: command.SessionID, Content: "did it work?"})
+	if err != nil {
+		t.Fatal(err)
+	}
+	if err := next.Process(ctx, chat.ProcessTurn{OwnerID: "owner-a", SessionID: command.SessionID, AssistantMessageID: second.ID}); err != nil {
+		t.Fatal(err)
+	}
+	system := agent.lastSystem()
+	reason := strings.ReplaceAll(product.Application().Content.Messages["failure.reason.import_format_mismatch"], "{detail}", "PLY")
+	if reason == "" || !strings.Contains(system, string(generation.FailureInvalidInput)+"): "+reason) {
+		t.Fatalf("the Agent was not told the Schema reason %q:\n%s", reason, system)
+	}
+	if strings.Contains(system, "model_import.format_mismatch") {
+		t.Fatalf("the Agent was told the diagnostic name:\n%s", system)
 	}
 }
 

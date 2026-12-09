@@ -280,6 +280,20 @@ func (orchestrator *Orchestrator) finalizeBackgroundTurnOnce(ctx context.Context
 	})
 }
 
+// failureReasonText is the Schema text of a reason the platform named itself
+// (an import refusal, #1029) in the turn's language, or "" when the failure
+// names none. Such a failure keeps only a diagnostic name in SafeDetail.
+func (orchestrator *Orchestrator) failureReasonText(ctx context.Context, failure *generation.Failure) string {
+	if failure == nil || !strings.HasPrefix(failure.Reason, "failure.reason.") {
+		return ""
+	}
+	text := orchestrator.texts.Message(catalog.LocaleFrom(ctx), failure.Reason)
+	if text == "" {
+		return ""
+	}
+	return strings.ReplaceAll(text, "{detail}", failure.ReasonArg)
+}
+
 // backgroundTaskVisible reports whether a background Task belongs in the next
 // prompt: running Tasks always do; a failed Task only when it finished after
 // the Agent's last reply (otherwise that reply already had the failure).
@@ -337,7 +351,9 @@ func (orchestrator *Orchestrator) backgroundTasksPrompt(ctx context.Context, own
 			status := string(task.State)
 			if task.State.Terminal() {
 				status += " (" + string(task.Failure.Class) + ")"
-				if task.Failure.SafeDetail != "" {
+				if reason := orchestrator.failureReasonText(ctx, task.Failure); reason != "" {
+					status += ": " + reason
+				} else if task.Failure.SafeDetail != "" {
 					status += ": " + task.Failure.SafeDetail
 				}
 			} else if task.UpstreamQueue != nil {

@@ -149,7 +149,7 @@ func (s *Server) writeProcessingError(writer http.ResponseWriter, err error) {
 		// A plan refused for a reason the Schema words (a Remesh budget over a
 		// later step's source limit, #121) shows that reason; every other
 		// invalid plan keeps the generic message.
-		if reason := userFacingReason(writer, http.StatusBadRequest, err); reason != "" {
+		if reason := s.userFacingReason(writer, http.StatusBadRequest, err); reason != "" {
 			writeReasonProblem(writer, http.StatusBadRequest, "invalid_input", reason)
 			return
 		}

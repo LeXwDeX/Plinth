@@ -68,10 +68,16 @@ type ModelConversionOptions struct {
 type ImportLimitRange struct{ Min, Max int64 }
 
 // ImportLimitRanges are the safe intervals of the four import limits, keyed by
-// their provider_options name. The floor keeps ordinary models importable; the
-// ceiling keeps a mistaken value from removing the protection.
+// their provider_options name. The floor only keeps a limit from refusing
+// every file (it does not promise that every ordinary model passes: a value
+// near the floor refuses quads or a PLY with normals and colors); the ceiling
+// keeps a mistaken value from removing the protection. The text line ceiling
+// is 1 MiB because the converters split one line into a slice of fields (one
+// 24-byte header per two bytes of line), so a hostile line costs about twelve
+// times its length before any limit on what it says: a 1 MiB line allocates
+// about 62 MiB in all, a 16 MiB one about 1.1 GiB per conversion slot.
 var ImportLimitRanges = map[string]ImportLimitRange{
-	"max_text_line_bytes":  {Min: 1 << 10, Max: 16 << 20},
+	"max_text_line_bytes":  {Min: 1 << 10, Max: 1 << 20},
 	"max_face_vertices":    {Min: 3, Max: 1 << 20},
 	"max_ply_header_items": {Min: 4, Max: 4096},
 	"max_skin_sets":        {Min: 1, Max: 64},
