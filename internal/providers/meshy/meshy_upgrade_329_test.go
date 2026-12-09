@@ -274,7 +274,8 @@ func TestMeshy487MultiImageRefusesTexturePicturesOutsideThePixelBounds(t *testin
 
 func TestMeshy329ProcessingWire(t *testing.T) {
 	model := []byte("glb-model-bytes")
-	modelURI := "data:application/octet-stream;base64," + base64.StdEncoding.EncodeToString(model)
+	// The v2 pages name data:model/gltf-binary;base64 (#944).
+	modelURI := "data:model/gltf-binary;base64," + base64.StdEncoding.EncodeToString(model)
 	for _, tc := range []struct {
 		id       generation.OfferingID
 		path     string
@@ -282,14 +283,16 @@ func TestMeshy329ProcessingWire(t *testing.T) {
 		endpoint string
 		check    func(t *testing.T, body map[string]any)
 	}{
-		{"meshy/processing/retexture", "/openapi/v1/retexture", `{"source_asset":"asset-model","prompt":"rusty metal"}`, "retexture",
+		{"meshy/processing/retexture", "/openapi/v2/retexture", `{"source_asset":"asset-model","prompt":"rusty metal"}`, "retexture",
 			func(t *testing.T, body map[string]any) {
-				// Retexture's newest model is meshy-7; it rejects meshy-7.1.
-				if body["ai_model"] != "meshy-7" || body["model_url"] != modelURI || body["text_style_prompt"] != "rusty metal" {
+				// Retexture's newest model is meshy-7; it rejects meshy-7.1. The v2
+				// request names it texture_model and the prompt texture_prompt (#944).
+				if body["texture_model"] != "meshy-7" || body["model_url"] != modelURI || body["texture_prompt"] != "rusty metal" {
 					t.Fatalf("retexture body = %#v", body)
 				}
+				assertAbsent(t, "retexture", body, "ai_model", "text_style_prompt", "image_style_url", "enable_original_uv", "hd_texture")
 			}},
-		{"meshy/processing/remesh", "/openapi/v1/remesh", `{"source_asset":"asset-model"}`, "remesh",
+		{"meshy/processing/remesh", "/openapi/v2/remesh", `{"source_asset":"asset-model"}`, "remesh",
 			func(t *testing.T, body map[string]any) {
 				if body["model_url"] != modelURI || body["topology"] != "quad" {
 					t.Fatalf("remesh body = %#v", body)
@@ -457,7 +460,7 @@ func TestMeshy329RetextureSendsNoNegativePrompt(t *testing.T) {
 	}); err != nil {
 		t.Fatal(err)
 	}
-	body := upstream.bodies("/openapi/v1/retexture")[0]
+	body := upstream.bodies("/openapi/v2/retexture")[0]
 	assertAbsent(t, "retexture", body, "negative_prompt")
 	assertNoDeprecatedFields(t, taskCatalog, "retexture", body)
 }

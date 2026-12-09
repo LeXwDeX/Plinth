@@ -59,7 +59,11 @@ func TestProviderDeprecationsRejectDeprecatedMeshyWire(t *testing.T) {
 			providerOptions(offeringByID(t, document, "meshy/meshy-7.1-multiview/image-to-3d"))["model_parameter_value"] = "latest"
 		}},
 		{"retired meshy-5 on retexture", func(t *testing.T, document map[string]any) {
-			providerOptions(offeringByID(t, document, "meshy/processing/retexture"))["model_parameter_value"] = "meshy-5"
+			// Retexture sends its model as texture_model since #944; the retired
+			// value is still refused when it goes out under the v1 name.
+			options := providerOptions(offeringByID(t, document, "meshy/processing/retexture"))
+			options["model_parameter"] = "ai_model"
+			options["model_parameter_value"] = "meshy-5"
 		}},
 		{"ultra_mode parameter", func(t *testing.T, document map[string]any) {
 			offering := offeringByID(t, document, "meshy/meshy-7.1/image-to-3d")

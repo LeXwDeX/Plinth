@@ -119,7 +119,7 @@ func TestRemeshModelIdentityIsNotAWireParameter(t *testing.T) {
 	if _, exists := options["model_parameter"]; exists {
 		t.Fatal("remesh must not declare an undocumented model parameter")
 	}
-	if options["api_version"] != "v1" || options["endpoint"] != "remesh" {
+	if options["api_version"] != "v2" || options["task_endpoint"] != "tasks" || options["task_type"] != "remesh" || options["endpoint"] != "remesh" {
 		t.Fatalf("remesh endpoint changed: %#v", options)
 	}
 	for _, parameter := range offering.Parameters {

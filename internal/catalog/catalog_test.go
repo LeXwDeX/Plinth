@@ -2553,8 +2553,9 @@ func TestDefaultCatalogOwnsLegacyRetextureInputsOutputsAndMultipartProtocol(t *t
 		parameters["source_asset"].WireName != "model_url" ||
 		len(parameters["source_asset"].Extensions) != 5 ||
 		parameters["source_asset"].MaxBytes != 70*1024*1024 ||
-		parameters["prompt"].WireName != "text_style_prompt" ||
-		parameters["style_asset"].WireName != "image_style_url" ||
+		// The v2 request names them texture_prompt and texture_image_url (#944).
+		parameters["prompt"].WireName != "texture_prompt" ||
+		parameters["style_asset"].WireName != "texture_image_url" ||
 		parameters["style_asset"].Semantic != generation.SemanticReferenceImage {
 		t.Fatalf("retexture offering schema = %#v", offering)
 	}

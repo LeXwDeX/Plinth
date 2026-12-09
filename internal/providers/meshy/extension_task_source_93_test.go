@@ -65,6 +65,11 @@ func newRecordedMeshy(t *testing.T) *recordedMeshy {
 func (r *recordedMeshy) body(path string) map[string]any {
 	r.mu.Lock()
 	defer r.mu.Unlock()
+	// UV Unwrap and Resize create on the v2 routes since #944; the print steps
+	// are still v1.
+	if body := r.bodies["/meshy/openapi/v2/"+path]; body != nil {
+		return body
+	}
 	return r.bodies["/meshy/openapi/v1/"+path]
 }
 

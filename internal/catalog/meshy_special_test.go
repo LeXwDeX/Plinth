@@ -111,7 +111,12 @@ func TestMeshySpecialQualifiedAvailabilityWithExactDelivery(t *testing.T) {
 			if err := json.Unmarshal(o.ProviderOptions, &wire); err != nil {
 				t.Fatal(err)
 			}
-			if wire.Endpoint != tc.endpoint || wire.APIVersion != "v1" {
+			// uv-unwrap and resize moved to the v2 task routes in #944.
+			wantVersion := "v1"
+			if tc.capability == "uv-unwrap" || tc.capability == "resize" {
+				wantVersion = "v2"
+			}
+			if wire.Endpoint != tc.endpoint || wire.APIVersion != wantVersion {
 				t.Fatalf("wrong endpoint: %+v", wire)
 			}
 			if tc.capability == "text-to-motion" || tc.capability == "multi-color-print" {
@@ -175,10 +180,9 @@ func TestMeshySpecialQualifiedAvailabilityWithExactDelivery(t *testing.T) {
 			if limit := o.SourceModelLimit; (tc.capability == "uv-unwrap") != (limit != nil && limit.MaxTriangles == 40000) {
 				t.Fatalf("UV task source triangle cap: %+v", limit)
 			}
+			// UV Unwrap and Resize sent application/octet-stream on the v1 routes; the
+			// v2 pages name data:model/gltf-binary;base64 and #944 follows them.
 			wantMime := "model/gltf-binary"
-			if tc.capability == "uv-unwrap" || tc.capability == "resize" {
-				wantMime = "application/octet-stream"
-			}
 			if wire.Inline == nil || wire.Inline.MaxBytes != p.MaxBytes || wire.Inline.MediaType != wantMime || wire.Profile == nil || wire.Profile.Parameter != p.Name || wire.Profile.ProfileLimits == nil {
 				t.Fatal("missing exact profile/inline binding")
 			}
@@ -355,8 +359,12 @@ func TestMeshyQualifiedPromotionAvailabilityAndPublicContract(t *testing.T) {
 		// The free analysis is priced natively at zero Meshy credits since #626, and
 		// the paid steps at their flat Meshy price since the 2026-12-02 batch.
 		revision := "2026-12-02.626.1"
-		if tc.capability == "analyze-printability" {
+		switch tc.capability {
+		case "analyze-printability":
 			revision = "2026-11-30.626.3"
+		case "uv-unwrap", "resize":
+			// Moved to the v2 task routes in #944; the price is the 626 one.
+			revision = "2026-12-09.944.1"
 		}
 		if !o.Enabled || o.Revision != revision || !published[o.ModelID] || strings.Contains(o.ModelName, "候选") {
 			t.Errorf("qualified %s missing exact promoted availability", tc.id)

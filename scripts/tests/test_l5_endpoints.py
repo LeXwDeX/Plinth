@@ -863,7 +863,7 @@ class MeshyChainTest(unittest.TestCase):
                               {"step": "x", "task_id": "tk3", "offering": "unknown/offering"}],
                     "cleanup_order": ["tk3", "tk2", "tk1"]}
         meshy.add_cleanup(None, None, evidence)
-        self.assertEqual(evidence["cleanup"], [{"task_id": "tk3", "path": ""}, {"task_id": "tk2", "path": "/openapi/v1/remesh"},
+        self.assertEqual(evidence["cleanup"], [{"task_id": "tk3", "path": ""}, {"task_id": "tk2", "path": "/openapi/v2/tasks"},
                                                {"task_id": "tk1", "path": "/openapi/v2/text-to-3d"}])
 
     def test_every_chain_offering_has_an_upstream_path(self):

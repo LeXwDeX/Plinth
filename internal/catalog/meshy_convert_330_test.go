@@ -152,10 +152,10 @@ func TestMeshy330ConvertOfferingKeepsItsProviderOptions(t *testing.T) {
 	}
 	inline, _ := options["inline_model_input"].(map[string]any)
 	results, _ := options["result_assets"].([]any)
-	if options["endpoint"] != "convert" || options["api_version"] != "v1" || inline["max_bytes"] != float64(70<<20) || len(results) != 1 {
+	if options["endpoint"] != "convert" || options["api_version"] != "v2" || options["task_endpoint"] != "tasks" || options["task_type"] != "convert" || inline["max_bytes"] != float64(70<<20) || len(results) != 1 {
 		t.Fatalf("convert provider_options = %v", options)
 	}
-	if result := results[0].(map[string]any); result["path"] != "model_urls" || result["role"] != "model" || result["mode"] != "map" {
+	if result := results[0].(map[string]any); result["path"] != "output.model_urls" || result["role"] != "model" || result["mode"] != "map" {
 		t.Fatalf("convert result_assets = %v", results)
 	}
 }
