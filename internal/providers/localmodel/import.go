@@ -9,7 +9,6 @@ import (
 	"strings"
 
 	"github.com/LeXwDeX/Plinth/internal/assets/modelimport"
-	"github.com/LeXwDeX/Plinth/internal/assets/modelinput"
 	"github.com/LeXwDeX/Plinth/internal/generation"
 	"github.com/LeXwDeX/Plinth/internal/schema"
 )
@@ -21,8 +20,10 @@ import (
 // ValidateInput stays a cheap identity check so a prepare or submit never reads
 // a large file (a 100 MiB source would otherwise be read three times).
 
-func importError(code generation.ErrorCode, detail string, cause error) error {
-	return &generation.Error{Code: code, Operation: "local_model_import", Detail: detail, UserFacing: true, Cause: cause}
+// importRefusal is a refusal of the person's file as a domain error: the HTTP
+// layer words it from the Schema in the reader's language.
+func importRefusal(reason string) error {
+	return (&modelimport.Refusal{Reason: reason}).DomainError("local_model_import")
 }
 
 // importAsset checks the frozen identity of the one upload without reading it.
@@ -46,54 +47,47 @@ func importAsset(request generation.InputValidationRequest, c contract) (generat
 	// carries Role and TaskID; an upload for any other purpose carries another
 	// asset type. Neither may be re-imported through this Offering.
 	if asset.AssetType != schema.ImportSourceAssetType || asset.Role != "" || asset.TaskID != "" || asset.Variant != "" {
-		return generation.InputAsset{}, modelimport.Format{}, importError(generation.ErrUnsupportedModelInput, "导入只接受本人以导入用途上传的模型文件", nil)
+		return generation.InputAsset{}, modelimport.Format{}, importRefusal("unsupported_format")
 	}
 	extension := strings.ToLower(filepath.Ext(asset.OriginalFilename))
 	format, known := modelimport.ByExtension(extension)
 	if !known || !contains(c.source.Extensions, format.Extension) {
-		return generation.InputAsset{}, modelimport.Format{}, importError(generation.ErrUnsupportedModelInput, "暂不支持导入这种格式的文件", nil)
+		return generation.InputAsset{}, modelimport.Format{}, importRefusal("unsupported_format")
 	}
 	if asset.MediaType != format.MediaType || !contains(c.source.MediaTypes, asset.MediaType) {
 		return generation.InputAsset{}, modelimport.Format{}, sourceError()
 	}
 	if asset.Size > c.source.MaxBytes {
-		return generation.InputAsset{}, modelimport.Format{}, importError(generation.ErrModelInputLimit, "无法导入：文件超过当前的导入大小上限。本次没有生成模型，请换一个更小的文件。", nil)
+		return generation.InputAsset{}, modelimport.Format{}, importRefusal("limit_size")
 	}
 	// The converted model must fit the upload profile, so a file over it is
 	// refused here with its reason before anything is read.
 	if asset.Size > c.policy.Limits.MaxBytes {
-		return generation.InputAsset{}, modelimport.Format{}, importError(generation.ErrModelInputLimit, modelimport.Explain(&modelinput.Error{Kind: modelinput.Limit, Reason: "byte_limit"}), nil)
+		return generation.InputAsset{}, modelimport.Format{}, importRefusal("limit_size")
 	}
 	return asset, format, nil
 }
 
 // importFailure keeps the concrete reason of a refused import in the Task's
-// public failure text. Retrying the same bytes cannot change the verdict.
+// public failure: the Schema message key and its one argument, never prose
+// built here. Retrying the same bytes cannot change the verdict; only a local
+// outage (the "unavailable" reason) is retryable.
 func importFailure(err error) error {
+	if errors.Is(err, context.Canceled) || errors.Is(err, context.DeadlineExceeded) {
+		return err
+	}
 	var domain *generation.Error
-	if errors.As(err, &domain) && domain.Operation == "local_model_import" && domain.Detail != "" {
-		return &generation.ProviderError{Failure: &generation.Failure{Class: generation.FailureInvalidInput, Retryable: false, SafeDetail: domain.Detail}, Cause: err}
+	if errors.As(err, &domain) && domain.Operation != "local_model_import" {
+		return providerError(err)
 	}
-	var input *modelinput.Error
-	var signature *modelimport.SignatureError
-	if errors.As(err, &input) || errors.As(err, &signature) {
-		code := generation.ErrInvalidModelInput
-		if input != nil {
-			switch input.Kind {
-			case modelinput.Unsupported:
-				code = generation.ErrUnsupportedModelInput
-			case modelinput.Limit:
-				code = generation.ErrModelInputLimit
-			case modelinput.InvalidPolicy, modelinput.IO:
-				return providerError(&generation.Error{Code: generation.ErrUnavailable, Operation: "local_model_import", Detail: "本地导入暂时不可用", Cause: err})
-			case modelinput.Canceled:
-				return context.Canceled
-			}
-		}
-		detail := importError(code, modelimport.Explain(err), err)
-		return &generation.ProviderError{Failure: &generation.Failure{Class: generation.FailureInvalidInput, Retryable: false, SafeDetail: detail.(*generation.Error).Detail}, Cause: detail}
+	refusal := modelimport.RefusalOf(err)
+	if refusal.Class() == modelimport.ClassUnavailable {
+		return providerError(&generation.Error{Code: generation.ErrUnavailable, Operation: "local_model_import", Detail: refusal.Text(), Cause: err})
 	}
-	return providerError(err)
+	return &generation.ProviderError{Failure: &generation.Failure{
+		Class: generation.FailureInvalidInput, Retryable: false, SafeDetail: refusal.Text(),
+		Reason: refusal.ReasonKey(), ReasonArg: refusal.Arg,
+	}, Cause: refusal.DomainError("local_model_import")}
 }
 
 func (a *Adapter) startImport(ctx context.Context, request generation.StartRequest, validation generation.InputValidationRequest, c contract) (generation.Observation, error) {
@@ -101,6 +95,13 @@ func (a *Adapter) startImport(ctx context.Context, request generation.StartReque
 	if err != nil {
 		return generation.Observation{}, importFailure(err)
 	}
+	// Reading and converting hold the whole source in memory: take one of the
+	// Offering's declared conversion slots first.
+	release, err := a.acquire(ctx, c, request.Offering)
+	if err != nil {
+		return generation.Observation{}, providerError(err)
+	}
+	defer release()
 	reader, err := a.inputs.Open(ctx, asset)
 	if err != nil {
 		return generation.Observation{}, providerError(err)
@@ -118,7 +119,7 @@ func (a *Adapter) startImport(ctx context.Context, request generation.StartReque
 	if err := format.Sniff(head, int64(len(raw))); err != nil {
 		return generation.Observation{}, importFailure(err)
 	}
-	converted, err := format.Convert(ctx, raw, c.policy)
+	converted, err := format.Convert(ctx, raw, c.policy, modelimport.Budget{MaxWork: c.options.MaxWork})
 	if err != nil {
 		return generation.Observation{}, importFailure(err)
 	}

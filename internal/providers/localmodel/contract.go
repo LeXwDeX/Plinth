@@ -114,7 +114,10 @@ func conversionContract(offering generation.Offering) (contract, error) {
 	if capability, known := capabilityOf(c.options.Direction); !known || capability != offering.Capability {
 		return c, invalidContract()
 	}
-	if (c.options.Direction == schema.ModelConversionGLBToGLTFPackage) != (c.options.MaxConcurrent > 0) || c.options.MaxConcurrent > maxPackageConcurrency {
+	// Directions that hold a whole source in memory while converting it (the
+	// package and the import) declare a concurrency bound; the others have none.
+	bounded := c.options.Direction == schema.ModelConversionGLBToGLTFPackage || c.options.Direction == schema.ModelConversionImportToGLB
+	if bounded != (c.options.MaxConcurrent > 0) || c.options.MaxConcurrent > maxPackageConcurrency {
 		return c, invalidContract()
 	}
 	p := *c.options.ProfileLimits

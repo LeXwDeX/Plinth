@@ -1,7 +1,7 @@
 {
   "version": 1,
   "application": {
-    "revision": "2026-12-09.1006.1",
+    "revision": "2026-12-09.953.3",
     "terminology": {
       "user_facing": [
         {
@@ -1706,6 +1706,26 @@
               "id": "glb",
               "extension": ".glb",
               "media_type": "model/gltf-binary"
+            },
+            {
+              "id": "gltf",
+              "extension": ".gltf",
+              "media_type": "model/gltf+json"
+            },
+            {
+              "id": "obj",
+              "extension": ".obj",
+              "media_type": "model/obj"
+            },
+            {
+              "id": "stl",
+              "extension": ".stl",
+              "media_type": "model/stl"
+            },
+            {
+              "id": "ply",
+              "extension": ".ply",
+              "media_type": "model/ply"
             }
           ]
         },
@@ -4698,6 +4718,31 @@
         "task.notice.partial_inputs_named": "{inputs}没有处理成功，其余已完成。",
         "task.notice.input": "第 {ordinal} 张",
         "task.notice.input_separator": "、",
+        "failure.reason.import_unsupported_format": "无法导入：暂不支持这种格式的文件。目前可以导入 GLB、glTF（自包含）、OBJ、STL、PLY。本次没有生成模型，请换一个文件。",
+        "failure.reason.import_truncated": "无法导入：文件太短，不是完整的 {detail} 文件。本次没有生成模型，请换一个文件。",
+        "failure.reason.import_format_mismatch": "无法导入：文件内容不是 {detail}（文件头不符），请确认扩展名与实际格式一致。本次没有生成模型，请换一个文件。",
+        "failure.reason.import_version": "无法导入：只支持 glTF 2.0 的 {detail} 文件。本次没有生成模型，请换一个文件。",
+        "failure.reason.import_length": "无法导入：{detail} 文件的长度与文件头记录的不一致，文件可能已损坏或被截断。本次没有生成模型，请换一个文件。",
+        "failure.reason.import_corrupt": "无法导入：文件已损坏或结构不合法，无法读取。本次没有生成模型，请换一个文件。",
+        "failure.reason.import_draco": "无法导入：这个模型使用了 Draco 压缩，目前无法读取。请在建模软件导出时关闭 Draco 压缩，再重新导出。本次没有生成模型。",
+        "failure.reason.import_meshopt": "无法导入：这个模型使用了 meshopt 压缩，目前无法读取。请在导出时关闭 meshopt 压缩，再重新导出。本次没有生成模型。",
+        "failure.reason.import_required_extension": "无法导入：这个模型必须依赖扩展 {detail}，目前无法读取。请在导出时关闭该扩展，再重新导出。本次没有生成模型。",
+        "failure.reason.import_external_buffer": "无法导入：这个 glTF 引用了外部文件（如 .bin），单个文件无法导入。请导出为 GLB，或选择把资源内嵌的 glTF。本次没有生成模型。",
+        "failure.reason.import_no_geometry": "无法导入：文件里没有可用的三角面网格。本次没有生成模型，请换一个文件。",
+        "failure.reason.import_unsupported_transform": "无法导入：模型含有剪切等无法保留的变换。请在建模软件里应用变换后重新导出。本次没有生成模型。",
+        "failure.reason.import_corrupt_texture": "无法导入：模型的贴图已损坏，无法读取。本次没有生成模型，请换一个文件。",
+        "failure.reason.import_limit_size": "无法导入：文件超过当前可导入的大小上限。本次没有生成模型，请换一个更小的文件。",
+        "failure.reason.import_limit_geometry": "无法导入：模型的顶点或三角面数超过当前上限。请先在建模软件里减面后再导入。本次没有生成模型。",
+        "failure.reason.import_limit_nodes": "无法导入：模型的节点数量超过当前上限。本次没有生成模型，请换一个更简单的文件。",
+        "failure.reason.import_limit_work": "无法导入：模型过于复杂，超过当前的处理预算。本次没有生成模型，请换一个更小或更简单的文件。",
+        "failure.reason.import_limit_texture": "无法导入：模型的贴图像素超过当前上限。本次没有生成模型，请缩小贴图后重新导出。",
+        "failure.reason.import_limit_text": "无法导入：文本模型文件的某一行或某个面过长，超过处理上限。本次没有生成模型，请换一个文件。",
+        "failure.reason.import_output_invalid": "无法导入：转换后的模型没有通过平台的静态模型校验。本次没有生成模型，请换一个文件。",
+        "failure.reason.import_unavailable": "本地导入暂时不可用，请稍后重试。",
+        "task.notice.import_ignored_motion": "已忽略骨骼与动画，模型按文件里保存的姿态导入为静态模型。",
+        "task.notice.import_ignored_features": "文件里的相机、灯光、变形目标等不属于静态模型的内容已忽略。",
+        "task.notice.import_simplified_appearance": "部分材质或贴图用到了无法保留的特性，已简化为基础颜色与贴图。",
+        "task.notice.import_external_ignored": "文件引用了外部的贴图或材质文件，单文件导入读不到它们，相关部分已忽略。",
         "failure.transport": "无法连接上游服务",
         "failure.timed_out": "上游请求超时",
         "failure.upstream_queue_timeout": "上游排队过久，已停止等待；服务商可能仍会执行并扣费",
@@ -19694,6 +19739,31 @@
             "task.notice.partial_inputs_named": "Not processed: {inputs}. The rest are done.",
             "task.notice.input": "picture {ordinal}",
             "task.notice.input_separator": ", ",
+            "failure.reason.import_unsupported_format": "Cannot import: this file format is not supported. You can import GLB, glTF (self-contained), OBJ, STL and PLY. No model was created; please choose another file.",
+            "failure.reason.import_truncated": "Cannot import: the file is too short to be a complete {detail} file. No model was created; please choose another file.",
+            "failure.reason.import_format_mismatch": "Cannot import: the file content is not {detail} (the file header does not match). Check that the extension matches the real format. No model was created; please choose another file.",
+            "failure.reason.import_version": "Cannot import: only glTF 2.0 {detail} files are supported. No model was created; please choose another file.",
+            "failure.reason.import_length": "Cannot import: the length of this {detail} file does not match its header; the file may be damaged or cut off. No model was created; please choose another file.",
+            "failure.reason.import_corrupt": "Cannot import: the file is damaged or its structure is invalid, so it cannot be read. No model was created; please choose another file.",
+            "failure.reason.import_draco": "Cannot import: this model uses Draco compression, which cannot be read yet. Export it again with Draco compression turned off. No model was created.",
+            "failure.reason.import_meshopt": "Cannot import: this model uses meshopt compression, which cannot be read yet. Export it again with meshopt compression turned off. No model was created.",
+            "failure.reason.import_required_extension": "Cannot import: this model requires the extension {detail}, which cannot be read yet. Export it again with that extension turned off. No model was created.",
+            "failure.reason.import_external_buffer": "Cannot import: this glTF refers to external files (such as a .bin), and a single file cannot carry them. Export it as GLB, or as a glTF with its resources embedded. No model was created.",
+            "failure.reason.import_no_geometry": "Cannot import: the file has no usable triangle mesh. No model was created; please choose another file.",
+            "failure.reason.import_unsupported_transform": "Cannot import: the model has a transform (such as a shear) that cannot be kept. Apply the transforms in your modeling software and export again. No model was created.",
+            "failure.reason.import_corrupt_texture": "Cannot import: a texture of the model is damaged and cannot be read. No model was created; please choose another file.",
+            "failure.reason.import_limit_size": "Cannot import: the file is over the current import size limit. No model was created; please choose a smaller file.",
+            "failure.reason.import_limit_geometry": "Cannot import: the model has more vertices or triangles than the current limit. Reduce the mesh in your modeling software first. No model was created.",
+            "failure.reason.import_limit_nodes": "Cannot import: the model has more nodes than the current limit. No model was created; please choose a simpler file.",
+            "failure.reason.import_limit_work": "Cannot import: the model is too complex for the current processing budget. No model was created; please choose a smaller or simpler file.",
+            "failure.reason.import_limit_texture": "Cannot import: the textures of the model have more pixels than the current limit. Shrink the textures and export again. No model was created.",
+            "failure.reason.import_limit_text": "Cannot import: a line or a face of this text model file is too long to process. No model was created; please choose another file.",
+            "failure.reason.import_output_invalid": "Cannot import: the converted model did not pass the platform's static model check. No model was created; please choose another file.",
+            "failure.reason.import_unavailable": "Local import is temporarily unavailable. Please try again later.",
+            "task.notice.import_ignored_motion": "Skeletons and animations were ignored; the model was imported as a static model in the pose stored in the file.",
+            "task.notice.import_ignored_features": "Cameras, lights, morph targets and other content that is not part of a static model were ignored.",
+            "task.notice.import_simplified_appearance": "Some materials or textures used features that cannot be kept and were simplified to base color and texture.",
+            "task.notice.import_external_ignored": "The file refers to external texture or material files that a single-file import cannot read; those parts were ignored.",
             "failure.transport": "Unable to reach the upstream service",
             "failure.timed_out": "Upstream request timed out",
             "failure.upstream_queue_timeout": "Waited too long in the provider's queue and stopped waiting; the provider may still run and bill the task",
@@ -22862,7 +22932,7 @@
             "合并模型": "Merge models",
             "导入模型": "Import model",
             "要导入的模型文件": "Model file to import",
-            "以导入用途上传的 GLB 文件；目前只收自包含的静态 GLB，不含骨骼、动画、压缩、扩展或外部引用。": "A GLB uploaded for import. Only self-contained static GLB files are accepted for now: no skeleton, animation, compression, extensions or external references.",
+            "GLB、自包含 glTF（资源内嵌）、OBJ、STL、PLY 单个文件。骨骼、动画、变形目标与相机会被忽略（带骨骼的网格按文件里保存的姿态保留形状）；Draco 或 meshopt 压缩的模型、依赖外部文件的 glTF 无法导入。": "One GLB, self-contained glTF (resources embedded), OBJ, STL or PLY file. Skeletons, animations, morph targets and cameras are ignored (a skinned mesh keeps the shape of the pose stored in the file); Draco or meshopt compressed models and glTF files that depend on external files cannot be imported.",
             "本人以导入用途上传的模型文件；平台任务已保存的模型不能作为导入来源。": "A model file you uploaded for import. A model already saved by a platform task cannot be an import source.",
             "导入后保存为静态 GLB。": "The import is saved as a static GLB.",
             "合并后名称": "Merged name",
@@ -41928,7 +41998,7 @@
     },
     {
       "id": "local/model/import",
-      "revision": "2026-12-09.952.1",
+      "revision": "2026-12-09.953.1",
       "provider_id": "local",
       "provider_name": "平台处理",
       "provider_short_label": "平台处理",
@@ -41968,15 +42038,23 @@
           "required": true,
           "semantic": "import-source",
           "media_types": [
-            "model/gltf-binary"
+            "model/gltf-binary",
+            "model/gltf+json",
+            "model/obj",
+            "model/stl",
+            "model/ply"
           ],
           "extensions": [
-            ".glb"
+            ".glb",
+            ".gltf",
+            ".obj",
+            ".stl",
+            ".ply"
           ],
           "max_bytes": 104857600,
           "import_source": {
             "asset_type": "import-source",
-            "requirements": "以导入用途上传的 GLB 文件；目前只收自包含的静态 GLB，不含骨骼、动画、压缩、扩展或外部引用。"
+            "requirements": "GLB、自包含 glTF（资源内嵌）、OBJ、STL、PLY 单个文件。骨骼、动画、变形目标与相机会被忽略（带骨骼的网格按文件里保存的姿态保留形状）；Draco 或 meshopt 压缩的模型、依赖外部文件的 glTF 无法导入。"
           },
           "description": "本人以导入用途上传的模型文件；平台任务已保存的模型不能作为导入来源。"
         },
@@ -42016,7 +42094,8 @@
         "direction": "import-to-glb",
         "profile_id": "static-glb-v1",
         "profile_revision": "1",
-        "max_work": 268435456
+        "max_work": 268435456,
+        "max_concurrent": 2
       }
     },
     {

@@ -4,6 +4,8 @@ import (
 	"slices"
 	"strings"
 	"testing"
+
+	"github.com/LeXwDeX/Plinth/internal/assets/modelimport"
 )
 
 // #949: the default Schema's model_import declaration and the import Offering
@@ -37,6 +39,43 @@ func importParameter(t *testing.T, document map[string]any) map[string]any {
 	return nil
 }
 
+// The default Schema declares every format the Go registry can convert, with
+// the registry's own extension and media type, and the Offering accepts each of
+// them: a converter nobody declared would be dead code, and a declared format
+// without a converter is refused at load (the cases below).
+func TestDefaultSchemaDeclaresEveryRegisteredImportFormat(t *testing.T) {
+	product, err := LoadDefault()
+	if err != nil {
+		t.Fatal(err)
+	}
+	profile := product.Application().Runtime.InputAssets.ModelImport
+	offering, ok := product.Get("local/model/import")
+	if !ok || profile == nil {
+		t.Fatal("default Schema has no model import")
+	}
+	var extensions, mediaTypes []string
+	for _, parameter := range offering.Parameters {
+		if parameter.ImportSource != nil {
+			extensions, mediaTypes = parameter.Extensions, parameter.MediaTypes
+		}
+	}
+	if len(extensions) == 0 {
+		t.Fatal("no import-source parameter")
+	}
+	for _, format := range modelimport.Formats() {
+		declared := false
+		for _, entry := range profile.Formats {
+			declared = declared || (entry.ID == format.ID && entry.Extension == format.Extension && entry.MediaType == format.MediaType)
+		}
+		if !declared || !slices.Contains(extensions, format.Extension) || !slices.Contains(mediaTypes, format.MediaType) {
+			t.Errorf("format %s is registered but not fully declared in the default Schema", format.ID)
+		}
+	}
+	if len(profile.Formats) != len(modelimport.Formats()) {
+		t.Errorf("the Schema declares %d formats, the registry converts %d", len(profile.Formats), len(modelimport.Formats()))
+	}
+}
+
 func TestModelImportDeclarationIsValidatedAtLoad(t *testing.T) {
 	var loaded *Catalog
 	if err := mutateDefaultCatalogLoad(t, func(map[string]any) {}, &loaded); err != nil {
@@ -63,8 +102,8 @@ func TestModelImportDeclarationIsValidatedAtLoad(t *testing.T) {
 		}, "max_bytes"},
 		{"the import parameter is optional", func(t *testing.T, d map[string]any) { importParameter(t, d)["required"] = false }, "import_source"},
 		{"the import parameter takes an undeclared extension", func(t *testing.T, d map[string]any) {
-			importParameter(t, d)["extensions"] = []any{".glb", ".obj"}
-		}, ".obj"},
+			importParameter(t, d)["extensions"] = []any{".glb", ".fbx"}
+		}, ".fbx"},
 		{"the import parameter takes an undeclared media type", func(t *testing.T, d map[string]any) {
 			importParameter(t, d)["media_types"] = []any{"model/gltf-binary", "image/png"}
 		}, "image/png"},

@@ -13,13 +13,9 @@ import (
 	"github.com/LeXwDeX/Plinth/internal/schema"
 )
 
-func policy() modelinput.Policy {
-	return modelinput.Policy{ProfileID: modelinput.ProfileID, Revision: modelinput.ProfileRevision, Limits: modelinput.Limits{
-		MaxBytes: 2 << 20, MaxJSONBytes: 1 << 20, MaxDepth: 64, MaxElements: 100000, MaxVertices: 1000000, MaxTriangles: 1000000,
-		MaxNodes: 10000, MaxWork: 64 << 20, MaxImagePixels: 1000000, MaxTotalImagePixels: 2000000}}
-}
+func policy() modelinput.Policy { return testPolicy() }
 
-func TestRegistryIsClosedAndKeyedByExtension(t *testing.T) {
+func TestImportRegistryIsClosedAndKeyedByExtension(t *testing.T) {
 	glb, ok := ByID("glb")
 	if !ok || glb.Extension != ".glb" || glb.MediaType != "model/gltf-binary" {
 		t.Fatalf("glb format missing or wrong: %#v", glb)
@@ -27,37 +23,43 @@ func TestRegistryIsClosedAndKeyedByExtension(t *testing.T) {
 	if again, ok := ByExtension(".GLB"); !ok || again.ID != "glb" {
 		t.Fatal("extension lookup must be case-insensitive")
 	}
-	for _, unknown := range []string{".obj", ".fbx", ".gltf", ".stl", ".ply", "", "glb"} {
+	for _, registered := range []string{".gltf", ".obj", ".stl", ".ply"} {
+		if _, ok := ByExtension(registered); !ok {
+			t.Fatalf("%q must be registered", registered)
+		}
+	}
+	// FBX is #956's: until its converter exists the registry must not claim it.
+	for _, unknown := range []string{".fbx", ".usdz", ".3mf", "", "glb"} {
 		if _, ok := ByExtension(unknown); ok {
 			t.Fatalf("%q must not be registered before its converter exists", unknown)
 		}
 	}
-	if _, ok := ByID("obj"); ok {
+	if _, ok := ByID("fbx"); ok {
 		t.Fatal("unregistered format id resolved")
 	}
 }
 
-func TestGLBSniffChecksMagicVersionAndDeclaredLength(t *testing.T) {
+func TestImportGLBSniffChecksMagicVersionAndDeclaredLength(t *testing.T) {
 	d, b := modelinputtest.Document(modelinputtest.Options{})
 	raw := modelinputtest.GLB(d, b)
 	glb, _ := ByID("glb")
 	if err := glb.Sniff(raw[:64], int64(len(raw))); err != nil {
 		t.Fatalf("valid GLB header refused: %v", err)
 	}
-	bad := bytes.Clone(raw)
-	copy(bad, "gltf")
-	if err := glb.Sniff(bad[:64], int64(len(bad))); err == nil {
-		t.Fatal("wrong magic accepted")
-	}
-	bad = bytes.Clone(raw)
-	binary.LittleEndian.PutUint32(bad[4:], 1)
-	if err := glb.Sniff(bad[:64], int64(len(bad))); err == nil {
-		t.Fatal("GLB version 1 accepted")
-	}
-	bad = bytes.Clone(raw)
-	binary.LittleEndian.PutUint32(bad[8:], uint32(len(bad)+4))
-	if err := glb.Sniff(bad[:64], int64(len(bad))); err == nil {
-		t.Fatal("declared length differing from the file size accepted")
+	for name, mutate := range map[string]func([]byte) ([]byte, int64){
+		"format_mismatch": func(b []byte) ([]byte, int64) { copy(b, "gltf"); return b, int64(len(b)) },
+		"version":         func(b []byte) ([]byte, int64) { binary.LittleEndian.PutUint32(b[4:], 1); return b, int64(len(b)) },
+		"length": func(b []byte) ([]byte, int64) {
+			binary.LittleEndian.PutUint32(b[8:], uint32(len(b)+4))
+			return b, int64(len(b))
+		},
+	} {
+		bad, size := mutate(bytes.Clone(raw))
+		err := glb.Sniff(bad[:64], size)
+		var refusal *Refusal
+		if !errors.As(err, &refusal) || refusal.Reason != name || refusal.Arg != "GLB" {
+			t.Fatalf("%s: got %v", name, err)
+		}
 	}
 	if err := glb.Sniff([]byte("glTF"), 4); err == nil {
 		t.Fatal("truncated header accepted")
@@ -68,11 +70,22 @@ func TestGLBSniffChecksMagicVersionAndDeclaredLength(t *testing.T) {
 	}
 }
 
-func TestGLBPassThroughKeepsTheSameBytes(t *testing.T) {
+func TestImportEveryFormatRefusesAPNGWearingItsExtension(t *testing.T) {
+	// A picture declared as image/png but named .obj (or any model extension)
+	// must not pass the cheap check of a text or binary model format.
+	png := append([]byte("\x89PNG\r\n\x1a\n\x00\x00\x00\rIHDR"), make([]byte, 200)...)
+	for _, format := range Formats() {
+		if err := format.Sniff(png, int64(len(png))); err == nil {
+			t.Errorf("%s accepted PNG bytes", format.ID)
+		}
+	}
+}
+
+func TestImportGLBPassThroughKeepsTheSameBytes(t *testing.T) {
 	d, b := modelinputtest.Document(modelinputtest.Options{Indexed: true, Textured: true})
 	raw := modelinputtest.GLB(d, b)
 	glb, _ := ByID("glb")
-	result, err := glb.Convert(context.Background(), raw, policy())
+	result, err := glb.Convert(context.Background(), raw, policy(), testBudget())
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -81,63 +94,69 @@ func TestGLBPassThroughKeepsTheSameBytes(t *testing.T) {
 	}
 }
 
-func TestGLBPassThroughRefusesWhatTheProfileRefuses(t *testing.T) {
+func TestImportGLBOverTheByteLimitIsRefusedAsALimit(t *testing.T) {
 	d, b := modelinputtest.Document(modelinputtest.Options{})
-	d["animations"] = []any{map[string]any{}}
-	glb, _ := ByID("glb")
-	_, err := glb.Convert(context.Background(), modelinputtest.GLB(d, b), policy())
-	var input *modelinput.Error
-	if !errors.As(err, &input) || input.Kind != modelinput.Unsupported {
-		t.Fatalf("animated GLB must be refused as unsupported by this release, got %v", err)
-	}
-	d, b = modelinputtest.Document(modelinputtest.Options{})
 	over := modelinputtest.GLB(d, b)
 	tight := policy()
 	tight.Limits.MaxBytes = int64(len(over) - 1)
 	tight.Limits.MaxJSONBytes = tight.Limits.MaxBytes
-	if _, err := glb.Convert(context.Background(), over, tight); !errors.As(err, &input) || input.Kind != modelinput.Limit {
-		t.Fatalf("oversized GLB must report the limit kind, got %v", err)
+	glb, _ := ByID("glb")
+	_, err := glb.Convert(context.Background(), over, tight, testBudget())
+	var refusal *Refusal
+	if !errors.As(err, &refusal) || refusal.Class() != ClassLimit {
+		t.Fatalf("oversized GLB must report a limit, got %v", err)
 	}
 }
 
-func TestExplainNamesTheConcreteCause(t *testing.T) {
-	cases := map[string][]string{
-		"skin":        {"骨骼", "没有生成模型"},
-		"extensions":  {"扩展", "Draco"},
-		"uri":         {"外部文件"},
-		"byte_limit":  {"大小上限", "更小"},
-		"glb_framing": {"已损坏", "glb_framing"},
-	}
-	kinds := map[string]modelinput.Kind{"skin": modelinput.Unsupported, "extensions": modelinput.Unsupported, "uri": modelinput.Unsupported, "byte_limit": modelinput.Limit, "glb_framing": modelinput.Invalid}
-	for reason, want := range cases {
-		text := Explain(&modelinput.Error{Kind: kinds[reason], Reason: reason})
-		for _, fragment := range want {
-			if !strings.Contains(text, fragment) {
-				t.Errorf("%s: %q lacks %q", reason, text, fragment)
-			}
-		}
-	}
-	// #952: the static-model limit is no longer smaller than the upload limit,
-	// so the text must not claim it is (#949 worded it that way as a stopgap).
-	if text := Explain(&modelinput.Error{Kind: modelinput.Limit, Reason: "byte_limit"}); strings.Contains(text, "比上传上限更小") || strings.Contains(text, "上传上限") {
-		t.Fatalf("byte limit text compares with the upload limit: %q", text)
-	}
-	if text := Explain(&SignatureError{Reason: "magic"}); !strings.Contains(text, "文件头") {
-		t.Fatalf("signature failure not explained: %q", text)
-	}
-}
-
-// Catalog validation reads the Schema-side list; a format listed there without
-// a converter here (or the reverse) would declare something nobody can import.
-func TestEveryDeclaredImportFormatHasAConverterAndNothingElse(t *testing.T) {
+func TestImportDeclaredFormatsAreExactlyTheRegisteredOnes(t *testing.T) {
 	declared := schema.ImportFormats()
 	if len(declared) != len(formats) {
 		t.Fatalf("schema declares %d import formats, %d converters are registered", len(declared), len(formats))
 	}
 	for _, want := range declared {
 		got, ok := ByID(want.ID)
-		if !ok || got.Extension != want.Extension || got.MediaType != want.MediaType || got.Sniff == nil || got.Convert == nil {
+		if !ok || got.Extension != want.Extension || got.MediaType != want.MediaType || got.Label == "" || got.Sniff == nil || got.Convert == nil {
 			t.Errorf("format %q: schema %+v, converter %+v registered=%v", want.ID, want, got, ok)
+		}
+	}
+}
+
+// Every reason a converter may name has a diagnostic sentence, a Schema code
+// and no placeholder other than {detail}; and the reverse: no sentence is
+// kept for a code the Schema list does not know.
+func TestImportEveryReasonHasADiagnosticSentence(t *testing.T) {
+	codes := schema.ImportReasons()
+	if len(codes) != len(reasonText) {
+		t.Fatalf("schema lists %d reasons, %d sentences exist", len(codes), len(reasonText))
+	}
+	for _, code := range codes {
+		text, ok := reasonText[code]
+		if !ok || !strings.HasPrefix(text, "无法导入：") && code != "unavailable" {
+			t.Errorf("reason %q has no usable sentence: %q", code, text)
+		}
+		filled := ReasonText(code, "GLB")
+		if strings.Contains(filled, "{") {
+			t.Errorf("reason %q leaves a placeholder open: %q", code, filled)
+		}
+	}
+}
+
+func TestImportRefusalOfSortsModelInputFailures(t *testing.T) {
+	cases := map[string]struct {
+		err  error
+		want string
+	}{
+		"vertices":  {&modelinput.Error{Kind: modelinput.Limit, Reason: "vertex_limit"}, "limit_geometry"},
+		"bytes":     {&modelinput.Error{Kind: modelinput.Limit, Reason: "byte_limit"}, "limit_size"},
+		"work":      {&modelinput.Error{Kind: modelinput.Limit, Reason: "work_limit"}, "limit_work"},
+		"texture":   {&modelinput.Error{Kind: modelinput.Invalid, Reason: "image_structure"}, "corrupt_texture"},
+		"empty":     {&modelinput.Error{Kind: modelinput.Invalid, Reason: "empty_scene"}, "no_geometry"},
+		"broken":    {&modelinput.Error{Kind: modelinput.Invalid, Reason: "accessor_range"}, "corrupt"},
+		"transient": {&modelinput.Error{Kind: modelinput.IO, Reason: "unreadable_file"}, "unavailable"},
+	}
+	for name, tc := range cases {
+		if got := RefusalOf(tc.err).Reason; got != tc.want {
+			t.Errorf("%s: %q, want %q", name, got, tc.want)
 		}
 	}
 }

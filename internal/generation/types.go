@@ -122,6 +122,15 @@ type Failure struct {
 	Retryable  bool         `json:"retryable"`
 	Ambiguous  bool         `json:"ambiguous,omitempty"`
 	SafeDetail string       `json:"detail"`
+	// Reason is the Schema message key (failure.reason.<code>) of a specific,
+	// person-facing cause the Provider can name without an upstream: the file
+	// a person chose cannot be imported because of Draco compression, say
+	// (#953). The public projection resolves it in the reader's language and
+	// it replaces the generic class text; ReasonArg fills the message's one
+	// {detail} placeholder (a format or extension name). Platform-written,
+	// never taken from an upstream response.
+	Reason    string `json:"reason,omitempty"`
+	ReasonArg string `json:"reason_arg,omitempty"`
 	// RateLimitQueued 标记这次失败是被上游明确限流拒绝、任务排队等待而不是
 	// 消耗重试次数的尝试（attempt.rate_limit_queued）。只落库在 Attempt 的
 	// failure_json 里，用来把"排队"与"已计入 max_attempts 的限流重试"区分开。

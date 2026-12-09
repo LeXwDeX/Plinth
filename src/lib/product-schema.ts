@@ -402,6 +402,19 @@ export interface ProductSchema {
         upload_media_type: string;
         limits: ModelInputLimits;
       };
+      /**
+       * Raw model files a person may import (#949, #953). The formats, their
+       * extensions and media types, and the import ceiling come from the
+       * Schema; a client builds its file-picker accept list from `formats`
+       * and shows the server's `detail` for a refusal, never its own table.
+       */
+      model_import?: {
+        asset_type: string;
+        purpose_parameter: string;
+        purpose: string;
+        max_bytes: number;
+        formats: Array<{ id: string; extension: string; media_type: string }>;
+      };
       upload_field_name: string;
       upload_max_bytes: number;
       default_asset_type: string;

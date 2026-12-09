@@ -1,21 +1,26 @@
 // Package modelimport is the closed registry of raw model formats a person may
-// import (#949). A format has a cheap signature check, run when the file is
-// uploaded, and a converter, run inside the import Task. Formats are declared
-// in the Product Schema by ID; this registry is the wire knowledge Go keeps
-// (magic numbers and converters). Catalog refuses a declared ID that has no
-// entry here, and the adapter never reads a format the Schema did not declare.
+// import (#949, #953). A format has a cheap signature check, run when the file
+// is uploaded and again when the import Task starts, and a converter, run only
+// inside the import Task. Formats are declared in the Product Schema by ID;
+// this registry is the wire knowledge Go keeps (magic numbers and converters),
+// and Catalog refuses a declared ID that has no entry here.
 //
-// Today only .glb is registered. Its converter is a pass-through: the bytes
-// are validated under the upload profile and emitted unchanged. Other formats
-// and the stripping of skeletons and animation join this registry later; they
-// reuse Result.Notices for the "ignored" hint, so no contract change is needed.
+// Every converter produces one static GLB that passes static-glb-v1 under the
+// Task's own profile, or refuses with a Refusal whose reason the Schema words.
+// A GLB that already passes the profile comes out byte-identical (same SHA-256).
+// A file with motion (skeletons, animation, morph targets) is stripped: skinned
+// meshes are baked once at their stored rest pose, then only the static
+// geometry, its transforms and basic materials are kept; whatever was left out
+// is named by a notice (Result.Notices, message task.notice.<code>). FBX joins
+// this registry in #956 with the same contract.
 package modelimport
 
 import (
+	"bytes"
 	"context"
 	"encoding/binary"
-	"errors"
 	"strings"
+	"unicode/utf8"
 
 	"github.com/LeXwDeX/Plinth/internal/assets/modelinput"
 	"github.com/LeXwDeX/Plinth/internal/schema"
@@ -36,36 +41,49 @@ type Format struct {
 	ID        string
 	Extension string
 	MediaType string
+	// Label names the format in a message ({detail}); it is the name people
+	// know it by, not translatable copy.
+	Label string
 	// Sniff reports whether the file's first bytes and total size look like
-	// this format. It is a cheap upload-time check, not validation.
+	// this format. It is a cheap upload-time check, not validation; it returns
+	// a *Refusal.
 	Sniff func(head []byte, size int64) error
-	// Convert makes the static GLB the import Task delivers.
-	Convert func(ctx context.Context, raw []byte, policy modelinput.Policy) (Result, error)
+	// Convert makes the static GLB the import Task delivers. policy is the
+	// static-glb-v1 profile the result must pass; budget bounds the work.
+	Convert func(ctx context.Context, raw []byte, policy modelinput.Policy, budget Budget) (Result, error)
 }
 
-// SignatureError says why a file does not look like the format its extension
-// names. Its text is shown to the person who uploaded it.
-type SignatureError struct{ Reason string }
+var formats = []Format{
+	{ID: "glb", Label: "GLB", Sniff: sniffGLB, Convert: convertGLB},
+	{ID: "gltf", Label: "glTF", Sniff: sniffGLTF, Convert: convertGLTF},
+	{ID: "obj", Label: "OBJ", Sniff: sniffOBJ, Convert: convertOBJ},
+	{ID: "stl", Label: "STL", Sniff: sniffSTL, Convert: convertSTL},
+	{ID: "ply", Label: "PLY", Sniff: sniffPLY, Convert: convertPLY},
+}
 
-func (e *SignatureError) Error() string { return "model_import.signature." + e.Reason }
-
-var formats = []Format{{
-	ID: "glb", Extension: glbFormat.Extension, MediaType: glbFormat.MediaType,
-	Sniff: sniffGLB,
-	Convert: func(ctx context.Context, raw []byte, policy modelinput.Policy) (Result, error) {
-		// Pass-through is defined as "the original bytes pass static-glb-v1",
-		// not "nothing to strip was found", so there is one predicate.
-		if _, err := modelinput.ValidateGLBBytes(ctx, raw, policy); err != nil {
-			return Result{}, err
+func init() {
+	// The Schema-side identity (extension, media type) is the one Catalog
+	// validation reads; the registry copies it so the two cannot differ.
+	for i := range formats {
+		declared, known := schema.ImportFormatByID(formats[i].ID)
+		if !known {
+			panic("modelimport: format " + formats[i].ID + " is not declared in schema.ImportFormats")
 		}
-		return Result{Body: raw}, nil
-	},
-}}
+		formats[i].Extension, formats[i].MediaType = declared.Extension, declared.MediaType
+		formats[i].Sniff = labelled(formats[i].Label, formats[i].Sniff)
+	}
+}
 
-// glbFormat is the Schema-side identity of the format, the one Catalog
-// validation reads; the converters here must carry the same extension and media
-// type (checked in tests).
-var glbFormat, _ = schema.ImportFormatByID("glb")
+// labelled fills the format name into the refusals of a sniff.
+func labelled(label string, sniff func([]byte, int64) error) func([]byte, int64) error {
+	return func(head []byte, size int64) error {
+		err := sniff(head, size)
+		if refusal, ok := err.(*Refusal); ok && refusal.Arg == "" {
+			refusal.Arg = label
+		}
+		return err
+	}
+}
 
 // ByID returns the registered format with this ID.
 func ByID(id string) (Format, bool) {
@@ -88,96 +106,78 @@ func ByExtension(extension string) (Format, bool) {
 	return Format{}, false
 }
 
+// Formats lists the registered formats in registry order.
+func Formats() []Format { return append([]Format(nil), formats...) }
+
 func sniffGLB(head []byte, size int64) error {
 	if len(head) < 12 {
-		return &SignatureError{Reason: "truncated"}
+		return refuse("truncated", "", nil)
 	}
 	if string(head[:4]) != "glTF" {
-		return &SignatureError{Reason: "magic"}
+		return refuse("format_mismatch", "", nil)
 	}
 	if binary.LittleEndian.Uint32(head[4:8]) != 2 {
-		return &SignatureError{Reason: "version"}
+		return refuse("version", "", nil)
 	}
 	if int64(binary.LittleEndian.Uint32(head[8:12])) != size {
-		return &SignatureError{Reason: "length"}
+		return refuse("length", "", nil)
 	}
 	return nil
 }
 
-// Describe is the text a person reads for a signature failure.
-func Describe(err error) string {
-	var signature *SignatureError
-	if !errors.As(err, &signature) {
-		return "文件内容与扩展名不符"
+func sniffGLTF(head []byte, size int64) error {
+	text := bytes.TrimPrefix(head, []byte("\xef\xbb\xbf"))
+	text = bytes.TrimLeft(text, " \t\r\n")
+	if len(text) == 0 {
+		return refuse("truncated", "", nil)
 	}
-	switch signature.Reason {
-	case "truncated":
-		return "文件太短，不是完整的 GLB 文件"
-	case "version":
-		return "只支持 glTF 2.0 的 GLB 文件"
-	case "length":
-		return "GLB 文件长度与文件头记录的不一致，文件可能已损坏或被截断"
-	default:
-		return "文件内容不是 GLB（文件头不符），请确认扩展名与实际格式一致"
+	if text[0] != '{' || bytes.IndexByte(head, 0) >= 0 {
+		return refuse("format_mismatch", "", nil)
 	}
+	// A head cut inside a multi-byte character is still text.
+	trimmed := text
+	for i := 0; i < utf8.UTFMax && len(trimmed) > 0 && !utf8.Valid(trimmed); i++ {
+		trimmed = trimmed[:len(trimmed)-1]
+	}
+	if !utf8.Valid(trimmed) {
+		return refuse("format_mismatch", "", nil)
+	}
+	return nil
 }
 
-var unsupportedReasons = map[string]string{
-	"skin":               "含骨骼（蒙皮）",
-	"morph":              "含变形目标（morph targets）",
-	"camera":             "含相机",
-	"uri":                "引用了外部文件",
-	"data_uri":           "含 data URI 内嵌资源",
-	"extensions":         "使用了 glTF 扩展（包括 Draco、meshopt 压缩）",
-	"sparse":             "使用了稀疏 accessor",
-	"buffer_count":       "含多个缓冲区",
-	"image_format":       "含 PNG、JPEG 以外的贴图格式",
-	"primitive_mode":     "含三角面以外的图元",
-	"attribute_semantic": "含不支持的顶点属性",
-	"gltf_version":       "不是 glTF 2.0",
-	"matrix_accessor":    "含不支持的矩阵数据",
-	"unsupported_field":  "含不支持的内容（如动画）",
+// convertGLB passes a GLB through unchanged when the original bytes already
+// pass static-glb-v1 (one predicate, not "nothing to strip was found"), and
+// otherwise strips and normalizes it.
+func convertGLB(ctx context.Context, raw []byte, policy modelinput.Policy, budget Budget) (Result, error) {
+	_, err := modelinput.ValidateGLBBytes(ctx, raw, policy)
+	if err == nil {
+		return Result{Body: raw}, nil
+	}
+	if ctx.Err() != nil {
+		return Result{}, ctx.Err()
+	}
+	if refusal := RefusalOf(err); refusal.Class() == ClassUnavailable {
+		return Result{}, refusal
+	}
+	m := newMeter(ctx, budget)
+	document, bin, err := splitGLB(raw)
+	if err != nil {
+		return Result{}, err
+	}
+	doc, buffers, err := loadDocument(document, bin, true, policy, m)
+	if err != nil {
+		return Result{}, err
+	}
+	return convertDocument(ctx, doc, buffers, policy, m)
 }
 
-var limitReasons = map[string]string{
-	"byte_limit":              "文件超过当前可导入的静态模型大小上限",
-	"json_byte_limit":         "模型描述数据过大",
-	"json_depth_limit":        "模型描述数据层级过深",
-	"element_limit":           "模型描述数据元素过多",
-	"vertex_limit":            "顶点数超过当前上限",
-	"triangle_limit":          "三角面数超过当前上限",
-	"node_limit":              "节点数超过当前上限",
-	"work_limit":              "模型过于复杂，超过当前的处理预算",
-	"image_pixel_limit":       "单张贴图像素超过当前上限",
-	"total_image_pixel_limit": "贴图像素总量超过当前上限",
-}
-
-// Explain turns a converter or signature failure into the sentence a person
-// reads when an import cannot be made. It names the concrete cause and says
-// that nothing was imported, so the next step (choose another file) is clear.
-func Explain(err error) string {
-	var signature *SignatureError
-	if errors.As(err, &signature) {
-		return "无法导入：" + Describe(err) + "。"
+// convertGLTF reads a self-contained .gltf: base64 buffers and images only,
+// no external file is ever followed.
+func convertGLTF(ctx context.Context, raw []byte, policy modelinput.Policy, budget Budget) (Result, error) {
+	m := newMeter(ctx, budget)
+	doc, buffers, err := loadDocument(bytes.TrimPrefix(raw, []byte("\xef\xbb\xbf")), nil, false, policy, m)
+	if err != nil {
+		return Result{}, err
 	}
-	var input *modelinput.Error
-	if !errors.As(err, &input) {
-		return "无法导入：文件处理未完成，请重试或换一个文件。"
-	}
-	switch input.Kind {
-	case modelinput.Unsupported:
-		cause, known := unsupportedReasons[input.Reason]
-		if !known {
-			cause = "含当前不支持的内容"
-		}
-		return "无法导入：这个 GLB " + cause + "，目前只支持不含骨骼、动画、压缩和外部引用的静态模型。本次没有生成模型，请换一个文件。"
-	case modelinput.Limit:
-		cause, known := limitReasons[input.Reason]
-		if !known {
-			cause = "超过当前的导入上限"
-		}
-		return "无法导入：" + cause + "。本次没有生成模型，请换一个更小或更简单的文件。"
-	default:
-		return "无法导入：文件已损坏或不是合法的 GLB（" + input.Reason + "）。本次没有生成模型，请换一个文件。"
-	}
+	return convertDocument(ctx, doc, buffers, policy, m)
 }

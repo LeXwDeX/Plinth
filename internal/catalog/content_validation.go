@@ -5,6 +5,8 @@ import (
 	"errors"
 	"fmt"
 	"strings"
+
+	schemacontract "github.com/LeXwDeX/Plinth/internal/schema"
 )
 
 // validateCountForms enforces the project copy contract for localized count
@@ -348,6 +350,24 @@ var taskNoticeMessages = map[string][]string{
 	"task.notice.input_separator":      nil,
 }
 
+// importReasonMessages are the texts of an import's refusals (#953), one per
+// reason the converters can raise: failure.reason.import_<code>. A reason that
+// names the file's format or an extension carries exactly {detail}.
+func importReasonMessages() map[string][]string {
+	table := map[string][]string{}
+	for _, code := range schemacontract.ImportReasons() {
+		if schemacontract.ImportReasonHasDetail(code) {
+			table[schemacontract.ImportReasonKey(code)] = []string{"detail"}
+		} else {
+			table[schemacontract.ImportReasonKey(code)] = nil
+		}
+	}
+	for _, code := range schemacontract.ImportNotices() {
+		table["task.notice."+code] = nil
+	}
+	return table
+}
+
 func validateUnavailableNotices(schema ApplicationSchema) error {
 	if err := validateMessagePlaceholders(schema, unavailableNoticeMessages); err != nil {
 		return err
@@ -356,6 +376,9 @@ func validateUnavailableNotices(schema ApplicationSchema) error {
 		return err
 	}
 	if err := validateMessagePlaceholders(schema, taskNoticeMessages); err != nil {
+		return err
+	}
+	if err := validateMessagePlaceholders(schema, importReasonMessages()); err != nil {
 		return err
 	}
 	return validateUnavailableReasons(schema)
