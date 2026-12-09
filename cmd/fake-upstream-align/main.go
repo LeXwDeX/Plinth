@@ -306,17 +306,18 @@ func (list *stringList) Set(value string) error {
 	return nil
 }
 
-// threeDProviders are the register's Providers that generate 3D (live_guard.py THREE_D_PROVIDERS): a real call to
-// one of them is only allowed on the Issue-declared path of AGENTS.md "上游接口与 Fake". 2D and chat Providers
-// are not 3D and keep the dev-test 2D and chat exception.
-var threeDProviders = map[string]bool{"meshy": true, "tripo": true, "hyper3d": true}
+// notThreeDProviders are the Profiles' Providers known not to generate 3D (2D pictures, matting, chat): they keep the
+// dev-test 2D and chat exception of AGENTS.md "上游接口与 Fake". Every other Provider (meshy, tripo, hyper3d, the
+// THREE_D_PROVIDERS of live_guard.py, and any Provider a later Profile adds) is treated as 3D, so a new Profile fails
+// closed: a real call to it is only allowed on the Issue-declared path.
+var notThreeDProviders = map[string]bool{"openai": true, "gemini": true, "jimeng": true, "matting": true}
 
 // requireDeclaredLive3D asks the shared guard (scripts/smoke/live_guard.py, #1004) whether the real 3D call of this
 // official run is declared: the Issue, a register entry that is not real yet and the Issue's 「真实调用」 section.
 // The checks are the guard's, not repeated here; this only calls it and passes its message on. The guard also reads
 // ART_AI_LIVE_ISSUE and ART_AI_LIVE_REGISTER from the environment, so the call is made even without the flags.
 func requireDeclaredLive3D(provider, worktree, issue string, entries []string) error {
-	if !threeDProviders[provider] {
+	if notThreeDProviders[provider] {
 		return nil
 	}
 	return runLiveGuard(worktree, provider, issue, entries)

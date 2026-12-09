@@ -45,7 +45,7 @@
 //   其他形态（真实对话模型与真实生成）下，除只读命令（strip、observe、admin、balances、coverage、report）外，
 //   都要 --live 与 ART_AI_LIVE_ACK=1 同时给出，缺一个就以退出码 2 拒绝，不发请求。每次真实运行前须取得用户当次同意。
 // 真实 3D 声明（#1020）：同一条命令可能走 2D、对话或 3D，入口分不清，所以守卫在「批准批准卡」的动作上：真实目标上批准一张
-//   不是 2D 的卡（approve、--on-approval approve:N）之前，须有 Issue「真实调用」小节的声明：--live-issue N（裸编号）与至少一个
+//   不是 2D 的卡（approve、--on-approval approve:N，以及 click --button 点到批准卡的批准按钮）之前，须有 Issue「真实调用」小节的声明：--live-issue N（裸编号）与至少一个
 //   --live-register 条目ID（可重复；或 ART_AI_LIVE_ISSUE、ART_AI_LIVE_REGISTER），由 scripts/smoke/live_guard.py require 校验，
 //   与其他 3D 入口同一口径；没有声明就不点批准、卡片保持待批准，记 ALERT 并以退出码 2 结束。2D 卡、拒绝、对话与 fake、mixed 形态不受影响。
 // 输出：OUT（环境变量或 --out，缺省系统临时目录 plinth-prod-long-*）下的截图（时间戳命名）、log.jsonl、state.json。
@@ -592,6 +592,24 @@ async function cmdSay(sid, content, options = {}) {
   if (options.clickButton) {
     const button = tid('studio-chat-column').first().getByRole('button', { name: String(options.clickButton) }).last();
     await button.scrollIntoViewIfNeeded().catch(() => {});
+    // #1020: `click --button 批准` on an approval card is the same action as `approve`; it goes through the same guard.
+    const approval = await button.evaluate((element) => {
+      if (!element.closest('[data-testid=studio-approval-approve]')) return null;
+      const card = element.closest('[data-testid=studio-approval-card]');
+      return { domain: card?.querySelector('[data-testid=studio-approval-kind]')?.getAttribute('data-domain') || '' };
+    }).catch(() => null);
+    if (approval) {
+      const verdict = approvalDeclared(approval.domain);
+      if (!verdict.allowed) {
+        approvalRefused = true;
+        console.error(verdict.message);
+        note('ALERT', 'approval of a 3D card refused — no real 3D declaration; the card stays pending', redactText(verdict.message, 400));
+        await shot('card-refused');
+        record({ input: content, summary: 'approval refused: no real 3D declaration', decided: [{ decision: 'refused', domain: approval.domain, refusal: redactText(verdict.message, 400) }], stoppedOnCard: true });
+        return;
+      }
+      if (verdict.message && !declarationNoted) { declarationNoted = true; console.log(verdict.message); }
+    }
     await button.click();
   } else if (options.choose) {
     const card = tid('chat-choice-card').last();

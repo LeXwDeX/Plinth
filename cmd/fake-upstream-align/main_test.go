@@ -578,4 +578,9 @@ func TestOfficialPassesTheDeclarationToTheGuard(t *testing.T) {
 	if hits.Load() != 0 {
 		t.Fatalf("%d request(s) were sent", hits.Load())
 	}
+	// A Provider that is not known to be 2D or chat (a Profile added later) is treated as 3D: it fails closed.
+	if err := requireDeclaredLive3D("a-later-provider", worktreeRoot(t), "7", nil); err == nil ||
+		len(calls) != 1 || calls[0].provider != "a-later-provider" {
+		t.Fatalf("an unknown Provider must reach the guard, got %v, calls %+v", err, calls)
+	}
 }
