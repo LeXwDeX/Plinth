@@ -876,6 +876,25 @@ type TaskDependency struct {
 // 并丢弃它，不改任务状态，也不当作非法载荷。
 var ErrWebhookNotApplicable = errors.New("provider webhook not applicable")
 
+// WebhookNotApplicableError is an ErrWebhookNotApplicable that says why the
+// delivery was dropped (for example a payload of the wrong version). Reason is
+// a fixed, secret-free sentence the transport layer logs with the request ID;
+// it is never projected to the user.
+type WebhookNotApplicableError struct {
+	Reason string
+}
+
+func (e *WebhookNotApplicableError) Error() string {
+	if e.Reason == "" {
+		return ErrWebhookNotApplicable.Error()
+	}
+	return ErrWebhookNotApplicable.Error() + ": " + e.Reason
+}
+
+func (e *WebhookNotApplicableError) Is(target error) bool {
+	return target == ErrWebhookNotApplicable
+}
+
 type ObserveRequest struct {
 	TaskID    TaskID
 	AttemptID AttemptID

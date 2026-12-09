@@ -343,6 +343,12 @@ func (a *Adapter) Observe(
 	return observation, nil
 }
 
+// Drop reasons of a Webhook whose payload version the Offering does not read.
+const (
+	webhookVersionV1ToV2Offering = "Webhook 载荷版本 v1（无 output），该 Offering 读取 v2 任务对象；已丢弃，任务由轮询推进"
+	webhookVersionV2ToV1Offering = "Webhook 载荷版本 v2（带 output），该 Offering 读取 v1 响应；已丢弃，任务由轮询推进"
+)
+
 func (a *Adapter) DecodeWebhook(
 	_ context.Context,
 	request generation.WebhookDecodeRequest,
@@ -350,7 +356,9 @@ func (a *Adapter) DecodeWebhook(
 	// A two-stage task frozen before #835 is carried by polling only: the
 	// preview's webhook cannot complete it (legacy_refine.go).
 	if legacyRefineDeclared(request.Offering) {
-		return generation.Observation{}, generation.ErrWebhookNotApplicable
+		return generation.Observation{}, &generation.WebhookNotApplicableError{
+			Reason: "两阶段文生 3D 旧任务只由轮询推进，预览的 Webhook 不能完成它",
+		}
 	}
 	var response taskResponse
 	if err := json.Unmarshal(request.Payload, &response); err != nil {
@@ -360,14 +368,27 @@ func (a *Adapter) DecodeWebhook(
 			"Meshy Webhook 返回了无效 JSON",
 		)
 	}
-	// A webhook keeps the payload version it was created with: a v1 body has no
-	// "output" (the results sit at the top level), and the v2 Offering's result
-	// paths read output.*. Such a delivery cannot complete the task; polling
-	// carries it (docs.meshy.ai/api/v2/webhooks, read 2026-12-04).
-	if declaresTaskRoute(request.Offering) {
-		if _, v2Body := response.Raw["output"]; !v2Body {
-			return generation.Observation{}, generation.ErrWebhookNotApplicable
-		}
+	// The payload version belongs to the webhook, not to the route that made the
+	// task (docs.meshy.ai/api/v2/webhooks, read 2026-12-09), so a delivery can be
+	// either form for any Offering. A v2 task object always carries "output"
+	// (null until success) and a v1 body never does; the Offering reads one
+	// form (the v2 object when it declares task_endpoint, the v1 body otherwise)
+	// and the other cannot complete it: a v1 body has no output.* for a v2
+	// Offering, and a v2 object has no top-level results for a v1 Offering, which
+	// would succeed with no artifacts. Both directions are dropped with a reason
+	// the transport logs with its request ID; polling carries the task (#942).
+	// The per-endpoint body of /openapi/v2/text-to-3d carries "output" next to
+	// its top-level results (captured 2026-11-20: model_urls once it runs). It is
+	// the body a text-to-3d Offering frozen before #835 without task_endpoint
+	// reads, so a body with top-level model_urls is never taken for the v2 task
+	// object, which has no top-level results.
+	_, v2Body := response.Raw["output"]
+	_, topLevelResults := response.Raw["model_urls"]
+	switch declared := declaresTaskRoute(request.Offering); {
+	case declared && !v2Body:
+		return generation.Observation{}, &generation.WebhookNotApplicableError{Reason: webhookVersionV1ToV2Offering}
+	case !declared && v2Body && !topLevelResults:
+		return generation.Observation{}, &generation.WebhookNotApplicableError{Reason: webhookVersionV2ToV1Offering}
 	}
 	payloadID := strings.TrimSpace(response.ID)
 	if payloadID == "" {

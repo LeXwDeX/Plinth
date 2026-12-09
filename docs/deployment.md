@@ -302,6 +302,29 @@ gh release create v1.9.5 --title v1.9.5 --verify-tag
 - 成功：写清单与 `compose.env`（记 `RELEASE_DATA_MODE=ephemeral`，不再记备份范围），保留镜像，然后逐个 `docker volume rm` 记录下的旧匿名卷，失败只警告；不调用备份清理。首次从 bind 挂载切换过来时没有旧匿名卷，主机上原 `production/data`、`storage-go` 等目录不被读取也不被删除。
 - 验收含义：冒烟与相关验收从空库开始，只存在运行环境 `ADMIN_USERNAME`/`ADMIN_PASSWORD` 引导的管理员账号，数据由测试流程自己创建。
 
+### Meshy 迁移的发布前核对（webhook 版本与在途任务，#942）
+
+#835 把 Meshy 的 v1 Offering 按分组迁到 v2 路由（#943–#947），Meshy 平台上的 webhook 也要在某个时点从 v1 改成 v2。两件事互相独立、各自可先可后，因为服务端按载荷形态做了双向守卫：错版本的 webhook 载荷被确认收到后丢弃、不改任务状态、写带请求 ID 的告警日志，任务由轮询推进，已付费任务的结果不丢（契约见 `docs/architecture.md`「Meshy webhook 的载荷版本守卫与路由切换」）。核对不阻止用户使用，只确认现场与预期一致；每次发布含 Meshy 路由迁移的分组，以及每次在平台上改 webhook 版本之前，都做下面三项，结果（数字与日志计数）贴到该版本发布 Issue 的评论里：
+
+1. **webhook 版本与守卫已上线。** 在 Meshy 开发者平台读出该环境 webhook 当前的载荷版本，记在评论里；改版本之前先确认要发布的构建已含守卫（Adapter 层 `DecodeWebhook` 的双向守卫与 HTTP 层的丢弃日志 `provider webhook dropped as not applicable` 都在，回归表 R-942）。顺序固定为：先发布含守卫的构建，再改平台上的 webhook 版本。`prod` 的 Meshy webhook 仍是 §8 的未决项，没有配置 webhook 的环境这一项记「无」。
+2. **各路由的在途任务数。** 在目标环境用只读方式（`sqlite3 -readonly <库文件>`，库路径见本地环境文件）统计未结束的 Meshy 任务，按冻结快照里的路由分组，覆盖所有路由，不只文生 3D：
+
+   ```sql
+   SELECT json_extract(offering_json, '$.id')                                  AS offering_id,
+          json_extract(offering_json, '$.provider_options.api_version')        AS api_version,
+          json_extract(offering_json, '$.provider_options.task_endpoint')      AS task_endpoint,
+          coalesce(json_type(offering_json, '$.provider_options.refine_after_preview') NOT IN ('false', 'null'), 0) AS legacy_two_stage,
+          count(*)                                                             AS in_flight
+   FROM generation_tasks
+   WHERE json_extract(offering_json, '$.provider_id') = 'meshy'
+     AND state NOT IN ('SUCCEEDED', 'FAILED', 'CANCELED')
+   GROUP BY 1, 2, 3, 4
+   ORDER BY 1;
+   ```
+
+   判读：`legacy_two_stage` 为 1 的行不得出现，即这类任务在途数合计为 0（旧两阶段文生 3D 没有记录 refine 时按设计失败关闭，不交付白模；已付费的任务不应在发布时被牺牲）；`task_endpoint` 为空且 `api_version` 为 `v1` 的行，是本次发布要迁走的 v1 路由的在途数，记录下来但不要求为 0，下一项说明它们怎么收尾；`api_version` 为 `v2`、`task_endpoint` 为空且 `legacy_two_stage` 为 0 的行是 #835 前冻结的一次调用文生 3D，读分端点任务体，同样只记录、随轮询收尾；Creative Lab 与本次不迁的路由只记录。
+3. **切换后的收尾方式（排空）。** 任务在提交时冻结当时的 Offering 快照，读取与删除一直走快照里的路由，所以分组上线后：旧路由上的在途任务继续由轮询（或能被识别的 webhook）推进到终态，保留读取，不重发、不要求用户重做；只有新提交的任务走新路由。发布后在同一环境重跑第 2 项的查询：本次迁走的 v1 路由行只能减少、不能增加，且随时间归零（上限是官方 v1 失效日 2027-03-15，此后旧路由读不到，须在此之前归零）。同一时间窗内查看丢弃日志：`grep 'provider webhook dropped as not applicable'` 各日志文件，计数与 `reason`（载荷版本 v1 或 v2）应与「平台 webhook 版本与 Offering 路由不一致」的预期相符；计数持续增长且任务长期不结束时按 `request_id` 排查，先看轮询是否在推进，不是先重发。
+
 ### 发布备份范围与保留（#364）
 
 `dev-test` 只存放测试材料，可在环境文件写 `"backup": {"scope": "database", "keep": 2}`：停机窗口只把 `production/data` 打包到 `backups/release-<tag>/data.tar`，回滚也只替换该目录。`storage-go` 是只追加的 CAS，`web-data` 只读；候选启动后写入的资产或 Web 文件在数据库回滚后保留，可能成为无引用字节。**这不是完整回滚**：发布失败后的旧服务可能看不到候选新增的 CAS/任务数据，只能按新写入处理，不能删除这些字节来伪造一致。

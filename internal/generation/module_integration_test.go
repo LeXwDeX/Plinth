@@ -1014,7 +1014,7 @@ func TestProviderWebhookFindsStableTaskAndAppliesNormalizedObservation(
 // (a two-stage private sub-job driven by polling). The kernel acknowledges it
 // and leaves the task untouched.
 func TestProviderWebhookNotApplicableIsAcknowledgedWithoutChange(t *testing.T) {
-	adapter := &webhookAdapter{notApplicable: true}
+	adapter := &webhookAdapter{notApplicable: true, dropReason: "payload of another version"}
 	harness := newHarness(t, adapter, nil)
 	accepted, err := harness.submitApproved(t,
 		context.Background(),
@@ -1047,7 +1047,9 @@ func TestProviderWebhookNotApplicableIsAcknowledgedWithoutChange(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	if result.TaskID != accepted.TaskID || result.Applied {
+	// The drop and its reason are reported so the transport can log them (#942).
+	if result.TaskID != accepted.TaskID || result.Applied || !result.Dropped ||
+		result.DropReason != "payload of another version" {
 		t.Fatalf("webhook result = %#v", result)
 	}
 	after, err := harness.module.Get(context.Background(), "owner-a", accepted.TaskID)
@@ -1652,6 +1654,9 @@ func (a *requiredMultiClaimRetryAdapter) downloadCount(claimSuffix string) int {
 type webhookAdapter struct {
 	observations  int
 	notApplicable bool
+	// dropReason, with notApplicable, makes the decline a
+	// WebhookNotApplicableError that carries it (#942).
+	dropReason string
 }
 
 func (a *webhookAdapter) Start(
@@ -1684,6 +1689,9 @@ func (a *webhookAdapter) DecodeWebhook(
 	request generation.WebhookDecodeRequest,
 ) (generation.Observation, error) {
 	if a.notApplicable {
+		if a.dropReason != "" {
+			return generation.Observation{}, &generation.WebhookNotApplicableError{Reason: a.dropReason}
+		}
 		return generation.Observation{}, generation.ErrWebhookNotApplicable
 	}
 	return generation.Observation{

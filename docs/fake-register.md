@@ -1147,9 +1147,10 @@
 #### `meshy-openapi-v1/webhook-sender` · other · constructed
 
 - 端点：`POST /text-to-image`、`POST /image-to-image`、`POST /image-to-3d`、`POST /multi-image-to-3d`、`POST /remesh`、`POST /convert`、`POST /retexture`、`POST /rigging`、`POST /animations`、`POST /uv-unwrap`、`POST /resize`、`POST /print/analyze`、`POST /print/multi-color`、`POST /text-to-motion`
-- 行为：按账号登记的 webhook 收到全部 API 任务的状态更新，投递体为该任务 GET 端点的任务对象（webhook.go，#542）。
+- 行为：按账号登记的 webhook 收到全部 API 任务的状态更新（webhook.go，#542）。投递体的版本属于 webhook（Webhook.Version，缺省 v1），与创建任务的路由版本无关（#942）：v1 webhook 投递任务所在端点的 v1 任务对象，v2 webhook 投递 v2 任务对象，头 Meshy-Webhook-Version 写明每次投递的形态；因此 v1 路由任务会以 v2 对象到达 v2 webhook，v2 路由任务会以 v1 体（结果在顶层、无 input 与 output）到达 v1 webhook。v1 路由任务的 v2 对象里 output 取其 v1 轮询体的结果键，v2 路由任务的 v1 体由 v2 对象去掉 input、output 构造，官方页面都没有样本。该构造与 2026-11-20 真实 GET 样本（/openapi/v2/text-to-3d 分端点任务体，顶层结果与 input、output 并存）对不上；真实 v1 webhook 投递体的形态没有样本（gap，本条保持 constructed，未与真实对齐）。线上两种形态都安全：真实体若带 output，声明 task_endpoint 的 Offering 读 output.* 由 webhook 完成（TestPerEndpointShapedV1BodyStillCompletesAV2Offering942）；若不带 output，被守卫丢弃，由轮询完成。Creative Lab 在 v2 webhook 上仍投递 v1 体，fake 没有 Creative Lab 类型。
 - 依据：https://docs.meshy.ai/en/api/webhooks（Webhooks）
-- 核对日期：2026-11-25
+- 依据：https://docs.meshy.ai/api/v2/webhooks（Payload versions、Meshy-Webhook-Version（2026-12-09 读取））
+- 核对日期：2026-12-09
 - 没有真实样本的原因：真实投递需要公网 https 地址并会影响账号下其他应用，未做真实验证
 - 备注：2026-11-25 核对：文档要求 webhook 地址为 https，fake 放行 http（webhook.go 自述，供本地测试）；重试间隔文档未给，文档无法确认。
 
@@ -1401,7 +1402,7 @@
 #### `meshy-openapi-v2/tasks-route` · response-shape · constructed
 
 - 端点：`GET /tasks/{id}`、`DELETE /tasks/{id}`
-- 行为：统一任务路由（#835）：任务对象恒带 id、type、status、progress、created_at、started_at、finished_at、expires_at、preceding_tasks、consumed_credits、task_error、input、output 十三个键，不存在的值为 null；output 在成功前为 null，成功后是 model_urls、thumbnail_url、alpha_thumbnail_url、texture_urls（每项六张图，没有的为 null）、seed；Text to 3D 三种类型的 expires_at 恒为 null；失败任务的 task_error 四个键齐全（没有公开错误码时 code、doc_url 为 null）；排队时 preceding_tasks 为队列位置，其后为 0；删除答空 200，运行中答 409 task_in_progress，删除后各读取路由答 404 task_not_found。一次调用任务与两步任务（preview、refine）都能在此读取，v1 路由创建的任务答 404。webhook 对 v2 任务投递同一个任务对象（Meshy-Webhook-Version v2）。请求头 X-Fake-Preceding-Tasks 在 PENDING 的应答里改排队数（null、非数字 many 或指定整数），供客户端容错测试用，这些应答是构造的，没有真实样本。
+- 行为：统一任务路由（#835）：任务对象恒带 id、type、status、progress、created_at、started_at、finished_at、expires_at、preceding_tasks、consumed_credits、task_error、input、output 十三个键，不存在的值为 null；output 在成功前为 null，成功后是 model_urls、thumbnail_url、alpha_thumbnail_url、texture_urls（每项六张图，没有的为 null）、seed；Text to 3D 三种类型的 expires_at 恒为 null；失败任务的 task_error 四个键齐全（没有公开错误码时 code、doc_url 为 null）；排队时 preceding_tasks 为队列位置，其后为 0；删除答空 200，运行中答 409 task_in_progress，删除后各读取路由答 404 task_not_found。一次调用任务与两步任务（preview、refine）都能在此读取，v1 路由创建的任务答 404。webhook 投递哪种版本的体由 webhook 自己的版本决定（见 meshy-openapi-v1/webhook-sender，#942）。请求头 X-Fake-Preceding-Tasks 在 PENDING 的应答里改排队数（null、非数字 many 或指定整数），供客户端容错测试用，这些应答是构造的，没有真实样本。
 - 依据：https://docs.meshy.ai/api/v2/text-to-3d（GET、DELETE /v2/tasks/{id} 与 Task、TaskBase、TextTo3DOutput（OpenAPI v2，2026-12-04 读取））
 - 核对日期：2026-12-04
 - 没有真实样本的原因：v2 统一任务路由没有被真实调用过；真实轮询只观测过旧的 /v2/text-to-3d/{id}（含 output 的混合对象）
