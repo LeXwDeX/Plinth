@@ -556,7 +556,7 @@ func (s *Server) currentSkillExecutionGrant(request *http.Request, owner generat
 	if err != nil {
 		return skillrun.PendingGrant{}, false, err
 	}
-	for _, pending := range pendings {
+	for index, pending := range pendings {
 		grant, err := s.executionGrants.Grants.GetExecutionGrant(request.Context(), string(owner), pending.GrantRequestID)
 		if err != nil {
 			return skillrun.PendingGrant{}, false, err
@@ -567,17 +567,22 @@ func (s *Server) currentSkillExecutionGrant(request *http.Request, owner generat
 		if grant.Status != executiongrant.Pending {
 			continue
 		}
-		if grant.OwnerID != string(owner) ||
+		mismatched := grant.OwnerID != string(owner) ||
 			grant.SessionID != sessionID || grant.PreparedInputID != string(pending.PreparedInputID) ||
 			grant.PreparedInputHash != pending.PreparedInputHash || grant.OfferingID != string(pending.OfferingID) ||
 			grant.OfferingRevision != pending.OfferingRevision || grant.OperationID != pending.OperationID ||
-			grant.IdempotencyKey != pending.IdempotencyKey {
-			return skillrun.PendingGrant{}, false, executiongrant.ErrConflict
-		}
-		if grant.Source == executiongrant.AgentPending {
-			if grant.TriggerTurnID == "" {
+			grant.IdempotencyKey != pending.IdempotencyKey ||
+			(grant.Source == executiongrant.AgentPending && grant.TriggerTurnID == "")
+		if mismatched {
+			// Only the oldest card's mismatch is a conflict, as PendingGrants reads
+			// it (#978): a broken card behind the dead ones this loop passed over
+			// ends the search instead of failing the whole session's consent.
+			if index == 0 {
 				return skillrun.PendingGrant{}, false, executiongrant.ErrConflict
 			}
+			break
+		}
+		if grant.Source == executiongrant.AgentPending {
 			active, err := s.agentGrantTurnActive(request, owner, sessionID, grant.TriggerTurnID)
 			if err != nil {
 				return skillrun.PendingGrant{}, false, err

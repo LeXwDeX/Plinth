@@ -131,6 +131,47 @@ func TestConsentApprovalPassesOverACardDecidedAfterTheListIsRead(t *testing.T) {
 	}
 }
 
+// breaksCard makes the API read the card as an Agent card with no trigger turn,
+// an identity the consent endpoint cannot trust (#978).
+func (w pendingApprovalWorld) breaksCard(t *testing.T, requestID string) {
+	t.Helper()
+	hook := func(grant *executiongrant.Grant) {
+		if grant.RequestID == requestID {
+			grant.TriggerTurnID = ""
+		}
+	}
+	w.state.afterGrantRead.Store(&hook)
+	t.Cleanup(func() { w.state.afterGrantRead.Store(nil) })
+}
+
+// #978: as PendingGrants reads it, only the oldest card's broken identity is a
+// conflict. A broken card behind an ended turn's card the read passes over ends
+// the search: the session's consent answers no card instead of 500.
+func TestConsentReadStopsAtABrokenCardBehindAnEndedTurnsCard(t *testing.T) {
+	t.Parallel()
+	w := pendingApprovalBrowsers(t, nil)
+	first, second := w.twoCardsFirstEnded(t, "broken-later-978")
+	w.breaksCard(t, second)
+
+	consent := w.consentBody(t)
+	if consent["consent_request_id"] == second || consent["consent_request_id"] == first {
+		t.Fatalf("the consent read shows %v, want no card: %v", consent["consent_request_id"], consent)
+	}
+}
+
+// The oldest card's broken identity is still a conflict.
+func TestConsentReadReportsABrokenOldestCard(t *testing.T) {
+	t.Parallel()
+	w := pendingApprovalBrowsers(t, nil)
+	first, _ := w.twoCardsFirstEnded(t, "broken-oldest-978")
+	w.breaksCard(t, first)
+
+	response := grantTestRequest(t, w.handler, w.cookie, http.MethodGet, "/api/v1/agent/consent?scope="+w.sessionID, "", "")
+	if response.Code != http.StatusInternalServerError {
+		t.Fatalf("consent read with a broken oldest card: %d %s, want 500", response.Code, response.Body.String())
+	}
+}
+
 // #978 (from #981): a running turn's Agent approval that a person already
 // answered (approved, not yet bound to a Task: a short window) no longer takes a
 // decision, so it must not hide a person's pending skill card behind it: the

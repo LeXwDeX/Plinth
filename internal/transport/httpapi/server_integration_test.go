@@ -785,10 +785,14 @@ type fixtureExecutionState struct {
 	// before it reads one grant: a test uses it to decide a card between the
 	// consent endpoint listing the pending cards and reading each (#978).
 	beforeGrantRead atomic.Pointer[func(requestID string)]
-	mu              sync.Mutex
-	sequence        int
-	sessions        map[generation.OwnerID]string
-	approvals       map[string]fixtureApproval
+	// afterGrantRead, when set, may change the grant the API's repository just
+	// read: a test uses it to stand in for a card whose stored identity no
+	// longer matches its skill step (#978).
+	afterGrantRead atomic.Pointer[func(*executiongrant.Grant)]
+	mu             sync.Mutex
+	sequence       int
+	sessions       map[generation.OwnerID]string
+	approvals      map[string]fixtureApproval
 }
 
 // harnessCropInputs adapts the harness's input asset service and repository to
@@ -862,7 +866,11 @@ func (r *hookedGrantRepository) GetExecutionGrant(ctx context.Context, owner, re
 	if hook := r.state.beforeGrantRead.Load(); hook != nil {
 		(*hook)(requestID)
 	}
-	return r.Repository.GetExecutionGrant(ctx, owner, requestID)
+	grant, err := r.Repository.GetExecutionGrant(ctx, owner, requestID)
+	if hook := r.state.afterGrantRead.Load(); hook != nil && err == nil {
+		(*hook)(&grant)
+	}
+	return grant, err
 }
 
 type fixtureApproval struct {
