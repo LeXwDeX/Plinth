@@ -1,7 +1,7 @@
 {
   "version": 1,
   "application": {
-    "revision": "2026-12-09.1002.1",
+    "revision": "2026-12-09.996.1",
     "terminology": {
       "user_facing": [
         {
@@ -5552,6 +5552,8 @@
         "ui.studio.three_view.replace_front_hint": "拖入或上传图片，替换正面。已生成的其它视角是按原来的正面做的，可能与新正面不一致",
         "ui.studio.three_view.replace_failed": "替换失败，请重试。",
         "ui.studio.three_view.replace_type": "只能用 PNG 或 JPEG 图片替换。",
+        "ui.studio.three_view.drop_extra": "一个位置一次只替换一张图，已使用第一张（{filename}），其余 {count} 张没有使用。要换别的位置，再拖一次即可。",
+        "ui.studio.three_view.drop_extra_one": "一个位置一次只替换一张图，已使用第一张（{filename}），另外 {count} 张没有使用。要换别的位置，再拖一次即可。",
         "ui.studio.three_view.generate_rest": "生成剩余视图",
         "ui.studio.three_view.generate_rest_with_cost": "生成剩余视图（约 {credits} 积分）",
         "ui.studio.three_view.generate_rest_with_cost_one": "生成剩余视图（约 {credits} 积分）",
@@ -20545,6 +20547,8 @@
             "ui.studio.three_view.replace_front_hint": "Drop or upload a picture to replace the front view. The other views already made follow the old front view and may not match the new one",
             "ui.studio.three_view.replace_failed": "Couldn't replace the picture. Try again.",
             "ui.studio.three_view.replace_type": "Only PNG or JPEG pictures can replace a view.",
+            "ui.studio.three_view.drop_extra": "A view takes one picture at a time. The first one (\"{filename}\") was used and the other {count} were not. Drop again to replace another view.",
+            "ui.studio.three_view.drop_extra_one": "A view takes one picture at a time. The first one (\"{filename}\") was used and the other {count} picture was not. Drop again to replace another view.",
             "ui.studio.three_view.generate_rest": "Generate remaining views",
             "ui.studio.three_view.generate_rest_with_cost": "Generate remaining views (about {credits} credits)",
             "ui.studio.three_view.generate_rest_with_cost_one": "Generate remaining views (about {credits} credit)",
