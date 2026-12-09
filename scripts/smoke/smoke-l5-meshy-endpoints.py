@@ -49,8 +49,16 @@ generation_attempts.upstream_job_id) and runs
 
   python3 scripts/smoke/smoke-l5-meshy-endpoints.py --cleanup EVIDENCE.json --remote-ids MAP.json [--live]
 
-with MESHY_API_KEY (and MESHY_BASE_URL when it is not the official one) in the environment. Each DELETE is sent once,
-dependents first; a real clean-up needs both live switches like a run, a loopback base (the fake) needs none.
+with MESHY_API_KEY (and MESHY_BASE_URL when it is not the official one) and BASE (the Plinth origin) in the
+environment. Each DELETE is sent once, dependents first; a real clean-up needs both live switches like a run, a loopback
+base (the fake) needs none.
+
+The routes in the evidence are this script's table, not what the deployment sent (#1016). The run records the
+deployment's Catalog revision (GET /api/v1/schema, schema.revision) and the checkout's own; the clean-up deletes only when
+those two and the deployment's revision now are the same. Otherwise (a new script on an old deployment, a deployment
+changed since, old evidence with no revision, BASE unset or unreadable) it sends no DELETE, lists each job with its
+upstream ID, says what to do next, and exits 1. A 404 on DELETE is "gone" only when the job's other route (a read-only
+GET) also answers 404; a job found there, an unreadable answer or an unknown Offering is reported and exits 1.
 
 Exit 0 = every check passed, 1 = a check failed, 2 = refused or misused. It never prints credentials, cookies,
 signed URLs or full prompts.
@@ -67,6 +75,7 @@ sys.dont_write_bytecode = True
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
 import l5_common as common  # noqa: E402
 import l5_endpoints as engine  # noqa: E402
+import live_guard  # noqa: E402
 import upstream_shape  # noqa: E402
 
 NAME = "smoke-l5-meshy-endpoints"
@@ -368,6 +377,45 @@ def add_cleanup(ctx, report, evidence):
     # #1004: the api_version each job was created on, beside its path, so a clean-up never has to guess the route.
     evidence["cleanup_api_versions"] = {entry["task_id"]: route_version(entry["path"]) or ""
                                         for entry in evidence["cleanup"]}
+    # #1016: the paths above are this script's table, not what the deployment sent. The clean-up trusts them only when
+    # the deployment that created the jobs and the checkout the table comes from are the same Catalog revision, and the
+    # deployment is still that revision. "" is "could not read it", never a guess.
+    evidence["catalog_revision"] = run_deployed_revision(ctx)
+    evidence["script_catalog_revision"] = checkout_catalog_revision()
+    if evidence["catalog_revision"] != evidence["script_catalog_revision"]:
+        print(f"NOTICE: the deployment's Catalog revision ({evidence['catalog_revision'] or 'unreadable'}) is not this "
+              f"checkout's ({evidence['script_catalog_revision'] or 'unreadable'}): the clean-up routes in the evidence are "
+              "this script's inference, so --cleanup will not delete on them; check these jobs by hand", flush=True)
+
+
+def run_deployed_revision(ctx):
+    """The Catalog revision of the deployment under test, read through the run's own API client; "" when unreadable."""
+    try:
+        return deployed_revision_from(ctx.api.json("GET", "/api/v1/schema")) if ctx else ""
+    except Exception:  # a failed read leaves "unconfirmed" in the evidence; it must not turn a finished run into a crash
+        return ""
+
+
+def deployed_revision_from(answer):
+    """The Catalog revision of a GET /api/v1/schema answer ((status, {"schema": {"revision": ...}})), or "" when the
+    answer is not a readable schema."""
+    try:
+        status, data = answer
+        schema = data.get("schema") if isinstance(data.get("schema"), dict) else data
+        revision = schema.get("revision")
+    except (AttributeError, TypeError, ValueError):
+        return ""
+    return revision.strip() if status == 200 and isinstance(revision, str) else ""
+
+
+def checkout_catalog_revision():
+    """application.revision of this checkout's default Catalog, the one UPSTREAM_PATH follows; "" when unreadable."""
+    try:
+        with open(os.path.join(live_guard.REPO, *live_guard.CATALOG_PATH.split("/")), encoding="utf-8") as handle:
+            revision = json.load(handle)["application"]["revision"]
+    except (OSError, ValueError, KeyError, TypeError):
+        return ""
+    return revision.strip() if isinstance(revision, str) else ""
 
 
 ROUTE_VERSION = re.compile(r"^/openapi/(v\d+)/")
@@ -391,28 +439,37 @@ def route_version(path):
 
 
 def cleanup_entries(evidence):
-    """[(entry, assumed)]: the clean-up list of the evidence. `assumed` is the legacy v1 path of a job whose evidence
-    recorded no route (an evidence file with a task order but no clean-up list), else None."""
-    steps = {step.get("task_id"): step.get("offering") for step in evidence.get("steps") or [] if step.get("task_id")}
+    """The clean-up list of the evidence: [{"task_id", "path"}], from the recorded entries, else from the task order with
+    no path (never a guessed one: an entry with no route is a problem, #1016)."""
     entries = evidence.get("cleanup")
     if entries is None:
         entries = [{"task_id": task_id} for task_id in evidence.get("cleanup_order") or []]
-    return [(entry, None if entry.get("path") else LEGACY_V1_PATH.get(steps.get(entry.get("task_id"))))
-            for entry in entries]
+    return [entry for entry in entries if isinstance(entry, dict)]
 
 
-def cleanup_notices(evidence):
-    """What the operator should know about the routes of this evidence (printed before any DELETE)."""
-    entries = cleanup_entries(evidence)
-    notices = []
-    if "cleanup_api_versions" not in evidence and entries:
-        notices.append("this evidence records no api_version (it is from before #1004): each job is deleted on the "
-                       "route recorded in its entry, as written")
-    for entry, assumed in entries:
-        if assumed:
-            notices.append(f"{entry.get('task_id')}: no route recorded, assuming the route before #943 ({assumed}; the "
-                           "conservative default is v1); a 404 there may mean the job was created on v2, so read the task again")
-    return notices
+def route_unconfirmed(evidence, current):
+    """Why the routes recorded in the evidence cannot be trusted, or None (#1016). They are the run script's table; they
+    are right when the deployment that created the jobs, the checkout the table came from and the deployment now are one
+    Catalog revision. `current` is the deployment's revision read now ("" when it could not be read)."""
+    created, script = evidence.get("catalog_revision"), evidence.get("script_catalog_revision")
+    if created is None and script is None:
+        return "this evidence records no Catalog revision (it is from before #1016)"
+    if not created or not script:
+        return "the run could not read the deployment's or the checkout's Catalog revision"
+    if created != script:
+        return (f"the run used a script from Catalog revision {script} against a deployment at {created}: its routes "
+                "are the script's inference, not what the deployment sent")
+    if not current:
+        return "the deployment's Catalog revision cannot be read now (set BASE to the Plinth origin)"
+    if current != created:
+        return f"the deployment is at Catalog revision {current} now, the jobs were created at {created}"
+    return None
+
+
+def alternate_routes(offering, used):
+    """The other routes a job of this Offering may live on: the Catalog's current route and the one before #943/#944,
+    minus the route tried. Empty when the Offering has one route only or is unknown."""
+    return sorted({path for path in (UPSTREAM_PATH.get(offering), LEGACY_V1_PATH.get(offering)) if path and path != used})
 
 
 # ------------------------------------------------------------------ clean-up (the only direct upstream calls)
@@ -432,11 +489,11 @@ def cleanup_refusal(base, live_flag, environ):
 
 def cleanup_plan(evidence, remote_ids):
     """[(plinth task id, path)] to DELETE, dependents first: every upstream job of a task, the newest first (a
-    refine before its preview), and the problems (a task with no upstream ID or no known path)."""
+    refine before its preview), and the problems (a task with no upstream ID or no recorded path)."""
     plan, problems = [], []
     versions = evidence.get("cleanup_api_versions") or {}
-    for entry, assumed in cleanup_entries(evidence):
-        task_id, path = entry.get("task_id"), entry.get("path") or assumed
+    for entry in cleanup_entries(evidence):
+        task_id, path = entry.get("task_id"), entry.get("path")
         ids = (remote_ids or {}).get(task_id)
         if path and versions.get(task_id) and route_version(path) != versions[task_id]:
             problems.append(f"{task_id}: the recorded path does not match its api_version {versions[task_id]}")
@@ -449,8 +506,8 @@ def cleanup_plan(evidence, remote_ids):
     return plan, problems
 
 
-def delete_once(base, path, key):
-    request = urllib.request.Request(base.rstrip("/") + path, method="DELETE")
+def request_once(method, base, path, key):
+    request = urllib.request.Request(base.rstrip("/") + path, method=method)
     request.add_header("Authorization", "Bearer " + key)
     try:
         with urllib.request.urlopen(request, timeout=60) as response:
@@ -460,6 +517,52 @@ def delete_once(base, path, key):
         return error.code
     except (urllib.error.URLError, TimeoutError, OSError):
         return 0
+
+
+def delete_once(base, path, key):
+    return request_once("DELETE", base, path, key)
+
+
+def read_deployed_revision(environ):
+    """The Catalog revision of the deployment at BASE now, from its public schema; "" when BASE is missing or the schema
+    cannot be read. Plain GET, no login."""
+    base = environ.get("BASE") or ""
+    if common.validate_base(base):
+        return ""
+    try:
+        with urllib.request.urlopen(base.rstrip("/") + "/api/v1/schema", timeout=30) as response:
+            return deployed_revision_from((response.status, json.loads(response.read())))
+    except (urllib.error.URLError, TimeoutError, OSError, ValueError):
+        return ""
+
+
+def confirm_gone(base, key, offering, used_path, quoted_id):
+    """(ok, detail) of a 404 on DELETE: the job is gone only when the other route of the same job agrees (a read-only
+    GET) or the Offering has no other route. A job found elsewhere, an unreadable answer, or an Offering the evidence does
+    not name is not "already deleted"."""
+    if not offering:
+        return False, "the evidence names no Offering for this job, so no other route can be tried and the 404 may be a wrong route"
+    others = alternate_routes(offering, used_path)
+    for other in others:
+        status = request_once("GET", base, f"{other}/{quoted_id}", key)
+        if status == 200:
+            return False, f"HTTP 404 on {used_path}, but the job exists on {other}: it was created on another route"
+        if status != 404:
+            return False, f"HTTP 404 on {used_path}; the job cannot be read on {other} (HTTP {status}), cannot tell whether it is gone"
+    if others:
+        return True, f"gone: HTTP 404 on {used_path} and on {', '.join(others)}"
+    return True, f"gone: HTTP 404 on {used_path}, the only route this Offering has"
+
+
+def print_unconfirmed(evidence, remote_ids):
+    """Every job the clean-up leaves because its route is not confirmed, with the upstream IDs to look for."""
+    print("NOT deleted: no DELETE was sent. The jobs below stay upstream until someone removes them.", flush=True)
+    for entry in cleanup_entries(evidence):
+        ids = (remote_ids or {}).get(entry.get("task_id"))
+        print(f"  {entry.get('task_id')}: upstream ID(s) {', '.join(map(str, ids)) if ids else 'not in the map'}", flush=True)
+    print("NEXT: delete them by hand after reading each job on the route its deployment used (Meshy dashboard, or GET before "
+          "DELETE on the v1 and the v2 route), or check out the Catalog revision the jobs were created at, point BASE at a "
+          "deployment of it, and run --cleanup again.", flush=True)
 
 
 def cleanup_main(arguments, argv, environ):
@@ -479,16 +582,28 @@ def cleanup_main(arguments, argv, environ):
     except (OSError, ValueError) as error:
         print(f"cannot read the clean-up inputs: {type(error).__name__}", file=sys.stderr)
         return 2
-    plan, problems = cleanup_plan(evidence, remote_ids)
-    for notice in cleanup_notices(evidence):
-        print(f"NOTICE: {notice}", flush=True)
     report = common.Report(NAME + "-cleanup", arguments.report)
+    reason = route_unconfirmed(evidence, read_deployed_revision(environ))
+    if reason:
+        report.failed("route cannot be confirmed", reason)
+        print_unconfirmed(evidence, remote_ids)
+        return report.finish()
+    plan, problems = cleanup_plan(evidence, remote_ids)
+    offerings = {step.get("task_id"): step.get("offering") for step in evidence.get("steps") or [] if isinstance(step, dict)}
     for problem in problems:
         report.failed("clean-up input", problem)
     for task_id, path in plan:
         status = delete_once(base, path, environ["MESHY_API_KEY"])
-        # 200 deleted; 404 already gone; 409 still running (left alone, never retried here).
-        report.check(f"DELETE {task_id}", status in (200, 204, 404), f"HTTP {status}")
+        # 200 deleted; 404 gone only after the other route agrees (#1016); 409 still running (left alone, never retried).
+        if status == 404:
+            used, quoted_id = path.rsplit("/", 1)
+            ok, detail = confirm_gone(base, environ["MESHY_API_KEY"], offerings.get(task_id), used, quoted_id)
+            report.check(f"DELETE {task_id}", ok, detail)
+            if not ok:
+                print(f"NOT deleted: {task_id} ({quoted_id}). NEXT: read the job on the other route and delete it by hand "
+                      "there, or confirm it is gone in the Meshy dashboard.", flush=True)
+        else:
+            report.check(f"DELETE {task_id}", status in (200, 204), f"HTTP {status}")
     return report.finish()
 
 

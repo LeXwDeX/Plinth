@@ -895,6 +895,14 @@ class DeleteRecorder(http.server.BaseHTTPRequestHandler):
         self.send_header("Content-Length", "0")
         self.end_headers()
 
+    def do_GET(self):
+        # The public schema (the deployment's Catalog revision, #1016); any other read is "no such job" (the 404 check).
+        body = json.dumps({"schema": {"revision": "rev-1"}}).encode() if self.path == "/api/v1/schema" else b""
+        self.send_response(200 if body else 404)
+        self.send_header("Content-Length", str(len(body)))
+        self.end_headers()
+        self.wfile.write(body)
+
     def log_message(self, *args):
         pass
 
@@ -902,6 +910,9 @@ class DeleteRecorder(http.server.BaseHTTPRequestHandler):
 class MeshyCleanupTest(unittest.TestCase):
     EVIDENCE = {"cleanup": [{"task_id": "child", "path": "/openapi/v1/remesh"}, {"task_id": "preview", "path": "/openapi/v2/text-to-3d"},
                             {"task_id": "lost", "path": "/openapi/v1/convert"}, {"task_id": "pathless", "path": ""}]}
+    CONFIRMED = {"steps": [{"task_id": "child", "offering": "meshy/processing/remesh"},
+                           {"task_id": "preview", "offering": "meshy/meshy-t2.5/text-to-3d"}],
+                 "catalog_revision": "rev-1", "script_catalog_revision": "rev-1"}
     MAP = {"child": ["c1"], "preview": ["p1", "r1"], "pathless": ["x"]}
 
     def test_the_plan_deletes_dependents_first_and_the_refine_before_its_preview(self):
@@ -938,11 +949,12 @@ class MeshyCleanupTest(unittest.TestCase):
         base = self.serve()
         DeleteRecorder.answers = {"/openapi/v1/remesh/c1": 404}      # already gone is fine
         with Directory() as directory:
-            evidence = write(directory, "e.json", json.dumps({"cleanup": self.EVIDENCE["cleanup"][:2]}).encode())
+            evidence = write(directory, "e.json", json.dumps({**self.CONFIRMED, "cleanup": self.EVIDENCE["cleanup"][:2]}).encode())
             remote = write(directory, "m.json", json.dumps(self.MAP).encode())
             out = io.StringIO()
             with contextlib.redirect_stdout(out):
-                code = meshy.main(["--cleanup", evidence, "--remote-ids", remote], {"MESHY_API_KEY": "fake-key", "MESHY_BASE_URL": base})
+                code = meshy.main(["--cleanup", evidence, "--remote-ids", remote],
+                                  {"MESHY_API_KEY": "fake-key", "MESHY_BASE_URL": base, "BASE": base})
         self.assertEqual(code, 0)
         self.assertEqual([path for path, _ in DeleteRecorder.log],
                          ["/openapi/v1/remesh/c1", "/openapi/v2/text-to-3d/r1", "/openapi/v2/text-to-3d/p1"])
@@ -953,10 +965,11 @@ class MeshyCleanupTest(unittest.TestCase):
         base = self.serve()
         DeleteRecorder.answers = {"/openapi/v1/remesh/c1": 409}
         with Directory() as directory:
-            evidence = write(directory, "e.json", json.dumps({"cleanup": self.EVIDENCE["cleanup"][:1]}).encode())
+            evidence = write(directory, "e.json", json.dumps({**self.CONFIRMED, "cleanup": self.EVIDENCE["cleanup"][:1]}).encode())
             remote = write(directory, "m.json", json.dumps(self.MAP).encode())
             with contextlib.redirect_stdout(io.StringIO()):
-                code = meshy.main(["--cleanup", evidence, "--remote-ids", remote], {"MESHY_API_KEY": "k", "MESHY_BASE_URL": base})
+                code = meshy.main(["--cleanup", evidence, "--remote-ids", remote],
+                                  {"MESHY_API_KEY": "k", "MESHY_BASE_URL": base, "BASE": base})
         self.assertEqual(code, 1)
         self.assertEqual(len(DeleteRecorder.log), 1)
 

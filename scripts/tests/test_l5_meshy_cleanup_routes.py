@@ -1,0 +1,288 @@
+#!/usr/bin/env python3
+"""Offline tests for the Meshy clean-up route confirmation (#1016, from the #1004 review).
+
+The clean-up used to delete on the routes recorded in the evidence. Those routes come from the script's own table, so a
+script run against a deployment whose Catalog differs (a new script on an old deployment) records the wrong route, and
+the 404 of a DELETE on a wrong route read as "already deleted": the upstream job stayed, still billed or counted.
+
+What is covered, with a loopback stub for both Plinth (GET /api/v1/schema) and Meshy (DELETE and read-only GET), no real
+upstream, no register entry state:
+  1. the evidence records the Catalog revision of the deployment that created the jobs and the revision of the script's
+     own checkout;
+  2. a clean-up whose deployment is not the one that created the jobs, whose script was built against another Catalog,
+     or whose evidence records no revision (old evidence) sends no DELETE, names the jobs, says what to do and exits non-0;
+  3. a 404 on DELETE is "gone" only after the other route of the same job (or nothing else to try) agrees; an unreadable
+     or contradicting answer is reported and exits non-0.
+"""
+import contextlib
+import http.server
+import importlib.util
+import io
+import json
+import os
+import pathlib
+import sys
+import tempfile
+import threading
+import types
+import unittest
+from unittest import mock
+
+sys.dont_write_bytecode = True
+ROOT = pathlib.Path(__file__).resolve().parents[2]
+SMOKE = ROOT / "scripts" / "smoke"
+if str(SMOKE) not in sys.path:
+    sys.path.insert(0, str(SMOKE))
+
+
+def load(name, filename):
+    spec = importlib.util.spec_from_file_location(name, SMOKE / filename)
+    module = importlib.util.module_from_spec(spec)
+    spec.loader.exec_module(module)
+    return module
+
+
+meshy = load("smoke_l5_meshy_endpoints_1016", "smoke-l5-meshy-endpoints.py")
+
+REVISION = "2026-12-09.1000.1"
+
+
+def stub(schema_status=200, revision=REVISION, deletes=None, reads=None):
+    """A loopback server that is both Plinth (the public schema) and Meshy (DELETE, read-only GET). Returns (base, log):
+    `log` collects (method, path); `deletes` and `reads` map a path to its status (default 200)."""
+    log = []
+    deletes, reads = deletes or {}, reads or {}
+
+    class Handler(http.server.BaseHTTPRequestHandler):
+        def answer(self, status, body=b""):
+            self.send_response(status)
+            self.send_header("Content-Length", str(len(body)))
+            self.end_headers()
+            self.wfile.write(body)
+
+        def do_DELETE(self):
+            log.append(("DELETE", self.path))
+            self.answer(deletes.get(self.path, 200))
+
+        def do_GET(self):
+            log.append(("GET", self.path))
+            if self.path == "/api/v1/schema":
+                body = json.dumps({"schema": {"revision": revision}}).encode()
+                return self.answer(schema_status, body if schema_status == 200 else b"")
+            self.answer(reads.get(self.path, 200))
+
+        def log_message(self, *args):
+            pass
+
+    server = http.server.HTTPServer(("127.0.0.1", 0), Handler)
+    threading.Thread(target=server.serve_forever, daemon=True).start()
+    return f"http://127.0.0.1:{server.server_address[1]}", log, server
+
+
+def evidence_for(offering=meshy.T25_IMAGE, task_id="img", **override):
+    path = meshy.UPSTREAM_PATH[offering]
+    document = {"steps": [{"step": "s", "task_id": task_id, "offering": offering}], "cleanup_order": [task_id],
+                "cleanup": [{"task_id": task_id, "path": path}],
+                "cleanup_api_versions": {task_id: meshy.route_version(path)},
+                "catalog_revision": REVISION, "script_catalog_revision": REVISION}
+    document.update(override)
+    return {key: value for key, value in document.items() if value is not None}
+
+
+class CleanupCase(unittest.TestCase):
+    def serve(self, **options):
+        base, log, server = stub(**options)
+        self.addCleanup(lambda: (server.shutdown(), server.server_close()))
+        return base, log
+
+    def run_cleanup(self, base, evidence, remote_ids, environ=None):
+        with tempfile.TemporaryDirectory() as directory:
+            evidence_path = os.path.join(directory, "evidence.json")
+            remote_path = os.path.join(directory, "remote.json")
+            with open(evidence_path, "w", encoding="utf-8") as handle:
+                json.dump(evidence, handle)
+            with open(remote_path, "w", encoding="utf-8") as handle:
+                json.dump(remote_ids, handle)
+            out, err = io.StringIO(), io.StringIO()
+            env = {"MESHY_API_KEY": "fake-key", "MESHY_BASE_URL": base, "BASE": base} if environ is None else environ
+            with contextlib.redirect_stdout(out), contextlib.redirect_stderr(err):
+                code = meshy.main(["--cleanup", evidence_path, "--remote-ids", remote_path], env)
+        return code, out.getvalue() + err.getvalue()
+
+    def assertNothingDeleted(self, log, code, text, remote_id, reason):
+        """The three situations of the issue share one contract: no DELETE, the job named, the next step said, exit non-0."""
+        self.assertNotEqual(code, 0, text)
+        self.assertEqual([entry for entry in log if entry[0] == "DELETE"], [], text)
+        self.assertIn(reason, text)
+        self.assertIn("img", text)
+        self.assertIn(remote_id, text)
+        self.assertIn("NOT deleted", text)
+        self.assertIn("NEXT:", text)
+        self.assertNotIn("fake-key", text)
+
+
+class RouteConfirmationTest(CleanupCase):
+    def test_a_confirmed_route_deletes_on_the_recorded_route(self):
+        base, log = self.serve()
+        code, text = self.run_cleanup(base, evidence_for(), {"img": ["j1"]})
+        self.assertEqual(code, 0, text)
+        self.assertEqual([entry for entry in log if entry[0] == "DELETE"], [("DELETE", "/openapi/v2/tasks/j1")])
+
+    def test_a_deployment_that_changed_since_the_run_deletes_nothing(self):
+        base, log = self.serve(revision="2026-12-10.1.1")
+        code, text = self.run_cleanup(base, evidence_for(), {"img": ["j1", "j2"]})
+        self.assertNothingDeleted(log, code, text, "j2", "route cannot be confirmed")
+        self.assertIn("j1", text)
+        self.assertIn(REVISION, text)
+        self.assertIn("2026-12-10.1.1", text)
+
+    def test_a_script_built_against_another_catalog_than_the_deployment_deletes_nothing(self):
+        # The #944 case: a new script (v2 routes) ran against a deployment that still sent v1; the recorded routes are
+        # the script's inference, and the deployment is unchanged since, so only the two recorded revisions tell.
+        base, log = self.serve()
+        evidence = evidence_for(script_catalog_revision="2026-11-01.1.1")
+        code, text = self.run_cleanup(base, evidence, {"img": ["j1"]})
+        self.assertNothingDeleted(log, code, text, "j1", "route cannot be confirmed")
+        self.assertIn("2026-11-01.1.1", text)
+
+    def test_old_evidence_without_a_revision_deletes_nothing(self):
+        base, log = self.serve()
+        for evidence in (evidence_for(catalog_revision=None, script_catalog_revision=None),
+                         evidence_for(catalog_revision=None),
+                         evidence_for(script_catalog_revision=None),
+                         evidence_for(catalog_revision="", script_catalog_revision="")):
+            del log[:]
+            code, text = self.run_cleanup(base, evidence, {"img": ["j1"]})
+            self.assertNothingDeleted(log, code, text, "j1", "route cannot be confirmed")
+
+    def test_old_evidence_without_any_route_is_not_read_with_a_guessed_route(self):
+        base, log = self.serve()
+        old = {"steps": [{"task_id": "img", "offering": meshy.T25_IMAGE}], "cleanup_order": ["img"]}
+        code, text = self.run_cleanup(base, old, {"img": ["j1"]})
+        self.assertNothingDeleted(log, code, text, "j1", "route cannot be confirmed")
+
+    def test_a_deployment_that_cannot_be_read_deletes_nothing(self):
+        base, log = self.serve(schema_status=500)
+        code, text = self.run_cleanup(base, evidence_for(), {"img": ["j1"]})
+        self.assertNothingDeleted(log, code, text, "j1", "route cannot be confirmed")
+
+    def test_no_deployment_address_deletes_nothing(self):
+        base, log = self.serve()
+        code, text = self.run_cleanup(base, evidence_for(), {"img": ["j1"]},
+                                      environ={"MESHY_API_KEY": "fake-key", "MESHY_BASE_URL": base})
+        self.assertNothingDeleted(log, code, text, "j1", "route cannot be confirmed")
+        self.assertIn("BASE", text)
+
+    def test_a_job_with_no_upstream_id_is_still_reported_when_the_route_is_unconfirmed(self):
+        base, log = self.serve(revision="other")
+        code, text = self.run_cleanup(base, evidence_for(), {})
+        self.assertNotEqual(code, 0, text)
+        self.assertEqual(log.count(("DELETE", "/openapi/v2/tasks/j1")), 0)
+        self.assertIn("img", text)
+
+
+class NotFoundTest(CleanupCase):
+    ANOTHER = "/openapi/v1/image-to-3d/j1"
+
+    def deletes(self, log):
+        return [entry for entry in log if entry[0] == "DELETE"]
+
+    def test_a_404_with_the_job_alive_on_the_other_route_is_reported_not_taken_as_deleted(self):
+        base, log = self.serve(deletes={"/openapi/v2/tasks/j1": 404}, reads={self.ANOTHER: 200})
+        code, text = self.run_cleanup(base, evidence_for(), {"img": ["j1"]})
+        self.assertNotEqual(code, 0, text)
+        self.assertEqual(self.deletes(log), [("DELETE", "/openapi/v2/tasks/j1")])    # sent once, never retried
+        self.assertIn(("GET", self.ANOTHER), log)                                     # read-only probe, no second DELETE
+        self.assertIn("FAIL: DELETE img", text)
+        self.assertIn("/openapi/v1/image-to-3d", text)
+        self.assertIn("NOT deleted", text)
+        self.assertIn("NEXT:", text)
+        self.assertIn("j1", text)
+
+    def test_a_404_whose_other_route_cannot_be_read_is_reported(self):
+        base, log = self.serve(deletes={"/openapi/v2/tasks/j1": 404}, reads={self.ANOTHER: 500})
+        code, text = self.run_cleanup(base, evidence_for(), {"img": ["j1"]})
+        self.assertNotEqual(code, 0, text)
+        self.assertIn("FAIL: DELETE img", text)
+        self.assertIn("cannot tell", text)
+        self.assertIn("NEXT:", text)
+        self.assertEqual(len(self.deletes(log)), 1)
+
+    def test_a_404_on_both_routes_is_gone(self):
+        base, log = self.serve(deletes={"/openapi/v2/tasks/j1": 404}, reads={self.ANOTHER: 404})
+        code, text = self.run_cleanup(base, evidence_for(), {"img": ["j1"]})
+        self.assertEqual(code, 0, text)
+        self.assertIn("PASS: DELETE img", text)
+        self.assertIn("gone", text)
+
+    def test_a_404_on_the_only_route_an_offering_has_is_gone_and_says_so(self):
+        offering = meshy.T25_TEXT
+        self.assertEqual(meshy.UPSTREAM_PATH[offering], meshy.LEGACY_V1_PATH[offering])
+        base, log = self.serve(deletes={"/openapi/v2/text-to-3d/j1": 404})
+        code, text = self.run_cleanup(base, evidence_for(offering), {"img": ["j1"]})
+        self.assertEqual(code, 0, text)
+        self.assertIn("only route", text)
+        self.assertEqual([entry for entry in log if entry[0] == "GET" and entry[1] != "/api/v1/schema"], [])
+
+    def test_a_404_for_a_job_whose_offering_is_unknown_is_reported(self):
+        # An evidence file with a recorded path but no step to name the Offering: no other route can be tried.
+        evidence = evidence_for(steps=None)
+        base, log = self.serve(deletes={"/openapi/v2/tasks/j1": 404})
+        code, text = self.run_cleanup(base, evidence, {"img": ["j1"]})
+        self.assertNotEqual(code, 0, text)
+        self.assertIn("FAIL: DELETE img", text)
+        self.assertIn("NEXT:", text)
+
+    def test_other_statuses_are_still_one_failed_delete(self):
+        base, log = self.serve(deletes={"/openapi/v2/tasks/j1": 409})
+        code, text = self.run_cleanup(base, evidence_for(), {"img": ["j1"]})
+        self.assertEqual(code, 1, text)
+        self.assertEqual(self.deletes(log), [("DELETE", "/openapi/v2/tasks/j1")])
+
+
+class EvidenceRecordsTest(unittest.TestCase):
+    def context(self, status=200, data=None):
+        calls = []
+
+        def call(method, path, body=None, headers=None, timeout=60):
+            calls.append((method, path))
+            return status, data
+
+        return types.SimpleNamespace(api=types.SimpleNamespace(json=call)), calls
+
+    def evidence(self):
+        return {"steps": [{"task_id": "a", "offering": meshy.T25_IMAGE}], "cleanup_order": ["a"]}
+
+    def test_the_evidence_records_the_deployed_and_the_checkout_revision(self):
+        ctx, calls = self.context(data={"schema": {"revision": "deployed-1"}})
+        evidence = self.evidence()
+        with mock.patch.object(meshy, "checkout_catalog_revision", lambda: "checkout-1"):
+            meshy.add_cleanup(ctx, None, evidence)
+        self.assertEqual((evidence["catalog_revision"], evidence["script_catalog_revision"]), ("deployed-1", "checkout-1"))
+        self.assertEqual(calls, [("GET", "/api/v1/schema")])
+
+    def test_an_unreadable_schema_records_an_empty_revision_not_a_guess(self):
+        for ctx, _ in (self.context(status=500, data={}), self.context(data={"schema": {}}), self.context(data=None)):
+            evidence = self.evidence()
+            with mock.patch.object(meshy, "checkout_catalog_revision", lambda: "checkout-1"):
+                meshy.add_cleanup(ctx, None, evidence)
+            self.assertEqual(evidence["catalog_revision"], "")
+
+    def test_a_run_that_cannot_confirm_its_routes_says_so_before_the_clean_up_does(self):
+        ctx, _ = self.context(data={"schema": {"revision": "deployed-1"}})
+        out = io.StringIO()
+        with mock.patch.object(meshy, "checkout_catalog_revision", lambda: "checkout-2"), contextlib.redirect_stdout(out):
+            meshy.add_cleanup(ctx, None, self.evidence())
+        self.assertIn("NOTICE", out.getvalue())
+        self.assertIn("checkout-2", out.getvalue())
+        self.assertIn("deployed-1", out.getvalue())
+
+    def test_the_checkout_revision_is_the_application_revision_of_the_default_catalog(self):
+        with open(ROOT / "internal" / "catalog" / "default_catalog.json", encoding="utf-8") as handle:
+            expected = json.load(handle)["application"]["revision"]
+        self.assertTrue(expected)
+        self.assertEqual(meshy.checkout_catalog_revision(), expected)
+
+
+if __name__ == "__main__":
+    unittest.main()
