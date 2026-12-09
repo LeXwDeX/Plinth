@@ -681,7 +681,6 @@ class EvidenceRouteTest(unittest.TestCase):
         self.assertEqual(evidence["cleanup_api_versions"], {"d": "", "c": "v1", "b": "v2", "a": meshy.route_version(meshy.UPSTREAM_PATH[meshy.T25_IMAGE])})
         for entry in evidence["cleanup"]:
             self.assertEqual(meshy.route_version(entry["path"]) or "", evidence["cleanup_api_versions"][entry["task_id"]])
-        self.assertEqual(meshy.cleanup_notices(evidence), [])
 
     def test_the_route_version_is_read_from_the_path(self):
         self.assertEqual(meshy.route_version("/openapi/v2/tasks"), "v2")
@@ -695,25 +694,21 @@ class EvidenceRouteTest(unittest.TestCase):
         self.assertEqual(meshy.LEGACY_V1_PATH[meshy.T25_TEXT], "/openapi/v2/text-to-3d")
         self.assertEqual(set(meshy.LEGACY_V1_PATH), set(meshy.UPSTREAM_PATH))
 
-    def test_old_evidence_with_a_recorded_path_deletes_on_that_path_and_says_so(self):
+    def test_the_plan_of_old_evidence_with_a_recorded_path_keeps_that_path(self):
+        # The plan itself is pure; whether it may run at all is route_unconfirmed's call (#1016, test_l5_meshy_cleanup_routes).
         evidence = {"cleanup": [{"task_id": "img", "path": "/openapi/v1/image-to-3d"}]}
         plan, problems = meshy.cleanup_plan(evidence, {"img": ["j1"]})
         self.assertEqual((plan, problems), ([("img", "/openapi/v1/image-to-3d/j1")], []))
-        notices = meshy.cleanup_notices(evidence)
-        self.assertEqual(len(notices), 1)
-        self.assertIn("no api_version", notices[0])
+        self.assertIn("no Catalog revision", meshy.route_unconfirmed(evidence, "any"))
 
-    def test_old_evidence_without_a_route_is_read_as_v1_never_as_the_current_route(self):
+    def test_old_evidence_without_a_route_is_never_read_with_a_guessed_route(self):
+        # #1016: before this the pre-#943 table was assumed here ("a 404 there may mean ..."); the clean-up now reports.
         evidence = {"steps": [{"task_id": "img", "offering": meshy.T25_IMAGE}, {"task_id": "mv", "offering": meshy.MULTIVIEW},
                               {"task_id": "txt", "offering": meshy.T25_TEXT}],
                     "cleanup_order": ["txt", "mv", "img"]}
         plan, problems = meshy.cleanup_plan(evidence, {"img": ["a"], "mv": ["b"], "txt": ["c"]})
-        self.assertEqual(problems, [])
-        self.assertEqual(plan, [("txt", "/openapi/v2/text-to-3d/c"), ("mv", "/openapi/v1/multi-image-to-3d/b"),
-                                ("img", "/openapi/v1/image-to-3d/a")])
-        text = " ".join(meshy.cleanup_notices(evidence))
-        self.assertIn("img: no route recorded, assuming the route before #943 (/openapi/v1/image-to-3d;", text)
-        self.assertIn("a 404 there may mean", text)
+        self.assertEqual(plan, [])
+        self.assertEqual(problems, ["txt: no upstream path", "mv: no upstream path", "img: no upstream path"])
 
     def test_evidence_with_nothing_to_go_on_deletes_nothing(self):
         for evidence in ({}, {"cleanup": []}, {"cleanup": [{"task_id": "x", "path": ""}]},
@@ -728,9 +723,8 @@ class EvidenceRouteTest(unittest.TestCase):
         self.assertIn("does not match its api_version v1", problems[0])
         agreeing = {"cleanup": [{"task_id": "img", "path": "/openapi/v2/tasks"}], "cleanup_api_versions": {"img": "v2"}}
         self.assertEqual(meshy.cleanup_plan(agreeing, {"img": ["j"]}), ([("img", "/openapi/v2/tasks/j")], []))
-        self.assertEqual(meshy.cleanup_notices(agreeing), [])
 
-    def test_the_cleanup_command_prints_the_notice_and_deletes_on_the_recorded_route(self):
+    def test_the_cleanup_command_deletes_nothing_for_old_evidence_and_says_what_to_do(self):
         Deleted.log = []
         server = http.server.HTTPServer(("127.0.0.1", 0), Deleted)
         threading.Thread(target=server.serve_forever, daemon=True).start()
@@ -746,9 +740,10 @@ class EvidenceRouteTest(unittest.TestCase):
             out = io.StringIO()
             with contextlib.redirect_stdout(out):
                 code = meshy.main(["--cleanup", evidence, "--remote-ids", remote], {"MESHY_API_KEY": "k", "MESHY_BASE_URL": base})
-        self.assertEqual(code, 0)
-        self.assertEqual(Deleted.log, ["/openapi/v1/image-to-3d/j1"])
-        self.assertIn("NOTICE:", out.getvalue())
+        self.assertEqual(code, 1)
+        self.assertEqual(Deleted.log, [])
+        self.assertIn("NOT deleted", out.getvalue())
+        self.assertIn("NEXT:", out.getvalue())
 
     def test_a_declared_run_writes_its_declaration_into_the_evidence(self):
         entry = {"id": "hyper3d-x/rodin", "provider": "hyper3d", "api": "api-v2", "endpoints": ["POST /rodin"], "status": "gap"}
