@@ -50,6 +50,15 @@ describe('page drag tracking without a mounted layer (#1027)', () => {
     expect(isOutsideFileDrag(['Files'])).toBe(true);
   });
 
+  it('a dragstart that a handler cancelled (no drag, no dragend) does not block later outside drags', async () => {
+    document.body.innerHTML = '<img id="a">';
+    const a = document.getElementById('a')!;
+    a.addEventListener('dragstart', (event) => event.preventDefault());
+    a.dispatchEvent(new Event('dragstart', { bubbles: true, cancelable: true }));
+    await new Promise((resolve) => { setTimeout(resolve, 0); });
+    expect(isOutsideFileDrag(['Files'])).toBe(true);
+  });
+
   it('the composer reads the same answer: a picture of the page is not files from the system, a card still is a card', () => {
     document.body.innerHTML = '<img id="a">';
     const a = document.getElementById('a')!;

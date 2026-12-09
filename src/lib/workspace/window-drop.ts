@@ -40,7 +40,13 @@ export function notePageDragEnd(): void {
 
 // Capture phase: a `dragstart` handler of the app that stops propagation cannot hide the drag from the record.
 if (typeof document !== 'undefined') {
-  document.addEventListener('dragstart', (event) => { notePageDragStart(event.target); }, true);
+  document.addEventListener('dragstart', (event) => {
+    notePageDragStart(event.target);
+    // A drag that a later handler cancels never starts and sends no `dragend`; once the dispatch is over, forget it,
+    // or every later outside file would be taken for a page drag and left to the browser to open.
+    const source = pageDragSource;
+    setTimeout(() => { if (event.defaultPrevented && pageDragSource === source) notePageDragEnd(); }, 0);
+  }, true);
   document.addEventListener('dragend', notePageDragEnd, true);
 }
 

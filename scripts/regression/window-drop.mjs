@@ -113,12 +113,12 @@ async function run(engine) {
   await sleep(2500);
   rec(await layers() === before + 2, label('BOARD 图片落在顶栏右半：放入画板'));
   // INTERNAL #1027 页面内 <img> 拖动：不被画板与输入区当作外部文件
+  // A plain <img> of the page with no drag handler of its own (an attachment chip is a card drag source, and its handler
+  // needs the DataTransfer a synthetic dragstart does not carry).
   const pageDrag = (type) => page.evaluate((type) => {
-    const image = document.querySelector('[data-testid="composer-attachment-chip"] img') || document.querySelector('img[data-rg-internal]');
-    image.dispatchEvent(new DragEvent(type, { bubbles: true, cancelable: true }));
+    document.querySelector('img[data-rg-internal]').dispatchEvent(new DragEvent(type, { bubbles: true, cancelable: true }));
   }, type);
   await page.evaluate(() => {
-    if (document.querySelector('[data-testid="composer-attachment-chip"] img')) return;
     const image = document.createElement('img'); image.setAttribute('data-rg-internal', '1'); image.alt = ''; image.src = 'data:image/gif;base64,R0lGODlhAQABAAAAACw='; document.body.appendChild(image);
   });
   const boardPoint = [900, 400];
@@ -147,9 +147,7 @@ async function run(engine) {
   // The drag source left the page with no dragend (a list re-rendered under the drag): the next outside file is still taken.
   await pageDrag('dragstart');
   await page.evaluate(() => { document.querySelectorAll('img[data-rg-internal]').forEach((image) => image.remove()); });
-  const chipImage = await page.evaluate(() => Boolean(document.querySelector('[data-testid="composer-attachment-chip"] img')));
-  if (!chipImage) rec(await fire('dragover', ...boardPoint, await transfer(['png'])), label('INTERNAL 拖动源离开文档且没有 dragend：下一次外部文件拖入仍被接管'));
-  else await pageDrag('dragend');
+  rec(await fire('dragover', ...boardPoint, await transfer(['png'])), label('INTERNAL 拖动源离开文档且没有 dragend：下一次外部文件拖入仍被接管'));
   await page.keyboard.press('Escape');
   // An outside drop on the board still places the picture (unchanged by #1027).
   await fire('drop', ...boardPoint, await transfer(['png']));
