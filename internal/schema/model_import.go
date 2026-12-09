@@ -20,6 +20,8 @@ var importReasons = []string{
 	// Conversion: the file is not usable as a static model.
 	"corrupt", "draco", "meshopt", "required_extension", "external_buffer",
 	"no_geometry", "unsupported_transform", "corrupt_texture",
+	// An FBX the reader cannot open for its version (#956).
+	"fbx_version",
 	// Conversion: a declared budget was exceeded.
 	"limit_size", "limit_geometry", "limit_nodes", "limit_work", "limit_texture", "limit_text",
 	// The converter produced something the static model profile refuses, or

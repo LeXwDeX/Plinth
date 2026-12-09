@@ -4,6 +4,8 @@ import (
 	"os"
 	"path/filepath"
 	"testing"
+
+	"github.com/LeXwDeX/Plinth/internal/testutil/fbxfixture"
 )
 
 // PLINTH_FBX_DUMP=<dir> writes the generated fixtures to disk for inspection with other tools.
@@ -16,24 +18,24 @@ func TestDumpFixtures(t *testing.T) {
 		if os.Getenv("PLINTH_FBX_DUMP_BIG") == "" {
 			break
 		}
-		raw, _ := bigGridFBX(100<<20, mode)
+		raw, _ := fbxfixture.BigGrid(100<<20, mode)
 		if err := os.WriteFile(filepath.Join(dir, name), raw, 0o600); err != nil {
 			t.Fatal(err)
 		}
 	}
 	if os.Getenv("PLINTH_FBX_DUMP_BIG") != "" {
-		heavy := map[string]sceneOpts{
-			"big-texture.fbx":   {skin: true, texture: true, zUp: true, texBytes: 95 << 20},
-			"big-animation.fbx": {skin: true, zUp: true, animKeys: 8_000_000},
+		heavy := map[string]fbxfixture.SceneOpts{
+			"big-texture.fbx":   {Skin: true, Texture: true, ZUp: true, TexBytes: 95 << 20},
+			"big-animation.fbx": {Skin: true, ZUp: true, AnimKeys: 8_000_000},
 		}
 		for name, ho := range heavy {
-			if err := os.WriteFile(filepath.Join(dir, name), binaryFixture(ho), 0o600); err != nil {
+			if err := os.WriteFile(filepath.Join(dir, name), fbxfixture.Binary(ho), 0o600); err != nil {
 				t.Fatal(err)
 			}
 		}
 	}
-	o := sceneOpts{skin: true, texture: true, zUp: true, unitCM: 1}
-	for name, raw := range map[string][]byte{"skinned-binary.fbx": binaryFixture(o), "skinned-ascii.fbx": asciiFixture(o)} {
+	o := fbxfixture.SceneOpts{Skin: true, Texture: true, ZUp: true, UnitCM: 1}
+	for name, raw := range map[string][]byte{"skinned-binary.fbx": fbxfixture.Binary(o), "skinned-ascii.fbx": fbxfixture.ASCII(o)} {
 		if err := os.WriteFile(filepath.Join(dir, name), raw, 0o600); err != nil {
 			t.Fatal(err)
 		}

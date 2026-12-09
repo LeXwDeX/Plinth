@@ -24,7 +24,7 @@ func TestDefaultImportLimitsEqualTheFormerHardcodedValues(t *testing.T) {
 	if err := json.Unmarshal(offering.ProviderOptions, &options); err != nil {
 		t.Fatal(err)
 	}
-	if options.MaxTextLineBytes != 64<<10 || options.MaxFaceVertices != 1<<14 || options.MaxPLYHeaderItems != 64 || options.MaxSkinSets != 8 {
+	if options.MaxTextLineBytes != 64<<10 || options.MaxFaceVertices != 1<<14 || options.MaxPLYHeaderItems != 64 || options.MaxSkinSets != 8 || options.MaxFBXMemoryPages != 24576 {
 		t.Fatalf("default import limits = %+v", options)
 	}
 	if err := options.ValidateImportLimits(); err != nil {
@@ -58,6 +58,10 @@ func TestImportLimitsAreValidatedAtLoad(t *testing.T) {
 		{"no skin set limit", func(t *testing.T, d map[string]any) { declare(t, d)["max_skin_sets"] = 0 }},
 		{"a skin set limit above the ceiling", func(t *testing.T, d map[string]any) { declare(t, d)["max_skin_sets"] = 1000 }},
 		{"a limit that is not a number", func(t *testing.T, d map[string]any) { declare(t, d)["max_skin_sets"] = "8" }},
+		{"no FBX memory ceiling", func(t *testing.T, d map[string]any) { delete(declare(t, d), "max_fbx_memory_pages") }},
+		{"an FBX memory ceiling below the floor", func(t *testing.T, d map[string]any) { declare(t, d)["max_fbx_memory_pages"] = 2047 }},
+		// The module itself can grow to 32768 pages only; a larger value would never apply.
+		{"an FBX memory ceiling above the module's own maximum", func(t *testing.T, d map[string]any) { declare(t, d)["max_fbx_memory_pages"] = 32769 }},
 	}
 	for _, test := range cases {
 		t.Run(test.name, func(t *testing.T) {
@@ -78,6 +82,7 @@ func TestImportLimitsAreAdjustableAndImportOnly(t *testing.T) {
 		options := importOfferingDocument(t, document)["provider_options"].(map[string]any)
 		options["max_text_line_bytes"], options["max_face_vertices"] = 1<<20, 4096
 		options["max_ply_header_items"], options["max_skin_sets"] = 128, 16
+		options["max_fbx_memory_pages"] = 4096
 	}, &loaded); err != nil {
 		t.Fatalf("limits inside their range were refused: %v", err)
 	}
@@ -86,7 +91,7 @@ func TestImportLimitsAreAdjustableAndImportOnly(t *testing.T) {
 	if err := json.Unmarshal(offering.ProviderOptions, &options); err != nil {
 		t.Fatal(err)
 	}
-	if options.MaxTextLineBytes != 1<<20 || options.MaxFaceVertices != 4096 || options.MaxPLYHeaderItems != 128 || options.MaxSkinSets != 16 {
+	if options.MaxTextLineBytes != 1<<20 || options.MaxFaceVertices != 4096 || options.MaxPLYHeaderItems != 128 || options.MaxSkinSets != 16 || options.MaxFBXMemoryPages != 4096 {
 		t.Fatalf("the declared limits were not frozen into the Offering: %+v", options)
 	}
 	var broken *Catalog
@@ -100,14 +105,24 @@ func TestImportLimitsAreAdjustableAndImportOnly(t *testing.T) {
 	if err == nil || !strings.Contains(err.Error(), "max_skin_sets") {
 		t.Fatalf("an import limit on a container conversion loaded: %v", err)
 	}
+	err = mutateDefaultCatalogLoad(t, func(document map[string]any) {
+		for _, raw := range document["offerings"].([]any) {
+			if offering := raw.(map[string]any); offering["id"] == "local/static-gltf/to-glb" {
+				offering["provider_options"].(map[string]any)["max_fbx_memory_pages"] = 4096
+			}
+		}
+	}, &broken)
+	if err == nil || !strings.Contains(err.Error(), "max_fbx_memory_pages") {
+		t.Fatalf("the FBX memory ceiling on a container conversion loaded: %v", err)
+	}
 }
 
 // The bounds of each range are accepted, written as numbers here so that
 // moving a bound in schema.importLimitRanges fails this test.
 func TestImportLimitRangeBoundsLoad(t *testing.T) {
-	for name, limits := range map[string][4]int{
-		"floors":   {1 << 10, 4, 16, 1},
-		"ceilings": {1 << 20, 1 << 20, 4096, 64},
+	for name, limits := range map[string][5]int{
+		"floors":   {1 << 10, 4, 16, 1, 2048},
+		"ceilings": {1 << 20, 1 << 20, 4096, 64, 32768},
 	} {
 		t.Run(name, func(t *testing.T) {
 			var loaded *Catalog
@@ -115,6 +130,7 @@ func TestImportLimitRangeBoundsLoad(t *testing.T) {
 				options := importOfferingDocument(t, document)["provider_options"].(map[string]any)
 				options["max_text_line_bytes"], options["max_face_vertices"] = limits[0], limits[1]
 				options["max_ply_header_items"], options["max_skin_sets"] = limits[2], limits[3]
+				options["max_fbx_memory_pages"] = limits[4]
 			}, &loaded); err != nil {
 				t.Fatalf("limits %v were refused: %v", limits, err)
 			}

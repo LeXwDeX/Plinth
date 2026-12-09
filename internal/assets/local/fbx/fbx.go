@@ -1,8 +1,10 @@
 // Package fbx runs the pinned ufbx-based static-mesh extractor (extract.wasm)
-// inside wazero. It is the feasibility prototype for #956: the module only
-// parses an FBX scene and returns welded triangle primitives baked at the pose
-// stored in the file; bones, skin weights, animation and blend shapes are
-// reported but never exported. Packing the result into a GLB is the caller's job.
+// inside wazero (#956). The module only parses an FBX scene and returns welded
+// triangle primitives baked at the pose stored in the file; bones, skin weights,
+// animation and blend shapes are reported but never exported. Packing the result
+// into a GLB is the caller's job (internal/assets/modelimport). This is not the
+// structure checker isolation_fbx.go of the parent package, which inspects a
+// delivered binary FBX and extracts nothing.
 package fbx
 
 import (
@@ -37,6 +39,9 @@ const (
 	// to the module's own maximum, so a bigger MemoryPages would not raise the
 	// guest ceiling; reject it instead of measuring under a ceiling that never applied.
 	maxWasmPages uint32 = 32768
+	// MaxMemoryPages is that maximum, for callers that declare a ceiling: a
+	// Product Schema value above it can never apply.
+	MaxMemoryPages = maxWasmPages
 	// maxTriangles keeps the guest's per-part vertex scratch (3 corners x 32-byte
 	// vertex per triangle) below the wasm32 size_t range, so the allocation size
 	// cannot wrap into a small buffer.
@@ -71,8 +76,9 @@ const (
 	FlagNoGeometry     uint32 = 1 << 4
 )
 
-// Limits are the per-call budgets. Values belong in the Product Schema once the
-// converter is wired in; here they only parameterise the feasibility runs.
+// Limits are the per-call budgets. The product fills them from the Product
+// Schema and the static model profile (modelimport.convertFBX); DefaultLimits
+// only parameterises the tests and measurements.
 type Limits struct {
 	MaxInputBytes  uint64        // declared FBX length
 	MaxOutputBytes uint64        // response size, enforced both in wasm and by the host writer
@@ -127,6 +133,12 @@ type Result struct {
 	Primitives    []Primitive
 	Textures      []Texture
 }
+
+// ErrFault marks a failure of the sandbox itself rather than a verdict of the
+// module on the file: a trap, a response that does not follow the protocol or a
+// run that ended without one. Callers report it as an unreadable file; it is
+// never a statement about the host.
+var ErrFault = errors.New("fbx: module fault")
 
 // Error carries the module's status so callers can map it to Schema text.
 type Error struct {
@@ -271,17 +283,17 @@ func Extract(ctx context.Context, fbx []byte, lim Limits) (*Result, error) {
 	}
 	if out.buf.Len() < responseSize {
 		if runErr != nil {
-			return nil, fmt.Errorf("fbx: module failed: %w", runErr)
+			return nil, fmt.Errorf("%w: module failed: %w", ErrFault, runErr)
 		}
-		return nil, errors.New("fbx: short response")
+		return nil, fmt.Errorf("%w: short response", ErrFault)
 	}
 	res, err := decode(out.buf.Bytes())
 	if err != nil {
 		if runErr != nil {
 			// e.g. the host writer hit its bound mid-response: report the cause, not just the truncation.
-			return nil, fmt.Errorf("%w (module: %w)", err, runErr)
+			return nil, fmt.Errorf("%w: %w (module: %w)", ErrFault, err, runErr)
 		}
-		return nil, err
+		return nil, fmt.Errorf("%w: %w", ErrFault, err)
 	}
 	if res.Status != StatusOK {
 		return res, &Error{Status: res.Status, Message: res.Message}

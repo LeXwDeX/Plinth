@@ -205,6 +205,7 @@ var importFormats = []ImportFormat{
 	{ID: "obj", Extension: ".obj", MediaType: "model/obj"},
 	{ID: "stl", Extension: ".stl", MediaType: "model/stl"},
 	{ID: "ply", Extension: ".ply", MediaType: "model/ply"},
+	{ID: "fbx", Extension: ".fbx", MediaType: "model/fbx"},
 }
 
 // ImportFormats lists the importable source formats.

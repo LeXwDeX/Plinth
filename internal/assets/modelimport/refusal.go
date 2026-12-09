@@ -65,7 +65,7 @@ func (r *Refusal) Class() Class {
 	switch r.Reason {
 	case "limit_size", "limit_geometry", "limit_nodes", "limit_work", "limit_texture", "limit_text":
 		return ClassLimit
-	case "unsupported_format", "draco", "meshopt", "required_extension", "unsupported_transform", "version":
+	case "unsupported_format", "draco", "meshopt", "required_extension", "unsupported_transform", "version", "fbx_version":
 		return ClassUnsupported
 	case "unavailable":
 		return ClassUnavailable

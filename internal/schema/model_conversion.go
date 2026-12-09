@@ -57,17 +57,24 @@ type ModelConversionOptions struct {
 	// triangulation expands; MaxPLYHeaderItems the elements of a PLY header and
 	// the properties of one element; MaxSkinSets the JOINTS_n/WEIGHTS_n sets of
 	// one skinned primitive.
-	MaxTextLineBytes  int64             `json:"max_text_line_bytes,omitempty"`
-	MaxFaceVertices   int64             `json:"max_face_vertices,omitempty"`
-	MaxPLYHeaderItems int64             `json:"max_ply_header_items,omitempty"`
-	MaxSkinSets       int64             `json:"max_skin_sets,omitempty"`
+	MaxTextLineBytes  int64 `json:"max_text_line_bytes,omitempty"`
+	MaxFaceVertices   int64 `json:"max_face_vertices,omitempty"`
+	MaxPLYHeaderItems int64 `json:"max_ply_header_items,omitempty"`
+	MaxSkinSets       int64 `json:"max_skin_sets,omitempty"`
+	// MaxFBXMemoryPages (#956) is the linear memory, in 64 KiB pages, the FBX
+	// reader may use for one conversion: the whole ceiling of its sandbox. Half
+	// of it is the budget of the reader's own parse allocations, so a few KiB of
+	// compressed data cannot grow past it. Declared for the import direction
+	// only, inside importLimitRanges; Go keeps no default.
+	MaxFBXMemoryPages int64             `json:"max_fbx_memory_pages,omitempty"`
 	ProfileLimits     *ModelInputLimits `json:"profile_limits,omitempty"`
 }
 
 // ImportLimitRange is the closed interval Catalog accepts for one import limit.
 type ImportLimitRange struct{ Min, Max int64 }
 
-// importLimitRanges are the safe intervals of the four import limits, keyed by
+// importLimitRanges are the safe intervals of the import limits (the four of
+// #1029 and the FBX memory ceiling of #956), keyed by
 // their provider_options name. They bound what an operator may declare, not
 // what a person may import. The floor keeps a limit from refusing the common
 // files: four corners take the quads modeling tools export, sixteen header
@@ -85,16 +92,25 @@ var importLimitRanges = map[string]ImportLimitRange{
 	"max_face_vertices":    {Min: 4, Max: 1 << 20},
 	"max_ply_header_items": {Min: 16, Max: 4096},
 	"max_skin_sets":        {Min: 1, Max: 64},
+	// The ceiling is what the FBX reader's WASM module itself declares as its
+	// maximum (2 GiB; fbx.MaxMemoryPages, a test keeps the two equal): a larger
+	// value could never apply. The floor (128 MiB) takes the small files tools
+	// export; a 100 MiB file needs about 15,000 pages.
+	"max_fbx_memory_pages": {Min: 2048, Max: 32768},
 }
 
+// ImportLimitRangeOf returns a copy of the range of one import limit.
+func ImportLimitRangeOf(name string) ImportLimitRange { return importLimitRanges[name] }
+
 // ValidateImportLimits checks the import limits of a declaration: the import
-// direction declares all four inside their range, every other direction none.
+// direction declares every one inside its range, every other direction none.
 func (o ModelConversionOptions) ValidateImportLimits() error {
 	declared := map[string]int64{
 		"max_text_line_bytes":  o.MaxTextLineBytes,
 		"max_face_vertices":    o.MaxFaceVertices,
 		"max_ply_header_items": o.MaxPLYHeaderItems,
 		"max_skin_sets":        o.MaxSkinSets,
+		"max_fbx_memory_pages": o.MaxFBXMemoryPages,
 	}
 	names := make([]string, 0, len(declared))
 	for name := range declared {

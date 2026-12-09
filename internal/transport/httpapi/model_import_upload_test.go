@@ -15,6 +15,7 @@ import (
 	"github.com/LeXwDeX/Plinth/internal/assets/modelinput/modelinputtest"
 	"github.com/LeXwDeX/Plinth/internal/catalog"
 	"github.com/LeXwDeX/Plinth/internal/schema"
+	"github.com/LeXwDeX/Plinth/internal/testutil/fbxfixture"
 )
 
 // importUploadHTTP posts one file with the client's own Content-Type, so a
@@ -138,7 +139,9 @@ func TestModelImportUploadRefusesWithAConcreteReasonAndRegistersNothing(t *testi
 	}{
 		"png bytes named glb": {query, "a.glb", []byte("\x89PNG\r\n\x1a\n0000000000000000"), importReasonText(application, "format_mismatch", "GLB")},
 		"declared length":     {query, "a.glb", truncated, importReasonText(application, "length", "GLB")},
-		"other format":        {query, "a.fbx", []byte("Kaydara FBX Binary  \x00"), importReasonText(application, "unsupported_format", "")},
+		"other format":        {query, "a.usdz", []byte("PK\x03\x04"), importReasonText(application, "unsupported_format", "")},
+		"short fbx":           {query, "a.fbx", []byte("Kaydara FBX Binary  \x00"), importReasonText(application, "truncated", "FBX")},
+		"text named fbx":      {query, "a.fbx", []byte("v 0 0 0\n"), importReasonText(application, "format_mismatch", "FBX")},
 		"glb bytes named obj": {query, "a.obj", modelinputtest.Triangle(modelinputtest.Options{}), importReasonText(application, "format_mismatch", "OBJ")},
 		"text named ply":      {query, "a.ply", []byte("v 0 0 0\n"), importReasonText(application, "format_mismatch", "PLY")},
 		"no extension":        {query, "model", modelinputtest.Triangle(modelinputtest.Options{}), importReasonText(application, "unsupported_format", "")},
@@ -236,7 +239,7 @@ func TestPlainUploadOfARawModelFormatBecomesAnImportSource(t *testing.T) {
 	if en.Code != http.StatusBadRequest || !strings.Contains(en.Body.String(), "is not PLY") {
 		t.Fatalf("en: %d %s", en.Code, en.Body.String())
 	}
-	// FBX and USDZ stay with the model rules until their converters exist: refused, never taken for a picture.
+	// USDZ has no converter and stays with the model rules: refused, never taken for a picture. An FBX takes the import road by its extension (#956), so bytes that are not one are refused by its own signature.
 	for _, name := range []string{"a.fbx", "a.usdz"} {
 		response := importUploadHTTP(t, handler, cookie, application, "", name, "image/png", []byte("0000"))
 		// The model rules' own sentence (Schema `error.unsupported_model_input`), not a picture's.
@@ -285,5 +288,41 @@ func TestModelImportFormatsOnTheLegacyUploadAreNotPictures(t *testing.T) {
 	}
 	if _, total, err := repository.ListOwnedInputAssets(context.Background(), "owner-a", 1, 20); err != nil || total != 0 {
 		t.Fatalf("legacy raw model uploads registered %d assets: %v", total, err)
+	}
+}
+
+// #956: an FBX of either encoding, with a skeleton and an animation, uploads as
+// an import-source by purpose or by its extension alone, stored with the
+// registered media type whatever the client claimed; the file is judged by its
+// signature only, so the import Task gives the verdict on the content.
+func TestModelImportUploadTakesAnFBXByPurposeOrExtension(t *testing.T) {
+	t.Parallel()
+	application := uploadedModelCatalog(t).Application()
+	profile := application.Runtime.InputAssets.ModelImport
+	query := "?" + profile.PurposeParameter + "=" + profile.Purpose
+	module, handler, cookie, _ := grantTestBrowserWithApplication(t, nil, []string{"user"})
+	repository := uploadedModelRepository(t, module)
+	options := fbxfixture.SceneOpts{Skin: true, Texture: true, ZUp: true}
+	for name, test := range map[string]struct {
+		query string
+		data  []byte
+	}{
+		"binary by purpose":   {query, fbxfixture.Binary(options)},
+		"ascii by purpose":    {query, fbxfixture.ASCII(options)},
+		"binary by extension": {"", fbxfixture.Binary(options)},
+		"ascii by extension":  {"", fbxfixture.ASCII(options)},
+		"binary without a UV": {query, fbxfixture.Binary(fbxfixture.SceneOpts{NoUV: true})},
+	} {
+		response := importUploadHTTP(t, handler, cookie, application, test.query, "figure.fbx", "image/png", test.data)
+		if response.Code != http.StatusCreated {
+			t.Fatalf("%s: %d %s", name, response.Code, response.Body.String())
+		}
+		asset, err := repository.GetInputAsset(context.Background(), uploadModelIdentity(t, response, application, false))
+		if err != nil {
+			t.Fatal(err)
+		}
+		if asset.AssetType != schema.ImportSourceAssetType || asset.MediaType != "model/fbx" || asset.Size != int64(len(test.data)) {
+			t.Fatalf("%s: stored identity = %+v", name, asset)
+		}
 	}
 }

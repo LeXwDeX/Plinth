@@ -18,6 +18,7 @@ import (
 	"testing"
 
 	"github.com/LeXwDeX/Plinth/internal/assets/modelinput"
+	"github.com/LeXwDeX/Plinth/internal/testutil/fbxfixture"
 )
 
 // Peak-memory measurement of the import converters (#1030). It is a manual
@@ -38,6 +39,7 @@ var peakCases = map[string]struct{ format, file string }{
 	"glb": {"glb", "glb.glb"}, "obj": {"obj", "obj.obj"}, "stl": {"stl", "stl.stl"},
 	"ply-over": {"ply", "ply-over.ply"}, "ply-ok": {"ply", "ply-ok.ply"},
 	"hostile-color": {"glb", "hostile-color.glb"}, "hostile-skin": {"glb", "hostile-skin.glb"},
+	"fbx": {"fbx", "fbx.fbx"}, "fbx-animated": {"fbx", "fbx-animated.fbx"}, "fbx-deflate": {"fbx", "fbx-deflate.fbx"}, "fbx-ascii": {"fbx", "fbx-ascii.fbx"},
 }
 
 // importPolicy and importBudget are the values the default Schema declares for
@@ -50,7 +52,11 @@ func importPolicy() modelinput.Policy {
 }
 
 func importBudget() Budget {
-	return Budget{MaxWork: 134217728, MaxTextLine: 65536, MaxFaceVertices: 16384, MaxPLYHeaderItems: 64, MaxSkinSets: 8}
+	budget := Budget{MaxWork: 134217728, MaxTextLine: 65536, MaxFaceVertices: 16384, MaxPLYHeaderItems: 64, MaxSkinSets: 8, MaxFBXMemoryPages: 24576}
+	if pages, err := strconv.Atoi(os.Getenv("PLINTH_IMPORT_PEAK_PAGES")); err == nil {
+		budget.MaxFBXMemoryPages = int64(pages)
+	}
+	return budget
 }
 
 func TestMeasureImportPeak1030(t *testing.T) {
@@ -87,6 +93,14 @@ func TestMeasureImportPeak1030(t *testing.T) {
 			w.Write(hostileColorGLB())
 		case "hostile-skin":
 			w.Write(hostileSkinGLB())
+		case "fbx-animated":
+			// A skinned cube whose animation curve has 8 million keys: the motion the
+			// importer ignores is most of the file.
+			w.Write(fbxfixture.Binary(fbxfixture.SceneOpts{Skin: true, ZUp: true, AnimKeys: 8_000_000}))
+		case "fbx", "fbx-deflate", "fbx-ascii":
+			mode := map[string]string{"fbx": "binary", "fbx-deflate": "deflate", "fbx-ascii": "ascii"}[name]
+			raw, _ := fbxfixture.BigGrid(100<<20, mode)
+			w.Write(raw)
 		}
 		if err := w.Flush(); err != nil {
 			t.Fatal(err)

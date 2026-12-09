@@ -83,7 +83,14 @@ func newImportStack(t *testing.T) importStack {
 
 func (s importStack) upload(t *testing.T, name string, raw []byte) generation.InputAsset {
 	t.Helper()
-	asset, err := s.native.UploadAsset(context.Background(), "owner", generation.InputAssetUpload{Body: bytes.NewReader(raw), OriginalFilename: name, AssetType: schema.ImportSourceAssetType, MediaType: "model/gltf-binary", MaxBytes: 100 << 20})
+	return s.uploadAs(t, name, "model/gltf-binary", raw)
+}
+
+// uploadAs stores an import-source upload the way the upload route does: the
+// media type is the registered format's, never the client's.
+func (s importStack) uploadAs(t *testing.T, name, mediaType string, raw []byte) generation.InputAsset {
+	t.Helper()
+	asset, err := s.native.UploadAsset(context.Background(), "owner", generation.InputAssetUpload{Body: bytes.NewReader(raw), OriginalFilename: name, AssetType: schema.ImportSourceAssetType, MediaType: mediaType, MaxBytes: 100 << 20})
 	if err != nil {
 		t.Fatal(err)
 	}

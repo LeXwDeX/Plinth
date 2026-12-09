@@ -28,7 +28,7 @@ func testPolicy() modelinput.Policy {
 // Offering (a catalog test keeps the two equal), so the converters meet the same
 // limits here as in production.
 func testBudget() Budget {
-	return Budget{MaxWork: 64 << 20, MaxTextLine: 64 << 10, MaxFaceVertices: 1 << 14, MaxPLYHeaderItems: 64, MaxSkinSets: 8}
+	return Budget{MaxWork: 64 << 20, MaxTextLine: 64 << 10, MaxFaceVertices: 1 << 14, MaxPLYHeaderItems: 64, MaxSkinSets: 8, MaxFBXMemoryPages: 24576}
 }
 
 type docBuilder struct {

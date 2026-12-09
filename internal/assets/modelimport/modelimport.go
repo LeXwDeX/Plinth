@@ -11,8 +11,8 @@
 // A file with motion (skeletons, animation, morph targets) is stripped: skinned
 // meshes are baked once at their stored rest pose, then only the static
 // geometry, its transforms and basic materials are kept; whatever was left out
-// is named by a notice (Result.Notices, message task.notice.<code>). FBX joins
-// this registry in #956 with the same contract.
+// is named by a notice (Result.Notices, message task.notice.<code>). FBX (#956)
+// follows the same contract through a sandboxed ufbx reader (fbx.go).
 package modelimport
 
 import (
@@ -59,6 +59,7 @@ var formats = []Format{
 	{ID: "obj", Label: "OBJ", Sniff: sniffOBJ, Convert: convertOBJ},
 	{ID: "stl", Label: "STL", Sniff: sniffSTL, Convert: convertSTL},
 	{ID: "ply", Label: "PLY", Sniff: sniffPLY, Convert: convertPLY},
+	{ID: "fbx", Label: "FBX", Sniff: sniffFBX, Convert: convertFBX},
 }
 
 func init() {

@@ -121,7 +121,7 @@ func (a *Adapter) startImport(ctx context.Context, request generation.StartReque
 	}
 	converted, err := format.Convert(ctx, raw, c.policy, modelimport.Budget{
 		MaxWork: c.options.MaxWork, MaxTextLine: c.options.MaxTextLineBytes, MaxFaceVertices: c.options.MaxFaceVertices,
-		MaxPLYHeaderItems: c.options.MaxPLYHeaderItems, MaxSkinSets: c.options.MaxSkinSets,
+		MaxPLYHeaderItems: c.options.MaxPLYHeaderItems, MaxSkinSets: c.options.MaxSkinSets, MaxFBXMemoryPages: c.options.MaxFBXMemoryPages,
 	})
 	if err != nil {
 		return generation.Observation{}, importFailure(err)

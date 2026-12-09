@@ -1,7 +1,7 @@
 {
   "version": 1,
   "application": {
-    "revision": "2026-12-09.950.1",
+    "revision": "2026-12-09.956.1",
     "terminology": {
       "user_facing": [
         {
@@ -1729,6 +1729,11 @@
               "id": "ply",
               "extension": ".ply",
               "media_type": "model/ply"
+            },
+            {
+              "id": "fbx",
+              "extension": ".fbx",
+              "media_type": "model/fbx"
             }
           ]
         },
@@ -4724,7 +4729,7 @@
         "task.notice.partial_inputs_named": "{inputs}没有处理成功，其余已完成。",
         "task.notice.input": "第 {ordinal} 张",
         "task.notice.input_separator": "、",
-        "failure.reason.import_unsupported_format": "无法导入：暂不支持这种格式的文件。目前可以导入 GLB、glTF（自包含）、OBJ、STL、PLY。本次没有生成模型，请换一个文件。",
+        "failure.reason.import_unsupported_format": "无法导入：暂不支持这种格式的文件。目前可以导入 GLB、glTF（自包含）、OBJ、STL、PLY、FBX。本次没有生成模型，请换一个文件。",
         "failure.reason.import_truncated": "无法导入：文件太短，不是完整的 {detail} 文件。本次没有生成模型，请换一个文件。",
         "failure.reason.import_format_mismatch": "无法导入：文件内容不是 {detail}（文件头不符），请确认扩展名与实际格式一致。本次没有生成模型，请换一个文件。",
         "failure.reason.import_version": "无法导入：只支持 glTF 2.0 的 {detail} 文件。本次没有生成模型，请换一个文件。",
@@ -4737,6 +4742,7 @@
         "failure.reason.import_no_geometry": "无法导入：文件里没有可用的三角面网格。本次没有生成模型，请换一个文件。",
         "failure.reason.import_unsupported_transform": "无法导入：模型含有剪切等无法保留的变换。请在建模软件里应用变换后重新导出。本次没有生成模型。",
         "failure.reason.import_corrupt_texture": "无法导入：模型的贴图已损坏，无法读取。本次没有生成模型，请换一个文件。",
+        "failure.reason.import_fbx_version": "无法导入：这个 FBX 文件的版本目前无法读取。请在建模软件里换用常见的 FBX 版本（二进制或 ASCII 的 FBX 7.x）重新导出。本次没有生成模型。",
         "failure.reason.import_limit_size": "无法导入：文件超过当前可导入的大小上限。本次没有生成模型，请换一个更小的文件。",
         "failure.reason.import_limit_geometry": "无法导入：模型的顶点或三角面数超过当前上限。请先在建模软件里减面后再导入。本次没有生成模型。",
         "failure.reason.import_limit_nodes": "无法导入：模型的节点数量超过当前上限。本次没有生成模型，请换一个更简单的文件。",
@@ -19792,7 +19798,7 @@
             "task.notice.partial_inputs_named": "Not processed: {inputs}. The rest are done.",
             "task.notice.input": "picture {ordinal}",
             "task.notice.input_separator": ", ",
-            "failure.reason.import_unsupported_format": "Cannot import: this file format is not supported. You can import GLB, glTF (self-contained), OBJ, STL and PLY. No model was created; please choose another file.",
+            "failure.reason.import_unsupported_format": "Cannot import: this file format is not supported. You can import GLB, glTF (self-contained), OBJ, STL, PLY and FBX. No model was created; please choose another file.",
             "failure.reason.import_truncated": "Cannot import: the file is too short to be a complete {detail} file. No model was created; please choose another file.",
             "failure.reason.import_format_mismatch": "Cannot import: the file content is not {detail} (the file header does not match). Check that the extension matches the real format. No model was created; please choose another file.",
             "failure.reason.import_version": "Cannot import: only glTF 2.0 {detail} files are supported. No model was created; please choose another file.",
@@ -19805,6 +19811,7 @@
             "failure.reason.import_no_geometry": "Cannot import: the file has no usable triangle mesh. No model was created; please choose another file.",
             "failure.reason.import_unsupported_transform": "Cannot import: the model has a transform (such as a shear) that cannot be kept. Apply the transforms in your modeling software and export again. No model was created.",
             "failure.reason.import_corrupt_texture": "Cannot import: a texture of the model is damaged and cannot be read. No model was created; please choose another file.",
+            "failure.reason.import_fbx_version": "Cannot import: this version of the FBX format cannot be read. Export it again from your modeling software as a common FBX version (binary or ASCII FBX 7.x). No model was created.",
             "failure.reason.import_limit_size": "Cannot import: the file is over the current import size limit. No model was created; please choose a smaller file.",
             "failure.reason.import_limit_geometry": "Cannot import: the model has more vertices or triangles than the current limit. Reduce the mesh in your modeling software first. No model was created.",
             "failure.reason.import_limit_nodes": "Cannot import: the model has more nodes than the current limit. No model was created; please choose a simpler file.",
@@ -23013,7 +23020,7 @@
             "合并模型": "Merge models",
             "导入模型": "Import model",
             "要导入的模型文件": "Model file to import",
-            "GLB、自包含 glTF（资源内嵌）、OBJ、STL、PLY 单个文件。骨骼、动画、变形目标与相机会被忽略（带骨骼的网格按文件里保存的姿态保留形状）；Draco 或 meshopt 压缩的模型、依赖外部文件的 glTF 无法导入。": "One GLB, self-contained glTF (resources embedded), OBJ, STL or PLY file. Skeletons, animations, morph targets and cameras are ignored (a skinned mesh keeps the shape of the pose stored in the file); Draco or meshopt compressed models and glTF files that depend on external files cannot be imported.",
+            "GLB、自包含 glTF（资源内嵌）、OBJ、STL、PLY、FBX 单个文件。骨骼、动画、变形目标与相机会被忽略（带骨骼的网格按文件里保存的姿态保留形状）；FBX 按文件记录的单位换算为米（默认单位为厘米），内嵌的 PNG/JPEG 贴图会保留，指向外部文件的贴图不会读取；Draco 或 meshopt 压缩的模型、依赖外部文件的 glTF 无法导入。": "One GLB, self-contained glTF (resources embedded), OBJ, STL, PLY or FBX file. Skeletons, animations, morph targets and cameras are ignored (a skinned mesh keeps the shape of the pose stored in the file); an FBX is converted to metres by the unit its file records (the default unit is the centimetre), embedded PNG/JPEG textures are kept and textures that point to external files are not read; Draco or meshopt compressed models and glTF files that depend on external files cannot be imported.",
             "本人以导入用途上传的模型文件；平台任务已保存的模型不能作为导入来源。": "A model file you uploaded for import. A model already saved by a platform task cannot be an import source.",
             "导入后保存为静态 GLB。": "The import is saved as a static GLB.",
             "合并后名称": "Merged name",
@@ -42167,7 +42174,7 @@
     },
     {
       "id": "local/model/import",
-      "revision": "2026-12-09.1029.1",
+      "revision": "2026-12-09.956.1",
       "provider_id": "local",
       "provider_name": "平台处理",
       "provider_short_label": "平台处理",
@@ -42211,19 +42218,21 @@
             "model/gltf+json",
             "model/obj",
             "model/stl",
-            "model/ply"
+            "model/ply",
+            "model/fbx"
           ],
           "extensions": [
             ".glb",
             ".gltf",
             ".obj",
             ".stl",
-            ".ply"
+            ".ply",
+            ".fbx"
           ],
           "max_bytes": 104857600,
           "import_source": {
             "asset_type": "import-source",
-            "requirements": "GLB、自包含 glTF（资源内嵌）、OBJ、STL、PLY 单个文件。骨骼、动画、变形目标与相机会被忽略（带骨骼的网格按文件里保存的姿态保留形状）；Draco 或 meshopt 压缩的模型、依赖外部文件的 glTF 无法导入。"
+            "requirements": "GLB、自包含 glTF（资源内嵌）、OBJ、STL、PLY、FBX 单个文件。骨骼、动画、变形目标与相机会被忽略（带骨骼的网格按文件里保存的姿态保留形状）；FBX 按文件记录的单位换算为米（默认单位为厘米），内嵌的 PNG/JPEG 贴图会保留，指向外部文件的贴图不会读取；Draco 或 meshopt 压缩的模型、依赖外部文件的 glTF 无法导入。"
           },
           "description": "本人以导入用途上传的模型文件；平台任务已保存的模型不能作为导入来源。"
         },
@@ -42268,7 +42277,8 @@
         "max_text_line_bytes": 65536,
         "max_face_vertices": 16384,
         "max_ply_header_items": 64,
-        "max_skin_sets": 8
+        "max_skin_sets": 8,
+        "max_fbx_memory_pages": 24576
       }
     },
     {

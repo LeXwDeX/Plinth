@@ -1,0 +1,607 @@
+// Package fbxfixture generates FBX files for tests: binary and ASCII, with or
+// without a skeleton, animation, embedded textures and 100 MiB-class meshes.
+// Programmatic FBX fixtures. Every byte is generated here from scratch (no third
+// party file), so the fixtures carry the repository's own licence. The same node
+// tree is serialised twice: as binary FBX 7.4 and as ASCII FBX 7.4. It is shared
+// by the extractor tests (internal/assets/local/fbx) and the import converter
+// tests, and is never linked into a production binary.
+package fbxfixture
+
+import (
+	"bytes"
+	"compress/zlib"
+	"encoding/base64"
+	"encoding/binary"
+	"fmt"
+	"image"
+	"image/color"
+	"image/png"
+	"math"
+	"strconv"
+	"strings"
+)
+
+// Node is one FBX node: a name, typed properties, and children added with Add.
+type Node struct {
+	name     string
+	props    []any // int32, int64, float64, string, bool, []int32, []int64, []float64, []float32, []byte (raw)
+	children []*Node
+	Deflate  bool // compress array props in the binary form (encoding 1)
+}
+
+// N makes a node with the given properties (int32, int64, float64, string, []int32, []float64, []byte and so on).
+func N(name string, props ...any) *Node { return &Node{name: name, props: props} }
+
+// Add appends children and returns the node.
+func (f *Node) Add(c ...*Node) *Node { f.children = append(f.children, c...); return f }
+
+// ---- binary ----
+
+// WriteBinary serialises the node tree as a binary FBX of the given version (7100 to 7700, or any value for a version probe).
+func WriteBinary(roots []*Node, version uint32) []byte {
+	var b bytes.Buffer
+	b.WriteString("Kaydara FBX Binary  \x00\x1a\x00")
+	_ = binary.Write(&b, binary.LittleEndian, version)
+	wide := version >= 7500 // 7.5+ uses 64-bit node headers
+	for _, r := range roots {
+		writeBinaryNode(&b, r, wide)
+	}
+	b.Write(make([]byte, nullRecord(wide)))
+	b.Write(make([]byte, 16)) // footer padding, not validated by ufbx
+	return b.Bytes()
+}
+
+func nullRecord(wide bool) int {
+	if wide {
+		return 25
+	}
+	return 13
+}
+
+func writeBinaryNode(b *bytes.Buffer, f *Node, wide bool) {
+	start := b.Len()
+	if wide {
+		b.Write(make([]byte, 24))
+	} else {
+		b.Write(make([]byte, 12)) // end offset, prop count, prop list length: patched below
+	}
+	b.WriteByte(byte(len(f.name)))
+	b.WriteString(f.name)
+	propStart := b.Len()
+	for _, p := range f.props {
+		writeBinaryProp(b, p, f.Deflate)
+	}
+	propLen := b.Len() - propStart
+	for _, c := range f.children {
+		writeBinaryNode(b, c, wide)
+	}
+	if len(f.children) > 0 {
+		b.Write(make([]byte, nullRecord(wide)))
+	}
+	raw := b.Bytes()
+	if wide {
+		binary.LittleEndian.PutUint64(raw[start:], uint64(b.Len()))
+		binary.LittleEndian.PutUint64(raw[start+8:], uint64(len(f.props)))
+		binary.LittleEndian.PutUint64(raw[start+16:], uint64(propLen))
+		return
+	}
+	binary.LittleEndian.PutUint32(raw[start:], uint32(b.Len()))
+	binary.LittleEndian.PutUint32(raw[start+4:], uint32(len(f.props)))
+	binary.LittleEndian.PutUint32(raw[start+8:], uint32(propLen))
+}
+
+func array(b *bytes.Buffer, tag byte, count int, body []byte, deflate bool) {
+	b.WriteByte(tag)
+	_ = binary.Write(b, binary.LittleEndian, uint32(count))
+	if deflate {
+		var z bytes.Buffer
+		w := zlib.NewWriter(&z)
+		_, _ = w.Write(body)
+		_ = w.Close()
+		_ = binary.Write(b, binary.LittleEndian, uint32(1))
+		_ = binary.Write(b, binary.LittleEndian, uint32(z.Len()))
+		b.Write(z.Bytes())
+		return
+	}
+	_ = binary.Write(b, binary.LittleEndian, uint32(0))
+	_ = binary.Write(b, binary.LittleEndian, uint32(len(body)))
+	b.Write(body)
+}
+
+func writeBinaryProp(b *bytes.Buffer, p any, deflate bool) {
+	le := binary.LittleEndian
+	switch v := p.(type) {
+	case int32:
+		b.WriteByte('I')
+		_ = binary.Write(b, le, v)
+	case int64:
+		b.WriteByte('L')
+		_ = binary.Write(b, le, v)
+	case float64:
+		b.WriteByte('D')
+		_ = binary.Write(b, le, v)
+	case bool:
+		b.WriteByte('C')
+		if v {
+			b.WriteByte(1)
+		} else {
+			b.WriteByte(0)
+		}
+	case string:
+		b.WriteByte('S')
+		_ = binary.Write(b, le, uint32(len(v)))
+		b.WriteString(v)
+	case []byte:
+		b.WriteByte('R')
+		_ = binary.Write(b, le, uint32(len(v)))
+		b.Write(v)
+	case []int32:
+		body := make([]byte, 4*len(v))
+		for i, x := range v {
+			le.PutUint32(body[4*i:], uint32(x))
+		}
+		array(b, 'i', len(v), body, deflate)
+	case []int64:
+		body := make([]byte, 8*len(v))
+		for i, x := range v {
+			le.PutUint64(body[8*i:], uint64(x))
+		}
+		array(b, 'l', len(v), body, deflate)
+	case []float64:
+		body := make([]byte, 8*len(v))
+		for i, x := range v {
+			le.PutUint64(body[8*i:], math.Float64bits(x))
+		}
+		array(b, 'd', len(v), body, deflate)
+	case []float32:
+		body := make([]byte, 4*len(v))
+		for i, x := range v {
+			le.PutUint32(body[4*i:], math.Float32bits(x))
+		}
+		array(b, 'f', len(v), body, deflate)
+	default:
+		panic(fmt.Sprintf("unsupported prop %T", p))
+	}
+}
+
+// ---- ASCII ----
+
+// WriteASCII serialises the same node tree as an ASCII FBX.
+func WriteASCII(roots []*Node) []byte {
+	var b strings.Builder
+	b.WriteString("; FBX 7.4.0 project file\n; generated by the Plinth test fixture writer\n\n")
+	for _, r := range roots {
+		writeASCIINode(&b, r, 0)
+	}
+	return []byte(b.String())
+}
+
+func writeASCIINode(b *strings.Builder, f *Node, depth int) {
+	ind := strings.Repeat("\t", depth)
+	if len(f.props) == 1 {
+		if a, ok := asciiArray(f.props[0]); ok {
+			fmt.Fprintf(b, "%s%s: *%d {\n%s\ta: %s\n%s}\n", ind, f.name, a.count, ind, a.body, ind)
+			return
+		}
+	}
+	parts := make([]string, len(f.props))
+	for i, p := range f.props {
+		parts[i] = asciiScalar(p)
+	}
+	fmt.Fprintf(b, "%s%s: %s", ind, f.name, strings.Join(parts, ", "))
+	if len(f.children) > 0 {
+		b.WriteString(" {\n")
+		for _, c := range f.children {
+			writeASCIINode(b, c, depth+1)
+		}
+		fmt.Fprintf(b, "%s}\n", ind)
+	} else {
+		b.WriteString("\n")
+	}
+}
+
+type asciiArr struct {
+	count int
+	body  string
+}
+
+func asciiArray(p any) (asciiArr, bool) {
+	var parts []string
+	switch v := p.(type) {
+	case []int32:
+		for _, x := range v {
+			parts = append(parts, strconv.Itoa(int(x)))
+		}
+	case []int64:
+		for _, x := range v {
+			parts = append(parts, strconv.FormatInt(x, 10))
+		}
+	case []float64:
+		for _, x := range v {
+			parts = append(parts, strconv.FormatFloat(x, 'g', -1, 64))
+		}
+	case []float32:
+		for _, x := range v {
+			parts = append(parts, strconv.FormatFloat(float64(x), 'g', -1, 32))
+		}
+	default:
+		return asciiArr{}, false
+	}
+	return asciiArr{len(parts), strings.Join(parts, ",")}, true
+}
+
+func asciiScalar(p any) string {
+	switch v := p.(type) {
+	case int32:
+		return strconv.Itoa(int(v))
+	case int64:
+		return strconv.FormatInt(v, 10)
+	case float64:
+		return strconv.FormatFloat(v, 'g', -1, 64)
+	case bool:
+		if v {
+			return "1"
+		}
+		return "0"
+	case string:
+		return strconv.Quote(v)
+	case []byte:
+		return strconv.Quote(base64.StdEncoding.EncodeToString(v))
+	default:
+		panic(fmt.Sprintf("unsupported ascii prop %T", p))
+	}
+}
+
+// ---- scene ----
+
+func pProp(name, typ, label, flags string, vals ...any) *Node {
+	props := append([]any{name, typ, label, flags}, vals...)
+	return N("P", props...)
+}
+
+func tinyPNG() []byte { return pngOf(2, color.NRGBA{255, 0, 0, 255}) }
+
+// pngOf returns a size x size PNG whose first pixel has colour c; different
+// (size, colour) pairs give different bytes.
+func pngOf(size int, c color.NRGBA) []byte {
+	img := image.NewNRGBA(image.Rect(0, 0, size, size))
+	img.Set(0, 0, c)
+	img.Set(size-1, size-1, color.NRGBA{0, 0, 255, 255})
+	var b bytes.Buffer
+	if err := png.Encode(&b, img); err != nil {
+		panic(err)
+	}
+	return b.Bytes()
+}
+
+// SceneOpts selects what BuildScene puts into the scene.
+type SceneOpts struct {
+	Skin         bool    // two bones, skin deformer, animation stack with a T curve on Bone2
+	Animation    bool    // animation stack only (needs no bones: curve on the cube model)
+	Texture      bool    // embedded PNG video + texture on the material
+	NoUV         bool    // the mesh has no texture coordinates
+	External     bool    // a texture that names a file path only (tex.png) and embeds no bytes
+	ZUp          bool    // Z-up, front -Y, as exported by Blender/3ds Max; otherwise Y-up
+	UnitCM       float64 // UnitScaleFactor (centimetres per unit); 1 is the FBX default
+	Binary       bool    // names use the binary "Name\x00\x01Class" form
+	Deflate      bool
+	LeftHanded   bool // CoordAxisSign -1: a left-handed source such as Unity-authored FBX
+	TwoMaterials bool // faces 0-2 use the blue material, faces 3-5 a red second one
+	TexBytes     int  // when > 0 the embedded image is padded to this many bytes (PNG signature + noise)
+	AnimKeys     int  // when > 0 the Bone2 curve gets this many keys
+
+	MirrorX      bool    // cube node has Lcl Scaling (-1, 1, 1): a negative-determinant node transform
+	DiffuseFact  float64 // when > 0 the first material carries a DiffuseFactor of this value
+	AnonTextures bool    // twoMaterials: each material gets its own embedded PNG with no file name at all
+	TwoInstances bool    // a second Model node (at +400 file units in X) references the same geometry
+}
+
+func oname(o SceneOpts, class, name string) string {
+	if o.Binary {
+		return name + "\x00\x01" + class
+	}
+	return class + "::" + name
+}
+
+// cubeVertices returns the 8 corners of a 100 x 100 x 100 (file units) cube
+// centred on the origin, plus 6 quads.
+func cube() (verts []float64, poly []int32, normals []float64, uvs []float64) {
+	corners := [8][3]float64{{-50, -50, -50}, {50, -50, -50}, {50, 50, -50}, {-50, 50, -50}, {-50, -50, 50}, {50, -50, 50}, {50, 50, 50}, {-50, 50, 50}}
+	for _, c := range corners {
+		verts = append(verts, c[0], c[1], c[2])
+	}
+	faces := [6][4]int32{{3, 2, 1, 0}, {4, 5, 6, 7}, {0, 1, 5, 4}, {1, 2, 6, 5}, {2, 3, 7, 6}, {3, 0, 4, 7}}
+	nrm := [6][3]float64{{0, 0, -1}, {0, 0, 1}, {0, -1, 0}, {1, 0, 0}, {0, 1, 0}, {-1, 0, 0}}
+	quadUV := [4][2]float64{{0, 0}, {1, 0}, {1, 1}, {0, 1}}
+	for fi, f := range faces {
+		for k, v := range f {
+			if k == 3 {
+				poly = append(poly, -v-1)
+			} else {
+				poly = append(poly, v)
+			}
+			normals = append(normals, nrm[fi][0], nrm[fi][1], nrm[fi][2])
+			uvs = append(uvs, quadUV[k][0], quadUV[k][1])
+		}
+	}
+	return
+}
+
+// AnonPNG is the embedded image of the i-th anonymous texture.
+func AnonPNG(i int, c color.NRGBA) []byte { return pngOf(2+i, c) }
+
+func identity() []float64 { return translation(0, 0, 0) }
+func translation(x, y, z float64) []float64 {
+	return []float64{1, 0, 0, 0, 0, 1, 0, 0, 0, 0, 1, 0, x, y, z, 1}
+}
+
+// BuildScene builds the node tree of a one-metre cube (twelve triangles in six quads) with the options of o.
+func BuildScene(o SceneOpts) []*Node {
+	if o.UnitCM == 0 {
+		o.UnitCM = 1
+	}
+	up, upSign, front, frontSign := int32(1), int32(1), int32(2), int32(1)
+	if o.ZUp {
+		up, upSign, front, frontSign = 2, 1, 1, -1
+	}
+	coordSign := int32(1)
+	if o.LeftHanded {
+		coordSign = -1
+	}
+	mapping, matIndex := "AllSame", []int32{0}
+	if o.TwoMaterials {
+		mapping, matIndex = "ByPolygon", []int32{0, 0, 0, 1, 1, 1}
+	}
+	verts, poly, normals, uvs := cube()
+	layer := N("Layer", int32(0)).Add(N("Version", int32(100)),
+		N("LayerElement").Add(N("Type", "LayerElementNormal"), N("TypedIndex", int32(0))),
+		N("LayerElement").Add(N("Type", "LayerElementMaterial"), N("TypedIndex", int32(0))))
+	geom := N("Geometry", int64(1001), oname(o, "Geometry", "Cube"), "Mesh").Add(
+		N("Properties70"),
+		N("Vertices", verts), N("PolygonVertexIndex", poly), N("GeometryVersion", int32(124)),
+		N("LayerElementNormal", int32(0)).Add(N("Version", int32(101)), N("Name", ""),
+			N("MappingInformationType", "ByPolygonVertex"), N("ReferenceInformationType", "Direct"), N("Normals", normals)))
+	if !o.NoUV {
+		geom.Add(N("LayerElementUV", int32(0)).Add(N("Version", int32(101)), N("Name", "UVMap"),
+			N("MappingInformationType", "ByPolygonVertex"), N("ReferenceInformationType", "Direct"), N("UV", uvs)))
+	}
+	geom.Add(N("LayerElementMaterial", int32(0)).Add(N("Version", int32(101)), N("Name", ""),
+		N("MappingInformationType", mapping), N("ReferenceInformationType", "IndexToDirect"), N("Materials", matIndex)))
+	if !o.NoUV {
+		layer.Add(N("LayerElement").Add(N("Type", "LayerElementUV"), N("TypedIndex", int32(0))))
+	}
+	geom.Add(layer)
+	geom.Deflate = o.Deflate
+	cubeT := []any{100.0, 0.0, 0.0} // node translation in file units
+	modelProps := N("Properties70").Add(pProp("Lcl Translation", "Lcl Translation", "", "A", cubeT...))
+	if o.MirrorX {
+		modelProps.Add(pProp("Lcl Scaling", "Lcl Scaling", "", "A", -1.0, 1.0, 1.0))
+	}
+	model := N("Model", int64(2001), oname(o, "Model", "Cube"), "Mesh").Add(
+		N("Version", int32(232)), modelProps,
+		N("Shading", true), N("Culling", "CullingOff"))
+	matProps := N("Properties70").Add(pProp("DiffuseColor", "Color", "", "A", 0.2, 0.4, 0.8))
+	if o.DiffuseFact > 0 {
+		matProps.Add(pProp("DiffuseFactor", "Number", "", "A", o.DiffuseFact))
+	}
+	material := N("Material", int64(3001), oname(o, "Material", "Mat"), "").Add(
+		N("Version", int32(102)), N("ShadingModel", "phong"), N("MultiLayer", int32(0)), matProps)
+
+	objects := N("Objects").Add(geom, model, material)
+	conns := N("Connections")
+	oo := func(a, b int64) { conns.Add(N("C", "OO", a, b)) }
+	op := func(a, b int64, prop string) { conns.Add(N("C", "OP", a, b, prop)) }
+	oo(2001, 0)
+	oo(1001, 2001)
+	oo(3001, 2001)
+	if o.TwoInstances {
+		objects.Add(N("Model", int64(2004), oname(o, "Model", "Cube2"), "Mesh").Add(
+			N("Version", int32(232)),
+			N("Properties70").Add(pProp("Lcl Translation", "Lcl Translation", "", "A", 400.0, 0.0, 0.0)),
+			N("Shading", true), N("Culling", "CullingOff")))
+		oo(2004, 0)
+		oo(1001, 2004)
+		oo(3001, 2004)
+	}
+	if o.TwoMaterials {
+		objects.Add(N("Material", int64(3002), oname(o, "Material", "Mat2"), "").Add(
+			N("Version", int32(102)), N("ShadingModel", "phong"), N("MultiLayer", int32(0)),
+			N("Properties70").Add(pProp("DiffuseColor", "Color", "", "A", 1.0, 0.0, 0.0))))
+		oo(3002, 2001)
+		if o.AnonTextures {
+			// Embedded images with no FileName/RelativeFilename: ufbx gives these textures no file index.
+			for i, c := range []color.NRGBA{{255, 0, 0, 255}, {0, 255, 0, 255}} {
+				vid, tid := int64(5101+i), int64(4101+i)
+				objects.Add(
+					N("Video", vid, oname(o, "Video", "Anon"+strconv.Itoa(i)), "Clip").Add(
+						N("Type", "Clip"), N("Properties70"), N("UseMipMap", int32(0)),
+						N("Filename", ""), N("RelativeFilename", ""), N("Content", AnonPNG(i, c))),
+					N("Texture", tid, oname(o, "Texture", "Anon"+strconv.Itoa(i)), "").Add(
+						N("Type", "TextureVideoClip"), N("Version", int32(202)), N("TextureName", oname(o, "Texture", "Anon"+strconv.Itoa(i))),
+						N("Properties70"), N("Media", oname(o, "Video", "Anon"+strconv.Itoa(i))),
+						N("FileName", ""), N("RelativeFilename", "")))
+				oo(vid, tid)
+				op(tid, 3001+int64(i), "DiffuseColor")
+			}
+		}
+	}
+
+	if o.External && !o.Texture {
+		video := N("Video", int64(5001), oname(o, "Video", "Tex"), "Clip").Add(
+			N("Type", "Clip"), N("Properties70"),
+			N("UseMipMap", int32(0)), N("Filename", "tex.png"), N("RelativeFilename", "tex.png"))
+		tex := N("Texture", int64(4001), oname(o, "Texture", "Tex"), "").Add(
+			N("Type", "TextureVideoClip"), N("Version", int32(202)), N("TextureName", oname(o, "Texture", "Tex")),
+			N("Properties70"), N("Media", oname(o, "Video", "Tex")),
+			N("FileName", "tex.png"), N("RelativeFilename", "tex.png"))
+		objects.Add(video, tex)
+		oo(5001, 4001)
+		op(4001, 3001, "DiffuseColor")
+	}
+	if o.Texture {
+		png := tinyPNG()
+		if o.TexBytes > len(png) {
+			big := make([]byte, o.TexBytes)
+			copy(big, png[:8])
+			x := uint64(88172645463325252)
+			for i := 8; i < len(big); i++ {
+				x ^= x << 13
+				x ^= x >> 7
+				x ^= x << 17
+				big[i] = byte(x)
+			}
+			png = big
+		}
+		video := N("Video", int64(5001), oname(o, "Video", "Tex"), "Clip").Add(
+			N("Type", "Clip"), N("Properties70"),
+			N("UseMipMap", int32(0)), N("Filename", "tex.png"), N("RelativeFilename", "tex.png"), N("Content", png))
+		tex := N("Texture", int64(4001), oname(o, "Texture", "Tex"), "").Add(
+			N("Type", "TextureVideoClip"), N("Version", int32(202)), N("TextureName", oname(o, "Texture", "Tex")),
+			N("Properties70"), N("Media", oname(o, "Video", "Tex")),
+			N("FileName", "tex.png"), N("RelativeFilename", "tex.png"))
+		objects.Add(video, tex)
+		oo(5001, 4001)
+		op(4001, 3001, "DiffuseColor")
+	}
+
+	if o.Skin {
+		b1 := N("Model", int64(2002), oname(o, "Model", "Bone1"), "LimbNode").Add(N("Version", int32(232)),
+			N("Properties70").Add(pProp("Lcl Translation", "Lcl Translation", "", "A", 100.0, 0.0, 0.0)))
+		b2 := N("Model", int64(2003), oname(o, "Model", "Bone2"), "LimbNode").Add(N("Version", int32(232)),
+			N("Properties70").Add(pProp("Lcl Translation", "Lcl Translation", "", "A", 0.0, 0.0, 50.0)))
+		a1 := N("NodeAttribute", int64(6002), oname(o, "NodeAttribute", "Bone1"), "LimbNode").Add(N("TypeFlags", "Skeleton"))
+		a2 := N("NodeAttribute", int64(6003), oname(o, "NodeAttribute", "Bone2"), "LimbNode").Add(N("TypeFlags", "Skeleton"))
+		skin := N("Deformer", int64(7001), oname(o, "Deformer", "Skin"), "Skin").Add(N("Version", int32(101)), N("Link_DeformAcuracy", 50.0))
+		// Bottom four corners (z = -50) follow Bone1, top four (z = +50) follow Bone2.
+		// FBX stores Transform as inverse(boneWorld) * meshWorld at bind time, TransformLink as boneWorld.
+		// With mirrorX the skin was bound to the mirrored mesh node, so meshWorld (and
+		// therefore every skin matrix) carries the Lcl Scaling (-1, 1, 1).
+		t1, t2 := identity(), translation(0, 0, -50)
+		if o.MirrorX {
+			t1[0], t2[0] = -1, -1
+		}
+		c1 := N("Deformer", int64(7002), oname(o, "SubDeformer", "Cluster1"), "Cluster").Add(N("Version", int32(100)), N("UserData", "", ""),
+			N("Indexes", []int32{0, 1, 2, 3}), N("Weights", []float64{1, 1, 1, 1}),
+			N("Transform", t1), N("TransformLink", translation(100, 0, 0)))
+		c2 := N("Deformer", int64(7003), oname(o, "SubDeformer", "Cluster2"), "Cluster").Add(N("Version", int32(100)), N("UserData", "", ""),
+			N("Indexes", []int32{4, 5, 6, 7}), N("Weights", []float64{1, 1, 1, 1}),
+			N("Transform", t2), N("TransformLink", translation(100, 0, 50)))
+		objects.Add(b1, b2, a1, a2, skin, c1, c2)
+		oo(2002, 0)
+		oo(2003, 2002)
+		oo(6002, 2002)
+		oo(6003, 2003)
+		oo(7001, 1001)
+		oo(7002, 7001)
+		oo(7003, 7001)
+		oo(2002, 7002)
+		oo(2003, 7003)
+		// Animation: Bone2 climbs to z = 500 over one second. A baked-animation
+		// bug would move the top of the cube; the extractor must not sample it.
+		stack := N("AnimationStack", int64(8001), oname(o, "AnimStack", "Take 001"), "").Add(N("Properties70"))
+		layer := N("AnimationLayer", int64(8002), oname(o, "AnimLayer", "BaseLayer"), "")
+		cnode := N("AnimationCurveNode", int64(8003), oname(o, "AnimCurveNode", "T"), "").Add(N("Properties70").Add(
+			pProp("d|X", "Number", "", "A", 0.0), pProp("d|Y", "Number", "", "A", 0.0), pProp("d|Z", "Number", "", "A", 50.0)))
+		keyTimes, keyValues := []int64{0, 46186158000}, []float32{50, 500}
+		if o.AnimKeys > 0 {
+			keyTimes, keyValues = make([]int64, o.AnimKeys), make([]float32, o.AnimKeys)
+			for i := range keyTimes {
+				keyTimes[i], keyValues[i] = int64(i)*46186158, float32(50+i%450)
+			}
+		}
+		curve := N("AnimationCurve", int64(8004), oname(o, "AnimCurve", ""), "").Add(N("Default", 50.0), N("KeyVer", int32(4008)),
+			N("KeyTime", keyTimes), N("KeyValueFloat", keyValues),
+			N("KeyAttrFlags", []int32{24836}), N("KeyAttrDataFloat", []float32{0, 0, 218434821, 0}), N("KeyAttrRefCount", []int32{int32(len(keyTimes))}))
+		objects.Add(stack, layer, cnode, curve)
+		oo(8002, 8001)
+		oo(8003, 8002)
+		op(8004, 8003, "d|Z")
+		op(8003, 2003, "Lcl Translation")
+	}
+
+	header := N("FBXHeaderExtension").Add(N("FBXHeaderVersion", int32(1003)), N("FBXVersion", int32(7400)),
+		N("Creator", "Plinth fixture generator"))
+	settings := N("GlobalSettings").Add(N("Version", int32(1000)), N("Properties70").Add(
+		pProp("UpAxis", "int", "Integer", "", up), pProp("UpAxisSign", "int", "Integer", "", upSign),
+		pProp("FrontAxis", "int", "Integer", "", front), pProp("FrontAxisSign", "int", "Integer", "", frontSign),
+		pProp("CoordAxis", "int", "Integer", "", int32(0)), pProp("CoordAxisSign", "int", "Integer", "", coordSign),
+		pProp("OriginalUpAxis", "int", "Integer", "", int32(-1)), pProp("OriginalUpAxisSign", "int", "Integer", "", int32(1)),
+		pProp("UnitScaleFactor", "double", "Number", "", o.UnitCM), pProp("OriginalUnitScaleFactor", "double", "Number", "", o.UnitCM)))
+	return []*Node{header, settings, N("Definitions").Add(N("Version", int32(100))), objects, conns}
+}
+
+// Binary is the binary FBX 7.4 file of BuildScene(o).
+func Binary(o SceneOpts) []byte {
+	o.Binary = true
+	return WriteBinary(BuildScene(o), 7400)
+}
+
+// ASCII is the ASCII FBX 7.4 file of BuildScene(o).
+func ASCII(o SceneOpts) []byte {
+	o.Binary = false
+	return WriteASCII(BuildScene(o))
+}
+
+// bigGridFBX writes a welded triangle grid (vertices, per-vertex normals and
+// UVs, index triples) whose file size is close to target bytes. mode is
+// "binary" (raw arrays), "deflate" (zlib arrays, so target is the compressed
+// size) or "ascii".
+func BigGrid(target int, mode string) (raw []byte, triangles int) {
+	build := func(h int) ([]byte, int) {
+		const w = 1000
+		nv := w * h
+		verts := make([]float64, 0, nv*3)
+		normals := make([]float64, 0, nv*3)
+		uvs := make([]float64, 0, nv*2)
+		for y := 0; y < h; y++ {
+			for x := 0; x < w; x++ {
+				verts = append(verts, float64(x), float64(y), math.Sin(float64(x)*0.01)*math.Cos(float64(y)*0.01)*10)
+				normals = append(normals, 0, 0, 1)
+				uvs = append(uvs, float64(x)/float64(w), float64(y)/float64(h))
+			}
+		}
+		poly := make([]int32, 0, 6*(w-1)*(h-1))
+		tris := 0
+		for y := 0; y+1 < h; y++ {
+			for x := 0; x+1 < w; x++ {
+				a, b, c, d := int32(y*w+x), int32(y*w+x+1), int32((y+1)*w+x+1), int32((y+1)*w+x)
+				poly = append(poly, a, b, -c-1, a, c, -d-1)
+				tris += 2
+			}
+		}
+		vn, nn, un, pn := N("Vertices", verts), N("Normals", normals), N("UV", uvs), N("PolygonVertexIndex", poly)
+		for _, a := range []*Node{vn, nn, un, pn} {
+			a.Deflate = mode == "deflate"
+		}
+		geom := N("Geometry", int64(1001), "Grid\x00\x01Geometry", "Mesh").Add(N("Properties70"),
+			vn, pn, N("GeometryVersion", int32(124)),
+			N("LayerElementNormal", int32(0)).Add(N("Version", int32(101)), N("Name", ""), N("MappingInformationType", "ByVertice"),
+				N("ReferenceInformationType", "Direct"), nn),
+			N("LayerElementUV", int32(0)).Add(N("Version", int32(101)), N("Name", "UVMap"), N("MappingInformationType", "ByVertice"),
+				N("ReferenceInformationType", "Direct"), un),
+			N("Layer", int32(0)).Add(N("Version", int32(100)),
+				N("LayerElement").Add(N("Type", "LayerElementNormal"), N("TypedIndex", int32(0))),
+				N("LayerElement").Add(N("Type", "LayerElementUV"), N("TypedIndex", int32(0)))))
+		model := N("Model", int64(2001), "Grid\x00\x01Model", "Mesh").Add(N("Version", int32(232)), N("Properties70"))
+		roots := []*Node{N("FBXHeaderExtension").Add(N("FBXHeaderVersion", int32(1003)), N("FBXVersion", int32(7400))),
+			N("Objects").Add(geom, model),
+			N("Connections").Add(N("C", "OO", int64(2001), int64(0)), N("C", "OO", int64(1001), int64(2001)))}
+		if mode == "ascii" {
+			// ASCII names use the Class::Name form.
+			geom.props[1], model.props[1] = "Geometry::Grid", "Model::Grid"
+			return WriteASCII(roots), tris
+		}
+		return WriteBinary(roots, 7400), tris
+	}
+	rows := 100
+	for i := 0; i < 3; i++ {
+		b, tris := build(rows)
+		raw, triangles = b, tris
+		next := int(float64(rows) * float64(target) / float64(len(b)))
+		if next < 10 || (next >= rows*99/100 && next <= rows*101/100) {
+			break
+		}
+		rows = next
+	}
+	return raw, triangles
+}
