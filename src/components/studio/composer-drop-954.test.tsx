@@ -87,6 +87,23 @@ describe('composer as a receiver of the window-wide drop (#954)', () => {
     expect(toastError).toHaveBeenCalledWith(schema.content.messages['ui.studio.window_drop.locked']);
   });
 
+  it('while locked a drop of only non-pictures reports them as not pictures, not as locked', () => {
+    const view = render(<Composer {...props} locked />);
+    drop(view, [glb]);
+    expect(onFiles).not.toHaveBeenCalled();
+    expect(toastError).toHaveBeenCalledTimes(1);
+    expect(toastError.mock.calls[0][0]).toContain('model.glb');
+  });
+
+  it('with no open session a dropped picture is taken and the person is told to open a session', () => {
+    useChatStore.setState({ activeSessionId: null });
+    const view = render(<Composer {...props} />);
+    const event = drop(view, [png]);
+    expect(event.defaultPrevented).toBe(true);
+    expect(onFiles).not.toHaveBeenCalled();
+    expect(toastError).toHaveBeenCalledWith(schema.content.messages['ui.studio.window_drop.no_session']);
+  });
+
   it('a result card dropped while locked is still taken silently, as before', () => {
     const view = render(<Composer {...props} locked />);
     const event = drop(view, [], [CANVAS_ITEM_MIME]);

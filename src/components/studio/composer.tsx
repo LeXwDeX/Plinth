@@ -508,11 +508,16 @@ export function Composer({
         // Taken even while locked: the browser's own drop would type the card's url into the box.
         event.preventDefault();
         if (kind === 'files') {
-          const dropped = dropFiles(event.dataTransfer.files);
-          // #954: a locked box says so instead of swallowing the files; pictures attach, the rest is reported.
-          if (disabled) { if (dropped.length > 0) toast.error(schemaText(schema, 'ui.studio.window_drop.locked')); return; }
-          routeDroppedFiles(dropped, { images: onFiles, rejected: (files) => { toast.error(unsupportedDropText(schema, files)); } },
-            schema.runtime.frontend.image_upload.conversions);
+          // #954: pictures attach, the rest is reported. With no open session (nothing to attach to) or a locked box
+          // the pictures are not added and the box says so instead of swallowing them.
+          routeDroppedFiles(dropFiles(event.dataTransfer.files), {
+            images: (files) => {
+              if (!activeSessionId) toast.error(schemaText(schema, 'ui.studio.window_drop.no_session'));
+              else if (disabled) toast.error(schemaText(schema, 'ui.studio.window_drop.locked'));
+              else onFiles(files);
+            },
+            rejected: (files) => { toast.error(unsupportedDropText(schema, files)); },
+          }, schema.runtime.frontend.image_upload.conversions);
           return;
         }
         if (disabled) return;
