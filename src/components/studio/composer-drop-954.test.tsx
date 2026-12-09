@@ -7,7 +7,7 @@ import defaultCatalog from '../../../internal/catalog/default_catalog.json';
 import { Composer, type ComposerProps } from '@/components/studio/composer';
 import type { ProductSchema } from '@/lib/product-schema';
 import { CANVAS_ITEM_MIME } from '@/lib/workspace/canvas-drag';
-import { NO_SESSION_DROP_TOAST_ID, registerModelDropTarget } from '@/lib/workspace/window-drop';
+import { NO_SESSION_DROP_TOAST_ID, notePageDragEnd, registerModelDropTarget } from '@/lib/workspace/window-drop';
 import { useChatStore } from '@/store/chat-store';
 import { useSessionContextStore } from '@/store/session-context-store';
 
@@ -61,7 +61,7 @@ beforeEach(() => {
   forgetImport = registerModelDropTarget({ accept: importModels });
 });
 let forgetImport = () => undefined as void;
-afterEach(() => { forgetImport(); cleanup(); useChatStore.setState({ activeSessionId: null, streamingBuffers: {} }); });
+afterEach(() => { forgetImport(); notePageDragEnd(); cleanup(); useChatStore.setState({ activeSessionId: null, streamingBuffers: {} }); });
 
 describe('composer as a receiver of the window-wide drop (#954)', () => {
   it('#1012: a drop a receiver inside already took (the settings dialog picture field, through the portal) attaches nothing', () => {
@@ -192,5 +192,67 @@ describe('composer as a receiver of the window-wide drop (#954)', () => {
     const event = drop(view, [], [CANVAS_ITEM_MIME]);
     expect(event.defaultPrevented).toBe(true);
     expect(toastError).not.toHaveBeenCalled();
+  });
+});
+
+// #1027: the box answers files from outside only; a picture of the page (Chromium lists `Files` for a dragged <img>)
+// is not an attachment. The expanded editor sits over the canvas area, so it tells the window-wide layer what a drop on
+// it does (the same words as the chat area's hint) instead of leaving the layer to promise the canvas.
+describe('composer and expanded editor drops (#1027)', () => {
+  const pageImage = () => {
+    const image = document.createElement('img');
+    document.body.appendChild(image);
+    return image;
+  };
+  const send = (target: Element, type: 'dragover' | 'drop', types: string[], files: File[]) => {
+    const event = new Event(type, { bubbles: true, cancelable: true });
+    Object.defineProperty(event, 'dataTransfer', { value: { types, files, getData: () => '' } });
+    target.dispatchEvent(event);
+    return event;
+  };
+
+  it('a picture of the page dragged onto the box is not an attachment: not taken, no hint, nothing attached', () => {
+    const view = render(<Composer {...props} />);
+    const image = pageImage();
+    image.dispatchEvent(new Event('dragstart', { bubbles: true }));
+    const box = view.getByTestId('studio-composer');
+    const over = send(box, 'dragover', ['Files', 'text/uri-list'], [png]);
+    expect(over.defaultPrevented).toBe(false);
+    expect(view.queryByTestId('composer-drop-hint')).toBeNull();
+    const dropped = send(box, 'drop', ['Files', 'text/uri-list'], [png]);
+    expect(dropped.defaultPrevented).toBe(false);
+    expect(onFiles).not.toHaveBeenCalled();
+    expect(toastError).not.toHaveBeenCalled();
+    // Once it ended, the next file from outside attaches again.
+    image.dispatchEvent(new Event('dragend', { bubbles: true }));
+    expect(send(box, 'drop', ['Files'], [png]).defaultPrevented).toBe(true);
+    expect(onFiles).toHaveBeenCalledTimes(1);
+    image.remove();
+  });
+
+  it('the expanded editor declares the attach intent while it takes files', async () => {
+    const view = render(<Composer {...props} />);
+    fireEvent.click(view.getByRole('button', { name: '展开编辑' }));
+    const dialog = await view.findByRole('dialog');
+    expect(dialog.getAttribute('data-drop-intent')).toBe('ui.studio.window_drop.chat_hint');
+  });
+
+  it('the expanded editor declares the refusal a drop on it gets when there is no session or the box is locked', async () => {
+    useChatStore.setState({ activeSessionId: null });
+    const noSession = render(<Composer {...props} />);
+    fireEvent.click(noSession.getByRole('button', { name: '展开编辑' }));
+    expect((await noSession.findByRole('dialog')).getAttribute('data-drop-intent')).toBe('ui.studio.window_drop.no_session');
+    noSession.unmount();
+    useChatStore.setState({ activeSessionId: 's1' });
+    const locked = render(<Composer {...props} />);
+    fireEvent.click(locked.getByRole('button', { name: '展开编辑' }));
+    await locked.findByRole('dialog');
+    locked.rerender(<Composer {...props} locked />);
+    expect((await locked.findByRole('dialog')).getAttribute('data-drop-intent')).toBe('ui.studio.window_drop.locked');
+  });
+
+  it('the box itself declares nothing: it is the chat area, which the layer already names', () => {
+    const view = render(<Composer {...props} />);
+    expect(view.getByTestId('studio-composer').hasAttribute('data-drop-intent')).toBe(false);
   });
 });

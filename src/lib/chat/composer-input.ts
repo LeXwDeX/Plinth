@@ -1,5 +1,6 @@
 import { isClipboardMarker } from '@/lib/canvas/clipboard';
 import { hasCanvasDrag } from '@/lib/workspace/canvas-drag';
+import { isOutsideFileDrag } from '@/lib/workspace/window-drop';
 import { dataAddressBlob, isDataAddress } from '@/lib/data-address';
 
 /** Image files on the clipboard (a copied screenshot or picture); anything else stays a normal paste. */
@@ -131,10 +132,11 @@ export function dropFiles(files: FileList | readonly File[] | null | undefined):
 
 /**
  * What is being dragged over the composer: a result card (the canvas item type) or files from the system.
- * Text drags and anything else are left to the box's own behaviour.
+ * Text drags, a picture of the page (Chromium lists `Files` for a dragged <img>, #1027) and anything else are
+ * left to the box's own behaviour.
  */
 export function composerDragKind(types: ReadonlyArray<string> | DOMStringList | null | undefined): 'card' | 'files' | null {
   if (hasCanvasDrag(types)) return 'card';
-  if (types && Array.from(types as ArrayLike<string>).includes('Files')) return 'files';
+  if (isOutsideFileDrag(types)) return 'files';
   return null;
 }

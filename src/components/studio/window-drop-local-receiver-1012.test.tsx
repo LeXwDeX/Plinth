@@ -207,13 +207,15 @@ describe('#1012: other local receivers', () => {
 });
 
 describe('#1012: the shared in-page drag source', () => {
-  it('is forgotten when the layer that recorded it goes away (it can no longer see the dragend)', () => {
+  it('is recorded by the module, not by the layer: it still holds when no layer is mounted (#1027), until the dragend', () => {
     const source = document.createElement('img');
     document.body.appendChild(source);
     const view = render(<><div /><WindowDropLayer chatSlot={createRef<HTMLElement>()} /></>);
     fireEvent.dragStart(source);
     expect(isOutsideFileDrag(['Files'])).toBe(false);
     view.unmount();
+    expect(isOutsideFileDrag(['Files'])).toBe(false);
+    fireEvent.dragEnd(source);
     expect(isOutsideFileDrag(['Files'])).toBe(true);
     source.remove();
   });

@@ -6,6 +6,7 @@ const read = (path: string) => readFileSync(new URL(path, import.meta.url), 'utf
 const shell = read('./studio-shell.tsx');
 const chat = read('./chat-column.tsx');
 const board = read('../workspace/workspace-canvas-board.tsx');
+const boardDrop = read('../workspace/board-file-drop.ts');
 const zh = defaultCatalog.application.content.messages as Record<string, string>;
 const en = defaultCatalog.application.localization.bundles.en.messages as Record<string, string>;
 
@@ -27,8 +28,13 @@ describe('window-wide drop wiring (#954)', () => {
   });
 
   it('the canvas board takes every outside file drop, splits it, and registers the placement for the rest of the window', () => {
-    expect(board).toContain('isExternalFileDrag(event.dataTransfer?.types)');
-    expect(board).toContain('routeDroppedFiles(event.dataTransfer?.files');
+    // #1027: the board answers through the shared outside-drag check (a picture of the page is not an outside file).
+    expect(board).toContain('takeBoardFileDrop(event, { schema: dropContext.current.schema, place: placeFiles })');
+    expect(board).toContain('takeBoardFileDragOver(event)');
+    expect(board).not.toContain('isExternalFileDrag');
+    expect(board).not.toContain("types.includes('Files')");
+    expect(boardDrop).toContain('isOutsideFileDrag(event.dataTransfer?.types)');
+    expect(boardDrop).toContain('routeDroppedFiles(event.dataTransfer?.files');
     expect(board).toContain('registerBoardDropTarget({ accept: placeFiles })');
     // The old filter that left a non-picture to the browser is gone.
     expect(board).not.toContain("filter((file) => file.type.startsWith('image/'));\n      if (files.length === 0) return;\n      event.preventDefault();");
@@ -36,9 +42,9 @@ describe('window-wide drop wiring (#954)', () => {
 
   it('#955: the board takes a 3D drop (preventDefault first) and hands it to the import; the shell registers that import once', () => {
     // The board's drop handler takes every outside file drop before it looks at what the files are.
-    const takeIndex = board.indexOf('if (!isExternalFileDrag(event.dataTransfer?.types)) return;\n      event.preventDefault();');
+    const takeIndex = boardDrop.indexOf('if (!isOutsideFileDrag(event.dataTransfer?.types)) return false;\n  event.preventDefault();');
     expect(takeIndex).toBeGreaterThan(0);
-    expect(board.indexOf('models: (files) => { deliverDroppedModels(dropContext.current.schema, files); }')).toBeGreaterThan(takeIndex);
+    expect(boardDrop.indexOf('models: (files) => { deliverDroppedModels(schema, files); }')).toBeGreaterThan(takeIndex);
     expect(shell).toContain('registerModelDropTarget({ accept: (files) => { void importDroppedModels(schema, files); } })');
     expect(shell.match(/registerModelDropTarget\(/g)).toHaveLength(1);
   });
