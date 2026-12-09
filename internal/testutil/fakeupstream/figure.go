@@ -212,7 +212,7 @@ func (shape *figureShape) renderRow(y int, row []byte, active []pixelPart) []pix
 			distance := math.Sqrt(dx*dx + dy*dy)
 			if signed := distance - part.radius; signed < best {
 				best, owner = signed, part
-				// The surface normal of the round limb at this pixel: the
+				// The surface normal of the round solid at this pixel: the
 				// sideways component grows to the rim, the rest faces us.
 				if distance > 0 {
 					k := math.Min(distance/part.radius, 1)
