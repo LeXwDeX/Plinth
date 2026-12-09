@@ -946,7 +946,8 @@ func (e *engine) create(kind Kind) http.HandlerFunc {
 		if kind.Path == "/rigging" {
 			// The official API accepts an oversized model and fails the task when
 			// it runs (observed 2026-10-29; see the alignment report).
-			if t.faces > MaxRigFaces {
+			// A failure already chosen (the v2 rig-non-humanoid scenario) stays.
+			if t.faces > MaxRigFaces && t.failure == nil {
 				t.failure = &taskError{Type: "invalid_input", Code: "invalid_input", Message: "This model could not be rigged. Please check that the mesh is a single, well-formed humanoid character."}
 			}
 		}

@@ -437,9 +437,9 @@ def checkout_catalog_revision():
 
 
 ROUTE_VERSION = re.compile(r"^/openapi/(v\d+)/")
-# The routes before #835, #943, #944 and #947 moved Text to 3D, Image to 3D, Multi Image to 3D, five processing Offerings and
-# the four picture Offerings to
-# the v2 unified task route (#1004; Text to 3D's earlier route is the legacy v2 one, /openapi/v2/text-to-3d).
+# The routes before #835, #943, #944, #947 and #945 moved Text to 3D, Image to 3D, Multi Image to 3D, five processing
+# Offerings, the four picture Offerings and Rigging, Animation and Text to Motion to the v2 unified task route (#1004;
+# Text to 3D's earlier route is the legacy v2 one, /openapi/v2/text-to-3d).
 # Since #1016 it is never used to guess a route for evidence that recorded none; a 404 on DELETE reads the job's other
 # route (this table or UPSTREAM_PATH) before it counts as gone: a v1 job is not found on a v2 route.
 LEGACY_V1_PATH = {
@@ -487,7 +487,7 @@ def route_unconfirmed(evidence, current):
 
 
 def alternate_routes(offering, used):
-    """The other routes a job of this Offering may live on: the Catalog's current route and the one before #835/#943/#944,
+    """The other routes a job of this Offering may live on: the Catalog's current route and the one before #835/#943/#944/#945,
     minus the route tried. Empty when the Offering has one route only or is unknown."""
     return sorted({path for path in (UPSTREAM_PATH.get(offering), LEGACY_V1_PATH.get(offering)) if path and path != used})
 

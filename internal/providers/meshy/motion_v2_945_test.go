@@ -3,6 +3,7 @@ package meshy_test
 import (
 	"context"
 	"encoding/json"
+	"errors"
 	"net/http"
 	"net/http/httptest"
 	"strings"
@@ -337,6 +338,34 @@ func TestRiggingNonHumanoidFailsWithTheUpstreamCode945(t *testing.T) {
 	})
 	if done.Phase != generation.UpstreamFailed || done.Failure == nil || done.Failure.UpstreamCode != "model_not_riggable" {
 		t.Fatalf("observation = %+v", done)
+	}
+}
+
+// The v2 Rigging answers a source task Meshy no longer keeps with 400
+// input_task_not_found, not v1's 404: it is still a definite source_expired
+// failure (#325), not a generic invalid input.
+func TestRiggingOfAnExpiredSourceFailsAsSourceExpired945(t *testing.T) {
+	upstream := newProcessing944(t)
+	rig := motion945Cases()[0]
+	taskCatalog, offering := upgradeOffering(t, generation.OfferingID(rig.offering), upstream.server)
+	input := normalizedOfferingInput(t, taskCatalog, offering, rig.input)
+	adapter := newMeshyAdapter(t, meshy.Config{
+		BaseURL: upstream.server.URL + "/meshy", APIKey: "test", HTTPClient: upstream.server.Client(), AllowHTTPAssets: true,
+	})
+	_, err := adapter.Start(context.Background(), generation.StartRequest{
+		TaskID: "task-945-gone", AttemptID: "attempt-945-gone", SubmissionKey: "submission-945-gone", OwnerID: "owner", Offering: offering, Input: input,
+		TaskDependencies: map[string]generation.TaskDependency{"source_task": {
+			TaskID: "task-local", Capability: generation.TextTo3D, ProviderID: "meshy",
+			UpstreamJob: generation.UpstreamJob{ProviderID: "meshy", RemoteID: "0193a1b2-c3d4-7e5f-8a9b-0c1d2e3f4a5b"},
+		}},
+	})
+	var provider *generation.ProviderError
+	if !errors.As(err, &provider) || provider.Failure == nil {
+		t.Fatalf("err = %v; want a ProviderError", err)
+	}
+	failure := provider.Failure
+	if failure.Class != generation.FailureSourceExpired || failure.Retryable || failure.UpstreamStatus != http.StatusBadRequest || failure.UpstreamCode != "input_task_not_found" {
+		t.Fatalf("failure = %+v; want a non-retryable source_expired from the 400 input_task_not_found", failure)
 	}
 }
 

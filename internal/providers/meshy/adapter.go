@@ -1536,9 +1536,21 @@ func providerFailure(
 // tasks, which is what an API task past its retention (at most three days)
 // answers (#325). The same input fails again, so it is a definite,
 // non-retryable source_expired failure; the upstream evidence is kept.
+//
+// The v2 error body carries a code, which decides over the status: the v2
+// Rigging page answers an unknown input_task_id with 400 input_task_not_found
+// (still the expired source), and a source of a type it cannot take (a task
+// without a preview image) with 404 input_task_unsupported, which is not an
+// expiry (#945).
 func expiredSourceFailure(request generation.StartRequest, err error) error {
 	var provider *generation.ProviderError
-	if !errors.As(err, &provider) || provider.Failure == nil || provider.Failure.UpstreamStatus != http.StatusNotFound {
+	if !errors.As(err, &provider) || provider.Failure == nil {
+		return err
+	}
+	code := strings.TrimSpace(provider.Failure.UpstreamCode)
+	notFound := code == "input_task_not_found" ||
+		(provider.Failure.UpstreamStatus == http.StatusNotFound && code != "input_task_unsupported")
+	if !notFound {
 		return err
 	}
 	referenced := false
@@ -1552,6 +1564,9 @@ func expiredSourceFailure(request generation.StartRequest, err error) error {
 	failure.Class, failure.Retryable, failure.Ambiguous = generation.FailureSourceExpired, false, false
 	failure.RetryAfter = 0
 	failure.SafeDetail = "Meshy 已不保留来源模型的原任务（上游返回 404 Task not found）"
+	if provider.Failure.UpstreamStatus != http.StatusNotFound {
+		failure.SafeDetail = "Meshy 已不保留来源模型的原任务（上游返回 input_task_not_found）"
+	}
 	return &generation.ProviderError{Failure: &failure, Cause: provider.Cause}
 }
 
