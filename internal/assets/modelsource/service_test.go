@@ -16,7 +16,6 @@ import (
 	"io"
 	"os"
 	"path/filepath"
-	"strings"
 	"testing"
 )
 
@@ -267,14 +266,15 @@ func TestImportUploadValidatorSkipsGLBValidationAndChecksTheSignatureOnly(t *tes
 	for _, name := range []string{"a.fbx", "a.usdz", "a.3mf", "a"} {
 		err := validator(context.Background(), write(animated), upload(schema.ImportSourceAssetType, name))
 		var domain *generation.Error
-		if !errors.As(err, &domain) || domain.Code != generation.ErrUnsupportedModelInput || domain.DetailTemplate == "" {
+		if !errors.As(err, &domain) || domain.Code != generation.ErrUnsupportedModelInput || domain.DetailKey != "failure.reason.import_unsupported_format" {
 			t.Errorf("%s: unregistered format accepted: %v", name, err)
 		}
 	}
 	// Registered formats are judged by their own signature: GLB bytes named .obj are not an OBJ.
 	err := validator(context.Background(), write(animated), upload(schema.ImportSourceAssetType, "a.obj"))
 	var domain *generation.Error
-	if !errors.As(err, &domain) || domain.Code != generation.ErrInvalidModelInput || !strings.Contains(domain.Detail, "OBJ") {
+	if !errors.As(err, &domain) || domain.Code != generation.ErrInvalidModelInput || domain.DetailKey != "failure.reason.import_format_mismatch" ||
+		len(domain.DetailValues) != 2 || domain.DetailValues[1] != "OBJ" {
 		t.Errorf("GLB bytes accepted as OBJ: %v", err)
 	}
 	for name, body := range map[string][]byte{

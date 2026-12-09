@@ -1297,7 +1297,7 @@ func (executor *Executor) processingOutcome(command chat.ToolCommand, result cha
 			// Provider supplied a refusal: say it in the turn's language. The
 			// Provider diagnostic remains the fallback, never a generic text.
 			if reason := generation.UserFacingError(err); reason != nil {
-				return executor.rejectBecause(command, reason.LocalizedDetail(executor.localizeText(command)), err)
+				return executor.rejectBecause(command, reason.LocalizedDetailBy(executor.localizeMessage(command), executor.localizeText(command)), err)
 			}
 			if reason := providerSafeDetail(err); reason != "" {
 				return executor.rejectBecause(command, executor.localized(command, reason), err)

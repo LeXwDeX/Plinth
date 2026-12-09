@@ -82,10 +82,10 @@ func importFailure(err error) error {
 	}
 	refusal := modelimport.RefusalOf(err)
 	if refusal.Class() == modelimport.ClassUnavailable {
-		return providerError(&generation.Error{Code: generation.ErrUnavailable, Operation: "local_model_import", Detail: refusal.Text(), Cause: err})
+		return providerError(&generation.Error{Code: generation.ErrUnavailable, Operation: "local_model_import", Detail: refusal.Diagnostic(), Cause: err})
 	}
 	return &generation.ProviderError{Failure: &generation.Failure{
-		Class: generation.FailureInvalidInput, Retryable: false, SafeDetail: refusal.Text(),
+		Class: generation.FailureInvalidInput, Retryable: false, SafeDetail: refusal.Diagnostic(),
 		Reason: refusal.ReasonKey(), ReasonArg: refusal.Arg,
 	}, Cause: refusal.DomainError("local_model_import")}
 }
@@ -119,7 +119,10 @@ func (a *Adapter) startImport(ctx context.Context, request generation.StartReque
 	if err := format.Sniff(head, int64(len(raw))); err != nil {
 		return generation.Observation{}, importFailure(err)
 	}
-	converted, err := format.Convert(ctx, raw, c.policy, modelimport.Budget{MaxWork: c.options.MaxWork})
+	converted, err := format.Convert(ctx, raw, c.policy, modelimport.Budget{
+		MaxWork: c.options.MaxWork, MaxTextLine: c.options.MaxTextLineBytes, MaxFaceVertices: c.options.MaxFaceVertices,
+		MaxPLYHeaderItems: c.options.MaxPLYHeaderItems, MaxSkinSets: c.options.MaxSkinSets,
+	})
 	if err != nil {
 		return generation.Observation{}, importFailure(err)
 	}

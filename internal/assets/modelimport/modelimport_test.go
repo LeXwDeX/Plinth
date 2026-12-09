@@ -5,7 +5,6 @@ import (
 	"context"
 	"encoding/binary"
 	"errors"
-	"strings"
 	"testing"
 
 	"github.com/LeXwDeX/Plinth/internal/assets/modelinput"
@@ -121,23 +120,28 @@ func TestImportDeclaredFormatsAreExactlyTheRegisteredOnes(t *testing.T) {
 	}
 }
 
-// Every reason a converter may name has a diagnostic sentence, a Schema code
-// and no placeholder other than {detail}; and the reverse: no sentence is
-// kept for a code the Schema list does not know.
-func TestImportEveryReasonHasADiagnosticSentence(t *testing.T) {
-	codes := schema.ImportReasons()
-	if len(codes) != len(reasonText) {
-		t.Fatalf("schema lists %d reasons, %d sentences exist", len(codes), len(reasonText))
+// Every reason a converter may name is a Schema code, and its refusal carries
+// the stable key and argument the Schema wording is looked up by: Go keeps no
+// sentence of its own (#1029), so there is nothing here that could drift from
+// the Schema text.
+func TestImportEveryReasonCarriesItsSchemaKeyAndArgument(t *testing.T) {
+	for _, code := range schema.ImportReasons() {
+		refusal := refuse(code, "GLB", nil)
+		domain := refusal.DomainError("test")
+		if domain.DetailKey != schema.ImportReasonKey(code) || refusal.ReasonKey() != domain.DetailKey {
+			t.Errorf("reason %q: key %q", code, domain.DetailKey)
+		}
+		if len(domain.DetailValues) != 2 || domain.DetailValues[0] != "{detail}" || domain.DetailValues[1] != "GLB" {
+			t.Errorf("reason %q: values %v", code, domain.DetailValues)
+		}
+		if domain.DetailTemplate != "" || !domain.UserFacing || domain.Detail != "model_import."+code {
+			t.Errorf("reason %q keeps prose or is not user facing: %+v", code, domain)
+		}
 	}
-	for _, code := range codes {
-		text, ok := reasonText[code]
-		if !ok || !strings.HasPrefix(text, "无法导入：") && code != "unavailable" {
-			t.Errorf("reason %q has no usable sentence: %q", code, text)
-		}
-		filled := ReasonText(code, "GLB")
-		if strings.Contains(filled, "{") {
-			t.Errorf("reason %q leaves a placeholder open: %q", code, filled)
-		}
+	// A code the Schema has no text for is worded as corrupt, never left to
+	// show its diagnostic name.
+	if key := refuse("not_a_schema_reason", "", nil).DomainError("test").DetailKey; key != schema.ImportReasonKey("corrupt") {
+		t.Errorf("unknown reason key: %q", key)
 	}
 }
 

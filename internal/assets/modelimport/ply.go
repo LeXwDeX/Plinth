@@ -127,13 +127,19 @@ func (r *plyReader) value(kind plyKind) (float64, error) {
 	return float64(order.Uint32(raw)), nil
 }
 
-func parsePLYHeader(raw []byte) ([]plyElement, plyReader, bool, error) {
+func parsePLYHeader(raw []byte, budget Budget) ([]plyElement, plyReader, bool, error) {
 	var reader plyReader
 	var elements []plyElement
 	external := false
 	end := bytes.Index(raw, []byte("end_header"))
-	if end < 0 || end > 64<<10 {
+	if end < 0 {
 		return nil, reader, false, refuse("corrupt", "", nil)
+	}
+	// A header over a Schema limit (its length, its elements, the properties
+	// of one element) is refused as over a limit, not as damaged: the limits
+	// are adjustable (#1029), so a well-formed file can be over them.
+	if int64(end) > budget.MaxTextLine {
+		return nil, reader, false, refuse("limit_work", "", nil)
 	}
 	body := end + len("end_header")
 	// The data starts after the header's own line break (LF or CRLF).
@@ -174,8 +180,11 @@ func parsePLYHeader(raw []byte) ([]plyElement, plyReader, bool, error) {
 			}
 		case "obj_info":
 		case "element":
-			if len(fields) != 3 || len(elements) >= 64 {
+			if len(fields) != 3 {
 				return nil, reader, false, refuse("corrupt", "", nil)
+			}
+			if int64(len(elements)) >= budget.MaxPLYHeaderItems {
+				return nil, reader, false, refuse("limit_work", "", nil)
 			}
 			count, err := strconv.ParseInt(string(fields[2]), 10, 64)
 			if err != nil || count < 0 || count > math.MaxInt32 {
@@ -187,8 +196,8 @@ func parsePLYHeader(raw []byte) ([]plyElement, plyReader, bool, error) {
 				return nil, reader, false, refuse("corrupt", "", nil)
 			}
 			element := &elements[len(elements)-1]
-			if len(element.properties) >= 64 {
-				return nil, reader, false, refuse("corrupt", "", nil)
+			if int64(len(element.properties)) >= budget.MaxPLYHeaderItems {
+				return nil, reader, false, refuse("limit_work", "", nil)
 			}
 			if len(fields) == 5 && string(fields[1]) == "list" {
 				count, countKnown := plyTypes[string(fields[2])]
@@ -220,7 +229,7 @@ func parsePLYHeader(raw []byte) ([]plyElement, plyReader, bool, error) {
 }
 
 func convertPLY(ctx context.Context, raw []byte, policy modelinput.Policy, budget Budget) (Result, error) {
-	elements, r, external, err := parsePLYHeader(raw)
+	elements, r, external, err := parsePLYHeader(raw, budget)
 	if err != nil {
 		return Result{}, err
 	}
@@ -280,7 +289,7 @@ func convertPLY(ctx context.Context, raw []byte, policy modelinput.Policy, budge
 					if n < 0 || n != math.Trunc(n) {
 						return Result{}, refuse("corrupt", "", nil)
 					}
-					if n > maxFaceVertices {
+					if n > float64(budget.MaxFaceVertices) {
 						return Result{}, refuse("limit_text", "", nil)
 					}
 					keep := isFace && (property.name == "vertex_indices" || property.name == "vertex_index")

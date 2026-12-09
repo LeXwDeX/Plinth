@@ -1,5 +1,10 @@
 package schema
 
+import (
+	"fmt"
+	"sort"
+)
+
 // ModelInputLimits is the Product Schema resource contract shared by uploaded
 // static models and frozen local container conversions.
 type ModelInputLimits struct {
@@ -41,6 +46,72 @@ type ModelConversionOptions struct {
 	// MaxConcurrent bounds package conversions (and their read-only checks)
 	// running at once per Offering, so peak memory stays a declared multiple
 	// of one source. Required for the package direction only.
-	MaxConcurrent int64             `json:"max_concurrent,omitempty"`
-	ProfileLimits *ModelInputLimits `json:"profile_limits,omitempty"`
+	MaxConcurrent int64 `json:"max_concurrent,omitempty"`
+	// The four import limits (#1029) bound what a hostile text or glTF file can
+	// make an import converter allocate or loop over before MaxWork notices.
+	// They are declared for the import direction only and each must lie in its
+	// importLimitRanges entry; Go keeps no default of its own.
+	//
+	// MaxTextLineBytes bounds one line of a text model (OBJ, ASCII STL, PLY)
+	// and the whole PLY header; MaxFaceVertices one polygon a fan
+	// triangulation expands; MaxPLYHeaderItems the elements of a PLY header and
+	// the properties of one element; MaxSkinSets the JOINTS_n/WEIGHTS_n sets of
+	// one skinned primitive.
+	MaxTextLineBytes  int64             `json:"max_text_line_bytes,omitempty"`
+	MaxFaceVertices   int64             `json:"max_face_vertices,omitempty"`
+	MaxPLYHeaderItems int64             `json:"max_ply_header_items,omitempty"`
+	MaxSkinSets       int64             `json:"max_skin_sets,omitempty"`
+	ProfileLimits     *ModelInputLimits `json:"profile_limits,omitempty"`
+}
+
+// ImportLimitRange is the closed interval Catalog accepts for one import limit.
+type ImportLimitRange struct{ Min, Max int64 }
+
+// importLimitRanges are the safe intervals of the four import limits, keyed by
+// their provider_options name. They bound what an operator may declare, not
+// what a person may import. The floor keeps a limit from refusing the common
+// files: four corners take the quads modeling tools export, sixteen header
+// items take a PLY vertex with position, normal, color with alpha and UV
+// (twelve properties, as Blender's PLY export writes them) with room to spare.
+// It does not promise that every model passes (a large n-gon or a long PLY
+// header can still be over a value near the floor). The ceiling keeps a
+// mistaken value from removing the protection. The text line ceiling
+// is 1 MiB because the converters split one line into a slice of fields (one
+// 24-byte header per two bytes of line), so a hostile line costs about twelve
+// times its length before any limit on what it says: a 1 MiB line allocates
+// about 62 MiB in all, a 16 MiB one about 1.1 GiB per conversion slot.
+var importLimitRanges = map[string]ImportLimitRange{
+	"max_text_line_bytes":  {Min: 1 << 10, Max: 1 << 20},
+	"max_face_vertices":    {Min: 4, Max: 1 << 20},
+	"max_ply_header_items": {Min: 16, Max: 4096},
+	"max_skin_sets":        {Min: 1, Max: 64},
+}
+
+// ValidateImportLimits checks the import limits of a declaration: the import
+// direction declares all four inside their range, every other direction none.
+func (o ModelConversionOptions) ValidateImportLimits() error {
+	declared := map[string]int64{
+		"max_text_line_bytes":  o.MaxTextLineBytes,
+		"max_face_vertices":    o.MaxFaceVertices,
+		"max_ply_header_items": o.MaxPLYHeaderItems,
+		"max_skin_sets":        o.MaxSkinSets,
+	}
+	names := make([]string, 0, len(declared))
+	for name := range declared {
+		names = append(names, name)
+	}
+	sort.Strings(names)
+	for _, name := range names {
+		value, bounds := declared[name], importLimitRanges[name]
+		if o.Direction != ModelConversionImportToGLB {
+			if value != 0 {
+				return fmt.Errorf("%s is only valid for the %s direction", name, ModelConversionImportToGLB)
+			}
+			continue
+		}
+		if value < bounds.Min || value > bounds.Max {
+			return fmt.Errorf("%s must be declared between %d and %d", name, bounds.Min, bounds.Max)
+		}
+	}
+	return nil
 }

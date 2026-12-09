@@ -4015,7 +4015,7 @@ func (s *Server) writeDomainError(writer http.ResponseWriter, err error) {
 			)
 		}
 	}
-	if reason := userFacingReason(writer, status, err); reason != "" {
+	if reason := s.userFacingReason(writer, status, err); reason != "" {
 		writeReasonProblem(writer, status, string(domainErr.Code), reason)
 		return
 	}
@@ -4035,12 +4035,21 @@ func (s *Server) writeDomainError(writer http.ResponseWriter, err error) {
 // bodies, paths) and the answer keeps the generic Schema message.
 // The reason is written in the request's language from the Schema template
 // it was filled from, when the refusal keeps one (#329 note 99647).
-func userFacingReason(writer http.ResponseWriter, status int, err error) string {
+// A reason named by a Schema message key (an import refusal, #1029) falls back
+// to the default-locale message when the request carries no localizer, so the
+// diagnostic name in Detail is never what the requester reads.
+func (s *Server) userFacingReason(writer http.ResponseWriter, status int, err error) string {
 	if status != http.StatusBadRequest {
 		return ""
 	}
 	trace := traceFromWriter(writer)
-	return generation.UserFacingError(err).LocalizedDetail(func(text string) string { return trace.localeText(text) })
+	message := func(key string) string {
+		if text := trace.localeMessageText(key); text != "" {
+			return text
+		}
+		return s.message(key)
+	}
+	return generation.UserFacingError(err).LocalizedDetailBy(message, trace.localeText)
 }
 
 // writeReasonProblem answers with a user-facing reason in detail and marks it
@@ -4090,7 +4099,7 @@ func (s *Server) writeLegacyDomainError(
 			strconv.Itoa(int(domainErr.RetryAfter.Round(time.Second)/time.Second)),
 		)
 	}
-	if reason := userFacingReason(writer, status, err); reason != "" {
+	if reason := s.userFacingReason(writer, status, err); reason != "" {
 		writeJSON(writer, status, map[string]string{s.application.Authentication.API.ErrorField: reason})
 		return
 	}

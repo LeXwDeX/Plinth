@@ -2445,6 +2445,15 @@ func (executor *Executor) localizeText(command chat.ToolCommand) func(string) st
 	return func(text string) string { return executor.texts.Text(command.Options.Locale, text) }
 }
 
+// localizeMessage is the turn's Schema message by key, for a refusal that
+// names a stable reason instead of carrying its text (#1029).
+func (executor *Executor) localizeMessage(command chat.ToolCommand) func(string) string {
+	if executor.texts == nil {
+		return nil
+	}
+	return func(key string) string { return executor.texts.Message(command.Options.Locale, key) }
+}
+
 func truncateReferences(
 	urls []string,
 	offering generation.Offering,

@@ -46,7 +46,7 @@ func (executor *Executor) inputRefusal(command chat.ToolCommand, err error) (cha
 // kernel detail is never appended.
 func (executor *Executor) refusalDetail(command chat.ToolCommand, err error, _ string) string {
 	if reason := generation.UserFacingError(err); reason != nil {
-		return reason.LocalizedDetail(executor.localizeText(command))
+		return reason.LocalizedDetailBy(executor.localizeMessage(command), executor.localizeText(command))
 	}
 	if reason := providerSafeDetail(err); reason != "" {
 		return executor.localized(command, reason)

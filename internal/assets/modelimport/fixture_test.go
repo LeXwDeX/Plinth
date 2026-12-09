@@ -24,7 +24,12 @@ func testPolicy() modelinput.Policy {
 		MaxNodes: 10000, MaxWork: 64 << 20, MaxImagePixels: 1000000, MaxTotalImagePixels: 2000000}}
 }
 
-func testBudget() Budget { return Budget{MaxWork: 64 << 20} }
+// testBudget carries the values the default Schema declares for the import
+// Offering (a catalog test keeps the two equal), so the converters meet the same
+// limits here as in production.
+func testBudget() Budget {
+	return Budget{MaxWork: 64 << 20, MaxTextLine: 64 << 10, MaxFaceVertices: 1 << 14, MaxPLYHeaderItems: 64, MaxSkinSets: 8}
+}
 
 type docBuilder struct {
 	bin       bytes.Buffer

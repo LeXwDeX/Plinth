@@ -165,7 +165,7 @@ func (r *reader) bake(out *primitive, p gPrimitive, pose *skinPose) (bool, error
 			return false, refuse("corrupt", "", nil)
 		}
 		sets = append(sets, influence{joints, weights})
-		if len(sets) > 8 {
+		if int64(len(sets)) > r.meter.budget.MaxSkinSets {
 			return false, refuse("limit_work", "", nil)
 		}
 	}

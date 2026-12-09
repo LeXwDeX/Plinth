@@ -66,6 +66,12 @@ func (trace *requestTrace) localeMessage(key, fallback string) string {
 	return trace.texts.Message(trace.locale, key)
 }
 
+// localeMessageText is localeMessage without a fallback: "" when the request
+// has no localizer or the Schema has no such key.
+func (trace *requestTrace) localeMessageText(key string) string {
+	return trace.localeMessage(key, "")
+}
+
 type requestTraceKey struct{}
 
 func newRequestTrace() *requestTrace {

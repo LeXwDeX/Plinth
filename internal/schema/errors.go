@@ -42,9 +42,16 @@ type Error struct {
 	// Detail keeps the Schema's own (default-language) text. Empty when the
 	// Detail was not filled from a template.
 	DetailTemplate string
-	DetailValues   []string
-	RetryAfter     time.Duration
-	Cause          error
+	// DetailKey is the Schema message key of a stable reason (an import
+	// refusal, #1029), the alternative to DetailTemplate for a Detail that
+	// holds no prose at all: the reader's text is the message of that key in
+	// the reader's language, with DetailValues filled in, so editing the
+	// Schema wording changes every place the reason is shown. Detail is then
+	// only a diagnostic name.
+	DetailKey    string
+	DetailValues []string
+	RetryAfter   time.Duration
+	Cause        error
 }
 
 // UserFacingDetail returns the Detail of the first error in err's chain that
@@ -79,22 +86,42 @@ func UserFacingError(err error) *Error {
 // values that are not Schema texts, such as numbers, map to themselves. It is
 // Detail when the error keeps no template or text is nil.
 func (e *Error) LocalizedDetail(text func(string) string) string {
+	return e.LocalizedDetailBy(nil, text)
+}
+
+// LocalizedDetailBy is LocalizedDetail for a reason that is named by a Schema
+// message key: message returns that key's text in the reader's language (""
+// when it has none). A caller with no message lookup, or a key without text,
+// gets the Detail.
+func (e *Error) LocalizedDetailBy(message, text func(string) string) string {
 	if e == nil {
 		return ""
+	}
+	if e.DetailKey != "" && message != nil && len(e.DetailValues)%2 == 0 {
+		if template := message(e.DetailKey); template != "" {
+			return strings.TrimSpace(strings.NewReplacer(e.localizedValues(text)...).Replace(template))
+		}
 	}
 	if e.DetailTemplate == "" || text == nil || len(e.DetailValues)%2 != 0 {
 		return e.Detail
 	}
+	pairs := e.localizedValues(text)
+	// A template may end in an optional placeholder whose value is empty
+	// (input_source_task_unsupported {alternative}); the space before it goes too.
+	return strings.TrimSpace(strings.NewReplacer(pairs...).Replace(text(e.DetailTemplate)))
+}
+
+// localizedValues is DetailValues with each value (the odd positions) written
+// by text, when there is one.
+func (e *Error) localizedValues(text func(string) string) []string {
 	pairs := make([]string, len(e.DetailValues))
 	for index, value := range e.DetailValues {
-		if index%2 == 1 {
+		if index%2 == 1 && text != nil {
 			value = text(value)
 		}
 		pairs[index] = value
 	}
-	// A template may end in an optional placeholder whose value is empty
-	// (input_source_task_unsupported {alternative}); the space before it goes too.
-	return strings.TrimSpace(strings.NewReplacer(pairs...).Replace(text(e.DetailTemplate)))
+	return pairs
 }
 
 func (e *Error) Error() string {
