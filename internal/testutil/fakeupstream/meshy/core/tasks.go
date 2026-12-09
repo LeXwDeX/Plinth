@@ -179,12 +179,20 @@ func (e *engine) unifiedBody(r *http.Request, t *task, status string) map[string
 				}
 			}
 		}
-		for _, key := range t.kind.OutputKeys {
-			value, has := flat[key]
-			if !has {
-				value = nil
+		if t.kind.ResultOutput {
+			// Rigging, Animation and Text to Motion keep their files in the object the
+			// v1 body calls result; v2 returns null for a file that was not made, never "".
+			if result, ok := flat["result"].(map[string]any); ok {
+				output = nullEmpty(result).(map[string]any)
 			}
-			output[key] = value
+		} else {
+			for _, key := range t.kind.OutputKeys {
+				value, has := flat[key]
+				if !has {
+					value = nil
+				}
+				output[key] = value
+			}
 		}
 		if entries, ok := output["texture_urls"].([]any); ok {
 			for _, value := range entries {
@@ -207,4 +215,22 @@ func (e *engine) unifiedBody(r *http.Request, t *task, status string) map[string
 		body["output"] = output
 	}
 	return body
+}
+
+// nullEmpty turns every empty string of a poll body value into null: the v2 task
+// object says a value that does not exist is null, never "" (OpenAPI v2
+// TaskBase, read 2026-12-09), where the v1 result keeps "" for a file that was
+// not made (the processed_* keys of an Animation).
+func nullEmpty(value any) any {
+	switch typed := value.(type) {
+	case string:
+		if typed == "" {
+			return nil
+		}
+	case map[string]any:
+		for key, child := range typed {
+			typed[key] = nullEmpty(child)
+		}
+	}
+	return value
 }

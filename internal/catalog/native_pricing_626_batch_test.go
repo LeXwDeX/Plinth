@@ -28,9 +28,15 @@ const migrated944Revision = "2026-12-09.944.1"
 // gave Remesh its source rules).
 const migrated1017Revision = "2026-12-09.1017.1"
 
-// riggingGLBRevision is the revision of the Rigging Offering since its source
-// model was narrowed to GLB (#1049).
-const riggingGLBRevision = "2026-12-09.1049.1"
+// migrated945Revision is the revision of the Rigging, Animation and Text to
+// Motion Offerings after they moved to the v2 task routes (#945); the Rigging
+// Offering's earlier revision came with its GLB-only source (#1049). Their prices
+// stay the 626 flat ones.
+const migrated945Revision = "2026-12-09.945.1"
+
+// riggingGLBRevision is the revision of the Rigging Offering: its source model is
+// GLB only (#1049) and it creates on the v2 route (#945).
+const riggingGLBRevision = migrated945Revision
 
 // migrated947Revision is the revision of the four Meshy picture Offerings moved
 // to the v2 task routes (#947): their price stays the 626 flat one, only the
@@ -43,8 +49,8 @@ func revisionOf626(id generation.OfferingID) string {
 	case "meshy/processing/remesh":
 		// The source rules and the GLB/glTF source narrowing moved it again (#1017).
 		return migrated1017Revision
-	case "meshy/processing/rigging":
-		return riggingGLBRevision
+	case "meshy/processing/rigging", "meshy/processing/animation", "meshy/prime/text-to-motion":
+		return migrated945Revision
 	case "meshy/processing/uv-unwrap", "meshy/processing/resize":
 		return migrated944Revision
 	case "meshy/nano-banana-pro/text-to-image", "meshy/nano-banana-2/text-to-image",

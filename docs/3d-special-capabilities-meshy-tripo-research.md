@@ -35,7 +35,7 @@
 | Resize | `POST /resize`。成功 Meshy task ID，或 URL/Data URI 五格式 GLB/GLTF/OBJ/FBX/STL。Task 输入输出 GLB；URL 输入保留格式。 | 高度、最长边、AI 自动估尺寸三选一；原点 bottom/center；官方定价1 credit/task。 | [Resize](https://docs.meshy.ai/en/api/resize) |
 | UV Unwrap | `POST /uv-unwrap`。成功 Meshy task 且产 GLB，或 URL/Data URI GLB。 | ≤40,000 faces，超限先 Remesh；输出单 GLB UV 白模，三角化 quad/ngon；5 credits/call；按 Statsig rollout 开通，账号可能 404。 | [UV Unwrap](https://docs.meshy.ai/en/api/uv-unwrap) |
 | Retexture | `POST /retexture`。task ID只支持成功 Text 3D Preview/Refine、Image 3D、Remesh；或者 URL/Data URI，GLB/GLTF/OBJ/FBX/STL。 | 文字（≤800字符）、风格图片或同物1–4视图三类引导，视图互斥；多视图要求显式指定 Meshy 7（文档值处于渐进开放）；可开PBR、保UV、2K/4K/8K，输出多种格式。模型开放状态依账户。不要把它说成局部几何编辑。 | [Retexture](https://docs.meshy.ai/en/api/retexture) |
-| Rigging | `POST /rigging`。成功 API task ID或 URL/Data URI。Task ID支持 textured humanoid，超过300k faces不支持；外部模型仅 textured humanoid GLB，脸朝 +Z；纹理图可 URL/Data URI PNG。 | 只适合结构清楚的双足 humanoid；无纹理/非人形/肢体不明确易失败。第三方 OBJ/FBX需先转 GLB。失败模式含 pose estimation failure。 | [Rigging](https://docs.meshy.ai/en/api/rigging) |
+| Rigging | `POST /rigging`。成功 API task ID或 URL/Data URI。Task ID支持 textured humanoid，超过300k faces不支持；外部模型仅 textured humanoid GLB，脸朝 +Z；v1 的纹理图 `texture_image_url` 已在 2026-10-23 弃用，v2 无对应字段（官方迁移页：不发）。**#945 起 Plinth 走 `POST /openapi/v2/rigging`（2026-12-09 读 OpenAPI v2）：`skeleton_template` 的 v2 默认是 `mixamo`（v1 为 `meshyrig`），Plinth 显式发送、默认仍是 `meshyrig`；v2 默认骨架为 28 根骨骼、单位米。** | 只适合结构清楚的双足 humanoid；无纹理/非人形/肢体不明确易失败。第三方 OBJ/FBX需先转 GLB。失败模式含 pose estimation failure。 | [Rigging](https://docs.meshy.ai/en/api/rigging) |
 | Animation | `POST /animations`。只接受成功 Rigging task ID；`action_id`、`action_ids`（1–10）与 `motion_task_id` 三选一。 | 对 preset action 3 credits/action；Motion clip 要双足 rig，clip 资产保留3天。可后处理 FPS。 | [Animation](https://docs.meshy.ai/en/api/animation) |
 | Text to Motion | `POST /text-to-motion`。文本描述≤400字符、时长2–10秒，步长0.5秒；无需输入角色模型。 | `prime`: 10 credits，FBX；`swift`: 3 credits，BVH。作为 motion_task_id 交给 Animation API 时须在3天资源保留期内，且目标角色要双足 rig。 | [Text to Motion](https://docs.meshy.ai/en/api/text-to-motion) |
 | Print Analyze | `POST /print/analyze`。成功且归属当前用户的 Image/Multi-Image/Text-to-3D、Remesh、Retexture任务，且 Meshy 6+；或模型 URL/Data URI。URL格式 GLB/GLTF/OBJ/FBX/STL、≤100 MB；data URL可跳过扩展名校验。 | 输出 FDM 可打印性指标（watertight、volume、holes、non-manifold、degenerate faces等）；task例子和结果字段显示0 credits，任务可能复用缓存。 | [Analyze Printability](https://docs.meshy.ai/en/api/analyze-printability) |
@@ -100,7 +100,7 @@ Tripo v3 常用模型处理 `input` 支持 task ID/file token/公开 URL，但**
 ## Meshy 本地文件 URL、Data URI 与公网限制
 
 - 官方多项 Meshy 接口把模型文件放在 JSON 字段 `model_url`，并明确允许 Data URI；这是“直接携带二进制的编码值”，不是 multipart 上传，也不是 Meshy 资源 file token。
-- 对 Remesh/Convert/Resize/Rigging/Retexture 等页面，模型 Data URI MIME 类型要求 `application/octet-stream`。打印分析/修补页面接受 `data:` URL，但调用方应照 endpoint 的描述组织数据。
+- 对 Remesh/Convert/Resize/Rigging/Retexture 等 v1 页面，模型 Data URI MIME 类型要求 `application/octet-stream`；v2 页面（Plinth 的加工与绑骨已迁到 v2，#944、#945）写作 `data:model/gltf-binary;base64,…`，旧写法是否仍接受没有说明。打印分析/修补页面接受 `data:` URL，但调用方应照 endpoint 的描述组织数据。
 - Meshy 的 retexture 风格图片通常是 `data:image/jpeg;base64,...` 或公开 JPEG/PNG URL；Multi-Image 输入逐张支持 JPEG/PNG Data URI。数据格式规定应以该端点为准，不能假设模型 Data URI 的 octet-stream规则也适用于图片。
 - API task ID通常不等价于外部资产导入。各操作限定 source task类型；若持有任意模型文件，优先看端点是否支持外部 `model_url`，否则需要官方 Convert/Import之外的转换步骤。Meshy 未查到通用 Import task。
 - 文档的 “publicly accessible URL” 明确要求服务方可以下载；这意味着 localhost、私有VPC地址或只在调用机器可达的文件路径不构成已证明可用的URL。官方页面没有对 RFC1918 拒绝策略、DNS重绑定或最大下载时长给出足够明确条文，因此不能声称它必定拒绝或允许内网地址。面向产品设计应避免传内网URL，直接使用平台服务端下载并以 Data URI/自家公网受控对象存储提供字节。

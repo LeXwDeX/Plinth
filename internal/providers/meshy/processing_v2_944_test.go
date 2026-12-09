@@ -76,8 +76,14 @@ func (u *processing944) log() []string {
 // source creates a succeeded one-call Text to 3D task on the fake and answers its ID.
 func (u *processing944) source(t *testing.T) string {
 	t.Helper()
-	body, _ := json.Marshal(map[string]any{"prompt": "a robot", "should_texture": true, "texture_model": "meshy-7"})
-	request, _ := http.NewRequest(http.MethodPost, u.server.URL+"/meshy/openapi/v2/text-to-3d", bytes.NewReader(body))
+	return u.finished(t, "/text-to-3d", map[string]any{"prompt": "a robot", "should_texture": true, "texture_model": "meshy-7"})
+}
+
+// finished creates a task on the fake's v2 route and waits until it succeeds.
+func (u *processing944) finished(t *testing.T, route string, fields map[string]any) string {
+	t.Helper()
+	body, _ := json.Marshal(fields)
+	request, _ := http.NewRequest(http.MethodPost, u.server.URL+"/meshy/openapi/v2"+route, bytes.NewReader(body))
 	request.Header.Set("Content-Type", "application/json")
 	request.Header.Set("Authorization", "Bearer test")
 	response, err := u.server.Client().Do(request)
@@ -90,7 +96,7 @@ func (u *processing944) source(t *testing.T) string {
 	_ = json.NewDecoder(response.Body).Decode(&created)
 	_ = response.Body.Close()
 	if created.ID == "" {
-		t.Fatalf("source create = %d", response.StatusCode)
+		t.Fatalf("%s create = %d", route, response.StatusCode)
 	}
 	for range 10 {
 		poll, _ := http.NewRequest(http.MethodGet, u.server.URL+"/meshy/openapi/v2/tasks/"+created.ID, nil)
@@ -108,7 +114,7 @@ func (u *processing944) source(t *testing.T) string {
 			return created.ID
 		}
 	}
-	t.Fatal("the source task never succeeded")
+	t.Fatalf("the %s task never succeeded", route)
 	return ""
 }
 

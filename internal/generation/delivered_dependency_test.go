@@ -120,12 +120,8 @@ func TestDeliveredMeshyDependencyFullKernelWire(t *testing.T) {
 			}
 			h.reconcile(t)
 			mu.Lock()
-			// Remesh and Retexture create on the v2 routes since #944; Rigging is still v1.
-			version := "v1"
-			if tc.endpoint != "rigging" {
-				version = "v2"
-			}
-			bodies := posts["/meshy/openapi/"+version+"/"+tc.endpoint]
+			// Remesh and Retexture create on the v2 routes since #944, Rigging since #945.
+			bodies := posts["/meshy/openapi/v2/"+tc.endpoint]
 			mu.Unlock()
 			if len(bodies) != 1 || bodies[0]["input_task_id"] != sourceRemote {
 				t.Fatalf("wire bodies=%#v", bodies)

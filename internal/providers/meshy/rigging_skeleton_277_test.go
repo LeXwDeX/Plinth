@@ -41,20 +41,24 @@ func riggingWire(t *testing.T, upstream *recordedMeshy, source, input string) ma
 	return upstream.body("rigging")
 }
 
-func TestMeshyRiggingDefaultsKeepTheHistoricalWire(t *testing.T) {
+func TestMeshyRiggingDefaultsSendTheChosenSkeletonTemplate(t *testing.T) {
 	upstream := newRecordedMeshy(t)
 	source := upstream.finishedSource("image-to-3d", map[string]any{"image_url": "https://example.test/a.png", "target_polycount": 10000})
-	// The frozen input holds the declared defaults, the wire holds neither: the
-	// request of a default Rigging is the one that was accepted before #277.
+	// The Schema default is meshyrig, the skeleton the Offering chose before the v2
+	// move. v2's own default is mixamo, so a request that leaves the template off
+	// would change the skeleton: the wire names it every time (#945), a request
+	// that names meshyrig and one that names nothing are the same body. Finger
+	// bones off is the default of both versions and stays off the wire.
 	body := riggingWire(t, upstream, source, `{"source_task":"task-local","height_meters":1.8}`)
-	if len(body) != 2 || body["input_task_id"] != source || body["height_meters"] != 1.8 {
+	if len(body) != 3 || body["input_task_id"] != source || body["height_meters"] != 1.8 || body["skeleton_template"] != "meshyrig" {
 		t.Fatalf("default Rigging wire = %v", body)
 	}
 	for _, input := range []string{
+		`{"source_task":"task-local"}`,
 		`{"source_task":"task-local","skeleton_template":"meshyrig"}`,
 		`{"source_task":"task-local","include_fingers":false}`,
 	} {
-		if body = riggingWire(t, upstream, source, input); len(body) != 1 || body["input_task_id"] != source {
+		if body = riggingWire(t, upstream, source, input); len(body) != 2 || body["input_task_id"] != source || body["skeleton_template"] != "meshyrig" {
 			t.Fatalf("%s: wire = %v", input, body)
 		}
 	}
@@ -73,7 +77,7 @@ func TestMeshyRiggingSendsEveryDocumentedSkeletonTemplate(t *testing.T) {
 	if body["skeleton_template"] != "unity_humanoid" || body["include_fingers"] != true || body["height_meters"] != 1.7 || len(body) != 4 {
 		t.Fatalf("template with fingers wire = %v", body)
 	}
-	if body = riggingWire(t, upstream, source, `{"source_task":"task-local","include_fingers":true}`); body["include_fingers"] != true || len(body) != 2 {
+	if body = riggingWire(t, upstream, source, `{"source_task":"task-local","include_fingers":true}`); body["include_fingers"] != true || body["skeleton_template"] != "meshyrig" || len(body) != 3 {
 		t.Fatalf("fingers wire = %v", body)
 	}
 }

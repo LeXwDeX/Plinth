@@ -216,9 +216,11 @@ class NotFoundTest(CleanupCase):
         self.assertIn("gone", text)
 
     def test_a_404_on_the_only_route_an_offering_has_is_gone_and_says_so(self):
-        offering = meshy.RIGGING
+        # Analyze Printability is an Offering whose route no version move touches yet (Rigging was the example until
+        # #945, and Text to Image moved in #947).
+        offering = meshy.ANALYZE
         self.assertEqual(meshy.UPSTREAM_PATH[offering], meshy.LEGACY_V1_PATH[offering])
-        base, log = self.serve(deletes={"/openapi/v1/rigging/j1": 404})
+        base, log = self.serve(deletes={"/openapi/v1/print/analyze/j1": 404})
         code, text = self.run_cleanup(base, evidence_for(offering), {"img": ["j1"]})
         self.assertEqual(code, 0, text)
         self.assertIn("only route", text)
