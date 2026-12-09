@@ -2850,15 +2850,23 @@ func TestTextToImageParameterDependenciesComeFromOfferingSchema(t *testing.T) {
 func assertMultiViewLocksRemoveBackground947(t *testing.T, offering generation.OfferingID, parameter generation.Parameter) {
 	t.Helper()
 	if parameter.Name == "" {
+		// The Meshy picture Offerings must carry the switch: dropping it from one
+		// of them must not silently skip this check.
+		if strings.HasPrefix(string(offering), "meshy/") {
+			t.Errorf("%s has no remove_background parameter", offering)
+		}
 		return
+	}
+	multiViewOn := func(condition generation.ParameterCondition) bool {
+		return condition.Parameter == "generate_multi_view" && condition.Operator == "equals" &&
+			strings.TrimSpace(string(condition.Value)) == "true"
 	}
 	if parameter.Presentation == nil ||
 		len(parameter.Presentation.DisabledWhen) != 1 ||
-		parameter.Presentation.DisabledWhen[0].Parameter != "generate_multi_view" ||
-		parameter.Presentation.DisabledWhen[0].Operator != "equals" {
+		!multiViewOn(parameter.Presentation.DisabledWhen[0]) {
 		t.Errorf("%s remove_background lock = %#v", offering, parameter.Presentation)
 	}
-	if len(parameter.OmitWhen) != 1 || parameter.OmitWhen[0].Parameter != "generate_multi_view" {
+	if len(parameter.OmitWhen) != 1 || !multiViewOn(parameter.OmitWhen[0]) {
 		t.Errorf("%s remove_background omit_when = %#v", offering, parameter.OmitWhen)
 	}
 }
