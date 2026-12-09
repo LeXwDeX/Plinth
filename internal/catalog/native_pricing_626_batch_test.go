@@ -23,6 +23,11 @@ const nativeBatch626Revision = "2026-12-02.626.1"
 // changed.
 const migrated944Revision = "2026-12-09.944.1"
 
+// migrated946Revision is the revision of the Multi-Color Print Offering moved to
+// the v2 task routes (#946): its price stays the 626 flat one, only the wire
+// changed. (Analyze Printability and Repair Printability moved with it.)
+const migrated946Revision = "2026-12-09.946.1"
+
 // migrated1017Revision is the revision of the Remesh, Convert and Retexture
 // Offerings after #1017 narrowed their saved-model source to GLB and glTF (and
 // gave Remesh its source rules).
@@ -56,6 +61,8 @@ func revisionOf626(id generation.OfferingID) string {
 	case "meshy/nano-banana-pro/text-to-image", "meshy/nano-banana-2/text-to-image",
 		"meshy/nano-banana-pro/image-to-image", "meshy/nano-banana-2/image-to-image":
 		return migrated947Revision
+	case "meshy/processing/multi-color-print":
+		return migrated946Revision
 	}
 	return nativeBatch626Revision
 }

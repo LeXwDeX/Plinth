@@ -198,6 +198,14 @@ type Kind struct {
 	// object that depend on its request (the v2 Image to 3D target_polycount of a
 	// Smart Topology task).
 	OutputExtra func(request map[string]any) map[string]any
+	// PatchTask, when set, edits the poll body of a succeeded task with the
+	// request in hand, after Patch (the v2 print routes follow the printer type
+	// and the print size the request names).
+	PatchTask func(body, request map[string]any)
+	// TaskFields, when set, adds top-level keys to the v2 task object in a
+	// status, beside the thirteen of the envelope (the v2 Repair Printability
+	// task carries intended_print from the create response on).
+	TaskFields func(request map[string]any, status string) map[string]any
 	// RecordImages, when set, names the request's picture list field whose
 	// order and digests an accepted create adds to the fake's test-only
 	// multi-image record (fakeupstream.MultiImageRequestsPath, #752), with the
@@ -1216,6 +1224,9 @@ func (e *engine) pollBody(r *http.Request, t *task, status string) map[string]an
 		body = e.fillURLs(r, t, body)
 		if t.kind.Patch != nil {
 			t.kind.Patch(body)
+		}
+		if t.kind.PatchTask != nil {
+			t.kind.PatchTask(body, t.request)
 		}
 	}
 	return body

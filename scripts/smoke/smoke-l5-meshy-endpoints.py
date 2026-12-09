@@ -102,16 +102,17 @@ MOTION = "meshy/prime/text-to-motion"
 
 # Where each Offering's upstream job lives (Catalog provider_options: api_version and task_endpoint, else endpoint; the
 # Text to 3D Offerings read and delete on the v2 unified task route since #835, the Image to 3D and Multi Image to 3D
-# Offerings since #943, Remesh, Convert, Retexture, UV Unwrap and Resize since #944, the four picture Offerings since
-# #947, Rigging, Animation and Text to Motion since #945), for the clean-up.
+# Offerings since #943, Remesh, Convert, Retexture, UV Unwrap and Resize since #944, Analyze Printability and
+# Multi-Color Print since #946, the four picture Offerings since #947, Rigging, Animation and Text to Motion
+# since #945), for the clean-up.
 # scripts/tests/test_l5_meshy_cleanup_routes.py checks every entry against the default Catalog.
 UPSTREAM_PATH = {
     T2I: "/openapi/v2/tasks", I2I: "/openapi/v2/tasks",
     T25_TEXT: "/openapi/v2/tasks", T25_IMAGE: "/openapi/v2/tasks",
     MULTIVIEW: "/openapi/v2/tasks", REMESH: "/openapi/v2/tasks", CONVERT: "/openapi/v2/tasks",
     RETEXTURE: "/openapi/v2/tasks", RIGGING: "/openapi/v2/tasks", ANIMATION: "/openapi/v2/tasks",
-    UV_UNWRAP: "/openapi/v2/tasks", RESIZE: "/openapi/v2/tasks", ANALYZE: "/openapi/v1/print/analyze",
-    MULTI_COLOR: "/openapi/v1/print/multi-color", MOTION: "/openapi/v2/tasks",
+    UV_UNWRAP: "/openapi/v2/tasks", RESIZE: "/openapi/v2/tasks", ANALYZE: "/openapi/v2/tasks",
+    MULTI_COLOR: "/openapi/v2/tasks", MOTION: "/openapi/v2/tasks",
 }
 SIX_FORMATS = ("glb", "obj", "fbx", "stl", "usdz", "3mf")
 # target_polycount is a target, not a ceiling: the 1.9 real round (2026-11-24, #568) asked meshy-t2.5 text-to-3D for
@@ -437,9 +438,9 @@ def checkout_catalog_revision():
 
 
 ROUTE_VERSION = re.compile(r"^/openapi/(v\d+)/")
-# The routes before #835, #943, #944, #947 and #945 moved Text to 3D, Image to 3D, Multi Image to 3D, five processing
-# Offerings, the four picture Offerings and Rigging, Animation and Text to Motion to the v2 unified task route (#1004;
-# Text to 3D's earlier route is the legacy v2 one, /openapi/v2/text-to-3d).
+# The routes before #835, #943, #944, #946, #947 and #945 moved Text to 3D, Image to 3D, Multi Image to 3D, seven
+# processing Offerings, the four picture Offerings and Rigging, Animation and Text to Motion to the v2 unified task
+# route (#1004; Text to 3D's earlier route is the legacy v2 one, /openapi/v2/text-to-3d).
 # Since #1016 it is never used to guess a route for evidence that recorded none; a 404 on DELETE reads the job's other
 # route (this table or UPSTREAM_PATH) before it counts as gone: a v1 job is not found on a v2 route.
 LEGACY_V1_PATH = {

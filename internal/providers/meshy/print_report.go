@@ -156,10 +156,24 @@ func (response taskResponse) reportClaims(attemptID generation.AttemptID, offeri
 	projection := options.ResultReports[0]
 	requirement, _ := reportRequirement(offering, projection)
 	envelope := printreport.Report{Format: printreport.Format, Kind: projection.Kind}
+	// The report sits in the top-level body on the v1 routes and under output on
+	// the v2 task object (docs.meshy.ai/api/v2, PrintAnalyzeOutput and
+	// PrintRepairOutput, read 2026-12-09). The v1 analysis carries a _version
+	// key that the v2 one does not have; the repair's intended_print is on the v2
+	// task object itself, not in output.
+	source, v2 := response.Raw, strings.TrimSpace(options.TaskEndpoint) != ""
+	if v2 {
+		source = nil
+		if raw := response.Raw["output"]; len(raw) > 0 && !bytes.Equal(bytes.TrimSpace(raw), []byte("null")) {
+			if err := strictReportField(raw, &source); err != nil {
+				return nil, invalidPrintReport()
+			}
+		}
+	}
 	switch projection.Kind {
 	case "analysis":
 		var wire wirePrintability
-		if err := strictReportField(response.Raw["printability"], &wire); err != nil || wire.Version != "v1" {
+		if err := strictReportField(source["printability"], &wire); err != nil || (!v2 && wire.Version != "v1") || (v2 && wire.Version != "") {
 			return nil, invalidPrintReport()
 		}
 		value := &printreport.Analysis{Status: wire.Status, IssueCount: wire.IssueCount, ErrorCount: wire.ErrorCount, WarningCount: wire.WarningCount, IntendedPrint: wire.IntendedPrint, ThinWalls: wire.ThinWalls, EvaluatedAtMS: wire.EvaluatedAt}
@@ -175,7 +189,7 @@ func (response taskResponse) reportClaims(attemptID generation.AttemptID, offeri
 				return nil, invalidPrintReport()
 			}
 		}
-		if raw := response.Raw["print_repair_report"]; len(raw) > 0 && !bytes.Equal(bytes.TrimSpace(raw), []byte("null")) {
+		if raw := source["print_repair_report"]; len(raw) > 0 && !bytes.Equal(bytes.TrimSpace(raw), []byte("null")) {
 			var wire wirePrintRepair
 			if err := strictReportField(raw, &wire); err != nil {
 				return nil, invalidPrintReport()

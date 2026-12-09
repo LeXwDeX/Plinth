@@ -134,7 +134,12 @@ func (e *engine) unifiedBody(r *http.Request, t *task, status string) map[string
 		"id": t.id, "type": t.typ, "status": status, "progress": flat["progress"],
 		"created_at": sampleTimestamp, "started_at": nil, "finished_at": nil, "expires_at": nil,
 		"preceding_tasks": json.Number("0"), "consumed_credits": flat["consumed_credits"],
-		"task_error": nil, "input": fakeupstream.Clone(t.request), "output": nil,
+		"task_error": nil, "input": echoInput(t.request), "output": nil,
+	}
+	if t.kind.TaskFields != nil {
+		for key, value := range t.kind.TaskFields(t.request, status) {
+			body[key] = value
+		}
 	}
 	if status != StatusPending {
 		body["started_at"] = sampleTimestamp
@@ -233,4 +238,36 @@ func nullEmpty(value any) any {
 		}
 	}
 	return value
+}
+
+// echoInput is the input of a v2 task object: the request as sent, except that a
+// model or image sent as a data URI comes back shortened to
+// data:...;base64,[omitted ~N] (the page says it comes back as a short-lived link
+// to Meshy's stored copy, or shortened when there is no copy; the fake keeps no
+// copy). N is the size of the decoded file. Constructed from the TaskBase.input
+// description of the OpenAPI v2 document, read 2026-12-09 (#946): the echo of a
+// whole 70 MiB model would not be what the real service answers.
+func echoInput(request map[string]any) map[string]any {
+	out := fakeupstream.Clone(request)
+	for field, value := range out {
+		switch typed := value.(type) {
+		case string:
+			out[field] = shortenDataURI(typed)
+		case []any:
+			for index, item := range typed {
+				if text, ok := item.(string); ok {
+					typed[index] = shortenDataURI(text)
+				}
+			}
+		}
+	}
+	return out
+}
+
+func shortenDataURI(value string) string {
+	header, payload, found := strings.Cut(value, ",")
+	if !strings.HasPrefix(value, "data:") || !found || !strings.HasSuffix(header, ";base64") {
+		return value
+	}
+	return header + ",[omitted ~" + strconv.Itoa(len(payload)/4*3) + "]"
 }

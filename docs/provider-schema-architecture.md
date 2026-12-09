@@ -319,15 +319,15 @@ resolver 在新 turn 的验证后选择上下文中，只读冻结有界、本�
 
 ### Meshy 六类扩展步骤
 
-这些步骤中，UV 展开与尺寸调整自 #944 起走 `openapi/v2` 的统一路由，其余继续使用 `openapi/v1` 的各自端点。按端点核对当前文档，不从 Meshy 生成模型版本推断接口版本。默认 Catalog 开放 UV、尺寸调整、分析、Bambu 打印文件包和文本动作五条已通过资格的路由；打印修复尚未完成当前账号的完整交付资格，仍停用。资格记录不替代最终 main/13333 的新任务与实际下载验收；完整记录见 #184。
+这些步骤中，UV 展开与尺寸调整自 #944 起、可打印性分析、打印修复与多色打印自 #946 起走 `openapi/v2` 的统一路由，其余（文本动作）继续使用 `openapi/v1` 的各自端点。按端点核对当前文档，不从 Meshy 生成模型版本推断接口版本。默认 Catalog 开放 UV、尺寸调整、分析、Bambu 打印文件包和文本动作五条已通过资格的路由；打印修复尚未完成当前账号的完整交付资格，仍停用。资格记录不替代最终 main/13333 的新任务与实际下载验收；完整记录见 #184。
 
 | 能力与官方合同 | 必需交付 | 入口限制与基础估算 |
 |---|---|---|
 | [UV 展开](https://docs.meshy.ai/en/api/uv-unwrap) | GLB、PNG 缩略图 | 静态 GLB，按节点实例不超过 40,000 三角；5 积分 |
 | [尺寸调整](https://docs.meshy.ai/en/api/resize) | GLB | 官方三种尺寸模式恰一项：精确高度、最长边，或 AI 估算高度（`auto_size`，#487 补齐，2026-11-23 复核）；本入口最小 1 mm，显式选择底部/中心原点；1 积分 |
-| [可打印性分析](https://docs.meshy.ai/en/api/analyze-printability) | 归一报告 | 静态 GLB；0 积分，仍是独立公开 Task |
-| [打印修复](https://docs.meshy.ai/en/api/repair-printability) | 修复 GLB、归一报告 | 尚未通过完整账号交付资格，停用；详情可明确标记上游未报告，不伪造修复结论；10 积分 |
-| [多色打印](https://docs.meshy.ai/en/api/multi-color-print) | `print-archive` 角色的 3MF | 固定为已验收的 Bambu、`realistic` 和最高网格深度；所有部件共用同一基础色贴图引用及 UV；颜色数是上限，不保证实际种数；10 积分 |
+| [可打印性分析](https://docs.meshy.ai/en/api/analyze-printability) | 归一报告 | 静态 GLB；0 积分，仍是独立公开 Task；`POST /openapi/v2/print/analyze`（#946 起，读取走 `/openapi/v2/tasks/{id}`，报告在 `output.printability`） |
+| [打印修复](https://docs.meshy.ai/en/api/repair-printability) | 修复 GLB、归一报告 | 尚未通过完整账号交付资格，停用；详情可明确标记上游未报告，不伪造修复结论；10 积分；`POST /openapi/v2/print/repair`（#946 起，只改 Catalog 与 fake，仍停用） |
+| [多色打印](https://docs.meshy.ai/en/api/multi-color-print) | `print-archive` 角色的 3MF | 固定为已验收的 Bambu、`realistic` 和最高网格深度；所有部件共用同一基础色贴图引用及 UV；颜色数是上限，不保证实际种数；10 积分；`POST /openapi/v2/print/multi-color`（#946 起，3MF 在 `output.model_urls.3mf`） |
 | [文本动作](https://docs.meshy.ai/en/api/text-to-motion) | `clip` 角色的 FBX | `prime` 固定模式，2–10 秒、0.5 秒步进；独立动作，不是角色模型或模型应用结果；10 积分 |
 
 Bambu 的参数只公开该品牌，`required + fixed + readonly` 沿现有规范化合同将调用方输入固定为 `bambu`，不改变旧固定参数规则。真实资格只验证固定样本的单色来源一致性，未声明其他打印机或任意多色分区已获验收。动作时长仍以数值 wire 值提交；3 秒资格样本为 90 个 30 fps 均匀采样，关键帧跨度 89/30 秒，3 秒覆盖使用末帧保持一帧的项目验收约定，连续运动 3 秒并未证明（`continuous_target_duration_proven=false`）。Provider 的 3000 ms 另列为元数据，不能替代实际 FBX 曲线检查。
@@ -580,6 +580,13 @@ Catalog 加载时校验：`options` 必须恰为 `"false"` 与 `"true"` 两项�
 - fake：`meshy/core/image_gen_v2.go` 的 `ImageGenV2CodedError` 与 `meshy/openapi-v2` 的两个 `Kind`（只在 `/openapi/v2/tasks/{id}` 读取，错误体为 `{type, code, message, doc_url}`）。规则：`ai_model` 与 `prompt` 必填（400 `parameter_missing`）、`ai_model` 枚举（十个名字，区分大小写）、`remove_background` 与页面没有的字段答 400 `parameter_unknown`、`background` 取 `transparent`（默认）或 `opaque`、`aspect_ratio` 取七种且 `3:2`、`2:3` 对 nano-banana 答 400、`generate_multi_view` 与 `aspect_ratio` 或与 `background: opaque` 同给答 400 `parameters_conflict`（文案为页面原文）、图生图 `reference_image_urls` 1 至 5 张或 `input_task_id` 二选一（后者优先；不存在答 404 `input_task_not_found`，类型不符或未成功答 400）、`pose_mode` 只属于文生图。成功的任务按页面画图：没有 `background` 或为 `transparent` 时是透明底 PNG，`opaque` 是不透明底，多视角三张且恒透明，nano-banana 带 `pose_mode` 恒为 3:4。测试：`meshy/openapi-v2/image_gen_947_test.go`（每条规则一个用例，含两条互斥与必填），`internal/providers/meshy/image_v2_947_test.go`（默认体逐键、背景映射、多视角、在途快照、webhook）。
 - 未验证与缺口（登记表）：请求规则、创建应答、价格均为 `constructed`（`meshy-openapi-v2/text-to-image-request`、`image-to-image-request`、`image-create-response`、`image-pricing`）；套餐限制的 402 与模型方安全检查拒绝的真实文案是 `gap`（`meshy-openapi-v2/image-plan-and-moderation`）；拒绝码里页面只写了状态和文案的（例如 `3:2` 配 nano-banana）取的是 Errors 页码表里语义最近的码，是构造的。`knowledge.alpha_output` 仍是 `none`、弱点里“去背景选项产出是否带透明通道没有核实”仍成立：v2 页面写透明 PNG，但没有真实样本证明带 alpha，交付透明底前仍要实测。
 
+**Meshy 可打印性三个 Offering 迁到 v2（#946，#835 分组 B3；fake 的 v2 请求规则、创建应答与价格为 `constructed`，没有真实样本）。** 结论（官方 OpenAPI v2 原件 `https://docs.meshy.ai/api/v2/openapi.yaml` 与三个端点页 [analyze-printability](https://docs.meshy.ai/api/v2/analyze-printability)、[repair-printability](https://docs.meshy.ai/api/v2/repair-printability)、[multi-color-print](https://docs.meshy.ai/api/v2/multi-color-print)，2026-12-09 读取；价格见 [pricing](https://docs.meshy.ai/api/pricing)，同日复核）：三个端点都有 v2，没有“官方无 v2”的情形，故三个 Offering 全部迁走。
+- **端点与结果位置。** `POST /openapi/v2/print/{analyze,repair,multi-color}`，读取与删除走 `/openapi/v2/tasks/{id}`；`provider_options` 为 `api_version: v2`、`task_endpoint: tasks`、`task_type`（`print-analyze`、`print-repair`、`print-multi-color`）。分析的报告在 `output.printability`（v2 没有 v1 顶层体里的 `_version` 键），修复的模型在 `output.model_urls.glb`、报告在 `output.print_repair_report`、`intended_print` 在任务对象顶层，多色的 3MF 在 `output.model_urls.3mf`（`result_assets` 取 `output.` 前缀）。Offering revision 与 Catalog 顶层 revision 为 `2026-12-09.946.1`；价格不变（分析 0、修复 10、多色 10），`native_pricing` 与停用状态不动。
+- **Adapter（`print_report.go`）。** v2 Offering 从 `output` 读 `printability` 与 `print_repair_report`，不再要求 `_version`（v2 出现该键按无效报告拒绝），修复的 `intended_print` 仍从任务对象顶层读；仍用严格解码，未知字段拒绝。v1 路径（顶层 `printability` 加 `_version: "v1"`）保留给冻结快照。v2 任务对象的 `input` 把 data URI 缩写为 `data:...;base64,[omitted ~N]`（`TaskBase.input` 的说明），因此不会撑破报告大小预算。其余（统一路由声明、类型校验、#942 的 webhook 守卫、本地模型的 data URI 写法 `data:model/gltf-binary;base64,`）直接适用，没有新增机制。
+- **在途任务（排空）。** 任务冻结提交时的 Offering 快照，旧快照仍声明 v1 路由，读取与 webhook 继续按 v1 处理，不重发（`TestFrozenV1PrintTasksAreStillReadOnTheV1Route946`）。
+- **fake。** `meshy/core/print_v2.go` 与 `meshy/openapi-v2/fake.go` 提供三个 v2 创建：请求规则逐条取自 OpenAPI 原件（Analyze 与 Repair 的 `input_task_id` 与 `model_url` 二选一，`printer_type` 为 `fdm`、`sla`、`full_color`，`intended_print_height_mm` 与 `intended_print_longest_side_mm` 互斥，Multi-Color 的 `max_colors` 1–16、`max_depth` 3–6、九个 `printer_brand`），创建应答是统一任务对象，读取只在 `/tasks/{id}`；Analyze 与 Multi-Color 的轮询体由 v1 真实捕获套模板，Repair 没有任何版本的真实样本，轮询体取 UV 展开的模型与缩略图，`print_repair_report` 恒为 topology 路线。`core.Kind` 增加 `PatchTask` 与 `TaskFields`（任务对象顶层的 `intended_print`）。v1 的 `print/analyze` 与 `print/multi-color` 仍在 fake 里，供冻结快照使用。
+- **未验证与缺口（登记表）。** 新增 `meshy-openapi-v2/print-request`、`print-create-response`、`print-pricing`、`print-analyze-source-task-rules`（`constructed`）与 `print-gaps`（`gap`）。缺口：（1）Analyze 来源模型的 Meshy 版本要求，页面写 6 或更新、OpenAPI 写 5.3 或更新，互相冲突，fake 不判断；（2）命中缓存的 Analyze 创建即 SUCCEEDED，fake 总是先 PENDING（Adapter 之后一律轮询，不受影响）；（3）Multi-Color 的基础色贴图检查，fake 不读模型文件；（4）Repair 的 thin_wall 路线与非 GLB 来源的 `model_urls` 键不建模；（5）v1 任务 ID 与 v2 print 端点互为来源页面未说明（同 `image-to-3d-v1-processing-source`）。Analyze 的 data URI 页面只收 `model/gltf-binary` 与 `model/gltf+json`，Plinth 本就发前者；Repair 与 Multi-Color 的 data URI 媒体类型页面未单列，沿用同一写法。未处理的取舍：Repair 仍停用，启用要先过完整账号交付资格，那是独立的产品决定，不在本条范围。
+
 以下一节是 #835 之前的两阶段做法，仅作历史记录，现行实现见上。
 
 **Meshy 文生 3D 自动精细化（历史，#835 起不再实现；已核真实冻结输入、preview/refine 检查点与产物；非原始上游 HTTP 抓包）。** Meshy 文生 3D 的预览只产出白模，带贴图的模型需要第二个 refine 任务。为满足“永远最高质量、不让用户选择”，`meshy/meshy-7.1/text-to-3d` 这样声明：
@@ -604,6 +611,7 @@ Catalog 加载时校验：`options` 必须恰为 `"false"` 与 `"true"` 两项�
 未固定、留给用户的处理参数：Remesh 的拓扑与面数（这是该处理的目的）、去背景的透明物体模式。旧六格式 Tripo Offering 保持停用；上传转换固定 STL，本地转换方向也固定，不提供质量降档选项。
 
 待定：Seedream 5.0 Pro（`doubao-seedream-5-0-pro-260628`）已发布，但第三方资料显示它只有 1K/2K 档（约 4.2MP 上限），低于已停用的 4.5 的 4K（16.7MP）；且内网 llms 网关是否支持该模型名尚未核实。升级前需在 dev-test 做网关和付费探针。2026-12-03 起 Seedream 5.5 已按官方方舟文档对接（上表，#819），5.0 Pro 仍不做。Gemini 官方另有更新的 `gemini-nano-banana-2.1`，属于 Flash 档，不替换 Pro。
+
 
 ## 3. Provider 插槽
 
