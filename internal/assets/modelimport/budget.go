@@ -8,18 +8,31 @@ import (
 )
 
 // Budget is what the Schema declares for one conversion beyond the static model
-// profile's own limits: MaxWork bounds the elements a converter visits, so a
-// small hostile file cannot cost unbounded CPU (the profile limits bound the
-// size of what comes out).
-type Budget struct{ MaxWork int64 }
+// profile's own limits (provider_options of the import Offering, #1029): the
+// converters keep no limit of their own, so a zero field refuses everything it
+// bounds. MaxWork bounds the elements a converter visits, so a small hostile
+// file cannot cost unbounded CPU (the profile limits bound the size of what
+// comes out). The rest are early refusals of a shape that would allocate or
+// loop before the work meter notices: MaxTextLine one line of a text model and
+// the whole PLY header, MaxFaceVertices one polygon a fan triangulation
+// expands, MaxPLYHeaderItems the elements of a PLY header and the properties of
+// one element, MaxSkinSets the JOINTS_n/WEIGHTS_n sets of one skinned primitive.
+type Budget struct {
+	MaxWork           int64
+	MaxTextLine       int64
+	MaxFaceVertices   int64
+	MaxPLYHeaderItems int64
+	MaxSkinSets       int64
+}
 
 type meter struct {
-	ctx  context.Context
-	left int64
+	ctx    context.Context
+	left   int64
+	budget Budget
 }
 
 func newMeter(ctx context.Context, budget Budget) *meter {
-	return &meter{ctx: ctx, left: budget.MaxWork}
+	return &meter{ctx: ctx, left: budget.MaxWork, budget: budget}
 }
 
 // spend charges n units. A canceled context is returned as itself so the
@@ -34,13 +47,6 @@ func (m *meter) spend(n int64) error {
 	m.left -= n
 	return nil
 }
-
-// maxTextLine bounds one line of a text model; maxFaceVertices bounds the
-// polygon a fan triangulation expands.
-const (
-	maxTextLine     = 64 << 10
-	maxFaceVertices = 1 << 14
-)
 
 // eachLine calls fn for every line of raw (LF, CRLF or CR ended), charging the
 // meter per line. An over-long line is refused, not truncated.
@@ -58,7 +64,7 @@ func eachLine(raw []byte, m *meter, fn func(line []byte) error) error {
 			}
 			raw = raw[end+skip:]
 		}
-		if len(line) > maxTextLine {
+		if int64(len(line)) > m.budget.MaxTextLine {
 			return refuse("limit_text", "", nil)
 		}
 		if err := m.spend(1 + int64(len(line))/64); err != nil {

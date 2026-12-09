@@ -473,7 +473,9 @@ func (s *Server) mcpDomainProblem(call *mcpCall, err error, subject mcppublic.Su
 	case generation.ErrInvalidInput, generation.ErrInvalidCapability, generation.ErrUnknownOffering, generation.ErrNoOffering,
 		generation.ErrInvalidModelInput, generation.ErrUnsupportedModelInput, generation.ErrModelInputLimit, generation.ErrNotFound:
 		message := s.mcpText(call.locale, service.Messages.InputRefused)
-		if reason := generation.UserFacingError(err).LocalizedDetail(func(text string) string { return s.mcpText(call.locale, text) }); reason != "" {
+		if reason := generation.UserFacingError(err).LocalizedDetailBy(
+			func(key string) string { return s.messageIn(call.locale, key) },
+			func(text string) string { return s.mcpText(call.locale, text) }); reason != "" {
 			message = reason
 		}
 		s.logger.Info("MCP 生成：输入被生成内核拒绝", "owner_id", string(call.owner), "tool", call.tool.declared.Name,

@@ -4,14 +4,12 @@ import (
 	"strings"
 	"testing"
 
-	"github.com/LeXwDeX/Plinth/internal/assets/modelimport"
 	schemacontract "github.com/LeXwDeX/Plinth/internal/schema"
 )
 
 // Every refusal reason and every import notice has a Schema text in both
-// languages, and the default-language text is exactly the sentence the Go side
-// shows in logs and Agent tools: the wording lives in the Schema, so a change
-// to either side that is not mirrored fails here.
+// languages. The wording lives only in the Schema (#1029): Go names a reason by
+// its stable code and key and keeps no sentence of its own.
 func TestImportReasonAndNoticeTextsAreInTheSchemaInBothLanguages(t *testing.T) {
 	application := applicationOf(t, defaultCatalogDocument(t))
 	messages := application["content"].(map[string]any)["messages"].(map[string]any)
@@ -24,12 +22,12 @@ func TestImportReasonAndNoticeTextsAreInTheSchemaInBothLanguages(t *testing.T) {
 			t.Errorf("reason %s has no text in both languages", key)
 			continue
 		}
-		if want := modelimport.ReasonText(code, "{detail}"); zh != want {
-			t.Errorf("%s: the Schema says %q but modelimport says %q", key, zh, want)
-		}
 		if schemacontract.ImportReasonHasDetail(code) != strings.Contains(zh, "{detail}") || strings.Contains(en, "{detail}") != strings.Contains(zh, "{detail}") {
 			t.Errorf("%s: {detail} must appear in both languages exactly when the reason takes an argument", key)
 		}
+	}
+	if zh, _ := messages["failure.reason.import_draco"].(string); !strings.Contains(zh, "Draco") {
+		t.Errorf("the Draco reason must name Draco: %q", zh)
 	}
 	for _, code := range schemacontract.ImportNotices() {
 		key := "task.notice." + code

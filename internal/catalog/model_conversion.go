@@ -50,6 +50,9 @@ func freezeLocalConversionProfile(offering *schema.Offering, application Applica
 	if options.MaxWork <= 0 || options.MaxWork > 1<<32 {
 		return fmt.Errorf("invalid local model conversion work bound")
 	}
+	if err := options.ValidateImportLimits(); err != nil {
+		return fmt.Errorf("local model conversion: %w", err)
+	}
 	// An import is its own capability (#949); every container conversion stays
 	// a format conversion. Both are free local steps.
 	capability := schema.FormatConversion

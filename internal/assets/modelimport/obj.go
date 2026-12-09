@@ -131,7 +131,7 @@ func convertOBJ(ctx context.Context, raw []byte, policy modelinput.Policy, budge
 			if count < 3 {
 				return refuse("corrupt", "", nil)
 			}
-			if count > maxFaceVertices {
+			if int64(count) > m.budget.MaxFaceVertices {
 				return refuse("limit_text", "", nil)
 			}
 			if err := m.spend(int64(count)); err != nil {

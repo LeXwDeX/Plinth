@@ -135,19 +135,19 @@ func TestImportContentIsJudgedOnlyInStartWithAConcreteReason(t *testing.T) {
 	cases := map[string]struct {
 		mutate func(map[string]any)
 		reason string
-		text   string
+		arg    string
 	}{
 		"required draco": {func(d map[string]any) {
 			d["extensionsUsed"] = []any{"KHR_draco_mesh_compression"}
 			d["extensionsRequired"] = []any{"KHR_draco_mesh_compression"}
-		}, "failure.reason.import_draco", "Draco"},
+		}, "failure.reason.import_draco", ""},
 		"required unknown extension": {func(d map[string]any) {
 			d["extensionsUsed"] = []any{"VENDOR_effect"}
 			d["extensionsRequired"] = []any{"VENDOR_effect"}
 		}, "failure.reason.import_required_extension", "VENDOR_effect"},
 		"external buffer": {func(d map[string]any) {
 			d["buffers"].([]any)[0].(map[string]any)["uri"] = "http://example.com/x.bin"
-		}, "failure.reason.import_external_buffer", "外部文件"},
+		}, "failure.reason.import_external_buffer", ""},
 	}
 	for name, test := range cases {
 		document, binary := modelinputtest.Document(modelinputtest.Options{Indexed: true})
@@ -165,7 +165,9 @@ func TestImportContentIsJudgedOnlyInStartWithAConcreteReason(t *testing.T) {
 		if !errors.As(err, &provider) || provider.Failure == nil || provider.Failure.Retryable || provider.Failure.Class != generation.FailureInvalidInput {
 			t.Fatalf("%s: want a terminal invalid-input failure, got %v", name, err)
 		}
-		if provider.Failure.Reason != test.reason || !strings.Contains(provider.Failure.SafeDetail+provider.Failure.ReasonArg, test.text) || !strings.Contains(provider.Failure.SafeDetail, "没有生成模型") {
+		// The failure names the Schema message and its argument; Go words nothing (#1029).
+		if provider.Failure.Reason != test.reason || provider.Failure.ReasonArg != test.arg ||
+			provider.Failure.SafeDetail != "model_import."+strings.TrimPrefix(test.reason, "failure.reason.import_") {
 			t.Errorf("%s: reason %q arg %q detail %q", name, provider.Failure.Reason, provider.Failure.ReasonArg, provider.Failure.SafeDetail)
 		}
 		if len(store.writes) != 0 {
@@ -270,7 +272,7 @@ func TestImportRechecksTheSignatureAndTheFrozenDigestInStart(t *testing.T) {
 	port, _ := localmodel.New(localmodel.Config{Inputs: &inputMemory{body: png}, Assets: &capturingStore{}})
 	_, err := port.Start(context.Background(), importRequest(offering, importUpload(png)))
 	var provider *generation.ProviderError
-	if !errors.As(err, &provider) || provider.Failure == nil || !strings.Contains(provider.Failure.SafeDetail, "文件头") {
+	if !errors.As(err, &provider) || provider.Failure == nil || provider.Failure.Reason != "failure.reason.import_format_mismatch" || provider.Failure.ReasonArg != "GLB" {
 		t.Fatalf("PNG renamed .glb: %v", err)
 	}
 	// Bytes that changed after the digest was frozen are never imported.
@@ -329,7 +331,7 @@ func TestImportOversizedUploadIsRefusedBeforeReading(t *testing.T) {
 	}
 	_, err := port.Start(context.Background(), request)
 	var provider *generation.ProviderError
-	if !errors.As(err, &provider) || provider.Failure == nil || !strings.Contains(provider.Failure.SafeDetail, "大小上限") || input.opens != 0 {
+	if !errors.As(err, &provider) || provider.Failure == nil || provider.Failure.Reason != "failure.reason.import_limit_size" || input.opens != 0 {
 		t.Fatalf("oversize start: %v opens=%d", err, input.opens)
 	}
 }
@@ -390,6 +392,18 @@ func TestImportContractIsClosed(t *testing.T) {
 			options.Direction = schema.ModelConversionGLBToGLTF
 			o.ProviderOptions, _ = json.Marshal(options)
 		},
+		"no_text_line_limit": func(o *generation.Offering) {
+			setImportLimit(o, func(x *schema.ModelConversionOptions) { x.MaxTextLineBytes = 0 })
+		},
+		"polygon_limit_low": func(o *generation.Offering) {
+			setImportLimit(o, func(x *schema.ModelConversionOptions) { x.MaxFaceVertices = 2 })
+		},
+		"header_limit_huge": func(o *generation.Offering) {
+			setImportLimit(o, func(x *schema.ModelConversionOptions) { x.MaxPLYHeaderItems = 1 << 20 })
+		},
+		"skin_sets_undeclared": func(o *generation.Offering) {
+			setImportLimit(o, func(x *schema.ModelConversionOptions) { x.MaxSkinSets = 0 })
+		},
 		"generated_profile": func(o *generation.Offering) {
 			var options schema.ModelConversionOptions
 			_ = json.Unmarshal(o.ProviderOptions, &options)
@@ -402,5 +416,41 @@ func TestImportContractIsClosed(t *testing.T) {
 		if err := localmodel.ValidateOffering(offering); err == nil {
 			t.Errorf("%s accepted", name)
 		}
+	}
+}
+
+func setImportLimit(offering *generation.Offering, change func(*schema.ModelConversionOptions)) {
+	var options schema.ModelConversionOptions
+	_ = json.Unmarshal(offering.ProviderOptions, &options)
+	change(&options)
+	offering.ProviderOptions, _ = json.Marshal(options)
+}
+
+// #1029: the shape limits are the Offering's frozen Schema values. The same
+// OBJ is imported under the default limit and refused once the Offering
+// declares a smaller one, with the stable reason the Schema words.
+func TestImportShapeLimitComesFromTheFrozenOffering(t *testing.T) {
+	obj := []byte("v 0 0 0\nv 1 0 0\nv 0 1 0 " + strings.Repeat("1", 3000) + "\nf 1 2 3\n")
+	upload := func(offering generation.Offering) (generation.Observation, error) {
+		asset := importUpload(obj)
+		asset.OriginalFilename, asset.MediaType = "model.obj", "model/obj"
+		input := &inputMemory{body: bytes.Clone(obj)}
+		port, _ := localmodel.New(localmodel.Config{Inputs: input, Assets: &capturingStore{}})
+		request := importRequest(offering, asset)
+		return port.Start(context.Background(), request)
+	}
+	offering := importOffering(t)
+	if _, err := upload(offering); err != nil {
+		t.Fatalf("under the default limit: %v", err)
+	}
+	narrow := importOffering(t)
+	setImportLimit(&narrow, func(x *schema.ModelConversionOptions) { x.MaxTextLineBytes = 1 << 10 })
+	if err := localmodel.ValidateOffering(narrow); err != nil {
+		t.Fatal(err)
+	}
+	_, err := upload(narrow)
+	var provider *generation.ProviderError
+	if !errors.As(err, &provider) || provider.Failure == nil || provider.Failure.Reason != "failure.reason.import_limit_text" {
+		t.Fatalf("under a declared 1 KiB line limit: %v", err)
 	}
 }

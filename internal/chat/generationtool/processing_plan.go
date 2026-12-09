@@ -333,7 +333,7 @@ func (executor *Executor) executeProcessingPlan(ctx context.Context, command cha
 		// paid, for example a Remesh budget over a later step's source limit
 		// with the compatible parameters (#121).
 		return executor.rejectBecause(command, executor.fillText(command, messages.InvalidInput, "{detail}",
-			refusal.LocalizedDetail(executor.localizeText(command))), err)
+			refusal.LocalizedDetailBy(executor.localizeMessage(command), executor.localizeText(command))), err)
 	}
 	if errors.Is(err, processing.ErrInvalid) || errors.Is(err, processing.ErrConflict) {
 		return executor.reject(command, executor.fillText(command, messages.InvalidInput, "{detail}", config.Plan.StepsArgument))

@@ -180,10 +180,6 @@ func TestImportDracoAndMeshoptAreRefusedWithTheirOwnReason(t *testing.T) {
 			t.Fatalf("meshopt fallback buffer (required=%v): %q", required, got)
 		}
 	}
-	text := ReasonText("draco", "")
-	if !strings.Contains(text, "Draco") {
-		t.Fatalf("the Draco sentence must say so: %q", text)
-	}
 }
 
 func TestImportUnknownRequiredExtensionIsRefusedByNameAndUnknownOptionalIsStripped(t *testing.T) {
@@ -195,8 +191,11 @@ func TestImportUnknownRequiredExtensionIsRefusedByNameAndUnknownOptionalIsStripp
 	if !errors.As(err, &refusal) || refusal.Reason != "required_extension" || refusal.Arg != "VENDOR_unknown_effect" {
 		t.Fatalf("got %v", err)
 	}
-	if !strings.Contains(refusal.Text(), "VENDOR_unknown_effect") {
-		t.Fatalf("the text must name the extension: %q", refusal.Text())
+	// The extension name travels as the message's one argument: the Schema
+	// words the sentence, Go only supplies the safe name.
+	if domain := refusal.DomainError("test"); domain.DetailKey != "failure.reason.import_required_extension" ||
+		len(domain.DetailValues) != 2 || domain.DetailValues[0] != "{detail}" || domain.DetailValues[1] != "VENDOR_unknown_effect" {
+		t.Fatalf("the refusal must carry its key and the extension name: %+v", domain)
 	}
 	b = plainQuad()
 	b.doc["extensionsUsed"] = []string{"VENDOR_unknown_effect"}
@@ -425,7 +424,9 @@ func TestImportHostileDocumentsAreBoundedBeforeTheyAreDecoded(t *testing.T) {
 	}
 	// Work budget: a tiny budget refuses a real file.
 	glbFormat, _ := ByID("glb")
-	_, err = glbFormat.Convert(context.Background(), skinnedFigure().glb(), policy(), Budget{MaxWork: 3})
+	tiny := testBudget()
+	tiny.MaxWork = 3
+	_, err = glbFormat.Convert(context.Background(), skinnedFigure().glb(), policy(), tiny)
 	if got := reason(t, err); got != "limit_work" {
 		t.Fatalf("work budget: %q", got)
 	}

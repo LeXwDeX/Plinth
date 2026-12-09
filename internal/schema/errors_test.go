@@ -43,3 +43,27 @@ func TestUserFacingRefusalIsWrittenInTheReadersLanguage(t *testing.T) {
 		t.Fatal("only a UserFacing detail is a reason")
 	}
 }
+
+// #1029: a refusal named by a Schema message key is written from that key's
+// text in the reader's language, with the key's own values filled in; without
+// a lookup, or when the key has no text, the Detail stays. It never goes
+// through the text-equality translation.
+func TestRefusalNamedByAKeyIsWordedFromTheSchemaMessage(t *testing.T) {
+	messages := map[string]string{"failure.reason.import_version": "只支持 glTF 2.0 的 {detail} 文件。"}
+	message := func(key string) string { return messages[key] }
+	refusal := &Error{UserFacing: true, Detail: "model_import.version", DetailKey: "failure.reason.import_version", DetailValues: []string{"{detail}", "glTF"}}
+	if got := refusal.LocalizedDetailBy(message, nil); got != "只支持 glTF 2.0 的 glTF 文件。" {
+		t.Fatalf("by key = %q", got)
+	}
+	// An edit to the Schema message is the new wording at once.
+	messages["failure.reason.import_version"] = "Only {detail}."
+	if got := refusal.LocalizedDetailBy(message, func(s string) string { return "mapped " + s }); got != "Only mapped glTF." {
+		t.Fatalf("after an edit = %q", got)
+	}
+	if got := refusal.LocalizedDetail(nil); got != "model_import.version" {
+		t.Fatalf("without a lookup the Detail stays: %q", got)
+	}
+	if got := refusal.LocalizedDetailBy(func(string) string { return "" }, nil); got != "model_import.version" {
+		t.Fatalf("a key without text keeps the Detail: %q", got)
+	}
+}

@@ -1,7 +1,7 @@
 {
   "version": 1,
   "application": {
-    "revision": "2026-12-09.1025.3",
+    "revision": "2026-12-09.1029.1",
     "terminology": {
       "user_facing": [
         {
@@ -42040,7 +42040,7 @@
     },
     {
       "id": "local/model/import",
-      "revision": "2026-12-09.953.1",
+      "revision": "2026-12-09.1029.1",
       "provider_id": "local",
       "provider_name": "平台处理",
       "provider_short_label": "平台处理",
@@ -42137,7 +42137,11 @@
         "profile_id": "static-glb-v1",
         "profile_revision": "1",
         "max_work": 134217728,
-        "max_concurrent": 2
+        "max_concurrent": 2,
+        "max_text_line_bytes": 65536,
+        "max_face_vertices": 16384,
+        "max_ply_header_items": 64,
+        "max_skin_sets": 8
       }
     },
     {

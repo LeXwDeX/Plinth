@@ -4040,7 +4040,7 @@ func userFacingReason(writer http.ResponseWriter, status int, err error) string 
 		return ""
 	}
 	trace := traceFromWriter(writer)
-	return generation.UserFacingError(err).LocalizedDetail(func(text string) string { return trace.localeText(text) })
+	return generation.UserFacingError(err).LocalizedDetailBy(trace.localeMessageText, trace.localeText)
 }
 
 // writeReasonProblem answers with a user-facing reason in detail and marks it
