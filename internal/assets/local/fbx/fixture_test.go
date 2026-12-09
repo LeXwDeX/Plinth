@@ -435,12 +435,18 @@ func buildScene(o sceneOpts) []*fnode {
 		skin := n("Deformer", int64(7001), oname(o, "Deformer", "Skin"), "Skin").add(n("Version", int32(101)), n("Link_DeformAcuracy", 50.0))
 		// Bottom four corners (z = -50) follow Bone1, top four (z = +50) follow Bone2.
 		// FBX stores Transform as inverse(boneWorld) * meshWorld at bind time, TransformLink as boneWorld.
+		// With mirrorX the skin was bound to the mirrored mesh node, so meshWorld (and
+		// therefore every skin matrix) carries the Lcl Scaling (-1, 1, 1).
+		t1, t2 := identity(), translation(0, 0, -50)
+		if o.mirrorX {
+			t1[0], t2[0] = -1, -1
+		}
 		c1 := n("Deformer", int64(7002), oname(o, "SubDeformer", "Cluster1"), "Cluster").add(n("Version", int32(100)), n("UserData", "", ""),
 			n("Indexes", []int32{0, 1, 2, 3}), n("Weights", []float64{1, 1, 1, 1}),
-			n("Transform", identity()), n("TransformLink", translation(100, 0, 0)))
+			n("Transform", t1), n("TransformLink", translation(100, 0, 0)))
 		c2 := n("Deformer", int64(7003), oname(o, "SubDeformer", "Cluster2"), "Cluster").add(n("Version", int32(100)), n("UserData", "", ""),
 			n("Indexes", []int32{4, 5, 6, 7}), n("Weights", []float64{1, 1, 1, 1}),
-			n("Transform", translation(0, 0, -50)), n("TransformLink", translation(100, 0, 50)))
+			n("Transform", t2), n("TransformLink", translation(100, 0, 50)))
 		objects.add(b1, b2, a1, a2, skin, c1, c2)
 		oo(2002, 0)
 		oo(2003, 2002)

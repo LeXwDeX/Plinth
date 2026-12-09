@@ -32,7 +32,17 @@ const (
 	requestSize          = 56
 	responseSize         = 200
 	maxGuestSize  uint64 = math.MaxUint32 // largest size_t inside the wasm32 guest
+	maxWasmPages  uint32 = 65536          // wasm32 address space; wazero panics on a larger limit
 )
+
+// checkPages rejects a memory ceiling wazero would panic on (above 65536 pages)
+// or that cannot hold any module (zero).
+func checkPages(pages uint32) error {
+	if pages == 0 || pages > maxWasmPages {
+		return fmt.Errorf("fbx: MemoryPages must be in 1..%d, got %d", maxWasmPages, pages)
+	}
+	return nil
+}
 
 // Status values mirror the C module.
 const (
@@ -131,6 +141,9 @@ var (
 
 // CompileTime reports how long a cold runtime plus wazero compilation takes.
 func CompileTime(ctx context.Context, pages uint32) (time.Duration, error) {
+	if err := checkPages(pages); err != nil {
+		return 0, err
+	}
 	start := time.Now()
 	rt := wazero.NewRuntimeWithConfig(ctx, wazero.NewRuntimeConfig().WithMemoryLimitPages(pages).WithCloseOnContextDone(true))
 	defer rt.Close(ctx)
@@ -160,6 +173,9 @@ func ImportedFunctions(ctx context.Context) ([]string, error) {
 }
 
 func getEngine(ctx context.Context, pages uint32) (*engine, error) {
+	if err := checkPages(pages); err != nil {
+		return nil, err
+	}
 	if v, ok := engines.Load(pages); ok {
 		return v.(*engine), nil
 	}
@@ -239,7 +255,9 @@ func Extract(ctx context.Context, fbx []byte, lim Limits) (*Result, error) {
 	if mod != nil {
 		_ = mod.Close(context.Background())
 	}
-	if ctx.Err() != nil {
+	// A deadline that fires after the guest already finished cleanly must not
+	// discard a complete response; only a run the context interrupted fails.
+	if runErr != nil && ctx.Err() != nil {
 		return nil, ctx.Err()
 	}
 	if out.buf.Len() < responseSize {
@@ -347,6 +365,9 @@ func decode(b []byte) (*Result, error) {
 		}
 		kind, n := le.Uint32(b[p:]), le.Uint32(b[p+4:])
 		p += 8
+		if kind > 1 {
+			return nil, errors.New("fbx: unknown texture kind")
+		}
 		padded := (uint64(n) + 3) &^ 3
 		if err := need(padded); err != nil {
 			return nil, err

@@ -13,7 +13,7 @@
   "wasi_libc_commit": "2e6fb9d8ee0cdf9e431fbcabe8af3115de000a13",
   "llvm_commit": "895aa2c896ada719451be2e3673c83da8ddf1141",
   "files": {
-    "extract.c": "7f2a7eae6fe91a6b46082036bbb80d6483952ef1a84ea1e868e6a4d59d12044a",
-    "extract.wasm": "447ccc43cb30baa9b494633b18eba1963eab72971e130b7fd2d5ef89ffc534b3"
+    "extract.c": "461898d31544ec1cd5a92325c627d6441e3e825c556d607e0471187aa7705d62",
+    "extract.wasm": "c81f6ba5af914f2c440b2e0029cc13eea3ff8a5258e9061ea48134ddcb4cdc7e"
   }
 }

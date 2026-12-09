@@ -29,3 +29,25 @@ func TestDecodeInternalStatus(t *testing.T) {
 		t.Fatalf("error %v", e)
 	}
 }
+
+// A texture kind other than PNG (0) or JPEG (1) is a protocol violation, not a PNG.
+func TestDecodeRejectsUnknownTextureKind(t *testing.T) {
+	le := binary.LittleEndian
+	b := make([]byte, responseSize+20+8+4)
+	le.PutUint32(b[0:], responseMagic)
+	le.PutUint32(b[4:], protoVersion)
+	le.PutUint32(b[16:], 1) // one material
+	le.PutUint32(b[24:], 1) // one texture
+	p := responseSize
+	le.PutUint32(b[p+16:], 0) // material uses texture 0
+	p += 20
+	le.PutUint32(b[p:], 7) // unknown kind
+	le.PutUint32(b[p+4:], 4)
+	if _, err := decode(b); err == nil {
+		t.Fatal("unknown texture kind accepted")
+	}
+	le.PutUint32(b[p:], 1)
+	if r, err := decode(b); err != nil || r.Textures[0].MIME != "image/jpeg" {
+		t.Fatalf("jpeg kind: %v %+v", err, r)
+	}
+}

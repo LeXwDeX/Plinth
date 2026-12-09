@@ -284,7 +284,6 @@ int main(void) {
 		ufbx_matrix nmat = ufbx_matrix_for_normals(&node->geometry_to_world);
 		// A mirroring node transform (negative determinant) turns the baked triangles
 		// inside out; swap two corners so the winding matches the normals again.
-		// Skinned positions are already in world space and need no correction.
 		int mirrored = mesh->skinned_is_local && ufbx_matrix_determinant(&node->geometry_to_world) < 0;
 		size_t need = mesh->max_face_triangles * 3;
 		if (need > tri_idx_cap) {
@@ -292,6 +291,24 @@ int main(void) {
 			if (!p) { prim.failed = 1; break; }
 			tri_idx = p;
 			tri_idx_cap = need;
+		}
+		// Skinned positions are already in world space, but a per-vertex skin matrix
+		// can mirror too (e.g. a skin bound to a negatively scaled mesh node). ufbx
+		// then derives the skinned normals from the mirrored winding, so they point
+		// inward: such triangles get their winding swapped and their normals negated.
+		uint8_t *skin_mirror = NULL;
+		if (!mesh->skinned_is_local && mesh->skin_deformers.count > 0) {
+			const ufbx_skin_deformer *skin = mesh->skin_deformers.data[0]; // the deformer ufbx evaluated
+			const ufbx_matrix *fallback = mesh->instances.count > 0 ? &mesh->instances.data[0]->geometry_to_world : NULL;
+			skin_mirror = (uint8_t *)calloc(mesh->num_vertices ? mesh->num_vertices : 1, 1);
+			if (!skin_mirror) { prim.failed = 1; break; }
+			int any = 0;
+			for (size_t vi = 0; vi < mesh->num_vertices && vi < skin->vertices.count; vi++) {
+				ufbx_matrix sm = ufbx_get_skin_vertex_matrix(skin, vi, fallback);
+				skin_mirror[vi] = ufbx_matrix_determinant(&sm) < 0;
+				any |= skin_mirror[vi];
+			}
+			if (!any) { free(skin_mirror); skin_mirror = NULL; }
 		}
 		for (size_t pi = 0; pi < mesh->material_parts.count && !prim.failed && !internal_error; pi++) {
 			const ufbx_mesh_part *part = &mesh->material_parts.data[pi];
@@ -305,6 +322,7 @@ int main(void) {
 			for (size_t fi = 0; fi < part->face_indices.count; fi++) {
 				ufbx_face face = mesh->faces.data[part->face_indices.data[fi]];
 				uint32_t nt = ufbx_triangulate_face(tri_idx, tri_idx_cap, mesh, face);
+				if ((size_t)nt * 3 > corners - k) { internal_error = 1; break; } // more triangles than ufbx counted
 				for (uint32_t t = 0; t < nt * 3; t++) {
 					uint32_t ci = tri_idx[t];
 					vertex *v = &vs[k++];
@@ -323,18 +341,33 @@ int main(void) {
 						v->uv[1] = 1.0f - finite_or_zero((float)uv.y); // glTF origin is top-left
 					}
 					if (k % 3 == 0) {
-						if (mirrored) { vertex tmp = vs[k - 2]; vs[k - 2] = vs[k - 1]; vs[k - 1] = tmp; }
+						int flip = mirrored;
+						if (skin_mirror) {
+							int neg = 0;
+							for (uint32_t c = t - 2; c <= t; c++) neg += skin_mirror[mesh->vertex_indices.data[tri_idx[c]]];
+							if (neg >= 2) {
+								flip = 1;
+								for (size_t c = k - 3; c < k; c++)
+									for (int a = 0; a < 3; a++) vs[c].n[a] = -vs[c].n[a];
+							}
+						}
+						if (flip) { vertex tmp = vs[k - 2]; vs[k - 2] = vs[k - 1]; vs[k - 1] = tmp; }
 						if (!finish_triangle(&vs[k - 3])) bad_geometry = 1;
 					}
 				}
 			}
-			if (bad_geometry) { free(vs); free(idx); free(tri_idx); ufbx_free_scene(scene); free(materials); free(texture_of_file); free(prim.data); free(tex.data); return send_failure(ST_INVALID_FBX, "Non-finite vertex position"); }
-			if (k != corners) { free(vs); free(idx); internal_error = 1; break; }
+			if (bad_geometry) { free(vs); free(idx); free(skin_mirror); free(tri_idx); ufbx_free_scene(scene); free(materials); free(texture_of_file); free(prim.data); free(tex.data); return send_failure(ST_INVALID_FBX, "Non-finite vertex position"); }
+			if (internal_error || k != corners) { free(vs); free(idx); internal_error = 1; break; }
 			ufbx_vertex_stream stream = { vs, corners, sizeof(vertex) };
 			ufbx_error gerr;
 			memset(&gerr, 0, sizeof gerr);
 			size_t unique = ufbx_generate_indices(&stream, 1, idx, corners, NULL, &gerr);
-			if (gerr.type != UFBX_ERROR_NONE) { free(vs); free(idx); internal_error = 1; break; }
+			if (gerr.type != UFBX_ERROR_NONE) {
+				// Running out of guest memory is a budget problem; anything else is a broken invariant.
+				free(vs); free(idx);
+				if (classify(gerr.type) == ST_BUDGET) prim.failed = 1; else internal_error = 1;
+				break;
+			}
 
 			// Material for this part: node override first, then mesh slot.
 			uint32_t mat_index = (uint32_t)scene->materials.count; // default
@@ -390,6 +423,7 @@ int main(void) {
 			free(vs);
 			free(idx);
 		}
+		free(skin_mirror);
 	}
 	free(tri_idx);
 	ufbx_free_scene(scene);

@@ -11,8 +11,6 @@ import (
 	"path/filepath"
 	"runtime"
 	"sort"
-	"strconv"
-	"syscall"
 	"testing"
 	"time"
 
@@ -228,7 +226,9 @@ func TestExtractHandednessAndWinding(t *testing.T) {
 
 // A node with a negative-determinant transform (mirror scale) mirrors the baked
 // positions, so the triangle winding must be swapped back to stay consistent with
-// the (inverse-transpose) normals; otherwise the mesh renders inside out.
+// the (inverse-transpose) normals; otherwise the mesh renders inside out. A skin
+// bound to the mirrored node mirrors through its skin matrices instead, and ufbx
+// derives the skinned normals from that mirrored winding, so they start out inward.
 func TestExtractMirroredNodeKeepsWindingAndNormals(t *testing.T) {
 	for name, o := range map[string]sceneOpts{
 		"mirror":                  {mirrorX: true},
@@ -236,6 +236,7 @@ func TestExtractMirroredNodeKeepsWindingAndNormals(t *testing.T) {
 		"mirror in left-handed":   {mirrorX: true, leftHanded: true},
 		"mirror in left-handed z": {mirrorX: true, leftHanded: true, zUp: true},
 		"mirror skinned":          {mirrorX: true, skin: true},
+		"mirror skinned lh z-up":  {mirrorX: true, skin: true, leftHanded: true, zUp: true},
 		"mirror ascii":            {mirrorX: true, binary: false},
 	} {
 		t.Run(name, func(t *testing.T) {
@@ -392,6 +393,14 @@ func TestExtractBudgets(t *testing.T) {
 	if _, err := fbx.Extract(context.Background(), raw, lim); err == nil {
 		t.Fatal("zero ufbx budget (unlimited in ufbx) must be rejected")
 	}
+	// A memory ceiling wazero cannot represent must be an error, not a host panic.
+	for _, pages := range []uint32{0, 65537} {
+		lim = fbx.DefaultLimits()
+		lim.MemoryPages = pages
+		if _, err := fbx.Extract(context.Background(), raw, lim); err == nil {
+			t.Fatalf("MemoryPages %d must be rejected", pages)
+		}
+	}
 }
 
 // A couple of MiB of zlib that inflates to hundreds of MiB must fail inside the
@@ -462,61 +471,6 @@ func TestColdCompileTime(t *testing.T) {
 		t.Fatal(err)
 	}
 	t.Logf("cold runtime + wazero compile: %v (GOARCH=%s)", d, runtime.GOARCH)
-}
-
-// PLINTH_FBX_BIG=1 runs the ~100 MiB measurements and logs the numbers cited in #956.
-// PLINTH_FBX_FILE=<path> measures one existing file instead (use a fresh process
-// per file so Getrusage max RSS is meaningful).
-func TestHundredMiBRun(t *testing.T) {
-	if os.Getenv("PLINTH_FBX_BIG") == "" && os.Getenv("PLINTH_FBX_FILE") == "" {
-		t.Skip("set PLINTH_FBX_BIG=1 or PLINTH_FBX_FILE=<path> for the 100 MiB measurement")
-	}
-	var raw []byte
-	if path := os.Getenv("PLINTH_FBX_FILE"); path != "" {
-		var err error
-		if raw, err = os.ReadFile(path); err != nil {
-			t.Fatal(err)
-		}
-	} else {
-		raw, _ = bigGridFBX(100<<20, "binary")
-	}
-	pages := uint32(49152)
-	if v, err := strconv.Atoi(os.Getenv("PLINTH_FBX_PAGES")); err == nil {
-		pages = uint32(v)
-	}
-	lim := fbx.DefaultLimits()
-	lim.MaxInputBytes = 128 << 20
-	lim.MaxTriangles = 8_000_000
-	if v, err := strconv.Atoi(os.Getenv("PLINTH_FBX_TRIS")); err == nil {
-		lim.MaxTriangles = uint64(v)
-	}
-	lim.MaxOutputBytes = 1024 << 20
-	lim.MaxUfbxBytes = uint64(pages) * 65536 / 2
-	lim.MemoryPages = pages
-	lim.Timeout = 5 * time.Minute
-	t.Logf("input %.1f MiB, wasm ceiling %d pages (%d MiB), ufbx limit %d MiB each", float64(len(raw))/(1<<20), pages, pages/16, lim.MaxUfbxBytes>>20)
-	var ru0 syscall.Rusage
-	_ = syscall.Getrusage(syscall.RUSAGE_SELF, &ru0)
-	start := time.Now()
-	r, err := fbx.Extract(context.Background(), raw, lim)
-	elapsed := time.Since(start)
-	var ru syscall.Rusage
-	_ = syscall.Getrusage(syscall.RUSAGE_SELF, &ru)
-	t.Logf("cold-engine run: %v, max RSS before %.0f MiB, after %.0f MiB", elapsed, float64(ru0.Maxrss)/(1<<20), float64(ru.Maxrss)/(1<<20))
-	if err != nil {
-		t.Logf("result: error %v", err)
-		return
-	}
-	verts, indices := counts(r)
-	t.Logf("wasm memory at exit %.0f MiB (%d pages); %d vertices, %d indices, response ~%.0f MiB", float64(r.MemoryPages)/16, r.MemoryPages, verts, indices, float64(verts*32+indices*4)/(1<<20))
-	if os.Getenv("PLINTH_FBX_ONCE") != "" {
-		return
-	}
-	start = time.Now()
-	if _, err := fbx.Extract(context.Background(), raw, lim); err != nil {
-		t.Fatal(err)
-	}
-	t.Logf("second run on the warm engine: %v", time.Since(start))
 }
 
 // BenchmarkSmallExtract is the per-request overhead for a tiny file: instance
