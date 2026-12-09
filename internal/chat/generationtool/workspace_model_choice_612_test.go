@@ -181,3 +181,29 @@ func TestAWorkspaceValueThePurposeDoesNotRecommendDoesNotStopTheCall(t *testing.
 		}
 	}
 }
+
+// #810 review: a brief that names no 2D purpose runs on the Schema's default
+// purpose, which the person never chose. The step reports it as inferred, so the
+// reply's line says "the default purpose", not a purpose the person picked.
+func TestTheDefault2DPurposeIsReportedAsInferred(t *testing.T) {
+	h := newWorkspaceModelHarness(t)
+	tool := h.tool(t, "refine_image")
+	executor := h.executor(t)
+	want := generation.OfferingID("gemini/gemini-3-pro-image/" + string(generation.TextToImage))
+	recommended, ok := h.product.Get(want)
+	if !ok {
+		t.Fatalf("default catalog lacks %s", want)
+	}
+	h.gateway.tasks[0].Offering = recommended
+	result, err := executor.Execute(context.Background(),
+		h.command(tool, generation.TextToImage, "", nil, "call-1"), nil)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if h.gateway.submitted.OfferingID != want {
+		t.Fatalf("submitted %+v, want the default purpose's recommendation %s", h.gateway.submitted, want)
+	}
+	if result.ModelUse == nil || result.ModelUse.Source != "profile" || !result.ModelUse.Inferred {
+		t.Fatalf("model use = %+v, want the default 2D purpose reported as inferred", result.ModelUse)
+	}
+}

@@ -646,11 +646,25 @@ func (executor *Executor) modelChoiceOf(command chat.ToolCommand, offering gener
 	}
 	if chosen, profile, found := executor.profileOffering(command, offering.Capability, modelInputOf(command, offering, input)); found &&
 		chosen.ID == offering.ID {
+		// The 2D default purpose is not marked on the profile (#381 keeps its
+		// model choice), so the reply's line asks the resolver whether the
+		// brief named it: an image step under a brief with no image_use runs
+		// on the default purpose's advice, not on a purpose the person chose.
+		inferred := profile.Default || (toolDomain(command) == string(generation.DomainImage) &&
+			executor.purposeParameters().Image2DDefaultIsInferred(command.Options.ProductionBrief))
 		return &modelChoice{Source: "profile", Profile: profile.ID, Reason: profile.Reason,
-			ProfileLabel: profile.Label, Inferred: profile.Default}
+			ProfileLabel: profile.Label, Inferred: inferred}
 	}
-	// The workspace picker's value is no layer (#810), so nothing below the
-	// purpose is the person's: the Offering's own default ran.
+	// A tool with no model argument that follows the user model still runs the
+	// workspace picker's value (selectOffering): that value chose the step.
+	if command.Tool.ModelArgument == "" && !command.Tool.IgnoreUserModel {
+		if model := strings.TrimSpace(executor.userModel(command)); model != "" && modelMatches(offering, model) {
+			return &modelChoice{Source: "user"}
+		}
+	}
+	// For the model-argument tools the workspace picker's value is no layer
+	// (#810), so nothing below the purpose is the person's: the Offering's own
+	// default ran.
 	return &modelChoice{Source: "default"}
 }
 

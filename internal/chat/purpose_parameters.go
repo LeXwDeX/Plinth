@@ -29,15 +29,11 @@ type PurposeProfile struct {
 	ParameterOverrides   map[string]map[string]json.RawMessage
 	// Default reports that the brief stated no 3D purpose and the Schema's
 	// default_profile supplied this one (#381). The platform inferred it, so the
-	// model-choice layer treats it as advice only: it never replaces a model the
-	// person can see in the workspace picker, and never asks them to confirm
-	// which to keep. A purpose the brief names is the person's own and keeps the
-	// confirmation of #103 C1. The 2D default is the table's documented rule
+	// reply's model line names it as the default purpose rather than a purpose
+	// the person chose (#810). The 2D default is the table's documented rule
 	// ("omit or leave empty to let the default 2D purpose apply") and is not
-	// marked here, so its long-standing model choice is unchanged;
-	// Image2DDefaultIsInferred tells the few callers that must let the workspace
-	// picker's visible model win over that inferred purpose apart from a purpose
-	// the brief names.
+	// marked here; Image2DDefaultIsInferred tells it apart from a purpose the
+	// brief names.
 	Default bool
 }
 
@@ -154,11 +150,9 @@ func (resolver PurposeParameters) Image2DProfile(brief ProductionBrief, explicit
 // the Schema's default_profile standing in for a brief that names none: #381's
 // inferred-purpose rule, image side. The 2D default is the table's documented
 // rule for an omitted or empty image_use, so it keeps the generation tools'
-// long-standing model choice (PurposeProfile.Default) and their #103 C1
-// confirmation. A caller that cannot ask the person which model to keep, because
-// its tool has no model argument of its own, reads this to let the workspace
-// picker's visible model win over the inferred purpose instead (#409's
-// three-view tool). A purpose the brief names and the Schema declares is the
+// long-standing model choice (PurposeProfile.Default stays false). The reply's
+// model line reads this to name such a purpose as the default one (#810). A
+// purpose the brief names and the Schema declares is the
 // person's own and answers false, the default purpose included; a name the
 // Schema no longer declares answers true, as Image2DProfile ignores it the same
 // way a session without one.

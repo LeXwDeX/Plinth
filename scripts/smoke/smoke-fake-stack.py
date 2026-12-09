@@ -302,11 +302,20 @@ class Api:
             domain = "image" if model.endswith(("/text-to-image", "/image-to-image")) else "3d"
         route, member = ("model2d", "explicit_model_2d") if domain == "image" else ("model3d", "explicit_model_3d")
         lock_path = f"/api/v1/chat/sessions/{match.group(1)}/{route}"
-        # A scenario that set its own lock (a different model, a cleared one on purpose) keeps it.
+        # A scenario that set its own lock (a different model, a cleared one on purpose) keeps it. A lock this helper
+        # wrote for an earlier message is the picker's earlier pick: a new pick in the browser replaces it, so a later
+        # message of the same session with another ai_model moves it too.
+        written = getattr(self, "_picker_locks", None)
+        if written is None:
+            written = self._picker_locks = {}
         status, current = self.json("GET", lock_path, picker_lock=False)
-        if status == 200 and isinstance(current, dict) and current.get(member):
+        locked = str(current.get(member) or "") if status == 200 and isinstance(current, dict) else ""
+        if locked == model or (locked and written.get(lock_path) != locked):
             return
-        self.call("PUT", lock_path, {member: model}, picker_lock=False)
+        status, stored = self.json("PUT", lock_path, {member: model}, picker_lock=False)
+        if 200 <= status < 300:
+            # The route may store the model under another name than the one sent; remember the stored one.
+            written[lock_path] = str((stored.get(member) if isinstance(stored, dict) else "") or model)
 
     def call(self, method, path, body=None, headers=None, cookies=True, picker_lock=True):
         if picker_lock and method == "POST" and isinstance(body, dict) and "ai_model" in body:
