@@ -36,7 +36,13 @@ pass --offering ID, which reads the create endpoint, the api version and the acc
 Shell entries call the same checks:
 
   live_guard.py require [--provider P] [--endpoint "POST /path"] [--step-endpoint STEP:VERSION:"POST /path" ...]
-                        [--offering OFFERING_ID ...] [--live-issue N] [--live-register ID ...]
+                        [--offering OFFERING_ID ...] [--live-issue N] [--live-register ID ...] [--register PATH]
+
+--register PATH (#1032) reads the register entries from PATH instead of the repository's register.json. It is only for
+tests that must not depend on the statuses of the real entries (an entry turns `real` once its call is backfilled, and
+a case written against it then stops testing what it was written for): they write a synthetic register.json and hand
+it to the guard subprocess. It changes where the entries are read, not a single rule, and a run that used it prints a
+line saying so; the scripts do not offer it and the default stays the repository's register.json.
 """
 import argparse
 import json
@@ -472,6 +478,9 @@ def main(argv=None, environ=None):
                         help="a Catalog Offering the caller chose at run time and will send: its create endpoint, api "
                              "version and accompanying calls are read from the Catalog and bound like --step-endpoint "
                              "(#1022); an Offering that is not a 3D upstream's (2D, chat) binds nothing")
+    parser.add_argument("--register", metavar="PATH",
+                        help="read the register entries from this register.json instead of the repository's (only for "
+                             "tests with a synthetic register, #1032; the rules do not change)")
     add_arguments(parser)
     arguments, _ = parser.parse_known_args(argv[1:])  # the calling script's own options (--live ...) are not ours
     bindings, accompanying = [], []
@@ -501,8 +510,9 @@ def main(argv=None, environ=None):
             return 2
         provider = offering_provider or provider
         bindings += steps
-    declaration, refusal = check_arguments(arguments, environ, provider, arguments.endpoint, endpoints=bindings,
-                                           accompanying=accompanying)
+    register_path = arguments.register or None
+    declaration, refusal = check_arguments(arguments, environ, provider, arguments.endpoint, register_path=register_path,
+                                           endpoints=bindings, accompanying=accompanying)
     # The --offering bindings are read from this checkout's Catalog: as the endpoint-chain scripts and L4, refuse when
     # the release tool names a target revision (EXPECT_SHA) whose Catalog differs.
     mismatch = None if refusal or not arguments.offering else target_catalog_problem(environ)
@@ -510,9 +520,12 @@ def main(argv=None, environ=None):
         print(refusal or "refusing to run: " + mismatch, file=sys.stderr)
         return 2
     print(f"declared in Issue #{declaration['issue']}: " + ", ".join(declaration["register_entries"]))
+    if register_path:
+        print(f"# register entries read from {register_path} (--register: tests with a synthetic register only)",
+              file=sys.stderr)
     if bindings:
-        for notice in real_endpoint_notices(provider, bindings) + real_endpoint_notices(provider, accompanying,
-                                                                                         accompanying=True):
+        for notice in (real_endpoint_notices(provider, bindings, register_path)
+                       + real_endpoint_notices(provider, accompanying, register_path, accompanying=True)):
             print(notice, file=sys.stderr)
     elif provider is None and not arguments.endpoint:
         # Only an Agent-driven caller (no Provider, nothing bound) gets the "ticket to run" note, as refusal_message.
