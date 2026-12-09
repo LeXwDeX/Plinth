@@ -303,6 +303,25 @@ python3 scripts/smoke/eval-agent-compare.py <基线.json> <候选.json> [--toler
 
 `python3 scripts/smoke/smoke-fake-stack.py --only asset-list-review` 覆盖 #329 的清单验收看板：私有 Catalog 打开 `asset_list.execution`，并同时替换续轮与打回文案里的 fake 脚本。两项清单在没有人工消息的情况下到 review，看板给出每项的验收快照（`review` 里的产物 asset id/大小/SHA-256、3D 逐条判定、步数）与空的 `latest_review`；清单版本 CAS 过期的通过请求返回 409 `conflict`；通过一项后该清单项变 accepted、登记 `passet_` 项目资产（项目资产列表可见），打回另一项（原因 `style` 与说明）后该项变 returned、round 2，同一子会话收到带原因与说明的重做文案并重新到 review（第二项 SUCCEEDED Task、快照 round 2）；整批 ZIP 在没有任何已通过项时 409 `asset_list_archive_empty`，只通过一项时只打包该项、打回中/未通过项不进包，两项都通过后断言 `manifest.json` 的项名/位置/轮次/目录（`01-`、`02-`）与根 `README.txt`，逐个条目的字节、大小与 SHA-256 与该快照一致，并与任务 API 返回的同 asset 字节一致；`item_ids` 可分批下载；bootstrap 管理员对同清单的 board、archive 与 review 决定均为 404。零真实上游请求由整栈的 `zero real upstream requests` 检查统一断言。
 
+## 导入模型整栈回归（#951）
+
+导入模型系列（#949 至 #956）的最后一块：把「上传一个模型文件 → 一步导入 → 舞台打开 → 舞台截图作为附件 → Agent 重绘 / 作为参考图贴图」整条链放进 fake 整栈，并把带骨骼动画的文件与 100 MiB 的文件固化成可重复的回归。全部用 fake，零费用；不含任何二进制夹具，文件都在脚本里按数字生成。
+
+- `python3 scripts/smoke/smoke-fake-stack.py --only import-model`（默认全量也包含它，约 2 分钟）：API 层，两个独立的栈（默认 Catalog；私有 Catalog 只把批准窗口 `generation_checkpoint` 降到 3，随后清理）。`--motion-glb PATH` 另加一个真实导出的带骨骼动画的 GLB（由维护者提供，不入库）走同样的检查：Task 成功、提示、产物通过 `static-glb-v1`、截图重绘链；文件里没有骨骼与动画时不要求“已忽略骨骼与动画”提示。
+- 夹具：`scripts/smoke/import_model_fixtures.py` 生成全部模型（静态 GLB 球、带骨骼与动画的 GLB、Draco GLB、截断 GLB、OBJ、STL、PLY、自包含 glTF、100 MiB 的平面网格 GLB、按三角面数或字节数构造的超限 GLB、不压缩存储的大 PNG）；FBX 来自 Go 生成器 `internal/testutil/fbxfixture`，由 `go run scripts/smoke/import_fixtures.go <目录>` 写出（二进制与 ASCII 的骨骼动画、无动画的立方体）。`python3 scripts/smoke/import_model_fixtures.py <目录>` 一次写出全部文件（含 FBX，需要 Go）。
+- 覆盖：
+  - 静态 GLB 一步导入，产物与上传逐字节相同（SHA-256 不变）；舞台截图经 `POST /api/v1/model-captures` 登记（`imageSlot` 使它成为 capture 附件，不带则按普通上传），Agent 以 `refine_image` 重绘，用户消息里附件为 `role: capture` 且带 `captureId` 与 `taskId`，对话请求里含截图与 capture id，血缘为“上传 → 导入 → 截图 → 重绘”。
+  - 导入出的模型加参考图走 Hyper3D Texture（模型文件）：直接提交与 Agent 的 `retexture_model`（严格批准出卡）。模型必须大于 fake 的 2048 字节下限（与真实样本一致），所以用球而不是四边形。
+  - 动作夹具：带骨骼与动画的 GLB，二进制与 ASCII 的骨骼动画 FBX：导入 Task 成功，提示的文案取自 Schema `task.notice.import_ignored_motion`（不写死），产物再作为普通模型上传被接受（通过 `static-glb-v1`），截图重绘链同上。无动作的文件没有该提示。
+  - 每种格式（OBJ、STL、PLY、glTF、FBX）各导入一次；Draco、截断的 GLB（上传即拒）、没有三角面的 OBJ 都以 Schema 的具体原因拒绝，同一会话随后一步导入下一个文件。
+  - #953 的门禁：普通上传 `.obj/.stl/.ply/.gltf/.fbx` 一律成为 `import-source`，客户端声称 `image/png` 也一样；导入用途下的资产永不是 `image/*`；`model/obj`、`model/stl` 媒体类型通过；导入用途下传图片以 Schema 原因拒绝；`import-source` 在账号上传里是 `import-source`、不会出现在来源选择器按 `model_profile.asset_type` 过滤的列表里，`source_asset` 参数在 prepare 阶段拒绝它。
+  - #952 的不变量：14 个下游 `uploaded_model` 参数的字节上限与冻结 `profile_limits` 与放宽前逐项相同（脚本里的字面量表，不从 Catalog 读）；图片仍是 50 MiB（4096×4150 的 PNG 通过，4096×4300 被拒）；超过 100 MiB 的 GLB 在原生路由与导入路由都得到 Schema 文案；超过目标输入预算的模型（Hyper3D Texture 的 50 万三角面）上传时得到 `error.model_upload_over_target_limit`；大模型作为 Hyper3D Texture 来源时 prepare 与 Agent 都给出写明大小与上限的 Schema 文案，不静默失败。
+  - 两个上限：400 万三角面以上的 GLB 在上传与导入 Task 都得到 Schema 文案；服务端检查的上限（`chat.model_review.inspect.limits`，800 万三角面）是另一份配置，与上传 profile 不联动（800 万三角面的模型到不了上传，所以只核对两份配置互相独立，没有构造 800 万三角面的渲染）；`render_model_views` 对导入出的 GLB 产物成功，对保存文件是 glTF JSON 的模型给出 `chat.model_review.source.source_not_glb` 的文案（用 `local/static-glb/to-gltf` 的产物触发）。
+  - 100 MiB：约 98.7 MiB 的平面网格 GLB（与 `modelinputtest.Large` 同形，边界精确，样例里不能用起伏曲面：`static-glb-v1` 要求精确的 min/max）上传、导入（SHA 不变）、交付，再作为 `render_model_views` 的来源，同时每 50 ms 采样栈进程的 RSS：本机 darwin/arm64 一次 0.3 秒上传、2.3 秒导入、2.1 秒渲染，RSS 比基线多约 350 MiB；门槛取 #952 实测（1.7 秒、+452 MiB）的 10 倍时间与 2 倍内存（17 秒、+904 MiB），只用来发现回归，不是容量承诺。
+  - 批准：严格模式下连续 5 次导入都没有卡（导入不是人工批准的能力）；auto 模式窗口为 3 时前三次直接批准，第四次到窗口出卡（grant 为 pending），一步批准后第五次不再出卡。
+- 浏览器半边：`scripts/regression/import-fake-stack.mjs`（Chromium 与 WebKit 各一轮），只补 `stage-import.mjs` 与 `window-drop.mjs` 没覆盖的空缺：各格式的舞台导入、动作夹具的舞台截图与重绘、3D 模式下四个落点（输入区、消息列表空白处、舞台右侧、混合载荷）的接管与文案（没有画板的提示层与降级提示、输入区占用时的 `locked` 提示及放行后一步继续）、约 100 MiB 的导入、舞台打开与截图。用 `--import-browser chromium,webkit` 随栈一起跑，需要 node、Playwright（`PLAYWRIGHT_MODULE_PATH`）和一份前端构建（`WEB_ASSETS_ROOT`，缺省找 `build/go-web`）；也可以单独对 dev-test 跑，见脚本头部。
+- **发布轮在 dev-test 执行（本机没有验证，不能写成已验证）**：`python3 scripts/smoke/smoke-fake-stack.py --only import-model` 在 dev-test 主机上的同一结果；dev-test 并发下 `render_model_views` 与导入的内存曲线（脚本只在单进程、串行下采样 RSS）；真实浏览器、真实网络下 100 MiB 的超时（本机回环上传只要 0.3 秒，不反映 `client_max_body_size`、反向代理与慢速网络）；真实导出的带骨骼动画文件（`--motion-glb`，样本由维护者提供）；真实浏览器里手工拖一次文件（拖放事件由页面内构造的 `DragEvent` 派发，不替代人工）。
+
 ## Fake 故障冒烟（#301）
 
 dev-test 的 fake 形态里，浏览器、冒烟脚本和 Agent 只接触 Plinth，Plinth 自己的 Adapter 再调 fake。Adapter 的请求没有 `X-Fake-Scenario`、`X-Fake-File-Faults` 头，密钥固定为 `fake-test-key`（不选任何场景），上传文件名还被改写成 `input_<序号>.<扩展名>`，所以头和密钥这两种选场景方式在整栈上够不到抠图 fake 的失败路径：#284 的「部分图片没抠成」提示与 #299 的显存不足失败，此前只有单测和 fake 测试覆盖。

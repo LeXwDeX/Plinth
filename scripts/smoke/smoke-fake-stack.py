@@ -104,6 +104,20 @@ scripts/smoke/smoke-fake-faults.py runs the same checks on a fake-shaped dev-tes
 six native 2D tasks (smoke-l5-2d-direct.py), a three-file matting batch (smoke-l5-matting.py) and the read-only
 service probes (matting-probe.py); the fake's gaps (small fixed pictures, an opaque matting square, no OpenAPI
 document) are INFO lines there, not passes;
+"import-model" the #951 import chain on its own stacks (the default Catalog, and a private one with a 3-step approval
+window): a static GLB imported in one step keeps its SHA-256, then the stage screenshot (model_captures) and the
+Agent's 2D redraw from it, and the Hyper3D Texture (model file) from the import with a reference picture, by the direct
+path and the Agent's; motion fixtures built in the script (a GLB with a skin and an animation, a skeleton-animation
+FBX in binary and ASCII, from scripts/smoke/import_fixtures.go; --motion-glb PATH adds a real export) import to a
+static model with the Schema's 已忽略骨骼与动画 notice and the same chain; one file per format (OBJ, STL, PLY, glTF,
+FBX); Draco, a truncated GLB and an OBJ without triangles fail with the Schema's reasons and the next import runs
+in one step; the #953 gates (plain uploads become import-source, never an image; the picker and source-asset
+parameters refuse it); the #952 invariants (downstream uploaded_model limits unchanged, images still 50 MiB, a GLB over
+100 MiB, a model over a target input's limit and the triangle limits get the Schema's text; source_not_glb); a 98.7 MiB
+model (upload, import, delivery, the server-side render with its time and process memory on record); and the approval
+window (strict mode shows no card for an import; in auto the card comes at the window and one approval continues).
+--import-browser chromium,webkit also runs scripts/regression/import-fake-stack.mjs (the browser half) against
+the same stack; it needs node, Playwright and a frontend build, so it is off by default;
 "auto-approval" the #406/#432 automatic default: a new session and the public Schema start in auto,
 an existing session keeps its mode, the unplanned steps after a generation (retexture, resize, convert,
 an image-to-image rework) submit without a card, one paid call past the private stack's per-turn guard
@@ -158,6 +172,7 @@ import http.cookiejar
 import importlib.util
 import json
 import os
+import re
 import secrets
 import shutil
 import signal
@@ -178,6 +193,7 @@ import zlib
 sys.dont_write_bytecode = True
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
 import fake_faults  # noqa: E402  (sibling module; the script runs from any directory)
+import import_model_fixtures as imf  # noqa: E402  (#951: every model the import-model group uploads, built from numbers)
 import mcp_client  # noqa: E402  (the external MCP listener's wire client, #332)
 
 REPO = os.path.dirname(os.path.dirname(os.path.dirname(os.path.abspath(__file__))))
@@ -436,7 +452,7 @@ def build(work):
 FAKE_TURN_LIMIT = 20
 
 
-def private_catalog(work, jimeng_urls=False, disabled=(), prompt_limits=None, self_check=False, name="catalog.json", manual_image_edits=False, preferences=True, preference_compaction=False, draft_ttl_seconds=None, execution_enabled=None, poll_interval_milliseconds=None, presence_heartbeat_seconds=None, presence_grace_seconds=None, max_parallel_items=None, max_rounds_per_item=None, continuation_message=None, rework_message=None, plan_continuation_message=None, auto_completion=False, auto_completion_scan_milliseconds=None, auto_completion_poll_milliseconds=None):
+def private_catalog(work, jimeng_urls=False, disabled=(), prompt_limits=None, self_check=False, name="catalog.json", manual_image_edits=False, preferences=True, preference_compaction=False, draft_ttl_seconds=None, execution_enabled=None, poll_interval_milliseconds=None, presence_heartbeat_seconds=None, presence_grace_seconds=None, max_parallel_items=None, max_rounds_per_item=None, continuation_message=None, rework_message=None, plan_continuation_message=None, auto_completion=False, auto_completion_scan_milliseconds=None, auto_completion_poll_milliseconds=None, generation_checkpoint=None):
     """The default Catalog with four changes for Tripo, Meshy and Hyper3D: the fake
     artifact host is an allowed asset host, they poll once a second, and a failing
     materialization is retried once. The matting service polls once a second too,
@@ -523,6 +539,10 @@ def private_catalog(work, jimeng_urls=False, disabled=(), prompt_limits=None, se
         # #410: the go-ahead of an approved plan is the last user message of its
         # turn, so the fake marker in it drives the step the plan continues with.
         catalog["application"]["chat"]["approval_policy"]["budget"]["continuation"]["message"] = plan_continuation_message
+    if generation_checkpoint is not None:
+        # #951: the approval window (shipped 100 per mode) is too long for a smoke to reach; the import-model approval
+        # arm shortens it on its own stack and leaves the shipped value untouched.
+        catalog["application"]["chat"]["approval_policy"]["generation_checkpoint"] = dict(generation_checkpoint)
     if manual_image_edits:
         # The mask scenario needs an approval card for a 2D edit step (#244);
         # the shipped policy asks a human only for the listed capabilities.
@@ -9597,19 +9617,596 @@ def scenario_auto_completion(work, stack_binary, processes):
         processes.stop(child)
 
 
+# ---- import-model (#951) ----
+
+IMPORT_STACK = "import-model"  # the group's own stack (its data directory name), so it does not reuse another group's database
+
+# The effective limits of the downstream uploaded_model parameters before #952 relaxed the global profile to
+# 100 MiB (taken from the shipped Catalog at the commit before #952). The relaxation must not move them: each
+# parameter keeps its own byte ceiling and a frozen budget at these values (profile_limits), whatever the global
+# profile allows. The expected table is on purpose a literal in this script and not read from the Catalog: a
+# Catalog that moved a value would otherwise agree with itself.
+PRE_952_PROFILE_LIMITS = {
+    "max_bytes": 10485760, "max_json_bytes": 2097152, "max_depth": 64, "max_elements": 250000, "max_vertices": 500000,
+    "max_triangles": 500000, "max_nodes": 10000, "max_work": 134217728, "max_image_pixels": 16777216,
+    "max_total_image_pixels": 33554432}
+PRE_952_PARAMETER_BYTES = {
+    "hyper3d/bang/local-model": 10485760, "hyper3d/texture/local-model": 10485760, "local/static-glb/to-gltf": 10485760,
+    "meshy/processing/analyze-printability": 73400320, "meshy/processing/convert": 73400320,
+    "meshy/processing/multi-color-print": 73400320, "meshy/processing/remesh": 73400320,
+    "meshy/processing/repair-printability": 73400320, "meshy/processing/resize": 73400320,
+    "meshy/processing/retexture": 73400320, "meshy/processing/rigging": 73400320, "meshy/processing/uv-unwrap": 73400320,
+    "tripo/format-conversion/uploaded-glb-to-stl": 10485760, "tripo/geometry/smartsegment-model": 150000000}
+# #952 measured one 100 MiB model through the server-side render (1.7 s, +452 MiB peak); the smoke allows twice the
+# memory and ten times the time, so it fails on a regression and not on a slower machine.
+IMPORT_RENDER_RSS_LIMIT_MIB = 904
+IMPORT_RENDER_SECONDS_LIMIT = 17.0
+
+
+def _im_schema(api):
+    status, body = api.json("GET", "/api/v1/schema")
+    return body.get("schema", body) if status == 200 and isinstance(body, dict) else {}
+
+
+def _im_text_matches(template, text):
+    """The text is the Schema template with its placeholders filled: every literal stretch between placeholders is in
+    it, in order. The smoke does not hard-code the sentence, so a reworded Schema text keeps passing and a missing
+    one (a generic error in its place) fails."""
+    cursor = 0
+    for literal in re.split(r"\{[a-z_0-9]+\}", template):
+        if not literal:
+            continue
+        found = text.find(literal, cursor)
+        if found < 0:
+            return False
+        cursor = found + len(literal)
+    return True
+
+
+def _im_upload(api, name, data, mime="application/octet-stream", purpose=True, query=""):
+    """One upload through the native route, with the import purpose parameter the Schema declares (or without it)."""
+    declared = _im_schema(api)["runtime"]["input_assets"]["model_import"]
+    params = []
+    if purpose:
+        params.append(f"{declared['purpose_parameter']}={declared['purpose']}")
+    if query:
+        params.append(query)
+    path = "/api/v1/assets" + ("?" + "&".join(params) if params else "")
+    return api.upload(path, "file", name, data, mime)
+
+
+def _im_import(api, session, name, data, mime="application/octet-stream"):
+    """Upload under the import purpose, then run the local import Task the way the browser does. Returns
+    (upload response, status of the upload, task or None, why)."""
+    fmt = name.rsplit(".", 1)[-1].lower()
+    status, upload = _im_upload(api, name, data, mime)
+    if status not in (200, 201):
+        return upload, status, None, f"upload {status} {upload.get('detail')}"
+    task_id, why = submit(api, "local/model/import", "model-import", {"import_source": upload["id"], "format": fmt}, session)
+    if not task_id:
+        return upload, status, None, why
+    return upload, status, wait_task(api, task_id), ""
+
+
+def _im_model_asset(task):
+    return next((asset for asset in task.get("assets") or [] if asset.get("role") == "model"), None)
+
+
+def _im_passes_static(api, task):
+    """The Task's model, uploaded again through the plain model route, is accepted: it passes static-glb-v1."""
+    asset = _im_model_asset(task)
+    if not asset:
+        return False, "no model asset"
+    status, raw, _headers = api.call("GET", asset["url"])
+    if status != 200 or raw[:4] != b"glTF":
+        return False, f"download {status}, {len(raw)} bytes"
+    status, body = api.upload("/api/v1/assets", "file", "reuploaded.glb", raw, "model/gltf-binary")
+    return status == 201 and body.get("asset_type") == "model", f"re-upload {status} {body.get('asset_type') or body.get('detail')}"
+
+
+def _im_capture_and_redraw(api, work, session, task, label, offerings):
+    """The picture taken from the stage's model as an attachment and the Agent's 2D redraw from it: a screenshot
+    uploaded as an image, registered as a model capture of the import Task's model, attached to a chat turn
+    (imageSlot makes it the capture reference), and a refine_image call that uses it."""
+    asset = _im_model_asset(task)
+    picture = make_picture(320, 240, (200, 200, 200), [((100, 60, 220, 180), (30, 90, 200))])
+    status, shot = api.upload("/api/v1/assets", "file", "model-capture.png", picture, "image/png")
+    if status != 201:
+        record(f"{label}: the stage screenshot uploads as an image", False, f"{status} {shot}")
+        return
+    view = {"camera_orbit": "0deg 75deg 105%", "camera_target": "auto auto auto", "field_of_view": "30deg",
+            "environment": "neutral", "animation_time_ms": 0, "renderer_version": "model-viewer-4"}
+    status, capture = api.json("POST", "/api/v1/model-captures", {
+        "session_id": session, "source_task_id": task["id"], "model_asset_id": asset["id"],
+        "screenshot_asset_id": shot["id"], "idempotency_key": "capture:" + shot["id"], "view": view})
+    record(f"{label}: the screenshot registers as a capture of the imported model", status == 201 and bool(capture.get("id")),
+           f"{status} {capture.get('id') or capture}")
+    if status != 201:
+        return
+    shot_url = shot.get("url") or f"/api/v1/assets/{shot['id']}"
+    redraw = IMAGE_OFFERINGS["openai"][1]
+    api.json("PUT", f"/api/v1/chat/sessions/{session}/model2d", {"explicit_model_2d": redraw})
+    known = {t["id"] for t in session_tasks(api, session)}
+    marker = '[[fake:tool:refine_image {"prompt":"redraw the model view as a clean illustration","reference_image_indices":[1]}]]'
+    status, _ = api.json("POST", f"/api/chat/sessions/{session}/messages", {
+        "content": "redraw this screenshot " + marker, "creative_domain": "image", "ai_model": redraw,
+        "image_urls": [shot_url],
+        "attachments": [{"kind": "image", "url": shot_url, "assetId": shot["id"], "taskId": task["id"],
+                         "captureId": capture["id"], "imageSlot": 1}]})
+    redrawn = None
+    end = time.time() + 60
+    while status in (200, 201, 202) and time.time() < end and not redrawn:
+        time.sleep(0.5)
+        for candidate in session_tasks(api, session):
+            if candidate["id"] not in known and candidate.get("capability") == "image-to-image":
+                redrawn = wait_task(api, candidate["id"])
+    ok = bool(redrawn) and redrawn.get("state") == "SUCCEEDED" and redrawn.get("offering_id") == redraw
+    problems = check_delivery(api, redrawn, offerings[redraw])[0] if ok else ["no redraw Task"]
+    record(f"{label}: the Agent redraws from the capture (image-to-image SUCCEEDED, delivery verified)", ok and not problems,
+           f"send {status}, state {redrawn.get('state') if redrawn else None}, {problems}")
+    messages = api.json("GET", f"/api/chat/sessions/{session}/messages")[1]
+    messages = messages if isinstance(messages, list) else messages.get("messages", [])
+    stored = []
+    for message in messages:
+        if message.get("role") != "user":
+            continue
+        raw = message.get("attachments")
+        try:
+            stored += json.loads(raw) if isinstance(raw, str) else raw or []
+        except ValueError:
+            pass
+    mine = [a for a in stored if a.get("captureId") == capture["id"]]
+    record(f"{label}: the user message keeps the screenshot as a capture attachment with its Task",
+           len(mine) == 1 and mine[0].get("role") == "capture" and mine[0].get("taskId") == task["id"], f"{mine}")
+    bodies = [json.dumps(b, ensure_ascii=False) for b in fake_request_bodies(CHAT_COMPLETIONS_PATH)]
+    seen = [b for b in bodies if capture["id"] in b]
+    record(f"{label}: the model was told which capture the picture is, and received the picture",
+           bool(seen) and any("image_url" in b and "data:image/png;base64," in b for b in seen),
+           f"{len(seen)} chat request(s) name the capture")
+    status, lineage = api.json("GET", f"/api/v1/chat/sessions/{session}/lineage")
+    kinds = {(e.get("kind"), e.get("from", "")[:7], e.get("to", "")[:7]) for e in lineage.get("edges") or []}
+    node_kinds = [(n.get("kind"), n.get("capability") or n.get("operation")) for n in lineage.get("nodes") or []]
+    record(f"{label}: the version chain reads upload, import, capture, redraw",
+           ("upload", "import_source") in node_kinds and ("task", "model-import") in node_kinds
+           and any(n.get("kind") == "capture" for n in lineage.get("nodes") or [])
+           and ("task", "image-to-image") in node_kinds
+           and {"source_asset", "capture", "reference"} <= {k for k, _f, _t in kinds},
+           f"nodes {node_kinds}, edges {sorted({k for k, _f, _t in kinds})}")
+
+
+def _im_rss_mib(pid):
+    done = subprocess.run(["ps", "-o", "rss=", "-p", str(pid)], capture_output=True, text=True)
+    try:
+        return int(done.stdout.strip()) / 1024
+    except ValueError:
+        return 0.0
+
+
+class _RssSampler:
+    """The stack process's resident memory, sampled every 50 ms, so the peak of one server-side render is on record
+    (the process RSS, which also holds the Go runtime's free pages: an upper bound, never an under-count)."""
+
+    def __init__(self, pid):
+        import threading
+        self.pid, self.peak, self.baseline = pid, 0.0, _im_rss_mib(pid)
+        self._stop = threading.Event()
+        self._thread = threading.Thread(target=self._run, daemon=True)
+
+    def _run(self):
+        while not self._stop.is_set():
+            self.peak = max(self.peak, _im_rss_mib(self.pid))
+            time.sleep(0.05)
+
+    def __enter__(self):
+        self._thread.start()
+        return self
+
+    def __exit__(self, *_exc):
+        self._stop.set()
+        self._thread.join()
+
+
+def _im_render(api, work, session, model, extra="", seconds=90):
+    """One render_model_views turn through the Agent (the fake model issues the call). Returns (tool message, seconds)."""
+    marker = '[[fake:tool:render_model_views {"model":"%s","views":["front"]%s}]]' % (model, extra)
+    before = len(_tool_message_contents(work, IMPORT_STACK, session, "render_model_views"))
+    replies = assistant_reply_count(api, session)
+    started = time.time()
+    status, _ = api.json("POST", f"/api/chat/sessions/{session}/messages", {
+        "content": "render it " + marker, "creative_domain": "model-3d", "ai_model": TEXT_TO_3D})
+    end = time.time() + seconds
+    while status in (200, 201, 202) and time.time() < end and assistant_reply_count(api, session) <= replies:
+        time.sleep(0.2)
+    contents = _tool_message_contents(work, IMPORT_STACK, session, "render_model_views")
+    return (contents[-1] if len(contents) > before else ""), time.time() - started
+
+
+def _im_checks_of_one(api, work, session, label, name, data, mime, offerings, messages, expect_motion, chain):
+    """Import one file and check the Task, its notice, its output and (optionally) the capture and redraw chain."""
+    upload, status, task, why = _im_import(api, session, name, data, mime)
+    if task is None:
+        record(f"{label}: imports", False, why)
+        return None
+    notices = task.get("notices") or []
+    expected = messages["task.notice.import_ignored_motion"]
+    problems, _count = check_delivery(api, task, offerings["local/model/import"], {})
+    record(f"{label}: the import Task is SUCCEEDED and delivered", task.get("state") == "SUCCEEDED" and not problems,
+           f"{task.get('state')} {task.get('failure')} {problems}")
+    has_motion = any(n.get("code") == "import_ignored_motion" and n.get("detail") == expected for n in notices)
+    record(f"{label}: " + ("the notice is the Schema's 已忽略骨骼与动画 text" if expect_motion else "no motion notice"),
+           has_motion if expect_motion else not notices, f"notices {notices}")
+    ok, detail = _im_passes_static(api, task)
+    record(f"{label}: the output passes static-glb-v1 (accepted as a plain model upload)", ok, detail)
+    if task.get("state") == "SUCCEEDED" and chain:
+        _im_capture_and_redraw(api, work, session, task, label, offerings)
+    return task
+
+
+def scenario_import_model(api, offerings, work, stack_pid, fixtures, motion_glb=""):
+    """#951 the import-model chain on the fake stack, API level: every fixture is generated here (nothing binary is
+    committed); the browser half (stage opening, drag and drop, 100 MiB in two engines) is
+    scripts/regression/import-fake-stack.mjs, run by --import-browser."""
+    schema = _im_schema(api)
+    messages = schema["content"]["messages"]
+    declared = schema["runtime"]["input_assets"]["model_import"]
+    formats = {item["id"] for item in declared["formats"]}
+    record("import-model: the Schema declares the six import formats", formats == {"glb", "gltf", "obj", "stl", "ply", "fbx"},
+           f"{sorted(formats)}")
+    read = lambda name: open(os.path.join(fixtures, name), "rb").read()
+    session = new_session(api)
+
+    # (a) a static GLB: pass-through with an unchanged SHA, then the stage's screenshot and the Agent's redraw.
+    sphere = imf.sphere_glb()
+    upload, _s, task, why = _im_import(api, session, "sphere.glb", sphere, "model/gltf-binary")
+    sphere_task = task
+    record("import-model: a static GLB imports and keeps its SHA-256 (the no-motion path is a pass-through)",
+           task is not None and task.get("state") == "SUCCEEDED" and not task.get("notices")
+           and _im_model_asset(task)["sha256"] == upload["sha256"] == hashlib.sha256(sphere).hexdigest(),
+           why or f"{task.get('state')} notices {task.get('notices')}")
+    if sphere_task and sphere_task.get("state") == "SUCCEEDED":
+        problems, count = check_delivery(api, sphere_task, offerings["local/model/import"], {})
+        record("import-model: the imported GLB's bytes, size, hash and sandbox headers verify", not problems, f"{count} assets {problems}")
+        _im_capture_and_redraw(api, work, session, sphere_task, "static GLB", offerings)
+
+    # (b) the imported model as the Hyper3D Texture source with a reference picture, by the direct path and the Agent's.
+    if sphere_task and sphere_task.get("state") == "SUCCEEDED":
+        _im_texture(api, work, offerings, sphere_task, sphere)
+
+    # (c) motion fixtures: a skin and an animation in a GLB, and a skeleton animation in binary and ASCII FBX.
+    _im_checks_of_one(api, work, session, "motion GLB", "motion.glb", imf.motion_glb(), "model/gltf-binary", offerings, messages, True, True)
+    for name in ("motion.fbx", "motion-ascii.fbx"):
+        _im_checks_of_one(api, work, session, f"skeleton-animation {name}", name, read(name), "application/octet-stream", offerings, messages, True, True)
+    if motion_glb:
+        raw = open(motion_glb, "rb").read()
+        document = imf.glb_document(raw) or {}
+        moving = bool(document.get("skins") or document.get("animations"))
+        _im_checks_of_one(api, work, session, f"exported sample {os.path.basename(motion_glb)}", os.path.basename(motion_glb), raw,
+                          "model/gltf-binary", offerings, messages, moving, True)
+
+    # (d) one file per format reaches a model the stage can open (the output is a static GLB); no notice where the file has no motion.
+    for name, mime in (("cube.obj", "model/obj"), ("tetra.stl", "model/stl"), ("tetra.ply", "model/ply"),
+                       ("triangle.gltf", "model/gltf+json"), ("plain.fbx", "model/fbx")):
+        _im_checks_of_one(api, work, session, f"format {name.rsplit('.', 1)[-1]}", name, read(name), mime, offerings, messages, False, False)
+
+    # (e) refusals: Draco and a broken file name their reason, and the next file imports in one step.
+    upload, _s, draco, why = _im_import(api, session, "draco.glb", imf.draco_glb(), "model/gltf-binary")
+    reason = messages["failure.reason.import_draco"]
+    record("import-model: a Draco GLB fails the Task with the Schema reason", draco is not None and draco.get("state") == "FAILED"
+           and (draco.get("failure") or {}).get("detail") == reason, why or f"{draco.get('state')} {draco.get('failure')}")
+    status, upload = _im_upload(api, "broken.glb", imf.broken_glb(), "model/gltf-binary")
+    record("import-model: a file that is not a whole GLB is refused at upload with the Schema's truncated reason",
+           status == 400 and _im_text_matches(messages["failure.reason.import_truncated"], upload.get("detail", "")), f"{status} {upload.get('detail')}")
+    upload, _s, empty, why = _im_import(api, session, "empty.obj", b"# no faces\n", "model/obj")
+    record("import-model: an OBJ without any triangle fails the Task with the Schema's no-geometry reason",
+           empty is not None and empty.get("state") == "FAILED" and (empty.get("failure") or {}).get("detail") == messages["failure.reason.import_no_geometry"],
+           why or f"{empty.get('state')} {empty.get('failure')}")
+    _u, _s, again, why = _im_import(api, session, "sphere.glb", sphere, "model/gltf-binary")
+    record("import-model: after the refusals the same session imports the next file in one step (no reset)",
+           again is not None and again.get("state") == "SUCCEEDED", why or again.get("state"))
+    status, lineage = api.json("GET", f"/api/v1/chat/sessions/{session}/lineage")
+    failed_nodes = [n for n in lineage.get("nodes") or [] if n.get("kind") == "task" and n.get("state") == "FAILED"]
+    record("import-model: the version chain lists uploads and import Tasks, and a failed import adds no model", status == 200
+           and sum(1 for n in lineage.get("nodes") or [] if n.get("kind") == "upload") >= 3
+           and all(not n.get("assets") for n in failed_nodes), f"{len(failed_nodes)} failed task node(s)")
+
+    _im_gates(api, offerings, messages, schema, fixtures, session)
+    _im_limits(api, work, offerings, messages, schema, session)
+    _im_hundred_mib(api, work, offerings, messages, session, stack_pid)
+
+
+def _im_texture(api, work, offerings, import_task, sphere):
+    """The Hyper3D Texture step (model file) from the imported GLB and a reference picture."""
+    label = "import to texture"
+    offering = offerings[HYPER3D_TEXTURE]
+    session = new_session(api)
+    picture = make_png()
+    status, pic = api.upload("/api/v1/assets", "file", "reference.png", picture, "image/png")
+    model = _im_model_asset(import_task)
+    payload = payload_for(offering, {"source_asset": model["id"], "reference_image": pic["id"], "prompt": "plain matte red"})
+    task_id, why = submit(api, HYPER3D_TEXTURE, "retexture", payload, session)
+    task = wait_task(api, task_id) if task_id else {}
+    problems = check_delivery(api, task, offering, payload)[0] if task.get("state") == "SUCCEEDED" else [why or task.get("state")]
+    record(f"{label}: the imported model with a reference picture runs Hyper3D Texture (model file) to a textured model",
+           task.get("state") == "SUCCEEDED" and not problems, f"{task.get('state')} {task.get('failure')} {problems}")
+    # The Agent's path: retexture_model on the import Task with the attached picture as @img1, a card in strict mode.
+    # The Agent only sees models of its own session, so this session imports the model itself.
+    session = new_session(api)
+    api.json("PUT", f"/api/v1/chat/sessions/{session}/approval", {"approvalMode": "manual"})
+    _u, _s, import_task, why = _im_import(api, session, "sphere.glb", sphere, "model/gltf-binary")
+    if not import_task or import_task.get("state") != "SUCCEEDED":
+        record(f"{label}: the Agent session imports the model", False, why)
+        return
+    marker = '[[fake:tool:retexture_model {"offering_id":"%s","source_task_id":"%s","prompt":"plain matte red","reference_handles":["@img1"]}]]' % (
+        HYPER3D_TEXTURE, import_task["id"])
+    task, why, source = agent_tool_turn(api, session, "texture it from the picture " + marker, image_urls=[pic.get("url") or f"/api/v1/assets/{pic['id']}"],
+                                         creative_domain="model-3d", ai_model=TEXT_TO_3D)
+    done = wait_task(api, task["id"]) if task else {}
+    record(f"{label}: the Agent's retexture_model on the import Task asks for a card and runs the texture step",
+           done.get("state") == "SUCCEEDED" and done.get("offering_id") == HYPER3D_TEXTURE and source == "human",
+           f"{done.get('state')} {done.get('offering_id')} approval={source!r} {why}")
+
+
+def _im_gates(api, offerings, messages, schema, fixtures, session):
+    """#953's gates at upload and at source selection."""
+    gate = "import gate"
+    expected_media = {item["extension"]: item["media_type"] for item in schema["runtime"]["input_assets"]["model_import"]["formats"]}
+    # A plain upload (no purpose parameter) of every non-GLB model extension becomes import-source, whatever the client says.
+    plain = {"x.obj": imf.obj_text(), "x.stl": imf.stl_binary(), "x.ply": imf.ply_ascii(), "x.gltf": imf.gltf_self_contained(),
+             "x.fbx": open(os.path.join(fixtures, "plain.fbx"), "rb").read()}
+    seen = {}
+    for name, data in plain.items():
+        for mime in ("application/octet-stream", "image/png"):
+            status, body = _im_upload(api, name, data, mime, purpose=False)
+            seen[(name, mime)] = (status, body.get("asset_type"), body.get("media_type"))
+    record(f"{gate}: a plain upload of .obj .stl .ply .gltf .fbx becomes import-source, also when the client calls it image/png",
+           all(v == (201, "import-source", expected_media["." + k[0].rsplit(".", 1)[-1]]) for k, v in seen.items()), f"{seen}")
+    # Under the import purpose: model/obj and model/stl pass; the asset is never an image.
+    results = {}
+    for name, data, mime in (("a.obj", imf.obj_text(), "model/obj"), ("a.stl", imf.stl_binary(), "model/stl"),
+                             ("a.ply", imf.ply_ascii(), "model/ply"), ("b.obj", imf.obj_text(), "image/png")):
+        status, body = _im_upload(api, name, data, mime)
+        results[(name, mime)] = (status, body.get("asset_type"), (body.get("media_type") or "").startswith("image/"))
+    record(f"{gate}: model/obj and model/stl pass under the import purpose; an .obj sent as image/png is import-source, not an image",
+           all(v == (201, "import-source", False) for v in results.values()), f"{results}")
+    status, png = _im_upload(api, "picture.png", make_png(), "image/png")
+    record(f"{gate}: a picture under the import purpose is refused with the Schema's unsupported-format reason, never stored as an asset",
+           status == 400 and not png.get("id") and _im_text_matches(messages["failure.reason.import_unsupported_format"], png.get("detail", "")),
+           f"{status} {png.get('detail')}")
+    # The import-source asset is not a model source: absent from the picker's list and refused by source-asset parameters.
+    status, body = _im_upload(api, "source.ply", imf.ply_ascii(), "model/ply")
+    source_id = body.get("id")
+    picker = schema["runtime"]["input_assets"]["model_profile"]["asset_type"]
+    listed = api.json("GET", "/api/v1/account/resources?page=1&pageSize=100")[1].get("uploads", {}).get("data", [])
+    mine = [a for a in listed if a["id"] == source_id]
+    in_picker = [a for a in listed if a["asset_type"] == picker and a["id"] == source_id]
+    record(f"{gate}: an import-source asset is in the account's uploads as import-source and absent from the model source picker's list",
+           len(mine) == 1 and mine[0]["asset_type"] == "import-source" and not in_picker, f"{[(a['asset_type']) for a in mine]} picker type {picker}")
+    pic = upload_asset(api, "r.png", make_png(), "image/png")
+    status, prepared = api.json("POST", "/api/v1/tasks/prepare", {
+        "session_id": session, "capability": "retexture", "offering_id": HYPER3D_TEXTURE,
+        "input": {"source_asset": source_id, "reference_image": pic, "prompt": "x"}})
+    record(f"{gate}: a source-asset parameter does not accept an import-source asset (prepare refuses, no Task)",
+           status == 400 and prepared.get("code") == "invalid_input", f"{status} {prepared.get('code')}")
+
+
+def _im_limits(api, work, offerings, messages, schema, session):
+    """#952's invariants and the two limits."""
+    gate = "import limits"
+    # The downstream uploaded_model parameters did not move with the 100 MiB relaxation.
+    moved = []
+    seen = 0
+    for offering in api.json("GET", "/api/v1/offerings")[1]["offerings"]:
+        for parameter in offering.get("parameters") or []:
+            if not parameter.get("uploaded_model"):
+                continue
+            seen += 1
+            limits = parameter["uploaded_model"].get("profile_limits")
+            expected = PRE_952_PARAMETER_BYTES.get(offering["id"])
+            effective = min(parameter.get("max_bytes") or 0, (limits or {}).get("max_bytes") or 0)
+            if limits != PRE_952_PROFILE_LIMITS or parameter.get("max_bytes") != expected:
+                moved.append((offering["id"], parameter.get("max_bytes"), limits))
+            elif effective != min(expected, PRE_952_PROFILE_LIMITS["max_bytes"]):
+                moved.append((offering["id"], "effective", effective))
+    record(f"{gate}: every downstream uploaded_model parameter keeps its pre-100-MiB byte ceiling and frozen budget",
+           seen >= 13 and not moved, f"{seen} parameters seen, moved: {moved}")
+    # Images keep the 50 MiB ceiling: 4096x4150 is 48.6 MiB (accepted), 4096x4300 is 50.4 MiB (refused).
+    status, accepted = api.upload("/api/v1/assets", "file", "under.png", imf.stored_png(4096, 4150), "image/png")
+    status_over, refused = api.upload("/api/v1/assets", "file", "over.png", imf.stored_png(4096, 4300), "image/png")
+    record(f"{gate}: images keep the 50 MiB upload ceiling (48.6 MiB accepted, 50.4 MiB refused, nothing stored)",
+           status == 201 and status_over == 400 and not refused.get("id"), f"under {status}, over {status_over} {refused.get('code')}")
+    # A GLB over 100 MiB gets the Schema text, on the import route and the plain route, and registers nothing.
+    limit = schema["runtime"]["input_assets"]["model_profile"]["limits"]["max_bytes"]
+    over = imf.oversize_glb(limit)
+    template = messages["error.model_upload_too_large"]
+    for label, purpose in (("native route", False), ("import route", True)):
+        status, body = _im_upload(api, "over.glb", over, "model/gltf-binary", purpose=purpose)
+        record(f"{gate}: a GLB over 100 MiB on the {label} gets the Schema's too-large text with the limit and the way on",
+               status == 400 and not body.get("id") and _im_text_matches(template, body.get("detail", "")) and "104.85 MB" in body.get("detail", ""),
+               f"{status} {body.get('detail')}")
+    # The triangle limit: at upload (plain), by target budget, and in the import Task.
+    status, plain = api.upload("/api/v1/assets", "file", "tris.glb", imf.degenerate_glb(4000001), "model/gltf-binary")
+    record(f"{gate}: a GLB over the 4,000,000-triangle profile limit is refused at upload with the Schema's limit text",
+           status == 400 and plain.get("detail") == messages["error.model_input_limit"], f"{status} {plain.get('detail')}")
+    target = "offering_id=%s&parameter=source_asset" % urllib.parse.quote(HYPER3D_TEXTURE, safe="")
+    status, body = _im_upload(api, "tris.glb", imf.degenerate_glb(600000), "model/gltf-binary", purpose=False, query=target)
+    record(f"{gate}: a model over the target input's triangle budget (500,000) is refused at upload with the Schema's over-target text",
+           status == 400 and body.get("detail") == messages["error.model_upload_over_target_limit"], f"{status} {body.get('detail')}")
+    _u, _s, task, why = _im_import(api, session, "tris.glb", imf.degenerate_glb(4000001), "model/gltf-binary")
+    record(f"{gate}: an import over the triangle limit fails the Task with the Schema's geometry reason",
+           task is not None and task.get("state") == "FAILED" and (task.get("failure") or {}).get("detail") == messages["failure.reason.import_limit_geometry"],
+           why or f"{task.get('state')} {task.get('failure')}")
+    inspect_limits = _shipped_schema_value(["application", "chat", "model_review", "inspect", "limits"])
+    profile_limits = schema["runtime"]["input_assets"]["model_profile"]["limits"]
+    record(f"{gate}: the server-side review limits are their own Schema block, not the upload profile's (8M triangles against 4M)",
+           inspect_limits["max_triangles"] > profile_limits["max_triangles"] and inspect_limits["max_bytes"] > profile_limits["max_bytes"],
+           f"inspect {inspect_limits['max_bytes']}/{inspect_limits['max_triangles']}, profile {profile_limits['max_bytes']}/{profile_limits['max_triangles']}")
+    # render_model_views: an imported GLB product renders; a model whose saved file is glTF JSON takes source_not_glb.
+    _u, _s, imported, why = _im_import(api, session, "cube.obj", imf.obj_text(), "model/obj")
+    content, _elapsed = _im_render(api, work, session, imported["id"]) if imported else ("", 0)
+    record(f"{gate}: render_model_views works on an imported model (an OBJ import's GLB product renders)",
+           '"failed_views":[]' in content and '"handles"' in content, content[:160])
+    converted_id, why = submit(api, LOCAL_STATIC_GLB_TO_GLTF, "format-conversion", payload_for(
+        offerings[LOCAL_STATIC_GLB_TO_GLTF], {"source_asset": _im_model_asset(imported)["id"]}), session)
+    converted = wait_task(api, converted_id) if converted_id else {}
+    content, _elapsed = _im_render(api, work, session, converted_id) if converted.get("state") == "SUCCEEDED" else ("", 0)
+    record(f"{gate}: a model whose saved file is not a GLB takes the Schema's source_not_glb sentence from render_model_views",
+           converted.get("state") == "SUCCEEDED" and bool(content) and _im_text_matches(
+               _shipped_schema_value(["application", "chat", "model_review", "source", "source_not_glb"]), content),
+           (why or content)[:200])
+
+
+def _im_hundred_mib(api, work, offerings, messages, session, stack_pid):
+    """A model at the 100 MiB profile: upload, import, delivery and the server-side render with memory and time on record."""
+    gate = "import 100 MiB"
+    started = time.time()
+    large = imf.grid_glb(1360)
+    made = time.time() - started
+    started = time.time()
+    status, upload = _im_upload(api, "large.glb", large, "model/gltf-binary")
+    uploaded = time.time() - started
+    record(f"{gate}: a {len(large) / 1048576:.1f} MiB GLB uploads under the import purpose ({uploaded:.1f}s)",
+           status == 201 and upload.get("asset_type") == "import-source", f"{status} {upload.get('detail')}")
+    if status != 201:
+        return
+    started = time.time()
+    task_id, why = submit(api, "local/model/import", "model-import", {"import_source": upload["id"], "format": "glb"}, session)
+    task = wait_task(api, task_id, 300) if task_id else {}
+    imported = time.time() - started
+    asset = _im_model_asset(task) if task else None
+    record(f"{gate}: the import Task is SUCCEEDED with the same SHA-256 ({imported:.1f}s), the pass-through at the profile limit",
+           bool(asset) and task.get("state") == "SUCCEEDED" and asset["sha256"] == upload["sha256"] and not task.get("notices"),
+           why or f"{task.get('state')} {task.get('failure')}")
+    if not asset:
+        return
+    problems, _count = check_delivery(api, task, offerings["local/model/import"], {})
+    record(f"{gate}: the 100 MiB model delivers with the right bytes and sandbox headers", not problems, f"{problems}")
+    # The same bytes as a Hyper3D Texture source: past that input's limit, with the Schema text and no Task.
+    pic = upload_asset(api, "r.png", make_png(), "image/png")
+    status, prepared = api.json("POST", "/api/v1/tasks/prepare", {
+        "session_id": session, "capability": "retexture", "offering_id": HYPER3D_TEXTURE,
+        "input": {"source_asset": asset["id"], "reference_image": pic, "prompt": "x"}})
+    record(f"{gate}: as a Hyper3D Texture source (10.48 MB input) the large model is refused with the Schema's too-large-file text",
+           status == 400 and _im_text_matches(_shipped_schema_value(["application", "runtime", "input_assets", "messages", "parameter_too_large_template"]),
+                                              prepared.get("detail", "")) and "10.48 MB" in prepared.get("detail", ""), f"{status} {prepared.get('detail')}")
+    marker = '[[fake:tool:retexture_model {"offering_id":"%s","source_task_id":"%s","prompt":"x","reference_handles":["@img1"]}]]' % (HYPER3D_TEXTURE, task["id"])
+    agent = session
+    replies = assistant_reply_count(api, agent)
+    api.json("POST", f"/api/chat/sessions/{agent}/messages", {"content": "texture it " + marker, "creative_domain": "model-3d", "ai_model": TEXT_TO_3D,
+                                                             "image_urls": [f"/api/v1/assets/{pic}"]})
+    end = time.time() + 60
+    while time.time() < end and assistant_reply_count(api, agent) <= replies:
+        time.sleep(0.3)
+    refusal = (_tool_message_contents(work, IMPORT_STACK, agent, "retexture_model") or [""])[-1]
+    record(f"{gate}: the Agent's retexture_model on it is refused with the size and the limit, and nothing is submitted",
+           '"kind":"too_large"' in refusal and "10.48 MB" in refusal and not [t for t in session_tasks(api, agent) if t.get("capability") == "retexture"],
+           refusal[:160])
+    # The server-side render: time and memory on record, against #952's measured values.
+    with _RssSampler(stack_pid) as sampler:
+        content, seconds = _im_render(api, work, session, task["id"], seconds=120)
+    growth = sampler.peak - sampler.baseline
+    record(f"{gate}: render_model_views renders the 100 MiB model: {seconds:.1f}s, process RSS {sampler.baseline:.0f} -> {sampler.peak:.0f} MiB (+{growth:.0f} MiB), "
+           f"limits {IMPORT_RENDER_SECONDS_LIMIT:.0f}s and +{IMPORT_RENDER_RSS_LIMIT_MIB} MiB (twice #952's measured peak)",
+           '"failed_views":[]' in content and seconds < IMPORT_RENDER_SECONDS_LIMIT and growth < IMPORT_RENDER_RSS_LIMIT_MIB,
+           f"fixture {made:.1f}s; {content[:120]}")
+
+
+def scenario_import_model_approval(work, stack_binary, processes):
+    """#951/#700: the approval window and strict mode for the import step, on a private stack whose auto window is
+    3 (the shipped 100 cannot be reached by a smoke). Strict mode shows no card for an import, which is not a
+    manual-approval capability; in auto the window counts imports like any step, so the fourth one meets the
+    checkpoint, and one approval continues it (the next import needs no card)."""
+    catalog = private_catalog(work, name="catalog-import-window.json", generation_checkpoint={"auto": 3, "budget": 3})
+    child, api = start_stack(processes, stack_binary, work, "import-window", catalog, GOOD_KEY)
+    try:
+        with open(catalog, encoding="utf-8") as handle:
+            window = json.load(handle)["application"]["chat"]["approval_policy"]["generation_checkpoint"]
+        record("import-model approval: the private stack's window is 3", window.get("auto") == 3, f"{window}")
+        data = imf.sphere_glb()
+
+        def one(session):
+            status, upload = _im_upload(api, "sphere.glb", data, "model/gltf-binary")
+            body = {"session_id": session, "capability": "model-import", "offering_id": "local/model/import",
+                    "input": {"import_source": upload["id"], "format": "glb"}}
+            status, prepared = api.json("POST", "/api/v1/tasks/prepare", body)
+            pid = prepared["prepared_input_id"]
+            key = {"Idempotency-Key": "import-window-" + pid}
+            status, grant = api.json("POST", "/api/v1/tasks/grants", {"prepared_input_id": pid}, headers=key)
+            return pid, key, grant
+
+        def finish(pid, key, grant):
+            request_id = grant.get("request_id")
+            status, task = api.json("POST", "/api/v1/tasks", {"prepared_input_id": pid, "authorization_request_id": request_id}, headers=key)
+            return wait_task(api, task.get("task_id") or task.get("id")) if status in (200, 201, 202) else {}
+
+        strict = new_session(api)
+        status, _ = api.json("PUT", f"/api/v1/chat/sessions/{strict}/approval", {"approvalMode": "manual"})
+        states = []
+        for _ in range(5):
+            pid, key, grant = one(strict)
+            states.append(grant.get("status"))
+            finish(pid, key, grant)
+        record("import-model approval: in strict mode five imports show no card (the window is not an import gate there)",
+               status == 200 and "pending" not in states, f"grant status per import: {states}")
+        auto = new_session(api)
+        states, extra = [], ""
+        for index in range(5):
+            pid, key, grant = one(auto)
+            states.append(grant.get("status"))
+            if grant.get("status") == "pending":
+                status, decided = api.json("PUT", f"/api/v1/tasks/grants/{grant['request_id']}", decision_body(api, "approve"))
+                extra = f"approve {status}"
+            task = finish(pid, key, grant)
+            if task.get("state") != "SUCCEEDED":
+                extra += f" import {index + 1}: {task.get('state')}"
+        record("import-model approval: in auto the card appears when the window is reached (the fourth import) and one approval continues it",
+               states[:3] == ["approved"] * 3 and states[3] == "pending" and states[4] != "pending" and not extra.count("import"),
+               f"grant status per import: {states} {extra}")
+    finally:
+        processes.stop(child)
+
+
+def scenario_import_browser(api, work, fixtures, engines):
+    """The browser half of #951 (scripts/regression/import-fake-stack.mjs) against the main stack: the same fixtures,
+    the stack's bootstrap administrator, the fake target shape."""
+    node = shutil.which("node")
+    if not node:
+        record("import-model browser: node is available", False, "no node on PATH (--import-browser needs node and Playwright)")
+        return
+    environ = {"PATH": os.environ["PATH"], "HOME": os.environ.get("HOME", ""), "BASE": api.base,
+               "AGENT_TEST_USERNAME": MCP_OWNER_USERNAME, "AGENT_TEST_PASSWORD": MCP_OWNER_PASSWORD,
+               "ART_AI_UPSTREAM_SHAPE": "fake", "FIXTURE_DIR": fixtures, "ENGINES": engines,
+               "OUT": os.path.join(work, "import-browser")}
+    if os.environ.get("PLAYWRIGHT_MODULE_PATH"):
+        environ["PLAYWRIGHT_MODULE_PATH"] = os.environ["PLAYWRIGHT_MODULE_PATH"]
+    started = time.time()
+    try:
+        done = subprocess.run([node, os.path.join(REPO, "scripts", "regression", "import-fake-stack.mjs")], env=environ, cwd=REPO,
+                              capture_output=True, text=True, timeout=1800)
+    except subprocess.TimeoutExpired:
+        record("import-model browser: the script finishes", False, "no result in 1800 seconds")
+        return
+    print(done.stdout, flush=True)
+    lines = [line for line in done.stdout.splitlines() if line.startswith("=== ")]
+    failed = [line for line in done.stdout.splitlines() if line.startswith("FAIL: ")]
+    record(f"import-model browser ({engines}): the script's checks pass", done.returncode == 0 and not failed and bool(lines),
+           f"exit {done.returncode}, {lines[-1] if lines else 'no summary line'}, {int(time.time() - started)}s" + ("; " + "; ".join(failed[:3]) if failed else "") + (done.stderr[-300:] if done.returncode else ""))
+
+
 def main():
     parser = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
-    parser.add_argument("--only", default="", help="comma-separated: balance,chain,meshy,hyper3d,hyper3d-agent,images,matting-faults,model-parts,model-convert,tripo,p2,project,agent,agent-background,agent-quality,image-self-check,image-purpose,next-step,skill-draft,style-skill,mask-selection,offering-knowledge,work-ledger,self-check,vision-budget,three-view,four-view,multiview-text,visual-anchors,auto-approval,plan-checkpoint,plan-providers,plan-state,concept-candidates,reroll,preferences,mcp,asset-list,asset-list-crops,asset-list-run,asset-list-review,auto-completion,faults,meshy-endpoints,hyper3d-endpoints,tripo-endpoints,l5-direct")
+    parser.add_argument("--only", default="", help="comma-separated: balance,chain,meshy,hyper3d,hyper3d-agent,images,matting-faults,model-parts,model-convert,tripo,p2,project,agent,agent-background,agent-quality,image-self-check,image-purpose,next-step,skill-draft,style-skill,mask-selection,offering-knowledge,work-ledger,self-check,vision-budget,three-view,four-view,multiview-text,visual-anchors,auto-approval,plan-checkpoint,plan-providers,plan-state,concept-candidates,reroll,preferences,mcp,asset-list,asset-list-crops,asset-list-run,asset-list-review,auto-completion,faults,meshy-endpoints,hyper3d-endpoints,tripo-endpoints,l5-direct,import-model")
     # #241/#238: the preferences-off arm disables the feature in the private
     # Catalog (maximum_entries=0) without changing the revision.
     parser.add_argument("--preferences", choices=("on", "off"), default="on",
                         help="off disables session preferences in the private Catalog (the #238 'before' arm)")
     parser.add_argument("--faults", default="", help="comma-separated fault scenarios to run (default: all of %s)" % ", ".join(FAULTS))
     parser.add_argument("--work", default="", help="work directory (default: a temporary one, removed afterwards)")
+    parser.add_argument("--motion-glb", default="", help="#951: a real exported motion GLB (skin and animation) the import-model group imports as well; supplied by the maintainer, not part of the repository")
+    parser.add_argument("--import-browser", default="", help="#951: also run the browser half of import-model (scripts/regression/import-fake-stack.mjs) in these engines, e.g. chromium,webkit; needs node, Playwright and a frontend build (WEB_ASSETS_ROOT)")
     parser.add_argument("--keep", action="store_true", help="keep the work directory")
     parser.add_argument("--report", default="", help="directory for the #238 agent-quality report (default: a temporary one)")
     args = parser.parse_args()
-    selected = set(filter(None, args.only.split(","))) or {"balance", "chain", "meshy", "hyper3d", "images", "matting-faults", "l5-direct", "model-parts", "model-convert", "tripo", "p2", "agent", "agent-background", "three-view", "next-step", "skill-draft", "style-skill", "mcp", "asset-list", "asset-list-crops", "asset-list-run", "asset-list-review", "auto-completion", "faults", "meshy-endpoints", "hyper3d-endpoints", "tripo-endpoints"}
+    selected = set(filter(None, args.only.split(","))) or {"balance", "chain", "meshy", "hyper3d", "images", "matting-faults", "l5-direct", "model-parts", "model-convert", "tripo", "p2", "agent", "agent-background", "three-view", "next-step", "skill-draft", "style-skill", "mcp", "asset-list", "asset-list-crops", "asset-list-run", "asset-list-review", "auto-completion", "faults", "meshy-endpoints", "hyper3d-endpoints", "tripo-endpoints", "import-model"}
     work = args.work or tempfile.mkdtemp(prefix="fake-stack-")
     os.makedirs(work, exist_ok=True)
     processes = Processes()
@@ -9773,6 +10370,20 @@ def main():
             # #461: its own stack, because the automatic completion needs the
             # shipped block turned on and the intervals shortened.
             scenario_auto_completion(work, stack_binary, processes)
+        if "import-model" in selected:
+            # #951: the shipped Catalog; the approval arm has its own stack with a short window.
+            child, api = start_stack(processes, stack_binary, work, IMPORT_STACK, catalog, GOOD_KEY)
+            fixtures = os.path.join(work, "import-fixtures")
+            imf.write_all(fixtures, large=False, fbx=True)
+            offerings = {o["id"]: o for o in api.json("GET", "/api/v1/offerings")[1]["offerings"]}
+            try:
+                scenario_import_model(api, offerings, work, child.pid, fixtures, motion_glb=args.motion_glb)
+                if args.import_browser:
+                    imf.write_all(fixtures, large=True, fbx=True)
+                    scenario_import_browser(api, work, fixtures, args.import_browser)
+            finally:
+                processes.stop(child)
+            scenario_import_model_approval(work, stack_binary, processes)
         check_no_real_upstream(work)
     finally:
         processes.stop_all()
