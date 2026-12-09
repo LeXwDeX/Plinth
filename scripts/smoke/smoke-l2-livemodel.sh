@@ -153,7 +153,13 @@ print(len(d.get('tasks') or d.get('data') or []))" 2>/dev/null
 # 计费上限的第一个文生 3D 模型；SMOKE_3D_MODEL 可覆盖。
 M3D="${SMOKE_3D_MODEL:-}"
 if [ -z "$M3D" ] || [ "${L2_APPROVE_3D:-}" = 1 ]; then
-  req /tmp/s2-off.json "$BASE/api/v1/offerings?capability=text-to-3d" -b "$J" >/dev/null
+  rm -f /tmp/s2-off.json
+  C=$(req /tmp/s2-off.json "$BASE/api/v1/offerings?capability=text-to-3d" -b "$J")
+  # 运行时绑定只能按本次读到的清单做：读取失败时不沿用上一轮留下的文件（#1022）。
+  if [ "${L2_APPROVE_3D:-}" = 1 ] && [ "$C" != 200 ]; then
+    echo "refusing to run: L2_APPROVE_3D=1 but the text-to-3d Offerings cannot be read (HTTP $C); the declaration cannot be bound" >&2
+    exit 2
+  fi
 fi
 if [ -z "$M3D" ]; then
   M3D=$(python3 - <<'PYEOF' 2>/dev/null

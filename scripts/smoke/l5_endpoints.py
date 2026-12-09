@@ -32,7 +32,6 @@ import json
 import os
 import shutil
 import struct
-import subprocess
 import sys
 import tempfile
 import time
@@ -229,24 +228,9 @@ CATALOG_PATH = live_guard.CATALOG_PATH
 
 
 def target_catalog_problem(environ, run=None):
-    """Why the checkout's Catalog may not be the target's (#1004): the bindings are read from this checkout, so when the
-    release tool names the target's revision (EXPECT_SHA) the Catalog file must be the same at that revision, or a step
-    could be bound to an endpoint or api_version the deployed service does not send. None when it is the same or no
-    revision is named (a direct run against a local stack)."""
-    revision = (environ.get("EXPECT_SHA") or "").strip()
-    if not revision:
-        return None
-    run = run or subprocess.run
-    try:
-        result = run(["git", "diff", "--quiet", revision, "--", CATALOG_PATH], cwd=REPO, capture_output=True, timeout=60)
-    except (OSError, subprocess.SubprocessError):
-        return "cannot compare the checkout's Catalog with the target revision (git is not usable)"
-    if result.returncode == 0:
-        return None
-    if result.returncode == 1:
-        return (f"the checkout's {CATALOG_PATH} differs from the target revision {revision[:12]}: the declaration would be "
-                "bound to endpoints the target may not send; check out the target revision first")
-    return f"cannot compare the checkout's Catalog with the target revision {revision[:12]} (fetch it first)"
+    """Why the checkout's Catalog may not be the target's (#1004); live_guard's check, which also guards the shell entry
+    that binds its model at run time (require --offering, #1022)."""
+    return live_guard.target_catalog_problem(environ, run)
 
 
 def real_entries_on(bindings, provider, register):

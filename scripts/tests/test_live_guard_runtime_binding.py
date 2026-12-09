@@ -242,6 +242,15 @@ class OfferingCliTest(unittest.TestCase):
         self.assertEqual(code, 2)
         self.assertIn("several Providers", err)
 
+    def test_a_target_revision_whose_catalog_differs_is_refused(self):
+        # The --offering bindings are read from this checkout's Catalog: as the endpoint chains and L4, EXPECT_SHA
+        # naming a revision whose Catalog differs refuses the run.
+        with mock.patch.object(guard, "target_catalog_problem", lambda environ: "the checkout's Catalog differs"):
+            code, out, err = run_cli(["--offering", TRIPO_FULL, "--live-register", "tripo-x/both"], [BOTH_GAP],
+                                     body_for("tripo-x/both"))
+        self.assertEqual((code, out), (2, ""))
+        self.assertIn("the checkout's Catalog differs", err)
+
     def test_a_provider_that_does_not_match_the_offering_is_refused(self):
         code, _, err = run_cli(["--provider", "meshy", "--offering", TRIPO_FULL, "--live-register", "tripo-x/both"], [BOTH_GAP],
                                body_for("tripo-x/both"))
@@ -478,9 +487,19 @@ class AstraToolsTest(unittest.TestCase):
 
 
 class Stub(http.server.BaseHTTPRequestHandler):
-    """A loopback service for the L2 script: login, schema and Offerings answer, a session cannot be created."""
+    """A loopback service for the L2 script: login, schema and Offerings answer. By default a session cannot be created
+    (the run stops before part 1); with `full` set it plays the whole run: the first session is the 2D one (no card, its
+    task SUCCEEDED), the next two (A, B) each hold one pending card `card` = (capability, provider_id), a card's task
+    appears once it is approved, the fourth (C) answers. `decisions` records each (request_id, body) sent to the grants
+    endpoint."""
     offerings = []
+    offerings_status = 200
     log = []
+    full = False
+    card = ("text-to-3d", "tripo")
+    sessions = []
+    decided = {}
+    decisions = []
 
     def reply(self, status, payload):
         data = json.dumps(payload).encode()
@@ -493,17 +512,45 @@ class Stub(http.server.BaseHTTPRequestHandler):
     def handle_any(self):
         Stub.log.append(f"{self.command} {self.path}")
         length = int(self.headers.get("Content-Length") or 0)
-        if length:
-            self.rfile.read(length)
-        path = self.path.split("?")[0]
+        body = self.rfile.read(length).decode() if length else ""
+        path, _, query = self.path.partition("?")
+        parts = path.strip("/").split("/")
         if path == "/api/auth/login":
             self.reply(200, {})
         elif path == "/api/v1/schema":
-            self.reply(200, {"schema": {}})
+            self.reply(200, {"schema": {"chat": {"api": {"fields": {"decision": "decision"}}}}})
         elif path == "/api/v1/offerings":
-            self.reply(200, {"offerings": Stub.offerings})
-        else:
+            self.reply(Stub.offerings_status, {"offerings": Stub.offerings})
+        elif not Stub.full:
             self.reply(500, {})
+        elif path == "/api/chat/sessions" and self.command == "POST":
+            Stub.sessions.append(f"s{len(Stub.sessions) + 1}")
+            self.reply(201, {"id": Stub.sessions[-1]})
+        elif path.endswith("/approval"):
+            mode = json.loads(body).get("approvalMode") if body else "budget"
+            self.reply(200, {"approvalMode": mode, "estimatedCredits": 5})
+        elif path.endswith("/messages"):
+            self.reply(200, {"messageId": "m"} if self.command == "POST" else
+                       {"messages": [{"role": "assistant", "content": "2"}]})
+        elif path.endswith("/pending-approvals"):
+            session = parts[-2]
+            items = []
+            if session in Stub.sessions[1:3]:
+                request_id = "req-" + session
+                items.append({"request_id": request_id, "capability": Stub.card[0], "provider_id": Stub.card[1],
+                              "status": "decided" if request_id in Stub.decided else "pending"})
+            self.reply(200, {"items": items})
+        elif parts[:4] == ["api", "v1", "tasks", "grants"]:
+            Stub.decided[parts[4]] = body
+            Stub.decisions.append((parts[4], body))
+            self.reply(200, {})
+        elif path == "/api/v1/tasks":
+            session = dict(item.partition("=")[::2] for item in query.split("&")).get("session_id", "")
+            approved = '"approve"' in Stub.decided.get("req-" + session, "")
+            done = Stub.sessions[:1] == [session] or approved
+            self.reply(200, {"tasks": [{"state": "SUCCEEDED"}] if done else []})
+        else:  # model3d lock, turn cancel
+            self.reply(200, {})
 
     do_GET = do_POST = do_PUT = handle_any
 
@@ -548,7 +595,14 @@ class L2RuntimeBindingTest(unittest.TestCase):
         with open(gh, "w", encoding="utf-8") as handle:
             handle.write(FAKE_GH)
         os.chmod(gh, os.stat(gh).st_mode | stat.S_IXUSR)
-        Stub.log = []
+        # the script waits with `sleep`; the stub answers at once, so the waits are skipped
+        nap = os.path.join(self.bin, "sleep")
+        with open(nap, "w", encoding="utf-8") as handle:
+            handle.write("#!/bin/sh\nexit 0\n")
+        os.chmod(nap, os.stat(nap).st_mode | stat.S_IXUSR)
+        Stub.log, Stub.full, Stub.card, Stub.sessions, Stub.decided, Stub.decisions = (
+            [], False, ("text-to-3d", "tripo"), [], {}, [])
+        Stub.offerings_status = 200
         Stub.offerings = [{"id": TRIPO_FULL, "model_id": "tripo-v3.1-full", "available": True, "recommended": True,
                            "estimated_credits": 25, "maximum_estimated_credits": 25},
                           {"id": TRIPO_P2, "model_id": "tripo-p2", "available": True}]
@@ -607,6 +661,13 @@ class L2RuntimeBindingTest(unittest.TestCase):
         self.assertIn("cannot be bound", result.stderr)
         self.assertEqual(self.sessions_created(), [])
 
+    def test_an_unreadable_offering_list_refuses_instead_of_binding_a_stale_one(self):
+        Stub.offerings_status = 500
+        result = self.run_l2([BOTH_GAP], body_for("tripo-x/both"), {"L2_APPROVE_3D": "1"})
+        self.assertEqual(result.returncode, 2, result.stdout + result.stderr)
+        self.assertIn("cannot be read (HTTP 500)", result.stderr)
+        self.assertEqual(self.sessions_created(), [])
+
     def test_a_missing_declaration_refuses(self):
         result = self.run_l2([BOTH_GAP], "## 背景\n\nx\n", {"L2_APPROVE_3D": "1"})
         self.assertEqual(result.returncode, 2, result.stdout + result.stderr)
@@ -618,15 +679,49 @@ class L2RuntimeBindingTest(unittest.TestCase):
         self.assertNotIn("refusing", result.stderr)
         self.assertEqual(result.returncode, 1, result.stdout + result.stderr)
 
-    def test_the_approval_needs_the_bound_provider_and_the_script_has_no_other_approval(self):
-        source = (SMOKE / "smoke-l2-livemodel.sh").read_text(encoding="utf-8")
-        self.assertLess(source.index("--offering"), source.index('S2D=$(mk "smoke2-2D")'))
-        self.assertIn('[ "$A_PROV" = "$M3D_PROVIDER" ]', source)
-        self.assertEqual(source.count("approve_consent \"$SA\" \"$A_REQ\" true"), 1)
-        self.assertIn("explicit_model_3d", source)
-        # only the bound capability (text-to-3d) is approved, and a guard that bound nothing leaves no Provider to approve
-        self.assertIn('[ "$A_CAP" = text-to-3d ] \\\n      && [ -n "${M3D_PROVIDER:-}" ]', source)
-        self.assertIn('"declared in Issue"*) M3D_PROVIDER=', source)
+    # ---- the approval step, run end to end against the stub (Stub.full): which card gets approved
+
+    def approvals(self):
+        return [request_id for request_id, body in Stub.decisions if '"approve"' in body]
+
+    def run_full(self, card, entries=(BOTH_GAP,), body=None, extra_env=None):
+        Stub.full, Stub.card = True, card
+        environment = {"L2_APPROVE_3D": "1", **(extra_env or {})}
+        return self.run_l2(list(entries), body_for(*[item["id"] for item in entries]) if body is None else body,
+                           environment)
+
+    def test_a_text_to_3d_card_of_the_bound_provider_is_the_only_approval(self):
+        result = self.run_full(("text-to-3d", "tripo"))
+        self.assertEqual(self.approvals(), ["req-s2"], result.stdout + result.stderr)  # A only; B is denied
+        self.assertIn("PUT /api/v1/chat/sessions/s2/model3d", Stub.log)
+        self.assertIn("PASS: A 3D generation SUCCEEDED", result.stdout)
+
+    def test_a_card_of_another_provider_is_not_approved(self):
+        result = self.run_full(("text-to-3d", "meshy"))
+        self.assertEqual(self.approvals(), [], result.stdout + result.stderr)
+        self.assertIn("POST /api/chat/sessions/s2/turn/cancel", Stub.log)
+
+    def test_an_image_to_3d_card_is_not_approved(self):
+        # the run-time binding covered the text-to-3d Offerings only
+        result = self.run_full(("image-to-3d", "tripo"))
+        self.assertEqual(self.approvals(), [], result.stdout + result.stderr)
+
+    def test_a_card_without_a_provider_is_not_approved(self):
+        result = self.run_full(("text-to-3d", ""))
+        self.assertEqual(self.approvals(), [], result.stdout + result.stderr)
+
+    def test_a_guard_that_bound_nothing_approves_nothing(self):
+        # a 2D Offering under the chosen model: the guard passes without a declaration line, so no Provider is bound
+        Stub.offerings = [{"id": MESHY_2D, "model_id": "nano", "available": True}]
+        result = self.run_full(("text-to-3d", "meshy"), entries=(), body="", extra_env={"SMOKE_3D_MODEL": "nano"})
+        self.assertEqual(self.approvals(), [], result.stdout + result.stderr)
+
+    def test_without_the_approve_flag_nothing_is_approved_and_no_model_is_locked(self):
+        Stub.full = True
+        result = self.run_l2([BOTH_GAP], "")
+        self.assertEqual(self.approvals(), [], result.stdout + result.stderr)
+        self.assertFalse([line for line in Stub.log if line.endswith("/model3d")])
+        self.assertIn("A canceled instead of approved", result.stdout)
 
 
 if __name__ == "__main__":

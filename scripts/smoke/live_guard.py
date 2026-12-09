@@ -240,6 +240,27 @@ def accompanying_endpoints(offering_id):
     return [endpoint] if endpoint else []
 
 
+def target_catalog_problem(environ, run=None):
+    """Why the checkout's Catalog may not be the target's (#1004): the bindings are read from this checkout, so when the
+    release tool names the target's revision (EXPECT_SHA) the Catalog file must be the same at that revision, or a step
+    could be bound to an endpoint or api_version the deployed service does not send. None when it is the same or no
+    revision is named (a direct run against a local stack)."""
+    revision = (environ.get("EXPECT_SHA") or "").strip()
+    if not revision:
+        return None
+    run = run or subprocess.run
+    try:
+        result = run(["git", "diff", "--quiet", revision, "--", CATALOG_PATH], cwd=REPO, capture_output=True, timeout=60)
+    except (OSError, subprocess.SubprocessError):
+        return "cannot compare the checkout's Catalog with the target revision (git is not usable)"
+    if result.returncode == 0:
+        return None
+    if result.returncode == 1:
+        return (f"the checkout's {CATALOG_PATH} differs from the target revision {revision[:12]}: the declaration would be "
+                "bound to endpoints the target may not send; check out the target revision first")
+    return f"cannot compare the checkout's Catalog with the target revision {revision[:12]} (fetch it first)"
+
+
 def offering_binding(offering_id):
     """{"provider", "capability", "version", "create", "accompanying"} of a Catalog Offering, or None when the Catalog
     does not know it. `create` is None for an Offering without a Catalog endpoint."""
@@ -466,7 +487,7 @@ def main(argv=None, environ=None):
         if problem:
             print("refusing to run: " + problem, file=sys.stderr)
             return 2
-        if not steps and not bindings:
+        if not steps and not bindings and not provider and not arguments.endpoint:
             print("# not a real 3D upstream call (a 2D or non-3D Offering): nothing to declare", file=sys.stderr)
             return 0
         if steps and provider and provider != offering_provider:
@@ -477,8 +498,11 @@ def main(argv=None, environ=None):
         bindings += steps
     declaration, refusal = check_arguments(arguments, environ, provider, arguments.endpoint, endpoints=bindings,
                                            accompanying=accompanying)
-    if refusal:
-        print(refusal, file=sys.stderr)
+    # The --offering bindings are read from this checkout's Catalog: as the endpoint-chain scripts and L4, refuse when
+    # the release tool names a target revision (EXPECT_SHA) whose Catalog differs.
+    mismatch = None if refusal or not arguments.offering else target_catalog_problem(environ)
+    if refusal or mismatch:
+        print(refusal or "refusing to run: " + mismatch, file=sys.stderr)
         return 2
     print(f"declared in Issue #{declaration['issue']}: " + ", ".join(declaration["register_entries"]))
     if bindings:
