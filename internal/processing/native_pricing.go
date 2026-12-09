@@ -14,6 +14,43 @@ func processingPrice(o generation.Offering, input json.RawMessage) (int, *schema
 	}
 	return o.EstimateTotalCredits(input), nil, nil
 }
+
+// invalidStepInput is the refusal of a plan step whose input the Catalog
+// refused. A missing or over-limit extra-credit consent (the Schema execution
+// messages extra_credits_consent_required and extra_credits_over_limit, which
+// the Catalog raises with operation authorize_extra_credits) keeps its
+// user-facing reason, so the person sees that ticking the consent lets them
+// continue (#1025, #700); it still matches ErrInvalid. Every other refusal is
+// the generic invalid plan: a later step is normalized with a placeholder
+// source, which must not reach a requester-visible reason.
+func invalidStepInput(err error) error {
+	refusal := schema.UserFacingError(err)
+	if refusal == nil || refusal.Operation != "authorize_extra_credits" {
+		return ErrInvalid
+	}
+	reason := *refusal
+	reason.Cause = ErrInvalid
+	return &reason
+}
+
+// refrozenStepInput is a step's stored input as a retry, a resume or a
+// re-freeze prepares it again under today's Offering: with the Offering's
+// extra-credit consent set. The person's click that prices the step again is
+// the consent, and the step's grant still decides the
+// frozen price, as for taskretry and taskreroll (generation.ConsentedInput).
+// Without it a step stored before its Offering quoted extras (Meshy Retexture
+// at the default 8K before #1025) is refused when it is prepared, with no way
+// to consent. An Offering without the flag keeps the input unchanged.
+func refrozenStepInput(o generation.Offering, input json.RawMessage) (json.RawMessage, error) {
+	if o.ExtraConsentParameter() == "" {
+		return input, nil
+	}
+	if len(input) == 0 {
+		input = json.RawMessage(`{}`)
+	}
+	return o.WithExtraConsent(input)
+}
+
 func (s Step) MarshalJSON() ([]byte, error) {
 	type plain Step
 	return schema.MarshalPriceProjection(plain(s), s.NativeQuote != nil, "estimated_credits")

@@ -67,6 +67,8 @@ const RETEXTURE = 'meshy/processing/retexture';
 const maxAge = offerings.find((offering) => offering.id === RETEXTURE).parameters.find((parameter) => parameter.name === 'source_task').upstream_job_max_age_seconds;
 assert(maxAge > 0, 'retexture source_task declares no upstream_job_max_age_seconds');
 const EXPIRED_HINT = text('ui.workspace.processing.asset_route_expired').split('{')[0];
+// The route names the service's provider ({provider}); every route checked here is Meshy's.
+const TASK_ROUTE = text('ui.workspace.processing.task_route').replace('{provider}', offerings.find((offering) => offering.id === RETEXTURE).provider_name);
 
 async function api(context, method, route, data, headers = {}) {
   const response = await context.request.fetch(`${BASE}${route}`, { method, data, headers: { Origin: BASE, ...headers } });
@@ -98,6 +100,10 @@ async function waitTask(context, taskID, timeout = 120000) {
 }
 
 async function submitTask(context, sessionID, capability, offeringID, input) {
+  // #626: an Offering with a native extra part (Meshy 7.1 at the default 8K) declares a consent parameter the person
+  // ticks; a direct task API caller sends it in the input.
+  const consent = offerings.find((offering) => offering.id === offeringID).native_pricing?.consent_parameter;
+  if (consent) input = { [consent]: true, ...input };
   const prepared = await api(context, 'POST', routes.task_prepare, { session_id: sessionID, capability, offering_id: offeringID, input });
   const accepted = await approveAndSubmit(context, prepared, `expired-${prepared.prepared_input_id}`);
   return waitTask(context, accepted.task_id);
@@ -179,6 +185,11 @@ async function panelRetexture(page, context, sessionID, taskID, screenshot) {
   const route = (await panel.locator('[data-testid=processing-route-retexture]').innerText()).trim();
   const prompt = panel.locator('textarea, input[type=text]').first();
   await prompt.fill('warm carved walnut');
+  // #1025: the default 8K texture is a native surcharge; the panel's own checkbox is the person's consent.
+  const retexture = offerings.find((offering) => offering.id === RETEXTURE);
+  const consentName = retexture.native_pricing?.consent_parameter;
+  const consentLabel = consentName && retexture.parameters.find((parameter) => parameter.name === consentName)?.label;
+  if (consentLabel) await panel.getByRole('checkbox', { name: consentLabel }).check({ timeout: 10000 });
   await page.screenshot({ path: path.join(OUT, `${screenshot}-panel.png`) });
   const before = new Set((await sessionTasks(context, sessionID)).map((task) => task.id));
   const click = async (key) => {
@@ -231,7 +242,7 @@ async function checks(engine, browser, [width, height]) {
 
   await step('N: panel 重贴图 on a fresh Meshy model keeps the original task', async () => {
     const { route, task } = await panelRetexture(page, context, session.id, fresh.id, `${engine}-${viewport}-N`);
-    assert(route.includes(text('ui.workspace.processing.task_route')), `route "${route}"`);
+    assert(route.includes(TASK_ROUTE), `route "${route}"`);
     const frozen = frozenSource(task);
     assert(frozen.task && !frozen.asset, `frozen input ${frozen.flat}`);
     return `${route}; task ${task.id}`;
@@ -251,11 +262,11 @@ async function checks(engine, browser, [width, height]) {
     // that new task), or animation stands alone and says the original task expired.
     if (rigging) {
       const riggingRoute = (await panel.locator('[data-testid=processing-route-rigging]').innerText()).trim();
-      assert(!riggingRoute.includes(text('ui.workspace.processing.task_route')), `rigging refers to the expired task: ${riggingRoute}`);
+      assert(!riggingRoute.includes(TASK_ROUTE), `rigging refers to the expired task: ${riggingRoute}`);
       await page.screenshot({ path: path.join(OUT, `${engine}-${viewport}-R-animation.png`) });
       return `rigging brought in (${riggingRoute}); animation takes the new rigging task (${route})`;
     }
-    assert(reason.includes('保留期') && !route.includes(text('ui.workspace.processing.task_route')), `route "${route}" reason "${reason}"`);
+    assert(reason.includes('保留期') && !route.includes(TASK_ROUTE), `route "${route}" reason "${reason}"`);
     await page.screenshot({ path: path.join(OUT, `${engine}-${viewport}-R-animation.png`) });
     return reason;
   });

@@ -70,7 +70,13 @@ const ANIMATION = 'meshy/processing/animation';
 const offering = (id) => offerings.find((entry) => entry.id === id);
 const maxAge = offering(RETEXTURE).parameters.find((parameter) => parameter.name === 'source_task').upstream_job_max_age_seconds;
 assert(maxAge > 0, 'retexture source_task declares no upstream_job_max_age_seconds');
-const credits = offering(RETEXTURE).estimated_credits;
+// #1025: retexture is priced natively; the waiting step froze its default 8K quote (base plus the 8K surcharge),
+// which the panel's buttons name as the frozen estimate.
+const retexturePricing = offering(RETEXTURE).native_pricing;
+assert(retexturePricing, 'retexture is not natively priced');
+const retextureDefault = Number(retexturePricing.base_amount) + retexturePricing.components
+  .filter((component) => component.id === 'texture_8k').reduce((sum, component) => sum + Number(component.amount), 0);
+const credits = text('ui.pricing.frozen_estimate').replace('{amount}', `${retextureDefault} ${retexturePricing.unit_label}`);
 
 async function api(context, method, route, data, headers = {}) {
   let response = await context.request.fetch(`${BASE}${route}`, { method, data, headers: { Origin: BASE, ...headers } });
@@ -175,8 +181,19 @@ async function showTask(page, taskID) {
 /** A retexture plan made in the panel's way that waits for consent, its frozen input naming the original task. */
 async function waitingRetexturePlan(context, sessionID) {
   const source = await submitTask(context, sessionID, 'text-to-3d', SOURCE_OFFERING, { prompt: 'A stone bench' });
+  // #461: a finished model gets an automatic format-completion plan on the same source, and the panel shows the
+  // source's newest plan. Let that plan finish first, so the waiting retexture plan is the one the panel shows.
+  const plansOfSource = async () => (await api(context, 'GET', `${routes.processing_plans}?session_id=${encodeURIComponent(sessionID)}`)).plans
+    .filter((entry) => entry.source_task_id === source.id);
+  const appeared = await waitFor(async () => (await plansOfSource()).length > 0, '', 15000).catch(() => false);
+  if (appeared) {
+    await waitFor(async () => (await plansOfSource()).every((entry) => ['SUCCEEDED', 'FAILED', 'CANCELED'].includes(entry.state)),
+      'the automatic format-completion plan did not finish', 60000);
+  }
   const created = await api(context, 'POST', routes.processing_plans, { session_id: sessionID, source_task_id: source.id, source_asset_id: glbOf(source).id,
-    steps: [{ offering_id: RETEXTURE, expected_offering_revision: offering(RETEXTURE).revision, input: { prompt: 'warm walnut' } }] },
+    // #1025: the default 8K texture is a native surcharge; the panel's own checkbox is the person's consent.
+    steps: [{ offering_id: RETEXTURE, expected_offering_revision: offering(RETEXTURE).revision,
+      input: { prompt: 'warm walnut', [retexturePricing.consent_parameter]: true } }] },
   { 'Idempotency-Key': `paused-plan-${source.id}` });
   const plan = await waitFor(async () => {
     const current = await planOf(context, created.id);
@@ -193,6 +210,10 @@ const setup = await pw.chromium.launch();
 const setupContext = await setup.newContext();
 await login(setupContext);
 const session = await api(setupContext, 'POST', legacy.chat_sessions, { title: '#326 paused plans' });
+// A new session's approval mode is the Schema default (auto), which approves the panel's retexture step by policy;
+// P1 needs the step to wait for the person, so the session is switched to manual (every paid step is the person's).
+await api(setupContext, 'PUT', routes.chat_session_approval.replace('{sessionID}', encodeURIComponent(session.id)),
+  { [application.chat.api.fields.approval_mode]: 'manual' });
 const puppet = await submitTask(setupContext, session.id, 'text-to-3d', SOURCE_OFFERING, { prompt: 'A small wooden puppet' });
 const rig = await submitTask(setupContext, session.id, 'rigging', RIGGING, { source_task: puppet.id });
 const animationPrepared = await api(setupContext, 'POST', routes.task_prepare, { session_id: session.id, capability: 'animation', offering_id: ANIMATION,

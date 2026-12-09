@@ -405,16 +405,23 @@ async function checks(engine, browser, [width, height]) {
     await panel.getByRole('checkbox', { name: label('retexture') }).check({ timeout: 20000 });
     const prompt = panel.getByRole('textbox').first();
     await prompt.fill('warm carved walnut');
+    // #1025: Meshy Retexture is priced natively and the default 8K texture is a surcharge; the panel's own
+    // checkbox is the person's consent, and both clicks name the frozen native estimate (amount and unit).
+    const retexture = catalogOfferings.find((offering) => offering.id === 'meshy/processing/retexture');
+    const consentName = retexture.native_pricing?.consent_parameter;
+    const consentLabel = consentName && retexture.parameters.find((parameter) => parameter.name === consentName)?.label;
+    if (consentLabel) await panel.getByRole('checkbox', { name: consentLabel }).check({ timeout: 10000 });
+    const priced = new RegExp(` · .*\\d ${retexture.native_pricing?.unit_label ?? ''}$`);
     await panel.getByRole('button', { name: text('ui.workspace.processing.plan_confirm') }).click();
     const prepare = panel.getByRole('button', { name: new RegExp(`^${text('ui.workspace.processing.plan_prepare_step')}`) });
     await prepare.waitFor({ timeout: 30000 });
     const first = (await prepare.innerText()).trim();
-    assert(/ · \d+$/.test(first), `prepare ${first}`);
+    assert(priced.test(first), `prepare ${first}`);
     await prepare.click();
     const confirm = panel.getByRole('button', { name: new RegExp(`^${text('ui.workspace.processing.plan_confirm_step')}`) });
     await confirm.waitFor({ timeout: 30000 });
     const second = (await confirm.innerText()).trim();
-    assert(/ · \d+$/.test(second), `confirm ${second}`);
+    assert(priced.test(second), `confirm ${second}`);
     await shot('7-confirm');
     await confirm.click();
     const plans = await waitFor(async () => {

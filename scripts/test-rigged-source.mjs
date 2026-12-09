@@ -147,8 +147,8 @@ function age(taskID) {
  * 404 for the original task) and the plan kept plan_task_failed with a retryable step.
  */
 function oldFailedPlan(id, source, step) {
-  // #626: a natively priced step (the Meshy animation) carries the Offering's default native quote from the public
-  // projection and approves no legacy credits; a legacy-priced one (retexture) keeps its estimated credits.
+  // #626: a natively priced step (the Meshy animation, and Meshy retexture since #1025) carries the Offering's default
+  // native quote from the public projection and approves no legacy credits; a legacy-priced one keeps its estimated credits.
   const projected = step.projected;
   const native = projected?.price_mode === 'native';
   assert(!native || projected.default_native_quote, `${step.offering} is native without a default quote`);

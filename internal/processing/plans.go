@@ -535,7 +535,7 @@ func (s *Service) Create(ctx context.Context, command CreateCommand) (Plan, erro
 		}
 
 		if _, _, err := s.catalog.Normalize(offering.Capability, offering.ID, previewInput); err != nil {
-			return Plan{}, ErrInvalid
+			return Plan{}, invalidStepInput(err)
 		}
 		// B8 按数量计费：声明了 unit 参数（n/max_images）的 Offering
 		// 按用户选择的张数乘算预计积分。
@@ -844,10 +844,15 @@ func (s *Service) retryStep(ctx context.Context, plan *Plan, index int, expected
 	step.State, step.TaskID, step.Failure, step.Retryable = Pending, "", "", false
 	step.PreparedInputID, step.PreparedInputHash, step.AuthorizationRef = "", "", ""
 	step.OperationID, step.PlanStepID, step.IdempotencyKey = "", "", ""
-	credits, quote, priceErr := processingPrice(offering, step.Input)
+	input, consentErr := refrozenStepInput(offering, step.Input)
+	if consentErr != nil {
+		return Plan{}, ErrConflict
+	}
+	credits, quote, priceErr := processingPrice(offering, input)
 	if priceErr != nil {
 		return Plan{}, ErrConflict
 	}
+	step.Input = input
 	step.Revision, step.EstimatedCredits, step.NativeQuote = offering.Revision, credits, quote
 	step.Retry++
 	plan.State, plan.Failure, plan.UpdatedAt = Pending, "", time.Now().UTC()
@@ -980,6 +985,13 @@ func (s *Service) Resume(ctx context.Context, command ResumeCommand) (Plan, erro
 			step.Retry++
 		}
 		if !step.SubmissionUncertain && !preserveFrozenInput {
+			// The step is prepared again from its stored input: an input frozen
+			// before its Offering quoted extras carries no consent (#1025).
+			input, consentErr := refrozenStepInput(offering, step.Input)
+			if consentErr != nil {
+				return Plan{}, ErrConflict
+			}
+			step.Input = input
 			step.PreparedInputID, step.PreparedInputHash, step.AuthorizationRef = "", "", ""
 			step.OperationID, step.PlanStepID = "", ""
 		}
@@ -1033,10 +1045,15 @@ func (s *Service) freezeAgain(ctx context.Context, plan Plan, index int, expecte
 		offering.Revision != expectedRevision {
 		return Plan{}, ErrConflict
 	}
-	credits, quote, priceErr := processingPrice(offering, step.Input)
+	input, consentErr := refrozenStepInput(offering, step.Input)
+	if consentErr != nil {
+		return Plan{}, ErrConflict
+	}
+	credits, quote, priceErr := processingPrice(offering, input)
 	if priceErr != nil {
 		return Plan{}, ErrConflict
 	}
+	step.Input = input
 	step.TaskID, step.PreparedInputID, step.PreparedInputHash, step.AuthorizationRef = "", "", "", ""
 	step.OperationID, step.PlanStepID, step.IdempotencyKey = "", "", ""
 	step.Retry++
