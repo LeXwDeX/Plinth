@@ -47,7 +47,7 @@ func TestUploadedModelProfileAndRouteContractsArePublic(t *testing.T) {
 		t.Fatal(err)
 	}
 	p := app.Runtime.InputAssets.ModelProfile
-	if p.ID != "static-glb-v1" || p.Revision != "1" || p.Limits.MaxBytes != 10<<20 || p.Limits.MaxWork <= 0 || p.Limits.MaxImagePixels <= 0 || len(p.Extensions) != 1 || p.Extensions[0] != ".glb" || p.UploadMediaType == "" || len(p.PreviewMediaTypes) != 2 {
+	if p.ID != "static-glb-v1" || p.Revision != "1" || p.Limits.MaxBytes != 100<<20 || p.Limits.MaxWork <= 0 || p.Limits.MaxImagePixels <= 0 || len(p.Extensions) != 1 || p.Extensions[0] != ".glb" || p.UploadMediaType == "" || len(p.PreviewMediaTypes) != 2 {
 		t.Fatalf("missing bounded public GLB contract: %+v", p)
 	}
 	if len(app.Chat.Harness.SourceKinds) != 2 || app.Chat.Harness.SourceKinds[0].ID != "task_asset" || app.Chat.Harness.SourceKinds[1].ID != "input_asset" || app.Chat.Harness.SourceKinds[1].Label == "" {
@@ -140,9 +140,15 @@ func TestModelInputProfileValidationAndCopies(t *testing.T) {
 		}},
 		{"bad preview route", func(a *catalog.ApplicationSchema) { a.Runtime.HTTP.Routes.AssetModelPreview = "/preview/{taskID}" }},
 		{"unbounded bytes", func(a *catalog.ApplicationSchema) { a.Runtime.InputAssets.ModelProfile.Limits.MaxBytes = 0 }},
-		{"above upload limit", func(a *catalog.ApplicationSchema) {
-			a.Runtime.InputAssets.ModelProfile.Limits.MaxBytes = a.Runtime.InputAssets.UploadMaxBytes + 1
+		// upload_max_bytes bounds pictures only (#952); a model upload still has
+		// to fit the multipart body.
+		{"profile at the multipart limit", func(a *catalog.ApplicationSchema) {
+			a.Runtime.InputAssets.ModelProfile.Limits.MaxBytes = a.Runtime.HTTP.MultipartBodyMaxBytes
 		}},
+		{"model upload timeout below the server read timeout", func(a *catalog.ApplicationSchema) {
+			a.Runtime.InputAssets.ModelUploadReadTimeoutSeconds = a.Runtime.HTTP.ReadTimeoutSeconds - 1
+		}},
+		{"model upload timeout over an hour", func(a *catalog.ApplicationSchema) { a.Runtime.InputAssets.ModelUploadReadTimeoutSeconds = 3601 }},
 		{"unbounded work", func(a *catalog.ApplicationSchema) { a.Runtime.InputAssets.ModelProfile.Limits.MaxWork = 0 }},
 		{"unbounded depth", func(a *catalog.ApplicationSchema) { a.Runtime.InputAssets.ModelProfile.Limits.MaxDepth = 0 }},
 		{"unbounded vertices", func(a *catalog.ApplicationSchema) { a.Runtime.InputAssets.ModelProfile.Limits.MaxVertices = 0 }},
@@ -166,6 +172,28 @@ func TestModelInputProfileValidationAndCopies(t *testing.T) {
 				t.Fatal("invalid uploaded-model declaration accepted")
 			}
 		})
+	}
+}
+
+// #952: the model limit is its own number. The picture ceiling stays 50 MiB
+// while the profile takes 100 MiB, and a Catalog that leaves the longer read
+// timeout out stays valid (it keeps the server-wide one).
+func TestHundredMiBModelProfileMayExceedThePictureUploadLimit(t *testing.T) {
+	c, err := catalog.LoadDefault()
+	if err != nil {
+		t.Fatal(err)
+	}
+	app := c.Application()
+	input := app.Runtime.InputAssets
+	if input.UploadMaxBytes != 50<<20 || input.ModelProfile.Limits.MaxBytes != 100<<20 || input.ModelProfile.Limits.MaxBytes <= input.UploadMaxBytes {
+		t.Fatalf("picture ceiling %d, model profile %d", input.UploadMaxBytes, input.ModelProfile.Limits.MaxBytes)
+	}
+	if input.ModelUploadReadTimeoutSeconds <= app.Runtime.HTTP.ReadTimeoutSeconds {
+		t.Fatalf("model upload read timeout %d must extend the server-wide %d", input.ModelUploadReadTimeoutSeconds, app.Runtime.HTTP.ReadTimeoutSeconds)
+	}
+	app.Runtime.InputAssets.ModelUploadReadTimeoutSeconds = 0
+	if err := catalog.ValidateApplicationSchema(app); err != nil {
+		t.Fatalf("an unset model upload timeout must stay valid: %v", err)
 	}
 }
 

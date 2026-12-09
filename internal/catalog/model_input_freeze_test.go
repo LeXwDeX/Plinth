@@ -18,6 +18,12 @@ func sourceConstraint(t *testing.T, offering schema.Offering) *schema.UploadedMo
 	t.Fatal("missing uploaded source")
 	return nil
 }
+func limitsWithin(l, bound schema.ModelInputLimits) bool {
+	return l.MaxBytes <= bound.MaxBytes && l.MaxJSONBytes <= bound.MaxJSONBytes && l.MaxDepth <= bound.MaxDepth && l.MaxElements <= bound.MaxElements &&
+		l.MaxVertices <= bound.MaxVertices && l.MaxTriangles <= bound.MaxTriangles && l.MaxNodes <= bound.MaxNodes && l.MaxWork <= bound.MaxWork &&
+		l.MaxImagePixels <= bound.MaxImagePixels && l.MaxTotalImagePixels <= bound.MaxTotalImagePixels
+}
+
 func TestModelSourceProfilesAreFrozenAndLookupCopiesAreIndependent(t *testing.T) {
 	c, err := LoadDefault()
 	if err != nil {
@@ -28,7 +34,9 @@ func TestModelSourceProfilesAreFrozenAndLookupCopiesAreIndependent(t *testing.T)
 		for _, p := range o.Parameters {
 			if p.UploadedModel != nil {
 				u := p.UploadedModel
-				if u.ProfileRevision != profile.Revision || u.ProfileLimits == nil || *u.ProfileLimits != profile.Limits {
+				// The snapshot is the profile narrowed by the parameter's own
+				// budget (#952), so every field is at most the profile's.
+				if u.ProfileRevision != profile.Revision || u.ProfileLimits == nil || u.Budget != nil || !limitsWithin(*u.ProfileLimits, profile.Limits) {
 					t.Fatalf("%s missing frozen parameter profile: %+v", o.ID, u)
 				}
 			}
@@ -39,7 +47,7 @@ func TestModelSourceProfilesAreFrozenAndLookupCopiesAreIndependent(t *testing.T)
 		t.Helper()
 		o, _ := c.Get(id)
 		u := sourceConstraint(t, o)
-		if u.ProfileLimits == nil || u.ProfileLimits.MaxBytes != profile.Limits.MaxBytes || u.ProfileRevision != profile.Revision {
+		if u.ProfileLimits == nil || u.ProfileLimits.MaxBytes != 10<<20 || u.ProfileRevision != profile.Revision {
 			t.Fatal("Catalog was mutated by returned value")
 		}
 	}
@@ -142,7 +150,7 @@ func TestMeshyModelProfileFreezesExactReference(t *testing.T) {
 			if err := json.Unmarshal(o.ProviderOptions, &frozen); err != nil {
 				t.Fatal(err)
 			}
-			if frozen.Profile.ProfileLimits == nil || *frozen.Profile.ProfileLimits != p.Limits || sourceConstraint(t, o).ProfileLimits == nil {
+			if frozen.Profile.ProfileLimits == nil || *frozen.Profile.ProfileLimits != p.Limits || sourceConstraint(t, o).ProfileLimits == nil || *sourceConstraint(t, o).ProfileLimits != *frozen.Profile.ProfileLimits {
 				t.Fatal("reference not frozen")
 			}
 			sourceConstraint(t, o).ProfileLimits.MaxBytes = 1

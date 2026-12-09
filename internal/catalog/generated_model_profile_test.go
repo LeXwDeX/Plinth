@@ -26,7 +26,9 @@ func TestGeneratedModelProfileIsDeclaredValidatedAndServerSide(t *testing.T) {
 	if l.MaxBytes != 128<<20 || l.MaxVertices != 3000000 || l.MaxImagePixels != 8192*8192 || l.MaxTotalImagePixels < l.MaxImagePixels {
 		t.Fatalf("generated limits = %+v", l)
 	}
-	if upload.ID != "static-glb-v1" || upload.Limits.MaxBytes != 10<<20 || upload.Limits.MaxVertices != 500000 || upload.Limits.MaxImagePixels != 16777216 {
+	// #952: the upload profile is sized for a 100 MiB static model and stays
+	// within the generated profile on every field (checked at load).
+	if upload.ID != "static-glb-v1" || upload.Limits.MaxBytes != 100<<20 || upload.Limits.MaxVertices != 3000000 || upload.Limits.MaxImagePixels != 1<<25 || upload.Limits.MaxBytes > l.MaxBytes {
 		t.Fatalf("upload profile changed: %+v", upload.Limits)
 	}
 	public, err := json.Marshal(application.Public())

@@ -1,7 +1,7 @@
 {
   "version": 1,
   "application": {
-    "revision": "2026-12-09.996.1",
+    "revision": "2026-12-09.952.5",
     "terminology": {
       "user_facing": [
         {
@@ -1575,6 +1575,7 @@
       "input_assets": {
         "upload_field_name": "file",
         "upload_max_bytes": 52428800,
+        "model_upload_read_timeout_seconds": 300,
         "generated_reference_max_bytes": 104857600,
         "image_fitting": {
           "parameter_semantics": ["reference-image"],
@@ -1681,16 +1682,16 @@
         ],
         "upload_media_type": "model/gltf-binary",
           "limits": {
-            "max_bytes": 10485760,
-            "max_json_bytes": 2097152,
+            "max_bytes": 104857600,
+            "max_json_bytes": 8388608,
             "max_depth": 64,
-            "max_elements": 250000,
-            "max_vertices": 500000,
-            "max_triangles": 500000,
+            "max_elements": 1000000,
+            "max_vertices": 3000000,
+            "max_triangles": 4000000,
             "max_nodes": 10000,
-            "max_work": 134217728,
-            "max_image_pixels": 16777216,
-            "max_total_image_pixels": 33554432
+            "max_work": 1073741824,
+            "max_image_pixels": 33554432,
+            "max_total_image_pixels": 134217728
           }
         },
         "model_import": {
@@ -2971,6 +2972,7 @@
       "error.invalid_model_input": "模型文件结构无效，请检查文件后重新上传。",
       "error.unsupported_model_input": "此模型不符合当前支持的上传格式或功能条件，请查看格式说明。",
       "error.model_input_limit": "模型内容超过当前处理限制，请减小文件、几何或贴图规模后重试。",
+      "error.model_upload_too_large": "模型文件超过 {limit} 的上传上限，这个文件没有上传。请换一个更小的文件，或先在本地软件里减面、压缩贴图后再上传；选好文件即可直接重试。",
       "ui.project.title": "项目",
       "ui.project.create": "新建项目",
       "ui.project.name": "项目名称",
@@ -17962,6 +17964,7 @@
             "error.invalid_model_input": "The model file structure is invalid. Check the file and upload it again.",
             "error.unsupported_model_input": "This model doesn't meet the currently supported upload format or feature requirements. See the format notes.",
             "error.model_input_limit": "The model content exceeds the current processing limit. Reduce the file, geometry, or texture size and try again.",
+            "error.model_upload_too_large": "The model file exceeds the upload limit of {limit}, so it was not uploaded. Choose a smaller file, or reduce the faces and compress the textures in your local software first; pick the file again to retry right away.",
             "ui.project.title": "Project",
             "ui.project.create": "New project",
             "ui.project.name": "Project name",
@@ -35875,7 +35878,19 @@
           "max_bytes": 73400320,
           "semantic": "source-asset",
           "uploaded_model": {
-            "profile_id": "static-glb-v1"
+            "profile_id": "static-glb-v1",
+            "budget": {
+              "max_bytes": 10485760,
+              "max_json_bytes": 2097152,
+              "max_depth": 64,
+              "max_elements": 250000,
+              "max_vertices": 500000,
+              "max_triangles": 500000,
+              "max_nodes": 10000,
+              "max_work": 134217728,
+              "max_image_pixels": 16777216,
+              "max_total_image_pixels": 33554432
+            }
           }
         },
         {
@@ -36144,7 +36159,19 @@
           "max_bytes": 73400320,
           "semantic": "source-asset",
           "uploaded_model": {
-            "profile_id": "static-glb-v1"
+            "profile_id": "static-glb-v1",
+            "budget": {
+              "max_bytes": 10485760,
+              "max_json_bytes": 2097152,
+              "max_depth": 64,
+              "max_elements": 250000,
+              "max_vertices": 500000,
+              "max_triangles": 500000,
+              "max_nodes": 10000,
+              "max_work": 134217728,
+              "max_image_pixels": 16777216,
+              "max_total_image_pixels": 33554432
+            }
           }
         },
         {
@@ -36385,7 +36412,19 @@
           "max_bytes": 73400320,
           "semantic": "source-asset",
           "uploaded_model": {
-            "profile_id": "static-glb-v1"
+            "profile_id": "static-glb-v1",
+            "budget": {
+              "max_bytes": 10485760,
+              "max_json_bytes": 2097152,
+              "max_depth": 64,
+              "max_elements": 250000,
+              "max_vertices": 500000,
+              "max_triangles": 500000,
+              "max_nodes": 10000,
+              "max_work": 134217728,
+              "max_image_pixels": 16777216,
+              "max_total_image_pixels": 33554432
+            }
           }
         },
         {
@@ -36712,6 +36751,18 @@
           "semantic": "source-asset",
           "uploaded_model": {
             "profile_id": "static-glb-v1",
+            "budget": {
+              "max_bytes": 10485760,
+              "max_json_bytes": 2097152,
+              "max_depth": 64,
+              "max_elements": 250000,
+              "max_vertices": 500000,
+              "max_triangles": 500000,
+              "max_nodes": 10000,
+              "max_work": 134217728,
+              "max_image_pixels": 16777216,
+              "max_total_image_pixels": 33554432
+            },
             "require_textures": true,
             "requirements": "需要带贴图、面向 +Z 的人形角色。文件结构通过校验不代表满足人形或朝向条件；不符合条件时请先处理模型。模型最多 {limit} 个三角面（四边面按两个三角面计），超出请先 Remesh 到上限以内。"
           }
@@ -41466,6 +41517,18 @@
           "max_bytes": 10485760,
           "uploaded_model": {
             "profile_id": "static-glb-v1",
+            "budget": {
+              "max_bytes": 10485760,
+              "max_json_bytes": 2097152,
+              "max_depth": 64,
+              "max_elements": 250000,
+              "max_vertices": 500000,
+              "max_triangles": 500000,
+              "max_nodes": 10000,
+              "max_work": 134217728,
+              "max_image_pixels": 16777216,
+              "max_total_image_pixels": 33554432
+            },
             "requirements": "自包含静态 GLB；不支持骨骼、动画、压缩、扩展或外部依赖。"
           },
           "description": "已保存或上传的静态 GLB，服务端会核验实际结构。"
@@ -41805,7 +41868,7 @@
     },
     {
       "id": "local/model/import",
-      "revision": "2026-12-09.1",
+      "revision": "2026-12-09.952.1",
       "provider_id": "local",
       "provider_name": "平台处理",
       "provider_short_label": "平台处理",
@@ -41886,7 +41949,7 @@
           "media_types": [
             "model/gltf-binary"
           ],
-          "max_bytes": 10485760
+          "max_bytes": 104857600
         }
       ],
       "provider_options": {
@@ -42044,6 +42107,18 @@
           "max_bytes": 10485760,
           "uploaded_model": {
             "profile_id": "static-glb-v1",
+            "budget": {
+              "max_bytes": 10485760,
+              "max_json_bytes": 2097152,
+              "max_depth": 64,
+              "max_elements": 250000,
+              "max_vertices": 500000,
+              "max_triangles": 500000,
+              "max_nodes": 10000,
+              "max_work": 134217728,
+              "max_image_pixels": 16777216,
+              "max_total_image_pixels": 33554432
+            },
             "native_only": true,
             "requirements": "仅限上传的自包含静态 GLB。STL 仅保留形状，不含材质、贴图、骨骼或动画。"
           },
@@ -42188,7 +42263,19 @@
           ],
           "max_bytes": 73400320,
           "uploaded_model": {
-            "profile_id": "static-glb-v1"
+            "profile_id": "static-glb-v1",
+            "budget": {
+              "max_bytes": 10485760,
+              "max_json_bytes": 2097152,
+              "max_depth": 64,
+              "max_elements": 250000,
+              "max_vertices": 500000,
+              "max_triangles": 500000,
+              "max_nodes": 10000,
+              "max_work": 134217728,
+              "max_image_pixels": 16777216,
+              "max_total_image_pixels": 33554432
+            }
           },
           "description": "本人拥有的自包含静态 GLB；不限制生成服务。直接上传限 10 MiB；本人成功任务产出的 GLB 最多 70 MiB（以 data URI 内联）。UV 展开会移除原纹理；仅接收按实例累计不超过 40000 个三角面的模型。",
           "presentation": {
@@ -42342,7 +42429,19 @@
           ],
           "max_bytes": 73400320,
           "uploaded_model": {
-            "profile_id": "static-glb-v1"
+            "profile_id": "static-glb-v1",
+            "budget": {
+              "max_bytes": 10485760,
+              "max_json_bytes": 2097152,
+              "max_depth": 64,
+              "max_elements": 250000,
+              "max_vertices": 500000,
+              "max_triangles": 500000,
+              "max_nodes": 10000,
+              "max_work": 134217728,
+              "max_image_pixels": 16777216,
+              "max_total_image_pixels": 33554432
+            }
           },
           "description": "本人拥有的自包含静态 GLB；不限制生成服务。直接上传限 10 MiB；本人成功任务产出的 GLB 最多 70 MiB（以 data URI 内联）。",
           "presentation": {
@@ -42538,7 +42637,19 @@
           ],
           "max_bytes": 73400320,
           "uploaded_model": {
-            "profile_id": "static-glb-v1"
+            "profile_id": "static-glb-v1",
+            "budget": {
+              "max_bytes": 10485760,
+              "max_json_bytes": 2097152,
+              "max_depth": 64,
+              "max_elements": 250000,
+              "max_vertices": 500000,
+              "max_triangles": 500000,
+              "max_nodes": 10000,
+              "max_work": 134217728,
+              "max_image_pixels": 16777216,
+              "max_total_image_pixels": 33554432
+            }
           },
           "description": "本人拥有的自包含静态 GLB；不限制生成服务。直接上传限 10 MiB；本人成功任务产出的 GLB 最多 70 MiB（以 data URI 内联）。分析结果不构成打印安全认证。",
           "presentation": {
@@ -42726,7 +42837,19 @@
           ],
           "max_bytes": 73400320,
           "uploaded_model": {
-            "profile_id": "static-glb-v1"
+            "profile_id": "static-glb-v1",
+            "budget": {
+              "max_bytes": 10485760,
+              "max_json_bytes": 2097152,
+              "max_depth": 64,
+              "max_elements": 250000,
+              "max_vertices": 500000,
+              "max_triangles": 500000,
+              "max_nodes": 10000,
+              "max_work": 134217728,
+              "max_image_pixels": 16777216,
+              "max_total_image_pixels": 33554432
+            }
           },
           "description": "本人拥有的自包含静态 GLB；不限制生成服务。直接上传限 10 MiB；本人成功任务产出的 GLB 最多 70 MiB（以 data URI 内联）。候选待真实端点及完整交付验收，当前停用。 修复可能移除纹理；报告明确区分上游已报告与未提供的修复细节。",
           "presentation": {
@@ -42932,6 +43055,18 @@
           "max_bytes": 73400320,
           "uploaded_model": {
             "profile_id": "static-glb-v1",
+            "budget": {
+              "max_bytes": 10485760,
+              "max_json_bytes": 2097152,
+              "max_depth": 64,
+              "max_elements": 250000,
+              "max_vertices": 500000,
+              "max_triangles": 500000,
+              "max_nodes": 10000,
+              "max_work": 134217728,
+              "max_image_pixels": 16777216,
+              "max_total_image_pixels": 33554432
+            },
             "require_textures": true,
             "require_single_base_color_texture": true,
             "requirements": "所有部件须共用同一基础色贴图引用并有对应 UV；包括文件内未被场景引用的网格。不同 texture 引用即使指向同图像也不接受；法线贴图不算。"
@@ -45076,6 +45211,18 @@
           "max_bytes": 10485760,
           "uploaded_model": {
             "profile_id": "static-glb-v1",
+            "budget": {
+              "max_bytes": 10485760,
+              "max_json_bytes": 2097152,
+              "max_depth": 64,
+              "max_elements": 250000,
+              "max_vertices": 500000,
+              "max_triangles": 500000,
+              "max_nodes": 10000,
+              "max_work": 134217728,
+              "max_image_pixels": 16777216,
+              "max_total_image_pixels": 33554432
+            },
             "requirements": "经平台验证、已归属的自包含静态 GLB，最多 10.48 MB；骨骼、动画及其他模型格式尚未开放。"
           },
           "description": "只使用本人本地 READY 且符合静态 GLB 合同的模型字节。"
@@ -45218,6 +45365,18 @@
           "max_bytes": 10485760,
           "uploaded_model": {
             "profile_id": "static-glb-v1",
+            "budget": {
+              "max_bytes": 10485760,
+              "max_json_bytes": 2097152,
+              "max_depth": 64,
+              "max_elements": 250000,
+              "max_vertices": 500000,
+              "max_triangles": 500000,
+              "max_nodes": 10000,
+              "max_work": 134217728,
+              "max_image_pixels": 16777216,
+              "max_total_image_pixels": 33554432
+            },
             "requirements": "经平台验证、已归属的自包含静态 GLB，最多 10.48 MB；骨骼、动画及其他模型格式尚未开放。"
           },
           "description": "只使用本人本地 READY 且符合静态 GLB 合同的模型字节。"
@@ -50762,7 +50921,7 @@
       "retry": {"max_attempts": 5, "initial_backoff_seconds": 1, "max_backoff_seconds": 32, "retryable": ["rate_limited", "upstream_unavailable"]},
       "materialize_attempts": 8,
       "parameters": [
-        {"name": "source_asset", "label": "来源 GLB", "type": "asset", "required": true, "semantic": "source-asset", "wire_name": "input", "media_types": ["model/gltf-binary"], "extensions": [".glb"], "max_bytes": 150000000, "uploaded_model": {"profile_id": "static-glb-v1", "requirements": "本人已保存或上传的 GLB；在原始资产坐标中以单位矩阵处理。"}},
+        {"name": "source_asset", "label": "来源 GLB", "type": "asset", "required": true, "semantic": "source-asset", "wire_name": "input", "media_types": ["model/gltf-binary"], "extensions": [".glb"], "max_bytes": 150000000, "uploaded_model": {"profile_id": "static-glb-v1", "budget": {"max_bytes": 10485760, "max_json_bytes": 2097152, "max_depth": 64, "max_elements": 250000, "max_vertices": 500000, "max_triangles": 500000, "max_nodes": 10000, "max_work": 134217728, "max_image_pixels": 16777216, "max_total_image_pixels": 33554432}, "requirements": "本人已保存或上传的 GLB；在原始资产坐标中以单位矩阵处理。"}},
         {"name": "seg_type", "label": "分割输入", "type": "select", "required": true, "fixed": true, "default": "model", "options": [{"value": "model", "label": "模型"}], "wire_name": "seg_type", "presentation": {"surface": "readonly", "control": "select"}},
         {"name": "granularity", "label": "分件粒度", "type": "select", "wire_name": "granularity", "default": "medium", "options": [{"value": "coarse", "label": "粗"}, {"value": "medium", "label": "中"}, {"value": "fine", "label": "细"}], "presentation": {"surface": "provider", "control": "select"}},
         {"name": "hint", "label": "部件提示", "type": "text", "wire_name": "hint", "max_length": 1024, "presentation": {"surface": "provider", "control": "text"}},

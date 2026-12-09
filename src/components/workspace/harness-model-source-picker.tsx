@@ -208,7 +208,7 @@ export function HarnessModelSourcePicker({ ownerId, sessionId, object, offering,
           {owned.hasNext ? <Action variant="ghost" size="sm" disabled={busy} onClick={() => owned.setPage(owned.page + 1)}>{text('ui.harness.upload.next')}</Action> : null}
         </div>
         <input ref={fileInput} type="file" accept={modelInputAccept(profile)} className="hidden" tabIndex={-1} aria-label={text('ui.harness.upload.choose_file')} disabled={busy} onChange={event => { const file = event.currentTarget.files?.[0]; event.currentTarget.value = ''; if (file) void uploadFile(file); }} />
-        <p className="leading-5 text-muted-foreground">{formatSchemaText(text('ui.harness.upload.limits'), { formats: profile.extensions.join(text('ui.harness.separator')), size: formatSizeLimit(parameter.uploaded_model?.profile_limits ? profile.limits.max_bytes : Math.min(profile.limits.max_bytes, schema.runtime.input_assets.upload_max_bytes)) })}</p>
+        <p className="leading-5 text-muted-foreground">{formatSchemaText(text('ui.harness.upload.limits'), { formats: profile.extensions.join(text('ui.harness.separator')), size: formatSizeLimit(profile.limits.max_bytes) })}</p>
       </>}
       {upload.scope === scope && (upload.uploaded || upload.message) ? <p role={upload.uploaded ? 'status' : 'alert'} className={`leading-5 break-words ${upload.uploaded ? 'text-muted-foreground' : 'text-destructive'}`}>{upload.uploaded ? text('ui.harness.upload.uploaded') : explain(upload.message!)}</p> : null}
     </> : <>

@@ -83,6 +83,10 @@ func TestProviderDiscoveryProjectsUploadedModelFieldFromSchema(t *testing.T) {
 	}
 }
 
+// defaultUploadedModelSnapshot is what the Meshy source parameters project: the
+// profile ID and revision of the global profile, with the limits those
+// parameters declare through uploaded_model.budget (#952 relaxed the global
+// profile to 100 MiB; the downstream limits stay at their former values).
 func defaultUploadedModelSnapshot(t *testing.T) map[string]any {
 	t.Helper()
 	product, err := catalog.LoadDefault()
@@ -93,16 +97,14 @@ func defaultUploadedModelSnapshot(t *testing.T) map[string]any {
 	if profile == nil {
 		t.Fatal("missing uploaded-model profile")
 	}
-	encoded, err := json.Marshal(profile.Limits)
-	if err != nil {
-		t.Fatal(err)
-	}
-	var limits map[string]any
-	if err := json.Unmarshal(encoded, &limits); err != nil {
-		t.Fatal(err)
-	}
 	return map[string]any{
-		"profile_id": profile.ID, "profile_revision": profile.Revision, "profile_limits": limits,
+		"profile_id": profile.ID, "profile_revision": profile.Revision,
+		"profile_limits": map[string]any{
+			"max_bytes": float64(10 << 20), "max_json_bytes": float64(2 << 20), "max_depth": float64(64),
+			"max_elements": float64(250000), "max_vertices": float64(500000), "max_triangles": float64(500000),
+			"max_nodes": float64(10000), "max_work": float64(128 << 20),
+			"max_image_pixels": float64(16 << 20), "max_total_image_pixels": float64(32 << 20),
+		},
 	}
 }
 

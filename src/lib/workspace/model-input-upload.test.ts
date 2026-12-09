@@ -27,11 +27,16 @@ describe('owned model input upload', () => {
     await expect(uploadModelInputSource(schema, new File(['x'], 'a.glb'), 'source', { isCurrent: current }, fetcher)).rejects.toMatchObject({ code: 'extension', message: 'ui.harness.upload.format_unsupported' });
     expect(fetcher).not.toHaveBeenCalled();
   });
-  it.each(['profile', 'global'])('checks the tighter %s upload byte limit before any request', async limit => {
-    const changed = structuredClone(schema); if (limit === 'global') changed.runtime.input_assets.upload_max_bytes = 8;
-    const fetcher = vi.fn(); const bytes = limit === 'profile' ? 13 : 9;
-    await expect(uploadModelInputSource(changed, new File([new Uint8Array(bytes)], 'a.custom'), 'source', { isCurrent: current }, fetcher)).rejects.toMatchObject({ code: 'size' });
+  it('checks the profile byte limit before any request', async () => {
+    const fetcher = vi.fn();
+    await expect(uploadModelInputSource(schema, new File([new Uint8Array(13)], 'a.custom'), 'source', { isCurrent: current }, fetcher)).rejects.toMatchObject({ code: 'size', message: 'ui.harness.upload.file_too_large' });
     expect(fetcher).not.toHaveBeenCalled();
+  });
+  it('does not hold a model to the picture upload ceiling (#952)', async () => {
+    const changed = structuredClone(schema); changed.runtime.input_assets.upload_max_bytes = 8;
+    const fetcher = vi.fn(async () => new Response(JSON.stringify({ nativeID: 'big' }), { status: 201 }));
+    const result = await uploadModelInputSource(changed, new File([new Uint8Array(12)], 'a.custom'), 'source', { isCurrent: current }, fetcher);
+    expect(result?.source).toMatchObject({ asset_id: 'big' }); expect(fetcher).toHaveBeenCalledOnce();
   });
   it.each([
     [{ error: { code: 'model_unsupported_profile', message: 'error.model_unsupported_profile' } }, 'model_unsupported_profile', 'error.model_unsupported_profile'],

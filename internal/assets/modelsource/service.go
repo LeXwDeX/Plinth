@@ -300,6 +300,19 @@ func ValidateRoute(parameter generation.Parameter, profile modelinput.Profile) e
 	return nil
 }
 
+// SelectsModelUpload reports whether an upload belongs to the static-model rule:
+// its asset type, its extension, or a specific model media type names the
+// profile. It is the one predicate behind both the content check below and the
+// upload route's choice of byte ceiling (#952), so a file the validator judges
+// as a model can never be read under a picture's smaller or a larger limit
+// than the profile declares. A file it selects is either a valid static GLB or
+// refused.
+func SelectsModelUpload(assetType string, extensions, mediaTypes []string, upload generation.InputAssetUpload) bool {
+	extension := strings.ToLower(filepath.Ext(upload.OriginalFilename))
+	media := strings.ToLower(strings.TrimSpace(strings.SplitN(upload.MediaType, ";", 2)[0]))
+	return upload.AssetType == assetType || slices.Contains(extensions, extension) || (media != "application/octet-stream" && slices.Contains(mediaTypes, media))
+}
+
 // UploadValidator runs against the same private staging file that will enter
 // CAS. Unrelated image and document uploads retain their existing path.
 func UploadValidator(policy modelinput.Policy, assetType string, extensions, mediaTypes []string) func(context.Context, *os.File, generation.InputAssetUpload) error {
@@ -307,12 +320,10 @@ func UploadValidator(policy modelinput.Policy, assetType string, extensions, med
 	mediaTypes = slices.Clone(mediaTypes)
 	uploadable := policy.Uploadable()
 	return func(ctx context.Context, file *os.File, upload generation.InputAssetUpload) error {
-		extension := strings.ToLower(filepath.Ext(upload.OriginalFilename))
-		media := strings.ToLower(strings.TrimSpace(upload.MediaType))
-		selected := upload.AssetType == assetType || slices.Contains(extensions, extension) || (media != "application/octet-stream" && slices.Contains(mediaTypes, media))
-		if !selected {
+		if !SelectsModelUpload(assetType, extensions, mediaTypes, upload) {
 			return nil
 		}
+		extension := strings.ToLower(filepath.Ext(upload.OriginalFilename))
 		if !slices.Contains(extensions, extension) || !uploadable {
 			return domain(generation.ErrUnsupportedModelInput, nil)
 		}

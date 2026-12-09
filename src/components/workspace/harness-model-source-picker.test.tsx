@@ -62,6 +62,15 @@ it('shows the parameter budget instead of the current global budget while preser
 });
 
 
+it('shows the model limit, not the smaller picture ceiling, when the parameter has no frozen limits (#952)', () => {
+  mock.schema.content.messages['ui.harness.upload.limits'] = 'Model maximum {size}';
+  const global = mock.schema.runtime.input_assets.model_profile!;
+  mock.schema.runtime.input_assets.upload_max_bytes = 20 * 1024 * 1024;
+  global.limits.max_bytes = 100 * 1024 * 1024;
+  const html = render({ kind: 'input_asset', parameter: offering.parameters[1].name, asset_id: 'old' }, [], offering);
+  expect(html).toContain('Model maximum 104.85 MB'); expect(html).not.toContain('Model maximum 20.97 MB');
+});
+
 it.each(['parameter', 'current'])('rejects a new upload against the tighter %s policy before any native request', async tighter => {
   const profile = mock.schema.runtime.input_assets.model_profile!;
   profile.limits.max_bytes = tighter === 'current' ? 2 : 10;

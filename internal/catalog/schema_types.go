@@ -7695,7 +7695,16 @@ type InputAssetRuntimeSchema struct {
 	// ModelImport declares the upload identity of a raw model file made for
 	// import (#949): its own asset type, the purpose that selects it, the
 	// byte ceiling of that type and the formats it takes.
-	ModelImport              *ModelImportProfile   `json:"model_import,omitempty"`
+	ModelImport *ModelImportProfile `json:"model_import,omitempty"`
+
+	// ModelUploadReadTimeoutSeconds is how long the server keeps reading the
+	// body of one model upload (#952): the static-model profile's and the
+	// import purpose's ceilings are far above upload_max_bytes, and the
+	// server-wide read_timeout_seconds would cut a slow transfer of such a
+	// file. It extends only those uploads, never pictures; 0 keeps the
+	// server-wide value.
+	ModelUploadReadTimeoutSeconds int `json:"model_upload_read_timeout_seconds,omitempty"`
+
 	UploadFieldName          string                `json:"upload_field_name"`
 	UploadMaxBytes           int64                 `json:"upload_max_bytes"`
 	DefaultMediaType         string                `json:"default_media_type"`
