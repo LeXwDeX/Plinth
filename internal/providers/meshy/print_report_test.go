@@ -196,6 +196,9 @@ func v2ReportClaims(t *testing.T, kind, body string) ([]generation.ArtifactClaim
 	if err := json.Unmarshal(offering.ProviderOptions, &options); err != nil {
 		t.Fatal(err)
 	}
+	if kind == "analysis" {
+		body = strings.Replace(body, `"type":"print-repair"`, `"type":"print-analyze"`, 1)
+	}
 	var response taskResponse
 	if err := json.Unmarshal([]byte(body), &response); err != nil {
 		t.Fatal("fixture malformed")
