@@ -532,9 +532,11 @@ const readKind = (root) => {
 };
 async function cardKind(target) {
   let kind = { domain: '', provider: '', capability: '' };
-  for (let attempt = 0; attempt < 10; attempt += 1) {
+  // fake and mixed targets never ask for the declaration, so the kind decides nothing there: read it once, do not wait.
+  const attempts = shape === 'fake' || shape === 'mixed' ? 1 : 10;
+  for (let attempt = 0; attempt < attempts; attempt += 1) {
     kind = await target.evaluate(readKind).catch(() => kind);
-    if (kind.provider || kind.domain !== 'image') break;
+    if (kind.provider || kind.domain !== 'image' || attempt === attempts - 1) break;
     await page.waitForTimeout(500);
   }
   return kind;
@@ -580,7 +582,14 @@ async function decideCards(ceiling, decision) {
       note('INFO', 'approval card changed before the click — reading the cards again', info.decision);
       continue;
     }
-    await control.click();
+    // A handle does not re-resolve: a card that goes away between the check and the click throws; read the cards again.
+    // A failure on a card that is still there (covered, timed out) is not a re-render: surface it as before.
+    const clickError = await control.click().then(() => null, (error) => error);
+    if (clickError) {
+      if (await control.evaluate((element) => element.isConnected).catch(() => false)) throw clickError;
+      note('INFO', 'approval card changed during the click — reading the cards again', info.decision);
+      continue;
+    }
     await page.waitForTimeout(2500);
     decided.push(info);
   }
@@ -710,7 +719,13 @@ async function cmdSay(sid, content, options = {}) {
       record({ input: content, summary: 'click: button changed before the click' });
       return;
     }
-    await (pinned || button).click();
+    const clickError = await (pinned || button).click().then(() => null, (error) => error);
+    if (clickError) {
+      // A pinned handle does not re-resolve: a button that goes away during the click throws; report it, click nothing else.
+      note('FAIL', 'button click failed — nothing clicked', `${String(options.clickButton)}: ${redactText(String(clickError.message || clickError), 200)}`);
+      record({ input: content, summary: 'click: button click failed' });
+      return;
+    }
   } else if (options.choose) {
     const card = tid('chat-choice-card').last();
     await card.scrollIntoViewIfNeeded().catch(() => {});
