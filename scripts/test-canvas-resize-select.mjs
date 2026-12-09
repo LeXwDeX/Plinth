@@ -387,9 +387,13 @@ async function resizeTo(page, size, anchor = 'center') {
   assert.deepEqual(now, { width: size.width, height: size.height }, `canvas is ${JSON.stringify(now)} after choosing ${size.label}`);
 }
 
+/**
+ * Uploads onto the canvas through the board's own file input (the multi-file one outside the composer). #1002: an
+ * empty board opens the right panel on 操作, whose style-lock picker adds another file input after it.
+ */
 async function upload(page, count, file = SOLID) {
   const before = (await pictures(page)).length;
-  await page.locator('input[type=file]').last().setInputFiles(file);
+  await page.locator('input[type=file][multiple]:not([data-testid=studio-composer] *)').setInputFiles(file);
   await page.waitForFunction((expected) => {
     const id = new URLSearchParams(location.search).get('session');
     const state = JSON.parse(localStorage.getItem('canvas-store') || '{}').state;

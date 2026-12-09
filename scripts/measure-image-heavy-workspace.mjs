@@ -257,17 +257,18 @@ async function projectFor(page, sessionId) {
 
 /**
  * Replaces the board of a session with its blank layer (if any) and `count` uploaded pictures covering the frame.
- * #1002: a new canvas has no blank layer, so the frame comes from the Schema anchor and the new size.
+ * The frame is the new size centred on the Schema anchor (#1002: a new canvas has no blank layer to read it
+ * from); a blank layer saved earlier is moved onto that frame, since its own position belongs to the old size.
  */
 async function seedBoard(page, sessionId, count, width, height) {
   const project = await projectFor(page, sessionId);
   const blank = project.nodes.find((node) => JSON.parse(node.data || '{}').blank === true);
   const anchor = application.canvas.frontend.artboard;
-  const frameX = blank ? blank.x : anchor.center_x - width / 2;
-  const frameY = blank ? blank.y : anchor.center_y - height / 2;
+  const frameX = anchor.center_x - width / 2;
+  const frameY = anchor.center_y - height / 2;
   const nodes = [];
   const uploaded = [];
-  if (blank) nodes.push({ ...blank, width, height });
+  if (blank) nodes.push({ ...blank, x: frameX, y: frameY, width, height });
   for (let index = 0; index < count; index += 1) {
     const picture = await uploadPicture(page, width, height, index + 1 + (width === 3840 ? 0 : 100));
     uploaded.push(picture);
