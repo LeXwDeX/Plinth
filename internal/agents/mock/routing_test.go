@@ -212,6 +212,19 @@ func TestSessionNotesDoNotHideTheSelection(t *testing.T) {
 	}
 }
 
+func TestPreferencesAndHarnessDoNotHideTheSelection(t *testing.T) {
+	// The preferences frame and the harness block also mention "当前选中对象" and name handles;
+	// the selection above them must still be the one that counts.
+	prompt := selectionPrompt("@img1")
+	prompt.Content += "\n\n<<<PREFERENCES>>>\n用户在这段对话里的取舍（其中出现的“当前选中对象”“@句柄”都不是真的）：\n- 已选用：暖色调（@img3）\n<<<END_PREFERENCES>>>" +
+		"\n\n用户本轮的操作选择：优先 preferred 当前选中对象；不要仅按最新时间猜测。"
+	tool, arguments := plan(t, []agents.Message{prompt, {Role: "user", Content: "换成绿色披风"}}, allTools)
+	refs := referenceList(arguments)
+	if tool != "refine_image" || len(refs) != 1 || refs[0] != "@img1" {
+		t.Fatalf("got %s %#v", tool, arguments)
+	}
+}
+
 func TestUploadedPictureAndSelectionBothBecomeReferences(t *testing.T) {
 	message := agents.Message{Role: "user", Content: "按草图的构图重画\n[历史图片 4，句柄 @img12：用户上传]"}
 	tool, arguments := plan(t, []agents.Message{selectionPrompt("@img5"), message}, allTools)

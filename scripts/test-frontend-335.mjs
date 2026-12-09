@@ -223,7 +223,10 @@ async function checks(engine, browser, [width, height]) {
       const payload = await api(context, 'GET', `${routes.offerings}?capability=${encodeURIComponent(capability)}`);
       const quote = payload.offerings.find((item) => item.id === offeringID)?.default_native_quote;
       assert(quote, `no default native quote for ${offeringID}`);
-      return `${quote.total_amount} ${quote.unit_label}`;
+      // The panel groups the whole part by thousands (src/lib/pricing.ts formatNativePrice).
+      const [whole, fraction] = String(quote.total_amount).split('.');
+      const grouped = whole.replace(/\B(?=(\d{3})+(?!\d))/g, ',');
+      return `${fraction ? `${grouped}.${fraction}` : grouped} ${quote.unit_label}`;
     };
     /** Every listed step is priced in its own provider's unit: its estimate line in the footer and its step quote; no credit total. */
     const listed = async (...steps) => {

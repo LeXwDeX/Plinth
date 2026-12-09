@@ -37,8 +37,9 @@ const (
 	toolCreativeLabDesign    = "create_creative_lab_design"
 	toolCreativeLabBuild     = "build_creative_lab_item"
 	toolUseSkill             = "use_skill"
-	selectionMarker          = "当前选中对象"
+	selectionMarker          = "当前选中对象："
 	sessionNotesOpenMarker   = "<<<SESSION_NOTES>>>"
+	preferencesOpenMarker    = "<<<PREFERENCES>>>"
 	selectedAlias            = "@selected"
 	defaultAnimationActionID = 0
 )
@@ -138,12 +139,16 @@ func (adapter *Adapter) currentSelection(messages []agents.Message) selection {
 		if message.Role == adapter.userRole || message.Role == adapter.toolRole {
 			continue
 		}
-		// The session notes follow the selection and their frame warns about the very
-		// phrase that marks it, so the notes are cut off before the marker is looked for.
+		// The preferences and session notes follow the selection, hold user-written text
+		// and their frames warn about the very phrase that marks it, so both are cut off
+		// before the marker is looked for.
 		content := message.Content
-		if cut := strings.Index(content, sessionNotesOpenMarker); cut >= 0 {
-			content = content[:cut]
+		for _, marker := range []string{preferencesOpenMarker, sessionNotesOpenMarker} {
+			if cut := strings.Index(content, marker); cut >= 0 {
+				content = content[:cut]
+			}
 		}
+		// The marker keeps its colon: the harness block also names the bare phrase.
 		position := strings.LastIndex(content, selectionMarker)
 		if position < 0 {
 			continue
