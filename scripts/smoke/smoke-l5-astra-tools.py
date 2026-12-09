@@ -148,9 +148,11 @@ def body(live, report):
                       f"{first_unreadable}; the first listing after the timeout failed, the listing after the "
                       "settle wait answered and its cards were denied (see approval_cards_denied)")
     if unreadable:
-        report.failed("pending approvals readable",
-                      f"{unreadable}; the cards the turn left pending could not be listed, so none was denied: "
-                      "deny them by hand")
+        report.failed("pending approvals readable", (
+            f"{unreadable}; the cards the turn left pending could not be listed, so none was denied: deny them by hand"
+            if not cards else  # an earlier pass listed (and denied) cards: say so, not "none was denied"
+            f"{unreadable}; the listing after the settle wait failed, so a card raised since the first pass was not "
+            "denied: deny it by hand (the first pass's cards are in approval_cards_denied)"))
     messages = live.messages(session)
     calls = [call for message in messages for call in common.parse_tool_calls(message)]
     names = [call.get("name") for call in calls if call.get("name")]
@@ -184,7 +186,9 @@ def body(live, report):
         print(f"# evidence: {path}", flush=True)
     if timed_out:
         if settled:
-            detail = f"timed out waiting for the final reply (the turn ended during the {TURN_SETTLE_TIMEOUT}s settle wait)"
+            # wait_reply also gives None for a turn that ended without a final message, possibly before the wait
+            detail = (f"timed out waiting for the final reply (the turn had ended by the end of the "
+                      f"{TURN_SETTLE_TIMEOUT}s settle wait, with or without a final message)")
         elif TURN_SETTLE_TIMEOUT > 0:
             detail = (f"timed out waiting for the final reply and the turn was still running after the "
                       f"{TURN_SETTLE_TIMEOUT}s settle wait: a card raised later stays pending, deny it by hand")

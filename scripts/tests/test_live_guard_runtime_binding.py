@@ -690,6 +690,9 @@ class AstraToolsTest(unittest.TestCase):
         self.assertIn("pending approvals readable", failed)
         self.assertEqual(evidence["approval_cards_denied"], [{"kind": "step", "capability": "image-to-3d", "denied": True}])
         self.assertIn("HTTP 500", evidence["approval_cards_unreadable"])
+        detail = [item["detail"] for item in report.items if item["item"] == "pending approvals readable"][0]
+        self.assertNotIn("none was denied", detail)  # the first pass did deny r1
+        self.assertIn("deny it by hand", detail)
         self.assertNotEqual(report.exit_code(), 0)
 
     def test_a_turn_that_ended_without_a_final_message_is_recorded_settled(self):
@@ -700,6 +703,7 @@ class AstraToolsTest(unittest.TestCase):
         self.assertTrue(evidence["turn_settled"])
         detail = [item["detail"] for item in report.items if item["item"] == "turn finished"][0]
         self.assertNotIn("still running", detail)
+        self.assertNotIn("ended during", detail)  # it may have ended before the settle wait began
         self.assertNotEqual(report.exit_code(), 0)
 
     def test_a_first_listing_that_fails_with_a_readable_second_one_still_checks_the_cards(self):
