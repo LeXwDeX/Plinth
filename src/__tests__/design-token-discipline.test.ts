@@ -159,6 +159,12 @@ describe('design token discipline', () => {
     const survivors = new Set([
       'src/components/layout/sidebar.tsx',
     ]);
+    // The window-wide drop hint (#954, #955, #1012) is not a backdrop: `pointer-events-none` and `aria-hidden`, shown
+    // only while files are dragged in, it blocks nothing and takes no focus; it must cover the whole window. Only its
+    // non-blocking lines pass: a `fixed inset-0` there without `pointer-events-none` is still an offender.
+    const passThroughHints = new Set([
+      'src/components/studio/window-drop-layer.tsx',
+    ]);
     const offenders = OWNED_ROOTS.flatMap(sourceFiles)
       .filter((file) => !file.startsWith(PARENTS_ROOT) && !survivors.has(file))
       .flatMap((file) =>
@@ -166,6 +172,7 @@ describe('design token discipline', () => {
           .split('\n')
           .map((line, index) => ({ file, index: index + 1, line }))
           .filter(({ line }) => /\bfixed\b/.test(line) && /\binset-0\b/.test(line))
+          .filter(({ file, line }) => !(passThroughHints.has(file) && /\bpointer-events-none\b/.test(line)))
           .map(({ file, index }) => `${file}:${index}`),
       );
     expect(offenders).toEqual([]);

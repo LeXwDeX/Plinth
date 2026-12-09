@@ -49,7 +49,7 @@ import { imageNodePlacement } from '@/lib/canvas/image-placement';
 import { exportBoardFilename } from '@/lib/canvas/export-filename';
 import { dropNodeRect, dropPointToWorld } from '@/lib/canvas/drop-placement';
 import { dataURIFile, decodeCanvasDrag, hasCanvasDrag, CANVAS_ITEM_MIME } from '@/lib/workspace/canvas-drag';
-import { isExternalFileDrag, registerBoardDropTarget, routeDroppedFiles, unsupportedDropText } from '@/lib/workspace/window-drop';
+import { deliverDroppedModels, isExternalFileDrag, registerBoardDropTarget, routeDroppedFiles, unsupportedDropText } from '@/lib/workspace/window-drop';
 import { computeNodesHash, nodeToRecord, recordToNode } from '@/lib/canvas/node-persistence';
 import { boardAutosaveTrigger, conflictReloadApplies } from '@/lib/canvas/board-autosave';
 import { beginSessionCanvasCreate, enqueueSessionCanvasSave, finishSessionCanvasCreate, waitForSessionCanvasSaves } from '@/lib/canvas/session-persistence';
@@ -899,8 +899,10 @@ export function WorkspaceCanvasBoard() {
       event.preventDefault();
       routeDroppedFiles(event.dataTransfer?.files, {
         images: (files) => placeFiles(files, { x: event.clientX, y: event.clientY }),
-        rejected: (files) => { toast.error(unsupportedDropText(dropContext.current.schema, files)); },
-      }, dropContext.current.schema.runtime.frontend.image_upload.conversions);
+        // #955: a 3D file is imported and opened on the stage, not placed on the canvas; the drop is taken either way.
+        models: (files) => { deliverDroppedModels(dropContext.current.schema, files); },
+        rejected: (files) => { toast.error(unsupportedDropText(dropContext.current.schema, files, true)); },
+      }, dropContext.current.schema);
     };
     const onDragOver = (event: DragEvent) => {
       if (hasCanvasDrag(event.dataTransfer?.types)) {

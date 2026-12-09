@@ -7,10 +7,11 @@ import { toast } from 'sonner';
 import { useProductSchema } from '@/components/product-schema-provider';
 import { schemaText } from '@/lib/product-schema';
 import { cn } from '@/lib/utils';
+import { modelImportProfile } from '@/lib/workspace/model-import-files';
 import { selectionForSession } from '@/lib/workspace/session-scope';
 import {
-  dropZoneAt, getBoardDropTarget, getChatDropTarget, isOutsideFileDrag, localDropReceiverAt, notePageDragEnd, notePageDragStart,
-  routeDroppedFiles, subscribeDropTargets, unsupportedDropText, type DropZone, type LocalDropReceiver,
+  deliverDroppedModels, dropZoneAt, getBoardDropTarget, getChatDropTarget, isOutsideFileDrag, localDropReceiverAt, notePageDragEnd, notePageDragStart,
+  NO_SESSION_DROP_TOAST_ID, routeDroppedFiles, subscribeDropTargets, unsupportedDropText, type DropZone, type LocalDropReceiver,
 } from '@/lib/workspace/window-drop';
 import { useChatStore } from '@/store/chat-store';
 import { useWorkspaceStore, type CurrentObject } from '@/store/workspace-store';
@@ -63,6 +64,10 @@ function targetsSnapshot(): string {
  * image upload fields): a drop one of them already took is `defaultPrevented` and is left alone, so nothing is
  * dispatched twice. Only the drops it takes itself are split here, pictures to the receiver of the area under
  * the pointer and the rest reported. Pointer events of the app are untouched (the layer is `pointer-events-none`).
+ *
+ * #955: a 3D file (told by its extension against the Schema's import formats at the drop, not while dragging) is
+ * imported wherever it lands and opened on the stage; both areas say so in one more line, and the picture receivers
+ * only ever see pictures.
  *
  * #1012: a local receiver that takes a drop of its own (a replaceable three-view slot, a picture field) declares it
  * with `data-drop-intent` (see `window-drop.ts`). While the pointer is over one, the layer outlines it and says what
@@ -127,7 +132,7 @@ export function WindowDropLayer({ chatSlot }: { chatSlot: RefObject<HTMLElement 
       // Resolves whether a picture was really attached; the refusals are said at once, before any wait.
       const attachToChat = async (files: File[]): Promise<boolean> => {
         const chat = getChatDropTarget();
-        if (!chat) { toast.error(schemaText(schemaRef.current, 'ui.studio.window_drop.no_session')); return false; }
+        if (!chat) { toast.error(schemaText(schemaRef.current, 'ui.studio.window_drop.no_session'), { id: NO_SESSION_DROP_TOAST_ID }); return false; }
         if (chat.locked) { toast.error(schemaText(schemaRef.current, 'ui.studio.window_drop.locked')); return false; }
         return (await chat.accept(files)) !== false;
       };
@@ -142,8 +147,10 @@ export function WindowDropLayer({ chatSlot }: { chatSlot: RefObject<HTMLElement 
             if (attached && onModel) toast.info(schemaText(schemaRef.current, 'ui.studio.window_drop.board_fallback'));
           });
         },
-        rejected: (files) => { toast.error(unsupportedDropText(schemaRef.current, files)); },
-      }, schemaRef.current.runtime.frontend.image_upload.conversions);
+        // #955: a 3D file is imported wherever it lands, and opened on the stage; the picture receivers never see it.
+        models: (files) => { deliverDroppedModels(schemaRef.current, files); },
+        rejected: (files) => { toast.error(unsupportedDropText(schemaRef.current, files, true)); },
+      }, schemaRef.current);
     };
 
     document.addEventListener('dragstart', onDragStart);
@@ -196,6 +203,10 @@ export function WindowDropLayer({ chatSlot }: { chatSlot: RefObject<HTMLElement 
   const chatRefusal = chatState === 'none' ? 'ui.studio.window_drop.no_session' : chatState === 'locked' ? 'ui.studio.window_drop.locked' : null;
   // No canvas ready: the 3D wording only when a model is really on the stage, else the plain attachment hint.
   const boardFallbackHint = stageModel ? 'ui.studio.window_drop.board_unavailable_hint' : 'ui.studio.window_drop.chat_hint';
+  // #955: a 3D file is imported wherever it is released and opened on the stage, so both areas say so. The drag does not
+  // show file names, so this is told for every file drag; it needs an open session to import into, and a Schema that
+  // declares an import at all.
+  const modelHint = chatState === 'none' || !modelImportProfile(schema) ? null : schemaText(schema, 'ui.studio.window_drop.model_hint');
   const chatRight = state.chatRight ?? 0;
   const zones: Array<{ zone: DropZone; title: string; hint: string; icon: typeof Paperclip; style: { width: number } | { left: number } }> = [
     {
@@ -235,6 +246,7 @@ export function WindowDropLayer({ chatSlot }: { chatSlot: RefObject<HTMLElement 
               <Icon aria-hidden className={cn('size-7', active ? 'text-primary' : 'text-primary/60')} />
               <span className={cn('text-sm', active ? 'font-semibold' : 'font-medium')}>{title}</span>
               <span className="text-xs text-muted-foreground">{hint}</span>
+              {modelHint ? <span data-testid={`window-drop-model-hint-${zone}`} className="text-xs font-medium text-primary">{modelHint}</span> : null}
             </div>
           </div>
         );

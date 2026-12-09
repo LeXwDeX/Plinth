@@ -5,8 +5,12 @@
 //           指针在对话一侧时对话区为强调态、画板区为待命态，移到右侧（含顶栏右半）后互换；
 //           应用内拖动（只带 text/plain）不出现提示层；离开窗口（边缘 dragleave）与 Esc 后提示层消失。
 //   CHAT    图片落在消息列表空白处：成为输入区附件，页面没有跳转（beforeunload 未触发）。
-//   BOARD   图片落在右侧栏、顶栏右半：放入画板（图层数 +1）；图片加 .glb 混合：图片放入、.glb 给出 Schema 文案，
-//           不出现图片校验报错；单独的 .glb 落在对话侧与画板侧都被接管并给出文案。
+//   BOARD   图片落在右侧栏、顶栏右半：放入画板（各图层数 +1）。
+//   IMPORT  #955：提示层对所有文件拖拽写出“3D 模型松开即导入”；.glb 落在画板侧（画板已挂载）、输入区（3D 模式，画板未挂载）、
+//           消息列表空白处（与图片混合）都被接管、导入成功并在舞台打开，不出现图片校验报错；带骨骼与动画的 .glb 同样导入成功，
+//           提示“已忽略骨骼与动画”；两个 .glb 依次导入（第二个在第一个结束后才开始），最后一个成功的成为当前对象；
+//           .fbx/.usdz 与超出体积上限的文件给出写明支持格式与上限的文案，不发起上传；内容不合法的 .glb 给出失败文案，
+//           再拖一个合法文件一步继续。
 // 拖放事件由页面内构造的 DataTransfer 与 DragEvent 派发（Playwright 无法发起真实的操作系统拖拽），
 // 所以它核对的是接管、分发与提示层的逻辑，不替代人工在真实浏览器里拖一次文件的验收。
 //
@@ -16,6 +20,11 @@
 // 造数：Agent 专用账号下标题带 rg-<时间戳> 的 1 个会话；不提交任何生成。目标不是 fake 形态时退出码 2。
 // 最后一行 `=== window-drop: PASS=n FAIL=n ===`；有 FAIL 时退出码 1。
 import { requireFake, launch, newContext, helpers, reporter, outDir, sleep, tag } from './lib.mjs';
+
+// 最小的静态 GLB（一个四边形）与带骨骼和动画的 GLB（Mixamo 形：Armature 缩放 0.01、两个关节、一段动画），
+// 由 internal/assets/modelimport 的测试夹具（plainQuad、skinnedFigure）导出，保证过导入校验；拖放用例借它们走真实导入。
+const PLAIN_GLB = 'Z2xURgIAAAD0AgAAbAIAAEpTT057ImFjY2Vzc29ycyI6W3siYnVmZmVyVmlldyI6MCwiY29tcG9uZW50VHlwZSI6NTEyNiwiY291bnQiOjQsIm1heCI6WzEsMSwwXSwibWluIjpbMCwwLDBdLCJ0eXBlIjoiVkVDMyJ9LHsiYnVmZmVyVmlldyI6MSwiY29tcG9uZW50VHlwZSI6NTEyNiwiY291bnQiOjQsInR5cGUiOiJWRUMzIn0seyJidWZmZXJWaWV3IjoyLCJjb21wb25lbnRUeXBlIjo1MTIzLCJjb3VudCI6NiwidHlwZSI6IlNDQUxBUiJ9XSwiYXNzZXQiOnsidmVyc2lvbiI6IjIuMCJ9LCJidWZmZXJWaWV3cyI6W3siYnVmZmVyIjowLCJieXRlTGVuZ3RoIjo0OCwiYnl0ZU9mZnNldCI6MCwidGFyZ2V0IjozNDk2Mn0seyJidWZmZXIiOjAsImJ5dGVMZW5ndGgiOjQ4LCJieXRlT2Zmc2V0Ijo0OCwidGFyZ2V0IjozNDk2Mn0seyJidWZmZXIiOjAsImJ5dGVMZW5ndGgiOjEyLCJieXRlT2Zmc2V0Ijo5NiwidGFyZ2V0IjozNDk2M31dLCJidWZmZXJzIjpbeyJieXRlTGVuZ3RoIjoxMDh9XSwibWVzaGVzIjpbeyJwcmltaXRpdmVzIjpbeyJhdHRyaWJ1dGVzIjp7Ik5PUk1BTCI6MSwiUE9TSVRJT04iOjB9LCJpbmRpY2VzIjoyfV19XSwibm9kZXMiOlt7Im1lc2giOjB9XSwic2NlbmUiOjAsInNjZW5lcyI6W3sibm9kZXMiOlswXX1dfWwAAABCSU4AAAAAAAAAAAAAAAAAAACAPwAAAAAAAAAAAACAPwAAgD8AAAAAAAAAAAAAgD8AAAAAAAAAAAAAAAAAAIA/AAAAAAAAAAAAAIA/AAAAAAAAAAAAAIA/AAAAAAAAAAAAAIA/AAABAAIAAAACAAMA';
+const RIGGED_GLB = 'Z2xURgIAAACwBwAAMAYAAEpTT057ImFjY2Vzc29ycyI6W3siYnVmZmVyVmlldyI6MCwiY29tcG9uZW50VHlwZSI6NTEyNiwiY291bnQiOjQsIm1heCI6WzUwLDE3MCwwXSwibWluIjpbLTUwLDAsMF0sInR5cGUiOiJWRUMzIn0seyJidWZmZXJWaWV3IjoxLCJjb21wb25lbnRUeXBlIjo1MTI2LCJjb3VudCI6NCwidHlwZSI6IlZFQzMifSx7ImJ1ZmZlclZpZXciOjIsImNvbXBvbmVudFR5cGUiOjUxMjEsImNvdW50Ijo0LCJ0eXBlIjoiVkVDNCJ9LHsiYnVmZmVyVmlldyI6MywiY29tcG9uZW50VHlwZSI6NTEyNiwiY291bnQiOjQsInR5cGUiOiJWRUM0In0seyJidWZmZXJWaWV3Ijo0LCJjb21wb25lbnRUeXBlIjo1MTI2LCJjb3VudCI6MiwidHlwZSI6Ik1BVDQifSx7ImJ1ZmZlclZpZXciOjUsImNvbXBvbmVudFR5cGUiOjUxMjYsImNvdW50IjoyLCJtYXgiOlsxXSwibWluIjpbMF0sInR5cGUiOiJTQ0FMQVIifSx7ImJ1ZmZlclZpZXciOjYsImNvbXBvbmVudFR5cGUiOjUxMjYsImNvdW50IjoyLCJ0eXBlIjoiVkVDNCJ9LHsiYnVmZmVyVmlldyI6NywiY29tcG9uZW50VHlwZSI6NTEyMywiY291bnQiOjYsInR5cGUiOiJTQ0FMQVIifV0sImFuaW1hdGlvbnMiOlt7ImNoYW5uZWxzIjpbeyJzYW1wbGVyIjowLCJ0YXJnZXQiOnsibm9kZSI6MiwicGF0aCI6InJvdGF0aW9uIn19XSwic2FtcGxlcnMiOlt7ImlucHV0Ijo1LCJvdXRwdXQiOjZ9XX1dLCJhc3NldCI6eyJ2ZXJzaW9uIjoiMi4wIn0sImJ1ZmZlclZpZXdzIjpbeyJidWZmZXIiOjAsImJ5dGVMZW5ndGgiOjQ4LCJieXRlT2Zmc2V0IjowLCJ0YXJnZXQiOjM0OTYyfSx7ImJ1ZmZlciI6MCwiYnl0ZUxlbmd0aCI6NDgsImJ5dGVPZmZzZXQiOjQ4LCJ0YXJnZXQiOjM0OTYyfSx7ImJ1ZmZlciI6MCwiYnl0ZUxlbmd0aCI6MTYsImJ5dGVPZmZzZXQiOjk2LCJ0YXJnZXQiOjM0OTYyfSx7ImJ1ZmZlciI6MCwiYnl0ZUxlbmd0aCI6NjQsImJ5dGVPZmZzZXQiOjExMiwidGFyZ2V0IjozNDk2Mn0seyJidWZmZXIiOjAsImJ5dGVMZW5ndGgiOjEyOCwiYnl0ZU9mZnNldCI6MTc2fSx7ImJ1ZmZlciI6MCwiYnl0ZUxlbmd0aCI6OCwiYnl0ZU9mZnNldCI6MzA0fSx7ImJ1ZmZlciI6MCwiYnl0ZUxlbmd0aCI6MzIsImJ5dGVPZmZzZXQiOjMxMn0seyJidWZmZXIiOjAsImJ5dGVMZW5ndGgiOjEyLCJieXRlT2Zmc2V0IjozNDQsInRhcmdldCI6MzQ5NjN9XSwiYnVmZmVycyI6W3siYnl0ZUxlbmd0aCI6MzU2fV0sIm1lc2hlcyI6W3sicHJpbWl0aXZlcyI6W3siYXR0cmlidXRlcyI6eyJKT0lOVFNfMCI6MiwiTk9STUFMIjoxLCJQT1NJVElPTiI6MCwiV0VJR0hUU18wIjozfSwiaW5kaWNlcyI6N31dfV0sIm5vZGVzIjpbeyJjaGlsZHJlbiI6WzFdLCJuYW1lIjoiQXJtYXR1cmUiLCJzY2FsZSI6WzAuMDEsMC4wMSwwLjAxXX0seyJjaGlsZHJlbiI6WzJdLCJuYW1lIjoiSGlwcyJ9LHsibmFtZSI6IkhlYWQiLCJ0cmFuc2xhdGlvbiI6WzAsMTAwLDBdfSx7Im1lc2giOjAsIm5hbWUiOiJCb2R5Iiwic2tpbiI6MH1dLCJzY2VuZSI6MCwic2NlbmVzIjpbeyJub2RlcyI6WzAsM119XSwic2tpbnMiOlt7ImludmVyc2VCaW5kTWF0cmljZXMiOjQsImpvaW50cyI6WzEsMl0sInNrZWxldG9uIjoxfV19ICBkAQAAQklOAAAASMIAAAAAAAAAAAAASEIAAAAAAAAAAAAASEIAACpDAAAAAAAASMIAACpDAAAAAAAAAAAAAAAAAACAPwAAAAAAAAAAAACAPwAAAAAAAAAAAACAPwAAAAAAAAAAAACAPwAAAAAAAAAAAQAAAAEAAAAAAIA/AAAAAAAAAAAAAAAAAACAPwAAAAAAAAAAAAAAAAAAgD8AAAAAAAAAAAAAAAAAAIA/AAAAAAAAAAAAAAAAAACAPwAAAAAAAAAAAAAAAAAAAAAAAIA/AAAAAAAAAAAAAAAAAAAAAAAAgD8AAAAAAAAAAAAAAAAAAAAAAACAPwAAgD8AAAAAAAAAAAAAAAAAAAAAAACAPwAAAAAAAAAAAAAAAAAAAAAAAIA/AAAAAAAAAAAAAMjCAAAAAAAAgD8AAAAAAACAPwAAAAAAAAAAAAAAAAAAgD8AAAAAAAAAAPQENT/0BDU/AAABAAIAAAACAAMA';
 
 requireFake();
 const ENGINES = (process.env.ENGINES || 'chromium,webkit').split(',').map((item) => item.trim()).filter(Boolean);
@@ -31,18 +40,30 @@ async function run(engine) {
   await h.openSession(session.id);
   await page.evaluate(() => { window.__navigations = 0; window.addEventListener('beforeunload', () => { window.__navigations += 1; }); });
 
-  const transfer = (kinds) => page.evaluateHandle(async (kinds) => {
+  const transfer = (kinds, sizes = {}) => page.evaluateHandle(async ([kinds, sizes, plain, rigged]) => {
+    const bytes = (base64) => Uint8Array.from(atob(base64), (char) => char.charCodeAt(0));
     const dt = new DataTransfer();
-    if (kinds.includes('png')) {
+    for (const [kind, color] of [['png', '#3366cc'], ['png2', '#cc6633']]) {
+      if (!kinds.includes(kind)) continue;
       const canvas = document.createElement('canvas'); canvas.width = 64; canvas.height = 48;
-      const context = canvas.getContext('2d'); context.fillStyle = '#3366cc'; context.fillRect(0, 0, 64, 48);
+      const context = canvas.getContext('2d'); context.fillStyle = color; context.fillRect(0, 0, 64, 48);
       const blob = await new Promise((resolve) => canvas.toBlob(resolve, 'image/png'));
-      dt.items.add(new File([blob], 'blue.png', { type: 'image/png' }));
+      dt.items.add(new File([blob], `${kind}.png`, { type: 'image/png' }));
     }
-    if (kinds.includes('glb')) dt.items.add(new File(['glTF'], 'model.glb', { type: '' }));
+    if (kinds.includes('glb')) dt.items.add(new File([bytes(plain)], 'model.glb', { type: '' }));
+    if (kinds.includes('rigged')) dt.items.add(new File([bytes(rigged)], 'rigged.glb', { type: 'model/gltf-binary' }));
+    if (kinds.includes('badglb')) dt.items.add(new File(['glTF'], 'broken.glb', { type: '' }));
+    if (kinds.includes('fbx')) dt.items.add(new File(['x'], 'rig.fbx', { type: '' }));
+    if (kinds.includes('usdz')) dt.items.add(new File(['x'], 'toy.usdz', { type: 'model/vnd.usdz+zip' }));
+    if (kinds.includes('huge')) {
+      // Over the ceiling without allocating it: the page reads `size` (the upload is never reached).
+      const huge = new File(['x'], 'huge.glb', { type: '' });
+      Object.defineProperty(huge, 'size', { value: sizes.limit + 1 });
+      dt.items.add(huge);
+    }
     if (kinds.includes('text')) dt.setData('text/plain', 'layer');
     return dt;
-  }, kinds);
+  }, [kinds, sizes, PLAIN_GLB, RIGGED_GLB]);
   const fire = (type, x, y, dt) => page.evaluate(([type, x, y, dt]) => {
     const event = new DragEvent(type, { bubbles: true, cancelable: true, clientX: x, clientY: y, dataTransfer: dt });
     (document.elementFromPoint(x, y) || document.body).dispatchEvent(event);
@@ -59,6 +80,8 @@ async function run(engine) {
   const taken = await fire('dragover', 100, 400, files);
   rec(taken && await layerShown(), label('LAYER 外部文件 dragover 被接管并出现提示层'));
   rec(await state('chat') === 'active' && await state('board') === 'standby', label('LAYER 指针在对话侧：对话强调、画板待命'));
+  const modelHints = [await h.tid('window-drop-model-hint-chat').innerText().catch(() => ''), await h.tid('window-drop-model-hint-board').innerText().catch(() => '')];
+  rec(modelHints.every((line) => line.includes('3D')), label('LAYER 两块都写出 3D 模型松开即导入（拖动时拿不到文件名，对所有文件拖拽都写）'), modelHints.join(' | '));
   await fire('dragover', 1000, 20, files);
   rec(await state('board') === 'active' && await state('chat') === 'standby', label('LAYER 指针移到顶栏右半：画板强调、对话待命'));
   await h.shot(`window-drop-${engine}`);
@@ -82,14 +105,86 @@ async function run(engine) {
   await fire('drop', 1250, 400, await transfer(['png']));
   await sleep(2500);
   rec(await layers() === before + 1, label('BOARD 图片落在右侧栏：放入画板'));
-  await fire('drop', 1000, 20, await transfer(['png', 'glb']));
+  await fire('drop', 1000, 20, await transfer(['png']));
   await sleep(2500);
-  const mixed = await toasts();
-  rec(await layers() === before + 2 && mixed.some((line) => line.includes('model.glb')) && !mixed.some((line) => /不支持|unsupported/i.test(line)),
-    label('BOARD 图片加 .glb：图片放入，.glb 给出文案且无图片校验报错'), mixed.join(' / '));
-  const onChat = await fire('drop', 200, 300, await transfer(['glb']));
-  const onBoard = await fire('drop', 900, 400, await transfer(['glb']));
-  rec(onChat && onBoard, label('BOARD 单独的 .glb 在对话侧与画板侧都被接管'));
+  rec(await layers() === before + 2, label('BOARD 图片落在顶栏右半：放入画板'));
+  // IMPORT
+  const limit = await page.evaluate(async () => { const body = await (await fetch('/api/v1/schema')).json(); return (body.schema || body).runtime.input_assets.model_import.max_bytes; });
+  const imports = async () => (await h.tasksOf(session.id)).filter((task) => task.capability === 'model-import');
+  const succeeded = async () => (await imports()).filter((task) => task.state === 'SUCCEEDED');
+  const uploads = [];
+  page.on('request', (request) => { if (request.method() === 'POST' && /\/api\/v1\/assets/.test(request.url()) && request.url().includes('purpose=model_import')) uploads.push(request.url()); });
+  const stage3d = () => h.tid('stage-3d').count();
+  const lastObject = () => page.evaluate((sessionId) => {
+    const key = Object.keys(localStorage).find((name) => name.endsWith(sessionId) && name.includes('last-object'));
+    return key ? JSON.parse(localStorage.getItem(key)).taskId : null;
+  }, session.id);
+  const noImageError = (lines) => !lines.some((line) => /不支持|unsupported|不是图片|not a picture|校验/i.test(line));
+  // The first toast that holds every needle (the "importing" toast of the same file is replaced by its result, so wait for the result's words).
+  const toastNow = async (needles, seconds = 30) => (await h.waitFor(async () => (await toasts()).find((line) => [].concat(needles).every((needle) => line.includes(needle))), seconds, 500)) || '';
+
+  // IMPORT-A 画板已挂载（画布模式），.glb 落在右侧栏：被接管、导入成功、舞台打开
+  rec(await stage3d() === 0 && (await layers()) >= 0, label('IMPORT-A 起点是画布模式（画板已挂载）'));
+  const onBoardGlb = await fire('drop', 900, 400, await transfer(['glb']));
+  rec(onBoardGlb, label('IMPORT-A .glb 落在画板侧被接管（preventDefault）'));
+  const openedA = await toastNow(['已在画板中打开', 'model.glb']);
+  rec(openedA.includes('model.glb'), label('IMPORT-A 导入成功并提示“已在画板中打开”'), openedA);
+  rec(await h.waitFor(async () => (await stage3d()) > 0, 20), label('IMPORT-A 舞台打开该模型（3D 模式，画板随之卸载）'));
+  const afterA = await imports();
+  rec(afterA.length === 1 && afterA[0].state === 'SUCCEEDED', label('IMPORT-A 恰有一个导入 Task 且已成功'), JSON.stringify(afterA.map((task) => task.state)));
+  rec(noImageError(await toasts()), label('IMPORT-A 没有图片校验报错'), (await toasts()).join(' / '));
+  await h.shot(`window-drop-import-${engine}`);
+
+  // IMPORT-B 3D 模式（画板未挂载），带骨骼与动画的 .glb 落在输入区：导入成功，提示已忽略骨骼与动画
+  const box = await h.tid('studio-composer').boundingBox();
+  const onComposer = await fire('drop', Math.round(box.x + box.width / 2), Math.round(box.y + box.height / 2), await transfer(['rigged']));
+  rec(onComposer, label('IMPORT-B .glb 落在输入区被接管'));
+  const openedB = await toastNow(['已在画板中打开', 'rigged.glb']);
+  rec(openedB !== '', label('IMPORT-B 带骨骼与动画的 .glb 导入成功并提示已在画板中打开'), openedB);
+  rec(await h.waitFor(async () => (await toasts()).some((line) => line.includes('已忽略骨骼与动画')), 20, 500) === true, label('IMPORT-B 提示“已忽略骨骼与动画”'));
+  rec(await h.waitFor(async () => (await succeeded()).length === 2, 20), label('IMPORT-B 第二个导入 Task 成功'));
+  rec(await h.tid('composer-attachment-chip').count() === attachedBefore + 1, label('IMPORT-B 输入区没有出现 3D 附件（附件数不变）'));
+  rec(noImageError(await toasts()), label('IMPORT-B 没有图片校验报错'), (await toasts()).join(' / '));
+
+  // IMPORT-C 消息列表空白处混合图片加 .glb：图片成为附件（3D 模式没有画板，改为附件），.glb 导入
+  const attachedC = await h.tid('composer-attachment-chip').count();
+  // A different picture from the one attached earlier: the same picture again is only highlighted, not added twice.
+  await fire('drop', 200, 300, await transfer(['png2', 'glb']));
+  rec(await h.waitFor(async () => (await succeeded()).length === 3, 30), label('IMPORT-C 混合拖入：.glb 导入成功'));
+  rec(await h.waitFor(async () => (await h.tid('composer-attachment-chip').count()) === attachedC + 1, 10), label('IMPORT-C 混合拖入：图片成为输入区附件'));
+
+  // IMPORT-D 两个 .glb 同时拖入：依次导入，不并发抢占舞台
+  const importsBefore = (await imports()).length;
+  await fire('drop', 900, 400, await transfer(['glb', 'rigged']));
+  const both = await h.waitFor(async () => { const list = await imports(); return list.length === importsBefore + 2 && list.every((task) => task.state === 'SUCCEEDED') ? list : null; }, 40);
+  rec(!!both, label('IMPORT-D 两个 .glb 都导入成功'));
+  if (both) {
+    const [earlier, later] = [...both].sort((x, y) => new Date(x.created_at) - new Date(y.created_at)).slice(-2);
+    const ended = new Date(earlier.finished_at || earlier.updated_at);
+    rec(new Date(later.created_at) >= ended, label('IMPORT-D 后一个在前一个结束之后才开始（依次，不并发）'), `${earlier.finished_at || earlier.updated_at} <= ${later.created_at}`);
+    rec(await h.waitFor(async () => (await lastObject()) === later.id, 15), label('IMPORT-D 最后一个成功的成为当前对象'), `${await lastObject()} vs ${later.id}`);
+  }
+
+  // IMPORT-E 不在 Schema 清单里的格式（.fbx、.usdz）：写明支持格式与上限，不发起上传
+  const uploadsBefore = uploads.length;
+  const unsupported = await fire('drop', 200, 300, await transfer(['fbx', 'usdz']));
+  const unsupportedToast = await toastNow(['rig.fbx', 'GLB'], 10);
+  rec(unsupported && unsupportedToast.includes('GLB') && unsupportedToast.includes('MB'), label('IMPORT-E .fbx/.usdz 被接管并给出写明支持格式与上限的文案'), unsupportedToast);
+  rec(uploads.length === uploadsBefore, label('IMPORT-E 不发起上传'));
+
+  // IMPORT-F 超出体积上限：写明上限，不发起上传
+  await fire('drop', 900, 400, await transfer(['huge'], { limit }));
+  const hugeToast = await toastNow(['huge.glb', 'MB'], 10);
+  rec(hugeToast.includes('MB') && hugeToast.includes('GLB') && uploads.length === uploadsBefore, label('IMPORT-F 超限文件给出写明上限的文案且不上传'), hugeToast);
+
+  // IMPORT-G 内容不合法的 .glb：失败文案点名文件，再拖一个合法文件一步继续
+  const okBefore = (await succeeded()).length;
+  await fire('drop', 900, 400, await transfer(['badglb']));
+  const brokenToast = await toastNow(['没有导入', 'broken.glb'], 30);
+  rec(/没有导入/.test(brokenToast), label('IMPORT-G 内容不合法的 .glb 给出失败文案'), brokenToast);
+  await fire('drop', 900, 400, await transfer(['glb']));
+  rec(await h.waitFor(async () => (await succeeded()).length === okBefore + 1, 30), label('IMPORT-G 再拖一个合法文件一步继续，导入成功'));
+
   rec(await page.evaluate(() => window.__navigations) === 0, label('页面没有发生跳转'));
   await ctx.close();
   await browser.close();

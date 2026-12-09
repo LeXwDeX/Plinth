@@ -34,9 +34,21 @@ describe('window-wide drop wiring (#954)', () => {
     expect(board).not.toContain("filter((file) => file.type.startsWith('image/'));\n      if (files.length === 0) return;\n      event.preventDefault();");
   });
 
+  it('#955: the board takes a 3D drop (preventDefault first) and hands it to the import; the shell registers that import once', () => {
+    // The board's drop handler takes every outside file drop before it looks at what the files are.
+    const takeIndex = board.indexOf('if (!isExternalFileDrag(event.dataTransfer?.types)) return;\n      event.preventDefault();');
+    expect(takeIndex).toBeGreaterThan(0);
+    expect(board.indexOf('models: (files) => { deliverDroppedModels(dropContext.current.schema, files); }')).toBeGreaterThan(takeIndex);
+    expect(shell).toContain('registerModelDropTarget({ accept: (files) => { void importDroppedModels(schema, files); } })');
+    expect(shell.match(/registerModelDropTarget\(/g)).toHaveLength(1);
+  });
+
   it('declares every drop text in both bundles', () => {
     const keys = ['chat_title', 'chat_hint', 'board_title', 'board_hint', 'board_unavailable_hint', 'board_fallback',
-      'unsupported', 'unsupported_one', 'locked', 'field_disabled', 'no_session', 'field_intent', 'field_disabled_intent'].map((key) => `ui.studio.window_drop.${key}`);
+      'unsupported', 'unsupported_one', 'locked', 'field_disabled', 'no_session', 'field_intent', 'field_disabled_intent',
+      'model_hint', 'format_separator', 'unsupported_model', 'unsupported_model_one', 'model_too_large', 'model_too_large_one', 'model_importing', 'model_opened',
+      'model_imported_elsewhere', 'model_continues_elsewhere', 'model_queued', 'model_imported_held', 'model_imported', 'model_failed', 'model_failed_plain',
+      'model_unavailable'].map((key) => `ui.studio.window_drop.${key}`);
     for (const key of keys) {
       expect(zh[key], key).toBeTruthy();
       expect(en[key], key).toBeTruthy();
@@ -44,5 +56,14 @@ describe('window-wide drop wiring (#954)', () => {
     // The count texts keep their placeholders in both languages.
     expect(zh['ui.studio.window_drop.unsupported']).toContain('{count}');
     expect(en['ui.studio.window_drop.unsupported']).toContain('{filename}');
+    // #955: the texts that say what can be dropped read the Schema's formats and ceiling (placeholders, not a copy of them).
+    for (const bundle of [zh, en]) {
+      for (const key of ['unsupported_model', 'unsupported_model_one', 'model_too_large', 'model_too_large_one']) {
+        expect(bundle[`ui.studio.window_drop.${key}`], key).toContain('{formats}');
+        expect(bundle[`ui.studio.window_drop.${key}`], key).toContain('{limit}');
+        expect(bundle[`ui.studio.window_drop.${key}`], key).not.toMatch(/GLB|PLY|\d+ ?MB/);
+      }
+      expect(bundle['ui.studio.window_drop.model_failed']).toContain('{reason}');
+    }
   });
 });

@@ -16,6 +16,7 @@ import {
   mayNotify,
   readNoticePermission,
   scanTasks,
+  taskFailedToastId,
   type NoticeOutcome,
 } from '@/lib/workspace/completion-notice';
 import { resolveErrorText } from '@/lib/workspace/task-projection';
@@ -57,7 +58,7 @@ export function useTaskCompletionNotice(): void {
           const reason = resolveErrorText(schema.content.messages, failure?.detail || liveError || '', text('ui.workspace.tasks.error_title'));
           const capability = capabilityLabels.get(task.capability) ?? task.capability;
           toast.error(text('ui.workspace.notice.failed'), {
-            id: `task-failed-${task.taskId}`,
+            id: taskFailedToastId(task.taskId),
             description: task.prompt ? `${task.prompt} · ${reason}` : `${capability} · ${reason}`,
             duration: schema.runtime.frontend.toaster.duration_milliseconds,
             closeButton: true,

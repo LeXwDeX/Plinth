@@ -1,12 +1,16 @@
-import { schemaCountMessage, type ProductSchema } from '@/lib/product-schema';
+import { toast } from 'sonner';
+
+import { schemaCountMessage, schemaText, type ProductSchema } from '@/lib/product-schema';
 import { hasCanvasDrag } from '@/lib/workspace/canvas-drag';
+import { isImportModelFile, modelImportProfile, modelImportTextValues } from '@/lib/workspace/model-import-files';
 
 /**
  * Files dropped from outside the page, anywhere in the window (#954). Without a receiver the browser opens the
  * file and replaces the workspace, so the studio takes every such drop: the left of the chat edge belongs to the
  * chat (attachments), the rest to the canvas. This file holds the rules shared by the window-wide manager and
- * the local receivers (composer, canvas): what counts as a file drag, how a drop is split into pictures and the
- * rest, where the edge between the two areas is, and the two receivers the manager hands the files to.
+ * the local receivers (composer, canvas): what counts as a file drag, how a drop is split into pictures, 3D models
+ * to import (#955) and the rest, where the edge between the areas is, and the receivers the manager hands the
+ * files to.
  */
 
 export type DropZone = 'chat' | 'board';
@@ -69,13 +73,22 @@ export function localDropReceiverAt(target: EventTarget | null): LocalDropReceiv
   return { intent, rect: { left, top, width, height } };
 }
 
+/**
+ * The toast ID of the "no open session" refusal of a drop. One drop can be refused twice for it (its pictures by the
+ * chat, its 3D files by the import, #955); under one ID the person reads it once.
+ */
+export const NO_SESSION_DROP_TOAST_ID = 'window-drop-no-session';
+
 export interface SplitDrop {
   images: File[];
-  /** Everything that is not a picture; the drop reports it instead of swallowing it. */
+  /** 3D files of a format the Schema lists for import (#955); they are imported, not attached. */
+  models: File[];
+  /** Everything else; the drop reports it instead of swallowing it. */
   rejected: File[];
 }
 
 type ImageConversions = ProductSchema['runtime']['frontend']['image_upload']['conversions'];
+type DropSchema = Pick<ProductSchema, 'runtime'>;
 
 /**
  * A picture by its media type, or by a conversion rule's extension (a `.dib` or `.bmp` often arrives with no
@@ -88,13 +101,20 @@ function isDroppedPicture(file: File, conversions: ImageConversions | undefined)
 }
 
 /**
- * Pictures and the rest, order kept. `DataTransfer.files` is read-only, so one drop can only be split by
- * handing each part to its own receiver. Whether a picture is acceptable (type list, size, pixels) is the
- * upload path's check, not this one's.
+ * Pictures, 3D models and the rest, order kept inside each. `DataTransfer.files` is read-only, so one drop can only
+ * be split by handing each part to its own receiver. A model is told by its extension against the Schema's import
+ * formats and before the picture check, which would otherwise see a 3D file the browser labelled `image/*` as a
+ * picture (the server reads the extension first as well, #953). Whether a picture is acceptable (type list, size,
+ * pixels) is the upload path's check, not this one's; a model's size is the import's.
  */
-export function splitDroppedFiles(files: ArrayLike<File> | null | undefined, conversions?: ImageConversions): SplitDrop {
-  const split: SplitDrop = { images: [], rejected: [] };
-  for (const file of Array.from(files ?? [])) (isDroppedPicture(file, conversions) ? split.images : split.rejected).push(file);
+export function splitDroppedFiles(files: ArrayLike<File> | null | undefined, schema?: DropSchema): SplitDrop {
+  const split: SplitDrop = { images: [], models: [], rejected: [] };
+  const profile = schema ? modelImportProfile(schema) : undefined;
+  const conversions = schema?.runtime.frontend.image_upload.conversions;
+  for (const file of Array.from(files ?? [])) {
+    if (isImportModelFile(file, profile)) split.models.push(file);
+    else (isDroppedPicture(file, conversions) ? split.images : split.rejected).push(file);
+  }
   return split;
 }
 
@@ -103,22 +123,33 @@ export function dropZoneAt(clientX: number, chatRight: number | null): DropZone 
   return chatRight !== null && clientX < chatRight ? 'chat' : 'board';
 }
 
-/** The one place a drop is split: pictures go to `images`, the rest to `rejected`; an empty part is not called. */
+/**
+ * The one place a drop is split (#954, #955): pictures go to `images`, 3D models to `models`, the rest to `rejected`;
+ * an empty part is not called. A receiver that does not import models (a three-view slot, a picture field) passes no
+ * `models`, and the models are then reported with the rest instead of being dropped unseen.
+ */
 export function routeDroppedFiles(
   files: ArrayLike<File> | null | undefined,
-  deliver: { images: (files: File[]) => void; rejected: (files: File[]) => void },
-  conversions?: ImageConversions,
+  deliver: { images: (files: File[]) => void; rejected: (files: File[]) => void; models?: (files: File[]) => void },
+  schema?: DropSchema,
 ): void {
-  const { images, rejected } = splitDroppedFiles(files, conversions);
+  const { images, models, rejected } = splitDroppedFiles(files, schema);
   if (images.length > 0) deliver.images(images);
-  if (rejected.length > 0) deliver.rejected(rejected);
+  if (models.length > 0 && deliver.models) deliver.models(models);
+  const unhandled = deliver.models ? rejected : [...rejected, ...models];
+  if (unhandled.length > 0) deliver.rejected(unhandled);
 }
 
-/** The Schema text that says which dropped files were ignored; plural by the active locale. */
-export function unsupportedDropText(schema: ProductSchema, rejected: readonly File[]): string {
-  return schemaCountMessage(schema, 'ui.studio.window_drop.unsupported', rejected.length, {
+/**
+ * The Schema text that says which dropped files were ignored; plural by the active locale. Where models are
+ * imported (`importsModels`), it also names what can be dropped (the formats and the ceiling of the Schema).
+ */
+export function unsupportedDropText(schema: ProductSchema, rejected: readonly File[], importsModels = false): string {
+  // Without a declared import there are no formats or ceiling to name: the picture-only text, not empty placeholders.
+  return schemaCountMessage(schema, importsModels && modelImportProfile(schema) ? 'ui.studio.window_drop.unsupported_model' : 'ui.studio.window_drop.unsupported', rejected.length, {
     count: rejected.length,
     filename: rejected[0]?.name ?? '',
+    ...modelImportTextValues(schema),
   });
 }
 
@@ -137,11 +168,17 @@ export interface BoardDropTarget {
   accept: (files: File[], point: { x: number; y: number }) => void;
 }
 
+export interface ModelDropTarget {
+  /** Imports the 3D files one after another and says what happened; the drop does not wait for it. */
+  accept: (files: File[]) => void;
+}
+
 // One receiver per area, registered by the component that owns the state behind it. The board receiver is
 // absent whenever no canvas is ready: a 3D model on the stage, but also a canvas still loading or switching
 // sessions; the manager reads the stage itself before saying which.
 let chatTarget: ChatDropTarget | null = null;
 let boardTarget: BoardDropTarget | null = null;
+let modelTarget: ModelDropTarget | null = null;
 const listeners = new Set<() => void>();
 const notify = () => listeners.forEach((listener) => listener());
 
@@ -158,8 +195,20 @@ function register<T>(set: (value: T | null) => void, get: () => T | null, value:
 
 export const registerChatDropTarget = (target: ChatDropTarget) => register((value) => { chatTarget = value; }, () => chatTarget, target);
 export const registerBoardDropTarget = (target: BoardDropTarget) => register((value) => { boardTarget = value; }, () => boardTarget, target);
+export const registerModelDropTarget = (target: ModelDropTarget) => register((value) => { modelTarget = value; }, () => modelTarget, target);
 export const getChatDropTarget = (): ChatDropTarget | null => chatTarget;
 export const getBoardDropTarget = (): BoardDropTarget | null => boardTarget;
+export const getModelDropTarget = (): ModelDropTarget | null => modelTarget;
+
+/**
+ * Hands dropped 3D files to the import (#955). Every receiver that takes a drop (the window-wide manager, the composer,
+ * the canvas) calls this one function for its models, so a 3D file is imported wherever it lands. Without a registered
+ * import the files are said to be unavailable, never dropped unseen.
+ */
+export function deliverDroppedModels(schema: ProductSchema, files: File[]): void {
+  if (modelTarget) modelTarget.accept(files);
+  else toast.error(schemaText(schema, 'ui.studio.window_drop.model_unavailable'));
+}
 
 /** For `useSyncExternalStore`: whether the board receiver exists is shown on the hint. */
 export function subscribeDropTargets(listener: () => void): () => void {

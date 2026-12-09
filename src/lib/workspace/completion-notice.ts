@@ -8,6 +8,12 @@ import type { TaskStateSchema } from '@/lib/product-schema';
 
 export type NoticeOutcome = 'done' | 'failed';
 
+/**
+ * The toast ID of a failed task's notice. A flow that reports its own task's failure in its own words (the 3D drop
+ * import, #955) uses the same ID, so one failure is said once and the more specific words win.
+ */
+export const taskFailedToastId = (taskId: string): string => `task-failed-${taskId}`;
+
 export interface NoticeTask {
   taskId: string;
   terminal: boolean;

@@ -4,8 +4,8 @@ import defaultCatalog from '../../../internal/catalog/default_catalog.json';
 import type { ProductSchema } from '@/lib/product-schema';
 import { CANVAS_ITEM_MIME } from '@/lib/workspace/canvas-drag';
 import {
-  dropZoneAt, getBoardDropTarget, getChatDropTarget, isExternalFileDrag, registerBoardDropTarget, registerChatDropTarget,
-  routeDroppedFiles, splitDroppedFiles, unsupportedDropText,
+  deliverDroppedModels, dropZoneAt, getBoardDropTarget, getChatDropTarget, getModelDropTarget, isExternalFileDrag, registerBoardDropTarget,
+  registerChatDropTarget, registerModelDropTarget, routeDroppedFiles, splitDroppedFiles, unsupportedDropText,
 } from './window-drop';
 
 const schema = defaultCatalog.application as unknown as ProductSchema;
@@ -26,15 +26,15 @@ describe('window-wide drop (#954)', () => {
   });
 
   it('splits a mixed drop into pictures and files that are not pictures, keeping order', () => {
-    expect(splitDroppedFiles([png, glb, jpg, pdf])).toEqual({ images: [png, jpg], rejected: [glb, pdf] });
-    expect(splitDroppedFiles([])).toEqual({ images: [], rejected: [] });
+    // Without a Schema nothing is known as a model: the 3D file is just a file that is not a picture.
+    expect(splitDroppedFiles([png, glb, jpg, pdf])).toEqual({ images: [png, jpg], models: [], rejected: [glb, pdf] });
+    expect(splitDroppedFiles([])).toEqual({ images: [], models: [], rejected: [] });
   });
 
   it('counts a file with no media type as a picture when a Schema conversion takes its extension', () => {
     const dib = new File(['x'], 'scan.DIB', { type: '' });
-    const conversions = schema.runtime.frontend.image_upload.conversions;
-    expect(splitDroppedFiles([dib, glb], conversions)).toEqual({ images: [dib], rejected: [glb] });
-    expect(splitDroppedFiles([dib])).toEqual({ images: [], rejected: [dib] });
+    expect(splitDroppedFiles([dib, pdf], schema)).toEqual({ images: [dib], models: [], rejected: [pdf] });
+    expect(splitDroppedFiles([dib])).toEqual({ images: [], models: [], rejected: [dib] });
   });
 
   it('owns the left of the chat edge for the chat and the rest for the board, with no gap', () => {
@@ -67,6 +67,74 @@ describe('window-wide drop (#954)', () => {
     routeDroppedFiles([glb], { images, rejected });
     expect(images).not.toHaveBeenCalled();
     expect(rejected).toHaveBeenCalledTimes(1);
+  });
+
+  describe('3D models to import (#955)', () => {
+    const gltf = new File(['x'], 'scene.GLTF', { type: 'application/octet-stream' });
+    const obj = new File(['x'], 'chair.obj', { type: '' });
+    const fbx = new File(['x'], 'rig.fbx', { type: '' });
+    const usdz = new File(['x'], 'toy.usdz', { type: 'model/vnd.usdz+zip' });
+    const asImage = new File(['x'], 'trick.glb', { type: 'image/png' });
+    const profile = schema.runtime.input_assets.model_import!;
+
+    it('tells a model by its extension against the Schema list, whatever the media type says', () => {
+      expect(splitDroppedFiles([png, glb, gltf, obj, jpg, pdf], schema)).toEqual({ images: [png, jpg], models: [glb, gltf, obj], rejected: [pdf] });
+      // A 3D file a browser labels image/png is still a model (the server reads the extension first, #953).
+      expect(splitDroppedFiles([asImage], schema)).toEqual({ images: [], models: [asImage], rejected: [] });
+    });
+
+    it('takes the formats from the Schema: .fbx and .usdz are unsupported until the Schema lists them, then taken without a code change', () => {
+      expect(profile.formats.map((format) => format.extension)).not.toContain('.fbx');
+      expect(splitDroppedFiles([fbx, usdz], schema)).toEqual({ images: [], models: [], rejected: [fbx, usdz] });
+      const withFbx = {
+        runtime: { ...schema.runtime, input_assets: { ...schema.runtime.input_assets, model_import: { ...profile, formats: [...profile.formats, { id: 'fbx', extension: '.fbx', media_type: 'model/fbx' }] } } },
+      } as ProductSchema;
+      expect(splitDroppedFiles([fbx, usdz], withFbx)).toEqual({ images: [], models: [fbx], rejected: [usdz] });
+      // A Schema with no import declared knows no models at all.
+      const noImport = { runtime: { ...schema.runtime, input_assets: { ...schema.runtime.input_assets, model_import: undefined } } } as ProductSchema;
+      expect(splitDroppedFiles([glb], noImport).models).toEqual([]);
+    });
+
+    it('hands the models to their own receiver and everything else as before', () => {
+      const images = vi.fn(); const models = vi.fn(); const rejected = vi.fn();
+      routeDroppedFiles([png, glb, fbx, obj], { images, models, rejected }, schema);
+      expect(images).toHaveBeenCalledWith([png]);
+      expect(models).toHaveBeenCalledWith([glb, obj]);
+      expect(rejected).toHaveBeenCalledWith([fbx]);
+    });
+
+    it('a receiver that imports no models (a slot, a picture field) reports them instead of dropping them unseen', () => {
+      const images = vi.fn(); const rejected = vi.fn();
+      routeDroppedFiles([png, glb, pdf], { images, rejected }, schema);
+      expect(images).toHaveBeenCalledWith([png]);
+      expect(rejected).toHaveBeenCalledWith([pdf, glb]);
+    });
+
+    it('says what can be dropped from the Schema: the formats it lists and its ceiling', () => {
+      const text = unsupportedDropText(schema, [fbx], true);
+      expect(text).toContain('rig.fbx');
+      expect(text).toContain('GLB');
+      expect(text).toContain('PLY');
+      expect(text).toContain('104.85 MB');
+      expect(text).not.toContain('{');
+      expect(unsupportedDropText(schema, [fbx, usdz], true)).toContain('2');
+      // Picture-only receivers keep the picture-only text.
+      expect(unsupportedDropText(schema, [fbx])).not.toContain('GLB');
+    });
+
+    it('a Schema that declares no import keeps the picture-only text, not empty formats and ceiling', () => {
+      const noImport = { ...schema, runtime: { ...schema.runtime, input_assets: { ...schema.runtime.input_assets, model_import: undefined } } } as ProductSchema;
+      expect(unsupportedDropText(noImport, [fbx], true)).toBe(unsupportedDropText(noImport, [fbx]));
+    });
+
+    it('delivers models to the registered import, and says so when none is registered', () => {
+      const accept = vi.fn();
+      const forget = registerModelDropTarget({ accept });
+      deliverDroppedModels(schema, [glb]);
+      expect(accept).toHaveBeenCalledWith([glb]);
+      forget();
+      expect(getModelDropTarget()).toBeNull();
+    });
   });
 
   describe('drop targets', () => {
