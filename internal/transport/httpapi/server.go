@@ -2828,7 +2828,7 @@ func (s *Server) uploadAsset(
 		// the profile reads can be its source. Any other file (a picture, a raw
 		// model format) could never be selected for it, so it is refused now
 		// instead of being registered and failing at selection (#1013).
-		s.writeDomainError(writer, &generation.Error{Code: generation.ErrUnsupportedModelInput, Operation: "upload_input_asset"})
+		s.writeDomainError(writer, &generation.Error{Code: generation.ErrUnsupportedModelInput, Operation: "upload_input_asset", Cause: errors.New("model upload target: the file is not a static model the profile reads")})
 		return
 	}
 	if target != nil {
