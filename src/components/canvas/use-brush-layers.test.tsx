@@ -108,6 +108,38 @@ describe('brush on the unpainted initial layer (#246 phase 2)', () => {
     expect(useCanvasStore.getState().getNodes(SESSION)[0]).toMatchObject({ imageUrl: '', blank: true });
   });
 
+  it('folds the first stroke into the step that created the canvas layer: one undo empties the board (#1002)', async () => {
+    useCanvasStore.setState({ nodesBySession: { [SESSION]: [] } });
+    const hook = mountHook(options(16_777_216));
+    const layer: CanvasNode = { id: 'created', type: 'image', taskId: 'upload', imageUrl: '', x: 0, y: 0, width: 100, height: 100, zIndex: 0, blank: true };
+    expect(useCanvasStore.getState().addCanvasLayer(SESSION, layer)).toBe(true);
+    const node = useCanvasStore.getState().getNodes(SESSION)[0];
+    expect(hook.addStroke(node, { points: [1, 1, 5, 5], erase: false, size: 2, color: '#ff0000' }, { createdLayer: true })).toBe(true);
+    await expect(hook.flushAll()).resolves.toBe(true);
+    expect(useCanvasStore.getState().getNodes(SESSION)[0]).toMatchObject({ id: 'created', imageUrl: '/api/v1/assets/painted' });
+    expect(useCanvasStore.getState()._undoStackBySession[SESSION]).toHaveLength(1);
+    useCanvasStore.getState().undo(SESSION);
+    expect(useCanvasStore.getState().getNodes(SESSION)).toEqual([]);
+    // Redo brings the layer back with the stroke on it, not a blank layer.
+    useCanvasStore.getState().redo(SESSION);
+    expect(useCanvasStore.getState().getNodes(SESSION)[0]).toMatchObject({ id: 'created', imageUrl: '/api/v1/assets/painted' });
+  });
+
+  it('records its own brush step when another step landed between creating the layer and the upload', async () => {
+    useCanvasStore.setState({ nodesBySession: { [SESSION]: [] } });
+    const hook = mountHook(options(16_777_216));
+    const layer: CanvasNode = { id: 'created', type: 'image', taskId: 'upload', imageUrl: '', x: 0, y: 0, width: 100, height: 100, zIndex: 0, blank: true };
+    useCanvasStore.getState().addCanvasLayer(SESSION, layer);
+    const node = useCanvasStore.getState().getNodes(SESSION)[0];
+    hook.addStroke(node, { points: [1, 1, 5, 5], erase: false, size: 2, color: '#ff0000' }, { createdLayer: true });
+    // A text arrives before the upload: undoing it must not take the stroke away with it.
+    useCanvasStore.getState().addNode(SESSION, { id: 'text', type: 'text', taskId: '', imageUrl: '', text: 'hi', x: 0, y: 0, width: 10, height: 10 });
+    await expect(hook.flushAll()).resolves.toBe(true);
+    expect(useCanvasStore.getState()._undoStackBySession[SESSION]).toHaveLength(3);
+    useCanvasStore.getState().undo(SESSION);
+    expect(useCanvasStore.getState().getNodes(SESSION).find((item) => item.id === 'created')).toMatchObject({ imageUrl: '', blank: true });
+  });
+
   it('caps the bitmap of a large canvas at the Schema maximum, keeping the ratio', () => {
     const hook = mountHook(options(1_048_576));
     const node = useCanvasStore.getState().getNodes(SESSION)[0];

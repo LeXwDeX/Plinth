@@ -130,7 +130,7 @@ async function sessionWithPicture(page) {
   await page.keyboard.press('Enter');
   await approveIfAsked(page, () => page.locator('[data-testid=chat-image-result]').count().then((count) => count > 0));
   await page.waitForFunction(() => document.querySelectorAll('[data-testid=chat-image-result]').length > 0, null, { timeout: 90000 });
-  await page.waitForFunction(() => document.querySelectorAll('[data-testid=layer-row]').length >= 2, null, { timeout: 30000 });
+  await page.waitForFunction(() => document.querySelectorAll('[data-testid=layer-row]').length >= 1, null, { timeout: 30000 });
   await page.waitForTimeout(800);
 }
 
@@ -381,11 +381,10 @@ async function inpaintChecks(engine, browser) {
     for (let guard = 0; guard < 10; guard += 1) {
       const rows = layerRows(page);
       const count = await rows.count();
-      // Delete every layer except the blank initial one (#246), which draws nothing.
+      // Delete every layer (#1002: a new canvas has no blank layer; the last delete empties the board and greys
+      // the layers tab, so the rows are gone).
       let deleted = false;
       for (let index = 0; index < count; index += 1) {
-        const label = await rows.nth(index).innerText();
-        if (label.includes(text('ui.canvas.layers.initial_name'))) continue;
         await rows.nth(index).locator('button').first().click();
         await page.keyboard.press('Delete');
         await page.waitForTimeout(300);

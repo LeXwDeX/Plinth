@@ -241,8 +241,8 @@ func TestCanvasPhotoshopKeysPanelsAndSelectionAreSchemaDeclaredAndValidated(t *t
 	}
 	if frontend.PanelTabs.WidthPixels != 300 ||
 		frontend.Brush.MinimumSize != 1 || frontend.Brush.MaximumSize != 200 ||
-		frontend.Artboard.OutsideDim.Opacity <= 0 || len(frontend.Selection.AntsDash) == 0 {
-		t.Fatalf("frontend = %+v %+v %+v", frontend.PanelTabs, frontend.Brush, frontend.Artboard.OutsideDim)
+		len(frontend.Selection.AntsDash) == 0 {
+		t.Fatalf("frontend = %+v %+v", frontend.PanelTabs, frontend.Brush)
 	}
 	// #310: the board mask keeps its own tint, not the lighter marquee/lasso selection tint. #692: the erased
 	// (repainted) area is darkened with the dark --background token, so what is kept stays bright.
@@ -264,8 +264,6 @@ func TestCanvasPhotoshopKeysPanelsAndSelectionAreSchemaDeclaredAndValidated(t *t
 		"long brush up key":      func(a *ApplicationSchema) { a.Canvas.Frontend.Keyboard.BrushSizeUpKey = "]]" },
 		"bad generate shortcut":  func(a *ApplicationSchema) { a.Canvas.Frontend.Keyboard.GenerateShortcut = "hyper+enter" },
 		"bad history shortcut":   func(a *ApplicationSchema) { a.Canvas.Frontend.Keyboard.HistoryPanelShortcut = "" },
-		"dim not a colour":       func(a *ApplicationSchema) { a.Canvas.Frontend.Artboard.OutsideDim.Color = "black" },
-		"dim fully clear":        func(a *ApplicationSchema) { a.Canvas.Frontend.Artboard.OutsideDim.Opacity = 0 },
 		"brush default too big":  func(a *ApplicationSchema) { a.Canvas.Frontend.Brush.DefaultSize = 500 },
 		"no ants dash":           func(a *ApplicationSchema) { a.Canvas.Frontend.Selection.AntsDash = nil },
 		"panel width zero":       func(a *ApplicationSchema) { a.Canvas.Frontend.PanelTabs.WidthPixels = 0 },
@@ -330,7 +328,18 @@ func TestCanvasRatioPixelTiersCoverTieredOfferings(t *testing.T) {
 	}
 }
 
-// #246 phase 2: a new canvas starts with a transparent bitmap layer, and a resize keeps content at a declared anchor.
+// #1002: the area outside the dashed frame is not dimmed, so the Schema declares no veil (colour, opacity or
+// reveal switch) and no copy for one. The decoder rejects unknown fields, so a leftover key would also fail to load.
+func TestCanvasDeclaresNoOutsideDim(t *testing.T) {
+	document := defaultCatalog
+	for _, leftover := range []string{`"outside_dim"`, `"reveal_selected"`} {
+		if bytes.Contains(document, []byte(leftover)) {
+			t.Fatalf("default catalog still declares %s", leftover)
+		}
+	}
+}
+
+// #246 phase 2 (on demand since #1002): the first brush stroke creates a transparent bitmap layer, and a resize keeps content at a declared anchor.
 func TestCanvasInitialLayerAndResizeAnchorAreSchemaDeclared(t *testing.T) {
 	taskCatalog, err := LoadDefault()
 	if err != nil {

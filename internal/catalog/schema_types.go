@@ -1854,7 +1854,7 @@ type CanvasFrontendSchema struct {
 	// 2D output size names exact pixels (the artboard itself is only max_edge units across).
 	ToThreeDLongEdgePixels int                  `json:"to_3d_long_edge_pixels"`
 	Artboard               CanvasArtboardSchema `json:"artboard"`
-	// InitialLayer is the bitmap layer a new canvas starts with (#246 phase 2).
+	// InitialLayer is the blank bitmap layer the first brush stroke creates on demand (#246 phase 2, #1002).
 	InitialLayer CanvasInitialLayerSchema `json:"initial_layer"`
 	Brush        CanvasBrushSchema        `json:"brush"`
 	Selection    CanvasSelectionSchema    `json:"selection"`
@@ -1999,15 +1999,14 @@ type CanvasArtboardSchema struct {
 	FrameStrokeWidth float64                   `json:"frame_stroke_width"`
 	FrameLineDash    []float64                 `json:"frame_line_dash"`
 	Label            CanvasArtboardLabelSchema `json:"label"`
-	// OutsideDim is the translucent veil over everything outside the dashed frame (it never takes pointer events).
-	OutsideDim CanvasOutsideDimSchema `json:"outside_dim"`
 	// Transparency is the checkerboard drawn inside the frame while the exported canvas background is
 	// transparent (#246): the pixel area is visible and so is what will export as alpha 0.
 	Transparency CanvasTransparencySchema `json:"transparency"`
 }
 
-// CanvasInitialLayerSchema declares the bitmap layer a new canvas starts with (#246): a normal, unlocked
-// picture layer covering the canvas that the brush and eraser paint on without inserting a picture first.
+// CanvasInitialLayerSchema declares the bitmap layer the brush creates where no picture is under it (#246;
+// #1002: not when a canvas opens, a new canvas has no layer): a normal, unlocked picture layer covering the
+// canvas that the brush paints on without inserting a picture first. Enabled turns that creation on.
 // Fill is export.transparent_background_value (transparent) or a #rrggbb colour.
 type CanvasInitialLayerSchema struct {
 	Enabled bool   `json:"enabled"`
@@ -2038,15 +2037,6 @@ type CanvasTransparencySchema struct {
 	LightColor string  `json:"light_color"`
 	DarkColor  string  `json:"dark_color"`
 	Opacity    float64 `json:"opacity"`
-}
-
-// CanvasOutsideDimSchema colours the veil outside the artboard; Opacity is 0..1. RevealSelected lets a
-// selected layer outside the artboard show at full brightness: its visible pixels are cut out of the veil
-// while it stays selected (#91). It changes only the board view, never the export.
-type CanvasOutsideDimSchema struct {
-	Color          string  `json:"color"`
-	Opacity        float64 `json:"opacity"`
-	RevealSelected bool    `json:"reveal_selected"`
 }
 
 // CanvasBrushSchema bounds the pixel brush (also the quick-mask brush) in canvas pixels.

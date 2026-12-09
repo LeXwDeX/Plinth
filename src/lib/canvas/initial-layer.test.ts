@@ -2,7 +2,9 @@ import { describe, expect, it } from 'vitest';
 import type { CanvasNode } from '@/store/canvas-store';
 import { artboardContent } from './export-canvas';
 import { artboardIsFree, imageNodePlacement } from './image-placement';
-import { blankBitmapSize, blankLayerFill, brushCreatesCanvasLayer, canvasLayerNode, initialCanvasNodes, initialLayerNode, isBlankLayer, withInitialLayer } from './initial-layer';
+import { brushTargetAt } from './brush-target';
+import * as initialLayerModule from './initial-layer';
+import { blankBitmapSize, blankLayerFill, brushCreatesCanvasLayer, canvasLayerNode, initialLayerNode, isBlankLayer } from './initial-layer';
 import { nodeToRecord, recordToNode } from './node-persistence';
 import { selectedImageLayer } from './selected-layer';
 import catalog from '../../../internal/catalog/default_catalog.json';
@@ -12,7 +14,7 @@ const canvas = catalog.application.canvas as unknown as CanvasProductSchema;
 const frame = { x: -424, y: -624, width: 2048, height: 2048 };
 const options = { fill: 'transparent', name: '画布图层', taskId: 'upload' };
 
-describe('initial bitmap layer (#246 phase 2)', () => {
+describe('blank bitmap layer (#246 phase 2, created on demand since #1002)', () => {
   it('is a normal, unlocked, visible picture layer covering the canvas, with no picture yet', () => {
     const layer = initialLayerNode('layer-1', frame, options, 'transparent');
     expect(layer).toMatchObject({ id: 'layer-1', type: 'image', imageUrl: '', blank: true, name: '画布图层', ...frame, zIndex: 0 });
@@ -23,35 +25,22 @@ describe('initial bitmap layer (#246 phase 2)', () => {
     expect(blankLayerFill(initialLayerNode('l', frame, { ...options, fill: '#ffffff' }, 'transparent'), 'transparent')).toBe('#ffffff');
   });
 
-  it('is added only to a new empty canvas when the Schema enables it', () => {
-    const made = withInitialLayer([], frame, canvas, '画布图层', () => 'new-layer');
-    expect(made).toHaveLength(1);
-    expect(made[0]).toMatchObject({ id: 'new-layer', blank: true, name: '画布图层', width: 2048 });
-    const existing: CanvasNode[] = [{ id: 'x', type: 'text', text: 'hi', imageUrl: '', taskId: '', x: 0, y: 0, width: 10, height: 10, zIndex: 1 }];
-    expect(withInitialLayer(existing, frame, canvas, '画布图层', () => 'n')).toBe(existing);
-    const disabled = { ...canvas, frontend: { ...canvas.frontend, initial_layer: { ...canvas.frontend.initial_layer, enabled: false } } };
-    expect(withInitialLayer([], frame, disabled, '画布图层', () => 'n')).toEqual([]);
+  it('is never added to a canvas when it opens: a new empty canvas starts with no layer (#1002)', () => {
+    // The opening-time helpers are gone; the layer only comes from the first brush stroke.
+    expect('initialCanvasNodes' in initialLayerModule).toBe(false);
+    expect('withInitialLayer' in initialLayerModule).toBe(false);
   });
 
-  it('is added on the first sizing of a new empty canvas only: never to a saved, migrated or captured canvas', async () => {
-    const { resolveCanvasFrame } = await import('./canvas-frame');
-    const newId = () => 'layer';
-    const name = '画布图层';
-    const capture: CanvasNode = { id: 'capture', type: 'image', imageUrl: '/api/v1/assets/c', taskId: 't', x: 0, y: 0, width: 10, height: 10, zIndex: 1 };
-    const legacyRect: CanvasNode = { id: 'r', type: 'shape', shapeType: 'rectangle', imageUrl: '', taskId: '', x: 344, y: 144, width: 512, height: 512, zIndex: 1 };
-    const initial = { width: 2048, height: 2048 };
-    // New pixel canvas, nothing on it yet.
-    const fresh = resolveCanvasFrame(canvas, { frame: null, coordinateVersion: 2 }, [], initial);
-    expect(initialCanvasNodes(fresh, frame, canvas, name, newId).map((node) => node.id)).toEqual(['layer']);
-    // A saved size: the canvas is not new.
-    const sized = resolveCanvasFrame(canvas, { frame: { width: 2048, height: 2048, coordinateVersion: 2 }, coordinateVersion: 2 }, [], initial);
-    expect(initialCanvasNodes(sized, frame, canvas, name, newId)).toEqual([]);
-    // A legacy canvas being migrated keeps exactly its own (scaled) nodes.
-    const migrated = resolveCanvasFrame(canvas, { frame: null, coordinateVersion: null }, [legacyRect], initial);
-    expect(initialCanvasNodes(migrated, frame, canvas, name, newId).map((node) => node.id)).toEqual(['r']);
-    // A new canvas a 3D capture already wrote to keeps the capture and gets no layer under it.
-    const captured = resolveCanvasFrame(canvas, { frame: null, coordinateVersion: 2 }, [capture], initial);
-    expect(initialCanvasNodes(captured, frame, canvas, name, newId)).toEqual([capture]);
+  it('the first brush stroke on an empty canvas finds no layer and creates one in the same step (#1002)', () => {
+    const inside = { x: 600, y: 400 };
+    const target = brushTargetAt([], inside, () => true);
+    expect(target).toEqual({ node: null, state: 'none' });
+    expect(brushCreatesCanvasLayer(target.state, 'brush', inside, frame, canvas.frontend.initial_layer.enabled)).toBe(true);
+    // The layer it creates is the same ordinary one as before: named, blank, covering the canvas, below everything.
+    const layer = canvasLayerNode('first', frame, canvas, '画布图层');
+    expect(layer).toMatchObject({ id: 'first', blank: true, name: '画布图层', ...frame, zIndex: 0 });
+    // After the stroke lands on it, the same point resolves to that layer, so later strokes reuse it.
+    expect(brushTargetAt([layer], inside, () => true)).toEqual({ node: layer, state: 'ready' });
   });
 
   it('caps the bitmap of a large canvas at the Schema maximum, keeping the ratio', () => {

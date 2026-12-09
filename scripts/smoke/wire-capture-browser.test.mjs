@@ -60,14 +60,15 @@ const canvasSchema = {
     z_index: 'zIndex', data: 'data', visible: 'visible', locked: 'locked',
   } }, defaults: { coordinate_version: 2 }, frontend: { auto_save_delay_milliseconds: 1500,
     artboard: { default_width: 2048, default_height: 2048, center_x: 600, center_y: 400 },
-    initial_layer: { enabled: true, fill: 'transparent' }, upload_task_id: 'upload',
+    upload_task_id: 'upload',
     export: { transparent_background_value: 'transparent' } } },
   content: { messages: { 'ui.canvas.layers.initial_name': 'Initial layer' } },
 };
 const project = { id: 'canvas-new', userId: 'owner', sessionId: 'session-new', created: true, revision: 1 };
 const node = { id: 'node-new', type: 'image', x: -424, y: -624, width: 2048, height: 2048, zIndex: 0,
   data: '{"taskId":"upload","name":"Initial layer","blank":true}', visible: true, locked: false };
-const save = { nodes: [node], revision: 1, canvasWidth: 2048, canvasHeight: 2048, coordinateVersion: 2,
+// #1002: a new canvas has no layer, so its first autosave carries only the size and the protocol watermark.
+const save = { nodes: [], revision: 1, canvasWidth: 2048, canvasHeight: 2048, coordinateVersion: 2,
   placedResults: ['since:1970-01-01T00:00:00.000Z'] };
 function startup() {
   const guard = createCanvasInitialization(canvasSchema, base, 'owner');
@@ -114,7 +115,7 @@ test('canvas response must bind a new project to the authenticated owner and new
   assert.throws(() => guard.bindProject(project), 'project binding is one-shot');
 });
 
-test('autosave allows one blank initialization of the bound project at the exact revision/version; all other writes fail', () => {
+test('autosave allows one empty initialization of the bound project at the exact revision/version; all other writes fail', () => {
   const guard = boundCanvas(), url = base + '/api/canvas/projects/canvas-new/nodes';
   for (const [method, target] of [['PUT', url.replace('canvas-new', 'another-project')], ['PUT', url + '?x=1'],
     ['POST', url], ['PATCH', base + '/api/canvas/projects/canvas-new'], ['DELETE', base + '/api/canvas/projects/canvas-new'],
@@ -123,7 +124,7 @@ test('autosave allows one blank initialization of the bound project at the exact
     assert.equal(guard.allow(target, method, JSON.stringify(save)), null);
   }
   for (const change of [{ revision: 2 }, { coordinateVersion: 1 }, { canvasWidth: 1024 }, { placedResults: ['task/asset'] }, { placedResults: [] },
-    { sessionId: 'another-session' }, { nodes: [] }, { nodes: [{ ...node, data: '{"imageUrl":"/api/v1/assets/foreign"}' }] }]) {
+    { sessionId: 'another-session' }, { nodes: [node] }, { nodes: [{ ...node, data: '{"imageUrl":"/api/v1/assets/foreign"}' }] }]) {
     assert.equal(guard.allow(url, 'PUT', JSON.stringify({ ...save, ...change })), null);
   }
   assert.deepEqual(guard.counts, { canvas_create: 1, canvas_save: 0 });
@@ -131,9 +132,9 @@ test('autosave allows one blank initialization of the bound project at the exact
   assert.equal(guard.allow(url, 'PUT', JSON.stringify(save)), null);
   const persisted = { ...project, revision: 2, canvasWidth: 2048, canvasHeight: 2048, coordinateVersion: 2,
     placedResults: ['since:1970-01-01T00:00:00.000Z'],
-    nodes: [{ ...node, projectId: project.id }] };
+    nodes: [] };
   guard.assertSaved(persisted);
-  for (const change of [{ userId: 'other' }, { id: 'other' }, { revision: 3 }, { nodes: [{ ...node, projectId: 'other' }] }]) {
+  for (const change of [{ userId: 'other' }, { id: 'other' }, { revision: 3 }, { nodes: [{ ...node, projectId: project.id }] }]) {
     assert.throws(() => guard.assertSaved({ ...persisted, ...change }));
   }
 });

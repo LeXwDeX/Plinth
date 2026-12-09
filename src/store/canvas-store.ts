@@ -86,7 +86,7 @@ export interface CanvasNode {
   /** 由哪个版本（任务 ID）合并而来：画布上的修改拍平成的新版本；随画布一起保存。 */
   mergedFrom?: string;
   /**
-   * #246 第 2 阶段：新画布的初始位图图层在第一次落笔前没有图片（imageUrl 为空），只有 Schema 声明的
+   * #246 第 2 阶段（#1002 起由第一笔按需创建）：空白位图图层在第一次落笔前没有图片（imageUrl 为空），只有 Schema 声明的
    * 填充（fillColor，透明时省略）。画笔第一次提交后换成真实图片并去掉该标记。
    */
   blank?: boolean;
@@ -687,7 +687,8 @@ export const useCanvasStore = create<CanvasStore>()(
       const zIndex = existing.length > 0 ? Math.min(...existing.map((n) => n.zIndex)) - 1 : 0;
       return {
         nodesBySession: { ...s.nodesBySession, [sessionId]: [{ ...node, zIndex }, ...existing] },
-        ...recordStep(s, sessionId, existing, 'history.add.image'),
+        // Only a brush press creates this layer; its first stroke joins this step (#1002, use-brush-layers.ts).
+        ...recordStep(s, sessionId, existing, 'history.brush'),
       };
     });
     return added;

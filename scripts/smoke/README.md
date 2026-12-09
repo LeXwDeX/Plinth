@@ -606,12 +606,12 @@ uses the real `/` Agent workspace, without an API prepare/submit shortcut:
   not the existing-project reuse check used by historical-content diagnostics.
 - Autosave allows exactly one PUT to that project's public canvas-nodes route.
   It must use revision 1 and the Schema's current coordinate version, default
-  artboard dimensions and blank initial layer, with no uploaded image or external
-  content. The only placement registration is the empty-lineage protocol watermark
+  artboard dimensions and an empty node list (a new canvas has no layer, #1002), with no
+  uploaded image or external content. The only placement registration is the empty-lineage protocol watermark
   `since:1970-01-01T00:00:00.000Z` from `planAutoJoin([], null)`, not a Task/Asset key.
   The save response must be HTTP 200 with the expected node count. A public GET
-  then verifies owner/session/project, revision 2, dimensions, version and saved
-  initial nodes. It is checked again after one declared autosave delay plus 500 ms
+  then verifies owner/session/project, revision 2, dimensions, version and the
+  empty node list. It is checked again after one declared autosave delay plus 500 ms
   (the declared delay is bounded to 0–10 seconds).
 - `studio-approval-menu` must show the public Schema's `default_mode` label; the public
   session approval endpoint must agree with that mode (#415). In a live round the entry

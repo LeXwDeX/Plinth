@@ -230,9 +230,9 @@ describe('stage, right panel, lightbox and compare wiring', () => {
     const label = boardSource.indexOf('text={artboardLabel}');
     expect(frame).toBeGreaterThan(nodesLayer);
     expect(label).toBeGreaterThan(nodesLayer);
-    expect(boardSource).toContain('<Layer ref={outsideDimLayerRef} listening={false}>\n          {artboard ? (');
-    // The veil outside the frame is drawn first in that layer, under the frame line.
-    expect(boardSource.indexOf('outsideDimRects(visibleWorld')).toBeLessThan(frame);
+    expect(boardSource).toContain('<Layer listening={false}>\n          {artboard ? (');
+    // #1002: nothing outside the frame is dimmed.
+    expect(boardSource).not.toContain('outside-dim');
     expect(boardSource).toContain('{artboard ? (\n            <Rect\n              x={artboard.x}');
     // #282: the label is a non-listening group inside the frame, clipped to it, drawn just before the snap guides.
     const labelGroup = boardSource.slice(boardSource.indexOf('name="artboard-label"'), label);

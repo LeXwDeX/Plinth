@@ -1,7 +1,7 @@
 {
   "version": 1,
   "application": {
-    "revision": "2026-12-09.943.4",
+    "revision": "2026-12-09.1002.1",
     "terminology": {
       "user_facing": [
         {
@@ -13028,11 +13028,6 @@
             "padding_pixels": 3,
             "background_token": "--background",
             "background_opacity": 0.72
-          },
-          "outside_dim": {
-            "color": "#000000",
-            "opacity": 0.45,
-            "reveal_selected": true
           },
           "transparency": {
             "cell_pixels": 8,
