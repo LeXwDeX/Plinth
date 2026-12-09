@@ -1,0 +1,167 @@
+package meshy_test
+
+import (
+	"bytes"
+	"context"
+	"encoding/json"
+	"errors"
+	"io"
+	"net/http"
+	"net/http/httptest"
+	"strings"
+	"sync"
+	"testing"
+
+	"github.com/LeXwDeX/Plinth/internal/generation"
+	"github.com/LeXwDeX/Plinth/internal/providers/meshy"
+	"github.com/LeXwDeX/Plinth/internal/testutil/fakeupstream"
+	meshycore "github.com/LeXwDeX/Plinth/internal/testutil/fakeupstream/meshy/core"
+	meshyopenapiv1 "github.com/LeXwDeX/Plinth/internal/testutil/fakeupstream/meshy/openapi-v1"
+	meshyopenapiv2 "github.com/LeXwDeX/Plinth/internal/testutil/fakeupstream/meshy/openapi-v2"
+)
+
+// #942: the payload version belongs to the webhook, not to the route that made
+// the task (https://docs.meshy.ai/api/v2/webhooks, read 2026-12-09). An Offering
+// reads one payload form: the v2 task object when it declares task_endpoint, the
+// v1 body otherwise. A delivery of the other form must never complete the task
+// (a v2 object read as v1 finds no results and would succeed with no
+// artifacts); it is dropped with a reason and polling carries the task.
+// The deliveries below come from the Meshy fake's own webhook sender.
+
+type webhookReceiver struct {
+	mu   sync.Mutex
+	body []map[string]json.RawMessage
+	raw  [][]byte
+}
+
+func newWebhookReceiver(t *testing.T) (*webhookReceiver, string) {
+	t.Helper()
+	receiver := &webhookReceiver{}
+	server := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		raw, _ := io.ReadAll(r.Body)
+		var body map[string]json.RawMessage
+		_ = json.Unmarshal(raw, &body)
+		receiver.mu.Lock()
+		receiver.body = append(receiver.body, body)
+		receiver.raw = append(receiver.raw, raw)
+		receiver.mu.Unlock()
+		w.WriteHeader(http.StatusOK)
+	}))
+	t.Cleanup(server.Close)
+	return receiver, server.URL
+}
+
+// finalDelivery is the SUCCEEDED delivery of the task, as the fake sent it.
+func (r *webhookReceiver) finalDelivery(t *testing.T, taskID string) []byte {
+	t.Helper()
+	r.mu.Lock()
+	defer r.mu.Unlock()
+	for index, body := range r.body {
+		var id, status string
+		_ = json.Unmarshal(body["id"], &id)
+		_ = json.Unmarshal(body["status"], &status)
+		if id == taskID && status == meshycore.StatusSucceeded {
+			return r.raw[index]
+		}
+	}
+	t.Fatalf("the fake never delivered a SUCCEEDED update of %s", taskID)
+	return nil
+}
+
+// deliveredTask creates the Offering's task on the Meshy fake, with a webhook of
+// the given payload version registered on its account, drives it to success by
+// polling, and returns the final delivery the webhook received.
+func deliveredTask(t *testing.T, offeringID generation.OfferingID, rawInput, webhookVersion string) (*meshy.Adapter, generation.Offering, generation.UpstreamJob, []byte) {
+	t.Helper()
+	fake, err := fakeupstream.New(fakeupstream.Config{}, meshyopenapiv1.Version(), meshyopenapiv2.Version())
+	if err != nil {
+		t.Fatal(err)
+	}
+	server := httptest.NewServer(fake)
+	t.Cleanup(server.Close)
+	store := meshycore.SharedStore(fake.Env())
+	receiver, receiverURL := newWebhookReceiver(t)
+	if _, err := store.RegisterWebhook(meshycore.Webhook{URL: receiverURL, Secret: "whsec", UserID: "user-1", Version: webhookVersion}); err != nil {
+		t.Fatal(err)
+	}
+	upstream := &recordingUpstream{server: server}
+	taskCatalog, offering := upgradeOffering(t, offeringID, server)
+	input := normalizedOfferingInput(t, taskCatalog, offering, rawInput)
+	adapter := upstream.adapter(t)
+	started, err := adapter.Start(context.Background(), generation.StartRequest{
+		TaskID: "task-942", AttemptID: "attempt-942", SubmissionKey: "submission-942", Offering: offering, Input: input,
+	})
+	if err != nil || started.Job == nil {
+		t.Fatalf("start = %+v, %v", started, err)
+	}
+	observeUntilDone(t, adapter, generation.ObserveRequest{
+		TaskID: "task-942", AttemptID: "attempt-942", Offering: offering, Job: *started.Job, Input: input, Opaque: started.Opaque,
+	})
+	return adapter, offering, *started.Job, receiver.finalDelivery(t, started.Job.RemoteID)
+}
+
+func decodeDelivery(adapter *meshy.Adapter, offering generation.Offering, job generation.UpstreamJob, payload []byte) (generation.Observation, error) {
+	return adapter.DecodeWebhook(context.Background(), generation.WebhookDecodeRequest{
+		TaskID: "task-942", AttemptID: "attempt-942", Offering: offering, Job: job, Payload: payload,
+	})
+}
+
+func droppedFor(t *testing.T, err error) string {
+	t.Helper()
+	if !errors.Is(err, generation.ErrWebhookNotApplicable) {
+		t.Fatalf("decode error = %v, want ErrWebhookNotApplicable", err)
+	}
+	var dropped *generation.WebhookNotApplicableError
+	if !errors.As(err, &dropped) || strings.TrimSpace(dropped.Reason) == "" {
+		t.Fatalf("decode error = %v, want a drop reason a log can carry", err)
+	}
+	return dropped.Reason
+}
+
+// v1 webhook, v2 Offering (a one-call text-to-3d task): the v1 body has no
+// output; it is dropped with a reason, never read as a success.
+func TestV1WebhookPayloadToAV2OfferingIsDroppedWithAReason942(t *testing.T) {
+	adapter, offering, job, payload := deliveredTask(t, "meshy/meshy-7.1/text-to-3d", `{"prompt":"a small robot"}`, "v1")
+	if bytes.Contains(payload, []byte(`"output"`)) {
+		t.Fatalf("the fake's v1 webhook delivered a v2 object: %s", payload)
+	}
+	observed, err := decodeDelivery(adapter, offering, job, payload)
+	reason := droppedFor(t, err)
+	if !strings.Contains(reason, "载荷版本 v1") || len(observed.Artifacts) != 0 || observed.Phase != "" {
+		t.Fatalf("reason %q, observation %+v: a dropped delivery must carry no state and no artifacts", reason, observed)
+	}
+}
+
+// v2 webhook, v1 Offering (a text-to-image task on the v1 route): the v2 object
+// keeps its results under output, where the v1 Offering reads none; without the
+// guard it completes with no artifacts.
+func TestV2WebhookPayloadToAV1OfferingIsDroppedWithAReason942(t *testing.T) {
+	adapter, offering, job, payload := deliveredTask(t, "meshy/nano-banana-pro/text-to-image", `{"prompt":"a small robot"}`, "v2")
+	if !bytes.Contains(payload, []byte(`"output"`)) {
+		t.Fatalf("the fake's v2 webhook delivered a v1 body: %s", payload)
+	}
+	observed, err := decodeDelivery(adapter, offering, job, payload)
+	reason := droppedFor(t, err)
+	if !strings.Contains(reason, "载荷版本 v2") || len(observed.Artifacts) != 0 || observed.Phase != "" {
+		t.Fatalf("reason %q, observation %+v: a dropped delivery must carry no state and no artifacts", reason, observed)
+	}
+}
+
+// A delivery of the form the Offering reads still decodes: the guard drops only
+// the wrong version.
+func TestMatchingWebhookVersionStillCompletesTheTask942(t *testing.T) {
+	for _, tc := range []struct {
+		name, offering, input, version string
+	}{
+		{"v2 webhook, v2 Offering", "meshy/meshy-7.1/text-to-3d", `{"prompt":"a small robot"}`, "v2"},
+		{"v1 webhook, v1 Offering", "meshy/nano-banana-pro/text-to-image", `{"prompt":"a small robot"}`, "v1"},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			adapter, offering, job, payload := deliveredTask(t, generation.OfferingID(tc.offering), tc.input, tc.version)
+			observed, err := decodeDelivery(adapter, offering, job, payload)
+			if err != nil || observed.Phase != generation.UpstreamCompleted || len(observed.Artifacts) == 0 {
+				t.Fatalf("decode = %+v, %v; want a completed observation with artifacts", observed, err)
+			}
+		})
+	}
+}

@@ -34,6 +34,10 @@ import (
 // A task whose kind declares no OutputKeys (a v1-only task of this fake) answers
 // 404 here: the fake has no v2 body for it.
 
+// v1ResultKeys are the result keys of a v1 poll body copied into the output of
+// the v2 object a v2 webhook delivers for a v1-route task (constructed).
+var v1ResultKeys = []string{"model_urls", "thumbnail_url", "alpha_thumbnail_url", "texture_urls", "image_urls", "seed"}
+
 // failCoded writes the v2 error body.
 func (e *engine) failCoded(w http.ResponseWriter, status int, typ, code, message string) {
 	writeJSON(w, status, map[string]any{"type": typ, "code": code, "message": message, "doc_url": nil})
@@ -165,6 +169,15 @@ func (e *engine) unifiedBody(r *http.Request, t *task, status string) map[string
 	}
 	if status == StatusSucceeded {
 		output := map[string]any{}
+		if len(t.kind.OutputKeys) == 0 {
+			// A v1-route task delivered to a v2 webhook (webhook.go): its output
+			// is constructed from the result keys its v1 poll body carries.
+			for _, key := range v1ResultKeys {
+				if value, has := flat[key]; has {
+					output[key] = value
+				}
+			}
+		}
 		for _, key := range t.kind.OutputKeys {
 			value, has := flat[key]
 			if !has {

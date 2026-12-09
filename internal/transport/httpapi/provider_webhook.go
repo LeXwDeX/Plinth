@@ -96,7 +96,7 @@ func (s *Server) providerWebhookReceive(
 		s.writeProviderWebhookAcknowledgement(writer, schema)
 		return
 	}
-	_, err = s.providerWebhooks.IngestProviderWebhook(
+	result, err := s.providerWebhooks.IngestProviderWebhook(
 		request.Context(),
 		generation.ProviderWebhookCommand{
 			ProviderID: schema.ProviderID,
@@ -107,6 +107,22 @@ func (s *Server) providerWebhookReceive(
 	)
 	switch {
 	case err == nil:
+		if result.Dropped {
+			// The Provider declared the delivery not applicable (for example a
+			// payload of the wrong version): it is acknowledged so the sender
+			// does not retry, changes nothing, and is logged with the request ID
+			// so the drop is findable (#942). Polling carries the task.
+			attributes := []any{
+				"provider_id", schema.ProviderID,
+				"remote_id", remoteID,
+				"task_id", string(result.TaskID),
+				"reason", result.DropReason,
+			}
+			if trace := requestTraceFrom(request.Context()); trace != nil {
+				attributes = append(attributes, "request_id", trace.id)
+			}
+			s.logger.Warn("provider webhook dropped as not applicable", attributes...)
+		}
 		s.writeProviderWebhookAcknowledgement(writer, schema)
 	case generation.IsCode(err, generation.ErrNotFound):
 		s.logger.Info(

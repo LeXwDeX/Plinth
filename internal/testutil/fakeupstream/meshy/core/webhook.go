@@ -28,8 +28,17 @@ import (
 //     reaches IN_PROGRESS and one when it reaches a final status; the page says
 //     a task can reach a final status without an IN_PROGRESS delivery.
 //   - Headers: X-MESHY-API-WEBHOOK-SECRET-KEY (the webhook's secret),
-//     X-MESHY-API-WEBHOOK-USER-ID, Meshy-Webhook-Version v1, Content-Type
-//     application/json and User-Agent MeshyAPIWebhook/1.0.0.
+//     X-MESHY-API-WEBHOOK-USER-ID, Meshy-Webhook-Version (v1 or v2),
+//     Content-Type application/json and User-Agent MeshyAPIWebhook/1.0.0.
+//   - The payload version belongs to the webhook, not to the API version that
+//     created the task (https://docs.meshy.ai/api/v2/webhooks, read
+//     2026-12-09): a v1 webhook delivers the v1 body of the endpoint that made
+//     the task, a v2 webhook delivers the v2 task object, so a v1-route task
+//     reaches a v2 webhook as the v2 object and a v2-route task reaches a v1
+//     webhook as the v1 body. The header names the form of each delivery
+//     ("read the body by the header"). Creative Lab keeps the v1 body on a v2
+//     webhook; the fake has no Creative Lab kind. What a v1-route task's v2
+//     object holds in output is constructed (the page gives no sample).
 //   - Any status below 400 is a success; 400 and above, or no answer within
 //     about 25 seconds, is a failed delivery. A failed update is retried up to
 //     4 times for IN_PROGRESS and 9 times for a final status; the page does not
@@ -86,6 +95,9 @@ type Webhook struct {
 	Secret string
 	// UserID is the Meshy user that owns the webhook (WebhookUserHeader).
 	UserID string
+	// Version is the payload version of the webhook, WebhookVersion (v1, also
+	// the empty value) or WebhookVersionV2; it sets the body of every delivery.
+	Version string
 	// Client sends the deliveries; nil uses a client with the 25 second wait.
 	Client *http.Client
 	// RetryDelay is the wait before each retry (zero: none).
@@ -200,23 +212,42 @@ func (e *engine) announce(r *http.Request, t *task, status string) {
 		updates = []string{status}
 	}
 	for _, update := range updates {
-		version := WebhookVersion
-		var body map[string]any
-		if len(t.kind.OutputKeys) > 0 {
-			version = WebhookVersionV2
-			body = e.unifiedBody(r, t, update)
-		} else {
-			body = e.pollBody(r, t, update)
-		}
-		body["progress"] = webhookProgress(update)
-		raw, err := json.Marshal(body)
-		if err != nil {
-			continue
-		}
+		bodies := map[string][]byte{}
 		for _, handle := range handles {
+			version := handle.version()
+			raw, built := bodies[version]
+			if !built {
+				var body map[string]any
+				if version == WebhookVersionV2 {
+					body = e.unifiedBody(r, t, update)
+				} else {
+					body = e.pollBody(r, t, update)
+					if len(t.kind.OutputKeys) > 0 {
+						// The v1 body of a v2-route task: the results at the top
+						// level, none of the v2 object's input and output
+						// (constructed; the page has no sample of it).
+						delete(body, "input")
+						delete(body, "output")
+					}
+				}
+				body["progress"] = webhookProgress(update)
+				raw, _ = json.Marshal(body)
+				bodies[version] = raw
+			}
+			if raw == nil {
+				continue
+			}
 			handle.send(t.id, update, raw, version, mode == WebhookDuplicate)
 		}
 	}
+}
+
+// version is the payload version of the webhook.
+func (h *WebhookHandle) version() string {
+	if h.webhook.Version == WebhookVersionV2 {
+		return WebhookVersionV2
+	}
+	return WebhookVersion
 }
 
 // send delivers one update to a webhook, retrying a failure.

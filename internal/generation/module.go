@@ -1016,6 +1016,12 @@ type ProviderWebhookCommand struct {
 type ProviderWebhookResult struct {
 	TaskID  TaskID
 	Applied bool
+	// Dropped is true when the Provider's decoder declared the delivery not
+	// applicable (ErrWebhookNotApplicable): it was acknowledged but changed
+	// nothing. DropReason is the decoder's reason, empty when it gave none.
+	// The transport layer logs it with the request ID (#942).
+	Dropped    bool
+	DropReason string
 }
 
 func (m *Module) IngestProviderWebhook(
@@ -1053,7 +1059,7 @@ func (m *Module) IngestProviderWebhook(
 		if attempt == nil || attempt.UpstreamJob == nil {
 			return result, nil
 		}
-		observation, decodeErr := m.decodeWebhookObservation(
+		observation, dropReason, decodeErr := m.decodeWebhookObservation(
 			ctx,
 			aggregate,
 			attempt,
@@ -1065,6 +1071,7 @@ func (m *Module) IngestProviderWebhook(
 			return ProviderWebhookResult{}, decodeErr
 		}
 		if observation == nil {
+			result.Dropped, result.DropReason = true, dropReason
 			return result, nil
 		}
 		if observation.Dispatch != nil {
@@ -1097,7 +1104,7 @@ func (m *Module) IngestProviderWebhook(
 			Operation: "ingest_provider_webhook",
 		}
 	}
-	observation, decodeErr := m.decodeWebhookObservation(
+	observation, dropReason, decodeErr := m.decodeWebhookObservation(
 		ctx,
 		aggregate,
 		attempt,
@@ -1109,6 +1116,7 @@ func (m *Module) IngestProviderWebhook(
 		return ProviderWebhookResult{}, decodeErr
 	}
 	if observation == nil {
+		result.Dropped, result.DropReason = true, dropReason
 		return result, nil
 	}
 	if staleObservation(aggregate.Task, attempt, *observation) {
@@ -1132,6 +1140,7 @@ func (m *Module) IngestProviderWebhook(
 // decodeWebhookObservation 解码并校验 webhook 载荷；解码器不可用、载荷
 // 非法或作业身份不匹配返回错误；陈旧 observation 由调用方各自判定
 // （成功前走 staleObservation，成功后走 applyPostSuccessObservation）。
+// 解码器声明载荷不适用时返回 nil observation 与其给出的原因（#942）。
 func (m *Module) decodeWebhookObservation(
 	ctx context.Context,
 	aggregate Aggregate,
@@ -1139,17 +1148,17 @@ func (m *Module) decodeWebhookObservation(
 	providerID string,
 	remoteID string,
 	payload []byte,
-) (*Observation, error) {
+) (*Observation, string, error) {
 	provider, available := m.providers.Provider(aggregate.Task.Offering)
 	if !available {
-		return nil, &Error{
+		return nil, "", &Error{
 			Code:      ErrUnavailable,
 			Operation: "ingest_provider_webhook",
 		}
 	}
 	decoder, supported := provider.(ProviderWebhookDecoder)
 	if !supported {
-		return nil, &Error{
+		return nil, "", &Error{
 			Code:      ErrUnavailable,
 			Operation: "ingest_provider_webhook",
 		}
@@ -1162,17 +1171,21 @@ func (m *Module) decodeWebhookObservation(
 		Payload:   payload,
 	})
 	if errors.Is(err, ErrWebhookNotApplicable) {
-		return nil, nil
+		var dropped *WebhookNotApplicableError
+		if errors.As(err, &dropped) {
+			return nil, dropped.Reason, nil
+		}
+		return nil, "", nil
 	}
 	if err != nil {
-		return nil, &Error{
+		return nil, "", &Error{
 			Code:      ErrInvalidInput,
 			Operation: "decode_provider_webhook",
 			Cause:     err,
 		}
 	}
 	if err := validateObservation(observation); err != nil {
-		return nil, &Error{
+		return nil, "", &Error{
 			Code:      ErrInvalidInput,
 			Operation: "decode_provider_webhook",
 			Cause:     err,
@@ -1181,12 +1194,12 @@ func (m *Module) decodeWebhookObservation(
 	if observation.Job == nil ||
 		observation.Job.ProviderID != providerID ||
 		observation.Job.RemoteID != remoteID {
-		return nil, &Error{
+		return nil, "", &Error{
 			Code:      ErrInvalidInput,
 			Operation: "decode_provider_webhook",
 		}
 	}
-	return &observation, nil
+	return &observation, "", nil
 }
 
 func (m *Module) Offerings(capability Capability) []Offering {

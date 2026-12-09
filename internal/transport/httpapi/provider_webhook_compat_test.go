@@ -417,3 +417,73 @@ func executeProviderWebhookRequest(
 		JSON: decoded,
 	}
 }
+
+// #942: a delivery the Provider declares not applicable (a payload of the
+// version the Offering does not read) is acknowledged, changes nothing, and is
+// logged with the request ID the response carries, so the drop is findable.
+func TestProviderWebhookDropIsLoggedWithTheRequestID942(t *testing.T) {
+	t.Parallel()
+	productCatalog, err := catalog.LoadDefault()
+	if err != nil {
+		t.Fatal(err)
+	}
+	application := productCatalog.Application()
+	webhook := &application.ProviderWebhooks[0]
+	bindings, err := compileProviderWebhookBindings(
+		application.ProviderWebhooks,
+		map[string]ProviderWebhookRuntime{
+			webhook.ID: {PathSecret: "path-secret", Key: "key-secret"},
+		},
+	)
+	if err != nil {
+		t.Fatal(err)
+	}
+	ingestor := &recordingProviderWebhookIngestor{result: generation.ProviderWebhookResult{
+		TaskID: "task-dropped", Dropped: true, DropReason: "载荷版本 v2，丢弃",
+	}}
+	var logs strings.Builder
+	logger := slog.New(slog.NewTextHandler(&logs, nil))
+	server := &Server{
+		application:             application,
+		providerWebhooks:        ingestor,
+		providerWebhookBindings: bindings,
+		clock:                   time.Now,
+		logger:                  logger,
+		mux:                     http.NewServeMux(),
+	}
+	server.routes()
+	handler := requestLogMiddleware(logger, nil, server.mux)
+
+	request := httptest.NewRequest(http.MethodPost, "/path-secret/wbh", strings.NewReader(`{"id":"remote-dropped","status":"SUCCEEDED","output":{}}`))
+	request.Header.Set("X-Webhook-Secret", "key-secret")
+	response := httptest.NewRecorder()
+	handler.ServeHTTP(response, request)
+	if response.Code != webhook.API.Statuses.OK {
+		t.Fatalf("a dropped delivery is acknowledged: status %d, body %s", response.Code, response.Body.String())
+	}
+	requestID := response.Header().Get(requestIDHeader)
+	if requestID == "" {
+		t.Fatal("the response has no request ID")
+	}
+	var dropLine string
+	for _, line := range strings.Split(logs.String(), "\n") {
+		if strings.Contains(line, "provider webhook dropped") {
+			dropLine = line
+		}
+	}
+	for _, want := range []string{"request_id=" + requestID, "remote_id=remote-dropped", "task_id=task-dropped", "provider_id=" + webhook.ProviderID, "载荷版本 v2"} {
+		if !strings.Contains(dropLine, want) {
+			t.Errorf("drop log %q lacks %q", dropLine, want)
+		}
+	}
+
+	// An applied delivery is not logged as a drop.
+	logs.Reset()
+	ingestor.result = generation.ProviderWebhookResult{TaskID: "task-applied", Applied: true}
+	request = httptest.NewRequest(http.MethodPost, "/path-secret/wbh", strings.NewReader(`{"id":"remote-applied"}`))
+	request.Header.Set("X-Webhook-Secret", "key-secret")
+	handler.ServeHTTP(httptest.NewRecorder(), request)
+	if strings.Contains(logs.String(), "provider webhook dropped") {
+		t.Errorf("an applied delivery was logged as dropped: %s", logs.String())
+	}
+}
