@@ -997,10 +997,11 @@ func (e *Executor) continueThreeView(ctx context.Context, command chat.ToolComma
 			template := messages.AgentPaused
 			if (result.Reason == threeview.ReasonViewAlreadyStarted ||
 				result.Reason == threeview.ReasonViewAwaitingApproval ||
-				result.Reason == threeview.ReasonViewNotStartedContinue) && messages.AgentPausedStarted != "" {
+				result.Reason == threeview.ReasonViewNotStartedContinue ||
+				result.Reason == threeview.ReasonViewRejectedContinue) && messages.AgentPausedStarted != "" {
 				// Not a failure: the view was started and waits for its approval or
 				// its turn (#689), or the session would not start it by itself and the
-				// person continues it on the card (#905); who started it is not said.
+				// person continues it on the card (#905, #976); who started it is not said.
 				template = messages.AgentPausedStarted
 			}
 			content = strings.NewReplacer("{run}", run.ID, "{view}", e.threeViewSlotLabel(result, result.View),

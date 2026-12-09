@@ -39,7 +39,12 @@ const (
 	// 「继续生成」 on its card, which is their consent and goes through the same
 	// policy as any card start.
 	ReasonViewNotStartedContinue = "view_not_started_continue"
-	ReasonConsistencyExhausted   = "consistency_retries_exhausted"
+	// ReasonViewRejectedContinue is the same stop for a view the consistency check
+	// rejected (#976): it is foreseen before the step is restarted, so the view
+	// keeps its rejected picture and the reasons on the card, and the person's
+	// 「重试」 there redraws it.
+	ReasonViewRejectedContinue = "view_rejected_continue"
+	ReasonConsistencyExhausted = "consistency_retries_exhausted"
 	// ReasonGenerationCheckpoint stops a bounded continuation before it
 	// submits past the turn's per-turn generation guard
 	// (max_generation_calls_per_turn, #693). The name stays from #694; the
@@ -491,6 +496,24 @@ func (s *Service) continueRejected(ctx context.Context, run skillrun.Run, step s
 		// No attempt limit here: the checkpoint bounds the redraws.
 		result.MaximumAttempts = 0
 	}
+	// Whether the session would approve the redraw is also read before the
+	// restart (#976): the restart empties the step (no picture, no reasons), so
+	// a redraw that would wait for the person's click must not have restarted
+	// the view. The redraw freezes the same input as the rejected attempt (the
+	// prompt and the source view do not change), so the rejected attempt's own
+	// frozen input is what the prediction reads. A view that waits stays the
+	// rejected attempt, with its picture and reasons on the card, and the
+	// person's 「重试」 there redraws it. A prediction that cannot be made here
+	// (no frozen input stored, or it cannot be read) falls through: the restart
+	// and the prediction in submitView decide as before.
+	if step.PreparedInputID != "" {
+		prediction, err := s.predictSeriesStep(ctx, run, step.PreparedInputID, basis)
+		if err == nil && !prediction.AutoApproved {
+			result.Paused, result.Reason = true, ReasonViewRejectedContinue
+			result.Group, _ = s.project(ctx, run)
+			return result, nil
+		}
+	}
 	if _, err := s.runtime.RestartStep(ctx, owner, run.ID, step.Spec.Key, step.Attempt); err != nil {
 		return result, translate(err)
 	}
@@ -516,6 +539,19 @@ func (s *Service) continueRejected(ctx context.Context, run skillrun.Run, step s
 		}
 	}
 	return result, nil
+}
+
+// predictSeriesStep foresees, without writing anything, whether the session
+// would approve a frozen input as the next view of this run's series (#905),
+// on the basis the series continues on.
+func (s *Service) predictSeriesStep(ctx context.Context, run skillrun.Run, prepared generation.PreparedInputID,
+	basis executiongrant.ContinuationBasis,
+) (executiongrant.SeriesStepPrediction, error) {
+	prediction, err := s.runtime.Grants.PredictSeriesStep(ctx, executiongrant.SeriesStepQuery{
+		OwnerID: string(run.OwnerID), SessionID: run.SessionID, PreparedInputID: string(prepared),
+		Consented: basis == executiongrant.ContinuationConsent,
+	})
+	return prediction, translate(err)
 }
 
 type submission struct {
@@ -564,9 +600,7 @@ func (s *Service) submitView(ctx context.Context, owner generation.OwnerID, run 
 	// consent card follows its turn). The step stays prepared, with no grant, and
 	// the person starts it with 「继续生成」 on its card (#905).
 	consented := basis == executiongrant.ContinuationConsent
-	prediction, err := s.runtime.Grants.PredictSeriesStep(ctx, executiongrant.SeriesStepQuery{
-		OwnerID: string(owner), SessionID: run.SessionID, PreparedInputID: string(prepared.ID), Consented: consented,
-	})
+	prediction, err := s.predictSeriesStep(ctx, run, prepared.ID, basis)
 	if err != nil {
 		return submission{}, translate(err)
 	}
