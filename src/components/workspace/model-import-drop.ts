@@ -3,7 +3,7 @@ import { toast } from 'sonner';
 import { prepareDirectTask, submitDirectTask } from '@/components/workspace/canvas-image-actions';
 import { fetchCapabilityOfferings, offeringFixedValues, pickDefaultOffering, type OfferingWire } from '@/lib/agent-offerings';
 import { reportClientError } from '@/lib/client-error-report';
-import { RequestFailure, problemReason, reasonOf, responseRequestId, withErrorReference } from '@/lib/problem-reference';
+import { RequestFailure, problemReason, problemRequestId, reasonOf, requestIdOf, withErrorReference } from '@/lib/problem-reference';
 import { schemaCountMessage, schemaMessage, schemaText, type ProductSchema } from '@/lib/product-schema';
 import { taskFailedToastId } from '@/lib/workspace/completion-notice';
 import { isDismissedTask } from '@/lib/workspace/dismissed-tasks';
@@ -11,23 +11,70 @@ import { findTaskState, resolveErrorText, viewableModelAsset } from '@/lib/works
 import { modelImportProfile, modelImportTextValues } from '@/lib/workspace/model-import-files';
 import { NO_SESSION_DROP_TOAST_ID } from '@/lib/workspace/window-drop';
 import { useChatStore } from '@/store/chat-store';
+import { useConnectivityStore } from '@/store/connectivity-store';
 import { useWorkspaceStore, type TrackedTask } from '@/store/workspace-store';
 
 /**
- * #955: 3D files dropped into the window become the session's model, opened on the stage, in one gesture. The
- * path is the one the import Offering (#949) defines: upload with the Schema's import purpose (`import-source`, #953),
- * prepare, grant and submit as the person (a direct submission, #313), then register the Task so the stage opens
- * the result once it has succeeded. Everything the page says is Schema text; the formats and the ceiling are the
- * Schema's `model_import`, not a table of this file. The import is free and local: no upstream is called.
+ * 3D files become the session's model, opened on the stage, in one gesture (#955 drop, #950 the stage's import
+ * button and the failure notice's "choose another file": one path for all three). The path is the one the import
+ * Offering (#949) defines: upload with the Schema's import purpose (`import-source`, #953), prepare, grant and
+ * submit as the person (a direct submission, #313: the person's own click is the approval, so a window checkpoint
+ * needs no card), then register the Task so the stage opens the result once it has succeeded. Everything the page
+ * says is Schema text; the formats and the ceiling are the Schema's `model_import`, not a table of this file. The
+ * import is free and local: no upstream is called. A hundred-MiB upload shows its progress and can be canceled; a
+ * refusal or a lost connection says why and offers one step to choose again (#700).
  */
 
 /** The import capability (Go `schema.ModelImport`): a stable identity, declared in the Schema's `capabilities`. */
 const IMPORT_CAPABILITY = 'model-import';
 
-class ImportUploadError extends Error {}
+class ImportUploadError extends Error {
+  /** The upload's own request ID, when the server answered: an XHR is not seen by the fetch tracking, so it is carried here. */
+  readonly requestId: string;
+
+  constructor(message: string, requestId = '') {
+    super(message);
+    this.requestId = requestId;
+  }
+}
+/** The person canceled the import (before, during, or as the upload ended). */
+class ImportCanceled extends Error {}
+/** The connection was lost or timed out before the server answered the upload. */
+class ImportUploadInterrupted extends Error {}
+
+/**
+ * One multipart POST with upload progress (`fetch` reports none). Resolves with the parsed answer; rejects with
+ * `ImportCanceled` when the signal fires and `ImportUploadInterrupted` when the connection drops or times out.
+ */
+function sendUpload(url: string, body: FormData, signal: AbortSignal, onProgress: (loaded: number, total: number) => void): Promise<{ status: number; payload: unknown; requestId: string }> {
+  return new Promise((resolve, reject) => {
+    if (signal.aborted) { reject(new ImportCanceled()); return; }
+    const request = new XMLHttpRequest();
+    const onAbort = () => request.abort();
+    signal.addEventListener('abort', onAbort, { once: true });
+    const done = () => signal.removeEventListener('abort', onAbort);
+    request.open('POST', url);
+    request.upload.onprogress = (event) => { if (event.lengthComputable) onProgress(event.loaded, event.total); };
+    request.onload = () => {
+      done();
+      // The global `fetch` wrapper (`watchConnectivity`) never sees an XHR: a 401 here must still say the login ended.
+      if (request.status === 401) useConnectivityStore.getState().markSessionExpired();
+      let payload: unknown = null;
+      try { payload = JSON.parse(request.responseText); } catch { /* an answer that is not JSON has no reason to read */ }
+      resolve({ status: request.status, payload, requestId: problemRequestId({ request_id: request.getResponseHeader('X-Request-ID') ?? '' }) });
+    };
+    request.onabort = () => { done(); reject(new ImportCanceled()); };
+    // Named, so the client error report (#233) says what happened rather than a bare "Error".
+    request.onerror = () => { done(); reject(new ImportUploadInterrupted('import upload connection lost')); };
+    request.ontimeout = () => { done(); reject(new ImportUploadInterrupted('import upload timed out')); };
+    request.send(body);
+  });
+}
 
 /** Uploads the file as an import source (`purpose=model_import`) and returns the asset ID the server stored it under. */
-async function uploadImportSource(schema: ProductSchema, file: File): Promise<string> {
+async function uploadImportSource(
+  schema: ProductSchema, file: File, signal: AbortSignal, onProgress: (loaded: number, total: number) => void,
+): Promise<string> {
   const input = schema.runtime.input_assets;
   const profile = modelImportProfile(schema);
   if (!profile) throw new ImportUploadError('model import is not declared');
@@ -35,16 +82,17 @@ async function uploadImportSource(schema: ProductSchema, file: File): Promise<st
   const query = new URLSearchParams({ [profile.purpose_parameter]: profile.purpose }).toString();
   const body = new FormData();
   body.append(input.upload_field_name, file, file.name);
-  const response = await fetch(`${route}${route.includes('?') ? '&' : '?'}${query}`, { method: 'POST', body });
-  const payload: unknown = await response.json().catch(() => null);
-  if (!response.ok) throw new RequestFailure(`import upload ${response.status}`, responseRequestId(response, payload), problemReason(payload));
+  const response = await sendUpload(`${route}${route.includes('?') ? '&' : '?'}${query}`, body, signal, onProgress);
+  const ok = response.status >= 200 && response.status < 300;
+  if (!ok) throw new RequestFailure(`import upload ${response.status}`, problemRequestId(response.payload) || response.requestId, problemReason(response.payload));
   const fields = input.api.fields;
-  const record = payload !== null && typeof payload === 'object' ? payload as Record<string, unknown> : {};
+  const record = response.payload !== null && typeof response.payload === 'object' ? response.payload as Record<string, unknown> : {};
   const assetId = record[fields.id];
-  if (typeof assetId !== 'string' || assetId === '') throw new ImportUploadError('import upload returned no asset ID');
-  // When the response names the stored type (#950 adds it), anything but the import type means the purpose was not read.
+  if (typeof assetId !== 'string' || assetId === '') throw new ImportUploadError('import upload returned no asset ID', response.requestId);
+  // The response names the stored type (#950); anything but the import type means the purpose was not read. An older
+  // server that names none is accepted: the import step itself refuses an asset that is not an import source.
   const stored = record[fields.asset_type];
-  if (stored !== undefined && stored !== profile.asset_type) throw new ImportUploadError('import upload was not stored as an import source');
+  if (stored !== undefined && stored !== profile.asset_type) throw new ImportUploadError('import upload was not stored as an import source', response.requestId);
   return assetId;
 }
 
@@ -125,47 +173,116 @@ let running: Promise<void> = Promise.resolve();
 /** Batches queued or running; a drop made while one is, waits, and says so. */
 let pendingBatches = 0;
 
-/** Imports 3D files dropped into the window, one after another; resolves when the whole batch is done. */
+/**
+ * Opens the system file picker with the Schema's import formats and imports what is chosen (the stage's import
+ * button, and the "choose another file" of a failure notice). Must run inside the click that asks for it: a browser
+ * opens a picker only for a user gesture. The picker is a throwaway input, removed once it answers or is dismissed.
+ */
+export function pickModelFiles(schema: ProductSchema): void {
+  const profile = modelImportProfile(schema);
+  if (!profile) { toast.error(schemaText(schema, 'ui.studio.window_drop.model_unavailable')); return; }
+  document.querySelectorAll('[data-model-import-picker]').forEach((stale) => stale.remove());
+  const input = document.createElement('input');
+  input.type = 'file';
+  input.multiple = true;
+  input.accept = profile.formats.map((format) => format.extension).join(',');
+  input.hidden = true;
+  input.tabIndex = -1;
+  input.setAttribute('data-model-import-picker', '');
+  input.setAttribute('data-testid', 'model-import-picker');
+  const remove = () => input.remove();
+  input.addEventListener('change', () => {
+    const files = Array.from(input.files ?? []);
+    remove();
+    if (files.length > 0) void importDroppedModels(schema, files);
+  });
+  input.addEventListener('cancel', remove);
+  document.body.appendChild(input);
+  input.click();
+}
+
+/** Imports 3D files (dropped, or chosen with the stage's button), one after another; resolves when the whole batch is done. */
 export function importDroppedModels(schema: ProductSchema, files: readonly File[]): Promise<void> {
   const sessionId = useChatStore.getState().activeSessionId;
   if (!sessionId) { toast.error(schemaText(schema, 'ui.studio.window_drop.no_session'), { id: NO_SESSION_DROP_TOAST_ID }); return Promise.resolve(); }
   const profile = modelImportProfile(schema);
   if (!profile) { toast.error(schemaText(schema, 'ui.studio.window_drop.model_unavailable')); return Promise.resolve(); }
+  // A failure stays until the person closes it or acts on it, and offers one step to choose again (#700).
+  const reselect = {
+    action: { label: schemaText(schema, 'ui.studio.window_drop.model_reselect'), onClick: () => pickModelFiles(schema) },
+    closeButton: true, duration: Number.POSITIVE_INFINITY,
+  };
   // Over the ceiling: said now, with the limit and the formats, and the rest of the drop goes on (one step to retry).
   const tooLarge = files.filter((file) => file.size > profile.max_bytes);
   if (tooLarge.length > 0) {
     toast.error(schemaCountMessage(schema, 'ui.studio.window_drop.model_too_large', tooLarge.length, {
       count: tooLarge.length, filename: tooLarge[0].name, ...modelImportTextValues(schema),
-    }));
+    }), reselect);
   }
   const batch = files.filter((file) => !tooLarge.includes(file));
   if (batch.length === 0) return Promise.resolve();
 
   // Every file is said at the drop, not when its turn comes: a file waiting behind an earlier import (of this drop or
   // of one before it) would otherwise show nothing, and the drop would read as ignored. A waiting file is said to be
-  // waiting, and the same notice turns into "importing" when its turn comes.
+  // waiting, and the same notice turns into "uploading" when its turn comes. Each has its own cancel until its upload
+  // has ended (the import itself is local and short).
   const busy = pendingBatches > 0;
   pendingBatches += 1;
+  const cancelLabel = schemaText(schema, 'ui.studio.window_drop.model_cancel');
+  const controllers = batch.map(() => new AbortController());
+  // sonner removes the toast whose "cancel" was pressed right after the handler, 200 ms later and by its ID, so the
+  // answer is a toast of its own: under the same ID it would be taken away with the loading one (Chromium).
+  const canceledToast = (filename: string) => toast.info(schemaMessage(schema, 'ui.studio.window_drop.model_canceled', { filename }));
+  // A file still waiting its turn is said to be canceled at once, not when its turn comes (which may be minutes later).
+  const started = batch.map(() => false);
+  const cancelOf = (index: number) => ({
+    label: cancelLabel,
+    onClick: () => {
+      if (controllers[index].signal.aborted) return;
+      controllers[index].abort();
+      if (!started[index]) canceledToast(batch[index].name);
+    },
+  });
   const toastIds = batch.map((file, index) => toast.loading(schemaMessage(
-    schema, busy || index > 0 ? 'ui.studio.window_drop.model_queued' : 'ui.studio.window_drop.model_importing', { filename: file.name },
-  )));
+    schema, busy || index > 0 ? 'ui.studio.window_drop.model_queued' : 'ui.studio.window_drop.model_uploading', { filename: file.name, percent: '0' },
+  ), { cancel: cancelOf(index) }));
   const run = running.then(async () => {
     let offering: OfferingWire | null | undefined;
     for (const [index, file] of batch.entries()) {
       const toastId = toastIds[index];
-      if (busy || index > 0) toast.loading(schemaMessage(schema, 'ui.studio.window_drop.model_importing', { filename: file.name }), { id: toastId });
-      const failed = (reason: string, cause?: unknown, id: string | number = toastId) => {
+      const signal = controllers[index].signal;
+      const failed = (reason: string, cause?: unknown, id: string | number = toastId, plainKey = 'ui.studio.window_drop.model_failed_plain') => {
         const text = reason
           ? schemaMessage(schema, 'ui.studio.window_drop.model_failed', { filename: file.name, reason })
-          : schemaMessage(schema, 'ui.studio.window_drop.model_failed_plain', { filename: file.name });
+          : schemaMessage(schema, plainKey, { filename: file.name });
         // Under the task's failure notice ID this updates that notice (sonner merges the options): its description
         // repeats the file name and the reason this text already says, so it is cleared.
-        toast.error(withErrorReference(text, cause), { id, description: undefined });
+        toast.error(withErrorReference(text, cause), { id, description: undefined, cancel: undefined, ...reselect });
       };
+      // Canceled while it waited: the cancel already said so.
+      if (signal.aborted) continue;
+      started[index] = true;
+      const uploading = (percent: number | null) => toast.loading(schemaMessage(
+        schema, percent === null ? 'ui.studio.window_drop.model_importing' : 'ui.studio.window_drop.model_uploading', { filename: file.name, percent: String(percent ?? 0) },
+      ), { id: toastId, cancel: cancelOf(index) });
+      uploading(0);
+      // Set once the import is being submitted: from then on no cancel is offered, so a cancel is no longer the answer.
+      let submitting = false;
       try {
         offering ??= pickDefaultOffering(await fetchCapabilityOfferings(schema, IMPORT_CAPABILITY));
-        if (!offering) { toast.error(schemaText(schema, 'ui.studio.window_drop.model_unavailable'), { id: toastId }); continue; }
-        const assetId = await uploadImportSource(schema, file);
+        // Canceled while the Offering was read: the cancel is the answer, not "unavailable".
+        if (signal.aborted) throw new ImportCanceled();
+        if (!offering) { toast.error(schemaText(schema, 'ui.studio.window_drop.model_unavailable'), { id: toastId, cancel: undefined, ...reselect }); continue; }
+        let shown = 0;
+        const assetId = await uploadImportSource(schema, file, signal, (loaded, total) => {
+          const percent = Math.min(100, Math.floor((loaded / Math.max(total, 1)) * 100));
+          if (percent !== shown) { shown = percent; uploading(percent); }
+        });
+        // A cancel pressed as the upload ended (its button was still on screen) is honored: no import is submitted.
+        if (signal.aborted) throw new ImportCanceled();
+        submitting = true;
+        // The bytes are with the server: what is left is the local import. It is not canceled from here.
+        toast.loading(schemaMessage(schema, 'ui.studio.window_drop.model_importing', { filename: file.name }), { id: toastId, cancel: undefined });
         const taskId = await submitImport(schema, offering, assetId, sessionId, file.name);
         // Registered with the default preview: the stage opens the model when the Task succeeds (and not before). Once
         // the person has left the session it was dropped in, it does not take the preview of the session now open.
@@ -184,7 +301,9 @@ export function importDroppedModels(schema: ProductSchema, files: readonly File[
         }
         if (findTaskState(schema.task_states, task.state)?.outcome === 'canceled') { toast.dismiss(toastId); continue; }
         if (task.failure || task.notFound || task.downloadables.length === 0) {
-          // A failure detail may be an `error.*` vocabulary key: resolved through the Schema like every other task failure.
+          // The Task's failure detail is the Schema's own sentence for the specific reason (a file the import cannot
+          // read, #949; the server resolves it in the reader's language) or an `error.*` vocabulary key: resolved
+          // through the Schema like every other task failure.
           // Said under the task's failure notice ID, so the general "task failed" notice and this one are one toast.
           toast.dismiss(toastId);
           // The same reason the general notice reads (the detail, else the live error), so replacing it loses nothing.
@@ -199,11 +318,20 @@ export function importDroppedModels(schema: ProductSchema, files: readonly File[
           ...(task.notices?.length ? { description: task.notices.map((notice) => notice.detail).join(' ') } : {}),
         });
       } catch (cause) {
+        // A cancel pressed before the import was submitted is the answer, even when the request it raced (the Offering
+        // read, or an upload the server refused as the click landed) failed meanwhile: one canceled notice, no failure.
+        if (cause instanceof ImportCanceled || (signal.aborted && !submitting)) {
+          canceledToast(file.name);
+          continue;
+        }
         console.error('model import failed', cause);
         // A refused request is already in the server log under its request ID; a failure found here is reported there.
-        if (!(cause instanceof RequestFailure)) reportClientError('model-import-drop', cause);
-        // A refusal the server explains (unsupported content, over the ceiling) is shown as it says; anything else is plain.
-        failed(reasonOf(cause), cause);
+        // A lost upload is a front-end failure the server never saw, so it is reported too.
+        // The upload is an XHR the fetch tracking never sees: its own request ID goes with the report, not a stale one.
+        if (!(cause instanceof RequestFailure)) reportClientError('model-import-drop', cause, { requestId: requestIdOf(cause) });
+        // A refusal the server explains (unsupported content, over the ceiling) is shown as it says; a lost connection
+        // says so; anything else is plain.
+        failed(reasonOf(cause), cause, toastId, cause instanceof ImportUploadInterrupted ? 'ui.studio.window_drop.model_upload_interrupted' : undefined);
       }
     }
   }).finally(() => { pendingBatches -= 1; });

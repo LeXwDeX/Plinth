@@ -28,7 +28,7 @@ import { handleOfPicture } from '@/lib/workspace/object-handle';
 import { targetOfTile } from '@/lib/workspace/result-target';
 import { objectOfTile, type TilePick } from '@/lib/workspace/version-object';
 import { versionCaption, versionLabel, versionTitle } from '@/lib/workspace/version-label';
-import { branchOf, foldColumn, layoutColumns, shownVersionTiles, versionStatusLabel, type LinkClass, type VersionColumn, type VersionParent, type VersionTile } from '@/lib/workspace/versions';
+import { branchOf, foldColumn, isImportSourceTile, layoutColumns, shownVersionTiles, versionStatusLabel, type LinkClass, type VersionColumn, type VersionParent, type VersionTile } from '@/lib/workspace/versions';
 import { Skeleton } from '@/components/ui/skeleton';
 import { cn } from '@/lib/utils';
 import { keepUnchanged } from '@/lib/core/keep-unchanged';
@@ -404,7 +404,7 @@ const TileButton = memo(function TileButton({ tile, size, current, inBranch, inC
       <HintTooltip name={label}
         hint={tile.status === 'failed' && tile.failure ? tile.failure
           : handle ? formatSchemaText(schemaText(schema, 'ui.studio.handle_badge.hint'), { handle }) : undefined}
-        reason={tile.status === 'ready' && !canDisplay ? schemaText(schema, 'ui.unavailable.reason.stage.no_output') : undefined} className="flex w-full">
+        reason={tile.status === 'ready' && !canDisplay ? schemaText(schema, isImportSourceTile(tile) ? 'ui.unavailable.reason.stage.import_source' : 'ui.unavailable.reason.stage.no_output') : undefined} className="flex w-full">
         <button
           type="button"
           disabled={!canDisplay}

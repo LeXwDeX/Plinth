@@ -72,6 +72,9 @@ func TestUploadedModelLineageIsOwnedNativeAssetWithoutTask(t *testing.T) {
 					if !ok || node.Kind != KindUpload || node.TaskID != "" || len(node.Assets) != 1 || node.Assets[0].ID != string(uploaded.ID) || node.Assets[0].Role != "model" {
 						t.Fatalf("model upload identity missing or fabricated: %+v", graph)
 					}
+					if node.Operation != "" {
+						t.Fatalf("a static model upload is no import source: %+v", node)
+					}
 					edges := edgeOf(graph, "processed")
 					if len(edges) != 1 || edges[0].From != node.ID || edges[0].Evidence != EvidenceRecorded || edges[0].AssetID != string(uploaded.ID) {
 						t.Fatalf("source lineage lost: %+v", edges)
@@ -134,6 +137,11 @@ func TestImportedModelLineageReadsUploadThenImportThenDownstream(t *testing.T) {
 					}
 					if !ok || node.Kind != KindUpload || node.TaskID != "" || len(node.Assets) != 1 || node.Assets[0].ID != "raw-upload" || node.Assets[0].Role != "model" {
 						t.Fatalf("upload node missing or fabricated: %+v", graph.Nodes)
+					}
+					// The raw upload says what it is, so a client can show it as a record the import was made from
+					// (not a model it may open or use as a source, #950).
+					if node.Operation != OperationImportSource {
+						t.Fatalf("an import source upload must be marked as one: %+v", node)
 					}
 					edges := edgeOf(graph, "imported")
 					if len(edges) != 1 || edges[0].From != node.ID || edges[0].Kind != EdgeSourceAsset || edges[0].Evidence != EvidenceRecorded || edges[0].AssetID != "raw-upload" {

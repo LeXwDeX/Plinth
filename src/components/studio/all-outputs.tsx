@@ -28,7 +28,7 @@ import { clearSelection, escapeOutcome, groupByDay, selectionAfterClick } from '
 import { selectionForSession } from '@/lib/workspace/session-scope';
 import { targetOfTile } from '@/lib/workspace/result-target';
 import { versionCaption, versionLabel, versionTitle } from '@/lib/workspace/version-label';
-import { shownVersionTiles, versionStatusLabel, type VersionTile } from '@/lib/workspace/versions';
+import { outputVersionTiles, versionStatusLabel, type VersionTile } from '@/lib/workspace/versions';
 import { cn } from '@/lib/utils';
 import { useChatStore } from '@/store/chat-store';
 import { useStudioStore } from '@/store/studio-store';
@@ -57,7 +57,7 @@ export function AllOutputs() {
   // The checkbox last clicked: a Shift range runs from it to the next one.
   const anchor = useRef<string | null>(null);
   const currentKey = tileOfObject(versions, object)?.key ?? null;
-  const tiles = useMemo(() => shownVersionTiles(versions.tiles), [versions.tiles]);
+  const tiles = useMemo(() => outputVersionTiles(versions.tiles), [versions.tiles]);
   const counts = useMemo(() => ({
     all: tiles.length,
     image: tiles.filter((tile) => tile.domain === 'image').length,

@@ -462,7 +462,31 @@ function addThreeViewTiles({ tiles, byKey, byTask, groups }: {
  * left out there; the conversation and the task's details still say why it failed.
  */
 export function shownVersionTiles(tiles: readonly VersionTile[]): VersionTile[] {
-  return tiles.filter((tile) => tile.status !== 'failed');
+  const imported = new Set<string>();
+  for (const tile of tiles) {
+    if (tile.status === 'failed') continue;
+    for (const parent of tile.parents) if (parent.known) imported.add(parent.key);
+  }
+  // #950: the raw file an import was made from stays while an import of it succeeded. When every import of it failed,
+  // the bytes were never accepted as a model, so the file is not left in the chain as a version either.
+  return tiles.filter((tile) => tile.status !== 'failed' && (!isImportSourceTile(tile) || imported.has(tile.key)));
+}
+
+/** What the 全部产出 gallery lists: the shown versions without the raw file an import was made from, which is a record, not an output (#950). */
+export function outputVersionTiles(tiles: readonly VersionTile[]): VersionTile[] {
+  return shownVersionTiles(tiles).filter((tile) => !isImportSourceTile(tile));
+}
+
+/** The `operation` the server puts on an upload node that is the raw file an import was made from (Go `lineage.OperationImportSource`). */
+export const IMPORT_SOURCE_OPERATION = 'import_source';
+
+/**
+ * The raw file an import was made from (#950). Its asset is a model-domain upload, but it is a record: not a static
+ * model, so it cannot be opened on the stage (`objectOfTile` has no object for an upload model) and must never be
+ * offered as the source of another step. The imported model is the version after it.
+ */
+export function isImportSourceTile(tile: Pick<VersionTile, 'origin' | 'operation'>): boolean {
+  return tile.origin === 'upload' && tile.operation === IMPORT_SOURCE_OPERATION;
 }
 
 export function branchOf(tiles: readonly VersionTile[], key: string | null): Set<string> {

@@ -27,6 +27,8 @@ func TestDefaultCatalogDeclaresStageToolbarActions(t *testing.T) {
 		{"to_3d", "produce", "approval_card", "rotate-3d", []string{"image"}},
 		{"retexture_with_image", "produce", "approval_card", "palette", []string{"image"}},
 		{"capture_2d", "produce", "free", "camera", []string{"model"}},
+		// #950: the one-step import of a 3D file, offered on every stage; free, so no cost line and no model mark.
+		{"import_model", "produce", "free", "import", []string{"board", "image", "model"}},
 		{"send_chat", "output", "free", "message-square-plus", []string{"image", "board"}},
 		{"export_board", "output", "free", "file-output", []string{"image", "board"}},
 		{"compare", "view", "free", "columns-2", []string{"image", "model"}},
