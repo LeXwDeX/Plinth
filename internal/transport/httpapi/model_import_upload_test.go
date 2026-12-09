@@ -240,10 +240,13 @@ func TestPlainUploadOfARawModelFormatBecomesAnImportSource(t *testing.T) {
 		t.Fatalf("en: %d %s", en.Code, en.Body.String())
 	}
 	// USDZ has no converter and stays with the model rules: refused, never taken for a picture. An FBX takes the import road by its extension (#956), so bytes that are not one are refused by its own signature.
-	for _, name := range []string{"a.fbx", "a.usdz"} {
-		response := importUploadHTTP(t, handler, cookie, application, "", name, "image/png", []byte("0000"))
+	for name, want := range map[string]string{
 		// The model rules' own sentence (Schema `error.unsupported_model_input`), not a picture's.
-		if response.Code != http.StatusBadRequest || !strings.Contains(response.Body.String(), application.Content.Messages["error.unsupported_model_input"]) {
+		"a.usdz": application.Content.Messages["error.unsupported_model_input"],
+		"a.fbx":  importReasonText(application, "format_mismatch", "FBX"),
+	} {
+		response := importUploadHTTP(t, handler, cookie, application, "", name, "image/png", []byte("0000"))
+		if response.Code != http.StatusBadRequest || want == "" || !strings.Contains(response.Body.String(), want) {
 			t.Fatalf("%s: %d %s", name, response.Code, response.Body.String())
 		}
 	}

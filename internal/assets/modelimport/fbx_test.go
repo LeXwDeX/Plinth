@@ -6,6 +6,9 @@ import (
 	"encoding/binary"
 	"errors"
 	"fmt"
+	"hash/crc32"
+	"image"
+	"image/jpeg"
 	"math"
 	"strings"
 	"testing"
@@ -410,7 +413,12 @@ func TestImportFBXNoticesFollowTheGLBRouteAndTheSchemaOrder(t *testing.T) {
 		t.Fatalf("an unreadable embedded texture failed the import: %v", err)
 	}
 	if fmt.Sprint(notices) != fmt.Sprint([]string{NoticeSimplifiedAppearance}) || len(model.images) != 0 || model.materials[0].baseTex != nil {
-		t.Errorf("unreadable texture: notices = %v, images = %d", notices, len(model.images))
+		t.Errorf("unreadable texture: notices = %v, images = %d, base texture = %v", notices, len(model.images), model.materials[0].baseTex)
+	}
+	// The model without the texture passes the product check, so the import
+	// as a whole succeeds rather than ending as corrupt_texture.
+	if _, err := finishModel(context.Background(), model, testPolicy(), Result{Notices: notices}); err != nil {
+		t.Fatalf("the model without the unreadable texture was refused: %v", err)
 	}
 	for name, tc := range map[string]struct {
 		flags uint32
@@ -429,4 +437,84 @@ func TestImportFBXNoticesFollowTheGLBRouteAndTheSchemaOrder(t *testing.T) {
 			t.Errorf("%s: notices = %v, want %v", name, notices, tc.want)
 		}
 	}
+}
+
+// Each embedded image is judged by its header and its MIME: a readable PNG or
+// JPEG is written once however many materials use it; anything else leaves
+// those materials flat in their own diffuse colour (not the white a textured
+// factor gets), with one notice, and the import passes the product check.
+func TestImportFBXEmbeddedTextureIsKeptOnlyWhenItsHeaderReads(t *testing.T) {
+	var jpegData bytes.Buffer
+	if err := jpeg.Encode(&jpegData, image.NewRGBA(image.Rect(0, 0, 2, 2)), nil); err != nil {
+		t.Fatal(err)
+	}
+	scene := func(texture fbx.Texture) *fbx.Result {
+		p := fbx.Primitive{Positions: []float32{0, 0, 0, 1, 0, 0, 0, 1, 0}, Normals: []float32{0, 0, 1, 0, 0, 1, 0, 0, 1}, UVs: []float32{0, 0, 1, 0, 0, 1}, Indices: []uint32{0, 1, 2}}
+		second := p
+		second.Material = 1
+		return &fbx.Result{
+			Materials:  []fbx.Material{{BaseColor: [4]float32{0.5, 0.25, 0.125, 1}, Texture: 0}, {BaseColor: [4]float32{0.75, 0.5, 0.25, 1}, Texture: 0}},
+			Textures:   []fbx.Texture{texture},
+			Primitives: []fbx.Primitive{p, second},
+		}
+	}
+	for name, tc := range map[string]struct {
+		texture fbx.Texture
+		keep    bool
+	}{
+		"png":                    {fbx.Texture{MIME: "image/png", Data: pngBytes()}, true},
+		"jpeg":                   {fbx.Texture{MIME: "image/jpeg", Data: jpegData.Bytes()}, true},
+		"png labelled jpeg":      {fbx.Texture{MIME: "image/jpeg", Data: pngBytes()}, false},
+		"jpeg labelled png":      {fbx.Texture{MIME: "image/png", Data: jpegData.Bytes()}, false},
+		"signature only":         {fbx.Texture{MIME: "image/png", Data: []byte("\x89PNG\r\n\x1a\n")}, false},
+		"truncated png header":   {fbx.Texture{MIME: "image/png", Data: pngBytes()[:20]}, false},
+		"jpeg with no frame":     {fbx.Texture{MIME: "image/jpeg", Data: []byte{0xff, 0xd8, 0xff, 0xd9}}, false},
+		"png header, zero width": {fbx.Texture{MIME: "image/png", Data: pngHeader(0, 2)}, false},
+	} {
+		model, notices, err := fbxModel(scene(tc.texture), newMeter(context.Background(), testBudget()))
+		if err != nil {
+			t.Fatalf("%s: %v", name, err)
+		}
+		images, base := 0, [2][4]float64{{0.5, 0.25, 0.125, 1}, {0.75, 0.5, 0.25, 1}}
+		want := []string{NoticeSimplifiedAppearance}
+		if tc.keep {
+			images, base, want = 1, [2][4]float64{{1, 1, 1, 1}, {1, 1, 1, 1}}, nil
+		}
+		if len(model.images) != images || len(model.textures) != images || len(model.materials) != 2 || fmt.Sprint(notices) != fmt.Sprint(want) {
+			t.Fatalf("%s: images = %d, textures = %d, materials = %d, notices = %v", name, len(model.images), len(model.textures), len(model.materials), notices)
+		}
+		for i, material := range model.materials {
+			if material.base != base[i] || (material.baseTex != nil) != tc.keep {
+				t.Errorf("%s: material %d base = %v, texture = %v", name, i, material.base, material.baseTex)
+			}
+		}
+		if _, err := finishModel(context.Background(), model, testPolicy(), Result{Notices: notices}); err != nil {
+			t.Errorf("%s: the model was refused: %v", name, err)
+		}
+	}
+	// A header that declares more pixels than the profile holds is not dropped
+	// here: the product check refuses it as a texture limit before any pixel is
+	// decoded, as on the GLB route.
+	model, notices, err := fbxModel(scene(fbx.Texture{MIME: "image/png", Data: pngHeader(100000, 100000)}), newMeter(context.Background(), testBudget()))
+	if err != nil || len(model.images) != 1 {
+		t.Fatalf("huge header: err = %v, images = %d", err, len(model.images))
+	}
+	var refusal *Refusal
+	if _, err := finishModel(context.Background(), model, testPolicy(), Result{Notices: notices}); !errors.As(err, &refusal) || refusal.Reason != "limit_texture" {
+		t.Errorf("huge header: err = %v, want limit_texture", err)
+	}
+}
+
+// pngHeader is a PNG signature and IHDR chunk (with a valid CRC) declaring the
+// given size, and nothing after it.
+func pngHeader(width, height uint32) []byte {
+	ihdr := make([]byte, 17)
+	copy(ihdr, "IHDR")
+	binary.BigEndian.PutUint32(ihdr[4:], width)
+	binary.BigEndian.PutUint32(ihdr[8:], height)
+	ihdr[12], ihdr[13] = 8, 6 // 8-bit RGBA
+	out := []byte("\x89PNG\r\n\x1a\n")
+	out = binary.BigEndian.AppendUint32(out, 13)
+	out = append(out, ihdr...)
+	return binary.BigEndian.AppendUint32(out, crc32.ChecksumIEEE(ihdr))
 }

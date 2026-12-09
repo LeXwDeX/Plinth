@@ -82,8 +82,9 @@ func convertFBX(ctx context.Context, raw []byte, policy modelinput.Policy, budge
 		// the profile's byte and triangle limits bound it before it is built.
 		MaxOutputBytes: uint64(policy.Limits.MaxBytes),
 		MaxTriangles:   uint64(policy.Limits.MaxTriangles),
-		// The reader's own temporary and result allocations each get half of the
-		// ceiling, so together they cannot pass it.
+		// ufbx's temporary and result allocators each get half of the ceiling;
+		// the linear-memory ceiling (MemoryPages) is what bounds the sandbox as
+		// a whole, since the input and output buffers live there too.
 		MaxUfbxBytes: uint64(pages) * 65536 / 2,
 		MemoryPages:  uint32(pages),
 	})

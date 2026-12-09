@@ -63,8 +63,9 @@ type ModelConversionOptions struct {
 	MaxSkinSets       int64 `json:"max_skin_sets,omitempty"`
 	// MaxFBXMemoryPages (#956) is the linear memory, in 64 KiB pages, the FBX
 	// reader may use for one conversion: the whole ceiling of its sandbox. Half
-	// of it is the budget of each of ufbx's temporary and result allocators, so a
-	// few KiB of compressed data cannot grow past it. Declared for the import direction
+	// of it is the budget of each of ufbx's temporary and result allocators; the
+	// whole ceiling is what keeps a few KiB of compressed data from growing
+	// without bound. Declared for the import direction
 	// only, inside importLimitRanges; Go keeps no default.
 	MaxFBXMemoryPages int64             `json:"max_fbx_memory_pages,omitempty"`
 	ProfileLimits     *ModelInputLimits `json:"profile_limits,omitempty"`
