@@ -496,13 +496,17 @@ export function Composer({
       className={cn('@container relative flex flex-col gap-2 border-t border-border bg-panel p-3', dragging && 'ring-2 ring-inset ring-primary')}
       data-testid="studio-composer"
       onDragOver={(event) => {
-        if (disabled || !composerDragKind(event.dataTransfer?.types)) return;
+        // #1012: a receiver inside the composer's React tree (a picture field in the portaled settings dialog) that
+        // already took the drag keeps it: React events bubble through portals, so the composer must not answer too.
+        if (event.defaultPrevented || disabled || !composerDragKind(event.dataTransfer?.types)) return;
         event.preventDefault();
         setDragging(true);
       }}
       onDragLeave={(event) => { if (!event.currentTarget.contains(event.relatedTarget as Node | null)) setDragging(false); }}
       onDrop={(event) => {
         setDragging(false);
+        // #1012: taken by a receiver inside (the settings dialog's picture field): it is theirs, not an attachment.
+        if (event.defaultPrevented) return;
         const kind = composerDragKind(event.dataTransfer?.types);
         if (!kind) return;
         // Taken even while locked: the browser's own drop would type the card's url into the box.

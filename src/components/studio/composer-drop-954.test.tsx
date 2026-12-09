@@ -54,6 +54,16 @@ beforeEach(() => {
 afterEach(() => { cleanup(); useChatStore.setState({ activeSessionId: null, streamingBuffers: {} }); });
 
 describe('composer as a receiver of the window-wide drop (#954)', () => {
+  it('#1012: a drop a receiver inside already took (the settings dialog picture field, through the portal) attaches nothing', () => {
+    const view = render(<Composer {...props} />);
+    const event = new Event('drop', { bubbles: true, cancelable: true });
+    Object.defineProperty(event, 'dataTransfer', { value: { types: ['Files'], files: [png], getData: () => '' } });
+    event.preventDefault();
+    view.getByTestId('studio-composer').dispatchEvent(event);
+    expect(onFiles).not.toHaveBeenCalled();
+    expect(toastError).not.toHaveBeenCalled();
+  });
+
   it('attaches the pictures of a drop and takes the event', () => {
     const view = render(<Composer {...props} />);
     const event = drop(view, [png]);

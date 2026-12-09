@@ -36,7 +36,7 @@ describe('window-wide drop wiring (#954)', () => {
 
   it('declares every drop text in both bundles', () => {
     const keys = ['chat_title', 'chat_hint', 'board_title', 'board_hint', 'board_unavailable_hint', 'board_fallback',
-      'unsupported', 'unsupported_one', 'locked', 'field_disabled', 'no_session', 'field_intent'].map((key) => `ui.studio.window_drop.${key}`);
+      'unsupported', 'unsupported_one', 'locked', 'field_disabled', 'no_session', 'field_intent', 'field_disabled_intent'].map((key) => `ui.studio.window_drop.${key}`);
     for (const key of keys) {
       expect(zh[key], key).toBeTruthy();
       expect(en[key], key).toBeTruthy();

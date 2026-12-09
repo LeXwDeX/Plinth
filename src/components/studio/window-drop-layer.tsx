@@ -156,6 +156,8 @@ export function WindowDropLayer({ chatSlot }: { chatSlot: RefObject<HTMLElement 
       document.removeEventListener('dragend', onDragEnd);
       document.removeEventListener('keydown', onKeyDown);
       clearIdle();
+      // The recorded source is shared now (#1012); a layer that goes away can no longer see its `dragend`.
+      notePageDragEnd();
     };
   }, [chatSlot]);
 

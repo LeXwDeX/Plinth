@@ -165,8 +165,10 @@ export function ImageUpload({
 
   const handleDrop = useCallback(
     (e: React.DragEvent) => {
-      e.preventDefault();
       setIsDragging(false);
+      // #1012: like dragover, only a file from outside is taken; an in-app drag an ancestor let through stays theirs.
+      if (!isOutsideFileDrag(e.dataTransfer?.types)) return;
+      e.preventDefault();
       if (e.dataTransfer.files.length === 0) return;
       if (uploadDisabled) {
         // #954: taken, so the browser does not open the file, and said, so the drop is not silently lost.
@@ -205,8 +207,9 @@ export function ImageUpload({
       <button
         type="button"
         onClick={() => !uploadDisabled && inputRef.current?.click()}
-        // #1012: tells the window-wide layer what releasing here does, while the field takes a drop.
-        {...(uploadDisabled ? {} : dropIntent('ui.studio.window_drop.field_intent'))}
+        // #1012: tells the window-wide layer what releasing here does. A disabled field still takes the drop (and says
+        // it was not added), so it declares that instead of leaving the layer to promise an attachment.
+        {...dropIntent(uploadDisabled ? 'ui.studio.window_drop.field_disabled_intent' : 'ui.studio.window_drop.field_intent')}
         onDragOver={handleDragOver}
         onDragLeave={handleDragLeave}
         onDrop={handleDrop}

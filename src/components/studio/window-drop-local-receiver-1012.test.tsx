@@ -10,7 +10,7 @@ import { ThreeViewCardView } from '@/components/studio/three-view-card';
 import { WindowDropLayer } from '@/components/studio/window-drop-layer';
 import type { ProductSchema } from '@/lib/product-schema';
 import { parseThreeViews, type ThreeViewGroup } from '@/lib/workspace/three-view';
-import { registerBoardDropTarget, registerChatDropTarget } from '@/lib/workspace/window-drop';
+import { isOutsideFileDrag, notePageDragEnd, registerBoardDropTarget, registerChatDropTarget } from '@/lib/workspace/window-drop';
 
 // #1012: while a file is dragged over a local receiver (a replaceable three-view slot, a picture field) the
 // window-wide layer says what releasing there does instead of the "attach / place on the canvas" areas, and the
@@ -63,7 +63,7 @@ beforeEach(() => {
   onReplace.mockClear(); toastError.mockClear(); toastInfo.mockClear(); chat.accept.mockReset(); board.accept.mockClear();
   cleanups.push(registerChatDropTarget(chat), registerBoardDropTarget(board));
 });
-afterEach(() => { cleanup(); cleanups.splice(0).forEach((undo) => undo()); });
+afterEach(() => { cleanup(); cleanups.splice(0).forEach((undo) => undo()); notePageDragEnd(); });
 
 describe('#1012: the window-wide layer names the local receiver under the pointer', () => {
   it('over a replaceable slot the layer says "replace this view" and no longer offers attach or canvas', () => {
@@ -187,15 +187,41 @@ describe('#1012: other local receivers', () => {
     expect(document.querySelector('[data-testid="window-drop-zone-chat"]')).toBeNull();
   });
 
-  it('a disabled picture field declares no intent', () => {
-    const view = render(<ImageUpload onUpload={() => {}} disabled />);
-    expect((view.container.querySelector('button[type="button"]') as HTMLElement).hasAttribute('data-drop-intent')).toBe(false);
+  it('a picture field leaves an in-app drop an ancestor let through to that ancestor', () => {
+    const onUpload = vi.fn();
+    const view = render(<ImageUpload onUpload={onUpload} />);
+    const trigger = view.container.querySelector('button[type="button"]') as HTMLElement;
+    const notCancelled = fireEvent.drop(trigger, { dataTransfer: { files: [], types: ['Files', 'application/x-artai-canvas-item'] } });
+    expect(notCancelled).toBe(true);
+    expect(onUpload).not.toHaveBeenCalled();
+  });
+
+  it('a disabled picture field, which still takes the drop and refuses it, says so instead of the two areas', () => {
+    render(<><div /><WindowDropLayer chatSlot={createRef<HTMLElement>()} /><ImageUpload onUpload={() => {}} disabled /></>);
+    const trigger = document.querySelector('button[type="button"]') as HTMLElement;
+    expect(trigger.getAttribute('data-drop-intent')).toBe('ui.studio.window_drop.field_disabled_intent');
+    act(() => { fireEvent.dragOver(trigger, files()); });
+    expect(document.querySelector('[data-testid="window-drop-intent"]')!.textContent).toBe(messages['ui.studio.window_drop.field_disabled_intent']);
+    expect(document.querySelector('[data-testid="window-drop-zone-chat"]')).toBeNull();
+  });
+});
+
+describe('#1012: the shared in-page drag source', () => {
+  it('is forgotten when the layer that recorded it goes away (it can no longer see the dragend)', () => {
+    const source = document.createElement('img');
+    document.body.appendChild(source);
+    const view = render(<><div /><WindowDropLayer chatSlot={createRef<HTMLElement>()} /></>);
+    fireEvent.dragStart(source);
+    expect(isOutsideFileDrag(['Files'])).toBe(false);
+    view.unmount();
+    expect(isOutsideFileDrag(['Files'])).toBe(true);
+    source.remove();
   });
 });
 
 describe('#1012: texts', () => {
   it('both intents are declared in both languages', () => {
-    for (const key of ['ui.studio.three_view.drop_replace_intent', 'ui.studio.window_drop.field_intent']) {
+    for (const key of ['ui.studio.three_view.drop_replace_intent', 'ui.studio.window_drop.field_intent', 'ui.studio.window_drop.field_disabled_intent']) {
       expect(messages[key], key).toBeTruthy();
       expect(english[key], key).toBeTruthy();
     }
