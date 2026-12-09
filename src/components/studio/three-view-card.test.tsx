@@ -120,6 +120,20 @@ describe('three-view card', () => {
     expect(nothingToStart).not.toContain('three-view-recharge-hint');
   });
 
+  // #976: a rejected view the continuation left for the person keeps its picture and 「重试」; the person's retry is not
+  // held by the #294 guard either, so the recharge reminder shows next to it when flagged.
+  it('shows the recharge reminder for the retry of a rejected view when flagged', () => {
+    const slots = [
+      { status: 'succeeded', task_id: 't1', output_asset_id: 'x1' },
+      { status: 'succeeded', task_id: 't2', output_asset_id: 'x2' },
+      { status: 'rejected', task_id: 't3', output_asset_id: 'x3', retryable: true },
+    ];
+    expect(render(group(slots))).not.toContain('three-view-recharge-hint');
+    const flagged = render(group(slots, { recharge_hint: true }));
+    expect(slotHtml(flagged, 'back')).toContain('data-testid="three-view-retry"');
+    expect(flagged).toContain('data-testid="three-view-recharge-hint"');
+  });
+
   it('disables every button while one request is in flight', () => {
     const html = render(group([
       { status: 'succeeded', task_id: 't1', output_asset_id: 'x1' },

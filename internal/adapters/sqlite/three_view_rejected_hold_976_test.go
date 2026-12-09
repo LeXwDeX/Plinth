@@ -59,7 +59,7 @@ func TestRejectedViewHeldForThePersonKeepsItsPictureAndReasons(t *testing.T) {
 		t.Fatalf("continuation = %+v, want the rejected back view held for the person", result)
 	}
 	if result.FailedReasons == "" {
-		t.Fatal("the Agent is not told why the view was rejected")
+		t.Fatal("the continuation result does not carry why the view was rejected")
 	}
 	grants, prepares, submits := f.grantCount(t), f.gateway.prepares, f.gateway.submits
 	if back := f.step(t, "back"); back.Attempt != 0 || back.Review != skillrun.Rejected || string(back.TaskID) != backTask {
@@ -88,6 +88,35 @@ func TestRejectedViewHeldForThePersonKeepsItsPictureAndReasons(t *testing.T) {
 	if slot.Attempt != 1 || slot.TaskID == "" || slot.TaskID == backTask || slot.Status == threeview.Rejected ||
 		f.gateway.submits != submits+1 {
 		t.Fatalf("back after the click = %+v submits %d->%d, want the redraw as attempt 1", slot, submits, f.gateway.submits)
+	}
+}
+
+// The person's retry is not held by the #294 guard, so the card still says what
+// the redraw repeats (#905), as it did when the continuation restarted the view
+// and left it for 「继续生成」; it does even when no other view is left to start.
+func TestRejectedViewHeldForThePersonKeepsTheRechargeHint(t *testing.T) {
+	ctx := context.Background()
+	f := newContinuationFixtureWithMode(t, false, "auto")
+	held := true
+	f.rejectBackByGuard(t, &held)
+	// The optional right view is started by the person, so the rejected back
+	// view is the only one left for the person's click.
+	if _, err := f.views.Advance(ctx, cardPerson, "session-a", f.run.ID, "right", threeview.Start, 0); err != nil {
+		t.Fatal(err)
+	}
+	groups, err := f.views.List(ctx, "owner-a", "session-a")
+	if err != nil || len(groups) != 1 {
+		t.Fatalf("groups = %+v err=%v", groups, err)
+	}
+	if right := slotOf(groups[0], "right"); right.Status == threeview.NotStarted || right.Startable {
+		t.Fatalf("right = %+v, want it started", right)
+	}
+	if !groups[0].RechargeHint {
+		t.Fatal("the group does not carry the #294 hint for the person's retry of the rejected view")
+	}
+	held = false
+	if groups, err = f.views.List(ctx, "owner-a", "session-a"); err != nil || groups[0].RechargeHint {
+		t.Fatalf("hint with the guard cleared = %v err=%v", groups[0].RechargeHint, err)
 	}
 }
 

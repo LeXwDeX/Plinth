@@ -162,7 +162,8 @@ type Group struct {
 	// view). The card then says the views not started come later and offers no
 	// manual start for them.
 	Continuing bool `json:"continuing"`
-	// RechargeHint says a view of the group not started yet would repeat a Task
+	// RechargeHint says a view of the group not started yet, or a rejected view
+	// the person can retry (#976), would repeat a Task
 	// of the session that failed after the upstream charged for it and whose
 	// result was never stored (#294). The person's own 「继续生成」 click is not
 	// stopped by that guard (it only holds what an Agent starts), so the card
@@ -172,7 +173,8 @@ type Group struct {
 	RechargeHint bool `json:"recharge_hint,omitempty"`
 	// startCapability is the capability of the first view (the optional right
 	// view too: the card offers its own start button) that is not started and
-	// could start now, the one RechargeHint is asked for.
+	// could start now, or that the check rejected and the person can retry
+	// (#976), the one RechargeHint is asked for.
 	startCapability string
 }
 
@@ -404,7 +406,11 @@ func (s *Service) project(ctx context.Context, run skillrun.Run) (Group, error) 
 	group.RequestedViews = markRequested(group.Slots)
 	group.Continuing = s.continuing(ctx, run, group.Slots)
 	for index, slot := range group.Slots {
-		if slot.Status == NotStarted && slot.Startable && index < len(run.Steps) {
+		// A rejected view the person can redraw counts too: the continuation leaves
+		// it for the person's 「重试」 when the #294 guard holds its redraw (#976).
+		startable := slot.Status == NotStarted && slot.Startable
+		redrawable := slot.Status == Rejected && slot.Retryable
+		if (startable || redrawable) && index < len(run.Steps) {
 			group.startCapability = string(run.Steps[index].Spec.Capability)
 			break
 		}
