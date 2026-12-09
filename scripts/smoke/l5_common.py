@@ -23,6 +23,7 @@ import urllib.parse
 import urllib.request
 
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
+import live_guard  # noqa: E402
 import upstream_shape  # noqa: E402  (sibling module; the scripts run from any directory)
 
 ACK_VARIABLE = "ART_AI_LIVE_ACK"
@@ -65,6 +66,7 @@ def parse_arguments(argv, description="", add_arguments=None):
     parser.add_argument("--report", help="directory for the report and downloaded artifacts")
     parser.add_argument("--live", action="store_true",
                         help="confirm real, paid upstream requests (also needs ART_AI_LIVE_ACK=1)")
+    live_guard.add_arguments(parser)
     parser.add_argument("--turn-timeout", type=int, default=1800, help="seconds to wait for one chat turn")
     parser.add_argument("--task-timeout", type=int, default=2400, help="seconds to wait for expected tasks")
     if add_arguments is not None:
@@ -1438,14 +1440,16 @@ def common_dimensions(data):
     return image_dimensions(data)
 
 
-def execute(name, body, description="", add_arguments=None, gate="live-only", precheck=None):
+def execute(name, body, description="", add_arguments=None, gate="live-only", precheck=None, three_d=False):
     """Entry point shared by every script: ACK gate, environment, login, body(live, report), summary.
 
     `gate` is the upstream_shape gate: "live-only" (the default; every L5 script that drives the Agent
     and refuses a fake target) or "fake-default" (the chat-model scripts of #536 and the direct scripts of #540: they run on a fake target
     at no cost and need both live switches on any other). `precheck(arguments, shape, environ)` may
     return a refusal for options that need more than the shared switches; the script then exits 2
-    before it logs in. The target's shape is available to body() as live.shape."""
+    before it logs in. `three_d` marks a script that can start a real 3D generation: on a live target it also
+    needs the Issue declaration of live_guard.py (#1004); 2D and chat scripts leave it off. The target's shape
+    is available to body() as live.shape."""
     shape, refusal = upstream_shape.resolve(gate, upstream_shape.LIVE_FLAG in sys.argv[1:], os.environ)
     if refusal:
         print(refusal, file=sys.stderr)
@@ -1465,6 +1469,12 @@ def execute(name, body, description="", add_arguments=None, gate="live-only", pr
         if problem:
             print(problem, file=sys.stderr)
             return 2
+    if three_d and shape == "live":
+        declaration, refusal = live_guard.check_arguments(arguments, os.environ)
+        if refusal:
+            print(refusal, file=sys.stderr)
+            return 2
+        print(live_guard.ticket_note(declaration), flush=True)
     report = Report(name, arguments.report)
     live = Live(Client(os.environ["BASE"]), report, arguments)
     live.shape = shape

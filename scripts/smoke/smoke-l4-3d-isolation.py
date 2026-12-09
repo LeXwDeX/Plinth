@@ -206,18 +206,49 @@ def check_assets(opener, provider, task):
 def main():
     # #219: real 3D generation needs both live switches and a target released live.
     sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
+    import l5_endpoints
+    import live_guard
     import upstream_shape
     _shape, refusal = upstream_shape.resolve("live-only", upstream_shape.LIVE_FLAG in sys.argv[1:], os.environ)
     if refusal:
         print(refusal, file=sys.stderr)
         sys.exit(2)
+    providers = [item.strip() for item in os.environ.get("ART_AI_3D_PROVIDERS", "meshy,tripo").split(",") if item.strip()]
+    if not providers or any(item not in FORMAT_SETS for item in providers):
+        fail("ART_AI_3D_PROVIDERS must list meshy, tripo and/or hyper3d")
+    # #1004: a live target generates 3D for real; it needs the Issue declaration (--live-issue, --live-register).
+    # The script submits fixed Offerings itself (not an Agent), so the declaration is bound like an endpoint chain's:
+    # each selected Provider's create endpoint (Catalog endpoint and api_version) must be listed by a declared entry
+    # of that Provider, and the checkout's Catalog must be the target revision's.
+    bindings, unknown = [], []
+    for provider in providers:
+        found = l5_endpoints.live_endpoint(FORMAT_SETS[provider][0])
+        if found is None:
+            unknown.append(provider)
+        else:
+            bindings.append((provider, found[0], found[1], provider))
+    declaration, refusal = live_guard.check_argv(sys.argv[1:], os.environ, endpoints=bindings)
+    problems = [refusal] if refusal else []
+    if unknown:
+        problems.append("refusing to run: cannot bind the declaration to the endpoint of " + ", ".join(unknown)
+                        + " (no Catalog endpoint)")
+    mismatch = None if problems else l5_endpoints.target_catalog_problem(os.environ)
+    if mismatch:
+        problems.append("refusing to run: " + mismatch)
+    if problems:
+        print("\n".join(problems), file=sys.stderr)
+        sys.exit(2)
+    print("# real 3D declaration: Issue #" + str(declaration["issue"]) + ", "
+          + ", ".join(f"{provider} -> {endpoint}" for provider, _, endpoint, _ in bindings), flush=True)
+    register = live_guard.load_register(live_guard.DEFAULT_REGISTER)
+    for provider, version, endpoint, _ in bindings:
+        for label, ids in l5_endpoints.real_entries_on([(provider, version, endpoint)], provider, register).items():
+            print(f"NOTICE: {label}: its endpoint already has real register entries ({', '.join(ids)}); one API is "
+                  "walked once, so make sure this call is another Offering or parameter shape", flush=True)
     username = os.environ.get("ADMIN_USERNAME")
     password = os.environ.get("ADMIN_PASSWORD")
     if not username or not password:
         fail("test environment admin credentials are unavailable")
-    providers = [item.strip() for item in os.environ.get("ART_AI_3D_PROVIDERS", "meshy,tripo").split(",") if item.strip()]
-    if not providers or any(item not in FORMAT_SETS for item in providers):
-        fail("ART_AI_3D_PROVIDERS must list meshy, tripo and/or hyper3d")
     opener = urllib.request.build_opener(urllib.request.HTTPCookieProcessor(http.cookiejar.CookieJar()))
     request(opener, "POST", "/api/auth/login", {"username": username, "password": password})
     existing_session = os.environ.get("ART_AI_3D_SESSION_ID", "")

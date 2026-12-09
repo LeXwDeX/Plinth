@@ -11,7 +11,9 @@ Rules every run keeps (AGENTS.md "上游接口与 Fake"):
 * The target decides the gate (upstream_shape.py, fake-default). A fake-shaped target runs with no
   switch and refuses --live; any other target (live, mixed or unknown) needs both --live and
   ART_AI_LIVE_ACK=1, or the script exits 2 before a single request. Each real run also needs the
-  user's consent in the conversation first.
+  user's consent in the conversation first. On a live target the run is also a real 3D call (unless --only selects
+  2D image steps only): it needs the Issue declaration of live_guard.py (--live-issue, --live-register) or exits 2
+  before a request (#1004).
 * Every POST is sent once. A failed or timed-out submission is observed (the task is read, never
   re-sent); no step is ever replayed. A step that has to run again is a new request the operator
   starts, with --only and --seed, after reading why the first one failed.
@@ -29,6 +31,7 @@ import json
 import os
 import shutil
 import struct
+import subprocess
 import sys
 import tempfile
 import time
@@ -39,6 +42,7 @@ import urllib.request
 sys.dont_write_bytecode = True  # run from the repository: leave no __pycache__ in scripts/smoke
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
 import l5_common as common  # noqa: E402
+import live_guard  # noqa: E402
 import upstream_shape  # noqa: E402
 
 Decimal = decimal.Decimal
@@ -83,6 +87,7 @@ def add_shared_arguments(parser, default_ceiling, unit_label):
     parser.add_argument("--report", help="directory for the redacted report and evidence files")
     parser.add_argument("--live", action="store_true",
                         help="confirm real, paid upstream requests (also needs ART_AI_LIVE_ACK=1)")
+    live_guard.add_arguments(parser)
     parser.add_argument("--max-credits", default=str(default_ceiling),
                         help=f"spending ceiling in {unit_label}; a step whose frozen quote crosses it is not sent "
                              f"(default %(default)s)")
@@ -197,6 +202,110 @@ def selected_steps(steps, only, seeds=()):
     chosen = set(only)
     seeded = set(seeds)
     return [step for step in steps if (not chosen or step.name in chosen) and step.name not in seeded]
+
+
+TWO_D_CAPABILITIES = ("text-to-image", "image-to-image")
+
+
+def needs_3d_declaration(selected):
+    """Whether the steps to send include anything beyond 2D image generation (the 2D exception of AGENTS.md)."""
+    return any(step.capability not in TWO_D_CAPABILITIES for step in selected)
+
+
+_CATALOG = []
+
+
+def catalog_offerings():
+    """id -> Offering of the checkout's default Catalog (read once)."""
+    if not _CATALOG:
+        found = {}
+
+        def walk(node):
+            if isinstance(node, dict):
+                if isinstance(node.get("id"), str) and "capability" in node and "/" in node["id"]:
+                    found[node["id"]] = node
+                for value in node.values():
+                    walk(value)
+            elif isinstance(node, list):
+                for value in node:
+                    walk(value)
+        try:
+            with open(os.path.join(REPO, "internal", "catalog", "default_catalog.json"), encoding="utf-8") as handle:
+                walk(json.load(handle))
+        except (OSError, ValueError):
+            pass
+        _CATALOG.append(found)
+    return _CATALOG[0]
+
+
+def live_endpoint(offering_id):
+    """(api version or None, "POST /endpoint") a step of this Offering sends to create its upstream job, from the
+    Catalog's provider_options (endpoint, api_version); None when the Offering or its endpoint is unknown."""
+    options = (catalog_offerings().get(offering_id) or {}).get("provider_options") or {}
+    endpoint = options.get("endpoint")
+    return (options.get("api_version") or None, "POST /" + endpoint.strip("/")) if isinstance(endpoint, str) and endpoint else None
+
+
+CATALOG_PATH = "internal/catalog/default_catalog.json"
+
+
+def target_catalog_problem(environ, run=None):
+    """Why the checkout's Catalog may not be the target's (#1004): the bindings are read from this checkout, so when the
+    release tool names the target's revision (EXPECT_SHA) the Catalog file must be the same at that revision, or a step
+    could be bound to an endpoint or api_version the deployed service does not send. None when it is the same or no
+    revision is named (a direct run against a local stack)."""
+    revision = (environ.get("EXPECT_SHA") or "").strip()
+    if not revision:
+        return None
+    run = run or subprocess.run
+    try:
+        result = run(["git", "diff", "--quiet", revision, "--", CATALOG_PATH], cwd=REPO, capture_output=True, timeout=60)
+    except (OSError, subprocess.SubprocessError):
+        return "cannot compare the checkout's Catalog with the target revision (git is not usable)"
+    if result.returncode == 0:
+        return None
+    if result.returncode == 1:
+        return (f"the checkout's {CATALOG_PATH} differs from the target revision {revision[:12]}: the declaration would be "
+                "bound to endpoints the target may not send; check out the target revision first")
+    return f"cannot compare the checkout's Catalog with the target revision {revision[:12]} (fetch it first)"
+
+
+def real_entries_on(bindings, provider, register):
+    """{step: [register entry ids]} of the `real` entries that already list a bound step's endpoint (same Provider and
+    api version): one API is walked once, so the operator checks the declared call is another Offering or parameter
+    shape. A notice, not a refusal: the register does not record the Offering that made an entry real."""
+    found = {}
+    for label, version, endpoint in bindings:
+        ids = sorted(entry_id for entry_id, entry in register.items()
+                     if entry.get("provider") == provider and entry.get("status") == "real"
+                     and endpoint in (entry.get("endpoints") or [])
+                     and (not version or str(entry.get("api") or "").endswith(version)))
+        if ids:
+            found[label] = ids
+    return found
+
+
+def live_bindings(selected, only):
+    """([(step, api version, endpoint)], problem) for a real 3D run (#1004): the declaration must bind the calls that are
+    sent, so the steps are chosen by name (--only; a whole chain is never a default) and every 3D step's create
+    endpoint must be known. The 2D image steps are the 2D exception and bind nothing."""
+    if not only:
+        return [], ("a real 3D run must select its steps with --only STEP[,STEP...] (sources with --seed STEP=TASK_ID): "
+                    "a declaration covers the calls it names, not a whole chain")
+    if not catalog_offerings():
+        return [], f"cannot read the Catalog ({CATALOG_PATH}) to bind the declaration to the steps' endpoints"
+    bindings, unknown = [], []
+    for step in selected:
+        if step.capability in TWO_D_CAPABILITIES:
+            continue
+        found = live_endpoint(step.offering)
+        if found is None:
+            unknown.append(step.name)
+        else:
+            bindings.append((step.name, found[0], found[1]))
+    if unknown:
+        return [], "cannot bind the declaration to the endpoint of step(s) " + ", ".join(unknown) + " (no Catalog endpoint)"
+    return bindings, None
 
 
 def cleanup_order(results):
@@ -767,6 +876,25 @@ def execute(name, provider, steps, description, default_ceiling, unit_label, arg
     if selection:
         print("; ".join(selection), file=sys.stderr)
         return 2
+    declaration = None
+    # A fake or mixed target generates 3D on the fake, and a selection of 2D steps only (--only t2i,i2i) is the 2D
+    # exception: neither has anything to declare (#1004).
+    bindings = []
+    chosen = selected_steps(steps, arguments.only_steps, arguments.seeds)
+    if shape == "live" and needs_3d_declaration(chosen):
+        bindings, unbound = live_bindings(chosen, arguments.only_steps)
+        declaration, refusal = live_guard.check_arguments(arguments, environ, provider, endpoints=bindings)
+        mismatch = None if refusal or unbound else target_catalog_problem(environ)
+        if refusal or unbound or mismatch:
+            # Every reason at once, so the operator does not fix the declaration only to be told about --only next.
+            for message in (refusal, unbound and "refusing to run: " + unbound, mismatch and "refusing to run: " + mismatch):
+                if message:
+                    print(message, file=sys.stderr)
+            return 2
+        print("# real 3D declaration: " + ", ".join(f"{label} -> {endpoint}" for label, _, endpoint in bindings), flush=True)
+        for label, ids in real_entries_on(bindings, provider, live_guard.load_register(live_guard.DEFAULT_REGISTER)).items():
+            print(f"NOTICE: step {label}: its endpoint already has real register entries ({', '.join(ids)}); one API is "
+                  "walked once, so make sure this call is another Offering or parameter shape", flush=True)
     report = common.Report(name, arguments.report)
     private = private_directory()
     print(f"# target shape {shape}; spending ceiling {arguments.ceiling}; raw files in a private directory "
@@ -774,6 +902,9 @@ def execute(name, provider, steps, description, default_ceiling, unit_label, arg
     api = Api(environ["BASE"])
     ctx = make_context(api, private, arguments, shape) if make_context else Context(api, private, arguments, shape)
     evidence = {"script": name, "shape": shape, "ceiling": str(arguments.ceiling)}
+    if declaration:
+        evidence["live_declaration"] = declaration
+        evidence["live_bound_steps"] = {label: endpoint for label, _, endpoint in bindings}
     try:
         if not api.login(environ["ADMIN_USERNAME"], environ["ADMIN_PASSWORD"]):
             report.failed("login")

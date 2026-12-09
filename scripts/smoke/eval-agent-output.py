@@ -41,6 +41,7 @@ REPO = os.path.abspath(os.path.join(HERE, "..", ".."))
 sys.path.insert(0, HERE)
 import agent_quality as quality  # noqa: E402
 import l5_common as common  # noqa: E402
+import live_guard  # noqa: E402
 import upstream_shape  # noqa: E402
 
 HELPER = os.path.join(HERE, "inspect_model_eval.go")
@@ -60,12 +61,19 @@ def parse_arguments(argv):
     parser.add_argument("--live", action="store_true", help="confirm real, paid upstream requests (also needs ART_AI_LIVE_ACK=1)")
     parser.add_argument("--turn-timeout", type=int, default=1800, help="seconds to wait for one chat turn")
     parser.add_argument("--task-timeout", type=int, default=2400, help="seconds to wait for expected tasks")
+    live_guard.add_arguments(parser)
     parser.add_argument("--only", default="", help="comma-separated request ids (default: the whole set)")
     parser.add_argument("--scores", default="", help="JSON file of visual scores to merge into the report")
     parser.add_argument("--refusals-log", default="",
                         help="local copy of the stack's structured log; refused tool calls (#407) are counted "
                              "per session id and the case's time window")
     return parser.parse_args(argv)
+
+
+def needs_3d_declaration(selected, shape):
+    """A live target generates 3D for real, so a selection with any 3D case needs the Issue declaration of
+    live_guard.py (#1004); 2D-only selections (the 2D and chat exception) and fake or mixed targets do not."""
+    return shape == "live" and any(request.get("modality") != "2d" for request in selected)
 
 
 def offerings_by_id(live):
@@ -628,6 +636,12 @@ def run(argv):
     if not selected:
         print("no request selected", file=sys.stderr)
         return 2
+    if needs_3d_declaration(selected, shape):
+        declaration, refusal = live_guard.check_arguments(args, os.environ)
+        if refusal:
+            print(refusal + " (or select only 2D cases with --only)", file=sys.stderr)
+            return 2
+        print(live_guard.ticket_note(declaration), flush=True)
     revision = subprocess.check_output(["git", "rev-parse", "HEAD"], cwd=REPO, text=True).strip()
     dirty = bool(subprocess.check_output(["git", "status", "--porcelain"], cwd=REPO, text=True).strip())
     refusal_records = []

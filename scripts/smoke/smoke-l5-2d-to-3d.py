@@ -51,4 +51,4 @@ def body(live, report):
 
 
 if __name__ == "__main__":
-    sys.exit(common.execute("smoke-l5-2d-to-3d", body, __doc__))
+    sys.exit(common.execute("smoke-l5-2d-to-3d", body, __doc__, three_d=True))

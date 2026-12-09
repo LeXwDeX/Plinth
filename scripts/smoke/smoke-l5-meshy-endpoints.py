@@ -25,7 +25,8 @@ the dearest; with the 8K refusal fallback the worst case adds 35 more, so raise 
 
 Gate (AGENTS.md "上游接口与 Fake"): a fake-shaped target runs with no switch and refuses --live; any other
 target needs --live AND ART_AI_LIVE_ACK=1 or the script exits 2 before a request. The shape comes from
-ART_AI_UPSTREAM_SHAPE (release-env.py smoke sets it). Each real run also needs the user's consent first.
+ART_AI_UPSTREAM_SHAPE (release-env.py smoke sets it). Each real run also needs the user's consent first, and a
+declared Issue: --live-issue N and --live-register ENTRY_ID (live_guard.py, #1004), or the run exits 2.
 
   python3 scripts/release-env.py smoke dev-test -- python3 scripts/smoke/smoke-l5-meshy-endpoints.py
   ART_AI_UPSTREAM_SHAPE=fake BASE=... ADMIN_USERNAME=... ADMIN_PASSWORD=... python3 scripts/smoke/smoke-l5-meshy-endpoints.py
@@ -56,6 +57,7 @@ signed URLs or full prompts.
 """
 import json
 import os
+import re
 import sys
 import urllib.error
 import urllib.parse
@@ -363,6 +365,54 @@ def add_cleanup(ctx, report, evidence):
     offerings = {step["task_id"]: step["offering"] for step in evidence.get("steps", []) if step.get("task_id")}
     evidence["cleanup"] = [{"task_id": task_id, "path": UPSTREAM_PATH.get(offerings.get(task_id), "")}
                            for task_id in evidence.get("cleanup_order", [])]
+    # #1004: the api_version each job was created on, beside its path, so a clean-up never has to guess the route.
+    evidence["cleanup_api_versions"] = {entry["task_id"]: route_version(entry["path"]) or ""
+                                        for entry in evidence["cleanup"]}
+
+
+ROUTE_VERSION = re.compile(r"^/openapi/(v\d+)/")
+# The routes before #943 moved the Image to 3D and Multi Image to 3D Offerings to the v2 unified task route (#1004).
+# Evidence from a run that recorded no route is read with this table, never with UPSTREAM_PATH (which follows the
+# current Catalog): a job created then lives on v1, and a v1 job is not found on a v2 route.
+LEGACY_V1_PATH = {
+    T2I: "/openapi/v1/text-to-image", I2I: "/openapi/v1/image-to-image",
+    T25_TEXT: "/openapi/v2/text-to-3d", T25_IMAGE: "/openapi/v1/image-to-3d",
+    MULTIVIEW: "/openapi/v1/multi-image-to-3d", REMESH: "/openapi/v1/remesh", CONVERT: "/openapi/v1/convert",
+    RETEXTURE: "/openapi/v1/retexture", RIGGING: "/openapi/v1/rigging", ANIMATION: "/openapi/v1/animations",
+    UV_UNWRAP: "/openapi/v1/uv-unwrap", RESIZE: "/openapi/v1/resize", ANALYZE: "/openapi/v1/print/analyze",
+    MULTI_COLOR: "/openapi/v1/print/multi-color", MOTION: "/openapi/v1/text-to-motion",
+}
+
+
+def route_version(path):
+    """The api_version segment of an upstream path ("/openapi/v2/tasks" -> "v2"), or None."""
+    match = ROUTE_VERSION.match(path or "")
+    return match.group(1) if match else None
+
+
+def cleanup_entries(evidence):
+    """[(entry, assumed)]: the clean-up list of the evidence. `assumed` is the legacy v1 path of a job whose evidence
+    recorded no route (an evidence file with a task order but no clean-up list), else None."""
+    steps = {step.get("task_id"): step.get("offering") for step in evidence.get("steps") or [] if step.get("task_id")}
+    entries = evidence.get("cleanup")
+    if entries is None:
+        entries = [{"task_id": task_id} for task_id in evidence.get("cleanup_order") or []]
+    return [(entry, None if entry.get("path") else LEGACY_V1_PATH.get(steps.get(entry.get("task_id"))))
+            for entry in entries]
+
+
+def cleanup_notices(evidence):
+    """What the operator should know about the routes of this evidence (printed before any DELETE)."""
+    entries = cleanup_entries(evidence)
+    notices = []
+    if "cleanup_api_versions" not in evidence and entries:
+        notices.append("this evidence records no api_version (it is from before #1004): each job is deleted on the "
+                       "route recorded in its entry, as written")
+    for entry, assumed in entries:
+        if assumed:
+            notices.append(f"{entry.get('task_id')}: no route recorded, assuming the route before #943 ({assumed}; the "
+                           "conservative default is v1); a 404 there may mean the job was created on v2, so read the task again")
+    return notices
 
 
 # ------------------------------------------------------------------ clean-up (the only direct upstream calls)
@@ -384,10 +434,13 @@ def cleanup_plan(evidence, remote_ids):
     """[(plinth task id, path)] to DELETE, dependents first: every upstream job of a task, the newest first (a
     refine before its preview), and the problems (a task with no upstream ID or no known path)."""
     plan, problems = [], []
-    for entry in evidence.get("cleanup") or []:
-        task_id, path = entry.get("task_id"), entry.get("path")
+    versions = evidence.get("cleanup_api_versions") or {}
+    for entry, assumed in cleanup_entries(evidence):
+        task_id, path = entry.get("task_id"), entry.get("path") or assumed
         ids = (remote_ids or {}).get(task_id)
-        if not path:
+        if path and versions.get(task_id) and route_version(path) != versions[task_id]:
+            problems.append(f"{task_id}: the recorded path does not match its api_version {versions[task_id]}")
+        elif not path:
             problems.append(f"{task_id}: no upstream path")
         elif not ids:
             problems.append(f"{task_id}: no upstream ID in the map")
@@ -427,6 +480,8 @@ def cleanup_main(arguments, argv, environ):
         print(f"cannot read the clean-up inputs: {type(error).__name__}", file=sys.stderr)
         return 2
     plan, problems = cleanup_plan(evidence, remote_ids)
+    for notice in cleanup_notices(evidence):
+        print(f"NOTICE: {notice}", flush=True)
     report = common.Report(NAME + "-cleanup", arguments.report)
     for problem in problems:
         report.failed("clean-up input", problem)
