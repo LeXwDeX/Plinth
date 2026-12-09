@@ -21,6 +21,9 @@ describe('canvas defaults (#1002)', () => {
     expect(created).toContain('canvasLayerNode(generateId(), artboard, canvasSchema,');
     expect(created).toContain('addCanvasLayer(sessionId, layer)');
     expect(created).toContain('setBrushStroke({ nodeId: layer.id, erase: false');
+    // One undo step for the layer and its first stroke: the commit does not record a second step.
+    expect(created).toContain('createdLayer: true');
+    expect(board).toMatch(/addStroke\(node, \{[\s\S]*?\}, \{ createdLayer: stroke\.createdLayer === true \}\)/);
     // The only caller that builds a canvas layer is the brush press.
     expect(board.split('canvasLayerNode(').length - 1).toBe(1);
   });

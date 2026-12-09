@@ -26,8 +26,20 @@ interface BrushLayer {
   committer: BrushCommitter;
   /** The canvas step for this brush session has been recorded (later uploads ride on it). */
   recorded: boolean;
+  /**
+   * The brush press that created this canvas layer already recorded a step (#1002): while that step is still
+   * the latest one, the first upload joins it, so one undo removes the layer and its strokes together.
+   */
+  joinsCreation: boolean;
   /** The picture address the node is expected to have; anything else means someone else changed it. */
   expectedUrl: string;
+}
+
+/** The latest canvas step is the one that created `nodeId`: its snapshot (the state before it) lacks the node. */
+function creationIsLatestStep(sessionId: string, nodeId: string): boolean {
+  const stack = useCanvasStore.getState()._undoStackBySession[sessionId] ?? [];
+  const latest = stack[stack.length - 1];
+  return latest !== undefined && !latest.nodes.some((node) => node.id === nodeId);
 }
 
 export interface BrushLayersOptions {
@@ -114,14 +126,14 @@ export function useBrushLayers(options: BrushLayersOptions) {
     if (!current.getNodes(sessionId).some((item) => item.id === layer.nodeId)) return;
     layer.expectedUrl = url;
     if (!layer.recorded) {
-      current._pushUndo(sessionId, 'history.brush');
+      if (!(layer.joinsCreation && creationIsLatestStep(sessionId, layer.nodeId))) current._pushUndo(sessionId, 'history.brush');
       layer.recorded = true;
     }
     // A lock set after the strokes were drawn must not throw them away: they land on the locked layer too.
     current.updateNode(sessionId, layer.nodeId, { imageUrl: url, crop: undefined }, { recordHistory: false, ignoreLock: true });
   }, [bump]);
 
-  const ensureLayer = useCallback((node: CanvasNode): BrushLayer | null => {
+  const ensureLayer = useCallback((node: CanvasNode, joinsCreation: boolean): BrushLayer | null => {
     const existing = layers.current.get(node.id);
     if (existing) return existing;
     // An unpainted initial layer (#246) starts from an empty bitmap of its own pixel size: no picture to load.
@@ -148,6 +160,7 @@ export function useBrushLayers(options: BrushLayersOptions) {
         onFailure: () => latest.current.onUploadFailed(),
       }),
       recorded: false,
+      joinsCreation,
       expectedUrl: node.imageUrl,
     };
     drawBase(layer);
@@ -179,10 +192,14 @@ export function useBrushLayers(options: BrushLayersOptions) {
     await Promise.all([...layers.current.keys()].map((nodeId) => retire(nodeId)));
   }, [retire]);
 
-  /** Draws a finished stroke. Returns false when the picture is not loaded yet, so the stroke cannot start. */
-  const addStroke = useCallback((node: CanvasNode, stroke: BrushStroke): boolean => {
+  /**
+   * Draws a finished stroke. Returns false when the picture is not loaded yet, so the stroke cannot start.
+   * `createdLayer`: this press created the canvas layer and recorded that step (#1002); the first upload joins
+   * it instead of recording a second one, unless another step was recorded in between.
+   */
+  const addStroke = useCallback((node: CanvasNode, stroke: BrushStroke, options?: { createdLayer?: boolean }): boolean => {
     for (const id of [...layers.current.keys()]) if (id !== node.id) void retire(id);
-    const layer = ensureLayer(node);
+    const layer = ensureLayer(node, options?.createdLayer === true);
     if (!layer) return false;
     layer.strokes.push(stroke);
     layer.redo = [];

@@ -687,7 +687,8 @@ export const useCanvasStore = create<CanvasStore>()(
       const zIndex = existing.length > 0 ? Math.min(...existing.map((n) => n.zIndex)) - 1 : 0;
       return {
         nodesBySession: { ...s.nodesBySession, [sessionId]: [{ ...node, zIndex }, ...existing] },
-        ...recordStep(s, sessionId, existing, 'history.add.image'),
+        // Only a brush press creates this layer; its first stroke joins this step (#1002, use-brush-layers.ts).
+        ...recordStep(s, sessionId, existing, 'history.brush'),
       };
     });
     return added;

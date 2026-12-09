@@ -1,6 +1,7 @@
 /**
- * #246 phase 2, on demand since #1002: the brush and eraser work without inserting a picture first. A new
- * canvas has no layer; the first brush stroke inside the frame creates one bitmap layer covering the canvas
+ * #246 phase 2, on demand since #1002: the brush works without inserting a picture first. A new canvas has
+ * no layer; the first brush stroke inside the frame creates one bitmap layer covering the canvas (the eraser
+ * never creates one: on an empty canvas it explains there is nothing to erase)
  * (`canvasLayerNode`, `brushCreatesCanvasLayer`). It is an ordinary picture layer (selectable in the layers
  * panel, hideable, deletable, reorderable, never locked); until the first stroke is committed it has no
  * picture yet (`blank`, empty imageUrl) and only the Schema's fill. A transparent blank layer draws nothing,

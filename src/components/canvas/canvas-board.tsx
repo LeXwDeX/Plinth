@@ -273,6 +273,8 @@ export function CanvasBoard({
     nodeId: string;
     erase: boolean;
     points: number[];
+    /** This press created the canvas layer (#1002): the stroke joins that undo step. */
+    createdLayer?: boolean;
   } | null>(null);
   const [cropDraft, setCropDraft] = useState<{
     nodeId: string;
@@ -598,17 +600,18 @@ export function CanvasBoard({
   }, [activeTool]);
 
   const commitBrushStroke = useCallback(
-    (stroke: { nodeId: string; erase: boolean; points: number[] }) => {
+    (stroke: { nodeId: string; erase: boolean; points: number[]; createdLayer?: boolean }) => {
       // A tap without movement is one point: it still paints a dot (#245).
       if (stroke.points.length < 2) return;
       const node = store.getState().getNodes(sessionId).find((item) => item.id === stroke.nodeId);
       if (!node || node.type !== 'image' || node.locked) return;
+      // The press that created the canvas layer and its first stroke are one undo step (#1002).
       brushRef.current.addStroke(node, {
         points: stroke.points,
         erase: stroke.erase,
         size: store.getState().brushSize,
         color: lastStyle.strokeColor || palette.ink,
-      });
+      }, { createdLayer: stroke.createdLayer === true });
     },
     [lastStyle.strokeColor, palette.ink, sessionId, store],
   );
@@ -765,7 +768,7 @@ export function CanvasBoard({
           // At the picture limit the person was told (#149); the stroke has no layer to land on.
           if (!store.getState().addCanvasLayer(sessionId, layer)) return;
           const local = toNodeLocal({ ...layer, zIndex: 0 }, world.x, world.y);
-          setBrushStroke({ nodeId: layer.id, erase: false, points: [local.x, local.y] });
+          setBrushStroke({ nodeId: layer.id, erase: false, points: [local.x, local.y], createdLayer: true });
         } else {
           explainBrushTarget(target.state);
         }
@@ -839,7 +842,7 @@ export function CanvasBoard({
         useMaskStore.getState().extendStroke(sessionId, worldToArtboard(artboard, world));
       }
     },
-    [activeTool, artboard, brushBitmapReady, brushStroke, draftShape, draftStroke, marquee, nodes, maskState, selectionDraft, sessionId, sorted, toWorld],
+    [activeTool, artboard, brushBitmapReady, brushStroke, canvasSchema.frontend.initial_layer.enabled, draftShape, draftStroke, marquee, nodes, maskState, selectionDraft, sessionId, sorted, toWorld],
   );
 
   const handleStageMouseUp = useCallback((event?: KonvaEventObject<MouseEvent>) => {
