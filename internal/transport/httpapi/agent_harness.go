@@ -561,7 +561,13 @@ func (s *Server) currentSkillExecutionGrant(request *http.Request, owner generat
 		if err != nil {
 			return skillrun.PendingGrant{}, false, err
 		}
-		if grant.Status != executiongrant.Pending || grant.OwnerID != string(owner) ||
+		// A card decided after the list was read (the sweep denying a dead card
+		// this loop passes over, or a decision on another page) is no longer a
+		// candidate; it is not a conflict.
+		if grant.Status != executiongrant.Pending {
+			continue
+		}
+		if grant.OwnerID != string(owner) ||
 			grant.SessionID != sessionID || grant.PreparedInputID != string(pending.PreparedInputID) ||
 			grant.PreparedInputHash != pending.PreparedInputHash || grant.OfferingID != string(pending.OfferingID) ||
 			grant.OfferingRevision != pending.OfferingRevision || grant.OperationID != pending.OperationID ||

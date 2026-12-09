@@ -997,6 +997,10 @@ func (e *Executor) continueThreeView(ctx context.Context, command chat.ToolComma
 			// A stop that keeps a rejected picture (#976) may word why the check
 			// refused it: {reasons} in the reason's own text (#978). The reason is
 			// substituted into the template as a value, so it is filled here.
+			// A picture whose reasons could not be read leaves no empty brackets.
+			if result.FailedReasons == "" {
+				reason = strings.NewReplacer("（{reasons}）", "", "({reasons})", "", " ({reasons})", "").Replace(reason)
+			}
 			reason = strings.ReplaceAll(reason, "{reasons}", result.FailedReasons)
 			template := messages.AgentPaused
 			if (result.Reason == threeview.ReasonViewAlreadyStarted ||

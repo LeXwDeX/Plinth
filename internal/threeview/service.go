@@ -32,6 +32,7 @@ import (
 	"github.com/LeXwDeX/Plinth/internal/chat/generationtool"
 	"github.com/LeXwDeX/Plinth/internal/executiongrant"
 	"github.com/LeXwDeX/Plinth/internal/generation"
+	"github.com/LeXwDeX/Plinth/internal/harness"
 	"github.com/LeXwDeX/Plinth/internal/lineage"
 	"github.com/LeXwDeX/Plinth/internal/skillrun"
 )
@@ -831,7 +832,9 @@ func (s *Service) drive(ctx context.Context, principal executiongrant.Principal,
 				// The submission outlives this request: a person closing the
 				// page must not leave an approved, paid step half-made.
 				_, _, err = s.runtime.SubmitStep(context.WithoutCancel(ctx), owner, runID, viewKey)
-				if err != nil && !refrozen && generation.RefusedPermanently(err) {
+				// SubmitStep denies the approval on a stale harness selection too, so
+				// that refusal is frozen again the same way.
+				if err != nil && !refrozen && (generation.RefusedPermanently(err) || errors.Is(err, harness.ErrStale)) {
 					refrozen = true
 					// The refusal denied the approval, so the step restarts as the
 					// next attempt; a restart that does not apply reports the refusal.
