@@ -244,3 +244,30 @@ func glbJSON(t *testing.T, raw []byte) map[string]any {
 	}
 	return out
 }
+
+// frameGLB frames a JSON document and a BIN chunk as a GLB, for fixtures that
+// are built by hand (the importer's own writer lays its chunks out in place).
+func frameGLB(document, bin []byte) []byte {
+	document = append([]byte(nil), document...)
+	for len(document)%4 != 0 {
+		document = append(document, ' ')
+	}
+	bin = append([]byte(nil), bin...)
+	for len(bin)%4 != 0 {
+		bin = append(bin, 0)
+	}
+	out := make([]byte, 12, 28+len(document)+len(bin))
+	copy(out, "glTF")
+	binary.LittleEndian.PutUint32(out[4:], 2)
+	binary.LittleEndian.PutUint32(out[8:], uint32(28+len(document)+len(bin)))
+	chunk := func(kind string, body []byte) {
+		var header [8]byte
+		binary.LittleEndian.PutUint32(header[:], uint32(len(body)))
+		copy(header[4:], kind)
+		out = append(out, header[:]...)
+		out = append(out, body...)
+	}
+	chunk("JSON", document)
+	chunk("BIN\x00", bin)
+	return out
+}

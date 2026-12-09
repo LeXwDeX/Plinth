@@ -5,6 +5,7 @@ import (
 	"context"
 	"encoding/binary"
 	"math"
+	"slices"
 	"strconv"
 
 	"github.com/LeXwDeX/Plinth/internal/assets/modelinput"
@@ -125,6 +126,27 @@ func (r *plyReader) value(kind plyKind) (float64, error) {
 		return float64(int32(order.Uint32(raw))), nil
 	}
 	return float64(order.Uint32(raw)), nil
+}
+
+// backedRows is how many rows of an element the rest of the file can hold at
+// most: every row takes at least one byte per scalar (the size of its type in a
+// binary file, a digit and a separator in a text one) and one per list count.
+func (r *plyReader) backedRows(element plyElement) int64 {
+	var smallest int64
+	for _, property := range element.properties {
+		switch {
+		case !r.binary:
+			smallest += 2
+		case property.list:
+			smallest += int64(property.countKind.size)
+		default:
+			smallest += int64(property.kind.size)
+		}
+	}
+	if smallest == 0 {
+		return 0
+	}
+	return int64(max(len(r.data)-r.pos, 0)+1) / smallest
 }
 
 func parsePLYHeader(raw []byte, budget Budget) ([]plyElement, plyReader, bool, error) {
@@ -268,6 +290,23 @@ func convertPLY(ctx context.Context, raw []byte, policy modelinput.Policy, budge
 		ai, hasA := role["alpha"]
 		if isVertex {
 			colorAlpha = hasR && hasA
+		}
+		// The rows the file can still hold bound what is reserved: a header
+		// count alone never sizes an allocation, but the bytes behind it do,
+		// so the arrays are made once instead of grown by doubling (#1030).
+		rows := min(element.count, r.backedRows(element))
+		switch {
+		case isVertex:
+			rows = min(rows, max(limits.MaxVertices-int64(len(positions)), 0))
+			positions = slices.Grow(positions, int(rows))
+			if hasN {
+				normals = slices.Grow(normals, int(rows))
+			}
+			if hasR {
+				colors = slices.Grow(colors, int(rows))
+			}
+		case isFace:
+			indices = slices.Grow(indices, int(3*min(rows, max(limits.MaxTriangles-triangles, 0))))
 		}
 		for row := int64(0); row < element.count; row++ {
 			if row%256 == 0 {
