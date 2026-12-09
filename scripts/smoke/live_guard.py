@@ -291,8 +291,9 @@ def parse_step_endpoint(text):
 
 def real_endpoint_notices(provider, endpoints, register_path=None):
     """NOTICE lines for the bound steps whose endpoint (of that api version) also appears in register entries that are
-    already `real`: the call fills the declared entry's gap, it is not a first walk of that API (AGENTS.md "一个 API
-    只走一次" is applied to the declared entries, which are checked above)."""
+    already `real`: the declared entries are not real (checked above), but AGENTS.md "一个 API 只走一次" counts the
+    Offering and parameter shape too, which the register does not record, so the operator checks this call is another
+    one (the same advice as the endpoint-chain scripts' notice)."""
     try:
         register = load_register(register_path or DEFAULT_REGISTER)
     except Refusal:
@@ -306,7 +307,8 @@ def real_endpoint_notices(provider, endpoints, register_path=None):
         if walked:
             shown = ", ".join(walked[:3]) + (f" and {len(walked) - 3} more" if len(walked) > 3 else "")
             notices.append(f"NOTICE: step {label!r} sends {wanted}{' (' + version + ')' if version else ''}, which register "
-                           f"entries already real also list ({shown}); this call fills the declared entry's gap")
+                           f"entries already real also list ({shown}); one API is walked once, so make sure this "
+                           "call is another Offering or parameter shape")
     return notices
 
 

@@ -341,11 +341,39 @@ func liveBindings(profile align.Profile) []stepBinding {
 // endpoints (and API version) cover every selected paid step, and the Issue's 「真实调用」 section. The checks are the
 // guard's, not repeated here; this only calls it and passes its message on. The guard also reads ART_AI_LIVE_ISSUE and
 // ART_AI_LIVE_REGISTER from the environment, so the call is made even without the flags.
+// A selection that only touches the 2D picture endpoints (Meshy -steps text-to-image,text-to-image-poll,...: their
+// creates, polls and deletes) is the 2D exception, as in the endpoint-chain scripts (needs_3d_declaration): it sends
+// nothing to a 3D endpoint and is not asked. A free probe of a 3D endpoint in the selection still asks.
 func requireDeclaredLive3D(profile align.Profile, worktree, issue string, entries []string) error {
-	if notThreeDProviders[profile.Provider] {
+	if notThreeDProviders[profile.Provider] || onlyTwoDSteps(profile) {
 		return nil
 	}
 	return runLiveGuard(worktree, profile.Provider, issue, entries, liveBindings(profile))
+}
+
+// onlyTwoDSteps reports whether every selected step is a request to one of the Provider's 2D picture endpoints (the
+// endpoint's path itself or a path under it) and at least one of them is paid.
+func onlyTwoDSteps(profile align.Profile) bool {
+	paid := false
+	for _, step := range profile.Steps {
+		path := step.Path
+		if cut := strings.IndexByte(path, '?'); cut >= 0 {
+			path = path[:cut]
+		}
+		twoD := false
+		for endpoint := range twoDEndpoints[profile.Provider] {
+			base := endpoint[strings.IndexByte(endpoint, ' ')+1:]
+			if path == base || strings.HasPrefix(path, base+"/") {
+				twoD = true
+				break
+			}
+		}
+		if !twoD {
+			return false
+		}
+		paid = paid || step.Paid
+	}
+	return paid
 }
 
 // runLiveGuard is a variable so a test can stand in for the guard (the real one reads the Issue with gh).
@@ -366,6 +394,7 @@ var runLiveGuard = func(worktree, provider, issue string, entries []string, bind
 	}
 	var stderr bytes.Buffer
 	cmd := exec.Command("python3", command...)
+	cmd.Stdout = os.Stderr // the guard's "declared in Issue #N: entries" line is the operator's record of the declaration
 	cmd.Stderr = &stderr
 	if err := cmd.Run(); err != nil {
 		if message := strings.TrimSpace(stderr.String()); message != "" {

@@ -56,25 +56,49 @@ export function needsDeclaration({ shape, decision, domain }) {
 }
 
 /**
- * 对话栏里「点了就发起 3D、且不再出批准卡」的控件（#1020）：三视图卡的多视图 3D 与「转 3D」、制作计划卡的批准与继续、
- * 对话结果卡的「转 3D」「转高斯点云」，以及 3D 结果里的重抽（同一个 testid 在 2D 图片结果里是 2D，要看祖先）。
+ * 对话栏里「点了就发起 3D、且不再出批准卡」的控件（#1020）：三视图卡的多视图 3D 与「转 3D」、上传多视角面板的确认、
+ * 制作计划卡的批准与继续、资产清单的开始制作与继续、对话结果卡的「转 3D」「转高斯点云」，以及下面 bypassesCard 的重抽与重试。
  * 三视图卡的「继续生成」做的是 2D 视角，不在其中。ancestors 是按钮自己到对话栏的 data-testid 链。
  */
-const THREE_D_STARTS = ['three-view-multiview', 'three-view-to-3d', 'studio-plan-approve', 'studio-plan-continue',
-  'chat-result-to3d', 'chat-result-to-splat'];
-export function startsThreeD(ancestors = []) {
+const THREE_D_STARTS = ['three-view-multiview', 'three-view-to-3d', 'studio-multiview-upload-confirm', 'studio-plan-approve',
+  'studio-plan-continue', 'asset-list-run-start', 'asset-list-run-resume', 'chat-result-to3d', 'chat-result-to-splat'];
+
+/**
+ * 重抽（#242）与失败任务的重试（#665）不走批准卡：手工会话里第一次点击只拿到 awaiting_decision、按钮变成「确认」，第二次
+ * 点击直接提交，所以手工方式下也要声明。3D 结果里的重抽是 3D（同一个 testid 在 2D 图片结果里是 2D，要看祖先）；重试看失败
+ * 任务本身（taskStartsThreeD，调用方传 retryThreeD），没传按 3D 处理。
+ */
+export function bypassesCard(ancestors = [], retryThreeD = true) {
+  if (ancestors.includes('chat-result-reroll') && ancestors.includes('chat-model-results')) return true;
+  return ancestors.includes('chat-task-retry') && retryThreeD !== false;
+}
+
+export function startsThreeD(ancestors = [], retryThreeD = true) {
   if (ancestors.some((id) => THREE_D_STARTS.includes(id))) return true;
-  return ancestors.includes('chat-result-reroll') && ancestors.includes('chat-model-results');
+  return bypassesCard(ancestors, retryThreeD);
+}
+
+/**
+ * 一个任务是不是 3D 上游的调用：Offering 属于 meshy、tripo、hyper3d 且能力不是它们的 2D 出图（与 3D 台账 isThreeDOffering
+ * 同一口径）；没有任务或读不出 Offering 时按 3D 处理。
+ */
+const THREE_D_PROVIDERS = new Set(['meshy', 'tripo', 'hyper3d']);
+const TWO_D_CAPABILITIES = new Set(['text-to-image', 'image-to-image']);
+export function taskStartsThreeD(task) {
+  const provider = String(task?.offering_id || task?.offeringId || '').split('/')[0];
+  if (!task || !provider) return true;
+  return THREE_D_PROVIDERS.has(provider) && !TWO_D_CAPABILITIES.has(task.capability);
 }
 
 /**
  * 点这类控件前是否要先有声明：手工批准会话里每个付费步骤（2D 也算）都等批准卡（docs/product.md「批准方式」），点击只会
  * 备好一张卡，批准那一步另有守卫；会话不是手工（自动、审批的制作计划）时，用户这一点就是发起，之后没有卡，所以点击本身
- * 要声明。读不出批准方式按非手工处理；fake 与 mixed 形态的 3D 走 fake，不拦。
+ * 要声明。重抽与重试的确认不经批准卡，不论批准方式都要声明。读不出批准方式按非手工处理；fake 与 mixed 形态的 3D 走 fake，不拦。
  */
-export function needsClickDeclaration({ shape, ancestors, mode }) {
+export function needsClickDeclaration({ shape, ancestors, mode, retryThreeD = true }) {
   if (shape === 'fake' || shape === 'mixed') return false;
-  return startsThreeD(ancestors) && mode !== 'manual';
+  if (bypassesCard(ancestors, retryThreeD)) return true;
+  return startsThreeD(ancestors, retryThreeD) && mode !== 'manual';
 }
 
 /** 命令行里的 `--live-issue` 与 `--live-register`（可重复，`--k v` 与 `--k=v` 都认），按 live_guard.py 的写法转交；没有值的不转。 */

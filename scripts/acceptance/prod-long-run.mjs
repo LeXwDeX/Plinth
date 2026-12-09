@@ -48,8 +48,9 @@
 //   不是 2D 的卡（approve、--on-approval approve:N，以及 click --button 点到批准卡的批准按钮）之前，须有 Issue「真实调用」小节的声明：--live-issue N（裸编号）与至少一个
 //   --live-register 条目ID（可重复；或 ART_AI_LIVE_ISSUE、ART_AI_LIVE_REGISTER），由 scripts/smoke/live_guard.py require 校验，
 //   与其他 3D 入口同一口径；没有声明就不点批准、卡片保持待批准，记 ALERT 并以退出码 2 结束。click --button 点到「点了就发起 3D、
-//   之后不再出批准卡」的控件（三视图卡多视图 3D 与转 3D、制作计划卡批准与继续、结果卡转 3D 与转高斯点云、3D 结果重抽）时，
-//   先读会话批准方式：手工方式下点击只备好一张卡，批准另有守卫；非手工或读不出时点击本身须有同样的声明。2D 卡、拒绝、对话与 fake、mixed 形态不受影响。
+//   之后不再出批准卡」的控件（三视图卡多视图 3D 与转 3D、上传多视角确认、制作计划卡批准与继续、资产清单开始制作与继续、结果卡转 3D
+//   与转高斯点云）时，先读会话批准方式：手工方式下点击只备好一张卡，批准另有守卫；非手工或读不出时点击本身须有同样的声明。3D 结果
+//   的重抽与 3D 失败任务的重试在手工方式下第二次点击即提交、不出卡，任何批准方式都须声明；读不出按钮按 3D 处理。2D 卡、拒绝、对话与 fake、mixed 形态不受影响。
 // 输出：OUT（环境变量或 --out，缺省系统临时目录 plinth-prod-long-*）下的截图（时间戳命名）、log.jsonl、state.json。
 // 不打印口令、Cookie 或签名 URL；资产 URL 只记路径。退出码：0 正常，1 本步出现 FAIL/ALERT，2 被拒绝或用法错误。
 import crypto from 'node:crypto';
@@ -57,7 +58,7 @@ import fs from 'node:fs';
 import os from 'node:os';
 import path from 'node:path';
 import { resolvePlaywright } from './browser_matrix/lib.mjs';
-import { approvalGuard, minimumWaitMs, needsClickDeclaration, needsDeclaration, quoteOf, skillRowIndex } from './prod-long-run-lib.mjs';
+import { approvalGuard, minimumWaitMs, needsClickDeclaration, needsDeclaration, quoteOf, skillRowIndex, taskStartsThreeD } from './prod-long-run-lib.mjs';
 
 // ---------------------------------------------------------------- arguments and gate
 function parseArgs(argv) {
@@ -597,21 +598,30 @@ async function cmdSay(sid, content, options = {}) {
     // #1020: `click --button 批准` on an approval card is the same action as `approve`; it goes through the same guard.
     // A control that starts 3D with no approval card after it (automatic or review mode: 转 3D, 多视图 3D, 批准计划 …) needs
     // the declaration at the click; in a manual session such a click only prepares a card, and its approval is guarded.
+    // A re-roll of a 3D result and a retry of a failed 3D task confirm their paid step without a card, in any mode.
+    const UNREADABLE = { domain: '', control: 'unreadable button' };
     const approval = await button.evaluate((element) => {
       if (!element.closest('[data-testid=studio-approval-approve]')) return null;
       const card = element.closest('[data-testid=studio-approval-card]');
       return { domain: card?.querySelector('[data-testid=studio-approval-kind]')?.getAttribute('data-domain') || '' };
-    }).catch(() => null);
+    }).catch(() => UNREADABLE); // unreadable button: fail closed like an unreadable card (3D on a real target)
     let gate = approval;
     if (!gate) {
-      const ancestors = await button.evaluate((element) => {
+      const found = await button.evaluate((element) => {
         const ids = [];
         for (let node = element; node; node = node.parentElement) { const id = node.getAttribute?.('data-testid'); if (id) ids.push(id); }
-        return ids;
-      }).catch(() => []);
-      const [modeStatus, modeBody] = needsClickDeclaration({ shape, ancestors, mode: 'unknown' }) ? await api('GET', `/api/v1/chat/sessions/${sid}/approval`) : [0, {}];
-      const mode = modeStatus === 200 ? String(modeBody.approvalMode || '') : '';
-      if (needsClickDeclaration({ shape, ancestors, mode })) gate = { domain: 'model', control: ancestors[0] || '' };
+        return { ids, retryTask: element.closest('[data-testid=chat-task-failure]')?.getAttribute('data-task-id') || '' };
+      }).catch(() => null);
+      if (!found) gate = UNREADABLE;
+      else {
+        const { ids: ancestors, retryTask } = found;
+        // A failed task's retry is 3D when the task is (its Offering's Provider and capability); unknown counts as 3D.
+        const retryThreeD = shape !== 'fake' && shape !== 'mixed' && ancestors.includes('chat-task-retry')
+          ? taskStartsThreeD((await sessionTasks(sid)).find((task) => task.id === retryTask)) : true;
+        const [modeStatus, modeBody] = needsClickDeclaration({ shape, ancestors, mode: 'unknown', retryThreeD }) ? await api('GET', `/api/v1/chat/sessions/${sid}/approval`) : [0, {}];
+        const mode = modeStatus === 200 ? String(modeBody.approvalMode || '') : '';
+        if (needsClickDeclaration({ shape, ancestors, mode, retryThreeD })) gate = { domain: 'model', control: ancestors[0] || '' };
+      }
     }
     if (gate) {
       const verdict = approvalDeclared(gate.domain);

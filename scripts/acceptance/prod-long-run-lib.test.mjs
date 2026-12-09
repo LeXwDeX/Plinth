@@ -2,7 +2,7 @@
 import assert from 'node:assert/strict';
 import test from 'node:test';
 
-import { approvalGuard, declarationArguments, minimumWaitMs, needsClickDeclaration, needsDeclaration, quoteOf, skillRowIndex, startsThreeD } from './prod-long-run-lib.mjs';
+import { approvalGuard, declarationArguments, minimumWaitMs, needsClickDeclaration, needsDeclaration, quoteOf, skillRowIndex, startsThreeD, taskStartsThreeD } from './prod-long-run-lib.mjs';
 
 test('skillRowIndex picks the row named 四视图, not the 三视图 row whose description mentions it', () => {
   const names = ['三视图', '四视图', '角色设定'];
@@ -113,7 +113,8 @@ test('the real guard refuses an approval with no declaration and names the next 
 // 3D is the start: no card follows, so the click itself needs the declaration. The three-view 「继续生成」 starts 2D
 // views, which are the 2D exception, and is not one of these.
 test('startsThreeD names the chat-column controls that start 3D without an approval card of their own', () => {
-  for (const id of ['three-view-multiview', 'three-view-to-3d', 'studio-plan-approve', 'studio-plan-continue', 'chat-result-to3d', 'chat-result-to-splat']) {
+  for (const id of ['three-view-multiview', 'three-view-to-3d', 'studio-multiview-upload-confirm', 'studio-plan-approve', 'studio-plan-continue',
+    'asset-list-run-start', 'asset-list-run-resume', 'chat-result-to3d', 'chat-result-to-splat', 'chat-task-retry']) {
     assert.equal(startsThreeD([id, 'studio-chat-column']), true, id);
   }
   // a re-roll is 3D only inside a 3D result; the 2D picture result's re-roll is not
@@ -137,4 +138,27 @@ test('needsClickDeclaration asks for a 3D-starting click only in a session that 
   assert.equal(needsClickDeclaration({ shape: 'live', ancestors: ['three-view-start-remaining'], mode: 'auto' }), false);
   assert.equal(needsClickDeclaration({ shape: 'fake', ancestors: three, mode: 'auto' }), false);
   assert.equal(needsClickDeclaration({ shape: 'mixed', ancestors: three, mode: 'auto' }), false);
+});
+
+// A re-roll (#242) and a failed task's retry (#665) answer awaiting_decision in a manual session and the second click
+// submits without an approval card, so a 3D one is asked in every mode; a 2D retry is not.
+test('needsClickDeclaration asks for a 3D re-roll or retry even in a manual session', () => {
+  const reroll = ['chat-result-reroll', 'chat-model-results', 'studio-chat-column'];
+  const retry = ['chat-task-retry', 'chat-task-failure', 'chat-task-cards', 'studio-chat-column'];
+  assert.equal(needsClickDeclaration({ shape: 'live', ancestors: reroll, mode: 'manual' }), true);
+  assert.equal(needsClickDeclaration({ shape: 'live', ancestors: retry, mode: 'manual' }), true);
+  assert.equal(needsClickDeclaration({ shape: 'live', ancestors: retry, mode: 'manual', retryThreeD: false }), false);
+  assert.equal(needsClickDeclaration({ shape: 'live', ancestors: retry, mode: 'auto', retryThreeD: false }), false);
+  assert.equal(needsClickDeclaration({ shape: 'live', ancestors: ['chat-result-reroll', 'chat-image-result'], mode: 'manual' }), false);
+  assert.equal(needsClickDeclaration({ shape: 'fake', ancestors: reroll, mode: 'manual' }), false);
+  assert.equal(needsClickDeclaration({ shape: 'mixed', ancestors: retry, mode: 'auto' }), false);
+});
+
+test('taskStartsThreeD reads the Offering Provider and capability, and treats an unknown task as 3D', () => {
+  assert.equal(taskStartsThreeD({ offering_id: 'tripo/v3.1/image-to-model', capability: 'image-to-3d' }), true);
+  assert.equal(taskStartsThreeD({ offering_id: 'meshy/nano-banana-2/text-to-image', capability: 'text-to-image' }), false);
+  assert.equal(taskStartsThreeD({ offering_id: 'openai/gpt-image-2/text-to-image', capability: 'text-to-image' }), false);
+  assert.equal(taskStartsThreeD({ offering_id: 'matting/x/background-removal', capability: 'background-removal' }), false);
+  assert.equal(taskStartsThreeD(undefined), true);
+  assert.equal(taskStartsThreeD({ capability: 'text-to-image' }), true);
 });

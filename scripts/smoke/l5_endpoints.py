@@ -892,8 +892,6 @@ def execute(name, provider, steps, description, default_ceiling, unit_label, arg
                     print(message, file=sys.stderr)
             return 2
         print("# real 3D declaration: " + ", ".join(f"{label} -> {endpoint}" for label, _, endpoint in bindings), flush=True)
-        for notice in live_guard.real_endpoint_notices(provider, bindings):
-            print(notice, flush=True)
         for label, ids in real_entries_on(bindings, provider, live_guard.load_register(live_guard.DEFAULT_REGISTER)).items():
             print(f"NOTICE: step {label}: its endpoint already has real register entries ({', '.join(ids)}); one API is "
                   "walked once, so make sure this call is another Offering or parameter shape", flush=True)

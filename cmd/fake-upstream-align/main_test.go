@@ -679,6 +679,34 @@ func TestOfficialPassesTheStepBindingsToTheGuard(t *testing.T) {
 	}
 }
 
+// A Meshy selection that only touches the 2D picture endpoints is the 2D exception (as needs_3d_declaration in the
+// endpoint-chain scripts): it is not asked for a declaration and stops at the next check (the missing key). A 3D step,
+// a free probe of a 3D endpoint, or a selection of free steps only, still reaches the guard.
+func TestOfficialMeshy2DOnlySelectionIsNotAskedForADeclaration(t *testing.T) {
+	t.Setenv("ALIGN_GUARD_KEY", "")
+	called := false
+	original := runLiveGuard
+	t.Cleanup(func() { runLiveGuard = original })
+	runLiveGuard = func(worktree, provider, issue string, entries []string, bindings []stepBinding) error {
+		called = true
+		return errors.New("refusing to run: stand-in refusal")
+	}
+	upstream, hits := countingUpstream(t)
+	err := run(officialArgs(t, "meshy/openapi-v1", upstream.URL, "-confirm-paid", "-steps", "text-to-image,text-to-image-poll"))
+	if err == nil || !strings.Contains(err.Error(), "-key-env must name a set environment variable") || called {
+		t.Fatalf("a 2D-only Meshy selection must not reach the guard, got %v (guard called: %v)", err, called)
+	}
+	for _, steps := range []string{"text-to-image,image-to-3d", "text-to-image,create-invalid", "balance"} {
+		err = run(officialArgs(t, "meshy/openapi-v1", upstream.URL, "-confirm-paid", "-steps", steps))
+		if err == nil || err.Error() != "refusing to run: stand-in refusal" {
+			t.Fatalf("-steps %s touches a 3D endpoint (paid or a free probe) and still reaches the guard, got %v", steps, err)
+		}
+	}
+	if hits.Load() != 0 {
+		t.Fatalf("%d request(s) were sent", hits.Load())
+	}
+}
+
 // The real guard refuses a declared entry that does not list a step's endpoint, or lists it for the other Meshy API
 // version, before it reads the Issue (so no gh is needed) and before any request.
 func TestOfficialRefusesAnEntryThatDoesNotCoverTheSelectedSteps(t *testing.T) {
