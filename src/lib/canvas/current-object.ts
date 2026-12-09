@@ -1,21 +1,13 @@
 /**
- * Which picture the Agent works on when a turn is sent. The dashed artboard is the real canvas sent upstream:
- * everything visible inside it is rasterised into one picture at the chosen output pixels, so the current
- * object is:
- *  - the artboard rasterised into one picture (source: the canvas) when the current picture's own layer is
- *    inside it, even when it holds just that untouched picture — the original's own size or framing is not
- *    what the person chose;
- *  - otherwise the object's own picture (keeping its @img handle and source task): no artboard, an artboard
- *    that holds nothing, or one that holds only other pictures (#610: a version clicked on the strip is not on
- *    the board, and the bow left there must not become image 1 of the axe's edit). No current picture means no
- *    board either; the person sends the board explicitly with @画布 or a painted mask.
+ * Rules about the current picture and the dashed artboard. The artboard never decides by itself what a turn
+ * sends: the board is a turn's input only through an explicit action (#644, board-mode.ts). What lives here is
+ * how a picture is recognised among the board's layers, the snapshot claim of an explicit canvas turn, and
+ * whether the artboard still holds just the picture's own untouched layer.
  * Pure rules; the caller rasterises and uploads.
  */
 import { artboardContent } from './export-canvas';
 import type { ChatAttachmentClaim } from '@/lib/chat/attachments';
 import type { CanvasNode } from '@/store/canvas-store';
-
-export type CurrentObjectSource = 'object' | 'canvas';
 
 interface ArtboardRect { x: number; y: number; width: number; height: number }
 
@@ -42,17 +34,6 @@ export function showsObject(node: CanvasNode, object: BoardObject, resolveUrl: L
   // A capture names the model it was taken from as its Task: another capture of that model is not this one.
   if (object.captureId) return node.captureId === object.captureId;
   return object.taskId !== '' && !object.taskId.startsWith('canvas:') && node.taskId === object.taskId;
-}
-
-export function currentObjectSource(
-  nodes: readonly CanvasNode[],
-  artboard: ArtboardRect | null,
-  object: BoardObject | null | undefined,
-  resolveUrl: LayerUrl,
-): CurrentObjectSource {
-  if (!artboard || !object || object.kind !== 'image') return 'object';
-  // An artboard without the object's layer (empty, or other pictures only) is not what the person works on.
-  return artboardContent(nodes, artboard).some((node) => showsObject(node, object, resolveUrl)) ? 'canvas' : 'object';
 }
 
 /**
@@ -91,8 +72,8 @@ function snapshotSources(content: readonly CanvasNode[]): string[] {
 
 /**
  * Whether the artboard holds more than the object's own untouched picture (a second picture, a drawing, a
- * crop, a hand-painted change). Only decides whether "merge as a new version" is offered; what is sent
- * upstream is always the artboard (currentObjectSource).
+ * crop, a hand-painted change). Only decides whether "merge as a new version" is offered; it never decides
+ * whether a turn sends the board.
  */
 export function artboardDiffersFromObject(
   nodes: readonly CanvasNode[],

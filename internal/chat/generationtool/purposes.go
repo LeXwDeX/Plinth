@@ -88,8 +88,7 @@ func (executor *Executor) referencePurposes(
 		if err != nil || len(resolved) != 1 {
 			return refuse(handle)
 		}
-		// The board handle names the version picture sent in its place (#631).
-		resolvedURL := executor.boardStandIn(command, resolved[0].URL)
+		resolvedURL := resolved[0].URL
 		position := slices.Index(referenceURLs, resolvedURL)
 		if position < 0 || resolvedURL == "" || slices.Contains(referenceURLs[position+1:], resolvedURL) {
 			return refuse(handle)

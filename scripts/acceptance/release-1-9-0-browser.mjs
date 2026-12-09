@@ -55,9 +55,9 @@
 //           变体：点「继续生成」后立刻刷新（请求中途断开），同一视角仍可再启动或已在后台继续，其余视角不 409。
 //     F630  #630：卡片上推进完视角后，3D 轮次的系统上下文含本组运行 ID；Agent 传视角 Task ID 时拒绝文案点名运行 ID
 //           （经 [[fake:echo-tool-results]] 读工具结果）；传运行 ID 时多视图 3D 提交成功。
-//     F631  #631：v1 是画板上唯一一层时单击版本条 v1、经 @画布 发 refine（reference_handles ["@img1"]）：新版本只连到 v1、
-//           提示词含「image 1:」不含「image 2」、详情来源「来自 v1」；对照组把 v1 对齐进虚线框、框内两层（快照声明 2 层）
-//           时快照仍在前（image 2 是 v1；#648）。
+//     F631  #631/#809：v1 是画板上唯一一层时单击版本条 v1、经 @画布 发 refine（reference_handles ["@img1"]）：画板轮的
+//           快照永远是第一张参考图（#809 删除了单层替身），入边是上传快照与 v1、提示词里 v1 是「image 2:」、详情来源
+//           「来自 上传」；对照组把 v1 对齐进虚线框、框内两层（快照声明 2 层）时同样快照在前（image 2 是 v1；#648）。
 //     F632  #632：中文会话里 inspect_image、inspect_model、record_self_check 交回给模型的结果没有连续 6 个以上英文单词
 //           （标识符、数字、句柄不算词，同 #407 评测口径；经 [[fake:echo-tool-results]] 读工具结果）。
 //     F644  #644：当前图在画板上、「以画板为主」默认关时发 refine 不带画布来源、不上传快照；打开开关再发带画布来源，
@@ -2962,9 +2962,9 @@ async function itemF630() {
   record('INFO', '#630', '需真实模型复测', 'Agent 自己从系统上下文读出运行 ID 并用它调用：fake 对话模型只按标记调工具，这里验的是上下文里有运行 ID、拒绝文案点名运行 ID、用运行 ID 能提交');
 }
 
-// #631: a version that is the board's only layer, clicked on the strip and named by the Agent, is sent once.
+// #631/#809: a version that is the board's only layer, clicked on the strip and named by the Agent: the canvas turn's
+// snapshot still leads (no single-layer stand-in), the named version follows it.
 async function itemF631() {
-  const versionLabel = async (version) => (await text('ui.studio.version.label_2d')).replace('{version}', String(version));
   const madeFrom = async (parent) => (await text('ui.result.detail.made_from')).replace('{parent}', parent);
   const marker = (handle) => `[[fake:tool:refine_image ${JSON.stringify({ prompt: 'add a brass buckle', reference_handles: [handle], reference_purposes: { [handle]: 'the original pouch' } })}]]`;
   const { field } = await inputSourceField();
@@ -3022,21 +3022,21 @@ async function itemF631() {
   await page.waitForTimeout(1500);
   const stage = await stageVersion();
   let made = null;
-  await check('#631', 'v1 是画板唯一一层，单击版本条 v1 后经 @画布 refine（reference_handles 只有 v1）：新版本只连到 v1，提示词「image 1:」、不含「image 2」', async () => {
+  await check('#809', 'v1 是画板唯一一层，单击版本条 v1 后经 @画布 refine（reference_handles 只有 v1）：画板快照在前，入边为上传快照与 v1，v1 是 image 2', async () => {
     const layers = await layerNames();
     const result = await refine(sid, v1);
     made = result.made;
     const file = await shot('631', 'single-layer');
     return {
-      ok: Boolean(made) && result.sources.length === 1 && result.sources[0].includes(v1.id) && /image 1:/.test(result.prompt) && !/image 2/.test(result.prompt),
+      ok: Boolean(made) && result.sources.length === 2 && result.sources.some((source) => source.startsWith('upload:'))
+        && result.sources.some((source) => source.includes(v1.id)) && /image 2:/.test(result.prompt),
       detail: `画布图层=${JSON.stringify(layers)} 舞台「${stage}」 POST ${field}=${JSON.stringify(result.sent.body[field] ?? null)} 发送时其他 POST=${JSON.stringify(result.sent.others)} `
         + `新任务=${made?.id || '无'} 入边来源=${JSON.stringify(result.sources)}（v1=${v1.id}） 提示词「${result.prompt.slice(0, 200)}」 截图 ${file}`,
     };
   });
-  await check('#631', '新版本详情的来源是 v1，不是上传', async () => {
+  await check('#809', '新版本详情的来源是上传的画板快照（画板轮的快照永远是第一张输入）', async () => {
     if (!made) return { ok: false, detail: '上一项没有产出新任务' };
-    const want = await madeFrom(await versionLabel(1));
-    const upload = await madeFrom(await text('ui.studio.version.upload'));
+    const want = await madeFrom(await text('ui.studio.version.upload'));
     await openSession(sid);
     await tileOf(`n:${made.id}`).locator('[data-testid=version-detail]').click();
     await tid('result-detail-rows').first().waitFor({ timeout: 15000 });
@@ -3045,15 +3045,14 @@ async function itemF631() {
     const file = await shot('631', 'detail-source');
     await page.keyboard.press('Escape');
     const source = values.source || '';
-    return { ok: source.includes(want) && !source.includes(upload), detail: `来源行「${source}」 应含「${want}」、不含「${upload}」 截图 ${file}` };
+    return { ok: source.includes(want), detail: `来源行「${source}」 应含「${want}」 截图 ${file}` };
   });
 
-  // Control: with a second picture on the board the board is more than the named version, and #266 still leads
-  // with the snapshot: the named version is image 2.
+  // Control: with a second picture on the board the snapshot leads as well (#266): the named version is image 2.
   // #648: opening the session places the newest picture (the canteen) in the empty dashed frame, and putting v1 on
-  // the board places it next to the frame (#284), so the frame showed one layer: the canteen. The 1.9.1 #631 rule
-  // then sends that one-layer board as the canteen version (no snapshot) and the control failed. The control now
-  // moves v1 into the frame with the align buttons (one layer aligns to the frame), so the frame shows both.
+  // the board places it next to the frame (#284), so the frame shows one layer: the canteen. The control moves v1
+  // into the frame with the align buttons (one layer aligns to the frame), so the frame shows both and the
+  // snapshot claim counts two layers.
   const control = await batchHSession(`${tag} 版本条两层画板`);
   await turn(control, '画一个皮质小袋 [[fake:tool:refine_image {"prompt":"a small leather pouch on a white background"}]]');
   await turn(control, '再画一个水壶 [[fake:tool:create_concept_sketch {"prompt":"a metal canteen on a white background"}]]');
@@ -3072,7 +3071,7 @@ async function itemF631() {
   await page.waitForTimeout(1200);
   await tileThumb(`n:${c1.id}`).click();
   await page.waitForTimeout(1500);
-  await check('#631', '对照：画板两层（v1 对齐进虚线框、与另一张同在框内）时单击 v1 经 @画布 refine：快照声明 2 层且在前（入边为上传快照与 v1），v1 是 image 2', async () => {
+  await check('#809', '对照：画板两层（v1 对齐进虚线框、与另一张同在框内）时单击 v1 经 @画布 refine：快照声明 2 层且在前（入边为上传快照与 v1），v1 是 image 2', async () => {
     const layers = await layerNames();
     const result = await refine(control, c1);
     const file = await shot('631', 'two-layers');

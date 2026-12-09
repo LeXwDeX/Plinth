@@ -1328,15 +1328,6 @@ func (executor *Executor) selectReferences(
 	if err != nil || !executor.canvasTurn(command) || command.Tool.CanvasSource != canvasSourceBind {
 		return references, err
 	}
-	if executor.boardShowsOnlyNamedPicture(command, references) {
-		// #631: the board is nothing but one of the pictures the call names
-		// (a version clicked on the strip whose layer sits alone on the
-		// board). Sending the snapshot too would give the model that picture
-		// twice and push the named one to image 2; the call's own list is the
-		// whole input, so the frozen references, the purpose numbering and the
-		// Agent's reference_handles stay one list.
-		return executor.boardStandIns(command, references), nil
-	}
 	// #266: the artboard snapshot the person sent is the turn's source. It
 	// leads the references whether or not the Agent named it; pictures the
 	// Agent or the person added come after it.
@@ -1346,104 +1337,7 @@ func (executor *Executor) selectReferences(
 			bound = append(bound, reference)
 		}
 	}
-	return executor.boardStandIns(command, bound), nil
-}
-
-// boardStandIns puts the version picture boardPicture finds in the snapshot's
-// place (#631, 1.9.1): a board of one layer that is an existing version is that
-// version, so the result descends from it and no copy of it is uploaded. A
-// picture named twice is sent once.
-func (executor *Executor) boardStandIns(command chat.ToolCommand, references []string) []string {
-	if _, picture := executor.boardPicture(command); picture == "" {
-		return references
-	}
-	sent := make([]string, 0, len(references))
-	for _, reference := range references {
-		if reference = executor.boardStandIn(command, reference); !slices.Contains(sent, reference) {
-			sent = append(sent, reference)
-		}
-	}
-	return sent
-}
-
-// boardPicture is the artboard snapshot URL of a canvas turn whose board
-// flattens one layer of one verified source Task, and the picture of that Task
-// the snapshot shows: the one generated image of the Task among the turn's
-// pictures. picture is empty when the board shows more, its layer is not
-// verified, or the Task has no picture here or several (the layer cannot be
-// told apart); the snapshot is then sent as it is (#266).
-func (executor *Executor) boardPicture(command chat.ToolCommand) (snapshot, picture string) {
-	if !executor.canvasTurn(command) || command.Tool.CanvasSource != canvasSourceBind {
-		return "", ""
-	}
-	var board *chat.CanvasLayout
-	for _, attachment := range command.Options.Selection {
-		if attachment.Kind != chat.AttachmentKindImage || attachment.URL == "" {
-			continue
-		}
-		if board != nil || attachment.Role != chat.AttachmentRoleCanvas || attachment.Canvas == nil {
-			return "", ""
-		}
-		board, snapshot = attachment.Canvas, attachment.URL
-	}
-	if board == nil || board.Layers != 1 || len(board.Sources) != 1 || board.Sources[0] == "" {
-		return "", ""
-	}
-	var pictures []string
-	add := func(url string) {
-		if url != "" && url != snapshot && !slices.Contains(pictures, url) {
-			pictures = append(pictures, url)
-		}
-	}
-	for _, message := range command.ReferenceHistory() {
-		for _, attachment := range message.Attachments {
-			if attachment.Role == chat.AttachmentRoleGenerated && attachment.Kind == chat.AttachmentKindImage &&
-				attachment.TaskID == board.Sources[0] {
-				add(chat.AttachmentURL(message, attachment))
-			}
-		}
-	}
-	if len(pictures) != 1 {
-		return "", ""
-	}
-	return snapshot, pictures[0]
-}
-
-// boardStandIn is the picture sent in place of a reference URL: the version
-// picture for the snapshot boardPicture replaces, the URL itself otherwise.
-func (executor *Executor) boardStandIn(command chat.ToolCommand, reference string) string {
-	if snapshot, picture := executor.boardPicture(command); picture != "" && reference == snapshot {
-		return picture
-	}
-	return reference
-}
-
-// boardShowsOnlyNamedPicture reports whether the artboard snapshot of a canvas
-// turn flattens exactly one layer and that layer is a generated picture among
-// the call's references. The layer count is the client's (bounded) claim and
-// the source Task is the one the service verified for the owner and session;
-// a board whose layers are unknown, with a second layer (a drawing, another
-// picture) or whose layer is not one of the named pictures still leads (#266).
-func (executor *Executor) boardShowsOnlyNamedPicture(command chat.ToolCommand, references []string) bool {
-	var board *chat.CanvasLayout
-	for _, attachment := range command.Options.Selection {
-		if attachment.Kind != chat.AttachmentKindImage || attachment.URL == "" {
-			continue
-		}
-		if board != nil || attachment.Role != chat.AttachmentRoleCanvas || attachment.Canvas == nil {
-			return false
-		}
-		board = attachment.Canvas
-	}
-	if board == nil || board.Layers != 1 || len(board.Sources) != 1 {
-		return false
-	}
-	for _, reference := range references {
-		if executor.referenceSourceTask(command, reference) == board.Sources[0] {
-			return true
-		}
-	}
-	return false
+	return bound, nil
 }
 
 // callReferences resolves the pictures a call names itself. A multiview step

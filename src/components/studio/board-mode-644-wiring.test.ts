@@ -8,6 +8,8 @@ function source(relative: string): string {
 
 const chat = source('./chat-column.tsx');
 const board = source('../workspace/workspace-canvas-board.tsx');
+const currentObject = source('../../lib/canvas/current-object.ts');
+const boardConversion = source('../../lib/canvas/board-conversion.ts');
 
 // #644: the 以画板为主 toggle decides whether a message sends the board; it is the message's own and resets once sent.
 describe('the board is the turn input only on a canvas turn', () => {
@@ -17,6 +19,14 @@ describe('the board is the turn input only on a canvas turn', () => {
     expect(send).toContain('const fromBox = reuseImages === undefined && queuedSelection === undefined && !choiceAnswer;');
     expect(send).toContain('chosen: (fromBox && boardModeChosenRef.current) || canvasTurnAsked, artboard: artboard !== null, maskSteps: maskStrokesNow, namesBoard,');
     expect(send).toContain('if (!queuedSelection && boardTurn && artboard) {');
+  });
+
+  // #809: no helper answers "does this picture's layer sit in the frame, so send the board?" for turns. The one
+  // place the question is asked is the stage toolbar's 转 3D (#736), which says so beside the button.
+  it('keeps no general current-object-source rule: only the stage 转 3D asks whether the frame holds the picture', () => {
+    expect(currentObject).not.toContain('currentObjectSource');
+    expect(boardConversion).not.toContain('currentObjectSource');
+    expect(boardConversion).toContain('showsObject(node, object, resolveUrl)');
   });
 
   it('maps the toggle to the turn input source and sends none otherwise', () => {
