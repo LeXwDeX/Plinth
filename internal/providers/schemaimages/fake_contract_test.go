@@ -162,7 +162,7 @@ func TestOfferingsDeliverThePictureAtTheRequestedSize(t *testing.T) {
 		format        string
 		width, height int
 	}{
-		{"openai default", openai, "openai/gpt-image-2/text-to-image", `{"prompt":"a cube"}`, nil, 1, "png", 2048, 2048},
+		{"openai default", openai, "openai/gpt-image-2/text-to-image", `{"prompt":"a cube"}`, nil, 1, "png", 2880, 2880},
 		{"openai 3:2", openai, "openai/gpt-image-2/text-to-image", `{"prompt":"a cube","size":"1536x1024"}`, nil, 1, "png", 1536, 1024},
 		{"openai wide 4K", openai, "openai/gpt-image-2/text-to-image", `{"prompt":"a cube","size":"3840x2160","quality":"low"}`, nil, 1, "png", 3840, 2160},
 		{"openai n=3", openai, "openai/gpt-image-2/text-to-image", `{"prompt":"a cube","size":"1024x1024","n":3}`, nil, 3, "png", 1024, 1024},

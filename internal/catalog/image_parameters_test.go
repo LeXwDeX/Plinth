@@ -156,7 +156,7 @@ func TestOutputSizeIsAlwaysAnExplicitTarget(t *testing.T) {
 	}
 	gpt, _ := c.Get("openai/gpt-image-2/text-to-image")
 	_, normalized, err := c.Normalize(gpt.Capability, gpt.ID, []byte(`{"prompt":"x","size":"auto"}`))
-	if err != nil || !strings.Contains(string(normalized), `"size":"2048x2048"`) {
+	if err != nil || !strings.Contains(string(normalized), `"size":"`+declaredDefaultSize(t, gpt)+`"`) {
 		t.Fatalf("legacy auto = %s, %v", normalized, err)
 	}
 }
