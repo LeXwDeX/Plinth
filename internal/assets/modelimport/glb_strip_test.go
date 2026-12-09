@@ -158,6 +158,28 @@ func TestImportDracoAndMeshoptAreRefusedWithTheirOwnReason(t *testing.T) {
 	if got := reason(t, err); got != "meshopt" {
 		t.Fatalf("meshopt view: %q", got)
 	}
+	// The layout gltfpack writes: a second, byte-less fallback buffer marked
+	// with the extension, required or optional. Neither is "corrupt".
+	for _, required := range []bool{true, false} {
+		b = plainQuad()
+		b.doc["extensionsUsed"] = []string{"EXT_meshopt_compression"}
+		if required {
+			b.doc["extensionsRequired"] = []string{"EXT_meshopt_compression"}
+		}
+		b.finish()
+		b.doc["buffers"] = []any{
+			map[string]any{"byteLength": b.bin.Len()},
+			map[string]any{"byteLength": 64, "extensions": map[string]any{"EXT_meshopt_compression": map[string]any{"fallback": true}}},
+		}
+		encoded, marshalErr := json.Marshal(b.doc)
+		if marshalErr != nil {
+			t.Fatal(marshalErr)
+		}
+		_, err = convert(t, "glb", frameGLB(encoded, b.bin.Bytes()))
+		if got := reason(t, err); got != "meshopt" {
+			t.Fatalf("meshopt fallback buffer (required=%v): %q", required, got)
+		}
+	}
 	text := ReasonText("draco", "")
 	if !strings.Contains(text, "Draco") {
 		t.Fatalf("the Draco sentence must say so: %q", text)

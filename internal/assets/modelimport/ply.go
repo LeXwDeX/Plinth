@@ -277,7 +277,10 @@ func convertPLY(ctx context.Context, raw []byte, policy modelinput.Policy, budge
 					if err != nil {
 						return Result{}, err
 					}
-					if n < 0 || n > maxFaceVertices {
+					if n < 0 || n != math.Trunc(n) {
+						return Result{}, refuse("corrupt", "", nil)
+					}
+					if n > maxFaceVertices {
 						return Result{}, refuse("limit_text", "", nil)
 					}
 					keep := isFace && (property.name == "vertex_indices" || property.name == "vertex_index")

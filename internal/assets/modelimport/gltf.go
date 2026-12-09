@@ -148,8 +148,9 @@ type gView struct {
 }
 
 type gBuffer struct {
-	URI        string `json:"uri"`
-	ByteLength int    `json:"byteLength"`
+	URI        string      `json:"uri"`
+	ByteLength int         `json:"byteLength"`
+	Extensions gExtensions `json:"extensions"`
 }
 
 type gSkin struct {
@@ -292,7 +293,14 @@ func loadDocument(document, bin []byte, glb bool, policy modelinput.Policy, m *m
 		return nil, nil, refuse("corrupt", "", nil)
 	}
 	if doc.Asset.Version != "2.0" {
-		return nil, nil, refuse("version", "glTF", nil)
+		label := "glTF"
+		if glb {
+			label = "GLB"
+		}
+		return nil, nil, refuse("version", label, nil)
+	}
+	if err := checkRequired(&doc); err != nil {
+		return nil, nil, err
 	}
 	buffers := make([][]byte, len(doc.Buffers))
 	for i, buffer := range doc.Buffers {
@@ -303,6 +311,14 @@ func loadDocument(document, bin []byte, glb bool, policy modelinput.Policy, m *m
 			}
 			buffers[i] = bin
 		case buffer.URI == "":
+			// A compression extension's fallback buffer has no bytes of its
+			// own (EXT_meshopt_compression "fallback": true): the file can only
+			// be read through the compression, so it is refused by that name.
+			for name := range buffer.Extensions {
+				if rule, known := knownExtensions[name]; known && rule.action == extReject {
+					return nil, nil, refuse(rule.reason, "", nil)
+				}
+			}
 			return nil, nil, refuse("corrupt", "", nil)
 		default:
 			data, embedded, err := decodeDataURI(buffer.URI, policy.Limits.MaxBytes, m)

@@ -62,9 +62,11 @@ func (r *reader) noteExtensions(appearance bool, extensions gExtensions) error {
 }
 
 // checkRequired refuses what the file cannot be read without: compression, and
-// any extension the importer has no rule for.
-func (r *reader) checkRequired() error {
-	for _, name := range r.doc.ExtensionsRequired {
+// any extension the importer has no rule for. loadDocument runs it before any
+// buffer is resolved, so a compressed file is refused by its own reason and not
+// as broken (a meshopt file's fallback buffer holds no bytes).
+func checkRequired(doc *gDoc) error {
+	for _, name := range doc.ExtensionsRequired {
 		rule, known := knownExtensions[name]
 		switch {
 		case !known:
@@ -518,9 +520,13 @@ func (r *reader) primitive(p gPrimitive, skin *skinPose) (primitive, bool, error
 			return primitive{}, false, err
 		}
 		if mirrored {
-			// A mirroring pose reverses the winding of every triangle.
+			// A mirroring pose reverses the winding of every triangle and the
+			// handedness of the tangent frame (bitangent = w * cross(N, T)).
 			for i := 0; i+2 < len(out.indices); i += 3 {
 				out.indices[i+1], out.indices[i+2] = out.indices[i+2], out.indices[i+1]
+			}
+			for i := range out.tangents {
+				out.tangents[i][3] = -out.tangents[i][3]
 			}
 		}
 	}
@@ -596,9 +602,6 @@ func convertDocument(ctx context.Context, doc *gDoc, buffers [][]byte, policy mo
 		samplers:    map[int]int{},
 		images:      map[int]int{},
 		meshCache:   map[int]int{},
-	}
-	if err := r.checkRequired(); err != nil {
-		return Result{}, err
 	}
 	model, err := r.build()
 	if err != nil {

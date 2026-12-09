@@ -3,6 +3,7 @@ package modelimport
 import (
 	"bytes"
 	"encoding/binary"
+	"encoding/json"
 	"math"
 	"runtime"
 	"testing"
@@ -20,6 +21,7 @@ type tetraCase struct {
 	head     []float64      // translation of joint 1 (its rest pose may differ from bind)
 	weights  []float32      // 4 VEC4 weights; nil = joint 0 for 0..2, joint 1 for 3
 	bind     []float32      // 2 MAT4 inverse bind matrices; nil = identity, -1y for joint 1
+	tangents bool           // add NORMAL (+z) and TANGENT (+x, w = 1) to every vertex
 }
 
 func skinnedTetra(c tetraCase) []byte {
@@ -41,6 +43,10 @@ func skinnedTetra(c tetraCase) []byte {
 		"POSITION":  positions,
 		"JOINTS_0":  b.accessor(b.view(joints, 34962), 5121, 4, "VEC4", nil),
 		"WEIGHTS_0": b.accessor(b.view(f32(weights...), 34962), 5126, 4, "VEC4", nil),
+	}
+	if c.tangents {
+		attributes["NORMAL"] = b.accessor(b.view(f32(0, 0, 1, 0, 0, 1, 0, 0, 1, 0, 0, 1), 34962), 5126, 4, "VEC3", nil)
+		attributes["TANGENT"] = b.accessor(b.view(f32(1, 0, 0, 1, 1, 0, 0, 1, 1, 0, 0, 1, 1, 0, 0, 1), 34962), 5126, 4, "VEC4", nil)
 	}
 	ibm := b.accessor(b.view(f32(bind...), 0), 5126, 2, "MAT4", nil)
 	b.doc["meshes"] = []any{map[string]any{"primitives": []any{map[string]any{"attributes": attributes, "indices": indices}}}}
@@ -166,6 +172,39 @@ func TestImportSkinBakeMatchesThePlatformInspector(t *testing.T) {
 				t.Fatalf("inside_out = %v, inspector shows %v (winding not flipped with the mirror)", got.Topology.InsideOut, want.Topology.InsideOut)
 			}
 		})
+	}
+}
+
+// TestImportMirroredBakeFlipsTangentHandedness: a mirroring pose turns the
+// tangent frame inside out as well as the winding, so the baked tangent's w
+// (bitangent sign) is negated; an unmirrored bake keeps it.
+func TestImportMirroredBakeFlipsTangentHandedness(t *testing.T) {
+	for name, want := range map[string]float32{"rest": 1, "mirrored": -1} {
+		c := tetraCase{tangents: true}
+		if want < 0 {
+			c.armature = map[string]any{"scale": []float64{-1, 1, 1}}
+		}
+		result := mustConvert(t, "glb", skinnedTetra(c))
+		document, bin, err := splitGLB(result.Body)
+		if err != nil {
+			t.Fatal(err)
+		}
+		var doc gDoc
+		if err := json.Unmarshal(document, &doc); err != nil {
+			t.Fatal(err)
+		}
+		index, ok := doc.Meshes[0].Primitives[0].Attributes["TANGENT"]
+		if !ok {
+			t.Fatalf("%s: TANGENT dropped", name)
+		}
+		accessor := doc.Accessors[index]
+		view := doc.BufferViews[*accessor.BufferView]
+		for i := 0; i < accessor.Count; i++ {
+			w := math.Float32frombits(binary.LittleEndian.Uint32(bin[view.ByteOffset+accessor.ByteOffset+16*i+12:]))
+			if w != want {
+				t.Fatalf("%s: tangent %d w = %v, want %v", name, i, w, want)
+			}
+		}
 	}
 }
 
