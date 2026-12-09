@@ -4,7 +4,10 @@ import (
 	"bytes"
 	"context"
 	"encoding/json"
+	"mime/multipart"
 	"net/http"
+	"net/http/httptest"
+	"net/textproto"
 	"net/url"
 	"strings"
 	"testing"
@@ -197,7 +200,41 @@ func TestModelUploadTargetMustNameAnUploadedModelParameter(t *testing.T) {
 	if response := uploadModelHTTP(t, handler, cookie, "owner-a", route+targetQuery(application, targetOffering, targetParameter), application, "a.obj", []byte("v 0 0 0\n")); response.Code != http.StatusBadRequest {
 		t.Fatalf(".obj for an uploaded-model parameter = %d %s", response.Code, response.Body.String())
 	}
+	// A picture named for an uploaded-model parameter could never be selected
+	// for it: it is refused at upload, not registered with the target dropped.
+	if response := uploadPictureForTarget(t, handler, cookie, route+targetQuery(application, targetOffering, targetParameter), application); response.Code != http.StatusBadRequest {
+		t.Fatalf("a picture for an uploaded-model parameter = %d %s", response.Code, response.Body.String())
+	}
 	if _, total, err := repository.ListOwnedInputAssets(context.Background(), "owner-a", 1, 20); err != nil || total != 0 {
 		t.Fatalf("registered %d assets after refused uploads: %v", total, err)
 	}
+}
+
+func uploadPictureForTarget(t *testing.T, handler http.Handler, cookie *http.Cookie, path string, application catalog.ApplicationSchema) *httptest.ResponseRecorder {
+	t.Helper()
+	var body bytes.Buffer
+	writer := multipart.NewWriter(&body)
+	header := make(textproto.MIMEHeader)
+	header.Set("Content-Disposition", `form-data; name="`+application.Runtime.InputAssets.UploadFieldName+`"; filename="a.png"`)
+	header.Set("Content-Type", "image/png")
+	part, err := writer.CreatePart(header)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if _, err = part.Write([]byte("\x89PNG\r\n\x1a\n")); err != nil {
+		t.Fatal(err)
+	}
+	if err = writer.Close(); err != nil {
+		t.Fatal(err)
+	}
+	request := httptest.NewRequest(http.MethodPost, path, &body)
+	request.Header.Set("Content-Type", writer.FormDataContentType())
+	request.Header.Set("Origin", "http://example.com")
+	request.Header.Set("X-User-ID", "owner-a")
+	if cookie != nil {
+		request.AddCookie(cookie)
+	}
+	response := httptest.NewRecorder()
+	handler.ServeHTTP(response, request)
+	return response
 }
