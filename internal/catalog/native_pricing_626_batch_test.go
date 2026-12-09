@@ -28,12 +28,18 @@ const migrated944Revision = "2026-12-09.944.1"
 // gave Remesh its source rules).
 const migrated1017Revision = "2026-12-09.1017.1"
 
+// riggingGLBRevision is the revision of the Rigging Offering since its source
+// model was narrowed to GLB (#1049).
+const riggingGLBRevision = "2026-12-09.1049.1"
+
 // revisionOf626 is the revision a 626 Offering carries now.
 func revisionOf626(id generation.OfferingID) string {
 	switch id {
 	case "meshy/processing/remesh":
 		// The source rules and the GLB/glTF source narrowing moved it again (#1017).
 		return migrated1017Revision
+	case "meshy/processing/rigging":
+		return riggingGLBRevision
 	case "meshy/processing/uv-unwrap", "meshy/processing/resize":
 		return migrated944Revision
 	}

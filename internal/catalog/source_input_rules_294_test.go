@@ -30,9 +30,10 @@ func meshyRiggingOffering(t *testing.T, product *catalog.Catalog) generation.Off
 func TestMeshyRiggingDeclaresTheQuadFingersSourceRule(t *testing.T) {
 	product := shippedProduct(t)
 	rigging := meshyRiggingOffering(t, product)
-	// #626 (2026-12-02 batch) priced it natively after #294; the rule is unchanged.
-	if rigging.Revision != "2026-12-02.626.1" {
-		t.Fatalf("revision = %q: the declaration changed with #294 and #626", rigging.Revision)
+	// #626 (2026-12-02 batch) priced it natively after #294, and #1049 narrowed
+	// its source model to GLB; the rule is unchanged.
+	if rigging.Revision != riggingGLBRevision {
+		t.Fatalf("revision = %q: the declaration changed with #294, #626 and #1049", rigging.Revision)
 	}
 	source := sourceTaskParameter(t, rigging)
 	if len(source.SourceInputRules) != 1 {

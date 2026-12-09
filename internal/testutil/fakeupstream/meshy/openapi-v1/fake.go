@@ -204,6 +204,13 @@ func riggingRequestError(request map[string]any) string {
 	if message := rigAnimationTypeError(request); message != "" {
 		return message
 	}
+	// The page read on 2026-12-09 (#1049), failure modes, Invalid model format:
+	// "The model_url file has an unsupported extension. Only .glb is
+	// supported." Only a URL's extension is judged; the page names no data URI
+	// media type for Rigging, so a data URI is not.
+	if modelURL, _ := request["model_url"].(string); notGLBURL(modelURL) {
+		return "Only .glb is supported."
+	}
 	if texture, _ := request["texture_image_url"].(string); strings.TrimSpace(texture) != "" && !pngLocator(texture) {
 		return "The texture_image_url image isn't a PNG file."
 	}
@@ -231,6 +238,22 @@ func rigAnimationTypeError(request map[string]any) string {
 		return ""
 	}
 	return "animation_type must be biped or quadruped"
+}
+
+// notGLBURL reports whether a model_url is a URL whose path ends in an
+// extension other than .glb. A data URI or a path without an extension is not
+// judged.
+func notGLBURL(locator string) bool {
+	locator = strings.TrimSpace(locator)
+	if locator == "" || strings.HasPrefix(locator, "data:") {
+		return false
+	}
+	parsed, err := url.Parse(locator)
+	if err != nil {
+		return false
+	}
+	extension := strings.ToLower(path.Ext(parsed.Path))
+	return extension != "" && extension != ".glb"
 }
 
 // pngLocator reports whether a texture locator can be a PNG: a data URI of

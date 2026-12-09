@@ -46,6 +46,10 @@ func TestSavedModelSourceMustBeGLBOrGLTF(t *testing.T) {
 		{"an FBX a Meshy Task delivered, typed as binary", "model", "application/octet-stream", true},
 		{"an OBJ a Task delivered", "model", "model/obj", true},
 		{"an STL a Task delivered", "model", "model/stl", true},
+		// A glTF file package (a glTF with its .bin and textures) is a ZIP, not a
+		// standalone glTF file; the asset store refuses a standalone glTF that
+		// points at another file (#1049).
+		{"a glTF file package a Task delivered", "model", "application/zip", true},
 		// A direct upload is bound by the upload profile where it is resolved.
 		{"a direct upload", "", "application/octet-stream", false},
 	} {
