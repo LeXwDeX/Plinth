@@ -512,14 +512,18 @@ func (executor *Executor) bindableOffering(
 		// delivers the requested format in one run (Meshy Convert asked for a
 		// format it does not provide) would only be refused for an unsupported
 		// argument after the pick, possibly behind a paid-service question
-		// (#1048 review): skip it and name the formats it does deliver.
+		// (#1048 review): skip it and name the formats it does deliver. An
+		// Offering with no whole-run formats to name is kept, so its refusal
+		// still names the unsupported argument instead of blaming the source.
 		if !wholeRun && !acceptsDeliveryFormat(offering, processing, arguments) {
-			for _, format := range executor.wholeRunFormats(offering.ID) {
-				if !slices.Contains(skipped, format) {
-					skipped = append(skipped, format)
+			if formats := executor.wholeRunFormats(offering.ID); len(formats) > 0 {
+				for _, format := range formats {
+					if !slices.Contains(skipped, format) {
+						skipped = append(skipped, format)
+					}
 				}
+				continue
 			}
-			continue
 		}
 		return selectedOffering{offering: offering, binding: binding}, nil, true
 	}

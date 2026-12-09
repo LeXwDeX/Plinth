@@ -86,6 +86,35 @@ func TestConvertModelFormatToAFormatNoConverterDeliversNamesTheDeliveredFormats(
 	}
 }
 
+// #1048 review round 3: a converter that does not take the format argument and
+// has no whole-run route to name is not skipped silently, which would blame the
+// source ("no service accepts this model"); it is still refused for the
+// unsupported argument.
+func TestConvertModelFormatKeepsAConverterWithoutFormatsToName(t *testing.T) {
+	h := newProcessingHarness(t, "auto", meshyCatalogTasks)
+	h.gateway.parameterFixture = func(offering generation.Offering) generation.Offering {
+		offering.Enabled = offering.Enabled && offering.ID == "meshy/processing/convert"
+		return offering
+	}
+	// Without model_delivery routes Meshy Convert has no whole-run formats.
+	config := h.config
+	config.ModelDelivery = catalog.ModelDeliverySchema{}
+	var err error
+	if h.executor, err = generationtool.New(config); err != nil {
+		t.Fatal(err)
+	}
+	result, _ := h.run("convert_model_format", `{"source_task_id":"tripo-1","format":"PLY"}`)
+	if !result.NoSubmission || h.gateway.submitCount != 0 {
+		t.Fatalf("an unsupported format argument was submitted: %+v", result)
+	}
+	if strings.Contains(result.Error, "accepts this model") || strings.Contains(result.Error, "No available service can convert") {
+		t.Fatalf("a converter that takes the model was refused as if none did: %q", result.Error)
+	}
+	if !strings.Contains(result.Error, "format") {
+		t.Fatalf("refusal %q does not name the unsupported format argument", result.Error)
+	}
+}
+
 // #1048 review: a fixed converter's own format asked for in another case is
 // not a conflict, on the ordinary Offering order too, and the declared value
 // is what is frozen.
