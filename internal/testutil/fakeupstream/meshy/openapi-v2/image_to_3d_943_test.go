@@ -260,6 +260,7 @@ func TestMultiImageTo3DRequestRules(t *testing.T) {
 		"4k needs meshy-7.5 or latest":                 {catalogMulti(t, map[string]any{"geometry_resolution": "4k"}), "parameters_conflict"},
 		"4k with latest":                               {catalogMulti(t, map[string]any{"geometry_resolution": "4k", "ai_model": "latest"}), ""},
 		"meshy-6-lite is no texture model here":        {catalogMulti(t, map[string]any{"texture_model": "meshy-6-lite", "texture_resolution": "2k"}), "parameter_invalid_value"},
+		"texture_model is ignored when mesh only":      {catalogMulti(t, map[string]any{"texture_model": "meshy-6-lite", "should_texture": false}), ""},
 		"textured without texture_model":               {catalogMulti(t, map[string]any{"texture_model": nil}), "parameter_missing"},
 		"meshy-n1 with 8k":                             {catalogMulti(t, map[string]any{"texture_model": "meshy-n1", "enable_pbr": false}), "parameters_conflict"},
 		"image_enhancement is ignored by 6-lite":       {catalogMulti(t, map[string]any{"ai_model": "meshy-6-lite", "geometry_resolution": "standard"}), ""},

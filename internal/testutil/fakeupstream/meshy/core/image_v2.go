@@ -197,6 +197,10 @@ func effectiveAIModel(request map[string]any) string {
 // color from reference images only, no quad mesh; meshy-6-lite 2K with PBR and
 // prompt).
 func imageV2TextureError(request map[string]any, multi bool) (string, string) {
+	// should_texture false: texture_model and every texture option are ignored.
+	if request["should_texture"] == false {
+		return "", ""
+	}
 	if has(request, "texture_model") {
 		allowed := imageV2TextureModels
 		if multi {
@@ -205,10 +209,6 @@ func imageV2TextureError(request map[string]any, multi bool) (string, string) {
 		if message := enumError(request, "texture_model", allowed); message != "" {
 			return "parameter_invalid_value", message
 		}
-	}
-	// should_texture false: texture_model and every texture option are ignored.
-	if request["should_texture"] == false {
-		return "", ""
 	}
 	texture := stringOf(request, "texture_model")
 	if texture == "" {

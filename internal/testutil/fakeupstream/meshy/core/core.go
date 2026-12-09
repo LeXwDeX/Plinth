@@ -169,8 +169,10 @@ type Kind struct {
 	// is the task URL; the kind needs no create sample, and its poll bodies are
 	// templated from the Config's TemplateSamples. It needs OutputKeys.
 	TasksRouteOnly bool
-	// CodedErrors answers every refusal of the create, source lookups included,
-	// with the v2 error body {type, code, message, doc_url}.
+	// CodedErrors answers the validation and source-lookup refusals of the
+	// create with the v2 error body {type, code, message, doc_url}. The 401 and
+	// the injected 402, 429, 403 and 5xx keep the {message} envelope: their v2
+	// form has no source (register meshy-openapi-v2/v2-error-body, gap).
 	CodedErrors bool
 	// OutputExtra, when set, adds keys to the output of a succeeded task
 	// object that depend on its request (the v2 Image to 3D target_polycount of a

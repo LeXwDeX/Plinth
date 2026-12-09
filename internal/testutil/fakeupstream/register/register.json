@@ -6328,12 +6328,14 @@
       "api": "openapi-v2",
       "endpoints": [
         "POST /text-to-3d",
+        "POST /image-to-3d",
+        "POST /multi-image-to-3d",
         "GET /tasks/{id}",
         "DELETE /tasks/{id}"
       ],
       "category": "error-code-and-text",
       "status": "gap",
-      "behavior": "v2 错误体为 {type, code, message, doc_url}。fake 在统一任务路由与一次调用的 400 上按此回答；带 mode 的请求与创建路由的 401、402、429 仍用旧的 {message}。页面说 Text to 3D 在读取 API Key 之前拒绝的请求只返回 {message}，读取 Key 之后的拒绝是否带 type、code 没有真实样本。",
+      "behavior": "v2 错误体为 {type, code, message, doc_url}。fake 在统一任务路由与一次调用的 400 上按此回答；带 mode 的请求与创建路由的 401、402、429 仍用旧的 {message}。v2 图生与多图 3D 的创建（#943）相同：参数与来源任务的拒绝用 v2 体，401 与注入的 402、429、403、5xx 仍用 {message}。页面说 Text to 3D 在读取 API Key 之前拒绝的请求只返回 {message}，读取 Key 之后的拒绝是否带 type、code 没有真实样本。",
       "basis": [
         {
           "source": "https://docs.meshy.ai/api/v2/text-to-3d",
@@ -6343,7 +6345,8 @@
       "checked_at": "2026-12-04",
       "plan": "创建路由在 Key 之后的拒绝与 401、402、429 的真实信封需要真实样本才能判断；3D 只在 Issue 声明允许走真实、一个 API 只走一次的前提下补，先在 #835 的真实调用小节登记缺口并取得声明，再回灌 fake 与登记表。",
       "issues": [
-        835
+        835,
+        943
       ]
     },
     {
