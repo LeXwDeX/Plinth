@@ -103,15 +103,16 @@ def body(live, report):
     if not report.check("message accepted", status in (200, 201, 202), f"HTTP {status}"):
         return
     reply = live.wait_reply(session)
-    messages = live.messages(session)
-    calls = [call for message in messages for call in common.parse_tool_calls(message)]
-    names = [call.get("name") for call in calls if call.get("name")]
-    tasks = live.tasks(session)
+    # Deny first: a later read (messages, tasks) that raises must not leave a 3D card pending (#1037).
     cards, unreadable = deny_pending_cards(live, session)
     if unreadable:
         report.failed("pending approvals readable",
                       f"{unreadable}; the cards the turn left pending could not be listed, so none was denied: "
                       "deny them by hand")
+    messages = live.messages(session)
+    calls = [call for message in messages for call in common.parse_tool_calls(message)]
+    names = [call.get("name") for call in calls if call.get("name")]
+    tasks = live.tasks(session)
     content = (reply or {}).get("content") or ""
     evidence = {
         "chat_model": model,

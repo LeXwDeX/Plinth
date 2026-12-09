@@ -456,8 +456,9 @@ class AstraClient:
 class AstraLive:
     """The part of l5_common.Live the astra script uses, with pending cards the Agent left behind."""
 
-    def __init__(self, cards, tasks=(), list_status=200, report_directory=None, schema_status=200):
+    def __init__(self, cards, tasks=(), list_status=200, report_directory=None, schema_status=200, tasks_status=200):
         self.client = AstraClient()
+        self.tasks_status = tasks_status
         self.arguments = type("A", (), {"chat_model": "gpt-astra", "report": report_directory})()
         self.list_status = list_status
         self.schema_status = schema_status
@@ -483,6 +484,7 @@ class AstraLive:
                  "toolCalls": json.dumps([{"name": "list_offerings", "arguments": {}}])}]
 
     def tasks(self, session):
+        common.require_ok(self.tasks_status, "list tasks")  # what the real Live does
         return self.task_list
 
     def pending_approvals(self, session):
@@ -560,6 +562,14 @@ class AstraToolsTest(unittest.TestCase):
         self.assertEqual(evidence["approval_cards_denied"],
                          [{"kind": "step", "capability": "image-to-3d", "denied": False}])
         self.assertEqual(failed, ["no approval card left pending (every one denied, none approved)"])
+
+    def test_the_cards_are_denied_before_a_later_read_can_raise(self):
+        # #1037: the task list answering a non-2xx still raises out of body(), but the card is already denied
+        card = {"request_id": "r1", "status": "pending", "capability": "image-to-3d", "kind": "step"}
+        live = AstraLive([card], tasks_status=500)
+        with contextlib.redirect_stdout(io.StringIO()), self.assertRaises(RuntimeError):
+            astra.body(live, common.Report("astra-test"))
+        self.assertEqual(live.grants, [("r1", False)])
 
     def test_a_readable_list_writes_the_evidence_without_an_unreadable_mark(self):
         with Directory() as directory:
@@ -872,10 +882,20 @@ class L2RuntimeBindingTest(unittest.TestCase):
         self.assertEqual(self.approvals(), [], result.stdout + result.stderr)
         self.assertIn("POST /api/chat/sessions/s2/turn/cancel", Stub.log)
 
-    def test_a_model_name_with_spaces_and_the_next_card_field_do_not_shift(self):
-        # the cards are read as one line per card; a name with spaces must not move the provider or the capability
-        result = self.run_full(("text-to-3d", "tripo"), model="Tripo v3.1 Full")
+    def test_a_model_name_with_quotes_and_runs_of_spaces_is_read_whole_and_the_card_fields_do_not_shift(self):
+        # pending_cards gives one space-separated "request_id capability provider_id" line per card; the model is read
+        # on its own (card_model), so a name with quotes, a run of spaces and a trailing space reaches the comparison
+        # whole and the provider and capability stay in place. Carried in that line instead, `read` would trim the
+        # trailing space (or, before the provider, shift it) and the card of the bound model would not be approved.
+        name = 'Tripo "v3.1"  Full '
+        Stub.offerings[0]["model_name"] = name
+        result = self.run_full(("text-to-3d", "tripo"), model=name)
         self.assertEqual(self.approvals(), ["req-s2"], result.stdout + result.stderr)
+        # the comparison is exact: the same name with the run of spaces collapsed is another model's card
+        Stub.log, Stub.sessions, Stub.decided, Stub.decisions = [], [], {}, []
+        result = self.run_full(("text-to-3d", "tripo"), model='Tripo "v3.1" Full ')
+        self.assertEqual(self.approvals(), [], result.stdout + result.stderr)
+        self.assertIn("POST /api/chat/sessions/s2/turn/cancel", Stub.log)
 
     def test_a_card_without_a_provider_is_not_approved(self):
         result = self.run_full(("text-to-3d", ""))
