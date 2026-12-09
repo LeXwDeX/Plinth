@@ -22,18 +22,18 @@ func TestImportRegistryIsClosedAndKeyedByExtension(t *testing.T) {
 	if again, ok := ByExtension(".GLB"); !ok || again.ID != "glb" {
 		t.Fatal("extension lookup must be case-insensitive")
 	}
-	for _, registered := range []string{".gltf", ".obj", ".stl", ".ply"} {
+	for _, registered := range []string{".gltf", ".obj", ".stl", ".ply", ".fbx"} {
 		if _, ok := ByExtension(registered); !ok {
 			t.Fatalf("%q must be registered", registered)
 		}
 	}
-	// FBX is #956's: until its converter exists the registry must not claim it.
-	for _, unknown := range []string{".fbx", ".usdz", ".3mf", "", "glb"} {
+	// A format without a converter is not claimed (USDZ is not importable).
+	for _, unknown := range []string{".usdz", ".3mf", "", "glb"} {
 		if _, ok := ByExtension(unknown); ok {
 			t.Fatalf("%q must not be registered before its converter exists", unknown)
 		}
 	}
-	if _, ok := ByID("fbx"); ok {
+	if _, ok := ByID("usdz"); ok {
 		t.Fatal("unregistered format id resolved")
 	}
 }

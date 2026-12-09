@@ -90,8 +90,8 @@ func TestModelImportDeclarationIsValidatedAtLoad(t *testing.T) {
 		{"asset type already belongs to a type rule", func(_ *testing.T, d map[string]any) { importDeclaration(d)["asset_type"] = "image" }, "asset_type"},
 		{"no formats", func(_ *testing.T, d map[string]any) { importDeclaration(d)["formats"] = []any{} }, "formats"},
 		{"a format nobody can convert", func(_ *testing.T, d map[string]any) {
-			importDeclaration(d)["formats"] = []any{map[string]any{"id": "fbx", "extension": ".fbx", "media_type": "application/octet-stream"}}
-		}, "fbx"},
+			importDeclaration(d)["formats"] = []any{map[string]any{"id": "usdz", "extension": ".usdz", "media_type": "model/vnd.usdz+zip"}}
+		}, "usdz"},
 		{"a format with the wrong extension", func(_ *testing.T, d map[string]any) {
 			importDeclaration(d)["formats"].([]any)[0].(map[string]any)["extension"] = ".gltf"
 		}, "extension"},
@@ -102,8 +102,8 @@ func TestModelImportDeclarationIsValidatedAtLoad(t *testing.T) {
 		}, "max_bytes"},
 		{"the import parameter is optional", func(t *testing.T, d map[string]any) { importParameter(t, d)["required"] = false }, "import_source"},
 		{"the import parameter takes an undeclared extension", func(t *testing.T, d map[string]any) {
-			importParameter(t, d)["extensions"] = []any{".glb", ".fbx"}
-		}, ".fbx"},
+			importParameter(t, d)["extensions"] = []any{".glb", ".usdz"}
+		}, ".usdz"},
 		{"the import parameter takes an undeclared media type", func(t *testing.T, d map[string]any) {
 			importParameter(t, d)["media_types"] = []any{"model/gltf-binary", "image/png"}
 		}, "image/png"},

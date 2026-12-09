@@ -17,12 +17,16 @@ import (
 // the whole PLY header, MaxFaceVertices one polygon a fan triangulation
 // expands, MaxPLYHeaderItems the elements of a PLY header and the properties of
 // one element, MaxSkinSets the JOINTS_n/WEIGHTS_n sets of one skinned primitive.
+// MaxFBXMemoryPages (#956) is the whole linear memory, in 64 KiB pages, of the
+// sandbox that reads an FBX; ufbx's temporary and result allocators get half of
+// it each.
 type Budget struct {
 	MaxWork           int64
 	MaxTextLine       int64
 	MaxFaceVertices   int64
 	MaxPLYHeaderItems int64
 	MaxSkinSets       int64
+	MaxFBXMemoryPages int64
 }
 
 type meter struct {

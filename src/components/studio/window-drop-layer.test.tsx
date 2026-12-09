@@ -192,16 +192,16 @@ describe('window-wide drop layer (#954)', () => {
     expect(toastInfo).not.toHaveBeenCalled();
   });
 
-  it('#955: files of a format the Schema does not list (.fbx, .usdz) are reported with what can be dropped, never imported', () => {
+  it('#955: files of a format the Schema does not list (.3mf, .usdz) are reported with what can be dropped, never imported', () => {
     open();
-    const fbx = new File(['x'], 'rig.fbx', { type: '' });
+    const threeMF = new File(['x'], 'part.3mf', { type: '' });
     const usdz = new File(['x'], 'toy.usdz', { type: '' });
-    const event = fire(document, dragEvent('drop', { clientX: 900, files: [fbx, usdz] }));
+    const event = fire(document, dragEvent('drop', { clientX: 900, files: [threeMF, usdz] }));
     expect(event.defaultPrevented).toBe(true);
     expect(models.accept).not.toHaveBeenCalled();
     expect(toastError).toHaveBeenCalledTimes(1);
     const said = toastError.mock.calls[0][0] as string;
-    expect(said).toContain('rig.fbx');
+    expect(said).toContain('part.3mf');
     expect(said).toContain('GLB');
     expect(said).toContain('104.85 MB');
   });

@@ -12,6 +12,7 @@ import (
 	"time"
 
 	"github.com/LeXwDeX/Plinth/internal/assets/local/fbx"
+	"github.com/LeXwDeX/Plinth/internal/testutil/fbxfixture"
 )
 
 // maxRSSMiB reads the process peak RSS. Getrusage reports ru_maxrss in bytes on
@@ -39,7 +40,7 @@ func TestHundredMiBRun(t *testing.T) {
 			t.Fatal(err)
 		}
 	} else {
-		raw, _ = bigGridFBX(100<<20, "binary")
+		raw, _ = fbxfixture.BigGrid(100<<20, "binary")
 	}
 	pages := uint32(32768) // extract.wasm's own maximum (2 GiB); a larger runtime limit is never applied
 	if v, err := strconv.Atoi(os.Getenv("PLINTH_FBX_PAGES")); err == nil {

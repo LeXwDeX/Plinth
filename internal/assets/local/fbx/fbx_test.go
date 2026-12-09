@@ -17,6 +17,7 @@ import (
 	"github.com/LeXwDeX/Plinth/internal/assets/local/fbx"
 	"github.com/LeXwDeX/Plinth/internal/assets/modelinput"
 	"github.com/LeXwDeX/Plinth/internal/assets/modelinput/modelinputtest"
+	"github.com/LeXwDeX/Plinth/internal/testutil/fbxfixture"
 )
 
 // packGLB is feasibility-only glue: it shows the extractor output can become a
@@ -166,8 +167,8 @@ func extract(t testing.TB, raw []byte) *fbx.Result {
 // A skinned, animated, textured cube authored in Z-up centimetres comes out as a
 // static Y-up metre mesh at the stored pose, in both FBX encodings.
 func TestExtractSkinnedAnimatedFixtures(t *testing.T) {
-	opts := sceneOpts{skin: true, texture: true, zUp: true, unitCM: 1}
-	for name, raw := range map[string][]byte{"binary": binaryFixture(opts), "ascii": asciiFixture(opts)} {
+	opts := fbxfixture.SceneOpts{Skin: true, Texture: true, ZUp: true, UnitCM: 1}
+	for name, raw := range map[string][]byte{"binary": fbxfixture.Binary(opts), "ascii": fbxfixture.ASCII(opts)} {
 		t.Run(name, func(t *testing.T) {
 			r := extract(t, raw)
 			if r.Flags&fbx.FlagHasSkin == 0 || r.Flags&fbx.FlagHasAnimation == 0 || r.Bones != 2 || r.AnimStacks != 1 {
@@ -206,14 +207,14 @@ func TestExtractSkinnedAnimatedFixtures(t *testing.T) {
 }
 
 func TestExtractHandednessAndWinding(t *testing.T) {
-	for name, o := range map[string]sceneOpts{
+	for name, o := range map[string]fbxfixture.SceneOpts{
 		"right-handed Y-up": {},
-		"right-handed Z-up": {zUp: true},
-		"left-handed Y-up":  {leftHanded: true},
-		"left-handed Z-up":  {zUp: true, leftHanded: true},
+		"right-handed Z-up": {ZUp: true},
+		"left-handed Y-up":  {LeftHanded: true},
+		"left-handed Z-up":  {ZUp: true, LeftHanded: true},
 	} {
 		t.Run(name, func(t *testing.T) {
-			r := extract(t, binaryFixture(o))
+			r := extract(t, fbxfixture.Binary(o))
 			bad, total := windingMatchesNormals(r)
 			lo, hi := bounds(r)
 			t.Logf("bounds %v %v, triangles with winding against normals: %d/%d", lo, hi, bad, total)
@@ -230,19 +231,19 @@ func TestExtractHandednessAndWinding(t *testing.T) {
 // bound to the mirrored node mirrors through its skin matrices instead, and ufbx
 // derives the skinned normals from that mirrored winding, so they start out inward.
 func TestExtractMirroredNodeKeepsWindingAndNormals(t *testing.T) {
-	for name, o := range map[string]sceneOpts{
-		"mirror":                  {mirrorX: true},
-		"mirror z-up":             {mirrorX: true, zUp: true},
-		"mirror in left-handed":   {mirrorX: true, leftHanded: true},
-		"mirror in left-handed z": {mirrorX: true, leftHanded: true, zUp: true},
-		"mirror skinned":          {mirrorX: true, skin: true},
-		"mirror skinned lh z-up":  {mirrorX: true, skin: true, leftHanded: true, zUp: true},
-		"mirror ascii":            {mirrorX: true, binary: false},
+	for name, o := range map[string]fbxfixture.SceneOpts{
+		"mirror":                  {MirrorX: true},
+		"mirror z-up":             {MirrorX: true, ZUp: true},
+		"mirror in left-handed":   {MirrorX: true, LeftHanded: true},
+		"mirror in left-handed z": {MirrorX: true, LeftHanded: true, ZUp: true},
+		"mirror skinned":          {MirrorX: true, Skin: true},
+		"mirror skinned lh z-up":  {MirrorX: true, Skin: true, LeftHanded: true, ZUp: true},
+		"mirror ascii":            {MirrorX: true, Binary: false},
 	} {
 		t.Run(name, func(t *testing.T) {
-			raw := binaryFixture(o)
+			raw := fbxfixture.Binary(o)
 			if name == "mirror ascii" {
-				raw = asciiFixture(o)
+				raw = fbxfixture.ASCII(o)
 			}
 			r := extract(t, raw)
 			bad, total := windingMatchesNormals(r)
@@ -273,7 +274,7 @@ func TestExtractMirroredNodeKeepsWindingAndNormals(t *testing.T) {
 // Embedded images without any file name get no ufbx file index; each material
 // must still receive its own image rather than the first one seen.
 func TestExtractAnonymousEmbeddedTexturesStaySeparate(t *testing.T) {
-	r := extract(t, binaryFixture(sceneOpts{twoMaterials: true, anonTextures: true}))
+	r := extract(t, fbxfixture.Binary(fbxfixture.SceneOpts{TwoMaterials: true, AnonTextures: true}))
 	if len(r.Primitives) != 2 || len(r.Textures) != 2 {
 		t.Fatalf("want 2 primitives and 2 textures, got %d and %d", len(r.Primitives), len(r.Textures))
 	}
@@ -282,7 +283,7 @@ func TestExtractAnonymousEmbeddedTexturesStaySeparate(t *testing.T) {
 		if m.Texture < 0 || int(m.Texture) >= len(r.Textures) {
 			t.Fatalf("primitive %d has no texture: %+v", i, m)
 		}
-		if !bytes.Equal(r.Textures[m.Texture].Data, anonPNG(i, wantColor)) {
+		if !bytes.Equal(r.Textures[m.Texture].Data, fbxfixture.AnonPNG(i, wantColor)) {
 			t.Fatalf("primitive %d got the wrong image (texture %d)", i, m.Texture)
 		}
 	}
@@ -290,7 +291,7 @@ func TestExtractAnonymousEmbeddedTexturesStaySeparate(t *testing.T) {
 
 // FBX DiffuseFactor scales the diffuse colour (glTF baseColorFactor is the product).
 func TestExtractBaseColorAppliesDiffuseFactor(t *testing.T) {
-	r := extract(t, binaryFixture(sceneOpts{diffuseFact: 0.5}))
+	r := extract(t, fbxfixture.Binary(fbxfixture.SceneOpts{DiffuseFact: 0.5}))
 	m := r.Materials[r.Primitives[0].Material]
 	want := [3]float64{0.1, 0.2, 0.4}
 	for k := 0; k < 3; k++ {
@@ -307,11 +308,11 @@ func TestExtractBaseColorAppliesDiffuseFactor(t *testing.T) {
 // are already world space (independent of the node), so a skinned mesh shared by
 // two nodes must be emitted once and its triangles counted once against the budget.
 func TestExtractInstancedMeshes(t *testing.T) {
-	static := extract(t, binaryFixture(sceneOpts{twoInstances: true}))
+	static := extract(t, fbxfixture.Binary(fbxfixture.SceneOpts{TwoInstances: true}))
 	if len(static.Primitives) != 2 {
 		t.Fatalf("static mesh on two nodes: want 2 primitives, got %d", len(static.Primitives))
 	}
-	raw := binaryFixture(sceneOpts{twoInstances: true, skin: true})
+	raw := fbxfixture.Binary(fbxfixture.SceneOpts{TwoInstances: true, Skin: true})
 	skinned := extract(t, raw)
 	if len(skinned.Primitives) != 1 {
 		t.Fatalf("skinned mesh on two nodes: want 1 primitive, got %d", len(skinned.Primitives))
@@ -324,7 +325,7 @@ func TestExtractInstancedMeshes(t *testing.T) {
 }
 
 func TestExtractTwoMaterialsMakeTwoPrimitives(t *testing.T) {
-	r := extract(t, binaryFixture(sceneOpts{twoMaterials: true, skin: true}))
+	r := extract(t, fbxfixture.Binary(fbxfixture.SceneOpts{TwoMaterials: true, Skin: true}))
 	if len(r.Primitives) != 2 {
 		t.Fatalf("want one primitive per material, got %d", len(r.Primitives))
 	}
@@ -344,7 +345,7 @@ func TestExtractTwoMaterialsMakeTwoPrimitives(t *testing.T) {
 
 func TestExtractStaticYUpMetreFile(t *testing.T) {
 	// UnitScaleFactor 100: one file unit is one metre, so no scaling; Y-up needs no rotation.
-	r := extract(t, binaryFixture(sceneOpts{unitCM: 100}))
+	r := extract(t, fbxfixture.Binary(fbxfixture.SceneOpts{UnitCM: 100}))
 	if r.Flags&(fbx.FlagHasSkin|fbx.FlagHasAnimation) != 0 || r.Bones != 0 {
 		t.Fatalf("unexpected ignored content: %b", r.Flags)
 	}
@@ -358,7 +359,7 @@ func TestExtractStaticYUpMetreFile(t *testing.T) {
 }
 
 func TestExtractRejectsBadInput(t *testing.T) {
-	good := binaryFixture(sceneOpts{skin: true})
+	good := fbxfixture.Binary(fbxfixture.SceneOpts{Skin: true})
 	cases := map[string][]byte{
 		"empty":       nil,
 		"garbage":     []byte("this is not an fbx file at all, just text"),
@@ -379,7 +380,7 @@ func TestExtractRejectsBadInput(t *testing.T) {
 }
 
 func TestExtractBudgets(t *testing.T) {
-	raw := binaryFixture(sceneOpts{skin: true})
+	raw := fbxfixture.Binary(fbxfixture.SceneOpts{Skin: true})
 	lim := fbx.DefaultLimits()
 	isBudget := func(err error) bool {
 		var fe *fbx.Error
@@ -429,11 +430,11 @@ func TestExtractBudgets(t *testing.T) {
 // budget, not exhaust the host.
 func TestExtractInflateBomb(t *testing.T) {
 	zeros := make([]float64, 1<<25) // 256 MiB when inflated
-	verts := n("Vertices", zeros)
-	verts.deflate = true
-	geom := n("Geometry", int64(1001), "G\x00\x01Geometry", "Mesh").add(verts, n("PolygonVertexIndex", []int32{0, 1, -3}))
-	raw := writeBinary([]*fnode{n("Objects").add(geom, n("Model", int64(2), "M\x00\x01Model", "Mesh")),
-		n("Connections").add(n("C", "OO", int64(1001), int64(2)), n("C", "OO", int64(2), int64(0)))}, 7400)
+	verts := fbxfixture.N("Vertices", zeros)
+	verts.Deflate = true
+	geom := fbxfixture.N("Geometry", int64(1001), "G\x00\x01Geometry", "Mesh").Add(verts, fbxfixture.N("PolygonVertexIndex", []int32{0, 1, -3}))
+	raw := fbxfixture.WriteBinary([]*fbxfixture.Node{fbxfixture.N("Objects").Add(geom, fbxfixture.N("Model", int64(2), "M\x00\x01Model", "Mesh")),
+		fbxfixture.N("Connections").Add(fbxfixture.N("C", "OO", int64(1001), int64(2)), fbxfixture.N("C", "OO", int64(2), int64(0)))}, 7400)
 	t.Logf("bomb file is %d bytes", len(raw))
 	lim := fbx.DefaultLimits()
 	lim.MaxUfbxBytes = 64 << 20
@@ -451,7 +452,7 @@ func TestExtractInflateBomb(t *testing.T) {
 }
 
 func TestExtractContextCancel(t *testing.T) {
-	raw, _ := bigGridFBX(60<<20, "binary")
+	raw, _ := fbxfixture.BigGrid(60<<20, "binary")
 	full := time.Now()
 	extract(t, raw)
 	t.Logf("uncancelled 60 MiB run: %v", time.Since(full))
@@ -470,7 +471,7 @@ func TestExtractContextCancel(t *testing.T) {
 		t.Fatalf("cancellation took %v", d)
 	}
 	// The shared engine stays usable after a cancelled run.
-	extract(t, binaryFixture(sceneOpts{}))
+	extract(t, fbxfixture.Binary(fbxfixture.SceneOpts{}))
 }
 
 func TestModuleImportsOnlyWASI(t *testing.T) {
@@ -498,7 +499,7 @@ func TestColdCompileTime(t *testing.T) {
 // BenchmarkSmallExtract is the per-request overhead for a tiny file: instance
 // creation, memory allocation and the conversion itself.
 func BenchmarkSmallExtract(b *testing.B) {
-	raw := binaryFixture(sceneOpts{skin: true, texture: true, zUp: true})
+	raw := fbxfixture.Binary(fbxfixture.SceneOpts{Skin: true, Texture: true, ZUp: true})
 	extract(b, raw) // warm the engine
 	b.ResetTimer()
 	for i := 0; i < b.N; i++ {
@@ -510,7 +511,7 @@ func BenchmarkSmallExtract(b *testing.B) {
 // a typed error inside the time limit, never a host panic or a hang. Traps inside
 // the sandbox are counted, not hidden.
 func TestExtractMutatedFixtures(t *testing.T) {
-	seeds := [][]byte{binaryFixture(sceneOpts{skin: true, texture: true, zUp: true}), asciiFixture(sceneOpts{skin: true, texture: true})}
+	seeds := [][]byte{fbxfixture.Binary(fbxfixture.SceneOpts{Skin: true, Texture: true, ZUp: true}), fbxfixture.ASCII(fbxfixture.SceneOpts{Skin: true, Texture: true})}
 	lim := fbx.DefaultLimits()
 	lim.Timeout = 10 * time.Second
 	x := uint64(0x9E3779B97F4A7C15)
@@ -548,7 +549,7 @@ func TestExtractMutatedFixtures(t *testing.T) {
 
 func TestExtractFileVersions(t *testing.T) {
 	for _, v := range []uint32{7100, 7400, 7500, 7700} {
-		raw := writeBinary(buildScene(sceneOpts{binary: true, skin: true}), v)
+		raw := fbxfixture.WriteBinary(fbxfixture.BuildScene(fbxfixture.SceneOpts{Binary: true, Skin: true}), v)
 		r, err := fbx.Extract(context.Background(), raw, fbx.DefaultLimits())
 		if err != nil {
 			t.Fatalf("version %d: %v", v, err)
@@ -558,7 +559,7 @@ func TestExtractFileVersions(t *testing.T) {
 		}
 	}
 	for _, v := range []uint32{2000, 3000, 5000, 6100, 9000} { // pre-7 files use another object layout the 7.x fixtures do not model
-		raw := writeBinary(buildScene(sceneOpts{binary: true}), v)
+		raw := fbxfixture.WriteBinary(fbxfixture.BuildScene(fbxfixture.SceneOpts{Binary: true}), v)
 		r, err := fbx.Extract(context.Background(), raw, fbx.DefaultLimits())
 		t.Logf("version %d -> err=%v", v, err)
 		if v == 9000 {

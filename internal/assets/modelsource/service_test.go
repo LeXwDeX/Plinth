@@ -263,7 +263,7 @@ func TestImportUploadValidatorSkipsGLBValidationAndChecksTheSignatureOnly(t *tes
 			t.Errorf("%s: want a described invalid_model_input, got %v", name, err)
 		}
 	}
-	for _, name := range []string{"a.fbx", "a.usdz", "a.3mf", "a"} {
+	for _, name := range []string{"a.usdz", "a.3mf", "a"} {
 		err := validator(context.Background(), write(animated), upload(schema.ImportSourceAssetType, name))
 		var domain *generation.Error
 		if !errors.As(err, &domain) || domain.Code != generation.ErrUnsupportedModelInput || domain.DetailKey != "failure.reason.import_unsupported_format" {
@@ -281,6 +281,7 @@ func TestImportUploadValidatorSkipsGLBValidationAndChecksTheSignatureOnly(t *tes
 		"a.obj": []byte("# cube\nv 0 0 0\nv 1 0 0\nv 0 1 0\nf 1 2 3\n"),
 		"a.ply": []byte("ply\nformat ascii 1.0\nend_header\n"),
 		"a.stl": []byte("solid x\nendsolid x\n"),
+		"a.fbx": append([]byte("Kaydara FBX Binary  \x00\x1a\x00\xe8\x1c\x00\x00"), make([]byte, 30)...),
 	} {
 		if err := validator(context.Background(), write(body), upload(schema.ImportSourceAssetType, name)); err != nil {
 			t.Errorf("%s: a plain signature was refused: %v", name, err)

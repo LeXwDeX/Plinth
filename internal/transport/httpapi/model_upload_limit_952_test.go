@@ -88,12 +88,12 @@ func TestHundredMiBModelUploadOverTheLimitIsRefusedWithSchemaText(t *testing.T) 
 			t.Fatalf("%s: over the profile limit = %d %s", name, response.Code, response.Body.String())
 		}
 		if name == "just over" {
-			// A model format the profile never takes (.fbx and the other "model"
+			// A model format the profile never takes (.usdz and the other "model"
 			// type rules) is refused whatever its size, so it keeps the picture
 			// ceiling: the generic refusal, never "choose a smaller file".
-			other := importUploadHTTP(t, handler, cookie, application, "", "too-big.fbx", "application/octet-stream", model)
+			other := importUploadHTTP(t, handler, cookie, application, "", "too-big.usdz", "application/octet-stream", model)
 			if other.Code != http.StatusBadRequest || strings.Contains(other.Body.String(), "直接重试") {
-				t.Fatalf("a %d-byte .fbx = %d %s", len(model), other.Code, other.Body.String())
+				t.Fatalf("a %d-byte .usdz = %d %s", len(model), other.Code, other.Body.String())
 			}
 		}
 	}
