@@ -127,8 +127,9 @@ type pixelPart struct {
 
 func newFigureShape(spec PictureSpec) *figureShape {
 	width, height := spec.Width, spec.Height
-	// The diameter is 70% of the height, or 80% of the width where the picture
-	// is narrower than tall, so the solid keeps a margin to every edge.
+	// The diameter is 70% of the height, or 80% of the width where that is
+	// smaller (pictures narrower than 7:8), so the solid keeps a margin to
+	// every edge.
 	scale := math.Min(0.70*float64(height), 0.80*float64(width))
 	shape := &figureShape{
 		width: width, height: height, scale: scale, transparent: spec.Transparent,
