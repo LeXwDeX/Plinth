@@ -148,11 +148,9 @@ describe('batch B wiring', () => {
     expect(tool).toBeGreaterThan(selection);
   });
 
-  it('keeps the dashed frame, the dimmed outside and the marching ants out of the pointer\'s way', () => {
+  it('keeps the dashed frame and the marching ants out of the pointer\'s way', () => {
     const board = read('canvas-board.tsx');
-    expect(board).toContain('outsideDimRects(visibleWorld(viewport, size');
-    expect(board).toMatch(/<Layer ref=\{outsideDimLayerRef\} listening=\{false\}>\s*\{artboard \? \(/);
-    expect(board).toMatch(/<Shape\s+name="outside-dim"\s+listening=\{false\}/);
+    expect(board).toMatch(/<Layer listening=\{false\}>\s*\{artboard \? \(\s*<Rect/);
     expect(board).toContain('dash={selectionSchema.ants_dash}');
   });
 

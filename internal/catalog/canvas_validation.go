@@ -233,9 +233,6 @@ func validateCanvas(schema CanvasSchema, runtime RuntimeSchema, content ContentS
 			return fmt.Errorf("frontend.artboard.label.common_ratios 含无效比例 %q", common)
 		}
 	}
-	if !isHexColor(artboard.OutsideDim.Color) || !(artboard.OutsideDim.Opacity > 0) || artboard.OutsideDim.Opacity > 1 {
-		return errors.New("frontend.artboard.outside_dim 需要十六进制颜色和 (0,1] 的透明度")
-	}
 	transparency := artboard.Transparency
 	if !(transparency.CellPixels > 0) || math.IsInf(transparency.CellPixels, 0) ||
 		!isHexColor(transparency.LightColor) || !isHexColor(transparency.DarkColor) ||
@@ -261,7 +258,7 @@ func validateCanvas(schema CanvasSchema, runtime RuntimeSchema, content ContentS
 	if !offered[resize.DefaultAnchor] {
 		return fmt.Errorf("frontend.artboard.resize.default_anchor %q 不在可选锚点中", resize.DefaultAnchor)
 	}
-	// #246：初始位图层的填充只能是透明或十六进制颜色。
+	// #246：按需创建的位图层的填充只能是透明或十六进制颜色。
 	if fill := frontend.InitialLayer.Fill; fill != frontend.Export.TransparentBackgroundValue && !isHexColor(fill) {
 		return fmt.Errorf("frontend.initial_layer.fill %q 必须是透明值或十六进制颜色", fill)
 	}

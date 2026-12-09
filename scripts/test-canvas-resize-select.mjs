@@ -484,7 +484,7 @@ async function checks(engine, browser, [width, height]) {
     await expectSelected(page, [picture.id], 'after autosave');
     await page.reload();
     await page.waitForSelector('[data-canvas-drawing-area]', { timeout: 30000 });
-    await page.waitForFunction(() => document.querySelectorAll('[data-testid=layer-row]').length >= 2, null, { timeout: 15000 });
+    await page.waitForFunction(() => document.querySelectorAll('[data-testid=layer-row]').length >= 1, null, { timeout: 15000 });
     await page.waitForTimeout(800);
     await page.click('[data-testid=canvas-tool-select]');
     assert.deepEqual((await board(page)).size, { width: smaller.width, height: smaller.height }, 'reload lost the size');

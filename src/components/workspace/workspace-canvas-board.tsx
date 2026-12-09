@@ -41,8 +41,6 @@ import {
   type CanvasFrame,
 } from '@/lib/canvas/browser-client';
 import { resolveCanvasFrame } from '@/lib/canvas/canvas-frame';
-import { canvasArtboard } from '@/lib/canvas/artboard';
-import { initialCanvasNodes } from '@/lib/canvas/initial-layer';
 import { artboardContent, exportArtboardToBlob } from '@/lib/canvas/export-canvas';
 import { chooseClipboardPaste, pasteAnchor } from '@/lib/canvas/clipboard';
 import { flushPendingEdits, localBitmapNodeIds, registerBoardSave } from '@/lib/canvas/pending-edits';
@@ -296,10 +294,8 @@ export function WorkspaceCanvasBoard() {
       if (!settled) return;
       const resolved = resolveCanvasFrame(schema.canvas, { coordinateVersion: fetchedVersion.current[sessionID] },
         store.getNodes(sessionID), { width: initialWidth, height: initialHeight });
-      // #246: a brand-new empty canvas starts with its bitmap layer, so the brush works at once.
-      const nodes = initialCanvasNodes(resolved, canvasArtboard(schema.canvas.frontend.artboard, resolved.size),
-        schema.canvas, schemaText(schema, 'ui.canvas.layers.initial_name'), generateId);
-      store.initializeCanvas(sessionID, nodes, resolved.size);
+      // #1002: a brand-new canvas has no layer; the first brush stroke creates one (canvas-board.tsx).
+      store.initializeCanvas(sessionID, resolved.nodes, resolved.size);
       // The old view framed the old geometry; the board fits the new canvas when it has no view.
       if (resolved.migrated) {
         useCanvasStore.setState((state) => {

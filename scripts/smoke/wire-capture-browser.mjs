@@ -67,29 +67,17 @@ export function createCanvasInitialization(schema, base, ownerID) {
   const names = ['id', 'user_id', 'session_id', 'created', 'nodes', 'revision', 'canvas_width', 'canvas_height',
     'coordinate_version', 'placed_results', 'project_id', 'type', 'x', 'y', 'width', 'height', 'z_index', 'data', 'visible', 'locked'];
   check(names.every(key => typeof f[key] === 'string' && f[key]) && new Set(names.map(key => f[key])).size === names.length, 'canvas_fields_invalid');
-  const front = canvas.frontend, board = front.artboard, layer = front.initial_layer, version = canvas.defaults.coordinate_version;
+  const front = canvas.frontend, board = front.artboard, version = canvas.defaults.coordinate_version;
   const width = board.default_width, height = board.default_height, delay = front.auto_save_delay_milliseconds;
   check([width, height, version].every(value => Number.isSafeInteger(value) && value > 0)
     && [board.center_x, board.center_y].every(Number.isFinite) && Number.isSafeInteger(delay) && delay >= 0 && delay <= 10000
-    && typeof layer.enabled === 'boolean' && typeof layer.fill === 'string' && typeof ownerID === 'string' && ownerID, 'canvas_defaults_invalid');
-  const data = { taskId: front.upload_task_id, name: schema.content.messages['ui.canvas.layers.initial_name'], blank: true,
-    ...(layer.fill !== front.export.transparent_background_value ? { fillColor: layer.fill } : {}) };
-  check(typeof data.taskId === 'string' && data.taskId && typeof data.name === 'string' && data.name, 'canvas_layer_invalid');
-  const attributes = { [f.type]: 'image', [f.x]: board.center_x - width / 2, [f.y]: board.center_y - height / 2,
-    [f.width]: width, [f.height]: height, [f.z_index]: 0, [f.visible]: true, [f.locked]: false };
+    && typeof ownerID === 'string' && ownerID, 'canvas_defaults_invalid');
   // planAutoJoin([], null) seeds an empty session with only this protocol watermark.
   const initialPlaced = 'since:' + new Date(0).toISOString();
   const validPlaced = value => Array.isArray(value) && value.length === 1 && value[0] === initialPlaced;
-  const nodeRejection = nodes => {
-    if (!Array.isArray(nodes) || nodes.length !== Number(layer.enabled)) return 'canvas_node_count';
-    if (!layer.enabled) return null;
-    if (!nodes[0] || typeof nodes[0] !== 'object') return 'canvas_node_shape';
-    const { [f.id]: id, [f.data]: raw, ...rest } = nodes[0];
-    if (!safeID(id)) return 'canvas_node_id';
-    if (!sameObject(rest, attributes)) return 'canvas_node_geometry';
-    return sameObject(jsonObject(raw), data) ? null : 'canvas_node_data';
-  };
-  let sessionID, projectID, nodeID, rejection;
+  // #1002: a new canvas has no layer; the first autosave records only its size and the watermark.
+  const nodeRejection = nodes => (Array.isArray(nodes) && nodes.length === 0 ? null : 'canvas_node_count');
+  let sessionID, projectID, rejection;
   const deny = reason => { rejection = reason; return null; };
   const counts = { canvas_create: 0, canvas_save: 0 };
   const item = template => template.replace(token, projectID);
@@ -121,19 +109,15 @@ export function createCanvasInitialization(schema, base, ownerID) {
       const reason = nodeRejection(nodes);
       if (reason) return deny(reason);
       counts.canvas_save += 1;
-      nodeID = nodes[0]?.[f.id];
       return 'canvas_save';
     },
     projectRoute() { check(projectID, 'canvas_project_unbound'); return item(legacy.canvas_project); },
     assertSaved(project) {
       const nodes = project?.[f.nodes];
-      const keys = [f.id, f.data, ...Object.keys(attributes)];
       check(counts.canvas_save === 1 && bound(project) && project[f.revision] === 2
         && project[f.canvas_width] === width && project[f.canvas_height] === height && project[f.coordinate_version] === version
         && validPlaced(project[f.placed_results])
-        && Array.isArray(nodes) && nodes.every(node => node?.[f.project_id] === projectID)
-        && nodeRejection(nodes.map(node => Object.fromEntries(keys.map(key => [key, node[key]])))) === null
-        && nodes[0]?.[f.id] === nodeID, 'canvas_saved_projection_invalid');
+        && nodeRejection(nodes) === null, 'canvas_saved_projection_invalid');
     },
   };
 }
@@ -335,7 +319,7 @@ export async function run(argv = process.argv.slice(2)) {
     }).catch(() => null);
     const saveReady = page.waitForResponse(response => response.request() === canvasRequests.canvas_save).then(async response => {
       const body = await response.json(), f = schema.canvas.api.fields;
-      check(response.status() === 200 && body[f.ok] === true && body[f.count] === Number(schema.canvas.frontend.initial_layer.enabled), 'canvas_save_failed');
+      check(response.status() === 200 && body[f.ok] === true && body[f.count] === 0, 'canvas_save_failed');
       return true;
     }).catch(() => null);
     phase = 'workspace_session';

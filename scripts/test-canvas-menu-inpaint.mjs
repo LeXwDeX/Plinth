@@ -130,7 +130,7 @@ async function sessionWithPicture(page) {
   await page.keyboard.press('Enter');
   await approveIfAsked(page, () => page.locator('[data-testid=chat-image-result]').count().then((count) => count > 0));
   await page.waitForFunction(() => document.querySelectorAll('[data-testid=chat-image-result]').length > 0, null, { timeout: 90000 });
-  await page.waitForFunction(() => document.querySelectorAll('[data-testid=layer-row]').length >= 2, null, { timeout: 30000 });
+  await page.waitForFunction(() => document.querySelectorAll('[data-testid=layer-row]').length >= 1, null, { timeout: 30000 });
   await page.waitForTimeout(800);
 }
 

@@ -1396,7 +1396,7 @@ export interface CanvasProductSchema {
     handle_badge_minimum_screen_pixels: number;
     model_capture_long_edge_pixels: number;
     to_3d_long_edge_pixels: number;
-    /** #246: the bitmap layer a new canvas starts with; fill is the transparent value or a #rrggbb colour. */
+    /** #246: the blank bitmap layer the first brush stroke creates (#1002: not on open); fill is the transparent value or a #rrggbb colour. */
     initial_layer: {
       enabled: boolean;
       fill: string;
@@ -1433,13 +1433,6 @@ export interface CanvasProductSchema {
         padding_pixels: number;
         background_token: string;
         background_opacity: number;
-      };
-      /** The translucent veil over everything outside the dashed frame (no pointer events). */
-      outside_dim: {
-        color: string;
-        opacity: number;
-        /** #91: a selected layer outside the frame shows at full brightness (its pixels are cut out of the veil). */
-        reveal_selected: boolean;
       };
       /** #246: the checkerboard inside the frame while the exported canvas background is transparent. */
       transparency: {
