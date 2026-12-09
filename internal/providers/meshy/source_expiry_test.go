@@ -108,34 +108,6 @@ func TestRetextureSendsTheSavedModelAsModelURL(t *testing.T) {
 	}
 }
 
-// A v2 404 whose code is input_task_unsupported (a source task of a type the
-// endpoint cannot take, such as one without a preview image) is not an expiry,
-// even though the create named an upstream task (#945).
-func TestA404InputTaskUnsupportedIsNotASourceExpiry945(t *testing.T) {
-	upstream := retextureUpstream(t, func(_ map[string]any, writer http.ResponseWriter) {
-		writer.Header().Set("Content-Type", "application/json")
-		writer.WriteHeader(http.StatusNotFound)
-		_, _ = writer.Write([]byte(`{"type":"not_found","code":"input_task_unsupported","message":"The input task has no preview image.","doc_url":null}`))
-	})
-	defer upstream.Close()
-	adapter := newMeshyAdapter(t, meshy.Config{BaseURL: upstream.URL, APIKey: "meshy-key", HTTPClient: upstream.Client()})
-	_, err := adapter.Start(context.Background(), generation.StartRequest{
-		Offering: shippedRetexture(t),
-		Input:    []byte(`{"source_task":"task-local","prompt":"walnut","target_formats":["glb","obj","fbx","stl","usdz","3mf"]}`),
-		TaskDependencies: map[string]generation.TaskDependency{"source_task": {
-			TaskID: "task-local", Capability: generation.TextTo3D, ProviderID: "meshy",
-			UpstreamJob: generation.UpstreamJob{ProviderID: "meshy", RemoteID: "remote-text-to-3d"},
-		}},
-	})
-	var provider *generation.ProviderError
-	if !errors.As(err, &provider) || provider.Failure == nil {
-		t.Fatalf("err = %v; want a ProviderError", err)
-	}
-	if provider.Failure.Class == generation.FailureSourceExpired || provider.Failure.UpstreamCode != "input_task_unsupported" {
-		t.Fatalf("failure = %+v; want the upstream refusal, not source_expired", provider.Failure)
-	}
-}
-
 func TestA404WithoutATaskReferenceIsNotASourceExpiry(t *testing.T) {
 	upstream := retextureUpstream(t, func(_ map[string]any, writer http.ResponseWriter) {
 		writer.Header().Set("Content-Type", "application/json")

@@ -372,6 +372,36 @@ func TestRiggingOfAnExpiredSourceFailsAsSourceExpired945(t *testing.T) {
 	}
 }
 
+// The v2 Rigging answers a source task without a preview image (a Convert task)
+// with 404 input_task_unsupported: the source still exists, so it is the
+// upstream refusal, not a source_expired failure, even though the create named
+// an upstream task (#945).
+func TestA404InputTaskUnsupportedIsNotASourceExpiry945(t *testing.T) {
+	upstream := newProcessing944(t)
+	rig := motion945Cases()[0]
+	taskCatalog, offering := upgradeOffering(t, generation.OfferingID(rig.offering), upstream.server)
+	input := normalizedOfferingInput(t, taskCatalog, offering, rig.input)
+	converted := upstream.finished(t, "/convert", map[string]any{"input_task_id": upstream.source(t), "target_formats": []string{"fbx"}})
+	adapter := newMeshyAdapter(t, meshy.Config{
+		BaseURL: upstream.server.URL + "/meshy", APIKey: "test", HTTPClient: upstream.server.Client(), AllowHTTPAssets: true,
+	})
+	_, err := adapter.Start(context.Background(), generation.StartRequest{
+		TaskID: "task-945-convert", AttemptID: "attempt-945-convert", SubmissionKey: "submission-945-convert", OwnerID: "owner", Offering: offering, Input: input,
+		TaskDependencies: map[string]generation.TaskDependency{"source_task": {
+			TaskID: "task-local", Capability: generation.TextTo3D, ProviderID: "meshy",
+			UpstreamJob: generation.UpstreamJob{ProviderID: "meshy", RemoteID: converted},
+		}},
+	})
+	var provider *generation.ProviderError
+	if !errors.As(err, &provider) || provider.Failure == nil {
+		t.Fatalf("err = %v; want a ProviderError", err)
+	}
+	failure := provider.Failure
+	if failure.Class == generation.FailureSourceExpired || failure.UpstreamStatus != http.StatusNotFound || failure.UpstreamCode != "input_task_unsupported" {
+		t.Fatalf("failure = %+v; want the upstream 404 input_task_unsupported refusal, not source_expired", failure)
+	}
+}
+
 // scenarioTransport945 sets the fake's scenario header on every request.
 type scenarioTransport945 struct {
 	base     http.RoundTripper
