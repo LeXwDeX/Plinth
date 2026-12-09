@@ -550,10 +550,11 @@ async function decideCards(ceiling, decision) {
     const pinned = await card.elementHandle().catch(() => null);
     if (!pinned) continue;
     const info = { text: (await pinned.innerText()).replace(/\s+/g, ' ').trim().slice(0, 300), credits: await pinned.evaluate(quoteText).catch(() => '') };
-    Object.assign(info, await cardKind(pinned));
     const { amount: quote, unit } = quoteOf(info.credits);
     info.unit = unit;
     const approve = decision === 'approve' && Number.isFinite(quote) && quote <= ceiling;
+    // Only an approval is judged by the kind, so only an approval waits for the Provider; a denial reads it once for the record.
+    Object.assign(info, approve ? await cardKind(pinned) : await pinned.evaluate(readKind).catch(() => ({ domain: '', provider: '', capability: '' })));
     info.quote = quote;
     info.decision = approve ? 'approve' : 'deny';
     if (decision === 'approve' && !approve) note('ALERT', 'approval card over the ceiling or without a readable quote — denied', `quote=${info.credits} ceiling=${ceiling}`);
@@ -702,6 +703,12 @@ async function cmdSay(sid, content, options = {}) {
         return;
       }
       if (verdict.message && !declarationNoted) { declarationNoted = true; console.log(verdict.message); }
+    }
+    if (pinned && !await pinned.evaluate((element) => element.isConnected).catch(() => false)) {
+      // The judged button went away (re-rendered, or its card was decided elsewhere): never click another one.
+      note('FAIL', 'button changed before the click — nothing clicked', String(options.clickButton));
+      record({ input: content, summary: 'click: button changed before the click' });
+      return;
     }
     await (pinned || button).click();
   } else if (options.choose) {
