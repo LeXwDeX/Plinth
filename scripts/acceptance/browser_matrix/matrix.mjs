@@ -334,14 +334,31 @@ async function runCell(engine, loc, [W, H]) {
     const mine = (await apiSkills()).find((s) => s.name === name);
     ok(mine, 'skill saved server side');
     ok(mine.recommended_size === '2048x2048', `recommended_size=${mine.recommended_size}`);
+    // #816 moved the model's own size default (GPT Image) off 2048x2048 while `creation.recommended_size` stays 2048x2048.
+    // The Skill's recommended size becomes the size default when the Skill is picked in the Skills tab (chat-column
+    // `onSelect`, product.md "生成参数"), not when 「保存并使用」 selects the new Skill (`onCreated` only selects), so the
+    // size is read after picking the Skill from the list. Before #816 the model default was also 2048, which hid the difference.
+    // The size parameter's own row (its origin line's parent), so a canvas or reference size notice in the same tab cannot answer.
+    const sizeRowText = async () => ((await page.locator('[data-testid=parameter-origin][data-parameter="size"]').first().locator('..').innerText({ timeout: 5000 }).catch(() => '')) || '');
+    await openSettings('params'); await page.waitForTimeout(800);
+    const afterCreate = (await sizeRowText()).match(/\d{3,4}\s*[x×]\s*\d{3,4}/)?.[0] ?? 'none';
+    // The reused cell session keeps the size an earlier run's pick set (2048, pinned), which would let the checks below
+    // pass without the pick doing anything; return the size to the model default first so the pick has to apply it.
+    const sizeReset = page.locator('[data-testid=parameter-origin][data-parameter="size"] [data-testid=parameter-reset-auto]').first();
+    if (await sizeReset.isVisible().catch(() => false)) { await sizeReset.click(); await page.waitForTimeout(800); }
+    const beforePick = (await sizeRowText()).match(/\d{3,4}\s*[x×]\s*\d{3,4}/)?.[0] ?? 'none';
+    await openSettings('skills');
+    await page.locator('[data-testid=workspace-skill-picker-panel] [role=menuitemradio]', { hasText: name }).first().click();
+    await page.waitForTimeout(800);
     await openSettings('params'); await page.waitForTimeout(800);
     await shot('params');
     const t = (await page.locator('[role=dialog],[data-base-ui-popup]').allInnerTexts()).join('\n');
-    ok(/2048/.test(t), 'size default 2048 shown in params');
+    const sizeRow = await sizeRowText();
+    ok(/2048\s*[x×]\s*2048/.test(sizeRow), `size default 2048 shown in the params size row after picking the Skill: ${(sizeRow || t).replace(/\n+/g, ' | ').slice(0, 200)}`);
     ok(new RegExp(L('来自 Skill|来自\\s*Skill', 'from (the )?Skill'), 'i').test(t), `"from Skill" label present: ${t.replace(/\n+/g, ' | ').slice(0, 200)}`);
     await closeSettings();
     state.skillName = name;
-    return `created via UI, recommended_size=${mine.recommended_size}, params tab shows 2048 + from-Skill label`;
+    return `created via UI, recommended_size=${mine.recommended_size}; params size after creating=${afterCreate}, after resetting to the model default=${beforePick} (informational: when the model default is also 2048 the pick cannot be told apart); after picking the Skill in the list the params tab shows 2048 + from-Skill label`;
   };
 
   items['SKL-03'] = async () => {
