@@ -2024,8 +2024,16 @@ func (executor *Executor) wait(
 		}
 		info.ModelChoice = executor.modelChoiceFor(ctx, command, task.Offering, task.Input)
 		// The retired-model note needs who chose the model (#1087), so it is
-		// written once the Task's own Offering and input are known.
-		info.ModelNote = executor.retiredModelNote(command, offering, info.ModelChoice)
+		// written once the Task's own Offering and input are known. A tool that
+		// reports no model_choice key gets no choice from modelChoiceFor, yet
+		// its note still depends on who chose: ask with the key set.
+		noteChoice := info.ModelChoice
+		if noteChoice == nil && command.Tool.ResultFields.ModelNote != "" {
+			probe := command
+			probe.Tool.ResultFields.ModelChoice = "model_choice"
+			noteChoice = executor.modelChoiceFor(ctx, probe, task.Offering, task.Input)
+		}
+		info.ModelNote = executor.retiredModelNote(command, offering, noteChoice)
 		if switchNote := executor.maskModelSwitchNote(ctx, command, offering, task.Input); switchNote != "" {
 			info.ModelNote = strings.TrimSpace(strings.Join([]string{info.ModelNote, switchNote}, "\n"))
 		}

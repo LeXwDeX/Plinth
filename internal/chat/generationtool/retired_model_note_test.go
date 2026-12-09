@@ -108,6 +108,37 @@ func TestRetiredPickNoteIsNotWrittenForAStepThePurposeOrTheAgentChose(t *testing
 	}
 }
 
+// #1087: a tool that declares a model note but no model_choice result key
+// still says the person's retired lock moved: who chose the step is worked out
+// for the note even though the result does not report it. A step no lock
+// decided still has no note.
+func TestRetiredLockNoteWithoutAModelChoiceKey1087(t *testing.T) {
+	switched := []chat.RetiredModelSwitch{{Domain: "model-3d", From: "meshy-7", FromName: "Meshy 7", To: "meshy-7.1", ToName: "Meshy 7.1"}}
+	offering := generation.Offering{ID: "meshy/meshy-7.1/text-to-3d", ModelID: "meshy-7.1", ModelName: "Meshy 7.1", Default: true}
+	for name, testCase := range map[string]struct {
+		lock     string
+		wantNote bool
+	}{
+		"the lock decided": {lock: "meshy-7.1", wantNote: true},
+		"no lock":          {lock: "", wantNote: false},
+	} {
+		t.Run(name, func(t *testing.T) {
+			h := newRetiredNoteHarness(t, offering)
+			h.tool.ResultFields.ModelChoice = ""
+			h.expectOffering("meshy/meshy-7.1/text-to-3d")
+			result, payload := h.run(t, chat.TurnOptions{CreativeDomain: "model-3d", AIModel: "meshy-7.1",
+				ExplicitModel3D: testCase.lock, RetiredModels: switched})
+			if result.ModelUse != nil {
+				t.Fatalf("a tool without model_choice reported a model use: %+v", result.ModelUse)
+			}
+			_, noted := payload[h.tool.ResultFields.ModelNote]
+			if noted != testCase.wantNote {
+				t.Fatalf("model note present = %v, want %v (payload %v)", noted, testCase.wantNote, payload)
+			}
+		})
+	}
+}
+
 // #358: the retired-model note follows the turn locale. Only Schema names are
 // translated; a person's or provider's own string stays as it is.
 func TestRetiredModelNoteTranslatesOnlySchemaNames(t *testing.T) {

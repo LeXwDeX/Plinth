@@ -2,8 +2,11 @@ package chat_test
 
 import (
 	"context"
+	"errors"
 	"strings"
+	"sync"
 	"testing"
+	"time"
 
 	"github.com/LeXwDeX/Plinth/internal/chat"
 )
@@ -34,7 +37,18 @@ func (executor stopAfterStep1087) Execute(
 
 func runStoppedReply1087(t *testing.T, calls []string) string {
 	t.Helper()
-	service := newChatService(t, newMemoryChatRepository())
+	stored, err := runStoppedReplyOn1087(t, newMemoryChatRepository(), calls)
+	if err != nil {
+		t.Fatal(err)
+	}
+	return stored
+}
+
+// runStoppedReplyOn1087 is runStoppedReply1087 on a given repository; it
+// returns Process's error instead of failing, for a store that refuses a write.
+func runStoppedReplyOn1087(t *testing.T, repository chat.Repository, calls []string) (string, error) {
+	t.Helper()
+	service := newChatService(t, repository)
 	schema := configuredChatSchema(t)
 	schema.Presentation.Messages.TurnStopped = "configured stopped"
 	agent := &cardAgent827{rounds: []cardRound827{{text: "开始画。", calls: calls}, {text: "不会走到这一轮。"}}, toolName: schema.Tools[0].Name}
@@ -54,17 +68,52 @@ func runStoppedReply1087(t *testing.T, calls []string) string {
 	if err != nil {
 		t.Fatal(err)
 	}
-	if err := orchestrator.Process(ctx, chat.ProcessTurn{
+	processErr := orchestrator.Process(ctx, chat.ProcessTurn{
 		OwnerID: "owner-a", SessionID: session.ID, AssistantMessageID: assistant.ID,
-	}); err != nil {
-		t.Fatal(err)
-	}
+	})
 	orchestrator.WaitForTitles()
 	messages, err := service.ListMessages(ctx, "owner-a", session.ID)
 	if err != nil {
 		t.Fatal(err)
 	}
-	return messages[1].Content
+	return messages[1].Content, processErr
+}
+
+// stopEndingFlaky1087 refuses the first write of the stopped reply, as a
+// briefly unavailable message store would; the stop finalizer then runs again
+// on the reply it already changed.
+type stopEndingFlaky1087 struct {
+	*memoryChatRepository
+	mu     sync.Mutex
+	failed bool
+}
+
+func (r *stopEndingFlaky1087) UpdateMessage(ctx context.Context, ownerID string, message chat.Message,
+	updatedAt time.Time) (bool, error) {
+	r.mu.Lock()
+	if !r.failed && strings.Contains(message.Content, "configured stopped") {
+		r.failed = true
+		r.mu.Unlock()
+		return false, errors.New("message store unavailable")
+	}
+	r.mu.Unlock()
+	return r.memoryChatRepository.UpdateMessage(ctx, ownerID, message, updatedAt)
+}
+
+// #1087: the stop finalizer that runs again after a failed write finds its own
+// model line at the end of the reply and keeps one, after the stop text.
+func TestAStoppedTurnWritesTheModelLineOnceWhenTheEndingRunsAgain1087(t *testing.T) {
+	repository := &stopEndingFlaky1087{memoryChatRepository: newMemoryChatRepository()}
+	stored, _ := runStoppedReplyOn1087(t, repository, []string{"user", "stop"})
+	if !repository.failed {
+		t.Fatal("the stopped reply's first write was not refused")
+	}
+	if strings.Count(stored, "configured stopped") != 1 || strings.Count(stored, "本次使用的模型") != 1 {
+		t.Fatalf("reply = %q, want one stop text and one model line", stored)
+	}
+	if head, _, found := strings.Cut(stored, "\n\n本次使用的模型："); !found || !strings.HasSuffix(head, "configured stopped") {
+		t.Fatalf("reply = %q, want the stop text then the server's line", stored)
+	}
 }
 
 func TestAStoppedTurnStillNamesTheModelOfItsFinishedSteps1087(t *testing.T) {

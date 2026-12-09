@@ -68,6 +68,11 @@ func TestToolWithoutModelArgumentMustIgnoreTheUserModel1087(t *testing.T) {
 	if err == nil || !strings.Contains(err.Error(), "ignore_user_model") {
 		t.Fatalf("a tool that follows the picker with no model argument was accepted: %v", err)
 	}
+	// Ignoring the user's model while requiring it is no way out either.
+	err = load(func(tools []any) { tool(tools, "remove_background")["require_user_model"] = true })
+	if err == nil || !strings.Contains(err.Error(), "require_user_model") {
+		t.Fatalf("a tool that both ignores and requires the user model was accepted: %v", err)
+	}
 	err = load(func(tools []any) {
 		entry := tool(tools, "create_model_3d")
 		delete(entry, "model_argument")
