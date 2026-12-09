@@ -69,9 +69,9 @@ func TestHarnessPublicEstimateIncludesMissingFixedNativeFormatsWithoutChangingSe
 		{"rigging", "tripo/processing/rigging-v3", 0, "45", "tripo.credit"},
 		{"retexture", "tripo/processing/texture", 0, "80", "tripo.credit"},
 		// Meshy rigging is priced natively at 5 since the 2026-12-02 #626 batch;
-		// Meshy retexture keeps its legacy estimate (8K default, 15).
+		// Meshy retexture since #1025: 10 base plus 5 for the default 8K texture.
 		{"rigging", "meshy/processing/rigging", 0, "5", "meshy.credit"},
-		{"retexture", "meshy/processing/retexture", 15, "", ""},
+		{"retexture", "meshy/processing/retexture", 0, "15", "meshy.credit"},
 	} {
 		t.Run(tc.id, func(t *testing.T) {
 			c := defaultCatalog

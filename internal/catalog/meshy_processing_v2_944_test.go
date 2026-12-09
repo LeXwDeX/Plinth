@@ -30,7 +30,12 @@ func TestMeshyProcessingOfferingsUseTheV2TaskRoutes(t *testing.T) {
 	} {
 		t.Run(tc.endpoint, func(t *testing.T) {
 			offering := meshy329Offering(t, product, generation.OfferingID(tc.id))
-			if offering.Revision != "2026-12-09.944.1" {
+			// Retexture's revision moved with its native price (#1025).
+			wantRevision := "2026-12-09.944.1"
+			if tc.endpoint == "retexture" {
+				wantRevision = "2026-12-09.1025.1"
+			}
+			if offering.Revision != wantRevision {
 				t.Fatalf("revision = %s", offering.Revision)
 			}
 			var options struct {

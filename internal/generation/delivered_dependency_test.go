@@ -104,7 +104,7 @@ func TestDeliveredMeshyDependencyFullKernelWire(t *testing.T) {
 		cap             generation.Capability
 		endpoint, extra string
 	}{
-		{generation.Remesh, "remesh", ""}, {generation.Retexture, "retexture", `,"prompt":"gold"`}, {generation.Rigging, "rigging", ""},
+		{generation.Remesh, "remesh", ""}, {generation.Retexture, "retexture", `,"prompt":"gold","authorize_extra_credits":true`}, {generation.Rigging, "rigging", ""},
 	} {
 		t.Run(tc.endpoint, func(t *testing.T) {
 			prepared, err := h.module.PrepareInput(ctx, generation.PrepareInputCommand{OwnerID: "owner-a", SessionID: "generation-test-session:owner-a", Capability: tc.cap, OfferingID: generation.OfferingID("meshy/processing/" + tc.endpoint), Input: json.RawMessage(fmt.Sprintf(`{"source_task":%q%s}`, source.TaskID, tc.extra))})

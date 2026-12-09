@@ -1,7 +1,7 @@
 {
   "version": 1,
   "application": {
-    "revision": "2026-12-09.1012.3",
+    "revision": "2026-12-09.1025.3",
     "terminology": {
       "user_facing": [
         {
@@ -36477,7 +36477,7 @@
     },
     {
       "id": "meshy/processing/retexture",
-      "revision": "2026-12-09.944.1",
+      "revision": "2026-12-09.1025.1",
       "provider_id": "meshy",
       "provider_name": "Meshy AI",
       "provider_short_label": "MESHY",
@@ -36488,7 +36488,26 @@
       "enabled": true,
       "recommended": false,
       "priority": 100,
-      "estimated_credits": 15,
+      "native_pricing": {
+        "version": 1,
+        "unit": "meshy.credit",
+        "unit_label": "Meshy credits",
+        "base_amount": "10",
+        "components": [
+          {
+            "id": "texture_8k",
+            "label": "8K 纹理",
+            "amount": "5",
+            "when": {
+              "parameter": "texture_resolution",
+              "operator": "equals",
+              "value": "8k"
+            }
+          }
+        ],
+        "consent_parameter": "authorize_extra_credits",
+        "max_authorized_extra_amount": "5"
+      },
       "credits_metered": true,
       "cancellation_supported": false,
       "idempotent_submission": false,
@@ -36682,6 +36701,16 @@
             "control": "boolean"
           },
           "fixed": true
+        },
+        {
+          "name": "authorize_extra_credits",
+          "label": "同意本次额外积分",
+          "type": "boolean",
+          "default": false,
+          "presentation": {
+            "surface": "hidden",
+            "control": "boolean"
+          }
         }
       ],
       "input_rules": [

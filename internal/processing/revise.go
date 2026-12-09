@@ -380,6 +380,15 @@ func (s *Service) revisedStep(capability generation.Capability, offeringID gener
 			return Step{}, ErrInvalid
 		}
 	}
+	// A revision is always the Agent's (#251): like the steps of an Agent plan
+	// (agentConsentInput), the server freezes the Offering's extra-credit
+	// consent into the input, and the step's grant still decides the frozen
+	// price. Without it a step with a surcharge (Meshy Retexture at the
+	// default 8K, #1025) is refused when it is prepared.
+	input, err := offering.WithExtraConsent(input)
+	if err != nil {
+		return Step{}, ErrInvalid
+	}
 	credits, quote, priceErr := processingPrice(offering, input)
 	if priceErr != nil {
 		return Step{}, ErrInvalid

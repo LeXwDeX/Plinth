@@ -190,21 +190,43 @@ func TestAgentParamsProjectionQuotesEffectiveValuesNotHiddenResidue(t *testing.T
 	}
 }
 
-// Offerings priced in platform credits (Meshy retexture; Meshy single image and
-// then Meshy rigging were the example until #626 priced them natively) carry no
+// Offerings priced in platform credits (Meshy convert, which the model delivery
+// auto-completion bounds in legacy credits; Meshy retexture, single image and
+// rigging were the examples until #1025 and #626 priced them natively) carry no
 // native quote; the projection stays as before and does not fail.
 func TestAgentParamsProjectionHasNoNativeQuoteWithoutNativePricing(t *testing.T) {
 	t.Parallel()
 	server, _ := newAgentParamsQuoteServer(t)
-	for _, id := range []string{"meshy/processing/retexture", "openai/gpt-image-2/text-to-image"} {
+	for _, id := range []string{"meshy/processing/convert", "openai/gpt-image-2/text-to-image"} {
 		saved := agentParamsQuoteCall(t, server, http.MethodGet, id, "")
 		if saved.NativeQuote != nil {
 			t.Fatalf("%s: native_quote = %+v without native pricing", id, saved.NativeQuote)
 		}
 	}
-	saved := agentParamsQuoteCall(t, server, http.MethodPut, "meshy/processing/retexture", `{"params":{"texture_resolution":"2k"}}`)
-	if saved.NativeQuote != nil || string(saved.Params["texture_resolution"]) != `"2k"` {
-		t.Fatalf("meshy retexture: %+v", saved)
+	// A saved value on such an Offering still projects without a native quote
+	// (the PUT path the retexture case covered before #1025).
+	saved := agentParamsQuoteCall(t, server, http.MethodPut, "openai/gpt-image-2/text-to-image", `{"params":{"background":"opaque"}}`)
+	if saved.NativeQuote != nil || string(saved.Params["background"]) != `"opaque"` {
+		t.Fatalf("gpt-image-2: %+v", saved)
+	}
+}
+
+// #1025: Meshy retexture is priced natively; the panel quotes the saved texture
+// resolution as the submitted quote will: 15 at the default 8K, 10 at 2K or 4K.
+func TestAgentParamsProjectionQuotesMeshyRetextureNatively1025(t *testing.T) {
+	t.Parallel()
+	server, _ := newAgentParamsQuoteServer(t)
+	saved := agentParamsQuoteCall(t, server, http.MethodGet, "meshy/processing/retexture", "")
+	if saved.NativeQuote == nil || saved.NativeQuote.Unit != "meshy.credit" || saved.NativeQuote.TotalAmount != "15" ||
+		strings.Join(quoteComponentIDs(saved.NativeQuote), ",") != "texture_8k" {
+		t.Fatalf("default meshy retexture quote = %+v", saved.NativeQuote)
+	}
+	for _, resolution := range []string{"2k", "4k"} {
+		saved = agentParamsQuoteCall(t, server, http.MethodPut, "meshy/processing/retexture", `{"params":{"texture_resolution":"`+resolution+`"}}`)
+		if saved.NativeQuote == nil || saved.NativeQuote.TotalAmount != "10" || len(saved.NativeQuote.Components) != 0 ||
+			string(saved.Params["texture_resolution"]) != `"`+resolution+`"` {
+			t.Fatalf("meshy retexture at %s: %+v", resolution, saved)
+		}
 	}
 }
 

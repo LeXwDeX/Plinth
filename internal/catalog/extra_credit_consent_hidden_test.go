@@ -66,8 +66,9 @@ func TestExtraCreditConsentParameterIsHiddenOnEveryOffering(t *testing.T) {
 	// #185 2026-10-21: both Smart Segmentation candidates now freeze their
 	// five private exports behind the same hidden consent parameter. #192 adds
 	// the three priced Tripo P2 Offerings. #626 adds Meshy 7.1 text/image-to-3D
-	// and t2.5 image-to-3D, whose native quotes carry conditional extras.
-	if declared != 26 {
-		t.Fatalf("%d Offerings declare a consent parameter, twenty-six priced offerings are expected", declared)
+	// and t2.5 image-to-3D, whose native quotes carry conditional extras. #1025
+	// adds Meshy retexture, whose 8K texture is a native surcharge.
+	if declared != 27 {
+		t.Fatalf("%d Offerings declare a consent parameter, twenty-seven priced offerings are expected", declared)
 	}
 }
