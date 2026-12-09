@@ -16,7 +16,7 @@
 #             L2_APPROVE_3D=1 时 3D 模型在运行时从 /api/v1/offerings 选定，所以声明在选定模型之后、
 #             任何会话与付费步骤之前按该模型的 Catalog 端点绑定核对（live_guard.py require --offering，
 #             含 Tripo 附带的 POST /models/convert，#1022）；核对失败退出码 2、不创建会话、不批准。
-#             批准那一步还要待批准卡的 provider_id 与选定模型的 Provider 一致，否则不批准。
+#             批准那一步还要待批准卡是 text-to-3d 且 provider_id 与选定模型的 Provider 一致，否则不批准。
 #
 # LLM 噪声兜底：同意/任务未出现时重发消息最多两次再等。
 # 用法（服务器上）: ART_AI_LIVE_ACK=1 ART_AI_SERVER_ROOT=<发布根> bash smoke-l2-livemodel.sh --live
@@ -181,8 +181,13 @@ PYEOF
     echo "refusing to run: L2_APPROVE_3D=1 but no available text-to-3d Offering matches the 3D model '$M3D'; the declaration cannot be bound" >&2
     exit 2
   fi
-  python3 "$HERE/live_guard.py" require $GUARD_OFFERINGS "$@" >/dev/null || exit 2
-  M3D_PROVIDER="${M3D_OFFERINGS%%/*}"
+  GUARD_OUT=$(python3 "$HERE/live_guard.py" require $GUARD_OFFERINGS "$@") || exit 2
+  # 守卫对 2D 或非 3D 上游的 Offering 返回 0 但什么都没绑定（stdout 没有声明行）：此时不设 M3D_PROVIDER，
+  # 后面任何卡片都不批准，避免未经绑定核对的 3D 被批准。
+  case "$GUARD_OUT" in
+    "declared in Issue"*) M3D_PROVIDER="${M3D_OFFERINGS%%/*}" ;;
+    *) M3D_PROVIDER="" ;;
+  esac
 fi
 
 # ---------------------------------------------------------------------------
@@ -349,10 +354,11 @@ done
 [ "$COK" = 1 ] && ok "C responded while A/B suspended" || bad "C frozen (A_suspended=$A_SUSPENDED)"
 
 # A：L2_APPROVE_3D=1 才批准（一次真实 3D 生成）；否则停止本轮，零任务零费用。
-# 只批准确认过是 text-to-3d / image-to-3d 的待批准同意；别的能力一律不批准。
+# 只批准确认过是 text-to-3d 的待批准同意（见下）；别的能力一律不批准。
 if [ "$(consent_state "$SA")" = "pending" ]; then
   # 卡片的 provider_id 须是已绑定核对的那个 Provider（#1022）：Agent 换了别家的 3D 模型就不批准。
-  if [ "${L2_APPROVE_3D:-}" = 1 ] && { [ "$A_CAP" = text-to-3d ] || [ "$A_CAP" = image-to-3d ]; } \
+  # 运行时绑定只核对了文生 3D Offering 的端点，所以只批准 text-to-3d 卡；图生 3D 的创建端点没有绑定，不批准。
+  if [ "${L2_APPROVE_3D:-}" = 1 ] && [ "$A_CAP" = text-to-3d ] \
       && [ -n "${M3D_PROVIDER:-}" ] && [ "$A_PROV" = "$M3D_PROVIDER" ]; then
     approve_consent "$SA" "$A_REQ" true || { bad "A approval request failed"; exit 1; }
     deny_all "$SA"
@@ -367,7 +373,7 @@ if [ "$(consent_state "$SA")" = "pending" ]; then
   else
     C=$(req /tmp/s2.json -X POST "$BASE/api/chat/sessions/$SA/turn/cancel" -H "Origin: $BASE" -b "$J")
     if [ "${L2_APPROVE_3D:-}" = 1 ]; then
-      [ "$C" = 200 ] && ok "A canceled: pending consent is '$A_CAP' of '$A_PROV', not a 3D generation of the bound Provider '${M3D_PROVIDER:-}', so it was not approved" || bad "A cancel ($C)"
+      [ "$C" = 200 ] && ok "A canceled: pending consent is '$A_CAP' of '$A_PROV', not a text-to-3d generation of the bound Provider '${M3D_PROVIDER:-}', so it was not approved" || bad "A cancel ($C)"
     else
       [ "$C" = 200 ] && ok "A canceled instead of approved (set L2_APPROVE_3D=1 to run the paid 3D generation)" || bad "A cancel ($C)"
     fi

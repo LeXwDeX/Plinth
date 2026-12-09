@@ -361,7 +361,7 @@ class IsolationBindingTest(unittest.TestCase):
     def test_convert_listed_by_real_entries_only_is_a_notice(self):
         code, out, err = self.run_l4([CREATE_GAP, CONVERT_REAL])
         self.assertTrue(str(code).startswith("RuntimeError"), (code, err))
-        self.assertIn("NOTICE: tripo: its endpoint already has real register entries (tripo-x/convert-real)", out)
+        self.assertIn("NOTICE: tripo: POST /models/convert already has real register entries (tripo-x/convert-real)", out)
 
     def test_convert_nobody_lists_is_refused_before_any_request(self):
         code, out, err = self.run_l4([CREATE_GAP])
@@ -624,6 +624,9 @@ class L2RuntimeBindingTest(unittest.TestCase):
         self.assertIn('[ "$A_PROV" = "$M3D_PROVIDER" ]', source)
         self.assertEqual(source.count("approve_consent \"$SA\" \"$A_REQ\" true"), 1)
         self.assertIn("explicit_model_3d", source)
+        # only the bound capability (text-to-3d) is approved, and a guard that bound nothing leaves no Provider to approve
+        self.assertIn('[ "$A_CAP" = text-to-3d ] \\\n      && [ -n "${M3D_PROVIDER:-}" ]', source)
+        self.assertIn('"declared in Issue"*) M3D_PROVIDER=', source)
 
 
 if __name__ == "__main__":

@@ -248,7 +248,7 @@ def main():
     register = live_guard.load_register(live_guard.DEFAULT_REGISTER)
     for provider, version, endpoint, _ in bindings + accompanying:
         for label, ids in l5_endpoints.real_entries_on([(provider, version, endpoint)], provider, register).items():
-            print(f"NOTICE: {label}: its endpoint already has real register entries ({', '.join(ids)}); one API is "
+            print(f"NOTICE: {label}: {endpoint} already has real register entries ({', '.join(ids)}); one API is "
                   "walked once, so make sure this call is another Offering or parameter shape", flush=True)
     username = os.environ.get("ADMIN_USERNAME")
     password = os.environ.get("ADMIN_PASSWORD")
