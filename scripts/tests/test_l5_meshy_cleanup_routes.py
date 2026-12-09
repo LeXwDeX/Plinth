@@ -265,6 +265,19 @@ class NotFoundTest(CleanupCase):
             self.assertIn("JSON objects", text)
         self.assertEqual(log, [])
 
+    def test_inputs_with_wrong_inner_shapes_are_refused_without_a_delete(self):
+        # A string ID list would be split into one DELETE per character; a non-list clean-up would read as nothing to do.
+        base, log = self.serve()
+        cases = ((evidence_for(), {"img": "j1"}, "remote ID map entry img"),
+                 (evidence_for(), {"img": [5]}, "remote ID map entry img"),
+                 (evidence_for(cleanup={"img": "/openapi/v2/tasks"}), {"img": ["j1"]}, "field cleanup"),
+                 (evidence_for(cleanup_api_versions=["v2"]), {"img": ["j1"]}, "field cleanup_api_versions"))
+        for evidence, remote_ids, reason in cases:
+            code, text = self.run_cleanup(base, evidence, remote_ids)
+            self.assertEqual(code, 2, text)
+            self.assertIn(reason, text)
+        self.assertEqual(log, [])
+
     def test_other_statuses_are_still_one_failed_delete(self):
         base, log = self.serve(deletes={"/openapi/v2/tasks/j1": 409})
         code, text = self.run_cleanup(base, evidence_for(), {"img": ["j1"]})
@@ -335,6 +348,20 @@ class EvidenceRecordsTest(unittest.TestCase):
 
         meshy.record_start_revision(types.SimpleNamespace(api=types.SimpleNamespace(json=call)), None, None)
         self.assertEqual(seen, [{"Cache-Control": "no-cache"}])
+
+    def test_the_clean_up_asks_for_a_fresh_schema_not_a_cached_one(self):
+        seen = []
+
+        class Answer(io.BytesIO):
+            status = 200
+
+        def urlopen(request, timeout=None):
+            seen.append(request.get_header("Cache-control"))
+            return Answer(json.dumps({"schema": {"revision": "deployed-1"}}).encode())
+
+        with mock.patch.object(meshy.urllib.request, "urlopen", urlopen):
+            self.assertEqual(meshy.read_deployed_revision({"BASE": "http://127.0.0.1:9"}), "deployed-1")
+        self.assertEqual(seen, ["no-cache"])
 
     def test_the_checkout_revision_is_the_application_revision_of_the_default_catalog(self):
         with open(ROOT / "internal" / "catalog" / "default_catalog.json", encoding="utf-8") as handle:

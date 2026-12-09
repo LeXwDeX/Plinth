@@ -399,8 +399,9 @@ def record_start_revision(ctx, report, before):
     ctx.meshy_catalog_revision_at_start = run_deployed_revision(ctx)
 
 
-# The public schema is served with "public, max-age=60, stale-while-revalidate=300": ask any cache on the way for a fresh
-# answer, so a release during or after the run is not hidden behind the previous deployment's revision.
+# The public schema is cacheable (Catalog application.runtime.http.schema_cache_control, "public, max-age=60, ..."): ask
+# any cache on the way for a fresh answer, so a release during or after the run is not hidden behind the previous
+# deployment's revision. A shared cache configured to ignore request directives is not covered by this header.
 SCHEMA_FRESH = {"Cache-Control": "no-cache"}
 
 
@@ -586,6 +587,22 @@ def print_unconfirmed(evidence, remote_ids):
           "deployment of it, and run --cleanup again.", flush=True)
 
 
+def cleanup_input_problem(evidence, remote_ids):
+    """Why the clean-up inputs are not the shapes this script writes and reads, or None. A wrong shape is a misuse (exit
+    2), never a crash or a guess: a string where the ID list belongs would otherwise be split into one DELETE per
+    character, and a list where the clean-up list belongs would read as "nothing to delete"."""
+    if not isinstance(evidence, dict) or not isinstance(remote_ids, dict):
+        return "the evidence and the remote ID map must be JSON objects"
+    for task_id, ids in remote_ids.items():
+        if not isinstance(ids, list) or not all(isinstance(remote, str) and remote for remote in ids):
+            return f"the remote ID map entry {task_id} must be a JSON list of upstream ID strings"
+    for key, kind, name in (("cleanup", list, "a list"), ("cleanup_order", list, "a list"), ("steps", list, "a list"),
+                            ("cleanup_api_versions", dict, "an object")):
+        if evidence.get(key) is not None and not isinstance(evidence[key], kind):
+            return f"the evidence field {key} must be {name}"
+    return None
+
+
 def cleanup_main(arguments, argv, environ):
     base = environ.get("MESHY_BASE_URL", "https://api.meshy.ai")
     refusal = cleanup_refusal(base, upstream_shape.LIVE_FLAG in argv, environ)
@@ -603,8 +620,9 @@ def cleanup_main(arguments, argv, environ):
     except (OSError, ValueError) as error:
         print(f"cannot read the clean-up inputs: {type(error).__name__}", file=sys.stderr)
         return 2
-    if not isinstance(evidence, dict) or not isinstance(remote_ids, dict):
-        print("cannot read the clean-up inputs: the evidence and the remote ID map must be JSON objects", file=sys.stderr)
+    problem = cleanup_input_problem(evidence, remote_ids)
+    if problem:
+        print(f"cannot read the clean-up inputs: {problem}", file=sys.stderr)
         return 2
     report = common.Report(NAME + "-cleanup", arguments.report)
     # Nothing to delete needs no route; otherwise a run whose every step failed would exit 1 here.
