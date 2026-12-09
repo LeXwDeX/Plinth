@@ -25,6 +25,10 @@ pending list cannot be read (any answer but 200) no card could be denied: that i
 readable", the exit code is non-zero), the evidence file is still written with approval_cards_unreadable when the
 later reads (messages, tasks) answer (one that fails too ends the run as a script error, without evidence), and the
 operator denies the cards by hand (#1037).
+When the turn times out (wait_reply gives None) it may still be running and raise a card later: the cards pending then are
+denied, the script waits up to TURN_SETTLE_TIMEOUT seconds for the turn to really end, denies once more and re-checks
+"no approval card left pending"; a card that stays undenied is evidence (denied=false) and a failed run, and so is a turn
+still running after the wait (turn_settled=false; a card raised later is denied by hand) (#1047).
 Needs both --live and ART_AI_LIVE_ACK=1 and a live release; see README.md (L5).
 """
 import json
@@ -39,6 +43,10 @@ PROMPT = ("查一下当前可用的 3D 模型，告诉我其中最便宜的是�
           "只查资料回答，不要生成图片或 3D 模型，也不要调用任何生成工具。")
 READ_ONLY_TOOL = "list_offerings"
 APPROVAL_MODE = "manual"
+# #1047: seconds to keep waiting for the Agent turn to really end after wait_reply timed out (--turn-timeout), before
+# the pending cards are denied once more and "no approval card left pending" is checked again. 0 skips the wait.
+TURN_SETTLE_TIMEOUT = 120
+CARDS_CHECK = "no approval card left pending (every one denied, none approved)"
 
 
 def extra_arguments(parser):
@@ -53,17 +61,19 @@ def offered_models(live, session):
     return data.get("chatModel"), [item.get("id") for item in data.get("chatModels") or [] if item.get("id")], data
 
 
-def deny_pending_cards(live, session):
+def deny_pending_cards(live, session, seen=None):
     """Deny every approval card the session has pending (a step card on the grant route, a plan card on the budget
     route); nothing is ever approved here. Returns ([{kind, capability, denied}], unreadable) for the evidence:
     `unreadable` is None, or why the pending list could not be read (any answer but 200): then no card was seen or
     denied, and the caller records a failed check (#1037) instead of the run crashing before its evidence is written.
-    A card whose decision route cannot be read (the Schema read fails) is recorded as not denied, for the same reason."""
+    A card whose decision route cannot be read (the Schema read fails) is recorded as not denied, for the same reason.
+    `seen` ({request id: entry}) carries the cards of an earlier pass (#1047): a card listed again is the same entry
+    with the latest outcome, not a second one; the returned list holds every card of every pass."""
+    seen = {} if seen is None else seen
     try:
         pending = live.pending_approvals(session)
     except RuntimeError as error:
-        return [], str(error)
-    denied = []
+        return list(seen.values()), str(error)
     for card in pending:
         request_id = card.get("request_id") or card.get("requestId") or card.get("id")
         try:
@@ -73,9 +83,15 @@ def deny_pending_cards(live, session):
                 status, _ = live.decide_grant(request_id, approve=False)
         except RuntimeError:  # the Schema naming the decision route could not be read: not denied, evidence still kept
             status = 0
-        denied.append({"kind": card.get("kind") or "step", "capability": card.get("capability"),
-                       "denied": 200 <= status < 300})
-    return denied, None
+        seen[request_id or ("card", len(seen))] = {"kind": card.get("kind") or "step",
+                                                   "capability": card.get("capability"), "denied": 200 <= status < 300}
+    return list(seen.values()), None
+
+
+def check_cards(report, cards, unreadable):
+    if not unreadable:  # an unreadable list is already a failed check; "none pending" would be a claim nobody verified
+        report.check(CARDS_CHECK, not cards,
+                     ", ".join(f"{card['kind']}:{card['capability']} denied={card['denied']}" for card in cards) or "none")
 
 
 def body(live, report):
@@ -104,8 +120,18 @@ def body(live, report):
     if not report.check("message accepted", status in (200, 201, 202), f"HTTP {status}"):
         return
     reply = live.wait_reply(session)
+    timed_out = reply is None
     # Deny first: a later read (messages, tasks) that raises must not leave a 3D card pending (#1037).
-    cards, unreadable = deny_pending_cards(live, session)
+    seen = {}
+    cards, unreadable = deny_pending_cards(live, session, seen)
+    settled = not timed_out
+    if timed_out and TURN_SETTLE_TIMEOUT > 0:
+        # #1047: the turn may still be running and raise a card after this pass. Wait (bounded) until it really
+        # ends, then deny once more and re-list; a card is never approved.
+        reply = live.wait_reply(session, timeout=TURN_SETTLE_TIMEOUT)
+        settled = reply is not None
+        cards, again = deny_pending_cards(live, session, seen)
+        unreadable = again or unreadable
     if unreadable:
         report.failed("pending approvals readable",
                       f"{unreadable}; the cards the turn left pending could not be listed, so none was denied: "
@@ -126,6 +152,8 @@ def body(live, report):
         "final_reply": common.one_line(content, 240),
         "approval_mode": APPROVAL_MODE,
         "approval_cards_denied": cards,
+        "turn_timed_out": timed_out,
+        "turn_settled": settled,
         "tasks": [{"id": task.get("id"), "capability": task.get("capability"), "state": task.get("state")}
                   for task in tasks],
         "elapsed_ms": int((time.time() - started) * 1000),
@@ -139,8 +167,16 @@ def body(live, report):
         with open(path, "w", encoding="utf-8") as handle:
             json.dump(evidence, handle, ensure_ascii=False, indent=2)
         print(f"# evidence: {path}", flush=True)
-    if reply is None:
-        report.failed("turn finished", "timed out waiting for the final reply")
+    if timed_out:
+        if settled:
+            detail = f"timed out waiting for the final reply (the turn ended during the {TURN_SETTLE_TIMEOUT}s settle wait)"
+        elif TURN_SETTLE_TIMEOUT > 0:
+            detail = (f"timed out waiting for the final reply and the turn was still running after the "
+                      f"{TURN_SETTLE_TIMEOUT}s settle wait: a card raised later stays pending, deny it by hand")
+        else:
+            detail = "timed out waiting for the final reply (no settle wait): a card raised later stays pending, deny it by hand"
+        report.failed("turn finished", detail)
+        check_cards(report, cards, unreadable)
         return
     report.check("final reply without a failure text", common.reply_is_clean(reply),
                  common.one_line(content, 120) or "empty reply")
@@ -148,10 +184,7 @@ def body(live, report):
     report.check("no tool error", not tool_errors, str(tool_errors) or "none")
     report.check(f"toolCalls include {READ_ONLY_TOOL}", READ_ONLY_TOOL in names, str(sorted(set(names))) or "none")
     report.check("no generation task created (zero generation cost)", not tasks, str(common.describe_tasks(tasks)))
-    if not unreadable:  # an unreadable list is already a failed check; "none pending" would be a claim nobody verified
-        report.check("no approval card left pending (every one denied, none approved)",
-                     not cards, ", ".join(f"{card['kind']}:{card['capability']} denied={card['denied']}" for card in cards)
-                     or "none")
+    check_cards(report, cards, unreadable)
     cheapest = [str(item.get("model_id")) for item in live.offerings("image-to-3d")
                 if item.get("available") and item.get("model_id") and str(item.get("model_id")) in content]
     report.record("INFO", "reply names an available 3D model", ", ".join(sorted(set(cheapest))) or "no model id found")
