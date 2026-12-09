@@ -1,6 +1,6 @@
 'use client';
 
-import { ImagePlus, Paperclip, Replace } from 'lucide-react';
+import { Ban, ImagePlus, Paperclip, Replace } from 'lucide-react';
 import { useEffect, useRef, useState, useSyncExternalStore, type RefObject } from 'react';
 import { toast } from 'sonner';
 
@@ -36,6 +36,12 @@ function leftWindow(event: DragEvent): boolean {
 function stageShowsModel(currentObject: CurrentObject | null, sessionId: string | null): boolean {
   return selectionForSession(currentObject, sessionId)?.kind === 'model';
 }
+
+// The icon of a declared intent: replacing a view, refusing (a field that is unavailable), else filling a picture field.
+const INTENT_ICONS: Record<string, typeof Paperclip> = {
+  'ui.studio.three_view.drop_replace_intent': Replace,
+  'ui.studio.window_drop.field_disabled_intent': Ban,
+};
 
 function sameReceiver(a: LocalDropReceiver | null, b: LocalDropReceiver | null): boolean {
   if (a === null || b === null) return a === b;
@@ -164,6 +170,7 @@ export function WindowDropLayer({ chatSlot }: { chatSlot: RefObject<HTMLElement 
   if (!state) return null;
   if (state.receiver) {
     const { intent, rect } = state.receiver;
+    const IntentIcon = INTENT_ICONS[intent] ?? ImagePlus;
     return (
       // A local receiver is under the pointer: outline it and say what releasing there does, nothing else.
       <div aria-hidden="true" data-testid="window-drop-layer" className="pointer-events-none fixed inset-0 z-blocking">
@@ -177,7 +184,7 @@ export function WindowDropLayer({ chatSlot }: { chatSlot: RefObject<HTMLElement 
           style={{ left: rect.left + rect.width / 2, top: rect.top + rect.height / 2 }}
           className="absolute flex -translate-x-1/2 -translate-y-1/2 items-center gap-1.5 whitespace-nowrap rounded-xl bg-popover px-3 py-1.5 text-xs font-semibold text-popover-foreground shadow-lg ring-1 ring-primary"
         >
-          <Replace aria-hidden className="size-4 text-primary" />
+          <IntentIcon aria-hidden className="size-4 text-primary" />
           {schemaText(schema, intent)}
         </div>
       </div>

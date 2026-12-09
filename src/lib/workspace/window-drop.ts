@@ -40,7 +40,8 @@ export function isOutsideFileDrag(types: ReadonlyArray<string> | DOMStringList |
 /**
  * #1012: how a local receiver (a replaceable three-view slot, a picture field) tells the window-wide layer what a
  * drop on it does. The receiver puts `data-drop-intent="<Schema message key>"` on the element that takes the drop,
- * and only while it takes one (a view that cannot be replaced right now, a disabled field: no attribute). The layer
+ * and only while it takes one (a view that cannot be replaced right now: no attribute; a picture field busy with its
+ * last upload still takes the drop and refuses it, so it declares that refusal instead). The layer
  * reads it from the element under the pointer at `dragover`, shows that text there instead of the attach / canvas
  * areas, and leaves the drop to the receiver. A receiver that is the area itself (the composer is the chat, the
  * board is the canvas) declares nothing: the area's own hint already says what happens.

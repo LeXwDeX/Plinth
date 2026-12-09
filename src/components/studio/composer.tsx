@@ -225,6 +225,9 @@ export function Composer({
   const uploadLabel = schemaText(schema, 'ui.chat.input.upload_title');
   const textarea = useRef<HTMLTextAreaElement>(null);
   const expandedTextarea = useRef<HTMLTextAreaElement>(null);
+  // The expanded editor is portaled like the settings dialog, but it is the composer's own box (#188): a drop on it
+  // still attaches (#1012 keeps only the settings dialog out).
+  const expandedEditor = useRef<HTMLDivElement>(null);
   const [expanded, setExpanded] = useState(false);
   // Every way out of the box goes through one submit, so the expanded editor closes only once the parent
   // accepts the send. Never hand `onSend` itself to an event: the MouseEvent would arrive as the callback.
@@ -491,6 +494,12 @@ export function Composer({
     </ul>
   ) : null;
 
+  // #1012: a drag over the composer's own box or its expanded editor; the portaled settings dialog is not the composer's.
+  const ownsDragTarget = (event: DragEvent<HTMLDivElement>) => {
+    const target = event.target as Node;
+    return event.currentTarget.contains(target) || Boolean(expandedEditor.current?.contains(target));
+  };
+
   return (
     <div
       className={cn('@container relative flex flex-col gap-2 border-t border-border bg-panel p-3', dragging && 'ring-2 ring-inset ring-primary')}
@@ -499,7 +508,7 @@ export function Composer({
         // #1012: React events bubble through portals, so a drag over the portaled settings dialog reaches here too. Only
         // a drag over the composer's own box is answered (the dialog sits over the canvas area, where the window-wide
         // layer promises the canvas), and one a receiver inside already took (a picture field) stays theirs.
-        if (!event.currentTarget.contains(event.target as Node) || event.defaultPrevented || disabled || !composerDragKind(event.dataTransfer?.types)) return;
+        if (!ownsDragTarget(event) || event.defaultPrevented || disabled || !composerDragKind(event.dataTransfer?.types)) return;
         event.preventDefault();
         setDragging(true);
       }}
@@ -508,7 +517,7 @@ export function Composer({
         setDragging(false);
         // #1012: dropped on a portaled dialog (not the composer's own box), or taken by a receiver inside (the settings
         // dialog's picture field): not an attachment; the window-wide layer or that receiver answers it.
-        if (!event.currentTarget.contains(event.target as Node) || event.defaultPrevented) return;
+        if (!ownsDragTarget(event) || event.defaultPrevented) return;
         const kind = composerDragKind(event.dataTransfer?.types);
         if (!kind) return;
         // Taken even while locked: the browser's own drop would type the card's url into the box.
@@ -861,7 +870,7 @@ export function Composer({
         </div>
       </div>
       <Dialog open={expanded} onOpenChange={setExpanded}>
-        <DialogContent closeLabel={schemaText(schema, 'ui.studio.composer.close_editor')} finalFocus={textarea} initialFocus={expandedTextarea} className="sm:max-w-3xl">
+        <DialogContent ref={expandedEditor} closeLabel={schemaText(schema, 'ui.studio.composer.close_editor')} finalFocus={textarea} initialFocus={expandedTextarea} className="sm:max-w-3xl">
           <DialogTitle>{schemaText(schema, 'ui.studio.composer.expand_editor')}</DialogTitle>
           <div className="relative">
             {expanded ? mentionList : null}

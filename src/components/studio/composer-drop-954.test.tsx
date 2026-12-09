@@ -83,6 +83,22 @@ describe('composer as a receiver of the window-wide drop (#954)', () => {
     expect(onFiles).not.toHaveBeenCalled();
   });
 
+  it('#1012: the expanded editor, portaled too, is still the composer\'s own box: a drop on it attaches', async () => {
+    const view = render(<Composer {...props} />);
+    fireEvent.click(view.getByRole('button', { name: '展开编辑' }));
+    const dialog = await view.findByRole('dialog');
+    const input = dialog.querySelector('textarea')!;
+    const over = new Event('dragover', { bubbles: true, cancelable: true });
+    Object.defineProperty(over, 'dataTransfer', { value: { types: ['Files'], files: [png], getData: () => '' } });
+    input.dispatchEvent(over);
+    expect(over.defaultPrevented).toBe(true);
+    const event = new Event('drop', { bubbles: true, cancelable: true });
+    Object.defineProperty(event, 'dataTransfer', { value: { types: ['Files'], files: [png], getData: () => '' } });
+    input.dispatchEvent(event);
+    expect(event.defaultPrevented).toBe(true);
+    expect(onFiles).toHaveBeenCalledWith([png]);
+  });
+
   it('attaches the pictures of a drop and takes the event', () => {
     const view = render(<Composer {...props} />);
     const event = drop(view, [png]);
