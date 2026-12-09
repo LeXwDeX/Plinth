@@ -236,8 +236,13 @@ func TestMultiviewNativeModelDoesNotRequireOrAcceptLegacyIntegerMapping(t *testi
 	}
 	configured := c.Application().ProviderDiscovery.LegacyModels
 	native := ProviderDiscoveryLegacyModel{ModelID: "meshy-7.1-multiview", ProviderKey: "meshy-3d"}
-	if err := validateProviderDiscoveryLegacyModels(append(configured, native), c.byID); err == nil {
-		t.Fatal("native-only model accepted by integer compatibility mapping")
+	// 先确认默认声明本身通过，否则下面两条否定断言会因无关错误而空过（#1008）。
+	if err := validateProviderDiscoveryLegacyModels(configured, c.byID); err != nil {
+		t.Fatalf("shipped legacy model mappings rejected: %v", err)
+	}
+	if err := validateProviderDiscoveryLegacyModels(append(slices.Clone(configured), native), c.byID); err == nil ||
+		!strings.Contains(err.Error(), "legacy_models 数量") {
+		t.Fatalf("error = %v, want the native-only model to be refused", err)
 	}
 	// 只有非原生计价的映射是必需的；原生计价模型的映射可有可无，不能拿首项去删。
 	removed := -1
