@@ -60,6 +60,16 @@ func TestThreeViewPausedWordingSendsThePersonToContinueOnTheCard(t *testing.T) {
 		if name == "agent_paused_started" && !strings.Contains(text, "「"+retry+"」") {
 			t.Errorf("%s does not name the card's %q for a rejected view: %q", name, retry, text)
 		}
+		if retryHere {
+			// Only the rejected view's branch names 「重试」 (once); the other branches
+			// keep the #905 wording. A retry redoes that one view only (#765).
+			if strings.Count(text, retry) != 1 {
+				t.Errorf("%s names %q outside the rejected view's branch: %q", name, retry, text)
+			}
+			if !strings.Contains(text, "其余视角不会因此自动开始") {
+				t.Errorf("%s does not say the card's retry leaves the other views unstarted: %q", name, text)
+			}
+		}
 		for _, stale := range []string{"等待批准", "没有批准按钮", "已拒绝", "重试", "重新请求批准", "一步继续"} {
 			if stale == "重试" && retryHere {
 				continue
