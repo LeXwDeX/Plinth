@@ -239,12 +239,12 @@ def real_entries_on(bindings, provider, register):
     shape. A notice, not a refusal: the register does not record the Offering that made an entry real."""
     found = {}
     for label, version, endpoint in bindings:
-        ids = sorted(entry_id for entry_id, entry in register.items()
-                     if entry.get("provider") == provider and entry.get("status") == "real"
-                     and endpoint in (entry.get("endpoints") or [])
-                     and (not version or str(entry.get("api") or "").endswith(version)))
-        if ids:
-            found[label] = ids
+        ids = {entry_id for entry_id, entry in register.items()
+               if entry.get("provider") == provider and entry.get("status") == "real"
+               and endpoint in (entry.get("endpoints") or [])
+               and (not version or str(entry.get("api") or "").endswith(version))}
+        if ids:  # a step may be bound to several calls (#1037): keep every one's entries
+            found[label] = sorted(ids | set(found.get(label, [])))
     return found
 
 
@@ -275,7 +275,7 @@ def accompanying_bindings(selected, bindings):
     """[(step, api version, "POST /path")] of the paid calls the service adds to the 3D steps it sends (#1022): a Tripo
     generation or processing Offering that exports formats makes it send POST /models/convert after the create call.
     The declaration binds them with the step, so a run does not pay for an endpoint nobody declared. `bindings` are the
-    steps live_bindings returned (only those are sent as 3D)."""
+    steps live_bindings returned (only those are sent as 3D). A step lists one item per call (#1037)."""
     sent = {label for label, _, _ in bindings}
     found = []
     for step in selected:
@@ -283,6 +283,15 @@ def accompanying_bindings(selected, bindings):
             version = (live_endpoint(step.offering) or (None,))[0]
             found += [(step.name, version, wanted) for wanted in live_guard.accompanying_endpoints(step.offering)]
     return found
+
+
+def calls_by_step(bindings):
+    """{step: ["POST /path", ...]} of (step, api version, "POST /path") bindings, in order: a step can carry several
+    accompanying calls (#1037), so the evidence lists them instead of keeping the last one."""
+    calls = {}
+    for label, _, endpoint in bindings:
+        calls.setdefault(label, []).append(endpoint)
+    return calls
 
 
 def cleanup_order(results):
@@ -893,7 +902,7 @@ def execute(name, provider, steps, description, default_ceiling, unit_label, arg
         evidence["live_declaration"] = declaration
         evidence["live_bound_steps"] = {label: endpoint for label, _, endpoint in bindings}
         if accompanying:
-            evidence["live_accompanying_calls"] = {label: endpoint for label, _, endpoint in accompanying}
+            evidence["live_accompanying_calls"] = calls_by_step(accompanying)
     try:
         if not api.login(environ["ADMIN_USERNAME"], environ["ADMIN_PASSWORD"]):
             report.failed("login")

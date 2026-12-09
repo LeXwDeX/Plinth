@@ -20,7 +20,10 @@ its error reference) is recorded so the upstream error can be followed up.
 The session is created in manual approval mode and the script never approves a card (#1022): the 3D model it selects
 for the turn only sets the creative domain, and an Agent that ignores the read-only prompt would otherwise start an
 undeclared real 3D generation in the old auto mode. Any approval card the turn leaves pending is denied (a plan card
-too), is reported as a failed check and is never approved; the script has no 3D declaration of its own to need.
+too), is reported as a failed check and is never approved; the script has no 3D declaration of its own to need. When the
+pending list cannot be read (a non-2xx answer) no card could be denied: that is a failed check ("pending approvals
+readable", the exit code is non-zero), the evidence file is still written with approval_cards_unreadable, and the
+operator denies the cards by hand (#1037).
 Needs both --live and ART_AI_LIVE_ACK=1 and a live release; see README.md (L5).
 """
 import json
@@ -51,9 +54,15 @@ def offered_models(live, session):
 
 def deny_pending_cards(live, session):
     """Deny every approval card the session has pending (a step card on the grant route, a plan card on the budget
-    route); nothing is ever approved here. Returns [{kind, capability, denied}] for the evidence."""
+    route); nothing is ever approved here. Returns ([{kind, capability, denied}], unreadable) for the evidence:
+    `unreadable` is None, or why the pending list could not be read (a non-2xx answer): then no card was seen or
+    denied, and the caller records a failed check (#1037) instead of the run crashing before its evidence is written."""
+    try:
+        pending = live.pending_approvals(session)
+    except RuntimeError as error:
+        return [], str(error)
     denied = []
-    for card in live.pending_approvals(session):
+    for card in pending:
         request_id = card.get("request_id") or card.get("requestId") or card.get("id")
         if common.plan_cards([card]):
             status, _ = live.decide_plan(session, request_id, approve=False)
@@ -61,7 +70,7 @@ def deny_pending_cards(live, session):
             status, _ = live.decide_grant(request_id, approve=False)
         denied.append({"kind": card.get("kind") or "step", "capability": card.get("capability"),
                        "denied": 200 <= status < 300})
-    return denied
+    return denied, None
 
 
 def body(live, report):
@@ -94,7 +103,11 @@ def body(live, report):
     calls = [call for message in messages for call in common.parse_tool_calls(message)]
     names = [call.get("name") for call in calls if call.get("name")]
     tasks = live.tasks(session)
-    cards = deny_pending_cards(live, session)
+    cards, unreadable = deny_pending_cards(live, session)
+    if unreadable:
+        report.failed("pending approvals readable",
+                      f"{unreadable}; the cards the turn left pending could not be listed, so none was denied: "
+                      "deny them by hand")
     content = (reply or {}).get("content") or ""
     evidence = {
         "chat_model": model,
@@ -111,6 +124,8 @@ def body(live, report):
                   for task in tasks],
         "elapsed_ms": int((time.time() - started) * 1000),
     }
+    if unreadable:
+        evidence["approval_cards_unreadable"] = unreadable
     directory = live.arguments.report
     if directory:
         os.makedirs(directory, exist_ok=True)
@@ -127,9 +142,10 @@ def body(live, report):
     report.check("no tool error", not tool_errors, str(tool_errors) or "none")
     report.check(f"toolCalls include {READ_ONLY_TOOL}", READ_ONLY_TOOL in names, str(sorted(set(names))) or "none")
     report.check("no generation task created (zero generation cost)", not tasks, str(common.describe_tasks(tasks)))
-    report.check("no approval card left pending (every one denied, none approved)",
-                 not cards, ", ".join(f"{card['kind']}:{card['capability']} denied={card['denied']}" for card in cards)
-                 or "none")
+    if not unreadable:  # an unreadable list is already a failed check; "none pending" would be a claim nobody verified
+        report.check("no approval card left pending (every one denied, none approved)",
+                     not cards, ", ".join(f"{card['kind']}:{card['capability']} denied={card['denied']}" for card in cards)
+                     or "none")
     cheapest = [str(item.get("model_id")) for item in live.offerings("image-to-3d")
                 if item.get("available") and item.get("model_id") and str(item.get("model_id")) in content]
     report.record("INFO", "reply names an available 3D model", ", ".join(sorted(set(cheapest))) or "no model id found")
