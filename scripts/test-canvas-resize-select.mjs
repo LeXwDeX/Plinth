@@ -1,7 +1,10 @@
 #!/usr/bin/env node
 /**
  * Real-browser regression for #311: a picture already on the 2D canvas stays selectable with the select tool
- * after the canvas is resized (参数 → 输出尺寸), in Chromium and WebKit, through the real UI.
+ * after the canvas is resized, in Chromium and WebKit, through the real UI. #1007: the canvas is a ratio
+ * (#653), so it is resized the way a person does it today: 设置 → 生成参数 → 画布比例 chips (the long edge stays at
+ * the Schema default, 2048) around the 改尺寸锚点 (3x3 anchor); the old 参数 → 输出尺寸 drop-down no longer
+ * resizes the canvas. No model has to be chosen: the ratio picker does not depend on it.
  *
  * Needs a local server with mock providers and mock login (no credentials, no paid calls), e.g.
  *   APP_ENV=development PROVIDER_MODE=mock AGENT_MODE=mock AUTH_MODE=development DEV_MOCK_AUTH=true \
@@ -14,13 +17,19 @@
  * OUT (screenshots and report.json; default a temp folder), PLAYWRIGHT_MODULE_PATH. Every request outside BASE
  * is refused and counted.
  *
+ * The picture is a 256x256 solid colour dragged 100 world units below the centre of the 2048x2048 (1:1) canvas, so
+ * a top-left anchored 16:9 (2048x1152) leaves it partly outside the canvas and a top-left anchored 21:9 (2048x878)
+ * leaves it fully outside.
+ *
  * Order checked per engine and viewport, each click a real pointer click on the picture where no other layer
- * and no page element covers it: select before resizing; shrink, then click; grow, then click; a top-left
- * anchored shrink that leaves the picture partly outside the canvas, then a click on the part inside and on the
- * part outside; undo and redo, each followed by a click; a click after the autosave and after a reload; a locked
- * picture stays unselectable after a resize and becomes selectable again once unlocked; two grouped pictures are
- * selected together after a resize. "Selected" means both the layers panel (the store) and the Konva
- * Transformer (the handles) name exactly the expected layers.
+ * and no page element covers it: select before resizing; shrink 1:1 to 16:9, then click; grow back to 1:1, then
+ * click; a top-left anchored 16:9 that leaves the picture partly outside the canvas, then a click on the part
+ * inside and on the part outside; undo and redo, each followed by a click; a click after the autosave and after a
+ * reload; a locked picture stays unselectable after a resize and becomes selectable again once unlocked; a
+ * top-left anchored 21:9 that leaves it fully outside; two grouped pictures are selected together after a resize.
+ * Every resize also checks the picker: the chosen ratio chip is checked and the canvas has the Schema's pixels.
+ * "Selected" means both the layers panel (the store) and the Konva Transformer (the handles) name exactly the
+ * expected layers.
  *
  * Pixel checks (the stage's layer canvases composited in drawing order and read back): with the picture partly
  * and then fully outside the canvas, its selection handles are drawn exactly as when it is selected inside the
@@ -218,6 +227,8 @@ const inFrame = async (page, id, fx, fy) => (await frameSide(page, id, fx, fy)) 
  * picture deselected.
  */
 async function expectHandlesUndimmed(page, id, reference, label) {
+  // All four handles must be in the window to be read back.
+  await recenter(page);
   const handles = await handlePixels(page);
   const notes = [];
   let outsideCorners = 0;
@@ -285,12 +296,17 @@ async function pointOn(page, id, where = 'any') {
   return null;
 }
 
+/** 回到画布: fit the visible content, so the picture and all its handles are in the window. */
+async function recenter(page) {
+  await page.locator(`[data-testid=canvas-zoom-controls] button[aria-label="${text('ui.canvas.toolbar.recenter')}"]`).click();
+  await page.waitForTimeout(400);
+}
+
 /** Click the picture; when the resize moved it out of view, 回到画布 brings the content back first. */
 async function clickPicture(page, id, where = 'any') {
   let point = await pointOn(page, id, where);
   if (!point) {
-    await page.locator(`[data-testid=canvas-zoom-controls] button[aria-label="${text('ui.canvas.toolbar.recenter')}"]`).click();
-    await page.waitForTimeout(400);
+    await recenter(page);
     point = await pointOn(page, id, where);
   }
   assert(point, `no reachable point on ${id} (${where})`);
@@ -354,37 +370,47 @@ async function closeParams(page) {
   await page.locator('[data-testid=composer-params-panel]').waitFor({ state: 'hidden' });
 }
 
-const sizeBoxes = (page) => page.locator('[data-testid=composer-params-panel] [role=combobox]');
-
-/** The 参数 panel's pixel size control: the combobox whose options are W×H sizes (its index and the sizes). */
-async function sizeOptions(page) {
-  for (let index = 0; ; index += 1) {
-    await openParams(page);
-    if (index >= await sizeBoxes(page).count()) break;
-    await sizeBoxes(page).nth(index).click();
-    await page.locator('[role=option]:visible').first().waitFor();
-    const options = await page.locator('[role=option]:visible').allInnerTexts();
-    const sizes = options.map((option) => option.match(/(\d+)×(\d+)/)).filter(Boolean).map((m) => ({ label: m[0], width: Number(m[1]), height: Number(m[2]) }));
-    await page.keyboard.press('Escape');
-    await page.waitForTimeout(200);
-    if (sizes.length > 1) {
-      if (await page.locator('[data-testid=composer-params-panel]').isVisible()) await closeParams(page);
-      return { index, sizes };
-    }
-  }
-  throw new Error('the chosen 2D model offers no pixel sizes');
+/**
+ * The canvas pixels a ratio chip gives (#653, the Schema's rule): the long edge is the default canvas's, the short
+ * edge follows the ratio, both within the canvas limits.
+ */
+const LIMITS = application.canvas.limits;
+function ratioTarget(ratio) {
+  const [w, h] = ratio.split(':').map(Number);
+  const clamp = (value) => Math.min(LIMITS.maximum_dimension, Math.max(LIMITS.minimum_dimension, Math.round(value)));
+  const long = clamp(Math.max(ARTBOARD.default_width, ARTBOARD.default_height));
+  return w >= h ? { ratio, width: long, height: clamp(long * h / w) } : { ratio, width: clamp(long * w / h), height: long };
 }
 
-let sizeIndex = -1;
-async function resizeTo(page, size, anchor = 'center') {
+/** Resize through the 参数 page: pick the anchor, then the ratio chip; the canvas must then have the chip's pixels. */
+async function resizeTo(page, target, anchor = 'center') {
   await openParams(page);
   await page.locator(`[data-testid=canvas-resize-anchor] button[data-anchor="${anchor}"]`).click();
-  await sizeBoxes(page).nth(sizeIndex).click();
-  await page.locator('[role=option]:visible', { hasText: size.label }).first().click();
+  const picker = page.locator('[data-testid=canvas-ratio-picker]');
+  await picker.getByRole('radio', { name: target.ratio, exact: true }).click();
   await page.waitForTimeout(200);
+  assert.equal(await picker.getAttribute('data-ratio'), target.ratio, `the picker does not show ${target.ratio}`);
+  assert.equal(await picker.getByRole('radio', { name: target.ratio, exact: true }).getAttribute('aria-checked'), 'true', `chip ${target.ratio} is not checked`);
   await closeParams(page);
   const now = (await board(page)).size;
-  assert.deepEqual(now, { width: size.width, height: size.height }, `canvas is ${JSON.stringify(now)} after choosing ${size.label}`);
+  assert.deepEqual(now, { width: target.width, height: target.height }, `canvas is ${JSON.stringify(now)} after choosing ${target.ratio}`);
+}
+
+/** Drag the picture by (dx, dy) world units with the select tool and check where it ended up. */
+async function movePicture(page, id, dx, dy) {
+  const before = (await board(page)).nodes.find((n) => n.id === id);
+  const from = await pointOn(page, id);
+  assert(from, `no reachable point on ${id}`);
+  const zoom = (await board(page)).view.zoom;
+  await page.waitForTimeout(450);
+  await page.mouse.move(from.x, from.y);
+  await page.mouse.down();
+  await page.mouse.move(from.x + dx * zoom / 2, from.y + dy * zoom / 2, { steps: 6 });
+  await page.mouse.move(from.x + dx * zoom, from.y + dy * zoom, { steps: 6 });
+  await page.mouse.up();
+  await page.waitForTimeout(300);
+  const after = (await board(page)).nodes.find((n) => n.id === id);
+  assert(Math.abs(after.x - before.x - dx) <= 2 && Math.abs(after.y - before.y - dy) <= 2, `the picture moved by ${after.x - before.x},${after.y - before.y}, not ${dx},${dy}`);
 }
 
 /**
@@ -421,24 +447,22 @@ async function checks(engine, browser, [width, height]) {
   await page.goto(`${BASE}/`);
   await page.waitForSelector('[data-canvas-drawing-area]', { timeout: 30000 });
   await upload(page, 1);
-  await openComposerSettings(page, 'models');
-  // The size control is the one with pixel sizes: a model that lists ratios only (the first row today) has none.
-  await page.locator('[data-testid=workspace-model-picker-image] [role=menu] [role=menuitemradio]').filter({ hasText: 'GPT Image' }).first().click();
-  await closeComposerSettings(page);
   await page.click('[data-testid=canvas-tool-select]');
   const [picture] = await pictures(page);
-  const { index, sizes } = await sizeOptions(page);
-  sizeIndex = index;
+  // The canvas starts at the Schema default, 1:1; the ratios used are 16:9 (shrinks the height) and 21:9 (shrinks it more).
+  const initial = ratioTarget('1:1');
+  const smaller = ratioTarget('16:9');
+  const narrow = ratioTarget('21:9');
   const start = (await board(page)).size;
-  const byArea = [...sizes].sort((a, b) => a.width * a.height - b.width * b.height);
-  const smaller = byArea.find((size) => size.width * size.height < start.width * start.height);
-  const larger = byArea.at(-1);
-  const initial = sizes.find((size) => size.width === start.width && size.height === start.height);
-  assert(smaller && initial && larger.width * larger.height > start.width * start.height, `no smaller, equal and larger size than ${JSON.stringify(start)}`);
+  assert.deepEqual(start, { width: initial.width, height: initial.height }, `a new canvas is ${JSON.stringify(start)}, not the Schema's 1:1`);
+  assert(smaller.height < initial.height && narrow.height < smaller.height, 'the ratios do not shrink the canvas height step by step');
   const step = (name, fn) => record(engine, viewport, name, fn);
 
   const reference = { handles: null, patches: {} };
-  await step('select before resizing', async () => {
+  await step('move the picture 100 below the canvas centre, then select before resizing', async () => {
+    // Off the centre, so a top-left anchored 16:9 puts the canvas edge through it and 21:9 leaves it fully outside.
+    await movePicture(page, picture.id, 0, 100);
+    await recenter(page);
     await clickPicture(page, picture.id);
     await expectSelected(page, [picture.id], 'before');
     // The picture is inside the canvas: how its handles and pixels look selected there.
@@ -447,20 +471,19 @@ async function checks(engine, browser, [width, height]) {
     assert(Object.keys(reference.handles).length === 4, 'no corner handles on the selected picture');
     await page.screenshot({ path: path.join(OUT, `${engine}-${viewport}-1-inside.png`) });
   });
-  await step(`shrink ${start.width}x${start.height} → ${smaller.label}, then select`, async () => {
+  await step(`shrink ${initial.ratio} → ${smaller.ratio}, then select`, async () => {
     await resizeTo(page, smaller);
     await clickEmpty(page);
     await clickPicture(page, picture.id);
     await expectSelected(page, [picture.id], 'after shrink');
   });
-  await step(`grow → ${larger.label}, then select`, async () => {
-    await resizeTo(page, larger);
+  await step(`grow → ${initial.ratio}, then select`, async () => {
+    await resizeTo(page, initial);
     await clickEmpty(page);
     await clickPicture(page, picture.id);
     await expectSelected(page, [picture.id], 'after grow');
   });
-  await step('top-left anchored shrink leaves the picture partly outside; both parts select it', async () => {
-    await resizeTo(page, initial);
+  await step('top-left anchored 16:9 leaves the picture partly outside; both parts select it', async () => {
     await resizeTo(page, smaller, 'top-left');
     const state = await board(page);
     const node = state.nodes.find((n) => n.id === picture.id);
@@ -505,7 +528,8 @@ async function checks(engine, browser, [width, height]) {
     await expectSelected(page, [picture.id], 'after reload');
   });
   await step('a locked picture stays unselectable after a resize; unlocked it selects again', async () => {
-    await resizeTo(page, larger);
+    // Back to 1:1 through the inverse of the top-left shrink, so the picture is where it was before it.
+    await resizeTo(page, initial, 'top-left');
     await page.locator(`[data-testid=layer-row][data-node="${picture.id}"] button[aria-label="${text('ui.canvas.layers.lock')}"]`).click();
     await resizeTo(page, smaller);
     await clickEmpty(page);
@@ -516,9 +540,9 @@ async function checks(engine, browser, [width, height]) {
     await clickPicture(page, picture.id);
     await expectSelected(page, [picture.id], 'unlocked');
   });
-  await step('fully outside the canvas after a top-left anchored shrink: handles and picture not dimmed, selected or deselected (#1002)', async () => {
-    await resizeTo(page, larger);
-    await resizeTo(page, smaller, 'top-left');
+  await step('fully outside the canvas after a top-left anchored 21:9: handles and picture not dimmed, selected or deselected (#1002)', async () => {
+    await resizeTo(page, initial);
+    await resizeTo(page, narrow, 'top-left');
     for (const [fx, fy] of [[0, 0], [1, 1], [0.5, 0.5]]) assert(!(await inFrame(page, picture.id, fx, fy)), 'the picture is not fully outside');
     await clickEmpty(page);
     await clickPicture(page, picture.id);
@@ -528,20 +552,19 @@ async function checks(engine, browser, [width, height]) {
     return note;
   });
   await step('two grouped pictures are selected together after a resize', async () => {
+    await resizeTo(page, initial, 'top-left');
     await upload(page, 1, NOISE);
     const [, second] = await pictures(page);
-    // Move the new picture off the first one so both can be clicked.
-    const from = await pointOn(page, second.id);
-    const zoom = (await board(page)).view.zoom;
-    await page.waitForTimeout(450);
-    await page.mouse.move(from.x, from.y);
-    await page.mouse.down();
-    await page.mouse.move(from.x + 200 * zoom, from.y + 200 * zoom, { steps: 6 });
-    await page.mouse.move(from.x + 400 * zoom, from.y + 400 * zoom, { steps: 6 });
-    await page.mouse.up();
+    // Both pictures must be clickable: when the new one landed on the first, move it off by its own height.
+    const [first, added] = (await pictures(page));
+    if (first.x < added.x + added.width && added.x < first.x + first.width && first.y < added.y + added.height && added.y < first.y + first.height) {
+      await movePicture(page, added.id, 0, added.height + 100);
+    }
+    await recenter(page);
     await clickEmpty(page);
     await clickPicture(page, picture.id);
     const other = await pointOn(page, second.id);
+    assert(other, 'no reachable point on the second picture');
     await page.waitForTimeout(450);
     await page.keyboard.down('Shift');
     await page.mouse.click(other.x, other.y);
@@ -550,14 +573,14 @@ async function checks(engine, browser, [width, height]) {
     await page.waitForTimeout(300);
     const grouped = (await board(page)).nodes.filter((n) => n.groupId).map((n) => n.id);
     assert.deepEqual(grouped.sort(), [picture.id, second.id].sort(), 'the two pictures were not grouped');
-    await resizeTo(page, larger);
+    await resizeTo(page, smaller);
     await clickEmpty(page);
     await clickPicture(page, picture.id);
-    await expectSelected(page, grouped, 'group after grow');
-    await resizeTo(page, smaller, 'bottom-right');
+    await expectSelected(page, grouped, 'group after shrink');
+    await resizeTo(page, initial, 'bottom-right');
     await clickEmpty(page);
     await clickPicture(page, second.id);
-    await expectSelected(page, grouped, 'group after anchored shrink');
+    await expectSelected(page, grouped, 'group after anchored grow');
   });
 
   await page.screenshot({ path: path.join(OUT, `${engine}-${viewport}.png`) });
