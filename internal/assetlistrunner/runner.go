@@ -694,6 +694,10 @@ func (runner *Runner) openTurn(
 		ListID:       run.ListID,
 		ItemID:       item.ID,
 		Continuation: runner.continuationText(item, workRound),
+		// The person returned the item: its first rework turn is theirs, so
+		// the self-check limits count from it (#962). The later rounds of the
+		// same rework run on their own and do not.
+		PersonInitiated: item.ReturnReason != "" && workRound <= 1,
 	})
 	if err != nil {
 		if transientTurnError(err) {

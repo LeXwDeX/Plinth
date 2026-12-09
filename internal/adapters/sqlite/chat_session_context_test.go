@@ -60,7 +60,7 @@ func TestMigration0065UpgradesExistingSessionsWithoutContext(t *testing.T) {
 		`ALTER TABLE generation_artifact_claims DROP COLUMN same_bytes_as`,
 		`ALTER TABLE go_chat_turns DROP COLUMN end_reason`,
 		`ALTER TABLE skill_run_steps DROP COLUMN replacement_asset_id`, `ALTER TABLE skill_run_steps DROP COLUMN review_findings_json`,
-		`ALTER TABLE go_chat_messages DROP COLUMN multiview`,
+		`ALTER TABLE go_chat_messages DROP COLUMN server_generated`, `ALTER TABLE go_chat_messages DROP COLUMN multiview`,
 		`DROP TABLE IF EXISTS model_delivery_auto_completions`,
 		`DROP TABLE IF EXISTS model_delivery_auto_completion_watermark`,
 		`ALTER TABLE authentication_users DROP COLUMN project_group_key`,

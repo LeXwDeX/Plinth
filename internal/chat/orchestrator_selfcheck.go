@@ -13,7 +13,6 @@ import (
 	"sort"
 	"strconv"
 	"strings"
-	"time"
 )
 
 type selfCheckPromptEntry struct {
@@ -49,14 +48,9 @@ func (orchestrator *Orchestrator) selfCheckPrompt(ctx context.Context, ownerID, 
 	}
 	background := backgroundResultTasks(history)
 	// The Schema's round, render and correction limits are per message of the
-	// person (#873): the line shows what is left since the latest one.
-	var since time.Time
-	for index := len(history) - 1; index >= 0; index-- {
-		if history[index].Role == orchestrator.schema.Roles.User {
-			since = history[index].CreatedAt
-			break
-		}
-	}
+	// person (#873): the line shows what is left since the latest one. A
+	// message the server wrote (a list item's turn) is not the person's (#962).
+	since := SelfCheckSince(history, orchestrator.schema.Roles.User)
 	entries := make([]selfCheckPromptEntry, 0, len(tasks))
 	for _, task := range tasks {
 		record := byTask[task.TaskID]

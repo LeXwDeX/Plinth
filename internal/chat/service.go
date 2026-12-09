@@ -1564,6 +1564,10 @@ func (service *Service) startTurnOnce(
 		ImageURLs: append([]string(nil), command.ImageURLs...),
 		Multiview: command.Options.Multiview,
 		CreatedAt: now,
+		// A turn the service starts itself (a list item's, #962) carries text
+		// nobody wrote: it never starts a new self-check count, unless a person
+		// caused it (a returned item's rework).
+		ServerGenerated: serverOptions != nil && !serverOptions.PersonInitiated,
 	}
 	assistant := Message{
 		ID:        service.newID("message"),
@@ -1733,8 +1737,9 @@ const selfCheckTurnPage = 8
 
 // SelfCheckTurnStart returns when the person's latest message of the session
 // was created: the point the self-check round, render and correction limits
-// count from (#873). Zero means the session has none, so the whole record
-// counts. A missing or foreign session is ErrSessionNotFound.
+// count from (#873). A message the service wrote itself, such as a production
+// list runner's item turn, is not the person's (#962). Zero means the session
+// has none, so the whole record counts. A missing or foreign session is ErrSessionNotFound.
 func (service *Service) SelfCheckTurnStart(ctx context.Context, ownerID, sessionID string) (time.Time, error) {
 	query := MessageListQuery{Limit: selfCheckTurnPage}
 	for {
@@ -1743,7 +1748,7 @@ func (service *Service) SelfCheckTurnStart(ctx context.Context, ownerID, session
 			return time.Time{}, err
 		}
 		for index := len(page.Messages) - 1; index >= 0; index-- {
-			if page.Messages[index].Role == service.userRole {
+			if page.Messages[index].Role == service.userRole && !page.Messages[index].ServerGenerated {
 				return page.Messages[index].CreatedAt, nil
 			}
 		}

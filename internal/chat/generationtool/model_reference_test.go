@@ -466,6 +466,49 @@ func TestSelfCheckRoundLimitCountsFromTheLatestUserMessage(t *testing.T) {
 	}
 }
 
+// #962: the text the production-list runner composes for each item turn is a
+// user-role message nobody wrote. It does not start a new count, so an item
+// that runs on its own cannot check and correct without a limit; the person's
+// next message still does.
+func TestSelfCheckRoundLimitIgnoresServerGeneratedMessages(t *testing.T) {
+	glb := reviewModelGLB(t, 1, 1)
+	gateway := newReviewGateway(referenceTask("task-a", "owner-a", "session-a", glb))
+	assets := newReviewAssets(map[generation.AssetID][]byte{"task-a-glb": glb})
+	pictures := &reviewPictures{pictures: map[string][]byte{"ref-asset": referencePNG(t, 32, 32)}}
+	store := newReviewSelfCheckStore()
+	executor := referenceExecutor(t, gateway, assets, pictures, store, nil)
+	schema := executorSelfCheckSchema(t)
+	userRole := "user"
+	personAt := time.Now().Add(-time.Hour)
+	inspect := func(history ...chat.Message) chat.ToolResult {
+		t.Helper()
+		command := reviewCommand("inspect_model", `{"model":"task-a"}`)
+		command.History = history
+		result, err := executor.InspectModel(context.Background(), command)
+		if err != nil {
+			t.Fatal(err)
+		}
+		return result
+	}
+	person := chat.Message{Role: userRole, CreatedAt: personAt}
+	for round := 1; round <= schema.Limits.MaxRoundsPerResult; round++ {
+		if result := inspect(person); result.Error != "" {
+			t.Fatalf("round %d of the person's message refused: %+v", round, result)
+		}
+	}
+	// The runner's continuation arrives after the limit was used up.
+	continuation := chat.Message{Role: userRole, CreatedAt: time.Now(), ServerGenerated: true}
+	over := inspect(person, chat.Message{Role: "assistant", CreatedAt: personAt.Add(time.Minute)}, continuation)
+	if over.Error == "" || !strings.Contains(over.Error, "自检上限") {
+		t.Fatalf("a server-generated message reset the round limit: %+v", over)
+	}
+	// Only the person's next message opens a fresh allowance.
+	again := chat.Message{Role: userRole, CreatedAt: time.Now().Add(time.Second)}
+	if result := inspect(person, continuation, again); result.Error != "" {
+		t.Fatalf("the person's next message did not reset the limit: %+v", result)
+	}
+}
+
 func executorSelfCheckSchema(t *testing.T) catalog.ChatSelfCheckSchema {
 	t.Helper()
 	product, err := catalog.LoadDefault()

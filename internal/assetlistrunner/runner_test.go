@@ -6,6 +6,7 @@ import (
 	"errors"
 	"fmt"
 	"log/slog"
+	"slices"
 	"strings"
 	"testing"
 	"time"
@@ -248,7 +249,9 @@ type fakeChat struct {
 	tasks         map[string][]generation.Task
 	messages      map[string]chat.Message
 	continuations []string
-	nextID        int
+	// personInitiated is the PersonInitiated flag of each started turn (#962).
+	personInitiated []bool
+	nextID          int
 }
 
 func newFakeChat(runs *fakeRuns, now time.Time) *fakeChat {
@@ -315,6 +318,7 @@ func (chatService *fakeChat) StartItemTurn(
 	}
 	chatService.turns[input.SessionID] = append(chatService.turns[input.SessionID], turn)
 	chatService.continuations = append(chatService.continuations, input.Continuation)
+	chatService.personInitiated = append(chatService.personInitiated, input.PersonInitiated)
 	return chat.Message{ID: turn.AssistantMessageID, SessionID: input.SessionID, Role: "assistant"}, options, nil
 }
 
@@ -652,6 +656,9 @@ func TestAdvanceClaimsOneItemCreatesItsSessionAndSchedulesTheFirstTurn(t *testin
 		t.Fatalf("recorded turn = %q round %d; want %q round 1",
 			first.LastTurnMessageID, first.Round, command.AssistantMessageID)
 	}
+	if !slices.Equal(fixture.chat.personInitiated, []bool{false}) {
+		t.Fatalf("personInitiated = %v; want a plain item turn left as the server's", fixture.chat.personInitiated)
+	}
 	if len(fixture.chat.continuations) != 1 ||
 		!strings.Contains(fixture.chat.continuations[0], "角色") ||
 		!strings.Contains(fixture.chat.continuations[0], "描述 角色") ||
@@ -686,6 +693,10 @@ func TestAdvanceClaimsAReturnedItemWithItsReworkReason(t *testing.T) {
 	}
 	if len(fixture.chat.continuations) != 1 {
 		t.Fatalf("continuations = %q; want one rework turn", fixture.chat.continuations)
+	}
+	// The person returned the item, so its rework turn is theirs (#962).
+	if !slices.Equal(fixture.chat.personInitiated, []bool{true}) {
+		t.Fatalf("personInitiated = %v; want the rework turn marked as the person's", fixture.chat.personInitiated)
 	}
 	// {round} in the rework copy is the rework ordinal (return_count), not the
 	// item's whole-life Agent round.
@@ -728,6 +739,11 @@ func TestAdvanceGivesAReturnedItemAFullRoundAllowance(t *testing.T) {
 	// (and last) round of this work session, not round_limit.
 	fixture.advance(t)
 	second := fixture.item(t, "aitem_1")
+	// The second round of the rework runs on its own: it must not reset the
+	// self-check count again (#962).
+	if !slices.Equal(fixture.chat.personInitiated, []bool{true, false}) {
+		t.Fatalf("personInitiated = %v; want only the first rework round marked", fixture.chat.personInitiated)
+	}
 	if second.State != assetlist.StateWorking || second.WorkRound != 2 || second.Round != 4 {
 		t.Fatalf("second rework round = %+v; want working work round 2 (item round 4)", second)
 	}

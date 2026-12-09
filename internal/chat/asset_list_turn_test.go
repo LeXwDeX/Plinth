@@ -6,6 +6,7 @@ import (
 	"errors"
 	"strings"
 	"testing"
+	"time"
 
 	"github.com/LeXwDeX/Plinth/internal/assetlist"
 	"github.com/LeXwDeX/Plinth/internal/chat"
@@ -463,5 +464,92 @@ func TestStartItemTurnSurfacesAnUnresolvableReference(t *testing.T) {
 	_, _, err := service.StartItemTurn(context.Background(), itemTurnInput("go"))
 	if err == nil || !strings.Contains(err.Error(), "reference store unavailable") {
 		t.Fatalf("error = %v", err)
+	}
+}
+
+// The self-check limits count from the person's latest message (#873). The
+// text the production-list runner composes for each item turn is stored as a
+// user message too, but nobody wrote it: it must not move the start (#962).
+func TestSelfCheckTurnStartIgnoresServerStartedItemTurns(t *testing.T) {
+	repository := newItemTurnRepository()
+	service := newItemTurnService(t, itemTurnRunsWith(workingItemTurnItem()), repository)
+	ctx := context.Background()
+	personAt := time.Date(2026, 7, 26, 9, 0, 0, 0, time.UTC)
+	repository.messages[itemTurnSessionID] = []chat.Message{{
+		ID: "person-1", SessionID: itemTurnSessionID, Role: "configured-user",
+		Content: "做这个清单项", CreatedAt: personAt,
+	}}
+
+	assistant, _, err := service.StartItemTurn(ctx, itemTurnInput("继续第 1 步"))
+	if err != nil {
+		t.Fatal(err)
+	}
+	stored := repository.messages[itemTurnSessionID]
+	if len(stored) != 3 || stored[1].Role != "configured-user" || !stored[1].ServerGenerated {
+		t.Fatalf("the item turn's user message is not marked server-generated: %+v", stored)
+	}
+	since, err := service.SelfCheckTurnStart(ctx, itemTurnOwnerID, itemTurnSessionID)
+	if err != nil || !since.Equal(personAt) {
+		t.Fatalf("since = %v, %v; want the person's message at %v, not the runner's continuation", since, err, personAt)
+	}
+
+	// The person writes in the item's session once the turn is over: that
+	// message starts the count again.
+	if err := repository.UpdateTurnState(ctx, assistant.ID, "configured-turn-done", "", personAt); err != nil {
+		t.Fatal(err)
+	}
+	next, err := service.StartTurn(ctx, chat.StartTurn{OwnerID: itemTurnOwnerID, SessionID: itemTurnSessionID, Content: "再查一轮"})
+	if err != nil {
+		t.Fatal(err)
+	}
+	stored = repository.messages[itemTurnSessionID]
+	if len(stored) != 5 || stored[3].ServerGenerated || next.ID != stored[4].ID {
+		t.Fatalf("the person's message is marked server-generated: %+v", stored)
+	}
+	since, err = service.SelfCheckTurnStart(ctx, itemTurnOwnerID, itemTurnSessionID)
+	if err != nil || !since.Equal(stored[3].CreatedAt) {
+		t.Fatalf("since = %v, %v; want the person's new message at %v", since, err, stored[3].CreatedAt)
+	}
+}
+
+// A session the runner drove from its first turn has no message of a person:
+// the whole record counts, as for a session without any user message.
+func TestSelfCheckTurnStartWithOnlyServerMessagesCountsTheWholeRecord(t *testing.T) {
+	repository := newItemTurnRepository()
+	service := newItemTurnService(t, itemTurnRunsWith(workingItemTurnItem()), repository)
+	ctx := context.Background()
+	if _, _, err := service.StartItemTurn(ctx, itemTurnInput("继续第 1 步")); err != nil {
+		t.Fatal(err)
+	}
+	since, err := service.SelfCheckTurnStart(ctx, itemTurnOwnerID, itemTurnSessionID)
+	if err != nil || !since.IsZero() {
+		t.Fatalf("since = %v, %v; want zero", since, err)
+	}
+}
+
+// The turn that reworks an item the person returned is the person's doing
+// (#962): its message starts the self-check count again, unlike a plain
+// continuation.
+func TestSelfCheckTurnStartCountsFromAPersonInitiatedItemTurn(t *testing.T) {
+	repository := newItemTurnRepository()
+	service := newItemTurnService(t, itemTurnRunsWith(workingItemTurnItem()), repository)
+	ctx := context.Background()
+	personAt := time.Date(2026, 7, 26, 9, 0, 0, 0, time.UTC)
+	repository.messages[itemTurnSessionID] = []chat.Message{{
+		ID: "person-1", SessionID: itemTurnSessionID, Role: "configured-user",
+		Content: "做这个清单项", CreatedAt: personAt,
+	}}
+	input := itemTurnInput("返工：风格不对")
+	input.PersonInitiated = true
+	if _, _, err := service.StartItemTurn(ctx, input); err != nil {
+		t.Fatal(err)
+	}
+	stored := repository.messages[itemTurnSessionID]
+	if len(stored) != 3 || stored[1].ServerGenerated {
+		t.Fatalf("a rework turn's message is marked server-generated: %+v", stored)
+	}
+	since, err := service.SelfCheckTurnStart(ctx, itemTurnOwnerID, itemTurnSessionID)
+	if err != nil || !since.Equal(stored[1].CreatedAt) || since.Equal(personAt) {
+		t.Fatalf("since = %v, %v; want the rework message at %v", since, err, stored[1].CreatedAt)
 	}
 }

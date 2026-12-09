@@ -103,7 +103,7 @@ func (r *Repository) BranchSession(ctx context.Context, request chat.BranchReque
 		if err != nil {
 			return chat.Session{}, err
 		}
-		_, err = tx.ExecContext(ctx, `INSERT INTO go_chat_messages(id,session_id,role,content,image_urls,tool_calls,attachments,multiview,created_at) SELECT ?,?,role,content,image_urls,tool_calls,?,multiview,created_at FROM go_chat_messages WHERE id=? AND session_id=?`, request.NewID("message"), request.NewSessionID, attachments, message.id, request.SessionID)
+		_, err = tx.ExecContext(ctx, `INSERT INTO go_chat_messages(id,session_id,role,content,image_urls,tool_calls,attachments,multiview,server_generated,created_at) SELECT ?,?,role,content,image_urls,tool_calls,?,multiview,server_generated,created_at FROM go_chat_messages WHERE id=? AND session_id=?`, request.NewID("message"), request.NewSessionID, attachments, message.id, request.SessionID)
 		if err != nil {
 			return chat.Session{}, fmt.Errorf("copy branch message: %w", err)
 		}
