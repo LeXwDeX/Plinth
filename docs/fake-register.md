@@ -996,9 +996,9 @@
 #### `meshy-openapi-v1/rigging-failed-oversize` · state-machine · real
 
 - 端点：`POST /rigging`、`GET /rigging/{id}`
-- 行为：约 60 万三角形（30 万面 quad 的 Remesh 来源）的输入在提交时被受理（202，文档写 400），任务运行到约 10% 后以 FAILED、task_error.type=invalid_input 结束；fake 对超过官方现行限制 380000 三角形的来源复现这一行为，限制以下的来源绑骨成功。
+- 行为：约 60 万三角形（30 万面 quad 的 Remesh 来源）的输入在提交时被受理（202，文档写 400），任务运行到约 10% 后以 FAILED、task_error.type=invalid_input 结束。
 - 样本：`internal/testutil/fakeupstream/meshy/openapi-v1/testdata/meshy-openapi-v1-rigging.candidate.json`（2026-10-29，captured，app_revision `unknown`，catalog_revision `unknown`）
-- 备注：采集（2026-10-29）时官方页写的限制是 32 万面；2026-11-25 文档写 38 万三角形以上提交即答 400，2026-12-09（#1063）复核 v1 Rigging 页与 v2 OpenAPI（RiggingRequest 的 input_task_id、model_url）均写 at most 380,000 triangles（a quad counts as 2）、超过答 400，与 2026-10-29 实测（受理后 FAILED）不同，保留实测。实测只有约 60 万三角形这一个点，32 万到 38 万之间的行为没有实测，fake 取文档的 38 万，不留 32 万。
+- 备注：采集（2026-10-29）时官方页写的限制是 32 万面；2026-11-25 文档写 38 万三角形以上提交即答 400，2026-12-09（#1063）复核 v1 Rigging 页（input_task_id、model_url）与 v2 文档均写 at most 380,000 triangles（a quad counts as 2）、超过答 400（v2 OpenAPI 原件的 RiggingRequest 两个字段都写该上限、只在 model_url 写 400，input_task_id 超限的 400 见 v2 Rigging 页 llms-full 的参数说明与 Failure modes），与 2026-10-29 实测（受理后 FAILED）不同，保留实测。实测只有约 60 万三角形这一个点，32 万到 38 万之间的行为没有实测，fake 取文档的 38 万，不留 32 万：fake 对超过 380000 三角形的来源复现上述受理后 FAILED、限制以下的来源绑骨成功，这条阈值按文档构造，不是实测。
 
 #### `meshy-openapi-v1/poll-failed-other-kinds` · state-machine · constructed
 
@@ -1587,7 +1587,7 @@
 - 依据：https://docs.meshy.ai/api/v2/rigging.md（Rigging API 的 400、404 错误说明（2026-12-09 读取，#945）（各端点页面由小模型摘要，只作对照，字段以 OpenAPI 原件为准））
 - 核对日期：2026-12-09
 - 没有真实样本的原因：没有真实请求过这些来源；错误码与文案多为构造（页面只列出码与原因），面数为 fake 的估算
-- 备注：绑骨来源面数上限 2026-12-09（#1063）按 OpenAPI v2 原件复核：RiggingRequest.input_task_id 与 model_url 都写 at most 380,000 triangles（a quad counts as 2），model_url 超过答 400；fake 的 380000 与之一致，只对 input_task_id 来源按估算面数判（quad 来源 190000 面恰为 380000 三角形放行、190001 面起拒绝），model_url 的模型字节不解析、不判面数。
+- 备注：绑骨来源面数上限 2026-12-09（#1063）按 OpenAPI v2 原件复核：RiggingRequest.input_task_id 与 model_url 都写 at most 380,000 triangles（a quad counts as 2），model_url 超过答 400；v2 Rigging 页（llms-full 的参数说明与 Failure modes）对 input_task_id 也写超过答 400，但没有给出错误码；fake 的 380000 与之一致，只对 input_task_id 来源按估算面数判（quad 来源 190000 面恰为 380000 三角形放行、190001 面起拒绝），model_url 的模型字节不解析、不判面数。
 
 #### `meshy-openapi-v2/motion-v1-source` · other · gap
 

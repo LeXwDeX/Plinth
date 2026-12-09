@@ -10,9 +10,9 @@ import (
 
 // SourceModelLimit declares, once, how many triangles the 3D model a step
 // takes as its source may have (#103, #121). Meshy documents Rigging as taking
-// "up to 320,000 faces" without defining a face; Plinth counts triangles, the
-// conservative reading, because one quad is two triangles. CountBasis
-// therefore only accepts "triangles".
+// "at most 380,000 triangles (a quad counts as 2)" (read 2026-12-09, #1063);
+// Plinth counts triangles, one quad being two. CountBasis therefore only
+// accepts "triangles".
 //
 // It is the only place the number is written. The Provider Adapter measures a
 // frozen source against it before submission, the Processing Plan checks a

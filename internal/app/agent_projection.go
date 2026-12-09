@@ -143,7 +143,7 @@ func agentOfferingKnowledge(knowledge *schema.OfferingKnowledge) *agentOfferingK
 
 // agentChainLimitView is one later step's source limit seen from the step that
 // produces its model. Compatible lists, per topology, the largest target face
-// count that still fits ("quad ≤ 160000 / triangle ≤ 320000"); it comes from
+// count that still fits ("quad ≤ 190000 / triangle ≤ 380000"); it comes from
 // the Schema's declared limit and face-to-triangle factors, not from text.
 type agentChainLimitView struct {
 	NextCapability string `json:"next_capability"`

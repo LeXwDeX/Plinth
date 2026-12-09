@@ -24,7 +24,7 @@ func TestProcessingPlanRefusalShowsTheSchemaReasonOnlyWhenItHasOne(t *testing.T)
 	}
 	server := &Server{application: product.Application()}
 	messages := product.Application().Runtime.GenerationMessages
-	reason := messages.PlanSourceFaceLimitRefusal("Meshy Remesh", "Meshy Rigging", 600000, 320000, "quad ≤ 160000 / triangle ≤ 320000")
+	reason := messages.PlanSourceFaceLimitRefusal("Meshy Remesh", "Meshy Rigging", 600000, 380000, "quad ≤ 190000 / triangle ≤ 380000")
 	if reason == nil {
 		t.Fatal("the default Catalog has no plan refusal text")
 	}
@@ -38,7 +38,7 @@ func TestProcessingPlanRefusalShowsTheSchemaReasonOnlyWhenItHasOne(t *testing.T)
 		UserFacing bool   `json:"user_facing"`
 	}
 	if recorder.Code != http.StatusBadRequest || json.Unmarshal(recorder.Body.Bytes(), &body) != nil || body.Code != "invalid_input" ||
-		!body.UserFacing || !strings.Contains(body.Detail, "600000") || !strings.Contains(body.Detail, "quad ≤ 160000 / triangle ≤ 320000") {
+		!body.UserFacing || !strings.Contains(body.Detail, "600000") || !strings.Contains(body.Detail, "quad ≤ 190000 / triangle ≤ 380000") {
 		t.Fatalf("status=%d body=%s", recorder.Code, recorder.Body.String())
 	}
 
