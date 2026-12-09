@@ -101,6 +101,37 @@ export function needsClickDeclaration({ shape, ancestors, mode, retryThreeD = tr
   return startsThreeD(ancestors, retryThreeD) && mode !== 'manual';
 }
 
+/**
+ * 这次动作会不会发起一轮 Agent（#1020）：say 与 choose 一定会；click 点到「重新生成」（`chat-regenerate`）或选择卡的
+ * 「确认」「用默认」（`chat-choice-confirm`、`chat-choice-default`，与 choose 是同一个动作）才算，读不出按钮（ancestors 为 null）
+ * 按会处理。ancestors 是按钮自己到对话栏的 data-testid 链。
+ */
+const AGENT_TURN_STARTS = ['chat-regenerate', 'chat-choice-confirm', 'chat-choice-default'];
+export function startsAgentTurn({ clickButton = false, ancestors = [] } = {}) {
+  if (!clickButton) return true;
+  if (!Array.isArray(ancestors)) return true;
+  return ancestors.some((id) => AGENT_TURN_STARTS.includes(id));
+}
+
+/**
+ * 发起 Agent 轮次前的批准方式检查（#1020）：Agent 在一轮里自己选 Offering、准备付费步骤，非手工方式下这些步骤（3D 也在内）
+ * 不出批准卡就提交，批准卡上的声明守卫拦不到。所以真实目标上（不是 fake 或 mixed）会话必须是手工批准：init 设手工失败、
+ * 读不出批准方式或读出的不是 manual，都在发起前拒绝。这是验收脚本（操作者工具）的守卫，不限制产品用户；fake、mixed 不拦。
+ * status 是 GET 批准方式的 HTTP 状态（请求没发出去传 0）。返回拒绝原因（含改用手工方式的一步办法），空串表示放行。
+ */
+export function agentTurnRefusal({ shape, status, mode, initFailed = false }) {
+  if (shape === 'fake' || shape === 'mixed') return '';
+  let reason = '';
+  if (initFailed) reason = 'init could not set this session to manual approval';
+  else if (status !== 200) reason = `the session's approval mode cannot be read (HTTP ${status || 'no response'})`;
+  else if (mode !== 'manual') reason = `the session's approval mode is "${mode || 'unknown'}", not manual`;
+  if (!reason) return '';
+  const fix = initFailed ? 'run init again for a new manual-approval session'
+    : 'switch this session to manual approval (the approval-mode menu in the chat column), or run init for a new manual-approval session';
+  return `${reason}; on a real target an Agent turn (say, choose, regenerate) must run in a manual-approval session so every paid step `
+    + `waits for an approval card — ${fix}, then rerun`;
+}
+
 /** 命令行里的 `--live-issue` 与 `--live-register`（可重复，`--k v` 与 `--k=v` 都认），按 live_guard.py 的写法转交；没有值的不转。 */
 export function declarationArguments(argv) {
   const out = [];

@@ -51,6 +51,11 @@
 //   之后不再出批准卡」的控件（三视图卡多视图 3D 与转 3D、上传多视角确认、制作计划卡批准与继续、资产清单开始制作与继续、结果卡转 3D
 //   与转高斯点云）时，先读会话批准方式：手工方式下点击只备好一张卡，批准另有守卫；非手工或读不出时点击本身须有同样的声明。3D 结果
 //   的重抽与 3D 失败任务的重试在手工方式下第二次点击即提交、不出卡，任何批准方式都须声明；读不出按钮按 3D 处理。2D 卡、拒绝、对话与 fake、mixed 形态不受影响。
+//   发起 Agent 轮次（say、choose、click --button 点到「重新生成」、选择卡的「确认」「用默认」或读不出的按钮）前，真实目标上会话须是手工批准：Agent 准备的付费步骤
+//   在非手工方式下不出批准卡就提交，上面的守卫拦不到。init 设手工失败、读不出批准方式或读出的不是 manual，都不发这一轮，记 ALERT
+//   （写明原因与改用手工方式的一步办法）并以退出码 2 结束；fake、mixed 形态不查。这是验收脚本的守卫，不限制产品用户。
+//   已知限制：卡片类别取自前端 data-domain，Tripo 多视图（image-to-multiview、edit-multiview）与 Meshy repair-printability 被标成
+//   image，批准它们不会被要求声明（#1028 跟进）；卡片 DOM 不带 Offering，脚本侧按显示文字补判会误判同家的 2D 卡，所以不补。
 // 输出：OUT（环境变量或 --out，缺省系统临时目录 plinth-prod-long-*）下的截图（时间戳命名）、log.jsonl、state.json。
 // 不打印口令、Cookie 或签名 URL；资产 URL 只记路径。退出码：0 正常，1 本步出现 FAIL/ALERT，2 被拒绝或用法错误。
 import crypto from 'node:crypto';
@@ -58,7 +63,7 @@ import fs from 'node:fs';
 import os from 'node:os';
 import path from 'node:path';
 import { resolvePlaywright } from './browser_matrix/lib.mjs';
-import { approvalGuard, minimumWaitMs, needsClickDeclaration, needsDeclaration, quoteOf, skillRowIndex, taskStartsThreeD } from './prod-long-run-lib.mjs';
+import { agentTurnRefusal, approvalGuard, minimumWaitMs, needsClickDeclaration, needsDeclaration, quoteOf, skillRowIndex, startsAgentTurn, taskStartsThreeD } from './prod-long-run-lib.mjs';
 
 // ---------------------------------------------------------------- arguments and gate
 function parseArgs(argv) {
@@ -468,10 +473,12 @@ async function cmdInit(title) {
   if (![200, 201].includes(status) || !body.id) throw new Error(`create session ${status}`);
   const sid = body.id;
   const [approvalStatus, approval] = await api('PUT', `/api/v1/chat/sessions/${sid}/approval`, { approvalMode: 'manual' });
-  if (approvalStatus !== 200 || approval.approvalMode !== 'manual') {
+  const manual = approvalStatus === 200 && approval.approvalMode === 'manual';
+  if (!manual) {
     note('ALERT', 'set manual approval', `HTTP ${approvalStatus} mode=${approval.approvalMode}; do not send generation requests to this session`);
   } else note('PASS', 'session created and set to manual approval', sid);
   state.sessions[sessionName] = sid;
+  state.manualFailed = { ...(state.manualFailed || {}), [sid]: !manual }; // #1020: say/choose/regenerate refuse on a real target
   state.startedAt ||= new Date().toISOString();
   saveState();
   await openSession(sid);
@@ -581,7 +588,26 @@ async function bounce(sid, how) {
   return { how, before, after, lost };
 }
 
+/**
+ * #1020: on a real target an Agent turn (say, choose, 「重新生成」) runs only in a manual-approval session: in another mode the
+ * steps the Agent prepares (3D included) start without an approval card, out of reach of the declaration guard. Refused turns
+ * send nothing, log an ALERT with the one-step fix and end the process with exit code 2. fake and mixed shapes are not checked.
+ */
+let turnRefused = false;
+async function agentTurnRefused(sid, content) {
+  if (shape === 'fake' || shape === 'mixed') return false; // not checked, so no read
+  const [status, body] = await api('GET', `/api/v1/chat/sessions/${sid}/approval`).catch(() => [0, {}]);
+  const reason = agentTurnRefusal({ shape, status, mode: String(body?.approvalMode || ''), initFailed: state.manualFailed?.[sid] === true });
+  if (!reason) return false;
+  turnRefused = true;
+  console.error(`refusing: ${reason}`);
+  note('ALERT', 'Agent turn refused — the session is not in manual approval', reason);
+  record({ input: content, summary: 'turn refused: session not in manual approval', refusal: reason });
+  return true;
+}
+
 async function cmdSay(sid, content, options = {}) {
+  if (!options.clickButton && await agentTurnRefused(sid, content)) return; // say and choose always start an Agent turn
   await openSession(sid);
   let skillChip = '';
   if (options.skill) {
@@ -595,6 +621,13 @@ async function cmdSay(sid, content, options = {}) {
   if (options.clickButton) {
     const button = tid('studio-chat-column').first().getByRole('button', { name: String(options.clickButton) }).last();
     await button.scrollIntoViewIfNeeded().catch(() => {});
+    if (!await button.count().catch(() => 0)) {
+      // No such button (scrollIntoViewIfNeeded already waited for it): nothing is clicked; say so instead of reporting it
+      // as an unreadable (3D) control refused for want of a declaration.
+      note('FAIL', 'no button with that name in the chat column', String(options.clickButton));
+      record({ input: content, summary: 'click: no such button' });
+      return;
+    }
     // #1020: `click --button 批准` on an approval card is the same action as `approve`; it goes through the same guard.
     // A control that starts 3D with no approval card after it (automatic or review mode: 转 3D, 多视图 3D, 批准计划 …) needs
     // the declaration at the click; in a manual session such a click only prepares a card, and its approval is guarded.
@@ -606,23 +639,29 @@ async function cmdSay(sid, content, options = {}) {
       return { domain: card?.querySelector('[data-testid=studio-approval-kind]')?.getAttribute('data-domain') || '' };
     }).catch(() => UNREADABLE); // unreadable button: fail closed like an unreadable card (3D on a real target)
     let gate = approval;
+    let turnAncestors = approval === UNREADABLE ? null : []; // an approval-card button is not a regenerate; unreadable may be
     if (!gate) {
       const found = await button.evaluate((element) => {
         const ids = [];
         for (let node = element; node; node = node.parentElement) { const id = node.getAttribute?.('data-testid'); if (id) ids.push(id); }
         return { ids, retryTask: element.closest('[data-testid=chat-task-failure]')?.getAttribute('data-task-id') || '' };
       }).catch(() => null);
+      turnAncestors = found ? found.ids : null;
       if (!found) gate = UNREADABLE;
       else {
         const { ids: ancestors, retryTask } = found;
         // A failed task's retry is 3D when the task is (its Offering's Provider and capability); unknown counts as 3D.
         const retryThreeD = shape !== 'fake' && shape !== 'mixed' && ancestors.includes('chat-task-retry')
-          ? taskStartsThreeD((await sessionTasks(sid)).find((task) => task.id === retryTask)) : true;
-        const [modeStatus, modeBody] = needsClickDeclaration({ shape, ancestors, mode: 'unknown', retryThreeD }) ? await api('GET', `/api/v1/chat/sessions/${sid}/approval`) : [0, {}];
+          ? taskStartsThreeD((await sessionTasks(sid).catch(() => [])).find((task) => task.id === retryTask)) : true;
+        const [modeStatus, modeBody] = needsClickDeclaration({ shape, ancestors, mode: 'unknown', retryThreeD })
+          ? await api('GET', `/api/v1/chat/sessions/${sid}/approval`).catch(() => [0, {}]) : [0, {}];
         const mode = modeStatus === 200 ? String(modeBody.approvalMode || '') : '';
         if (needsClickDeclaration({ shape, ancestors, mode, retryThreeD })) gate = { domain: 'model', control: ancestors[0] || '' };
       }
     }
+    // #1020: 「重新生成」 and a choice card's 「确认」「用默认」 start an Agent turn like say and choose; on a real target they
+    // need a manual-approval session.
+    if (startsAgentTurn({ clickButton: true, ancestors: turnAncestors }) && await agentTurnRefused(sid, content)) return;
     if (gate) {
       const verdict = approvalDeclared(gate.domain);
       if (!verdict.allowed) {
@@ -1161,4 +1200,4 @@ if (consoleErrors.length || pageErrors.length) console.log(`console errors: ${[.
 for (let waited = 0; inflightWrites.size && waited < 60000; waited += 1000) await sleep(1000);
 if (inflightWrites.size) note('ALERT', 'write requests still open when the browser closed', [...inflightWrites].map((request) => `${request.method()} ${pathOnly(request.url())}`).join('; '));
 await ctx.close();
-process.exit(approvalRefused ? 2 : exitCode);
+process.exit(approvalRefused || turnRefused ? 2 : exitCode);

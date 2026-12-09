@@ -273,7 +273,9 @@ func TestDraftCommandReadsTheApplicationsRecords(t *testing.T) {
 	}
 	for _, name := range []string{"captured-tripo.candidate.json", "captured-tripo.policy.json", "captured-tripo.meta.json"} {
 		raw, _ := os.ReadFile(filepath.Join(out, name))
-		for _, secret := range []string{"alice", "example.org", "sk-live", "tripo.internal", "castle", "Bearer", "8080"} {
+		// The source port is checked with its colon: the candidate's sha256 and the capture timestamps are different on
+		// every run and a bare "8080" turns up in them now and then (seen in meta.json's candidate_sha256).
+		for _, secret := range []string{"alice", "example.org", "sk-live", "tripo.internal", "castle", "Bearer", ":8080"} {
 			if bytes.Contains(raw, []byte(secret)) {
 				t.Errorf("%s holds %q", name, secret)
 			}

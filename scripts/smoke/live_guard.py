@@ -343,7 +343,8 @@ def main(argv=None, environ=None):
     if bindings:
         for notice in real_endpoint_notices(arguments.provider, bindings):
             print(notice, file=sys.stderr)
-    else:
+    elif arguments.provider is None and not arguments.endpoint:
+        # Only an Agent-driven caller (no Provider, nothing bound) gets the "ticket to run" note, as refusal_message.
         print(ticket_note(declaration), file=sys.stderr)
     return 0
 

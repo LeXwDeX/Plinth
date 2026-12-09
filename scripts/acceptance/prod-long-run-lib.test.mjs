@@ -2,7 +2,7 @@
 import assert from 'node:assert/strict';
 import test from 'node:test';
 
-import { approvalGuard, declarationArguments, minimumWaitMs, needsClickDeclaration, needsDeclaration, quoteOf, skillRowIndex, startsThreeD, taskStartsThreeD } from './prod-long-run-lib.mjs';
+import { agentTurnRefusal, approvalGuard, declarationArguments, minimumWaitMs, needsClickDeclaration, needsDeclaration, quoteOf, skillRowIndex, startsAgentTurn, startsThreeD, taskStartsThreeD } from './prod-long-run-lib.mjs';
 
 test('skillRowIndex picks the row named 四视图, not the 三视图 row whose description mentions it', () => {
   const names = ['三视图', '四视图', '角色设定'];
@@ -161,4 +161,42 @@ test('taskStartsThreeD reads the Offering Provider and capability, and treats an
   assert.equal(taskStartsThreeD({ offering_id: 'matting/x/background-removal', capability: 'background-removal' }), false);
   assert.equal(taskStartsThreeD(undefined), true);
   assert.equal(taskStartsThreeD({ capability: 'text-to-image' }), true);
+});
+
+// #1020: on a real target an Agent turn (say, choose, 「重新生成」) only runs in a manual-approval session, where every paid
+// step the Agent prepares waits for an approval card (and a 3D card's approval is guarded); fake and mixed are not checked.
+test('startsAgentTurn: say and choose always, a click only on 「重新生成」, a choice card answer or an unreadable button', () => {
+  assert.equal(startsAgentTurn({}), true);
+  assert.equal(startsAgentTurn({ clickButton: false }), true);
+  assert.equal(startsAgentTurn({ clickButton: true, ancestors: ['chat-regenerate', 'chat-message', 'studio-chat-column'] }), true);
+  assert.equal(startsAgentTurn({ clickButton: true, ancestors: null }), true);
+  // the choice card's 「确认」 and 「用默认」 buttons answer the card like `choose`: the Agent turn goes on
+  assert.equal(startsAgentTurn({ clickButton: true, ancestors: ['chat-choice-confirm', 'chat-choice-card', 'studio-chat-column'] }), true);
+  assert.equal(startsAgentTurn({ clickButton: true, ancestors: ['chat-choice-default', 'chat-choice-card', 'studio-chat-column'] }), true);
+  assert.equal(startsAgentTurn({ clickButton: true, ancestors: [] }), false);
+  assert.equal(startsAgentTurn({ clickButton: true, ancestors: ['three-view-continue', 'studio-chat-column'] }), false);
+  assert.equal(startsAgentTurn({ clickButton: true, ancestors: ['chat-result-reroll', 'chat-model-results'] }), false);
+});
+
+test('agentTurnRefusal refuses a turn on a real target unless the session reads manual', () => {
+  assert.equal(agentTurnRefusal({ shape: 'live', status: 200, mode: 'manual' }), '');
+  assert.equal(agentTurnRefusal({ shape: 'unknown', status: 200, mode: 'manual' }), '');
+  const auto = agentTurnRefusal({ shape: 'live', status: 200, mode: 'auto' });
+  assert.match(auto, /approval mode is "auto", not manual/);
+  assert.match(auto, /switch this session to manual approval/);
+  assert.match(agentTurnRefusal({ shape: 'unknown', status: 200, mode: 'review' }), /"review", not manual/);
+  assert.match(agentTurnRefusal({ shape: 'live', status: 200, mode: '' }), /"unknown", not manual/);
+  assert.match(agentTurnRefusal({ shape: 'live', status: 404, mode: '' }), /cannot be read \(HTTP 404\)/);
+  assert.match(agentTurnRefusal({ shape: 'live', status: 0, mode: '' }), /cannot be read \(HTTP no response\)/);
+  // init could not set manual: refused even when the mode now reads manual; the fix is a new session
+  const failed = agentTurnRefusal({ shape: 'live', status: 200, mode: 'manual', initFailed: true });
+  assert.match(failed, /init could not set this session to manual approval/);
+  assert.match(failed, /run init again for a new manual-approval session/);
+});
+
+test('agentTurnRefusal does not check fake or mixed targets', () => {
+  for (const shape of ['fake', 'mixed']) {
+    assert.equal(agentTurnRefusal({ shape, status: 200, mode: 'auto' }), '');
+    assert.equal(agentTurnRefusal({ shape, status: 0, mode: '', initFailed: true }), '');
+  }
 });

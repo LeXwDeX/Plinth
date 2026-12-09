@@ -303,6 +303,12 @@ class StepEndpointCliTest(unittest.TestCase):
         self.assertEqual(code, 0, err)
         self.assertNotIn("not a bound", err)
 
+    def test_a_provider_bound_caller_with_no_steps_does_not_get_the_agent_driven_ticket_note(self):
+        # an official run that only sends free probes of a 3D Provider: declared for that Provider, not Agent-driven
+        code, _, err = self.run_cli([])
+        self.assertEqual(code, 0, err)
+        self.assertNotIn("not a bound", err)
+
     def test_an_uncovered_step_is_refused_by_name(self):
         code, _, err = self.run_cli(["--step-endpoint", "remesh:openapi-v1:POST /remesh"])
         self.assertEqual(code, 2)
