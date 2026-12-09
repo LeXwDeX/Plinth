@@ -36057,6 +36057,10 @@
                 {
                   "parameter": "source_url",
                   "operator": "present"
+                },
+                {
+                  "parameter": "topology",
+                  "operator": "absent"
                 }
               ],
               "message": "Meshy 不允许对保留了四边面的换贴图任务再做重拓扑。这个来源是用链接指向的模型做的换贴图任务，无法确认它是否保留了四边面；这一步没有提交，也没有扣积分。请改用本平台上已有的 GLB 模型重新换贴图后再重拓扑，或换一个来源。"

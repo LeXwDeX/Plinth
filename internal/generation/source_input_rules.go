@@ -76,10 +76,15 @@ func (m *Module) lineageRefused(ctx context.Context, rule schema.SourceInputRule
 		if !slices.Contains(through.Offerings, current.Offering.ID) {
 			return false, nil
 		}
-		next, named := frozen[through.Parameter].(string)
-		if !named || next == "" {
+		raw, present := frozen[through.Parameter]
+		if !present || raw == nil || raw == "" {
 			// Made from a file or a link, not from a Task: nothing before it.
 			return false, nil
+		}
+		next, named := raw.(string)
+		if !named {
+			// A source reference that is not a Task ID cannot be read.
+			return true, nil
 		}
 		aggregate, err := m.repository.Load(ctx, TaskID(next))
 		if errors.Is(err, RepositoryNotFound) {

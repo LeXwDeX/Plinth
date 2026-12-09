@@ -140,6 +140,10 @@ func TestMeshyRemeshRefusesARetextureThatKeptItsQuadsBeforeAnythingIsSent(t *tes
 		// A public URL may be an OBJ or FBX with quads: not confirmable.
 		{"a retexture of a model at a URL", []lineageStep{{"source", retexture, retextureURL}}, true, "链接"},
 		{"a retexture of a retexture of a model at a URL", last(append([]lineageStep{{"base", retexture, retextureURL}}, lineageStep{"source", retexture, fmt.Sprintf(retextureOf, "base")})), true, "链接"},
+		// A Remesh made from a link decides the mesh by its own topology: the link
+		// rule is about a Retexture made from a link, not a Remesh.
+		{"a retexture of a triangle remesh of a model at a URL", last(chain(`{"source_url":"https://example.test/a.obj","topology":"triangle","target_polycount":10000}`, remesh, 1)), false, ""},
+		{"a retexture of a quad remesh of a model at a URL", last(chain(`{"source_url":"https://example.test/a.obj","topology":"quad","target_polycount":10000}`, remesh, 1)), true, "四边面"},
 		// A lineage that cannot be read is refused on the conservative side.
 		{"a retexture whose source Task is gone", []lineageStep{{"source", retexture, fmt.Sprintf(retextureOf, "vanished")}}, true, "无法确认"},
 		{"a retexture whose own input cannot be read", []lineageStep{{"source", retexture, unreadableInput}}, true, "无法确认"},

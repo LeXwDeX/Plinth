@@ -59,7 +59,11 @@ func TestMeshyRemeshDeclaresTheRetextureQuadSourceRules(t *testing.T) {
 		quad.SourceConditions[1].Parameter != "should_remesh" || quad.SourceConditions[1].Operator != "not-equals" || string(quad.SourceConditions[1].Value) != `false` {
 		t.Fatalf("quad conditions = %+v", quad.SourceConditions)
 	}
-	if len(link.SourceConditions) != 1 || link.SourceConditions[0].Parameter != "source_url" || link.SourceConditions[0].Operator != "present" {
+	// The link rule is about a Retexture made from a link: a Remesh always carries
+	// topology and is judged by it, so topology absent keeps a Remesh made from a
+	// link out of it (a triangle Remesh of a link is not "a Retexture that kept its quads").
+	if len(link.SourceConditions) != 2 || link.SourceConditions[0].Parameter != "source_url" || link.SourceConditions[0].Operator != "present" ||
+		link.SourceConditions[1].Parameter != "topology" || link.SourceConditions[1].Operator != "absent" {
 		t.Fatalf("link conditions = %+v", link.SourceConditions)
 	}
 	if !strings.Contains(quad.Message, "无法确认") {

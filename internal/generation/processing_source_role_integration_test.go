@@ -101,7 +101,7 @@ func TestRetextureRejectsNonModelTaskOutput(t *testing.T) {
 	}
 	// Retexture takes GLB and glTF only (#1017), so the file type is refused where the
 	// asset is resolved; before it, the model-input check refused the role.
-	if _, err := prepare("splat-asset"); !schema.IsCode(err, generation.ErrUnsupportedModelInput) && !schema.IsCode(err, generation.ErrInvalidInput) {
+	if _, err := prepare("splat-asset"); !schema.IsCode(err, generation.ErrInvalidInput) {
 		t.Fatalf("Splat Task output was accepted as a model source: %v", err)
 	}
 	if count := preparedCount(); count != 0 {
