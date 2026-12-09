@@ -220,14 +220,18 @@ def main():
     # The script submits fixed Offerings itself (not an Agent), so the declaration is bound like an endpoint chain's:
     # each selected Provider's create endpoint (Catalog endpoint and api_version) must be listed by a declared entry
     # of that Provider, and the checkout's Catalog must be the target revision's.
-    bindings, unknown = [], []
+    # #1022: the Tripo Offering also makes the service send POST /models/convert for the exported formats; it is bound
+    # with the Provider's create call (declared, or only already-real entries list it: a NOTICE).
+    bindings, accompanying, unknown = [], [], []
     for provider in providers:
         found = l5_endpoints.live_endpoint(FORMAT_SETS[provider][0])
         if found is None:
             unknown.append(provider)
         else:
             bindings.append((provider, found[0], found[1], provider))
-    declaration, refusal = live_guard.check_argv(sys.argv[1:], os.environ, endpoints=bindings)
+            accompanying += [(provider, found[0], wanted, provider)
+                             for wanted in live_guard.accompanying_endpoints(FORMAT_SETS[provider][0])]
+    declaration, refusal = live_guard.check_argv(sys.argv[1:], os.environ, endpoints=bindings, accompanying=accompanying)
     problems = [refusal] if refusal else []
     if unknown:
         problems.append("refusing to run: cannot bind the declaration to the endpoint of " + ", ".join(unknown)
@@ -239,11 +243,12 @@ def main():
         print("\n".join(problems), file=sys.stderr)
         sys.exit(2)
     print("# real 3D declaration: Issue #" + str(declaration["issue"]) + ", "
-          + ", ".join(f"{provider} -> {endpoint}" for provider, _, endpoint, _ in bindings), flush=True)
+          + ", ".join(f"{provider} -> {endpoint}" for provider, _, endpoint, _ in bindings)
+          + "".join(f"; {provider} also sends {endpoint}" for provider, _, endpoint, _ in accompanying), flush=True)
     register = live_guard.load_register(live_guard.DEFAULT_REGISTER)
-    for provider, version, endpoint, _ in bindings:
+    for provider, version, endpoint, _ in bindings + accompanying:
         for label, ids in l5_endpoints.real_entries_on([(provider, version, endpoint)], provider, register).items():
-            print(f"NOTICE: {label}: its endpoint already has real register entries ({', '.join(ids)}); one API is "
+            print(f"NOTICE: {label}: {endpoint} already has real register entries ({', '.join(ids)}); one API is "
                   "walked once, so make sure this call is another Offering or parameter shape", flush=True)
     username = os.environ.get("ADMIN_USERNAME")
     password = os.environ.get("ADMIN_PASSWORD")

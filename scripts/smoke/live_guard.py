@@ -25,10 +25,18 @@ declaration is a ticket to run, not a bound on the calls: the scope is the decla
 control (approval mode, the user's consent); the guard only checks that the entries exist, are a 3D Provider's, are not
 real and are named by the Issue.
 
+A step can also send a paid call the service adds on its own: a Tripo generation Offering that exports formats makes
+the service send POST /models/convert after the create call (the Offering's provider_options.convert_endpoint). Such an
+accompanying endpoint is bound with the step (accompanying=): a declared, not yet real entry lists it, or register
+entries that are already `real` list it (then the run only prints a NOTICE: the register cannot say which Offering made
+them real); an endpoint no entry lists at all is refused. Shell entries that choose the model at run time (the L2 probe)
+pass --offering ID, which reads the create endpoint, the api version and the accompanying endpoint from the Catalog
+(#1022).
+
 Shell entries call the same checks:
 
   live_guard.py require [--provider P] [--endpoint "POST /path"] [--step-endpoint STEP:VERSION:"POST /path" ...]
-                        [--live-issue N] [--live-register ID ...]
+                        [--offering OFFERING_ID ...] [--live-issue N] [--live-register ID ...]
 """
 import argparse
 import json
@@ -41,6 +49,9 @@ sys.dont_write_bytecode = True
 
 REPO = os.path.dirname(os.path.dirname(os.path.dirname(os.path.abspath(__file__))))
 DEFAULT_REGISTER = os.path.join(REPO, "internal", "testutil", "fakeupstream", "register", "register.json")
+CATALOG_PATH = "internal/catalog/default_catalog.json"
+# Capabilities of the 2D picture steps of the 3D Providers: the 2D exception of AGENTS.md "真实调用须先问", no declaration.
+TWO_D_CAPABILITIES = ("text-to-image", "image-to-image")
 ISSUE_FLAG = "--live-issue"
 REGISTER_FLAG = "--live-register"
 ISSUE_VARIABLE = "ART_AI_LIVE_ISSUE"
@@ -177,15 +188,103 @@ def load_register(path):
         raise Refusal("cannot read the fake register (register.json)") from None
 
 
+# ------------------------------------------------------------------ the Catalog
+
+_CATALOG = []
+
+
+def catalog_offerings():
+    """id -> Offering of the checkout's default Catalog (read once)."""
+    if not _CATALOG:
+        found = {}
+
+        def walk(node):
+            if isinstance(node, dict):
+                if isinstance(node.get("id"), str) and "capability" in node and "/" in node["id"]:
+                    found[node["id"]] = node
+                for value in node.values():
+                    walk(value)
+            elif isinstance(node, list):
+                for value in node:
+                    walk(value)
+        try:
+            with open(os.path.join(REPO, *CATALOG_PATH.split("/")), encoding="utf-8") as handle:
+                walk(json.load(handle))
+        except (OSError, ValueError):
+            pass
+        _CATALOG.append(found)
+    return _CATALOG[0]
+
+
+def offering_endpoint(options, key="endpoint"):
+    """"POST /path" of a provider_options endpoint, or None when the Offering declares none."""
+    endpoint = (options or {}).get(key)
+    return "POST /" + endpoint.strip("/") if isinstance(endpoint, str) and endpoint.strip("/") else None
+
+
+def live_endpoint(offering_id):
+    """(api version or None, "POST /endpoint") a step of this Offering sends to create its upstream job, from the
+    Catalog's provider_options (endpoint, api_version); None when the Offering or its endpoint is unknown."""
+    options = (catalog_offerings().get(offering_id) or {}).get("provider_options") or {}
+    endpoint = offering_endpoint(options)
+    return (options.get("api_version") or None, endpoint) if endpoint else None
+
+
+def accompanying_endpoints(offering_id):
+    """["POST /path"] of the paid calls the service sends on its own after the create call of this Offering (#1022).
+    Only Tripo has one: a generation or processing Offering that exports formats sends POST /models/convert
+    (provider_options.convert_endpoint) for the selected formats; the Offering's public parameters make the main export
+    required, so every step of such an Offering is bound to it, whatever extra formats are chosen."""
+    options = (catalog_offerings().get(offering_id) or {}).get("provider_options") or {}
+    endpoint = offering_endpoint(options, "convert_endpoint")
+    return [endpoint] if endpoint else []
+
+
+def target_catalog_problem(environ, run=None):
+    """Why the checkout's Catalog may not be the target's (#1004): the bindings are read from this checkout, so when the
+    release tool names the target's revision (EXPECT_SHA) the Catalog file must be the same at that revision, or a step
+    could be bound to an endpoint or api_version the deployed service does not send. None when it is the same or no
+    revision is named (a direct run against a local stack)."""
+    revision = (environ.get("EXPECT_SHA") or "").strip()
+    if not revision:
+        return None
+    run = run or subprocess.run
+    try:
+        result = run(["git", "diff", "--quiet", revision, "--", CATALOG_PATH], cwd=REPO, capture_output=True, timeout=60)
+    except (OSError, subprocess.SubprocessError):
+        return "cannot compare the checkout's Catalog with the target revision (git is not usable)"
+    if result.returncode == 0:
+        return None
+    if result.returncode == 1:
+        return (f"the checkout's {CATALOG_PATH} differs from the target revision {revision[:12]}: the declaration would be "
+                "bound to endpoints the target may not send; check out the target revision first")
+    return f"cannot compare the checkout's Catalog with the target revision {revision[:12]} (fetch it first)"
+
+
+def offering_binding(offering_id):
+    """{"provider", "capability", "version", "create", "accompanying"} of a Catalog Offering, or None when the Catalog
+    does not know it. `create` is None for an Offering without a Catalog endpoint."""
+    offering = catalog_offerings().get(offering_id)
+    if offering is None:
+        return None
+    found = live_endpoint(offering_id)
+    return {"provider": offering.get("provider_id") or offering_id.split("/")[0], "capability": offering.get("capability"),
+            "version": found[0] if found else None, "create": found[1] if found else None,
+            "accompanying": accompanying_endpoints(offering_id)}
+
+
 # ------------------------------------------------------------------ the guard
 
 def declared_live_3d_problems(provider, endpoint, issue_ref, entry_ids, register_path=None, read_issue=None,
-                              endpoints=()):
+                              endpoints=(), accompanying=()):
     """Why the real 3D call is not declared: a list of problems, empty when it is. `provider` limits the entries
     to that Provider (None: any 3D Provider, for a script whose Agent picks the Offering); `endpoint` ("POST /path"),
     when given, must be one of each entry's endpoints. `endpoints` is a list of (label, api version or None,
 "POST /path"): every one must be an endpoint of at least one declared entry (of that api version when given), so the
-declaration covers each call the script will send. `read_issue(number)` returns the Issue body."""
+declaration covers each call the script will send. `accompanying` has the same items for the paid calls the service
+adds to a step by itself (Tripo's POST /models/convert, #1022): each must be listed by a declared entry, or by register
+entries that are already `real` (a NOTICE then, see real_endpoint_notices), else it is refused.
+`read_issue(number)` returns the Issue body."""
     problems = []
     number = parse_issue_ref(issue_ref)
     if number is None:
@@ -223,6 +322,21 @@ declaration covers each call the script will send. `read_issue(number)` returns 
                             "declared register entries lists")
     if problems:
         return problems
+    for label, version, wanted, *owner in accompanying:
+        owner = owner[0] if owner else provider
+
+        def lists(entry):
+            return (wanted in (entry.get("endpoints") or [])
+                    and (not version or str(entry.get("api") or "").endswith(version))
+                    and (owner is None or entry.get("provider") == owner))
+        declared = any(lists(register[entry_id]) for entry_id in entry_ids)
+        walked = any(entry.get("status") == "real" and lists(entry) for entry in register.values())
+        if not declared and not walked:
+            problems.append(f"step {label!r} also sends {wanted}{' (' + version + ')' if version else ''} (the service adds "
+                            "it to the create call), which none of the declared register entries lists and no entry that "
+                            "is already real lists either")
+    if problems:
+        return problems
     body = (read_issue or read_issue_body)(number)
     section = declared_section(body)
     if section is None:
@@ -248,36 +362,38 @@ def refusal_message(problems, agent_driven=False):
 
 
 def require_declared_live_3d(provider, endpoint, issue_ref, entry_ids, register_path=None, read_issue=None,
-                             endpoints=()):
+                             endpoints=(), accompanying=()):
     """Return the declaration {"issue", "register_entries"} to record in the evidence, or raise Refusal."""
     try:
         problems = declared_live_3d_problems(provider, endpoint, issue_ref, entry_ids, register_path, read_issue,
-                                             endpoints)
+                                             endpoints, accompanying)
     except Refusal as error:
         problems = [str(error)]
     if problems:
-        raise Refusal(refusal_message(problems, agent_driven=provider is None and not endpoint and not endpoints))
+        bound = provider is not None or bool(endpoint or endpoints or accompanying)
+        raise Refusal(refusal_message(problems, agent_driven=not bound))
     return {"issue": parse_issue_ref(issue_ref), "register_entries": list(entry_ids)}
 
 
 def check_arguments(arguments, environ, provider=None, endpoint=None, register_path=None, read_issue=None,
-                    endpoints=()):
+                    endpoints=(), accompanying=()):
     """(declaration, refusal) for a script that is about to start real 3D: the inputs come from its parsed
     arguments and environment. Exactly one of the two is None."""
     issue, entries = declaration_inputs(arguments, environ)
     try:
-        return require_declared_live_3d(provider, endpoint, issue, entries, register_path, read_issue, endpoints), None
+        return require_declared_live_3d(provider, endpoint, issue, entries, register_path, read_issue, endpoints,
+                                        accompanying), None
     except Refusal as error:
         return None, str(error)
 
 
-def check_argv(argv, environ, provider=None, endpoint=None, endpoints=()):
+def check_argv(argv, environ, provider=None, endpoint=None, endpoints=(), accompanying=()):
     """check_arguments for a script that does not parse its command line with argparse (only the two declaration
     options are read from argv, the rest is ignored)."""
     parser = argparse.ArgumentParser(add_help=False, allow_abbrev=False)
     add_arguments(parser)
     arguments, _ = parser.parse_known_args(argv)
-    return check_arguments(arguments, environ, provider, endpoint, endpoints=endpoints)
+    return check_arguments(arguments, environ, provider, endpoint, endpoints=endpoints, accompanying=accompanying)
 
 
 def parse_step_endpoint(text):
@@ -289,27 +405,53 @@ def parse_step_endpoint(text):
     return parts[0].strip(), parts[1].strip() or None, parts[2].strip()
 
 
-def real_endpoint_notices(provider, endpoints, register_path=None):
+def real_endpoint_notices(provider, endpoints, register_path=None, accompanying=False):
     """NOTICE lines for the bound steps whose endpoint (of that api version) also appears in register entries that are
     already `real`: the declared entries are not real (checked above), but AGENTS.md "一个 API 只走一次" counts the
     Offering and parameter shape too, which the register does not record, so the operator checks this call is another
-    one (the same advice as the endpoint-chain scripts' notice)."""
+    one (the same advice as the endpoint-chain scripts' notice). `accompanying` words it for the paid calls the service
+    adds to a step (#1022); an item's optional fourth element names the Provider whose entries count."""
     try:
         register = load_register(register_path or DEFAULT_REGISTER)
     except Refusal:
         return []
     notices = []
-    for label, version, wanted, *_ in endpoints:
+    for label, version, wanted, *owner in endpoints:
+        owner = owner[0] if owner else provider
         walked = sorted(key for key, entry in register.items()
-                        if entry.get("status") == "real" and (provider is None or entry.get("provider") == provider)
+                        if entry.get("status") == "real" and (owner is None or entry.get("provider") == owner)
                         and wanted in (entry.get("endpoints") or [])
                         and (not version or str(entry.get("api") or "").endswith(version)))
         if walked:
             shown = ", ".join(walked[:3]) + (f" and {len(walked) - 3} more" if len(walked) > 3 else "")
-            notices.append(f"NOTICE: step {label!r} sends {wanted}{' (' + version + ')' if version else ''}, which register "
+            verb = "also sends" if accompanying else "sends"
+            notices.append(f"NOTICE: step {label!r} {verb} {wanted}{' (' + version + ')' if version else ''}, which register "
                            f"entries already real also list ({shown}); one API is walked once, so make sure this "
                            "call is another Offering or parameter shape")
     return notices
+
+
+def offering_bindings(offering_ids):
+    """(steps, accompanying, provider, problem) for `require --offering`: the (Offering id, api version, "POST /create",
+    provider) steps and (Offering id, version, "POST /path", provider) accompanying calls of Catalog Offerings that
+    start real 3D upstream work. An Offering of a 2D capability or of a Provider that is not a 3D one (2D images,
+    chat, local processing) sends nothing to a 3D upstream: no step, no problem. An unknown Offering, or a 3D one
+    without a Catalog endpoint, cannot be bound: a problem."""
+    steps, accompanying, providers = [], [], set()
+    for offering_id in offering_ids:
+        binding = offering_binding(offering_id)
+        if binding is None:
+            return [], [], None, f"Offering {offering_id!r} is not in the Catalog ({CATALOG_PATH}); it cannot be bound"
+        if binding["provider"] not in THREE_D_PROVIDERS or binding["capability"] in TWO_D_CAPABILITIES:
+            continue
+        if binding["create"] is None:
+            return [], [], None, f"Offering {offering_id!r} has no Catalog endpoint; it cannot be bound"
+        steps.append((offering_id, binding["version"], binding["create"], binding["provider"]))
+        accompanying += [(offering_id, binding["version"], wanted, binding["provider"]) for wanted in binding["accompanying"]]
+        providers.add(binding["provider"])
+    if len(providers) > 1:
+        return [], [], None, "the Offerings belong to several Providers (" + ", ".join(sorted(providers)) + "); bind one model"
+    return steps, accompanying, next(iter(providers), None), None
 
 
 # ------------------------------------------------------------------ command line (shell entries)
@@ -326,24 +468,53 @@ def main(argv=None, environ=None):
     parser.add_argument("--step-endpoint", action="append", default=[], metavar="STEP:VERSION:'POST /path'",
                         help="a step the caller will send and the endpoint (and api version, may be empty) it uses; "
                              "repeatable: each must be listed by a declared entry (#1020)")
+    parser.add_argument("--offering", action="append", default=[], metavar="OFFERING_ID",
+                        help="a Catalog Offering the caller chose at run time and will send: its create endpoint, api "
+                             "version and accompanying calls are read from the Catalog and bound like --step-endpoint "
+                             "(#1022); an Offering that is not a 3D upstream's (2D, chat) binds nothing")
     add_arguments(parser)
     arguments, _ = parser.parse_known_args(argv[1:])  # the calling script's own options (--live ...) are not ours
-    bindings = []
+    bindings, accompanying = [], []
     for text in arguments.step_endpoint:
         binding = parse_step_endpoint(text)
         if binding is None:
             print(f"refusing to run: --step-endpoint {text!r} is not STEP:VERSION:'METHOD /path'", file=sys.stderr)
             return 2
         bindings.append(binding)
-    declaration, refusal = check_arguments(arguments, environ, arguments.provider, arguments.endpoint, endpoints=bindings)
-    if refusal:
-        print(refusal, file=sys.stderr)
+    provider = arguments.provider
+    if arguments.offering:
+        steps, accompanying, offering_provider, problem = offering_bindings(arguments.offering)
+        if problem:
+            print("refusing to run: " + problem, file=sys.stderr)
+            return 2
+        if not steps and not bindings and not provider and not arguments.endpoint:
+            # "not a 3D Offering" is read from this checkout's Catalog too: a target whose Catalog differs is refused.
+            mismatch = target_catalog_problem(environ)
+            if mismatch:
+                print("refusing to run: " + mismatch, file=sys.stderr)
+                return 2
+            print("# not a real 3D upstream call (a 2D or non-3D Offering): nothing to declare", file=sys.stderr)
+            return 0
+        if steps and provider and provider != offering_provider:
+            print(f"refusing to run: --provider {provider} does not match the Offering's Provider {offering_provider}",
+                  file=sys.stderr)
+            return 2
+        provider = offering_provider or provider
+        bindings += steps
+    declaration, refusal = check_arguments(arguments, environ, provider, arguments.endpoint, endpoints=bindings,
+                                           accompanying=accompanying)
+    # The --offering bindings are read from this checkout's Catalog: as the endpoint-chain scripts and L4, refuse when
+    # the release tool names a target revision (EXPECT_SHA) whose Catalog differs.
+    mismatch = None if refusal or not arguments.offering else target_catalog_problem(environ)
+    if refusal or mismatch:
+        print(refusal or "refusing to run: " + mismatch, file=sys.stderr)
         return 2
     print(f"declared in Issue #{declaration['issue']}: " + ", ".join(declaration["register_entries"]))
     if bindings:
-        for notice in real_endpoint_notices(arguments.provider, bindings):
+        for notice in real_endpoint_notices(provider, bindings) + real_endpoint_notices(provider, accompanying,
+                                                                                         accompanying=True):
             print(notice, file=sys.stderr)
-    elif arguments.provider is None and not arguments.endpoint:
+    elif provider is None and not arguments.endpoint:
         # Only an Agent-driven caller (no Provider, nothing bound) gets the "ticket to run" note, as refusal_message.
         print(ticket_note(declaration), file=sys.stderr)
     return 0

@@ -17,6 +17,10 @@ selects the model on a fresh session, sends a question that needs the read-only
 If the deployment does not offer gpt-astra the run is SKIP, with the offered
 model ids. If the model is offered but the turn fails, the failure text (with
 its error reference) is recorded so the upstream error can be followed up.
+The session is created in manual approval mode and the script never approves a card (#1022): the 3D model it selects
+for the turn only sets the creative domain, and an Agent that ignores the read-only prompt would otherwise start an
+undeclared real 3D generation in the old auto mode. Any approval card the turn leaves pending is denied (a plan card
+too), is reported as a failed check and is never approved; the script has no 3D declaration of its own to need.
 Needs both --live and ART_AI_LIVE_ACK=1 and a live release; see README.md (L5).
 """
 import json
@@ -30,6 +34,7 @@ import l5_common as common  # noqa: E402
 PROMPT = ("查一下当前可用的 3D 模型，告诉我其中最便宜的是哪一个。"
           "只查资料回答，不要生成图片或 3D 模型，也不要调用任何生成工具。")
 READ_ONLY_TOOL = "list_offerings"
+APPROVAL_MODE = "manual"
 
 
 def extra_arguments(parser):
@@ -44,10 +49,25 @@ def offered_models(live, session):
     return data.get("chatModel"), [item.get("id") for item in data.get("chatModels") or [] if item.get("id")], data
 
 
+def deny_pending_cards(live, session):
+    """Deny every approval card the session has pending (a step card on the grant route, a plan card on the budget
+    route); nothing is ever approved here. Returns [{kind, capability, denied}] for the evidence."""
+    denied = []
+    for card in live.pending_approvals(session):
+        request_id = card.get("request_id") or card.get("requestId") or card.get("id")
+        if common.plan_cards([card]):
+            status, _ = live.decide_plan(session, request_id, approve=False)
+        else:
+            status, _ = live.decide_grant(request_id, approve=False)
+        denied.append({"kind": card.get("kind") or "step", "capability": card.get("capability"),
+                       "denied": 200 <= status < 300})
+    return denied
+
+
 def body(live, report):
     started = time.time()
     model = live.arguments.chat_model
-    session = live.new_session(f"l5-astra-{common.safe_name(model)}", approval="auto")
+    session = live.new_session(f"l5-astra-{common.safe_name(model)}", approval=APPROVAL_MODE)
     if not report.check("session created", bool(session)):
         return
     current, models, raw = offered_models(live, session)
@@ -74,6 +94,7 @@ def body(live, report):
     calls = [call for message in messages for call in common.parse_tool_calls(message)]
     names = [call.get("name") for call in calls if call.get("name")]
     tasks = live.tasks(session)
+    cards = deny_pending_cards(live, session)
     content = (reply or {}).get("content") or ""
     evidence = {
         "chat_model": model,
@@ -84,6 +105,8 @@ def body(live, report):
                         "task_id": call.get("taskId")}
                        for call in calls],
         "final_reply": common.one_line(content, 240),
+        "approval_mode": APPROVAL_MODE,
+        "approval_cards_denied": cards,
         "tasks": [{"id": task.get("id"), "capability": task.get("capability"), "state": task.get("state")}
                   for task in tasks],
         "elapsed_ms": int((time.time() - started) * 1000),
@@ -104,6 +127,9 @@ def body(live, report):
     report.check("no tool error", not tool_errors, str(tool_errors) or "none")
     report.check(f"toolCalls include {READ_ONLY_TOOL}", READ_ONLY_TOOL in names, str(sorted(set(names))) or "none")
     report.check("no generation task created (zero generation cost)", not tasks, str(common.describe_tasks(tasks)))
+    report.check("no approval card left pending (every one denied, none approved)",
+                 not cards, ", ".join(f"{card['kind']}:{card['capability']} denied={card['denied']}" for card in cards)
+                 or "none")
     cheapest = [str(item.get("model_id")) for item in live.offerings("image-to-3d")
                 if item.get("available") and item.get("model_id") and str(item.get("model_id")) in content]
     report.record("INFO", "reply names an available 3D model", ", ".join(sorted(set(cheapest))) or "no model id found")
