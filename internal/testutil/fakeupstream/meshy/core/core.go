@@ -196,9 +196,17 @@ type SourceTask struct {
 	Type string
 	// Request is the create request that made the task.
 	Request map[string]any
-	// Topology is the topology the task's model was made with ("quad",
-	// "triangle", or "" when no request in the source's chain names one).
-	Topology string
+	// Quad is whether the model the task delivers is a quad mesh, as the v2
+	// pages describe quad meshes (Store.quadMesh, #1017): a Remesh to quad, a
+	// remeshed generation to quad (a Meshy T3 Preview mesh is quad by default),
+	// or a Retexture, Resize or Convert of such a mesh. A model that came from a
+	// model_url file is not (a GLB data URI stores triangles).
+	Quad bool
+	// T3Preview is whether the task was made with Meshy T3 Preview: an Image to
+	// 3D, Multi-Image to 3D or Text to 3D task whose ai_model is meshy-t3-preview,
+	// or the refine of such a preview. A Retexture, Remesh or other step made from
+	// one is not (the pages name the generation tasks).
+	T3Preview bool
 	// Faces is the estimated triangle count of the model the task delivers.
 	Faces int
 }
@@ -616,6 +624,79 @@ func (s *Store) topologyOf(t *task) string {
 	return ""
 }
 
+// quadMesh is whether the model a task delivers is a quad mesh, read from the
+// requests the way the v2 pages describe it (OpenAPI v2 read 2026-12-09, #1017):
+//
+//   - a Remesh is quad when its topology is quad (the default is triangle);
+//   - a Meshy T3 Preview generation is quad unless topology says triangle; any
+//     other generation is quad only when it remeshed (should_remesh) with topology
+//     quad ("A standard model ignores it without a remesh"); the Smart Topology
+//     models t2 and t2.5 make triangles only; a refine has the preview's mesh;
+//   - a Retexture, Resize or Convert keeps the mesh of its input_task_id ("a
+//     Retexture task that kept its quads", "a Convert of the Resize task keeps the
+//     quads"); one made from a model_url is not quad (a GLB or glTF data URI holds
+//     triangles only). A public URL to an OBJ or FBX may hold quads, but the pages
+//     do not say whether a Retexture of one keeps them and the fake does not read
+//     the file, so it is not quad either (constructed). Plinth refuses a Remesh
+//     of such a Retexture before anything is sent (source_input_rules with
+//     `through`), so the product never reaches this case.
+//
+// Only the nearest request that decides the mesh counts: an older quad Remesh
+// behind a triangle one does not make the model quad, which the topology walk
+// of v1 (topologyOf) would have said.
+func (s *Store) quadMesh(t *task) bool {
+	for hops := 0; t != nil && hops < maxSourceChain; hops++ {
+		switch t.typ {
+		case "remesh":
+			return stringOf(t.request, "topology") == "quad"
+		case "retexture", "resize", "convert":
+			t = s.lookup(stringOf(t.request, "input_task_id"))
+		case "text-to-3d", "text-to-3d-preview", "text-to-3d-refine", "image-to-3d", "multi-image-to-3d":
+			if preview := stringOf(t.request, "preview_task_id"); preview != "" {
+				t = s.lookup(preview)
+				continue
+			}
+			topology := stringOf(t.request, "topology")
+			switch model := stringOf(t.request, "ai_model"); {
+			case model == T3PreviewModel:
+				return topology != "triangle"
+			case smartTopologyCeilings[model] > 0:
+				return false
+			}
+			remeshed, _ := t.request["should_remesh"].(bool)
+			return remeshed && topology == "quad"
+		default:
+			return false
+		}
+	}
+	return false
+}
+
+// t3Preview is whether the task is a generation made with Meshy T3 Preview, or
+// the refine of such a preview (the OpenAPI v2 text for Remesh: "a task made with
+// Meshy T3 Preview (Image to 3D, or a Text to 3D preview, refine or one-call
+// task)"). A step that processes another task's model is not one, however it
+// started.
+func (s *Store) t3Preview(t *task) bool {
+	for hops := 0; t != nil && hops < maxSourceChain; hops++ {
+		switch t.typ {
+		case "text-to-3d", "text-to-3d-preview", "text-to-3d-refine", "image-to-3d", "multi-image-to-3d":
+			if stringOf(t.request, "ai_model") == T3PreviewModel {
+				return true
+			}
+			t = s.lookup(stringOf(t.request, "preview_task_id"))
+		default:
+			return false
+		}
+	}
+	return false
+}
+
+// T3PreviewModel is the ai_model of the Meshy T3 Preview Smart Topology model,
+// whose meshes are quad by default and which the v2 processing steps refuse in
+// some roles (#944, #1017).
+const T3PreviewModel = "meshy-t3-preview"
+
 // ---- endpoints ----
 
 func (e *engine) getBalance(w http.ResponseWriter, r *http.Request) {
@@ -736,7 +817,7 @@ func (e *engine) create(kind Kind) http.HandlerFunc {
 				return
 			}
 			if kind.ValidateSourceCoded != nil {
-				source := SourceTask{Type: found.typ, Request: found.request, Topology: store.topologyOf(found), Faces: found.faces}
+				source := SourceTask{Type: found.typ, Request: found.request, Quad: store.quadMesh(found), T3Preview: store.t3Preview(found), Faces: found.faces}
 				if code, message := kind.ValidateSourceCoded(request, field, source); code != "" {
 					e.failCoded(w, http.StatusBadRequest, "invalid_input", code, message)
 					return

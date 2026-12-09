@@ -45,7 +45,10 @@ func BindProjectedModelSource(target Offering, source Offering) (ModelSourceCont
 			if output.Role != "model" {
 				continue
 			}
-			if len(parameter.MediaTypes) == 0 {
+			// An output that declares no media types (Tripo v3.1 and P2 models)
+			// is not known to be incompatible: the real binding checks the saved
+			// file's type (BindModelSourceAt) before anything is frozen (#1017).
+			if len(parameter.MediaTypes) == 0 || len(output.MediaTypes) == 0 {
 				return ModelSourceContract{Parameter: parameter.Name, Role: role}, nil
 			}
 			for _, mediaType := range output.MediaTypes {

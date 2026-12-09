@@ -1,7 +1,7 @@
 {
   "version": 1,
   "application": {
-    "revision": "2026-12-09.955.2",
+    "revision": "2026-12-09.1017.3",
     "terminology": {
       "user_facing": [
         {
@@ -23598,7 +23598,7 @@
             "本服务固定交付所列全部附加格式；格式与额外费用在原生处理开始前一并批准。": "This service always delivers all the listed additional formats. The formats and extra fees are approved together before native processing starts.",
             "默认导出全部六种格式（共 1 积分，官方「导出格式」只要求至少一种：https://docs.meshy.ai/en/api/convert，2026-11-23 读取）。可以只选需要的格式，价格不变。Meshy Convert 只返回各格式的模型文件，不单独返回贴图或材质库：OBJ 文件里引用了一个材质库（如 temp.mtl），但这个文件不随结果提供；OBJ 的形状和贴图坐标（UV）完整，但没有材质和贴图。所选任一格式校验失败则任务失败。": "Exports all six formats by default (1 credit in total; the official format list requires at least one: https://docs.meshy.ai/en/api/convert, read 2026-11-23). You can pick only the formats you need at the same price. Meshy Convert returns only the model file of each format, with no separate textures or material library: the OBJ references a material library (such as temp.mtl) that is not provided with the result; its shape and texture coordinates (UVs) are complete, but it has no materials or textures. The task fails if any selected format fails its check.",
             "本服务固定请求全部六种官方格式；任一格式校验失败则任务失败。": "This service always requests all six official formats; if any format fails validation, the task fails.",
-            "只重建网格几何（拓扑类型和目标面数），请按不保留贴图规划：上传或其他服务生成的模型重拓扑后实测是白模，Meshy 自己生成的模型也不保证贴图完好。重拓扑没有保持尺寸的选项，结果尺寸可能与源模型不同。需要贴图时，能用就先选带烘焙的减面；已重拓扑的模型要贴图就接换贴图，要原尺寸就接精确尺寸并按源模型高度设置。": "Rebuilds the mesh geometry only (topology type and target face count); plan for lost textures: uploaded models and models from other services came back untextured (white) after remesh in testing, and textures on Meshy's own models are not guaranteed either. Remesh has no option to keep the size, so the result may differ in size from the source. When textures matter, prefer a decimation that bakes textures when one is available; to texture a remeshed model, follow with retexture, and to restore its size, follow with exact resize set to the source model's height.",
+            "只重建网格几何（拓扑类型和目标面数），请按不保留贴图规划：上传或其他服务生成的模型重拓扑后实测是白模，Meshy 自己生成的模型也不保证贴图完好。重拓扑没有保持尺寸的选项，结果尺寸可能与源模型不同。需要贴图时，能用就先选带烘焙的减面；已重拓扑的模型要贴图就接换贴图，要原尺寸就接精确尺寸并按源模型高度设置。顺序上重拓扑要放在换贴图之前：Meshy 不允许对保留了四边面的换贴图任务再做重拓扑。": "Rebuilds the mesh geometry only (topology type and target face count); plan for lost textures: uploaded models and models from other services came back untextured (white) after remesh in testing, and textures on Meshy's own models are not guaranteed either. Remesh has no option to keep the size, so the result may differ in size from the source. When textures matter, prefer a decimation that bakes textures when one is available; to texture a remeshed model, follow with retexture, and to restore its size, follow with exact resize set to the source model's height. Remesh comes before retexture in a chain: Meshy does not allow remeshing a retexture task that kept its quads.",
             "带烘焙的减面：固定把源模型的贴图烘焙到减面后的三角面模型上并同步展开 UV，用于把高细节模型降到用途面数预算内且保留贴图。来源只能是本人已成功的 Tripo H3 v3.1 文生、单图生或多视图 3D 模型，不接 Tripo P2 结果、上传文件或其他服务的模型。": "Decimation with baking: always bakes the source model's textures onto the decimated triangle model and unwraps its UVs, to bring a high-detail model within the purpose's face budget while keeping its textures. The source must be your own successful Tripo H3 v3.1 text-to-3D, single-image-to-3D or multiview-to-3D model; Tripo P2 results, uploaded files and models from other services are not accepted.",
             "本服务固定请求并保存全部六种官方格式，其中 3MF 必须显式请求。": "This service always requests and saves all six official formats; 3MF must be requested explicitly.",
             "导出贴图尺寸": "Export texture size",
@@ -24069,6 +24069,9 @@
             "四足行走": "Quadruped walk",
             "奔跑": "Run",
             "射击": "Shoot",
+            "Meshy 不允许对保留了四边面的换贴图任务再做重拓扑。这个来源是换贴图任务，它的原模型是四边面拓扑，或无法确认不是；这一步没有提交，也没有扣积分。请改选这个换贴图任务之前的模型作为来源再重拓扑，或把原模型改用三角面拓扑重新生成后再换贴图。": "Meshy does not allow remeshing a retexture task that kept its quads. This source is a retexture task whose original model has quad topology, or could not be confirmed not to. This step was not submitted and no credits were spent. Choose the model from before the retexture as the source and remesh that, or regenerate the original model with triangle topology and retexture it again.",
+            "Meshy 不允许对保留了四边面的换贴图任务再做重拓扑。这个来源是用链接指向的模型做的换贴图任务，无法确认它是否保留了四边面；这一步没有提交，也没有扣积分。请改用本平台上已有的 GLB 模型重新换贴图后再重拓扑，或换一个来源。": "Meshy does not allow remeshing a retexture task that kept its quads. This source is a retexture task made from a model at a link, and it could not be confirmed whether it kept its quads. This step was not submitted and no credits were spent. Retexture a GLB model that is already on this platform and remesh that, or choose another source.",
+            "只接收 GLB 或 glTF：官方的模型内联只收这两种格式。FBX、OBJ、STL 请先转成 GLB。": "Only GLB or glTF: the official inline model input takes only these two formats. Convert FBX, OBJ and STL to GLB first.",
             "Meshy 绑骨不支持给四边面拓扑的来源模型加手指骨骼；这一步没有提交，也没有扣积分。请关闭「包含手指骨骼」后重试，或改用三角面拓扑重新生成来源模型。": "Meshy rigging cannot add finger bones to a source model with quad topology. This step was not submitted and no credits were spent. Turn off “Include finger bones” and try again, or regenerate the source model with triangle topology.",
             "待机": "Idle",
             "扑跃": "Dive",
@@ -35968,13 +35971,13 @@
     },
     {
       "id": "meshy/processing/remesh",
-      "revision": "2026-12-09.944.1",
+      "revision": "2026-12-09.1017.1",
       "provider_id": "meshy",
       "provider_name": "Meshy AI",
       "provider_short_label": "MESHY",
       "model_id": "meshy-processing",
       "model_name": "Meshy Remesh",
-      "description": "只重建网格几何（拓扑类型和目标面数），请按不保留贴图规划：上传或其他服务生成的模型重拓扑后实测是白模，Meshy 自己生成的模型也不保证贴图完好。重拓扑没有保持尺寸的选项，结果尺寸可能与源模型不同。需要贴图时，能用就先选带烘焙的减面；已重拓扑的模型要贴图就接换贴图，要原尺寸就接精确尺寸并按源模型高度设置。",
+      "description": "只重建网格几何（拓扑类型和目标面数），请按不保留贴图规划：上传或其他服务生成的模型重拓扑后实测是白模，Meshy 自己生成的模型也不保证贴图完好。重拓扑没有保持尺寸的选项，结果尺寸可能与源模型不同。需要贴图时，能用就先选带烘焙的减面；已重拓扑的模型要贴图就接换贴图，要原尺寸就接精确尺寸并按源模型高度设置。顺序上重拓扑要放在换贴图之前：Meshy 不允许对保留了四边面的换贴图任务再做重拓扑。",
       "capability": "remesh",
       "adapter_key": "meshy.v2",
       "enabled": true,
@@ -36020,6 +36023,48 @@
             "meshy/meshy-7/image-to-3d",
             "meshy/processing/remesh",
             "meshy/processing/retexture"
+          ],
+          "source_input_rules": [
+            {
+              "through": {
+                "offerings": [
+                  "meshy/processing/retexture"
+                ],
+                "parameter": "source_task"
+              },
+              "source_conditions": [
+                {
+                  "parameter": "topology",
+                  "operator": "equals",
+                  "value": "quad"
+                },
+                {
+                  "parameter": "should_remesh",
+                  "operator": "not-equals",
+                  "value": false
+                }
+              ],
+              "message": "Meshy 不允许对保留了四边面的换贴图任务再做重拓扑。这个来源是换贴图任务，它的原模型是四边面拓扑，或无法确认不是；这一步没有提交，也没有扣积分。请改选这个换贴图任务之前的模型作为来源再重拓扑，或把原模型改用三角面拓扑重新生成后再换贴图。"
+            },
+            {
+              "through": {
+                "offerings": [
+                  "meshy/processing/retexture"
+                ],
+                "parameter": "source_task"
+              },
+              "source_conditions": [
+                {
+                  "parameter": "source_url",
+                  "operator": "present"
+                },
+                {
+                  "parameter": "topology",
+                  "operator": "absent"
+                }
+              ],
+              "message": "Meshy 不允许对保留了四边面的换贴图任务再做重拓扑。这个来源是用链接指向的模型做的换贴图任务，无法确认它是否保留了四边面；这一步没有提交，也没有扣积分。请改用本平台上已有的 GLB 模型重新换贴图后再重拓扑，或换一个来源。"
+            }
           ]
         },
         {
@@ -36034,14 +36079,16 @@
           "label": "源模型",
           "type": "asset",
           "wire_name": "model_url",
+          "media_types": [
+            "model/gltf-binary",
+            "model/gltf+json"
+          ],
           "extensions": [
             ".glb",
-            ".gltf",
-            ".obj",
-            ".fbx",
-            ".stl"
+            ".gltf"
           ],
           "max_bytes": 73400320,
+          "description": "只接收 GLB 或 glTF：官方的模型内联只收这两种格式。FBX、OBJ、STL 请先转成 GLB。",
           "semantic": "source-asset",
           "uploaded_model": {
             "profile_id": "static-glb-v1",
@@ -36258,7 +36305,7 @@
     },
     {
       "id": "meshy/processing/convert",
-      "revision": "2026-12-09.944.1",
+      "revision": "2026-12-09.1017.1",
       "provider_id": "meshy",
       "provider_name": "Meshy AI",
       "provider_short_label": "MESHY",
@@ -36318,14 +36365,16 @@
           "label": "源模型",
           "type": "asset",
           "wire_name": "model_url",
+          "media_types": [
+            "model/gltf-binary",
+            "model/gltf+json"
+          ],
           "extensions": [
             ".glb",
-            ".gltf",
-            ".obj",
-            ".fbx",
-            ".stl"
+            ".gltf"
           ],
           "max_bytes": 73400320,
+          "description": "只接收 GLB 或 glTF：官方的模型内联只收这两种格式。FBX、OBJ、STL 请先转成 GLB。",
           "semantic": "source-asset",
           "uploaded_model": {
             "profile_id": "static-glb-v1",
@@ -36509,7 +36558,7 @@
     },
     {
       "id": "meshy/processing/retexture",
-      "revision": "2026-12-09.1025.1",
+      "revision": "2026-12-09.1017.1",
       "provider_id": "meshy",
       "provider_name": "Meshy AI",
       "provider_short_label": "MESHY",
@@ -36593,14 +36642,16 @@
           "label": "源模型",
           "type": "asset",
           "wire_name": "model_url",
+          "media_types": [
+            "model/gltf-binary",
+            "model/gltf+json"
+          ],
           "extensions": [
             ".glb",
-            ".gltf",
-            ".obj",
-            ".fbx",
-            ".stl"
+            ".gltf"
           ],
           "max_bytes": 73400320,
+          "description": "只接收 GLB 或 glTF：官方的模型内联只收这两种格式。FBX、OBJ、STL 请先转成 GLB。",
           "semantic": "source-asset",
           "uploaded_model": {
             "profile_id": "static-glb-v1",

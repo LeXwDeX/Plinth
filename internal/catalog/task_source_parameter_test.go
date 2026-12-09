@@ -78,7 +78,9 @@ func TestTaskSourceOfferingReferencesAreValidatedDuringLoad(t *testing.T) {
 					for _, candidate := range doc["offerings"].([]any) {
 						source := candidate.(map[string]any)
 						if source["provider_id"] == "meshy" && source["capability"] == "text-to-3d" {
-							p["task_offerings"] = []string{source["id"].(string)}
+							// The source rules name the Retexture step as a lineage step
+							// (#1017), so it stays a listed source.
+							p["task_offerings"] = []string{source["id"].(string), "meshy/processing/retexture"}
 							break
 						}
 					}

@@ -6,6 +6,7 @@ import (
 	"strings"
 	"testing"
 
+	"github.com/LeXwDeX/Plinth/internal/catalog"
 	"github.com/LeXwDeX/Plinth/internal/chat/generationtool"
 	"github.com/LeXwDeX/Plinth/internal/generation"
 )
@@ -59,4 +60,48 @@ func TestUnavailableProviderReasonReachesTheAgent(t *testing.T) {
 	if !strings.Contains(logs.String(), reason) {
 		t.Fatalf("not logged: %s", logs.String())
 	}
+}
+
+// #1017: a processing step whose source the official page refuses (a remesh of a
+// retexture that kept its quads) is refused by the kernel with the Schema's own
+// text. The Agent repeats that reason and its way on, and does not guess another
+// combination; nothing was submitted and no plan was created.
+func TestSourceRuleRefusalOfAProcessingStepReachesTheAgentVerbatim(t *testing.T) {
+	product, err := catalog.LoadDefault()
+	if err != nil {
+		t.Fatal(err)
+	}
+	remesh, _ := product.Get("meshy/processing/remesh")
+	var reason string
+	for _, parameter := range sourceTaskParametersOf(remesh) {
+		if len(parameter.SourceInputRules) > 0 {
+			reason = parameter.SourceInputRules[0].Message
+		}
+	}
+	if reason == "" {
+		t.Fatal("meshy/processing/remesh declares no source rule")
+	}
+	refused := &generation.Error{Code: generation.ErrInvalidInput, Operation: "resolve_task_dependencies", Detail: reason, UserFacing: true}
+	h, _ := refusalHarness(t, refused)
+	result, _ := h.run("process_model", `{"step":"remesh","source_task_id":"meshy71-1"}`)
+	content := h.content(result)
+	message, _ := content["error"].(string)
+	if !result.NoSubmission || content["success"] != false || !strings.Contains(message, reason) {
+		t.Fatalf("refusal = %v", content)
+	}
+	for _, want := range []string{"保留了四边面的换贴图任务", "这一步没有提交，也没有扣积分", "三角面拓扑"} {
+		if !strings.Contains(message, want) {
+			t.Errorf("the refusal %q does not say %q", message, want)
+		}
+	}
+}
+
+func sourceTaskParametersOf(offering generation.Offering) []generation.Parameter {
+	var parameters []generation.Parameter
+	for _, parameter := range offering.Parameters {
+		if parameter.Semantic == generation.SemanticSourceTask {
+			parameters = append(parameters, parameter)
+		}
+	}
+	return parameters
 }

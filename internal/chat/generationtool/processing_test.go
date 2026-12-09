@@ -222,6 +222,32 @@ func fixtureOfferingID(provider string, capability generation.Capability) genera
 	return ""
 }
 
+// storedModelMediaType is the media type the platform stores a model file of this
+// variant under: a GLB is model/gltf-binary, which the Meshy processing steps
+// declare for their source_asset and refuse anything else for (#1017). The other
+// variants keep a generic label no test here reads.
+func storedModelMediaType(variant string) string {
+	if variant == "glb" {
+		return "model/gltf-binary"
+	}
+	return "model/" + variant
+}
+
+// withGenericModelLabel gives a task's model files the generic label the
+// fixtures used before they carried the stored media type, for a test of the
+// conversion routes' own source matching that was written against it.
+func withGenericModelLabel(task generation.Task) generation.Task {
+	assets := make([]generation.Asset, len(task.Assets))
+	copy(assets, task.Assets)
+	for index := range assets {
+		if assets[index].Role == "model" {
+			assets[index].MediaType = "model/" + assets[index].Variant
+		}
+	}
+	task.Assets = assets
+	return task
+}
+
 func modelTask(id, owner, session, provider string, capability generation.Capability, variants ...string) generation.Task {
 	task := generation.Task{ID: generation.TaskID(id), OwnerID: generation.OwnerID(owner), SessionID: session,
 		Capability: capability, State: generation.TaskSucceeded,
@@ -230,7 +256,7 @@ func modelTask(id, owner, session, provider string, capability generation.Capabi
 		ProviderData: json.RawMessage(`{"upstream_job":"UPSTREAM-SECRET"}`)}
 	for _, variant := range variants {
 		task.Assets = append(task.Assets, generation.Asset{ID: generation.AssetID(id + "-" + variant), TaskID: task.ID,
-			Role: "model", Variant: variant, StorageKey: "key/" + variant, MediaType: "model/" + variant, Size: 1024})
+			Role: "model", Variant: variant, StorageKey: "key/" + variant, MediaType: storedModelMediaType(variant), Size: 1024})
 	}
 	task.Assets = append(task.Assets, generation.Asset{ID: generation.AssetID(id + "-thumb"), TaskID: task.ID,
 		Role: "thumbnail", StorageKey: "key/thumb", MediaType: "image/png"})
@@ -473,6 +499,7 @@ func TestProcessingRejectsIncompatibleProvider(t *testing.T) {
 	// this one's saved file is over its 70 MiB limit.
 	animated := modelTask("anim-1", "owner-a", "session-a", h.meshy, "animation", "glb")
 	animated.Assets[0].Size = 71 << 20
+	animated = withGenericModelLabel(animated)
 	h.gateway.tasks[animated.ID] = animated
 	result, _ := h.run("convert_model_format", `{"source_task_id":"anim-1","format":"FBX"}`)
 	h.expectRejected(result, "accepts this model")
@@ -540,6 +567,7 @@ func TestRiggingAndRemeshAreAutoApprovedInBudgetMode(t *testing.T) {
 
 func TestFormatConversionWithoutExtraCreditsIsAutoApprovedInBudgetMode(t *testing.T) {
 	h := newProcessingHarness(t, "budget", meshyCatalogTasks)
+	h.gateway.tasks["tripo-1"] = withGenericModelLabel(h.gateway.tasks["tripo-1"])
 	result, _ := h.run("convert_model_format", `{"source_task_id":"tripo-1","format":"FBX"}`)
 	if result.Suspend || h.gateway.submitCount != 1 {
 		t.Fatalf("plain conversion: %+v", result)

@@ -324,15 +324,46 @@ type SourceInputRule struct {
 	// RequestConditions all hold for the input of this request; empty means the
 	// source alone decides.
 	RequestConditions []ParameterCondition `json:"request_conditions,omitempty"`
+	// Through makes the rule judge the model's lineage instead of the source
+	// Task alone (#1017); nil judges the source Task itself.
+	Through *SourceThrough `json:"through,omitempty"`
 	// Message is the Schema's reason for the requester, complete text localized
 	// with the Offering's other copy.
 	Message string `json:"message"`
 }
 
+// SourceThrough declares steps that keep the faces of the model they take, so
+// what the source Task's model is made of is what the Task it was made from
+// made (a Retexture of a quad mesh is a quad mesh, and the Meshy Remesh step
+// refuses "a Retexture task that kept its quads"). A rule that declares it
+// applies only to a source Task made by one of Offerings, and its source
+// conditions hold when any Task of the lineage meets all of them: the source
+// itself, then the Task each such step names in Parameter, and so on up to the
+// first Task made by another Offering (that Task is judged too and ends the
+// lineage). A lineage that cannot be read (a Task of it is gone, belongs to
+// someone else, has no readable input, or the lineage is longer than the
+// kernel follows) holds, so the refusal errs toward the conservative side and
+// its message must say it may be unconfirmed.
+type SourceThrough struct {
+	// Offerings are the steps that keep the faces of the model they take.
+	Offerings []OfferingID `json:"offerings"`
+	// Parameter is the task parameter of those Offerings that names the Task
+	// they were made from.
+	Parameter string `json:"parameter"`
+}
+
 // Refuses reports whether the rule refuses a source Task whose frozen input is
 // source, for a request whose input is request. A rule without source
-// conditions refuses nothing.
+// conditions refuses nothing. It judges the frozen input of the source Task
+// alone: a rule that declares Through also needs the lineage, which the kernel
+// walks (generation.sourceInputRefusal), judging each Task with SourceHolds.
 func (rule SourceInputRule) Refuses(source, request map[string]any) bool {
+	return rule.SourceHolds(source) && rule.RequestHolds(request)
+}
+
+// SourceHolds reports whether every source condition holds for the frozen input
+// of one Task; a rule without source conditions holds for none.
+func (rule SourceInputRule) SourceHolds(source map[string]any) bool {
 	if len(rule.SourceConditions) == 0 {
 		return false
 	}
@@ -341,6 +372,12 @@ func (rule SourceInputRule) Refuses(source, request map[string]any) bool {
 			return false
 		}
 	}
+	return true
+}
+
+// RequestHolds reports whether every request condition holds for the input of
+// the request; a rule without request conditions holds for every request.
+func (rule SourceInputRule) RequestHolds(request map[string]any) bool {
 	for _, condition := range rule.RequestConditions {
 		if !ConditionMatches(condition, request) {
 			return false

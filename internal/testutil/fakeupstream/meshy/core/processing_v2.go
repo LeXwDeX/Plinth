@@ -40,6 +40,13 @@ import (
 // faces, whether a v1 task is an accepted input_task_id, the bas-relief 403, the
 // task failure model_insufficient_uv of uv_mode preserve, and the price of a
 // blend export (the Pricing page was not re-read; the v1 table is used).
+//
+// The source-task refusals (#1017) read only the direct source, as the pages do:
+// SourceTask carries whether that task's mesh is quad (a quad Remesh, a remeshed
+// quad generation, a T3 Preview model that is not triangle, and a Retexture,
+// Resize or Convert of one, which keep the quads) and whether it was made with
+// Meshy T3 Preview. A quad Remesh two links up is not a refusal on its own: the
+// Remesh of a Retexture of it is, because that Retexture kept its quads.
 
 // processingV2Fields are the request fields each v2 endpoint defines.
 var processingV2Fields = map[string][]string{
@@ -175,7 +182,7 @@ func RetextureV2CodedError(request map[string]any) (string, string) {
 // RetextureV2SourceError judges a Retexture against the task it textures: a Meshy
 // T3 Preview quad mesh with meshy-n1 is a 400 input_task_unsupported.
 func RetextureV2SourceError(request map[string]any, field string, source SourceTask) (string, string) {
-	if field == "input_task_id" && stringOf(request, "texture_model") == "meshy-n1" && t3Preview(source) && source.Topology == "quad" {
+	if field == "input_task_id" && stringOf(request, "texture_model") == "meshy-n1" && source.T3Preview && source.Quad {
 		return "input_task_unsupported", "texture_model meshy-n1 cannot texture the quad mesh of a Meshy T3 Preview task"
 	}
 	return "", ""
@@ -212,17 +219,19 @@ func RemeshV2CodedError(request map[string]any) (string, string) {
 	return "", ""
 }
 
-// RemeshV2SourceError judges a Remesh against the task it rebuilds: a Meshy T3
-// Preview task and a Retexture task that kept its quads are a 400
-// input_task_unsupported.
+// RemeshV2SourceError judges a Remesh against the task it rebuilds, by the text
+// of RemeshRequest.input_task_id and nothing wider: a task made with Meshy T3
+// Preview (any topology) and a Retexture task that kept its quads are a 400
+// input_task_unsupported. A Remesh of a quad Remesh, of a Retexture of a
+// triangle mesh or of a Retexture of a model_url file is accepted (#1017).
 func RemeshV2SourceError(_ map[string]any, field string, source SourceTask) (string, string) {
 	if field != "input_task_id" {
 		return "", ""
 	}
-	if t3Preview(source) {
+	if source.T3Preview {
 		return "input_task_unsupported", "a task made with Meshy T3 Preview cannot be remeshed"
 	}
-	if source.Type == "retexture" && source.Topology == "quad" {
+	if source.Type == "retexture" && source.Quad {
 		return "input_task_unsupported", "a Retexture task that kept its quads cannot be remeshed"
 	}
 	return "", ""
@@ -300,15 +309,10 @@ func UVUnwrapV2CodedError(request map[string]any) (string, string) {
 // UVUnwrapV2SourceError judges a UV Unwrap against the task it unwraps: the quad
 // mesh of a Meshy T3 Preview task would be triangulated, so it is a 400.
 func UVUnwrapV2SourceError(_ map[string]any, field string, source SourceTask) (string, string) {
-	if field == "input_task_id" && t3Preview(source) && source.Topology == "quad" {
+	if field == "input_task_id" && source.T3Preview && source.Quad {
 		return "input_task_unsupported", "UV Unwrap would triangulate the quad mesh of a Meshy T3 Preview task"
 	}
 	return "", ""
-}
-
-// t3Preview reports a source task made with the Meshy T3 Preview model.
-func t3Preview(source SourceTask) bool {
-	return stringOf(source.Request, "ai_model") == "meshy-t3-preview"
 }
 
 // processingV2Common is the part of every create the five requests share: the

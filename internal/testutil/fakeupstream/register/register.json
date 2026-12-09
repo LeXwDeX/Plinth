@@ -6611,7 +6611,7 @@
       ],
       "category": "request-validation",
       "status": "constructed",
-      "behavior": "来源任务的拒绝（#944）：对 Meshy T3 Preview 生成的任务做重拓扑或 UV 展开，答 400 input_task_unsupported；meshy-n1 贴图其四边形网格同样答 400；已保留四边形的贴图任务不能再重拓扑（400 input_task_unsupported）；UV 展开的输入超过 40000 面答 400，页面只说明限制与先重拓扑，错误码为构造。fake 按请求链估算面数与拓扑，只追溯一层 T3 来源，经贴图再转手的 T3 任务不拦。",
+      "behavior": "来源任务的拒绝（#944，#1017 改为只按官方原文判断直接来源）：Remesh 的 input_task_id 是 Meshy T3 Preview 生成的任务（图生、文生的 preview、refine、一次完成），或保留了四边形的贴图任务，答 400 input_task_unsupported；UV 展开的 input_task_id 是 T3 Preview 的四边形网格答 400 input_task_unsupported（页面原文：UV 展开会把四边形三角化）；贴图的 input_task_id 是 T3 Preview 的四边形网格时 meshy-n1 答 400 input_task_unsupported；Convert 与 Resize 的 input_task_id 页面没有来源拒绝，不拦。保留四边形的口径：重拓扑为 quad，或一次生成按 should_remesh 且 topology 为 quad 重拓扑出的四边形；贴图、精确尺寸、格式转换保持其来源的四边形；用 model_url 做的贴图不算保留四边形（data URI 只能是 GLB 或 glTF，只有三角面；公网链接指向的 OBJ、FBX 贴图后是否保留四边形页面没写，fake 不读文件，按不保留构造；Plinth 对这种来源的重拓扑在提交前保守拒绝，不会发到这一步）。只看直接来源，不再沿整条链找远处的拓扑（旧版把重拓扑之上更早的四边形也拦了，比原文宽）。UV 展开的输入超过 40000 面（四边形按 2 面计）答 400，页面只说明限制与先重拓扑，错误码为构造。T3 Preview 在本平台没有 Offering，T3 相关的拒绝只在 fake 上由直接请求触发。",
       "basis": [
         {
           "source": "https://docs.meshy.ai/api/v2/openapi.yaml",
@@ -6620,10 +6620,14 @@
         {
           "source": "https://docs.meshy.ai/api/v2/uv-unwrap",
           "section": "面数上限与先重拓扑的说明（2026-12-09 读取）"
+        },
+        {
+          "source": "https://docs.meshy.ai/api/v2/openapi.yaml",
+          "section": "ConvertRequest、ResizeRequest 的 input_task_id 说明：只写四边形任务按原样保留，没有来源拒绝（2026-12-09 读取，#1017）"
         }
       ],
       "checked_at": "2026-12-09",
-      "why_not_real": "没有真实请求过这些来源；错误码与文案为构造，面数为 fake 的估算"
+      "why_not_real": "没有真实请求过这些来源；错误码与文案为构造（页面只说明会返回 400 input_task_unsupported，没有给出确切的错误文案），面数为 fake 的估算，“保留了四边形的贴图任务”的边界（贴图一个标准四边形重拓扑结果算不算保留）页面没有展开，按保守口径算保留"
     },
     {
       "id": "meshy-openapi-v2/processing-model-data-uri",

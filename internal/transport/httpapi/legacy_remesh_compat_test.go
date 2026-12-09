@@ -7,6 +7,7 @@ import (
 	"mime/multipart"
 	"net/http"
 	"net/http/httptest"
+	"slices"
 	"strings"
 	"testing"
 
@@ -154,7 +155,7 @@ func TestLegacyRemeshUploadRulesAreProjectedFromOfferingSchema(t *testing.T) {
 	inputs := discovered.Providers[0].InputSchemas[generation.Remesh]
 	if len(inputs) != 1 ||
 		inputs[0].Name != "source_asset" ||
-		len(inputs[0].Extensions) != 5 ||
+		!slices.Equal(inputs[0].Extensions, []string{".glb", ".gltf"}) || // GLB and glTF only (#1017)
 		inputs[0].MaxBytes != 70*1024*1024 {
 		t.Fatalf("remesh input schemas = %#v", inputs)
 	}
