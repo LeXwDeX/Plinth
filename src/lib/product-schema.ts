@@ -401,6 +401,13 @@ export interface ProductSchema {
         preview_media_types?: string[];
         upload_media_type: string;
         limits: ModelInputLimits;
+        /**
+         * Query parameters that tell the upload route which Offering parameter
+         * the file is for (#1013); the server then judges the file under that
+         * parameter's frozen budget before it registers anything.
+         */
+        target_offering_parameter?: string;
+        target_parameter?: string;
       };
       /**
        * Raw model files a person may import (#949, #953). The formats, their

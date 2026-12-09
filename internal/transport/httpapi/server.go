@@ -2760,7 +2760,19 @@ func (s *Server) uploadAsset(
 	// ceiling (an import or a static model, #952).
 	modelClass := false
 	importing, purpose := s.importUploadPurpose(request)
-	if purpose == importPurposeNone {
+	// An upload made for one Offering parameter names it in the query (#1013);
+	// a request that names it wrongly, or for an import, is refused before the
+	// file is read, with a text that says what to do.
+	target, targetState, targetCause := s.modelUploadTarget(request)
+	if targetState == modelTargetInvalid || (target != nil && purpose != importPurposeNone) {
+		if targetCause == nil {
+			targetCause = errors.New("model upload target: named together with the import purpose")
+		}
+		noteCause(writer, targetCause)
+		s.writeMessageProblem(writer, http.StatusBadRequest, "invalid_input", "error.model_upload_target_invalid")
+		return
+	}
+	if purpose == importPurposeNone && target == nil {
 		// A plain upload of a raw model format (.obj, .stl, .ply, .gltf) takes
 		// the same path as one made for import: the extension decides, the
 		// client's Content-Type does not (#953). Only .glb needs the purpose,
@@ -2811,6 +2823,21 @@ func (s *Server) uploadAsset(
 			s.extendModelUploadDeadline(writer)
 		}
 	}
+	if target != nil && !modelClass {
+		// A target names an uploaded_model parameter, and only a static model
+		// the profile reads can be its source. Any other file (a picture, a raw
+		// model format) could never be selected for it, so it is refused now
+		// instead of being registered and failing at selection (#1013).
+		s.writeDomainError(writer, &generation.Error{Code: generation.ErrUnsupportedModelInput, Operation: "upload_input_asset", Cause: errors.New("model upload target: the file is not a static model the profile reads")})
+		return
+	}
+	if target != nil {
+		var err error
+		if maxBytes, err = modelsource.TargetMaxBytes(*target, maxBytes); err != nil {
+			s.writeDomainError(writer, err)
+			return
+		}
+	}
 	var body io.Reader = part
 	var probe *uploadSizeProbe
 	if modelClass {
@@ -2826,6 +2853,7 @@ func (s *Server) uploadAsset(
 			AssetType:        assetType,
 			MediaType:        mediaType,
 			MaxBytes:         maxBytes,
+			ModelTarget:      target,
 		},
 	)
 	if err != nil {
@@ -2836,6 +2864,13 @@ func (s *Server) uploadAsset(
 			s.writeTemplatedMessageProblem(writer, http.StatusBadRequest, "invalid_input", "error.model_upload_too_large", map[string]string{
 				"limit": schemacontract.SizeText(maxBytes, false),
 			})
+			return
+		}
+		if target != nil && generation.IsCode(err, generation.ErrModelInputLimit) {
+			// Over the budget of the parameter the file is for: say so, and that
+			// another file goes through at once (#1013). Nothing was registered.
+			noteCause(writer, err)
+			s.writeMessageProblem(writer, http.StatusBadRequest, string(generation.ErrModelInputLimit), "error.model_upload_over_target_limit")
 			return
 		}
 		s.writeDomainError(writer, err)

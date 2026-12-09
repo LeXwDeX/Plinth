@@ -21,6 +21,14 @@ type ModelInputProfile struct {
 	PreviewMediaTypes []string         `json:"preview_media_types,omitempty"`
 	UploadMediaType   string           `json:"upload_media_type"`
 	Limits            ModelInputLimits `json:"limits"`
+	// TargetOfferingParameter and TargetParameter name the two query
+	// parameters with which a native upload says which Offering parameter the
+	// file is for (#1013). The server then judges the file against that
+	// parameter's frozen budget at upload time, so a file over it is refused
+	// before any asset is registered. Both or neither; neither keeps the
+	// upload judged only by the global profile.
+	TargetOfferingParameter string `json:"target_offering_parameter,omitempty"`
+	TargetParameter         string `json:"target_parameter,omitempty"`
 }
 
 type ModelInputLimits = schemacontract.ModelInputLimits
@@ -131,6 +139,17 @@ func validateModelInputProfile(runtime InputAssetRuntimeSchema) error {
 	// documents, while the model upload route takes this profile's limit (#952).
 	if l.MaxJSONBytes > l.MaxBytes || l.MaxTotalImagePixels < l.MaxImagePixels {
 		return fmt.Errorf("model_profile resource limits are inconsistent")
+	}
+	if (profile.TargetOfferingParameter == "") != (profile.TargetParameter == "") {
+		return fmt.Errorf("model_profile target_offering_parameter and target_parameter are declared together")
+	}
+	if profile.TargetParameter != "" {
+		if !importIdentifier.MatchString(profile.TargetOfferingParameter) || !importIdentifier.MatchString(profile.TargetParameter) || profile.TargetOfferingParameter == profile.TargetParameter {
+			return fmt.Errorf("model_profile target query parameters must be distinct lowercase identifiers")
+		}
+		if imports := runtime.ModelImport; imports != nil && (imports.PurposeParameter == profile.TargetOfferingParameter || imports.PurposeParameter == profile.TargetParameter) {
+			return fmt.Errorf("model_profile target query parameters must not reuse the model_import purpose parameter")
+		}
 	}
 	return nil
 }

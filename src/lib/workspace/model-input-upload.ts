@@ -8,8 +8,12 @@ export class ModelInputUploadError extends Error {
 }
 export function modelInputAccept(profile: ModelProfile) { return [...profile.extensions, ...profile.media_types].join(','); }
 
-/** Uploads unchanged bytes through the native owner asset API; it never submits work. */
-export async function uploadModelInputSource(schema: ProductSchema, file: File, parameter: string, scope: { isCurrent: () => boolean; signal?: AbortSignal }, fetcher: Fetcher = fetch): Promise<{ source: HarnessSource; view: HarnessSourceView; url: string } | null> {
+/**
+ * Uploads unchanged bytes through the native owner asset API; it never submits work.
+ * With `scope.offeringId` the upload names the Offering parameter it is for, so the
+ * server refuses a file over that parameter's frozen budget now, not at save (#1013).
+ */
+export async function uploadModelInputSource(schema: ProductSchema, file: File, parameter: string, scope: { isCurrent: () => boolean; signal?: AbortSignal; offeringId?: string }, fetcher: Fetcher = fetch): Promise<{ source: HarnessSource; view: HarnessSourceView; url: string } | null> {
   const current = () => scope.isCurrent() && !scope.signal?.aborted;
   if (!current()) return null;
   const input = schema.runtime.input_assets;
@@ -20,7 +24,14 @@ export async function uploadModelInputSource(schema: ProductSchema, file: File, 
   if (file.size > profile.limits.max_bytes) throw new ModelInputUploadError('ui.harness.upload.file_too_large', 'size');
   const body = new FormData();
   body.append(input.upload_field_name, new Blob([file], { type: profile.upload_media_type }), file.name);
-  const response = await fetcher(schema.runtime.http.routes.assets, { method: 'POST', body, signal: scope.signal });
+  const target = new URLSearchParams();
+  if (scope.offeringId && profile.target_offering_parameter && profile.target_parameter) {
+    target.set(profile.target_offering_parameter, scope.offeringId);
+    target.set(profile.target_parameter, parameter);
+  }
+  const route = schema.runtime.http.routes.assets;
+  const query = target.toString();
+  const response = await fetcher(query ? `${route}${route.includes('?') ? '&' : '?'}${query}` : route, { method: 'POST', body, signal: scope.signal });
   if (!current()) return null;
   const result = await response.json().catch(() => null) as Record<string, unknown> | null;
   if (!current()) return null;
