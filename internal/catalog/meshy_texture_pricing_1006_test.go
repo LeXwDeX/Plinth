@@ -123,7 +123,8 @@ func TestMeshyTextureResolutionComponentsRequireTextureOn1006(t *testing.T) {
 			}
 		}
 	}
-	if checked < len(meshy1006TextureOfferings)-1 {
+	// Each of the three should_texture Offerings declares a texture_8k component.
+	if checked < len(meshy1006TextureOfferings) {
 		t.Fatalf("only %d texture-resolution components checked", checked)
 	}
 }
@@ -174,12 +175,16 @@ func TestMeshyNativeQuoteMatchesFakeConsumedCredits1006(t *testing.T) {
 					if err != nil {
 						t.Fatalf("%s %s: %v", tc.id, raw, err)
 					}
-					request := map[string]any{"ai_model": tc.aiModel, "should_texture": textured}
-					if texture != "" {
-						request["texture_resolution"] = texture
+					// The fake prices what is submitted: the normalized values.
+					var submitted map[string]any
+					if err := json.Unmarshal(normalized, &submitted); err != nil {
+						t.Fatalf("%s %s: %v", tc.id, raw, err)
 					}
-					if geometry != "" {
-						request["geometry_resolution"] = geometry
+					request := map[string]any{"ai_model": tc.aiModel}
+					for _, name := range []string{"should_texture", "texture_resolution", "geometry_resolution"} {
+						if value, present := submitted[name]; present {
+							request[name] = value
+						}
 					}
 					want, ok := core.Credits(tc.endpoint, request)
 					if !ok || quote.TotalAmount != fmt.Sprint(want) {
