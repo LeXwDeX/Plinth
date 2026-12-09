@@ -52,8 +52,8 @@ func TestMeshyRetextureRefusesPromptAndStylePictureWithTheRule(t *testing.T) {
 		t.Fatalf("missing style input = %#v", err)
 	}
 	for _, input := range []string{
-		`{"source_task":"task-1","prompt":"oak wood"}`,
-		`{"source_task":"task-1","style_asset":"asset-1"}`,
+		`{"source_task":"task-1","prompt":"oak wood","authorize_extra_credits":true}`,
+		`{"source_task":"task-1","style_asset":"asset-1","authorize_extra_credits":true}`,
 	} {
 		if _, _, err := taskCatalog.Normalize(generation.Retexture, "meshy/processing/retexture", json.RawMessage(input)); err != nil {
 			t.Fatalf("%s refused: %v", input, err)

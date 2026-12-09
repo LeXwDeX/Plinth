@@ -393,14 +393,19 @@ func TestRetextureAutoModeSubmitsFrozenSourceAndReportsCredits(t *testing.T) {
 		t.Fatalf("source URL must never be passed: %v", input)
 	}
 	content := h.content(result)
-	if content["success"] != true || content["approval"] != "policy" || content["estimated_credits"] != float64(15) {
+	// Retexture is priced natively since #1025: the chosen 2k texture is the 10
+	// base with no 8K surcharge, reported as the native quote, not as credits.
+	quote, _ := content["native_quote"].(map[string]any)
+	if content["success"] != true || content["approval"] != "policy" || content["estimated_credits"] != nil ||
+		quote["unit"] != "meshy.credit" || quote["total_amount"] != "10" || quote["extra_amount"] != "0" {
 		t.Fatalf("result = %v", content)
 	}
 	formats, _ := content["model_formats"].([]any)
 	if len(formats) != 2 || formats[0] != "glb" {
 		t.Fatalf("model formats = %v", content["model_formats"])
 	}
-	if len(observed) == 0 || observed[0].ApprovalSource != "policy" || observed[0].EstimatedCredits != 15 {
+	if len(observed) == 0 || observed[0].ApprovalSource != "policy" || observed[0].EstimatedCredits != 0 ||
+		observed[0].NativeQuote == nil || observed[0].NativeQuote.TotalAmount != "10" {
 		t.Fatalf("observation = %+v", observed)
 	}
 }
@@ -844,6 +849,7 @@ func TestRetexturePromptOverLimitRefusesBeforePaidSubmission(t *testing.T) {
 // names the length-limit layer and the one dropped rune.
 func TestRetexturePromptOverLimitTruncatesAndReportsTheCut(t *testing.T) {
 	h := newProcessingHarness(t, "auto", meshyCatalogTasks)
+	h.gateway.normalize = true // the kernel applies the default 8K texture the native quote prices
 	h.usePromptOverLimit("truncate")
 	prompt := strings.Repeat("x", 801)
 	arguments, err := json.Marshal(map[string]any{"source_task_id": "model-1", "prompt": prompt})
@@ -851,7 +857,8 @@ func TestRetexturePromptOverLimitTruncatesAndReportsTheCut(t *testing.T) {
 		t.Fatal(err)
 	}
 	result, observed := h.run("retexture_model", string(arguments))
-	if result.NoSubmission || h.gateway.submitCount != 1 || len(observed) == 0 || observed[0].EstimatedCredits != 15 {
+	if result.NoSubmission || h.gateway.submitCount != 1 || len(observed) == 0 || observed[0].NativeQuote == nil ||
+		observed[0].NativeQuote.TotalAmount != "15" {
 		t.Fatalf("truncated prompt was not submitted: %+v submits=%d observed=%d",
 			result, h.gateway.submitCount, len(observed))
 	}
@@ -860,7 +867,8 @@ func TestRetexturePromptOverLimitTruncatesAndReportsTheCut(t *testing.T) {
 		t.Fatalf("frozen prompt = %q (%d runes), want the 800-rune cut", frozen, len([]rune(frozen.(string))))
 	}
 	content := h.content(result)
-	if content["success"] != true || content["estimated_credits"] != float64(15) {
+	// The default 8K texture: 10 base plus the 5 surcharge (#1025).
+	if quote, _ := content["native_quote"].(map[string]any); content["success"] != true || quote["total_amount"] != "15" {
 		t.Fatalf("result = %v", content)
 	}
 	if content["final_prompt"] != cut {

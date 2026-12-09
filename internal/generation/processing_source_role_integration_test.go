@@ -80,6 +80,8 @@ func TestRetextureRejectsNonModelTaskOutput(t *testing.T) {
 			"source_asset":   assetID,
 			"prompt":         "red",
 			"target_formats": []string{"glb", "obj", "fbx", "stl", "usdz", "3mf"},
+			// The default 8K texture carries a native surcharge (#1025).
+			"authorize_extra_credits": true,
 		})
 		if err != nil {
 			t.Fatal(err)

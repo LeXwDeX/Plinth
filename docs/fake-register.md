@@ -1502,8 +1502,8 @@
 #### `meshy-openapi-v2/processing-pricing` · pricing · constructed
 
 - 端点：`POST /retexture`、`POST /remesh`、`POST /resize`、`POST /convert`、`POST /uv-unwrap`
-- 行为：沿用 v1 的积分表（#944 按 OpenAPI 原件逐端点核对）：贴图 10（8K 为 15）、重拓扑 5、UV 展开 5、转换 1、缩放 1；blend 导出与 meshy-n1 贴图的价格没有来源，fake 不另加价。
-- 依据：https://docs.meshy.ai/en/api/pricing（Pricing：Retexture、Remesh、UV Unwrap、Convert、Resize（2026-11-30 复核，#626；#944 对照 OpenAPI 原件未发现不同））
+- 行为：沿用 v1 的积分表（#944 按 OpenAPI 原件逐端点核对）：贴图 10（8K 为 15）、重拓扑 5、UV 展开 5、转换 1、缩放 1；blend 导出与 meshy-n1 贴图的价格没有来源，fake 不另加价。Retexture 的 fake 价格（core.Credits：texture_resolution 为 8k 时 15，其余含省略时 10）#1025 于 2026-12-09 重读 Pricing 页（Retexture 2K/4K 10、8K 15）仍一致，未改 fake；Catalog 的 meshy/processing/retexture 自 #1025 起按同一价格声明 native_pricing（基础 10、8K 加 5，需额外积分同意），catalog 测试 TestMeshyRetextureQuoteMatchesFakeConsumedCredits1025 逐分辨率对账报价与 core.Credits。
+- 依据：https://docs.meshy.ai/en/api/pricing（Pricing：Retexture、Remesh、UV Unwrap、Convert、Resize（2026-11-30 复核，#626；#944 对照 OpenAPI 原件未发现不同；Retexture 2026-12-09 复核，#1025））
 - 核对日期：2026-12-09
 - 没有真实样本的原因：v2 路由没有真实扣费过；v1 同 Offering 的价格有真实样本
 

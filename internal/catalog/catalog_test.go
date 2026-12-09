@@ -2561,13 +2561,13 @@ func TestDefaultCatalogOwnsLegacyRetextureInputsOutputsAndMultipartProtocol(t *t
 	}
 	for name, input := range map[string]json.RawMessage{
 		"task and prompt": json.RawMessage(
-			`{"source_task":"task-model","prompt":"painted stone"}`,
+			`{"source_task":"task-model","prompt":"painted stone","authorize_extra_credits":true}`,
 		),
 		"url and image": json.RawMessage(
-			`{"source_url":"https://assets.test/model.glb","style_asset":"asset-style"}`,
+			`{"source_url":"https://assets.test/model.glb","style_asset":"asset-style","authorize_extra_credits":true}`,
 		),
 		"asset and prompt": json.RawMessage(
-			`{"source_asset":"asset-model","prompt":"painted stone"}`,
+			`{"source_asset":"asset-model","prompt":"painted stone","authorize_extra_credits":true}`,
 		),
 	} {
 		if _, _, normalizeErr := taskCatalog.Normalize(
@@ -2579,13 +2579,13 @@ func TestDefaultCatalogOwnsLegacyRetextureInputsOutputsAndMultipartProtocol(t *t
 		}
 	}
 	for name, input := range map[string]json.RawMessage{
-		"missing source": json.RawMessage(`{"prompt":"painted stone"}`),
+		"missing source": json.RawMessage(`{"prompt":"painted stone","authorize_extra_credits":true}`),
 		"multiple sources": json.RawMessage(
-			`{"source_task":"task-model","source_url":"https://assets.test/model.glb","prompt":"painted stone"}`,
+			`{"source_task":"task-model","source_url":"https://assets.test/model.glb","prompt":"painted stone","authorize_extra_credits":true}`,
 		),
-		"missing style": json.RawMessage(`{"source_task":"task-model"}`),
+		"missing style": json.RawMessage(`{"source_task":"task-model","authorize_extra_credits":true}`),
 		"multiple styles": json.RawMessage(
-			`{"source_task":"task-model","prompt":"painted stone","style_asset":"asset-style"}`,
+			`{"source_task":"task-model","prompt":"painted stone","style_asset":"asset-style","authorize_extra_credits":true}`,
 		),
 	} {
 		if _, _, normalizeErr := taskCatalog.Normalize(

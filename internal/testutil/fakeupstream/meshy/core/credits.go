@@ -31,7 +31,9 @@ import (
 // (priced as the requested model). A one-call text-to-3d task is the mesh price
 // plus the texture price (30 for the 20-credit mesh and a 2k texture, the
 // consumed_credits of the v2 page's example, read 2026-12-04; constructed, no
-// real one-call task was run).
+// real one-call task was run). The Pricing page was re-read on 2026-12-09 for
+// Retexture (#1025): 10 for 2k and 4k, 15 for 8k, which is textureCredits below;
+// the Catalog's native price of meshy/processing/retexture is checked against it.
 func Credits(typ string, request map[string]any) (int64, bool) {
 	switch typ {
 	case "text-to-image":
