@@ -1544,7 +1544,7 @@
 #### `meshy-openapi-v2/image-to-image-request` · request-validation · constructed
 
 - 端点：`POST /image-to-image`
-- 行为：v2 图生图（#947）：文生图的全部规则，另有 reference_image_urls（1 至 5 张，空数组或超过五张答 400 parameter_out_of_range，内联图片的像素范围问题答 400 input_file_invalid，规则沿用 v1 的内联图判断）与 input_task_id 二选一（都没有答 400 parameter_missing，页面原文 Either reference_image_urls or input_task_id must be provided；都给时 input_task_id 优先，参考图不读取）；input_task_id 指向本账号已成功的文生图或图生图任务，任务不存在答 404 input_task_not_found，类型不符答 400 input_task_unsupported，未成功答 400 input_task_not_ready（状态出自页面，码取自 Errors 页码表）；pose_mode 不是图生图的字段，答 400 parameter_unknown。
+- 行为：v2 图生图（#947）：文生图的全部规则，另有 reference_image_urls（1 至 5 张，空数组或超过五张答 400 parameter_out_of_range，内联图片的像素范围问题答 400 input_file_invalid，规则沿用 v1 的内联图判断）与 input_task_id 二选一（reference_image_urls 不是数组、input_task_id 不是字符串答 400 parameter_invalid_type，不当作可用来源；都没有答 400 parameter_missing，页面原文 Either reference_image_urls or input_task_id must be provided；都给时 input_task_id 优先，参考图不读取）；input_task_id 指向本账号已成功的文生图或图生图任务，任务不存在答 404 input_task_not_found，类型不符答 400 input_task_unsupported，未成功答 400 input_task_not_ready（状态出自页面，码取自 Errors 页码表）；pose_mode 不是图生图的字段，答 400 parameter_unknown。
 - 依据：https://docs.meshy.ai/api/v2/image-to-image（POST /openapi/v2/image-to-image：参数与 Failure modes（2026-12-09 读取，#947））
 - 依据：https://docs.meshy.ai/api/v2/openapi.yaml（ImageToImageRequest（OpenAPI v2 原件，2026-12-09 读取，#947））
 - 核对日期：2026-12-09

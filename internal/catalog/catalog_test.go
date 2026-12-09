@@ -2817,19 +2817,22 @@ func TestTextToImageParameterDependenciesComeFromOfferingSchema(t *testing.T) {
 	var checked int
 	for _, offering := range taskCatalog.List(generation.Capability("text-to-image")) {
 		var hasMultiView bool
-		var aspectRatio generation.Parameter
+		var aspectRatio, removeBackground generation.Parameter
 		for _, parameter := range offering.Parameters {
 			switch parameter.Name {
 			case "generate_multi_view":
 				hasMultiView = true
 			case "aspect_ratio":
 				aspectRatio = parameter
+			case "remove_background":
+				removeBackground = parameter
 			}
 		}
 		if !hasMultiView {
 			continue
 		}
 		checked++
+		assertMultiViewLocksRemoveBackground947(t, offering.ID, removeBackground)
 		if aspectRatio.Presentation == nil ||
 			len(aspectRatio.Presentation.DisabledWhen) != 1 ||
 			aspectRatio.Presentation.DisabledWhen[0].Parameter != "generate_multi_view" {
@@ -2838,6 +2841,25 @@ func TestTextToImageParameterDependenciesComeFromOfferingSchema(t *testing.T) {
 	}
 	if checked != 2 {
 		t.Fatalf("multi-view text-to-image offerings checked = %d", checked)
+	}
+}
+
+// #947: Meshy v2 draws every multi-view picture on a transparent background (an
+// opaque one is a 400), so the removal switch is locked like the aspect ratio
+// while multi-view is on, and it is left out of the wire.
+func assertMultiViewLocksRemoveBackground947(t *testing.T, offering generation.OfferingID, parameter generation.Parameter) {
+	t.Helper()
+	if parameter.Name == "" {
+		return
+	}
+	if parameter.Presentation == nil ||
+		len(parameter.Presentation.DisabledWhen) != 1 ||
+		parameter.Presentation.DisabledWhen[0].Parameter != "generate_multi_view" ||
+		parameter.Presentation.DisabledWhen[0].Operator != "equals" {
+		t.Errorf("%s remove_background lock = %#v", offering, parameter.Presentation)
+	}
+	if len(parameter.OmitWhen) != 1 || parameter.OmitWhen[0].Parameter != "generate_multi_view" {
+		t.Errorf("%s remove_background omit_when = %#v", offering, parameter.OmitWhen)
 	}
 }
 
@@ -2860,19 +2882,22 @@ func TestImageToImageBehaviorAndNoticesComeFromProductSchema(t *testing.T) {
 	var checked int
 	for _, offering := range taskCatalog.List(generation.Capability("image-to-image")) {
 		var hasMultiView bool
-		var aspectRatio generation.Parameter
+		var aspectRatio, removeBackground generation.Parameter
 		for _, parameter := range offering.Parameters {
 			switch parameter.Name {
 			case "generate_multi_view":
 				hasMultiView = true
 			case "aspect_ratio":
 				aspectRatio = parameter
+			case "remove_background":
+				removeBackground = parameter
 			}
 		}
 		if !hasMultiView {
 			continue
 		}
 		checked++
+		assertMultiViewLocksRemoveBackground947(t, offering.ID, removeBackground)
 		if aspectRatio.Presentation == nil ||
 			len(aspectRatio.Presentation.DisabledWhen) != 1 ||
 			aspectRatio.Presentation.DisabledWhen[0].Parameter != "generate_multi_view" {

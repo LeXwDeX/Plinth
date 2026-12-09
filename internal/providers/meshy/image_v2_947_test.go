@@ -163,9 +163,10 @@ func TestPictureDefaultRequestBodyOnV2947(t *testing.T) {
 }
 
 // The removal switch maps to background, and multi-view (always transparent,
-// refused with aspect_ratio or an opaque background) sends neither.
+// refused with aspect_ratio or an opaque background) sends neither. Every
+// Offering declares its own omit_when, so each of the four is checked.
 func TestPictureBackgroundAndMultiViewWireOnV2947(t *testing.T) {
-	for _, tc := range []picture947Case{picture947Cases()[0], picture947Cases()[3]} {
+	for _, tc := range picture947Cases() {
 		for name, extra := range map[string]struct {
 			input      string
 			background any // nil: not sent
