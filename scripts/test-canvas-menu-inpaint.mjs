@@ -376,11 +376,15 @@ async function inpaintChecks(engine, browser) {
     const enabled = await page.waitForFunction(() => {
       const button = document.querySelector('[data-testid=stage-inpaint]');
       return button !== null && !button.disabled && button.getAttribute('aria-disabled') !== 'true';
-    }, null, { timeout: 5000 }).then(() => true, () => false);
+    }, null, { timeout: 5000 }).then(() => true, (error) => {
+      if (error?.name === 'TimeoutError') return false;
+      throw error;
+    });
     assert(enabled, 'the button is off although a picture remains in the artboard and is selected');
     const mark = await toastMark(page);
     await inpaint.click();
-    await page.waitForTimeout(800);
+    // Wait for the mask tool instead of a fixed window; on a miss the toasts below say why.
+    await page.locator('[data-testid=canvas-tool-mask][aria-pressed=true]').waitFor({ timeout: 5000 }).catch(() => {});
     const shown = await toastsSince(page, mark);
     assert(!shown.some((message) => message.includes(exportFailed)), `toast: ${shown.join(' | ')}`);
     assert.equal(await maskTool.getAttribute('aria-pressed'), 'true', 'the mask tool is not on');
