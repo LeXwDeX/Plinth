@@ -456,11 +456,22 @@ class AstraClient:
 class AstraLive:
     """The part of l5_common.Live the astra script uses, with pending cards the Agent left behind."""
 
-    def __init__(self, cards, tasks=(), list_status=200, report_directory=None, schema_status=200, tasks_status=200):
+    def __init__(self, cards, tasks=(), list_status=200, report_directory=None, schema_status=200, tasks_status=200,
+                 replies=None, late_cards=None, sticky=True, finished=False):
+        """`replies`: what each wait_reply call answers in turn (None = the turn never finished in time; a call past
+        the list answers None; unset = the turn ends at once). `late_cards`: {wait_reply call index: cards}, raised by
+        the Agent while that call waits. `list_status`: one status, or one per pending-approvals call (the last one
+        repeats). `sticky`: a denied card leaves the pending list. `finished`: what turn_finished answers (the chat
+        stream's done event; wait_reply also gives None for a turn that ended without a final message)."""
         self.client = AstraClient()
         self.tasks_status = tasks_status
         self.arguments = type("A", (), {"chat_model": "gpt-astra", "report": report_directory})()
         self.list_status = list_status
+        self.replies = None if replies is None else list(replies)
+        self.late_cards = late_cards or {}
+        self.sticky = sticky
+        self.finished = finished
+        self.waits, self.list_calls = [], 0
         self.schema_status = schema_status
         self.cards = [dict(card) for card in cards]
         self.sessions, self.grants, self.plans = [], [], []
@@ -477,7 +488,18 @@ class AstraLive:
         return 202, {}
 
     def wait_reply(self, session, timeout=None):
-        return {"content": "最便宜的是 m3d"}
+        index = len(self.waits)
+        self.waits.append(timeout)
+        self.cards.extend(dict(card) for card in self.late_cards.get(index, []))
+        if self.replies is None:
+            return {"content": "最便宜的是 m3d"}
+        reply = self.replies[index] if index < len(self.replies) else None
+        if isinstance(reply, Exception):  # the real wait_reply raises when the message list cannot be read
+            raise reply
+        return reply
+
+    def turn_finished(self, session):
+        return self.finished
 
     def messages(self, session):
         return [{"role": "assistant", "content": "最便宜的是 m3d",
@@ -488,16 +510,27 @@ class AstraLive:
         return self.task_list
 
     def pending_approvals(self, session):
-        common.require_ok(self.list_status, "list pending approvals")  # what the real Live does
+        statuses = self.list_status if isinstance(self.list_status, (list, tuple)) else [self.list_status]
+        status = statuses[min(self.list_calls, len(statuses) - 1)]
+        self.list_calls += 1
+        common.require_ok(status, "list pending approvals")  # what the real Live does
         return [card for card in self.cards if card.get("status") == "pending"]
+
+    def settle(self, request_id):
+        if self.sticky:
+            for card in self.cards:
+                if (card.get("request_id") or card.get("id")) == request_id:
+                    card["status"] = "denied"
 
     def decide_grant(self, request_id, approve):
         common.require_ok(self.schema_status, "read product schema")  # the real Live reads the Schema first
         self.grants.append((request_id, approve))
+        self.settle(request_id)
         return 200, {}
 
     def decide_plan(self, session, budget_id, approve):
         self.plans.append((budget_id, approve))
+        self.settle(budget_id)
         return 200, {}
 
 
@@ -570,6 +603,155 @@ class AstraToolsTest(unittest.TestCase):
         with contextlib.redirect_stdout(io.StringIO()), self.assertRaises(RuntimeError):
             astra.body(live, common.Report("astra-test"))
         self.assertEqual(live.grants, [("r1", False)])
+
+    # ---- #1047: a card the Agent raises after wait_reply timed out
+
+    CARD = {"request_id": "r1", "status": "pending", "capability": "image-to-3d", "kind": "step"}
+    CARD_CHECK = "no approval card left pending (every one denied, none approved)"
+    ANSWER = {"content": "最便宜的是 m3d"}
+
+    def evidence_of(self, directory):
+        with open(os.path.join(directory, "smoke-l5-astra-tools-evidence.json"), encoding="utf-8") as handle:
+            return json.load(handle)
+
+    def test_a_finished_turn_waits_once_and_does_not_settle(self):
+        live, report, _ = self.run_body()
+        self.assertEqual(live.waits, [None])
+        self.assertEqual(live.list_calls, 1)
+
+    def test_a_card_raised_while_the_turn_winds_down_after_the_timeout_is_denied(self):
+        # the first wait timed out and nothing was pending then; the card appears during the bounded settle wait
+        with Directory() as directory, mock.patch.object(astra, "TURN_SETTLE_TIMEOUT", 7):
+            live, report, failed = self.run_body(replies=[None, self.ANSWER], late_cards={1: [self.CARD]},
+                                                 report_directory=directory)
+            evidence = self.evidence_of(directory)
+        self.assertEqual(live.waits, [None, 7])  # the bound is the module constant
+        self.assertEqual(live.grants, [("r1", False)])  # denied, never approved
+        self.assertEqual(live.plans, [])
+        self.assertEqual(live.list_calls, 2)  # listed again after the settle wait
+        self.assertEqual(evidence["approval_cards_denied"], [{"kind": "step", "capability": "image-to-3d", "denied": True}])
+        self.assertTrue(evidence["turn_timed_out"])
+        self.assertTrue(evidence["turn_settled"])
+        self.assertIn("turn finished", failed)  # the turn still overran its budget
+        self.assertIn(self.CARD_CHECK, failed)  # the card check runs on the timeout path too
+        self.assertNotEqual(report.exit_code(), 0)
+
+    def test_a_plan_card_raised_late_is_denied_on_the_budget_route(self):
+        plan = {"request_id": "b1", "status": "pending", "kind": common.PLAN_KIND}
+        live, report, _ = self.run_body(replies=[None, self.ANSWER], late_cards={1: [plan]})
+        self.assertEqual(live.plans, [("b1", False)])
+        self.assertEqual(live.grants, [])
+
+    def test_a_card_pending_at_the_timeout_is_denied_at_once_and_listed_once(self):
+        live, report, _ = self.run_body([self.CARD], replies=[None, self.ANSWER])
+        self.assertEqual(live.grants, [("r1", False)])  # the second pass found nothing left
+        self.assertEqual(live.list_calls, 2)
+
+    def test_a_card_denied_twice_over_is_one_entry_that_keeps_the_latest_outcome(self):
+        # the denial does not stick (the card is pending again on the second listing) and the Schema cannot be read
+        with Directory() as directory:
+            live, report, failed = self.run_body([self.CARD], replies=[None, self.ANSWER], sticky=False,
+                                                 schema_status=500, report_directory=directory)
+            evidence = self.evidence_of(directory)
+        self.assertEqual(evidence["approval_cards_denied"], [{"kind": "step", "capability": "image-to-3d", "denied": False}])
+        self.assertIn(self.CARD_CHECK, failed)
+        self.assertNotEqual(report.exit_code(), 0)
+
+    def test_a_turn_still_running_after_the_bounded_wait_is_recorded_unsettled_and_fails(self):
+        with Directory() as directory:
+            live, report, failed = self.run_body(replies=[None, None], late_cards={1: [self.CARD]},
+                                                 report_directory=directory)
+            evidence = self.evidence_of(directory)
+        self.assertEqual(live.grants, [("r1", False)])  # the last pass still denies what is there
+        self.assertTrue(evidence["turn_timed_out"])
+        self.assertFalse(evidence["turn_settled"])
+        self.assertIn("turn finished", failed)
+        detail = [item["detail"] for item in report.items if item["item"] == "turn finished"][0]
+        self.assertIn("still running", detail)
+        self.assertIn("deny", detail)  # a later card is the operator's to deny by hand
+        self.assertNotEqual(report.exit_code(), 0)
+
+    def test_a_card_that_cannot_be_denied_after_the_wait_is_recorded_undenied_and_fails(self):
+        with Directory() as directory:
+            live, report, failed = self.run_body(replies=[None, None], late_cards={1: [self.CARD]},
+                                                 schema_status=500, report_directory=directory)
+            evidence = self.evidence_of(directory)
+        self.assertEqual(live.grants, [])
+        self.assertEqual(evidence["approval_cards_denied"], [{"kind": "step", "capability": "image-to-3d", "denied": False}])
+        self.assertIn(self.CARD_CHECK, failed)
+        self.assertNotEqual(report.exit_code(), 0)
+
+    def test_a_list_that_cannot_be_read_after_the_wait_is_a_failed_check_and_keeps_the_first_pass(self):
+        with Directory() as directory:
+            live, report, failed = self.run_body([self.CARD], replies=[None, self.ANSWER], list_status=[200, 500],
+                                                 report_directory=directory)
+            evidence = self.evidence_of(directory)
+        self.assertEqual(live.grants, [("r1", False)])  # the first pass had already denied it
+        self.assertIn("pending approvals readable", failed)
+        self.assertEqual(evidence["approval_cards_denied"], [{"kind": "step", "capability": "image-to-3d", "denied": True}])
+        self.assertIn("HTTP 500", evidence["approval_cards_unreadable"])
+        detail = [item["detail"] for item in report.items if item["item"] == "pending approvals readable"][0]
+        self.assertNotIn("none was denied", detail)  # the first pass did deny r1
+        self.assertIn("deny it by hand", detail)
+        self.assertNotEqual(report.exit_code(), 0)
+
+    def test_a_turn_that_ended_without_a_final_message_is_recorded_settled(self):
+        # wait_reply gives None for a done stream without a final message; the turn is over, not "still running"
+        with Directory() as directory:
+            live, report, failed = self.run_body(replies=[None, None], finished=True, report_directory=directory)
+            evidence = self.evidence_of(directory)
+        self.assertTrue(evidence["turn_settled"])
+        detail = [item["detail"] for item in report.items if item["item"] == "turn finished"][0]
+        self.assertNotIn("still running", detail)
+        self.assertNotIn("ended during", detail)  # it may have ended before the settle wait began
+        self.assertNotEqual(report.exit_code(), 0)
+
+    def test_a_first_listing_that_fails_with_a_readable_second_one_still_checks_the_cards(self):
+        with Directory() as directory:
+            live, report, failed = self.run_body(replies=[None, self.ANSWER], late_cards={1: [self.CARD]},
+                                                 list_status=[500, 200], report_directory=directory)
+            evidence = self.evidence_of(directory)
+        self.assertEqual(live.grants, [("r1", False)])  # the second pass listed and denied it
+        self.assertIn("pending approvals readable", failed)  # the failed first listing is still a failed check
+        detail = [item["detail"] for item in report.items if item["item"] == "pending approvals readable"][0]
+        self.assertNotIn("none was denied", detail)
+        self.assertIn(self.CARD_CHECK, failed)  # the card check ran on what the second pass listed
+        self.assertIn("HTTP 500", evidence["approval_cards_unreadable"])
+        self.assertNotEqual(report.exit_code(), 0)
+
+    def test_the_timeout_path_also_checks_that_no_generation_task_was_created(self):
+        task = {"id": "t1", "capability": "image-to-3d", "state": "queued"}
+        live, report, failed = self.run_body(tasks=[task], replies=[None, self.ANSWER])
+        self.assertIn("no generation task created (zero generation cost)", failed)
+
+    def test_a_card_without_a_request_id_listed_twice_is_one_entry(self):
+        card = {"status": "pending", "capability": "image-to-3d", "kind": "step"}
+        with Directory() as directory:
+            live, _, _ = self.run_body([card], replies=[None, self.ANSWER], sticky=False, report_directory=directory)
+            evidence = self.evidence_of(directory)
+        self.assertEqual(live.list_calls, 2)
+        self.assertEqual(len(evidence["approval_cards_denied"]), 1)  # listed on both passes, recorded once
+
+    def test_a_read_that_fails_during_the_settle_wait_still_denies_the_late_card_before_the_run_ends(self):
+        failure = RuntimeError("list messages: HTTP 500")
+        live = AstraLive([], replies=[None, failure], late_cards={1: [self.CARD]})
+        with contextlib.redirect_stdout(io.StringIO()), self.assertRaises(RuntimeError):
+            astra.body(live, common.Report("astra-test"))  # execute() records the raise as "script error"
+        self.assertEqual(live.grants, [("r1", False)])  # denied, never approved, before the error ended the run
+        self.assertEqual(live.list_calls, 2)
+
+    def test_a_zero_settle_bound_skips_the_wait_and_the_second_pass(self):
+        with mock.patch.object(astra, "TURN_SETTLE_TIMEOUT", 0):
+            live, report, failed = self.run_body([self.CARD], replies=[None])
+        self.assertEqual(live.waits, [None])
+        self.assertEqual(live.list_calls, 1)
+        self.assertEqual(live.grants, [("r1", False)])
+        self.assertIn("turn finished", failed)
+
+    def test_the_settle_bound_is_a_documented_constant_at_the_top_of_the_script(self):
+        self.assertGreater(astra.TURN_SETTLE_TIMEOUT, 0)
+        readme = (SMOKE / "README.md").read_text(encoding="utf-8")
+        self.assertIn("TURN_SETTLE_TIMEOUT", readme)
 
     def test_a_readable_list_writes_the_evidence_without_an_unreadable_mark(self):
         with Directory() as directory:
