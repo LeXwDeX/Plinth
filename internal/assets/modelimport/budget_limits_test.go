@@ -29,17 +29,29 @@ func TestImportShapeLimitsFollowTheBudget(t *testing.T) {
 		out.WriteString("4 0 1 2 3\n")
 		return []byte(out.String())
 	}
+	// A PLY with 2+extra elements (the extra ones empty); no element has more
+	// than six properties, so with extra=6 and a limit of 7 only the element
+	// count decides the verdict.
+	plyElements := func(extra int) []byte {
+		header := asciiPLY("")
+		var elements strings.Builder
+		for i := 0; i < extra; i++ {
+			fmt.Fprintf(&elements, "element extra%d 0\nproperty float a\n", i)
+		}
+		return []byte(strings.Replace(header, "end_header\n", elements.String()+"end_header\n", 1))
+	}
 	cases := map[string]struct {
 		id     string
 		raw    []byte
 		narrow func(*Budget)
 		want   string
 	}{
-		"text line":           {"obj", []byte(longLine), func(b *Budget) { b.MaxTextLine = 4096 }, "limit_text"},
-		"polygon":             {"obj", []byte(wideFace), func(b *Budget) { b.MaxFaceVertices = 4 }, "limit_text"},
-		"ply header size":     {"ply", []byte(asciiPLY("")), func(b *Budget) { b.MaxTextLine = 40 }, "corrupt"},
-		"ply properties":      {"ply", plyItems(10), func(b *Budget) { b.MaxPLYHeaderItems = 8 }, "corrupt"},
-		"ply elements":        {"ply", []byte(asciiPLY("")), func(b *Budget) { b.MaxPLYHeaderItems = 1 }, "corrupt"},
+		"text line": {"obj", []byte(longLine), func(b *Budget) { b.MaxTextLine = 4096 }, "limit_text"},
+		"polygon":   {"obj", []byte(wideFace), func(b *Budget) { b.MaxFaceVertices = 4 }, "limit_text"},
+		// A PLY header over an adjustable limit is over a limit, not damaged.
+		"ply header size":     {"ply", []byte(asciiPLY("")), func(b *Budget) { b.MaxTextLine = 40 }, "limit_work"},
+		"ply properties":      {"ply", plyItems(10), func(b *Budget) { b.MaxPLYHeaderItems = 8 }, "limit_work"},
+		"ply elements":        {"ply", plyElements(6), func(b *Budget) { b.MaxPLYHeaderItems = 7 }, "limit_work"},
 		"ply polygon":         {"ply", []byte(asciiPLY("")), func(b *Budget) { b.MaxFaceVertices = 2 }, "limit_text"},
 		"skin influence sets": {"glb", skinnedFigureWithSets(2).glb(), func(b *Budget) { b.MaxSkinSets = 1 }, "limit_work"},
 	}
@@ -77,5 +89,19 @@ func TestImportZeroShapeLimitRefusesInsteadOfFallingBack(t *testing.T) {
 	format, _ := ByID("obj")
 	if _, err := format.Convert(t.Context(), []byte(cubeOBJ), policy(), Budget{MaxWork: 64 << 20}); err == nil {
 		t.Fatal("a budget without a text-line limit must refuse, not use a built-in one")
+	}
+}
+
+// The limit reasons above are only for a well-formed header over a limit: a
+// header that never ends or declares a malformed element stays "corrupt".
+func TestImportMalformedPLYHeaderStaysCorrupt(t *testing.T) {
+	format, _ := ByID("ply")
+	for name, raw := range map[string]string{
+		"no end_header":     strings.Replace(asciiPLY(""), "end_header", "end_hdr", 1),
+		"malformed element": strings.Replace(asciiPLY(""), "element face 1", "element face", 1),
+	} {
+		if _, err := format.Convert(t.Context(), []byte(raw), policy(), testBudget()); reason(t, err) != "corrupt" {
+			t.Errorf("%s: %v", name, err)
+		}
 	}
 }

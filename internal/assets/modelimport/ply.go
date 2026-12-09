@@ -132,8 +132,14 @@ func parsePLYHeader(raw []byte, budget Budget) ([]plyElement, plyReader, bool, e
 	var elements []plyElement
 	external := false
 	end := bytes.Index(raw, []byte("end_header"))
-	if end < 0 || int64(end) > budget.MaxTextLine {
+	if end < 0 {
 		return nil, reader, false, refuse("corrupt", "", nil)
+	}
+	// A header over a Schema limit (its length, its elements, the properties
+	// of one element) is refused as over a limit, not as damaged: the limits
+	// are adjustable (#1029), so a well-formed file can be over them.
+	if int64(end) > budget.MaxTextLine {
+		return nil, reader, false, refuse("limit_work", "", nil)
 	}
 	body := end + len("end_header")
 	// The data starts after the header's own line break (LF or CRLF).
@@ -174,8 +180,11 @@ func parsePLYHeader(raw []byte, budget Budget) ([]plyElement, plyReader, bool, e
 			}
 		case "obj_info":
 		case "element":
-			if len(fields) != 3 || int64(len(elements)) >= budget.MaxPLYHeaderItems {
+			if len(fields) != 3 {
 				return nil, reader, false, refuse("corrupt", "", nil)
+			}
+			if int64(len(elements)) >= budget.MaxPLYHeaderItems {
+				return nil, reader, false, refuse("limit_work", "", nil)
 			}
 			count, err := strconv.ParseInt(string(fields[2]), 10, 64)
 			if err != nil || count < 0 || count > math.MaxInt32 {
@@ -188,7 +197,7 @@ func parsePLYHeader(raw []byte, budget Budget) ([]plyElement, plyReader, bool, e
 			}
 			element := &elements[len(elements)-1]
 			if int64(len(element.properties)) >= budget.MaxPLYHeaderItems {
-				return nil, reader, false, refuse("corrupt", "", nil)
+				return nil, reader, false, refuse("limit_work", "", nil)
 			}
 			if len(fields) == 5 && string(fields[1]) == "list" {
 				count, countKnown := plyTypes[string(fields[2])]

@@ -2,6 +2,7 @@ package modelimport
 
 import (
 	"errors"
+	"slices"
 
 	"github.com/LeXwDeX/Plinth/internal/assets/modelinput"
 	"github.com/LeXwDeX/Plinth/internal/schema"
@@ -36,8 +37,15 @@ func refuse(reason, arg string, cause error) *Refusal {
 	return &Refusal{Reason: reason, Arg: arg, Cause: cause}
 }
 
-// ReasonKey is the Schema message key of the refusal.
-func (r *Refusal) ReasonKey() string { return schema.ImportReasonKey(r.Reason) }
+// ReasonKey is the Schema message key of the refusal. A reason that is not one
+// of the Schema's codes is worded as "corrupt", so a requester never reads the
+// diagnostic name a key without text would leave in Detail.
+func (r *Refusal) ReasonKey() string {
+	if slices.Contains(schema.ImportReasons(), r.Reason) {
+		return schema.ImportReasonKey(r.Reason)
+	}
+	return schema.ImportReasonKey("corrupt")
+}
 
 // Class sorts a refusal the way the HTTP and Generation layers do.
 type Class int

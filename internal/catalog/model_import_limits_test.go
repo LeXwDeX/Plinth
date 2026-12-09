@@ -42,6 +42,12 @@ func TestImportLimitsAreValidatedAtLoad(t *testing.T) {
 	}{
 		{"a text line limit below the floor", func(t *testing.T, d map[string]any) { declare(t, d)["max_text_line_bytes"] = 100 }},
 		{"a text line limit above the ceiling", func(t *testing.T, d map[string]any) { declare(t, d)["max_text_line_bytes"] = 1 << 30 }},
+		// The ceiling is 1 MiB, not 16 MiB: a hostile line costs about twelve
+		// times its length in field slices.
+		{"a 16 MiB text line limit", func(t *testing.T, d map[string]any) { declare(t, d)["max_text_line_bytes"] = 16 << 20 }},
+		{"a text line limit one byte over 1 MiB", func(t *testing.T, d map[string]any) { declare(t, d)["max_text_line_bytes"] = 1<<20 + 1 }},
+		{"a polygon limit that refuses quads", func(t *testing.T, d map[string]any) { declare(t, d)["max_face_vertices"] = 3 }},
+		{"a header item limit that refuses a PLY with normals, colors and UV", func(t *testing.T, d map[string]any) { declare(t, d)["max_ply_header_items"] = 15 }},
 		{"no text line limit", func(t *testing.T, d map[string]any) { delete(declare(t, d), "max_text_line_bytes") }},
 		{"a polygon limit below a triangle", func(t *testing.T, d map[string]any) { declare(t, d)["max_face_vertices"] = 2 }},
 		{"a polygon limit above the ceiling", func(t *testing.T, d map[string]any) { declare(t, d)["max_face_vertices"] = 1 << 30 }},
@@ -93,5 +99,25 @@ func TestImportLimitsAreAdjustableAndImportOnly(t *testing.T) {
 	}, &broken)
 	if err == nil || !strings.Contains(err.Error(), "max_skin_sets") {
 		t.Fatalf("an import limit on a container conversion loaded: %v", err)
+	}
+}
+
+// The bounds of each range are accepted, written as numbers here so that
+// moving a bound in schema.ImportLimitRanges fails this test.
+func TestImportLimitRangeBoundsLoad(t *testing.T) {
+	for name, limits := range map[string][4]int{
+		"floors":   {1 << 10, 4, 16, 1},
+		"ceilings": {1 << 20, 1 << 20, 4096, 64},
+	} {
+		t.Run(name, func(t *testing.T) {
+			var loaded *Catalog
+			if err := mutateDefaultCatalogLoad(t, func(document map[string]any) {
+				options := importOfferingDocument(t, document)["provider_options"].(map[string]any)
+				options["max_text_line_bytes"], options["max_face_vertices"] = limits[0], limits[1]
+				options["max_ply_header_items"], options["max_skin_sets"] = limits[2], limits[3]
+			}, &loaded); err != nil {
+				t.Fatalf("limits %v were refused: %v", limits, err)
+			}
+		})
 	}
 }

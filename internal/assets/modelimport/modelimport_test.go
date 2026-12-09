@@ -138,6 +138,11 @@ func TestImportEveryReasonCarriesItsSchemaKeyAndArgument(t *testing.T) {
 			t.Errorf("reason %q keeps prose or is not user facing: %+v", code, domain)
 		}
 	}
+	// A code the Schema has no text for is worded as corrupt, never left to
+	// show its diagnostic name.
+	if key := refuse("not_a_schema_reason", "", nil).DomainError("test").DetailKey; key != schema.ImportReasonKey("corrupt") {
+		t.Errorf("unknown reason key: %q", key)
+	}
 }
 
 func TestImportRefusalOfSortsModelInputFailures(t *testing.T) {
