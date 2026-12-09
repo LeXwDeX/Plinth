@@ -41,7 +41,7 @@ func TestHundredMiBRun(t *testing.T) {
 	} else {
 		raw, _ = bigGridFBX(100<<20, "binary")
 	}
-	pages := uint32(49152)
+	pages := uint32(32768) // extract.wasm's own maximum (2 GiB); a larger runtime limit is never applied
 	if v, err := strconv.Atoi(os.Getenv("PLINTH_FBX_PAGES")); err == nil {
 		pages = uint32(v)
 	}

@@ -303,6 +303,26 @@ func TestExtractBaseColorAppliesDiffuseFactor(t *testing.T) {
 	}
 }
 
+// A static mesh shared by two nodes is baked once per node, but skinned positions
+// are already world space (independent of the node), so a skinned mesh shared by
+// two nodes must be emitted once and its triangles counted once against the budget.
+func TestExtractInstancedMeshes(t *testing.T) {
+	static := extract(t, binaryFixture(sceneOpts{twoInstances: true}))
+	if len(static.Primitives) != 2 {
+		t.Fatalf("static mesh on two nodes: want 2 primitives, got %d", len(static.Primitives))
+	}
+	raw := binaryFixture(sceneOpts{twoInstances: true, skin: true})
+	skinned := extract(t, raw)
+	if len(skinned.Primitives) != 1 {
+		t.Fatalf("skinned mesh on two nodes: want 1 primitive, got %d", len(skinned.Primitives))
+	}
+	lim := fbx.DefaultLimits()
+	lim.MaxTriangles = 12
+	if _, err := fbx.Extract(context.Background(), raw, lim); err != nil {
+		t.Fatalf("12 skinned triangles must fit a 12-triangle budget: %v", err)
+	}
+}
+
 func TestExtractTwoMaterialsMakeTwoPrimitives(t *testing.T) {
 	r := extract(t, binaryFixture(sceneOpts{twoMaterials: true, skin: true}))
 	if len(r.Primitives) != 2 {
@@ -393,8 +413,10 @@ func TestExtractBudgets(t *testing.T) {
 	if _, err := fbx.Extract(context.Background(), raw, lim); err == nil {
 		t.Fatal("zero ufbx budget (unlimited in ufbx) must be rejected")
 	}
-	// A memory ceiling wazero cannot represent must be an error, not a host panic.
-	for _, pages := range []uint32{0, 65537} {
+	// A memory ceiling wazero cannot represent must be an error, not a host panic,
+	// and one above the module's own 2 GiB maximum (which wazero would silently
+	// lower) must be an error rather than a ceiling that never applies.
+	for _, pages := range []uint32{0, 32769, 65537} {
 		lim = fbx.DefaultLimits()
 		lim.MemoryPages = pages
 		if _, err := fbx.Extract(context.Background(), raw, lim); err == nil {

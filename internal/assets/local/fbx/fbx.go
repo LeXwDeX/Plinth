@@ -32,11 +32,19 @@ const (
 	requestSize          = 56
 	responseSize         = 200
 	maxGuestSize  uint64 = math.MaxUint32 // largest size_t inside the wasm32 guest
-	maxWasmPages  uint32 = 65536          // wasm32 address space; wazero panics on a larger limit
+	// maxWasmPages is the memory maximum extract.wasm declares (build.sh links it
+	// with --max-memory=2147483648). wazero silently lowers a larger runtime limit
+	// to the module's own maximum, so a bigger MemoryPages would not raise the
+	// guest ceiling; reject it instead of measuring under a ceiling that never applied.
+	maxWasmPages uint32 = 32768
+	// maxTriangles keeps the guest's per-part vertex scratch (3 corners x 32-byte
+	// vertex per triangle) below the wasm32 size_t range, so the allocation size
+	// cannot wrap into a small buffer.
+	maxTriangles uint64 = maxGuestSize / 96
 )
 
-// checkPages rejects a memory ceiling wazero would panic on (above 65536 pages)
-// or that cannot hold any module (zero).
+// checkPages rejects a memory ceiling above the module's own maximum (wazero
+// would ignore it, and panics above 65536) or one that cannot hold any module (zero).
 func checkPages(pages uint32) error {
 	if pages == 0 || pages > maxWasmPages {
 		return fmt.Errorf("fbx: MemoryPages must be in 1..%d, got %d", maxWasmPages, pages)
@@ -236,6 +244,7 @@ func Extract(ctx context.Context, fbx []byte, lim Limits) (*Result, error) {
 	// Clamp instead of letting a large limit turn into a tiny or disabled one.
 	lim.MaxOutputBytes = min(lim.MaxOutputBytes, maxGuestSize)
 	lim.MaxUfbxBytes = min(lim.MaxUfbxBytes, maxGuestSize)
+	lim.MaxTriangles = min(lim.MaxTriangles, maxTriangles)
 	if lim.MaxUfbxBytes == 0 {
 		return nil, errors.New("fbx: MaxUfbxBytes must be positive")
 	}
@@ -247,7 +256,7 @@ func Extract(ctx context.Context, fbx []byte, lim Limits) (*Result, error) {
 	binary.LittleEndian.PutUint64(header[32:], lim.MaxTriangles)
 	binary.LittleEndian.PutUint64(header[40:], lim.MaxInputBytes)
 	binary.LittleEndian.PutUint64(header[48:], uint64(len(fbx)))
-	out := &boundedWriter{limit: int(lim.MaxOutputBytes) + responseSize}
+	out := &boundedWriter{limit: int(min(lim.MaxOutputBytes, uint64(math.MaxInt-responseSize))) + responseSize}
 	cfg := wazero.NewModuleConfig().WithName("").
 		WithStdin(io.MultiReader(bytes.NewReader(header), bytes.NewReader(fbx))).
 		WithStdout(out)
@@ -330,6 +339,9 @@ func decode(b []byte) (*Result, error) {
 		}
 		mat, nv, ni, flags := le.Uint32(b[p:]), le.Uint32(b[p+4:]), le.Uint32(b[p+8:]), le.Uint32(b[p+12:])
 		p += 16
+		if ni%3 != 0 {
+			return nil, errors.New("fbx: index count is not a whole number of triangles")
+		}
 		size := uint64(nv)*12*2 + uint64(ni)*4
 		if flags&1 != 0 {
 			size += uint64(nv) * 8
@@ -383,6 +395,9 @@ func decode(b []byte) (*Result, error) {
 		if m.Texture < -1 || int64(m.Texture) >= int64(nTex) {
 			return nil, errors.New("fbx: material texture out of range")
 		}
+	}
+	if p != len(b) {
+		return nil, errors.New("fbx: trailing bytes after response body")
 	}
 	return r, nil
 }

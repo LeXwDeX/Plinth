@@ -163,6 +163,16 @@ static int send_failure(uint32_t status, const char *msg) {
 	return write_all(&h, sizeof h) ? 0 : 1;
 }
 
+// Whether this node's copy of its mesh is exported. A node-local mesh is baked once
+// per node. Skinned positions are already world space (ufbx evaluates them once per
+// mesh, using its first instance as the unweighted-vertex fallback), so a skinned
+// mesh shared by several nodes is exported once, from that first instance.
+static int exported_instance(const ufbx_node *node) {
+	const ufbx_mesh *m = node->mesh;
+	if (!m) return 0;
+	return m->skinned_is_local || m->instances.count == 0 || m->instances.data[0] == node;
+}
+
 static uint32_t classify(ufbx_error_type t) {
 	switch (t) {
 	case UFBX_ERROR_OUT_OF_MEMORY:
@@ -237,11 +247,11 @@ int main(void) {
 	if (scene->anim_stacks.count) h.flags |= FL_HAS_ANIMATION;
 	if (scene->blend_deformers.count) h.flags |= FL_HAS_BLEND_SHAPES;
 
-	// Budget: total triangles over every mesh instance, before any allocation.
+	// Budget: total triangles over every exported mesh instance, before any allocation.
 	uint64_t triangles = 0;
 	for (size_t i = 0; i < scene->nodes.count; i++) {
-		const ufbx_mesh *m = scene->nodes.data[i]->mesh;
-		if (m) triangles += m->num_triangles;
+		const ufbx_node *node = scene->nodes.data[i];
+		if (exported_instance(node)) triangles += node->mesh->num_triangles;
 	}
 	if (triangles > req.max_triangles) {
 		ufbx_free_scene(scene);
@@ -280,7 +290,7 @@ int main(void) {
 	for (size_t ni = 0; ni < scene->nodes.count && !prim.failed && !internal_error; ni++) {
 		const ufbx_node *node = scene->nodes.data[ni];
 		const ufbx_mesh *mesh = node->mesh;
-		if (!mesh || mesh->num_triangles == 0) continue;
+		if (!exported_instance(node) || mesh->num_triangles == 0) continue;
 		ufbx_matrix nmat = ufbx_matrix_for_normals(&node->geometry_to_world);
 		// A mirroring node transform (negative determinant) turns the baked triangles
 		// inside out; swap two corners so the winding matches the normals again.
@@ -313,6 +323,8 @@ int main(void) {
 		for (size_t pi = 0; pi < mesh->material_parts.count && !prim.failed && !internal_error; pi++) {
 			const ufbx_mesh_part *part = &mesh->material_parts.data[pi];
 			if (part->num_triangles == 0) continue;
+			// wasm32 size_t: keep corners * sizeof(vertex) from wrapping into a small allocation.
+			if (part->num_triangles > SIZE_MAX / (3 * sizeof(vertex))) { prim.failed = 2; break; }
 			size_t corners = part->num_triangles * 3;
 			vertex *vs = (vertex *)malloc(corners * sizeof(vertex));
 			uint32_t *idx = (uint32_t *)malloc(corners * sizeof(uint32_t));

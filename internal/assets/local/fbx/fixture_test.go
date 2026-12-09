@@ -281,6 +281,7 @@ type sceneOpts struct {
 	mirrorX      bool    // cube node has Lcl Scaling (-1, 1, 1): a negative-determinant node transform
 	diffuseFact  float64 // when > 0 the first material carries a DiffuseFactor of this value
 	anonTextures bool    // twoMaterials: each material gets its own embedded PNG with no file name at all
+	twoInstances bool    // a second Model node (at +400 file units in X) references the same geometry
 }
 
 func oname(o sceneOpts, class, name string) string {
@@ -376,6 +377,15 @@ func buildScene(o sceneOpts) []*fnode {
 	oo(2001, 0)
 	oo(1001, 2001)
 	oo(3001, 2001)
+	if o.twoInstances {
+		objects.add(n("Model", int64(2004), oname(o, "Model", "Cube2"), "Mesh").add(
+			n("Version", int32(232)),
+			n("Properties70").add(pProp("Lcl Translation", "Lcl Translation", "", "A", 400.0, 0.0, 0.0)),
+			n("Shading", true), n("Culling", "CullingOff")))
+		oo(2004, 0)
+		oo(1001, 2004)
+		oo(3001, 2004)
+	}
 	if o.twoMaterials {
 		objects.add(n("Material", int64(3002), oname(o, "Material", "Mat2"), "").add(
 			n("Version", int32(102)), n("ShadingModel", "phong"), n("MultiLayer", int32(0)),
