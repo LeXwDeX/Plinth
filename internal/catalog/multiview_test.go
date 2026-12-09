@@ -251,8 +251,9 @@ func TestMultiviewNativeModelDoesNotRequireOrAcceptLegacyIntegerMapping(t *testi
 		t.Fatal("default Catalog has no non-native legacy model mapping to remove")
 	}
 	remaining := append(slices.Clone(configured[:removed]), configured[removed+1:]...)
-	if err := validateProviderDiscoveryLegacyModels(remaining, c.byID); err == nil {
-		t.Fatal("non-native mapping no longer required")
+	if err := validateProviderDiscoveryLegacyModels(remaining, c.byID); err == nil ||
+		!strings.Contains(err.Error(), "legacy_models 数量") {
+		t.Fatalf("error = %v, want the non-native mapping to be required", err)
 	}
 }
 
