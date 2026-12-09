@@ -163,6 +163,22 @@ export function approvalOffering(
 }
 
 /**
+ * The Provider ID the card is for, which the card exposes beside its kind (#1028). A pending record carries `providerId`;
+ * an in-turn card carries only display names, so its Provider comes from the Offering that matches both its model and
+ * its provider name. No Offering matched (still loading, or unknown): empty, never a guess, and never the model-only
+ * fallback `approvalOffering` uses for names.
+ */
+export function approvalProviderId(
+  offerings: readonly OfferingWire[] | undefined,
+  model: Pick<ApprovalCardModel, 'model' | 'provider' | 'providerId'>,
+): string {
+  if (model.providerId) return model.providerId;
+  const match = (offerings ?? []).find((item) => (item.model_id === model.model || item.model_name === model.model)
+    && (item.provider_id === model.provider || item.provider_name === model.provider));
+  return match?.provider_id ?? '';
+}
+
+/**
  * The card names the Offering by its Schema display name and provider name. The
  * pending record only carries ids; an id no Offering matches stays visible as the
  * last resort so the step is never anonymous.

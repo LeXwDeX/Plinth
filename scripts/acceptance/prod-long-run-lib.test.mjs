@@ -2,7 +2,8 @@
 import assert from 'node:assert/strict';
 import test from 'node:test';
 
-import { agentTurnRefusal, approvalGuard, declarationArguments, minimumWaitMs, needsClickDeclaration, needsDeclaration, quoteOf, skillRowIndex, startsAgentTurn, startsThreeD, taskStartsThreeD } from './prod-long-run-lib.mjs';
+import fs from 'node:fs';
+import { agentTurnRefusal, approvalCardIsTwoD, approvalGuard, declarationArguments, isThreeDUpstream, minimumWaitMs, needsClickDeclaration, needsDeclaration, quoteOf, skillRowIndex, startsAgentTurn, startsThreeD, taskStartsThreeD } from './prod-long-run-lib.mjs';
 
 test('skillRowIndex picks the row named 四视图, not the 三视图 row whose description mentions it', () => {
   const names = ['三视图', '四视图', '角色设定'];
@@ -36,16 +37,70 @@ test('minimumWaitMs waits longer after a clicked button or a chosen option', () 
 // #1020: approving a 3D approval card in a real target is the call that starts a real 3D generation; it needs the
 // Issue declaration of scripts/smoke/live_guard.py (checked by that script, not here). 2D cards and fake or mixed
 // targets are not asked.
-test('needsDeclaration asks only for an approval of a card that is not positively 2D on a target with real 3D', () => {
-  assert.equal(needsDeclaration({ shape: 'live', decision: 'approve', domain: 'model' }), true);
+test('needsDeclaration asks only for an approval of a card that is positively 2D on a target with real 3D', () => {
+  const card2D = { domain: 'image', provider: 'openai', capability: 'text-to-image' };
+  assert.equal(needsDeclaration({ shape: 'live', decision: 'approve', domain: 'model', provider: 'tripo', capability: 'text-to-3d' }), true);
   // an unreadable or unknown kind is not known to be 2D: fail closed
   assert.equal(needsDeclaration({ shape: 'live', decision: 'approve', domain: '' }), true);
   assert.equal(needsDeclaration({ shape: 'live', decision: 'approve' }), true);
-  assert.equal(needsDeclaration({ shape: 'unknown', decision: 'approve', domain: 'model' }), true);
-  assert.equal(needsDeclaration({ shape: 'live', decision: 'approve', domain: 'image' }), false);
+  assert.equal(needsDeclaration({ shape: 'unknown', decision: 'approve', ...card2D, domain: 'model' }), true);
+  assert.equal(needsDeclaration({ shape: 'live', decision: 'approve', ...card2D }), false);
   assert.equal(needsDeclaration({ shape: 'live', decision: 'deny', domain: 'model' }), false);
   assert.equal(needsDeclaration({ shape: 'fake', decision: 'approve', domain: 'model' }), false);
   assert.equal(needsDeclaration({ shape: 'mixed', decision: 'approve', domain: 'model' }), false);
+});
+
+// #1028: the card's data-domain comes from the front end's model_processing_capabilities and marks some 3D upstream steps
+// `image`; the Provider and capability the card exposes settle it, with the same rule as the 3D ledger and the guards.
+test('approvalCardIsTwoD is the 3D ledger rule on the card Provider and capability, not data-domain alone (#1028)', () => {
+  // the gaps of #1028: cards the front end marks image that are still real 3D Provider calls
+  for (const [provider, capability] of [['tripo', 'image-to-multiview'], ['tripo', 'edit-multiview'], ['meshy', 'repair-printability'], ['meshy', 'creative-lab-prototype']]) {
+    assert.equal(approvalCardIsTwoD({ domain: 'image', provider, capability }), false, `${provider} ${capability}`);
+    assert.equal(needsDeclaration({ shape: 'live', decision: 'approve', domain: 'image', provider, capability }), true, `${provider} ${capability}`);
+  }
+  // 2D cards stay free, including the 2D picture steps of the 3D Providers and background removal
+  for (const [provider, capability] of [['meshy', 'text-to-image'], ['meshy', 'image-to-image'], ['openai', 'text-to-image'], ['gemini', 'image-to-image'],
+    ['jimeng', 'text-to-image'], ['matting', 'background-removal']]) {
+    assert.equal(approvalCardIsTwoD({ domain: 'image', provider, capability }), true, `${provider} ${capability}`);
+    assert.equal(needsDeclaration({ shape: 'live', decision: 'approve', domain: 'image', provider, capability }), false, `${provider} ${capability}`);
+  }
+  // a Provider that cannot be read is not known to be 2D, even when the card says image
+  assert.equal(approvalCardIsTwoD({ domain: 'image', provider: '', capability: 'text-to-image' }), false);
+  assert.equal(approvalCardIsTwoD({ domain: 'image', capability: 'text-to-image' }), false);
+  // a card the front end marks 3D keeps needing the declaration whatever its Provider says
+  assert.equal(approvalCardIsTwoD({ domain: 'model', provider: 'openai', capability: 'text-to-image' }), false);
+  assert.equal(approvalCardIsTwoD({ domain: 'model', provider: 'local', capability: 'format-conversion' }), false);
+  // names compare as written in the Schema, lower case
+  assert.equal(approvalCardIsTwoD({ domain: 'image', provider: 'Tripo', capability: 'image-to-multiview' }), false);
+});
+
+test('isThreeDUpstream: a 3D Provider and a capability that is not its 2D picture step', () => {
+  assert.equal(isThreeDUpstream({ provider: 'meshy', capability: 'repair-printability' }), true);
+  assert.equal(isThreeDUpstream({ provider: 'tripo', capability: 'image-to-multiview' }), true);
+  assert.equal(isThreeDUpstream({ provider: 'hyper3d', capability: 'text-to-3d' }), true);
+  assert.equal(isThreeDUpstream({ provider: 'meshy', capability: 'text-to-image' }), false);
+  assert.equal(isThreeDUpstream({ provider: 'local', capability: 'format-conversion' }), false);
+  assert.equal(isThreeDUpstream({ provider: '', capability: 'text-to-3d' }), false);
+});
+
+// The lists live in three places (this lib, live_guard.py, the catalog); a change in one must show up in the others.
+test('the 3D Provider and 2D capability lists match live_guard.py, and the catalog Offerings classify as the 3D ledger does (#1028)', () => {
+  const guard = fs.readFileSync(new URL('../smoke/live_guard.py', import.meta.url), 'utf8');
+  const listOf = (name) => (guard.match(new RegExp(`^${name} = \\(([^)]*)\\)`, 'm')) || [, ''])[1].match(/"([^"]+)"/g)?.map((item) => item.slice(1, -1)) ?? [];
+  assert.deepEqual(listOf('THREE_D_PROVIDERS'), ['meshy', 'tripo', 'hyper3d']);
+  assert.deepEqual(listOf('TWO_D_CAPABILITIES'), ['text-to-image', 'image-to-image']);
+  for (const provider of listOf('THREE_D_PROVIDERS')) assert.equal(isThreeDUpstream({ provider, capability: 'text-to-3d' }), true, provider);
+  for (const capability of listOf('TWO_D_CAPABILITIES')) assert.equal(isThreeDUpstream({ provider: 'meshy', capability }), false, capability);
+
+  const catalog = JSON.parse(fs.readFileSync(new URL('../../internal/catalog/default_catalog.json', import.meta.url), 'utf8'));
+  const known2D = new Set(['gemini', 'jimeng', 'openai', 'matting', 'local']); // providers that are not 3D upstreams
+  for (const offering of catalog.offerings) {
+    const { provider_id: provider, capability, id } = offering;
+    const threeD = isThreeDUpstream({ provider, capability });
+    assert.ok(listOf('THREE_D_PROVIDERS').includes(provider) || known2D.has(provider), `${id}: provider ${provider} is neither a 3D Provider of the guards nor a known non-3D one; classify it`);
+    // whatever data-domain the front end shows, the Offering's card needs the declaration exactly when it is a 3D upstream call
+    assert.equal(approvalCardIsTwoD({ domain: 'image', provider, capability }), !threeD, id);
+  }
 });
 
 test('declarationArguments carries the Issue and every register entry from the command line', () => {
@@ -57,7 +112,7 @@ test('declarationArguments carries the Issue and every register entry from the c
   assert.deepEqual(declarationArguments(['approve', '--live-issue', '--live-register', 'a/b']), ['--live-register=a/b']);
 });
 
-const live3D = { shape: 'live', decision: 'approve', domain: 'model', argv: ['approve', '--live', '--live-issue', '1020', '--live-register', 'tripo-v3/p-series-face-limit'], env: {} };
+const live3D = { shape: 'live', decision: 'approve', domain: 'model', provider: 'tripo', capability: 'text-to-3d', argv: ['approve', '--live', '--live-issue', '1020', '--live-register', 'tripo-v3/p-series-face-limit'], env: {} };
 
 test('approvalGuard runs the shared guard for a 3D approval and passes its refusal on', () => {
   const calls = [];
@@ -79,7 +134,7 @@ test('approvalGuard runs the shared guard for a 3D approval and passes its refus
 
 test('approvalGuard does not call the guard for 2D cards, denials, or targets without real 3D', () => {
   const never = () => { throw new Error('the guard must not run'); };
-  for (const given of [{ domain: 'image' }, { decision: 'deny' }, { shape: 'fake' }, { shape: 'mixed' }]) {
+  for (const given of [{ domain: 'image', provider: 'openai', capability: 'text-to-image' }, { decision: 'deny' }, { shape: 'fake' }, { shape: 'mixed' }]) {
     const result = approvalGuard({ ...live3D, ...given, run: never });
     assert.equal(result.allowed, true, JSON.stringify(given));
   }
@@ -104,7 +159,11 @@ test('the real guard refuses an approval with no declaration and names the next 
   assert.match(result.message, /real 3D call needs a declaration/);
   assert.match(result.message, /next step/);
   // a 2D card on the same command line goes through without a declaration
-  assert.equal(approvalGuard({ shape: 'live', decision: 'approve', domain: 'image', argv: ['approve', '--live'], env }).allowed, true);
+  assert.equal(approvalGuard({ shape: 'live', decision: 'approve', domain: 'image', provider: 'openai', capability: 'text-to-image', argv: ['approve', '--live'], env }).allowed, true);
+  // #1028: a Tripo multiview card (data-domain image) is a 3D Provider call and is refused the same way
+  const multiview = approvalGuard({ shape: 'live', decision: 'approve', domain: 'image', provider: 'tripo', capability: 'image-to-multiview', argv: ['approve', '--live'], env });
+  assert.equal(multiview.allowed, false);
+  assert.match(multiview.message, /real 3D call needs a declaration/);
 });
 
 // #1020: the buttons of the chat column. In a manual session every paid step, 2D included, waits on an approval card
@@ -159,6 +218,8 @@ test('taskStartsThreeD reads the Offering Provider and capability, and treats an
   assert.equal(taskStartsThreeD({ offering_id: 'meshy/nano-banana-2/text-to-image', capability: 'text-to-image' }), false);
   assert.equal(taskStartsThreeD({ offering_id: 'openai/gpt-image-2/text-to-image', capability: 'text-to-image' }), false);
   assert.equal(taskStartsThreeD({ offering_id: 'matting/x/background-removal', capability: 'background-removal' }), false);
+  assert.equal(taskStartsThreeD({ offering_id: 'tripo/v3.1/image-to-multiview', capability: 'image-to-multiview' }), true);
+  assert.equal(taskStartsThreeD({ offering_id: 'meshy/processing/repair-printability', capability: 'repair-printability' }), true);
   assert.equal(taskStartsThreeD(undefined), true);
   assert.equal(taskStartsThreeD({ capability: 'text-to-image' }), true);
 });

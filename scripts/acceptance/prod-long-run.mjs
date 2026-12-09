@@ -54,8 +54,10 @@
 //   发起 Agent 轮次（say、choose、click --button 点到「重新生成」、选择卡的「确认」「用默认」或读不出的按钮）前，真实目标上会话须是手工批准：Agent 准备的付费步骤
 //   在非手工方式下不出批准卡就提交，上面的守卫拦不到。init 设手工失败、读不出批准方式或读出的不是 manual，都不发这一轮，记 ALERT
 //   （写明原因与改用手工方式的一步办法）并以退出码 2 结束；fake、mixed 形态不查。这是验收脚本的守卫，不限制产品用户。
-//   已知限制：卡片类别取自前端 data-domain，Tripo 多视图（image-to-multiview、edit-multiview）与 Meshy repair-printability 被标成
-//   image，批准它们不会被要求声明（#1028 跟进）；卡片 DOM 不带 Offering，脚本侧按显示文字补判会误判同家的 2D 卡，所以不补。
+//   卡片是不是 2D 不只看 data-domain（#1028）：它来自前端的显示分类，Tripo 多视图（image-to-multiview、edit-multiview）、
+//   Meshy repair-printability 与 creative-lab-prototype 都显示成 image，却是 3D Provider 的付费调用。批准卡的类别行同时带出
+//   Offering 的 Provider 与能力（data-provider、data-capability），脚本按「3D Provider 且不是文生图/图生图」（与 3D 台账、
+//   live_guard.py 同一口径）判定；类别不是 image、Provider 读不出（含 Offering 未加载完）都按 3D 处理，不按显示文字猜。
 // 输出：OUT（环境变量或 --out，缺省系统临时目录 plinth-prod-long-*）下的截图（时间戳命名）、log.jsonl、state.json。
 // 不打印口令、Cookie 或签名 URL；资产 URL 只记路径。退出码：0 正常，1 本步出现 FAIL/ALERT，2 被拒绝或用法错误。
 import crypto from 'node:crypto';
@@ -63,7 +65,7 @@ import fs from 'node:fs';
 import os from 'node:os';
 import path from 'node:path';
 import { resolvePlaywright } from './browser_matrix/lib.mjs';
-import { agentTurnRefusal, approvalGuard, minimumWaitMs, needsClickDeclaration, needsDeclaration, quoteOf, skillRowIndex, startsAgentTurn, taskStartsThreeD } from './prod-long-run-lib.mjs';
+import { agentTurnRefusal, approvalGuard, isThreeDUpstream, minimumWaitMs, needsClickDeclaration, needsDeclaration, quoteOf, skillRowIndex, startsAgentTurn, taskStartsThreeD } from './prod-long-run-lib.mjs';
 
 // ---------------------------------------------------------------- arguments and gate
 function parseArgs(argv) {
@@ -130,10 +132,8 @@ function logEntry(entry) {
 }
 
 // ---------------------------------------------------------------- 3D coverage (no browser needed)
-const THREE_D_PROVIDERS = new Set(['meshy', 'tripo', 'hyper3d']);
-const TWO_D_CAPABILITIES = new Set(['text-to-image', 'image-to-image']);
-/** The 3D universe: every Offering of the three 3D providers except their 2D picture Offerings. */
-const isThreeDOffering = (offering) => THREE_D_PROVIDERS.has(offering.provider_id) && !TWO_D_CAPABILITIES.has(offering.capability);
+/** The 3D universe: every Offering of the three 3D providers except their 2D picture Offerings (the lib's isThreeDUpstream, one rule for the ledger and the approval guard). */
+const isThreeDOffering = (offering) => isThreeDUpstream({ provider: offering.provider_id, capability: offering.capability });
 
 /**
  * The ledger of 3D feature points: one row per provider × capability (several Offerings of one capability count once).
@@ -513,10 +513,28 @@ function quoteText(card) {
 let approvalRefused = false;
 let declarationNoted = false;
 let declarationVerdict = null;
-function approvalDeclared(domain) {
-  if (!needsDeclaration({ shape, decision: 'approve', domain })) return { allowed: true, message: '' };
-  declarationVerdict ||= approvalGuard({ shape, decision: 'approve', domain, argv: process.argv.slice(2), env: process.env });
+function approvalDeclared(kind) {
+  if (!needsDeclaration({ shape, decision: 'approve', ...kind })) return { allowed: true, message: '' };
+  declarationVerdict ||= approvalGuard({ shape, decision: 'approve', ...kind, argv: process.argv.slice(2), env: process.env });
   return declarationVerdict;
+}
+/**
+ * What a card says about its step (#1028): the display kind (data-domain), and the Provider and capability of its Offering.
+ * `root` is the card, or any element inside it. The Provider fills in once the card has matched its Offering, so a 2D-looking
+ * card without one is read again for a few seconds before it counts as unreadable (and so as 3D).
+ */
+const readKind = (root) => {
+  const kind = (root.closest?.('[data-testid=studio-approval-card]') || root).querySelector('[data-testid=studio-approval-kind]');
+  return { domain: kind?.getAttribute('data-domain') || '', provider: kind?.getAttribute('data-provider') || '', capability: kind?.getAttribute('data-capability') || '' };
+};
+async function cardKind(locator) {
+  let kind = { domain: '', provider: '', capability: '' };
+  for (let attempt = 0; attempt < 10; attempt += 1) {
+    kind = await locator.evaluate(readKind).catch(() => kind);
+    if (kind.provider || !kind.domain) break;
+    await page.waitForTimeout(500);
+  }
+  return kind;
 }
 /** Approve every visible card whose quote is within the ceiling; a card over it, or without a readable quote, is denied. */
 async function decideCards(ceiling, decision) {
@@ -526,7 +544,7 @@ async function decideCards(ceiling, decision) {
     const card = tid('studio-approval-card').filter({ has: page.locator('[data-testid=studio-approval-approve]') }).nth(skipped);
     if (!await card.count()) break;
     const info = { text: (await card.innerText()).replace(/\s+/g, ' ').trim().slice(0, 300), credits: await card.evaluate(quoteText).catch(() => '') };
-    info.domain = await card.evaluate((element) => element.querySelector('[data-testid=studio-approval-kind]')?.getAttribute('data-domain') || '').catch(() => '');
+    Object.assign(info, await cardKind(card));
     const { amount: quote, unit } = quoteOf(info.credits);
     info.unit = unit;
     const approve = decision === 'approve' && Number.isFinite(quote) && quote <= ceiling;
@@ -534,7 +552,7 @@ async function decideCards(ceiling, decision) {
     info.decision = approve ? 'approve' : 'deny';
     if (decision === 'approve' && !approve) note('ALERT', 'approval card over the ceiling or without a readable quote — denied', `quote=${info.credits} ceiling=${ceiling}`);
     if (approve) {
-      const verdict = approvalDeclared(info.domain);
+      const verdict = approvalDeclared({ domain: info.domain, provider: info.provider, capability: info.capability });
       if (!verdict.allowed) {
         info.decision = 'refused';
         info.refusal = redactText(verdict.message, 400);
@@ -632,12 +650,9 @@ async function cmdSay(sid, content, options = {}) {
     // A control that starts 3D with no approval card after it (automatic or review mode: 转 3D, 多视图 3D, 批准计划 …) needs
     // the declaration at the click; in a manual session such a click only prepares a card, and its approval is guarded.
     // A re-roll of a 3D result and a retry of a failed 3D task confirm their paid step without a card, in any mode.
-    const UNREADABLE = { domain: '', control: 'unreadable button' };
-    const approval = await button.evaluate((element) => {
-      if (!element.closest('[data-testid=studio-approval-approve]')) return null;
-      const card = element.closest('[data-testid=studio-approval-card]');
-      return { domain: card?.querySelector('[data-testid=studio-approval-kind]')?.getAttribute('data-domain') || '' };
-    }).catch(() => UNREADABLE); // unreadable button: fail closed like an unreadable card (3D on a real target)
+    const UNREADABLE = { domain: '', provider: '', capability: '', control: 'unreadable button' };
+    const isApprove = await button.evaluate((element) => Boolean(element.closest('[data-testid=studio-approval-approve]'))).catch(() => null);
+    const approval = isApprove === null ? UNREADABLE : isApprove ? await cardKind(button) : null; // unreadable button: fail closed like an unreadable card (3D on a real target)
     let gate = approval;
     let turnAncestors = approval === UNREADABLE ? null : []; // an approval-card button is not a regenerate; unreadable may be
     if (!gate) {
@@ -656,14 +671,14 @@ async function cmdSay(sid, content, options = {}) {
         const [modeStatus, modeBody] = needsClickDeclaration({ shape, ancestors, mode: 'unknown', retryThreeD })
           ? await api('GET', `/api/v1/chat/sessions/${sid}/approval`).catch(() => [0, {}]) : [0, {}];
         const mode = modeStatus === 200 ? String(modeBody.approvalMode || '') : '';
-        if (needsClickDeclaration({ shape, ancestors, mode, retryThreeD })) gate = { domain: 'model', control: ancestors[0] || '' };
+        if (needsClickDeclaration({ shape, ancestors, mode, retryThreeD })) gate = { domain: 'model', provider: '', capability: '', control: ancestors[0] || '' };
       }
     }
     // #1020: 「重新生成」 and a choice card's 「确认」「用默认」 start an Agent turn like say and choose; on a real target they
     // need a manual-approval session.
     if (startsAgentTurn({ clickButton: true, ancestors: turnAncestors }) && await agentTurnRefused(sid, content)) return;
     if (gate) {
-      const verdict = approvalDeclared(gate.domain);
+      const verdict = approvalDeclared({ domain: gate.domain, provider: gate.provider, capability: gate.capability });
       if (!verdict.allowed) {
         approvalRefused = true;
         console.error(verdict.message);
