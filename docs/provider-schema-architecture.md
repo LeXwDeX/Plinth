@@ -356,9 +356,9 @@ Meshy 多图 Offering 的六个必需模型槽位是 `model_urls.<format>` 标�
 
 ### Tripo Image-to-Splat 候选合同
 
-`tripo/image-to-splat` 是独立 `image-to-splat` capability，默认启用并仍受运行配置可用性约束；不是网格 `image-to-3d` 的质量/格式选项。价格是 `native_pricing` 的固定基础价 30 `tripo.credit`（#626，依据 2026-11-24 的真实回显；官方价格页没有 Splat 价格行）。Schema 声明 `generation/image-to-splat`、`files`、`tasks/{task_id}` 相对路径，沿 Tripo 连接的已配置基础地址组合；不能由该端点推断其他端点 API 版本。输入只接受一个本人 PNG/JPEG/WebP 资产，按端点20,000,000 bytes上限和冻结输入校验；可选 `model_seed` 是安全范围内整数。Adapter 在准备与上传前核对 owner、ID、大小、SHA-256和实际图片类型，上传同一缓冲区；创建 wire 只含上传 token `input` 与可选 seed，禁止网格 `model`、格式、重拓扑等字段。
+`tripo/image-to-splat` 是独立 `image-to-splat` capability，默认启用并仍受运行配置可用性约束；不是网格 `image-to-3d` 的质量/格式选项。价格是 `native_pricing` 的固定基础价 30 `tripo.credit`（#626，依据 2026-11-24 的真实回显与 Image-to-Splat 端点页写明的每次固定 30 credits；官方定价页没有 Splat 价格行）。Schema 声明 `generation/image-to-splat`、`files`、`tasks/{task_id}` 相对路径，沿 Tripo 连接的已配置基础地址组合；不能由该端点推断其他端点 API 版本。输入只接受一个本人 PNG/JPEG/WebP 资产，按端点20,000,000 bytes上限和冻结输入校验；可选 `model_seed` 是安全范围内整数。Adapter 在准备与上传前核对 owner、ID、大小、SHA-256和实际图片类型，上传同一缓冲区；创建 wire 只含上传 token `input` 与可选 seed，禁止网格 `model`、格式、重拓扑等字段。
 
-上传与创建各自通过 Generation 的私有持久派发许可。上传回执先冻结 token，后续恢复才派发收费创建；检查点绑定 Task、Attempt、submission key、Offering/修订、输入摘要与来源身份。`upload_dispatching` 或 `create_dispatching` 的结果不明时不重发；每项任务仅一次 Attempt、无自动收费重试。轮询绑定返回 task_id，若上游提供 type 则必须为 `image_to_splat`，唯一产物来自 `output.model_url`；30 Tripo积分是 Schema 估算，实际 consumed credit 只留私有检查点，不能把估算写成实扣。
+上传与创建各自通过 Generation 的私有持久派发许可。上传回执先冻结 token，后续恢复才派发收费创建；检查点绑定 Task、Attempt、submission key、Offering/修订、输入摘要与来源身份。`upload_dispatching` 或 `create_dispatching` 的结果不明时不重发；每项任务仅一次 Attempt、无自动收费重试。轮询绑定返回 task_id，若上游提供 type 则必须为 `image_to_splat`，唯一产物来自 `output.model_url`；30 `tripo.credit` 是 Schema 的原生报价（提交时冻结），实际 consumed credit 只留私有检查点，不能把报价写成实扣。
 
 必需槽位为 `gaussian-splat` / `splat` / `gaussian-splat-32-v1` / `application/vnd.art-ai.gaussian-splat`，32 MiB应用上限。profile 的完整数值、字节与读写约束见 `architecture.md`「资产检查与原子写入」。内核在该槽位真实READY前不能成功，Splat不进入已有网格来源列表。Schema 同时登记公开 discovery 的模型投影；独立图片动作按实际可用性展示，普通网格选择器仍排除该能力。源码和直接上游样本资格均不证明公开产品交付完成；交付验收须覆盖真实 Grant→Task→物化→鉴权下载、PC查看器和精确版本测试栈。
 

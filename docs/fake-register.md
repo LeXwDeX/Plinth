@@ -570,7 +570,7 @@
 - 样本：`internal/testutil/fakeupstream/tripo/v3/testdata/tripo-v3-smartsegment-model.candidate.json`（2026-10-29，captured，app_revision `unknown`，catalog_revision `unknown`）
 - 样本：`internal/testutil/fakeupstream/tripo/v3/testdata/evidence-305-rig-convert.candidate.json`（2026-11-16，captured，app_revision `unknown`，catalog_revision `unknown`）
 - 样本：`internal/testutil/fakeupstream/tripo/v3/testdata/evidence-577-real-round.candidate.json`（2026-11-24，captured，app_revision `b705f2032096c5c90cbbd180ead4f592dbf6b4ee`，catalog_revision `unknown`）
-- 备注：#626（Catalog revision 2026-12-09.626.1）：tripo/format-conversion/uploaded-glb-to-stl（file_token 的 STL，5）与 tripo/image-to-splat（30）的 native_pricing 基础价取自这里的真实回显（2026-11-24，evidence-577-real-round）；定价页的 Format Convert (Basic) 为 $0.05 与 5 一致，页面没有 Splat 价格行（2026-12-09 复读），所以 splat 的 30 只有真实回显一个依据，官方文档无法确认。
+- 备注：#626（Catalog revision 2026-12-09.626.1）：tripo/format-conversion/uploaded-glb-to-stl（file_token 的 STL，5）与 tripo/image-to-splat（30）的 native_pricing 基础价取自这里的真实回显（2026-11-24，evidence-577-real-round）；定价页的 Format Convert (Basic) 为 $0.05 与 5 一致，定价页没有 Splat 价格行（2026-12-09 复读），但 Image-to-Splat 端点页（https://developers.tripo3d.ai/en/docs/generation-image-to-splat，2026-12-09 读取）写明每次固定 30 credits，与真实回显一致。
 
 #### `tripo-v3/pricing-table` · pricing · constructed
 

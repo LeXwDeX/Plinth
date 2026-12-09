@@ -14,7 +14,9 @@ import (
 // in tripo.credit. Both prices come from real settlements of 2026-11-24 (#577,
 // evidence-577-real-round: convert to STL of an uploaded GLB 5.0, image to splat
 // 30.0 from the first poll on); the pricing page of https://developers.tripo3d.ai/en/pricing
-// (read 2026-12-09) lists Format Convert (Basic) at $0.05 and no Splat price.
+// (read 2026-12-09) lists Format Convert (Basic) at $0.05 and no Splat price, while
+// the Image-to-Splat endpoint page (read 2026-12-09) states a fixed 30 credits per
+// generation.
 
 const finalBatch626Revision = "2026-12-09.626.1"
 
