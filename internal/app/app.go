@@ -534,10 +534,6 @@ func newWithDependencies(config Config, logger *slog.Logger, overrides assemblyO
 		// A turn's pick of a retired generation model runs on its successor
 		// (#329 follow-up).
 		RetiredModels: taskCatalog.RetiredModelSuccessors(),
-		// The turn plan's confirmation rule (#380 step 2): the Schema's text
-		// decides whether a purpose recommendation asks before replacing the
-		// model the person sees, the same declaration the generation tools read.
-		TurnPlanConfirmsWorkspace: applicationSchema.Chat.Presentation.Messages.ModelChoiceWorkspaceConflict != "",
 		// The production purposes and the brief fields (#103).
 		Model3DUsage: applicationSchema.Chat.Model3DUsage,
 		// The 2D production purposes and their requirements (#239).
@@ -932,11 +928,8 @@ func newWithDependencies(config Config, logger *slog.Logger, overrides assemblyO
 		// #251: the server derives acceptance and checkpoint thresholds from
 		// the purpose budget and the production review settings.
 		Usage:      applicationSchema.Chat.Model3DUsage,
+		Image2D:    applicationSchema.Chat.Image2DUsage,
 		Production: applicationSchema.Chat.ModelReview.Inspect.Production,
-		// #380 step 2: the plan quotes a step with the same confirmation rule
-		// the generation tools apply, so an approved plan covers the step that
-		// runs.
-		ConfirmsWorkspace: applicationSchema.Chat.Presentation.Messages.ModelChoiceWorkspaceConflict != "",
 		// #839: a rigging or animation step is quoted at the provider that made
 		// the model, the rule the processing tools run it by.
 		SourceProviderFirst: chat.SourceProviderCapabilities(applicationSchema.Chat.Tools),

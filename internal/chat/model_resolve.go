@@ -7,7 +7,8 @@ import (
 )
 
 // #380 step 1: one rule chooses the model of a generation step, shared by the
-// generation tools and the production plan.
+// generation tools and the production plan. #810 settles which values are the
+// person's decision and which only advise.
 //
 // The layers, highest first:
 //
@@ -16,19 +17,24 @@ import (
 //  2. the Agent's model argument;
 //  3. the approved production plan's step pin: the Offering the plan quoted;
 //  4. the production purpose's recommendation;
-//  5. the workspace picker's model;
-//  6. the Offering's own default.
+//  5. the Offering's own default (PreferredOffering, the one place that says
+//     what runs when nothing above chose).
 //
 // Only the lock and the turn's structured request are the person's decisions.
 // The Agent's argument is a decision too, so a call naming another model than
 // the lock, or naming a model no available Offering carries, is refused
 // instead of replaced. The plan pin is the plan's own quote: an unavailable
 // pin is refused the same way, because another Offering would be charged
-// outside the approved plan. The purpose recommendation only advises: it is
-// chosen when nothing above it chose, and it never refuses a call. The
-// workspace picker's value is not a decision (it may merely be restored from
-// another session or a previous visit), so it runs only when nothing above it
-// chose and never blocks a recommendation.
+// outside the approved plan. The purpose recommendation and the default only
+// advise: they are chosen when nothing above chose, and they never refuse a
+// call.
+//
+// The workspace picker's value is not a layer (#613, #810): it is a display
+// value, which may merely be restored from another session or a previous
+// visit, and a pick the person made there already is the session lock. A value
+// that differs from the recommendation neither refuses a call nor asks the
+// person; the reply states which model ran and why (the Schema's
+// model_used_note), so the person sees the model and changes it in one step.
 //
 // One model may exist in several step shapes (text, single picture, several
 // views). The Catalog declares those shapes as one model family, so a lock on
@@ -50,9 +56,6 @@ const (
 	ModelSourcePlan ModelSource = "plan"
 	// ModelSourcePurpose is the production purpose's recommendation.
 	ModelSourcePurpose ModelSource = "purpose"
-	// ModelSourceWorkspace is the model the workspace picker shows for the
-	// step's domain.
-	ModelSourceWorkspace ModelSource = "workspace"
 	// ModelSourceDefault is the Offering's own default.
 	ModelSourceDefault ModelSource = "default"
 )
@@ -69,11 +72,6 @@ const (
 	// ModelConflictInput: the model that decides cannot run this request (its
 	// views or the frozen selection mask), and no member of its family can.
 	ModelConflictInput ModelConflictKind = "input"
-	// ModelConflictWorkspace: the purpose recommends a model while the
-	// workspace picker shows another one the person can see. The person
-	// confirms which to keep instead of the recommendation replacing their
-	// visible pick silently (#103 review C1).
-	ModelConflictWorkspace ModelConflictKind = "workspace"
 )
 
 // ModelConflict is one refusal of the model resolution: which layer refused,
@@ -91,9 +89,6 @@ type ModelConflict struct {
 	Offering generation.Offering
 	// Locked is the person's Offering when Layer named another model.
 	Locked generation.Offering
-	// Profile is the purpose whose recommendation conflicts with the workspace
-	// value (ModelConflictWorkspace): the caller names it in the confirmation.
-	Profile string
 	// Candidates are the capability's available Offerings, in Catalog order.
 	Candidates []generation.Offering
 }
@@ -113,8 +108,8 @@ type ModelResolution struct {
 
 // ChoiceSource is the tool result's model_choice source of a resolution, in
 // the Schema's public vocabulary: the person's choice ("user") for the lock,
-// this turn's request, the approved plan and the workspace picker, the
-// Agent's argument, the purpose recommendation, or the default.
+// this turn's request and the approved plan, the Agent's argument, the purpose
+// recommendation, or the default.
 func (resolution ModelResolution) ChoiceSource() string {
 	switch resolution.Source {
 	case ModelSourceAgent:
@@ -152,24 +147,6 @@ type ModelRequest struct {
 	Recommended []string
 	Profile     string
 	Reason      string
-	// Workspace is the model the workspace picker shows for the step's domain.
-	Workspace string
-	// ConfirmsWorkspace says the caller can word the confirmation of a purpose
-	// recommendation that differs from the workspace value (it declares the
-	// Schema's text, or asks in its own words). Then the recommendation never
-	// replaces the visible pick silently: the two disagreeing is a conflict.
-	// Without it a Catalog that declares no such text keeps the older rule,
-	// where the recommendation runs.
-	ConfirmsWorkspace bool
-	// PurposeIsDefault says the recommendation came from the Schema's
-	// default_profile because the brief stated no purpose (#381), not from a
-	// purpose the person chose. An inferred purpose advises only: when the
-	// workspace picker shows a model of its own, that visible model runs
-	// instead and no confirmation is asked, because the person never expressed
-	// an intent to confirm. A purpose the brief names keeps ConfirmsWorkspace's
-	// rule above (#103 C1). The purpose's parameter values and budget still
-	// apply either way.
-	PurposeIsDefault bool
 	// Fits reports whether an Offering can take the request's whole input: its
 	// reference pictures, its views and the frozen selection mask. The purpose
 	// recommendations are filtered by it, because a recommendation that cannot
@@ -182,8 +159,8 @@ type ModelRequest struct {
 	Views func(generation.Offering) bool
 	// SupportsMask reports whether an Offering binds the turn's frozen
 	// selection mask; nil when the turn carries none. A mask is all-or-nothing,
-	// so a lock, a named model, a plan pin or a workspace pick that cannot bind
-	// it is refused rather than run without it (#244).
+	// so a lock, a named model or a plan pin that cannot bind it is refused
+	// rather than run without it (#244).
 	SupportsMask func(generation.Offering) bool
 	// Default picks the model when no layer above chose one, among the
 	// candidates that run. Nil takes the Offering with the default flag, then
@@ -192,9 +169,8 @@ type ModelRequest struct {
 }
 
 // ResolveModel chooses the Offering of one generation request by the layers
-// described on ModelSource: the person's lock, the Agent's argument, the
-// plan's pin, the purpose's recommendation, the workspace picker and the
-// default.
+// described above: the person's lock, the Agent's argument, the plan's pin,
+// the purpose's recommendation and the default.
 func ResolveModel(request ModelRequest) ModelResolution {
 	candidates := request.Candidates
 	views := request.Views
@@ -287,35 +263,13 @@ func ResolveModel(request ModelRequest) ModelResolution {
 	}
 
 	// 4. The purpose's recommendation: it advises, so an Offering that cannot
-	// take the input is skipped and nothing is refused.
+	// take the input is skipped and nothing is refused. The workspace picker's
+	// value does not take part (#810): a recommendation that differs from the
+	// value the picker shows neither refuses nor asks.
 	for _, name := range request.Recommended {
 		chosen, matched := MatchModel(candidates, name)
 		if !matched || !fits(chosen) {
 			continue
-		}
-		// The workspace picker shows a model the person may already consider
-		// chosen, even when it is not an explicit lock. A recommendation that
-		// differs must not replace that visible pick silently (#103 review C1):
-		// the person confirms which to keep. A visible pick that is itself one
-		// of the purpose's recommendations runs instead (#282). A recommendation
-		// the Schema inferred from a brief that states no purpose is not the
-		// person's: it steps aside for the visible model without asking (#381).
-		if workspace := strings.TrimSpace(request.Workspace); workspace != "" && !ModelNameMatches(chosen, workspace) {
-			if request.PurposeIsDefault {
-				continue
-			}
-			if request.ConfirmsWorkspace {
-				if visible, found := recommendedWorkspace(candidates, request.Recommended, workspace, fits); found {
-					return ModelResolution{
-						Offering: visible, Source: ModelSourcePurpose,
-						Profile: request.Profile, Reason: request.Reason,
-					}
-				}
-				return ModelResolution{Conflict: &ModelConflict{
-					Kind: ModelConflictWorkspace, Layer: ModelSourcePurpose,
-					Named: workspace, Offering: chosen, Profile: request.Profile, Candidates: candidates,
-				}}
-			}
 		}
 		return ModelResolution{
 			Offering: chosen, Source: ModelSourcePurpose,
@@ -323,25 +277,7 @@ func ResolveModel(request ModelRequest) ModelResolution {
 		}
 	}
 
-	// 5. The workspace picker's model. It is not a decision, so it never
-	// conflicts with a recommendation; a picker value that cannot bind the
-	// frozen mask is refused instead, because running it would drop the mask
-	// the person made (#244).
-	if workspace := strings.TrimSpace(request.Workspace); workspace != "" {
-		if chosen, matched := MatchModel(candidates, workspace); matched {
-			if !bindsMask(chosen) {
-				return ModelResolution{Conflict: &ModelConflict{
-					Kind: ModelConflictInput, Layer: ModelSourceWorkspace,
-					Named: workspace, Offering: chosen, Candidates: candidates,
-				}}
-			}
-			if views(chosen) {
-				return ModelResolution{Offering: chosen, Source: ModelSourceWorkspace}
-			}
-		}
-	}
-
-	// 6. The Offering's own default, among those that can run the request.
+	// 5. The Offering's own default, among those that can run the request.
 	running := make([]generation.Offering, 0, len(candidates))
 	for _, candidate := range candidates {
 		if views(candidate) && bindsMask(candidate) {
@@ -479,23 +415,6 @@ func ResolvePlanPin(offerings []generation.Offering, capability, pinned string) 
 		offeringID = string(offering.ID)
 	}
 	return offeringID, offeringID != ""
-}
-
-// recommendedWorkspace finds the workspace picker's model among the purpose's
-// recommendations, available and fitting the input (#282): a visible pick the
-// purpose already recommends needs no confirmation.
-func recommendedWorkspace(candidates []generation.Offering, recommended []string, workspace string,
-	fits func(generation.Offering) bool) (generation.Offering, bool) {
-	visible, matched := MatchModel(candidates, workspace)
-	if !matched || !fits(visible) {
-		return generation.Offering{}, false
-	}
-	for _, name := range recommended {
-		if ModelNameMatches(visible, name) {
-			return visible, true
-		}
-	}
-	return generation.Offering{}, false
 }
 
 // PreferredOffering picks the Offering to use when no layer named one: the one

@@ -265,3 +265,36 @@ func TestAgentToolBudgetModeCardsAStepByItsCredits(t *testing.T) {
 		t.Fatalf("manual step at the threshold must wait: %+v submits=%d err=%v", result, gateway.submitCount, err)
 	}
 }
+
+// #810: with no model picked at all, the server's default decides, and the
+// spend still goes through the same frozen input and execution grant: strict
+// mode ends the turn at the approval card with nothing submitted, automatic
+// mode submits by policy (an approval by the session's own mode, not a bypass).
+func TestADefaultDecidedModelStillGoesThroughTheExecutionGrant810(t *testing.T) {
+	for _, mode := range []string{"manual", "auto"} {
+		t.Run(mode, func(t *testing.T) {
+			executor, command, gateway, _ := policyHarness(t, sessionMode{mode: mode}, "create_model_3d_from_image", "image-to-3d")
+			command.Options = chat.TurnOptions{}
+			var observed []chat.ToolObservation
+			result, err := executor.Execute(context.Background(), command, func(o chat.ToolObservation) error {
+				observed = append(observed, o)
+				return nil
+			})
+			if err != nil {
+				t.Fatal(err)
+			}
+			if gateway.preparedCount != 1 {
+				t.Fatalf("the input is frozen once before any spend: prepared=%d", gateway.preparedCount)
+			}
+			if mode == "manual" {
+				if !result.NoSubmission || gateway.submitCount != 0 {
+					t.Fatalf("strict mode must stop at the card: %+v submits=%d", result, gateway.submitCount)
+				}
+				return
+			}
+			if result.Suspend || gateway.submitCount != 1 || len(observed) == 0 || observed[0].ApprovalSource != "policy" {
+				t.Fatalf("auto mode submits once by policy: %+v submits=%d observed=%+v", result, gateway.submitCount, observed)
+			}
+		})
+	}
+}

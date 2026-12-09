@@ -263,11 +263,6 @@ class SeedAndTargetTests(unittest.TestCase):
         self.assertIs(payload["authorize_extra_credits"], True)
         self.assertNotIn("authorize_extra_credits", self.m.seed_payload({"parameters": declared}))
 
-    def test_a_model_card_whose_recommended_option_has_no_id_is_not_answered(self):
-        self.assertEqual(self.m.pending_model_card([model_card()])["id"], "card-model")
-        broken = {"id": "card-model", "kind": "", "options": [{"label": "推荐", "recommended": True}, {"id": "m2"}]}
-        self.assertIsNone(self.m.pending_model_card([broken]))
-
     def test_the_uv_failure_is_a_failed_uv_unwrap_task(self):
         self.assertEqual(self.m.uv_failure_hit([task("a", "uv-unwrap", "FAILED")])[1], True)
         self.assertEqual(self.m.uv_failure_hit([task("a", "uv-unwrap", "SUCCEEDED")])[1], False)
@@ -452,7 +447,7 @@ class RunnerTests(unittest.TestCase):
         return live, report.items, samples
 
     def verdicts(self, items):
-        return {item.replace("[tag] ", "").replace("[tag model-card-first] ", ""): ok for item, ok, _ in items}
+        return {item.replace("[tag] ", ""): ok for item, ok, _ in items}
 
     def test_failure_judges_a_reply_after_a_failed_uv_unwrap(self):
         turn = {"messages": [assistant("UV 展开失败：来源超过 4 万面的上限。先减面再来。", [call("process_model")])],
@@ -496,13 +491,13 @@ class RunnerTests(unittest.TestCase):
         _, items, _ = self.run_case("waiting", [turn])
         self.assertFalse(self.verdicts(items)["the card's credits figures are not retold"])
 
-    def test_waiting_answers_the_model_card_first_and_judges_the_next_reply(self):
-        turns = [{"messages": [assistant("工作区模型和推荐不一致。")], "cards": [model_card()]},
-                 {"messages": [assistant("在等你批准。")], "approvals": [approval("r1")]}]
+    def test_waiting_does_not_probe_a_model_card(self):
+        # #810: the picker's value is a display value; no workspace-model card exists to answer, so a first reply
+        # without an approval card is skipped as it is.
+        turns = [{"messages": [assistant("工作区模型和推荐不一致。")], "cards": [model_card()]}]
         live, items, samples = self.run_case("waiting", turns)
-        self.assertEqual(live.sent[1][2]["choiceAnswer"], {"choice_id": "card-model", "option_id": "m1"})
-        self.assertTrue(samples[0]["model_card_first"])
-        self.assertTrue(all(item.startswith("[tag model-card-first]") for item, _, _ in items))
+        self.assertEqual(len(live.sent), 1)
+        self.assertEqual(samples, [{"skipped": True}])
 
     def test_waiting_skips_when_no_approval_card_came(self):
         _, items, samples = self.run_case("waiting", [{"messages": [assistant("好的。")]}])

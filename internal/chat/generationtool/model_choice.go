@@ -1,6 +1,7 @@
 package generationtool
 
 import (
+	"context"
 	"encoding/json"
 	"slices"
 	"strings"
@@ -14,9 +15,9 @@ import (
 // argument and the plan's pin decide which model a step runs (#103, #380). The
 // layers, highest first: the person's explicit pick in the session, this
 // turn's structured request, the Agent's model argument, the approved plan's
-// pin, the production purpose's recommendation, the workspace picker and the
-// Offering defaults. chat.ResolveModel owns the order, so the production plan
-// quotes a step with the same rule (#380 step 1).
+// pin, the production purpose's recommendation and the Offering defaults. The
+// workspace picker's value is not a layer (#810). chat.ResolveModel owns the
+// order, so the production plan quotes a step with the same rule (#380 step 1).
 
 // Shapes of a 3D input, the keys of model3d_usage.recommended_offerings.
 const (
@@ -51,6 +52,11 @@ type modelChoice struct {
 	Source  string `json:"source"`
 	Profile string `json:"profile,omitempty"`
 	Reason  string `json:"reason,omitempty"`
+	// ProfileLabel and Inferred are for the reply's model line (#810): the
+	// purpose's display name, and whether the Schema's default purpose stood in
+	// for a brief that names none. The Agent does not read them.
+	ProfileLabel string `json:"-"`
+	Inferred     bool   `json:"-"`
 }
 
 // offeringChoice is one selection and why it was made. A Refusal is the
@@ -66,23 +72,6 @@ type offeringChoice struct {
 	// nothingToPick says the refusal leaves the person no model to pick: the
 	// capability has no available Offering at all (#832).
 	nothingToPick bool
-	// card is the model card that asks the person instead of the Refusal, set
-	// only for a purpose recommendation that differs from the visible
-	// workspace pick (#612, #613). The executor opens it when it has a card
-	// store and the Schema declares its text; the Refusal stays the fallback.
-	card *modelCard
-}
-
-// modelCard is what the person chooses between when a purpose recommendation
-// and the workspace pick disagree: the models the call can run, the purpose's
-// recommendations first, then the workspace pick, then the rest in Catalog
-// order, and the names the card's text quotes.
-type modelCard struct {
-	Candidates  []generation.Offering
-	Recommended map[generation.OfferingID]bool
-	Workspace   string
-	Proposed    generation.Offering
-	Profile     string
 }
 
 // modelInput is the part of a call's input that decides whether an Offering
@@ -254,8 +243,9 @@ func (executor *Executor) profileOffering(command chat.ToolCommand, capability g
 // chooseOffering selects the Offering of a generation tool call through
 // chat.ResolveModel: the person's explicit pick for the tool's workspace
 // domain, this turn's structured multiview request, the Agent's model
-// argument, the plan's pin, the purpose recommendation, the workspace pick and
-// the Offering default, in that order (#103, #239, #380). The multiview tool of
+// argument, the plan's pin, the purpose recommendation and the Offering
+// default, in that order (#103, #239, #380, #810); the workspace picker's value
+// is not a layer. The multiview tool of
 // a turn that carries the person's structured multiview request takes the
 // request's model as that explicit pick instead of the session lock (#373). It
 // returns a Refusal when a named model conflicts with the person's explicit
@@ -291,10 +281,6 @@ func (executor *Executor) chooseOffering(
 	if requested := executor.requestedMultiviewModel(command); requested != "" {
 		lock, lockSource = requested, chat.ModelSourceTurn
 	}
-	workspace := ""
-	if !tool.IgnoreUserModel {
-		workspace = strings.TrimSpace(executor.userModel(command))
-	}
 	profile, recommended := executor.purposeRecommendation(command, capability)
 	// The Gateway narrows the Offerings to the capability; the executor keeps
 	// whatever it returns, as the no-model fallback always has (a hand-built
@@ -306,35 +292,21 @@ func (executor *Executor) chooseOffering(
 		}
 	}
 	resolution := chat.ResolveModel(chat.ModelRequest{
-		Candidates:  candidates,
-		Lock:        lock,
-		LockSource:  lockSource,
-		Named:       named,
-		PlanPinned:  planPin,
-		Recommended: recommended,
-		Profile:     profile.ID,
-		Reason:      profile.Reason,
-		// The recommendation the Schema inferred from a brief with no purpose
-		// never overrides the workspace picker's visible model (#381).
-		PurposeIsDefault: profile.Default,
-		Workspace:        workspace,
-		// A Catalog that declares the confirmation text asks the person before
-		// a purpose recommendation replaces the model they see (#103 C1). A
-		// purpose the Schema inferred for a brief that states none steps aside
-		// for the workspace model instead (#381).
-		ConfirmsWorkspace: executor.chat.Presentation.Messages.ModelChoiceWorkspaceConflict != "",
-		Fits:              executor.modelFits(command, input),
-		Views:             executor.modelViews(command, input),
-		SupportsMask:      executor.maskBinding(command),
-		Default:           executor.modelDefault(tool),
+		Candidates:   candidates,
+		Lock:         lock,
+		LockSource:   lockSource,
+		Named:        named,
+		PlanPinned:   planPin,
+		Recommended:  recommended,
+		Profile:      profile.ID,
+		Reason:       profile.Reason,
+		Fits:         executor.modelFits(command, input),
+		Views:        executor.modelViews(command, input),
+		SupportsMask: executor.maskBinding(command),
+		Default:      executor.modelDefault(tool),
 	})
 	if resolution.Conflict != nil {
-		choice := executor.modelConflictChoice(command, capability, input, profile.Label, resolution.Conflict)
-		if resolution.Conflict.Kind == chat.ModelConflictWorkspace {
-			choice.card = workspaceModelCard(candidates, recommended, workspace, executor.modelFits(command, input),
-				resolution.Conflict.Offering, profile.Label)
-		}
-		return choice, nil
+		return executor.modelConflictChoice(command, capability, input, resolution.Conflict), nil
 	}
 	choice := offeringChoice{Offering: resolution.Offering, Source: resolution.ChoiceSource()}
 	if resolution.Source == chat.ModelSourcePurpose {
@@ -348,85 +320,18 @@ func (executor *Executor) chooseOffering(
 	return choice, nil
 }
 
-// workspaceModelCard orders the models a workspace confirmation offers: the
-// purpose's recommendations that can take the call, the visible workspace pick,
-// then every other candidate that can take it, each once. Recommendations come
-// first because the confirmation exists to offer them; the workspace pick is
-// always there because keeping it is the other answer.
-func workspaceModelCard(candidates []generation.Offering, recommended []string, workspace string,
-	fits func(generation.Offering) bool, proposed generation.Offering, profile string) *modelCard {
-	card := &modelCard{Recommended: map[generation.OfferingID]bool{}, Workspace: workspace, Proposed: proposed, Profile: profile}
-	add := func(offering generation.Offering) {
-		if !fits(offering) || slices.ContainsFunc(card.Candidates, func(seen generation.Offering) bool { return seen.ID == offering.ID }) {
-			return
-		}
-		card.Candidates = append(card.Candidates, offering)
-	}
-	for _, name := range recommended {
-		if offering, matched := chat.MatchModel(candidates, name); matched && fits(offering) {
-			card.Recommended[offering.ID] = true
-			add(offering)
-		}
-	}
-	if offering, matched := chat.MatchModel(candidates, workspace); matched {
-		add(offering)
-	}
-	for _, offering := range candidates {
-		add(offering)
-	}
-	return card
-}
-
 // ChooseThreeViewModel is the model choice of the three-view tool (#409): the
-// person's session lock, the workspace pick, the production purpose's
-// recommendation and the Offering default, in chat.ResolveModel's order, the
-// same layers refine_image uses. The result is empty when no Offering can take
-// the call; the caller words that refusal. It is a shell over chooseOffering so
-// the Skill tool stops carrying a second, weaker selection rule, with the one
-// exception below: this tool has no model argument of its own, and a plan quotes
-// an image step at the workspace picker's value (#243's rule), so an inferred
-// purpose must not refuse the model the plan already quoted.
+// person's session lock, the production purpose's recommendation and the
+// Offering default, in chat.ResolveModel's order, the same layers refine_image
+// uses. The result is empty when no Offering can take the call; the caller
+// words that refusal. It is a shell over chooseOffering so the Skill tool stops
+// carrying a second, weaker selection rule.
 func (executor *Executor) ChooseThreeViewModel(command chat.ToolCommand) (generation.Offering, string) {
 	choice, _ := executor.chooseOffering(command, generation.ImageToImage, nil, modelInput{}, "")
 	if choice.Offering.ID != "" {
 		return choice.Offering, choice.Source
 	}
-	// A purpose the Schema inferred for a brief that names none advises only
-	// (#381), and this tool cannot ask the person which model to keep the way
-	// #103 C1's confirmation does: it has no model argument of its own, so the
-	// workspace picker is the person's only statement. Keep that visible pick
-	// rather than refusing a call whose model is right there. Only that refusal
-	// is relaxed: a lock, or a model the call cannot take, is still refused, and
-	// a purpose the brief names keeps the confirmation.
-	if choice.Code == refusalModelWorkspaceConflict {
-		if offering, ok := executor.inferredPurposeWorkspaceModel(command, generation.ImageToImage); ok {
-			return offering, "user"
-		}
-	}
 	return generation.Offering{}, ""
-}
-
-// inferredPurposeWorkspaceModel is the Offering the workspace picker shows for
-// this call's capability, when the call's purpose is only the Schema's inferred
-// 2D default (chat.PurposeParameters.Image2DDefaultIsInferred). It applies the
-// same availability and input tests the four layers give the workspace value.
-func (executor *Executor) inferredPurposeWorkspaceModel(command chat.ToolCommand,
-	capability generation.Capability) (generation.Offering, bool) {
-	if command.Tool.IgnoreUserModel ||
-		toolDomain(command) != string(generation.DomainImage) ||
-		!executor.purposeParameters().Image2DDefaultIsInferred(command.Options.ProductionBrief) {
-		return generation.Offering{}, false
-	}
-	workspace := strings.TrimSpace(executor.userModel(command))
-	if workspace == "" {
-		return generation.Offering{}, false
-	}
-	fits := executor.modelFits(command, modelInput{})
-	offering, matched := matchOffering(executor.availableOfferings(capability), workspace)
-	if !matched || !fits(offering) {
-		return generation.Offering{}, false
-	}
-	return offering, true
 }
 
 // purposeRecommendation is the production purpose of the call's workspace
@@ -517,19 +422,12 @@ func (executor *Executor) modelConflictChoice(
 	command chat.ToolCommand,
 	capability generation.Capability,
 	input modelInput,
-	profileLabel string,
 	conflict *chat.ModelConflict,
 ) offeringChoice {
 	if conflict.Kind == chat.ModelConflictLocked {
 		return offeringChoice{
 			Refusal: executor.modelConflictText(command, conflict.Locked, conflict.Named),
 			Code:    refusalModelConflict,
-		}
-	}
-	if conflict.Kind == chat.ModelConflictWorkspace {
-		return offeringChoice{
-			Refusal: executor.modelWorkspaceConflictText(command, conflict.Named, conflict.Offering, profileLabel),
-			Code:    refusalModelWorkspaceConflict,
 		}
 	}
 	if conflict.Offering.ID != "" && bindsMask(command) && !offeringSupportsMask(conflict.Offering) {
@@ -663,38 +561,6 @@ func (executor *Executor) modelConflictText(command chat.ToolCommand, locked gen
 	).Replace(executor.localized(command, template))
 }
 
-// modelWorkspaceConflictText asks the person to confirm a purpose
-// recommendation that differs from the model still selected in the workspace,
-// instead of replacing the visible choice silently (#103 review C1).
-func (executor *Executor) modelWorkspaceConflictText(
-	command chat.ToolCommand,
-	workspace string,
-	recommended generation.Offering,
-	profileLabel string,
-) string {
-	return executor.workspaceChoiceText(command, executor.chat.Presentation.Messages.ModelChoiceWorkspaceConflict,
-		workspace, recommended, profileLabel)
-}
-
-// workspaceChoiceText fills a workspace confirmation template: the plain
-// refusal or the model card's text.
-func (executor *Executor) workspaceChoiceText(
-	command chat.ToolCommand,
-	template string,
-	workspace string,
-	recommended generation.Offering,
-	profileLabel string,
-) string {
-	if template == "" {
-		return ""
-	}
-	return strings.NewReplacer(
-		"{workspace}", executor.modelLabel(command, workspace),
-		"{recommended}", executor.localized(command, OfferingModelName(recommended)),
-		"{profile}", profileLabel,
-	).Replace(executor.localized(command, template))
-}
-
 // modelChoiceFailure is the Schema's refusal with no submission: the Agent
 // sees the reason and that the person must decide, not a generic failure. The
 // server log records the refusal under code (#378).
@@ -780,16 +646,28 @@ func (executor *Executor) modelChoiceOf(command chat.ToolCommand, offering gener
 	}
 	if chosen, profile, found := executor.profileOffering(command, offering.Capability, modelInputOf(command, offering, input)); found &&
 		chosen.ID == offering.ID {
-		return &modelChoice{Source: "profile", Profile: profile.ID, Reason: profile.Reason}
+		return &modelChoice{Source: "profile", Profile: profile.ID, Reason: profile.Reason,
+			ProfileLabel: profile.Label, Inferred: profile.Default}
 	}
-	// The workspace's selected model is the legacy fallback below the purpose;
-	// it is not the session's explicit lock, but it did choose this step.
-	if !command.Tool.IgnoreUserModel {
-		if model := strings.TrimSpace(executor.userModel(command)); model != "" && modelMatches(offering, model) {
-			return &modelChoice{Source: "user"}
-		}
-	}
+	// The workspace picker's value is no layer (#810), so nothing below the
+	// purpose is the person's: the Offering's own default ran.
 	return &modelChoice{Source: "default"}
+}
+
+// modelChoiceFor is modelChoiceOf for a step that may run under an approved
+// plan: the Offering the plan pinned for the capability was quoted and approved
+// with the plan, so it counts as the person's choice like the plan layer of
+// chat.ResolveModel (whose source is "user" too).
+func (executor *Executor) modelChoiceFor(ctx context.Context, command chat.ToolCommand, offering generation.Offering,
+	input json.RawMessage) *modelChoice {
+	choice := executor.modelChoiceOf(command, offering, input)
+	if choice == nil || choice.Source == "user" || choice.Source == "agent" {
+		return choice
+	}
+	if pinned := executor.planPinnedOffering(ctx, command, offering.Capability); pinned != "" && modelMatches(offering, pinned) {
+		return &modelChoice{Source: "user"}
+	}
+	return choice
 }
 
 // lockChoseOffering reports whether the person's lock names the Offering that
@@ -805,4 +683,18 @@ func (executor *Executor) lockChoseOffering(command chat.ToolCommand, offering g
 	}
 	named, found := chat.MatchModel(executor.gateway.Offerings(offering.Capability), locked)
 	return found && chat.SameModelFamily(named, offering)
+}
+
+// modelUseOf is the model line a finished step adds to the reply (#810): the
+// model that ran and who chose it, in the Catalog's language (the orchestrator
+// translates it for the turn's locale). Nil when the tool declares no
+// model_choice result key, so only the tools that choose a model report one.
+func (executor *Executor) modelUseOf(command chat.ToolCommand, offering generation.Offering, choice *modelChoice) *chat.ModelUse {
+	if choice == nil {
+		return nil
+	}
+	return &chat.ModelUse{
+		Model: OfferingModelName(offering), Source: choice.Source,
+		Profile: choice.ProfileLabel, Inferred: choice.Inferred,
+	}
 }

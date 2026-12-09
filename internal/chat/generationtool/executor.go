@@ -622,8 +622,8 @@ func (executor *Executor) execute(
 	} else if command.Tool.ModelArgument != "" {
 		// #380: the person's explicit pick, this turn's structured request, the
 		// Agent's model argument, the approved plan's pin, the session's
-		// production purpose, the workspace picker and the defaults decide, in
-		// that order.
+		// production purpose and the defaults decide, in that order (#810: the
+		// workspace picker's value does not).
 		choice, err := executor.chooseOffering(command, capability, arguments,
 			modelInputFor(referenceURLs, multiview),
 			executor.planPinnedOffering(ctx, command, capability))
@@ -633,16 +633,7 @@ func (executor *Executor) execute(
 			return result, err
 		}
 		if choice.Refusal != "" {
-			// #612, #613: a workspace confirmation is asked on a model card.
-			if result, asked, err := executor.askModelChoice(ctx, command, capability, choice.card); asked {
-				return result, err
-			}
 			return executor.modelChoiceFailure(command, choice.Code, choice.Refusal, choice.nothingToPick), nil
-		}
-		if choice.Source == "agent" {
-			// A typed reply to an open model card is the Agent naming the
-			// person's model; the card then shows that answer.
-			executor.settleChoice(ctx, command, capability, -1, choice.Offering.ID, false)
 		}
 		offering = choice.Offering
 	} else {
@@ -974,6 +965,9 @@ type stepInfo struct {
 	// ModelChoice names who chose the 3D model (#103) when the tool declares
 	// a result key for it.
 	ModelChoice *modelChoice
+	// ModelUse is the step's model and why, for the reply's closing line
+	// (#810); nil when the tool declares no model_choice result key.
+	ModelUse *chat.ModelUse
 	// ModelNote says the person's pick was a retired model and the step ran
 	// on its successor (#329 follow-up). Empty when it does not apply.
 	ModelNote string
@@ -1201,10 +1195,12 @@ func (executor *Executor) selectOffering(
 		}
 		return selected, nil
 	}
-	// chat.ResolveModel owns the workspace picker and default layers (#380): a
-	// tool that ignores the user model never reads the picker, so it takes the
-	// default, and a picker value that names no available Offering falls to the
-	// default instead of failing the turn.
+	// A tool with no model argument that follows the user model (a Catalog
+	// that declares one) runs the workspace picker's value, and refuses a value
+	// no Offering of the capability carries: the value names a model this step
+	// cannot run. A tool that ignores the user model never reads the picker.
+	// The model-argument tools do not come here: chat.ResolveModel decides them
+	// and the picker's value is no layer of it (#810).
 	workspace := strings.TrimSpace(model)
 	if tool.IgnoreUserModel {
 		workspace = ""
@@ -1215,18 +1211,16 @@ func (executor *Executor) selectOffering(
 			available = append(available, offering)
 		}
 	}
-	resolution := chat.ResolveModel(chat.ModelRequest{
-		Candidates: available,
-		Workspace:  workspace,
-	})
+	if workspace != "" {
+		chosen, matched := matchOffering(available, workspace)
+		if !matched {
+			return generation.Offering{}, fmt.Errorf("generation tool: no available offering for %q", workspace)
+		}
+		return chosen, nil
+	}
+	resolution := chat.ResolveModel(chat.ModelRequest{Candidates: available})
 	if resolution.Conflict != nil {
 		return generation.Offering{}, fmt.Errorf("generation tool: no available offering for %q", capability)
-	}
-	// A tool that follows the user model still refuses a picker value no
-	// Offering of the capability carries, as it always has: the value names a
-	// model this step cannot run.
-	if workspace != "" && !modelMatches(resolution.Offering, workspace) {
-		return generation.Offering{}, fmt.Errorf("generation tool: no available offering for %q", workspace)
 	}
 	return resolution.Offering, nil
 }
@@ -2023,7 +2017,8 @@ func (executor *Executor) wait(
 		if err != nil {
 			return executor.awaitTask(command, taskID, deadline, err)
 		}
-		info.ModelChoice = executor.modelChoiceOf(command, task.Offering, task.Input)
+		info.ModelChoice = executor.modelChoiceFor(ctx, command, task.Offering, task.Input)
+		info.ModelUse = executor.modelUseOf(command, task.Offering, info.ModelChoice)
 		info.PurposeBudgetNote = executor.purposeBudgetNote(command, task.Offering, task.Input)
 		status := executor.publicStates[task.State]
 		observation := chat.ToolObservation{
@@ -2272,6 +2267,7 @@ func (executor *Executor) success(
 		ImageURLs:    imageURLs,
 		AgentContent: string(content),
 		Pictures:     resultPictures(tool, imageURLs),
+		ModelUse:     info.ModelUse,
 	}
 }
 

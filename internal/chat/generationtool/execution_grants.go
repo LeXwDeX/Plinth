@@ -123,7 +123,7 @@ func (executor *Executor) prepareAgentOperation(
 	preparedGateway := executor.gateway.(preparedGateway)
 	// #239: the approval card names who chose the model, with the purpose and
 	// its reason when the purpose did. The evidence never enters InputHash.
-	modelChoice := executor.modelChoiceOf(command, offering, input)
+	modelChoice := executor.modelChoiceFor(ctx, command, offering, input)
 	var approvalModelChoice *generation.ModelChoice
 	if modelChoice != nil {
 		approvalModelChoice = &generation.ModelChoice{

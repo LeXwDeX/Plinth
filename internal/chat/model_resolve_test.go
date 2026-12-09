@@ -10,7 +10,8 @@ import (
 // #380 step 1: chat.ResolveModel is the one rule the generation tools and the
 // production plan share. The layers, highest first: the person's lock (or this
 // turn's structured request), the Agent's model argument, the plan's pin, the
-// purpose recommendation, the workspace picker and the Offering default.
+// purpose recommendation and the Offering default. The workspace picker's
+// value is no layer (#810).
 //
 // The tests below fix each layer, the conflicts, and the one substitution the
 // rule allows: the same model in another step shape, as the Catalog declares a
@@ -68,18 +69,18 @@ func TestResolveModelFollowsTheLayers(t *testing.T) {
 			// Everything above the lock's own shape loses to it; a name of the
 			// same family is the step's shape of the person's model (#417).
 			name:    "the person's lock outranks everything",
-			request: chat.ModelRequest{Lock: resolveSingleID, Named: "meshy-7.1-multiview", Recommended: []string{resolveTripoID}, Workspace: resolveTripoMulti, PlanPinned: resolveTripoID},
+			request: chat.ModelRequest{Lock: resolveSingleID, Named: "meshy-7.1-multiview", Recommended: []string{resolveTripoID}, PlanPinned: resolveTripoID},
 			wantID:  resolveMultiviewID,
 			source:  chat.ModelSourceLock, family: true,
 		},
 		{
 			name:    "the lock alone",
-			request: chat.ModelRequest{Lock: "meshy-7.1", Workspace: resolveTripoID},
+			request: chat.ModelRequest{Lock: "meshy-7.1"},
 			wantID:  resolveSingleID, source: chat.ModelSourceLock,
 		},
 		{
 			name:    "this turn's structured request is the person's pick",
-			request: chat.ModelRequest{Lock: resolveMultiviewID, LockSource: chat.ModelSourceTurn, Workspace: resolveTripoID},
+			request: chat.ModelRequest{Lock: resolveMultiviewID, LockSource: chat.ModelSourceTurn},
 			wantID:  resolveMultiviewID, source: chat.ModelSourceTurn,
 		},
 		{
@@ -103,91 +104,51 @@ func TestResolveModelFollowsTheLayers(t *testing.T) {
 			wantID:  resolveMultiviewID, source: chat.ModelSourceLock, family: true,
 		},
 		{
-			name:    "the Agent's argument outranks the plan, purpose and workspace",
-			request: chat.ModelRequest{Named: resolveTripoMulti, PlanPinned: resolveMultiviewID, Recommended: []string{resolveSingleID}, Workspace: resolveSingleID},
+			name:    "the Agent's argument outranks the plan and the purpose",
+			request: chat.ModelRequest{Named: resolveTripoMulti, PlanPinned: resolveMultiviewID, Recommended: []string{resolveSingleID}},
 			wantID:  resolveTripoMulti, source: chat.ModelSourceAgent,
 		},
 		{
 			name:     "an Agent model no Offering carries is refused",
-			request:  chat.ModelRequest{Named: "missing-model", Workspace: resolveSingleID},
+			request:  chat.ModelRequest{Named: "missing-model"},
 			conflict: chat.ModelConflictUnavailable, conflictN: "missing-model",
 		},
 		{
-			name:    "the plan's pin outranks the purpose and the workspace",
-			request: chat.ModelRequest{PlanPinned: resolveMultiviewID, Recommended: []string{resolveTripoID}, Workspace: resolveSingleID},
+			name:    "the plan's pin outranks the purpose",
+			request: chat.ModelRequest{PlanPinned: resolveMultiviewID, Recommended: []string{resolveTripoID}},
 			wantID:  resolveMultiviewID, source: chat.ModelSourcePlan,
 		},
 		{
 			name:     "a plan pin the Catalog no longer serves is refused",
-			request:  chat.ModelRequest{PlanPinned: "removed/offering", Workspace: resolveSingleID},
+			request:  chat.ModelRequest{PlanPinned: "removed/offering"},
 			conflict: chat.ModelConflictUnavailable, conflictN: "removed/offering",
 		},
 		{
-			// A Catalog whose caller declares no confirmation text keeps the
-			// older rule: the recommendation runs over the picker's value.
-			name:    "without a confirmation the purpose recommendation runs",
-			request: chat.ModelRequest{Recommended: []string{resolveTripoID}, Profile: "render", Workspace: resolveSingleID},
+			// #810: the person's lock is the only thing that outranks the
+			// recommendation here; nothing else the picker might show takes part.
+			name:    "the purpose recommendation runs when nothing above it chose",
+			request: chat.ModelRequest{Recommended: []string{resolveTripoID}, Profile: "render"},
 			wantID:  resolveTripoID, source: chat.ModelSourcePurpose,
 		},
 		{
-			// The visible pick is another model: the person confirms instead of
-			// the recommendation replacing it (#103 review C1).
-			name: "a recommendation over another visible pick is a confirmation",
-			request: chat.ModelRequest{
-				Recommended: []string{resolveTripoID}, Profile: "render", Workspace: resolveSingleID,
-				ConfirmsWorkspace: true,
-			},
-			conflict: chat.ModelConflictWorkspace, conflictN: resolveSingleID,
+			name:    "the first recommendation that can run wins",
+			request: chat.ModelRequest{Recommended: []string{"removed/offering", resolveTripoMulti, resolveTripoID}, Profile: "render"},
+			wantID:  resolveTripoMulti, source: chat.ModelSourcePurpose,
 		},
 		{
-			// #381: a recommendation the Schema inferred from a brief that names
-			// no purpose is not the person's. The workspace picker's visible
-			// model runs instead, with no confirmation card.
-			name: "a default purpose yields to another visible pick",
-			request: chat.ModelRequest{
-				Recommended: []string{resolveTripoID}, Profile: "render", Workspace: resolveSingleID,
-				ConfirmsWorkspace: true, PurposeIsDefault: true,
-			},
-			wantID: resolveSingleID, source: chat.ModelSourceWorkspace,
+			name:    "the lock outranks the purpose recommendation",
+			request: chat.ModelRequest{Lock: resolveSingleID, Recommended: []string{resolveTripoID}, Profile: "render"},
+			wantID:  resolveSingleID, source: chat.ModelSourceLock,
 		},
 		{
-			// The default purpose still recommends when the picker names nothing.
-			name: "a default purpose recommends when the picker is empty",
-			request: chat.ModelRequest{
-				Recommended: []string{resolveTripoID}, Profile: "render", PurposeIsDefault: true,
-			},
-			wantID: resolveTripoID, source: chat.ModelSourcePurpose,
+			name:    "this turn's request outranks the purpose recommendation",
+			request: chat.ModelRequest{Lock: resolveTripoMulti, LockSource: chat.ModelSourceTurn, Recommended: []string{resolveTripoID}},
+			wantID:  resolveTripoMulti, source: chat.ModelSourceTurn,
 		},
 		{
-			// The default purpose also yields to a visible pick that is itself a
-			// recommendation, which is that pick either way (#282).
-			name: "a default purpose yields to a visible pick it recommends",
-			request: chat.ModelRequest{
-				Recommended: []string{resolveMultiviewID, resolveSingleID}, Profile: "render",
-				Workspace: resolveSingleID, ConfirmsWorkspace: true, PurposeIsDefault: true,
-			},
-			wantID: resolveSingleID, source: chat.ModelSourcePurpose,
-		},
-		{
-			// The visible pick is itself one of the purpose's recommendations
-			// (#282): nothing is replaced, so it runs without asking.
-			name: "a visible pick the purpose recommends runs",
-			request: chat.ModelRequest{
-				Recommended: []string{resolveMultiviewID, resolveSingleID}, Profile: "render", Workspace: resolveSingleID,
-				ConfirmsWorkspace: true,
-			},
-			wantID: resolveSingleID, source: chat.ModelSourcePurpose,
-		},
-		{
-			name: "a visible pick that does not fit asks instead of recommendations",
-			request: chat.ModelRequest{
-				Recommended: []string{resolveTripoID}, Profile: "render", Workspace: resolveMultiviewID,
-				ConfirmsWorkspace: true,
-				Fits: func(offering generation.Offering) bool {
-					return offering.ModelID != "meshy-7.1-multiview"
-				},
-			},
-			conflict: chat.ModelConflictWorkspace, conflictN: resolveMultiviewID,
+			name:    "no recommendation fits: the default runs",
+			request: chat.ModelRequest{Recommended: []string{resolveSingleID}, Fits: func(generation.Offering) bool { return false }},
+			wantID:  resolveDefaultID, source: chat.ModelSourceDefault,
 		},
 		{
 			name: "a recommendation the request does not fit is skipped",
@@ -196,16 +157,6 @@ func TestResolveModelFollowsTheLayers(t *testing.T) {
 				Fits:        func(offering generation.Offering) bool { return offering.ModelID != "meshy-7.1" },
 			},
 			wantID: resolveMultiviewID, source: chat.ModelSourcePurpose,
-		},
-		{
-			name:    "the workspace picker runs below the purpose",
-			request: chat.ModelRequest{Workspace: resolveTripoMulti},
-			wantID:  resolveTripoMulti, source: chat.ModelSourceWorkspace,
-		},
-		{
-			name:    "a workspace value no Offering carries falls to the default",
-			request: chat.ModelRequest{Workspace: "retired-model"},
-			wantID:  resolveDefaultID, source: chat.ModelSourceDefault,
 		},
 		{
 			name:    "the recommended flag decides when no Offering is the default",
@@ -284,9 +235,8 @@ func TestResolveModelDoesNotLeaveTheLockFamily(t *testing.T) {
 	}
 }
 
-// A frozen selection mask is all-or-nothing (#244): a lock, an argument, a plan
-// pin or the workspace picker that cannot bind it is refused rather than run
-// without it.
+// A frozen selection mask is all-or-nothing (#244): a lock, an argument or a
+// plan pin that cannot bind it is refused rather than run without it.
 func TestResolveModelRefusesAModelThatCannotBindTheMask(t *testing.T) {
 	withMask := func(offering generation.Offering) bool {
 		return offering.ProviderID == "tripo"
@@ -299,7 +249,6 @@ func TestResolveModelRefusesAModelThatCannotBindTheMask(t *testing.T) {
 		{name: "the lock", request: chat.ModelRequest{Lock: "meshy-7.1"}, layer: chat.ModelSourceLock},
 		{name: "the Agent", request: chat.ModelRequest{Named: "meshy-7.1"}, layer: chat.ModelSourceAgent},
 		{name: "the plan", request: chat.ModelRequest{PlanPinned: resolveSingleID}, layer: chat.ModelSourcePlan},
-		{name: "the workspace", request: chat.ModelRequest{Workspace: resolveSingleID}, layer: chat.ModelSourceWorkspace},
 	} {
 		t.Run(test.name, func(t *testing.T) {
 			request := test.request
@@ -326,13 +275,12 @@ func TestResolveModelRefusesAModelThatCannotBindTheMask(t *testing.T) {
 
 func TestResolveModelChoiceSourceNamesThePublicLayer(t *testing.T) {
 	tests := map[chat.ModelSource]string{
-		chat.ModelSourceLock:      "user",
-		chat.ModelSourceTurn:      "user",
-		chat.ModelSourcePlan:      "user",
-		chat.ModelSourceWorkspace: "user",
-		chat.ModelSourceAgent:     "agent",
-		chat.ModelSourcePurpose:   "profile",
-		chat.ModelSourceDefault:   "default",
+		chat.ModelSourceLock:    "user",
+		chat.ModelSourceTurn:    "user",
+		chat.ModelSourcePlan:    "user",
+		chat.ModelSourceAgent:   "agent",
+		chat.ModelSourcePurpose: "profile",
+		chat.ModelSourceDefault: "default",
 	}
 	for source, want := range tests {
 		if got := (chat.ModelResolution{Source: source}).ChoiceSource(); got != want {

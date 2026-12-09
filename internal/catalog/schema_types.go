@@ -6860,25 +6860,26 @@ type ChatMessageTexts struct {
 	// submits a Task.
 	ModelChoiceConflict    string `json:"model_choice_conflict,omitempty"`
 	ModelChoiceUnavailable string `json:"model_choice_unavailable,omitempty"`
-	// ModelChoiceWorkspaceConflict refuses a purpose step whose recommended
-	// model differs from the model still selected in the workspace, so the
-	// person confirms the switch instead of the purpose silently replacing
-	// their visible choice ({workspace}, {recommended}, {profile}; #103
-	// review C1). A Catalog that declares no text runs the recommendation
-	// instead, as it always has.
-	ModelChoiceWorkspaceConflict string `json:"model_choice_workspace_conflict,omitempty"`
-	// ModelChoiceCard is what the Agent reads when that confirmation is asked
-	// on an in-chat model card instead (#612, #613): the card lists the
-	// models the call can run, each option replays the call with its model,
-	// and nothing was submitted ({workspace}, {recommended}, {profile}). A
-	// Catalog that declares no text, or an executor with no card store, keeps
-	// the plain ModelChoiceWorkspaceConflict refusal.
-	ModelChoiceCard string `json:"model_choice_card,omitempty"`
-	// ModelChoiceCardQuestion is the question the person reads on that model
-	// card ({workspace}, {recommended}; #832): the reply may end at the card
-	// with no sentence before it, so the card says by itself why it asks. It is
-	// required whenever ModelChoiceCard is declared.
-	ModelChoiceCardQuestion string `json:"model_choice_card_question,omitempty"`
+	// ModelUsedNote is the line the server adds to the end of a reply that ran
+	// generation steps (#810): which models ran and why, so the person sees
+	// the model and can change it in one step. The server writes it, never the
+	// Agent. {models} is the distinct models of the reply, each as
+	// ModelUsedItem and joined by ModelUsedSeparator. Optional; when declared,
+	// the item, the separator and every basis text below are required.
+	ModelUsedNote string `json:"model_used_note,omitempty"`
+	// ModelUsedItem words one model of the line ({model}, {basis}).
+	ModelUsedItem      string `json:"model_used_item,omitempty"`
+	ModelUsedSeparator string `json:"model_used_separator,omitempty"`
+	// The basis texts say why a model ran, by the model_choice source:
+	// the person's lock, request or approved plan; the Agent's reasoned
+	// choice; a purpose's recommendation ({profile}); the Schema's default
+	// purpose standing in for a brief that names none ({profile}); the
+	// Offering's own default.
+	ModelUsedBasisUser     string `json:"model_used_basis_user,omitempty"`
+	ModelUsedBasisAgent    string `json:"model_used_basis_agent,omitempty"`
+	ModelUsedBasisProfile  string `json:"model_used_basis_profile,omitempty"`
+	ModelUsedBasisInferred string `json:"model_used_basis_inferred,omitempty"`
+	ModelUsedBasisDefault  string `json:"model_used_basis_default,omitempty"`
 	// ChoiceOptionInvalid refuses a direction card whose Agent-supplied
 	// options are too few, too many, or not bounded tokens (#239).
 	ChoiceOptionInvalid string `json:"choice_option_invalid,omitempty"`

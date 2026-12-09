@@ -39,11 +39,10 @@ func (executor *Executor) maskModelSwitchNote(command chat.ToolCommand, offering
 	if !bindsMask(command) || !offeringSupportsMask(offering) {
 		return ""
 	}
-	// A lock, the Agent's own model or the workspace picker is a choice the
-	// resolver refuses rather than switches around (#244), so a switch only
-	// happens below them.
-	if namedModel(command) != "" || strings.TrimSpace(command.Options.ExplicitModelFor(toolDomain(command))) != "" ||
-		strings.TrimSpace(executor.userModel(command)) != "" {
+	// A lock or the Agent's own model is a choice the resolver refuses rather
+	// than switches around (#244), so a switch only happens below them. The
+	// workspace picker's value is no choice (#810).
+	if namedModel(command) != "" || strings.TrimSpace(command.Options.ExplicitModelFor(toolDomain(command))) != "" {
 		return ""
 	}
 	template := executor.localized(command, executor.chat.Presentation.Messages.MaskModelSwitchNote)

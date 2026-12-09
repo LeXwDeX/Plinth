@@ -133,7 +133,7 @@ func runImageTo3DWithPicturesAndNote(t *testing.T, mode, model string, pictures 
 	}
 	command := chat.ToolCommand{OwnerID: "owner", SessionID: "session", AssistantMessageID: "turn", Tool: tool,
 		Call:    agents.ToolCall{ID: "call", Name: tool.Name, Arguments: json.RawMessage(`{"prompt":"a stool"}`)},
-		Options: chat.TurnOptions{AIModel: model, CreativeDomain: "model-3d"},
+		Options: chat.TurnOptions{ExplicitModel3D: model, CreativeDomain: "model-3d"},
 		History: []chat.Message{{Role: app.Chat.Roles.User, ImageURLs: urls}}}
 	if describe {
 		_ = executor.ToolDescriptionNote(tool, command.Options)

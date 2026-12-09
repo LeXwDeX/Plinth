@@ -146,7 +146,7 @@ func TestMeshyMultiviewPlanEstimateCoversItsFrozenQuoteAndRunsInBudget(t *testin
 	}
 	command := chat.ToolCommand{OwnerID: "owner", SessionID: "session", AssistantMessageID: "turn", Tool: tool,
 		Call:    agents.ToolCall{ID: "call", Name: tool.Name, Arguments: json.RawMessage(`{"prompt":"a stool"}`)},
-		Options: chat.TurnOptions{AIModel: "meshy-7.1-multiview", CreativeDomain: "model-3d"},
+		Options: chat.TurnOptions{ExplicitModel3D: "meshy-7.1-multiview", CreativeDomain: "model-3d"},
 		History: []chat.Message{{Role: app.Chat.Roles.User, ImageURLs: urls}}}
 	result, err := executor.Execute(ctx, command, nil)
 	if err != nil {

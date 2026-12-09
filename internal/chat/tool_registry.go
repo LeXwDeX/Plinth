@@ -179,9 +179,8 @@ func (registry *toolRegistry) withheld(scope string) []string {
 // pinned tools (TurnPlan.Tools, the Harness operation of this turn) always stay.
 //
 // Only a capability with no candidate Offering at all is refused here. A
-// capability the plan merely wants the person to confirm (a workspace value
-// that differs from the purpose recommendation) keeps its tool: the call is
-// how that confirmation is asked for, so removing it would remove the question.
+// capability whose model the call itself can still refuse (a lock the call
+// cannot satisfy) keeps its tool: the call words that refusal for the Agent.
 //
 // A plan that refuses nothing changes nothing, and a narrowing that would empty
 // the table is dropped whole: a turn whose every tool was refused must still be

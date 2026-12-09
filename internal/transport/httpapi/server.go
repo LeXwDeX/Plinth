@@ -2206,6 +2206,7 @@ func (s *Server) listOfferings(
 			Capability:                    offering.Capability,
 			Available:                     s.generation.OfferingAvailable(offering.ID),
 			Recommended:                   offering.Recommended,
+			Default:                       offering.Default,
 			Priority:                      offering.Priority,
 			EstimatedCredits:              offering.QuotedCredits(),
 			CreditsMetered:                offering.CreditsMetered,
@@ -2241,6 +2242,7 @@ type offeringResponse struct {
 	Capability       generation.Capability                   `json:"capability"`
 	Available        bool                                    `json:"available"`
 	Recommended      bool                                    `json:"recommended,omitempty"`
+	Default          bool                                    `json:"default,omitempty"` // #810: with Recommended, the server's default (chat.PreferredOffering)
 	Priority         int                                     `json:"priority,omitempty"`
 	EstimatedCredits int                                     `json:"estimated_credits,omitempty"`
 	// CreditsMetered marks offerings whose provider bills in credits; the UI

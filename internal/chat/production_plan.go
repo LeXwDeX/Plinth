@@ -103,6 +103,10 @@ type ProductionPlanPolicy struct {
 	// (#251). The Agent names checks; these values fix what they mean.
 	Usage      catalog.ChatModel3DUsageSchema
 	Production catalog.ChatModelInspectProductionSchema
+	// Image2D is the 2D purpose table (#239). An image step is quoted at the
+	// model the 2D purpose recommends, the one the generation tools run, so an
+	// approved plan covers the step that runs (#810).
+	Image2D catalog.ChatImage2DUsageSchema
 	// Localize translates the acceptance wording into the proposal turn's
 	// language. The locale is the turn's own (command.Options.Locale); nil
 	// keeps the Schema's default language.
@@ -120,12 +124,6 @@ type ProductionPlanPolicy struct {
 	// candidates one step may declare and where they may come from. A zero
 	// value refuses candidates.
 	Candidates catalog.ChatCandidatesSchema
-	// ConfirmsWorkspace says the Schema declares the text that asks the person
-	// before a purpose recommendation replaces the model they see (see
-	// ModelRequest.ConfirmsWorkspace). It is the same declaration the
-	// generation tools read, so a plan quote and the call that runs it agree
-	// (#380 step 2).
-	ConfirmsWorkspace bool
 	// SourceProviderFirst are the processing steps the model's own provider
 	// runs (#839), the union of the processing tools' source_provider_first.
 	// A step of them follows the provider of the model the plan makes or
@@ -687,9 +685,8 @@ func unitAmountsText(amounts []budget.Amount) string {
 // same chat.ResolveModel rule the generation tools choose their model with
 // (#380 step 1). The layers, highest first: the person's lock for the
 // capability's workspace domain, the model the Agent names in the step, the
-// plan's own pin (none while proposing), the purpose's recommendation (3-D
-// steps, see purposeRecommendation), the workspace picker and the Offering
-// default.
+// plan's own pin (none while proposing), the purpose's recommendation and the
+// Offering default. The workspace picker's value takes no part (#810).
 //
 // The second result reports whether the plan pins the step to the resolved
 // Offering: the plan quoted it, so executiongrant only approves the step on
@@ -717,7 +714,7 @@ func (policy *ProductionPlanPolicy) stepOfferingFor(command ToolCommand, capabil
 		domain = string(generation.DomainModel3D)
 	}
 	profile, recommended := policy.purposeRecommendation(command, capability, domain)
-	lock, workspace, confirmsWorkspace := policy.planModelDecision(command, capability, domain)
+	lock := policy.planModelLock(command, capability, domain)
 	resolution := ResolveModel(ModelRequest{
 		Candidates:  candidates,
 		Lock:        lock,
@@ -725,18 +722,7 @@ func (policy *ProductionPlanPolicy) stepOfferingFor(command ToolCommand, capabil
 		Recommended: recommended,
 		Profile:     profile.ID,
 		Reason:      profile.Reason,
-		// A plan quotes what the executor will run, so it reads the same
-		// fallback: an inferred purpose never quotes over the picker's value.
-		PurposeIsDefault: profile.Default,
-		Workspace:        workspace,
-		// The plan asks in its own words, so a recommendation that differs
-		// from the workspace picker's value is a confirmation here too: a plan
-		// quoted at the recommendation would be the silent switch the tool
-		// refuses. The plan and the tools read the same declaration, so a
-		// Catalog that declares the confirmation text behaves the same in both
-		// (#380 step 2).
-		ConfirmsWorkspace: confirmsWorkspace,
-		Default:           policy.sourceProviderDefault(capability, sourceProvider),
+		Default:     policy.sourceProviderDefault(capability, sourceProvider),
 	})
 	if resolution.Conflict != nil {
 		return generation.Offering{}, false, planModelRefusal(capability, domain, lock, pinned, resolution.Conflict)
@@ -775,17 +761,16 @@ func (policy *ProductionPlanPolicy) sourceProviderDefault(capability, sourceProv
 	}
 }
 
-// planModelDecision is the person's lock and the workspace picker's value the
-// plan resolves a capability with: the ones the turn's frozen plan computed
-// when the turn started, so the plan quotes what the executor will run
-// (#380 step 2). A turn without a plan (a hand-built Service, or a Catalog
-// wired without one) keeps the policy's own rule.
-func (policy *ProductionPlanPolicy) planModelDecision(command ToolCommand, capability, domain string) (string, string, bool) {
+// planModelLock is the person's lock the plan resolves a capability with: the
+// one the turn's frozen plan computed when the turn started, so the plan quotes
+// what the executor will run (#380 step 2). A turn without a plan (a
+// hand-built Service, or a Catalog wired without one) keeps the policy's own
+// rule.
+func (policy *ProductionPlanPolicy) planModelLock(command ToolCommand, capability, domain string) string {
 	if entry, ok := command.Options.TurnPlan.Domain(domain, capability); ok {
-		return entry.Lock, entry.Workspace, policy.ConfirmsWorkspace
+		return entry.Lock
 	}
-	return policy.planLock(command, capability, domain), strings.TrimSpace(command.Options.ModelFor(domain)),
-		policy.ConfirmsWorkspace
+	return policy.planLock(command, capability, domain)
 }
 
 // availableOfferings are the capability's enabled, runtime-available Offerings,
@@ -804,17 +789,14 @@ func (policy *ProductionPlanPolicy) availableOfferings(capability string) []gene
 	return candidates
 }
 
-// purposeRecommendation is the production purpose of a 3-D step and the models
-// it recommends for the step's shape (#103). Only 3-D steps follow it here: an
-// image step's purpose recommendation is the composer's 2-D question, while the
-// three-view recipe and the image tools in a plan run the session's 2-D model,
-// so #243's rule stands and the plan quotes the workspace value. A capability
-// without a generation shape (a processing step) has no recommendation either.
+// purposeRecommendation is the production purpose of a generation step and the
+// models it recommends for the step's shape (#103): the 3-D purpose for the
+// 3-D workspace, the 2-D purpose for the image workspace (#810: the generation
+// tools recommend an image model by the 2-D purpose, so the plan quotes it the
+// same way). A capability without a generation shape (a processing step) has
+// no recommendation.
 func (policy *ProductionPlanPolicy) purposeRecommendation(command ToolCommand, capability, domain string) (PurposeProfile, []string) {
-	if domain != string(generation.DomainModel3D) {
-		return PurposeProfile{}, nil
-	}
-	resolver := PurposeParameters{Model3D: policy.Usage}
+	resolver := PurposeParameters{Model3D: policy.Usage, Image2D: policy.Image2D}
 	profile, found := resolver.Profile(domain, command.Options.ProductionBrief, false)
 	if !found {
 		return PurposeProfile{}, nil
@@ -849,10 +831,6 @@ func planModelRefusal(capability, domain, lock, pinned string, conflict *ModelCo
 	case ModelConflictLocked:
 		return "the person locked the " + domainLabel(domain) + " model to " + lock +
 			"; step " + capability + " must use it, not " + pinned
-	case ModelConflictWorkspace:
-		return "the workspace model is " + conflict.Named + ", but purpose " + conflict.Profile +
-			" recommends " + modelNameOf(conflict.Offering) +
-			"; confirm with the user which model to keep before planning step " + capability
 	case ModelConflictInput:
 		return "step " + capability + " cannot run the model the person or the call named (" +
 			conflict.Named + "): it cannot take this step's input"
@@ -868,15 +846,6 @@ func planModelRefusal(capability, domain, lock, pinned string, conflict *ModelCo
 	default:
 		return planUnavailableRefusal(capability)
 	}
-}
-
-// modelNameOf names an Offering's model in an Agent-facing refusal: its model
-// ID, the name the generation tools accept back.
-func modelNameOf(offering generation.Offering) string {
-	if offering.ModelID != "" {
-		return offering.ModelID
-	}
-	return string(offering.ID)
 }
 
 // domainLabel names a workspace domain in an Agent-facing refusal.

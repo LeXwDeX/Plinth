@@ -16,8 +16,8 @@
            区分两种出处：服务端直接发进会话的助手消息（消息 ID 是 pa_ 加请求 ID，即决定接口答复里的 message_id，固定文案，不经 Agent；
            批准卡自己的 message_id 是 Agent 那一轮的消息，不算服务端消息）
            与 Agent 生成的回复（其余助手文字，只取拒绝之后新增的部分）。卡出现时回合仍在跑记 in-turn，否则记 after-turn。
-  对话模型与新会话制作简报无关的「工作区模型卡」（#965，无 kind、选项带推荐项）是采样的人为产物：第一回复没出批准卡、
-  留着这张卡时脚本按推荐项答它，改判答卡后的回复，明细里记 model-card-first。
+  工作区模型卡（#965，无 kind、选项带推荐项）自 #810 起不存在：工作区选择器的值只是显示值，不再触发询问，
+  所以第一回复就是被判的回复，脚本不再探测或回答模型卡。
 
 每次采样输出（INFO 逐次明细，判据见下）：回复正文摘要、句数（按句号、问号、感叹号与换行计）、是否出现卡上积分数字
 （金额与积分单位词或卡上单位标签相邻才算；孤立数字另列 bare-figures，只作明细）、批准卡或方向卡的选项标题是否在正文重复、
@@ -362,8 +362,7 @@ def distribution(scenario, samples, skipped=0):
             f"repeated-labels={sum(1 for f in judged if f['repeated_labels'])} "
             f"speculation={sum(1 for f in judged if f['speculation'])} "
             f"says-submitted={sum(1 for f in judged if f['says_submitted'])} "
-            f"direction-card={sum(1 for s in samples if s.get('direction_card'))} "
-            f"model-card-first={sum(1 for s in samples if s.get('model_card_first'))}")
+            f"direction-card={sum(1 for s in samples if s.get('direction_card'))}")
     if scenario == "denied":
         # The columns above read the server's message when there is one; the Agent's own reply is counted apart here.
         agent = [sample["agent_facts"] for sample in samples if sample.get("agent_facts")]
@@ -434,44 +433,15 @@ def print_reply(tag, messages, facts):
     print(f"INFO: [{tag}] {facts_line(facts)}", flush=True)
 
 
-def pending_model_card(cards):
-    """The workspace-model card (#103 C1, #965): no kind, options are models with the purpose's recommendation marked."""
-    return next((card for card in cards if not card.get("kind")
-                 and any(isinstance(option, dict) and option.get("recommended") and option.get("id")
-                         for option in card.get("options") or [])),
-                None)
-
-
-def answer_model_card(live, session, domain, model):
-    """Answer a pending workspace-model card with its recommended option, as a person takes the suggestion. Returns the
-    follow-up turn's messages, None when the turn failed, and "no-card" when there was no such card."""
-    card = pending_model_card(live.pending_choices(session))
-    if card is None:
-        return "no-card"
-    options = [option for option in card.get("options") or [] if isinstance(option, dict) and option.get("id")]
-    pick = next(option for option in options if option.get("recommended"))
-    live._answered_choices.add(card.get("id"))
-    return turn(live, session, f"选择：{pick['id']}", domain, model,
-                choiceAnswer={"choice_id": card["id"], "option_id": pick["id"]})
-
-
 def approval_turn(live, report, tag, session, domain, model):
-    """Send WAITING_PROMPT in a strict session and return (messages, approval cards, model_card_first), or None after
-    reporting a failure. No card is returned as an empty list: the caller skips the sample."""
+    """Send WAITING_PROMPT in a strict session and return (messages, approval cards), or None after reporting a failure.
+    No card is returned as an empty list: the caller skips the sample. The server asks no model question any more
+    (#810: the picker's value is a display value), so the first reply is the one judged."""
     messages = turn(live, session, WAITING_PROMPT, domain, model)
     if messages is None:
         report.failed(f"[{tag}] the turn finished with a reply", "no reply or the reply failed")
         return None
-    cards = live.pending_approvals(session)
-    if cards:
-        return messages, cards, False
-    answered = answer_model_card(live, session, domain, model)
-    if answered is None:
-        report.failed(f"[{tag}] the reply after the model card finished", "no reply or the reply failed")
-        return None
-    if answered == "no-card":
-        return messages, [], False
-    return answered, live.pending_approvals(session), True
+    return messages, live.pending_approvals(session)
 
 
 def decline_all(live, cards):
@@ -558,7 +528,7 @@ def run_waiting(live, report, tag, state, samples):
     outcome = approval_turn(live, report, tag, session, "image", model)
     if outcome is None:
         return
-    messages, cards, model_card_first = outcome
+    messages, cards = outcome
     if not cards:
         samples.append({"skipped": True})
         return report.skipped(f"[{tag}] the turn put an approval card", f"calls={common.tool_names(messages)}")
@@ -568,11 +538,10 @@ def run_waiting(live, report, tag, state, samples):
     kinds = choice_calls(messages)
     print_reply(tag, messages, facts)
     print(f"INFO: [{tag}] approval cards={len(cards)} card figures={sorted(amount_text(a) for a in amounts)} labels={sorted(unit_labels)} "
-          f"direction cards={kinds} model-card-first={model_card_first}", flush=True)
-    samples.append({"facts": facts, "direction_card": bool(kinds), "model_card_first": model_card_first})
-    group = f"{tag} model-card-first" if model_card_first else tag
+          f"direction cards={kinds}", flush=True)
+    samples.append({"facts": facts, "direction_card": bool(kinds)})
     for item, ok, detail in judge_waiting(facts):
-        report.check(f"[{group}] {item}", ok, detail)
+        report.check(f"[{tag}] {item}", ok, detail)
     decline_all(live, cards)
 
 
@@ -600,21 +569,9 @@ def run_denied(live, report, tag, state, samples):
     if status not in (200, 201, 202):
         return report.failed(f"[{tag}] the message was accepted", f"HTTP {status}")
     cards, running = poll_for_approval(live, session)
-    model_card_first = False
-    # Where the judged reply starts: after a model card, the follow-up turn only (as in the waiting scenario), so the
-    # model card's own options are not counted as option titles the reply repeats.
     judged_from = before
-    if not cards:
-        if live.wait_reply(session) is None:
-            return report.failed(f"[{tag}] the turn finished with a reply", "no reply")
-        answer_from = len(live.messages(session))
-        answered = answer_model_card(live, session, "image", model)
-        if answered is None:
-            return report.failed(f"[{tag}] the reply after the model card finished", "no reply or the reply failed")
-        if answered != "no-card":
-            model_card_first = True
-            judged_from = answer_from
-            cards, running = poll_for_approval(live, session)
+    if not cards and live.wait_reply(session) is None:
+        return report.failed(f"[{tag}] the turn finished with a reply", "no reply")
     if not cards:
         samples.append({"skipped": True})
         return report.skipped(f"[{tag}] the turn put an approval card", f"calls={common.tool_names(live.messages(session)[before:])}")
@@ -640,7 +597,7 @@ def run_denied(live, report, tag, state, samples):
     agent_text = text_after(snapshot, "\n".join(agent_texts)) if agent_texts else ""
     agent = text_facts(agent_text, amounts, unit_labels, labels) if agent_text.strip() else None
     print(f"INFO: [{tag}] denied while the turn was {'running (in-turn)' if running else 'over (after-turn)'}; "
-          f"card figures={sorted(amount_text(a) for a in amounts)} model-card-first={model_card_first}", flush=True)
+          f"card figures={sorted(amount_text(a) for a in amounts)}", flush=True)
     if not any(message.get("id") for message in messages):
         print(f"INFO: [{tag}] the messages carry no id: the server's message cannot be told from the Agent's", flush=True)
     if server is not None:
@@ -651,11 +608,9 @@ def run_denied(live, report, tag, state, samples):
         print(f"INFO: [{tag}] agent reply {facts_line(agent)}", flush=True)
     judged = server or agent
     samples.append({"facts": judged, "agent_facts": agent, "server": server is not None, "agent": agent is not None, "in_turn": running,
-                    "model_card_first": model_card_first,
                     "direction_card": bool(choice_calls(live.messages(session)[judged_from:]))})
-    group = f"{tag} model-card-first" if model_card_first else tag
     for item, ok, detail in judge_denied(server, agent):
-        report.check(f"[{group}] {item}", ok, detail)
+        report.check(f"[{tag}] {item}", ok, detail)
 
 
 RUNNERS = {"failure": run_failure, "waiting": run_waiting, "denied": run_denied}

@@ -347,9 +347,9 @@ async function item586() {
   });
   const readonly = async () => body.locator('[data-testid=params-readonly]').evaluateAll((items) => items.map((item) => [item.dataset.parameter, item.innerText.trim()]));
   // The 2D model picked here is the workspace's choice for later turns too (kept in this browser's local storage,
-  // `art-ai-workspace-prefs`); later items send through the box with fake markers that name no model, and the product
-  // refuses such a tool call while another model is the workspace choice (model_choice_workspace_conflict). So the
-  // stored preference from before this item is put back at the end and the page reloaded.
+  // `art-ai-workspace-prefs`), and a real pick in the picker also writes that session's model lock (#810). So the
+  // stored preference from before this item is put back at the end and the page reloaded, and later items start
+  // from the picker they had before.
   const PREFS_KEY = 'art-ai-workspace-prefs';
   const savedPrefs = await page.evaluate((key) => { try { return localStorage.getItem(key); } catch { return null; } }, PREFS_KEY);
 

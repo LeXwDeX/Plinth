@@ -118,7 +118,7 @@ func TestFrozenSelectionMaskIsBoundIntoTheOfferingMask(t *testing.T) {
 	executor, tool, gateway := maskRig(t, []generation.Offering{maskOffering("vendor/mask", "mask-model", true, true)},
 		maskOffering("vendor/mask", "mask-model", true, true))
 	options := chat.TurnOptions{
-		AIModel: "mask-model", ReferenceImageIndices: []int{1},
+		ExplicitModelImage: "mask-model", ReferenceImageIndices: []int{1},
 		SelectionMask: &chat.SelectionMask{MaskAssetID: "frozen-mask-asset", Width: 64, Height: 64,
 			BBox: [4]int{1, 1, 30, 30}, Coverage: 0.2},
 	}
@@ -143,7 +143,7 @@ func TestAgentMaskArgumentWinsOverTheFrozenMask(t *testing.T) {
 	executor, tool, gateway := maskRig(t, []generation.Offering{maskOffering("vendor/mask", "mask-model", true, true)},
 		maskOffering("vendor/mask", "mask-model", true, true))
 	options := chat.TurnOptions{
-		AIModel: "mask-model", ReferenceImageIndices: []int{1},
+		ExplicitModelImage: "mask-model", ReferenceImageIndices: []int{1},
 		SelectionMask: &chat.SelectionMask{MaskAssetID: "frozen-mask-asset", Width: 64, Height: 64,
 			BBox: [4]int{0, 0, 1, 1}, Coverage: 0.1},
 	}
@@ -162,7 +162,7 @@ func TestMaskIgnoringToolReceivesNoFrozenMask(t *testing.T) {
 		maskOffering("vendor/mask", "mask-model", true, true))
 	tool.SelectionMask = "ignore"
 	options := chat.TurnOptions{
-		AIModel: "mask-model", ReferenceImageIndices: []int{1},
+		ExplicitModelImage: "mask-model", ReferenceImageIndices: []int{1},
 		SelectionMask: &chat.SelectionMask{MaskAssetID: "frozen-mask-asset", Width: 64, Height: 64,
 			BBox: [4]int{0, 0, 1, 1}, Coverage: 0.1},
 	}
@@ -183,7 +183,7 @@ func TestFrozenMaskRefusesAUserChosenModelWithoutMask(t *testing.T) {
 		maskOffering("vendor/mask", "mask-model", true, false),
 	}, maskOffering("vendor/plain", "plain-model", false, true))
 	options := chat.TurnOptions{
-		AIModel: "plain-model", ReferenceImageIndices: []int{1},
+		ExplicitModelImage: "plain-model", ReferenceImageIndices: []int{1},
 		SelectionMask: &chat.SelectionMask{MaskAssetID: "frozen-mask-asset", Width: 64, Height: 64,
 			BBox: [4]int{0, 0, 1, 1}, Coverage: 0.1},
 	}
@@ -275,7 +275,7 @@ func TestFrozenMaskWithNoMaskCapableOfferingSubmitsNothing(t *testing.T) {
 func TestAgentMaskWithoutFrozenMaskIsDroppedWithANote(t *testing.T) {
 	executor, tool, gateway := maskRig(t, []generation.Offering{maskOffering("vendor/plain", "plain-model", false, true)},
 		maskOffering("vendor/plain", "plain-model", false, true))
-	options := chat.TurnOptions{AIModel: "plain-model", ReferenceImageIndices: []int{1}}
+	options := chat.TurnOptions{ExplicitModelImage: "plain-model", ReferenceImageIndices: []int{1}}
 	command := maskCommand(tool, options, `{"prompt":"fill","mask":"/configured/agent-mask.png"}`)
 	result, err := executor.Execute(context.Background(), command, nil)
 	if err != nil {

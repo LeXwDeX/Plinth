@@ -8,7 +8,6 @@ import { afterEach, describe, expect, it, vi } from 'vitest';
 
 import defaultCatalog from '../../../internal/catalog/default_catalog.json';
 import { ThreeViewCardView, useTurnButtonsPending, type ThreeViewCardViewProps } from '@/components/studio/three-view-card';
-import { useModel3DConfirmStore } from '@/store/model3d-confirm-store';
 import { useStudioStore } from '@/store/studio-store';
 import type { ProductSchema } from '@/lib/product-schema';
 import { parseThreeViews, threeViewAutoContinuing, type MultiviewModel, type ThreeViewGroup } from '@/lib/workspace/three-view';
@@ -120,11 +119,10 @@ describe('#691: what keeps the turn buttons off', () => {
   afterEach(() => {
     act(() => {
       useStudioStore.setState({ turnRequest: null, stageTurnsSending: 0 });
-      useModel3DConfirmStore.getState().close();
     });
   });
 
-  it('a stage request not yet sent, a send in progress, and an open 3D model confirmation', () => {
+  it('a stage request not yet sent and a send in progress', () => {
     const { result } = renderHook(() => useTurnButtonsPending());
     expect(result.current).toBe(false);
     act(() => { useStudioStore.getState().requestTurn('转 3D'); });
@@ -136,11 +134,6 @@ describe('#691: what keeps the turn buttons off', () => {
     act(() => { useStudioStore.getState().beginStageTurn(); });
     expect(result.current).toBe(true);
     act(() => { useStudioStore.getState().endStageTurn(); });
-    expect(result.current).toBe(false);
-    // Confirming the model: a second press would ask again, so the buttons wait for the answer.
-    act(() => { useModel3DConfirmStore.getState().ask({ modelId: 'm', modelName: 'M', cost: '', run: () => {} }); });
-    expect(result.current).toBe(true);
-    act(() => { useModel3DConfirmStore.getState().close(); });
     expect(result.current).toBe(false);
   });
 });

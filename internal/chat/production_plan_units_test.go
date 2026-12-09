@@ -7,6 +7,7 @@ import (
 	"testing"
 
 	"github.com/LeXwDeX/Plinth/internal/budget"
+	"github.com/LeXwDeX/Plinth/internal/catalog"
 	"github.com/LeXwDeX/Plinth/internal/chat"
 	"github.com/LeXwDeX/Plinth/internal/generation"
 	"github.com/LeXwDeX/Plinth/internal/schema"
@@ -224,70 +225,76 @@ func TestProposeProductionPlanQuotesTheLockedModel3D(t *testing.T) {
 	}
 }
 
-// #243: an image-domain plan step quotes the workspace's image model and pins
-// it, because create_three_view runs that Offering; a step naming another 2D
-// model is refused as the tool would refuse it.
-func TestProductionPlanPinsTheWorkspaceImageModel(t *testing.T) {
+// #810: an image-domain plan step is quoted at the model the generation tools
+// run: the person's lock, else the 2D purpose's recommendation, else the
+// Offering default. The workspace picker's value takes no part, and a step
+// naming another 2D model is planned at that model.
+func TestProductionPlanQuotesTheImageModelTheToolsRun(t *testing.T) {
 	offerings := []generation.Offering{
 		{ID: "provider/openai-image/image-to-image", ModelID: "image-model-a", Capability: "image-to-image",
 			Domain: generation.DomainImage, Enabled: true, Default: true, EstimatedCredits: 6},
 		{ID: "provider/alt-image/image-to-image", ModelID: "image-model-b", Capability: "image-to-image",
 			Domain: generation.DomainImage, Enabled: true, EstimatedCredits: 9},
 	}
-	store := &recordingProductionPlans{}
-	service := &chat.Service{}
-	service.SetProductionPlans(chat.ProductionPlanPolicy{
-		Budget: shippedBudgetSchema(t), Offerings: func() []generation.Offering { return offerings },
-		Store: store,
-	})
-	steps := `"steps":[{"capability":"image-to-image","purpose":"正面"},{"capability":"image-to-image","purpose":"侧面"}]`
-	command := planCommand(`{"title":"三视图",` + steps + `,"budgets":[{"unit":"legacy.credits","amount":40}]}`)
-	command.Options = chat.TurnOptions{CreativeDomain: "model-3d",
-		DomainModels: map[string]string{"image": "image-model-a"}}
-	result, err := service.ProposeProductionPlan(context.Background(), command)
-	if err != nil || result.Error != "" {
-		t.Fatalf("proposal = %+v err=%v", result, err)
+	purpose := func(recommended string) catalog.ChatImage2DUsageSchema {
+		return catalog.ChatImage2DUsageSchema{DefaultProfile: "poster", Profiles: []catalog.ChatImage2DUsageProfile{{
+			ID: "poster", Label: "海报", Reason: "海报用途。",
+			RecommendedOfferings: map[string][]string{"image-to-image": {recommended}},
+		}}}
 	}
+	steps := `"steps":[{"capability":"image-to-image","purpose":"正面"},{"capability":"image-to-image","purpose":"侧面"}]`
+	propose := func(image catalog.ChatImage2DUsageSchema, options chat.TurnOptions, arguments string) (*recordingProductionPlans, chat.ToolResult) {
+		store := &recordingProductionPlans{}
+		service := &chat.Service{}
+		service.SetProductionPlans(chat.ProductionPlanPolicy{
+			Budget: shippedBudgetSchema(t), Offerings: func() []generation.Offering { return offerings },
+			Store: store, Image2D: image,
+		})
+		command := planCommand(arguments)
+		options.CreativeDomain = "model-3d"
+		command.Options = options
+		result, err := service.ProposeProductionPlan(context.Background(), command)
+		if err != nil || result.Error != "" {
+			t.Fatalf("proposal = %+v err=%v", result, err)
+		}
+		return store, result
+	}
+	plan := `{"title":"三视图",` + steps + `,"budgets":[{"unit":"legacy.credits","amount":40}]}`
+
+	// The purpose recommends model b; the picker still shows model a.
+	store, _ := propose(purpose("image-model-b"), chat.TurnOptions{DomainModels: map[string]string{"image": "image-model-a"}}, plan)
 	if len(store.plans) != 1 || len(store.plans[0].Steps) != 2 {
 		t.Fatalf("stored plan = %+v", store.plans)
 	}
 	for _, step := range store.plans[0].Steps {
-		if step.OfferingID != "provider/openai-image/image-to-image" || step.Estimate != budget.Legacy(6) {
-			t.Fatalf("image step = %+v", step)
+		if step.OfferingID != "provider/alt-image/image-to-image" || step.Estimate != budget.Legacy(9) {
+			t.Fatalf("a step the purpose recommends = %+v", step)
 		}
 	}
 
-	// A different workspace pick pins the other Offering.
-	command = planCommand(`{"title":"三视图",` + steps + `,"budgets":[{"unit":"legacy.credits","amount":40}]}`)
-	command.Options = chat.TurnOptions{CreativeDomain: "model-3d",
-		DomainModels: map[string]string{"image": "image-model-b"}}
-	store = &recordingProductionPlans{}
-	service2 := &chat.Service{}
-	service2.SetProductionPlans(chat.ProductionPlanPolicy{
-		Budget: shippedBudgetSchema(t), Offerings: func() []generation.Offering { return offerings }, Store: store,
-	})
-	if result, err := service2.ProposeProductionPlan(context.Background(), command); err != nil || result.Error != "" {
-		t.Fatalf("second proposal = %+v err=%v", result, err)
+	// Without a purpose table the Offering default is quoted whatever the picker
+	// shows, and nothing is pinned.
+	store, _ = propose(catalog.ChatImage2DUsageSchema{}, chat.TurnOptions{DomainModels: map[string]string{"image": "image-model-b"}}, plan)
+	for _, step := range store.plans[0].Steps {
+		if step.OfferingID != "" || step.Estimate != budget.Legacy(6) {
+			t.Fatalf("a step with no purpose = %+v", step)
+		}
 	}
-	if len(store.plans) != 1 || store.plans[0].Steps[0].OfferingID != "provider/alt-image/image-to-image" {
-		t.Fatalf("second plan = %+v", store.plans)
+
+	// The person's lock outranks the purpose.
+	store, _ = propose(purpose("image-model-b"), chat.TurnOptions{ExplicitModelImage: "image-model-a"}, plan)
+	for _, step := range store.plans[0].Steps {
+		if step.OfferingID != "provider/openai-image/image-to-image" || step.Estimate != budget.Legacy(6) {
+			t.Fatalf("a step under a lock = %+v", step)
+		}
 	}
 
 	// #380: the Agent naming another 2D model is planned at that model. The
-	// workspace picker's value is not the person's choice, and the plan pins
-	// the Offering it quoted, so the continuation runs exactly this step.
-	named := planCommand(`{"title":"三视图","steps":[{"capability":"image-to-image","model":"image-model-b","purpose":"正面"}],` +
-		`"budgets":[{"unit":"legacy.credits","amount":40}]}`)
-	named.Options = chat.TurnOptions{CreativeDomain: "model-3d",
-		DomainModels: map[string]string{"image": "image-model-a"}}
-	store = &recordingProductionPlans{}
-	service3 := &chat.Service{}
-	service3.SetProductionPlans(chat.ProductionPlanPolicy{
-		Budget: shippedBudgetSchema(t), Offerings: func() []generation.Offering { return offerings }, Store: store,
-	})
-	result, err = service3.ProposeProductionPlan(context.Background(), named)
-	if err != nil || result.Error != "" || len(store.created) != 1 ||
-		store.plans[0].Steps[0].OfferingID != "provider/alt-image/image-to-image" {
-		t.Fatalf("named model = %+v err=%v plans=%+v", result, err, store.plans)
+	// plan pins the Offering it quoted, so the continuation runs exactly this step.
+	store, _ = propose(purpose("image-model-a"), chat.TurnOptions{},
+		`{"title":"三视图","steps":[{"capability":"image-to-image","model":"image-model-b","purpose":"正面"}],`+
+			`"budgets":[{"unit":"legacy.credits","amount":40}]}`)
+	if len(store.created) != 1 || store.plans[0].Steps[0].OfferingID != "provider/alt-image/image-to-image" {
+		t.Fatalf("named model = plans=%+v", store.plans)
 	}
 }

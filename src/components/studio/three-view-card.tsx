@@ -23,7 +23,6 @@ import {
 import { cn } from '@/lib/utils';
 import { formatNativePrice } from '@/lib/pricing';
 import { useChatStore } from '@/store/chat-store';
-import { useModel3DConfirmStore } from '@/store/model3d-confirm-store';
 import { stageTurnPending, useStudioStore } from '@/store/studio-store';
 import { useWorkspaceOfferings } from '@/hooks/use-workspace-offerings';
 import { useWorkspaceStore } from '@/store/workspace-store';
@@ -425,12 +424,10 @@ export function ThreeViewCardView({
 
 /**
  * #691: what keeps the card's two turn buttons off besides a running turn: a stage request not sent yet or still
- * being sent (the chat column counts it until the send is over), or the 3D model confirmation waiting for an answer.
+ * being sent (the chat column counts it until the send is over). #810: no 3D confirmation waits in between.
  */
 export function useTurnButtonsPending(): boolean {
-  const requested = useStudioStore(stageTurnPending);
-  const confirming = useModel3DConfirmStore((state) => state.request !== null);
-  return requested || confirming;
+  return useStudioStore(stageTurnPending);
 }
 
 export function ThreeViewCard({ group }: { group: ThreeViewGroup }) {

@@ -130,7 +130,8 @@ one rigging quote per provider (the second optional, in its own unit) and one re
 the proposal is denied, no 3D Task starts;
 "preferences" the #241 session choices: four candidates, pick/reject with reasons, the next prompt carrying them,
 the framed block surviving compaction, edit/delete effects, and a second owner's 404;
-"agent" runs both agent scenarios, "hyper3d-agent" the Hyper3D chain alone,
+"agent" runs both agent scenarios and the #810 model line (the picker shows another model than the one the server
+chooses: no card, and the reply ends with the model that ran), "hyper3d-agent" the Hyper3D chain alone,
 "p2" the Tripo P2 quote/chain, "agent-background" the batched wait that keeps both Tasks running,
 "project" the #240 project inheritance: promote a finished picture, new session, reused style reference,
 "image-purpose" the #239 2D purpose card, brief, purpose-driven model and 2D lock,
@@ -286,7 +287,30 @@ class Api:
         self.jar = http.cookiejar.CookieJar()
         self.opener = urllib.request.build_opener(NoRedirect(), urllib.request.HTTPCookieProcessor(self.jar))
 
-    def call(self, method, path, body=None, headers=None, cookies=True):
+    def lock_picked_model(self, path, body):
+        """#810: the model picker's value alone is a display value, not a decision. In the browser a real pick in the
+        picker also writes the session's explicit lock (PUT model3d / model2d) before the message is sent; a scenario
+        that sends `ai_model` means exactly that pick, so the lock is written the same way first. A scenario that
+        wants the picker's bare display value (no pick) passes picker_lock=False. A model the lock route refuses is
+        left alone: the turn then runs without a lock, as a restored display value would."""
+        match = re.fullmatch(r"/api/chat/sessions/([^/]+)/messages", path)
+        model = str((body or {}).get("ai_model") or "")
+        if not match or not model:
+            return
+        domain = str(body.get("creative_domain") or "")
+        if domain not in ("image", "3d", "model-3d"):
+            domain = "image" if model.endswith(("/text-to-image", "/image-to-image")) else "3d"
+        route, member = ("model2d", "explicit_model_2d") if domain == "image" else ("model3d", "explicit_model_3d")
+        lock_path = f"/api/v1/chat/sessions/{match.group(1)}/{route}"
+        # A scenario that set its own lock (a different model, a cleared one on purpose) keeps it.
+        status, current = self.json("GET", lock_path, picker_lock=False)
+        if status == 200 and isinstance(current, dict) and current.get(member):
+            return
+        self.call("PUT", lock_path, {member: model}, picker_lock=False)
+
+    def call(self, method, path, body=None, headers=None, cookies=True, picker_lock=True):
+        if picker_lock and method == "POST" and isinstance(body, dict) and "ai_model" in body:
+            self.lock_picked_model(path, body)
         data = None
         merged = {"Origin": self.base, **(headers or {})}
         if body is not None:
@@ -2028,6 +2052,54 @@ def scenario_agent(api, offerings):
            + ("" if not problems else "; " + "; ".join(problems)))
 
 
+def scenario_model_used_note(api, offerings):
+    """#810: the workspace picker's value is a display value, not a decision. A turn whose picker shows another 3D
+    model than the one the server chooses (no session lock, so the purpose's recommendation or the Offering
+    default decides) neither opens a model choice card nor asks: the step runs, and the reply ends with the
+    server's own line naming the model the Task actually ran and on what basis."""
+    session = new_session(api)
+    shown = next((item for item in offerings.values()
+                  if item.get("capability") == "text-to-3d" and item.get("available") and not item.get("default")), None)
+    if shown is None:
+        record("model used note: a second 3D model to show in the picker", False, "no available non-default text-to-3d Offering")
+        return
+    marker = '[[fake:tool:create_model_3d {"prompt":"a plain cube"}]]'
+    status, _ = api.json("POST", f"/api/chat/sessions/{session}/messages", {
+        "content": "make a cube " + marker, "creative_domain": "3d", "ai_model": shown["model_id"]}, picker_lock=False)
+    if status not in (200, 201, 202):
+        record("model used note", False, f"send {status}")
+        return
+    task_id, end = None, time.time() + 60
+    while time.time() < end and not task_id:
+        time.sleep(0.5)
+        # An approval card is answered as a person would, so the scenario also holds in a manual session.
+        pending = api.json("GET", f"/api/v1/chat/sessions/{session}/pending-approvals")[1].get("items", [])
+        if pending:
+            _status, decision = api.json("PUT", f"/api/v1/tasks/grants/{pending[0]['request_id']}", decision_body(api, "approve"))
+            task_id = decision.get("task_id")
+            break
+        fresh = sorted(session_tool_calls(api, session))
+        task_id = fresh[0] if fresh else None
+    if not task_id:
+        record("model used note", False, "the tool call produced no task")
+        return
+    task = wait_task(api, task_id)
+    ran = offerings.get(task.get("offering_id"), {})
+    line, end = "", time.time() + 60
+    while time.time() < end and not line:
+        time.sleep(0.5)
+        messages = api.json("GET", f"/api/chat/sessions/{session}/messages")[1]
+        messages = messages if isinstance(messages, list) else messages.get("messages", [])
+        replies = [str(m.get("content")) for m in messages if m.get("role") == "assistant" and m.get("content")]
+        tail = replies[-1].rsplit("\n\n", 1)[-1] if replies else ""
+        line = tail if "本次使用的模型" in tail else ""
+    cards = [card for card in _choice_cards(api, session) if card.get("state") == "pending"]
+    ok = (task.get("state") == "SUCCEEDED" and not cards and bool(ran.get("model_name"))
+          and bool(line) and ran.get("model_name") in line and "{" not in line)
+    record("model used note: the picker shows another model, no card, the reply ends with the model that ran", ok,
+           f"picker={shown['model_id']} ran={task.get('offering_id')} task {task.get('state')} cards={len(cards)} line={line!r}")
+
+
 def assistant_reply_count(api, session):
     messages = api.json("GET", f"/api/chat/sessions/{session}/messages")[1]
     messages = messages if isinstance(messages, list) else messages.get("messages", [])
@@ -2133,7 +2205,7 @@ def scenario_plan_providers(api, offerings):
     }
     marker = "[[fake:tool:propose_production_plan " + json.dumps(plan, ensure_ascii=False, separators=(",", ":")) + "]]"
     status, _ = _send_chat(api, session, {"content": "两家模型各做一个候选，再绑骨 " + marker,
-                                          "creative_domain": "model-3d", "ai_model": TEXT_TO_3D})
+                                          "creative_domain": "model-3d", "ai_model": TEXT_TO_3D}, picker_lock=False)
     if status not in (200, 201, 202):
         record("plan-providers: propose the plan", False, f"send {status}")
         return
@@ -2301,12 +2373,13 @@ def _prepared_size(payload):
     return normalized.get("size") or "" if isinstance(normalized, dict) else ""
 
 
-def _send_chat(api, session, body, seconds=45):
-    """Sends one chat message, retrying while a continuation turn still owns it."""
+def _send_chat(api, session, body, seconds=45, picker_lock=True):
+    """Sends one chat message, retrying while a continuation turn still owns it. picker_lock=False sends the picker's
+    value as a bare display value (no session lock), as a picker nobody touched would."""
     end = time.time() + seconds
     status, payload = 0, {}
     while time.time() < end:
-        status, payload = api.json("POST", f"/api/chat/sessions/{session}/messages", body)
+        status, payload = api.json("POST", f"/api/chat/sessions/{session}/messages", body, picker_lock=picker_lock)
         if status != 409:
             return status, payload
         time.sleep(0.5)
@@ -4252,7 +4325,8 @@ def _quality_answer(api, session, card, purpose, domain, model):
         return False
     body = {"content": "按默认选项继续。", "choiceAnswer": {"choice_id": card["id"], "option_id": pick["id"]},
             "creative_domain": domain, "ai_model": model}
-    status, _ = api.json("POST", f"/api/chat/sessions/{session}/messages", body)
+    # The locks of a quality case are written by _quality_bind_session alone (see _quality_send).
+    status, _ = api.json("POST", f"/api/chat/sessions/{session}/messages", body, picker_lock=False)
     return status in (200, 201, 202)
 
 
@@ -4262,11 +4336,13 @@ def _quality_send(api, session, content, domain, model, image_urls=None):
         body["domainModels"] = {"image": model}
     if image_urls:
         body["image_urls"] = image_urls
+    # _quality_bind_session writes the locks a case needs; a case that names its own model leaves the choice to the
+    # Agent, so the picker's value stays a display value here.
     end = time.time() + 30
-    status, _ = api.json("POST", f"/api/chat/sessions/{session}/messages", body)
+    status, _ = api.json("POST", f"/api/chat/sessions/{session}/messages", body, picker_lock=False)
     while status == 409 and time.time() < end:
         time.sleep(0.5)
-        status, _ = api.json("POST", f"/api/chat/sessions/{session}/messages", body)
+        status, _ = api.json("POST", f"/api/chat/sessions/{session}/messages", body, picker_lock=False)
     return status in (200, 201, 202)
 
 
@@ -10359,6 +10435,7 @@ def main():
                 scenario_project(api, offerings, work)
             if "agent" in selected:
                 scenario_agent(api, offerings)
+                scenario_model_used_note(api, offerings)
             if "agent" in selected or "hyper3d-agent" in selected:
                 scenario_hyper3d_agent(api, offerings)
             if "plan-providers" in selected:

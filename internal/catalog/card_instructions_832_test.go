@@ -36,38 +36,36 @@ func TestCardInstructionsAreConditionalOnTextAlreadyWritten_832(t *testing.T) {
 	if checked == 0 {
 		t.Fatal("no tool declares a processing choice card")
 	}
-	messages := app.Chat.Presentation.Messages
-	containsAll856(t, "model_choice_card", messages.ModelChoiceCard,
-		"不重复已写的话、不把卡上的选项再列一遍", "本轮其他调用有结果或失败时用一两句说明", "一个字都没写过才用一句话", "不要再用 ask_choice 问同一件事")
-	english := app.Localization.Bundles["en"].Fields["chat.presentation.messages.model_choice_card"]
-	containsAll856(t, "English model_choice_card", english,
-		"do not repeat what you already wrote and do not list the card's options again; if other calls of this round returned results or failed, say so in a sentence or two; only if you wrote nothing at all",
-		"do not open ask_choice for the same question")
-	containsNone856(t, "model_choice_card", messages.ModelChoiceCard, "停笔、不再补")
-	containsNone856(t, "English model_choice_card", english, stopAndAddNothing)
 }
 
-// The model card says by itself why it asks, in the Schema's words with the
-// two placeholders the card fills (#832); the Schema is invalid without it.
-func TestModelChoiceCardQuestionIsDeclaredAndValidated_832(t *testing.T) {
+// #810: the line the server writes at the end of a reply that generated
+// something is declared in the Schema (zh and en), and a Schema that declares
+// it incompletely is invalid: the note without its basis texts would leave a
+// reply with a hole in the sentence.
+func TestModelUsedNoteIsDeclaredAndValidated_810(t *testing.T) {
 	app := loadApplication856(t)
-	question := app.Chat.Presentation.Messages.ModelChoiceCardQuestion
-	english := app.Localization.Bundles["en"].Fields["chat.presentation.messages.model_choice_card_question"]
-	containsAll856(t, "model_choice_card_question", question, "{workspace}", "{recommended}")
-	containsAll856(t, "English model_choice_card_question", english, "{workspace}", "{recommended}")
+	messages := app.Chat.Presentation.Messages
+	containsAll856(t, "model_used_note", messages.ModelUsedNote, "{models}")
+	containsAll856(t, "model_used_item", messages.ModelUsedItem, "{model}", "{basis}")
+	containsAll856(t, "model_used_basis_profile", messages.ModelUsedBasisProfile, "{profile}")
+	containsAll856(t, "model_used_basis_inferred", messages.ModelUsedBasisInferred, "{profile}")
+	english := app.Localization.Bundles["en"].Fields
+	containsAll856(t, "English model_used_note", english["chat.presentation.messages.model_used_note"], "{models}")
+	containsAll856(t, "English model_used_item", english["chat.presentation.messages.model_used_item"], "{model}", "{basis}")
+	containsAll856(t, "English model_used_basis_profile", english["chat.presentation.messages.model_used_basis_profile"], "{profile}")
 	for name, change := range map[string]func(messages map[string]any){
-		"no question": func(messages map[string]any) { delete(messages, "model_choice_card_question") },
-		"an unknown placeholder": func(messages map[string]any) {
-			messages["model_choice_card_question"] = "推荐 {recommended}，档位 {profile}。"
-		},
+		"no basis text":       func(messages map[string]any) { delete(messages, "model_used_basis_default") },
+		"no models":           func(messages map[string]any) { messages["model_used_note"] = "本次使用的模型。" },
+		"an unknown field":    func(messages map[string]any) { messages["model_used_item"] = "{model}（{basis}，{reason}）" },
+		"a profile-less text": func(messages map[string]any) { messages["model_used_basis_profile"] = "按用途推荐" },
 	} {
 		t.Run(name, func(t *testing.T) {
 			_, err := loadMutatedCatalog(t, func(document map[string]any) {
 				chat := document["application"].(map[string]any)["chat"].(map[string]any)
 				change(chat["presentation"].(map[string]any)["messages"].(map[string]any))
 			})
-			if err == nil || !strings.Contains(err.Error(), "model_choice_card_question") {
-				t.Fatalf("error = %v, want one about model_choice_card_question", err)
+			if err == nil || !strings.Contains(err.Error(), "model_used") {
+				t.Fatalf("error = %v, want one about model_used", err)
 			}
 		})
 	}

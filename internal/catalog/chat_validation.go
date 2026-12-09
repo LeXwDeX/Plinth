@@ -245,7 +245,7 @@ func validateChat(schema ChatSchema, content ContentSchema, runtime RuntimeSchem
 			return fmt.Errorf("%s 不能为空", name)
 		}
 	}
-	if err := validateModelChoiceCardQuestion(schema.Presentation.Messages); err != nil {
+	if err := validateModelUsedTexts(schema.Presentation.Messages); err != nil {
 		return err
 	}
 	if err := validateCardFailureNotice(schema.Presentation.Messages); err != nil {
@@ -4740,20 +4740,44 @@ func validateChatAgentQuotaMute(mute *ChatAgentQuotaMuteSchema) error {
 	return nil
 }
 
-// validateModelChoiceCardQuestion requires the model card to carry its own
-// question (#832) and the question to use only the placeholders the card
-// fills, so no brace reaches the person unfilled.
-func validateModelChoiceCardQuestion(messages ChatMessageTexts) error {
-	if messages.ModelChoiceCard == "" {
+// validateModelUsedTexts checks the reply's model line (#810): it is optional,
+// but a Catalog that declares it declares every part, and each text uses only
+// the placeholders the server fills, so no brace reaches the person unfilled.
+func validateModelUsedTexts(messages ChatMessageTexts) error {
+	if strings.TrimSpace(messages.ModelUsedNote) == "" {
 		return nil
 	}
-	question := messages.ModelChoiceCardQuestion
-	if strings.TrimSpace(question) == "" {
-		return errors.New("presentation.model_choice_card 声明时 presentation.model_choice_card_question 不能为空（#832）")
+	parts := []struct {
+		name         string
+		text         string
+		placeholders []string
+		required     []string
+	}{
+		{"model_used_note", messages.ModelUsedNote, []string{"{models}"}, []string{"{models}"}},
+		{"model_used_item", messages.ModelUsedItem, []string{"{model}", "{basis}"}, []string{"{model}", "{basis}"}},
+		{"model_used_separator", messages.ModelUsedSeparator, nil, nil},
+		{"model_used_basis_user", messages.ModelUsedBasisUser, nil, nil},
+		{"model_used_basis_agent", messages.ModelUsedBasisAgent, nil, nil},
+		{"model_used_basis_profile", messages.ModelUsedBasisProfile, []string{"{profile}"}, []string{"{profile}"}},
+		{"model_used_basis_inferred", messages.ModelUsedBasisInferred, []string{"{profile}"}, []string{"{profile}"}},
+		{"model_used_basis_default", messages.ModelUsedBasisDefault, nil, nil},
 	}
-	rest := strings.NewReplacer("{workspace}", "", "{recommended}", "").Replace(question)
-	if strings.ContainsAny(rest, "{}") {
-		return errors.New("presentation.model_choice_card_question 只能含 {workspace}、{recommended} 占位符（#832）")
+	for _, part := range parts {
+		if strings.TrimSpace(part.text) == "" {
+			return fmt.Errorf("presentation.%s 在声明 model_used_note 时不能为空（#810）", part.name)
+		}
+		for _, placeholder := range part.required {
+			if !strings.Contains(part.text, placeholder) {
+				return fmt.Errorf("presentation.%s 必须含 %s 占位符（#810）", part.name, placeholder)
+			}
+		}
+		rest := part.text
+		for _, placeholder := range part.placeholders {
+			rest = strings.ReplaceAll(rest, placeholder, "")
+		}
+		if strings.ContainsAny(rest, "{}") {
+			return fmt.Errorf("presentation.%s 只能含 %s 占位符（#810）", part.name, strings.Join(part.placeholders, "、"))
+		}
 	}
 	return nil
 }
