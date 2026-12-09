@@ -206,6 +206,19 @@ func TestChatToolProcessingValidationRejectsInconsistentDeclarations(t *testing.
 				tool.Processing.DeliveryFormatArgument = "missing"
 			}
 		}},
+		// #1048: a delivery-format tool must be able to refuse a format no route
+		// delivers with the Schema's own sentence naming both formats.
+		{"delivery format tool needs the format_unavailable message", func(a *catalog.ApplicationSchema) {
+			processingTool(t, a, "convert_model_format").Processing.Messages.FormatUnavailable = ""
+		}},
+		{"format_unavailable must name the requested format", func(a *catalog.ApplicationSchema) {
+			messages := &processingTool(t, a, "convert_model_format").Processing.Messages
+			messages.FormatUnavailable = strings.ReplaceAll(messages.FormatUnavailable, "{format}", "the format")
+		}},
+		{"format_unavailable must name the delivered formats", func(a *catalog.ApplicationSchema) {
+			messages := &processingTool(t, a, "convert_model_format").Processing.Messages
+			messages.FormatUnavailable = strings.ReplaceAll(messages.FormatUnavailable, "{formats}", "other formats")
+		}},
 		{"plan result content is required", func(a *catalog.ApplicationSchema) {
 			processingTool(t, a, "plan_model_processing").Processing.Plan.WaitingContent = ""
 		}},

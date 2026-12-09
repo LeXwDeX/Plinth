@@ -6445,6 +6445,13 @@ type ChatToolProcessingMessages struct {
 	// says so. {format} is the Schema format id. Empty leaves the call on the
 	// ordinary route order, where the guarded admission refuses it.
 	FormatConverting string `json:"format_converting,omitempty"`
+	// FormatUnavailable refuses a delivery-format call when no route delivers
+	// the requested format and the Offerings that still take the source are
+	// each fixed to another target format (#1048): nothing is submitted, and
+	// the call says no service can deliver {format} for this model, naming the
+	// formats those services do deliver in {formats} so the person can go on
+	// with one. Required for a tool that declares delivery_format_argument.
+	FormatUnavailable string `json:"format_unavailable,omitempty"`
 }
 
 // ChatToolServiceMessages are the LLM-facing texts a processing tool returns

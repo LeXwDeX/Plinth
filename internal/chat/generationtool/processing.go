@@ -478,20 +478,126 @@ func (executor *Executor) nextSteps(task generation.Task, localize func(string) 
 	return steps
 }
 
+// bindableOffering is the ordinary Offering order for a tool without a choice:
+// the first available Offering that binds the source. A tool that names a
+// delivery format skips an Offering whose own Schema fixes another target
+// format (#1048): it could only be refused after the pick, with a reason that
+// blames the format instead of the missing route. The second result lists the
+// fixed formats of the Offerings skipped that way, in Schema order, for the
+// refusal that names what the services taking the model do deliver.
 func (executor *Executor) bindableOffering(
 	capability generation.Capability, task generation.Task, asset generation.AssetID,
-	processing *catalog.ChatToolProcessingSchema,
-) (selectedOffering, bool) {
+	processing *catalog.ChatToolProcessingSchema, arguments map[string]json.RawMessage,
+) (selectedOffering, []string, bool) {
+	var skipped []string
 	for _, offering := range executor.gateway.Offerings(capability) {
 		if !offering.Enabled || !executor.gateway.OfferingAvailable(offering.ID) {
 			continue
 		}
 		binding, err := generation.BindModelSource(offering, task, asset, processing.SourceVariantPreference)
-		if err == nil {
-			return selectedOffering{offering: offering, binding: binding}, true
+		if err != nil {
+			continue
+		}
+		// A whole-run route that provides the requested format (matched without
+		// case, as executeProcessing does) never receives the format argument,
+		// so its fixed target cannot conflict with it.
+		wholeRun := executor.wholeRunProvides(offering.ID, processing, arguments)
+		if fixed, conflicts := deliveryFormatConflict(offering, processing, arguments); conflicts && !wholeRun {
+			if fixed != "" && !slices.Contains(skipped, fixed) {
+				skipped = append(skipped, fixed)
+			}
+			continue
+		}
+		// An Offering that neither declares the format argument's parameter nor
+		// delivers the requested format in one run (Meshy Convert asked for a
+		// format it does not provide) would only be refused for an unsupported
+		// argument after the pick, possibly behind a paid-service question
+		// (#1048 review): skip it and name the formats it does deliver. An
+		// Offering with no whole-run formats to name is kept, so its refusal
+		// still names the unsupported argument instead of blaming the source.
+		if !wholeRun && !acceptsDeliveryFormat(offering, processing, arguments) {
+			if formats := executor.wholeRunFormats(offering.ID); len(formats) > 0 {
+				for _, format := range formats {
+					if !slices.Contains(skipped, format) {
+						skipped = append(skipped, format)
+					}
+				}
+				continue
+			}
+		}
+		return selectedOffering{offering: offering, binding: binding}, nil, true
+	}
+	return selectedOffering{}, skipped, false
+}
+
+// acceptsDeliveryFormat reports that the Offering declares the parameter the
+// tool's delivery format argument maps to, or that the call names no format.
+func acceptsDeliveryFormat(offering generation.Offering, processing *catalog.ChatToolProcessingSchema,
+	arguments map[string]json.RawMessage) bool {
+	if processing.DeliveryFormatArgument == "" || rawString(arguments[processing.DeliveryFormatArgument]) == "" {
+		return true
+	}
+	parameterName := processing.ParameterArguments[processing.DeliveryFormatArgument]
+	return slices.ContainsFunc(offering.Parameters, func(parameter generation.Parameter) bool { return parameter.Name == parameterName })
+}
+
+// wholeRunFormats lists the formats a whole-run conversion route of the
+// Offering provides, in Schema order (model_delivery.conversions).
+func (executor *Executor) wholeRunFormats(offering generation.OfferingID) []string {
+	var formats []string
+	for _, conversion := range executor.modelDelivery.Conversions {
+		if !conversion.Retired && conversion.FormatParameter == "" && generation.OfferingID(conversion.OfferingID) == offering {
+			formats = append(formats, conversion.Provides...)
 		}
 	}
-	return selectedOffering{}, false
+	return formats
+}
+
+// deliveryFormatConflict reports that the Offering's own Schema fixes a target
+// format other than the one the call asked for through the tool's delivery
+// format argument, and returns that fixed format. A tool without a delivery
+// format argument, a call without a format and an Offering that does not fix
+// its format never conflict.
+func deliveryFormatConflict(offering generation.Offering, processing *catalog.ChatToolProcessingSchema,
+	arguments map[string]json.RawMessage) (string, bool) {
+	if processing.DeliveryFormatArgument == "" {
+		return "", false
+	}
+	raw, present := arguments[processing.DeliveryFormatArgument]
+	if !present || rawString(raw) == "" {
+		return "", false
+	}
+	var value any
+	if json.Unmarshal(raw, &value) != nil {
+		return "", false
+	}
+	return fixedFormatConflict(offering, processing.ParameterArguments[processing.DeliveryFormatArgument], value)
+}
+
+// fixedFormatConflict reports that the Offering fixes the format its price
+// follows (cost.format_parameter, declared fixed with a default) and the
+// requested value is not that format; the first result is the fixed format.
+// Format IDs match without case, as the delivery routes match them ("STL"
+// asks for the fixed "stl"). The same rule decides the Offering order above
+// and the refusal of an explicit format, so a converter's fixed target never
+// replaces the one asked for (#1048).
+func fixedFormatConflict(offering generation.Offering, parameterName string, requested any) (string, bool) {
+	cost := offering.Cost
+	if cost == nil || parameterName == "" || parameterName != cost.FormatParameter {
+		return "", false
+	}
+	for _, parameter := range offering.Parameters {
+		if parameter.Name != parameterName || !parameter.Fixed {
+			continue
+		}
+		var fixed string
+		requestedFormat, isString := requested.(string)
+		if json.Unmarshal(parameter.Default, &fixed) != nil || !isString || !strings.EqualFold(requestedFormat, fixed) {
+			return fixed, true
+		}
+		return fixed, false
+	}
+	return "", false
 }
 
 // offeringInputValidator is the kernel's read-only input check, the one the
@@ -880,13 +986,20 @@ func (executor *Executor) executeProcessing(
 			executor.settleChoice(ctx, command, capability, -1, chosen.offering.ID, useDefault)
 		}
 	}
+	var skippedFormats []string
 	if !found && choice == nil {
-		chosen, found = executor.bindableOffering(capability, source, asset, processing)
+		chosen, skippedFormats, found = executor.bindableOffering(capability, source, asset, processing, arguments)
 	}
 	if found && !allFormats {
 		allFormats = executor.wholeRunProvides(chosen.offering.ID, processing, arguments)
 	}
 	if !found {
+		if len(skippedFormats) > 0 && messages.FormatUnavailable != "" {
+			// The model binds only converters fixed to another format (#1048).
+			return executor.reject(command, executor.fillText(command, messages.FormatUnavailable,
+				"{format}", rawString(arguments[processing.DeliveryFormatArgument]),
+				"{formats}", strings.Join(skippedFormats, ", ")))
+		}
 		available, expired := false, false
 		for _, offering := range executor.gateway.Offerings(capability) {
 			if offering.Enabled && executor.gateway.OfferingAvailable(offering.ID) {
@@ -1086,13 +1199,12 @@ func (executor *Executor) applyProcessingParameterArguments(
 		// A converter's fixed target must not replace an explicitly requested
 		// format. Keep fixed quality policy elsewhere, and do not select a
 		// different (potentially paid) route as a side effect of this check.
-		if cost := chosen.offering.Cost; cost != nil && parameterName == cost.FormatParameter && parameter.Fixed {
-			var fixedFormat string
-			requestedFormat, isString := value.(string)
-			if json.Unmarshal(parameter.Default, &fixedFormat) != nil || !isString || requestedFormat != fixedFormat {
-				return &processingRejection{message: executor.fillText(command, messages.InvalidInput, "{detail}",
-					executor.formatRefusal(command, chosen.offering, fixedFormat))}
-			}
+		if fixedFormat, conflicts := fixedFormatConflict(chosen.offering, parameterName, value); conflicts {
+			return &processingRejection{message: executor.fillText(command, messages.InvalidInput, "{detail}",
+				executor.formatRefusal(command, chosen.offering, fixedFormat))}
+		} else if fixedFormat != "" {
+			// The same format in another case: freeze the declared value.
+			value = fixedFormat
 		}
 		input[parameterName] = value
 	}
