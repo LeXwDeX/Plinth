@@ -63,6 +63,7 @@ GET) also answers 404; a job found there, an unreadable answer or an unknown Off
 Exit 0 = every check passed, 1 = a check failed, 2 = refused or misused. It never prints credentials, cookies,
 signed URLs or full prompts.
 """
+import http.client
 import json
 import os
 import re
@@ -99,12 +100,13 @@ ANALYZE = "meshy/processing/analyze-printability"
 MULTI_COLOR = "meshy/processing/multi-color-print"
 MOTION = "meshy/prime/text-to-motion"
 
-# Where each Offering's upstream job lives (Catalog provider_options: api_version and endpoint; the Image to 3D and
-# Multi Image to 3D Offerings read and delete on the v2 unified task route, #943; so do Remesh, Convert, Retexture,
-# UV Unwrap and Resize, #944), for the clean-up.
+# Where each Offering's upstream job lives (Catalog provider_options: api_version and task_endpoint, else endpoint; the
+# Text to 3D Offerings read and delete on the v2 unified task route since #835, the Image to 3D and Multi Image to 3D
+# Offerings since #943, Remesh, Convert, Retexture, UV Unwrap and Resize since #944), for the clean-up.
+# scripts/tests/test_l5_meshy_cleanup_routes.py checks every entry against the default Catalog.
 UPSTREAM_PATH = {
     T2I: "/openapi/v1/text-to-image", I2I: "/openapi/v1/image-to-image",
-    T25_TEXT: "/openapi/v2/text-to-3d", T25_IMAGE: "/openapi/v2/tasks",
+    T25_TEXT: "/openapi/v2/tasks", T25_IMAGE: "/openapi/v2/tasks",
     MULTIVIEW: "/openapi/v2/tasks", REMESH: "/openapi/v2/tasks", CONVERT: "/openapi/v2/tasks",
     RETEXTURE: "/openapi/v2/tasks", RIGGING: "/openapi/v1/rigging", ANIMATION: "/openapi/v1/animations",
     UV_UNWRAP: "/openapi/v2/tasks", RESIZE: "/openapi/v2/tasks", ANALYZE: "/openapi/v1/print/analyze",
@@ -380,12 +382,21 @@ def add_cleanup(ctx, report, evidence):
     # #1016: the paths above are this script's table, not what the deployment sent. The clean-up trusts them only when
     # the deployment that created the jobs and the checkout the table comes from are the same Catalog revision, and the
     # deployment is still that revision. "" is "could not read it", never a guess.
-    evidence["catalog_revision"] = run_deployed_revision(ctx)
+    # Read once more at the end: a deployment that changed during the run (a release mid-chain) created the jobs at two
+    # revisions, so neither is recorded.
+    at_end = run_deployed_revision(ctx)
+    at_start = getattr(ctx, "meshy_catalog_revision_at_start", None)
+    evidence["catalog_revision"] = at_end if at_start is None or at_start == at_end else ""
     evidence["script_catalog_revision"] = checkout_catalog_revision()
-    if evidence["catalog_revision"] != evidence["script_catalog_revision"]:
+    if not evidence["catalog_revision"] or evidence["catalog_revision"] != evidence["script_catalog_revision"]:
         print(f"NOTICE: the deployment's Catalog revision ({evidence['catalog_revision'] or 'unreadable'}) is not this "
               f"checkout's ({evidence['script_catalog_revision'] or 'unreadable'}): the clean-up routes in the evidence are "
               "this script's inference, so --cleanup will not delete on them; check these jobs by hand", flush=True)
+
+
+def record_start_revision(ctx, report, before):
+    """The deployment's Catalog revision before any step is sent (#1016); add_cleanup compares it with the one at the end."""
+    ctx.meshy_catalog_revision_at_start = run_deployed_revision(ctx)
 
 
 def run_deployed_revision(ctx):
@@ -401,8 +412,8 @@ def deployed_revision_from(answer):
     answer is not a readable schema."""
     try:
         status, data = answer
-        schema = data.get("schema") if isinstance(data.get("schema"), dict) else data
-        revision = schema.get("revision")
+        schema = data.get("schema")
+        revision = schema.get("revision") if isinstance(schema, dict) else None
     except (AttributeError, TypeError, ValueError):
         return ""
     return revision.strip() if status == 200 and isinstance(revision, str) else ""
@@ -419,9 +430,10 @@ def checkout_catalog_revision():
 
 
 ROUTE_VERSION = re.compile(r"^/openapi/(v\d+)/")
-# The routes before #943 moved the Image to 3D and Multi Image to 3D Offerings to the v2 unified task route (#1004).
-# Evidence from a run that recorded no route is read with this table, never with UPSTREAM_PATH (which follows the
-# current Catalog): a job created then lives on v1, and a v1 job is not found on a v2 route.
+# The routes before #835, #943 and #944 moved Text to 3D, Image to 3D, Multi Image to 3D and five processing Offerings to
+# the v2 unified task route (#1004; Text to 3D's earlier route is the legacy v2 one, /openapi/v2/text-to-3d).
+# Since #1016 it is never used to guess a route for evidence that recorded none; a 404 on DELETE reads the job's other
+# route (this table or UPSTREAM_PATH) before it counts as gone: a v1 job is not found on a v2 route.
 LEGACY_V1_PATH = {
     T2I: "/openapi/v1/text-to-image", I2I: "/openapi/v1/image-to-image",
     T25_TEXT: "/openapi/v2/text-to-3d", T25_IMAGE: "/openapi/v1/image-to-3d",
@@ -467,7 +479,7 @@ def route_unconfirmed(evidence, current):
 
 
 def alternate_routes(offering, used):
-    """The other routes a job of this Offering may live on: the Catalog's current route and the one before #943/#944,
+    """The other routes a job of this Offering may live on: the Catalog's current route and the one before #835/#943/#944,
     minus the route tried. Empty when the Offering has one route only or is unknown."""
     return sorted({path for path in (UPSTREAM_PATH.get(offering), LEGACY_V1_PATH.get(offering)) if path and path != used})
 
@@ -515,7 +527,7 @@ def request_once(method, base, path, key):
     except urllib.error.HTTPError as error:
         error.close()
         return error.code
-    except (urllib.error.URLError, TimeoutError, OSError):
+    except (urllib.error.URLError, TimeoutError, OSError, http.client.HTTPException):
         return 0
 
 
@@ -532,7 +544,7 @@ def read_deployed_revision(environ):
     try:
         with urllib.request.urlopen(base.rstrip("/") + "/api/v1/schema", timeout=30) as response:
             return deployed_revision_from((response.status, json.loads(response.read())))
-    except (urllib.error.URLError, TimeoutError, OSError, ValueError):
+    except (urllib.error.URLError, TimeoutError, OSError, ValueError, http.client.HTTPException):
         return ""
 
 
@@ -542,6 +554,9 @@ def confirm_gone(base, key, offering, used_path, quoted_id):
     not name is not "already deleted"."""
     if not offering:
         return False, "the evidence names no Offering for this job, so no other route can be tried and the 404 may be a wrong route"
+    if offering not in UPSTREAM_PATH and offering not in LEGACY_V1_PATH:
+        return False, (f"this checkout has no route for {offering}, so no other route can be tried and the 404 may be a "
+                       "wrong route")
     others = alternate_routes(offering, used_path)
     for other in others:
         status = request_once("GET", base, f"{other}/{quoted_id}", key)
@@ -583,7 +598,8 @@ def cleanup_main(arguments, argv, environ):
         print(f"cannot read the clean-up inputs: {type(error).__name__}", file=sys.stderr)
         return 2
     report = common.Report(NAME + "-cleanup", arguments.report)
-    reason = route_unconfirmed(evidence, read_deployed_revision(environ))
+    # Nothing to delete needs no route; otherwise a run whose every step failed would exit 1 here.
+    reason = route_unconfirmed(evidence, read_deployed_revision(environ)) if cleanup_entries(evidence) else None
     if reason:
         report.failed("route cannot be confirmed", reason)
         print_unconfirmed(evidence, remote_ids)
@@ -614,7 +630,7 @@ def main(argv=None, environ=None):
         arguments = engine.parse_arguments(argv, __doc__, DEFAULT_CEILING, UNIT, add_arguments)
         return cleanup_main(arguments, argv, environ)
     return engine.execute(NAME, PROVIDER, steps(), __doc__, DEFAULT_CEILING, UNIT, argv=argv, environ=environ,
-                          add_arguments=add_arguments, after=add_cleanup)
+                          add_arguments=add_arguments, after=add_cleanup, start=record_start_revision)
 
 
 if __name__ == "__main__":

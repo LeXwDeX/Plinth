@@ -216,13 +216,22 @@ class NotFoundTest(CleanupCase):
         self.assertIn("gone", text)
 
     def test_a_404_on_the_only_route_an_offering_has_is_gone_and_says_so(self):
-        offering = meshy.T25_TEXT
+        offering = meshy.RIGGING
         self.assertEqual(meshy.UPSTREAM_PATH[offering], meshy.LEGACY_V1_PATH[offering])
-        base, log = self.serve(deletes={"/openapi/v2/text-to-3d/j1": 404})
+        base, log = self.serve(deletes={"/openapi/v1/rigging/j1": 404})
         code, text = self.run_cleanup(base, evidence_for(offering), {"img": ["j1"]})
         self.assertEqual(code, 0, text)
         self.assertIn("only route", text)
         self.assertEqual([entry for entry in log if entry[0] == "GET" and entry[1] != "/api/v1/schema"], [])
+
+    def test_a_text_to_3d_404_on_the_task_route_reads_the_legacy_text_to_3d_route(self):
+        # Text to 3D moved to /openapi/v2/tasks in #835: a job created before is read on /openapi/v2/text-to-3d.
+        base, log = self.serve(deletes={"/openapi/v2/tasks/j1": 404}, reads={"/openapi/v2/text-to-3d/j1": 200})
+        code, text = self.run_cleanup(base, evidence_for(meshy.T25_TEXT), {"img": ["j1"]})
+        self.assertNotEqual(code, 0, text)
+        self.assertIn("exists on /openapi/v2/text-to-3d", text)
+        self.assertNotIn("only route", text)
+        self.assertEqual(len(self.deletes(log)), 1)
 
     def test_a_404_for_a_job_whose_offering_is_unknown_is_reported(self):
         # An evidence file with a recorded path but no step to name the Offering: no other route can be tried.
@@ -232,6 +241,21 @@ class NotFoundTest(CleanupCase):
         self.assertNotEqual(code, 0, text)
         self.assertIn("FAIL: DELETE img", text)
         self.assertIn("NEXT:", text)
+
+    def test_a_404_for_an_offering_this_checkout_has_no_route_for_is_reported(self):
+        # Evidence from another script version can name an Offering this checkout's tables lack: not "the only route".
+        evidence = evidence_for(steps=[{"step": "s", "task_id": "img", "offering": "meshy/new/unknown"}])
+        base, log = self.serve(deletes={"/openapi/v2/tasks/j1": 404})
+        code, text = self.run_cleanup(base, evidence, {"img": ["j1"]})
+        self.assertNotEqual(code, 0, text)
+        self.assertIn("FAIL: DELETE img", text)
+        self.assertNotIn("only route", text)
+
+    def test_evidence_with_nothing_to_delete_needs_no_route(self):
+        base, log = self.serve(revision="other")
+        code, text = self.run_cleanup(base, evidence_for(cleanup=[], cleanup_order=[]), {})
+        self.assertEqual(code, 0, text)
+        self.assertEqual(self.deletes(log), [])
 
     def test_other_statuses_are_still_one_failed_delete(self):
         base, log = self.serve(deletes={"/openapi/v2/tasks/j1": 409})
@@ -277,11 +301,55 @@ class EvidenceRecordsTest(unittest.TestCase):
         self.assertIn("checkout-2", out.getvalue())
         self.assertIn("deployed-1", out.getvalue())
 
+    def test_a_deployment_that_changed_during_the_run_records_no_revision(self):
+        ctx, _ = self.context(data={"schema": {"revision": "deployed-2"}})
+        ctx.meshy_catalog_revision_at_start = "deployed-1"
+        evidence = self.evidence()
+        with mock.patch.object(meshy, "checkout_catalog_revision", lambda: "deployed-2"), \
+                contextlib.redirect_stdout(io.StringIO()):
+            meshy.add_cleanup(ctx, None, evidence)
+        self.assertEqual(evidence["catalog_revision"], "")
+        self.assertTrue(meshy.route_unconfirmed(evidence, "deployed-2"))
+
+    def test_the_start_hook_records_the_revision_before_any_step(self):
+        ctx, calls = self.context(data={"schema": {"revision": "deployed-1"}})
+        meshy.record_start_revision(ctx, None, None)
+        self.assertEqual(ctx.meshy_catalog_revision_at_start, "deployed-1")
+        self.assertEqual(calls, [("GET", "/api/v1/schema")])
+
     def test_the_checkout_revision_is_the_application_revision_of_the_default_catalog(self):
         with open(ROOT / "internal" / "catalog" / "default_catalog.json", encoding="utf-8") as handle:
             expected = json.load(handle)["application"]["revision"]
         self.assertTrue(expected)
         self.assertEqual(meshy.checkout_catalog_revision(), expected)
+
+
+class RouteTableTest(unittest.TestCase):
+    """The route equality check trusts UPSTREAM_PATH at the checkout's own Catalog revision, so the table must be that
+    Catalog: api_version plus task_endpoint (the read and delete route), else endpoint (#1016)."""
+
+    def test_every_upstream_path_is_the_catalog_read_and_delete_route(self):
+        with open(ROOT / "internal" / "catalog" / "default_catalog.json", encoding="utf-8") as handle:
+            catalog = json.load(handle)
+        options = {}
+
+        def walk(node):
+            if isinstance(node, dict):
+                if isinstance(node.get("id"), str) and isinstance(node.get("provider_options"), dict):
+                    options[node["id"]] = node["provider_options"]
+                for value in node.values():
+                    walk(value)
+            elif isinstance(node, list):
+                for value in node:
+                    walk(value)
+
+        walk(catalog)
+        for offering, path in meshy.UPSTREAM_PATH.items():
+            with self.subTest(offering=offering):
+                self.assertIn(offering, options)
+                option = options[offering]
+                route = option.get("task_endpoint") or option.get("endpoint")
+                self.assertEqual(path, f"/openapi/{option.get('api_version')}/{route}")
 
 
 if __name__ == "__main__":
