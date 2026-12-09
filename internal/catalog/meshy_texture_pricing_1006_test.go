@@ -50,6 +50,21 @@ func meshy1006Offering(t *testing.T, id schema.OfferingID) schema.Offering {
 	return offering
 }
 
+// meshy1006Options lists a parameter's declared option values, or a single ""
+// when the Offering does not declare the parameter.
+func meshy1006Options(offering schema.Offering, name string) []string {
+	for _, parameter := range offering.Parameters {
+		if parameter.Name == name {
+			var values []string
+			for _, option := range parameter.Options {
+				values = append(values, option.Value)
+			}
+			return values
+		}
+	}
+	return []string{""}
+}
+
 func meshy1006ComponentIDs(quote *schema.NativeQuote) string {
 	var ids []string
 	for _, component := range quote.Components {
@@ -139,24 +154,15 @@ func TestMeshyNativeQuoteMatchesFakeConsumedCredits1006(t *testing.T) {
 	}
 	for _, tc := range meshy1006TextureOfferings {
 		offering := meshy1006Offering(t, tc.id)
-		options := func(name string) []string {
-			for _, parameter := range offering.Parameters {
-				if parameter.Name == name {
-					var values []string
-					for _, option := range parameter.Options {
-						values = append(values, fmt.Sprint(option.Value))
-					}
-					return values
-				}
-			}
-			return []string{""}
-		}
+		options := func(name string) []string { return meshy1006Options(offering, name) }
 		compared := 0
 		for _, textured := range []bool{true, false} {
 			for _, texture := range options("texture_resolution") {
 				for _, geometry := range options("geometry_resolution") {
-					input := map[string]any{"reference_assets": []string{"asset-1"}, "should_texture": textured,
-						"authorize_extra_credits": true}
+					input := map[string]any{"reference_assets": []string{"asset-1"}, "should_texture": textured}
+					if offering.NativePricing.ConsentParameter != "" {
+						input[offering.NativePricing.ConsentParameter] = true
+					}
 					if len(options("topology")) > 1 {
 						input["topology"] = "triangle"
 					}
@@ -207,18 +213,7 @@ func TestMeshyTextQuoteMatchesFakeConsumedCredits1006(t *testing.T) {
 	}
 	for _, tc := range meshy1006TextOfferings {
 		offering := meshy1006Offering(t, tc.id)
-		options := func(name string) []string {
-			for _, parameter := range offering.Parameters {
-				if parameter.Name == name {
-					var values []string
-					for _, option := range parameter.Options {
-						values = append(values, fmt.Sprint(option.Value))
-					}
-					return values
-				}
-			}
-			return []string{""}
-		}
+		options := func(name string) []string { return meshy1006Options(offering, name) }
 		compared := 0
 		for _, texture := range options("texture_resolution") {
 			for _, geometry := range options("geometry_resolution") {
