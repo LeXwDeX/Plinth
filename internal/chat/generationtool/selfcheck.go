@@ -11,7 +11,6 @@ import (
 	"io"
 	"strconv"
 	"strings"
-	"time"
 
 	"github.com/LeXwDeX/Plinth/internal/chat"
 )
@@ -32,14 +31,11 @@ type selfCheckStatusBlock struct {
 }
 
 // selfCheckCounts derives the counters the limits are read from: what the
-// result had since the person's latest message (#873). A command without a
-// person's message in its history counts the whole record.
+// result had since the person's latest message (#873, #962: a message the
+// server wrote is not the person's). A command without a person's message in
+// its history counts the whole record.
 func (executor *Executor) selfCheckCounts(command chat.ToolCommand, record chat.SelfCheckRecord) chat.SelfCheckCounters {
-	var since time.Time
-	if index := executor.latestUserIndex(command.History, len(command.History)); index >= 0 {
-		since = command.History[index].CreatedAt
-	}
-	return executor.selfChecks.CountsSince(record, since)
+	return executor.selfChecks.CountsSince(record, chat.SelfCheckSince(command.History, executor.chat.Roles.User))
 }
 
 func (executor *Executor) selfCheckBlock(command chat.ToolCommand, record chat.SelfCheckRecord) *selfCheckStatusBlock {

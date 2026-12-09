@@ -345,3 +345,35 @@ func TestSelfCheckPromptIsEmptyWithoutTasksOrSchema(t *testing.T) {
 		t.Fatalf("no task source produced %q", prompt)
 	}
 }
+
+// #962: a message the server wrote (a list item's turn) is not the person's, so
+// the prompt line keeps counting from the person's latest message.
+func TestSelfCheckPromptCountsFromThePersonsMessageNotTheServers(t *testing.T) {
+	schema := testCatalogChatSchema(t)
+	orchestrator, store := selfCheckPromptFixture(t, schema)
+	now := time.Now().UTC()
+	personAt := now.Add(-time.Hour)
+	store.records["owner-a\x00session-a\x00task-a"] = SelfCheckRecord{
+		TaskID: "task-a", UpdatedAt: now,
+		Checks: []SelfCheckCheck{
+			{Kind: SelfCheckKindInspect, Tool: "inspect_model", OK: true, At: personAt.Add(time.Minute), Round: 1},
+			{Kind: SelfCheckKindInspect, Tool: "inspect_model", OK: true, At: personAt.Add(2 * time.Minute), Round: 2},
+		},
+	}
+	orchestrator.selfCheckTasks = func(context.Context, string, string) ([]SelfCheckTask, error) {
+		return []SelfCheckTask{{TaskID: "task-a", Model: "meshy-6", ResultAt: now}}, nil
+	}
+	user := schema.Roles.User
+	line := func(history []Message) string {
+		return orchestrator.selfCheckPrompt(context.Background(), "owner-a", "session-a", history)
+	}
+	person := Message{Role: user, CreatedAt: personAt}
+	continuation := Message{Role: user, CreatedAt: now.Add(-time.Minute), ServerGenerated: true}
+	if got := line([]Message{person, continuation}); !strings.Contains(got, "轮次 2/") {
+		t.Fatalf("a server-generated message reset the prompt counters: %s", got)
+	}
+	again := Message{Role: user, CreatedAt: now}
+	if got := line([]Message{person, continuation, again}); !strings.Contains(got, "轮次 0/") {
+		t.Fatalf("the person's next message did not reset the prompt counters: %s", got)
+	}
+}

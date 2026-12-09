@@ -595,6 +595,11 @@ type Message struct {
 	// with (#65); regenerating the reply sends it again. Nil otherwise.
 	Multiview *MultiviewRequest
 	CreatedAt time.Time
+	// ServerGenerated marks a user-role message the service wrote itself, not
+	// the person: the text a production-list runner composes for each item turn
+	// (#962). It is stored with the message. The self-check limits count from
+	// the person's latest message, and a server-written one is not that.
+	ServerGenerated bool
 	// TurnActive is a read-time projection, never stored: Service.ListMessages
 	// and ListMessagesPage set it on the assistant message of a turn that has
 	// not ended (queued, running or waiting for its Tasks, #403). Stored text

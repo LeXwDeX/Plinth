@@ -34,6 +34,10 @@ type ServerTurnOptions struct {
 	Continuation        string
 	AssetListItemID     string
 	AssetListReferences []project.Reference
+	// PersonInitiated says a person caused this turn (a returned item's
+	// rework), so its message is not stored as server-generated and starts a
+	// new self-check count (#962).
+	PersonInitiated bool
 }
 
 // StartItemTurnInput is one server-started turn of a production-list item.
@@ -46,6 +50,10 @@ type StartItemTurnInput struct {
 	ListID       string
 	ItemID       string
 	Continuation string
+	// PersonInitiated is set for the first turn of a rework the person asked
+	// for by returning the item (#329b). The self-check limits then count from
+	// it; every other server-started turn leaves them as they were (#962).
+	PersonInitiated bool
 }
 
 // StartItemTurn starts the turn of one working production-list item (#328).
@@ -93,6 +101,7 @@ func (service *Service) StartItemTurn(
 		Continuation:        input.Continuation,
 		AssetListItemID:     item.ID,
 		AssetListReferences: item.References,
+		PersonInitiated:     input.PersonInitiated,
 	})
 	if err != nil {
 		return Message{}, TurnOptions{}, err

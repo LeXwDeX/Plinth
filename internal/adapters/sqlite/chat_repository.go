@@ -1176,7 +1176,7 @@ func (r *Repository) ListMessages(
 		return nil, chat.ErrSessionNotFound
 	}
 	rows, err := r.db.QueryContext(ctx, `
-		SELECT id, session_id, role, content, image_urls, tool_calls, attachments, multiview, created_at
+		SELECT id, session_id, role, content, image_urls, tool_calls, attachments, multiview, server_generated, created_at
 		FROM go_chat_messages
 		WHERE session_id = ?
 		ORDER BY created_at ASC, rowid ASC`,
@@ -1227,7 +1227,7 @@ func (r *Repository) ListMessagesPage(
 	}
 	args = append(args, query.Limit+1)
 	rows, err := r.db.QueryContext(ctx, `
-		SELECT id, session_id, role, content, image_urls, tool_calls, attachments, multiview, created_at, rowid
+		SELECT id, session_id, role, content, image_urls, tool_calls, attachments, multiview, server_generated, created_at, rowid
 		FROM go_chat_messages
 		WHERE `+where+`
 		ORDER BY created_at DESC, rowid DESC LIMIT ?`, args...)
@@ -1330,13 +1330,13 @@ func (r *Repository) InsertMessageIfAbsent(
 	}
 	result, err := tx.ExecContext(ctx, `
 		INSERT INTO go_chat_messages (
-			id, session_id, role, content, image_urls, tool_calls, attachments, multiview, created_at
+			id, session_id, role, content, image_urls, tool_calls, attachments, multiview, server_generated, created_at
 		)
-		SELECT ?, ?, ?, ?, ?, ?, ?, ?, ?
+		SELECT ?, ?, ?, ?, ?, ?, ?, ?, ?, ?
 		WHERE EXISTS (SELECT 1 FROM go_chat_sessions WHERE id = ? AND owner_id = ?)
 		ON CONFLICT(id) DO NOTHING`,
 		message.ID, message.SessionID, message.Role, message.Content,
-		string(imagesJSON), toolsJSON, attachmentsJSON, multiviewJSON, formatTime(message.CreatedAt),
+		string(imagesJSON), toolsJSON, attachmentsJSON, multiviewJSON, message.ServerGenerated, formatTime(message.CreatedAt),
 		message.SessionID, ownerID)
 	if err != nil {
 		return false, fmt.Errorf("insert chat message: %w", err)
@@ -2359,6 +2359,7 @@ func scanChatMessage(scanner chatMessageScanner) (chat.Message, error) {
 		&toolsJSON,
 		&attachmentsJSON,
 		&multiviewJSON,
+		&message.ServerGenerated,
 		&createdAt,
 	); err != nil {
 		return chat.Message{}, err
@@ -2406,8 +2407,8 @@ func insertChatMessage(
 	}
 	_, err = tx.ExecContext(ctx, `
 		INSERT INTO go_chat_messages (
-			id, session_id, role, content, image_urls, tool_calls, attachments, multiview, created_at
-		) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)`,
+			id, session_id, role, content, image_urls, tool_calls, attachments, multiview, server_generated, created_at
+		) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
 		message.ID,
 		message.SessionID,
 		message.Role,
@@ -2416,6 +2417,7 @@ func insertChatMessage(
 		toolsJSON,
 		attachmentsJSON,
 		multiviewJSON,
+		message.ServerGenerated,
 		formatTime(message.CreatedAt),
 	)
 	return err

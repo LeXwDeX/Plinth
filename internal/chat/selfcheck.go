@@ -241,6 +241,21 @@ func SelfCheckCounts(schema catalog.ChatSelfCheckSchema, record SelfCheckRecord)
 	return SelfCheckCountsSince(schema, record, time.Time{})
 }
 
+// SelfCheckSince is the point the self-check limits count from: when the
+// person's latest message in history was created. A user-role message the
+// service wrote itself (a production-list runner's item turn, #962) is not the
+// person's and does not start a new count, so an item that runs on its own
+// cannot reset its allowance. Zero means history has no message of the person,
+// so the whole record counts.
+func SelfCheckSince(history []Message, userRole string) time.Time {
+	for index := len(history) - 1; index >= 0; index-- {
+		if history[index].Role == userRole && !history[index].ServerGenerated {
+			return history[index].CreatedAt
+		}
+	}
+	return time.Time{}
+}
+
 // SelfCheckCountsSince derives the counters every tool result and the prompt
 // show, counting only evidence and corrections at or after since (#873). since
 // is the person's latest message: the Schema's round, render and correction
