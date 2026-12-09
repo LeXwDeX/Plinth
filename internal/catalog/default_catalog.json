@@ -1576,6 +1576,8 @@
         "upload_field_name": "file",
         "upload_max_bytes": 52428800,
         "model_upload_read_timeout_seconds": 300,
+        "model_validation_concurrency": 2,
+        "model_validation_queue_min_bytes": 8388608,
         "generated_reference_max_bytes": 104857600,
         "image_fitting": {
           "parameter_semantics": ["reference-image"],

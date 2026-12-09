@@ -7705,6 +7705,16 @@ type InputAssetRuntimeSchema struct {
 	// server-wide value.
 	ModelUploadReadTimeoutSeconds int `json:"model_upload_read_timeout_seconds,omitempty"`
 
+	// ModelValidationConcurrency is how many whole-file GLB validations of a
+	// large file run at once in one server process, and
+	// ModelValidationQueueMinBytes is the size above which a file counts as
+	// large (#952). One such validation holds several hundred MiB of heap, so
+	// the ones beyond the limit wait for a free slot; nothing is refused, and
+	// smaller files never wait. Both are required whenever a model profile or
+	// import profile is declared. Server-only; never projected.
+	ModelValidationConcurrency   int   `json:"model_validation_concurrency,omitempty"`
+	ModelValidationQueueMinBytes int64 `json:"model_validation_queue_min_bytes,omitempty"`
+
 	UploadFieldName          string                `json:"upload_field_name"`
 	UploadMaxBytes           int64                 `json:"upload_max_bytes"`
 	DefaultMediaType         string                `json:"default_media_type"`

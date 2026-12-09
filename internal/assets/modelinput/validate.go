@@ -42,6 +42,13 @@ func ValidateGLB(ctx context.Context, file *os.File, policy Policy) (Profile, er
 	if before.Size() < 28 {
 		return Profile{}, failure(Invalid, "glb_framing")
 	}
+	// The whole file is read into memory next: wait for a slot before that, so
+	// the read is bounded as well as the validation (#952).
+	ctx, release, err := EnterGate(ctx, before.Size())
+	if err != nil {
+		return Profile{}, err
+	}
+	defer release()
 	if _, err := file.Seek(0, io.SeekStart); err != nil {
 		return Profile{}, failure(IO, "unreadable_file")
 	}

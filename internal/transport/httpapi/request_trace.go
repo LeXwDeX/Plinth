@@ -86,6 +86,16 @@ func localeTraceMiddleware(application catalog.ApplicationSchema, texts *catalog
 	})
 }
 
+// RequestIDFromContext returns the request ID the logging middleware assigned
+// to the HTTP request that owns ctx, or "" outside a request. Lower layers use
+// it only to tag their own log lines with the ID the person sees.
+func RequestIDFromContext(ctx context.Context) string {
+	if trace := requestTraceFrom(ctx); trace != nil {
+		return trace.id
+	}
+	return ""
+}
+
 func requestTraceFrom(ctx context.Context) *requestTrace {
 	trace, _ := ctx.Value(requestTraceKey{}).(*requestTrace)
 	return trace

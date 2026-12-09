@@ -25,6 +25,10 @@ type Native interface {
 type Service struct {
 	native Native
 	policy modelinput.Policy
+	// validate is the whole-file check of the preview route; tests count calls.
+	validate func(context.Context, []byte, modelinput.Policy) (modelinput.Profile, error)
+	// verified remembers content hashes the preview route already validated.
+	verified verifiedPreviews
 }
 
 func New(native Native, policy modelinput.Policy) (*Service, error) {
@@ -37,7 +41,7 @@ func New(native Native, policy modelinput.Policy) (*Service, error) {
 	if !policy.Uploadable() {
 		return nil, errors.New("modelsource: policy is not an upload profile")
 	}
-	return &Service{native: native, policy: policy}, nil
+	return &Service{native: native, policy: policy, validate: modelinput.ValidateGLBBytes}, nil
 }
 
 // Inspect deliberately uses the native uploads table. LoadInputAssets may also

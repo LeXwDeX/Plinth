@@ -648,6 +648,16 @@ func validateRuntime(schema RuntimeSchema) error {
 	if seconds := schema.InputAssets.ModelUploadReadTimeoutSeconds; seconds != 0 && (seconds < schema.HTTP.ReadTimeoutSeconds || seconds > 3600) {
 		return errors.New("input_assets.model_upload_read_timeout_seconds 必须在 http.read_timeout_seconds 到 3600 之间，或为 0")
 	}
+	// Large model validations queue instead of being refused (#952); the queue
+	// needs both numbers wherever a model file is validated.
+	if schema.InputAssets.ModelProfile != nil || schema.InputAssets.ModelImport != nil {
+		if concurrency := schema.InputAssets.ModelValidationConcurrency; concurrency < 1 || concurrency > 64 {
+			return errors.New("input_assets.model_validation_concurrency 必须在 1 到 64 之间")
+		}
+		if schema.InputAssets.ModelValidationQueueMinBytes < 1 {
+			return errors.New("input_assets.model_validation_queue_min_bytes 必须大于 0")
+		}
+	}
 	legacyInputRootSetting := strings.TrimSpace(
 		schema.InputAssets.LegacyStorageRootSetting,
 	)

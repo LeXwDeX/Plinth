@@ -1,6 +1,7 @@
 package catalog_test
 
 import (
+	"bytes"
 	"encoding/json"
 	"testing"
 
@@ -149,6 +150,10 @@ func TestModelInputProfileValidationAndCopies(t *testing.T) {
 			a.Runtime.InputAssets.ModelUploadReadTimeoutSeconds = a.Runtime.HTTP.ReadTimeoutSeconds - 1
 		}},
 		{"model upload timeout over an hour", func(a *catalog.ApplicationSchema) { a.Runtime.InputAssets.ModelUploadReadTimeoutSeconds = 3601 }},
+		{"validation queue without slots", func(a *catalog.ApplicationSchema) { a.Runtime.InputAssets.ModelValidationConcurrency = 0 }},
+		{"validation queue with negative slots", func(a *catalog.ApplicationSchema) { a.Runtime.InputAssets.ModelValidationConcurrency = -1 }},
+		{"validation queue with absurd slots", func(a *catalog.ApplicationSchema) { a.Runtime.InputAssets.ModelValidationConcurrency = 65 }},
+		{"validation queue without threshold", func(a *catalog.ApplicationSchema) { a.Runtime.InputAssets.ModelValidationQueueMinBytes = 0 }},
 		{"unbounded work", func(a *catalog.ApplicationSchema) { a.Runtime.InputAssets.ModelProfile.Limits.MaxWork = 0 }},
 		{"unbounded depth", func(a *catalog.ApplicationSchema) { a.Runtime.InputAssets.ModelProfile.Limits.MaxDepth = 0 }},
 		{"unbounded vertices", func(a *catalog.ApplicationSchema) { a.Runtime.InputAssets.ModelProfile.Limits.MaxVertices = 0 }},
@@ -194,6 +199,33 @@ func TestHundredMiBModelProfileMayExceedThePictureUploadLimit(t *testing.T) {
 	app.Runtime.InputAssets.ModelUploadReadTimeoutSeconds = 0
 	if err := catalog.ValidateApplicationSchema(app); err != nil {
 		t.Fatalf("an unset model upload timeout must stay valid: %v", err)
+	}
+}
+
+// #952: large model validations queue instead of being refused. The default
+// takes two at a time above 8 MiB, both numbers are tunable, and the limit is
+// server-only: it never reaches the public projection.
+func TestModelValidationQueueIsDeclaredTunableAndServerOnly(t *testing.T) {
+	c, err := catalog.LoadDefault()
+	if err != nil {
+		t.Fatal(err)
+	}
+	app := c.Application()
+	input := app.Runtime.InputAssets
+	if input.ModelValidationConcurrency != 2 || input.ModelValidationQueueMinBytes != 8<<20 {
+		t.Fatalf("queue defaults = %d slots over %d bytes", input.ModelValidationConcurrency, input.ModelValidationQueueMinBytes)
+	}
+	app.Runtime.InputAssets.ModelValidationConcurrency = 64
+	app.Runtime.InputAssets.ModelValidationQueueMinBytes = 1
+	if err := catalog.ValidateApplicationSchema(app); err != nil {
+		t.Fatalf("the queue numbers are tunable within 1..64 and >=1: %v", err)
+	}
+	projected, err := json.Marshal(c.Application().Public())
+	if err != nil {
+		t.Fatal(err)
+	}
+	if bytes.Contains(projected, []byte("model_validation")) {
+		t.Fatal("the validation queue settings must stay server-only")
 	}
 }
 
