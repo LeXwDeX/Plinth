@@ -5,6 +5,7 @@ import (
 	"github.com/LeXwDeX/Plinth/internal/providers/meshy"
 	"github.com/LeXwDeX/Plinth/internal/schema"
 	"reflect"
+	"slices"
 	"strings"
 	"testing"
 )
@@ -238,7 +239,19 @@ func TestMultiviewNativeModelDoesNotRequireOrAcceptLegacyIntegerMapping(t *testi
 	if err := validateProviderDiscoveryLegacyModels(append(configured, native), c.byID); err == nil {
 		t.Fatal("native-only model accepted by integer compatibility mapping")
 	}
-	if err := validateProviderDiscoveryLegacyModels(configured[1:], c.byID); err == nil {
+	// 只有非原生计价的映射是必需的；原生计价模型的映射可有可无，不能拿首项去删。
+	removed := -1
+	for index, model := range configured {
+		if !model.NativePricing {
+			removed = index
+			break
+		}
+	}
+	if removed < 0 {
+		t.Fatal("default Catalog has no non-native legacy model mapping to remove")
+	}
+	remaining := append(slices.Clone(configured[:removed]), configured[removed+1:]...)
+	if err := validateProviderDiscoveryLegacyModels(remaining, c.byID); err == nil {
 		t.Fatal("non-native mapping no longer required")
 	}
 }

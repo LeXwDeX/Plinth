@@ -3,6 +3,7 @@ package catalog
 import (
 	"bytes"
 	"encoding/json"
+	"maps"
 	"os"
 	"strings"
 	"testing"
@@ -43,7 +44,9 @@ func autoCompletionFixture(tb testing.TB) (ApplicationSchema, map[schemacontract
 	if err != nil {
 		tb.Fatal(err)
 	}
-	return product.Application(), product.byID
+	// byID 属于进程内共享的默认 Catalog，用例会往里写入改动过的 Offering，必须返回副本，
+	// 否则会污染同包后续用例（#1008）。
+	return product.Application(), maps.Clone(product.byID)
 }
 
 func conversionByOffering(schema *ModelDeliverySchema, id string) *ModelConversionSchema {
