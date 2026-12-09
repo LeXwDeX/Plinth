@@ -106,16 +106,23 @@ func TestGeneratedGLBBecomesAGLTFPackageThroughTheKernelAndStore(t *testing.T) {
 		t.Fatal(err)
 	}
 	source := runLocalTask(t, module, submitApprovedLocal(t, module, repo, sourceOffering, json.RawMessage(`{}`), "generated-source").TaskID)
-	// Generation-sized means beyond what the upload profile accepts. Since #952
-	// the profile takes 100 MiB, so this model (about 30 MB) is over it by its
-	// 8192-square texture, not by its byte size.
-	if len(source.Assets) != 1 || source.Assets[0].Size != int64(len(raw)) || int64(8192*8192) <= profile.Limits.MaxImagePixels {
-		t.Fatalf("source task did not store the generation-sized model: %#v", source.Assets)
+	// Generation-sized means beyond what the upload-profile route accepts. Since
+	// #952 the global profile takes 100 MiB, but the static route's source keeps
+	// its pre-relaxation budget (10 MiB) in its frozen snapshot, which this
+	// model (about 30 MB) exceeds by its byte size.
+	var staticLimit int64
+	for _, parameter := range static.Parameters {
+		if parameter.UploadedModel != nil && parameter.UploadedModel.ProfileLimits != nil {
+			staticLimit = parameter.UploadedModel.ProfileLimits.MaxBytes
+		}
+	}
+	if len(source.Assets) != 1 || source.Assets[0].Size != int64(len(raw)) || staticLimit <= 0 || source.Assets[0].Size <= staticLimit {
+		t.Fatalf("source task did not store the generation-sized model (static route limit %d): %#v", staticLimit, source.Assets)
 	}
 	modelAsset := source.Assets[0]
 	sourceInput, _ := json.Marshal(map[string]string{"source_asset": string(modelAsset.ID)})
 
-	// The upload-profile route still refuses the stored model (its texture is over the per-image pixel limit).
+	// The upload-profile route still refuses the stored model by size.
 	if _, err := module.PrepareInput(ctx, generation.PrepareInputCommand{OwnerID: "owner", SessionID: "local-session", Capability: generation.FormatConversion, OfferingID: static.ID, Input: sourceInput}); err == nil {
 		t.Fatal("upload-profile route accepted a generation-sized model")
 	}

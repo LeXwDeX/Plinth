@@ -325,6 +325,10 @@ gh release create v1.9.5 --title v1.9.5 --verify-tag
    判读：`legacy_two_stage` 为 1 的行不得出现，即这类任务在途数合计为 0（旧两阶段文生 3D 没有记录 refine 时按设计失败关闭，不交付白模；已付费的任务不应在发布时被牺牲）；`task_endpoint` 为空且 `api_version` 为 `v1` 的行，是本次发布要迁走的 v1 路由的在途数（#943 起包括 `meshy/{meshy-7.1,meshy-t2.5,meshy-7}/image-to-3d` 与 `meshy/meshy-7.1-multiview/image-to-3d`），记录下来但不要求为 0，下一项说明它们怎么收尾；`task_endpoint` 为 `tasks` 的行是已迁到统一路由的新任务；`api_version` 为 `v2`、`task_endpoint` 为空且 `legacy_two_stage` 为 0 的行是 #835 前冻结的一次调用文生 3D，读分端点任务体，同样只记录、随轮询收尾；Creative Lab 与本次不迁的路由只记录。
 3. **切换后的收尾方式（排空）。** 任务在提交时冻结当时的 Offering 快照，读取与删除一直走快照里的路由，所以分组上线后：旧路由上的在途任务继续由轮询（或能被识别的 webhook）推进到终态，保留读取，不重发、不要求用户重做；只有新提交的任务走新路由。发布后在同一环境重跑第 2 项的查询：本次迁走的 v1 路由行只能减少、不能增加，且随时间归零（上限是官方 v1 失效日 2027-03-15，此后旧路由读不到，须在此之前归零）。同一时间窗内查看丢弃日志：`grep 'provider webhook dropped as not applicable'` 各日志文件，计数与 `reason`（载荷版本 v1 或 v2）应与「平台 webhook 版本与 Offering 路由不一致」的预期相符；计数持续增长且任务长期不结束时按 `request_id` 排查，先看轮询是否在推进，不是先重发。
 
+### 模型上传大小的发布前核对（反向代理请求体上限，#952）
+
+模型上传与导入最多 100 MiB（Schema `input_assets.model_profile.limits.max_bytes` 与 `input_assets.model_import.max_bytes`），服务端整个请求体上限是 `http.multipart_body_max_bytes`（默认 101 MiB）。服务前面有反向代理的环境，代理的请求体上限（例如 nginx 的 `client_max_body_size`）须不小于 `http.multipart_body_max_bytes`，否则大文件在代理处被 413 拒绝，到不了服务，用户也看不到 Schema 的超限文案。仓库内无法核实这项部署配置：每次发布含模型上传上限变化的版本前，在目标环境只读核对代理配置（只读配置文件或 `nginx -T`，不改别人的 vhost），把核对结果贴到该版本发布 Issue 的评论里；不经代理的环境记「无」。
+
 ### 发布备份范围与保留（#364）
 
 `dev-test` 只存放测试材料，可在环境文件写 `"backup": {"scope": "database", "keep": 2}`：停机窗口只把 `production/data` 打包到 `backups/release-<tag>/data.tar`，回滚也只替换该目录。`storage-go` 是只追加的 CAS，`web-data` 只读；候选启动后写入的资产或 Web 文件在数据库回滚后保留，可能成为无引用字节。**这不是完整回滚**：发布失败后的旧服务可能看不到候选新增的 CAS/任务数据，只能按新写入处理，不能删除这些字节来伪造一致。

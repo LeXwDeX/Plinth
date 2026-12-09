@@ -139,6 +139,9 @@ async function measure(engine) {
     await tab.goto(origin, { waitUntil: 'domcontentloaded' });
     const loaded = await tab.evaluate(() => new Promise(resolve => {
       const viewer = document.getElementById('viewer');
+      // The model may finish before this listener is attached (a fast engine or
+      // a small GRID); model-viewer exposes that as its `loaded` property.
+      if (viewer.loaded) { resolve({ ok: true }); return; }
       const timer = setTimeout(() => resolve({ ok: false, reason: 'no load event in 180 s' }), 180000);
       viewer.addEventListener('load', () => { clearTimeout(timer); resolve({ ok: true }); });
       viewer.addEventListener('error', event => { clearTimeout(timer); resolve({ ok: false, reason: String(event.detail?.sourceError?.message || 'error event') }); });

@@ -24,7 +24,8 @@ func largeModel(t *testing.T, grid int) []byte {
 }
 
 func TestHundredMiBModelUploadAcceptsAStaticModelWhilePicturesKeepTheirCeiling(t *testing.T) {
-	t.Parallel()
+	// Not parallel: each case holds ~100 MiB fixtures plus a full in-memory
+	// validation, and running them beside the package's parallel tests multiplies the peak.
 	application := uploadedModelCatalog(t).Application()
 	input := application.Runtime.InputAssets
 	module, handler, cookie, _ := grantTestBrowserWithApplication(t, nil, []string{"user"})
@@ -66,7 +67,8 @@ func TestHundredMiBModelUploadAcceptsAStaticModelWhilePicturesKeepTheirCeiling(t
 }
 
 func TestHundredMiBModelUploadOverTheLimitIsRefusedWithSchemaText(t *testing.T) {
-	t.Parallel()
+	// Not parallel: each case holds ~100 MiB fixtures plus a full in-memory
+	// validation, and running them beside the package's parallel tests multiplies the peak.
 	application := uploadedModelCatalog(t).Application()
 	module, handler, cookie, _ := grantTestBrowserWithApplication(t, nil, []string{"user"})
 	repository := uploadedModelRepository(t, module)
@@ -98,7 +100,8 @@ func TestHundredMiBModelUploadOverTheLimitIsRefusedWithSchemaText(t *testing.T) 
 // The legacy route reads the whole file into memory and keeps the picture
 // ceiling; it must not carry a model above it (#952).
 func TestHundredMiBLegacyUploadKeepsThePictureCeilingForModels(t *testing.T) {
-	t.Parallel()
+	// Not parallel: each case holds ~100 MiB fixtures plus a full in-memory
+	// validation, and running them beside the package's parallel tests multiplies the peak.
 	application := uploadedModelCatalog(t).Application()
 	_, handler, _ := newHTTPHarness(t)
 	model := largeModel(t, 1360)

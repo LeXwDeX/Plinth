@@ -42,11 +42,23 @@ export function harnessParameterProfile(profile: ModelProfile, parameter: Offeri
   return { ...profile, revision: parameter.uploaded_model.profile_revision ?? profile.revision, limits: { ...parameter.uploaded_model.profile_limits } };
 }
 
+/**
+ * The byte limit a new upload to this parameter must meet: the current profile,
+ * the parameter's frozen snapshot and its own max_bytes (#952: Catalog no longer
+ * requires max_bytes to cover the profile; the server takes the smallest).
+ */
+export function harnessModelUploadMaxBytes(current: NonNullable<ModelProfile>, frozen: NonNullable<ModelProfile>, parameter: OfferingParameterWire | undefined): number {
+  const ceiling = parameter?.max_bytes && parameter.max_bytes > 0 ? parameter.max_bytes : Number.POSITIVE_INFINITY;
+  return Math.min(frozen.limits.max_bytes, current.limits.max_bytes, ceiling);
+}
+
 /** Native uploads apply both policies; this does not validate an existing selection. */
 export function harnessModelUploadSchema(schema: ProductSchema, parameter: OfferingParameterWire | undefined): ProductSchema {
   const current = schema.runtime.input_assets.model_profile;
   const frozen = harnessParameterProfile(current, parameter);
-  if (!current || !frozen || frozen === current) return schema;
+  if (!current || !frozen) return schema;
+  const maxBytes = harnessModelUploadMaxBytes(current, frozen, parameter);
+  if (frozen === current && maxBytes === current.limits.max_bytes) return schema;
   return {
     ...schema,
     runtime: {
@@ -55,7 +67,7 @@ export function harnessModelUploadSchema(schema: ProductSchema, parameter: Offer
         ...schema.runtime.input_assets,
         model_profile: {
           ...frozen,
-          limits: { ...frozen.limits, max_bytes: Math.min(frozen.limits.max_bytes, current.limits.max_bytes) },
+          limits: { ...frozen.limits, max_bytes: maxBytes },
         },
       },
     },
@@ -208,7 +220,7 @@ export function HarnessModelSourcePicker({ ownerId, sessionId, object, offering,
           {owned.hasNext ? <Action variant="ghost" size="sm" disabled={busy} onClick={() => owned.setPage(owned.page + 1)}>{text('ui.harness.upload.next')}</Action> : null}
         </div>
         <input ref={fileInput} type="file" accept={modelInputAccept(profile)} className="hidden" tabIndex={-1} aria-label={text('ui.harness.upload.choose_file')} disabled={busy} onChange={event => { const file = event.currentTarget.files?.[0]; event.currentTarget.value = ''; if (file) void uploadFile(file); }} />
-        <p className="leading-5 text-muted-foreground">{formatSchemaText(text('ui.harness.upload.limits'), { formats: profile.extensions.join(text('ui.harness.separator')), size: formatSizeLimit(profile.limits.max_bytes) })}</p>
+        <p className="leading-5 text-muted-foreground">{formatSchemaText(text('ui.harness.upload.limits'), { formats: profile.extensions.join(text('ui.harness.separator')), size: formatSizeLimit(runtimeProfile ? harnessModelUploadMaxBytes(runtimeProfile, profile, parameter) : profile.limits.max_bytes) })}</p>
       </>}
       {upload.scope === scope && (upload.uploaded || upload.message) ? <p role={upload.uploaded ? 'status' : 'alert'} className={`leading-5 break-words ${upload.uploaded ? 'text-muted-foreground' : 'text-destructive'}`}>{upload.uploaded ? text('ui.harness.upload.uploaded') : explain(upload.message!)}</p> : null}
     </> : <>
