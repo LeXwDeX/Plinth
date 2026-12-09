@@ -3,12 +3,18 @@
 // difference (issue #96). Test tooling only: never built into an image.
 //
 //	fake-upstream-align official -version tripo/v3 -key-env TRIPO_API_KEY -base-url URL -confirm-paid -private DIR [-artifacts DIR]
+//	                             [-live-issue N -live-register ENTRY_ID ...]   (3D Providers only)
 //	fake-upstream-align export   -version tripo/v3 -private DIR -out DIR
 //	fake-upstream-align fake     -version tripo/v3 -private DIR
 //	fake-upstream-align compare  -version tripo/v3 -private DIR -report-dir DIR
 //
 // The official run spends credits (paid steps are counted and listed) and
-// refuses to start without -confirm-paid. Its raw output stays under -private
+// refuses to start without -confirm-paid. A run against a 3D Provider (tripo,
+// meshy, hyper3d) also needs the Issue declaration of a real 3D call (#1020,
+// AGENTS.md "上游接口与 Fake"): -live-issue and -live-register, or
+// ART_AI_LIVE_ISSUE and ART_AI_LIVE_REGISTER, checked by scripts/smoke/live_guard.py
+// before any request, bound to the selected paid steps (each step's endpoint and the Profile's API version must be listed by a
+// declared, not yet real entry); 2D and chat profiles are not asked. Its raw output stays under -private
 // (outside the worktree, mode 0700); only the sanitized sample and the
 // comparison report are committed. With -artifacts the bytes of every artifact
 // the run fetches (a model the paid API delivered) are kept as files in another
@@ -16,6 +22,7 @@
 package main
 
 import (
+	"bytes"
 	"context"
 	"crypto/sha256"
 	"encoding/hex"
@@ -71,6 +78,9 @@ func run(args []string) error {
 	only := flags.String("steps", "", "official/export: comma-separated step names to run (default all)")
 	resume := flags.String("resume-from", "", "official: seed variables from an earlier run's bundle (its -tags value, or - for the untagged run)")
 	tags := flags.String("tags", "", "official/export: a single tag naming this partial run; compare: comma-separated tags to merge")
+	var liveRegister stringList
+	liveIssue := flags.String("live-issue", "", "official, 3D Providers: the Issue (bare number) whose 「真实调用」 section declares this real call (or ART_AI_LIVE_ISSUE)")
+	flags.Var(&liveRegister, "live-register", "official, 3D Providers: register.json entry the real call fills (repeatable; or ART_AI_LIVE_REGISTER=ID,ID)")
 	artifacts := flags.String("artifacts", "", "official: existing absolute directory (mode 0700, outside the worktree) that keeps the bytes of every fetched artifact")
 	if err := flags.Parse(args[1:]); err != nil {
 		return err
@@ -109,6 +119,12 @@ func run(args []string) error {
 	profile.Steps = selectSteps(command, profile.Steps, *only)
 	switch command {
 	case "official":
+		if err := confirmPaid(profile, *confirm); err != nil {
+			return err
+		}
+		if err := requireDeclaredLive3D(profile, *worktree, *liveIssue, liveRegister); err != nil {
+			return err
+		}
 		vars := seedVars(*seed)
 		if *resume != "" {
 			earlier := strings.TrimPrefix(*resume, "-")
@@ -267,15 +283,134 @@ func reportArtifacts(out, errOut io.Writer, bundle *align.Bundle) int {
 	return unsaved
 }
 
-func runOfficial(profile align.Profile, private, stem, keyEnv, baseURL, worktree string, confirm bool, vars map[string]string, artifacts string) error {
-	if !confirm {
-		var paid []string
-		for _, step := range profile.Steps {
-			if step.Paid {
-				paid = append(paid, step.Name)
+// confirmPaid refuses an official run that has not acknowledged its paid requests.
+func confirmPaid(profile align.Profile, confirm bool) error {
+	if confirm {
+		return nil
+	}
+	var paid []string
+	for _, step := range profile.Steps {
+		if step.Paid {
+			paid = append(paid, step.Name)
+		}
+	}
+	return fmt.Errorf("the official run sends %d paid request(s) (%s); pass -confirm-paid", len(paid), strings.Join(paid, ", "))
+}
+
+// stringList is a repeatable string flag.
+type stringList []string
+
+func (list *stringList) String() string { return strings.Join(*list, ",") }
+
+func (list *stringList) Set(value string) error {
+	*list = append(*list, value)
+	return nil
+}
+
+// notThreeDProviders are the Profiles' Providers known not to generate 3D (2D pictures, matting, chat): they keep the
+// dev-test 2D and chat exception of AGENTS.md "上游接口与 Fake". Every other Provider (meshy, tripo, hyper3d, the
+// THREE_D_PROVIDERS of live_guard.py, and any Provider a later Profile adds) is treated as 3D, so a new Profile fails
+// closed: a real call to it is only allowed on the Issue-declared path.
+var notThreeDProviders = map[string]bool{"openai": true, "gemini": true, "jimeng": true, "matting": true}
+
+// stepBinding is one paid step an official run will send: its name, the Profile's API version and the "METHOD /path" it
+// uses. The guard checks that a declared register entry lists that endpoint for that API version.
+type stepBinding struct{ Step, API, Endpoint string }
+
+// twoDEndpoints are the paid requests of a 3D Provider's Profile that are 2D pictures (Meshy text-to-image and
+// image-to-image): the 2D exception of AGENTS.md "上游接口与 Fake" applies, so they bind nothing, as in the
+// endpoint-chain scripts.
+var twoDEndpoints = map[string]map[string]bool{"meshy": {"POST /text-to-image": true, "POST /image-to-image": true}}
+
+// liveBindings lists the paid steps the Profile will send (the caller has already applied -steps and the OptIn rule),
+// each with the Profile's API version and endpoint. Free probes are not bound: the run as a whole is still declared.
+func liveBindings(profile align.Profile) []stepBinding {
+	var bindings []stepBinding
+	for _, step := range profile.Steps {
+		endpoint := step.Method + " " + step.Path
+		if !step.Paid || twoDEndpoints[profile.Provider][endpoint] {
+			continue
+		}
+		bindings = append(bindings, stepBinding{Step: step.Name, API: profile.API, Endpoint: endpoint})
+	}
+	return bindings
+}
+
+// requireDeclaredLive3D asks the shared guard (scripts/smoke/live_guard.py, #1004) whether the real 3D call of this
+// official run is declared and bound to what it sends: the Issue, register entries that are not real yet whose
+// endpoints (and API version) cover every selected paid step, and the Issue's 「真实调用」 section. The checks are the
+// guard's, not repeated here; this only calls it and passes its message on. The guard also reads ART_AI_LIVE_ISSUE and
+// ART_AI_LIVE_REGISTER from the environment, so the call is made even without the flags.
+// A selection that only touches the 2D picture endpoints (Meshy -steps text-to-image,text-to-image-poll,...: their
+// creates, polls and deletes) is the 2D exception, as in the endpoint-chain scripts (needs_3d_declaration): it sends
+// nothing to a 3D endpoint and is not asked. A free probe of a 3D endpoint in the selection still asks.
+func requireDeclaredLive3D(profile align.Profile, worktree, issue string, entries []string) error {
+	if notThreeDProviders[profile.Provider] || onlyTwoDSteps(profile) {
+		return nil
+	}
+	return runLiveGuard(worktree, profile.Provider, issue, entries, liveBindings(profile))
+}
+
+// onlyTwoDSteps reports whether every selected step is a request to one of the Provider's 2D picture endpoints (the
+// endpoint's path itself or a path under it) and at least one of them is paid.
+func onlyTwoDSteps(profile align.Profile) bool {
+	paid := false
+	for _, step := range profile.Steps {
+		path := step.Path
+		if cut := strings.IndexByte(path, '?'); cut >= 0 {
+			path = path[:cut]
+		}
+		twoD := false
+		for endpoint := range twoDEndpoints[profile.Provider] {
+			base := endpoint[strings.IndexByte(endpoint, ' ')+1:]
+			if path == base || strings.HasPrefix(path, base+"/") {
+				twoD = true
+				break
 			}
 		}
-		return fmt.Errorf("the official run sends %d paid request(s) (%s); pass -confirm-paid", len(paid), strings.Join(paid, ", "))
+		if !twoD {
+			return false
+		}
+		paid = paid || step.Paid
+	}
+	return paid
+}
+
+// runLiveGuard is a variable so a test can stand in for the guard (the real one reads the Issue with gh).
+var runLiveGuard = func(worktree, provider, issue string, entries []string, bindings []stepBinding) error {
+	script := filepath.Join(worktree, "scripts", "smoke", "live_guard.py")
+	if _, err := os.Stat(script); err != nil {
+		return fmt.Errorf("refusing to run: the real 3D declaration guard is not in -worktree (%s)", script)
+	}
+	command := []string{script, "require", "--provider=" + provider}
+	if issue != "" {
+		command = append(command, "--live-issue="+issue)
+	}
+	for _, entry := range entries {
+		command = append(command, "--live-register="+entry)
+	}
+	for _, binding := range bindings {
+		command = append(command, "--step-endpoint="+binding.Step+":"+binding.API+":"+binding.Endpoint)
+	}
+	var stderr bytes.Buffer
+	cmd := exec.Command("python3", command...)
+	cmd.Stdout = os.Stderr // the guard's "declared in Issue #N: entries" line is the operator's record of the declaration
+	cmd.Stderr = &stderr
+	if err := cmd.Run(); err != nil {
+		if message := strings.TrimSpace(stderr.String()); message != "" {
+			return errors.New(message)
+		}
+		return fmt.Errorf("refusing to run: the real 3D declaration guard failed: %w", err)
+	}
+	if message := strings.TrimSpace(stderr.String()); message != "" {
+		fmt.Fprintln(os.Stderr, message)
+	}
+	return nil
+}
+
+func runOfficial(profile align.Profile, private, stem, keyEnv, baseURL, worktree string, confirm bool, vars map[string]string, artifacts string) error {
+	if err := confirmPaid(profile, confirm); err != nil {
+		return err
 	}
 	key := os.Getenv(keyEnv)
 	if keyEnv == "" || key == "" {

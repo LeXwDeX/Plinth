@@ -27,7 +27,8 @@ real and are named by the Issue.
 
 Shell entries call the same checks:
 
-  live_guard.py require [--provider P] [--endpoint "POST /path"] [--live-issue N] [--live-register ID ...]
+  live_guard.py require [--provider P] [--endpoint "POST /path"] [--step-endpoint STEP:VERSION:"POST /path" ...]
+                        [--live-issue N] [--live-register ID ...]
 """
 import argparse
 import json
@@ -279,6 +280,38 @@ def check_argv(argv, environ, provider=None, endpoint=None, endpoints=()):
     return check_arguments(arguments, environ, provider, endpoint, endpoints=endpoints)
 
 
+def parse_step_endpoint(text):
+    """(step, api version or None, "METHOD /path") of a `STEP:VERSION:METHOD /path` binding (the version may be empty);
+    None when it is not one."""
+    parts = (text or "").split(":", 2)
+    if len(parts) != 3 or not parts[0].strip() or not re.fullmatch(r"[A-Z]+ /\S*", parts[2].strip()):
+        return None
+    return parts[0].strip(), parts[1].strip() or None, parts[2].strip()
+
+
+def real_endpoint_notices(provider, endpoints, register_path=None):
+    """NOTICE lines for the bound steps whose endpoint (of that api version) also appears in register entries that are
+    already `real`: the declared entries are not real (checked above), but AGENTS.md "一个 API 只走一次" counts the
+    Offering and parameter shape too, which the register does not record, so the operator checks this call is another
+    one (the same advice as the endpoint-chain scripts' notice)."""
+    try:
+        register = load_register(register_path or DEFAULT_REGISTER)
+    except Refusal:
+        return []
+    notices = []
+    for label, version, wanted, *_ in endpoints:
+        walked = sorted(key for key, entry in register.items()
+                        if entry.get("status") == "real" and (provider is None or entry.get("provider") == provider)
+                        and wanted in (entry.get("endpoints") or [])
+                        and (not version or str(entry.get("api") or "").endswith(version)))
+        if walked:
+            shown = ", ".join(walked[:3]) + (f" and {len(walked) - 3} more" if len(walked) > 3 else "")
+            notices.append(f"NOTICE: step {label!r} sends {wanted}{' (' + version + ')' if version else ''}, which register "
+                           f"entries already real also list ({shown}); one API is walked once, so make sure this "
+                           "call is another Offering or parameter shape")
+    return notices
+
+
 # ------------------------------------------------------------------ command line (shell entries)
 
 def main(argv=None, environ=None):
@@ -290,14 +323,29 @@ def main(argv=None, environ=None):
     parser = argparse.ArgumentParser(prog="live_guard.py require", allow_abbrev=False)
     parser.add_argument("--provider")
     parser.add_argument("--endpoint")
+    parser.add_argument("--step-endpoint", action="append", default=[], metavar="STEP:VERSION:'POST /path'",
+                        help="a step the caller will send and the endpoint (and api version, may be empty) it uses; "
+                             "repeatable: each must be listed by a declared entry (#1020)")
     add_arguments(parser)
     arguments, _ = parser.parse_known_args(argv[1:])  # the calling script's own options (--live ...) are not ours
-    declaration, refusal = check_arguments(arguments, environ, arguments.provider, arguments.endpoint)
+    bindings = []
+    for text in arguments.step_endpoint:
+        binding = parse_step_endpoint(text)
+        if binding is None:
+            print(f"refusing to run: --step-endpoint {text!r} is not STEP:VERSION:'METHOD /path'", file=sys.stderr)
+            return 2
+        bindings.append(binding)
+    declaration, refusal = check_arguments(arguments, environ, arguments.provider, arguments.endpoint, endpoints=bindings)
     if refusal:
         print(refusal, file=sys.stderr)
         return 2
     print(f"declared in Issue #{declaration['issue']}: " + ", ".join(declaration["register_entries"]))
-    print(ticket_note(declaration), file=sys.stderr)
+    if bindings:
+        for notice in real_endpoint_notices(arguments.provider, bindings):
+            print(notice, file=sys.stderr)
+    elif arguments.provider is None and not arguments.endpoint:
+        # Only an Agent-driven caller (no Provider, nothing bound) gets the "ticket to run" note, as refusal_message.
+        print(ticket_note(declaration), file=sys.stderr)
     return 0
 
 

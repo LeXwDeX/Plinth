@@ -44,6 +44,18 @@
 //   fake 形态不需要开关，且拒绝 --live；dry-run 只在 fake 形态运行。
 //   其他形态（真实对话模型与真实生成）下，除只读命令（strip、observe、admin、balances、coverage、report）外，
 //   都要 --live 与 ART_AI_LIVE_ACK=1 同时给出，缺一个就以退出码 2 拒绝，不发请求。每次真实运行前须取得用户当次同意。
+// 真实 3D 声明（#1020）：同一条命令可能走 2D、对话或 3D，入口分不清，所以守卫在「批准批准卡」的动作上：真实目标上批准一张
+//   不是 2D 的卡（approve、--on-approval approve:N，以及 click --button 点到批准卡的批准按钮）之前，须有 Issue「真实调用」小节的声明：--live-issue N（裸编号）与至少一个
+//   --live-register 条目ID（可重复；或 ART_AI_LIVE_ISSUE、ART_AI_LIVE_REGISTER），由 scripts/smoke/live_guard.py require 校验，
+//   与其他 3D 入口同一口径；没有声明就不点批准、卡片保持待批准，记 ALERT 并以退出码 2 结束。click --button 点到「点了就发起 3D、
+//   之后不再出批准卡」的控件（三视图卡多视图 3D 与转 3D、上传多视角确认、制作计划卡批准与继续、资产清单开始制作与继续、结果卡转 3D
+//   与转高斯点云）时，先读会话批准方式：手工方式下点击只备好一张卡，批准另有守卫；非手工或读不出时点击本身须有同样的声明。3D 结果
+//   的重抽与 3D 失败任务的重试在手工方式下第二次点击即提交、不出卡，任何批准方式都须声明；读不出按钮按 3D 处理。2D 卡、拒绝、对话与 fake、mixed 形态不受影响。
+//   发起 Agent 轮次（say、choose、click --button 点到「重新生成」、选择卡的「确认」「用默认」或读不出的按钮）前，真实目标上会话须是手工批准：Agent 准备的付费步骤
+//   在非手工方式下不出批准卡就提交，上面的守卫拦不到。init 设手工失败、读不出批准方式或读出的不是 manual，都不发这一轮，记 ALERT
+//   （写明原因与改用手工方式的一步办法）并以退出码 2 结束；fake、mixed 形态不查。这是验收脚本的守卫，不限制产品用户。
+//   已知限制：卡片类别取自前端 data-domain，Tripo 多视图（image-to-multiview、edit-multiview）与 Meshy repair-printability 被标成
+//   image，批准它们不会被要求声明（#1028 跟进）；卡片 DOM 不带 Offering，脚本侧按显示文字补判会误判同家的 2D 卡，所以不补。
 // 输出：OUT（环境变量或 --out，缺省系统临时目录 plinth-prod-long-*）下的截图（时间戳命名）、log.jsonl、state.json。
 // 不打印口令、Cookie 或签名 URL；资产 URL 只记路径。退出码：0 正常，1 本步出现 FAIL/ALERT，2 被拒绝或用法错误。
 import crypto from 'node:crypto';
@@ -51,7 +63,7 @@ import fs from 'node:fs';
 import os from 'node:os';
 import path from 'node:path';
 import { resolvePlaywright } from './browser_matrix/lib.mjs';
-import { minimumWaitMs, quoteOf, skillRowIndex } from './prod-long-run-lib.mjs';
+import { agentTurnRefusal, approvalGuard, minimumWaitMs, needsClickDeclaration, needsDeclaration, quoteOf, skillRowIndex, startsAgentTurn, taskStartsThreeD } from './prod-long-run-lib.mjs';
 
 // ---------------------------------------------------------------- arguments and gate
 function parseArgs(argv) {
@@ -461,10 +473,12 @@ async function cmdInit(title) {
   if (![200, 201].includes(status) || !body.id) throw new Error(`create session ${status}`);
   const sid = body.id;
   const [approvalStatus, approval] = await api('PUT', `/api/v1/chat/sessions/${sid}/approval`, { approvalMode: 'manual' });
-  if (approvalStatus !== 200 || approval.approvalMode !== 'manual') {
+  const manual = approvalStatus === 200 && approval.approvalMode === 'manual';
+  if (!manual) {
     note('ALERT', 'set manual approval', `HTTP ${approvalStatus} mode=${approval.approvalMode}; do not send generation requests to this session`);
   } else note('PASS', 'session created and set to manual approval', sid);
   state.sessions[sessionName] = sid;
+  state.manualFailed = { ...(state.manualFailed || {}), [sid]: !manual }; // #1020: say/choose/regenerate refuse on a real target
   state.startedAt ||= new Date().toISOString();
   saveState();
   await openSession(sid);
@@ -494,19 +508,46 @@ function quoteText(card) {
   const native = card.querySelector('[data-testid=studio-approval-native-price]');
   return native ? (native.previousElementSibling?.innerText || '').trim() : '';
 }
+// #1020: approving a card that is not 2D starts a real 3D generation on a real target; the declaration is checked by
+// scripts/smoke/live_guard.py at that action and the verdict is kept for the rest of the process.
+let approvalRefused = false;
+let declarationNoted = false;
+let declarationVerdict = null;
+function approvalDeclared(domain) {
+  if (!needsDeclaration({ shape, decision: 'approve', domain })) return { allowed: true, message: '' };
+  declarationVerdict ||= approvalGuard({ shape, decision: 'approve', domain, argv: process.argv.slice(2), env: process.env });
+  return declarationVerdict;
+}
 /** Approve every visible card whose quote is within the ceiling; a card over it, or without a readable quote, is denied. */
 async function decideCards(ceiling, decision) {
   const decided = [];
+  let skipped = 0; // cards left pending because their approval was refused (#1020) stay first in the page
   for (let round = 0; round < 10; round += 1) {
-    const card = tid('studio-approval-card').filter({ has: page.locator('[data-testid=studio-approval-approve]') }).first();
+    const card = tid('studio-approval-card').filter({ has: page.locator('[data-testid=studio-approval-approve]') }).nth(skipped);
     if (!await card.count()) break;
     const info = { text: (await card.innerText()).replace(/\s+/g, ' ').trim().slice(0, 300), credits: await card.evaluate(quoteText).catch(() => '') };
+    info.domain = await card.evaluate((element) => element.querySelector('[data-testid=studio-approval-kind]')?.getAttribute('data-domain') || '').catch(() => '');
     const { amount: quote, unit } = quoteOf(info.credits);
     info.unit = unit;
     const approve = decision === 'approve' && Number.isFinite(quote) && quote <= ceiling;
     info.quote = quote;
     info.decision = approve ? 'approve' : 'deny';
     if (decision === 'approve' && !approve) note('ALERT', 'approval card over the ceiling or without a readable quote — denied', `quote=${info.credits} ceiling=${ceiling}`);
+    if (approve) {
+      const verdict = approvalDeclared(info.domain);
+      if (!verdict.allowed) {
+        info.decision = 'refused';
+        info.refusal = redactText(verdict.message, 400);
+        approvalRefused = true;
+        console.error(verdict.message);
+        note('ALERT', 'approval of a 3D card refused — no real 3D declaration; the card stays pending', info.refusal);
+        await shot('card-refused');
+        decided.push(info);
+        skipped += 1;
+        continue;
+      }
+      if (verdict.message && !declarationNoted) { declarationNoted = true; console.log(verdict.message); }
+    }
     await shot(`card-${info.decision}`);
     await card.locator(`[data-testid=studio-approval-${info.decision}]`).first().click();
     await page.waitForTimeout(2500);
@@ -547,7 +588,26 @@ async function bounce(sid, how) {
   return { how, before, after, lost };
 }
 
+/**
+ * #1020: on a real target an Agent turn (say, choose, 「重新生成」) runs only in a manual-approval session: in another mode the
+ * steps the Agent prepares (3D included) start without an approval card, out of reach of the declaration guard. Refused turns
+ * send nothing, log an ALERT with the one-step fix and end the process with exit code 2. fake and mixed shapes are not checked.
+ */
+let turnRefused = false;
+async function agentTurnRefused(sid, content) {
+  if (shape === 'fake' || shape === 'mixed') return false; // not checked, so no read
+  const [status, body] = await api('GET', `/api/v1/chat/sessions/${sid}/approval`).catch(() => [0, {}]);
+  const reason = agentTurnRefusal({ shape, status, mode: String(body?.approvalMode || ''), initFailed: state.manualFailed?.[sid] === true });
+  if (!reason) return false;
+  turnRefused = true;
+  console.error(`refusing: ${reason}`);
+  note('ALERT', 'Agent turn refused — the session is not in manual approval', reason);
+  record({ input: content, summary: 'turn refused: session not in manual approval', refusal: reason });
+  return true;
+}
+
 async function cmdSay(sid, content, options = {}) {
+  if (!options.clickButton && await agentTurnRefused(sid, content)) return; // say and choose always start an Agent turn
   await openSession(sid);
   let skillChip = '';
   if (options.skill) {
@@ -561,6 +621,59 @@ async function cmdSay(sid, content, options = {}) {
   if (options.clickButton) {
     const button = tid('studio-chat-column').first().getByRole('button', { name: String(options.clickButton) }).last();
     await button.scrollIntoViewIfNeeded().catch(() => {});
+    if (!await button.count().catch(() => 0)) {
+      // No such button (scrollIntoViewIfNeeded already waited for it): nothing is clicked; say so instead of reporting it
+      // as an unreadable (3D) control refused for want of a declaration.
+      note('FAIL', 'no button with that name in the chat column', String(options.clickButton));
+      record({ input: content, summary: 'click: no such button' });
+      return;
+    }
+    // #1020: `click --button 批准` on an approval card is the same action as `approve`; it goes through the same guard.
+    // A control that starts 3D with no approval card after it (automatic or review mode: 转 3D, 多视图 3D, 批准计划 …) needs
+    // the declaration at the click; in a manual session such a click only prepares a card, and its approval is guarded.
+    // A re-roll of a 3D result and a retry of a failed 3D task confirm their paid step without a card, in any mode.
+    const UNREADABLE = { domain: '', control: 'unreadable button' };
+    const approval = await button.evaluate((element) => {
+      if (!element.closest('[data-testid=studio-approval-approve]')) return null;
+      const card = element.closest('[data-testid=studio-approval-card]');
+      return { domain: card?.querySelector('[data-testid=studio-approval-kind]')?.getAttribute('data-domain') || '' };
+    }).catch(() => UNREADABLE); // unreadable button: fail closed like an unreadable card (3D on a real target)
+    let gate = approval;
+    let turnAncestors = approval === UNREADABLE ? null : []; // an approval-card button is not a regenerate; unreadable may be
+    if (!gate) {
+      const found = await button.evaluate((element) => {
+        const ids = [];
+        for (let node = element; node; node = node.parentElement) { const id = node.getAttribute?.('data-testid'); if (id) ids.push(id); }
+        return { ids, retryTask: element.closest('[data-testid=chat-task-failure]')?.getAttribute('data-task-id') || '' };
+      }).catch(() => null);
+      turnAncestors = found ? found.ids : null;
+      if (!found) gate = UNREADABLE;
+      else {
+        const { ids: ancestors, retryTask } = found;
+        // A failed task's retry is 3D when the task is (its Offering's Provider and capability); unknown counts as 3D.
+        const retryThreeD = shape !== 'fake' && shape !== 'mixed' && ancestors.includes('chat-task-retry')
+          ? taskStartsThreeD((await sessionTasks(sid).catch(() => [])).find((task) => task.id === retryTask)) : true;
+        const [modeStatus, modeBody] = needsClickDeclaration({ shape, ancestors, mode: 'unknown', retryThreeD })
+          ? await api('GET', `/api/v1/chat/sessions/${sid}/approval`).catch(() => [0, {}]) : [0, {}];
+        const mode = modeStatus === 200 ? String(modeBody.approvalMode || '') : '';
+        if (needsClickDeclaration({ shape, ancestors, mode, retryThreeD })) gate = { domain: 'model', control: ancestors[0] || '' };
+      }
+    }
+    // #1020: 「重新生成」 and a choice card's 「确认」「用默认」 start an Agent turn like say and choose; on a real target they
+    // need a manual-approval session.
+    if (startsAgentTurn({ clickButton: true, ancestors: turnAncestors }) && await agentTurnRefused(sid, content)) return;
+    if (gate) {
+      const verdict = approvalDeclared(gate.domain);
+      if (!verdict.allowed) {
+        approvalRefused = true;
+        console.error(verdict.message);
+        note('ALERT', gate.control ? `click on a control that starts 3D refused (${gate.control}) — no real 3D declaration` : 'approval of a 3D card refused — no real 3D declaration; the card stays pending', redactText(verdict.message, 400));
+        await shot('card-refused');
+        record({ input: content, summary: 'click refused: no real 3D declaration', decided: [{ decision: 'refused', domain: gate.domain, refusal: redactText(verdict.message, 400) }], stoppedOnCard: true });
+        return;
+      }
+      if (verdict.message && !declarationNoted) { declarationNoted = true; console.log(verdict.message); }
+    }
     await button.click();
   } else if (options.choose) {
     const card = tid('chat-choice-card').last();
@@ -610,6 +723,7 @@ async function cmdSay(sid, content, options = {}) {
       if (policy === 'stop') { stoppedOnCard = true; await page.waitForTimeout(1500); break; }
       const [mode, ceiling] = policy.split(':');
       decided.push(...await decideCards(Number(ceiling || 0), mode === 'approve' ? 'approve' : 'deny'));
+      if (approvalRefused) { stoppedOnCard = true; break; } // a refused approval leaves its card pending: stop like the default policy
       continue;
     }
     const unfinished = sample.tasks.filter((task) => !TERMINAL.test(task.state));
@@ -1086,4 +1200,4 @@ if (consoleErrors.length || pageErrors.length) console.log(`console errors: ${[.
 for (let waited = 0; inflightWrites.size && waited < 60000; waited += 1000) await sleep(1000);
 if (inflightWrites.size) note('ALERT', 'write requests still open when the browser closed', [...inflightWrites].map((request) => `${request.method()} ${pathOnly(request.url())}`).join('; '));
 await ctx.close();
-process.exit(exitCode);
+process.exit(approvalRefused || turnRefused ? 2 : exitCode);
