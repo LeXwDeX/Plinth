@@ -22,7 +22,8 @@ for the turn only sets the creative domain, and an Agent that ignores the read-o
 undeclared real 3D generation in the old auto mode. Any approval card the turn leaves pending is denied (a plan card
 too), is reported as a failed check and is never approved; the script has no 3D declaration of its own to need. When the
 pending list cannot be read (any answer but 200) no card could be denied: that is a failed check ("pending approvals
-readable", the exit code is non-zero), the evidence file is still written with approval_cards_unreadable, and the
+readable", the exit code is non-zero), the evidence file is still written with approval_cards_unreadable when the
+later reads (messages, tasks) answer (one that fails too ends the run as a script error, without evidence), and the
 operator denies the cards by hand (#1037).
 Needs both --live and ART_AI_LIVE_ACK=1 and a live release; see README.md (L5).
 """

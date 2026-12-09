@@ -887,10 +887,11 @@ def execute(name, provider, steps, description, default_ceiling, unit_label, arg
         for label, ids in real_entries_on(bindings, provider, register).items():
             print(f"NOTICE: step {label}: its endpoint already has real register entries ({', '.join(ids)}); one API is "
                   "walked once, so make sure this call is another Offering or parameter shape", flush=True)
-        for label, ids in real_entries_on(accompanying, provider, register).items():
-            print(f"NOTICE: step {label}: it also sends its Offering's accompanying call(s), whose endpoint(s) already "
-                  f"have real register entries ({', '.join(ids)}); one API is walked once, so make sure each is another "
-                  "Offering or parameter shape", flush=True)
+        for call in accompanying:  # one notice per call, naming its endpoint: a step may carry several (#1037)
+            for label, ids in real_entries_on([call], provider, register).items():
+                print(f"NOTICE: step {label}: it also sends its Offering's accompanying call {call[2]}, whose endpoint "
+                      f"already has real register entries ({', '.join(ids)}); one API is walked once, so make sure this "
+                      "call is another Offering or parameter shape", flush=True)
     report = common.Report(name, arguments.report)
     private = private_directory()
     print(f"# target shape {shape}; spending ceiling {arguments.ceiling}; raw files in a private directory "
