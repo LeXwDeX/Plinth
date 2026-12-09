@@ -678,7 +678,7 @@ class EvidenceRouteTest(unittest.TestCase):
                               {"task_id": "c", "offering": meshy.T2I}, {"task_id": "d", "offering": "unknown/x"}],
                     "cleanup_order": ["d", "c", "b", "a"]}
         meshy.add_cleanup(None, None, evidence)
-        self.assertEqual(evidence["cleanup_api_versions"], {"d": "", "c": "v1", "b": "v2", "a": meshy.route_version(meshy.UPSTREAM_PATH[meshy.T25_IMAGE])})
+        self.assertEqual(evidence["cleanup_api_versions"], {"d": "", "c": meshy.route_version(meshy.UPSTREAM_PATH[meshy.T2I]), "b": "v2", "a": meshy.route_version(meshy.UPSTREAM_PATH[meshy.T25_IMAGE])})
         for entry in evidence["cleanup"]:
             self.assertEqual(meshy.route_version(entry["path"]) or "", evidence["cleanup_api_versions"][entry["task_id"]])
 

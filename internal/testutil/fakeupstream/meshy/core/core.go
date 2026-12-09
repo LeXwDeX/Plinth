@@ -188,6 +188,13 @@ type Kind struct {
 	// ai_model it sent; a create naming input_task_id is not recorded. It
 	// changes nothing on the wire.
 	RecordImages string
+	// InputTaskCodes answers a source field that cannot be used with the codes of
+	// the v2 Image to Image page (read 2026-12-09): an unknown or deleted task
+	// is a 404 input_task_not_found, and a task that is not a text-to-image or
+	// image-to-image task, or has not succeeded, is a 400 (input_task_unsupported,
+	// input_task_not_ready). The Image to 3D routes answer a wrong type with 404
+	// instead; this flag is for a page that says 400.
+	InputTaskCodes bool
 }
 
 // SourceTask is the task a source field names, as ValidateSourceCoded sees it.
@@ -799,7 +806,19 @@ func (e *engine) create(kind Kind) http.HandlerFunc {
 				if status == 0 {
 					status = http.StatusNotFound
 				}
+				if kind.InputTaskCodes {
+					e.failCoded(w, http.StatusNotFound, "invalid_input", "input_task_not_found", field+" does not match any of your tasks")
+					return
+				}
 				e.refuse(w, kind, status, "Task not found")
+				return
+			}
+			if allowed := kind.SourceTypes[field]; kind.InputTaskCodes && len(allowed) > 0 && !slices.Contains(allowed, found.typ) {
+				e.failCoded(w, http.StatusBadRequest, "invalid_input", "input_task_unsupported", field+" must name a task of type "+strings.Join(allowed, " or "))
+				return
+			}
+			if kind.InputTaskCodes && e.statusOf(found) != StatusSucceeded {
+				e.failCoded(w, http.StatusBadRequest, "invalid_input", "input_task_not_ready", "The input task has not succeeded")
 				return
 			}
 			if allowed := kind.SourceTypes[field]; len(allowed) > 0 && !slices.Contains(allowed, found.typ) {
@@ -1129,6 +1148,7 @@ func (e *engine) pollBody(r *http.Request, t *task, status string) map[string]an
 		return body
 	}
 	if status == StatusSucceeded {
+		shapeImageViews(t, body)
 		e.shapeTextures(t, body)
 		body = e.fillURLs(r, t, body)
 		if t.kind.Patch != nil {

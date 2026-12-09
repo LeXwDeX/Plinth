@@ -32,6 +32,11 @@ const migrated1017Revision = "2026-12-09.1017.1"
 // model was narrowed to GLB (#1049).
 const riggingGLBRevision = "2026-12-09.1049.1"
 
+// migrated947Revision is the revision of the four Meshy picture Offerings moved
+// to the v2 task routes (#947): their price stays the 626 flat one, only the
+// wire changed.
+const migrated947Revision = "2026-12-09.947.1"
+
 // revisionOf626 is the revision a 626 Offering carries now.
 func revisionOf626(id generation.OfferingID) string {
 	switch id {
@@ -42,6 +47,9 @@ func revisionOf626(id generation.OfferingID) string {
 		return riggingGLBRevision
 	case "meshy/processing/uv-unwrap", "meshy/processing/resize":
 		return migrated944Revision
+	case "meshy/nano-banana-pro/text-to-image", "meshy/nano-banana-2/text-to-image",
+		"meshy/nano-banana-pro/image-to-image", "meshy/nano-banana-2/image-to-image":
+		return migrated947Revision
 	}
 	return nativeBatch626Revision
 }

@@ -2,7 +2,9 @@
 // uses (https://api.meshy.ai/openapi/v2): text-to-3d as a one-call task (no
 // mode, #835) or with its legacy preview and refine modes, and the unified
 // /tasks/{id} route every v2 task is read and deleted on (constructed from the
-// OpenAPI read on 2026-12-04; see meshy/core/tasks.go). It is mounted at /meshy/openapi/v2 and shares the task store of
+// OpenAPI read on 2026-12-04; see meshy/core/tasks.go), plus the v2 image and
+// processing creates (#943, #944) and the v2 text-to-image and image-to-image
+// creates (#947, meshy/core/image_gen_v2.go). It is mounted at /meshy/openapi/v2 and shares the task store of
 // the v1 fake, because Meshy lets a v1 task (remesh, retexture, rigging) take a
 // v2 task as its input_task_id. This version is frozen once released.
 //

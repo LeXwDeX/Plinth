@@ -21,13 +21,13 @@
 | `tripo/v3` | 27 | 38 | 2 | 67 | 2026-11-25 |
 | `openai/v1` | 5 | 17 | 0 | 22 | 2026-11-25 |
 | `meshy/openapi-v1` | 25 | 30 | 1 | 56 | 2026-11-25 |
-| `meshy/openapi-v2` | 7 | 19 | 3 | 29 | 2026-11-24 |
+| `meshy/openapi-v2` | 7 | 23 | 4 | 34 | 2026-11-24 |
 | `hyper3d/api-v2` | 10 | 20 | 5 | 35 | 2026-11-24 |
 | `openai/images-v1` | 4 | 11 | 2 | 17 | 2026-11-25 |
 | `gemini/images-v1` | 2 | 6 | 3 | 11 | 2026-10-29 |
 | `jimeng/api-v3` | 5 | 10 | 0 | 15 | 2026-12-07 |
 | `matting/api-v1` | 3 | 6 | 0 | 9 | 2026-11-23 |
-| 合计 | 88 | 157 | 16 | 261 | 2026-12-07 |
+| 合计 | 88 | 161 | 17 | 266 | 2026-12-07 |
 
 「最近一次真实调用」取该版本 `real` 条目所引样本中最新的 `captured_at_utc`；未入库的真实观测不计入。
 
@@ -1413,13 +1413,13 @@
 
 #### `meshy-openapi-v2/v2-error-body` · error-code-and-text · gap
 
-- 端点：`POST /text-to-3d`、`POST /image-to-3d`、`POST /multi-image-to-3d`、`GET /tasks/{id}`、`DELETE /tasks/{id}`、`POST /remesh`、`POST /resize`、`POST /convert`、`POST /retexture`、`POST /uv-unwrap`
-- 行为：v2 错误体为 {type, code, message, doc_url}。fake 在统一任务路由与一次调用的 400 上按此回答；带 mode 的请求与创建路由的 401、402、429 仍用旧的 {message}。v2 图生与多图 3D 的创建（#943）相同：参数与来源任务的拒绝用 v2 体，401 与注入的 402、429、403、5xx 仍用 {message}。页面说 Text to 3D 在读取 API Key 之前拒绝的请求只返回 {message}，读取 Key 之后的拒绝是否带 type、code 没有真实样本。 v2 处理路由（#944）相同：参数与来源任务的拒绝用 v2 体，401 与注入的 402、429、403、5xx 仍用 {message}。OpenAPI 原件对除 Text to 3D 外的创建端点把 401、402、429 写成带 type、code 的 v2 体，fake 尚未按此回答（没有真实样本，待 #835 的真实调用声明）。
+- 端点：`POST /text-to-3d`、`POST /image-to-3d`、`POST /multi-image-to-3d`、`GET /tasks/{id}`、`DELETE /tasks/{id}`、`POST /remesh`、`POST /resize`、`POST /convert`、`POST /retexture`、`POST /uv-unwrap`、`POST /text-to-image`、`POST /image-to-image`
+- 行为：v2 错误体为 {type, code, message, doc_url}。fake 在统一任务路由与一次调用的 400 上按此回答；带 mode 的请求与创建路由的 401、402、429 仍用旧的 {message}。v2 图生与多图 3D 的创建（#943）相同：参数与来源任务的拒绝用 v2 体，401 与注入的 402、429、403、5xx 仍用 {message}。页面说 Text to 3D 在读取 API Key 之前拒绝的请求只返回 {message}，读取 Key 之后的拒绝是否带 type、code 没有真实样本。 v2 处理路由（#944）相同：参数与来源任务的拒绝用 v2 体，401 与注入的 402、429、403、5xx 仍用 {message}。OpenAPI 原件对除 Text to 3D 外的创建端点把 401、402、429 写成带 type、code 的 v2 体，fake 尚未按此回答（没有真实样本，待 #835 的真实调用声明）。 v2 图片路由（#947）相同：参数与来源任务的拒绝用 v2 体，401 与注入的 402、429、403、5xx 仍用 {message}。
 - 依据：https://docs.meshy.ai/api/v2/text-to-3d（Error（OpenAPI v2，2026-12-04 读取））
 - 依据：https://docs.meshy.ai/api/v2/openapi.yaml（各创建端点的 401、402、429 与 400、404 的错误体（OpenAPI v2 原件，2026-12-09 读取，#944））
 - 核对日期：2026-12-09
 - 计划：创建路由在 Key 之后的拒绝与 401、402、429 的真实信封需要真实样本才能判断；3D 只在 Issue 声明允许走真实、一个 API 只走一次的前提下补，先在 #835 的真实调用小节登记缺口并取得声明，再回灌 fake 与登记表。
-- Issue：#835、#943、#944
+- Issue：#835、#943、#944、#947
 
 #### `meshy-openapi-v2/image-to-3d-request` · request-validation · constructed
 
@@ -1529,6 +1529,57 @@
 - 核对日期：2026-12-09
 - 计划：需要真实样本时按 Issue 声明走一次最低价请求（Convert 或 Resize，1 积分），先在 #944 的真实调用小节登记缺口并取得声明，再回灌 fake；#1049 的 glTF 写法（model/gltf+json）与外部引用的结果也只能由那次真实样本确认，本 Issue 不允许真实调用。
 - Issue：#835、#944、#1049
+
+#### `meshy-openapi-v2/text-to-image-request` · request-validation · constructed
+
+- 端点：`POST /text-to-image`
+- 行为：v2 文生图（#947）：ai_model（nano-banana、nano-banana-2、nano-banana-2-lite、nano-banana-2-1、nano-banana-pro 与五个 GPT Image 名，区分大小写）与 prompt 必填（缺失答 400 parameter_missing，全空白或不在枚举内答 400 parameter_invalid_value）；v1 的 remove_background 已移除，哪怕给 false 也答 400 parameter_unknown 并提示改用 background；页面没有定义的字段答 parameter_unknown；background 取 transparent（默认）或 opaque；aspect_ratio 取七种，3:2 与 2:3 只收 GPT Image 系（nano-banana 答 400）；generate_multi_view 为 true 时不得带 aspect_ratio（页面原文 aspect_ratio cannot be set when generate_multi_view is true）也不得带 background opaque（页面原文 background cannot be opaque when generate_multi_view is true），都答 400 parameters_conflict；pose_mode 取 a-pose 或 t-pose。拒绝码里页面只写了状态与文案的，码是构造的（parameters_conflict、parameter_invalid_value 取自 Errors 页的码表）。
+- 依据：https://docs.meshy.ai/api/v2/text-to-image（POST /openapi/v2/text-to-image：参数与 Failure modes（2026-12-09 读取，#947））
+- 依据：https://docs.meshy.ai/api/v2/openapi.yaml（TextToImageRequest（OpenAPI v2 原件，2026-12-09 读取，#947））
+- 依据：https://docs.meshy.ai/api/v2/errors.md（Request error codes（2026-12-09 读取，#947））
+- 核对日期：2026-12-09
+- 没有真实样本的原因：v2 文生图没有真实请求过；v1 同端点只有创建与轮询的真实样本，没有这些拒绝的真实文案
+- 备注：nano-banana-pro 与带 pose_mode 的 nano-banana 在低于 Pro 的套餐上答 402，fake 不模拟账号套餐（见 meshy-openapi-v2/image-plan-and-moderation）；ai_model 取值、aspect_ratio 枚举、3:2 的限制与两条互斥文案均出自页面。
+
+#### `meshy-openapi-v2/image-to-image-request` · request-validation · constructed
+
+- 端点：`POST /image-to-image`
+- 行为：v2 图生图（#947）：文生图的全部规则，另有 reference_image_urls（1 至 5 张，空数组或超过五张答 400 parameter_out_of_range，内联图片的像素范围问题答 400 input_file_invalid，规则沿用 v1 的内联图判断）与 input_task_id 二选一（都没有答 400 parameter_missing，页面原文 Either reference_image_urls or input_task_id must be provided；都给时 input_task_id 优先，参考图不读取）；input_task_id 指向本账号已成功的文生图或图生图任务，任务不存在答 404 input_task_not_found，类型不符答 400 input_task_unsupported，未成功答 400 input_task_not_ready（状态出自页面，码取自 Errors 页码表）；pose_mode 不是图生图的字段，答 400 parameter_unknown。
+- 依据：https://docs.meshy.ai/api/v2/image-to-image（POST /openapi/v2/image-to-image：参数与 Failure modes（2026-12-09 读取，#947））
+- 依据：https://docs.meshy.ai/api/v2/openapi.yaml（ImageToImageRequest（OpenAPI v2 原件，2026-12-09 读取，#947））
+- 核对日期：2026-12-09
+- 没有真实样本的原因：v2 图生图没有真实请求过
+- 备注：input_task_expired（超过保留期的来源任务）fake 不模拟；Plinth 的 Schema 只发 reference_image_urls，不发 input_task_id。
+
+#### `meshy-openapi-v2/image-create-response` · response-shape · constructed
+
+- 端点：`POST /text-to-image`、`POST /image-to-image`
+- 行为：创建应答 202 为统一任务对象（PENDING，type 为 text-to-image 或 image-to-image，input 为请求原样，consumed_credits 已带，无 result 别名），Location 为 /openapi/v2/tasks/{id}，任务只在 /tasks/{id} 读取与删除，没有按类型的读取路由；成功后 output 只有 image_urls（签名 URL 数组，成功时 expires_at 非空）。background 默认 transparent：fake 对没有 background 或为 transparent 的请求画透明底 PNG（有 alpha 通道），opaque 则画不透明底；generate_multi_view 为 true 时交付三张图（页面写“通常三张”）且恒为透明底；nano-banana 系带 pose_mode 时图恒为 3:4，不论 aspect_ratio（页面原文），GPT Image 系保持 aspect_ratio。轮询体的内容取自 v1 同类型的真实捕获，v2 外壳为构造；v1 路由创建的任务在 v1 路由读取不变（在途旧任务排空）。
+- 依据：https://docs.meshy.ai/api/v2/text-to-image（Returns 与 Text to Image output（2026-12-09 读取，#947））
+- 依据：https://docs.meshy.ai/api/v2/image-to-image（Returns 与 Image to Image output（2026-12-09 读取，#947））
+- 依据：https://docs.meshy.ai/api/v2/tasks.md（The task object（2026-12-09 读取，#947））
+- 核对日期：2026-12-09
+- 没有真实样本的原因：v2 图片任务没有真实请求过；真实 v1 样本只有 nano-banana-pro 与 nano-banana-2 的 1:1 单图
+- 备注：fake 的透明底是按页面“Meshy 移除背景、返回透明 PNG”画的；真实输出是否带 alpha、抠图质量没有样本（页面还写移除失败时任务仍成功并返回原图，fake 不模拟失败）。
+
+#### `meshy-openapi-v2/image-pricing` · pricing · constructed
+
+- 端点：`POST /text-to-image`、`POST /image-to-image`
+- 行为：按 Pricing 页（2026-12-09 读取）计价：文生图 nano-banana 3、nano-banana-2 6、nano-banana-2-lite 3、nano-banana-2-1 4、nano-banana-pro 9、GPT Image 系 9；图生图同价，GPT Image 系为 12。与 v1 同端点的真实价格（nano-banana-pro 9、nano-banana-2 6）一致，迁移页写明“Credits don't change”；Catalog 两个模型的 native_pricing 基础价 9 与 6 不变。
+- 依据：https://docs.meshy.ai/api/pricing.md（Image generation（2026-12-09 读取，#947））
+- 依据：https://docs.meshy.ai/api/migrate-to-v2/reference（Text to Image and Image to Image：Credits don't change（2026-12-09 读取，#947））
+- 核对日期：2026-12-09
+- 没有真实样本的原因：v2 路由没有真实扣费过；v1 同 Offering 的价格有真实样本（nano-banana-pro 9、nano-banana-2 6）
+
+#### `meshy-openapi-v2/image-plan-and-moderation` · error-code-and-text · gap
+
+- 端点：`POST /text-to-image`、`POST /image-to-image`
+- 行为：页面写明 nano-banana-pro（以及带 pose_mode 的 nano-banana 或 nano-banana-pro）在低于 Pro 的套餐上答 402（plan_upgrade_required 一类的码），模型方的安全检查拒绝提示词时任务以 task_error 类型 invalid_input、码 provider_content_refused 失败；页面没有给 402 的文案，fake 不模拟账号套餐与这类失败的真实文案（可用注入的余额不足场景与 X-Fake-Task-Error 得到同形状的应答，文案是构造的）。
+- 依据：https://docs.meshy.ai/api/v2/text-to-image（Failure modes：402；Text to Image output：provider_content_refused（2026-12-09 读取，#947））
+- 依据：https://docs.meshy.ai/api/v2/errors.md（Request error codes：plan_upgrade_required（2026-12-09 读取，#947））
+- 核对日期：2026-12-09
+- 计划：2D 属 dev-test 真实调用不限量的例外，但本迁移不发真实调用；需要真实文案时按 dev-test 的 2D 例外选最便宜的规格单次请求（nano-banana，3 积分，注意套餐），并在回复里写明目的与用量，再回灌 fake 与登记表。
+- Issue：#835、#947
 
 ### `hyper3d/api-v2`
 

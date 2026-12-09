@@ -1,7 +1,7 @@
 {
   "version": 1,
   "application": {
-    "revision": "2026-12-09.956.1",
+    "revision": "2026-12-09.947.1",
     "terminology": {
       "user_facing": [
         {
@@ -24581,7 +24581,7 @@
   "offerings": [
     {
       "id": "meshy/nano-banana-pro/text-to-image",
-      "revision": "2026-12-02.626.1",
+      "revision": "2026-12-09.947.1",
       "provider_id": "meshy",
       "provider_name": "Meshy AI",
       "provider_short_label": "MESHY",
@@ -24738,6 +24738,18 @@
           "label": "去除背景",
           "type": "boolean",
           "default": false,
+          "wire_name": "background",
+          "wire_values": {
+            "false": "opaque",
+            "true": "transparent"
+          },
+          "omit_when": [
+            {
+              "parameter": "generate_multi_view",
+              "operator": "equals",
+              "value": true
+            }
+          ],
           "presentation": {
             "surface": "provider",
             "control": "boolean"
@@ -24760,11 +24772,13 @@
       ],
       "provider_options": {
         "endpoint": "text-to-image",
-        "api_version": "v1",
+        "api_version": "v2",
+        "task_endpoint": "tasks",
+        "task_type": "text-to-image",
         "model_parameter": "ai_model",
         "result_assets": [
           {
-            "path": "image_urls",
+            "path": "output.image_urls",
             "role": "image",
             "mode": "array"
           }
@@ -24779,7 +24793,7 @@
     },
     {
       "id": "meshy/nano-banana-2/text-to-image",
-      "revision": "2026-12-02.626.1",
+      "revision": "2026-12-09.947.1",
       "provider_id": "meshy",
       "provider_name": "Meshy AI",
       "provider_short_label": "MESHY",
@@ -24932,6 +24946,18 @@
           "label": "去除背景",
           "type": "boolean",
           "default": false,
+          "wire_name": "background",
+          "wire_values": {
+            "false": "opaque",
+            "true": "transparent"
+          },
+          "omit_when": [
+            {
+              "parameter": "generate_multi_view",
+              "operator": "equals",
+              "value": true
+            }
+          ],
           "presentation": {
             "surface": "provider",
             "control": "boolean"
@@ -24954,11 +24980,13 @@
       ],
       "provider_options": {
         "endpoint": "text-to-image",
-        "api_version": "v1",
+        "api_version": "v2",
+        "task_endpoint": "tasks",
+        "task_type": "text-to-image",
         "model_parameter": "ai_model",
         "result_assets": [
           {
-            "path": "image_urls",
+            "path": "output.image_urls",
             "role": "image",
             "mode": "array"
           }
@@ -24974,7 +25002,7 @@
     },
     {
       "id": "meshy/nano-banana-pro/image-to-image",
-      "revision": "2026-12-02.626.1",
+      "revision": "2026-12-09.947.1",
       "provider_id": "meshy",
       "provider_name": "Meshy AI",
       "provider_short_label": "MESHY",
@@ -25146,6 +25174,18 @@
           "label": "去除背景",
           "type": "boolean",
           "default": false,
+          "wire_name": "background",
+          "wire_values": {
+            "false": "opaque",
+            "true": "transparent"
+          },
+          "omit_when": [
+            {
+              "parameter": "generate_multi_view",
+              "operator": "equals",
+              "value": true
+            }
+          ],
           "presentation": {
             "surface": "provider",
             "control": "boolean"
@@ -25168,11 +25208,13 @@
       ],
       "provider_options": {
         "endpoint": "image-to-image",
-        "api_version": "v1",
+        "api_version": "v2",
+        "task_endpoint": "tasks",
+        "task_type": "image-to-image",
         "model_parameter": "ai_model",
         "result_assets": [
           {
-            "path": "image_urls",
+            "path": "output.image_urls",
             "role": "image",
             "mode": "array"
           }
@@ -25187,7 +25229,7 @@
     },
     {
       "id": "meshy/nano-banana-2/image-to-image",
-      "revision": "2026-12-02.626.1",
+      "revision": "2026-12-09.947.1",
       "provider_id": "meshy",
       "provider_name": "Meshy AI",
       "provider_short_label": "MESHY",
@@ -25356,6 +25398,18 @@
           "label": "去除背景",
           "type": "boolean",
           "default": false,
+          "wire_name": "background",
+          "wire_values": {
+            "false": "opaque",
+            "true": "transparent"
+          },
+          "omit_when": [
+            {
+              "parameter": "generate_multi_view",
+              "operator": "equals",
+              "value": true
+            }
+          ],
           "presentation": {
             "surface": "provider",
             "control": "boolean"
@@ -25378,11 +25432,13 @@
       ],
       "provider_options": {
         "endpoint": "image-to-image",
-        "api_version": "v1",
+        "api_version": "v2",
+        "task_endpoint": "tasks",
+        "task_type": "image-to-image",
         "model_parameter": "ai_model",
         "result_assets": [
           {
-            "path": "image_urls",
+            "path": "output.image_urls",
             "role": "image",
             "mode": "array"
           }
