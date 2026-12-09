@@ -211,6 +211,61 @@ def needs_3d_declaration(selected):
     return any(step.capability not in TWO_D_CAPABILITIES for step in selected)
 
 
+_CATALOG = []
+
+
+def catalog_offerings():
+    """id -> Offering of the checkout's default Catalog (read once)."""
+    if not _CATALOG:
+        found = {}
+
+        def walk(node):
+            if isinstance(node, dict):
+                if isinstance(node.get("id"), str) and "capability" in node and "/" in node["id"]:
+                    found[node["id"]] = node
+                for value in node.values():
+                    walk(value)
+            elif isinstance(node, list):
+                for value in node:
+                    walk(value)
+        try:
+            with open(os.path.join(REPO, "internal", "catalog", "default_catalog.json"), encoding="utf-8") as handle:
+                walk(json.load(handle))
+        except (OSError, ValueError):
+            pass
+        _CATALOG.append(found)
+    return _CATALOG[0]
+
+
+def live_endpoint(offering_id):
+    """(api version or None, "POST /endpoint") a step of this Offering sends to create its upstream job, from the
+    Catalog's provider_options (endpoint, api_version); None when the Offering or its endpoint is unknown."""
+    options = (catalog_offerings().get(offering_id) or {}).get("provider_options") or {}
+    endpoint = options.get("endpoint")
+    return (options.get("api_version") or None, "POST /" + endpoint.strip("/")) if isinstance(endpoint, str) and endpoint else None
+
+
+def live_bindings(selected, only):
+    """([(step, api version, endpoint)], problem) for a real 3D run (#1004): the declaration must bind the calls that are
+    sent, so the steps are chosen by name (--only; a whole chain is never a default) and every 3D step's create
+    endpoint must be known. The 2D image steps are the 2D exception and bind nothing."""
+    if not only:
+        return [], ("a real 3D run must select its steps with --only STEP[,STEP...] (sources with --seed STEP=TASK_ID): "
+                    "a declaration covers the calls it names, not a whole chain")
+    bindings, unknown = [], []
+    for step in selected:
+        if step.capability in TWO_D_CAPABILITIES:
+            continue
+        found = live_endpoint(step.offering)
+        if found is None:
+            unknown.append(step.name)
+        else:
+            bindings.append((step.name, found[0], found[1]))
+    if unknown:
+        return [], "cannot bind the declaration to the endpoint of step(s) " + ", ".join(unknown) + " (no Catalog endpoint)"
+    return bindings, None
+
+
 def cleanup_order(results):
     """Task IDs of the steps that ran, in reverse run order: a step is deleted before the sources it used,
     because the chain runs sources first."""
@@ -782,11 +837,15 @@ def execute(name, provider, steps, description, default_ceiling, unit_label, arg
     declaration = None
     # A fake or mixed target generates 3D on the fake, and a selection of 2D steps only (--only t2i,i2i) is the 2D
     # exception: neither has anything to declare (#1004).
-    if shape == "live" and needs_3d_declaration(selected_steps(steps, arguments.only_steps, arguments.seeds)):
-        declaration, refusal = live_guard.check_arguments(arguments, environ, provider)
-        if refusal:
-            print(refusal, file=sys.stderr)
+    bindings = []
+    chosen = selected_steps(steps, arguments.only_steps, arguments.seeds)
+    if shape == "live" and needs_3d_declaration(chosen):
+        bindings, unbound = live_bindings(chosen, arguments.only_steps)
+        declaration, refusal = live_guard.check_arguments(arguments, environ, provider, endpoints=bindings)
+        if refusal or unbound:
+            print(refusal or "refusing to run: " + unbound, file=sys.stderr)
             return 2
+        print("# real 3D declaration: " + ", ".join(f"{label} -> {endpoint}" for label, _, endpoint in bindings), flush=True)
     report = common.Report(name, arguments.report)
     private = private_directory()
     print(f"# target shape {shape}; spending ceiling {arguments.ceiling}; raw files in a private directory "
@@ -796,6 +855,7 @@ def execute(name, provider, steps, description, default_ceiling, unit_label, arg
     evidence = {"script": name, "shape": shape, "ceiling": str(arguments.ceiling)}
     if declaration:
         evidence["live_declaration"] = declaration
+        evidence["live_bound_steps"] = {label: endpoint for label, _, endpoint in bindings}
     try:
         if not api.login(environ["ADMIN_USERNAME"], environ["ADMIN_PASSWORD"]):
             report.failed("login")

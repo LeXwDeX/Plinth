@@ -213,10 +213,11 @@ def main():
         print(refusal, file=sys.stderr)
         sys.exit(2)
     # #1004: a live target generates 3D for real; it needs the Issue declaration (--live-issue, --live-register).
-    _declaration, refusal = live_guard.check_argv(sys.argv[1:], os.environ)
+    declaration, refusal = live_guard.check_argv(sys.argv[1:], os.environ)
     if refusal:
         print(refusal, file=sys.stderr)
         sys.exit(2)
+    print(live_guard.ticket_note(declaration), flush=True)
     username = os.environ.get("ADMIN_USERNAME")
     password = os.environ.get("ADMIN_PASSWORD")
     if not username or not password:

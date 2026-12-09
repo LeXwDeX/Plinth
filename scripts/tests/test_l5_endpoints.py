@@ -154,14 +154,18 @@ class GateTest(unittest.TestCase):
 
     def test_both_switches_still_stop_at_a_failed_login_without_running_a_step(self):
         out = io.StringIO()
-        # A real 3D run is declared in an Issue (#1004): the reader is injected. Any hyper3d entry that is not yet real
-        # (a fixed ID would break the day its gap is backfilled to real).
-        entry = next(key for key, item in live_guard.load_register(live_guard.DEFAULT_REGISTER).items()
-                     if item.get("provider") == "hyper3d" and item.get("status") != "real")
-        body = f"## 真实调用\n\n缺口：{entry}\n是否允许走真实：允许\n"
-        with contextlib.redirect_stdout(out), mock.patch.object(live_guard, "read_issue_body", lambda number: body):
-            code = hyper3d.main(["--live", "--live-issue", "1004", "--live-register", entry, "--poll", "0.1"],
-                                {**ENV, **LIVE, "ART_AI_LIVE_ACK": "1"})
+        # A real 3D run is declared in an Issue (#1004): the reader is injected, the register is a temporary one, and
+        # the run selects its step (--only) whose create endpoint the declared entry lists.
+        entry = {"id": "hyper3d-x/rodin", "provider": "hyper3d", "api": "api-v2", "endpoints": ["POST /rodin"], "status": "gap"}
+        body = f"## 真实调用\n\n缺口：{entry['id']}\n是否允许走真实：允许\n"
+        with Directory() as directory:
+            register = os.path.join(directory, "register.json")
+            with open(register, "w", encoding="utf-8") as handle:
+                json.dump({"version": 1, "entries": [entry]}, handle)
+            with contextlib.redirect_stdout(out), mock.patch.object(live_guard, "read_issue_body", lambda number: body), \
+                    mock.patch.object(live_guard, "DEFAULT_REGISTER", register):
+                code = hyper3d.main(["--live", "--live-issue", "1004", "--live-register", entry["id"], "--only", "text",
+                                     "--poll", "0.1"], {**ENV, **LIVE, "ART_AI_LIVE_ACK": "1"})
         self.assertEqual(code, 1)
         self.assertIn("FAIL: login", out.getvalue())
         self.assertNotIn("submitted", out.getvalue())

@@ -7,7 +7,8 @@ path: the gap is written in the Issue's 「真实调用」 section with "是否�
 agrees to this run. The two live switches (--live, ART_AI_LIVE_ACK=1; upstream_shape.py) do not know any of that, so a
 script that can start a real 3D generation also calls this guard before its first request:
 
-  --live-issue N         the Issue whose 「真实调用」 section declares the call (or ART_AI_LIVE_ISSUE=N)
+  --live-issue N         the Issue (bare number, "#N" allowed, no URL) whose 「真实调用」 section declares the call
+                         (or ART_AI_LIVE_ISSUE=N)
   --live-register ID     a register.json entry that call fills (repeatable; or ART_AI_LIVE_REGISTER=ID,ID)
 
 The guard refuses (the script exits 2 with the next step) unless the Issue is given, at least one entry is given, every
@@ -16,6 +17,13 @@ entry exists, is a 3D Provider's, is not `real`, and the Issue body has a 「真
 inject a reader, the scripts have no switch around it. 2D generation and chat model calls are not 3D: they never call
 this guard (AGENTS.md "真实调用须先问", the dev-test 2D and chat exception), and a fake or mixed target generates 3D on
 the fake, so the scripts call it for the live shape only.
+
+What the declaration binds depends on the script. An endpoint-chain script (meshy, tripo, hyper3d) must select its
+steps with --only and every selected 3D step's create endpoint (from the Catalog Offering) must be one of the declared,
+not yet real entries' endpoints. An Agent-driven script cannot know which Offering the Agent picks, so there the
+declaration is a ticket to run, not a bound on the calls: the scope is the declared entries and the operator's own
+control (approval mode, the user's consent); the guard only checks that the entries exist, are a 3D Provider's, are not
+real and are named by the Issue.
 
 Shell entries call the same checks:
 
@@ -42,7 +50,8 @@ THREE_D_PROVIDERS = ("meshy", "tripo", "hyper3d")
 NEXT_STEP = ("next step: declare the call in the Issue's 「真实调用」 section (the gap and its register entry, "
              "\"是否允许走真实：允许\", the API list, the estimated cost, the backfill plan), get the user's consent for "
              "this run, then pass --live-issue N and --live-register ENTRY_ID "
-             f"(or {ISSUE_VARIABLE} / {REGISTER_VARIABLE}); AGENTS.md \"上游接口与 Fake\"")
+             f"(or {ISSUE_VARIABLE} / {REGISTER_VARIABLE}); AGENTS.md \"上游接口与 Fake\". The declaration is a ticket to run, "
+             "not a bound on what an Agent-driven script calls: the scope is the declared entries and your own control")
 HEADING = re.compile(r"^\s{0,3}(#{1,6})\s+(.*?)\s*#*\s*$")
 ANSWER = re.compile(r"是否允许[^\n：:]*[：:]\s*[*_`\s]*(不允许|允许)([^\n]*)")
 
@@ -71,8 +80,9 @@ def declaration_inputs(arguments, environ):
 
 
 def parse_issue_ref(text):
-    """The Issue number of "1004", "#1004" or an .../issues/1004 URL; None when it is not one."""
-    match = re.fullmatch(r"#?(\d+)", (text or "").strip()) or re.search(r"/issues/(\d+)/?$", (text or "").strip())
+    """The Issue number of "1004" or "#1004"; None when it is not one. A URL is refused on purpose: a bare number
+    always means this repository's Issue, a URL could name another repository's."""
+    match = re.fullmatch(r"#?(\d+)", (text or "").strip())
     return int(match.group(1)) if match and int(match.group(1)) > 0 else None
 
 
@@ -143,14 +153,18 @@ def load_register(path):
 
 # ------------------------------------------------------------------ the guard
 
-def declared_live_3d_problems(provider, endpoint, issue_ref, entry_ids, register_path=None, read_issue=None):
+def declared_live_3d_problems(provider, endpoint, issue_ref, entry_ids, register_path=None, read_issue=None,
+                              endpoints=()):
     """Why the real 3D call is not declared: a list of problems, empty when it is. `provider` limits the entries
     to that Provider (None: any 3D Provider, for a script whose Agent picks the Offering); `endpoint` ("POST /path"),
-    when given, must be one of each entry's endpoints. `read_issue(number)` returns the Issue body."""
+    when given, must be one of each entry's endpoints. `endpoints` is a list of (label, api version or None,
+"POST /path"): every one must be an endpoint of at least one declared entry (of that api version when given), so the
+declaration covers each call the script will send. `read_issue(number)` returns the Issue body."""
     problems = []
     number = parse_issue_ref(issue_ref)
     if number is None:
-        problems.append(f"no Issue given ({ISSUE_FLAG} N): a real 3D call must be declared in an Issue")
+        hint = " (a bare number such as 1004, not a URL)" if (issue_ref or "").strip() else ""
+        problems.append(f"no valid Issue given ({ISSUE_FLAG} N{hint}): a real 3D call must be declared in an Issue")
     if not entry_ids:
         problems.append(f"no register entry given ({REGISTER_FLAG} ENTRY_ID): name the register.json entry the call fills")
     if problems:
@@ -171,6 +185,15 @@ def declared_live_3d_problems(provider, endpoint, issue_ref, entry_ids, register
                             "first set it back to constructed or gap and say why in the Issue")
     if problems:
         return problems
+    for label, version, wanted in endpoints:
+        covered = any(wanted in (register[entry_id].get("endpoints") or [])
+                      and (not version or str(register[entry_id].get("api") or "").endswith(version))
+                      for entry_id in entry_ids)
+        if not covered:
+            problems.append(f"step {label!r} sends {wanted}{' (' + version + ')' if version else ''}, which none of the "
+                            "declared register entries lists")
+    if problems:
+        return problems
     body = (read_issue or read_issue_body)(number)
     section = declared_section(body)
     if section is None:
@@ -184,14 +207,22 @@ def declared_live_3d_problems(provider, endpoint, issue_ref, entry_ids, register
     return problems
 
 
+def ticket_note(declaration):
+    """One line for a script that passed the guard without binding its calls (an Agent-driven script)."""
+    return (f"# real 3D declaration: Issue #{declaration['issue']}, " + ", ".join(declaration["register_entries"])
+            + "; a ticket to run, not a bound on the calls: the scope is the declared entries and the operator's control")
+
+
 def refusal_message(problems):
     return "refusing to run: a real 3D call needs a declaration. " + "; ".join(problems) + ". " + NEXT_STEP
 
 
-def require_declared_live_3d(provider, endpoint, issue_ref, entry_ids, register_path=None, read_issue=None):
+def require_declared_live_3d(provider, endpoint, issue_ref, entry_ids, register_path=None, read_issue=None,
+                             endpoints=()):
     """Return the declaration {"issue", "register_entries"} to record in the evidence, or raise Refusal."""
     try:
-        problems = declared_live_3d_problems(provider, endpoint, issue_ref, entry_ids, register_path, read_issue)
+        problems = declared_live_3d_problems(provider, endpoint, issue_ref, entry_ids, register_path, read_issue,
+                                             endpoints)
     except Refusal as error:
         problems = [str(error)]
     if problems:
@@ -199,12 +230,13 @@ def require_declared_live_3d(provider, endpoint, issue_ref, entry_ids, register_
     return {"issue": parse_issue_ref(issue_ref), "register_entries": list(entry_ids)}
 
 
-def check_arguments(arguments, environ, provider=None, endpoint=None, register_path=None, read_issue=None):
+def check_arguments(arguments, environ, provider=None, endpoint=None, register_path=None, read_issue=None,
+                    endpoints=()):
     """(declaration, refusal) for a script that is about to start real 3D: the inputs come from its parsed
     arguments and environment. Exactly one of the two is None."""
     issue, entries = declaration_inputs(arguments, environ)
     try:
-        return require_declared_live_3d(provider, endpoint, issue, entries, register_path, read_issue), None
+        return require_declared_live_3d(provider, endpoint, issue, entries, register_path, read_issue, endpoints), None
     except Refusal as error:
         return None, str(error)
 
@@ -236,6 +268,7 @@ def main(argv=None, environ=None):
         print(refusal, file=sys.stderr)
         return 2
     print(f"declared in Issue #{declaration['issue']}: " + ", ".join(declaration["register_entries"]))
+    print(ticket_note(declaration), file=sys.stderr)
     return 0
 
 

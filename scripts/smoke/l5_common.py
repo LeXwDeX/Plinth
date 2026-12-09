@@ -1470,10 +1470,11 @@ def execute(name, body, description="", add_arguments=None, gate="live-only", pr
             print(problem, file=sys.stderr)
             return 2
     if three_d and shape == "live":
-        _, refusal = live_guard.check_arguments(arguments, os.environ)
+        declaration, refusal = live_guard.check_arguments(arguments, os.environ)
         if refusal:
             print(refusal, file=sys.stderr)
             return 2
+        print(live_guard.ticket_note(declaration), flush=True)
     report = Report(name, arguments.report)
     live = Live(Client(os.environ["BASE"]), report, arguments)
     live.shape = shape

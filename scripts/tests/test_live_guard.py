@@ -25,12 +25,14 @@ SMOKE = ROOT / "scripts" / "smoke"
 if str(SMOKE) not in sys.path:
     sys.path.insert(0, str(SMOKE))
 
+import l5_endpoints as engine  # noqa: E402
 import live_guard as guard  # noqa: E402
 
 REGISTER = {"version": 1, "entries": [
-    {"id": "meshy-x/gap-entry", "provider": "meshy", "endpoints": ["POST /image-to-3d"], "status": "gap"},
-    {"id": "meshy-x/constructed-entry", "provider": "meshy", "endpoints": ["POST /remesh"], "status": "constructed"},
-    {"id": "meshy-x/real-entry", "provider": "meshy", "endpoints": ["POST /image-to-3d"], "status": "real"},
+    {"id": "meshy-x/gap-entry", "provider": "meshy", "api": "openapi-v2", "endpoints": ["POST /image-to-3d"], "status": "gap"},
+    {"id": "meshy-x/constructed-entry", "provider": "meshy", "api": "openapi-v1", "endpoints": ["POST /remesh"],
+     "status": "constructed"},
+    {"id": "meshy-x/real-entry", "provider": "meshy", "api": "openapi-v2", "endpoints": ["POST /image-to-3d"], "status": "real"},
     {"id": "tripo-x/gap-entry", "provider": "tripo", "endpoints": ["POST /task"], "status": "gap"},
     {"id": "gemini-x/gap-entry", "provider": "gemini", "endpoints": ["POST /image"], "status": "gap"},
 ]}
@@ -72,12 +74,18 @@ def write_register(directory):
 
 
 class IssueTextTest(unittest.TestCase):
-    def test_issue_references(self):
-        for text, number in (("1004", 1004), ("#1004", 1004), (" 12 ", 12),
-                             ("https://github.com/o/r/issues/77", 77), ("https://github.com/o/r/issues/77/", 77)):
+    def test_issue_references_are_bare_numbers(self):
+        for text, number in (("1004", 1004), ("#1004", 1004), (" 12 ", 12)):
             self.assertEqual(guard.parse_issue_ref(text), number, text)
-        for text in ("", None, "0", "abc", "#", "-3", "1004x", "https://github.com/o/r/pull/77"):
+        for text in ("", None, "0", "abc", "#", "-3", "1004x", "https://github.com/o/r/issues/77",
+                     "https://github.com/o/r/issues/77/", "o/r#77", "https://github.com/o/r/pull/77"):
             self.assertIsNone(guard.parse_issue_ref(text), text)
+
+    def test_a_url_is_refused_with_the_reason(self):
+        problems = guard.declared_live_3d_problems("meshy", None, "https://github.com/o/r/issues/77", ["a"])
+        self.assertEqual(len(problems), 1)
+        self.assertIn("bare number", problems[0])
+        self.assertIn("not a URL", problems[0])
 
     def test_the_section_runs_to_the_next_heading_of_its_level(self):
         section = guard.declared_section(DECLARED)
@@ -133,8 +141,8 @@ class ProblemsTest(unittest.TestCase):
         self.assertEqual(self.problems(endpoint="POST /image-to-3d"), [])
 
     def test_an_issue_and_an_entry_are_both_needed(self):
-        self.assertIn("no Issue given", self.problems(issue_ref="")[0])
-        self.assertIn("no Issue given", self.problems(issue_ref="soon")[0])
+        self.assertIn("no valid Issue given", self.problems(issue_ref="")[0])
+        self.assertIn("no valid Issue given", self.problems(issue_ref="soon")[0])
         self.assertIn("no register entry given", self.problems(entries=())[0])
         both = self.problems(issue_ref="", entries=())
         self.assertEqual(len(both), 2)
@@ -257,6 +265,46 @@ class InputsTest(unittest.TestCase):
                     self.assertEqual(guard.main(["unknown"], {}), 2)
 
 
+class CoverageTest(unittest.TestCase):
+    """The declaration covers the calls that are sent (#1004): each endpoint must be one of a declared entry's."""
+
+    def setUp(self):
+        directory = Directory()
+        self.path = write_register(directory.__enter__())
+        self.addCleanup(directory.__exit__, None, None, None)
+
+    def problems(self, endpoints, entries=("meshy-x/gap-entry",), body=DECLARED):
+        return guard.declared_live_3d_problems("meshy", None, "1004", list(entries), self.path, issue(body), endpoints)
+
+    def test_a_covered_endpoint_passes(self):
+        self.assertEqual(self.problems([("t25_image", "v2", "POST /image-to-3d")]), [])
+        self.assertEqual(self.problems([("t25_image", None, "POST /image-to-3d")]), [])
+        self.assertEqual(self.problems([("a", "v2", "POST /image-to-3d"), ("b", "v1", "POST /remesh")],
+                                       entries=("meshy-x/gap-entry", "meshy-x/constructed-entry")), [])
+
+    def test_an_endpoint_no_declared_entry_lists_is_refused_by_step(self):
+        problems = self.problems([("remesh", "v1", "POST /remesh")])
+        self.assertEqual(len(problems), 1)
+        self.assertIn("step 'remesh' sends POST /remesh (v1)", problems[0])
+
+    def test_the_api_version_must_match_so_a_v1_entry_does_not_declare_a_v2_call(self):
+        self.assertIn("(v1)", self.problems([("t25_image", "v1", "POST /image-to-3d")])[0])
+        self.assertIn("(v2)", self.problems([("remesh", "v2", "POST /remesh")], entries=("meshy-x/constructed-entry",))[0])
+
+    def test_a_real_entry_never_covers_a_call(self):
+        problems = self.problems([("t25_image", "v2", "POST /image-to-3d")], entries=("meshy-x/real-entry",))
+        self.assertIn("already real", problems[0])
+
+    def test_without_endpoints_nothing_extra_is_checked(self):
+        self.assertEqual(self.problems([]), [])
+
+    def test_the_ticket_note_says_the_declaration_is_not_a_bound(self):
+        note = guard.ticket_note({"issue": 1004, "register_entries": ["a", "b"]})
+        for text in ("Issue #1004", "a, b", "a ticket to run", "not a bound"):
+            self.assertIn(text, note)
+        self.assertIn("ticket to run", guard.refusal_message(["x"]))
+
+
 # ------------------------------------------------------------------ the scripts
 
 LIVE_SWITCHES = {"ART_AI_UPSTREAM_SHAPE": "live", "ART_AI_LIVE_ACK": "1"}
@@ -348,6 +396,7 @@ def load(name, filename):
 
 meshy = load("smoke_l5_meshy_endpoints_1004", "smoke-l5-meshy-endpoints.py")
 hyper3d = load("smoke_l5_hyper3d_1004", "smoke-l5-hyper3d.py")
+tripo = load("smoke_l5_tripo_1004", "smoke-l5-tripo-endpoints.py")
 
 
 class Deleted(http.server.BaseHTTPRequestHandler):
@@ -442,16 +491,115 @@ class EvidenceRouteTest(unittest.TestCase):
         self.assertIn("NOTICE:", out.getvalue())
 
     def test_a_declared_run_writes_its_declaration_into_the_evidence(self):
-        entry = "hyper3d-api-v2/gen25-fast-and-plans"
-        body = f"## 真实调用\n\n{entry}\n是否允许走真实：允许\n"
-        with Directory() as directory, mock.patch.object(guard, "read_issue_body", lambda number: body):
-            with contextlib.redirect_stdout(io.StringIO()):
-                code = hyper3d.main(["--live", "--live-issue", "#1004", "--live-register", entry, "--report", directory],
-                                    {**ENV, **LIVE_SWITCHES})
+        entry = {"id": "hyper3d-x/rodin", "provider": "hyper3d", "api": "api-v2", "endpoints": ["POST /rodin"], "status": "gap"}
+        body = f"## 真实调用\n\n{entry['id']}\n是否允许走真实：允许\n"
+        with Directory() as directory:
+            register = temp_register(directory, [entry])
+            with mock.patch.object(guard, "DEFAULT_REGISTER", register), mock.patch.object(guard, "read_issue_body", lambda n: body):
+                with contextlib.redirect_stdout(io.StringIO()):
+                    code = hyper3d.main(["--live", "--live-issue", "#1004", "--live-register", entry["id"], "--only", "text",
+                                         "--report", directory], {**ENV, **LIVE_SWITCHES})
             with open(os.path.join(directory, f"{hyper3d.NAME}-evidence.json"), encoding="utf-8") as handle:
                 evidence = json.load(handle)
         self.assertEqual(code, 1)  # the loopback BASE refuses the login; nothing was sent upstream
-        self.assertEqual(evidence["live_declaration"], {"issue": 1004, "register_entries": [entry]})
+        self.assertEqual(evidence["live_declaration"], {"issue": 1004, "register_entries": [entry["id"]]})
+
+# ------------------------------------------------------------------ an endpoint chain binds the calls it sends
+
+def temp_register(directory, entries):
+    path = os.path.join(directory, "register.json")
+    with open(path, "w", encoding="utf-8") as handle:
+        json.dump({"version": 1, "entries": entries}, handle)
+    return path
+
+
+class BoundRunTest(unittest.TestCase):
+    """smoke-l5-{meshy,hyper3d,tripo}: on a live target the steps are chosen with --only and each 3D step's create
+    endpoint (from the Catalog) must be in a declared entry. The loopback BASE refuses the login, so a run that
+    passes the guard ends with exit 1 and nothing is sent upstream."""
+
+    def run_chain(self, module, argv, entries, body=None):
+        entry_ids = [entry["id"] for entry in entries]
+        body = body if body is not None else "## 真实调用\n\n" + "\n".join(entry_ids) + "\n是否允许走真实：允许\n"
+        err = io.StringIO()
+        with Directory() as directory:
+            register = temp_register(directory, entries)
+            with mock.patch.object(guard, "DEFAULT_REGISTER", register), mock.patch.object(guard, "read_issue_body", lambda n: body):
+                with contextlib.redirect_stdout(io.StringIO()) as out, contextlib.redirect_stderr(err):
+                    code = module.main(["--live", "--live-issue", "1004", *[x for e in entry_ids for x in ("--live-register", e)],
+                                        "--report", directory, *argv], {**ENV, **LIVE_SWITCHES})
+            evidence = None
+            path = os.path.join(directory, f"{module.NAME}-evidence.json")
+            if os.path.exists(path):
+                with open(path, encoding="utf-8") as handle:
+                    evidence = json.load(handle)
+        return code, out.getvalue(), err.getvalue(), evidence
+
+    def test_a_whole_chain_is_never_the_default(self):
+        entry = {"id": "hyper3d-x/rodin", "provider": "hyper3d", "api": "api-v2", "endpoints": ["POST /rodin"], "status": "gap"}
+        code, _, err, _ = self.run_chain(hyper3d, [], [entry])
+        self.assertEqual(code, 2)
+        self.assertIn("--only", err)
+        self.assertIn("not a whole chain", err)
+
+    def test_an_undeclared_whole_chain_reports_the_missing_declaration_first(self):
+        result = subprocess.run([sys.executable, str(SMOKE / "smoke-l5-hyper3d.py"), "--live"],
+                                env={**ENV, **LIVE_SWITCHES}, capture_output=True, text=True, timeout=120)
+        self.assertEqual(result.returncode, 2)
+        self.assertIn("a real 3D call needs a declaration", result.stderr)
+
+    def test_a_selected_step_whose_endpoint_is_declared_runs_and_the_evidence_binds_it(self):
+        entry = {"id": "hyper3d-x/rodin", "provider": "hyper3d", "api": "api-v2", "endpoints": ["POST /rodin"], "status": "gap"}
+        code, out, err, evidence = self.run_chain(hyper3d, ["--only", "text"], [entry])
+        self.assertEqual((code, err), (1, ""))
+        self.assertIn("text -> POST /rodin", out)
+        self.assertEqual(evidence["live_declaration"], {"issue": 1004, "register_entries": ["hyper3d-x/rodin"]})
+        self.assertEqual(evidence["live_bound_steps"], {"text": "POST /rodin"})
+
+    def test_a_selected_step_whose_endpoint_is_not_declared_is_refused(self):
+        entry = {"id": "hyper3d-x/rodin", "provider": "hyper3d", "api": "api-v2", "endpoints": ["POST /rodin"], "status": "gap"}
+        code, out, err, _ = self.run_chain(hyper3d, ["--only", "text,texture"], [entry])
+        self.assertEqual(code, 2)
+        self.assertIn("step 'texture' sends POST /rodin_texture_only", err)
+        self.assertEqual(out, "")
+
+    def test_meshy_v1_entry_does_not_declare_a_v2_job(self):
+        v1 = {"id": "meshy-x/v1", "provider": "meshy", "api": "openapi-v1", "endpoints": ["POST /image-to-3d"], "status": "gap"}
+        v2 = dict(v1, id="meshy-x/v2", api="openapi-v2")
+        code, _, err, _ = self.run_chain(meshy, ["--only", "t25_image", "--seed", "t2i=a"], [v1])
+        self.assertEqual(code, 2)
+        self.assertIn("step 't25_image' sends POST /image-to-3d (v2)", err)
+        code, _, err, _ = self.run_chain(meshy, ["--only", "t25_image", "--seed", "t2i=a"], [v2])
+        self.assertEqual((code, err), (1, ""))
+
+    def test_the_2d_steps_of_a_selection_bind_nothing(self):
+        v2 = {"id": "meshy-x/v2", "provider": "meshy", "api": "openapi-v2", "endpoints": ["POST /image-to-3d"], "status": "gap"}
+        code, out, err, evidence = self.run_chain(meshy, ["--only", "t2i,i2i,t25_image"], [v2])
+        self.assertEqual((code, err), (1, ""))
+        self.assertEqual(evidence["live_bound_steps"], {"t25_image": "POST /image-to-3d"})
+
+    def test_a_tripo_step_binds_its_create_endpoint(self):
+        entry = {"id": "tripo-x/text", "provider": "tripo", "api": "v3", "endpoints": ["POST /generation/text-to-model"],
+                 "status": "constructed"}
+        code, _, err, evidence = self.run_chain(tripo, ["--only", "text_geo"], [entry])
+        self.assertEqual((code, err), (1, ""))
+        self.assertEqual(evidence["live_bound_steps"], {"text_geo": "POST /generation/text-to-model"})
+        code, _, err, _ = self.run_chain(tripo, ["--only", "text_geo,i2mv"], [entry])
+        self.assertEqual(code, 2)
+        self.assertIn("step 'i2mv' sends POST /generation/image-to-multiview", err)
+
+    def test_every_3d_step_of_the_three_chains_has_a_catalog_endpoint_some_register_entry_lists(self):
+        register = guard.load_register(guard.DEFAULT_REGISTER)
+        for module in (meshy, hyper3d, tripo):
+            for step in module.steps():
+                if step.capability in engine.TWO_D_CAPABILITIES:
+                    continue
+                found = engine.live_endpoint(step.offering)
+                self.assertIsNotNone(found, (module.NAME, step.name))
+                version, endpoint = found
+                self.assertTrue(any(entry["provider"] == module.PROVIDER and endpoint in entry["endpoints"]
+                                    and (not version or entry["api"].endswith(version)) for entry in register.values()),
+                                (module.NAME, step.name, found))
 
 
 if __name__ == "__main__":

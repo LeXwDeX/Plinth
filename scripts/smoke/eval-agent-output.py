@@ -637,10 +637,11 @@ def run(argv):
         print("no request selected", file=sys.stderr)
         return 2
     if needs_3d_declaration(selected, shape):
-        _, refusal = live_guard.check_arguments(args, os.environ)
+        declaration, refusal = live_guard.check_arguments(args, os.environ)
         if refusal:
             print(refusal + " (or select only 2D cases with --only)", file=sys.stderr)
             return 2
+        print(live_guard.ticket_note(declaration), flush=True)
     revision = subprocess.check_output(["git", "rev-parse", "HEAD"], cwd=REPO, text=True).strip()
     dirty = bool(subprocess.check_output(["git", "status", "--porcelain"], cwd=REPO, text=True).strip())
     refusal_records = []
