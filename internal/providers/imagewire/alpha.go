@@ -9,6 +9,7 @@ import (
 	_ "image/gif"
 	_ "image/jpeg"
 	"image/png"
+	"io"
 	"path"
 	"strings"
 
@@ -45,6 +46,11 @@ func flattenAlpha(data []byte, asset generation.InputAsset, p generation.Paramet
 		return data, asset, nil
 	}
 	if overFlattenPixels(config, policy) {
+		// A header that proves the picture opaque needs no compositing and no
+		// decoding, so the memory bound does not apply (#812).
+		if skipsPixelBound(config, format, func() (io.ReadCloser, error) { return io.NopCloser(bytes.NewReader(data)), nil }) {
+			return data, asset, nil
+		}
 		return nil, asset, fmt.Errorf("参数 %s 图片像素超过铺底上限", p.Name)
 	}
 	source, _, err := image.Decode(bytes.NewReader(data))
@@ -73,7 +79,8 @@ func flattenAlpha(data []byte, asset generation.InputAsset, p generation.Paramet
 }
 
 // overFlattenPixels is the alpha_flatten pixel bound: a non-JPEG source over
-// the declared max_pixels is never decoded for flattening.
+// the declared max_pixels is never decoded for flattening, and is refused
+// unless its header proves it opaque (skipsPixelBound).
 func overFlattenPixels(config image.Config, policy *schema.AlphaFlatten) bool {
 	return config.Width <= 0 || config.Height <= 0 || int64(config.Width) > policy.MaxPixels/int64(config.Height)
 }
@@ -98,7 +105,8 @@ func CheckInputLimits(
 // checkInputLimits refuses, before any request body is produced, a source the
 // encoder would refuse while writing the body (#801): a stored file over the
 // parameter's max_bytes (every asset is read under that bound), or a picture
-// over the alpha_flatten pixel bound. Those refusals used to fail inside the
+// over the alpha_flatten pixel bound unless its file header proves it opaque
+// (#812, header_opaque.go). Those refusals used to fail inside the
 // multipart pipe, where the HTTP client read them as a retryable transport
 // failure. It follows the rule that actually applies to this input: only
 // parameters that are sent, and for pixels only when alpha_flatten applies (no
@@ -146,6 +154,9 @@ func checkInputLimits(
 			config, format, err := imageHeader(ctx, resolver, asset)
 			if err != nil || format == "jpeg" || !overFlattenPixels(config, policy) {
 				continue // flattenAlpha reports what the header cannot tell.
+			}
+			if skipsPixelBound(config, format, func() (io.ReadCloser, error) { return resolver.Open(ctx, asset) }) {
+				continue // The header proves it opaque: sent as stored, never decoded (#812).
 			}
 			if config.Width <= 0 || config.Height <= 0 {
 				// An empty picture is not over the limit; it cannot be sent.
