@@ -11,111 +11,87 @@ import (
 	"math"
 )
 
-// The subject of every fake 2D picture (#970).
+// The subject of every fake 2D picture (#970, #979).
 //
 // The fake used to answer one dark rectangle on a white ground. A real chat
 // model that looks at it with inspect_image reads a flat block, calls it a
 // blank or failed picture and draws again, which inflates the number of 2D
 // tasks of a reply and makes the one-task-per-reply behaviour impossible to
-// observe. The picture is now a small studio shot of a toy mannequin: a soft
-// vertical backdrop and one shaded, front-facing figure in an A-pose, centered
-// with margins, with limbs apart, no ground shadow and no text, so the same
-// picture also passes the 3d_input checklist (plain background, one complete
-// subject that does not touch the edge) at the usual aspect ratios (21:9 to
-// 1:8); wider than about 3.5:1 or taller than about 1:8 the subject falls below
-// the 5% share of that checklist.
+// observe. #970 answered with a toy mannequin; the same model then compared it
+// with the request ("draw an elephant"), called an unrelated person a
+// placeholder and drew again (#979). The picture is therefore one featureless
+// solid: a matte sphere lit from the upper left, in a single muted clay tone
+// on a soft vertical backdrop, centered with margins, with no limbs, face,
+// clothes, ground shadow or text. A sphere names no creature or object that a request
+// could contradict, while its shading still reads as a lit volume, not as a
+// blank block. It is one complete subject on a plain background that does not
+// touch the edge, so it passes the delivery and 3d_input checklists from about
+// 1:10 (tall) to about 7:1 (wide), 21:9 and 1:8 included; beyond that the
+// subject falls below the 5% share of the 3d_input checklist.
 //
-// It is drawn from signed distances of a few capsules, so it needs no assets
+// It is drawn from the signed distance of one capsule, so it needs no assets
 // and no dependencies, scales to any size and aspect ratio, and is a pure
 // function of the PictureSpec: the same spec answers the same bytes. The
-// silhouette depends on the size only; a variant changes the clothes colours
-// alone, so n>1 candidates differ byte for byte while a silhouette comparison
-// of two of them agrees. A PNG's rows are rendered, filtered and deflated one
-// at a time, so it needs no pixel buffer; a JPEG is rendered a row pair at a
-// time into the YCbCr planes the standard encoder takes, its one full-size
-// buffer (about 1.5 bytes a pixel).
+// silhouette depends on the size only; a variant changes the clay tone alone,
+// so n>1 candidates differ byte for byte while a silhouette comparison of two
+// of them agrees. A PNG's rows are rendered, filtered and deflated one at a
+// time, so it needs no pixel buffer; a JPEG is rendered a row pair at a time
+// into the YCbCr planes the standard encoder takes, its one full-size buffer
+// (about 1.5 bytes a pixel).
 
-// The figure is mirror symmetric except for one detail: the right hand sits
-// 0.009 figure heights further out. The three- and four-view consistency check
-// (internal/imageinspect CompareMirror) crops the silhouette to its box and
-// samples it onto a 64 x 64 grid at the left edge of each cell, so even an
-// exactly symmetric silhouette overlaps its own mirror image by only about 0.89
-// (a one-cell shift); the Schema accepts a view only when the unmirrored overlap
-// does not beat the mirrored one by more than 0.1, and the fake answers the
-// same picture for every view. Widening the right side by half a cell of that
-// grid puts the sample points symmetric about the axis, and the mirrored
-// overlap reaches 0.99 at every size (internal/threeview/fake_views_970_test.go).
+// The solid is exactly mirror symmetric. The three- and four-view consistency
+// check (internal/imageinspect CompareMirror) samples the silhouette onto a
+// 64 x 64 grid at the left edge of each cell, which shifts a mirrored copy by
+// one cell; the Schema accepts a view only when the unmirrored overlap does not
+// beat the mirrored one by more than 0.1, and the fake answers the same picture
+// for every view. A narrow figure lost about 0.11 to that shift and needed a
+// lopsided detail (the mannequin's right hand, #970); a round, wide silhouette
+// loses a few hundredths and passes as it is (internal/threeview
+// fake_views_970_test.go).
 
 // figurePart is one shaded capsule (a segment with a radius, in units of the
-// figure height measured from the figure's top centre) and the material it is
-// made of.
+// solid's diameter measured from its top centre).
 type figurePart struct {
 	ax, ay, bx, by, radius float64
-	material               int
 }
 
-const (
-	materialSkin = iota
-	materialShirt
-	materialPants
-	materialShoes
-	materialCount
-)
+// figureParts is the solid: one sphere. Coordinates are x from the vertical
+// axis (right is positive) and y down from the top, both in diameters; the box
+// is x -0.5..0.5, y 0..1.
+var figureParts = []figurePart{{0, 0.5, 0, 0.5, 0.5}}
 
-// figureParts is the mannequin: head, neck, torso, hips, and per side an upper
-// arm, a forearm, a hand, an upper leg, a lower leg and a foot. Coordinates are
-// x from the vertical axis (right is positive) and y down from the top, both in
-// figure heights; the box is x -0.294..0.303 (the right hand's 0.009, see
-// above), y 0.005..0.99.
-var figureParts = func() []figurePart {
-	parts := []figurePart{
-		{0, 0.090, 0, 0.090, 0.085, materialSkin},  // head
-		{0, 0.165, 0, 0.195, 0.040, materialSkin},  // neck
-		{0, 0.255, 0, 0.400, 0.125, materialShirt}, // torso
-		{0, 0.440, 0, 0.470, 0.110, materialPants}, // hips
-	}
-	for _, side := range []float64{-1, 1} {
-		parts = append(parts,
-			figurePart{side * 0.125, 0.225, side * 0.195, 0.335, 0.048, materialShirt},                                  // upper arm
-			figurePart{side * 0.195, 0.335, side * 0.245, 0.440, 0.042, materialSkin},                                   // forearm
-			figurePart{side*0.250 + (side+1)/2*0.009, 0.465, side*0.250 + (side+1)/2*0.009, 0.465, 0.044, materialSkin}, // hand
-			figurePart{side * 0.068, 0.480, side * 0.078, 0.690, 0.062, materialPants},                                  // upper leg
-			figurePart{side * 0.078, 0.690, side * 0.086, 0.900, 0.054, materialPants},                                  // lower leg
-			figurePart{side * 0.092, 0.950, side * 0.140, 0.950, 0.040, materialShoes},                                  // foot
-		)
-	}
-	return parts
-}()
-
-// outfits are the shirt and pants colours of a variant; skin and shoes stay.
-var outfits = [...][2][3]float64{
-	{{46, 134, 171}, {58, 66, 90}},
-	{{200, 70, 60}, {60, 64, 72}},
-	{{84, 160, 92}, {92, 70, 50}},
-	{{220, 160, 50}, {50, 80, 130}},
-	{{140, 90, 170}, {50, 50, 60}},
-	{{60, 150, 150}, {120, 60, 60}},
-	{{230, 120, 60}, {70, 90, 70}},
-	{{90, 110, 200}, {80, 80, 80}},
-	{{180, 60, 120}, {40, 60, 90}},
-	{{100, 170, 60}, {70, 50, 100}},
-	{{210, 190, 70}, {90, 60, 60}},
-	{{70, 170, 200}, {110, 70, 40}},
-	// Sixteen outfits cover the largest n of a fake (Seedream 4.0 group
+// tones are the clay tones of a variant (RGB of the unshaded surface): muted
+// mid tones, dark enough that the highlight (1.1 times the tone) stays far from
+// the backdrop and bright enough that the shaded side stays far from black, so
+// the subject mask is the solid and nothing else.
+var tones = [...][3]float64{
+	{150, 138, 124},
+	{140, 146, 158},
+	{150, 124, 118},
+	{128, 146, 128},
+	{156, 142, 112},
+	{134, 126, 150},
+	{120, 144, 148},
+	{158, 130, 108},
+	{142, 150, 120},
+	{150, 128, 140},
+	{118, 132, 156},
+	{152, 150, 138},
+	// Sixteen tones cover the largest n of a fake (Seedream 4.0 group
 	// generation answers up to 15 pictures under one mark), so no two pictures of
 	// one answer repeat the same bytes.
-	{{190, 100, 40}, {40, 70, 60}},
-	{{120, 60, 160}, {100, 90, 60}},
-	{{40, 120, 90}, {90, 50, 80}},
-	{{200, 80, 140}, {60, 90, 110}},
+	{136, 120, 112},
+	{124, 150, 136},
+	{146, 134, 160},
+	{160, 148, 124},
 }
 
-// outfitIndex is the outfit of a variant. The variant can come from a request
-// path (the Meshy artifact name), so it may be any int. Negating the remainder
+// toneIndex is the tone of a variant. The variant can come from a request path
+// (the Meshy artifact name), so it may be any int. Negating the remainder
 // rather than the variant keeps math.MinInt (whose negation is itself) inside
 // the table; for every other value it is the same as |variant| % len.
-func outfitIndex(variant int) int {
-	index := variant % len(outfits)
+func toneIndex(variant int) int {
+	index := variant % len(tones)
 	if index < 0 {
 		index = -index
 	}
@@ -123,11 +99,9 @@ func outfitIndex(variant int) int {
 }
 
 var (
-	skinColour  = [3]float64{224, 176, 128}
-	shoesColour = [3]float64{58, 52, 50}
 	// The backdrop is a soft vertical gradient. Its border colour spread is
-	// about 9, far inside the 3d_input limit of 32, and every material stays far
-	// from it, so the subject mask is the mannequin and nothing else.
+	// about 9, far inside the 3d_input limit of 32, and every tone stays far
+	// from it.
 	backdropTop    = [3]float64{240, 241, 244}
 	backdropBottom = [3]float64{226, 228, 233}
 	// lightDirection points at the light (towards the viewer, from the upper
@@ -135,42 +109,38 @@ var (
 	lightX, lightY, lightZ = -0.4511, -0.5514, 0.7018
 )
 
-// figureShape is the mannequin laid out for one picture size and variant.
+// figureShape is the solid laid out for one picture size and variant.
 type figureShape struct {
 	width, height int
-	scale         float64 // figure height in pixels
-	centre, top   float64 // pixel x of the axis, pixel y of the figure top
+	scale         float64 // solid diameter in pixels
+	centre, top   float64 // pixel x of the axis, pixel y of the solid top
 	transparent   bool
-	colours       [materialCount][3]float64
+	tone          [3]float64
 	// parts are the capsules in pixels with the pixel box they can reach.
 	parts []pixelPart
 }
 
 type pixelPart struct {
 	ax, ay, bx, by, radius float64
-	material               int
 	x0, x1, y0, y1         int // inclusive, clamped to the picture, one pixel of margin
 }
 
 func newFigureShape(spec PictureSpec) *figureShape {
 	width, height := spec.Width, spec.Height
-	// The figure is 80% of the height, or narrower pictures give way to the
-	// width so the arms keep a margin.
-	scale := math.Min(0.80*float64(height), 1.25*float64(width))
+	// The diameter is 70% of the height, or 80% of the width where that is
+	// smaller (pictures narrower than 7:8), so the solid keeps a margin to
+	// every edge.
+	scale := math.Min(0.70*float64(height), 0.80*float64(width))
 	shape := &figureShape{
 		width: width, height: height, scale: scale, transparent: spec.Transparent,
 		centre: float64(width) / 2, top: (float64(height) - scale) / 2,
 	}
-	outfit := outfits[outfitIndex(spec.Variant)]
-	shape.colours[materialSkin] = skinColour
-	shape.colours[materialShirt] = outfit[0]
-	shape.colours[materialPants] = outfit[1]
-	shape.colours[materialShoes] = shoesColour
+	shape.tone = tones[toneIndex(spec.Variant)]
 	for _, part := range figureParts {
 		pixel := pixelPart{
 			ax: shape.centre + part.ax*scale, ay: shape.top + part.ay*scale,
 			bx: shape.centre + part.bx*scale, by: shape.top + part.by*scale,
-			radius: part.radius * scale, material: part.material,
+			radius: part.radius * scale,
 		}
 		reach := pixel.radius + 1
 		pixel.x0 = max(0, int(math.Floor(math.Min(pixel.ax, pixel.bx)-reach)))
@@ -243,7 +213,7 @@ func (shape *figureShape) renderRow(y int, row []byte, active []pixelPart) []pix
 			distance := math.Sqrt(dx*dx + dy*dy)
 			if signed := distance - part.radius; signed < best {
 				best, owner = signed, part
-				// The surface normal of the round limb at this pixel: the
+				// The surface normal of the round solid at this pixel: the
 				// sideways component grows to the rim, the rest faces us.
 				if distance > 0 {
 					k := math.Min(distance/part.radius, 1)
@@ -263,7 +233,7 @@ func (shape *figureShape) renderRow(y int, row []byte, active []pixelPart) []pix
 		}
 		light := math.Max(0, ratioX*lightX+ratioY*lightY+ratioZ*lightZ)
 		shade := 0.42 + 0.68*light
-		base := shape.colours[owner.material]
+		base := shape.tone
 		var lit [3]float64
 		for channel := range lit {
 			lit[channel] = math.Min(255, base[channel]*shade)

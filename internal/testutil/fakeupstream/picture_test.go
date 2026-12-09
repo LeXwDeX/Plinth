@@ -7,6 +7,7 @@ import (
 	_ "image/jpeg"
 	_ "image/png"
 	"math"
+	"sort"
 	"testing"
 
 	"github.com/LeXwDeX/Plinth/internal/imageinspect"
@@ -60,7 +61,10 @@ func TestPictureHasTheRequestedSize(t *testing.T) {
 // the 3d_input checklist (one complete subject on a plain background) and the
 // consistency measures of the three-view step.
 func TestPicturePassesTheChecklistsAtEverySize(t *testing.T) {
-	for _, size := range [][2]int{{64, 64}, {2048, 2048}, {1536, 1152}, {1376, 768}, {768, 1376}, {1820, 1024}} {
+	for _, size := range [][2]int{{64, 64}, {2048, 2048}, {1536, 1152}, {1376, 768}, {768, 1376}, {1820, 1024},
+		// The usual extremes the docs name (21:9 and 1:8) and the outer limits
+		// figure.go states (about 7:1 wide and 1:10 tall).
+		{2352, 1008}, {128, 1024}, {7168, 1024}, {128, 1280}} {
 		file, err := fakeupstream.Picture(fakeupstream.PictureSpec{Format: "png", Width: size[0], Height: size[1]})
 		if err != nil {
 			t.Fatal(err)
@@ -84,38 +88,164 @@ func TestPicturePassesTheChecklistsAtEverySize(t *testing.T) {
 
 // #970: a real chat model read the old picture (one dark rectangle on white,
 // or six flat colour blocks) as a blank or failed one and drew again. The
-// picture now has a shaded figure of several materials on a soft backdrop; the
-// test pins what a flat block lacks: many distinct colours, a backdrop that
-// changes from top to bottom, and a subject of several colour families.
+// picture is a shaded solid on a soft backdrop; the test pins what a flat block
+// lacks: many distinct colours, a backdrop that changes from top to bottom, and
+// a subject whose brightness follows a lit volume.
 func TestPictureIsNotAFlatBlock(t *testing.T) {
 	file, err := fakeupstream.Picture(fakeupstream.PictureSpec{Format: "png", Width: 1024, Height: 1024})
 	if err != nil {
 		t.Fatal(err)
 	}
 	picture, _ := decode(t, file.Data)
-	all, family := map[[3]uint8]bool{}, map[[3]uint8]bool{}
+	all := map[[3]uint8]bool{}
 	for y := 0; y < 1024; y += 4 {
 		for x := 0; x < 1024; x += 4 {
 			c := color.NRGBAModel.Convert(picture.At(x, y)).(color.NRGBA)
 			all[[3]uint8{c.R, c.G, c.B}] = true
-			// A coarse colour family: the dominant channel and the brightness band.
-			family[[3]uint8{c.R >> 6, c.G >> 6, c.B >> 6}] = true
 		}
 	}
-	if len(all) < 500 {
+	if len(all) < 300 {
 		t.Fatalf("the picture has %d distinct colours, a flat block has a handful", len(all))
-	}
-	if len(family) < 6 {
-		t.Fatalf("the picture has %d colour families, want a figure of several materials", len(family))
 	}
 	top := color.NRGBAModel.Convert(picture.At(8, 8)).(color.NRGBA)
 	bottom := color.NRGBAModel.Convert(picture.At(8, 1015)).(color.NRGBA)
 	if top == bottom {
 		t.Fatal("the backdrop does not change from top to bottom")
 	}
+	// A lit volume runs from a dark shaded side to a bright highlight.
+	low, high := 255.0, 0.0
+	for y := 0; y < 1024; y += 2 {
+		for x := 0; x < 1024; x += 2 {
+			c := color.NRGBAModel.Convert(picture.At(x, y)).(color.NRGBA)
+			if c.R > 200 && c.G > 200 && c.B > 200 {
+				continue // the backdrop
+			}
+			luma := 0.299*float64(c.R) + 0.587*float64(c.G) + 0.114*float64(c.B)
+			low, high = math.Min(low, luma), math.Max(high, luma)
+		}
+	}
+	if high-low < 60 {
+		t.Fatalf("the subject brightness spans %.0f..%.0f, a shaded volume spans far more", low, high)
+	}
 }
 
-// A variant changes the clothes colours only: two candidates differ in bytes
+// #979: a real chat model compares the sample with the request. The toy
+// mannequin of #970 was never what anybody asked for ("draw an elephant"), so
+// the model called it an unrelated placeholder and drew again, which inflated
+// the 2D task count of the first reply. The sample is now one featureless solid:
+// a convex blob with no limbs, no face, no clothes and one material, near
+// square, so it names no creature or object that a request could contradict.
+// The test reads the subject off a transparent PNG (alpha is the subject mask)
+// and pins exactly those properties; the mannequin fails every one of them.
+func TestPictureSubjectIsNeutral(t *testing.T) {
+	for _, size := range [][2]int{{1024, 1024}, {1536, 1152}, {768, 1376}, {1820, 1024}} {
+		file, err := fakeupstream.Picture(fakeupstream.PictureSpec{Format: "png", Width: size[0], Height: size[1], Transparent: true})
+		if err != nil {
+			t.Fatal(err)
+		}
+		picture, _ := decode(t, file.Data)
+		bounds := picture.Bounds()
+		// Per row: the leftmost and rightmost subject pixel, and the pixels
+		// between them that are not subject (a hole or a notch).
+		type run struct{ left, right int }
+		rows := map[int]run{}
+		count, gaps := 0, 0
+		var mean [3]float64
+		var interior [][3]float64
+		x0, y0, x1, y1 := bounds.Dx(), bounds.Dy(), -1, -1
+		for y := 0; y < bounds.Dy(); y++ {
+			r := run{left: -1, right: -1}
+			for x := 0; x < bounds.Dx(); x++ {
+				c := color.NRGBAModel.Convert(picture.At(x, y)).(color.NRGBA)
+				if c.A < 128 {
+					continue
+				}
+				if r.left < 0 {
+					r.left = x
+				}
+				if r.right >= 0 && x != r.right+1 {
+					gaps++
+				}
+				r.right = x
+				count++
+				x0, y0, x1, y1 = min(x0, x), min(y0, y), max(x1, x), max(y1, y)
+				if c.A == 255 {
+					sum := float64(c.R) + float64(c.G) + float64(c.B)
+					chroma := [3]float64{float64(c.R) / sum, float64(c.G) / sum, float64(c.B) / sum}
+					interior = append(interior, chroma)
+					for i := range mean {
+						mean[i] += chroma[i]
+					}
+				}
+			}
+			if r.left >= 0 {
+				rows[y] = r
+			}
+		}
+		if count == 0 || len(interior) == 0 {
+			t.Fatalf("%v: no subject", size)
+		}
+		// Convex: the subject fills the convex hull of its row extremes.
+		var points [][2]float64
+		for y, r := range rows {
+			points = append(points, [2]float64{float64(r.left), float64(y)}, [2]float64{float64(r.right + 1), float64(y)},
+				[2]float64{float64(r.left), float64(y + 1)}, [2]float64{float64(r.right + 1), float64(y + 1)})
+		}
+		hull := convexHullArea(points)
+		if solidity := float64(count) / hull; solidity < 0.97 || gaps > 0 {
+			t.Fatalf("%v: subject fills %.3f of its convex hull with %d gaps; a figure with limbs fills far less", size, solidity, gaps)
+		}
+		// One material: every opaque pixel has the colour balance of the mean.
+		for i := range mean {
+			mean[i] /= float64(len(interior))
+		}
+		for _, chroma := range interior {
+			for i := range chroma {
+				if math.Abs(chroma[i]-mean[i]) > 0.03 {
+					t.Fatalf("%v: a subject pixel has colour balance %v against mean %v; the subject must be one material", size, chroma, mean)
+				}
+			}
+		}
+		// Not a standing figure: the box is near square.
+		if ratio := float64(x1-x0+1) / float64(y1-y0+1); ratio < 0.95 || ratio > 1.05 {
+			t.Fatalf("%v: subject box ratio %.2f; a standing figure is far from square", size, ratio)
+		}
+	}
+}
+
+// convexHullArea is the area of the convex hull of points (monotone chain).
+func convexHullArea(points [][2]float64) float64 {
+	sort.Slice(points, func(i, j int) bool {
+		if points[i][0] != points[j][0] {
+			return points[i][0] < points[j][0]
+		}
+		return points[i][1] < points[j][1]
+	})
+	cross := func(o, a, b [2]float64) float64 { return (a[0]-o[0])*(b[1]-o[1]) - (a[1]-o[1])*(b[0]-o[0]) }
+	var hull [][2]float64
+	for _, p := range points {
+		for len(hull) >= 2 && cross(hull[len(hull)-2], hull[len(hull)-1], p) <= 0 {
+			hull = hull[:len(hull)-1]
+		}
+		hull = append(hull, p)
+	}
+	lower := len(hull) + 1
+	for i := len(points) - 2; i >= 0; i-- {
+		p := points[i]
+		for len(hull) >= lower && cross(hull[len(hull)-2], hull[len(hull)-1], p) <= 0 {
+			hull = hull[:len(hull)-1]
+		}
+		hull = append(hull, p)
+	}
+	area := 0.0
+	for i := range hull {
+		next := hull[(i+1)%len(hull)]
+		area += hull[i][0]*next[1] - next[0]*hull[i][1]
+	}
+	return math.Abs(area) / 2
+}
+
+// A variant changes the tone of the solid only: two candidates differ in bytes
 // but their silhouettes (box, subject share) agree, which is what the
 // three-view consistency checks measure.
 func TestVariantsKeepTheSilhouette(t *testing.T) {
@@ -163,7 +293,7 @@ func TestPictureIsDeterministicAndVariantsDiffer(t *testing.T) {
 		}
 	}
 	// A variant from a request path can be any int (a Meshy artifact name): it
-	// wraps onto the outfit table without a panic, also for math.MinInt, and
+	// wraps onto the tone table without a panic, also for math.MinInt, and
 	// answers the bytes of the variant it wraps to.
 	for _, tc := range []struct{ variant, same int }{
 		{16, 0}, {17, 1}, {-1, 1}, {-17, 1}, {math.MinInt, 0}, {math.MaxInt, 15},
