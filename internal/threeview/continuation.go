@@ -505,7 +505,11 @@ func (s *Service) continueRejected(ctx context.Context, run skillrun.Run, step s
 	// rejected attempt, with its picture and reasons on the card, and the
 	// person's 「重试」 there redraws it. A prediction that cannot be made here
 	// (no frozen input stored, or it cannot be read) falls through: the restart
-	// and the prediction in submitView decide as before.
+	// and the prediction in submitView decide as before. Should the quote change
+	// between the rejected attempt and now, the two predictions can differ either
+	// way: the restart may still stop at submitView (the picture is gone, as
+	// before #976), or this one may hold a redraw the new quote would approve
+	// (one extra click on 「重试」); both are rare and neither spends anything.
 	if step.PreparedInputID != "" {
 		prediction, err := s.predictSeriesStep(ctx, run, step.PreparedInputID, basis)
 		if err == nil && !prediction.AutoApproved {
