@@ -166,28 +166,32 @@ func TestMeshy329SmartTopologyTextTo3DWire(t *testing.T) {
 }
 
 func TestMeshy329SmartTopologyImageTo3DWire(t *testing.T) {
-	upstream := newUpgradeUpstream(t)
+	// #943: the v2 create goes to the shared Meshy fake, which refuses a body
+	// the v2 Image to 3D page documents as a 400.
+	upstream := newPostRecorder(t)
 	taskCatalog, offering := upgradeOffering(t, "meshy/meshy-t2.5/image-to-3d", upstream.server)
 	_, input, err := taskCatalog.Normalize(offering.Capability, offering.ID, consented(t, offering, json.RawMessage(`{"reference_assets":["asset-input"],"target_polycount":8000}`)))
 	if err != nil {
 		t.Fatal(err)
 	}
-	image := []byte("\x89PNG\r\n\x1a\nreference")
-	adapter := newMeshyAdapter(t, meshy.Config{BaseURL: upstream.server.URL, APIKey: "test", HTTPClient: upstream.server.Client(), InputAssets: memoryInputAssets{content: image}})
+	image := testPNG(t, 32, 32)
+	adapter := newMeshyAdapter(t, meshy.Config{BaseURL: upstream.server.URL + "/meshy", APIKey: "test", HTTPClient: upstream.server.Client(), InputAssets: memoryInputAssets{content: image}})
 	if _, err := adapter.Start(context.Background(), generation.StartRequest{
 		Offering: offering, Input: input,
 		InputAssets: map[string][]generation.InputAsset{"reference_assets": {{ID: "asset-input", MediaType: "image/png"}}},
 	}); err != nil {
-		t.Fatal(err)
+		t.Fatalf("the fake refused the create: %v", err)
 	}
-	body := upstream.bodies("/openapi/v1/image-to-3d")[0]
-	if body["ai_model"] != "meshy-t2.5" || body["model_type"] != "smart-topology" || body["target_polycount"] != float64(8000) ||
+	body := upstream.bodies("/meshy/openapi/v2/image-to-3d")[0]
+	// v2 has no model_type: ai_model names the Smart Topology mesh model and
+	// texture_model the texture model (#943).
+	if body["ai_model"] != "meshy-t2.5" || body["texture_model"] != "meshy-7" || body["target_polycount"] != float64(8000) ||
 		body["texture_resolution"] != "8k" || body["should_texture"] != true || body["enable_pbr"] != true ||
 		body["image_url"] != "data:image/png;base64,"+base64.StdEncoding.EncodeToString(image) {
 		t.Fatalf("image to 3d body = %#v", body)
 	}
 	// image_enhancement and remove_lighting return 400 with Smart Topology.
-	assertAbsent(t, "Smart Topology image to 3D", body, "topology", "should_remesh", "geometry_resolution", "image_enhancement",
+	assertAbsent(t, "Smart Topology image to 3D", body, "model_type", "topology", "should_remesh", "geometry_resolution", "image_enhancement",
 		"remove_lighting", "image_urls", "reference_assets")
 	assertNoDeprecatedFields(t, taskCatalog, "image-to-3d", body)
 	if _, _, err := taskCatalog.Normalize(offering.Capability, offering.ID, consented(t, offering, json.RawMessage(`{"reference_assets":["asset-input"],"target_polycount":30001}`))); err == nil {
@@ -196,7 +200,7 @@ func TestMeshy329SmartTopologyImageTo3DWire(t *testing.T) {
 }
 
 func TestMeshy329MultiImageSendsTextureImageURLs(t *testing.T) {
-	upstream := newUpgradeUpstream(t)
+	upstream := newPostRecorder(t)
 	taskCatalog, offering := upgradeOffering(t, "meshy/meshy-7.1-multiview/image-to-3d", upstream.server)
 	_, input, err := taskCatalog.Normalize(offering.Capability, offering.ID, json.RawMessage(
 		`{"reference_assets":["view-front","view-back"],"texture_assets":["texture-front"],"authorize_extra_credits":true}`))
@@ -204,10 +208,10 @@ func TestMeshy329MultiImageSendsTextureImageURLs(t *testing.T) {
 		t.Fatal(err)
 	}
 	store := multiImageInputStore{
-		"view-front": []byte("\x89PNG\r\n\x1a\nfront"), "view-back": []byte("\x89PNG\r\n\x1a\nback"),
+		"view-front": testPNG(t, 32, 32), "view-back": testPNG(t, 33, 33),
 		"texture-front": testPNG(t, 32, 32),
 	}
-	adapter := newMeshyAdapter(t, meshy.Config{BaseURL: upstream.server.URL, APIKey: "test", HTTPClient: upstream.server.Client(), InputAssets: store})
+	adapter := newMeshyAdapter(t, meshy.Config{BaseURL: upstream.server.URL + "/meshy", APIKey: "test", HTTPClient: upstream.server.Client(), InputAssets: store})
 	if _, err := adapter.Start(context.Background(), generation.StartRequest{
 		OwnerID: "owner", Offering: offering, Input: input,
 		InputAssets: map[string][]generation.InputAsset{
@@ -217,12 +221,12 @@ func TestMeshy329MultiImageSendsTextureImageURLs(t *testing.T) {
 	}); err != nil {
 		t.Fatal(err)
 	}
-	body := upstream.bodies("/openapi/v1/multi-image-to-3d")[0]
+	body := upstream.bodies("/meshy/openapi/v2/multi-image-to-3d")[0]
 	wantTexture := []any{"data:image/png;base64," + base64.StdEncoding.EncodeToString(store["texture-front"])}
 	if !reflect.DeepEqual(body["texture_image_urls"], wantTexture) {
 		t.Fatalf("texture_image_urls = %#v", body["texture_image_urls"])
 	}
-	if images, _ := body["image_urls"].([]any); len(images) != 2 || body["ai_model"] != "meshy-7.1" {
+	if images, _ := body["image_urls"].([]any); len(images) != 2 || body["ai_model"] != "meshy-7.1" || body["texture_model"] != "meshy-7" {
 		t.Fatalf("multi-image body = %#v", body)
 	}
 	assertAbsent(t, "multi-image", body, "texture_assets", "texture_image_url", "texture_prompt", "reference_assets")
@@ -368,10 +372,10 @@ func TestMeshy329MultiImageTextureImagesSchemaContract(t *testing.T) {
 		"over 20 MB":  func(o *generation.Offering) { o.Parameters[textureIndex].MaxBytes = 20_000_001 },
 		"gif":         func(o *generation.Offering) { o.Parameters[textureIndex].MediaTypes = []string{"image/gif"} },
 		"meshy-6 model": func(o *generation.Offering) {
-			o.ProviderOptions = json.RawMessage(`{"endpoint":"multi-image-to-3d","api_version":"v1","model_parameter":"ai_model","model_parameter_value":"meshy-6","result_assets":[{"path":"model_urls","role":"model","mode":"map"}]}`)
+			o.ProviderOptions = json.RawMessage(`{"endpoint":"multi-image-to-3d","api_version":"v2","task_endpoint":"tasks","task_type":"multi-image-to-3d","model_parameter":"ai_model","model_parameter_value":"meshy-6","result_assets":[{"path":"output.model_urls","role":"model","mode":"map"}]}`)
 		},
 		"latest model": func(o *generation.Offering) {
-			o.ProviderOptions = json.RawMessage(`{"endpoint":"multi-image-to-3d","api_version":"v1","model_parameter":"ai_model","model_parameter_value":"latest","result_assets":[{"path":"model_urls","role":"model","mode":"map"}]}`)
+			o.ProviderOptions = json.RawMessage(`{"endpoint":"multi-image-to-3d","api_version":"v2","task_endpoint":"tasks","task_type":"multi-image-to-3d","model_parameter":"ai_model","model_parameter_value":"latest","result_assets":[{"path":"output.model_urls","role":"model","mode":"map"}]}`)
 		},
 		"texture prompt": func(o *generation.Offering) {
 			o.Parameters = append(o.Parameters, generation.Parameter{Name: "texture_prompt", Type: "text"})
@@ -392,23 +396,23 @@ func TestMeshy329MultiImageTextureImagesSchemaContract(t *testing.T) {
 // Multi-Image to 3D. A request with more pictures than that is refused before
 // anything is sent, whatever its Offering snapshot declares.
 func TestMeshy329SingleImageTo3DSendsOneImageURLOnly(t *testing.T) {
-	image := []byte("\x89PNG\r\n\x1a\nreference")
+	image := testPNG(t, 32, 32)
 	for _, id := range []generation.OfferingID{"meshy/meshy-7.1/image-to-3d", "meshy/meshy-t2.5/image-to-3d"} {
 		t.Run(string(id), func(t *testing.T) {
-			upstream := newUpgradeUpstream(t)
+			upstream := newPostRecorder(t)
 			taskCatalog, offering := upgradeOffering(t, id, upstream.server)
 			_, input, err := taskCatalog.Normalize(offering.Capability, offering.ID, consented(t, offering, json.RawMessage(`{"reference_assets":["asset-a"]}`)))
 			if err != nil {
 				t.Fatal(err)
 			}
-			adapter := newMeshyAdapter(t, meshy.Config{BaseURL: upstream.server.URL, APIKey: "test", HTTPClient: upstream.server.Client(), InputAssets: memoryInputAssets{content: image}})
+			adapter := newMeshyAdapter(t, meshy.Config{BaseURL: upstream.server.URL + "/meshy", APIKey: "test", HTTPClient: upstream.server.Client(), InputAssets: memoryInputAssets{content: image}})
 			if _, err := adapter.Start(context.Background(), generation.StartRequest{
 				Offering: offering, Input: input,
 				InputAssets: map[string][]generation.InputAsset{"reference_assets": {{ID: "asset-a", MediaType: "image/png"}}},
 			}); err != nil {
 				t.Fatal(err)
 			}
-			body := upstream.bodies("/openapi/v1/image-to-3d")[0]
+			body := upstream.bodies("/meshy/openapi/v2/image-to-3d")[0]
 			if body["image_url"] != "data:image/png;base64,"+base64.StdEncoding.EncodeToString(image) {
 				t.Fatalf("image_url = %v", body["image_url"])
 			}
@@ -423,7 +427,7 @@ func TestMeshy329SingleImageTo3DSendsOneImageURLOnly(t *testing.T) {
 			if !errors.As(err, &providerErr) || providerErr.Failure == nil || providerErr.Failure.Class != generation.FailureInvalidInput {
 				t.Fatalf("two pictures: %v", err)
 			}
-			if posts := upstream.bodies("/openapi/v1/image-to-3d"); len(posts) != 1 {
+			if posts := upstream.bodies("/meshy/openapi/v2/image-to-3d"); len(posts) != 1 {
 				t.Fatalf("two pictures reached Meshy: %d posts", len(posts))
 			}
 		})

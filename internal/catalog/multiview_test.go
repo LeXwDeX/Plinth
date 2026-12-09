@@ -120,7 +120,7 @@ func TestMeshyMultiviewDeclaresExactDeliveryMIMEForEveryModelSlot(t *testing.T) 
 		}
 		matched := 0
 		for _, candidate := range options.ResultAssets {
-			if candidate.Path != "model_urls."+output.Variant {
+			if candidate.Path != "output.model_urls."+output.Variant {
 				continue
 			}
 			matched++

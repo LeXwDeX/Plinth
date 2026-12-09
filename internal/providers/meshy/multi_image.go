@@ -2,6 +2,7 @@ package meshy
 
 import (
 	"context"
+	"encoding/json"
 	"errors"
 	"fmt"
 	"slices"
@@ -12,6 +13,10 @@ import (
 )
 
 const multiImageEndpoint = "multi-image-to-3d"
+
+// multiImageModelURLs is where a v2 task object holds the exported files
+// (https://docs.meshy.ai/api/v2/multi-image-to-3d, read 2026-12-09, #943).
+const multiImageModelURLs = "output.model_urls"
 
 // multiImageSourceParameters locates the two schema-declared, mutually
 // exclusive source forms accepted by Meshy's multi-image endpoint.
@@ -39,8 +44,11 @@ func validateMultiImageOffering(offering generation.Offering, options wireOption
 	if offering.Capability != generation.ImageTo3D || offering.IdempotentSubmission {
 		return errors.New("multi-image-to-3d requires non-idempotent image-to-3d submission")
 	}
-	if options.APIVersion != "v1" || options.ModelParameter != "ai_model" {
-		return errors.New("multi-image-to-3d requires API v1 and the ai_model field")
+	// v1 stops on 2027-03-15 (#835): the Offering creates on v2 and reads the
+	// unified task object, whose type is multi-image-to-3d.
+	if options.APIVersion != "v2" || strings.TrimSpace(options.TaskEndpoint) != "tasks" ||
+		options.TaskType != multiImageEndpoint || options.ModelParameter != "ai_model" {
+		return errors.New("multi-image-to-3d requires API v2 on the tasks route (task_type multi-image-to-3d) and the ai_model field")
 	}
 	modelValue := strings.TrimSpace(options.ModelParameterValue)
 	if modelValue == "" {
@@ -60,12 +68,12 @@ func validateMultiImageOffering(offering generation.Offering, options wireOption
 		}
 		// 历史 Offering 用单个 map 投影交付全部格式；新 Offering 为每个精确槽位
 		// 声明标量投影和 MIME，避免依赖 CDN 标签与宿主机 MIME 表。
-		if projection.Mode == "map" && projection.Path == "model_urls" {
+		if projection.Mode == "map" && projection.Path == multiImageModelURLs {
 			modelMap = true
 			continue
 		}
-		if projection.Mode != "scalar" || !strings.HasPrefix(projection.Path, "model_urls.") ||
-			strings.TrimSpace(strings.TrimPrefix(projection.Path, "model_urls.")) == "" {
+		if projection.Mode != "scalar" || !strings.HasPrefix(projection.Path, multiImageModelURLs+".") ||
+			strings.TrimSpace(strings.TrimPrefix(projection.Path, multiImageModelURLs+".")) == "" {
 			continue
 		}
 		if _, duplicate := scalarSlots[projection.Path]; duplicate {
@@ -74,7 +82,7 @@ func validateMultiImageOffering(offering generation.Offering, options wireOption
 		scalarSlots[projection.Path] = projection
 	}
 	if !modelMap && len(scalarSlots) == 0 {
-		return errors.New("multi-image-to-3d must project model_urls as a model map or exact scalar slots")
+		return errors.New("multi-image-to-3d must project output.model_urls as a model map or exact scalar slots")
 	}
 	if modelMap && len(scalarSlots) > 0 {
 		return errors.New("multi-image-to-3d must not mix the model_urls map with exact scalar slots")
@@ -83,7 +91,7 @@ func validateMultiImageOffering(offering generation.Offering, options wireOption
 	// 要等付费任务进入物化阶段才暴露。历史 map 投影覆盖全部格式，不做此检查。
 	if len(scalarSlots) > 0 {
 		for path, projection := range scalarSlots {
-			if path != "model_urls."+projection.Variant {
+			if path != multiImageModelURLs+"."+projection.Variant {
 				return fmt.Errorf("multi-image-to-3d projection %q does not match its variant %q", path, projection.Variant)
 			}
 		}
@@ -91,14 +99,17 @@ func validateMultiImageOffering(offering generation.Offering, options wireOption
 			if requirement.Role != "model" || requirement.Minimum == nil || *requirement.Minimum < 1 {
 				continue
 			}
-			projection, ok := scalarSlots["model_urls."+requirement.Variant]
+			projection, ok := scalarSlots[multiImageModelURLs+"."+requirement.Variant]
 			if !ok {
-				return fmt.Errorf("multi-image-to-3d must project required model slot %q as model_urls.%s", requirement.Variant, requirement.Variant)
+				return fmt.Errorf("multi-image-to-3d must project required model slot %q as %s.%s", requirement.Variant, multiImageModelURLs, requirement.Variant)
 			}
 			if len(requirement.MediaTypes) != 1 || projection.MediaType != requirement.MediaTypes[0] {
 				return fmt.Errorf("multi-image-to-3d projection %q must declare the exact media type of required slot %q", projection.Path, requirement.Variant)
 			}
 		}
+	}
+	if err := validateMultiImageV2Parameters(offering); err != nil {
+		return err
 	}
 	if err := validateMultiImageTextureImages(offering, modelValue); err != nil {
 		return err
@@ -189,6 +200,55 @@ func (a *Adapter) addMultiImageInputs(
 	delete(body, "reference_assets")
 	delete(body, "image_url")
 	body["image_urls"] = dataURIs
+	return nil
+}
+
+// validateMultiImageV2Parameters holds what the v2 Multi Image to 3D page makes
+// of the Offering's declarations (read 2026-12-09, #943): a textured task must
+// name texture_model, and only meshy-7 and meshy-n1 are texture models here
+// (meshy-6-lite as a texture model answers 400); the independent endpoint's
+// geometry_resolution 4k needs meshy-7.5 or latest, so it is never an option
+// of the older models this Offering sends; model_type does not exist in v2.
+func validateMultiImageV2Parameters(offering generation.Offering) error {
+	var texture, geometry *schema.Parameter
+	for index := range offering.Parameters {
+		parameter := &offering.Parameters[index]
+		wireName := strings.TrimSpace(parameter.WireName)
+		if wireName == "" {
+			wireName = parameter.Name
+		}
+		switch wireName {
+		case "texture_model":
+			texture = parameter
+		case "geometry_resolution":
+			geometry = parameter
+		case "model_type":
+			return errors.New("multi-image-to-3d v2 has no model_type field")
+		}
+	}
+	if texture == nil {
+		return errors.New("multi-image-to-3d v2 requires a texture_model parameter: a textured task must name its texture model")
+	}
+	allowed := func(value string) bool { return value == "meshy-7" || value == "meshy-n1" }
+	var fallback string
+	if len(texture.Default) > 0 && json.Unmarshal(texture.Default, &fallback) != nil {
+		return errors.New("multi-image texture_model default must be a string")
+	}
+	if !allowed(fallback) {
+		return errors.New("multi-image texture_model must default to meshy-7 or meshy-n1")
+	}
+	for _, option := range texture.Options {
+		if !allowed(option.Value) {
+			return fmt.Errorf("multi-image texture_model option %q is not meshy-7 or meshy-n1", option.Value)
+		}
+	}
+	if geometry != nil {
+		for _, option := range geometry.Options {
+			if option.Value == "4k" {
+				return errors.New("multi-image geometry_resolution 4k needs meshy-7.5 or latest, which this Offering does not send")
+			}
+		}
+	}
 	return nil
 }
 

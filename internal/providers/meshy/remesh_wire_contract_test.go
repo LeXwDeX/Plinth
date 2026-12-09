@@ -111,7 +111,7 @@ func TestDefaultGenerationStillSendsDocumentedModelParameter(t *testing.T) {
 		path string
 	}{
 		{"meshy/meshy-7/text-to-3d", "/openapi/v2/text-to-3d"},
-		{"meshy/meshy-7/image-to-3d", "/openapi/v1/image-to-3d"},
+		{"meshy/meshy-7/image-to-3d", "/openapi/v2/image-to-3d"},
 	} {
 		t.Run(string(tc.id), func(t *testing.T) {
 			offering, ok := c.Get(tc.id)

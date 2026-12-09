@@ -52,7 +52,7 @@ func TestTextureOffImageTo3DSendsShouldTextureFalseAndClaimsAnUntexturedGLB(t *t
 				break
 			}
 		}
-		bodies := upstream.bodies("/meshy/openapi/v1/image-to-3d")
+		bodies := upstream.bodies("/meshy/openapi/v2/image-to-3d")
 		if len(bodies) != 1 {
 			t.Fatalf("image-to-3d requests = %d, want 1", len(bodies))
 		}

@@ -21,13 +21,13 @@
 | `tripo/v3` | 27 | 38 | 2 | 67 | 2026-11-25 |
 | `openai/v1` | 5 | 17 | 0 | 22 | 2026-11-25 |
 | `meshy/openapi-v1` | 25 | 30 | 1 | 56 | 2026-11-25 |
-| `meshy/openapi-v2` | 7 | 9 | 1 | 17 | 2026-11-24 |
+| `meshy/openapi-v2` | 7 | 13 | 2 | 22 | 2026-11-24 |
 | `hyper3d/api-v2` | 10 | 20 | 5 | 35 | 2026-11-24 |
 | `openai/images-v1` | 4 | 11 | 2 | 17 | 2026-11-25 |
 | `gemini/images-v1` | 2 | 6 | 3 | 11 | 2026-10-29 |
 | `jimeng/api-v3` | 5 | 10 | 0 | 15 | 2026-12-07 |
 | `matting/api-v1` | 3 | 6 | 0 | 9 | 2026-11-23 |
-| 合计 | 88 | 147 | 14 | 249 | 2026-12-07 |
+| 合计 | 88 | 151 | 15 | 254 | 2026-12-07 |
 
 「最近一次真实调用」取该版本 `real` 条目所引样本中最新的 `captured_at_utc`；未入库的真实观测不计入。
 
@@ -1403,9 +1403,10 @@
 #### `meshy-openapi-v2/tasks-route` · response-shape · constructed
 
 - 端点：`GET /tasks/{id}`、`DELETE /tasks/{id}`
-- 行为：统一任务路由（#835）：任务对象恒带 id、type、status、progress、created_at、started_at、finished_at、expires_at、preceding_tasks、consumed_credits、task_error、input、output 十三个键，不存在的值为 null；output 在成功前为 null，成功后是 model_urls、thumbnail_url、alpha_thumbnail_url、texture_urls（每项六张图，没有的为 null）、seed；Text to 3D 三种类型的 expires_at 恒为 null；失败任务的 task_error 四个键齐全（没有公开错误码时 code、doc_url 为 null）；排队时 preceding_tasks 为队列位置，其后为 0；删除答空 200，运行中答 409 task_in_progress，删除后各读取路由答 404 task_not_found。一次调用任务与两步任务（preview、refine）都能在此读取，v1 路由创建的任务答 404。webhook 投递哪种版本的体由 webhook 自己的版本决定（见 meshy-openapi-v1/webhook-sender，#942）。请求头 X-Fake-Preceding-Tasks 在 PENDING 的应答里改排队数（null、非数字 many 或指定整数），供客户端容错测试用，这些应答是构造的，没有真实样本。
+- 行为：统一任务路由（#835）：任务对象恒带 id、type、status、progress、created_at、started_at、finished_at、expires_at、preceding_tasks、consumed_credits、task_error、input、output 十三个键，不存在的值为 null；output 在成功前为 null，成功后是 model_urls、thumbnail_url、alpha_thumbnail_url、texture_urls（每项六张图，没有的为 null）、seed；Text to 3D 三种类型的 expires_at 恒为 null；失败任务的 task_error 四个键齐全（没有公开错误码时 code、doc_url 为 null）；排队时 preceding_tasks 为队列位置，其后为 0；删除答空 200，运行中答 409 task_in_progress，删除后各读取路由答 404 task_not_found。一次调用任务与两步任务（preview、refine）都能在此读取；Image to 3D 与 Multi Image to 3D 的任务（type image-to-3d、multi-image-to-3d，#943）也只在此读取，其 output 只含 model_urls、thumbnail_url、thumbnail_urls、texture_urls，成功后 expires_at 为时间戳（不是 null）；v1 路由创建的任务答 404，反之 v2 的图生 3D 任务在 v1 的 /image-to-3d/{id} 上答 404。webhook 投递哪种版本的体由 webhook 自己的版本决定（见 meshy-openapi-v1/webhook-sender，#942）。请求头 X-Fake-Preceding-Tasks 在 PENDING 的应答里改排队数（null、非数字 many 或指定整数），供客户端容错测试用，这些应答是构造的，没有真实样本。
 - 依据：https://docs.meshy.ai/api/v2/text-to-3d（GET、DELETE /v2/tasks/{id} 与 Task、TaskBase、TextTo3DOutput（OpenAPI v2，2026-12-04 读取））
-- 核对日期：2026-12-04
+- 依据：https://docs.meshy.ai/api/v2/image-to-3d（GET /v2/tasks/{id} 与 ImageTo3DOutput（OpenAPI v2，2026-12-09 读取））
+- 核对日期：2026-12-09
 - 没有真实样本的原因：v2 统一任务路由没有被真实调用过；真实轮询只观测过旧的 /v2/text-to-3d/{id}（含 output 的混合对象）
 
 #### `meshy-openapi-v2/v2-error-body` · error-code-and-text · gap
@@ -1416,6 +1417,48 @@
 - 核对日期：2026-12-04
 - 计划：创建路由在 Key 之后的拒绝与 401、402、429 的真实信封需要真实样本才能判断；3D 只在 Issue 声明允许走真实、一个 API 只走一次的前提下补，先在 #835 的真实调用小节登记缺口并取得声明，再回灌 fake 与登记表。
 - Issue：#835
+
+#### `meshy-openapi-v2/image-to-3d-request` · request-validation · constructed
+
+- 端点：`POST /image-to-3d`
+- 行为：v2 图生 3D（#943）：image_url 或 input_task_id 二选一（都没有答 400 parameter_missing，图片尺寸与大小沿用 v1 的内联图判断）；页面没有定义的顶层参数答 400 parameter_unknown，model_type 已移除（改用 ai_model），should_texture false 时 v2 忽略贴图选项，不再像 v1 那样答 400；贴图任务必须带 texture_model（meshy-7、meshy-n1、meshy-6-lite，否则 400 parameter_missing），texture_prompt 与 texture_image_url 至多给一个，meshy-n1 不配 enable_pbr true 与 texture_prompt，4k、8k 贴图须 meshy-7，should_texture false 时一律不判断贴图选项；ai_model 取 latest、meshy-7.5、meshy-7.1、meshy-6、meshy-6-lite、meshy-standard-latest 与 Smart Topology 的 meshy-t2.5、meshy-t2、meshy-t3-preview，meshy-7 不是几何模型答 400；2k 几何须 meshy-7.5、meshy-7.1 或 latest，4k 同；Smart Topology 不配 quad、4 档以外的 decimation_mode，auto_polycount 与 target_polycount 同给答 parameters_conflict，面数范围按模型（t2.5 不超过 30000，t3-preview 四边形 15000、三角形 30000，其余 100 至 300000 且须 should_remesh）。低模（add_low_poly）只判断请求，不产出 low_poly，也不计价。
+- 依据：https://docs.meshy.ai/api/v2/image-to-3d（POST /v2/image-to-3d：请求体 ImageTo3DRequest（OpenAPI v2，2026-12-09 读取；页面由小模型摘要，未直接读 OpenAPI 原件））
+- 核对日期：2026-12-09
+- 没有真实样本的原因：v2 的 Image to 3D、Multi Image to 3D 没有真实请求过（3D 只走 fake，#943）；拒绝文案与各组合的真实判断均为按页面构造
+
+#### `meshy-openapi-v2/multi-image-to-3d-request` · request-validation · constructed
+
+- 端点：`POST /multi-image-to-3d`
+- 行为：v2 多图 3D（#943）：image_urls 1 至 4 张或 input_task_id 二选一，texture_image_urls 1 至 4 张；texture_prompt、texture_image_url、texture_image_urls 至多给一个，其余与图生 3D 相同：未知参数、model_type、texture_model、贴图选项与 should_texture false 的规则，但纹理模型只收 meshy-7 与 meshy-n1，ai_model 不收 Smart Topology 模型，4k 几何只收 latest 与 meshy-7.5（meshy-7.1 配 4k 答 400 parameters_conflict），2k 几何同单图；texture_image_urls 与 should_texture false 同给不再是 400（v2 忽略，Plinth 的 Schema 仍拒绝这种组合）。不产出多视角缩略图。
+- 依据：https://docs.meshy.ai/api/v2/multi-image-to-3d（POST /v2/multi-image-to-3d：请求体 MultiImageTo3DRequest（OpenAPI v2，2026-12-09 读取；页面由小模型摘要，未直接读 OpenAPI 原件））
+- 核对日期：2026-12-09
+- 没有真实样本的原因：v2 的 Image to 3D、Multi Image to 3D 没有真实请求过（3D 只走 fake，#943）
+
+#### `meshy-openapi-v2/image-to-3d-create-response` · response-shape · constructed
+
+- 端点：`POST /image-to-3d`、`POST /multi-image-to-3d`
+- 行为：创建应答 202 为统一任务对象（status PENDING，input 为请求原样，preceding_tasks、consumed_credits 已带），Location 为 /openapi/v2/tasks/{id}，Retry-After 为轮询等待秒数；不带 v1 的 result 兼容别名。input_task_id 指向本账号已成功的文生图、图生图任务，未成功答 400，不存在或类型不符答 404 task_not_found。任务的 output 沿用同 Offering 的 v1 真实捕获的 model_urls、thumbnail_url、texture_urls，另加 thumbnail_urls（空）；Smart Topology 的 output 带 target_polycount。
+- 依据：https://docs.meshy.ai/api/v2/image-to-3d（POST /v2/image-to-3d：202（OpenAPI v2，2026-12-09 读取））
+- 依据：https://docs.meshy.ai/api/v2/multi-image-to-3d（POST /v2/multi-image-to-3d：202（OpenAPI v2，2026-12-09 读取））
+- 核对日期：2026-12-09
+- 没有真实样本的原因：v2 的 Image to 3D、Multi Image to 3D 没有真实请求过（3D 只走 fake，#943）；轮询体的内容取自 v1 的真实捕获（meshy-openapi-v1 条目），v2 外壳为构造
+
+#### `meshy-openapi-v2/image-to-3d-pricing` · pricing · constructed
+
+- 端点：`POST /image-to-3d`、`POST /multi-image-to-3d`
+- 行为：沿用 v1 的积分表（#943 没有重读 Pricing 页）：7.1 无贴图 20、2K/4K 贴图 30、8K 35，t2.5 无贴图 5、2K/4K 15、8K 20，meshy-smart-topology-latest 按 5 计；4k 几何、meshy-7.5、meshy-t3-preview 与低模的价格没有来源，fake 不另加价。
+- 依据：https://docs.meshy.ai/en/api/pricing（Pricing：Image to 3D（2026-11-30 复核，#626））
+- 核对日期：2026-12-09
+- 没有真实样本的原因：v2 路由没有真实扣费过；v1 同 Offering 的价格有真实样本，v2 的新增组合没有
+
+#### `meshy-openapi-v2/image-to-3d-v1-processing-source` · other · gap
+
+- 端点：`POST /image-to-3d`、`POST /multi-image-to-3d`
+- 行为：v2 图生 3D 任务的 ID 能否作为 v1 的 retexture、remesh、convert 等处理步骤的 input_task_id，页面没有说明；fake 的 v1 处理路由按共享任务库查找，接受这些任务，但这是 fake 的实现，不是官方行为。
+- 依据：https://docs.meshy.ai/api/v2/image-to-3d（任务对象与 v1 处理端点的衔接（2026-12-09 读取，页面未说明））
+- 核对日期：2026-12-09
+- 计划：v1 处理端点在 2027-03-15 前后的迁移（#835 分组 B 与 C）一并核对，需要真实样本时按 Issue 声明走一次最低价请求，先登记缺口并取得声明，再回灌 fake。
+- Issue：#835、#943
 
 ### `hyper3d/api-v2`
 

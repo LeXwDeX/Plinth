@@ -5,7 +5,6 @@ import (
 	"errors"
 	"slices"
 	"strconv"
-	"strings"
 	"testing"
 	"time"
 
@@ -133,15 +132,14 @@ func TestMeshy329SmartTopologyOfferings(t *testing.T) {
 			if err := json.Unmarshal(polycount.Default, &defaultPolycount); err != nil || defaultPolycount != 15000 {
 				t.Fatalf("target_polycount default = %s", polycount.Default)
 			}
-			modelType, ok := meshy329Parameter(offering, "model_type")
-			if strings.HasSuffix(string(tc.id), "/text-to-3d") {
-				// #835: the v2 one-call Text to 3D deprecates model_type; the
-				// Smart Topology ai_model alone picks the model.
-				if ok {
-					t.Fatalf("one-call text-to-3d still declares model_type = %#v", modelType)
-				}
-			} else if !ok || !modelType.Fixed || string(modelType.Default) != `"smart-topology"` {
-				t.Fatalf("model_type = %#v", modelType)
+			// #835/#943: v2 deprecates model_type on both routes; the Smart
+			// Topology ai_model alone picks the model and the texture_model
+			// parameter names the texture model.
+			if modelType, ok := meshy329Parameter(offering, "model_type"); ok {
+				t.Fatalf("v2 Smart Topology still declares model_type = %#v", modelType)
+			}
+			if texture, ok := meshy329Parameter(offering, "texture_model"); !ok || !texture.Fixed || string(texture.Default) != `"meshy-7"` {
+				t.Fatalf("texture_model = %#v", texture)
 			}
 			// Smart Topology output is triangle-only and these fields are
 			// ignored or rejected with it.

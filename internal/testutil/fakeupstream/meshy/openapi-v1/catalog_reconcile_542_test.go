@@ -116,7 +116,8 @@ var knownPriceDifferences = map[string]string{}
 // Offering is refused by design (#835): a v2 one-call task with ai_model meshy-7
 // answers 400, so it stays disabled.
 var knownRefusals = map[string]string{
-	"meshy/meshy-7/text-to-3d": "a v2 one-call task refuses ai_model meshy-7 (400, send meshy-7.1); the Offering stays disabled",
+	"meshy/meshy-7/text-to-3d":  "a v2 one-call task refuses ai_model meshy-7 (400, send meshy-7.1); the Offering stays disabled",
+	"meshy/meshy-7/image-to-3d": "the v2 Image to 3D create refuses ai_model meshy-7 (400, #943); the Offering stays disabled",
 }
 
 func credits(body map[string]any) float64 {
@@ -147,9 +148,14 @@ func TestCatalogDefaultsAreAcceptedAndPricedLikeTheEstimate(t *testing.T) {
 			if status != 202 {
 				return nil, fmt.Sprintf("POST %s = %d %v", path, status, response)
 			}
-			taskID := response["result"].(string)
+			taskID, _ := response["result"].(string)
+			read := prefix + path + "/"
+			if taskID == "" {
+				taskID, _ = response["id"].(string)
+				read = prefix + "/tasks/"
+			}
 			for i := 0; i < 8; i++ {
-				_, _, polled := f.Do("GET", prefix+path+"/"+taskID, key, nil)
+				_, _, polled := f.Do("GET", read+taskID, key, nil)
 				if polled["status"] == "SUCCEEDED" {
 					return polled, ""
 				}
@@ -172,7 +178,9 @@ func TestCatalogDefaultsAreAcceptedAndPricedLikeTheEstimate(t *testing.T) {
 			} else {
 				body["image_urls"] = []string{"https://example.test/a.png", "https://example.test/b.png"}
 			}
-			polled, message := post("v1", "/"+endpoint, body)
+			// #943: the Image to 3D Offerings create on v2 and read the unified route.
+			version, _ := offering["provider_options"].(map[string]any)["api_version"].(string)
+			polled, message := post(version, "/"+endpoint, body)
 			return totals{price: credits(polled), err: message}
 		case "text-to-image", "image-to-image":
 			body := defaultsOf(offering, "")

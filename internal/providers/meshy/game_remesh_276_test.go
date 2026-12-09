@@ -209,10 +209,11 @@ func TestMeshy71ImageTo3DGeneratesTheGameLowPolyInOneRequest(t *testing.T) {
 			if err != nil || started.Job == nil {
 				t.Fatalf("the fake refused the request: %+v, %v", started, err)
 			}
-			body := upstream.bodies("/meshy/openapi/v1/image-to-3d")[0]
+			body := upstream.bodies("/meshy/openapi/v2/image-to-3d")[0]
 			// One request: the remesh, the topology, the face count and the texture
 			// size of the purpose, and the texture the page documents in the same task.
-			if body["ai_model"] != "meshy-7.1" || body["should_remesh"] != true || body["topology"] != tc.topology ||
+			// v2 (#943) names the texture model, which has no default.
+			if body["ai_model"] != "meshy-7.1" || body["texture_model"] != "meshy-7" || body["should_remesh"] != true || body["topology"] != tc.topology ||
 				body["target_polycount"] != tc.target || !poseIs(body, tc.pose) ||
 				body["texture_resolution"] != "2k" || body["should_texture"] != true ||
 				body["image_url"] != "data:image/png;base64,"+base64.StdEncoding.EncodeToString(image) {
