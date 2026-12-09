@@ -249,6 +249,9 @@ func ResolveModel(request ModelRequest) ModelResolution {
 	// 3. The plan's pin. The plan quoted this Offering, so another one would be
 	// charged outside the approved budget, unless the pin cannot take the step's
 	// input at all.
+	// unfitPin is the pinned Offering that could not take the input, kept so a
+	// resolution that finds nothing below still names it in its refusal.
+	var unfitPin *ModelConflict
 	if pinned := strings.TrimSpace(request.PlanPinned); pinned != "" {
 		chosen, matched := MatchModel(candidates, pinned)
 		if !matched {
@@ -260,6 +263,10 @@ func ResolveModel(request ModelRequest) ModelResolution {
 		// pick by the same input test, and the source names the layer that chose.
 		if fits(chosen) {
 			return ModelResolution{Offering: chosen, Source: ModelSourcePlan}
+		}
+		unfitPin = &ModelConflict{
+			Kind: ModelConflictInput, Layer: ModelSourcePlan,
+			Named: pinned, Offering: chosen, Candidates: candidates,
 		}
 	}
 
@@ -291,6 +298,12 @@ func ResolveModel(request ModelRequest) ModelResolution {
 	}
 	chosen, found := pick(running)
 	if !found {
+		// Nothing below the pin can take the input either: the refusal names
+		// the pin, so a frozen mask no Offering binds is worded as such (#244)
+		// instead of as an unnamed model being unavailable.
+		if unfitPin != nil {
+			return ModelResolution{Conflict: unfitPin}
+		}
 		return refuseModel(ModelConflictInput, ModelSourceDefault, "", candidates)
 	}
 	return ModelResolution{Offering: chosen, Source: ModelSourceDefault}

@@ -340,6 +340,17 @@ func TestResolveModelSkipsAPlanPinThatCannotTakeTheInput(t *testing.T) {
 			t.Fatalf("resolution = %+v", resolution)
 		}
 	})
+	t.Run("when nothing below can take the input either, the refusal names the pin", func(t *testing.T) {
+		resolution := chat.ResolveModel(chat.ModelRequest{
+			Candidates: resolveCandidates(), PlanPinned: resolveSingleID,
+			SupportsMask: func(generation.Offering) bool { return false },
+		})
+		conflict := resolution.Conflict
+		if conflict == nil || conflict.Kind != chat.ModelConflictInput || conflict.Layer != chat.ModelSourcePlan ||
+			conflict.Named != resolveSingleID || conflict.Offering.ID != resolveSingleID {
+			t.Fatalf("resolution = %+v, want an input refusal naming the pin", resolution)
+		}
+	})
 }
 
 func TestTheSharedInputTestsReadTheOfferingsParameters(t *testing.T) {

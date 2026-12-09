@@ -167,7 +167,7 @@ func (service *Service) freezeTurnPlan(options *TurnOptions) {
 			if !service.turnPlanOfferingAvailable(offering.ID) {
 				continue
 			}
-			if offeringBindsMask(offering) {
+			if OfferingBindsMask(offering) {
 				maskCapable = true
 			}
 			candidates = append(candidates, offering)
@@ -235,15 +235,4 @@ func turnPlanConflict(conflict *ModelConflict) *TurnPlanConflict {
 // API's.
 func workspaceDomain(domain schema.CapabilityDomain) bool {
 	return domain == generation.DomainModel3D || domain == generation.DomainImage
-}
-
-// offeringBindsMask reports whether an Offering declares the mask parameter a
-// canvas turn's frozen selection mask is written into (#244).
-func offeringBindsMask(offering generation.Offering) bool {
-	for _, parameter := range offering.Parameters {
-		if parameter.Semantic == generation.SemanticMask {
-			return true
-		}
-	}
-	return false
 }

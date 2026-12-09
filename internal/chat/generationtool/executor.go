@@ -2004,7 +2004,7 @@ func (executor *Executor) wait(
 	}
 	info.Fallback = executor.usedFallbackModel(command)
 	info.ModelNote = executor.retiredModelNote(command, offering)
-	if switchNote := executor.maskModelSwitchNote(command, offering); switchNote != "" {
+	if switchNote := executor.maskModelSwitchNote(ctx, command, offering); switchNote != "" {
 		info.ModelNote = strings.TrimSpace(strings.Join([]string{info.ModelNote, switchNote}, "\n"))
 	}
 	info.MaskNote = executor.maskNotAppliedNote(command, offering)
