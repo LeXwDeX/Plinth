@@ -134,6 +134,8 @@ func (s *Server) providerWebhookReceive(
 		)
 		s.writeProviderWebhookAcknowledgement(writer, schema)
 	case generation.IsCode(err, generation.ErrInvalidInput):
+		// The request log carries the internal reason with the request ID.
+		noteCause(writer, err)
 		s.writeProviderWebhookError(
 			writer,
 			schema,

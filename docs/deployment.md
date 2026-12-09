@@ -306,14 +306,14 @@ gh release create v1.9.5 --title v1.9.5 --verify-tag
 
 #835 把 Meshy 的 v1 Offering 按分组迁到 v2 路由（#943–#947），Meshy 平台上的 webhook 也要在某个时点从 v1 改成 v2。两件事互相独立、各自可先可后，因为服务端按载荷形态做了双向守卫：错版本的 webhook 载荷被确认收到后丢弃、不改任务状态、写带请求 ID 的告警日志，任务由轮询推进，已付费任务的结果不丢（契约见 `docs/architecture.md`「Meshy webhook 的载荷版本守卫与路由切换」）。核对不阻止用户使用，只确认现场与预期一致；每次发布含 Meshy 路由迁移的分组，以及每次在平台上改 webhook 版本之前，都做下面三项，结果（数字与日志计数）贴到该版本发布 Issue 的评论里：
 
-1. **webhook 版本与守卫已上线。** 在 Meshy 开发者平台读出该环境 webhook 当前的载荷版本，记在评论里；改版本之前先确认要发布的构建已含守卫（Adapter 层 `DecodeWebhook` 的丢弃日志存在，回归表 R-942）。顺序固定为：先发布含守卫的构建，再改平台上的 webhook 版本。`prod` 的 Meshy webhook 仍是 §8 的未决项，没有配置 webhook 的环境这一项记「无」。
+1. **webhook 版本与守卫已上线。** 在 Meshy 开发者平台读出该环境 webhook 当前的载荷版本，记在评论里；改版本之前先确认要发布的构建已含守卫（Adapter 层 `DecodeWebhook` 的双向守卫与 HTTP 层的丢弃日志 `provider webhook dropped as not applicable` 都在，回归表 R-942）。顺序固定为：先发布含守卫的构建，再改平台上的 webhook 版本。`prod` 的 Meshy webhook 仍是 §8 的未决项，没有配置 webhook 的环境这一项记「无」。
 2. **各路由的在途任务数。** 在目标环境用只读方式（`sqlite3 -readonly <库文件>`，库路径见本地环境文件）统计未结束的 Meshy 任务，按冻结快照里的路由分组，覆盖所有路由，不只文生 3D：
 
    ```sql
    SELECT json_extract(offering_json, '$.id')                                  AS offering_id,
           json_extract(offering_json, '$.provider_options.api_version')        AS api_version,
           json_extract(offering_json, '$.provider_options.task_endpoint')      AS task_endpoint,
-          json_type(offering_json, '$.provider_options.refine_after_preview') IN ('object', 'true') AS legacy_two_stage,
+          coalesce(json_type(offering_json, '$.provider_options.refine_after_preview') NOT IN ('false', 'null'), 0) AS legacy_two_stage,
           count(*)                                                             AS in_flight
    FROM generation_tasks
    WHERE json_extract(offering_json, '$.provider_id') = 'meshy'

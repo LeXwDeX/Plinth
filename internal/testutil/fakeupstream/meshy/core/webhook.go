@@ -158,6 +158,9 @@ func (s *Store) RegisterWebhook(webhook Webhook) (*WebhookHandle, error) {
 	if err != nil || (parsed.Scheme != "http" && parsed.Scheme != "https") || parsed.Host == "" {
 		return nil, fmt.Errorf("meshy webhook: %q is not an http or https payload URL", webhook.URL)
 	}
+	if webhook.Version != "" && webhook.Version != WebhookVersion && webhook.Version != WebhookVersionV2 {
+		return nil, fmt.Errorf("meshy webhook: payload version %q is neither %s nor %s", webhook.Version, WebhookVersion, WebhookVersionV2)
+	}
 	handle := &WebhookHandle{webhook: webhook, active: true}
 	s.hookMu.Lock()
 	s.webhooks = append(s.webhooks, handle)
