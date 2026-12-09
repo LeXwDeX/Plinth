@@ -130,22 +130,38 @@ func (r *plyReader) value(kind plyKind) (float64, error) {
 	return float64(order.Uint32(raw)), nil
 }
 
+// plyIndexList reports whether a face list property holds the vertex indices.
+func plyIndexList(property plyProperty) bool {
+	return property.list && (property.name == "vertex_indices" || property.name == "vertex_index")
+}
+
 // backedRows is how many rows of an element the rest of the file can hold at
 // most: every row takes at least one byte per scalar (the size of its type in a
 // binary file, a digit and a separator in a text one) and one per list count.
-func (r *plyReader) backedRows(element plyElement) int64 {
+// indexItems is the fewest items counted in the face's index list: a row that
+// adds a triangle holds three, so a reservation of one triangle per row is
+// backed by the bytes of three indices, not by an empty list's count alone.
+// With indexItems set, an element without an index list backs no rows.
+func (r *plyReader) backedRows(element plyElement, indexItems int) int64 {
 	var smallest int64
+	indexed := false
 	for _, property := range element.properties {
+		items := 0
+		if indexItems > 0 && plyIndexList(property) {
+			items, indexed = indexItems, true
+		}
 		switch {
+		case !r.binary && property.list:
+			smallest += int64(2 * (1 + items))
 		case !r.binary:
 			smallest += 2
 		case property.list:
-			smallest += int64(property.countKind.size)
+			smallest += int64(property.countKind.size + items*property.kind.size)
 		default:
 			smallest += int64(property.kind.size)
 		}
 	}
-	if smallest == 0 {
+	if smallest == 0 || (indexItems > 0 && !indexed) {
 		return 0
 	}
 	return int64(max(len(r.data)-r.pos, 0)+1) / smallest
@@ -296,11 +312,12 @@ func convertPLY(ctx context.Context, raw []byte, policy modelinput.Policy, budge
 		// The rows the file can still hold bound what is reserved: a header
 		// count alone never sizes an allocation, but the bytes behind it do,
 		// so the arrays are made once instead of grown by doubling (#1030).
-		// Faces are reserved at one triangle each: polygons cut into more
-		// triangles still grow the index array past the reservation.
-		rows := min(element.count, r.backedRows(element))
+		// Faces are reserved at one triangle each, counted only over the rows
+		// whose bytes can hold three indices: polygons cut into more triangles
+		// still grow the index array past the reservation.
 		switch {
 		case isVertex:
+			rows := min(element.count, r.backedRows(element, 0))
 			rows = min(rows, max(limits.MaxVertices-int64(len(positions)), 0))
 			positions = slices.Grow(positions, int(rows))
 			if hasN {
@@ -310,6 +327,7 @@ func convertPLY(ctx context.Context, raw []byte, policy modelinput.Policy, budge
 				colors = slices.Grow(colors, int(rows))
 			}
 		case isFace:
+			rows := min(element.count, r.backedRows(element, 3))
 			indices = slices.Grow(indices, int(3*min(rows, max(limits.MaxTriangles-triangles, 0))))
 		}
 		for row := int64(0); row < element.count; row++ {
@@ -335,7 +353,7 @@ func convertPLY(ctx context.Context, raw []byte, policy modelinput.Policy, budge
 					if n > float64(budget.MaxFaceVertices) {
 						return Result{}, refuse("limit_text", "", nil)
 					}
-					keep := isFace && (property.name == "vertex_indices" || property.name == "vertex_index")
+					keep := isFace && plyIndexList(property)
 					for i := 0; i < int(n); i++ {
 						v, err := r.value(property.kind)
 						if err != nil {

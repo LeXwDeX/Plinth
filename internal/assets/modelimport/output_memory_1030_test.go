@@ -3,7 +3,9 @@ package modelimport
 import (
 	"context"
 	"encoding/binary"
+	"errors"
 	"runtime"
+	"strconv"
 	"testing"
 )
 
@@ -118,6 +120,74 @@ func TestImportOutputOverTheByteLimitKeepsItsReasonAndThreshold(t *testing.T) {
 				t.Fatalf("one byte over the limit: reason %q, want limit_geometry", got)
 			}
 		})
+	}
+}
+
+// TestImportWriterRefusesAttributeSetsOfAnotherLength: the writer fills count
+// elements of every TEXCOORD/COLOR set in place, so a set of another length (or
+// a color set without its alpha flag) is refused as output_invalid instead of
+// being read or written past its end; sets of the right length, however many,
+// are written.
+func TestImportWriterRefusesAttributeSetsOfAnotherLength(t *testing.T) {
+	const vertices = 4
+	valid := func() primitive {
+		p := primitive{material: -1, indices: []uint32{0, 1, 2, 0, 2, 3}}
+		for i := 0; i < vertices; i++ {
+			p.positions = append(p.positions, [3]float32{float32(i), float32(i % 2), 0})
+		}
+		p.uvs = [][][2]float32{make([][2]float32, vertices), make([][2]float32, vertices)}
+		p.colors = [][][4]float32{make([][4]float32, vertices), make([][4]float32, vertices)}
+		p.colorAlpha = []bool{false, true}
+		return p
+	}
+	if _, err := writeModel(singleMeshModel(valid()), 1<<20); err != nil {
+		t.Fatalf("two UV and two color sets of the vertex count: %v", err)
+	}
+	for name, broken := range map[string]func(model *outModel){
+		"short first uv":     func(m *outModel) { p := &m.meshes[0].primitives[0]; p.uvs[0] = p.uvs[0][:vertices-1] },
+		"long second uv":     func(m *outModel) { p := &m.meshes[0].primitives[0]; p.uvs[1] = append(p.uvs[1], [2]float32{}) },
+		"empty uv set":       func(m *outModel) { m.meshes[0].primitives[0].uvs[0] = nil },
+		"short second color": func(m *outModel) { p := &m.meshes[0].primitives[0]; p.colors[1] = p.colors[1][:1] },
+		"long first color":   func(m *outModel) { p := &m.meshes[0].primitives[0]; p.colors[0] = append(p.colors[0], [4]float32{}) },
+		"missing alpha flag": func(m *outModel) { p := &m.meshes[0].primitives[0]; p.colorAlpha = p.colorAlpha[:1] },
+		"later primitive": func(m *outModel) {
+			// The check runs for every primitive, not only the first.
+			second := valid()
+			second.uvs[1] = second.uvs[1][:2]
+			m.meshes[0].primitives = append(m.meshes[0].primitives, second)
+		},
+	} {
+		t.Run(name, func(t *testing.T) {
+			model := singleMeshModel(valid())
+			broken(model)
+			if _, err := writeModel(model, 1<<20); !errors.Is(err, errAttributeLength) {
+				t.Fatalf("writer: %v, want errAttributeLength", err)
+			}
+			_, err := finishModel(context.Background(), model, policy(), Result{})
+			if got := reason(t, err); got != "output_invalid" {
+				t.Fatalf("finishModel: reason %q, want output_invalid", got)
+			}
+		})
+	}
+}
+
+// TestImportPLYEmptyFaceRowsDoNotReserveTriangles: a binary face row can be one
+// byte (an empty index list), but a row that adds a triangle holds three
+// indices, so a file of empty rows does not reserve a triangle per byte.
+func TestImportPLYEmptyFaceRowsDoNotReserveTriangles(t *testing.T) {
+	const rows = 100000
+	raw := []byte("ply\nformat binary_little_endian 1.0\nelement vertex 3\nproperty float x\nproperty float y\nproperty float z\n" +
+		"element face " + strconv.Itoa(rows) + "\nproperty list uchar int vertex_indices\nend_header\n")
+	raw = append(raw, make([]byte, 36)...)
+	raw = append(raw, make([]byte, rows)...)
+	format, _ := ByID("ply")
+	var err error
+	spent := allocated(func() { _, err = format.Convert(context.Background(), raw, policy(), testBudget()) })
+	if got := reason(t, err); got != "no_geometry" {
+		t.Fatalf("empty faces: reason %q, want no_geometry", got)
+	}
+	if limit := 4*uint64(len(raw)) + 64<<10; spent > limit {
+		t.Fatalf("a %d byte file of empty faces allocated %d bytes, want at most %d: one-byte rows reserved a triangle each", len(raw), spent, limit)
 	}
 }
 
