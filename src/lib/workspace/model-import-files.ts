@@ -4,7 +4,7 @@ import { formatSizeLimit } from '@/lib/size-text';
 /**
  * Which dropped files are 3D models to import (#955). The formats and the byte ceiling are the Schema's
  * `runtime.input_assets.model_import` declaration (#949, #953); this file keeps no table of its own, so a format the
- * Schema does not list (`.fbx`, `.usdz`) is simply "not a model we import" and a format it adds is taken at once.
+ * Schema does not list (`.3mf`, `.usdz`) is simply "not a model we import" and a format it adds is taken at once.
  */
 
 export type ModelImportProfile = NonNullable<ProductSchema['runtime']['input_assets']['model_import']>;

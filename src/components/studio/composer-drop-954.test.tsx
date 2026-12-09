@@ -43,7 +43,7 @@ const props: ComposerProps = {
 const png = new File(['x'], 'a.png', { type: 'image/png' });
 const glb = new File(['x'], 'model.glb', { type: '' });
 const pdf = new File(['x'], 'paper.pdf', { type: 'application/pdf' });
-const fbx = new File(['x'], 'rig.fbx', { type: '' });
+const usdz = new File(['x'], 'toy.usdz', { type: '' });
 const importModels = vi.fn();
 
 function drop(view: ReturnType<typeof render>, files: File[], types = ['Files']) {
@@ -143,13 +143,13 @@ describe('composer as a receiver of the window-wide drop (#954)', () => {
     expect(toastError).toHaveBeenCalledWith(schema.content.messages['ui.studio.window_drop.locked']);
   });
 
-  it('#955: a format the Schema does not list (.fbx) is reported with the formats and the ceiling, and nothing is imported', () => {
+  it('#955: a format the Schema does not list (.usdz) is reported with the formats and the ceiling, and nothing is imported', () => {
     const view = render(<Composer {...props} />);
-    drop(view, [fbx]);
+    drop(view, [usdz]);
     expect(importModels).not.toHaveBeenCalled();
     expect(onFiles).not.toHaveBeenCalled();
     const said = toastError.mock.calls[0][0] as string;
-    expect(said).toContain('rig.fbx');
+    expect(said).toContain('toy.usdz');
     expect(said).toContain('GLB');
     expect(said).toContain('104.85 MB');
   });

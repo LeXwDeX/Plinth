@@ -389,3 +389,33 @@ func TestImportFBXRegistryWorksThroughEveryExtensionCase(t *testing.T) {
 		t.Errorf("a complete binary header was refused: %v", err)
 	}
 }
+
+// Blend shapes are morph targets: like the GLB route they raise the
+// ignored-features notice, not "skeletons and animations ignored"; notices come
+// in the Schema's order whatever order the converter found them in.
+func TestImportFBXNoticesFollowTheGLBRouteAndTheSchemaOrder(t *testing.T) {
+	result := func(flags uint32, uv bool) *fbx.Result {
+		p := fbx.Primitive{Positions: []float32{0, 0, 0, 1, 0, 0, 0, 1, 0}, Normals: []float32{0, 0, 1, 0, 0, 1, 0, 0, 1}, Indices: []uint32{0, 1, 2}}
+		if uv {
+			p.UVs = []float32{0, 0, 1, 0, 0, 1}
+		}
+		return &fbx.Result{Flags: flags, Materials: []fbx.Material{{BaseColor: [4]float32{1, 1, 1, 1}, Texture: 0}}, Textures: []fbx.Texture{{MIME: "image/png", Data: []byte{1}}}, Primitives: []fbx.Primitive{p}}
+	}
+	for name, tc := range map[string]struct {
+		flags uint32
+		uv    bool
+		want  []string
+	}{
+		"blend shapes only":         {fbx.FlagHasBlendShapes, true, []string{NoticeIgnoredFeatures}},
+		"skin and blend shapes":     {fbx.FlagHasSkin | fbx.FlagHasBlendShapes, true, []string{NoticeIgnoredMotion, NoticeIgnoredFeatures}},
+		"dropped texture and no UV": {fbx.FlagDroppedTexture, false, []string{NoticeSimplifiedAppearance, NoticeExternalIgnored}},
+	} {
+		_, notices, err := fbxModel(result(tc.flags, tc.uv), newMeter(context.Background(), testBudget()))
+		if err != nil {
+			t.Fatalf("%s: %v", name, err)
+		}
+		if fmt.Sprint(notices) != fmt.Sprint(tc.want) {
+			t.Errorf("%s: notices = %v, want %v", name, notices, tc.want)
+		}
+	}
+}

@@ -57,7 +57,7 @@ async function run(engine) {
     if (kinds.includes('glb')) dt.items.add(new File([bytes(plain)], 'model.glb', { type: '' }));
     if (kinds.includes('rigged')) dt.items.add(new File([bytes(rigged)], 'rigged.glb', { type: 'model/gltf-binary' }));
     if (kinds.includes('badglb')) dt.items.add(new File(['glTF'], 'broken.glb', { type: '' }));
-    if (kinds.includes('fbx')) dt.items.add(new File(['x'], 'rig.fbx', { type: '' }));
+    if (kinds.includes('3mf')) dt.items.add(new File(['x'], 'part.3mf', { type: '' }));
     if (kinds.includes('usdz')) dt.items.add(new File(['x'], 'toy.usdz', { type: 'model/vnd.usdz+zip' }));
     if (kinds.includes('huge')) {
       // Over the ceiling without allocating it: the page reads `size` (the upload is never reached).
@@ -227,11 +227,11 @@ async function run(engine) {
     rec(await h.waitFor(async () => (await lastObject()) === later.id, 15), label('IMPORT-D 最后一个成功的成为当前对象'), `${await lastObject()} vs ${later.id}`);
   }
 
-  // IMPORT-E 不在 Schema 清单里的格式（.fbx、.usdz）：写明支持格式与上限，不发起上传
+  // IMPORT-E 不在 Schema 清单里的格式（.3mf、.usdz；.fbx 自 #956 起是导入格式）：写明支持格式与上限，不发起上传
   const uploadsBefore = uploads.length;
-  const unsupported = await fire('drop', 200, 300, await transfer(['fbx', 'usdz']));
-  const unsupportedToast = await toastNow(['rig.fbx', 'GLB'], 10);
-  rec(unsupported && unsupportedToast.includes('GLB') && unsupportedToast.includes('MB'), label('IMPORT-E .fbx/.usdz 被接管并给出写明支持格式与上限的文案'), unsupportedToast);
+  const unsupported = await fire('drop', 200, 300, await transfer(['3mf', 'usdz']));
+  const unsupportedToast = await toastNow(['part.3mf', 'GLB'], 10);
+  rec(unsupported && unsupportedToast.includes('GLB') && unsupportedToast.includes('MB'), label('IMPORT-E .3mf/.usdz 被接管并给出写明支持格式与上限的文案'), unsupportedToast);
   rec(uploads.length === uploadsBefore, label('IMPORT-E 不发起上传'));
 
   // IMPORT-F 超出体积上限：写明上限，不发起上传

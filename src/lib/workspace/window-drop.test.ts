@@ -73,6 +73,7 @@ describe('window-wide drop (#954)', () => {
     const gltf = new File(['x'], 'scene.GLTF', { type: 'application/octet-stream' });
     const obj = new File(['x'], 'chair.obj', { type: '' });
     const fbx = new File(['x'], 'rig.fbx', { type: '' });
+    const threeMF = new File(['x'], 'part.3mf', { type: '' });
     const usdz = new File(['x'], 'toy.usdz', { type: 'model/vnd.usdz+zip' });
     const asImage = new File(['x'], 'trick.glb', { type: 'image/png' });
     const profile = schema.runtime.input_assets.model_import!;
@@ -83,13 +84,15 @@ describe('window-wide drop (#954)', () => {
       expect(splitDroppedFiles([asImage], schema)).toEqual({ images: [], models: [asImage], rejected: [] });
     });
 
-    it('takes the formats from the Schema: .fbx and .usdz are unsupported until the Schema lists them, then taken without a code change', () => {
-      expect(profile.formats.map((format) => format.extension)).not.toContain('.fbx');
-      expect(splitDroppedFiles([fbx, usdz], schema)).toEqual({ images: [], models: [], rejected: [fbx, usdz] });
-      const withFbx = {
-        runtime: { ...schema.runtime, input_assets: { ...schema.runtime.input_assets, model_import: { ...profile, formats: [...profile.formats, { id: 'fbx', extension: '.fbx', media_type: 'model/fbx' }] } } },
+    it('takes the formats from the Schema: .3mf and .usdz are unsupported until the Schema lists them, then taken without a code change', () => {
+      // .fbx is listed since #956.
+      expect(profile.formats.map((format) => format.extension)).toContain('.fbx');
+      expect(profile.formats.map((format) => format.extension)).not.toContain('.3mf');
+      expect(splitDroppedFiles([fbx, threeMF, usdz], schema)).toEqual({ images: [], models: [fbx], rejected: [threeMF, usdz] });
+      const with3MF = {
+        runtime: { ...schema.runtime, input_assets: { ...schema.runtime.input_assets, model_import: { ...profile, formats: [...profile.formats, { id: '3mf', extension: '.3mf', media_type: 'model/3mf' }] } } },
       } as ProductSchema;
-      expect(splitDroppedFiles([fbx, usdz], withFbx)).toEqual({ images: [], models: [fbx], rejected: [usdz] });
+      expect(splitDroppedFiles([threeMF, usdz], with3MF)).toEqual({ images: [], models: [threeMF], rejected: [usdz] });
       // A Schema with no import declared knows no models at all.
       const noImport = { runtime: { ...schema.runtime, input_assets: { ...schema.runtime.input_assets, model_import: undefined } } } as ProductSchema;
       expect(splitDroppedFiles([glb], noImport).models).toEqual([]);
@@ -97,10 +100,10 @@ describe('window-wide drop (#954)', () => {
 
     it('hands the models to their own receiver and everything else as before', () => {
       const images = vi.fn(); const models = vi.fn(); const rejected = vi.fn();
-      routeDroppedFiles([png, glb, fbx, obj], { images, models, rejected }, schema);
+      routeDroppedFiles([png, glb, usdz, fbx, obj], { images, models, rejected }, schema);
       expect(images).toHaveBeenCalledWith([png]);
-      expect(models).toHaveBeenCalledWith([glb, obj]);
-      expect(rejected).toHaveBeenCalledWith([fbx]);
+      expect(models).toHaveBeenCalledWith([glb, fbx, obj]);
+      expect(rejected).toHaveBeenCalledWith([usdz]);
     });
 
     it('a receiver that imports no models (a slot, a picture field) reports them instead of dropping them unseen', () => {
@@ -111,20 +114,20 @@ describe('window-wide drop (#954)', () => {
     });
 
     it('says what can be dropped from the Schema: the formats it lists and its ceiling', () => {
-      const text = unsupportedDropText(schema, [fbx], true);
-      expect(text).toContain('rig.fbx');
+      const text = unsupportedDropText(schema, [usdz], true);
+      expect(text).toContain('toy.usdz');
       expect(text).toContain('GLB');
       expect(text).toContain('PLY');
       expect(text).toContain('104.85 MB');
       expect(text).not.toContain('{');
-      expect(unsupportedDropText(schema, [fbx, usdz], true)).toContain('2');
+      expect(unsupportedDropText(schema, [threeMF, usdz], true)).toContain('2');
       // Picture-only receivers keep the picture-only text.
-      expect(unsupportedDropText(schema, [fbx])).not.toContain('GLB');
+      expect(unsupportedDropText(schema, [usdz])).not.toContain('GLB');
     });
 
     it('a Schema that declares no import keeps the picture-only text, not empty formats and ceiling', () => {
       const noImport = { ...schema, runtime: { ...schema.runtime, input_assets: { ...schema.runtime.input_assets, model_import: undefined } } } as ProductSchema;
-      expect(unsupportedDropText(noImport, [fbx], true)).toBe(unsupportedDropText(noImport, [fbx]));
+      expect(unsupportedDropText(noImport, [usdz], true)).toBe(unsupportedDropText(noImport, [usdz]));
     });
 
     it('delivers models to the registered import, and says so when none is registered', () => {

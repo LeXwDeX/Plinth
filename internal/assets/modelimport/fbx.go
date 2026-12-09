@@ -105,12 +105,17 @@ func convertFBX(ctx context.Context, raw []byte, policy modelinput.Policy, budge
 // texture coordinates is written without its texture, since glTF could not
 // place it.
 func fbxModel(extracted *fbx.Result, m *meter) (*outModel, []string, error) {
-	var notices []string
-	if extracted.Flags&(fbx.FlagHasSkin|fbx.FlagHasAnimation|fbx.FlagHasBlendShapes) != 0 || extracted.Bones > 0 || extracted.AnimStacks > 0 {
-		notices = append(notices, NoticeIgnoredMotion)
+	raised := map[string]bool{}
+	if extracted.Flags&(fbx.FlagHasSkin|fbx.FlagHasAnimation) != 0 || extracted.Bones > 0 || extracted.AnimStacks > 0 {
+		raised[NoticeIgnoredMotion] = true
+	}
+	// Blend shapes are morph targets: the GLB route and the Schema text name
+	// them under the ignored-features notice, not under skeletons and animation.
+	if extracted.Flags&fbx.FlagHasBlendShapes != 0 {
+		raised[NoticeIgnoredFeatures] = true
 	}
 	if extracted.Flags&fbx.FlagDroppedTexture != 0 {
-		notices = append(notices, NoticeExternalIgnored)
+		raised[NoticeExternalIgnored] = true
 	}
 	model := &outModel{}
 	type materialKey struct {
@@ -189,7 +194,14 @@ func fbxModel(extracted *fbx.Result, m *meter) (*outModel, []string, error) {
 		mesh.primitives = append(mesh.primitives, p)
 	}
 	if simplified {
-		notices = append(notices, NoticeSimplifiedAppearance)
+		raised[NoticeSimplifiedAppearance] = true
+	}
+	// Reported in the Schema's order, as the GLB route does.
+	var notices []string
+	for _, code := range schemaNoticeOrder() {
+		if raised[code] {
+			notices = append(notices, code)
+		}
 	}
 	node := identityNode()
 	node.mesh = 0
