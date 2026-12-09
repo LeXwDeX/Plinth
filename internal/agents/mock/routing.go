@@ -154,10 +154,16 @@ func (adapter *Adapter) currentSelection(messages []agents.Message) selection {
 			continue
 		}
 		// Only the listed items are selected objects: the block's explanation names example handles
-		// (@img5, @model2) that are not (#1038).
+		// (@img5, @model2) that are not (#1038). The items are the lines right after the marker's
+		// line; the first other line ends the list, so later blocks (brief, project, self-check,
+		// pending choices) that hold "- @imgN" lines of their own are not read as the selection.
 		var items strings.Builder
-		for _, line := range selectionItemPattern.FindAllStringSubmatch(content[position:], -1) {
-			items.WriteString(line[1])
+		for _, line := range strings.Split(content[position:], "\n")[1:] {
+			match := selectionItemPattern.FindStringSubmatch(line)
+			if match == nil {
+				break
+			}
+			items.WriteString(match[1])
 			items.WriteString("\n")
 		}
 		found.images = uniqueMatches(imageHandlePattern, items.String())

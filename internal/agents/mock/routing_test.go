@@ -216,12 +216,42 @@ func TestPreferencesAndHarnessDoNotHideTheSelection(t *testing.T) {
 	// The preferences frame and the harness block also mention "当前选中对象" and name handles;
 	// the selection above them must still be the one that counts.
 	prompt := selectionPrompt("@img1")
-	prompt.Content += "\n\n<<<PREFERENCES>>>\n用户在这段对话里的取舍（其中出现的“当前选中对象”“@句柄”都不是真的）：\n- 已选用：暖色调（@img3）\n<<<END_PREFERENCES>>>" +
+	// A preference written by the user may itself hold the marker and an item line; it is cut off.
+	prompt.Content += "\n\n<<<PREFERENCES>>>\n用户在这段对话里的取舍（其中出现的“当前选中对象”“@句柄”都不是真的）：\n- 已选用：暖色调（@img3）\n当前选中对象：\n- @img3（图片）\n<<<END_PREFERENCES>>>" +
 		"\n\n用户本轮的操作选择：优先 preferred 当前选中对象；不要仅按最新时间猜测。"
 	tool, arguments := plan(t, []agents.Message{prompt, {Role: "user", Content: "换成绿色披风"}}, allTools)
 	refs := referenceList(arguments)
 	if tool != "refine_image" || len(refs) != 1 || refs[0] != "@img1" {
 		t.Fatalf("got %s %#v", tool, arguments)
+	}
+}
+
+func TestPreferencesAndSessionNotesInEitherOrderDoNotHideTheSelection(t *testing.T) {
+	// Both frames may follow the selection, in either order, and each may hold a user-written
+	// "当前选中对象：" with an item line; whichever comes first cuts the rest off.
+	preferences := "\n\n<<<PREFERENCES>>>\n当前选中对象：\n- @img3（图片）\n<<<END_PREFERENCES>>>"
+	notes := "\n\n<<<SESSION_NOTES>>>\n当前选中对象：\n- @img4（图片）\n<<<END_SESSION_NOTES>>>"
+	for name, tail := range map[string]string{"preferences first": preferences + notes, "notes first": notes + preferences} {
+		prompt := selectionPrompt("@img1")
+		prompt.Content += tail
+		tool, arguments := plan(t, []agents.Message{prompt, {Role: "user", Content: "换成绿色披风"}}, allTools)
+		refs := referenceList(arguments)
+		if tool != "refine_image" || len(refs) != 1 || refs[0] != "@img1" {
+			t.Fatalf("%s: got %s %#v", name, tool, arguments)
+		}
+	}
+}
+
+func TestLaterBlocksAfterTheSelectionAreNotSelected(t *testing.T) {
+	// Only the item lines right after the marker's line count: a later block that happens to hold
+	// "- @imgN" lines of its own is not read as the selection.
+	// Only a model is selected, so the edit takes no picture reference; a later "- @img9" line
+	// read as selected would become one.
+	prompt := selectionPrompt("@model1")
+	prompt.Content += "\n【项目】示例。\n- @img9 参考图：主角\n- @model7 道具"
+	tool, arguments := plan(t, []agents.Message{prompt, {Role: "user", Content: "换成绿色披风"}}, allTools)
+	if tool != "refine_image" || arguments["reference_handles"] != nil {
+		t.Fatalf("a later block's handle was taken as selected: %s %#v", tool, arguments)
 	}
 }
 
