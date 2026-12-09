@@ -2056,6 +2056,7 @@
 - 依据：https://platform.openai.com/docs/api-reference/images/（Images create）
 - 核对日期：2026-11-25
 - 没有真实样本的原因：这些拒绝没有真实请求过
+- 备注：#816（2026-12-09 复核，只读文档，没有真实调用，仍为 constructed）：官方文档（OpenAI 与 Azure OpenAI how-to 2026-11-24）：2.5 系列接受 quality xhigh/max，size 两边 16 的倍数、任一边 ≤3840、总像素 655,360–8,294,400，高于 2560x1440 为实验性；平台 2.6-sunburst 与 Azure 2.5-sunburst 的对应关系文档未写明。Catalog 的 GPT Image 默认尺寸改为 1:1 的 Schema 最高规格 2880x2880（在该约束内，实验性档位），fake 照此约束接受并按该尺寸出图。
 
 #### `openai-images-v1/fault-scenarios` · error-code-and-text · constructed
 

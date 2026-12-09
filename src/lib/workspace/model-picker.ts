@@ -28,7 +28,7 @@ export function inpaintParameters(offering: OfferingWire) {
 
 /**
  * The inpaint inputs plus the explicit output size when the canvas has one (#308). Without a size the
- * Offering falls back to its own default (GPT Image is 2048x2048), which cannot be put back on a
+ * Offering falls back to its own default (GPT Image is 2880x2880 since #816), which cannot be put back on a
  * differently shaped canvas without stretching. The rule is the same one a canvas turn uses: every
  * output-size parameter a person may choose gets the value closest to the canvas, then the Offering's
  * own forced size applies. A ratio-only model sends the ratio; its pixels are read from the Schema tables.

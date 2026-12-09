@@ -144,8 +144,12 @@ describe('the output size a chat edit of one picture sends (#296)', () => {
     // Restored to the default: the reference sets the size again.
     expect(referenceTurnOutput(gptImage, defaults, { size: { source: 'default' } }, upload, ratioPixels))
       .toEqual({ value: '1536x1152', pixels: { width: 1536, height: 1152 }, ratioOnly: false, nearest: false, changed: true });
-    // A square picture gets the default square: nothing changes.
-    expect(referenceTurnOutput(gptImage, defaults, {}, { width: 2048, height: 2048 }, ratioPixels)).toMatchObject({ value: '2048x2048', changed: false });
+    // A square picture of the default's size gets the default square: nothing changes (#816: the
+    // default is the highest 1:1 size, 2880x2880).
+    expect(referenceTurnOutput(gptImage, defaults, {}, { width: 2880, height: 2880 }, ratioPixels)).toMatchObject({ value: '2880x2880', changed: false });
+    // A smaller square picture keeps its own size, which the notice names (#296: the default does not lift it).
+    expect(referenceTurnOutput(gptImage, defaults, {}, { width: 2048, height: 2048 }, ratioPixels)).toMatchObject({ value: '2048x2048', changed: true });
+    expect(referenceTurnOutput(gptImage, defaults, {}, { width: 1024, height: 1024 }, ratioPixels)).toMatchObject({ value: '1024x1024', changed: true });
     expect(referenceTurnOutput(undefined, {}, {}, upload, ratioPixels)).toBeNull();
   });
 });
@@ -197,7 +201,7 @@ describe('the legal size closest to a picture (#284/#308: one reference picture 
   it('reads the pixels it sends: the value itself, or a ratio through the tier the Offering is set to', () => {
     const gptImage = schemaOffering('openai/gpt-image-2/image-to-image');
     expect(canvasTurnOutput(gptImage, effectiveOfferingValues(gptImage, { size: '1536x1152' }), { width: 4096, height: 4096 }, ratioPixels))
-      .toEqual({ value: '2048x2048', pixels: { width: 2048, height: 2048 }, ratioOnly: false, nearest: true });
+      .toEqual({ value: '2880x2880', pixels: { width: 2880, height: 2880 }, ratioOnly: false, nearest: true });
     const gemini = schemaOffering('gemini/gemini-3-pro-image/image-to-image');
     const turn = canvasTurnOutput(gemini, effectiveOfferingValues(gemini, {}), { width: 2048, height: 1536 }, ratioPixels);
     const tiers = (artboard as unknown as RatioTables).ratio_pixel_tiers ?? {};

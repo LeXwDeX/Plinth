@@ -1,7 +1,7 @@
 {
   "version": 1,
   "application": {
-    "revision": "2026-12-09.810.1",
+    "revision": "2026-12-09.816.1",
     "terminology": {
       "user_facing": [
         {
@@ -23606,6 +23606,7 @@
             "时尚行走 (Stylish_Walk)": "Stylish walk",
             "时尚行走·原地 (Stylish_Walk_inplace)": "Stylish walk (in place)",
             "明确的输出宽x高，画布按它的比例对齐（#267）。可选择预设或输入宽x高：边长须为16的倍数，最大3840，长短边不超过3:1；超过2560x1440的输出属于实验性能力。": "Explicit output width x height; the canvas aligns to its ratio (#267). Choose a preset or enter width x height: each side must be a multiple of 16, at most 3840, with a long-to-short side ratio of at most 3:1. Outputs larger than 2560x1440 are experimental.",
+            "明确的输出宽x高，画布按它的比例对齐（#267）。可选择预设或输入宽x高：边长须为16的倍数，最大3840，长短边不超过3:1；超过2560x1440的输出属于实验性能力。默认尺寸是1:1的最高规格2880x2880，单张上游成本可能更高，积分估算不变；需要小图可直接选择较小尺寸。": "Explicit output width x height; the canvas aligns to its ratio (#267). Choose a preset or enter width x height: each side must be a multiple of 16, at most 3840, with a long-to-short side ratio of at most 3:1. Outputs larger than 2560x1440 are experimental. The default size is the highest 1:1 spec, 2880x2880; the upstream cost per image may be higher while the credit estimate is unchanged. Pick a smaller size for a small picture.",
             "是否启用透明/半透明物体识别（如玻璃、水、薄纱）。关闭后速度略快，但透明区域可能被误抠": "Whether to detect transparent and semi-transparent objects (such as glass, water, and sheer fabric). Turning it off is slightly faster, but transparent areas may be cut out by mistake.",
             "是否对抠图结果做最终精炼。开启后边缘更干净，但处理时间略增": "Whether to apply a final refinement to the matting result. When on, edges are cleaner, but processing takes slightly longer.",
             "普通跳 (Regular_Jump)": "Regular jump",
@@ -25481,7 +25482,7 @@
     {
       "id": "openai/gpt-image-2/text-to-image",
       "estimated_credits_unit_parameter": "n",
-      "revision": "2026-11-25.586.1",
+      "revision": "2026-12-09.816.1",
       "provider_id": "openai",
       "provider_name": "OpenAI",
       "provider_short_label": "GPT",
@@ -25591,6 +25592,10 @@
               "label": "2048x2048"
             },
             {
+              "value": "2880x2880",
+              "label": "2880x2880"
+            },
+            {
               "value": "3840x2160",
               "label": "3840x2160"
             },
@@ -25611,10 +25616,10 @@
             "multiple": 16,
             "max_ratio": 3
           },
-          "default": "2048x2048",
-          "description": "明确的输出宽x高，画布按它的比例对齐（#267）。可选择预设或输入宽x高：边长须为16的倍数，最大3840，长短边不超过3:1；超过2560x1440的输出属于实验性能力。",
+          "default": "2880x2880",
+          "description": "明确的输出宽x高，画布按它的比例对齐（#267）。可选择预设或输入宽x高：边长须为16的倍数，最大3840，长短边不超过3:1；超过2560x1440的输出属于实验性能力。默认尺寸是1:1的最高规格2880x2880，单张上游成本可能更高，积分估算不变；需要小图可直接选择较小尺寸。",
           "legacy_values": {
-            "auto": "2048x2048"
+            "auto": "2880x2880"
           }
         },
         {
@@ -26168,7 +26173,7 @@
     {
       "id": "openai/gpt-image-2/image-to-image",
       "estimated_credits_unit_parameter": "n",
-      "revision": "2026-11-25.586.1",
+      "revision": "2026-12-09.816.1",
       "provider_id": "openai",
       "provider_name": "OpenAI",
       "provider_short_label": "GPT",
@@ -26314,6 +26319,10 @@
               "label": "2048x2048"
             },
             {
+              "value": "2880x2880",
+              "label": "2880x2880"
+            },
+            {
               "value": "3840x2160",
               "label": "3840x2160"
             },
@@ -26334,10 +26343,10 @@
             "multiple": 16,
             "max_ratio": 3
           },
-          "default": "2048x2048",
-          "description": "明确的输出宽x高，画布按它的比例对齐（#267）。可选择预设或输入宽x高：边长须为16的倍数，最大3840，长短边不超过3:1；超过2560x1440的输出属于实验性能力。",
+          "default": "2880x2880",
+          "description": "明确的输出宽x高，画布按它的比例对齐（#267）。可选择预设或输入宽x高：边长须为16的倍数，最大3840，长短边不超过3:1；超过2560x1440的输出属于实验性能力。默认尺寸是1:1的最高规格2880x2880，单张上游成本可能更高，积分估算不变；需要小图可直接选择较小尺寸。",
           "legacy_values": {
-            "auto": "2048x2048"
+            "auto": "2880x2880"
           }
         },
         {

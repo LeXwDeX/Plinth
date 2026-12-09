@@ -3224,8 +3224,10 @@ func TestNormalizeUsesExplicitPriorityAndCanonicalDefaults(t *testing.T) {
 	}
 	// quality 在 Schema 声明为 hidden 且默认最高（画质不给选不给看），
 	// normalize 以 Schema default 注入。
-	// #267: the output size is an explicit target, never "auto".
-	if input["size"] != "2048x2048" || input["quality"] != "max" {
+	// #267: the output size is an explicit target, never "auto". #816: it is
+	// the Offering's declared default (the highest 1:1 size, pinned against the
+	// Schema bounds in internal/chat/generationtool).
+	if input["size"] != declaredDefaultSize(t, offering) || input["quality"] != "max" {
 		t.Fatalf("normalized = %s", normalized)
 	}
 }
@@ -4104,4 +4106,20 @@ func TestInputAssetUploadCoversTheInpaintPictureLimit(t *testing.T) {
 	if checked == 0 {
 		t.Fatal("no inpaint offering with a mask parameter was checked")
 	}
+}
+
+// declaredDefaultSize is the Offering's own default for its size parameter.
+func declaredDefaultSize(t *testing.T, offering generation.Offering) string {
+	t.Helper()
+	for _, parameter := range offering.Parameters {
+		if parameter.Name == "size" {
+			var value string
+			if err := json.Unmarshal(parameter.Default, &value); err != nil || value == "" {
+				t.Fatalf("%s size default = %s", offering.ID, parameter.Default)
+			}
+			return value
+		}
+	}
+	t.Fatalf("%s has no size parameter", offering.ID)
+	return ""
 }
