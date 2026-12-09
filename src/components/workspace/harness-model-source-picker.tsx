@@ -128,7 +128,8 @@ export function HarnessModelSourcePicker({ ownerId, sessionId, object, offering,
   const openPreview = () => {
     if (!previewURL) return;
     // model-viewer caches by URL even after unmount. A fresh non-identity nonce
-    // makes every open/retry repeat the owner's authenticated byte validation.
+    // makes every open/retry repeat the owner's authenticated read; the server
+    // re-hashes the bytes and reuses a cached structural verdict (#952).
     const url = new URL(previewURL, window.location.origin);
     url.searchParams.set('_preview', Array.from(crypto.getRandomValues(new Uint32Array(4)), value => value.toString(36)).join('-'));
     setPreviewRequest({ scope: previewScope, src: url.pathname + url.search });
