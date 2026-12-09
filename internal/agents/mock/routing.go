@@ -37,8 +37,9 @@ const (
 	toolCreativeLabDesign    = "create_creative_lab_design"
 	toolCreativeLabBuild     = "build_creative_lab_item"
 	toolUseSkill             = "use_skill"
-	selectionMarker          = "当前选中对象"
+	selectionMarker          = "当前选中对象："
 	sessionNotesOpenMarker   = "<<<SESSION_NOTES>>>"
+	preferencesOpenMarker    = "<<<PREFERENCES>>>"
 	selectedAlias            = "@selected"
 	defaultAnimationActionID = 0
 )
@@ -50,6 +51,9 @@ var (
 	skillArgumentPattern = regexp.MustCompile(`skill=([a-z0-9][a-z0-9-]*)`)
 	imageHandlePattern   = regexp.MustCompile(`@img\d+`)
 	modelHandlePattern   = regexp.MustCompile(`@model\d+`)
+	// selectionItemPattern is a listed item of the selection block ("- @model1（3D 模型）…"), see
+	// selection_item_template in the Schema.
+	selectionItemPattern = regexp.MustCompile(`(?m)^- (@(?:img|model)\d+)`)
 	rememberPrefix       = regexp.MustCompile(`^[\s，,：:]*(请)?(帮我)?(记住|设定)[\s，,：:]*`)
 	polycountPattern     = regexp.MustCompile(`(\d+)\s*(万)?\s*面`)
 	uploadedPattern      = regexp.MustCompile(`句柄\s*(@img\d+)[：:]\s*用户上传`)
@@ -135,19 +139,35 @@ func (adapter *Adapter) currentSelection(messages []agents.Message) selection {
 		if message.Role == adapter.userRole || message.Role == adapter.toolRole {
 			continue
 		}
-		// The session notes follow the selection and their frame warns about the very
-		// phrase that marks it, so the notes are cut off before the marker is looked for.
+		// The preferences and session notes follow the selection, hold user-written text
+		// and their frames warn about the very phrase that marks it, so both are cut off
+		// before the marker is looked for.
 		content := message.Content
-		if cut := strings.Index(content, sessionNotesOpenMarker); cut >= 0 {
-			content = content[:cut]
+		for _, marker := range []string{preferencesOpenMarker, sessionNotesOpenMarker} {
+			if cut := strings.Index(content, marker); cut >= 0 {
+				content = content[:cut]
+			}
 		}
+		// The marker keeps its colon: the harness block also names the bare phrase.
 		position := strings.LastIndex(content, selectionMarker)
 		if position < 0 {
 			continue
 		}
-		section := content[position:]
-		found.images = uniqueMatches(imageHandlePattern, section)
-		found.models = uniqueMatches(modelHandlePattern, section)
+		// Only the listed items are selected objects: the block's explanation names example handles
+		// (@img5, @model2) that are not (#1038). The items are the lines right after the marker's
+		// line; the first other line ends the list, so later blocks (brief, project, self-check,
+		// pending choices) that hold "- @imgN" lines of their own are not read as the selection.
+		var items strings.Builder
+		for _, line := range strings.Split(content[position:], "\n")[1:] {
+			match := selectionItemPattern.FindStringSubmatch(line)
+			if match == nil {
+				break
+			}
+			items.WriteString(match[1])
+			items.WriteString("\n")
+		}
+		found.images = uniqueMatches(imageHandlePattern, items.String())
+		found.models = uniqueMatches(modelHandlePattern, items.String())
 		return found
 	}
 	return found

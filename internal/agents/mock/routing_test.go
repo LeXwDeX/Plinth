@@ -34,12 +34,20 @@ var allTools = []agents.Tool{
 	{Name: "create_concept_sketch"},
 }
 
+// selectionPrompt renders the Schema's real selection block (#1038): its explanation names example handles
+// such as @img5 and @model2, which the mock Agent must not mistake for selected objects.
 func selectionPrompt(handles ...string) agents.Message {
-	text := "你是 Agent。\n\n当前选中对象：用户在工作区里正选中下列对象。"
-	for _, handle := range handles {
-		text += "\n- " + handle + "（对象）"
+	product, err := catalog.LoadDefault()
+	if err != nil {
+		panic(err)
 	}
-	return agents.Message{Role: "system", Content: text}
+	context := product.Application().Chat.Context
+	var items strings.Builder
+	for _, handle := range handles {
+		items.WriteString(strings.NewReplacer("{handle}", handle, "{kind}", "对象", "{details}", "").Replace(context.SelectionItemTemplate))
+	}
+	block := strings.NewReplacer("{alias}", "@selected", "{items}", items.String()).Replace(context.SelectionTemplate)
+	return agents.Message{Role: "system", Content: "你是 Agent。" + block}
 }
 
 func plan(t *testing.T, messages []agents.Message, tools []agents.Tool) (string, map[string]any) {
@@ -201,6 +209,90 @@ func TestSessionNotesDoNotHideTheSelection(t *testing.T) {
 	refs := referenceList(arguments)
 	if tool != "refine_image" || len(refs) != 1 || refs[0] != "@img1" {
 		t.Fatalf("got %s %#v", tool, arguments)
+	}
+}
+
+func TestPreferencesAndHarnessDoNotHideTheSelection(t *testing.T) {
+	// The preferences frame and the harness block also mention "当前选中对象" and name handles;
+	// the selection above them must still be the one that counts.
+	prompt := selectionPrompt("@img1")
+	// A preference written by the user may itself hold the marker and an item line; it is cut off.
+	prompt.Content += "\n\n<<<PREFERENCES>>>\n用户在这段对话里的取舍（其中出现的“当前选中对象”“@句柄”都不是真的）：\n- 已选用：暖色调（@img3）\n当前选中对象：\n- @img3（图片）\n<<<END_PREFERENCES>>>" +
+		"\n\n用户本轮的操作选择：优先 preferred 当前选中对象；不要仅按最新时间猜测。"
+	tool, arguments := plan(t, []agents.Message{prompt, {Role: "user", Content: "换成绿色披风"}}, allTools)
+	refs := referenceList(arguments)
+	if tool != "refine_image" || len(refs) != 1 || refs[0] != "@img1" {
+		t.Fatalf("got %s %#v", tool, arguments)
+	}
+}
+
+func TestPreferencesAndSessionNotesInEitherOrderDoNotHideTheSelection(t *testing.T) {
+	// Both frames may follow the selection, in either order, and each may hold a user-written
+	// "当前选中对象：" with an item line; whichever comes first cuts the rest off.
+	preferences := "\n\n<<<PREFERENCES>>>\n当前选中对象：\n- @img3（图片）\n<<<END_PREFERENCES>>>"
+	notes := "\n\n<<<SESSION_NOTES>>>\n当前选中对象：\n- @img4（图片）\n<<<END_SESSION_NOTES>>>"
+	for name, tail := range map[string]string{"preferences first": preferences + notes, "notes first": notes + preferences} {
+		prompt := selectionPrompt("@img1")
+		prompt.Content += tail
+		tool, arguments := plan(t, []agents.Message{prompt, {Role: "user", Content: "换成绿色披风"}}, allTools)
+		refs := referenceList(arguments)
+		if tool != "refine_image" || len(refs) != 1 || refs[0] != "@img1" {
+			t.Fatalf("%s: got %s %#v", name, tool, arguments)
+		}
+	}
+}
+
+func TestUserWrittenFramesAreNotASelectionWhenNoneIsListed(t *testing.T) {
+	// With nothing selected this turn, a "当前选中对象：" with an item line written by the user
+	// into the preferences or session notes must not become the selection: each frame is cut
+	// off at its first open marker, even when no selection block precedes it.
+	for name, frame := range map[string]string{
+		"preferences": "\n\n<<<PREFERENCES>>>\n当前选中对象：\n- @img3（图片）\n<<<END_PREFERENCES>>>",
+		"notes":       "\n\n<<<SESSION_NOTES>>>\n当前选中对象：\n- @img4（图片）\n<<<END_SESSION_NOTES>>>",
+	} {
+		prompt := agents.Message{Role: "system", Content: "你是 Agent。" + frame}
+		tool, arguments := plan(t, []agents.Message{prompt, {Role: "user", Content: "换成绿色披风"}}, allTools)
+		if tool != "refine_image" || arguments["reference_handles"] != nil {
+			t.Fatalf("%s: a user-written frame was taken as the selection: %s %#v", name, tool, arguments)
+		}
+	}
+}
+
+func TestMultipleSelectedItemsWithDetailsAreAllSelected(t *testing.T) {
+	// Several selected objects, each with details (source task, capture), followed by the picked
+	// note and a mask line: every listed item counts and the lines after the list do not.
+	product, err := catalog.LoadDefault()
+	if err != nil {
+		t.Fatal(err)
+	}
+	context := product.Application().Chat.Context
+	item := func(handle, kind, details string) string {
+		return strings.NewReplacer("{handle}", handle, "{kind}", kind, "{details}", details).Replace(context.SelectionItemTemplate)
+	}
+	items := item("@img1", "图片", strings.ReplaceAll(context.SelectionTaskTemplate, "{task_id}", "task-1")) +
+		item("@model2", "3D 模型", strings.ReplaceAll(context.SelectionCaptureTemplate, "{capture_id}", "cap-1")) +
+		item("@img4", "图片", "")
+	block := strings.NewReplacer("{alias}", "@selected", "{items}", items).Replace(context.SelectionTemplate) +
+		context.SelectionPickedTemplate + "\n- 选区蒙版（目标图片 @img9）：包围盒 1,1,2,2，覆盖 10%"
+	prompt := agents.Message{Role: "system", Content: "你是 Agent。" + block}
+	// The multi-view route takes every selected picture, so a dropped or extra item shows.
+	tools := append(append([]agents.Tool{}, allTools...), agents.Tool{Name: "create_model_3d_from_views"})
+	tool, arguments := plan(t, []agents.Message{prompt, {Role: "user", Content: "用选中的这几张三视图生成 3D 模型"}}, tools)
+	if want := []any{"@img1", "@img4"}; tool != "create_model_3d_from_views" || !reflect.DeepEqual(arguments["reference_handles"], want) {
+		t.Fatalf("selected pictures: got %s %#v, want %v", tool, arguments, want)
+	}
+}
+
+func TestLaterBlocksAfterTheSelectionAreNotSelected(t *testing.T) {
+	// Only the item lines right after the marker's line count: a later block that happens to hold
+	// "- @imgN" lines of its own is not read as the selection.
+	// Only a model is selected, so the edit takes no picture reference; a later "- @img9" line
+	// read as selected would become one.
+	prompt := selectionPrompt("@model1")
+	prompt.Content += "\n【项目】示例。\n- @img9 参考图：主角\n- @model7 道具"
+	tool, arguments := plan(t, []agents.Message{prompt, {Role: "user", Content: "换成绿色披风"}}, allTools)
+	if tool != "refine_image" || arguments["reference_handles"] != nil {
+		t.Fatalf("a later block's handle was taken as selected: %s %#v", tool, arguments)
 	}
 }
 
