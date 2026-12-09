@@ -292,6 +292,8 @@ def live_bindings(selected, only):
     if not only:
         return [], ("a real 3D run must select its steps with --only STEP[,STEP...] (sources with --seed STEP=TASK_ID): "
                     "a declaration covers the calls it names, not a whole chain")
+    if not catalog_offerings():
+        return [], f"cannot read the Catalog ({CATALOG_PATH}) to bind the declaration to the steps' endpoints"
     bindings, unknown = [], []
     for step in selected:
         if step.capability in TWO_D_CAPABILITIES:
@@ -884,7 +886,10 @@ def execute(name, provider, steps, description, default_ceiling, unit_label, arg
         declaration, refusal = live_guard.check_arguments(arguments, environ, provider, endpoints=bindings)
         mismatch = None if refusal or unbound else target_catalog_problem(environ)
         if refusal or unbound or mismatch:
-            print(refusal or "refusing to run: " + (unbound or mismatch), file=sys.stderr)
+            # Every reason at once, so the operator does not fix the declaration only to be told about --only next.
+            for message in (refusal, unbound and "refusing to run: " + unbound, mismatch and "refusing to run: " + mismatch):
+                if message:
+                    print(message, file=sys.stderr)
             return 2
         print("# real 3D declaration: " + ", ".join(f"{label} -> {endpoint}" for label, _, endpoint in bindings), flush=True)
         for label, ids in real_entries_on(bindings, provider, live_guard.load_register(live_guard.DEFAULT_REGISTER)).items():

@@ -216,10 +216,25 @@ class ReaderTest(unittest.TestCase):
         def run(command, **options):
             calls.append((command, options))
             return subprocess.CompletedProcess(command, 0, stdout="body text", stderr="")
-        self.assertEqual(guard.read_issue_body(1004, run=run), "body text")
+        self.assertEqual(guard.read_issue_body(1004, run=run, repository="owner/name"), "body text")
         self.assertEqual(calls[0][0][:3], ["gh", "issue", "view"])
         self.assertIn("1004", calls[0][0])
         self.assertIn("body", calls[0][0])
+        # An explicit --repo: GH_REPO in the environment cannot send the read to another repository.
+        self.assertEqual(calls[0][0][calls[0][0].index("--repo") + 1], "owner/name")
+
+    def test_the_repository_comes_from_origin_else_the_constant(self):
+        def remote(stdout, code=0):
+            return lambda command, **options: subprocess.CompletedProcess(command, code, stdout=stdout, stderr="")
+        for url in ("git@github.com:Some-Org/repo.name.git\n", "https://github.com/Some-Org/repo.name",
+                    "ssh://git@github.com/Some-Org/repo.name.git"):
+            self.assertEqual(guard.issue_repository(run=remote(url)), "Some-Org/repo.name")
+        self.assertEqual(guard.issue_repository(run=remote("https://gitlab.example/a/b.git")), guard.REPOSITORY)
+        self.assertEqual(guard.issue_repository(run=remote("", code=2)), guard.REPOSITORY)
+
+        def missing(command, **options):
+            raise FileNotFoundError("git")
+        self.assertEqual(guard.issue_repository(run=missing), guard.REPOSITORY)
 
     def test_a_failed_or_missing_gh_refuses(self):
         def failed(command, **options):
@@ -299,11 +314,45 @@ class CoverageTest(unittest.TestCase):
     def test_without_endpoints_nothing_extra_is_checked(self):
         self.assertEqual(self.problems([]), [])
 
+    def test_an_owner_provider_must_match_the_covering_entry(self):
+        # A script that submits to several Providers (smoke-l4) binds each call to its own Provider's entries.
+        body = DECLARED.replace("`meshy-x/constructed-entry`", "`meshy-x/constructed-entry`、`tripo-x/gap-entry`")
+        both = ("meshy-x/gap-entry", "tripo-x/gap-entry")
+        ok = guard.declared_live_3d_problems(None, None, "1004", list(both), self.path, issue(body),
+                                             [("meshy", "v2", "POST /image-to-3d", "meshy"), ("tripo", None, "POST /task", "tripo")])
+        self.assertEqual(ok, [])
+        wrong = guard.declared_live_3d_problems(None, None, "1004", ["tripo-x/gap-entry"], self.path, issue(body),
+                                                [("meshy", None, "POST /task", "meshy")])
+        self.assertEqual(len(wrong), 1)
+        self.assertIn("step 'meshy' sends POST /task", wrong[0])
+
+
     def test_the_ticket_note_says_the_declaration_is_not_a_bound(self):
         note = guard.ticket_note({"issue": 1004, "register_entries": ["a", "b"]})
         for text in ("Issue #1004", "a, b", "a ticket to run", "not a bound"):
             self.assertIn(text, note)
-        self.assertIn("ticket to run", guard.refusal_message(["x"]))
+        self.assertIn("ticket to run", guard.refusal_message(["x"], agent_driven=True))
+        # An endpoint-bound script does bound its calls: its refusal does not say the declaration is only a ticket.
+        self.assertNotIn("ticket to run", guard.refusal_message(["x"]))
+
+    def test_only_an_agent_driven_refusal_carries_the_ticket_note(self):
+        agent = guard.check_arguments(argparse.Namespace(live_issue=None, live_register=[]), {})[1]
+        self.assertIn("ticket to run", agent)
+        for options in ({"provider": "meshy"}, {"endpoints": [("s", None, "POST /x")]}):
+            refusal = guard.check_arguments(argparse.Namespace(live_issue=None, live_register=[]), {}, **options)[1]
+            self.assertIn("refusing to run", refusal)
+            self.assertNotIn("ticket to run", refusal)
+
+
+class FencedCodeTest(unittest.TestCase):
+    def test_a_comment_line_in_a_code_block_is_not_a_heading(self):
+        body = ("## 真实调用\n\n```bash\n# run the declared step\npython3 x.py --only t25_image\n```\n\n"
+                "- 缺口：`meshy-x/gap-entry`\n- 是否允许走真实：允许\n\n## 验收\n\ny\n")
+        section = guard.declared_section(body)
+        self.assertIn("是否允许走真实：允许", section)
+        self.assertIn("meshy-x/gap-entry", section)
+        self.assertNotIn("验收", section)
+        self.assertIsNone(guard.declared_section("```\n# 真实调用\n是否允许走真实：允许\n```\n"))
 
 
 # ------------------------------------------------------------------ the scripts

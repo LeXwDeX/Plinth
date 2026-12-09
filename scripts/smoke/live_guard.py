@@ -50,9 +50,15 @@ THREE_D_PROVIDERS = ("meshy", "tripo", "hyper3d")
 NEXT_STEP = ("next step: declare the call in the Issue's 「真实调用」 section (the gap and its register entry, "
              "\"是否允许走真实：允许\", the API list, the estimated cost, the backfill plan), get the user's consent for "
              "this run, then pass --live-issue N and --live-register ENTRY_ID "
-             f"(or {ISSUE_VARIABLE} / {REGISTER_VARIABLE}); AGENTS.md \"上游接口与 Fake\". The declaration is a ticket to run, "
-             "not a bound on what an Agent-driven script calls: the scope is the declared entries and your own control")
+             f"(or {ISSUE_VARIABLE} / {REGISTER_VARIABLE}); AGENTS.md \"上游接口与 Fake\".")
+# Only for an Agent-driven script (no Provider, no bound endpoint): an endpoint-bound script does bound its calls.
+TICKET_NOTE = (" The declaration is a ticket to run, not a bound on what an Agent-driven script calls: the scope is the "
+               "declared entries and your own control")
+# The Issue's repository when origin's URL does not name a GitHub one; `gh --repo` also keeps GH_REPO from redirecting it.
+REPOSITORY = "LeXwDeX/Plinth"
+REMOTE = re.compile(r"github\.com[:/]+([A-Za-z0-9_.-]+/[A-Za-z0-9_.-]+?)(?:\.git)?/?$")
 HEADING = re.compile(r"^\s{0,3}(#{1,6})\s+(.*?)\s*#*\s*$")
+FENCE = re.compile(r"^\s{0,3}(```|~~~)")
 ANSWER = re.compile(r"是否允许[^\n：:]*[：:]\s*[*_`\s]*(不允许|允许)([^\n]*)")
 
 
@@ -88,11 +94,23 @@ def parse_issue_ref(text):
 
 # ------------------------------------------------------------------ the Issue and the register
 
-def read_issue_body(number, run=subprocess.run):
-    """The Issue body, read with the GitHub CLI from the checkout's repository; raises Refusal when it cannot be read."""
+def issue_repository(run=subprocess.run):
+    """"owner/name" of the checkout's origin on GitHub, else REPOSITORY."""
     try:
-        result = run(["gh", "issue", "view", str(number), "--json", "body", "--jq", ".body"], cwd=REPO,
-                     capture_output=True, text=True, timeout=60)
+        result = run(["git", "remote", "get-url", "origin"], cwd=REPO, capture_output=True, text=True, timeout=30)
+    except (OSError, subprocess.SubprocessError):
+        return REPOSITORY
+    match = REMOTE.search((result.stdout or "").strip()) if result.returncode == 0 else None
+    return match.group(1) if match else REPOSITORY
+
+
+def read_issue_body(number, run=subprocess.run, repository=None):
+    """The Issue body, read with the GitHub CLI from the checkout's repository (an explicit --repo, so GH_REPO cannot
+    point it elsewhere); raises Refusal when it cannot be read."""
+    repository = repository or issue_repository()
+    try:
+        result = run(["gh", "issue", "view", str(number), "--repo", repository, "--json", "body", "--jq", ".body"],
+                     cwd=REPO, capture_output=True, text=True, timeout=60)
     except (OSError, subprocess.SubprocessError):
         raise Refusal(f"cannot read Issue #{number}: the GitHub CLI (gh) is not usable") from None
     if result.returncode != 0:
@@ -111,8 +129,15 @@ def declared_section(body):
     higher level), or None when the body has none. A heading titled exactly 「真实调用」 wins over an earlier one that
     only contains the words (「不涉及真实调用」, 「真实调用门禁说明」); with no exact title, the first that contains them."""
     lines = (body or "").splitlines()
-    headings = [(index, HEADING.match(line)) for index, line in enumerate(lines)]
-    headings = [(index, match) for index, match in headings if match and SECTION_TITLE in match.group(2)]
+    # A "# ..." line inside a fenced code block (a shell comment) is not a heading: it neither opens nor ends a section.
+    matches, fenced = [], False
+    for line in lines:
+        if FENCE.match(line):
+            fenced = not fenced
+            matches.append(None)
+        else:
+            matches.append(None if fenced else HEADING.match(line))
+    headings = [(index, match) for index, match in enumerate(matches) if match and SECTION_TITLE in match.group(2)]
     exact = [(index, match) for index, match in headings if heading_title(match.group(2)) == SECTION_TITLE]
     if not headings:
         return None
@@ -120,7 +145,7 @@ def declared_section(body):
     level, start = len(match.group(1)), index + 1
     end = len(lines)
     for index in range(start, len(lines)):
-        match = HEADING.match(lines[index])
+        match = matches[index]
         if match and len(match.group(1)) <= level:
             end = index
             break
@@ -185,9 +210,12 @@ declaration covers each call the script will send. `read_issue(number)` returns 
                             "first set it back to constructed or gap and say why in the Issue")
     if problems:
         return problems
-    for label, version, wanted in endpoints:
+    for label, version, wanted, *owner in endpoints:
+        # An optional fourth item names the Provider that sends the call (a script that submits to several
+        # Providers): an entry of another Provider that happens to list the same path does not cover it.
         covered = any(wanted in (register[entry_id].get("endpoints") or [])
                       and (not version or str(register[entry_id].get("api") or "").endswith(version))
+                      and (not owner or register[entry_id].get("provider") == owner[0])
                       for entry_id in entry_ids)
         if not covered:
             problems.append(f"step {label!r} sends {wanted}{' (' + version + ')' if version else ''}, which none of the "
@@ -213,8 +241,9 @@ def ticket_note(declaration):
             + "; a ticket to run, not a bound on the calls: the scope is the declared entries and the operator's control")
 
 
-def refusal_message(problems):
-    return "refusing to run: a real 3D call needs a declaration. " + "; ".join(problems) + ". " + NEXT_STEP
+def refusal_message(problems, agent_driven=False):
+    return ("refusing to run: a real 3D call needs a declaration. " + "; ".join(problems) + ". " + NEXT_STEP
+            + (TICKET_NOTE if agent_driven else ""))
 
 
 def require_declared_live_3d(provider, endpoint, issue_ref, entry_ids, register_path=None, read_issue=None,
@@ -226,7 +255,7 @@ def require_declared_live_3d(provider, endpoint, issue_ref, entry_ids, register_
     except Refusal as error:
         problems = [str(error)]
     if problems:
-        raise Refusal(refusal_message(problems))
+        raise Refusal(refusal_message(problems, agent_driven=provider is None and not endpoint and not endpoints))
     return {"issue": parse_issue_ref(issue_ref), "register_entries": list(entry_ids)}
 
 
@@ -241,13 +270,13 @@ def check_arguments(arguments, environ, provider=None, endpoint=None, register_p
         return None, str(error)
 
 
-def check_argv(argv, environ, provider=None, endpoint=None):
+def check_argv(argv, environ, provider=None, endpoint=None, endpoints=()):
     """check_arguments for a script that does not parse its command line with argparse (only the two declaration
     options are read from argv, the rest is ignored)."""
     parser = argparse.ArgumentParser(add_help=False, allow_abbrev=False)
     add_arguments(parser)
     arguments, _ = parser.parse_known_args(argv)
-    return check_arguments(arguments, environ, provider, endpoint)
+    return check_arguments(arguments, environ, provider, endpoint, endpoints=endpoints)
 
 
 # ------------------------------------------------------------------ command line (shell entries)
