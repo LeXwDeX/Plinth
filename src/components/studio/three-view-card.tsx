@@ -184,7 +184,7 @@ export function ThreeViewCardView({
         }
       },
       rejected: (rest) => { toast.error(unsupportedDropText(schema, rest)); },
-    }, schema.runtime.frontend.image_upload.conversions);
+    }, schema);
   };
   return (
     <article

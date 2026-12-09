@@ -32,7 +32,7 @@ import { CHAT_COMPOSER_ELEMENT_ID } from '@/lib/workspace/chat-composer';
 import { openResultDetail } from '@/components/result/result-card-parts';
 import { composerDragKind, dropFiles, insertPastedText, planComposerPaste } from '@/lib/chat/composer-input';
 import { canvasDragItem, decodeCanvasDrag, startCanvasDrag, uploadDragItem, CANVAS_ITEM_MIME } from '@/lib/workspace/canvas-drag';
-import { routeDroppedFiles, unsupportedDropText } from '@/lib/workspace/window-drop';
+import { deliverDroppedModels, NO_SESSION_DROP_TOAST_ID, routeDroppedFiles, unsupportedDropText } from '@/lib/workspace/window-drop';
 import { useComposerReferenceStore } from '@/store/composer-reference-store';
 import { useWorkspaceStore } from '@/store/workspace-store';
 import { useChatStore } from '@/store/chat-store';
@@ -523,16 +523,19 @@ export function Composer({
         // Taken even while locked: the browser's own drop would type the card's url into the box.
         event.preventDefault();
         if (kind === 'files') {
-          // #954: pictures attach, the rest is reported. With no open session (nothing to attach to) or a locked box
+          // #954: pictures attach, 3D models are imported (#955), the rest is reported. With no open session (nothing to attach to) or a locked box
           // the pictures are not added and the box says so instead of swallowing them.
           routeDroppedFiles(dropFiles(event.dataTransfer.files), {
             images: (files) => {
-              if (!activeSessionId) toast.error(schemaText(schema, 'ui.studio.window_drop.no_session'));
+              if (!activeSessionId) toast.error(schemaText(schema, 'ui.studio.window_drop.no_session'), { id: NO_SESSION_DROP_TOAST_ID });
               else if (disabled) toast.error(schemaText(schema, 'ui.studio.window_drop.locked'));
               else onFiles(files);
             },
-            rejected: (files) => { toast.error(unsupportedDropText(schema, files)); },
-          }, schema.runtime.frontend.image_upload.conversions);
+            // #955: a 3D file dropped here is not an attachment: it is imported and opened on the stage (even while the
+            // box is locked or has no picture to take: the import is not the composer's).
+            models: (files) => { deliverDroppedModels(schema, files); },
+            rejected: (files) => { toast.error(unsupportedDropText(schema, files, true)); },
+          }, schema);
           return;
         }
         if (disabled) return;

@@ -7,7 +7,7 @@ import defaultCatalog from '../../../internal/catalog/default_catalog.json';
 import { WindowDropLayer } from '@/components/studio/window-drop-layer';
 import type { ProductSchema } from '@/lib/product-schema';
 import { CANVAS_ITEM_MIME } from '@/lib/workspace/canvas-drag';
-import { registerBoardDropTarget, registerChatDropTarget } from '@/lib/workspace/window-drop';
+import { NO_SESSION_DROP_TOAST_ID, registerBoardDropTarget, registerChatDropTarget, registerModelDropTarget } from '@/lib/workspace/window-drop';
 import { useChatStore } from '@/store/chat-store';
 import { useWorkspaceStore } from '@/store/workspace-store';
 
@@ -16,7 +16,9 @@ import { useWorkspaceStore } from '@/store/workspace-store';
 const schema = defaultCatalog.application as unknown as ProductSchema;
 const toastError = vi.hoisted(() => vi.fn());
 const toastInfo = vi.hoisted(() => vi.fn());
-vi.mock('@/components/product-schema-provider', () => ({ useProductSchema: () => ({ schema }) }));
+// The Schema the layer reads; a test may swap it (a Schema with no import declared).
+let layerSchema: ProductSchema = schema;
+vi.mock('@/components/product-schema-provider', () => ({ useProductSchema: () => ({ schema: layerSchema }) }));
 vi.mock('sonner', () => ({ toast: { error: toastError, info: toastInfo, message: toastInfo } }));
 
 const CHAT_RIGHT = 400;
@@ -40,11 +42,13 @@ let chatSlot: React.RefObject<HTMLDivElement | null>;
 const cleanups: Array<() => void> = [];
 const chat = { locked: false, accept: vi.fn<(files: File[]) => boolean | void | Promise<boolean | void>>() };
 const board = { accept: vi.fn() };
+const models = { accept: vi.fn() };
 
 function open(options: { withBoard?: boolean; chatLocked?: boolean; withChat?: boolean } = {}) {
   chat.locked = options.chatLocked ?? false;
   if (options.withChat !== false) cleanups.push(registerChatDropTarget(chat));
   if (options.withBoard !== false) cleanups.push(registerBoardDropTarget(board));
+  cleanups.push(registerModelDropTarget(models));
   chatSlot = createRef<HTMLDivElement>();
   const view = render(<><div ref={chatSlot} data-testid="slot" /><WindowDropLayer chatSlot={chatSlot} /></>);
   vi.spyOn(chatSlot.current!, 'getBoundingClientRect').mockReturnValue({ left: 0, right: CHAT_RIGHT, top: 0, bottom: 800, width: CHAT_RIGHT, height: 800, x: 0, y: 0, toJSON: () => ({}) });
@@ -54,7 +58,7 @@ function open(options: { withBoard?: boolean; chatLocked?: boolean; withChat?: b
 beforeEach(() => {
   vi.stubGlobal('React', React);
   vi.useFakeTimers();
-  chat.accept.mockReset(); board.accept.mockClear(); toastError.mockClear(); toastInfo.mockClear();
+  chat.accept.mockReset(); board.accept.mockClear(); models.accept.mockClear(); toastError.mockClear(); toastInfo.mockClear();
 });
 /** Puts a 3D model of the open session on the stage, as the stage itself reads it. */
 function modelOnStage() {
@@ -153,24 +157,102 @@ describe('window-wide drop layer (#954)', () => {
     expect(chat.accept).not.toHaveBeenCalled();
   });
 
-  it('a mixed drop sends the pictures where they belong and reports the rest, losing nothing silently', () => {
+  it('a mixed drop sends the pictures and the 3D models where they belong and reports the rest, losing nothing silently', () => {
     open();
-    const event = fire(document, dragEvent('drop', { clientX: 900, files: [png, glb, jpg] }));
+    const pdf = new File(['x'], 'paper.pdf', { type: 'application/pdf' });
+    const event = fire(document, dragEvent('drop', { clientX: 900, files: [png, glb, jpg, pdf] }));
     expect(event.defaultPrevented).toBe(true);
     expect(board.accept).toHaveBeenCalledWith([png, jpg], expect.anything());
+    // #955: the 3D file is imported (and opened on the stage), never attached or placed, and never called a bad picture.
+    expect(models.accept).toHaveBeenCalledWith([glb]);
+    expect(chat.accept).not.toHaveBeenCalled();
     expect(toastError).toHaveBeenCalledTimes(1);
-    expect(toastError.mock.calls[0][0]).toContain('model.glb');
+    expect(toastError.mock.calls[0][0]).toContain('paper.pdf');
+    expect(toastError.mock.calls[0][0]).not.toContain('model.glb');
   });
 
-  it('files that are not pictures anywhere are reported and taken, never left to the browser', () => {
+  it('#955: a 3D file is imported wherever it lands (chat side, canvas side) and the event is taken', () => {
     open();
     const onChat = fire(document, dragEvent('drop', { clientX: 100, files: [glb] }));
     const onBoard = fire(document, dragEvent('drop', { clientX: 900, files: [glb] }));
     expect(onChat.defaultPrevented).toBe(true);
     expect(onBoard.defaultPrevented).toBe(true);
+    expect(models.accept).toHaveBeenCalledTimes(2);
+    expect(toastError).not.toHaveBeenCalled();
+    expect(chat.accept).not.toHaveBeenCalled();
+    expect(board.accept).not.toHaveBeenCalled();
+  });
+
+  it('#955: with no canvas on the stage (3D mode) a 3D file is still imported and nothing is said about a missing canvas', () => {
+    modelOnStage();
+    open({ withBoard: false });
+    fire(document, dragEvent('drop', { clientX: 900, files: [glb] }));
+    expect(models.accept).toHaveBeenCalledWith([glb]);
+    expect(toastError).not.toHaveBeenCalled();
+    expect(toastInfo).not.toHaveBeenCalled();
+  });
+
+  it('#955: files of a format the Schema does not list (.fbx, .usdz) are reported with what can be dropped, never imported', () => {
+    open();
+    const fbx = new File(['x'], 'rig.fbx', { type: '' });
+    const usdz = new File(['x'], 'toy.usdz', { type: '' });
+    const event = fire(document, dragEvent('drop', { clientX: 900, files: [fbx, usdz] }));
+    expect(event.defaultPrevented).toBe(true);
+    expect(models.accept).not.toHaveBeenCalled();
+    expect(toastError).toHaveBeenCalledTimes(1);
+    const said = toastError.mock.calls[0][0] as string;
+    expect(said).toContain('rig.fbx');
+    expect(said).toContain('GLB');
+    expect(said).toContain('104.85 MB');
+  });
+
+  it('files that are not pictures or models anywhere are reported and taken, never left to the browser', () => {
+    open();
+    const pdf = new File(['x'], 'paper.pdf', { type: 'application/pdf' });
+    const onChat = fire(document, dragEvent('drop', { clientX: 100, files: [pdf] }));
+    const onBoard = fire(document, dragEvent('drop', { clientX: 900, files: [pdf] }));
+    expect(onChat.defaultPrevented).toBe(true);
+    expect(onBoard.defaultPrevented).toBe(true);
     expect(toastError).toHaveBeenCalledTimes(2);
     expect(chat.accept).not.toHaveBeenCalled();
     expect(board.accept).not.toHaveBeenCalled();
+    expect(models.accept).not.toHaveBeenCalled();
+  });
+
+  it('#955: both areas say a 3D model opens on the stage, for every file drag (the drag shows no file names), also while locked or on a model stage', () => {
+    const hint = schema.content.messages['ui.studio.window_drop.model_hint'];
+    const view = open();
+    fire(document, dragEvent('dragover', { clientX: 100 }));
+    expect(view.getByTestId('window-drop-model-hint-chat').textContent).toBe(hint);
+    expect(view.getByTestId('window-drop-model-hint-board').textContent).toBe(hint);
+    view.unmount();
+    cleanup();
+    cleanups.splice(0).forEach((forget) => forget());
+    modelOnStage();
+    const locked = open({ withBoard: false, chatLocked: true });
+    fire(document, dragEvent('dragover', { clientX: 900 }));
+    expect(locked.getByTestId('window-drop-model-hint-board').textContent).toBe(hint);
+    expect(locked.getByTestId('window-drop-model-hint-chat').textContent).toBe(hint);
+  });
+
+  it('#955: a Schema that declares no import does not promise one', () => {
+    layerSchema = { ...schema, runtime: { ...schema.runtime, input_assets: { ...schema.runtime.input_assets, model_import: undefined } } } as ProductSchema;
+    try {
+      const view = open();
+      fire(document, dragEvent('dragover', { clientX: 100 }));
+      expect(view.getByTestId('window-drop-zone-chat')).toBeTruthy();
+      expect(view.queryByTestId('window-drop-model-hint-chat')).toBeNull();
+      expect(view.queryByTestId('window-drop-model-hint-board')).toBeNull();
+    } finally {
+      layerSchema = schema;
+    }
+  });
+
+  it('#955: no session to import into: the areas do not promise a model import', () => {
+    const view = open({ withBoard: false, withChat: false });
+    fire(document, dragEvent('dragover', { clientX: 900 }));
+    expect(view.queryByTestId('window-drop-model-hint-chat')).toBeNull();
+    expect(view.queryByTestId('window-drop-model-hint-board')).toBeNull();
   });
 
   it('leaves a drop a local receiver already took: no second dispatch, no report', () => {
@@ -229,7 +311,7 @@ describe('window-wide drop layer (#954)', () => {
     expect(view.getByTestId('window-drop-zone-chat').textContent).toContain(noSession);
     expect(view.getByTestId('window-drop-zone-board').textContent).toContain(noSession);
     fire(document, dragEvent('drop', { clientX: 900, files: [png] }));
-    expect(toastError).toHaveBeenCalledWith(noSession);
+    expect(toastError).toHaveBeenCalledWith(noSession, { id: NO_SESSION_DROP_TOAST_ID });
     expect(toastInfo).not.toHaveBeenCalled();
   });
 

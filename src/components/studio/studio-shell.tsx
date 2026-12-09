@@ -1,6 +1,6 @@
 'use client';
 
-import { useMemo, useRef } from 'react';
+import { useEffect, useMemo, useRef } from 'react';
 
 import { RegionErrorBoundary } from '@/components/common/region-error-boundary';
 import { ConnectivityBanner } from '@/components/layout/connectivity-banner';
@@ -17,6 +17,7 @@ import { ResultDetailHost } from '@/components/result/result-detail';
 import { TaskDrawer } from '@/components/studio/task-center';
 import { VersionStrip } from '@/components/studio/version-strip';
 import { WindowDropLayer } from '@/components/studio/window-drop-layer';
+import { importDroppedModels } from '@/components/workspace/model-import-drop';
 import { Surface } from '@/components/ui/surface';
 import { useAssetListPresence } from '@/hooks/use-asset-list-presence';
 import { useStudioShortcuts } from '@/hooks/use-stage-viewer';
@@ -24,6 +25,7 @@ import { useTaskCompletionNotice } from '@/hooks/use-task-completion-notice';
 import { useTaskTracker } from '@/hooks/use-task-tracker';
 import { useNarrowWindowPanel } from '@/hooks/use-narrow-window-panel';
 import { assetListClient } from '@/lib/asset-lists/client';
+import { registerModelDropTarget } from '@/lib/workspace/window-drop';
 import { useProjectStore } from '@/store/project-store';
 
 /**
@@ -36,6 +38,7 @@ export function StudioShell() {
   return (
     <Surface variant="base" radius="none" className="flex h-dvh min-h-0 flex-col overflow-clip text-foreground" data-testid="studio-shell">
       <StudioEffects />
+      <ModelDropEffect />
       <AssetListPresenceEffect />
       <NarrowWindowEffect />
       <ConnectivityBanner />
@@ -70,6 +73,16 @@ function StudioEffects() {
   useTaskTracker();
   useTaskCompletionNotice();
   useStudioShortcuts();
+  return null;
+}
+
+/**
+ * #955: 3D files dropped anywhere in the window (the window-wide layer, the composer and the canvas all deliver them to
+ * this one receiver) are imported one after another and opened on the stage.
+ */
+function ModelDropEffect() {
+  const { schema } = useProductSchema();
+  useEffect(() => registerModelDropTarget({ accept: (files) => { void importDroppedModels(schema, files); } }), [schema]);
   return null;
 }
 

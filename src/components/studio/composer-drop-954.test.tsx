@@ -7,6 +7,7 @@ import defaultCatalog from '../../../internal/catalog/default_catalog.json';
 import { Composer, type ComposerProps } from '@/components/studio/composer';
 import type { ProductSchema } from '@/lib/product-schema';
 import { CANVAS_ITEM_MIME } from '@/lib/workspace/canvas-drag';
+import { NO_SESSION_DROP_TOAST_ID, registerModelDropTarget } from '@/lib/workspace/window-drop';
 import { useChatStore } from '@/store/chat-store';
 import { useSessionContextStore } from '@/store/session-context-store';
 
@@ -41,6 +42,9 @@ const props: ComposerProps = {
 };
 const png = new File(['x'], 'a.png', { type: 'image/png' });
 const glb = new File(['x'], 'model.glb', { type: '' });
+const pdf = new File(['x'], 'paper.pdf', { type: 'application/pdf' });
+const fbx = new File(['x'], 'rig.fbx', { type: '' });
+const importModels = vi.fn();
 
 function drop(view: ReturnType<typeof render>, files: File[], types = ['Files']) {
   const event = new Event('drop', { bubbles: true, cancelable: true });
@@ -53,9 +57,11 @@ beforeEach(() => {
   vi.stubGlobal('React', React);
   useChatStore.setState({ activeSessionId: 's1', streamingBuffers: {} });
   useSessionContextStore.setState({ context: {}, compacting: {} });
-  onFiles.mockClear(); toastError.mockClear();
+  onFiles.mockClear(); toastError.mockClear(); importModels.mockClear();
+  forgetImport = registerModelDropTarget({ accept: importModels });
 });
-afterEach(() => { cleanup(); useChatStore.setState({ activeSessionId: null, streamingBuffers: {} }); });
+let forgetImport = () => undefined as void;
+afterEach(() => { forgetImport(); cleanup(); useChatStore.setState({ activeSessionId: null, streamingBuffers: {} }); });
 
 describe('composer as a receiver of the window-wide drop (#954)', () => {
   it('#1012: a drop a receiver inside already took (the settings dialog picture field, through the portal) attaches nothing', () => {
@@ -107,18 +113,50 @@ describe('composer as a receiver of the window-wide drop (#954)', () => {
     expect(toastError).not.toHaveBeenCalled();
   });
 
-  it('a 3D file is not an attachment: only the picture of a mixed drop is attached and the rest is reported', () => {
+  it('a 3D file is not an attachment: only the picture of a mixed drop is attached, the model is imported and the rest is reported (#955)', () => {
     const view = render(<Composer {...props} />);
-    drop(view, [png, glb]);
+    drop(view, [png, glb, pdf]);
     expect(onFiles).toHaveBeenCalledTimes(1);
     expect(onFiles).toHaveBeenCalledWith([png]);
+    expect(importModels).toHaveBeenCalledWith([glb]);
     expect(toastError).toHaveBeenCalledTimes(1);
-    expect(toastError.mock.calls[0][0]).toContain('model.glb');
+    expect(toastError.mock.calls[0][0]).toContain('paper.pdf');
+    expect(toastError.mock.calls[0][0]).not.toContain('model.glb');
+  });
+
+  it('#955: a 3D file dropped on the input is handed to the import with no picture-check error, and the event is taken', () => {
+    const view = render(<Composer {...props} />);
+    const event = drop(view, [glb]);
+    expect(event.defaultPrevented).toBe(true);
+    expect(importModels).toHaveBeenCalledWith([glb]);
+    expect(onFiles).not.toHaveBeenCalled();
+    expect(toastError).not.toHaveBeenCalled();
+  });
+
+  it('#955: while the composer is locked a 3D file is still imported (the import is not the composer\'s), and a picture is refused as before', () => {
+    const view = render(<Composer {...props} locked />);
+    drop(view, [glb]);
+    expect(importModels).toHaveBeenCalledWith([glb]);
+    expect(toastError).not.toHaveBeenCalled();
+    drop(view, [png, glb]);
+    expect(onFiles).not.toHaveBeenCalled();
+    expect(toastError).toHaveBeenCalledWith(schema.content.messages['ui.studio.window_drop.locked']);
+  });
+
+  it('#955: a format the Schema does not list (.fbx) is reported with the formats and the ceiling, and nothing is imported', () => {
+    const view = render(<Composer {...props} />);
+    drop(view, [fbx]);
+    expect(importModels).not.toHaveBeenCalled();
+    expect(onFiles).not.toHaveBeenCalled();
+    const said = toastError.mock.calls[0][0] as string;
+    expect(said).toContain('rig.fbx');
+    expect(said).toContain('GLB');
+    expect(said).toContain('104.85 MB');
   });
 
   it('a drop of only non-pictures attaches nothing, reports it, and still takes the event', () => {
     const view = render(<Composer {...props} />);
-    const event = drop(view, [glb]);
+    const event = drop(view, [pdf]);
     expect(event.defaultPrevented).toBe(true);
     expect(onFiles).not.toHaveBeenCalled();
     expect(toastError).toHaveBeenCalledTimes(1);
@@ -134,10 +172,10 @@ describe('composer as a receiver of the window-wide drop (#954)', () => {
 
   it('while locked a drop of only non-pictures reports them as not pictures, not as locked', () => {
     const view = render(<Composer {...props} locked />);
-    drop(view, [glb]);
+    drop(view, [pdf]);
     expect(onFiles).not.toHaveBeenCalled();
     expect(toastError).toHaveBeenCalledTimes(1);
-    expect(toastError.mock.calls[0][0]).toContain('model.glb');
+    expect(toastError.mock.calls[0][0]).toContain('paper.pdf');
   });
 
   it('with no open session a dropped picture is taken and the person is told to open a session', () => {
@@ -146,7 +184,7 @@ describe('composer as a receiver of the window-wide drop (#954)', () => {
     const event = drop(view, [png]);
     expect(event.defaultPrevented).toBe(true);
     expect(onFiles).not.toHaveBeenCalled();
-    expect(toastError).toHaveBeenCalledWith(schema.content.messages['ui.studio.window_drop.no_session']);
+    expect(toastError).toHaveBeenCalledWith(schema.content.messages['ui.studio.window_drop.no_session'], { id: NO_SESSION_DROP_TOAST_ID });
   });
 
   it('a result card dropped while locked is still taken silently, as before', () => {
