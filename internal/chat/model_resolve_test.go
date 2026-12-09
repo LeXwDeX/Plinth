@@ -325,6 +325,26 @@ func TestResolveModelSkipsAPlanPinThatCannotTakeTheInput(t *testing.T) {
 			t.Fatalf("resolution = %+v", resolution)
 		}
 	})
+	t.Run("with no recommendation, the default is picked by the same input test", func(t *testing.T) {
+		fits := func(offering generation.Offering) bool { return offering.ID == resolveTripoID }
+		resolution := chat.ResolveModel(chat.ModelRequest{
+			Candidates: resolveCandidates(), PlanPinned: resolveSingleID, Fits: fits,
+		})
+		if resolution.Conflict != nil || resolution.Offering.ID != resolveTripoID || resolution.Source != chat.ModelSourceDefault {
+			t.Fatalf("resolution = %+v, want the default that takes the reference pictures", resolution)
+		}
+	})
+	t.Run("reference pictures no Offering takes are refused in the pin's name", func(t *testing.T) {
+		resolution := chat.ResolveModel(chat.ModelRequest{
+			Candidates: resolveCandidates(), PlanPinned: resolveSingleID,
+			Fits: func(generation.Offering) bool { return false },
+		})
+		conflict := resolution.Conflict
+		if conflict == nil || conflict.Kind != chat.ModelConflictInput || conflict.Layer != chat.ModelSourcePlan ||
+			conflict.Offering.ID != resolveSingleID {
+			t.Fatalf("resolution = %+v, want an input refusal naming the pin", resolution)
+		}
+	})
 	t.Run("a pin that takes the input stays pinned", func(t *testing.T) {
 		resolution := chat.ResolveModel(chat.ModelRequest{
 			Candidates: resolveCandidates(), PlanPinned: resolveTripoID, SupportsMask: withMask,

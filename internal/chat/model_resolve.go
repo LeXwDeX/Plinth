@@ -286,9 +286,12 @@ func ResolveModel(request ModelRequest) ModelResolution {
 	}
 
 	// 5. The Offering's own default, among those that can run the request.
+	// After an unfit pin the default is picked by the same input test that
+	// set the pin aside (its reference pictures included), so the step does
+	// not move to another Offering that cannot take the input either.
 	running := make([]generation.Offering, 0, len(candidates))
 	for _, candidate := range candidates {
-		if views(candidate) && bindsMask(candidate) {
+		if views(candidate) && bindsMask(candidate) && (unfitPin == nil || fits(candidate)) {
 			running = append(running, candidate)
 		}
 	}
