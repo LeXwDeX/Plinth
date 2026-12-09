@@ -62,7 +62,8 @@ export function isOutsideFileDrag(types: ReadonlyArray<string> | DOMStringList |
  * last upload still takes the drop and refuses it, so it declares that refusal instead). The layer
  * reads it from the element under the pointer at `dragover`, shows that text there instead of the attach / canvas
  * areas, and leaves the drop to the receiver. A receiver that is the area itself (the composer is the chat, the
- * board is the canvas) declares nothing: the area's own hint already says what happens.
+ * board is the canvas) declares nothing: the area's own hint already says what happens. The composer's expanded
+ * editor is the exception (#1027): it is the chat's but sits over the canvas area, so it declares the chat's words.
  */
 const DROP_INTENT_ATTRIBUTE = 'data-drop-intent';
 
