@@ -459,3 +459,123 @@ func TestReportArtifactsListsWhatWasKeptAndCountsTheRest(t *testing.T) {
 		t.Fatalf("out %q, err %q", out.String(), errOut.String())
 	}
 }
+
+// #1020: an official run against a 3D Provider can start a real, paid 3D generation. Like the smoke scripts (#1004),
+// it needs the Issue declaration of scripts/smoke/live_guard.py (-live-issue, -live-register, or the
+// ART_AI_LIVE_ISSUE / ART_AI_LIVE_REGISTER environment) before its first request; 2D and chat profiles are not 3D and
+// are never asked. -confirm-paid keeps its meaning and is checked first.
+func officialArgs(t *testing.T, version, baseURL string, more ...string) []string {
+	t.Helper()
+	private := privateTempDir(t)
+	return append([]string{"official", "-version", version, "-key-env", "ALIGN_GUARD_KEY", "-base-url", baseURL,
+		"-private", private, "-worktree", worktreeRoot(t)}, more...)
+}
+
+func TestOfficialOn3DProvidersRefusesWithoutADeclaration(t *testing.T) {
+	t.Setenv("ALIGN_GUARD_KEY", "dummy-not-a-key")
+	t.Setenv("ART_AI_LIVE_ISSUE", "")
+	t.Setenv("ART_AI_LIVE_REGISTER", "")
+	upstream, hits := countingUpstream(t)
+	for _, version := range []string{"tripo/v3", "meshy/openapi-v1", "meshy/openapi-v2", "hyper3d/api-v2"} {
+		t.Run(version, func(t *testing.T) {
+			err := run(officialArgs(t, version, upstream.URL, "-confirm-paid"))
+			if err == nil || !strings.Contains(err.Error(), "real 3D call needs a declaration") || !strings.Contains(err.Error(), "next step") {
+				t.Fatalf("an undeclared 3D official run must be refused with the next step, got %v", err)
+			}
+		})
+	}
+	// An entry that is already real is refused even with an Issue number: one API is walked once.
+	err := run(officialArgs(t, "tripo/v3", upstream.URL, "-confirm-paid", "-live-issue", "1020", "-live-register", "tripo-v3/balance"))
+	if err == nil || !strings.Contains(err.Error(), "already real") {
+		t.Fatalf("a real register entry must be refused, got %v", err)
+	}
+	// An entry of another Provider does not declare this one.
+	err = run(officialArgs(t, "tripo/v3", upstream.URL, "-confirm-paid", "-live-issue", "1020", "-live-register", "meshy-openapi-v2/v2-error-body"))
+	if err == nil || !strings.Contains(err.Error(), "belongs to") {
+		t.Fatalf("an entry of another Provider must be refused, got %v", err)
+	}
+	// A URL is not an Issue reference.
+	err = run(officialArgs(t, "tripo/v3", upstream.URL, "-confirm-paid", "-live-issue", "https://example.test/1", "-live-register", "tripo-v3/p-series-face-limit"))
+	if err == nil || !strings.Contains(err.Error(), "bare number") {
+		t.Fatalf("a URL Issue reference must be refused, got %v", err)
+	}
+	if hits.Load() != 0 {
+		t.Fatalf("%d request(s) were sent", hits.Load())
+	}
+}
+
+// 2D and chat profiles are not covered: they get past the declaration check and stop at the next one (the missing key).
+func TestOfficialOn2DAndChatProfilesIsNotAskedForADeclaration(t *testing.T) {
+	t.Setenv("ALIGN_GUARD_KEY", "")
+	t.Setenv("ART_AI_LIVE_ISSUE", "")
+	t.Setenv("ART_AI_LIVE_REGISTER", "")
+	upstream, hits := countingUpstream(t)
+	for _, version := range []string{"openai/v1", "openai/images-v1", "gemini/images-v1", "jimeng/api-v3", "matting/api-v1"} {
+		t.Run(version, func(t *testing.T) {
+			err := run(officialArgs(t, version, upstream.URL, "-confirm-paid"))
+			if err == nil || !strings.Contains(err.Error(), "-key-env must name a set environment variable") {
+				t.Fatalf("a non-3D official run must not be asked for a declaration, got %v", err)
+			}
+		})
+	}
+	if hits.Load() != 0 {
+		t.Fatalf("%d request(s) were sent", hits.Load())
+	}
+}
+
+// -confirm-paid is checked first and keeps its meaning: an unconfirmed 3D run is refused for that, not for the declaration.
+func TestOfficialOn3DProviderStillNeedsConfirmPaidFirst(t *testing.T) {
+	t.Setenv("ALIGN_GUARD_KEY", "dummy-not-a-key")
+	err := run(officialArgs(t, "tripo/v3", "http://127.0.0.1:1"))
+	if err == nil || !strings.Contains(err.Error(), "-confirm-paid") || strings.Contains(err.Error(), "declaration") {
+		t.Fatalf("got %v", err)
+	}
+}
+
+// A declared 3D run goes on to the next check, and the guard is given the Provider, the Issue and every entry the flags
+// carried (the real guard reads the Issue with gh, so a stand-in answers here); a refusal's message reaches the caller
+// unchanged and 2D and chat Providers never reach the guard.
+func TestOfficialPassesTheDeclarationToTheGuard(t *testing.T) {
+	t.Setenv("ALIGN_GUARD_KEY", "")
+	type call struct {
+		provider, issue string
+		entries         []string
+	}
+	var calls []call
+	original := runLiveGuard
+	t.Cleanup(func() { runLiveGuard = original })
+	runLiveGuard = func(worktree, provider, issue string, entries []string) error {
+		calls = append(calls, call{provider, issue, entries})
+		if issue == "7" {
+			return errors.New("refusing to run: stand-in refusal")
+		}
+		return nil
+	}
+	upstream, hits := countingUpstream(t)
+	err := run(officialArgs(t, "tripo/v3", upstream.URL, "-confirm-paid", "-live-issue", "1020",
+		"-live-register", "tripo-v3/p-series-face-limit", "-live-register", "tripo-v3/fault-scenarios"))
+	if err == nil || !strings.Contains(err.Error(), "-key-env must name a set environment variable") {
+		t.Fatalf("a declared run must go on to the key check, got %v", err)
+	}
+	if len(calls) != 1 || calls[0].provider != "tripo" || calls[0].issue != "1020" || len(calls[0].entries) != 2 ||
+		calls[0].entries[0] != "tripo-v3/p-series-face-limit" || calls[0].entries[1] != "tripo-v3/fault-scenarios" {
+		t.Fatalf("guard calls = %+v", calls)
+	}
+	err = run(officialArgs(t, "hyper3d/api-v2", upstream.URL, "-confirm-paid", "-live-issue", "7"))
+	if err == nil || err.Error() != "refusing to run: stand-in refusal" {
+		t.Fatalf("a refusal must pass through unchanged, got %v", err)
+	}
+	calls = nil
+	for _, version := range []string{"openai/v1", "openai/images-v1", "gemini/images-v1", "jimeng/api-v3", "matting/api-v1"} {
+		err := run(officialArgs(t, version, upstream.URL, "-confirm-paid", "-live-issue", "7"))
+		if err == nil || !strings.Contains(err.Error(), "-key-env must name a set environment variable") {
+			t.Fatalf("%s: got %v", version, err)
+		}
+	}
+	if len(calls) != 0 {
+		t.Fatalf("2D and chat profiles reached the guard: %+v", calls)
+	}
+	if hits.Load() != 0 {
+		t.Fatalf("%d request(s) were sent", hits.Load())
+	}
+}

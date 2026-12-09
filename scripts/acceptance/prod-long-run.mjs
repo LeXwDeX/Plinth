@@ -44,6 +44,10 @@
 //   fake 形态不需要开关，且拒绝 --live；dry-run 只在 fake 形态运行。
 //   其他形态（真实对话模型与真实生成）下，除只读命令（strip、observe、admin、balances、coverage、report）外，
 //   都要 --live 与 ART_AI_LIVE_ACK=1 同时给出，缺一个就以退出码 2 拒绝，不发请求。每次真实运行前须取得用户当次同意。
+// 真实 3D 声明（#1020）：同一条命令可能走 2D、对话或 3D，入口分不清，所以守卫在「批准批准卡」的动作上：真实目标上批准一张
+//   不是 2D 的卡（approve、--on-approval approve:N）之前，须有 Issue「真实调用」小节的声明：--live-issue N（裸编号）与至少一个
+//   --live-register 条目ID（可重复；或 ART_AI_LIVE_ISSUE、ART_AI_LIVE_REGISTER），由 scripts/smoke/live_guard.py require 校验，
+//   与其他 3D 入口同一口径；没有声明就不点批准、卡片保持待批准，记 ALERT 并以退出码 2 结束。2D 卡、拒绝、对话与 fake、mixed 形态不受影响。
 // 输出：OUT（环境变量或 --out，缺省系统临时目录 plinth-prod-long-*）下的截图（时间戳命名）、log.jsonl、state.json。
 // 不打印口令、Cookie 或签名 URL；资产 URL 只记路径。退出码：0 正常，1 本步出现 FAIL/ALERT，2 被拒绝或用法错误。
 import crypto from 'node:crypto';
@@ -51,7 +55,7 @@ import fs from 'node:fs';
 import os from 'node:os';
 import path from 'node:path';
 import { resolvePlaywright } from './browser_matrix/lib.mjs';
-import { minimumWaitMs, quoteOf, skillRowIndex } from './prod-long-run-lib.mjs';
+import { approvalGuard, minimumWaitMs, needsDeclaration, quoteOf, skillRowIndex } from './prod-long-run-lib.mjs';
 
 // ---------------------------------------------------------------- arguments and gate
 function parseArgs(argv) {
@@ -494,19 +498,46 @@ function quoteText(card) {
   const native = card.querySelector('[data-testid=studio-approval-native-price]');
   return native ? (native.previousElementSibling?.innerText || '').trim() : '';
 }
+// #1020: approving a card that is not 2D starts a real 3D generation on a real target; the declaration is checked by
+// scripts/smoke/live_guard.py at that action and the verdict is kept for the rest of the process.
+let approvalRefused = false;
+let declarationNoted = false;
+let declarationVerdict = null;
+function approvalDeclared(domain) {
+  if (!needsDeclaration({ shape, decision: 'approve', domain })) return { allowed: true, message: '' };
+  declarationVerdict ||= approvalGuard({ shape, decision: 'approve', domain, argv: process.argv.slice(2), env: process.env });
+  return declarationVerdict;
+}
 /** Approve every visible card whose quote is within the ceiling; a card over it, or without a readable quote, is denied. */
 async function decideCards(ceiling, decision) {
   const decided = [];
+  let skipped = 0; // cards left pending because their approval was refused (#1020) stay first in the page
   for (let round = 0; round < 10; round += 1) {
-    const card = tid('studio-approval-card').filter({ has: page.locator('[data-testid=studio-approval-approve]') }).first();
+    const card = tid('studio-approval-card').filter({ has: page.locator('[data-testid=studio-approval-approve]') }).nth(skipped);
     if (!await card.count()) break;
     const info = { text: (await card.innerText()).replace(/\s+/g, ' ').trim().slice(0, 300), credits: await card.evaluate(quoteText).catch(() => '') };
+    info.domain = await card.evaluate((element) => element.querySelector('[data-testid=studio-approval-kind]')?.getAttribute('data-domain') || '').catch(() => '');
     const { amount: quote, unit } = quoteOf(info.credits);
     info.unit = unit;
     const approve = decision === 'approve' && Number.isFinite(quote) && quote <= ceiling;
     info.quote = quote;
     info.decision = approve ? 'approve' : 'deny';
     if (decision === 'approve' && !approve) note('ALERT', 'approval card over the ceiling or without a readable quote — denied', `quote=${info.credits} ceiling=${ceiling}`);
+    if (approve) {
+      const verdict = approvalDeclared(info.domain);
+      if (!verdict.allowed) {
+        info.decision = 'refused';
+        info.refusal = redactText(verdict.message, 400);
+        approvalRefused = true;
+        console.error(verdict.message);
+        note('ALERT', 'approval of a 3D card refused — no real 3D declaration; the card stays pending', info.refusal);
+        await shot('card-refused');
+        decided.push(info);
+        skipped += 1;
+        continue;
+      }
+      if (verdict.message && !declarationNoted) { declarationNoted = true; console.log(verdict.message); }
+    }
     await shot(`card-${info.decision}`);
     await card.locator(`[data-testid=studio-approval-${info.decision}]`).first().click();
     await page.waitForTimeout(2500);
@@ -610,6 +641,7 @@ async function cmdSay(sid, content, options = {}) {
       if (policy === 'stop') { stoppedOnCard = true; await page.waitForTimeout(1500); break; }
       const [mode, ceiling] = policy.split(':');
       decided.push(...await decideCards(Number(ceiling || 0), mode === 'approve' ? 'approve' : 'deny'));
+      if (approvalRefused) { stoppedOnCard = true; break; } // a refused approval leaves its card pending: stop like the default policy
       continue;
     }
     const unfinished = sample.tasks.filter((task) => !TERMINAL.test(task.state));
@@ -1086,4 +1118,4 @@ if (consoleErrors.length || pageErrors.length) console.log(`console errors: ${[.
 for (let waited = 0; inflightWrites.size && waited < 60000; waited += 1000) await sleep(1000);
 if (inflightWrites.size) note('ALERT', 'write requests still open when the browser closed', [...inflightWrites].map((request) => `${request.method()} ${pathOnly(request.url())}`).join('; '));
 await ctx.close();
-process.exit(exitCode);
+process.exit(approvalRefused ? 2 : exitCode);

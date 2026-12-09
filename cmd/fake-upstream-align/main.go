@@ -3,12 +3,17 @@
 // difference (issue #96). Test tooling only: never built into an image.
 //
 //	fake-upstream-align official -version tripo/v3 -key-env TRIPO_API_KEY -base-url URL -confirm-paid -private DIR [-artifacts DIR]
+//	                             [-live-issue N -live-register ENTRY_ID ...]   (3D Providers only)
 //	fake-upstream-align export   -version tripo/v3 -private DIR -out DIR
 //	fake-upstream-align fake     -version tripo/v3 -private DIR
 //	fake-upstream-align compare  -version tripo/v3 -private DIR -report-dir DIR
 //
 // The official run spends credits (paid steps are counted and listed) and
-// refuses to start without -confirm-paid. Its raw output stays under -private
+// refuses to start without -confirm-paid. A run against a 3D Provider (tripo,
+// meshy, hyper3d) also needs the Issue declaration of a real 3D call (#1020,
+// AGENTS.md "上游接口与 Fake"): -live-issue and -live-register, or
+// ART_AI_LIVE_ISSUE and ART_AI_LIVE_REGISTER, checked by scripts/smoke/live_guard.py
+// before any request; 2D and chat profiles are not asked. Its raw output stays under -private
 // (outside the worktree, mode 0700); only the sanitized sample and the
 // comparison report are committed. With -artifacts the bytes of every artifact
 // the run fetches (a model the paid API delivered) are kept as files in another
@@ -16,6 +21,7 @@
 package main
 
 import (
+	"bytes"
 	"context"
 	"crypto/sha256"
 	"encoding/hex"
@@ -71,6 +77,9 @@ func run(args []string) error {
 	only := flags.String("steps", "", "official/export: comma-separated step names to run (default all)")
 	resume := flags.String("resume-from", "", "official: seed variables from an earlier run's bundle (its -tags value, or - for the untagged run)")
 	tags := flags.String("tags", "", "official/export: a single tag naming this partial run; compare: comma-separated tags to merge")
+	var liveRegister stringList
+	liveIssue := flags.String("live-issue", "", "official, 3D Providers: the Issue (bare number) whose 「真实调用」 section declares this real call (or ART_AI_LIVE_ISSUE)")
+	flags.Var(&liveRegister, "live-register", "official, 3D Providers: register.json entry the real call fills (repeatable; or ART_AI_LIVE_REGISTER=ID,ID)")
 	artifacts := flags.String("artifacts", "", "official: existing absolute directory (mode 0700, outside the worktree) that keeps the bytes of every fetched artifact")
 	if err := flags.Parse(args[1:]); err != nil {
 		return err
@@ -109,6 +118,12 @@ func run(args []string) error {
 	profile.Steps = selectSteps(command, profile.Steps, *only)
 	switch command {
 	case "official":
+		if err := confirmPaid(profile, *confirm); err != nil {
+			return err
+		}
+		if err := requireDeclaredLive3D(profile.Provider, *worktree, *liveIssue, liveRegister); err != nil {
+			return err
+		}
 		vars := seedVars(*seed)
 		if *resume != "" {
 			earlier := strings.TrimPrefix(*resume, "-")
@@ -267,15 +282,77 @@ func reportArtifacts(out, errOut io.Writer, bundle *align.Bundle) int {
 	return unsaved
 }
 
-func runOfficial(profile align.Profile, private, stem, keyEnv, baseURL, worktree string, confirm bool, vars map[string]string, artifacts string) error {
-	if !confirm {
-		var paid []string
-		for _, step := range profile.Steps {
-			if step.Paid {
-				paid = append(paid, step.Name)
-			}
+// confirmPaid refuses an official run that has not acknowledged its paid requests.
+func confirmPaid(profile align.Profile, confirm bool) error {
+	if confirm {
+		return nil
+	}
+	var paid []string
+	for _, step := range profile.Steps {
+		if step.Paid {
+			paid = append(paid, step.Name)
 		}
-		return fmt.Errorf("the official run sends %d paid request(s) (%s); pass -confirm-paid", len(paid), strings.Join(paid, ", "))
+	}
+	return fmt.Errorf("the official run sends %d paid request(s) (%s); pass -confirm-paid", len(paid), strings.Join(paid, ", "))
+}
+
+// stringList is a repeatable string flag.
+type stringList []string
+
+func (list *stringList) String() string { return strings.Join(*list, ",") }
+
+func (list *stringList) Set(value string) error {
+	*list = append(*list, value)
+	return nil
+}
+
+// threeDProviders are the register's Providers that generate 3D (live_guard.py THREE_D_PROVIDERS): a real call to
+// one of them is only allowed on the Issue-declared path of AGENTS.md "上游接口与 Fake". 2D and chat Providers
+// are not 3D and keep the dev-test 2D and chat exception.
+var threeDProviders = map[string]bool{"meshy": true, "tripo": true, "hyper3d": true}
+
+// requireDeclaredLive3D asks the shared guard (scripts/smoke/live_guard.py, #1004) whether the real 3D call of this
+// official run is declared: the Issue, a register entry that is not real yet and the Issue's 「真实调用」 section.
+// The checks are the guard's, not repeated here; this only calls it and passes its message on. The guard also reads
+// ART_AI_LIVE_ISSUE and ART_AI_LIVE_REGISTER from the environment, so the call is made even without the flags.
+func requireDeclaredLive3D(provider, worktree, issue string, entries []string) error {
+	if !threeDProviders[provider] {
+		return nil
+	}
+	return runLiveGuard(worktree, provider, issue, entries)
+}
+
+// runLiveGuard is a variable so a test can stand in for the guard (the real one reads the Issue with gh).
+var runLiveGuard = func(worktree, provider, issue string, entries []string) error {
+	script := filepath.Join(worktree, "scripts", "smoke", "live_guard.py")
+	if _, err := os.Stat(script); err != nil {
+		return fmt.Errorf("refusing to run: the real 3D declaration guard is not in -worktree (%s)", script)
+	}
+	command := []string{script, "require", "--provider=" + provider}
+	if issue != "" {
+		command = append(command, "--live-issue="+issue)
+	}
+	for _, entry := range entries {
+		command = append(command, "--live-register="+entry)
+	}
+	var stderr bytes.Buffer
+	cmd := exec.Command("python3", command...)
+	cmd.Stderr = &stderr
+	if err := cmd.Run(); err != nil {
+		if message := strings.TrimSpace(stderr.String()); message != "" {
+			return errors.New(message)
+		}
+		return fmt.Errorf("refusing to run: the real 3D declaration guard failed: %w", err)
+	}
+	if message := strings.TrimSpace(stderr.String()); message != "" {
+		fmt.Fprintln(os.Stderr, message)
+	}
+	return nil
+}
+
+func runOfficial(profile align.Profile, private, stem, keyEnv, baseURL, worktree string, confirm bool, vars map[string]string, artifacts string) error {
+	if err := confirmPaid(profile, confirm); err != nil {
+		return err
 	}
 	key := os.Getenv(keyEnv)
 	if keyEnv == "" || key == "" {

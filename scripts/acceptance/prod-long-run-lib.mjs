@@ -1,4 +1,9 @@
-// prod-long-run.mjs 的纯函数（#633）：不碰浏览器与环境变量，`node --test scripts/acceptance/prod-long-run-lib.test.mjs` 可单测。
+// prod-long-run.mjs 的纯函数（#633）：不碰浏览器，`node --test scripts/acceptance/prod-long-run-lib.test.mjs` 可单测。
+import { spawnSync } from 'node:child_process';
+import path from 'node:path';
+import { fileURLToPath } from 'node:url';
+
+const GUARD = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..', 'smoke', 'live_guard.py');
 
 /**
  * 在 Skills 页的行名里找要手选的 Skill：先找名字完全相同的行，再找以它开头的行；不按子串匹配。
@@ -36,4 +41,44 @@ export function minimumWaitMs(options = {}) {
   const given = Number(options['min-wait']);
   if (options['min-wait'] !== undefined && options['min-wait'] !== true && Number.isFinite(given) && given >= 0) return given * 1000;
   return options.clickButton || options.choose ? 45000 : 4000;
+}
+
+/**
+ * 批准一张批准卡是否要先有「真实 3D 调用」声明（#1020，AGENTS.md「上游接口与 Fake」）：批准 3D 卡才会真正发起 3D 生成，
+ * 所以守卫放在批准的动作上，而不是命令入口。只有真实目标（live，或形态未知）上的「批准」且卡片不是明确的 2D 才要声明：
+ * 卡片的 `studio-approval-kind` 标 `data-domain="image"` 才算 2D，读不出、不是 image 一律按 3D 处理；拒绝不花钱；
+ * fake 与 mixed 形态的 3D 走 fake。对话没有批准卡，不经过这里。
+ */
+export function needsDeclaration({ shape, decision, domain }) {
+  if (decision !== 'approve') return false;
+  if (shape === 'fake' || shape === 'mixed') return false;
+  return domain !== 'image';
+}
+
+/** 命令行里的 `--live-issue` 与 `--live-register`（可重复，`--k v` 与 `--k=v` 都认），按 live_guard.py 的写法转交；没有值的不转。 */
+export function declarationArguments(argv) {
+  const out = [];
+  for (let i = 0; i < argv.length; i += 1) {
+    const match = /^--(live-issue|live-register)(?:=(.*))?$/.exec(argv[i]);
+    if (!match) continue;
+    let value = match[2];
+    if (value === undefined && argv[i + 1] !== undefined && !String(argv[i + 1]).startsWith('--')) { value = argv[i + 1]; i += 1; }
+    if (value) out.push(`--${match[1]}=${value}`);
+  }
+  return out;
+}
+
+/**
+ * 批准前的声明检查：只复用 scripts/smoke/live_guard.py（`require` 子命令，口径与其他入口一致，不在这里重写校验）。
+ * 环境变量 ART_AI_LIVE_ISSUE、ART_AI_LIVE_REGISTER 由守卫自己从 env 读。浏览器里的 Agent 选哪个 Offering 不可预知，
+ * 所以不传 --provider：和 Agent 驱动的冒烟脚本一样，声明是前置门票，范围靠声明条目与人工控制。
+ * 返回 { allowed, message }；守卫跑不起来（没有 python3 等）按拒绝处理。
+ */
+export function approvalGuard({ shape, decision, domain, argv, env, run = spawnSync, guard = GUARD }) {
+  if (!needsDeclaration({ shape, decision, domain })) return { allowed: true, message: '' };
+  const result = run('python3', [guard, 'require', ...declarationArguments(argv)], { encoding: 'utf8', env, timeout: 90000 });
+  const text = `${result.stderr || ''}`.trim();
+  if (result.error) return { allowed: false, message: `refusing to approve: the real 3D declaration guard cannot run (${result.error.message}); ${guard}` };
+  if (result.status !== 0) return { allowed: false, message: text || 'refusing to approve: the real 3D declaration guard refused (no declaration)' };
+  return { allowed: true, message: text };
 }
