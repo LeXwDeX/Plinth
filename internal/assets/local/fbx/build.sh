@@ -26,12 +26,12 @@ PY
  -O2 -DNDEBUG -std=c99 -fno-exceptions \
  -DUFBX_NO_FORMAT_OBJ -DUFBX_NO_GEOMETRY_CACHE -DUFBX_NO_SUBDIVISION -DUFBX_NO_TESSELLATION \
  -DUFBX_NO_ANIMATION_BAKING -DUFBX_NO_STDIO \
- -I"$src" "$root/extract.c" "$src/ufbx.c" \
+ -I"$src" "$root/csrc/extract.c" "$src/ufbx.c" \
  -Wl,-z,stack-size=1048576 -Wl,--max-memory=2147483648 -Wl,--strip-all -o "$work/extract.wasm"
 python3 - "$root" "$work/extract.wasm" <<'PY'
 import hashlib,json,pathlib,sys
 root=pathlib.Path(sys.argv[1]);manifest=json.loads((root/'manifest.json').read_text())
-if hashlib.sha256((root/'extract.c').read_bytes()).hexdigest()!=manifest['files']['extract.c']:raise SystemExit('extract.c source digest mismatch')
+if hashlib.sha256((root/'csrc'/'extract.c').read_bytes()).hexdigest()!=manifest['files']['extract.c']:raise SystemExit('extract.c source digest mismatch')
 wasm=pathlib.Path(sys.argv[2]).read_bytes()
 if hashlib.sha256(wasm).hexdigest()!=manifest['files']['extract.wasm']:raise SystemExit('Rebuilt WASM digest differs; review toolchain/source before replacing manifest')
 (root/'extract.wasm').write_bytes(wasm)

@@ -3,6 +3,7 @@
 package fbx
 
 import (
+	"math"
 	"syscall"
 
 	"github.com/tetratelabs/wazero/experimental"
@@ -18,9 +19,15 @@ type mmapAllocator struct{}
 type mmapMemory struct{ buf []byte }
 
 func (mmapAllocator) Allocate(_, max uint64) experimental.LinearMemory {
+	if max > uint64(math.MaxInt) {
+		return &heapMemory{max: max}
+	}
 	buf, err := syscall.Mmap(-1, 0, int(max), syscall.PROT_READ|syscall.PROT_WRITE, syscall.MAP_ANON|syscall.MAP_PRIVATE)
 	if err != nil {
-		return failedMemory{}
+		// wazero slices the initial buffer to the module minimum without a nil
+		// check, so a failed reservation (RLIMIT_AS, strict overcommit) must not
+		// return nil here or the host panics; fall back to Go-heap memory.
+		return &heapMemory{max: max}
 	}
 	return &mmapMemory{buf: buf}
 }
@@ -39,9 +46,25 @@ func (m *mmapMemory) Free() {
 	}
 }
 
-type failedMemory struct{}
+// heapMemory is the fallback when the reservation cannot be mapped: it behaves
+// like wazero's default allocator (append on growth so repeated page-sized
+// memory.grow calls stay amortised, bounded by max).
+type heapMemory struct {
+	buf []byte
+	max uint64
+}
 
-func (failedMemory) Reallocate(uint64) []byte { return nil }
-func (failedMemory) Free()                    {}
+func (m *heapMemory) Reallocate(size uint64) []byte {
+	if size > m.max || size > uint64(math.MaxInt) {
+		return nil
+	}
+	if c := uint64(cap(m.buf)); size > c {
+		m.buf = append(m.buf[:c], make([]byte, size-c)...)
+	}
+	m.buf = m.buf[:size]
+	return m.buf
+}
+
+func (m *heapMemory) Free() { m.buf = nil }
 
 func memoryAllocator() experimental.MemoryAllocator { return mmapAllocator{} }

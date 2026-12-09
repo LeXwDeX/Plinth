@@ -31,6 +31,7 @@ const (
 	protoVersion  uint32 = 1
 	requestSize          = 56
 	responseSize         = 200
+	maxGuestSize  uint64 = math.MaxUint32 // largest size_t inside the wasm32 guest
 )
 
 // Status values mirror the C module.
@@ -169,10 +170,12 @@ func getEngine(ctx context.Context, pages uint32) (*engine, error) {
 	}
 	rt := wazero.NewRuntimeWithConfig(ctx, wazero.NewRuntimeConfig().WithMemoryLimitPages(pages).WithCloseOnContextDone(true))
 	if _, err := wasi_snapshot_preview1.Instantiate(ctx, rt); err != nil {
+		_ = rt.Close(ctx)
 		return nil, err
 	}
 	compiled, err := rt.CompileModule(ctx, extractModule)
 	if err != nil {
+		_ = rt.Close(ctx)
 		return nil, err
 	}
 	e := &engine{runtime: rt, compiled: compiled, slot: make(chan struct{}, 1)}
@@ -212,6 +215,14 @@ func Extract(ctx context.Context, fbx []byte, lim Limits) (*Result, error) {
 	case <-ctx.Done():
 		return nil, ctx.Err()
 	}
+	// The guest is wasm32: it casts these to a 32-bit size_t, so a value of
+	// 4 GiB or more would wrap (and a ufbx memory_limit of 0 means unlimited).
+	// Clamp instead of letting a large limit turn into a tiny or disabled one.
+	lim.MaxOutputBytes = min(lim.MaxOutputBytes, maxGuestSize)
+	lim.MaxUfbxBytes = min(lim.MaxUfbxBytes, maxGuestSize)
+	if lim.MaxUfbxBytes == 0 {
+		return nil, errors.New("fbx: MaxUfbxBytes must be positive")
+	}
 	header := make([]byte, requestSize)
 	binary.LittleEndian.PutUint32(header[0:], requestMagic)
 	binary.LittleEndian.PutUint32(header[4:], protoVersion)
@@ -239,6 +250,10 @@ func Extract(ctx context.Context, fbx []byte, lim Limits) (*Result, error) {
 	}
 	res, err := decode(out.buf.Bytes())
 	if err != nil {
+		if runErr != nil {
+			// e.g. the host writer hit its bound mid-response: report the cause, not just the truncation.
+			return nil, fmt.Errorf("%w (module: %w)", err, runErr)
+		}
 		return nil, err
 	}
 	if res.Status != StatusOK {
@@ -304,6 +319,9 @@ func decode(b []byte) (*Result, error) {
 		if err := need(size); err != nil {
 			return nil, err
 		}
+		if mat >= nMat {
+			return nil, errors.New("fbx: primitive material out of range")
+		}
 		pr := Primitive{Material: mat}
 		pr.Positions = floats(b[p:], int(nv)*3)
 		p += int(nv) * 12
@@ -316,6 +334,9 @@ func decode(b []byte) (*Result, error) {
 		pr.Indices = make([]uint32, ni)
 		for k := range pr.Indices {
 			pr.Indices[k] = le.Uint32(b[p+4*k:])
+			if pr.Indices[k] >= nv {
+				return nil, errors.New("fbx: vertex index out of range")
+			}
 		}
 		p += int(ni) * 4
 		r.Primitives = append(r.Primitives, pr)
@@ -336,6 +357,11 @@ func decode(b []byte) (*Result, error) {
 		}
 		p += int(padded)
 		r.Textures = append(r.Textures, t)
+	}
+	for _, m := range r.Materials {
+		if m.Texture < -1 || int64(m.Texture) >= int64(nTex) {
+			return nil, errors.New("fbx: material texture out of range")
+		}
 	}
 	return r, nil
 }

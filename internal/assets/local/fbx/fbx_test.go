@@ -282,8 +282,12 @@ func TestExtractRejectsBadInput(t *testing.T) {
 func TestExtractBudgets(t *testing.T) {
 	raw := binaryFixture(sceneOpts{skin: true})
 	lim := fbx.DefaultLimits()
+	isBudget := func(err error) bool {
+		var fe *fbx.Error
+		return errors.As(err, &fe) && fe.Status == fbx.StatusBudget
+	}
 	lim.MaxTriangles = 5
-	if _, err := fbx.Extract(context.Background(), raw, lim); err == nil || err.(*fbx.Error).Status != fbx.StatusBudget {
+	if _, err := fbx.Extract(context.Background(), raw, lim); !isBudget(err) {
 		t.Fatalf("triangle budget: %v", err)
 	}
 	lim = fbx.DefaultLimits()
@@ -295,8 +299,20 @@ func TestExtractBudgets(t *testing.T) {
 	}
 	lim = fbx.DefaultLimits()
 	lim.MaxInputBytes = uint64(len(raw) - 1)
-	if _, err := fbx.Extract(context.Background(), raw, lim); err == nil || err.(*fbx.Error).Status != fbx.StatusBudget {
+	if _, err := fbx.Extract(context.Background(), raw, lim); !isBudget(err) {
 		t.Fatalf("input budget: %v", err)
+	}
+	// Limits at or above 4 GiB must not wrap in the wasm32 guest (4 GiB would
+	// become 0, i.e. an unlimited ufbx allocator or a zero output budget).
+	lim = fbx.DefaultLimits()
+	lim.MaxUfbxBytes, lim.MaxOutputBytes = 4<<30, 4<<30
+	if _, err := fbx.Extract(context.Background(), raw, lim); err != nil {
+		t.Fatalf("4 GiB limits should clamp, got %v", err)
+	}
+	lim = fbx.DefaultLimits()
+	lim.MaxUfbxBytes = 0
+	if _, err := fbx.Extract(context.Background(), raw, lim); err == nil {
+		t.Fatal("zero ufbx budget (unlimited in ufbx) must be rejected")
 	}
 }
 
