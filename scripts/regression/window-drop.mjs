@@ -11,6 +11,10 @@
 //           提示“已忽略骨骼与动画”；两个 .glb 依次导入（第二个在第一个结束后才开始），最后一个成功的成为当前对象；
 //           .fbx/.usdz 与超出体积上限的文件给出写明支持格式与上限的文案，不发起上传；内容不合法的 .glb 给出失败文案，
 //           再拖一个合法文件一步继续。
+//   INTERNAL #1027：页面内 <img> 的拖动（dragstart 发生在页面里；Chromium 对它也会列出 Files，用例里以带 Files 的 DataTransfer 等价构造）
+//           拖到画板与输入区上：dragover/drop 都不被接管（不 preventDefault）、不出现提示层、画板图层数与附件数不变、不出提示；
+//           dragend 后、拖动源离开文档后的下一次外部文件拖入照常被接管（提示层出现，图片放入画板）；连续多次页面内拖动各自独立。
+//   EDITOR  #1027：输入区的展开编辑框（门户，盖在画板区上方）声明拖放意图：外部文件拖到它上面，提示层写“松开加入附件”而不是“放入画板”，松开后文件成为附件。
 // 拖放事件由页面内构造的 DataTransfer 与 DragEvent 派发（Playwright 无法发起真实的操作系统拖拽），
 // 所以它核对的是接管、分发与提示层的逻辑，不替代人工在真实浏览器里拖一次文件的验收。
 //
@@ -43,7 +47,7 @@ async function run(engine) {
   const transfer = (kinds, sizes = {}) => page.evaluateHandle(async ([kinds, sizes, plain, rigged]) => {
     const bytes = (base64) => Uint8Array.from(atob(base64), (char) => char.charCodeAt(0));
     const dt = new DataTransfer();
-    for (const [kind, color] of [['png', '#3366cc'], ['png2', '#cc6633']]) {
+    for (const [kind, color] of [['png', '#3366cc'], ['png2', '#cc6633'], ['png3', '#33cc66']]) {
       if (!kinds.includes(kind)) continue;
       const canvas = document.createElement('canvas'); canvas.width = 64; canvas.height = 48;
       const context = canvas.getContext('2d'); context.fillStyle = color; context.fillRect(0, 0, 64, 48);
@@ -108,6 +112,66 @@ async function run(engine) {
   await fire('drop', 1000, 20, await transfer(['png']));
   await sleep(2500);
   rec(await layers() === before + 2, label('BOARD 图片落在顶栏右半：放入画板'));
+  // INTERNAL #1027 页面内 <img> 拖动：不被画板与输入区当作外部文件
+  const pageDrag = (type) => page.evaluate((type) => {
+    const image = document.querySelector('[data-testid="composer-attachment-chip"] img') || document.querySelector('img[data-rg-internal]');
+    image.dispatchEvent(new DragEvent(type, { bubbles: true, cancelable: true }));
+  }, type);
+  await page.evaluate(() => {
+    if (document.querySelector('[data-testid="composer-attachment-chip"] img')) return;
+    const image = document.createElement('img'); image.setAttribute('data-rg-internal', '1'); image.alt = ''; image.src = 'data:image/gif;base64,R0lGODlhAQABAAAAACw='; document.body.appendChild(image);
+  });
+  const boardPoint = [900, 400];
+  const composerBox = await h.tid('studio-composer').boundingBox();
+  const composerPoint = [Math.round(composerBox.x + composerBox.width / 2), Math.round(composerBox.y + composerBox.height / 2)];
+  const chipsNow = () => h.tid('composer-attachment-chip').count();
+  const internalLayers = await layers();
+  const internalChips = await chipsNow();
+  const toastsBefore = (await toasts()).length;
+  // Each page drag is a whole drag (dragstart, dragover, drop, dragend), as in a browser; three in a row, each target in turn.
+  for (const round of [1, 2, 3]) {
+    for (const [name, point] of [['画板', boardPoint], ['输入区', composerPoint]]) {
+      await pageDrag('dragstart');
+      const over = await fire('dragover', ...point, await transfer(['png']));
+      const layerDuringDrag = await layerShown();
+      const dropped = await fire('drop', ...point, await transfer(['png']));
+      await pageDrag('dragend');
+      await sleep(600);
+      rec(!over && !dropped && !layerDuringDrag, label(`INTERNAL 第 ${round} 次：页面内图片拖到${name}，dragover 与 drop 都不被接管、不出现提示层`), JSON.stringify({ over, dropped, layerDuringDrag }));
+      rec(await layers() === internalLayers && await chipsNow() === internalChips && (await toasts()).length === toastsBefore, label(`INTERNAL 第 ${round} 次：落在${name}后图层数、附件数不变，也没有提示`));
+    }
+    const outside = await fire('dragover', ...boardPoint, await transfer(['png']));
+    rec(outside && await layerShown(), label(`INTERNAL 第 ${round} 次：dragend 后外部文件拖入照常被接管并出现提示层`));
+    await page.keyboard.press('Escape');
+  }
+  // The drag source left the page with no dragend (a list re-rendered under the drag): the next outside file is still taken.
+  await pageDrag('dragstart');
+  await page.evaluate(() => { document.querySelectorAll('img[data-rg-internal]').forEach((image) => image.remove()); });
+  const chipImage = await page.evaluate(() => Boolean(document.querySelector('[data-testid="composer-attachment-chip"] img')));
+  if (!chipImage) rec(await fire('dragover', ...boardPoint, await transfer(['png'])), label('INTERNAL 拖动源离开文档且没有 dragend：下一次外部文件拖入仍被接管'));
+  else await pageDrag('dragend');
+  await page.keyboard.press('Escape');
+  // An outside drop on the board still places the picture (unchanged by #1027).
+  await fire('drop', ...boardPoint, await transfer(['png']));
+  await sleep(2500);
+  rec(await layers() === internalLayers + 1, label('INTERNAL 之后外部图片落在画板仍放入画板'));
+
+  // EDITOR #1027 输入区的展开编辑框盖在画板区上方：外部文件拖到它上面，提示层写它自己的意图（加入附件），松开后文件进附件
+  await page.getByRole('button', { name: '展开编辑' }).click();
+  const editor = page.getByRole('dialog');
+  await editor.waitFor({ timeout: 10000 });
+  const editorBox = await editor.boundingBox();
+  const editorPoint = [Math.round(editorBox.x + editorBox.width / 2), Math.round(editorBox.y + editorBox.height / 2)];
+  const chipsBeforeEditor = await chipsNow();
+  const editorOver = await fire('dragover', ...editorPoint, await transfer(['png3']));
+  const editorIntent = await h.tid('window-drop-intent').innerText().catch(() => '');
+  rec(editorOver && editorIntent === '松开加入附件' && (await h.tid('window-drop-zone-board').count()) === 0, label('EDITOR 外部文件拖到展开编辑框上：提示层写“松开加入附件”，不再写放入画板'), editorIntent);
+  await h.shot(`window-drop-editor-${engine}`);
+  rec(await fire('drop', ...editorPoint, await transfer(['png3'])), label('EDITOR 松开后被输入区接住'));
+  rec(await h.waitFor(async () => (await chipsNow()) === chipsBeforeEditor + 1, 10), label('EDITOR 文件成为输入区附件（与提示一致）'));
+  await page.keyboard.press('Escape');
+  await editor.waitFor({ state: 'hidden', timeout: 10000 });
+
   // IMPORT
   const limit = await page.evaluate(async () => { const body = await (await fetch('/api/v1/schema')).json(); return (body.schema || body).runtime.input_assets.model_import.max_bytes; });
   const imports = async () => (await h.tasksOf(session.id)).filter((task) => task.capability === 'model-import');
@@ -143,7 +207,7 @@ async function run(engine) {
   rec(openedB !== '', label('IMPORT-B 带骨骼与动画的 .glb 导入成功并提示已在画板中打开'), openedB);
   rec(await h.waitFor(async () => (await toasts()).some((line) => line.includes('已忽略骨骼与动画')), 20, 500) === true, label('IMPORT-B 提示“已忽略骨骼与动画”'));
   rec(await h.waitFor(async () => (await succeeded()).length === 2, 20), label('IMPORT-B 第二个导入 Task 成功'));
-  rec(await h.tid('composer-attachment-chip').count() === attachedBefore + 1, label('IMPORT-B 输入区没有出现 3D 附件（附件数不变）'));
+  rec(await h.tid('composer-attachment-chip').count() === chipsBeforeEditor + 1, label('IMPORT-B 输入区没有出现 3D 附件（附件数不变）'));
   rec(noImageError(await toasts()), label('IMPORT-B 没有图片校验报错'), (await toasts()).join(' / '));
 
   // IMPORT-C 消息列表空白处混合图片加 .glb：图片成为附件（3D 模式没有画板，改为附件），.glb 导入

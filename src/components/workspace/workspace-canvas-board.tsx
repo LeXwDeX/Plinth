@@ -49,7 +49,8 @@ import { imageNodePlacement } from '@/lib/canvas/image-placement';
 import { exportBoardFilename } from '@/lib/canvas/export-filename';
 import { dropNodeRect, dropPointToWorld } from '@/lib/canvas/drop-placement';
 import { dataURIFile, decodeCanvasDrag, hasCanvasDrag, CANVAS_ITEM_MIME } from '@/lib/workspace/canvas-drag';
-import { deliverDroppedModels, isExternalFileDrag, registerBoardDropTarget, routeDroppedFiles, unsupportedDropText } from '@/lib/workspace/window-drop';
+import { registerBoardDropTarget } from '@/lib/workspace/window-drop';
+import { takeBoardFileDragOver, takeBoardFileDrop } from '@/components/workspace/board-file-drop';
 import { computeNodesHash, nodeToRecord, recordToNode } from '@/lib/canvas/node-persistence';
 import { boardAutosaveTrigger, conflictReloadApplies } from '@/lib/canvas/board-autosave';
 import { beginSessionCanvasCreate, enqueueSessionCanvasSave, finishSessionCanvasCreate, waitForSessionCanvasSaves } from '@/lib/canvas/session-persistence';
@@ -893,22 +894,16 @@ export function WorkspaceCanvasBoard() {
         })();
         return;
       }
-      // #954: any file dropped here is taken (the browser would open it in place of the workspace); the pictures
-      // land where they were dropped, the rest is reported. The window-wide manager sees the taken drop and leaves it.
-      if (!isExternalFileDrag(event.dataTransfer?.types)) return;
-      event.preventDefault();
-      routeDroppedFiles(event.dataTransfer?.files, {
-        images: (files) => placeFiles(files, { x: event.clientX, y: event.clientY }),
-        // #955: a 3D file is imported and opened on the stage, not placed on the canvas; the drop is taken either way.
-        models: (files) => { deliverDroppedModels(dropContext.current.schema, files); },
-        rejected: (files) => { toast.error(unsupportedDropText(dropContext.current.schema, files, true)); },
-      }, dropContext.current.schema);
+      // #954: any file dragged in from outside is taken (the browser would open it in place of the workspace); the pictures
+      // land where they were dropped, the rest is reported. A picture of the page is not one (#1027): nothing happens.
+      // The window-wide manager sees the taken drop and leaves it.
+      takeBoardFileDrop(event, { schema: dropContext.current.schema, place: placeFiles });
     };
     const onDragOver = (event: DragEvent) => {
       if (hasCanvasDrag(event.dataTransfer?.types)) {
         event.preventDefault();
         setCardOver(true);
-      } else if (event.dataTransfer?.types.includes('Files')) event.preventDefault();
+      } else takeBoardFileDragOver(event);
     };
     const onDragLeave = (event: DragEvent) => {
       if (!element.contains(event.relatedTarget as Node | null)) setCardOver(false);

@@ -32,7 +32,7 @@ import { CHAT_COMPOSER_ELEMENT_ID } from '@/lib/workspace/chat-composer';
 import { openResultDetail } from '@/components/result/result-card-parts';
 import { composerDragKind, dropFiles, insertPastedText, planComposerPaste } from '@/lib/chat/composer-input';
 import { canvasDragItem, decodeCanvasDrag, startCanvasDrag, uploadDragItem, CANVAS_ITEM_MIME } from '@/lib/workspace/canvas-drag';
-import { deliverDroppedModels, NO_SESSION_DROP_TOAST_ID, routeDroppedFiles, unsupportedDropText } from '@/lib/workspace/window-drop';
+import { deliverDroppedModels, dropIntent, NO_SESSION_DROP_TOAST_ID, routeDroppedFiles, unsupportedDropText } from '@/lib/workspace/window-drop';
 import { useComposerReferenceStore } from '@/store/composer-reference-store';
 import { useWorkspaceStore } from '@/store/workspace-store';
 import { useChatStore } from '@/store/chat-store';
@@ -494,6 +494,8 @@ export function Composer({
     </ul>
   ) : null;
 
+  const expandedDropIntent = !activeSessionId ? 'ui.studio.window_drop.no_session' : disabled ? 'ui.studio.window_drop.locked' : 'ui.studio.window_drop.chat_hint';
+
   // #1012: a drag over the composer's own box or its expanded editor; the portaled settings dialog is not the composer's.
   const ownsDragTarget = (event: DragEvent<HTMLDivElement>) => {
     const target = event.target as Node;
@@ -873,7 +875,8 @@ export function Composer({
         </div>
       </div>
       <Dialog open={expanded} onOpenChange={setExpanded}>
-        <DialogContent ref={expandedEditor} closeLabel={schemaText(schema, 'ui.studio.composer.close_editor')} finalFocus={textarea} initialFocus={expandedTextarea} className="sm:max-w-3xl">
+        {/* #1027: this box sits over the canvas area, so it says what a drop on it does (the chat area's own words, or the refusal the drop gets) instead of leaving the window-wide layer to promise the canvas. */}
+        <DialogContent ref={expandedEditor} {...dropIntent(expandedDropIntent)} closeLabel={schemaText(schema, 'ui.studio.composer.close_editor')} finalFocus={textarea} initialFocus={expandedTextarea} className="sm:max-w-3xl">
           <DialogTitle>{schemaText(schema, 'ui.studio.composer.expand_editor')}</DialogTitle>
           <div className="relative">
             {expanded ? mentionList : null}

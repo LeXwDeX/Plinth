@@ -10,7 +10,7 @@ import { cn } from '@/lib/utils';
 import { modelImportProfile } from '@/lib/workspace/model-import-files';
 import { selectionForSession } from '@/lib/workspace/session-scope';
 import {
-  deliverDroppedModels, dropZoneAt, getBoardDropTarget, getChatDropTarget, isOutsideFileDrag, localDropReceiverAt, notePageDragEnd, notePageDragStart,
+  deliverDroppedModels, dropZoneAt, getBoardDropTarget, getChatDropTarget, isOutsideFileDrag, localDropReceiverAt, notePageDragEnd,
   NO_SESSION_DROP_TOAST_ID, routeDroppedFiles, subscribeDropTargets, unsupportedDropText, type DropZone, type LocalDropReceiver,
 } from '@/lib/workspace/window-drop';
 import { useChatStore } from '@/store/chat-store';
@@ -38,11 +38,19 @@ function stageShowsModel(currentObject: CurrentObject | null, sessionId: string 
   return selectionForSession(currentObject, sessionId)?.kind === 'model';
 }
 
-// The icon of a declared intent: replacing a view, refusing (a field that is unavailable), else filling a picture field.
+// The icon of a declared intent: replacing a view, refusing (a field or the composer that cannot take the drop), the
+// attachment of the composer's expanded editor, else filling a picture field.
 const INTENT_ICONS: Record<string, typeof Paperclip> = {
   'ui.studio.three_view.drop_replace_intent': Replace,
+  'ui.studio.window_drop.chat_hint': Paperclip,
   'ui.studio.window_drop.field_disabled_intent': Ban,
+  'ui.studio.window_drop.no_session': Ban,
+  'ui.studio.window_drop.locked': Ban,
 };
+
+// #1027: the intents that say the drop will not be taken. They are drawn weaker (muted outline, no emphasis) than one
+// that does something, so a refusal does not look like an invitation.
+const UNAVAILABLE_INTENTS = new Set(['ui.studio.window_drop.field_disabled_intent', 'ui.studio.window_drop.no_session', 'ui.studio.window_drop.locked']);
 
 function sameReceiver(a: LocalDropReceiver | null, b: LocalDropReceiver | null): boolean {
   if (a === null || b === null) return a === b;
@@ -94,8 +102,7 @@ export function WindowDropLayer({ chatSlot }: { chatSlot: RefObject<HTMLElement 
 
     // Which drags are outside files (and not an in-page drag the browser lists `Files` for) is shared with the local receivers.
     const external = (event: DragEvent) => isOutsideFileDrag(event.dataTransfer?.types);
-    const onDragStart = (event: DragEvent) => { notePageDragStart(event.target); };
-    const onDragEnd = () => { notePageDragEnd(); hide(); };
+    const onDragEnd = () => { hide(); };
 
     const onDragOver = (event: DragEvent) => {
       if (!external(event)) return;
@@ -153,7 +160,6 @@ export function WindowDropLayer({ chatSlot }: { chatSlot: RefObject<HTMLElement 
       }, schemaRef.current);
     };
 
-    document.addEventListener('dragstart', onDragStart);
     document.addEventListener('dragenter', onDragOver);
     document.addEventListener('dragover', onDragOver);
     document.addEventListener('dragleave', onDragLeave);
@@ -161,7 +167,6 @@ export function WindowDropLayer({ chatSlot }: { chatSlot: RefObject<HTMLElement 
     document.addEventListener('dragend', onDragEnd);
     document.addEventListener('keydown', onKeyDown);
     return () => {
-      document.removeEventListener('dragstart', onDragStart);
       document.removeEventListener('dragenter', onDragOver);
       document.removeEventListener('dragover', onDragOver);
       document.removeEventListener('dragleave', onDragLeave);
@@ -169,8 +174,6 @@ export function WindowDropLayer({ chatSlot }: { chatSlot: RefObject<HTMLElement 
       document.removeEventListener('dragend', onDragEnd);
       document.removeEventListener('keydown', onKeyDown);
       clearIdle();
-      // The recorded source is shared now (#1012); a layer that goes away can no longer see its `dragend`.
-      notePageDragEnd();
     };
   }, [chatSlot]);
 
@@ -178,20 +181,25 @@ export function WindowDropLayer({ chatSlot }: { chatSlot: RefObject<HTMLElement 
   if (state.receiver) {
     const { intent, rect } = state.receiver;
     const IntentIcon = INTENT_ICONS[intent] ?? ImagePlus;
+    const unavailable = UNAVAILABLE_INTENTS.has(intent);
     return (
       // A local receiver is under the pointer: outline it and say what releasing there does, nothing else.
       <div aria-hidden="true" data-testid="window-drop-layer" className="pointer-events-none fixed inset-0 z-blocking">
         <div
           data-testid="window-drop-intent-outline"
+          data-state={unavailable ? 'unavailable' : 'available'}
           style={{ left: rect.left, top: rect.top, width: rect.width, height: rect.height }}
-          className="absolute box-border rounded-md border-2 border-dashed border-primary bg-primary/20"
+          className={cn('absolute box-border rounded-md border-2 border-dashed', unavailable ? 'border-muted-foreground/50 bg-muted/40' : 'border-primary bg-primary/20')}
         />
         <div
           data-testid="window-drop-intent"
           style={{ left: rect.left + rect.width / 2, top: rect.top + rect.height / 2 }}
-          className="absolute flex -translate-x-1/2 -translate-y-1/2 items-center gap-1.5 whitespace-nowrap rounded-xl bg-popover px-3 py-1.5 text-xs font-semibold text-popover-foreground shadow-lg ring-1 ring-primary"
+          className={cn(
+            'absolute flex -translate-x-1/2 -translate-y-1/2 items-center gap-1.5 whitespace-nowrap rounded-xl bg-popover px-3 py-1.5 text-xs text-popover-foreground shadow-lg ring-1',
+            unavailable ? 'font-medium ring-foreground/10' : 'font-semibold ring-primary',
+          )}
         >
-          <IntentIcon aria-hidden className="size-4 text-primary" />
+          <IntentIcon aria-hidden className={cn('size-4', unavailable ? 'text-muted-foreground' : 'text-primary')} />
           {schemaText(schema, intent)}
         </div>
       </div>

@@ -24,8 +24,10 @@ export function isExternalFileDrag(types: ReadonlyArray<string> | DOMStringList 
 // A drag that started in the page (an image or link of the app) is not one from outside, even when the browser lists
 // `Files` for it (Chromium does for a dragged <img>); outside drags send no `dragstart` to the page. The source is
 // kept rather than a flag: its `dragend` is not seen once it left the document (a list re-rendered under the drag),
-// and a flag left set would let every later outside drop open the file. The window-wide layer feeds it (#1012), so
-// the local receivers read the same answer the layer does.
+// and a flag left set would let every later outside drop open the file. The record is kept by this module itself from
+// the moment it is loaded (#1027), not by a mounted component: pages without the studio shell (the harness and model
+// processing panels) have picture fields too, and every receiver (the layer, the board, the composer, the fields)
+// reads the same answer.
 let pageDragSource: Node | null = null;
 
 export function notePageDragStart(source: EventTarget | null): void {
@@ -34,6 +36,12 @@ export function notePageDragStart(source: EventTarget | null): void {
 
 export function notePageDragEnd(): void {
   pageDragSource = null;
+}
+
+// Capture phase: a `dragstart` handler of the app that stops propagation cannot hide the drag from the record.
+if (typeof document !== 'undefined') {
+  document.addEventListener('dragstart', (event) => { notePageDragStart(event.target); }, true);
+  document.addEventListener('dragend', notePageDragEnd, true);
 }
 
 /** A file dragged in from outside the page: `isExternalFileDrag`, and not one that started in the page itself. */
