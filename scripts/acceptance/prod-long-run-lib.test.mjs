@@ -3,7 +3,7 @@ import assert from 'node:assert/strict';
 import test from 'node:test';
 
 import fs from 'node:fs';
-import { agentTurnRefusal, approvalCardIsTwoD, approvalGuard, declarationArguments, isThreeDUpstream, minimumWaitMs, needsClickDeclaration, needsDeclaration, quoteOf, skillRowIndex, startsAgentTurn, startsThreeD, taskStartsThreeD } from './prod-long-run-lib.mjs';
+import { agentTurnRefusal, approvalCardIsTwoD, approvalGuard, declarationArguments, isThreeDUpstream, minimumWaitMs, needsClickDeclaration, needsDeclaration, quoteOf, skillRowIndex, startsAgentTurn, startsThreeD, taskStartsThreeD, unreadableProviderHint } from './prod-long-run-lib.mjs';
 
 test('skillRowIndex picks the row named 四视图, not the 三视图 row whose description mentions it', () => {
   const names = ['三视图', '四视图', '角色设定'];
@@ -37,7 +37,7 @@ test('minimumWaitMs waits longer after a clicked button or a chosen option', () 
 // #1020: approving a 3D approval card in a real target is the call that starts a real 3D generation; it needs the
 // Issue declaration of scripts/smoke/live_guard.py (checked by that script, not here). 2D cards and fake or mixed
 // targets are not asked.
-test('needsDeclaration asks only for an approval of a card that is positively 2D on a target with real 3D', () => {
+test('needsDeclaration asks only for an approval of a card that is not positively 2D on a target with real 3D', () => {
   const card2D = { domain: 'image', provider: 'openai', capability: 'text-to-image' };
   assert.equal(needsDeclaration({ shape: 'live', decision: 'approve', domain: 'model', provider: 'tripo', capability: 'text-to-3d' }), true);
   // an unreadable or unknown kind is not known to be 2D: fail closed
@@ -101,6 +101,15 @@ test('the 3D Provider and 2D capability lists match live_guard.py, and the catal
     // whatever data-domain the front end shows, the Offering's card needs the declaration exactly when it is a 3D upstream call
     assert.equal(approvalCardIsTwoD({ domain: 'image', provider, capability }), !threeD, id);
   }
+});
+
+// #1028: on a front end before #1028 no card has data-provider, so every 2D card is refused; the refusal says why.
+test('unreadableProviderHint explains a 2D-looking card refused for want of a Provider, and only that card', () => {
+  assert.match(unreadableProviderHint({ domain: 'image', provider: '' }), /no Provider.*predates #1028/);
+  assert.match(unreadableProviderHint({ domain: 'image' }), /predates #1028/);
+  assert.equal(unreadableProviderHint({ domain: 'image', provider: 'tripo' }), '');
+  assert.equal(unreadableProviderHint({ domain: 'model', provider: '' }), '');
+  assert.equal(unreadableProviderHint({ domain: '', provider: '' }), '');
 });
 
 test('declarationArguments carries the Issue and every register entry from the command line', () => {

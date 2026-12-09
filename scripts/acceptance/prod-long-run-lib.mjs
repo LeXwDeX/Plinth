@@ -65,6 +65,16 @@ export function approvalCardIsTwoD({ domain, provider, capability } = {}) {
 }
 
 /**
+ * 显示为 2D 的卡被按 3D 拒绝时的原因说明（#1028）：卡片没带出 Provider。#1028 之前的前端根本没有 `data-provider`，
+ * 那里的每张 2D 卡在没有声明时都会被拒；拒绝时把这一点写在最前面（记录会截断），不只给一句 3D 拒绝。
+ */
+export function unreadableProviderHint({ domain, provider } = {}) {
+  if (domain !== 'image' || String(provider || '') !== '') return '';
+  return 'this card shows 2D (data-domain image) but exposes no Provider (data-provider): the front end predates #1028 or the card '
+    + 'had not matched its Offering, so it counts as 3D; run against a front end with #1028, or decide such a card by hand.';
+}
+
+/**
  * 批准一张批准卡是否要先有「真实 3D 调用」声明（#1020，AGENTS.md「上游接口与 Fake」）：批准 3D 卡才会真正发起 3D 生成，
  * 所以守卫放在批准的动作上，而不是命令入口。只有真实目标（live，或形态未知）上的「批准」且卡片不是明确的 2D（approvalCardIsTwoD）
  * 才要声明：读不出、不是 image、或 Provider 与能力是 3D 上游，一律按 3D 处理；拒绝不花钱；

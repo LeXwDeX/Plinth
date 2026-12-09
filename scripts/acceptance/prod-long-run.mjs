@@ -65,7 +65,7 @@ import fs from 'node:fs';
 import os from 'node:os';
 import path from 'node:path';
 import { resolvePlaywright } from './browser_matrix/lib.mjs';
-import { agentTurnRefusal, approvalGuard, isThreeDUpstream, minimumWaitMs, needsClickDeclaration, needsDeclaration, quoteOf, skillRowIndex, startsAgentTurn, taskStartsThreeD } from './prod-long-run-lib.mjs';
+import { agentTurnRefusal, approvalGuard, isThreeDUpstream, minimumWaitMs, needsClickDeclaration, needsDeclaration, quoteOf, skillRowIndex, startsAgentTurn, taskStartsThreeD, unreadableProviderHint } from './prod-long-run-lib.mjs';
 
 // ---------------------------------------------------------------- arguments and gate
 function parseArgs(argv) {
@@ -516,22 +516,25 @@ let declarationVerdict = null;
 function approvalDeclared(kind) {
   if (!needsDeclaration({ shape, decision: 'approve', ...kind })) return { allowed: true, message: '' };
   declarationVerdict ||= approvalGuard({ shape, decision: 'approve', ...kind, argv: process.argv.slice(2), env: process.env });
-  return declarationVerdict;
+  const hint = declarationVerdict.allowed ? '' : unreadableProviderHint(kind);
+  return hint ? { ...declarationVerdict, message: `${hint} ${declarationVerdict.message}` } : declarationVerdict;
 }
 /**
  * What a card says about its step (#1028): the display kind (data-domain), and the Provider and capability of its Offering.
  * `root` is the card, or any element inside it. The Provider fills in once the card has matched its Offering, so a 2D-looking
- * card without one is read again for a few seconds before it counts as unreadable (and so as 3D).
+ * card without one is read again for a few seconds before it counts as unreadable (and so as 3D); a card that is not `image`
+ * is 3D whatever its Provider, so it is not waited for. Pass a pinned element handle, not a locator: a locator re-resolves
+ * after the wait and could read (and then click) another card than the one that was judged.
  */
 const readKind = (root) => {
   const kind = (root.closest?.('[data-testid=studio-approval-card]') || root).querySelector('[data-testid=studio-approval-kind]');
   return { domain: kind?.getAttribute('data-domain') || '', provider: kind?.getAttribute('data-provider') || '', capability: kind?.getAttribute('data-capability') || '' };
 };
-async function cardKind(locator) {
+async function cardKind(target) {
   let kind = { domain: '', provider: '', capability: '' };
   for (let attempt = 0; attempt < 10; attempt += 1) {
-    kind = await locator.evaluate(readKind).catch(() => kind);
-    if (kind.provider || !kind.domain) break;
+    kind = await target.evaluate(readKind).catch(() => kind);
+    if (kind.provider || kind.domain !== 'image') break;
     await page.waitForTimeout(500);
   }
   return kind;
@@ -543,8 +546,11 @@ async function decideCards(ceiling, decision) {
   for (let round = 0; round < 10; round += 1) {
     const card = tid('studio-approval-card').filter({ has: page.locator('[data-testid=studio-approval-approve]') }).nth(skipped);
     if (!await card.count()) break;
-    const info = { text: (await card.innerText()).replace(/\s+/g, ' ').trim().slice(0, 300), credits: await card.evaluate(quoteText).catch(() => '') };
-    Object.assign(info, await cardKind(card));
+    // Pin this card (#1028): the kind may be read again for a few seconds, and the click must land on the card that was judged.
+    const pinned = await card.elementHandle().catch(() => null);
+    if (!pinned) continue;
+    const info = { text: (await pinned.innerText()).replace(/\s+/g, ' ').trim().slice(0, 300), credits: await pinned.evaluate(quoteText).catch(() => '') };
+    Object.assign(info, await cardKind(pinned));
     const { amount: quote, unit } = quoteOf(info.credits);
     info.unit = unit;
     const approve = decision === 'approve' && Number.isFinite(quote) && quote <= ceiling;
@@ -567,7 +573,13 @@ async function decideCards(ceiling, decision) {
       if (verdict.message && !declarationNoted) { declarationNoted = true; console.log(verdict.message); }
     }
     await shot(`card-${info.decision}`);
-    await card.locator(`[data-testid=studio-approval-${info.decision}]`).first().click();
+    const control = await pinned.$(`[data-testid=studio-approval-${info.decision}]`);
+    if (!control || !await control.evaluate((element) => element.isConnected).catch(() => false)) {
+      // The judged card went away (decided elsewhere or re-rendered): never click another card; read the cards again.
+      note('INFO', 'approval card changed before the click — reading the cards again', info.decision);
+      continue;
+    }
+    await control.click();
     await page.waitForTimeout(2500);
     decided.push(info);
   }
@@ -651,12 +663,14 @@ async function cmdSay(sid, content, options = {}) {
     // the declaration at the click; in a manual session such a click only prepares a card, and its approval is guarded.
     // A re-roll of a 3D result and a retry of a failed 3D task confirm their paid step without a card, in any mode.
     const UNREADABLE = { domain: '', provider: '', capability: '', control: 'unreadable button' };
-    const isApprove = await button.evaluate((element) => Boolean(element.closest('[data-testid=studio-approval-approve]'))).catch(() => null);
-    const approval = isApprove === null ? UNREADABLE : isApprove ? await cardKind(button) : null; // unreadable button: fail closed like an unreadable card (3D on a real target)
+    // Pin the button (#1028): `.last()` re-resolves, and a card that arrives while the kind is read again would take the click.
+    const pinned = await button.elementHandle().catch(() => null);
+    const isApprove = pinned ? await pinned.evaluate((element) => Boolean(element.closest('[data-testid=studio-approval-approve]'))).catch(() => null) : null;
+    const approval = isApprove === null ? UNREADABLE : isApprove ? await cardKind(pinned) : null; // unreadable button: fail closed like an unreadable card (3D on a real target)
     let gate = approval;
     let turnAncestors = approval === UNREADABLE ? null : []; // an approval-card button is not a regenerate; unreadable may be
     if (!gate) {
-      const found = await button.evaluate((element) => {
+      const found = await (pinned || button).evaluate((element) => {
         const ids = [];
         for (let node = element; node; node = node.parentElement) { const id = node.getAttribute?.('data-testid'); if (id) ids.push(id); }
         return { ids, retryTask: element.closest('[data-testid=chat-task-failure]')?.getAttribute('data-task-id') || '' };
@@ -684,12 +698,12 @@ async function cmdSay(sid, content, options = {}) {
         console.error(verdict.message);
         note('ALERT', gate.control ? `click on a control that starts 3D refused (${gate.control}) — no real 3D declaration` : 'approval of a 3D card refused — no real 3D declaration; the card stays pending', redactText(verdict.message, 400));
         await shot('card-refused');
-        record({ input: content, summary: 'click refused: no real 3D declaration', decided: [{ decision: 'refused', domain: gate.domain, refusal: redactText(verdict.message, 400) }], stoppedOnCard: true });
+        record({ input: content, summary: 'click refused: no real 3D declaration', decided: [{ decision: 'refused', domain: gate.domain, provider: gate.provider, capability: gate.capability, refusal: redactText(verdict.message, 400) }], stoppedOnCard: true });
         return;
       }
       if (verdict.message && !declarationNoted) { declarationNoted = true; console.log(verdict.message); }
     }
-    await button.click();
+    await (pinned || button).click();
   } else if (options.choose) {
     const card = tid('chat-choice-card').last();
     await card.scrollIntoViewIfNeeded().catch(() => {});
