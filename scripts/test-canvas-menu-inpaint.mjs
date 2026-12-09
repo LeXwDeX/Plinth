@@ -152,8 +152,13 @@ async function approveIfAsked(page, done) {
  */
 async function acceptMaskSwitchIfAsked(page) {
   const dialog = page.getByRole('dialog').filter({ hasText: text('ui.canvas.mask.switch_title') });
-  const asked = await dialog.waitFor({ timeout: 3000 }).then(() => true, () => false);
-  if (!asked) return;
+  const maskOn = page.locator('[data-testid=canvas-tool-mask][aria-pressed=true]');
+  // Wait for whichever comes first (a slow engine may show the dialog late), not a fixed window.
+  await dialog.or(maskOn).first().waitFor({ timeout: 10000 });
+  if (!(await dialog.count())) return;
+  if (await dialog.locator('[data-testid=mask-switch-unavailable]').count()) {
+    throw new Error('局部重绘 asks to switch models, but no model that can inpaint is available');
+  }
   await dialog.getByRole('button', { name: text('ui.canvas.mask.switch_accept') }).click();
   await dialog.waitFor({ state: 'detached', timeout: 5000 });
 }
@@ -367,8 +372,12 @@ async function inpaintChecks(engine, browser) {
     // #681/#705: the picture on the stage is no longer on the board, so the board actions stay off until a picture layer is
     // selected on the board; the person picks the picture that remains (its layer row) and 局部重绘 works on the artboard.
     await rows.first().locator('button').first().click();
-    await page.waitForTimeout(300);
-    assert(!(await inpaint.isDisabled()), 'the button is off although a picture remains in the artboard and is selected');
+    await rows.first().locator('button[aria-pressed=true]').first().waitFor({ timeout: 5000 });
+    const enabled = await page.waitForFunction(() => {
+      const button = document.querySelector('[data-testid=stage-inpaint]');
+      return button !== null && !button.disabled && button.getAttribute('aria-disabled') !== 'true';
+    }, null, { timeout: 5000 }).then(() => true, () => false);
+    assert(enabled, 'the button is off although a picture remains in the artboard and is selected');
     const mark = await toastMark(page);
     await inpaint.click();
     await page.waitForTimeout(800);
