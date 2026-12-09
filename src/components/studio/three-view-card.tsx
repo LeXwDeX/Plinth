@@ -153,13 +153,15 @@ export function ThreeViewCardView({
   };
   const [replacing, setReplacing] = useState<ThreeViewSlot | null>(null);
   const accept = model?.mediaTypes.length ? model.mediaTypes.join(',') : 'image/png,image/jpeg';
-  const replaceWith = (slot: ThreeViewSlot, picture: File) => {
-    if (!onReplace) return;
+  /** Whether the picture was handed on; a refused one has already said why. */
+  const replaceWith = (slot: ThreeViewSlot, picture: File): boolean => {
+    if (!onReplace) return false;
     if (!accept.split(',').includes(picture.type)) {
       toast.error(text(schema, 'replace_type'));
-      return;
+      return false;
     }
     onReplace(slot, picture);
+    return true;
   };
   // #996: one slot takes one picture. The drop goes through the same split as the rest of the window (#954): the first
   // picture replaces the view, the other pictures and everything that is not a picture are said (Schema text), none is
@@ -167,8 +169,9 @@ export function ThreeViewCardView({
   const dropOnSlot = (slot: ThreeViewSlot, files: File[]) => {
     routeDroppedFiles(files, {
       images: ([first, ...extra]) => {
-        replaceWith(slot, first);
-        if (extra.length > 0) {
+        // "The first one was used" is only said when it really was: a refused first picture already said why
+        // (PNG or JPEG only), and the person drops again.
+        if (replaceWith(slot, first) && extra.length > 0) {
           toast.info(schemaCountMessage(schema, 'ui.studio.three_view.drop_extra', extra.length, { count: extra.length, filename: first.name }));
         }
       },

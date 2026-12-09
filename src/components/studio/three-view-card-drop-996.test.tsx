@@ -128,6 +128,14 @@ describe('#996: dropping files on a three-view slot', () => {
     expect(toastError).toHaveBeenCalledWith(messages['ui.studio.three_view.replace_type']);
   });
 
+  it('a refused first picture is not said to be used: only the type text, no "first one was used"', () => {
+    const thumb = open();
+    dropOn(thumb, [new File(['x'], 'a.gif', { type: 'image/gif' }), png('b.png')]);
+    expect(onReplace).not.toHaveBeenCalled();
+    expect(toastError).toHaveBeenCalledWith(messages['ui.studio.three_view.replace_type']);
+    expect(toastInfo).not.toHaveBeenCalled();
+  });
+
   it('declares the extra-picture text in both languages, keeping its placeholders', () => {
     const en = (defaultCatalog.application as unknown as { localization: { bundles: { en: { messages: Record<string, string> } } } }).localization.bundles.en.messages;
     for (const key of ['ui.studio.three_view.drop_extra', 'ui.studio.three_view.drop_extra_one']) {
