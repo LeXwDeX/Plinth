@@ -144,7 +144,7 @@ func TestToolRegistryNarrowsTheTableToTheTurnPlan(t *testing.T) {
 	plan := &TurnPlan{
 		Tools: []string{"get_task"},
 		Domains: []TurnPlanDomain{
-			{Capability: "retexture", Conflict: &TurnPlanConflict{Kind: ModelConflictWorkspace}},
+			{Capability: "retexture", Conflict: &TurnPlanConflict{Kind: ModelConflictLocked}},
 			{Capability: "refine", OfferingID: "gpt-image/refine"},
 		},
 	}
@@ -158,13 +158,13 @@ func TestToolRegistryNarrowsTheTableToTheTurnPlan(t *testing.T) {
 	if !offered["get_task"] {
 		t.Error("the plan's pinned tool is missing")
 	}
-	// A capability the plan only wants confirmed keeps its tool: the call is
-	// how that confirmation is asked for.
+	// A capability whose lock the call may still refuse keeps its tool: the call
+	// words that refusal for the Agent.
 	confirmed := &TurnPlan{Domains: []TurnPlanDomain{{Capability: "retexture",
-		Conflict:   &TurnPlanConflict{Kind: ModelConflictWorkspace},
+		Conflict:   &TurnPlanConflict{Kind: ModelConflictLocked},
 		Candidates: []string{"tripo/geometry/retexture"}}}}
 	if got := names(registry.narrowToPlan(registry.describe("auto"), confirmed)); !got["retexture_model"] {
-		t.Error("a capability awaiting the person's confirmation lost its tool")
+		t.Error("a capability with candidates lost its tool")
 	}
 	// A plan that refuses every generation capability leaves the table alone:
 	// a turn must still be able to answer.
@@ -178,7 +178,7 @@ func TestToolRegistryNarrowsTheTableToTheTurnPlan(t *testing.T) {
 	for capability := range all {
 		wide.Domains = append(wide.Domains, TurnPlanDomain{
 			Capability: string(capability),
-			Conflict:   &TurnPlanConflict{Kind: ModelConflictWorkspace},
+			Conflict:   &TurnPlanConflict{Kind: ModelConflictLocked},
 		})
 	}
 	if got := registry.narrowToPlan(registry.describe("auto"), wide); len(got) == 0 {

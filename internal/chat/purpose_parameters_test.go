@@ -222,10 +222,9 @@ func TestModel3DProfileFallsBackToTheDefaultPurpose(t *testing.T) {
 }
 
 // #409: the 2D default is the table's documented rule for a brief that names no
-// image purpose, and it keeps the generation tools' model choice. A tool that
-// has no model argument of its own cannot ask the person which model to keep, so
-// it reads this to let the workspace picker's visible model win over the
-// inferred purpose instead. A purpose the brief names is the person's own.
+// image purpose, and it keeps the generation tools' model choice. The reply's
+// model line (#810) reads this to name such a purpose as the default one. A
+// purpose the brief names is the person's own.
 func TestImage2DDefaultIsInferred(t *testing.T) {
 	resolver := purposeParamsResolver()
 	briefs := map[string]chat.ProductionBrief{

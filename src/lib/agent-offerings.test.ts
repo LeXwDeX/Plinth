@@ -133,7 +133,7 @@ describe('offeringParamSchemas', () => {
 });
 
 describe('pickDefaultOffering', () => {
-  it('prefers the recommended available offering, then first available', () => {
+  it('prefers the default, then the recommended, then the first available offering', () => {
     const first = offering({ id: 'a', available: true, recommended: false });
     const recommended = offering({ id: 'b', available: true, recommended: true });
     expect(pickDefaultOffering([first, recommended])?.id).toBe('b');
@@ -143,6 +143,15 @@ describe('pickDefaultOffering', () => {
         offering({ id: 'b', available: false, recommended: true }),
       ])?.id,
     ).toBe('a');
+    // #810: the server's own default comes first, as chat.PreferredOffering does; an unavailable one is skipped.
+    expect(pickDefaultOffering([
+      offering({ id: 'a', available: true, recommended: true }),
+      offering({ id: 'b', available: true, default: true }),
+    ])?.id).toBe('b');
+    expect(pickDefaultOffering([
+      offering({ id: 'a', available: true, recommended: true }),
+      offering({ id: 'b', available: false, default: true }),
+    ])?.id).toBe('a');
     expect(pickDefaultOffering([offering({ available: false })])).toBeNull();
     expect(pickDefaultOffering([])).toBeNull();
   });

@@ -41,34 +41,39 @@ func containsNone856(t *testing.T, name, text string, absent ...string) {
 	}
 }
 
-// 1. A workspace conflict opens a model card on the server (model_card.go);
-// the Agent is not asked to ask the same question again, and the locked-model
-// refusal does not push the model choice onto the person by default.
-func TestModelConflictTextsMatchTheServerCard856(t *testing.T) {
+// 1. #810: the server states which model ran and why at the end of the reply,
+// so the prompt tells the Agent not to say it; the locked-model refusal does not
+// push the model choice onto the person by default.
+func TestModelConflictTextsMatchTheServerClosingLine856(t *testing.T) {
 	app := loadApplication856(t)
 	prompt := app.Chat.Agent.SystemPrompt
-	// #872: the card is opened only by a generation tool with a model argument
-	// and a card store; the plan path and the plain fallback refusal ask the
-	// Agent to ask, so the prompt says "no card, then ask" instead of "the
-	// server always opens a card".
-	containsAll856(t, "system prompt", prompt, "开了模型选择卡就让用户选，不再另问", "没开卡才一句话问",
+	containsAll856(t, "system prompt", prompt, "服务端会写在回复末尾，你不用说明，也不要自己写这一行",
 		"除停用后换用继任模型外，用户锁定的模型不能被换成别的", "别把平台内部的模式、服务或参数推给用户决定")
-	containsNone856(t, "system prompt", prompt, "服务端会拒绝并要你先问用户保留哪个", "服务端会在对话里开模型选择卡", "你不再另问")
+	containsNone856(t, "system prompt", prompt, "开了模型选择卡", "没开卡才一句话问", "服务端会拒绝并要你先问用户保留哪个",
+		"服务端会在对话里开模型选择卡", "你不再另问")
 	if size := utf8.RuneCountInString(prompt); size > 2000 {
 		t.Errorf("the system prompt is %d characters, want at most 2000", size)
 	}
 	messages := app.Chat.Presentation.Messages
-	containsAll856(t, "model_choice_card", messages.ModelChoiceCard, "不要再用 ask_choice 问同一件事")
-	// The plain refusal is only the fallback when no card could be opened.
-	containsAll856(t, "model_choice_workspace_conflict", messages.ModelChoiceWorkspaceConflict, "没能开模型选择卡", "没有提交任务")
+	containsAll856(t, "model_used_note", messages.ModelUsedNote, "{models}")
 	containsAll856(t, "model_choice_conflict", messages.ModelChoiceConflict,
 		"用 {locked} 重做这次调用", "不要为改用 {requested} 去问用户", "只有用户自己说想换成 {requested} 时")
 	containsNone856(t, "model_choice_conflict", messages.ModelChoiceConflict, "请先让用户在本会话里重新选择模型。")
 	english := app.Localization.Bundles["en"].Fields
 	containsAll856(t, "English model_choice_conflict", english["chat.presentation.messages.model_choice_conflict"],
 		"redo this call with {locked}", "do not ask the user about switching to {requested}")
-	containsAll856(t, "English model_choice_workspace_conflict", english["chat.presentation.messages.model_choice_workspace_conflict"],
-		"No model choice card could be opened")
+	for _, key := range []string{"model_used_note", "model_used_item", "model_used_separator", "model_used_basis_user",
+		"model_used_basis_agent", "model_used_basis_profile", "model_used_basis_inferred", "model_used_basis_default"} {
+		if english["chat.presentation.messages."+key] == "" {
+			t.Errorf("the English bundle lacks %s", key)
+		}
+	}
+	// The cards of the retired workspace conflict are gone from both languages.
+	for _, key := range []string{"model_choice_card", "model_choice_card_question", "model_choice_workspace_conflict"} {
+		if _, exists := english["chat.presentation.messages."+key]; exists {
+			t.Errorf("the English bundle still carries %s", key)
+		}
+	}
 }
 
 // 2. The three-view receipts use the three mode names the person sees, and the

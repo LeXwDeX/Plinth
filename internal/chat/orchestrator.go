@@ -155,6 +155,10 @@ type ToolResult struct {
 	// then drops the call's units from the turn checkpoint, so an entry an
 	// earlier suspension persisted no longer counts for later calls (#665).
 	GenerationUnitsTakenBack bool `json:"-"`
+	// ModelUse is the model a finished generation step ran on and who chose
+	// it (#810). The orchestrator keeps it on the turn checkpoint and the
+	// server writes it as the reply's closing line; the Agent never states it.
+	ModelUse *ModelUse `json:"-"`
 	// ChoiceOpened says this call opened a card (ask_choice, model confirmation,
 	// processing choice or source-provider explanation, #832) the person has
 	// yet to answer (#827). The orchestrator ends the reply at the card when the
@@ -2123,7 +2127,8 @@ func (orchestrator *Orchestrator) Process(
 			// The calls answered without running stay listed for the whole
 			// turn (#501): a stop in a later round still reconciles them.
 			turn.Checkpoint = TurnCheckpoint{Configuration: turn.Checkpoint.Configuration, Round: round, Assistant: assistant, Request: request, Completion: completion, MalformedCalls: malformedCalls, InvalidJSONCalls: invalidJSONCalls,
-				UnexecutedCalls: turn.Checkpoint.UnexecutedCalls, GenerationUnits: turn.Checkpoint.GenerationUnits}
+				UnexecutedCalls: turn.Checkpoint.UnexecutedCalls, GenerationUnits: turn.Checkpoint.GenerationUnits,
+				ModelUses: turn.Checkpoint.ModelUses}
 			version, saveErr := orchestrator.service.SaveTurnCheckpoint(context.WithoutCancel(ctx), turn,
 				orchestrator.service.TurnRunningState(), turn.Checkpoint, false)
 			if saveErr != nil {
@@ -2463,6 +2468,14 @@ func (orchestrator *Orchestrator) Process(
 			message = refused
 		}
 		assistant.Content += "\n\n" + orchestrator.withErrorReference(ctx, message, assistant.ID)
+	}
+	// #810: the server states which models the reply's steps ran on and why.
+	if note := orchestrator.modelUsedNote(ctx, turn.Checkpoint.ModelUses); note != "" {
+		if strings.TrimSpace(assistant.Content) == "" {
+			assistant.Content = note
+		} else {
+			assistant.Content += "\n\n" + note
+		}
 	}
 	orchestrator.attachAssistantResults(context.WithoutCancel(ctx), command.OwnerID, &assistant)
 	if err := orchestrator.service.UpdateMessage(
@@ -3733,6 +3746,9 @@ func (orchestrator *Orchestrator) executeTools(
 			// unsaid. A call that failed as a Go error ends the turn failed
 			// instead and is not recorded.
 			turn.Checkpoint.noteFailedStep(call.Name)
+		}
+		if err == nil && !failedStep(result) {
+			turn.Checkpoint.noteModelUse(call.ID, result.ModelUse)
 		}
 		imageURLs = append(imageURLs, result.ImageURLs...)
 		// 观察失败时 result.TaskID 可能为空：不要清空回调里已持久化

@@ -1,6 +1,7 @@
 package generationtool
 
 import (
+	"context"
 	"encoding/json"
 	"strings"
 
@@ -15,8 +16,7 @@ const selectionMaskBinding = "bind"
 // offeringSupportsMask reports whether the Offering declares a mask-semantic
 // parameter (the parameter the frozen mask can be written into).
 func offeringSupportsMask(offering generation.Offering) bool {
-	_, supported := semanticParameter(offering, generation.SemanticMask)
-	return supported
+	return chat.OfferingBindsMask(offering)
 }
 
 // maskCapableOfferings lists the enabled, runtime-available Offerings of a
@@ -35,15 +35,14 @@ func (executor *Executor) maskCapableOfferings(capability generation.Capability,
 // layers would otherwise have used to a mask-capable one because neither the
 // person nor the Agent named a model (#244). It is derived from the frozen turn
 // options and current Catalog, so recovery reports it the same way.
-func (executor *Executor) maskModelSwitchNote(command chat.ToolCommand, offering generation.Offering) string {
+func (executor *Executor) maskModelSwitchNote(ctx context.Context, command chat.ToolCommand, offering generation.Offering) string {
 	if !bindsMask(command) || !offeringSupportsMask(offering) {
 		return ""
 	}
-	// A lock, the Agent's own model or the workspace picker is a choice the
-	// resolver refuses rather than switches around (#244), so a switch only
-	// happens below them.
-	if namedModel(command) != "" || strings.TrimSpace(command.Options.ExplicitModelFor(toolDomain(command))) != "" ||
-		strings.TrimSpace(executor.userModel(command)) != "" {
+	// A lock or the Agent's own model is a choice the resolver refuses rather
+	// than switches around (#244), so a switch only happens below them. The
+	// workspace picker's value is no choice (#810).
+	if namedModel(command) != "" || strings.TrimSpace(command.Options.ExplicitModelFor(toolDomain(command))) != "" {
 		return ""
 	}
 	template := executor.localized(command, executor.chat.Presentation.Messages.MaskModelSwitchNote)
@@ -56,8 +55,19 @@ func (executor *Executor) maskModelSwitchNote(command chat.ToolCommand, offering
 			available = append(available, candidate)
 		}
 	}
-	base, found := chat.PreferredOffering(available)
-	if !found || base.ID == offering.ID || offeringSupportsMask(base) {
+	// The Offering the layers below the lock and the Agent's model would have
+	// run without the mask: the approved plan's pin, the purpose's
+	// recommendation, else the default (#810: the picker's value is none of
+	// them). A step that runs the model those layers chose anyway did not switch.
+	_, recommended := executor.purposeRecommendation(command, offering.Capability)
+	resolution := chat.ResolveModel(chat.ModelRequest{
+		Candidates:  available,
+		PlanPinned:  executor.planPinnedOffering(ctx, command, offering.Capability),
+		Recommended: recommended,
+		Default:     executor.modelDefault(command.Tool),
+	})
+	base := resolution.Offering
+	if resolution.Conflict != nil || base.ID == "" || base.ID == offering.ID || offeringSupportsMask(base) {
 		return ""
 	}
 	return strings.NewReplacer(

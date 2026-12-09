@@ -365,11 +365,6 @@ type ServiceConfig struct {
 	// successor and the turn records the switch; the session's explicit 3D
 	// and 2D locks are moved the same way, unrecorded (#380).
 	RetiredModels []catalog.RetiredModelSuccessor
-	// TurnPlanConfirmsWorkspace says the Schema declares the text that asks the
-	// person before a purpose recommendation replaces the model they see (#380
-	// step 2). The turn plan is computed with the same rule the generation
-	// tools apply.
-	TurnPlanConfirmsWorkspace bool
 	// Model3DUsage is application.chat.model3d_usage (#103): the purposes a
 	// production brief may name, their parameter overrides and the brief's
 	// field declarations. Zero disables the brief API and the purpose card.
@@ -475,12 +470,11 @@ type Service struct {
 	// multiviewViewsFit is the check a structured multiview request's number of
 	// views must pass for its model (#752 review); nil accepts any count.
 	multiviewViewsFit func(model string, views int) bool
-	// turnPlanOfferings, turnPlanAvailable and turnPlanConfirmsWorkspace are
-	// the Catalog inputs of the turn plan (#380 step 2); nil
-	// turnPlanOfferings leaves every turn without a plan.
-	turnPlanOfferings         func() []generation.Offering
-	turnPlanAvailable         func(generation.OfferingID) bool
-	turnPlanConfirmsWorkspace bool
+	// turnPlanOfferings and turnPlanAvailable are the Catalog inputs of the
+	// turn plan (#380 step 2); nil turnPlanOfferings leaves every turn without
+	// a plan.
+	turnPlanOfferings func() []generation.Offering
+	turnPlanAvailable func(generation.OfferingID) bool
 	// usageProfileKind and imageUsageProfileKind are the declared cards the
 	// brief write settles; their IDs and argument names come from the Schema,
 	// not from code (#103, #239).
@@ -654,7 +648,6 @@ func NewService(config ServiceConfig) (*Service, error) {
 		canvasLayers:               config.CanvasLayers,
 		canvas:                     config.Canvas,
 		retiredModels:              retiredModelIndex(config.RetiredModels),
-		turnPlanConfirmsWorkspace:  config.TurnPlanConfirmsWorkspace,
 		model3DUsage:               config.Model3DUsage,
 		image2DUsage:               config.Image2DUsage,
 		explicitModel3DValid:       config.ExplicitModel3DValid,

@@ -70,6 +70,29 @@ var retiredCatalogFields = [][]string{
 	{"application", "localization", "bundles", "*", "messages", "ui.studio.params.summary_count"},
 	{"application", "localization", "bundles", "*", "messages", "ui.studio.params.summary_count_one"},
 	{"application", "localization", "bundles", "*", "messages", "ui.studio.params.default_count"},
+	// #810: the workspace picker's value is a display value, so neither the
+	// workspace-model confirmation (its refusal, its in-chat model card and the
+	// card's question) nor the 转 3D model confirmation dialog asks any more.
+	{"application", "chat", "presentation", "messages", "model_choice_workspace_conflict"},
+	{"application", "chat", "presentation", "messages", "model_choice_card"},
+	{"application", "chat", "presentation", "messages", "model_choice_card_question"},
+	{"application", "localization", "bundles", "*", "fields", "chat.presentation.messages.model_choice_workspace_conflict"},
+	{"application", "localization", "bundles", "*", "fields", "chat.presentation.messages.model_choice_card"},
+	{"application", "localization", "bundles", "*", "fields", "chat.presentation.messages.model_choice_card_question"},
+	{"application", "content", "messages", "ui.studio.model3d_confirm.title"},
+	{"application", "content", "messages", "ui.studio.model3d_confirm.description"},
+	{"application", "content", "messages", "ui.studio.model3d_confirm.cost"},
+	{"application", "content", "messages", "ui.studio.model3d_confirm.cost_one"},
+	{"application", "content", "messages", "ui.studio.model3d_confirm.confirm"},
+	{"application", "content", "messages", "ui.studio.model3d_confirm.change"},
+	{"application", "content", "messages", "ui.studio.model3d_confirm.cancel"},
+	{"application", "localization", "bundles", "*", "messages", "ui.studio.model3d_confirm.title"},
+	{"application", "localization", "bundles", "*", "messages", "ui.studio.model3d_confirm.description"},
+	{"application", "localization", "bundles", "*", "messages", "ui.studio.model3d_confirm.cost"},
+	{"application", "localization", "bundles", "*", "messages", "ui.studio.model3d_confirm.cost_one"},
+	{"application", "localization", "bundles", "*", "messages", "ui.studio.model3d_confirm.confirm"},
+	{"application", "localization", "bundles", "*", "messages", "ui.studio.model3d_confirm.change"},
+	{"application", "localization", "bundles", "*", "messages", "ui.studio.model3d_confirm.cancel"},
 }
 
 // dropRetiredFields returns the document without the retired keys. A document

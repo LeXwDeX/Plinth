@@ -6,7 +6,6 @@ import { toast } from 'sonner';
 import { useProductSchema } from '@/components/product-schema-provider';
 import { useAssetURLRewriter } from '@/hooks/use-asset-url-rewriter';
 import { useWorkspaceOfferings } from '@/hooks/use-workspace-offerings';
-import type { OfferingWire } from '@/lib/agent-offerings';
 import { boardDeliveryOf, rasteriseSessionBoard, boardPixelsFor3D } from '@/lib/canvas/board-delivery';
 import { boardConvertedTo3D } from '@/lib/canvas/board-conversion';
 import { artboardDiffersFromObject } from '@/lib/canvas/current-object';
@@ -22,9 +21,8 @@ import { sameObject } from '@/store/mask-store';
 import { captureBlockKeyOf } from '@/hooks/use-model-capture-block';
 import { useStudioStore } from '@/store/studio-store';
 import { openComposerSettings } from '@/store/composer-settings-store';
-import { useModel3DConfirmStore } from '@/store/model3d-confirm-store';
 import { useWorkspaceStore, type CurrentObject } from '@/store/workspace-store';
-import { defaultImageTo3DOffering, model3DCostText } from '@/lib/workspace/model3d-default';
+import { defaultImageTo3DOffering } from '@/lib/workspace/model3d-default';
 import { gaussianSplatTool } from '@/lib/workspace/gaussian-splat-action';
 import { groupMultiview, type MultiviewModel, type ThreeViewGroup } from '@/lib/workspace/three-view';
 
@@ -38,29 +36,17 @@ export function useObjectActions() {
   const { offeringsByCapability: model3dOfferings } = useWorkspaceOfferings(schema, 'model-3d');
 
   /**
-   * #678: 转 3D needs a 3D model. With one picked, `run` goes ahead under the person's pick. Without one, the person is
-   * asked once: 「使用 {模型} 转 3D？」 with the recommended available model (or `offering`); 确认 runs this one
-   * conversion with that model as the turn's 3D model (no session lock, no stored preference), 换一个… opens the
-   * settings. Returns what `run` returned, or false when the person is being asked (nothing was requested yet).
+   * #810: 转 3D runs under the person's pick when there is one; without one the server chooses (the production
+   * purpose's recommendation, else the Offering default) and tells the person at the end of the reply which model
+   * ran and why, so no confirmation is asked in between. Only when no 3D model is available at all (still loading,
+   * or none enabled) is the person sent to the settings. Returns what `run` returned, or false when nothing was
+   * requested.
    */
-  const withModel3D = useCallback((
-    run: (models?: Record<string, string>) => boolean,
-    offering?: Pick<OfferingWire, 'model_id' | 'model_name' | 'price_mode' | 'default_native_quote' | 'credits_metered' | 'estimated_credits'> | null,
-  ): boolean => {
-    if (useWorkspaceStore.getState().modelByDomain['model-3d']) return run();
-    const choice = offering ?? defaultImageTo3DOffering(model3dOfferings);
-    if (!choice) {
-      // The models are still loading or none is available: the settings say which.
-      toast.info(schemaText(schema, 'ui.studio.action.choose_3d_model'));
-      openComposerSettings('models');
-      return false;
-    }
-    useModel3DConfirmStore.getState().ask({
-      modelId: choice.model_id,
-      modelName: choice.model_name || choice.model_id,
-      cost: model3DCostText(schema, choice),
-      run: (modelId) => { run({ 'model-3d': modelId }); },
-    });
+  const withModel3D = useCallback((run: () => boolean, available = false): boolean => {
+    if (useWorkspaceStore.getState().modelByDomain['model-3d'] || available || defaultImageTo3DOffering(model3dOfferings)) return run();
+    // The models are still loading or none is available: the settings say which.
+    toast.info(schemaText(schema, 'ui.studio.action.choose_3d_model'));
+    openComposerSettings('models');
     return false;
   }, [model3dOfferings, schema]);
 
@@ -98,9 +84,9 @@ export function useObjectActions() {
     putOnStage(object.kind === 'image' ? { ...object, placement: 'insert' } : object), [putOnStage]);
 
   /** The turn that converts the object's own picture, addressed by its @img handle (no upload). */
-  const requestObjectTurn = useCallback((object: CurrentObject, models?: Record<string, string>) => {
+  const requestObjectTurn = useCallback((object: CurrentObject) => {
     const key = object.handle ? 'ui.studio.action.to3d_turn' : 'ui.studio.action.to3d_turn_current';
-    useStudioStore.getState().requestTurn(formatSchemaText(schemaText(schema, key), { handle: object.handle ?? '' }), undefined, undefined, models);
+    useStudioStore.getState().requestTurn(formatSchemaText(schemaText(schema, key), { handle: object.handle ?? '' }));
   }, [schema]);
 
   /**
@@ -110,7 +96,7 @@ export function useObjectActions() {
    * current untouched picture. In the product only the stage toolbar's 转 3D reaches here (boardConvertedTo3D, #736);
    * boardToThreeD, which also calls it, has no production caller.
    */
-  const convertBoard = useCallback(async (sessionId: string, models?: Record<string, string>): Promise<boolean> => {
+  const convertBoard = useCallback(async (sessionId: string): Promise<boolean> => {
     const delivery = boardDeliveryOf(sessionId);
     if (!delivery) return false;
     if (artboardContent(useCanvasStore.getState().getNodes(sessionId), delivery.artboard).length === 0) {
@@ -142,14 +128,13 @@ export function useObjectActions() {
       return false;
     }
     if (!isCurrentSessionScope(scope)) return false;
-    useStudioStore.getState().requestTurn(schemaText(schema, 'ui.studio.action.to3d_turn_board'), [{ kind: 'image', url }], undefined, models);
+    useStudioStore.getState().requestTurn(schemaText(schema, 'ui.studio.action.to3d_turn_board'), [{ kind: 'image', url }]);
     return true;
   }, [schema]);
 
   const boardToThreeD = useCallback(async (sessionId: string): Promise<boolean> => {
-    if (useWorkspaceStore.getState().modelByDomain['model-3d']) return convertBoard(sessionId);
-    withModel3D((models) => { void convertBoard(sessionId, models); return true; });
-    return false;
+    if (!withModel3D(() => true)) return false;
+    return convertBoard(sessionId);
   }, [convertBoard, withModel3D]);
 
   /**
@@ -162,17 +147,17 @@ export function useObjectActions() {
    */
   const toThreeD = useCallback((object: CurrentObject, options: { pictureOnly?: boolean } = {}): boolean => {
     if (object.kind !== 'image') return false;
-    return withModel3D((models) => {
+    return withModel3D(() => {
       if (!openOnStage(object)) return false;
       // #610: the board is converted only while it holds this picture's layer (the rule the stage button's label
       // shares, see boardConvertedTo3D); otherwise the picture itself.
       const delivery = options.pictureOnly ? null
         : boardConvertedTo3D(object, (id) => useCanvasStore.getState().getNodes(id), proxyAssetUrl);
       if (delivery && object.sessionId) {
-        void convertBoard(object.sessionId, models);
+        void convertBoard(object.sessionId);
         return true;
       }
-      requestObjectTurn(object, models);
+      requestObjectTurn(object);
       return true;
     });
   }, [convertBoard, openOnStage, proxyAssetUrl, requestObjectTurn, withModel3D]);
@@ -196,8 +181,8 @@ export function useObjectActions() {
    */
   const inputPictureToThreeD = useCallback((url: string): boolean => {
     if (!url) return false;
-    return withModel3D((models) => {
-      useStudioStore.getState().requestTurn(schemaText(schema, 'ui.studio.action.to3d_turn_current'), [{ kind: 'image', url }], undefined, models);
+    return withModel3D(() => {
+      useStudioStore.getState().requestTurn(schemaText(schema, 'ui.studio.action.to3d_turn_current'), [{ kind: 'image', url }]);
       return true;
     });
   }, [schema, withModel3D]);
@@ -211,14 +196,14 @@ export function useObjectActions() {
     const { slots, ready, request } = groupMultiview(group, model);
     if (!ready) return false;
     const views = slots.map((slot) => slot.label).join(schemaText(schema, 'ui.studio.three_view.view_separator'));
-    // #678/#691: without a 3D model picked, the person confirms this multiview model first (it is never chosen silently).
-    const offering = Object.values(model3dOfferings ?? {}).flat().find((item) => item.available && item.model_id === model.modelId) ?? null;
-    const run = (models?: Record<string, string>) => {
-      useStudioStore.getState().requestTurn(formatSchemaText(schemaText(schema, 'ui.studio.three_view.multiview_turn'), { views }), [], request, models);
+    // #810: the structured request names the multiview model, which is the person's choice for this turn, so the
+    // turn goes ahead without a confirmation even when no 3D model is picked.
+    const run = () => {
+      useStudioStore.getState().requestTurn(formatSchemaText(schemaText(schema, 'ui.studio.three_view.multiview_turn'), { views }), [], request);
       return true;
     };
-    return withModel3D(run, offering ?? { model_id: model.modelId, model_name: model.modelName });
-  }, [model3dOfferings, schema, withModel3D]);
+    return withModel3D(run, true);
+  }, [schema, withModel3D]);
 
   const captureToTwoD = useCallback((object: CurrentObject): boolean => {
     if (object.kind !== 'model' || !object.assetId) return false;

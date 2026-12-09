@@ -99,6 +99,11 @@ func (s *extraCreditStack) ask(session, content string) {
 	if model == "" {
 		model = extraCreditModel
 	}
+	// The picker's pick is the session's lock (#810: the picker's value alone is a display value).
+	lock, _ := json.Marshal(map[string]string{"explicit_model_3d": model})
+	if put := appChatRequest(s.application.server.Handler, http.MethodPut, "/api/v1/chat/sessions/"+session+"/model3d", string(lock)); put.Code != http.StatusOK {
+		s.t.Fatalf("lock the model = %d %s", put.Code, put.Body)
+	}
 	body, _ := json.Marshal(map[string]string{"content": content, "ai_model": model, "creative_domain": "model-3d"})
 	send := appChatRequest(s.application.server.Handler, http.MethodPost, "/api/chat/sessions/"+session+"/messages", string(body))
 	if send.Code != http.StatusAccepted {

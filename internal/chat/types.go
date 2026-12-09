@@ -287,6 +287,11 @@ type TurnCheckpoint struct {
 	// again in a later one is not listed. It is kept with the checkpoint so a
 	// turn woken or restarted after the round still knows what failed.
 	FailedSteps []string `json:"failed_steps,omitempty"`
+	// ModelUses are the models the turn's finished generation steps ran on and
+	// who chose them, for the reply's closing line (#810): one entry per call
+	// of the whole turn, every round kept, so a restart or a wake still has
+	// them when the reply ends.
+	ModelUses []ModelUse `json:"model_uses,omitempty"`
 	// Background records that the person chose to stop waiting while the
 	// Tasks of Waiting keep running (#137). The next Process of the turn ends
 	// it without cancelling them, also after a restart, and a stop that comes
@@ -298,6 +303,42 @@ type TurnCheckpoint struct {
 	// timeout has passed since that time, the turn ends failed instead of
 	// suspending once more. A Task that was accepted stays with the kernel.
 	Unconfirmed []UnconfirmedCall `json:"unconfirmed,omitempty"`
+}
+
+// ModelUse is the model one finished generation step ran on and why it was
+// chosen (#810). The strings are the Catalog's own text; the orchestrator
+// translates them into the turn's locale when it writes the reply's line.
+type ModelUse struct {
+	// CallID is the tool call that ran the step; a replayed call replaces its
+	// entry instead of adding a second one.
+	CallID string `json:"call_id,omitempty"`
+	// Model is the model's display name.
+	Model string `json:"model"`
+	// Source is who chose it, in the public vocabulary of model_choice: user
+	// (the person's lock, request or approved plan), agent, profile or default.
+	Source string `json:"source"`
+	// Profile is the display name of the purpose that recommended it, and
+	// Inferred says the Schema's default purpose stood in for a brief that
+	// names none.
+	Profile  string `json:"profile,omitempty"`
+	Inferred bool   `json:"inferred,omitempty"`
+}
+
+// noteModelUse records the model a call's finished step ran on (#810), once per
+// call.
+func (checkpoint *TurnCheckpoint) noteModelUse(callID string, use *ModelUse) {
+	if use == nil || use.Model == "" {
+		return
+	}
+	entry := *use
+	entry.CallID = callID
+	for index := range checkpoint.ModelUses {
+		if callID != "" && checkpoint.ModelUses[index].CallID == callID {
+			checkpoint.ModelUses[index] = entry
+			return
+		}
+	}
+	checkpoint.ModelUses = append(checkpoint.ModelUses, entry)
 }
 
 // UnconfirmedCall is one entry of TurnCheckpoint.Unconfirmed.

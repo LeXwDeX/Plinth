@@ -38,7 +38,6 @@ import { registerPendingEdits } from '@/lib/canvas/pending-edits';
 import { configureCanvasFrontend, useCanvasStore, type CanvasNode } from '@/store/canvas-store';
 import { useChatStore } from '@/store/chat-store';
 import { useComposerSettingsStore } from '@/store/composer-settings-store';
-import { useModel3DConfirmStore } from '@/store/model3d-confirm-store';
 import { useStudioStore } from '@/store/studio-store';
 import { useWorkspaceStore } from '@/store/workspace-store';
 
@@ -134,9 +133,9 @@ describe('转 3D on a result', () => {
     expect(mocks.rasterise).toHaveBeenCalledTimes(1);
   });
 
-  it('asks for a 3D model first, and does nothing for a model object', () => {
+  it('sends the person to the settings when no 3D model is available, and does nothing for a model object', () => {
     useWorkspaceStore.setState({ modelByDomain: { ...useWorkspaceStore.getState().modelByDomain, 'model-3d': null } });
-    // #678: with no model list to offer one from, the settings open on the models tab and the toast says why.
+    // #810: with no 3D model available at all, the settings open on the models tab and the toast says why.
     mocks.offerings = undefined;
     useComposerSettingsStore.setState({ open: false, tab: 'params' });
     expect(actions().toThreeD(object)).toBe(false);
@@ -145,41 +144,35 @@ describe('转 3D on a result', () => {
     expect(actions().toThreeD({ ...object, kind: 'model' })).toBe(false);
   });
 
-  describe('#678: 转 3D without a 3D model picked', () => {
+  describe('#810: 转 3D without a 3D model picked', () => {
     const offering = (model_id: string, extra: Record<string, unknown> = {}) => ({
       id: `o-${model_id}`, model_id, model_name: model_id.toUpperCase(), capability: 'image-to-3d', available: true,
       credits_metered: true, estimated_credits: 30, parameters: [], provider_id: 'p', provider_name: 'P', ...extra,
     });
     beforeEach(() => {
       useWorkspaceStore.setState({ modelByDomain: { ...useWorkspaceStore.getState().modelByDomain, 'model-3d': null } });
-      useModel3DConfirmStore.setState({ request: null });
       useComposerSettingsStore.setState({ open: false, tab: 'params' });
+      mocks.toastInfo.mockClear();
       mocks.offerings = { 'image-to-3d': [offering('first'), offering('picked-by-schema', { recommended: true }), offering('off', { available: false, recommended: true })] };
     });
     afterEach(() => { mocks.offerings = undefined; });
 
-    it('asks to use the recommended available model, with its cost, and requests nothing yet', () => {
-      expect(actions().toThreeD(object)).toBe(false);
-      expect(useStudioStore.getState().turnRequest).toBeNull();
-      expect(useModel3DConfirmStore.getState().request).toMatchObject({ modelId: 'picked-by-schema', modelName: 'PICKED-BY-SCHEMA', cost: '约 30 积分' });
-      expect(useComposerSettingsStore.getState().open).toBe(false);
-    });
-
-    it('confirming converts once with that model for this turn only: no pick, no lock', () => {
+    it('requests the conversion at once, with no confirmation, no model of its own and no lock', () => {
       useCanvasStore.setState({ nodesBySession: { [SESSION]: [picture({ x: 2000 })] } });
-      actions().toThreeD(object);
-      const request = useModel3DConfirmStore.getState().request!;
-      request.run(request.modelId);
+      expect(actions().toThreeD(object)).toBe(true);
       const turn = useStudioStore.getState().turnRequest;
       expect(turn?.text).toContain('@img3');
-      expect(turn?.models).toEqual({ 'model-3d': 'picked-by-schema' });
+      // The server chooses (the purpose's recommendation, else the default) and says which model ran.
+      expect(turn?.models).toBeUndefined();
       expect(useWorkspaceStore.getState().modelByDomain['model-3d']).toBeNull();
+      expect(useComposerSettingsStore.getState().open).toBe(false);
+      expect(mocks.toastInfo).not.toHaveBeenCalled();
     });
 
-    it('asks the same for an uploaded front view and for the multiview button, naming the multiview model', () => {
-      expect(actions().inputPictureToThreeD('/api/v1/assets/up-front')).toBe(false);
-      expect(useModel3DConfirmStore.getState().request?.modelId).toBe('picked-by-schema');
-      useModel3DConfirmStore.setState({ request: null });
+    it('does the same for an uploaded front view and for the multiview button, which carries its own model', () => {
+      expect(actions().inputPictureToThreeD('/api/v1/assets/up-front')).toBe(true);
+      expect(useStudioStore.getState().turnRequest?.models).toBeUndefined();
+      useStudioStore.setState({ turnRequest: null });
       const model = { modelId: 'mv', modelName: 'MV', views: [{ value: 'front', label: '正面' }, { value: 'left', label: '左侧' }], mode: 'labelled' as const, firstViewOnly: false, requiredView: 'front', minimumViews: 2, mediaTypes: [] };
       const slot = (key: string, label: string, extra: Record<string, unknown>) => ({
         key, label, optional: false, requested: true, replaced: false, status: 'succeeded' as const, attempt: 0, taskId: '', outputAssetId: '', requestId: '',
@@ -190,12 +183,16 @@ describe('转 3D on a result', () => {
         slots: [slot('front', '正面', { taskId: 't1', outputAssetId: 'x1' }), slot('left', '左侧', { taskId: 't2', outputAssetId: 'x2' })],
         modelSource: { slot: 'front', available: true, taskId: 't1', assetId: 'x1', note: '' },
       };
-      expect(actions().multiviewToThreeD(group, model)).toBe(false);
-      const request = useModel3DConfirmStore.getState().request!;
-      expect(request).toMatchObject({ modelId: 'mv', modelName: 'MV' });
-      request.run(request.modelId);
+      expect(actions().multiviewToThreeD(group, model)).toBe(true);
       expect(useStudioStore.getState().turnRequest?.multiview?.model).toBe('mv');
-      expect(useStudioStore.getState().turnRequest?.models).toEqual({ 'model-3d': 'mv' });
+      expect(useStudioStore.getState().turnRequest?.models).toBeUndefined();
+    });
+
+    it('still goes to the settings when every 3D model is unavailable', () => {
+      mocks.offerings = { 'image-to-3d': [offering('off', { available: false, recommended: true })] };
+      expect(actions().toThreeD(object)).toBe(false);
+      expect(useStudioStore.getState().turnRequest).toBeNull();
+      expect(useComposerSettingsStore.getState()).toMatchObject({ open: true, tab: 'models' });
     });
   });
 });

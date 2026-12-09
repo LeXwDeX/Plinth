@@ -1,8 +1,6 @@
 package chat
 
 import (
-	"strings"
-
 	"github.com/LeXwDeX/Plinth/internal/generation"
 	"github.com/LeXwDeX/Plinth/internal/schema"
 )
@@ -19,7 +17,7 @@ import (
 // What the plan does not decide: the Agent's own model argument, the input
 // shape of one call (its pictures, its views and the frozen mask) and the plan
 // pin. Those belong to the call, so the tools still resolve them through
-// ResolveModel, with the lock and the workspace value the plan froze.
+// ResolveModel, with the lock the plan froze.
 //
 // The plan decides nothing about the turn's own structured multiview request
 // either: that request replaces the lock of its own tool and is not a session
@@ -62,9 +60,6 @@ type TurnPlanDomain struct {
 	// Lock is the person's lock as it applies to this capability (see
 	// ApplicableModelLock); empty when the session locked nothing here.
 	Lock string `json:"Lock,omitempty"`
-	// Workspace is the model the workspace picker showed for the domain when
-	// the turn started.
-	Workspace string `json:"Workspace,omitempty"`
 	// Candidates are the Offering IDs the capability can run now, in Catalog
 	// order.
 	Candidates []string `json:"Candidates,omitempty"`
@@ -81,7 +76,6 @@ type TurnPlanConflict struct {
 	Named      string            `json:"Named,omitempty"`
 	OfferingID string            `json:"OfferingID,omitempty"`
 	LockedID   string            `json:"LockedID,omitempty"`
-	Profile    string            `json:"Profile,omitempty"`
 	Candidates []string          `json:"Candidates,omitempty"`
 }
 
@@ -173,7 +167,7 @@ func (service *Service) freezeTurnPlan(options *TurnOptions) {
 			if !service.turnPlanOfferingAvailable(offering.ID) {
 				continue
 			}
-			if offeringBindsMask(offering) {
+			if OfferingBindsMask(offering) {
 				maskCapable = true
 			}
 			candidates = append(candidates, offering)
@@ -186,7 +180,6 @@ func (service *Service) freezeTurnPlan(options *TurnOptions) {
 			Domain:     key.domain,
 			Capability: key.capability,
 			Lock:       ApplicableModelLock(offerings, options.ExplicitModelFor(key.domain), key.capability),
-			Workspace:  strings.TrimSpace(options.ModelFor(key.domain)),
 			Candidates: ids,
 		}
 		profile, _ := resolver.Profile(key.domain, options.ProductionBrief, false)
@@ -197,13 +190,6 @@ func (service *Service) freezeTurnPlan(options *TurnOptions) {
 			Recommended: recommended,
 			Profile:     profile.ID,
 			Reason:      profile.Reason,
-			// The plan quotes what the executor will run, so it reads the same
-			// fallback: an inferred purpose never quotes over the picker's value.
-			PurposeIsDefault: profile.Default,
-			Workspace:        entry.Workspace,
-			// The plan words its refusals for the person, like the tools do:
-			// the same Schema text decides both.
-			ConfirmsWorkspace: service.turnPlanConfirmsWorkspace,
 		})
 		if resolution.Conflict != nil {
 			entry.Conflict = turnPlanConflict(resolution.Conflict)
@@ -237,7 +223,6 @@ func turnPlanConflict(conflict *ModelConflict) *TurnPlanConflict {
 	result := &TurnPlanConflict{
 		Kind: conflict.Kind, Layer: conflict.Layer, Named: conflict.Named,
 		OfferingID: string(conflict.Offering.ID), LockedID: string(conflict.Locked.ID),
-		Profile: conflict.Profile,
 	}
 	for _, candidate := range conflict.Candidates {
 		result.Candidates = append(result.Candidates, string(candidate.ID))
@@ -250,15 +235,4 @@ func turnPlanConflict(conflict *ModelConflict) *TurnPlanConflict {
 // API's.
 func workspaceDomain(domain schema.CapabilityDomain) bool {
 	return domain == generation.DomainModel3D || domain == generation.DomainImage
-}
-
-// offeringBindsMask reports whether an Offering declares the mask parameter a
-// canvas turn's frozen selection mask is written into (#244).
-func offeringBindsMask(offering generation.Offering) bool {
-	for _, parameter := range offering.Parameters {
-		if parameter.Semantic == generation.SemanticMask {
-			return true
-		}
-	}
-	return false
 }

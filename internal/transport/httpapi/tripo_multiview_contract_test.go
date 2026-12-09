@@ -59,3 +59,34 @@ func TestTripoMultiviewPublicOfferingProjection(t *testing.T) {
 		t.Fatal("default catalog missing the Tripo multiview Offering")
 	}
 }
+
+// #810: the public Offering projection carries the default flag, so the client's
+// display default follows the server's default (chat.PreferredOffering) instead
+// of guessing it from Recommended alone.
+func TestOfferingProjectionCarriesTheDefaultFlag810(t *testing.T) {
+	t.Parallel()
+	_, handler, _ := newHTTPHarness(t)
+	out := httptest.NewRecorder()
+	handler.ServeHTTP(out, httptest.NewRequest(http.MethodGet, "/api/v1/offerings?capability=image-to-3d", nil))
+	if out.Code != http.StatusOK {
+		t.Fatalf("status = %d: %s", out.Code, out.Body.String())
+	}
+	var body struct {
+		Offerings []struct {
+			ID      string `json:"id"`
+			Default bool   `json:"default"`
+		} `json:"offerings"`
+	}
+	if err := json.Unmarshal(out.Body.Bytes(), &body); err != nil {
+		t.Fatal(err)
+	}
+	defaults := 0
+	for _, offering := range body.Offerings {
+		if offering.Default {
+			defaults++
+		}
+	}
+	if len(body.Offerings) == 0 || defaults == 0 {
+		t.Fatalf("offerings = %+v, want one default flagged", body.Offerings)
+	}
+}

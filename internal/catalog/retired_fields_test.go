@@ -179,3 +179,50 @@ func TestCatalogWithRetiredConsentAndAgentBindStillLoads(t *testing.T) {
 		t.Fatalf("a Catalog with the retired consent and agent_bind keys is refused: %v", err)
 	}
 }
+
+// #810: a custom CATALOG_FILE written before #810 declared the workspace-model
+// confirmation texts and the 转 3D confirmation dialog's words; nothing reads
+// them any more, so the document still loads.
+func TestCatalogWithRetiredWorkspaceModelConfirmationStillLoads810(t *testing.T) {
+	source, err := os.ReadFile("default_catalog.json")
+	if err != nil {
+		t.Fatal(err)
+	}
+	var document map[string]any
+	if err := json.Unmarshal(source, &document); err != nil {
+		t.Fatal(err)
+	}
+	application := document["application"].(map[string]any)
+	messages := application["chat"].(map[string]any)["presentation"].(map[string]any)["messages"].(map[string]any)
+	for _, key := range []string{"model_choice_workspace_conflict", "model_choice_card", "model_choice_card_question"} {
+		messages[key] = "{workspace} {recommended}"
+	}
+	confirm := []string{"title", "description", "cost", "cost_one", "confirm", "change", "cancel"}
+	content := application["content"].(map[string]any)["messages"].(map[string]any)
+	for _, key := range confirm {
+		content["ui.studio.model3d_confirm."+key] = "x"
+	}
+	bundles := application["localization"].(map[string]any)["bundles"].(map[string]any)
+	for _, raw := range bundles {
+		bundle := raw.(map[string]any)
+		if fields, ok := bundle["fields"].(map[string]any); ok {
+			fields["chat.presentation.messages.model_choice_card"] = "x"
+		}
+		if texts, ok := bundle["messages"].(map[string]any); ok {
+			for _, key := range confirm {
+				texts["ui.studio.model3d_confirm."+key] = "x"
+			}
+		}
+	}
+	legacy, err := json.Marshal(document)
+	if err != nil {
+		t.Fatal(err)
+	}
+	loaded, err := catalog.Load(bytes.NewReader(legacy))
+	if err != nil {
+		t.Fatalf("a Catalog with the retired #810 confirmation texts is refused: %v", err)
+	}
+	if _, exists := loaded.Application().Content.Messages["ui.studio.model3d_confirm.title"]; exists {
+		t.Fatal("the retired 转 3D confirmation text was kept")
+	}
+}

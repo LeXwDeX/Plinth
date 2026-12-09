@@ -111,7 +111,11 @@ func TestAgentToolSubmitsHyper3DTextureWithTheChatImageAndModel(t *testing.T) {
 		t.Fatalf("chat turns did not finish (want %d)", want)
 	}
 
-	// 1. A finished model in this session to retexture.
+	// 1. A finished model in this session to retexture. The picker's pick is the session's lock (#810).
+	if response := appChatRequest(handler, http.MethodPut, "/api/v1/chat/sessions/"+session.ID+"/model3d",
+		`{"explicit_model_3d":"meshy-7.1"}`); response.Code != http.StatusOK {
+		t.Fatalf("lock the model %d %s", response.Code, response.Body)
+	}
 	if response := appChatRequest(handler, http.MethodPost, "/api/chat/sessions/"+session.ID+"/messages",
 		`{"content":"做个3D模型：一只木盒","ai_model":"meshy-7.1","creative_domain":"model-3d"}`); response.Code != http.StatusAccepted {
 		t.Fatalf("send model request %d %s", response.Code, response.Body)

@@ -99,9 +99,8 @@ func choiceTestExecutor(gateway Gateway) *Executor {
 				Multiview: catalog.ChatThreeViewMultiviewSchema{Tool: "create_model_3d_from_views"},
 			},
 			Presentation: catalog.ChatPresentationSchema{Messages: catalog.ChatMessageTexts{
-				ModelChoiceConflict:          "模型已锁定为 {locked}，不能改为 {requested}",
-				ModelChoiceUnavailable:       "模型 {model} 不可用；可选：{choices}",
-				ModelChoiceWorkspaceConflict: "工作区当前选择 {workspace}，用途 {profile} 推荐 {recommended}；请先确认",
+				ModelChoiceConflict:    "模型已锁定为 {locked}，不能改为 {requested}",
+				ModelChoiceUnavailable: "模型 {model} 不可用；可选：{choices}",
 			}},
 		},
 	}
@@ -173,17 +172,16 @@ func TestChooseOfferingFollowsTheModelChoiceLayers(t *testing.T) {
 			code: "model_choice_unavailable"},
 		{name: "a capability with no available model is a failed step", noModels: true, refusal: "不可用",
 			code: "model_choice_unavailable", failed: true},
-		{name: "a purpose step that differs from the workspace model asks first", purpose: "game_character",
-			workspace: choiceFullID, refusal: "确认", code: "model_choice_workspace_conflict"},
+		// #810: the workspace picker's value is a display value, not a decision:
+		// the purpose's recommendation runs and the reply says which model ran.
+		{name: "a purpose step runs although the workspace shows another model", purpose: "game_character",
+			workspace: choiceFullID, wantID: choiceP2ID, source: "profile", profile: "game_character"},
 		{name: "the purpose step runs when the workspace model already matches", purpose: "render",
 			workspace: choiceFullID, wantID: choiceFullID, source: "profile", profile: "render"},
 		{name: "the Agent outranks the workspace picker value", named: choiceMeshyID,
 			workspace: choiceFullID, wantID: choiceMeshyID, source: "agent"},
-		// #381: the default purpose is inferred, not chosen. A workspace model
-		// it does not recommend runs without asking; only a purpose the brief
-		// names asks (#103 C1, fixed by the case above).
-		{name: "the default purpose yields to the workspace model", workspace: choiceMeshyID,
-			wantID: choiceMeshyID, source: "user"},
+		{name: "the default purpose chooses whatever the workspace shows", workspace: choiceMeshyID,
+			wantID: choiceFullID, source: "profile", profile: "render"},
 	}
 	for _, test := range tests {
 		t.Run(test.name, func(t *testing.T) {
@@ -252,7 +250,7 @@ func TestChooseOfferingFollowsTheModelChoiceLayers(t *testing.T) {
 	}
 }
 
-func TestChooseOfferingDoesNotSilentlyReplaceTheWorkspaceModel(t *testing.T) {
+func TestChooseOfferingIgnoresTheWorkspaceModelOfADifferentPurposeRecommendation(t *testing.T) {
 	full := choiceTestOffering(choiceFullID, "tripo-v3.1-full", generation.TextTo3D)
 	p2 := choiceTestOffering(choiceP2ID, "tripo-p2", generation.TextTo3D)
 	command := choiceTestCommand(choiceTestTool("create_model_3d", generation.TextTo3D))
@@ -263,16 +261,14 @@ func TestChooseOfferingDoesNotSilentlyReplaceTheWorkspaceModel(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	if choice.Offering.ID != "" || !strings.Contains(choice.Refusal, "确认") ||
-		!strings.Contains(choice.Refusal, "tripo-p2") {
-		t.Fatalf("choice = %+v, want a refusal naming the recommended model", choice)
+	if choice.Refusal != "" || choice.Offering.ID != p2.ID || choice.Source != "profile" {
+		t.Fatalf("choice = %+v, want the recommended model with no refusal", choice)
 	}
 }
 
-// A workspace pick that is itself one of the purpose's recommendations runs
-// without asking: nothing is replaced, and the purpose still owns the choice
-// (#282 made the first 2D recommendation differ from the default picker model).
-func TestChooseOfferingRunsAWorkspaceModelThePurposeRecommends(t *testing.T) {
+// A workspace value that is itself one of the purpose's recommendations changes
+// nothing: the purpose still owns the choice, in its own order of preference.
+func TestChooseOfferingFollowsThePurposesOrderWhateverTheWorkspaceShows(t *testing.T) {
 	p2 := choiceTestOffering(choiceP2ID, "tripo-p2", generation.TextTo3D)
 	meshy := choiceTestOffering(choiceMeshyID, "meshy-t2.5", generation.TextTo3D)
 	command := choiceTestCommand(choiceTestTool("create_model_3d", generation.TextTo3D))
@@ -283,8 +279,8 @@ func TestChooseOfferingRunsAWorkspaceModelThePurposeRecommends(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	if choice.Refusal != "" || choice.Offering.ID != meshy.ID || choice.Source != "profile" || choice.Profile != "game_character" {
-		t.Fatalf("choice = %+v, want the recommended workspace model without a confirmation", choice)
+	if choice.Refusal != "" || choice.Offering.ID != p2.ID || choice.Source != "profile" || choice.Profile != "game_character" {
+		t.Fatalf("choice = %+v, want the purpose's first recommendation", choice)
 	}
 }
 
@@ -752,9 +748,8 @@ func imageTestExecutor(gateway Gateway) *Executor {
 			},
 			Image2DUsage: imageTestUsage(),
 			Presentation: catalog.ChatPresentationSchema{Messages: catalog.ChatMessageTexts{
-				ModelChoiceConflict:          "模型已锁定为 {locked}，不能改为 {requested}",
-				ModelChoiceUnavailable:       "模型 {model} 不可用；可选：{choices}",
-				ModelChoiceWorkspaceConflict: "工作区当前选择 {workspace}，用途 {profile} 推荐 {recommended}；请先确认",
+				ModelChoiceConflict:    "模型已锁定为 {locked}，不能改为 {requested}",
+				ModelChoiceUnavailable: "模型 {model} 不可用；可选：{choices}",
 			}},
 		},
 	}
@@ -806,12 +801,13 @@ func TestChooseOfferingFollowsThe2DModelChoiceLayers(t *testing.T) {
 		choice.Source != "profile" || choice.Profile != "illustration" || choice.Reason == "" {
 		t.Fatalf("purpose choice = %+v %v", choice, err)
 	}
-	// A different visible workspace pick is confirmed, not silently replaced.
+	// A different visible workspace value is not a decision (#810): the purpose
+	// still chooses, and nothing is asked.
 	choice, err = executor.chooseOffering(
 		imageTestCommand(imageTestBrief("illustration"), "gpt-image-2", "", ""),
 		generation.TextToImage, nil, modelInput{}, "")
-	if err != nil || choice.Refusal == "" {
-		t.Fatalf("workspace conflict = %+v %v", choice, err)
+	if err != nil || choice.Refusal != "" || choice.Offering.ID != imageProTextID || choice.Source != "profile" {
+		t.Fatalf("workspace value = %+v %v", choice, err)
 	}
 	// The Agent's model argument sits above the purpose.
 	arguments := imageTestArguments("gpt-image-2")
@@ -841,13 +837,11 @@ func imageTestArguments(model string) map[string]json.RawMessage {
 	return map[string]json.RawMessage{"model": encoded}
 }
 
-// #409: create_three_view has no model argument of its own, so the model the
-// person sees in the workspace picker is their only statement and a refusal
-// there could not ask them which model to keep. A 2D purpose the Schema
-// inferred from a brief that names none advises only (#381): it must not veto
-// that visible pick. A purpose the brief names keeps #103 C1's confirmation,
-// and so does every generation tool of the image workspace.
-func TestChooseThreeViewModelKeepsTheWorkspaceModelOfAnInferredPurpose(t *testing.T) {
+// #409 / #810: create_three_view has no model argument of its own. Its model
+// is the person's session lock, else the 2D purpose's recommendation, else the
+// Offering default: the workspace picker's visible value is no decision, and the
+// reply's closing line says which model ran.
+func TestChooseThreeViewModelFollowsTheLockThePurposeAndTheDefault(t *testing.T) {
 	const (
 		proImage = "meshy/nano-banana-pro/image-to-image"
 		gptImage = "openai/gpt-image-2/image-to-image"
@@ -870,50 +864,42 @@ func TestChooseThreeViewModelKeepsTheWorkspaceModelOfAnInferredPurpose(t *testin
 		command.Tool.Name, command.Tool.ModelArgument = "create_three_view", ""
 		return command
 	}
-	// The brief names no 2D purpose, so the Schema's default (concept_art)
-	// answers for it and the visible model runs.
-	choice, source := executor.ChooseThreeViewModel(threeViewCommand(chat.ProductionBrief{}, gptImage, ""))
-	if choice.ID != gptImage || source != "user" {
-		t.Fatalf("inferred purpose choice = %s (%s), want the workspace model %s", choice.ID, source, gptImage)
-	}
-	// A brief that names only other fields leaves the purpose inferred.
-	choice, _ = executor.ChooseThreeViewModel(threeViewCommand(
-		chat.ProductionBrief{"style": json.RawMessage(`"写实"`)}, gptImage, ""))
-	if choice.ID != gptImage {
-		t.Fatalf("brief without an image_use choice = %s, want the workspace model %s", choice.ID, gptImage)
-	}
-	// The person's own session lock outranks the picker.
-	choice, _ = executor.ChooseThreeViewModel(threeViewCommand(chat.ProductionBrief{}, gptImage, proImage))
-	if choice.ID != proImage {
-		t.Fatalf("locked choice = %s, want the locked model %s", choice.ID, proImage)
-	}
-	// With no workspace value the purpose still chooses, as refine_image's does.
-	choice, _ = executor.ChooseThreeViewModel(threeViewCommand(chat.ProductionBrief{}, "", ""))
-	if choice.ID != proImage {
-		t.Fatalf("purpose choice = %s, want the recommended model %s", choice.ID, proImage)
-	}
-	// A purpose the brief names keeps #103 C1's rule: the call is refused
-	// instead of replacing the visible model silently.
-	for _, brief := range []chat.ProductionBrief{
-		imageTestBrief("illustration"), imageTestBrief("concept_art"),
+	// The workspace shows GPT Image 2, but the picker value decides nothing:
+	// the purpose (named or the Schema's default) recommends the Pro model.
+	for name, brief := range map[string]chat.ProductionBrief{
+		"no brief":           {},
+		"other fields only":  {"style": json.RawMessage(`"写实"`)},
+		"a named purpose":    imageTestBrief("illustration"),
+		"another named one":  imageTestBrief("concept_art"),
+		"an undeclared name": imageTestBrief("undeclared_purpose"),
 	} {
-		choice, _ = executor.ChooseThreeViewModel(threeViewCommand(brief, gptImage, ""))
-		if choice.ID != "" {
-			t.Fatalf("named purpose choice = %s, want a refusal", choice.ID)
+		choice, source := executor.ChooseThreeViewModel(threeViewCommand(brief, gptImage, ""))
+		if choice.ID != proImage || source != "profile" {
+			t.Fatalf("%s: choice = %s (%s), want the recommended model %s", name, choice.ID, source, proImage)
 		}
 	}
-	// A workspace model with no available Offering is still refused.
+	// The person's own session lock outranks the purpose.
+	choice, source := executor.ChooseThreeViewModel(threeViewCommand(chat.ProductionBrief{}, proImage, gptImage))
+	if choice.ID != gptImage || source != "user" {
+		t.Fatalf("locked choice = %s (%s), want the locked model %s", choice.ID, source, gptImage)
+	}
+	// A purpose that recommends an unavailable model falls to the next layer.
 	unavailable := imageTestExecutor(&choiceTestGateway{
+		offerings:   gateway.offerings,
+		unavailable: map[generation.OfferingID]bool{generation.OfferingID(proImage): true},
+	})
+	unavailable.chat.Image2DUsage = usage
+	choice, _ = unavailable.ChooseThreeViewModel(threeViewCommand(chat.ProductionBrief{}, "", ""))
+	if choice.ID != gptImage {
+		t.Fatalf("with the recommendation unavailable = %s, want the remaining model %s", choice.ID, gptImage)
+	}
+	// A lock that names a model the call cannot run is still refused: the
+	// person's own lock is never replaced.
+	unavailable = imageTestExecutor(&choiceTestGateway{
 		offerings:   gateway.offerings,
 		unavailable: map[generation.OfferingID]bool{generation.OfferingID(gptImage): true},
 	})
 	unavailable.chat.Image2DUsage = usage
-	choice, _ = unavailable.ChooseThreeViewModel(threeViewCommand(chat.ProductionBrief{}, gptImage, ""))
-	if choice.ID != "" {
-		t.Fatalf("unavailable workspace model = %s, want a refusal", choice.ID)
-	}
-	// So is a lock that names a model the call cannot run: the relaxed rule is
-	// only the purpose's advice giving way, never the person's own lock.
 	choice, _ = unavailable.ChooseThreeViewModel(threeViewCommand(chat.ProductionBrief{}, proImage, gptImage))
 	if choice.ID != "" {
 		t.Fatalf("unavailable locked model = %s, want a refusal", choice.ID)

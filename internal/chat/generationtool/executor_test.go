@@ -550,7 +550,7 @@ func TestExecutorUsesHumanSelectedModelInsteadOfAgentOffering(t *testing.T) {
 	}
 	_, err = executor.Execute(context.Background(), chat.ToolCommand{
 		OwnerID: "owner-a", SessionID: "session-a", Tool: tool,
-		Options: chat.TurnOptions{AIModel: "selected-model"},
+		Options: chat.TurnOptions{ExplicitModelImage: "selected-model"},
 		Call: agents.ToolCall{
 			ID: "call-a", Name: tool.Name,
 			Arguments: json.RawMessage(`{"prompt":"a cube","offering_id":"configured/default"}`),

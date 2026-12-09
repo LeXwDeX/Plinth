@@ -124,6 +124,8 @@ export interface OfferingWire {
   default_native_quote?: NativeQuote;
   upper_native_quote?: NativeQuote;
   recommended?: boolean;
+  /** The capability's default Offering (#810): with `recommended`, the server's `PreferredOffering` rule. */
+  default?: boolean;
   priority?: number;
   estimated_credits?: number;
   /** 该 Offering 的 Provider 按积分计费（Product Schema 声明）；缺省则不向用户展示积分。 */
@@ -329,13 +331,13 @@ export function offeringParamSchemas(
   return result;
 }
 
-/** 默认选中：优先推荐的可用 Offering，其次第一个可用 Offering。 */
+/** 默认选中，与服务端 chat.PreferredOffering 同一规则（#810）：默认的可用 Offering，其次推荐的，再其次第一个。 */
 export function pickDefaultOffering(
   offerings: OfferingWire[],
 ): OfferingWire | null {
   const available = offerings.filter((item) => item.available);
   if (available.length === 0) return null;
-  return available.find((item) => item.recommended) ?? available[0];
+  return available.find((item) => item.default) ?? available.find((item) => item.recommended) ?? available[0];
 }
 
 export async function fetchCapabilityOfferings(
