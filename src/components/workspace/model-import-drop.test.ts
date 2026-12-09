@@ -286,6 +286,27 @@ describe('importing dropped 3D files (#955)', () => {
     expect(useWorkspaceStore.getState().pendingPreviewTaskId).toBe('agent-task');
   });
 
+  it('a result of another Task held behind its pill stays there when the import opens on the stage', async () => {
+    const done = importDroppedModels(schema, [glb]);
+    await settle();
+    // The paint tool was put down after another Task's result was held back: its pill still offers it.
+    const heldResult = { taskId: 'agent-task', kind: 'image' as const, url: '/agent.png', sessionId: 'session-955' };
+    useWorkspaceStore.setState({ pendingResult: heldResult, paintToolActive: false });
+    finish('task-1');
+    await done;
+    expect(useWorkspaceStore.getState().currentObject).toMatchObject({ taskId: 'task-1', kind: 'model' });
+    expect(useWorkspaceStore.getState().pendingResult).toEqual(heldResult);
+  });
+
+  it('a failed import Task with no failure detail says the live error, as the general failure notice does', async () => {
+    const done = importDroppedModels(schema, [glb]);
+    await settle();
+    useWorkspaceStore.setState((state) => ({ trackedTasks: state.trackedTasks.map((task) => ({ ...task, liveError: '内容不合法' })) }));
+    finish('task-1', { state: 'FAILED', downloadables: [], assets: [], failure: { failureClass: 'invalid_input', detail: '', retryable: false, ambiguous: false } });
+    await done;
+    expect(toast.error.mock.calls[0][0]).toContain('内容不合法');
+  });
+
   it('while the person paints on another object, the imported model waits behind the result pill instead of taking the stage', async () => {
     const painted = { taskId: 'painted', kind: 'image' as const, url: '/painted.png', sessionId: 'session-955' };
     const done = importDroppedModels(schema, [glb]);

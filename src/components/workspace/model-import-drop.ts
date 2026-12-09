@@ -2,6 +2,7 @@ import { toast } from 'sonner';
 
 import { prepareDirectTask, submitDirectTask } from '@/components/workspace/canvas-image-actions';
 import { fetchCapabilityOfferings, offeringFixedValues, pickDefaultOffering, type OfferingWire } from '@/lib/agent-offerings';
+import { reportClientError } from '@/lib/client-error-report';
 import { RequestFailure, problemReason, reasonOf, responseRequestId, withErrorReference } from '@/lib/problem-reference';
 import { schemaCountMessage, schemaMessage, schemaText, type ProductSchema } from '@/lib/product-schema';
 import { taskFailedToastId } from '@/lib/workspace/completion-notice';
@@ -64,11 +65,12 @@ async function submitImport(schema: ProductSchema, offering: OfferingWire, asset
 
 /**
  * Makes a successful import the stage's object, as the drop promised. The Task was registered with the default
- * preview, but that is one slot: a Task registered after it (an Agent's step) or leaving the session and coming back
- * takes it away, and the success would then be announced with nothing on the stage. A result is held back behind its
- * pill while the person paints on another object, as every result is (`applyTaskDetail`); another Task waiting to
- * preview keeps waiting. Says where the model is, so the notice tells the truth: on the stage, held behind the pill
- * (#700: the painting is not interrupted), or nowhere (no model the viewer can show).
+ * preview, but that is one slot: a Task registered after it (an Agent's step) takes it away, and the success would
+ * then be announced with nothing on the stage. A result is held back behind its pill while the person paints on
+ * another object, as every result is (`applyTaskDetail`); another Task waiting to preview keeps waiting. Says where
+ * the model is, so the notice tells the truth: on the stage, held behind the pill (#700: the painting is not
+ * interrupted), or nowhere (no model the viewer can show). Leaving the session ends the wait before this (the task
+ * list is cleared), so a model whose import was left behind is not opened when the person comes back.
  */
 type StagePlacement = 'opened' | 'held' | 'none';
 
@@ -83,9 +85,16 @@ function openOnStage(task: TrackedTask, sessionId: string): StagePlacement {
     useWorkspaceStore.setState({ pendingResult: result });
     return 'held';
   }
+  // `setCurrentObject` forgets the Task waiting to preview and the result held behind its pill; both belong to other
+  // Tasks here and stay, as they do when `applyTaskDetail` opens a result.
   const waiting = store.pendingPreviewTaskId;
+  const held = store.pendingResult;
   store.setCurrentObject(result);
-  if (waiting && waiting !== task.taskId) useWorkspaceStore.setState({ pendingPreviewTaskId: waiting });
+  const kept = {
+    ...(waiting && waiting !== task.taskId ? { pendingPreviewTaskId: waiting } : {}),
+    ...(held && held.taskId !== task.taskId ? { pendingResult: held } : {}),
+  };
+  if (Object.keys(kept).length > 0) useWorkspaceStore.setState(kept);
   return 'opened';
 }
 
@@ -178,7 +187,8 @@ export function importDroppedModels(schema: ProductSchema, files: readonly File[
           // A failure detail may be an `error.*` vocabulary key: resolved through the Schema like every other task failure.
           // Said under the task's failure notice ID, so the general "task failed" notice and this one are one toast.
           toast.dismiss(toastId);
-          failed(resolveErrorText(schema.content.messages, task.failure?.detail ?? '', ''), undefined, taskFailedToastId(taskId));
+          // The same reason the general notice reads (the detail, else the live error), so replacing it loses nothing.
+          failed(resolveErrorText(schema.content.messages, task.failure?.detail || task.liveError || '', ''), undefined, taskFailedToastId(taskId));
           continue;
         }
         // The notices (bones and animation ignored, #953) are the server's words; they are shown with the result.
@@ -190,6 +200,8 @@ export function importDroppedModels(schema: ProductSchema, files: readonly File[
         });
       } catch (cause) {
         console.error('model import failed', cause);
+        // A refused request is already in the server log under its request ID; a failure found here is reported there.
+        if (!(cause instanceof RequestFailure)) reportClientError('model-import-drop', cause);
         // A refusal the server explains (unsupported content, over the ceiling) is shown as it says; anything else is plain.
         failed(reasonOf(cause), cause);
       }
