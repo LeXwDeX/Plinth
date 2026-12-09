@@ -34,11 +34,22 @@ func maskOffering(id, model string, mask bool, defaultOffering bool) generation.
 // workspace, with one history picture so the call is an image edit.
 func maskRig(t *testing.T, offerings []generation.Offering, completed generation.Offering) (*generationtool.Executor, catalog.ChatToolSchema, *fakeGateway) {
 	t.Helper()
+	return maskRigWith(t, offerings, completed, nil)
+}
+
+// maskRigWith is maskRig over a chat Schema that adjust changes first (a 2D
+// purpose's recommendations, for instance).
+func maskRigWith(t *testing.T, offerings []generation.Offering, completed generation.Offering,
+	adjust func(*catalog.ChatSchema)) (*generationtool.Executor, catalog.ChatToolSchema, *fakeGateway) {
+	t.Helper()
 	taskCatalog, err := catalog.LoadDefault()
 	if err != nil {
 		t.Fatal(err)
 	}
 	application := taskCatalog.Application()
+	if adjust != nil {
+		adjust(&application.Chat)
+	}
 	tool := application.Chat.Tools[0]
 	if tool.Name != "refine_image" || tool.SelectionMask != "bind" {
 		t.Fatalf("refine_image mask declaration = %q/%q", tool.Name, tool.SelectionMask)
@@ -249,6 +260,57 @@ func TestFrozenMaskSwitchesToAMaskCapableOfferingWhenNoUserModel(t *testing.T) {
 		if !strings.Contains(note, needle) {
 			t.Fatalf("model note %q lacks %q", note, needle)
 		}
+	}
+}
+
+// #810 / #244: the "switched because of the mask" note compares against the
+// model the purpose would have run anyway. A purpose whose recommendation
+// already binds the mask did not switch, so the step says nothing about a
+// switch even though the Offering default cannot take the mask; a purpose whose
+// first recommendation cannot bind it did switch, and the step is still
+// attributed to the purpose.
+func TestFrozenMaskSwitchNoteFollowsThePurposeRecommendation(t *testing.T) {
+	plain := maskOffering("vendor/plain", "plain-model", false, true)
+	masked := maskOffering("vendor/mask", "mask-model", true, false)
+	for name, testCase := range map[string]struct {
+		recommended []string
+		wantNote    bool
+	}{
+		"the recommendation binds the mask":       {recommended: []string{"vendor/mask"}, wantNote: false},
+		"the first recommendation cannot bind it": {recommended: []string{"vendor/plain", "vendor/mask"}, wantNote: true},
+	} {
+		t.Run(name, func(t *testing.T) {
+			executor, tool, gateway := maskRigWith(t, []generation.Offering{plain, masked}, masked,
+				func(schema *catalog.ChatSchema) {
+					for index := range schema.Image2DUsage.Profiles {
+						schema.Image2DUsage.Profiles[index].RecommendedOfferings = map[string][]string{
+							chat.ModelShapeImageToImage: testCase.recommended,
+						}
+					}
+				})
+			options := chat.TurnOptions{
+				ReferenceImageIndices: []int{1},
+				SelectionMask: &chat.SelectionMask{MaskAssetID: "frozen-mask-asset", Width: 64, Height: 64,
+					BBox: [4]int{0, 0, 1, 1}, Coverage: 0.1},
+			}
+			command := maskCommand(tool, options, `{"prompt":"fill"}`)
+			result, err := executor.Execute(context.Background(), command, nil)
+			if err != nil {
+				t.Fatal(err)
+			}
+			if gateway.submitted.OfferingID != "vendor/mask" {
+				t.Fatalf("offering = %q, want the mask-capable recommendation", gateway.submitted.OfferingID)
+			}
+			result = finish(t, executor, command, result)
+			payload := resultObject(t, result.AgentContent)
+			note, _ := payload[tool.ResultFields.ModelNote].(string)
+			if switched := strings.Contains(note, "plain-model"); switched != testCase.wantNote {
+				t.Fatalf("model note %q: switch from the default reported = %v, want %v", note, switched, testCase.wantNote)
+			}
+			if result.ModelUse == nil || result.ModelUse.Source != "profile" {
+				t.Fatalf("model use = %+v, want the purpose's recommendation", result.ModelUse)
+			}
+		})
 	}
 }
 

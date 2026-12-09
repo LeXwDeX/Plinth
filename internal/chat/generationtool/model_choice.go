@@ -208,16 +208,20 @@ func multiviewAccepts(offering generation.Offering, views []string, group bool, 
 }
 
 // profileOffering is the first recommendation of the purpose that is
-// available and accepts this input, with the profile that named it.
+// available and accepts this input, with the profile that named it. It applies
+// the resolver's own input test (modelFits, the frozen mask included), so a
+// step that ran a later recommendation because the first cannot bind the mask
+// is still attributed to the purpose (#810's reply line).
 func (executor *Executor) profileOffering(command chat.ToolCommand, capability generation.Capability, input modelInput) (generation.Offering, purposeProfile, bool) {
 	profile, found := executor.purposeOf(command)
 	if !found {
 		return generation.Offering{}, purposeProfile{}, false
 	}
 	candidates := executor.availableOfferings(capability)
+	fits := executor.modelFits(command, input)
 	for _, name := range profile.RecommendedOfferings[executor.modelShape(command, capability)] {
 		offering, matched := matchOffering(candidates, name)
-		if matched && executor.acceptsModelInput(offering, input) {
+		if matched && fits(offering) {
 			return offering, profile, true
 		}
 	}
