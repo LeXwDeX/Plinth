@@ -635,7 +635,11 @@ func (s *Store) topologyOf(t *task) string {
 //   - a Retexture, Resize or Convert keeps the mesh of its input_task_id ("a
 //     Retexture task that kept its quads", "a Convert of the Resize task keeps the
 //     quads"); one made from a model_url is not quad (a GLB or glTF data URI holds
-//     triangles only).
+//     triangles only). A public URL to an OBJ or FBX may hold quads, but the pages
+//     do not say whether a Retexture of one keeps them and the fake does not read
+//     the file, so it is not quad either (constructed). Plinth refuses a Remesh
+//     of such a Retexture before anything is sent (source_input_rules with
+//     `through`), so the product never reaches this case.
 //
 // Only the nearest request that decides the mesh counts: an older quad Remesh
 // behind a triangle one does not make the model quad, which the topology walk

@@ -1772,17 +1772,26 @@ func validateSourceInputRuleReferences(
 ) error {
 	for ruleIndex, rule := range parameter.SourceInputRules {
 		path := fmt.Sprintf("Offering %q 参数 %q 的 source_input_rules[%d]", offering.ID, parameter.Name, ruleIndex)
+		// The Offerings whose frozen input the rule judges: the direct sources,
+		// and with `through` every Task the lineage walk can reach (the sources
+		// each through step names in its own task parameter, #1017).
+		judged := append([]schemacontract.OfferingID(nil), parameter.TaskOfferings...)
 		if through := rule.Through; through != nil {
 			for _, id := range through.Offerings {
 				target, ok := offeringParameter(offerings[id].Parameters, through.Parameter)
 				if !ok || target.Type != "task" || target.TaskSourceKind == schemacontract.TaskSourceAssets {
 					return fmt.Errorf("%s 的 through.parameter %q 不是 Offering %q 的上游任务来源参数", path, through.Parameter, id)
 				}
+				for _, reached := range target.TaskOfferings {
+					if !slices.Contains(judged, reached) {
+						judged = append(judged, reached)
+					}
+				}
 			}
 		}
 		for _, condition := range rule.SourceConditions {
 			declared := false
-			for _, id := range parameter.TaskOfferings {
+			for _, id := range judged {
 				target, ok := offeringParameter(offerings[id].Parameters, condition.Parameter)
 				if !ok {
 					continue

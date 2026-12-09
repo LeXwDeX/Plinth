@@ -143,6 +143,12 @@ func TestSourceThroughIsValidated(t *testing.T) {
 		want   string // "" accepts the Catalog
 	}{
 		"the shipped rules": {func(map[string]any) {}, ""},
+		// The lineage walk judges the Tasks a through step names, so a source
+		// condition is checked against those Offerings too, not only the direct
+		// sources (here a Retexture, which has no topology of its own).
+		"conditions only the reached Offerings declare": {edit(func(source, _ map[string]any) {
+			source["task_offerings"] = []any{"meshy/processing/retexture"}
+		}), ""},
 		"a through without steps": {edit(func(_, rule map[string]any) {
 			rule["through"] = map[string]any{"offerings": []any{}, "parameter": "source_task"}
 		}), "through"},
