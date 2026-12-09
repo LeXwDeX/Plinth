@@ -24010,8 +24010,8 @@
             "默认生成纹理。": "Generates textures by default.",
             "默认选择六种官方交叉验证的附加格式；可按需减少，每种转换预计额外消耗 5 积分，提交前须对冻结输入显式同意。GLB 尚未交叉验证，不在本清单。": "The six officially cross-verified additional formats are selected by default; you can reduce them as needed. Each conversion is expected to cost an extra 5 credits, and you must explicitly approve the frozen input before submitting. GLB has not been cross-verified and is not in this list.",
             "Meshy T2.5 智能拓扑": "Meshy T2.5 Smart Topology",
-            "可选。1–4 张同一对象的视角图，只引导纹理，可以与建模参考图不同；首张作为正面。不发送时由建模参考图引导纹理。每张与单张纹理参考图同规则：≤20 MB、每边 ≥32 px、≤178,956,970 px；与「生成纹理」关闭同时提交返回 400。": "Optional. One to four views of the same object that guide only the texture; they can differ from the modelling references, and the first is the front. Without them the modelling references guide the texture. Each picture follows the same rules as the single texture picture: at most 20 MB, at least 32 pixels on each side, at most 178,956,970 pixels; sending them with texture generation off returns 400.",
-            "官方规定：纹理参考图与「生成纹理」关闭同时提交返回 400（https://docs.meshy.ai/en/api/multi-image-to-3d，2026-11-23 读取），请只保留一项。": "Official rule: the texture reference pictures sent with texture generation off return 400 (https://docs.meshy.ai/en/api/multi-image-to-3d, read 2026-11-23); keep only one of them.",
+            "可选。1–4 张同一对象的视角图，只引导纹理，可以与建模参考图不同；首张作为正面。不发送时由建模参考图引导纹理。每张与单张纹理参考图同规则：≤20 MB、每边 ≥32 px、≤178,956,970 px；关闭「生成纹理」时不会被使用，需先移除。": "Optional. One to four views of the same object that guide only the texture; they can differ from the modelling references, and the first is the front. Without them the modelling references guide the texture. Each picture follows the same rules as the single texture picture: at most 20 MB, at least 32 pixels on each side, at most 178,956,970 pixels; they are not used while texture generation is off, so remove them first.",
+            "关闭「生成纹理」时纹理参考图不会被使用，请先移除纹理参考图或打开「生成纹理」。": "Texture reference pictures are not used while texture generation is off; remove them or turn texture generation on.",
             "智能拓扑直接按这个面数生成三角面模型（官方范围 100–30000，默认 15000），不再另跑重拓扑。": "Smart Topology generates a triangle mesh at this face count directly (official range 100–30000, default 15000); no separate remesh runs.",
             "上游模型": "Upstream model",
             "纹理参考图（可选，1–4 张，首张正面）": "Texture references (optional, 1–4, front first)",
@@ -48394,8 +48394,8 @@
         "sources": [
           {
             "title": "Meshy Multi-Image to 3D API",
-            "url": "https://docs.meshy.ai/en/api/multi-image-to-3d",
-            "checked_at": "2026-11-10"
+            "url": "https://docs.meshy.ai/api/v2/multi-image-to-3d",
+            "checked_at": "2026-12-09"
           }
         ]
       },
@@ -48450,7 +48450,7 @@
               "operator": "present"
             }
           ],
-          "message": "官方规定：纹理参考图与「生成纹理」关闭同时提交返回 400（https://docs.meshy.ai/en/api/multi-image-to-3d，2026-11-23 读取），请只保留一项。",
+          "message": "关闭「生成纹理」时纹理参考图不会被使用，请先移除纹理参考图或打开「生成纹理」。",
           "parameters": []
         }
       ],
@@ -48502,7 +48502,7 @@
             "webp"
           ],
           "wire_name": "texture_image_urls",
-          "description": "可选。1–4 张同一对象的视角图，只引导纹理，可以与建模参考图不同；首张作为正面。不发送时由建模参考图引导纹理。每张与单张纹理参考图同规则：≤20 MB、每边 ≥32 px、≤178,956,970 px；与「生成纹理」关闭同时提交返回 400。",
+          "description": "可选。1–4 张同一对象的视角图，只引导纹理，可以与建模参考图不同；首张作为正面。不发送时由建模参考图引导纹理。每张与单张纹理参考图同规则：≤20 MB、每边 ≥32 px、≤178,956,970 px；关闭「生成纹理」时不会被使用，需先移除。",
           "image_input": {
             "min_width": 32,
             "min_height": 32,

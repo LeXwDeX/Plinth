@@ -57,6 +57,19 @@ func TestMultiImageOfferingSchemaContract(t *testing.T) {
 	if err := meshy.ValidateOffering(offering); err != nil {
 		t.Fatalf("valid multi-image schema rejected: %v", err)
 	}
+	// v2 gives 2k geometry to meshy-7.1 (as the default Offering sends) and
+	// standard to every model, so meshy-6 without a 2k option still loads.
+	for model, options := range map[string][]schema.ParameterOption{
+		"meshy-7.1": {{Value: "standard", Label: "Standard"}, {Value: "2k", Label: "2K"}},
+		"meshy-6":   {{Value: "standard", Label: "Standard"}},
+	} {
+		candidate := multiImageOffering()
+		candidate.ProviderOptions = json.RawMessage(strings.Replace(string(candidate.ProviderOptions), `"meshy-7.1"`, `"`+model+`"`, 1))
+		candidate.Parameters = append(candidate.Parameters, schema.Parameter{Name: "geometry_resolution", Type: "select", WireName: "geometry_resolution", Default: json.RawMessage(`"standard"`), Options: options})
+		if err := meshy.ValidateOffering(candidate); err != nil {
+			t.Fatalf("%s geometry %v rejected: %v", model, options, err)
+		}
+	}
 	for name, mutate := range map[string]func(*generation.Offering){
 		"idempotent replay":    func(o *generation.Offering) { o.IdempotentSubmission = true },
 		"wrong capability":     func(o *generation.Offering) { o.Capability = generation.TextTo3D },
@@ -77,6 +90,14 @@ func TestMultiImageOfferingSchemaContract(t *testing.T) {
 		},
 		"4k geometry needs a newer model": func(o *generation.Offering) {
 			o.Parameters = append(o.Parameters, schema.Parameter{Name: "geometry_resolution", Type: "select", WireName: "geometry_resolution", Options: []schema.ParameterOption{{Value: "2k", Label: "2K"}, {Value: "4k", Label: "4K"}}})
+		},
+		"2k geometry needs meshy-7.1": func(o *generation.Offering) {
+			o.ProviderOptions = json.RawMessage(strings.Replace(string(o.ProviderOptions), `"meshy-7.1"`, `"meshy-6"`, 1))
+			o.Parameters = append(o.Parameters, schema.Parameter{Name: "geometry_resolution", Type: "select", WireName: "geometry_resolution", Default: json.RawMessage(`"standard"`), Options: []schema.ParameterOption{{Value: "standard", Label: "Standard"}, {Value: "2k", Label: "2K"}}})
+		},
+		"2k geometry default needs meshy-7.1": func(o *generation.Offering) {
+			o.ProviderOptions = json.RawMessage(strings.Replace(string(o.ProviderOptions), `"meshy-7.1"`, `"meshy-6-lite"`, 1))
+			o.Parameters = append(o.Parameters, schema.Parameter{Name: "geometry_resolution", Type: "select", WireName: "geometry_resolution", Default: json.RawMessage(`"2k"`)})
 		},
 		"model_type was removed in v2": func(o *generation.Offering) {
 			o.Parameters = append(o.Parameters, schema.Parameter{Name: "model_type", Type: "select", WireName: "model_type"})

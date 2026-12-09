@@ -108,7 +108,7 @@ func validateMultiImageOffering(offering generation.Offering, options wireOption
 			}
 		}
 	}
-	if err := validateMultiImageV2Parameters(offering); err != nil {
+	if err := validateMultiImageV2Parameters(offering, modelValue); err != nil {
 		return err
 	}
 	if err := validateMultiImageTextureImages(offering, modelValue); err != nil {
@@ -208,8 +208,10 @@ func (a *Adapter) addMultiImageInputs(
 // name texture_model, and only meshy-7 and meshy-n1 are texture models here
 // (meshy-6-lite as a texture model answers 400); the independent endpoint's
 // geometry_resolution 4k needs meshy-7.5 or latest, so it is never an option
-// of the older models this Offering sends; model_type does not exist in v2.
-func validateMultiImageV2Parameters(offering generation.Offering) error {
+// of the older models this Offering sends, and 2k needs meshy-7.5, meshy-7.1 or
+// latest, so of the models this Offering may send only meshy-7.1 offers it
+// (meshy-6 and meshy-6-lite would answer 400); model_type does not exist in v2.
+func validateMultiImageV2Parameters(offering generation.Offering, modelValue string) error {
 	var texture, geometry *schema.Parameter
 	for index := range offering.Parameters {
 		parameter := &offering.Parameters[index]
@@ -243,9 +245,20 @@ func validateMultiImageV2Parameters(offering generation.Offering) error {
 		}
 	}
 	if geometry != nil {
+		values := make([]string, 0, len(geometry.Options)+1)
 		for _, option := range geometry.Options {
-			if option.Value == "4k" {
+			values = append(values, option.Value)
+		}
+		var geometryDefault string
+		if len(geometry.Default) > 0 && json.Unmarshal(geometry.Default, &geometryDefault) == nil {
+			values = append(values, geometryDefault)
+		}
+		for _, value := range values {
+			switch {
+			case value == "4k":
 				return errors.New("multi-image geometry_resolution 4k needs meshy-7.5 or latest, which this Offering does not send")
+			case value == "2k" && modelValue != "meshy-7.1":
+				return fmt.Errorf("multi-image geometry_resolution 2k needs meshy-7.1, not %s", modelValue)
 			}
 		}
 	}

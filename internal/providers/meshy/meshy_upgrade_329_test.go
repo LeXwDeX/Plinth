@@ -263,10 +263,12 @@ func TestMeshy487MultiImageRefusesTexturePicturesOutsideThePixelBounds(t *testin
 		t.Fatalf("refusal = %v, want the pixel bounds", err)
 	}
 	// The schema rule refuses texture pictures sent with texture generation
-	// off, whatever the pixels are.
+	// off, whatever the pixels are. v2 only ignores them (#943); the refusal is
+	// Plinth's own guard, so the user does not believe ignored pictures apply.
 	if _, _, err := taskCatalog.Normalize(offering.Capability, offering.ID, json.RawMessage(
-		`{"reference_assets":["view-front"],"texture_assets":["texture-small"],"should_texture":false}`)); err == nil || !strings.Contains(err.Error(), "400") {
-		t.Fatalf("should_texture=false with texture pictures = %v, want the documented refusal", err)
+		`{"reference_assets":["view-front"],"texture_assets":["texture-small"],"should_texture":false}`)); err == nil ||
+		!strings.Contains(err.Error(), "不会被使用") || strings.Contains(err.Error(), "400") {
+		t.Fatalf("should_texture=false with texture pictures = %v, want the platform refusal", err)
 	}
 }
 
