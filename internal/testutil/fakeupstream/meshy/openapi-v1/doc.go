@@ -48,7 +48,7 @@
 //     (2026-11-12, #294) delivered a GLB of 22540 triangles, from an FBX of 11401
 //     faces, for a quad target of 10000 (about 2.25 triangles per target face).
 //     The fake delivers a fixed model whatever the target, and its own estimate of
-//     the faces a task delivers (core.facesOf, read only by the 320000-face
+//     the faces a task delivers (core.facesOf, read only by the 380000-triangle
 //     rigging and 40000-face UV unwrap limits) still counts a quad as two
 //     triangles. Whether the texture of a remeshed image-to-3d task is generated
 //     on the remeshed mesh is not modelled. None of the range checks has been

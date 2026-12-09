@@ -170,21 +170,29 @@ func TestRiggingRefusesTheSourcesTheDocumentRefuses(t *testing.T) {
 	resizedHeight := finished("/resize", map[string]any{"input_task_id": standard, "resize_height": 1.8})
 	resizedAuto := finished("/resize", map[string]any{"input_task_id": standard, "auto_size": true})
 	huge := finished("/remesh", map[string]any{"input_task_id": standard, "target_polycount": 300000, "topology": "quad"})
+	// #1063: the limit is 380,000 triangles (a quad counts as 2) on the page and
+	// RiggingRequest alike, not the 320000 the v1 capture was taken against.
+	overOld := finished("/remesh", map[string]any{"input_task_id": standard, "target_polycount": 160001, "topology": "quad"})
+	atLimit := finished("/remesh", map[string]any{"input_task_id": standard, "target_polycount": 190000, "topology": "quad"})
+	oneOver := finished("/remesh", map[string]any{"input_task_id": standard, "target_polycount": 190001, "topology": "quad"})
 	unfinished := create2(t, f, "/remesh", map[string]any{"input_task_id": standard})
 	for name, tc := range map[string]struct {
 		body   map[string]any
 		status int
 		code   string
 	}{
-		"fingers on a quad mesh":              {map[string]any{"input_task_id": quad, "include_fingers": true}, http.StatusBadRequest, "input_task_unsupported"},
-		"a quad mesh without fingers":         {map[string]any{"input_task_id": quad}, http.StatusAccepted, ""},
-		"a triangle mesh with fingers":        {map[string]any{"input_task_id": standard, "include_fingers": true}, http.StatusAccepted, ""},
-		"a Convert task has no preview image": {map[string]any{"input_task_id": converted}, http.StatusNotFound, "input_task_unsupported"},
-		"a Resize without auto_size has none": {map[string]any{"input_task_id": resizedHeight}, http.StatusNotFound, "input_task_unsupported"},
-		"a Resize with auto_size has one":     {map[string]any{"input_task_id": resizedAuto}, http.StatusAccepted, ""},
-		"more than 380000 triangles is a 400": {map[string]any{"input_task_id": huge}, http.StatusBadRequest, "input_task_unsupported"},
-		"a task that has not succeeded":       {map[string]any{"input_task_id": unfinished}, http.StatusBadRequest, "input_task_not_ready"},
-		"fingers set false on a quad mesh":    {map[string]any{"input_task_id": quad, "include_fingers": false}, http.StatusAccepted, ""},
+		"fingers on a quad mesh":               {map[string]any{"input_task_id": quad, "include_fingers": true}, http.StatusBadRequest, "input_task_unsupported"},
+		"a quad mesh without fingers":          {map[string]any{"input_task_id": quad}, http.StatusAccepted, ""},
+		"a triangle mesh with fingers":         {map[string]any{"input_task_id": standard, "include_fingers": true}, http.StatusAccepted, ""},
+		"a Convert task has no preview image":  {map[string]any{"input_task_id": converted}, http.StatusNotFound, "input_task_unsupported"},
+		"a Resize without auto_size has none":  {map[string]any{"input_task_id": resizedHeight}, http.StatusNotFound, "input_task_unsupported"},
+		"a Resize with auto_size has one":      {map[string]any{"input_task_id": resizedAuto}, http.StatusAccepted, ""},
+		"more than 380000 triangles is a 400":  {map[string]any{"input_task_id": huge}, http.StatusBadRequest, "input_task_unsupported"},
+		"320002 triangles is within the limit": {map[string]any{"input_task_id": overOld}, http.StatusAccepted, ""},
+		"exactly 380000 triangles is accepted": {map[string]any{"input_task_id": atLimit}, http.StatusAccepted, ""},
+		"380002 triangles is a 400":            {map[string]any{"input_task_id": oneOver}, http.StatusBadRequest, "input_task_unsupported"},
+		"a task that has not succeeded":        {map[string]any{"input_task_id": unfinished}, http.StatusBadRequest, "input_task_not_ready"},
+		"fingers set false on a quad mesh":     {map[string]any{"input_task_id": quad, "include_fingers": false}, http.StatusAccepted, ""},
 	} {
 		t.Run(name, func(t *testing.T) {
 			status, _, response := f.Do("POST", Prefix+"/rigging", key, tc.body)
