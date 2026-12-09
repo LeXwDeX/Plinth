@@ -50,7 +50,7 @@ type ModelConversionOptions struct {
 	// The four import limits (#1029) bound what a hostile text or glTF file can
 	// make an import converter allocate or loop over before MaxWork notices.
 	// They are declared for the import direction only and each must lie in its
-	// ImportLimitRanges entry; Go keeps no default of its own.
+	// importLimitRanges entry; Go keeps no default of its own.
 	//
 	// MaxTextLineBytes bounds one line of a text model (OBJ, ASCII STL, PLY)
 	// and the whole PLY header; MaxFaceVertices one polygon a fan
@@ -67,7 +67,7 @@ type ModelConversionOptions struct {
 // ImportLimitRange is the closed interval Catalog accepts for one import limit.
 type ImportLimitRange struct{ Min, Max int64 }
 
-// ImportLimitRanges are the safe intervals of the four import limits, keyed by
+// importLimitRanges are the safe intervals of the four import limits, keyed by
 // their provider_options name. They bound what an operator may declare, not
 // what a person may import. The floor keeps a limit from refusing the common
 // files: four corners take the quads modeling tools export, sixteen header
@@ -80,7 +80,7 @@ type ImportLimitRange struct{ Min, Max int64 }
 // 24-byte header per two bytes of line), so a hostile line costs about twelve
 // times its length before any limit on what it says: a 1 MiB line allocates
 // about 62 MiB in all, a 16 MiB one about 1.1 GiB per conversion slot.
-var ImportLimitRanges = map[string]ImportLimitRange{
+var importLimitRanges = map[string]ImportLimitRange{
 	"max_text_line_bytes":  {Min: 1 << 10, Max: 1 << 20},
 	"max_face_vertices":    {Min: 4, Max: 1 << 20},
 	"max_ply_header_items": {Min: 16, Max: 4096},
@@ -102,7 +102,7 @@ func (o ModelConversionOptions) ValidateImportLimits() error {
 	}
 	sort.Strings(names)
 	for _, name := range names {
-		value, bounds := declared[name], ImportLimitRanges[name]
+		value, bounds := declared[name], importLimitRanges[name]
 		if o.Direction != ModelConversionImportToGLB {
 			if value != 0 {
 				return fmt.Errorf("%s is only valid for the %s direction", name, ModelConversionImportToGLB)

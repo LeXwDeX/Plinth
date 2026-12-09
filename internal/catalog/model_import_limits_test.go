@@ -103,7 +103,7 @@ func TestImportLimitsAreAdjustableAndImportOnly(t *testing.T) {
 }
 
 // The bounds of each range are accepted, written as numbers here so that
-// moving a bound in schema.ImportLimitRanges fails this test.
+// moving a bound in schema.importLimitRanges fails this test.
 func TestImportLimitRangeBoundsLoad(t *testing.T) {
 	for name, limits := range map[string][4]int{
 		"floors":   {1 << 10, 4, 16, 1},

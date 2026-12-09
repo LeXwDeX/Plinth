@@ -56,7 +56,7 @@ func TestImportLimitsMustLieInTheirRangeForTheImportDirectionOnly(t *testing.T) 
 		"max_ply_header_items": func(o *ModelConversionOptions, v int64) { o.MaxPLYHeaderItems = v },
 		"max_skin_sets":        func(o *ModelConversionOptions, v int64) { o.MaxSkinSets = v },
 	} {
-		bounds := ImportLimitRanges[name]
+		bounds := importLimitRanges[name]
 		for value, ok := range map[int64]bool{bounds.Min - 1: false, bounds.Min: true, bounds.Max: true, bounds.Max + 1: false, 0: false, -1: false} {
 			options := valid
 			edit(&options, value)
