@@ -399,10 +399,15 @@ def record_start_revision(ctx, report, before):
     ctx.meshy_catalog_revision_at_start = run_deployed_revision(ctx)
 
 
+# The public schema is served with "public, max-age=60, stale-while-revalidate=300": ask any cache on the way for a fresh
+# answer, so a release during or after the run is not hidden behind the previous deployment's revision.
+SCHEMA_FRESH = {"Cache-Control": "no-cache"}
+
+
 def run_deployed_revision(ctx):
     """The Catalog revision of the deployment under test, read through the run's own API client; "" when unreadable."""
     try:
-        return deployed_revision_from(ctx.api.json("GET", "/api/v1/schema")) if ctx else ""
+        return deployed_revision_from(ctx.api.json("GET", "/api/v1/schema", headers=SCHEMA_FRESH)) if ctx else ""
     except Exception:  # a failed read leaves "unconfirmed" in the evidence; it must not turn a finished run into a crash
         return ""
 
@@ -542,7 +547,8 @@ def read_deployed_revision(environ):
     if common.validate_base(base):
         return ""
     try:
-        with urllib.request.urlopen(base.rstrip("/") + "/api/v1/schema", timeout=30) as response:
+        request = urllib.request.Request(base.rstrip("/") + "/api/v1/schema", headers=SCHEMA_FRESH)
+        with urllib.request.urlopen(request, timeout=30) as response:
             return deployed_revision_from((response.status, json.loads(response.read())))
     except (urllib.error.URLError, TimeoutError, OSError, ValueError, http.client.HTTPException):
         return ""
@@ -596,6 +602,9 @@ def cleanup_main(arguments, argv, environ):
             remote_ids = json.load(handle)
     except (OSError, ValueError) as error:
         print(f"cannot read the clean-up inputs: {type(error).__name__}", file=sys.stderr)
+        return 2
+    if not isinstance(evidence, dict) or not isinstance(remote_ids, dict):
+        print("cannot read the clean-up inputs: the evidence and the remote ID map must be JSON objects", file=sys.stderr)
         return 2
     report = common.Report(NAME + "-cleanup", arguments.report)
     # Nothing to delete needs no route; otherwise a run whose every step failed would exit 1 here.

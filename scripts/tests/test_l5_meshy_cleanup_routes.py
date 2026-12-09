@@ -257,6 +257,14 @@ class NotFoundTest(CleanupCase):
         self.assertEqual(code, 0, text)
         self.assertEqual(self.deletes(log), [])
 
+    def test_inputs_that_are_not_json_objects_are_refused_without_a_delete(self):
+        base, log = self.serve()
+        for evidence, remote_ids in (([], {"img": ["j1"]}), (evidence_for(), ["j1"])):
+            code, text = self.run_cleanup(base, evidence, remote_ids)
+            self.assertEqual(code, 2, text)
+            self.assertIn("JSON objects", text)
+        self.assertEqual(log, [])
+
     def test_other_statuses_are_still_one_failed_delete(self):
         base, log = self.serve(deletes={"/openapi/v2/tasks/j1": 409})
         code, text = self.run_cleanup(base, evidence_for(), {"img": ["j1"]})
@@ -317,6 +325,17 @@ class EvidenceRecordsTest(unittest.TestCase):
         self.assertEqual(ctx.meshy_catalog_revision_at_start, "deployed-1")
         self.assertEqual(calls, [("GET", "/api/v1/schema")])
 
+    def test_the_run_asks_for_a_fresh_schema_not_a_cached_one(self):
+        # The schema is served "public, max-age=60, stale-while-revalidate=300"; a cached answer would hide a release.
+        seen = []
+
+        def call(method, path, body=None, headers=None, timeout=60):
+            seen.append(headers)
+            return 200, {"schema": {"revision": "deployed-1"}}
+
+        meshy.record_start_revision(types.SimpleNamespace(api=types.SimpleNamespace(json=call)), None, None)
+        self.assertEqual(seen, [{"Cache-Control": "no-cache"}])
+
     def test_the_checkout_revision_is_the_application_revision_of_the_default_catalog(self):
         with open(ROOT / "internal" / "catalog" / "default_catalog.json", encoding="utf-8") as handle:
             expected = json.load(handle)["application"]["revision"]
@@ -350,6 +369,10 @@ class RouteTableTest(unittest.TestCase):
                 option = options[offering]
                 route = option.get("task_endpoint") or option.get("endpoint")
                 self.assertEqual(path, f"/openapi/{option.get('api_version')}/{route}")
+
+    def test_every_offering_the_run_sends_has_a_route(self):
+        # A step whose Offering is missing from the table records an empty clean-up path; fail here, not at clean-up time.
+        self.assertEqual(sorted({step.offering for step in meshy.steps()} - set(meshy.UPSTREAM_PATH)), [])
 
 
 if __name__ == "__main__":
