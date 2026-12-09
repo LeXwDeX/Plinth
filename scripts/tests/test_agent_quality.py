@@ -904,6 +904,7 @@ class RequestSetBudgetUnitsTest(unittest.TestCase):
     def test_plan_budgets_use_units_the_steps_are_priced_in(self):
         """#1085: Meshy steps are quoted in meshy.credit; a plan budget in another unit is refused by the server."""
         data = json.loads((SMOKE / "agent-quality" / "requests.json").read_text(encoding="utf-8"))
+        checked = 0
         for request in data["requests"]:
             for step in request["steps"]:
                 tools = step.get("tools") or ([step["tool"]] if step.get("tool") else [])
@@ -911,10 +912,15 @@ class RequestSetBudgetUnitsTest(unittest.TestCase):
                     if tool["name"] != "propose_production_plan":
                         continue
                     plan = tool["arguments"]
-                    meshy = any(item.get("model", "").startswith("meshy/") for item in plan["steps"])
+                    meshy = any((item.get("model") or "").startswith("meshy/") for item in plan["steps"])
                     units = {budget["unit"] for budget in plan.get("budgets") or []}
+                    self.assertNotIn("legacy.credits", units, request["id"])
                     if meshy:
                         self.assertIn("meshy.credit", units, request["id"])
+                        checked += 1
+        # The set has a Meshy plan (3d-multistep-rig-checkpoint); a reshaped
+        # request set must not let this test pass without checking anything.
+        self.assertGreater(checked, 0)
 
 
 if __name__ == "__main__":

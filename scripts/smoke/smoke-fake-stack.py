@@ -5115,8 +5115,15 @@ def _prepared_prompt(work, stack, session, needle):
 
 def _offering_turn(api, session, content, domain, model):
     before = assistant_reply_count(api, session)
-    status, _ = api.json("POST", f"/api/chat/sessions/{session}/messages",
-                         {"content": content, "creative_domain": domain, "ai_model": model})
+    body = {"content": content, "creative_domain": domain, "ai_model": model}
+    # #1085: the reply is visible a moment before the previous turn row is
+    # stored as finished, so a back-to-back send can still meet the busy-session
+    # 409; wait that out like _quality_send does.
+    end = time.time() + 30
+    status, _ = api.json("POST", f"/api/chat/sessions/{session}/messages", body)
+    while status == 409 and time.time() < end:
+        time.sleep(0.5)
+        status, _ = api.json("POST", f"/api/chat/sessions/{session}/messages", body)
     if status not in (200, 201, 202):
         return False
     end = time.time() + 45
@@ -5214,6 +5221,7 @@ def scenario_offering_knowledge(work, stack_binary, processes, catalog):
             record("#249 list_offerings projects knowledge",
                    bool(sample_knowledge.get("strengths")) and bool(sample_knowledge.get("prompt"))
                    and "sources" not in sample_knowledge
+                   and "meshy/meshy-7.1/text-to-3d" in ids_only
                    and not any(item.get("knowledge") for item in ids_only.values()),
                    f"projected={len(image_view)} knowledge keys={sorted(sample_knowledge)} "
                    f"ids_only={len(ids_only)} (no knowledge)")
@@ -10482,6 +10490,17 @@ def main():
     parser.add_argument("--report", default="", help="directory for the #238 agent-quality report (default: a temporary one)")
     args = parser.parse_args()
     selected = set(filter(None, args.only.split(","))) or {"balance", "chain", "meshy", "hyper3d", "images", "matting-faults", "l5-direct", "model-parts", "model-convert", "tripo", "p2", "agent", "agent-background", "three-view", "next-step", "skill-draft", "style-skill", "mcp", "asset-list", "asset-list-crops", "asset-list-run", "asset-list-review", "auto-completion", "faults", "meshy-endpoints", "hyper3d-endpoints", "tripo-endpoints", "import-model"}
+    quality_cases = tuple(item.strip() for item in args.quality_case.split(",") if item.strip())
+    if quality_cases:
+        # Check the ids before building and starting anything, so a typo does not
+        # cost a full build (scenario_agent_quality checks them again).
+        if "agent-quality" not in selected:
+            parser.error("--quality-case only applies with --only agent-quality")
+        import agent_quality
+        known = {request["id"] for request in agent_quality.load_requests()[0]["requests"]}
+        unknown = sorted(set(quality_cases) - known)
+        if unknown:
+            parser.error(f"--quality-case names no request of the set: {', '.join(unknown)}")
     work = args.work or tempfile.mkdtemp(prefix="fake-stack-")
     os.makedirs(work, exist_ok=True)
     processes = Processes()
@@ -10537,7 +10556,7 @@ def main():
                 scenario_mcp(api, f"http://127.0.0.1:{MCP_PORT}")
             if "agent-quality" in selected:
                 scenario_agent_quality(api, offerings, args.report or os.path.join(work, "agent-quality"), work,
-                                       tuple(filter(None, args.quality_case.split(","))))
+                                       quality_cases)
             if "image-self-check" in selected:
                 scenario_image_self_check(api, offerings, work)
             if "three-view" in selected:
