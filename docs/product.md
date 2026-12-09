@@ -702,7 +702,7 @@ Tripo P2 低模（文生、图生、多视图）已启用（#192；源码与本�
 
 ### Gaussian Splat
 
-图片生成 Gaussian Splat 使用独立供给项 `tripo/image-to-splat`，估算30 Tripo积分，保留原始参考图片来源。结果是高斯点云表示，下载原始 `.splat`；它不提供三角网格、贴图文件、网格格式转换、加工、Scene对象或模型截图入口。服务端按独立资产身份与有界字节profile交付，不能以网格成功状态代替它的验收。
+图片生成 Gaussian Splat 使用独立供给项 `tripo/image-to-splat`，按 Tripo 原生积分计价（`native_pricing`，基础价 30 `tripo.credit`，无附加项、无需额外积分同意），提交时冻结报价，保留原始参考图片来源。结果是高斯点云表示，下载原始 `.splat`；它不提供三角网格、贴图文件、网格格式转换、加工、Scene对象或模型截图入口。服务端按独立资产身份与有界字节profile交付，不能以网格成功状态代替它的验收。
 
 Schema 的 `create_gaussian_splat` 声明为 `3d` 领域工具；现行会话均为自动模式，工具仍须通过 Offering 启用和运行配置检查。Splat 通过专属图片动作进入，不列入普通网格模型选择器，也不改变用户已选的网格模型；只能使用该能力下唯一可用的供给项，没有或存在多个候选时均不可执行。选取当前图片、会话图片句柄或索引后必须恰好一张，不从多图中静默取第一张，也不套用网格三视图的正面替换规则。可选参数只有整数 seed；使用既有 PreparedInput、AgentOperation、ExecutionGrant 与公开 Task。手工批准方式创建待同意卡，自动方式按会话策略批准；结果只报告公开 Task，不把 `.splat` 作为图片附件或暴露上游 ID/URL。
 

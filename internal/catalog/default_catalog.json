@@ -1,7 +1,7 @@
 {
   "version": 1,
   "application": {
-    "revision": "2026-12-09.946.1",
+    "revision": "2026-12-09.626.1",
     "terminology": {
       "user_facing": [
         {
@@ -14417,6 +14417,7 @@
         },
         {
           "model_id": "tripo-uploaded-glb-to-stl",
+          "native_pricing": true,
           "provider_key": "tripo-processing",
           "name": "上传 GLB → STL",
           "recommended": false
@@ -14511,6 +14512,7 @@
         },
         {
           "model_id": "tripo-image-to-splat",
+          "native_pricing": true,
           "provider_key": "tripo"
         }
       ],
@@ -42461,7 +42463,7 @@
     },
     {
       "id": "tripo/format-conversion/uploaded-glb-to-stl",
-      "revision": "2026-10-15.3",
+      "revision": "2026-12-09.626.1",
       "provider_id": "tripo",
       "provider_name": "Tripo3D",
       "provider_short_label": "TRIPO",
@@ -42476,8 +42478,8 @@
       "display_order": 2,
       "capability_order": 0,
       "priority": 100,
-      "estimated_credits": 5,
       "credits_metered": true,
+      "native_pricing": {"version": 1, "unit": "tripo.credit", "unit_label": "Tripo credits", "base_amount": "5"},
       "cancellation_supported": false,
       "idempotent_submission": false,
       "timeout_seconds": 1800,
@@ -42489,10 +42491,6 @@
         "retryable": ["rate_limited", "upstream_unavailable"]
       },
       "materialize_attempts": 8,
-      "cost": {
-        "base_credits": 5,
-        "format_parameter": "format"
-      },
       "parameters": [
         {
           "name": "source_asset",
@@ -51396,7 +51394,7 @@
     },
     {
       "id": "tripo/image-to-splat",
-      "revision": "2026-10-17.1",
+      "revision": "2026-12-09.626.1",
       "provider_id": "tripo",
       "provider_name": "Tripo3D",
       "provider_short_label": "TRIPO",
@@ -51408,8 +51406,8 @@
       "enabled": true,
       "default": false,
       "priority": 100,
-      "estimated_credits": 30,
       "credits_metered": true,
+      "native_pricing": {"version": 1, "unit": "tripo.credit", "unit_label": "Tripo credits", "base_amount": "30"},
       "cancellation_supported": false,
       "idempotent_submission": false,
       "timeout_seconds": 1800,
