@@ -2,7 +2,7 @@
 import assert from 'node:assert/strict';
 import test from 'node:test';
 
-import { approvalGuard, declarationArguments, minimumWaitMs, needsDeclaration, quoteOf, skillRowIndex } from './prod-long-run-lib.mjs';
+import { approvalGuard, declarationArguments, minimumWaitMs, needsClickDeclaration, needsDeclaration, quoteOf, skillRowIndex, startsThreeD } from './prod-long-run-lib.mjs';
 
 test('skillRowIndex picks the row named 四视图, not the 三视图 row whose description mentions it', () => {
   const names = ['三视图', '四视图', '角色设定'];
@@ -105,4 +105,36 @@ test('the real guard refuses an approval with no declaration and names the next 
   assert.match(result.message, /next step/);
   // a 2D card on the same command line goes through without a declaration
   assert.equal(approvalGuard({ shape: 'live', decision: 'approve', domain: 'image', argv: ['approve', '--live'], env }).allowed, true);
+});
+
+// #1020: the buttons of the chat column. In a manual session every paid step, 2D included, waits on an approval card
+// (docs/product.md 「批准方式」: strict approval), so a click only prepares a card and the approval is guarded. In a session
+// that is not manual (automatic, or review mode with its production plan), the user's own click on a control that starts
+// 3D is the start: no card follows, so the click itself needs the declaration. The three-view 「继续生成」 starts 2D
+// views, which are the 2D exception, and is not one of these.
+test('startsThreeD names the chat-column controls that start 3D without an approval card of their own', () => {
+  for (const id of ['three-view-multiview', 'three-view-to-3d', 'studio-plan-approve', 'studio-plan-continue', 'chat-result-to3d', 'chat-result-to-splat']) {
+    assert.equal(startsThreeD([id, 'studio-chat-column']), true, id);
+  }
+  // a re-roll is 3D only inside a 3D result; the 2D picture result's re-roll is not
+  assert.equal(startsThreeD(['chat-result-reroll', 'chat-model-results', 'studio-chat-column']), true);
+  assert.equal(startsThreeD(['chat-result-reroll', 'chat-image-result', 'studio-chat-column']), false);
+  assert.equal(startsThreeD(['three-view-start-remaining', 'studio-chat-column']), false);
+  assert.equal(startsThreeD(['studio-approval-approve']), false);
+  assert.equal(startsThreeD([]), false);
+});
+
+test('needsClickDeclaration asks for a 3D-starting click only in a session that is not manual, on a target with real 3D', () => {
+  const three = ['three-view-to-3d', 'studio-chat-column'];
+  assert.equal(needsClickDeclaration({ shape: 'live', ancestors: three, mode: 'auto' }), true);
+  assert.equal(needsClickDeclaration({ shape: 'live', ancestors: ['studio-plan-approve'], mode: 'budget' }), true);
+  // the mode could not be read: fail closed
+  assert.equal(needsClickDeclaration({ shape: 'unknown', ancestors: three, mode: '' }), true);
+  assert.equal(needsClickDeclaration({ shape: 'live', ancestors: three }), true);
+  // manual: the click prepares an approval card, whose approval is guarded
+  assert.equal(needsClickDeclaration({ shape: 'live', ancestors: three, mode: 'manual' }), false);
+  // 2D controls, fake and mixed targets are never asked
+  assert.equal(needsClickDeclaration({ shape: 'live', ancestors: ['three-view-start-remaining'], mode: 'auto' }), false);
+  assert.equal(needsClickDeclaration({ shape: 'fake', ancestors: three, mode: 'auto' }), false);
+  assert.equal(needsClickDeclaration({ shape: 'mixed', ancestors: three, mode: 'auto' }), false);
 });

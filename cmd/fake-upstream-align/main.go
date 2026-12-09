@@ -13,7 +13,8 @@
 // meshy, hyper3d) also needs the Issue declaration of a real 3D call (#1020,
 // AGENTS.md "上游接口与 Fake"): -live-issue and -live-register, or
 // ART_AI_LIVE_ISSUE and ART_AI_LIVE_REGISTER, checked by scripts/smoke/live_guard.py
-// before any request; 2D and chat profiles are not asked. Its raw output stays under -private
+// before any request, bound to the selected paid steps (each step's endpoint and the Profile's API version must be listed by a
+// declared, not yet real entry); 2D and chat profiles are not asked. Its raw output stays under -private
 // (outside the worktree, mode 0700); only the sanitized sample and the
 // comparison report are committed. With -artifacts the bytes of every artifact
 // the run fetches (a model the paid API delivered) are kept as files in another
@@ -121,7 +122,7 @@ func run(args []string) error {
 		if err := confirmPaid(profile, *confirm); err != nil {
 			return err
 		}
-		if err := requireDeclaredLive3D(profile.Provider, *worktree, *liveIssue, liveRegister); err != nil {
+		if err := requireDeclaredLive3D(profile, *worktree, *liveIssue, liveRegister); err != nil {
 			return err
 		}
 		vars := seedVars(*seed)
@@ -312,19 +313,43 @@ func (list *stringList) Set(value string) error {
 // closed: a real call to it is only allowed on the Issue-declared path.
 var notThreeDProviders = map[string]bool{"openai": true, "gemini": true, "jimeng": true, "matting": true}
 
+// stepBinding is one paid step an official run will send: its name, the Profile's API version and the "METHOD /path" it
+// uses. The guard checks that a declared register entry lists that endpoint for that API version.
+type stepBinding struct{ Step, API, Endpoint string }
+
+// twoDEndpoints are the paid requests of a 3D Provider's Profile that are 2D pictures (Meshy text-to-image and
+// image-to-image): the 2D exception of AGENTS.md "上游接口与 Fake" applies, so they bind nothing, as in the
+// endpoint-chain scripts.
+var twoDEndpoints = map[string]map[string]bool{"meshy": {"POST /text-to-image": true, "POST /image-to-image": true}}
+
+// liveBindings lists the paid steps the Profile will send (the caller has already applied -steps and the OptIn rule),
+// each with the Profile's API version and endpoint. Free probes are not bound: the run as a whole is still declared.
+func liveBindings(profile align.Profile) []stepBinding {
+	var bindings []stepBinding
+	for _, step := range profile.Steps {
+		endpoint := step.Method + " " + step.Path
+		if !step.Paid || twoDEndpoints[profile.Provider][endpoint] {
+			continue
+		}
+		bindings = append(bindings, stepBinding{Step: step.Name, API: profile.API, Endpoint: endpoint})
+	}
+	return bindings
+}
+
 // requireDeclaredLive3D asks the shared guard (scripts/smoke/live_guard.py, #1004) whether the real 3D call of this
-// official run is declared: the Issue, a register entry that is not real yet and the Issue's 「真实调用」 section.
-// The checks are the guard's, not repeated here; this only calls it and passes its message on. The guard also reads
-// ART_AI_LIVE_ISSUE and ART_AI_LIVE_REGISTER from the environment, so the call is made even without the flags.
-func requireDeclaredLive3D(provider, worktree, issue string, entries []string) error {
-	if notThreeDProviders[provider] {
+// official run is declared and bound to what it sends: the Issue, register entries that are not real yet whose
+// endpoints (and API version) cover every selected paid step, and the Issue's 「真实调用」 section. The checks are the
+// guard's, not repeated here; this only calls it and passes its message on. The guard also reads ART_AI_LIVE_ISSUE and
+// ART_AI_LIVE_REGISTER from the environment, so the call is made even without the flags.
+func requireDeclaredLive3D(profile align.Profile, worktree, issue string, entries []string) error {
+	if notThreeDProviders[profile.Provider] {
 		return nil
 	}
-	return runLiveGuard(worktree, provider, issue, entries)
+	return runLiveGuard(worktree, profile.Provider, issue, entries, liveBindings(profile))
 }
 
 // runLiveGuard is a variable so a test can stand in for the guard (the real one reads the Issue with gh).
-var runLiveGuard = func(worktree, provider, issue string, entries []string) error {
+var runLiveGuard = func(worktree, provider, issue string, entries []string, bindings []stepBinding) error {
 	script := filepath.Join(worktree, "scripts", "smoke", "live_guard.py")
 	if _, err := os.Stat(script); err != nil {
 		return fmt.Errorf("refusing to run: the real 3D declaration guard is not in -worktree (%s)", script)
@@ -335,6 +360,9 @@ var runLiveGuard = func(worktree, provider, issue string, entries []string) erro
 	}
 	for _, entry := range entries {
 		command = append(command, "--live-register="+entry)
+	}
+	for _, binding := range bindings {
+		command = append(command, "--step-endpoint="+binding.Step+":"+binding.API+":"+binding.Endpoint)
 	}
 	var stderr bytes.Buffer
 	cmd := exec.Command("python3", command...)

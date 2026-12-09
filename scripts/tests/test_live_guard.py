@@ -281,6 +281,64 @@ class InputsTest(unittest.TestCase):
                     self.assertEqual(guard.main(["unknown"], {}), 2)
 
 
+class StepEndpointCliTest(unittest.TestCase):
+    """`live_guard.py require --step-endpoint STEP:VERSION:'POST /path'` (#1020): the Go official run binds the steps it
+    will send the same way the endpoint-chain scripts do."""
+
+    def run_cli(self, argv, register=None, body=DECLARED):
+        entries = REGISTER["entries"] + (register or [])
+        out, err = io.StringIO(), io.StringIO()
+        with Directory() as directory:
+            path = os.path.join(directory, "register.json")
+            with open(path, "w", encoding="utf-8") as handle:
+                json.dump({"version": 1, "entries": entries}, handle)
+            with mock.patch.object(guard, "DEFAULT_REGISTER", path), mock.patch.object(guard, "read_issue_body", issue(body)):
+                with contextlib.redirect_stdout(out), contextlib.redirect_stderr(err):
+                    code = guard.main(["require", "--provider", "meshy", "--live-issue", "1", "--live-register", "meshy-x/gap-entry",
+                                       *argv], {})
+        return code, out.getvalue(), err.getvalue()
+
+    def test_a_covered_step_passes_and_the_ticket_note_is_not_printed(self):
+        code, out, err = self.run_cli(["--step-endpoint", "image-to-3d:openapi-v2:POST /image-to-3d"])
+        self.assertEqual(code, 0, err)
+        self.assertNotIn("not a bound", err)
+
+    def test_an_uncovered_step_is_refused_by_name(self):
+        code, _, err = self.run_cli(["--step-endpoint", "remesh:openapi-v1:POST /remesh"])
+        self.assertEqual(code, 2)
+        self.assertIn("step 'remesh' sends POST /remesh (openapi-v1)", err)
+
+    def test_the_api_version_must_match_so_v1_and_v2_do_not_stand_in_for_each_other(self):
+        code, _, err = self.run_cli(["--step-endpoint", "image-to-3d:openapi-v1:POST /image-to-3d"])
+        self.assertEqual(code, 2)
+        self.assertIn("(openapi-v1)", err)
+
+    def test_an_empty_version_matches_any_api_and_a_path_keeps_its_spaces(self):
+        code, _, err = self.run_cli(["--step-endpoint=image-to-3d::POST /image-to-3d"])
+        self.assertEqual(code, 0, err)
+
+    def test_a_malformed_binding_is_refused(self):
+        for value in ("image-to-3d", "a:b", ":v:POST /x", "a:v:/x-without-method"):
+            code, _, err = self.run_cli(["--step-endpoint", value])
+            self.assertEqual(code, 2, value)
+            self.assertIn("--step-endpoint", err)
+
+    def test_a_real_entry_for_the_same_endpoint_is_a_notice_not_a_refusal(self):
+        walked = [{"id": "meshy-x/walked", "provider": "meshy", "api": "openapi-v2", "endpoints": ["POST /image-to-3d"], "status": "real"}]
+        code, _, err = self.run_cli(["--step-endpoint", "image-to-3d:openapi-v2:POST /image-to-3d"], register=walked)
+        self.assertEqual(code, 0, err)
+        self.assertIn("NOTICE: step 'image-to-3d' sends POST /image-to-3d", err)
+        self.assertIn("meshy-x/walked", err)
+        other_version = [dict(walked[0], api="openapi-v1")]
+        _, _, err = self.run_cli(["--step-endpoint", "image-to-3d:openapi-v2:POST /image-to-3d"], register=other_version)
+        self.assertNotIn("meshy-x/walked", err)
+
+    def test_the_declaration_is_still_checked_first(self):
+        code, _, err = self.run_cli(["--step-endpoint", "image-to-3d:openapi-v2:POST /image-to-3d"], body="## 背景\n\nx\n")
+        self.assertEqual(code, 2)
+        self.assertIn("has no 「真实调用」 section", err)
+
+
 class CoverageTest(unittest.TestCase):
     """The declaration covers the calls that are sent (#1004): each endpoint must be one of a declared entry's."""
 

@@ -55,6 +55,28 @@ export function needsDeclaration({ shape, decision, domain }) {
   return domain !== 'image';
 }
 
+/**
+ * 对话栏里「点了就发起 3D、且不再出批准卡」的控件（#1020）：三视图卡的多视图 3D 与「转 3D」、制作计划卡的批准与继续、
+ * 对话结果卡的「转 3D」「转高斯点云」，以及 3D 结果里的重抽（同一个 testid 在 2D 图片结果里是 2D，要看祖先）。
+ * 三视图卡的「继续生成」做的是 2D 视角，不在其中。ancestors 是按钮自己到对话栏的 data-testid 链。
+ */
+const THREE_D_STARTS = ['three-view-multiview', 'three-view-to-3d', 'studio-plan-approve', 'studio-plan-continue',
+  'chat-result-to3d', 'chat-result-to-splat'];
+export function startsThreeD(ancestors = []) {
+  if (ancestors.some((id) => THREE_D_STARTS.includes(id))) return true;
+  return ancestors.includes('chat-result-reroll') && ancestors.includes('chat-model-results');
+}
+
+/**
+ * 点这类控件前是否要先有声明：手工批准会话里每个付费步骤（2D 也算）都等批准卡（docs/product.md「批准方式」），点击只会
+ * 备好一张卡，批准那一步另有守卫；会话不是手工（自动、审批的制作计划）时，用户这一点就是发起，之后没有卡，所以点击本身
+ * 要声明。读不出批准方式按非手工处理；fake 与 mixed 形态的 3D 走 fake，不拦。
+ */
+export function needsClickDeclaration({ shape, ancestors, mode }) {
+  if (shape === 'fake' || shape === 'mixed') return false;
+  return startsThreeD(ancestors) && mode !== 'manual';
+}
+
 /** 命令行里的 `--live-issue` 与 `--live-register`（可重复，`--k v` 与 `--k=v` 都认），按 live_guard.py 的写法转交；没有值的不转。 */
 export function declarationArguments(argv) {
   const out = [];

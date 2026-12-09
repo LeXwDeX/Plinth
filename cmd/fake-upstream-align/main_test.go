@@ -540,12 +540,13 @@ func TestOfficialPassesTheDeclarationToTheGuard(t *testing.T) {
 	type call struct {
 		provider, issue string
 		entries         []string
+		bindings        []stepBinding
 	}
 	var calls []call
 	original := runLiveGuard
 	t.Cleanup(func() { runLiveGuard = original })
-	runLiveGuard = func(worktree, provider, issue string, entries []string) error {
-		calls = append(calls, call{provider, issue, entries})
+	runLiveGuard = func(worktree, provider, issue string, entries []string, bindings []stepBinding) error {
+		calls = append(calls, call{provider, issue, entries, bindings})
 		if issue == "7" {
 			return errors.New("refusing to run: stand-in refusal")
 		}
@@ -579,8 +580,123 @@ func TestOfficialPassesTheDeclarationToTheGuard(t *testing.T) {
 		t.Fatalf("%d request(s) were sent", hits.Load())
 	}
 	// A Provider that is not known to be 2D or chat (a Profile added later) is treated as 3D: it fails closed.
-	if err := requireDeclaredLive3D("a-later-provider", worktreeRoot(t), "7", nil); err == nil ||
+	if err := requireDeclaredLive3D(align.Profile{Provider: "a-later-provider", API: "v9", Steps: []align.Step{{Name: "make", Method: "POST", Path: "/make", Paid: true}}}, worktreeRoot(t), "7", nil); err == nil ||
 		len(calls) != 1 || calls[0].provider != "a-later-provider" {
 		t.Fatalf("an unknown Provider must reach the guard, got %v, calls %+v", err, calls)
+	}
+}
+
+// #1020: the declaration is bound to the calls the run will send, like the endpoint-chain scripts (#1004): the guard
+// is given each selected paid step's endpoint and the Profile's API version, so a declared entry of another endpoint or
+// of another Meshy API version (v1 and v2 list the same paths) does not stand in for it.
+func selectedBindings(t *testing.T, version, only string) []stepBinding {
+	t.Helper()
+	profile, ok := registry.Profiles()[version]
+	if !ok {
+		t.Fatalf("no profile %s", version)
+	}
+	profile.Steps = selectSteps("official", profile.Steps, only)
+	return liveBindings(profile)
+}
+
+func bindingMap(bindings []stepBinding) map[string]stepBinding {
+	out := map[string]stepBinding{}
+	for _, binding := range bindings {
+		out[binding.Step] = binding
+	}
+	return out
+}
+
+func TestLiveBindingsAreTheSelectedPaidSteps(t *testing.T) {
+	tripo := bindingMap(selectedBindings(t, "tripo/v3", ""))
+	if got := tripo["text-to-model"]; got != (stepBinding{"text-to-model", "v3", "POST /generation/text-to-model"}) {
+		t.Fatalf("text-to-model binding = %+v", got)
+	}
+	if _, ok := tripo["progress-model"]; ok {
+		t.Fatalf("an OptIn step is not sent without -steps, so it is not bound: %+v", tripo["progress-model"])
+	}
+	named := bindingMap(selectedBindings(t, "tripo/v3", "progress-model"))
+	if len(named) != 1 || named["progress-model"].Endpoint != "POST /generation/text-to-model" {
+		t.Fatalf("-steps progress-model binds exactly that step, got %+v", named)
+	}
+	profile := registry.Profiles()["tripo/v3"]
+	profile.Steps = selectSteps("official", profile.Steps, "")
+	paid := 0
+	for _, step := range profile.Steps {
+		if step.Paid {
+			paid++
+		}
+	}
+	if len(tripo) == 0 || paid < len(tripo) {
+		t.Fatalf("%d bindings for %d paid steps", len(tripo), paid)
+	}
+	hyper := selectedBindings(t, "hyper3d/api-v2", "texture")
+	if len(hyper) != 1 || hyper[0] != (stepBinding{"texture", "api-v2", "POST /rodin_texture_only"}) {
+		t.Fatalf("hyper3d binding = %+v", hyper)
+	}
+}
+
+func TestLiveBindingsKeepTheMeshyVersionsApartAndLeaveThe2DStepsOut(t *testing.T) {
+	v1 := bindingMap(selectedBindings(t, "meshy/openapi-v1", ""))
+	if v1["image-to-3d"] != (stepBinding{"image-to-3d", "openapi-v1", "POST /image-to-3d"}) {
+		t.Fatalf("v1 image-to-3d = %+v", v1["image-to-3d"])
+	}
+	for _, name := range []string{"text-to-image", "image-to-image"} {
+		if _, ok := v1[name]; ok {
+			t.Fatalf("%s is the 2D exception and binds nothing", name)
+		}
+	}
+	v2 := selectedBindings(t, "meshy/openapi-v2", "")
+	if len(v2) == 0 {
+		t.Fatal("meshy v2 binds its text-to-3d steps")
+	}
+	for _, binding := range v2 {
+		if binding.API != "openapi-v2" || binding.Endpoint != "POST /text-to-3d" {
+			t.Fatalf("v2 binding = %+v", binding)
+		}
+	}
+}
+
+func TestOfficialPassesTheStepBindingsToTheGuard(t *testing.T) {
+	t.Setenv("ALIGN_GUARD_KEY", "")
+	var got []stepBinding
+	original := runLiveGuard
+	t.Cleanup(func() { runLiveGuard = original })
+	runLiveGuard = func(worktree, provider, issue string, entries []string, bindings []stepBinding) error {
+		got = bindings
+		return nil
+	}
+	upstream, _ := countingUpstream(t)
+	err := run(officialArgs(t, "hyper3d/api-v2", upstream.URL, "-confirm-paid", "-live-issue", "1020", "-live-register", "x",
+		"-steps", "rodin-text,texture"))
+	if err == nil || !strings.Contains(err.Error(), "-key-env must name a set environment variable") {
+		t.Fatalf("got %v", err)
+	}
+	bound := bindingMap(got)
+	if len(got) != 2 || bound["rodin-text"].Endpoint != "POST /rodin" || bound["texture"].Endpoint != "POST /rodin_texture_only" ||
+		bound["texture"].API != "api-v2" {
+		t.Fatalf("bindings = %+v", got)
+	}
+}
+
+// The real guard refuses a declared entry that does not list a step's endpoint, or lists it for the other Meshy API
+// version, before it reads the Issue (so no gh is needed) and before any request.
+func TestOfficialRefusesAnEntryThatDoesNotCoverTheSelectedSteps(t *testing.T) {
+	t.Setenv("ALIGN_GUARD_KEY", "dummy-not-a-key")
+	t.Setenv("ART_AI_LIVE_ISSUE", "")
+	t.Setenv("ART_AI_LIVE_REGISTER", "")
+	upstream, hits := countingUpstream(t)
+	err := run(officialArgs(t, "tripo/v3", upstream.URL, "-confirm-paid", "-steps", "rig", "-live-issue", "1020",
+		"-live-register", "tripo-v3/p-series-face-limit"))
+	if err == nil || !strings.Contains(err.Error(), "step 'rig' sends POST /animations/rig (v3)") {
+		t.Fatalf("an entry of other endpoints must be refused by step, got %v", err)
+	}
+	err = run(officialArgs(t, "meshy/openapi-v1", upstream.URL, "-confirm-paid", "-steps", "image-to-3d", "-live-issue", "1020",
+		"-live-register", "meshy-openapi-v2/image-to-3d-request"))
+	if err == nil || !strings.Contains(err.Error(), "step 'image-to-3d' sends POST /image-to-3d (openapi-v1)") {
+		t.Fatalf("a v2 entry must not declare a v1 call, got %v", err)
+	}
+	if hits.Load() != 0 {
+		t.Fatalf("%d request(s) were sent", hits.Load())
 	}
 }
