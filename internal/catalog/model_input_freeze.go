@@ -99,6 +99,10 @@ func cloneParametersWithModelProfiles(source []schema.Parameter) []schema.Parame
 			policy.KeepWhen = append([]schema.ParameterCondition(nil), policy.KeepWhen...)
 			result[index].AlphaFlatten = &policy
 		}
+		if source[index].ImportSource != nil {
+			declared := *source[index].ImportSource
+			result[index].ImportSource = &declared
+		}
 		if source[index].UploadedModel == nil {
 			continue
 		}

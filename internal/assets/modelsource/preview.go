@@ -43,6 +43,10 @@ func (s *Service) OpenPreview(ctx context.Context, owner generation.OwnerID, id 
 	if owner == "" || asset.OwnerID != owner || id == "" || asset.ID != id {
 		return generation.InputAsset{}, nil, domain(generation.ErrNotFound, nil)
 	}
+	if asset.AssetType == schema.ImportSourceAssetType {
+		// A raw import upload is not a validated GLB; it has no GLB preview (#949).
+		return generation.InputAsset{}, nil, domain(generation.ErrNotFound, nil)
+	}
 	if !validPreviewMetadata(asset) {
 		return generation.InputAsset{}, nil, domain(generation.ErrConflict, nil)
 	}

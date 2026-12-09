@@ -1,7 +1,7 @@
 {
   "version": 2,
   "catalog": "internal/catalog/default_catalog.json",
-  "catalog_sha256": "534a889d44bda8c15f02f784c95e3195639141bf1c816bda33bce605f133f357",
+  "catalog_sha256": "1c1a16050fecb3b11cd936e158c5d3cee72d935607949554ecac6fde3ab1e979",
   "samples": [
     "internal/app/testdata/agent-flow/agent-flow.candidate.json",
     "internal/providers/hyper3d/testdata/rodin-image-to-3d.candidate.json",
@@ -93,20 +93,20 @@
       "derived": 1,
       "disabled": 26,
       "disabled-zero-egress": 26,
-      "enabled": 59,
-      "local-no-wire": 6,
+      "enabled": 60,
+      "local-no-wire": 7,
       "missing": 2,
       "partial": 14,
       "real": 36,
-      "total": 85
+      "total": 86
     },
     "units": {
       "derived": 39,
       "disabled-zero-egress": 11,
-      "local-no-wire": 4,
+      "local-no-wire": 5,
       "missing": 2,
       "real": 149,
-      "total": 205
+      "total": 206
     }
   },
   "incomplete": [
@@ -804,6 +804,20 @@
         {
           "id": "local/static-gltf/to-glb",
           "model_id": "local-gltf-to-glb",
+          "enabled": true
+        }
+      ]
+    },
+    {
+      "adapter_key": "local.model",
+      "capability": "model-import",
+      "endpoint": "(local)",
+      "evidence": "local-no-wire",
+      "evidence_files": [],
+      "offerings": [
+        {
+          "id": "local/model/import",
+          "model_id": "local-model-import",
           "enabled": true
         }
       ]
@@ -4676,6 +4690,16 @@
       "evidence": "local-no-wire",
       "units": [
         "local.parts|model-split|(local)"
+      ]
+    },
+    {
+      "id": "local/model/import",
+      "model_id": "local-model-import",
+      "adapter_key": "local.model",
+      "enabled": true,
+      "evidence": "local-no-wire",
+      "units": [
+        "local.model|model-import|(local)"
       ]
     },
     {

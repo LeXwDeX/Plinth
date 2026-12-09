@@ -252,6 +252,11 @@ func (a *Adapter) ValidateInput(ctx context.Context, request generation.InputVal
 	if err == nil && c.options.Direction == schema.ModelConversionGLBToGLTFPackage {
 		return a.validatePackage(ctx, request, c)
 	}
+	if err == nil && c.options.Direction == schema.ModelConversionImportToGLB {
+		// Identity only: the conversion runs once, inside Start.
+		_, _, err = importAsset(request, c)
+		return err
+	}
 	_, _, err = a.convertInput(ctx, request)
 	return err
 }
@@ -260,8 +265,13 @@ func (a *Adapter) Start(ctx context.Context, request generation.StartRequest) (g
 		return generation.Observation{}, providerError(sourceError())
 	}
 	validation := generation.InputValidationRequest{OwnerID: request.OwnerID, Offering: request.Offering, Input: request.Input, InputAssets: request.InputAssets, TaskDependencies: request.TaskDependencies}
-	if c, err := conversionContract(request.Offering); err == nil && c.options.Direction == schema.ModelConversionGLBToGLTFPackage {
-		return a.startPackage(ctx, request, validation, c)
+	if c, err := conversionContract(request.Offering); err == nil {
+		switch c.options.Direction {
+		case schema.ModelConversionGLBToGLTFPackage:
+			return a.startPackage(ctx, request, validation, c)
+		case schema.ModelConversionImportToGLB:
+			return a.startImport(ctx, request, validation, c)
+		}
 	}
 	body, c, err := a.convertInput(ctx, validation)
 	if err != nil {
@@ -282,9 +292,10 @@ func (*Adapter) OpenAsset(ctx context.Context, request generation.OpenAssetReque
 	if err != nil {
 		return nil, generation.AssetMetadata{}, providerError(err)
 	}
-	if c.options.Direction == schema.ModelConversionGLBToGLTFPackage {
-		// The package is stored during Start and claimed as a stored asset; the
-		// kernel re-hashes that blob instead of asking for bytes here.
+	if c.options.Direction == schema.ModelConversionGLBToGLTFPackage || c.options.Direction == schema.ModelConversionImportToGLB {
+		// The package or imported model is stored during Start and claimed as a
+		// stored asset; the kernel re-hashes that blob instead of asking for
+		// bytes here.
 		return nil, generation.AssetMetadata{}, providerError(sourceError())
 	}
 	claim := request.Claim

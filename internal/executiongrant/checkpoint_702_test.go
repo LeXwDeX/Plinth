@@ -155,3 +155,37 @@ func TestCheckpointDoesNotStopAContinuingSeries(t *testing.T) {
 		t.Fatalf("strict continuing view was approved: %v", err)
 	}
 }
+
+// #949: model-import is a free local step. It is a declared capability and in
+// neither the card list nor the counted list, so the strict mode lets the
+// person's own browser click run, and every mode's window still counts and
+// stops it like any other approved non-delivery grant (no exemption).
+func TestModelImportIsSparedInStrictButStillInTheWindow(t *testing.T) {
+	policy := approvalpolicy.New("auto", []string{"auto", "budget", "manual"},
+		[]string{"text-to-3d", "image-to-3d"}, []string{"text-to-image", "image-to-3d", "model-import"}).
+		WithCheckpoints(map[string]int{"auto": 100, "budget": 100})
+	service := func(store *fakeGrantStore, approved int) Service {
+		return Service{Grants: store, Prepared: store, Policy: policy,
+			SessionPaidSteps: func(context.Context, string, string) (int, error) { return approved, nil }}
+	}
+	browser := policyFixture("model-import")
+	got, err := service(browser, 3).ApproveByPolicy(context.Background(), "owner-a", "request-a", "manual")
+	if err != nil || got.Status != Approved || got.DecidedBy != PolicyActorPrefix+"manual" {
+		t.Fatalf("strict browser import: %+v %v, want approved on the click, no card", got, err)
+	}
+	agent := policyFixture("model-import")
+	agent.grant.Source = AgentPending
+	if _, err := service(agent, 3).ApproveByPolicy(context.Background(), "owner-a", "request-a", "manual"); !errors.Is(err, ErrHumanRequired) {
+		t.Fatalf("strict Agent-started import skipped the person: %v", err)
+	}
+	for _, mode := range []string{"auto", "budget"} {
+		before := policyFixture("model-import")
+		if got, err := service(before, 3).ApproveByPolicy(context.Background(), "owner-a", "request-a", mode); err != nil || got.Status != Approved {
+			t.Fatalf("%s import before the window: %+v %v", mode, got, err)
+		}
+		due := policyFixture("model-import")
+		if _, err := service(due, 100).ApproveByPolicy(context.Background(), "owner-a", "request-a", mode); !errors.Is(err, ErrHumanRequired) {
+			t.Fatalf("%s import at the window was not asked once: %v", mode, err)
+		}
+	}
+}

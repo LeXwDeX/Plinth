@@ -175,6 +175,7 @@ func cloneApplication(source ApplicationSchema) ApplicationSchema {
 	result.Chat.Harness.TaskSourceModes = append([]HarnessSourceKind(nil), source.Chat.Harness.TaskSourceModes...)
 	result.Chat.Harness.SourceKinds = append([]HarnessSourceKind(nil), source.Chat.Harness.SourceKinds...)
 	result.Runtime.InputAssets.ModelProfile = cloneModelInputProfile(source.Runtime.InputAssets.ModelProfile)
+	result.Runtime.InputAssets.ModelImport = cloneModelImportProfile(source.Runtime.InputAssets.ModelImport)
 	fitting := &result.Runtime.InputAssets.ImageFitting
 	fitting.ParameterSemantics = append([]string(nil), source.Runtime.InputAssets.ImageFitting.ParameterSemantics...)
 	fitting.Steps = append([]string(nil), source.Runtime.InputAssets.ImageFitting.Steps...)

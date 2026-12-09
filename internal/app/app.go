@@ -410,6 +410,11 @@ func newWithDependencies(config Config, logger *slog.Logger, overrides assemblyO
 	if err != nil {
 		return nil, err
 	}
+	if applicationSchema.Runtime.InputAssets.ModelImport != nil {
+		// Raw uploads made for import are judged by their signature only; every
+		// other upload keeps the static model rule (#949).
+		modelValidator = modelsource.WithImportUploads(modelValidator)
+	}
 	inputAssetService, err := inputassets.NewWithConfig(
 		repository,
 		assetStore,

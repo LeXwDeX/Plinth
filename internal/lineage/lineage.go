@@ -625,7 +625,16 @@ func taskReferences(task generation.Task) []reference {
 		case "asset":
 			var id string
 			if json.Unmarshal(raw, &id) == nil && id != "" {
-				result = append(result, reference{child: string(task.ID), childCreated: task.CreatedAt, kind: assetEdgeKind(role, isSource), assetID: id, uploadedModel: isSource && role == schema.SemanticSourceAsset && parameter.UploadedModel != nil})
+				// A model upload is either a validated source of a downstream
+				// step or the file an import Task made a result from (#949).
+				// The import parameter is no source role, but it is the same
+				// kind of edge: a model made from one upload.
+				imported := parameter.ImportSource != nil
+				kind := assetEdgeKind(role, isSource)
+				if imported {
+					kind = EdgeSourceAsset
+				}
+				result = append(result, reference{child: string(task.ID), childCreated: task.CreatedAt, kind: kind, assetID: id, uploadedModel: imported || (isSource && role == schema.SemanticSourceAsset && parameter.UploadedModel != nil)})
 			}
 		case "asset-array":
 			var ids []string

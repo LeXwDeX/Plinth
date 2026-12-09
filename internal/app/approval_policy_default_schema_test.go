@@ -82,3 +82,39 @@ func TestDefaultSchemaTripoRiggingExtraCreditsNeedAPersonInStrictModeOnly(t *tes
 		t.Fatal("auto mode asks a person for extra credits")
 	}
 }
+
+// #949: the shipped Schema declares model-import as a capability, in neither
+// the card list nor the counted 3D step list. So no mode cards a free import
+// except strict for an Agent-started step, and strict spares the person's own
+// click.
+func TestDefaultSchemaModelImportIsKnownAndNeverCarded(t *testing.T) {
+	product, err := catalog.LoadDefault()
+	if err != nil {
+		t.Fatal(err)
+	}
+	application := product.Application()
+	policy := approvalPolicyFromSchema(application)
+	if !slices.Contains(policy.KnownCapabilities, "model-import") {
+		t.Fatal("model-import is not a declared capability")
+	}
+	for _, capability := range application.Chat.ApprovalPolicy.ManualApprovalCapabilities {
+		if capability == "model-import" {
+			t.Fatal("model-import is in manual_approval_capabilities")
+		}
+	}
+	if application.StepPolicy != nil {
+		for _, capability := range application.StepPolicy.CountedCapabilities {
+			if capability == "model-import" {
+				t.Fatal("model-import is a counted 3D step")
+			}
+		}
+	}
+	for _, mode := range []string{approvalpolicy.ModeAuto, approvalpolicy.ModeBudget} {
+		if approvalpolicy.RequiresHuman(policy, mode, "model-import") {
+			t.Errorf("model-import needs a person in %s mode", mode)
+		}
+	}
+	if !policy.StrictSparesPersonClick("model-import") {
+		t.Error("strict does not spare the person's own import click")
+	}
+}

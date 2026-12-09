@@ -182,6 +182,15 @@ type UploadedModel struct {
 	Requirements                  string            `json:"requirements,omitempty"`
 }
 
+// ImportSource declares that a parameter takes one native upload of the
+// import-source asset type (#949). Task outputs are never accepted: the
+// resolver opens the owner's upload table directly. AssetType must equal
+// ImportSourceAssetType; Catalog rejects any other value.
+type ImportSource struct {
+	AssetType    string `json:"asset_type"`
+	Requirements string `json:"requirements,omitempty"`
+}
+
 // TaskSourceKind distinguishes a provider continuation from owned stored bytes.
 // The empty value preserves the original upstream-job dependency contract.
 type TaskSourceKind string
@@ -198,6 +207,7 @@ type Parameter struct {
 	AdjustmentPolicy string               `json:"adjustment_policy,omitempty"`
 	AdjustmentReason string               `json:"adjustment_reason,omitempty"`
 	UploadedModel    *UploadedModel       `json:"uploaded_model,omitempty"`
+	ImportSource     *ImportSource        `json:"import_source,omitempty"`
 	PromptDelivery   *PromptDelivery      `json:"prompt_delivery,omitempty"`
 	OmitWhen         []ParameterCondition `json:"omit_when,omitempty"`
 	ForcedWhen       []ForcedValue        `json:"forced_when,omitempty"`

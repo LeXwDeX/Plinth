@@ -43,6 +43,7 @@ const (
 	RigCheck         = schema.RigCheck
 	ModelSplit       = schema.ModelSplit
 	ModelMerge       = schema.ModelMerge
+	ModelImport      = schema.ModelImport
 )
 
 type CapabilityDomain = schema.CapabilityDomain
