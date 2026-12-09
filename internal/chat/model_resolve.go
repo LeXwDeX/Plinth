@@ -247,19 +247,20 @@ func ResolveModel(request ModelRequest) ModelResolution {
 	}
 
 	// 3. The plan's pin. The plan quoted this Offering, so another one would be
-	// charged outside the approved budget.
+	// charged outside the approved budget, unless the pin cannot take the step's
+	// input at all.
 	if pinned := strings.TrimSpace(request.PlanPinned); pinned != "" {
 		chosen, matched := MatchModel(candidates, pinned)
 		if !matched {
 			return refuseModel(ModelConflictUnavailable, ModelSourcePlan, pinned, candidates)
 		}
-		if !bindsMask(chosen) {
-			return ModelResolution{Conflict: &ModelConflict{
-				Kind: ModelConflictInput, Layer: ModelSourcePlan,
-				Named: pinned, Offering: chosen, Candidates: candidates,
-			}}
+		// A pin whose Offering cannot take this step's input (its mask, its
+		// reference pictures) is not refused: the plan quoted the step before the
+		// input was known, so the resolution goes on to the layers below, which
+		// pick by the same input test, and the source names the layer that chose.
+		if fits(chosen) {
+			return ModelResolution{Offering: chosen, Source: ModelSourcePlan}
 		}
-		return ModelResolution{Offering: chosen, Source: ModelSourcePlan}
 	}
 
 	// 4. The purpose's recommendation: it advises, so an Offering that cannot
@@ -477,4 +478,40 @@ func RecommendedOfferings(profile PurposeProfile, shape string) []string {
 		return nil
 	}
 	return profile.RecommendedOfferings[shape]
+}
+
+// OfferingTakesReferences reports whether an Offering accepts a request that
+// gives it references reference pictures: one picture for a single-asset
+// parameter, the declared item limit for an array (an Offering that does not
+// preserve the selection takes more and drops the surplus). It is the one input
+// test the purpose recommendation, the plan's pin and the plan's quote share.
+func OfferingTakesReferences(offering generation.Offering, references int) bool {
+	if references <= 0 {
+		return true
+	}
+	for _, parameter := range offering.Parameters {
+		if parameter.Semantic != generation.SemanticReferenceImage {
+			continue
+		}
+		switch parameter.Type {
+		case "asset":
+			return references == 1
+		case "asset-array":
+			return parameter.MaxItems == 0 || references <= parameter.MaxItems ||
+				offering.ReferenceSelectionPolicy != "preserve"
+		}
+		return false
+	}
+	return false
+}
+
+// OfferingBindsMask reports whether an Offering declares a mask-semantic
+// parameter, the one a frozen selection mask is written into (#244).
+func OfferingBindsMask(offering generation.Offering) bool {
+	for _, parameter := range offering.Parameters {
+		if parameter.Semantic == generation.SemanticMask {
+			return true
+		}
+	}
+	return false
 }

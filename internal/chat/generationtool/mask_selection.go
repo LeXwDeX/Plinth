@@ -15,8 +15,7 @@ const selectionMaskBinding = "bind"
 // offeringSupportsMask reports whether the Offering declares a mask-semantic
 // parameter (the parameter the frozen mask can be written into).
 func offeringSupportsMask(offering generation.Offering) bool {
-	_, supported := semanticParameter(offering, generation.SemanticMask)
-	return supported
+	return chat.OfferingBindsMask(offering)
 }
 
 // maskCapableOfferings lists the enabled, runtime-available Offerings of a

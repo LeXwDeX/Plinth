@@ -170,24 +170,8 @@ func matchOffering(candidates []generation.Offering, name string) (generation.Of
 // reference list its reference parameter would refuse (a preserve-policy
 // Offering over its limit), or a multiview view set it does not declare.
 func (executor *Executor) acceptsModelInput(offering generation.Offering, input modelInput) bool {
-	if input.References > 0 {
-		accepted := false
-		for _, parameter := range offering.Parameters {
-			if parameter.Semantic != generation.SemanticReferenceImage {
-				continue
-			}
-			switch parameter.Type {
-			case "asset":
-				accepted = input.References == 1
-			case "asset-array":
-				accepted = parameter.MaxItems == 0 || input.References <= parameter.MaxItems ||
-					offering.ReferenceSelectionPolicy != "preserve"
-			}
-			break
-		}
-		if !accepted {
-			return false
-		}
+	if !chat.OfferingTakesReferences(offering, input.References) {
+		return false
 	}
 	if len(input.Views) > 0 {
 		return multiviewAccepts(offering, input.Views, input.Group, executor.chat.ThreeView.Multiview)

@@ -3,6 +3,8 @@ package chat
 import (
 	"encoding/json"
 	"testing"
+
+	"github.com/LeXwDeX/Plinth/internal/generation"
 )
 
 // #810: the models a turn's finished steps ran on are stored in the turn
@@ -52,5 +54,24 @@ func TestModelUsesSurviveTheCheckpointRoundTripAndDedupeOnRecovery810(t *testing
 	_ = json.Unmarshal(empty, &fields)
 	if _, present := fields["model_uses"]; present {
 		t.Fatalf("an empty list is omitted: %s", empty)
+	}
+}
+
+// #810: the plan quotes a 2D step by the same input test the step runs with. A
+// turn that carries a frozen mask quotes only a recommendation that declares a
+// mask parameter; without a mask, or for a 3D step, nothing narrows the quote.
+func TestAPlanQuoteSkipsARecommendationThatCannotBindTheTurnsMask810(t *testing.T) {
+	masked := generation.Offering{Parameters: []generation.Parameter{{Name: "mask", Semantic: generation.SemanticMask}}}
+	plain := generation.Offering{}
+	withMask := ToolCommand{Options: TurnOptions{SelectionMask: &SelectionMask{MaskAssetID: "mask"}}}
+	fits := planStepFits(withMask, string(generation.DomainImage))
+	if fits == nil || !fits(masked) || fits(plain) {
+		t.Fatal("a 2D quote on a mask turn keeps only the Offerings that bind the mask")
+	}
+	if planStepFits(ToolCommand{}, string(generation.DomainImage)) != nil {
+		t.Fatal("no mask, nothing narrows the quote")
+	}
+	if planStepFits(withMask, string(generation.DomainModel3D)) != nil {
+		t.Fatal("a 3D step has no mask to bind")
 	}
 }

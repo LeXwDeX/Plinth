@@ -235,8 +235,10 @@ func TestResolveModelDoesNotLeaveTheLockFamily(t *testing.T) {
 	}
 }
 
-// A frozen selection mask is all-or-nothing (#244): a lock, an argument or a
-// plan pin that cannot bind it is refused rather than run without it.
+// A frozen selection mask is all-or-nothing (#244): a lock or an argument that
+// cannot bind it is refused rather than run without it. A plan's pin is not
+// refused (#810): it was quoted before the mask existed, so the step goes on to
+// the layers below (TestResolveModelSkipsAPlanPinThatCannotTakeTheInput).
 func TestResolveModelRefusesAModelThatCannotBindTheMask(t *testing.T) {
 	withMask := func(offering generation.Offering) bool {
 		return offering.ProviderID == "tripo"
@@ -248,7 +250,6 @@ func TestResolveModelRefusesAModelThatCannotBindTheMask(t *testing.T) {
 	}{
 		{name: "the lock", request: chat.ModelRequest{Lock: "meshy-7.1"}, layer: chat.ModelSourceLock},
 		{name: "the Agent", request: chat.ModelRequest{Named: "meshy-7.1"}, layer: chat.ModelSourceAgent},
-		{name: "the plan", request: chat.ModelRequest{PlanPinned: resolveSingleID}, layer: chat.ModelSourcePlan},
 	} {
 		t.Run(test.name, func(t *testing.T) {
 			request := test.request
@@ -286,5 +287,82 @@ func TestResolveModelChoiceSourceNamesThePublicLayer(t *testing.T) {
 		if got := (chat.ModelResolution{Source: source}).ChoiceSource(); got != want {
 			t.Fatalf("source %q maps to %q, want %q", source, got, want)
 		}
+	}
+}
+
+// #810: a plan pins a step to the Offering it quoted, but the quote was made
+// before the step's mask or reference pictures were known. A pin that cannot
+// take the input is skipped, not refused: the purpose recommendation (filtered
+// by the same input test) or the default decides, and the source names that
+// layer. A pin that fits stays.
+func TestResolveModelSkipsAPlanPinThatCannotTakeTheInput(t *testing.T) {
+	withMask := func(offering generation.Offering) bool { return offering.ProviderID == "tripo" }
+	t.Run("a mask the pin cannot bind falls to the default that can", func(t *testing.T) {
+		resolution := chat.ResolveModel(chat.ModelRequest{
+			Candidates: resolveCandidates(), PlanPinned: resolveSingleID, SupportsMask: withMask,
+		})
+		if resolution.Conflict != nil || resolution.Offering.ID != resolveTripoID || resolution.Source != chat.ModelSourceDefault {
+			t.Fatalf("resolution = %+v, want the default that binds the mask", resolution)
+		}
+	})
+	t.Run("a recommendation that fits decides, and the source says purpose", func(t *testing.T) {
+		resolution := chat.ResolveModel(chat.ModelRequest{
+			Candidates: resolveCandidates(), PlanPinned: resolveSingleID, SupportsMask: withMask,
+			Recommended: []string{resolveSingleID, resolveTripoID}, Profile: "concept_art", Reason: "概念设计",
+		})
+		if resolution.Conflict != nil || resolution.Offering.ID != resolveTripoID ||
+			resolution.Source != chat.ModelSourcePurpose || resolution.Profile != "concept_art" {
+			t.Fatalf("resolution = %+v", resolution)
+		}
+	})
+	t.Run("reference pictures the pin cannot take are skipped the same way", func(t *testing.T) {
+		fits := func(offering generation.Offering) bool { return offering.ID == resolveTripoID }
+		resolution := chat.ResolveModel(chat.ModelRequest{
+			Candidates: resolveCandidates(), PlanPinned: resolveSingleID, Fits: fits,
+			Recommended: []string{resolveTripoID},
+		})
+		if resolution.Conflict != nil || resolution.Offering.ID != resolveTripoID || resolution.Source != chat.ModelSourcePurpose {
+			t.Fatalf("resolution = %+v", resolution)
+		}
+	})
+	t.Run("a pin that takes the input stays pinned", func(t *testing.T) {
+		resolution := chat.ResolveModel(chat.ModelRequest{
+			Candidates: resolveCandidates(), PlanPinned: resolveTripoID, SupportsMask: withMask,
+			Recommended: []string{resolveSingleID},
+		})
+		if resolution.Conflict != nil || resolution.Offering.ID != resolveTripoID || resolution.Source != chat.ModelSourcePlan {
+			t.Fatalf("resolution = %+v, want the plan's pin", resolution)
+		}
+	})
+	t.Run("a pin that names no available Offering is still refused", func(t *testing.T) {
+		resolution := chat.ResolveModel(chat.ModelRequest{Candidates: resolveCandidates(), PlanPinned: "no-such-model"})
+		if resolution.Conflict == nil || resolution.Conflict.Kind != chat.ModelConflictUnavailable {
+			t.Fatalf("resolution = %+v", resolution)
+		}
+	})
+}
+
+func TestTheSharedInputTestsReadTheOfferingsParameters(t *testing.T) {
+	array := generation.Offering{Parameters: []generation.Parameter{
+		{Name: "images", Type: "asset-array", Semantic: generation.SemanticReferenceImage, MaxItems: 2}}}
+	// An array that does not preserve the selection takes more and drops the surplus.
+	if !chat.OfferingTakesReferences(array, 2) || !chat.OfferingTakesReferences(array, 3) {
+		t.Fatalf("array limits: 2=%v 3=%v", chat.OfferingTakesReferences(array, 2), chat.OfferingTakesReferences(array, 3))
+	}
+	array.ReferenceSelectionPolicy = "preserve"
+	if chat.OfferingTakesReferences(array, 3) {
+		t.Fatal("a preserve-policy Offering over its limit must not take the pictures")
+	}
+	single := generation.Offering{Parameters: []generation.Parameter{
+		{Name: "image", Type: "asset", Semantic: generation.SemanticReferenceImage}}}
+	if !chat.OfferingTakesReferences(single, 1) || chat.OfferingTakesReferences(single, 2) {
+		t.Fatal("a single-asset parameter takes exactly one picture")
+	}
+	if chat.OfferingTakesReferences(generation.Offering{}, 1) || !chat.OfferingTakesReferences(generation.Offering{}, 0) {
+		t.Fatal("no reference parameter: only a request without pictures fits")
+	}
+	masked := generation.Offering{Parameters: []generation.Parameter{{Name: "mask", Semantic: generation.SemanticMask}}}
+	if !chat.OfferingBindsMask(masked) || chat.OfferingBindsMask(single) {
+		t.Fatal("a mask binds only to an Offering that declares the mask parameter")
 	}
 }

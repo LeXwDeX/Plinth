@@ -722,12 +722,26 @@ func (policy *ProductionPlanPolicy) stepOfferingFor(command ToolCommand, capabil
 		Recommended: recommended,
 		Profile:     profile.ID,
 		Reason:      profile.Reason,
+		Fits:        planStepFits(command, domain),
 		Default:     policy.sourceProviderDefault(capability, sourceProvider),
 	})
 	if resolution.Conflict != nil {
 		return generation.Offering{}, false, planModelRefusal(capability, domain, lock, pinned, resolution.Conflict)
 	}
 	return resolution.Offering, resolution.Source != ModelSourceDefault, ""
+}
+
+// planStepFits is the input test the quote of a 2D step shares with the
+// execution of the step (#810): when this turn carries a frozen selection mask,
+// a purpose recommendation that declares no mask parameter is not quoted,
+// because the step would skip it too (ResolveModel's recommendation layer).
+// The step's reference pictures are not known while the plan is proposed; the
+// pin is checked against them when the step runs.
+func planStepFits(command ToolCommand, domain string) func(generation.Offering) bool {
+	if domain != string(generation.DomainImage) || command.Options.SelectionMask == nil {
+		return nil
+	}
+	return OfferingBindsMask
 }
 
 // followsSourceProvider reports a capability whose service follows the
