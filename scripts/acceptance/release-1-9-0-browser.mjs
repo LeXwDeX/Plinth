@@ -2086,7 +2086,8 @@ async function itemF612() {
     await openSession(sid2);
     const visible = await readPrefs();
     console.log(`#613 session ${sid2}: workspace shows ${visible}`);
-    await conflictCards(sid2, picked);
+    await purposeRunsWithoutCard(sid2, picked);
+    record('INFO', '#613', '需真实模型复测', '真实对话模型是否不追问、直接按用途推荐调用工具：fake 对话模型只按标记调工具，只验了平台侧（不出模型选择卡、按用途推荐出任务、服务端写「本次使用的模型」）');
   });
 }
 /**
@@ -2094,7 +2095,7 @@ async function itemF612() {
  * recommendation that differs from it neither opens a model card nor asks. The step runs on the recommended model
  * and the server ends the reply with a line naming the model the Task actually ran.
  */
-async function conflictCards(sid, picked) {
+async function purposeRunsWithoutCard(sid, picked) {
   const recommended = 'gemini/gemini-3-pro-image/';
   const [, listed] = await api('GET', '/api/v1/offerings');
   const names = new Map((listed.offerings || []).map((offering) => [offering.id, offering.model_name || '']));
@@ -2104,7 +2105,7 @@ async function conflictCards(sid, picked) {
     ['create_concept_sketch', { prompt: 'a knight portrait' }],
     ['refine_image', { prompt: 'give the knight a red cape', reference_handles: ['@img1'] }],
   ]) {
-    await check('#613', `用途推荐与工作区「${picked.replace(/\s*\(.*$/, '')}」不一致：${tool} 不出模型选择卡，直接按用途推荐出任务，回复末尾写明实际用的模型`, async () => {
+    await check('#613', `用途推荐与工作区「${picked.replace(/\s*[(（].*$/, '')}」不一致：${tool} 不出模型选择卡，直接按用途推荐出任务，回复末尾写明实际用的模型`, async () => {
       const known = (await sessionTasks(sid)).map((task) => task.id);
       const cardsBefore = await tid('chat-choice-card').count();
       const sent = await sendThroughBox(sid, `${tool} [[fake:tool:${tool} ${JSON.stringify(args)}]]`);
