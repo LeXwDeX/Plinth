@@ -1,7 +1,7 @@
 {
   "version": 1,
   "application": {
-    "revision": "2026-12-09.953.3",
+    "revision": "2026-12-09.1013.1",
     "terminology": {
       "user_facing": [
         {
@@ -1695,7 +1695,9 @@
             "max_work": 1073741824,
             "max_image_pixels": 33554432,
             "max_total_image_pixels": 134217728
-          }
+          },
+          "target_offering_parameter": "offering_id",
+          "target_parameter": "parameter"
         },
         "model_import": {
           "asset_type": "import-source",
@@ -2996,6 +2998,8 @@
       "error.unsupported_model_input": "此模型不符合当前支持的上传格式或功能条件，请查看格式说明。",
       "error.model_input_limit": "模型内容超过当前处理限制，请减小文件、几何或贴图规模后重试。",
       "error.model_upload_too_large": "模型文件超过 {limit} 的上传上限，这个文件没有上传。请换一个更小的文件，或先在本地软件里减面、压缩贴图后再上传；选好文件即可直接重试。",
+      "error.model_upload_over_target_limit": "这个模型超过了当前功能对输入模型的上限（面数、模型数据量、贴图规模等），这个文件没有上传。请换一个更小的文件，或先在本地软件里减面、压缩贴图后再上传；选好文件即可直接重试。",
+      "error.model_upload_target_invalid": "无法确定这个模型要用于哪个功能的哪个输入，文件没有上传。请回到功能设置重新选择来源后再上传。",
       "ui.project.title": "项目",
       "ui.project.create": "新建项目",
       "ui.project.name": "项目名称",
@@ -18013,6 +18017,8 @@
             "error.unsupported_model_input": "This model doesn't meet the currently supported upload format or feature requirements. See the format notes.",
             "error.model_input_limit": "The model content exceeds the current processing limit. Reduce the file, geometry, or texture size and try again.",
             "error.model_upload_too_large": "The model file exceeds the upload limit of {limit}, so it was not uploaded. Choose a smaller file, or reduce the faces and compress the textures in your local software first; pick the file again to retry right away.",
+            "error.model_upload_over_target_limit": "This model exceeds the input limit of the current feature (faces, model data size, texture size and so on), so it was not uploaded. Choose a smaller file, or reduce the faces and compress the textures in your local software first; pick the file again to retry right away.",
+            "error.model_upload_target_invalid": "Could not tell which input of which feature this model is for, so the file was not uploaded. Go back to the feature settings, choose the source again and upload it.",
             "ui.project.title": "Project",
             "ui.project.create": "New project",
             "ui.project.name": "Project name",

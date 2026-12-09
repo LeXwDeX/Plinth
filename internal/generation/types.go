@@ -985,6 +985,11 @@ type InputAssetUpload struct {
 	AssetType        string
 	MediaType        string
 	MaxBytes         int64
+	// ModelTarget is the Offering parameter a model upload is made for (#1013).
+	// The upload validator judges the file under that parameter's frozen
+	// uploaded_model snapshot, so a file over its budget is refused before the
+	// asset is registered. Nil: the global upload profile alone applies.
+	ModelTarget *Parameter
 }
 
 // InputAssetDerivation records how a derived input asset was made from its

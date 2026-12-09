@@ -164,6 +164,19 @@ func TestModelInputProfileValidationAndCopies(t *testing.T) {
 		{"JSON exceeds file", func(a *catalog.ApplicationSchema) {
 			a.Runtime.InputAssets.ModelProfile.Limits.MaxJSONBytes = a.Runtime.InputAssets.ModelProfile.Limits.MaxBytes + 1
 		}},
+		// #1013: the target query parameters of an upload are declared together
+		// and are distinct identifiers that do not collide with the import purpose.
+		{"target offering parameter alone", func(a *catalog.ApplicationSchema) { a.Runtime.InputAssets.ModelProfile.TargetParameter = "" }},
+		{"target parameter alone", func(a *catalog.ApplicationSchema) { a.Runtime.InputAssets.ModelProfile.TargetOfferingParameter = "" }},
+		{"target query names equal", func(a *catalog.ApplicationSchema) {
+			a.Runtime.InputAssets.ModelProfile.TargetParameter = a.Runtime.InputAssets.ModelProfile.TargetOfferingParameter
+		}},
+		{"target query name not an identifier", func(a *catalog.ApplicationSchema) {
+			a.Runtime.InputAssets.ModelProfile.TargetParameter = "Target-Parameter"
+		}},
+		{"target query reuses the import purpose", func(a *catalog.ApplicationSchema) {
+			a.Runtime.InputAssets.ModelProfile.TargetParameter = a.Runtime.InputAssets.ModelImport.PurposeParameter
+		}},
 		{"image totals inconsistent", func(a *catalog.ApplicationSchema) { a.Runtime.InputAssets.ModelProfile.Limits.MaxTotalImagePixels = 1 }},
 		{"unknown source kind", func(a *catalog.ApplicationSchema) { a.Chat.Harness.SourceKinds[1].ID = "arbitrary_url" }},
 		{"duplicate source kind", func(a *catalog.ApplicationSchema) { a.Chat.Harness.SourceKinds[1] = a.Chat.Harness.SourceKinds[0] }},
@@ -177,6 +190,34 @@ func TestModelInputProfileValidationAndCopies(t *testing.T) {
 				t.Fatal("invalid uploaded-model declaration accepted")
 			}
 		})
+	}
+}
+
+// #1013: the default Schema declares the two query parameters of a targeted
+// upload, the browser gets them, and a Schema without them stays valid (the
+// upload is then judged only by the global profile).
+func TestModelProfileDeclaresTheTargetQueryParametersOfAnUpload(t *testing.T) {
+	c, err := catalog.LoadDefault()
+	if err != nil {
+		t.Fatal(err)
+	}
+	app := c.Application()
+	profile := app.Runtime.InputAssets.ModelProfile
+	if profile.TargetOfferingParameter != "offering_id" || profile.TargetParameter != "parameter" {
+		t.Fatalf("target query parameters %q, %q", profile.TargetOfferingParameter, profile.TargetParameter)
+	}
+	raw, err := json.Marshal(app.Public())
+	if err != nil || !bytes.Contains(raw, []byte(`"target_offering_parameter":"offering_id"`)) || !bytes.Contains(raw, []byte(`"target_parameter":"parameter"`)) {
+		t.Fatalf("public projection lacks the target query parameters: %v", err)
+	}
+	for _, key := range []string{"error.model_upload_over_target_limit", "error.model_upload_target_invalid"} {
+		if app.Content.Messages[key] == "" {
+			t.Fatalf("message %s is not declared", key)
+		}
+	}
+	app.Runtime.InputAssets.ModelProfile.TargetOfferingParameter, app.Runtime.InputAssets.ModelProfile.TargetParameter = "", ""
+	if err := catalog.ValidateApplicationSchema(app); err != nil {
+		t.Fatalf("a Schema without target query parameters: %v", err)
 	}
 }
 

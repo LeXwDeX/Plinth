@@ -166,7 +166,7 @@ export function HarnessModelSourcePicker({ ownerId, sessionId, object, offering,
       // New native uploads must satisfy both the current upload gateway and
       // this Offering's frozen parameter policy. Existing selections stay server-validated.
       const uploadSchema = harnessModelUploadSchema(schema, parameter);
-      const result = await uploadModelInputSource(uploadSchema, file, parameter.name, { signal: controller.signal, isCurrent });
+      const result = await uploadModelInputSource(uploadSchema, file, parameter.name, { signal: controller.signal, isCurrent, offeringId: offering?.id });
       if (!result || !isCurrent()) return;
       setUpload({ scope, busy: false, view: result.view, uploaded: true });
       onChange([result.source]);

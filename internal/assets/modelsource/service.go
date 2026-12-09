@@ -54,15 +54,9 @@ func (s *Service) Inspect(ctx context.Context, owner generation.OwnerID, id gene
 // parameter. Only historical declarations with neither snapshot field use the
 // current policy; an incomplete or invalid snapshot never falls back.
 func (s *Service) InspectForParameter(ctx context.Context, owner generation.OwnerID, id generation.AssetID, parameter generation.Parameter) (generation.InputAsset, modelinput.Profile, error) {
-	policy, frozen, err := frozenPolicy(parameter)
+	policy, err := parameterPolicy(parameter, s.policy)
 	if err != nil {
 		return generation.InputAsset{}, modelinput.Profile{}, err
-	}
-	if parameter.UploadedModel == nil {
-		return generation.InputAsset{}, modelinput.Profile{}, domain(generation.ErrUnsupportedModelInput, nil)
-	}
-	if !frozen {
-		policy = s.policy
 	}
 	asset, profile, err := s.inspectOwned(ctx, owner, id, policy)
 	if err != nil {
@@ -72,6 +66,42 @@ func (s *Service) InspectForParameter(ctx context.Context, owner generation.Owne
 		return generation.InputAsset{}, modelinput.Profile{}, err
 	}
 	return asset, profile, nil
+}
+
+// parameterPolicy is the policy a source parameter judges a file under: its
+// frozen snapshot, or fallback for a historical declaration with neither
+// snapshot field. A parameter without an uploaded_model contract takes no
+// uploaded model. InspectForParameter (selection time) and the upload
+// validator (#1013) share it, so both timings apply one budget.
+func parameterPolicy(parameter generation.Parameter, fallback modelinput.Policy) (modelinput.Policy, error) {
+	policy, frozen, err := frozenPolicy(parameter)
+	if err != nil {
+		return modelinput.Policy{}, err
+	}
+	if parameter.UploadedModel == nil {
+		return modelinput.Policy{}, domain(generation.ErrUnsupportedModelInput, nil)
+	}
+	if !frozen {
+		return fallback, nil
+	}
+	return policy, nil
+}
+
+// TargetMaxBytes is the byte ceiling of a model upload made for parameter
+// (#1013): the smaller of ceiling (the global profile's) and the parameter's
+// frozen snapshot and own max_bytes, the same smallest-wins rule that
+// ValidateRoute and the frozen policy enforce at selection time.
+func TargetMaxBytes(parameter generation.Parameter, ceiling int64) (int64, error) {
+	policy, err := parameterPolicy(parameter, modelinput.Policy{})
+	if err != nil {
+		return 0, err
+	}
+	for _, limit := range []int64{policy.Limits.MaxBytes, parameter.MaxBytes} {
+		if limit > 0 && limit < ceiling {
+			ceiling = limit
+		}
+	}
+	return ceiling, nil
 }
 func (s *Service) inspectOwned(ctx context.Context, owner generation.OwnerID, id generation.AssetID, policy modelinput.Policy) (generation.InputAsset, modelinput.Profile, error) {
 	asset, body, err := s.native.OpenOwnedUpload(ctx, owner, id)
@@ -331,8 +361,24 @@ func UploadValidator(policy modelinput.Policy, assetType string, extensions, med
 		if !slices.Contains(extensions, extension) || !uploadable {
 			return domain(generation.ErrUnsupportedModelInput, nil)
 		}
-		_, err := modelinput.ValidateGLB(ctx, file, policy)
-		return validationError(err)
+		effective := policy
+		if upload.ModelTarget != nil {
+			// An upload made for one Offering parameter is judged under that
+			// parameter's frozen budget, exactly as its selection will be, so a
+			// file that selection would refuse is never registered (#1013).
+			var err error
+			if effective, err = parameterPolicy(*upload.ModelTarget, policy); err != nil {
+				return err
+			}
+		}
+		profile, err := modelinput.ValidateGLB(ctx, file, effective)
+		if err != nil {
+			return validationError(err)
+		}
+		if upload.ModelTarget != nil {
+			return ValidateRoute(*upload.ModelTarget, profile)
+		}
+		return nil
 	}
 }
 func validationError(err error) error {

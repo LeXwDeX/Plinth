@@ -22,6 +22,16 @@ describe('owned model input upload', () => {
     expect(modelInputAccept(schema.runtime.input_assets.model_profile!)).toBe('.CUSTOM,model/custom');
     expect(fetcher).toHaveBeenCalledOnce();
   });
+  it('names the Offering parameter the file is for, with the Schema-declared query names (#1013)', async () => {
+    const declared = structuredClone(schema); Object.assign(declared.runtime.input_assets.model_profile!, { target_offering_parameter: 'for_offering', target_parameter: 'for_parameter' });
+    const fetcher = vi.fn(async () => new Response(JSON.stringify({ nativeID: 'a' }), { status: 201 }));
+    await uploadModelInputSource(declared, file(), 'source asset', { isCurrent: current, offeringId: 'meshy/processing/remesh' }, fetcher);
+    expect((fetcher.mock.calls[0] as unknown as [string])[0]).toBe('/configured/assets?for_offering=meshy%2Fprocessing%2Fremesh&for_parameter=source+asset');
+    // Without an Offering, or when the Schema declares no query names, the upload is a general one.
+    await uploadModelInputSource(declared, file(), 'source', { isCurrent: current }, fetcher);
+    await uploadModelInputSource(schema, file(), 'source', { isCurrent: current, offeringId: 'meshy/processing/remesh' }, fetcher);
+    expect(fetcher.mock.calls.slice(1).map(call => (call as unknown as [string])[0])).toEqual(['/configured/assets', '/configured/assets']);
+  });
   it('does not invent a GLB whitelist when the declared extension changes', async () => {
     const fetcher = vi.fn();
     await expect(uploadModelInputSource(schema, new File(['x'], 'a.glb'), 'source', { isCurrent: current }, fetcher)).rejects.toMatchObject({ code: 'extension', message: 'ui.harness.upload.format_unsupported' });
