@@ -266,6 +266,8 @@ export function importDroppedModels(schema: ProductSchema, files: readonly File[
         schema, percent === null ? 'ui.studio.window_drop.model_importing' : 'ui.studio.window_drop.model_uploading', { filename: file.name, percent: String(percent ?? 0) },
       ), { id: toastId, cancel: cancelOf(index) });
       uploading(0);
+      // Set once the import is being submitted: from then on no cancel is offered, so a cancel is no longer the answer.
+      let submitting = false;
       try {
         offering ??= pickDefaultOffering(await fetchCapabilityOfferings(schema, IMPORT_CAPABILITY));
         // Canceled while the Offering was read: the cancel is the answer, not "unavailable".
@@ -278,6 +280,7 @@ export function importDroppedModels(schema: ProductSchema, files: readonly File[
         });
         // A cancel pressed as the upload ended (its button was still on screen) is honored: no import is submitted.
         if (signal.aborted) throw new ImportCanceled();
+        submitting = true;
         // The bytes are with the server: what is left is the local import. It is not canceled from here.
         toast.loading(schemaMessage(schema, 'ui.studio.window_drop.model_importing', { filename: file.name }), { id: toastId, cancel: undefined });
         const taskId = await submitImport(schema, offering, assetId, sessionId, file.name);
@@ -315,7 +318,9 @@ export function importDroppedModels(schema: ProductSchema, files: readonly File[
           ...(task.notices?.length ? { description: task.notices.map((notice) => notice.detail).join(' ') } : {}),
         });
       } catch (cause) {
-        if (cause instanceof ImportCanceled) {
+        // A cancel pressed before the import was submitted is the answer, even when the request it raced (the Offering
+        // read, or an upload the server refused as the click landed) failed meanwhile: one canceled notice, no failure.
+        if (cause instanceof ImportCanceled || (signal.aborted && !submitting)) {
           canceledToast(file.name);
           continue;
         }

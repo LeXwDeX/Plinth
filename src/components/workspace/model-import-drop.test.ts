@@ -3,6 +3,7 @@ import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 
 import defaultCatalog from '../../../internal/catalog/default_catalog.json';
 import { importDroppedModels, pickModelFiles } from '@/components/workspace/model-import-drop';
+import { configureErrorReference } from '@/lib/problem-reference';
 import { taskFailedToastId } from '@/lib/workspace/completion-notice';
 import { NO_SESSION_DROP_TOAST_ID } from '@/lib/workspace/window-drop';
 import type { ProductSchema } from '@/lib/product-schema';
@@ -20,6 +21,8 @@ const toast = vi.hoisted(() => ({
   loading: vi.fn((..._args: unknown[]) => 'toast-id'), success: vi.fn(), error: vi.fn(), info: vi.fn(), dismiss: vi.fn(), message: vi.fn(),
 }));
 vi.mock('sonner', () => ({ toast }));
+const reportClientError = vi.hoisted(() => vi.fn());
+vi.mock('@/lib/client-error-report', () => ({ reportClientError }));
 
 const routes = schema.runtime.http.routes;
 const profile = schema.runtime.input_assets.model_import!;
@@ -47,6 +50,10 @@ let uploadedType: string | undefined;
 /** `hold`: an upload stays open until a test ends it, so progress and a cancel can be exercised in the middle. */
 let uploadMode: 'respond' | 'hold' | 'disconnect';
 let uploads: FakeXHR[];
+/** The `X-Request-ID` the server answers the upload with. */
+let uploadRequestId: string | null;
+/** When set, the Offering read waits for it and then finds no Offering. */
+let offeringsGate: Promise<void> | null;
 let grantStatus: { status: string; approved_by_policy: boolean };
 // Task IDs a test dismisses stay remembered for the whole run (#651), so such a test gets IDs of its own.
 let taskPrefix: string;
@@ -64,7 +71,7 @@ class FakeXHR {
   method = '';
   url = '';
   open(method: string, url: string) { this.method = method; this.url = url; }
-  getResponseHeader(): string | null { return null; }
+  getResponseHeader(name: string): string | null { return name.toLowerCase() === 'x-request-id' ? uploadRequestId : null; }
   send(body: unknown) {
     server.calls.push({ method: this.method, url: this.url, body });
     uploads.push(this);
@@ -90,7 +97,10 @@ function fakeFetch(): typeof fetch {
     const body = typeof init?.body === 'string' ? JSON.parse(init.body) : init?.body;
     server.calls.push({ method, url, body });
     const json = (data: unknown, status = 200) => new Response(JSON.stringify(data), { status, headers: { 'Content-Type': 'application/json' } });
-    if (url.startsWith(routes.offerings)) return json({ offerings: [offering] });
+    if (url.startsWith(routes.offerings)) {
+      if (offeringsGate) { await offeringsGate; return json({ offerings: [] }); }
+      return json({ offerings: [offering] });
+    }
     if (url === routes.task_prepare) return json({ prepared_input_id: `prepared-${server.calls.length}` });
     if (url === routes.task_grants) return json({ request_id: `grant-${server.calls.length}`, ...grantStatus });
     if (url.startsWith(routes.task_grant_decision.replace('{requestID}', ''))) return json({});
@@ -110,6 +120,9 @@ beforeEach(() => {
   uploadedType = profile.asset_type;
   uploadMode = 'respond';
   uploads = [];
+  uploadRequestId = null;
+  offeringsGate = null;
+  reportClientError.mockClear();
   grantStatus = { status: 'approved', approved_by_policy: true };
   taskPrefix = 'task-';
   vi.stubGlobal('fetch', fakeFetch());
@@ -540,6 +553,59 @@ describe('the stage import entry (#950)', () => {
     expect(toast.info).toHaveBeenCalledTimes(1);
     expect(toast.info).toHaveBeenCalledWith(messages['ui.studio.window_drop.model_canceled'].replace('{filename}', 'model.glb'));
     expect(toast.error).not.toHaveBeenCalled();
+  });
+
+  it('a cancel pressed as the server refuses the upload is honored too: one canceled notice, no failure', async () => {
+    uploadMode = 'hold';
+    uploadFailure = { status: 422, body: { detail: 'not a model', user_facing: true } };
+    const done = importDroppedModels(schema, [glb]);
+    await settle();
+    const cancel = (toast.loading.mock.calls[0][1] as { cancel: { onClick: () => void } }).cancel;
+    uploads[0].respond();
+    cancel.onClick();
+    await done;
+    expect(calls((call) => call.url === routes.task_prepare)).toHaveLength(0);
+    expect(toast.info).toHaveBeenCalledTimes(1);
+    expect(toast.info).toHaveBeenCalledWith(messages['ui.studio.window_drop.model_canceled'].replace('{filename}', 'model.glb'));
+    expect(toast.error).not.toHaveBeenCalled();
+  });
+
+  it('a cancel pressed while the import Offering is read is the answer, not "import unavailable"', async () => {
+    let release: () => void = () => undefined;
+    offeringsGate = new Promise<void>((resolve) => { release = resolve; });
+    const done = importDroppedModels(schema, [glb]);
+    await settle();
+    (toast.loading.mock.calls[0][1] as { cancel: { onClick: () => void } }).cancel.onClick();
+    release();
+    await done;
+    expect(uploads).toHaveLength(0);
+    expect(toast.info).toHaveBeenCalledTimes(1);
+    expect(toast.info).toHaveBeenCalledWith(messages['ui.studio.window_drop.model_canceled'].replace('{filename}', 'model.glb'));
+    expect(toast.error).not.toHaveBeenCalled();
+  });
+
+  it('a failure found in the upload answer carries the upload\'s own request ID, in the notice and in the report', async () => {
+    const reference = '（错误 ID：{id}）';
+    configureErrorReference(reference);
+    uploadRequestId = 'req_0123456789abcdef';
+    uploadedType = 'not-an-import-source';
+    try {
+      await importDroppedModels(schema, [glb]);
+    } finally {
+      configureErrorReference(undefined);
+    }
+    expect(calls((call) => call.url === routes.task_prepare)).toHaveLength(0);
+    expect(toast.error).toHaveBeenCalledTimes(1);
+    expect(toast.error.mock.calls[0][0]).toContain(reference.replace('{id}', 'req_0123456789abcdef'));
+    expect(reportClientError).toHaveBeenCalledTimes(1);
+    expect(reportClientError).toHaveBeenCalledWith('model-import-drop', expect.any(Error), { requestId: 'req_0123456789abcdef' });
+  });
+
+  it('a lost upload is reported with what happened, not a bare Error', async () => {
+    uploadMode = 'disconnect';
+    await importDroppedModels(schema, [glb]);
+    expect(reportClientError).toHaveBeenCalledTimes(1);
+    expect((reportClientError.mock.calls[0][1] as Error).message).toBe('import upload connection lost');
   });
 
   it('an upload answered 401 marks the login as ended, as the global fetch watch does for every other API call', async () => {
