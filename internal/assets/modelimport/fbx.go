@@ -4,6 +4,7 @@ import (
 	"bytes"
 	"context"
 	"errors"
+	"image"
 	"strings"
 
 	"github.com/LeXwDeX/Plinth/internal/assets/local/fbx"
@@ -124,11 +125,27 @@ func fbxModel(extracted *fbx.Result, m *meter) (*outModel, []string, error) {
 	}
 	materials := map[materialKey]int{}
 	textures := map[int]int{}
+	// The reader only matched the PNG/JPEG signature. As on the GLB route
+	// (gmaterial.go imageOut), an embedded image whose header cannot be read
+	// drops the texture with a notice instead of failing the whole import.
+	readable := map[int]bool{}
+	textureReadable := func(index int) bool {
+		if ok, seen := readable[index]; seen {
+			return ok
+		}
+		embedded := extracted.Textures[index]
+		config, format, err := image.DecodeConfig(bytes.NewReader(embedded.Data))
+		ok := err == nil && config.Width > 0 && config.Height > 0 &&
+			(format == "png" && embedded.MIME == "image/png" || format == "jpeg" && embedded.MIME == "image/jpeg")
+		readable[index] = ok
+		return ok
+	}
 	simplified := false
 	materialFor := func(index int, hasUV bool) int {
 		source := extracted.Materials[index]
-		textured := source.Texture >= 0 && hasUV
-		if source.Texture >= 0 && !hasUV {
+		hasTexture := source.Texture >= 0
+		textured := hasTexture && hasUV && textureReadable(int(source.Texture))
+		if hasTexture && !textured {
 			simplified = true
 		}
 		key := materialKey{index, textured}

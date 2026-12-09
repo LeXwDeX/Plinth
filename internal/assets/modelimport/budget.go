@@ -18,7 +18,8 @@ import (
 // expands, MaxPLYHeaderItems the elements of a PLY header and the properties of
 // one element, MaxSkinSets the JOINTS_n/WEIGHTS_n sets of one skinned primitive.
 // MaxFBXMemoryPages (#956) is the whole linear memory, in 64 KiB pages, of the
-// sandbox that reads an FBX; the reader's own parse allocations get half of it.
+// sandbox that reads an FBX; ufbx's temporary and result allocators get half of
+// it each.
 type Budget struct {
 	MaxWork           int64
 	MaxTextLine       int64

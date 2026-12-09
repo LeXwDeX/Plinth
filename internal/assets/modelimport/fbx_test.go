@@ -399,7 +399,18 @@ func TestImportFBXNoticesFollowTheGLBRouteAndTheSchemaOrder(t *testing.T) {
 		if uv {
 			p.UVs = []float32{0, 0, 1, 0, 0, 1}
 		}
-		return &fbx.Result{Flags: flags, Materials: []fbx.Material{{BaseColor: [4]float32{1, 1, 1, 1}, Texture: 0}}, Textures: []fbx.Texture{{MIME: "image/png", Data: []byte{1}}}, Primitives: []fbx.Primitive{p}}
+		return &fbx.Result{Flags: flags, Materials: []fbx.Material{{BaseColor: [4]float32{1, 1, 1, 1}, Texture: 0}}, Textures: []fbx.Texture{{MIME: "image/png", Data: pngBytes()}}, Primitives: []fbx.Primitive{p}}
+	}
+	// An embedded image with a PNG signature but an unreadable header drops the
+	// texture with a notice, as on the GLB route, instead of failing the import.
+	broken := result(0, true)
+	broken.Textures[0].Data = []byte("\x89PNG\r\n\x1a\n")
+	model, notices, err := fbxModel(broken, newMeter(context.Background(), testBudget()))
+	if err != nil {
+		t.Fatalf("an unreadable embedded texture failed the import: %v", err)
+	}
+	if fmt.Sprint(notices) != fmt.Sprint([]string{NoticeSimplifiedAppearance}) || len(model.images) != 0 || model.materials[0].baseTex != nil {
+		t.Errorf("unreadable texture: notices = %v, images = %d", notices, len(model.images))
 	}
 	for name, tc := range map[string]struct {
 		flags uint32
