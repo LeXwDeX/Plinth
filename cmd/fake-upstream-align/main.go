@@ -376,6 +376,11 @@ func onlyTwoDSteps(profile align.Profile) bool {
 	return paid
 }
 
+// liveGuardRegister is a register.json the guard reads instead of the repository's (--register of live_guard.py, #1032).
+// Only the tests set it, with a synthetic register, so that the cases that call the real guard do not depend on the
+// statuses of the real entries (an entry turns real once its call is backfilled); no flag or environment sets it.
+var liveGuardRegister string
+
 // runLiveGuard is a variable so a test can stand in for the guard (the real one reads the Issue with gh).
 var runLiveGuard = func(worktree, provider, issue string, entries []string, bindings []stepBinding) error {
 	script := filepath.Join(worktree, "scripts", "smoke", "live_guard.py")
@@ -388,6 +393,9 @@ var runLiveGuard = func(worktree, provider, issue string, entries []string, bind
 	}
 	for _, entry := range entries {
 		command = append(command, "--live-register="+entry)
+	}
+	if liveGuardRegister != "" {
+		command = append(command, "--register="+liveGuardRegister)
 	}
 	for _, binding := range bindings {
 		command = append(command, "--step-endpoint="+binding.Step+":"+binding.API+":"+binding.Endpoint)

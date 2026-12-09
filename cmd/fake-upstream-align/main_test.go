@@ -477,6 +477,7 @@ func TestOfficialOn3DProvidersRefusesWithoutADeclaration(t *testing.T) {
 	t.Setenv("ALIGN_GUARD_KEY", "dummy-not-a-key")
 	t.Setenv("ART_AI_LIVE_ISSUE", "")
 	t.Setenv("ART_AI_LIVE_REGISTER", "")
+	useSyntheticRegister(t) // #1032: not the statuses of the real register.json
 	upstream, hits := countingUpstream(t)
 	for _, version := range []string{"tripo/v3", "meshy/openapi-v1", "meshy/openapi-v2", "hyper3d/api-v2"} {
 		t.Run(version, func(t *testing.T) {
@@ -487,17 +488,17 @@ func TestOfficialOn3DProvidersRefusesWithoutADeclaration(t *testing.T) {
 		})
 	}
 	// An entry that is already real is refused even with an Issue number: one API is walked once.
-	err := run(officialArgs(t, "tripo/v3", upstream.URL, "-confirm-paid", "-live-issue", "1020", "-live-register", "tripo-v3/balance"))
+	err := run(officialArgs(t, "tripo/v3", upstream.URL, "-confirm-paid", "-live-issue", "1020", "-live-register", synTripoReal))
 	if err == nil || !strings.Contains(err.Error(), "already real") {
 		t.Fatalf("a real register entry must be refused, got %v", err)
 	}
 	// An entry of another Provider does not declare this one.
-	err = run(officialArgs(t, "tripo/v3", upstream.URL, "-confirm-paid", "-live-issue", "1020", "-live-register", "meshy-openapi-v2/v2-error-body"))
+	err = run(officialArgs(t, "tripo/v3", upstream.URL, "-confirm-paid", "-live-issue", "1020", "-live-register", synMeshyV2Built))
 	if err == nil || !strings.Contains(err.Error(), "belongs to") {
 		t.Fatalf("an entry of another Provider must be refused, got %v", err)
 	}
 	// A URL is not an Issue reference.
-	err = run(officialArgs(t, "tripo/v3", upstream.URL, "-confirm-paid", "-live-issue", "https://example.test/1", "-live-register", "tripo-v3/p-series-face-limit"))
+	err = run(officialArgs(t, "tripo/v3", upstream.URL, "-confirm-paid", "-live-issue", "https://example.test/1", "-live-register", synTripoGap))
 	if err == nil || !strings.Contains(err.Error(), "bare number") {
 		t.Fatalf("a URL Issue reference must be refused, got %v", err)
 	}
@@ -710,21 +711,28 @@ func TestOfficialMeshy2DOnlySelectionIsNotAskedForADeclaration(t *testing.T) {
 }
 
 // The real guard refuses a declared entry that does not list a step's endpoint, or lists it for the other Meshy API
-// version, before it reads the Issue (so no gh is needed) and before any request.
+// version, before it reads the Issue (so no gh is needed) and before any request. The entries are the synthetic
+// register's (#1032), so the cases do not follow the statuses of the real register.json.
 func TestOfficialRefusesAnEntryThatDoesNotCoverTheSelectedSteps(t *testing.T) {
 	t.Setenv("ALIGN_GUARD_KEY", "dummy-not-a-key")
 	t.Setenv("ART_AI_LIVE_ISSUE", "")
 	t.Setenv("ART_AI_LIVE_REGISTER", "")
+	useSyntheticRegister(t)
 	upstream, hits := countingUpstream(t)
 	err := run(officialArgs(t, "tripo/v3", upstream.URL, "-confirm-paid", "-steps", "rig", "-live-issue", "1020",
-		"-live-register", "tripo-v3/p-series-face-limit"))
+		"-live-register", synTripoGap))
 	if err == nil || !strings.Contains(err.Error(), "step 'rig' sends POST /animations/rig (v3)") {
 		t.Fatalf("an entry of other endpoints must be refused by step, got %v", err)
 	}
 	err = run(officialArgs(t, "meshy/openapi-v1", upstream.URL, "-confirm-paid", "-steps", "image-to-3d", "-live-issue", "1020",
-		"-live-register", "meshy-openapi-v2/image-to-3d-request"))
+		"-live-register", synMeshyV2Built))
 	if err == nil || !strings.Contains(err.Error(), "step 'image-to-3d' sends POST /image-to-3d (openapi-v1)") {
 		t.Fatalf("a v2 entry must not declare a v1 call, got %v", err)
+	}
+	err = run(officialArgs(t, "meshy/openapi-v2", upstream.URL, "-confirm-paid", "-live-issue", "1020",
+		"-live-register", synMeshyV1Gap))
+	if err == nil || !strings.Contains(err.Error(), "sends POST /text-to-3d (openapi-v2)") {
+		t.Fatalf("a v1 entry must not declare a v2 call, got %v", err)
 	}
 	if hits.Load() != 0 {
 		t.Fatalf("%d request(s) were sent", hits.Load())

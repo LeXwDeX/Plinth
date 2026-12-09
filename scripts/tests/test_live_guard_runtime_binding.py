@@ -691,6 +691,18 @@ class L2RuntimeBindingTest(unittest.TestCase):
         self.assertEqual(result.returncode, 2, result.stdout + result.stderr)
         self.assertEqual(self.sessions_created(), [])
 
+    def test_the_guard_test_only_register_option_is_refused(self):
+        # #1032: the script forwards its arguments to live_guard.py require; a synthetic register that turns a real
+        # entry back into a gap must not reach the guard from here.
+        real = entry("tripo-x/both", "tripo", [CREATE, CONVERT], "real")
+        synthetic = write_register(self.scratch, [BOTH_GAP])
+        for argv in (["--register", synthetic], [f"--register={synthetic}"]):
+            result = self.run_l2([real], body_for("tripo-x/both"), {"L2_APPROVE_3D": "1"},
+                                 argv=["--live-register", "tripo-x/both", *argv])
+            self.assertEqual(result.returncode, 2, result.stdout + result.stderr)
+            self.assertIn("--register is the guard's test-only option", result.stderr)
+            self.assertEqual(self.sessions_created(), [])
+
     def test_a_meshy_2d_model_is_not_a_3d_call(self):
         Stub.offerings = [{"id": MESHY_2D, "model_id": "nano", "available": True}]
         result = self.run_l2([], "", {"L2_APPROVE_3D": "1", "SMOKE_3D_MODEL": "nano"})

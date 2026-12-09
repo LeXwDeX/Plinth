@@ -198,15 +198,16 @@ class ProblemsTest(unittest.TestCase):
         for text in ("refusing to run", "「真实调用」", "consent", "--live-issue", "--live-register", "ART_AI_LIVE_ISSUE"):
             self.assertIn(text, message)
 
-    def test_the_real_register_is_readable_and_has_candidates(self):
+    def test_the_real_register_is_readable_and_well_formed(self):
+        # Only the shape: which entries are gap, constructed or real changes with every backfill (#1032), so no case
+        # here reads a status of the real register; the status rules are tested with REGISTER above.
         register = guard.load_register(guard.DEFAULT_REGISTER)
-        statuses = {entry["status"] for entry in register.values() if entry["provider"] in guard.THREE_D_PROVIDERS}
-        self.assertTrue({"gap", "constructed", "real"} <= statuses)
-        real = next(key for key, entry in register.items() if entry["provider"] == "meshy" and entry["status"] == "real")
-        gap = next(key for key, entry in register.items() if entry["provider"] == "meshy" and entry["status"] != "real")
-        body = f"## 真实调用\n\n{real} {gap}\n是否允许走真实：允许\n"
-        self.assertIn("already real", guard.declared_live_3d_problems("meshy", None, "1", [real], read_issue=issue(body))[0])
-        self.assertEqual(guard.declared_live_3d_problems("meshy", None, "1", [gap], read_issue=issue(body)), [])
+        three_d = [entry for entry in register.values() if entry["provider"] in guard.THREE_D_PROVIDERS]
+        self.assertTrue(three_d)
+        for entry in register.values():
+            self.assertIn(entry["status"], {"gap", "constructed", "real"}, entry["id"])
+        for entry in three_d:
+            self.assertTrue(entry.get("endpoints"), entry["id"])
 
 
 class ReaderTest(unittest.TestCase):
@@ -343,6 +344,151 @@ class StepEndpointCliTest(unittest.TestCase):
         code, _, err = self.run_cli(["--step-endpoint", "image-to-3d:openapi-v2:POST /image-to-3d"], body="## 背景\n\nx\n")
         self.assertEqual(code, 2)
         self.assertIn("has no 「真实调用」 section", err)
+
+
+class InjectedRegisterTest(unittest.TestCase):
+    """`live_guard.py require --register PATH` (#1032): the entries are read from PATH, so a test that calls the guard
+    (the Go official run's cases, these) owns the statuses it asserts on and does not follow the repository's
+    register.json, whose entries turn `real` as their calls are backfilled. Only where the entries are read changes."""
+
+    def run_cli(self, argv, register, default="/nonexistent/default-register.json", body=DECLARED, entry="meshy-x/gap-entry",
+                environ=None):
+        out, err = io.StringIO(), io.StringIO()
+        with mock.patch.object(guard, "DEFAULT_REGISTER", default), mock.patch.object(guard, "read_issue_body", issue(body)):
+            with contextlib.redirect_stdout(out), contextlib.redirect_stderr(err):
+                code = guard.main(["require", "--provider", "meshy", "--live-issue", "1", "--live-register", entry,
+                                   *([] if register is None else ["--register", register]), *argv], environ or {})
+        return code, out.getvalue(), err.getvalue()
+
+    def test_it_is_refused_with_the_live_switch_on(self):
+        # A script that forwards its own arguments to the guard (the L2 probe) must not hand a real run a register in
+        # which an entry that is already real reads as a gap.
+        with Directory() as directory:
+            path = write_register(directory)
+            code, out, err = self.run_cli(["--step-endpoint", "image-to-3d:openapi-v2:POST /image-to-3d"], path,
+                                          environ={"ART_AI_LIVE_ACK": "1"})
+        self.assertEqual(code, 2)
+        self.assertEqual(out, "")
+        self.assertIn("--register is for tests with a synthetic register only", err)
+
+    def test_it_is_refused_with_the_live_switch_on_before_a_non_3d_offering_passes(self):
+        # The refusal comes before every branch: a 2D Offering, which needs no declaration, does not get past it.
+        with Directory() as directory:
+            path = write_register(directory)
+            out, err = io.StringIO(), io.StringIO()
+            with contextlib.redirect_stdout(out), contextlib.redirect_stderr(err):
+                code = guard.main(["require", "--offering", "openai/gpt-image-2/text-to-image", "--register", path],
+                                  {"ART_AI_LIVE_ACK": "1"})
+        self.assertEqual(code, 2, err.getvalue())
+        self.assertIn("--register is for tests with a synthetic register only", err.getvalue())
+
+    def test_an_empty_path_is_refused_and_does_not_fall_back_to_the_default(self):
+        with Directory() as directory:
+            default = write_register(directory)
+            for environ in ({}, {"ART_AI_LIVE_ACK": "1"}):
+                code, out, err = self.run_cli([], "", default=default, environ=environ)
+                self.assertEqual(code, 2, err)
+                self.assertEqual(out, "")
+
+    def test_the_injected_register_is_read_instead_of_the_default_and_says_so(self):
+        with Directory() as directory:
+            path = write_register(directory)
+            code, out, err = self.run_cli(["--step-endpoint", "image-to-3d:openapi-v2:POST /image-to-3d"], path)
+        self.assertEqual(code, 0, err)
+        self.assertIn("declared in Issue #1: meshy-x/gap-entry", out)
+        self.assertIn(f"register entries read from {path}", err)
+
+    def test_without_it_the_default_register_is_read_and_nothing_is_said(self):
+        with Directory() as directory:
+            default = write_register(directory)
+            code, _, err = self.run_cli([], None, default=default)
+        self.assertEqual(code, 0, err)
+        self.assertNotIn("--register", err)
+        code, _, err = self.run_cli([], None)  # the default is unreadable here: it must not be skipped
+        self.assertEqual(code, 2)
+        self.assertIn("cannot read the fake register", err)
+
+    def test_an_unreadable_injected_register_refuses_and_does_not_fall_back_to_the_default(self):
+        with Directory() as directory:
+            default = write_register(directory)
+            code, _, err = self.run_cli([], os.path.join(directory, "missing.json"), default=default)
+        self.assertEqual(code, 2)
+        self.assertIn("cannot read the fake register", err)
+        self.assertIn("register entries read from", err)  # a refusal says the register was injected too
+
+    def test_the_rules_do_not_change_with_it(self):
+        with Directory() as directory:
+            path = write_register(directory)
+            real = self.run_cli([], path, entry="meshy-x/real-entry")
+            uncovered = self.run_cli(["--step-endpoint", "remesh:openapi-v1:POST /remesh"], path)
+            versions = self.run_cli(["--step-endpoint", "image-to-3d:openapi-v1:POST /image-to-3d"], path)
+            undeclared = self.run_cli([], path, body="## 背景\n\nx\n")
+        self.assertEqual(real[0], 2)
+        self.assertIn("already real", real[2])
+        self.assertEqual(uncovered[0], 2)
+        self.assertIn("step 'remesh' sends POST /remesh (openapi-v1)", uncovered[2])
+        self.assertEqual(versions[0], 2)
+        self.assertIn("(openapi-v1)", versions[2])
+        self.assertEqual(undeclared[0], 2)
+        self.assertIn("has no 「真实调用」 section", undeclared[2])
+
+    def test_the_notice_for_real_entries_reads_the_injected_register(self):
+        walked = dict(REGISTER["entries"][2], id="meshy-x/walked")
+        with Directory() as directory:
+            path = os.path.join(directory, "register.json")
+            with open(path, "w", encoding="utf-8") as handle:
+                json.dump({"version": 1, "entries": REGISTER["entries"] + [walked]}, handle)
+            _, _, err = self.run_cli(["--step-endpoint", "image-to-3d:openapi-v2:POST /image-to-3d"], path)
+        self.assertIn("NOTICE: step 'image-to-3d' sends POST /image-to-3d", err)
+        self.assertIn("meshy-x/walked", err)
+
+    def test_backfilling_the_real_register_does_not_change_a_case_that_owns_its_register(self):
+        # The case this Issue is about: every 3D entry of the repository's register turns real. The guard then refuses
+        # the entries a case wrote against ("already real"), but a case on a register of its own is the same as before.
+        real = guard.load_register(guard.DEFAULT_REGISTER)
+        backfilled = [dict(entry, status="real") if entry["provider"] in guard.THREE_D_PROVIDERS else entry
+                      for entry in real.values()]
+        first = next((entry["id"] for entry in backfilled if entry["provider"] == "meshy"), None)
+        if first is None:
+            self.skipTest("the repository's register has no meshy entry")
+        with Directory() as directory:
+            flipped = os.path.join(directory, "flipped.json")
+            with open(flipped, "w", encoding="utf-8") as handle:
+                json.dump({"version": 1, "entries": backfilled}, handle)
+            own = write_register(directory)
+            before = self.run_cli(["--step-endpoint", "image-to-3d:openapi-v2:POST /image-to-3d"], own)
+            stale = self.run_cli([], None, default=flipped, entry=first, body=DECLARED.replace("meshy-x/gap-entry", first))
+            after = self.run_cli(["--step-endpoint", "image-to-3d:openapi-v2:POST /image-to-3d"], own, default=flipped)
+        self.assertEqual(stale[0], 2)
+        self.assertIn("already real", stale[2])
+        self.assertEqual(before, after)
+        self.assertEqual(before[0], 0, before[2])
+
+    def test_a_guard_process_with_a_synthetic_register_reads_the_issue_through_gh_only(self):
+        # The way the Go official run calls it: a subprocess, a synthetic register, gh on PATH (a stand-in here).
+        if sys.platform == "win32":
+            self.skipTest("the gh stand-in is a shell script")
+        with Directory() as directory:
+            path = write_register(directory)
+            bin_dir = os.path.join(directory, "bin")
+            os.mkdir(bin_dir)
+            body = os.path.join(directory, "body.md")
+            with open(body, "w", encoding="utf-8") as handle:
+                handle.write(DECLARED)
+            gh = os.path.join(bin_dir, "gh")
+            with open(gh, "w", encoding="utf-8") as handle:
+                handle.write(f"#!/bin/sh\ncat '{body}'\n")
+            os.chmod(gh, 0o700)
+            environment = {**os.environ, "PATH": bin_dir + os.pathsep + os.environ.get("PATH", "")}
+            environment.pop("ART_AI_LIVE_ISSUE", None)
+            environment.pop("ART_AI_LIVE_REGISTER", None)
+            environment.pop("ART_AI_LIVE_ACK", None)
+            result = subprocess.run([sys.executable, str(SMOKE / "live_guard.py"), "require", "--provider=meshy",
+                                     "--live-issue=1", "--live-register=meshy-x/gap-entry", f"--register={path}",
+                                     "--step-endpoint=image-to-3d:openapi-v2:POST /image-to-3d"],
+                                    env=environment, capture_output=True, text=True, timeout=60)
+        self.assertEqual(result.returncode, 0, result.stderr)
+        self.assertIn("declared in Issue #1: meshy-x/gap-entry", result.stdout)
 
 
 class CoverageTest(unittest.TestCase):
