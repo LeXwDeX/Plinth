@@ -35,7 +35,7 @@ func shippedRetexture(t *testing.T) generation.Offering {
 func retextureUpstream(t *testing.T, handle func(body map[string]any, writer http.ResponseWriter)) *httptest.Server {
 	t.Helper()
 	return httptest.NewServer(http.HandlerFunc(func(writer http.ResponseWriter, request *http.Request) {
-		if request.Method != http.MethodPost || request.URL.Path != "/openapi/v1/retexture" {
+		if request.Method != http.MethodPost || request.URL.Path != "/openapi/v2/retexture" {
 			t.Errorf("request = %s %s", request.Method, request.URL.Path)
 		}
 		var body map[string]any
@@ -77,7 +77,7 @@ func TestRetextureOfAnExpiredMeshyTaskFailsAsSourceExpired(t *testing.T) {
 
 func TestRetextureSendsTheSavedModelAsModelURL(t *testing.T) {
 	model := []byte("glTF-saved-model-bytes")
-	want := "data:application/octet-stream;base64," + base64.StdEncoding.EncodeToString(model)
+	want := "data:model/gltf-binary;base64," + base64.StdEncoding.EncodeToString(model)
 	upstream := retextureUpstream(t, func(body map[string]any, writer http.ResponseWriter) {
 		if _, present := body["input_task_id"]; present {
 			t.Errorf("input_task_id sent with a saved file: %#v", body)
@@ -88,7 +88,7 @@ func TestRetextureSendsTheSavedModelAsModelURL(t *testing.T) {
 		if body["model_url"] != want {
 			t.Errorf("model_url = %.60v", body["model_url"])
 		}
-		_ = json.NewEncoder(writer).Encode(map[string]string{"result": "retexture-remote-1"})
+		_ = json.NewEncoder(writer).Encode(map[string]string{"id": "retexture-remote-1", "type": "retexture", "status": "PENDING"})
 	})
 	defer upstream.Close()
 	adapter := newMeshyAdapter(t, meshy.Config{BaseURL: upstream.URL, APIKey: "meshy-key", HTTPClient: upstream.Client(),

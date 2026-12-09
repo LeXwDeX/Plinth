@@ -1,7 +1,7 @@
 {
   "version": 1,
   "application": {
-    "revision": "2026-12-09.952.5",
+    "revision": "2026-12-09.944.3",
     "terminology": {
       "user_facing": [
         {
@@ -24171,7 +24171,7 @@
     "provider_deprecations": [
       {
         "provider_id": "meshy",
-        "verified_at": "2026-12-04",
+        "verified_at": "2026-12-09",
         "sources": [
           "https://docs.meshy.ai/en/api/changelog",
           "https://docs.meshy.ai/en/api/text-to-3d",
@@ -24183,7 +24183,12 @@
           "https://docs.meshy.ai/en/api/pricing",
           "https://docs.meshy.ai/api/v2/text-to-3d",
           "https://docs.meshy.ai/api/v2/image-to-3d",
-          "https://docs.meshy.ai/api/v2/multi-image-to-3d"
+          "https://docs.meshy.ai/api/v2/multi-image-to-3d",
+          "https://docs.meshy.ai/api/v2/retexture",
+          "https://docs.meshy.ai/api/v2/remesh",
+          "https://docs.meshy.ai/api/v2/resize",
+          "https://docs.meshy.ai/api/v2/convert",
+          "https://docs.meshy.ai/api/v2/uv-unwrap"
         ],
         "model_fields": [
           "ai_model"
@@ -24260,7 +24265,7 @@
               "remesh"
             ],
             "replacement": "Resize API",
-            "reason": "Remesh 上已弃用，改用独立的 Resize"
+            "reason": "v2 Remesh 已移除，传了返回 400 parameter_unknown，改用独立的 Resize（2026-12-09 核对）"
           },
           {
             "name": "resize_longest_side",
@@ -24268,7 +24273,7 @@
               "remesh"
             ],
             "replacement": "Resize API",
-            "reason": "Remesh 上已弃用，改用独立的 Resize"
+            "reason": "v2 Remesh 已移除，传了返回 400 parameter_unknown，改用独立的 Resize（2026-12-09 核对）"
           },
           {
             "name": "auto_size",
@@ -24276,7 +24281,7 @@
               "remesh"
             ],
             "replacement": "Resize API",
-            "reason": "Remesh 上已弃用，改用独立的 Resize（生成接口的 auto_size 仍有效）"
+            "reason": "v2 Remesh 已移除，传了返回 400 parameter_unknown，改用独立的 Resize（生成接口与 Resize 的 auto_size 仍有效，2026-12-09 核对）"
           },
           {
             "name": "origin_at",
@@ -24284,7 +24289,7 @@
               "remesh"
             ],
             "replacement": "Resize API",
-            "reason": "Remesh 上已弃用，改用独立的 Resize"
+            "reason": "v2 Remesh 已移除，传了返回 400 parameter_unknown，改用独立的 Resize（2026-12-09 核对）"
           },
           {
             "name": "convert_format_only",
@@ -24292,7 +24297,7 @@
               "remesh"
             ],
             "replacement": "Convert API",
-            "reason": "Remesh 上已弃用，改用独立的 Convert"
+            "reason": "v2 Remesh 已移除，传了返回 400 parameter_unknown，改用独立的 Convert（2026-12-09 核对）"
           },
           {
             "name": "negative_prompt",
@@ -24300,6 +24305,39 @@
               "retexture"
             ],
             "reason": "Retexture 文档未列出该字段（2026-10-22 核对）"
+          },
+          {
+            "name": "ai_model",
+            "endpoints": [
+              "retexture",
+              "remesh"
+            ],
+            "replacement": "texture_model（Retexture）；Remesh 无模型参数",
+            "reason": "v2 Retexture 以 texture_model 取代 ai_model，Remesh 不收模型参数，传了返回 400 parameter_unknown（2026-12-09 核对）"
+          },
+          {
+            "name": "text_style_prompt",
+            "endpoints": [
+              "retexture"
+            ],
+            "replacement": "texture_prompt",
+            "reason": "v2 Retexture 改名，传了返回 400 parameter_unknown（2026-12-09 核对）"
+          },
+          {
+            "name": "image_style_url",
+            "endpoints": [
+              "retexture"
+            ],
+            "replacement": "texture_image_url",
+            "reason": "v2 Retexture 改名，传了返回 400 parameter_unknown（2026-12-09 核对）"
+          },
+          {
+            "name": "enable_original_uv",
+            "endpoints": [
+              "retexture"
+            ],
+            "replacement": "uv_mode",
+            "reason": "v2 Retexture 以 uv_mode（auto、preserve、regenerate）取代，传了返回 400 parameter_unknown（2026-12-09 核对）"
           },
           {
             "name": "image_urls",
@@ -35804,7 +35842,7 @@
     },
     {
       "id": "meshy/processing/remesh",
-      "revision": "2026-12-02.626.1",
+      "revision": "2026-12-09.944.1",
       "provider_id": "meshy",
       "provider_name": "Meshy AI",
       "provider_short_label": "MESHY",
@@ -36060,24 +36098,27 @@
       },
       "provider_options": {
         "endpoint": "remesh",
-        "api_version": "v1",
+        "api_version": "v2",
+        "task_endpoint": "tasks",
+        "task_type": "remesh",
         "inline_model_input": {
-          "max_bytes": 73400320
+          "max_bytes": 73400320,
+          "media_type": "model/gltf-binary"
         },
         "result_assets": [
           {
-            "path": "model_urls",
+            "path": "output.model_urls",
             "role": "model",
             "mode": "map"
           },
           {
-            "path": "texture_urls",
+            "path": "output.texture_urls",
             "role": "texture",
             "mode": "array-map",
             "variant": "texture."
           },
           {
-            "path": "thumbnail_url",
+            "path": "output.thumbnail_url",
             "role": "thumbnail",
             "mode": "scalar",
             "variant": "primary"
@@ -36091,7 +36132,7 @@
     },
     {
       "id": "meshy/processing/convert",
-      "revision": "2026-10-22.330.1",
+      "revision": "2026-12-09.944.1",
       "provider_id": "meshy",
       "provider_name": "Meshy AI",
       "provider_short_label": "MESHY",
@@ -36321,13 +36362,16 @@
       ],
       "provider_options": {
         "endpoint": "convert",
-        "api_version": "v1",
+        "api_version": "v2",
+        "task_endpoint": "tasks",
+        "task_type": "convert",
         "inline_model_input": {
-          "max_bytes": 73400320
+          "max_bytes": 73400320,
+          "media_type": "model/gltf-binary"
         },
         "result_assets": [
           {
-            "path": "model_urls",
+            "path": "output.model_urls",
             "role": "model",
             "mode": "map"
           }
@@ -36339,7 +36383,7 @@
     },
     {
       "id": "meshy/processing/retexture",
-      "revision": "2026-11-05.129.1",
+      "revision": "2026-12-09.944.1",
       "provider_id": "meshy",
       "provider_name": "Meshy AI",
       "provider_short_label": "MESHY",
@@ -36433,7 +36477,7 @@
           "name": "prompt",
           "label": "纹理提示词",
           "type": "text",
-          "wire_name": "text_style_prompt",
+          "wire_name": "texture_prompt",
           "max_length": 800,
           "presentation": {
             "surface": "provider",
@@ -36445,7 +36489,7 @@
           "name": "style_asset",
           "label": "风格参考图",
           "type": "asset",
-          "wire_name": "image_style_url",
+          "wire_name": "texture_image_url",
           "media_types": [
             "image/png",
             "image/jpeg",
@@ -36632,26 +36676,29 @@
       ],
       "provider_options": {
         "endpoint": "retexture",
-        "api_version": "v1",
-        "model_parameter": "ai_model",
+        "api_version": "v2",
+        "task_endpoint": "tasks",
+        "task_type": "retexture",
+        "model_parameter": "texture_model",
         "model_parameter_value": "meshy-7",
         "inline_model_input": {
-          "max_bytes": 73400320
+          "max_bytes": 73400320,
+          "media_type": "model/gltf-binary"
         },
         "result_assets": [
           {
-            "path": "model_urls",
+            "path": "output.model_urls",
             "role": "model",
             "mode": "map"
           },
           {
-            "path": "texture_urls",
+            "path": "output.texture_urls",
             "role": "texture",
             "mode": "array-map",
             "variant": "texture."
           },
           {
-            "path": "thumbnail_url",
+            "path": "output.thumbnail_url",
             "role": "thumbnail",
             "mode": "scalar",
             "variant": "primary"
@@ -42198,7 +42245,7 @@
         "cdn.meshy.ai"
       ],
       "id": "meshy/processing/uv-unwrap",
-      "revision": "2026-12-02.626.1",
+      "revision": "2026-12-09.944.1",
       "model_id": "meshy-uv-unwrap",
       "model_name": "Meshy UV Unwrap",
       "capability": "uv-unwrap",
@@ -42324,16 +42371,18 @@
       ],
       "provider_options": {
         "endpoint": "uv-unwrap",
-        "api_version": "v1",
+        "api_version": "v2",
+        "task_endpoint": "tasks",
+        "task_type": "uv-unwrap",
         "result_assets": [
           {
-            "path": "model_urls.glb",
+            "path": "output.model_urls.glb",
             "role": "model",
             "mode": "scalar",
             "variant": "glb"
           },
           {
-            "path": "thumbnail_url",
+            "path": "output.thumbnail_url",
             "role": "thumbnail",
             "mode": "scalar",
             "variant": "primary"
@@ -42341,7 +42390,7 @@
         ],
         "inline_model_input": {
           "max_bytes": 73400320,
-          "media_type": "application/octet-stream"
+          "media_type": "model/gltf-binary"
         },
         "model_input_profile": {
           "parameter": "source_asset",
@@ -42364,7 +42413,7 @@
         "cdn.meshy.ai"
       ],
       "id": "meshy/processing/resize",
-      "revision": "2026-12-02.626.1",
+      "revision": "2026-12-09.944.1",
       "model_id": "meshy-resize",
       "model_name": "Meshy Resize",
       "capability": "resize",
@@ -42518,10 +42567,12 @@
       ],
       "provider_options": {
         "endpoint": "resize",
-        "api_version": "v1",
+        "api_version": "v2",
+        "task_endpoint": "tasks",
+        "task_type": "resize",
         "result_assets": [
           {
-            "path": "model_urls.glb",
+            "path": "output.model_urls.glb",
             "role": "model",
             "mode": "scalar",
             "variant": "glb"
@@ -42529,7 +42580,7 @@
         ],
         "inline_model_input": {
           "max_bytes": 73400320,
-          "media_type": "application/octet-stream"
+          "media_type": "model/gltf-binary"
         },
         "model_input_profile": {
           "parameter": "source_asset",

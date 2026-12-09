@@ -18,6 +18,20 @@ import (
 
 const nativeBatch626Revision = "2026-12-02.626.1"
 
+// migrated944Revision is the revision of the five processing Offerings moved to
+// the v2 task routes (#944): their price stays the 626 flat one, only the wire
+// changed.
+const migrated944Revision = "2026-12-09.944.1"
+
+// revisionOf626 is the revision a 626 Offering carries now.
+func revisionOf626(id generation.OfferingID) string {
+	switch id {
+	case "meshy/processing/remesh", "meshy/processing/uv-unwrap", "meshy/processing/resize":
+		return migrated944Revision
+	}
+	return nativeBatch626Revision
+}
+
 // Meshy: one flat price per run, no extras, so no consent. Meshy Convert (1)
 // stays on its legacy estimate: it is the paid automatic completion route of
 // model delivery, whose per-run and per-task bound is counted in legacy credits
@@ -72,8 +86,8 @@ func TestMeshy626FixedPricesAreNative(t *testing.T) {
 		if o.EstimatedCredits != 0 || o.EstimatedCreditsUnitParameter != "" || o.Cost != nil || o.CostPolicy != nil || !o.CreditsMetered {
 			t.Fatalf("%s still carries a legacy price: estimated=%d cost=%+v policy=%+v metered=%v", id, o.EstimatedCredits, o.Cost, o.CostPolicy, o.CreditsMetered)
 		}
-		if o.Revision != nativeBatch626Revision {
-			t.Fatalf("%s revision = %s, want %s", id, o.Revision, nativeBatch626Revision)
+		if o.Revision != revisionOf626(id) {
+			t.Fatalf("%s revision = %s, want %s", id, o.Revision, revisionOf626(id))
 		}
 		quote, err := o.DefaultNativeQuote(nil)
 		if err != nil || quote == nil || quote.Unit != "meshy.credit" || quote.BaseAmount != base || quote.ExtraAmount != "0" ||

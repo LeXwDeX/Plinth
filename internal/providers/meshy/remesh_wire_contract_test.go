@@ -14,7 +14,7 @@ import (
 	"github.com/LeXwDeX/Plinth/internal/providers/meshy"
 )
 
-// Remesh v1 has no documented ai_model field. Exercise the actual default
+// Remesh has no documented ai_model field (v2 refuses it, #944). Exercise the actual default
 // declaration through normalization and Start, not a hand-built wire offering.
 func TestDefaultRemeshWireContract(t *testing.T) {
 	c, err := catalog.LoadDefault()
@@ -27,7 +27,7 @@ func TestDefaultRemeshWireContract(t *testing.T) {
 	}{
 		{"task", `{"source_task":"task-local"}`, "input_task_id", "remote-delivered-model"},
 		{"url", `{"source_url":"https://assets.test/model.glb"}`, "model_url", "https://assets.test/model.glb"},
-		{"asset", `{"source_asset":"asset-model"}`, "model_url", "data:application/octet-stream;base64," + base64.StdEncoding.EncodeToString(modelBytes)},
+		{"asset", `{"source_asset":"asset-model"}`, "model_url", "data:model/gltf-binary;base64," + base64.StdEncoding.EncodeToString(modelBytes)},
 	} {
 		t.Run(tc.name, func(t *testing.T) {
 			offering, input, err := c.Normalize(generation.Remesh, "meshy/processing/remesh", json.RawMessage(tc.input))
@@ -40,7 +40,7 @@ func TestDefaultRemeshWireContract(t *testing.T) {
 			posts := 0
 			upstream := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 				posts++
-				if r.Method != http.MethodPost || r.URL.Path != "/openapi/v1/remesh" {
+				if r.Method != http.MethodPost || r.URL.Path != "/openapi/v2/remesh" {
 					t.Errorf("request = %s %s", r.Method, r.URL.Path)
 				}
 				var body map[string]any
@@ -74,7 +74,7 @@ func TestDefaultRemeshWireContract(t *testing.T) {
 				if !reflect.DeepEqual(body["target_formats"], formats) {
 					t.Errorf("target_formats = %#v", body["target_formats"])
 				}
-				_ = json.NewEncoder(w).Encode(map[string]string{"result": "remesh-created"})
+				_ = json.NewEncoder(w).Encode(map[string]string{"id": "remesh-created", "type": "remesh", "status": "PENDING"})
 			}))
 			defer upstream.Close()
 			adapter := newMeshyAdapter(t, meshy.Config{

@@ -162,6 +162,10 @@ type Kind struct {
 	// text of a v2 error body ({type, code, message, doc_url}); an empty code
 	// leaves the request to Validate.
 	ValidateCoded func(request map[string]any) (code, message string)
+	// ValidateSourceCoded, when set, checks the request against the task a source
+	// field names (once it exists and has succeeded) and answers the code and text
+	// of a 400 v2 error body, or an empty code for a request the task allows.
+	ValidateSourceCoded func(request map[string]any, field string, source SourceTask) (code, message string)
 	// TasksRouteOnly marks a kind of the v2 task-object API that has no per-type
 	// read or delete route: it serves its create only, and the task is read and
 	// deleted on /tasks/{id} (the v2 Image to 3D pages list no other route). The
@@ -184,6 +188,19 @@ type Kind struct {
 	// ai_model it sent; a create naming input_task_id is not recorded. It
 	// changes nothing on the wire.
 	RecordImages string
+}
+
+// SourceTask is the task a source field names, as ValidateSourceCoded sees it.
+type SourceTask struct {
+	// Type is the task type ("remesh", "text-to-3d", ...).
+	Type string
+	// Request is the create request that made the task.
+	Request map[string]any
+	// Topology is the topology the task's model was made with ("quad",
+	// "triangle", or "" when no request in the source's chain names one).
+	Topology string
+	// Faces is the estimated triangle count of the model the task delivers.
+	Faces int
 }
 
 // Config assembles one version's handler.
@@ -651,7 +668,12 @@ func (e *engine) create(kind Kind) http.HandlerFunc {
 				present = present || has(request, field)
 			}
 			if !present {
-				e.fail(w, http.StatusBadRequest, "Either "+strings.Join(group, " or ")+" must be provided")
+				message := "Either " + strings.Join(group, " or ") + " must be provided"
+				if kind.CodedErrors {
+					e.failCoded(w, http.StatusBadRequest, "invalid_input", "parameter_missing", message)
+					return
+				}
+				e.fail(w, http.StatusBadRequest, message)
 				return
 			}
 		}
@@ -713,19 +735,32 @@ func (e *engine) create(kind Kind) http.HandlerFunc {
 				e.refuse(w, kind, http.StatusBadRequest, "The input task has not succeeded")
 				return
 			}
+			if kind.ValidateSourceCoded != nil {
+				source := SourceTask{Type: found.typ, Request: found.request, Topology: store.topologyOf(found), Faces: found.faces}
+				if code, message := kind.ValidateSourceCoded(request, field, source); code != "" {
+					e.failCoded(w, http.StatusBadRequest, "invalid_input", code, message)
+					return
+				}
+			}
 			if kind.ValidateSource != nil {
 				if message := kind.ValidateSource(request, store.topologyOf(found)); message != "" {
-					e.fail(w, http.StatusBadRequest, message)
+					e.refuse(w, kind, http.StatusBadRequest, message)
 					return
 				}
 			}
 			if kind.ValidateSourceRequest != nil {
 				if message := kind.ValidateSourceRequest(request, field, found.request); message != "" {
-					e.fail(w, http.StatusBadRequest, message)
+					e.refuse(w, kind, http.StatusBadRequest, message)
 					return
 				}
 			}
 			if kind.Path == "/uv-unwrap" && found.faces > MaxUVUnwrapFaces {
+				if kind.CodedErrors {
+					// The v2 page names the limit in the message and leaves the code open.
+					e.failCoded(w, http.StatusBadRequest, "invalid_input", "input_task_unsupported",
+						fmt.Sprintf("The input mesh has %d faces, exceeding the UV Unwrap maximum of 40,000. Run remesh first.", found.faces))
+					return
+				}
 				e.fail(w, http.StatusBadRequest, "The input model exceeds the maximum of 40,000 faces. Run Remesh first to reduce the face count.")
 				return
 			}
@@ -1185,6 +1220,13 @@ func (e *engine) shapeTextures(t *task, body map[string]any) {
 		seed, _ := entry["base_color"].(string)
 		if !strings.HasPrefix(seed, "http") {
 			seed = textureSeed(body)
+		}
+		if t.kind.CodedErrors && !enablePBR {
+			// A v2 retexture sample captured with PBR maps: the request without
+			// enable_pbr asks for the base color alone.
+			for _, key := range []string{"metallic", "normal", "roughness"} {
+				delete(entry, key)
+			}
 		}
 		for _, key := range keys {
 			if _, has := entry[key]; !has {

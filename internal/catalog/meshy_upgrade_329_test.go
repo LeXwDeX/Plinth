@@ -231,7 +231,7 @@ func TestMeshy329ProcessingWireFields(t *testing.T) {
 	}
 	retexture := meshy329Offering(t, taskCatalog, "meshy/processing/retexture")
 	options := meshy329Options(t, retexture)
-	if options["model_parameter"] != "ai_model" || options["model_parameter_value"] != "meshy-7" {
+	if options["model_parameter"] != "texture_model" || options["model_parameter_value"] != "meshy-7" {
 		t.Fatalf("retexture model = %v / %v", options["model_parameter"], options["model_parameter_value"])
 	}
 	style, ok := meshy329Parameter(retexture, "style_asset")

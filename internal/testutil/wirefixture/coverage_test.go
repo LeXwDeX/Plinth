@@ -693,7 +693,8 @@ func TestCoverageModelWireReadsCatalogDeclarations(t *testing.T) {
 		"meshy/meshy-t2.5/text-to-3d": {"ai_model": {"meshy-t2.5"}},
 		// model_parameter_value overrides model_id.
 		"meshy/meshy-7.1-multiview/image-to-3d": {"ai_model": {"meshy-7.1"}},
-		"meshy/processing/retexture":            {"ai_model": {"meshy-7"}},
+		// The v2 Retexture request names its model texture_model (#944).
+		"meshy/processing/retexture": {"texture_model": {"meshy-7"}},
 		// request_template "$model".
 		"openai/gpt-image-2/text-to-image":        {"model": {"gpt-image-2.6-sunburst"}},
 		"gemini/gemini-3-pro-image/text-to-image": {"model": {"gemini-3-pro-image"}},

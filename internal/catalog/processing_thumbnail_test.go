@@ -39,7 +39,7 @@ func TestMeshyRetextureMapsTheUpstreamThumbnail(t *testing.T) {
 		}
 		mapped := false
 		for _, asset := range options.ResultAssets {
-			if asset.Path == "thumbnail_url" && asset.Role == "thumbnail" && asset.Mode == "scalar" && asset.Variant == "primary" {
+			if asset.Path == "output.thumbnail_url" && asset.Role == "thumbnail" && asset.Mode == "scalar" && asset.Variant == "primary" {
 				mapped = true
 			}
 		}

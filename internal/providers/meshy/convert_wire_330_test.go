@@ -17,10 +17,10 @@ import (
 )
 
 // #330, checked against https://docs.meshy.ai/en/api/convert on 2026-10-22:
-// POST /openapi/v1/convert takes input_task_id (a SUCCEEDED task) or
+// POST /openapi/v2/convert takes input_task_id (a SUCCEEDED task) or
 // model_url (a data URI up to 100 MB) and a required target_formats array;
-// GET /openapi/v1/convert/{id} returns a task object whose only result field
-// is model_urls, one URL per requested format (no thumbnail, no textures).
+// GET /openapi/v2/tasks/{id} returns a task object whose output holds
+// model_urls, one URL per requested format (no thumbnail; #944).
 // The request goes out from the default Catalog declaration, as Remesh's does.
 func TestDefaultConvertWireContract(t *testing.T) {
 	c, err := catalog.LoadDefault()
@@ -33,7 +33,7 @@ func TestDefaultConvertWireContract(t *testing.T) {
 		name, input, sourceField, sourceValue string
 	}{
 		{"task", `{"source_task":"task-local"}`, "input_task_id", "remote-delivered-model"},
-		{"asset", `{"source_asset":"asset-model"}`, "model_url", "data:application/octet-stream;base64," + base64.StdEncoding.EncodeToString(modelBytes)},
+		{"asset", `{"source_asset":"asset-model"}`, "model_url", "data:model/gltf-binary;base64," + base64.StdEncoding.EncodeToString(modelBytes)},
 	} {
 		t.Run(tc.name, func(t *testing.T) {
 			offering, input, err := c.Normalize(generation.FormatConversion, "meshy/processing/convert", json.RawMessage(tc.input))
@@ -43,7 +43,7 @@ func TestDefaultConvertWireContract(t *testing.T) {
 			posts, gets := 0, 0
 			upstream := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 				switch {
-				case r.Method == http.MethodPost && r.URL.Path == "/openapi/v1/convert":
+				case r.Method == http.MethodPost && r.URL.Path == "/openapi/v2/convert":
 					posts++
 					var body map[string]any
 					if err := json.NewDecoder(r.Body).Decode(&body); err != nil {
@@ -53,15 +53,18 @@ func TestDefaultConvertWireContract(t *testing.T) {
 						t.Errorf("convert body = %#v; want only %s and the six target_formats", body, tc.sourceField)
 					}
 					_ = json.NewEncoder(w).Encode(map[string]string{"result": "convert-created"})
-				case r.Method == http.MethodGet && r.URL.Path == "/openapi/v1/convert/convert-created":
+				case r.Method == http.MethodGet && r.URL.Path == "/openapi/v2/tasks/convert-created":
 					gets++
 					// The documented task object, as Retrieve returns it.
 					_ = json.NewEncoder(w).Encode(map[string]any{
 						"id": "convert-created", "type": "convert", "status": "SUCCEEDED", "progress": 100,
-						"model_urls": map[string]string{
-							"glb": "https://assets.meshy.ai/c/model.glb?Expires=1", "fbx": "https://assets.meshy.ai/c/model.fbx?Expires=1",
-							"obj": "https://assets.meshy.ai/c/model.obj?Expires=1", "usdz": "https://assets.meshy.ai/c/model.usdz?Expires=1",
-							"stl": "https://assets.meshy.ai/c/model.stl?Expires=1", "3mf": "https://assets.meshy.ai/c/model.3mf?Expires=1",
+						"output": map[string]any{
+							"model_urls": map[string]string{
+								"glb": "https://assets.meshy.ai/c/model.glb?Expires=1", "fbx": "https://assets.meshy.ai/c/model.fbx?Expires=1",
+								"obj": "https://assets.meshy.ai/c/model.obj?Expires=1", "usdz": "https://assets.meshy.ai/c/model.usdz?Expires=1",
+								"stl": "https://assets.meshy.ai/c/model.stl?Expires=1", "3mf": "https://assets.meshy.ai/c/model.3mf?Expires=1",
+							},
+							"texture_urls": []any{},
 						},
 						"created_at": 1699999999000, "started_at": 1700000000000, "finished_at": 1700000001000,
 						"task_error": nil, "consumed_credits": 1,
