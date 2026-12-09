@@ -1,6 +1,6 @@
 'use client';
 
-import { ImagePlus, Paperclip } from 'lucide-react';
+import { Ban, ImagePlus, Paperclip, Replace } from 'lucide-react';
 import { useEffect, useRef, useState, useSyncExternalStore, type RefObject } from 'react';
 import { toast } from 'sonner';
 
@@ -9,8 +9,8 @@ import { schemaText } from '@/lib/product-schema';
 import { cn } from '@/lib/utils';
 import { selectionForSession } from '@/lib/workspace/session-scope';
 import {
-  dropZoneAt, getBoardDropTarget, getChatDropTarget, isExternalFileDrag, routeDroppedFiles, subscribeDropTargets,
-  unsupportedDropText, type DropZone,
+  dropZoneAt, getBoardDropTarget, getChatDropTarget, isOutsideFileDrag, localDropReceiverAt, notePageDragEnd, notePageDragStart,
+  routeDroppedFiles, subscribeDropTargets, unsupportedDropText, type DropZone, type LocalDropReceiver,
 } from '@/lib/workspace/window-drop';
 import { useChatStore } from '@/store/chat-store';
 import { useWorkspaceStore, type CurrentObject } from '@/store/workspace-store';
@@ -37,6 +37,17 @@ function stageShowsModel(currentObject: CurrentObject | null, sessionId: string 
   return selectionForSession(currentObject, sessionId)?.kind === 'model';
 }
 
+// The icon of a declared intent: replacing a view, refusing (a field that is unavailable), else filling a picture field.
+const INTENT_ICONS: Record<string, typeof Paperclip> = {
+  'ui.studio.three_view.drop_replace_intent': Replace,
+  'ui.studio.window_drop.field_disabled_intent': Ban,
+};
+
+function sameReceiver(a: LocalDropReceiver | null, b: LocalDropReceiver | null): boolean {
+  if (a === null || b === null) return a === b;
+  return a.intent === b.intent && a.rect.left === b.rect.left && a.rect.top === b.rect.top && a.rect.width === b.rect.width && a.rect.height === b.rect.height;
+}
+
 /** The two receivers' state as one comparable string: the chat absent (no session), locked or open, and whether a canvas is mounted. */
 function targetsSnapshot(): string {
   const chat = getChatDropTarget();
@@ -52,19 +63,19 @@ function targetsSnapshot(): string {
  * image upload fields): a drop one of them already took is `defaultPrevented` and is left alone, so nothing is
  * dispatched twice. Only the drops it takes itself are split here, pictures to the receiver of the area under
  * the pointer and the rest reported. Pointer events of the app are untouched (the layer is `pointer-events-none`).
+ *
+ * #1012: a local receiver that takes a drop of its own (a replaceable three-view slot, a picture field) declares it
+ * with `data-drop-intent` (see `window-drop.ts`). While the pointer is over one, the layer outlines it and says what
+ * releasing there does instead of marking the two areas, so the hint never promises an attachment the receiver
+ * will not make.
  */
 export function WindowDropLayer({ chatSlot }: { chatSlot: RefObject<HTMLElement | null> }) {
   const { schema } = useProductSchema();
-  const [state, setState] = useState<{ zone: DropZone; chatRight: number | null } | null>(null);
+  const [state, setState] = useState<{ zone: DropZone; chatRight: number | null; receiver: LocalDropReceiver | null } | null>(null);
   const targets = useSyncExternalStore(subscribeDropTargets, targetsSnapshot, targetsSnapshot);
   const sessionId = useChatStore((store) => store.activeSessionId);
   const stageModel = useWorkspaceStore((store) => stageShowsModel(store.currentObject, sessionId));
   const idle = useRef<number | null>(null);
-  // A drag that started in the page (an image or link of the app) is not one from outside, even when the browser
-  // lists `Files` for it (Chromium does for a dragged <img>); outside drags send no `dragstart` to the page. The
-  // source is kept rather than a flag: its `dragend` is not seen here once it left the document (a list
-  // re-rendered under the drag), and a flag left set would let every later outside drop open the file.
-  const dragSource = useRef<Node | null>(null);
   const schemaRef = useRef(schema);
   schemaRef.current = schema;
 
@@ -76,9 +87,10 @@ export function WindowDropLayer({ chatSlot }: { chatSlot: RefObject<HTMLElement 
     const hide = () => { clearIdle(); setState(null); };
     const measure = () => chatSlot.current?.getBoundingClientRect().right ?? null;
 
-    const external = (event: DragEvent) => !dragSource.current?.isConnected && isExternalFileDrag(event.dataTransfer?.types);
-    const onDragStart = (event: DragEvent) => { dragSource.current = event.target instanceof Node ? event.target : null; };
-    const onDragEnd = () => { dragSource.current = null; hide(); };
+    // Which drags are outside files (and not an in-page drag the browser lists `Files` for) is shared with the local receivers.
+    const external = (event: DragEvent) => isOutsideFileDrag(event.dataTransfer?.types);
+    const onDragStart = (event: DragEvent) => { notePageDragStart(event.target); };
+    const onDragEnd = () => { notePageDragEnd(); hide(); };
 
     const onDragOver = (event: DragEvent) => {
       if (!external(event)) return;
@@ -88,7 +100,11 @@ export function WindowDropLayer({ chatSlot }: { chatSlot: RefObject<HTMLElement 
       if (event.dataTransfer) event.dataTransfer.dropEffect = 'copy';
       const chatRight = measure();
       const zone = dropZoneAt(event.clientX, chatRight);
-      setState((current) => (current && current.zone === zone && current.chatRight === chatRight ? current : { zone, chatRight }));
+      // #1012: over a receiver that says what a drop on it does (a replaceable view, a picture field), that is shown
+      // instead of the two areas: the drop is theirs, so the hint must not promise the attachment or the canvas.
+      const receiver = localDropReceiverAt(event.target);
+      setState((current) => (current && current.zone === zone && current.chatRight === chatRight && sameReceiver(current.receiver, receiver)
+        ? current : { zone, chatRight, receiver }));
       clearIdle();
       idle.current = window.setTimeout(hide, DRAGOVER_IDLE_MILLISECONDS);
     };
@@ -101,7 +117,7 @@ export function WindowDropLayer({ chatSlot }: { chatSlot: RefObject<HTMLElement 
     const onDrop = (event: DragEvent) => {
       hide();
       const fromOutside = external(event);
-      dragSource.current = null;
+      notePageDragEnd();
       if (!fromOutside) return;
       // A local receiver took it (composer, canvas, a three-view slot, an image field): it is theirs.
       if (event.defaultPrevented) return;
@@ -146,10 +162,34 @@ export function WindowDropLayer({ chatSlot }: { chatSlot: RefObject<HTMLElement 
       document.removeEventListener('dragend', onDragEnd);
       document.removeEventListener('keydown', onKeyDown);
       clearIdle();
+      // The recorded source is shared now (#1012); a layer that goes away can no longer see its `dragend`.
+      notePageDragEnd();
     };
   }, [chatSlot]);
 
   if (!state) return null;
+  if (state.receiver) {
+    const { intent, rect } = state.receiver;
+    const IntentIcon = INTENT_ICONS[intent] ?? ImagePlus;
+    return (
+      // A local receiver is under the pointer: outline it and say what releasing there does, nothing else.
+      <div aria-hidden="true" data-testid="window-drop-layer" className="pointer-events-none fixed inset-0 z-blocking">
+        <div
+          data-testid="window-drop-intent-outline"
+          style={{ left: rect.left, top: rect.top, width: rect.width, height: rect.height }}
+          className="absolute box-border rounded-md border-2 border-dashed border-primary bg-primary/20"
+        />
+        <div
+          data-testid="window-drop-intent"
+          style={{ left: rect.left + rect.width / 2, top: rect.top + rect.height / 2 }}
+          className="absolute flex -translate-x-1/2 -translate-y-1/2 items-center gap-1.5 whitespace-nowrap rounded-xl bg-popover px-3 py-1.5 text-xs font-semibold text-popover-foreground shadow-lg ring-1 ring-primary"
+        >
+          <IntentIcon aria-hidden className="size-4 text-primary" />
+          {schemaText(schema, intent)}
+        </div>
+      </div>
+    );
+  }
   const [chatState, boardState] = targets.split('|');
   const boardMounted = boardState === 'board';
   // What a drop that ends up in the chat does: nothing without a session, nothing while locked, else it attaches.

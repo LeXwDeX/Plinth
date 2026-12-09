@@ -12,6 +12,7 @@ import { UnavailableNotice } from '@/components/ui/unavailable-notice';
 import { unavailableLabel } from '@/lib/unavailable';
 import { formatSizeLimit } from '@/lib/size-text';
 import type { ProductSchema } from '@/lib/product-schema';
+import { dropIntent, isOutsideFileDrag } from '@/lib/workspace/window-drop';
 
 /**
  * The formats an upload control states for the parameter it fills (#329 follow-up): the media types the Schema
@@ -149,6 +150,8 @@ export function ImageUpload({
 
   const handleDragOver = useCallback(
     (e: React.DragEvent) => {
+      // #1012: an in-app card or text drag is neither taken nor highlighted; only a file from outside is.
+      if (!isOutsideFileDrag(e.dataTransfer?.types)) return;
       e.preventDefault();
       if (!uploadDisabled) setIsDragging(true);
     },
@@ -162,8 +165,10 @@ export function ImageUpload({
 
   const handleDrop = useCallback(
     (e: React.DragEvent) => {
-      e.preventDefault();
       setIsDragging(false);
+      // #1012: like dragover, only a file from outside is taken; an in-app drag an ancestor let through stays theirs.
+      if (!isOutsideFileDrag(e.dataTransfer?.types)) return;
+      e.preventDefault();
       if (e.dataTransfer.files.length === 0) return;
       if (uploadDisabled) {
         // #954: taken, so the browser does not open the file, and said, so the drop is not silently lost.
@@ -202,6 +207,9 @@ export function ImageUpload({
       <button
         type="button"
         onClick={() => !uploadDisabled && inputRef.current?.click()}
+        // #1012: tells the window-wide layer what releasing here does. A disabled field still takes the drop (and says
+        // it was not added), so it declares that instead of leaving the layer to promise an attachment.
+        {...dropIntent(uploadDisabled ? 'ui.studio.window_drop.field_disabled_intent' : 'ui.studio.window_drop.field_intent')}
         onDragOver={handleDragOver}
         onDragLeave={handleDragLeave}
         onDrop={handleDrop}

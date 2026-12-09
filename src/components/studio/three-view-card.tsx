@@ -15,7 +15,7 @@ import { safeAssetURL } from '@/lib/core/tasks/asset-url-rewriter';
 import { formatSchemaText, schemaCountMessage, schemaText, type ProductSchema } from '@/lib/product-schema';
 import { unavailableLabel } from '@/lib/unavailable';
 import { taskAssetRoute } from '@/lib/workspace/model-formats';
-import { routeDroppedFiles, unsupportedDropText } from '@/lib/workspace/window-drop';
+import { dropIntent, isOutsideFileDrag, routeDroppedFiles, unsupportedDropText } from '@/lib/workspace/window-drop';
 import {
   fourViewRequested, groupMultiview, groupProgress, multiviewPickState, multiviewWaitKey, pickMultiviewModel, remainingCredits, remainingSlots, slotAction, slotReplaceable, threeViewAutoContinuing,
   type MultiviewModel, type ThreeViewGroup, type ThreeViewSlot,
@@ -50,12 +50,20 @@ function SlotThumb({ src, status, label, onDropFiles }: {
   const [failed, setFailed] = useState(false);
   const [over, setOver] = useState(false);
   const working = status === 'starting' || status === 'running';
+  // #1012: only a file dragged in from outside is answered (an in-app card or text drag is neither highlighted nor
+  // taken), and the window-wide layer is told what releasing here does (`dropIntent`) so its hint matches the result.
   const drop = onDropFiles ? {
-    onDragOver: (event: DragEvent) => { event.preventDefault(); setOver(true); },
+    ...dropIntent('ui.studio.three_view.drop_replace_intent'),
+    onDragOver: (event: DragEvent) => {
+      if (!isOutsideFileDrag(event.dataTransfer?.types)) return;
+      event.preventDefault();
+      setOver(true);
+    },
     onDragLeave: () => setOver(false),
     onDrop: (event: DragEvent) => {
-      event.preventDefault();
       setOver(false);
+      if (!isOutsideFileDrag(event.dataTransfer?.types)) return;
+      event.preventDefault();
       // The drop is taken here (preventDefault), so the window-wide layer leaves it alone: everything it carried is answered below.
       const files = Array.from(event.dataTransfer.files ?? []);
       if (files.length > 0) onDropFiles(files);
