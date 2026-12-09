@@ -17,7 +17,7 @@ func TestSplatEnabledAndRepresentationIsolated(t *testing.T) {
 		t.Fatal(err)
 	}
 	o, ok := c.Get("tripo/image-to-splat")
-	if !ok || !o.Enabled || o.Default || o.Capability != schema.ImageToSplat || o.EstimatedCredits != 30 {
+	if !ok || !o.Enabled || o.Default || o.Capability != schema.ImageToSplat || o.EstimatedCredits != 0 || o.NativePricing == nil || o.NativePricing.BaseAmount != "30" {
 		t.Fatalf("invalid Splat offering: %+v", o)
 	}
 	if err = tripo.ValidateOffering(o); err != nil {

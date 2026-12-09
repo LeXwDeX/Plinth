@@ -60,8 +60,9 @@ const (
 //   - texture 10 (fast and standard), 20 (HD), 30 (8K); segmentation 40; completion 50,
 //     30 for quick_cap; Smart Segmentation 85 (image) or 55 (model), as captured;
 //     retarget 10 per animation; image to multiview 10; edit multiview 5 per edited
-//     image. Image to splat has no published price: 30 credits is what the real task
-//     of 2026-11-24 reported from its first poll on (#577).
+//     image. Image to splat 30 per generation: the real task of 2026-11-24 reported
+//     it from its first poll on (#577), and the Image-to-Splat endpoint page states a
+//     fixed 30 credits per generation (#626; the pricing page has no Splat row).
 //
 // The real round of 2026-11-24 (#577) reported every one of these for the requests it
 // sent: text 10 (geometry only) and 60 (extreme PBR texture, detailed geometry), image

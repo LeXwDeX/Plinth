@@ -570,6 +570,7 @@
 - 样本：`internal/testutil/fakeupstream/tripo/v3/testdata/tripo-v3-smartsegment-model.candidate.json`（2026-10-29，captured，app_revision `unknown`，catalog_revision `unknown`）
 - 样本：`internal/testutil/fakeupstream/tripo/v3/testdata/evidence-305-rig-convert.candidate.json`（2026-11-16，captured，app_revision `unknown`，catalog_revision `unknown`）
 - 样本：`internal/testutil/fakeupstream/tripo/v3/testdata/evidence-577-real-round.candidate.json`（2026-11-24，captured，app_revision `b705f2032096c5c90cbbd180ead4f592dbf6b4ee`，catalog_revision `unknown`）
+- 备注：#626（Catalog revision 2026-12-09.626.1）：tripo/format-conversion/uploaded-glb-to-stl（file_token 的 STL，5）与 tripo/image-to-splat（30）的 native_pricing 基础价取自这里的真实回显（2026-11-24，evidence-577-real-round）；定价页的 Format Convert (Basic) 为 $0.05 与 5 一致，定价页没有 Splat 价格行（2026-12-09 复读），但 Image-to-Splat 端点页（https://developers.tripo3d.ai/en/docs/generation-image-to-splat，2026-12-09 读取）写明每次固定 30 credits，与真实回显一致。
 
 #### `tripo-v3/pricing-table` · pricing · constructed
 
@@ -577,10 +578,11 @@
 - 行为：未观测的参数组合（P 系列、其他纹理档位、quad 等）按官方价格表计价（billing.go）；降面按 model 计价：v3.0 三角面 35、v3.0 quad 40、v2.0 30（省略 model 即 v2.0）、v1.0 10（#579，此前一律 35）。
 - 依据：https://developers.tripo3d.ai/en/pricing（Pricing）
 - 依据：https://developers.tripo3d.ai/en/docs/mesh-decimate（Mesh decimate：model 默认 v2.0 与各版本积分，2026-11-25 复核（#579））
+- 依据：https://developers.tripo3d.ai/en/docs/generation-image-to-splat（Image-to-Splat：每次固定 30 credits，2026-12-09 复核（#626））
 - 依据：https://developers.tripo3d.ai/en/pricing（Pricing：Retopology 四行（v3.0 Triangle 35、v3.0 Quad 40、v2.0 Smart 30、v1.0 Basic 10），2026-11-25 复核（#579））
 - 核对日期：2026-12-04
 - 没有真实样本的原因：只有 pricing-observed 所列组合被真实扣费过；P2 价格从未观测
-- 备注：2026-11-25 复核：真实样本只有 v3.0 三角面 35（2026-11-24，#577），与文档一致；v2.0、v1.0 与 v3.0 quad 的价格只来自文档。image-to-splat 的 30 积分是 2026-11-24 真实任务报的值，价格页没有 splat 价格，文档无法确认。其余已列价格与价格页一致。 2026-12-04 复核（#837）：定价页（H 文生 10/20、图生与多视图 20/30、加价 HD +10、8K +20、详细几何 +20、quad +5、smart_low_poly +10、generate_parts +20，转换、降面、纹理、分割、补全、绑骨、重定向、图转多视图、编辑多视图各行）与 v3.1、P2 模型页（P2 100/110/120/130）逐项核对，与 billing.go 一致，无需改价；fast 贴图与 standard 同价。页面没有列 P1 基础价与 P2 quad 是否加价，fake 对 P1 不报价、P2 quad 不加价。定价页另有 Smart UV（20）与 Splat 的 30 没有价格行：Smart UV 的端点 /mesh/uv Plinth 未接入，不铺路由。
+- 备注：2026-11-25 复核：真实样本只有 v3.0 三角面 35（2026-11-24，#577），与文档一致；v2.0、v1.0 与 v3.0 quad 的价格只来自文档。image-to-splat 的 30 积分是 2026-11-24 真实任务报的值，价格页没有 splat 价格，文档无法确认。其余已列价格与价格页一致。 2026-12-04 复核（#837）：定价页（H 文生 10/20、图生与多视图 20/30、加价 HD +10、8K +20、详细几何 +20、quad +5、smart_low_poly +10、generate_parts +20，转换、降面、纹理、分割、补全、绑骨、重定向、图转多视图、编辑多视图各行）与 v3.1、P2 模型页（P2 100/110/120/130）逐项核对，与 billing.go 一致，无需改价；fast 贴图与 standard 同价。页面没有列 P1 基础价与 P2 quad 是否加价，fake 对 P1 不报价、P2 quad 不加价。定价页另有 Smart UV（20）与 Splat 的 30 没有价格行：Smart UV 的端点 /mesh/uv Plinth 未接入，不铺路由。 2026-12-09 复核（#626）：定价页仍没有 Splat 价格行，但 Image-to-Splat 端点页（https://developers.tripo3d.ai/en/docs/generation-image-to-splat）写明每次固定 30 credits，与 2026-11-24 的真实回显一致，上文“文档无法确认”不再成立；见 tripo-v3/pricing-observed 备注。
 
 #### `tripo-v3/retarget-pricing` · pricing · constructed
 

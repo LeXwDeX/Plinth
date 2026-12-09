@@ -15,6 +15,7 @@ import (
 	"unicode"
 	"unicode/utf8"
 
+	"github.com/LeXwDeX/Plinth/internal/catalog"
 	"github.com/LeXwDeX/Plinth/internal/generation"
 	"github.com/LeXwDeX/Plinth/internal/providers/httpjson"
 	"github.com/LeXwDeX/Plinth/internal/schema"
@@ -145,7 +146,7 @@ func strictUploadedJSON(raw []byte, target any) error {
 }
 func uploadedConversionInput(offering generation.Offering, raw json.RawMessage) (generation.Parameter, string, string, string, error) {
 	var input map[string]json.RawMessage
-	if strictUploadedJSON(raw, &input) != nil || len(input) != 2 || len(offering.Parameters) != 2 || offering.Cost == nil {
+	if strictUploadedJSON(raw, &input) != nil || len(input) != 2 || len(offering.Parameters) != 2 || (offering.Cost == nil && offering.NativePricing == nil) {
 		return generation.Parameter{}, "", "", "", uploadedInputError()
 	}
 	var source generation.Parameter
@@ -170,8 +171,21 @@ func uploadedConversionInput(offering generation.Offering, raw json.RawMessage) 
 			continue
 		}
 		var fixed string
-		if parameter.Name != offering.Cost.FormatParameter || parameter.Type != "select" || !parameter.Fixed || parameter.WireName != "format" || json.Unmarshal(parameter.Default, &fixed) != nil || json.Unmarshal(input[parameter.Name], &selected) != nil || selected != fixed {
+		// A task frozen before #626 carries the legacy cost declaration that names
+		// the format parameter; a natively priced Offering identifies it by its
+		// fixed select that maps to the wire field "format".
+		if (offering.Cost != nil && parameter.Name != offering.Cost.FormatParameter) || parameter.Type != "select" || !parameter.Fixed || parameter.WireName != "format" || json.Unmarshal(parameter.Default, &fixed) != nil || json.Unmarshal(input[parameter.Name], &selected) != nil || selected != fixed {
 			return generation.Parameter{}, "", "", "", uploadedInputError()
+		}
+		// The legacy planner also required the value among the select's options
+		// (conversionFormatDeclared); the native path keeps that check with the
+		// same non-ambiguous rejection.
+		declared := false
+		for _, option := range parameter.Options {
+			declared = declared || option.Value == selected
+		}
+		if !declared {
+			return generation.Parameter{}, "", "", "", failure(generation.FailureRejected, false, "目标格式不在供给项声明的可选范围内")
 		}
 		wire = selected
 		if mapping, ok := parameter.WireValues[selected]; ok && json.Unmarshal(mapping, &wire) != nil {
@@ -183,11 +197,30 @@ func uploadedConversionInput(offering generation.Offering, raw json.RawMessage) 
 	}
 	var values map[string]any
 	_ = json.Unmarshal(raw, &values)
-	if err := planConversionDispatch(offering, values); err != nil {
+	if err := planUploadedConversionDispatch(offering, values); err != nil {
 		return generation.Parameter{}, "", "", "", err
 	}
 	return source, id, selected, wire, nil
 }
+
+// planUploadedConversionDispatch is the pre-send cost and consent check of an
+// uploaded-GLB conversion. A natively priced Offering re-evaluates its frozen
+// native price (a flat one: no extra, no consent); a task frozen with the legacy
+// cost declaration keeps the shared planner.
+func planUploadedConversionDispatch(offering generation.Offering, input map[string]any) error {
+	if offering.NativePricing == nil {
+		return planConversionDispatch(offering, input)
+	}
+	normalized, err := json.Marshal(input)
+	if err != nil {
+		return failure(generation.FailureInternal, false, "编码转换输入失败")
+	}
+	if _, err := catalog.AuthorizeExtraCredits(offering, normalized); err != nil {
+		return failure(generation.FailureRejected, false, err.Error())
+	}
+	return nil
+}
+
 func uploadedRequiredOutput(offering generation.Offering) (generation.AssetRequirement, error) {
 	if len(offering.Outputs) != 1 {
 		return generation.AssetRequirement{}, uploadedProtocolError()

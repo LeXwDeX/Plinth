@@ -125,6 +125,11 @@ func TestSplatAgentScalarInputApprovalAndPublicReceipt(t *testing.T) {
 			if input["image"] != strings.TrimPrefix(command.History[0].ImageURLs[0], "/inputs/") || input["model_seed"] != float64(42) || len(input) != 2 {
 				t.Fatalf("frozen input=%s", prepared.NormalizedInput)
 			}
+			// #626: the step freezes Tripo's own unit (flat 30, no extra part to
+			// consent to), not a legacy estimate; the card the person decides carries it.
+			if q := prepared.NativeQuote; q == nil || q.Unit != "tripo.credit" || q.BaseAmount != "30" || q.ExtraAmount != "0" || q.TotalAmount != "30" || prepared.EstimatedCredits != 0 {
+				t.Fatalf("frozen Splat quote = %+v (legacy %d)", prepared.NativeQuote, prepared.EstimatedCredits)
+			}
 			grant, err := repo.GetExecutionGrant(ctx, "owner-a", op.GrantRequestID)
 			if err != nil {
 				t.Fatal(err)
@@ -134,6 +139,9 @@ func TestSplatAgentScalarInputApprovalAndPublicReceipt(t *testing.T) {
 					t.Fatalf("manual result=%+v grant=%+v submits=%d", result, grant, gateway.submitCount)
 				}
 			} else {
+				if q := gateway.submittedQuote; q == nil || q.Unit != "tripo.credit" || q.TotalAmount != "30" {
+					t.Fatalf("auto submit carried quote %+v, want the frozen tripo.credit 30", q)
+				}
 				if gateway.submitCount != 1 || result.TaskID != "accepted-agent-task" || len(result.ImageURLs) != 0 || len(observations) == 0 || observations[0].ApprovalSource != "policy" {
 					t.Fatalf("auto result=%+v observations=%+v submits=%d", result, observations, gateway.submitCount)
 				}
