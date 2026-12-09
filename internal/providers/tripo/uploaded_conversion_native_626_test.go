@@ -63,3 +63,23 @@ func TestUploadedConversionNativePriceStillPinsTheFixedFormat626(t *testing.T) {
 		t.Fatalf("a non-STL request was dispatched (%v)", err)
 	}
 }
+
+// The fixed format must also be among the select's declared options, as the
+// legacy planner required (conversionFormatDeclared); otherwise nothing is sent.
+func TestUploadedConversionNativePriceRequiresADeclaredOption626(t *testing.T) {
+	product, _ := catalog.LoadDefault()
+	offering, _ := product.Get("tripo/format-conversion/uploaded-glb-to-stl")
+	parameters := append([]generation.Parameter(nil), offering.Parameters...)
+	for i := range parameters {
+		if parameters[i].Name == "format" {
+			parameters[i].Options = nil
+		}
+	}
+	offering.Parameters = parameters
+	f := uploadedConversionFixtureFor(t, offering, "")
+	cp := &recordingCheckpointer{}
+	if _, err := f.adapter.Start(generation.WithDispatchCheckpointer(context.Background(), cp), f.request); err == nil ||
+		f.inputs.opens.Load() != 0 || f.uploads.Load() != 0 || f.converts.Load() != 0 || cp.count() != 0 {
+		t.Fatalf("a format outside the declared options was dispatched (%v)", err)
+	}
+}

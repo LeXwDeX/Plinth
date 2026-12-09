@@ -380,7 +380,7 @@ Schema 的 `application.model_delivery.conversions` 是“失败转换可否本�
 
 模型来源选文件时，必需产物先于附带产物（#326，`generation.PrimaryModelAsset`）：Offering `outputs` 里最低数为 0 的前缀槽位（如 Meshy Rigging 的 `basic_animations.`）交付的文件不会被当作结果的主模型，即使上游把它们排在前面；变体名不在 `source_variant_preference` 里的 GLB（如 `rigged_character_glb_url`）按 `glb` 排名。处理计划从第二步起从上一步结果选文件也用这份 `source_variant_preference`（`catalog.ProcessingSourcePreference`，#334），不再按上游排在前面的文件（如 Meshy 绑骨的 FBX）绑定。Provider 的结果字段名只留在资产变体里，Agent 工具结果与说明文字只用 `model_delivery` 的公开格式 ID（`ModelDeliverySchema.FormatOf`）。上游作业的年龄从持有该作业的任务算起：#295 重新取回的结果按其来源任务的创建时间；一个点名某任务的后续步骤以 `source_expired` 失败后，该任务的作业视为已失效（#326）。规则与验证见 `docs/architecture.md`「结果的主模型与做不了的前置步骤」。
 
-上传 GLB→STL 是独立窄 Offering：`native_only=true`、固定 STL、基础估算 5 积分、不开放高级选项、最多一次 Attempt。按当前官方 [文件接口](https://developers.tripo3d.ai/en/docs/files) 上传实际字节后，Adapter 使用私有 token 请求转换；官方 [定价](https://developers.tripo3d.ai/en/pricing) 的基本转换与高级选项计价不同，Schema 估算不冒充预报价或实际扣款。 自由模式转换工具通过 `cost.format_parameter` 与参数映射识别目标格式；如果调用者给出的格式与所选 Offering 的固定值不一致，在 Prepare 前拒绝，不静默替换，也不改选收费入口。
+上传 GLB→STL 是独立窄 Offering：`native_only=true`、固定 STL、按 `native_pricing` 的固定基础价 5 `tripo.credit` 计价（#626，提交时冻结）、不开放高级选项、最多一次 Attempt。按当前官方 [文件接口](https://developers.tripo3d.ai/en/docs/files) 上传实际字节后，Adapter 使用私有 token 请求转换；官方 [定价](https://developers.tripo3d.ai/en/pricing) 的基本转换与高级选项计价不同，Schema 的原生报价不冒充上游实际扣款。 自由模式转换工具通过 `cost.format_parameter` 与参数映射识别目标格式；如果调用者给出的格式与所选 Offering 的固定值不一致，在 Prepare 前拒绝，不静默替换，也不改选收费入口。
 
 连接 Base URL 含 API 版本路径（默认 `/v3`），三个 Offering 端点分别声明 `files`、`models/convert`、`tasks/{task_id}`。端点只表达相对路径；版本或网关前缀由连接提供。回归直接加载默认 Catalog，再以带 `/v3` 的 Base URL 验证真实请求路径与上传字节，避免手写测试 Offering 掩盖配置拼接错误。Offering 修订变更只用于新准备，旧 Task 的冻结端点及失败证据保留。
 

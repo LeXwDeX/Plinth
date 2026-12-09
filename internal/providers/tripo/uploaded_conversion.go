@@ -177,6 +177,15 @@ func uploadedConversionInput(offering generation.Offering, raw json.RawMessage) 
 		if (offering.Cost != nil && parameter.Name != offering.Cost.FormatParameter) || parameter.Type != "select" || !parameter.Fixed || parameter.WireName != "format" || json.Unmarshal(parameter.Default, &fixed) != nil || json.Unmarshal(input[parameter.Name], &selected) != nil || selected != fixed {
 			return generation.Parameter{}, "", "", "", uploadedInputError()
 		}
+		// The legacy planner also required the value among the select's options
+		// (conversionFormatDeclared); the native path keeps that check.
+		declared := false
+		for _, option := range parameter.Options {
+			declared = declared || option.Value == selected
+		}
+		if !declared {
+			return generation.Parameter{}, "", "", "", uploadedInputError()
+		}
 		wire = selected
 		if mapping, ok := parameter.WireValues[selected]; ok && json.Unmarshal(mapping, &wire) != nil {
 			return generation.Parameter{}, "", "", "", uploadedProtocolError()

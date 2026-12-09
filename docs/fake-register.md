@@ -581,7 +581,7 @@
 - 依据：https://developers.tripo3d.ai/en/pricing（Pricing：Retopology 四行（v3.0 Triangle 35、v3.0 Quad 40、v2.0 Smart 30、v1.0 Basic 10），2026-11-25 复核（#579））
 - 核对日期：2026-12-04
 - 没有真实样本的原因：只有 pricing-observed 所列组合被真实扣费过；P2 价格从未观测
-- 备注：2026-11-25 复核：真实样本只有 v3.0 三角面 35（2026-11-24，#577），与文档一致；v2.0、v1.0 与 v3.0 quad 的价格只来自文档。image-to-splat 的 30 积分是 2026-11-24 真实任务报的值，价格页没有 splat 价格，文档无法确认。其余已列价格与价格页一致。 2026-12-04 复核（#837）：定价页（H 文生 10/20、图生与多视图 20/30、加价 HD +10、8K +20、详细几何 +20、quad +5、smart_low_poly +10、generate_parts +20，转换、降面、纹理、分割、补全、绑骨、重定向、图转多视图、编辑多视图各行）与 v3.1、P2 模型页（P2 100/110/120/130）逐项核对，与 billing.go 一致，无需改价；fast 贴图与 standard 同价。页面没有列 P1 基础价与 P2 quad 是否加价，fake 对 P1 不报价、P2 quad 不加价。定价页另有 Smart UV（20）与 Splat 的 30 没有价格行：Smart UV 的端点 /mesh/uv Plinth 未接入，不铺路由。
+- 备注：2026-11-25 复核：真实样本只有 v3.0 三角面 35（2026-11-24，#577），与文档一致；v2.0、v1.0 与 v3.0 quad 的价格只来自文档。image-to-splat 的 30 积分是 2026-11-24 真实任务报的值，价格页没有 splat 价格，文档无法确认。其余已列价格与价格页一致。 2026-12-04 复核（#837）：定价页（H 文生 10/20、图生与多视图 20/30、加价 HD +10、8K +20、详细几何 +20、quad +5、smart_low_poly +10、generate_parts +20，转换、降面、纹理、分割、补全、绑骨、重定向、图转多视图、编辑多视图各行）与 v3.1、P2 模型页（P2 100/110/120/130）逐项核对，与 billing.go 一致，无需改价；fast 贴图与 standard 同价。页面没有列 P1 基础价与 P2 quad 是否加价，fake 对 P1 不报价、P2 quad 不加价。定价页另有 Smart UV（20）与 Splat 的 30 没有价格行：Smart UV 的端点 /mesh/uv Plinth 未接入，不铺路由。 2026-12-09 复核（#626）：定价页仍没有 Splat 价格行，但 Image-to-Splat 端点页（https://developers.tripo3d.ai/en/docs/generation-image-to-splat）写明每次固定 30 credits，与 2026-11-24 的真实回显一致，上文“文档无法确认”不再成立；见 tripo-v3/pricing-observed 备注。
 
 #### `tripo-v3/retarget-pricing` · pricing · constructed
 
