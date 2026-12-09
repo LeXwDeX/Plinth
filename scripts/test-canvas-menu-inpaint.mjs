@@ -384,7 +384,9 @@ async function inpaintChecks(engine, browser) {
     const mark = await toastMark(page);
     await inpaint.click();
     // Wait for the mask tool instead of a fixed window; on a miss the toasts below say why.
-    await page.locator('[data-testid=canvas-tool-mask][aria-pressed=true]').waitFor({ timeout: 5000 }).catch(() => {});
+    await page.locator('[data-testid=canvas-tool-mask][aria-pressed=true]').waitFor({ timeout: 5000 }).catch((error) => {
+      if (error?.name !== 'TimeoutError') throw error;
+    });
     const shown = await toastsSince(page, mark);
     assert(!shown.some((message) => message.includes(exportFailed)), `toast: ${shown.join(' | ')}`);
     assert.equal(await maskTool.getAttribute('aria-pressed'), 'true', 'the mask tool is not on');
@@ -401,11 +403,15 @@ async function inpaintChecks(engine, browser) {
     await page.mouse.up();
     const mark = await toastMark(page);
     await inpaint.click();
-    await page.waitForTimeout(800);
+    const dialog = page.getByRole('dialog').filter({ hasText: text('ui.canvas.inpaint.title') });
+    // Wait for the dialog instead of a fixed window; on a miss the toasts below say why.
+    const opened = await dialog.waitFor({ timeout: 15000 }).then(() => true, (error) => {
+      if (error?.name === 'TimeoutError') return false;
+      throw error;
+    });
     const shown = await toastsSince(page, mark);
     assert(!shown.some((message) => message.includes(exportFailed)), `toast: ${shown.join(' | ')}`);
-    const dialog = page.getByRole('dialog').filter({ hasText: text('ui.canvas.inpaint.title') });
-    await dialog.waitFor({ timeout: 15000 });
+    assert(opened, 'the inpaint dialog did not open');
     await dialog.getByRole('button', { name: text('ui.canvas.inpaint.cancel') }).click();
     await page.keyboard.press('Escape');
     await page.click('[data-testid=canvas-tool-select]');
