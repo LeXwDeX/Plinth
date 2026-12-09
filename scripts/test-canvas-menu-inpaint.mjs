@@ -19,7 +19,10 @@
  * stays inside the window; with another tool the menu does not open.
  * #278 checks: after the version on the stage loses its layer (it was deleted) while another picture stays in the
  * artboard, 局部重绘 enters the mask tool and, with a marquee selection, opens the inpaint dialog, never saying
- * 导出失败; with nothing left in the artboard the button is off and 去背景 is off too.
+ * 导出失败 (the picture that remains is selected on the board first: #681/#705 keep the board actions off until one is);
+ * with nothing left in the artboard the button is off and 去背景 is off too.
+ * When the model picked for the session cannot inpaint, the first 局部重绘 click opens the "switch to a model that supports
+ * inpainting" dialog (`ui.canvas.mask.switch_*`); the setup accepts it (switch and paint), as a person would (#1009).
  */
 import assert from 'node:assert/strict';
 import { createRequire } from 'node:module';
@@ -141,6 +144,23 @@ async function approveIfAsked(page, done) {
     if (await done()) return;
     await page.waitForTimeout(500);
   }
+}
+
+/**
+ * 局部重绘 on a model that cannot inpaint asks first (`ui.canvas.mask.switch_title`); accepting switches the image model to
+ * one that can and enters the mask tool. Already on such a model, the mask tool opens at once and no dialog shows.
+ */
+async function acceptMaskSwitchIfAsked(page) {
+  const dialog = page.getByRole('dialog').filter({ hasText: text('ui.canvas.mask.switch_title') });
+  const maskOn = page.locator('[data-testid=canvas-tool-mask][aria-pressed=true]');
+  // Wait for whichever comes first (a slow engine may show the dialog late), not a fixed window.
+  await dialog.or(maskOn).first().waitFor({ timeout: 10000 });
+  if (!(await dialog.count())) return;
+  if (await dialog.locator('[data-testid=mask-switch-unavailable]').count()) {
+    throw new Error('局部重绘 asks to switch models, but no model that can inpaint is available');
+  }
+  await dialog.getByRole('button', { name: text('ui.canvas.mask.switch_accept') }).click();
+  await dialog.waitFor({ state: 'detached', timeout: 5000 });
 }
 
 /** The centre of the first picture layer, in page coordinates (the picture is selected by the layer panel). */
@@ -319,6 +339,8 @@ async function inpaintChecks(engine, browser) {
   // Version 2 from a real (mock) inpaint: paint a mask, describe, submit.
   await record(engine, viewport, '278 setup: a mock inpaint makes version 2', async () => {
     await inpaint.click();
+    await acceptMaskSwitchIfAsked(page);
+    await page.locator('[data-testid=canvas-tool-mask][aria-pressed=true]').waitFor({ timeout: 5000 });
     const { x, y } = await pictureCentre(page);
     await page.mouse.move(x - 40, y);
     await page.mouse.down();
@@ -347,10 +369,24 @@ async function inpaintChecks(engine, browser) {
     await rows.nth(selected).locator('button').first().click();
     await page.keyboard.press('Delete');
     await page.waitForFunction((n) => document.querySelectorAll('[data-testid=layer-row]').length === n - 1, before, { timeout: 5000 });
-    assert(!(await inpaint.isDisabled()), 'the button is off although pictures remain in the artboard');
+    // #681/#705: the picture on the stage is no longer on the board, so the board actions stay off until a picture layer is
+    // selected on the board; the person picks the picture that remains (its layer row) and 局部重绘 works on the artboard.
+    await rows.first().locator('button').first().click();
+    await rows.first().locator('button[aria-pressed=true]').first().waitFor({ timeout: 5000 });
+    const enabled = await page.waitForFunction(() => {
+      const button = document.querySelector('[data-testid=stage-inpaint]');
+      return button !== null && !button.disabled && button.getAttribute('aria-disabled') !== 'true';
+    }, null, { timeout: 5000 }).then(() => true, (error) => {
+      if (error?.name === 'TimeoutError') return false;
+      throw error;
+    });
+    assert(enabled, 'the button is off although a picture remains in the artboard and is selected');
     const mark = await toastMark(page);
     await inpaint.click();
-    await page.waitForTimeout(800);
+    // Wait for the mask tool instead of a fixed window; on a miss the toasts below say why.
+    await page.locator('[data-testid=canvas-tool-mask][aria-pressed=true]').waitFor({ timeout: 5000 }).catch((error) => {
+      if (error?.name !== 'TimeoutError') throw error;
+    });
     const shown = await toastsSince(page, mark);
     assert(!shown.some((message) => message.includes(exportFailed)), `toast: ${shown.join(' | ')}`);
     assert.equal(await maskTool.getAttribute('aria-pressed'), 'true', 'the mask tool is not on');
@@ -367,11 +403,15 @@ async function inpaintChecks(engine, browser) {
     await page.mouse.up();
     const mark = await toastMark(page);
     await inpaint.click();
-    await page.waitForTimeout(800);
+    const dialog = page.getByRole('dialog').filter({ hasText: text('ui.canvas.inpaint.title') });
+    // Wait for the dialog instead of a fixed window; on a miss the toasts below say why.
+    const opened = await dialog.waitFor({ timeout: 15000 }).then(() => true, (error) => {
+      if (error?.name === 'TimeoutError') return false;
+      throw error;
+    });
     const shown = await toastsSince(page, mark);
     assert(!shown.some((message) => message.includes(exportFailed)), `toast: ${shown.join(' | ')}`);
-    const dialog = page.getByRole('dialog').filter({ hasText: text('ui.canvas.inpaint.title') });
-    await dialog.waitFor({ timeout: 15000 });
+    assert(opened, 'the inpaint dialog did not open');
     await dialog.getByRole('button', { name: text('ui.canvas.inpaint.cancel') }).click();
     await page.keyboard.press('Escape');
     await page.click('[data-testid=canvas-tool-select]');
