@@ -2,6 +2,7 @@
 
 import { Fragment, useEffect, useId, useLayoutEffect, useRef, useState, type DragEvent, type TextareaHTMLAttributes } from 'react';
 import { Box, Frame, GitBranch, Image as ImageIcon, ImagePlus, Layers, Maximize2, Paintbrush, Send, Square, Zap } from 'lucide-react';
+import { toast } from 'sonner';
 
 import { useProductSchema } from '@/components/product-schema-provider';
 import { HarnessSummary } from '@/components/workspace/harness-summary';
@@ -31,6 +32,7 @@ import { CHAT_COMPOSER_ELEMENT_ID } from '@/lib/workspace/chat-composer';
 import { openResultDetail } from '@/components/result/result-card-parts';
 import { composerDragKind, dropFiles, insertPastedText, planComposerPaste } from '@/lib/chat/composer-input';
 import { canvasDragItem, decodeCanvasDrag, startCanvasDrag, uploadDragItem, CANVAS_ITEM_MIME } from '@/lib/workspace/canvas-drag';
+import { routeDroppedFiles, unsupportedDropText } from '@/lib/workspace/window-drop';
 import { useComposerReferenceStore } from '@/store/composer-reference-store';
 import { useWorkspaceStore } from '@/store/workspace-store';
 import { useChatStore } from '@/store/chat-store';
@@ -505,9 +507,21 @@ export function Composer({
         if (!kind) return;
         // Taken even while locked: the browser's own drop would type the card's url into the box.
         event.preventDefault();
+        if (kind === 'files') {
+          // #954: pictures attach, the rest is reported. With no open session (nothing to attach to) or a locked box
+          // the pictures are not added and the box says so instead of swallowing them.
+          routeDroppedFiles(dropFiles(event.dataTransfer.files), {
+            images: (files) => {
+              if (!activeSessionId) toast.error(schemaText(schema, 'ui.studio.window_drop.no_session'));
+              else if (disabled) toast.error(schemaText(schema, 'ui.studio.window_drop.locked'));
+              else onFiles(files);
+            },
+            rejected: (files) => { toast.error(unsupportedDropText(schema, files)); },
+          }, schema.runtime.frontend.image_upload.conversions);
+          return;
+        }
         if (disabled) return;
-        if (kind === 'card') attachCanvasItem(event.dataTransfer.getData(CANVAS_ITEM_MIME));
-        else onFiles(dropFiles(event.dataTransfer.files));
+        attachCanvasItem(event.dataTransfer.getData(CANVAS_ITEM_MIME));
       }}
     >
       {dragging ? (

@@ -111,6 +111,7 @@ import { createUncertainSendStore, newSendKey, sendSignature, sendUnderKey } fro
 import { idempotencyRefused } from '@/lib/chat/send-error-codes';
 import { activeLocale } from '@/lib/i18n/locale';
 import { groupedCount } from '@/lib/workspace/model-stats';
+import { registerChatDropTarget } from '@/lib/workspace/window-drop';
 import { releaseAllHolds, useSendQueueStore } from '@/store/send-queue-store';
 import { ChatHistorySkeleton } from '@/components/chat/chat-history-skeleton';
 import { lastReadStarted, recoverChatSession } from '@/lib/chat/session-recovery';
@@ -633,10 +634,11 @@ export function ChatColumn() {
     schema.runtime.frontend.image_upload,
   );
 
-  const attachFiles = useCallback(async (files: File[]) => {
-    if (files.length === 0) return;
+  // Resolves whether any picture was attached (#954: the window-wide drop only says "added" when one was).
+  const attachFiles = useCallback(async (files: File[]): Promise<boolean> => {
+    if (files.length === 0) return false;
     const scope = captureSessionScope();
-    if (!scope.sessionId || scope.sessionId !== activeSessionId) return;
+    if (!scope.sessionId || scope.sessionId !== activeSessionId) return false;
     const epoch = draftEpoch.current;
     beginAttachmentRead(attachmentReads, scope);
     setUploading(true);
@@ -649,7 +651,7 @@ export function ChatColumn() {
       }
       const prepared: string[] = [];
       for (const file of files.slice(0, available)) {
-        if (!isCurrentSessionScope(scope) || draftEpoch.current !== epoch) return;
+        if (!isCurrentSessionScope(scope) || draftEpoch.current !== epoch) return false;
         try {
           const picture = await prepareImageUpload(file, {
             accept: schema.chat.frontend.image_file_accept,
@@ -661,7 +663,7 @@ export function ChatColumn() {
           if (!safePreviewURL(picture)) throw new ImageUploadError('unsupported');
           prepared.push(picture);
         } catch (error) {
-          if (!isCurrentSessionScope(scope) || draftEpoch.current !== epoch) return;
+          if (!isCurrentSessionScope(scope) || draftEpoch.current !== epoch) return false;
           const code = error instanceof ImageUploadError ? error.code : 'read_failed';
           toast.error(schemaMessage(schema, `ui.form.image_upload.${code}`, {
             filename: file.name,
@@ -670,12 +672,12 @@ export function ChatColumn() {
           }));
         }
       }
-      if (!isCurrentSessionScope(scope) || draftEpoch.current !== epoch) return;
-      if (prepared.length > 0) {
-        // The same picture twice (pasted again, or a file and its copy) is attached once.
-        const next = [...new Set([...attachedImages, ...prepared])].slice(0, maximumImages);
-        setAttachedImages(next);
-      }
+      if (!isCurrentSessionScope(scope) || draftEpoch.current !== epoch) return false;
+      if (prepared.length === 0) return false;
+      // The same picture twice (pasted again, or a file and its copy) is attached once.
+      const next = [...new Set([...attachedImages, ...prepared])].slice(0, maximumImages);
+      setAttachedImages(next);
+      return true;
     } finally {
       if (endAttachmentRead(attachmentReads, scope)) setUploading(false);
     }
@@ -703,6 +705,23 @@ export function ChatColumn() {
       if (endAttachmentRead(attachmentReads, scope)) setUploading(false);
     }
   }, [activeSessionId, attachFiles, schema, setUploading]);
+
+  // #954: pictures dropped on the chat side of the window, outside the composer, attach like the composer's own
+  // drop; the column opens when it was folded to its rail so the attachment is seen. Without an open session
+  // there is nothing to attach to: no receiver is registered, so the layer's hint and the drop both say so.
+  const dropLocked = uploading || preparing;
+  useEffect(() => {
+    if (!activeSessionId) return undefined;
+    return registerChatDropTarget({
+      locked: dropLocked,
+      accept: (files) => {
+        if (useStudioStore.getState().chatCollapsed) setCollapsed(false);
+        // What was really attached: at the limit, or when no picture could be read, `attachFiles` has already
+        // said why and the layer adds no "added" notice on top.
+        return attachFiles(files);
+      },
+    });
+  }, [activeSessionId, attachFiles, dropLocked, setCollapsed]);
 
   const ui = useMemo(
     () => ({

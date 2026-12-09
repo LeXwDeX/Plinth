@@ -1,0 +1,48 @@
+import { readFileSync } from 'node:fs';
+import { describe, expect, it } from 'vitest';
+import defaultCatalog from '../../../internal/catalog/default_catalog.json';
+
+const read = (path: string) => readFileSync(new URL(path, import.meta.url), 'utf8');
+const shell = read('./studio-shell.tsx');
+const chat = read('./chat-column.tsx');
+const board = read('../workspace/workspace-canvas-board.tsx');
+const zh = defaultCatalog.application.content.messages as Record<string, string>;
+const en = defaultCatalog.application.localization.bundles.en.messages as Record<string, string>;
+
+// #954: where the window-wide drop is mounted and who receives it. The behaviour is in window-drop-layer.test.tsx and
+// composer-drop-954.test.tsx; this pins the wiring the canvas board (not renderable in jsdom) and the shell rely on.
+describe('window-wide drop wiring (#954)', () => {
+  it('mounts one layer in the studio shell, measuring the chat slot', () => {
+    expect(shell.match(/<WindowDropLayer /g)).toHaveLength(1);
+    expect(shell).toContain('<WindowDropLayer chatSlot={chatSlot} />');
+    expect(shell).toContain('ref={chatSlot}');
+  });
+
+  it('the chat column registers its attach path and reports its locked state', () => {
+    expect(chat).toContain('registerChatDropTarget({');
+    expect(chat).toContain('locked: dropLocked');
+    // The receiver hands back what was really attached, so "added" is only said when a picture was.
+    expect(chat).toContain('return attachFiles(files);');
+    expect(chat).toContain('const attachFiles = useCallback(async (files: File[]): Promise<boolean> => {');
+  });
+
+  it('the canvas board takes every outside file drop, splits it, and registers the placement for the rest of the window', () => {
+    expect(board).toContain('isExternalFileDrag(event.dataTransfer?.types)');
+    expect(board).toContain('routeDroppedFiles(event.dataTransfer?.files');
+    expect(board).toContain('registerBoardDropTarget({ accept: placeFiles })');
+    // The old filter that left a non-picture to the browser is gone.
+    expect(board).not.toContain("filter((file) => file.type.startsWith('image/'));\n      if (files.length === 0) return;\n      event.preventDefault();");
+  });
+
+  it('declares every drop text in both bundles', () => {
+    const keys = ['chat_title', 'chat_hint', 'board_title', 'board_hint', 'board_unavailable_hint', 'board_fallback',
+      'unsupported', 'unsupported_one', 'locked', 'field_disabled', 'no_session'].map((key) => `ui.studio.window_drop.${key}`);
+    for (const key of keys) {
+      expect(zh[key], key).toBeTruthy();
+      expect(en[key], key).toBeTruthy();
+    }
+    // The count texts keep their placeholders in both languages.
+    expect(zh['ui.studio.window_drop.unsupported']).toContain('{count}');
+    expect(en['ui.studio.window_drop.unsupported']).toContain('{filename}');
+  });
+});

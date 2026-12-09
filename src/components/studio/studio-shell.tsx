@@ -1,6 +1,6 @@
 'use client';
 
-import { useMemo } from 'react';
+import { useMemo, useRef } from 'react';
 
 import { RegionErrorBoundary } from '@/components/common/region-error-boundary';
 import { ConnectivityBanner } from '@/components/layout/connectivity-banner';
@@ -16,6 +16,7 @@ import { StudioTopbar } from '@/components/studio/studio-topbar';
 import { ResultDetailHost } from '@/components/result/result-detail';
 import { TaskDrawer } from '@/components/studio/task-center';
 import { VersionStrip } from '@/components/studio/version-strip';
+import { WindowDropLayer } from '@/components/studio/window-drop-layer';
 import { Surface } from '@/components/ui/surface';
 import { useAssetListPresence } from '@/hooks/use-asset-list-presence';
 import { useStudioShortcuts } from '@/hooks/use-stage-viewer';
@@ -30,6 +31,8 @@ import { useProjectStore } from '@/store/project-store';
  * 舞台和右侧栏下面是 144px 的版本条（#546 从 128px 加高，选中框上方留白）；任务中心从右侧滑出，不遮挡对话。
  */
 export function StudioShell() {
+  // #954: the right edge of the chat is where the window's drop areas meet.
+  const chatSlot = useRef<HTMLDivElement>(null);
   return (
     <Surface variant="base" radius="none" className="flex h-dvh min-h-0 flex-col overflow-clip text-foreground" data-testid="studio-shell">
       <StudioEffects />
@@ -38,7 +41,7 @@ export function StudioShell() {
       <ConnectivityBanner />
       <StudioTopbar />
       <main className="relative flex min-h-0 flex-1">
-        <div className="flex h-full min-h-0" data-testid="studio-chat-slot"><RegionErrorBoundary region="chat"><ChatColumn /></RegionErrorBoundary></div>
+        <div ref={chatSlot} className="flex h-full min-h-0" data-testid="studio-chat-slot"><RegionErrorBoundary region="chat"><ChatColumn /></RegionErrorBoundary></div>
         <div className="flex min-w-0 flex-1 flex-col">
           <div className="flex min-h-0 flex-1">
             <Stage />
@@ -53,6 +56,7 @@ export function StudioShell() {
         <ShortcutPanel />
         <MaskDiscardDialog />
       </main>
+      <WindowDropLayer chatSlot={chatSlot} />
     </Surface>
   );
 }

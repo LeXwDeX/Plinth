@@ -3,6 +3,7 @@
 import { useState, useRef, useCallback, useId } from 'react';
 import { cn } from '@/lib/utils';
 import { Upload, X, ImagePlus } from 'lucide-react';
+import { toast } from 'sonner';
 import { useProductSchema } from '@/components/product-schema-provider';
 import { schemaCountMessage, schemaMessage, schemaText } from '@/lib/product-schema';
 import { imageUploadAccept, ImageUploadError, prepareImageUpload } from '@/lib/image-upload';
@@ -163,12 +164,15 @@ export function ImageUpload({
     (e: React.DragEvent) => {
       e.preventDefault();
       setIsDragging(false);
-      if (uploadDisabled) return;
-      if (e.dataTransfer.files.length > 0) {
-        processFiles(e.dataTransfer.files);
+      if (e.dataTransfer.files.length === 0) return;
+      if (uploadDisabled) {
+        // #954: taken, so the browser does not open the file, and said, so the drop is not silently lost.
+        toast.error(schemaText(schema, 'ui.studio.window_drop.field_disabled'));
+        return;
       }
+      processFiles(e.dataTransfer.files);
     },
-    [uploadDisabled, processFiles]
+    [schema, uploadDisabled, processFiles]
   );
 
   const handleFileChange = useCallback(
