@@ -259,6 +259,9 @@ func TestCrossDomainModelFallbackValidationRejectsUnsafeDeclarations(t *testing.
 			tool.RequireUserModel = false
 			tool.ModelArgument = ""
 			tool.ModelChoices = nil
+			// Without this the tool is refused for the model-selection rule of
+			// #1087 instead; this case is about the fallback's own condition.
+			tool.IgnoreUserModel = true
 		}},
 		{"fallback needs exactly one domain", func(a *catalog.ApplicationSchema) {
 			find(a, "refine_image").Execution.Domains = []string{"image", "model-3d"}

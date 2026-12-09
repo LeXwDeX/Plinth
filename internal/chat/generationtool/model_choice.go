@@ -57,6 +57,11 @@ type modelChoice struct {
 	// for a brief that names none. The Agent does not read them.
 	ProfileLabel string `json:"-"`
 	Inferred     bool   `json:"-"`
+	// Planned marks a choice that is the approved plan's pin: the plan was
+	// quoted and approved, so it counts as "user" for the model line, but it
+	// is not the person's lock or request, which is what the retired-model
+	// note needs (#1087). The Agent does not read it.
+	Planned bool `json:"-"`
 }
 
 // offeringChoice is one selection and why it was made. A Refusal is the
@@ -643,8 +648,9 @@ func (executor *Executor) modelChoiceOf(command chat.ToolCommand, offering gener
 		return &modelChoice{Source: "profile", Profile: profile.ID, Reason: profile.Reason,
 			ProfileLabel: profile.Label, Inferred: inferred}
 	}
-	// A tool with no model argument that follows the user model still runs the
-	// workspace picker's value (selectOffering): that value chose the step.
+	// A tool with no model argument that follows the user model runs the
+	// workspace picker's value (selectOffering): that value chose the step. A
+	// loaded Catalog has no such tool (#1087); a hand-built one still does.
 	if command.Tool.ModelArgument == "" && !command.Tool.IgnoreUserModel {
 		if model := strings.TrimSpace(executor.userModel(command)); model != "" && modelMatches(offering, model) {
 			return &modelChoice{Source: "user"}
@@ -667,7 +673,7 @@ func (executor *Executor) modelChoiceFor(ctx context.Context, command chat.ToolC
 		return choice
 	}
 	if pinned := executor.planPinnedOffering(ctx, command, offering.Capability); pinned != "" && modelMatches(offering, pinned) {
-		return &modelChoice{Source: "user"}
+		return &modelChoice{Source: "user", Planned: true}
 	}
 	return choice
 }

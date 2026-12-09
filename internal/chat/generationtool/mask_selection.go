@@ -34,8 +34,10 @@ func (executor *Executor) maskCapableOfferings(capability generation.Capability,
 // maskModelSwitchNote says the step moved from the Offering the model-choice
 // layers would otherwise have used to a mask-capable one because neither the
 // person nor the Agent named a model (#244). It is derived from the frozen turn
-// options and current Catalog, so recovery reports it the same way.
-func (executor *Executor) maskModelSwitchNote(ctx context.Context, command chat.ToolCommand, offering generation.Offering) string {
+// options, the Task's frozen input and the current Catalog, so recovery reports
+// it the same way.
+func (executor *Executor) maskModelSwitchNote(ctx context.Context, command chat.ToolCommand, offering generation.Offering,
+	taskInput json.RawMessage) string {
 	if !bindsMask(command) || !offeringSupportsMask(offering) {
 		return ""
 	}
@@ -59,11 +61,17 @@ func (executor *Executor) maskModelSwitchNote(ctx context.Context, command chat.
 	// run without the mask: the approved plan's pin, the purpose's
 	// recommendation, else the default (#810: the picker's value is none of
 	// them). A step that runs the model those layers chose anyway did not switch.
+	// The layers skip an Offering that cannot take the step's reference
+	// pictures or views, mask aside (the mask is what moved the step), so a
+	// recommendation that never fit the input is not the model the step "would
+	// have used" and the switch is not put down to the mask (#1087).
 	_, recommended := executor.purposeRecommendation(command, offering.Capability)
+	input := modelInputOf(command, offering, taskInput)
 	resolution := chat.ResolveModel(chat.ModelRequest{
 		Candidates:  available,
 		PlanPinned:  executor.planPinnedOffering(ctx, command, offering.Capability),
 		Recommended: recommended,
+		Fits:        func(candidate generation.Offering) bool { return executor.acceptsModelInput(candidate, input) },
 		Default:     executor.modelDefault(command.Tool),
 	})
 	base := resolution.Offering

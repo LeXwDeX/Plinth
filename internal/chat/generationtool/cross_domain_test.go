@@ -26,6 +26,8 @@ type crossDomainHarness struct {
 	// straight to Execute, as a call that no preflight caught would.
 	logger        *slog.Logger
 	skipPreflight bool
+	// arguments are the call's arguments; empty is a prompt alone.
+	arguments string
 }
 
 func newCrossDomainHarness(t *testing.T, offerings ...generation.Offering) *crossDomainHarness {
@@ -119,9 +121,13 @@ func (h *crossDomainHarness) runErr(options chat.TurnOptions) (chat.ToolResult, 
 	if err != nil {
 		return chat.ToolResult{}, nil, err
 	}
+	arguments := h.arguments
+	if arguments == "" {
+		arguments = `{"prompt":"a stone fox"}`
+	}
 	command := chat.ToolCommand{
 		OwnerID: "owner-a", SessionID: "session-a", AssistantMessageID: "turn-a", Tool: h.tool, Options: options,
-		Call: agents.ToolCall{ID: "call-a", Name: h.tool.Name, Arguments: json.RawMessage(`{"prompt":"a stone fox"}`)},
+		Call: agents.ToolCall{ID: "call-a", Name: h.tool.Name, Arguments: json.RawMessage(arguments)},
 	}
 	if !h.skipPreflight {
 		if message := executor.SelectionError(command); message != "" {

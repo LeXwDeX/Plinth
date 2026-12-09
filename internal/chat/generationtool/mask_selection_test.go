@@ -314,6 +314,68 @@ func TestFrozenMaskSwitchNoteFollowsThePurposeRecommendation(t *testing.T) {
 	}
 }
 
+// #1087: the "switched because of the mask" note names the model the layers
+// would otherwise have run, and those layers skip a recommendation that cannot
+// take the step's reference pictures. A recommendation that the step's pictures
+// were too many for never was the model the step would have used, so the switch
+// to the mask-capable model is not put down to the mask; one that takes the
+// pictures still is the model the mask moved the step away from.
+func TestFrozenMaskSwitchNoteSkipsARecommendationThePicturesDoNotFit(t *testing.T) {
+	for name, testCase := range map[string]struct {
+		plainMaxItems int
+		wantNote      bool
+	}{
+		"the recommendation takes the pictures":       {plainMaxItems: 8, wantNote: true},
+		"too many pictures for the recommendation":    {plainMaxItems: 2, wantNote: false},
+		"the limit is exactly the number of pictures": {plainMaxItems: 3, wantNote: true},
+	} {
+		t.Run(name, func(t *testing.T) {
+			plain := maskOffering("vendor/plain", "plain-model", false, true)
+			plain.ReferenceSelectionPolicy = "preserve"
+			for index := range plain.Parameters {
+				if plain.Parameters[index].Semantic == generation.SemanticReferenceImage {
+					plain.Parameters[index].MaxItems = testCase.plainMaxItems
+				}
+			}
+			masked := maskOffering("vendor/mask", "mask-model", true, false)
+			executor, tool, gateway := maskRigWith(t, []generation.Offering{plain, masked}, masked,
+				func(schema *catalog.ChatSchema) {
+					for index := range schema.Image2DUsage.Profiles {
+						schema.Image2DUsage.Profiles[index].RecommendedOfferings = map[string][]string{
+							chat.ModelShapeImageToImage: {"vendor/plain", "vendor/mask"},
+						}
+					}
+				})
+			// The Task's frozen input carries three reference pictures, which is
+			// what the note reads (the executor's own submission is not the
+			// subject here).
+			input := json.RawMessage(`{"prompt":"fill","reference":["a","b","c"]}`)
+			for index := range gateway.tasks {
+				gateway.tasks[index].Input = input
+			}
+			options := chat.TurnOptions{
+				ReferenceImageIndices: []int{1},
+				SelectionMask: &chat.SelectionMask{MaskAssetID: "frozen-mask-asset", Width: 64, Height: 64,
+					BBox: [4]int{0, 0, 1, 1}, Coverage: 0.1},
+			}
+			command := maskCommand(tool, options, `{"prompt":"fill"}`)
+			result, err := executor.Execute(context.Background(), command, nil)
+			if err != nil {
+				t.Fatal(err)
+			}
+			if gateway.submitted.OfferingID != "vendor/mask" {
+				t.Fatalf("offering = %q, want the mask-capable recommendation", gateway.submitted.OfferingID)
+			}
+			result = finish(t, executor, command, result)
+			payload := resultObject(t, result.AgentContent)
+			note, _ := payload[tool.ResultFields.ModelNote].(string)
+			if switched := strings.Contains(note, "plain-model"); switched != testCase.wantNote {
+				t.Fatalf("model note %q: switch from the recommendation reported = %v, want %v", note, switched, testCase.wantNote)
+			}
+		})
+	}
+}
+
 // #244: no mask-capable Offering at all submits nothing.
 func TestFrozenMaskWithNoMaskCapableOfferingSubmitsNothing(t *testing.T) {
 	executor, tool, gateway := maskRig(t, []generation.Offering{maskOffering("vendor/plain", "plain-model", false, true)},
