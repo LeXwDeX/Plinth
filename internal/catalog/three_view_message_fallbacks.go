@@ -58,23 +58,33 @@ func fillThreeViewMessageFallbacks(application *ApplicationSchema) {
 	// generation bound (#689, #693).
 	fallback(&messages.AgentPausedStarted, builtIn.AgentPausedStarted, messages.AgentPaused)
 	fallback(&messages.ConsistencyRedraw, builtIn.ConsistencyRedraw)
-	// The words for a view the session would not start by itself (#905). A
-	// Catalog that enables the continuation but predates the code gets the
-	// release's own, so the Agent never reads the bare code.
+	// The words for a view the session would not start by itself (#905), and for
+	// a rejected view it would not redraw by itself (#976). A Catalog that enables
+	// the continuation but predates the code gets the release's own, so the Agent
+	// never reads the bare code.
 	reasons := &chat.ThreeView.Continuation.Reasons
-	if chat.ThreeView.Continuation.Enabled && (*reasons)[notStartedContinueReason] == "" {
-		if text := builtInThreeViewContinuationReasons()[notStartedContinueReason]; text != "" {
-			if *reasons == nil {
-				*reasons = map[string]string{}
+	if chat.ThreeView.Continuation.Enabled {
+		for _, code := range []string{notStartedContinueReason, rejectedContinueReason} {
+			if (*reasons)[code] != "" {
+				continue
 			}
-			(*reasons)[notStartedContinueReason] = text
+			if text := builtInThreeViewContinuationReasons()[code]; text != "" {
+				if *reasons == nil {
+					*reasons = map[string]string{}
+				}
+				(*reasons)[code] = text
+			}
 		}
 	}
 }
 
-// notStartedContinueReason is the continuation reason code of #905
-// (threeview.ReasonViewNotStartedContinue; the catalog package cannot import it).
-const notStartedContinueReason = "view_not_started_continue"
+// notStartedContinueReason and rejectedContinueReason are the continuation
+// reason codes of #905 and #976 (threeview.ReasonViewNotStartedContinue and
+// threeview.ReasonViewRejectedContinue; the catalog package cannot import it).
+const (
+	notStartedContinueReason = "view_not_started_continue"
+	rejectedContinueReason   = "view_rejected_continue"
+)
 
 // builtInThreeViewContinuationReasons reads the continuation reasons of the
 // built-in Catalog document once, like builtInThreeViewMessages.

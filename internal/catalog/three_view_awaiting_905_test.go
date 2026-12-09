@@ -24,7 +24,11 @@ func TestThreeViewPausedWordingSendsThePersonToContinueOnTheCard(t *testing.T) {
 		t.Fatalf("the card's start button reads %q; update the wording that names it", start)
 	}
 	reasons := three.Continuation.Reasons
-	for _, key := range []string{"view_awaiting_approval", "view_not_started_continue"} {
+	retry := application.Content.Messages["ui.studio.three_view.retry"]
+	if retry != "重试" {
+		t.Fatalf("the card's retry button reads %q; update the wording that names it", retry)
+	}
+	for _, key := range []string{"view_awaiting_approval", "view_not_started_continue", "view_rejected_continue"} {
 		if reasons[key] == "" {
 			t.Errorf("continuation reason %q is not declared", key)
 		}
@@ -32,20 +36,44 @@ func TestThreeViewPausedWordingSendsThePersonToContinueOnTheCard(t *testing.T) {
 	texts := map[string]string{
 		"view_awaiting_approval":    reasons["view_awaiting_approval"],
 		"view_not_started_continue": reasons["view_not_started_continue"],
+		"view_rejected_continue":    reasons["view_rejected_continue"],
 		"agent_paused_started":      three.Messages.AgentPausedStarted,
 	}
 	for name, text := range texts {
 		// A view already started (a person's click whose approval is still open, or the
 		// continuation's own request that lost a race) has no 「继续生成」 on its card yet:
 		// its words name the chat's approval card; the others send the person to the card.
+		// A rejected view (#976) keeps its picture and reasons on the card, where its button
+		// is 「重试」, not 「继续生成」; the Agent's wording names both.
+		retryHere := name == "view_rejected_continue" || name == "agent_paused_started"
 		if name == "view_awaiting_approval" {
 			if !strings.Contains(text, "批准卡") {
 				t.Errorf("%s does not name the chat's approval card: %q", name, text)
 			}
+		} else if name == "view_rejected_continue" {
+			if !strings.Contains(text, "「"+retry+"」") || strings.Contains(text, "「"+start+"」") {
+				t.Errorf("%s does not send the person to the card's %q alone: %q", name, retry, text)
+			}
 		} else if !strings.Contains(text, "「"+start+"」") {
 			t.Errorf("%s does not send the person to the card's %q: %q", name, start, text)
 		}
+		if name == "agent_paused_started" && !strings.Contains(text, "「"+retry+"」") {
+			t.Errorf("%s does not name the card's %q for a rejected view: %q", name, retry, text)
+		}
+		if retryHere {
+			// Only the rejected view's branch names 「重试」 (once); the other branches
+			// keep the #905 wording. A retry redoes that one view only (#765).
+			if strings.Count(text, retry) != 1 {
+				t.Errorf("%s names %q outside the rejected view's branch: %q", name, retry, text)
+			}
+			if !strings.Contains(text, "其余视角不会因此自动开始") {
+				t.Errorf("%s does not say the card's retry leaves the other views unstarted: %q", name, text)
+			}
+		}
 		for _, stale := range []string{"等待批准", "没有批准按钮", "已拒绝", "重试", "重新请求批准", "一步继续"} {
+			if stale == "重试" && retryHere {
+				continue
+			}
 			if strings.Contains(text, stale) {
 				t.Errorf("%s still says %q: %q", name, stale, text)
 			}
