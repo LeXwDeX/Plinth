@@ -3698,9 +3698,50 @@ def _image_message(api, session, content, domain="image", image_urls=None):
     return False
 
 
+def _image_default_size_816(api, offerings, work):
+    """#816: the GPT Image default size, checked on its own session before the #239 steps so an early
+    return there does not skip it."""
+    # #816: under the default auto approval, a GPT Image text-to-image that nobody gave a size (no panel
+    # choice, no Agent size, no reference picture, no canvas) runs at the Schema's highest 1:1 size, 2880x2880,
+    # and the fake draws exactly that picture. The Offering is pinned through the session's 2D lock so the
+    # purpose profile does not pick another model; the quality default is untouched.
+    gpt_session = new_session(api)
+    gpt_offering = IMAGE_OFFERINGS["openai"][0]
+    status, _ = api.json("PUT", f"/api/v1/chat/sessions/{gpt_session}/model2d", {"explicit_model_2d": gpt_offering})
+    declared = next((parameter.get("default") for parameter in (offerings.get(gpt_offering) or {}).get("parameters") or []
+                     if parameter.get("name") == "size"), None)
+    before_tasks = {item.get("id") for item in session_tasks(api, gpt_session)}
+    if status != 200 or not _image_message(api, gpt_session, "画一个红色方块 [[fake:tool:refine_image {\"prompt\":\"a plain red cube\"}]]"):
+        record("#816 GPT Image default size", False, f"model2d PUT {status} or the turn did not finish")
+    else:
+        task = {}
+        deadline = time.time() + 90
+        while time.time() < deadline:
+            fresh = [item for item in session_tasks(api, gpt_session) if item.get("id") not in before_tasks]
+            if fresh:
+                task = wait_task(api, fresh[0]["id"], 120)
+                break
+            time.sleep(0.5)
+        normalized = _latest_prepared_input(work, "main", gpt_session).get("normalized_input") or {}
+        delivered = (0, 0)
+        for asset in task.get("assets") or []:
+            if asset.get("role") == "image":
+                status, raw, _headers = api.call("GET", asset["url"])
+                if status == 200 and raw[:8] == b"\x89PNG\r\n\x1a\n":
+                    delivered = struct.unpack(">II", raw[16:24])
+                break
+        record("#816 GPT Image default size is the highest 1:1 size, drawn by the fake",
+               task.get("state") == "SUCCEEDED" and task.get("offering_id") == gpt_offering
+               and declared == "2880x2880" and normalized.get("size") == "2880x2880"
+               and normalized.get("quality") == "max" and delivered == (2880, 2880),
+               f"offering={task.get('offering_id')} state={task.get('state')} declared={declared} "
+               f"size={normalized.get('size')} quality={normalized.get('quality')} picture={delivered}")
+
+
 def scenario_image_purpose(api, offerings, work):
     """#239: 2D purpose card, brief, purpose-driven model and parameters, the
     explicit 2D lock, and the 3D input checklist, all through the fake stack."""
+    _image_default_size_816(api, offerings, work)
     session = new_session(api)
     status, _ = api.json("PUT", f"/api/v1/chat/sessions/{session}/approval", {"approvalMode": "auto"})
     if status != 200:
@@ -3877,42 +3918,6 @@ def scenario_image_purpose(api, offerings, work):
         record("#239 default 2D purpose applies", ok,
                f"offering={task.get('offering_id')} state={task.get('state')} "
                f"aspect_ratio={normalized.get('aspect_ratio')} model_choice={model_choice}")
-
-    # (g) #816: under the default auto approval, a GPT Image text-to-image that nobody gave a size (no panel
-    # choice, no Agent size, no reference picture, no canvas) runs at the Schema's highest 1:1 size, 2880x2880,
-    # and the fake draws exactly that picture. The Offering is pinned through the session's 2D lock so the
-    # purpose profile does not pick another model; the quality default is untouched.
-    gpt_session = new_session(api)
-    gpt_offering = IMAGE_OFFERINGS["openai"][0]
-    status, _ = api.json("PUT", f"/api/v1/chat/sessions/{gpt_session}/model2d", {"explicit_model_2d": gpt_offering})
-    declared = next((parameter.get("default") for parameter in (offerings.get(gpt_offering) or {}).get("parameters") or []
-                     if parameter.get("name") == "size"), None)
-    before_tasks = {item.get("id") for item in session_tasks(api, gpt_session)}
-    if status != 200 or not _image_message(api, gpt_session, "画一个红色方块 [[fake:tool:refine_image {\"prompt\":\"a plain red cube\"}]]"):
-        record("#816 GPT Image default size", False, f"model2d PUT {status} or the turn did not finish")
-    else:
-        task = {}
-        deadline = time.time() + 90
-        while time.time() < deadline:
-            fresh = [item for item in session_tasks(api, gpt_session) if item.get("id") not in before_tasks]
-            if fresh:
-                task = wait_task(api, fresh[0]["id"], 120)
-                break
-            time.sleep(0.5)
-        normalized = _latest_prepared_input(work, "main", gpt_session).get("normalized_input") or {}
-        delivered = (0, 0)
-        for asset in task.get("assets") or []:
-            if asset.get("role") == "image":
-                status, raw, _headers = api.call("GET", asset["url"])
-                if status == 200 and raw[:8] == b"\x89PNG\r\n\x1a\n":
-                    delivered = struct.unpack(">II", raw[16:24])
-                break
-        record("#816 GPT Image default size is the highest 1:1 size, drawn by the fake",
-               task.get("state") == "SUCCEEDED" and task.get("offering_id") == gpt_offering
-               and declared == "2880x2880" and normalized.get("size") == "2880x2880"
-               and normalized.get("quality") == "max" and delivered == (2880, 2880),
-               f"offering={task.get('offering_id')} state={task.get('state')} declared={declared} "
-               f"size={normalized.get('size')} quality={normalized.get('quality')} picture={delivered}")
 
 
 # ---- #374: the direction card (kind next_step) under a fixed function ----
