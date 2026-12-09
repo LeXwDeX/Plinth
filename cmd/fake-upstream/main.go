@@ -167,15 +167,24 @@ func withHealth(next http.Handler) http.Handler {
 	})
 }
 
-// requestArchivePath is the one request the smoke script asserts on: the
+// requestArchivePaths are the requests the smoke script asserts on: the
 // OpenAI-compatible chat completions call, whose tools carry the Offering
-// guidance. Other provider bodies (pictures, models) are not archived.
-const requestArchivePath = "/openai/v1/chat/completions"
+// guidance, and the Seedream image generation call (#812), whose reference
+// picture bytes show whether the stack sent a stored picture unchanged. Other
+// provider bodies (pictures, models) are not archived.
+var requestArchivePaths = map[string]bool{
+	"/openai/v1/chat/completions":       true,
+	"/jimeng/api/v3/images/generations": true,
+}
 
 // requestArchiveLimit bounds how many bodies that path keeps. The smoke script
 // scans the recent ones because a title summary or a second Agent step may
 // follow the request it needs.
 const requestArchiveLimit = 8
+
+// requestArchiveBodyLimit is the largest body the archive keeps. A larger one
+// is passed through whole and not archived.
+const requestArchiveBodyLimit = 8 << 20
 
 // requestArchive keeps the recent POST bodies the fake served, keyed by path.
 // It lets the smoke script assert what the stack sent to the fake LLM: which
@@ -194,10 +203,18 @@ func newRequestArchive() *requestArchive {
 // sees the original bytes.
 func (archive *requestArchive) record(next http.Handler) http.Handler {
 	return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
-		if r.Method == http.MethodPost && r.URL.Path == requestArchivePath {
-			body, err := io.ReadAll(io.LimitReader(r.Body, 8<<20))
-			r.Body = io.NopCloser(bytes.NewReader(body))
-			if err == nil {
+		if r.Method == http.MethodPost && requestArchivePaths[r.URL.Path] {
+			body, err := io.ReadAll(io.LimitReader(r.Body, requestArchiveBodyLimit+1))
+			if err != nil || len(body) > requestArchiveBodyLimit {
+				// Too large (a Seedream reference may be 30 MB) or unreadable:
+				// not archived, and the handler still reads every byte rather
+				// than a truncated body.
+				r.Body = struct {
+					io.Reader
+					io.Closer
+				}{io.MultiReader(bytes.NewReader(body), r.Body), r.Body}
+			} else {
+				r.Body = io.NopCloser(bytes.NewReader(body))
 				archive.mu.Lock()
 				bodies := append(archive.bodies[r.URL.Path], body)
 				if len(bodies) > requestArchiveLimit {

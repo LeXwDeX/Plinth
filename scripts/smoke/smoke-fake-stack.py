@@ -882,6 +882,23 @@ def make_rgba_picture(width, height, transparent=None):
             + chunk(b"IDAT", zlib.compress(b"".join(rows))) + chunk(b"IEND", b""))
 
 
+def make_solid_png(width, height, colour=(200, 60, 60), alpha=None):
+    """A solid PNG of any size, deflated row by row so a multi-megapixel picture
+    costs little memory and time: RGB (colour type 2), or RGBA (6) when alpha is
+    given. The pixels do not matter to the #812 checks, only the header and size."""
+    def chunk(kind, data):
+        body = kind + data
+        return struct.pack(">I", len(data)) + body + struct.pack(">I", zlib.crc32(body) & 0xFFFFFFFF)
+
+    pixel = bytes(colour) + (bytes((alpha,)) if alpha is not None else b"")
+    row = b"\x00" + pixel * width
+    compressor = zlib.compressobj(1)
+    parts = [compressor.compress(row) for _ in range(height)]
+    parts.append(compressor.flush())
+    header = struct.pack(">IIBBBBB", width, height, 8, 6 if alpha is not None else 2, 0, 0, 0)
+    return (b"\x89PNG\r\n\x1a\n" + chunk(b"IHDR", header) + chunk(b"IDAT", b"".join(parts)) + chunk(b"IEND", b""))
+
+
 # A 64x64 baseline JPEG (Go image/jpeg, quality 75): the script has no imaging
 # library, and the #582 checks need a picture that is no PNG.
 JPEG_64 = base64.b64decode(
@@ -1237,6 +1254,48 @@ def scenario_images(api, offerings):
     step(api, offerings, "matting background-removal", MATTING, "background-removal", {"source_assets": [picture]}, session)
     scenario_style_lock_direct(api, offerings)
     scenario_openai_json_edit()
+    scenario_seedream_large_opaque(api, offerings, session)
+
+
+SEEDREAM_GENERATIONS = "/jimeng/api/v3/images/generations"
+
+
+def scenario_seedream_large_opaque(api, offerings, session):
+    """#812: a PNG over the Offering's alpha_flatten.max_pixels (20,000,000) whose
+    header proves it opaque (colour type 2, no tRNS) is sent to Seedream as the
+    stored bytes and the task succeeds; the same size with an alpha channel is
+    still refused before any task exists, and nothing reaches the fake for it."""
+    offering = IMAGE_OFFERINGS["jimeng"][1]
+    side = 5000  # 25,000,000 pixels: over 20,000,000, within the 36,000,000 the model takes
+    opaque = make_solid_png(side, side)
+    asset = upload_asset(api, "large-opaque.png", opaque, "image/png")
+    if not asset:
+        record("jimeng image-to-image: upload a 25-megapixel opaque PNG (#812)", False, "the library upload was refused")
+        return
+    # The fake keeps only the newest bodies of a path, so a full archive does not
+    # grow: requests are matched by their unique prompt, not by a count.
+    prompt = "keep the picture as it is (#812 opaque)"
+    run_step(api, offerings, "jimeng image-to-image: a 25-megapixel opaque PNG is accepted (#812)", offering, "image-to-image",
+             {"prompt": prompt, "reference_assets": [asset]}, session)
+    sent = [body for body in fake_request_bodies(SEEDREAM_GENERATIONS) if body.get("prompt") == prompt]
+    references = (sent[-1].get("image") if sent else None) or []
+    references = [references] if isinstance(references, str) else references
+    received = base64.b64decode(references[0].split(",", 1)[1]) if references and "," in references[0] else b""
+    record("jimeng image-to-image: the fake received the stored bytes unchanged (#812)", len(sent) == 1 and received == opaque,
+           f"{len(sent)} requests, {len(received)} bytes received, {len(opaque)} stored")
+
+    transparent = upload_asset(api, "large-rgba.png", make_solid_png(side, side, alpha=0), "image/png")
+    if not transparent:
+        record("jimeng image-to-image: upload a 25-megapixel RGBA PNG (#812)", False, "the library upload was refused")
+        return
+    rgba_prompt = "keep (#812 rgba)"
+    task_id, why = submit(api, offering, "image-to-image", {"prompt": rgba_prompt, "reference_assets": [transparent]}, session)
+    record("jimeng image-to-image: a 25-megapixel RGBA PNG is still refused before any task (#812)",
+           task_id is None and why.startswith("prepare 4"),
+           f"task {task_id}, {why[:200]}")
+    reached = sum(1 for body in fake_request_bodies(SEEDREAM_GENERATIONS) if body.get("prompt") == rgba_prompt)
+    record("jimeng image-to-image: the refused RGBA picture never reached the fake (#812)", reached == 0,
+           f"{reached} requests with its prompt at the fake")
 
 
 def scenario_openai_json_edit():
