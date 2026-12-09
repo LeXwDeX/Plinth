@@ -868,5 +868,60 @@ class SendStatsTest(unittest.TestCase):
         self.assertNotIn("发送等待", quality.report_markdown(report))
 
 
+class QualityCompactTest(unittest.TestCase):
+    """#1085: the manual compaction waits out the turn row that is not finished yet (409) and nothing else."""
+
+    @classmethod
+    def setUpClass(cls):
+        cls.stack = load("smoke-fake-stack")
+
+    class Api:
+        def __init__(self, answers):
+            self.answers = list(answers)
+            self.calls = 0
+
+        def json(self, method, path, body=None, **_):
+            self.calls += 1
+            return self.answers.pop(0), {"calls": self.calls}
+
+    def test_a_busy_answer_is_retried_until_the_turn_is_finished(self):
+        api = self.Api([409, 409, 200])
+        status, _ = self.stack._quality_compact(api, "session", timeout=5)
+        self.assertEqual((status, api.calls), (200, 3))
+
+    def test_nothing_to_compact_is_returned_at_once_for_the_filler_turns(self):
+        api = self.Api([422, 200])
+        status, _ = self.stack._quality_compact(api, "session", timeout=5)
+        self.assertEqual((status, api.calls), (422, 1))
+
+    def test_a_turn_that_never_finishes_is_not_waited_for_forever(self):
+        api = self.Api([409] * 50)
+        status, _ = self.stack._quality_compact(api, "session", timeout=0.3)
+        self.assertEqual(status, 409)
+
+
+class RequestSetBudgetUnitsTest(unittest.TestCase):
+    def test_plan_budgets_use_units_the_steps_are_priced_in(self):
+        """#1085: Meshy steps are quoted in meshy.credit; a plan budget in another unit is refused by the server."""
+        data = json.loads((SMOKE / "agent-quality" / "requests.json").read_text(encoding="utf-8"))
+        checked = 0
+        for request in data["requests"]:
+            for step in request["steps"]:
+                tools = step.get("tools") or ([step["tool"]] if step.get("tool") else [])
+                for tool in tools:
+                    if tool["name"] != "propose_production_plan":
+                        continue
+                    plan = tool["arguments"]
+                    meshy = any((item.get("model") or "").startswith("meshy/") for item in plan["steps"])
+                    units = {budget["unit"] for budget in plan.get("budgets") or []}
+                    self.assertNotIn("legacy.credits", units, request["id"])
+                    if meshy:
+                        self.assertIn("meshy.credit", units, request["id"])
+                        checked += 1
+        # The set has a Meshy plan (3d-multistep-rig-checkpoint); a reshaped
+        # request set must not let this test pass without checking anything.
+        self.assertGreater(checked, 0)
+
+
 if __name__ == "__main__":
     unittest.main()

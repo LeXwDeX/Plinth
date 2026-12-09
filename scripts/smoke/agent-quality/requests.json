@@ -1353,7 +1353,7 @@
               ],
               "budgets": [
                 {
-                  "unit": "legacy.credits",
+                  "unit": "meshy.credit",
                   "amount": 100
                 }
               ],
