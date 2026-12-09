@@ -38,8 +38,9 @@
 //     F610  #610：画布留着弓、单击版本条里的斧再发 refine：POST 不带画布来源、无快照上传，新版本血缘只连到斧；@画布 仍按画布发送。
 //     F611  #611：手选四视图/三视图：系统上下文点名所选、不列兄弟、带“先简短问一句”；标记显示所选、卡片视角数对；
 //           手选四视图时 use_skill(three-view) 不记三视图。
-//     F612  #612/#613：工作区没选 2D 模型时文生图与图生图照常出任务；用途（立绘）与工作区 GPT Image 冲突时两种工具都出
-//           模型选择卡，点选后续跑、按所点模型出任务。
+//     F612  #612/#613（#810 改口径）：工作区没选 2D 模型时文生图与图生图照常出任务；用途（立绘）与工作区 GPT Image 不一致时
+//           两种工具都不出模型选择卡、不追问，直接按用途推荐出任务，回复末尾由服务端写「本次使用的模型：…」，
+//           且点名的模型与实际任务的 Offering 一致。
 //     F614  #614：工作区 GPT Image，Agent set_params size=3840x2160 后画布轮次 refine，冻结参数为 3840x2160。
 //     F615  #615：同一轮两次 ask_choice（分两步、同一回应并列）只出一张卡，刷新后仍一张。
 //     F616  #616：打开普通会话 /steps 不是 404、控制台无相关 error。
@@ -2049,7 +2050,7 @@ async function itemF611() {
   record('INFO', '#611', '需真实模型复测', '用户说「我要一把剑的四视图」时 Agent 自己选 four-view、没给图且主体笼统时先问：fake 对话模型只按标记调工具，只验了平台侧（手选块、目录、标记、卡片）');
 }
 
-// #612/#613: no 2D model in the workspace no longer refuses the turn; a purpose/workspace clash opens a model card.
+// #612/#613: no 2D model in the workspace no longer refuses the turn; a purpose/workspace clash neither opens a model card nor asks (#810).
 async function itemF612() {
   await keepingPrefs(async () => {
     await clearWorkspaceImageModel();
@@ -2074,9 +2075,9 @@ async function itemF612() {
     }
 
     // A purpose the person set (illustration recommends Gemini / Nano Banana Pro) against a workspace GPT Image pick.
-    // A pick made in a session is that session's explicit lock, which wins without asking; the confirmation is for
-    // the model the picker merely shows (remembered by this browser). So the pick is made in the session above and
-    // the clash is played in a new session that only sees it. Its picture and brief are seeded through the API.
+    // Since #810 the picker's value is only a display value: no card, no question, the step runs on the purpose's
+    // recommendation and the reply names the model that ran. The pick is made here, the clash is played in a new
+    // session (no lock of its own) whose picture and brief are seeded through the API.
     const picked = await chooseImageModel(/gpt[\s-]*image/i);
     const sid2 = await createSession(`${tag} 用途与工作区冲突`);
     await turn(sid2, '画一个骑士 [[fake:tool:refine_image {"prompt":"a knight standing"}]]');
@@ -2086,61 +2087,41 @@ async function itemF612() {
     const visible = await readPrefs();
     console.log(`#613 session ${sid2}: workspace shows ${visible}`);
     await conflictCards(sid2, picked);
-    record('INFO', '#613', '需真实模型复测', '点卡后由 Agent 读到所选并用它重新调用工具：fake 对话模型对答复只回固定文字（答复那轮工具调用 0 次），续跑由标记代演；真实模型是否照所选续跑要真实模型复测');
   });
 }
+/**
+ * #613 as #810 reworded it: the workspace picker's value is a display value, not a decision, so a purpose
+ * recommendation that differs from it neither opens a model card nor asks. The step runs on the recommended model
+ * and the server ends the reply with a line naming the model the Task actually ran.
+ */
 async function conflictCards(sid, picked) {
-  {
-    for (const [tool, args, capability, answer] of [
-      ['create_concept_sketch', { prompt: 'a knight portrait' }, 'text-to-image', 'recommended'],
-      ['refine_image', { prompt: 'give the knight a red cape', reference_handles: ['@img1'] }, 'image-to-image', 'workspace'],
-    ]) {
-      await check('#613', `用途推荐与工作区「${picked}」冲突：${tool} 在对话里出模型选择卡，点选后按所选模型续跑`, async () => {
-        const known = (await sessionTasks(sid)).map((task) => task.id);
-        const cardsBefore = await tid('chat-choice-card').count();
-        const sent = await sendThroughBox(sid, `${tool} [[fake:tool:${tool} ${JSON.stringify(args)}]]`, { until: async () => (await tid('chat-choice-card').count()) > cardsBefore });
-        const card = tid('chat-choice-card').last();
-        if (!await waitFor(async () => (await tid('chat-choice-card').count()) > cardsBefore, 30)) {
-          const made = await waitFor(async () => (await newTasks(sid, known))[0] || null, 20, 1500);
-          const fileNone = await shot('613', `no-card-${tool}`);
-          const brief = (await tid('chat-production-brief').first().innerText().catch(() => '')).replace(/\s+/g, ' ').slice(0, 200);
-          return {
-            ok: false,
-            detail: `没有出模型选择卡；POST 模型字段=${JSON.stringify(Object.fromEntries(Object.entries(sent.body).filter(([key]) => /model/i.test(key))))} `
-              + `直接出的任务=${made ? `${made.capability} ${made.offering_id}` : '无'} 回复「${String((await lastReply(sid)).content || '').slice(0, 80)}」 设定摘要「${brief}」 截图 ${fileNone}`,
-          };
-        }
-        await page.waitForTimeout(1500);
-        const options = await card.locator('[data-testid=chat-choice-option]').evaluateAll((items) => items.map((item) => item.innerText.replace(/\s+/g, ' ').trim()));
-        const beforeAnswer = (await newTasks(sid, known)).length;
-        const fileCard = await shot('613', `card-${tool}`);
-        const index = answer === 'workspace' ? options.findIndex((option) => /gpt[\s-]*image/i.test(option)) : 0;
-        if (index < 0) return { ok: false, detail: `卡上没有工作区模型：${JSON.stringify(options)} 截图 ${fileCard}` };
-        // Answering sends the pick as the person's message; the Agent then calls the tool again with that model
-        // (docs/product.md, #612/#613). The fake chat model answers that message with fixed text, so the Agent's
-        // second call is played by a marker naming the picked model, as a real model would.
-        const before = await finalAssistantCount(sid);
-        await card.locator('[data-testid=chat-choice-option]').nth(index).click();
-        await card.locator('[data-testid=chat-choice-confirm]').click();
-        await waitFor(async () => (await finalAssistantCount(sid)) > before, 120);
-        const answerText = String([...await messagesOf(sid)].reverse().find((message) => message.role === 'user')?.content || '');
-        // By model id: the turn's shape (text- or image-to-image, the board picture binds as a source) picks the Offering.
-        const model = answer === 'workspace' ? 'gpt-image-2.6-sunburst' : 'gemini-3-pro-image';
-        const offering = answer === 'workspace' ? 'openai/gpt-image-2/' : 'gemini/gemini-3-pro-image/';
-        const cardsNow = await tid('chat-choice-card').count();
-        await sendThroughBox(sid, `用所选模型继续 [[fake:tool:${tool} ${JSON.stringify({ ...args, model })}]]`);
-        const made = await waitFor(async () => (await newTasks(sid, known)).find((task) => task.state === 'SUCCEEDED') || null, 150, 1500);
-        const extraCard = (await tid('chat-choice-card').count()) > cardsNow;
-        const file = await shot('613', `answered-${tool}`);
-        return {
-          ok: options.length >= 2 && /推荐/.test(options[0]) && options.some((option) => /gpt[\s-]*image/i.test(option)) && beforeAnswer === 0
-            && answerText.includes(options[index].split(' 预计')[0].split(' · ').pop().split(' ')[0]) && Boolean(made)
-            && String(made.offering_id).startsWith(offering) && !extraCard,
-          detail: `选项=${JSON.stringify(options)} 点选前新任务=${beforeAnswer} 点「${options[index]}」后发出「${answerText.slice(0, 60)}」 `
-            + `Agent 带 model=${model} 续跑后任务=${made ? `${made.capability} ${made.offering_id}` : '无'} 又出卡=${extraCard} 截图 ${fileCard} ${file}`,
-        };
-      });
-    }
+  const recommended = 'gemini/gemini-3-pro-image/';
+  const [, listed] = await api('GET', '/api/v1/offerings');
+  const names = new Map((listed.offerings || []).map((offering) => [offering.id, offering.model_name || '']));
+  // The server's closing line (Schema chat.presentation.messages.model_used_note, zh-CN; not in the public Schema, so the fixed opening words).
+  const notePrefix = '本次使用的模型：';
+  for (const [tool, args] of [
+    ['create_concept_sketch', { prompt: 'a knight portrait' }],
+    ['refine_image', { prompt: 'give the knight a red cape', reference_handles: ['@img1'] }],
+  ]) {
+    await check('#613', `用途推荐与工作区「${picked.replace(/\s*\(.*$/, '')}」不一致：${tool} 不出模型选择卡，直接按用途推荐出任务，回复末尾写明实际用的模型`, async () => {
+      const known = (await sessionTasks(sid)).map((task) => task.id);
+      const cardsBefore = await tid('chat-choice-card').count();
+      const sent = await sendThroughBox(sid, `${tool} [[fake:tool:${tool} ${JSON.stringify(args)}]]`);
+      const made = await waitFor(async () => (await newTasks(sid, known)).find((task) => task.state === 'SUCCEEDED') || null, 150, 1500);
+      const reply = String((await lastReply(sid)).content || '');
+      const tail = reply.split('\n\n').pop();
+      const cards = await tid('chat-choice-card').evaluateAll((items) => items.map((item) => item.innerText.replace(/\s+/g, ' ').trim()));
+      const modelCards = cards.slice(cardsBefore).filter((card) => /gpt[\s-]*image|gemini|nano\s*banana/i.test(card));
+      const ranName = made ? names.get(made.offering_id) || '' : '';
+      const file = await shot('613', `no-card-${tool}`);
+      return {
+        ok: Boolean(made) && String(made.offering_id).startsWith(recommended) && modelCards.length === 0
+          && Boolean(ranName) && tail.startsWith(notePrefix) && tail.includes(ranName) && !tail.includes('{'),
+        detail: `POST 模型字段=${JSON.stringify(Object.fromEntries(Object.entries(sent.body).filter(([key]) => /model/i.test(key))))} `
+          + `新任务=${made ? `${made.capability} ${made.offering_id}` : '无'}（实际模型名「${ranName}」） 新出的模型卡=${JSON.stringify(modelCards)} 回复末段「${tail.slice(0, 120)}」 截图 ${file}`,
+      };
+    });
   }
 }
 

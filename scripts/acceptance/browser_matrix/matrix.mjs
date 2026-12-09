@@ -334,14 +334,23 @@ async function runCell(engine, loc, [W, H]) {
     const mine = (await apiSkills()).find((s) => s.name === name);
     ok(mine, 'skill saved server side');
     ok(mine.recommended_size === '2048x2048', `recommended_size=${mine.recommended_size}`);
+    // #816 moved the model's own size default (GPT Image) off 2048x2048 while `creation.recommended_size` stays 2048x2048.
+    // The Skill's recommended size becomes the size default when the Skill is picked in the Skills tab (chat-column
+    // `onSelect`, product.md "生成参数"), not when 「保存并使用」 selects the new Skill (`onCreated` only selects), so the
+    // size is read after picking the Skill from the list. Before #816 the model default was also 2048, which hid the difference.
+    await openSettings('params'); await page.waitForTimeout(800);
+    const afterCreate = (await page.locator('[role=dialog],[data-base-ui-popup]').allInnerTexts()).join('\n').match(/\d{3,4}\s*[x×]\s*\d{3,4}/)?.[0] ?? 'none';
+    await openSettings('skills');
+    await page.locator('[data-testid=workspace-skill-picker-panel] [role=menuitemradio]', { hasText: name }).first().click();
+    await page.waitForTimeout(800);
     await openSettings('params'); await page.waitForTimeout(800);
     await shot('params');
     const t = (await page.locator('[role=dialog],[data-base-ui-popup]').allInnerTexts()).join('\n');
-    ok(/2048/.test(t), 'size default 2048 shown in params');
+    ok(/2048\s*[x×]\s*2048/.test(t), `size default 2048 shown in params after picking the Skill: ${t.replace(/\n+/g, ' | ').slice(0, 200)}`);
     ok(new RegExp(L('来自 Skill|来自\\s*Skill', 'from (the )?Skill'), 'i').test(t), `"from Skill" label present: ${t.replace(/\n+/g, ' | ').slice(0, 200)}`);
     await closeSettings();
     state.skillName = name;
-    return `created via UI, recommended_size=${mine.recommended_size}, params tab shows 2048 + from-Skill label`;
+    return `created via UI, recommended_size=${mine.recommended_size}; params size before picking=${afterCreate} (informational: a session keeps the last size, so it can already be 2048); after picking the Skill in the list the params tab shows 2048 + from-Skill label`;
   };
 
   items['SKL-03'] = async () => {
