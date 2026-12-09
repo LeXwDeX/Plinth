@@ -8,6 +8,7 @@ import (
 	"fmt"
 	"net/url"
 	"slices"
+	"strings"
 	"testing"
 
 	"github.com/LeXwDeX/Plinth/internal/catalog"
@@ -17,7 +18,7 @@ import (
 )
 
 func TestFreeProcessingKeepsRequestedTargetFormat(t *testing.T) {
-	for _, target := range []string{"FBX", "STL", "gltf"} {
+	for _, target := range []string{"FBX", "STL", "gltf", "GLTF"} {
 		t.Run(target, func(t *testing.T) {
 			h := newProcessingHarness(t, "auto", meshyCatalogTasks)
 			product, err := catalog.LoadDefault()
@@ -33,14 +34,33 @@ func TestFreeProcessingKeepsRequestedTargetFormat(t *testing.T) {
 			source := h.gateway.tasks["tripo-1"]
 			source.Assets[0].MediaType = "model/gltf-binary"
 			h.gateway.tasks[source.ID] = source
+			// Only the free local converters are in play (the service converters
+			// are off), and no route passes the kernel's input check, so only
+			// the ordinary Offering order is left (#1048 keeps it from choosing
+			// a converter fixed to another format).
+			h.gateway.parameterFixture = func(offering generation.Offering) generation.Offering {
+				offering.Enabled = offering.Enabled && strings.HasPrefix(string(offering.ID), "local/")
+				return offering
+			}
+			gateway := &validatingGateway{processingGateway: h.gateway, refuse: map[generation.OfferingID]bool{}}
+			for _, offering := range h.gateway.Offerings("format-conversion") {
+				gateway.refuse[offering.ID] = true
+			}
+			config := h.config
+			config.Gateway = gateway
+			if h.executor, err = generationtool.New(config); err != nil {
+				t.Fatal(err)
+			}
 			result, _ := h.run("convert_model_format", fmt.Sprintf(`{"source_task_id":"tripo-1","format":%q}`, target))
-			if target == "gltf" {
-				if result.NoSubmission || len(h.gateway.frozen) != 1 || h.gateway.submitCount != 1 || h.gateway.frozen[0].OfferingID != "local/static-glb/to-gltf" || h.frozenInput(0)["format"] != target {
+			if strings.EqualFold(target, "gltf") {
+				// The route provides glTF whatever the case of the request
+				// (#1048 review): the fixed target is not a conflict here.
+				if result.NoSubmission || len(h.gateway.frozen) != 1 || h.gateway.submitCount != 1 || h.gateway.frozen[0].OfferingID != "local/static-glb/to-gltf" || h.frozenInput(0)["format"] != "gltf" {
 					t.Fatalf("declared local target rejected or changed: %+v frozen=%+v", result, h.gateway.frozen)
 				}
 				return
 			}
-			h.expectRejected(result, "target format")
+			h.expectRejected(result, "No available service can convert this model to "+target)
 			if _, err := h.gateway.repo.LoadAgentOperation(context.Background(), "owner-a", "session-a", "turn-a", "call-1"); !errors.Is(err, generationtool.ErrOperationNotFound) {
 				t.Fatalf("incompatible target created an operation: %v", err)
 			}

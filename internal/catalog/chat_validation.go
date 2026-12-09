@@ -1517,6 +1517,9 @@ func validateChatToolProcessing(tool ChatToolSchema, capabilityDomains map[schem
 		if _, mapped := processing.ParameterArguments[argument]; !mapped || processing.StepArgument != "" || processing.Plan != nil {
 			return nil, fmt.Errorf("delivery_format_argument %q 必须是单步工具 parameter_arguments 中的参数", argument)
 		}
+		if unavailable := processing.Messages.FormatUnavailable; !strings.Contains(unavailable, "{format}") || !strings.Contains(unavailable, "{formats}") {
+			return nil, errors.New("声明 delivery_format_argument 的工具必须声明 messages.format_unavailable，且包含 {format} 与 {formats}（#1048）")
+		}
 	}
 	var steps []schemacontract.Capability
 	if processing.Plan != nil {

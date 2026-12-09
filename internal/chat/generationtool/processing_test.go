@@ -61,6 +61,14 @@ func (g *processingGateway) Offerings(capability generation.Capability) []genera
 	return offerings
 }
 
+// ValidateOfferingInput stands in for the kernel's read-only input check, so
+// the format coverage's routes are offered the way they are in production. The
+// harness has no source trust or resource profile of its own to check; a test
+// of a refused route wraps the gateway with its own check.
+func (g *processingGateway) ValidateOfferingInput(context.Context, generation.OwnerID, generation.OfferingID, string, json.RawMessage) error {
+	return nil
+}
+
 func (g *processingGateway) PrepareInput(ctx context.Context, cmd generation.PrepareInputCommand) (generation.PreparedInput, error) {
 	if g.prepareErr != nil {
 		return generation.PreparedInput{}, g.prepareErr
@@ -231,21 +239,6 @@ func storedModelMediaType(variant string) string {
 		return "model/gltf-binary"
 	}
 	return "model/" + variant
-}
-
-// withGenericModelLabel gives a task's model files the generic label the
-// fixtures used before they carried the stored media type, for a test of the
-// conversion routes' own source matching that was written against it.
-func withGenericModelLabel(task generation.Task) generation.Task {
-	assets := make([]generation.Asset, len(task.Assets))
-	copy(assets, task.Assets)
-	for index := range assets {
-		if assets[index].Role == "model" {
-			assets[index].MediaType = "model/" + assets[index].Variant
-		}
-	}
-	task.Assets = assets
-	return task
 }
 
 func modelTask(id, owner, session, provider string, capability generation.Capability, variants ...string) generation.Task {
@@ -499,10 +492,9 @@ func TestProcessingRejectsIncompatibleProvider(t *testing.T) {
 	// this one's saved file is over its 70 MiB limit.
 	animated := modelTask("anim-1", "owner-a", "session-a", h.meshy, "animation", "glb")
 	animated.Assets[0].Size = 71 << 20
-	animated = withGenericModelLabel(animated)
 	h.gateway.tasks[animated.ID] = animated
 	result, _ := h.run("convert_model_format", `{"source_task_id":"anim-1","format":"FBX"}`)
-	h.expectRejected(result, "accepts this model")
+	h.expectRejected(result, "No available service can convert this model to FBX")
 	result, _ = h.run("process_model", `{"step":"animation","source_task_id":"tripo-1","action_id":3}`)
 	// #326: each service's reason, as the 加工 panel words it.
 	h.expectRejected(result, "only takes Tripo3D rigging results")
@@ -567,7 +559,6 @@ func TestRiggingAndRemeshAreAutoApprovedInBudgetMode(t *testing.T) {
 
 func TestFormatConversionWithoutExtraCreditsIsAutoApprovedInBudgetMode(t *testing.T) {
 	h := newProcessingHarness(t, "budget", meshyCatalogTasks)
-	h.gateway.tasks["tripo-1"] = withGenericModelLabel(h.gateway.tasks["tripo-1"])
 	result, _ := h.run("convert_model_format", `{"source_task_id":"tripo-1","format":"FBX"}`)
 	if result.Suspend || h.gateway.submitCount != 1 {
 		t.Fatalf("plain conversion: %+v", result)

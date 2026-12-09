@@ -1,7 +1,7 @@
 {
   "version": 1,
   "application": {
-    "revision": "2026-12-09.1049.1",
+    "revision": "2026-12-09.1048.2",
     "terminology": {
       "user_facing": [
         {
@@ -10287,6 +10287,7 @@
               "invalid_input": "The request was rejected before submission: {detail}",
               "unavailable": "Model processing is not available in this deployment.",
               "format_converting": "The platform is already converting this model to {format} in the background; nothing was submitted. Do not run it again: the file arrives on its own when that conversion finishes, so tell the person it is on its way.",
+              "format_unavailable": "Nothing was submitted. No available service can convert this model to {format} right now: the services that deliver {format} do not accept this model (for example it is over their size limit or they take only their own provider's results) or are not available, and the converters that do accept it deliver a fixed different format: {formats}. Tell the person this in one or two sentences, without saying the model itself is broken, and offer one of those formats, or another model that a service can convert to {format} (see list_offerings). Do not call again with the same format on this model.",
               "source_confirmation": "Nothing was submitted. The person has {selected} selected{reason}, but this call would run {step} on another model, {source}, which costs credits. Do not switch models on your own: in one or two sentences tell the person why the selected model cannot be used (when it cannot) and ask whether to use {source} instead{options}. Offer only these options; never offer a service on a model it cannot take. Call again with {source} only after the person agrees in their reply.",
               "selected_source_incompatible": ", and no available service accepts it for this step",
               "selected_service_refused": "; {reasons}",
