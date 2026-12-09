@@ -43,7 +43,9 @@ func autoCompletionFixture(tb testing.TB) (ApplicationSchema, map[schemacontract
 	if err != nil {
 		tb.Fatal(err)
 	}
-	return product.Application(), product.byID
+	// byID 属于进程内共享的默认 Catalog，用例会往里写入或改动 Offering，必须返回深拷贝，
+	// 否则会污染同包后续用例（#1008）。
+	return product.Application(), deepCopy(product.byID)
 }
 
 func conversionByOffering(schema *ModelDeliverySchema, id string) *ModelConversionSchema {
