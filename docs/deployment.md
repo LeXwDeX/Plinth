@@ -531,6 +531,8 @@ python3 scripts/release-env.py smoke <环境> -- bash scripts/smoke/smoke-l1-age
 
 **升级说明：批准被拒文案不再复述积分明细（#870）。** 没有数据库迁移。`application.chat.pending_approvals.messages.denied_extra_credits` 与 `denied_native_extra`（附加计费步骤的批准被拒后，服务端直接发进会话的助手消息）只填 `{model}`，不再填 `{label}`、`{items}`、`{extra}`、`{base}`、`{total}`、`{unit}`。用 #870 之前的默认 Catalog 改出来的自定义 `CATALOG_FILE` 若沿用旧文案，这些占位符会原样发给用户，所以 Catalog 校验会拒绝：这两条中文文案，或 `application.localization.bundles.<语言>.fields` 里 `chat.pending_approvals.messages.denied_extra_credits`、`chat.pending_approvals.messages.denied_native_extra` 的译文，只要含其中任一个就校验失败（错误信息写明字段名和要删除的占位符），进程拒绝启动。升级前把这两条中文和对应译文改成只含 `{model}` 的一两句话（`denied_extra_credits` 仍必须含 `{model}`），照抄本版本默认 Catalog 即可。`extra_items_separator` 不再被任何文案读取，但仍须声明且不能为空，保留原值即可。默认 Catalog 已更新，直接使用默认 Catalog 的部署不受影响。回滚到旧镜像时同时换回升级前的那份自定义 Catalog。验收记录见 Issue #870。
 
+**升级说明：画布框外不再变暗（#1002）。** 没有数据库迁移。默认 Catalog 删掉了 `application.canvas.frontend.artboard.outside_dim`（`color`、`opacity`、`reveal_selected`），Catalog 的 Go 结构也去掉了该字段。使用自定义 `CATALOG_FILE` 的部署升级前必须从文档里删掉整个 `outside_dim` 对象：Catalog 按严格方式解码，留着会报 `unknown field`，进程拒绝启动。`frontend.initial_layer` 保留，语义改为画笔首笔按需创建的空白图层（新画布不再自带）。默认 Catalog 已按此更新，直接使用默认 Catalog 的部署不受影响。回滚到旧镜像时同时换回升级前的那份自定义 Catalog。
+
 ## 7. 冒烟失败后的手工回滚
 
 自动回滚只覆盖发布脚本内的失败。冒烟失败且已有前一版本时（首次 bootstrap 版本没有前一版本，只能停止服务并保留现场）：

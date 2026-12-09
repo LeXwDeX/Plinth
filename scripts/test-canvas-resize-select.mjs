@@ -24,10 +24,9 @@
  *
  * Pixel checks (the stage's layer canvases composited in drawing order and read back): with the picture partly
  * and then fully outside the canvas, its selection handles are drawn exactly as when it is selected inside the
- * canvas (above the outside dim, #311), and the picture's own pixels outside the canvas show at the same full
- * brightness as inside it while it is selected (#91); once it is deselected the part outside the canvas is
- * dimmed again and the part inside is not. Screenshots of the inside, partly outside and fully outside selections
- * go to OUT.
+ * canvas (above the frame layer, #311), and the picture's own pixels outside the canvas show at the same full
+ * brightness as inside it, selected or deselected (#1002: nothing outside the canvas is dimmed). Screenshots of
+ * the inside, partly outside and fully outside selections go to OUT.
  */
 import assert from 'node:assert/strict';
 import { createRequire } from 'node:module';
@@ -59,7 +58,7 @@ const VIEWPORTS = (process.env.VIEWPORTS || '1366x768,1440x900,1920x1080').split
 const OUT = process.env.OUT || mkdtempSync(path.join(tmpdir(), 'canvas-resize-select-'));
 mkdirSync(OUT, { recursive: true });
 /**
- * The pictures: a solid 256x256 colour, so a patch of it reads the same at any zoom and the outside dim shows as a
+ * The pictures: a solid 256x256 colour, so a patch of it reads the same at any zoom and any dimming would show as a
  * plain factor; the second (grouped) picture is the repository's noise fixture.
  */
 function solidPng(width, height, [r, g, b]) {
@@ -99,17 +98,27 @@ async function record(engine, viewport, name, fn) {
   }
 }
 
-/** The session's layers, canvas size and view as the page keeps them. */
-const board = (page) => page.evaluate(() => {
-  const id = new URLSearchParams(location.search).get('session');
-  const state = JSON.parse(localStorage.getItem('canvas-store') || '{}').state || {};
-  return {
-    size: state.canvasSizeBySession?.[id],
-    sizeDirty: state._canvasSizeDirtyBySession?.[id],
-    view: state.viewportBySession?.[id],
-    nodes: (state.nodesBySession?.[id] ?? []).map((n) => ({ id: n.id, x: n.x, y: n.y, width: n.width, height: n.height, zIndex: n.zIndex, blank: n.blank === true, visible: n.visible !== false, locked: n.locked === true, groupId: n.groupId ?? null, rotation: n.rotation ?? 0 })),
-  };
-});
+/**
+ * The canvas frame in world units: the canvas size centred on the Schema anchor (`canvasArtboard`). #1002: a new
+ * canvas has no blank layer to read the frame from, so it is derived from the size.
+ */
+const ARTBOARD = application.canvas.frontend.artboard;
+const frameOf = (size) => (size ? { x: ARTBOARD.center_x - size.width / 2, y: ARTBOARD.center_y - size.height / 2, width: size.width, height: size.height } : null);
+
+/** The session's layers, canvas size, canvas frame and view as the page keeps them. */
+const board = async (page) => {
+  const state = await page.evaluate(() => {
+    const id = new URLSearchParams(location.search).get('session');
+    const state = JSON.parse(localStorage.getItem('canvas-store') || '{}').state || {};
+    return {
+      size: state.canvasSizeBySession?.[id],
+      sizeDirty: state._canvasSizeDirtyBySession?.[id],
+      view: state.viewportBySession?.[id],
+      nodes: (state.nodesBySession?.[id] ?? []).map((n) => ({ id: n.id, x: n.x, y: n.y, width: n.width, height: n.height, zIndex: n.zIndex, blank: n.blank === true, visible: n.visible !== false, locked: n.locked === true, groupId: n.groupId ?? null, rotation: n.rotation ?? 0 })),
+    };
+  });
+  return { ...state, frame: frameOf(state.size) };
+};
 const pictures = async (page) => (await board(page)).nodes.filter((n) => !n.blank).sort((a, b) => a.zIndex - b.zIndex);
 
 /** What is selected: the layers panel rows (the store) and the Transformer's nodes (the handles on the stage). */
@@ -188,12 +197,12 @@ async function picturePatch(page, id, fx, fy) {
 
 /**
  * Which side of the canvas frame a world point is on: 'inside', 'outside', or 'edge' when it is within `margin`
- * screen pixels of the frame (a patch there straddles the dim's edge).
+ * screen pixels of the frame (a patch there straddles the frame's edge).
  */
 async function frameSide(page, id, fx, fy, margin = 0) {
   const state = await board(page);
   const node = state.nodes.find((n) => n.id === id);
-  const frame = state.nodes.find((n) => n.blank);
+  const frame = state.frame;
   const wx = node.x + node.width * fx; const wy = node.y + node.height * fy;
   const pad = margin / state.view.zoom;
   const within = (inset) => wx > frame.x + inset && wx < frame.x + frame.width - inset && wy > frame.y + inset && wy < frame.y + frame.height - inset;
@@ -204,9 +213,9 @@ const inFrame = async (page, id, fx, fy) => (await frameSide(page, id, fx, fy)) 
 
 /**
  * #311: with the picture selected, every corner handle is as bright as the handles of the same picture selected
- * inside the canvas (the outside dim must not cover the selection). #91: the picture itself is not dimmed while
- * selected, outside the canvas or inside it; deselected, its pixels outside the canvas are dimmed again and
- * those inside are not. Leaves the picture deselected.
+ * inside the canvas (the frame layer must not cover the selection). #1002: nothing outside the canvas is dimmed,
+ * so the picture's pixels outside the canvas are as bright as inside it, selected or deselected. Leaves the
+ * picture deselected.
  */
 async function expectHandlesUndimmed(page, id, reference, label) {
   const handles = await handlePixels(page);
@@ -240,8 +249,8 @@ async function expectHandlesUndimmed(page, id, reference, label) {
   for (const { fx, fy, outside } of patches) {
     const ratio = (await picturePatch(page, id, fx, fy)).mean / reference.patches[`${fx},${fy}`].mean;
     notes.push(`deselected picture ${fx},${fy}${outside ? '(outside)' : ''} ${ratio.toFixed(2)}`);
-    if (outside) assert(ratio <= 0.75, `${label}: the deselected picture outside the canvas is not dimmed (${ratio.toFixed(2)})`);
-    else assert(ratio >= 0.85, `${label}: the deselected picture inside the canvas is dimmed (${ratio.toFixed(2)})`);
+    // #1002: nothing outside the canvas is dimmed, selected or not.
+    assert(ratio >= 0.85, `${label}: the deselected picture ${outside ? 'outside' : 'inside'} the canvas is dimmed (${ratio.toFixed(2)})`);
   }
   return notes.join(', ');
 }
@@ -254,7 +263,7 @@ async function expectHandlesUndimmed(page, id, reference, label) {
 async function pointOn(page, id, where = 'any') {
   const state = await board(page);
   const node = state.nodes.find((n) => n.id === id);
-  const frame = state.nodes.find((n) => n.blank);
+  const frame = state.frame;
   assert(node && state.view, `no layer ${id} or no view`);
   const area = await page.locator('[data-canvas-drawing-area] .konvajs-content').first().boundingBox();
   const size = page.viewportSize();
@@ -451,7 +460,7 @@ async function checks(engine, browser, [width, height]) {
     await resizeTo(page, smaller, 'top-left');
     const state = await board(page);
     const node = state.nodes.find((n) => n.id === picture.id);
-    const frame = state.nodes.find((n) => n.blank);
+    const frame = state.frame;
     assert(node.x + node.width > frame.x + frame.width || node.y + node.height > frame.y + frame.height, 'the picture is not partly outside');
     for (const where of ['inside', 'outside']) {
       await clickEmpty(page);
@@ -503,7 +512,7 @@ async function checks(engine, browser, [width, height]) {
     await clickPicture(page, picture.id);
     await expectSelected(page, [picture.id], 'unlocked');
   });
-  await step('fully outside the canvas after a top-left anchored shrink: selected, handles and picture not dimmed; deselected, picture dimmed', async () => {
+  await step('fully outside the canvas after a top-left anchored shrink: handles and picture not dimmed, selected or deselected (#1002)', async () => {
     await resizeTo(page, larger);
     await resizeTo(page, smaller, 'top-left');
     for (const [fx, fy] of [[0, 0], [1, 1], [0.5, 0.5]]) assert(!(await inFrame(page, picture.id, fx, fy)), 'the picture is not fully outside');

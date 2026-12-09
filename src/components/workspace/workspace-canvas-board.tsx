@@ -305,7 +305,7 @@ export function WorkspaceCanvasBoard() {
       }
     }
     // Preserve the exact initialized board while history selects its current image. Any intervening edit
-    // (including deleting the initial layer) invalidates this one-time restoration.
+    // (including a first brush stroke that creates the canvas layer) invalidates this one-time restoration.
     const first = firstOpen.current.get(sessionID);
     if (first) first.nodesHash = computeNodesHash(store.getNodes(sessionID));
     // Pictures restored with the project are not arrivals. Without a saved viewport (or when a legacy
