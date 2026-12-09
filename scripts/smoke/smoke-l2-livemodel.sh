@@ -13,6 +13,10 @@
 #             A、B 各自挂起在待批准同意，C 不冻结；拒绝 B 并断言零任务。
 #             A 默认停止本轮（零费用、零任务）；设 L2_APPROVE_3D=1 才批准 A，
 #             产生一次真实 3D 生成（约 25 积分）并断言 SUCCEEDED。
+#             L2_APPROVE_3D=1 时 3D 模型在运行时从 /api/v1/offerings 选定，所以声明在选定模型之后、
+#             任何会话与付费步骤之前按该模型的 Catalog 端点绑定核对（live_guard.py require --offering，
+#             含 Tripo 附带的 POST /models/convert，#1022）；核对失败退出码 2、不创建会话、不批准。
+#             批准那一步还要待批准卡的 provider_id 与选定模型的 Provider 一致，否则不批准。
 #
 # LLM 噪声兜底：同意/任务未出现时重发消息最多两次再等。
 # 用法（服务器上）: ART_AI_LIVE_ACK=1 ART_AI_SERVER_ROOT=<发布根> bash smoke-l2-livemodel.sh --live
@@ -28,12 +32,11 @@ set -u
 LIVE_ARG=""
 for argument in "$@"; do [ "$argument" = --live ] && LIVE_ARG=--live; done
 python3 "$(cd "$(dirname "$0")" && pwd)/upstream_shape.py" live-only $LIVE_ARG >/dev/null || exit 2
-# #1004：L2_APPROVE_3D=1 会产生一次真实 3D 生成，必须有 Issue「真实调用」小节的声明
-# （--live-issue N 与 --live-register 条目 ID，或 ART_AI_LIVE_ISSUE / ART_AI_LIVE_REGISTER）；缺失拒绝（退出码 2）。
-# 只做 2D 与对话（不设 L2_APPROVE_3D）不受此限。
-if [ "${L2_APPROVE_3D:-}" = 1 ]; then
-  python3 "$(cd "$(dirname "$0")" && pwd)/live_guard.py" require "$@" >/dev/null || exit 2
-fi
+# #1004、#1022：L2_APPROVE_3D=1 会产生一次真实 3D 生成，必须有 Issue「真实调用」小节的声明
+# （--live-issue N 与 --live-register 条目 ID，或 ART_AI_LIVE_ISSUE / ART_AI_LIVE_REGISTER）。3D 模型在运行时
+# 才选定，开跑前无法绑定端点，所以核对放在选定模型之后（见下方 GUARD），缺失或不覆盖该模型的端点即拒绝
+# （退出码 2）。只做 2D 与对话（不设 L2_APPROVE_3D）不受此限。
+HERE="$(cd "$(dirname "$0")" && pwd)"
 BASE="${BASE:-http://127.0.0.1:13333}"
 IMAGE_MODEL="${IMAGE_MODEL:-gpt-image-2.6-sunburst}"
 ART_AI_DB="${ART_AI_DB:-${ART_AI_SERVER_ROOT:+$ART_AI_SERVER_ROOT/production/data/art-ai.db}}"
@@ -101,13 +104,13 @@ items=(json.load(open('/tmp/s2-cs.json')) or {}).get('items') or []
 print('pending' if any(i.get('status') == 'pending' for i in items) else 'none')
 " 2>/dev/null || echo error
 }
-pending_cards() { # $1=session → 每行 "request_id capability"（服务端按最新在前）
+pending_cards() { # $1=session → 每行 "request_id capability provider_id"（服务端按最新在前）
   pending_list "$1" || return 0
   python3 -c "
 import json
 for i in (json.load(open('/tmp/s2-cs.json')) or {}).get('items') or []:
     if i.get('status') == 'pending':
-        print(i.get('request_id',''), i.get('capability',''))" 2>/dev/null
+        print(i.get('request_id',''), i.get('capability',''), i.get('provider_id',''))" 2>/dev/null
 }
 approve_consent() { # session request_id true|false：只决定这一张卡片，先确认它仍待批准
   local scope="$1" request_id="$2" approved="$3" decision=deny cap
@@ -149,8 +152,10 @@ print(len(d.get('tasks') or d.get('data') or []))" 2>/dev/null
 # 3D 模型取自运行时 Offering 清单（Schema 声明 + 可用性）：可用、推荐、无额外
 # 计费上限的第一个文生 3D 模型；SMOKE_3D_MODEL 可覆盖。
 M3D="${SMOKE_3D_MODEL:-}"
-if [ -z "$M3D" ]; then
+if [ -z "$M3D" ] || [ "${L2_APPROVE_3D:-}" = 1 ]; then
   req /tmp/s2-off.json "$BASE/api/v1/offerings?capability=text-to-3d" -b "$J" >/dev/null
+fi
+if [ -z "$M3D" ]; then
   M3D=$(python3 - <<'PYEOF' 2>/dev/null
 import json
 offs = [o for o in json.load(open('/tmp/s2-off.json')).get('offerings', []) if o.get('available')]
@@ -158,6 +163,26 @@ safe = [o for o in offs if o.get('recommended') and (o.get('maximum_estimated_cr
 print(((safe or offs or [{}])[0]).get('model_id', ''))
 PYEOF
 )
+fi
+
+# GUARD（#1022）：L2_APPROVE_3D=1 时，选定的 3D 模型对应的 Offering（同一 model_id 的全部可用文生 3D Offering）
+# 逐个按 Catalog 端点绑定核对在声明内；核对失败退出码 2，此时还没创建任何会话、没有任何批准。
+M3D_OFFERINGS=""
+if [ "${L2_APPROVE_3D:-}" = 1 ]; then
+  M3D_OFFERINGS=$(python3 - "$M3D" <<'PYEOF' 2>/dev/null
+import json, sys
+offs = json.load(open('/tmp/s2-off.json')).get('offerings', [])
+print(' '.join(o['id'] for o in offs if o.get('available') and o.get('id') and sys.argv[1] and o.get('model_id') == sys.argv[1]))
+PYEOF
+)
+  GUARD_OFFERINGS=""
+  for o in $M3D_OFFERINGS; do GUARD_OFFERINGS="$GUARD_OFFERINGS --offering $o"; done
+  if [ -z "$GUARD_OFFERINGS" ]; then
+    echo "refusing to run: L2_APPROVE_3D=1 but no available text-to-3d Offering matches the 3D model '$M3D'; the declaration cannot be bound" >&2
+    exit 2
+  fi
+  python3 "$HERE/live_guard.py" require $GUARD_OFFERINGS "$@" >/dev/null || exit 2
+  M3D_PROVIDER="${M3D_OFFERINGS%%/*}"
 fi
 
 # ---------------------------------------------------------------------------
@@ -256,6 +281,13 @@ for s in "$SA" "$SB"; do
   set_mode "$s" manual || { bad "set manual mode ($s)"; exit 1; }
 done
 ok "A/B set to manual"
+# #1022：会批准 A 时，像人一样在模型选择器里选定这个 3D 模型（只有这一步才绑定 3D 工具），
+# 让 Agent 用的就是上面已按端点绑定核对过的模型。
+if [ "${L2_APPROVE_3D:-}" = 1 ]; then
+  C=$(req /tmp/s2-lock.json -X PUT "$BASE/api/v1/chat/sessions/$SA/model3d" \
+    -H 'Content-Type: application/json' -H "Origin: $BASE" -b "$J" -d "{\"explicit_model_3d\":\"$M3D\"}")
+  case "$C" in 2[0-9][0-9]) ok "A: 3D model locked to the bound model $M3D" ;; *) bad "A: lock 3D model ($C)"; exit 1 ;; esac
+fi
 
 # Trigger the generation tool itself so the pending consent is bound to its exact prepared input.
 wait_consent() { # $1=session $2=nudge content
@@ -270,7 +302,7 @@ wait_consent() { # $1=session $2=nudge content
   done
   [ "$(consent_state "$1")" = "pending" ]
 }
-consent_card() { # $1=session → 最新一张待批准卡片的 "request_id capability"
+consent_card() { # $1=session → 最新一张待批准卡片的 "request_id capability provider_id"
   pending_cards "$1" | head -n 1
 }
 NUDGE_A="请立即使用已选择的 $M3D 模型调用 create_model_3d，生成一个简单的木凳；直接调用生成工具以准备本次确切输入；不要在未获批准前提交生成。"
@@ -278,9 +310,9 @@ NUDGE_B="请立即使用已选择的 $M3D 模型调用 create_model_3d，生成�
 
 # 顺序化挂起（降低并发限流噪声）：A 挂起后再发 B，双挂起就绪后发 C
 send "$SA" "$NUDGE_A" model-3d "$M3D" >/dev/null || { bad "A message request failed"; exit 1; }
-A_CAP=""; A_REQ=""
+A_CAP=""; A_REQ=""; A_PROV=""
 if wait_consent "$SA" "$NUDGE_A"; then
-  read -r A_REQ A_CAP <<< "$(consent_card "$SA")"
+  read -r A_REQ A_CAP A_PROV <<< "$(consent_card "$SA")"
   case "$A_CAP" in
     text-to-3d|image-to-3d) ok "A suspended on a 3D consent" ;;
     *) bad "A pending consent is not a 3D generation ($A_CAP)" ;;
@@ -290,7 +322,7 @@ else
 fi
 send "$SB" "$NUDGE_B" model-3d "$M3D" >/dev/null || { bad "B message request failed"; exit 1; }
 if wait_consent "$SB" "$NUDGE_B"; then
-  read -r B_REQ B_CAP <<< "$(consent_card "$SB")"
+  read -r B_REQ B_CAP B_PROV <<< "$(consent_card "$SB")"
   case "$B_CAP" in
     text-to-3d|image-to-3d) ok "B suspended on a 3D consent" ;;
     *) bad "B pending consent is not a 3D generation ($B_CAP)" ;;
@@ -319,7 +351,9 @@ done
 # A：L2_APPROVE_3D=1 才批准（一次真实 3D 生成）；否则停止本轮，零任务零费用。
 # 只批准确认过是 text-to-3d / image-to-3d 的待批准同意；别的能力一律不批准。
 if [ "$(consent_state "$SA")" = "pending" ]; then
-  if [ "${L2_APPROVE_3D:-}" = 1 ] && { [ "$A_CAP" = text-to-3d ] || [ "$A_CAP" = image-to-3d ]; }; then
+  # 卡片的 provider_id 须是已绑定核对的那个 Provider（#1022）：Agent 换了别家的 3D 模型就不批准。
+  if [ "${L2_APPROVE_3D:-}" = 1 ] && { [ "$A_CAP" = text-to-3d ] || [ "$A_CAP" = image-to-3d ]; } \
+      && [ -n "${M3D_PROVIDER:-}" ] && [ "$A_PROV" = "$M3D_PROVIDER" ]; then
     approve_consent "$SA" "$A_REQ" true || { bad "A approval request failed"; exit 1; }
     deny_all "$SA"
     dl=$((SECONDS+1200)); A_OK=0
@@ -333,7 +367,7 @@ if [ "$(consent_state "$SA")" = "pending" ]; then
   else
     C=$(req /tmp/s2.json -X POST "$BASE/api/chat/sessions/$SA/turn/cancel" -H "Origin: $BASE" -b "$J")
     if [ "${L2_APPROVE_3D:-}" = 1 ]; then
-      [ "$C" = 200 ] && ok "A canceled: pending consent is '$A_CAP', not a 3D generation, so it was not approved" || bad "A cancel ($C)"
+      [ "$C" = 200 ] && ok "A canceled: pending consent is '$A_CAP' of '$A_PROV', not a 3D generation of the bound Provider '${M3D_PROVIDER:-}', so it was not approved" || bad "A cancel ($C)"
     else
       [ "$C" = 200 ] && ok "A canceled instead of approved (set L2_APPROVE_3D=1 to run the paid 3D generation)" || bad "A cancel ($C)"
     fi

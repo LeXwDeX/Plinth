@@ -13,7 +13,8 @@ Rules every run keeps (AGENTS.md "上游接口与 Fake"):
   ART_AI_LIVE_ACK=1, or the script exits 2 before a single request. Each real run also needs the
   user's consent in the conversation first. On a live target the run is also a real 3D call (unless --only selects
   2D image steps only): it needs the Issue declaration of live_guard.py (--live-issue, --live-register) or exits 2
-  before a request (#1004).
+  before a request (#1004). A step whose Offering also makes the service send a paid call (Tripo's POST /models/convert)
+  binds that call with it (accompanying_bindings, #1022).
 * Every POST is sent once. A failed or timed-out submission is observed (the task is read, never
   re-sent); no step is ever replayed. A step that has to run again is a new request the operator
   starts, with --only and --seed, after reading why the first one failed.
@@ -212,41 +213,19 @@ def needs_3d_declaration(selected):
     return any(step.capability not in TWO_D_CAPABILITIES for step in selected)
 
 
-_CATALOG = []
-
-
 def catalog_offerings():
-    """id -> Offering of the checkout's default Catalog (read once)."""
-    if not _CATALOG:
-        found = {}
-
-        def walk(node):
-            if isinstance(node, dict):
-                if isinstance(node.get("id"), str) and "capability" in node and "/" in node["id"]:
-                    found[node["id"]] = node
-                for value in node.values():
-                    walk(value)
-            elif isinstance(node, list):
-                for value in node:
-                    walk(value)
-        try:
-            with open(os.path.join(REPO, "internal", "catalog", "default_catalog.json"), encoding="utf-8") as handle:
-                walk(json.load(handle))
-        except (OSError, ValueError):
-            pass
-        _CATALOG.append(found)
-    return _CATALOG[0]
+    """id -> Offering of the checkout's default Catalog (read once; the reader is live_guard's, which also binds the
+    scripts that choose their model at run time)."""
+    return live_guard.catalog_offerings()
 
 
 def live_endpoint(offering_id):
     """(api version or None, "POST /endpoint") a step of this Offering sends to create its upstream job, from the
     Catalog's provider_options (endpoint, api_version); None when the Offering or its endpoint is unknown."""
-    options = (catalog_offerings().get(offering_id) or {}).get("provider_options") or {}
-    endpoint = options.get("endpoint")
-    return (options.get("api_version") or None, "POST /" + endpoint.strip("/")) if isinstance(endpoint, str) and endpoint else None
+    return live_guard.live_endpoint(offering_id)
 
 
-CATALOG_PATH = "internal/catalog/default_catalog.json"
+CATALOG_PATH = live_guard.CATALOG_PATH
 
 
 def target_catalog_problem(environ, run=None):
@@ -306,6 +285,20 @@ def live_bindings(selected, only):
     if unknown:
         return [], "cannot bind the declaration to the endpoint of step(s) " + ", ".join(unknown) + " (no Catalog endpoint)"
     return bindings, None
+
+
+def accompanying_bindings(selected, bindings):
+    """[(step, api version, "POST /path")] of the paid calls the service adds to the 3D steps it sends (#1022): a Tripo
+    generation or processing Offering that exports formats makes it send POST /models/convert after the create call.
+    The declaration binds them with the step, so a run does not pay for an endpoint nobody declared. `bindings` are the
+    steps live_bindings returned (only those are sent as 3D)."""
+    sent = {label for label, _, _ in bindings}
+    found = []
+    for step in selected:
+        if step.name in sent:
+            version = (live_endpoint(step.offering) or (None,))[0]
+            found += [(step.name, version, wanted) for wanted in live_guard.accompanying_endpoints(step.offering)]
+    return found
 
 
 def cleanup_order(results):
@@ -879,11 +872,13 @@ def execute(name, provider, steps, description, default_ceiling, unit_label, arg
     declaration = None
     # A fake or mixed target generates 3D on the fake, and a selection of 2D steps only (--only t2i,i2i) is the 2D
     # exception: neither has anything to declare (#1004).
-    bindings = []
+    bindings, accompanying = [], []
     chosen = selected_steps(steps, arguments.only_steps, arguments.seeds)
     if shape == "live" and needs_3d_declaration(chosen):
         bindings, unbound = live_bindings(chosen, arguments.only_steps)
-        declaration, refusal = live_guard.check_arguments(arguments, environ, provider, endpoints=bindings)
+        accompanying = accompanying_bindings(chosen, bindings)
+        declaration, refusal = live_guard.check_arguments(arguments, environ, provider, endpoints=bindings,
+                                                          accompanying=accompanying)
         mismatch = None if refusal or unbound else target_catalog_problem(environ)
         if refusal or unbound or mismatch:
             # Every reason at once, so the operator does not fix the declaration only to be told about --only next.
@@ -892,9 +887,17 @@ def execute(name, provider, steps, description, default_ceiling, unit_label, arg
                     print(message, file=sys.stderr)
             return 2
         print("# real 3D declaration: " + ", ".join(f"{label} -> {endpoint}" for label, _, endpoint in bindings), flush=True)
-        for label, ids in real_entries_on(bindings, provider, live_guard.load_register(live_guard.DEFAULT_REGISTER)).items():
+        if accompanying:
+            print("# accompanying paid calls: " + ", ".join(f"{label} -> {endpoint}" for label, _, endpoint in accompanying),
+                  flush=True)
+        register = live_guard.load_register(live_guard.DEFAULT_REGISTER)
+        for label, ids in real_entries_on(bindings, provider, register).items():
             print(f"NOTICE: step {label}: its endpoint already has real register entries ({', '.join(ids)}); one API is "
                   "walked once, so make sure this call is another Offering or parameter shape", flush=True)
+        for label, ids in real_entries_on(accompanying, provider, register).items():
+            print(f"NOTICE: step {label}: it also sends its Offering's accompanying call, whose endpoint already has real "
+                  f"register entries ({', '.join(ids)}); one API is walked once, so make sure this call is another "
+                  "Offering or parameter shape", flush=True)
     report = common.Report(name, arguments.report)
     private = private_directory()
     print(f"# target shape {shape}; spending ceiling {arguments.ceiling}; raw files in a private directory "
@@ -905,6 +908,8 @@ def execute(name, provider, steps, description, default_ceiling, unit_label, arg
     if declaration:
         evidence["live_declaration"] = declaration
         evidence["live_bound_steps"] = {label: endpoint for label, _, endpoint in bindings}
+        if accompanying:
+            evidence["live_accompanying_calls"] = {label: endpoint for label, _, endpoint in accompanying}
     try:
         if not api.login(environ["ADMIN_USERNAME"], environ["ADMIN_PASSWORD"]):
             report.failed("login")

@@ -693,8 +693,9 @@ class BoundRunTest(unittest.TestCase):
         self.assertEqual(evidence["live_bound_steps"], {"t25_image": "POST /image-to-3d"})
 
     def test_a_tripo_step_binds_its_create_endpoint(self):
-        entry = {"id": "tripo-x/text", "provider": "tripo", "api": "v3", "endpoints": ["POST /generation/text-to-model"],
-                 "status": "constructed"}
+        # the text step also makes the service send POST /models/convert (#1022), so the entry lists it too
+        entry = {"id": "tripo-x/text", "provider": "tripo", "api": "v3",
+                 "endpoints": ["POST /generation/text-to-model", "POST /models/convert"], "status": "constructed"}
         code, _, err, evidence = self.run_chain(tripo, ["--only", "text_geo"], [entry])
         self.assertEqual((code, err), (1, ""))
         self.assertEqual(evidence["live_bound_steps"], {"text_geo": "POST /generation/text-to-model"})
