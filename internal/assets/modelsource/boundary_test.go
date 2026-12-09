@@ -185,6 +185,9 @@ func TestTaskOutputRoleBoundaryForModelSource(t *testing.T) {
 	}
 	insertOutput("splat-task", "splat-asset", "gaussian-splat", "splat", "application/vnd.art-ai.gaussian-splat")
 	insertOutput("model-task", "model-asset", "model", "", "model/gltf-binary")
+	// A non-model output whose media type the parameter's allow-list accepts
+	// passes the native resolver, so only the wrapper's role check refuses it.
+	insertOutput("converted-task", "converted-asset", "converted_model", "converted.gltf", "model/gltf+json")
 	source := func(id string) json.RawMessage {
 		raw, err := json.Marshal(map[string]string{"source_asset": id})
 		if err != nil {
@@ -196,9 +199,12 @@ func TestTaskOutputRoleBoundaryForModelSource(t *testing.T) {
 	// media-type allow-list (glTF/GLB, #1017) refuses it first with
 	// ErrInvalidInput; the wrapper's ErrUnsupportedModelInput is the second
 	// line. Either refusal keeps the boundary; success does not (#1056).
-	if _, err := wrapped.Resolve(ctx, "owner", retexture, source("splat-asset")); err == nil ||
-		!(schema.IsCode(err, generation.ErrUnsupportedModelInput) || schema.IsCode(err, generation.ErrInvalidInput)) {
+	if _, err := wrapped.Resolve(ctx, "owner", retexture, source("splat-asset")); !schema.IsCode(err, generation.ErrUnsupportedModelInput) && !schema.IsCode(err, generation.ErrInvalidInput) {
 		t.Fatalf("splat Task output reached a model-source parameter: %v", err)
+	}
+	// The wrapper's role check itself stays pinned by an allowed media type.
+	if _, err := wrapped.Resolve(ctx, "owner", retexture, source("converted-asset")); !schema.IsCode(err, generation.ErrUnsupportedModelInput) {
+		t.Fatalf("converted Task output reached a model-source parameter: %v", err)
 	}
 	got, err := wrapped.Resolve(ctx, "owner", retexture, source("model-asset"))
 	if err != nil || len(got["source_asset"]) != 1 || got["source_asset"][0].ID != "model-asset" {
@@ -206,9 +212,11 @@ func TestTaskOutputRoleBoundaryForModelSource(t *testing.T) {
 	}
 	// The same contract holds when a persisted Task is re-resolved before an
 	// attempt; only the legacy no-contract parameter keeps its exception.
-	if _, err := wrapped.ResolveAccepted(ctx, generation.Task{OwnerID: "owner", Offering: retexture, Input: source("splat-asset")}); err == nil ||
-		!(schema.IsCode(err, generation.ErrUnsupportedModelInput) || schema.IsCode(err, generation.ErrInvalidInput)) {
+	if _, err := wrapped.ResolveAccepted(ctx, generation.Task{OwnerID: "owner", Offering: retexture, Input: source("splat-asset")}); !schema.IsCode(err, generation.ErrUnsupportedModelInput) && !schema.IsCode(err, generation.ErrInvalidInput) {
 		t.Fatalf("accepted Task re-resolved a splat output as a model source: %v", err)
+	}
+	if _, err := wrapped.ResolveAccepted(ctx, generation.Task{OwnerID: "owner", Offering: retexture, Input: source("converted-asset")}); !schema.IsCode(err, generation.ErrUnsupportedModelInput) {
+		t.Fatalf("accepted Task re-resolved a converted output as a model source: %v", err)
 	}
 	accepted, err := wrapped.ResolveAccepted(ctx, generation.Task{OwnerID: "owner", Offering: retexture, Input: source("model-asset")})
 	if err != nil || len(accepted["source_asset"]) != 1 {
