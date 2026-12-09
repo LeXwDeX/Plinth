@@ -16,12 +16,16 @@
  * from the server's public Schema in each locale.
  *
  * Per engine, viewport and locale:
- *  A. 加工 footer with Meshy and Hyper3D chosen together (mock Hyper3D Rodin results):
- *     1. 模型分割 on Hyper3D Bang + 骨骼绑定 on Meshy: the native estimate line for 模型分割 and the credit
- *        total of 骨骼绑定 are both shown (before #335 the credit total disappeared);
+ *  A. 加工 footer with Meshy and Hyper3D chosen together (mock Hyper3D Rodin results). Every 加工 step of both
+ *     providers is priced natively since #626/#1025, so the footer lists one default-estimate line per runnable
+ *     step, in each provider's own unit, and has no credit total; the amounts are read from the public
+ *     GET /offerings quotes (Catalog `native_pricing`), never typed here:
+ *     1. 模型分割 on Hyper3D Bang + 骨骼绑定 on Meshy: both estimates are listed (before #335 the second
+ *        provider's price disappeared);
  *     2. 重贴图 on Hyper3D Texture + 骨骼绑定 on Meshy: the same, at Hyper3D Texture's estimate;
  *     3. on a ~80 MiB result ([mock:large_model]) 模型分割 on Bang's Rodin-task path + Meshy 重贴图 on its
- *        result: both shown; 重贴图 alone cannot run there, so nothing is priced and no estimate is listed.
+ *        result: both listed, Meshy Retexture at its default 8K quote (base plus the 8K part); 重贴图 alone
+ *        cannot run there, so nothing is priced and no estimate is listed.
  *  B. A choice card confirmed while a composer picture is still being read (the page's FileReader is
  *     slowed for this): the card says it waits (Schema `ui.chat.choice.waiting_attachments`) with its
  *     buttons locked and no turn sent; once the picture is attached the answer goes out by itself, the
@@ -67,6 +71,9 @@ const answerField = application.chat.api.fields.choice_answer;
 const localeCookie = application.localization.preference.cookie;
 const SOURCE_OFFERING = 'hyper3d/rodin-gen-2.5/text-to-3d';
 const BANG_RODIN = 'hyper3d/bang/rodin-task';
+const MESHY_RIGGING = 'meshy/processing/rigging';
+const MESHY_RETEXTURE = 'meshy/processing/retexture';
+const HYPER3D_TEXTURE = 'hyper3d/texture/local-model';
 const fill = (template, values) => Object.entries(values).reduce((result, [key, value]) => result.replaceAll(`{${key}}`, String(value)), template);
 const squash = (value) => value.replace(/\s+/g, ' ').trim();
 
@@ -130,7 +137,7 @@ async function record(where, name, fn) {
     const note = await fn();
     results.push({ ...where, name, passed: true, ms: Date.now() - started, ...(note ? { note } : {}) });
   } catch (error) {
-    results.push({ ...where, name, passed: false, ms: Date.now() - started, error: String(error?.message ?? error).split('\n')[0] });
+    results.push({ ...where, name, passed: false, ms: Date.now() - started, error: String(error?.message ?? error).split('\n').slice(0, 6).join(' ') });
   }
 }
 
@@ -211,34 +218,44 @@ async function checks(engine, browser, [width, height]) {
         credits: await credits.count() ? squash(await credits.innerText()) : null,
       };
     };
-    const mixed = async (nativeStep, nativeAmount, creditStep, credits) => {
+    /** An Offering's default quote as the panel words it, read from the public Offerings (not retyped here). */
+    const quoted = async (capability, offeringID) => {
+      const payload = await api(context, 'GET', `${routes.offerings}?capability=${encodeURIComponent(capability)}`);
+      const quote = payload.offerings.find((item) => item.id === offeringID)?.default_native_quote;
+      assert(quote, `no default native quote for ${offeringID}`);
+      return `${quote.total_amount} ${quote.unit_label}`;
+    };
+    /** Every listed step is priced in its own provider's unit: its estimate line in the footer and its step quote; no credit total. */
+    const listed = async (...steps) => {
       const shown = await footer();
-      assert.deepEqual(shown.native, [text('ui.pricing.totals_heading'), `${label(nativeStep)}: ${estimate(nativeAmount)}`], `native lines ${JSON.stringify(shown)}`);
-      assert.equal(shown.kind, 'total', `credit line ${JSON.stringify(shown)}`);
-      assert.equal(shown.credits, fill(text('ui.studio.processing.cost_total'), { credits }));
-      // The step quotes say the same.
-      assert.equal(squash(await panel.locator(`[data-testid=processing-quote-${nativeStep}]`).innerText()), estimate(nativeAmount));
-      assert.equal(squash(await panel.locator(`[data-testid=processing-quote-${creditStep}]`).innerText()), `${text('ui.workspace.harness.credits')}: ${credits}`);
-      return `${shown.native.slice(1).join(' / ')} + ${shown.credits}`;
+      const lines = [];
+      for (const [capability, offeringID] of steps) {
+        const amount = await quoted(capability, offeringID);
+        lines.push(`${label(capability)}: ${estimate(amount)}`);
+        assert.equal(squash(await panel.locator(`[data-testid=processing-quote-${capability}]`).innerText()), estimate(amount));
+      }
+      assert.deepEqual(shown.native, [text('ui.pricing.totals_heading'), ...lines], `native lines ${JSON.stringify(shown)}`);
+      assert.equal(shown.kind, null, `a credit line is shown ${JSON.stringify(shown)}`);
+      return lines.join(' / ');
     };
 
-    await step('A1: Hyper3D Bang 模型分割 + Meshy 骨骼绑定 show the estimate and the credit total together', async () => {
+    await step('A1: Hyper3D Bang 模型分割 + Meshy 骨骼绑定 list both estimates, each in its own unit', async () => {
       await openProcessing(normal.sessionID);
       await tick('mesh-segmentation');
       await choose('mesh-segmentation', /Bang/);
       await tick('rigging');
-      const note = await mixed('mesh-segmentation', '0.5 Hyper3D credits', 'rigging', 5);
+      const note = await listed(['mesh-segmentation', BANG_RODIN], ['rigging', MESHY_RIGGING]);
       await shot('A1-bang-rigging');
       await tick('rigging', false);
       await tick('mesh-segmentation', false);
       return note;
     });
 
-    await step('A2: Hyper3D Texture 重贴图 + Meshy 骨骼绑定 show the estimate and the credit total together', async () => {
+    await step('A2: Hyper3D Texture 重贴图 + Meshy 骨骼绑定 list both estimates, each in its own unit', async () => {
       await tick('retexture');
       await choose('retexture', /^Hyper3D/);
       await tick('rigging');
-      const note = await mixed('retexture', '2 Hyper3D credits', 'rigging', 5);
+      const note = await listed(['retexture', HYPER3D_TEXTURE], ['rigging', MESHY_RIGGING]);
       await shot('A2-texture-rigging');
       await tick('rigging', false);
       await tick('retexture', false);
@@ -252,14 +269,15 @@ async function checks(engine, browser, [width, height]) {
       await panel.locator('[data-testid=processing-refused-retexture]').waitFor({ timeout: 10000 });
       let shown = await footer();
       assert.deepEqual(shown.native, [], `native lines ${JSON.stringify(shown)}`);
-      assert.equal(shown.kind, 'none');
-      assert.equal(shown.credits, text('ui.studio.processing.cost_none'));
+      assert.equal(shown.kind, 'none', `credit line ${JSON.stringify(shown)}`);
+      // The notice names why (its label) before the Schema's no-price words.
+      assert(shown.credits.endsWith(text('ui.studio.processing.cost_none')), `credit line ${JSON.stringify(shown)}`);
       await shot('A3-none');
       // Bang on the Rodin task makes 重贴图 run on its result: both parts are priced.
       await tick('mesh-segmentation');
       await choose('mesh-segmentation', /Bang/);
-      await waitFor(async () => (await footer()).kind === 'total', 'retexture after Bang not priced', 10000);
-      const note = await mixed('mesh-segmentation', '0.5 Hyper3D credits', 'retexture', 15);
+      await waitFor(async () => (await footer()).native.length === 3, 'retexture after Bang not priced', 10000);
+      const note = await listed(['mesh-segmentation', BANG_RODIN], ['retexture', MESHY_RETEXTURE]);
       await shot('A3-bang-retexture');
       await tick('mesh-segmentation', false);
       await tick('retexture', false);

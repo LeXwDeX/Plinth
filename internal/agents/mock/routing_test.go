@@ -34,12 +34,20 @@ var allTools = []agents.Tool{
 	{Name: "create_concept_sketch"},
 }
 
+// selectionPrompt renders the Schema's real selection block (#1038): its explanation names example handles
+// such as @img5 and @model2, which the mock Agent must not mistake for selected objects.
 func selectionPrompt(handles ...string) agents.Message {
-	text := "你是 Agent。\n\n当前选中对象：用户在工作区里正选中下列对象。"
-	for _, handle := range handles {
-		text += "\n- " + handle + "（对象）"
+	product, err := catalog.LoadDefault()
+	if err != nil {
+		panic(err)
 	}
-	return agents.Message{Role: "system", Content: text}
+	context := product.Application().Chat.Context
+	var items strings.Builder
+	for _, handle := range handles {
+		items.WriteString(strings.NewReplacer("{handle}", handle, "{kind}", "对象", "{details}", "").Replace(context.SelectionItemTemplate))
+	}
+	block := strings.NewReplacer("{alias}", "@selected", "{items}", items.String()).Replace(context.SelectionTemplate)
+	return agents.Message{Role: "system", Content: "你是 Agent。" + block}
 }
 
 func plan(t *testing.T, messages []agents.Message, tools []agents.Tool) (string, map[string]any) {

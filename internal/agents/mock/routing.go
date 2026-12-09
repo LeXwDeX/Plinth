@@ -50,6 +50,9 @@ var (
 	skillArgumentPattern = regexp.MustCompile(`skill=([a-z0-9][a-z0-9-]*)`)
 	imageHandlePattern   = regexp.MustCompile(`@img\d+`)
 	modelHandlePattern   = regexp.MustCompile(`@model\d+`)
+	// selectionItemPattern is a listed item of the selection block ("- @model1（3D 模型）…"), see
+	// selection_item_template in the Schema.
+	selectionItemPattern = regexp.MustCompile(`(?m)^- (@(?:img|model)\d+)`)
 	rememberPrefix       = regexp.MustCompile(`^[\s，,：:]*(请)?(帮我)?(记住|设定)[\s，,：:]*`)
 	polycountPattern     = regexp.MustCompile(`(\d+)\s*(万)?\s*面`)
 	uploadedPattern      = regexp.MustCompile(`句柄\s*(@img\d+)[：:]\s*用户上传`)
@@ -145,9 +148,15 @@ func (adapter *Adapter) currentSelection(messages []agents.Message) selection {
 		if position < 0 {
 			continue
 		}
-		section := content[position:]
-		found.images = uniqueMatches(imageHandlePattern, section)
-		found.models = uniqueMatches(modelHandlePattern, section)
+		// Only the listed items are selected objects: the block's explanation names example handles
+		// (@img5, @model2) that are not (#1038).
+		var items strings.Builder
+		for _, line := range selectionItemPattern.FindAllStringSubmatch(content[position:], -1) {
+			items.WriteString(line[1])
+			items.WriteString("\n")
+		}
+		found.images = uniqueMatches(imageHandlePattern, items.String())
+		found.models = uniqueMatches(modelHandlePattern, items.String())
 		return found
 	}
 	return found
