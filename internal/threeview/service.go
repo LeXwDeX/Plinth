@@ -162,8 +162,8 @@ type Group struct {
 	// view). The card then says the views not started come later and offers no
 	// manual start for them.
 	Continuing bool `json:"continuing"`
-	// RechargeHint says a view of the group not started yet, or a rejected view
-	// the person can retry (#976), would repeat a Task
+	// RechargeHint says a view of the group the person can start or try again
+	// (not started, or rejected, failed, canceled or denied, #976, #978) would repeat a Task
 	// of the session that failed after the upstream charged for it and whose
 	// result was never stored (#294). The person's own 「继续生成」 click is not
 	// stopped by that guard (it only holds what an Agent starts), so the card
@@ -172,9 +172,8 @@ type Group struct {
 	// read it, and the Agent's group facts (AgentGroups) leave it out.
 	RechargeHint bool `json:"recharge_hint,omitempty"`
 	// startCapability is the capability of the first view (the optional right
-	// view too: the card offers its own start button) that is not started and
-	// could start now, or that the check rejected and the person can retry
-	// (#976), the one RechargeHint is asked for.
+	// view too: the card offers its own start button) the person can start or
+	// retry now, the one RechargeHint is asked for.
 	startCapability string
 }
 
@@ -406,11 +405,10 @@ func (s *Service) project(ctx context.Context, run skillrun.Run) (Group, error) 
 	group.RequestedViews = markRequested(group.Slots)
 	group.Continuing = s.continuing(ctx, run, group.Slots)
 	for index, slot := range group.Slots {
-		// A rejected view the person can redraw counts too: the continuation leaves
-		// it for the person's 「重试」 when the #294 guard holds its redraw (#976).
-		startable := slot.Status == NotStarted && slot.Startable
-		redrawable := slot.Status == Rejected && slot.Retryable
-		if (startable || redrawable) && index < len(run.Steps) {
+		// Every view the person's click would spend on counts (#976, #978): one to
+		// start, and one to try again (rejected, failed, canceled or denied). The
+		// card offers the same set, whatever the view's status.
+		if (slot.Startable || slot.Retryable) && index < len(run.Steps) {
 			group.startCapability = string(run.Steps[index].Spec.Capability)
 			break
 		}
@@ -795,7 +793,13 @@ func (s *Service) drive(ctx context.Context, principal executiongrant.Principal,
 	// is idempotent, so a repeated start continues where this one stopped.
 	ctx = context.WithoutCancel(ctx)
 	owner := generation.OwnerID(principal.OwnerID)
-	for range 4 {
+	// A frozen input that sat unstarted until the Offering or its quote changed is
+	// refused for good at submission (nothing is written, the approval is denied,
+	// nothing is charged). The person's click then freezes a fresh input once and
+	// goes on, instead of ending on a refused view that needs a second click
+	// (#700, #978). A refusal that repeats is reported.
+	refrozen := false
+	for range 8 {
 		run, err := s.runtime.Get(ctx, owner, runID)
 		if err != nil {
 			return err
@@ -826,10 +830,16 @@ func (s *Service) drive(ctx context.Context, principal executiongrant.Principal,
 			case executiongrant.Approved, executiongrant.Claimed, executiongrant.Bound:
 				// The submission outlives this request: a person closing the
 				// page must not leave an approved, paid step half-made.
-				if _, _, err = s.runtime.SubmitStep(context.WithoutCancel(ctx), owner, runID, viewKey); err != nil {
-					return err
+				_, _, err = s.runtime.SubmitStep(context.WithoutCancel(ctx), owner, runID, viewKey)
+				if err != nil && !refrozen && generation.RefusedPermanently(err) {
+					refrozen = true
+					// The refusal denied the approval, so the step restarts as the
+					// next attempt; a restart that does not apply reports the refusal.
+					if _, restartErr := s.runtime.RestartStep(ctx, owner, runID, viewKey, step.Attempt); restartErr == nil {
+						continue
+					}
 				}
-				return nil
+				return err
 			default:
 				return nil // pending or denied: a person decides
 			}

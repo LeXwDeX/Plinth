@@ -302,6 +302,7 @@ type Store interface {
 	GetSkillRunByTask(context.Context, generation.OwnerID, string, generation.TaskID) (Run, error)
 	ListSkillRuns(context.Context, generation.OwnerID, string, string, int) ([]Run, error)
 	PendingGrant(context.Context, generation.OwnerID, string) (PendingGrant, error)
+	PendingGrants(context.Context, generation.OwnerID, string, int) ([]PendingGrant, error)
 	AttachSkillPrepared(context.Context, PreparedCommand) (Run, error)
 	AttachSkillGrant(context.Context, GrantCommand) (Run, error)
 	BindSkillTask(context.Context, TaskCommand) (Run, error)

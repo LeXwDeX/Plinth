@@ -141,6 +141,12 @@ type Config struct {
 	// locales existed has an empty locale; it must not inherit the request
 	// language of whatever sweep happens to pick it up.
 	DefaultLocale string
+	// ResumeConsentWait wakes the session's turn that waits for a consent
+	// decision (the orchestrator's ResumeConsentWait). The sweep calls it after
+	// it denied a three-view card as expired while the card's turn still waits for
+	// it, so the turn reads the denial now and not when its own wait ends (#906).
+	// Nil leaves the turn to its own wait.
+	ResumeConsentWait func(ownerID, sessionID string) bool
 }
 
 // Service is safe for concurrent use.
@@ -157,6 +163,7 @@ type Service struct {
 	texts                *catalog.TextLocalizer
 	providerNames        map[string]string
 	defaultLocale        string
+	resumeConsentWait    func(ownerID, sessionID string) bool
 
 	locks [64]sync.Mutex
 	// The cursors page the background sweep through decided-but-unsettled
@@ -188,6 +195,7 @@ func New(config Config) (*Service, error) {
 		operations: config.Operations, grants: config.Grants, gateway: config.Gateway,
 		chat: config.Chat, schema: config.Schema, clock: config.Clock, tools: tools, texts: config.Texts,
 		defaultLocale: config.DefaultLocale, providerNames: config.ProviderNames,
+		resumeConsentWait: config.ResumeConsentWait,
 	}, nil
 }
 
@@ -1452,7 +1460,12 @@ func (s *Service) endSkillGrant(ctx context.Context, grant executiongrant.Grant,
 	if err != nil {
 		return false, err
 	}
-	return after.ExpiredUndecided(), nil
+	expired := after.ExpiredUndecided()
+	if expired && s.resumeConsentWait != nil {
+		// The turn that waits for this card reads the denial now (#906).
+		s.resumeConsentWait(after.OwnerID, after.SessionID)
+	}
+	return expired, nil
 }
 
 // expire posts the expiry of a waiting approval that nobody decided in time. A

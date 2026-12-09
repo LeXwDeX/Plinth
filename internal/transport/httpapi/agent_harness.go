@@ -176,6 +176,7 @@ func (s *Server) agentConsentGet(writer http.ResponseWriter, request *http.Reque
 			s.writeChatInternalError(writer, err)
 			return
 		}
+		found = found && !s.decidedOperationHidesSkillCard(request, owner, scope, grant)
 	} else {
 		// A detached card left the turn: the pending-approvals list shows it
 		// (the turn may still be streaming its closing text; projecting the card
@@ -437,6 +438,7 @@ func (s *Server) agentConsentPut(writer http.ResponseWriter, request *http.Reque
 			s.writeChatInternalError(writer, err)
 			return
 		}
+		found = found && !s.decidedOperationHidesSkillCard(request, owner, scope, grant)
 	} else {
 		// A detached card is decided above by the pending-approval service; like
 		// the read, it does not hide a person's pending skill grant while its
@@ -517,43 +519,70 @@ func (s *Server) agentConsentPut(writer http.ResponseWriter, request *http.Reque
 	writeProblem(writer, http.StatusConflict, "consent_not_pending", agentConsentNotPending)
 }
 
+// decidedOperationHidesSkillCard reports whether the session's latest Agent
+// operation, which is no longer pending (a person answered it and it waits for
+// its Task: a short window), stands in front of a person's pending skill card
+// (#981): the operation takes no decision, so the card is served instead. With
+// no such card the decided operation is still what the read reports, which the
+// panel collapses its dialog on. A card that cannot be read leaves the
+// operation as it was.
+func (s *Server) decidedOperationHidesSkillCard(request *http.Request, owner generation.OwnerID, scope string,
+	grant executiongrant.Grant) bool {
+	if grant.Status == executiongrant.Pending {
+		return false
+	}
+	_, found, err := s.currentSkillExecutionGrant(request, owner, scope)
+	return err == nil && found
+}
+
+// skillCardsScanned bounds how many of a session's oldest pending skill cards
+// currentSkillExecutionGrant looks through for one a person can still answer.
+const skillCardsScanned = 20
+
+// currentSkillExecutionGrant is the oldest pending skill grant of the session
+// that can still be answered. A card of the Agent whose turn is over (done,
+// error or stopped) cannot, and until the sweep denies it it must not hide the
+// card behind it (#981, #906): it is passed over, not decided here.
 func (s *Server) currentSkillExecutionGrant(request *http.Request, owner generation.OwnerID,
 	sessionID string) (skillrun.PendingGrant, bool, error) {
 	if s.skillRuns == nil || s.skillRuns.Runs == nil || s.executionGrants == nil ||
 		s.executionGrants.Grants == nil {
 		return skillrun.PendingGrant{}, false, nil
 	}
-	pending, err := s.skillRuns.Runs.PendingGrant(request.Context(), owner, sessionID)
+	pendings, err := s.skillRuns.Runs.PendingGrants(request.Context(), owner, sessionID, skillCardsScanned)
 	if errors.Is(err, skillrun.ErrMissing) {
 		return skillrun.PendingGrant{}, false, nil
 	}
 	if err != nil {
 		return skillrun.PendingGrant{}, false, err
 	}
-	grant, err := s.executionGrants.Grants.GetExecutionGrant(request.Context(), string(owner), pending.GrantRequestID)
-	if err != nil {
-		return skillrun.PendingGrant{}, false, err
-	}
-	if grant.Status != executiongrant.Pending || grant.OwnerID != string(owner) ||
-		grant.SessionID != sessionID || grant.PreparedInputID != string(pending.PreparedInputID) ||
-		grant.PreparedInputHash != pending.PreparedInputHash || grant.OfferingID != string(pending.OfferingID) ||
-		grant.OfferingRevision != pending.OfferingRevision || grant.OperationID != pending.OperationID ||
-		grant.IdempotencyKey != pending.IdempotencyKey {
-		return skillrun.PendingGrant{}, false, executiongrant.ErrConflict
-	}
-	if grant.Source == executiongrant.AgentPending {
-		if grant.TriggerTurnID == "" {
-			return skillrun.PendingGrant{}, false, executiongrant.ErrConflict
-		}
-		active, err := s.agentGrantTurnActive(request, owner, sessionID, grant.TriggerTurnID)
+	for _, pending := range pendings {
+		grant, err := s.executionGrants.Grants.GetExecutionGrant(request.Context(), string(owner), pending.GrantRequestID)
 		if err != nil {
 			return skillrun.PendingGrant{}, false, err
 		}
-		if !active {
-			return skillrun.PendingGrant{}, false, nil
+		if grant.Status != executiongrant.Pending || grant.OwnerID != string(owner) ||
+			grant.SessionID != sessionID || grant.PreparedInputID != string(pending.PreparedInputID) ||
+			grant.PreparedInputHash != pending.PreparedInputHash || grant.OfferingID != string(pending.OfferingID) ||
+			grant.OfferingRevision != pending.OfferingRevision || grant.OperationID != pending.OperationID ||
+			grant.IdempotencyKey != pending.IdempotencyKey {
+			return skillrun.PendingGrant{}, false, executiongrant.ErrConflict
 		}
+		if grant.Source == executiongrant.AgentPending {
+			if grant.TriggerTurnID == "" {
+				return skillrun.PendingGrant{}, false, executiongrant.ErrConflict
+			}
+			active, err := s.agentGrantTurnActive(request, owner, sessionID, grant.TriggerTurnID)
+			if err != nil {
+				return skillrun.PendingGrant{}, false, err
+			}
+			if !active {
+				continue
+			}
+		}
+		return pending, true, nil
 	}
-	return pending, true, nil
+	return skillrun.PendingGrant{}, false, nil
 }
 
 func (s *Server) agentGrantTurnActive(request *http.Request, owner generation.OwnerID, sessionID, assistantMessageID string) (bool, error) {

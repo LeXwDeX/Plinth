@@ -2205,6 +2205,8 @@ func newWithDependencies(config Config, logger *slog.Logger, overrides assemblyO
 		Operations: repository, Grants: executionGrants, Gateway: module,
 		Chat: chatService, Schema: applicationSchema.Chat,
 		DefaultLocale: applicationSchema.Runtime.Frontend.DisplayLocale,
+		// #906: a three-view card denied as expired wakes the turn waiting on it.
+		ResumeConsentWait: chatAgent.ResumeConsentWait,
 	})
 	if err != nil {
 		return nil, err

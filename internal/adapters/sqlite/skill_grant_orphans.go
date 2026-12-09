@@ -49,6 +49,24 @@ func stateArguments(states []string) []any {
 	return arguments
 }
 
+// unansweredSkillGrantsSQL is the sweep's read of the cards nobody can answer. It
+// walks the request IDs after the cursor in batches, and the pending Agent grants
+// are a small part of a grant table that only grows, so its terms
+// (status='pending' AND source='agent_human_decision') are the ones the partial
+// index execution_grants_pending_agent (0120) is declared with (#906).
+func unansweredSkillGrantsSQL(endedStates int) string {
+	return `SELECT g.request_id, g.owner_id, g.session_id, g.offering_id,
+ g.offering_revision, g.prepared_input_id, g.prepared_input_hash, g.idempotency_key,
+ g.operation_id, g.plan_step_id, g.trigger_turn_id, g.status, g.task_id, g.source, g.request_version,
+ g.decided_by, g.decided_at, g.created_at, g.updated_at, g.harness_revision, g.harness_digest,
+ g.budget_eligible, g.access_key_id
+ FROM execution_grants g
+ WHERE g.request_id>? AND ` + skillCardWaiting + `
+ AND (NOT ` + skillCardTurnCanAnswer(endedStates) + `
+  OR (?<>'' AND julianday(g.updated_at)<=julianday(?)))
+ ORDER BY g.request_id ASC LIMIT ?`
+}
+
 // ListUnansweredSkillGrants returns, in request ID order after afterRequestID,
 // the pending three-view cards that nobody can answer any more: those whose
 // trigger turn was stopped, has ended (one of endedTurnStates) or no longer
@@ -66,16 +84,7 @@ func (r *Repository) ListUnansweredSkillGrants(ctx context.Context, afterRequest
 	}
 	arguments := append([]any{afterRequestID}, stateArguments(endedTurnStates)...)
 	arguments = append(arguments, bound, bound, limit)
-	rows, err := r.db.QueryContext(ctx, `SELECT g.request_id, g.owner_id, g.session_id, g.offering_id,
- g.offering_revision, g.prepared_input_id, g.prepared_input_hash, g.idempotency_key,
- g.operation_id, g.plan_step_id, g.trigger_turn_id, g.status, g.task_id, g.source, g.request_version,
- g.decided_by, g.decided_at, g.created_at, g.updated_at, g.harness_revision, g.harness_digest,
- g.budget_eligible, g.access_key_id
- FROM execution_grants g
- WHERE g.request_id>? AND `+skillCardWaiting+`
- AND (NOT `+skillCardTurnCanAnswer(len(endedTurnStates))+`
-  OR (?<>'' AND julianday(g.updated_at)<=julianday(?)))
- ORDER BY g.request_id ASC LIMIT ?`, arguments...)
+	rows, err := r.db.QueryContext(ctx, unansweredSkillGrantsSQL(len(endedTurnStates)), arguments...)
 	if err != nil {
 		return nil, err
 	}

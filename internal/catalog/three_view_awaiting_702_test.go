@@ -22,7 +22,8 @@ func TestThreeViewAwaitingApprovalReasonNamesOnlyTheCard(t *testing.T) {
 		t.Fatalf("view_awaiting_approval = %q, want it to name the card", reason)
 	}
 	for _, text := range []string{reason, three.Continuation.Reasons["view_not_started_continue"],
-		three.Continuation.Reasons["view_rejected_continue"], three.Messages.AgentPausedStarted} {
+		three.Continuation.Reasons["view_rejected_continue"], three.Continuation.Reasons["view_approval_may_lapse"],
+		three.Messages.AgentPausedStarted} {
 		for _, stale := range []string{"计划", "预算"} {
 			if strings.Contains(text, stale) {
 				t.Fatalf("three-view awaiting-approval wording mentions %q: %q", stale, text)

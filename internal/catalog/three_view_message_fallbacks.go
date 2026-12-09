@@ -58,13 +58,14 @@ func fillThreeViewMessageFallbacks(application *ApplicationSchema) {
 	// generation bound (#689, #693).
 	fallback(&messages.AgentPausedStarted, builtIn.AgentPausedStarted, messages.AgentPaused)
 	fallback(&messages.ConsistencyRedraw, builtIn.ConsistencyRedraw)
-	// The words for a view the session would not start by itself (#905), and for
-	// a rejected view it would not redraw by itself (#976). A Catalog that enables
+	// The words for a view the session would not start by itself (#905), for
+	// a rejected view it would not redraw by itself (#976) and for the
+	// continuation's own approval that lapses with its turn (#978). A Catalog that enables
 	// the continuation but predates the code gets the release's own, so the Agent
 	// never reads the bare code.
 	reasons := &chat.ThreeView.Continuation.Reasons
 	if chat.ThreeView.Continuation.Enabled {
-		for _, code := range []string{notStartedContinueReason, rejectedContinueReason} {
+		for _, code := range []string{notStartedContinueReason, rejectedContinueReason, approvalMayLapseReason} {
 			if (*reasons)[code] != "" {
 				continue
 			}
@@ -78,12 +79,14 @@ func fillThreeViewMessageFallbacks(application *ApplicationSchema) {
 	}
 }
 
-// notStartedContinueReason and rejectedContinueReason are the continuation
-// reason codes of #905 and #976 (threeview.ReasonViewNotStartedContinue and
-// threeview.ReasonViewRejectedContinue; the catalog package cannot import it).
+// notStartedContinueReason, rejectedContinueReason and approvalMayLapseReason
+// are the continuation reason codes of #905, #976 and #978
+// (threeview.ReasonViewNotStartedContinue, threeview.ReasonViewRejectedContinue
+// and threeview.ReasonViewApprovalMayLapse; the catalog package cannot import it).
 const (
 	notStartedContinueReason = "view_not_started_continue"
 	rejectedContinueReason   = "view_rejected_continue"
+	approvalMayLapseReason   = "view_approval_may_lapse"
 )
 
 // builtInThreeViewContinuationReasons reads the continuation reasons of the

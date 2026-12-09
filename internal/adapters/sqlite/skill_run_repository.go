@@ -195,8 +195,20 @@ func (r *Repository) GetSkillRunByIdempotency(ctx context.Context, owner generat
 // step in this owner's session, then checks every persisted identity field
 // before returning it. A mismatched row is treated as corruption/conflict.
 func (r *Repository) PendingGrant(ctx context.Context, owner generation.OwnerID, session string) (skillrun.PendingGrant, error) {
-	if owner == "" || session == "" {
-		return skillrun.PendingGrant{}, skillrun.ErrInvalid
+	grants, err := r.PendingGrants(ctx, owner, session, 1)
+	if err != nil {
+		return skillrun.PendingGrant{}, err
+	}
+	return grants[0], nil
+}
+
+// PendingGrants is PendingGrant for the oldest limit of them, oldest first, so a
+// caller can pass over the ones nobody can answer any more (a card of a turn that
+// ended before the sweep denied it, #978). ErrMissing when there is none.
+func (r *Repository) PendingGrants(ctx context.Context, owner generation.OwnerID, session string,
+	limit int) ([]skillrun.PendingGrant, error) {
+	if owner == "" || session == "" || limit < 1 {
+		return nil, skillrun.ErrInvalid
 	}
 	const query = `SELECT sr.id,sr.owner_id,sr.session_id,ss.step_key,ss.phase,
 		ss.grant_request_id,ss.prepared_input_id,ss.prepared_input_hash,
@@ -210,39 +222,50 @@ func (r *Repository) PendingGrant(ctx context.Context, owner generation.OwnerID,
 		JOIN skill_run_steps ss ON ss.run_id=sr.id
 		JOIN execution_grants g ON g.request_id=ss.grant_request_id
 		WHERE sr.owner_id=? AND sr.session_id=? AND ss.phase='grant_pending' AND g.status='pending'
-		ORDER BY sr.created_at ASC,sr.id ASC,ss.ordinal ASC,g.request_id ASC LIMIT 1`
-	var result skillrun.PendingGrant
-	var runBinding, grantBinding harness.Binding
-	var runOwner, runSession, phase, preparedID, preparedHash, operationID, key, planStep string
-	var grantID, grantOwner, grantSession, status, grantPreparedID, grantPreparedHash string
-	var offeringID, offeringRevision, grantOfferingID, grantOfferingRevision, grantOperationID, grantKey, grantPlanStep string
-	err := r.db.QueryRowContext(ctx, query, owner, session).Scan(
-		&result.RunID, &runOwner, &runSession, &result.StepKey, &phase,
-		&result.GrantRequestID, &preparedID, &preparedHash, &operationID, &key, &planStep,
-		&offeringID, &offeringRevision, &grantID, &grantOwner, &grantSession, &status,
-		&grantPreparedID, &grantPreparedHash, &grantOfferingID, &grantOfferingRevision,
-		&grantOperationID, &grantKey, &grantPlanStep, &runBinding.Revision, &runBinding.Digest, &grantBinding.Revision, &grantBinding.Digest)
-	if errors.Is(err, sql.ErrNoRows) {
-		return skillrun.PendingGrant{}, skillrun.ErrMissing
-	}
+		ORDER BY sr.created_at ASC,sr.id ASC,ss.ordinal ASC,g.request_id ASC LIMIT ?`
+	rows, err := r.db.QueryContext(ctx, query, owner, session, limit)
 	if err != nil {
-		return skillrun.PendingGrant{}, err
+		return nil, err
 	}
-	if !runBinding.Valid() || runBinding != grantBinding || runOwner != string(owner) || runSession != session || phase != string(skillrun.GrantPending) ||
-		status != "pending" || grantID != result.GrantRequestID || grantOwner != runOwner || grantSession != runSession ||
-		preparedID == "" || preparedHash == "" || operationID == "" || key == "" || planStep == "" ||
-		preparedID != grantPreparedID || preparedHash != grantPreparedHash ||
-		offeringID != grantOfferingID || offeringRevision != grantOfferingRevision ||
-		operationID != grantOperationID || key != grantKey || planStep != grantPlanStep {
-		return skillrun.PendingGrant{}, skillrun.ErrConflict
+	defer rows.Close()
+	var results []skillrun.PendingGrant
+	for rows.Next() {
+		var result skillrun.PendingGrant
+		var runBinding, grantBinding harness.Binding
+		var runOwner, runSession, phase, preparedID, preparedHash, operationID, key, planStep string
+		var grantID, grantOwner, grantSession, status, grantPreparedID, grantPreparedHash string
+		var offeringID, offeringRevision, grantOfferingID, grantOfferingRevision, grantOperationID, grantKey, grantPlanStep string
+		if err := rows.Scan(
+			&result.RunID, &runOwner, &runSession, &result.StepKey, &phase,
+			&result.GrantRequestID, &preparedID, &preparedHash, &operationID, &key, &planStep,
+			&offeringID, &offeringRevision, &grantID, &grantOwner, &grantSession, &status,
+			&grantPreparedID, &grantPreparedHash, &grantOfferingID, &grantOfferingRevision,
+			&grantOperationID, &grantKey, &grantPlanStep, &runBinding.Revision, &runBinding.Digest, &grantBinding.Revision, &grantBinding.Digest); err != nil {
+			return nil, err
+		}
+		if !runBinding.Valid() || runBinding != grantBinding || runOwner != string(owner) || runSession != session || phase != string(skillrun.GrantPending) ||
+			status != "pending" || grantID != result.GrantRequestID || grantOwner != runOwner || grantSession != runSession ||
+			preparedID == "" || preparedHash == "" || operationID == "" || key == "" || planStep == "" ||
+			preparedID != grantPreparedID || preparedHash != grantPreparedHash ||
+			offeringID != grantOfferingID || offeringRevision != grantOfferingRevision ||
+			operationID != grantOperationID || key != grantKey || planStep != grantPlanStep {
+			return nil, skillrun.ErrConflict
+		}
+		result.PreparedInputID = generation.PreparedInputID(preparedID)
+		result.PreparedInputHash = preparedHash
+		result.OfferingID = generation.OfferingID(offeringID)
+		result.OfferingRevision = offeringRevision
+		result.OperationID = operationID
+		result.IdempotencyKey = key
+		results = append(results, result)
 	}
-	result.PreparedInputID = generation.PreparedInputID(preparedID)
-	result.PreparedInputHash = preparedHash
-	result.OfferingID = generation.OfferingID(offeringID)
-	result.OfferingRevision = offeringRevision
-	result.OperationID = operationID
-	result.IdempotencyKey = key
-	return result, nil
+	if err := rows.Err(); err != nil {
+		return nil, err
+	}
+	if len(results) == 0 {
+		return nil, skillrun.ErrMissing
+	}
+	return results, nil
 }
 
 func (r *Repository) ListSkillRuns(ctx context.Context, owner generation.OwnerID, session, after string, limit int) ([]skillrun.Run, error) {

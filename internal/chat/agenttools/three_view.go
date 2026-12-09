@@ -994,9 +994,14 @@ func (e *Executor) continueThreeView(ctx context.Context, command chat.ToolComma
 			if reason == "" {
 				reason = result.Reason
 			}
+			// A stop that keeps a rejected picture (#976) may word why the check
+			// refused it: {reasons} in the reason's own text (#978). The reason is
+			// substituted into the template as a value, so it is filled here.
+			reason = strings.ReplaceAll(reason, "{reasons}", result.FailedReasons)
 			template := messages.AgentPaused
 			if (result.Reason == threeview.ReasonViewAlreadyStarted ||
 				result.Reason == threeview.ReasonViewAwaitingApproval ||
+				result.Reason == threeview.ReasonViewApprovalMayLapse ||
 				result.Reason == threeview.ReasonViewNotStartedContinue ||
 				result.Reason == threeview.ReasonViewRejectedContinue) && messages.AgentPausedStarted != "" {
 				// Not a failure: the view was started and waits for its approval or
