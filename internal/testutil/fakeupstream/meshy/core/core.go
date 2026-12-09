@@ -642,7 +642,7 @@ func (e *engine) create(kind Kind) http.HandlerFunc {
 		decoder := json.NewDecoder(io.LimitReader(r.Body, 128<<20))
 		decoder.UseNumber()
 		if err := decoder.Decode(&request); err != nil || request == nil {
-			e.fail(w, http.StatusBadRequest, "Invalid request body")
+			e.refuse(w, kind, http.StatusBadRequest, "Invalid request body")
 			return
 		}
 		for _, group := range kind.Need {

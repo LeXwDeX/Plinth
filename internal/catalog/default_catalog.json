@@ -24336,7 +24336,7 @@
           {
             "field": "model_type",
             "value": "lowpoly",
-            "replacement": "smart-topology + meshy-t2.5",
+            "replacement": "ai_model meshy-t2.5（v2 已移除 model_type）",
             "reason": "已弃用，2026-10-30 退役"
           }
         ],
