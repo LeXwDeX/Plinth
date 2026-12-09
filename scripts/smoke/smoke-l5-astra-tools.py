@@ -65,17 +65,21 @@ def deny_pending_cards(live, session, seen=None):
     """Deny every approval card the session has pending (a step card on the grant route, a plan card on the budget
     route); nothing is ever approved here. Returns ([{kind, capability, denied}], unreadable) for the evidence:
     `unreadable` is None, or why the pending list could not be read (any answer but 200): then no card was seen or
-    denied, and the caller records a failed check (#1037) instead of the run crashing before its evidence is written.
+    denied in this pass (the cards of earlier passes are still returned), and the caller records a failed check
+    (#1037) instead of the run crashing before its evidence is written.
     A card whose decision route cannot be read (the Schema read fails) is recorded as not denied, for the same reason.
-    `seen` ({request id: entry}) carries the cards of an earlier pass (#1047): a card listed again is the same entry
-    with the latest outcome, not a second one; the returned list holds every card of every pass."""
+    `seen` ({(kind, request id): entry}) carries the cards of an earlier pass (#1047): a card listed again is the same
+    entry with the latest outcome, not a second one; the returned list holds every card of every pass. A card without
+    a request id cannot be denied and is keyed by its kind, capability and place in the list, so a later pass that
+    lists it again does not add a second entry."""
     seen = {} if seen is None else seen
     try:
         pending = live.pending_approvals(session)
     except RuntimeError as error:
         return list(seen.values()), str(error)
-    for card in pending:
+    for index, card in enumerate(pending):
         request_id = card.get("request_id") or card.get("requestId") or card.get("id")
+        kind = card.get("kind") or "step"
         try:
             if common.plan_cards([card]):
                 status, _ = live.decide_plan(session, request_id, approve=False)
@@ -83,8 +87,8 @@ def deny_pending_cards(live, session, seen=None):
                 status, _ = live.decide_grant(request_id, approve=False)
         except RuntimeError:  # the Schema naming the decision route could not be read: not denied, evidence still kept
             status = 0
-        seen[request_id or ("card", len(seen))] = {"kind": card.get("kind") or "step",
-                                                   "capability": card.get("capability"), "denied": 200 <= status < 300}
+        key = (kind, request_id) if request_id else (kind, None, card.get("capability"), index)
+        seen[key] = {"kind": kind, "capability": card.get("capability"), "denied": 200 <= status < 300}
     return list(seen.values()), None
 
 
@@ -125,13 +129,24 @@ def body(live, report):
     seen = {}
     cards, unreadable = deny_pending_cards(live, session, seen)
     settled = not timed_out
+    first_unreadable = None
     if timed_out and TURN_SETTLE_TIMEOUT > 0:
         # #1047: the turn may still be running and raise a card after this pass. Wait (bounded) until it really
         # ends, then deny once more and re-list; a card is never approved.
-        reply = live.wait_reply(session, timeout=TURN_SETTLE_TIMEOUT)
-        settled = reply is not None
+        try:
+            reply = live.wait_reply(session, timeout=TURN_SETTLE_TIMEOUT)
+        except RuntimeError:  # a read failing during the wait must not skip the last denial; it then ends the run
+            deny_pending_cards(live, session, seen)
+            raise
+        # wait_reply also answers None for a turn that ended without a final message: ask the stream itself.
+        settled = reply is not None or live.turn_finished(session)
         cards, again = deny_pending_cards(live, session, seen)
-        unreadable = again or unreadable
+        # The last listing decides whether the pending cards are known; a failed first one is still a failed check.
+        first_unreadable, unreadable = (unreadable if again is None else None), again
+    if first_unreadable:
+        report.failed("pending approvals readable",
+                      f"{first_unreadable}; the first listing after the timeout failed, the listing after the "
+                      "settle wait answered and its cards were denied (see approval_cards_denied)")
     if unreadable:
         report.failed("pending approvals readable",
                       f"{unreadable}; the cards the turn left pending could not be listed, so none was denied: "
@@ -158,8 +173,8 @@ def body(live, report):
                   for task in tasks],
         "elapsed_ms": int((time.time() - started) * 1000),
     }
-    if unreadable:
-        evidence["approval_cards_unreadable"] = unreadable
+    if unreadable or first_unreadable:
+        evidence["approval_cards_unreadable"] = unreadable or first_unreadable
     directory = live.arguments.report
     if directory:
         os.makedirs(directory, exist_ok=True)
@@ -176,6 +191,7 @@ def body(live, report):
         else:
             detail = "timed out waiting for the final reply (no settle wait): a card raised later stays pending, deny it by hand"
         report.failed("turn finished", detail)
+        report.check("no generation task created (zero generation cost)", not tasks, str(common.describe_tasks(tasks)))
         check_cards(report, cards, unreadable)
         return
     report.check("final reply without a failure text", common.reply_is_clean(reply),

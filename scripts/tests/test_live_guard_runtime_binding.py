@@ -457,11 +457,12 @@ class AstraLive:
     """The part of l5_common.Live the astra script uses, with pending cards the Agent left behind."""
 
     def __init__(self, cards, tasks=(), list_status=200, report_directory=None, schema_status=200, tasks_status=200,
-                 replies=None, late_cards=None, sticky=True):
+                 replies=None, late_cards=None, sticky=True, finished=False):
         """`replies`: what each wait_reply call answers in turn (None = the turn never finished in time; a call past
         the list answers None; unset = the turn ends at once). `late_cards`: {wait_reply call index: cards}, raised by
         the Agent while that call waits. `list_status`: one status, or one per pending-approvals call (the last one
-        repeats). `sticky`: a denied card leaves the pending list."""
+        repeats). `sticky`: a denied card leaves the pending list. `finished`: what turn_finished answers (the chat
+        stream's done event; wait_reply also gives None for a turn that ended without a final message)."""
         self.client = AstraClient()
         self.tasks_status = tasks_status
         self.arguments = type("A", (), {"chat_model": "gpt-astra", "report": report_directory})()
@@ -469,6 +470,7 @@ class AstraLive:
         self.replies = None if replies is None else list(replies)
         self.late_cards = late_cards or {}
         self.sticky = sticky
+        self.finished = finished
         self.waits, self.list_calls = [], 0
         self.schema_status = schema_status
         self.cards = [dict(card) for card in cards]
@@ -491,7 +493,13 @@ class AstraLive:
         self.cards.extend(dict(card) for card in self.late_cards.get(index, []))
         if self.replies is None:
             return {"content": "最便宜的是 m3d"}
-        return self.replies[index] if index < len(self.replies) else None
+        reply = self.replies[index] if index < len(self.replies) else None
+        if isinstance(reply, Exception):  # the real wait_reply raises when the message list cannot be read
+            raise reply
+        return reply
+
+    def turn_finished(self, session):
+        return self.finished
 
     def messages(self, session):
         return [{"role": "assistant", "content": "最便宜的是 m3d",
@@ -683,6 +691,50 @@ class AstraToolsTest(unittest.TestCase):
         self.assertEqual(evidence["approval_cards_denied"], [{"kind": "step", "capability": "image-to-3d", "denied": True}])
         self.assertIn("HTTP 500", evidence["approval_cards_unreadable"])
         self.assertNotEqual(report.exit_code(), 0)
+
+    def test_a_turn_that_ended_without_a_final_message_is_recorded_settled(self):
+        # wait_reply gives None for a done stream without a final message; the turn is over, not "still running"
+        with Directory() as directory:
+            live, report, failed = self.run_body(replies=[None, None], finished=True, report_directory=directory)
+            evidence = self.evidence_of(directory)
+        self.assertTrue(evidence["turn_settled"])
+        detail = [item["detail"] for item in report.items if item["item"] == "turn finished"][0]
+        self.assertNotIn("still running", detail)
+        self.assertNotEqual(report.exit_code(), 0)
+
+    def test_a_first_listing_that_fails_with_a_readable_second_one_still_checks_the_cards(self):
+        with Directory() as directory:
+            live, report, failed = self.run_body(replies=[None, self.ANSWER], late_cards={1: [self.CARD]},
+                                                 list_status=[500, 200], report_directory=directory)
+            evidence = self.evidence_of(directory)
+        self.assertEqual(live.grants, [("r1", False)])  # the second pass listed and denied it
+        self.assertIn("pending approvals readable", failed)  # the failed first listing is still a failed check
+        detail = [item["detail"] for item in report.items if item["item"] == "pending approvals readable"][0]
+        self.assertNotIn("none was denied", detail)
+        self.assertIn(self.CARD_CHECK, failed)  # the card check ran on what the second pass listed
+        self.assertIn("HTTP 500", evidence["approval_cards_unreadable"])
+        self.assertNotEqual(report.exit_code(), 0)
+
+    def test_the_timeout_path_also_checks_that_no_generation_task_was_created(self):
+        task = {"id": "t1", "capability": "image-to-3d", "state": "queued"}
+        live, report, failed = self.run_body(tasks=[task], replies=[None, self.ANSWER])
+        self.assertIn("no generation task created (zero generation cost)", failed)
+
+    def test_a_card_without_a_request_id_listed_twice_is_one_entry(self):
+        card = {"status": "pending", "capability": "image-to-3d", "kind": "step"}
+        with Directory() as directory:
+            live, _, _ = self.run_body([card], replies=[None, self.ANSWER], sticky=False, report_directory=directory)
+            evidence = self.evidence_of(directory)
+        self.assertEqual(live.list_calls, 2)
+        self.assertEqual(len(evidence["approval_cards_denied"]), 1)  # listed on both passes, recorded once
+
+    def test_a_read_that_fails_during_the_settle_wait_still_denies_the_late_card_before_the_run_ends(self):
+        failure = RuntimeError("list messages: HTTP 500")
+        live = AstraLive([], replies=[None, failure], late_cards={1: [self.CARD]})
+        with contextlib.redirect_stdout(io.StringIO()), self.assertRaises(RuntimeError):
+            astra.body(live, common.Report("astra-test"))  # execute() records the raise as "script error"
+        self.assertEqual(live.grants, [("r1", False)])  # denied, never approved, before the error ended the run
+        self.assertEqual(live.list_calls, 2)
 
     def test_a_zero_settle_bound_skips_the_wait_and_the_second_pass(self):
         with mock.patch.object(astra, "TURN_SETTLE_TIMEOUT", 0):
