@@ -527,6 +527,21 @@ describe('the stage import entry (#950)', () => {
     expect(toast.info).not.toHaveBeenCalled();
   });
 
+  it('a cancel pressed as the upload ends (its button still on screen) is honored: no Task, one canceled notice', async () => {
+    uploadMode = 'hold';
+    const done = importDroppedModels(schema, [glb]);
+    await settle();
+    const cancel = (toast.loading.mock.calls[0][1] as { cancel: { onClick: () => void } }).cancel;
+    // The server has answered; the person's click lands before the notice drops its cancel.
+    uploads[0].respond();
+    cancel.onClick();
+    await done;
+    expect(calls((call) => call.url === routes.task_prepare)).toHaveLength(0);
+    expect(toast.info).toHaveBeenCalledTimes(1);
+    expect(toast.info).toHaveBeenCalledWith(messages['ui.studio.window_drop.model_canceled'].replace('{filename}', 'model.glb'));
+    expect(toast.error).not.toHaveBeenCalled();
+  });
+
   it('an upload answered 401 marks the login as ended, as the global fetch watch does for every other API call', async () => {
     useConnectivityStore.setState({ sessionExpired: false });
     uploadFailure = { status: 401, body: { detail: 'unauthorized' } };

@@ -3,7 +3,7 @@ import { toast } from 'sonner';
 import { prepareDirectTask, submitDirectTask } from '@/components/workspace/canvas-image-actions';
 import { fetchCapabilityOfferings, offeringFixedValues, pickDefaultOffering, type OfferingWire } from '@/lib/agent-offerings';
 import { reportClientError } from '@/lib/client-error-report';
-import { RequestFailure, problemReason, problemRequestId, reasonOf, withErrorReference } from '@/lib/problem-reference';
+import { RequestFailure, problemReason, problemRequestId, reasonOf, requestIdOf, withErrorReference } from '@/lib/problem-reference';
 import { schemaCountMessage, schemaMessage, schemaText, type ProductSchema } from '@/lib/product-schema';
 import { taskFailedToastId } from '@/lib/workspace/completion-notice';
 import { isDismissedTask } from '@/lib/workspace/dismissed-tasks';
@@ -28,8 +28,16 @@ import { useWorkspaceStore, type TrackedTask } from '@/store/workspace-store';
 /** The import capability (Go `schema.ModelImport`): a stable identity, declared in the Schema's `capabilities`. */
 const IMPORT_CAPABILITY = 'model-import';
 
-class ImportUploadError extends Error {}
-/** The person canceled the import (before or during the upload). */
+class ImportUploadError extends Error {
+  /** The upload's own request ID, when the server answered: an XHR is not seen by the fetch tracking, so it is carried here. */
+  readonly requestId: string;
+
+  constructor(message: string, requestId = '') {
+    super(message);
+    this.requestId = requestId;
+  }
+}
+/** The person canceled the import (before, during, or as the upload ended). */
 class ImportCanceled extends Error {}
 /** The connection was lost or timed out before the server answered the upload. */
 class ImportUploadInterrupted extends Error {}
@@ -56,8 +64,9 @@ function sendUpload(url: string, body: FormData, signal: AbortSignal, onProgress
       resolve({ status: request.status, payload, requestId: problemRequestId({ request_id: request.getResponseHeader('X-Request-ID') ?? '' }) });
     };
     request.onabort = () => { done(); reject(new ImportCanceled()); };
-    request.onerror = () => { done(); reject(new ImportUploadInterrupted()); };
-    request.ontimeout = () => { done(); reject(new ImportUploadInterrupted()); };
+    // Named, so the client error report (#233) says what happened rather than a bare "Error".
+    request.onerror = () => { done(); reject(new ImportUploadInterrupted('import upload connection lost')); };
+    request.ontimeout = () => { done(); reject(new ImportUploadInterrupted('import upload timed out')); };
     request.send(body);
   });
 }
@@ -79,11 +88,11 @@ async function uploadImportSource(
   const fields = input.api.fields;
   const record = response.payload !== null && typeof response.payload === 'object' ? response.payload as Record<string, unknown> : {};
   const assetId = record[fields.id];
-  if (typeof assetId !== 'string' || assetId === '') throw new ImportUploadError('import upload returned no asset ID');
+  if (typeof assetId !== 'string' || assetId === '') throw new ImportUploadError('import upload returned no asset ID', response.requestId);
   // The response names the stored type (#950); anything but the import type means the purpose was not read. An older
   // server that names none is accepted: the import step itself refuses an asset that is not an import source.
   const stored = record[fields.asset_type];
-  if (stored !== undefined && stored !== profile.asset_type) throw new ImportUploadError('import upload was not stored as an import source');
+  if (stored !== undefined && stored !== profile.asset_type) throw new ImportUploadError('import upload was not stored as an import source', response.requestId);
   return assetId;
 }
 
@@ -259,12 +268,16 @@ export function importDroppedModels(schema: ProductSchema, files: readonly File[
       uploading(0);
       try {
         offering ??= pickDefaultOffering(await fetchCapabilityOfferings(schema, IMPORT_CAPABILITY));
+        // Canceled while the Offering was read: the cancel is the answer, not "unavailable".
+        if (signal.aborted) throw new ImportCanceled();
         if (!offering) { toast.error(schemaText(schema, 'ui.studio.window_drop.model_unavailable'), { id: toastId, cancel: undefined, ...reselect }); continue; }
         let shown = 0;
         const assetId = await uploadImportSource(schema, file, signal, (loaded, total) => {
           const percent = Math.min(100, Math.floor((loaded / Math.max(total, 1)) * 100));
           if (percent !== shown) { shown = percent; uploading(percent); }
         });
+        // A cancel pressed as the upload ended (its button was still on screen) is honored: no import is submitted.
+        if (signal.aborted) throw new ImportCanceled();
         // The bytes are with the server: what is left is the local import. It is not canceled from here.
         toast.loading(schemaMessage(schema, 'ui.studio.window_drop.model_importing', { filename: file.name }), { id: toastId, cancel: undefined });
         const taskId = await submitImport(schema, offering, assetId, sessionId, file.name);
@@ -309,7 +322,8 @@ export function importDroppedModels(schema: ProductSchema, files: readonly File[
         console.error('model import failed', cause);
         // A refused request is already in the server log under its request ID; a failure found here is reported there.
         // A lost upload is a front-end failure the server never saw, so it is reported too.
-        if (!(cause instanceof RequestFailure)) reportClientError('model-import-drop', cause);
+        // The upload is an XHR the fetch tracking never sees: its own request ID goes with the report, not a stale one.
+        if (!(cause instanceof RequestFailure)) reportClientError('model-import-drop', cause, { requestId: requestIdOf(cause) });
         // A refusal the server explains (unsupported content, over the ceiling) is shown as it says; a lost connection
         // says so; anything else is plain.
         failed(reasonOf(cause), cause, toastId, cause instanceof ImportUploadInterrupted ? 'ui.studio.window_drop.model_upload_interrupted' : undefined);
