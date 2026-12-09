@@ -178,6 +178,22 @@ type Kind struct {
 	// the injected 402, 429, 403 and 5xx keep the {message} envelope: their v2
 	// form has no source (register meshy-openapi-v2/v2-error-body, gap).
 	CodedErrors bool
+	// SourceRefusals names, per source field, the HTTP status and v2 code of the
+	// three ways the task a field names can fail (it does not exist, it has the
+	// wrong type, it has not succeeded), where the page of the endpoint states
+	// them (Rigging and Animation, #945). A field without an entry, and a way
+	// without a code, keeps the generic refusal.
+	SourceRefusals map[string]SourceRefusals
+	// ValidateSourceStatus is ValidateSourceCoded with the HTTP status of the
+	// refusal, for a page that answers a source problem with something other
+	// than 400 (the Rigging page: a source without a preview image is a 404).
+	// It runs right after ValidateSourceCoded.
+	ValidateSourceStatus func(request map[string]any, field string, source SourceTask) (status int, code, message string)
+	// ResultOutput marks a kind whose v2 task output is the object the v1 poll
+	// body keeps under result (Rigging, Animation, Text to Motion): the unified
+	// object's output is that object with an empty string turned into null, and
+	// the kind's OutputKeys only mark it as readable on the unified route (#945).
+	ResultOutput bool
 	// OutputExtra, when set, adds keys to the output of a succeeded task
 	// object that depend on its request (the v2 Image to 3D target_polycount of a
 	// Smart Topology task).
@@ -195,6 +211,17 @@ type Kind struct {
 	// input_task_not_ready). The Image to 3D routes answer a wrong type with 404
 	// instead; this flag is for a page that says 400.
 	InputTaskCodes bool
+}
+
+// SourceRefusal is the HTTP status and the v2 error code of one source problem.
+type SourceRefusal struct {
+	Status int
+	Code   string
+}
+
+// SourceRefusals are the three ways the task a source field names can fail.
+type SourceRefusals struct {
+	NotFound, WrongType, NotReady SourceRefusal
 }
 
 // SourceTask is the task a source field names, as ValidateSourceCoded sees it.
@@ -800,6 +827,20 @@ func (e *engine) create(kind Kind) http.HandlerFunc {
 				e.refuse(w, kind, http.StatusBadRequest, "Invalid ID")
 				return
 			}
+			// refuseSource answers one way the source task can fail: with the
+			// status and code the kind's page states (SourceRefusals), else
+			// the generic refusal.
+			refuseSource := func(pick func(SourceRefusals) SourceRefusal, status int, message string) {
+				if refusal := pick(kind.SourceRefusals[field]); refusal.Code != "" {
+					typ := "invalid_input"
+					if refusal.Status == http.StatusNotFound {
+						typ = "not_found"
+					}
+					e.failCoded(w, refusal.Status, typ, refusal.Code, message)
+					return
+				}
+				e.refuse(w, kind, status, message)
+			}
 			found := store.lookup(source)
 			if found == nil {
 				status := kind.SourceNotFoundStatus
@@ -810,7 +851,7 @@ func (e *engine) create(kind Kind) http.HandlerFunc {
 					e.failCoded(w, http.StatusNotFound, "invalid_input", "input_task_not_found", field+" does not match any of your tasks")
 					return
 				}
-				e.refuse(w, kind, status, "Task not found")
+				refuseSource(func(r SourceRefusals) SourceRefusal { return r.NotFound }, status, "Task not found")
 				return
 			}
 			if allowed := kind.SourceTypes[field]; kind.InputTaskCodes && len(allowed) > 0 && !slices.Contains(allowed, found.typ) {
@@ -828,17 +869,28 @@ func (e *engine) create(kind Kind) http.HandlerFunc {
 				if kind.CodedErrors {
 					status = http.StatusNotFound
 				}
-				e.refuse(w, kind, status, field+" must name a task of type "+strings.Join(allowed, " or "))
+				refuseSource(func(r SourceRefusals) SourceRefusal { return r.WrongType }, status, field+" must name a task of type "+strings.Join(allowed, " or "))
 				return
 			}
 			if e.statusOf(found) != StatusSucceeded {
-				e.refuse(w, kind, http.StatusBadRequest, "The input task has not succeeded")
+				refuseSource(func(r SourceRefusals) SourceRefusal { return r.NotReady }, http.StatusBadRequest, "The input task has not succeeded")
 				return
 			}
 			if kind.ValidateSourceCoded != nil {
 				source := SourceTask{Type: found.typ, Request: found.request, Quad: store.quadMesh(found), T3Preview: store.t3Preview(found), Faces: found.faces}
 				if code, message := kind.ValidateSourceCoded(request, field, source); code != "" {
 					e.failCoded(w, http.StatusBadRequest, "invalid_input", code, message)
+					return
+				}
+			}
+			if kind.ValidateSourceStatus != nil {
+				source := SourceTask{Type: found.typ, Request: found.request, Quad: store.quadMesh(found), T3Preview: store.t3Preview(found), Faces: found.faces}
+				if status, code, message := kind.ValidateSourceStatus(request, field, source); code != "" {
+					typ := "invalid_input"
+					if status == http.StatusNotFound {
+						typ = "not_found"
+					}
+					e.failCoded(w, status, typ, code, message)
 					return
 				}
 			}
@@ -878,11 +930,18 @@ func (e *engine) create(kind Kind) http.HandlerFunc {
 		}
 		t.faces = facesOf(t)
 		if kind.Path == "/rigging" && scenario == fakeupstream.ScenarioRigNonHumanoid {
-			// The rigging page's 422: pose estimation found no humanoid body.
-			// Constructed from https://docs.meshy.ai/en/api/rigging (checked
-			// 2026-11-08); the alignment run never provoked it.
-			e.fail(w, http.StatusUnprocessableEntity, "Pose estimation failed. The model might not be a valid humanoid character.")
-			return
+			if kind.CodedErrors {
+				// The v2 Rigging page checks the pose while the task runs: a model with no
+				// humanoid fails the task with model_not_riggable and the credits are
+				// refunded (OpenAPI v2 createRiggingTask, read 2026-12-09, #945).
+				t.failure = &taskError{Type: "invalid_input", Code: "model_not_riggable", Message: "No humanoid character was found in the model, or Meshy could not rig it automatically."}
+			} else {
+				// The rigging page's 422: pose estimation found no humanoid body.
+				// Constructed from https://docs.meshy.ai/en/api/rigging (checked
+				// 2026-11-08); the alignment run never provoked it.
+				e.fail(w, http.StatusUnprocessableEntity, "Pose estimation failed. The model might not be a valid humanoid character.")
+				return
+			}
 		}
 		if kind.Path == "/rigging" {
 			// The official API accepts an oversized model and fails the task when
@@ -1149,6 +1208,9 @@ func (e *engine) pollBody(r *http.Request, t *task, status string) map[string]an
 	}
 	if status == StatusSucceeded {
 		shapeImageViews(t, body)
+		if t.kind.ResultOutput {
+			e.shapeResultOutput(t, body)
+		}
 		e.shapeTextures(t, body)
 		body = e.fillURLs(r, t, body)
 		if t.kind.Patch != nil {

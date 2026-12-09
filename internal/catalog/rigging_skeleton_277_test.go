@@ -217,8 +217,10 @@ func TestMeshyRiggingDeclaresSkeletonTemplateAndFingers(t *testing.T) {
 	if string(fingers.Default) != `false` || fingers.Fixed || fingers.Type != "boolean" || !rig.AgentParameterAllowed(fingers) || !rig.UserParameterAllowed(fingers) {
 		t.Fatalf("include_fingers: %+v", fingers)
 	}
-	// Defaults are frozen with the request but stay off the wire, so the request of
-	// an unchanged Rigging is the historical one.
+	// Defaults are frozen with the request. The skeleton template always goes on the
+	// wire (#945): the v2 upstream defaults to mixamo where v1 defaulted to meshyrig,
+	// so a template left off the request would change the skeleton; finger bones off
+	// is the upstream default on both and stays off the wire.
 	_, normalized, err := c.Normalize(schema.Rigging, "meshy/processing/rigging", json.RawMessage(`{"source_task":"source"}`))
 	if err != nil {
 		t.Fatal(err)
@@ -228,8 +230,18 @@ func TestMeshyRiggingDeclaresSkeletonTemplateAndFingers(t *testing.T) {
 	if frozen["skeleton_template"] != "meshyrig" || frozen["include_fingers"] != false {
 		t.Fatalf("frozen defaults = %v", frozen)
 	}
-	if !schema.ParameterOmitted(template, frozen) || !schema.ParameterOmitted(fingers, frozen) {
-		t.Fatalf("defaults must be omitted from the wire: %v", frozen)
+	if len(template.OmitWhen) != 0 {
+		t.Fatalf("skeleton_template must always be sent, omit_when = %+v", template.OmitWhen)
+	}
+	for _, value := range []string{"meshyrig", "mixamo", "ue5_mannequin"} {
+		frozen["skeleton_template"] = value
+		if schema.ParameterOmitted(template, frozen) {
+			t.Fatalf("skeleton_template %s must reach the wire: %v", value, frozen)
+		}
+	}
+	frozen["include_fingers"] = false
+	if !schema.ParameterOmitted(fingers, frozen) {
+		t.Fatalf("include_fingers false stays off the wire: %v", frozen)
 	}
 	frozen["skeleton_template"], frozen["include_fingers"] = "ue5_mannequin", true
 	if schema.ParameterOmitted(template, frozen) || schema.ParameterOmitted(fingers, frozen) {

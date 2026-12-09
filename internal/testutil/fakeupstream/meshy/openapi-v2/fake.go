@@ -51,6 +51,9 @@ const (
 	// imageGenV2Checked is the date the v2 Text to Image and Image to Image pages
 	// and OpenAPI schemas were read (#947).
 	imageGenV2Checked = "2026-12-09"
+	// motionV2Checked is the date the v2 Rigging, Animation and Text to Motion
+	// pages and OpenAPI schemas were read (#945).
+	motionV2Checked = "2026-12-09"
 )
 
 // textTo3D is the route of this version. Without mode it makes the textured
@@ -189,6 +192,33 @@ var imageToImage = core.Kind{
 	ValidateCoded: func(request map[string]any) (string, string) { return core.ImageGenV2CodedError(request, true) },
 }
 
+// The v2 Rigging, Animation and Text to Motion routes (#945). Read and deleted on
+// /tasks/{id} only, with the v2 error body; their output is the object the v1 poll
+// body keeps under result, templated from the v1 captures of the same types
+// (core.Kind.ResultOutput, "result" is only the marker OutputKeys needs).
+var (
+	resultOutputKeys = []string{"result"}
+)
+
+var rigging = core.Kind{
+	Path: "/rigging", Type: "rig", Sources: processingSources, Need: [][]string{{"input_task_id", "model_url"}}, Fidelity: "skeleton",
+	TasksRouteOnly: true, CodedErrors: true, ResultOutput: true, OutputKeys: resultOutputKeys,
+	ValidateCoded: core.RiggingV2CodedError, ValidateSourceStatus: core.RiggingV2SourceStatus, SourceRefusals: core.RiggingSourceRefusals,
+}
+
+var animations = core.Kind{
+	Path: "/animations", Type: "animate", Sources: []string{"rig_task_id", "motion_task_id"}, Need: [][]string{{"rig_task_id"}}, Fidelity: "animation",
+	SourceTypes:    map[string][]string{"rig_task_id": {"rig"}, "motion_task_id": {"text-to-motion"}},
+	TasksRouteOnly: true, CodedErrors: true, ResultOutput: true, OutputKeys: resultOutputKeys,
+	ValidateCoded: core.AnimationV2CodedError, ValidateSourceCoded: core.AnimationV2SourceError, SourceRefusals: core.AnimationSourceRefusals,
+}
+
+var textToMotion = core.Kind{
+	Path: "/text-to-motion", Type: "text-to-motion", Fidelity: "animation",
+	TasksRouteOnly: true, CodedErrors: true, ResultOutput: true, OutputKeys: resultOutputKeys,
+	ValidateCoded: core.TextToMotionV2CodedError,
+}
+
 var endpoints = []fakeupstream.Endpoint{
 	{Method: "POST", Path: "/text-to-3d", Evidence: fakeupstream.EvidenceReal, Sample: "POST /openapi/v2/text-to-3d",
 		DocURL: docsRoot + "text-to-3d", CheckedAt: captured,
@@ -220,6 +250,15 @@ var endpoints = []fakeupstream.Endpoint{
 	{Method: "POST", Path: "/image-to-image", Evidence: fakeupstream.EvidenceConstructed,
 		DocURL: docsRootV2 + "image-to-image", CheckedAt: imageGenV2Checked,
 		Note: "the v2 Image to Image create (OpenAPI v2 ImageToImageRequest and the page read 2026-12-09, #947), constructed like the text route above and answering the same task object. reference_image_urls takes 1 to 5 pictures (an empty list or more than five answers 400 parameter_out_of_range; the pixel bounds of an inlined picture answer 400 input_file_invalid) or an input_task_id of a succeeded text-to-image or image-to-image task, which wins when both are sent and whose pictures (up to three of a multi-view task) become the references; a reference_image_urls that is not a list or an input_task_id that is not a string answers 400 parameter_invalid_type and is never taken as a source; neither answers 400 parameter_missing (the page's text), an unknown task answers 404 input_task_not_found and another task type or a task that has not succeeded answers 400 (input_task_unsupported, input_task_not_ready: the codes are the Errors page's, the statuses the Image to Image page's). pose_mode is a text-to-image field, so it answers parameter_unknown here. consumed_credits as the text route, with 12 for a GPT Image model (Pricing page). Not modelled: input_task_expired after the retention window and the 402 of nano-banana-pro below the Pro plan"},
+	{Method: "POST", Path: "/rigging", Evidence: fakeupstream.EvidenceConstructed,
+		DocURL: docsRootV2 + "rigging", CheckedAt: motionV2Checked,
+		Note: "the v2 Rigging create (OpenAPI v2 RiggingRequest and RigOutput read 2026-12-09, #945), constructed: no real v2 request was run. It answers 202 with the unified task object (type rig) and the task is read on /tasks/{id} only; output holds rigged_character_glb_url, rigged_character_fbx_url and basic_animations (walking and running clips). skeleton_template defaults to mixamo on v2 (v1: meshyrig) and the files are in meters; texture_image_url is gone (400 parameter_unknown); input_task_id or model_url (a URL ending in .glb or a data URI), animation_type biped or quadruped (a quadruped rig takes no skeleton_template and no include_fingers true, 400 parameters_conflict), height_meters not negative, include_fingers refused for a quad-topology source (400 input_task_unsupported); an unknown or unfinished input_task_id is a 400 input_task_not_found or input_task_not_ready, a source without a preview image (Convert, or Resize without auto_size) a 404 input_task_unsupported, and a source over 380000 triangles a 400 at create (the code is constructed; the v1 API accepted such a source and failed the task, observed 2026-10-29); the rig-non-humanoid scenario ends the task FAILED with the task_error code model_not_riggable instead of the v1 422. consumed_credits 5. The refusal texts are constructed"},
+	{Method: "POST", Path: "/animations", Evidence: fakeupstream.EvidenceConstructed,
+		DocURL: docsRootV2 + "animation", CheckedAt: motionV2Checked,
+		Note: "the v2 Animation create (OpenAPI v2 AnimationRequest and AnimateOutput read 2026-12-09, #945), constructed. rig_task_id names a succeeded rig task (an unknown id is a 404 input_task_not_found, another task type a 400 input_task_unsupported, an unfinished rig a 400 input_task_not_ready) and exactly one of action_id (0 to 32767), action_ids (1 to 10, no repeats) and motion_task_id (a text-to-motion task, a biped rig only) must be sent: more than one is a 400 parameters_conflict and none a 400 parameter_missing with the message action_id is required; an action whose library rig_type is not the rig's is a 400 (the v1 library ids of 2026-11-25; an id the library does not list is not refused); post_process (change_fps with fps 24, 25, 30 or 60, fbx2usdz, extract_armature) fills processed_animation_fps_fbx_url, processed_usdz_url or processed_armature_fbx_url, which are null otherwise. output holds animation_glb_url and animation_fbx_url. consumed_credits 3 per action. The refusal texts are constructed; the codes of the rig-type and quadruped-motion refusals are constructed (the page gives none)"},
+	{Method: "POST", Path: "/text-to-motion", Evidence: fakeupstream.EvidenceConstructed,
+		DocURL: docsRootV2 + "text-to-motion", CheckedAt: motionV2Checked,
+		Note: "the v2 Text to Motion create (OpenAPI v2 TextToMotionRequest and TextToMotionOutput read 2026-12-09, #945), constructed. The request is the v1 request: prompt (1 to 400 characters, spaces only is a 400), duration (2 to 10 in steps of 0.5, the document's message), mode prime (default, an FBX clip, 10 credits) or swift (a BVH clip, 3 credits); the task is read on /tasks/{id} and output holds motion_url, motion_format, duration_ms (the requested duration) and mode. The poll body is templated from the v1 capture (a prime clip, 2026-11-24); the swift clip and its BVH file are constructed. The moderation 403 of a prompt is not modelled"},
 	{Method: "GET", Path: "/text-to-3d/{id}", Evidence: fakeupstream.EvidenceReal, Sample: "GET /openapi/v2/text-to-3d/{id}",
 		DocURL: docsRoot + "text-to-3d", CheckedAt: captured,
 		Note: "IN_PROGRESS and SUCCEEDED polls are real for both types; since the 2026-11-20 capture the object adds input (the request as sent), expires_at null and an output object with model_urls/seed/texture_urls/thumbnail_url, and the 1.9 real round of 2026-11-24 (#568, a meshy-t2.5 Smart Topology preview of 15000 faces, 5 credits, and its 2k PBR refine, 10 credits) is the newest. The resolution keys follow the request, not the template: a preview repeats a 2k or 4k geometry_resolution with ultra_mode true (2026-11-20, 2026-11-22) and a t2.5 preview, which names none, carries neither; a refine repeats texture_resolution with hd_texture true only for a 4k or 8k texture (8k on 2026-11-22; the 2k refines of 2026-11-20 and 2026-11-24 carried neither). PENDING is constructed from the field docs and the observed poll (started_at/finished_at 0, preceding_tasks while queued; the create object has them null instead); FAILED is constructed from the in-progress structure (a failed one carries the task_error object and expires_at null); CANCELED is constructed (task-canceled scenario); texture_urls follow the request's enable_pbr in a refine, and a preview keeps the captured normal map when enable_pbr was asked for"},
@@ -257,9 +296,9 @@ func newHandler(env *fakeupstream.Env) (http.Handler, error) {
 	}
 	return core.New(core.Config{
 		Env: env, Samples: samples, SamplePrefix: samplePrefix, Prefix: Prefix,
-		Kinds: []core.Kind{textTo3D, imageTo3D, multiImageTo3D, retexture, remesh, resize, convert, uvUnwrap, textToImage, imageToImage}, Store: core.SharedStore(env), ContentTypes: ContentTypes,
+		Kinds: []core.Kind{textTo3D, imageTo3D, multiImageTo3D, retexture, remesh, resize, convert, uvUnwrap, textToImage, imageToImage, rigging, animations, textToMotion}, Store: core.SharedStore(env), ContentTypes: ContentTypes,
 		Shape: core.ShapeV2TextTo3D, TasksRoute: true,
-		TemplateSamples: templates, TemplatePrefix: "/openapi/v1", TemplateTypes: []string{"image-to-3d", "multi-image-to-3d", "retexture", "remesh", "resize", "convert", "uv-unwrap", "text-to-image", "image-to-image"},
+		TemplateSamples: templates, TemplatePrefix: "/openapi/v1", TemplateTypes: []string{"image-to-3d", "multi-image-to-3d", "retexture", "remesh", "resize", "convert", "uv-unwrap", "text-to-image", "image-to-image", "rig", "animate", "text-to-motion"},
 	})
 }
 

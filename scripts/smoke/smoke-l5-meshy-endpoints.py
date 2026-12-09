@@ -103,15 +103,15 @@ MOTION = "meshy/prime/text-to-motion"
 # Where each Offering's upstream job lives (Catalog provider_options: api_version and task_endpoint, else endpoint; the
 # Text to 3D Offerings read and delete on the v2 unified task route since #835, the Image to 3D and Multi Image to 3D
 # Offerings since #943, Remesh, Convert, Retexture, UV Unwrap and Resize since #944, the four picture Offerings since
-# #947), for the clean-up.
+# #947, Rigging, Animation and Text to Motion since #945), for the clean-up.
 # scripts/tests/test_l5_meshy_cleanup_routes.py checks every entry against the default Catalog.
 UPSTREAM_PATH = {
     T2I: "/openapi/v2/tasks", I2I: "/openapi/v2/tasks",
     T25_TEXT: "/openapi/v2/tasks", T25_IMAGE: "/openapi/v2/tasks",
     MULTIVIEW: "/openapi/v2/tasks", REMESH: "/openapi/v2/tasks", CONVERT: "/openapi/v2/tasks",
-    RETEXTURE: "/openapi/v2/tasks", RIGGING: "/openapi/v1/rigging", ANIMATION: "/openapi/v1/animations",
+    RETEXTURE: "/openapi/v2/tasks", RIGGING: "/openapi/v2/tasks", ANIMATION: "/openapi/v2/tasks",
     UV_UNWRAP: "/openapi/v2/tasks", RESIZE: "/openapi/v2/tasks", ANALYZE: "/openapi/v1/print/analyze",
-    MULTI_COLOR: "/openapi/v1/print/multi-color", MOTION: "/openapi/v1/text-to-motion",
+    MULTI_COLOR: "/openapi/v1/print/multi-color", MOTION: "/openapi/v2/tasks",
 }
 SIX_FORMATS = ("glb", "obj", "fbx", "stl", "usdz", "3mf")
 # target_polycount is a target, not a ceiling: the 1.9 real round (2026-11-24, #568) asked meshy-t2.5 text-to-3D for

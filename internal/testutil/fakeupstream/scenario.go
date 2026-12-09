@@ -101,7 +101,8 @@ const (
 	// distinct from request rate limiting.
 	ScenarioConcurrencyLimit Scenario = "concurrency-limit"
 	// ScenarioRigNonHumanoid answers the documented 422 pose-estimation refusal
-	// for rigging.
+	// for rigging on Meshy v1; on Meshy v2 the pose is checked while the task
+	// runs, so the task ends FAILED with the task_error code model_not_riggable.
 	ScenarioRigNonHumanoid Scenario = "rig-non-humanoid"
 	// ScenarioPermissionDenied answers the provider's 403 permission_denied
 	// gateway envelope (Gemini).

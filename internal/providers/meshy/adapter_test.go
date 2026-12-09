@@ -1200,7 +1200,7 @@ func TestPermanentRejectionCannotBecomeRetryableFromPleaseRetryText(t *testing.T
 func TestRiggingStartWithTwoRequiredFormatsNeedsNoTargetFormats(t *testing.T) {
 	posts := 0
 	upstream := httptest.NewServer(http.HandlerFunc(func(writer http.ResponseWriter, request *http.Request) {
-		if request.Method != http.MethodPost || request.URL.Path != "/openapi/v1/rigging" {
+		if request.Method != http.MethodPost || request.URL.Path != "/openapi/v2/rigging" {
 			t.Errorf("unexpected request %s %s", request.Method, request.URL.Path)
 			http.NotFound(writer, request)
 			return
@@ -1210,13 +1210,15 @@ func TestRiggingStartWithTwoRequiredFormatsNeedsNoTargetFormats(t *testing.T) {
 		if err := json.NewDecoder(request.Body).Decode(&body); err != nil {
 			t.Error(err)
 		}
+		// #945: the v2 route (the template default is applied when the input is
+		// normalized, not here; see rigging_skeleton_277_test.go).
 		if body["model_url"] != "https://assets.test/source.glb" {
 			t.Errorf("body = %#v", body)
 		}
 		if _, exists := body["target_formats"]; exists {
 			t.Errorf("unexpected target_formats: %#v", body)
 		}
-		_ = json.NewEncoder(writer).Encode(map[string]string{"result": "rigging-remote"})
+		_ = json.NewEncoder(writer).Encode(map[string]string{"id": "rigging-remote"})
 	}))
 	defer upstream.Close()
 	adapter := newMeshyAdapter(t, meshy.Config{BaseURL: upstream.URL, APIKey: "test", HTTPClient: upstream.Client()})

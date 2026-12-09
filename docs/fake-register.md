@@ -21,13 +21,13 @@
 | `tripo/v3` | 27 | 38 | 2 | 67 | 2026-11-25 |
 | `openai/v1` | 5 | 17 | 0 | 22 | 2026-11-25 |
 | `meshy/openapi-v1` | 25 | 30 | 1 | 56 | 2026-11-25 |
-| `meshy/openapi-v2` | 7 | 23 | 4 | 34 | 2026-11-24 |
+| `meshy/openapi-v2` | 7 | 29 | 5 | 41 | 2026-11-24 |
 | `hyper3d/api-v2` | 10 | 20 | 5 | 35 | 2026-11-24 |
 | `openai/images-v1` | 4 | 11 | 2 | 17 | 2026-11-25 |
 | `gemini/images-v1` | 2 | 6 | 3 | 11 | 2026-10-29 |
 | `jimeng/api-v3` | 5 | 10 | 0 | 15 | 2026-12-07 |
 | `matting/api-v1` | 3 | 6 | 0 | 9 | 2026-11-23 |
-| 合计 | 88 | 161 | 17 | 266 | 2026-12-07 |
+| 合计 | 88 | 167 | 18 | 273 | 2026-12-07 |
 
 「最近一次真实调用」取该版本 `real` 条目所引样本中最新的 `captured_at_utc`；未入库的真实观测不计入。
 
@@ -1062,7 +1062,7 @@
 - 依据：https://docs.meshy.ai/en/api/rigging-and-animation（Rigging and animation）
 - 依据：https://docs.meshy.ai/en/api/rigging（Quadruped / Failure modes（2026-11-25））
 - 依据：https://docs.meshy.ai/en/api/rigging-and-animation（Create a Rigging Task 的 model_url 说明（只收 GLB，URL 至多 400 MB，data URI 至多 100 MB，页面没有给出 data URI 的媒体类型示例）与 400 Invalid model format（2026-12-09 读取，#1049））
-- 依据：https://docs.meshy.ai/api/v2/openapi.yaml（RiggingRequest 的 model_url 说明：公网 URL 的路径以 .glb 结尾，或 GLB 文件的 data URI（OpenAPI v2，2026-12-09 读取，#1049；Plinth 绑骨仍走 v1））
+- 依据：https://docs.meshy.ai/api/v2/openapi.yaml（RiggingRequest 的 model_url 说明：公网 URL 的路径以 .glb 结尾，或 GLB 文件的 data URI（OpenAPI v2，2026-12-09 读取，#1049；Plinth 绑骨自 #945 起走 v2））
 - 核对日期：2026-12-09
 - 没有真实样本的原因：取值未真实请求过；页面对非 .glb 的 URL 只给失败说明、没有字面错误文案，拒绝文案为构造，没有真实请求验证
 
@@ -1413,13 +1413,13 @@
 
 #### `meshy-openapi-v2/v2-error-body` · error-code-and-text · gap
 
-- 端点：`POST /text-to-3d`、`POST /image-to-3d`、`POST /multi-image-to-3d`、`GET /tasks/{id}`、`DELETE /tasks/{id}`、`POST /remesh`、`POST /resize`、`POST /convert`、`POST /retexture`、`POST /uv-unwrap`、`POST /text-to-image`、`POST /image-to-image`
-- 行为：v2 错误体为 {type, code, message, doc_url}。fake 在统一任务路由与一次调用的 400 上按此回答；带 mode 的请求与创建路由的 401、402、429 仍用旧的 {message}。v2 图生与多图 3D 的创建（#943）相同：参数与来源任务的拒绝用 v2 体，401 与注入的 402、429、403、5xx 仍用 {message}。页面说 Text to 3D 在读取 API Key 之前拒绝的请求只返回 {message}，读取 Key 之后的拒绝是否带 type、code 没有真实样本。 v2 处理路由（#944）相同：参数与来源任务的拒绝用 v2 体，401 与注入的 402、429、403、5xx 仍用 {message}。OpenAPI 原件对除 Text to 3D 外的创建端点把 401、402、429 写成带 type、code 的 v2 体，fake 尚未按此回答（没有真实样本，待 #835 的真实调用声明）。 v2 图片路由（#947）相同：参数与来源任务的拒绝用 v2 体，401 与注入的 402、429、403、5xx 仍用 {message}。
+- 端点：`POST /text-to-3d`、`POST /image-to-3d`、`POST /multi-image-to-3d`、`GET /tasks/{id}`、`DELETE /tasks/{id}`、`POST /remesh`、`POST /resize`、`POST /convert`、`POST /retexture`、`POST /uv-unwrap`、`POST /text-to-image`、`POST /image-to-image`、`POST /rigging`、`POST /animations`、`POST /text-to-motion`
+- 行为：v2 错误体为 {type, code, message, doc_url}。fake 在统一任务路由与一次调用的 400 上按此回答；带 mode 的请求与创建路由的 401、402、429 仍用旧的 {message}。v2 图生与多图 3D 的创建（#943）相同：参数与来源任务的拒绝用 v2 体，401 与注入的 402、429、403、5xx 仍用 {message}。页面说 Text to 3D 在读取 API Key 之前拒绝的请求只返回 {message}，读取 Key 之后的拒绝是否带 type、code 没有真实样本。 v2 处理路由（#944）相同：参数与来源任务的拒绝用 v2 体，401 与注入的 402、429、403、5xx 仍用 {message}。OpenAPI 原件对除 Text to 3D 外的创建端点把 401、402、429 写成带 type、code 的 v2 体，fake 尚未按此回答（没有真实样本，待 #835 的真实调用声明）。 v2 图片路由（#947）相同：参数与来源任务的拒绝用 v2 体，401 与注入的 402、429、403、5xx 仍用 {message}。 v2 绑骨、动画、文生动作路由（#945）相同：参数与来源任务的拒绝用 v2 体，401 与注入的 402、429、403、5xx 仍用 {message}。
 - 依据：https://docs.meshy.ai/api/v2/text-to-3d（Error（OpenAPI v2，2026-12-04 读取））
 - 依据：https://docs.meshy.ai/api/v2/openapi.yaml（各创建端点的 401、402、429 与 400、404 的错误体（OpenAPI v2 原件，2026-12-09 读取，#944））
 - 核对日期：2026-12-09
 - 计划：创建路由在 Key 之后的拒绝与 401、402、429 的真实信封需要真实样本才能判断；3D 只在 Issue 声明允许走真实、一个 API 只走一次的前提下补，先在 #835 的真实调用小节登记缺口并取得声明，再回灌 fake 与登记表。
-- Issue：#835、#943、#944、#947
+- Issue：#835、#943、#944、#945、#947
 
 #### `meshy-openapi-v2/image-to-3d-request` · request-validation · constructed
 
@@ -1457,12 +1457,12 @@
 #### `meshy-openapi-v2/image-to-3d-v1-processing-source` · other · gap
 
 - 端点：`POST /image-to-3d`、`POST /multi-image-to-3d`、`POST /retexture`、`POST /remesh`、`POST /resize`、`POST /convert`、`POST /uv-unwrap`
-- 行为：页面没有说明两个方向：v2 创建的图生 3D 任务 ID 能否作为 v1 的 rigging、animations、print 等端点的 input_task_id（这些端点在 #945、#946 迁移），以及 v1 创建的任务 ID 能否作为 v2 处理端点（retexture、remesh、resize、convert、uv-unwrap）的 input_task_id。官方页面只写明 v2 处理端点接受 Image to 3D、Text to 3D 等任务的 ID，Tasks 页写明 v1 创建的任务可在 /v2/tasks/{id} 按同一 ID 读取；#944 因此把 v2 来源任务用 v2 处理端点处理标为构造，两个方向的跨版本行为仍是缺口。fake 的任务库在版本间共享，接受这些任务，但这是 fake 的实现，不是官方行为。
+- 行为：页面没有说明两个方向：v2 创建的图生 3D 任务 ID 能否作为 v1 的 rigging、animations、print 等端点的 input_task_id（rigging、animations 在 #945 已迁到 v2，两个方向见 motion-v1-source；print 端点在 #946 迁移），以及 v1 创建的任务 ID 能否作为 v2 处理端点（retexture、remesh、resize、convert、uv-unwrap）的 input_task_id。官方页面只写明 v2 处理端点接受 Image to 3D、Text to 3D 等任务的 ID，Tasks 页写明 v1 创建的任务可在 /v2/tasks/{id} 按同一 ID 读取；#944 因此把 v2 来源任务用 v2 处理端点处理标为构造，两个方向的跨版本行为仍是缺口。fake 的任务库在版本间共享，接受这些任务，但这是 fake 的实现，不是官方行为。
 - 依据：https://docs.meshy.ai/api/v2/image-to-3d（任务对象与 v1 处理端点的衔接（2026-12-09 读取，页面未说明））
 - 依据：https://docs.meshy.ai/api/v2/openapi.yaml（各处理端点的 input_task_id 说明（OpenAPI v2，2026-12-09 读取，#944））
 - 核对日期：2026-12-09
 - 计划：v1 的 rigging、animations、print 端点迁到 v2 时（#945、#946）一并核对；在途的 v1 任务不重提交，Plinth 按任务冻结的 v1 路由读取。需要真实样本时按 Issue 声明走一次最低价请求，先登记缺口并取得声明，再回灌 fake。
-- Issue：#835、#943、#944
+- Issue：#835、#943、#944、#945
 
 #### `meshy-openapi-v2/retexture-request` · request-validation · constructed
 
@@ -1521,14 +1521,79 @@
 
 #### `meshy-openapi-v2/processing-model-data-uri` · request-validation · gap
 
-- 端点：`POST /retexture`、`POST /remesh`、`POST /resize`、`POST /convert`、`POST /uv-unwrap`
-- 行为：model_url 的 data URI 官方写法是 data:model/gltf-binary;base64,…，v1 时 Plinth 发 application/octet-stream。文档没有说明 v2 是否仍接受旧写法，也没有说明是否判断媒体类型；Plinth 迁移后改发官方写法，fake 接受 model/gltf-binary、model/gltf+json 与 application/octet-stream，拒绝其他类型，这是 fake 的取舍，不是官方行为。#1049 起 Plinth 按资产实际类型标注：GLB 发 model/gltf-binary，glTF 发 model/gltf+json（官方只有 Analyze Printability 页明写 GLB 与 glTF 两种写法、其他 data URI 答 400；Remesh、Convert、Retexture、Resize 页只写“必须是 GLB 或 glTF（data:model/gltf-binary;base64,…）”，没有给 glTF 的单独写法）。官方页没有说明带外部文件引用（外部 .bin 或贴图）的 glTF 作为 data URI 会怎样，fake 不判断 data URI 的内容与媒体类型是否相符、也不判断 glTF 的外部引用（没有依据，不编造）；Plinth 的资产库不接收引用外部文件的独立 glTF（带外部文件的 glTF 文件包是 application/zip，不在来源格式内，提交前拒绝），所以这种内联不会由 Plinth 发出。
+- 端点：`POST /retexture`、`POST /remesh`、`POST /resize`、`POST /convert`、`POST /uv-unwrap`、`POST /rigging`
+- 行为：model_url 的 data URI 官方写法是 data:model/gltf-binary;base64,…，v1 时 Plinth 发 application/octet-stream。文档没有说明 v2 是否仍接受旧写法，也没有说明是否判断媒体类型；Plinth 迁移后改发官方写法，fake 接受 model/gltf-binary、model/gltf+json 与 application/octet-stream，拒绝其他类型，这是 fake 的取舍，不是官方行为。#1049 起 Plinth 按资产实际类型标注：GLB 发 model/gltf-binary，glTF 发 model/gltf+json（官方只有 Analyze Printability 页明写 GLB 与 glTF 两种写法、其他 data URI 答 400；Remesh、Convert、Retexture、Resize 页只写“必须是 GLB 或 glTF（data:model/gltf-binary;base64,…）”，没有给 glTF 的单独写法）。官方页没有说明带外部文件引用（外部 .bin 或贴图）的 glTF 作为 data URI 会怎样，fake 不判断 data URI 的内容与媒体类型是否相符、也不判断 glTF 的外部引用（没有依据，不编造）；Plinth 的资产库不接收引用外部文件的独立 glTF（带外部文件的 glTF 文件包是 application/zip，不在来源格式内，提交前拒绝），所以这种内联不会由 Plinth 发出。 #945 起绑骨也走 v2：官方 RiggingRequest 只写“a data URI of a GLB file”，没有给媒体类型示例，Plinth 与同批加工端点一样发 data:model/gltf-binary，fake 对绑骨的 data URI 只判 base64 形式、不判媒体类型（没有依据，不编造）。
 - 依据：https://docs.meshy.ai/api/v2/openapi.yaml（model_url 说明（OpenAPI v2，2026-12-09 读取））
 - 依据：https://docs.meshy.ai/api/v2/openapi.yaml（RemeshRequest、ConvertRequest、RetextureRequest、ResizeRequest 的 model_url：“A data URI must hold a GLB or glTF file (data:model/gltf-binary;base64,...)”，没有说明外部引用（2026-12-09 读取，#1049））
 - 依据：https://docs.meshy.ai/api/v2/openapi.yaml（Analyze Printability 请求的 model_url：data:model/gltf-binary 或 data:model/gltf+json，其他 data URI 答 400；Repair 页只写 gltf-binary（2026-12-09 读取，#1049））
+- 依据：https://docs.meshy.ai/api/v2/openapi.yaml（RiggingRequest.model_url：路径以 .glb 结尾的 URL 或 GLB 的 data URI，没有写媒体类型（OpenAPI v2，2026-12-09 读取，#945））
 - 核对日期：2026-12-09
 - 计划：需要真实样本时按 Issue 声明走一次最低价请求（Convert 或 Resize，1 积分），先在 #944 的真实调用小节登记缺口并取得声明，再回灌 fake；#1049 的 glTF 写法（model/gltf+json）与外部引用的结果也只能由那次真实样本确认，本 Issue 不允许真实调用。
-- Issue：#835、#944、#1049
+- Issue：#835、#944、#945、#1049
+
+#### `meshy-openapi-v2/rigging-request` · request-validation · constructed
+
+- 端点：`POST /rigging`
+- 行为：v2 绑骨创建（#945）：input_task_id 与 model_url 二选一（都给答 400 parameters_conflict，都不给答 400 parameter_missing）；model_url 是路径以 .glb 结尾的 URL 或 GLB 的 data URI（只判形式，不判媒体类型）；animation_type 为 biped（默认）或 quadruped，四足带 skeleton_template 或 include_fingers true 答 400 parameters_conflict；height_meters 不为负；skeleton_template 九种取值（v2 默认 mixamo，v1 默认 meshyrig；v2 的 mixamo 与 meshyrig 不带手指时 28 根骨骼、单位为米，v1 默认为 24 根、厘米，官方迁移页）；include_fingers 为布尔；texture_image_url 在 v2 已无对应字段，答 400 parameter_unknown（官方迁移页：无替代，不发，Meshy 用 model_url 或来源任务自带的贴图）；其他未定义字段同样答 400 parameter_unknown。人形检查在任务运行时：没有人形或无法自动绑骨的模型任务以 task_error 码 model_not_riggable 失败并退积分（rig-non-humanoid 场景，v1 是创建时的 422）。拒绝文案为构造。
+- 依据：https://docs.meshy.ai/api/v2/openapi.yaml（RiggingRequest 与 createRiggingTask（OpenAPI v2，2026-12-09 读取，#945））
+- 依据：https://docs.meshy.ai/api/v2/rigging.md（Rigging API 的参数、错误与任务失败说明（2026-12-09 读取，#945）（各端点页面由小模型摘要，只作对照，字段以 OpenAPI 原件为准））
+- 依据：https://docs.meshy.ai/api/migrate-to-v2（Rigging：默认骨架、骨骼数量与单位、texture_image_url 移除（2026-12-09 读取，#945））
+- 核对日期：2026-12-09
+- 没有真实样本的原因：v2 绑骨没有真实请求过（3D 只走 fake，#945）；文档只给出 400 的原因、没有给出确切的错误文案，拒绝文案为构造；v2 默认骨架 mixamo 与骨骼数量、单位只来自官方迁移页的文字，没有真实文件核对
+
+#### `meshy-openapi-v2/animation-request` · request-validation · constructed
+
+- 端点：`POST /animations`
+- 行为：v2 动画创建（#945）：rig_task_id 必填；action_id（0 到 32767）、action_ids（1 到 10 个、不重复）、motion_task_id 恰好给一个，给多个答 400 parameters_conflict，一个也不给答 400 parameter_missing、文案为官方的 action_id is required；post_process.operation_type 为 change_fps（fps 取 24、25、30、60，默认 30）、fbx2usdz、extract_armature，对应的 processed_* 输出字段才有文件、其余为 null；v1 的字段以外的未定义字段答 400 parameter_unknown；动作的 rig_type 与骨骼不符答 400（用 v1 动画库 2026-11-25 的 id 区间判断，库里没有的 id 不拒绝；错误码为构造，页面没有给出）；motion_task_id 配四足骨骼答 400（错误码为构造）。库内个别动作对部分双足骨骼不可用（400 This animation is no longer available）没有建模。
+- 依据：https://docs.meshy.ai/api/v2/openapi.yaml（AnimationRequest 与 createAnimationTask（OpenAPI v2，2026-12-09 读取，#945））
+- 依据：https://docs.meshy.ai/api/v2/animation.md（Animation API：动作来源、后处理与输出（2026-12-09 读取，#945）（各端点页面由小模型摘要，只作对照，字段以 OpenAPI 原件为准））
+- 核对日期：2026-12-09
+- 没有真实样本的原因：v2 动画没有真实请求过（3D 只走 fake，#945）；文档没有给出确切的错误文案与部分错误码，拒绝文案与这些码为构造；动画库用的是 v1 库的 id 区间，v2 库（GET /v2/animations/library）没有读取过
+
+#### `meshy-openapi-v2/text-to-motion-request` · request-validation · constructed
+
+- 端点：`POST /text-to-motion`
+- 行为：v2 文生动作创建（#945）：请求与 v1 相同（官方 Text to Motion 页写明“The request is the same”）。prompt 必填、最多 400 字符、只含空格答 400 prompt must not be empty；duration 必填、2 到 10 秒、0.5 秒步进，其他值答 400，文案为官方的 duration must be between 2 and 10 seconds in 0.5 second steps；mode 为 prime（默认，FBX，10 积分）或 swift（BVH，3 积分）；未定义字段答 400 parameter_unknown。提示词的内容审核 403 没有建模。
+- 依据：https://docs.meshy.ai/api/v2/openapi.yaml（TextToMotionRequest 与 createTextToMotionTask（OpenAPI v2，2026-12-09 读取，#945））
+- 依据：https://docs.meshy.ai/api/v2/text-to-motion.md（Text to Motion API：参数、失败说明与输出（2026-12-09 读取，#945）（各端点页面由小模型摘要，只作对照，字段以 OpenAPI 原件为准））
+- 核对日期：2026-12-09
+- 没有真实样本的原因：v2 文生动作没有真实请求过（3D 只走 fake，#945）；官方只给了 prompt 为空与 duration 的两条文案，其余拒绝文案与错误码为构造
+
+#### `meshy-openapi-v2/motion-create-response` · response-shape · constructed
+
+- 端点：`POST /rigging`、`POST /animations`、`POST /text-to-motion`
+- 行为：创建应答 202 为统一任务对象（PENDING，type 为 rig、animate、text-to-motion，input 为请求原样，consumed_credits 已带，无 result 别名），Location 为 /openapi/v2/tasks/{id}，任务只在 /tasks/{id} 读取与删除。output 按页面结构：绑骨为 rigged_character_glb_url、rigged_character_fbx_url 与 basic_animations（walking 与 running 各三个文件）；动画为 animation_glb_url、animation_fbx_url 与三个 processed_*（未做的为 null，不是空串）；文生动作为 motion_url、motion_format（fbx 或 bvh）、duration_ms（请求的时长）与 mode。轮询体的内容取自 v1 同类型的真实捕获，v2 外壳为构造；swift 的 BVH 片段与动画的 post_process 文件为构造。
+- 依据：https://docs.meshy.ai/api/v2/openapi.yaml（RigOutput、AnimateOutput、TextToMotionOutput 与三个创建的 202（OpenAPI v2，2026-12-09 读取，#945））
+- 核对日期：2026-12-09
+- 没有真实样本的原因：v2 的三个路由没有真实请求过（3D 只走 fake，#945）；轮询体来自 v1 的真实捕获（meshy-openapi-v1 条目）
+
+#### `meshy-openapi-v2/motion-pricing` · pricing · constructed
+
+- 端点：`POST /rigging`、`POST /animations`、`POST /text-to-motion`
+- 行为：沿用 v1 的积分表（#945 按官方 Pricing 页逐项核对，价格数值不变）：绑骨 5（四足同价，手指骨骼不加价）；动画每个动作 3，action_ids 按个数乘（10 个动作 30），motion_task_id 按一个动作计（页面没有给出 motion_task_id 与 post_process 的单独价格，构造）；文生动作 prime 为 10、swift 为 3。Catalog 的 native_pricing 与此一致（rigging 5、animation 3、text-to-motion 10）。
+- 依据：https://docs.meshy.ai/api/pricing.md（Pricing：Rigging 5、Animation 每个动作 3（至多 10 个）、Text to Motion prime 10 与 swift 3（2026-12-09 读取，#945））
+- 依据：https://docs.meshy.ai/api/v2/rigging.md（示例任务 consumed_credits 为 5，四足同价、手指骨骼不加价（2026-12-09 读取））
+- 核对日期：2026-12-09
+- 没有真实样本的原因：v2 路由没有真实扣费过；v1 同 Offering 的价格有真实样本（meshy-openapi-v1 条目）
+
+#### `meshy-openapi-v2/rigging-source-task-rules` · request-validation · constructed
+
+- 端点：`POST /rigging`、`POST /animations`
+- 行为：来源任务的拒绝（#945）：绑骨的 input_task_id 不存在或不属于账号答 400 input_task_not_found，未完成答 400 input_task_not_ready，没有预览图的任务（Convert，或没有 auto_size 的 Resize）答 404 input_task_unsupported，来源超过 380000 三角形答 400（页面只在文字里写限制，错误码 input_task_unsupported 为构造；v1 实测是受理后任务失败），include_fingers 配四边形来源答 400 input_task_unsupported（官方码，文案沿用 v1 的真实文案）；动画的 rig_task_id 不存在答 404 input_task_not_found，未完成答 400 input_task_not_ready，不是绑骨任务答 400 input_task_unsupported；motion_task_id 页面没有给出码，按同一口径构造。其他类型的来源（例如图片任务）页面没有写拒绝，不拦。motion_task_id 的片段 3 天后删除（404）没有建模。
+- 依据：https://docs.meshy.ai/api/v2/openapi.yaml（RiggingRequest.input_task_id、AnimationRequest.rig_task_id 与 motion_task_id 的说明（OpenAPI v2，2026-12-09 读取，#945））
+- 依据：https://docs.meshy.ai/api/v2/rigging.md（Rigging API 的 400、404 错误说明（2026-12-09 读取，#945）（各端点页面由小模型摘要，只作对照，字段以 OpenAPI 原件为准））
+- 核对日期：2026-12-09
+- 没有真实样本的原因：没有真实请求过这些来源；错误码与文案多为构造（页面只列出码与原因），面数为 fake 的估算
+
+#### `meshy-openapi-v2/motion-v1-source` · other · gap
+
+- 端点：`POST /rigging`、`POST /animations`
+- 行为：页面没有说明跨版本的来源：v1 创建的绑骨任务（迁移前已完成、仍在 48 小时可用窗口内的任务）能否作为 v2 动画的 rig_task_id，以及 v1 创建的生成、加工任务能否作为 v2 绑骨的 input_task_id。官方 Tasks 页写明 v1 创建的任务可在 /v2/tasks/{id} 按同一 ID 读取，OpenAPI 写“A SUCCEEDED Rigging task of yours”，没有区分版本。fake 的任务库在版本间共享，接受这些任务，但这是 fake 的实现，不是官方行为。
+- 依据：https://docs.meshy.ai/api/v2/openapi.yaml（AnimationRequest.rig_task_id、RiggingRequest.input_task_id 的说明：没有区分创建任务的 API 版本（OpenAPI v2，2026-12-09 读取，#945））
+- 依据：https://docs.meshy.ai/api/migrate-to-v2（Task reads：v1 创建的任务可在 /v2/tasks/{id} 读取（2026-12-09 读取））
+- 核对日期：2026-12-09
+- 计划：在途的 v1 任务不重提交，Plinth 按任务冻结的 v1 路由读取；发布后用户拿迁移前的绑骨任务继续做动画，是这一缺口的唯一真实路径（48 小时窗口）。需要真实样本时按 Issue 声明走一次最低价请求（动画 3 积分），先在 #945 的真实调用小节登记缺口并取得声明，再回灌 fake。
+- Issue：#835、#945
 
 #### `meshy-openapi-v2/text-to-image-request` · request-validation · constructed
 

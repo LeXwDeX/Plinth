@@ -111,9 +111,9 @@ func TestMeshySpecialQualifiedAvailabilityWithExactDelivery(t *testing.T) {
 			if err := json.Unmarshal(o.ProviderOptions, &wire); err != nil {
 				t.Fatal(err)
 			}
-			// uv-unwrap and resize moved to the v2 task routes in #944.
+			// uv-unwrap and resize moved to the v2 task routes in #944, text-to-motion in #945.
 			wantVersion := "v1"
-			if tc.capability == "uv-unwrap" || tc.capability == "resize" {
+			if tc.capability == "uv-unwrap" || tc.capability == "resize" || tc.capability == "text-to-motion" {
 				wantVersion = "v2"
 			}
 			if wire.Endpoint != tc.endpoint || wire.APIVersion != wantVersion {
@@ -365,6 +365,9 @@ func TestMeshyQualifiedPromotionAvailabilityAndPublicContract(t *testing.T) {
 		case "uv-unwrap", "resize":
 			// Moved to the v2 task routes in #944; the price is the 626 one.
 			revision = "2026-12-09.944.1"
+		case "text-to-motion":
+			// Moved to the v2 task route in #945; the price is the 626 one.
+			revision = "2026-12-09.945.1"
 		}
 		if !o.Enabled || o.Revision != revision || !published[o.ModelID] || strings.Contains(o.ModelName, "候选") {
 			t.Errorf("qualified %s missing exact promoted availability", tc.id)
