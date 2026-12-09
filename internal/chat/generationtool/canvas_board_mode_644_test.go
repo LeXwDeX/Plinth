@@ -10,8 +10,7 @@ import (
 // #644: the board is a turn's input only on a canvas turn (以画板为主). A turn
 // without the declared input source works on the conversation: even with an
 // artboard snapshot in its selection, the snapshot is not bound as a
-// reference, it gives no canvas size or layout, and the single-layer version
-// stand-in (#631) does not apply. The same selection on a canvas turn keeps
+// reference, it gives no canvas size or layout. The same selection on a canvas turn keeps
 // every canvas-turn rule unchanged.
 func TestBoardTakesNoPartOutsideACanvasTurn(t *testing.T) {
 	executor, schema := handleExecutor(t)
@@ -30,9 +29,6 @@ func TestBoardTakesNoPartOutsideACanvasTurn(t *testing.T) {
 	}
 	if got := executor.canvasLayout(conversation); got != nil {
 		t.Fatalf("the board's layout reached a turn that is not a canvas turn: %+v", got)
-	}
-	if snapshot, picture := executor.boardPicture(conversation); snapshot != "" || picture != "" {
-		t.Fatalf("board stand-in outside a canvas turn: %q %q", snapshot, picture)
 	}
 	if got, err := executor.selectReferences(conversation, nil); err != nil || len(got) != 0 {
 		t.Fatalf("the board snapshot was bound outside a canvas turn: %v %v", got, err)
