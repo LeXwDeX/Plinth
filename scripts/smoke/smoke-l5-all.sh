@@ -5,6 +5,8 @@
 # the release tool so BASE, ADMIN_*, EXPECT_SHA and ART_AI_UPSTREAM_SHAPE are set:
 #   ART_AI_LIVE_ACK=1 python3 scripts/release-env.py smoke dev-test -- bash scripts/smoke/smoke-l5-all.sh --live [--report DIR]
 # L5 runs locally only; it does not read runtime.env.
+# 3D 脚本（2d-to-3d、three-view、split、canvas、3d-params、2d-split、agent-hard、budget、four-view-multiview）在真实目标上
+# 另需 --live-issue N 与 --live-register 条目 ID（可重复）；没有声明时这些脚本各自拒绝，2D 与对话脚本照常跑。
 set -u
 cd "$(dirname "$0")" || exit 2
 LIVE_ARGS=()
@@ -13,6 +15,10 @@ while [ $# -gt 0 ]; do
   case "$1" in
     --live) LIVE_ARGS=(--live); shift ;;
     --report) [ -n "${2:-}" ] || { echo "--report needs a directory" >&2; exit 2; }; REPORT_ARGS=(--report "$2"); shift 2 ;;
+    # #1004：真实 3D 脚本须有 Issue「真实调用」小节的声明；经环境变量交给每个子脚本，2D 与对话脚本不看它们。
+    --live-issue) [ -n "${2:-}" ] || { echo "--live-issue needs an Issue number" >&2; exit 2; }; export ART_AI_LIVE_ISSUE="$2"; shift 2 ;;
+    --live-register) [ -n "${2:-}" ] || { echo "--live-register needs a register entry id" >&2; exit 2; }
+      export ART_AI_LIVE_REGISTER="${ART_AI_LIVE_REGISTER:+$ART_AI_LIVE_REGISTER,}$2"; shift 2 ;;
     *) echo "unknown argument $1" >&2; exit 2 ;;
   esac
 done

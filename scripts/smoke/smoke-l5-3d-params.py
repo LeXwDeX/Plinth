@@ -130,4 +130,4 @@ def body(live, report):
     report.skipped("format request", "every provider already delivered the candidate formats (or none produced a model)")
 
 if __name__ == "__main__":
-    sys.exit(common.execute("smoke-l5-3d-params", body, __doc__))
+    sys.exit(common.execute("smoke-l5-3d-params", body, __doc__, three_d=True))

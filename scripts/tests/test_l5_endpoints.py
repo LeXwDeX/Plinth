@@ -21,6 +21,7 @@ import tempfile
 import threading
 import types
 import unittest
+from unittest import mock
 
 sys.dont_write_bytecode = True
 ROOT = pathlib.Path(__file__).resolve().parents[2]
@@ -30,6 +31,7 @@ if str(SMOKE) not in sys.path:
 
 import l5_common as common  # noqa: E402
 import l5_endpoints as engine  # noqa: E402
+import live_guard  # noqa: E402
 import upstream_shape  # noqa: E402
 
 
@@ -152,8 +154,11 @@ class GateTest(unittest.TestCase):
 
     def test_both_switches_still_stop_at_a_failed_login_without_running_a_step(self):
         out = io.StringIO()
-        with contextlib.redirect_stdout(out):
-            code = hyper3d.main(["--live", "--poll", "0.1"], {**ENV, **LIVE, "ART_AI_LIVE_ACK": "1"})
+        entry = "hyper3d-api-v2/gen25-fast-and-plans"  # a real 3D run is declared in an Issue (#1004): the reader is injected
+        body = f"## 真实调用\n\n缺口：{entry}\n是否允许走真实：允许\n"
+        with contextlib.redirect_stdout(out), mock.patch.object(live_guard, "read_issue_body", lambda number: body):
+            code = hyper3d.main(["--live", "--live-issue", "1004", "--live-register", entry, "--poll", "0.1"],
+                                {**ENV, **LIVE, "ART_AI_LIVE_ACK": "1"})
         self.assertEqual(code, 1)
         self.assertIn("FAIL: login", out.getvalue())
         self.assertNotIn("submitted", out.getvalue())

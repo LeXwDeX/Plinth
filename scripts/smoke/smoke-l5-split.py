@@ -130,4 +130,4 @@ def body(live, report):
 
 
 if __name__ == "__main__":
-    sys.exit(common.execute("smoke-l5-split", body, __doc__))
+    sys.exit(common.execute("smoke-l5-split", body, __doc__, three_d=True))

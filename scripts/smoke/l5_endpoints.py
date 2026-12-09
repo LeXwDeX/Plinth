@@ -11,7 +11,8 @@ Rules every run keeps (AGENTS.md "上游接口与 Fake"):
 * The target decides the gate (upstream_shape.py, fake-default). A fake-shaped target runs with no
   switch and refuses --live; any other target (live, mixed or unknown) needs both --live and
   ART_AI_LIVE_ACK=1, or the script exits 2 before a single request. Each real run also needs the
-  user's consent in the conversation first.
+  user's consent in the conversation first. On a live target the run is also a real 3D call: it needs the Issue
+  declaration of live_guard.py (--live-issue, --live-register) or exits 2 before a request (#1004).
 * Every POST is sent once. A failed or timed-out submission is observed (the task is read, never
   re-sent); no step is ever replayed. A step that has to run again is a new request the operator
   starts, with --only and --seed, after reading why the first one failed.
@@ -39,6 +40,7 @@ import urllib.request
 sys.dont_write_bytecode = True  # run from the repository: leave no __pycache__ in scripts/smoke
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
 import l5_common as common  # noqa: E402
+import live_guard  # noqa: E402
 import upstream_shape  # noqa: E402
 
 Decimal = decimal.Decimal
@@ -83,6 +85,7 @@ def add_shared_arguments(parser, default_ceiling, unit_label):
     parser.add_argument("--report", help="directory for the redacted report and evidence files")
     parser.add_argument("--live", action="store_true",
                         help="confirm real, paid upstream requests (also needs ART_AI_LIVE_ACK=1)")
+    live_guard.add_arguments(parser)
     parser.add_argument("--max-credits", default=str(default_ceiling),
                         help=f"spending ceiling in {unit_label}; a step whose frozen quote crosses it is not sent "
                              f"(default %(default)s)")
@@ -767,6 +770,12 @@ def execute(name, provider, steps, description, default_ceiling, unit_label, arg
     if selection:
         print("; ".join(selection), file=sys.stderr)
         return 2
+    declaration = None
+    if shape == "live":  # a fake or mixed target generates 3D on the fake, nothing to declare (#1004)
+        declaration, refusal = live_guard.check_arguments(arguments, environ, provider)
+        if refusal:
+            print(refusal, file=sys.stderr)
+            return 2
     report = common.Report(name, arguments.report)
     private = private_directory()
     print(f"# target shape {shape}; spending ceiling {arguments.ceiling}; raw files in a private directory "
@@ -774,6 +783,8 @@ def execute(name, provider, steps, description, default_ceiling, unit_label, arg
     api = Api(environ["BASE"])
     ctx = make_context(api, private, arguments, shape) if make_context else Context(api, private, arguments, shape)
     evidence = {"script": name, "shape": shape, "ceiling": str(arguments.ceiling)}
+    if declaration:
+        evidence["live_declaration"] = declaration
     try:
         if not api.login(environ["ADMIN_USERNAME"], environ["ADMIN_PASSWORD"]):
             report.failed("login")

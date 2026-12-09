@@ -888,4 +888,4 @@ def body(live, report):
 
 
 if __name__ == "__main__":
-    sys.exit(common.execute("smoke-l5-four-view-multiview", body, __doc__, extra_arguments))
+    sys.exit(common.execute("smoke-l5-four-view-multiview", body, __doc__, extra_arguments, three_d=True))

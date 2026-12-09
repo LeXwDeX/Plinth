@@ -28,6 +28,12 @@ set -u
 LIVE_ARG=""
 for argument in "$@"; do [ "$argument" = --live ] && LIVE_ARG=--live; done
 python3 "$(cd "$(dirname "$0")" && pwd)/upstream_shape.py" live-only $LIVE_ARG >/dev/null || exit 2
+# #1004：L2_APPROVE_3D=1 会产生一次真实 3D 生成，必须有 Issue「真实调用」小节的声明
+# （--live-issue N 与 --live-register 条目 ID，或 ART_AI_LIVE_ISSUE / ART_AI_LIVE_REGISTER）；缺失拒绝（退出码 2）。
+# 只做 2D 与对话（不设 L2_APPROVE_3D）不受此限。
+if [ "${L2_APPROVE_3D:-}" = 1 ]; then
+  python3 "$(cd "$(dirname "$0")" && pwd)/live_guard.py" require "$@" >/dev/null || exit 2
+fi
 BASE="${BASE:-http://127.0.0.1:13333}"
 IMAGE_MODEL="${IMAGE_MODEL:-gpt-image-2.6-sunburst}"
 ART_AI_DB="${ART_AI_DB:-${ART_AI_SERVER_ROOT:+$ART_AI_SERVER_ROOT/production/data/art-ai.db}}"

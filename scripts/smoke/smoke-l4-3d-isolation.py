@@ -206,8 +206,14 @@ def check_assets(opener, provider, task):
 def main():
     # #219: real 3D generation needs both live switches and a target released live.
     sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
+    import live_guard
     import upstream_shape
     _shape, refusal = upstream_shape.resolve("live-only", upstream_shape.LIVE_FLAG in sys.argv[1:], os.environ)
+    if refusal:
+        print(refusal, file=sys.stderr)
+        sys.exit(2)
+    # #1004: a live target generates 3D for real; it needs the Issue declaration (--live-issue, --live-register).
+    _declaration, refusal = live_guard.check_argv(sys.argv[1:], os.environ)
     if refusal:
         print(refusal, file=sys.stderr)
         sys.exit(2)
