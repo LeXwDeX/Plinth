@@ -2890,6 +2890,7 @@ func (s *Server) uploadAsset(
 	})
 	writeJSON(writer, http.StatusCreated, inputAssetResponse{
 		ID:        asset.ID,
+		AssetType: asset.AssetType,
 		MediaType: asset.MediaType,
 		Size:      asset.Size,
 		SHA256:    asset.SHA256,
@@ -3408,11 +3409,14 @@ func nextFilePart(
 }
 
 type inputAssetResponse struct {
-	ID        generation.AssetID `json:"id"`
-	MediaType string             `json:"media_type"`
-	Size      int64              `json:"size"`
-	SHA256    string             `json:"sha256"`
-	CreatedAt time.Time          `json:"created_at"`
+	ID generation.AssetID `json:"id"`
+	// AssetType is the stored type (Schema input_assets.api.fields.asset_type):
+	// a client that asked for the import purpose confirms it was read (#950).
+	AssetType string    `json:"asset_type"`
+	MediaType string    `json:"media_type"`
+	Size      int64     `json:"size"`
+	SHA256    string    `json:"sha256"`
+	CreatedAt time.Time `json:"created_at"`
 }
 
 type taskResponse struct {

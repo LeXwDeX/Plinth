@@ -1,4 +1,4 @@
-import type { VersionTile } from '@/lib/workspace/versions';
+import { isImportSourceTile, type VersionTile } from '@/lib/workspace/versions';
 
 /**
  * "Use this picture to retexture a model": which models may be the target, and
@@ -9,7 +9,7 @@ import type { VersionTile } from '@/lib/workspace/versions';
 /** Finished 3D versions of the session, oldest first. */
 export function retextureTargets(tiles: readonly VersionTile[]): VersionTile[] {
   return tiles
-    .filter((tile) => tile.domain === 'model' && tile.status === 'ready')
+    .filter((tile) => tile.domain === 'model' && tile.status === 'ready' && !isImportSourceTile(tile))
     .sort((left, right) => left.version - right.version);
 }
 

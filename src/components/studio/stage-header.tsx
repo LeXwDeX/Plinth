@@ -10,6 +10,7 @@ import { HintTooltip } from '@/components/ui/hint-tooltip';
 import { KindBadge } from '@/components/studio/kind-badge';
 import { StageActionStrip } from '@/components/studio/stage-action-strip';
 import { RetextureWithImageAction } from '@/components/studio/retexture-with-image';
+import { StageImportModelAction } from '@/components/studio/stage-import-model';
 import { useModelProcessingCapabilities } from '@/hooks/use-model-processing-capabilities';
 import { useCanvasArtboard } from '@/hooks/use-canvas-artboard';
 import { artboardContent } from '@/lib/canvas/export-canvas';
@@ -21,6 +22,7 @@ import { useThreeViews } from '@/hooks/use-three-views';
 import { useWorkspaceOfferings } from '@/hooks/use-workspace-offerings';
 import { groupMultiview, multiviewWaitKey, pickMultiviewModel } from '@/lib/workspace/three-view';
 import { taskAssetRoute } from '@/lib/workspace/model-formats';
+import { modelImportProfile } from '@/lib/workspace/model-import-files';
 import { tileOfObject, useSessionVersions } from '@/hooks/use-session-versions';
 import { formatSchemaText, schemaText } from '@/lib/product-schema';
 import { boardConvertedTo3D } from '@/lib/canvas/board-conversion';
@@ -207,6 +209,9 @@ export function StageHeader({ object }: { object: CurrentObject | null }) {
     capture_2d: object
       ? { run: () => captureToTwoD(object), disabled: !object.assetId || captureBlock !== null, reason: text(captureBlock ?? CAPTURE_BLOCK_TEXT.notReady) }
       : null,
+    // 导入模型 (#950): one step from a file to a model on the stage, offered whatever is on the stage (an empty
+    // board, a picture, a model) when the Schema declares an import. Free, so there is no cost line to explain.
+    import_model: modelImportProfile(schema) ? { render: (view) => <StageImportModelAction view={view} /> } : null,
     // 发送到对话 makes the next message a canvas turn (#644): with a picture on the stage it is always offered, but
     // #677: greyed with its reason while there is no dashed frame or nothing in it, so a press never does nothing.
     send_chat: object || boardHasContent

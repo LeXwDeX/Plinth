@@ -29,6 +29,16 @@ describe('stage header wiring', () => {
     expect(header).not.toContain("if (name === 'produce' && kind === 'model')");
   });
 
+  it('#950: offers the one-step 模型 import on every stage and takes it from the Schema, not from a table of the header', () => {
+    expect(header).toContain('import_model: modelImportProfile(schema) ? { render: (view) => <StageImportModelAction view={view} /> } : null');
+    expect(actionsModule).toContain("import_model: 'stage-import-model'");
+    expect(stageActions.find((action) => action.id === 'import_model')).toMatchObject({ group: 'produce', kinds: ['board', 'image', 'model'] });
+    const button = readFileSync(new URL('./stage-import-model.tsx', import.meta.url), 'utf8');
+    expect(button).toContain('onAct={() => pickModelFiles(schema)}');
+    expect(button).toContain('modelImportTextValues(schema)');
+    expect(button).not.toMatch(/\.glb|10 ?MiB|104857600/);
+  });
+
   it('shows "continue from here" only on an older version and routes it to the chat column', () => {
     expect(header).toContain('isOlderVersion(versions.tiles, tile?.key ?? null)');
     expect(header).toMatch(/continue_from: object && older\s*\?\s*\{\s*run: \(\) => \{\s*requestContinue\(\);/);

@@ -42,6 +42,12 @@ export interface OfferingParameterWire {
   max_bytes?: number;
   uploaded_model?: { native_only?: boolean; profile_id: string; profile_revision?: string; profile_limits?: ModelInputLimits; require_textures?: boolean;
     require_single_base_color_texture?: boolean; requirements?: string };
+  /**
+   * #949: a parameter that takes the raw file of a model import (semantic `import-source`): one upload the person made
+   * with the Schema's import purpose, never a Task output, and never judged as a static GLB. The formats and byte
+   * ceiling it names are `extensions` and `max_bytes` above; `asset_type` is the stored type (`model_import.asset_type`).
+   */
+  import_source?: { asset_type: string; requirements?: string };
   task_capabilities?: string[];
   task_source_kind?: 'upstream_job' | 'assets';
   /** Schema: past this age (seconds since the source Task was created) the Provider no longer keeps the referenced job (#325). */

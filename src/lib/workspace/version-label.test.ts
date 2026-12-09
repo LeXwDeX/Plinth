@@ -14,6 +14,7 @@ const schema = {
       'ui.studio.version.unnumbered_3d': '3D',
       'ui.studio.version.upload': '上传',
       'ui.studio.version.crop': '裁图',
+      'ui.studio.version.import_source': '导入的原文件',
       'ui.studio.version.label_merge': '2D m{version}',
       'ui.studio.version.capture_caption': '{parent} 截图',
       'ui.studio.version.capture_caption_alone': '截图',
@@ -31,6 +32,8 @@ describe('version labels', () => {
   it('numbers by domain and leaves an upload without a number', () => {
     expect(versionLabel(schema, model, 'model')).toBe('3D v1');
     expect(versionLabel(schema, { ...shot, origin: 'upload' }, 'image')).toBe('上传');
+    // #950: the raw file an import was made from says what it is, not just "upload".
+    expect(versionLabel(schema, { ...model, origin: 'upload', operation: 'import_source' }, 'model')).toBe('导入的原文件');
     expect(versionLabel(schema, null, 'image')).toBe('2D');
     expect(versionLabel(schema, { ...shot, origin: 'merge' }, 'image')).toBe('2D m1');
   });

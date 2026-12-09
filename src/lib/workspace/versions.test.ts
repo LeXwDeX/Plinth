@@ -11,6 +11,9 @@ import {
   knownSources,
   layoutColumns,
   primaryParent,
+  shownVersionTiles,
+  outputVersionTiles,
+  isImportSourceTile,
   versionStatusLabel,
 } from '@/lib/workspace/versions';
 import { groupProgress, parseThreeViews } from '@/lib/workspace/three-view';
@@ -629,4 +632,42 @@ it('does not resurrect a known file-only graph Task as a guessed media tracker t
 it.each([['clip', 'model/fbx'], ['print-archive', 'model/3mf']])('never creates media versions for explicit %s files with model MIME', (role, mime) => {
   const source = parseLineage({ nodes: [task('file-only',1,[asset('file',role,mime)], { capability: 'rigging' })], edges: [] });
   expect(buildVersionTiles({ schema, graph: source, tracked: [], sessionId: 's1' }).tiles).toEqual([]);
+});
+
+describe('the raw file an import was made from (#950)', () => {
+  const raw = {
+    id: 'upload:raw1', kind: 'upload', operation: 'import_source', created_at: '2026-01-01T00:00:00Z',
+    assets: [{ id: 'raw1', role: 'model', media_type: 'model/obj', ordinal: 0, url: '/api/v1/assets/raw1' }],
+  };
+  const failedImport = task('imp1', 1, [], { state: 'FAILED', capability: 'model-import', failure: { class: 'invalid_input', detail: '无法导入：文件已损坏。' } });
+  const imported = task('imp2', 2, [model('imp2')], { capability: 'model-import' });
+  const built = (nodes: unknown[], edges: unknown[]) => buildVersionTiles({ schema, graph: parseLineage({ nodes, edges }), tracked: [], sessionId: 's1' });
+
+  it('is marked as an import source: a model-domain upload that is a record, never a version to open', () => {
+    const { tiles } = built([raw, imported], [edge('upload:raw1', 'imp2', 'source_asset', 'recorded')]);
+    const record = tiles.find((tile) => tile.origin === 'upload')!;
+    expect(record).toMatchObject({ domain: 'model', operation: 'import_source', status: 'ready' });
+    expect(isImportSourceTile(record)).toBe(true);
+    expect(isImportSourceTile(tiles.find((tile) => tile.taskId === 'imp2')!)).toBe(false);
+    // An ordinary upload (a picture) is not one.
+    expect(isImportSourceTile({ origin: 'upload', operation: '' })).toBe(false);
+  });
+
+  it('is shown in the version chain while an import made from it succeeded, and hidden once its imports all failed', () => {
+    const ok = built([raw, imported], [edge('upload:raw1', 'imp2', 'source_asset', 'recorded')]);
+    expect(shownVersionTiles(ok.tiles).map((tile) => tile.origin)).toEqual(['upload', 'task']);
+    // The failed import is not shown (nothing to look at) and neither is the file it could not import: a failed
+    // import must not leave a version in the chain whose bytes were never accepted as a model.
+    const failed = built([raw, failedImport], [edge('upload:raw1', 'imp1', 'source_asset', 'recorded')]);
+    expect(failed.tiles.find((tile) => tile.origin === 'upload')).toBeDefined();
+    expect(shownVersionTiles(failed.tiles)).toEqual([]);
+    // One failed and one succeeded import of the same file: the file stays (a successful import was made from it).
+    const both = built([raw, failedImport, imported], [edge('upload:raw1', 'imp1', 'source_asset', 'recorded'), edge('upload:raw1', 'imp2', 'source_asset', 'recorded')]);
+    expect(shownVersionTiles(both.tiles).map((tile) => tile.origin)).toEqual(['upload', 'task']);
+  });
+
+  it('is a record in the chain, not an output: the gallery of outputs and the batch download leave it out', () => {
+    const ok = built([raw, imported], [edge('upload:raw1', 'imp2', 'source_asset', 'recorded')]);
+    expect(outputVersionTiles(ok.tiles).map((tile) => tile.origin)).toEqual(['task']);
+  });
 });

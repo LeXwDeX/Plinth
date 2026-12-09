@@ -4,6 +4,7 @@ import (
 	"bytes"
 	"context"
 	"encoding/binary"
+	"encoding/json"
 	"mime/multipart"
 	"net/http"
 	"net/http/httptest"
@@ -47,6 +48,17 @@ func importUploadHTTP(t *testing.T, handler http.Handler, cookie *http.Cookie, a
 	return response
 }
 
+// uploadResponseField reads one string member of an upload answer.
+func uploadResponseField(t *testing.T, response *httptest.ResponseRecorder, field string) string {
+	t.Helper()
+	var value map[string]any
+	if err := json.Unmarshal(response.Body.Bytes(), &value); err != nil {
+		t.Fatal(err)
+	}
+	text, _ := value[field].(string)
+	return text
+}
+
 func TestModelImportUploadPurposeStoresAnImportSourceWithSchemaIdentity(t *testing.T) {
 	t.Parallel()
 	source := uploadedModelCatalog(t)
@@ -69,6 +81,10 @@ func TestModelImportUploadPurposeStoresAnImportSourceWithSchemaIdentity(t *testi
 			t.Fatalf("%s: import upload = %d %s", name, response.Code, response.Body.String())
 		}
 		id := uploadModelIdentity(t, response, application, false)
+		// The answer names the stored type under the Schema's field, so a client can confirm the purpose was read (#950).
+		if stored := uploadResponseField(t, response, application.Runtime.InputAssets.API.Fields.AssetType); stored != schema.ImportSourceAssetType {
+			t.Fatalf("%s: response names stored type %q", name, stored)
+		}
 		asset, err := repository.GetInputAsset(context.Background(), id)
 		if err != nil {
 			t.Fatal(err)
@@ -86,10 +102,24 @@ func TestModelImportUploadPurposeStoresAnImportSourceWithSchemaIdentity(t *testi
 	if ok.Code != http.StatusCreated {
 		t.Fatalf("plain static upload = %d %s", ok.Code, ok.Body.String())
 	}
+	if stored := uploadResponseField(t, ok, application.Runtime.InputAssets.API.Fields.AssetType); stored != application.Runtime.InputAssets.ModelProfile.AssetType {
+		t.Fatalf("plain upload response names stored type %q", stored)
+	}
 	plainAsset, err := repository.GetInputAsset(context.Background(), uploadModelIdentity(t, ok, application, false))
 	if err != nil || plainAsset.AssetType != application.Runtime.InputAssets.ModelProfile.AssetType {
 		t.Fatalf("plain upload became %q: %v", plainAsset.AssetType, err)
 	}
+}
+
+// importReasonText is the Schema message of an import refusal in the default
+// language with its {detail} filled: what the upload answer must say. The
+// wording is the Schema's, so a test names the key, not the sentence (#950).
+func importReasonText(application catalog.ApplicationSchema, code, detail string) string {
+	text := application.Content.Messages[schema.ImportReasonKey(code)]
+	if text == "" {
+		panic("no Schema message for import reason " + code)
+	}
+	return strings.ReplaceAll(text, "{detail}", detail)
 }
 
 func TestModelImportUploadRefusesWithAConcreteReasonAndRegistersNothing(t *testing.T) {
@@ -106,18 +136,22 @@ func TestModelImportUploadRefusesWithAConcreteReasonAndRegistersNothing(t *testi
 		data            []byte
 		want            string
 	}{
-		"png bytes named glb": {query, "a.glb", []byte("\x89PNG\r\n\x1a\n0000000000000000"), "文件头"},
-		"declared length":     {query, "a.glb", truncated, "长度"},
-		"other format":        {query, "a.fbx", []byte("Kaydara FBX Binary  \x00"), "暂不支持这种格式"},
-		"glb bytes named obj": {query, "a.obj", modelinputtest.Triangle(modelinputtest.Options{}), "不是 OBJ"},
-		"text named ply":      {query, "a.ply", []byte("v 0 0 0\n"), "不是 PLY"},
-		"no extension":        {query, "model", modelinputtest.Triangle(modelinputtest.Options{}), "暂不支持这种格式"},
+		"png bytes named glb": {query, "a.glb", []byte("\x89PNG\r\n\x1a\n0000000000000000"), importReasonText(application, "format_mismatch", "GLB")},
+		"declared length":     {query, "a.glb", truncated, importReasonText(application, "length", "GLB")},
+		"other format":        {query, "a.fbx", []byte("Kaydara FBX Binary  \x00"), importReasonText(application, "unsupported_format", "")},
+		"glb bytes named obj": {query, "a.obj", modelinputtest.Triangle(modelinputtest.Options{}), importReasonText(application, "format_mismatch", "OBJ")},
+		"text named ply":      {query, "a.ply", []byte("v 0 0 0\n"), importReasonText(application, "format_mismatch", "PLY")},
+		"no extension":        {query, "model", modelinputtest.Triangle(modelinputtest.Options{}), importReasonText(application, "unsupported_format", "")},
 		"unknown purpose":     {"?" + profile.PurposeParameter + "=other", "a.glb", modelinputtest.Triangle(modelinputtest.Options{}), ""},
 		"repeated purpose":    {query + "&" + profile.PurposeParameter + "=x", "a.glb", modelinputtest.Triangle(modelinputtest.Options{}), ""},
 	} {
 		response := importUploadHTTP(t, handler, cookie, application, test.query, test.filename, "model/gltf-binary", test.data)
 		if response.Code != http.StatusBadRequest || !strings.Contains(response.Body.String(), test.want) {
 			t.Errorf("%s: %d %s (want %q)", name, response.Code, response.Body.String(), test.want)
+		}
+		// A refusal says the Schema's sentence for its reason, never the reason's code (#950).
+		if strings.Contains(response.Body.String(), "model_import.") || strings.Contains(response.Body.String(), schema.ImportReasonKeyPrefix) {
+			t.Errorf("%s: the refusal shows a reason code: %s", name, response.Body.String())
 		}
 	}
 	if _, total, err := repository.ListOwnedInputAssets(context.Background(), "owner-a", 1, 20); err != nil || total != 0 {
@@ -195,7 +229,7 @@ func TestPlainUploadOfARawModelFormatBecomesAnImportSource(t *testing.T) {
 	// Its own signature still decides: GLB bytes named .ply are refused, in the reader's language.
 	glb := modelinputtest.Triangle(modelinputtest.Options{})
 	zh := importUploadHTTP(t, handler, cookie, application, "", "a.ply", "image/png", glb)
-	if zh.Code != http.StatusBadRequest || !strings.Contains(zh.Body.String(), "不是 PLY") {
+	if zh.Code != http.StatusBadRequest || !strings.Contains(zh.Body.String(), importReasonText(application, "format_mismatch", "PLY")) {
 		t.Fatalf("zh: %d %s", zh.Code, zh.Body.String())
 	}
 	en := importUploadHTTP(t, withLanguage(handler, "en"), cookie, application, "", "a.ply", "image/png", glb)
@@ -205,7 +239,8 @@ func TestPlainUploadOfARawModelFormatBecomesAnImportSource(t *testing.T) {
 	// FBX and USDZ stay with the model rules until their converters exist: refused, never taken for a picture.
 	for _, name := range []string{"a.fbx", "a.usdz"} {
 		response := importUploadHTTP(t, handler, cookie, application, "", name, "image/png", []byte("0000"))
-		if response.Code != http.StatusBadRequest || strings.Contains(response.Body.String(), "图片") {
+		// The model rules' own sentence (Schema `error.unsupported_model_input`), not a picture's.
+		if response.Code != http.StatusBadRequest || !strings.Contains(response.Body.String(), application.Content.Messages["error.unsupported_model_input"]) {
 			t.Fatalf("%s: %d %s", name, response.Code, response.Body.String())
 		}
 	}

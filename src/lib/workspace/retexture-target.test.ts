@@ -27,6 +27,11 @@ describe('retexture target', () => {
     expect(retextureTargets(tiles).map((item) => item.key)).toEqual(['m1', 'm2', 'm4']);
   });
 
+  it('never lists the raw file an import was made from: it is a record, not a model that can be retextured (#950)', () => {
+    const raw = { ...tile('raw', 'model', 0), origin: 'upload' as const, operation: 'import_source' };
+    expect(retextureTargets([...tiles, raw]).map((item) => item.key)).toEqual(['m1', 'm2', 'm4']);
+  });
+
   it('finds the model a picture came from through its screenshots and paintings', () => {
     expect(sourceModelOf(tiles, 'shot')?.key).toBe('m1');
     expect(sourceModelOf(tiles, 'paint')?.key).toBe('m1');

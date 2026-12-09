@@ -1,7 +1,7 @@
 import {
   ClipboardCheck, Clapperboard, Printer, Ruler, ScanLine, UnfoldHorizontal, Wrench,
   ArrowLeftRight, Bone, Box, Camera, Circle, Columns2, Combine, Cylinder, Eraser, FileBox, FileOutput, Folder, GitBranch, Grid3x3, Hand, History,
-  Image as ImageGlyph, ImageMinus, ImagePlus, Info, Lasso, Layers, ListChecks, Magnet, Maximize2, Merge, MessageSquarePlus, MousePointer2, Network, PackagePlus,
+  Image as ImageGlyph, ImageMinus, ImagePlus, Import, Info, Lasso, Layers, ListChecks, Magnet, Maximize2, Merge, MessageSquarePlus, MousePointer2, Network, PackagePlus,
   PaintBucket, Paintbrush, Palette, Pencil, PersonStanding, Pipette, Puzzle, Redo2, Rotate3d, Scissors, SlidersHorizontal, SprayCan,
   Split, Square, SquareDashed, Type, Undo2, Wallpaper, WandSparkles, ZoomIn, type LucideIcon,
 } from 'lucide-react';
@@ -40,6 +40,7 @@ const ICONS: Readonly<Record<string, LucideIcon>> = {
   image: ImageGlyph,
   'image-minus': ImageMinus,
   'image-plus': ImagePlus,
+  import: Import,
   info: Info,
   lasso: Lasso,
   layers: Layers,

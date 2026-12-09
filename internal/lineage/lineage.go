@@ -44,6 +44,12 @@ const OperationInpaint = "inpaint"
 // session picture with crop_image_regions (#587). It has no Task.
 const OperationCrop = "crop"
 
+// OperationImportSource marks an upload node that is the raw file a model import
+// was made from (#950). It is a record of what was uploaded: the file is not a
+// static model, so a client never opens it on the stage or offers it as the
+// source of another step; the imported model is the node after it.
+const OperationImportSource = "import_source"
+
 // SessionCrop is one crop a session's chat shows: an owned list_crop input
 // asset named by a crop attachment of one of the session's messages (#587).
 // SourceAssetID is the asset it was cut from, as its provenance records it
@@ -941,6 +947,9 @@ func (b *builder) uploadNode(input generation.InputAsset, role string) string {
 	// (#587), so merged pages agree on the node.
 	if input.AssetType == listcrop.CropAssetType {
 		node.Operation = OperationCrop
+	}
+	if input.AssetType == schema.ImportSourceAssetType {
+		node.Operation = OperationImportSource
 	}
 	b.nodes = append(b.nodes, node)
 	return id

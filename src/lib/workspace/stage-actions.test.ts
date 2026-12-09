@@ -39,21 +39,21 @@ describe('stage action ids and the Schema table', () => {
 
 describe('which buttons a stage object gets', () => {
   it('gives a picture its produce, output and view groups in the Schema order', () => {
-    expect(idsOf('image', 'produce')).toEqual(['merge', 'continue_from', 'inpaint', 'remove_background', 'to_3d', 'retexture_with_image']);
+    expect(idsOf('image', 'produce')).toEqual(['merge', 'continue_from', 'inpaint', 'remove_background', 'to_3d', 'retexture_with_image', 'import_model']);
     expect(idsOf('image', 'output')).toEqual(['send_chat', 'export_board']);
     expect(idsOf('image', 'view')).toEqual(['compare', 'enlarge']);
-    expect(idsOf('image')).toHaveLength(10);
+    expect(idsOf('image')).toHaveLength(11);
   });
 
-  it('gives a 3D model the capture, compare and continue buttons only (processing steps come from capabilities)', () => {
-    expect(idsOf('model', 'produce')).toEqual(['continue_from', 'capture_2d']);
+  it('gives a 3D model the capture, import, compare and continue buttons only (processing steps come from capabilities)', () => {
+    expect(idsOf('model', 'produce')).toEqual(['continue_from', 'capture_2d', 'import_model']);
     expect(idsOf('model', 'output')).toEqual([]);
     expect(idsOf('model', 'view')).toEqual(['compare']);
   });
 
-  it('gives a board without a version merge, 去背景, send and export, and nothing else', () => {
-    expect(idsOf('board')).toEqual(['merge', 'remove_background', 'send_chat', 'export_board']);
-    expect(idsOf('board', 'produce')).toEqual(['merge', 'remove_background']);
+  it('gives a board without a version merge, 去背景, the model import, send and export, and nothing else', () => {
+    expect(idsOf('board')).toEqual(['merge', 'remove_background', 'import_model', 'send_chat', 'export_board']);
+    expect(idsOf('board', 'produce')).toEqual(['merge', 'remove_background', 'import_model']);
   });
 
   it('labels only the produce actions that exist for a kind under the group the Schema says', () => {
@@ -69,7 +69,7 @@ describe('which buttons a stage object gets', () => {
     const extended = structuredClone(schema);
     extended.canvas.frontend.stage_actions.push({ ...extended.canvas.frontend.stage_actions[0], id: 'mystery', kinds: ['image', 'model', 'board'] });
     expect(stageActionViews(extended, 'image').map((view) => view.id)).not.toContain('mystery');
-    expect(stageActionViews(extended, 'image')).toHaveLength(10);
+    expect(stageActionViews(extended, 'image')).toHaveLength(11);
   });
 
   it('follows the Schema order, not the code order', () => {
@@ -85,7 +85,7 @@ describe('what a button says', () => {
   it('puts the ✦ rule on exactly the actions that call a model', () => {
     const calling = stageActionViews(schema, 'image').filter((item) => item.callsModel).map((item) => item.id);
     expect(calling).toEqual(['inpaint', 'remove_background', 'to_3d', 'retexture_with_image']);
-    for (const id of ['merge', 'send_chat', 'export_board', 'compare', 'enlarge']) expect(view(id).callsModel, id).toBe(false);
+    for (const id of ['merge', 'send_chat', 'export_board', 'compare', 'enlarge', 'import_model']) expect(view(id).callsModel, id).toBe(false);
     expect(stageActionViews(schema, 'model').find((item) => item.id === 'capture_2d')?.callsModel).toBe(false);
   });
 
