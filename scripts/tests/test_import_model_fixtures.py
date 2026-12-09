@@ -23,7 +23,15 @@ class GlbFixtures(unittest.TestCase):
             with self.subTest(name):
                 self.assertEqual(struct.unpack_from("<I", data, 8)[0], len(data))
                 self.assertEqual(len(data) % 4, 0)
-                self.assertIsNotNone(fixtures.glb_document(data))
+                document = fixtures.glb_document(data)
+                self.assertIsNotNone(document)
+                # The BIN chunk holds the declared buffer (padded to four bytes at most) and ends the file.
+                length = struct.unpack_from("<I", data, 12)[0]
+                binary_length, kind = struct.unpack_from("<I4s", data, 20 + length)
+                self.assertEqual(kind, b"BIN\x00")
+                self.assertEqual(20 + length + 8 + binary_length, len(data))
+                self.assertLessEqual(document["buffers"][0]["byteLength"], binary_length)
+                self.assertLess(binary_length - document["buffers"][0]["byteLength"], 4)
 
     def test_sphere_is_above_the_texture_floor(self):
         # The fake Hyper3D Texture refuses a model under 2,048 bytes the way the real service does.
@@ -32,6 +40,12 @@ class GlbFixtures(unittest.TestCase):
         document = fixtures.glb_document(data)
         self.assertEqual(sorted(document["meshes"][0]["primitives"][0]["attributes"]), ["NORMAL", "POSITION", "TEXCOORD_0"])
         self.assertNotIn("skins", document)
+        # static-glb-v1 needs exact POSITION bounds: they must be the extremes of the float32 values written.
+        length = struct.unpack_from("<I", data, 12)[0]
+        accessor = document["accessors"][0]
+        floats = struct.unpack_from(f"<{accessor['count'] * 3}f", data, 20 + length + 8)
+        self.assertEqual(accessor["min"], [min(floats[i::3]) for i in range(3)])
+        self.assertEqual(accessor["max"], [max(floats[i::3]) for i in range(3)])
 
     def test_motion_has_a_skin_and_an_animation(self):
         document = fixtures.glb_document(fixtures.motion_glb())
@@ -50,6 +64,9 @@ class GlbFixtures(unittest.TestCase):
         position = small["accessors"][0]
         self.assertEqual((position["count"], position["min"], position["max"]), (64, [0, 0, 0], [1, 1, 0]))
         self.assertEqual(small["accessors"][3]["count"], 2 * 7 * 7 * 3)
+        # The size formula below is the generator's own: the side-8 grid's buffer is exactly 32 bytes a vertex and
+        # 12 a triangle, so a change in the layout fails here before the side-1360 arithmetic is trusted.
+        self.assertEqual(small["buffers"][0]["byteLength"], 8 * 8 * (12 + 12 + 8) + 2 * 7 * 7 * 12)
         # The side-1360 grid is 103,513,212 bytes: inside the 104,857,600 limit and over the 50 MiB image limit.
         side = 1360
         vertices, triangles = side * side, 2 * (side - 1) ** 2
@@ -80,9 +97,10 @@ class OtherFormats(unittest.TestCase):
         data = fixtures.stored_png(64, 64)
         self.assertEqual(data[:8], b"\x89PNG\r\n\x1a\n")
         self.assertAlmostEqual(len(data), 64 * 64 * 3, delta=1500)
-        # 4096 x 4150 is under the 50 MiB image limit and 4096 x 4300 over it: the pair #952 keeps apart.
-        self.assertLess(4096 * 4150 * 3 + 4150 * 4, 50 * 1024 * 1024)
-        self.assertGreater(4096 * 4300 * 3 + 4300 * 4, 50 * 1024 * 1024)
+        # 4096 x 4150 is under the 50 MiB image limit and 4096 x 4300 over it: the pair #952 keeps apart. The files
+        # themselves are measured (stored rows make this fast), not only the pixel arithmetic.
+        self.assertLess(len(fixtures.stored_png(4096, 4150)), 50 * 1024 * 1024)
+        self.assertGreater(len(fixtures.stored_png(4096, 4300)), 50 * 1024 * 1024)
 
 
 if __name__ == "__main__":

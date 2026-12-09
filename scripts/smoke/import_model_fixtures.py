@@ -284,6 +284,9 @@ def write_all(directory, large=True, fbx=True):
     toolchain: the Python-only fixtures are still written)."""
     import os
     import subprocess
+    # `go run` below runs from the repository root: an absolute path keeps the FBX files beside the others when the
+    # caller passed a relative directory from somewhere else.
+    directory = os.path.abspath(directory)
     os.makedirs(directory, exist_ok=True)
     names = []
     for name, make in FILES.items():

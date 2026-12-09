@@ -11,7 +11,7 @@
 //   MOTION   带骨骼与动画的 GLB、二进制与 ASCII 的骨骼动画 FBX：导入成功、提示 Schema 的“已忽略骨骼与动画”、舞台打开；
 //            舞台的「转 2D」截图入口登记 model_captures（201）并成为输入区的截图附件；再由 Agent 以该截图重绘，
 //            image-to-image Task 成功（fake）。
-//   DROP     3D 模式（没有画板）下的四个落点 × 三种载荷：输入区、消息列表空白处、舞台右侧（原画板位置）；
+//   DROP     3D 模式（没有画板）下的三个落点 × 三种载荷：输入区、消息列表空白处、舞台右侧（原画板位置）；
 //            载荷为 3D 文件、图片、混合。每个落点都被接管（不跳转）、不出现“不是图片/不支持”类提示；
 //            3D 文件导入并打开；右侧落点的图片：提示层写 Schema 的“没有画板，松开改为加入对话附件”，松开后图片成为附件并提示
 //            Schema 的“舞台上是 3D 模型，没有画板，图片已加入对话附件”；输入区被占用（附件上传被扣住）时再拖入文件：
@@ -52,6 +52,8 @@ const BIG_TIMEOUT = Number(process.env.BIG_TIMEOUT || 240);
 const dir = outDir('import-fake-stack');
 const { rec, finish } = reporter('import-fake-stack');
 const file = (name) => path.join(FIXTURES, name);
+// 没有 Go 时夹具里只缺 FBX：缺的文件只跳过它自己的用例（打一行 SKIP），不让选择框抛错中断整个引擎的其余部分。
+const present = (name) => { if (fs.existsSync(file(name))) return true; console.log(`SKIP: ${name} 不在夹具目录（FBX 需要 Go）`); return false; };
 const fill = (template, values) => template.replace(/\{(\w+)\}/g, (_match, key) => String(values[key] ?? ''));
 // 与 API 层同一句：模型的 refine_image 标记驱动 fake 的 2D 重绘。
 const REDRAW = '[[fake:tool:refine_image {"prompt":"redraw the model view as a clean illustration","reference_image_indices":[1]}]]';
@@ -104,7 +106,7 @@ async function run(engine) {
 
   // FORMATS
   if (PARTS.has('formats')) {
-    for (const name of ['cube.obj', 'tetra.stl', 'tetra.ply', 'triangle.gltf', 'plain.fbx', 'sphere.glb']) {
+    for (const name of ['cube.obj', 'tetra.stl', 'tetra.ply', 'triangle.gltf', 'plain.fbx', 'sphere.glb'].filter(present)) {
       const { ok, toast } = await importByButton(name);
       rec(ok, label(`FORMATS ${name}：舞台导入成功并提示“已在画板中打开”`), toast.replace(/\s+/g, ' ').slice(0, 120));
       rec(await stageOpens(), label(`FORMATS ${name}：舞台打开模型（3D 模式）`));
@@ -117,11 +119,13 @@ async function run(engine) {
   // MOTION
   if (PARTS.has('motion')) {
     const motionText = text('task.notice.import_ignored_motion');
-    for (const name of ['motion.glb', 'motion.fbx', 'motion-ascii.fbx']) {
+    for (const name of ['motion.glb', 'motion.fbx', 'motion-ascii.fbx'].filter(present)) {
       const { ok } = await importByButton(name);
       rec(ok, label(`MOTION ${name}：导入成功并打开`));
-      rec(await h.waitFor(async () => (await toasts()).some((line) => line.includes(motionText)), 20, 400) === true, label(`MOTION ${name}：提示 Schema 的“已忽略骨骼与动画”`), motionText);
+      // 提示必须在这个文件自己的成功提示里（同一条 toast 带文件名与说明），上一个文件留下的提示不算。
+      rec(await toastNow([opened(name), motionText], 20) !== '', label(`MOTION ${name}：提示 Schema 的“已忽略骨骼与动画”`), motionText);
       rec(await stageOpens(), label(`MOTION ${name}：舞台打开静态模型`));
+      await page.locator('[data-sonner-toast] [data-close-button]').first().click({ timeout: 1000 }).catch(() => {});
     }
     // 截图入口：舞台头的「转 2D」，随后以截图重绘。
     const offerings = (await h.api('GET', '/api/v1/offerings'))[1].offerings;
@@ -152,6 +156,11 @@ async function run(engine) {
 
   // DROP：此时舞台是 3D 模型（没有画板）。
   if (PARTS.has('drop')) {
+    // 单独跑 PARTS=drop 时前面没有导入过模型：先导入一个，让舞台处于 3D 模式（没有画板），落点的期望才成立。
+    if ((await h.tid('stage-3d').count()) === 0) {
+      const { ok } = await importByButton('sphere.glb');
+      rec(ok && await stageOpens(), label('DROP 前置：舞台打开一个 3D 模型（没有画板）'));
+    }
     const glbB64 = fs.readFileSync(file('sphere.glb')).toString('base64');
     let serial = 0;
     // 图片每次现画一张不同颜色的 PNG：输入区按内容去重，同一张图第二次拖入不会再成为附件。
@@ -240,7 +249,9 @@ async function run(engine) {
   }
 
   // BIG
-  if (PARTS.has('big') && fs.existsSync(file('large-100mib.glb'))) {
+  if (PARTS.has('big') && !fs.existsSync(file('large-100mib.glb'))) {
+    rec(false, label('BIG 夹具目录里有 large-100mib.glb'), FIXTURES);
+  } else if (PARTS.has('big')) {
     const heap = () => page.evaluate(() => (performance.memory ? Math.round(performance.memory.usedJSHeapSize / 1048576) : null)).catch(() => null);
     const started = Date.now();
     const before = (await succeeded()).length;

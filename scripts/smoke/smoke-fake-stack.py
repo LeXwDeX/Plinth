@@ -9904,10 +9904,17 @@ def scenario_import_model(api, offerings, work, stack_pid, fixtures, motion_glb=
     record("import-model: after the refusals the same session imports the next file in one step (no reset)",
            again is not None and again.get("state") == "SUCCEEDED", why or again.get("state"))
     status, lineage = api.json("GET", f"/api/v1/chat/sessions/{session}/lineage")
-    failed_nodes = [n for n in lineage.get("nodes") or [] if n.get("kind") == "task" and n.get("state") == "FAILED"]
+    nodes = lineage.get("nodes") or []
+    # The failed imports are named by their Task IDs: the chain may leave a failed Task out, so "every failed node has
+    # no asset" alone would hold on an empty list. Each failed Task carries no model itself, and wherever the chain
+    # shows it, it shows no asset; the import after the refusals is in the chain as a model-import Task.
+    failed_ids = {t["id"] for t in (draco, empty) if t}
+    failed_nodes = [n for n in nodes if n.get("task_id") in failed_ids]
     record("import-model: the version chain lists uploads and import Tasks, and a failed import adds no model", status == 200
-           and sum(1 for n in lineage.get("nodes") or [] if n.get("kind") == "upload") >= 3
-           and all(not n.get("assets") for n in failed_nodes), f"{len(failed_nodes)} failed task node(s)")
+           and sum(1 for n in nodes if n.get("kind") == "upload") >= 3
+           and bool(again) and any(n.get("kind") == "task" and n.get("task_id") == again.get("id") and n.get("capability") == "model-import" for n in nodes)
+           and len(failed_ids) == 2 and not any(_im_model_asset(t) for t in (draco, empty))
+           and all(not n.get("assets") for n in failed_nodes), f"{len(failed_ids)} failed import Task(s), {len(failed_nodes)} of them in the chain")
 
     _im_gates(api, offerings, messages, schema, fixtures, session)
     _im_limits(api, work, offerings, messages, schema, session)
@@ -9994,21 +10001,25 @@ def _im_limits(api, work, offerings, messages, schema, session):
     gate = "import limits"
     # The downstream uploaded_model parameters did not move with the 100 MiB relaxation.
     moved = []
-    seen = 0
-    for offering in api.json("GET", "/api/v1/offerings")[1]["offerings"]:
+    seen = set()
+    listed = api.json("GET", "/api/v1/offerings")[1]["offerings"]
+    for offering in listed:
         for parameter in offering.get("parameters") or []:
             if not parameter.get("uploaded_model"):
                 continue
-            seen += 1
+            seen.add(offering["id"])
             limits = parameter["uploaded_model"].get("profile_limits")
             expected = PRE_952_PARAMETER_BYTES.get(offering["id"])
-            effective = min(parameter.get("max_bytes") or 0, (limits or {}).get("max_bytes") or 0)
             if limits != PRE_952_PROFILE_LIMITS or parameter.get("max_bytes") != expected:
                 moved.append((offering["id"], parameter.get("max_bytes"), limits))
-            elif effective != min(expected, PRE_952_PROFILE_LIMITS["max_bytes"]):
-                moved.append((offering["id"], "effective", effective))
+    # Every listed Offering of the table still has its uploaded_model parameter: one that lost it would otherwise leave
+    # the check unseen. An Offering the server does not list (disabled in the shipped Catalog, such as
+    # meshy/processing/repair-printability) has nothing to check and is named in the detail.
+    listed_ids = {offering["id"] for offering in listed}
+    moved += [(offering_id, "no uploaded_model parameter") for offering_id in sorted(set(PRE_952_PARAMETER_BYTES) & listed_ids - seen)]
+    unlisted = sorted(set(PRE_952_PARAMETER_BYTES) - listed_ids)
     record(f"{gate}: every downstream uploaded_model parameter keeps its pre-100-MiB byte ceiling and frozen budget",
-           seen >= 13 and not moved, f"{seen} parameters seen, moved: {moved}")
+           bool(seen) and not moved, f"{len(seen)} listed parameters checked, not listed: {unlisted}, moved: {moved}")
     # Images keep the 50 MiB ceiling: 4096x4150 is 48.6 MiB (accepted), 4096x4300 is 50.4 MiB (refused).
     status, accepted = api.upload("/api/v1/assets", "file", "under.png", imf.stored_png(4096, 4150), "image/png")
     status_over, refused = api.upload("/api/v1/assets", "file", "over.png", imf.stored_png(4096, 4300), "image/png")
@@ -10045,8 +10056,13 @@ def _im_limits(api, work, offerings, messages, schema, session):
     content, _elapsed = _im_render(api, work, session, imported["id"]) if imported else ("", 0)
     record(f"{gate}: render_model_views works on an imported model (an OBJ import's GLB product renders)",
            '"failed_views":[]' in content and '"handles"' in content, content[:160])
-    converted_id, why = submit(api, LOCAL_STATIC_GLB_TO_GLTF, "format-conversion", payload_for(
-        offerings[LOCAL_STATIC_GLB_TO_GLTF], {"source_asset": _im_model_asset(imported)["id"]}), session)
+    # A failed or missing OBJ import has no model: record the failure instead of a TypeError that ends the whole run.
+    imported_model = _im_model_asset(imported) if imported else None
+    if imported_model:
+        converted_id, why = submit(api, LOCAL_STATIC_GLB_TO_GLTF, "format-conversion", payload_for(
+            offerings[LOCAL_STATIC_GLB_TO_GLTF], {"source_asset": imported_model["id"]}), session)
+    else:
+        converted_id, why = None, f"no imported model to convert ({why or (imported or {}).get('state')})"
     converted = wait_task(api, converted_id) if converted_id else {}
     content, _elapsed = _im_render(api, work, session, converted_id) if converted.get("state") == "SUCCEEDED" else ("", 0)
     record(f"{gate}: a model whose saved file is not a GLB takes the Schema's source_not_glb sentence from render_model_views",
@@ -10140,13 +10156,15 @@ def scenario_import_model_approval(work, stack_binary, processes):
 
         strict = new_session(api)
         status, _ = api.json("PUT", f"/api/v1/chat/sessions/{strict}/approval", {"approvalMode": "manual"})
-        states = []
+        states, finished = [], []
         for _ in range(5):
             pid, key, grant = one(strict)
             states.append(grant.get("status"))
-            finish(pid, key, grant)
+            finished.append(finish(pid, key, grant).get("state"))
+        # Every grant approved and every import done: a refused or missing grant is not "no card".
         record("import-model approval: in strict mode five imports show no card (the window is not an import gate there)",
-               status == 200 and "pending" not in states, f"grant status per import: {states}")
+               status == 200 and states == ["approved"] * 5 and finished == ["SUCCEEDED"] * 5,
+               f"grant status per import: {states}, import states: {finished}")
         auto = new_session(api)
         states, extra = [], ""
         for index in range(5):
