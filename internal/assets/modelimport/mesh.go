@@ -20,7 +20,21 @@ func finishMesh(ctx context.Context, p primitive, policy modelinput.Policy, resu
 
 // finishModel writes model as a GLB and validates it under policy.
 func finishModel(ctx context.Context, model *outModel, policy modelinput.Policy, result Result) (Result, error) {
-	body, err := model.glb()
+	if err := policy.Validate(); err != nil {
+		return Result{}, RefusalOf(err)
+	}
+	if err := ctx.Err(); err != nil {
+		return Result{}, err
+	}
+	// The size of the file is known from the model before it is written (#1030):
+	// the source already fit the import size limit (checked before it is read);
+	// a converted model over the profile's byte limit grew from its geometry (a
+	// text mesh written out as binary attributes), so "the file is too large"
+	// would name the wrong cause, and a file that cannot pass is not built.
+	body, err := model.glb(policy.Limits.MaxBytes)
+	if errors.Is(err, errOutputTooLarge) {
+		return Result{}, refuse("limit_geometry", "", err)
+	}
 	if err != nil {
 		return Result{}, refuse("output_invalid", "", err)
 	}
@@ -33,10 +47,8 @@ func finishModel(ctx context.Context, model *outModel, policy modelinput.Policy,
 		case "corrupt", "version":
 			refusal = refuse("output_invalid", "", err)
 		case "limit_size":
-			// The source already fit the import size limit (checked before
-			// it is read); a converted model over the profile's byte limit
-			// grew from its geometry (a text mesh written out as binary
-			// attributes), so "the file is too large" would name the wrong cause.
+			// A limit_size the byte check above cannot raise (the JSON chunk's
+			// own limit): still the geometry's doing, for the same reason.
 			refusal = refuse("limit_geometry", "", err)
 		}
 		return Result{}, refusal

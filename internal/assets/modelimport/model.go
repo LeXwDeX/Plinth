@@ -1,9 +1,9 @@
 package modelimport
 
 import (
-	"bytes"
 	"encoding/binary"
 	"encoding/json"
+	"errors"
 	"math"
 	"strconv"
 )
@@ -87,26 +87,36 @@ func singleMeshModel(p primitive) *outModel {
 	return &outModel{nodes: []outNode{node}, roots: []int{0}, meshes: []outMesh{{primitives: []primitive{p}}}}
 }
 
+// glbWriter lays the BIN chunk out before it writes a byte of it (#1030): the
+// first step only records where every bufferView sits and how its bytes are
+// made, so the exact size of the file is known before anything of that size is
+// allocated; the second step allocates the finished GLB once and writes every
+// view straight into it. Nothing is staged in a growing buffer, copied per
+// attribute or copied again when the chunks are framed.
 type glbWriter struct {
-	bin       bytes.Buffer
+	size      int
+	sections  []glbSection
 	views     []any
 	accessors []any
 }
 
-func (w *glbWriter) align() {
-	for w.bin.Len()%4 != 0 {
-		w.bin.WriteByte(0)
-	}
+type glbSection struct {
+	offset, length int
+	write          func(dst []byte)
 }
 
-// view appends data as its own bufferView and returns the view index.
-func (w *glbWriter) view(data []byte, target int) int {
+func (w *glbWriter) align() { w.size = (w.size + 3) &^ 3 }
+
+// view reserves length bytes as their own bufferView and returns the view
+// index; write fills exactly those bytes (already zero) once the file exists.
+func (w *glbWriter) view(length, target int, write func(dst []byte)) int {
 	w.align()
-	entry := map[string]any{"buffer": 0, "byteOffset": w.bin.Len(), "byteLength": len(data)}
+	entry := map[string]any{"buffer": 0, "byteOffset": w.size, "byteLength": length}
 	if target != 0 {
 		entry["target"] = target
 	}
-	w.bin.Write(data)
+	w.sections = append(w.sections, glbSection{offset: w.size, length: length, write: write})
+	w.size += length
 	w.views = append(w.views, entry)
 	return len(w.views) - 1
 }
@@ -120,65 +130,73 @@ func (w *glbWriter) accessor(view, componentType, count int, kind string, min, m
 	return len(w.accessors) - 1
 }
 
-func floatBytes(values []float32) []byte {
-	out := make([]byte, 4*len(values))
-	for i, v := range values {
-		binary.LittleEndian.PutUint32(out[4*i:], math.Float32bits(v))
-	}
-	return out
-}
+func putFloat(dst []byte, v float32) { binary.LittleEndian.PutUint32(dst, math.Float32bits(v)) }
 
-func (w *glbWriter) floats(values []float32, count int, kind string) int {
-	return w.accessor(w.view(floatBytes(values), 34962), 5126, count, kind, nil, nil)
+// floats reserves a float attribute whose elements are width floats each, which
+// write puts at dst[offset:] one element at a time.
+func (w *glbWriter) floats(count, width int, kind string, element func(dst []byte, i int)) int {
+	view := w.view(4*width*count, 34962, func(dst []byte) {
+		for i := 0; i < count; i++ {
+			element(dst[4*width*i:], i)
+		}
+	})
+	return w.accessor(view, 5126, count, kind, nil, nil)
 }
 
 func (w *glbWriter) primitive(p primitive) map[string]any {
 	attributes := map[string]any{}
 	count := len(p.positions)
-	flat := make([]float32, 0, 3*count)
 	minimum := [3]float32{float32(math.Inf(1)), float32(math.Inf(1)), float32(math.Inf(1))}
 	maximum := [3]float32{float32(math.Inf(-1)), float32(math.Inf(-1)), float32(math.Inf(-1))}
 	for _, v := range p.positions {
 		for axis := 0; axis < 3; axis++ {
-			flat = append(flat, v[axis])
 			minimum[axis] = min(minimum[axis], v[axis])
 			maximum[axis] = max(maximum[axis], v[axis])
 		}
 	}
 	lo := []float64{float64(minimum[0]), float64(minimum[1]), float64(minimum[2])}
 	hi := []float64{float64(maximum[0]), float64(maximum[1]), float64(maximum[2])}
-	attributes["POSITION"] = w.accessor(w.view(floatBytes(flat), 34962), 5126, count, "VEC3", lo, hi)
-	if len(p.normals) == count {
-		flat = flat[:0]
-		for _, v := range p.normals {
-			flat = append(flat, v[0], v[1], v[2])
+	positions := w.view(12*count, 34962, func(dst []byte) {
+		for i, v := range p.positions {
+			putFloat(dst[12*i:], v[0])
+			putFloat(dst[12*i+4:], v[1])
+			putFloat(dst[12*i+8:], v[2])
 		}
-		attributes["NORMAL"] = w.floats(flat, count, "VEC3")
+	})
+	attributes["POSITION"] = w.accessor(positions, 5126, count, "VEC3", lo, hi)
+	if len(p.normals) == count {
+		attributes["NORMAL"] = w.floats(count, 3, "VEC3", func(dst []byte, i int) {
+			v := p.normals[i]
+			putFloat(dst, v[0])
+			putFloat(dst[4:], v[1])
+			putFloat(dst[8:], v[2])
+		})
 	}
 	if len(p.tangents) == count {
-		flat = flat[:0]
-		for _, v := range p.tangents {
-			flat = append(flat, v[0], v[1], v[2], v[3])
-		}
-		attributes["TANGENT"] = w.floats(flat, count, "VEC4")
+		attributes["TANGENT"] = w.floats(count, 4, "VEC4", func(dst []byte, i int) {
+			v := p.tangents[i]
+			putFloat(dst, v[0])
+			putFloat(dst[4:], v[1])
+			putFloat(dst[8:], v[2])
+			putFloat(dst[12:], v[3])
+		})
 	}
 	for set, uv := range p.uvs {
-		flat = flat[:0]
-		for _, v := range uv {
-			flat = append(flat, v[0], v[1])
-		}
-		attributes["TEXCOORD_"+strconv.Itoa(set)] = w.floats(flat, count, "VEC2")
+		attributes["TEXCOORD_"+strconv.Itoa(set)] = w.floats(count, 2, "VEC2", func(dst []byte, i int) {
+			putFloat(dst, uv[i][0])
+			putFloat(dst[4:], uv[i][1])
+		})
 	}
 	for set, color := range p.colors {
-		flat = flat[:0]
 		kind, width := "VEC3", 3
 		if p.colorAlpha[set] {
 			kind, width = "VEC4", 4
 		}
-		for _, v := range color {
-			flat = append(flat, v[:width]...)
-		}
-		attributes["COLOR_"+strconv.Itoa(set)] = w.floats(flat, count, kind)
+		attributes["COLOR_"+strconv.Itoa(set)] = w.floats(count, width, kind, func(dst []byte, i int) {
+			for axis := 0; axis < width; axis++ {
+				putFloat(dst[4*axis:], color[i][axis])
+			}
+		})
 	}
 	out := map[string]any{"attributes": attributes, "mode": 4}
 	if p.indices != nil {
@@ -186,21 +204,22 @@ func (w *glbWriter) primitive(p primitive) map[string]any {
 		for _, index := range p.indices {
 			highest = max(highest, index)
 		}
-		var data []byte
-		componentType := 5125
+		componentType, width := 5125, 4
 		if highest < 65535 {
-			componentType = 5123
-			data = make([]byte, 2*len(p.indices))
-			for i, index := range p.indices {
-				binary.LittleEndian.PutUint16(data[2*i:], uint16(index))
-			}
-		} else {
-			data = make([]byte, 4*len(p.indices))
-			for i, index := range p.indices {
-				binary.LittleEndian.PutUint32(data[4*i:], index)
-			}
+			componentType, width = 5123, 2
 		}
-		out["indices"] = w.accessor(w.view(data, 34963), componentType, len(p.indices), "SCALAR", nil, nil)
+		view := w.view(width*len(p.indices), 34963, func(dst []byte) {
+			if width == 2 {
+				for i, index := range p.indices {
+					binary.LittleEndian.PutUint16(dst[2*i:], uint16(index))
+				}
+				return
+			}
+			for i, index := range p.indices {
+				binary.LittleEndian.PutUint32(dst[4*i:], index)
+			}
+		})
+		out["indices"] = w.accessor(view, componentType, len(p.indices), "SCALAR", nil, nil)
 	}
 	if p.material >= 0 {
 		out["material"] = p.material
@@ -292,21 +311,49 @@ func (n outNode) document() map[string]any {
 	return out
 }
 
-// glb writes the model as one GLB. The output depends only on the model, so a
-// repeated import of the same bytes gives the same result bytes.
-func (m *outModel) glb() ([]byte, error) {
+// errOutputTooLarge: the GLB the model makes would be over the byte limit it was
+// asked to respect. It is reported before any of the file is allocated.
+var errOutputTooLarge = errors.New("modelimport: the converted model is over the byte limit")
+
+// errAttributeLength: a texture coordinate or color set does not have one
+// element per position (reported as output_invalid).
+var errAttributeLength = errors.New("modelimport: an attribute set does not match the vertex count")
+
+// glb writes the model as one GLB of at most maxBytes. The output depends only
+// on the model, so a repeated import of the same bytes gives the same result
+// bytes. The exact size is known from the layout alone: a model whose file
+// would be over maxBytes is refused before the file (the largest allocation of
+// a conversion) is made, and a model within it is written once, in place.
+func (m *outModel) glb(maxBytes int64) ([]byte, error) {
 	w := &glbWriter{}
 	meshes := make([]any, len(m.meshes))
 	for i, mesh := range m.meshes {
 		primitives := make([]any, len(mesh.primitives))
 		for j, p := range mesh.primitives {
+			// The writer fills count elements of every set in place: a set of
+			// another length is a converter fault, refused rather than read
+			// past its end.
+			for _, uv := range p.uvs {
+				if len(uv) != len(p.positions) {
+					return nil, errAttributeLength
+				}
+			}
+			for _, color := range p.colors {
+				if len(color) != len(p.positions) {
+					return nil, errAttributeLength
+				}
+			}
+			if len(p.colorAlpha) < len(p.colors) {
+				return nil, errAttributeLength
+			}
 			primitives[j] = w.primitive(p)
 		}
 		meshes[i] = map[string]any{"primitives": primitives}
 	}
 	images := make([]any, len(m.images))
 	for i, image := range m.images {
-		images[i] = map[string]any{"bufferView": w.view(image.data, 0), "mimeType": image.mime}
+		data := image.data
+		images[i] = map[string]any{"bufferView": w.view(len(data), 0, func(dst []byte) { copy(dst, data) }), "mimeType": image.mime}
 	}
 	w.align()
 	document := map[string]any{
@@ -316,7 +363,7 @@ func (m *outModel) glb() ([]byte, error) {
 		"meshes":      meshes,
 		"bufferViews": w.views,
 		"accessors":   w.accessors,
-		"buffers":     []any{map[string]any{"byteLength": w.bin.Len()}},
+		"buffers":     []any{map[string]any{"byteLength": w.size}},
 	}
 	nodes := make([]any, len(m.nodes))
 	for i, node := range m.nodes {
@@ -361,30 +408,27 @@ func (m *outModel) glb() ([]byte, error) {
 	if err != nil {
 		return nil, err
 	}
-	return frameGLB(encoded, w.bin.Bytes()), nil
-}
-
-func frameGLB(document, bin []byte) []byte {
-	document = append([]byte(nil), document...)
-	for len(document)%4 != 0 {
-		document = append(document, ' ')
+	jsonLength := (len(encoded) + 3) &^ 3
+	total := int64(28) + int64(jsonLength) + int64(w.size)
+	if total > maxBytes || total > math.MaxUint32 {
+		return nil, errOutputTooLarge
 	}
-	bin = append([]byte(nil), bin...)
-	for len(bin)%4 != 0 {
-		bin = append(bin, 0)
-	}
-	out := make([]byte, 12, 28+len(document)+len(bin))
+	out := make([]byte, total)
 	copy(out, "glTF")
 	binary.LittleEndian.PutUint32(out[4:], 2)
-	binary.LittleEndian.PutUint32(out[8:], uint32(28+len(document)+len(bin)))
-	chunk := func(kind string, body []byte) {
-		var header [8]byte
-		binary.LittleEndian.PutUint32(header[:], uint32(len(body)))
-		copy(header[4:], kind)
-		out = append(out, header[:]...)
-		out = append(out, body...)
+	binary.LittleEndian.PutUint32(out[8:], uint32(total))
+	binary.LittleEndian.PutUint32(out[12:], uint32(jsonLength))
+	copy(out[16:], "JSON")
+	copy(out[20:], encoded)
+	for i := 20 + len(encoded); i < 20+jsonLength; i++ {
+		out[i] = ' '
 	}
-	chunk("JSON", document)
-	chunk("BIN\x00", bin)
-	return out
+	binHeader := 20 + jsonLength
+	binary.LittleEndian.PutUint32(out[binHeader:], uint32(w.size))
+	copy(out[binHeader+4:], "BIN\x00")
+	bin := out[binHeader+8:]
+	for _, section := range w.sections {
+		section.write(bin[section.offset : section.offset+section.length])
+	}
+	return out, nil
 }

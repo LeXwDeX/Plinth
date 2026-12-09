@@ -38,6 +38,7 @@ func convertOBJ(ctx context.Context, raw []byte, policy modelinput.Policy, budge
 		uvs       [][2]float32
 		normals   [][3]float32
 		fields    [][]byte
+		face      []uint32
 		external  bool
 		corners   = map[objCorner]uint32{}
 		keys      []objCorner
@@ -97,10 +98,20 @@ func convertOBJ(ctx context.Context, raw []byte, policy modelinput.Policy, budge
 				for i, c := range color {
 					color[i] = min(max(c, 0), 1)
 				}
-				hasColor = true
+				if !hasColor {
+					// The vertices before the first colored one are white;
+					// a file with no colors never pays for the array (#1030).
+					hasColor = true
+					colors = make([][3]float32, len(positions), cap(positions))
+					for i := range colors {
+						colors[i] = [3]float32{1, 1, 1}
+					}
+				}
 			}
 			positions = append(positions, p)
-			colors = append(colors, color)
+			if hasColor {
+				colors = append(colors, color)
+			}
 		case "vt":
 			// "vt u [v [w]]": v is optional and defaults to 0.
 			if len(fields) < 2 {
@@ -141,25 +152,31 @@ func convertOBJ(ctx context.Context, raw []byte, policy modelinput.Policy, budge
 			if triangles > limits.MaxTriangles {
 				return refuse("limit_geometry", "", nil)
 			}
-			face := make([]uint32, count)
+			face = face[:0]
 			for i := 0; i < count; i++ {
-				parts := bytes.Split(fields[1+i], []byte("/"))
-				if len(parts) > 3 {
-					return refuse("corrupt", "", nil)
-				}
+				// "v", "v/t", "v//n" or "v/t/n": split in place, no slice per corner.
+				rest := fields[1+i]
 				var corner objCorner
-				for part := range parts {
+				for part := 0; ; part++ {
+					if part == 3 {
+						return refuse("corrupt", "", nil)
+					}
+					token, tail, more := bytes.Cut(rest, []byte("/"))
 					limit := len(positions)
 					if part == 1 {
 						limit = len(uvs)
 					} else if part == 2 {
 						limit = len(normals)
 					}
-					index, err := resolve(parts[part], limit)
+					index, err := resolve(token, limit)
 					if err != nil {
 						return err
 					}
 					corner[part] = index
+					if !more {
+						break
+					}
+					rest = tail
 				}
 				if corner[0] == 0 {
 					return refuse("corrupt", "", nil)
@@ -179,7 +196,7 @@ func convertOBJ(ctx context.Context, raw []byte, policy modelinput.Policy, budge
 					corners[corner] = index
 					keys = append(keys, corner)
 				}
-				face[i] = index
+				face = append(face, index)
 			}
 			for i := 1; i+1 < count; i++ {
 				indices = append(indices, face[0], face[i], face[i+1])
@@ -195,6 +212,8 @@ func convertOBJ(ctx context.Context, raw []byte, policy modelinput.Policy, budge
 	if len(indices) == 0 {
 		return Result{}, refuse("no_geometry", "", nil)
 	}
+	// The weld table is not needed once the corners are numbered.
+	corners = nil
 	prim := primitive{positions: make([][3]float32, len(keys)), indices: indices, material: -1}
 	var vertexColors [][4]float32
 	if hasColor {
