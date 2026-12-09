@@ -9709,6 +9709,9 @@ def _im_capture_and_redraw(api, work, session, task, label, offerings):
     uploaded as an image, registered as a model capture of the import Task's model, attached to a chat turn
     (imageSlot makes it the capture reference), and a refine_image call that uses it."""
     asset = _im_model_asset(task)
+    if not asset:
+        record(f"{label}: the import Task has a model to take a screenshot of", False, f"assets {task.get('assets')}")
+        return
     picture = make_picture(320, 240, (200, 200, 200), [((100, 60, 220, 180), (30, 90, 200))])
     status, shot = api.upload("/api/v1/assets", "file", "model-capture.png", picture, "image/png")
     if status != 201:
@@ -9727,7 +9730,9 @@ def _im_capture_and_redraw(api, work, session, task, label, offerings):
     redraw = IMAGE_OFFERINGS["openai"][1]
     api.json("PUT", f"/api/v1/chat/sessions/{session}/model2d", {"explicit_model_2d": redraw})
     known = {t["id"] for t in session_tasks(api, session)}
-    marker = '[[fake:tool:refine_image {"prompt":"redraw the model view as a clean illustration","reference_image_indices":[1]}]]'
+    # No reference_image_indices: they count the session's images from its first, so [1] would name the first chain's
+    # screenshot on every later chain of this shared session. The turn's own picture is the implicit reference.
+    marker = '[[fake:tool:refine_image {"prompt":"redraw the model view as a clean illustration"}]]'
     status, _ = api.json("POST", f"/api/chat/sessions/{session}/messages", {
         "content": "redraw this screenshot " + marker, "creative_domain": "image", "ai_model": redraw,
         "image_urls": [shot_url],
@@ -9764,14 +9769,26 @@ def _im_capture_and_redraw(api, work, session, task, label, offerings):
            bool(seen) and any("image_url" in b and "data:image/png;base64," in b for b in seen),
            f"{len(seen)} chat request(s) name the capture")
     status, lineage = api.json("GET", f"/api/v1/chat/sessions/{session}/lineage")
-    kinds = {(e.get("kind"), e.get("from", "")[:7], e.get("to", "")[:7]) for e in lineage.get("edges") or []}
-    node_kinds = [(n.get("kind"), n.get("capability") or n.get("operation")) for n in lineage.get("nodes") or []]
+    # The session holds several chains (the static GLB and each motion fixture), so the check follows this chain's
+    # own nodes: the import_source upload into this import Task, this Task to this capture, this capture to this
+    # redraw. A session-wide "some node of each kind" would pass every later chain on the first one's nodes.
+    nodes = lineage.get("nodes") or [] if isinstance(lineage, dict) else []
+    edges = lineage.get("edges") or [] if isinstance(lineage, dict) else []
+    task_node = {n.get("task_id"): n.get("id") for n in nodes if n.get("kind") == "task" and n.get("task_id")}
+    import_node = task_node.get(task["id"])
+    redraw_node = task_node.get(redrawn["id"]) if redrawn else None
+    capture_node = next((n.get("id") for n in nodes if n.get("kind") == "capture" and n.get("capture_id") == capture["id"]), None)
+    uploads = {n.get("id") for n in nodes if n.get("kind") == "upload" and n.get("operation") == "import_source"}
+
+    def linked(kind, sources, target):
+        return any(e.get("kind") == kind and e.get("from") in sources and e.get("to") == target for e in edges)
+
     record(f"{label}: the version chain reads upload, import, capture, redraw",
-           ("upload", "import_source") in node_kinds and ("task", "model-import") in node_kinds
-           and any(n.get("kind") == "capture" for n in lineage.get("nodes") or [])
-           and ("task", "image-to-image") in node_kinds
-           and {"source_asset", "capture", "reference"} <= {k for k, _f, _t in kinds},
-           f"nodes {node_kinds}, edges {sorted({k for k, _f, _t in kinds})}")
+           status == 200 and bool(import_node and capture_node and redraw_node)
+           and linked("source_asset", uploads, import_node) and linked("capture", {import_node}, capture_node)
+           and linked("reference", {capture_node}, redraw_node),
+           f"import {import_node}, capture {capture_node}, redraw {redraw_node}, "
+           f"edges {sorted({(e.get('kind'), e.get('from'), e.get('to')) for e in edges if e.get('to') in (import_node, capture_node, redraw_node)})}")
 
 
 def _im_rss_mib(pid):
@@ -9861,7 +9878,7 @@ def scenario_import_model(api, offerings, work, stack_pid, fixtures, motion_glb=
     sphere_task = task
     record("import-model: a static GLB imports and keeps its SHA-256 (the no-motion path is a pass-through)",
            task is not None and task.get("state") == "SUCCEEDED" and not task.get("notices")
-           and _im_model_asset(task)["sha256"] == upload["sha256"] == hashlib.sha256(sphere).hexdigest(),
+           and (_im_model_asset(task) or {}).get("sha256") == upload["sha256"] == hashlib.sha256(sphere).hexdigest(),
            why or f"{task.get('state')} notices {task.get('notices')}")
     if sphere_task and sphere_task.get("state") == "SUCCEEDED":
         problems, count = check_delivery(api, sphere_task, offerings["local/model/import"], {})
@@ -10122,7 +10139,9 @@ def _im_hundred_mib(api, work, offerings, messages, session, stack_pid):
     growth = sampler.peak - sampler.baseline
     record(f"{gate}: render_model_views renders the 100 MiB model: {seconds:.1f}s, process RSS {sampler.baseline:.0f} -> {sampler.peak:.0f} MiB (+{growth:.0f} MiB), "
            f"limits {IMPORT_RENDER_SECONDS_LIMIT:.0f}s and +{IMPORT_RENDER_RSS_LIMIT_MIB} MiB (twice #952's measured peak)",
-           '"failed_views":[]' in content and seconds < IMPORT_RENDER_SECONDS_LIMIT and growth < IMPORT_RENDER_RSS_LIMIT_MIB,
+           # ps reads 0 when it cannot see the process: a growth of 0 from two zero readings is no measurement.
+           '"failed_views":[]' in content and seconds < IMPORT_RENDER_SECONDS_LIMIT and sampler.baseline > 0
+           and sampler.peak > 0 and growth < IMPORT_RENDER_RSS_LIMIT_MIB,
            f"fixture {made:.1f}s; {content[:120]}")
 
 
@@ -10140,16 +10159,24 @@ def scenario_import_model_approval(work, stack_binary, processes):
         data = imf.sphere_glb()
 
         def one(session):
+            # A refused upload or prepare is a grant status of its own (it fails the record below), not a KeyError
+            # that ends the whole run before the zero-real-upstream check.
             status, upload = _im_upload(api, "sphere.glb", data, "model/gltf-binary")
+            if status != 201 or not upload.get("id"):
+                return None, {}, {"status": f"upload {status}"}
             body = {"session_id": session, "capability": "model-import", "offering_id": "local/model/import",
                     "input": {"import_source": upload["id"], "format": "glb"}}
             status, prepared = api.json("POST", "/api/v1/tasks/prepare", body)
-            pid = prepared["prepared_input_id"]
+            pid = prepared.get("prepared_input_id") if isinstance(prepared, dict) else None
+            if status not in (200, 201) or not pid:
+                return None, {}, {"status": f"prepare {status}"}
             key = {"Idempotency-Key": "import-window-" + pid}
             status, grant = api.json("POST", "/api/v1/tasks/grants", {"prepared_input_id": pid}, headers=key)
             return pid, key, grant
 
         def finish(pid, key, grant):
+            if not pid:
+                return {}
             request_id = grant.get("request_id")
             status, task = api.json("POST", "/api/v1/tasks", {"prepared_input_id": pid, "authorization_request_id": request_id}, headers=key)
             return wait_task(api, task.get("task_id") or task.get("id")) if status in (200, 201, 202) else {}
@@ -10200,7 +10227,10 @@ def scenario_import_browser(api, work, fixtures, engines):
     try:
         done = subprocess.run([node, os.path.join(REPO, "scripts", "regression", "import-fake-stack.mjs")], env=environ, cwd=REPO,
                               capture_output=True, text=True, timeout=1800)
-    except subprocess.TimeoutExpired:
+    except subprocess.TimeoutExpired as error:
+        # Keep what the script printed before the timeout: it names the step that hung.
+        partial = error.stdout or b""
+        print(partial.decode("utf-8", "replace") if isinstance(partial, bytes) else partial, flush=True)
         record("import-model browser: the script finishes", False, "no result in 1800 seconds")
         return
     print(done.stdout, flush=True)

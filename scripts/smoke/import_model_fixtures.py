@@ -283,8 +283,7 @@ def write_all(directory, large=True, fbx=True):
     (103,513,212 bytes); the FBX files come from the Go generator through `go run` (set fbx=False where there is no Go
     toolchain: the Python-only fixtures are still written)."""
     import os
-    import subprocess
-    # `go run` below runs from the repository root: an absolute path keeps the FBX files beside the others when the
+    # `go run` (write_fbx) runs from the repository root: an absolute path keeps the FBX files beside the others when the
     # caller passed a relative directory from somewhere else.
     directory = os.path.abspath(directory)
     os.makedirs(directory, exist_ok=True)
@@ -298,11 +297,20 @@ def write_all(directory, large=True, fbx=True):
             handle.write(grid_glb(1360))
         names.append(LARGE_FILE)
     if fbx:
-        root = os.path.dirname(os.path.dirname(os.path.dirname(os.path.abspath(__file__))))
-        subprocess.run(["go", "run", os.path.join("scripts", "smoke", "import_fixtures.go"), directory], cwd=root, check=True,
-                       stdout=subprocess.DEVNULL)
-        names.extend(FBX_FILES)
+        names.extend(write_fbx(directory))
     return names
+
+
+def write_fbx(directory):
+    """The FBX fixtures, from the Go generator through `go run` (raises OSError without Go, CalledProcessError when
+    the generator fails)."""
+    import os
+    import subprocess
+    directory = os.path.abspath(directory)
+    root = os.path.dirname(os.path.dirname(os.path.dirname(os.path.abspath(__file__))))
+    subprocess.run(["go", "run", os.path.join("scripts", "smoke", "import_fixtures.go"), directory], cwd=root, check=True,
+                   stdout=subprocess.DEVNULL)
+    return list(FBX_FILES)
 
 
 if __name__ == "__main__":
@@ -312,11 +320,14 @@ if __name__ == "__main__":
     parser.add_argument("--no-large", action="store_true", help="skip the 100 MiB model")
     parser.add_argument("--no-fbx", action="store_true", help="skip the FBX files (they need the Go toolchain)")
     options = parser.parse_args()
-    try:
-        names = write_all(options.directory, large=not options.no_large, fbx=not options.no_fbx)
-    except (OSError, __import__("subprocess").CalledProcessError) as error:
-        # No Go toolchain (or the generator failed): keep every Python-built file and say what is missing.
-        print(f"warning: the FBX fixtures were not written ({error}); the rest are", file=__import__("sys").stderr)
-        names = write_all(options.directory, large=not options.no_large, fbx=False)
+    # The Python-built files first (an error writing them is an error); the FBX files only after, so a missing Go
+    # toolchain neither rebuilds the 100 MiB model nor hides a failed write behind the FBX warning.
+    names = write_all(options.directory, large=not options.no_large, fbx=False)
+    if not options.no_fbx:
+        try:
+            names.extend(write_fbx(options.directory))
+        except (OSError, __import__("subprocess").CalledProcessError) as error:
+            # No Go toolchain (or the generator failed): keep every Python-built file and say what is missing.
+            print(f"warning: the FBX fixtures were not written ({error}); the rest are", file=__import__("sys").stderr)
     for written in names:
         print(written)

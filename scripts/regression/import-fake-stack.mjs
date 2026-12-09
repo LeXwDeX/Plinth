@@ -44,7 +44,11 @@ if (!FIXTURES) {
   ownFixtures = true;
   const root = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..', '..');
   const made = spawnSync('python3', [path.join(root, 'scripts', 'smoke', 'import_model_fixtures.py'), FIXTURES], { cwd: root, encoding: 'utf8' });
-  if (made.status !== 0) { console.error(`cannot write the fixtures: ${(made.stderr || '').slice(-300)}`); process.exit(2); }
+  if (made.status !== 0) {
+    console.error(`cannot write the fixtures: ${(made.stderr || '').slice(-300)}`);
+    fs.rmSync(FIXTURES, { recursive: true, force: true }); // 半成品可能含 100 MiB 的模型，不留在临时目录
+    process.exit(2);
+  }
 }
 const ENGINES = (process.env.ENGINES || 'chromium,webkit').split(',').map((item) => item.trim()).filter(Boolean);
 const PARTS = new Set((process.env.PARTS || 'formats,motion,drop,big').split(',').map((item) => item.trim()));
@@ -55,7 +59,8 @@ const file = (name) => path.join(FIXTURES, name);
 // 没有 Go 时夹具里只缺 FBX：缺的文件只跳过它自己的用例（打一行 SKIP），不让选择框抛错中断整个引擎的其余部分。
 const present = (name) => { if (fs.existsSync(file(name))) return true; console.log(`SKIP: ${name} 不在夹具目录（FBX 需要 Go）`); return false; };
 const fill = (template, values) => template.replace(/\{(\w+)\}/g, (_match, key) => String(values[key] ?? ''));
-// 与 API 层同一句：模型的 refine_image 标记驱动 fake 的 2D 重绘。
+// 模型的 refine_image 标记驱动 fake 的 2D 重绘。reference_image_indices 从会话第一张图数起：本会话在截图之前只导入过模型，
+// 截图就是第 1 张（API 层的会话里有几条链，所以那边不写序号，用本轮附图作隐式参考）。
 const REDRAW = '[[fake:tool:refine_image {"prompt":"redraw the model view as a clean illustration","reference_image_indices":[1]}]]';
 
 async function run(engine) {
