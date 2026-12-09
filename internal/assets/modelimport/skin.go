@@ -20,6 +20,19 @@ type skinPose struct {
 	matrices []mat4
 	normals  []mat3
 	mirrored bool
+	// bind maps a stored vertex to the node's own space as if the stored
+	// position were already in world space: inverse(world(node)). pose.go uses
+	// the stored positions as world positions when a skin cannot be evaluated
+	// (no joints, a singular inverse bind matrix, missing or unpaired
+	// JOINTS_n/WEIGHTS_n, a joint index outside the skin) and for a vertex
+	// without a usable weight; the output node still carries world(node), so
+	// the bind matrix cancels it.
+	bind         mat4
+	bindNormal   mat3
+	bindMirrored bool
+	// bindOnly marks a skin that cannot be evaluated: every vertex takes the
+	// bind pose.
+	bindOnly bool
 }
 
 func (r *reader) skinPose(nodeIndex, skinIndex int) (*skinPose, error) {
@@ -27,12 +40,14 @@ func (r *reader) skinPose(nodeIndex, skinIndex int) (*skinPose, error) {
 		return nil, refuse("corrupt", "", nil)
 	}
 	skin := r.doc.Skins[skinIndex]
-	if len(skin.Joints) == 0 {
-		return nil, nil
-	}
 	inverse, ok := r.world[nodeIndex].invert()
 	if !ok {
 		return nil, refuse("unsupported_transform", "", nil)
+	}
+	pose := &skinPose{bind: inverse, bindNormal: inverse.normalMatrix(), bindMirrored: inverse.det3() < 0}
+	if len(skin.Joints) == 0 {
+		pose.bindOnly = true
+		return pose, nil
 	}
 	var bind []float32
 	if skin.InverseBindMatrices != nil {
@@ -45,7 +60,7 @@ func (r *reader) skinPose(nodeIndex, skinIndex int) (*skinPose, error) {
 		}
 		bind = d.values
 	}
-	pose := &skinPose{matrices: make([]mat4, len(skin.Joints)), normals: make([]mat3, len(skin.Joints))}
+	pose.matrices, pose.normals = make([]mat4, len(skin.Joints)), make([]mat3, len(skin.Joints))
 	for j, joint := range skin.Joints {
 		if joint < 0 || joint >= len(r.world) {
 			return nil, refuse("corrupt", "", nil)
@@ -54,6 +69,13 @@ func (r *reader) skinPose(nodeIndex, skinIndex int) (*skinPose, error) {
 		if bind != nil {
 			for k := 0; k < 16; k++ {
 				ibm[k] = float64(bind[j*16+k])
+			}
+			// An inverse bind matrix is by definition invertible; a singular
+			// one would collapse the mesh, so the skin falls back to its bind
+			// pose as pose.go does.
+			if det := ibm.det3(); det == 0 || math.IsNaN(det) || math.IsInf(det, 0) {
+				pose.bindOnly = true
+				return pose, nil
 			}
 		}
 		matrix := inverse.mul(r.world[joint]).mul(ibm)
@@ -81,11 +103,40 @@ func (a mat4) linear(v [3]float32) [3]float64 {
 	return [3]float64{a[0]*x + a[4]*y + a[8]*z, a[1]*x + a[5]*y + a[9]*z, a[2]*x + a[6]*y + a[10]*z}
 }
 
+// bindVertex places vertex i at its bind pose: the stored position read as a
+// world position (pose.go's fallback).
+func (pose *skinPose) bindVertex(out *primitive, i int) {
+	moved := pose.bind.pointF(out.positions[i])
+	out.positions[i] = [3]float32{float32(moved[0]), float32(moved[1]), float32(moved[2])}
+	if len(out.normals) > 0 {
+		n := out.normals[i]
+		turned := pose.bindNormal.apply([3]float64{float64(n[0]), float64(n[1]), float64(n[2])})
+		out.normals[i] = [3]float32{float32(turned[0]), float32(turned[1]), float32(turned[2])}
+	}
+	if len(out.tangents) > 0 {
+		t := out.tangents[i]
+		turned := pose.bind.linear([3]float32{t[0], t[1], t[2]})
+		out.tangents[i] = [4]float32{float32(turned[0]), float32(turned[1]), float32(turned[2]), t[3]}
+	}
+}
+
+// bindAll places every vertex at its bind pose and reports the winding of
+// that placement.
+func (pose *skinPose) bindAll(out *primitive) bool {
+	for i := range out.positions {
+		pose.bindVertex(out, i)
+	}
+	return pose.bindMirrored
+}
+
 // bake replaces the stored vertices of a skinned primitive with the posed
-// ones. It reports false when the primitive has no joint and weight data,
-// which then keeps its stored vertices (it is placed by its node like any
-// rigid mesh).
+// ones and reports whether the placement mirrors the mesh (its triangles then
+// need their winding reversed). A skin that cannot be evaluated for this
+// primitive takes the bind pose, as pose.go does.
 func (r *reader) bake(out *primitive, p gPrimitive, pose *skinPose) (bool, error) {
+	if pose.bindOnly {
+		return pose.bindAll(out), nil
+	}
 	type influence struct {
 		joints, weights decoded
 	}
@@ -93,8 +144,14 @@ func (r *reader) bake(out *primitive, p gPrimitive, pose *skinPose) (bool, error
 	for set := 0; ; set++ {
 		jointIndex, hasJoints := p.Attributes["JOINTS_"+strconv.Itoa(set)]
 		weightIndex, hasWeights := p.Attributes["WEIGHTS_"+strconv.Itoa(set)]
-		if !hasJoints || !hasWeights {
+		if !hasJoints && !hasWeights {
 			break
+		}
+		if !hasJoints || !hasWeights || jointIndex < 0 || jointIndex >= len(r.doc.Accessors) {
+			return pose.bindAll(out), nil
+		}
+		if layout := r.doc.Accessors[jointIndex]; layout.Normalized || (layout.ComponentType != 5121 && layout.ComponentType != 5123) {
+			return pose.bindAll(out), nil
 		}
 		joints, err := r.accessor(jointIndex)
 		if err != nil {
@@ -113,10 +170,19 @@ func (r *reader) bake(out *primitive, p gPrimitive, pose *skinPose) (bool, error
 		}
 	}
 	if len(sets) == 0 {
-		return false, nil
+		return pose.bindAll(out), nil
 	}
 	if err := r.meter.spend(int64(len(out.positions)) * int64(len(sets)) * 4); err != nil {
 		return false, err
+	}
+	// Every joint index with a positive weight must name one of the skin's
+	// joints; otherwise the skin cannot be evaluated for this primitive.
+	for _, set := range sets {
+		for k, weight := range set.weights.values {
+			if weight > 0 && !math.IsInf(float64(weight), 0) && int(set.joints.values[k]) >= len(pose.matrices) {
+				return pose.bindAll(out), nil
+			}
+		}
 	}
 	for i, position := range out.positions {
 		var point, normal, tangent [3]float64
@@ -128,9 +194,6 @@ func (r *reader) bake(out *primitive, p gPrimitive, pose *skinPose) (bool, error
 					continue
 				}
 				joint := int(set.joints.values[i*4+c])
-				if joint < 0 || joint >= len(pose.matrices) {
-					return false, refuse("corrupt", "", nil)
-				}
 				moved := pose.matrices[joint].pointF(position)
 				for k := 0; k < 3; k++ {
 					point[k] += moved[k] * weight
@@ -150,8 +213,10 @@ func (r *reader) bake(out *primitive, p gPrimitive, pose *skinPose) (bool, error
 				total += weight
 			}
 		}
-		if !(total > 0) {
-			// No usable weight: the vertex keeps its stored position.
+		if !(total > 0) || math.IsInf(total, 0) {
+			// No usable weight: the vertex keeps its stored position as a
+			// world position, as pose.go does.
+			pose.bindVertex(out, i)
 			continue
 		}
 		out.positions[i] = [3]float32{float32(point[0] / total), float32(point[1] / total), float32(point[2] / total)}
@@ -169,5 +234,5 @@ func (r *reader) bake(out *primitive, p gPrimitive, pose *skinPose) (bool, error
 			}
 		}
 	}
-	return true, nil
+	return pose.mirrored, nil
 }

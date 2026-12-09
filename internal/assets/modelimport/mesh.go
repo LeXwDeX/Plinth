@@ -29,8 +29,15 @@ func finishModel(ctx context.Context, model *outModel, policy modelinput.Policy,
 			return Result{}, ctx.Err()
 		}
 		refusal := RefusalOf(err)
-		if refusal.Reason == "corrupt" || refusal.Reason == "version" {
+		switch refusal.Reason {
+		case "corrupt", "version":
 			refusal = refuse("output_invalid", "", err)
+		case "limit_size":
+			// The source already fit the import size limit (checked before
+			// it is read); a converted model over the profile's byte limit
+			// grew from its geometry (a text mesh written out as binary
+			// attributes), so "the file is too large" would name the wrong cause.
+			refusal = refuse("limit_geometry", "", err)
 		}
 		return Result{}, refusal
 	}

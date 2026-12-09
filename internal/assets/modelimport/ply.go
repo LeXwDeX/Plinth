@@ -100,10 +100,19 @@ func (r *plyReader) value(kind plyKind) (float64, error) {
 		order = binary.LittleEndian
 	}
 	switch {
-	case kind.float && kind.size == 4:
-		return float64(math.Float32frombits(order.Uint32(raw))), nil
 	case kind.float:
-		return math.Float64frombits(order.Uint64(raw)), nil
+		// Binary floats are held to the ASCII rule: a NaN or an infinity is a
+		// broken file, not a value to carry into a vertex or a color.
+		var number float64
+		if kind.size == 4 {
+			number = float64(math.Float32frombits(order.Uint32(raw)))
+		} else {
+			number = math.Float64frombits(order.Uint64(raw))
+		}
+		if math.IsNaN(number) || math.IsInf(number, 0) {
+			return 0, refuse("corrupt", "", nil)
+		}
+		return number, nil
 	case kind.size == 1 && kind.signed:
 		return float64(int8(raw[0])), nil
 	case kind.size == 1:

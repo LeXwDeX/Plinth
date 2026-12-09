@@ -102,14 +102,15 @@ func convertOBJ(ctx context.Context, raw []byte, policy modelinput.Policy, budge
 			positions = append(positions, p)
 			colors = append(colors, color)
 		case "vt":
-			if len(fields) < 3 {
+			// "vt u [v [w]]": v is optional and defaults to 0.
+			if len(fields) < 2 {
 				return refuse("corrupt", "", nil)
 			}
 			if int64(len(uvs)) >= limits.MaxVertices {
 				return refuse("limit_geometry", "", nil)
 			}
 			var t [2]float32
-			if !numbers(fields[1:], t[:]) {
+			if !numbers(fields[1:min(len(fields), 3)], t[:min(len(fields)-1, 2)]) {
 				return refuse("corrupt", "", nil)
 			}
 			uvs = append(uvs, [2]float32{t[0], 1 - t[1]})

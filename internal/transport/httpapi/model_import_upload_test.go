@@ -209,6 +209,16 @@ func TestPlainUploadOfARawModelFormatBecomesAnImportSource(t *testing.T) {
 			t.Fatalf("%s: %d %s", name, response.Code, response.Body.String())
 		}
 	}
+	// A plain static .glb a browser labels image/png is a model by its
+	// extension and is stored with the profile's media type, not as a picture.
+	labelled := importUploadHTTP(t, handler, cookie, application, "", "static.glb", "image/png", modelinputtest.Triangle(modelinputtest.Options{}))
+	if labelled.Code != http.StatusCreated {
+		t.Fatalf("plain .glb as image/png: %d %s", labelled.Code, labelled.Body.String())
+	}
+	model, err := repository.GetInputAsset(context.Background(), uploadModelIdentity(t, labelled, application, false))
+	if err != nil || model.AssetType != application.Runtime.InputAssets.ModelProfile.AssetType || model.MediaType != application.Runtime.InputAssets.ModelProfile.UploadMediaType {
+		t.Fatalf("plain .glb as image/png stored as %+v: %v", model, err)
+	}
 	// A real picture is untouched.
 	picture := importUploadHTTP(t, handler, cookie, application, "", "a.png", "image/png", []byte("\x89PNG\r\n\x1a\n"))
 	if picture.Code == http.StatusCreated {

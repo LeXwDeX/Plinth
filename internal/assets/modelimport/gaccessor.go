@@ -140,19 +140,18 @@ func (r *reader) accessor(index int) (decoded, error) {
 	if int64(acc.Count) > r.elementCap {
 		return decoded{}, refuse("limit_geometry", "", nil)
 	}
-	if err := r.meter.spend(int64(acc.Count) * int64(comps)); err != nil {
-		return decoded{}, err
-	}
-	out := decoded{values: make([]float32, acc.Count*comps), count: acc.Count, comps: comps}
 	element := kind.width * comps
+	// The count is checked against the bytes that back it before anything is
+	// allocated: a few hundred bytes of JSON must not size a large slice.
+	var view viewSlice
+	stride := element
 	if acc.BufferView != nil {
-		view, err := r.view(*acc.BufferView)
-		if err != nil {
+		var err error
+		if view, err = r.view(*acc.BufferView); err != nil {
 			return decoded{}, err
 		}
-		stride := view.stride
-		if stride == 0 {
-			stride = element
+		if view.stride != 0 {
+			stride = view.stride
 		}
 		if stride < element || kind.width > 1 && (stride%kind.width != 0 || acc.ByteOffset%kind.width != 0) {
 			return decoded{}, refuse("corrupt", "", nil)
@@ -161,6 +160,17 @@ func (r *reader) accessor(index int) (decoded, error) {
 		if last > int64(len(view.data)) {
 			return decoded{}, refuse("corrupt", "", nil)
 		}
+	} else if int64(acc.Count)*int64(comps) > 4*r.policy.Limits.MaxVertices {
+		// Without a bufferView the values are zeros (plus a sparse overlay):
+		// nothing in the file backs the count, so it is bounded by what a
+		// static model can hold (a VEC4 per vertex at most).
+		return decoded{}, refuse("limit_geometry", "", nil)
+	}
+	if err := r.meter.spend(int64(acc.Count) * int64(comps)); err != nil {
+		return decoded{}, err
+	}
+	out := decoded{values: make([]float32, acc.Count*comps), count: acc.Count, comps: comps}
+	if acc.BufferView != nil {
 		for i := 0; i < acc.Count; i++ {
 			base := acc.ByteOffset + i*stride
 			for j := 0; j < comps; j++ {

@@ -394,6 +394,11 @@ func (r *reader) primitive(p gPrimitive, skin *skinPose) (primitive, bool, error
 			return primitive{}, false, refuse("draco", "", nil)
 		}
 	}
+	// The vertex limit is checked on the declared count before the accessor is
+	// decoded, so an over-limit primitive never allocates its positions.
+	if positionIndex >= 0 && positionIndex < len(r.doc.Accessors) && r.vertices+int64(r.doc.Accessors[positionIndex].Count) > r.policy.Limits.MaxVertices {
+		return primitive{}, false, refuse("limit_geometry", "", nil)
+	}
 	raw, err := r.accessor(positionIndex)
 	if err != nil {
 		return primitive{}, false, err
@@ -502,11 +507,11 @@ func (r *reader) primitive(p gPrimitive, skin *skinPose) (primitive, bool, error
 	}
 	out.indices = indices
 	if skin != nil {
-		baked, err := r.bake(&out, p, skin)
+		mirrored, err := r.bake(&out, p, skin)
 		if err != nil {
 			return primitive{}, false, err
 		}
-		if baked && skin.mirrored {
+		if mirrored {
 			// A mirroring pose reverses the winding of every triangle.
 			for i := 0; i+2 < len(out.indices); i += 3 {
 				out.indices[i+1], out.indices[i+2] = out.indices[i+2], out.indices[i+1]
