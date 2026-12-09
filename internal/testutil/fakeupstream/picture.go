@@ -32,11 +32,13 @@ const MaxPaddedJPEGBytes = 64 << 20
 // The fake used to answer every request with the same 64x64 PNG (or a 1x1
 // JPEG), so a request for 2048x2048 or a 16:9 4K picture came back at another
 // size and nothing downstream could notice. Picture draws one fixed subject at
-// the requested size, proportionally: a studio backdrop and a shaded toy
-// mannequin in an A-pose, centered with margins (figure.go, #970). An earlier
-// plain dark rectangle was read by a real chat model as a blank picture, so
-// the subject is now one a self check accepts, and the 3d_input checklist and
-// the consistency checks still see a usable picture at any size.
+// the requested size, proportionally: a studio backdrop and one shaded,
+// featureless sphere, centered with margins (figure.go, #970, #979). An earlier
+// plain dark rectangle was read by a real chat model as a blank picture, and a
+// toy mannequin as an unrelated figure that contradicts the request, so the
+// subject is now one a self check accepts and a request cannot contradict, and
+// the 3d_input checklist and the consistency checks still see a usable
+// picture at any size.
 //
 // The bytes are deterministic. PNG rows are rendered, filtered and deflated one
 // at a time, so a 4096x4096 PNG needs no pixel buffer and costs about a
@@ -51,8 +53,8 @@ type PictureSpec struct {
 	// subject whose anti-aliased rim is partly transparent (an RGBA picture),
 	// the shape of a background=transparent answer.
 	Transparent bool
-	// Variant changes the colours of the figure's clothes (not its silhouette)
-	// so n>1 candidates differ byte for byte.
+	// Variant changes the clay tone of the solid (not its silhouette) so n>1
+	// candidates differ byte for byte.
 	Variant int
 	// Mark tells requests apart (RequestMark): a non-empty mark is written into
 	// one ancillary chunk (a PNG tEXt chunk after IHDR, a JPEG COM segment
@@ -79,9 +81,9 @@ func Picture(spec PictureSpec) (File, error) {
 	// WeightedPicture keeps its padded pictures the same way (#875).
 	mark := spec.Mark
 	spec.Mark = ""
-	// Variants that draw the same outfit share one entry: a Meshy artifact name
+	// Variants that draw the same tone share one entry: a Meshy artifact name
 	// carries any int as its variant, which must not grow the cache.
-	spec.Variant = outfitIndex(spec.Variant)
+	spec.Variant = toneIndex(spec.Variant)
 	if cached, ok := pictureCache.Load(spec); ok {
 		return MarkFile(cached.(File), mark), nil
 	}

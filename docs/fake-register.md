@@ -1228,11 +1228,12 @@
 #### `meshy-openapi-v1/image-task-picture` · artifact-shape · constructed
 
 - 端点：`GET /text-to-image/{id}`、`GET /image-to-image/{id}`、`GET /assets/{task_id}/{name}`
-- 行为：text-to-image 与 image-to-image 的 image_urls 取回的是 PNG 样图，不再是 64×64 的六色贴图图集（那是模型任务的纹理夹具，仍用于 texture_urls 与模型包，不变）。图像字节是同一张固定样图（figure.go，按 PictureSpec 确定性绘制，同输入同字节）：柔和的竖向渐变背景加居中的带明暗渐变的玩具人偶（A 姿态、肢体分开、无地面阴影、无文字），不是单色矩形；背景边缘色散约 9，主体占比随画幅约 7.5%（21:9）至 27%（2:3），不贴边，单一连通域，通过 delivery 清单；常用画幅（21:9 至 1:8）也通过 3d_input 清单，宽于约 3.5:1 或高于约 1:8 的极端画幅主体占比低于 3d_input 的 5% 下限，也通过三视图与四视图的一致性检查（右手比左手靠外约 0.9% 画高，用来抵消 64×64 轮廓网格按格左缘取样造成的镜像偏差，见 figure.go 与 internal/threeview/fake_views_970_test.go）；变体（n>1 的第几张）只换衣服颜色、不换轮廓。响应键集、状态序列、尺寸规则与格式不变，只换图像字节。尺寸构造为短边 1024、长边按 aspect_ratio（缺省 1:1，如 16:9 为 1820x1024）；image_urls_N 的序号 N 为变体；标记取整个请求体，不同请求不同字节。
+- 行为：text-to-image 与 image-to-image 的 image_urls 取回的是 PNG 样图，不再是 64×64 的六色贴图图集（那是模型任务的纹理夹具，仍用于 texture_urls 与模型包，不变）。图像字节是同一张固定样图（figure.go，按 PictureSpec 确定性绘制，同输入同字节）：柔和的竖向渐变背景加居中的带明暗渐变的中立实心球（#979：单一哑光黏土色，无肢体、五官、衣着、地面阴影与文字，不指向任何生物或物件，真实对话模型拿图与请求对比时没有可判为「无关」的具体主体；此前 #970 的玩具人偶被模型判为与「大象」不符的占位图而重画），不是单色矩形；背景边缘色散约 9，主体占比随画幅约 16.5%（21:9）至 44%（约 7:8），不贴边，单一连通域，通过 delivery 清单；常用画幅（21:9 至 1:8）也通过 3d_input 清单，宽于约 7:1 或高于约 1:10 的极端画幅主体占比低于 3d_input 的 5% 下限，也通过三视图与四视图的一致性检查（球轮廓宽而圆，64×64 轮廓网格按格左缘取样的一格偏移只让镜像重合度降几个百分点，不再需要 #970 人偶那种左右不对称的补偿，见 figure.go 与 internal/threeview/fake_views_970_test.go）；变体（n>1 的第几张）只换黏土色调、不换轮廓。「中立」只保证样图不与请求冲突，是否让真实对话模型不再重画尚未在 dev-test mixed 形态采样确认，见 #979。响应键集、状态序列、尺寸规则与格式不变，只换图像字节。尺寸构造为短边 1024、长边按 aspect_ratio（缺省 1:1，如 16:9 为 1820x1024）；image_urls_N 的序号 N 为变体；标记取整个请求体，不同请求不同字节。
 - 依据：#965 重采（2026-12-08，dev-test mixed，对话模型 qwen3.8-flash）：fake 2D 返回一整块深灰矩形或 64×64 色块，真实对话模型用 inspect_image 看后判为空白或生成失败并重画，抬高「一次出多张」（#970）
+- 依据：#979 重采（2026-12-08，dev-test mixed，修订 8dab12cf，对话模型 qwen3.8-flash）：#970 的玩具人偶样图被真实对话模型拿去与请求对比（「画一头大象玩水」「游戏角色」），判为与请求不符的占位图后顺序重画，污染 R-873-1、R-873-2 的第一回复采样；本次改为不指向任何生物或物件的中立实心球，「中立后模型是否不再重画」尚无采样，不算已对齐（#979）
 - 依据：inspect_image 的 delivery 清单与默认 2D 用途 concept_art（最小短边 1024，internal/catalog/default_catalog.json 的 application.chat.image_review 与 image2d_usage）：生成图须有主体、非单色、尺寸合规、无水印文字
 - 依据：官方 Text to Image 与 Image to Image 页面没有写输出图的尺寸，入库样本的图片 URL 已脱敏、没有尺寸（docs.meshy.ai/en/api/text-to-image 与 image-to-image，2026-11-24 复读）（output）
-- 核对日期：2026-12-08
+- 核对日期：2026-12-09
 - 没有真实样本的原因：真实输出图的尺寸与字节没有入库；1024 短边是取自 Catalog 各 2D 用途的最小短边的构造值，真实一轮跑过后按实测尺寸改
 
 #### `meshy-openapi-v1/remesh-request` · request-validation · constructed
@@ -1868,17 +1869,18 @@
 #### `openai-images-v1/generated-picture-subject` · artifact-shape · constructed
 
 - 端点：`POST /images/generations`、`POST /images/edits`
-- 行为：生成图与无 mask 的编辑图：图像字节是同一张固定样图（figure.go，按 PictureSpec 确定性绘制，同输入同字节）：柔和的竖向渐变背景加居中的带明暗渐变的玩具人偶（A 姿态、肢体分开、无地面阴影、无文字），不是单色矩形；背景边缘色散约 9，主体占比随画幅约 7.5%（21:9）至 27%（2:3），不贴边，单一连通域，通过 delivery 清单；常用画幅（21:9 至 1:8）也通过 3d_input 清单，宽于约 3.5:1 或高于约 1:8 的极端画幅主体占比低于 3d_input 的 5% 下限，也通过三视图与四视图的一致性检查（右手比左手靠外约 0.9% 画高，用来抵消 64×64 轮廓网格按格左缘取样造成的镜像偏差，见 figure.go 与 internal/threeview/fake_views_970_test.go）；变体（n>1 的第几张）只换衣服颜色、不换轮廓。响应键集、状态序列、尺寸规则与格式不变，只换图像字节。
+- 行为：生成图与无 mask 的编辑图：图像字节是同一张固定样图（figure.go，按 PictureSpec 确定性绘制，同输入同字节）：柔和的竖向渐变背景加居中的带明暗渐变的中立实心球（#979：单一哑光黏土色，无肢体、五官、衣着、地面阴影与文字，不指向任何生物或物件，真实对话模型拿图与请求对比时没有可判为「无关」的具体主体；此前 #970 的玩具人偶被模型判为与「大象」不符的占位图而重画），不是单色矩形；背景边缘色散约 9，主体占比随画幅约 16.5%（21:9）至 44%（约 7:8），不贴边，单一连通域，通过 delivery 清单；常用画幅（21:9 至 1:8）也通过 3d_input 清单，宽于约 7:1 或高于约 1:10 的极端画幅主体占比低于 3d_input 的 5% 下限，也通过三视图与四视图的一致性检查（球轮廓宽而圆，64×64 轮廓网格按格左缘取样的一格偏移只让镜像重合度降几个百分点，不再需要 #970 人偶那种左右不对称的补偿，见 figure.go 与 internal/threeview/fake_views_970_test.go）；变体（n>1 的第几张）只换黏土色调、不换轮廓。「中立」只保证样图不与请求冲突，是否让真实对话模型不再重画尚未在 dev-test mixed 形态采样确认，见 #979。响应键集、状态序列、尺寸规则与格式不变，只换图像字节。
 - 依据：#965 重采（2026-12-08，dev-test mixed，对话模型 qwen3.8-flash）：fake 2D 返回一整块深灰矩形或 64×64 色块，真实对话模型用 inspect_image 看后判为空白或生成失败并重画，抬高「一次出多张」（#970）
+- 依据：#979 重采（2026-12-08，dev-test mixed，修订 8dab12cf，对话模型 qwen3.8-flash）：#970 的玩具人偶样图被真实对话模型拿去与请求对比（「画一头大象玩水」「游戏角色」），判为与请求不符的占位图后顺序重画，污染 R-873-1、R-873-2 的第一回复采样；本次改为不指向任何生物或物件的中立实心球，「中立后模型是否不再重画」尚无采样，不算已对齐（#979）
 - 依据：inspect_image 的 delivery 清单与默认 2D 用途 concept_art（最小短边 1024，internal/catalog/default_catalog.json 的 application.chat.image_review 与 image2d_usage）：生成图须有主体、非单色、尺寸合规、无水印文字
-- 核对日期：2026-12-08
+- 核对日期：2026-12-09
 - 没有真实样本的原因：真实图片字节不入库（样本里的媒体是占位），fake 只保证图能通过 inspect_image 的确定性检查并让对话模型认得出是一张完整的图，不复刻真实像素；是否被真实对话模型认可只能在 dev-test 用 scripts/regression/prompt-behavior-live.py 采样确认
 - 备注：带 mask 的编辑仍把蒙版内区域合成到首图上，输出与首图同尺寸；no-picture 场景里夹带的 64x64 夹具图（ImageFile）不变，它只用来证明「图放错了位置」。
 
 #### `openai-images-v1/generated-picture-pixel-entropy` · artifact-shape · gap
 
 - 端点：`POST /images/generations`、`POST /images/edits`
-- 行为：fake 图（OpenAI、Gemini、即梦、Meshy 共用）的像素是平滑渐变的人偶样图（#970，不再是平铺色块），仍然低熵，体积靠解码器跳过的填充撑大；Plinth 压缩时解码后的像素很简单，无损 PNG 一步就压到几 KB，耗时可忽略。真实 4K 图像素熵高，PROD 上同一条 Fit 同步压缩约 51 秒（#629），fake 模拟不了这段耗时，也走不到 JPEG 降质或压不下去的分支。
+- 行为：fake 图（OpenAI、Gemini、即梦、Meshy 共用）的像素是平滑渐变的中立实心球样图（#970、#979，不再是平铺色块），仍然低熵，体积靠解码器跳过的填充撑大；Plinth 压缩时解码后的像素很简单，无损 PNG 一步就压到几 KB，耗时可忽略。真实 4K 图像素熵高，PROD 上同一条 Fit 同步压缩约 51 秒（#629），fake 模拟不了这段耗时，也走不到 JPEG 降质或压不下去的分支。
 - 依据：2026-11-26 PROD 抽样（d68d1020）：Gemini 生成的三视图正面图 3072x5504 超过 Gemini 图生图 reference_assets 的 max_bytes 14,625,000 字节，点「继续生成」触发冻结前压缩（#276 的 Fit），约 51 秒（#629）
 - 核对日期：2026-11-26
 - 计划：压缩耗时只在 Go 单测里用可注入的仓库钩子模拟（internal/assets/input/fit_cancel_test.go 在重编码开始时取消请求、internal/adapters/sqlite/three_view_fitted_source_test.go 在压缩中断开），产品代码不加 sleep；若要在 fake 栈复现耗时或 JPEG 分支，需要一张真实 4K 图的脱敏像素统计（或经同意采集样本）后，再给 fake 加按尺寸生成的高熵像素模式。2026-11-26 复核（#636）：「刷新落在压缩窗口内」要的压缩耗时同样在 Plinth 侧，fake 无法用确定性延迟替代；仍缺真实 4K 图的脱敏像素统计（压缩前后字节数、是否走到 JPEG 降质、各阶段耗时），有了再加高熵像素模式，fake 栈的浏览器回归才能复现该窗口。
@@ -1955,10 +1957,11 @@
 #### `gemini-images-v1/generated-picture-subject` · artifact-shape · constructed
 
 - 端点：`POST /chat/completions`
-- 行为：生成图（文生图 JPEG、图生图 PNG，尺寸仍按 eca_image_config）：图像字节是同一张固定样图（figure.go，按 PictureSpec 确定性绘制，同输入同字节）：柔和的竖向渐变背景加居中的带明暗渐变的玩具人偶（A 姿态、肢体分开、无地面阴影、无文字），不是单色矩形；背景边缘色散约 9，主体占比随画幅约 7.5%（21:9）至 27%（2:3），不贴边，单一连通域，通过 delivery 清单；常用画幅（21:9 至 1:8）也通过 3d_input 清单，宽于约 3.5:1 或高于约 1:8 的极端画幅主体占比低于 3d_input 的 5% 下限，也通过三视图与四视图的一致性检查（右手比左手靠外约 0.9% 画高，用来抵消 64×64 轮廓网格按格左缘取样造成的镜像偏差，见 figure.go 与 internal/threeview/fake_views_970_test.go）；变体（n>1 的第几张）只换衣服颜色、不换轮廓。响应键集、状态序列、尺寸规则与格式不变，只换图像字节。
+- 行为：生成图（文生图 JPEG、图生图 PNG，尺寸仍按 eca_image_config）：图像字节是同一张固定样图（figure.go，按 PictureSpec 确定性绘制，同输入同字节）：柔和的竖向渐变背景加居中的带明暗渐变的中立实心球（#979：单一哑光黏土色，无肢体、五官、衣着、地面阴影与文字，不指向任何生物或物件，真实对话模型拿图与请求对比时没有可判为「无关」的具体主体；此前 #970 的玩具人偶被模型判为与「大象」不符的占位图而重画），不是单色矩形；背景边缘色散约 9，主体占比随画幅约 16.5%（21:9）至 44%（约 7:8），不贴边，单一连通域，通过 delivery 清单；常用画幅（21:9 至 1:8）也通过 3d_input 清单，宽于约 7:1 或高于约 1:10 的极端画幅主体占比低于 3d_input 的 5% 下限，也通过三视图与四视图的一致性检查（球轮廓宽而圆，64×64 轮廓网格按格左缘取样的一格偏移只让镜像重合度降几个百分点，不再需要 #970 人偶那种左右不对称的补偿，见 figure.go 与 internal/threeview/fake_views_970_test.go）；变体（n>1 的第几张）只换黏土色调、不换轮廓。「中立」只保证样图不与请求冲突，是否让真实对话模型不再重画尚未在 dev-test mixed 形态采样确认，见 #979。响应键集、状态序列、尺寸规则与格式不变，只换图像字节。
 - 依据：#965 重采（2026-12-08，dev-test mixed，对话模型 qwen3.8-flash）：fake 2D 返回一整块深灰矩形或 64×64 色块，真实对话模型用 inspect_image 看后判为空白或生成失败并重画，抬高「一次出多张」（#970）
+- 依据：#979 重采（2026-12-08，dev-test mixed，修订 8dab12cf，对话模型 qwen3.8-flash）：#970 的玩具人偶样图被真实对话模型拿去与请求对比（「画一头大象玩水」「游戏角色」），判为与请求不符的占位图后顺序重画，污染 R-873-1、R-873-2 的第一回复采样；本次改为不指向任何生物或物件的中立实心球，「中立后模型是否不再重画」尚无采样，不算已对齐（#979）
 - 依据：inspect_image 的 delivery 清单与默认 2D 用途 concept_art（最小短边 1024，internal/catalog/default_catalog.json 的 application.chat.image_review 与 image2d_usage）：生成图须有主体、非单色、尺寸合规、无水印文字
-- 核对日期：2026-12-08
+- 核对日期：2026-12-09
 - 没有真实样本的原因：真实图片字节不入库（样本里的媒体是占位），fake 只保证图能通过 inspect_image 的确定性检查并让对话模型认得出是一张完整的图，不复刻真实像素；是否被真实对话模型认可只能在 dev-test 用 scripts/regression/prompt-behavior-live.py 采样确认
 
 #### `gemini-images-v1/three-view-consistency-late-reject` · state-machine · gap
@@ -2100,10 +2103,11 @@
 #### `jimeng-api-v3/generated-picture-subject` · artifact-shape · constructed
 
 - 端点：`POST /images/generations`、`GET /files/{name}`
-- 行为：生成图（JPEG、Seedream 5.5 的 PNG 与 transparent 的 RGBA PNG，尺寸仍按 size）：图像字节是同一张固定样图（figure.go，按 PictureSpec 确定性绘制，同输入同字节）：柔和的竖向渐变背景加居中的带明暗渐变的玩具人偶（A 姿态、肢体分开、无地面阴影、无文字），不是单色矩形；背景边缘色散约 9，主体占比随画幅约 7.5%（21:9）至 27%（2:3），不贴边，单一连通域，通过 delivery 清单；常用画幅（21:9 至 1:8）也通过 3d_input 清单，宽于约 3.5:1 或高于约 1:8 的极端画幅主体占比低于 3d_input 的 5% 下限，也通过三视图与四视图的一致性检查（右手比左手靠外约 0.9% 画高，用来抵消 64×64 轮廓网格按格左缘取样造成的镜像偏差，见 figure.go 与 internal/threeview/fake_views_970_test.go）；变体（n>1 的第几张）只换衣服颜色、不换轮廓。响应键集、状态序列、尺寸规则与格式不变，只换图像字节。transparent 时背景全透明、人偶边缘按覆盖率带半透明像素，边缘颜色取人偶自身颜色，不带浅色毛边。
+- 行为：生成图（JPEG、Seedream 5.5 的 PNG 与 transparent 的 RGBA PNG，尺寸仍按 size）：图像字节是同一张固定样图（figure.go，按 PictureSpec 确定性绘制，同输入同字节）：柔和的竖向渐变背景加居中的带明暗渐变的中立实心球（#979：单一哑光黏土色，无肢体、五官、衣着、地面阴影与文字，不指向任何生物或物件，真实对话模型拿图与请求对比时没有可判为「无关」的具体主体；此前 #970 的玩具人偶被模型判为与「大象」不符的占位图而重画），不是单色矩形；背景边缘色散约 9，主体占比随画幅约 16.5%（21:9）至 44%（约 7:8），不贴边，单一连通域，通过 delivery 清单；常用画幅（21:9 至 1:8）也通过 3d_input 清单，宽于约 7:1 或高于约 1:10 的极端画幅主体占比低于 3d_input 的 5% 下限，也通过三视图与四视图的一致性检查（球轮廓宽而圆，64×64 轮廓网格按格左缘取样的一格偏移只让镜像重合度降几个百分点，不再需要 #970 人偶那种左右不对称的补偿，见 figure.go 与 internal/threeview/fake_views_970_test.go）；变体（n>1 的第几张）只换黏土色调、不换轮廓。「中立」只保证样图不与请求冲突，是否让真实对话模型不再重画尚未在 dev-test mixed 形态采样确认，见 #979。响应键集、状态序列、尺寸规则与格式不变，只换图像字节。transparent 时背景全透明、人偶边缘按覆盖率带半透明像素，边缘颜色取人偶自身颜色，不带浅色毛边。
 - 依据：#965 重采（2026-12-08，dev-test mixed，对话模型 qwen3.8-flash）：fake 2D 返回一整块深灰矩形或 64×64 色块，真实对话模型用 inspect_image 看后判为空白或生成失败并重画，抬高「一次出多张」（#970）
+- 依据：#979 重采（2026-12-08，dev-test mixed，修订 8dab12cf，对话模型 qwen3.8-flash）：#970 的玩具人偶样图被真实对话模型拿去与请求对比（「画一头大象玩水」「游戏角色」），判为与请求不符的占位图后顺序重画，污染 R-873-1、R-873-2 的第一回复采样；本次改为不指向任何生物或物件的中立实心球，「中立后模型是否不再重画」尚无采样，不算已对齐（#979）
 - 依据：inspect_image 的 delivery 清单与默认 2D 用途 concept_art（最小短边 1024，internal/catalog/default_catalog.json 的 application.chat.image_review 与 image2d_usage）：生成图须有主体、非单色、尺寸合规、无水印文字
-- 核对日期：2026-12-08
+- 核对日期：2026-12-09
 - 没有真实样本的原因：真实图片字节不入库（样本里的媒体是占位），fake 只保证图能通过 inspect_image 的确定性检查并让对话模型认得出是一张完整的图，不复刻真实像素；是否被真实对话模型认可只能在 dev-test 用 scripts/regression/prompt-behavior-live.py 采样确认
 
 ### `matting/api-v1`
