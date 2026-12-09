@@ -203,6 +203,12 @@ func TestAgentParamsProjectionHasNoNativeQuoteWithoutNativePricing(t *testing.T)
 			t.Fatalf("%s: native_quote = %+v without native pricing", id, saved.NativeQuote)
 		}
 	}
+	// A saved value on such an Offering still projects without a native quote
+	// (the PUT path the retexture case covered before #1025).
+	saved := agentParamsQuoteCall(t, server, http.MethodPut, "openai/gpt-image-2/text-to-image", `{"params":{"background":"opaque"}}`)
+	if saved.NativeQuote != nil || string(saved.Params["background"]) != `"opaque"` {
+		t.Fatalf("gpt-image-2: %+v", saved)
+	}
 }
 
 // #1025: Meshy retexture is priced natively; the panel quotes the saved texture
