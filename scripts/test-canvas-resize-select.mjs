@@ -383,7 +383,8 @@ async function resizeTo(page, target, anchor = 'center') {
   assert.equal(await page.locator('[data-testid=canvas-resize-anchor]').getAttribute('data-anchor'), anchor, `the anchor is not ${anchor}`);
   const picker = page.locator('[data-testid=canvas-ratio-picker]');
   await picker.getByRole('radio', { name: target.ratio, exact: true }).click();
-  await page.waitForTimeout(200);
+  // Wait for the picker to show the new ratio instead of a fixed pause; the asserts below report what it shows.
+  await page.locator(`[data-testid=canvas-ratio-picker][data-ratio="${target.ratio}"]`).waitFor({ timeout: 5000 }).catch(() => {});
   assert.equal(await picker.getAttribute('data-ratio'), target.ratio, `the picker does not show ${target.ratio}`);
   assert.equal(await picker.getByRole('radio', { name: target.ratio, exact: true }).getAttribute('aria-checked'), 'true', `chip ${target.ratio} is not checked`);
   await closeParams(page);
