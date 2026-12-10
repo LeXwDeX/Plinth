@@ -175,6 +175,25 @@ func (r *plyReader) backedRows(element plyElement, indexItems int) int64 {
 // are examined, so a file of nothing but line breaks costs one search, not one
 // step per line.
 func plyHeaderEnd(raw []byte) (lineStart, dataStart int) {
+	return plyHeaderEndWithin(raw, len(raw))
+}
+
+// plyHeaderEndSlack is the room past the header length limit that the search
+// for the "end_header" line may use: the text itself, the blanks around it and
+// its line break. An "end_header" line that starts within the limit but is
+// padded with more blanks than that (before the text or after it), in a file
+// longer than the window, is refused as over the limit (limit_work) rather
+// than searched further: the search stays bounded.
+const plyHeaderEndSlack = 256
+
+// plyHeaderEndWithin is plyHeaderEnd looking only at the first window bytes of
+// raw, so a header length limit bounds how much of the file is searched. A
+// match whose line break the window cuts off is not taken as the header end.
+func plyHeaderEndWithin(raw []byte, window int) (lineStart, dataStart int) {
+	cut := window < len(raw)
+	if cut {
+		raw = raw[:max(window, 0)]
+	}
 	marker := []byte("end_header")
 	for from := 0; from < len(raw); {
 		found := bytes.Index(raw[from:], marker)
@@ -190,8 +209,12 @@ func plyHeaderEnd(raw []byte) (lineStart, dataStart int) {
 		for stop < len(raw) && isSpace(raw[stop]) {
 			stop++
 		}
-		if (start == 0 || raw[start-1] == '\n' || raw[start-1] == '\r') &&
-			(stop == len(raw) || raw[stop] == '\n' || raw[stop] == '\r') {
+		// The end of a cut window says nothing about what follows it.
+		ended := stop == len(raw) && !cut
+		if stop < len(raw) && (raw[stop] == '\n' || raw[stop] == '\r') {
+			ended = !cut || raw[stop] == '\n' || stop+1 < len(raw)
+		}
+		if (start == 0 || raw[start-1] == '\n' || raw[start-1] == '\r') && ended {
 			next := stop
 			if next < len(raw) {
 				// CRLF is one line break.
@@ -211,13 +234,24 @@ func parsePLYHeader(raw []byte, budget Budget) ([]plyElement, plyReader, bool, e
 	var reader plyReader
 	var elements []plyElement
 	external := false
-	end, body := plyHeaderEnd(raw)
-	if end < 0 {
-		return nil, reader, false, refuse("corrupt", "", nil)
+	// The header length limit also bounds the search for its end: only the
+	// first MaxTextLine bytes (and the slack for the line itself) are looked
+	// at, never the whole file (#1128).
+	window := len(raw)
+	if budget.MaxTextLine < int64(window) {
+		window = int(max(budget.MaxTextLine, 0)) + plyHeaderEndSlack
 	}
+	end, body := plyHeaderEndWithin(raw, window)
 	// A header over a Schema limit (its length, its elements, the properties
 	// of one element) is refused as over a limit, not as damaged: the limits
-	// are adjustable (#1029), so a well-formed file can be over them.
+	// are adjustable (#1029), so a well-formed file can be over them. When the
+	// window ended before the file did, the header end is not within the limit.
+	if end < 0 {
+		if window < len(raw) {
+			return nil, reader, false, refuse("limit_work", "", nil)
+		}
+		return nil, reader, false, refuse("corrupt", "", nil)
+	}
 	if int64(end) > budget.MaxTextLine {
 		return nil, reader, false, refuse("limit_work", "", nil)
 	}

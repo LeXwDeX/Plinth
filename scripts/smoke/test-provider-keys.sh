@@ -3,7 +3,7 @@
 # No host, gateway or real key is used: the release root is a temporary directory, the keys are
 # fixture strings, and curl is a stub (PROVIDER_KEYS_CURL, honoured only with PROVIDER_KEYS_TEST=1)
 # that answers a status per base URL and per key (the check's fixed decoy key or the key under test)
-# and records what it was sent. Every case also asserts that the output holds no fixture key, no key
+# and records what it was sent (the URL, the key and the name of the header that carried it). Every case also asserts that the output holds no fixture key, no key
 # prefix and no base URL.
 #
 #   bash scripts/smoke/test-provider-keys.sh
@@ -17,17 +17,21 @@ fail() { echo "FAIL $*" >&2; exit 1; }
 
 CHAT=fixture-chat-key-7b2e91d04c
 OTHER=fixture-stale-key-3fa8c6e512
-GEMINI_URL=http://gemini.example.invalid/v1
+GEMINI_URL=http://gemini.example.invalid
+GEMINI_PATH=v1beta/models/gemini-nano-banana-3:generateContent
 OPENAI_URL=http://openai.example.invalid/v1/
 
 cat >"$WORK/curl" <<'STUB'
 #!/usr/bin/env bash
-# Reads the -K - config from stdin, records the URL and the bearer value, answers a fixed status:
+# Reads the -K - config from stdin, records the URL, the key and its header name, answers a fixed status:
 # the decoy key gets STUB_DECOY_<GEMINI|OPENAI> (default 401), any other key STUB_<GEMINI|OPENAI> (default 400).
 config=$(cat)
 url=$(printf '%s\n' "$config" | sed -n 's/^url = "\(.*\)"$/\1/p')
-bearer=$(printf '%s\n' "$config" | sed -n 's/^header = "Authorization: Bearer \(.*\)"$/\1/p')
+header=$(printf '%s\n' "$config" | sed -n 's/^header = "\(.*\)"$/\1/p')
+bearer=${header#*: }
+bearer=${bearer#Bearer }
 printf '%s %s \n' "$url" "$bearer" >>"$STUB_TRACE"
+printf '%s\n' "${header%%: *}" >>"$STUB_TRACE.headers"
 printf '%s\n' "$*" >>"$STUB_TRACE.argv"
 case "$url:$bearer" in
   *gemini*:plinth-provider-keys-decoy*) status=${STUB_DECOY_GEMINI:-401} ;;
@@ -50,7 +54,7 @@ root() { # $1=name, rest=extra env lines; prints the release root holding produc
   {
     echo "LLM_API_KEY=$CHAT"
     echo "LLM_BASE_URL=http://chat.example.invalid/v1"
-    echo "GEMINI_BASE_URL=$GEMINI_URL"
+    echo "GEMINI_NATIVE_BASE_URL=$GEMINI_URL"
     echo "OPENAI_BASE_URL=$OPENAI_URL"
     echo "TRIPO_API_KEY=unrelated-provider-key"
     printf '%s\n' "$@"
@@ -60,7 +64,7 @@ root() { # $1=name, rest=extra env lines; prints the release root holding produc
 }
 run_check() { # $1=root, rest=arguments; sets OUT and CODE
   local dir=$1; shift
-  : >"$STUB_TRACE"; : >"$STUB_TRACE.argv"
+  : >"$STUB_TRACE"; : >"$STUB_TRACE.argv"; : >"$STUB_TRACE.headers"
   set +e; OUT=$(bash "$CHECK" "$@" "$dir" 2>&1); CODE=$?; set -e
 }
 no_secrets() { # $1=label; the backup time stamps are taken out first (their digits are no key length)
@@ -84,10 +88,10 @@ dir=$(root equal "GEMINI_API_KEY=$CHAT" "OPENAI_API_KEY=\"$CHAT\"")
 before=$(bytes "$dir/production/runtime.env")
 run_check "$dir"
 [ "$CODE" = 0 ] && [ "$(summary)" = "PROVIDER-KEYS status=pass" ] || { echo "$OUT" >&2; fail "equal keys did not pass"; }
-grep -q "^$GEMINI_URL/chat/completions $CHAT " "$STUB_TRACE" && grep -q -- "-X POST" "$STUB_TRACE.argv" || { cat "$STUB_TRACE" >&2; fail "the Gemini probe is not the product path"; }
+grep -q "^$GEMINI_URL/$GEMINI_PATH $CHAT " "$STUB_TRACE" && grep -q -- "-X POST" "$STUB_TRACE.argv" || { cat "$STUB_TRACE" >&2; fail "the Gemini probe is not the product path"; }
 # A: a contrast probe, the fixed decoy key first, then the key under test, on the same endpoint.
-[ "$(sed -n 1p "$STUB_TRACE")" = "$GEMINI_URL/chat/completions plinth-provider-keys-decoy-not-a-key " ] &&
-  [ "$(sed -n 2p "$STUB_TRACE")" = "$GEMINI_URL/chat/completions $CHAT " ] || { cat "$STUB_TRACE" >&2; fail "no decoy probe before the key"; }
+[ "$(sed -n 1p "$STUB_TRACE")" = "$GEMINI_URL/$GEMINI_PATH plinth-provider-keys-decoy-not-a-key " ] &&
+  [ "$(sed -n 2p "$STUB_TRACE")" = "$GEMINI_URL/$GEMINI_PATH $CHAT " ] || { cat "$STUB_TRACE" >&2; fail "no decoy probe before the key"; }
 [ "$(wc -l <"$STUB_TRACE" | tr -d ' ')" = 4 ] || fail "not two probes per connection"
 # curl reads no ~/.curlrc (-q first), follows no redirect and uses no proxy from the environment.
 while read -r line; do
@@ -95,6 +99,10 @@ while read -r line; do
   case " $line " in *" -L "* | *--location*) fail "the probe follows redirects" ;; esac
 done <"$STUB_TRACE.argv"
 grep -q "^${OPENAI_URL%/}/images/generations $CHAT " "$STUB_TRACE" || { cat "$STUB_TRACE" >&2; fail "the OpenAI probe is not the product path"; }
+# The key header of each connection is the one the Catalog declares: x-goog-api-key for the Gemini native
+# path (never Authorization: the gateway would not read it as the key), Authorization for OpenAI images.
+[ "$(sed -n 1,2p "$STUB_TRACE.headers" | sort -u)" = x-goog-api-key ] &&
+  [ "$(sed -n 3,4p "$STUB_TRACE.headers" | sort -u)" = Authorization ] || { cat "$STUB_TRACE.headers" >&2; fail "the probes' key headers"; }
 grep -q -- "--data-binary {}" "$STUB_TRACE.argv" || fail "the probe body is not an empty JSON object"
 ! grep -q -- "$CHAT" "$STUB_TRACE.argv" || fail "a key reached curl's argv"
 [ "$(bytes "$dir/production/runtime.env")" = "$before" ] || fail "a check rewrote runtime.env"
@@ -194,9 +202,21 @@ OPENAI_API_KEY GEMINI_API_KEY=$CHAT OPENAI_API_KEY=
 GEMINI_API_KEY,OPENAI_API_KEY GEMINI_API_KEY=
 TABLE
 dir=$(root no-base "GEMINI_API_KEY=$OTHER" "OPENAI_API_KEY=$CHAT")
-sed -i.tmp '/^GEMINI_BASE_URL=/d' "$dir/production/runtime.env" && rm -f "$dir/production/runtime.env.tmp"
+sed -i.tmp '/^GEMINI_NATIVE_BASE_URL=/d' "$dir/production/runtime.env" && rm -f "$dir/production/runtime.env.tmp"
 run_check "$dir"
 [ "$CODE" = 0 ] && [ "$(summary)" = "PROVIDER-KEYS status=pass not_enabled=GEMINI_API_KEY" ] || { echo "$OUT" >&2; fail "Gemini without a base URL"; }
+# A GEMINI_BASE_URL left from before #1124 is not read: it does not enable Gemini (the product ignores it too).
+dir=$(root legacy-base "GEMINI_API_KEY=$OTHER" "OPENAI_API_KEY=$CHAT" "GEMINI_BASE_URL=$GEMINI_URL/v1")
+sed -i.tmp '/^GEMINI_NATIVE_BASE_URL=/d' "$dir/production/runtime.env" && rm -f "$dir/production/runtime.env.tmp"
+run_check "$dir"
+[ "$CODE" = 0 ] && [ "$(summary)" = "PROVIDER-KEYS status=pass not_enabled=GEMINI_API_KEY" ] && ! grep -q gemini "$STUB_TRACE" ||
+  { echo "$OUT" >&2; fail "a leftover GEMINI_BASE_URL enabled Gemini"; }
+# Only GEMINI_NATIVE_BASE_URL set: Gemini is enabled, and a key that differs from the chat key is found.
+dir=$(root native-only "GEMINI_API_KEY=$OTHER" "OPENAI_API_KEY=$CHAT")
+run_check "$dir"
+[ "$CODE" = 1 ] && [ "$(summary)" = "PROVIDER-KEYS status=fail reason=keys-differ" ] &&
+  printf '%s\n' "$OUT" | grep -q '^FAIL: keys-differ GEMINI_API_KEY' && ! printf '%s\n' "$OUT" | grep -q '^NOT-ENABLED' ||
+  { echo "$OUT" >&2; fail "native-only Gemini not enabled or its differing key not found"; }
 dir=$(root default-base "GEMINI_API_KEY=$CHAT" "OPENAI_API_KEY=$CHAT")
 sed -i.tmp 's/^OPENAI_BASE_URL=.*/OPENAI_BASE_URL=/' "$dir/production/runtime.env" && rm -f "$dir/production/runtime.env.tmp"
 run_check "$dir"
@@ -311,7 +331,7 @@ echo "PASS provider-keys/usage"
 #     nor the release root, nor a Python traceback, on any path (pass, 401, unreachable, align, and a
 #     runtime.env the check cannot read or parse). stdout and stderr are both in OUT.
 HOST=gw-internal.corp-fixture.invalid
-GEMINI_URL="https://$HOST:8443/v1" OPENAI_URL="http://$HOST/openai/v1"
+GEMINI_URL="https://$HOST:8443" OPENAI_URL="http://$HOST/openai/v1"
 leak_free() { # $1=label $2=release root
   no_secrets "$1"
   for marker in "$HOST" corp-fixture "$2" "$WORK" Traceback 'File "<stdin>"' Errno; do

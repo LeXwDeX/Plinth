@@ -582,7 +582,7 @@ func declaresQueuedStatus(mapping *schemacontract.StatusMapping) bool {
 // its own key (an old name of that same key, such as MATTING_API_TOKEN, may
 // remain as a deprecated alias). A base URL alias may not be another
 // setting's canonical variable either (another connection's or the Agent's
-// LLM_BASE_URL): an empty GEMINI_BASE_URL would otherwise send the Gemini key
+// LLM_BASE_URL): an empty GEMINI_NATIVE_BASE_URL would otherwise send the Gemini key
 // to the Agent's vendor. There is no exception; each connection reads only its
 // own address.
 func validateProviderEnvironmentNames(schema RuntimeSchema) error {
