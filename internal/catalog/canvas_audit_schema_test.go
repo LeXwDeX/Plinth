@@ -279,7 +279,8 @@ func TestCanvasPhotoshopKeysPanelsAndSelectionAreSchemaDeclaredAndValidated(t *t
 }
 
 // #246: Gemini's resolution tier (image_size 1K/2K/4K) changes its output pixels; every tier must cover every
-// ratio the Offering offers, with the official per-tier sizes.
+// ratio the Offering offers, with the official per-tier sizes (#1124: the Nano Banana 3 table, e.g. 4K 9:16 is
+// exactly 3060x5440, so the artboard frame equals the picture the model returns).
 func TestCanvasRatioPixelTiersCoverTieredOfferings(t *testing.T) {
 	taskCatalog, err := LoadDefault()
 	if err != nil {
@@ -287,8 +288,9 @@ func TestCanvasRatioPixelTiersCoverTieredOfferings(t *testing.T) {
 	}
 	tiers := taskCatalog.Application().Canvas.Frontend.Artboard.RatioPixelTiers["image_size"]
 	if tiers["4K"]["1:1"] != (CanvasPixelSize{Width: 4096, Height: 4096}) ||
-		tiers["2K"]["16:9"] != (CanvasPixelSize{Width: 2752, Height: 1536}) ||
-		tiers["1K"]["21:9"] != (CanvasPixelSize{Width: 1584, Height: 672}) {
+		tiers["2K"]["16:9"] != (CanvasPixelSize{Width: 2720, Height: 1530}) ||
+		tiers["4K"]["9:16"] != (CanvasPixelSize{Width: 3060, Height: 5440}) ||
+		tiers["1K"]["21:9"] != (CanvasPixelSize{Width: 1493, Height: 640}) {
 		t.Fatalf("image_size tiers = %#v", tiers)
 	}
 	cloned := taskCatalog.Application()

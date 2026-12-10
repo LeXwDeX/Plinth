@@ -384,7 +384,7 @@ func sameDirectPurposeValue(a, b any) bool {
 // a direct request, whose session never chose one.
 func TestDirectPrepareFollowsOnlyAnExplicit2DPurpose(t *testing.T) {
 	t.Parallel()
-	const gemini = "gemini/gemini-3-pro-image/text-to-image"
+	const gemini = "gemini/gemini-nano-banana-3/text-to-image"
 	product, err := catalog.LoadDefault()
 	if err != nil {
 		t.Fatal(err)

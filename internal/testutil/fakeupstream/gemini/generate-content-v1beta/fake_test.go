@@ -230,13 +230,14 @@ func TestOnlyTheXGoogAPIKeyHeaderAuthenticates(t *testing.T) {
 
 func TestOnlyThisModelAndMethodAreServed(t *testing.T) {
 	f := newFixture(t)
-	for _, path := range []string{
-		Prefix + "/models/gemini-3-pro-image:generateContent",
-		Prefix + "/models/" + Model + ":streamGenerateContent",
-		Prefix + "/models/" + Model,
+	for path, code := range map[string]string{
+		// An unknown model is the documented model_not_found (404).
+		Prefix + "/models/gemini-3-pro-image:generateContent":  "model_not_found",
+		Prefix + "/models/" + Model + ":streamGenerateContent": "not_found",
+		Prefix + "/models/" + Model:                            "not_found",
 	} {
 		status, _, body := f.Do("POST", path, "", textBody("a", nil), "x-goog-api-key", key)
-		if status != http.StatusNotFound || testkit.Field(t, body, "error", "code") != "not_found" {
+		if status != http.StatusNotFound || testkit.Field(t, body, "error", "code") != code {
 			t.Errorf("%s: %d %v", path, status, body)
 		}
 	}
@@ -264,7 +265,7 @@ func TestFaultScenariosAnswerTheOfficialVocabulary(t *testing.T) {
 	}{
 		fakeupstream.ScenarioForbidden:           {http.StatusForbidden, "permission_denied"},
 		fakeupstream.ScenarioPermissionDenied:    {http.StatusForbidden, "permission_denied"},
-		fakeupstream.ScenarioModelNotFound:       {http.StatusNotFound, "not_found"},
+		fakeupstream.ScenarioModelNotFound:       {http.StatusNotFound, "model_not_found"},
 		fakeupstream.ScenarioServiceUnavailable:  {http.StatusServiceUnavailable, "service_unavailable"},
 		fakeupstream.ScenarioQuotaExceeded:       {http.StatusTooManyRequests, "quota_exceeded"},
 		fakeupstream.ScenarioRateLimit:           {http.StatusTooManyRequests, "rate_limit_exceeded"},

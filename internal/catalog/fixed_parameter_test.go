@@ -29,7 +29,7 @@ func TestFixedParameterRequiresNonEditableSurfaceAndDefault(t *testing.T) {
 			}
 			for _, item := range doc["offerings"].([]any) {
 				offering := item.(map[string]any)
-				if offering["id"] != "gemini/gemini-3-pro-image/text-to-image" {
+				if offering["id"] != "gemini/gemini-nano-banana-3/text-to-image" {
 					continue
 				}
 				for _, entry := range offering["parameters"].([]any) {

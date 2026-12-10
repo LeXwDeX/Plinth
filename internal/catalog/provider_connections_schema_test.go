@@ -121,7 +121,7 @@ func TestDefaultCatalogDeclaresProviderConnections(t *testing.T) {
 	}
 	for _, adapterKey := range []string{
 		"openai-images.v1",
-		"gemini-images.v1",
+		"gemini-generate-content.v1beta",
 		"jimeng-images.v1",
 		"meshy.v2",
 		"tripo.v3",
@@ -407,7 +407,9 @@ func TestNormalizeAppliesDeclaredForcedWhen(t *testing.T) {
 // #252: a base URL alias that is another connection's or the Agent's
 // canonical variable sends this connection's API key to that vendor, so the
 // Catalog rejects it with no exception: the transitional annotation that once
-// let GEMINI_BASE_URL fall back to the Agent's LLM_BASE_URL is gone, and an
+// let a Gemini address fall back to the Agent's LLM_BASE_URL is gone (#1124: the
+// chat/completions Gemini address GEMINI_BASE_URL itself is gone with its
+// connection; the guard is exercised on the native address), and an
 // alias that still carries it is an unknown field. Each connection reads only
 // its own address variable.
 func TestProviderBaseURLAliasMayNotBorrowAnotherCanonicalVariable(t *testing.T) {
@@ -425,8 +427,8 @@ func TestProviderBaseURLAliasMayNotBorrowAnotherCanonicalVariable(t *testing.T) 
 	}
 
 	document := defaultCatalogDocument(t)
-	settingsOf(t, document)["gemini_base_url"].(map[string]any)["environment"] = []any{
-		map[string]any{"name": "GEMINI_BASE_URL"},
+	settingsOf(t, document)["gemini_native_base_url"].(map[string]any)["environment"] = []any{
+		map[string]any{"name": "GEMINI_NATIVE_BASE_URL"},
 		map[string]any{"name": "LLM_BASE_URL", "deprecated": true, "transitional": "dev-test still relies on it"},
 	}
 	if _, err := loadDocument(t, document); err == nil || !strings.Contains(err.Error(), "transitional") {
@@ -464,15 +466,17 @@ func TestProviderBaseURLAliasMayNotBorrowAnotherCanonicalVariable(t *testing.T) 
 			}
 		}
 	}
-	gemini := settings["gemini_base_url"]
-	if len(gemini.Environment) != 1 || gemini.Environment[0].Name != "GEMINI_BASE_URL" {
-		t.Fatalf("GEMINI_BASE_URL must read only itself, environment = %#v", gemini.Environment)
+	if _, exists := settings["gemini_base_url"]; exists {
+		t.Fatal("gemini_base_url is declared again (#1124 removed it with the chat/completions Gemini connection)")
 	}
-	// Gemini images speak a gateway's chat-completions image contract, not
-	// Google's native API, so there is no public address to default to; the
-	// former 127.0.0.1:8000 default only ever meant a gateway on the host
-	// (#251). Empty leaves the connection unconfigured.
+	gemini := settings["gemini_native_base_url"]
+	if len(gemini.Environment) != 1 || gemini.Environment[0].Name != "GEMINI_NATIVE_BASE_URL" {
+		t.Fatalf("GEMINI_NATIVE_BASE_URL must read only itself, environment = %#v", gemini.Environment)
+	}
+	// The native connection talks to a gateway root, not a public Google
+	// address, so there is no default; empty leaves the connection
+	// unconfigured.
 	if gemini.Default != "" || len(gemini.DefaultByEnvironment) != 0 {
-		t.Fatalf("GEMINI_BASE_URL default = %q %v; want none", gemini.Default, gemini.DefaultByEnvironment)
+		t.Fatalf("GEMINI_NATIVE_BASE_URL default = %q %v; want none", gemini.Default, gemini.DefaultByEnvironment)
 	}
 }

@@ -726,8 +726,7 @@ func TestCoverageModelWireReadsCatalogDeclarations(t *testing.T) {
 		// The v2 Retexture request names its model texture_model (#944).
 		"meshy/processing/retexture": {"texture_model": {"meshy-7"}},
 		// request_template "$model".
-		"openai/gpt-image-2/text-to-image":        {"model": {"gpt-image-2.6-sunburst"}},
-		"gemini/gemini-3-pro-image/text-to-image": {"model": {"gemini-3-pro-image"}},
+		"openai/gpt-image-2/text-to-image": {"model": {"gpt-image-2.6-sunburst"}},
 		// provider_options.model.
 		"tripo/tripo-v3.1-full/text-to-3d": {"model": {"v3.1-20260211"}},
 		"tripo/tripo-p2/text-to-3d":        {"model": {"P2-20260801"}},

@@ -16,7 +16,7 @@ import (
 	"strings"
 	"testing"
 
-	"github.com/LeXwDeX/Plinth/internal/catalog"
+	"github.com/LeXwDeX/Plinth/internal/catalog/catalogtest"
 	"github.com/LeXwDeX/Plinth/internal/generation"
 	"github.com/LeXwDeX/Plinth/internal/providers"
 )
@@ -30,11 +30,11 @@ func (g geminiStubInputs) Resolve(context.Context, generation.OwnerID, generatio
 	return nil, nil
 }
 
+// The chat/completions Gemini connection (gemini-images.v1) and its Offerings
+// left the default Product Schema in #1124; its registration and wire format stay
+// under contract test against the test-declared connection of catalogtest.
 func TestGeminiCurrentProtocolThroughApplication(t *testing.T) {
-	c, err := catalog.LoadDefault()
-	if err != nil {
-		t.Fatal(err)
-	}
+	c := catalogtest.LoadDefaultWithGeminiChatImages(t)
 	// A real opaque PNG: the Gemini reference parameter declares alpha_flatten (#271), which decodes
 	// its source and passes an opaque one through byte for byte.
 	image := opaqueReferencePNG(t)
@@ -115,12 +115,10 @@ func TestGeminiCurrentProtocolThroughApplication(t *testing.T) {
 // #252: GEMINI_BASE_URL has no default and never borrows the Agent's
 // LLM_BASE_URL. A Gemini key without an address leaves the connection
 // unregistered (its offerings show as unavailable) and logs which variable is
-// missing, instead of sending the key to a guessed address.
+// missing, instead of sending the key to a guessed address. The connection is
+// the test-declared one of catalogtest (#1124).
 func TestGeminiKeyWithoutBaseURLIsNotRegistered(t *testing.T) {
-	c, err := catalog.LoadDefault()
-	if err != nil {
-		t.Fatal(err)
-	}
+	c := catalogtest.LoadDefaultWithGeminiChatImages(t)
 	var logs bytes.Buffer
 	registry := providers.NewRegistry()
 	settings := map[string]string{"gemini_api_key": "gemini-secret-key", "openai_api_key": "openai-key"}

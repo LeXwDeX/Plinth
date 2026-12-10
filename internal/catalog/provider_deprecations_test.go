@@ -167,8 +167,9 @@ func TestRetiredGenerationModelsNameAnOfferedSuccessor(t *testing.T) {
 	if err := mutateDefaultCatalog(t, func(document map[string]any) {
 		entries := retired(document)
 		// meshy-7 → meshy-7.1 (#329), gpt-image-2.5-sunburst → 2.6 (#224) and
-		// doubao-seedream-4-5-251128 → 5.5 (#840).
-		if len(entries) != 3 {
+		// doubao-seedream-4-5-251128 → 5.5 (#840) and gemini-3-pro-image →
+		// gemini-nano-banana-3 (#1124).
+		if len(entries) != 4 {
 			t.Fatalf("retired models = %v", entries)
 		}
 		if gpt := entries[1].(map[string]any); gpt["provider_id"] != "openai" || gpt["model_id"] != "gpt-image-2.5-sunburst" || gpt["successor_model_id"] != "gpt-image-2.6-sunburst" {
@@ -176,6 +177,9 @@ func TestRetiredGenerationModelsNameAnOfferedSuccessor(t *testing.T) {
 		}
 		if seedream := entries[2].(map[string]any); seedream["provider_id"] != "jimeng" || seedream["model_id"] != "doubao-seedream-4-5-251128" || seedream["successor_model_id"] != "doubao-seedream-5-5-261028" {
 			t.Fatalf("seedream retirement = %v", seedream)
+		}
+		if pro := entries[3].(map[string]any); pro["provider_id"] != "gemini" || pro["model_id"] != "gemini-3-pro-image" || pro["successor_model_id"] != "gemini-nano-banana-3" {
+			t.Fatalf("gemini 3 pro image retirement = %v", pro)
 		}
 		entry := entries[0].(map[string]any)
 		if entry["provider_id"] != "meshy" || entry["model_id"] != "meshy-7" || entry["successor_model_id"] != "meshy-7.1" {

@@ -5511,7 +5511,8 @@
           "app_revision": "unknown",
           "catalog_revision": "unknown"
         }
-      ]
+      ],
+      "note": "自 #1124 起（Gemini 3 Pro Image 下线）没有 Catalog Offering 使用 chat/completions 出图格式，这个版本只作该格式的契约夹具保留（读它的测试在自己声明的连接与 Offering 上运行，catalogtest.LoadDefaultWithGeminiChatImages）；登记状态与样本不变。"
     },
     {
       "id": "gemini-images-v1/errors",
@@ -5538,7 +5539,8 @@
           "app_revision": "unknown",
           "catalog_revision": "unknown"
         }
-      ]
+      ],
+      "note": "自 #1124 起（Gemini 3 Pro Image 下线）没有 Catalog Offering 使用 chat/completions 出图格式，这个版本只作该格式的契约夹具保留（读它的测试在自己声明的连接与 Offering 上运行，catalogtest.LoadDefaultWithGeminiChatImages）；登记状态与样本不变。"
     },
     {
       "id": "gemini-images-v1/size-table",
@@ -5561,7 +5563,8 @@
         }
       ],
       "checked_at": "2026-11-25",
-      "why_not_real": "样本只请求过 1K 1:1"
+      "why_not_real": "样本只请求过 1K 1:1",
+      "note": "自 #1124 起（Gemini 3 Pro Image 下线）没有 Catalog Offering 使用 chat/completions 出图格式，这个版本只作该格式的契约夹具保留（读它的测试在自己声明的连接与 Offering 上运行，catalogtest.LoadDefaultWithGeminiChatImages）；登记状态与样本不变。"
     },
     {
       "id": "gemini-images-v1/out-of-set-400",
@@ -5580,7 +5583,8 @@
         }
       ],
       "checked_at": "2026-11-25",
-      "why_not_real": "真实网关是拒绝还是静默忽略没有记录；免费探针待做"
+      "why_not_real": "真实网关是拒绝还是静默忽略没有记录；免费探针待做",
+      "note": "自 #1124 起（Gemini 3 Pro Image 下线）没有 Catalog Offering 使用 chat/completions 出图格式，这个版本只作该格式的契约夹具保留（读它的测试在自己声明的连接与 Offering 上运行，catalogtest.LoadDefaultWithGeminiChatImages）；登记状态与样本不变。"
     },
     {
       "id": "gemini-images-v1/fault-scenarios",
@@ -5599,7 +5603,8 @@
         }
       ],
       "checked_at": "2026-11-25",
-      "why_not_real": "官方 API 上没有触发过这种情况，没有已提交的样本"
+      "why_not_real": "官方 API 上没有触发过这种情况，没有已提交的样本",
+      "note": "自 #1124 起（Gemini 3 Pro Image 下线）没有 Catalog Offering 使用 chat/completions 出图格式，这个版本只作该格式的契约夹具保留（读它的测试在自己声明的连接与 Offering 上运行，catalogtest.LoadDefaultWithGeminiChatImages）；登记状态与样本不变。"
     },
     {
       "id": "gemini-images-v1/generated-picture-byte-weight",
@@ -5618,7 +5623,8 @@
         }
       ],
       "checked_at": "2026-11-26",
-      "why_not_real": "没有真实大图的字节样本：PROD 抽样只给出 Gemini 4K 图超过 14,625,000 字节这一量级，具体字节数由测试按需指定（fake 栈场景用 20,000,000），不是对真实上游体积的复刻；OpenAI 与即梦没有观测到的字节量级，按同一量级构造"
+      "why_not_real": "没有真实大图的字节样本：PROD 抽样只给出 Gemini 4K 图超过 14,625,000 字节这一量级，具体字节数由测试按需指定（fake 栈场景用 20,000,000），不是对真实上游体积的复刻；OpenAI 与即梦没有观测到的字节量级，按同一量级构造",
+      "note": "自 #1124 起（Gemini 3 Pro Image 下线）没有 Catalog Offering 使用 chat/completions 出图格式，这个版本只作该格式的契约夹具保留（读它的测试在自己声明的连接与 Offering 上运行，catalogtest.LoadDefaultWithGeminiChatImages）；登记状态与样本不变。"
     },
     {
       "id": "gemini-images-v1/transparent-prompt-checkerboard",
@@ -5637,10 +5643,12 @@
         }
       ],
       "checked_at": "2026-11-30",
-      "plan": "目前没有行为依赖棋盘格的具体像素；若要给 Plinth 加棋盘格识别，先把脱敏的小尺寸样本入库，再让 fake 在提示词含透明背景时画出同样的棋盘格。",
+      "plan": "无 Catalog Offering 使用 chat/completions 出图格式（#1124：Gemini 3 Pro Image 下线），不再计划；日后若又有 Offering 使用该格式再重新评估。（原计划：目前没有行为依赖棋盘格的具体像素；若要给 Plinth 加棋盘格识别，先把脱敏的小尺寸样本入库，再让 fake 在提示词含透明背景时画出同样的棋盘格。）",
       "issues": [
-        775
-      ]
+        775,
+        1124
+      ],
+      "note": "自 #1124 起（Gemini 3 Pro Image 下线）没有 Catalog Offering 使用 chat/completions 出图格式，这个版本只作该格式的契约夹具保留（读它的测试在自己声明的连接与 Offering 上运行，catalogtest.LoadDefaultWithGeminiChatImages）；登记状态与样本不变。"
     },
     {
       "id": "gemini-images-v1/request-distinct-picture-bytes",
@@ -5663,7 +5671,7 @@
       ],
       "checked_at": "2026-11-30",
       "why_not_real": "真实图片字节不入库（样本里的媒体是占位），fake 只模拟「不同请求不同字节、同一请求相同字节」这一性质，不复刻真实像素或真实上游的随机性（真实上游同一请求重发通常也会出不同的图）",
-      "note": "解码后的像素仍与同尺寸的其他请求相同（见 openai-images-v1/generated-picture-pixel-entropy）：下游若解码再编码，字节会重新相同；WebP 答案（固定 1x1 夹具）不加标记。"
+      "note": "解码后的像素仍与同尺寸的其他请求相同（见 openai-images-v1/generated-picture-pixel-entropy）：下游若解码再编码，字节会重新相同；WebP 答案（固定 1x1 夹具）不加标记。 自 #1124 起（Gemini 3 Pro Image 下线）没有 Catalog Offering 使用 chat/completions 出图格式，这个版本只作该格式的契约夹具保留（读它的测试在自己声明的连接与 Offering 上运行，catalogtest.LoadDefaultWithGeminiChatImages）；登记状态与样本不变。"
     },
     {
       "id": "gemini-images-v1/generated-picture-subject",
@@ -5689,7 +5697,8 @@
         }
       ],
       "checked_at": "2026-12-09",
-      "why_not_real": "真实图片字节不入库（样本里的媒体是占位），fake 只保证图能通过 inspect_image 的确定性检查并让对话模型认得出是一张完整的图，不复刻真实像素；是否被真实对话模型认可只能在 dev-test 用 scripts/regression/prompt-behavior-live.py 采样确认"
+      "why_not_real": "真实图片字节不入库（样本里的媒体是占位），fake 只保证图能通过 inspect_image 的确定性检查并让对话模型认得出是一张完整的图，不复刻真实像素；是否被真实对话模型认可只能在 dev-test 用 scripts/regression/prompt-behavior-live.py 采样确认",
+      "note": "自 #1124 起（Gemini 3 Pro Image 下线）没有 Catalog Offering 使用 chat/completions 出图格式，这个版本只作该格式的契约夹具保留（读它的测试在自己声明的连接与 Offering 上运行，catalogtest.LoadDefaultWithGeminiChatImages）；登记状态与样本不变。"
     },
     {
       "id": "gemini-images-v1/three-view-consistency-late-reject",
@@ -5708,10 +5717,12 @@
         }
       ],
       "checked_at": "2026-11-26",
-      "plan": "缺两样：一是 PROD 那次检查记录里触发改判的具体指标与数值（哪一项一致性阈值不过、两视角图的尺寸与主体占比），有了才能给 fake 图加按视角变化主体的确定性变体，让检查在 fake 栈上改判；二是改判晚 2 分钟的原因，按现有证据在 Plinth 侧（检查排在视角物化、缩略图或大图压缩之后），要先在 Plinth 侧定位并用 Go 单测的可注入钩子复现，不应在 fake 里加等待去模拟。",
+      "plan": "无 Catalog Offering 使用 chat/completions 出图格式（#1124：Gemini 3 Pro Image 下线），不再计划；日后若又有 Offering 使用该格式再重新评估。（原计划：缺两样：一是 PROD 那次检查记录里触发改判的具体指标与数值（哪一项一致性阈值不过、两视角图的尺寸与主体占比），有了才能给 fake 图加按视角变化主体的确定性变体，让检查在 fake 栈上改判；二是改判晚 2 分钟的原因，按现有证据在 Plinth 侧（检查排在视角物化、缩略图或大图压缩之后），要先在 Plinth 侧定位并用 Go 单测的可注入钩子复现，不应在 fake 里加等待去模拟。）",
       "issues": [
-        636
-      ]
+        636,
+        1124
+      ],
+      "note": "自 #1124 起（Gemini 3 Pro Image 下线）没有 Catalog Offering 使用 chat/completions 出图格式，这个版本只作该格式的契约夹具保留（读它的测试在自己声明的连接与 Offering 上运行，catalogtest.LoadDefaultWithGeminiChatImages）；登记状态与样本不变。"
     },
     {
       "id": "gemini-images-v1/image-to-image-4k-wire",
@@ -5730,10 +5741,12 @@
         }
       ],
       "checked_at": "2026-11-26",
-      "plan": "需经当次同意做一次 4K 图生图的 wire 采集（单次、小额）：请求体里参考图的传法与尺寸/比例字段、应答里 b64 data URI 的实际字节数与 MIME、usage 与耗时；采到后入库脱敏 candidate，把 size-table 与 chat-image-shape 的 4K 行改为 real，并核对 reference_assets 的 max_bytes 14,625,000 与真实 4K 输出体积的关系。没有样本前不编造 4K 应答。",
+      "plan": "无 Catalog Offering 使用 chat/completions 出图格式（#1124：Gemini 3 Pro Image 下线），不再计划；日后若又有 Offering 使用该格式再重新评估。（原计划：需经当次同意做一次 4K 图生图的 wire 采集（单次、小额）：请求体里参考图的传法与尺寸/比例字段、应答里 b64 data URI 的实际字节数与 MIME、usage 与耗时；采到后入库脱敏 candidate，把 size-table 与 chat-image-shape 的 4K 行改为 real，并核对 reference_assets 的 max_bytes 14,625,000 与真实 4K 输出体积的关系。没有样本前不编造 4K 应答。）",
       "issues": [
-        636
-      ]
+        636,
+        1124
+      ],
+      "note": "自 #1124 起（Gemini 3 Pro Image 下线）没有 Catalog Offering 使用 chat/completions 出图格式，这个版本只作该格式的契约夹具保留（读它的测试在自己声明的连接与 Offering 上运行，catalogtest.LoadDefaultWithGeminiChatImages）；登记状态与样本不变。"
     },
     {
       "id": "gemini-generate-content-v1beta/response-shape",

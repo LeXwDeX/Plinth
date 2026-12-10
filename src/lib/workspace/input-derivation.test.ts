@@ -38,7 +38,7 @@ describe('input derivations (#276)', () => {
 
   it('adds one task detail row per derived image, labelled by the Offering parameter', () => {
     const offering = {
-      id: 'gemini/gemini-3-pro-image/image-to-image', revision: 'r', provider_id: 'gemini', provider_name: 'Gemini', model_id: 'g', model_name: 'Gemini',
+      id: 'gemini/gemini-nano-banana-3/image-to-image', revision: 'r', provider_id: 'gemini', provider_name: 'Gemini', model_id: 'g', model_name: 'Gemini',
       capability: 'image-to-image', available: true,
       parameters: [{ name: 'prompt', label: 'Prompt', type: 'text', semantic: 'prompt' }, { name: 'reference_assets', label: '参考图', type: 'asset-array', semantic: 'reference-image' }],
     } as unknown as OfferingWire;

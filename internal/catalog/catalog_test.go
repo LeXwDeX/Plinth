@@ -1982,7 +1982,9 @@ func TestDefaultCatalogCoversCurrentProviderInventory(t *testing.T) {
 	// Seedream 4.5 Offerings (not offered; #933 removes them from the Catalog),
 	// so 59. #949 adds the free local model-import Offering, so 60. #1119 adds
 	// the two Google Nano Banana 3 Offerings (native generateContent), so 62.
-	if len(offerings) != 62 {
+	// #1124 removes the two Gemini 3 Pro Image Offerings (taken down on the
+	// gateway; Nano Banana 3 is the only Google image model left), so 60.
+	if len(offerings) != 60 {
 		t.Fatalf("offering count = %d", len(offerings))
 	}
 	for _, id := range []generation.OfferingID{
@@ -1990,7 +1992,7 @@ func TestDefaultCatalogCoversCurrentProviderInventory(t *testing.T) {
 		"meshy/nano-banana-2/image-to-image",
 
 		"openai/gpt-image-2/text-to-image",
-		"gemini/gemini-3-pro-image/image-to-image",
+		"gemini/gemini-nano-banana-3/image-to-image",
 		"jimeng/seedream-5-5/text-to-image",
 		"jimeng/seedream-5-5/image-to-image",
 		"meshy/meshy-7/text-to-3d",
@@ -2242,7 +2244,7 @@ func TestDefaultCatalogOwnsRuntimeConfigurationBindings(t *testing.T) {
 		"provider_mode",
 		"legacy_backend_startup_enabled",
 		"openai_base_url",
-		"gemini_base_url",
+		"gemini_native_base_url",
 		"meshy_base_url",
 		"tripo_base_url",
 		"matting_base_url",
@@ -2275,12 +2277,20 @@ func TestDefaultCatalogOwnsRuntimeConfigurationBindings(t *testing.T) {
 		settings["session_cookie_name"].Environment[0].Name != "SESSION_COOKIE_NAME" {
 		t.Fatalf("session_cookie_name setting = %#v", settings["session_cookie_name"])
 	}
-	geminiBaseURL := settings["gemini_base_url"]
-	if len(geminiBaseURL.Environment) != 1 || geminiBaseURL.Environment[0].Name != "GEMINI_BASE_URL" {
-		t.Fatalf("Gemini base URL sources = %#v; LLM_BASE_URL belongs to the Agent only", geminiBaseURL.Environment)
+	// #1124: the chat/completions Gemini connection and its address setting are gone;
+	// the native connection reads only its own variable and has no default.
+	if _, exists := settings["gemini_base_url"]; exists {
+		t.Fatal("gemini_base_url is declared again: no connection uses the chat/completions Gemini address (#1124)")
 	}
-	if geminiBaseURL.Default != "" {
-		t.Fatalf("Gemini base URL default = %q; want none", geminiBaseURL.Default)
+	geminiNativeBaseURL := settings["gemini_native_base_url"]
+	if len(geminiNativeBaseURL.Environment) != 1 || geminiNativeBaseURL.Environment[0].Name != "GEMINI_NATIVE_BASE_URL" {
+		t.Fatalf("Gemini native base URL sources = %#v; LLM_BASE_URL belongs to the Agent only", geminiNativeBaseURL.Environment)
+	}
+	if geminiNativeBaseURL.Default != "" {
+		t.Fatalf("Gemini native base URL default = %q; want none", geminiNativeBaseURL.Default)
+	}
+	if !settings["gemini_api_key"].Secret {
+		t.Fatal("gemini_api_key must stay a secret setting: Nano Banana 3 uses it")
 	}
 }
 

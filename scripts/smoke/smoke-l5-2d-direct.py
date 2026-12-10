@@ -6,7 +6,7 @@ through the Agent, so what is measured is the provider wire and the Product Sche
 
   openai-generate  gpt-image-2.6-sunburst text-to-image: 1536x1152, quality low, n=2 (two distinct pictures)
   openai-edits     image-to-image: two 512 pictures + a 512 mask, 1024x1024, quality low, n=1
-  gemini-generate  gemini-3-pro-image text-to-image: 16:9, 1K (4K with --large)
+  gemini-generate  gemini-nano-banana-3 text-to-image: 16:9, 1K (4K with --large)
   gemini-edit      image-to-image: two 512 pictures (one with alpha), 3:4, 1K
   jimeng-generate  seedream-5-5 text-to-image: 2880x2880 (the Catalog default), inline pictures
   jimeng-edit      seedream-5-5 image-to-image: two 512 pictures (one with alpha), 2880x2880
@@ -33,10 +33,10 @@ Defaults and switches
     prepare, authorization or submit request, so nothing reaches the provider (SKIP, not FAIL, #844).
 
 Cost (a real run; figures are second-hand estimates in US dollars, the gateways bill in their own credits,
-unknown): openai-generate 0.02 and openai-edits 0.02 (low quality), gemini-generate 0.134 at 1K (0.24 at 4K),
-gemini-edit 0.134. The Seedream 5.5 unit price is not verified: jimeng-generate and jimeng-edit keep the 4.5
-estimate of 0.04 each as an upper bound, the real figure is on the bill. The default round is about 0.39, with
---large about 0.49. --budget-usd (default 0.75) is the ceiling of the whole run: a task that would exceed it
+unknown): openai-generate 0.02 and openai-edits 0.02 (low quality), gemini-generate 0.0336 at 1K (0.113 at 4K),
+gemini-edit 0.0336 (the official Nano Banana 3 per-image prices of 2026-12-10, #1124: Gemini 3 Pro Image is gone). The Seedream 5.5 unit price is not verified: jimeng-generate and jimeng-edit keep the 4.5
+estimate of 0.04 each as an upper bound, the real figure is on the bill. The default round is about 0.19, with
+--large about 0.27. --budget-usd (default 0.75) is the ceiling of the whole run: a task that would exceed it
 is skipped, never sent. --max-tasks bounds the count.
 
 One submission each. A refused step is recorded; a submit whose outcome is unknown (no answer, or a 5xx) is
@@ -89,10 +89,10 @@ CASES = (
      "offering": "openai/gpt-image-2/image-to-image", "capability": "image-to-image", "cost": 0.02,
      "refs": 2, "mask": True, "count": (1, 1), "size": (1024, 1024), "ratio": 1.0, "format": "png"},
     {"key": "gemini-generate", "provider": "gemini", "label": "Gemini text-to-image 16:9",
-     "offering": "gemini/gemini-3-pro-image/text-to-image", "capability": "text-to-image", "cost": 0.134,
-     "large_cost": 0.24, "refs": 0, "count": (1, 1), "ratio": 16 / 9},
+     "offering": "gemini/gemini-nano-banana-3/text-to-image", "capability": "text-to-image", "cost": 0.0336,
+     "large_cost": 0.113, "refs": 0, "count": (1, 1), "ratio": 16 / 9},
     {"key": "gemini-edit", "provider": "gemini", "label": "Gemini image-to-image 3:4",
-     "offering": "gemini/gemini-3-pro-image/image-to-image", "capability": "image-to-image", "cost": 0.134,
+     "offering": "gemini/gemini-nano-banana-3/image-to-image", "capability": "image-to-image", "cost": 0.0336,
      "refs": 2, "count": (1, 1), "ratio": 3 / 4},
     {"key": "jimeng-generate", "provider": "jimeng", "label": "Jimeng text-to-image",
      "offering": "jimeng/seedream-5-5/text-to-image", "capability": "text-to-image", "cost": 0.04,
@@ -183,7 +183,7 @@ def probe_input(provider):
         return ("openai/gpt-image-2/text-to-image", {"size": "1024x1024", "quality": "low", "n": 1},
                 {"quality": QUALITY_REASON})
     if provider == "gemini":
-        return ("gemini/gemini-3-pro-image/text-to-image", {"aspect_ratio": "1:1", "image_size": "1K"},
+        return ("gemini/gemini-nano-banana-3/text-to-image", {"aspect_ratio": "1:1", "image_size": "1K"},
                 {"image_size": IMAGE_SIZE_REASON})
     if provider == "jimeng":
         return ("jimeng/seedream-5-5/text-to-image", {"size": JIMENG_SIZE}, None)

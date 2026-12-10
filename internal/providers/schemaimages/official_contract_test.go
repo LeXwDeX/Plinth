@@ -466,7 +466,7 @@ func TestSeedreamInvalidInputsAreRejectedByNormalization(t *testing.T) {
 // TestGeminiChatImagesRoundTrip 覆盖，这里补结构错误的负控，并断言不同
 // 失败分支的 safe detail 可区分。
 func TestGeminiRelayMalformedResponsesFail(t *testing.T) {
-	c, err := catalog.LoadDefault()
+	c, err := loadWithGeminiChatImages(t)
 	if err != nil {
 		t.Fatal(err)
 	}

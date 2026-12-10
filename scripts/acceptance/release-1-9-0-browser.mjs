@@ -2096,7 +2096,7 @@ async function itemF612() {
  * and the server ends the reply with a line naming the model the Task actually ran.
  */
 async function purposeRunsWithoutCard(sid, picked) {
-  const recommended = 'gemini/gemini-3-pro-image/';
+  const recommended = 'gemini/gemini-nano-banana-3/';
   const [, listed] = await api('GET', '/api/v1/offerings');
   const names = new Map((listed.offerings || []).map((offering) => [offering.id, offering.model_name || '']));
   // The server's closing line (Schema chat.presentation.messages.model_used_note, zh-CN; not in the public Schema, so the fixed opening words).

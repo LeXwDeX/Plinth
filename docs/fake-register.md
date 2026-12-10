@@ -2180,6 +2180,7 @@
 - 行为：modalities [text,image] 的补全，图片是 choices[0].message.content[].image_url.url 的 data URI；文生图 JPEG、图生图 PNG，图生图多出 service_tier 与图片 token。
 - 样本：`internal/testutil/fakeupstream/gemini/images-v1/testdata/gemini-images-v1-text-to-image.candidate.json`（2026-10-29，captured，app_revision `unknown`，catalog_revision `unknown`）
 - 样本：`internal/testutil/fakeupstream/gemini/images-v1/testdata/gemini-images-v1-image-to-image.candidate.json`（2026-10-29，captured，app_revision `unknown`，catalog_revision `unknown`）
+- 备注：自 #1124 起（Gemini 3 Pro Image 下线）没有 Catalog Offering 使用 chat/completions 出图格式，这个版本只作该格式的契约夹具保留（读它的测试在自己声明的连接与 Offering 上运行，catalogtest.LoadDefaultWithGeminiChatImages）；登记状态与样本不变。
 
 #### `gemini-images-v1/errors` · error-code-and-text · real
 
@@ -2187,6 +2188,7 @@
 - 行为：缺 Key 401 与 400 invalid_text_request。
 - 样本：`internal/testutil/fakeupstream/gemini/images-v1/testdata/gemini-images-v1-text-to-image.candidate.json`（2026-10-29，captured，app_revision `unknown`，catalog_revision `unknown`）
 - 样本：`internal/testutil/fakeupstream/gemini/images-v1/testdata/gemini-images-v1-image-to-image.candidate.json`（2026-10-29，captured，app_revision `unknown`，catalog_revision `unknown`）
+- 备注：自 #1124 起（Gemini 3 Pro Image 下线）没有 Catalog Offering 使用 chat/completions 出图格式，这个版本只作该格式的契约夹具保留（读它的测试在自己声明的连接与 Offering 上运行，catalogtest.LoadDefaultWithGeminiChatImages）；登记状态与样本不变。
 
 #### `gemini-images-v1/size-table` · artifact-shape · constructed
 
@@ -2196,6 +2198,7 @@
 - 依据：https://aistudio.google.com/docs/image-generation（Image generation：宽高比与分辨率表）
 - 核对日期：2026-11-25
 - 没有真实样本的原因：样本只请求过 1K 1:1
+- 备注：自 #1124 起（Gemini 3 Pro Image 下线）没有 Catalog Offering 使用 chat/completions 出图格式，这个版本只作该格式的契约夹具保留（读它的测试在自己声明的连接与 Offering 上运行，catalogtest.LoadDefaultWithGeminiChatImages）；登记状态与样本不变。
 
 #### `gemini-images-v1/out-of-set-400` · request-validation · constructed
 
@@ -2204,6 +2207,7 @@
 - 依据：https://aistudio.google.com/docs/api-errors（Standard API error codes：invalid_request 400、out_of_range 416）
 - 核对日期：2026-11-25
 - 没有真实样本的原因：真实网关是拒绝还是静默忽略没有记录；免费探针待做
+- 备注：自 #1124 起（Gemini 3 Pro Image 下线）没有 Catalog Offering 使用 chat/completions 出图格式，这个版本只作该格式的契约夹具保留（读它的测试在自己声明的连接与 Offering 上运行，catalogtest.LoadDefaultWithGeminiChatImages）；登记状态与样本不变。
 
 #### `gemini-images-v1/fault-scenarios` · error-code-and-text · constructed
 
@@ -2212,6 +2216,7 @@
 - 依据：https://aistudio.google.com/docs/api-errors（Standard API error codes 与 Generation blocked codes）
 - 核对日期：2026-11-25
 - 没有真实样本的原因：官方 API 上没有触发过这种情况，没有已提交的样本
+- 备注：自 #1124 起（Gemini 3 Pro Image 下线）没有 Catalog Offering 使用 chat/completions 出图格式，这个版本只作该格式的契约夹具保留（读它的测试在自己声明的连接与 Offering 上运行，catalogtest.LoadDefaultWithGeminiChatImages）；登记状态与样本不变。
 
 #### `gemini-images-v1/generated-picture-byte-weight` · artifact-shape · constructed
 
@@ -2220,6 +2225,7 @@
 - 依据：2026-11-26 PROD 抽样（d68d1020）：Gemini 生成的三视图正面图 3072x5504 超过 Gemini 图生图 reference_assets 的 max_bytes 14,625,000 字节，点「继续生成」触发冻结前压缩（#276 的 Fit），约 51 秒（#629）
 - 核对日期：2026-11-26
 - 没有真实样本的原因：没有真实大图的字节样本：PROD 抽样只给出 Gemini 4K 图超过 14,625,000 字节这一量级，具体字节数由测试按需指定（fake 栈场景用 20,000,000），不是对真实上游体积的复刻；OpenAI 与即梦没有观测到的字节量级，按同一量级构造
+- 备注：自 #1124 起（Gemini 3 Pro Image 下线）没有 Catalog Offering 使用 chat/completions 出图格式，这个版本只作该格式的契约夹具保留（读它的测试在自己声明的连接与 Offering 上运行，catalogtest.LoadDefaultWithGeminiChatImages）；登记状态与样本不变。
 
 #### `gemini-images-v1/transparent-prompt-checkerboard` · artifact-shape · gap
 
@@ -2227,8 +2233,9 @@
 - 行为：提示词要求透明背景时，真实网关的图像模型不输出 alpha 通道：PNG 是 RGB（IHDR 颜色类型 2），画面里是模型画出来的灰白棋盘格，边缘有碎块。fake 对同样的提示词仍答平铺的白底 RGB 图（同样没有 alpha，但不画棋盘格），所以依赖像素内容的检查（棋盘格识别）在 fake 上看不到真实形态；依赖 alpha 通道有无的检查（inspect_image 的 alpha、简报 image_transparent）在 fake 与真实上结论一致。
 - 依据：2026-11-30 线上一次会话的只读取证：同一会话对 Gemini 图生图两次写了 transparent background，产物为 3712x4608 的 RGB PNG（IHDR 颜色类型 2），缩略图是灰白棋盘格；同会话 GPT Image 的 background=transparent 产物为 RGBA，约 70%–85% 像素 alpha=0；去背景产物为 RGBA（样本只在工作树外，未入库）（#775）
 - 核对日期：2026-11-30
-- 计划：目前没有行为依赖棋盘格的具体像素；若要给 Plinth 加棋盘格识别，先把脱敏的小尺寸样本入库，再让 fake 在提示词含透明背景时画出同样的棋盘格。
-- Issue：#775
+- 计划：无 Catalog Offering 使用 chat/completions 出图格式（#1124：Gemini 3 Pro Image 下线），不再计划；日后若又有 Offering 使用该格式再重新评估。（原计划：目前没有行为依赖棋盘格的具体像素；若要给 Plinth 加棋盘格识别，先把脱敏的小尺寸样本入库，再让 fake 在提示词含透明背景时画出同样的棋盘格。）
+- Issue：#775、#1124
+- 备注：自 #1124 起（Gemini 3 Pro Image 下线）没有 Catalog Offering 使用 chat/completions 出图格式，这个版本只作该格式的契约夹具保留（读它的测试在自己声明的连接与 Offering 上运行，catalogtest.LoadDefaultWithGeminiChatImages）；登记状态与样本不变。
 
 #### `gemini-images-v1/request-distinct-picture-bytes` · artifact-shape · constructed
 
@@ -2238,7 +2245,7 @@
 - 依据：真实上游对不同请求返回不同的图（各 Provider 的已入库真实样本都是逐次生成的新图；图片字节按 recipe 替换，不入库）
 - 核对日期：2026-11-30
 - 没有真实样本的原因：真实图片字节不入库（样本里的媒体是占位），fake 只模拟「不同请求不同字节、同一请求相同字节」这一性质，不复刻真实像素或真实上游的随机性（真实上游同一请求重发通常也会出不同的图）
-- 备注：解码后的像素仍与同尺寸的其他请求相同（见 openai-images-v1/generated-picture-pixel-entropy）：下游若解码再编码，字节会重新相同；WebP 答案（固定 1x1 夹具）不加标记。
+- 备注：解码后的像素仍与同尺寸的其他请求相同（见 openai-images-v1/generated-picture-pixel-entropy）：下游若解码再编码，字节会重新相同；WebP 答案（固定 1x1 夹具）不加标记。 自 #1124 起（Gemini 3 Pro Image 下线）没有 Catalog Offering 使用 chat/completions 出图格式，这个版本只作该格式的契约夹具保留（读它的测试在自己声明的连接与 Offering 上运行，catalogtest.LoadDefaultWithGeminiChatImages）；登记状态与样本不变。
 
 #### `gemini-images-v1/generated-picture-subject` · artifact-shape · constructed
 
@@ -2249,6 +2256,7 @@
 - 依据：inspect_image 的 delivery 清单与默认 2D 用途 concept_art（最小短边 1024，internal/catalog/default_catalog.json 的 application.chat.image_review 与 image2d_usage）：生成图须有主体、非单色、尺寸合规、无水印文字
 - 核对日期：2026-12-09
 - 没有真实样本的原因：真实图片字节不入库（样本里的媒体是占位），fake 只保证图能通过 inspect_image 的确定性检查并让对话模型认得出是一张完整的图，不复刻真实像素；是否被真实对话模型认可只能在 dev-test 用 scripts/regression/prompt-behavior-live.py 采样确认
+- 备注：自 #1124 起（Gemini 3 Pro Image 下线）没有 Catalog Offering 使用 chat/completions 出图格式，这个版本只作该格式的契约夹具保留（读它的测试在自己声明的连接与 Offering 上运行，catalogtest.LoadDefaultWithGeminiChatImages）；登记状态与样本不变。
 
 #### `gemini-images-v1/three-view-consistency-late-reject` · state-machine · gap
 
@@ -2256,8 +2264,9 @@
 - 行为：#636：PROD 观察到三视图卡片先显示「必需视图都已完成」，约 2 分钟后才被一致性检查改判不一致（rejected）。这段时序不在上游：一致性检查是 Plinth 自己在视角 SUCCEEDED 之后对视角图做的检查（internal/imageinspect、internal/threeview），fake 只供图。fake 图的主体在每个视角都相同，一致性检查总是通过，也没有办法让检查晚到。
 - 依据：2026-11-26 formal-test 真实运行观察（脱敏结构）（#636 的 fake 缺口）
 - 核对日期：2026-11-26
-- 计划：缺两样：一是 PROD 那次检查记录里触发改判的具体指标与数值（哪一项一致性阈值不过、两视角图的尺寸与主体占比），有了才能给 fake 图加按视角变化主体的确定性变体，让检查在 fake 栈上改判；二是改判晚 2 分钟的原因，按现有证据在 Plinth 侧（检查排在视角物化、缩略图或大图压缩之后），要先在 Plinth 侧定位并用 Go 单测的可注入钩子复现，不应在 fake 里加等待去模拟。
-- Issue：#636
+- 计划：无 Catalog Offering 使用 chat/completions 出图格式（#1124：Gemini 3 Pro Image 下线），不再计划；日后若又有 Offering 使用该格式再重新评估。（原计划：缺两样：一是 PROD 那次检查记录里触发改判的具体指标与数值（哪一项一致性阈值不过、两视角图的尺寸与主体占比），有了才能给 fake 图加按视角变化主体的确定性变体，让检查在 fake 栈上改判；二是改判晚 2 分钟的原因，按现有证据在 Plinth 侧（检查排在视角物化、缩略图或大图压缩之后），要先在 Plinth 侧定位并用 Go 单测的可注入钩子复现，不应在 fake 里加等待去模拟。）
+- Issue：#636、#1124
+- 备注：自 #1124 起（Gemini 3 Pro Image 下线）没有 Catalog Offering 使用 chat/completions 出图格式，这个版本只作该格式的契约夹具保留（读它的测试在自己声明的连接与 Offering 上运行，catalogtest.LoadDefaultWithGeminiChatImages）；登记状态与样本不变。
 
 #### `gemini-images-v1/image-to-image-4k-wire` · artifact-shape · gap
 
@@ -2265,8 +2274,9 @@
 - 行为：本轮 formal-test 真实调用了 Gemini 3 Pro 图生图（9:16、4K、3072×5504、约 16 MB PNG），没有做 wire 采集；gemini/images-v1 最近一次入库真实样本仍是 2026-10-29。fake 对 4K 图生图的请求与应答结构沿用旧样本与 size-table，体积靠 generated-picture-byte-weight 的填充按需撑大，像素与真实不同。
 - 依据：2026-11-26 formal-test 真实运行观察（脱敏结构）（#636 的 fake 缺口：Gemini 3 Pro 图生图 9:16 4K）
 - 核对日期：2026-11-26
-- 计划：需经当次同意做一次 4K 图生图的 wire 采集（单次、小额）：请求体里参考图的传法与尺寸/比例字段、应答里 b64 data URI 的实际字节数与 MIME、usage 与耗时；采到后入库脱敏 candidate，把 size-table 与 chat-image-shape 的 4K 行改为 real，并核对 reference_assets 的 max_bytes 14,625,000 与真实 4K 输出体积的关系。没有样本前不编造 4K 应答。
-- Issue：#636
+- 计划：无 Catalog Offering 使用 chat/completions 出图格式（#1124：Gemini 3 Pro Image 下线），不再计划；日后若又有 Offering 使用该格式再重新评估。（原计划：需经当次同意做一次 4K 图生图的 wire 采集（单次、小额）：请求体里参考图的传法与尺寸/比例字段、应答里 b64 data URI 的实际字节数与 MIME、usage 与耗时；采到后入库脱敏 candidate，把 size-table 与 chat-image-shape 的 4K 行改为 real，并核对 reference_assets 的 max_bytes 14,625,000 与真实 4K 输出体积的关系。没有样本前不编造 4K 应答。）
+- Issue：#636、#1124
+- 备注：自 #1124 起（Gemini 3 Pro Image 下线）没有 Catalog Offering 使用 chat/completions 出图格式，这个版本只作该格式的契约夹具保留（读它的测试在自己声明的连接与 Offering 上运行，catalogtest.LoadDefaultWithGeminiChatImages）；登记状态与样本不变。
 
 ### `gemini/generate-content-v1beta`
 

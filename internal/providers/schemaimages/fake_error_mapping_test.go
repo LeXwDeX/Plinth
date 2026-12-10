@@ -8,7 +8,6 @@ import (
 	"strings"
 	"testing"
 
-	"github.com/LeXwDeX/Plinth/internal/catalog"
 	"github.com/LeXwDeX/Plinth/internal/generation"
 	"github.com/LeXwDeX/Plinth/internal/providers/schemaimages"
 	"github.com/LeXwDeX/Plinth/internal/testutil/fakeupstream"
@@ -42,7 +41,7 @@ var imageConnections = []imageConnection{
 
 func declaredImageMapping(t *testing.T, connection string) *generation.ErrorMapping {
 	t.Helper()
-	product, err := catalog.LoadDefault()
+	product, err := loadWithGeminiChatImages(t)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -69,7 +68,7 @@ func startImage(t *testing.T, c imageConnection, baseURL, key string) *generatio
 // for faults a fake selects by a request header the adapter itself never sets.
 func startImageWith(t *testing.T, c imageConnection, baseURL, key string, client *http.Client) *generation.Failure {
 	t.Helper()
-	product, err := catalog.LoadDefault()
+	product, err := loadWithGeminiChatImages(t)
 	if err != nil {
 		t.Fatal(err)
 	}

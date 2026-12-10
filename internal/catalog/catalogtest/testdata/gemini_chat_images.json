@@ -1,0 +1,605 @@
+{
+  "comment": "Test-only declaration of the chat/completions Gemini image connection (gemini-images.v1) and the two Gemini 3 Pro Image Offerings that #1124 removed from the default Product Schema. The images-v1 fake and the shared adapter keep contract tests against it (catalogtest.LoadDefaultWithGeminiChatImages). Not a shipped declaration.",
+  "setting_name": "gemini_base_url",
+  "setting": {
+    "type": "string",
+    "environment": [
+      {
+        "name": "GEMINI_BASE_URL"
+      }
+    ],
+    "default": ""
+  },
+  "connection": {
+    "id": "gemini-images",
+    "display_name": "Gemini",
+    "protocol": "image-sync",
+    "adapter_key": "gemini-images.v1",
+    "base_url_setting": "gemini_base_url",
+    "api_key_setting": "gemini_api_key",
+    "request_timeout_seconds": 1800,
+    "capabilities": [
+      "text-to-image",
+      "image-to-image"
+    ],
+    "error_mapping": {
+      "http_status_ranges": [
+        {
+          "min": 401,
+          "max": 401,
+          "class": "authentication"
+        },
+        {
+          "min": 402,
+          "max": 402,
+          "class": "insufficient_balance"
+        },
+        {
+          "min": 403,
+          "max": 403,
+          "class": "upstream_denied"
+        }
+      ],
+      "upstream_code_map": {
+        "insufficient_quota": {
+          "class": "insufficient_balance"
+        },
+        "payment_required": {
+          "class": "insufficient_balance"
+        },
+        "quota_exceeded": {
+          "class": "credential_quota"
+        },
+        "failed_precondition": {
+          "class": "rejected"
+        },
+        "out_of_range": {
+          "class": "invalid_input"
+        },
+        "safety": {
+          "class": "content_rejected"
+        },
+        "recitation": {
+          "class": "content_rejected"
+        },
+        "language": {
+          "class": "content_rejected"
+        },
+        "prohibited_content": {
+          "class": "content_rejected"
+        },
+        "spii": {
+          "class": "content_rejected"
+        },
+        "blocklist": {
+          "class": "content_rejected"
+        },
+        "image_safety": {
+          "class": "content_rejected"
+        },
+        "image_prohibited_content": {
+          "class": "content_rejected"
+        },
+        "image_recitation": {
+          "class": "content_rejected"
+        },
+        "image_other": {
+          "class": "content_rejected"
+        },
+        "content_blocked": {
+          "class": "content_rejected"
+        },
+        "content_filter": {
+          "class": "content_rejected"
+        },
+        "content_policy_violation": {
+          "class": "content_rejected"
+        },
+        "no_image": {
+          "class": "upstream_unavailable",
+          "retryable": true
+        },
+        "malformed_response": {
+          "class": "upstream_unavailable",
+          "retryable": true
+        },
+        "missing_thought_signature": {
+          "class": "invalid_input"
+        }
+      },
+      "message_matchers": [
+        {
+          "contains_any": [
+            "insufficient balance",
+            "insufficient funds",
+            "account in arrears",
+            "account is in arrears"
+          ],
+          "class": "insufficient_balance"
+        }
+      ]
+    }
+  },
+  "offerings": [
+    {
+      "id": "gemini/gemini-3-pro-image/text-to-image",
+      "revision": "2026-10-16.213.1",
+      "provider_id": "gemini",
+      "provider_name": "Gemini 图片（网关）",
+      "provider_short_label": "GEMINI",
+      "provider_order": 3,
+      "model_id": "gemini-3-pro-image",
+      "model_name": "Gemini 3 Pro (高质量)",
+      "knowledge": {
+        "strengths": [
+          "多模态理解强，场景叙事和元素关系一致。",
+          "文字渲染可用，适合带说明的图。",
+          "风格与媒介范围宽。"
+        ],
+        "weaknesses": [
+          "细节密度过高时画面容易拥挤。",
+          "精细风格控制不如专门艺术模型稳定。",
+          "不能输出透明通道：提示词里写透明背景只会画出灰白棋盘格或纯色底；要透明底请先出纯色底，再去背景。"
+        ],
+        "limitations": [
+          "不提供独立反向提示词。",
+          "输出尺寸受模型档位限制。"
+        ],
+        "prompt": {
+          "language": "en",
+          "form": "descriptive",
+          "unit": "words",
+          "words_min": 30,
+          "words_max": 120,
+          "reads_text": true,
+          "negative_prompt": false
+        },
+        "reference_use": [
+          "none"
+        ],
+        "alpha_output": "none",
+        "sources": [
+          {
+            "title": "网关的 OpenAI 兼容 chat/completions 图片契约（本连接的实际上游，需登录）",
+            "url": "http://doc.model-store.ai/ai-gateway/model/api-detail?code=api-chat-completions1",
+            "checked_at": "2026-11-23"
+          },
+          {
+            "title": "Google Gemini image generation（官方契约，非本连接上游，仅作能力与错误词表参考）",
+            "url": "https://aistudio.google.com/docs/image-generation",
+            "checked_at": "2026-11-23"
+          },
+          {
+            "title": "Google Gemini API errors（错误词表）",
+            "url": "https://aistudio.google.com/docs/api-errors",
+            "checked_at": "2026-11-23"
+          }
+        ]
+      },
+      "capability": "text-to-image",
+      "adapter_key": "gemini-images.v1",
+      "enabled": true,
+      "recommended": true,
+      "estimated_credits": 6,
+      "cancellation_supported": false,
+      "idempotent_submission": false,
+      "timeout_seconds": 1800,
+      "poll_interval_seconds": 5,
+      "retry": {
+        "max_attempts": 2,
+        "initial_backoff_seconds": 1,
+        "max_backoff_seconds": 30,
+        "retryable": [
+          "rate_limited"
+        ]
+      },
+      "materialize_attempts": 5,
+      "parameters": [
+        {
+          "name": "prompt",
+          "label": "提示词",
+          "type": "text",
+          "required": true,
+          "max_length": 32000,
+          "semantic": "prompt",
+          "wire_name": "messages.0.content.0.text"
+        },
+        {
+          "name": "aspect_ratio",
+          "label": "画面比例",
+          "type": "select",
+          "options": [
+            {
+              "value": "1:1",
+              "label": "1:1"
+            },
+            {
+              "value": "2:3",
+              "label": "2:3"
+            },
+            {
+              "value": "3:2",
+              "label": "3:2"
+            },
+            {
+              "value": "3:4",
+              "label": "3:4"
+            },
+            {
+              "value": "4:3",
+              "label": "4:3"
+            },
+            {
+              "value": "4:5",
+              "label": "4:5"
+            },
+            {
+              "value": "5:4",
+              "label": "5:4"
+            },
+            {
+              "value": "9:16",
+              "label": "9:16"
+            },
+            {
+              "value": "16:9",
+              "label": "16:9"
+            },
+            {
+              "value": "21:9",
+              "label": "21:9"
+            }
+          ],
+          "presentation": {
+            "surface": "canvas",
+            "control": "select"
+          },
+          "wire_name": "eca_image_config.aspect_ratio",
+          "semantic": "output-size",
+          "default": "1:1",
+          "description": "生成画面比例；模型按像素对齐输出，实际边长以生成图片为准。"
+        },
+        {
+          "name": "image_size",
+          "label": "输出分辨率",
+          "type": "select",
+          "options": [
+            {
+              "value": "1K",
+              "label": "1K"
+            },
+            {
+              "value": "2K",
+              "label": "2K"
+            },
+            {
+              "value": "4K",
+              "label": "4K"
+            }
+          ],
+          "presentation": {
+            "surface": "readonly",
+            "control": "select"
+          },
+          "wire_name": "eca_image_config.image_size",
+          "default": "4K",
+          "description": "默认建议为最高分辨率档位 4K，实际宽高随画面比例变化。",
+          "adjustment_policy": "advised",
+          "adjustment_reason": "默认值优先保证生成质量和完整交付，不建议更改。Agent 可按需求说明理由并调整合法取值；必需格式、参数组合和交付要求仍须满足。"
+        }
+      ],
+      "outputs": [
+        {
+          "role": "image",
+          "minimum": 1,
+          "media_types": [
+            "image/*"
+          ],
+          "max_bytes": 52428800
+        }
+      ],
+      "asset_hosts": [],
+      "provider_options": {
+        "endpoint": "chat/completions",
+        "request_template": {
+          "model": "$model",
+          "messages": [
+            {
+              "role": "user",
+              "content": [
+                {
+                  "type": "text"
+                }
+              ]
+            }
+          ],
+          "modalities": [
+            "text",
+            "image"
+          ],
+          "stream": false
+        },
+        "response": {
+          "images_path": "choices.*.message.content.*.image_url",
+          "base64_field": "url",
+          "role": "image",
+          "default_media_type": "image/png",
+          "finish_reason_path": "choices.*.finish_reason",
+          "prompt_feedback_path": "promptFeedback.blockReason"
+        },
+        "auth_header": "Authorization",
+        "auth_prefix": "Bearer ",
+        "max_response_bytes": 268435456
+      },
+      "default": false,
+      "domain": "image",
+      "display_order": 7,
+      "capability_order": 0
+    },
+    {
+      "id": "gemini/gemini-3-pro-image/image-to-image",
+      "revision": "2026-10-16.213.1",
+      "provider_id": "gemini",
+      "provider_name": "Gemini 图片（网关）",
+      "provider_short_label": "GEMINI",
+      "model_id": "gemini-3-pro-image",
+      "model_name": "Gemini 3 Pro (高质量)",
+      "knowledge": {
+        "strengths": [
+          "多图参考下的角色与场景一致性好。",
+          "自然语言编辑指令理解好，适合逐步修改。",
+          "场景延展和元素替换自然。"
+        ],
+        "weaknesses": [
+          "精细局部修改可能需要多轮。",
+          "连续编辑偶有风格漂移。",
+          "不能输出透明通道：提示词里写透明背景只会画出灰白棋盘格或纯色底；要透明底请先出纯色底，再去背景。"
+        ],
+        "limitations": [
+          "不提供独立反向提示词。",
+          "参考图数量有上限。"
+        ],
+        "prompt": {
+          "language": "en",
+          "form": "descriptive",
+          "unit": "words",
+          "words_min": 30,
+          "words_max": 120,
+          "reads_text": true,
+          "negative_prompt": false
+        },
+        "reference_use": [
+          "identity",
+          "composition",
+          "style"
+        ],
+        "alpha_output": "none",
+        "sources": [
+          {
+            "title": "网关的 OpenAI 兼容 chat/completions 图片契约（本连接的实际上游，需登录）",
+            "url": "http://doc.model-store.ai/ai-gateway/model/api-detail?code=api-chat-completions1",
+            "checked_at": "2026-11-23"
+          },
+          {
+            "title": "Google Gemini image generation（官方契约，非本连接上游，仅作能力与错误词表参考）",
+            "url": "https://aistudio.google.com/docs/image-generation",
+            "checked_at": "2026-11-23"
+          },
+          {
+            "title": "Google Gemini API errors（错误词表）",
+            "url": "https://aistudio.google.com/docs/api-errors",
+            "checked_at": "2026-11-23"
+          }
+        ]
+      },
+      "capability": "image-to-image",
+      "adapter_key": "gemini-images.v1",
+      "enabled": true,
+      "recommended": true,
+      "estimated_credits": 6,
+      "cancellation_supported": false,
+      "idempotent_submission": false,
+      "timeout_seconds": 1800,
+      "poll_interval_seconds": 5,
+      "retry": {
+        "max_attempts": 2,
+        "initial_backoff_seconds": 1,
+        "max_backoff_seconds": 30,
+        "retryable": [
+          "rate_limited"
+        ]
+      },
+      "materialize_attempts": 5,
+      "parameters": [
+        {
+          "name": "prompt",
+          "label": "提示词",
+          "type": "text",
+          "required": true,
+          "max_length": 32000,
+          "semantic": "prompt",
+          "wire_name": "messages.0.content.0.text"
+        },
+        {
+          "name": "reference_assets",
+          "label": "参考图",
+          "type": "asset-array",
+          "required": true,
+          "min_items": 1,
+          "max_items": 14,
+          "media_types": [
+            "image/*"
+          ],
+          "max_bytes": 14625000,
+          "max_total_encoded_bytes": 19500000,
+          "alpha_flatten": {
+            "background_color": "#ffffff",
+            "max_pixels": 20000000
+          },
+          "semantic": "reference-image",
+          "wire_name": "messages.0.content.[]",
+          "wire_template": {
+            "type": "image_url",
+            "image_url": {
+              "url": "$data_uri"
+            }
+          }
+        },
+        {
+          "name": "aspect_ratio",
+          "label": "画面比例",
+          "type": "select",
+          "options": [
+            {
+              "value": "1:1",
+              "label": "1:1"
+            },
+            {
+              "value": "2:3",
+              "label": "2:3"
+            },
+            {
+              "value": "3:2",
+              "label": "3:2"
+            },
+            {
+              "value": "3:4",
+              "label": "3:4"
+            },
+            {
+              "value": "4:3",
+              "label": "4:3"
+            },
+            {
+              "value": "4:5",
+              "label": "4:5"
+            },
+            {
+              "value": "5:4",
+              "label": "5:4"
+            },
+            {
+              "value": "9:16",
+              "label": "9:16"
+            },
+            {
+              "value": "16:9",
+              "label": "16:9"
+            },
+            {
+              "value": "21:9",
+              "label": "21:9"
+            }
+          ],
+          "presentation": {
+            "surface": "canvas",
+            "control": "select"
+          },
+          "wire_name": "eca_image_config.aspect_ratio",
+          "semantic": "output-size",
+          "default": "1:1",
+          "description": "生成画面比例；模型按像素对齐输出，实际边长以生成图片为准。"
+        },
+        {
+          "name": "image_size",
+          "label": "输出分辨率",
+          "type": "select",
+          "options": [
+            {
+              "value": "1K",
+              "label": "1K"
+            },
+            {
+              "value": "2K",
+              "label": "2K"
+            },
+            {
+              "value": "4K",
+              "label": "4K"
+            }
+          ],
+          "presentation": {
+            "surface": "readonly",
+            "control": "select"
+          },
+          "wire_name": "eca_image_config.image_size",
+          "default": "4K",
+          "description": "默认建议为最高分辨率档位 4K，实际宽高随画面比例变化。",
+          "adjustment_policy": "advised",
+          "adjustment_reason": "默认值优先保证生成质量和完整交付，不建议更改。Agent 可按需求说明理由并调整合法取值；必需格式、参数组合和交付要求仍须满足。"
+        }
+      ],
+      "outputs": [
+        {
+          "role": "image",
+          "minimum": 1,
+          "media_types": [
+            "image/*"
+          ],
+          "max_bytes": 52428800
+        }
+      ],
+      "asset_hosts": [],
+      "provider_options": {
+        "endpoint": "chat/completions",
+        "request_template": {
+          "model": "$model",
+          "messages": [
+            {
+              "role": "user",
+              "content": [
+                {
+                  "type": "text"
+                }
+              ]
+            }
+          ],
+          "modalities": [
+            "text",
+            "image"
+          ],
+          "stream": false
+        },
+        "response": {
+          "images_path": "choices.*.message.content.*.image_url",
+          "base64_field": "url",
+          "role": "image",
+          "default_media_type": "image/png",
+          "finish_reason_path": "choices.*.finish_reason",
+          "prompt_feedback_path": "promptFeedback.blockReason"
+        },
+        "auth_header": "Authorization",
+        "auth_prefix": "Bearer ",
+        "max_response_bytes": 268435456
+      },
+      "default": false,
+      "domain": "image",
+      "display_order": 7,
+      "capability_order": 1
+    }
+  ],
+  "legacy_model": {
+    "model_id": "gemini-3-pro-image",
+    "provider_key": "gemini",
+    "recommended": true
+  },
+  "offering_texts_en": {
+    "不能输出透明通道：提示词里写透明背景只会画出灰白棋盘格或纯色底；要透明底请先出纯色底，再去背景。": "Cannot output an alpha channel: asking for a transparent background in the prompt only draws a grey-and-white checkerboard or a flat colour. For a transparent background, generate on a plain solid colour first, then remove the background.",
+    "Gemini 3 Pro (高质量)": "Gemini 3 Pro (High quality)",
+    "Google Gemini API errors（错误词表）": "Google Gemini API errors (error vocabulary)",
+    "Google Gemini image generation（官方契约，非本连接上游，仅作能力与错误词表参考）": "Google Gemini image generation (official contract; not this connection's upstream, referenced for capabilities and error vocabulary only)",
+    "网关的 OpenAI 兼容 chat/completions 图片契约（本连接的实际上游，需登录）": "The gateway's OpenAI-compatible chat/completions image contract (this connection's actual upstream, login required)",
+    "默认建议为最高分辨率档位 4K，实际宽高随画面比例变化。": "The default is the highest resolution tier, 4K; the actual width and height vary with the aspect ratio.",
+    "场景延展和元素替换自然。": "Extends scenes and replaces elements naturally.",
+    "多图参考下的角色与场景一致性好。": "Good character and scene consistency across multiple references.",
+    "多模态理解强，场景叙事和元素关系一致。": "Strong multimodal understanding with coherent scene narrative and element relations.",
+    "文字渲染可用，适合带说明的图。": "Readable text rendering, suited to annotated images.",
+    "精细局部修改可能需要多轮。": "Fine local edits may take several rounds.",
+    "精细风格控制不如专门艺术模型稳定。": "Fine style control is less stable than dedicated art models.",
+    "细节密度过高时画面容易拥挤。": "Too much detail density can make the image crowded.",
+    "自然语言编辑指令理解好，适合逐步修改。": "Understands natural-language editing instructions for step-by-step changes.",
+    "输出尺寸受模型档位限制。": "Output size is limited by the model tier.",
+    "连续编辑偶有风格漂移。": "Consecutive edits occasionally drift in style.",
+    "风格与媒介范围宽。": "Wide style and medium range."
+  }
+}

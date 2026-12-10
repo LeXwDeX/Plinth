@@ -93,7 +93,7 @@ func newCheckpointHarnessWithCatalog(
 	registry := providers.NewRegistry()
 	for _, key := range []string{
 		"openai-images.v1",
-		"gemini-images.v1",
+		"gemini-generate-content.v1beta",
 		"meshy.v2",
 		"tripo.v3",
 		"matting.v1",

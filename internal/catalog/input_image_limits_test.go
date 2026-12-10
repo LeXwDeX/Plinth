@@ -26,7 +26,7 @@ func TestReferenceImageLimitsFollowOfficialLimits(t *testing.T) {
 		{"openai/gpt-image-2/image-to-image", 52428800, 0, nil},
 		{"jimeng/seedream-5-5/image-to-image", 30_000_000, 0,
 			&schema.ImageInputConstraint{MinWidth: 15, MinHeight: 15, MaxPixels: 36_000_000, MaxAspectRatio: 16}},
-		{"gemini/gemini-3-pro-image/image-to-image", 14_625_000, 19_500_000, nil},
+		{"gemini/gemini-nano-banana-3/image-to-image", 14_625_000, 19_500_000, nil},
 		{"meshy/nano-banana-pro/image-to-image", 20_000_000, 0, nil},
 		{"meshy/nano-banana-2/image-to-image", 20_000_000, 0, nil},
 		{"meshy/meshy-7/image-to-3d", 20_000_000, 0, nil},
@@ -50,7 +50,7 @@ func TestReferenceImageLimitsFollowOfficialLimits(t *testing.T) {
 		}
 	}
 	// #1119: Nano Banana 3 sends the stored bytes as inlineData, whose official
-	// MIME set has no GIF; it keeps Pro's size limits and takes only the types
+	// MIME set has no GIF; it keeps the size limits the removed Pro had (#1124) and takes only the types
 	// the platform can hand it unchanged or flatten (PNG, JPEG, WebP).
 	nanoBanana3, found := c.Get("gemini/gemini-nano-banana-3/image-to-image")
 	if !found {
@@ -105,7 +105,7 @@ func TestInputImageLimitsRejectInvalidDeclarations(t *testing.T) {
 			inputAssets(doc)["messages"].(map[string]any)["compression_insufficient_template"] = "too large"
 		},
 		"total below one image": func(doc map[string]any) {
-			reference(doc, "gemini/gemini-3-pro-image/image-to-image")["max_total_encoded_bytes"] = 1000
+			reference(doc, "gemini/gemini-nano-banana-3/image-to-image")["max_total_encoded_bytes"] = 1000
 		},
 		"aspect ratio below one": func(doc map[string]any) {
 			reference(doc, "jimeng/seedream-5-5/image-to-image")["image_input"].(map[string]any)["max_aspect_ratio"] = 0.5

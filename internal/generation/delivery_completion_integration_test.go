@@ -385,7 +385,7 @@ func secondSchemaModule(t *testing.T, h *harness) *generation.Module {
 	}
 	registry := providers.NewRegistry()
 	adapter := sixFormatFixtureAdapter{next: mock.New()}
-	for _, key := range []string{"openai-images.v1", "gemini-images.v1", "meshy.v2", "tripo.v3", "matting.v1"} {
+	for _, key := range []string{"openai-images.v1", "gemini-generate-content.v1beta", "meshy.v2", "tripo.v3", "matting.v1"} {
 		if err := registry.Register(key, adapter); err != nil {
 			t.Fatal(err)
 		}

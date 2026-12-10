@@ -47,7 +47,7 @@ func newWorkspaceModelHarness(t *testing.T) *workspaceModelHarness {
 	gateway := capabilityGateway{&fakeGateway{
 		tasks: []generation.Task{{ID: "sketch-task", State: generation.TaskSucceeded, Progress: 100}},
 	}}
-	for _, model := range []string{"gemini/gemini-3-pro-image", "meshy/nano-banana-pro", "meshy/nano-banana-2"} {
+	for _, model := range []string{"gemini/gemini-nano-banana-3", "meshy/nano-banana-pro", "meshy/nano-banana-2"} {
 		for _, capability := range []generation.Capability{generation.TextToImage, generation.ImageToImage} {
 			offering, ok := product.Get(generation.OfferingID(model + "/" + string(capability)))
 			if !ok {
@@ -151,7 +151,7 @@ func TestAWorkspaceValueThePurposeDoesNotRecommendDoesNotStopTheCall(t *testing.
 				h := newWorkspaceModelHarness(t)
 				tool := h.tool(t, name)
 				executor := h.executor(t)
-				want := generation.OfferingID("gemini/gemini-3-pro-image/" + string(capability))
+				want := generation.OfferingID("gemini/gemini-nano-banana-3/" + string(capability))
 				// The task the gateway reports back carries the Offering it ran.
 				recommended, ok := h.product.Get(want)
 				if !ok {
@@ -189,7 +189,7 @@ func TestTheDefault2DPurposeIsReportedAsInferred(t *testing.T) {
 	h := newWorkspaceModelHarness(t)
 	tool := h.tool(t, "refine_image")
 	executor := h.executor(t)
-	want := generation.OfferingID("gemini/gemini-3-pro-image/" + string(generation.TextToImage))
+	want := generation.OfferingID("gemini/gemini-nano-banana-3/" + string(generation.TextToImage))
 	recommended, ok := h.product.Get(want)
 	if !ok {
 		t.Fatalf("default catalog lacks %s", want)
