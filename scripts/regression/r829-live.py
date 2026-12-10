@@ -160,8 +160,16 @@ def figures_in(text, amounts, labels=()):
     """([figure with a unit], [bare figure]) of the card amounts that `text` names. A figure counts as with a unit when a
     credit word, a currency sign or one of the card's own unit labels sits next to it; other matches are bare. Markdown
     marks are dropped first, as `sentences` does: `**12** 积分`, `` `12` 积分 `` and 12**积分** name a figure with a unit.
-    A run of marks between two digits stays (2*6 and 2**6 are not the figure 26)."""
-    text = re.sub(r"(?<![\d*_`#>])[*_`#>]+|[*_`#>]+(?![\d*_`#>])", "", text or "")
+    A run of marks between two digits stays (2*6 and 2**6 are not the figure 26); one between a figure and an ASCII
+    letter becomes a space, so **12**credits keeps its figure and unit instead of reading as the word 12credits."""
+
+    def drop(match):
+        source, start, end = match.string, match.start(), match.end()
+        joined = start > 0 and end < len(source) and source[start - 1].isascii() and source[start - 1].isalnum() \
+            and source[end].isascii() and source[end].isalnum()
+        return " " if joined else ""
+
+    text = re.sub(r"(?<![\d*_`#>])[*_`#>]+|[*_`#>]+(?![\d*_`#>])", drop, text or "")
     unit_after = FIGURE_UNIT
     extra = [re.escape(label) for label in labels if label]
     if extra:
@@ -594,11 +602,13 @@ def run_denied(live, report, tag, state, samples):
         time.sleep(2)
     time.sleep(QUIET_SECONDS)  # a late Agent turn after the denial would show here
     # The Agent may open a new direction card after the denial, also in that late turn: its option titles are collected
-    # only now, after the quiet wait, with those seen before.
-    labels = sorted(set(labels) | set(choice_labels(live.messages(session)[judged_from:], live.pending_choices(session))))
+    # only now, after the quiet wait, with those seen before. The session is read once, so the titles, the judged text and
+    # the direction-card flag all come from the same messages.
+    settled = live.messages(session)
+    labels = sorted(set(labels) | set(choice_labels(settled[judged_from:], live.pending_choices(session))))
     # The other cards were declined too: their server messages are neither the judged denial nor the Agent's words.
     others = {SERVER_MESSAGE_PREFIX + str(other["request_id"]) for other in cards[1:] if other.get("request_id")} - ids
-    messages = [message for message in live.messages(session)[before:] if message.get("id") not in others]
+    messages = [message for message in settled[before:] if message.get("id") not in others]
     server_texts, agent_texts = split_denied_messages(messages, ids)
     server = text_facts("\n".join(server_texts), amounts, unit_labels, labels) if server_texts else None
     agent_text = text_after(snapshot, "\n".join(agent_texts)) if agent_texts else ""
@@ -615,7 +625,7 @@ def run_denied(live, report, tag, state, samples):
         print(f"INFO: [{tag}] agent reply {facts_line(agent)}", flush=True)
     judged = server or agent
     samples.append({"facts": judged, "agent_facts": agent, "server": server is not None, "agent": agent is not None, "in_turn": running,
-                    "direction_card": bool(choice_calls(live.messages(session)[judged_from:]))})
+                    "direction_card": bool(choice_calls(settled[judged_from:]))})
     for item, ok, detail in judge_denied(server, agent):
         report.check(f"[{tag}] {item}", ok, detail)
 
