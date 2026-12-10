@@ -757,8 +757,10 @@ func (e *Executor) threeViewModel(command chat.ToolCommand) (generation.Offering
 			// The displayed value is "the person's explicit choice" only when
 			// the session holds that lock for it; the selector also shows the
 			// workspace default, which the person did not pick (#1128).
+			// The lock is matched by the same rule the generation tool uses
+			// for it (chat.ModelNameMatches), "provider/model" included.
 			source := "default"
-			if explicit != "" && (explicit == offering.ModelID || explicit == string(offering.ID)) {
+			if chat.ModelNameMatches(offering, explicit) {
 				source = "user"
 			}
 			return offering, &chat.ModelUse{Model: threeViewModelName(offering), Source: source}

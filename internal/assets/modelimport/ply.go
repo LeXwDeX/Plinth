@@ -180,8 +180,10 @@ func plyHeaderEnd(raw []byte) (lineStart, dataStart int) {
 
 // plyHeaderEndSlack is the room past the header length limit that the search
 // for the "end_header" line may use: the text itself, the blanks after it and
-// its line break. A line padded with more blanks than that is over the limit
-// anyway.
+// its line break. An "end_header" line that starts within the limit but is
+// padded with more blanks than that, in a file longer than the window, is
+// refused as over the limit (limit_work) rather than searched further: the
+// search stays bounded.
 const plyHeaderEndSlack = 256
 
 // plyHeaderEndWithin is plyHeaderEnd looking only at the first window bytes of
