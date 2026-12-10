@@ -3,6 +3,7 @@ package catalog
 import (
 	"bytes"
 	"encoding/json"
+	"slices"
 	"testing"
 
 	"github.com/LeXwDeX/Plinth/internal/schema"
@@ -47,6 +48,19 @@ func TestReferenceImageLimitsFollowOfficialLimits(t *testing.T) {
 		if (test.input == nil) != (parameter.ImageInput == nil) || (test.input != nil && *test.input != *parameter.ImageInput) {
 			t.Fatalf("%s: image_input = %+v", test.offering, parameter.ImageInput)
 		}
+	}
+	// #1119: Nano Banana 3 sends the stored bytes as inlineData, whose official
+	// MIME set has no GIF; it keeps Pro's size limits and takes only the types
+	// the platform can hand it unchanged or flatten (PNG, JPEG, WebP).
+	nanoBanana3, found := c.Get("gemini/gemini-nano-banana-3/image-to-image")
+	if !found {
+		t.Fatal("gemini/gemini-nano-banana-3/image-to-image missing")
+	}
+	reference := specialParameter(t, nanoBanana3, "reference_assets")
+	if reference.MaxBytes != 14_625_000 || reference.MaxTotalEncodedBytes != 19_500_000 ||
+		!slices.Equal(reference.MediaTypes, []string{"image/png", "image/jpeg", "image/webp"}) {
+		t.Fatalf("nano banana 3 reference: max_bytes=%d total=%d media_types=%v",
+			reference.MaxBytes, reference.MaxTotalEncodedBytes, reference.MediaTypes)
 	}
 	runtime := c.Application().Runtime.InputAssets
 	if runtime.GeneratedReferenceMaxBytes <= runtime.UploadMaxBytes {

@@ -27878,7 +27878,9 @@
           "min_items": 1,
           "max_items": 14,
           "media_types": [
-            "image/*"
+            "image/png",
+            "image/jpeg",
+            "image/webp"
           ],
           "max_bytes": 14625000,
           "max_total_encoded_bytes": 19500000,

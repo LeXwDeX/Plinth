@@ -192,6 +192,19 @@ func TestOutOfContractRequestsAreRefused(t *testing.T) {
 	if status, _, answer := generate(f, noType); status != http.StatusBadRequest {
 		t.Errorf("mimeType refused: %d %v", status, answer)
 	}
+	// Only the documented inline image types are read: a GIF reference is refused.
+	gif := editBody(1, nil)
+	gif["contents"].([]any)[0].(map[string]any)["parts"].([]any)[1] = map[string]any{"inlineData": map[string]any{"mimeType": "image/gif", "data": "AAAA"}}
+	if status, _, answer := generate(f, gif); status != http.StatusBadRequest || testkit.Field(t, answer, "error", "code") != "invalid_request" {
+		t.Errorf("image/gif refused: %d %v", status, answer)
+	}
+	for _, mediaType := range []string{"image/png", "image/webp", "image/heic", "image/heif"} {
+		ok := editBody(1, nil)
+		ok["contents"].([]any)[0].(map[string]any)["parts"].([]any)[1] = map[string]any{"inlineData": map[string]any{"mimeType": mediaType, "data": "AAAA"}}
+		if status, _, answer := generate(f, ok); status != http.StatusOK {
+			t.Errorf("%s accepted: %d %v", mediaType, status, answer)
+		}
+	}
 }
 
 // The key is x-goog-api-key: a bearer header alone (what the chat/completions

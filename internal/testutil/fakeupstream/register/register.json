@@ -5810,11 +5810,15 @@
       ],
       "category": "request-validation",
       "status": "constructed",
-      "behavior": "超出官方集合的 aspectRatio、imageSize（含小写 1k）、非字符串值、超过 14 张参考图、缺 mimeType 或 data、非 base64、responseModalities 不含 IMAGE 一律 400 invalid_request；非本模型或非 generateContent 的路径 404 not_found。",
+      "behavior": "超出官方集合的 aspectRatio、imageSize（含小写 1k）、非字符串值、超过 14 张参考图、缺 mimeType 或 data、mimeType 不在 image/png、image/jpeg、image/webp、image/heic、image/heif 之内（如 image/gif）、非 base64、responseModalities 不含 IMAGE 一律 400 invalid_request；非本模型或非 generateContent 的路径 404 not_found。",
       "basis": [
         {
           "source": "https://aistudio.google.com/docs/image-generation?generate-content=true",
           "section": "请求参数、参考图上限 14 张与 imageSize 取值（大写 K）"
+        },
+        {
+          "source": "https://aistudio.google.com/docs/image-understanding",
+          "section": "Supported image formats（内联图 MIME 类型 image/png、image/jpeg、image/webp、image/heic、image/heif；图片生成页的图生图一节指向此页）"
         },
         {
           "source": "https://aistudio.google.com/docs/api-errors",

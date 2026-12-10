@@ -2297,8 +2297,9 @@
 #### `gemini-generate-content-v1beta/request-validation` · request-validation · constructed
 
 - 端点：`POST /models/{model}`
-- 行为：超出官方集合的 aspectRatio、imageSize（含小写 1k）、非字符串值、超过 14 张参考图、缺 mimeType 或 data、非 base64、responseModalities 不含 IMAGE 一律 400 invalid_request；非本模型或非 generateContent 的路径 404 not_found。
+- 行为：超出官方集合的 aspectRatio、imageSize（含小写 1k）、非字符串值、超过 14 张参考图、缺 mimeType 或 data、mimeType 不在 image/png、image/jpeg、image/webp、image/heic、image/heif 之内（如 image/gif）、非 base64、responseModalities 不含 IMAGE 一律 400 invalid_request；非本模型或非 generateContent 的路径 404 not_found。
 - 依据：https://aistudio.google.com/docs/image-generation?generate-content=true（请求参数、参考图上限 14 张与 imageSize 取值（大写 K））
+- 依据：https://aistudio.google.com/docs/image-understanding（Supported image formats（内联图 MIME 类型 image/png、image/jpeg、image/webp、image/heic、image/heif；图片生成页的图生图一节指向此页））
 - 依据：https://aistudio.google.com/docs/api-errors（invalid_request、not_found）
 - 核对日期：2026-12-10
 - 没有真实样本的原因：没有对网关做过会被拒绝的否定探测（被拒不计费，但本轮未发起）；网关实际是拒绝还是忽略这些值未验证
