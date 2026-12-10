@@ -318,13 +318,32 @@ func (executor *Executor) chooseOffering(
 // Offering default, in chat.ResolveModel's order, the same layers refine_image
 // uses. The result is empty when no Offering can take the call; the caller
 // words that refusal. It is a shell over chooseOffering so the Skill tool stops
-// carrying a second, weaker selection rule.
-func (executor *Executor) ChooseThreeViewModel(command chat.ToolCommand) (generation.Offering, string) {
+// carrying a second, weaker selection rule. The second result is the model line
+// the finished group adds to the reply, who chose included (#810, #1104): the
+// three-view tool declares no model_choice result key, so it cannot ask
+// modelUseOf; it is nil exactly when the Offering is empty.
+func (executor *Executor) ChooseThreeViewModel(command chat.ToolCommand) (generation.Offering, *chat.ModelUse) {
 	choice, _ := executor.chooseOffering(command, generation.ImageToImage, nil, modelInput{}, "")
-	if choice.Offering.ID != "" {
-		return choice.Offering, choice.Source
+	if choice.Offering.ID == "" {
+		return generation.Offering{}, nil
 	}
-	return generation.Offering{}, ""
+	use := &chat.ModelUse{Model: OfferingModelName(choice.Offering), Source: choice.Source}
+	if choice.Source == "profile" {
+		if profile, found := executor.purposeOf(command); found {
+			use.Profile, use.Inferred = profile.Label, executor.purposeInferred(command, profile)
+		}
+	}
+	return choice.Offering, use
+}
+
+// purposeInferred reports whether the purpose that recommended the model is the
+// Schema's default one standing in for a brief that names none (#810). The 2D
+// default purpose is not marked on the profile (#381 keeps its model choice), so
+// an image step asks the resolver whether the brief named it: it runs on the
+// default purpose's advice, not on a purpose the person chose.
+func (executor *Executor) purposeInferred(command chat.ToolCommand, profile purposeProfile) bool {
+	return profile.Default || (toolDomain(command) == string(generation.DomainImage) &&
+		executor.purposeParameters().Image2DDefaultIsInferred(command.Options.ProductionBrief))
 }
 
 // purposeRecommendation is the production purpose of the call's workspace
@@ -639,14 +658,8 @@ func (executor *Executor) modelChoiceOf(command chat.ToolCommand, offering gener
 	}
 	if chosen, profile, found := executor.profileOffering(command, offering.Capability, modelInputOf(command, offering, input)); found &&
 		chosen.ID == offering.ID {
-		// The 2D default purpose is not marked on the profile (#381 keeps its
-		// model choice), so the reply's line asks the resolver whether the
-		// brief named it: an image step under a brief with no image_use runs
-		// on the default purpose's advice, not on a purpose the person chose.
-		inferred := profile.Default || (toolDomain(command) == string(generation.DomainImage) &&
-			executor.purposeParameters().Image2DDefaultIsInferred(command.Options.ProductionBrief))
 		return &modelChoice{Source: "profile", Profile: profile.ID, Reason: profile.Reason,
-			ProfileLabel: profile.Label, Inferred: inferred}
+			ProfileLabel: profile.Label, Inferred: executor.purposeInferred(command, profile)}
 	}
 	// A tool with no model argument that follows the user model runs the
 	// workspace picker's value (selectOffering): that value chose the step. A

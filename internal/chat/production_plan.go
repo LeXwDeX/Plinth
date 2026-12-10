@@ -723,7 +723,10 @@ func (policy *ProductionPlanPolicy) stepOfferingFor(command ToolCommand, capabil
 		Profile:     profile.ID,
 		Reason:      profile.Reason,
 		Fits:        planStepFits(command, domain),
-		Default:     policy.sourceProviderDefault(capability, sourceProvider),
+		// The execution passes the frozen mask's test as SupportsMask too, which
+		// is what the default layer filters by (#1104).
+		SupportsMask: planStepMaskBinding(command, domain, capability),
+		Default:      policy.sourceProviderDefault(capability, sourceProvider),
 	})
 	if resolution.Conflict != nil {
 		return generation.Offering{}, false, planModelRefusal(capability, domain, lock, pinned, resolution.Conflict)
@@ -742,6 +745,21 @@ func planStepFits(command ToolCommand, domain string) func(generation.Offering) 
 		return nil
 	}
 	return OfferingBindsMask
+}
+
+// planStepMaskBinding is the mask test of a step the executor runs through a
+// tool that binds the turn's frozen selection mask (refine_image: the image
+// generation capabilities, not background removal), so the quote resolves with
+// the same SupportsMask the execution does (#1104). A mask is all-or-nothing:
+// the lock, the Agent's model and the default layer then skip or refuse an
+// Offering that cannot bind it, instead of quoting a unit the step will not run
+// on. Nil when the turn has no mask or the step does not bind one.
+func planStepMaskBinding(command ToolCommand, domain, capability string) func(generation.Offering) bool {
+	switch generation.Capability(capability) {
+	case generation.ImageToImage, generation.TextToImage:
+		return planStepFits(command, domain)
+	}
+	return nil
 }
 
 // followsSourceProvider reports a capability whose service follows the

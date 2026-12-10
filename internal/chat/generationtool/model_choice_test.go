@@ -873,15 +873,15 @@ func TestChooseThreeViewModelFollowsTheLockThePurposeAndTheDefault(t *testing.T)
 		"another named one":  imageTestBrief("concept_art"),
 		"an undeclared name": imageTestBrief("undeclared_purpose"),
 	} {
-		choice, source := executor.ChooseThreeViewModel(threeViewCommand(brief, gptImage, ""))
-		if choice.ID != proImage || source != "profile" {
-			t.Fatalf("%s: choice = %s (%s), want the recommended model %s", name, choice.ID, source, proImage)
+		choice, use := executor.ChooseThreeViewModel(threeViewCommand(brief, gptImage, ""))
+		if choice.ID != proImage || use == nil || use.Source != "profile" {
+			t.Fatalf("%s: choice = %s (%+v), want the recommended model %s", name, choice.ID, use, proImage)
 		}
 	}
 	// The person's own session lock outranks the purpose.
-	choice, source := executor.ChooseThreeViewModel(threeViewCommand(chat.ProductionBrief{}, proImage, gptImage))
-	if choice.ID != gptImage || source != "user" {
-		t.Fatalf("locked choice = %s (%s), want the locked model %s", choice.ID, source, gptImage)
+	choice, use := executor.ChooseThreeViewModel(threeViewCommand(chat.ProductionBrief{}, proImage, gptImage))
+	if choice.ID != gptImage || use == nil || use.Source != "user" {
+		t.Fatalf("locked choice = %s (%+v), want the locked model %s", choice.ID, use, gptImage)
 	}
 	// A purpose that recommends an unavailable model falls to the next layer.
 	unavailable := imageTestExecutor(&choiceTestGateway{
@@ -903,6 +903,9 @@ func TestChooseThreeViewModelFollowsTheLockThePurposeAndTheDefault(t *testing.T)
 	choice, _ = unavailable.ChooseThreeViewModel(threeViewCommand(chat.ProductionBrief{}, proImage, gptImage))
 	if choice.ID != "" {
 		t.Fatalf("unavailable locked model = %s, want a refusal", choice.ID)
+	}
+	if _, use := unavailable.ChooseThreeViewModel(threeViewCommand(chat.ProductionBrief{}, proImage, gptImage)); use != nil {
+		t.Fatalf("a refusal carries no model line: %+v", use)
 	}
 }
 
@@ -993,5 +996,52 @@ func TestModelChoiceOfNamesTheLockForItsFamilysShape(t *testing.T) {
 	command.Options.ExplicitModel3D = "meshy-7.1"
 	if choice := executor.modelChoiceOf(command, multiview, json.RawMessage(`{}`)); choice == nil || choice.Source != "user" {
 		t.Fatalf("family choice = %+v, want the person's lock", choice)
+	}
+}
+
+// #1104 (#1084 review): the three-view tool reports the model line of its
+// finished group, who chose included: the purpose's display name and whether
+// the Schema's default purpose stood in, the person's lock, the Offering default.
+func TestChooseThreeViewModelReportsTheModelLine1104(t *testing.T) {
+	const (
+		proImage = "meshy/nano-banana-pro/image-to-image"
+		gptImage = "openai/gpt-image-2/image-to-image"
+	)
+	usage := imageTestUsage()
+	for index := range usage.Profiles {
+		usage.Profiles[index].RecommendedOfferings = map[string][]string{shapeImageToImage: {proImage}}
+	}
+	offerings := []generation.Offering{
+		imageTestOffering(proImage, string(generation.ImageToImage)),
+		imageTestOffering(gptImage, string(generation.ImageToImage)),
+	}
+	executor := imageTestExecutor(&choiceTestGateway{offerings: offerings})
+	executor.chat.Image2DUsage = usage
+	threeView := func(brief chat.ProductionBrief, locked string) chat.ToolCommand {
+		command := imageTestCommand(brief, gptImage, locked, "")
+		command.Tool.Name, command.Tool.ModelArgument = "create_three_view", ""
+		return command
+	}
+	for name, test := range map[string]struct {
+		command chat.ToolCommand
+		want    chat.ModelUse
+	}{
+		"a purpose the person named": {threeView(imageTestBrief("illustration"), ""),
+			chat.ModelUse{Model: "nano-banana-pro", Source: "profile", Profile: "角色立绘"}},
+		"the default purpose standing in for none": {threeView(chat.ProductionBrief{}, ""),
+			chat.ModelUse{Model: "nano-banana-pro", Source: "profile", Profile: "概念设定图", Inferred: true}},
+		"the person's lock": {threeView(imageTestBrief("illustration"), gptImage),
+			chat.ModelUse{Model: "gpt-image-2", Source: "user"}},
+	} {
+		offering, use := executor.ChooseThreeViewModel(test.command)
+		if offering.ID == "" || use == nil || *use != test.want {
+			t.Fatalf("%s: offering = %s, model line = %+v, want %+v", name, offering.ID, use, test.want)
+		}
+	}
+	// No purpose recommends anything: the Offering's default ran.
+	plain := imageTestExecutor(&choiceTestGateway{offerings: offerings})
+	offering, use := plain.ChooseThreeViewModel(threeView(chat.ProductionBrief{}, ""))
+	if offering.ID == "" || use == nil || use.Source != "default" || use.Profile != "" {
+		t.Fatalf("default: offering = %s, model line = %+v", offering.ID, use)
 	}
 }
