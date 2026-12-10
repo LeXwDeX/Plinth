@@ -334,7 +334,7 @@ gh release create v1.9.5 --title v1.9.5 --verify-tag
 谷歌出图只剩 Nano Banana 3，连接 `gemini-native` 的地址只读 `GEMINI_NATIVE_BASE_URL`（网关根地址，不带 `/v1`；`GEMINI_API_KEY` 不变）。缺它时连接不注册，Nano Banana 3 显示不可用，概念设定与立绘的首推随之不可用，而 Pro 已从 Catalog 删除，不会回退。每次发布含这一变更的版本，在目标环境（`dev-test`、`prod` 预准备）做下面三项，结果记在发布 Issue 的评论里：
 
 1. 目标环境的运行环境文件已有 `GEMINI_NATIVE_BASE_URL`（只读核对变量是否存在，不记录值）；`GEMINI_BASE_URL` 可保留，Catalog 不再声明，启动忽略。
-2. 发布后的启动日志没有 `connection=gemini-native` 的「Provider 连接缺少地址，未启用」告警。
+2. 发布后的启动日志没有「Provider 连接缺少地址，未启用」告警带 `"connection":"gemini-native"` 的行（服务日志是 JSON，按 `"connection":"gemini-native"` 检索，不要按 `connection=gemini-native` 检索）。
 3. `/api/v1/offerings` 里 `gemini/gemini-nano-banana-3/{text-to-image,image-to-image}` 为 `available: true`，且没有 `gemini/gemini-3-pro-image/*`（`/api/v1/schema` 不含 Offering 列表与运行时可用性，不能用来核对这一项）。
 
 fake 形态下栈把该变量指向 fake，不需要这项核对；它只针对真实形态的环境。
