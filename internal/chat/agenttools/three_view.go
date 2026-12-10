@@ -1063,7 +1063,13 @@ func (e *Executor) continueThreeView(ctx context.Context, command chat.ToolComma
 	content := strings.NewReplacer("{run}", run.ID, "{views}", e.threeViewViewLabels(result),
 		"{group}", run.ID, "{model_source}", e.threeView.ModelSourceStepKey,
 		"{checklist}", e.threeViewChecklist(result)).Replace(messages.AgentCompleted)
-	return chat.ToolResult{AgentContent: content, Pictures: pictures, ModelUse: e.threeViewModelUse(command, run)}, nil
+	// A group whose every view the person replaced with a picture of their own
+	// ran on no model, so it names none (#1104).
+	var modelUse *chat.ModelUse
+	if threeViewGenerated(result.Group) {
+		modelUse = e.threeViewModelUse(command, run)
+	}
+	return chat.ToolResult{AgentContent: content, Pictures: pictures, ModelUse: modelUse}, nil
 }
 
 // fillThreeViewReasons fills {reasons} in a continuation reason's own text. A

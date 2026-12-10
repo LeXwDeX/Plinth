@@ -54,6 +54,33 @@ func maskQuoteService(store chat.ProductionPlanStore, offerings []generation.Off
 	return service
 }
 
+// #1104 review: a plan step that makes a new picture (text-to-image, no tool
+// named) is no edit of the masked picture. No text-to-image Offering binds a
+// mask, so quoting it with the mask test refused the whole plan on a canvas
+// turn; it is quoted on the Catalog default, as before.
+func TestAPlanTextToImageStepIsQuotedOnAMaskTurn1104(t *testing.T) {
+	textToImage := generation.Offering{ID: "vendor/plain/text-to-image", Revision: "v1", ProviderID: "vendor",
+		ModelID: "plain-model", ModelName: "plain-model", Capability: generation.TextToImage, Domain: generation.DomainImage,
+		Enabled: true, Default: true, EstimatedCredits: 4, Parameters: []generation.Parameter{
+			{Name: "prompt", Type: "string", Semantic: generation.SemanticPrompt},
+		}}
+	offerings := append(maskQuoteOfferings(), textToImage)
+	store := &recordingProductionPlans{}
+	service := maskQuoteService(store, offerings, shippedBudgetSchema(t))
+	command := planCommand(`{"title":"重绘并出新图","steps":[{"capability":"image-to-image","purpose":"重画选区"},
+		{"capability":"text-to-image","purpose":"新概念图"}],"budgets":[{"unit":"legacy.credits","amount":30}]}`)
+	command.Options = chat.TurnOptions{CreativeDomain: string(generation.DomainImage),
+		SelectionMask: &chat.SelectionMask{MaskAssetID: "mask"}}
+	result, err := service.ProposeProductionPlan(context.Background(), command)
+	if err != nil || result.Error != "" || len(store.plans) != 1 {
+		t.Fatalf("proposal = %+v err=%v stored=%d", result, err, len(store.plans))
+	}
+	steps := store.plans[0].Steps
+	if len(steps) != 2 || steps[0].Estimate != budget.Legacy(9) || steps[1].Estimate != budget.Legacy(4) {
+		t.Fatalf("the plan quoted %+v, want the masked image-to-image (9) and the text-to-image default (4)", steps)
+	}
+}
+
 func TestAPlanQuoteFollowsTheExecutionToAMaskCapableDefault1104(t *testing.T) {
 	const plainID, maskedID = "vendor/plain/image-to-image", "vendor/masked/image-to-image"
 	for _, test := range []struct {
