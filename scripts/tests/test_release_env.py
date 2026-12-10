@@ -1628,7 +1628,7 @@ class ProviderKeysTest(unittest.TestCase):
                                         ("400", self.FIXTURE_KEY, "\udcff")):
                 (root / "production/runtime.env").write_bytes(
                     (f"LLM_API_KEY={self.FIXTURE_KEY}\nGEMINI_API_KEY={gemini}\nOPENAI_API_KEY={self.FIXTURE_KEY}\n"
-                     f"GEMINI_BASE_URL=https://{host}:8443/v1\nOPENAI_BASE_URL=http://{host}/v1\n{extra}\n")
+                     f"GEMINI_NATIVE_BASE_URL=https://{host}:8443\nOPENAI_BASE_URL=http://{host}/v1\n{extra}\n")
                     .encode("utf-8", "surrogateescape"))
 
                 def local_ssh(*args, input=None, timeout=120, stub=stub):

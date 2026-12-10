@@ -6,19 +6,24 @@
 #
 # It reads <release root>/production/runtime.env. A connection of CONNECTIONS is enabled when its key
 # is set and it has a base URL (its own variable, or the documented default: OpenAI images use the
-# official URL when OPENAI_BASE_URL is empty; Gemini images have none, so without GEMINI_BASE_URL the
-# product does not register them, docs/provider-configuration.md). A connection that is not enabled
+# official URL when OPENAI_BASE_URL is empty; Gemini images (Nano Banana 3, native generateContent)
+# have none, so without GEMINI_NATIVE_BASE_URL the product does not register them, and a leftover
+# GEMINI_BASE_URL is not read, docs/provider-configuration.md). A connection that is not enabled
 # is listed (NOT-ENABLED, not_enabled=...) and neither compared nor probed. Every enabled key must
 # equal the chat key LLM_API_KEY, which is then required.
 #
 # Each enabled connection gets an unbilled contrast probe on the endpoint the product itself calls
 # (the httpjson join: the base URL without its trailing slash, "/", the Offering endpoint;
-# Authorization: Bearer <key>, as the Catalog declares): a POST with the empty JSON body {}, first
+# the key in the header the Catalog declares for that connection: "Authorization: Bearer" for OpenAI
+# images, "x-goog-api-key" for the Gemini native v1beta path, whose base URL is the gateway root
+# without /v1): a POST with the empty JSON body {}, first
 # with the fixed decoy key below (not any real key), then with the key under test. The gateways
 # authenticate before they read the body (checked read-only on dev-test on 2026-11-29: decoy 401,
 # chat key 400), so only "decoy 401/403 and key 400/422" passes; key 401/403 is gateway-rejected
 # (403 fails closed), no HTTP answer is probe-unreachable, and every other combination (a 200 for an
 # empty body, 3xx, 404, 405, 429, 5xx, a decoy that is let through, a timeout) is probe-inconclusive.
+# The native v1beta route has not been probed live (#1122): the same table applies to it, and a gateway
+# that answers it differently shows as probe-inconclusive, never as a pass.
 # An empty body names no model and no prompt, so nothing is generated or billed. The key reaches
 # curl only through its stdin config (-K -), never its argv; curl reads no ~/.curlrc (-q), follows
 # no redirect and uses no proxy (--noproxy '*').
@@ -50,11 +55,13 @@
 set -u
 
 CHAT_KEY=LLM_API_KEY
-# "<key variable>|<base URL variable>|<default base URL>|<endpoint of the Offering>". GPT images read
-# OPENAI_API_KEY (Catalog openai-images, api_key_setting openai_api_key); GPT_API_KEY is the second chat
-# connection of LLM_CONNECTIONS and is not an image key. None of the four has a deprecated alias.
-CONNECTIONS=("GEMINI_API_KEY|GEMINI_BASE_URL||chat/completions"
-  "OPENAI_API_KEY|OPENAI_BASE_URL|https://api.openai.com/v1|images/generations")
+# "<key variable>|<base URL variable>|<default base URL>|<endpoint of the Offering>|<key header prefix>".
+# Gemini is the Catalog's gemini-native connection (Nano Banana 3, #1119/#1124): GEMINI_API_KEY with
+# GEMINI_NATIVE_BASE_URL, no default. GPT images read OPENAI_API_KEY (Catalog openai-images,
+# api_key_setting openai_api_key); GPT_API_KEY is the second chat connection of LLM_CONNECTIONS and is
+# not an image key. None of the four variables has a deprecated alias.
+CONNECTIONS=("GEMINI_API_KEY|GEMINI_NATIVE_BASE_URL||v1beta/models/gemini-nano-banana-3:generateContent|x-goog-api-key: "
+  "OPENAI_API_KEY|OPENAI_BASE_URL|https://api.openai.com/v1|images/generations|Authorization: Bearer ")
 DECOY=plinth-provider-keys-decoy-not-a-key
 CURL=curl
 [ "${PROVIDER_KEYS_TEST:-}" != 1 ] || CURL=${PROVIDER_KEYS_CURL:-curl}
@@ -91,7 +98,7 @@ if operation == "scan":  # rest: the chat key variable, then the connections
     found = values(read(path))
     on, off = [], []
     for item in connections:
-        key, base, default, _ = item.split("|")
+        key, base, default, _, _ = item.split("|")
         (on if value(found, key) and (value(found, base).strip() or default) else off).append(key)
     missing = [chat] if on and not value(found, chat) else []
     differ = [key for key in on if not missing and value(found, key) != value(found, chat)]
@@ -101,12 +108,12 @@ if operation == "scan":  # rest: the chat key variable, then the connections
     print("DIFFER " + " ".join(differ))
 elif operation == "probe":  # rest: key variable ("-" = the decoy), connection; a curl config on stdout
     key, connection = rest
-    _, base, default, endpoint = connection.split("|")
+    _, base, default, endpoint, header = connection.split("|")
     found = values(read(path))
     def quoted(text):
         return '"' + text.replace("\\", "\\\\").replace('"', '\\"') + '"'
     print("url = " + quoted((value(found, base).strip() or default).rstrip("/") + "/" + endpoint))
-    print("header = " + quoted("Authorization: Bearer " + (DECOY if key == "-" else value(found, key))))
+    print("header = " + quoted(header + (DECOY if key == "-" else value(found, key))))
 elif operation == "align":  # rest: the "<target>:<source>" pairs to rewrite
     # Exit 3: nothing was replaced and no backup is left. Exit 4: replaced, then interrupted.
     pairs = dict(item.split(":") for item in rest)

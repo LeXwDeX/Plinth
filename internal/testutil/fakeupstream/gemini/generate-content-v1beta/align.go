@@ -8,8 +8,9 @@ import (
 // alignment CLI sends the key as "Authorization: Bearer", while this API takes
 // x-goog-api-key, so only the unauthenticated probe can run through it; the
 // real behaviour was recorded by hand on 2026-12-10 (the committed samples:
-// the 1K text-to-image and image-to-image probes, then the 2K 3:4 and 4K 1:1
-// text-to-image cells) and the rest is constructed from the official pages
+// the 1K text-to-image and image-to-image probes, then the 2K 3:4 and the 4K
+// 1:1, 16:9 and 3:4 text-to-image cells and the 4K 1:1 image-to-image cell)
+// and the rest is constructed from the official pages
 // (see the register).
 func Profile() align.Profile {
 	return align.Profile{

@@ -5,12 +5,14 @@ import (
 )
 
 // OfficialBase names the real upstream the fake is aligned with: the
-// OpenAI-compatible /v1 gateway the dev-test stack's GEMINI_BASE_URL points at
-// (its address lives only in the stack's runtime environment, never in the
-// repository). Plinth appends chat/completions to it.
+// OpenAI-compatible /v1 gateway the dev-test stack's GEMINI_BASE_URL pointed at
+// before #1124 (its address lives only in the stack's runtime environment, never
+// in the repository). Plinth appends chat/completions to it. Since #1124 no
+// Catalog Offering uses this format: the fake is a contract fixture only.
 const OfficialBase = "dev-test OpenAI-compatible Gemini image gateway /v1"
 
-// Model is the image model the Catalog's Gemini Offerings send.
+// Model is the image model the removed Gemini 3 Pro Image Offerings sent (the
+// fixture Offerings of catalogtest.LoadDefaultWithGeminiChatImages still do).
 const Model = "gemini-3-pro-image"
 
 func requestBody(content []any) map[string]any {
