@@ -3,6 +3,8 @@ package geminigeneratecontentv1beta
 import (
 	"bytes"
 	"encoding/base64"
+	"encoding/json"
+	"fmt"
 	"image"
 	_ "image/jpeg"
 	"net/http"
@@ -366,6 +368,9 @@ func TestDriftFakeResponsesMatchTheRealSamples(t *testing.T) {
 	f := newFixture(t)
 	checked := map[string]bool{}
 	for _, exchange := range samples.Find(sampleKey, "") {
+		if exchange.Metadata.Scenario != baseScenario {
+			continue // the hi-res cells have their own test
+		}
 		request, name := textBody("a cube", nil), "text success"
 		if strings.Contains(string(exchange.Request.Body.JSON), `"inlineData"`) {
 			request, name = editBody(1, map[string]any{"aspectRatio": "16:9", "imageSize": "1K"}), "edit success"
@@ -381,6 +386,71 @@ func TestDriftFakeResponsesMatchTheRealSamples(t *testing.T) {
 	for _, want := range []string{"text success", "edit success"} {
 		if !checked[want] {
 			t.Errorf("the samples have no %s exchange to compare", want)
+		}
+	}
+}
+
+// The gateway answered the 4K 1:1 and the 2K 3:4 cells for real (2026-12-10):
+// one picture part without a thought part, the picture sizes read from the JPEG
+// headers (4096x4096, 1752x2336) and the image tokens of the official price
+// table (3780, 1680). The fake replays each sample's own request and must
+// answer the same cell: the same envelope shape, the recorded picture size and
+// the recorded image tokens.
+func TestFakeAnswersTheRealHiResCellsLikeTheGateway(t *testing.T) {
+	samples, err := fakeupstream.LoadSamples(sampleFS, sampleFiles...)
+	if err != nil {
+		t.Fatal(err)
+	}
+	f := newFixture(t)
+	type cell struct {
+		width, height int
+		tokens        float64
+	}
+	want := map[string]cell{"1:1/4K": {4096, 4096, 3780}, "3:4/2K": {1752, 2336, 1680}}
+	seen := map[string]bool{}
+	for _, exchange := range samples.Find(sampleKey, "") {
+		if exchange.Metadata.Scenario != hiResScenario {
+			continue
+		}
+		var request map[string]any
+		if err := json.Unmarshal(exchange.Request.Body.JSON, &request); err != nil {
+			t.Fatal(err)
+		}
+		imageConfig, _ := testkit.Field(t, request, "generationConfig", "imageConfig").(map[string]any)
+		name := fmt.Sprintf("%v/%v", imageConfig["aspectRatio"], imageConfig["imageSize"])
+		cellWant, ok := want[name]
+		if !ok {
+			t.Fatalf("sample cell %s is not in this test's table", name)
+		}
+		status, _, raw := f.Raw("POST", modelPath, "", request, "x-goog-api-key", key)
+		if status != http.StatusOK {
+			t.Fatalf("%s: %d %s", name, status, raw)
+		}
+		stripped := bytes.ReplaceAll(raw, []byte(`,"thoughtSignature":"`+FixedThoughtSignature+`"`), nil)
+		testkit.AssertSameShape(t, name, exchange.Response.Body.JSON, stripped)
+		var body map[string]any
+		if err := json.Unmarshal(raw, &body); err != nil {
+			t.Fatal(err)
+		}
+		if parts, _ := testkit.Field(t, body, "candidates", 0, "content", "parts").([]any); len(parts) != 1 {
+			t.Errorf("%s: %d parts, the gateway answered one picture part and no thought part", name, len(parts))
+		}
+		if config, format, _ := decode(t, body); format != "jpeg" || config.Width != cellWant.width || config.Height != cellWant.height {
+			t.Errorf("%s: %s %dx%d, the gateway drew jpeg %dx%d", name, format, config.Width, config.Height, cellWant.width, cellWant.height)
+		}
+		var sample map[string]any
+		if err := json.Unmarshal(exchange.Response.Body.JSON, &sample); err != nil {
+			t.Fatal(err)
+		}
+		recorded := testkit.Field(t, sample, "usageMetadata", "candidatesTokensDetails", 0, "tokenCount")
+		if recorded != cellWant.tokens || testkit.Field(t, body, "usageMetadata", "candidatesTokensDetails", 0, "tokenCount") != recorded {
+			t.Errorf("%s: image tokens fake %v, sample %v, want %v", name, testkit.Field(t, body, "usageMetadata", "candidatesTokensDetails", 0, "tokenCount"), recorded, cellWant.tokens)
+		}
+		seen[name] = true
+	}
+	for name := range want {
+		if !seen[name] {
+			t.Errorf("the samples hold no %s exchange", name)
 		}
 	}
 }

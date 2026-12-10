@@ -108,6 +108,8 @@ func TestNanoBanana3OfferingsDeliverThePictureAtTheOfficialSize(t *testing.T) {
 		{"1:1 1K", nativeT2I, `{"prompt":"a cube","image_size":"1K"}`, nil, 1024, 1024},
 		{"16:9 2K", nativeT2I, `{"prompt":"a cube","aspect_ratio":"16:9","image_size":"2K"}`, nil, 2720, 1530},
 		{"3:4 1K", nativeT2I, `{"prompt":"a cube","aspect_ratio":"3:4","image_size":"1K"}`, nil, 864, 1152},
+		// The 3:4 2K cell is one the gateway answered for real (1752x2336, 2026-12-10).
+		{"3:4 2K", nativeT2I, `{"prompt":"a cube","aspect_ratio":"3:4","image_size":"2K"}`, nil, 1752, 2336},
 		{"21:9 4K", nativeT2I, `{"prompt":"a cube","aspect_ratio":"21:9"}`, nil, 6122, 2624},
 		{"edit 16:9 1K", nativeI2I, `{"prompt":"edit","reference_assets":["ref","ref"],"aspect_ratio":"16:9","image_size":"1K"}`, edit, 1344, 756},
 	} {

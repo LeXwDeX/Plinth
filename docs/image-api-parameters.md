@@ -95,7 +95,7 @@ GPT Image 2 文生图和图生图、Seedream 4.5、Meshy Nano Banana Pro/2 已�
 
 - 连接 `gemini-native`（`gemini-generate-content.v1beta`，`image-sync` 协议），地址变量 `GEMINI_NATIVE_BASE_URL` 填网关根地址（不带 `/v1`，Plinth 自己追加 `v1beta/models/<模型>:generateContent`），与 Pro 共用 `GEMINI_API_KEY`。它不是 `GEMINI_BASE_URL` 去掉 `/v1` 的派生值：Catalog 校验禁止别名借用其他连接的规范变量，没有例外。没设时该连接不注册，Nano Banana 3 显示为不可用，Pro 不受影响。
 - 请求：`contents[0].parts[0].text` 是提示词，参考图以 `{"inlineData":{"mimeType","data"}}` 追加到同一 `parts`（Offering 只收 PNG、JPEG、WebP：官方内联图只认 PNG、JPEG、WebP、HEIC、HEIF，平台铺底解不了 HEIC/HEIF，GIF 等其他类型在提交前拒绝）；`generationConfig.responseModalities` 固定 `["TEXT","IMAGE"]`，`generationConfig.imageConfig` 放 `aspectRatio` 与 `imageSize`（大写 K）。应答图在 `candidates.*.content.parts.*.inlineData`（`data` 为 base64，`mimeType` 为 `image/jpeg`）；`finishReason`（如 `IMAGE_SAFETY`）与 `promptFeedback.blockReason` 读成内容拒绝，其余错误走连接声明的 `error_mapping`。
-- 已验证（2026-12-10，一次文生图、一次图生图，脱敏样本在 `internal/testutil/fakeupstream/gemini/generate-content-v1beta/testdata/`）：请求形态与应答键集；1:1 的 1K 出 1024×1024、16:9 的 1K 出 1344×756 的 JPEG。其余像素格、2K 与 4K 是否被网关真实产出、缺 key 与错误请求的原生应答、是否返回思考图（官方指南称可能先返回至多两张 `part.thought` 中间图）都没有验证，fake 按官方文档构造并在登记表标 `constructed` 或 `gap`。
+- 已验证（2026-12-10，1K 文生图与图生图各一次，另补采 2K 3:4 与 4K 1:1 文生图各一次，脱敏样本在 `internal/testutil/fakeupstream/gemini/generate-content-v1beta/testdata/`）：请求形态与应答键集；1:1 的 1K 出 1024×1024、16:9 的 1K 出 1344×756、3:4 的 2K 出 1752×2336、1:1 的 4K 出 4096×4096 的 JPEG（均为单个图片部件，IMAGE token 1K 1120、2K 1680、4K 3780，与官方价格表一致）。其余比例格的 2K、4K 是否按档产出、8K、缺 key 与错误请求的原生应答、是否返回思考图（官方指南称可能先返回至多两张 `part.thought` 中间图；四份真实响应都没有思考图，只能说网关默认没返回）都没有验证，fake 按官方文档构造并在登记表标 `constructed` 或 `gap`。
 - 官方文档（2026-12-10 核对）：像素表含 14 种比例与 1K/2K/4K/8K；参考图上限 14 张；建议超时不少于 300 秒（Offering 沿用 1800 秒）；`imageConfig.background` 与 8K 平台不开放。
 
 ## 旧模型名兼容
