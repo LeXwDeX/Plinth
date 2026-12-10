@@ -9,11 +9,11 @@ import (
 )
 
 // TestGeminiOfferingsDeclareChatImageContract 校验目录里**全部** Google 图片
-// Offering 的图像契约与尺寸字段映射，按 adapter_key 分两种格式：
-// gemini-images.v1 是网关的 OpenAI 兼容 chat/completions（Gemini 3 Pro），
-// gemini-generate-content.v1beta 是 Google 原生 generateContent（Nano Banana 3，
-// #1119）。模型清单从目录派生：新增或移除 Google 图片身份时契约自动跟随，不在
-// 测试里另抄一份模型名；出现第三种 adapter_key 时测试失败，须先补它的契约。
+// Offering 的图像契约与尺寸字段映射：目前只有 gemini-generate-content.v1beta，
+// 即 Google 原生 generateContent（Nano Banana 3，#1119）。网关 OpenAI 兼容
+// chat/completions 的 gemini-images.v1（Gemini 3 Pro）随 #1124 从目录移除，
+// 适配器代码与 fake 作为格式夹具保留，目录里再出现它或任何别的 adapter_key
+// 都使测试失败，须先补契约。模型清单从目录派生，不在测试里另抄模型名。
 func TestGeminiOfferingsDeclareChatImageContract(t *testing.T) {
 	c, err := catalog.LoadDefault()
 	if err != nil {
@@ -36,16 +36,6 @@ func TestGeminiOfferingsDeclareChatImageContract(t *testing.T) {
 				fields[parameter.Name] = parameter.WireName
 			}
 			switch offering.AdapterKey {
-			case "gemini-images.v1":
-				if opts["endpoint"] != "chat/completions" ||
-					opts["auth_header"] != "Authorization" ||
-					opts["auth_prefix"] != "Bearer " {
-					t.Fatalf("wire contract: %s", offering.ProviderOptions)
-				}
-				if fields["aspect_ratio"] != "eca_image_config.aspect_ratio" ||
-					fields["image_size"] != "eca_image_config.image_size" {
-					t.Fatalf("dimensions missing: %#v", fields)
-				}
 			case "gemini-generate-content.v1beta":
 				// The model rides in the path and the key in x-goog-api-key, never
 				// in a bearer header (the Offering's own header wins over the
@@ -67,7 +57,7 @@ func TestGeminiOfferingsDeclareChatImageContract(t *testing.T) {
 			}
 		}
 	}
-	if checked["gemini-images.v1"] == 0 || checked["gemini-generate-content.v1beta"] != 2 {
+	if len(checked) != 1 || checked["gemini-generate-content.v1beta"] != 2 {
 		t.Fatalf("目录中的 Google 图片 Offering 数量不对: %v", checked)
 	}
 }

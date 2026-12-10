@@ -353,7 +353,7 @@ func TestLoadConfigAcceptsExistingNextProviderEnvironment(t *testing.T) {
 	for _, key := range []string{
 		"OPENAI_BASE_URL",
 		"OPENAI_API_KEY",
-		"GEMINI_BASE_URL",
+		"GEMINI_NATIVE_BASE_URL",
 		"GEMINI_API_KEY",
 		"MESHY_BASE_URL",
 		"TRIPO_BASE_URL",
@@ -379,30 +379,30 @@ func TestLoadConfigAcceptsExistingNextProviderEnvironment(t *testing.T) {
 		t.Fatal(err)
 	}
 	providerSettings := map[string]string{
-		"openai_base_url":  config.RuntimeSettings["openai_base_url"],
-		"openai_api_key":   config.RuntimeSettings["openai_api_key"],
-		"gemini_base_url":  config.RuntimeSettings["gemini_base_url"],
-		"gemini_api_key":   config.RuntimeSettings["gemini_api_key"],
-		"meshy_base_url":   config.RuntimeSettings["meshy_base_url"],
-		"meshy_api_key":    config.RuntimeSettings["meshy_api_key"],
-		"tripo_base_url":   config.RuntimeSettings["tripo_base_url"],
-		"tripo_api_key":    config.RuntimeSettings["tripo_api_key"],
-		"matting_base_url": config.RuntimeSettings["matting_base_url"],
-		"matting_api_key":  config.RuntimeSettings["matting_api_key"],
+		"openai_base_url":        config.RuntimeSettings["openai_base_url"],
+		"openai_api_key":         config.RuntimeSettings["openai_api_key"],
+		"gemini_native_base_url": config.RuntimeSettings["gemini_native_base_url"],
+		"gemini_api_key":         config.RuntimeSettings["gemini_api_key"],
+		"meshy_base_url":         config.RuntimeSettings["meshy_base_url"],
+		"meshy_api_key":          config.RuntimeSettings["meshy_api_key"],
+		"tripo_base_url":         config.RuntimeSettings["tripo_base_url"],
+		"tripo_api_key":          config.RuntimeSettings["tripo_api_key"],
+		"matting_base_url":       config.RuntimeSettings["matting_base_url"],
+		"matting_api_key":        config.RuntimeSettings["matting_api_key"],
 	}
 	wantProviderSettings := map[string]string{
 		// #252: the Agent's LLM_BASE_URL redirects no image Provider and the
-		// Agent's key enables none; an empty GEMINI_BASE_URL has no default.
-		"openai_base_url":  "https://api.openai.com/v1",
-		"openai_api_key":   "",
-		"gemini_base_url":  "",
-		"gemini_api_key":   "",
-		"meshy_base_url":   "https://meshy.test/",
-		"meshy_api_key":    "meshy-key",
-		"tripo_base_url":   "https://tripo.test/v2/openapi/",
-		"tripo_api_key":    "tripo-key",
-		"matting_base_url": "http://matting.test:8001/",
-		"matting_api_key":  "matting-token",
+		// Agent's key enables none; an empty GEMINI_NATIVE_BASE_URL has no default.
+		"openai_base_url":        "https://api.openai.com/v1",
+		"openai_api_key":         "",
+		"gemini_native_base_url": "",
+		"gemini_api_key":         "",
+		"meshy_base_url":         "https://meshy.test/",
+		"meshy_api_key":          "meshy-key",
+		"tripo_base_url":         "https://tripo.test/v2/openapi/",
+		"tripo_api_key":          "tripo-key",
+		"matting_base_url":       "http://matting.test:8001/",
+		"matting_api_key":        "matting-token",
 	}
 	for name, want := range wantProviderSettings {
 		if providerSettings[name] != want {

@@ -89,7 +89,7 @@ func TestMockChatAgentRunsHTTPTaskAndSSEToCompletion(t *testing.T) {
 		// The session has no brief, so the default 2D purpose applies and its
 		// first recommendation is the model the workspace picker must show:
 		// a different pick makes the Agent ask before switching (#103 C1).
-		`{"content":"configured picture request","ai_model":"gemini-3-pro-image","creative_domain":"image"}`,
+		`{"content":"configured picture request","ai_model":"gemini-nano-banana-3","creative_domain":"image"}`,
 	)
 	if send.Code != http.StatusAccepted {
 		t.Fatalf("send status=%d body=%s", send.Code, send.Body)

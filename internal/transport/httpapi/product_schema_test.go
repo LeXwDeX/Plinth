@@ -6,6 +6,7 @@ import (
 	"net/http"
 	"net/http/httptest"
 	"slices"
+	"strings"
 	"testing"
 
 	"github.com/LeXwDeX/Plinth/internal/catalog"
@@ -284,7 +285,74 @@ func TestOfferingsProjectionNamesTheCountParameterOfCountPricedOfferings(t *test
 	if units["openai/gpt-image-2/text-to-image"] != "n" {
 		t.Fatalf("gpt-image-2 unit parameter = %q, want n (units = %#v)", units["openai/gpt-image-2/text-to-image"], units)
 	}
-	if units["gemini/gemini-3-pro-image/text-to-image"] != "" {
+	if units["gemini/gemini-nano-banana-3/text-to-image"] != "" {
 		t.Fatalf("a per-request Offering must not name a unit parameter: %#v", units)
+	}
+}
+
+// #1124: the removed Gemini 3 Pro Image is in no public list, and the public
+// schema still carries its retirement entry, so the frontend moves a saved pick
+// of it to Nano Banana 3 (the same entry the server uses for a turn's picks).
+func TestPublicSchemaDropsGemini3ProImageAndKeepsItsRetirement(t *testing.T) {
+	t.Parallel()
+	_, handler, _ := newHTTPHarness(t)
+
+	schemaResponse := httptest.NewRecorder()
+	handler.ServeHTTP(schemaResponse, httptest.NewRequest(http.MethodGet, "/api/v1/schema", nil))
+	if schemaResponse.Code != http.StatusOK {
+		t.Fatalf("schema status = %d, body = %s", schemaResponse.Code, schemaResponse.Body.String())
+	}
+	var schemaBody struct {
+		Schema struct {
+			Runtime struct {
+				Frontend struct {
+					Retired []struct {
+						ProviderID string `json:"provider_id"`
+						ModelID    string `json:"model_id"`
+						ModelName  string `json:"model_name"`
+						Successor  string `json:"successor_model_id"`
+					} `json:"retired_generation_models"`
+				} `json:"frontend"`
+			} `json:"runtime"`
+		} `json:"schema"`
+	}
+	if err := json.Unmarshal(schemaResponse.Body.Bytes(), &schemaBody); err != nil {
+		t.Fatal(err)
+	}
+	moved := false
+	for _, entry := range schemaBody.Schema.Runtime.Frontend.Retired {
+		if entry.ModelID == "gemini-3-pro-image" {
+			moved = entry.ProviderID == "gemini" && entry.Successor == "gemini-nano-banana-3" && entry.ModelName == "Gemini 3 Pro (高质量)"
+		}
+	}
+	if !moved {
+		t.Fatalf("the public schema lacks the Gemini 3 Pro Image retirement: %+v", schemaBody.Schema.Runtime.Frontend.Retired)
+	}
+
+	for _, capability := range []string{"text-to-image", "image-to-image"} {
+		response := httptest.NewRecorder()
+		handler.ServeHTTP(response, httptest.NewRequest(http.MethodGet, "/api/v1/offerings?capability="+capability, nil))
+		if response.Code != http.StatusOK {
+			t.Fatalf("%s offerings status = %d", capability, response.Code)
+		}
+		var body struct {
+			Offerings []struct {
+				ID      string `json:"id"`
+				ModelID string `json:"model_id"`
+			} `json:"offerings"`
+		}
+		if err := json.Unmarshal(response.Body.Bytes(), &body); err != nil {
+			t.Fatal(err)
+		}
+		nanoBanana3 := false
+		for _, offering := range body.Offerings {
+			if offering.ModelID == "gemini-3-pro-image" || strings.Contains(offering.ID, "gemini-3-pro-image") {
+				t.Fatalf("%s: the removed model is still listed: %s", capability, offering.ID)
+			}
+			nanoBanana3 = nanoBanana3 || offering.ID == "gemini/gemini-nano-banana-3/"+capability
+		}
+		if !nanoBanana3 {
+			t.Fatalf("%s: Nano Banana 3 is not listed", capability)
+		}
 	}
 }

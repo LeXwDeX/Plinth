@@ -128,7 +128,7 @@ describe('unsaved edits are one shared truth and are saved for the Offering they
     vi.useFakeTimers();
     runtime.put.mockResolvedValueOnce({ size: 1024 });
     render('s1', gpt).setValue('size', 1024);
-    render('s1', seedream); render('s1', 'gemini/gemini-3-pro-image/text-to-image');
+    render('s1', seedream); render('s1', 'gemini/gemini-nano-banana-3/text-to-image');
     expect(runtime.put).not.toHaveBeenCalled();
     await vi.advanceTimersByTimeAsync(schema.runtime.frontend.harness_save_debounce_milliseconds || 500);
     expect(runtime.put).toHaveBeenCalledWith('s1', { size: 1024 }, undefined, gpt);

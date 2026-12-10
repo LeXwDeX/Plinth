@@ -21,11 +21,10 @@ func TestAlphaFlattenDeclaredOnlyWhereTransparencyIsUnverified(t *testing.T) {
 	keepTransparent := white
 	keepTransparent.KeepWhen = []schema.ParameterCondition{{Parameter: "background", Operator: "equals", Value: json.RawMessage(`"transparent"`)}}
 	flattened := map[string]schema.AlphaFlatten{
-		"meshy/nano-banana-pro/image-to-image":     white,
-		"meshy/nano-banana-2/image-to-image":       white,
-		"gemini/gemini-3-pro-image/image-to-image": white,
-		// #1119: the native generateContent Offering keeps the same flatten: the
-		// gateway's handling of transparent inline images is not verified.
+		"meshy/nano-banana-pro/image-to-image": white,
+		"meshy/nano-banana-2/image-to-image":   white,
+		// #1119: the native generateContent Offering flattens: the gateway's
+		// handling of transparent inline images is not verified.
 		"gemini/gemini-nano-banana-3/image-to-image": white,
 		"jimeng/seedream-5-5/image-to-image":         white,
 		"openai/gpt-image-2/image-to-image":          keepTransparent,
@@ -73,9 +72,9 @@ func TestAlphaFlattenRejectsInvalidDeclarations(t *testing.T) {
 		parameter string
 		mutate    func(map[string]any)
 	}{
-		{"gemini/gemini-3-pro-image/image-to-image", "reference_assets", func(p map[string]any) { p["alpha_flatten"].(map[string]any)["background_color"] = "white" }},
-		{"gemini/gemini-3-pro-image/image-to-image", "reference_assets", func(p map[string]any) { p["alpha_flatten"].(map[string]any)["max_pixels"] = 0 }},
-		{"gemini/gemini-3-pro-image/image-to-image", "reference_assets", func(p map[string]any) { p["media_types"] = []string{"application/octet-stream"} }},
+		{"gemini/gemini-nano-banana-3/image-to-image", "reference_assets", func(p map[string]any) { p["alpha_flatten"].(map[string]any)["background_color"] = "white" }},
+		{"gemini/gemini-nano-banana-3/image-to-image", "reference_assets", func(p map[string]any) { p["alpha_flatten"].(map[string]any)["max_pixels"] = 0 }},
+		{"gemini/gemini-nano-banana-3/image-to-image", "reference_assets", func(p map[string]any) { p["media_types"] = []string{"application/octet-stream"} }},
 		// Image-to-3D sources are not projected through imagewire, so a declaration there would be ignored.
 		{"tripo/tripo-v3.1/image-to-3d", "reference_assets", func(p map[string]any) { p["alpha_flatten"] = declaration() }},
 		// A mask's transparent area is the edit area: flattening would erase it.

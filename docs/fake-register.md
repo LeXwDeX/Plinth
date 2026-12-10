@@ -2180,6 +2180,7 @@
 - 行为：modalities [text,image] 的补全，图片是 choices[0].message.content[].image_url.url 的 data URI；文生图 JPEG、图生图 PNG，图生图多出 service_tier 与图片 token。
 - 样本：`internal/testutil/fakeupstream/gemini/images-v1/testdata/gemini-images-v1-text-to-image.candidate.json`（2026-10-29，captured，app_revision `unknown`，catalog_revision `unknown`）
 - 样本：`internal/testutil/fakeupstream/gemini/images-v1/testdata/gemini-images-v1-image-to-image.candidate.json`（2026-10-29，captured，app_revision `unknown`，catalog_revision `unknown`）
+- 备注：自 #1124 起（Gemini 3 Pro Image 下线）没有 Catalog Offering 使用 chat/completions 出图格式，这个版本只作该格式的契约夹具保留（读它的测试在自己声明的连接与 Offering 上运行，catalogtest.LoadDefaultWithGeminiChatImages）；登记状态与样本不变。
 
 #### `gemini-images-v1/errors` · error-code-and-text · real
 
@@ -2187,6 +2188,7 @@
 - 行为：缺 Key 401 与 400 invalid_text_request。
 - 样本：`internal/testutil/fakeupstream/gemini/images-v1/testdata/gemini-images-v1-text-to-image.candidate.json`（2026-10-29，captured，app_revision `unknown`，catalog_revision `unknown`）
 - 样本：`internal/testutil/fakeupstream/gemini/images-v1/testdata/gemini-images-v1-image-to-image.candidate.json`（2026-10-29，captured，app_revision `unknown`，catalog_revision `unknown`）
+- 备注：自 #1124 起（Gemini 3 Pro Image 下线）没有 Catalog Offering 使用 chat/completions 出图格式，这个版本只作该格式的契约夹具保留（读它的测试在自己声明的连接与 Offering 上运行，catalogtest.LoadDefaultWithGeminiChatImages）；登记状态与样本不变。
 
 #### `gemini-images-v1/size-table` · artifact-shape · constructed
 
@@ -2196,6 +2198,7 @@
 - 依据：https://aistudio.google.com/docs/image-generation（Image generation：宽高比与分辨率表）
 - 核对日期：2026-11-25
 - 没有真实样本的原因：样本只请求过 1K 1:1
+- 备注：自 #1124 起（Gemini 3 Pro Image 下线）没有 Catalog Offering 使用 chat/completions 出图格式，这个版本只作该格式的契约夹具保留（读它的测试在自己声明的连接与 Offering 上运行，catalogtest.LoadDefaultWithGeminiChatImages）；登记状态与样本不变。
 
 #### `gemini-images-v1/out-of-set-400` · request-validation · constructed
 
@@ -2204,6 +2207,7 @@
 - 依据：https://aistudio.google.com/docs/api-errors（Standard API error codes：invalid_request 400、out_of_range 416）
 - 核对日期：2026-11-25
 - 没有真实样本的原因：真实网关是拒绝还是静默忽略没有记录；免费探针待做
+- 备注：自 #1124 起（Gemini 3 Pro Image 下线）没有 Catalog Offering 使用 chat/completions 出图格式，这个版本只作该格式的契约夹具保留（读它的测试在自己声明的连接与 Offering 上运行，catalogtest.LoadDefaultWithGeminiChatImages）；登记状态与样本不变。
 
 #### `gemini-images-v1/fault-scenarios` · error-code-and-text · constructed
 
@@ -2212,6 +2216,7 @@
 - 依据：https://aistudio.google.com/docs/api-errors（Standard API error codes 与 Generation blocked codes）
 - 核对日期：2026-11-25
 - 没有真实样本的原因：官方 API 上没有触发过这种情况，没有已提交的样本
+- 备注：自 #1124 起（Gemini 3 Pro Image 下线）没有 Catalog Offering 使用 chat/completions 出图格式，这个版本只作该格式的契约夹具保留（读它的测试在自己声明的连接与 Offering 上运行，catalogtest.LoadDefaultWithGeminiChatImages）；登记状态与样本不变。
 
 #### `gemini-images-v1/generated-picture-byte-weight` · artifact-shape · constructed
 
@@ -2220,6 +2225,7 @@
 - 依据：2026-11-26 PROD 抽样（d68d1020）：Gemini 生成的三视图正面图 3072x5504 超过 Gemini 图生图 reference_assets 的 max_bytes 14,625,000 字节，点「继续生成」触发冻结前压缩（#276 的 Fit），约 51 秒（#629）
 - 核对日期：2026-11-26
 - 没有真实样本的原因：没有真实大图的字节样本：PROD 抽样只给出 Gemini 4K 图超过 14,625,000 字节这一量级，具体字节数由测试按需指定（fake 栈场景用 20,000,000），不是对真实上游体积的复刻；OpenAI 与即梦没有观测到的字节量级，按同一量级构造
+- 备注：自 #1124 起（Gemini 3 Pro Image 下线）没有 Catalog Offering 使用 chat/completions 出图格式，这个版本只作该格式的契约夹具保留（读它的测试在自己声明的连接与 Offering 上运行，catalogtest.LoadDefaultWithGeminiChatImages）；登记状态与样本不变。
 
 #### `gemini-images-v1/transparent-prompt-checkerboard` · artifact-shape · gap
 
@@ -2227,8 +2233,9 @@
 - 行为：提示词要求透明背景时，真实网关的图像模型不输出 alpha 通道：PNG 是 RGB（IHDR 颜色类型 2），画面里是模型画出来的灰白棋盘格，边缘有碎块。fake 对同样的提示词仍答平铺的白底 RGB 图（同样没有 alpha，但不画棋盘格），所以依赖像素内容的检查（棋盘格识别）在 fake 上看不到真实形态；依赖 alpha 通道有无的检查（inspect_image 的 alpha、简报 image_transparent）在 fake 与真实上结论一致。
 - 依据：2026-11-30 线上一次会话的只读取证：同一会话对 Gemini 图生图两次写了 transparent background，产物为 3712x4608 的 RGB PNG（IHDR 颜色类型 2），缩略图是灰白棋盘格；同会话 GPT Image 的 background=transparent 产物为 RGBA，约 70%–85% 像素 alpha=0；去背景产物为 RGBA（样本只在工作树外，未入库）（#775）
 - 核对日期：2026-11-30
-- 计划：目前没有行为依赖棋盘格的具体像素；若要给 Plinth 加棋盘格识别，先把脱敏的小尺寸样本入库，再让 fake 在提示词含透明背景时画出同样的棋盘格。
-- Issue：#775
+- 计划：无 Catalog Offering 使用 chat/completions 出图格式（#1124：Gemini 3 Pro Image 下线），不再计划；日后若又有 Offering 使用该格式再重新评估。（原计划：目前没有行为依赖棋盘格的具体像素；若要给 Plinth 加棋盘格识别，先把脱敏的小尺寸样本入库，再让 fake 在提示词含透明背景时画出同样的棋盘格。）
+- Issue：#775、#1124
+- 备注：自 #1124 起（Gemini 3 Pro Image 下线）没有 Catalog Offering 使用 chat/completions 出图格式，这个版本只作该格式的契约夹具保留（读它的测试在自己声明的连接与 Offering 上运行，catalogtest.LoadDefaultWithGeminiChatImages）；登记状态与样本不变。
 
 #### `gemini-images-v1/request-distinct-picture-bytes` · artifact-shape · constructed
 
@@ -2238,7 +2245,7 @@
 - 依据：真实上游对不同请求返回不同的图（各 Provider 的已入库真实样本都是逐次生成的新图；图片字节按 recipe 替换，不入库）
 - 核对日期：2026-11-30
 - 没有真实样本的原因：真实图片字节不入库（样本里的媒体是占位），fake 只模拟「不同请求不同字节、同一请求相同字节」这一性质，不复刻真实像素或真实上游的随机性（真实上游同一请求重发通常也会出不同的图）
-- 备注：解码后的像素仍与同尺寸的其他请求相同（见 openai-images-v1/generated-picture-pixel-entropy）：下游若解码再编码，字节会重新相同；WebP 答案（固定 1x1 夹具）不加标记。
+- 备注：解码后的像素仍与同尺寸的其他请求相同（见 openai-images-v1/generated-picture-pixel-entropy）：下游若解码再编码，字节会重新相同；WebP 答案（固定 1x1 夹具）不加标记。 自 #1124 起（Gemini 3 Pro Image 下线）没有 Catalog Offering 使用 chat/completions 出图格式，这个版本只作该格式的契约夹具保留（读它的测试在自己声明的连接与 Offering 上运行，catalogtest.LoadDefaultWithGeminiChatImages）；登记状态与样本不变。
 
 #### `gemini-images-v1/generated-picture-subject` · artifact-shape · constructed
 
@@ -2249,6 +2256,7 @@
 - 依据：inspect_image 的 delivery 清单与默认 2D 用途 concept_art（最小短边 1024，internal/catalog/default_catalog.json 的 application.chat.image_review 与 image2d_usage）：生成图须有主体、非单色、尺寸合规、无水印文字
 - 核对日期：2026-12-09
 - 没有真实样本的原因：真实图片字节不入库（样本里的媒体是占位），fake 只保证图能通过 inspect_image 的确定性检查并让对话模型认得出是一张完整的图，不复刻真实像素；是否被真实对话模型认可只能在 dev-test 用 scripts/regression/prompt-behavior-live.py 采样确认
+- 备注：自 #1124 起（Gemini 3 Pro Image 下线）没有 Catalog Offering 使用 chat/completions 出图格式，这个版本只作该格式的契约夹具保留（读它的测试在自己声明的连接与 Offering 上运行，catalogtest.LoadDefaultWithGeminiChatImages）；登记状态与样本不变。
 
 #### `gemini-images-v1/three-view-consistency-late-reject` · state-machine · gap
 
@@ -2256,8 +2264,9 @@
 - 行为：#636：PROD 观察到三视图卡片先显示「必需视图都已完成」，约 2 分钟后才被一致性检查改判不一致（rejected）。这段时序不在上游：一致性检查是 Plinth 自己在视角 SUCCEEDED 之后对视角图做的检查（internal/imageinspect、internal/threeview），fake 只供图。fake 图的主体在每个视角都相同，一致性检查总是通过，也没有办法让检查晚到。
 - 依据：2026-11-26 formal-test 真实运行观察（脱敏结构）（#636 的 fake 缺口）
 - 核对日期：2026-11-26
-- 计划：缺两样：一是 PROD 那次检查记录里触发改判的具体指标与数值（哪一项一致性阈值不过、两视角图的尺寸与主体占比），有了才能给 fake 图加按视角变化主体的确定性变体，让检查在 fake 栈上改判；二是改判晚 2 分钟的原因，按现有证据在 Plinth 侧（检查排在视角物化、缩略图或大图压缩之后），要先在 Plinth 侧定位并用 Go 单测的可注入钩子复现，不应在 fake 里加等待去模拟。
-- Issue：#636
+- 计划：无 Catalog Offering 使用 chat/completions 出图格式（#1124：Gemini 3 Pro Image 下线），不再计划；日后若又有 Offering 使用该格式再重新评估。（原计划：缺两样：一是 PROD 那次检查记录里触发改判的具体指标与数值（哪一项一致性阈值不过、两视角图的尺寸与主体占比），有了才能给 fake 图加按视角变化主体的确定性变体，让检查在 fake 栈上改判；二是改判晚 2 分钟的原因，按现有证据在 Plinth 侧（检查排在视角物化、缩略图或大图压缩之后），要先在 Plinth 侧定位并用 Go 单测的可注入钩子复现，不应在 fake 里加等待去模拟。）
+- Issue：#636、#1124
+- 备注：自 #1124 起（Gemini 3 Pro Image 下线）没有 Catalog Offering 使用 chat/completions 出图格式，这个版本只作该格式的契约夹具保留（读它的测试在自己声明的连接与 Offering 上运行，catalogtest.LoadDefaultWithGeminiChatImages）；登记状态与样本不变。
 
 #### `gemini-images-v1/image-to-image-4k-wire` · artifact-shape · gap
 
@@ -2265,52 +2274,59 @@
 - 行为：本轮 formal-test 真实调用了 Gemini 3 Pro 图生图（9:16、4K、3072×5504、约 16 MB PNG），没有做 wire 采集；gemini/images-v1 最近一次入库真实样本仍是 2026-10-29。fake 对 4K 图生图的请求与应答结构沿用旧样本与 size-table，体积靠 generated-picture-byte-weight 的填充按需撑大，像素与真实不同。
 - 依据：2026-11-26 formal-test 真实运行观察（脱敏结构）（#636 的 fake 缺口：Gemini 3 Pro 图生图 9:16 4K）
 - 核对日期：2026-11-26
-- 计划：需经当次同意做一次 4K 图生图的 wire 采集（单次、小额）：请求体里参考图的传法与尺寸/比例字段、应答里 b64 data URI 的实际字节数与 MIME、usage 与耗时；采到后入库脱敏 candidate，把 size-table 与 chat-image-shape 的 4K 行改为 real，并核对 reference_assets 的 max_bytes 14,625,000 与真实 4K 输出体积的关系。没有样本前不编造 4K 应答。
-- Issue：#636
+- 计划：无 Catalog Offering 使用 chat/completions 出图格式（#1124：Gemini 3 Pro Image 下线），不再计划；日后若又有 Offering 使用该格式再重新评估。（原计划：需经当次同意做一次 4K 图生图的 wire 采集（单次、小额）：请求体里参考图的传法与尺寸/比例字段、应答里 b64 data URI 的实际字节数与 MIME、usage 与耗时；采到后入库脱敏 candidate，把 size-table 与 chat-image-shape 的 4K 行改为 real，并核对 reference_assets 的 max_bytes 14,625,000 与真实 4K 输出体积的关系。没有样本前不编造 4K 应答。）
+- Issue：#636、#1124
+- 备注：自 #1124 起（Gemini 3 Pro Image 下线）没有 Catalog Offering 使用 chat/completions 出图格式，这个版本只作该格式的契约夹具保留（读它的测试在自己声明的连接与 Offering 上运行，catalogtest.LoadDefaultWithGeminiChatImages）；登记状态与样本不变。
 
 ### `gemini/generate-content-v1beta`
 
 #### `gemini-generate-content-v1beta/response-shape` · response-shape · real
 
 - 端点：`POST /models/{model}`
-- 行为：POST /v1beta/models/gemini-nano-banana-3:generateContent 的成功应答：candidates[0].content.parts[] 里的 inlineData（mimeType image/jpeg、data 为 base64）、finishReason STOP、usageMetadata（含 promptTokensDetails、candidatesTokensDetails、thoughtsTokenCount）、modelVersion；1K 的文生图与图生图（参考图是请求 contents 的 inlineData 部件）各一份真实样本，另有 2K 3:4 与 4K 1:1 的文生图各一份（2026-12-10 补采，见 image-size-observed-hi-res），fake 应答与 1K 样本的键集与类型一致（漂移测试逐项比对），与两份高分辨率样本逐格比对见 TestFakeAnswersTheRealHiResCellsLikeTheGateway。
+- 行为：POST /v1beta/models/gemini-nano-banana-3:generateContent 的成功应答：candidates[0].content.parts[] 里的 inlineData（mimeType image/jpeg、data 为 base64）、finishReason STOP、usageMetadata（含 promptTokensDetails、candidatesTokensDetails、thoughtsTokenCount）、modelVersion；1K 的文生图与图生图（参考图是请求 contents 的 inlineData 部件）各一份真实样本，另有 2K 3:4 与 4K 1:1、4K 16:9、4K 3:4 的文生图各一份和 4K 1:1 的图生图一份（2026-12-10 补采，见 image-size-observed-hi-res），fake 应答与 1K 样本的键集与类型一致（漂移测试逐项比对），与五份高分辨率样本逐格比对见 TestFakeAnswersTheRealHiResCellsLikeTheGateway。
 - 样本：`internal/testutil/fakeupstream/gemini/generate-content-v1beta/testdata/gemini-generate-content-v1beta-text-to-image.candidate.json`（2026-12-10，captured，app_revision `a58a283a3ba54aaa63e47aa2a6f520bf75666c04`，catalog_revision `unknown`）
 - 样本：`internal/testutil/fakeupstream/gemini/generate-content-v1beta/testdata/gemini-generate-content-v1beta-image-to-image.candidate.json`（2026-12-10，captured，app_revision `a58a283a3ba54aaa63e47aa2a6f520bf75666c04`，catalog_revision `unknown`）
 - 样本：`internal/testutil/fakeupstream/gemini/generate-content-v1beta/testdata/gemini-generate-content-v1beta-text-to-image-2k-3x4.candidate.json`（2026-12-10，captured，app_revision `a58a283a3ba54aaa63e47aa2a6f520bf75666c04`，catalog_revision `unknown`）
 - 样本：`internal/testutil/fakeupstream/gemini/generate-content-v1beta/testdata/gemini-generate-content-v1beta-text-to-image-4k-1x1.candidate.json`（2026-12-10，captured，app_revision `a58a283a3ba54aaa63e47aa2a6f520bf75666c04`，catalog_revision `unknown`）
+- 样本：`internal/testutil/fakeupstream/gemini/generate-content-v1beta/testdata/gemini-generate-content-v1beta-text-to-image-4k-16x9.candidate.json`（2026-12-10，captured，app_revision `a58a283a3ba54aaa63e47aa2a6f520bf75666c04`，catalog_revision `unknown`）
+- 样本：`internal/testutil/fakeupstream/gemini/generate-content-v1beta/testdata/gemini-generate-content-v1beta-text-to-image-4k-3x4.candidate.json`（2026-12-10，captured，app_revision `a58a283a3ba54aaa63e47aa2a6f520bf75666c04`，catalog_revision `unknown`）
+- 样本：`internal/testutil/fakeupstream/gemini/generate-content-v1beta/testdata/gemini-generate-content-v1beta-image-to-image-4k-1x1.candidate.json`（2026-12-10，captured，app_revision `a58a283a3ba54aaa63e47aa2a6f520bf75666c04`，catalog_revision `unknown`）
 - 备注：样本里不含 thoughtSignature（净化器视含 signature 的键为敏感键）、createTime、responseId 与图片字节；fake 自己补上定长的 thoughtSignature 占位、固定的 createTime 与 responseId。请求侧：x-goog-api-key 头、contents[0].parts 的 text 与 inlineData、generationConfig.responseModalities 与 imageConfig 的传法由同一次真实探测确认。
 
 #### `gemini-generate-content-v1beta/image-size-table` · artifact-shape · constructed
 
 - 端点：`POST /models/{model}`
-- 行为：图是 JPEG，尺寸取官方 Nano Banana 3 像素表（14 种比例，1K、2K、4K；缺省 1:1 的 1K）。网关真实解码过的格有四个：1:1 的 1K（1024x1024）、16:9 的 1K（1344x756）、3:4 的 2K（1752x2336）、1:1 的 4K（4096x4096），后两格有入库样本，见 image-size-observed-hi-res；其余格按官方表构造；8K 在官方表里有，但超过 fake 的图片尺寸上限，fake 以仅限 fake 的 400 明示不画（见 8k-not-drawn）。
+- 行为：图是 JPEG，尺寸取官方 Nano Banana 3 像素表（14 种比例，1K、2K、4K；缺省 1:1 的 1K）。网关真实解码过的格有七个：1:1 的 1K（1024x1024）、16:9 的 1K 图生图（1344x756）、3:4 的 2K（1752x2336）、1:1 的 4K（4096x4096）、16:9 的 4K（5440x3060）、3:4 的 4K（3504x4672）、1:1 的 4K 图生图（4096x4096），除 1K 两格外都有入库的高分辨率样本，见 image-size-observed-hi-res；其余格按官方表构造；8K 在官方表里有，但超过 fake 的图片尺寸上限，fake 以仅限 fake 的 400 明示不画（见 8k-not-drawn）。
 - 依据：https://aistudio.google.com/docs/image-generation?generate-content=true（Nano Banana 3 的 aspect ratio 与 image size 像素表（2026-12-10 核对））
 - 核对日期：2026-12-10
-- 没有真实样本的原因：真实图片字节不入库，样本里没有尺寸（已解码的尺寸记在高分辨率样本的 meta 与 image-size-observed-hi-res）；其余比例格（含各比例的 2K、4K）没有单独采集（付费，且 fake 只需按官方像素表出图），网关是否对这些格出同样尺寸未验证；已采的 2K、4K 两格与官方表一致，没有降级的迹象，但两格不足以推及其余比例
+- 没有真实样本的原因：真实图片字节不入库，样本里没有尺寸（已解码的尺寸记在高分辨率样本的 meta 与 image-size-observed-hi-res）；其余比例格（含各比例的 2K、4K，其中 Plinth 首推用到的 16:9·4K 与 3:4·4K 已采）没有单独采集（付费，且 fake 只需按官方像素表出图），网关是否对这些格出同样尺寸未验证；已采的 2K、4K 各格与官方表一致，没有降级的迹象，但这几格不足以推及其余比例
 
 #### `gemini-generate-content-v1beta/image-size-observed-hi-res` · artifact-shape · real
 
 - 端点：`POST /models/{model}`
-- 行为：网关对 gemini-nano-banana-3 文生图按档位真实产出：1:1、imageSize 4K 答 HTTP 200，单个 candidate、单个 inlineData part（无 thought part、无文本 part），finishReason STOP，JPEG 4096x4096（图片字节约 2.3 MB，响应约 3.6 MB），usageMetadata.candidatesTokensDetails 为 IMAGE 3780；3:4、imageSize 2K 答 HTTP 200，同样单 part，JPEG 1752x2336（图片字节约 0.74 MB），IMAGE 1680。两格的像素与官方像素表一致，IMAGE token 与官方价格表一致（4K 3780、2K 1680），fake 的像素表与 token 表对应格与之相同，由 TestFakeAnswersTheRealHiResCellsLikeTheGateway 用样本自己的请求逐格比对。
+- 行为：网关对 gemini-nano-banana-3 按档位真实产出，已真实观测的格共 7 份响应（含 1K 两份）：1:1·1K 文生图、16:9·1K 图生图、3:4·2K 文生图、1:1·4K 文生图、16:9·4K 文生图、3:4·4K 文生图、1:1·4K 图生图。每份都是 HTTP 200，单个 candidate、单个 inlineData part（无 thought part、无文本 part），finishReason STOP，JPEG 解码尺寸与官方像素表一致：1:1·4K 4096x4096（图片字节约 2.3 MB，响应约 3.6 MB），16:9·4K 5440x3060（约 2.32 MB，响应约 3.68 MB），3:4·4K 3504x4672（约 2.33 MB），1:1·4K 图生图 4096x4096（1 张参考图，约 2.49 MB），3:4·2K 1752x2336（约 0.74 MB）；usageMetadata.candidatesTokensDetails 的 IMAGE token 与官方价格表一致（4K 3780、2K 1680、1K 1120），图生图的 promptTokensDetails 含参考图的 IMAGE 输入（1120）。fake 的像素表与 token 表对应格与之相同，由 TestFakeAnswersTheRealHiResCellsLikeTheGateway 用样本自己的请求逐格比对（图生图格把占位参考图换成合法 base64 再回放）。
 - 样本：`internal/testutil/fakeupstream/gemini/generate-content-v1beta/testdata/gemini-generate-content-v1beta-text-to-image-2k-3x4.candidate.json`（2026-12-10，captured，app_revision `a58a283a3ba54aaa63e47aa2a6f520bf75666c04`，catalog_revision `unknown`）
 - 样本：`internal/testutil/fakeupstream/gemini/generate-content-v1beta/testdata/gemini-generate-content-v1beta-text-to-image-4k-1x1.candidate.json`（2026-12-10，captured，app_revision `a58a283a3ba54aaa63e47aa2a6f520bf75666c04`，catalog_revision `unknown`）
-- 备注：尺寸读自 JPEG 头，图片字节不入库，样本里 inlineData.data 与 thoughtSignature（约 28 万字符）、createTime、responseId 都是占位或不存；两次的 thoughtsTokenCount 为 453（2K）与 561（4K），随请求变化，fake 固定值取自 1K 样本（见 usage-token-counts）。只验证了这两格，其余比例的 2K、4K 仍按官方表构造（image-size-table）。
+- 样本：`internal/testutil/fakeupstream/gemini/generate-content-v1beta/testdata/gemini-generate-content-v1beta-text-to-image-4k-16x9.candidate.json`（2026-12-10，captured，app_revision `a58a283a3ba54aaa63e47aa2a6f520bf75666c04`，catalog_revision `unknown`）
+- 样本：`internal/testutil/fakeupstream/gemini/generate-content-v1beta/testdata/gemini-generate-content-v1beta-text-to-image-4k-3x4.candidate.json`（2026-12-10，captured，app_revision `a58a283a3ba54aaa63e47aa2a6f520bf75666c04`，catalog_revision `unknown`）
+- 样本：`internal/testutil/fakeupstream/gemini/generate-content-v1beta/testdata/gemini-generate-content-v1beta-image-to-image-4k-1x1.candidate.json`（2026-12-10，captured，app_revision `a58a283a3ba54aaa63e47aa2a6f520bf75666c04`，catalog_revision `unknown`）
+- 备注：尺寸读自 JPEG 头，图片字节不入库，样本里 inlineData.data 与 thoughtSignature（约 28 万至 91 万字符）、createTime、responseId、提示词与参考图都是占位或不存；入库的高分辨率样本共 5 份（2K 3:4、4K 1:1、4K 16:9、4K 3:4 文生图，4K 1:1 图生图），1K 两份见 response-shape；thoughtsTokenCount 随请求变化（2K 为 453，4K 为 561、563、769、775），fake 固定值取自 1K 样本（见 usage-token-counts）。其余比例的 2K、4K 仍按官方表构造（image-size-table），8K 见 8k-not-drawn。
 
 #### `gemini-generate-content-v1beta/usage-token-counts` · pricing · constructed
 
 - 端点：`POST /models/{model}`
-- 行为：usageMetadata 的 candidatesTokenCount 按尺寸取官方价格表的单图 token（1K 1120、2K 1680、4K 3780），提示词文本 token 按每四个字符一个估算，每张参考图计 1120（与唯一一份真实图生图样本一致），thoughtsTokenCount 沿用 1K 样本；其中 2K 1680 与 4K 3780 已由真实采集核对（image-size-observed-hi-res）。
+- 行为：usageMetadata 的 candidatesTokenCount 按尺寸取官方价格表的单图 token（1K 1120、2K 1680、4K 3780），提示词文本 token 按每四个字符一个估算，每张参考图计 1120（与两份真实图生图样本一致），thoughtsTokenCount 沿用 1K 样本；其中 2K 1680 与 4K 3780 已由真实采集核对（image-size-observed-hi-res）。
 - 依据：https://aistudio.google.com/docs/image-generation?generate-content=true（Nano Banana 3 价格表（每图 token 数，2026-12-10 核对））
 - 核对日期：2026-12-10
-- 没有真实样本的原因：真实样本的 usage 只有 1K 的两次、2K 3:4 与 4K 1:1 的各一次（IMAGE token 与表一致），多张参考图的 token 没有采集，文本 token 的估算也不是真实分词，thoughtsTokenCount 真实值随请求变化（观察到 453、561、730、1098），fake 取固定值
+- 没有真实样本的原因：真实样本的 usage 有 1K 的两次、2K 3:4 一次与 4K 的四次（1:1、16:9、3:4 文生图与 1:1 图生图，IMAGE token 与表一致），多张参考图的 token 没有采集，文本 token 的估算也不是真实分词，thoughtsTokenCount 真实值随请求变化（观察到 453、561、563、730、769、775、1098），fake 取固定值
 
 #### `gemini-generate-content-v1beta/request-validation` · request-validation · constructed
 
 - 端点：`POST /models/{model}`
-- 行为：超出官方集合的 aspectRatio、imageSize（含小写 1k）、非字符串值、超过 14 张参考图、缺 mimeType 或 data、mimeType 不在 image/png、image/jpeg、image/webp、image/heic、image/heif 之内（如 image/gif）、非 base64、responseModalities 不含 IMAGE 一律 400 invalid_request；非本模型或非 generateContent 的路径 404 not_found。
+- 行为：超出官方集合的 aspectRatio、imageSize（含小写 1k）、非字符串值、超过 14 张参考图、缺 mimeType 或 data、mimeType 不在 image/png、image/jpeg、image/webp、image/heic、image/heif 之内（如 image/gif）、非 base64、responseModalities 不含 IMAGE 一律 400 invalid_request；非本模型的路径 404 model_not_found，本模型的非 generateContent 方法 404 not_found。
 - 依据：https://aistudio.google.com/docs/image-generation?generate-content=true（请求参数、参考图上限 14 张与 imageSize 取值（大写 K））
 - 依据：https://aistudio.google.com/docs/image-understanding（Supported image formats（内联图 MIME 类型 image/png、image/jpeg、image/webp、image/heic、image/heif；图片生成页的图生图一节指向此页））
-- 依据：https://aistudio.google.com/docs/api-errors（invalid_request、not_found）
+- 依据：https://aistudio.google.com/docs/api-errors（invalid_request、not_found、model_not_found）
 - 核对日期：2026-12-10
 - 没有真实样本的原因：没有对网关做过会被拒绝的否定探测（被拒不计费，但本轮未发起）；网关实际是拒绝还是忽略这些值未验证
 
@@ -2325,7 +2341,7 @@
 #### `gemini-generate-content-v1beta/fault-scenarios` · error-code-and-text · constructed
 
 - 端点：`POST /models/{model}`
-- 行为：故障场景与错误选择器（X-Fake-Error-Code、fake-error-<状态>-<码> 键）按官方错误页的码与状态应答：{error:{code,message}} 信封，invalid_request、permission_denied、not_found、quota_exceeded、rate_limit_exceeded（带 Retry-After）、api_error、service_unavailable、deadline_exceeded，以及网关余额用尽的 402 payment_required 与 insufficient_quota。
+- 行为：故障场景与错误选择器（X-Fake-Error-Code、fake-error-<状态>-<码> 键）按官方错误页的码与状态应答：{error:{code,message}} 信封，invalid_request、permission_denied、not_found、model_not_found（model-not-found 场景）、quota_exceeded、rate_limit_exceeded（带 Retry-After）、api_error、service_unavailable、deadline_exceeded，以及网关余额用尽的 402 payment_required 与 insufficient_quota。
 - 依据：https://aistudio.google.com/docs/api-errors（错误码、HTTP 状态与信封（2026-12-10 核对））
 - 核对日期：2026-12-10
 - 没有真实样本的原因：没有在网关的原生路径上观察到任何错误应答；码与状态取自官方页，402 的两个码沿用同一网关 chat/completions 路径的既有构造
@@ -2350,16 +2366,16 @@
 #### `gemini-generate-content-v1beta/thought-images` · response-shape · gap
 
 - 端点：`POST /models/{model}`
-- 行为：官方指南称模型可能先返回至多两张中间思考图（part.thought 为 true），最后一张才是终图。fake 只返回一个图片部件，不返回思考图；网关对 gemini-nano-banana-3 是否开启、返回几张思考图，以及 Plinth 的 images_path 取第一张还是终图，没有验证。2026-12-10 的 1K、2K、4K 三档共 4 份真实响应（1K 文生图与图生图、2K 3:4、4K 1:1）都只有一个 inlineData part，没有 thought part；这只说明网关默认没有返回思考图，不能推翻官方说的“可能返回”。
+- 行为：官方指南称模型可能先返回至多两张中间思考图（part.thought 为 true），最后一张才是终图。fake 只返回一个图片部件，不返回思考图；网关对 gemini-nano-banana-3 是否开启、返回几张思考图，以及 Plinth 的 images_path 取第一张还是终图，没有验证。2026-12-10 的 1K、2K、4K 共 7 份真实响应（1K 文生图与图生图、2K 3:4、4K 的 1:1、16:9、3:4 文生图与 1:1 图生图）均只有一个 inlineData part，没有 thought part；这只说明网关默认没有返回思考图，不能推翻官方说的“可能返回”。
 - 依据：https://aistudio.google.com/docs/image-generation?generate-content=true（思考与 thought 部件（2026-12-10 核对））
 - 核对日期：2026-12-10
-- 计划：四份真实样本都只有一个图片部件（thinking 默认未返回思考图）。若线上出现多图部件，按当次同意补一次采集，fake 增加 thought 部件，并核对 Plinth 取图规则；在此之前不假设网关会返回思考图。
+- 计划：七份真实响应都只有一个图片部件（thinking 默认未返回思考图）。若线上出现多图部件，按当次同意补一次采集，fake 增加 thought 部件，并核对 Plinth 取图规则；在此之前不假设网关会返回思考图。
 - Issue：#1119
 
 #### `gemini-generate-content-v1beta/8k-not-drawn` · artifact-shape · gap
 
 - 端点：`POST /models/{model}`
-- 行为：官方像素表有 8K（14 种比例，约 8192x8192 起、IMAGE token 11340），fake 不画 8K：超过 fake 的图片尺寸上限，以仅限 fake 的 400 invalid_request 明示；网关对 8K 的实际行为（是否接受、尺寸、体积、token）没有验证。平台不开放 8K，Offering 不声明 8K 档位。2K、4K 的其余比例格见 image-size-table（constructed），已采的两格见 image-size-observed-hi-res。
+- 行为：官方像素表有 8K（14 种比例，约 8192x8192 起、IMAGE token 11340），fake 不画 8K：超过 fake 的图片尺寸上限，以仅限 fake 的 400 invalid_request 明示；网关对 8K 的实际行为（是否接受、尺寸、体积、token）没有验证。平台不开放 8K，Offering 不声明 8K 档位。2K、4K 的其余比例格见 image-size-table（constructed），已采的格见 image-size-observed-hi-res。
 - 依据：https://aistudio.google.com/docs/image-generation?generate-content=true（Nano Banana 3 的 imageSize 与价格表中的 8K（2026-12-10 核对））
 - 核对日期：2026-12-10
 - 计划：平台不开放 8K，图体积也超出 fake 的上限，不为它发起真实调用。若日后 Offering 开放 8K，先在 Issue「真实调用」小节声明缺口，经当次同意做一次最小请求的真实采集（付费，一个 API 只走一次），解码尺寸并核对计费，再决定 fake 是否放宽上限。

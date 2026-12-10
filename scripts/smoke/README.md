@@ -58,7 +58,7 @@ python3 scripts/release-env.py release dev-test   # 同步→构建→preflight�
 | L3 批量回归 | `smoke-l3-batch.sh` | 只在用户当次同意后、对真实形态发布的 dev-test 跑（`--live` + `ART_AI_LIVE_ACK=1`，#219） | 每模型 5 张小额文生图 |
 | L4 3D 格式与隔离 | `smoke-l4-3d-isolation.py` | 3D Provider、格式或缓存边界变更后跑 | Meshy 一次生成；Tripo 一次生成及六次转换；`ART_AI_3D_PROVIDERS=hyper3d` 时一次 Rodin 文生 3D（3 Hyper3D credits，只核必需 GLB） |
 | L5 真实能力回归 | `smoke-l5-*.py`，入口 `smoke-l5-all.sh` | 只在用户当次同意后运行（`AGENTS.md`「上游接口与 Fake」），结果回灌 fake | 真实付费，必须同时给 `--live` 与 `ART_AI_LIVE_ACK=1`，目标须为真实形态；见下文 L5 一节 |
-| 直连 L5（#540） | `smoke-l5-2d-direct.py`、`smoke-l5-matting.py`、`matting-probe.py` | 2D 三家与抠图服务的「每个 API 功能真实调用一轮」验收；只在用户当次同意后对真实形态运行，结果回灌 fake；对 fake 形态可随时运行（见下文「直连 L5」） | fake 形态零；真实形态 2D 约 0.39 美元（`--large` 约 0.49；5.5 单价未核实，按 4.5 估算作上限），抠图零费用但占用共享 GPU |
+| 直连 L5（#540） | `smoke-l5-2d-direct.py`、`smoke-l5-matting.py`、`matting-probe.py` | 2D 三家与抠图服务的「每个 API 功能真实调用一轮」验收；只在用户当次同意后对真实形态运行，结果回灌 fake；对 fake 形态可随时运行（见下文「直连 L5」） | fake 形态零；真实形态 2D 约 0.19 美元（`--large` 约 0.27；5.5 单价未核实，按 4.5 估算作上限），抠图零费用但占用共享 GPU |
 | 公共 Mock 自部署冒烟 | `smoke-public-mock.sh` | 自部署后本地手动运行（`SMOKE_ENV_FILE=.env bash scripts/smoke/smoke-public-mock.sh`）；不属于门禁（#257：门禁不构建镜像） | 零（环境文件须显式写 `PROVIDER_MODE=mock`、`AGENT_MODE=mock`，只接受 Mock Provider/Agent、全部 `*_API_KEY` 为空的回环地址栈）；不用于内部环境 |
 
 L0–L4 各层在 `dev-test` 主机上执行时用 `ART_AI_SERVER_ROOT=<root> bash scripts/smoke/<脚本>`（`<root>` 为该环境发布根，读取本栈 `runtime.env`；L1 Agent 要核对容器 revision 时另设 `RELEASE_CONTAINER=<release-env.py show 的 container>`，脚本不再带缺省容器名，#261）；在本地执行时用 `python3 scripts/release-env.py smoke dev-test -- bash scripts/smoke/<脚本>`（自动设置 `BASE`、`ADMIN_*`、`EXPECT_SHA`、`RELEASE_CONTAINER`）。
@@ -225,14 +225,14 @@ ART_AI_LIVE_ACK=1 MATTING_BASE_URL=<服务地址> MATTING_API_KEY=<密钥> pytho
 |---|---|---|
 | `openai-generate` | gpt-image-2.6-sunburst 文生图：1536x1152、quality=low、n=2；两张图字节不同，解码尺寸记录偏差 | 0.02 |
 | `openai-edits` | 图生图：两张 512 PNG（`image[]`）加同尺寸 mask，1024x1024、low、n=1 | 0.02 |
-| `gemini-generate` | gemini-3-pro-image 文生图：16:9、1K（`--large` 为 4K） | 0.134（4K 0.24，需复核） |
-| `gemini-edit` | 图生图：两张 512 参考图（其一带 alpha），3:4、1K | 0.134 |
+| `gemini-generate` | gemini-nano-banana-3 文生图：16:9、1K（`--large` 为 4K；#1124 起取代已下线的 gemini-3-pro-image） | 0.0336（4K 0.113，官方价目表 2026-12-10） |
+| `gemini-edit` | 图生图：两张 512 参考图（其一带 alpha），3:4、1K | 0.0336 |
 | `jimeng-generate` | seedream-5-5 文生图（#854；4.5 已于 #840 停用）：Catalog 默认 2880x2880，内嵌图片，期望 PNG；请求只带 prompt 与 size，`background` 取默认「自动」，不断言透明通道 | 0.04（5.5 单价未核实，沿用 4.5 估算作上限，真实以账单为准） |
 | `jimeng-edit` | seedream-5-5 图生图：两张 512 参考图（其一带 alpha，参考图上限 10 张），2880x2880 | 同上 |
 
 Seedream 5.5 官方不支持组图，也没有 4K 档（每个比例只列最高档，2880x2880 已是 1:1 的上限），所以没有 `jimeng-sequence` 任务，`--large` 对即梦任务无效，只切换 Gemini 4K。目标的 `/api/v1/offerings` 不列 5.5 时，两个即梦用例在发送前按「不可用」跳过。
 
-默认一轮约 0.39 美元，`--large`（仅 Gemini 4K）约 0.49 美元（都含两项即梦任务，按 4.5 的 0.04 估算作上限；不可用时它们在发送前跳过、不计费，但仍计入 `--budget-usd` 与 `--max-tasks` 的估算）；网关与方舟的积分换算未知。`--budget-usd`（默认 0.75）是整轮估算花费的上限，会超的任务被跳过而不是发送，`--max-tasks`（默认 6）限制次数。公开 API 要求「建议不更改」的参数改动附理由，脚本为 `quality` 与 `image_size` 带固定理由（`parameter_reasons`）。Gemini 4K 响应很大、耗时长，丢了响应的请求可能已被计费，所以只在显式 `--large` 时运行。每项断言：Task SUCCEEDED，交付张数在预期范围内且字节与声明的大小和 SHA-256 一致，多张图互不相同，像素比例符合请求；精确像素尺寸与请求不同、图片格式与惯例不同只记录偏差。
+默认一轮约 0.19 美元（Gemini 为 Nano Banana 3，#1124），`--large`（仅 Gemini 4K）约 0.27 美元（都含两项即梦任务，按 4.5 的 0.04 估算作上限；不可用时它们在发送前跳过、不计费，但仍计入 `--budget-usd` 与 `--max-tasks` 的估算）；网关与方舟的积分换算未知。`--budget-usd`（默认 0.75）是整轮估算花费的上限，会超的任务被跳过而不是发送，`--max-tasks`（默认 6）限制次数。公开 API 要求「建议不更改」的参数改动附理由，脚本为 `quality` 与 `image_size` 带固定理由（`parameter_reasons`）。Gemini 4K 响应很大、耗时长，丢了响应的请求可能已被计费，所以只在显式 `--large` 时运行。每项断言：Task SUCCEEDED，交付张数在预期范围内且字节与声明的大小和 SHA-256 一致，多张图互不相同，像素比例符合请求；精确像素尺寸与请求不同、图片格式与惯例不同只记录偏差。
 
 **内容拦截探针**（OpenAI moderation、Gemini 安全拦截、即梦敏感内容）不在默认任务里，因为可能触发账号风控。`--content-probe --provider openai|gemini|jimeng --probe-prompt-file <文件>` 只运行这一个探针（即梦探针用 Seedream 5.5 文生图 2880x2880，4.5 已于 #840 停用），一个 Provider 一次提交，需要第三个开关 `ART_AI_CONTENT_PROBE_ACK=1`（用户须当次确认这段提示词），不能与 `--large`、`--only` 同用，fake 形态拒绝。提示词只读自文件、只发送一次，不打印也不落盘（证据只有长度与 SHA-256 前缀，私有目录只留脱敏摘要）；结果（Task 成功，或失败类别）只观察不判定。目标的 `/api/v1/offerings` 不列出探针的 Offering 或标为不可用时，探针在发送前跳过（记 SKIP、不记 FAIL，不发 prepare、授权与提交请求，也就不会到达 Provider；登录、新建会话与查询 Offering 列表照常发生，#844）。
 

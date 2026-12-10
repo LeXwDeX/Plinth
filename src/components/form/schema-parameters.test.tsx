@@ -39,7 +39,7 @@ it('omits disabled parameters while preserving false and zero', () => {
 it.each(['text-to-image', 'image-to-image'])('renders Gemini %s aspect options; image_size remains advised readonly', (capability) => {
   vi.stubGlobal('React', React);
   const offering = defaultCatalog.offerings.find(item =>
-    item.model_id === 'gemini-3-pro-image' && item.capability === capability && item.enabled);
+    item.model_id === 'gemini-nano-banana-3' && item.capability === capability && item.enabled);
   expect(offering).toBeDefined();
   const imageSize = offering!.parameters.find(parameter => parameter.name === 'image_size') as
     ParamSchema & { fixed?: boolean; adjustment_policy?: 'advised'; presentation?: { surface?: string } };

@@ -29,8 +29,8 @@ func TestImageParameterBoundaries(t *testing.T) {
 		{"openai/gpt-image-2/text-to-image", `{"prompt":"x","output_format":"jpeg","background":"transparent"}`, true},
 		// Seedream 5.5 的尺寸合同见 seedream55_819_test.go；4.5 已停用（#840），不再接受新请求。
 		// advised 不再覆盖非法值：仍按声明的合法范围拒绝。
-		{"gemini/gemini-3-pro-image/text-to-image", `{"prompt":"x","image_size":"512"}`, false},
-		{"gemini/gemini-3-pro-image/text-to-image", `{"prompt":"x","aspect_ratio":"16:9","image_size":"4K"}`, true},
+		{"gemini/gemini-nano-banana-3/text-to-image", `{"prompt":"x","image_size":"512"}`, false},
+		{"gemini/gemini-nano-banana-3/text-to-image", `{"prompt":"x","aspect_ratio":"16:9","image_size":"4K"}`, true},
 	} {
 		t.Run(tc.id+tc.input, func(t *testing.T) {
 			o, _ := c.Get(generation.OfferingID(tc.id))
@@ -59,7 +59,7 @@ func TestImageParameterBoundaries(t *testing.T) {
 			t.Fatalf("background=%s format=%v/%v quality=%v/%v", background, a["output_format"], b["output_format"], a["quality"], b["quality"])
 		}
 	}
-	gemini, _ := c.Get("gemini/gemini-3-pro-image/text-to-image")
+	gemini, _ := c.Get("gemini/gemini-nano-banana-3/text-to-image")
 	_, fixed, err := c.Normalize(gemini.Capability, gemini.ID, []byte(`{"prompt":"x","image_size":"1K"}`))
 	if err != nil {
 		t.Fatal(err)

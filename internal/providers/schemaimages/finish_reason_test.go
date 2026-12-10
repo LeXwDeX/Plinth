@@ -7,7 +7,6 @@ import (
 	"strings"
 	"testing"
 
-	"github.com/LeXwDeX/Plinth/internal/catalog"
 	"github.com/LeXwDeX/Plinth/internal/generation"
 	"github.com/LeXwDeX/Plinth/internal/providers/schemaimages"
 )
@@ -29,7 +28,7 @@ import (
 // (finishReason) and https://aistudio.google.com/docs/safety-settings.md
 // (blockReason, promptFeedback), read 2026-11-23.
 func TestOfficialFinishReasonClassifiesAPicturelessAnswer(t *testing.T) {
-	product, err := catalog.LoadDefault()
+	product, err := loadWithGeminiChatImages(t)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -103,7 +102,7 @@ func TestOfficialFinishReasonClassifiesAPicturelessAnswer(t *testing.T) {
 // A reason word the connection declares nothing for stays the protocol failure
 // it was: the Adapter never invents a class the Schema does not declare.
 func TestOfficialFinishReasonWithoutAMappingStaysAProtocolFailure(t *testing.T) {
-	product, err := catalog.LoadDefault()
+	product, err := loadWithGeminiChatImages(t)
 	if err != nil {
 		t.Fatal(err)
 	}

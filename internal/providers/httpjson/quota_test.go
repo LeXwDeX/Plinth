@@ -29,8 +29,10 @@ func TestGatewayQuotaExhaustionOn429IsNotARateLimit(t *testing.T) {
 		{"rate_limit_exceeded", `{"error":{"code":"rate_limit_exceeded","message":"slow down","type":"aigateway_error"}}`, generation.FailureRateLimited, true},
 		{"429 without a body", ``, generation.FailureRateLimited, true},
 	}
-	// Both image connections the gateway serves on dev-test.
-	for _, connection := range []string{"openai-images", "gemini-images"} {
+	// Both image connections the gateway serves on dev-test (#1124: the Gemini
+	// one is the native generateContent connection since the chat/completions
+	// Gemini connection was removed).
+	for _, connection := range []string{"openai-images", "gemini-native"} {
 		for _, tc := range cases {
 			t.Run(connection+"/"+tc.name, func(t *testing.T) {
 				failure := submitAgainst(t, connectionMapping(t, connection), http.StatusTooManyRequests, tc.body)

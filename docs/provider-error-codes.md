@@ -198,6 +198,7 @@ Provider 的 `error_mapping` 与专属分类都没命中时，HTTP 层按下面�
 
 官方页面（2026-11-30 读，ai.google.dev 已跳转到 aistudio.google.com）：[api-errors](https://aistudio.google.com/docs/api-errors)、[troubleshooting](https://aistudio.google.com/docs/troubleshooting)、[billing](https://aistudio.google.com/docs/billing)、[generate-content](https://aistudio.google.com/api-reference/generate-content)。
 
+- 样本与夹具：下表里 `gemini-images-v1/*` 是 OpenAI 兼容 `chat/completions` 出图格式的 fake 夹具与真实样本；自 #1124 起 Catalog 没有 Offering 使用这个格式（Gemini 3 Pro Image 已移除），它只作格式契约夹具保留。当前 Gemini 出图（Nano Banana 3）走原生 `generateContent`，其错误由 `gemini-generate-content-v1beta` 的 fake 与登记表覆盖。
 - 计费：billing 页写明 4xx/5xx 不计费；prompt 被拦不计费；以 `finishReason: SAFETY` 结束时计输入 token。`IMAGE_SAFETY`、`NO_IMAGE` 等的计费没读到，状态为 `gap`。
 - 幂等：没写，状态为 `gap`。
 

@@ -58,9 +58,10 @@ func TestDefaultCatalogGivesEveryEnabledGenerationOfferingKnowledge(t *testing.T
 		}
 	}
 	// #840 retires the two Seedream 4.5 Offerings (#933 removes them): 26 before, 24 now;
-	// #1119 adds the two Nano Banana 3 Offerings: 26.
-	if count != 26 {
-		t.Fatalf("enabled generation offerings = %d, want 26", count)
+	// #1119 adds the two Nano Banana 3 Offerings: 26; #1124 removes the two Gemini 3 Pro
+	// Image Offerings: 24.
+	if count != 24 {
+		t.Fatalf("enabled generation offerings = %d, want 24", count)
 	}
 }
 
@@ -216,7 +217,7 @@ func TestImageOfferingsDeclareWhetherTheyOutputAlpha(t *testing.T) {
 		}
 	}
 	for _, id := range []string{
-		"gemini/gemini-3-pro-image/text-to-image", "gemini/gemini-3-pro-image/image-to-image",
+		"gemini/gemini-nano-banana-3/text-to-image", "gemini/gemini-nano-banana-3/image-to-image",
 		"meshy/nano-banana-pro/text-to-image", "meshy/nano-banana-2/text-to-image",
 	} {
 		if native[id] {

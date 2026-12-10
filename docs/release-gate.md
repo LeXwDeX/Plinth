@@ -112,7 +112,7 @@ python3 scripts/release-gate.py --base <上一个 tag> --head <候选完整 SHA>
 
 ## ⑤ 密钥一致性（#743，脚本判断）
 
-各环境已启用的出图连接与聊天用同一个密钥：`GEMINI_API_KEY`（Google 出图）与 `OPENAI_API_KEY`（GPT 出图，Catalog `openai-images` 的 `api_key_setting`）设了值时都必须等于 `LLM_API_KEY`，并通过网关的不计费对照探测（固定假密钥须 401/403、被检密钥须 400/422）。没有设密钥（Gemini 还包括没设 `GEMINI_BASE_URL`）的连接记为未启用（`not_enabled`），不算失败，但会列在报告与门禁输出里供审阅；这条要求只对已启用的连接生效，不对所有使用者硬性要求配置这两个连接。检查由 `scripts/smoke/check-provider-keys.sh` 在目标主机上执行，结果由 `release-env.py` 写进机器报告（`docs/deployment.md` §4「密钥一致性检查」）。门禁按报告字段判断：
+各环境已启用的出图连接与聊天用同一个密钥：`GEMINI_API_KEY`（Google 出图）与 `OPENAI_API_KEY`（GPT 出图，Catalog `openai-images` 的 `api_key_setting`）设了值时都必须等于 `LLM_API_KEY`，并通过网关的不计费对照探测（固定假密钥须 401/403、被检密钥须 400/422）。没有设密钥（Gemini 还包括没设 `GEMINI_BASE_URL`，该脚本仍读它，对齐见 #1122）的连接记为未启用（`not_enabled`），不算失败，但会列在报告与门禁输出里供审阅；这条要求只对已启用的连接生效，不对所有使用者硬性要求配置这两个连接。检查由 `scripts/smoke/check-provider-keys.sh` 在目标主机上执行，结果由 `release-env.py` 写进机器报告（`docs/deployment.md` §4「密钥一致性检查」）。门禁按报告字段判断：
 
 1. `--phase promote` 与 `--phase tag` 都要求 `--smoke-report` 给出的 `dev-test` 冒烟报告：`schema` 为 `plinth.smoke-report`、`environment` 为 `dev-test`、`revision` 等于候选完整 SHA（或是候选的祖先且此后没有运行产物变化，见第 6 条）、`checks.L0`/`L1`/`L1_agent` 三层结构都在，且 `provider_keys.status` 为 `pass`。
 2. `--phase tag` 另要求 `--prod-key-report` 给出的 `prod` 报告 `production/reports/provider-keys-<revision>.json`：`schema` 为 `plinth.provider-keys-report`、`environment` 为 `prod`、`revision` 等于候选（或是候选的祖先且此后没有运行产物变化，见第 6 条）、`phase` 为 `activate`（激活成功后那次检查覆盖写入；旧的 `--build-on-host` 一步发布已删除，它写的 `phase: release` 报告不再接受，#733），`provider_keys.status` 为 `pass`。`prepare` 写的 `phase: prepare` 报告只证明确认卡之前的状态，不能用于 tag。

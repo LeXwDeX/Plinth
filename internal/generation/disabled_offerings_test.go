@@ -132,7 +132,7 @@ func TestDisabledCatalogOfferingsRejectPrepareAndSubmitWithoutProviderCalls(t *t
 
 	// The enabled control proves the counted provider seam is wired: a
 	// disabled Offering creates no work, while an enabled one reaches Start.
-	enabled, exists := taskCatalog.Get("gemini/gemini-3-pro-image/text-to-image")
+	enabled, exists := taskCatalog.Get("gemini/gemini-nano-banana-3/text-to-image")
 	if !exists || !enabled.Enabled {
 		t.Fatal("enabled control offering is unavailable")
 	}

@@ -1,16 +1,19 @@
 {
   "version": 2,
   "catalog": "internal/catalog/default_catalog.json",
-  "catalog_sha256": "6e1818c6a27dc2b5a5caf7085649504e12796ffa92c76225fa7c6baf49a25a77",
+  "catalog_sha256": "0d73235171ae6a638dad237a9fc8640dfd14634f45b2a556e41fcfec810195b1",
   "samples": [
     "internal/app/testdata/agent-flow/agent-flow.candidate.json",
     "internal/providers/hyper3d/testdata/rodin-image-to-3d.candidate.json",
     "internal/providers/hyper3d/testdata/rodin-text-to-3d.candidate.json",
     "internal/providers/meshy/testdata/meshy-text-to-3d-2026-11-22.candidate.json",
     "internal/providers/meshy/testdata/meshy-text-to-3d.candidate.json",
+    "internal/testutil/fakeupstream/gemini/generate-content-v1beta/testdata/gemini-generate-content-v1beta-image-to-image-4k-1x1.candidate.json",
     "internal/testutil/fakeupstream/gemini/generate-content-v1beta/testdata/gemini-generate-content-v1beta-image-to-image.candidate.json",
     "internal/testutil/fakeupstream/gemini/generate-content-v1beta/testdata/gemini-generate-content-v1beta-text-to-image-2k-3x4.candidate.json",
+    "internal/testutil/fakeupstream/gemini/generate-content-v1beta/testdata/gemini-generate-content-v1beta-text-to-image-4k-16x9.candidate.json",
     "internal/testutil/fakeupstream/gemini/generate-content-v1beta/testdata/gemini-generate-content-v1beta-text-to-image-4k-1x1.candidate.json",
+    "internal/testutil/fakeupstream/gemini/generate-content-v1beta/testdata/gemini-generate-content-v1beta-text-to-image-4k-3x4.candidate.json",
     "internal/testutil/fakeupstream/gemini/generate-content-v1beta/testdata/gemini-generate-content-v1beta-text-to-image.candidate.json",
     "internal/testutil/fakeupstream/gemini/images-v1/testdata/gemini-images-v1-image-to-image.candidate.json",
     "internal/testutil/fakeupstream/gemini/images-v1/testdata/gemini-images-v1-text-to-image.candidate.json",
@@ -97,20 +100,20 @@
       "derived": 1,
       "disabled": 26,
       "disabled-zero-egress": 26,
-      "enabled": 62,
+      "enabled": 60,
       "local-no-wire": 7,
       "missing": 2,
       "partial": 14,
-      "real": 38,
-      "total": 88
+      "real": 36,
+      "total": 86
     },
     "units": {
       "derived": 39,
       "disabled-zero-egress": 11,
       "local-no-wire": 5,
       "missing": 2,
-      "real": 151,
-      "total": 208
+      "real": 150,
+      "total": 207
     }
   },
   "incomplete": [
@@ -174,6 +177,24 @@
     },
     {
       "adapter_key": "gemini-generate-content.v1beta",
+      "capability": "(scenario)",
+      "endpoint": "POST /v1/chat/completions",
+      "hosts": [
+        "example.test"
+      ],
+      "protocols": [
+        "json",
+        "media"
+      ],
+      "evidence": "real",
+      "evidence_files": [
+        "internal/testutil/fakeupstream/gemini/images-v1/testdata/gemini-images-v1-image-to-image.candidate.json",
+        "internal/testutil/fakeupstream/gemini/images-v1/testdata/gemini-images-v1-text-to-image.candidate.json"
+      ],
+      "offerings": []
+    },
+    {
+      "adapter_key": "gemini-generate-content.v1beta",
       "capability": "image-to-image",
       "endpoint": "POST /v1beta/models/{id}",
       "hosts": [
@@ -184,6 +205,7 @@
       ],
       "evidence": "real",
       "evidence_files": [
+        "internal/testutil/fakeupstream/gemini/generate-content-v1beta/testdata/gemini-generate-content-v1beta-image-to-image-4k-1x1.candidate.json",
         "internal/testutil/fakeupstream/gemini/generate-content-v1beta/testdata/gemini-generate-content-v1beta-image-to-image.candidate.json"
       ],
       "offerings": [
@@ -207,58 +229,15 @@
       "evidence": "real",
       "evidence_files": [
         "internal/testutil/fakeupstream/gemini/generate-content-v1beta/testdata/gemini-generate-content-v1beta-text-to-image-2k-3x4.candidate.json",
+        "internal/testutil/fakeupstream/gemini/generate-content-v1beta/testdata/gemini-generate-content-v1beta-text-to-image-4k-16x9.candidate.json",
         "internal/testutil/fakeupstream/gemini/generate-content-v1beta/testdata/gemini-generate-content-v1beta-text-to-image-4k-1x1.candidate.json",
+        "internal/testutil/fakeupstream/gemini/generate-content-v1beta/testdata/gemini-generate-content-v1beta-text-to-image-4k-3x4.candidate.json",
         "internal/testutil/fakeupstream/gemini/generate-content-v1beta/testdata/gemini-generate-content-v1beta-text-to-image.candidate.json"
       ],
       "offerings": [
         {
           "id": "gemini/gemini-nano-banana-3/text-to-image",
           "model_id": "gemini-nano-banana-3",
-          "enabled": true
-        }
-      ]
-    },
-    {
-      "adapter_key": "gemini-images.v1",
-      "capability": "image-to-image",
-      "endpoint": "POST /v1/chat/completions",
-      "hosts": [
-        "example.test"
-      ],
-      "protocols": [
-        "json"
-      ],
-      "evidence": "real",
-      "evidence_files": [
-        "internal/testutil/fakeupstream/gemini/images-v1/testdata/gemini-images-v1-image-to-image.candidate.json"
-      ],
-      "offerings": [
-        {
-          "id": "gemini/gemini-3-pro-image/image-to-image",
-          "model_id": "gemini-3-pro-image",
-          "enabled": true
-        }
-      ]
-    },
-    {
-      "adapter_key": "gemini-images.v1",
-      "capability": "text-to-image",
-      "endpoint": "POST /v1/chat/completions",
-      "hosts": [
-        "example.test"
-      ],
-      "protocols": [
-        "json",
-        "media"
-      ],
-      "evidence": "real",
-      "evidence_files": [
-        "internal/testutil/fakeupstream/gemini/images-v1/testdata/gemini-images-v1-text-to-image.candidate.json"
-      ],
-      "offerings": [
-        {
-          "id": "gemini/gemini-3-pro-image/text-to-image",
-          "model_id": "gemini-3-pro-image",
           "enabled": true
         }
       ]
@@ -4587,26 +4566,6 @@
     }
   ],
   "offerings": [
-    {
-      "id": "gemini/gemini-3-pro-image/image-to-image",
-      "model_id": "gemini-3-pro-image",
-      "adapter_key": "gemini-images.v1",
-      "enabled": true,
-      "evidence": "real",
-      "units": [
-        "gemini-images.v1|image-to-image|POST /v1/chat/completions"
-      ]
-    },
-    {
-      "id": "gemini/gemini-3-pro-image/text-to-image",
-      "model_id": "gemini-3-pro-image",
-      "adapter_key": "gemini-images.v1",
-      "enabled": true,
-      "evidence": "real",
-      "units": [
-        "gemini-images.v1|text-to-image|POST /v1/chat/completions"
-      ]
-    },
     {
       "id": "gemini/gemini-nano-banana-3/image-to-image",
       "model_id": "gemini-nano-banana-3",

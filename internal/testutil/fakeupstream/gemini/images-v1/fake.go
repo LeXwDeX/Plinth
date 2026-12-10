@@ -26,8 +26,10 @@ var sampleFiles = func() []string {
 	return names
 }()
 
-// Prefix is where this version is mounted: the stack's GEMINI_BASE_URL points
-// at <fake>/gemini/images/v1.
+// Prefix is where this version is mounted (<fake>/gemini/images/v1). No Catalog
+// Offering reaches it since #1124 (Gemini 3 Pro Image was removed): it is the
+// contract fixture of the chat/completions image format, reached by tests that
+// declare their own connection (catalogtest.LoadDefaultWithGeminiChatImages).
 const Prefix = "/gemini/images/v1"
 
 // samplePrefix is the path prefix the official gateway uses; the committed

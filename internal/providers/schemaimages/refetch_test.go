@@ -7,7 +7,6 @@ import (
 	"net/http/httptest"
 	"testing"
 
-	"github.com/LeXwDeX/Plinth/internal/catalog"
 	"github.com/LeXwDeX/Plinth/internal/generation"
 	"github.com/LeXwDeX/Plinth/internal/providers/schemaimages"
 )
@@ -16,7 +15,7 @@ import (
 // no job (#295): there is nothing to read again, and the Schema declares no
 // result_refetch for these connections. A read attempt contacts nobody.
 func TestSyncImageResultsCannotBeFetchedAgain(t *testing.T) {
-	c, err := catalog.LoadDefault()
+	c, err := loadWithGeminiChatImages(t)
 	if err != nil {
 		t.Fatal(err)
 	}

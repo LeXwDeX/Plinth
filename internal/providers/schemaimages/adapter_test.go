@@ -206,7 +206,7 @@ func TestOpenAIImageToImageAdvisedQualityStillRejectsInvalidInputs(t *testing.T)
 }
 
 func TestRejectedConfiguredProtocolNeverFallsBack(t *testing.T) {
-	c, _ := catalog.LoadDefault()
+	c, _ := loadWithGeminiChatImages(t)
 	o, _ := c.Get("gemini/gemini-3-pro-image/text-to-image")
 	calls := 0
 	upstream := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
@@ -227,7 +227,7 @@ func TestRejectedConfiguredProtocolNeverFallsBack(t *testing.T) {
 
 // The gateway returns Gemini images as data URIs inside chat content, mixed with text.
 func TestGeminiChatImagesRoundTrip(t *testing.T) {
-	c, err := catalog.LoadDefault()
+	c, err := loadWithGeminiChatImages(t)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -300,7 +300,7 @@ func TestGeminiChatImagesRoundTrip(t *testing.T) {
 }
 
 func TestGeminiChatTextOnlyIsNotImageSuccess(t *testing.T) {
-	c, _ := catalog.LoadDefault()
+	c, _ := loadWithGeminiChatImages(t)
 	o, _ := c.Get("gemini/gemini-3-pro-image/text-to-image")
 	upstream := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		io.WriteString(w, `{"choices":[{"message":{"content":"Here is your image"}}]}`)

@@ -49,9 +49,11 @@ func TestShippedFirstRecommendationsReachTheirMinimumShortEdge(t *testing.T) {
 	}
 }
 
-// The shipped numbers behind that rule: Gemini's 4K tier reaches 3072 on the
-// wide concept frame and 3547 on the portrait frame (Google's published sizes
-// are 3072 and 3584); GPT Image and Seedream state their frame in pixels.
+// The shipped numbers behind that rule: Nano Banana 3's 4K tier is proven to
+// reach 3006 on the wide concept frame and 3471 on the portrait frame (the
+// Schema declares the smallest 4K pixel count of Google's table, 6122x2624;
+// the published 16:9 and 3:4 short edges are 3060 and 3504); GPT Image and
+// Seedream state their frame in pixels.
 func TestShippedShortEdgesAreTheDeclaredOnes(t *testing.T) {
 	product, err := catalog.LoadDefault()
 	if err != nil {
@@ -66,9 +68,9 @@ func TestShippedShortEdgesAreTheDeclaredOnes(t *testing.T) {
 		profile, offering string
 		want              int
 	}{
-		{"concept_art", "gemini/gemini-3-pro-image/text-to-image", 3072},
-		{"illustration", "gemini/gemini-3-pro-image/text-to-image", 3547},
-		{"illustration", "gemini/gemini-3-pro-image/image-to-image", 3547},
+		{"concept_art", "gemini/gemini-nano-banana-3/text-to-image", 3006},
+		{"illustration", "gemini/gemini-nano-banana-3/text-to-image", 3471},
+		{"illustration", "gemini/gemini-nano-banana-3/image-to-image", 3471},
 		{"icon_prop", "openai/gpt-image-2/text-to-image", 2048},
 		{"texture_asset", "openai/gpt-image-2/image-to-image", 2048},
 		{"texture_asset", "jimeng/seedream-5-5/text-to-image", 2880},
@@ -105,8 +107,8 @@ func TestReachingOfferingsNameTheModelsThatCanDeliver(t *testing.T) {
 		}
 	}
 	// Nano Banana never appears; the first recommendation always does.
-	if got := reaching["illustration"]; len(got) != 2 || got[0] != "gemini/gemini-3-pro-image/text-to-image" ||
-		got[1] != "gemini/gemini-3-pro-image/image-to-image" {
+	if got := reaching["illustration"]; len(got) != 2 || got[0] != "gemini/gemini-nano-banana-3/text-to-image" ||
+		got[1] != "gemini/gemini-nano-banana-3/image-to-image" {
 		t.Fatalf("illustration reaching = %v", got)
 	}
 	for _, id := range reaching["texture_asset"] {
@@ -191,18 +193,18 @@ func TestImage2DResolutionValidationRefusesUnprovableDeclarations(t *testing.T) 
 	}{
 		{"a first recommendation with no resolution in the Schema", func(chat, _ map[string]any) {
 			// Nano Banana first: it has no frame size and no tier table.
-			shapes(chat, 0)["text-to-image"] = []any{"meshy/nano-banana-pro/text-to-image", "gemini/gemini-3-pro-image/text-to-image"}
+			shapes(chat, 0)["text-to-image"] = []any{"meshy/nano-banana-pro/text-to-image", "gemini/gemini-nano-banana-3/text-to-image"}
 		}, "没有可证明的分辨率"},
 		{"a first recommendation that falls short", func(chat, _ map[string]any) {
-			// Gemini 1K at 3:4 is 886 pixels, below the illustration minimum.
-			profile(chat, 1)["parameter_overrides"].(map[string]any)["gemini/gemini-3-pro-image/text-to-image"] =
+			// Nano Banana 3 at 1K and 3:4 is 846 pixels, below the illustration minimum.
+			profile(chat, 1)["parameter_overrides"].(map[string]any)["gemini/gemini-nano-banana-3/text-to-image"] =
 				map[string]any{"aspect_ratio": "3:4", "image_size": "1K"}
 		}, "低于用途要求"},
 		{"a minimum above what the tier delivers", func(chat, _ map[string]any) {
-			profile(chat, 0)["requirements"].(map[string]any)["minimum_short_edge"] = json.Number("3073")
+			profile(chat, 0)["requirements"].(map[string]any)["minimum_short_edge"] = json.Number("3007")
 		}, "低于用途要求"},
 		{"an acknowledgement of a provable recommendation", func(chat, _ map[string]any) {
-			profile(chat, 0)["resolution_unverified_offerings"] = []any{"gemini/gemini-3-pro-image/text-to-image"}
+			profile(chat, 0)["resolution_unverified_offerings"] = []any{"gemini/gemini-nano-banana-3/text-to-image"}
 		}, "不应列入"},
 		{"an acknowledgement of a recommendation that is not first", func(chat, _ map[string]any) {
 			profile(chat, 4)["resolution_unverified_offerings"] = []any{"meshy/nano-banana-pro/text-to-image", "meshy/nano-banana-2/text-to-image"}
@@ -211,13 +213,13 @@ func TestImage2DResolutionValidationRefusesUnprovableDeclarations(t *testing.T) 
 			delete(profile(chat, 4), "resolution_unverified_offerings")
 		}, "resolution_unverified_offerings"},
 		{"a tier table that omits a tier", func(chat, _ map[string]any) {
-			delete(resolutions(chat)["gemini/gemini-3-pro-image/text-to-image"].(map[string]any)["pixels"].(map[string]any), "2K")
+			delete(resolutions(chat)["gemini/gemini-nano-banana-3/text-to-image"].(map[string]any)["pixels"].(map[string]any), "2K")
 		}, "缺少选项"},
 		{"a tier table that names a tier the parameter lacks", func(chat, _ map[string]any) {
-			resolutions(chat)["gemini/gemini-3-pro-image/text-to-image"].(map[string]any)["pixels"].(map[string]any)["8K"] = json.Number("67108864")
+			resolutions(chat)["gemini/gemini-nano-banana-3/text-to-image"].(map[string]any)["pixels"].(map[string]any)["8K"] = json.Number("67108864")
 		}, "不是参数"},
 		{"a tier table for a parameter the Offering lacks", func(chat, _ map[string]any) {
-			resolutions(chat)["gemini/gemini-3-pro-image/text-to-image"].(map[string]any)["parameter"] = "resolution"
+			resolutions(chat)["gemini/gemini-nano-banana-3/text-to-image"].(map[string]any)["parameter"] = "resolution"
 		}, "select 参数"},
 		{"a tier table for a missing Offering", func(chat, _ map[string]any) {
 			resolutions(chat)["gemini/no-such-model/text-to-image"] = map[string]any{
@@ -225,7 +227,7 @@ func TestImage2DResolutionValidationRefusesUnprovableDeclarations(t *testing.T) 
 			}
 		}, "不存在"},
 		{"a tier with no pixels", func(chat, _ map[string]any) {
-			resolutions(chat)["gemini/gemini-3-pro-image/text-to-image"].(map[string]any)["pixels"].(map[string]any)["1K"] = json.Number("0")
+			resolutions(chat)["gemini/gemini-nano-banana-3/text-to-image"].(map[string]any)["pixels"].(map[string]any)["1K"] = json.Number("0")
 		}, "正整数"},
 		{"a tileable purpose with no words for the brief", func(chat, _ map[string]any) {
 			delete(usage(chat)["requirements_note"].(map[string]any), "tileable_text")

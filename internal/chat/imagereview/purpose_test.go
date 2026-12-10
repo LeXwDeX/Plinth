@@ -160,13 +160,14 @@ func TestDeliveryChecklistFailsAPictureBelowThePurposeMinimum(t *testing.T) {
 		t.Fatalf("short_edge = %s %q fix=%s", status, actual, fix)
 	}
 	// The next step names a model that can reach 1536 and warns against a silent
-	// switch; Nano Banana has no resolution declaration and is not named.
-	for _, want := range []string{"1536", "Gemini 3 Pro", "不要静默换模型", "角色立绘 / 宣传插画"} {
+	// switch; Meshy Nano Banana has no resolution declaration and is not named.
+	// Nano Banana 3 declares its 1K/2K/4K pixels (#1124), so it is the model named.
+	for _, want := range []string{"1536", "Nano Banana 3 (最新)", "不要静默换模型", "角色立绘 / 宣传插画"} {
 		if !strings.Contains(hint, want) {
 			t.Fatalf("hint omits %q: %s", want, hint)
 		}
 	}
-	if strings.Contains(hint, "Nano Banana") || strings.Contains(hint, "{") {
+	if strings.Contains(hint, "Meshy") || strings.Contains(hint, "{") {
 		t.Fatalf("hint names an unproven model or leaks a placeholder: %s", hint)
 	}
 	if payload.Report.ShortEdge != 128 {

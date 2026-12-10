@@ -92,11 +92,10 @@ func TestConceptDirectionOverridesAreCheapDefaults(t *testing.T) {
 	if string(openai["quality"]) != `"low"` || string(openai["size"]) != `"1024x1024"` {
 		t.Fatalf("openai draft override = %v, want quality=low size=1024x1024", openai)
 	}
-	gemini := overrides["gemini/gemini-3-pro-image/text-to-image"]
-	if string(gemini["image_size"]) != `"1K"` {
-		t.Fatalf("gemini draft override = %v, want image_size=1K", gemini)
+	if _, listed := overrides["gemini/gemini-3-pro-image/text-to-image"]; listed {
+		t.Fatal("the removed Gemini 3 Pro Image still has a draft override (#1124)")
 	}
-	// #1119: Nano Banana 3 defaults to 4K like Pro, so its sketch drops to 1K too.
+	// #1119: Nano Banana 3 defaults to 4K, so its sketch drops to 1K.
 	nanoBanana3 := overrides["gemini/gemini-nano-banana-3/text-to-image"]
 	if string(nanoBanana3["image_size"]) != `"1K"` {
 		t.Fatalf("nano banana 3 draft override = %v, want image_size=1K", nanoBanana3)

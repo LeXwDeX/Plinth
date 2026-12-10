@@ -203,7 +203,7 @@ func TestInlineStoreFailureSettlesValidReceipt(t *testing.T) {
 	accepted, err := h.submitApproved(t, context.Background(), generation.SubmitCommand{
 		OwnerID:    "owner-dispatch",
 		Capability: generation.TextToImage,
-		OfferingID: "gemini/gemini-3-pro-image/text-to-image",
+		OfferingID: "gemini/gemini-nano-banana-3/text-to-image",
 		Input:      []byte(`{"prompt":"an inline fixture"}`),
 	})
 	if err != nil {

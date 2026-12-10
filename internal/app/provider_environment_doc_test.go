@@ -89,7 +89,7 @@ func TestProviderConfigurationDocMatchesSchema(t *testing.T) {
 		section = section[:len(unifiedGatewayHeading)+next]
 	}
 	gatewayComment := regexp.MustCompile(`(?mi)^# .*unified gateway.*$(\n^#.*$)*`).Find(example)
-	for _, name := range []string{"LLM_BASE_URL", "OPENAI_BASE_URL", "GEMINI_BASE_URL"} {
+	for _, name := range []string{"LLM_BASE_URL", "OPENAI_BASE_URL", "GEMINI_NATIVE_BASE_URL"} {
 		if !strings.Contains(section, "`"+name+"`") {
 			t.Fatalf("%q does not name %s", unifiedGatewayHeading, name)
 		}

@@ -27,7 +27,7 @@ func TestShippedResultRefetchDeclarations(t *testing.T) {
 			t.Errorf("%s policy = %#v, %v", key, policy, ok)
 		}
 	}
-	for _, key := range []string{"openai-images.v1", "gemini-images.v1", "jimeng-images.v1", "local.model", "local.recovery"} {
+	for _, key := range []string{"openai-images.v1", "gemini-generate-content.v1beta", "jimeng-images.v1", "local.model", "local.recovery"} {
 		if _, ok := c.ResultRefetchPolicy(key); ok {
 			t.Errorf("%s declares result_refetch", key)
 		}

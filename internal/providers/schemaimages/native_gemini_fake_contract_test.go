@@ -316,3 +316,54 @@ func TestNanoBanana3ConnectionReadsTheFakeFaults(t *testing.T) {
 		})
 	}
 }
+
+// #1124: the artboard frame a canvas turn draws is the size of the picture the
+// model delivers. Every cell of the Schema's artboard pixel table
+// (ratio_pixel_tiers.image_size, 10 ratios x 1K/2K/4K) is run through the real
+// Adapter and the native fake, whose table is the official one with six cells
+// checked against real answers of the gateway, and the delivered picture must have exactly the
+// frame's width and height. (Gemini 3 Pro Image's table did not match its
+// pictures by a few dozen pixels; its removal and this table end that.)
+func TestNanoBanana3ArtboardFrameIsTheDeliveredPictureSize(t *testing.T) {
+	stack := newNativeStack(t)
+	store := officialAssetStore{"ref": solidPNG(32, 32)}
+	edit := map[string][]generation.InputAsset{"reference_assets": references("ref", 1)}
+	tiers := catalogtest.LoadDefaultEnabling(t).Application().Canvas.Frontend.Artboard.RatioPixelTiers["image_size"]
+	if len(tiers) != 3 {
+		t.Fatalf("tiers = %d, want 1K, 2K and 4K", len(tiers))
+	}
+	cells := 0
+	for tier, ratios := range tiers {
+		if len(ratios) != 10 {
+			t.Fatalf("tier %s has %d ratios, want the Offering's 10", tier, len(ratios))
+		}
+		for ratio, frame := range ratios {
+			cells++
+			offering, raw, inputs := nativeT2I, fmt.Sprintf(`{"prompt":"a cube","aspect_ratio":%q,"image_size":%q}`, ratio, tier), map[string][]generation.InputAsset(nil)
+			// The image-to-image Offering shares the table: it is run for the
+			// 16:9 row of each tier as well, below.
+			observation, err := stack.start(t, "test-key", offering, raw, store, inputs)
+			if err != nil {
+				t.Fatalf("%s %s: %v", ratio, tier, err)
+			}
+			config, _, _ := pictureOf(t, observation.Artifacts[0])
+			if config.Width != int(frame.Width) || config.Height != int(frame.Height) {
+				t.Fatalf("%s %s: the frame is %vx%v, the picture %dx%d", ratio, tier, frame.Width, frame.Height, config.Width, config.Height)
+			}
+			if ratio == "16:9" {
+				observation, err = stack.start(t, "test-key", nativeI2I,
+					fmt.Sprintf(`{"prompt":"edit","reference_assets":["ref"],"aspect_ratio":%q,"image_size":%q}`, ratio, tier), store, edit)
+				if err != nil {
+					t.Fatalf("edit %s %s: %v", ratio, tier, err)
+				}
+				config, _, _ = pictureOf(t, observation.Artifacts[0])
+				if config.Width != int(frame.Width) || config.Height != int(frame.Height) {
+					t.Fatalf("edit %s %s: the frame is %vx%v, the picture %dx%d", ratio, tier, frame.Width, frame.Height, config.Width, config.Height)
+				}
+			}
+		}
+	}
+	if cells != 30 {
+		t.Fatalf("cells = %d, want 30", cells)
+	}
+}

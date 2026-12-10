@@ -189,11 +189,10 @@ check `docker compose logs art-ai`.
   They do not configure image or 3D Providers. `LLM_MODEL` defaults to the Schema value
   `qwen-omni-flash`, a version-less alias (a strong multimodal model; the gateway currently resolves it to qwen3.8-omni-flash; thinking levels low/medium/xhigh, default xhigh). A second connection can use `LLM_CONNECTIONS=GPT` with `GPT_MODEL=gpt-astra` (resolves to gpt-6.2-astra since 2026-11-19; it cannot take function tools on Chat Completions, so its profile declares the Responses API and Agent turns use it, #401; levels low/medium/high/xhigh/max, default high). The aliases let the upstream gateway upgrade versions without the downstream configuration changing (2026-11-02 maintainer decision, #64). Set it to the model name served by your endpoint when needed. The Agent model
   must support multimodal input and at least be able to read images.
-- **Gemini images:** set both `GEMINI_API_KEY` and `GEMINI_BASE_URL` to enable Gemini. It has
-  no default base URL and never borrows `LLM_BASE_URL`; if all models use one gateway, set
-  `LLM_BASE_URL`, `OPENAI_BASE_URL` and `GEMINI_BASE_URL` to the gateway address. To use
-  Nano Banana 3 (native `generateContent`) also set `GEMINI_NATIVE_BASE_URL` to the gateway
-  root without `/v1` (it shares `GEMINI_API_KEY` and has no default).
+- **Gemini images:** set both `GEMINI_API_KEY` and `GEMINI_NATIVE_BASE_URL` to enable Gemini
+  (Nano Banana 3, native `generateContent`). Set the gateway root without `/v1`; it has no
+  default base URL and never borrows `LLM_BASE_URL`. If all models use one gateway, set
+  `LLM_BASE_URL` and `OPENAI_BASE_URL` to the gateway address as well.
 - **Signed asset delivery (optional):** configure this only when an upstream Provider must
   fetch an asset from this server by URL. Set both `PUBLIC_BASE_URL` (the externally reachable
   HTTPS URL of this service) and `ASSET_SIGNING_KEY` (at least 32 bytes; generate with
@@ -243,7 +242,7 @@ money. A configured key must be valid at the upstream service.
 understand meaning and submits a generation for every message based on keywords (the service logs a WARN, and
 paid steps still need your approval).
 
-Gemini images require both `GEMINI_API_KEY` and an explicit `GEMINI_BASE_URL`: Gemini has no
+Gemini images require both `GEMINI_API_KEY` and an explicit `GEMINI_NATIVE_BASE_URL`: Gemini has no
 default URL, and it does not use `LLM_BASE_URL`. When one gateway serves several models,
 set every connection's base URL explicitly.
 

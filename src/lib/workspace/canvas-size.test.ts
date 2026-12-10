@@ -56,7 +56,7 @@ describe('the canvas is a ratio (#653)', () => {
     expect(canvasShapeOf({ width: 2048, height: 878 }, ratioPixels).label).toBe('21:9');
     // The pixels the Schema maps a ratio to name that ratio (canvases made for a ratio-only model before #653).
     expect(canvasShapeOf({ width: 1344, height: 768 }, ratioPixels).label).toBe('16:9');
-    expect(canvasShapeOf({ width: 3072, height: 5504 }, ratioPixels).label).toBe('9:16');
+    expect(canvasShapeOf({ width: 3060, height: 5440 }, ratioPixels).label).toBe('9:16');
     // Any other shape keeps its own ratio, named simply.
     expect(canvasShapeOf({ width: 1000, height: 700 }, ratioPixels)).toEqual({ label: '10:7', ratio: 1000 / 700 });
     expect(canvasShapeOf({ width: 2048, height: 683 }, ratioPixels).label).toBe('3:1');
@@ -90,11 +90,11 @@ describe('the canvas is a ratio (#653)', () => {
   it('switching models never changes the canvas: only the output size is computed again', () => {
     const canvas = Object.freeze({ width: 2048, height: 1152 });
     const gptImage = schemaOffering('openai/gpt-image-2/image-to-image');
-    const gemini = schemaOffering('gemini/gemini-3-pro-image/image-to-image');
+    const gemini = schemaOffering('gemini/gemini-nano-banana-3/image-to-image');
     expect(canvasRatioTurnOutput(gptImage, effectiveOfferingValues(gptImage, {}), canvas, ratioPixels))
       .toEqual({ value: '3840x2160', pixels: { width: 3840, height: 2160 }, ratioOnly: false, nearest: false, ratio: '16:9', outputRatio: '16:9' });
     expect(canvasRatioTurnOutput(gemini, effectiveOfferingValues(gemini, {}), canvas, ratioPixels))
-      .toEqual({ value: '16:9', pixels: { width: 5504, height: 3072 }, ratioOnly: true, nearest: false, ratio: '16:9', outputRatio: '16:9' });
+      .toEqual({ value: '16:9', pixels: { width: 5440, height: 3060 }, ratioOnly: true, nearest: false, ratio: '16:9', outputRatio: '16:9' });
     expect(canvas).toEqual({ width: 2048, height: 1152 });
   });
 
@@ -108,7 +108,7 @@ describe('the canvas is a ratio (#653)', () => {
   });
 
   it('sets the highest tier only when a person may choose the tier', () => {
-    const gemini = schemaOffering('gemini/gemini-3-pro-image/image-to-image');
+    const gemini = schemaOffering('gemini/gemini-nano-banana-3/image-to-image');
     // Gemini's image_size is read-only (its 4K default is the Offering's own).
     expect(canvasTierParameters(gemini, ratioPixels)).toEqual([]);
     expect(canvasRatioTurnOutput(gemini, effectiveOfferingValues(gemini, { image_size: '1K' }), { width: 2048, height: 2048 }, ratioPixels))
@@ -187,7 +187,7 @@ describe('the output size a canvas-sourced turn sends (#272/#653)', () => {
   });
 
   it('sets only the size a person may choose, and nothing without an Offering or a size setting', () => {
-    const gemini = schemaOffering('gemini/gemini-3-pro-image/image-to-image');
+    const gemini = schemaOffering('gemini/gemini-nano-banana-3/image-to-image');
     // Gemini's image_size is read-only (the 4K tier is the Offering's own), so only aspect_ratio follows the canvas.
     expect(canvasSizeParameters(gemini).map((wire) => wire.name)).toEqual(['aspect_ratio']);
     expect(canvasRatioTurnOutput(undefined, {}, { width: 2048, height: 2048 }, ratioPixels)).toBeNull();
@@ -202,7 +202,7 @@ describe('the legal size closest to a picture (#284/#308: one reference picture 
     const gptImage = schemaOffering('openai/gpt-image-2/image-to-image');
     expect(canvasTurnOutput(gptImage, effectiveOfferingValues(gptImage, { size: '1536x1152' }), { width: 4096, height: 4096 }, ratioPixels))
       .toEqual({ value: '2880x2880', pixels: { width: 2880, height: 2880 }, ratioOnly: false, nearest: true });
-    const gemini = schemaOffering('gemini/gemini-3-pro-image/image-to-image');
+    const gemini = schemaOffering('gemini/gemini-nano-banana-3/image-to-image');
     const turn = canvasTurnOutput(gemini, effectiveOfferingValues(gemini, {}), { width: 2048, height: 1536 }, ratioPixels);
     const tiers = (artboard as unknown as RatioTables).ratio_pixel_tiers ?? {};
     expect(turn).toEqual({ value: '4:3', pixels: tiers.image_size?.['4K']?.['4:3'], ratioOnly: true, nearest: false });

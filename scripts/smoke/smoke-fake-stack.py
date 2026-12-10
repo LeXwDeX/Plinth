@@ -245,8 +245,8 @@ IMAGE_OFFERINGS = {
     # Meshy's Nano Banana images use Meshy's own text-to-image / image-to-image routes (the Meshy fake).
     "meshy": ("meshy/nano-banana-pro/text-to-image", "meshy/nano-banana-pro/image-to-image"),
     "openai": ("openai/gpt-image-2/text-to-image", "openai/gpt-image-2/image-to-image"),
-    "gemini": ("gemini/gemini-3-pro-image/text-to-image", "gemini/gemini-3-pro-image/image-to-image"),
-    # Nano Banana 3 rides the native generateContent connection (GEMINI_NATIVE_BASE_URL, #1119).
+    # Nano Banana 3 rides the native generateContent connection (GEMINI_NATIVE_BASE_URL, #1119). It is the only
+    # Google image model since gemini-3-pro-image was removed (#1124); the chat/completions Gemini connection is gone.
     "gemini-native": ("gemini/gemini-nano-banana-3/text-to-image", "gemini/gemini-nano-banana-3/image-to-image"),
     "jimeng": ("jimeng/seedream-5-5/text-to-image", "jimeng/seedream-5-5/image-to-image"),  # 4.5 was retired for 5.5 (#840)
 }
@@ -703,7 +703,7 @@ def stack_env(work, name, catalog, key):
         # The image providers and the matting service (phase 3). Jimeng's adapter appends
         # api/v3 and the matting adapter api/v1 to their bases.
         "OPENAI_API_KEY": key, "OPENAI_BASE_URL": f"http://127.0.0.1:{FAKE_PORT}/openai/images/v1",
-        "GEMINI_API_KEY": key, "GEMINI_BASE_URL": f"http://127.0.0.1:{FAKE_PORT}/gemini/images/v1",
+        "GEMINI_API_KEY": key,
         # Nano Banana 3 (native generateContent): the adapter appends v1beta/models/<model>:generateContent.
         "GEMINI_NATIVE_BASE_URL": f"http://127.0.0.1:{FAKE_PORT}/gemini/images",
         "JIMENG_API_KEY": key, "JIMENG_BASE_URL": f"http://127.0.0.1:{FAKE_PORT}/jimeng",
@@ -2762,7 +2762,7 @@ def _three_view_budget_and_strict(work, api, offerings):
 # re-encoded it (#276) before freezing. The fake's pictures are light by default; the
 # stack-wide picture weight (fakeupstream weight.go) makes every generated picture
 # heavier than that limit for this scenario only.
-HEAVY_FRONT_IMAGE = IMAGE_OFFERINGS["gemini"][1]
+HEAVY_FRONT_IMAGE = IMAGE_OFFERINGS["gemini-native"][1]
 HEAVY_FRONT_LIMIT = 14_625_000
 HEAVY_FRONT_BYTES = 20_000_000
 PICTURE_WEIGHT_PATH = "/fake/control/picture-weight"
@@ -2790,7 +2790,7 @@ def _three_view_heavy_front(work, api, offerings):
     reuses the same copy and both finish. First, the prompt marker (the only
     selector a deployed fake stack's chat reaches) makes one generated picture
     heavy through Plinth's own prompt."""
-    marked = step(api, offerings, "three-view heavy front: a prompt-marked Gemini picture", IMAGE_OFFERINGS["gemini"][0],
+    marked = step(api, offerings, "three-view heavy front: a prompt-marked Nano Banana 3 picture", IMAGE_OFFERINGS["gemini-native"][0],
                   "text-to-image", {"prompt": f"a plain red cube [[fake:picture-bytes:{HEAVY_FRONT_BYTES}]]"},
                   new_session(api))
     sizes = [asset.get("size") or 0 for asset in (marked or {}).get("assets") or [] if asset.get("role") == "image"]
@@ -3186,7 +3186,7 @@ def scenario_multiview_text(work, api, offerings):
     # way the three-view Skill needs one (the purpose's recommended family).
     views = '[[fake:tool:create_three_view {"reference_handles":["@img1"],"purpose":"design_sheet"}]]'
     status, _ = _send_chat(api, session, {"content": "用这张正面图出四视图 " + views, "creative_domain": "image",
-                                          "ai_model": IMAGE_OFFERINGS["gemini"][1]})
+                                          "ai_model": IMAGE_OFFERINGS["gemini-native"][1]})
     if status not in (200, 201, 202):
         record("multiview-text: start the views", False, f"send {status}")
         return
@@ -3366,33 +3366,33 @@ FAULT_OFFERINGS = {
     "meshy": (MESHY_TEXT_TO_3D, "text-to-3d", {"prompt": "a plain cube"}),
     "hyper3d": (HYPER3D_TEXT_TO_3D, "text-to-3d", {"prompt": "a plain cube"}),
     "openai": (IMAGE_OFFERINGS["openai"][0], "text-to-image", {"prompt": "a plain red cube"}),
-    "gemini": (IMAGE_OFFERINGS["gemini"][0], "text-to-image", {"prompt": "a plain red cube"}),
+    "gemini-native": (IMAGE_OFFERINGS["gemini-native"][0], "text-to-image", {"prompt": "a plain red cube"}),
     "jimeng": (IMAGE_OFFERINGS["jimeng"][0], "text-to-image", {"prompt": "a plain red cube"}),
     "matting": (MATTING, "background-removal", {"source_assets": ["$picture"]}),
 }
 THREE_D = ("tripo", "meshy", "hyper3d")
-IMAGES = ("openai", "gemini", "jimeng", "matting")
+IMAGES = ("openai", "gemini-native", "jimeng", "matting")
 REFETCHABLE = THREE_D  # matting is refetchable too, but its downloads are not signed URLs
 FAULTS = {
     "insufficient-balance": {**{p: ("FAILED", "insufficient_balance") for p in THREE_D},
-                             **{p: ("FAILED", "insufficient_balance") for p in ("openai", "gemini", "jimeng")}},
+                             **{p: ("FAILED", "insufficient_balance") for p in ("openai", "gemini-native", "jimeng")}},
     # A key credit limit is its own class for Meshy (credential_quota, #73); the OpenAI image gateway and the
     # Gemini connection (#139) answer it like an empty balance (insufficient_quota code); Ark documents it as a
     # 429 QuotaExceeded, which the Jimeng connection declares credential_quota (#139: it used to read as a
     # retryable rate limit). None of the three image answers was observed on the real service.
     "key-quota": {"tripo": ("FAILED", "insufficient_balance"), "meshy": ("FAILED", "credential_quota"),
                   "hyper3d": ("FAILED", "insufficient_balance"), "openai": ("FAILED", "insufficient_balance"),
-                  "gemini": ("FAILED", "insufficient_balance"), "jimeng": ("FAILED", "credential_quota")},
+                  "gemini-native": ("FAILED", "insufficient_balance"), "jimeng": ("FAILED", "credential_quota")},
     # The image fakes fail a task with their vendor's content-safety refusal, read as content_rejected (#35).
     # Tripo's injected failure carries task-level error_code 1001, which the official error table
     # calls transient: the platform retries it and the task ends as upstream_unavailable once the
     # budget is spent (#487). It used to read as rejected, when 1001 was not yet classified.
     "task-failed": {"tripo": ("FAILED", "upstream_unavailable"), "meshy": ("FAILED", "invalid_input"), "hyper3d": ("FAILED", "rejected"),
-                    "openai": ("FAILED", "content_rejected"), "gemini": ("FAILED", "content_rejected"),
+                    "openai": ("FAILED", "content_rejected"), "gemini-native": ("FAILED", "content_rejected"),
                     "jimeng": ("FAILED", "content_rejected"), "matting": ("FAILED", "rejected")},
     # An inline picture that is not a picture is a protocol failure; a corrupt download fails the integrity check.
     "artifact-corrupt": {**{p: ("FAILED", "integrity_failure") for p in THREE_D}, "openai": ("FAILED", "protocol"),
-                         "gemini": ("FAILED", "protocol"), "jimeng": ("FAILED", "integrity_failure"),
+                         "gemini-native": ("FAILED", "protocol"), "jimeng": ("FAILED", "integrity_failure"),
                          "matting": ("FAILED", "integrity_failure")},
     # A download that fails after the upstream finished is the platform's own materialization failing: every
     # Provider ends integrity_failure, whatever the transport error was (#563).
@@ -3800,7 +3800,7 @@ def scenario_image_purpose(api, offerings, work):
         used = task.get("offering_id")
         contents = _checkpoint_completed_contents(work, "main", session)
         reported = any('"model_choice"' in content and '"profile"' in content for content in contents)
-        ok = (task.get("state") == "SUCCEEDED" and used == "gemini/gemini-3-pro-image/text-to-image"
+        ok = (task.get("state") == "SUCCEEDED" and used == "gemini/gemini-nano-banana-3/text-to-image"
               and normalized.get("aspect_ratio") == "3:4" and normalized.get("image_size") == "4K"
               and (prepared.get("model_choice") or {}).get("source") == "profile"
               and (prepared.get("model_choice") or {}).get("profile") == "illustration"
@@ -3811,7 +3811,7 @@ def scenario_image_purpose(api, offerings, work):
 
     # (c2) #282: the delivery checklist judges the picture against the purpose.
     # The 2D fakes draw the picture at the size the request names (I17), so this
-    # Gemini 3:4 4K picture is 3584x4800, far above the 1536 short edge of the
+    # Nano Banana 3 3:4 4K picture is 3504x4672 (the official table), far above the 1536 short edge of the
     # illustration purpose: short_edge must pass and no failed check may name a
     # stronger model. (Before I17 the fake picture was 64x64 and this step
     # asserted the failure; the failing path is now covered by the unit tests of
@@ -3829,7 +3829,7 @@ def scenario_image_purpose(api, offerings, work):
             summary = next((item for item in reversed(summaries) if item.get("handle") == handle), None) or {}
             failed = [item.get("check") for item in summary.get("failed_checks") or []]
             contents = _checkpoint_completed_contents(work, "main", session)
-            named = any('"check":"short_edge"' in content and "Gemini 3 Pro" in content
+            named = any('"check":"short_edge"' in content and "Nano Banana 3" in content
                         and '"purpose":"illustration"' in content for content in contents)
             record("#282 delivery checklist judges the purpose", "short_edge" not in failed and not named,
                    f"handle={handle} failed={failed} short_edge_failure_named={named} summary={summary}")
@@ -3916,7 +3916,7 @@ def scenario_image_purpose(api, offerings, work):
         normalized = prepared.get("normalized_input") or {}
         model_choice = prepared.get("model_choice") or {}
         ok = (task.get("state") == "SUCCEEDED"
-              and task.get("offering_id") == "gemini/gemini-3-pro-image/text-to-image"
+              and task.get("offering_id") == "gemini/gemini-nano-banana-3/text-to-image"
               and normalized.get("aspect_ratio") == "16:9"
               and model_choice.get("source") == "profile"
               and model_choice.get("profile") == "concept_art")
@@ -5796,7 +5796,7 @@ def scenario_mask_selection(api, offerings, work):
             use_selection = [{"kind": "image", "assetId": task["assets"][0]["id"], "taskId": task["id"]}]
 
     # (b) a model without a mask parameter is refused: no Task, no whole-image redraw.
-    gemini = "gemini-3-pro-image"
+    gemini = "gemini-nano-banana-3"
     before_tasks = {item.get("id") for item in session_tasks(api, session)}
     before_replies = assistant_reply_count(api, session)
     refusal_marker = ('[[fake:tool:refine_image {"prompt":"make the selected area blue","model":"' + gemini + '"}]]')

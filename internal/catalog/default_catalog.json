@@ -1,7 +1,7 @@
 {
   "version": 1,
   "application": {
-    "revision": "2026-12-10.1119.1",
+    "revision": "2026-12-10.1124.1",
     "terminology": {
       "user_facing": [
         {
@@ -386,15 +386,6 @@
             "environment": [
               {
                 "name": "LLM_CONNECTIONS"
-              }
-            ],
-            "default": ""
-          },
-          "gemini_base_url": {
-            "type": "string",
-            "environment": [
-              {
-                "name": "GEMINI_BASE_URL"
               }
             ],
             "default": ""
@@ -898,118 +889,8 @@
           }
         },
         {
-          "id": "gemini-images",
-          "display_name": "Gemini",
-          "protocol": "image-sync",
-          "adapter_key": "gemini-images.v1",
-          "base_url_setting": "gemini_base_url",
-          "api_key_setting": "gemini_api_key",
-          "request_timeout_seconds": 1800,
-          "capabilities": [
-            "text-to-image",
-            "image-to-image"
-          ],
-          "error_mapping": {
-            "http_status_ranges": [
-              {
-                "min": 401,
-                "max": 401,
-                "class": "authentication"
-              },
-              {
-                "min": 402,
-                "max": 402,
-                "class": "insufficient_balance"
-              },
-              {
-                "min": 403,
-                "max": 403,
-                "class": "upstream_denied"
-              }
-            ],
-            "upstream_code_map": {
-              "insufficient_quota": {
-                "class": "insufficient_balance"
-              },
-              "payment_required": {
-                "class": "insufficient_balance"
-              },
-              "quota_exceeded": {
-                "class": "credential_quota"
-              },
-              "failed_precondition": {
-                "class": "rejected"
-              },
-              "out_of_range": {
-                "class": "invalid_input"
-              },
-              "safety": {
-                "class": "content_rejected"
-              },
-              "recitation": {
-                "class": "content_rejected"
-              },
-              "language": {
-                "class": "content_rejected"
-              },
-              "prohibited_content": {
-                "class": "content_rejected"
-              },
-              "spii": {
-                "class": "content_rejected"
-              },
-              "blocklist": {
-                "class": "content_rejected"
-              },
-              "image_safety": {
-                "class": "content_rejected"
-              },
-              "image_prohibited_content": {
-                "class": "content_rejected"
-              },
-              "image_recitation": {
-                "class": "content_rejected"
-              },
-              "image_other": {
-                "class": "content_rejected"
-              },
-              "content_blocked": {
-                "class": "content_rejected"
-              },
-              "content_filter": {
-                "class": "content_rejected"
-              },
-              "content_policy_violation": {
-                "class": "content_rejected"
-              },
-              "no_image": {
-                "class": "upstream_unavailable",
-                "retryable": true
-              },
-              "malformed_response": {
-                "class": "upstream_unavailable",
-                "retryable": true
-              },
-              "missing_thought_signature": {
-                "class": "invalid_input"
-              }
-            },
-            "message_matchers": [
-              {
-                "contains_any": [
-                  "insufficient balance",
-                  "insufficient funds",
-                  "account in arrears",
-                  "account is in arrears"
-                ],
-                "class": "insufficient_balance"
-              }
-            ]
-          }
-        },
-        {
           "id": "gemini-native",
-          "display_name": "Gemini（原生 generateContent）",
+          "display_name": "Gemini",
           "protocol": "image-sync",
           "adapter_key": "gemini-generate-content.v1beta",
           "base_url_setting": "gemini_native_base_url",
@@ -2946,6 +2827,12 @@
             "model_id": "doubao-seedream-4-5-251128",
             "model_name": "Seedream 4.5 (高质量)",
             "successor_model_id": "doubao-seedream-5-5-261028"
+          },
+          {
+            "provider_id": "gemini",
+            "model_id": "gemini-3-pro-image",
+            "model_name": "Gemini 3 Pro (高质量)",
+            "successor_model_id": "gemini-nano-banana-3"
           }
         ]
       }
@@ -11586,7 +11473,6 @@
           "openai/gpt-image-2/image-to-image": {"quality": "low", "size": "1024x1024", "n": 1},
           "openai/gpt-image-2.5-sunburst/text-to-image": {"quality": "low", "size": "1024x1024", "n": 1},
           "openai/gpt-image-2.5-sunburst/image-to-image": {"quality": "low", "size": "1024x1024", "n": 1},
-          "gemini/gemini-3-pro-image/text-to-image": {"image_size": "1K"},
           "gemini/gemini-nano-banana-3/text-to-image": {"image_size": "1K"}
         }
       },
@@ -12205,17 +12091,17 @@
             "description": "游戏、影视或产品前期的概念设定图，允许多主体与场景，重视构图、氛围和叙事。",
             "recommended_offerings": {
               "text-to-image": [
-                "gemini/gemini-3-pro-image/text-to-image",
+                "gemini/gemini-nano-banana-3/text-to-image",
                 "meshy/nano-banana-pro/text-to-image"
               ],
               "image-to-image": [
-                "gemini/gemini-3-pro-image/image-to-image",
+                "gemini/gemini-nano-banana-3/image-to-image",
                 "meshy/nano-banana-pro/image-to-image"
               ]
             },
             "parameter_overrides": {
-              "gemini/gemini-3-pro-image/text-to-image": {"aspect_ratio": "16:9", "image_size": "4K"},
-              "gemini/gemini-3-pro-image/image-to-image": {"aspect_ratio": "16:9", "image_size": "4K"},
+              "gemini/gemini-nano-banana-3/text-to-image": {"aspect_ratio": "16:9", "image_size": "4K"},
+              "gemini/gemini-nano-banana-3/image-to-image": {"aspect_ratio": "16:9", "image_size": "4K"},
               "meshy/nano-banana-pro/text-to-image": {"aspect_ratio": "16:9"},
               "meshy/nano-banana-pro/image-to-image": {"aspect_ratio": "16:9"}
             },
@@ -12226,7 +12112,7 @@
               "subjects": "multiple",
               "pose": ""
             },
-            "reason": "概念设定要交代场景与多主体关系，优先提示词遵循和构图稳定、且能出到所需分辨率的模型；宽画幅更接近概念图的常用比例。"
+            "reason": "概念设定要交代场景与多主体关系；首选谷歌最新的图像生成与编辑模型，按用途要求的 16:9·4K 档出图，宽画幅更接近概念图的常用比例；对质量要求更高时可改选其他模型。"
           },
           {
             "id": "illustration",
@@ -12234,17 +12120,17 @@
             "description": "单角色立绘、宣传插画或封面；主体突出，画幅便于排版和裁切。",
             "recommended_offerings": {
               "text-to-image": [
-                "gemini/gemini-3-pro-image/text-to-image",
+                "gemini/gemini-nano-banana-3/text-to-image",
                 "meshy/nano-banana-pro/text-to-image"
               ],
               "image-to-image": [
-                "gemini/gemini-3-pro-image/image-to-image",
+                "gemini/gemini-nano-banana-3/image-to-image",
                 "meshy/nano-banana-pro/image-to-image"
               ]
             },
             "parameter_overrides": {
-              "gemini/gemini-3-pro-image/text-to-image": {"aspect_ratio": "3:4", "image_size": "4K"},
-              "gemini/gemini-3-pro-image/image-to-image": {"aspect_ratio": "3:4", "image_size": "4K"},
+              "gemini/gemini-nano-banana-3/text-to-image": {"aspect_ratio": "3:4", "image_size": "4K"},
+              "gemini/gemini-nano-banana-3/image-to-image": {"aspect_ratio": "3:4", "image_size": "4K"},
               "meshy/nano-banana-pro/text-to-image": {"aspect_ratio": "3:4"},
               "meshy/nano-banana-pro/image-to-image": {"aspect_ratio": "3:4"}
             },
@@ -12255,7 +12141,7 @@
               "subjects": "single",
               "pose": ""
             },
-            "reason": "立绘以单角色为主体，需要稳定的身份与细节表现；竖画幅便于排版，优先提示词遵循与角色一致性好、且能出到所需分辨率的模型。"
+            "reason": "立绘以单角色为主体，竖画幅便于排版；首选谷歌最新的图像生成与编辑模型，按用途要求的 3:4·4K 档出图；对质量要求更高时可改选其他模型。"
           },
           {
             "id": "icon_prop",
@@ -12347,8 +12233,8 @@
           }
         ],
         "output_resolutions": {
-          "gemini/gemini-3-pro-image/text-to-image": {"parameter": "image_size", "pixels": {"1K": 1048576, "2K": 4194304, "4K": 16777216}},
-          "gemini/gemini-3-pro-image/image-to-image": {"parameter": "image_size", "pixels": {"1K": 1048576, "2K": 4194304, "4K": 16777216}}
+          "gemini/gemini-nano-banana-3/text-to-image": {"parameter": "image_size", "pixels": {"1K": 955520, "2K": 4016032, "4K": 16064128}},
+          "gemini/gemini-nano-banana-3/image-to-image": {"parameter": "image_size", "pixels": {"1K": 955520, "2K": 4016032, "4K": 16064128}}
         },
         "requirements_note": {
           "template": "{items}",
@@ -13091,40 +12977,40 @@
                   "height": 1024
                 },
                 "2:3": {
-                  "width": 848,
-                  "height": 1264
+                  "width": 832,
+                  "height": 1248
                 },
                 "3:2": {
-                  "width": 1264,
-                  "height": 848
+                  "width": 1248,
+                  "height": 832
                 },
                 "3:4": {
-                  "width": 896,
-                  "height": 1200
-                },
-                "4:3": {
-                  "width": 1200,
-                  "height": 896
-                },
-                "4:5": {
-                  "width": 928,
+                  "width": 864,
                   "height": 1152
                 },
-                "5:4": {
+                "4:3": {
                   "width": 1152,
-                  "height": 928
+                  "height": 864
+                },
+                "4:5": {
+                  "width": 895,
+                  "height": 1120
+                },
+                "5:4": {
+                  "width": 1120,
+                  "height": 895
                 },
                 "9:16": {
-                  "width": 768,
-                  "height": 1376
+                  "width": 756,
+                  "height": 1344
                 },
                 "16:9": {
-                  "width": 1376,
-                  "height": 768
+                  "width": 1344,
+                  "height": 756
                 },
                 "21:9": {
-                  "width": 1584,
-                  "height": 672
+                  "width": 1493,
+                  "height": 640
                 }
               },
               "2K": {
@@ -13133,40 +13019,40 @@
                   "height": 2048
                 },
                 "2:3": {
-                  "width": 1696,
-                  "height": 2528
+                  "width": 1664,
+                  "height": 2496
                 },
                 "3:2": {
-                  "width": 2528,
-                  "height": 1696
+                  "width": 2496,
+                  "height": 1664
                 },
                 "3:4": {
-                  "width": 1792,
-                  "height": 2400
+                  "width": 1752,
+                  "height": 2336
                 },
                 "4:3": {
-                  "width": 2400,
-                  "height": 1792
+                  "width": 2336,
+                  "height": 1752
                 },
                 "4:5": {
-                  "width": 1856,
-                  "height": 2304
+                  "width": 1817,
+                  "height": 2272
                 },
                 "5:4": {
-                  "width": 2304,
-                  "height": 1856
+                  "width": 2272,
+                  "height": 1817
                 },
                 "9:16": {
-                  "width": 1536,
-                  "height": 2752
+                  "width": 1530,
+                  "height": 2720
                 },
                 "16:9": {
-                  "width": 2752,
-                  "height": 1536
+                  "width": 2720,
+                  "height": 1530
                 },
                 "21:9": {
-                  "width": 3168,
-                  "height": 1344
+                  "width": 3061,
+                  "height": 1312
                 }
               },
               "4K": {
@@ -13175,40 +13061,40 @@
                   "height": 4096
                 },
                 "2:3": {
-                  "width": 3392,
-                  "height": 5056
+                  "width": 3328,
+                  "height": 4992
                 },
                 "3:2": {
-                  "width": 5056,
-                  "height": 3392
+                  "width": 4992,
+                  "height": 3328
                 },
                 "3:4": {
-                  "width": 3584,
-                  "height": 4800
+                  "width": 3504,
+                  "height": 4672
                 },
                 "4:3": {
-                  "width": 4800,
-                  "height": 3584
+                  "width": 4672,
+                  "height": 3504
                 },
                 "4:5": {
-                  "width": 3712,
-                  "height": 4608
+                  "width": 3634,
+                  "height": 4544
                 },
                 "5:4": {
-                  "width": 4608,
-                  "height": 3712
+                  "width": 4544,
+                  "height": 3634
                 },
                 "9:16": {
-                  "width": 3072,
-                  "height": 5504
+                  "width": 3060,
+                  "height": 5440
                 },
                 "16:9": {
-                  "width": 5504,
-                  "height": 3072
+                  "width": 5440,
+                  "height": 3060
                 },
                 "21:9": {
-                  "width": 6336,
-                  "height": 2688
+                  "width": 6122,
+                  "height": 2624
                 }
               }
             }
@@ -14315,14 +14201,9 @@
           "recommended": true
         },
         {
-          "model_id": "gemini-3-pro-image",
-          "provider_key": "gemini",
-          "recommended": true
-        },
-        {
           "model_id": "gemini-nano-banana-3",
           "provider_key": "gemini",
-          "recommended": false
+          "recommended": true
         },
         {
           "model_id": "meshy-7.1",
@@ -21189,7 +21070,7 @@
             "project.messages.style_guide_palette": "Palette: {palette} (the main colors of a 2D generation must stay within the palette)",
             "project.messages.conventions_empty": "None",
             "project.messages.assets_empty": "None",
-            "runtime.provider_connections[id=gemini-native].display_name": "Gemini (native generateContent)",
+            "runtime.provider_connections[id=gemini-native].display_name": "Gemini",
             "runtime.provider_connections[id=jimeng-images].display_name": "Jimeng",
             "content.brand.metadata_title": "Plinth - Multi-model creation platform",
             "content.brand.metadata_description": "Plinth multi-model creation and asset platform",
@@ -22478,10 +22359,10 @@
             "chat.reroll.messages.idempotency_required": "Reroll requires a valid Idempotency-Key header so a repeated request cannot charge twice.",
             "chat.image2d_usage.profiles[id=concept_art].label": "Concept art",
             "chat.image2d_usage.profiles[id=concept_art].description": "Concept art for games, film or product development; several subjects and a scene are allowed, with emphasis on composition, mood and narrative.",
-            "chat.image2d_usage.profiles[id=concept_art].reason": "Concept art explains a scene and the relationships between subjects; prefer models that follow prompts, hold a stable composition and can reach the required resolution, and a wide frame close to the usual concept-art ratio.",
+            "chat.image2d_usage.profiles[id=concept_art].reason": "Concept art explains a scene and the relationships between subjects; the first choice is Google's latest image generation and editing model, drawn at the 16:9 4K size this purpose asks for, a wide frame close to the usual concept-art ratio; choose another model when quality matters more.",
             "chat.image2d_usage.profiles[id=illustration].label": "Character illustration / key art",
             "chat.image2d_usage.profiles[id=illustration].description": "A single-character illustration, key art or cover; a prominent subject and a frame that is easy to lay out and crop.",
-            "chat.image2d_usage.profiles[id=illustration].reason": "Illustration is built around one character and needs stable identity and detail; a portrait frame is easy to lay out, and prompt-following models with good character consistency that can reach the required resolution come first.",
+            "chat.image2d_usage.profiles[id=illustration].reason": "Illustration is built around one character and a portrait frame is easy to lay out; the first choice is Google's latest image generation and editing model, drawn at the 3:4 4K size this purpose asks for; choose another model when quality matters more.",
             "chat.image2d_usage.profiles[id=icon_prop].label": "Icon / prop image",
             "chat.image2d_usage.profiles[id=icon_prop].description": "An icon, prop image or UI asset (including a game inventory item icon, whose subject is the item itself); one subject in a square frame with a clean or transparent background, easy to crop and composite.",
             "chat.image2d_usage.profiles[id=icon_prop].reason": "Icons and prop images need one subject, a square frame and a removable background; prefer models that hold a single subject, support transparency directly and reach the required resolution.",
@@ -22919,6 +22800,7 @@
             "runtime.generation_messages.upstream_job_conflict": "The upstream returned a task ID already used by another task, so this submission cannot be tracked; the upstream may have accepted and billed it, and automatic resubmission was stopped to avoid duplicate billing",
             "runtime.generation_messages.retired_model": "{from} is no longer offered and can no longer start a generation; this step was not submitted and no credits were spent. Please use {to} instead.",
             "runtime.frontend.retired_generation_models[model_id=doubao-seedream-4-5-251128].model_name": "Seedream 4.5 (High quality)",
+            "runtime.frontend.retired_generation_models[model_id=gemini-3-pro-image].model_name": "Gemini 3 Pro (High quality)",
             "runtime.generation_messages.reference_limit": "{model} uses at most {count} reference pictures at a time: of the {total} pictures given, only the first {count} are used. To use more pictures, pick a model that takes more.",
             "runtime.generation_messages.reference_limit_one": "{model} uses only 1 reference picture at a time: of the {total} pictures given, only the first is used. To use several pictures from different angles, pick a model that takes several pictures.",
             "runtime.generation_messages.reference_selection_note": "The {model} reference picture count for this step is {count}. A source replacement or de-duplication means the pictures used are not stated as the first ones in the original order.",
@@ -23067,7 +22949,6 @@
             "默认建议为最高几何分辨率 4K（官方：仅 meshy-7.1 与 latest 支持，+5 积分）。": "The default is the highest geometry resolution, 4K (official: only meshy-7.1 and latest support it, +5 credits).",
             "智能拓扑模型，固定 meshy-t2.5；一次调用同时生成网格与贴图。": "The Smart Topology model, fixed to meshy-t2.5. One call makes the mesh and its textures.",
             "平台固定 2K（15 积分档）；官方 v2 的 meshy-7 贴图可到 8K，本服务不放开。": "Fixed to 2K on this platform (the 15-credit tier); the official v2 meshy-7 texture can reach 8K, which this service does not open.",
-            "不能输出透明通道：提示词里写透明背景只会画出灰白棋盘格或纯色底；要透明底请先出纯色底，再去背景。": "Cannot output an alpha channel: asking for a transparent background in the prompt only draws a grey-and-white checkerboard or a flat colour. For a transparent background, generate on a plain solid colour first, then remove the background.",
             "不能保证输出透明通道：提示词里写透明背景只会画出灰白棋盘格；自带的去背景选项产出是否带透明通道没有核实，交付前要实测。": "Cannot guarantee an alpha channel: asking for a transparent background in the prompt only draws a grey-and-white checkerboard. Whether the built-in background removal option yields an alpha channel is unverified, so measure the result before delivering.",
             "背景选透明时能直接输出带真实透明通道的 PNG，不需要再去背景。": "With the background set to transparent it outputs a PNG with a real alpha channel directly, no background removal needed.",
             "带蒙版的局部编辑固定为不透明底，不输出透明通道。": "Masked local edits are fixed to an opaque background and carry no alpha channel.",
@@ -23110,20 +22991,18 @@
             "Dont You Dare 舞 (Dont_You_Dare)": "Dont You Dare dance",
             "Extreme High 几何": "Extreme High geometry",
             "Extreme High 纹理": "Extreme High texture",
-            "Gemini 3 Pro (高质量)": "Gemini 3 Pro (High quality)",
             "Gemini 图片（网关）": "Gemini images (gateway)",
-            "Nano Banana 3 (高效率)": "Nano Banana 3 (High efficiency)",
+            "Nano Banana 3 (最新)": "Nano Banana 3 (Latest)",
             "Google Gemini Nano Banana 3 模型页（官方）": "Google Gemini Nano Banana 3 model page (official)",
             "Google Gemini image generation（官方契约：generateContent、imageConfig、像素表与按图计价）": "Google Gemini image generation (official contract: generateContent, imageConfig, pixel table and per-image pricing)",
-            "按档位计价，1K 每张约 0.0336 美元（官方 2026-12-10），成本可预期；本平台默认 4K 档，单价高于 1K，大批量出图与多轮迭代时可改用 1K。": "Priced per image by size tier, about 0.0336 US dollars per 1K image (official, 2026-12-10): predictable cost. The platform defaults to the 4K tier, which costs more per image than 1K; switch to 1K for bulk generation and many iterations.",
+            "官方称其为最新的高效率图像生成与编辑模型；支持 1K、2K、4K 输出（官方另有 8K，本平台未开放）。": "Described by the official docs as the latest high-efficiency image generation and editing model; supports 1K, 2K and 4K output (the official 8K is not offered on this platform).",
+            "按档位计价，官方 2026-12-10 标价每张约 1K 0.0336、2K 0.0504、4K 0.113 美元，成本可预期；本平台默认 4K 档，单价高于 1K，大批量出图与多轮迭代时可改用 1K。": "Priced per image by size tier (official list price on 2026-12-10, about 0.0336 US dollars per 1K image, 0.0504 per 2K and 0.113 per 4K): predictable cost. The platform defaults to the 4K tier, which costs more per image than 1K; switch to 1K for bulk generation and many iterations.",
+            "官方模型页把它归为速度与大批量使用的高效率一类，把 Nano Banana Pro 称为复杂视觉任务的专业之选，没有直接比较两者；概念设定、立绘等用途以实际成图为准。": "The official model page groups it with the high-efficiency models for speed and high-volume use and calls Nano Banana Pro the professional choice for complex visual tasks, without comparing the two directly; for purposes such as concept art and character illustration, judge by the actual pictures.",
             "可混合最多 14 张参考图生成同一张结果。": "Up to 14 reference images can be mixed into one result.",
             "不能输出透明通道：本平台按默认输出（不透明图）调用，提示词里写透明背景只会画出灰白棋盘格或纯色底；要透明底请先出纯色底，再去背景。": "Cannot output a transparent channel: the platform calls it with the default (opaque) output, so a transparent background in the prompt only draws a grey-and-white checkerboard or a solid fill; for a transparent background, generate on a solid colour first, then remove the background.",
             "本平台只开放 1K、2K、4K 三档与 10 种宽高比，官方的 8K 以及 1:4、4:1、1:8、8:1 暂未开放。": "The platform offers only the 1K, 2K and 4K tiers and 10 aspect ratios; the official 8K tier and the 1:4, 4:1, 1:8 and 8:1 ratios are not offered yet.",
             "默认建议为最高分辨率档位 4K（官方默认是 1K），实际宽高随画面比例变化；本平台只开放 1K、2K、4K。": "The suggested default is the highest tier, 4K (the official default is 1K); the actual width and height follow the aspect ratio. The platform offers only 1K, 2K and 4K.",
-            "Google Gemini API errors（错误词表）": "Google Gemini API errors (error vocabulary)",
-            "Google Gemini image generation（官方契约，非本连接上游，仅作能力与错误词表参考）": "Google Gemini image generation (official contract; not this connection's upstream, referenced for capabilities and error vocabulary only)",
             "火山方舟 图片生成错误码": "Volcengine Ark image generation error codes",
-            "网关的 OpenAI 兼容 chat/completions 图片契约（本连接的实际上游，需登录）": "The gateway's OpenAI-compatible chat/completions image contract (this connection's actual upstream, login required)",
             "HD 精细几何": "HD detailed geometry",
             "HD 精细纹理": "HD detailed texture",
             "Hyper3D 纹理生成（模型文件）": "Hyper3D texture generation (model file)",
@@ -24301,7 +24180,6 @@
             "默认建议为上限 300000；需要控制面数时用独立的重拓扑。": "The default is the 300000 upper limit; use a separate remesh when you need to control the face count.",
             "只在开启自动重拓扑时生效。默认不重拓扑以保最高质量，面数由几何分辨率和模型本身决定（4K 实测约 25 万到 790 万面，单个格式可达数百 MB）；需要控制面数或交付体积时开启自动重拓扑，或用独立的重拓扑。": "Applies only when auto remesh is on. By default no remesh runs, for the highest quality, so the face count follows the geometry resolution and the model itself (at 4K, measured at about 250 thousand to 7.9 million faces, with single formats up to several hundred MB). To control the face count or delivery size, turn on auto remesh or use a separate remesh.",
             "默认建议为最高几何分辨率 4K。": "The default is the highest geometry resolution, 4K.",
-            "默认建议为最高分辨率档位 4K，实际宽高随画面比例变化。": "The default is the highest resolution tier, 4K; the actual width and height vary with the aspect ratio.",
             "默认建议为最高纹理分辨率 8K。": "The default is the highest texture resolution, 8K.",
             "默认建议最高 8K 纹理；关闭纹理时此参数不参与生成，并规范化为 2K 以免产生纹理加价。": "8K texture is recommended by default. When texture is turned off, this parameter is not used for generation and is normalized to 2K to avoid a texture surcharge.",
             "默认生成 PBR 贴图以保留材质细节；仅在不需要物理材质时说明理由关闭。": "PBR maps are generated by default to preserve material detail. Turn them off, with a stated reason, only when physically based materials are not needed.",
@@ -24362,17 +24240,14 @@
             "只使用一张参考图，多视角信息无法利用。": "Uses only one reference picture, so multiview information is wasted.",
             "只使用一张参考图，无法利用多视角信息。": "Uses only one reference picture and cannot use multiview information.",
             "同一提示词不保证逐次可复现。": "The same prompt does not guarantee a reproducible result.",
-            "场景延展和元素替换自然。": "Extends scenes and replaces elements naturally.",
             "复杂多物体场景容易失败。": "Complex multi-object scenes often fail.",
             "复杂结构可能被过度简化。": "Complex structures may be over-simplified.",
             "复杂结构容易简化。": "Complex structures tend to be simplified.",
             "复杂结构容易被过度简化。": "Complex structures are easily over-simplified.",
             "复杂编辑指令可能只完成一部分。": "Complex editing instructions may only be partly completed.",
-            "多图参考下的角色与场景一致性好。": "Good character and scene consistency across multiple references.",
             "多图参考仍以主体轮廓为主。": "Multiple references still mainly guide the subject silhouette.",
             "本服务固定使用 Gen-2.5-Extreme-High 档（官方 tier，2026-11-23 复核）：官方说明 Basic 计划只可用 Gen-2.5-Extreme-Low、Gen-2.5-Low 与 rigging，其余档位（含默认档）需要 Full API access；Basic 部署会在提交时收到「没有可用的 API 订阅」，需要升级套餐或改用其他服务。": "This service is fixed to the Gen-2.5-Extreme-High tier (official tier, read 2026-11-23): the official page says the Basic plan may only use Gen-2.5-Extreme-Low, Gen-2.5-Low and rigging, while the other tiers (including the default one) need Full API access; a Basic deployment is refused at submission with no active API subscription, and needs a plan upgrade or another service.",
             "多图输入提升多角度一致性。": "Multiple input pictures improve consistency across angles.",
-            "多模态理解强，场景叙事和元素关系一致。": "Strong multimodal understanding with coherent scene narrative and element relations.",
             "多视角约束提升背面和侧面的准确性。": "Multiview constraints improve the accuracy of back and side views.",
             "大幅改构图时可能保留不需要的原图元素。": "Large composition changes may keep unwanted elements of the source.",
             "大范围重绘可能改变身份细节。": "Large redraws may change identity details.",
@@ -24399,7 +24274,6 @@
             "支持面数控制。": "Supports face-count control.",
             "支持面数控制；四边面输出只交付 FBX，无法预览。": "Supports face-count control; quad output delivers an FBX only and cannot be previewed.",
             "文字和排版保持能力好。": "Keeps text and layout well.",
-            "文字渲染可用，适合带说明的图。": "Readable text rendering, suited to annotated images.",
             "文字渲染清晰，适合带文字的二次编辑。": "Clear text rendering, suited to edits that keep text.",
             "文本提示词长度有上限。": "The text prompt length is limited.",
             "智能拓扑输出较干净。": "Smart topology output is relatively clean.",
@@ -24412,8 +24286,6 @@
             "生成时间较长。": "Generation takes longer.",
             "生成速度快、成本低。": "Fast and low-cost generation.",
             "画面文字渲染清晰，适合海报、包装和带文字的插图。": "Clear in-image text rendering, suited to posters, packaging and illustrated text.",
-            "精细局部修改可能需要多轮。": "Fine local edits may take several rounds.",
-            "精细风格控制不如专门艺术模型稳定。": "Fine style control is less stable than dedicated art models.",
             "纹理与材质还原偶有偏差。": "Texture and material restoration sometimes deviates.",
             "纹理和材质还原偶有偏差。": "Texture and material restoration occasionally deviates.",
             "纹理质量高，支持 PBR。": "High texture quality with PBR support.",
@@ -24426,17 +24298,13 @@
             "细节丰富，几何质量好。": "Rich detail with good geometric quality.",
             "细节保真和文字渲染弱于高质量模型。": "Detail fidelity and text rendering are weaker than high-quality models.",
             "细节和纹理精细度低于高保真模型。": "Detail and texture fineness are below high-fidelity models.",
-            "细节密度过高时画面容易拥挤。": "Too much detail density can make the image crowded.",
             "细节弱于高保真多视图模型。": "Detail is weaker than high-fidelity multiview models.",
             "编辑速度快、成本低，适合快速试稿。": "Fast, low-cost editing for quick drafts.",
             "能保持参考图的主体身份和构图，适合改风格、换背景。": "Keeps the subject identity and composition of the reference, suited to restyling and background changes.",
             "能保持参考图的主要身份特征。": "Keeps the main identity features of the reference.",
-            "自然语言编辑指令理解好，适合逐步修改。": "Understands natural-language editing instructions for step-by-step changes.",
             "至少需要正面和一个侧/背视角。": "Requires at least the front view plus one side or back view.",
             "视角标注错误会直接扭曲几何。": "Wrong view labels directly distort the geometry.",
-            "输出尺寸受模型档位限制。": "Output size is limited by the model tier.",
             "输出是分割出的部件，不是完整场景。": "The output is a segmented part, not a complete scene.",
-            "连续编辑偶有风格漂移。": "Consecutive edits occasionally drift in style.",
             "适合拆件、局部处理和多部件制作流程。": "Suited to part separation, local processing and multi-part workflows.",
             "适合游戏角色和道具。": "Suited to game characters and props.",
             "适合角色、道具等需要完整外形的资产。": "Suited to assets that need a complete shape, such as characters and props.",
@@ -24450,7 +24318,6 @@
             "面数高、生成时间长、成本较高。": "High face count, longer generation and a higher cost.",
             "面数高，不适合直接用于游戏实时资产。": "The face count is high and not suited to direct game or real-time use.",
             "面数高，游戏用途需要减面。": "The face count is high; game use needs decimation.",
-            "风格与媒介范围宽。": "Wide style and medium range.",
             "风格偏干净规整，粗粝质感需要明确要求。": "The style is clean and tidy; gritty textures need explicit wording.",
             "风格偏精致商业感，粗粝手绘或低饱和胶片感需要额外强调。": "The style is polished and commercial; gritty hand-drawn or low-saturation film looks need extra emphasis.",
             "高保真还原单张参考图的造型与材质。": "High-fidelity restoration of shape and material from a single reference.",
@@ -24703,8 +24570,8 @@
         "models": [
           {
             "value": "gemini-2.5-flash-image",
-            "replacement": "gemini-3-pro-image",
-            "reason": "官方 2026-11-23 标注 deprecated，2027-03-15 关停（继任 gemini-3.1-flash-lite-image）；本平台当前交付 gemini-3-pro-image"
+            "replacement": "gemini-nano-banana-3",
+            "reason": "官方 2026-11-23 标注 deprecated，2027-03-15 关停（继任 gemini-3.1-flash-lite-image）；本平台改用 gemini-nano-banana-3"
           }
         ],
         "exemptions": []
@@ -27144,474 +27011,25 @@
       "capability_order": 1
     },
     {
-      "id": "gemini/gemini-3-pro-image/text-to-image",
-      "revision": "2026-10-16.213.1",
+      "id": "gemini/gemini-nano-banana-3/text-to-image",
+      "revision": "2026-12-10.1124.1",
       "provider_id": "gemini",
       "provider_name": "Gemini 图片（网关）",
       "provider_short_label": "GEMINI",
       "provider_order": 3,
-      "model_id": "gemini-3-pro-image",
-      "model_name": "Gemini 3 Pro (高质量)",
-      "knowledge": {
-        "strengths": [
-          "多模态理解强，场景叙事和元素关系一致。",
-          "文字渲染可用，适合带说明的图。",
-          "风格与媒介范围宽。"
-        ],
-        "weaknesses": [
-          "细节密度过高时画面容易拥挤。",
-          "精细风格控制不如专门艺术模型稳定。",
-          "不能输出透明通道：提示词里写透明背景只会画出灰白棋盘格或纯色底；要透明底请先出纯色底，再去背景。"
-        ],
-        "limitations": [
-          "不提供独立反向提示词。",
-          "输出尺寸受模型档位限制。"
-        ],
-        "prompt": {
-          "language": "en",
-          "form": "descriptive",
-          "unit": "words",
-          "words_min": 30,
-          "words_max": 120,
-          "reads_text": true,
-          "negative_prompt": false
-        },
-        "reference_use": [
-          "none"
-        ],
-        "alpha_output": "none",
-        "sources": [
-          {
-            "title": "网关的 OpenAI 兼容 chat/completions 图片契约（本连接的实际上游，需登录）",
-            "url": "http://doc.model-store.ai/ai-gateway/model/api-detail?code=api-chat-completions1",
-            "checked_at": "2026-11-23"
-          },
-          {
-            "title": "Google Gemini image generation（官方契约，非本连接上游，仅作能力与错误词表参考）",
-            "url": "https://aistudio.google.com/docs/image-generation",
-            "checked_at": "2026-11-23"
-          },
-          {
-            "title": "Google Gemini API errors（错误词表）",
-            "url": "https://aistudio.google.com/docs/api-errors",
-            "checked_at": "2026-11-23"
-          }
-        ]
-      },
-      "capability": "text-to-image",
-      "adapter_key": "gemini-images.v1",
-      "enabled": true,
-      "recommended": true,
-      "estimated_credits": 6,
-      "cancellation_supported": false,
-      "idempotent_submission": false,
-      "timeout_seconds": 1800,
-      "poll_interval_seconds": 5,
-      "retry": {
-        "max_attempts": 2,
-        "initial_backoff_seconds": 1,
-        "max_backoff_seconds": 30,
-        "retryable": ["rate_limited"]
-      },
-      "materialize_attempts": 5,
-      "parameters": [
-        {
-          "name": "prompt",
-          "label": "提示词",
-          "type": "text",
-          "required": true,
-          "max_length": 32000,
-          "semantic": "prompt",
-          "wire_name": "messages.0.content.0.text"
-        },
-        {
-          "name": "aspect_ratio",
-          "label": "画面比例",
-          "type": "select",
-          "options": [
-            {
-              "value": "1:1",
-              "label": "1:1"
-            },
-            {
-              "value": "2:3",
-              "label": "2:3"
-            },
-            {
-              "value": "3:2",
-              "label": "3:2"
-            },
-            {
-              "value": "3:4",
-              "label": "3:4"
-            },
-            {
-              "value": "4:3",
-              "label": "4:3"
-            },
-            {
-              "value": "4:5",
-              "label": "4:5"
-            },
-            {
-              "value": "5:4",
-              "label": "5:4"
-            },
-            {
-              "value": "9:16",
-              "label": "9:16"
-            },
-            {
-              "value": "16:9",
-              "label": "16:9"
-            },
-            {
-              "value": "21:9",
-              "label": "21:9"
-            }
-          ],
-          "presentation": {
-            "surface": "canvas",
-            "control": "select"
-          },
-          "wire_name": "eca_image_config.aspect_ratio",
-          "semantic": "output-size",
-          "default": "1:1",
-          "description": "生成画面比例；模型按像素对齐输出，实际边长以生成图片为准。"
-        },
-        {
-          "name": "image_size",
-          "label": "输出分辨率",
-          "type": "select",
-          "options": [
-            {
-              "value": "1K",
-              "label": "1K"
-            },
-            {
-              "value": "2K",
-              "label": "2K"
-            },
-            {
-              "value": "4K",
-              "label": "4K"
-            }
-          ],
-          "presentation": {
-            "surface": "readonly",
-            "control": "select"
-          },
-          "wire_name": "eca_image_config.image_size",
-          "default": "4K",
-          "description": "默认建议为最高分辨率档位 4K，实际宽高随画面比例变化。",
-          "adjustment_policy": "advised",
-          "adjustment_reason": "默认值优先保证生成质量和完整交付，不建议更改。Agent 可按需求说明理由并调整合法取值；必需格式、参数组合和交付要求仍须满足。"
-        }
-      ],
-      "outputs": [
-        {
-          "role": "image",
-          "minimum": 1,
-          "media_types": [
-            "image/*"
-          ],
-          "max_bytes": 52428800
-        }
-      ],
-      "asset_hosts": [],
-      "provider_options": {
-        "endpoint": "chat/completions",
-        "request_template": {
-          "model": "$model",
-          "messages": [
-            {
-              "role": "user",
-              "content": [
-                {
-                  "type": "text"
-                }
-              ]
-            }
-          ],
-          "modalities": [
-            "text",
-            "image"
-          ],
-          "stream": false
-        },
-        "response": {
-          "images_path": "choices.*.message.content.*.image_url",
-          "base64_field": "url",
-          "role": "image",
-          "default_media_type": "image/png",
-          "finish_reason_path": "choices.*.finish_reason",
-          "prompt_feedback_path": "promptFeedback.blockReason"
-        },
-        "auth_header": "Authorization",
-        "auth_prefix": "Bearer ",
-        "max_response_bytes": 268435456
-      },
-      "default": false,
-      "domain": "image",
-      "display_order": 4,
-      "capability_order": 0
-    },
-    {
-      "id": "gemini/gemini-3-pro-image/image-to-image",
-      "revision": "2026-10-16.213.1",
-      "provider_id": "gemini",
-      "provider_name": "Gemini 图片（网关）",
-      "provider_short_label": "GEMINI",
-      "model_id": "gemini-3-pro-image",
-      "model_name": "Gemini 3 Pro (高质量)",
-      "knowledge": {
-        "strengths": [
-          "多图参考下的角色与场景一致性好。",
-          "自然语言编辑指令理解好，适合逐步修改。",
-          "场景延展和元素替换自然。"
-        ],
-        "weaknesses": [
-          "精细局部修改可能需要多轮。",
-          "连续编辑偶有风格漂移。",
-          "不能输出透明通道：提示词里写透明背景只会画出灰白棋盘格或纯色底；要透明底请先出纯色底，再去背景。"
-        ],
-        "limitations": [
-          "不提供独立反向提示词。",
-          "参考图数量有上限。"
-        ],
-        "prompt": {
-          "language": "en",
-          "form": "descriptive",
-          "unit": "words",
-          "words_min": 30,
-          "words_max": 120,
-          "reads_text": true,
-          "negative_prompt": false
-        },
-        "reference_use": [
-          "identity",
-          "composition",
-          "style"
-        ],
-        "alpha_output": "none",
-        "sources": [
-          {
-            "title": "网关的 OpenAI 兼容 chat/completions 图片契约（本连接的实际上游，需登录）",
-            "url": "http://doc.model-store.ai/ai-gateway/model/api-detail?code=api-chat-completions1",
-            "checked_at": "2026-11-23"
-          },
-          {
-            "title": "Google Gemini image generation（官方契约，非本连接上游，仅作能力与错误词表参考）",
-            "url": "https://aistudio.google.com/docs/image-generation",
-            "checked_at": "2026-11-23"
-          },
-          {
-            "title": "Google Gemini API errors（错误词表）",
-            "url": "https://aistudio.google.com/docs/api-errors",
-            "checked_at": "2026-11-23"
-          }
-        ]
-      },
-      "capability": "image-to-image",
-      "adapter_key": "gemini-images.v1",
-      "enabled": true,
-      "recommended": true,
-      "estimated_credits": 6,
-      "cancellation_supported": false,
-      "idempotent_submission": false,
-      "timeout_seconds": 1800,
-      "poll_interval_seconds": 5,
-      "retry": {
-        "max_attempts": 2,
-        "initial_backoff_seconds": 1,
-        "max_backoff_seconds": 30,
-        "retryable": ["rate_limited"]
-      },
-      "materialize_attempts": 5,
-      "parameters": [
-        {
-          "name": "prompt",
-          "label": "提示词",
-          "type": "text",
-          "required": true,
-          "max_length": 32000,
-          "semantic": "prompt",
-          "wire_name": "messages.0.content.0.text"
-        },
-        {
-          "name": "reference_assets",
-          "label": "参考图",
-          "type": "asset-array",
-          "required": true,
-          "min_items": 1,
-          "max_items": 14,
-          "media_types": [
-            "image/*"
-          ],
-          "max_bytes": 14625000,
-          "max_total_encoded_bytes": 19500000,
-          "alpha_flatten": {
-            "background_color": "#ffffff",
-            "max_pixels": 20000000
-          },
-          "semantic": "reference-image",
-          "wire_name": "messages.0.content.[]",
-          "wire_template": {
-            "type": "image_url",
-            "image_url": {
-              "url": "$data_uri"
-            }
-          }
-        },
-        {
-          "name": "aspect_ratio",
-          "label": "画面比例",
-          "type": "select",
-          "options": [
-            {
-              "value": "1:1",
-              "label": "1:1"
-            },
-            {
-              "value": "2:3",
-              "label": "2:3"
-            },
-            {
-              "value": "3:2",
-              "label": "3:2"
-            },
-            {
-              "value": "3:4",
-              "label": "3:4"
-            },
-            {
-              "value": "4:3",
-              "label": "4:3"
-            },
-            {
-              "value": "4:5",
-              "label": "4:5"
-            },
-            {
-              "value": "5:4",
-              "label": "5:4"
-            },
-            {
-              "value": "9:16",
-              "label": "9:16"
-            },
-            {
-              "value": "16:9",
-              "label": "16:9"
-            },
-            {
-              "value": "21:9",
-              "label": "21:9"
-            }
-          ],
-          "presentation": {
-            "surface": "canvas",
-            "control": "select"
-          },
-          "wire_name": "eca_image_config.aspect_ratio",
-          "semantic": "output-size",
-          "default": "1:1",
-          "description": "生成画面比例；模型按像素对齐输出，实际边长以生成图片为准。"
-        },
-        {
-          "name": "image_size",
-          "label": "输出分辨率",
-          "type": "select",
-          "options": [
-            {
-              "value": "1K",
-              "label": "1K"
-            },
-            {
-              "value": "2K",
-              "label": "2K"
-            },
-            {
-              "value": "4K",
-              "label": "4K"
-            }
-          ],
-          "presentation": {
-            "surface": "readonly",
-            "control": "select"
-          },
-          "wire_name": "eca_image_config.image_size",
-          "default": "4K",
-          "description": "默认建议为最高分辨率档位 4K，实际宽高随画面比例变化。",
-          "adjustment_policy": "advised",
-          "adjustment_reason": "默认值优先保证生成质量和完整交付，不建议更改。Agent 可按需求说明理由并调整合法取值；必需格式、参数组合和交付要求仍须满足。"
-        }
-      ],
-      "outputs": [
-        {
-          "role": "image",
-          "minimum": 1,
-          "media_types": [
-            "image/*"
-          ],
-          "max_bytes": 52428800
-        }
-      ],
-      "asset_hosts": [],
-      "provider_options": {
-        "endpoint": "chat/completions",
-        "request_template": {
-          "model": "$model",
-          "messages": [
-            {
-              "role": "user",
-              "content": [
-                {
-                  "type": "text"
-                }
-              ]
-            }
-          ],
-          "modalities": [
-            "text",
-            "image"
-          ],
-          "stream": false
-        },
-        "response": {
-          "images_path": "choices.*.message.content.*.image_url",
-          "base64_field": "url",
-          "role": "image",
-          "default_media_type": "image/png",
-          "finish_reason_path": "choices.*.finish_reason",
-          "prompt_feedback_path": "promptFeedback.blockReason"
-        },
-        "auth_header": "Authorization",
-        "auth_prefix": "Bearer ",
-        "max_response_bytes": 268435456
-      },
-      "default": false,
-      "domain": "image",
-      "display_order": 4,
-      "capability_order": 1
-    },
-    {
-      "id": "gemini/gemini-nano-banana-3/text-to-image",
-      "revision": "2026-12-10.1119.1",
-      "provider_id": "gemini",
-      "provider_name": "Gemini 图片（网关）",
-      "provider_short_label": "GEMINI",
       "model_id": "gemini-nano-banana-3",
-      "model_name": "Nano Banana 3 (高效率)",
+      "model_name": "Nano Banana 3 (最新)",
       "knowledge": {
         "strengths": [
-          "按档位计价，1K 每张约 0.0336 美元（官方 2026-12-10），成本可预期；本平台默认 4K 档，单价高于 1K，大批量出图与多轮迭代时可改用 1K。"
+          "官方称其为最新的高效率图像生成与编辑模型；支持 1K、2K、4K 输出（官方另有 8K，本平台未开放）。",
+          "按档位计价，官方 2026-12-10 标价每张约 1K 0.0336、2K 0.0504、4K 0.113 美元，成本可预期；本平台默认 4K 档，单价高于 1K，大批量出图与多轮迭代时可改用 1K。"
         ],
         "weaknesses": [
           "不能输出透明通道：本平台按默认输出（不透明图）调用，提示词里写透明背景只会画出灰白棋盘格或纯色底；要透明底请先出纯色底，再去背景。"
         ],
         "limitations": [
           "不提供独立反向提示词。",
+          "官方模型页把它归为速度与大批量使用的高效率一类，把 Nano Banana Pro 称为复杂视觉任务的专业之选，没有直接比较两者；概念设定、立绘等用途以实际成图为准。",
           "本平台只开放 1K、2K、4K 三档与 10 种宽高比，官方的 8K 以及 1:4、4:1、1:8、8:1 暂未开放。"
         ],
         "prompt": {
@@ -27641,7 +27059,7 @@
       "capability": "text-to-image",
       "adapter_key": "gemini-generate-content.v1beta",
       "enabled": true,
-      "recommended": false,
+      "recommended": true,
       "estimated_credits": 6,
       "cancellation_supported": false,
       "idempotent_submission": false,
@@ -27793,20 +27211,21 @@
       },
       "default": false,
       "domain": "image",
-      "display_order": 6,
+      "display_order": 4,
       "capability_order": 0
     },
     {
       "id": "gemini/gemini-nano-banana-3/image-to-image",
-      "revision": "2026-12-10.1119.1",
+      "revision": "2026-12-10.1124.1",
       "provider_id": "gemini",
       "provider_name": "Gemini 图片（网关）",
       "provider_short_label": "GEMINI",
       "model_id": "gemini-nano-banana-3",
-      "model_name": "Nano Banana 3 (高效率)",
+      "model_name": "Nano Banana 3 (最新)",
       "knowledge": {
         "strengths": [
-          "按档位计价，1K 每张约 0.0336 美元（官方 2026-12-10），成本可预期；本平台默认 4K 档，单价高于 1K，大批量出图与多轮迭代时可改用 1K。",
+          "官方称其为最新的高效率图像生成与编辑模型；支持 1K、2K、4K 输出（官方另有 8K，本平台未开放）。",
+          "按档位计价，官方 2026-12-10 标价每张约 1K 0.0336、2K 0.0504、4K 0.113 美元，成本可预期；本平台默认 4K 档，单价高于 1K，大批量出图与多轮迭代时可改用 1K。",
           "可混合最多 14 张参考图生成同一张结果。"
         ],
         "weaknesses": [
@@ -27814,6 +27233,7 @@
         ],
         "limitations": [
           "不提供独立反向提示词。",
+          "官方模型页把它归为速度与大批量使用的高效率一类，把 Nano Banana Pro 称为复杂视觉任务的专业之选，没有直接比较两者；概念设定、立绘等用途以实际成图为准。",
           "本平台只开放 1K、2K、4K 三档与 10 种宽高比，官方的 8K 以及 1:4、4:1、1:8、8:1 暂未开放。"
         ],
         "prompt": {
@@ -27845,7 +27265,7 @@
       "capability": "image-to-image",
       "adapter_key": "gemini-generate-content.v1beta",
       "enabled": true,
-      "recommended": false,
+      "recommended": true,
       "estimated_credits": 6,
       "cancellation_supported": false,
       "idempotent_submission": false,
@@ -28024,7 +27444,7 @@
       },
       "default": false,
       "domain": "image",
-      "display_order": 6,
+      "display_order": 4,
       "capability_order": 1
     },
     {

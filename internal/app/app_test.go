@@ -428,16 +428,16 @@ func TestLiveRegistrationAdvertisesOnlyImplementedCapabilities(t *testing.T) {
 	err = registerProviders(Config{
 		ProviderMode: "live",
 		RuntimeSettings: map[string]string{
-			"openai_base_url":  "https://openai.test/v1",
-			"openai_api_key":   "openai-key",
-			"gemini_base_url":  "https://gemini.test/v1",
-			"gemini_api_key":   "gemini-key",
-			"meshy_base_url":   "https://meshy.test",
-			"meshy_api_key":    "meshy-key",
-			"tripo_base_url":   "https://tripo.test/v2/openapi",
-			"tripo_api_key":    "tripo-key",
-			"matting_base_url": "https://matting.test",
-			"matting_api_key":  "matting-key",
+			"openai_base_url":        "https://openai.test/v1",
+			"openai_api_key":         "openai-key",
+			"gemini_native_base_url": "https://gemini.test",
+			"gemini_api_key":         "gemini-key",
+			"meshy_base_url":         "https://meshy.test",
+			"meshy_api_key":          "meshy-key",
+			"tripo_base_url":         "https://tripo.test/v2/openapi",
+			"tripo_api_key":          "tripo-key",
+			"matting_base_url":       "https://matting.test",
+			"matting_api_key":        "matting-key",
 		},
 	}, taskCatalog, registry, nil, nil, slog.New(slog.NewTextHandler(io.Discard, nil)))
 	if err != nil {
@@ -445,7 +445,7 @@ func TestLiveRegistrationAdvertisesOnlyImplementedCapabilities(t *testing.T) {
 	}
 	for _, id := range []generation.OfferingID{
 		"openai/gpt-image-2/text-to-image",
-		"gemini/gemini-3-pro-image/image-to-image",
+		"gemini/gemini-nano-banana-3/image-to-image",
 		"meshy/meshy-7.1/text-to-3d",
 		"matting/default/background-removal",
 	} {
@@ -552,9 +552,9 @@ func TestImplicitOfferingSelectsHighestRankedRuntimeAvailableProvider(t *testing
 		ProviderMode:              "live",
 		AgentMode:                 "mock",
 		RuntimeSettings: map[string]string{
-			"llm_model":       "test-model",
-			"gemini_base_url": "https://gemini.test/v1",
-			"gemini_api_key":  "gemini-key",
+			"llm_model":              "test-model",
+			"gemini_native_base_url": "https://gemini.test",
+			"gemini_api_key":         "gemini-key",
 		},
 		AuthMode:        "development",
 		DevelopmentUser: "owner-a",

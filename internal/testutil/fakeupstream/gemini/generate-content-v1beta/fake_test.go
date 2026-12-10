@@ -230,13 +230,14 @@ func TestOnlyTheXGoogAPIKeyHeaderAuthenticates(t *testing.T) {
 
 func TestOnlyThisModelAndMethodAreServed(t *testing.T) {
 	f := newFixture(t)
-	for _, path := range []string{
-		Prefix + "/models/gemini-3-pro-image:generateContent",
-		Prefix + "/models/" + Model + ":streamGenerateContent",
-		Prefix + "/models/" + Model,
+	for path, code := range map[string]string{
+		// An unknown model is the documented model_not_found (404).
+		Prefix + "/models/gemini-3-pro-image:generateContent":  "model_not_found",
+		Prefix + "/models/" + Model + ":streamGenerateContent": "not_found",
+		Prefix + "/models/" + Model:                            "not_found",
 	} {
 		status, _, body := f.Do("POST", path, "", textBody("a", nil), "x-goog-api-key", key)
-		if status != http.StatusNotFound || testkit.Field(t, body, "error", "code") != "not_found" {
+		if status != http.StatusNotFound || testkit.Field(t, body, "error", "code") != code {
 			t.Errorf("%s: %d %v", path, status, body)
 		}
 	}
@@ -264,7 +265,7 @@ func TestFaultScenariosAnswerTheOfficialVocabulary(t *testing.T) {
 	}{
 		fakeupstream.ScenarioForbidden:           {http.StatusForbidden, "permission_denied"},
 		fakeupstream.ScenarioPermissionDenied:    {http.StatusForbidden, "permission_denied"},
-		fakeupstream.ScenarioModelNotFound:       {http.StatusNotFound, "not_found"},
+		fakeupstream.ScenarioModelNotFound:       {http.StatusNotFound, "model_not_found"},
 		fakeupstream.ScenarioServiceUnavailable:  {http.StatusServiceUnavailable, "service_unavailable"},
 		fakeupstream.ScenarioQuotaExceeded:       {http.StatusTooManyRequests, "quota_exceeded"},
 		fakeupstream.ScenarioRateLimit:           {http.StatusTooManyRequests, "rate_limit_exceeded"},
@@ -390,12 +391,15 @@ func TestDriftFakeResponsesMatchTheRealSamples(t *testing.T) {
 	}
 }
 
-// The gateway answered the 4K 1:1 and the 2K 3:4 cells for real (2026-12-10):
-// one picture part without a thought part, the picture sizes read from the JPEG
-// headers (4096x4096, 1752x2336) and the image tokens of the official price
-// table (3780, 1680). The fake replays each sample's own request and must
-// answer the same cell: the same envelope shape, the recorded picture size and
-// the recorded image tokens.
+// The gateway answered the 4K 1:1, 4K 16:9, 4K 3:4 and 2K 3:4 text-to-image
+// cells and the 4K 1:1 image-to-image cell for real (2026-12-10): one picture
+// part without a thought part, the picture sizes read from the JPEG headers
+// (4096x4096, 5440x3060, 3504x4672, 1752x2336, 4096x4096) and the image tokens
+// of the official price table (3780, 3780, 3780, 1680, 3780). The fake replays
+// each sample's own request (the placeholder reference picture of the
+// image-to-image sample becomes a valid base64 one) and must answer the same
+// cell: the same envelope shape, the recorded picture size and the recorded
+// image tokens.
 func TestFakeAnswersTheRealHiResCellsLikeTheGateway(t *testing.T) {
 	samples, err := fakeupstream.LoadSamples(sampleFS, sampleFiles...)
 	if err != nil {
@@ -406,7 +410,11 @@ func TestFakeAnswersTheRealHiResCellsLikeTheGateway(t *testing.T) {
 		width, height int
 		tokens        float64
 	}
-	want := map[string]cell{"1:1/4K": {4096, 4096, 3780}, "3:4/2K": {1752, 2336, 1680}}
+	want := map[string]cell{
+		"1:1/4K": {4096, 4096, 3780}, "3:4/2K": {1752, 2336, 1680},
+		"16:9/4K": {5440, 3060, 3780}, "3:4/4K": {3504, 4672, 3780},
+		"1:1/4K/edit": {4096, 4096, 3780},
+	}
 	seen := map[string]bool{}
 	for _, exchange := range samples.Find(sampleKey, "") {
 		if exchange.Metadata.Scenario != hiResScenario {
@@ -418,6 +426,12 @@ func TestFakeAnswersTheRealHiResCellsLikeTheGateway(t *testing.T) {
 		}
 		imageConfig, _ := testkit.Field(t, request, "generationConfig", "imageConfig").(map[string]any)
 		name := fmt.Sprintf("%v/%v", imageConfig["aspectRatio"], imageConfig["imageSize"])
+		if strings.Contains(string(exchange.Request.Body.JSON), `"inlineData"`) {
+			// The sample keeps a placeholder reference picture; the fake rejects
+			// data that is not base64, so replay it with a valid one.
+			name += "/edit"
+			request = editRequestWithReference(t, request)
+		}
 		cellWant, ok := want[name]
 		if !ok {
 			t.Fatalf("sample cell %s is not in this test's table", name)
@@ -446,6 +460,11 @@ func TestFakeAnswersTheRealHiResCellsLikeTheGateway(t *testing.T) {
 		if recorded != cellWant.tokens || testkit.Field(t, body, "usageMetadata", "candidatesTokensDetails", 0, "tokenCount") != recorded {
 			t.Errorf("%s: image tokens fake %v, sample %v, want %v", name, testkit.Field(t, body, "usageMetadata", "candidatesTokensDetails", 0, "tokenCount"), recorded, cellWant.tokens)
 		}
+		if strings.HasSuffix(name, "/edit") {
+			if got, real := promptImageTokens(t, body), promptImageTokens(t, sample); got != real || real != 1120 {
+				t.Errorf("%s: reference picture tokens fake %v, sample %v, want 1120", name, got, real)
+			}
+		}
 		seen[name] = true
 	}
 	for name := range want {
@@ -465,4 +484,38 @@ func TestEndpointTableIsCompleteAndHonest(t *testing.T) {
 		status, _, _ := f.Raw(endpoint.Method, Prefix+endpoint.Path, "", map[string]any{})
 		return status
 	})
+}
+
+// editRequestWithReference returns the request with the placeholder data of its
+// inlineData parts replaced by a valid base64 string.
+func editRequestWithReference(t *testing.T, request map[string]any) map[string]any {
+	t.Helper()
+	contents, _ := request["contents"].([]any)
+	replaced := 0
+	for _, content := range contents {
+		parts, _ := content.(map[string]any)["parts"].([]any)
+		for _, p := range parts {
+			if inline, ok := p.(map[string]any)["inlineData"].(map[string]any); ok {
+				inline["data"] = base64.StdEncoding.EncodeToString([]byte("reference"))
+				replaced++
+			}
+		}
+	}
+	if replaced != 1 {
+		t.Fatalf("the image-to-image sample has %d inlineData parts, want 1", replaced)
+	}
+	return request
+}
+
+// promptImageTokens is the IMAGE entry of usageMetadata.promptTokensDetails.
+func promptImageTokens(t *testing.T, body map[string]any) float64 {
+	t.Helper()
+	details, _ := testkit.Field(t, body, "usageMetadata", "promptTokensDetails").([]any)
+	for _, item := range details {
+		if entry, _ := item.(map[string]any); entry["modality"] == "IMAGE" {
+			tokens, _ := entry["tokenCount"].(float64)
+			return tokens
+		}
+	}
+	return 0
 }

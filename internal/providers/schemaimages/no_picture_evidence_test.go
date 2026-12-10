@@ -8,7 +8,6 @@ import (
 	"strings"
 	"testing"
 
-	"github.com/LeXwDeX/Plinth/internal/catalog"
 	"github.com/LeXwDeX/Plinth/internal/generation"
 	"github.com/LeXwDeX/Plinth/internal/providers/schemaimages"
 	"github.com/LeXwDeX/Plinth/internal/testutil/fakeupstream"
@@ -25,7 +24,7 @@ import (
 const noPicturePrompt = "a quiet harbour at dawn, pastel boats"
 
 func TestGPTImageNoPictureAnswerRecordsItsShape(t *testing.T) {
-	product, err := catalog.LoadDefault()
+	product, err := loadWithGeminiChatImages(t)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -112,7 +111,7 @@ func TestGPTImageNoPictureAnswerRecordsItsShape(t *testing.T) {
 // The image-to-image Offering sends multipart; its picture-less answer carries
 // the same evidence.
 func TestGPTImageEditNoPictureAnswerRecordsItsShape(t *testing.T) {
-	product, err := catalog.LoadDefault()
+	product, err := loadWithGeminiChatImages(t)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -145,7 +144,7 @@ func TestGPTImageEditNoPictureAnswerRecordsItsShape(t *testing.T) {
 // A 204 still records its real status, and a request ID header that only
 // echoes the X-Request-ID the client sent is not taken for the upstream's own.
 func TestNoPictureEvidenceKeeps204StatusAndDropsEchoedRequestID(t *testing.T) {
-	product, err := catalog.LoadDefault()
+	product, err := loadWithGeminiChatImages(t)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -181,7 +180,7 @@ func TestNoPictureEvidenceKeeps204StatusAndDropsEchoedRequestID(t *testing.T) {
 // content-filtered scenario is a 200 whose choice ends in finish_reason
 // content_filter, a word the connection maps to a content rejection.
 func TestMappedRefusalKeepsItsClassAndRecordsTheReason(t *testing.T) {
-	product, err := catalog.LoadDefault()
+	product, err := loadWithGeminiChatImages(t)
 	if err != nil {
 		t.Fatal(err)
 	}

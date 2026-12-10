@@ -131,7 +131,7 @@ func TestLegacyProviderDiscoveryIsProjectedFromUnifiedSchema(t *testing.T) {
 		t.Fatal(err)
 	}
 	if discovered.DefaultModel != "nano-banana-pro" ||
-		len(discovered.Providers) != 6 { // #819 adds Seedream 5.5 to the five image-to-image providers, #933 removes Seedream 4.5, #1119 adds Nano Banana 3
+		len(discovered.Providers) != 5 { // #819 adds Seedream 5.5 to the five image-to-image providers, #933 removes Seedream 4.5, #1119 adds Nano Banana 3, #1124 removes Gemini 3 Pro Image
 		t.Fatalf("discovered = %#v", discovered)
 	}
 	first := discovered.Providers[0]
@@ -207,8 +207,7 @@ func TestLegacyProviderDiscoveryPreservesDefaultProjectionAndOptInExtensions(
 		{"nano-banana-2", "meshy"},
 		{"gpt-image-2.6-sunburst", "openai"},
 		{"doubao-seedream-5-5-261028", "jimeng"},
-		{"gemini-3-pro-image", "gemini"},
-		{"gemini-nano-banana-3", "gemini"}, // #1119, after the Pro entry in legacy_models
+		{"gemini-nano-banana-3", "gemini"}, // #1119; #1124: the only Google image model, in the Pro entry's place
 		{"meshy-7.1", "meshy-3d"},
 		{"meshy-t2.5", "meshy-3d"},
 		{"tripo-v3.1-full", "tripo-3d"},
@@ -637,10 +636,15 @@ func TestLegacyProviderDiscoveryAppliesConfiguredWireCompatibility(t *testing.T)
 			nil,
 		),
 	)
-	geminiPro := legacyProviderByID(t, textToImage, "gemini-3-pro-image")
+	nanoBanana3 := legacyProviderByID(t, textToImage, "gemini-nano-banana-3")
+	for _, listed := range textToImage {
+		if listed["id"] == "gemini-3-pro-image" {
+			t.Fatal("the removed Gemini 3 Pro Image is still listed by GET /api/providers (#1124)")
+		}
+	}
 	textConstraints := legacyProviderConstraints(
 		t,
-		geminiPro,
+		nanoBanana3,
 		"text-to-image",
 	)
 	// Current Gemini protocol exposes configured aspect ratios.
@@ -999,12 +1003,12 @@ func TestImageExtendedDiscoveryPreservesNewParameterControls(t *testing.T) {
 					t.Fatalf("mask projection=%#v", p)
 				}
 				found["mask"] = true
-			case "gemini-3-pro-image:aspect_ratio":
+			case "gemini-nano-banana-3:aspect_ratio":
 				if p.Type != "select" {
 					t.Fatalf("ratio projection=%#v", p)
 				}
 				found["ratio"] = true
-			case "gemini-3-pro-image:output_format", "gemini-3-pro-image:search_grounding":
+			case "gemini-nano-banana-3:output_format", "gemini-nano-banana-3:search_grounding":
 				t.Fatalf("unsupported Interactions control projected: %s", p.Name)
 			}
 		}

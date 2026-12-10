@@ -40,9 +40,9 @@ describe('ChatBrowserClient', () => {
       },
     });
     await client.startTurn('session', 'paint', {
-      model: 'gemini-3-pro-image', aspectRatio: '16:9', imageSize: '2K',
+      model: 'gemini-nano-banana-3', aspectRatio: '16:9', imageSize: '2K',
     }, new AbortController().signal);
-    expect(sent).toMatchObject({ ai_model: 'gemini-3-pro-image', aspect_ratio: '16:9', image_size: '2K' });
+    expect(sent).toMatchObject({ ai_model: 'gemini-nano-banana-3', aspect_ratio: '16:9', image_size: '2K' });
     expect(sent).not.toHaveProperty('eca_image_config');
   });
 

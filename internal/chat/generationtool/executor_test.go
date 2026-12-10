@@ -609,7 +609,7 @@ func TestExecutorPreservesGeminiUIParameters(t *testing.T) {
 	tool := application.Chat.Tools[0]
 	for _, capability := range []generation.Capability{generation.TextToImage, generation.ImageToImage} {
 		t.Run(string(capability), func(t *testing.T) {
-			offering, ok := taskCatalog.Get(generation.OfferingID("gemini/gemini-3-pro-image/" + string(capability)))
+			offering, ok := taskCatalog.Get(generation.OfferingID("gemini/gemini-nano-banana-3/" + string(capability)))
 			if !ok {
 				t.Fatal("missing Gemini offering")
 			}

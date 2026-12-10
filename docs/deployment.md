@@ -182,7 +182,7 @@
 
 已启用的出图连接与聊天用同一个密钥：Google 出图的 `GEMINI_API_KEY` 与 GPT 出图的 `OPENAI_API_KEY`（Catalog 连接 `openai-images` 的 `api_key_setting` 是 `openai_api_key`；`GPT_API_KEY` 是 `LLM_CONNECTIONS` 里第二个聊天连接的密钥，不是出图密钥）设了值时都必须等于 `LLM_API_KEY`。其他 Provider（Tripo、Meshy、即梦、Hyper3D、抠图等）不在此列。连接与探测写在 `scripts/smoke/check-provider-keys.sh` 开头的常量里。
 
-- **启用口径（维护者代理决定，2026-11-29）**：相等与必填不对所有使用者硬性生效。按 [`provider-configuration.md`](provider-configuration.md)：密钥为空或没设的连接是未启用；`GEMINI_BASE_URL` 没有缺省地址，留空时产品不注册 Gemini 出图，同样算未启用；`OPENAI_BASE_URL` 留空是合法配置，用 OpenAI 官方缺省地址，探测也打这个地址。这四个变量都没有已弃用别名。未启用的连接输出一行 `NOT-ENABLED:`、写进报告的 `not_enabled`，不比较、不探测、不算失败；门禁只接受 `pass`，并在输出里列出未启用的连接供审阅。只要有一个连接已启用，`LLM_API_KEY` 就是必填。
+- **启用口径（维护者代理决定，2026-11-29）**：相等与必填不对所有使用者硬性生效。按 [`provider-configuration.md`](provider-configuration.md)：密钥为空或没设的连接是未启用；脚本仍读 `GEMINI_BASE_URL` 判断 Gemini 是否启用（产品自 #1124 起只读 `GEMINI_NATIVE_BASE_URL`，脚本对齐与原生路径探测见 #1122），没有该地址时算未启用；`OPENAI_BASE_URL` 留空是合法配置，用 OpenAI 官方缺省地址，探测也打这个地址。这四个变量都没有已弃用别名。未启用的连接输出一行 `NOT-ENABLED:`、写进报告的 `not_enabled`，不比较、不探测、不算失败；门禁只接受 `pass`，并在输出里列出未启用的连接供审阅。只要有一个连接已启用，`LLM_API_KEY` 就是必填。
 - **检查（只读，所有环境缺省都跑）**：`release-env.py` 经 ssh 把脚本送进目标主机的 `bash -s`（`prod` 的 `activate` 改用主机上已核对树摘要的那份脚本，见下），读 `<root>/production/runtime.env`：已启用的密钥都等于聊天密钥；再对每个已启用连接按产品自己的请求路径（base URL 去掉末尾斜杠 + `/` + Offering 的 endpoint：Gemini 为 `chat/completions`，OpenAI 为 `images/generations`，`Authorization: Bearer`）做对照探测：同一端点先用脚本里固定的假密钥（常量，不是任何真实密钥）、再用被检密钥各发一次空 JSON 体 `{}` 的 POST。空请求体不带模型与提示词，不生成、不计费。判定：假密钥得 401/403 且被检密钥得 400/422 才通过；被检密钥得 401/403 判 `gateway-rejected`（403 也按失败处理）；没有 HTTP 应答判 `probe-unreachable`；其余组合（被检密钥 200、3xx、404、405、429、5xx，假密钥没被拒，超时）判 `probe-inconclusive`。空请求体得到 200 说明网关不正常，同样不算通过。curl 第一个参数是 `-q`（不读 `~/.curlrc`），不跟随重定向，`--noproxy '*'` 不走代理环境变量；密钥只经 curl 的标准输入配置传递，不进命令行参数。`PROVIDER_KEYS_CURL` 换桩只在 `PROVIDER_KEYS_TEST=1` 时生效（离线测试用）。
 - **探测依据**：2026-11-29 在 `dev-test` 上做过只读的对照探测（空请求体，不计费），确认网关先认证、后校验请求体。Gemini `chat/completions`：真密钥 400、假密钥 401。OpenAI `images/generations`：当时的 `OPENAI_API_KEY` 401、假密钥 401、聊天密钥 400。所以 401 以外的状态码不能一概当作通过。
 - **fake 形态也会探测真实网关**：fake 形态的 `dev-test` 发布用 fake 上游，但这项检查读的是 `runtime.env` 里的真实网关地址与密钥，会对真实网关各发两次不计费的认证探测（空请求体，不生成）。这一条已获接受，写在这里供核对。
@@ -328,6 +328,16 @@ gh release create v1.9.5 --title v1.9.5 --verify-tag
 ### 模型上传大小的发布前核对（反向代理请求体上限，#952）
 
 模型上传与导入最多 100 MiB（Schema `input_assets.model_profile.limits.max_bytes` 与 `input_assets.model_import.max_bytes`），服务端整个请求体上限是 `http.multipart_body_max_bytes`（默认 101 MiB）。服务前面有反向代理的环境，代理的请求体上限（例如 nginx 的 `client_max_body_size`）须不小于 `http.multipart_body_max_bytes`，否则大文件在代理处被 413 拒绝，到不了服务，用户也看不到 Schema 的超限文案。仓库内无法核实这项部署配置：每次发布含模型上传上限变化的版本前，在目标环境只读核对代理配置（只读配置文件或 `nginx -T`，不改别人的 vhost），把核对结果贴到该版本发布 Issue 的评论里；不经代理的环境记「无」。
+
+### Gemini 地址变量的发布前核对（`GEMINI_NATIVE_BASE_URL`，#1119、#1124）
+
+谷歌出图只剩 Nano Banana 3，连接 `gemini-native` 的地址只读 `GEMINI_NATIVE_BASE_URL`（网关根地址，不带 `/v1`；`GEMINI_API_KEY` 不变）。缺它时连接不注册，Nano Banana 3 显示不可用，概念设定与立绘的首推随之不可用，而 Pro 已从 Catalog 删除，不会回退。每次发布含这一变更的版本，在目标环境（`dev-test`、`prod` 预准备）做下面三项，结果记在发布 Issue 的评论里：
+
+1. 目标环境的运行环境文件已有 `GEMINI_NATIVE_BASE_URL`（只读核对变量是否存在，不记录值）；`GEMINI_BASE_URL` 可保留，Catalog 不再声明，启动忽略。
+2. 发布后的启动日志没有「Provider 连接缺少地址，未启用」告警带 `"connection":"gemini-native"` 的行（服务日志是 JSON，按 `"connection":"gemini-native"` 检索，不要按 `connection=gemini-native` 检索）。这条告警只在 `GEMINI_API_KEY` 已设时才会出现，key 缺失时连接同样不注册却没有告警，所以本项通过不能代替第 3 项。
+3. `/api/v1/offerings` 里 `gemini/gemini-nano-banana-3/{text-to-image,image-to-image}` 为 `available: true`，且没有 `gemini/gemini-3-pro-image/*`（`/api/v1/schema` 不含 Offering 列表与运行时可用性，不能用来核对这一项）。
+
+fake 形态下栈把该变量指向 fake，不需要这项核对；它只针对真实形态的环境。
 
 ### 发布备份范围与保留（#364）
 

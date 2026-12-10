@@ -87,10 +87,12 @@ func TestNanoBanana3ThroughApplicationUsesTheNativeConnection(t *testing.T) {
 	}
 }
 
-// The two Gemini connections read their own addresses and share one key: the
-// native one never borrows GEMINI_BASE_URL (a Catalog rule, no exception), so a
-// key with only one of the addresses registers only that connection, and the
-// startup log names the missing variable without the key.
+// The native Gemini connection reads only its own address and the shared key
+// (#1124: the chat/completions Gemini connection and its GEMINI_BASE_URL are no
+// longer declared). A key with no native address registers nothing and the
+// startup log names the missing variable without the key; a GEMINI_BASE_URL
+// left in the environment of an older deployment is not a declared setting, so
+// it neither enables the connection nor fails the start.
 func TestGeminiConnectionsAreRegisteredByTheirOwnAddresses(t *testing.T) {
 	c, err := catalog.LoadDefault()
 	if err != nil {
@@ -102,15 +104,15 @@ func TestGeminiConnectionsAreRegisteredByTheirOwnAddresses(t *testing.T) {
 		wantUnavailable []string
 		wantMissing     string
 	}{
-		"key and chat address only": {
+		"key only": {
+			map[string]string{"gemini_api_key": "gemini-secret-key"},
+			nil, []string{"gemini-generate-content.v1beta", "gemini-images.v1"}, "missing_settings=GEMINI_NATIVE_BASE_URL"},
+		"key and a leftover chat address": {
 			map[string]string{"gemini_api_key": "gemini-secret-key", "gemini_base_url": "https://gateway.example/v1"},
-			[]string{"gemini-images.v1"}, []string{"gemini-generate-content.v1beta"}, "missing_settings=GEMINI_NATIVE_BASE_URL"},
-		"key and native address only": {
+			nil, []string{"gemini-generate-content.v1beta", "gemini-images.v1"}, "missing_settings=GEMINI_NATIVE_BASE_URL"},
+		"key and native address": {
 			map[string]string{"gemini_api_key": "gemini-secret-key", "gemini_native_base_url": "https://gateway.example"},
-			[]string{"gemini-generate-content.v1beta"}, []string{"gemini-images.v1"}, "missing_settings=GEMINI_BASE_URL"},
-		"both addresses": {
-			map[string]string{"gemini_api_key": "gemini-secret-key", "gemini_base_url": "https://gateway.example/v1", "gemini_native_base_url": "https://gateway.example"},
-			[]string{"gemini-images.v1", "gemini-generate-content.v1beta"}, nil, ""},
+			[]string{"gemini-generate-content.v1beta"}, []string{"gemini-images.v1"}, ""},
 	} {
 		t.Run(name, func(t *testing.T) {
 			var logs bytes.Buffer
