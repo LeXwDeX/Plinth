@@ -864,8 +864,13 @@ func planModelRefusal(capability, domain, lock, pinned string, conflict *ModelCo
 		return "the person locked the " + domainLabel(domain) + " model to " + lock +
 			"; step " + capability + " must use it, not " + pinned
 	case ModelConflictInput:
+		// The plan passes no views and no pin, so an input conflict is always
+		// the turn's frozen selection mask (planStepMaskBinding, #1104).
+		if conflict.Named == "" {
+			return "step " + capability + " has no available offering that can bind this turn's selection mask"
+		}
 		return "step " + capability + " cannot run the model the person or the call named (" +
-			conflict.Named + "): it cannot take this step's input"
+			conflict.Named + "): it cannot bind this turn's selection mask"
 	case ModelConflictUnavailable:
 		if conflict.Layer == ModelSourcePlan {
 			return "step " + capability + " pins offering " + conflict.Named + ", which is not available"

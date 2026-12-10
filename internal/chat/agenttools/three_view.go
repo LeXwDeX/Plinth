@@ -786,6 +786,19 @@ func (e *Executor) threeViewModelUse(command chat.ToolCommand, run skillrun.Run)
 	return use
 }
 
+// threeViewGenerated reports whether the group holds a view the run's model
+// generated. A paused continuation never fills Completed (only a complete group
+// does), so a pause reads the group's own slots: a finished view whose picture
+// is the generated one, not a person's replacement.
+func threeViewGenerated(group threeview.Group) bool {
+	for _, slot := range group.Slots {
+		if slot.Status == threeview.Succeeded && slot.TaskID != "" && slot.OutputAssetID != "" && !slot.Replaced {
+			return true
+		}
+	}
+	return false
+}
+
 func threeViewHarnessBinding(command chat.ToolCommand) harness.Binding {
 	if command.Options.Harness != nil {
 		return command.Options.Harness.Selection.Binding
@@ -1042,7 +1055,7 @@ func (e *Executor) continueThreeView(ctx context.Context, command chat.ToolComma
 		// closing line names (#1104).
 		failed := result.Reason == threeview.ReasonConsistencyExhausted
 		var modelUse *chat.ModelUse
-		if len(result.Completed) > 0 && !failed {
+		if !failed && threeViewGenerated(result.Group) {
 			modelUse = e.threeViewModelUse(command, run)
 		}
 		return chat.ToolResult{AgentContent: content, Pictures: pictures, Failed: failed, ModelUse: modelUse}, nil
