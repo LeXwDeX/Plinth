@@ -1,16 +1,19 @@
 {
   "version": 2,
   "catalog": "internal/catalog/default_catalog.json",
-  "catalog_sha256": "ce81bb403d13f1e8a98e58d8e71833ffd6bca505bc269ed8e718cb81380ae60f",
+  "catalog_sha256": "0d73235171ae6a638dad237a9fc8640dfd14634f45b2a556e41fcfec810195b1",
   "samples": [
     "internal/app/testdata/agent-flow/agent-flow.candidate.json",
     "internal/providers/hyper3d/testdata/rodin-image-to-3d.candidate.json",
     "internal/providers/hyper3d/testdata/rodin-text-to-3d.candidate.json",
     "internal/providers/meshy/testdata/meshy-text-to-3d-2026-11-22.candidate.json",
     "internal/providers/meshy/testdata/meshy-text-to-3d.candidate.json",
+    "internal/testutil/fakeupstream/gemini/generate-content-v1beta/testdata/gemini-generate-content-v1beta-image-to-image-4k-1x1.candidate.json",
     "internal/testutil/fakeupstream/gemini/generate-content-v1beta/testdata/gemini-generate-content-v1beta-image-to-image.candidate.json",
     "internal/testutil/fakeupstream/gemini/generate-content-v1beta/testdata/gemini-generate-content-v1beta-text-to-image-2k-3x4.candidate.json",
+    "internal/testutil/fakeupstream/gemini/generate-content-v1beta/testdata/gemini-generate-content-v1beta-text-to-image-4k-16x9.candidate.json",
     "internal/testutil/fakeupstream/gemini/generate-content-v1beta/testdata/gemini-generate-content-v1beta-text-to-image-4k-1x1.candidate.json",
+    "internal/testutil/fakeupstream/gemini/generate-content-v1beta/testdata/gemini-generate-content-v1beta-text-to-image-4k-3x4.candidate.json",
     "internal/testutil/fakeupstream/gemini/generate-content-v1beta/testdata/gemini-generate-content-v1beta-text-to-image.candidate.json",
     "internal/testutil/fakeupstream/gemini/images-v1/testdata/gemini-images-v1-image-to-image.candidate.json",
     "internal/testutil/fakeupstream/gemini/images-v1/testdata/gemini-images-v1-text-to-image.candidate.json",
@@ -202,6 +205,7 @@
       ],
       "evidence": "real",
       "evidence_files": [
+        "internal/testutil/fakeupstream/gemini/generate-content-v1beta/testdata/gemini-generate-content-v1beta-image-to-image-4k-1x1.candidate.json",
         "internal/testutil/fakeupstream/gemini/generate-content-v1beta/testdata/gemini-generate-content-v1beta-image-to-image.candidate.json"
       ],
       "offerings": [
@@ -225,7 +229,9 @@
       "evidence": "real",
       "evidence_files": [
         "internal/testutil/fakeupstream/gemini/generate-content-v1beta/testdata/gemini-generate-content-v1beta-text-to-image-2k-3x4.candidate.json",
+        "internal/testutil/fakeupstream/gemini/generate-content-v1beta/testdata/gemini-generate-content-v1beta-text-to-image-4k-16x9.candidate.json",
         "internal/testutil/fakeupstream/gemini/generate-content-v1beta/testdata/gemini-generate-content-v1beta-text-to-image-4k-1x1.candidate.json",
+        "internal/testutil/fakeupstream/gemini/generate-content-v1beta/testdata/gemini-generate-content-v1beta-text-to-image-4k-3x4.candidate.json",
         "internal/testutil/fakeupstream/gemini/generate-content-v1beta/testdata/gemini-generate-content-v1beta-text-to-image.candidate.json"
       ],
       "offerings": [

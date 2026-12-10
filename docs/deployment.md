@@ -329,6 +329,16 @@ gh release create v1.9.5 --title v1.9.5 --verify-tag
 
 模型上传与导入最多 100 MiB（Schema `input_assets.model_profile.limits.max_bytes` 与 `input_assets.model_import.max_bytes`），服务端整个请求体上限是 `http.multipart_body_max_bytes`（默认 101 MiB）。服务前面有反向代理的环境，代理的请求体上限（例如 nginx 的 `client_max_body_size`）须不小于 `http.multipart_body_max_bytes`，否则大文件在代理处被 413 拒绝，到不了服务，用户也看不到 Schema 的超限文案。仓库内无法核实这项部署配置：每次发布含模型上传上限变化的版本前，在目标环境只读核对代理配置（只读配置文件或 `nginx -T`，不改别人的 vhost），把核对结果贴到该版本发布 Issue 的评论里；不经代理的环境记「无」。
 
+### Gemini 地址变量的发布前核对（`GEMINI_NATIVE_BASE_URL`，#1119、#1124）
+
+谷歌出图只剩 Nano Banana 3，连接 `gemini-native` 的地址只读 `GEMINI_NATIVE_BASE_URL`（网关根地址，不带 `/v1`；`GEMINI_API_KEY` 不变）。缺它时连接不注册，Nano Banana 3 显示不可用，概念设定与立绘的首推随之不可用，而 Pro 已从 Catalog 删除，不会回退。每次发布含这一变更的版本，在目标环境（`dev-test`、`prod` 预准备）做下面三项，结果记在发布 Issue 的评论里：
+
+1. 目标环境的运行环境文件已有 `GEMINI_NATIVE_BASE_URL`（只读核对变量是否存在，不记录值）；`GEMINI_BASE_URL` 可保留，Catalog 不再声明，启动忽略。
+2. 发布后的启动日志没有 `connection=gemini-native` 的「Provider 连接缺少地址，未启用」告警。
+3. `/api/v1/schema` 里 `gemini/gemini-nano-banana-3/{text-to-image,image-to-image}` 可用，且没有 `gemini/gemini-3-pro-image/*`。
+
+fake 形态下栈把该变量指向 fake，不需要这项核对；它只针对真实形态的环境。
+
 ### 发布备份范围与保留（#364）
 
 `dev-test` 只存放测试材料，可在环境文件写 `"backup": {"scope": "database", "keep": 2}`：停机窗口只把 `production/data` 打包到 `backups/release-<tag>/data.tar`，回滚也只替换该目录。`storage-go` 是只追加的 CAS，`web-data` 只读；候选启动后写入的资产或 Web 文件在数据库回滚后保留，可能成为无引用字节。**这不是完整回滚**：发布失败后的旧服务可能看不到候选新增的 CAS/任务数据，只能按新写入处理，不能删除这些字节来伪造一致。

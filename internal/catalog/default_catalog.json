@@ -12112,7 +12112,7 @@
               "subjects": "multiple",
               "pose": ""
             },
-            "reason": "概念设定要交代场景与多主体关系，优先提示词遵循和构图稳定、且能出到所需分辨率的模型；宽画幅更接近概念图的常用比例。"
+            "reason": "概念设定要交代场景与多主体关系；首选谷歌最新的图像生成与编辑模型，按用途要求的 16:9·4K 档出图，宽画幅更接近概念图的常用比例；对质量要求更高时可改选其他模型。"
           },
           {
             "id": "illustration",
@@ -12141,7 +12141,7 @@
               "subjects": "single",
               "pose": ""
             },
-            "reason": "立绘以单角色为主体，需要稳定的身份与细节表现；竖画幅便于排版，优先提示词遵循与角色一致性好、且能出到所需分辨率的模型。"
+            "reason": "立绘以单角色为主体，竖画幅便于排版；首选谷歌最新的图像生成与编辑模型，按用途要求的 3:4·4K 档出图；对质量要求更高时可改选其他模型。"
           },
           {
             "id": "icon_prop",
@@ -22359,10 +22359,10 @@
             "chat.reroll.messages.idempotency_required": "Reroll requires a valid Idempotency-Key header so a repeated request cannot charge twice.",
             "chat.image2d_usage.profiles[id=concept_art].label": "Concept art",
             "chat.image2d_usage.profiles[id=concept_art].description": "Concept art for games, film or product development; several subjects and a scene are allowed, with emphasis on composition, mood and narrative.",
-            "chat.image2d_usage.profiles[id=concept_art].reason": "Concept art explains a scene and the relationships between subjects; prefer models that follow prompts, hold a stable composition and can reach the required resolution, and a wide frame close to the usual concept-art ratio.",
+            "chat.image2d_usage.profiles[id=concept_art].reason": "Concept art explains a scene and the relationships between subjects; the first choice is Google's latest image generation and editing model, drawn at the 16:9 4K size this purpose asks for, a wide frame close to the usual concept-art ratio; choose another model when quality matters more.",
             "chat.image2d_usage.profiles[id=illustration].label": "Character illustration / key art",
             "chat.image2d_usage.profiles[id=illustration].description": "A single-character illustration, key art or cover; a prominent subject and a frame that is easy to lay out and crop.",
-            "chat.image2d_usage.profiles[id=illustration].reason": "Illustration is built around one character and needs stable identity and detail; a portrait frame is easy to lay out, and prompt-following models with good character consistency that can reach the required resolution come first.",
+            "chat.image2d_usage.profiles[id=illustration].reason": "Illustration is built around one character and a portrait frame is easy to lay out; the first choice is Google's latest image generation and editing model, drawn at the 3:4 4K size this purpose asks for; choose another model when quality matters more.",
             "chat.image2d_usage.profiles[id=icon_prop].label": "Icon / prop image",
             "chat.image2d_usage.profiles[id=icon_prop].description": "An icon, prop image or UI asset (including a game inventory item icon, whose subject is the item itself); one subject in a square frame with a clean or transparent background, easy to crop and composite.",
             "chat.image2d_usage.profiles[id=icon_prop].reason": "Icons and prop images need one subject, a square frame and a removable background; prefer models that hold a single subject, support transparency directly and reach the required resolution.",
@@ -27012,7 +27012,7 @@
     },
     {
       "id": "gemini/gemini-nano-banana-3/text-to-image",
-      "revision": "2026-12-10.1119.1",
+      "revision": "2026-12-10.1124.1",
       "provider_id": "gemini",
       "provider_name": "Gemini 图片（网关）",
       "provider_short_label": "GEMINI",
@@ -27216,7 +27216,7 @@
     },
     {
       "id": "gemini/gemini-nano-banana-3/image-to-image",
-      "revision": "2026-12-10.1119.1",
+      "revision": "2026-12-10.1124.1",
       "provider_id": "gemini",
       "provider_name": "Gemini 图片（网关）",
       "provider_short_label": "GEMINI",
