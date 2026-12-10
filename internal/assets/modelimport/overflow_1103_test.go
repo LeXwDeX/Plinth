@@ -187,7 +187,9 @@ func TestImportPLYHeaderEndsAtTheEndHeaderLineNotTheSubstring(t *testing.T) {
 
 // plyHeaderEnd returns where the "end_header" line starts and where the data
 // starts: after that line's own break (LF, CRLF or CR) and nothing more, so the
-// first byte of binary data is never taken as part of the header.
+// first byte of binary data is not taken as part of the header. One case stays
+// ambiguous, as before #1103: a bare-CR "end_header" line followed by a first
+// data byte of LF is read as CRLF.
 func TestPLYHeaderEndOffsets(t *testing.T) {
 	for _, c := range []struct {
 		raw        string

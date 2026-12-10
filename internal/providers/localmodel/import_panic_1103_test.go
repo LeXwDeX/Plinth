@@ -3,6 +3,7 @@ package localmodel
 import (
 	"context"
 	"errors"
+	"strings"
 	"testing"
 
 	"github.com/LeXwDeX/Plinth/internal/assets/modelimport"
@@ -32,6 +33,23 @@ func TestImportConverterPanicIsACorruptRefusalNotAnEscape(t *testing.T) {
 	if !errors.As(importFailure(err), &failed) || failed.Failure == nil || failed.Failure.Retryable ||
 		failed.Failure.Class != generation.FailureInvalidInput || failed.Failure.Reason != refusal.ReasonKey() {
 		t.Fatalf("failure = %#v, want a non-retryable invalid-input failure with the corrupt message", failed)
+	}
+}
+
+// A panic value that is not a runtime error may be built from the file's
+// bytes: only its type is kept, so upload content reaches neither the log nor
+// the refusal's diagnostic Cause.
+func TestImportConverterPanicKeepsOnlyTheTypeOfANonRuntimeValue(t *testing.T) {
+	format := modelimport.Format{ID: "boom", Convert: func(context.Context, []byte, modelinput.Policy, modelimport.Budget) (modelimport.Result, error) {
+		panic("bad token \"upload-bytes-1103\"")
+	}}
+	_, err := convertGuarded(context.Background(), "task-1103", format, nil, modelinput.Policy{}, modelimport.Budget{})
+	var refusal *modelimport.Refusal
+	if !errors.As(err, &refusal) || refusal.Reason != "corrupt" || refusal.Cause == nil {
+		t.Fatalf("err = %v, want a corrupt refusal with a cause", err)
+	}
+	if strings.Contains(refusal.Cause.Error(), "upload-bytes-1103") || !strings.Contains(refusal.Cause.Error(), "string") {
+		t.Fatalf("cause = %q, want only the panic value's type", refusal.Cause)
 	}
 }
 

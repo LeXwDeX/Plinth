@@ -8,6 +8,7 @@ import (
 	"fmt"
 	"log/slog"
 	"path/filepath"
+	"runtime"
 	"runtime/debug"
 	"strings"
 
@@ -83,10 +84,17 @@ func importAsset(request generation.InputValidationRequest, c contract) (generat
 func convertGuarded(ctx context.Context, task generation.TaskID, format modelimport.Format, raw []byte, policy modelinput.Policy, budget modelimport.Budget) (result modelimport.Result, err error) {
 	defer func() {
 		if recovered := recover(); recovered != nil {
+			// A runtime error's text is the Go runtime's own (bounds, nil, sizes);
+			// any other panic value may carry the file's bytes, so only its type
+			// is recorded: logs never hold upload content.
+			summary := fmt.Sprintf("%T", recovered)
+			if runtimeErr, ok := recovered.(runtime.Error); ok {
+				summary = runtimeErr.Error()
+			}
 			slog.Error("本地模型导入转换器 panic，按 corrupt 拒绝",
-				"task_id", string(task), "format", format.ID, "panic", fmt.Sprint(recovered), "stack", string(debug.Stack()))
+				"task_id", string(task), "format", format.ID, "panic", summary, "stack", string(debug.Stack()))
 			result = modelimport.Result{}
-			err = &modelimport.Refusal{Reason: "corrupt", Cause: fmt.Errorf("converter panic: %v", recovered)}
+			err = &modelimport.Refusal{Reason: "corrupt", Cause: fmt.Errorf("converter panic: %s", summary)}
 		}
 	}()
 	return format.Convert(ctx, raw, policy, budget)
