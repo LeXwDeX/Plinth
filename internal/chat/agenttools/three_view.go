@@ -753,7 +753,7 @@ func (e *Executor) threeViewModel(command chat.ToolCommand) (generation.Offering
 	explicit := strings.TrimSpace(command.Options.ExplicitModelFor(toolDomain))
 	for _, offering := range e.skillOfferings.Offerings(generation.ImageToImage) {
 		if offering.Enabled && e.skillOfferings.OfferingAvailable(offering.ID) &&
-			(model == offering.ModelID || model == string(offering.ID)) {
+			chat.ModelNameMatches(offering, model) {
 			// The displayed value is "the person's explicit choice" only when
 			// the session holds that lock for it; the selector also shows the
 			// workspace default, which the person did not pick (#1128).
