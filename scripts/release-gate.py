@@ -55,7 +55,8 @@ Issues their commits name, the fake / Provider / Catalog areas touched), then ch
      characters of the marker's commit_sha, a conclusion of those five words, evidence, the user's consent date) lets
      through only the two items "the review is not of the PR's current head" and "unresolved findings", and only while
      its SHA equals the marker's: a marker that is missing, not completed or unreadable still fails, and a newer
-     Codex review voids the row. 旧 head lets through the stale head only. Passed PRs are listed under
+     Codex review of another commit voids the row (a re-review of the same commit keeps the SHA, so it does not:
+     recheck the row by hand). 旧 head lets through the stale head only. Passed PRs are listed under
      codex.confirmed in the JSON output; rows that let nothing through are codex.unused.
 Warnings, which never fail the gate (#738, #877): a changed Issue whose body and comments never mention
 「调研」 or 「需求分析」 (gh api, or the JSON file named by RELEASE_GATE_COMMENTS_FILE: an object
@@ -678,7 +679,7 @@ def codex_ledger(entries):
     PR number and fixed words are echoed, never the cells."""
     valid, problems = {}, []
     for index, entry in enumerate(entries, 1):
-        number = re.fullmatch(r"#?(\d+)", entry["pr"])
+        number = re.fullmatch(r"#(\d+)", entry["pr"])
         mine = []
         if not number:
             mine.append("PR 号格式不对（写 #N）")

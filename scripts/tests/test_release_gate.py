@@ -2176,6 +2176,7 @@ class CodexConfirmationTests(unittest.TestCase):
             "结论不在「误报、错误、已修复、已转 Issue、旧 head」之内": ledger_row(conclusion="已确认"),
             "结论「已转 Issue」的证据里没有 Issue 号（写 #N）": ledger_row(conclusion="已转 Issue", evidence="见提交 abc1234"),
             "PR 号格式不对（写 #N）": ledger_row(number="PR-917"),
+            "PR 号格式不对（写 #N） ": ledger_row(number="917"),
             "审核 SHA 不是 8 位小写十六进制": ledger_row(sha="1111"),
             "审核 SHA 不是 8 位小写十六进制 ": ledger_row(sha="1111111G"),
         }
@@ -2285,7 +2286,7 @@ class CodexConfirmationTests(unittest.TestCase):
     def test_the_json_and_the_text_agree_and_echo_no_free_text(self):
         reviews = {916: codex_review(codex_comment()), 917: self.stale(unresolved=True)[917]}
         secret = "Issue #1111 见 gw-internal.corp-fixture.invalid"
-        result = self.decide(reviews, ledger_row(number="918", sha="99999999", conclusion="误报"),
+        result = self.decide(reviews, ledger_row(number="#918", sha="99999999", conclusion="误报"),
                              ledger_row(conclusion="已修复", evidence=secret))
         self.assertEqual(result["status"], "pass", result["reasons"])
         codex = result["codex"]
@@ -2309,6 +2310,7 @@ class CodexConfirmationTests(unittest.TestCase):
 
     def test_the_committed_table_parses_and_every_row_is_valid(self):
         parsed = gate.parse_rules((ROOT / gate.RULES_PATH).read_text(encoding="utf-8"))
+        self.assertTrue(parsed["codex_confirmed"], "the committed table did not parse into any row")
         valid, problems = gate.codex_ledger(parsed["codex_confirmed"])
         self.assertEqual(problems, [])
         self.assertEqual(len(valid), len(parsed["codex_confirmed"]))
