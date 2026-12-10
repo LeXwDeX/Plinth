@@ -1980,8 +1980,9 @@ func TestDefaultCatalogCoversCurrentProviderInventory(t *testing.T) {
 	// the two Jimeng Seedream 5.5 Offerings (text and image to image), so 60.
 	// #838 adds Rodin Rigging (Rodin source) and #840 retires the two
 	// Seedream 4.5 Offerings (not offered; #933 removes them from the Catalog),
-	// so 59. #949 adds the free local model-import Offering, so 60.
-	if len(offerings) != 60 {
+	// so 59. #949 adds the free local model-import Offering, so 60. #1119 adds
+	// the two Google Nano Banana 3 Offerings (native generateContent), so 62.
+	if len(offerings) != 62 {
 		t.Fatalf("offering count = %d", len(offerings))
 	}
 	for _, id := range []generation.OfferingID{

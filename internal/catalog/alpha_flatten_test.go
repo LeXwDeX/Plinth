@@ -24,8 +24,11 @@ func TestAlphaFlattenDeclaredOnlyWhereTransparencyIsUnverified(t *testing.T) {
 		"meshy/nano-banana-pro/image-to-image":     white,
 		"meshy/nano-banana-2/image-to-image":       white,
 		"gemini/gemini-3-pro-image/image-to-image": white,
-		"jimeng/seedream-5-5/image-to-image":       white,
-		"openai/gpt-image-2/image-to-image":        keepTransparent,
+		// #1119: the native generateContent Offering keeps the same flatten: the
+		// gateway's handling of transparent inline images is not verified.
+		"gemini/gemini-nano-banana-3/image-to-image": white,
+		"jimeng/seedream-5-5/image-to-image":         white,
+		"openai/gpt-image-2/image-to-image":          keepTransparent,
 	}
 	for _, offering := range append(c.List(schema.ImageToImage), c.List(schema.ImageTo3D)...) {
 		for _, p := range offering.Parameters {

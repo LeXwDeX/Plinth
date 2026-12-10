@@ -264,6 +264,19 @@ func normalizeCoveragePath(path string) string {
 	return strings.Join(segments, "/")
 }
 
+// normalizeDeclaredEndpoint maps an endpoint an Offering declares to the form a
+// sample's path takes: the sanitizer keeps no ":" in a path segment, so a
+// Google-style "models/<model>:generateContent" segment is recorded as {id}.
+func normalizeDeclaredEndpoint(endpoint string) string {
+	segments := strings.Split(endpoint, "/")
+	for i, segment := range segments {
+		if strings.Contains(segment, ":") {
+			segments[i] = "{id}"
+		}
+	}
+	return strings.Join(segments, "/")
+}
+
 func coverageProvenanceKind(provenance string) string {
 	switch provenance {
 	case "captured":
@@ -409,6 +422,12 @@ func generateWireCoverage(t *testing.T) []byte {
 		for _, ex := range sample.exchanges {
 			connection := ex.Metadata.Connection
 			adapter := providerAdapter[connection]
+			// A provider can serve more than one adapter (Gemini: chat/completions
+			// and native generateContent); a sample that names its Offering belongs
+			// to that Offering's adapter, not to whichever was declared last.
+			if o, ok := byID[sample.offering]; ok && o.ProviderID == connection {
+				adapter = o.AdapterKey
+			}
 			if adapter == "" {
 				adapter = "connection:" + connection
 			}
@@ -434,7 +453,7 @@ func generateWireCoverage(t *testing.T) []byte {
 			matched := false
 			for key, d := range declared {
 				parts := strings.SplitN(key, "|", 3)
-				if parts[0] == adapter && parts[1] == unitCapability && strings.HasSuffix(trimmed, "/"+parts[2]) {
+				if parts[0] == adapter && parts[1] == unitCapability && (strings.HasSuffix(trimmed, "/"+parts[2]) || strings.HasSuffix(path, "/"+normalizeDeclaredEndpoint(parts[2]))) {
 					matched = true
 					for _, o := range d.Offerings {
 						if !slices.ContainsFunc(unit.Offerings, func(r coverageOfferingRef) bool { return r.ID == o.ID }) {
@@ -570,6 +589,17 @@ func TestWireCoverageMatrix(t *testing.T) {
 	t.Logf("wire coverage: units=%v offerings=%v incomplete=%d", matrix.Counts["units"], matrix.Counts["offerings"], len(matrix.Incomplete))
 	if matrix.Counts["units"][evidenceReal] == 0 {
 		t.Log("no real wire sample is committed; missing units are reported, never filled with synthetic data")
+	}
+}
+
+func TestNormalizeDeclaredEndpoint(t *testing.T) {
+	for endpoint, want := range map[string]string{
+		"v1beta/models/gemini-nano-banana-3:generateContent": "v1beta/models/{id}",
+		"chat/completions": "chat/completions",
+	} {
+		if got := normalizeDeclaredEndpoint(endpoint); got != want {
+			t.Errorf("normalizeDeclaredEndpoint(%q) = %q, want %q", endpoint, got, want)
+		}
 	}
 }
 

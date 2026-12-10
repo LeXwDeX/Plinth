@@ -1,0 +1,12 @@
+{
+  "api_version": "v1beta",
+  "candidate_sha256": "d854297dc08db2f4f516c0d536ac8df226baebbb97e81599d7e6009aca08d547",
+  "captured_at_utc": "2026-12-10",
+  "exchanges": 1,
+  "offering": "gemini/gemini-nano-banana-3/image-to-image",
+  "provenance": "captured",
+  "scenario": "gemini-generate-content-v1beta-real-probe",
+  "source_revision": "a58a283a3ba54aaa63e47aa2a6f520bf75666c04",
+  "transformation": "Real call of 2026-12-10 against the dev-test Gemini gateway with a plain HTTP client (Issue #1119); source_revision is the repository revision the probe was prepared from. The model:action path segment is the placeholder {id}; prompts are placeholders; image bytes, thoughtSignature (the key looks like a credential to the sanitizer and is not kept), createTime and responseId are not stored.",
+  "version": 1
+}

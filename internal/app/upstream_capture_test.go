@@ -325,7 +325,8 @@ func newCaptureStack(t *testing.T) *captureStack {
 		"hyper3d_base_url": server.URL + "/hyper3d/api/v2", "hyper3d_api_key": key,
 		"openai_base_url": server.URL + "/openai/images/v1", "openai_api_key": key,
 		"gemini_base_url": server.URL + "/gemini/images/v1", "gemini_api_key": key,
-		"jimeng_base_url": server.URL + "/jimeng", "jimeng_api_key": key,
+		"gemini_native_base_url": server.URL + "/gemini/images",
+		"jimeng_base_url":        server.URL + "/jimeng", "jimeng_api_key": key,
 		"matting_base_url": server.URL + "/matting", "matting_api_key": key,
 		"llm_base_url": server.URL + "/openai/v1", "llm_api_key": key, "llm_model": "gpt-astra",
 	}}
@@ -393,6 +394,7 @@ func TestUpstreamCaptureRecordsEveryProviderConnectionAgainstTheFakeStack(t *tes
 		{generation.TextTo3D, "hyper3d/rodin-gen-2.5/text-to-3d", `{"prompt":"a plain cube","authorize_extra_credits":true}`},
 		{generation.TextToImage, "openai/gpt-image-2/text-to-image", `{"prompt":"a fox"}`},
 		{generation.TextToImage, "gemini/gemini-3-pro-image/text-to-image", `{"prompt":"a fox"}`},
+		{generation.TextToImage, "gemini/gemini-nano-banana-3/text-to-image", `{"prompt":"a fox"}`},
 		{generation.TextToImage, "jimeng/seedream-5-5/text-to-image", `{"prompt":"a fox"}`},
 	} {
 		accepted := harness.submitApproved(t, run.capability, run.offering, json.RawMessage(run.input), "capture-"+string(rune('a'+i)))

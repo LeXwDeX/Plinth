@@ -1,7 +1,7 @@
 {
   "version": 1,
   "application": {
-    "revision": "2026-12-09.1087.1",
+    "revision": "2026-12-10.1119.1",
     "terminology": {
       "user_facing": [
         {
@@ -408,6 +408,15 @@
             ],
             "default": "",
             "secret": true
+          },
+          "gemini_native_base_url": {
+            "type": "string",
+            "environment": [
+              {
+                "name": "GEMINI_NATIVE_BASE_URL"
+              }
+            ],
+            "default": ""
           },
           "jimeng_base_url": {
             "type": "string",
@@ -894,6 +903,116 @@
           "protocol": "image-sync",
           "adapter_key": "gemini-images.v1",
           "base_url_setting": "gemini_base_url",
+          "api_key_setting": "gemini_api_key",
+          "request_timeout_seconds": 1800,
+          "capabilities": [
+            "text-to-image",
+            "image-to-image"
+          ],
+          "error_mapping": {
+            "http_status_ranges": [
+              {
+                "min": 401,
+                "max": 401,
+                "class": "authentication"
+              },
+              {
+                "min": 402,
+                "max": 402,
+                "class": "insufficient_balance"
+              },
+              {
+                "min": 403,
+                "max": 403,
+                "class": "upstream_denied"
+              }
+            ],
+            "upstream_code_map": {
+              "insufficient_quota": {
+                "class": "insufficient_balance"
+              },
+              "payment_required": {
+                "class": "insufficient_balance"
+              },
+              "quota_exceeded": {
+                "class": "credential_quota"
+              },
+              "failed_precondition": {
+                "class": "rejected"
+              },
+              "out_of_range": {
+                "class": "invalid_input"
+              },
+              "safety": {
+                "class": "content_rejected"
+              },
+              "recitation": {
+                "class": "content_rejected"
+              },
+              "language": {
+                "class": "content_rejected"
+              },
+              "prohibited_content": {
+                "class": "content_rejected"
+              },
+              "spii": {
+                "class": "content_rejected"
+              },
+              "blocklist": {
+                "class": "content_rejected"
+              },
+              "image_safety": {
+                "class": "content_rejected"
+              },
+              "image_prohibited_content": {
+                "class": "content_rejected"
+              },
+              "image_recitation": {
+                "class": "content_rejected"
+              },
+              "image_other": {
+                "class": "content_rejected"
+              },
+              "content_blocked": {
+                "class": "content_rejected"
+              },
+              "content_filter": {
+                "class": "content_rejected"
+              },
+              "content_policy_violation": {
+                "class": "content_rejected"
+              },
+              "no_image": {
+                "class": "upstream_unavailable",
+                "retryable": true
+              },
+              "malformed_response": {
+                "class": "upstream_unavailable",
+                "retryable": true
+              },
+              "missing_thought_signature": {
+                "class": "invalid_input"
+              }
+            },
+            "message_matchers": [
+              {
+                "contains_any": [
+                  "insufficient balance",
+                  "insufficient funds",
+                  "account in arrears",
+                  "account is in arrears"
+                ],
+                "class": "insufficient_balance"
+              }
+            ]
+          }
+        },
+        {
+          "id": "gemini-native",
+          "display_name": "Gemini（原生 generateContent）",
+          "protocol": "image-sync",
+          "adapter_key": "gemini-generate-content.v1beta",
+          "base_url_setting": "gemini_native_base_url",
           "api_key_setting": "gemini_api_key",
           "request_timeout_seconds": 1800,
           "capabilities": [
@@ -14200,6 +14319,11 @@
           "recommended": true
         },
         {
+          "model_id": "gemini-nano-banana-3",
+          "provider_key": "gemini",
+          "recommended": false
+        },
+        {
           "model_id": "meshy-7.1",
           "native_pricing": true,
           "provider_key": "meshy-3d",
@@ -21064,6 +21188,7 @@
             "project.messages.style_guide_palette": "Palette: {palette} (the main colors of a 2D generation must stay within the palette)",
             "project.messages.conventions_empty": "None",
             "project.messages.assets_empty": "None",
+            "runtime.provider_connections[id=gemini-native].display_name": "Gemini (native generateContent)",
             "runtime.provider_connections[id=jimeng-images].display_name": "Jimeng",
             "content.brand.metadata_title": "Plinth - Multi-model creation platform",
             "content.brand.metadata_description": "Plinth multi-model creation and asset platform",
@@ -22986,6 +23111,14 @@
             "Extreme High 纹理": "Extreme High texture",
             "Gemini 3 Pro (高质量)": "Gemini 3 Pro (High quality)",
             "Gemini 图片（网关）": "Gemini images (gateway)",
+            "Nano Banana 3 (高效率)": "Nano Banana 3 (High efficiency)",
+            "Google Gemini Nano Banana 3 模型页（官方）": "Google Gemini Nano Banana 3 model page (official)",
+            "Google Gemini image generation（官方契约：generateContent、imageConfig、像素表与按图计价）": "Google Gemini image generation (official contract: generateContent, imageConfig, pixel table and per-image pricing)",
+            "按档位计价，1K 每张约 0.0336 美元（官方 2026-12-10），成本可预期，适合大批量出图与多轮迭代。": "Priced per image by size tier, about 0.0336 US dollars per 1K image (official, 2026-12-10): predictable cost, suited to bulk generation and many iterations.",
+            "可混合最多 14 张参考图生成同一张结果。": "Up to 14 reference images can be mixed into one result.",
+            "不能输出透明通道：本平台按默认输出（不透明图）调用，提示词里写透明背景只会画出灰白棋盘格或纯色底；要透明底请先出纯色底，再去背景。": "Cannot output a transparent channel: the platform calls it with the default (opaque) output, so a transparent background in the prompt only draws a grey-and-white checkerboard or a solid fill; for a transparent background, generate on a solid colour first, then remove the background.",
+            "本平台只开放 1K、2K、4K 三档与 10 种宽高比，官方的 8K 以及 1:4、4:1、1:8、8:1 暂未开放。": "The platform offers only the 1K, 2K and 4K tiers and 10 aspect ratios; the official 8K tier and the 1:4, 4:1, 1:8 and 8:1 ratios are not offered yet.",
+            "默认建议为最高分辨率档位 4K（官方默认是 1K），实际宽高随画面比例变化；本平台只开放 1K、2K、4K。": "The suggested default is the highest tier, 4K (the official default is 1K); the actual width and height follow the aspect ratio. The platform offers only 1K, 2K and 4K.",
             "Google Gemini API errors（错误词表）": "Google Gemini API errors (error vocabulary)",
             "Google Gemini image generation（官方契约，非本连接上游，仅作能力与错误词表参考）": "Google Gemini image generation (official contract; not this connection's upstream, referenced for capabilities and error vocabulary only)",
             "火山方舟 图片生成错误码": "Volcengine Ark image generation error codes",
@@ -27459,6 +27592,436 @@
       "default": false,
       "domain": "image",
       "display_order": 4,
+      "capability_order": 1
+    },
+    {
+      "id": "gemini/gemini-nano-banana-3/text-to-image",
+      "revision": "2026-12-10.1119.1",
+      "provider_id": "gemini",
+      "provider_name": "Gemini 图片（网关）",
+      "provider_short_label": "GEMINI",
+      "model_id": "gemini-nano-banana-3",
+      "model_name": "Nano Banana 3 (高效率)",
+      "knowledge": {
+        "strengths": [
+          "按档位计价，1K 每张约 0.0336 美元（官方 2026-12-10），成本可预期，适合大批量出图与多轮迭代。"
+        ],
+        "weaknesses": [
+          "不能输出透明通道：本平台按默认输出（不透明图）调用，提示词里写透明背景只会画出灰白棋盘格或纯色底；要透明底请先出纯色底，再去背景。"
+        ],
+        "limitations": [
+          "不提供独立反向提示词。",
+          "本平台只开放 1K、2K、4K 三档与 10 种宽高比，官方的 8K 以及 1:4、4:1、1:8、8:1 暂未开放。"
+        ],
+        "prompt": {
+          "language": "en",
+          "form": "descriptive",
+          "unit": "words",
+          "reads_text": true,
+          "negative_prompt": false
+        },
+        "reference_use": [
+          "none"
+        ],
+        "alpha_output": "none",
+        "sources": [
+          {
+            "title": "Google Gemini image generation（官方契约：generateContent、imageConfig、像素表与按图计价）",
+            "url": "https://aistudio.google.com/docs/image-generation?generate-content=true",
+            "checked_at": "2026-12-10"
+          },
+          {
+            "title": "Google Gemini Nano Banana 3 模型页（官方）",
+            "url": "https://aistudio.google.com/docs/models/gemini-nano-banana-3",
+            "checked_at": "2026-12-10"
+          }
+        ]
+      },
+      "capability": "text-to-image",
+      "adapter_key": "gemini-generate-content.v1beta",
+      "enabled": true,
+      "recommended": false,
+      "estimated_credits": 6,
+      "cancellation_supported": false,
+      "idempotent_submission": false,
+      "timeout_seconds": 1800,
+      "poll_interval_seconds": 5,
+      "retry": {
+        "max_attempts": 2,
+        "initial_backoff_seconds": 1,
+        "max_backoff_seconds": 30,
+        "retryable": [
+          "rate_limited"
+        ]
+      },
+      "materialize_attempts": 5,
+      "parameters": [
+        {
+          "name": "prompt",
+          "label": "提示词",
+          "type": "text",
+          "required": true,
+          "max_length": 32000,
+          "semantic": "prompt",
+          "wire_name": "contents.0.parts.0.text"
+        },
+        {
+          "name": "aspect_ratio",
+          "label": "画面比例",
+          "type": "select",
+          "options": [
+            {
+              "value": "1:1",
+              "label": "1:1"
+            },
+            {
+              "value": "2:3",
+              "label": "2:3"
+            },
+            {
+              "value": "3:2",
+              "label": "3:2"
+            },
+            {
+              "value": "3:4",
+              "label": "3:4"
+            },
+            {
+              "value": "4:3",
+              "label": "4:3"
+            },
+            {
+              "value": "4:5",
+              "label": "4:5"
+            },
+            {
+              "value": "5:4",
+              "label": "5:4"
+            },
+            {
+              "value": "9:16",
+              "label": "9:16"
+            },
+            {
+              "value": "16:9",
+              "label": "16:9"
+            },
+            {
+              "value": "21:9",
+              "label": "21:9"
+            }
+          ],
+          "presentation": {
+            "surface": "canvas",
+            "control": "select"
+          },
+          "wire_name": "generationConfig.imageConfig.aspectRatio",
+          "semantic": "output-size",
+          "default": "1:1",
+          "description": "生成画面比例；模型按像素对齐输出，实际边长以生成图片为准。"
+        },
+        {
+          "name": "image_size",
+          "label": "输出分辨率",
+          "type": "select",
+          "options": [
+            {
+              "value": "1K",
+              "label": "1K"
+            },
+            {
+              "value": "2K",
+              "label": "2K"
+            },
+            {
+              "value": "4K",
+              "label": "4K"
+            }
+          ],
+          "presentation": {
+            "surface": "readonly",
+            "control": "select"
+          },
+          "wire_name": "generationConfig.imageConfig.imageSize",
+          "default": "4K",
+          "description": "默认建议为最高分辨率档位 4K（官方默认是 1K），实际宽高随画面比例变化；本平台只开放 1K、2K、4K。",
+          "adjustment_policy": "advised",
+          "adjustment_reason": "默认值优先保证生成质量和完整交付，不建议更改。Agent 可按需求说明理由并调整合法取值；必需格式、参数组合和交付要求仍须满足。"
+        }
+      ],
+      "outputs": [
+        {
+          "role": "image",
+          "minimum": 1,
+          "media_types": [
+            "image/*"
+          ],
+          "max_bytes": 52428800
+        }
+      ],
+      "asset_hosts": [],
+      "provider_options": {
+        "endpoint": "v1beta/models/gemini-nano-banana-3:generateContent",
+        "request_template": {
+          "contents": [
+            {
+              "role": "user",
+              "parts": [
+                {}
+              ]
+            }
+          ],
+          "generationConfig": {
+            "responseModalities": [
+              "TEXT",
+              "IMAGE"
+            ]
+          }
+        },
+        "response": {
+          "images_path": "candidates.*.content.parts.*.inlineData",
+          "base64_field": "data",
+          "media_type_field": "mimeType",
+          "role": "image",
+          "default_media_type": "image/jpeg",
+          "finish_reason_path": "candidates.*.finishReason",
+          "prompt_feedback_path": "promptFeedback.blockReason"
+        },
+        "auth_header": "x-goog-api-key",
+        "max_response_bytes": 268435456
+      },
+      "default": false,
+      "domain": "image",
+      "display_order": 6,
+      "capability_order": 0
+    },
+    {
+      "id": "gemini/gemini-nano-banana-3/image-to-image",
+      "revision": "2026-12-10.1119.1",
+      "provider_id": "gemini",
+      "provider_name": "Gemini 图片（网关）",
+      "provider_short_label": "GEMINI",
+      "model_id": "gemini-nano-banana-3",
+      "model_name": "Nano Banana 3 (高效率)",
+      "knowledge": {
+        "strengths": [
+          "按档位计价，1K 每张约 0.0336 美元（官方 2026-12-10），成本可预期，适合大批量出图与多轮迭代。",
+          "可混合最多 14 张参考图生成同一张结果。"
+        ],
+        "weaknesses": [
+          "不能输出透明通道：本平台按默认输出（不透明图）调用，提示词里写透明背景只会画出灰白棋盘格或纯色底；要透明底请先出纯色底，再去背景。"
+        ],
+        "limitations": [
+          "不提供独立反向提示词。",
+          "本平台只开放 1K、2K、4K 三档与 10 种宽高比，官方的 8K 以及 1:4、4:1、1:8、8:1 暂未开放。"
+        ],
+        "prompt": {
+          "language": "en",
+          "form": "descriptive",
+          "unit": "words",
+          "reads_text": true,
+          "negative_prompt": false
+        },
+        "reference_use": [
+          "identity",
+          "composition",
+          "style"
+        ],
+        "alpha_output": "none",
+        "sources": [
+          {
+            "title": "Google Gemini image generation（官方契约：generateContent、imageConfig、像素表与按图计价）",
+            "url": "https://aistudio.google.com/docs/image-generation?generate-content=true",
+            "checked_at": "2026-12-10"
+          },
+          {
+            "title": "Google Gemini Nano Banana 3 模型页（官方）",
+            "url": "https://aistudio.google.com/docs/models/gemini-nano-banana-3",
+            "checked_at": "2026-12-10"
+          }
+        ]
+      },
+      "capability": "image-to-image",
+      "adapter_key": "gemini-generate-content.v1beta",
+      "enabled": true,
+      "recommended": false,
+      "estimated_credits": 6,
+      "cancellation_supported": false,
+      "idempotent_submission": false,
+      "timeout_seconds": 1800,
+      "poll_interval_seconds": 5,
+      "retry": {
+        "max_attempts": 2,
+        "initial_backoff_seconds": 1,
+        "max_backoff_seconds": 30,
+        "retryable": [
+          "rate_limited"
+        ]
+      },
+      "materialize_attempts": 5,
+      "parameters": [
+        {
+          "name": "prompt",
+          "label": "提示词",
+          "type": "text",
+          "required": true,
+          "max_length": 32000,
+          "semantic": "prompt",
+          "wire_name": "contents.0.parts.0.text"
+        },
+        {
+          "name": "reference_assets",
+          "label": "参考图",
+          "type": "asset-array",
+          "required": true,
+          "min_items": 1,
+          "max_items": 14,
+          "media_types": [
+            "image/*"
+          ],
+          "max_bytes": 14625000,
+          "max_total_encoded_bytes": 19500000,
+          "alpha_flatten": {
+            "background_color": "#ffffff",
+            "max_pixels": 20000000
+          },
+          "semantic": "reference-image",
+          "wire_name": "contents.0.parts.[]",
+          "wire_template": {
+            "inlineData": {
+              "mimeType": "$media_type",
+              "data": "$base64"
+            }
+          }
+        },
+        {
+          "name": "aspect_ratio",
+          "label": "画面比例",
+          "type": "select",
+          "options": [
+            {
+              "value": "1:1",
+              "label": "1:1"
+            },
+            {
+              "value": "2:3",
+              "label": "2:3"
+            },
+            {
+              "value": "3:2",
+              "label": "3:2"
+            },
+            {
+              "value": "3:4",
+              "label": "3:4"
+            },
+            {
+              "value": "4:3",
+              "label": "4:3"
+            },
+            {
+              "value": "4:5",
+              "label": "4:5"
+            },
+            {
+              "value": "5:4",
+              "label": "5:4"
+            },
+            {
+              "value": "9:16",
+              "label": "9:16"
+            },
+            {
+              "value": "16:9",
+              "label": "16:9"
+            },
+            {
+              "value": "21:9",
+              "label": "21:9"
+            }
+          ],
+          "presentation": {
+            "surface": "canvas",
+            "control": "select"
+          },
+          "wire_name": "generationConfig.imageConfig.aspectRatio",
+          "semantic": "output-size",
+          "default": "1:1",
+          "description": "生成画面比例；模型按像素对齐输出，实际边长以生成图片为准。"
+        },
+        {
+          "name": "image_size",
+          "label": "输出分辨率",
+          "type": "select",
+          "options": [
+            {
+              "value": "1K",
+              "label": "1K"
+            },
+            {
+              "value": "2K",
+              "label": "2K"
+            },
+            {
+              "value": "4K",
+              "label": "4K"
+            }
+          ],
+          "presentation": {
+            "surface": "readonly",
+            "control": "select"
+          },
+          "wire_name": "generationConfig.imageConfig.imageSize",
+          "default": "4K",
+          "description": "默认建议为最高分辨率档位 4K（官方默认是 1K），实际宽高随画面比例变化；本平台只开放 1K、2K、4K。",
+          "adjustment_policy": "advised",
+          "adjustment_reason": "默认值优先保证生成质量和完整交付，不建议更改。Agent 可按需求说明理由并调整合法取值；必需格式、参数组合和交付要求仍须满足。"
+        }
+      ],
+      "outputs": [
+        {
+          "role": "image",
+          "minimum": 1,
+          "media_types": [
+            "image/*"
+          ],
+          "max_bytes": 52428800
+        }
+      ],
+      "asset_hosts": [],
+      "provider_options": {
+        "endpoint": "v1beta/models/gemini-nano-banana-3:generateContent",
+        "request_template": {
+          "contents": [
+            {
+              "role": "user",
+              "parts": [
+                {}
+              ]
+            }
+          ],
+          "generationConfig": {
+            "responseModalities": [
+              "TEXT",
+              "IMAGE"
+            ]
+          }
+        },
+        "response": {
+          "images_path": "candidates.*.content.parts.*.inlineData",
+          "base64_field": "data",
+          "media_type_field": "mimeType",
+          "role": "image",
+          "default_media_type": "image/jpeg",
+          "finish_reason_path": "candidates.*.finishReason",
+          "prompt_feedback_path": "promptFeedback.blockReason"
+        },
+        "auth_header": "x-goog-api-key",
+        "max_response_bytes": 268435456
+      },
+      "default": false,
+      "domain": "image",
+      "display_order": 6,
       "capability_order": 1
     },
     {

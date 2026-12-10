@@ -702,6 +702,8 @@ def stack_env(work, name, catalog, key):
         # api/v3 and the matting adapter api/v1 to their bases.
         "OPENAI_API_KEY": key, "OPENAI_BASE_URL": f"http://127.0.0.1:{FAKE_PORT}/openai/images/v1",
         "GEMINI_API_KEY": key, "GEMINI_BASE_URL": f"http://127.0.0.1:{FAKE_PORT}/gemini/images/v1",
+        # Nano Banana 3 (native generateContent): the adapter appends v1beta/models/<model>:generateContent.
+        "GEMINI_NATIVE_BASE_URL": f"http://127.0.0.1:{FAKE_PORT}/gemini/images",
         "JIMENG_API_KEY": key, "JIMENG_BASE_URL": f"http://127.0.0.1:{FAKE_PORT}/jimeng",
         "MATTING_API_KEY": key, "MATTING_BASE_URL": f"http://127.0.0.1:{FAKE_PORT}/matting",
         "FAKE_UPSTREAM_STACK_URL": f"http://127.0.0.1:{FAKE_PORT}",

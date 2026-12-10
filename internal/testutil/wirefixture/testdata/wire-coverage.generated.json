@@ -1,13 +1,15 @@
 {
   "version": 2,
   "catalog": "internal/catalog/default_catalog.json",
-  "catalog_sha256": "a52f53d99048cd0b195e11d4f4cc9ba1f371059c74b8a2de300b08dc66ea1e8f",
+  "catalog_sha256": "1daa2e133216f85285270420df657187a4f7636e47665996720ba39430cf62e8",
   "samples": [
     "internal/app/testdata/agent-flow/agent-flow.candidate.json",
     "internal/providers/hyper3d/testdata/rodin-image-to-3d.candidate.json",
     "internal/providers/hyper3d/testdata/rodin-text-to-3d.candidate.json",
     "internal/providers/meshy/testdata/meshy-text-to-3d-2026-11-22.candidate.json",
     "internal/providers/meshy/testdata/meshy-text-to-3d.candidate.json",
+    "internal/testutil/fakeupstream/gemini/generate-content-v1beta/testdata/gemini-generate-content-v1beta-image-to-image.candidate.json",
+    "internal/testutil/fakeupstream/gemini/generate-content-v1beta/testdata/gemini-generate-content-v1beta-text-to-image.candidate.json",
     "internal/testutil/fakeupstream/gemini/images-v1/testdata/gemini-images-v1-image-to-image.candidate.json",
     "internal/testutil/fakeupstream/gemini/images-v1/testdata/gemini-images-v1-text-to-image.candidate.json",
     "internal/testutil/fakeupstream/hyper3d/api-v2/testdata/evidence-376-rodin-label-overflow.candidate.json",
@@ -93,20 +95,20 @@
       "derived": 1,
       "disabled": 26,
       "disabled-zero-egress": 26,
-      "enabled": 60,
+      "enabled": 62,
       "local-no-wire": 7,
       "missing": 2,
       "partial": 14,
-      "real": 36,
-      "total": 86
+      "real": 38,
+      "total": 88
     },
     "units": {
       "derived": 39,
       "disabled-zero-egress": 11,
       "local-no-wire": 5,
       "missing": 2,
-      "real": 149,
-      "total": 206
+      "real": 151,
+      "total": 208
     }
   },
   "incomplete": [
@@ -167,6 +169,50 @@
         "internal/testutil/fakeupstream/openai/v1/testdata/openai-v1.candidate.json"
       ],
       "offerings": []
+    },
+    {
+      "adapter_key": "gemini-generate-content.v1beta",
+      "capability": "image-to-image",
+      "endpoint": "POST /v1beta/models/{id}",
+      "hosts": [
+        "example.test"
+      ],
+      "protocols": [
+        "json"
+      ],
+      "evidence": "real",
+      "evidence_files": [
+        "internal/testutil/fakeupstream/gemini/generate-content-v1beta/testdata/gemini-generate-content-v1beta-image-to-image.candidate.json"
+      ],
+      "offerings": [
+        {
+          "id": "gemini/gemini-nano-banana-3/image-to-image",
+          "model_id": "gemini-nano-banana-3",
+          "enabled": true
+        }
+      ]
+    },
+    {
+      "adapter_key": "gemini-generate-content.v1beta",
+      "capability": "text-to-image",
+      "endpoint": "POST /v1beta/models/{id}",
+      "hosts": [
+        "example.test"
+      ],
+      "protocols": [
+        "json"
+      ],
+      "evidence": "real",
+      "evidence_files": [
+        "internal/testutil/fakeupstream/gemini/generate-content-v1beta/testdata/gemini-generate-content-v1beta-text-to-image.candidate.json"
+      ],
+      "offerings": [
+        {
+          "id": "gemini/gemini-nano-banana-3/text-to-image",
+          "model_id": "gemini-nano-banana-3",
+          "enabled": true
+        }
+      ]
     },
     {
       "adapter_key": "gemini-images.v1",
@@ -4555,6 +4601,26 @@
       "evidence": "real",
       "units": [
         "gemini-images.v1|text-to-image|POST /v1/chat/completions"
+      ]
+    },
+    {
+      "id": "gemini/gemini-nano-banana-3/image-to-image",
+      "model_id": "gemini-nano-banana-3",
+      "adapter_key": "gemini-generate-content.v1beta",
+      "enabled": true,
+      "evidence": "real",
+      "units": [
+        "gemini-generate-content.v1beta|image-to-image|POST /v1beta/models/{id}"
+      ]
+    },
+    {
+      "id": "gemini/gemini-nano-banana-3/text-to-image",
+      "model_id": "gemini-nano-banana-3",
+      "adapter_key": "gemini-generate-content.v1beta",
+      "enabled": true,
+      "evidence": "real",
+      "units": [
+        "gemini-generate-content.v1beta|text-to-image|POST /v1beta/models/{id}"
       ]
     },
     {

@@ -57,9 +57,10 @@ func TestDefaultCatalogGivesEveryEnabledGenerationOfferingKnowledge(t *testing.T
 			t.Fatalf("%s reference_use disagrees with its reference parameter", offering.ID)
 		}
 	}
-	// #840 retires the two Seedream 4.5 Offerings (#933 removes them): 26 before, 24 now.
-	if count != 24 {
-		t.Fatalf("enabled generation offerings = %d, want 24", count)
+	// #840 retires the two Seedream 4.5 Offerings (#933 removes them): 26 before, 24 now;
+	// #1119 adds the two Nano Banana 3 Offerings: 26.
+	if count != 26 {
+		t.Fatalf("enabled generation offerings = %d, want 26", count)
 	}
 }
 

@@ -44,7 +44,8 @@ func TestVersionsAreRegisteredExplicitlyWithProfiles(t *testing.T) {
 		"tripo/v3": "/tripo/v3", "openai/v1": "/openai/v1", "meshy/openapi-v1": "/meshy/openapi/v1",
 		"meshy/openapi-v2": "/meshy/openapi/v2", "hyper3d/api-v2": "/hyper3d/api/v2",
 		"openai/images-v1": "/openai/images/v1", "gemini/images-v1": "/gemini/images/v1",
-		"jimeng/api-v3": "/jimeng/api/v3", "matting/api-v1": "/matting/api/v1",
+		"gemini/generate-content-v1beta": "/gemini/images/v1beta",
+		"jimeng/api-v3":                  "/jimeng/api/v3", "matting/api-v1": "/matting/api/v1",
 	}
 	if len(got) != len(want) || len(profiles) != len(got) {
 		t.Fatalf("versions %v, profiles %d", got, len(profiles))
@@ -71,6 +72,7 @@ func TestEveryVersionIsServedUnderItsOwnPrefixOnly(t *testing.T) {
 		"/hyper3d/api/v2/check_balance":                                     http.StatusUnauthorized,
 		"/openai/images/v1/images/generations":                              http.StatusMethodNotAllowed, // routed: POST only
 		"/gemini/images/v1/chat/completions":                                http.StatusMethodNotAllowed,
+		"/gemini/images/v1beta/models/gemini-nano-banana-3:generateContent": http.StatusMethodNotAllowed,
 		"/jimeng/api/v3/images/generations":                                 http.StatusMethodNotAllowed,
 		"/matting/api/v1/batches/batch_x":                                   http.StatusUnauthorized,
 		"/openai/images/v2/images/generations":                              http.StatusNotFound, // an image API version that is not registered
