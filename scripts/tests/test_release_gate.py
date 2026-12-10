@@ -87,6 +87,12 @@ RULES = """# 发布门禁
 |---|---|---|
 {known}
 
+## Codex 审核已确认的 PR
+
+| PR 号 | 审核 SHA 前 8 位 | 结论 | 证据 | 用户同意日期 |
+|---|---|---|---|---|
+{codex}
+
 ## 变更记录
 
 | 日期 | 内容 | 原因 | 同意依据 |
@@ -95,8 +101,8 @@ RULES = """# 发布门禁
 """
 
 
-def rules(exemptions="", known=""):
-    return RULES.format(exemptions=exemptions, known=known)
+def rules(exemptions="", known="", codex=""):
+    return RULES.format(exemptions=exemptions, known=known, codex=codex)
 
 
 def passing_rows(last=f"{HEAD8} 2026-11-28"):
@@ -2098,6 +2104,233 @@ class CodexReviewTests(unittest.TestCase):
             self.assertEqual(sorted(result["codex"]["prs"]), ["20"])
             self.assertIn("Codex 审核：#20：没有 Codex 审核状态标记（codex-review-state）", "\n".join(result["reasons"]))
             self.assertNotIn(host, json.dumps(result, ensure_ascii=False))
+
+
+OLD_SHA = "1" * 40
+
+
+def ledger_row(number="#917", sha=OLD_SHA[:8], conclusion="旧 head", evidence="Issue #1111", agreed="2026-12-10"):
+    return f"| {number} | {sha} | {conclusion} | {evidence} | {agreed} |\n"
+
+
+class CodexConfirmationTests(unittest.TestCase):
+    """#1111: the "Codex 审核已确认的 PR" table lets through a stale head and unresolved findings, and nothing else."""
+
+    def decide(self, reviews, *rows, phase="tag", rules_text=None):
+        keys = {"dev-test": ("smoke.json", json.dumps(key_report("dev-test", HEAD))),
+                "prod": ("prod.json", json.dumps(key_report("prod", HEAD)))}
+        text = rules(codex="".join(rows)) if rules_text is None else rules_text
+        return gate.decide(v196_changes([gate.MATRIX_PATH]), matrix(passing_rows()), text, phase=phase,
+                           key_reports=keys, codex={"prs": reviews, "error": None})
+
+    def stale(self, **kwargs):
+        return {917: codex_review(codex_comment(sha=OLD_SHA, **kwargs), head=PR_HEAD)}
+
+    def codex_reasons(self, result):
+        return [reason for reason in result["reasons"] if reason.startswith("Codex 审核：")]
+
+    def test_no_marker_still_fails_whatever_the_table_says(self):
+        for conclusion in gate.CODEX_CONCLUSIONS:
+            with self.subTest(conclusion=conclusion):
+                result = self.decide({917: codex_review()}, ledger_row(conclusion=conclusion))
+                self.assertEqual(result["status"], "fail")
+                self.assertIn("Codex 审核：#917：没有 Codex 审核状态标记（codex-review-state），审核未完成", result["reasons"])
+                self.assertEqual(result["codex"]["confirmed"], [])
+                self.assertEqual([item["pr"] for item in result["codex"]["unused"]], [917])
+
+    def test_a_stale_head_without_a_table_row_fails(self):
+        result = self.decide(self.stale())
+        self.assertEqual(self.codex_reasons(result), ["Codex 审核：#917：审核的是 11111111，不是 PR 当前 head 6d6ace61"])
+        self.assertEqual(result["codex"]["confirmed"], [])
+
+    def test_a_valid_row_lets_a_stale_head_through_in_both_phases(self):
+        for phase in gate.PHASES:
+            with self.subTest(phase=phase):
+                result = self.decide(self.stale(), ledger_row(), phase=phase)
+                self.assertEqual(result["status"], "pass", result["reasons"])
+                self.assertEqual(result["codex"]["confirmed"], [{"pr": 917, "sha": "11111111", "conclusion": "旧 head",
+                                                                 "items": ["旧 head"]}])
+                self.assertEqual(result["codex"]["unused"], [])
+                self.assertTrue(result["codex"]["prs"]["917"]["confirmed"])
+                self.assertEqual(result["codex"]["prs"]["917"]["problems"], [])
+
+    def test_a_row_of_the_other_review_does_not_let_anything_through(self):
+        for sha in ("22222222", PR_HEAD[:8]):
+            with self.subTest(sha=sha):
+                result = self.decide(self.stale(), ledger_row(sha=sha))
+                self.assertEqual(result["status"], "fail")
+                self.assertEqual(self.codex_reasons(result), [
+                    "Codex 审核：#917：审核的是 11111111，不是 PR 当前 head 6d6ace61",
+                    f"Codex 审核：#917：确认台账的 SHA {sha} 与 Codex 标记的 11111111 不符，不放行"])
+                self.assertEqual(result["codex"]["confirmed"], [])
+        # A newer Codex review voids the old confirmation: the row names the old marker, the marker is new.
+        newer = {917: codex_review(codex_comment(sha=OLD_SHA), codex_comment(sha="3" * 40, updated="2999-01-01T00:00:00Z"))}
+        self.assertEqual(self.decide(newer, ledger_row())["status"], "fail")
+
+    def test_a_row_without_evidence_or_date_or_with_a_bad_field_fails(self):
+        cases = {
+            "没有证据": ledger_row(evidence=""),
+            "没有证据 ": ledger_row(evidence="无"),
+            "没有用户在聊天里明确同意的日期": ledger_row(agreed=""),
+            "没有用户在聊天里明确同意的日期 ": ledger_row(agreed="2026/12/10"),
+            "没有用户在聊天里明确同意的日期  ": ledger_row(agreed="2026-13-45"),
+            # date.fromisoformat takes these since Python 3.11; the YYYY-MM-DD pattern must turn them away first.
+            "没有用户在聊天里明确同意的日期   ": ledger_row(agreed="20261210"),
+            "没有用户在聊天里明确同意的日期    ": ledger_row(agreed="2026-W50-4"),
+            "结论不在「误报、错误、已修复、已转 Issue、旧 head」之内": ledger_row(conclusion="已确认"),
+            "结论「已转 Issue」的证据里没有 Issue 号（写 #N，不能是本 PR 号）": ledger_row(conclusion="已转 Issue",
+                                                                         evidence="见提交 abc1234"),
+            "结论「已转 Issue」的证据里没有 Issue 号（写 #N，不能是本 PR 号） ": ledger_row(conclusion="已转 Issue",
+                                                                          evidence="#917 引入，未修"),
+            "PR 号格式不对（写 #N）": ledger_row(number="PR-917"),
+            "PR 号格式不对（写 #N） ": ledger_row(number="917"),
+            "PR 号格式不对（写 #N）  ": ledger_row(number="#９１７"),  # full-width digits are not PR 917
+            "审核 SHA 不是 8 位小写十六进制": ledger_row(sha="1111"),
+            "审核 SHA 不是 8 位小写十六进制 ": ledger_row(sha="1111111G"),
+        }
+        for problem, row in cases.items():
+            with self.subTest(problem=problem):
+                # Even a row whose PR is not in the range fails: a bad row never passes quietly.
+                for reviews in (self.stale(), {918: codex_review(codex_comment())}):
+                    result = self.decide(reviews, row)
+                    self.assertEqual(result["status"], "fail")
+                    self.assertIn(problem.strip(), "\n".join(result["reasons"]))
+                    self.assertEqual(result["codex"]["confirmed"], [])
+                    self.assertIn("确认台账第 1 行", "\n".join(result["reasons"]))
+
+    def test_two_rows_for_one_pull_request_fail(self):
+        result = self.decide(self.stale(), ledger_row(), ledger_row())
+        self.assertEqual(result["status"], "fail")
+        self.assertIn("Codex 审核：确认台账第 1 行（#917）：同一个 PR 有多行", result["reasons"])
+        self.assertIn("Codex 审核：确认台账第 2 行（#917）：同一个 PR 有多行", result["reasons"])
+        self.assertEqual(result["codex"]["confirmed"], [])
+        # A bad first row does not let a second row of the same PR stand alone either.
+        mixed = self.decide(self.stale(), ledger_row(evidence=""), ledger_row())
+        self.assertEqual(mixed["status"], "fail")
+        self.assertIn("Codex 审核：确认台账第 2 行（#917）：同一个 PR 有多行", mixed["reasons"])
+        self.assertEqual(mixed["codex"]["confirmed"], [])
+
+    def test_the_stale_head_conclusion_does_not_let_unresolved_findings_through(self):
+        review = self.stale(unresolved=True)
+        result = self.decide(review, ledger_row(conclusion="旧 head"))
+        self.assertEqual(result["status"], "fail")
+        self.assertEqual(self.codex_reasons(result), [
+            "Codex 审核：#917：审核的是 11111111，不是 PR 当前 head 6d6ace61",
+            "Codex 审核：#917：有未解决发现",
+            "Codex 审核：#917：确认台账的结论「旧 head」只放行旧 head，不放行未解决发现"])
+        self.assertEqual(result["codex"]["confirmed"], [])
+        # Unresolved findings on the PR's own head: 旧 head covers nothing either.
+        own = {917: codex_review(codex_comment(unresolved=True))}
+        self.assertEqual(self.decide(own, ledger_row(sha=PR_HEAD[:8], conclusion="旧 head"))["status"], "fail")
+
+    def test_a_confirmed_conclusion_lets_unresolved_findings_through_alone_or_with_the_stale_head(self):
+        for conclusion in ("误报", "错误", "已修复", "已转 Issue"):
+            with self.subTest(conclusion=conclusion):
+                own = {917: codex_review(codex_comment(unresolved=True))}
+                result = self.decide(own, ledger_row(sha=PR_HEAD[:8], conclusion=conclusion))
+                self.assertEqual(result["status"], "pass", result["reasons"])
+                self.assertEqual(result["codex"]["confirmed"], [{"pr": 917, "sha": PR_HEAD[:8], "conclusion": conclusion,
+                                                                 "items": ["未解决发现"]}])
+                both = self.decide(self.stale(unresolved=True), ledger_row(conclusion=conclusion))
+                self.assertEqual(both["status"], "pass", both["reasons"])
+                self.assertEqual(both["codex"]["confirmed"][0]["items"], ["旧 head", "未解决发现"])
+        # "no has_unresolved_findings field" counts as not false, so a row covers it as well.
+        silent = {917: codex_review(codex_comment(unresolved=None))}
+        self.assertEqual(self.decide(silent, ledger_row(sha=PR_HEAD[:8], conclusion="误报"))["status"], "pass")
+
+    def test_a_transferred_finding_is_confirmed_when_the_evidence_names_an_issue(self):
+        own = {917: codex_review(codex_comment(unresolved=True))}
+        result = self.decide(own, ledger_row(sha=PR_HEAD[:8], conclusion="已转 Issue", evidence="Issue #1200 跟踪"))
+        self.assertEqual(result["status"], "pass", result["reasons"])
+        self.assertEqual(result["codex"]["confirmed"], [{"pr": 917, "sha": PR_HEAD[:8], "conclusion": "已转 Issue",
+                                                         "items": ["未解决发现"]}])
+        self.assertIn("台账确认 #917 6d6ace61 已转 Issue（放行：未解决发现）", gate.render(result))
+        self.assertNotIn("#1200", gate.render(result))
+        # The PR's own number next to another Issue number, behind full-width punctuation, still names an Issue.
+        mixed = self.decide(own, ledger_row(sha=PR_HEAD[:8], conclusion="已转 Issue", evidence="#917 引入（见 #1104，未修）"))
+        self.assertEqual(mixed["status"], "pass", mixed["reasons"])
+        for evidence in ("", "见提交 abc1234", "Issue 1200", "Issue #１２００"):
+            with self.subTest(evidence=evidence):
+                bad = self.decide(own, ledger_row(sha=PR_HEAD[:8], conclusion="已转 Issue", evidence=evidence))
+                self.assertEqual(bad["status"], "fail")
+                self.assertEqual(bad["codex"]["confirmed"], [])
+
+    def test_a_row_never_lets_through_what_is_not_a_stale_head_or_an_unresolved_finding(self):
+        cases = {"状态是 in_progress": self.stale(status="in_progress"),
+                 "没有状态": self.stale(status=None),
+                 "没有 commit_sha": {917: codex_review(codex_comment(sha=None))},
+                 "读不到 Codex 审核状态（HTTP 403）": {917: {"head": PR_HEAD, "state": None, "error": "HTTP 403"}},
+                 "读不到 PR 当前 head": {917: codex_review(codex_comment(sha=OLD_SHA), head=None)}}
+        for problem, reviews in cases.items():
+            with self.subTest(problem=problem):
+                result = self.decide(reviews, ledger_row(conclusion="误报"))
+                self.assertEqual(result["status"], "fail")
+                self.assertIn(problem, "\n".join(result["reasons"]))
+                self.assertEqual(result["codex"]["confirmed"], [])
+
+    def test_a_completed_state_is_required_even_with_a_row(self):
+        for status in ("in_progress", "failed", None):
+            with self.subTest(status=status):
+                result = self.decide(self.stale(status=status, unresolved=True), ledger_row(conclusion="误报"))
+                self.assertEqual(result["status"], "fail")
+                self.assertEqual(result["codex"]["confirmed"], [])
+
+    def test_a_row_outside_the_range_or_with_nothing_to_cover_is_unused(self):
+        rows = (ledger_row(number="#555", sha="55555555", conclusion="误报"),
+                ledger_row(number="#916", sha=PR_HEAD[:8], conclusion="已修复"))
+        reviews = {916: codex_review(codex_comment()), 917: codex_review(codex_comment())}
+        result = self.decide(reviews, *rows)
+        self.assertEqual(result["status"], "pass", result["reasons"])
+        self.assertEqual(result["codex"]["confirmed"], [])
+        self.assertEqual(result["codex"]["unused"], [{"pr": 555, "sha": "55555555", "conclusion": "误报"},
+                                                     {"pr": 916, "sha": PR_HEAD[:8], "conclusion": "已修复"}])
+        self.assertIn("确认台账未用：#555 55555555、#916 6d6ace61", gate.render(result))
+
+    def test_a_row_does_not_cover_another_pull_request(self):
+        reviews = {916: codex_review(codex_comment()), 917: self.stale()[917]}
+        result = self.decide(reviews, ledger_row(number="#916"))
+        self.assertEqual(self.codex_reasons(result), ["Codex 审核：#917：审核的是 11111111，不是 PR 当前 head 6d6ace61"])
+
+    def test_without_a_rules_text_or_a_table_nothing_is_let_through(self):
+        keys = {"dev-test": ("s.json", json.dumps(key_report("dev-test", HEAD)))}
+        result = gate.decide(v196_changes([gate.MATRIX_PATH]), matrix(passing_rows()), None, phase="promote",
+                             key_reports=keys, codex={"prs": self.stale(), "error": None})
+        self.assertEqual(result["status"], "fail")
+        self.assertEqual(result["codex"]["confirmed"], [])
+        no_table = rules().split("## Codex 审核已确认的 PR")[0] + "## 变更记录\n\n| 日期 | 内容 | 原因 | 同意依据 |\n|---|---|---|---|\n| 1 | 2 | 3 | 4 |\n"
+        self.assertEqual(self.decide(self.stale(), rules_text=no_table)["status"], "fail")
+
+    def test_the_json_and_the_text_agree_and_echo_no_free_text(self):
+        reviews = {916: codex_review(codex_comment()), 917: self.stale(unresolved=True)[917]}
+        secret = "Issue #1111 见 gw-internal.corp-fixture.invalid"
+        result = self.decide(reviews, ledger_row(number="#918", sha="99999999", conclusion="误报"),
+                             ledger_row(conclusion="已修复", evidence=secret))
+        self.assertEqual(result["status"], "pass", result["reasons"])
+        codex = result["codex"]
+        self.assertEqual(codex["confirmed"], [{"pr": 917, "sha": "11111111", "conclusion": "已修复",
+                                               "items": ["旧 head", "未解决发现"]}])
+        self.assertEqual(codex["unused"], [{"pr": 918, "sha": "99999999", "conclusion": "误报"}])
+        text = gate.render(result)
+        passed = sum(1 for item in codex["prs"].values() if not item["problems"])
+        self.assertIn(f"Codex 审核（#738）：{len(codex['prs'])} 个 PR，通过 {passed}，其中台账确认 {len(codex['confirmed'])} 个 PASS", text)
+        self.assertIn("2 个 PR，通过 2，其中台账确认 1 个 PASS", text)
+        self.assertIn("台账确认 #917 11111111 已修复（放行：旧 head、未解决发现）", text)
+        self.assertIn("确认台账未用：#918 99999999", text)
+        for output in (text, json.dumps(result["codex"], ensure_ascii=False)):
+            self.assertNotIn("gw-internal", output)
+            self.assertNotIn("#1111", output)
+            self.assertNotIn("2026-12-10", output)
+
+    def test_the_text_without_a_confirmation_keeps_the_count_at_zero(self):
+        result = self.decide({917: codex_review(codex_comment())})
+        self.assertIn("1 个 PR，通过 1，其中台账确认 0 个 PASS", gate.render(result))
+
+    def test_the_committed_table_parses_and_every_row_is_valid(self):
+        parsed = gate.parse_rules((ROOT / gate.RULES_PATH).read_text(encoding="utf-8"))
+        self.assertTrue(parsed["codex_confirmed"], "the committed table did not parse into any row")
+        valid, problems = gate.codex_ledger(parsed["codex_confirmed"])
+        self.assertEqual(problems, [])
+        self.assertEqual(len(valid), len(parsed["codex_confirmed"]))
 
 
 if __name__ == "__main__":

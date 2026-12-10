@@ -49,7 +49,15 @@ Issues their commits name, the fake / Provider / Catalog areas touched), then ch
      last review marker Codex left in a comment of its own account (<!-- codex-review-state:v1 {...} -->) must have
      code_review.status "completed", code_review.commit_sha equal to the PR's current head and
      has_unresolved_findings false. A missing marker, another state, a stale head, an unresolved finding and an
-     unreadable PR or comment list all fail, in both phases.
+     unreadable PR or comment list all fail, in both phases. Exception (#1111, user-approved 2026-12-10): the
+     table "Codex 审核已确认的 PR" of docs/release-gate.md records that we saw Codex's result, reviewed it and
+     confirmed each finding as 误报, 错误, 已修复 or 已转 Issue (a real defect an Issue tracks; the evidence names it), or the stale head as 旧 head. A valid row (PR number, the first 8
+     characters of the marker's commit_sha, a conclusion of those five words, evidence, the user's consent date) lets
+     through only the two items "the review is not of the PR's current head" and "unresolved findings", and only while
+     its SHA equals the marker's: a marker that is missing, not completed or unreadable still fails, and a newer
+     Codex review of another commit voids the row (a re-review of the same commit keeps the SHA, so it does not:
+     recheck the row by hand). 旧 head lets through the stale head only. Passed PRs are listed under
+     codex.confirmed in the JSON output; rows that let nothing through are codex.unused.
 Warnings, which never fail the gate (#738, #877): a changed Issue whose body and comments never mention
 「调研」 or 「需求分析」 (gh api, or the JSON file named by RELEASE_GATE_COMMENTS_FILE: an object
 mapping an Issue number to the bodies of the Issue and its comments).
@@ -68,6 +76,7 @@ not read at all: with only the status file there are no runs, with only the runs
 status.
 """
 import argparse
+import datetime
 import json
 import os
 from pathlib import Path
@@ -144,6 +153,12 @@ COMMENTS_FILE_VARIABLE = "RELEASE_GATE_COMMENTS_FILE"
 CODEX_AUTHORS = ("chatgpt-codex-connector", "chatgpt-codex-connector[bot]")
 CODEX_MARKER = re.compile(r"<!--\s*codex-review-state:v1\s+(\{.*?\})\s*-->", re.S)
 CODEX_FILE_VARIABLE = "RELEASE_GATE_CODEX_FILE"
+# #1111: the table of pull requests whose Codex result we saw, reviewed and confirmed (docs/release-gate.md).
+CODEX_CONFIRM_SECTION = "Codex 审核已确认的 PR"
+CODEX_CONFIRM_COLUMNS = ("PR 号", "审核 SHA 前 8 位", "结论", "证据", "用户同意日期")
+CODEX_CONCLUSIONS = ("误报", "错误", "已修复", "已转 Issue", "旧 head")
+CODEX_TRANSFERRED = "已转 Issue"  # a real defect tracked by an Issue: the evidence must name one
+CODEX_STALE_HEAD, CODEX_UNRESOLVED = "旧 head", "未解决发现"  # the two items a row can let through
 AGENT_CHECKS = (
     "候选 revision 在 dev-test 的机器冒烟报告 L0/L1/L1_agent 三层 pass（0 skip、0 soft-fail）",
     "#2 里有该候选 revision 的 dev-test 验收证据评论（L0/L1/L1_agent/related），链接真实指向该 revision",
@@ -658,43 +673,110 @@ def codex_reviews(numbers, env, fetch=None):
     return reviews
 
 
-def codex_check(codex):
+def codex_ledger(entries):
+    """#1111: ({pull request number: row}, problems) of the "Codex 审核已确认的 PR" rows. A row needs a "#N" PR number,
+    8 lowercase hex characters, a conclusion of CODEX_CONCLUSIONS, evidence and the user's consent date; a bad row
+    is a problem (it never lets anything through) and so is a second row for the same PR. Only the row number, the
+    PR number and fixed words are echoed, never the cells. Every row of a PR named twice is a problem, so neither
+    row lets anything through; the Issue a 已转 Issue row names must not be the PR's own number."""
+    valid, problems, seen = {}, [], {}
+    # ASCII digits only: \d would also take full-width digits ("#８９４") and read them as PR 894.
+    for entry in entries:
+        number = re.fullmatch(r"#([0-9]+)", entry["pr"])
+        if number:
+            seen[int(number[1])] = seen.get(int(number[1]), 0) + 1
+    for index, entry in enumerate(entries, 1):
+        number = re.fullmatch(r"#([0-9]+)", entry["pr"])
+        pr = int(number[1]) if number else None
+        mine = []
+        if not number:
+            mine.append("PR 号格式不对（写 #N）")
+        if not re.fullmatch(r"[0-9a-f]{8}", entry["sha"]):
+            mine.append("审核 SHA 不是 8 位小写十六进制")
+        if entry["conclusion"] not in CODEX_CONCLUSIONS:
+            mine.append("结论不在「" + "、".join(CODEX_CONCLUSIONS) + "」之内")
+        if not entry["evidence"]:
+            mine.append("没有证据")
+        elif entry["conclusion"] == CODEX_TRANSFERRED and not any(
+                int(issue) != pr for issue in re.findall(r"#([0-9]+)", entry["evidence"])):
+            mine.append(f"结论「{CODEX_TRANSFERRED}」的证据里没有 Issue 号（写 #N，不能是本 PR 号）")
+        if not (entry["agreed"] and calendar_date(entry["agreed"])):
+            mine.append("没有用户在聊天里明确同意的日期")
+        if pr is not None and seen[pr] > 1:
+            mine.append("同一个 PR 有多行")
+        if mine:
+            problems.append(f"确认台账第 {index} 行" + (f"（#{pr}）" if number else "") + "：" + "；".join(mine))
+        else:
+            valid[pr] = entry
+    return valid, problems
+
+
+def calendar_date(text):
+    """Whether a YYYY-MM-DD string names a real calendar day (2026-13-45 does not)."""
+    try:
+        datetime.date.fromisoformat(text)
+    except ValueError:
+        return False
+    return True
+
+
+def codex_check(codex, ledger=None):
     """#738: the last Codex review of every pull request in the range must be completed, of the PR's current head,
     and have no unresolved finding. codex is {"prs": {number: review}, "error"} or None (not read). An unreadable
-    list or PR, a missing marker and any other state fail; only fixed words and short SHAs are echoed."""
+    list or PR, a missing marker and any other state fail; only fixed words and short SHAs are echoed.
+    #1111: ledger (the parsed "Codex 审核已确认的 PR" rows) lets through a PR whose only problems are "not the
+    current head" and "unresolved findings", when its row carries the marker's first 8 SHA characters and a
+    conclusion that covers them (旧 head covers the first only); see codex_ledger."""
     if codex is None:
-        return {"given": False, "prs": {}, "problems": [], "error": None}
-    problems = []
+        return {"given": False, "prs": {}, "problems": [], "error": None, "confirmed": [], "unused": []}
+    rows, problems = codex_ledger(ledger or [])
     if codex.get("error"):
         problems.append(f"读不到本次涉及的 PR（{codex['error']}）")
-    prs = {}
+    prs, confirmed, used = {}, [], set()
     for number, review in sorted(codex["prs"].items()):
         state, head = review["state"], review["head"]
-        mine = []
+        mine = []  # (problem, the item a ledger row could let through or None)
         if review["error"]:
-            mine.append(f"读不到 Codex 审核状态（{review['error']}）")
+            mine.append((f"读不到 Codex 审核状态（{review['error']}）", None))
         elif state is None:
-            mine.append("没有 Codex 审核状态标记（codex-review-state），审核未完成")
+            mine.append(("没有 Codex 审核状态标记（codex-review-state），审核未完成", None))
         else:
             status, sha, unresolved = state.get("status"), state.get("commit_sha"), state.get("has_unresolved_findings")
             if status != "completed":
-                mine.append(f"状态是 {safe(status)}，审核未完成" if status else "没有状态，审核未完成")
+                mine.append((f"状态是 {safe(status)}，审核未完成" if status else "没有状态，审核未完成", None))
             if not sha:
-                mine.append("没有 commit_sha，无法对应 PR 当前 head")
+                mine.append(("没有 commit_sha，无法对应 PR 当前 head", None))
             elif not (isinstance(sha, str) and FULL_SHA.fullmatch(sha)):
-                mine.append("commit_sha 不是 40 位小写十六进制，无法对应 PR 当前 head")
+                mine.append(("commit_sha 不是 40 位小写十六进制，无法对应 PR 当前 head", None))
             elif not (isinstance(head, str) and FULL_SHA.fullmatch(head)):
-                mine.append("读不到 PR 当前 head")
+                mine.append(("读不到 PR 当前 head", None))
             elif sha != head:
-                mine.append(f"审核的是 {sha[:8]}，不是 PR 当前 head {head[:8]}")
+                mine.append((f"审核的是 {sha[:8]}，不是 PR 当前 head {head[:8]}", CODEX_STALE_HEAD))
             if unresolved is True:
-                mine.append("有未解决发现")
+                mine.append(("有未解决发现", CODEX_UNRESOLVED))
             elif unresolved is not False:
-                mine.append("未写明是否有未解决发现")
+                mine.append(("未写明是否有未解决发现", CODEX_UNRESOLVED))
+        row, note = rows.get(number), None
+        if row and mine and all(item for _, item in mine):
+            # Every problem is one a row can cover, so the marker has a valid 40-character commit_sha.
+            items = {item for _, item in mine}
+            if state["commit_sha"][:8] != row["sha"]:
+                note = f"确认台账的 SHA {row['sha']} 与 Codex 标记的 {state['commit_sha'][:8]} 不符，不放行"
+            elif CODEX_UNRESOLVED in items and row["conclusion"] == CODEX_STALE_HEAD:
+                note = f"确认台账的结论「{CODEX_STALE_HEAD}」只放行旧 head，不放行未解决发现"
+            else:
+                used.add(number)
+                confirmed.append({"pr": number, "sha": row["sha"], "conclusion": row["conclusion"],
+                                  "items": [item for item in (CODEX_STALE_HEAD, CODEX_UNRESOLVED) if item in items]})
+                mine = []
+        texts = [text for text, _ in mine] + ([note] if note else [])
         prs[str(number)] = {"status": safe(state["status"]) if state and state.get("status") else None,
-                            "problems": mine}
-        problems.extend(f"#{number}：{problem}" for problem in mine)
-    return {"given": True, "prs": prs, "problems": problems, "error": codex.get("error")}
+                            "problems": texts, "confirmed": number in used}
+        problems.extend(f"#{number}：{text}" for text in texts)
+    unused = [{"pr": number, "sha": row["sha"], "conclusion": row["conclusion"]}
+              for number, row in sorted(rows.items()) if number not in used]
+    return {"given": True, "prs": prs, "problems": problems, "error": codex.get("error"),
+            "confirmed": confirmed, "unused": unused}
 
 
 def read_at(repo, revision, path):
@@ -898,9 +980,20 @@ def parse_rules(text):
         agreed = re.fullmatch(DATE, clean(row["用户同意日期"]))
         known.append({"sha": clean(row["完整 SHA"]), "reason": "" if empty(row["原因"]) else clean(row["原因"]),
                       "agreed": agreed[0] if agreed else None})
+    confirm_lines = section_lines(text, CODEX_CONFIRM_SECTION) or []
+    confirm_table = next((rows for header, rows in tables(confirm_lines)
+                          if all(c in header for c in CODEX_CONFIRM_COLUMNS)), [])
+    codex_confirmed = []
+    for row in confirm_table:
+        agreed = re.fullmatch(DATE, clean(row["用户同意日期"]))
+        codex_confirmed.append({"pr": clean(row["PR 号"]), "sha": clean(row["审核 SHA 前 8 位"]),
+                                "conclusion": clean(row["结论"]),
+                                "evidence": "" if empty(row["证据"]) else clean(row["证据"]),
+                                "agreed": agreed[0] if agreed else None})
     changelog = section_lines(text, CHANGELOG_SECTION) or []
     entries = next((rows for header, rows in tables(changelog)), [])
-    return {"exemptions": exemptions, "known_untracked": known, "rules_version": len(entries)}
+    return {"exemptions": exemptions, "known_untracked": known, "codex_confirmed": codex_confirmed,
+            "rules_version": len(entries)}
 
 
 # ---------------------------------------------------------------- pure decisions
@@ -1175,7 +1268,7 @@ def evaluate(changes, matrix_text, rules_text, matrix_source=MATRIX_PATH, phase=
     head8 = changes["head"][:8]
     reasons = []
     rules = parse_rules(rules_text) if rules_text is not None else {"exemptions": [], "known_untracked": [],
-                                                                    "rules_version": 0}
+                                                                    "codex_confirmed": [], "rules_version": 0}
     known = known_untracked(changes, rules["known_untracked"])
     for item in known["invalid"]:
         reasons.append(f"{KNOWN_SECTION}表：{item['sha']}：{'；'.join(item['problems'])}")
@@ -1557,7 +1650,8 @@ def decide(changes, matrix_text, rules_text, matrix_source=MATRIX_PATH, phase="t
     head_register, base_register, exists = register or (None, None, lambda path: False)
     result["real_calls"] = real_calls(real_calls_report, head_register, base_register, exists)
     result["reasons"].extend("真实调用：" + problem for problem in result["real_calls"]["problems"])
-    result["codex"] = codex_check(codex)
+    ledger = parse_rules(rules_text)["codex_confirmed"] if rules_text is not None else []
+    result["codex"] = codex_check(codex, ledger)
     result["reasons"].extend("Codex 审核：" + problem for problem in result["codex"]["problems"])
     warnings = []
     for number, record in sorted((records or {}).items()):
@@ -1649,7 +1743,12 @@ def render(result):
             lines.append("Codex 审核（#738）：本次范围内没有合并的 PR" + ("，但读不到 PR 列表" if check["error"] else ""))
         else:
             passed = sum(1 for item in check["prs"].values() if not item["problems"])
-            lines.append(f"Codex 审核（#738）：{len(check['prs'])} 个 PR，通过 {passed} {'FAIL' if check['problems'] else 'PASS'}")
+            lines.append(f"Codex 审核（#738）：{len(check['prs'])} 个 PR，通过 {passed}，其中台账确认 "
+                         f"{len(check['confirmed'])} 个 {'FAIL' if check['problems'] else 'PASS'}")
+        lines.extend(f"  - 台账确认 #{item['pr']} {item['sha']} {item['conclusion']}（放行：{'、'.join(item['items'])}）"
+                     for item in check["confirmed"])
+        if check["unused"]:
+            lines.append("  - 确认台账未用：" + "、".join(f"#{item['pr']} {item['sha']}" for item in check["unused"]))
         lines.extend(f"  - {problem}" for problem in check["problems"])
     if result.get("warnings"):
         lines.append("警告（不拦截）：")
