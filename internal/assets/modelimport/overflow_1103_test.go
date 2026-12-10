@@ -173,7 +173,8 @@ func TestImportPLYHeaderEndsAtTheEndHeaderLineNotTheSubstring(t *testing.T) {
 			}
 		})
 	}
-	// CRLF and bare-CR line ends, and the line at the end of the file.
+	// CRLF line ends through the converter; bare CR and a last line without a
+	// break are in TestPLYHeaderEndOffsets.
 	crlf := "ply\r\nformat ascii 1.0\r\ncomment TextureFile end_header.png\r\nelement vertex 3\r\nproperty float x\r\nproperty float y\r\nproperty float z\r\nelement face 1\r\nproperty list uchar int vertex_indices\r\nend_header\r\n0 0 0\r\n1 0 0\r\n0 1 0\r\n3 0 1 2\r\n"
 	if result := mustConvert(t, "ply", []byte(crlf)); len(glbPositions(t, result.Body)) != 3 {
 		t.Fatal("CRLF header not read")
@@ -181,5 +182,30 @@ func TestImportPLYHeaderEndsAtTheEndHeaderLineNotTheSubstring(t *testing.T) {
 	// A header that only mentions end_header in a comment never ends.
 	if _, err := convert(t, "ply", []byte("ply\nformat ascii 1.0\ncomment end_header.png\nelement vertex 0\n")); reason(t, err) != "corrupt" {
 		t.Fatalf("unterminated header: %v", err)
+	}
+}
+
+// plyHeaderEnd returns where the "end_header" line starts and where the data
+// starts: after that line's own break (LF, CRLF or CR) and nothing more, so the
+// first byte of binary data is never taken as part of the header.
+func TestPLYHeaderEndOffsets(t *testing.T) {
+	for _, c := range []struct {
+		raw        string
+		line, data int
+	}{
+		{"ply\nend_header\n\x00\x01", 4, 15},
+		{"ply\r\nend_header\r\n\n\x01", 5, 17},
+		{"ply\rend_header\r\x00", 4, 15},
+		{"ply\n \tend_header \t\n\x20\x01", 4, 19},
+		{"ply\nend_header", 4, 14},
+		{"end_header\n", 0, 11},
+		{"ply\ncomment end_header\nend_header\nX", 23, 34},
+		{"ply\nend_header_x\nxend_header\n", -1, -1},
+		{"ply\nend_headerend_header\n", -1, -1},
+		{"ply\ncomment end_header\n", -1, -1},
+	} {
+		if line, data := plyHeaderEnd([]byte(c.raw)); line != c.line || data != c.data {
+			t.Errorf("plyHeaderEnd(%q) = (%d, %d), want (%d, %d)", c.raw, line, data, c.line, c.data)
+		}
 	}
 }

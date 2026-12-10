@@ -20,7 +20,7 @@ func TestImportConverterPanicIsACorruptRefusalNotAnEscape(t *testing.T) {
 		_ = short[:len(short)+1] // slice bounds out of range, as in #1103
 		return modelimport.Result{Body: []byte("not reached")}, nil
 	}}
-	result, err := convertGuarded(context.Background(), format, []byte("x"), modelinput.Policy{}, modelimport.Budget{})
+	result, err := convertGuarded(context.Background(), "task-1103", format, []byte("x"), modelinput.Policy{}, modelimport.Budget{})
 	if len(result.Body) != 0 {
 		t.Fatalf("a panicking conversion returned bytes: %q", result.Body)
 	}
@@ -41,7 +41,7 @@ func TestImportConverterResultAndRefusalPassThroughTheGuard(t *testing.T) {
 	format := modelimport.Format{Convert: func(context.Context, []byte, modelinput.Policy, modelimport.Budget) (modelimport.Result, error) {
 		return modelimport.Result{}, want
 	}}
-	if _, err := convertGuarded(context.Background(), format, nil, modelinput.Policy{}, modelimport.Budget{}); err != want {
+	if _, err := convertGuarded(context.Background(), "task-1103", format, nil, modelinput.Policy{}, modelimport.Budget{}); err != want {
 		t.Fatalf("err = %v, want the converter's own refusal", err)
 	}
 }

@@ -171,24 +171,38 @@ func (r *plyReader) backedRows(element plyElement, indexItems int) int64 {
 // and the line break, LF, CRLF or CR, are allowed). A comment, an obj_info or a
 // texture file name that merely contains the text does not end the header. It
 // returns the offset where that line starts and the offset where the data
-// starts, or -1 when the header never ends.
+// starts, or -1 when the header never ends. Only the occurrences of the text
+// are examined, so a file of nothing but line breaks costs one search, not one
+// step per line.
 func plyHeaderEnd(raw []byte) (lineStart, dataStart int) {
-	for pos := 0; pos < len(raw); {
-		next := len(raw)
-		stop := bytes.IndexAny(raw[pos:], "\r\n")
-		line := raw[pos:]
-		if stop >= 0 {
-			line = raw[pos : pos+stop]
-			next = pos + stop + 1
-			// CRLF is one line break.
-			if raw[pos+stop] == '\r' && next < len(raw) && raw[next] == '\n' {
+	marker := []byte("end_header")
+	for from := 0; from < len(raw); {
+		found := bytes.Index(raw[from:], marker)
+		if found < 0 {
+			return -1, -1
+		}
+		at := from + found
+		start := at
+		for start > 0 && isSpace(raw[start-1]) {
+			start--
+		}
+		stop := at + len(marker)
+		for stop < len(raw) && isSpace(raw[stop]) {
+			stop++
+		}
+		if (start == 0 || raw[start-1] == '\n' || raw[start-1] == '\r') &&
+			(stop == len(raw) || raw[stop] == '\n' || raw[stop] == '\r') {
+			next := stop
+			if next < len(raw) {
+				// CRLF is one line break.
+				if raw[next] == '\r' && next+1 < len(raw) && raw[next+1] == '\n' {
+					next++
+				}
 				next++
 			}
+			return start, next
 		}
-		if string(bytes.TrimFunc(line, func(r rune) bool { return r < 0x80 && isSpace(byte(r)) })) == "end_header" {
-			return pos, next
-		}
-		pos = next
+		from = at + 1
 	}
 	return -1, -1
 }

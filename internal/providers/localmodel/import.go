@@ -6,7 +6,9 @@ import (
 	"encoding/json"
 	"errors"
 	"fmt"
+	"log/slog"
 	"path/filepath"
+	"runtime/debug"
 	"strings"
 
 	"github.com/LeXwDeX/Plinth/internal/assets/modelimport"
@@ -75,10 +77,14 @@ func importAsset(request generation.InputValidationRequest, c contract) (generat
 // shape one of them did not foresee must end the Task here, at once and not
 // retryable. Left to the scheduler's recover the step would be taken again at
 // every lease expiry: this Offering is idempotent, so the same file would be
-// converted over and over and the Task would stay RUNNING.
-func convertGuarded(ctx context.Context, format modelimport.Format, raw []byte, policy modelinput.Policy, budget modelimport.Budget) (result modelimport.Result, err error) {
+// converted over and over and the Task would stay RUNNING. The panic is a
+// converter defect, not something the person did: it is logged with its stack
+// and the Task ID, because the Task's failure keeps only the Schema reason.
+func convertGuarded(ctx context.Context, task generation.TaskID, format modelimport.Format, raw []byte, policy modelinput.Policy, budget modelimport.Budget) (result modelimport.Result, err error) {
 	defer func() {
 		if recovered := recover(); recovered != nil {
+			slog.Error("本地模型导入转换器 panic，按 corrupt 拒绝",
+				"task_id", string(task), "format", format.ID, "panic", fmt.Sprint(recovered), "stack", string(debug.Stack()))
 			result = modelimport.Result{}
 			err = &modelimport.Refusal{Reason: "corrupt", Cause: fmt.Errorf("converter panic: %v", recovered)}
 		}
@@ -137,7 +143,7 @@ func (a *Adapter) startImport(ctx context.Context, request generation.StartReque
 	if err := format.Sniff(head, int64(len(raw))); err != nil {
 		return generation.Observation{}, importFailure(err)
 	}
-	converted, err := convertGuarded(ctx, format, raw, c.policy, modelimport.Budget{
+	converted, err := convertGuarded(ctx, request.TaskID, format, raw, c.policy, modelimport.Budget{
 		MaxWork: c.options.MaxWork, MaxTextLine: c.options.MaxTextLineBytes, MaxFaceVertices: c.options.MaxFaceVertices,
 		MaxPLYHeaderItems: c.options.MaxPLYHeaderItems, MaxSkinSets: c.options.MaxSkinSets, MaxFBXMemoryPages: c.options.MaxFBXMemoryPages,
 	})
