@@ -134,7 +134,7 @@ func registerProvidersWithTransport(
 		}
 		baseURL := setting(connection.BaseURLSetting)
 		if baseURL == "" {
-			// No default address (GEMINI_BASE_URL, #252): the key is never
+			// No default address (GEMINI_NATIVE_BASE_URL, #252/#1124): the key is never
 			// sent to a guessed address; the connection stays unregistered
 			// and its offerings show as unavailable.
 			logger.Warn("Provider 连接缺少地址，未启用", "connection", connection.ID, "missing_settings", settingEnvironmentName(application, connection.BaseURLSetting))
