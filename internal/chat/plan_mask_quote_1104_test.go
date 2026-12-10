@@ -125,3 +125,53 @@ func TestAPlanQuoteFollowsTheExecutionToAMaskCapableDefault1104(t *testing.T) {
 		})
 	}
 }
+
+// #1115 (#1104 review): a plan step that names no tool may be run by a tool that
+// does not bind the frozen mask (create_three_view, create_concept_sketch), so a
+// lock or a named model that cannot bind the mask does not refuse the proposal:
+// the step is quoted at that model, as before the mask test existed. When
+// refine_image runs the step, the execution refuses it with the reason (#244).
+func TestAPlanStepWithoutAToolIsQuotedOnALockThatCannotBindTheMask1115(t *testing.T) {
+	const plainID = "vendor/plain/image-to-image"
+	for _, test := range []struct {
+		name      string
+		locked    string
+		arguments string
+	}{
+		{name: "the person's lock", locked: plainID,
+			arguments: `{"title":"局部重绘","steps":[{"capability":"image-to-image","purpose":"重画选区"}],"budgets":[{"unit":"legacy.credits","amount":20}]}`},
+		{name: "the model the step names", locked: "",
+			arguments: `{"title":"局部重绘","steps":[{"capability":"image-to-image","model":"plain-model","purpose":"重画选区"}],"budgets":[{"unit":"legacy.credits","amount":20}]}`},
+	} {
+		t.Run(test.name, func(t *testing.T) {
+			store := &recordingProductionPlans{}
+			service := maskQuoteService(store, maskQuoteOfferings(), shippedBudgetSchema(t))
+			command := planCommand(test.arguments)
+			command.Options = chat.TurnOptions{CreativeDomain: string(generation.DomainImage),
+				ExplicitModelImage: test.locked, SelectionMask: &chat.SelectionMask{MaskAssetID: "mask"}}
+			result, err := service.ProposeProductionPlan(context.Background(), command)
+			if err != nil || result.Error != "" || len(store.plans) != 1 {
+				t.Fatalf("proposal = %+v err=%v stored=%d, want the plan quoted on the plain model", result, err, len(store.plans))
+			}
+			step := store.plans[0].Steps[0]
+			if step.Estimate != budget.Legacy(3) || step.OfferingID != plainID {
+				t.Fatalf("the plan quoted %+v, want the locked plain model's 3 credits", step)
+			}
+		})
+	}
+}
+
+// #1115: with no Offering that binds the mask at all, a step that names no tool
+// is quoted on the Catalog default instead of refusing the plan.
+func TestAPlanStepWithoutAToolIsQuotedWhenNoOfferingBindsTheMask1115(t *testing.T) {
+	offerings := maskQuoteOfferings()[:1]
+	store := &recordingProductionPlans{}
+	service := maskQuoteService(store, offerings, shippedBudgetSchema(t))
+	command := planCommand(`{"title":"局部重绘","steps":[{"capability":"image-to-image","purpose":"重画选区"}],"budgets":[{"unit":"legacy.credits","amount":20}]}`)
+	command.Options = chat.TurnOptions{CreativeDomain: string(generation.DomainImage),
+		SelectionMask: &chat.SelectionMask{MaskAssetID: "mask"}}
+	result, err := service.ProposeProductionPlan(context.Background(), command)
+	if err != nil || result.Error != "" || len(store.plans) != 1 || store.plans[0].Steps[0].Estimate != budget.Legacy(3) {
+		t.Fatalf("proposal = %+v err=%v stored=%+v, want the plain default's 3 credits", result, err, store.plans)
+	}
+}
