@@ -1,8 +1,10 @@
 package localmodel
 
 import (
+	"bytes"
 	"context"
 	"errors"
+	"log/slog"
 	"strings"
 	"testing"
 
@@ -43,6 +45,10 @@ func TestImportConverterPanicKeepsOnlyTheTypeOfANonRuntimeValue(t *testing.T) {
 	format := modelimport.Format{ID: "boom", Convert: func(context.Context, []byte, modelinput.Policy, modelimport.Budget) (modelimport.Result, error) {
 		panic("bad token \"upload-bytes-1103\"")
 	}}
+	var logged bytes.Buffer
+	previous := slog.Default()
+	slog.SetDefault(slog.New(slog.NewTextHandler(&logged, nil)))
+	t.Cleanup(func() { slog.SetDefault(previous) })
 	_, err := convertGuarded(context.Background(), "task-1103", format, nil, modelinput.Policy{}, modelimport.Budget{})
 	var refusal *modelimport.Refusal
 	if !errors.As(err, &refusal) || refusal.Reason != "corrupt" || refusal.Cause == nil {
@@ -50,6 +56,11 @@ func TestImportConverterPanicKeepsOnlyTheTypeOfANonRuntimeValue(t *testing.T) {
 	}
 	if strings.Contains(refusal.Cause.Error(), "upload-bytes-1103") || !strings.Contains(refusal.Cause.Error(), "string") {
 		t.Fatalf("cause = %q, want only the panic value's type", refusal.Cause)
+	}
+	log := logged.String()
+	if strings.Contains(log, "upload-bytes-1103") || !strings.Contains(log, "panic=string") ||
+		!strings.Contains(log, "task_id=task-1103") || !strings.Contains(log, "stack=") {
+		t.Fatalf("log = %q, want the Task ID, the stack and only the panic value's type", log)
 	}
 }
 
