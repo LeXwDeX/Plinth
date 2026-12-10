@@ -2173,8 +2173,12 @@ class CodexConfirmationTests(unittest.TestCase):
             "没有证据 ": ledger_row(evidence="无"),
             "没有用户在聊天里明确同意的日期": ledger_row(agreed=""),
             "没有用户在聊天里明确同意的日期 ": ledger_row(agreed="2026/12/10"),
+            "没有用户在聊天里明确同意的日期  ": ledger_row(agreed="2026-13-45"),
             "结论不在「误报、错误、已修复、已转 Issue、旧 head」之内": ledger_row(conclusion="已确认"),
-            "结论「已转 Issue」的证据里没有 Issue 号（写 #N）": ledger_row(conclusion="已转 Issue", evidence="见提交 abc1234"),
+            "结论「已转 Issue」的证据里没有 Issue 号（写 #N，不能是本 PR 号）": ledger_row(conclusion="已转 Issue",
+                                                                         evidence="见提交 abc1234"),
+            "结论「已转 Issue」的证据里没有 Issue 号（写 #N，不能是本 PR 号） ": ledger_row(conclusion="已转 Issue",
+                                                                          evidence="#917 引入，未修"),
             "PR 号格式不对（写 #N）": ledger_row(number="PR-917"),
             "PR 号格式不对（写 #N） ": ledger_row(number="917"),
             "审核 SHA 不是 8 位小写十六进制": ledger_row(sha="1111"),
@@ -2193,8 +2197,14 @@ class CodexConfirmationTests(unittest.TestCase):
     def test_two_rows_for_one_pull_request_fail(self):
         result = self.decide(self.stale(), ledger_row(), ledger_row())
         self.assertEqual(result["status"], "fail")
+        self.assertIn("Codex 审核：确认台账第 1 行（#917）：同一个 PR 有多行", result["reasons"])
         self.assertIn("Codex 审核：确认台账第 2 行（#917）：同一个 PR 有多行", result["reasons"])
-        self.assertEqual([item["pr"] for item in result["codex"]["confirmed"]], [917])
+        self.assertEqual(result["codex"]["confirmed"], [])
+        # A bad first row does not let a second row of the same PR stand alone either.
+        mixed = self.decide(self.stale(), ledger_row(evidence=""), ledger_row())
+        self.assertEqual(mixed["status"], "fail")
+        self.assertIn("Codex 审核：确认台账第 2 行（#917）：同一个 PR 有多行", mixed["reasons"])
+        self.assertEqual(mixed["codex"]["confirmed"], [])
 
     def test_the_stale_head_conclusion_does_not_let_unresolved_findings_through(self):
         review = self.stale(unresolved=True)

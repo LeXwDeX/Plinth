@@ -76,6 +76,7 @@ not read at all: with only the status file there are no runs, with only the runs
 status.
 """
 import argparse
+import datetime
 import json
 import os
 from pathlib import Path
@@ -676,10 +677,16 @@ def codex_ledger(entries):
     """#1111: ({pull request number: row}, problems) of the "Codex 审核已确认的 PR" rows. A row needs a "#N" PR number,
     8 lowercase hex characters, a conclusion of CODEX_CONCLUSIONS, evidence and the user's consent date; a bad row
     is a problem (it never lets anything through) and so is a second row for the same PR. Only the row number, the
-    PR number and fixed words are echoed, never the cells."""
-    valid, problems = {}, []
+    PR number and fixed words are echoed, never the cells. Every row of a PR named twice is a problem, so neither
+    row lets anything through; the Issue a 已转 Issue row names must not be the PR's own number."""
+    valid, problems, seen = {}, [], {}
+    for entry in entries:
+        number = re.fullmatch(r"#(\d+)", entry["pr"])
+        if number:
+            seen[int(number[1])] = seen.get(int(number[1]), 0) + 1
     for index, entry in enumerate(entries, 1):
         number = re.fullmatch(r"#(\d+)", entry["pr"])
+        pr = int(number[1]) if number else None
         mine = []
         if not number:
             mine.append("PR 号格式不对（写 #N）")
@@ -689,18 +696,27 @@ def codex_ledger(entries):
             mine.append("结论不在「" + "、".join(CODEX_CONCLUSIONS) + "」之内")
         if not entry["evidence"]:
             mine.append("没有证据")
-        elif entry["conclusion"] == CODEX_TRANSFERRED and not re.search(r"#\d+", entry["evidence"]):
-            mine.append(f"结论「{CODEX_TRANSFERRED}」的证据里没有 Issue 号（写 #N）")
-        if not entry["agreed"]:
+        elif entry["conclusion"] == CODEX_TRANSFERRED and not any(
+                int(issue) != pr for issue in re.findall(r"#(\d+)", entry["evidence"])):
+            mine.append(f"结论「{CODEX_TRANSFERRED}」的证据里没有 Issue 号（写 #N，不能是本 PR 号）")
+        if not (entry["agreed"] and calendar_date(entry["agreed"])):
             mine.append("没有用户在聊天里明确同意的日期")
-        if not mine and int(number[1]) in valid:
+        if pr is not None and seen[pr] > 1:
             mine.append("同一个 PR 有多行")
         if mine:
-            problems.append(f"确认台账第 {index} 行" + (f"（#{int(number[1])}）" if number else "")
-                            + "：" + "；".join(mine))
+            problems.append(f"确认台账第 {index} 行" + (f"（#{pr}）" if number else "") + "：" + "；".join(mine))
         else:
-            valid[int(number[1])] = entry
+            valid[pr] = entry
     return valid, problems
+
+
+def calendar_date(text):
+    """Whether a YYYY-MM-DD string names a real calendar day (2026-13-45 does not)."""
+    try:
+        datetime.date.fromisoformat(text)
+    except ValueError:
+        return False
+    return True
 
 
 def codex_check(codex, ledger=None):
