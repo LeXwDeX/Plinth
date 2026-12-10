@@ -255,12 +255,37 @@ func TestRetiredGemini3ProPixelsOnlyIdentifyOldCanvases(t *testing.T) {
 	product := meshy329Catalog(t)
 	tables := product.Application().Canvas.Frontend.Artboard.RatioPixelTiers
 	const retired = "retired_gemini_3_pro_image_size"
-	for _, listed := range product.List("") {
-		for _, parameter := range listed.Parameters {
+	// Every declared Offering, disabled ones included (List skips them), since
+	// enabling one later must not turn the retired table into a size table.
+	raw, err := os.ReadFile("default_catalog.json")
+	if err != nil {
+		t.Fatal(err)
+	}
+	var document struct {
+		Offerings []struct {
+			ID         string `json:"id"`
+			Parameters []struct {
+				Name string `json:"name"`
+			} `json:"parameters"`
+		} `json:"offerings"`
+	}
+	if err := json.Unmarshal(raw, &document); err != nil {
+		t.Fatal(err)
+	}
+	if len(document.Offerings) < len(product.List("")) {
+		t.Fatalf("declared Offerings = %d, fewer than the %d enabled ones", len(document.Offerings), len(product.List("")))
+	}
+	scanned := 0
+	for _, declared := range document.Offerings {
+		scanned += len(declared.Parameters)
+		for _, parameter := range declared.Parameters {
 			if parameter.Name == retired {
-				t.Fatalf("%s has a parameter named %s, so the retired table would choose output sizes", listed.ID, retired)
+				t.Fatalf("%s has a parameter named %s, so the retired table would choose output sizes", declared.ID, retired)
 			}
 		}
+	}
+	if scanned == 0 {
+		t.Fatal("no Offering parameters read from default_catalog.json")
 	}
 	for _, name := range []string{"image_size", retired} {
 		if len(tables[name]) != 3 {
