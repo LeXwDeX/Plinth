@@ -27,6 +27,7 @@ This page is the public contract for configuring Provider connections (内部存
 | OpenAI 图像 / OpenAI images | `OPENAI_BASE_URL` | API 地址 / API base URL | `https://api.openai.com/v1` | — |
 | OpenAI 图像 / OpenAI images | `OPENAI_API_KEY` | 启用并鉴权，**按次计费** / enables and authenticates, **billed per request** | — | — |
 | Gemini 图像 / Gemini images | `GEMINI_BASE_URL` | OpenAI 兼容网关地址，**启用 Gemini 时必填** / OpenAI-compatible gateway URL, **required to enable Gemini** | — | — |
+| Gemini 原生 / Gemini native | `GEMINI_NATIVE_BASE_URL` | 同一网关的根地址（不带 `/v1`），Plinth 自己追加 `v1beta/models/<模型>:generateContent`；**启用 Nano Banana 3 时必填，与 `GEMINI_API_KEY` 共用同一个 key** / gateway root without `/v1`, Plinth appends `v1beta/models/<model>:generateContent`; **required to enable Nano Banana 3, shares `GEMINI_API_KEY`** | — | — |
 | Gemini 图像 / Gemini images | `GEMINI_API_KEY` | 启用并鉴权，**按次计费** / enables and authenticates, **billed per request** | — | — |
 | Jimeng（火山方舟 Seedream）/ Jimeng (Volcengine Ark Seedream) | `JIMENG_BASE_URL` | API 地址 / API base URL | `https://ark.cn-beijing.volces.com` | — |
 | Jimeng（火山方舟 Seedream）/ Jimeng (Volcengine Ark Seedream) | `JIMENG_API_KEY` | 启用并鉴权，**按次计费** / enables and authenticates, **billed per request** | — | — |
@@ -48,6 +49,7 @@ This page is the public contract for configuring Provider connections (内部存
 - `LLM_BASE_URL`：**只**是 Agent 对话模型的 OpenAI 兼容 chat completions 地址，与 `LLM_API_KEY`、`LLM_MODEL` 一起使用。任何图像或 3D Provider 都不读它。
 - `OPENAI_BASE_URL`：OpenAI 图像连接的地址，与 `OPENAI_API_KEY` 一起使用；留空用 OpenAI 官方地址。
 - `GEMINI_BASE_URL`：Gemini 图像连接的地址，与 `GEMINI_API_KEY` 一起使用。Gemini 图像走网关的 OpenAI 兼容 `chat/completions` 图像契约，不是 Google 原生接口，因此没有默认地址：留空时 Gemini 未配置，不注册、不会把 `GEMINI_API_KEY` 发往任何地址。
+- `GEMINI_NATIVE_BASE_URL`：Gemini 原生 `generateContent` 连接（Nano Banana 3）的地址，与 `GEMINI_API_KEY` 共用同一个 key。网关把原生接口放在与 `/v1` 并列的 `/v1beta`，所以这里填网关根地址（不带 `/v1`、不带 `/v1beta`），Plinth 自己追加 `v1beta/models/<模型>:generateContent`，key 放在 `x-goog-api-key` 头。没有默认地址：留空时该连接未配置、不注册，Nano Banana 3 显示为不可用，`GEMINI_API_KEY` 仍只发往 `GEMINI_BASE_URL`（Pro 的连接）。它不能写成从 `GEMINI_BASE_URL` 去掉 `/v1` 派生：Catalog 校验禁止别名借用其他连接的规范变量，没有例外。
 - `JIMENG_BASE_URL`、`MESHY_BASE_URL`、`TRIPO_BASE_URL`、`HYPER3D_BASE_URL`、`MATTING_BASE_URL`：各自 Provider 的地址，留空用上表默认地址。
 
 因此只为 Agent 设置 `LLM_BASE_URL`（例如指向 DeepSeek）不会改变任何图像连接的去向。
@@ -57,15 +59,16 @@ Each address variable belongs to exactly one connection, and none falls back to 
 - `LLM_BASE_URL` is **only** the Agent chat model's OpenAI-compatible chat completions URL, used with `LLM_API_KEY` and `LLM_MODEL`. No image or 3D Provider reads it.
 - `OPENAI_BASE_URL` is the OpenAI images connection's URL, used with `OPENAI_API_KEY`; empty means the official OpenAI URL.
 - `GEMINI_BASE_URL` is the Gemini images connection's URL, used with `GEMINI_API_KEY`. Gemini images use a gateway's OpenAI-compatible `chat/completions` image contract, not Google's native API, so there is no default: empty leaves Gemini unconfigured, unregistered, and `GEMINI_API_KEY` is sent nowhere.
+- `GEMINI_NATIVE_BASE_URL` is the Gemini native `generateContent` connection's URL (Nano Banana 3); it shares `GEMINI_API_KEY`. The gateway serves the native API at `/v1beta`, next to `/v1`, so set the gateway root here (no `/v1`, no `/v1beta`); Plinth appends `v1beta/models/<model>:generateContent` and sends the key in the `x-goog-api-key` header. There is no default: empty leaves the connection unconfigured and unregistered, Nano Banana 3 shows as unavailable, and `GEMINI_API_KEY` is still sent only to `GEMINI_BASE_URL` (the Pro connection). It cannot be derived from `GEMINI_BASE_URL` by trimming `/v1`: the Catalog forbids an alias from borrowing another connection's canonical variable, with no exception.
 - `JIMENG_BASE_URL`, `MESHY_BASE_URL`, `TRIPO_BASE_URL`, `HYPER3D_BASE_URL` and `MATTING_BASE_URL` are each Provider's own URL; empty uses the default in the table above.
 
 Setting `LLM_BASE_URL` for the Agent alone (for example to DeepSeek) therefore never changes where an image connection sends its requests.
 
 ## 统一网关 / Unified gateway
 
-所有模型（对话、GPT 图像、Gemini 图像等）都经同一个 LLM API 网关时，把 `LLM_BASE_URL`、`OPENAI_BASE_URL`、`GEMINI_BASE_URL` 都设为该网关地址（例如 `https://gateway.example/v1`），每个变量都要显式写出；以后启用的其他 OpenAI 兼容 Provider 地址同样指向网关。key 仍各自设置：`LLM_API_KEY`、`OPENAI_API_KEY`、`GEMINI_API_KEY` 可以是同一个网关 key，但只有设置了 key 的 Provider 才启用。漏写某个地址变量时，OpenAI 会改连官方地址，Gemini 会显示为未配置，都不会借用 `LLM_BASE_URL`。
+所有模型（对话、GPT 图像、Gemini 图像等）都经同一个 LLM API 网关时，把 `LLM_BASE_URL`、`OPENAI_BASE_URL`、`GEMINI_BASE_URL` 都设为该网关地址（例如 `https://gateway.example/v1`），每个变量都要显式写出；启用 Gemini 原生（Nano Banana 3）时再把 `GEMINI_NATIVE_BASE_URL` 设为同一网关的根地址（`https://gateway.example`，不带 `/v1`）；以后启用的其他 OpenAI 兼容 Provider 地址同样指向网关。key 仍各自设置：`LLM_API_KEY`、`OPENAI_API_KEY`、`GEMINI_API_KEY` 可以是同一个网关 key，但只有设置了 key 的 Provider 才启用。漏写某个地址变量时，OpenAI 会改连官方地址，Gemini 会显示为未配置，都不会借用 `LLM_BASE_URL`。
 
-When one LLM API gateway serves every model (chat, GPT images, Gemini images and so on), set `LLM_BASE_URL`, `OPENAI_BASE_URL` and `GEMINI_BASE_URL` all to that gateway URL (for example `https://gateway.example/v1`), each one explicitly; point any other OpenAI-compatible Provider address you enable later at the gateway too. Keys are still set per connection: `LLM_API_KEY`, `OPENAI_API_KEY` and `GEMINI_API_KEY` may hold the same gateway key, but only a Provider whose key is set is enabled. A missing address variable is never filled from `LLM_BASE_URL`: OpenAI then calls the official OpenAI URL and Gemini shows as not configured.
+When one LLM API gateway serves every model (chat, GPT images, Gemini images and so on), set `LLM_BASE_URL`, `OPENAI_BASE_URL` and `GEMINI_BASE_URL` all to that gateway URL (for example `https://gateway.example/v1`), each one explicitly (to enable Gemini native, Nano Banana 3, also set `GEMINI_NATIVE_BASE_URL` to the same gateway root, `https://gateway.example`, without `/v1`); point any other OpenAI-compatible Provider address you enable later at the gateway too. Keys are still set per connection: `LLM_API_KEY`, `OPENAI_API_KEY` and `GEMINI_API_KEY` may hold the same gateway key, but only a Provider whose key is set is enabled. A missing address variable is never filled from `LLM_BASE_URL`: OpenAI then calls the official OpenAI URL and Gemini shows as not configured.
 
 ## Agent 对话模型 / Agent chat model
 

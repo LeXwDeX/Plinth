@@ -131,7 +131,7 @@ func TestLegacyProviderDiscoveryIsProjectedFromUnifiedSchema(t *testing.T) {
 		t.Fatal(err)
 	}
 	if discovered.DefaultModel != "nano-banana-pro" ||
-		len(discovered.Providers) != 5 { // #819 adds Seedream 5.5 to the five image-to-image providers, #933 removes Seedream 4.5
+		len(discovered.Providers) != 6 { // #819 adds Seedream 5.5 to the five image-to-image providers, #933 removes Seedream 4.5, #1119 adds Nano Banana 3
 		t.Fatalf("discovered = %#v", discovered)
 	}
 	first := discovered.Providers[0]
@@ -208,6 +208,7 @@ func TestLegacyProviderDiscoveryPreservesDefaultProjectionAndOptInExtensions(
 		{"gpt-image-2.6-sunburst", "openai"},
 		{"doubao-seedream-5-5-261028", "jimeng"},
 		{"gemini-3-pro-image", "gemini"},
+		{"gemini-nano-banana-3", "gemini"}, // #1119, after the Pro entry in legacy_models
 		{"meshy-7.1", "meshy-3d"},
 		{"meshy-t2.5", "meshy-3d"},
 		{"tripo-v3.1-full", "tripo-3d"},

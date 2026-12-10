@@ -96,6 +96,11 @@ func TestConceptDirectionOverridesAreCheapDefaults(t *testing.T) {
 	if string(gemini["image_size"]) != `"1K"` {
 		t.Fatalf("gemini draft override = %v, want image_size=1K", gemini)
 	}
+	// #1119: Nano Banana 3 defaults to 4K like Pro, so its sketch drops to 1K too.
+	nanoBanana3 := overrides["gemini/gemini-nano-banana-3/text-to-image"]
+	if string(nanoBanana3["image_size"]) != `"1K"` {
+		t.Fatalf("nano banana 3 draft override = %v, want image_size=1K", nanoBanana3)
+	}
 	// Validate exactly like a real submission so a rename or enum change is
 	// caught here rather than at the person's first paid sketch.
 	if err := validateConceptDirectionOfferings(chat.ConceptDirections, nil); err == nil {

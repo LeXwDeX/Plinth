@@ -191,7 +191,9 @@ check `docker compose logs art-ai`.
   must support multimodal input and at least be able to read images.
 - **Gemini images:** set both `GEMINI_API_KEY` and `GEMINI_BASE_URL` to enable Gemini. It has
   no default base URL and never borrows `LLM_BASE_URL`; if all models use one gateway, set
-  `LLM_BASE_URL`, `OPENAI_BASE_URL` and `GEMINI_BASE_URL` to the gateway address.
+  `LLM_BASE_URL`, `OPENAI_BASE_URL` and `GEMINI_BASE_URL` to the gateway address. To use
+  Nano Banana 3 (native `generateContent`) also set `GEMINI_NATIVE_BASE_URL` to the gateway
+  root without `/v1` (it shares `GEMINI_API_KEY` and has no default).
 - **Signed asset delivery (optional):** configure this only when an upstream Provider must
   fetch an asset from this server by URL. Set both `PUBLIC_BASE_URL` (the externally reachable
   HTTPS URL of this service) and `ASSET_SIGNING_KEY` (at least 32 bytes; generate with

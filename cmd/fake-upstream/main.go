@@ -11,7 +11,8 @@
 // (MESHY_BASE_URL; the Meshy adapter appends openapi/v1 and openapi/v2),
 // <origin>/hyper3d/api/v2 (HYPER3D_BASE_URL), <origin>/openai/v1 (LLM_BASE_URL),
 // <origin>/openai/images/v1 (OPENAI_BASE_URL), <origin>/gemini/images/v1
-// (GEMINI_BASE_URL), <origin>/jimeng (JIMENG_BASE_URL; the adapter appends
+// (GEMINI_BASE_URL), <origin>/gemini/images (GEMINI_NATIVE_BASE_URL; the adapter
+// appends v1beta/models/<model>:generateContent), <origin>/jimeng (JIMENG_BASE_URL; the adapter appends
 // api/v3) and <origin>/matting (MATTING_BASE_URL; it appends api/v1). Any API key is accepted; a key or an X-Fake-Scenario header
 // selects a fault (see -help). A stack that cannot add a header or choose its
 // key (the dev-test fake shape, whose Adapters send neither) reaches the matting

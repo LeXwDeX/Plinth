@@ -37,6 +37,7 @@ func TestProviderConfigurationDocMatchesSchema(t *testing.T) {
 		}
 	}
 	documented := 0
+	seen := map[string]bool{}
 	for _, connection := range runtime.ProviderConnections {
 		for _, name := range []string{connection.BaseURLSetting, connection.APIKeySetting} {
 			if name == "" {
@@ -44,6 +45,10 @@ func TestProviderConfigurationDocMatchesSchema(t *testing.T) {
 			}
 			setting := runtime.Configuration.Settings[name]
 			canonical := setting.Environment[0].Name
+			if seen[canonical] {
+				continue // two connections may share one setting (GEMINI_API_KEY)
+			}
+			seen[canonical] = true
 			documented++
 			cells, ok := rows[canonical]
 			if !ok {

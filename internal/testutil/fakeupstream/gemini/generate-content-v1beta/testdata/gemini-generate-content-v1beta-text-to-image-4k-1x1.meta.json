@@ -1,0 +1,12 @@
+{
+  "api_version": "v1beta",
+  "candidate_sha256": "11d6fa16f26f84650075756084f8185b5199298816b55cc8c4280a955101f577",
+  "captured_at_utc": "2026-12-10",
+  "exchanges": 1,
+  "offering": "gemini/gemini-nano-banana-3/text-to-image",
+  "provenance": "captured",
+  "scenario": "gemini-generate-content-v1beta-real-probe-hi-res",
+  "source_revision": "a58a283a3ba54aaa63e47aa2a6f520bf75666c04",
+  "transformation": "Real call of 2026-12-10 against the dev-test Gemini gateway with a plain HTTP client (Issue #1119), text-to-image at aspectRatio 1:1 and imageSize 4K; source_revision is the repository revision the probe was prepared from. The decoded picture size is not stored in the candidate (media bytes are not kept); it was read from the JPEG header: 4096x4096. The model:action path segment is the placeholder {id}; prompts are placeholders; image bytes, thoughtSignature (the key looks like a credential to the sanitizer and is not kept), createTime and responseId are not stored.",
+  "version": 1
+}

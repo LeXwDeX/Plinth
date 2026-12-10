@@ -5,6 +5,7 @@ package registry
 
 import (
 	"github.com/LeXwDeX/Plinth/internal/testutil/fakeupstream/align"
+	geminigeneratecontentv1beta "github.com/LeXwDeX/Plinth/internal/testutil/fakeupstream/gemini/generate-content-v1beta"
 	geminiimagesv1 "github.com/LeXwDeX/Plinth/internal/testutil/fakeupstream/gemini/images-v1"
 	hyper3dapiv2 "github.com/LeXwDeX/Plinth/internal/testutil/fakeupstream/hyper3d/api-v2"
 	jimengapiv3 "github.com/LeXwDeX/Plinth/internal/testutil/fakeupstream/jimeng/api-v3"
@@ -27,6 +28,7 @@ func Profiles() map[string]align.Profile {
 		hyper3dapiv2.Profile(),
 		openaiimagesv1.Profile(),
 		geminiimagesv1.Profile(),
+		geminigeneratecontentv1beta.Profile(),
 		jimengapiv3.Profile(),
 		mattingapiv1.Profile(),
 	} {

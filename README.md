@@ -161,7 +161,8 @@ docker compose up -d --wait
   `LLM_BASE_URL` 与 `LLM_API_KEY`，缺少地址或 key 时 Agent 显示“未配置”。`LLM_MODEL`
   留空使用 Schema 默认值 `qwen-omni-flash`（无版本别名，强多模态模型；网关当前解析为 qwen3.8-omni-flash，思考档位 low/medium/xhigh，默认 xhigh；第二连接可用 `LLM_CONNECTIONS=GPT`、`GPT_MODEL=gpt-astra`，档位 low/medium/high/xhigh/max，默认 high；别名让上游网关升级版本时下游配置无需改动，#64），请按实际端点支持的模型名设置。`LLM_BASE_URL`
   只供 Agent 对话使用，图像 Provider 各读自己的
-  `<ID>_BASE_URL`：启用 Gemini 时必须设置 `GEMINI_BASE_URL`（没有默认值）；所有模型
+  `<ID>_BASE_URL`：启用 Gemini 时必须设置 `GEMINI_BASE_URL`（没有默认值）；启用 Nano Banana 3（原生
+  `generateContent`）时另设 `GEMINI_NATIVE_BASE_URL`（网关根地址，不带 `/v1`，与 `GEMINI_API_KEY` 共用 key，没有默认值）；所有模型
   经同一网关时，把 `LLM_BASE_URL`、`OPENAI_BASE_URL`、`GEMINI_BASE_URL` 都设为网关地址。
 - **资产签名（可选）**：只有上游 Provider 需要按 URL 回拉本服务的资产时才配置
   `PUBLIC_BASE_URL`（本服务对外的 https 地址）与 `ASSET_SIGNING_KEY`，两者同时设置；

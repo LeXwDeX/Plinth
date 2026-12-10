@@ -55,6 +55,7 @@ services:
       OPENAI_BASE_URL: http://fake-upstream:19000/openai/images/v1
       OPENAI_API_KEY: fake-test-key
       GEMINI_BASE_URL: http://fake-upstream:19000/gemini/images/v1
+      GEMINI_NATIVE_BASE_URL: http://fake-upstream:19000/gemini/images
       GEMINI_API_KEY: fake-test-key
       JIMENG_BASE_URL: http://fake-upstream:19000/jimeng
       JIMENG_API_KEY: fake-test-key

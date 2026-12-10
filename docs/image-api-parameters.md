@@ -1,13 +1,13 @@
 # 图片生成 API 参数与 Schema 接入
 
-核对日期：2026-09-27。范围为 catalog 已登记的五个图片模型、文生图和图生图共十个 Offering。新增模型仍需配置模型身份、接线及可用性，不能由通用协议执行器推断。
+核对日期：2026-09-27。范围为 catalog 已登记的五个图片模型、文生图和图生图共十个 Offering（2026-12-10 起另有 Nano Banana 3 的两个 Offering，见「Nano Banana 3（原生 generateContent）」一节，#1119）。新增模型仍需配置模型身份、接线及可用性，不能由通用协议执行器推断。
 
 质量参数（产品设计宗旨「最新 API、最高质量」，见 `provider-schema-architecture.md`）由后端固定（`fixed`），用户与 Agent 不能选择（即梦 `size` 除外，见本段后文）。GPT 固定 `quality=max`、`output_format=png`；Gemini 固定 `image_size=4K`；Seedream 5.5 `size` 只列每个比例的最高档（默认 2880x2880）；已删除的 4.5 曾用 `forced_when` 把低档升到同比例最高档（#840、#933）；Meshy `nano-banana-2` 两个 Offering 启用（上游无质量参数）。下文 2026-09-27 及更早的探针记录是历史证据，其中的默认值（如 Gemini 1K、GPT WebP、Seedream 2K）不是现行配置。
 
 当前启用身份（OpenAI 与 Google 在两类能力上各只有一个活跃模型；Meshy 两类能力仍各有两个活跃身份）：
 
 - OpenAI：`gpt-image-2.6-sunburst`（2026-11-09 上游网关由 2.5 升级为 2.6，2.5 已不可用，#224；`gpt-image-2`、`gpt-image-2.5-sunburst` 仅保留在历史任务快照与展示映射中，会话中保存的 2.5 选择经 `retired_generation_models` 自动改用 2.6）。
-- Google：仅 `gemini-3-pro-image`。`gemini-3.1-flash-image` 不在目录中：内网 llms 网关对该模型名返回 `model not supported by any target`（2026-09-27 用 gemini 密钥逐名实测），不保留禁用占位。
+- Google：`gemini-3-pro-image`（Pro，网关 OpenAI 兼容 chat/completions）与 `gemini-nano-banana-3`（Nano Banana 3，原生 `generateContent`，#1119，见下文「Nano Banana 3（原生 generateContent）」）。`gemini-3.1-flash-image` 不在目录中：内网 llms 网关对该模型名返回 `model not supported by any target`（2026-09-27 用 gemini 密钥逐名实测），不保留禁用占位。
 - 即梦：`doubao-seedream-5-5-261028`（#819）。Seedream 4.5（`doubao-seedream-4-5-251128`）2026-11-24 已由方舟下线，2026-11-29 的回归里全部返回 `InvalidEndpoint.ClosedEndpoint`，已停用并经 `retired_generation_models` 把旧选择迁到 5.5（#840）；两个 4.5 Offering 已从 Catalog 删除（#933，推翻“仍留在 Catalog”），历史任务靠任务冻结的 Offering 快照继续可读。
 - Offering ID 保持不变（如 `openai/gpt-image-2/image-to-image`），是历史任务与既有客户端提交的稳定路由键；模型身份来自 `model_id`。
 
@@ -18,6 +18,7 @@
 | Meshy Nano Banana Pro / 2 | OpenAPI v1 text-to-image / image-to-image | 1:1、4:3、3:4、16:9、9:16；多视图时省略比例 | 多视图、去背景、文生图姿态、最多 5 张参考图 |
 | GPT Image 2.6 Sunburst | 文生图 JSON `images/generations`；图生图 multipart `images/edits` | auto、预设与自定义 WxH；边长为 16 倍数、最长 3840、比例至 3:1、总像素 655360–8294400 | quality（含 xhigh / max）、n、PNG/JPEG/WebP、压缩、背景、moderation、16 张参考图、PNG 蒙版 |
 | Gemini 3 Pro Image | 网宿 Chat Completions | 10 种比例；1K / 2K / 4K；已实测 9:16 / 2K | messages 文生图/参考图输入、data URI 图片返回；最多 14 张参考图 |
+| Nano Banana 3 | Google 原生 `generateContent`（`v1beta/models/gemini-nano-banana-3:generateContent`，`x-goog-api-key`） | 与 Pro 相同的 10 种比例；1K / 2K / 4K（官方表另有 1:4、4:1、1:8、8:1 与 8K，平台不开放） | `contents[0].parts` 放提示词与参考图 `inlineData`；`generationConfig.imageConfig` 放 `aspectRatio` 与 `imageSize`；最多 14 张参考图；真实探测覆盖 1K 文生图与图生图，以及 2K 3:4、4K 1:1 两格文生图（#1119） |
 | Gemini 3.1 Flash Image | 网宿 Chat Completions | 渠道声明 10 种比例；1K / 2K / 4K | 同上；保持禁用状态，未做该模型的付费验收 |
 | Seedream 5.5 | Ark v3 images/generations | 只发明确 WxH，默认 2880x2880；总像素 921600–8294400，没有 4K 档 | 固定 PNG 与无水印、`background` 可选透明、无组图、最多 10 张参考图（#819；按官方文档构造，未做真实调用） |
 | Seedream 4.5（已停服并从 Catalog 删除，#840、#933） | Ark v3 images/generations | 2K / 4K 与自定义 WxH；总像素 3686400–16777216 | 连续组图、max_images、水印、URL/base64 响应、standard 提示优化、14 张参考图；参考图与输出图合计不超过 15。仅作历史记录，fake 与 Catalog 都不再提供 |
@@ -87,6 +88,15 @@ Gemini 当前按已验证的网宿渠道配置：Base URL 含 `/v1/`，相对端
 GPT Image 2 文生图和图生图、Seedream 4.5、Meshy Nano Banana Pro/2 已各完成两次真实生成并校验落盘哈希。GPT 实际为 1536×1024 WebP / 1024×1536 PNG；Seedream 为 2560×1440 / 2048×2048。探针与部署后站点任务验收分别记录，不将直接请求网关的成功冒充为站点任务成功。dev-test 脱敏结果位于 `production/reports/live-images-20260909/`。2026-09-17 的 2.5 Sunburst / Gemini Pro 最小探针见上节「声明与实测边界」。旧站点（2026-09-09 记录）的 GPT 图生图走 JSON `images[].image_url`，与线上契约（multipart）不一致；以 S2 实测的 multipart 为准，不把历史记录当作现行协议依据。
 
 回归测试覆盖 Chat 请求路径/认证、1/3/14 张参考图、文字与图片混合返回、data URI 解码、文字响应不得成为图片成功，以及拒绝请求不自动回退。Schema 驱动的参数回归还覆盖：新增声明参数无需改 Handler/Adapter 即进入上游请求体、GPT 图生图 multipart 的 `image[]` 与 `mask` 分片、质量 xhigh / max 校验、声明资产大小限制、历史任务快照模型身份读取，以及 Chat `parameters` 映射的解析与拒绝。OpenAI 和 Seedream 的现有协议保持各自 Schema 声明。
+
+## Nano Banana 3（原生 generateContent）
+
+2026-12-10（#1119）起，`gemini-nano-banana-3` 经同一网关的原生路径接入：`POST <网关根>/v1beta/models/gemini-nano-banana-3:generateContent`，key 在 `x-goog-api-key` 头，不用 Bearer。接入没有新 Go 代码，全部由 Catalog 声明：
+
+- 连接 `gemini-native`（`gemini-generate-content.v1beta`，`image-sync` 协议），地址变量 `GEMINI_NATIVE_BASE_URL` 填网关根地址（不带 `/v1`，Plinth 自己追加 `v1beta/models/<模型>:generateContent`），与 Pro 共用 `GEMINI_API_KEY`。它不是 `GEMINI_BASE_URL` 去掉 `/v1` 的派生值：Catalog 校验禁止别名借用其他连接的规范变量，没有例外。没设时该连接不注册，Nano Banana 3 显示为不可用，Pro 不受影响。
+- 请求：`contents[0].parts[0].text` 是提示词，参考图以 `{"inlineData":{"mimeType","data"}}` 追加到同一 `parts`（Offering 只收 PNG、JPEG、WebP：官方内联图只认 PNG、JPEG、WebP、HEIC、HEIF，平台铺底解不了 HEIC/HEIF；GIF 由输入适配转成 PNG（必要时 JPEG）后再发出，解码不了的在提交前拒绝）；`generationConfig.responseModalities` 固定 `["TEXT","IMAGE"]`，`generationConfig.imageConfig` 放 `aspectRatio` 与 `imageSize`（大写 K）。应答图在 `candidates.*.content.parts.*.inlineData`（`data` 为 base64，`mimeType` 为 `image/jpeg`）；`finishReason`（如 `IMAGE_SAFETY`）与 `promptFeedback.blockReason` 读成内容拒绝，其余错误走连接声明的 `error_mapping`。
+- 已验证（2026-12-10，1K 文生图与图生图各一次，另补采 2K 3:4 与 4K 1:1 文生图各一次，脱敏样本在 `internal/testutil/fakeupstream/gemini/generate-content-v1beta/testdata/`）：请求形态与应答键集；1:1 的 1K 出 1024×1024、16:9 的 1K 出 1344×756、3:4 的 2K 出 1752×2336、1:1 的 4K 出 4096×4096 的 JPEG（均为单个图片部件，IMAGE token 1K 1120、2K 1680、4K 3780，与官方价格表一致）。其余比例格的 2K、4K 是否按档产出、8K、缺 key 与错误请求的原生应答、是否返回思考图（官方指南称可能先返回至多两张 `part.thought` 中间图；四份真实响应都没有思考图，只能说网关默认没返回）都没有验证，fake 按官方文档构造并在登记表标 `constructed` 或 `gap`。
+- 官方文档（2026-12-10 核对）：像素表含 14 种比例与 1K/2K/4K/8K；参考图上限 14 张；建议超时不少于 300 秒（Offering 沿用 1800 秒）；`imageConfig.background` 与 8K 平台不开放。
 
 ## 旧模型名兼容
 
