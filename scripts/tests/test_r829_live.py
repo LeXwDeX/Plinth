@@ -14,6 +14,7 @@ import sys
 import time
 import unittest
 from decimal import Decimal
+from unittest import mock
 from pathlib import Path
 
 ROOT = Path(__file__).resolve().parents[2]
@@ -110,6 +111,20 @@ class FigureTests(unittest.TestCase):
     def test_the_decimal_form_of_a_whole_amount_matches(self):
         with_unit, _ = self.m.figures_in("合计 12.00 积分", {Decimal("12")})
         self.assertEqual(with_unit, ["12.00"])
+
+    def test_markdown_marks_around_a_figure_or_its_unit_do_not_hide_the_unit(self):
+        amounts, labels = self.m.card_figures(approval())
+        for text in ("预计 **12** 积分", "预计 `12` 积分", "预计 12**积分**", "预计 _12_ 积分", "预计 **12 积分**"):
+            self.assertEqual(self.m.figures_in(text, amounts, labels), (["12"], []), text)
+        self.assertEqual(self.m.figures_in("画 **12** 张图", amounts, labels), ([], ["12"]))
+        # A mark between two digits is not dropped: 1*2 is not the figure 12.
+        self.assertEqual(self.m.figures_in("画 1*2 张图", amounts, labels), ([], ["2"]))
+        self.assertEqual(self.m.figures_in("画 1**2 张图", amounts, labels), ([], ["2"]))
+        # A mark between a figure and an ASCII word does not glue them into one word that hides the figure.
+        self.assertEqual(self.m.figures_in("a total of **12**credits", {Decimal("12")}), (["12"], []))
+        self.assertEqual(self.m.figures_in("v`12`", {Decimal("12")}), ([], ["12"]))
+        # An underscore inside a word is not Markdown: seed_12 is an identifier, not the figure 12.
+        self.assertEqual(self.m.figures_in("seed_12 credits", {Decimal("12")}), ([], []))
 
     def test_a_thousands_separator_keeps_one_figure(self):
         with_unit, bare = self.m.figures_in("a total of 1,200 credits", {Decimal("1200"), Decimal("200")})
@@ -344,6 +359,7 @@ class FakeLive:
         self.sent, self.decisions = [], []
         self._messages, self._tasks, self._cards, self._approvals = [], [], [], []
         self.deny_answer = {}
+        self.reply = {"role": "assistant", "content": "ok"}
 
     def new_session(self, title="", approval="auto"):
         self.approval = approval
@@ -365,7 +381,7 @@ class FakeLive:
         return 202, {}
 
     def wait_reply(self, session, timeout=None):
-        return {"role": "assistant", "content": "ok"}
+        return self.reply
 
     def turn_finished(self, session, probe=3):
         return True
@@ -388,6 +404,8 @@ class FakeLive:
             next(m for m in self._messages if m.get("id") == "a1")["content"] += self.deny_answer["append"]
         if not approve and self.deny_answer.get("post"):
             self._messages.append(assistant(self.deny_answer["post"], message_id="pa_" + request_id))
+        if not approve and self.deny_answer.get("new_message"):  # the Agent's own message after the denial, e.g. a new card
+            self._messages.append(self.deny_answer["new_message"])
         return 200, {"message_id": "pa_" + request_id}
 
 
@@ -545,6 +563,46 @@ class RunnerTests(unittest.TestCase):
         report, samples = FakeReport(), []
         self.m.run_denied(live, report, "tag", {}, samples)
         self.assertFalse(self.verdicts(report.items)["a reply reached the session after the denial"])
+
+
+    def test_denied_collects_the_titles_of_a_direction_card_opened_after_the_denial(self):
+        turn = {"messages": [assistant("在等你批准。", message_id="a1")], "approvals": [approval("r1")]}
+        live = FakeLive([turn])
+        live.deny_answer.update({"post": "已拒绝：这一步没有执行。", "new_message": assistant(
+            "那就先减面再来吧。", [call("ask_choice", kind="next_step", options=[{"label": "先减面"}, {"label": "换模型"}])],
+            message_id="a2")})
+        report, samples = FakeReport(), []
+        self.m.run_denied(live, report, "tag", {}, samples)
+        self.assertEqual(samples[0]["agent_facts"]["repeated_labels"], ["先减面"])
+        self.assertFalse(self.verdicts(report.items)["the Agent's reply after the denial repeats no option title"])
+        self.assertTrue(samples[0]["direction_card"])
+
+    def test_denied_collects_the_titles_of_a_direction_card_opened_late_during_the_quiet_wait(self):
+        turn = {"messages": [assistant("在等你批准。", message_id="a1")], "approvals": [approval("r1")]}
+        live = FakeLive([turn])
+        live.deny_answer["post"] = "已拒绝：这一步没有执行。"
+        late = assistant("那就先减面再来吧。", [call("ask_choice", kind="next_step", options=[{"label": "先减面"}, {"label": "换模型"}])],
+                         message_id="a2")
+        report, samples = FakeReport(), []
+        def arrive(*_):  # the late card arrives once, during the wait
+            if late not in live._messages:
+                live._messages.append(late)
+
+        with mock.patch.object(self.m.time, "sleep", side_effect=arrive):
+            self.m.run_denied(live, report, "tag", {}, samples)
+        self.assertEqual(samples[0]["agent_facts"]["repeated_labels"], ["先减面"])
+        self.assertFalse(self.verdicts(report.items)["the Agent's reply after the denial repeats no option title"])
+
+    def test_denied_fails_and_judges_nothing_when_the_turn_after_the_denial_never_finishes(self):
+        turn = {"messages": [assistant("在等你批准。", message_id="a1")], "approvals": [approval("r1")]}
+        live = FakeLive([turn])
+        live.reply = None  # wait_reply timed out
+        live.deny_answer["post"] = "已拒绝：这一步没有执行。"
+        report, samples = FakeReport(), []
+        self.m.run_denied(live, report, "tag", {}, samples)
+        self.assertEqual(self.verdicts(report.items), {"the denial was accepted": True,
+                                                       "the turn after the denial finished with a reply": False})
+        self.assertEqual(samples, [])
 
 
 class GateTests(unittest.TestCase):
