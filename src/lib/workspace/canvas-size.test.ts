@@ -45,6 +45,23 @@ describe('the canvas is a ratio (#653)', () => {
     expect(outputPixels([], {}, ratioPixels)).toBeNull();
   });
 
+  // #1137: canvases saved at the retired Gemini 3 Pro's native pixels are still read as their ratio. The Schema keeps
+  // that table under a key that is no Offering parameter, so it only identifies canvases and never picks a size.
+  it('reads the retired Gemini 3 Pro pixels as their ratio while image_size stays the official table', () => {
+    expect(Object.keys(artboard.ratio_pixel_tiers).sort()).toEqual(['image_size', 'retired_gemini_3_pro_image_size']);
+    const official = artboard.ratio_pixel_tiers.image_size as Record<string, Record<string, unknown>>;
+    expect(Object.keys(official)).toEqual(['1K', '2K', '4K']);
+    for (const table of Object.values(official)) expect(Object.keys(table)).toHaveLength(10);
+    expect(canvasShapeOf({ width: 5504, height: 3072 }, ratioPixels).label).toBe('16:9');
+    expect(canvasShapeOf({ width: 3072, height: 5504 }, ratioPixels).label).toBe('9:16');
+    expect(canvasShapeOf({ width: 3584, height: 4800 }, ratioPixels).label).toBe('3:4');
+    expect(canvasShapeOf({ width: 1584, height: 672 }, ratioPixels).label).toBe('21:9');
+    expect(canvasShapeOf({ width: 5440, height: 3060 }, ratioPixels).label).toBe('16:9');
+    // The output size of a ratio comes from the tier table of the parameter the model has, never the retired one.
+    expect(outputPixels([bananaParam, { name: 'image_size', label: 'size', type: 'select' } as unknown as ParamSchema], { aspect_ratio: '16:9', image_size: '4K' }, ratioPixels))
+      .toEqual({ width: 5440, height: 3060 });
+  });
+
   it('starts a new canvas at the Schema default, 1:1, whatever the model', () => {
     const initial = initialCanvasPixels(artboard);
     expect(initial).toEqual({ width: artboard.default_width, height: artboard.default_height });

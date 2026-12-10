@@ -245,6 +245,62 @@ func TestNanoBanana3OutputResolutionsAreTheLowestAreaOfTheArtboardTiers(t *testi
 	}
 }
 
+// #1137: a canvas saved at the retired Gemini 3 Pro's native pixels (5504x3072
+// for 16:9 at 4K, 27 sizes in all) is still read as its ratio. The Schema keeps
+// that table under a key that is no Offering parameter, so it only takes part
+// in reading canvas pixels as a ratio and never in choosing an output size;
+// Nano Banana 3's image_size stays the official table of three tiers and ten
+// ratios, and no pixel size is claimed by two different ratios.
+func TestRetiredGemini3ProPixelsOnlyIdentifyOldCanvases(t *testing.T) {
+	product := meshy329Catalog(t)
+	tables := product.Application().Canvas.Frontend.Artboard.RatioPixelTiers
+	const retired = "retired_gemini_3_pro_image_size"
+	for _, listed := range product.List("") {
+		for _, parameter := range listed.Parameters {
+			if parameter.Name == retired {
+				t.Fatalf("%s has a parameter named %s, so the retired table would choose output sizes", listed.ID, retired)
+			}
+		}
+	}
+	for _, name := range []string{"image_size", retired} {
+		if len(tables[name]) != 3 {
+			t.Fatalf("%s tiers = %d, want 1K, 2K and 4K", name, len(tables[name]))
+		}
+		for tier, ratios := range tables[name] {
+			if len(ratios) != 10 {
+				t.Fatalf("%s.%s ratios = %d, want 10", name, tier, len(ratios))
+			}
+		}
+	}
+	if len(tables) != 2 {
+		t.Fatalf("ratio_pixel_tiers keys = %d, want image_size and %s", len(tables), retired)
+	}
+	if got := tables["image_size"]["4K"]["16:9"]; got.Width != 5440 || got.Height != 3060 {
+		t.Fatalf("image_size 4K 16:9 = %+v, want the official Nano Banana 3 5440x3060", got)
+	}
+	if got := tables[retired]["4K"]["16:9"]; got.Width != 5504 || got.Height != 3072 {
+		t.Fatalf("%s 4K 16:9 = %+v, want the retired Pro's 5504x3072", retired, got)
+	}
+	// Reading a size as a ratio must be unambiguous: one pixel size is one
+	// ratio in every table (the 1:1 squares are shared and agree).
+	owner := map[catalog.CanvasPixelSize]string{}
+	for name, table := range tables {
+		for _, ratios := range table {
+			for ratio, size := range ratios {
+				if previous, taken := owner[size]; taken && previous != ratio {
+					t.Fatalf("%s: %dx%d is %s here and %s in another table", name, size.Width, size.Height, ratio, previous)
+				}
+				owner[size] = ratio
+			}
+		}
+	}
+	for ratio, size := range product.Application().Canvas.Frontend.Artboard.RatioPixels {
+		if previous, taken := owner[size]; taken && previous != ratio {
+			t.Fatalf("ratio_pixels: %dx%d is %s here and %s in a tier table", size.Width, size.Height, ratio, previous)
+		}
+	}
+}
+
 // Without its tier declaration the first recommendation could not be shown to
 // reach the purpose's minimum short edge, and the Schema refuses to load.
 func TestNanoBanana3OutputResolutionsAreRequired(t *testing.T) {
