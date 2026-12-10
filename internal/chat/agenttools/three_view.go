@@ -149,12 +149,7 @@ func (e *Executor) createThreeView(ctx context.Context, command chat.ToolCommand
 		if subjectRefusal != "" {
 			return chat.ToolResult{AgentContent: subjectRefusal, NoSubmission: true}, nil
 		}
-		// The model chosen for this tool's own domain, whichever workspace is in view.
-		toolDomain := command.Options.CreativeDomain
-		if len(command.Tool.Execution.Domains) == 1 {
-			toolDomain = command.Tool.Execution.Domains[0]
-		}
-		selected := e.threeViewModel(command, toolDomain)
+		selected, _ := e.threeViewModel(command)
 		if selected.ID == "" {
 			return chat.ToolResult{AgentContent: e.threeView.Messages.ModelUnavailable, NoSubmission: true, Failed: true}, nil
 		}
@@ -735,28 +730,73 @@ func (e *Executor) threeViewRecipeKnown(recipeID string) bool {
 
 // threeViewModel is the model of a new group: the shared four-layer choice the
 // generation tool makes for refine_image (#409), and the person's explicit pick
-// for this tool's domain when no generation executor is wired.
-func (e *Executor) threeViewModel(command chat.ToolCommand, toolDomain string) generation.Offering {
+// for this tool's domain when no generation executor is wired. The second
+// result is the model line the finished group adds to the reply (#810, #1104):
+// the same choice the generation tool reports for its own steps, nil when no
+// Offering was chosen.
+func (e *Executor) threeViewModel(command chat.ToolCommand) (generation.Offering, *chat.ModelUse) {
 	if chooser, ok := e.generate.(interface {
-		ChooseThreeViewModel(chat.ToolCommand) (generation.Offering, string)
+		ChooseThreeViewModel(chat.ToolCommand) (generation.Offering, *chat.ModelUse)
 	}); ok {
-		selected, _ := chooser.ChooseThreeViewModel(command)
-		return selected
+		return chooser.ChooseThreeViewModel(command)
 	}
 	if e.skillOfferings == nil {
-		return generation.Offering{}
+		return generation.Offering{}, nil
 	}
+	toolDomain := threeViewToolDomain(command)
 	model := command.Options.ModelFor(toolDomain)
 	if model == "" {
-		return generation.Offering{}
+		return generation.Offering{}, nil
 	}
 	for _, offering := range e.skillOfferings.Offerings(generation.ImageToImage) {
 		if offering.Enabled && e.skillOfferings.OfferingAvailable(offering.ID) &&
 			(model == offering.ModelID || model == string(offering.ID)) {
-			return offering
+			return offering, &chat.ModelUse{Model: threeViewModelName(offering), Source: "user"}
 		}
 	}
-	return generation.Offering{}
+	return generation.Offering{}, nil
+}
+
+// threeViewToolDomain is the workspace domain the tool's own model is chosen
+// for, whichever workspace is in view.
+func threeViewToolDomain(command chat.ToolCommand) string {
+	if len(command.Tool.Execution.Domains) == 1 {
+		return command.Tool.Execution.Domains[0]
+	}
+	return command.Options.CreativeDomain
+}
+
+func threeViewModelName(offering generation.Offering) string {
+	if offering.ModelName != "" {
+		return offering.ModelName
+	}
+	return offering.ModelID
+}
+
+// threeViewModelUse is the model line of a run's finished views: the model the
+// run froze when it was created, with the choice the same turn's frozen options
+// make again (the turn's options are frozen, so a replay resolves the model the
+// first call did). A run whose frozen Offering is not what the choice gives now
+// (the Catalog changed in between) says nothing rather than a wrong basis.
+func (e *Executor) threeViewModelUse(command chat.ToolCommand, run skillrun.Run) *chat.ModelUse {
+	selected, use := e.threeViewModel(command)
+	if use == nil || selected.ID != run.SelectedOfferingID {
+		return nil
+	}
+	return use
+}
+
+// threeViewGenerated reports whether the group holds a view the run's model
+// generated. A paused continuation never fills Completed (only a complete group
+// does), so a pause reads the group's own slots: a finished view whose picture
+// is the generated one, not a person's replacement.
+func threeViewGenerated(group threeview.Group) bool {
+	for _, slot := range group.Slots {
+		if slot.Status == threeview.Succeeded && slot.TaskID != "" && slot.OutputAssetID != "" && !slot.Replaced {
+			return true
+		}
+	}
+	return false
 }
 
 func threeViewHarnessBinding(command chat.ToolCommand) harness.Binding {
@@ -1010,14 +1050,26 @@ func (e *Executor) continueThreeView(ctx context.Context, command chat.ToolComma
 				"{reason}", reason).Replace(template)
 		}
 		// A view that kept failing its consistency check is a failure; the
-		// other pauses wait for the person or for a later step (#832).
-		return chat.ToolResult{AgentContent: content, Pictures: pictures,
-			Failed: result.Reason == threeview.ReasonConsistencyExhausted}, nil
+		// other pauses wait for the person or for a later step (#832). The views
+		// a pause leaves delivered ran on the run's model, which the reply's
+		// closing line names (#1104).
+		failed := result.Reason == threeview.ReasonConsistencyExhausted
+		var modelUse *chat.ModelUse
+		if !failed && threeViewGenerated(result.Group) {
+			modelUse = e.threeViewModelUse(command, run)
+		}
+		return chat.ToolResult{AgentContent: content, Pictures: pictures, Failed: failed, ModelUse: modelUse}, nil
 	}
 	content := strings.NewReplacer("{run}", run.ID, "{views}", e.threeViewViewLabels(result),
 		"{group}", run.ID, "{model_source}", e.threeView.ModelSourceStepKey,
 		"{checklist}", e.threeViewChecklist(result)).Replace(messages.AgentCompleted)
-	return chat.ToolResult{AgentContent: content, Pictures: pictures}, nil
+	// A group whose every view the person replaced with a picture of their own
+	// ran on no model, so it names none (#1104).
+	var modelUse *chat.ModelUse
+	if threeViewGenerated(result.Group) {
+		modelUse = e.threeViewModelUse(command, run)
+	}
+	return chat.ToolResult{AgentContent: content, Pictures: pictures, ModelUse: modelUse}, nil
 }
 
 // fillThreeViewReasons fills {reasons} in a continuation reason's own text. A

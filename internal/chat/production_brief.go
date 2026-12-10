@@ -796,7 +796,7 @@ func (service *Service) choiceOptionStep(kind catalog.ChatChoiceKindSchema, opti
 	if chosen.Capability == "" || service.productionPlans == nil {
 		return invalid(fmt.Sprintf("step %s has no server credit estimate", chosen.Tool))
 	}
-	offering, _, refusal := service.productionPlans.stepOffering(command, chosen.Capability, "")
+	offering, _, refusal := service.productionPlans.stepOffering(command, chosen.Capability, "", service.choiceStepMaskTools[chosen.Tool])
 	if refusal != "" {
 		return invalid(refusal)
 	}

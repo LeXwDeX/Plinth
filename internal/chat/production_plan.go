@@ -694,15 +694,28 @@ func unitAmountsText(amounts []budget.Amount) string {
 // capability's other shapes (a face-count variant of a remesh, say) are the
 // step planner's to choose and are not this model decision. The third result
 // is the Agent-facing refusal; it is empty when a model was resolved.
-func (policy *ProductionPlanPolicy) stepOffering(command ToolCommand, capability, pinned string) (generation.Offering, bool, string) {
-	return policy.stepOfferingFor(command, capability, pinned, "")
+//
+// toolBindsMask is the step tool's selection_mask declaration (#1104): a step
+// whose tool ignores the frozen selection mask (create_concept_sketch) is
+// quoted without the mask test, as the tool runs it.
+func (policy *ProductionPlanPolicy) stepOffering(command ToolCommand, capability, pinned string, toolBindsMask bool) (generation.Offering, bool, string) {
+	return policy.quoteStep(command, capability, pinned, "", toolBindsMask, true)
 }
 
 // stepOfferingFor is stepOffering for a step that follows a model of
 // sourceProvider (#839): a declared step with no named, locked or recommended
 // model defaults to that provider's service when it has one, which is what
-// the processing tools run and so what the plan quotes.
+// the processing tools run and so what the plan quotes. A step that names no
+// tool is quoted as refine_image would run an edit of the masked picture: an
+// image-to-image step binds the mask, a text-to-image step does not
+// (planStepMaskBinding). That narrows the recommendation and default layers
+// only: a lock or named model that cannot bind the mask is quoted as it is,
+// because another tool may run the step (quoteStep, #1115).
 func (policy *ProductionPlanPolicy) stepOfferingFor(command ToolCommand, capability, pinned, sourceProvider string) (generation.Offering, bool, string) {
+	return policy.quoteStep(command, capability, pinned, sourceProvider, true, false)
+}
+
+func (policy *ProductionPlanPolicy) quoteStep(command ToolCommand, capability, pinned, sourceProvider string, toolBindsMask, toolNamed bool) (generation.Offering, bool, string) {
 	candidates := policy.availableOfferings(capability)
 	if len(candidates) == 0 {
 		return generation.Offering{}, false, planUnavailableRefusal(capability)
@@ -715,16 +728,38 @@ func (policy *ProductionPlanPolicy) stepOfferingFor(command ToolCommand, capabil
 	}
 	profile, recommended := policy.purposeRecommendation(command, capability, domain)
 	lock := policy.planModelLock(command, capability, domain)
-	resolution := ResolveModel(ModelRequest{
-		Candidates:  candidates,
-		Lock:        lock,
-		Named:       strings.TrimSpace(pinned),
-		Recommended: recommended,
-		Profile:     profile.ID,
-		Reason:      profile.Reason,
-		Fits:        planStepFits(command, domain),
-		Default:     policy.sourceProviderDefault(capability, sourceProvider),
-	})
+	// The mask tests apply to a tool that binds the frozen mask; one that
+	// ignores it runs on any model (#1104).
+	var fits, supportsMask func(generation.Offering) bool
+	if toolBindsMask {
+		fits = planStepFits(command, domain)
+		// The execution passes the frozen mask's test as SupportsMask too, which
+		// is what the default layer filters by (#1104).
+		supportsMask = planStepMaskBinding(command, domain, capability, toolNamed)
+	}
+	request := ModelRequest{
+		Candidates:   candidates,
+		Lock:         lock,
+		Named:        strings.TrimSpace(pinned),
+		Recommended:  recommended,
+		Profile:      profile.ID,
+		Reason:       profile.Reason,
+		Fits:         fits,
+		SupportsMask: supportsMask,
+		Default:      policy.sourceProviderDefault(capability, sourceProvider),
+	}
+	resolution := ResolveModel(request)
+	if resolution.Conflict != nil && resolution.Conflict.Kind == ModelConflictInput && !toolNamed && supportsMask != nil {
+		// A step that names no tool is not necessarily run by refine_image:
+		// create_three_view and create_concept_sketch do not bind the mask, and
+		// run on the person's lock or the named model (#1115). So the mask test
+		// narrows the recommendation and default layers (the quote lands where
+		// refine_image would run) but does not refuse the proposal: the step is
+		// quoted as before the mask test, and refine_image refuses the model at
+		// execution with the reason (#244), which the person can change in one step.
+		request.SupportsMask = nil
+		resolution = ResolveModel(request)
+	}
 	if resolution.Conflict != nil {
 		return generation.Offering{}, false, planModelRefusal(capability, domain, lock, pinned, resolution.Conflict)
 	}
@@ -742,6 +777,31 @@ func planStepFits(command ToolCommand, domain string) func(generation.Offering) 
 		return nil
 	}
 	return OfferingBindsMask
+}
+
+// planStepMaskBinding is the mask test of a step the executor runs through a
+// tool that binds the turn's frozen selection mask (refine_image: the image
+// generation capabilities, not background removal), so the quote resolves with
+// the same SupportsMask the execution does (#1104). A mask is all-or-nothing:
+// the lock, the Agent's model and the default layer then skip or refuse an
+// Offering that cannot bind it, instead of quoting a unit the step will not run
+// on. Nil when the turn has no mask or the step does not bind one.
+//
+// A text-to-image step binds the mask only when it names refine_image (a
+// direction card's step.tool): a plan step that names no tool and makes a new
+// picture is not an edit of the masked one, and no text-to-image Offering need
+// bind a mask, so quoting it with the mask test would refuse the whole plan on
+// a canvas turn while create_concept_sketch would run the step (#1104 review).
+func planStepMaskBinding(command ToolCommand, domain, capability string, toolNamed bool) func(generation.Offering) bool {
+	switch generation.Capability(capability) {
+	case generation.ImageToImage:
+		return planStepFits(command, domain)
+	case generation.TextToImage:
+		if toolNamed {
+			return planStepFits(command, domain)
+		}
+	}
+	return nil
 }
 
 // followsSourceProvider reports a capability whose service follows the
@@ -846,8 +906,15 @@ func planModelRefusal(capability, domain, lock, pinned string, conflict *ModelCo
 		return "the person locked the " + domainLabel(domain) + " model to " + lock +
 			"; step " + capability + " must use it, not " + pinned
 	case ModelConflictInput:
+		// The plan passes no views and no pin, so an input conflict is always
+		// the turn's frozen selection mask (planStepMaskBinding, #1104). Only a
+		// step that names refine_image reaches it: a step naming no tool is
+		// quoted again without the mask test (quoteStep, #1115).
+		if conflict.Named == "" {
+			return "step " + capability + " has no available offering that can bind this turn's selection mask"
+		}
 		return "step " + capability + " cannot run the model the person or the call named (" +
-			conflict.Named + "): it cannot take this step's input"
+			conflict.Named + "): it cannot bind this turn's selection mask"
 	case ModelConflictUnavailable:
 		if conflict.Layer == ModelSourcePlan {
 			return "step " + capability + " pins offering " + conflict.Named + ", which is not available"

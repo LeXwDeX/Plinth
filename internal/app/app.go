@@ -557,7 +557,8 @@ func newWithDependencies(config Config, logger *slog.Logger, overrides assemblyO
 		ConceptDirections:     applicationSchema.Chat.ConceptDirections,
 		ChoiceTargetArguments: chatToolArgumentNames(applicationSchema.Chat.Tools),
 		// A direction card option names the one paid step it runs (#549).
-		ChoiceStepTools: choiceStepTools(applicationSchema.Chat.Tools),
+		ChoiceStepTools:     choiceStepTools(applicationSchema.Chat.Tools),
+		ChoiceStepMaskTools: choiceStepMaskTools(applicationSchema.Chat.Tools),
 		// A direction card option may switch the session to one of these
 		// functions (#374).
 		HarnessOperations: applicationSchema.Chat.Harness.Operations,
@@ -3049,6 +3050,19 @@ func choiceStepTools(tools []catalog.ChatToolSchema) map[string][]string {
 		steps[tool.Name] = capabilities
 	}
 	return steps
+}
+
+// choiceStepMaskTools are the tools whose selection_mask declaration binds the
+// frozen selection mask of a canvas turn, so a step they run is quoted on a
+// model that binds it; any other tool ignores the mask (#1104).
+func choiceStepMaskTools(tools []catalog.ChatToolSchema) map[string]bool {
+	bound := map[string]bool{}
+	for _, tool := range tools {
+		if tool.SelectionMask == "bind" {
+			bound[tool.Name] = true
+		}
+	}
+	return bound
 }
 
 func chatToolArgumentNames(tools []catalog.ChatToolSchema) map[string][]string {

@@ -399,6 +399,11 @@ type ServiceConfig struct {
 	// direction-card option can only name one step the server can run (#549).
 	// Nil accepts no step.
 	ChoiceStepTools map[string][]string
+	// ChoiceStepMaskTools are the ChoiceStepTools whose selection_mask is
+	// "bind": a step of such a tool is quoted with the turn's frozen selection
+	// mask. A tool not listed ignores the mask, so its step is quoted on any
+	// model, as the execution runs it (#1104).
+	ChoiceStepMaskTools map[string]bool
 	// HarnessOperations are the function operations of
 	// application.chat.harness. A choice option's switch_operation action may
 	// only name one of them that is wired, available and enabled in the
@@ -484,6 +489,7 @@ type Service struct {
 	conceptDirections     catalog.ChatConceptDirectionsSchema
 	choiceTargetArguments map[string]map[string]bool
 	choiceStepTools       map[string][]string
+	choiceStepMaskTools   map[string]bool
 	harnessOperations     []catalog.HarnessOperationSchema
 
 	harnessSnapshotResolver HarnessSnapshotResolver
@@ -658,6 +664,7 @@ func NewService(config ServiceConfig) (*Service, error) {
 		conceptDirections:          config.ConceptDirections,
 		choiceTargetArguments:      choiceTargetArgumentIndex(config.ChoiceTargetArguments),
 		choiceStepTools:            config.ChoiceStepTools,
+		choiceStepMaskTools:        config.ChoiceStepMaskTools,
 		harnessOperations:          config.HarnessOperations,
 		models:                     config.Models,
 		visualAnchors:              config.VisualAnchors,
