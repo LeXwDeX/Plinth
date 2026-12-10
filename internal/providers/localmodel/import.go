@@ -5,10 +5,15 @@ import (
 	"context"
 	"encoding/json"
 	"errors"
+	"fmt"
+	"log/slog"
 	"path/filepath"
+	"runtime"
+	"runtime/debug"
 	"strings"
 
 	"github.com/LeXwDeX/Plinth/internal/assets/modelimport"
+	"github.com/LeXwDeX/Plinth/internal/assets/modelinput"
 	"github.com/LeXwDeX/Plinth/internal/generation"
 	"github.com/LeXwDeX/Plinth/internal/schema"
 )
@@ -68,6 +73,33 @@ func importAsset(request generation.InputValidationRequest, c contract) (generat
 	return asset, format, nil
 }
 
+// convertGuarded runs the converter and turns a panic into the "corrupt"
+// refusal of this file (#1103). The converters read a person's bytes, so a
+// shape one of them did not foresee must end the Task here, at once and not
+// retryable. Left to the scheduler's recover the step would be taken again at
+// every lease expiry: this Offering is idempotent, so the same file would be
+// converted over and over and the Task would stay RUNNING. The panic is a
+// converter defect, not something the person did: it is logged with its stack
+// and the Task ID, because the Task's failure keeps only the Schema reason.
+func convertGuarded(ctx context.Context, task generation.TaskID, format modelimport.Format, raw []byte, policy modelinput.Policy, budget modelimport.Budget) (result modelimport.Result, err error) {
+	defer func() {
+		if recovered := recover(); recovered != nil {
+			// A runtime error's text is the Go runtime's own (bounds, nil, sizes);
+			// any other panic value may carry the file's bytes, so only its type
+			// is recorded: logs never hold upload content.
+			summary := fmt.Sprintf("%T", recovered)
+			if runtimeErr, ok := recovered.(runtime.Error); ok {
+				summary = runtimeErr.Error()
+			}
+			slog.Error("本地模型导入转换器 panic，按 corrupt 拒绝",
+				"task_id", string(task), "format", format.ID, "panic", summary, "stack", string(debug.Stack()))
+			result = modelimport.Result{}
+			err = &modelimport.Refusal{Reason: "corrupt", Cause: fmt.Errorf("converter panic: %s", summary)}
+		}
+	}()
+	return format.Convert(ctx, raw, policy, budget)
+}
+
 // importFailure keeps the concrete reason of a refused import in the Task's
 // public failure: the Schema message key and its one argument, never prose
 // built here. Retrying the same bytes cannot change the verdict; only a local
@@ -119,7 +151,7 @@ func (a *Adapter) startImport(ctx context.Context, request generation.StartReque
 	if err := format.Sniff(head, int64(len(raw))); err != nil {
 		return generation.Observation{}, importFailure(err)
 	}
-	converted, err := format.Convert(ctx, raw, c.policy, modelimport.Budget{
+	converted, err := convertGuarded(ctx, request.TaskID, format, raw, c.policy, modelimport.Budget{
 		MaxWork: c.options.MaxWork, MaxTextLine: c.options.MaxTextLineBytes, MaxFaceVertices: c.options.MaxFaceVertices,
 		MaxPLYHeaderItems: c.options.MaxPLYHeaderItems, MaxSkinSets: c.options.MaxSkinSets, MaxFBXMemoryPages: c.options.MaxFBXMemoryPages,
 	})

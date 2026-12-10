@@ -398,7 +398,7 @@ func (r *reader) primitive(p gPrimitive, skin *skinPose) (primitive, bool, error
 	}
 	// The vertex limit is checked on the declared count before the accessor is
 	// decoded, so an over-limit primitive never allocates its positions.
-	if positionIndex >= 0 && positionIndex < len(r.doc.Accessors) && r.vertices+int64(r.doc.Accessors[positionIndex].Count) > r.policy.Limits.MaxVertices {
+	if positionIndex >= 0 && positionIndex < len(r.doc.Accessors) && int64(r.doc.Accessors[positionIndex].Count) > r.policy.Limits.MaxVertices-r.vertices {
 		return primitive{}, false, refuse("limit_geometry", "", nil)
 	}
 	raw, err := r.accessor(positionIndex)

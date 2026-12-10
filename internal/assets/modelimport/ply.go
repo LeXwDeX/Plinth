@@ -167,11 +167,51 @@ func (r *plyReader) backedRows(element plyElement, indexItems int) int64 {
 	return int64(max(len(r.data)-r.pos, 0)+1) / smallest
 }
 
+// plyHeaderEnd finds the line that is exactly "end_header" (blanks around it
+// and the line break, LF, CRLF or CR, are allowed). A comment, an obj_info or a
+// texture file name that merely contains the text does not end the header. It
+// returns the offset where that line starts and the offset where the data
+// starts, or -1 when the header never ends. Only the occurrences of the text
+// are examined, so a file of nothing but line breaks costs one search, not one
+// step per line.
+func plyHeaderEnd(raw []byte) (lineStart, dataStart int) {
+	marker := []byte("end_header")
+	for from := 0; from < len(raw); {
+		found := bytes.Index(raw[from:], marker)
+		if found < 0 {
+			return -1, -1
+		}
+		at := from + found
+		start := at
+		for start > 0 && isSpace(raw[start-1]) {
+			start--
+		}
+		stop := at + len(marker)
+		for stop < len(raw) && isSpace(raw[stop]) {
+			stop++
+		}
+		if (start == 0 || raw[start-1] == '\n' || raw[start-1] == '\r') &&
+			(stop == len(raw) || raw[stop] == '\n' || raw[stop] == '\r') {
+			next := stop
+			if next < len(raw) {
+				// CRLF is one line break.
+				if raw[next] == '\r' && next+1 < len(raw) && raw[next+1] == '\n' {
+					next++
+				}
+				next++
+			}
+			return start, next
+		}
+		from = at + 1
+	}
+	return -1, -1
+}
+
 func parsePLYHeader(raw []byte, budget Budget) ([]plyElement, plyReader, bool, error) {
 	var reader plyReader
 	var elements []plyElement
 	external := false
-	end := bytes.Index(raw, []byte("end_header"))
+	end, body := plyHeaderEnd(raw)
 	if end < 0 {
 		return nil, reader, false, refuse("corrupt", "", nil)
 	}
@@ -180,14 +220,6 @@ func parsePLYHeader(raw []byte, budget Budget) ([]plyElement, plyReader, bool, e
 	// are adjustable (#1029), so a well-formed file can be over them.
 	if int64(end) > budget.MaxTextLine {
 		return nil, reader, false, refuse("limit_work", "", nil)
-	}
-	body := end + len("end_header")
-	// The data starts after the header's own line break (LF or CRLF).
-	if body < len(raw) && raw[body] == '\r' {
-		body++
-	}
-	if body < len(raw) && raw[body] == '\n' {
-		body++
 	}
 	var fields [][]byte
 	formatSeen := false
