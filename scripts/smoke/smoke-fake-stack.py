@@ -246,6 +246,8 @@ IMAGE_OFFERINGS = {
     "meshy": ("meshy/nano-banana-pro/text-to-image", "meshy/nano-banana-pro/image-to-image"),
     "openai": ("openai/gpt-image-2/text-to-image", "openai/gpt-image-2/image-to-image"),
     "gemini": ("gemini/gemini-3-pro-image/text-to-image", "gemini/gemini-3-pro-image/image-to-image"),
+    # Nano Banana 3 rides the native generateContent connection (GEMINI_NATIVE_BASE_URL, #1119).
+    "gemini-native": ("gemini/gemini-nano-banana-3/text-to-image", "gemini/gemini-nano-banana-3/image-to-image"),
     "jimeng": ("jimeng/seedream-5-5/text-to-image", "jimeng/seedream-5-5/image-to-image"),  # 4.5 was retired for 5.5 (#840)
 }
 MATTING = "matting/default/background-removal"

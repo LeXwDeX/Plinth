@@ -11586,7 +11586,8 @@
           "openai/gpt-image-2/image-to-image": {"quality": "low", "size": "1024x1024", "n": 1},
           "openai/gpt-image-2.5-sunburst/text-to-image": {"quality": "low", "size": "1024x1024", "n": 1},
           "openai/gpt-image-2.5-sunburst/image-to-image": {"quality": "low", "size": "1024x1024", "n": 1},
-          "gemini/gemini-3-pro-image/text-to-image": {"image_size": "1K"}
+          "gemini/gemini-3-pro-image/text-to-image": {"image_size": "1K"},
+          "gemini/gemini-nano-banana-3/text-to-image": {"image_size": "1K"}
         }
       },
       "session_parameters": {
@@ -23114,7 +23115,7 @@
             "Nano Banana 3 (高效率)": "Nano Banana 3 (High efficiency)",
             "Google Gemini Nano Banana 3 模型页（官方）": "Google Gemini Nano Banana 3 model page (official)",
             "Google Gemini image generation（官方契约：generateContent、imageConfig、像素表与按图计价）": "Google Gemini image generation (official contract: generateContent, imageConfig, pixel table and per-image pricing)",
-            "按档位计价，1K 每张约 0.0336 美元（官方 2026-12-10），成本可预期，适合大批量出图与多轮迭代。": "Priced per image by size tier, about 0.0336 US dollars per 1K image (official, 2026-12-10): predictable cost, suited to bulk generation and many iterations.",
+            "按档位计价，1K 每张约 0.0336 美元（官方 2026-12-10），成本可预期；本平台默认 4K 档，单价高于 1K，大批量出图与多轮迭代时可改用 1K。": "Priced per image by size tier, about 0.0336 US dollars per 1K image (official, 2026-12-10): predictable cost. The platform defaults to the 4K tier, which costs more per image than 1K; switch to 1K for bulk generation and many iterations.",
             "可混合最多 14 张参考图生成同一张结果。": "Up to 14 reference images can be mixed into one result.",
             "不能输出透明通道：本平台按默认输出（不透明图）调用，提示词里写透明背景只会画出灰白棋盘格或纯色底；要透明底请先出纯色底，再去背景。": "Cannot output a transparent channel: the platform calls it with the default (opaque) output, so a transparent background in the prompt only draws a grey-and-white checkerboard or a solid fill; for a transparent background, generate on a solid colour first, then remove the background.",
             "本平台只开放 1K、2K、4K 三档与 10 种宽高比，官方的 8K 以及 1:4、4:1、1:8、8:1 暂未开放。": "The platform offers only the 1K, 2K and 4K tiers and 10 aspect ratios; the official 8K tier and the 1:4, 4:1, 1:8 and 8:1 ratios are not offered yet.",
@@ -27604,7 +27605,7 @@
       "model_name": "Nano Banana 3 (高效率)",
       "knowledge": {
         "strengths": [
-          "按档位计价，1K 每张约 0.0336 美元（官方 2026-12-10），成本可预期，适合大批量出图与多轮迭代。"
+          "按档位计价，1K 每张约 0.0336 美元（官方 2026-12-10），成本可预期；本平台默认 4K 档，单价高于 1K，大批量出图与多轮迭代时可改用 1K。"
         ],
         "weaknesses": [
           "不能输出透明通道：本平台按默认输出（不透明图）调用，提示词里写透明背景只会画出灰白棋盘格或纯色底；要透明底请先出纯色底，再去背景。"
@@ -27805,7 +27806,7 @@
       "model_name": "Nano Banana 3 (高效率)",
       "knowledge": {
         "strengths": [
-          "按档位计价，1K 每张约 0.0336 美元（官方 2026-12-10），成本可预期，适合大批量出图与多轮迭代。",
+          "按档位计价，1K 每张约 0.0336 美元（官方 2026-12-10），成本可预期；本平台默认 4K 档，单价高于 1K，大批量出图与多轮迭代时可改用 1K。",
           "可混合最多 14 张参考图生成同一张结果。"
         ],
         "weaknesses": [
