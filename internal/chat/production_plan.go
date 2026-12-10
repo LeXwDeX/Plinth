@@ -694,15 +694,25 @@ func unitAmountsText(amounts []budget.Amount) string {
 // capability's other shapes (a face-count variant of a remesh, say) are the
 // step planner's to choose and are not this model decision. The third result
 // is the Agent-facing refusal; it is empty when a model was resolved.
-func (policy *ProductionPlanPolicy) stepOffering(command ToolCommand, capability, pinned string) (generation.Offering, bool, string) {
-	return policy.stepOfferingFor(command, capability, pinned, "")
+//
+// toolBindsMask is the step tool's selection_mask declaration (#1104): a step
+// whose tool ignores the frozen selection mask (create_concept_sketch) is
+// quoted without the mask test, as the tool runs it.
+func (policy *ProductionPlanPolicy) stepOffering(command ToolCommand, capability, pinned string, toolBindsMask bool) (generation.Offering, bool, string) {
+	return policy.quoteStep(command, capability, pinned, "", toolBindsMask)
 }
 
 // stepOfferingFor is stepOffering for a step that follows a model of
 // sourceProvider (#839): a declared step with no named, locked or recommended
 // model defaults to that provider's service when it has one, which is what
-// the processing tools run and so what the plan quotes.
+// the processing tools run and so what the plan quotes. A step that names no
+// tool is quoted as refine_image would run it (the mask test follows the
+// capability, planStepMaskBinding).
 func (policy *ProductionPlanPolicy) stepOfferingFor(command ToolCommand, capability, pinned, sourceProvider string) (generation.Offering, bool, string) {
+	return policy.quoteStep(command, capability, pinned, sourceProvider, true)
+}
+
+func (policy *ProductionPlanPolicy) quoteStep(command ToolCommand, capability, pinned, sourceProvider string, toolBindsMask bool) (generation.Offering, bool, string) {
 	candidates := policy.availableOfferings(capability)
 	if len(candidates) == 0 {
 		return generation.Offering{}, false, planUnavailableRefusal(capability)
@@ -715,17 +725,24 @@ func (policy *ProductionPlanPolicy) stepOfferingFor(command ToolCommand, capabil
 	}
 	profile, recommended := policy.purposeRecommendation(command, capability, domain)
 	lock := policy.planModelLock(command, capability, domain)
-	resolution := ResolveModel(ModelRequest{
-		Candidates:  candidates,
-		Lock:        lock,
-		Named:       strings.TrimSpace(pinned),
-		Recommended: recommended,
-		Profile:     profile.ID,
-		Reason:      profile.Reason,
-		Fits:        planStepFits(command, domain),
+	// The mask tests apply to a tool that binds the frozen mask; one that
+	// ignores it runs on any model (#1104).
+	var fits, supportsMask func(generation.Offering) bool
+	if toolBindsMask {
+		fits = planStepFits(command, domain)
 		// The execution passes the frozen mask's test as SupportsMask too, which
 		// is what the default layer filters by (#1104).
-		SupportsMask: planStepMaskBinding(command, domain, capability),
+		supportsMask = planStepMaskBinding(command, domain, capability)
+	}
+	resolution := ResolveModel(ModelRequest{
+		Candidates:   candidates,
+		Lock:         lock,
+		Named:        strings.TrimSpace(pinned),
+		Recommended:  recommended,
+		Profile:      profile.ID,
+		Reason:       profile.Reason,
+		Fits:         fits,
+		SupportsMask: supportsMask,
 		Default:      policy.sourceProviderDefault(capability, sourceProvider),
 	})
 	if resolution.Conflict != nil {
