@@ -97,9 +97,9 @@ var supportedImageTypes = map[string]bool{
 
 // FixedThoughtSignature stands in for the real thoughtSignature: the real one
 // is an opaque string of about 230000 to 910000 characters in the real
-// answers observed; the sanitizer cannot keep a
-// "signature" key, so the committed samples do not hold it and the fake adds
-// it to the picture part itself.
+// answers observed; the sanitizer cannot keep a "signature" key, so the
+// committed samples do not hold it and the fake adds it to the picture part
+// itself.
 const FixedThoughtSignature = "fake-thought-signature"
 
 // FixedCreateTime and the response id are fixed like every fake value.
