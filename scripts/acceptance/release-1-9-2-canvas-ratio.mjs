@@ -5,7 +5,7 @@
 //   C1  新画布默认 1:1：新会话打开设置弹窗「生成参数」页，「画布比例」选中 1:1，页面上不显示画布像素。
 //   C2  OpenAI 系模型（GPT Image）下把画布设成 16:9，经 @画布 发 refine：画板上方提示「按画布比例 16:9、以当前模型的
 //       最高画质出图」与 3840×2160，冻结参数 size=3840x2160。
-//   C3  同一画布切到 Gemini：画布比例仍是 16:9（切模型不改画布）；@画布 仍可发送，提示写明最高画质与 16:9（5504×3072），
+//   C3  同一画布切到 Gemini：画布比例仍是 16:9（切模型不改画布）；@画布 仍可发送，提示写明最高画质与 16:9（5440×3060），
 //       冻结参数 aspect_ratio=16:9、image_size=4K（最高档）。
 //   C4  无该比例时的提示：Nano Banana 下把画布设成 21:9，参数页提示「当前模型没有画布比例 21:9」与最接近的 16:9，
 //       有「画布改为 16:9」；经 @画布 发送时画板上方是 follows_nearest 提示，冻结参数 aspect_ratio=16:9；
@@ -331,9 +331,9 @@ async function itemC3() {
     await closeSettings();
     return { ok: panel.ratio === '16:9' && panel.kind === null, detail: `data-ratio=${panel.ratio} 提示=${panel.kind ?? '无'} 截图 ${file}` };
   });
-  await check('c3', '@画布 仍可发送：提示最高画质 16:9（5504×3072），冻结 aspect_ratio=16:9、image_size=4K', async () => {
+  await check('c3', '@画布 仍可发送：提示最高画质 16:9（5440×3060），冻结 aspect_ratio=16:9、image_size=4K', async () => {
     const notice = await mentionBoard();
-    const want = fill(await text('ui.canvas.size.follows'), { ratio: '16:9', output: await ratioOutput('16:9', '5504×3072') });
+    const want = fill(await text('ui.canvas.size.follows'), { ratio: '16:9', output: await ratioOutput('16:9', '5440×3060') });
     const file = await shot('c3', 'notice');
     const sent = await sendBoardTurn(sid, `把画面改成雪景 [[fake:tool:refine_image ${JSON.stringify({ prompt: 'make it a snowy scene' })}]]`);
     return {
