@@ -4,6 +4,7 @@ import (
 	"testing"
 
 	"github.com/LeXwDeX/Plinth/internal/chat"
+	"github.com/LeXwDeX/Plinth/internal/generation"
 )
 
 // Without a generation executor the three-view tool reads the workspace's
@@ -34,5 +35,37 @@ func TestThreeViewFallbackModelSourceFollowsTheExplicitLock(t *testing.T) {
 	}
 	if offering, use := executor.threeViewModel(chat.ToolCommand{Options: chat.TurnOptions{CreativeDomain: "image"}}); offering.ID != "" || use != nil {
 		t.Fatalf("no selected model: %q %+v", offering.ID, use)
+	}
+}
+
+// providerModelOfferings declares a provider, so the "provider/model" pair the
+// Catalog also shows can name the Offering (#1133).
+type providerModelOfferings struct{}
+
+func (providerModelOfferings) Offerings(generation.Capability) []generation.Offering {
+	return []generation.Offering{{ID: "selected-image-offering", ProviderID: "acme", ModelID: "selected-image-model", Enabled: true}}
+}
+func (providerModelOfferings) OfferingAvailable(generation.OfferingID) bool { return true }
+
+// The selector value and the lock may each name the model as "provider/model";
+// both are matched by chat.ModelNameMatches, so the lock still marks it user.
+func TestThreeViewFallbackModelSourceMatchesProviderModelNames(t *testing.T) {
+	executor := &Executor{skillOfferings: providerModelOfferings{}}
+	for name, c := range map[string]struct {
+		selected, lock, source string
+	}{
+		"selector and lock in provider/model form": {"acme/selected-image-model", "acme/selected-image-model", "user"},
+		"selector provider/model, lock model id":   {"acme/selected-image-model", "selected-image-model", "user"},
+		"selector model id, lock provider/model":   {"selected-image-model", "acme/selected-image-model", "user"},
+		"selector provider/model, no lock":         {"acme/selected-image-model", "", "default"},
+		"lock names another provider":              {"acme/selected-image-model", "other/selected-image-model", "default"},
+	} {
+		t.Run(name, func(t *testing.T) {
+			options := chat.TurnOptions{CreativeDomain: "image", AIModel: c.selected, ExplicitModelImage: c.lock}
+			offering, use := executor.threeViewModel(chat.ToolCommand{Options: options})
+			if offering.ID != "selected-image-offering" || use == nil || use.Source != c.source {
+				t.Fatalf("offering=%q use=%+v, want source %q", offering.ID, use, c.source)
+			}
+		})
 	}
 }
