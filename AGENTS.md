@@ -89,6 +89,8 @@ fake 上游（`internal/testutil/fakeupstream` 与 fake 栈）模拟各 Provider
 - **回归测试表与门禁**：验证前先读 `docs/regression-matrix.md`，只跑「每次发布必跑」与本次改动相关的行，不凭记忆重新遍历，验证后更新对应行。发布前须通过发布门禁（规则见 `docs/release-gate.md`）；带着已知 fake 差异不得发布。
 - **付费验收**：真实模型/付费验收的同意按「上游接口与 Fake」的「真实调用须先问」（含 `dev-test` 2D 例外）；是否需要按 Issue 范围与 `scripts/smoke/README.md` 判定，以下达任务的用户最新指示为准，活动中「停止/暂停付费验收」的阶段性记录不构成长期规则。3D 不做真实付费验收，一律 fake；其他付费验收（如 `prod`）发起前核对当前官方协议、价格与余额，只做小额单次请求（2D 例外不受此限），绝不重放已消费的 intent。
   - 同意后 Agent 可在 `dev-test` 以「人」的身份代为点击/调用产品内的同意批准（批准规则见 `docs/product.md`）。以上只适用于 `dev-test`；`prod` 及超出测试授权范围的生成须单独取得用户授权。
+- **测试环境发布命令的易错点**：`release-env.py release dev-test` 总是发布已推送的 `origin/main`，不接受 `--revision` 与 `--acceptance-note`（两者只用于晋级）；发布版本串用 `--release-version` 显式给出（缺省时取 `git describe`）；发布候选在 dev-test 上必须用之后 `prepare prod --release-version` 要给的同一个版本串发布，否则 `prepare` 因被测镜像的 release 不符而拒绝，只能重发 dev-test。发布命令自己的真实开关是 `--live-upstream` 或 `--live-chat`（二者互斥），都须同时设 `ART_AI_LIVE_ACK=1`；`--live-chat`（对话真实、生成走 fake，即 mixed 形态）采样结束后必须再发布回默认 fake 形态，默认连 fake 的脚本在 mixed 形态下缺真实开关会拒绝运行，发布验收与冒烟报告也以 fake 形态为准。冒烟与验收脚本的真实开关则是成对的 `--live` 与 `ART_AI_LIVE_ACK=1`，3D 只走 fake。
+- **后台命令与等待**：后台等待必须带超时与失败退出，不写无限 `until`/`while`；长命令的退出码要写进日志末行，且整条命令仍以该退出码结束（如 `bash -c 'set -o pipefail; cmd >log 2>&1; rc=$?; echo "exit=$rc" >>log; exit $rc'`：`pipefail` 让管道里任一段失败都算失败，`bash -c` 让 `exit` 只结束这一层而不是当前交互 shell），不要让末尾的 `echo` 或管道末段（如 `tee`）成为命令的退出码，否则失败会被当成通过。
 
 ## 日志与错误记录
 
@@ -114,6 +116,7 @@ fake 上游（`internal/testutil/fakeupstream` 与 fake 栈）模拟各 Provider
   - 升级 SpecGit CLI 后若受管区块变化，先在 main 刷新并合入 `AGENTS.md` 区块，否则新工作树 init 会报 `ownership_conflict`。
   - 不得手改 SpecGit 受管区块、managed Skill 或受管 hooks。CLI 为 Claude Code、Codex 与支持 Claude hooks 的定制 OpenCode 在 `.claude/settings.json`、`.codex/hooks.json`、`.opencode/hooks.json` 注册 SessionStart 与 PreToolUse；提交与推送由 Git guard 执行 checkpoint 门禁，远端观察用显式有界 `watch`/`inbox`。
   - 遵循 SpecGit Skill 的查重、inspect/dry-run 和原生结果回读流程。
+  - 提交与 PR 的易错点：每个 Issue 必须带且只带一个 `kind::*` 标签（`gh issue create` 不会自动加，开 Issue 时直接 `--label kind::fix` 等；用 `specgit issue "type(scope): 标题"` 新建时按标题前缀自动带上），否则 `specgit issue` 报 `invalid_input`，随后的 commit 与 push 都会被 Git guard 拒绝；顺序固定为 `specgit issue <N>` → commit（带 `Issue: #N`）→ push。pre-commit 阶段被 Guard 拒绝时提交并未落地；pre-push 阶段被拒绝时本地提交已在、只是没推送，修好后直接重推，不要重复提交；重做前先看 `git log`。推送写 `git push origin <分支名>`，不要写 `git push origin HEAD`（Guard 无法把非分支引用更新对应到 Issue checkpoint，会拒绝）。`specgit pr` 的标题默认取首个 Issue 的标题，其类型前缀不在目录里时传 `--title "type(scope): …"`；PR 正文关联用 `Refs #N`（`docs/specgit-project-integration.md` 里的 `Related: #N` 同义，都不是 closing 关键字）；`specgit pr` 建 PR 时会在正文末尾自动追加 `Closes #N`，建好后改成 `Refs` 并回读 `closingIssuesReferences` 为空，且确认各提交消息里也没有 `Closes`/`Fixes`（合并进默认分支的提交消息同样会关 Issue，这一项回读看不出），避免合并时误关 Issue。
 - Git 交付授权与 GitHub CLI 凭据的维护者要求见 `docs/specgit-project-integration.md`「Git 交付授权与协作约定」。
 
 ## 参考文档
