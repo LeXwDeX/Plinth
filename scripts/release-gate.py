@@ -680,12 +680,13 @@ def codex_ledger(entries):
     PR number and fixed words are echoed, never the cells. Every row of a PR named twice is a problem, so neither
     row lets anything through; the Issue a 已转 Issue row names must not be the PR's own number."""
     valid, problems, seen = {}, [], {}
+    # ASCII digits only: \d would also take full-width digits ("#８９４") and read them as PR 894.
     for entry in entries:
-        number = re.fullmatch(r"#(\d+)", entry["pr"])
+        number = re.fullmatch(r"#([0-9]+)", entry["pr"])
         if number:
             seen[int(number[1])] = seen.get(int(number[1]), 0) + 1
     for index, entry in enumerate(entries, 1):
-        number = re.fullmatch(r"#(\d+)", entry["pr"])
+        number = re.fullmatch(r"#([0-9]+)", entry["pr"])
         pr = int(number[1]) if number else None
         mine = []
         if not number:
@@ -697,7 +698,7 @@ def codex_ledger(entries):
         if not entry["evidence"]:
             mine.append("没有证据")
         elif entry["conclusion"] == CODEX_TRANSFERRED and not any(
-                int(issue) != pr for issue in re.findall(r"#(\d+)", entry["evidence"])):
+                int(issue) != pr for issue in re.findall(r"#([0-9]+)", entry["evidence"])):
             mine.append(f"结论「{CODEX_TRANSFERRED}」的证据里没有 Issue 号（写 #N，不能是本 PR 号）")
         if not (entry["agreed"] and calendar_date(entry["agreed"])):
             mine.append("没有用户在聊天里明确同意的日期")

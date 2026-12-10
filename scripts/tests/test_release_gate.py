@@ -2174,6 +2174,9 @@ class CodexConfirmationTests(unittest.TestCase):
             "没有用户在聊天里明确同意的日期": ledger_row(agreed=""),
             "没有用户在聊天里明确同意的日期 ": ledger_row(agreed="2026/12/10"),
             "没有用户在聊天里明确同意的日期  ": ledger_row(agreed="2026-13-45"),
+            # date.fromisoformat takes these since Python 3.11; the YYYY-MM-DD pattern must turn them away first.
+            "没有用户在聊天里明确同意的日期   ": ledger_row(agreed="20261210"),
+            "没有用户在聊天里明确同意的日期    ": ledger_row(agreed="2026-W50-4"),
             "结论不在「误报、错误、已修复、已转 Issue、旧 head」之内": ledger_row(conclusion="已确认"),
             "结论「已转 Issue」的证据里没有 Issue 号（写 #N，不能是本 PR 号）": ledger_row(conclusion="已转 Issue",
                                                                          evidence="见提交 abc1234"),
@@ -2181,6 +2184,7 @@ class CodexConfirmationTests(unittest.TestCase):
                                                                           evidence="#917 引入，未修"),
             "PR 号格式不对（写 #N）": ledger_row(number="PR-917"),
             "PR 号格式不对（写 #N） ": ledger_row(number="917"),
+            "PR 号格式不对（写 #N）  ": ledger_row(number="#９１７"),  # full-width digits are not PR 917
             "审核 SHA 不是 8 位小写十六进制": ledger_row(sha="1111"),
             "审核 SHA 不是 8 位小写十六进制 ": ledger_row(sha="1111111G"),
         }
@@ -2242,7 +2246,10 @@ class CodexConfirmationTests(unittest.TestCase):
                                                          "items": ["未解决发现"]}])
         self.assertIn("台账确认 #917 6d6ace61 已转 Issue（放行：未解决发现）", gate.render(result))
         self.assertNotIn("#1200", gate.render(result))
-        for evidence in ("", "见提交 abc1234", "Issue 1200"):
+        # The PR's own number next to another Issue number, behind full-width punctuation, still names an Issue.
+        mixed = self.decide(own, ledger_row(sha=PR_HEAD[:8], conclusion="已转 Issue", evidence="#917 引入（见 #1104，未修）"))
+        self.assertEqual(mixed["status"], "pass", mixed["reasons"])
+        for evidence in ("", "见提交 abc1234", "Issue 1200", "Issue #１２００"):
             with self.subTest(evidence=evidence):
                 bad = self.decide(own, ledger_row(sha=PR_HEAD[:8], conclusion="已转 Issue", evidence=evidence))
                 self.assertEqual(bad["status"], "fail")
