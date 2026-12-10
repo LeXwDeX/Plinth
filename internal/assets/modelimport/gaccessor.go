@@ -106,10 +106,24 @@ func (r *reader) view(index int) (viewSlice, error) {
 	if buffer == nil {
 		return viewSlice{}, refuse("external_buffer", "", nil)
 	}
-	if int64(view.ByteOffset)+int64(view.ByteLength) > int64(len(buffer)) {
+	// The file's numbers are 64-bit: compare by subtraction, never by sum.
+	if view.ByteOffset > len(buffer) || view.ByteLength > len(buffer)-view.ByteOffset {
 		return viewSlice{}, refuse("corrupt", "", nil)
 	}
 	return viewSlice{data: buffer[view.ByteOffset : view.ByteOffset+view.ByteLength], stride: view.ByteStride}, nil
+}
+
+// spans reports whether count elements of element bytes, the first at offset
+// and each stride bytes after the previous one, lie inside size bytes. The
+// numbers come from the file as 64-bit integers, so no sum or product of them
+// is formed: each step is a subtraction or a division of values already known
+// to be in range, which cannot overflow.
+func spans(size, offset, count, stride, element int) bool {
+	if size < 0 || offset < 0 || count <= 0 || stride <= 0 || element <= 0 || offset > size || element > size-offset {
+		return false
+	}
+	room := size - offset - element // bytes left after the first element
+	return count-1 <= room/stride
 }
 
 // decoded is one accessor as float32 values, components per element.
@@ -156,8 +170,7 @@ func (r *reader) accessor(index int) (decoded, error) {
 		if stride < element || kind.width > 1 && (stride%kind.width != 0 || acc.ByteOffset%kind.width != 0) {
 			return decoded{}, refuse("corrupt", "", nil)
 		}
-		last := int64(acc.ByteOffset) + int64(acc.Count-1)*int64(stride) + int64(element)
-		if last > int64(len(view.data)) {
+		if !spans(len(view.data), acc.ByteOffset, acc.Count, stride, element) {
 			return decoded{}, refuse("corrupt", "", nil)
 		}
 	} else if int64(acc.Count)*int64(comps) > 4*r.policy.Limits.MaxVertices {
@@ -209,8 +222,8 @@ func (r *reader) applySparse(out *decoded, acc gAccessor, kind componentKind) er
 		return err
 	}
 	element := kind.width * out.comps
-	if int64(sparse.Indices.ByteOffset)+int64(sparse.Count)*int64(indexKind.width) > int64(len(indices.data)) ||
-		int64(sparse.Values.ByteOffset)+int64(sparse.Count)*int64(element) > int64(len(values.data)) {
+	if !spans(len(indices.data), sparse.Indices.ByteOffset, sparse.Count, indexKind.width, indexKind.width) ||
+		!spans(len(values.data), sparse.Values.ByteOffset, sparse.Count, element, element) {
 		return refuse("corrupt", "", nil)
 	}
 	if err := r.meter.spend(int64(sparse.Count) * int64(out.comps)); err != nil {

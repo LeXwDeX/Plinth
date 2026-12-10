@@ -167,11 +167,37 @@ func (r *plyReader) backedRows(element plyElement, indexItems int) int64 {
 	return int64(max(len(r.data)-r.pos, 0)+1) / smallest
 }
 
+// plyHeaderEnd finds the line that is exactly "end_header" (blanks around it
+// and the line break, LF, CRLF or CR, are allowed). A comment, an obj_info or a
+// texture file name that merely contains the text does not end the header. It
+// returns the offset where that line starts and the offset where the data
+// starts, or -1 when the header never ends.
+func plyHeaderEnd(raw []byte) (lineStart, dataStart int) {
+	for pos := 0; pos < len(raw); {
+		next := len(raw)
+		stop := bytes.IndexAny(raw[pos:], "\r\n")
+		line := raw[pos:]
+		if stop >= 0 {
+			line = raw[pos : pos+stop]
+			next = pos + stop + 1
+			// CRLF is one line break.
+			if raw[pos+stop] == '\r' && next < len(raw) && raw[next] == '\n' {
+				next++
+			}
+		}
+		if string(bytes.TrimFunc(line, func(r rune) bool { return r < 0x80 && isSpace(byte(r)) })) == "end_header" {
+			return pos, next
+		}
+		pos = next
+	}
+	return -1, -1
+}
+
 func parsePLYHeader(raw []byte, budget Budget) ([]plyElement, plyReader, bool, error) {
 	var reader plyReader
 	var elements []plyElement
 	external := false
-	end := bytes.Index(raw, []byte("end_header"))
+	end, body := plyHeaderEnd(raw)
 	if end < 0 {
 		return nil, reader, false, refuse("corrupt", "", nil)
 	}
@@ -180,14 +206,6 @@ func parsePLYHeader(raw []byte, budget Budget) ([]plyElement, plyReader, bool, e
 	// are adjustable (#1029), so a well-formed file can be over them.
 	if int64(end) > budget.MaxTextLine {
 		return nil, reader, false, refuse("limit_work", "", nil)
-	}
-	body := end + len("end_header")
-	// The data starts after the header's own line break (LF or CRLF).
-	if body < len(raw) && raw[body] == '\r' {
-		body++
-	}
-	if body < len(raw) && raw[body] == '\n' {
-		body++
 	}
 	var fields [][]byte
 	formatSeen := false
