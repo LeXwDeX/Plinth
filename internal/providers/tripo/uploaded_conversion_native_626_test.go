@@ -20,13 +20,14 @@ import (
 )
 
 // tripoFakeRecorder forwards to the Tripo v3 fake and keeps what the adapter sent
-// on the private upload-then-create path: the number of POST /files uploads and the
-// JSON body of every other POST by its path under the fake's prefix.
+// on the private upload-then-create path: the file token the fake issued for each
+// POST /files upload and the JSON body of every other POST by its path under the
+// fake's prefix, so a test can tell the create carries the token of its own upload.
 type tripoFakeRecorder struct {
-	mu      sync.Mutex
-	uploads int
-	posts   map[string][]map[string]any
-	server  *httptest.Server
+	mu     sync.Mutex
+	tokens []string
+	posts  map[string][]map[string]any
+	server *httptest.Server
 }
 
 func newTripoFakeRecorder(t *testing.T) *tripoFakeRecorder {
@@ -37,18 +38,33 @@ func newTripoFakeRecorder(t *testing.T) *tripoFakeRecorder {
 	}
 	recorder := &tripoFakeRecorder{posts: map[string][]map[string]any{}}
 	recorder.server = httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
-		if r.Method == http.MethodPost {
-			path := strings.TrimPrefix(r.URL.Path, tripov3.Prefix)
-			recorder.mu.Lock()
-			if path == "/files" {
-				recorder.uploads++
-			} else {
-				raw, _ := io.ReadAll(r.Body)
-				r.Body = io.NopCloser(bytes.NewReader(raw))
-				var body map[string]any
-				_ = json.Unmarshal(raw, &body)
-				recorder.posts[path] = append(recorder.posts[path], body)
+		path := strings.TrimPrefix(r.URL.Path, tripov3.Prefix)
+		if r.Method == http.MethodPost && path == "/files" {
+			response := httptest.NewRecorder()
+			fake.ServeHTTP(response, r)
+			var envelope struct {
+				Data struct {
+					FileToken string `json:"file_token"`
+				} `json:"data"`
 			}
+			_ = json.Unmarshal(response.Body.Bytes(), &envelope)
+			recorder.mu.Lock()
+			recorder.tokens = append(recorder.tokens, envelope.Data.FileToken)
+			recorder.mu.Unlock()
+			for key, values := range response.Header() {
+				w.Header()[key] = values
+			}
+			w.WriteHeader(response.Code)
+			_, _ = w.Write(response.Body.Bytes())
+			return
+		}
+		if r.Method == http.MethodPost {
+			raw, _ := io.ReadAll(r.Body)
+			r.Body = io.NopCloser(bytes.NewReader(raw))
+			var body map[string]any
+			_ = json.Unmarshal(raw, &body)
+			recorder.mu.Lock()
+			recorder.posts[path] = append(recorder.posts[path], body)
 			recorder.mu.Unlock()
 		}
 		fake.ServeHTTP(w, r)
@@ -71,10 +87,11 @@ func (r *tripoFakeRecorder) adapter(t *testing.T, inputs generation.InputAssetRe
 	return adapter
 }
 
-func (r *tripoFakeRecorder) sent(path string) (uploads int, bodies []map[string]any) {
+// sent answers the file tokens the fake issued so far and the bodies POSTed on path.
+func (r *tripoFakeRecorder) sent(path string) (tokens []string, bodies []map[string]any) {
 	r.mu.Lock()
 	defer r.mu.Unlock()
-	return r.uploads, append([]map[string]any(nil), r.posts[path]...)
+	return append([]string(nil), r.tokens...), append([]map[string]any(nil), r.posts[path]...)
 }
 
 // #626: the uploaded-GLB conversion is priced natively (a flat tripo.credit 5)
@@ -94,15 +111,15 @@ func TestUploadedConversionRunsOnANativePriceWithoutALegacyCost626(t *testing.T)
 	upstream := newTripoFakeRecorder(t)
 	f.adapter = upstream.adapter(t, f.inputs)
 	prepared, err := f.adapter.Start(generation.WithDispatchCheckpointer(context.Background(), &recordingCheckpointer{}), f.request)
-	if uploads, _ := upstream.sent("/models/convert"); err != nil || uploads != 1 {
-		t.Fatalf("upload failed: %v (uploads %d)", err, uploads)
+	if tokens, _ := upstream.sent("/models/convert"); err != nil || len(tokens) != 1 || tokens[0] == "" {
+		t.Fatalf("upload failed: %v (issued tokens %v)", err, tokens)
 	}
 	accepted, err := uploadedResume(t, f, prepared.Opaque, &recordingCheckpointer{})
-	_, converts := upstream.sent("/models/convert")
-	if err != nil || accepted.Job == nil || len(converts) != 1 {
-		t.Fatalf("conversion not accepted: %#v %v (converts %v)", accepted, err, converts)
+	tokens, converts := upstream.sent("/models/convert")
+	if err != nil || accepted.Job == nil || len(tokens) != 1 || len(converts) != 1 {
+		t.Fatalf("conversion not accepted: %#v %v (tokens %v converts %v)", accepted, err, tokens, converts)
 	}
-	if token, _ := converts[0]["input"].(string); !strings.HasPrefix(token, "file_") || converts[0]["format"] != "STL" || len(converts[0]) != 2 {
+	if converts[0]["input"] != tokens[0] || converts[0]["format"] != "STL" || len(converts[0]) != 2 {
 		t.Fatalf("conversion body = %#v", converts[0])
 	}
 }

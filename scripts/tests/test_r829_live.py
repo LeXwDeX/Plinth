@@ -14,6 +14,7 @@ import sys
 import time
 import unittest
 from decimal import Decimal
+from unittest import mock
 from pathlib import Path
 
 ROOT = Path(__file__).resolve().parents[2]
@@ -116,6 +117,9 @@ class FigureTests(unittest.TestCase):
         for text in ("预计 **12** 积分", "预计 `12` 积分", "预计 12**积分**", "预计 _12_ 积分", "预计 **12 积分**"):
             self.assertEqual(self.m.figures_in(text, amounts, labels), (["12"], []), text)
         self.assertEqual(self.m.figures_in("画 **12** 张图", amounts, labels), ([], ["12"]))
+        # A mark between two digits is not dropped: 1*2 is not the figure 12.
+        self.assertEqual(self.m.figures_in("画 1*2 张图", amounts, labels), ([], ["2"]))
+        self.assertEqual(self.m.figures_in("画 1**2 张图", amounts, labels), ([], ["2"]))
 
     def test_a_thousands_separator_keeps_one_figure(self):
         with_unit, bare = self.m.figures_in("a total of 1,200 credits", {Decimal("1200"), Decimal("200")})
@@ -567,6 +571,18 @@ class RunnerTests(unittest.TestCase):
         self.assertEqual(samples[0]["agent_facts"]["repeated_labels"], ["先减面"])
         self.assertFalse(self.verdicts(report.items)["the Agent's reply after the denial repeats no option title"])
         self.assertTrue(samples[0]["direction_card"])
+
+    def test_denied_collects_the_titles_of_a_direction_card_opened_late_during_the_quiet_wait(self):
+        turn = {"messages": [assistant("在等你批准。", message_id="a1")], "approvals": [approval("r1")]}
+        live = FakeLive([turn])
+        live.deny_answer["post"] = "已拒绝：这一步没有执行。"
+        late = assistant("那就先减面再来吧。", [call("ask_choice", kind="next_step", options=[{"label": "先减面"}, {"label": "换模型"}])],
+                         message_id="a2")
+        report, samples = FakeReport(), []
+        with mock.patch.object(self.m.time, "sleep", side_effect=lambda *_: live._messages.append(late)):
+            self.m.run_denied(live, report, "tag", {}, samples)
+        self.assertEqual(samples[0]["agent_facts"]["repeated_labels"], ["先减面"])
+        self.assertFalse(self.verdicts(report.items)["the Agent's reply after the denial repeats no option title"])
 
     def test_denied_fails_and_judges_nothing_when_the_turn_after_the_denial_never_finishes(self):
         turn = {"messages": [assistant("在等你批准。", message_id="a1")], "approvals": [approval("r1")]}

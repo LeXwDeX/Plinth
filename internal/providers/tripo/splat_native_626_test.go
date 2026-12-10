@@ -1,7 +1,6 @@
 package tripo_test
 
 import (
-	"strings"
 	"testing"
 
 	"github.com/LeXwDeX/Plinth/internal/generation"
@@ -26,11 +25,11 @@ func TestSplatTaskFrozenBeforeNativePricingStillRuns626(t *testing.T) {
 		t.Fatal(err)
 	}
 	accepted, err := f.resume(t, prepared.Opaque, &recordingCheckpointer{})
-	uploads, creates := upstream.sent("/generation/image-to-splat")
-	if err != nil || accepted.Job == nil || uploads != 1 || len(creates) != 1 {
-		t.Fatalf("accepted = %+v %v uploads=%d creates=%v", accepted, err, uploads, creates)
+	tokens, creates := upstream.sent("/generation/image-to-splat")
+	if err != nil || accepted.Job == nil || len(tokens) != 1 || tokens[0] == "" || len(creates) != 1 {
+		t.Fatalf("accepted = %+v %v tokens=%v creates=%v", accepted, err, tokens, creates)
 	}
-	if token, _ := creates[0]["input"].(string); !strings.HasPrefix(token, "file_") || creates[0]["model_seed"] != float64(42) || len(creates[0]) != 2 {
+	if creates[0]["input"] != tokens[0] || creates[0]["model_seed"] != float64(42) || len(creates[0]) != 2 {
 		t.Fatalf("create body = %#v", creates[0])
 	}
 	completed, err := f.observe(t, accepted)

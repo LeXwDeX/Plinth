@@ -159,8 +159,9 @@ def card_figures(card):
 def figures_in(text, amounts, labels=()):
     """([figure with a unit], [bare figure]) of the card amounts that `text` names. A figure counts as with a unit when a
     credit word, a currency sign or one of the card's own unit labels sits next to it; other matches are bare. Markdown
-    marks are dropped first, as `sentences` does: `**12** 积分`, `` `12` 积分 `` and 12**积分** name a figure with a unit."""
-    text = re.sub(r"[*_`#>]+", "", text or "")
+    marks are dropped first, as `sentences` does: `**12** 积分`, `` `12` 积分 `` and 12**积分** name a figure with a unit.
+    A run of marks between two digits stays (2*6 and 2**6 are not the figure 26)."""
+    text = re.sub(r"(?<![\d*_`#>])[*_`#>]+|[*_`#>]+(?![\d*_`#>])", "", text or "")
     unit_after = FIGURE_UNIT
     extra = [re.escape(label) for label in labels if label]
     if extra:
@@ -587,13 +588,14 @@ def run_denied(live, report, tag, state, samples):
     decline_all(live, cards[1:])
     if live.wait_reply(session) is None:
         return report.failed(f"[{tag}] the turn after the denial finished with a reply", "no reply")
-    # The Agent may open a new direction card after the denial: its option titles are collected now, with those seen before.
-    labels = sorted(set(labels) | set(choice_labels(live.messages(session)[judged_from:], live.pending_choices(session))))
     ids = server_message_ids(card, decision if isinstance(decision, dict) else {})
     deadline = time.time() + SERVER_MESSAGE_WAIT_SECONDS
     while time.time() < deadline and not any(m.get("id") in ids for m in live.messages(session)):
         time.sleep(2)
     time.sleep(QUIET_SECONDS)  # a late Agent turn after the denial would show here
+    # The Agent may open a new direction card after the denial, also in that late turn: its option titles are collected
+    # only now, after the quiet wait, with those seen before.
+    labels = sorted(set(labels) | set(choice_labels(live.messages(session)[judged_from:], live.pending_choices(session))))
     # The other cards were declined too: their server messages are neither the judged denial nor the Agent's words.
     others = {SERVER_MESSAGE_PREFIX + str(other["request_id"]) for other in cards[1:] if other.get("request_id")} - ids
     messages = [message for message in live.messages(session)[before:] if message.get("id") not in others]
