@@ -161,12 +161,15 @@ def figures_in(text, amounts, labels=()):
     credit word, a currency sign or one of the card's own unit labels sits next to it; other matches are bare. Markdown
     marks are dropped first, as `sentences` does: `**12** 积分`, `` `12` 积分 `` and 12**积分** name a figure with a unit.
     A run of marks between two digits stays (2*6 and 2**6 are not the figure 26); one between a figure and an ASCII
-    letter becomes a space, so **12**credits keeps its figure and unit instead of reading as the word 12credits."""
+    letter becomes a space, so **12**credits keeps its figure and unit instead of reading as the word 12credits. An
+    underscore inside a word is not a mark (Markdown does not emphasise there): model_12 stays one word, as before."""
 
     def drop(match):
         source, start, end = match.string, match.start(), match.end()
         joined = start > 0 and end < len(source) and source[start - 1].isascii() and source[start - 1].isalnum() \
             and source[end].isascii() and source[end].isalnum()
+        if joined and set(match.group(0)) == {"_"}:
+            return match.group(0)
         return " " if joined else ""
 
     text = re.sub(r"(?<![\d*_`#>])[*_`#>]+|[*_`#>]+(?![\d*_`#>])", drop, text or "")

@@ -123,6 +123,8 @@ class FigureTests(unittest.TestCase):
         # A mark between a figure and an ASCII word does not glue them into one word that hides the figure.
         self.assertEqual(self.m.figures_in("a total of **12**credits", {Decimal("12")}), (["12"], []))
         self.assertEqual(self.m.figures_in("v`12`", {Decimal("12")}), ([], ["12"]))
+        # An underscore inside a word is not Markdown: seed_12 is an identifier, not the figure 12.
+        self.assertEqual(self.m.figures_in("seed_12 credits", {Decimal("12")}), ([], []))
 
     def test_a_thousands_separator_keeps_one_figure(self):
         with_unit, bare = self.m.figures_in("a total of 1,200 credits", {Decimal("1200"), Decimal("200")})
