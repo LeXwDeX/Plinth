@@ -49,9 +49,11 @@ func TestShippedFirstRecommendationsReachTheirMinimumShortEdge(t *testing.T) {
 	}
 }
 
-// The shipped numbers behind that rule: Gemini's 4K tier reaches 3072 on the
-// wide concept frame and 3547 on the portrait frame (Google's published sizes
-// are 3072 and 3584); GPT Image and Seedream state their frame in pixels.
+// The shipped numbers behind that rule: Nano Banana 3's 4K tier is proven to
+// reach 3006 on the wide concept frame and 3471 on the portrait frame (the
+// Schema declares the smallest 4K pixel count of Google's table, 6122x2624;
+// the published 16:9 and 3:4 short edges are 3060 and 3504); GPT Image and
+// Seedream state their frame in pixels.
 func TestShippedShortEdgesAreTheDeclaredOnes(t *testing.T) {
 	product, err := catalog.LoadDefault()
 	if err != nil {

@@ -446,7 +446,8 @@ class PlanTest(unittest.TestCase):
         run, skipped, spent = two_d.plan_run(two_d.CASES, False, two_d.DEFAULT_BUDGET_USD, two_d.DEFAULT_MAX_TASKS)
         self.assertEqual(len(run), 6)
         self.assertEqual(skipped, [])
-        self.assertAlmostEqual(spent, 0.388, places=3)
+        # 0.02 + 0.02 (OpenAI) + 0.0336 + 0.0336 (Nano Banana 3, #1124) + 0.04 + 0.04 (Seedream 5.5 upper bound).
+        self.assertAlmostEqual(spent, 0.1872, places=4)
 
     def test_large_costs_more_and_still_fits(self):
         _, _, small = two_d.plan_run(two_d.CASES, False, 10, 6)
@@ -455,8 +456,9 @@ class PlanTest(unittest.TestCase):
         self.assertEqual(len(run), 6)
 
     def test_a_task_over_the_budget_is_skipped_and_never_run(self):
-        run, skipped, spent = two_d.plan_run(two_d.CASES, False, 0.2, 6)
-        self.assertLessEqual(spent, 0.2)
+        # A budget under the default round's 0.1872 USD estimate, so at least one case cannot be sent.
+        run, skipped, spent = two_d.plan_run(two_d.CASES, False, 0.1, 6)
+        self.assertLessEqual(spent, 0.1)
         self.assertTrue(skipped)
         self.assertTrue({case["key"] for case in run}.isdisjoint({case["key"] for case, _ in skipped}))
         self.assertIn("budget", skipped[0][1])

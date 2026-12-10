@@ -320,8 +320,8 @@ func TestNanoBanana3ConnectionReadsTheFakeFaults(t *testing.T) {
 // #1124: the artboard frame a canvas turn draws is the size of the picture the
 // model delivers. Every cell of the Schema's artboard pixel table
 // (ratio_pixel_tiers.image_size, 10 ratios x 1K/2K/4K) is run through the real
-// Adapter and the native fake, whose table is the official one with four cells
-// checked against real samples, and the delivered picture must have exactly the
+// Adapter and the native fake, whose table is the official one with six cells
+// checked against real answers of the gateway, and the delivered picture must have exactly the
 // frame's width and height. (Gemini 3 Pro Image's table did not match its
 // pictures by a few dozen pixels; its removal and this table end that.)
 func TestNanoBanana3ArtboardFrameIsTheDeliveredPictureSize(t *testing.T) {

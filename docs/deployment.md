@@ -335,7 +335,7 @@ gh release create v1.9.5 --title v1.9.5 --verify-tag
 
 1. 目标环境的运行环境文件已有 `GEMINI_NATIVE_BASE_URL`（只读核对变量是否存在，不记录值）；`GEMINI_BASE_URL` 可保留，Catalog 不再声明，启动忽略。
 2. 发布后的启动日志没有 `connection=gemini-native` 的「Provider 连接缺少地址，未启用」告警。
-3. `/api/v1/schema` 里 `gemini/gemini-nano-banana-3/{text-to-image,image-to-image}` 可用，且没有 `gemini/gemini-3-pro-image/*`。
+3. `/api/v1/offerings` 里 `gemini/gemini-nano-banana-3/{text-to-image,image-to-image}` 为 `available: true`，且没有 `gemini/gemini-3-pro-image/*`（`/api/v1/schema` 不含 Offering 列表与运行时可用性，不能用来核对这一项）。
 
 fake 形态下栈把该变量指向 fake，不需要这项核对；它只针对真实形态的环境。
 

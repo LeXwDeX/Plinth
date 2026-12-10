@@ -5907,7 +5907,7 @@
       ],
       "category": "request-validation",
       "status": "constructed",
-      "behavior": "超出官方集合的 aspectRatio、imageSize（含小写 1k）、非字符串值、超过 14 张参考图、缺 mimeType 或 data、mimeType 不在 image/png、image/jpeg、image/webp、image/heic、image/heif 之内（如 image/gif）、非 base64、responseModalities 不含 IMAGE 一律 400 invalid_request；非本模型或非 generateContent 的路径 404 not_found。",
+      "behavior": "超出官方集合的 aspectRatio、imageSize（含小写 1k）、非字符串值、超过 14 张参考图、缺 mimeType 或 data、mimeType 不在 image/png、image/jpeg、image/webp、image/heic、image/heif 之内（如 image/gif）、非 base64、responseModalities 不含 IMAGE 一律 400 invalid_request；非本模型的路径 404 model_not_found，本模型的非 generateContent 方法 404 not_found。",
       "basis": [
         {
           "source": "https://aistudio.google.com/docs/image-generation?generate-content=true",
@@ -5919,7 +5919,7 @@
         },
         {
           "source": "https://aistudio.google.com/docs/api-errors",
-          "section": "invalid_request、not_found"
+          "section": "invalid_request、not_found、model_not_found"
         }
       ],
       "checked_at": "2026-12-10",
@@ -5953,7 +5953,7 @@
       ],
       "category": "error-code-and-text",
       "status": "constructed",
-      "behavior": "故障场景与错误选择器（X-Fake-Error-Code、fake-error-<状态>-<码> 键）按官方错误页的码与状态应答：{error:{code,message}} 信封，invalid_request、permission_denied、not_found、quota_exceeded、rate_limit_exceeded（带 Retry-After）、api_error、service_unavailable、deadline_exceeded，以及网关余额用尽的 402 payment_required 与 insufficient_quota。",
+      "behavior": "故障场景与错误选择器（X-Fake-Error-Code、fake-error-<状态>-<码> 键）按官方错误页的码与状态应答：{error:{code,message}} 信封，invalid_request、permission_denied、not_found、model_not_found（model-not-found 场景）、quota_exceeded、rate_limit_exceeded（带 Retry-After）、api_error、service_unavailable、deadline_exceeded，以及网关余额用尽的 402 payment_required 与 insufficient_quota。",
       "basis": [
         {
           "source": "https://aistudio.google.com/docs/api-errors",

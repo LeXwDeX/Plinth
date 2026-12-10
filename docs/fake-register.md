@@ -2323,10 +2323,10 @@
 #### `gemini-generate-content-v1beta/request-validation` · request-validation · constructed
 
 - 端点：`POST /models/{model}`
-- 行为：超出官方集合的 aspectRatio、imageSize（含小写 1k）、非字符串值、超过 14 张参考图、缺 mimeType 或 data、mimeType 不在 image/png、image/jpeg、image/webp、image/heic、image/heif 之内（如 image/gif）、非 base64、responseModalities 不含 IMAGE 一律 400 invalid_request；非本模型或非 generateContent 的路径 404 not_found。
+- 行为：超出官方集合的 aspectRatio、imageSize（含小写 1k）、非字符串值、超过 14 张参考图、缺 mimeType 或 data、mimeType 不在 image/png、image/jpeg、image/webp、image/heic、image/heif 之内（如 image/gif）、非 base64、responseModalities 不含 IMAGE 一律 400 invalid_request；非本模型的路径 404 model_not_found，本模型的非 generateContent 方法 404 not_found。
 - 依据：https://aistudio.google.com/docs/image-generation?generate-content=true（请求参数、参考图上限 14 张与 imageSize 取值（大写 K））
 - 依据：https://aistudio.google.com/docs/image-understanding（Supported image formats（内联图 MIME 类型 image/png、image/jpeg、image/webp、image/heic、image/heif；图片生成页的图生图一节指向此页））
-- 依据：https://aistudio.google.com/docs/api-errors（invalid_request、not_found）
+- 依据：https://aistudio.google.com/docs/api-errors（invalid_request、not_found、model_not_found）
 - 核对日期：2026-12-10
 - 没有真实样本的原因：没有对网关做过会被拒绝的否定探测（被拒不计费，但本轮未发起）；网关实际是拒绝还是忽略这些值未验证
 
@@ -2341,7 +2341,7 @@
 #### `gemini-generate-content-v1beta/fault-scenarios` · error-code-and-text · constructed
 
 - 端点：`POST /models/{model}`
-- 行为：故障场景与错误选择器（X-Fake-Error-Code、fake-error-<状态>-<码> 键）按官方错误页的码与状态应答：{error:{code,message}} 信封，invalid_request、permission_denied、not_found、quota_exceeded、rate_limit_exceeded（带 Retry-After）、api_error、service_unavailable、deadline_exceeded，以及网关余额用尽的 402 payment_required 与 insufficient_quota。
+- 行为：故障场景与错误选择器（X-Fake-Error-Code、fake-error-<状态>-<码> 键）按官方错误页的码与状态应答：{error:{code,message}} 信封，invalid_request、permission_denied、not_found、model_not_found（model-not-found 场景）、quota_exceeded、rate_limit_exceeded（带 Retry-After）、api_error、service_unavailable、deadline_exceeded，以及网关余额用尽的 402 payment_required 与 insufficient_quota。
 - 依据：https://aistudio.google.com/docs/api-errors（错误码、HTTP 状态与信封（2026-12-10 核对））
 - 核对日期：2026-12-10
 - 没有真实样本的原因：没有在网关的原生路径上观察到任何错误应答；码与状态取自官方页，402 的两个码沿用同一网关 chat/completions 路径的既有构造
