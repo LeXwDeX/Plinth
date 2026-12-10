@@ -158,13 +158,15 @@ def card_figures(card):
 
 def figures_in(text, amounts, labels=()):
     """([figure with a unit], [bare figure]) of the card amounts that `text` names. A figure counts as with a unit when a
-    credit word, a currency sign or one of the card's own unit labels sits next to it; other matches are bare."""
+    credit word, a currency sign or one of the card's own unit labels sits next to it; other matches are bare. Markdown
+    marks are dropped first, as `sentences` does: `**12** 积分`, `` `12` 积分 `` and 12**积分** name a figure with a unit."""
+    text = re.sub(r"[*_`#>]+", "", text or "")
     unit_after = FIGURE_UNIT
     extra = [re.escape(label) for label in labels if label]
     if extra:
         unit_after = re.compile(FIGURE_UNIT.pattern + "|\\s{0,2}(?:" + "|".join(extra) + ")", re.I)
     with_unit, bare = [], []
-    for match in NUMBER.finditer(text or ""):
+    for match in NUMBER.finditer(text):
         amount = positive_decimal(match.group(1).replace(",", ""))
         if amount is None or amount not in amounts:
             continue
@@ -583,7 +585,10 @@ def run_denied(live, report, tag, state, samples):
     if not report.check(f"[{tag}] the denial was accepted", decision_status == 200, f"HTTP {decision_status}"):
         return decline_all(live, cards[1:])
     decline_all(live, cards[1:])
-    live.wait_reply(session)
+    if live.wait_reply(session) is None:
+        return report.failed(f"[{tag}] the turn after the denial finished with a reply", "no reply")
+    # The Agent may open a new direction card after the denial: its option titles are collected now, with those seen before.
+    labels = sorted(set(labels) | set(choice_labels(live.messages(session)[judged_from:], live.pending_choices(session))))
     ids = server_message_ids(card, decision if isinstance(decision, dict) else {})
     deadline = time.time() + SERVER_MESSAGE_WAIT_SECONDS
     while time.time() < deadline and not any(m.get("id") in ids for m in live.messages(session)):

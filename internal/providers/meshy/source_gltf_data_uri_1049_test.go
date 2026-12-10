@@ -4,8 +4,6 @@ import (
 	"context"
 	"encoding/base64"
 	"encoding/json"
-	"net/http"
-	"net/http/httptest"
 	"strings"
 	"testing"
 
@@ -44,18 +42,9 @@ func TestInlineSourceModelDataURINamesTheAssetType(t *testing.T) {
 				if err != nil {
 					t.Fatal(err)
 				}
-				var got string
-				upstream := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
-					var body map[string]any
-					if err := json.NewDecoder(r.Body).Decode(&body); err != nil {
-						t.Error(err)
-					}
-					got, _ = body["model_url"].(string)
-					_ = json.NewEncoder(w).Encode(map[string]string{"result": "created"})
-				}))
-				defer upstream.Close()
+				upstream := newProcessing944(t)
 				adapter := newMeshyAdapter(t, meshy.Config{
-					BaseURL: upstream.URL, APIKey: "test", HTTPClient: upstream.Client(),
+					BaseURL: upstream.server.URL + "/meshy", APIKey: "test", HTTPClient: upstream.server.Client(),
 					InputAssets: memoryInputAssets{content: content},
 				})
 				assets := remeshInlineAssets()
@@ -63,6 +52,11 @@ func TestInlineSourceModelDataURINamesTheAssetType(t *testing.T) {
 				if _, err := adapter.Start(context.Background(), generation.StartRequest{Offering: offering, Input: input, InputAssets: assets}); err != nil {
 					t.Fatal(err)
 				}
+				bodies := upstream.posts("/meshy" + tc.path)
+				if len(bodies) != 1 {
+					t.Fatalf("create bodies on %s = %v", tc.path, bodies)
+				}
+				got, _ := bodies[0]["model_url"].(string)
 				want := "data:" + kind.wantToken + ";base64," + base64.StdEncoding.EncodeToString(content)
 				if got != want {
 					t.Fatalf("model_url = %q, want %q", got, want)
