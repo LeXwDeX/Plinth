@@ -15,6 +15,9 @@ import (
 func TestAgentToolReportsTheModelOfTheFinishedThreeViews1104(t *testing.T) {
 	f := newContinuationFixtureWithMode(t, false, "auto")
 	executor, command := f.toolFor(t, `{"subject_type":"humanoid"}`)
+	// "Your explicit choice" needs the session's lock for the model (#1128): the
+	// selector's own value is only a default.
+	command.Options.ExplicitModelImage = "original-model"
 	_, final := f.runTool(t, executor, command)
 	want := chat.ModelUse{Model: "original-model", Source: "user"}
 	if final.ModelUse == nil || *final.ModelUse != want {
@@ -28,6 +31,7 @@ func TestAgentToolReportsTheModelOfTheFinishedThreeViews1104(t *testing.T) {
 func TestAgentToolReportsTheModelOfAPausedThreeViewWithDeliveredViews1104(t *testing.T) {
 	f := newContinuationFixtureWithMode(t, false, "auto")
 	executor, command := f.toolFor(t, `{"subject_type":"humanoid"}`)
+	command.Options.ExplicitModelImage = "original-model" // the person's lock (#1128)
 	ctx := context.Background()
 	observe := func(chat.ToolObservation) error { return nil }
 	front, err := executor.Execute(ctx, command, observe)
