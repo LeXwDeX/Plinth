@@ -22,8 +22,9 @@
 # chat key 400), so only "decoy 401/403 and key 400/422" passes; key 401/403 is gateway-rejected
 # (403 fails closed), no HTTP answer is probe-unreachable, and every other combination (a 200 for an
 # empty body, 3xx, 404, 405, 429, 5xx, a decoy that is let through, a timeout) is probe-inconclusive.
-# The native v1beta route has not been probed live (#1122): the same table applies to it, and a gateway
-# that answers it differently shows as probe-inconclusive, never as a pass.
+# The native v1beta route answered a decoy key with 401 in a live probe on 2026-12-10 (#1122), as the table
+# expects; the real key's answer (400 or 422 expected) is checked by the release run itself. A gateway that
+# answers it differently shows as probe-inconclusive, never as a pass.
 # An empty body names no model and no prompt, so nothing is generated or billed. The key reaches
 # curl only through its stdin config (-K -), never its argv; curl reads no ~/.curlrc (-q), follows
 # no redirect and uses no proxy (--noproxy '*').
