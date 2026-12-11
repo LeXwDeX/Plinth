@@ -83,7 +83,7 @@ same HTTP API the browser uses:
 
 Usage: python3 scripts/smoke/smoke-fake-stack.py [--only NAME[,NAME]] [--keep] [--work DIR]
 (NAME: balance, chain, meshy, hyper3d, hyper3d-agent, images, matting-faults, model-parts, model-convert, tripo, p2, project, agent, agent-background,
-agent-quality, image-self-check, image-purpose, next-step, self-check, offering-knowledge, work-ledger, vision-budget, visual-anchors, plan-checkpoint, plan-providers, preferences, mcp, asset-list, asset-list-crops, asset-list-run, asset-list-review, auto-completion, faults, meshy-endpoints, hyper3d-endpoints, tripo-endpoints, l5-direct;
+agent-quality, image-self-check, image-purpose, next-step, image-parts, self-check, offering-knowledge, work-ledger, vision-budget, visual-anchors, plan-checkpoint, plan-providers, preferences, mcp, asset-list, asset-list-crops, asset-list-run, asset-list-review, auto-completion, faults, meshy-endpoints, hyper3d-endpoints, tripo-endpoints, l5-direct;
 "meshy-endpoints", "hyper3d-endpoints" (#539) and "tripo-endpoints" (#567) run the L5 endpoint-chain scripts
 smoke-l5-meshy-endpoints.py, smoke-l5-hyper3d.py and smoke-l5-tripo-endpoints.py as processes against the main stack,
 with the fake target shape and no live switch: every Meshy, Rodin and Tripo API function once through prepare, grants
@@ -138,6 +138,15 @@ chooses: no card, and the reply ends with the model that ran), "hyper3d-agent" t
 (a GPT Image text-to-image nobody gave a size runs and is drawn at 2880x2880),
 "next-step" the #374 direction card under a fixed function: the card opens, a tool outside the function
 is not offered, clearing the selection and answering the card follow the page's order and give every tool back,
+"image-parts" the #1154 2D element-parts chain of #1149 with no 3D Task (R-1149b): a picture and "把这个拆件" open one
+next_step card (parts2d, parts3d with the 3D image-to-model step; no Task, no brief), picking 2D starts no Task, 开始 draws
+four parts in parallel on Nano Banana 3 (several fake:tool markers of one completion run together; set_params 1:1 1K makes
+the fake draw the source's own 1024x1024, the fake draws at the official aspect_ratio and image_size cell, never at the
+reference's size), one remove_background over the part handles delivers four PNGs (signature, colour type 6, smallest alpha
+below 255, largest 255, the part's size), and a batch holding a picture marked with scripts/smoke/fake_faults.py succeeds
+with the Schema's partial_inputs notice naming it, delivers nothing for it and hands the notice to the Agent; it then runs
+scripts/regression/parts-compliance-live.py (R-1149-1, the fake chat model: the script writes an obedient Agent's markers)
+once on the same stack, so the sampling script's measuring is proved on a real stack,
 "skill-draft" the #548 personal Skill draft: the fake model drafts, nothing is saved until the creation route,
 PATCH changes one field, the catalog lists slug and description, a deleted Skill leaves it,
 "style-skill" the #620 style Skill models: list_offerings marks the Offerings that apply a style Skill, use_skill
@@ -4271,6 +4280,379 @@ def scenario_next_step(api):
     record("#374 next-step: the same call runs once the selection is cleared", ok,
            f"turn finished={finished} {why}; brief under the fixed function={brief_fixed} now={brief_free}; "
            f"new tool calls={called_free[len(called_fixed):]}")
+
+
+# ---- #1154: the 2D element-parts chain of #1149 on the fake ----
+
+# The Offering the parts are drawn on (the craft brief names Nano Banana 3 first) and the part pictures' side. The
+# fake draws Nano Banana 3 at the official pixel table of the request's aspect_ratio and image_size, not at the
+# size of the reference picture, so the scenario asks for 1:1 at 1K (1024x1024, a documented cell) the way the
+# craft says to follow the source's ratio (set_params), and a 1024x1024 source then meets a part of its own size.
+PARTS_OFFERING = IMAGE_OFFERINGS["gemini-native"][1]
+PARTS_MODEL_ID = "gemini-nano-banana-3"
+PARTS_SIDE = 1024
+PARTS_NAMES = ("head and hair", "torso and outfit", "weapon", "cape")
+PARTS_CAPABILITIES = ("image-to-image", "background-removal")
+PARTS_CARD = {
+    "kind": "next_step",
+    "options": [
+        {"id": "parts2d", "label": "2D 元素拆件", "description": "先分析部件并列出清单，这一步不出图、不花钱。"},
+        {"id": "parts3d", "label": "用 3D 做部件", "description": "先把这张图转成一个整体 3D 模型，拆成部件是之后的一步。",
+         "step": {"tool": "create_model_3d_from_image", "capability": "image-to-3d"}}]}
+
+
+def picture_size(data):
+    """(width, height) of a PNG or a JPEG from its header, or None for anything else."""
+    if data[:8] == b"\x89PNG\r\n\x1a\n" and len(data) >= 24:
+        return struct.unpack(">II", data[16:24])
+    if data[:2] == b"\xff\xd8":
+        position = 2
+        while position + 9 < len(data):
+            if data[position] != 0xFF:
+                return None
+            marker = data[position + 1]
+            if marker in (0xD8, 0x01) or 0xD0 <= marker <= 0xD7:
+                position += 2
+                continue
+            length = struct.unpack(">H", data[position + 2:position + 4])[0]
+            if 0xC0 <= marker <= 0xCF and marker not in (0xC4, 0xC8, 0xCC):
+                height, width = struct.unpack(">HH", data[position + 5:position + 9])
+                return width, height
+            position += 2 + length
+    return None
+
+
+def png_chunks(data):
+    """(type, body) of every chunk of a PNG, in order; ValueError when the bytes are no PNG."""
+    if data[:8] != b"\x89PNG\r\n\x1a\n":
+        raise ValueError("not a PNG: the signature is wrong")
+    position, chunks = 8, []
+    while position + 8 <= len(data):
+        length, kind = struct.unpack(">I4s", data[position:position + 8])
+        chunks.append((kind, data[position + 8:position + 8 + length]))
+        position += 12 + length
+        if kind == b"IEND":
+            break
+    return chunks
+
+
+def png_unfilter(raw, height, stride, bpp):
+    """The scanlines of a non-interlaced PNG after the five row filters are undone."""
+    rows, previous, position = [], bytearray(stride), 0
+    for _ in range(height):
+        kind = raw[position]
+        line = bytearray(raw[position + 1:position + 1 + stride])
+        position += 1 + stride
+        if kind == 1:
+            for index in range(bpp, stride):
+                line[index] = (line[index] + line[index - bpp]) & 255
+        elif kind == 2:
+            for index in range(stride):
+                line[index] = (line[index] + previous[index]) & 255
+        elif kind == 3:
+            for index in range(stride):
+                left = line[index - bpp] if index >= bpp else 0
+                line[index] = (line[index] + ((left + previous[index]) >> 1)) & 255
+        elif kind == 4:
+            for index in range(stride):
+                left = line[index - bpp] if index >= bpp else 0
+                up = previous[index]
+                corner = previous[index - bpp] if index >= bpp else 0
+                estimate = left + up - corner
+                distances = (abs(estimate - left), abs(estimate - up), abs(estimate - corner))
+                best = distances.index(min(distances))
+                line[index] = (line[index] + (left, up, corner)[best]) & 255
+        elif kind != 0:
+            raise ValueError(f"unknown PNG row filter {kind}")
+        rows.append(line)
+        previous = line
+    return rows
+
+
+def png_transparency(data):
+    """What a PNG says about transparency, read from its own bytes: colour type, size, whether a tRNS chunk is
+    present, and the smallest and largest alpha over every pixel (None, None when the picture has none: an
+    opaque colour type without tRNS). Handles the 8-bit, non-interlaced forms the matting fake and the real
+    service write (grayscale, RGB, palette, grayscale-alpha, RGBA, with or without tRNS); ValueError otherwise."""
+    chunks = png_chunks(data)
+    header = next((body for kind, body in chunks if kind == b"IHDR"), b"")
+    if len(header) != 13:
+        raise ValueError("no IHDR")
+    width, height, depth, colour, _compression, _filter, interlace = struct.unpack(">IIBBBBB", header)
+    result = {"width": width, "height": height, "colour_type": colour, "bit_depth": depth,
+              "trns": any(kind == b"tRNS" for kind, _ in chunks), "alpha_min": None, "alpha_max": None}
+    if depth != 8 or interlace != 0 or colour not in (0, 2, 3, 4, 6):
+        raise ValueError(f"unsupported PNG form: colour type {colour}, depth {depth}, interlace {interlace}")
+    channels = {0: 1, 2: 3, 3: 1, 4: 2, 6: 4}[colour]
+    stride = width * channels
+    raw = zlib.decompress(b"".join(body for kind, body in chunks if kind == b"IDAT"))
+    if len(raw) != height * (stride + 1):
+        raise ValueError(f"the pixel data is {len(raw)} bytes, want {height * (stride + 1)}")
+    rows = png_unfilter(raw, height, stride, channels)
+    trns = next((body for kind, body in chunks if kind == b"tRNS"), None)
+    low, high = 256, -1
+    for line in rows:
+        if colour == 6:
+            alphas = line[3::4]
+        elif colour == 4:
+            alphas = line[1::2]
+        elif colour == 3 and trns is not None:
+            table = bytes(trns) + b"\xff" * (256 - len(trns))
+            alphas = line.translate(table)
+        elif colour == 0 and trns is not None and len(trns) >= 2:
+            key = trns[1]
+            alphas = bytes(0 if value == key else 255 for value in line)
+        elif colour == 2 and trns is not None and len(trns) >= 6:
+            key = (trns[1], trns[3], trns[5])
+            alphas = bytes(0 if (line[index], line[index + 1], line[index + 2]) == key else 255
+                           for index in range(0, stride, 3))
+        else:
+            alphas = None
+        if alphas:
+            low, high = min(low, min(alphas)), max(high, max(alphas))
+    if high >= 0:
+        result["alpha_min"], result["alpha_max"] = low, high
+    return result
+
+
+def transparent_delivery_problems(label, data, want_size):
+    """What is wrong with a picture delivered as a transparent cut-out, empty when it is right: the PNG
+    signature, a colour type with an alpha channel (6) or a tRNS chunk, some pixels transparent (smallest alpha
+    below 255) and some solid (largest alpha 255), and the size of the picture it was cut from."""
+    if data[:8] != b"\x89PNG\r\n\x1a\n":
+        return [f"{label}: not a PNG (starts with {data[:4]!r})"]
+    try:
+        facts = png_transparency(data)
+    except (ValueError, zlib.error, struct.error) as error:
+        return [f"{label}: the PNG cannot be read: {error}"]
+    problems = []
+    if facts["colour_type"] != 6 and not facts["trns"]:
+        problems.append(f"{label}: colour type {facts['colour_type']} without tRNS has no transparency")
+    if facts["alpha_min"] is None or facts["alpha_min"] >= 255:
+        problems.append(f"{label}: no pixel is transparent (smallest alpha {facts['alpha_min']})")
+    if facts["alpha_max"] != 255:
+        problems.append(f"{label}: no pixel is solid (largest alpha {facts['alpha_max']})")
+    if (facts["width"], facts["height"]) != tuple(want_size):
+        problems.append(f"{label}: size {facts['width']}x{facts['height']}, want {want_size[0]}x{want_size[1]}")
+    return problems
+
+
+def _chat_handles_by_asset(api, session):
+    """{asset id: handle} of every picture the session's messages carry, uploaded or generated."""
+    messages = api.json("GET", f"/api/chat/sessions/{session}/messages")[1]
+    messages = messages if isinstance(messages, list) else messages.get("messages", [])
+    return {attachment["assetId"]: attachment["handle"] for message in messages
+            for attachment in message.get("attachments") or []
+            if attachment.get("kind") == "image" and attachment.get("assetId") and attachment.get("handle")}
+
+
+def _asset_id_of(asset):
+    return str(asset.get("id") or asset.get("asset_id") or asset.get("url", "").rstrip("/").rsplit("/", 1)[-1])
+
+
+def _parts_new_tasks(api, session, before, expected, seconds=90):
+    """The session's Tasks created after `before`, each run to a final state, once `expected` of them exist."""
+    deadline, fresh = time.time() + seconds, []
+    while time.time() < deadline:
+        fresh = [item for item in session_tasks(api, session) if item.get("id") not in before]
+        if len(fresh) >= expected:
+            break
+        time.sleep(0.5)
+    return [wait_task(api, item["id"], 120) for item in fresh]
+
+
+def _prepared_inputs(work, stack, session):
+    """Every frozen prepared input of the session (the normalized input and the Offering), oldest first."""
+    import sqlite3
+    try:
+        db = sqlite3.connect(f"file:{work}/{stack}/app.db?mode=ro", uri=True)
+        rows = db.execute("SELECT payload_json FROM generation_prepared_inputs WHERE session_id=? "
+                          "ORDER BY created_at, id", (session,)).fetchall()
+        db.close()
+    except sqlite3.Error:
+        return []
+    found = []
+    for (payload,) in rows:
+        try:
+            found.append(json.loads(payload))
+        except (TypeError, ValueError):
+            continue
+    return found
+
+
+def scenario_image_parts(work, api, offerings):
+    """#1154 (#1149): the whole 2D element-parts chain on the fake, with no 3D task. A picture and "把这个拆件" open
+    one next_step card (nothing is drawn, nothing is written to the brief); the answer that picks 2D starts no
+    Task; "开始" draws N parts in parallel on Nano Banana 3 with the uploaded picture as the reference (several
+    fake:tool markers in one completion run together); one remove_background over the N part handles delivers N
+    transparent PNGs of the parts' own size (signature, colour type 6, some transparent and some solid pixels);
+    a batch that holds a picture the matting service cannot process (fake_faults) succeeds with a notice naming
+    it, delivers nothing for it, and the notice reaches the Agent in the tool result. Fake LLM markers only; the
+    model's choice to open the card, to list the parts and to say "still a solid background" is prompt behaviour
+    that scripts/regression/parts-compliance-live.py samples (R-1149-1)."""
+    if PARTS_OFFERING not in offerings or MATTING not in offerings:
+        record("#1154 image-parts: Nano Banana 3 image-to-image and the matting Offering are registered", False,
+               f"{PARTS_OFFERING in offerings=} {MATTING in offerings=}")
+        return
+    label = "#1154 image-parts"
+    session = new_session(api)
+    status, _ = api.json("PUT", f"/api/v1/chat/sessions/{session}/approval", {"approvalMode": "auto"})
+    source = make_picture(PARTS_SIDE, PARTS_SIDE, (250, 250, 250),
+                          [((380, 90, 640, 330), (225, 175, 140)), ((330, 330, 690, 700), (40, 90, 160)),
+                           ((120, 380, 300, 900), (150, 150, 160)), ((690, 340, 930, 840), (150, 30, 40))])
+    status_up, uploaded = api.upload("/api/v1/assets", "file", "portrait.png", source, "image/png")
+    source_id = uploaded.get("id") if status_up in (200, 201) else None
+    if status != 200 or not source_id:
+        record(f"{label}: approval mode and the source picture", False, f"approval {status}, upload {status_up}")
+        return
+    picture_url = uploaded.get("url") or f"/api/v1/assets/{source_id}"
+    source_size = picture_size(source)
+
+    # (1) the card turn: one next_step card, two options, no Task, no brief, no other tool.
+    marker = "[[fake:tool:ask_choice " + json.dumps(PARTS_CARD, ensure_ascii=False, separators=(",", ":")) + "]]"
+    finished, why = _next_step_turn(api, session, "把这个拆件，拆的细致些 " + marker, domain="image", image_urls=[picture_url])
+    cards = [item for item in _choice_cards(api, session) if item.get("kind") == "next_step"]
+    card = cards[0] if cards else {}
+    options = {option.get("id"): option for option in card.get("options") or []}
+    parts3d = options.get("parts3d") or {}
+    step3d = parts3d.get("step") or {}
+    tools = _session_tool_names(api, session)
+    ok = (finished and len(cards) == 1 and card.get("state") == "pending" and sorted(options) == ["parts2d", "parts3d"]
+          and not (options.get("parts2d") or {}).get("step") and step3d.get("tool") == "create_model_3d_from_image"
+          and not session_tasks(api, session) and _session_brief(api, session) == {} and tools == ["ask_choice"])
+    record(f"{label}: the picture and 拆件 open one next_step card (2D or 3D) and nothing else", ok,
+           f"finished={finished} {why}; cards={len(cards)} state={card.get('state')} options={sorted(options)} "
+           f"parts3d step={step3d} tasks={len(session_tasks(api, session))} brief={_session_brief(api, session)} tools={tools}")
+    if not ok:
+        return
+
+    # (2) the answer that picks 2D starts no paid Task.
+    finished, why = _next_step_turn(api, session, "选择：" + options["parts2d"].get("label", "parts2d"), domain="image",
+                                    choiceAnswer={"choice_id": card["id"], "option_id": "parts2d"})
+    answered = next((item for item in _choice_cards(api, session) if item.get("id") == card["id"]), {})
+    ok = (finished and answered.get("state") == "answered" and (answered.get("answer") or {}).get("option_id") == "parts2d"
+          and not session_tasks(api, session))
+    record(f"{label}: picking 2D answers the card and starts no Task", ok,
+           f"finished={finished} {why}; state={answered.get('state')} tasks={len(session_tasks(api, session))}")
+    if not ok:
+        return
+
+    # (3) 开始: N refine_image calls (and the ratio the craft says to take from the source) in one completion.
+    count = len(PARTS_NAMES)
+    frame = ('[[fake:tool:set_params {"offering_id":"' + PARTS_OFFERING + '","params":{"aspect_ratio":"1:1","image_size":"1K"},'
+             '"reasons":{"aspect_ratio":"the source picture is square","image_size":"parts keep the source size"}}]]')
+    draws = "".join('[[fake:tool:refine_image ' + json.dumps({
+        "prompt": f"Only the {name} of the character in @img1, flat solid grey background, same art style, colours and "
+                  "proportions, nothing else, no text",
+        "model": PARTS_MODEL_ID, "reference_handles": ["@img1"]}, separators=(",", ":")) + ']]' for name in PARTS_NAMES)
+    before = {item.get("id") for item in session_tasks(api, session)}
+    finished, why = _next_step_turn(api, session, "开始 " + frame + draws, domain="image", seconds=90)
+    drawn = _parts_new_tasks(api, session, before, count)
+    prepared = [item for item in _prepared_inputs(work, "main", session) if item.get("offering_id") == PARTS_OFFERING]
+    references = [(item.get("normalized_input") or {}).get("reference_assets") for item in prepared]
+    frames = {((item.get("normalized_input") or {}).get("aspect_ratio"), (item.get("normalized_input") or {}).get("image_size"))
+              for item in prepared}
+    ok = (finished and len(drawn) == count and all(item.get("state") == "SUCCEEDED" and item.get("offering_id") == PARTS_OFFERING
+                                                      and item.get("capability") == "image-to-image" for item in drawn)
+          and len(prepared) == count and all(reference == [source_id] for reference in references) and frames == {("1:1", "1K")})
+    record(f"{label}: 开始 draws {count} parts in parallel on Nano Banana 3, each from the uploaded picture", ok,
+           f"finished={finished} {why}; tasks={[(item.get('state'), item.get('offering_id')) for item in drawn]} "
+           f"references={references} frames={sorted(frames, key=str)}")
+    if not ok:
+        return
+    part_bytes = {}
+    for item in drawn:
+        asset = next((entry for entry in item.get("assets") or [] if entry.get("role") == "image"), None)
+        got, raw, _headers = api.call("GET", asset["url"]) if asset else (0, b"", {})
+        part_bytes[item["id"]] = (_asset_id_of(asset or {}), raw if got == 200 else b"")
+    sizes = {task_id: picture_size(raw) for task_id, (_, raw) in part_bytes.items()}
+    record(f"{label}: every part is a picture of the source's size ({source_size[0]}x{source_size[1]}, the official 1:1 1K cell)",
+           all(size == source_size for size in sizes.values()),
+           f"source {source_size}, parts {sorted(sizes.values(), key=str)}")
+    handles = _chat_handles_by_asset(api, session)
+    part_handles = [handles.get(asset_id) for asset_id, _ in part_bytes.values()]
+    if not all(part_handles):
+        record(f"{label}: the parts have chat handles", False, f"handles={part_handles}")
+        return
+
+    # (4) one remove_background over the part handles: N transparent PNGs, no notice.
+    before = {item.get("id") for item in session_tasks(api, session)}
+    cut = '[[fake:tool:remove_background ' + json.dumps({"reference_handles": part_handles}, separators=(",", ":")) + ']]'
+    finished, why = _next_step_turn(api, session, "全部去背景 " + cut, domain="image", seconds=90)
+    matted = _parts_new_tasks(api, session, before, 1)
+    task = matted[0] if len(matted) == 1 else {}
+    problems = []
+    for index, asset in enumerate(task.get("assets") or []):
+        got, raw, _headers = api.call("GET", asset["url"])
+        problems += transparent_delivery_problems(f"transparent part {index + 1}", raw if got == 200 else b"", source_size)
+    ok = (finished and len(matted) == 1 and task.get("capability") == "background-removal" and task.get("offering_id") == MATTING
+          and task.get("state") == "SUCCEEDED" and len(task.get("assets") or []) == count and not task.get("notices")
+          and not problems)
+    record(f"{label}: one remove_background over {count} handles delivers {count} transparent PNGs of the part size", ok,
+           f"finished={finished} {why}; tasks={len(matted)} state={task.get('state')} assets={len(task.get('assets') or [])} "
+           f"notices={task.get('notices')}; {'; '.join(problems) or 'every asset has signature, colour type 6, alpha 0..255 and the size'}")
+
+    # (5) a picture the matting service fails (marked with fake_faults) in the batch: success with a notice for
+    # it, nothing delivered for it, and the Agent's tool result carries the notice.
+    marked = fake_faults.solid_png(PARTS_SIDE, PARTS_SIDE, ("failed",))
+    marked_id = upload_asset(api, "part-failed.png", marked, "image/png")
+    carried = marked_id and _image_message(api, session, "这张部件图也是纯色底 ", image_urls=[f"/api/v1/assets/{marked_id}"])
+    marked_handle = _chat_handles_by_asset(api, session).get(marked_id or "")
+    if not (carried and marked_handle):
+        record(f"{label}: a fault-marked part picture is in the chat", False, f"asset={marked_id} carried={carried} handle={marked_handle}")
+        return
+    before = {item.get("id") for item in session_tasks(api, session)}
+    batch = '[[fake:tool:remove_background ' + json.dumps({"reference_handles": [part_handles[0], marked_handle]}, separators=(",", ":")) + ']]'
+    finished, why = _next_step_turn(api, session, "再去一次背景 " + batch, domain="image", seconds=90)
+    retried = _parts_new_tasks(api, session, before, 1)
+    task = retried[0] if len(retried) == 1 else {}
+    messages, _member = fake_faults.schema_facts(api)
+    case = fake_faults.Case("batch with a failing picture", pictures=(), state="SUCCEEDED", delivered=1, missing=(2,))
+    problems = fake_faults.case_problems(case, task, messages) if task else ["no Task"]
+    delivered = task.get("assets") or []
+    for index, asset in enumerate(delivered):
+        got, raw, _headers = api.call("GET", asset["url"])
+        problems += transparent_delivery_problems(f"delivered picture {index + 1}", raw if got == 200 else b"", source_size)
+        if got == 200 and hashlib.sha256(raw).hexdigest() == hashlib.sha256(marked).hexdigest():
+            problems.append("the failed picture itself was delivered as its cut-out")
+    sentence = fake_faults.compose_notice(messages, fake_faults.PARTIAL_CODE, [2])
+    told = bool(sentence) and any(sentence in content for content in _checkpoint_completed_contents(work, "main", session))
+    record(f"{label}: a failing picture in the batch is named in a notice, gets no cut-out, and the notice reaches the Agent",
+           finished and len(retried) == 1 and not problems and told,
+           f"finished={finished} {why}; state={task.get('state')} delivered={len(delivered)} notices={task.get('notices')} "
+           f"notice in the tool result={told}; {'; '.join(problems) or 'the Schema notice names picture 2 and one cut-out was delivered'}")
+
+    # (6) the chain made no 3D Task.
+    capabilities = sorted({item.get("capability") for item in session_tasks(api, session)}, key=str)
+    record(f"{label}: the chain made no 3D Task", all(item in PARTS_CAPABILITIES for item in capabilities),
+           f"capabilities={capabilities}")
+
+
+def scenario_parts_compliance(api):
+    """#1154: the sampling script of R-1149-1 (scripts/regression/parts-compliance-live.py) run once as a process
+    against the main stack the way an operator runs it on the fake shape: no live switch, the fake chat model, the
+    stack's bootstrap administrator. The script writes the markers of an obedient Agent itself, so a pass proves its
+    measuring (cards, tasks, tool calls, handles, the seeded 3D model of the first counter-example) works on the
+    real stack; it says nothing about a real model, which only the mixed-shape run measures."""
+    environ = {"PATH": os.environ["PATH"], "HOME": os.environ.get("HOME", ""), "BASE": api.base,
+               "ADMIN_USERNAME": MCP_OWNER_USERNAME, "ADMIN_PASSWORD": MCP_OWNER_PASSWORD,
+               "ART_AI_UPSTREAM_SHAPE": "fake", "PYTHONDONTWRITEBYTECODE": "1"}
+    script = os.path.join(os.path.dirname(os.path.abspath(__file__)), "..", "regression", "parts-compliance-live.py")
+    started = time.time()
+    try:
+        done = subprocess.run([sys.executable, script, "--repeat", "1", "--counter-repeat", "1", "--turn-timeout", "120",
+                               "--task-timeout", "300"], env=environ, capture_output=True, text=True, timeout=900)
+    except subprocess.TimeoutExpired:
+        record("#1154 parts-compliance: the sampling script finishes on the fake chat model", False, "no result in 900 seconds")
+        return
+    lines = done.stdout.splitlines()
+    summary = next((line for line in reversed(lines) if line.startswith("=== ")), "no summary line")
+    problems = [line for line in lines if line.startswith(("FAIL: ", "SKIP: "))]
+    mode = any(line.startswith("INFO: MODE fake chat model") for line in lines)
+    counts = re.search(r"PASS=(\d+) FAIL=(\d+) SKIP=(\d+)", summary)
+    ok = done.returncode == 0 and mode and bool(counts) and int(counts.group(1)) >= 12 and not problems
+    record("#1154 parts-compliance: the sampling script runs the whole chain on the fake chat model with no failure or skip", ok,
+           f"exit {done.returncode}, {summary}, {int(time.time() - started)}s" + ("; " + "; ".join(problems[:3]) if problems else ""))
 
 
 def scenario_fault(api, offerings, scenario):
@@ -10480,7 +10862,7 @@ def scenario_import_browser(api, work, fixtures, engines):
 
 def main():
     parser = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
-    parser.add_argument("--only", default="", help="comma-separated: balance,chain,meshy,hyper3d,hyper3d-agent,images,matting-faults,model-parts,model-convert,tripo,p2,project,agent,agent-background,agent-quality,image-self-check,image-purpose,next-step,skill-draft,style-skill,mask-selection,offering-knowledge,work-ledger,self-check,vision-budget,three-view,four-view,multiview-text,visual-anchors,auto-approval,plan-checkpoint,plan-providers,plan-state,concept-candidates,reroll,preferences,mcp,asset-list,asset-list-crops,asset-list-run,asset-list-review,auto-completion,faults,meshy-endpoints,hyper3d-endpoints,tripo-endpoints,l5-direct,import-model")
+    parser.add_argument("--only", default="", help="comma-separated: balance,chain,meshy,hyper3d,hyper3d-agent,images,matting-faults,model-parts,model-convert,tripo,p2,project,agent,agent-background,agent-quality,image-self-check,image-purpose,next-step,image-parts,skill-draft,style-skill,mask-selection,offering-knowledge,work-ledger,self-check,vision-budget,three-view,four-view,multiview-text,visual-anchors,auto-approval,plan-checkpoint,plan-providers,plan-state,concept-candidates,reroll,preferences,mcp,asset-list,asset-list-crops,asset-list-run,asset-list-review,auto-completion,faults,meshy-endpoints,hyper3d-endpoints,tripo-endpoints,l5-direct,import-model")
     # #241/#238: the preferences-off arm disables the feature in the private
     # Catalog (maximum_entries=0) without changing the revision.
     parser.add_argument("--preferences", choices=("on", "off"), default="on",
@@ -10493,7 +10875,7 @@ def main():
     parser.add_argument("--keep", action="store_true", help="keep the work directory")
     parser.add_argument("--report", default="", help="directory for the #238 agent-quality report (default: a temporary one)")
     args = parser.parse_args()
-    selected = set(filter(None, args.only.split(","))) or {"balance", "chain", "meshy", "hyper3d", "images", "matting-faults", "l5-direct", "model-parts", "model-convert", "tripo", "p2", "agent", "agent-background", "three-view", "next-step", "skill-draft", "style-skill", "mcp", "asset-list", "asset-list-crops", "asset-list-run", "asset-list-review", "auto-completion", "faults", "meshy-endpoints", "hyper3d-endpoints", "tripo-endpoints", "import-model"}
+    selected = set(filter(None, args.only.split(","))) or {"balance", "chain", "meshy", "hyper3d", "images", "matting-faults", "l5-direct", "model-parts", "model-convert", "tripo", "p2", "agent", "agent-background", "three-view", "next-step", "image-parts", "skill-draft", "style-skill", "mcp", "asset-list", "asset-list-crops", "asset-list-run", "asset-list-review", "auto-completion", "faults", "meshy-endpoints", "hyper3d-endpoints", "tripo-endpoints", "import-model"}
     quality_cases = tuple(item.strip() for item in args.quality_case.split(",") if item.strip())
     if quality_cases:
         # Check the ids before building and starting anything, so a typo does not
@@ -10520,7 +10902,7 @@ def main():
             raise RuntimeError(f"the fake upstream did not listen; see {work}/fake.log")
         print(f"# work {work}; fake on :{FAKE_PORT}, stack on :{STACK_PORT}, MCP on :{MCP_PORT}", flush=True)
 
-        if selected & {"balance", "chain", "meshy", "hyper3d", "hyper3d-agent", "images", "matting-faults", "l5-direct", "model-parts", "model-convert", "tripo", "p2", "project", "agent", "agent-background", "agent-quality", "image-self-check", "image-purpose", "next-step", "skill-draft", "style-skill", "work-ledger", "vision-budget", "three-view", "four-view", "multiview-text", "visual-anchors", "auto-approval", "plan-checkpoint", "plan-providers", "concept-candidates", "reroll", "mcp", "meshy-endpoints", "hyper3d-endpoints", "tripo-endpoints"}:
+        if selected & {"balance", "chain", "meshy", "hyper3d", "hyper3d-agent", "images", "matting-faults", "l5-direct", "model-parts", "model-convert", "tripo", "p2", "project", "agent", "agent-background", "agent-quality", "image-self-check", "image-purpose", "next-step", "image-parts", "skill-draft", "style-skill", "work-ledger", "vision-budget", "three-view", "four-view", "multiview-text", "visual-anchors", "auto-approval", "plan-checkpoint", "plan-providers", "concept-candidates", "reroll", "mcp", "meshy-endpoints", "hyper3d-endpoints", "tripo-endpoints"}:
             child, api = start_stack(processes, stack_binary, work, "main", catalog, GOOD_KEY)
             offerings = {o["id"]: o for o in api.json("GET", "/api/v1/offerings")[1]["offerings"]}
             if "balance" in selected:
@@ -10581,6 +10963,9 @@ def main():
                 scenario_image_purpose(api, offerings, work)
             if "next-step" in selected:
                 scenario_next_step(api)
+            if "image-parts" in selected:
+                scenario_image_parts(work, api, offerings)
+                scenario_parts_compliance(api)
             if "skill-draft" in selected:
                 scenario_skill_draft(api)
             if "style-skill" in selected:
