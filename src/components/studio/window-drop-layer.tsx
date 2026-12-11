@@ -5,6 +5,7 @@ import { useEffect, useRef, useState, useSyncExternalStore, type RefObject } fro
 import { toast } from 'sonner';
 
 import { useProductSchema } from '@/components/product-schema-provider';
+import { useModelImportAvailable } from '@/hooks/use-model-import-offering';
 import { schemaText } from '@/lib/product-schema';
 import { cn } from '@/lib/utils';
 import { modelImportProfile } from '@/lib/workspace/model-import-files';
@@ -84,6 +85,8 @@ function targetsSnapshot(): string {
  */
 export function WindowDropLayer({ chatSlot }: { chatSlot: RefObject<HTMLElement | null> }) {
   const { schema } = useProductSchema();
+  // Known to have no available import Offering: the layer does not promise an import it cannot make (#1068).
+  const importUnavailable = useModelImportAvailable(schema) === false;
   const [state, setState] = useState<{ zone: DropZone; chatRight: number | null; receiver: LocalDropReceiver | null } | null>(null);
   const targets = useSyncExternalStore(subscribeDropTargets, targetsSnapshot, targetsSnapshot);
   const sessionId = useChatStore((store) => store.activeSessionId);
@@ -213,8 +216,8 @@ export function WindowDropLayer({ chatSlot }: { chatSlot: RefObject<HTMLElement 
   const boardFallbackHint = stageModel ? 'ui.studio.window_drop.board_unavailable_hint' : 'ui.studio.window_drop.chat_hint';
   // #955: a 3D file is imported wherever it is released and opened on the stage, so both areas say so. The drag does not
   // show file names, so this is told for every file drag; it needs an open session to import into, and a Schema that
-  // declares an import at all.
-  const modelHint = chatState === 'none' || !modelImportProfile(schema) ? null : schemaText(schema, 'ui.studio.window_drop.model_hint');
+  // declares an import at all and whose import can run.
+  const modelHint = chatState === 'none' || importUnavailable || !modelImportProfile(schema) ? null : schemaText(schema, 'ui.studio.window_drop.model_hint');
   const chatRight = state.chatRight ?? 0;
   const zones: Array<{ zone: DropZone; title: string; hint: string; icon: typeof Paperclip; style: { width: number } | { left: number } }> = [
     {

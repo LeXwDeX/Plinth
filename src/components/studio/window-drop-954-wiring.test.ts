@@ -54,7 +54,7 @@ describe('window-wide drop wiring (#954)', () => {
       'unsupported', 'unsupported_one', 'locked', 'field_disabled', 'no_session', 'field_intent', 'field_disabled_intent',
       'model_hint', 'format_separator', 'unsupported_model', 'unsupported_model_one', 'model_too_large', 'model_too_large_one', 'model_importing', 'model_opened',
       'model_imported_elsewhere', 'model_continues_elsewhere', 'model_queued', 'model_imported_held', 'model_imported', 'model_failed', 'model_failed_plain',
-      'model_unavailable'].map((key) => `ui.studio.window_drop.${key}`);
+      'model_unavailable', 'model_picker_unsupported', 'model_picker_unsupported_one'].map((key) => `ui.studio.window_drop.${key}`);
     for (const key of keys) {
       expect(zh[key], key).toBeTruthy();
       expect(en[key], key).toBeTruthy();
@@ -62,9 +62,15 @@ describe('window-wide drop wiring (#954)', () => {
     // The count texts keep their placeholders in both languages.
     expect(zh['ui.studio.window_drop.unsupported']).toContain('{count}');
     expect(en['ui.studio.window_drop.unsupported']).toContain('{filename}');
+    // #1068: the picker's refusal names the file and the count, and the import-unavailable reason exists in both bundles.
+    for (const bundle of [zh, en]) {
+      expect(bundle['ui.studio.window_drop.model_picker_unsupported']).toContain('{filename}');
+      expect(bundle['ui.studio.window_drop.model_picker_unsupported_one']).toContain('{filename}');
+      expect(bundle['ui.unavailable.reason.stage.import_unavailable']).toBeTruthy();
+    }
     // #955: the texts that say what can be dropped read the Schema's formats and ceiling (placeholders, not a copy of them).
     for (const bundle of [zh, en]) {
-      for (const key of ['unsupported_model', 'unsupported_model_one', 'model_too_large', 'model_too_large_one']) {
+      for (const key of ['unsupported_model', 'unsupported_model_one', 'model_too_large', 'model_too_large_one', 'model_picker_unsupported', 'model_picker_unsupported_one']) {
         expect(bundle[`ui.studio.window_drop.${key}`], key).toContain('{formats}');
         expect(bundle[`ui.studio.window_drop.${key}`], key).toContain('{limit}');
         expect(bundle[`ui.studio.window_drop.${key}`], key).not.toMatch(/GLB|PLY|\d+ ?MB/);

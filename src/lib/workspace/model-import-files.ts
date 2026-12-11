@@ -7,6 +7,9 @@ import { formatSizeLimit } from '@/lib/size-text';
  * Schema does not list (`.3mf`, `.usdz`) is simply "not a model we import" and a format it adds is taken at once.
  */
 
+/** The import capability (Go `schema.ModelImport`): a stable identity, declared in the Schema's `capabilities`. */
+export const MODEL_IMPORT_CAPABILITY = 'model-import';
+
 export type ModelImportProfile = NonNullable<ProductSchema['runtime']['input_assets']['model_import']>;
 export type ModelImportFormat = ModelImportProfile['formats'][number];
 

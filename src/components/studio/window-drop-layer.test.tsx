@@ -18,7 +18,10 @@ const toastError = vi.hoisted(() => vi.fn());
 const toastInfo = vi.hoisted(() => vi.fn());
 // The Schema the layer reads; a test may swap it (a Schema with no import declared).
 let layerSchema: ProductSchema = schema;
+// What the import Offering reads as (#1068): undefined while unknown, false when it has no available Offering.
+let importAvailable: boolean | undefined;
 vi.mock('@/components/product-schema-provider', () => ({ useProductSchema: () => ({ schema: layerSchema }) }));
+vi.mock('@/hooks/use-model-import-offering', () => ({ useModelImportAvailable: () => importAvailable }));
 vi.mock('sonner', () => ({ toast: { error: toastError, info: toastInfo, message: toastInfo } }));
 
 const CHAT_RIGHT = 400;
@@ -58,6 +61,7 @@ function open(options: { withBoard?: boolean; chatLocked?: boolean; withChat?: b
 beforeEach(() => {
   vi.stubGlobal('React', React);
   vi.useFakeTimers();
+  importAvailable = undefined;
   chat.accept.mockReset(); board.accept.mockClear(); models.accept.mockClear(); toastError.mockClear(); toastInfo.mockClear();
 });
 /** Puts a 3D model of the open session on the stage, as the stage itself reads it. */
@@ -245,6 +249,21 @@ describe('window-wide drop layer (#954)', () => {
       expect(view.queryByTestId('window-drop-model-hint-board')).toBeNull();
     } finally {
       layerSchema = schema;
+    }
+  });
+
+  it('#1068: an import Offering known to be unavailable is not promised; unknown or available still is', () => {
+    const hint = schema.content.messages['ui.studio.window_drop.model_hint'];
+    for (const [known, promised] of [[false, false], [true, true], [undefined, true]] as const) {
+      importAvailable = known;
+      const view = open();
+      fire(document, dragEvent('dragover', { clientX: 100 }));
+      expect(view.getByTestId('window-drop-zone-chat')).toBeTruthy();
+      expect(view.queryByTestId('window-drop-model-hint-chat')?.textContent ?? null, String(known)).toBe(promised ? hint : null);
+      expect(view.queryByTestId('window-drop-model-hint-board')?.textContent ?? null, String(known)).toBe(promised ? hint : null);
+      view.unmount();
+      cleanup();
+      cleanups.splice(0).forEach((forget) => forget());
     }
   });
 

@@ -4,6 +4,7 @@ import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import defaultCatalog from '../../../internal/catalog/default_catalog.json';
 import { importDroppedModels, pickModelFiles } from '@/components/workspace/model-import-drop';
 import { configureErrorReference } from '@/lib/problem-reference';
+import { formatSizeLimit } from '@/lib/size-text';
 import { taskFailedToastId } from '@/lib/workspace/completion-notice';
 import { NO_SESSION_DROP_TOAST_ID } from '@/lib/workspace/window-drop';
 import type { ProductSchema } from '@/lib/product-schema';
@@ -651,5 +652,99 @@ describe('the stage import entry (#950)', () => {
     finish('task-1', { state: 'FAILED', downloadables: [], assets: [], failure: { failureClass: 'invalid_input', detail: '这个文件无法导入。', retryable: false, ambiguous: false } });
     await done;
     expect(reselectOf(toast.error.mock.calls[0][1]).label).toBe(messages['ui.studio.window_drop.model_reselect']);
+  });
+});
+
+// #1068: the three entry boundaries left by #950's review.
+describe('the import entry boundaries (#1068)', () => {
+  const reselectOf = (options: unknown) => (options as { action?: { label: string; onClick: () => void } }).action;
+  const pickers = () => Array.from(document.querySelectorAll<HTMLInputElement>('input[type=file][data-model-import-picker]'));
+  afterEach(() => { pickers().forEach((input) => input.remove()); });
+  const choose = (files: File[]) => {
+    pickModelFiles(schema);
+    const [input] = pickers();
+    Object.defineProperty(input, 'files', { value: files });
+    input.dispatchEvent(new Event('change'));
+  };
+
+  it('takes the cancel away when the last byte is sent, before the server answers, so a cancel can no longer leave an asset nothing refers to', async () => {
+    uploadMode = 'hold';
+    const done = importDroppedModels(schema, [glb]);
+    await settle();
+    const uploadingCancel = (toast.loading.mock.calls[0][1] as { cancel: { onClick: () => void } }).cancel;
+    uploads[0].progress(100, 200);
+    expect(toast.loading.mock.calls.at(-1)?.[1]).toMatchObject({ cancel: { label: messages['ui.studio.window_drop.model_cancel'] } });
+    // The whole file is sent; the server has not answered yet.
+    uploads[0].progress(200, 200);
+    expect(toast.loading).toHaveBeenLastCalledWith(messages['ui.studio.window_drop.model_importing'].replace('{filename}', 'model.glb'), { id: 'toast-id', cancel: undefined });
+    // A late progress event does not bring the cancel back or write "100%".
+    const before = toast.loading.mock.calls.length;
+    uploads[0].progress(200, 200);
+    uploads[0].progress(150, 200);
+    expect(toast.loading.mock.calls).toHaveLength(before);
+    expect(uploads[0].aborted).toBe(false);
+    uploads[0].respond();
+    await settle();
+    // Nothing was aborted, so the import was submitted: the file the server stored is referenced.
+    expect(calls((call) => call.url === routes.task_prepare)).toHaveLength(1);
+    expect(uploadingCancel).toBeDefined();
+    finish('task-1');
+    await done;
+    expect(toast.info).not.toHaveBeenCalled();
+  });
+
+  it('without an available import Offering the notice says so once, offers no "choose another file" that would meet the same refusal, and uploads nothing', async () => {
+    offeringsGate = Promise.resolve();
+    const second = new File(['glTF'], 'second.glb', { type: '' });
+    await importDroppedModels(schema, [glb, second]);
+    expect(uploads).toHaveLength(0);
+    expect(toast.error).toHaveBeenCalledTimes(1);
+    expect(toast.error).toHaveBeenCalledWith(messages['ui.studio.window_drop.model_unavailable'], expect.objectContaining({ closeButton: true, duration: Number.POSITIVE_INFINITY }));
+    expect(reselectOf(toast.error.mock.calls[0][1])).toBeUndefined();
+    // The second file's waiting notice is taken away rather than left spinning.
+    expect(toast.dismiss).toHaveBeenCalledTimes(1);
+  });
+
+  it('the picker switched to "all files": a non-model is refused before any byte is uploaded, in words for the picker, with the one-step choose-again', async () => {
+    const click = vi.spyOn(HTMLInputElement.prototype, 'click').mockImplementation(() => undefined);
+    choose([new File(['x'], 'notes.txt', { type: 'text/plain' })]);
+    await settle();
+    expect(uploads).toHaveLength(0);
+    expect(server.calls).toHaveLength(0);
+    expect(toast.error).toHaveBeenCalledTimes(1);
+    const formats = profile.formats.map((format) => format.extension.replace(/^\./, '').toUpperCase()).join(messages['ui.studio.window_drop.format_separator']);
+    const text = toast.error.mock.calls[0][0] as string;
+    expect(text).toBe(messages['ui.studio.window_drop.model_picker_unsupported']
+      .replace('{count}', '1').replace('{filename}', 'notes.txt').replace('{formats}', formats).replace('{limit}', formatSizeLimit(profile.max_bytes)));
+    // Not the drop's sentence, which sends people to drop pictures.
+    expect(text).not.toContain('图片');
+    expect(reselectOf(toast.error.mock.calls[0][1])?.label).toBe(messages['ui.studio.window_drop.model_reselect']);
+    expect(toast.error.mock.calls[0][1]).toMatchObject({ closeButton: true, duration: Number.POSITIVE_INFINITY });
+    click.mockRestore();
+  });
+
+  it('a mixed choice imports the models and says once which files were left out; the count form is used for several', async () => {
+    const click = vi.spyOn(HTMLInputElement.prototype, 'click').mockImplementation(() => undefined);
+    choose([new File(['x'], 'a.pdf'), glb, new File(['x'], 'b.png')]);
+    await settle();
+    expect(toast.error).toHaveBeenCalledTimes(1);
+    expect(toast.error.mock.calls[0][0]).toContain('有 2 个文件不是可导入的 3D 模型');
+    expect(toast.error.mock.calls[0][0]).toContain('a.pdf');
+    expect(calls((call) => call.method === 'POST' && call.url.startsWith(routes.assets))).toHaveLength(1);
+    finish('task-1');
+    await settle();
+    expect(useWorkspaceStore.getState().currentObject).toMatchObject({ taskId: 'task-1', kind: 'model' });
+    click.mockRestore();
+  });
+
+  it('the extension decides, in any case; a model the Schema lists is never held back by the picker check', async () => {
+    const click = vi.spyOn(HTMLInputElement.prototype, 'click').mockImplementation(() => undefined);
+    choose([new File(['glTF'], 'SHOUT.GLB', { type: '' })]);
+    await settle();
+    expect(toast.error).not.toHaveBeenCalled();
+    expect(calls((call) => call.method === 'POST' && call.url.startsWith(routes.assets))).toHaveLength(1);
+    finish('task-1');
+    await settle();
+    click.mockRestore();
   });
 });

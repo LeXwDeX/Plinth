@@ -8,7 +8,7 @@ import { schemaCountMessage, schemaMessage, schemaText, type ProductSchema } fro
 import { taskFailedToastId } from '@/lib/workspace/completion-notice';
 import { isDismissedTask } from '@/lib/workspace/dismissed-tasks';
 import { findTaskState, resolveErrorText, viewableModelAsset } from '@/lib/workspace/task-projection';
-import { modelImportProfile, modelImportTextValues } from '@/lib/workspace/model-import-files';
+import { isImportModelFile, MODEL_IMPORT_CAPABILITY, modelImportProfile, modelImportTextValues } from '@/lib/workspace/model-import-files';
 import { NO_SESSION_DROP_TOAST_ID } from '@/lib/workspace/window-drop';
 import { useChatStore } from '@/store/chat-store';
 import { useConnectivityStore } from '@/store/connectivity-store';
@@ -25,8 +25,7 @@ import { useWorkspaceStore, type TrackedTask } from '@/store/workspace-store';
  * refusal or a lost connection says why and offers one step to choose again (#700).
  */
 
-/** The import capability (Go `schema.ModelImport`): a stable identity, declared in the Schema's `capabilities`. */
-const IMPORT_CAPABILITY = 'model-import';
+const IMPORT_CAPABILITY = MODEL_IMPORT_CAPABILITY;
 
 class ImportUploadError extends Error {
   /** The upload's own request ID, when the server answered: an XHR is not seen by the fetch tracking, so it is carried here. */
@@ -173,6 +172,14 @@ let running: Promise<void> = Promise.resolve();
 /** Batches queued or running; a drop made while one is, waits, and says so. */
 let pendingBatches = 0;
 
+/** What a failure notice carries: it stays until the person closes it or acts on it, and offers one step to choose again (#700). */
+function reselectOptions(schema: ProductSchema) {
+  return {
+    action: { label: schemaText(schema, 'ui.studio.window_drop.model_reselect'), onClick: () => pickModelFiles(schema) },
+    closeButton: true, duration: Number.POSITIVE_INFINITY,
+  };
+}
+
 /**
  * Opens the system file picker with the Schema's import formats and imports what is chosen (the stage's import
  * button, and the "choose another file" of a failure notice). Must run inside the click that asks for it: a browser
@@ -194,7 +201,18 @@ export function pickModelFiles(schema: ProductSchema): void {
   input.addEventListener('change', () => {
     const files = Array.from(input.files ?? []);
     remove();
-    if (files.length > 0) void importDroppedModels(schema, files);
+    // The picker can be switched to "all files". A file whose extension the Schema does not list as an import format
+    // would be uploaded whole (up to the ceiling) only to be refused by the server by that same extension, so it is
+    // said here, before the upload, in words for the picker (the drop's text sends people to drop pictures) (#1068).
+    // The refusal is the same one the server would give; nothing new is limited (#700).
+    const unsupported = files.filter((file) => !isImportModelFile(file, profile));
+    if (unsupported.length > 0) {
+      toast.error(schemaCountMessage(schema, 'ui.studio.window_drop.model_picker_unsupported', unsupported.length, {
+        count: unsupported.length, filename: unsupported[0].name, ...modelImportTextValues(schema),
+      }), reselectOptions(schema));
+    }
+    const models = files.filter((file) => !unsupported.includes(file));
+    if (models.length > 0) void importDroppedModels(schema, models);
   });
   input.addEventListener('cancel', remove);
   document.body.appendChild(input);
@@ -207,11 +225,7 @@ export function importDroppedModels(schema: ProductSchema, files: readonly File[
   if (!sessionId) { toast.error(schemaText(schema, 'ui.studio.window_drop.no_session'), { id: NO_SESSION_DROP_TOAST_ID }); return Promise.resolve(); }
   const profile = modelImportProfile(schema);
   if (!profile) { toast.error(schemaText(schema, 'ui.studio.window_drop.model_unavailable')); return Promise.resolve(); }
-  // A failure stays until the person closes it or acts on it, and offers one step to choose again (#700).
-  const reselect = {
-    action: { label: schemaText(schema, 'ui.studio.window_drop.model_reselect'), onClick: () => pickModelFiles(schema) },
-    closeButton: true, duration: Number.POSITIVE_INFINITY,
-  };
+  const reselect = reselectOptions(schema);
   // Over the ceiling: said now, with the limit and the formats, and the rest of the drop goes on (one step to retry).
   const tooLarge = files.filter((file) => file.size > profile.max_bytes);
   if (tooLarge.length > 0) {
@@ -272,9 +286,24 @@ export function importDroppedModels(schema: ProductSchema, files: readonly File[
         offering ??= pickDefaultOffering(await fetchCapabilityOfferings(schema, IMPORT_CAPABILITY));
         // Canceled while the Offering was read: the cancel is the answer, not "unavailable".
         if (signal.aborted) throw new ImportCanceled();
-        if (!offering) { toast.error(schemaText(schema, 'ui.studio.window_drop.model_unavailable'), { id: toastId, cancel: undefined, ...reselect }); continue; }
+        if (!offering) {
+          // Said once for the whole batch, and without "choose another file": choosing again meets the same refusal (#1068).
+          toast.error(schemaText(schema, 'ui.studio.window_drop.model_unavailable'), { id: toastId, cancel: undefined, closeButton: true, duration: Number.POSITIVE_INFINITY });
+          for (const later of toastIds.slice(index + 1)) toast.dismiss(later);
+          break;
+        }
         let shown = 0;
+        // The last byte is on its way: the server may already have stored the file by the time it answers, and a cancel
+        // after that would leave an asset nothing refers to (#1068). So the cancel is taken away here, at 100%, and not
+        // only when the answer arrives.
+        let handedOver = false;
         const assetId = await uploadImportSource(schema, file, signal, (loaded, total) => {
+          if (handedOver) return;
+          if (loaded >= total) {
+            handedOver = true;
+            toast.loading(schemaMessage(schema, 'ui.studio.window_drop.model_importing', { filename: file.name }), { id: toastId, cancel: undefined });
+            return;
+          }
           const percent = Math.min(100, Math.floor((loaded / Math.max(total, 1)) * 100));
           if (percent !== shown) { shown = percent; uploading(percent); }
         });

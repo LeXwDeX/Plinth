@@ -268,16 +268,21 @@ func TestImportSparseAccessorIsMadeDense(t *testing.T) {
 
 // texturedQuad adds a 2x2 PNG texture and TEXCOORD_0 to a plain quad.
 func texturedQuad(extra func(material, texture map[string]any, b *docBuilder)) *docBuilder {
+	return texturedQuadImage(pngBytes(), "image/png", extra)
+}
+
+// texturedQuadImage is texturedQuad with the embedded image's bytes and declared type given.
+func texturedQuadImage(data []byte, mime string, extra func(material, texture map[string]any, b *docBuilder)) *docBuilder {
 	b := newDoc()
 	attributes := b.quad(unitQuad)
 	attributes["TEXCOORD_0"] = b.accessor(b.view(f32(0, 0, 1, 0, 1, 1, 0, 1), 34962), 5126, 4, "VEC2", nil)
-	image := b.view(pngBytes(), 0)
+	image := b.view(data, 0)
 	texture := map[string]any{"source": 0}
 	material := map[string]any{"pbrMetallicRoughness": map[string]any{"baseColorTexture": map[string]any{"index": 0}}}
 	if extra != nil {
 		extra(material, texture, b)
 	}
-	b.doc["images"] = []any{map[string]any{"bufferView": image, "mimeType": "image/png"}}
+	b.doc["images"] = []any{map[string]any{"bufferView": image, "mimeType": mime}}
 	b.doc["textures"] = []any{texture}
 	b.doc["materials"] = []any{material}
 	b.doc["meshes"] = []any{map[string]any{"primitives": []any{map[string]any{"attributes": attributes, "indices": b.quadIndices(), "material": 0}}}}

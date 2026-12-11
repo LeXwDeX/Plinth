@@ -2554,6 +2554,14 @@ func (s *Server) inputAssetType(mediaType string, filename string) string {
 	return runtime.DefaultAssetType
 }
 
+// uploadIsPicture reports whether an upload is a picture both by what the client
+// claimed and by what its name says: the type the claimed media type alone gives
+// is the type the file was stored under (a model's extension overrides the claim,
+// so a model labelled image/png is not a picture, #953).
+func (s *Server) uploadIsPicture(mediaType, assetType string) bool {
+	return strings.HasPrefix(normalizedUploadMediaType(mediaType), "image/") && assetType == s.inputAssetType(mediaType, "")
+}
+
 func slicesContains(values []string, target string) bool {
 	for _, value := range values {
 		if value == target {
@@ -2672,8 +2680,8 @@ func (s *Server) writeTemplatedLegacyError(
 }
 
 // uploadSizeProbe remembers how much of an upload was read and why reading
-// stopped, so a refused model upload can be told apart as "too large" from
-// every other refusal (the blob store reports all of them alike).
+// stopped, so a refused upload can be told apart as "too large" from every
+// other refusal (the blob store reports all of them alike).
 type uploadSizeProbe struct {
 	reader  io.Reader
 	read    int64
@@ -2690,7 +2698,7 @@ func (p *uploadSizeProbe) Read(buffer []byte) (int, error) {
 }
 
 // exceeded reports that more than limit bytes were offered, or that the body
-// limit cut the request off. A nil probe (not a model upload) never is.
+// limit cut the request off. A nil probe never is.
 func (p *uploadSizeProbe) exceeded(limit int64) bool {
 	if p == nil {
 		return false
@@ -2840,12 +2848,11 @@ func (s *Server) uploadAsset(
 			return
 		}
 	}
-	var body io.Reader = part
-	var probe *uploadSizeProbe
-	if modelClass {
-		probe = &uploadSizeProbe{reader: part}
-		body = probe
-	}
+	// Every upload is probed, not only models: a refused size is told apart from
+	// the other refusals the blob store reports alike, so a picture over its
+	// ceiling is also told its limit and what to do (#1077).
+	probe := &uploadSizeProbe{reader: part}
+	var body io.Reader = probe
 	asset, err := s.inputAssets.UploadAsset(
 		request.Context(),
 		owner,
@@ -2863,7 +2870,18 @@ func (s *Server) uploadAsset(
 			// Say what happened and that a smaller file goes through at once,
 			// instead of the generic invalid-input text (#952).
 			noteCause(writer, err)
-			s.writeTemplatedMessageProblem(writer, http.StatusBadRequest, "invalid_input", "error.model_upload_too_large", map[string]string{
+			tooLarge := "error.model_upload_too_large"
+			if !modelClass {
+				if !s.uploadIsPicture(mediaType, assetType) {
+					// Another type that was never accepted at this size (.usdz and
+					// the other "model" rules): the generic refusal, never a text
+					// that talks about pictures or about a smaller model.
+					s.writeDomainError(writer, err)
+					return
+				}
+				tooLarge = "error.image_upload_too_large"
+			}
+			s.writeTemplatedMessageProblem(writer, http.StatusBadRequest, "invalid_input", tooLarge, map[string]string{
 				"limit": schemacontract.SizeText(maxBytes, false),
 			})
 			return
@@ -3966,7 +3984,10 @@ func (s *Server) writeTemplatedMessageProblem(
 	for name, value := range values {
 		detail = strings.ReplaceAll(detail, "{"+name+"}", value)
 	}
-	writeProblem(writer, status, code, detail)
+	// The text is the Schema's words about the person's own input (a file over
+	// its limit), so it is marked for the person: clients show it instead of
+	// their own generic failure text (#288, #1077).
+	writeReasonProblem(writer, status, code, detail)
 }
 
 func (s *Server) writeDomainError(writer http.ResponseWriter, err error) {

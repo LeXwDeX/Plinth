@@ -94,7 +94,7 @@ func convertFBX(ctx context.Context, raw []byte, policy modelinput.Policy, budge
 	if extracted.Flags&fbx.FlagNoGeometry != 0 || len(extracted.Primitives) == 0 {
 		return Result{}, refuse("no_geometry", "", nil)
 	}
-	model, notices, err := fbxModel(extracted, m)
+	model, notices, err := fbxModel(extracted, m, policy.Limits)
 	if err != nil {
 		return Result{}, err
 	}
@@ -106,7 +106,7 @@ func convertFBX(ctx context.Context, raw []byte, policy modelinput.Policy, budge
 // primitive uses are written. A textured material on a primitive without
 // texture coordinates is written without its texture, since glTF could not
 // place it.
-func fbxModel(extracted *fbx.Result, m *meter) (*outModel, []string, error) {
+func fbxModel(extracted *fbx.Result, m *meter, limits modelinput.Limits) (*outModel, []string, error) {
 	raised := map[string]bool{}
 	if extracted.Flags&(fbx.FlagHasSkin|fbx.FlagHasAnimation) != 0 || extracted.Bones > 0 || extracted.AnimStacks > 0 {
 		raised[NoticeIgnoredMotion] = true
@@ -129,7 +129,10 @@ func fbxModel(extracted *fbx.Result, m *meter) (*outModel, []string, error) {
 	// The reader only matched the PNG/JPEG signature. As on the GLB route
 	// (gmaterial.go imageOut), an embedded image whose header cannot be read
 	// drops the texture with a notice instead of failing the whole import.
+	// The same goes for pixel data that is damaged behind a readable header
+	// (#1070): the texture is decoded once, metered, and dropped when it fails.
 	readable := map[int]bool{}
+	var decodeFailure error
 	textureReadable := func(index int) bool {
 		if ok, seen := readable[index]; seen {
 			return ok
@@ -138,6 +141,12 @@ func fbxModel(extracted *fbx.Result, m *meter) (*outModel, []string, error) {
 		config, format, err := image.DecodeConfig(bytes.NewReader(embedded.Data))
 		ok := err == nil && config.Width > 0 && config.Height > 0 &&
 			(format == "png" && embedded.MIME == "image/png" || format == "jpeg" && embedded.MIME == "image/jpeg")
+		if ok {
+			var cancel error
+			if ok, cancel = m.textureDecodes(embedded.Data, config, format, limits); cancel != nil {
+				decodeFailure = cancel
+			}
+		}
 		readable[index] = ok
 		return ok
 	}
@@ -209,6 +218,10 @@ func fbxModel(extracted *fbx.Result, m *meter) (*outModel, []string, error) {
 			p.uvs = [][][2]float32{uvs}
 		}
 		p.material = materialFor(int(source.Material), len(p.uvs) > 0)
+		if decodeFailure != nil {
+			// Only a canceled context ends a texture check with an error.
+			return nil, nil, decodeFailure
+		}
 		mesh.primitives = append(mesh.primitives, p)
 	}
 	if simplified {

@@ -42,6 +42,10 @@ func TestDomainErrorReturnsOnlyUserFacingReasons(t *testing.T) {
 		{"refusal under unmarked wrapper", &generation.Error{Code: generation.ErrInvalidInput, Operation: "prepare_input",
 			Detail: "输入资产参数 \"reference_assets\" 无效", Cause: refusal}, http.StatusBadRequest, reason, true},
 		{"refusal wrapped by fmt", errors.Join(errors.New(secret), refusal), http.StatusBadRequest, reason, true},
+		// #1077: a reason named by a Schema message key is the Schema's text, not the diagnostic Detail.
+		{"import source offered as an input", &generation.Error{Code: generation.ErrUnsupportedModelInput, Operation: "validate_model_input",
+			Detail: "diagnostic only", UserFacing: true, DetailKey: "error.import_source_not_input"}, http.StatusBadRequest,
+			application.Content.Messages["error.import_source_not_input"], true},
 		{"unmarked detail", &generation.Error{Code: generation.ErrInvalidInput, Operation: "resolve_input_assets",
 			Detail: "输入资产参数 \"reference_assets\" 的图片像素过多 asset_9f3c"}, http.StatusBadRequest, generic, false},
 		{"provider cause", &generation.Error{Code: generation.ErrInvalidInput, Operation: "validate_provider_input",

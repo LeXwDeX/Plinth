@@ -38,20 +38,32 @@ const GRID = Number(process.env.GRID || 1360);
 const SNAPSHOT = Number(process.env.SNAPSHOT || 2048);
 const ENGINES = (process.env.ENGINES || 'chromium,webkit').split(',').map(name => name.trim()).filter(Boolean);
 
-// A flat grid with positions, normals, UVs and uint32 indices: the same shape
-// as modelinputtest.Large, so what the server accepts is what is measured here.
+// A gently rippled grid with positions, normals, UVs and uint32 indices, the
+// same shape as modelinputtest.Large except for the ripple. The POSITION
+// accessor's min and max are measured from the float32 values written, since the
+// server's static-glb-v1 check compares them exactly (#1077): a hand-written
+// bound is not exact for a rippled surface and the server would refuse the file.
+// The normals stay +Z, which is only right for the viewer measurement; use
+// modelinputtest.Large for a file that must go through an upload.
 function buildGlb(side) {
   const vertices = side * side;
   const triangles = 2 * (side - 1) * (side - 1);
   const positions = new Float32Array(vertices * 3);
   const normals = new Float32Array(vertices * 3);
   const uvs = new Float32Array(vertices * 2);
+  const lowest = [Infinity, Infinity, Infinity];
+  const highest = [-Infinity, -Infinity, -Infinity];
   for (let y = 0; y < side; y++) {
     for (let x = 0; x < side; x++) {
       const i = y * side + x;
       const u = x / (side - 1);
       const v = y / (side - 1);
       positions.set([u, v, 0.05 * Math.sin(u * 20) * Math.cos(v * 20)], i * 3);
+      for (let axis = 0; axis < 3; axis++) {
+        const value = positions[i * 3 + axis];
+        if (value < lowest[axis]) lowest[axis] = value;
+        if (value > highest[axis]) highest[axis] = value;
+      }
       normals.set([0, 0, 1], i * 3);
       uvs.set([u, v], i * 2);
     }
@@ -79,7 +91,7 @@ function buildGlb(side) {
     buffers: [{ byteLength: offset }],
     bufferViews: parts.map((part, index) => ({ buffer: 0, byteOffset: offsets[index], byteLength: part.length, target: index === 3 ? 34963 : 34962 })),
     accessors: [
-      { bufferView: 0, componentType: 5126, count: vertices, type: 'VEC3', min: [0, 0, -0.05], max: [1, 1, 0.05] },
+      { bufferView: 0, componentType: 5126, count: vertices, type: 'VEC3', min: lowest, max: highest },
       { bufferView: 1, componentType: 5126, count: vertices, type: 'VEC3' },
       { bufferView: 2, componentType: 5126, count: vertices, type: 'VEC2' },
       { bufferView: 3, componentType: 5125, count: triangles * 3, type: 'SCALAR' },

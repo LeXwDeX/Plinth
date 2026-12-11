@@ -408,7 +408,7 @@ func TestImportFBXNoticesFollowTheGLBRouteAndTheSchemaOrder(t *testing.T) {
 	// texture with a notice, as on the GLB route, instead of failing the import.
 	broken := result(0, true)
 	broken.Textures[0].Data = []byte("\x89PNG\r\n\x1a\n")
-	model, notices, err := fbxModel(broken, newMeter(context.Background(), testBudget()))
+	model, notices, err := fbxModel(broken, newMeter(context.Background(), testBudget()), testPolicy().Limits)
 	if err != nil {
 		t.Fatalf("an unreadable embedded texture failed the import: %v", err)
 	}
@@ -429,7 +429,7 @@ func TestImportFBXNoticesFollowTheGLBRouteAndTheSchemaOrder(t *testing.T) {
 		"skin and blend shapes":     {fbx.FlagHasSkin | fbx.FlagHasBlendShapes, true, []string{NoticeIgnoredMotion, NoticeIgnoredFeatures}},
 		"dropped texture and no UV": {fbx.FlagDroppedTexture, false, []string{NoticeSimplifiedAppearance, NoticeExternalIgnored}},
 	} {
-		_, notices, err := fbxModel(result(tc.flags, tc.uv), newMeter(context.Background(), testBudget()))
+		_, notices, err := fbxModel(result(tc.flags, tc.uv), newMeter(context.Background(), testBudget()), testPolicy().Limits)
 		if err != nil {
 			t.Fatalf("%s: %v", name, err)
 		}
@@ -471,7 +471,7 @@ func TestImportFBXEmbeddedTextureIsKeptOnlyWhenItsHeaderReads(t *testing.T) {
 		"jpeg with no frame":     {fbx.Texture{MIME: "image/jpeg", Data: []byte{0xff, 0xd8, 0xff, 0xd9}}, false},
 		"png header, zero width": {fbx.Texture{MIME: "image/png", Data: pngHeader(0, 2)}, false},
 	} {
-		model, notices, err := fbxModel(scene(tc.texture), newMeter(context.Background(), testBudget()))
+		model, notices, err := fbxModel(scene(tc.texture), newMeter(context.Background(), testBudget()), testPolicy().Limits)
 		if err != nil {
 			t.Fatalf("%s: %v", name, err)
 		}
@@ -495,7 +495,7 @@ func TestImportFBXEmbeddedTextureIsKeptOnlyWhenItsHeaderReads(t *testing.T) {
 	// A header that declares more pixels than the profile holds is not dropped
 	// here: the product check refuses it as a texture limit before any pixel is
 	// decoded, as on the GLB route.
-	model, notices, err := fbxModel(scene(fbx.Texture{MIME: "image/png", Data: pngHeader(100000, 100000)}), newMeter(context.Background(), testBudget()))
+	model, notices, err := fbxModel(scene(fbx.Texture{MIME: "image/png", Data: pngHeader(100000, 100000)}), newMeter(context.Background(), testBudget()), testPolicy().Limits)
 	if err != nil || len(model.images) != 1 {
 		t.Fatalf("huge header: err = %v, images = %d", err, len(model.images))
 	}
