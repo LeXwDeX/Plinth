@@ -2362,8 +2362,10 @@ def _prepared_inputs(work, stack, session):
     import sqlite3
     try:
         db = sqlite3.connect(f"file:{work}/{stack}/app.db?mode=ro", uri=True)
+        # rowid is the insertion order; created_at is RFC3339Nano text, whose byte order is not time order once
+        # trailing fractional zeros are trimmed ("...52.588Z" sorts after "...52.5881Z").
         rows = db.execute("SELECT payload_json FROM generation_prepared_inputs WHERE session_id=? "
-                          "ORDER BY created_at, id", (session,)).fetchall()
+                          "ORDER BY rowid", (session,)).fetchall()
         db.close()
     except sqlite3.Error:
         return []
@@ -4312,6 +4314,9 @@ def picture_size(data):
             if data[position] != 0xFF:
                 return None
             marker = data[position + 1]
+            if marker == 0xFF:  # a fill byte before the marker
+                position += 1
+                continue
             if marker in (0xD8, 0x01) or 0xD0 <= marker <= 0xD7:
                 position += 2
                 continue
@@ -4573,7 +4578,7 @@ def scenario_image_parts(work, api, offerings):
           and not problems)
     record(f"{label}: one remove_background over {count} handles delivers {count} transparent PNGs of the part size", ok,
            f"finished={finished} {why}; tasks={len(matted)} state={task.get('state')} assets={len(task.get('assets') or [])} "
-           f"notices={task.get('notices')}; {'; '.join(problems) or 'every asset has signature, colour type 6, alpha 0..255 and the size'}")
+           f"notices={task.get('notices')}; {'; '.join(problems) or 'every asset has signature, an alpha channel or tRNS, alpha 0..255 and the size'}")
 
     # (5) a picture the matting service fails (marked with fake_faults) in the batch: success with a notice for
     # it, nothing delivered for it, and the Agent's tool result carries the notice.
@@ -4627,8 +4632,11 @@ def scenario_parts_compliance(api):
     try:
         done = subprocess.run([sys.executable, script, "--repeat", "1", "--counter-repeat", "1", "--turn-timeout", "120",
                                "--task-timeout", "300"], env=environ, capture_output=True, text=True, timeout=900)
-    except subprocess.TimeoutExpired:
-        record("#1154 parts-compliance: the sampling script finishes on the fake chat model", False, "no result in 900 seconds")
+    except subprocess.TimeoutExpired as error:
+        partial = error.stdout.decode("utf-8", "replace") if isinstance(error.stdout, bytes) else (error.stdout or "")
+        last = [line for line in partial.splitlines() if line.startswith(("PASS: ", "FAIL: ", "SKIP: "))][-3:]
+        record("#1154 parts-compliance: the sampling script finishes on the fake chat model", False,
+               "no result in 900 seconds" + ("; last items: " + " | ".join(last) if last else ""))
         return
     lines = done.stdout.splitlines()
     # A refusal before login (exit 2) prints no summary, only its reason on stderr: show that reason.

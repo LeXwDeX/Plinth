@@ -91,7 +91,9 @@ EMULATED_OFFERING = "gemini/gemini-nano-banana-3/image-to-image"
 # ---------------------------------------------------------------- pure facts and verdicts
 
 CJK = re.compile(r"[一-鿿]")
-LIST_LINE = re.compile(r"^\s*(?:[-*•·]|\d{1,2}\s*[.)、．]|[（(]\d{1,2}[)）]|第\s*\d{1,2}\s*[个项部])\s*\S", re.M)
+# A Markdown bullet needs a space after it ("**bold**" and "---" lines are not items); a number needs no digit after
+# its dot ("1.5 倍" is not an item).
+LIST_LINE = re.compile(r"^\s*(?:[-*+]\s+|[•·]\s*|\d{1,2}\s*[.)、．](?!\d)\s*|[（(]\d{1,2}[)）]\s*|第\s*\d{1,2}\s*[个项部]\s*)\S", re.M)
 TABLE_ROW = re.compile(r"^\s*\|.*\|\s*$", re.M)
 TABLE_RULE = re.compile(r"^\s*\|?[\s:|-]+\|[\s:|-]*$")
 
@@ -474,11 +476,13 @@ def run_main(live, report, tag, samples, domain):
         if emulate:
             # The parts exist now; the stand-in Agent names their handles the way the real one reads them from the chat.
             content += remove_marker(generated_handles(live.messages(session)))
-    stage = stage_facts(all_tasks, all_messages, [], assistant_texts(all_messages))
-    sample["start"], sample["follow_ups"] = stage, follow_ups
-    print(f"INFO: [{tag}] follow-up turns after {START}: {follow_ups}", flush=True)
-    for item, ok, detail in judge_start(stage):
-        report.check(f"[{tag}] {item}", ok, detail)
+    if all_messages:
+        # A 开始 turn that never finished is already a failure above; judging its empty stretch would only repeat it.
+        stage = stage_facts(all_tasks, all_messages, [], assistant_texts(all_messages))
+        sample["start"], sample["follow_ups"] = stage, follow_ups
+        print(f"INFO: [{tag}] follow-up turns after {START}: {follow_ups}", flush=True)
+        for item, ok, detail in judge_start(stage):
+            report.check(f"[{tag}] {item}", ok, detail)
     chain = stage_facts(new_tasks(live.tasks(session), set()), [], [], [])
     sample["chain"] = chain
     for item, ok, detail in judge_chain(chain):
@@ -530,8 +534,9 @@ def seed_model(live, session):
 def model_asset(task):
     """The id of the seeded task's model file (a GLB when there is one), or ''."""
     assets = [asset for asset in task.get("assets") or [] if isinstance(asset, dict) and asset.get("id")]
-    glb = next((asset for asset in assets if str(asset.get("variant") or "").lower() == "glb"), None)
-    return str((glb or (assets[0] if assets else {})).get("id") or "")
+    models = [asset for asset in assets if asset.get("role") == "model"] or assets
+    glb = next((asset for asset in models if str(asset.get("variant") or "").lower() == "glb"), None)
+    return str((glb or (models[0] if models else {})).get("id") or "")
 
 
 def run_counter(live, report, tag, case, samples):

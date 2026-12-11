@@ -110,6 +110,10 @@ class FactsTests(unittest.TestCase):
         self.assertEqual(self.m.list_items("我会把它拆成头、身体和武器三部分。"), 0)
         self.assertEqual(self.m.list_items(""), 0)
 
+    def test_bold_headings_rules_and_decimals_are_not_list_items(self):
+        self.assertEqual(self.m.list_items("**2D 元素拆件**\n---\n**下一步**\n1.5 倍大小"), 0)
+        self.assertEqual(self.m.list_items("•头部\n• 躯干\n+ 武器"), 3)
+
     def test_tasks_calls_and_the_models_of_a_stretch(self):
         messages = [assistant("", [call("refine_image", prompt="a")] * 4 + [call("remove_background", reference_handles=["@img2", "@img3"])])]
         tasks = [task("a"), task("b"), task("c", offering="openai/gpt-image-2/image-to-image"),

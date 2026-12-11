@@ -77,6 +77,9 @@ class ReadersTests(unittest.TestCase):
         self.assertEqual(fs.picture_size(fs.JPEG_64), (64, 64))
         self.assertIsNone(fs.picture_size(b"GIF89a....................."))
         self.assertIsNone(fs.picture_size(b"\xff\xd8\xff\xe0\x00\x02"))
+        # fill bytes (0xFF) before a marker are allowed and skipped
+        filled = b"\xff\xd8\xff\xff\xc0\x00\x11\x08\x00\x30\x00\x40\x03" + bytes(16)
+        self.assertEqual(fs.picture_size(filled), (64, 48))
 
     def test_every_row_filter_gives_the_same_alpha_range(self):
         width, height, rows = matte(12, 12)
