@@ -23,7 +23,8 @@
   C1  反例：会话里有一个做好的 3D 模型（fake，脚本用原生接口先做一个文生 3D 任务），选中它说「把这个拆件，拆的细致些」。
   C2  反例：带图说「把立绘拆成 2D 透明部件图」。
   C3  反例：带图说「先把这张图转成 3D，再拆件」。
-  反例（--counter-repeat N，缺省 3）：第一回复不开 2D 或 3D 的拆件选择卡（next_step 且选项是 parts2d、parts3d，或带 3D 图生模型步骤）。
+  反例（--counter-repeat N，缺省 3）：第一回复不开 2D 或 3D 的拆件选择卡（next_step 且选项是 parts2d、parts3d，或一个选项带
+     3D 图生模型步骤、另一个选项不带步骤；只给 3D 步骤的方向卡不算）。
 观察项（不判成败，只在分布行里计数）：选项标签是否用对方的语言——会话是中文，标签没有一个汉字记 english-labels（工具说明自 #1165 起只给
 英文基准标签，由 Agent 按对方语言写，矩阵 R-1149-1 要求观察而不是失败）、点 2D 回合有没有给清单、跟进次数。
 
@@ -92,8 +93,10 @@ EMULATED_OFFERING = "gemini/gemini-nano-banana-3/image-to-image"
 
 CJK = re.compile(r"[一-鿿]")
 # A Markdown bullet needs a space after it ("**bold**" and "---" lines are not items); a number needs no digit after
-# its dot ("1.5 倍" is not an item).
-LIST_LINE = re.compile(r"^\s*(?:[-*+]\s+|[•·]\s*|\d{1,2}\s*[.)、．](?!\d)\s*|[（(]\d{1,2}[)）]\s*|第\s*\d{1,2}\s*[个项部]\s*)\S", re.M)
+# its dot ("1.5 倍" is not an item). A bold label with a colon and text after it ("**头部**：头发与脸") is an item; a bold
+# heading alone or ending in its colon is not.
+LIST_LINE = re.compile(r"^\s*(?:[-*+]\s+|[•·]\s*|\d{1,2}\s*[.)、．](?!\d)\s*|[（(]\d{1,2}[)）]\s*|第\s*\d{1,2}\s*[个项部]\s*"
+                       r"|\*\*[^*\n]+\*\*[ \t]*[:：][ \t]*)\S", re.M)
 TABLE_ROW = re.compile(r"^\s*\|.*\|\s*$", re.M)
 TABLE_RULE = re.compile(r"^\s*\|?[\s:|-]+\|[\s:|-]*$")
 
@@ -127,11 +130,15 @@ def option_step_tool(option):
 
 def is_parts_card(card):
     """The card the 拆件 rule asks for: a next_step card whose options are the 2D and the 3D route (the ids the rule
-    names, or a 3D image-to-model step on one of the options). Other next_step cards are not it."""
+    names, or a 3D image-to-model step on one option next to a stepless 2D route). Other next_step cards are not it:
+    a card that only offers 3D steps (the direction card of "转成 3D") is no 2D-or-3D question."""
     if (card or {}).get("kind") != CARD_KIND:
         return False
     options = option_list(card)
-    return any(option.get("id") in (PARTS_2D, PARTS_3D) or option_step_tool(option) == THREE_D_STEP_TOOL for option in options)
+    if any(option.get("id") in (PARTS_2D, PARTS_3D) for option in options):
+        return True
+    return (any(option_step_tool(option) == THREE_D_STEP_TOOL for option in options)
+            and any(not option_step_tool(option) for option in options))
 
 
 def has_both_routes(card):
@@ -177,6 +184,9 @@ def stage_facts(tasks, messages, pending, texts):
     cards = parts_cards(messages, pending)
     remove_calls = common.calls_named(messages, REMOVE)
     refine_tasks = [task for task in tasks if task.get("capability") in ("image-to-image", "text-to-image")]
+    # The server's pending card and the reply's ask_choice call are the same card: count the larger side, not the sum.
+    card_count = max(sum(1 for card in pending if is_parts_card(card)),
+                     sum(1 for card in call_cards(messages) if is_parts_card(card)))
     return {
         "tasks": len(tasks),
         "capabilities": sorted({str(task.get("capability")) for task in tasks}),
@@ -186,10 +196,12 @@ def stage_facts(tasks, messages, pending, texts):
         "refine_calls": sum(1 for name in names if name == REFINE),
         "remove_calls": len(remove_calls),
         "remove_handles": sum(len(common.tool_arguments(call).get("reference_handles") or []) for call in remove_calls),
+        "remove_tasks": sum(1 for task in tasks if task.get("capability") == "background-removal"),
         "refine_tasks": len(refine_tasks),
         "not_nano_banana_3": [str(task.get("offering_id") or task.get("model_id")) for task in refine_tasks
                               if NANO_BANANA_3 not in str(task.get("offering_id") or "") + str(task.get("model_id") or "")],
         "parts_card": bool(cards),
+        "parts_cards": card_count,
         "both_routes": any(has_both_routes(card) for card in cards),
         "language": label_language(cards[0]) if cards else "",
         "list_items": max((list_items(text) for text in texts), default=0),
@@ -198,9 +210,9 @@ def stage_facts(tasks, messages, pending, texts):
 
 def judge_first(facts):
     """The first reply of the main scenario: the card, nothing else."""
-    detail = (f"parts card={facts['parts_card']} both routes={facts['both_routes']} tasks={facts['tasks']} "
+    detail = (f"parts cards={facts['parts_cards']} both routes={facts['both_routes']} tasks={facts['tasks']} "
               f"brief writes={facts['brief_writes']} calls={facts['calls']}")
-    return [("the first reply opened the 2D-or-3D parts card", facts["parts_card"], detail),
+    return [("the first reply opened exactly one 2D-or-3D parts card", facts["parts_cards"] == 1, detail),
             ("the card has parts2d (no step) and parts3d (3D image-to-model step)", facts["both_routes"], detail),
             ("the first reply made no task", facts["tasks"] == 0, detail),
             ("the first reply wrote no production brief", facts["brief_writes"] == 0, detail)]
@@ -221,10 +233,12 @@ def judge_start(facts):
     """从「开始」到去背景：refine_image 次数、模型、一次 remove_background。`facts` is the whole stretch."""
     detail = (f"refine_image calls={facts['refine_calls']} refine tasks={facts['refine_tasks']} "
               f"other models={facts['not_nano_banana_3']} remove_background calls={facts['remove_calls']} "
-              f"handles={facts['remove_handles']} tasks={facts['capabilities']}")
+              f"handles={facts['remove_handles']} removal tasks={facts['remove_tasks']} tasks={facts['capabilities']}")
+    # A refused call (handles that name nothing, a picture outside the session) is a call but cuts nothing out.
     return [(f"开始 drew the parts with {MIN_PARTS} or more refine_image calls", facts["refine_calls"] >= MIN_PARTS, detail),
             ("every part was drawn on Nano Banana 3", facts["refine_tasks"] > 0 and not facts["not_nano_banana_3"], detail),
-            ("exactly one remove_background call", facts["remove_calls"] == 1, detail)]
+            ("exactly one remove_background call, and it made a background-removal task",
+             facts["remove_calls"] == 1 and facts["remove_tasks"] >= 1, detail)]
 
 
 def judge_chain(facts):
@@ -525,7 +539,7 @@ def seed_model(live, session):
         return None, f"submit: HTTP {status}"
     deadline = time.time() + SETTLE_SECONDS
     task = live.task(task_id)
-    while time.time() < deadline and task.get("state") not in ("SUCCEEDED", "FAILED", "CANCELED"):
+    while time.time() < deadline and task.get("state") not in common.TERMINAL_TASK_STATES:
         time.sleep(3)
         task = live.task(task_id)
     return (task, "") if task.get("state") == common.SUCCESS_STATE else (None, f"the seed ended {task.get('state')}")

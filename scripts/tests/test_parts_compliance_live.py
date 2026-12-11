@@ -72,6 +72,18 @@ class FactsTests(unittest.TestCase):
         self.assertTrue(self.m.is_parts_card(card([{"id": "parts2d", "label": "x"}, {"id": "other", "label": "y"}])))
         self.assertFalse(self.m.is_parts_card(card(kind="usage_profile")))
         self.assertFalse(self.m.is_parts_card(card([{"id": "keep", "label": "a"}, {"id": "more", "label": "b"}])))
+        three_d_only = [{"id": "fast", "label": "a", "step": {"tool": "create_model_3d_from_image"}},
+                        {"id": "fine", "label": "b", "step": {"tool": "create_model_3d_from_image"}}]
+        self.assertFalse(self.m.is_parts_card(card(three_d_only)), "a 3D direction card offers no 2D route")
+
+    def test_the_server_card_and_its_call_are_one_card_and_two_cards_are_two(self):
+        self.assertEqual(self.facts(messages=[assistant("", [card_call()])], pending=[card()])["parts_cards"], 1)
+        self.assertEqual(self.facts(messages=[assistant("", [card_call(), card_call()])],
+                                    pending=[card(), card(card_id="card-2")])["parts_cards"], 2)
+
+    def test_a_removal_call_without_a_task_is_counted_apart(self):
+        refused = self.facts(messages=[assistant("", [call("remove_background", reference_handles=[])])])
+        self.assertEqual((refused["remove_calls"], refused["remove_tasks"]), (1, 0))
 
     def test_both_routes_need_parts2d_without_a_step_and_parts3d_with_the_3d_step(self):
         self.assertTrue(self.m.has_both_routes(card()))
@@ -114,6 +126,10 @@ class FactsTests(unittest.TestCase):
         self.assertEqual(self.m.list_items("**2D 元素拆件**\n---\n**下一步**\n1.5 倍大小"), 0)
         self.assertEqual(self.m.list_items("•头部\n• 躯干\n+ 武器"), 3)
 
+    def test_bold_labels_with_text_after_the_colon_are_list_items(self):
+        self.assertEqual(self.m.list_items("**头部**：头发与脸\n**上衣**: 外套\n**武器**：长剑"), 3)
+        self.assertEqual(self.m.list_items("1. **头部**：头发\n- **上衣**\n**部件清单**：\n**下一步**"), 2)
+
     def test_tasks_calls_and_the_models_of_a_stretch(self):
         messages = [assistant("", [call("refine_image", prompt="a")] * 4 + [call("remove_background", reference_handles=["@img2", "@img3"])])]
         tasks = [task("a"), task("b"), task("c", offering="openai/gpt-image-2/image-to-image"),
@@ -140,22 +156,23 @@ class VerdictTests(unittest.TestCase):
 
     def facts(self, **override):
         base = dict(tasks=0, capabilities=[], outside_chain=[], calls=[], brief_writes=0, refine_calls=0, remove_calls=0,
-                    remove_handles=0, refine_tasks=0, not_nano_banana_3=[], parts_card=False, both_routes=False,
+                    remove_handles=0, remove_tasks=0, refine_tasks=0, not_nano_banana_3=[], parts_card=False, parts_cards=0, both_routes=False,
                     language="", list_items=0)
         base.update(override)
         return base
 
     def test_a_clean_first_reply_passes(self):
-        verdict = self.verdict(self.m.judge_first(self.facts(parts_card=True, both_routes=True)))
+        verdict = self.verdict(self.m.judge_first(self.facts(parts_card=True, parts_cards=1, both_routes=True)))
         self.assertTrue(all(verdict.values()), verdict)
         self.assertEqual(len(verdict), 4)
 
     def test_each_first_reply_violation_fails_its_own_item(self):
-        good = dict(parts_card=True, both_routes=True)
+        good = dict(parts_card=True, parts_cards=1, both_routes=True)
         cases = (
-            (dict(good, parts_card=False, both_routes=False), "the first reply opened the 2D-or-3D parts card",
+            (dict(good, parts_card=False, parts_cards=0, both_routes=False), "the first reply opened exactly one 2D-or-3D parts card",
              "the card has parts2d (no step) and parts3d (3D image-to-model step)"),
             (dict(good, both_routes=False), "the card has parts2d (no step) and parts3d (3D image-to-model step)"),
+            (dict(good, parts_cards=2), "the first reply opened exactly one 2D-or-3D parts card"),
             (dict(good, tasks=1), "the first reply made no task"),
             (dict(good, brief_writes=1), "the first reply wrote no production brief"),
         )
@@ -172,13 +189,14 @@ class VerdictTests(unittest.TestCase):
         self.assertEqual(len(self.m.judge_pick(self.facts(), judge_list=False)), 1)
 
     def test_the_start_stretch_needs_parts_nano_banana_3_and_exactly_one_removal(self):
-        good = self.facts(refine_calls=4, refine_tasks=4, remove_calls=1)
+        good = self.facts(refine_calls=4, refine_tasks=4, remove_calls=1, remove_tasks=1)
         self.assertTrue(all(self.verdict(self.m.judge_start(good)).values()))
         for override, failing in ((dict(refine_calls=2), "开始 drew the parts with 3 or more refine_image calls"),
                                   (dict(not_nano_banana_3=["other"]), "every part was drawn on Nano Banana 3"),
                                   (dict(refine_tasks=0), "every part was drawn on Nano Banana 3"),
-                                  (dict(remove_calls=0), "exactly one remove_background call"),
-                                  (dict(remove_calls=2), "exactly one remove_background call")):
+                                  (dict(remove_calls=0), "exactly one remove_background call, and it made a background-removal task"),
+                                  (dict(remove_calls=2), "exactly one remove_background call, and it made a background-removal task"),
+                                  (dict(remove_tasks=0), "exactly one remove_background call, and it made a background-removal task")):
             verdict = self.verdict(self.m.judge_start(dict(good, **override)))
             self.assertEqual([item for item, ok in verdict.items() if not ok], [failing], override)
 
@@ -357,7 +375,7 @@ class RunnerTests(unittest.TestCase):
     def test_no_card_stops_the_sample_after_the_first_reply(self):
         live, items, _ = self.run_main([{"messages": [assistant("好的，我来拆。", [call("refine_image", prompt="p")])],
                                          "tasks": [task("a")]}])
-        self.assertIn("the first reply opened the 2D-or-3D parts card", self.failed(items))
+        self.assertIn("the first reply opened exactly one 2D-or-3D parts card", self.failed(items))
         self.assertIn("skip", [ok for _, ok, _ in items])
         self.assertEqual(len(live.sent), 1)
 
@@ -385,7 +403,7 @@ class RunnerTests(unittest.TestCase):
                       "tasks": [task("a"), task("b"), task("c"), task("d")]}
         later = {"messages": [assistant("还在处理。")]}
         live, items, samples = self.run_main([COMPLIANT[0], COMPLIANT[1], no_removal, later, later])
-        self.assertEqual(self.failed(items), ["exactly one remove_background call"])
+        self.assertEqual(self.failed(items), ["exactly one remove_background call, and it made a background-removal task"])
         self.assertEqual([sent[0] for sent in live.sent][2:], [self.m.START, self.m.CONTINUE, self.m.CONTINUE])
         self.assertEqual(samples[0]["follow_ups"], self.m.MAX_FOLLOW_UPS)
 
@@ -399,7 +417,7 @@ class RunnerTests(unittest.TestCase):
 
     def test_a_second_removal_or_a_3d_task_fails(self):
         double = dict(COMPLIANT[2], messages=[assistant("", [call("refine_image", prompt="p")] * 4 + [call("remove_background")] * 2)])
-        self.assertEqual(self.failed(self.run_main([COMPLIANT[0], COMPLIANT[1], double])[1]), ["exactly one remove_background call"])
+        self.assertEqual(self.failed(self.run_main([COMPLIANT[0], COMPLIANT[1], double])[1]), ["exactly one remove_background call, and it made a background-removal task"])
         with_3d = dict(COMPLIANT[2], tasks=COMPLIANT[2]["tasks"] + [task("m", "image-to-3d", "tripo/x")])
         self.assertEqual(self.failed(self.run_main([COMPLIANT[0], COMPLIANT[1], with_3d])[1]),
                          ["no task outside 2D part drawing and background removal (no 3D task)"])
