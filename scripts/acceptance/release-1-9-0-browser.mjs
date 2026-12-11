@@ -74,6 +74,7 @@
 //   R190_REQUIRE_BATCH4=1  目标环境缺批次 4（PR #598）时 M1/M2 记 FAIL 而不是 SKIP
 //   R190_M1_COUNTS=4,6,8,10  M1 每组的结果张数；R190_M1_WIDTHS=1440,1280  M1 看弹层的窗口宽度
 //   R190_REQUIRE_BATCH2=1  目标环境缺批次 2 能力时记 FAIL 而不是 SKIP（批次 2 部署后用）
+//   R190_DRAFT_BUDGET_MS=180000  #548「生成」个人 Skill 草稿的总等待预算（毫秒，含出错后的退避重试）
 //   OUT=<目录>  截图与 results.json 的位置（默认系统临时目录 plinth-acceptance-r190-*，不要写进仓库）
 //   PLAYWRIGHT_MODULE_PATH  Playwright 的位置（工作树没有 node_modules 时指向主检出的 node_modules/playwright）
 //
@@ -692,6 +693,7 @@ async function generateSkillDraft({ budgetMs = Number(process.env.R190_DRAFT_BUD
       if (outcome === 'draft') return { tries, ms: Date.now() - started };
       if (outcome === 'timeout') break;
       alertText = ((await creator.getByRole('alert').first().innerText().catch(() => '')) || '').replace(/\s+/g, ' ').slice(0, 120);
+      if (tries >= attempts) break;
       await page.waitForTimeout(Math.min(pauseMs * tries, Math.max(0, budgetMs - (Date.now() - started))));
     }
   } finally {
@@ -796,7 +798,7 @@ async function item548Skill() {
     };
   }));
 
-  await check('#548', '删除个人 Skill', async () => {
+  await check('#548', '删除个人 Skill', needsDraft(async () => {
     await openSkills();
     for (const label of [name, derivedName]) {
       await rowOf(label).hover();
@@ -807,7 +809,7 @@ async function item548Skill() {
     const file = await shot('548', 'deleted');
     await closeSettings();
     return { ok: left.length === 0, detail: `剩余=${JSON.stringify(left)} 截图 ${file}` };
-  });
+  }));
 }
 
 async function item548Chip() {
