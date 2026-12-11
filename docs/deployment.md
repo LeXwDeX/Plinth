@@ -278,7 +278,7 @@ git push origin v1.9.5
 gh release create v1.9.5 --title v1.9.5 --verify-tag
 ```
 
-tag 一律用带说明的写法（`git tag -a <名称> -m <说明> <revision>`），不打轻量 tag：带说明的 tag 记录打 tag 的人与时间，`git describe` 缺省也只认它（上面版本串的缺省来源就是 `git describe --tags`）。v1.9.10 及以前都是带说明的 tag。打完用 `git cat-file -t <名称>` 核对，输出应是 `tag`（轻量 tag 输出 `commit`）。
+tag 一律用带说明的写法（`git tag -a <名称> -m <说明> <revision>`），不打轻量 tag：带说明的 tag 记录打 tag 的人与时间，不带 `--tags` 的 `git describe` 也只认它（版本串的缺省来源 `git describe --tags` 两种都认，所以不能靠它发现轻量 tag）。已有的 tag 两种都有（如 v1.9.10 是带说明的，v1.9.9、v1.9.12 是轻量的），不回改。打完用 `git cat-file -t <名称>` 核对，输出应是 `tag`（轻量 tag 输出 `commit`）。
 
 别漏 `git push origin <tag>`：只在本地打的 tag 不会出现在远端，Release 也建不起来。脚本不校验 tag，名字一致靠发布负责人按上述约定执行。
 

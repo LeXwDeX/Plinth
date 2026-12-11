@@ -26,7 +26,8 @@ Issues their commits name, the fake / Provider / Catalog areas touched), then ch
      current verification of the prod-* rows to the "tag" run;
   1a. upgrade drill (#1151): the migration directory is diffed base..head (git diff --no-renames --name-status);
      any change (added, modified, deleted, moved) means the drill row R-705-10 must have been run for real, and the
-     row's note must name every changed migration number (a note copied from the previous release does not);
+     row's note must name every changed migration number (a note copied from the previous release does not) and its
+     "最后验证" must count for the candidate in both phases (not deferred on "promote": the drill precedes it);
      "migrations" in the JSON output carries the changes and the verdict;
   1b. coverage list (#738): section "2.1 发布覆盖清单" names rows for 2D（fake）, 3D（fake） and
      真实补漏; every one of them passes the row checks of 1 on every release, whatever changed;
@@ -1289,10 +1290,13 @@ def migration_number(path):
     return match[1] if match else None
 
 
-def drill_check(migrations, matrix):
+def drill_check(migrations, matrix, head=None, revisions=None):
     """#1151: whether the upgrade drill (R-705-10) must be run for real, decided from the migration directory diff
     and not from what a person wrote. Any change there (added, modified, deleted, moved) means yes; the row's note must
     then name every changed migration number, so a "no new migration" line copied from the previous release fails.
+    With `head`, the row's "最后验证" must also count for the candidate (the rule of stale()), in both phases: a
+    prod-readonly row is deferred by row_problems on "promote", and a modified migration whose number an older note
+    already names would otherwise pass on a note copied from the previous release.
     `migrations` is None when the diff was not read (no check, drill_required false)."""
     if migrations is None:
         return {"read": False, "path": MIGRATIONS_PATH, "changes": [], "numbers": [], "drill_required": False,
@@ -1312,6 +1316,14 @@ def drill_check(migrations, matrix):
     if missing:
         result["problems"].append(f"{prefix}：{DRILL_ROW} 的备注没有点名本版变化的迁移 {'、'.join(missing)}"
                                   "（备注须写本版的演练结果，不沿用上一版的说法）")
+    if head is not None:
+        if row["last"] is None:
+            result["problems"].append(f"{prefix}：{DRILL_ROW} 的「最后验证」不是「<revision 前 8 位> <日期>」："
+                                      f"{row['last_raw'] or '空'}")
+        else:
+            problem = stale(row, head, revisions or {})
+            if problem:
+                result["problems"].append(f"{prefix}：{problem}")
     return result
 
 
@@ -1447,7 +1459,7 @@ def evaluate(changes, matrix_text, rules_text, matrix_source=MATRIX_PATH, phase=
             fake["problems"].append(f"改动了 {', '.join(areas)}，但 fake 登记表没有修改，回归表也没有"
                                     f"「无新增差异（核对于 {head8} <日期>）」一行")
     reasons.extend("fake：" + problem for problem in fake["problems"])
-    drill = drill_check(changes.get("migrations"), matrix)
+    drill = drill_check(changes.get("migrations"), matrix, changes["head"], revisions)
     reasons.extend("升级演练：" + problem for problem in drill["problems"])
 
     return {"release_gate_check": 1, "status": "fail" if reasons else "pass", "phase": phase, "base": changes["base"],
