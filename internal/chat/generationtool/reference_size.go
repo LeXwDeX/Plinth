@@ -170,7 +170,7 @@ func (size sizeValue) sameShape(width, height int) bool {
 }
 
 // ratioSameShape reports whether a ratio-only value has the picture's shape
-// once read as the pixels the Schema maps it to (see Executor.followsCanvas),
+// once read as the pixels the Schema maps it to (see Executor.ratioPixels),
 // or the picture is exactly the pixels some table of the Schema maps that
 // ratio to, the identification-only table of a retired model included (#1141:
 // a Gemini 3 Pro 3072×5504 reference is 9:16 although the output of 9:16 at
