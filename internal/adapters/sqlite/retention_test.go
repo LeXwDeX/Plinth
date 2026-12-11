@@ -284,8 +284,14 @@ func TestRetentionServicePartialCleanupRequiresNewApprovalAndKeepsBackup(t *test
 				t.Fatal(err)
 			}
 		}
+		// The backup of the already-deleted blob is moved aside, not removed and
+		// rewritten: a rewrite allocates a new inode, and Linux filesystems may
+		// hand it the inode just freed by the source unlink. The verifier rejects a
+		// backup whose device and inode equal the manifest's source identity (hard
+		// link guard), so a rewrite would fail for the wrong reason (#1142).
+		held := filepath.Join(root, "held-backup-blob")
 		if relative == alreadyDeleted {
-			err = os.Remove(target)
+			err = os.Rename(target, held)
 		} else {
 			err = os.WriteFile(target, []byte("damaged backup"), 0600)
 		}
@@ -302,6 +308,12 @@ func TestRetentionServicePartialCleanupRequiresNewApprovalAndKeepsBackup(t *test
 					t.Fatalf("remaining source lost: %v", err)
 				}
 			}
+		}
+		if relative == alreadyDeleted {
+			if err = os.Rename(held, target); err != nil {
+				t.Fatal(err)
+			}
+			continue
 		}
 		if err = os.WriteFile(target, original, 0600); err != nil {
 			t.Fatal(err)

@@ -656,6 +656,51 @@ async function batch2Gate(item, name, needle) {
   record(REQUIRE_BATCH2 ? 'FAIL' : 'SKIP', item, name, `待批次 2：目标环境的 Product Schema 没有 ${needle}（#548 未部署）`);
   return false;
 }
+const SKILL_DRAFT_ROUTE = '/api/v1/chat/skills/personal/draft';
+/**
+ * #1145: click 「生成」 and wait for the draft with a bounded budget instead of one fixed wait. The draft is
+ * a model turn, so on a loaded host (a full-stack smoke running beside) it can run long or fail fast; a fast
+ * failure shows the creator's alert and re-enables the button, so it is retried after a growing pause (the
+ * draft endpoint keeps nothing, a retry is free against the fake model). A request still in flight is never
+ * clicked over: the wait just continues until the budget ends. On failure the error's first line carries the
+ * evidence (each draft request's status and duration, the alert text, button state, host load) so a slow
+ * fake model, a failing request and a missing UI reaction can be told apart from the report alone.
+ */
+async function generateSkillDraft({ budgetMs = Number(process.env.R190_DRAFT_BUDGET_MS) || 180000, attempts = 3, pauseMs = 5000 } = {}) {
+  const creator = tid('workspace-skill-creator');
+  const calls = new Map();
+  const started = Date.now();
+  const onRequest = (request) => { if (request.url().includes(SKILL_DRAFT_ROUTE)) calls.set(request, { at: Date.now() - started }); };
+  const onResponse = (response) => {
+    const call = calls.get(response.request());
+    if (call) { call.status = response.status(); call.ms = Date.now() - started - call.at; call.id = response.headers()['x-request-id'] || ''; }
+  };
+  const onFailed = (request) => { const call = calls.get(request); if (call) { call.failure = request.failure()?.errorText || 'failed'; call.ms = Date.now() - started - call.at; } };
+  page.on('request', onRequest); page.on('response', onResponse); page.on('requestfailed', onFailed);
+  let tries = 0;
+  let alertText = '';
+  try {
+    while (tries < attempts) {
+      const remaining = budgetMs - (Date.now() - started);
+      if (remaining <= 0) break;
+      tries += 1;
+      await tid('skill-generate').click();
+      const outcome = await Promise.race([
+        page.locator('#personal-skill-slug').waitFor({ timeout: remaining }).then(() => 'draft', () => 'timeout'),
+        creator.getByRole('alert').first().waitFor({ timeout: remaining }).then(() => 'alert', () => 'timeout'),
+      ]);
+      if (outcome === 'draft') return { tries, ms: Date.now() - started };
+      if (outcome === 'timeout') break;
+      alertText = ((await creator.getByRole('alert').first().innerText().catch(() => '')) || '').replace(/\s+/g, ' ').slice(0, 120);
+      await page.waitForTimeout(Math.min(pauseMs * tries, Math.max(0, budgetMs - (Date.now() - started))));
+    }
+  } finally {
+    page.off('request', onRequest); page.off('response', onResponse); page.off('requestfailed', onFailed);
+  }
+  const requests = [...calls.values()].map((call) => `${call.status ?? call.failure ?? '无响应'}${call.ms === undefined ? '' : `/${call.ms}ms`}${call.id ? `/${call.id}` : ''}@+${call.at}ms`).join(' ');
+  const disabled = await tid('skill-generate').isDisabled().catch(() => null);
+  throw new Error(`草稿在 ${Date.now() - started}ms 内没有出现（预算 ${budgetMs}ms，点击 ${tries} 次）：请求=[${requests || '没有发出'}] 提示=${JSON.stringify(alertText)} 生成按钮禁用=${disabled} 本机负载=${os.loadavg().map((value) => value.toFixed(1)).join('/')}`);
+}
 async function item548Skill() {
   if (!await batch2Gate('#548', 'Skills 页起草、逐项修改、分别保存与删除', '/api/v1/chat/skills/personal/draft')) return;
   const sid = await createSession(`${tag} Skill`);
@@ -667,6 +712,7 @@ async function item548Skill() {
   const panel = tid('workspace-skill-picker-panel').first();
   const rowOf = (label) => panel.locator('div.relative').filter({ has: page.locator('[role=menuitemradio]', { hasText: label }) }).first();
   const openSkills = async () => { await closeSettings(); await openSettings('skills'); };
+  let draftFailure = null;
 
   await check('#548', '只填名称加要求，点「生成」出现草稿（标识、说明、正文、类型）', async () => {
     await openSkills();
@@ -675,8 +721,7 @@ async function item548Skill() {
     await creator.waitFor({ timeout: 10000 });
     await page.locator('#personal-skill-name').fill(name);
     await page.locator('#personal-skill-requirement').fill(`角色设定图一律柔和水彩、浅色背景 [[fake:skill-draft ${JSON.stringify({ slug, description: draftDescription })}]]`);
-    await tid('skill-generate').click();
-    await page.locator('#personal-skill-slug').waitFor({ timeout: 60000 });
+    const generated = await generateSkillDraft().catch((error) => { draftFailure = error; throw error; });
     const draft = {
       slug: await page.locator('#personal-skill-slug').inputValue(),
       description: await page.locator('#personal-skill-description').inputValue(),
@@ -684,11 +729,16 @@ async function item548Skill() {
       apply: await page.locator('#personal-skill-apply').inputValue(),
     };
     const file = await shot('548', 'draft');
-    return { ok: draft.slug === slug && draft.description === draftDescription && draft.prompt.length > 0 && Boolean(draft.apply), detail: `草稿=${JSON.stringify(draft).slice(0, 300)} 截图 ${file}` };
+    return { ok: draft.slug === slug && draft.description === draftDescription && draft.prompt.length > 0 && Boolean(draft.apply), detail: `草稿=${JSON.stringify(draft).slice(0, 300)}；生成用 ${generated.ms}ms、点击 ${generated.tries} 次 截图 ${file}` };
   });
+  // The next four steps work on that draft: without it they stop at once instead of each waiting out its own timeouts.
+  const needsDraft = (body) => () => {
+    if (draftFailure) throw new Error(`依赖「生成」出草稿的第一步，该步已失败：${draftFailure.message.split('\n')[0].slice(0, 160)}`);
+    return body();
+  };
 
   const edited = { description: `${tag} 改过的说明`, prompt: `${tag} 改过的正文：柔和水彩，浅色背景。`, apply: 'generation-prompt' };
-  await check('#548', '逐项修改草稿后保存，服务端按修改后的内容保存', async () => {
+  await check('#548', '逐项修改草稿后保存，服务端按修改后的内容保存', needsDraft(async () => {
     await page.locator('#personal-skill-description').fill(edited.description);
     await page.locator('#personal-skill-prompt').fill(edited.prompt);
     await page.locator('#personal-skill-apply').selectOption(edited.apply);
@@ -700,10 +750,10 @@ async function item548Skill() {
       ok: Boolean(saved) && saved.slug === slug && saved.description === edited.description && saved.prompt === edited.prompt && saved.apply === edited.apply,
       detail: `服务端=${JSON.stringify(saved ? { slug: saved.slug, description: saved.description, apply: saved.apply } : null)} 截图 ${file}`,
     };
-  });
+  }));
 
   const derivedName = `${tag}-derived`;
-  await check('#548', '列表显示说明；没写说明的 Skill 标「自动生成，建议补写」', async () => {
+  await check('#548', '列表显示说明；没写说明的 Skill 标「自动生成，建议补写」', needsDraft(async () => {
     const [status] = await api('POST', '/api/v1/chat/skills/personal', { name: derivedName, prompt: `${tag} 没有说明的旧式 Skill 正文`, recommended_size: '2048x2048' });
     // The list is a cached read: an API-side create shows after a reload (the UI itself creates through the dialog).
     await closeSettings();
@@ -718,9 +768,9 @@ async function item548Skill() {
       ok: own.includes(edited.description) && !own.includes(label) && derived.includes(label),
       detail: `派生 Skill 经 API 不带 description 创建（HTTP ${status}）；行=${JSON.stringify(own).slice(0, 160)} 派生行=${JSON.stringify(derived).slice(0, 160)} 截图 ${file}`,
     };
-  });
+  }));
 
-  await check('#548', '编辑时各字段分别保存', async () => {
+  await check('#548', '编辑时各字段分别保存', needsDraft(async () => {
     await rowOf(name).hover();
     await rowOf(name).locator('[data-testid=skill-edit]').click();
     const editor = tid('workspace-skill-editor');
@@ -744,7 +794,7 @@ async function item548Skill() {
         && afterPrompt?.prompt === prompt && afterPrompt?.description === description,
       detail: `存说明时正文保存按钮禁用=${promptSaveDisabled}；只存说明后正文未变=${afterDescription?.prompt === edited.prompt}；再存正文后=${afterPrompt?.prompt === prompt} 截图 ${file}`,
     };
-  });
+  }));
 
   await check('#548', '删除个人 Skill', async () => {
     await openSkills();
