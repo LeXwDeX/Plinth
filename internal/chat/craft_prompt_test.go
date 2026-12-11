@@ -154,6 +154,39 @@ func TestThe3DRedoWordingReachesA3DTurn_751(t *testing.T) {
 	}
 }
 
+// #1149: the 2D parts brief has no workspace domain, so an auto turn gets it
+// both on the image stage and on the 3D stage (where the person most often says
+// "拆件" about a picture and the shipped 3D craft brief also talks about parts).
+// A 3D-only scope offers no 2D tool, so it does not carry the brief.
+func TestThe2DPartsCraftIsInjectedOnBothDomains_1149(t *testing.T) {
+	for _, domain := range []string{"image", "model-3d"} {
+		t.Run(domain, func(t *testing.T) {
+			rig := newScopeRig(t, agents.Completion{Content: "ok"})
+			rig.turnDomain(t, "auto", domain)
+			system := rig.agent.requests[0].Messages[0].Content
+			found := false
+			for _, prompt := range rig.schema.Agent.CraftPrompts {
+				if prompt.ID != "image2d_parts" {
+					continue
+				}
+				found = true
+				text := renderedCraftText(prompt)
+				if strings.Count(system, text) != 1 {
+					t.Fatalf("%s turn carries the 2D parts brief %d times, want once", domain, strings.Count(system, text))
+				}
+			}
+			if !found {
+				t.Fatal("test setup: no image2d_parts craft prompt")
+			}
+		})
+	}
+	rig := newScopeRig(t, agents.Completion{Content: "ok"})
+	rig.turnDomain(t, "3d", "model-3d")
+	if system := rig.agent.requests[0].Messages[0].Content; strings.Contains(system, "【2D 元素拆件】") {
+		t.Fatal("a 3D-only scope carries the 2D parts brief although it offers no 2D tool")
+	}
+}
+
 // #243's three-view brief has no domain gate: an auto turn in the 3D workspace
 // includes it because create_model_3d_from_views is offered.
 func TestThreeViewCraftIsInjectedOnAModel3DTurn(t *testing.T) {
