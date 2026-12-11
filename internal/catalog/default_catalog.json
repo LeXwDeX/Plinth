@@ -1,7 +1,7 @@
 {
   "version": 1,
   "application": {
-    "revision": "2026-12-11.1165.1",
+    "revision": "2026-12-11.1134.1",
     "terminology": {
       "user_facing": [
         {
@@ -4123,7 +4123,7 @@
         "ui.unavailable.reason.form.upload_file_too_large": "文件过大",
         "ui.unavailable.reason.form.upload_too_many_pixels": "图片尺寸过大",
         "ui.unavailable.reason.form.upload_conversion_failed": "图片无法转换",
-        "ui.unavailable.reason.form.upload_unsupported": "格式不支持",
+        "ui.unavailable.reason.form.upload_unsupported": "暂时读不了这个格式",
         "ui.unavailable.reason.canvas.no_mask_strokes": "还没有画出遮罩",
         "ui.unavailable.reason.params.condition": "当前设置不允许修改",
         "ui.unavailable.reason.params.scope_excludes": "当前模式不含此项",
@@ -4397,7 +4397,7 @@
         "ui.form.image_upload.format.webp": "WebP",
         "ui.form.image_upload.format.gif": "GIF",
         "ui.form.image_upload.format.bmp": "BMP",
-        "ui.form.image_upload.unsupported": "不支持此文件格式：{filename}。请换成 JPG、PNG、WebP、GIF 或 BMP",
+        "ui.form.image_upload.unsupported": "这里暂时读不了「{filename}」这个格式。请把它另存为 PNG 后再上传，或换一张图片",
         "ui.form.image_upload.conversion_failed": "图片转换失败，请检查文件是否损坏：{filename}",
         "ui.form.image_upload.too_many_pixels": "图片尺寸过大，最多支持 {pixels} 像素",
         "ui.form.image_upload.too_many_pixels_one": "图片尺寸过大，最多支持 {pixels} 像素",
@@ -19326,7 +19326,7 @@
             "ui.unavailable.reason.form.upload_file_too_large": "File too large",
             "ui.unavailable.reason.form.upload_too_many_pixels": "Image too large",
             "ui.unavailable.reason.form.upload_conversion_failed": "Image cannot be converted",
-            "ui.unavailable.reason.form.upload_unsupported": "Format not supported",
+            "ui.unavailable.reason.form.upload_unsupported": "This format cannot be read here yet",
             "ui.unavailable.reason.canvas.no_mask_strokes": "No mask drawn yet",
             "ui.unavailable.reason.params.condition": "Locked by current settings",
             "ui.unavailable.reason.params.scope_excludes": "Not in this mode",
@@ -19604,7 +19604,7 @@
             "ui.form.image_upload.format.webp": "WebP",
             "ui.form.image_upload.format.gif": "GIF",
             "ui.form.image_upload.format.bmp": "BMP",
-            "ui.form.image_upload.unsupported": "Unsupported file format: {filename}. Use JPG, PNG, WebP, GIF or BMP",
+            "ui.form.image_upload.unsupported": "The format of \"{filename}\" cannot be read here yet. Save it as a PNG and upload it again, or pick another picture",
             "ui.form.image_upload.conversion_failed": "Image conversion failed. Check whether the file is corrupted: {filename}",
             "ui.form.image_upload.too_many_pixels": "Image is too large. Up to {pixels} pixels are supported.",
             "ui.form.image_upload.too_many_pixels_one": "Image is too large. Up to {pixels} pixel is supported.",

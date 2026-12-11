@@ -5,6 +5,7 @@ import (
 	"errors"
 	"image"
 	"image/color"
+	"image/gif"
 	"image/png"
 	"math/rand"
 	"testing"
@@ -204,5 +205,24 @@ func TestAccepts(t *testing.T) {
 		if got := Accepts(test.accepted, test.media); got != test.want {
 			t.Fatalf("Accepts(%v, %s) = %v", test.accepted, test.media, got)
 		}
+	}
+}
+
+// #1134: a GIF input to a parameter that does not list GIF is re-encoded as PNG
+// at the same size, so a form that refuses the file does not mirror the server.
+func TestGIFSourceIsReencodedAsPNGWhenGIFIsNotAccepted(t *testing.T) {
+	var source bytes.Buffer
+	if err := gif.Encode(&source, noisy(32, 24, false), nil); err != nil {
+		t.Fatal(err)
+	}
+	result, err := Fit(source.Bytes(), Target{MediaTypes: []string{"image/png", "image/jpeg", "image/webp"}}, policy)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if result.MediaType != "image/png" || result.Method != StepLosslessPNG || result.Width != 32 || result.Height != 24 {
+		t.Fatalf("result = %s %s %dx%d", result.Method, result.MediaType, result.Width, result.Height)
+	}
+	if _, format, err := image.DecodeConfig(bytes.NewReader(result.Body)); err != nil || format != "png" {
+		t.Fatalf("body format = %q, %v", format, err)
 	}
 }

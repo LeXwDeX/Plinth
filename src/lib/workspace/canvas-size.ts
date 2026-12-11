@@ -5,7 +5,7 @@
  * (canvasRatioTurnOutput); a model without that ratio takes the nearest ratio it has, and the notice says so.
  * Switching models never changes the canvas. A ratio-only setting ("16:9") is read through the Schema's
  * ratio_pixels table, or through ratio_pixel_tiers when the Offering also has a resolution tier parameter
- * (Gemini image_size 1K/2K/4K).
+ * (Nano Banana 3 image_size 1K/2K/4K, the official pixel table).
  */
 
 import type { ImageSizeConstraintWire, OfferingParameterWire, OfferingWire } from '@/lib/agent-offerings';
@@ -224,9 +224,9 @@ export function canvasTurnOutput(
     const pixels = size.width > 0
       ? { width: size.width, height: size.height }
       : outputPixels([{ name: parameter.name, label: parameter.label, type: 'select' }], input, tables);
-    // A ratio is also read as the pixels the Schema maps it to (Gemini's 9:16 at 4K is 3060x5440), and on a picture of
-    // that size it still follows it (server: Executor.ratioSameShape). The retired Gemini 3 Pro's 3072x5504 is not
-    // read here: a canvas is named through canvasShapeOf, one reference picture through referenceTurnOutput.
+    // A ratio is also read as the pixels the Schema maps it to (Nano Banana 3's 9:16 at 4K is 3060x5440), and on a picture of
+    // that size it still follows it (server: Executor.ratioSameShape). The retired Gemini 3 Pro's 3072x5504 (kept in the Schema as
+    // retired_gemini_3_pro_image_size) is not read here: a canvas is named through canvasShapeOf, one reference picture through referenceTurnOutput.
     const follows = followsCanvas(size, canvas) || (size.width === 0 && pixels !== null && followsCanvas(pixelSizeValue(pixels), canvas));
     return { value: text, pixels, ratioOnly: size.width === 0, nearest: !follows };
   }
@@ -261,7 +261,8 @@ function ratioMapsTo(tables: RatioTables, ratio: string, canvas: CanvasPixels): 
 /**
  * The ratio of a canvas, read from its pixels (server: canvasShapeOf): a ratio the Schema names when the canvas has
  * its shape or exactly the pixels the Schema maps it to (a canvas made for a ratio-only model before #653, such as
- * Gemini's 3072x5504 for 9:16); otherwise its own width over height, named by the simplest ratio of that shape.
+ * the retired Gemini 3 Pro's 3072x5504 for 9:16, kept as retired_gemini_3_pro_image_size); otherwise its own
+ * width over height, named by the simplest ratio of that shape.
  */
 export function canvasShapeOf(canvas: CanvasPixels, tables: RatioTables): CanvasShape {
   const ratio = canvas.width / canvas.height;
@@ -314,7 +315,7 @@ function personMayChoose(offering: OfferingWire, wire: OfferingParameterWire): b
 
 /**
  * The resolution tiers a person may choose (server: canvasTierParameters): the parameters the Schema's
- * ratio_pixel_tiers covers. Gemini declares its image_size read-only at 4K, so it is the Offering's own.
+ * ratio_pixel_tiers covers. Nano Banana 3 declares its image_size read-only at 4K, so it is the Offering's own.
  */
 export function canvasTierParameters(offering: OfferingWire, tables: RatioTables): OfferingParameterWire[] {
   const tiers = tables.ratio_pixel_tiers ?? {};
