@@ -1223,7 +1223,8 @@ const retiredRatioPixelTierPrefix = "retired_"
 // validateRatioPixelsUnambiguous：像素尺寸被当作比例读取时必须唯一（#1139）：
 // ratio_pixels 与全部档位表里，同一像素不得对应两个不同的宽高比（1:1 方图等同比例的重复是一致的）。
 func validateRatioPixelsUnambiguous(artboard CanvasArtboardSchema) error {
-	owner := map[CanvasPixelSize]string{}
+	type pixelOwner struct{ table, ratio string }
+	owner := map[CanvasPixelSize]pixelOwner{}
 	check := func(table string, ratios map[string]CanvasPixelSize) error {
 		names := make([]string, 0, len(ratios))
 		for ratio := range ratios {
@@ -1233,14 +1234,14 @@ func validateRatioPixelsUnambiguous(artboard CanvasArtboardSchema) error {
 		for _, ratio := range names {
 			size := ratios[ratio]
 			previous, taken := owner[size]
-			if taken && !sameRatioKey(previous, ratio) {
+			if taken && !sameRatioKey(previous.ratio, ratio) {
 				return fmt.Errorf(
-					"frontend.artboard.%s[%q] 的像素 %dx%d 已对应比例 %q，同一像素不能对应不同比例",
-					table, ratio, size.Width, size.Height, previous,
+					"frontend.artboard.%s[%q] 的像素 %dx%d 已由 frontend.artboard.%s 对应比例 %q，同一像素不能对应不同比例",
+					table, ratio, size.Width, size.Height, previous.table, previous.ratio,
 				)
 			}
 			if !taken {
-				owner[size] = ratio
+				owner[size] = pixelOwner{table: table, ratio: ratio}
 			}
 		}
 		return nil

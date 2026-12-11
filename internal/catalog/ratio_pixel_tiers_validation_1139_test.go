@@ -47,36 +47,41 @@ func TestRatioPixelsOneSizeIsOneRatioWhenLoading(t *testing.T) {
 	}
 	size := map[string]any{"width": 1024, "height": 1024}
 	for name, c := range map[string]struct {
-		change  func(document map[string]any)
-		wantErr bool
+		change func(document map[string]any)
+		// table is the edited table; "" means the change is accepted. The error
+		// names it, either as the conflicting entry or as the earlier owner of
+		// the pixel size, and names where the size was first given.
+		table string
 	}{
 		"the same shape under another name": {func(document map[string]any) {
 			_, tiers := ratioTables(document)
 			tiers[retiredTierKey].(map[string]any)["1K"].(map[string]any)["2:2"] = size
-		}, false},
+		}, ""},
 		"retired table gives a square size to another ratio": {func(document map[string]any) {
 			_, tiers := ratioTables(document)
 			tiers[retiredTierKey].(map[string]any)["1K"].(map[string]any)["50:51"] = size
-		}, true},
+		}, "ratio_pixel_tiers." + retiredTierKey + ".1K"},
 		"an official tier gives a square size to another ratio": {func(document map[string]any) {
 			_, tiers := ratioTables(document)
 			tiers["image_size"].(map[string]any)["1K"].(map[string]any)["50:51"] = size
-		}, true},
+		}, "ratio_pixel_tiers.image_size.1K"},
 		"ratio_pixels gives a tier size to another ratio": {func(document map[string]any) {
 			ratioPixels, _ := ratioTables(document)
 			ratioPixels["50:51"] = size
-		}, true},
+		}, "ratio_pixels"},
 	} {
 		t.Run(name, func(t *testing.T) {
 			err := editDefaultCatalog(t, c.change)
-			if !c.wantErr {
+			if c.table == "" {
 				if err != nil {
 					t.Fatalf("rejected: %v", err)
 				}
 				return
 			}
-			if err == nil || !strings.Contains(err.Error(), "同一像素不能对应不同比例") {
-				t.Fatalf("err = %v, want the ambiguous pixel size refused", err)
+			if err == nil || !strings.Contains(err.Error(), "同一像素不能对应不同比例") ||
+				!strings.Contains(err.Error(), "frontend.artboard."+c.table+"[") && !strings.Contains(err.Error(), "已由 frontend.artboard."+c.table+" ") ||
+				!strings.Contains(err.Error(), "已由 frontend.artboard.") || !strings.Contains(err.Error(), `"50:51"`) {
+				t.Fatalf("err = %v, want the ambiguous pixel size of %s refused with the table that gave it first", err, c.table)
 			}
 		})
 	}
@@ -85,23 +90,34 @@ func TestRatioPixelsOneSizeIsOneRatioWhenLoading(t *testing.T) {
 // #1139: a ratio_pixel_tiers key that only identifies old pixels must not be
 // the name of an Offering parameter, or it would become that parameter's size
 // table. Disabled Offerings count too.
+// The name check runs before the ratio coverage check, so a retired table that
+// does not cover the parameter's ratios still reports the name clash, not a
+// coverage gap of that table.
 func TestRetiredRatioPixelTierKeyIsNoOfferingParameterWhenLoading(t *testing.T) {
-	err := editDefaultCatalog(t, func(document map[string]any) {
-		offerings := document["offerings"].([]any)
-		for _, item := range offerings {
-			offering := item.(map[string]any)
-			parameters, _ := offering["parameters"].([]any)
-			for _, parameter := range parameters {
-				if parameter.(map[string]any)["name"] == "image_size" {
-					parameter.(map[string]any)["name"] = retiredTierKey
-					return
+	for name, partial := range map[string]bool{"retired table covers the ratios": false, "retired table misses a ratio": true} {
+		t.Run(name, func(t *testing.T) {
+			err := editDefaultCatalog(t, func(document map[string]any) {
+				if partial {
+					_, tiers := ratioTables(document)
+					delete(tiers[retiredTierKey].(map[string]any)["1K"].(map[string]any), "1:1")
 				}
+				offerings := document["offerings"].([]any)
+				for _, item := range offerings {
+					offering := item.(map[string]any)
+					parameters, _ := offering["parameters"].([]any)
+					for _, parameter := range parameters {
+						if parameter.(map[string]any)["name"] == "image_size" {
+							parameter.(map[string]any)["name"] = retiredTierKey
+							return
+						}
+					}
+				}
+				t.Fatal("no Offering with an image_size parameter")
+			})
+			if err == nil || !strings.Contains(err.Error(), retiredTierKey) || !strings.Contains(err.Error(), "只用于识别旧像素") {
+				t.Fatalf("err = %v, want the parameter named like the identification-only key refused", err)
 			}
-		}
-		t.Fatal("no Offering with an image_size parameter")
-	})
-	if err == nil || !strings.Contains(err.Error(), retiredTierKey) || !strings.Contains(err.Error(), "只用于识别旧像素") {
-		t.Fatalf("err = %v, want the parameter named like the identification-only key refused", err)
+		})
 	}
 }
 

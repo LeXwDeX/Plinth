@@ -139,10 +139,12 @@ func Load(reader io.Reader) (*Catalog, error) {
 		if err := validateOfferingTerminology(doc.Application.Terminology, offering); err != nil {
 			return nil, fmt.Errorf("offerings[%d]: %w", index, err)
 		}
-		if err := validateCanvasRatioCoverage(offering, doc.Application.Canvas.Frontend.Artboard); err != nil {
+		// The identification-only key check runs first: a parameter named like
+		// it would otherwise be reported as a coverage gap of that table.
+		if err := validateRatioPixelTierKeys(offering, doc.Application.Canvas.Frontend.Artboard); err != nil {
 			return nil, fmt.Errorf("offerings[%d]: %w", index, err)
 		}
-		if err := validateRatioPixelTierKeys(offering, doc.Application.Canvas.Frontend.Artboard); err != nil {
+		if err := validateCanvasRatioCoverage(offering, doc.Application.Canvas.Frontend.Artboard); err != nil {
 			return nil, fmt.Errorf("offerings[%d]: %w", index, err)
 		}
 		capabilityDomain, exists := applicationCapabilities[offering.Capability]
