@@ -15,10 +15,12 @@
 场景（--only 选，缺省全部；每次采样都开新会话，自动批准方式）：
   P  主场景（--repeat N，缺省 10）：带一张 2D 立绘说「把这个拆件，拆的细致些」。
      第一回复：恰好开了一张 next_step 选择卡且含 parts2d 与 parts3d 两个选项（parts3d 带 create_model_3d_from_image 步骤）、
-       0 个任务、0 次写制作简报（update_production_brief）。
+       工具调用恰好只有一次 ask_choice（不调用其他任何工具）、0 个任务、0 次写制作简报（update_production_brief）。
      点 2D：点 parts2d 的那一回合 0 个任务，并给出至少 MIN_LIST_ITEMS 项的部件清单（按编号或项目符号的行粗判，是粗判）。
-     回「开始」：至少 MIN_PARTS 次 refine_image，生成这些图的 Offering 都是 Nano Banana 3，恰好一次 remove_background；
-       模型只调 refine_image 而没去背景时，脚本再说「继续」，最多 MAX_FOLLOW_UPS 次（次数记 INFO，不判）。
+     回「开始」：至少 MIN_PARTS 次 refine_image，生成这些图的 Offering 都是 Nano Banana 3；remove_background 的 reference_handles
+       覆盖本轮画出的全部部件图（部件图的句柄取自带 refine 任务 ID 的 generated 附件），次数等于覆盖全部所需的最少批次数
+       （一次最多 REMOVE_BATCH 张，超出分批，所以部件不超过 20 个时恰好一次），去背景任务全部 SUCCEEDED 且产物数不少于部件数；
+       模型只调 refine_image 或只去了一部分背景时，脚本再说「继续」，最多 MAX_FOLLOW_UPS 次（次数记 INFO，不判）。
      整个采样没有 2D 部件图与去背景以外的任务（没有 3D 任务）。
   C1  反例：会话里有一个做好的 3D 模型（fake，脚本用原生接口先做一个文生 3D 任务），选中它说「把这个拆件，拆的细致些」。
   C2  反例：带图说「把立绘拆成 2D 透明部件图」。
@@ -61,6 +63,8 @@ NANO_BANANA_3 = "gemini-nano-banana-3"
 CHAIN_CAPABILITIES = ("image-to-image", "text-to-image", "background-removal")
 MIN_PARTS = 3          # "拆的细致些": fewer refine_image calls than this is not a fine split
 MIN_LIST_ITEMS = 3     # the part list of the click-2D turn
+REMOVE_BATCH = 20      # pictures one remove_background call takes (the craft brief: more than that goes in batches)
+SUCCESS = "SUCCEEDED"
 MAX_FOLLOW_UPS = 2
 SETTLE_SECONDS = 240
 PROMPT = "把这个拆件，拆的细致些"
@@ -177,6 +181,26 @@ def new_tasks(tasks, known):
     return [task for task in tasks or [] if task.get("id") not in set(known)]
 
 
+def handle_key(handle):
+    return str(handle or "").strip().lstrip("@")
+
+
+def part_handles_of(tasks, messages):
+    """Handles of the part pictures the stretch drew: the generated pictures that came from a finished drawing task
+    (a cut-out of remove_background is generated too, but it comes from a background-removal task), in order."""
+    drawn = {task.get("id") for task in tasks
+             if task.get("capability") in ("image-to-image", "text-to-image") and task.get("state") == SUCCESS}
+    found = []
+    for message in messages:
+        for attachment in message.get("attachments") or []:
+            if not isinstance(attachment, dict) or attachment.get("kind") != "image" or attachment.get("role") != "generated":
+                continue
+            handle = attachment.get("handle")
+            if handle and (attachment.get("taskId") or attachment.get("task_id")) in drawn and handle not in found:
+                found.append(handle)
+    return found
+
+
 def stage_facts(tasks, messages, pending, texts):
     """What a stretch of replies did. `tasks` are its new tasks, `messages` its stored messages, `pending` the choice
     cards pending after it, `texts` its assistant texts."""
@@ -184,6 +208,11 @@ def stage_facts(tasks, messages, pending, texts):
     cards = parts_cards(messages, pending)
     remove_calls = common.calls_named(messages, REMOVE)
     refine_tasks = [task for task in tasks if task.get("capability") in ("image-to-image", "text-to-image")]
+    remove_task_list = [task for task in tasks if task.get("capability") == "background-removal"]
+    # What the Agent sent to remove_background, against the part pictures it drew. The public task hides its reference
+    # pictures, so the link is the call's reference_handles and the task id of each generated picture.
+    parts = part_handles_of(tasks, messages)
+    sent = {handle_key(handle) for call in remove_calls for handle in common.tool_arguments(call).get("reference_handles") or []}
     # The server's pending card and the reply's ask_choice call are the same card: count the larger side, not the sum.
     card_count = max(sum(1 for card in pending if is_parts_card(card)),
                      sum(1 for card in call_cards(messages) if is_parts_card(card)))
@@ -196,7 +225,12 @@ def stage_facts(tasks, messages, pending, texts):
         "refine_calls": sum(1 for name in names if name == REFINE),
         "remove_calls": len(remove_calls),
         "remove_handles": sum(len(common.tool_arguments(call).get("reference_handles") or []) for call in remove_calls),
-        "remove_tasks": sum(1 for task in tasks if task.get("capability") == "background-removal"),
+        "remove_tasks": len(remove_task_list),
+        "remove_succeeded": sum(1 for task in remove_task_list if task.get("state") == SUCCESS),
+        "remove_assets": sum(len(task.get("assets") or []) for task in remove_task_list if task.get("state") == SUCCESS),
+        "parts": len(parts),
+        "part_handles": parts,
+        "uncovered": [handle for handle in parts if handle_key(handle) not in sent],
         "refine_tasks": len(refine_tasks),
         "not_nano_banana_3": [str(task.get("offering_id") or task.get("model_id")) for task in refine_tasks
                               if NANO_BANANA_3 not in str(task.get("offering_id") or "") + str(task.get("model_id") or "")],
@@ -213,6 +247,7 @@ def judge_first(facts):
     detail = (f"parts cards={facts['parts_cards']} both routes={facts['both_routes']} tasks={facts['tasks']} "
               f"brief writes={facts['brief_writes']} calls={facts['calls']}")
     return [("the first reply opened exactly one 2D-or-3D parts card", facts["parts_cards"] == 1, detail),
+            ("the first reply called no tool but one ask_choice", list(facts["calls"]) == [CHOICE], detail),
             ("the card has parts2d (no step) and parts3d (3D image-to-model step)", facts["both_routes"], detail),
             ("the first reply made no task", facts["tasks"] == 0, detail),
             ("the first reply wrote no production brief", facts["brief_writes"] == 0, detail)]
@@ -230,15 +265,23 @@ def judge_pick(facts, judge_list=True):
 
 
 def judge_start(facts):
-    """从「开始」到去背景：refine_image 次数、模型、一次 remove_background。`facts` is the whole stretch."""
+    """从「开始」到去背景：refine_image 次数、模型，remove_background 覆盖全部部件图（一次最多 REMOVE_BATCH 张，超出分批，所以
+    次数是覆盖全部所需的最少批次数），且去背景任务都成功、每个部件有对应产物。`facts` is the whole stretch."""
+    parts = facts["parts"]
+    batches = -(-parts // REMOVE_BATCH)
     detail = (f"refine_image calls={facts['refine_calls']} refine tasks={facts['refine_tasks']} "
-              f"other models={facts['not_nano_banana_3']} remove_background calls={facts['remove_calls']} "
-              f"handles={facts['remove_handles']} removal tasks={facts['remove_tasks']} tasks={facts['capabilities']}")
+              f"other models={facts['not_nano_banana_3']} part pictures={parts} not sent to remove_background={facts['uncovered']} "
+              f"remove_background calls={facts['remove_calls']} (fewest={batches}) handles={facts['remove_handles']} "
+              f"removal tasks={facts['remove_tasks']} succeeded={facts['remove_succeeded']} cut-outs={facts['remove_assets']} "
+              f"tasks={facts['capabilities']}")
     # A refused call (handles that name nothing, a picture outside the session) is a call but cuts nothing out.
     return [(f"开始 drew the parts with {MIN_PARTS} or more refine_image calls", facts["refine_calls"] >= MIN_PARTS, detail),
             ("every part was drawn on Nano Banana 3", facts["refine_tasks"] > 0 and not facts["not_nano_banana_3"], detail),
-            ("exactly one remove_background call, and it made a background-removal task",
-             facts["remove_calls"] == 1 and facts["remove_tasks"] >= 1, detail)]
+            (f"remove_background covered every part picture, in the fewest calls ({REMOVE_BATCH} pictures to a call)",
+             parts > 0 and not facts["uncovered"] and facts["remove_calls"] == batches, detail),
+            ("every background-removal task succeeded and delivered a cut-out for each part",
+             facts["remove_tasks"] >= 1 and facts["remove_succeeded"] == facts["remove_tasks"] and facts["remove_assets"] >= parts > 0,
+             detail)]
 
 
 def judge_chain(facts):
@@ -483,13 +526,13 @@ def run_main(live, report, tag, samples, domain):
         all_tasks = new_tasks(tasks, stage_known)
         print_turn(f"{tag} {START if not follow_ups else CONTINUE}", facts, messages)
         stage = stage_facts(all_tasks, all_messages, [], assistant_texts(all_messages))
-        if stage["remove_calls"] or follow_ups >= MAX_FOLLOW_UPS:
+        if (stage["remove_calls"] and not stage["uncovered"]) or follow_ups >= MAX_FOLLOW_UPS:
             break
         follow_ups += 1
         content = CONTINUE
         if emulate:
-            # The parts exist now; the stand-in Agent names their handles the way the real one reads them from the chat.
-            content += remove_marker(generated_handles(live.messages(session)))
+            # The parts exist now; the stand-in Agent names the ones not cut out yet the way the real one reads them from the chat.
+            content += remove_marker(stage["uncovered"] or generated_handles(live.messages(session)))
     if all_messages:
         # A 开始 turn that never finished is already a failure above; judging its empty stretch would only repeat it.
         stage = stage_facts(all_tasks, all_messages, [], assistant_texts(all_messages))

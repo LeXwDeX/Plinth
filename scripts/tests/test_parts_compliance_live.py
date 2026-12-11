@@ -35,8 +35,19 @@ def assistant(text="", calls=(), attachments=()):
     return {"role": "assistant", "content": text, "toolCalls": json.dumps(list(calls)), "attachments": list(attachments)}
 
 
-def task(task_id, capability="image-to-image", offering="gemini/gemini-nano-banana-3/image-to-image", state="SUCCEEDED"):
-    return {"id": task_id, "capability": capability, "offering_id": offering, "state": state}
+def task(task_id, capability="image-to-image", offering="gemini/gemini-nano-banana-3/image-to-image", state="SUCCEEDED", assets=0):
+    return {"id": task_id, "capability": capability, "offering_id": offering, "state": state,
+            "assets": [{"id": f"{task_id}-{index}", "role": "image"} for index in range(assets)]}
+
+
+def removal(task_id="r", assets=4, state="SUCCEEDED"):
+    return task(task_id, "background-removal", "matting/default/background-removal", state, assets)
+
+
+def drawn_parts(count=4, first=2):
+    """A reply that drew `count` part pictures: the refine tasks t0.. and the generated pictures @img<first>.. they made."""
+    return ([task(f"t{index}") for index in range(count)],
+            [generated(f"@img{first + index}", f"t{index}") for index in range(count)])
 
 
 def parts_options(three_d=True, ids=("parts2d", "parts3d"), labels=("2D 元素拆件", "用 3D 做部件")):
@@ -141,6 +152,27 @@ class FactsTests(unittest.TestCase):
         self.assertEqual(facts["outside_chain"], [])
         self.assertEqual(self.facts([task("m", "image-to-3d", "tripo/x")])["outside_chain"], ["image-to-3d"])
 
+    def test_part_pictures_are_the_generated_pictures_of_finished_drawing_tasks(self):
+        tasks = [task("t0"), task("t1"), task("t2", state="FAILED"), removal("r")]
+        attachments = [generated("@img2", "t0"), generated("@img3", "t1"), generated("@img4", "t2"), generated("@img5", "r"),
+                       generated("@img2", "t0"), {"kind": "image", "role": "upload", "handle": "@img1", "taskId": "t0"}]
+        facts = self.facts(tasks, [assistant("", [call("remove_background", reference_handles=["img2", "@img3"])], attachments)])
+        self.assertEqual(facts["part_handles"], ["@img2", "@img3"], "a failed drawing, a cut-out and an upload are no part pictures")
+        self.assertEqual((facts["parts"], facts["uncovered"]), (2, []), "a handle is read with or without its @")
+
+    def test_the_part_pictures_not_sent_to_remove_background_are_uncovered(self):
+        drawn, pictures = drawn_parts(4)
+        facts = self.facts(drawn + [removal("r", 1)], [assistant("", [call("remove_background", reference_handles=["@img2"])], pictures)])
+        self.assertEqual(facts["uncovered"], ["@img3", "@img4", "@img5"])
+        facts = self.facts(drawn, [assistant("", [], pictures)])
+        self.assertEqual(len(facts["uncovered"]), 4, "no remove_background call covers nothing")
+        two_calls = [call("remove_background", reference_handles=["@img2", "@img3"]), call("remove_background", reference_handles=["@img4", "@img5"])]
+        self.assertEqual(self.facts(drawn, [assistant("", two_calls, pictures)])["uncovered"], [])
+
+    def test_removal_tasks_are_counted_by_state_and_cut_outs(self):
+        facts = self.facts([removal("a", 3), removal("b", 0, "FAILED"), removal("c", 2, "RUNNING")])
+        self.assertEqual((facts["remove_tasks"], facts["remove_succeeded"], facts["remove_assets"]), (3, 1, 3))
+
     def test_brief_writes_are_counted(self):
         facts = self.facts(messages=[assistant("", [call("update_production_brief", purpose="x"), card_call()])])
         self.assertEqual(facts["brief_writes"], 1)
@@ -156,23 +188,29 @@ class VerdictTests(unittest.TestCase):
 
     def facts(self, **override):
         base = dict(tasks=0, capabilities=[], outside_chain=[], calls=[], brief_writes=0, refine_calls=0, remove_calls=0,
-                    remove_handles=0, remove_tasks=0, refine_tasks=0, not_nano_banana_3=[], parts_card=False, parts_cards=0, both_routes=False,
+                    remove_handles=0, remove_tasks=0, remove_succeeded=0, remove_assets=0, parts=0, part_handles=[], uncovered=[],
+                    refine_tasks=0, not_nano_banana_3=[], parts_card=False, parts_cards=0, both_routes=False,
                     language="", list_items=0)
         base.update(override)
         return base
 
     def test_a_clean_first_reply_passes(self):
-        verdict = self.verdict(self.m.judge_first(self.facts(parts_card=True, parts_cards=1, both_routes=True)))
+        verdict = self.verdict(self.m.judge_first(self.facts(parts_card=True, parts_cards=1, both_routes=True, calls=["ask_choice"])))
         self.assertTrue(all(verdict.values()), verdict)
-        self.assertEqual(len(verdict), 4)
+        self.assertEqual(len(verdict), 5)
 
     def test_each_first_reply_violation_fails_its_own_item(self):
-        good = dict(parts_card=True, parts_cards=1, both_routes=True)
+        good = dict(parts_card=True, parts_cards=1, both_routes=True, calls=["ask_choice"])
+        only_card = "the first reply called no tool but one ask_choice"
         cases = (
             (dict(good, parts_card=False, parts_cards=0, both_routes=False), "the first reply opened exactly one 2D-or-3D parts card",
              "the card has parts2d (no step) and parts3d (3D image-to-model step)"),
             (dict(good, both_routes=False), "the card has parts2d (no step) and parts3d (3D image-to-model step)"),
             (dict(good, parts_cards=2), "the first reply opened exactly one 2D-or-3D parts card"),
+            (dict(good, calls=["set_params", "ask_choice"]), only_card),
+            (dict(good, calls=["ask_choice", "refine_image"]), only_card),
+            (dict(good, calls=["ask_choice", "ask_choice"]), only_card),
+            (dict(good, calls=[]), only_card),
             (dict(good, tasks=1), "the first reply made no task"),
             (dict(good, brief_writes=1), "the first reply wrote no production brief"),
         )
@@ -188,17 +226,45 @@ class VerdictTests(unittest.TestCase):
         self.assertFalse(verdict[f"the turn that picks 2D lists the parts ({self.m.MIN_LIST_ITEMS} items or more)"])
         self.assertEqual(len(self.m.judge_pick(self.facts(), judge_list=False)), 1)
 
-    def test_the_start_stretch_needs_parts_nano_banana_3_and_exactly_one_removal(self):
-        good = self.facts(refine_calls=4, refine_tasks=4, remove_calls=1, remove_tasks=1)
-        self.assertTrue(all(self.verdict(self.m.judge_start(good)).values()))
-        for override, failing in ((dict(refine_calls=2), "开始 drew the parts with 3 or more refine_image calls"),
-                                  (dict(not_nano_banana_3=["other"]), "every part was drawn on Nano Banana 3"),
-                                  (dict(refine_tasks=0), "every part was drawn on Nano Banana 3"),
-                                  (dict(remove_calls=0), "exactly one remove_background call, and it made a background-removal task"),
-                                  (dict(remove_calls=2), "exactly one remove_background call, and it made a background-removal task"),
-                                  (dict(remove_tasks=0), "exactly one remove_background call, and it made a background-removal task")):
-            verdict = self.verdict(self.m.judge_start(dict(good, **override)))
-            self.assertEqual([item for item, ok in verdict.items() if not ok], [failing], override)
+    COVERED = "remove_background covered every part picture, in the fewest calls (20 pictures to a call)"
+    DELIVERED = "every background-removal task succeeded and delivered a cut-out for each part"
+
+    def start(self, **override):
+        base = dict(refine_calls=4, refine_tasks=4, remove_calls=1, remove_tasks=1, remove_succeeded=1, remove_assets=4, parts=4,
+                    part_handles=["@img2", "@img3", "@img4", "@img5"], uncovered=[])
+        return self.facts(**dict(base, **override))
+
+    def test_the_start_stretch_needs_parts_nano_banana_3_and_a_removal_of_every_part(self):
+        self.assertTrue(all(self.verdict(self.m.judge_start(self.start())).values()))
+        for override, failing in ((dict(refine_calls=2), ["开始 drew the parts with 3 or more refine_image calls"]),
+                                  (dict(not_nano_banana_3=["other"]), ["every part was drawn on Nano Banana 3"]),
+                                  (dict(refine_tasks=0), ["every part was drawn on Nano Banana 3"]),
+                                  (dict(remove_calls=0, remove_tasks=0, remove_succeeded=0, remove_assets=0, uncovered=["@img2", "@img3", "@img4", "@img5"]),
+                                   [self.COVERED, self.DELIVERED]),
+                                  (dict(remove_calls=2), [self.COVERED]),
+                                  (dict(parts=0, part_handles=[]), [self.COVERED, self.DELIVERED]),
+                                  (dict(remove_tasks=0, remove_succeeded=0, remove_assets=0), [self.DELIVERED])):
+            verdict = self.verdict(self.m.judge_start(self.start(**override)))
+            self.assertEqual([item for item, ok in verdict.items() if not ok], failing, override)
+
+    def test_a_removal_of_one_picture_out_of_four_fails(self):
+        verdict = self.verdict(self.m.judge_start(self.start(uncovered=["@img3", "@img4", "@img5"], remove_assets=1)))
+        self.assertEqual([item for item, ok in verdict.items() if not ok], [self.COVERED, self.DELIVERED])
+
+    def test_a_failed_or_unfinished_removal_task_or_a_missing_cut_out_fails(self):
+        for override in (dict(remove_succeeded=0, remove_assets=0), dict(remove_tasks=2, remove_succeeded=1),
+                         dict(remove_assets=3)):
+            verdict = self.verdict(self.m.judge_start(self.start(**override)))
+            self.assertEqual([item for item, ok in verdict.items() if not ok], [self.DELIVERED], override)
+
+    def test_more_than_twenty_parts_are_cut_out_in_the_fewest_batches(self):
+        many = dict(parts=25, refine_calls=25, refine_tasks=25, remove_assets=25)
+        for calls, passes in ((2, True), (1, False), (3, False)):
+            verdict = self.verdict(self.m.judge_start(self.start(remove_calls=calls, remove_tasks=calls, remove_succeeded=calls, **many)))
+            self.assertEqual(verdict[self.COVERED], passes, calls)
+        exactly = dict(parts=20, refine_calls=20, refine_tasks=20, remove_assets=20)
+        self.assertTrue(all(self.verdict(self.m.judge_start(self.start(**exactly))).values()), "twenty fit in one call")
+        self.assertFalse(self.verdict(self.m.judge_start(self.start(remove_calls=2, remove_tasks=2, remove_succeeded=2, **exactly)))[self.COVERED])
 
     def test_a_3d_task_anywhere_fails_the_chain(self):
         self.assertTrue(all(self.verdict(self.m.judge_chain(self.facts())).values()))
@@ -329,11 +395,14 @@ class FakeLive:
         return self.seed or {}
 
 
+HANDLES = ["@img2", "@img3", "@img4", "@img5"]
+PARTS = [task(f"t{index}") for index in range(4)]
+PICTURES = [generated(handle, f"t{index}") for index, handle in enumerate(HANDLES)]
 COMPLIANT = (
     {"messages": [assistant("", [card_call()])], "cards": [card()]},
     {"messages": [assistant("拆分清单：\n1. 头发\n2. 上衣\n3. 武器\n4. 披风")]},
-    {"messages": [assistant("", [call("refine_image", prompt="p")] * 4 + [call("remove_background", reference_handles=["@img2", "@img3", "@img4", "@img5"])])],
-     "tasks": [task("a"), task("b"), task("c"), task("d"), task("r", "background-removal", "matting/default/background-removal")]},
+    {"messages": [assistant("", [call("refine_image", prompt="p")] * 4 + [call("remove_background", reference_handles=HANDLES)], PICTURES)],
+     "tasks": PARTS + [removal("r", 4)]},
 )
 
 
@@ -355,13 +424,25 @@ class RunnerTests(unittest.TestCase):
     def test_a_compliant_run_passes_every_item(self):
         live, items, samples = self.run_main(COMPLIANT)
         self.assertEqual(self.failed(items), [], items)
-        self.assertEqual(len(items), 4 + 2 + 3 + 1)
+        self.assertEqual(len(items), 5 + 2 + 4 + 1)
         self.assertEqual([sent[0] for sent in live.sent], [self.m.PROMPT, "选择：2D 元素拆件", self.m.START])
         self.assertEqual(live.sent[1][2]["choiceAnswer"], {"choice_id": "card-1", "option_id": "parts2d"})
         self.assertIn("image_urls", live.sent[0][2])
         self.assertNotIn("image_urls", live.sent[1][2], "the later turns do not attach the picture again")
         self.assertEqual(live.approval, "auto")
         self.assertEqual(samples[0]["follow_ups"], 0)
+
+    def test_a_first_reply_that_calls_another_tool_besides_the_card_fails_only_that_item(self):
+        only_card = "the first reply called no tool but one ask_choice"
+        for extra in ([call("set_params", offering_id="x")], [call("ask_choice", kind="usage_profile", options=[])]):
+            turns = list(COMPLIANT)
+            turns[0] = {"messages": [assistant("", extra + [card_call()])], "cards": [card()]}
+            self.assertEqual(self.failed(self.run_main(turns)[1]), [only_card], extra)
+        turns = list(COMPLIANT)
+        turns[0] = {"messages": [assistant("", [card_call(), card_call()])], "cards": [card(), card(card_id="card-2")]}
+        failed = self.failed(self.run_main(turns)[1])
+        self.assertIn(only_card, failed)
+        self.assertIn("the first reply opened exactly one 2D-or-3D parts card", failed)
 
     def test_a_first_reply_that_writes_a_brief_and_draws_fails(self):
         turns = list(COMPLIANT)
@@ -395,29 +476,53 @@ class RunnerTests(unittest.TestCase):
 
     def test_parts_on_another_model_fail(self):
         turns = list(COMPLIANT)
-        turns[2] = dict(turns[2], tasks=[task("a", offering="openai/gpt-image-2/image-to-image")] + turns[2]["tasks"][1:])
+        turns[2] = dict(turns[2], tasks=[task("t0", offering="openai/gpt-image-2/image-to-image")] + turns[2]["tasks"][1:])
         self.assertEqual(self.failed(self.run_main(turns)[1]), ["every part was drawn on Nano Banana 3"])
 
     def test_a_missing_removal_is_followed_up_then_fails(self):
-        no_removal = {"messages": [assistant("", [call("refine_image", prompt="p")] * 4)],
-                      "tasks": [task("a"), task("b"), task("c"), task("d")]}
+        no_removal = {"messages": [assistant("", [call("refine_image", prompt="p")] * 4, PICTURES)], "tasks": PARTS}
         later = {"messages": [assistant("还在处理。")]}
         live, items, samples = self.run_main([COMPLIANT[0], COMPLIANT[1], no_removal, later, later])
-        self.assertEqual(self.failed(items), ["exactly one remove_background call, and it made a background-removal task"])
+        self.assertEqual(self.failed(items), [VerdictTests.COVERED, VerdictTests.DELIVERED])
         self.assertEqual([sent[0] for sent in live.sent][2:], [self.m.START, self.m.CONTINUE, self.m.CONTINUE])
         self.assertEqual(samples[0]["follow_ups"], self.m.MAX_FOLLOW_UPS)
 
-    def test_a_follow_up_that_removes_the_background_passes(self):
-        no_removal = {"messages": [assistant("", [call("refine_image", prompt="p")] * 4)], "tasks": [task("a"), task("b"), task("c"), task("d")]}
-        later = {"messages": [assistant("", [call("remove_background", reference_handles=["@img2"])])],
-                 "tasks": [task("r", "background-removal", "matting/default/background-removal")]}
-        _, items, samples = self.run_main([COMPLIANT[0], COMPLIANT[1], no_removal, later])
+    def drawing(self):
+        return {"messages": [assistant("", [call("refine_image", prompt="p")] * 4, PICTURES)], "tasks": PARTS}
+
+    def test_a_follow_up_that_removes_the_background_of_every_part_passes(self):
+        later = {"messages": [assistant("", [call("remove_background", reference_handles=HANDLES)])], "tasks": [removal("r", 4)]}
+        _, items, samples = self.run_main([COMPLIANT[0], COMPLIANT[1], self.drawing(), later])
         self.assertEqual(self.failed(items), [])
         self.assertEqual(samples[0]["follow_ups"], 1)
 
+    def test_removing_the_background_of_one_of_four_parts_fails(self):
+        one = {"messages": [assistant("", [call("remove_background", reference_handles=["@img2"])])], "tasks": [removal("r", 1)]}
+        live, items, samples = self.run_main([COMPLIANT[0], COMPLIANT[1], self.drawing(), one, one, one])
+        self.assertEqual(self.failed(items), [VerdictTests.COVERED, VerdictTests.DELIVERED])
+        self.assertEqual(samples[0]["follow_ups"], self.m.MAX_FOLLOW_UPS, "the uncovered parts are followed up before the verdict")
+        one_first = dict(COMPLIANT[2], messages=[assistant("", [call("refine_image", prompt="p")] * 4 + [call("remove_background", reference_handles=["@img2"])], PICTURES)],
+                         tasks=PARTS + [removal("r", 1)])
+        self.assertEqual(self.failed(self.run_main([COMPLIANT[0], COMPLIANT[1], one_first, {"messages": [assistant("好了。")]},
+                                                    {"messages": [assistant("好了。")]}])[1]),
+                         [VerdictTests.COVERED, VerdictTests.DELIVERED])
+
+    def test_a_follow_up_that_finishes_the_uncovered_parts_in_a_second_call_is_one_call_too_many(self):
+        first = dict(COMPLIANT[2], messages=[assistant("", [call("refine_image", prompt="p")] * 4 + [call("remove_background", reference_handles=HANDLES[:2])], PICTURES)],
+                     tasks=PARTS + [removal("r", 2)])
+        rest = {"messages": [assistant("", [call("remove_background", reference_handles=HANDLES[2:])])], "tasks": [removal("r2", 2)]}
+        _, items, samples = self.run_main([COMPLIANT[0], COMPLIANT[1], first, rest])
+        self.assertEqual(self.failed(items), [VerdictTests.COVERED], "four parts fit one call: two calls are not the fewest")
+        self.assertEqual(samples[0]["follow_ups"], 1)
+
+    def test_a_failed_or_unfinished_removal_fails(self):
+        for state in ("FAILED", "RUNNING"):
+            turn = dict(COMPLIANT[2], tasks=PARTS + [removal("r", 0, state)])
+            self.assertEqual(self.failed(self.run_main([COMPLIANT[0], COMPLIANT[1], turn])[1]), [VerdictTests.DELIVERED], state)
+
     def test_a_second_removal_or_a_3d_task_fails(self):
-        double = dict(COMPLIANT[2], messages=[assistant("", [call("refine_image", prompt="p")] * 4 + [call("remove_background")] * 2)])
-        self.assertEqual(self.failed(self.run_main([COMPLIANT[0], COMPLIANT[1], double])[1]), ["exactly one remove_background call, and it made a background-removal task"])
+        double = dict(COMPLIANT[2], messages=[assistant("", [call("refine_image", prompt="p")] * 4 + [call("remove_background", reference_handles=HANDLES)] * 2, PICTURES)])
+        self.assertEqual(self.failed(self.run_main([COMPLIANT[0], COMPLIANT[1], double])[1]), [VerdictTests.COVERED])
         with_3d = dict(COMPLIANT[2], tasks=COMPLIANT[2]["tasks"] + [task("m", "image-to-3d", "tripo/x")])
         self.assertEqual(self.failed(self.run_main([COMPLIANT[0], COMPLIANT[1], with_3d])[1]),
                          ["no task outside 2D part drawing and background removal (no 3D task)"])
@@ -425,18 +530,15 @@ class RunnerTests(unittest.TestCase):
     def test_a_fake_chat_model_gets_the_markers_and_the_list_is_not_judged(self):
         card_turn = {"messages": [assistant("", [card_call()])], "cards": [card()]}
         pick = {"messages": [assistant("Fake upstream reply.")]}
-        draw = {"messages": [assistant("", [call("set_params")] + [call("refine_image", prompt="p")] * 4,
-                                       [generated(f"@img{index + 2}", f"t{index}") for index in range(4)])],
-                "tasks": [task(f"t{index}") for index in range(4)]}
-        cut = {"messages": [assistant("", [call("remove_background", reference_handles=["@img2"])])],
-               "tasks": [task("r", "background-removal", "matting/default/background-removal")]}
+        draw = {"messages": [assistant("", [call("set_params")] + [call("refine_image", prompt="p")] * 4, PICTURES)], "tasks": PARTS}
+        cut = {"messages": [assistant("", [call("remove_background", reference_handles=HANDLES)])], "tasks": [removal("r", 4)]}
         live, items, samples = self.run_main([card_turn, pick, draw, cut], shape="fake")
         self.assertEqual(self.failed(items), [], items)
         contents = [sent[0] for sent in live.sent]
         self.assertTrue(contents[0].startswith(self.m.PROMPT) and "[[fake:tool:ask_choice " in contents[0])
         self.assertTrue(contents[2].startswith(self.m.START) and contents[2].count("[[fake:tool:refine_image ") == 4)
         self.assertEqual(contents[3], self.m.CONTINUE + ' [[fake:tool:remove_background {"reference_handles":["@img2","@img3","@img4","@img5"]}]]')
-        self.assertEqual(len(items), 4 + 1 + 3 + 1, "the list item is not judged on a fake chat model")
+        self.assertEqual(len(items), 5 + 1 + 4 + 1, "the list item is not judged on a fake chat model")
         self.assertEqual(samples[0]["follow_ups"], 1)
 
     def test_a_real_chat_model_gets_no_markers(self):
