@@ -170,8 +170,19 @@ func (size sizeValue) sameShape(width, height int) bool {
 }
 
 // ratioSameShape reports whether a ratio-only value has the picture's shape
-// once read as the pixels the Schema maps it to (see Executor.followsCanvas).
+// once read as the pixels the Schema maps it to (see Executor.followsCanvas),
+// or the picture is exactly the pixels some table of the Schema maps that
+// ratio to, the identification-only table of a retired model included (#1141:
+// a Gemini 3 Pro 3072×5504 reference is 9:16 although the output of 9:16 at
+// this Offering's 4K is 3060×5440, the same rule canvasShapeOf reads a canvas
+// by).
 func (executor *Executor) ratioSameShape(offering generation.Offering, input map[string]any, size sizeValue, width, height int) bool {
+	if size.Width > 0 {
+		return false
+	}
+	if ratioMapsTo(executor.canvasArtboard, size.Value, width, height) {
+		return true
+	}
 	pixels, ok := executor.ratioPixels(offering, input, size)
 	return ok && pixels.Width > 0 && pixels.sameShape(width, height)
 }

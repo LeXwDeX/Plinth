@@ -142,6 +142,9 @@ func Load(reader io.Reader) (*Catalog, error) {
 		if err := validateCanvasRatioCoverage(offering, doc.Application.Canvas.Frontend.Artboard); err != nil {
 			return nil, fmt.Errorf("offerings[%d]: %w", index, err)
 		}
+		if err := validateRatioPixelTierKeys(offering, doc.Application.Canvas.Frontend.Artboard); err != nil {
+			return nil, fmt.Errorf("offerings[%d]: %w", index, err)
+		}
 		capabilityDomain, exists := applicationCapabilities[offering.Capability]
 		if !exists {
 			return nil, fmt.Errorf(

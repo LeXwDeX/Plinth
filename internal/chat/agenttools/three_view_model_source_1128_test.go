@@ -69,3 +69,46 @@ func TestThreeViewFallbackModelSourceMatchesProviderModelNames(t *testing.T) {
 		})
 	}
 }
+
+// twoModelOfferings has a selector model and a second one the person can lock;
+// that second one is unavailable when otherUnavailable is set.
+type twoModelOfferings struct{ otherUnavailable bool }
+
+func (twoModelOfferings) Offerings(generation.Capability) []generation.Offering {
+	return []generation.Offering{
+		{ID: "selected-image-offering", ProviderID: "acme", ModelID: "selected-image-model", Enabled: true},
+		{ID: "locked-image-offering", ProviderID: "acme", ModelID: "locked-image-model", Enabled: true},
+	}
+}
+func (o twoModelOfferings) OfferingAvailable(id generation.OfferingID) bool {
+	return !(o.otherUnavailable && id == "locked-image-offering")
+}
+
+// The fallback path resolves the person's explicit lock first, as the
+// generation tool's choice does (#1133): a lock on another model runs that
+// model and is the person's own choice, "provider/model" included. A lock that
+// names no usable Offering leaves the selector's value, reported as a default.
+func TestThreeViewFallbackModelLockOutranksTheSelectorValue(t *testing.T) {
+	for name, c := range map[string]struct {
+		offerings twoModelOfferings
+		lock      string
+		wantID    generation.OfferingID
+		source    string
+	}{
+		"lock on another model":            {twoModelOfferings{}, "locked-image-model", "locked-image-offering", "user"},
+		"lock as provider/model":           {twoModelOfferings{}, "acme/locked-image-model", "locked-image-offering", "user"},
+		"lock as offering id":              {twoModelOfferings{}, "locked-image-offering", "locked-image-offering", "user"},
+		"lock names nothing in the list":   {twoModelOfferings{}, "unknown-model", "selected-image-offering", "default"},
+		"locked model is not available":    {twoModelOfferings{otherUnavailable: true}, "locked-image-model", "selected-image-offering", "default"},
+		"no lock keeps the selector value": {twoModelOfferings{}, "", "selected-image-offering", "default"},
+	} {
+		t.Run(name, func(t *testing.T) {
+			executor := &Executor{skillOfferings: c.offerings}
+			options := chat.TurnOptions{CreativeDomain: "image", AIModel: "selected-image-model", ExplicitModelImage: c.lock}
+			offering, use := executor.threeViewModel(chat.ToolCommand{Options: options})
+			if offering.ID != c.wantID || use == nil || use.Source != c.source {
+				t.Fatalf("offering=%q use=%+v, want %q with source %q", offering.ID, use, c.wantID, c.source)
+			}
+		})
+	}
+}

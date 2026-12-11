@@ -224,8 +224,9 @@ export function canvasTurnOutput(
     const pixels = size.width > 0
       ? { width: size.width, height: size.height }
       : outputPixels([{ name: parameter.name, label: parameter.label, type: 'select' }], input, tables);
-    // A ratio is also read as the pixels the Schema maps it to: Gemini's 9:16 at 4K is 3072x5504, not exactly 9:16,
-    // and on a picture of that size it still follows it (server: Executor.ratioSameShape).
+    // A ratio is also read as the pixels the Schema maps it to (Gemini's 9:16 at 4K is 3060x5440), and on a picture of
+    // that size it still follows it (server: Executor.ratioSameShape). The retired Gemini 3 Pro's 3072x5504 is not
+    // read here: a canvas is named through canvasShapeOf, one reference picture through referenceTurnOutput.
     const follows = followsCanvas(size, canvas) || (size.width === 0 && pixels !== null && followsCanvas(pixelSizeValue(pixels), canvas));
     return { value: text, pixels, ratioOnly: size.width === 0, nearest: !follows };
   }
@@ -485,6 +486,10 @@ export function referenceTurnOutput(
   if (!turn) return null;
   const size = parseSizeValue(turn.value);
   const changed = !parameters.some((parameter) => String(values[parameter.name] ?? '') === turn.value);
-  const shapeKept = size !== null && (sameShape(size.ratio, reference) || (turn.pixels !== null && sameShape(turn.pixels.width / turn.pixels.height, reference)));
+  // A ratio-only value also keeps a picture that is exactly the pixels some Schema table maps it to, the
+  // identification-only table of a retired model included (#1141; server: Executor.ratioSameShape).
+  const shapeKept = size !== null && (sameShape(size.ratio, reference)
+    || (turn.pixels !== null && sameShape(turn.pixels.width / turn.pixels.height, reference))
+    || (size.width === 0 && ratioMapsTo(tables, size.value, reference)));
   return { ...turn, nearest: !shapeKept, changed };
 }
