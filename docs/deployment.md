@@ -68,7 +68,7 @@
   - 第二轮真实 2D：用真实对话模型驱动 2D 流程，使用真实数据，过程与结果记录在 Issue；`dev-test` 的 2D 真实调用不限量、无需逐次同意（`AGENTS.md`「上游接口与 Fake」）。据此补全 fake：改 fake 代码，补 fake 接口 SOP 文档。SOP 只回答三件事：fake 支持哪些接口、各返回什么、覆盖哪个 Provider 的哪个 API 版本；不写笔记与历史。回灌后复跑 fake 回归。3D 的遗漏只补 fake；真实 3D、`prod` 与带 `--live-upstream` 的发布须当次同意。
   - 对话模型探测兜底：第二轮的对话模型不通时，不卡在这里。去网关读当前模型列表，按该测试路线对应的模型系列（前缀）动态匹配候选，对各候选做一次极小的对话探测，用第一个能通的继续；探测次数与总时长设宽松上限；401 是凭据问题，直接报错，不换模型。全部不通则退回 fake，并记为测试缺口「真实 2D 回归本次未覆盖」：缺口必须补测（模型恢复后重跑第二轮），补齐前不进入阶段 4，确认卡风险栏也要写明。选用的模型与原因写进报告。覆盖情况写成带 `real_2d` 字段的 JSON 文件交给门禁（`--real-2d-report`，`not_covered` 判失败，用户明确放行时脚本结论仍是失败，放行原话记在 #2 与确认卡），阶段 4 的 `release-env.py prepare prod` 带同一个文件（`--real-2d-report`），未覆盖项会自动写进阶段 5 确认卡的风险栏（[`release-gate.md`](release-gate.md) ⑦）。
   - 收尾：候选的主机 CI 已在 reviewer 发布轮取得，不再另跑第二轮完整 CI；候选之后只改非运行产物（回填回归表、证据等）的提交默认沿用该结果、不重跑（回填发生在发布轮结束后、reviewer 不再参与，是否沿用以发布门禁 Agent 在结论里写明的依据为留痕，见 `dev_test.md` §2「CI/CD 流程总览」），改了运行产物则对新候选重跑主机 CI。随后主会话派发 `release-gate`（只读，全局子 agent，规则见 [`release-gate.md`](release-gate.md)），回执贴到 #2；不通过不进入阶段 4。门禁对本次涉及的 Issue 缺少调研或分析记录只给警告，不拦截。
-- **阶段 4 构建与 `prod` 预准备**：运行镜像在阶段 3 的 `dev-test` 发布里构建（带计划版本名 `--release-version vX.Y.Z`），冒烟机器报告记下运行容器的本地 image ID 与层摘要；测哪个发哪个，送到 `prod` 的必须是这一份（运行镜像不含 fake，见 §5「fake 上游形态」）。`prod` 禁止开发与构建。经用户确认后用 `release-env.py prepare prod` 把镜像与源码送到 `prod` 并做预检，不停止、不重启运行中的服务。验收后尽快 prepare：`dev-test` 只保留最新 5 个镜像（不另加保护）。
+- **阶段 4 构建与 `prod` 预准备**：进入本阶段之前先做完 §5「发布前核对清单」里本版适用的项（结果记在 #2 或发布 Issue，门禁 ③ 第 7 项核对）。运行镜像在阶段 3 的 `dev-test` 发布里构建（带计划版本名 `--release-version vX.Y.Z`），冒烟机器报告记下运行容器的本地 image ID 与层摘要；测哪个发哪个，送到 `prod` 的必须是这一份（运行镜像不含 fake，见 §5「fake 上游形态」）。`prod` 禁止开发与构建。经用户确认后用 `release-env.py prepare prod` 把镜像与源码送到 `prod` 并做预检，不停止、不重启运行中的服务。验收后尽快 prepare：`dev-test` 只保留最新 5 个镜像（不另加保护）。
 - **阶段 5 用户确认后重启更新**：先给用户一张确认卡（`release-env.py activate prod` 不带确认码时打印，退出码 2）：版本、revision、本地 image ID、前一版、风险、预计停机、回退方案。用户同意后才以 `--confirm-image <确认码>`（预准备记录全文 sha256 的前 12 位，绑定镜像、源码、配置、前一版与提示）依次执行：配置备份（最多一份）与命名清楚的临时回退副本 → 重启 → `prod` 冒烟（L0 免费；L1 会调用真实对话模型，须当次同意，可在确认卡里一并取得；按 §6 手动执行并留证；付费验收同样须当次同意）→ 验收 → 删除临时回退副本（`release-env.py finish prod`，之后只能前滚）→ `release-gate` 在打 tag 前再过一次 → tag 与 GitHub Release（§5「版本号与 tag」）。失败按 §7 回滚；回滚失败或环境阻塞如实报告，不降级验收、不跳过失败项。
 
 **Codex 审核**：Codex 是装在 GitHub 仓库上的应用，不在本仓库代码里。触发方式：开 PR 供审查、草稿 PR 转为 ready，或在 PR 评论 `@codex review`。它在 PR 评论里留下机器可读的状态标记，包含审核状态、对应的 head SHA 与是否有未解决发现；合并前核对标记中的 SHA 等于 PR 当前 head，旧 head 的审核不算。发布门禁在 `--base..--head` 范围内对每个已合并 PR 再核对一次这个标记：审核未完成、审的不是 PR 当前 head、有未解决发现都判失败；后两项在「Codex 审核已确认的 PR」确认台账里有有效行时放行（#1111，[`release-gate.md`](release-gate.md) ⑩）。
@@ -273,10 +273,12 @@
 约定：发布 `prod` 时传入的版本串，就是阶段 5 验收与门禁通过后打 tag 和建 GitHub Release 的名字。例如以 `--release-version v1.9.5` 发布后，对同一 revision 执行：
 
 ```bash
-git tag v1.9.5 <revision>
+git tag -a v1.9.5 -m "v1.9.5" <revision>
 git push origin v1.9.5
 gh release create v1.9.5 --title v1.9.5 --verify-tag
 ```
+
+tag 一律用带说明的写法（`git tag -a <名称> -m <说明> <revision>`），不打轻量 tag：带说明的 tag 记录打 tag 的人与时间，`git describe` 缺省也只认它（上面版本串的缺省来源就是 `git describe --tags`）。v1.9.10 及以前都是带说明的 tag。打完用 `git cat-file -t <名称>` 核对，输出应是 `tag`（轻量 tag 输出 `commit`）。
 
 别漏 `git push origin <tag>`：只在本地打的 tag 不会出现在远端，Release 也建不起来。脚本不校验 tag，名字一致靠发布负责人按上述约定执行。
 
@@ -301,6 +303,19 @@ gh release create v1.9.5 --title v1.9.5 --verify-tag
 - 失败（候选启动失败、健康失败、清单写入失败）：旧镜像以 `--renew-anon-volumes` 重新拉起，数据同样是全新的，不是数据回滚；失败报告记 `data_mode=ephemeral`（阶段 `candidate-up-failed`、`unhealthy-after-up`，回滚也不健康为 `rollback-also-unhealthy`，回滚启动失败为 `rollback-start-failed`）。
 - 成功：写清单与 `compose.env`（记 `RELEASE_DATA_MODE=ephemeral`，不再记备份范围），保留镜像，然后逐个 `docker volume rm` 记录下的旧匿名卷，失败只警告；不调用备份清理。首次从 bind 挂载切换过来时没有旧匿名卷，主机上原 `production/data`、`storage-go` 等目录不被读取也不被删除。
 - 验收含义：冒烟与相关验收从空库开始，只存在运行环境 `ADMIN_USERNAME`/`ADMIN_PASSWORD` 引导的管理员账号，数据由测试流程自己创建。
+
+### 发布前核对清单（只读，按本版内容挑选，#1151）
+
+有些核对仓库里的测试证明不了：它们看的是目标环境的现场（代理配置、运行环境文件、库里的存量记录）。这些项不靠记忆，都登记在下表；每次发布在阶段 3 的 `dev-test` 发布之后、阶段 4 的 `prepare` 之前，对照本版内容逐行判断是否适用，适用的做完并把结果（数字、日志计数、「变量存在」这类只读结论，不写地址、值与路径）贴到 #2 或该版本发布 Issue 的评论里，不适用的记「无」。核对一律只读，不改别人的配置；发现问题先停下来在 Issue 里处理，处理完再进阶段 4。发布门禁 Agent 在 [`release-gate.md`](release-gate.md) ③ 第 7 项核对这些记录是否存在。
+
+| 核对项 | 适用时机 | 做法 |
+|---|---|---|
+| Meshy webhook 版本与在途任务（#942） | 本版含 Meshy 路由迁移，或要在平台上改 webhook 版本 | 见下一节 |
+| 反向代理请求体上限（#952） | 本版改了模型上传或导入的体积上限 | 见「模型上传大小的发布前核对」 |
+| Gemini 地址变量（#1119、#1124、#1136） | 本版含 Gemini 连接变更，目标环境是真实形态（`dev-test` 的 `--live-upstream`、`--live-chat` 与 `prod`） | 见「Gemini 地址变量的发布前核对」 |
+| 上线前遗留的待处理状态（#1087 为例：旧模型确认卡） | 本版删掉或改了某类状态的结算逻辑，使上线前已存在的记录没人再结算 | 在目标环境用只读方式查库里有没有这类记录（查询写在该版本发布 Issue 里，库路径见本地环境文件），有则在发布步骤里一次性处理并记录，没有记「无」 |
+
+新增一类这样的核对时，在本表加一行（核对项、适用时机、做法），做法较长就另起一节放在下面，并在变更涉及的 Issue 里写明它保护什么。
 
 ### Meshy 迁移的发布前核对（webhook 版本与在途任务，#942）
 
@@ -338,6 +353,13 @@ gh release create v1.9.5 --title v1.9.5 --verify-tag
 3. `/api/v1/offerings` 里 `gemini/gemini-nano-banana-3/{text-to-image,image-to-image}` 为 `available: true`，且没有 `gemini/gemini-3-pro-image/*`（`/api/v1/schema` 不含 Offering 列表与运行时可用性，不能用来核对这一项）。
 
 fake 形态下栈把该变量指向 fake，不需要这项核对；它只针对真实形态的环境。
+
+**`dev-test` 运行环境文件补变量（#1136）。** 密钥一致性检查（§4）每次发布后都读 `dev-test` 的运行环境文件（与发布形态无关，fake 形态也会读），没有 `GEMINI_NATIVE_BASE_URL` 时 Gemini 记 `not_enabled`，原生路径的探测没有被实际跑到，检查却仍显示通过。所以真实形态的运行环境文件要补这个变量，步骤如下（文件的位置与权限见本地环境文件，仓库里不记录地址）：
+
+1. 在服务器上的运行环境文件里加一行 `GEMINI_NATIVE_BASE_URL=<网关根地址，不带 /v1>`，与 `GEMINI_API_KEY`、`LLM_BASE_URL`、`OPENAI_BASE_URL` 指向同一个网关；只加这一行，不动其他变量，改动前后各只读核对一次变量名是否在（不回显值）。
+2. 下一次 `dev-test` 发布后，用 `python3 scripts/release-env.py report dev-test --revision <完整 SHA> --kind smoke`（fake 形态）或同命令的 `--kind provider-keys`（其他形态）取报告，核对 `provider_keys.status` 为 `pass`，且 `not_enabled` 里没有 `GEMINI_API_KEY`；协议行里 Gemini 应是 `PASS:`（假密钥 401、真密钥 400）。
+3. `not_enabled` 里仍有 `GEMINI_API_KEY` 说明变量没有生效（变量名拼错、值为空或 `GEMINI_API_KEY` 没设）；`probe-inconclusive` 说明网关对原生路径的空请求体应答与判表不同，先按 §4「探测依据」判断是网关行为变了还是路径配错，不要为了让检查通过去放宽判表。
+4. `prod` 做同样的事，但补变量是改生产配置：先向用户请示并取得确认（确认写进发布确认卡的风险栏），在 `prepare` 之前做完，因为 `runtime.env` 的摘要写进预准备记录，之后改文件会被 `activate` 的漂移检查拒绝，须重新 prepare。补完用上面第 2 项的 `--kind provider-keys` 报告核对（`phase: prepare` 的报告同样列出 `not_enabled`）。
 
 ### 发布备份范围与保留（#364）
 
