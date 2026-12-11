@@ -16,7 +16,6 @@ import (
 	"fmt"
 	"io"
 	"math"
-	"sync"
 	"time"
 
 	"github.com/tetratelabs/wazero"
@@ -149,14 +148,23 @@ type Error struct {
 func (e *Error) Error() string { return fmt.Sprintf("fbx: status %d: %s", e.Status, e.Message) }
 
 type engine struct {
+	pages    uint32
 	runtime  wazero.Runtime
 	compiled wazero.CompiledModule
-	slot     chan struct{}
 }
 
+// One conversion runs at a time in the process, and one engine is kept: the
+// runtime for the memory ceiling of the latest call (#1069). Engines used to be
+// cached per page count and never released, so a Catalog change of
+// `max_fbx_memory_pages` left the old sandbox in memory beside the new one while
+// old and new Tasks overlapped. The slot is held for the whole call, so a ceiling
+// that differs from the kept engine's replaces it only while nothing runs on it.
+// Calls were already serial (a slot per engine, and one engine in practice), so
+// this changes no throughput; the cost is a recompile when the ceiling changes,
+// which only a Catalog edit causes.
 var (
-	engines   sync.Map // memory pages -> *engine
-	enginesMu sync.Mutex
+	slot    = make(chan struct{}, 1)
+	current *engine // guarded by slot
 )
 
 // CompileTime reports how long a cold runtime plus wazero compilation takes.
@@ -192,18 +200,18 @@ func ImportedFunctions(ctx context.Context) ([]string, error) {
 	return names, nil
 }
 
-func getEngine(ctx context.Context, pages uint32) (*engine, error) {
-	if err := checkPages(pages); err != nil {
-		return nil, err
+// engineFor returns the engine for the given ceiling, replacing the kept one
+// when the ceiling differs. The caller holds the slot, so the replaced engine has
+// no run in flight.
+func engineFor(pages uint32) (*engine, error) {
+	if current != nil && current.pages == pages {
+		return current, nil
 	}
-	if v, ok := engines.Load(pages); ok {
-		return v.(*engine), nil
+	if current != nil {
+		_ = current.runtime.Close(context.Background())
+		current = nil
 	}
-	enginesMu.Lock()
-	defer enginesMu.Unlock()
-	if v, ok := engines.Load(pages); ok {
-		return v.(*engine), nil
-	}
+	ctx := context.Background()
 	rt := wazero.NewRuntimeWithConfig(ctx, wazero.NewRuntimeConfig().WithMemoryLimitPages(pages).WithCloseOnContextDone(true))
 	if _, err := wasi_snapshot_preview1.Instantiate(ctx, rt); err != nil {
 		_ = rt.Close(ctx)
@@ -214,9 +222,8 @@ func getEngine(ctx context.Context, pages uint32) (*engine, error) {
 		_ = rt.Close(ctx)
 		return nil, err
 	}
-	e := &engine{runtime: rt, compiled: compiled, slot: make(chan struct{}, 1)}
-	engines.Store(pages, e)
-	return e, nil
+	current = &engine{pages: pages, runtime: rt, compiled: compiled}
+	return current, nil
 }
 
 type boundedWriter struct {
@@ -241,15 +248,18 @@ func Extract(ctx context.Context, fbx []byte, lim Limits) (*Result, error) {
 		ctx, cancel = context.WithTimeout(ctx, lim.Timeout)
 		defer cancel()
 	}
-	e, err := getEngine(context.Background(), lim.MemoryPages)
-	if err != nil {
+	if err := checkPages(lim.MemoryPages); err != nil {
 		return nil, err
 	}
 	select {
-	case e.slot <- struct{}{}:
-		defer func() { <-e.slot }()
+	case slot <- struct{}{}:
+		defer func() { <-slot }()
 	case <-ctx.Done():
 		return nil, ctx.Err()
+	}
+	e, err := engineFor(lim.MemoryPages)
+	if err != nil {
+		return nil, err
 	}
 	// The guest is wasm32: it casts these to a 32-bit size_t, so a value of
 	// 4 GiB or more would wrap (and a ufbx memory_limit of 0 means unlimited).

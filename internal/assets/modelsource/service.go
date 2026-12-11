@@ -115,7 +115,7 @@ func (s *Service) inspectOwned(ctx context.Context, owner generation.OwnerID, id
 		// A raw import upload is not a validated model: no source selection or
 		// downstream parameter may take it (#949).
 		_ = body.Close()
-		return generation.InputAsset{}, modelinput.Profile{}, domain(generation.ErrUnsupportedModelInput, nil)
+		return generation.InputAsset{}, modelinput.Profile{}, importSourceRefusal()
 	}
 	profile, validateErr := s.inspect(ctx, owner, id, asset, body, policy)
 	closeErr := body.Close()
@@ -210,7 +210,7 @@ func (s *Service) resolve(ctx context.Context, owner generation.OwnerID, offerin
 				// have an empty asset type, so only the import identity itself is
 				// refused (#949).
 				_ = body.Close()
-				return nil, domain(generation.ErrUnsupportedModelInput, nil)
+				return nil, importSourceRefusal()
 			}
 			if openErr != nil {
 				// The native resolver already validated ownership, successful source Task
@@ -401,6 +401,18 @@ func validationError(err error) error {
 }
 func domain(code generation.ErrorCode, cause error) error {
 	return &generation.Error{Code: code, Operation: "validate_model_input", Cause: cause}
+}
+
+// importSourceRefusal is the refusal of a raw import upload offered where a model
+// is the input. It is still an unsupported model input, but says in the Schema's
+// words what the file is and what to use instead, so the person is not left with
+// the generic format text (#1077). The Detail is only the diagnostic name; the
+// reader's text is the message of DetailKey.
+func importSourceRefusal() error {
+	return &generation.Error{
+		Code: generation.ErrUnsupportedModelInput, Operation: "validate_model_input", UserFacing: true,
+		Detail: "an import-source upload is a record of the import, not a model input", DetailKey: "error.import_source_not_input",
+	}
 }
 
 // WithImportUploads adds the import-source branch in front of an existing

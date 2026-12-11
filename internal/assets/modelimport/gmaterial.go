@@ -310,8 +310,8 @@ func (r *reader) samplerOut(index int) int {
 
 // imageOut copies an image the profile can hold. The bytes are never
 // re-encoded; the format is the one the bytes really are, whatever mimeType
-// said. A file the importer cannot read (external, broken, another format)
-// drops the texture only.
+// said. A file the importer cannot read (external, broken header or pixels,
+// another format) drops the texture only.
 func (r *reader) imageOut(index int) (int, bool, error) {
 	if cached, seen := r.images[index]; seen {
 		return cached, cached >= 0, nil
@@ -344,6 +344,17 @@ func (r *reader) imageOut(index int) (int, bool, error) {
 	}
 	config, format, err := image.DecodeConfig(bytes.NewReader(data))
 	if err != nil || (format != "png" && format != "jpeg") || config.Width <= 0 || config.Height <= 0 {
+		r.notice(NoticeSimplifiedAppearance)
+		r.images[index] = -1
+		return -1, false, nil
+	}
+	// A header that reads is not a picture that decodes (#1070): damaged pixel
+	// data drops the texture with the same notice instead of failing the import.
+	decodes, err := r.meter.textureDecodes(data, config, format, r.policy.Limits)
+	if err != nil {
+		return 0, false, err
+	}
+	if !decodes {
 		r.notice(NoticeSimplifiedAppearance)
 		r.images[index] = -1
 		return -1, false, nil

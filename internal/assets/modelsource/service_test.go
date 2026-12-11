@@ -218,6 +218,11 @@ func TestImportSourceNeverSatisfiesAModelSourceParameterOrPreview(t *testing.T) 
 	if !errors.As(err, &domain) || domain.Code != "unsupported_model_input" {
 		t.Fatalf("import-source accepted by a source-asset parameter: %v", err)
 	}
+	// Refused in words that say what the file is and what to use instead, not
+	// with the generic format text (#1077): the reason is a Schema message key.
+	if !domain.UserFacing || domain.DetailKey != "error.import_source_not_input" {
+		t.Fatalf("refusal is not the import-source reason: %+v", domain)
+	}
 	param := offering(false).Parameters[0]
 	if _, _, err := wrapped.InspectForParameter(context.Background(), "owner", asset.ID, param); err == nil {
 		t.Fatal("import-source selectable as a harness model source")

@@ -33,10 +33,17 @@ type meter struct {
 	ctx    context.Context
 	left   int64
 	budget Budget
+	// imageLeft is the work still allowed for decoding the pixels of embedded
+	// textures (#1070) and imagePixels the pixels decoded so far. It is its own
+	// allowance of the same declared size as MaxWork, not a share of `left`: a
+	// model that is large in geometry would otherwise be refused as too much
+	// work because its textures were checked, which it never was before.
+	imageLeft   int64
+	imagePixels int64
 }
 
 func newMeter(ctx context.Context, budget Budget) *meter {
-	return &meter{ctx: ctx, left: budget.MaxWork, budget: budget}
+	return &meter{ctx: ctx, left: budget.MaxWork, budget: budget, imageLeft: budget.MaxWork}
 }
 
 // spend charges n units. A canceled context is returned as itself so the
