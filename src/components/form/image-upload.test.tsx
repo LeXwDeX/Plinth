@@ -53,3 +53,17 @@ it('names declared formats from the Schema and falls back to the subtype', () =>
   expect(declaredFormats(schema, undefined)).toBe('');
   expect(declaredFormats(schema, '')).toBe('');
 });
+
+// #1134: the server turns a GIF into a PNG for a reference picture, so the refusal text of a form that cannot read a
+// file yet names no closed list of formats (it once listed GIF while refusing a GIF) and says what to do next.
+it('words the unsupported-format refusal without a closed format list', () => {
+  const messages = defaultCatalog.application.content.messages as Record<string, string>;
+  const english = (defaultCatalog.application as unknown as { localization: { bundles: { en: { messages: Record<string, string> } } } })
+    .localization.bundles.en.messages;
+  for (const text of [messages['ui.form.image_upload.unsupported'], english['ui.form.image_upload.unsupported']]) {
+    expect(text).toBeTruthy();
+    expect(text).toContain('{filename}');
+    expect(text).toContain('PNG');
+    expect(text).not.toMatch(/GIF|BMP|JPG|WebP/);
+  }
+});

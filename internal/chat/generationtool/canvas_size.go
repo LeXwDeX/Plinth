@@ -214,8 +214,9 @@ func sameRatio(left, right float64) bool {
 // canvasShapeOf reads a canvas's ratio from its pixels; a canvas is never
 // migrated. It is a ratio the Schema names (a key of ratio_pixels) when the
 // canvas has that shape, or exactly the pixels the Schema maps that ratio to
-// (a canvas made for a ratio-only model before #653, such as Gemini's
-// 3072×5504 for 9:16); otherwise its own width over height, named by the
+// (a canvas made for a ratio-only model before #653, such as the retired
+// Gemini 3 Pro's 3072×5504 for 9:16, which the Schema keeps as
+// retired_gemini_3_pro_image_size); otherwise its own width over height, named by the
 // simplest ratio of that shape (else width:height in lowest terms). The names
 // are tried in sorted order, like the web client (canvasShapeOf).
 func canvasShapeOf(artboard catalog.CanvasArtboardSchema, width, height int) canvasShape {
@@ -361,9 +362,9 @@ func boundedRatio(constraint generation.ImageSizeConstraint, ratio float64) floa
 }
 
 // canvasTierParameters are the resolution tiers a person may choose: the
-// parameters the Schema's ratio_pixel_tiers covers (Gemini's image_size). On a
+// parameters the Schema's ratio_pixel_tiers covers (Nano Banana 3's image_size). On a
 // canvas turn they take their highest tier; one the person may not choose
-// (Gemini declares image_size read-only at 4K) is the Offering's own.
+// (Nano Banana 3 declares image_size read-only at 4K) is the Offering's own.
 func canvasTierParameters(offering generation.Offering, artboard catalog.CanvasArtboardSchema) []generation.Parameter {
 	var parameters []generation.Parameter
 	for _, parameter := range offering.Parameters {

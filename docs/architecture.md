@@ -1439,7 +1439,7 @@ vitest 覆盖 `layerName` 对默认名的换算。
 2. 已支持协议：声明连接及 AdapterKey，登记 Offering 的参数、输入/输出、费用与映射，配置独立运行凭据，复用协议实现。
 3. 新 wire 协议：实现隔离 Adapter 和 Start/Observe/OpenAsset 契约，加入支持协议的装配与校验，配协议测试。不能许诺任意 API 只改 JSON 即可兼容。
 4. 每个连接只取得其 AdapterKey 的 Offering；各协议校验与历史路由回填只看所属声明。
-5. 可用性同时取决于 Enabled、已实现 Port、实际凭据和输入前置条件。Schema 登记或官方 API 存在不等于可执行。凭据按 #252 契约读取：连接只由自己的 `<ID>_API_KEY` 启用（Catalog 校验命名与别名），对外变量清单见 [Provider 配置](provider-configuration.md)；地址别名不得是其他连接或 Agent 的规范变量（否则本连接 key 会发往对方地址），Catalog 拒绝这类别名、没有例外：`LLM_BASE_URL` 只属于 Agent，`OPENAI_BASE_URL`、`GEMINI_NATIVE_BASE_URL` 都不读它。没有默认地址的连接（`GEMINI_NATIVE_BASE_URL`）留空时即使有 key 也不注册，启动记 WARN 写明缺少的变量名。
+5. 可用性同时取决于 Enabled、已实现 Port、实际凭据和输入前置条件。Schema 登记或官方 API 存在不等于可执行。凭据按 #252 契约读取：连接只由自己的 `<ID>_API_KEY` 启用（Catalog 校验命名与别名），对外变量清单见 [Provider 配置](provider-configuration.md)；地址别名不得是其他连接或 Agent 的规范变量（否则本连接 key 会发往对方地址），Catalog 拒绝这类别名、没有例外：`LLM_BASE_URL` 只属于 Agent，`OPENAI_BASE_URL`、`GEMINI_NATIVE_BASE_URL` 都不读它。没有默认地址的连接（`GEMINI_NATIVE_BASE_URL`）留空时即使有 key 也不注册，启动日志（JSON，每行一条记录）记一条 WARN「Provider 连接缺少地址，未启用」，带 `"connection"`（连接 ID）与 `"missing_settings"`（缺少的变量名，不含值）两个字段（`internal/app/provider_connections.go`）；key 缺失时连接同样不注册但不记这条告警。
 6. 跨 Provider 以目标合同接受的本地 Asset 互通；原任务限制不能通过替换上游 task ID 绕过。
 
 已有 Acme 同步/异步测试验证同协议身份声明复用。Registry 保持能力过滤。配置分组和 Meshy 离线能力收口保留，没有增加第二 Registry。
