@@ -19604,7 +19604,7 @@
             "ui.form.image_upload.format.webp": "WebP",
             "ui.form.image_upload.format.gif": "GIF",
             "ui.form.image_upload.format.bmp": "BMP",
-            "ui.form.image_upload.unsupported": "This field cannot read the format of \"{filename}\" yet. Save it as a PNG and upload it again, or pick another picture",
+            "ui.form.image_upload.unsupported": "The format of \"{filename}\" cannot be read here yet. Save it as a PNG and upload it again, or pick another picture",
             "ui.form.image_upload.conversion_failed": "Image conversion failed. Check whether the file is corrupted: {filename}",
             "ui.form.image_upload.too_many_pixels": "Image is too large. Up to {pixels} pixels are supported.",
             "ui.form.image_upload.too_many_pixels_one": "Image is too large. Up to {pixels} pixel is supported.",
