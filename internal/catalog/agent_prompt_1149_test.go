@@ -1,6 +1,7 @@
 package catalog_test
 
 import (
+	"regexp"
 	"strings"
 	"testing"
 
@@ -8,7 +9,7 @@ import (
 	schemacontract "github.com/LeXwDeX/Plinth/internal/schema"
 )
 
-// #1149: a picture plus "拆件" is ambiguous (2D element parts or 3D). The Agent
+// #1149: a picture plus "split into parts" (any language, e.g. Chinese 拆件) is ambiguous (2D element parts or 3D). The Agent
 // asks once, with one next_step card, before it writes a brief or calls any
 // tool. The rule lives once, in the ask_choice description: the system prompt
 // is at its character ceiling (#407) and tool-specific card rules belong with
@@ -25,14 +26,16 @@ func TestAskChoiceAsksOnceWhenPartsAre2DOr3D_1149(t *testing.T) {
 	}
 	for _, want := range []string{
 		"exactly one next_step card and nothing else", "write no production brief and call no other tool",
-		"id parts2d, label \"2D 元素拆件\" with no step", "id parts3d, label \"3D 拆件方式构建\"",
+		"id parts2d, label \"2D element parts\" with no step", "id parts3d, label \"Build parts in 3D\"",
+		// The English base carries no Chinese literal (#1165): the labels follow the person's language.
+		"in any language, e.g. \"split into parts\", \"take apart\"", "in the person's language",
 		"step tool create_model_3d_from_image and capability image-to-3d",
 		// The 3D option does not promise parts it does not deliver in one step.
 		"splitting that model into parts is a later step",
 		// The five cases that never ask.
 		"3D model or an @model handle", "repairs of a 3D result go ahead unasked",
 		"already says 2D, layers, transparent, 3D, model or print", "several separate objects", "scene-picture splitting",
-		// "拆开" on a multi-panel overview or view sheet means cutting panels.
+		// "take apart" on a multi-panel overview or view sheet means cutting panels.
 		"multi-panel cutting",
 		// A 2D-only scope cannot open a card whose parts3d step it cannot run.
 		"this turn offers only one of the two routes",
@@ -40,6 +43,12 @@ func TestAskChoiceAsksOnceWhenPartsAre2DOr3D_1149(t *testing.T) {
 		if !strings.Contains(ask, want) {
 			t.Errorf("the ask_choice description lacks %q", want)
 		}
+	}
+	// The description is the English base that the en locale serves: no Chinese literal (#1165).
+	// CJK punctuation (「」、。), compatibility ideographs and fullwidth forms (（），) count too,
+	// the same ranges as the catalog's own Chinese-text check (localization.go).
+	if han := regexp.MustCompile(`[\x{3000}-\x{303f}\x{3400}-\x{9fff}\x{f900}-\x{faff}\x{ff00}-\x{ffef}]`).FindString(ask); han != "" {
+		t.Errorf("the ask_choice description carries Chinese text %q", han)
 	}
 	// The rule is not repeated in the system prompt, which stays under its ceiling.
 	if prompt := app.Chat.Agent.SystemPrompt; strings.Contains(prompt, "parts2d") || strings.Contains(prompt, "拆件") {
