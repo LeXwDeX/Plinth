@@ -150,6 +150,10 @@ class VerdictTests(unittest.TestCase):
         data = png(4, 4, 3, [bytes((0, 0, 1, 1))] * 4, 0, palette)
         self.assertEqual(self.verdict(data, size=(4, 4)), [])
 
+    def test_a_grayscale_alpha_matte_passes(self):
+        rows = [bytes(value for x in range(4) for value in (90, 0 if x < 2 else 255)) for _ in range(4)]
+        self.assertEqual(self.verdict(png(4, 4, 4, rows, 1), size=(4, 4)), [])
+
     def test_a_corrupt_stream_is_a_problem_not_a_crash(self):
         width, height, rows = matte(16, 16)
         data = png(width, height, 6, rows)

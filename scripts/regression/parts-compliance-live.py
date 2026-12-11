@@ -135,7 +135,7 @@ def is_parts_card(card):
 def has_both_routes(card):
     """The card offers exactly the two routes of the rule: parts2d without a step, parts3d with the 3D step."""
     options = {option.get("id"): option for option in option_list(card)}
-    return (sorted(options) == [PARTS_2D, PARTS_3D] and not option_step_tool(options[PARTS_2D])
+    return (sorted(options, key=str) == [PARTS_2D, PARTS_3D] and not option_step_tool(options[PARTS_2D])
             and option_step_tool(options[PARTS_3D]) == THREE_D_STEP_TOOL)
 
 

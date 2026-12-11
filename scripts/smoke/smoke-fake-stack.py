@@ -2358,11 +2358,12 @@ def _wait_three_view(api, session, seconds=120):
 
 
 def _prepared_inputs(work, stack, session):
+    """Every frozen prepared input of the session (the normalized input and the Offering), oldest first."""
     import sqlite3
     try:
         db = sqlite3.connect(f"file:{work}/{stack}/app.db?mode=ro", uri=True)
-        rows = db.execute("SELECT payload_json FROM generation_prepared_inputs WHERE session_id=?",
-                          (session,)).fetchall()
+        rows = db.execute("SELECT payload_json FROM generation_prepared_inputs WHERE session_id=? "
+                          "ORDER BY created_at, id", (session,)).fetchall()
         db.close()
     except sqlite3.Error:
         return []
@@ -2370,7 +2371,7 @@ def _prepared_inputs(work, stack, session):
     for (payload,) in rows:
         try:
             parsed.append(json.loads(payload))
-        except ValueError:
+        except (TypeError, ValueError):
             continue
     return parsed
 
@@ -4417,8 +4418,9 @@ def png_transparency(data):
 
 def transparent_delivery_problems(label, data, want_size):
     """What is wrong with a picture delivered as a transparent cut-out, empty when it is right: the PNG
-    signature, a colour type with an alpha channel (6) or a tRNS chunk, some pixels transparent (smallest alpha
-    below 255) and some solid (largest alpha 255), and the size of the picture it was cut from."""
+    signature, a colour type with an alpha channel (6 RGBA or 4 grayscale-alpha) or a tRNS chunk, some pixels
+    transparent (smallest alpha below 255) and some solid (largest alpha 255), and the size of the picture it was
+    cut from."""
     if data[:8] != b"\x89PNG\r\n\x1a\n":
         return [f"{label}: not a PNG (starts with {data[:4]!r})"]
     try:
@@ -4426,7 +4428,7 @@ def transparent_delivery_problems(label, data, want_size):
     except (ValueError, zlib.error, struct.error) as error:
         return [f"{label}: the PNG cannot be read: {error}"]
     problems = []
-    if facts["colour_type"] != 6 and not facts["trns"]:
+    if facts["colour_type"] not in (4, 6) and not facts["trns"]:
         problems.append(f"{label}: colour type {facts['colour_type']} without tRNS has no transparency")
     if facts["alpha_min"] is None or facts["alpha_min"] >= 255:
         problems.append(f"{label}: no pixel is transparent (smallest alpha {facts['alpha_min']})")
@@ -4459,25 +4461,6 @@ def _parts_new_tasks(api, session, before, expected, seconds=90):
             break
         time.sleep(0.5)
     return [wait_task(api, item["id"], 120) for item in fresh]
-
-
-def _prepared_inputs(work, stack, session):
-    """Every frozen prepared input of the session (the normalized input and the Offering), oldest first."""
-    import sqlite3
-    try:
-        db = sqlite3.connect(f"file:{work}/{stack}/app.db?mode=ro", uri=True)
-        rows = db.execute("SELECT payload_json FROM generation_prepared_inputs WHERE session_id=? "
-                          "ORDER BY created_at, id", (session,)).fetchall()
-        db.close()
-    except sqlite3.Error:
-        return []
-    found = []
-    for (payload,) in rows:
-        try:
-            found.append(json.loads(payload))
-        except (TypeError, ValueError):
-            continue
-    return found
 
 
 def scenario_image_parts(work, api, offerings):
@@ -4596,7 +4579,9 @@ def scenario_image_parts(work, api, offerings):
     # it, nothing delivered for it, and the Agent's tool result carries the notice.
     marked = fake_faults.solid_png(PARTS_SIDE, PARTS_SIDE, ("failed",))
     marked_id = upload_asset(api, "part-failed.png", marked, "image/png")
-    carried = marked_id and _image_message(api, session, "这张部件图也是纯色底 ", image_urls=[f"/api/v1/assets/{marked_id}"])
+    # _next_step_turn retries while the previous turn still owns the session (409), as every other turn here does.
+    carried = bool(marked_id) and _next_step_turn(api, session, "这张部件图也是纯色底 ", domain="image",
+                                                  image_urls=[f"/api/v1/assets/{marked_id}"])[0]
     marked_handle = _chat_handles_by_asset(api, session).get(marked_id or "")
     if not (carried and marked_handle):
         record(f"{label}: a fault-marked part picture is in the chat", False, f"asset={marked_id} carried={carried} handle={marked_handle}")
@@ -4646,7 +4631,10 @@ def scenario_parts_compliance(api):
         record("#1154 parts-compliance: the sampling script finishes on the fake chat model", False, "no result in 900 seconds")
         return
     lines = done.stdout.splitlines()
-    summary = next((line for line in reversed(lines) if line.startswith("=== ")), "no summary line")
+    # A refusal before login (exit 2) prints no summary, only its reason on stderr: show that reason.
+    errors = [line for line in done.stderr.splitlines() if line.strip()]
+    summary = next((line for line in reversed(lines) if line.startswith("=== ")),
+                   "no summary line" + (f" (stderr: {errors[-1][:200]})" if errors else ""))
     problems = [line for line in lines if line.startswith(("FAIL: ", "SKIP: "))]
     mode = any(line.startswith("INFO: MODE fake chat model") for line in lines)
     counts = re.search(r"PASS=(\d+) FAIL=(\d+) SKIP=(\d+)", summary)
