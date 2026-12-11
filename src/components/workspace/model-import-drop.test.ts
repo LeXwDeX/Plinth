@@ -748,4 +748,3 @@ describe('the import entry boundaries (#1068)', () => {
     click.mockRestore();
   });
 });
-

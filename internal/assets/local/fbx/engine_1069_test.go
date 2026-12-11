@@ -52,12 +52,17 @@ func TestOnlyOneEngineIsKeptWhateverTheMemoryCeilings(t *testing.T) {
 		t.Fatal("the same ceiling rebuilt the engine")
 	}
 	// Overlapping Tasks with different ceilings take turns on the one slot.
+	// t.Fatalf must not be called off the test goroutine, so these report with t.Errorf.
 	var wait sync.WaitGroup
 	for _, pages := range []uint32{16384, 24576, 16384, 24576} {
 		wait.Add(1)
 		go func() {
 			defer wait.Done()
-			run(pages)
+			lim := DefaultLimits()
+			lim.MemoryPages = pages
+			if res, err := Extract(context.Background(), raw, lim); err != nil || len(res.Primitives) == 0 {
+				t.Errorf("concurrent pages %d: %v", pages, err)
+			}
 		}()
 	}
 	wait.Wait()
