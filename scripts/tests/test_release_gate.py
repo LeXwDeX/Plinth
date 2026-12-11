@@ -940,6 +940,291 @@ class SameTreeCITests(unittest.TestCase):
         self.assertEqual(result["ci_evidence"][0]["basis"], "候选本身")
 
 
+class DocsFastPathStatusTests(unittest.TestCase):
+    """#963: a host-ci/gates success written by the docs fast path ran no full gates and is no CI evidence."""
+
+    FULL = "12/12 gates passed (verify-local --race, clean container); tree=0123456789ab"
+    DOCS = "纯文档轻量通道，未跑完整门禁: 2/2 checks passed (public snapshot, git diff --check); tree=0123456789ab"
+    DOCS_TESTS = "纯文档轻量通道（含相关测试），未跑完整门禁: 3/3 checks passed (public snapshot, git diff --check, 1 test targets)"
+
+    def listing(self, *statuses):
+        return [{"context": "host-ci/gates", "state": state, "description": description}
+                for state, description in statuses]
+
+    def test_the_prefix_is_the_one_host_ci_compares(self):
+        source = (ROOT / "scripts/host-ci/run.py").read_text(encoding="utf-8")
+        self.assertEqual(re.search(r"DOCS_STATUS_PREFIX = '([^']+)'", source)[1], gate.DOCS_FAST_PATH_PREFIX)
+        for label in (self.DOCS, self.DOCS_TESTS):
+            self.assertTrue(label.startswith(gate.DOCS_FAST_PATH_PREFIX))
+
+    def test_a_docs_fast_path_success_is_not_a_success(self):
+        for description in (self.DOCS, self.DOCS_TESTS):
+            with self.subTest(description=description[:20]):
+                state = gate.latest_gates_state(self.listing(("success", description)))
+                self.assertEqual(state, gate.DOCS_FAST_PATH_STATE)
+                self.assertNotEqual(state, "success")
+
+    def test_a_full_gates_success_and_other_states_are_unchanged(self):
+        self.assertEqual(gate.latest_gates_state(self.listing(("success", self.FULL))), "success")
+        self.assertEqual(gate.latest_gates_state([{"context": "host-ci/gates", "state": "success"}]), "success")
+        self.assertEqual(gate.latest_gates_state([{"context": "host-ci/gates", "state": "success", "description": None}]),
+                         "success")
+        # Only a success is relabelled: a failure of the fast path stays a failure.
+        self.assertEqual(gate.latest_gates_state(self.listing(("failure", self.DOCS))), "failure")
+        self.assertEqual(gate.latest_gates_state(self.listing(("pending", self.DOCS))), "pending")
+        # The prefix must lead the description: a full run that mentions the label later is a full run.
+        self.assertEqual(gate.latest_gates_state(self.listing(("success", "12/12 gates passed; 纯文档轻量通道"))), "success")
+
+    def test_the_newest_status_decides_as_in_run_py(self):
+        newest_full = self.listing(("success", self.FULL), ("success", self.DOCS))
+        self.assertEqual(gate.latest_gates_state(newest_full), "success")
+        newest_docs = self.listing(("success", self.DOCS), ("success", self.FULL))
+        self.assertEqual(gate.latest_gates_state(newest_docs), gate.DOCS_FAST_PATH_STATE)
+        other_context = [{"context": "host-ci/workflows", "state": "success", "description": "x"}] + newest_docs[:1]
+        self.assertEqual(gate.latest_gates_state(other_context), gate.DOCS_FAST_PATH_STATE)
+
+    def evaluate(self, listing):
+        states = gate.ci_states([HEAD], {}, fetch=lambda sha: gate.latest_gates_state(listing),
+                                runs_fetch=lambda sha: [])
+        rows = passing_rows()[:2] + [("R-003", "#691", "OK", f"{HEAD8} 2026-12-11", "CI", "unit")]
+        return states, gate.evaluate(v196_changes([gate.MATRIX_PATH]), matrix(rows), rules(), ci=states)
+
+    def test_a_ci_row_on_a_docs_fast_path_status_fails_and_a_full_gates_status_passes(self):
+        states, result = self.evaluate(self.listing(("success", self.DOCS)))
+        self.assertEqual((states[HEAD]["state"], states[HEAD]["path"]), (gate.DOCS_FAST_PATH_STATE, None))
+        self.assertEqual(result["status"], "fail")
+        self.assertIn(f"R-003 的证据是 CI，但 {HEAD8} 的 host-ci/gates 是 docs-fast-path", "\n".join(result["reasons"]))
+        self.assertIsNone(result["ci_evidence"][0]["path"])
+        states, result = self.evaluate(self.listing(("success", self.FULL)))
+        self.assertEqual((result["status"], states[HEAD]["path"]), ("pass", gate.PATH_HOST))
+
+    def test_a_successful_actions_run_still_counts_next_to_a_docs_fast_path_status(self):
+        # The fast path only says nothing about the full gates; a full ci.yml run of the same revision is evidence.
+        states = gate.ci_states([HEAD], {}, fetch=lambda sha: gate.latest_gates_state(self.listing(("success", self.DOCS))),
+                                runs_fetch=lambda sha: [{"status": "completed", "conclusion": "success",
+                                                         "runner": "self-hosted"}])
+        self.assertEqual((states[HEAD]["state"], states[HEAD]["path"]), ("success", gate.PATH_SELF_HOSTED))
+
+    def test_the_same_tree_basis_does_not_rescue_a_docs_fast_path_status(self):
+        rows = passing_rows()[:2] + [("R-003", "#691", "OK", f"{OLD8} 2026-12-07", "CI", "unit")]
+        info = {**revision(ancestor=False), "tree_same": True}
+        ci = {OLD: {"state": gate.DOCS_FAST_PATH_STATE, "error": None, "path": None, "source": "host-ci/gates"}}
+        result = gate.evaluate(v196_changes([gate.MATRIX_PATH]), matrix(rows), rules(), revisions={OLD8: info}, ci=ci)
+        self.assertEqual(result["status"], "fail")
+        self.assertIn("host-ci/gates 是 docs-fast-path", "\n".join(result["reasons"]))
+
+
+class CitesCITests(unittest.TestCase):
+    """#1151: a unit row cites CI when one item of its evidence is CI ("CI、E28"); free text does not."""
+
+    def row(self, evidence, layer="unit"):
+        return {"layer": layer, "evidence": evidence}
+
+    def test_items_separated_by_list_punctuation_cite_ci(self):
+        for evidence in ("CI", "CI、E28", "E28、CI", "CI，E28", "CI, E28", "CI；本机窄测 2026-11-30、E13", "E13 + CI", "**CI**、E14"):
+            with self.subTest(evidence=evidence):
+                self.assertTrue(gate.cites_ci(self.row(evidence)))
+
+    def test_free_text_and_other_layers_do_not_cite_ci(self):
+        for evidence in ("", "E28", "CIX", "XCI", "候选 9e2c242b 的 CI 结果", "CI 结果", "[#875 评论：候选 9e2c242b 的 CI 结果](https://example.invalid/1)",
+                         "本机运行（门禁单测 66 项通过）、E13", "ci"):
+            with self.subTest(evidence=evidence):
+                self.assertFalse(gate.cites_ci(self.row(evidence)))
+        self.assertFalse(gate.cites_ci(self.row("CI、E28", layer="L1")))
+
+    def test_a_combined_evidence_row_is_checked_against_ci(self):
+        rows = passing_rows()[:2] + [("R-003", "#691", "OK", f"{HEAD8} 2026-12-11", "CI、E28", "unit")]
+        for state, expected in (("failure", "fail"), ("success", "pass")):
+            with self.subTest(state=state):
+                result = gate.evaluate(v196_changes([gate.MATRIX_PATH]), matrix(rows), rules(),
+                                       ci={HEAD: {"state": state, "error": None}})
+                self.assertEqual(result["status"], expected, result["reasons"])
+        self.assertEqual(gate.ci_revisions(gate.parse_matrix(matrix(rows)), HEAD, {}), [HEAD])
+        # Without a CI result at all the combined row now fails like a plain CI row.
+        result = gate.evaluate(v196_changes([gate.MATRIX_PATH]), matrix(rows), rules())
+        self.assertIn("R-003 的证据是 CI", "\n".join(result["reasons"]))
+
+    def test_only_a_row_whose_evidence_is_exactly_ci_takes_the_same_tree_basis(self):
+        # #1159: the same-tree basis of #957 stays with the old rule (evidence exactly CI); a combined row on a commit that
+        # is not an ancestor fails even with the candidate's tree and a CI success, so #1151 widens nothing.
+        same_tree = {OLD8: {**revision(ancestor=False), "tree_same": True}}
+        ok = {OLD: {"state": "success", "error": None, "path": gate.PATH_HOST}}
+        for evidence, expected in (("CI", "pass"), ("CI、E28", "fail"), ("E28；CI", "fail")):
+            with self.subTest(evidence=evidence):
+                rows = passing_rows()[:2] + [("R-003", "#691", "OK", f"{OLD8} 2026-12-11", evidence, "unit")]
+                result = gate.evaluate(v196_changes([gate.MATRIX_PATH]), matrix(rows), rules(), revisions=same_tree, ci=ok)
+                self.assertEqual(result["status"], expected, result["reasons"])
+                # The receipt shows the same-tree basis only where stale() grants it.
+                self.assertEqual(result["ci_evidence"][0]["basis"], "同树" if expected == "pass" else None)
+                if expected == "fail":
+                    self.assertIn(f"R-003 最后验证于 {OLD8}，不是候选", "\n".join(result["reasons"]))
+        # Both kinds on one CI revision: the receipt lists them apart, each with the basis stale() gives it.
+        rows = passing_rows()[:2] + [("R-003", "#691", "OK", f"{OLD8} 2026-12-11", "CI", "unit"),
+                                     ("R-004", "#691", "OK", f"{OLD8} 2026-12-11", "CI、E28", "unit")]
+        result = gate.evaluate(v196_changes([gate.MATRIX_PATH]), matrix(rows), rules(), revisions=same_tree, ci=ok)
+        self.assertEqual(result["status"], "fail")
+        self.assertEqual([(item["ci_sha"], item["basis"], item["rows"]) for item in result["ci_evidence"]],
+                         [(OLD, "同树", ["R-003"]), (OLD, None, ["R-004"])])
+        self.assertTrue(gate.cites_only_ci({"layer": "unit", "evidence": "CI"}))
+        self.assertFalse(gate.cites_only_ci({"layer": "unit", "evidence": "CI、E28"}))
+        self.assertFalse(gate.cites_only_ci({"layer": "L1", "evidence": "CI"}))
+
+    def test_the_committed_matrix_rows_with_ci_in_a_combination_are_read(self):
+        parsed = gate.parse_matrix((ROOT / gate.MATRIX_PATH).read_text(encoding="utf-8"))
+        # Rows are rewritten on every release, so the matrix is not required to keep a combined row; those it has cite CI.
+        combined = [row for row in parsed["rows"] if row["evidence"].startswith("CI、") and row["layer"] == "unit"]
+        for row in combined:
+            with self.subTest(row=row["id"]):
+                self.assertTrue(gate.cites_ci(row))
+
+
+def with_notes(text, notes):
+    """The sample matrix with a 备注 column: `notes` maps a row ID to its note, other rows get an empty one."""
+    lines = []
+    for line in text.splitlines():
+        if line.startswith("| ID | ") and line.endswith("| 证据 |"):
+            line += " 备注 |"
+        elif line.startswith("|---|---|---|---|---|---|---|---|---|"):
+            line += "---|"
+        elif line.startswith("| R-"):
+            line += f" {notes.get(line.split('|')[1].strip(), '')} |"
+        lines.append(line)
+    return "\n".join(lines) + "\n"
+
+
+class UpgradeDrillTests(unittest.TestCase):
+    """#1151: the migration directory diff decides whether R-705-10 must be a real drill; the note must name the migrations."""
+
+    ADDED = [{"status": "A", "path": f"{gate.MIGRATIONS_PATH}/0119_chat_message_server_generated.sql"},
+             {"status": "A", "path": f"{gate.MIGRATIONS_PATH}/0120_execution_grants_pending_agent_index.sql"}]
+    STALE_NOTE = "v1.9.10（5e61f489 2026-12-06）：本版没有新迁移（最新仍是 0118），以真实激活代替演练"
+
+    def evaluate(self, migrations, note, phase="tag", rows=None):
+        rows = rows if rows is not None else passing_rows() + [("R-705-10", "#435", "OK", f"{HEAD8} 2026-12-11", "E29")]
+        changes = {**v196_changes([gate.MATRIX_PATH]), "migrations": migrations}
+        return gate.evaluate(changes, with_notes(matrix(rows), {"R-705-10": note}), rules(), phase=phase)
+
+    def test_no_migration_change_requires_no_drill(self):
+        result = self.evaluate([], self.STALE_NOTE)
+        self.assertEqual(result["status"], "pass", result["reasons"])
+        self.assertEqual(result["migrations"], {"read": True, "path": gate.MIGRATIONS_PATH, "changes": [], "numbers": [],
+                                                "drill_required": False, "problems": []})
+        self.assertIn("没有变化（R-705-10 可按回归表第 6 节以 prod 激活代替）", gate.render(result))
+        self.assertEqual(result["agent_checks"], list(gate.AGENT_CHECKS))
+
+    def test_a_migration_change_with_a_note_copied_from_the_previous_release_fails(self):
+        result = self.evaluate(self.ADDED, self.STALE_NOTE)
+        self.assertEqual(result["status"], "fail")
+        reasons = "\n".join(result["reasons"])
+        self.assertIn("升级演练：迁移目录相对基线有变化（A 0119_chat_message_server_generated.sql、A "
+                      "0120_execution_grants_pending_agent_index.sql），升级演练行 R-705-10 必须真跑演练", reasons)
+        self.assertIn("备注没有点名本版变化的迁移 0119、0120", reasons)
+        self.assertEqual(result["migrations"]["numbers"], ["0119", "0120"])
+        self.assertTrue(result["migrations"]["drill_required"])
+        text = gate.render(result)
+        self.assertIn("有变化 2 个文件（R-705-10 必须真跑演练）", text)
+        self.assertIn("  - A internal/adapters/sqlite/migrations/0119_chat_message_server_generated.sql", text)
+
+    def test_a_note_that_names_every_changed_migration_passes_and_the_agent_is_told_to_read_it(self):
+        note = "v1.9.12：本版有新迁移 0119、0120，已跑真实演练，迁移 118 → 120，检查全部 PASS"
+        result = self.evaluate(self.ADDED, note)
+        self.assertEqual(result["status"], "pass", result["reasons"])
+        self.assertEqual(len(result["agent_checks"]), len(gate.AGENT_CHECKS) + 1)
+        self.assertIn("R-705-10：迁移目录有变化（0119_chat_message_server_generated.sql、0120_", result["agent_checks"][-1])
+        # One migration left unnamed is enough to fail; a number inside a longer number does not count.
+        self.assertEqual(self.evaluate(self.ADDED, "迁移 0119 已演练")["status"], "fail")
+        self.assertEqual(self.evaluate(self.ADDED, "迁移 20119、10120 已演练")["status"], "fail")
+        # Nor does one inside a hex revision or image ID; "`0119`" and "0119_chat" still name it.
+        self.assertEqual(self.evaluate(self.ADDED, "候选 ab0119cd、镜像 f0120e 已演练")["status"], "fail")
+        self.assertEqual(self.evaluate(self.ADDED, "`0119`、0120_execution 已演练")["status"], "pass")
+
+    def test_any_kind_of_change_counts_and_a_missing_or_obsolete_row_fails(self):
+        for status in ("M", "D", "A"):
+            with self.subTest(status=status):
+                changed = [{"status": status, "path": f"{gate.MIGRATIONS_PATH}/0118_skill_step_review_findings.sql"}]
+                self.assertEqual(self.evaluate(changed, "无关备注")["status"], "fail")
+                self.assertEqual(self.evaluate(changed, "0118 已演练")["status"], "pass")
+        rows = passing_rows()
+        result = self.evaluate(self.ADDED, "0119、0120", rows=rows)
+        self.assertIn("回归表主表没有 R-705-10 行", "\n".join(result["reasons"]))
+        rows = passing_rows() + [("R-705-10", "#435", "OBSOLETE", "—", "")]
+        result = self.evaluate(self.ADDED, "0119、0120", rows=rows)
+        self.assertIn("回归表主表没有 R-705-10 行", "\n".join(result["reasons"]))
+
+    def test_both_phases_check_it_and_an_unread_diff_checks_nothing(self):
+        for phase in ("promote", "tag"):
+            self.assertEqual(self.evaluate(self.ADDED, self.STALE_NOTE, phase=phase)["status"], "fail")
+        changes = v196_changes([gate.MATRIX_PATH])  # a hand-built change set without the key: not read
+        result = gate.evaluate(changes, matrix(passing_rows()), rules())
+        self.assertEqual((result["status"], result["migrations"]["read"]), ("pass", False))
+        self.assertNotIn("升级演练（#1151", gate.render(result))
+
+    def test_a_stale_drill_row_fails_in_both_phases_even_when_the_note_names_the_migration(self):
+        # A modified migration whose number the previous release's note already names: the note alone would pass, so
+        # the row's "最后验证" must count for the candidate too (R-705-10 is prod-readonly, deferred on "promote").
+        changed = [{"status": "M", "path": f"{gate.MIGRATIONS_PATH}/0120_execution_grants_pending_agent_index.sql"}]
+        note = "v1.9.12（a5176f3a 2026-12-07）：本版有新迁移 0119、0120，已跑真实演练"
+        rows = passing_rows() + [("R-705-10", "#435", "OK", f"{OLD8} 2026-12-07", "E29")]
+        changes = {**v196_changes([gate.MATRIX_PATH]), "migrations": changed}
+        stale_info = {OLD8: revision(runtime=[changed[0]["path"]])}
+        for phase in ("promote", "tag"):
+            with self.subTest(phase=phase):
+                result = gate.evaluate(changes, with_notes(matrix(rows), {"R-705-10": note}), rules(), phase=phase,
+                                       revisions=stale_info)
+                self.assertEqual(result["status"], "fail")
+                self.assertTrue(any(reason.startswith("升级演练：") and "改了运行产物" in reason
+                                    for reason in result["reasons"]), result["reasons"])
+
+    def test_the_committed_drill_row_has_a_note_column(self):
+        # Only the column is checked: the note is rewritten every release, so its content is not pinned here.
+        parsed = gate.parse_matrix((ROOT / gate.MATRIX_PATH).read_text(encoding="utf-8"))
+        row = next(item for item in parsed["rows"] if item["id"] == gate.DRILL_ROW)
+        self.assertTrue(row["note"].strip(), "R-705-10 has no 备注 cell")
+
+
+class MigrationDiffTests(unittest.TestCase):
+    """#1151: collect() reads the migration directory diff of base..head from git."""
+
+    def git(self, repo, *args):
+        return subprocess.run(["git", "-C", repo, *args], check=True, capture_output=True,
+                              env={"GIT_AUTHOR_NAME": "t", "GIT_AUTHOR_EMAIL": "t@example.invalid",
+                                   "GIT_COMMITTER_NAME": "t", "GIT_COMMITTER_EMAIL": "t@example.invalid",
+                                   "PATH": "/usr/bin:/bin:/usr/local/bin:/opt/homebrew/bin", "HOME": repo}
+                              ).stdout.decode().strip()
+
+    def write(self, repo, path, text):
+        target = Path(repo, path)
+        target.parent.mkdir(parents=True, exist_ok=True)
+        target.write_text(text, encoding="utf-8")
+        self.git(repo, "add", path)
+
+    def test_collect_lists_added_modified_deleted_and_moved_migrations_only(self):
+        with tempfile.TemporaryDirectory() as repo:
+            self.git(repo, "init", "-q", "-b", "main")
+            self.write(repo, f"{gate.MIGRATIONS_PATH}/0001_a.sql", "create table a (x integer);\n")
+            self.write(repo, f"{gate.MIGRATIONS_PATH}/0002_b.sql", "create table b (x integer);\n")
+            self.write(repo, f"{gate.MIGRATIONS_PATH}/0003_c.sql", "create table c (x integer);\n")
+            self.git(repo, "commit", "-q", "-m", "init")
+            self.git(repo, "tag", "v0")
+            unchanged = gate.collect(repo, "v0", self.git(repo, "rev-parse", "HEAD"))
+            self.assertEqual(unchanged["migrations"], [])
+            self.write(repo, "docs/a.md", "a\n")
+            self.git(repo, "commit", "-q", "-m", "docs: a\n\nIssue: #1")
+            self.assertEqual(gate.collect(repo, "v0", self.git(repo, "rev-parse", "HEAD"))["migrations"], [])
+            self.write(repo, f"{gate.MIGRATIONS_PATH}/0004_d.sql", "create table d (x integer);\n")
+            self.write(repo, f"{gate.MIGRATIONS_PATH}/0001_a.sql", "create table a (x integer, y integer);\n")
+            self.git(repo, "rm", "-q", f"{gate.MIGRATIONS_PATH}/0002_b.sql")
+            self.git(repo, "mv", f"{gate.MIGRATIONS_PATH}/0003_c.sql", f"{gate.MIGRATIONS_PATH}/0003_c_renamed.sql")
+            self.git(repo, "commit", "-q", "-m", "feat: 迁移\n\nIssue: #2")
+            changes = gate.collect(repo, "v0", self.git(repo, "rev-parse", "HEAD"))
+            self.assertEqual([(item["status"], item["path"].rsplit("/", 1)[-1]) for item in changes["migrations"]],
+                             [("M", "0001_a.sql"), ("D", "0002_b.sql"), ("D", "0003_c.sql"),
+                              ("A", "0003_c_renamed.sql"), ("A", "0004_d.sql")])
+            drill = gate.drill_check(changes["migrations"], {"main_found": True, "rows": []})
+            self.assertEqual(drill["numbers"], ["0001", "0002", "0003", "0004"])
+            self.assertTrue(drill["drill_required"])
+
+
 def key_report(environment, revision, field="default", schema=None, **changes):
     """A machine report with the provider_keys field (#743): the dev-test smoke report or the prod key report."""
     report = {"schema": schema or ("plinth.smoke-report" if environment == "dev-test" else "plinth.provider-keys-report"),

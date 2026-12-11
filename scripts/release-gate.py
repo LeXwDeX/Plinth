@@ -14,14 +14,21 @@ Issues their commits name, the fake / Provider / Catalog areas touched), then ch
 
   1. coverage: every change point has passing rows in the main tables (every table of section
      "3. 主表") of the regression matrix (docs/regression-matrix.md) with evidence, each verified
-     at the candidate or at an ancestor with no runtime file changed since (a unit row that cites "CI" also
-     counts on a commit with the candidate's tree, #957; the receipt "ci_evidence" names the candidate, the CI
-     commit, the basis and the path: a successful ci.yml run on the self-built runner, the dev-test host
-     CI status, or a ci.yml run on the GitHub-hosted runner, whichever of them succeeded), and the matrix itself
-     changed in the range; or a valid exemption in docs/release-gate.md; or an automatic exemption
+     at the candidate or at an ancestor with no runtime file changed since (a unit row whose evidence is exactly "CI"
+     also counts on a commit with the candidate's tree, #957, a combined "CI、E28" row does not; the receipt
+     "ci_evidence" names the candidate, the CI commit, the basis and the path: a successful ci.yml run on the
+     self-built runner, the dev-test host CI status, or a ci.yml run on the GitHub-hosted runner, whichever of them succeeded; a host-ci/gates success
+     whose description starts with the docs fast path label ran no full gates and is no CI evidence, #963; a row
+     cites "CI" when one of the items of its evidence, split at "、" "," ";" "+" , is exactly CI, #1151), and the
+     matrix itself changed in the range; or a valid exemption in docs/release-gate.md; or an automatic exemption
      (#877): an Issue with no valid row whose files, with those of its pull requests, are all non-runtime
      files. Phase "promote" leaves the
      current verification of the prod-* rows to the "tag" run;
+  1a. upgrade drill (#1151): the migration directory is diffed base..head (git diff --no-renames --name-status);
+     any change (added, modified, deleted, moved) means the drill row R-705-10 must have been run for real, and the
+     row's note must name every changed migration number (a note copied from the previous release does not) and its
+     "最后验证" must count for the candidate in both phases (not deferred on "promote": the drill precedes it);
+     "migrations" in the JSON output carries the changes and the verdict;
   1b. coverage list (#738): section "2.1 发布覆盖清单" names rows for 2D（fake）, 3D（fake） and
      真实补漏; every one of them passes the row checks of 1 on every release, whatever changed;
   2. fake: a change to the fake, the Providers or the Catalog Offerings comes with a register
@@ -108,7 +115,16 @@ PHASES = ("promote", "tag")
 POST_PROMOTION_LAYER = "prod-"
 UNIT_LAYER = "unit"
 CI_EVIDENCE = "CI"
+# #1151: the items of an evidence cell ("CI、E28" is CI plus E28); only an item that is exactly CI cites CI.
+EVIDENCE_SEPARATORS = re.compile(r"[、,，;；+＋]")
 CI_CONTEXT = "host-ci/gates"
+# #963: scripts/host-ci/run.py writes a success on this label when it ran only the docs fast path; that is no
+# evidence of the full gates (the same prefix run.py's covers() compares).
+DOCS_FAST_PATH_PREFIX = "纯文档轻量通道"
+DOCS_FAST_PATH_STATE = "docs-fast-path（纯文档轻量通道的 success，不是完整门禁）"
+# #1151: the upgrade drill row and the directory of the migrations it exists for.
+MIGRATIONS_PATH = "internal/adapters/sqlite/migrations"
+DRILL_ROW = "R-705-10"
 STATUS_FILE_VARIABLE = "RELEASE_GATE_STATUS_FILE"
 RUNS_FILE_VARIABLE = "RELEASE_GATE_RUNS_FILE"
 CI_WORKFLOW = "ci.yml"
@@ -165,6 +181,8 @@ AGENT_CHECKS = (
     "晋级前（dev-test 回归）与晋级后（prod 回归，打 tag 前复核）的回归证据链接存在且对应候选 revision",
     "真实调用（#779）：本次涉及的 Issue 若有真实调用，其「真实调用」小节已声明允许且台账交给了 --real-calls-report；"
     "没有台账时确认本次确实没有真实调用",
+    "发布前核对清单（#1151，docs/deployment.md §5）：按本版内容适用的各项在 #2 或发布 Issue 评论里有结果记录，不适用的记「无」；"
+    "缺记录的适用项要求补做后再调用门禁",
 )
 
 
@@ -232,8 +250,18 @@ def repository_slug(url):
 
 
 def latest_gates_state(statuses):
-    """The state of the newest host-ci/gates status; GitHub lists commit statuses newest first."""
-    return next((item.get("state") for item in statuses if item.get("context") == CI_CONTEXT), None)
+    """The state of the newest host-ci/gates status; GitHub lists commit statuses newest first. A success whose
+    description starts with the docs fast path label ran no full gates (#963): it is reported as
+    DOCS_FAST_PATH_STATE, which is not "success", so it is no CI evidence."""
+    for item in statuses:
+        if item.get("context") != CI_CONTEXT:
+            continue
+        description = item.get("description")
+        if item.get("state") == "success" and isinstance(description, str) \
+                and description.startswith(DOCS_FAST_PATH_PREFIX):
+            return DOCS_FAST_PATH_STATE
+        return item.get("state")
+    return None
 
 
 def gh_fetch(repo):
@@ -845,8 +873,15 @@ def collect(repo, base, head):
             first, second = commit["parents"]
             pr_commits[number] = git(repo, "rev-list", f"{first}..{second}").split()
     files = git(repo, "diff", "--no-renames", "--name-only", base_revision, head_revision).split()
+    # #1151: the migration changes, one {"status", "path"} per file (--no-renames: a move is a delete plus an add).
+    migrations = []
+    for line in git(repo, "diff", "--no-renames", "--name-status", base_revision, head_revision, "--",
+                    MIGRATIONS_PATH).splitlines():
+        status, _, path = line.partition("\t")
+        if path:
+            migrations.append({"status": status, "path": path})
     return {"base": base, "base_revision": base_revision, "head": head_revision, "commits": commits,
-            "pr_commits": pr_commits, "files": files}
+            "pr_commits": pr_commits, "files": files, "migrations": migrations}
 
 
 # ---------------------------------------------------------------- pure parsing
@@ -944,7 +979,8 @@ def parse_matrix(text):
         rows.append({"id": clean(row["ID"]), "issues": sorted({int(n) for n in re.findall(r"#(\d+)", row["来源 Issue"])}),
                      "state": clean(row["状态"]), "last": (last[1], last[2]) if last else None,
                      "last_raw": clean(row["最后验证"]), "evidence": "" if empty(evidence) else clean(evidence),
-                     "layer": clean(row.get("验证层", "")), "command": row.get("命令或脚本", "").strip()})
+                     "layer": clean(row.get("验证层", "")), "command": row.get("命令或脚本", "").strip(),
+                     "note": row.get("备注", "")})
     diff_lines = section_lines(text, DIFF_SECTION)
     diff_rows, markers = [], []
     if diff_lines is not None:
@@ -1107,6 +1143,13 @@ def post_promotion(row):
 
 
 def cites_ci(row):
+    """A unit row whose evidence has CI as an item (#1151): "CI" and "CI、E28" cite it, "候选的 CI 结果" does not."""
+    return row["layer"] == UNIT_LAYER and CI_EVIDENCE in (clean(part) for part in EVIDENCE_SEPARATORS.split(row["evidence"]))
+
+
+def cites_only_ci(row):
+    """A unit row whose whole evidence is CI (the rule before #1151). Only such a row takes the same-tree basis of #957:
+    the other items of a combined evidence ("E28" of "CI、E28") were not run on a commit of the candidate's history."""
     return row["layer"] == UNIT_LAYER and row["evidence"] == CI_EVIDENCE
 
 
@@ -1140,16 +1183,27 @@ def ci_basis(sha, head, revisions):
 def ci_evidence(matrix, head, revisions, ci):
     """The receipt of the CI evidence (#957): per host-ci/gates revision the unit rows rely on, the candidate, the revision
     the CI ran on, its state and the basis on which it counts."""
+    # Keyed by (sha, basis): the two kinds of row on one CI revision may count on different bases (#1159), so a
+    # combined row is never listed under a same-tree basis that stale() refuses it; rows on one basis share an entry.
+    def basis(sha, exact):
+        found = ci_basis(sha, head, revisions)
+        if found == "同树" and not exact:
+            # #1159: the same-tree basis is only for rows whose evidence is exactly CI (stale()); combined rows need the
+            # candidate or an ancestor with no runtime change, so the receipt must not show a basis stale() rejects.
+            info = next((item for item in revisions.values() if item.get("sha") == sha), None) or {}
+            return "祖先且无运行产物变化" if info.get("ancestor") and not info.get("runtime") else None
+        return found
+
     rows = {}
     for row in matrix["rows"]:
         if row["state"] == "OBSOLETE" or not cites_ci(row) or not row["last"]:
             continue
         sha = head if row["last"][0] == head[:8] else (revisions.get(row["last"][0]) or {}).get("sha")
         if sha:
-            rows.setdefault(sha, []).append(row["id"])
+            rows.setdefault((sha, basis(sha, cites_only_ci(row))), []).append(row["id"])
     return [{"candidate": head, "ci_sha": sha, "state": (ci.get(sha) or {}).get("state"),
-             "path": (ci.get(sha) or {}).get("path"),
-             "basis": ci_basis(sha, head, revisions), "rows": ids} for sha, ids in rows.items()]
+             "path": (ci.get(sha) or {}).get("path"), "basis": found, "rows": ids}
+            for (sha, found), ids in rows.items()]
 
 
 def stale(row, head, revisions):
@@ -1161,8 +1215,10 @@ def stale(row, head, revisions):
     if not info or not info["sha"]:
         return (f"{row['id']} 最后验证于 {revision}，无法解析为本仓库的提交："
                 f"{(info or {}).get('error') or '未核对'}")
-    if info.get("tree_same") and cites_ci(row):
-        return None  # #957: CI evidence on a commit with the candidate's tree is CI evidence for the candidate
+    if info.get("tree_same") and cites_only_ci(row):
+        # #957: CI evidence on a commit with the candidate's tree is CI evidence for the candidate. Only for a row whose
+        # evidence is exactly CI (#1159): a combined "CI、E28" row gets no same-tree basis, as before #1151.
+        return None
     if info.get("error"):
         return f"{row['id']} 最后验证于 {revision}，无法核对与候选 {head8} 的差异：{info['error']}"
     if not info["ancestor"]:
@@ -1245,6 +1301,61 @@ def coverage_areas(matrix, phase, head, revisions, ci):
                 item["passed"].append(rid)
         summary.append(item)
     return summary, general
+
+
+def migration_number(path):
+    """The leading number of a migration file (0119 of 0119_chat.sql), or None."""
+    match = re.match(r"(\d+)_", path.rsplit("/", 1)[-1])
+    return match[1] if match else None
+
+
+def drill_check(migrations, matrix, head=None, revisions=None):
+    """#1151: whether the upgrade drill (R-705-10) must be run for real, decided from the migration directory diff
+    and not from what a person wrote. Any change there (added, modified, deleted, moved) means yes; the row's note must
+    then name every changed migration number, so a "no new migration" line copied from the previous release fails.
+    With `head`, the row's "最后验证" must also count for the candidate (the rule of stale()), in both phases: a
+    prod-readonly row is deferred by row_problems on "promote", and a modified migration whose number an older note
+    already names would otherwise pass on a note copied from the previous release.
+    `migrations` is None when the diff was not read (no check, drill_required false)."""
+    if migrations is None:
+        return {"read": False, "path": MIGRATIONS_PATH, "changes": [], "numbers": [], "drill_required": False,
+                "problems": []}
+    numbers = sorted({number for item in migrations for number in [migration_number(item["path"])] if number})
+    result = {"read": True, "path": MIGRATIONS_PATH, "changes": migrations, "numbers": numbers,
+              "drill_required": bool(migrations), "problems": []}
+    if not migrations or matrix is None or not matrix["main_found"]:
+        return result
+    names = "、".join(f"{item['status']} {item['path'].rsplit('/', 1)[-1]}" for item in migrations)
+    prefix = f"迁移目录相对基线有变化（{names}），升级演练行 {DRILL_ROW} 必须真跑演练、不能以 prod 激活代替"
+    row = next((item for item in matrix["rows"] if item["id"] == DRILL_ROW and item["state"] != "OBSOLETE"), None)
+    if row is None:
+        result["problems"].append(f"{prefix}，但回归表主表没有 {DRILL_ROW} 行")
+        return result
+    # Bounded by anything but a letter or digit: "0121" inside a hex revision or image ID ("ab0121cd") names nothing.
+    missing = [number for number in numbers
+               if not re.search(rf"(?<![0-9A-Za-z]){number}(?![0-9A-Za-z])", row["note"])]
+    if missing:
+        result["problems"].append(f"{prefix}：{DRILL_ROW} 的备注没有点名本版变化的迁移 {'、'.join(missing)}"
+                                  "（备注须写本版的演练结果，不沿用上一版的说法）")
+    if head is not None:
+        if row["last"] is None:
+            result["problems"].append(f"{prefix}：{DRILL_ROW} 的「最后验证」不是「<revision 前 8 位> <日期>」："
+                                      f"{row['last_raw'] or '空'}")
+        else:
+            problem = stale(row, head, revisions or {})
+            if problem:
+                result["problems"].append(f"{prefix}：{problem}")
+    return result
+
+
+def drill_checks(drill):
+    """The gate Agent's item when the drill is required: the script only checks that the note names the migrations and
+    that the row's "最后验证" counts for the candidate, not that the note reports a real drill."""
+    if not drill["drill_required"]:
+        return []
+    return [f"{DRILL_ROW}：迁移目录有变化（{'、'.join(item['path'].rsplit('/', 1)[-1] for item in drill['changes'])}），"
+            "核对备注写的是本版真跑 upgrade-drill.py 的结果（迁移版本前后、检查项），不是 prod 激活代替，"
+            "且演练的数据库副本来源已写明"]
 
 
 def auto_exempt(point, matrix, number):
@@ -1370,6 +1481,8 @@ def evaluate(changes, matrix_text, rules_text, matrix_source=MATRIX_PATH, phase=
             fake["problems"].append(f"改动了 {', '.join(areas)}，但 fake 登记表没有修改，回归表也没有"
                                     f"「无新增差异（核对于 {head8} <日期>）」一行")
     reasons.extend("fake：" + problem for problem in fake["problems"])
+    drill = drill_check(changes.get("migrations"), matrix, changes["head"], revisions)
+    reasons.extend("升级演练：" + problem for problem in drill["problems"])
 
     return {"release_gate_check": 1, "status": "fail" if reasons else "pass", "phase": phase, "base": changes["base"],
             "base_revision": changes["base_revision"], "head": changes["head"],
@@ -1381,8 +1494,9 @@ def evaluate(changes, matrix_text, rules_text, matrix_source=MATRIX_PATH, phase=
             "untracked_commits": [commit["sha"][:8] for commit in untracked], "known_untracked": known,
             "areas": areas, "coverage": coverage, "coverage_areas": release_areas,
             "ci_evidence": ci_evidence(matrix, changes["head"], revisions, ci) if matrix is not None and matrix["main_found"] else [],
-            "fake": fake, "exemptions": exemptions,
-            "agent_checks": list(AGENT_CHECKS) + known_untracked_checks(known), "reasons": reasons}
+            "fake": fake, "exemptions": exemptions, "migrations": drill,
+            "agent_checks": list(AGENT_CHECKS) + known_untracked_checks(known) + drill_checks(drill),
+            "reasons": reasons}
 
 
 def known_untracked_checks(known):
@@ -1699,6 +1813,13 @@ def render(result):
     lines.append(f"fake 检查：登记表改动 {', '.join(fake['register_changed']) or '无'}；"
                  f"无新增差异核对行 {', '.join(fake['no_new_diff']) or '无'}")
     lines.extend(f"  - {problem}" for problem in fake["problems"])
+    drill = result.get("migrations")
+    if drill is not None and drill["read"]:
+        lines.append(f"升级演练（#1151，迁移目录 {drill['path']} 的 diff）："
+                     + (f"有变化 {len(drill['changes'])} 个文件（{DRILL_ROW} 必须真跑演练）"
+                        if drill["drill_required"] else f"没有变化（{DRILL_ROW} 可按回归表第 6 节以 prod 激活代替）"))
+        lines.extend(f"  - {item['status']} {item['path']}" for item in drill["changes"])
+        lines.extend(f"  - {problem}" for problem in drill["problems"])
     exemptions = result["exemptions"]
     lines.append("豁免：已用 " + (", ".join(f"#{e['issue']}（{e['agreed']}）" for e in exemptions["used"]) or "无")
                  + "；无效 " + (", ".join(f"{e['issue']}：{'；'.join(e['problems'])}" for e in exemptions["invalid"]) or "无")
