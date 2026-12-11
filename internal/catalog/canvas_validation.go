@@ -8,6 +8,7 @@ import (
 	"math"
 	"reflect"
 	"regexp"
+	"sort"
 	"strconv"
 	"strings"
 	"unicode/utf8"
@@ -209,6 +210,9 @@ func validateCanvas(schema CanvasSchema, runtime RuntimeSchema, content ContentS
 				return err
 			}
 		}
+	}
+	if err := validateRatioPixelsUnambiguous(artboard); err != nil {
+		return err
 	}
 	if !(artboard.FrameStrokeWidth > 0) || math.IsInf(artboard.FrameStrokeWidth, 0) ||
 		len(artboard.FrameLineDash) == 0 {
@@ -1206,6 +1210,95 @@ func validateCanvasRatioCoverage(offering schemacontract.Offering, artboard Canv
 					return fmt.Errorf("canvas.frontend.artboard.ratio_pixel_tiers.%s.%s 缺少比例 %q", parameter.Name, option.Value, ratio)
 				}
 			}
+		}
+	}
+	return nil
+}
+
+// retiredRatioPixelTierPrefix marks a ratio_pixel_tiers key that is no
+// Offering parameter: the table of a retired model's resolution tiers, kept
+// only to read old canvas and reference pixels as their ratio (#1137, #1139).
+const retiredRatioPixelTierPrefix = "retired_"
+
+// validateRatioPixelsUnambiguous：像素尺寸被当作比例读取时必须唯一（#1139）：
+// ratio_pixels 与全部档位表里，同一像素不得对应两个不同的宽高比（1:1 方图等同比例的重复是一致的）。
+func validateRatioPixelsUnambiguous(artboard CanvasArtboardSchema) error {
+	type pixelOwner struct{ table, ratio string }
+	owner := map[CanvasPixelSize]pixelOwner{}
+	check := func(table string, ratios map[string]CanvasPixelSize) error {
+		names := make([]string, 0, len(ratios))
+		for ratio := range ratios {
+			names = append(names, ratio)
+		}
+		sort.Strings(names)
+		for _, ratio := range names {
+			size := ratios[ratio]
+			previous, taken := owner[size]
+			if taken && !sameRatioKey(previous.ratio, ratio) {
+				return fmt.Errorf(
+					"frontend.artboard.%s[%q] 的像素 %dx%d 已由 frontend.artboard.%s 对应比例 %q，同一像素不能对应不同比例",
+					table, ratio, size.Width, size.Height, previous.table, previous.ratio,
+				)
+			}
+			if !taken {
+				owner[size] = pixelOwner{table: table, ratio: ratio}
+			}
+		}
+		return nil
+	}
+	if err := check("ratio_pixels", artboard.RatioPixels); err != nil {
+		return err
+	}
+	parameters := make([]string, 0, len(artboard.RatioPixelTiers))
+	for parameter := range artboard.RatioPixelTiers {
+		parameters = append(parameters, parameter)
+	}
+	sort.Strings(parameters)
+	for _, parameter := range parameters {
+		tiers := artboard.RatioPixelTiers[parameter]
+		names := make([]string, 0, len(tiers))
+		for tier := range tiers {
+			names = append(names, tier)
+		}
+		sort.Strings(names)
+		for _, tier := range names {
+			if err := check(fmt.Sprintf("ratio_pixel_tiers.%s.%s", parameter, tier), tiers[tier]); err != nil {
+				return err
+			}
+		}
+	}
+	return nil
+}
+
+// sameRatioKey reports whether two "w:h" keys name the same shape (3:4 and 6:8).
+func sameRatioKey(left, right string) bool {
+	leftWidth, leftHeight, leftOK := splitRatioKey(left)
+	rightWidth, rightHeight, rightOK := splitRatioKey(right)
+	return leftOK && rightOK && leftWidth*rightHeight == rightWidth*leftHeight
+}
+
+func splitRatioKey(key string) (int64, int64, bool) {
+	parts := strings.Split(key, ":")
+	if len(parts) != 2 {
+		return 0, 0, false
+	}
+	width, widthErr := strconv.ParseInt(parts[0], 10, 64)
+	height, heightErr := strconv.ParseInt(parts[1], 10, 64)
+	return width, height, widthErr == nil && heightErr == nil && width > 0 && height > 0
+}
+
+// validateRatioPixelTierKeys：以 retired_ 开头的 ratio_pixel_tiers 键只用于识别旧像素，
+// 不得与任何 Offering（含未启用的）的参数同名，否则它会变成该参数的出图尺寸表（#1139）。
+func validateRatioPixelTierKeys(offering schemacontract.Offering, artboard CanvasArtboardSchema) error {
+	for _, parameter := range offering.Parameters {
+		if !strings.HasPrefix(parameter.Name, retiredRatioPixelTierPrefix) {
+			continue
+		}
+		if _, declared := artboard.RatioPixelTiers[parameter.Name]; declared {
+			return fmt.Errorf(
+				"参数 %s 与只用于识别旧像素的 canvas.frontend.artboard.ratio_pixel_tiers 键同名",
+				parameter.Name,
+			)
 		}
 	}
 	return nil

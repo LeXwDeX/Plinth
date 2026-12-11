@@ -730,9 +730,10 @@ func (e *Executor) threeViewRecipeKnown(recipeID string) bool {
 
 // threeViewModel is the model of a new group: the shared four-layer choice the
 // generation tool makes for refine_image (#409), and the workspace's selected
-// model for this tool's domain when no generation executor is wired; that
-// value is the person's own choice only when it is the explicit lock, otherwise
-// it is the selector's default value (#1128). The second
+// model for this tool's domain when no generation executor is wired: the
+// explicit lock when it names a usable Offering (source "user"), otherwise the
+// selector's value, which is a default and not the person's own choice (#1128,
+// #1133; production always has the executor). The second
 // result is the model line the finished group adds to the reply (#810, #1104):
 // the same choice the generation tool reports for its own steps, nil when no
 // Offering was chosen.
@@ -746,25 +747,25 @@ func (e *Executor) threeViewModel(command chat.ToolCommand) (generation.Offering
 		return generation.Offering{}, nil
 	}
 	toolDomain := threeViewToolDomain(command)
-	model := command.Options.ModelFor(toolDomain)
-	if model == "" {
-		return generation.Offering{}, nil
-	}
-	explicit := strings.TrimSpace(command.Options.ExplicitModelFor(toolDomain))
-	for _, offering := range e.skillOfferings.Offerings(generation.ImageToImage) {
-		if offering.Enabled && e.skillOfferings.OfferingAvailable(offering.ID) &&
-			chat.ModelNameMatches(offering, model) {
-			// The displayed value is "the person's explicit choice" only when
-			// the session holds that lock for it; the selector also shows the
-			// workspace default, which the person did not pick (#1128).
-			// The lock is matched by the same rule the generation tool uses
-			// for it (chat.ModelNameMatches), "provider/model" included.
-			source := "default"
-			if chat.ModelNameMatches(offering, explicit) {
-				source = "user"
+	offerings := e.skillOfferings.Offerings(generation.ImageToImage)
+	usable := func(name string) (generation.Offering, bool) {
+		for _, offering := range offerings {
+			if offering.Enabled && e.skillOfferings.OfferingAvailable(offering.ID) && chat.ModelNameMatches(offering, name) {
+				return offering, true
 			}
-			return offering, &chat.ModelUse{Model: threeViewModelName(offering), Source: source}
 		}
+		return generation.Offering{}, false
+	}
+	// The person's explicit lock comes first, as in the generation tool's
+	// choice (#1133); it is matched by the same rule, "provider/model"
+	// included. The selector also shows the workspace default, which the
+	// person did not pick, so that value only stands in when no lock names a
+	// usable Offering (#1128).
+	if offering, ok := usable(command.Options.ExplicitModelFor(toolDomain)); ok {
+		return offering, &chat.ModelUse{Model: threeViewModelName(offering), Source: "user"}
+	}
+	if offering, ok := usable(command.Options.ModelFor(toolDomain)); ok {
+		return offering, &chat.ModelUse{Model: threeViewModelName(offering), Source: "default"}
 	}
 	return generation.Offering{}, nil
 }

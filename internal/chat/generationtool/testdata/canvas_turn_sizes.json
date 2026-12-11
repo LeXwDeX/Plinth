@@ -42,6 +42,8 @@
     {"name": "Chat edit: Seedream 5.5 takes the 4:3 option", "source": "reference", "offering": "jimeng/seedream-5-5/image-to-image", "width": 800, "height": 600, "parameter": "size", "value": "3264x2448", "nearest": false},
     {"name": "Chat edit: Gemini takes the upload's ratio", "source": "reference", "offering": "gemini/gemini-nano-banana-3/image-to-image", "width": 600, "height": 800, "parameter": "aspect_ratio", "value": "3:4", "nearest": false},
     {"name": "Chat edit: Gemini keeps a picture of its own 9:16 size", "source": "reference", "offering": "gemini/gemini-nano-banana-3/image-to-image", "width": 3060, "height": 5440, "parameter": "aspect_ratio", "value": "9:16", "nearest": false},
+    {"name": "#1141 Chat edit: Gemini keeps a picture of the retired Gemini 3 Pro 4K 9:16 size", "source": "reference", "offering": "gemini/gemini-nano-banana-3/image-to-image", "width": 3072, "height": 5504, "parameter": "aspect_ratio", "value": "9:16", "nearest": false},
+    {"name": "#1141 Chat edit: Gemini keeps a picture of the retired Gemini 3 Pro 4K 16:9 size", "source": "reference", "offering": "gemini/gemini-nano-banana-3/image-to-image", "width": 5504, "height": 3072, "parameter": "aspect_ratio", "value": "16:9", "nearest": false},
     {"name": "Chat edit: Nano Banana takes the nearest ratio it offers", "source": "reference", "offering": "meshy/nano-banana-pro/image-to-image", "width": 1000, "height": 700, "parameter": "aspect_ratio", "value": "4:3", "nearest": true}
   ]
 }
