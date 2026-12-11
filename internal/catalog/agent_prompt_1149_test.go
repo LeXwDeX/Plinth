@@ -29,9 +29,11 @@ func TestAskChoiceAsksOnceWhenPartsAre2DOr3D_1149(t *testing.T) {
 		"step tool create_model_3d_from_image and capability image-to-3d",
 		// The 3D option does not promise parts it does not deliver in one step.
 		"splitting that model into parts is a later step",
-		// The four cases that never ask.
+		// The five cases that never ask.
 		"3D model or an @model handle", "repairs of a 3D result go ahead unasked",
 		"already says 2D, layers, transparent, 3D, model or print", "several separate objects", "scene-picture splitting",
+		// "拆开" on a multi-panel overview or view sheet means cutting panels.
+		"multi-panel cutting",
 		// A 2D-only scope cannot open a card whose parts3d step it cannot run.
 		"this turn offers only one of the two routes",
 	} {
@@ -75,7 +77,10 @@ func TestShipped2DPartsCraftBriefIsDomainFreeAndNamesRealServices_1149(t *testin
 			}
 		}
 		for _, want := range []string{
-			"【2D 元素拆件】", "列部件清单", "免费、不出图",
+			// Every auto turn carries the brief, so it says when it applies: not
+			// before the route is settled, not for the 3D route or a 3D model.
+			"【2D 元素拆件】", "仅用于已定 2D 的拆件",
+			"列部件清单", "免费、不出图",
 			"每个部件一次 refine_image", "参考图用原图", "gemini-nano-banana-3", "纯色底", "只画该部件",
 			"写明出几张图、用哪个模型", "不可用时先告诉用户再换",
 			"一次 remove_background 批量去背景", "reference_handles 传各部件图", "超出分批",
