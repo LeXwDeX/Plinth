@@ -27,9 +27,13 @@ func TestAskChoiceAsksOnceWhenPartsAre2DOr3D_1149(t *testing.T) {
 		"exactly one next_step card and nothing else", "write no production brief and call no other tool",
 		"id parts2d, label \"2D 元素拆件\" with no step", "id parts3d, label \"3D 拆件方式构建\"",
 		"step tool create_model_3d_from_image and capability image-to-3d",
-		// The three cases that never ask.
+		// The 3D option does not promise parts it does not deliver in one step.
+		"splitting that model into parts is a later step",
+		// The four cases that never ask.
 		"3D model or an @model handle", "repairs of a 3D result go ahead unasked",
 		"already says 2D, layers, transparent, 3D, model or print", "several separate objects", "scene-picture splitting",
+		// A 2D-only scope cannot open a card whose parts3d step it cannot run.
+		"this turn offers only one of the two routes",
 	} {
 		if !strings.Contains(ask, want) {
 			t.Errorf("the ask_choice description lacks %q", want)
@@ -73,7 +77,9 @@ func TestShipped2DPartsCraftBriefIsDomainFreeAndNamesRealServices_1149(t *testin
 		for _, want := range []string{
 			"【2D 元素拆件】", "列部件清单", "免费、不出图",
 			"每个部件一次 refine_image", "参考图用原图", "gemini-nano-banana-3", "纯色底", "只画该部件",
-			"一次 remove_background 批量去背景", "image_transparent", "inspect_image",
+			"写明出几张图、用哪个模型", "不可用时先告诉用户再换",
+			"一次 remove_background 批量去背景", "reference_handles 传各部件图", "超出分批",
+			"image_transparent", "inspect_image",
 			"如实写“仍是纯色底”", "不说成已透明", "只列清单",
 		} {
 			if !strings.Contains(prompt.Text, want) {
