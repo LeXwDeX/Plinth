@@ -45,7 +45,8 @@ func TestAskChoiceAsksOnceWhenPartsAre2DOr3D_1149(t *testing.T) {
 		}
 	}
 	// The description is the English base that the en locale serves: no Chinese literal (#1165).
-	if han := regexp.MustCompile(`[\x{3400}-\x{9fff}]`).FindString(ask); han != "" {
+	// CJK punctuation (「」、。) and fullwidth forms (（），) count too, not only ideographs.
+	if han := regexp.MustCompile(`[\x{3000}-\x{303f}\x{3400}-\x{9fff}\x{ff00}-\x{ffef}]`).FindString(ask); han != "" {
 		t.Errorf("the ask_choice description carries Chinese text %q", han)
 	}
 	// The rule is not repeated in the system prompt, which stays under its ceiling.
