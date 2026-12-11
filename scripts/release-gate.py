@@ -16,8 +16,8 @@ Issues their commits name, the fake / Provider / Catalog areas touched), then ch
      "3. 主表") of the regression matrix (docs/regression-matrix.md) with evidence, each verified
      at the candidate or at an ancestor with no runtime file changed since (a unit row whose evidence is exactly "CI"
      also counts on a commit with the candidate's tree, #957, a combined "CI、E28" row does not; the receipt
-     "ci_evidence" names the candidate, the CI commit, the basis and the path: a successful ci.yml run on the self-built runner, the dev-test host
-     CI status, or a ci.yml run on the GitHub-hosted runner, whichever of them succeeded; a host-ci/gates success
+     "ci_evidence" names the candidate, the CI commit, the basis and the path: a successful ci.yml run on the
+     self-built runner, the dev-test host CI status, or a ci.yml run on the GitHub-hosted runner, whichever of them succeeded; a host-ci/gates success
      whose description starts with the docs fast path label ran no full gates and is no CI evidence, #963; a row
      cites "CI" when one of the items of its evidence, split at "、" "," ";" "+" , is exactly CI, #1151), and the
      matrix itself changed in the range; or a valid exemption in docs/release-gate.md; or an automatic exemption
@@ -1183,27 +1183,27 @@ def ci_basis(sha, head, revisions):
 def ci_evidence(matrix, head, revisions, ci):
     """The receipt of the CI evidence (#957): per host-ci/gates revision the unit rows rely on, the candidate, the revision
     the CI ran on, its state and the basis on which it counts."""
-    rows, exact = {}, set()
-    for row in matrix["rows"]:
-        if row["state"] == "OBSOLETE" or not cites_ci(row) or not row["last"]:
-            continue
-        sha = head if row["last"][0] == head[:8] else (revisions.get(row["last"][0]) or {}).get("sha")
-        if sha:
-            rows.setdefault(sha, []).append(row["id"])
-            if cites_only_ci(row):
-                exact.add(sha)
-
-    def basis(sha):
+    # Keyed by (sha, basis): the two kinds of row on one CI revision may count on different bases (#1159), so a
+    # combined row is never listed under a same-tree basis that stale() refuses it; rows on one basis share an entry.
+    def basis(sha, exact):
         found = ci_basis(sha, head, revisions)
-        if found == "同树" and sha not in exact:
+        if found == "同树" and not exact:
             # #1159: the same-tree basis is only for rows whose evidence is exactly CI (stale()); combined rows need the
             # candidate or an ancestor with no runtime change, so the receipt must not show a basis stale() rejects.
             info = next((item for item in revisions.values() if item.get("sha") == sha), None) or {}
             return "祖先且无运行产物变化" if info.get("ancestor") and not info.get("runtime") else None
         return found
+
+    rows = {}
+    for row in matrix["rows"]:
+        if row["state"] == "OBSOLETE" or not cites_ci(row) or not row["last"]:
+            continue
+        sha = head if row["last"][0] == head[:8] else (revisions.get(row["last"][0]) or {}).get("sha")
+        if sha:
+            rows.setdefault((sha, basis(sha, cites_only_ci(row))), []).append(row["id"])
     return [{"candidate": head, "ci_sha": sha, "state": (ci.get(sha) or {}).get("state"),
-             "path": (ci.get(sha) or {}).get("path"),
-             "basis": basis(sha), "rows": ids} for sha, ids in rows.items()]
+             "path": (ci.get(sha) or {}).get("path"), "basis": found, "rows": ids}
+            for (sha, found), ids in rows.items()]
 
 
 def stale(row, head, revisions):

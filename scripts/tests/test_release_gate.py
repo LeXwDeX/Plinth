@@ -1058,6 +1058,13 @@ class CitesCITests(unittest.TestCase):
                 self.assertEqual(result["ci_evidence"][0]["basis"], "同树" if expected == "pass" else None)
                 if expected == "fail":
                     self.assertIn(f"R-003 最后验证于 {OLD8}，不是候选", "\n".join(result["reasons"]))
+        # Both kinds on one CI revision: the receipt lists them apart, each with the basis stale() gives it.
+        rows = passing_rows()[:2] + [("R-003", "#691", "OK", f"{OLD8} 2026-12-11", "CI", "unit"),
+                                     ("R-004", "#691", "OK", f"{OLD8} 2026-12-11", "CI、E28", "unit")]
+        result = gate.evaluate(v196_changes([gate.MATRIX_PATH]), matrix(rows), rules(), revisions=same_tree, ci=ok)
+        self.assertEqual(result["status"], "fail")
+        self.assertEqual([(item["ci_sha"], item["basis"], item["rows"]) for item in result["ci_evidence"]],
+                         [(OLD, "同树", ["R-003"]), (OLD, None, ["R-004"])])
         self.assertTrue(gate.cites_only_ci({"layer": "unit", "evidence": "CI"}))
         self.assertFalse(gate.cites_only_ci({"layer": "unit", "evidence": "CI、E28"}))
         self.assertFalse(gate.cites_only_ci({"layer": "L1", "evidence": "CI"}))
