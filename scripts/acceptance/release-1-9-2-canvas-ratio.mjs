@@ -428,6 +428,23 @@ async function snapshotPixels(png) {
   }, png.toString('base64'));
 }
 const layerRows = () => tid('layer-row').count();
+/** Layer rows read as a baseline: wait until the count has stayed the same for `settle` consecutive reads (layers load after the board does, #1131); on timeout return the last read and log the sequence so a real flicker stays visible. */
+async function settledLayerRows({ interval = 250, settle = 4, timeout = 15000 } = {}) {
+  const deadline = Date.now() + timeout;
+  const seen = [];
+  let same = 0;
+  for (;;) {
+    const rows = await layerRows();
+    same = seen.length && seen[seen.length - 1] === rows ? same + 1 : 1;
+    seen.push(rows);
+    if (same >= settle) return rows;
+    if (Date.now() >= deadline) {
+      console.log(`  layer rows did not settle within ${timeout}ms: ${seen.join(',')}`);
+      return rows;
+    }
+    await page.waitForTimeout(interval);
+  }
+}
 /** One @画布 refine turn; returns the board snapshot the turn sent (fetched back by the asset URL in its message body, decoded in the page) and its layer claim. */
 async function boardSnapshot(sid, label) {
   const sent = await sendBoardTurn(sid, `${label} [[fake:tool:refine_image ${JSON.stringify({ prompt: label })}]]`);
@@ -464,12 +481,12 @@ async function itemC5() {
   await page.mouse.move(cx - 100, cy - 110); await page.mouse.down(); await page.mouse.move(cx - 20, cy - 60, { steps: 10 }); await page.mouse.up();
   await page.waitForTimeout(600);
   await tid('canvas-tool-select').click();
-  const rowsBefore = await layerRows();
+  const rowsBefore = await settledLayerRows();
   const base1 = await shot('c5', 'board-before');
 
   await mentionBoard();
   const a = await boardSnapshot(sid, '多图加标记 1:1');
-  const rowsA = await layerRows();
+  const rowsA = await settledLayerRows();
   await check('c5', `1:1 画板：三张图加铅笔与矩形标记，@画布 快照含三张图和标记（声明 ${a.layers} 层）`, async () => {
     const px = a.pixels;
     const ok = !!px && px.width === px.height && a.layers === 5

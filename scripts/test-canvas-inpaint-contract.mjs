@@ -1776,7 +1776,11 @@ async function maskBrushContract(browser, engine, viewport) {
     await page.getByRole('button', { name: text('ui.canvas.inpaint.cancel') }).click();
     await page.getByRole('dialog').waitFor({ state: 'detached' });
 
-    // The same stroke once vs twice: the editable footprint is identical; only the antialiased rim may differ.
+    // The same stroke once vs twice (#1129). The submitted mask is binary (#692): the anti-aliased rim is cut at
+    // alpha 128 after the strokes are cleared with destination-out. One pass leaves an edge pixel with coverage c at
+    // alpha 255*(1-c), two identical passes at 255*(1-c)^2, so the cut moves from c > 0.5 to c > 0.29 and the second
+    // pass can only turn rim pixels (those next to a pixel of the other state in the single-pass mask) from kept to
+    // editable, a sub-pixel widening. The body of the stroke, and every pixel away from the rim, stays identical.
     const exportWith = async (copies) => {
       await page.evaluate((count) => {
         const store = window.__maskStore;
@@ -1795,23 +1799,39 @@ async function maskBrushContract(browser, engine, viewport) {
     const twice = await page.evaluate(() => {
       const once = window.__mask1.alpha;
       const again = window.__mask2.alpha;
+      const { width, height } = window.__mask1;
+      const nextToOtherState = (index) => {
+        const x = index % width;
+        const y = Math.floor(index / width);
+        for (let dy = -1; dy <= 1; dy += 1) {
+          for (let dx = -1; dx <= 1; dx += 1) {
+            const nx = x + dx;
+            const ny = y + dy;
+            if (nx >= 0 && ny >= 0 && nx < width && ny < height && once[ny * width + nx] !== once[index]) return true;
+          }
+        }
+        return false;
+      };
       let footprintOnce = 0;
       let footprintTwice = 0;
-      let differing = 0;
-      let differingOutsideRim = 0;
+      let widened = 0;
+      let narrowed = 0;
+      let offRim = 0;
       for (let index = 0; index < once.length; index += 1) {
         if (once[index] < 255) footprintOnce += 1;
         if (again[index] < 255) footprintTwice += 1;
-        if (once[index] !== again[index]) {
-          differing += 1;
-          if (once[index] === 0 || once[index] === 255) differingOutsideRim += 1;
-        }
+        if (once[index] === again[index]) continue;
+        if (once[index] === 255 && again[index] === 0) widened += 1;
+        else narrowed += 1;
+        if (!nextToOtherState(index)) offRim += 1;
       }
-      return { footprintOnce, footprintTwice, differing, differingOutsideRim };
+      return { footprintOnce, footprintTwice, widened, narrowed, offRim };
     });
     assert(twice.footprintOnce > 0);
-    assert.equal(twice.footprintTwice, twice.footprintOnce, 'a repeated stroke does not widen or shrink the editable area');
-    assert.equal(twice.differingOutsideRim, 0, 'a repeated stroke changes no fully editable or fully kept pixel');
+    assert.equal(twice.narrowed, 0, `a repeated stroke never takes editable pixels back (${JSON.stringify(twice)})`);
+    assert.equal(twice.offRim, 0, `a repeated stroke changes no pixel away from the stroke's rim (${JSON.stringify(twice)})`);
+    // Only the anti-aliased rim moves: far below one pixel of the stroke outline, never a visible widening.
+    assert(twice.widened <= twice.footprintOnce * 0.001, `a repeated stroke widens the editable area by the rim only (${JSON.stringify(twice)})`);
 
     // Mixed steps (a brush stroke, a marquee region over it, an erase stroke, then an inversion) still show ONE
     // tint over the merged editable area: the same strength as a single pass, nothing where it was taken back.
