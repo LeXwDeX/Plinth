@@ -1044,6 +1044,24 @@ class CitesCITests(unittest.TestCase):
         result = gate.evaluate(v196_changes([gate.MATRIX_PATH]), matrix(rows), rules())
         self.assertIn("R-003 的证据是 CI", "\n".join(result["reasons"]))
 
+    def test_only_a_row_whose_evidence_is_exactly_ci_takes_the_same_tree_basis(self):
+        # #1159: the same-tree basis of #957 stays with the old rule (evidence exactly CI); a combined row on a commit that
+        # is not an ancestor fails even with the candidate's tree and a CI success, so #1151 widens nothing.
+        same_tree = {OLD8: {**revision(ancestor=False), "tree_same": True}}
+        ok = {OLD: {"state": "success", "error": None, "path": gate.PATH_HOST}}
+        for evidence, expected in (("CI", "pass"), ("CI、E28", "fail"), ("E28；CI", "fail")):
+            with self.subTest(evidence=evidence):
+                rows = passing_rows()[:2] + [("R-003", "#691", "OK", f"{OLD8} 2026-12-11", evidence, "unit")]
+                result = gate.evaluate(v196_changes([gate.MATRIX_PATH]), matrix(rows), rules(), revisions=same_tree, ci=ok)
+                self.assertEqual(result["status"], expected, result["reasons"])
+                # The receipt shows the same-tree basis only where stale() grants it.
+                self.assertEqual(result["ci_evidence"][0]["basis"], "同树" if expected == "pass" else None)
+                if expected == "fail":
+                    self.assertIn(f"R-003 最后验证于 {OLD8}，不是候选", "\n".join(result["reasons"]))
+        self.assertTrue(gate.cites_only_ci({"layer": "unit", "evidence": "CI"}))
+        self.assertFalse(gate.cites_only_ci({"layer": "unit", "evidence": "CI、E28"}))
+        self.assertFalse(gate.cites_only_ci({"layer": "L1", "evidence": "CI"}))
+
     def test_the_committed_matrix_rows_with_ci_in_a_combination_are_read(self):
         parsed = gate.parse_matrix((ROOT / gate.MATRIX_PATH).read_text(encoding="utf-8"))
         # Rows are rewritten on every release, so the matrix is not required to keep a combined row; those it has cite CI.
@@ -1109,6 +1127,9 @@ class UpgradeDrillTests(unittest.TestCase):
         # One migration left unnamed is enough to fail; a number inside a longer number does not count.
         self.assertEqual(self.evaluate(self.ADDED, "迁移 0119 已演练")["status"], "fail")
         self.assertEqual(self.evaluate(self.ADDED, "迁移 20119、10120 已演练")["status"], "fail")
+        # Nor does one inside a hex revision or image ID; "`0119`" and "0119_chat" still name it.
+        self.assertEqual(self.evaluate(self.ADDED, "候选 ab0119cd、镜像 f0120e 已演练")["status"], "fail")
+        self.assertEqual(self.evaluate(self.ADDED, "`0119`、0120_execution 已演练")["status"], "pass")
 
     def test_any_kind_of_change_counts_and_a_missing_or_obsolete_row_fails(self):
         for status in ("M", "D", "A"):

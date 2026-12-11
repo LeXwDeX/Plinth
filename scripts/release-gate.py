@@ -14,9 +14,9 @@ Issues their commits name, the fake / Provider / Catalog areas touched), then ch
 
   1. coverage: every change point has passing rows in the main tables (every table of section
      "3. 主表") of the regression matrix (docs/regression-matrix.md) with evidence, each verified
-     at the candidate or at an ancestor with no runtime file changed since (a unit row that cites "CI" also
-     counts on a commit with the candidate's tree, #957; the receipt "ci_evidence" names the candidate, the CI
-     commit, the basis and the path: a successful ci.yml run on the self-built runner, the dev-test host
+     at the candidate or at an ancestor with no runtime file changed since (a unit row whose evidence is exactly "CI"
+     also counts on a commit with the candidate's tree, #957, a combined "CI、E28" row does not; the receipt
+     "ci_evidence" names the candidate, the CI commit, the basis and the path: a successful ci.yml run on the self-built runner, the dev-test host
      CI status, or a ci.yml run on the GitHub-hosted runner, whichever of them succeeded; a host-ci/gates success
      whose description starts with the docs fast path label ran no full gates and is no CI evidence, #963; a row
      cites "CI" when one of the items of its evidence, split at "、" "," ";" "+" , is exactly CI, #1151), and the
@@ -1147,6 +1147,12 @@ def cites_ci(row):
     return row["layer"] == UNIT_LAYER and CI_EVIDENCE in (clean(part) for part in EVIDENCE_SEPARATORS.split(row["evidence"]))
 
 
+def cites_only_ci(row):
+    """A unit row whose whole evidence is CI (the rule before #1151). Only such a row takes the same-tree basis of #957:
+    the other items of a combined evidence ("E28" of "CI、E28") were not run on a commit of the candidate's history."""
+    return row["layer"] == UNIT_LAYER and row["evidence"] == CI_EVIDENCE
+
+
 def ci_revisions(matrix, head, revisions):
     """Full SHAs whose host-ci/gates status the unit rows with "CI" evidence rely on."""
     found = []
@@ -1177,16 +1183,27 @@ def ci_basis(sha, head, revisions):
 def ci_evidence(matrix, head, revisions, ci):
     """The receipt of the CI evidence (#957): per host-ci/gates revision the unit rows rely on, the candidate, the revision
     the CI ran on, its state and the basis on which it counts."""
-    rows = {}
+    rows, exact = {}, set()
     for row in matrix["rows"]:
         if row["state"] == "OBSOLETE" or not cites_ci(row) or not row["last"]:
             continue
         sha = head if row["last"][0] == head[:8] else (revisions.get(row["last"][0]) or {}).get("sha")
         if sha:
             rows.setdefault(sha, []).append(row["id"])
+            if cites_only_ci(row):
+                exact.add(sha)
+
+    def basis(sha):
+        found = ci_basis(sha, head, revisions)
+        if found == "同树" and sha not in exact:
+            # #1159: the same-tree basis is only for rows whose evidence is exactly CI (stale()); combined rows need the
+            # candidate or an ancestor with no runtime change, so the receipt must not show a basis stale() rejects.
+            info = next((item for item in revisions.values() if item.get("sha") == sha), None) or {}
+            return "祖先且无运行产物变化" if info.get("ancestor") and not info.get("runtime") else None
+        return found
     return [{"candidate": head, "ci_sha": sha, "state": (ci.get(sha) or {}).get("state"),
              "path": (ci.get(sha) or {}).get("path"),
-             "basis": ci_basis(sha, head, revisions), "rows": ids} for sha, ids in rows.items()]
+             "basis": basis(sha), "rows": ids} for sha, ids in rows.items()]
 
 
 def stale(row, head, revisions):
@@ -1198,8 +1215,10 @@ def stale(row, head, revisions):
     if not info or not info["sha"]:
         return (f"{row['id']} 最后验证于 {revision}，无法解析为本仓库的提交："
                 f"{(info or {}).get('error') or '未核对'}")
-    if info.get("tree_same") and cites_ci(row):
-        return None  # #957: CI evidence on a commit with the candidate's tree is CI evidence for the candidate
+    if info.get("tree_same") and cites_only_ci(row):
+        # #957: CI evidence on a commit with the candidate's tree is CI evidence for the candidate. Only for a row whose
+        # evidence is exactly CI (#1159): a combined "CI、E28" row gets no same-tree basis, as before #1151.
+        return None
     if info.get("error"):
         return f"{row['id']} 最后验证于 {revision}，无法核对与候选 {head8} 的差异：{info['error']}"
     if not info["ancestor"]:
@@ -1312,7 +1331,9 @@ def drill_check(migrations, matrix, head=None, revisions=None):
     if row is None:
         result["problems"].append(f"{prefix}，但回归表主表没有 {DRILL_ROW} 行")
         return result
-    missing = [number for number in numbers if not re.search(rf"(?<!\d){number}(?!\d)", row["note"])]
+    # Bounded by anything but a letter or digit: "0121" inside a hex revision or image ID ("ab0121cd") names nothing.
+    missing = [number for number in numbers
+               if not re.search(rf"(?<![0-9A-Za-z]){number}(?![0-9A-Za-z])", row["note"])]
     if missing:
         result["problems"].append(f"{prefix}：{DRILL_ROW} 的备注没有点名本版变化的迁移 {'、'.join(missing)}"
                                   "（备注须写本版的演练结果，不沿用上一版的说法）")
@@ -1328,7 +1349,8 @@ def drill_check(migrations, matrix, head=None, revisions=None):
 
 
 def drill_checks(drill):
-    """The gate Agent's item when the drill is required: the script only checks that the note names the migrations."""
+    """The gate Agent's item when the drill is required: the script only checks that the note names the migrations and
+    that the row's "最后验证" counts for the candidate, not that the note reports a real drill."""
     if not drill["drill_required"]:
         return []
     return [f"{DRILL_ROW}：迁移目录有变化（{'、'.join(item['path'].rsplit('/', 1)[-1] for item in drill['changes'])}），"
