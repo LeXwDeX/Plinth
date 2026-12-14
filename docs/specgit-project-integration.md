@@ -107,6 +107,18 @@ SpecGit 2.9.2 与 2.10.0 均已观察到 `pr --ready --dry-run` 要求选中 Iss
 
 合并后原生确认目标 SHA 已合并且验收 Issue 仍开放；完成同 SHA 对应的发布、L0/L1 和受影响链验收后，把规范证据写入 Issue，再在已有关闭授权内显式关闭并读回。失败时保持开放并按发布协议恢复已验证版本。仅开发 hook/文档且不影响运行产物的改动，记录不需部署的范围依据，仍核对本地检查、评审、合并和关闭（CI 只在发布候选上核对）。普通 merge 授权不等于 Release 发布授权，Related-only 路径不扩大任何授权范围。
 
+## 维护者的 SpecGit 要求与提交、PR 易错点
+
+以下原写在 `AGENTS.md`「仓库与记录约定」的「SpecGit」条，现以本节为准（原文迁入，语义不变；文中「下方受管区块」指 `AGENTS.md` 末尾的 SpecGit 受管区块）。
+
+- **SpecGit**：维护者的内部流程工具（项目级集成，共用 CLI）；公开仓库与新克隆里没有它的 Skill、`.specgit.yaml` 与 Git guard，下方受管区块指向的路径因此不存在。外部贡献者无需安装，可忽略受管区块，按本文件其余规约开发、在 PR 里关联 Issue。维护者的要求：
+  - 涉及 SpecGit 任务时读取 `.agents/skills/specgit-native/SKILL.md`；该 Skill 由各工作树的 `specgit init`/`specgit setup` 在本地生成、不纳入 Git，缺失时按 `docs/specgit-project-integration.md` 生成（项目设置、初始化/升级、验证与交付边界也见该文档）；`.specgit.yaml` 保持本地。
+  - 所有分支与工作树都须初始化 SpecGit（Git guard 只在有 `.specgit.yaml` 的工作树执行 checkpoint，未初始化的被静默放行）：新工作树执行 `specgit init --cwd <工作树> --config-file <工作树>/docs/specgit-project.yaml --manual-observe`，报 `ownership_conflict` 时先把分支变基到 `origin/main`。共享 hooks 的项目自有区块由 `scripts/install-specgit-required-hooks.py` 显式安装（默认只预览，合并不会激活），先 warn 后 enforce。
+  - 升级 SpecGit CLI 后若受管区块变化，先在 main 刷新并合入 `AGENTS.md` 区块，否则新工作树 init 会报 `ownership_conflict`。
+  - 不得手改 SpecGit 受管区块、managed Skill 或受管 hooks。CLI 为 Claude Code、Codex 与支持 Claude hooks 的定制 OpenCode 在 `.claude/settings.json`、`.codex/hooks.json`、`.opencode/hooks.json` 注册 SessionStart 与 PreToolUse；提交与推送由 Git guard 执行 checkpoint 门禁，远端观察用显式有界 `watch`/`inbox`。
+  - 遵循 SpecGit Skill 的查重、inspect/dry-run 和原生结果回读流程。
+  - 提交与 PR 的易错点：每个 Issue 必须带且只带一个 `kind::*` 标签（`gh issue create` 不会自动加，开 Issue 时直接 `--label kind::fix` 等；用 `specgit issue "type(scope): 标题"` 新建时按标题前缀自动带上），否则 `specgit issue` 报 `invalid_input`，随后的 commit 与 push 都会被 Git guard 拒绝；顺序固定为 `specgit issue <N>` → commit（带 `Issue: #N`）→ push。pre-commit 阶段被 Guard 拒绝时提交并未落地；pre-push 阶段被拒绝时本地提交已在、只是没推送，修好后直接重推，不要重复提交；重做前先看 `git log`。推送写 `git push origin <分支名>`，不要写 `git push origin HEAD`（Guard 无法把非分支引用更新对应到 Issue checkpoint，会拒绝）。`specgit pr` 的标题默认取首个 Issue 的标题，其类型前缀不在目录里时传 `--title "type(scope): …"`；PR 正文关联用 `Refs #N`（`docs/specgit-project-integration.md` 里的 `Related: #N` 同义，都不是 closing 关键字）；`specgit pr` 建 PR 时会在正文末尾自动追加 `Closes #N`，建好后改成 `Refs` 并回读 `closingIssuesReferences` 为空，且确认各提交消息里也没有 `Closes`/`Fixes`（合并进默认分支的提交消息同样会关 Issue，这一项回读看不出），避免合并时误关 Issue。
+
 ## 宿主 hooks
 
 本项目使用 Claude Code、Codex 与支持 Claude hook 协议的定制 OpenCode；其项目配置分别位于 `.claude/settings.json`、`.codex/hooks.json` 与 `.opencode/hooks.json`，由 CLI 独立注册。新工作树不能凭其他工作树的配置文件声称宿主集成已激活。SpecGit 2.13 起宿主回调只保留 SessionStart（短规则与 Skill 入口）和 PreToolUse（按需上下文）；checkpoint 只在真实 Git commit/push 边界由 Git guard 检查，不拦截普通编辑。PostToolUse、Stop 与异步唤醒已退休，不再注册；升级时由 `specgit setup` 迁移旧受管块，并只清除 SpecGit 自有的这些事件登记，其他工具的 hooks 保持原样。注册记录与真实 guard 阻止行为分别验证；远端观察使用显式有界 watch/inbox。官方 OpenCode 的项目 Skill 发现机制不等于该定制版本的 hook 支持；宿主能力和具体注册方式以当前 CLI 及实际运行时为准。
