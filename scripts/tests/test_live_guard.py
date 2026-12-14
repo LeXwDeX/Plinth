@@ -677,7 +677,8 @@ class EvidenceRouteTest(unittest.TestCase):
         evidence = {"steps": [{"task_id": "a", "offering": meshy.T25_IMAGE}, {"task_id": "b", "offering": meshy.T25_TEXT},
                               {"task_id": "c", "offering": meshy.T2I}, {"task_id": "d", "offering": "unknown/x"}],
                     "cleanup_order": ["d", "c", "b", "a"]}
-        meshy.add_cleanup(None, None, evidence)
+        meshy.add_cleanup(None, None, evidence, {})  # explicit empty environ: the local MESHY_API_KEY must not leak in
+        self.assertNotIn("key_fingerprint", evidence)
         self.assertEqual(evidence["cleanup_api_versions"], {"d": "", "c": meshy.route_version(meshy.UPSTREAM_PATH[meshy.T2I]), "b": "v2", "a": meshy.route_version(meshy.UPSTREAM_PATH[meshy.T25_IMAGE])})
         for entry in evidence["cleanup"]:
             self.assertEqual(meshy.route_version(entry["path"]) or "", evidence["cleanup_api_versions"][entry["task_id"]])

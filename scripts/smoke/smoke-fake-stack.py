@@ -2918,7 +2918,7 @@ def _tool_call_arguments(work, stack, session, tool_name):
     try:
         db = sqlite3.connect(f"file:{work}/{stack}/app.db?mode=ro", uri=True)
         rows = db.execute(
-            "SELECT checkpoint_json FROM go_chat_turns WHERE session_id=? ORDER BY updated_at ASC",
+            "SELECT checkpoint_json FROM go_chat_turns WHERE session_id=? ORDER BY rowid ASC",
             (session,)).fetchall()
         db.close()
     except sqlite3.Error:
@@ -3687,7 +3687,7 @@ def _latest_prepared_input(work, stack, session):
         db = sqlite3.connect(f"file:{work}/{stack}/app.db?mode=ro", uri=True)
         db.row_factory = sqlite3.Row
         row = db.execute("SELECT payload_json FROM generation_prepared_inputs "
-                         "WHERE session_id=? ORDER BY created_at DESC, id DESC LIMIT 1", (session,)).fetchone()
+                         "WHERE session_id=? ORDER BY rowid DESC LIMIT 1", (session,)).fetchone()
         db.close()
     except sqlite3.Error:
         return {}
@@ -5383,7 +5383,7 @@ def _image_self_check_refusal(work, session):
     try:
         db = sqlite3.connect(f"file:{work}/main/app.db?mode=ro", uri=True)
         db.row_factory = sqlite3.Row
-        row = db.execute("SELECT checkpoint_json FROM go_chat_turns WHERE session_id=? ORDER BY updated_at DESC LIMIT 1",
+        row = db.execute("SELECT checkpoint_json FROM go_chat_turns WHERE session_id=? ORDER BY rowid DESC LIMIT 1",
                          (session,)).fetchone()
         db.close()
     except sqlite3.Error:
@@ -5421,7 +5421,7 @@ def _checkpoint_completed_contents(work, stack, session):
     try:
         db = sqlite3.connect(f"file:{work}/{stack}/app.db?mode=ro", uri=True)
         db.row_factory = sqlite3.Row
-        row = db.execute("SELECT checkpoint_json FROM go_chat_turns WHERE session_id=? ORDER BY updated_at DESC LIMIT 1",
+        row = db.execute("SELECT checkpoint_json FROM go_chat_turns WHERE session_id=? ORDER BY rowid DESC LIMIT 1",
                          (session,)).fetchone()
         db.close()
     except sqlite3.Error:
@@ -5479,7 +5479,7 @@ def _prepared_prompt(work, stack, session, needle):
         db = sqlite3.connect(f"file:{work}/{stack}/app.db?mode=ro", uri=True)
         db.row_factory = sqlite3.Row
         rows = db.execute("SELECT payload_json FROM generation_prepared_inputs "
-                          "WHERE session_id=? ORDER BY created_at DESC, id DESC", (session,)).fetchall()
+                          "WHERE session_id=? ORDER BY rowid DESC", (session,)).fetchall()
         db.close()
     except sqlite3.Error:
         return ""
@@ -5783,7 +5783,7 @@ def _work_ledger_checkpoint(work, session, stack="main"):
     try:
         db = sqlite3.connect(f"file:{work}/{stack}/app.db?mode=ro", uri=True)
         db.row_factory = sqlite3.Row
-        row = db.execute("SELECT checkpoint_json FROM go_chat_turns WHERE session_id=? ORDER BY updated_at DESC LIMIT 1",
+        row = db.execute("SELECT checkpoint_json FROM go_chat_turns WHERE session_id=? ORDER BY rowid DESC LIMIT 1",
                          (session,)).fetchone()
         db.close()
     except sqlite3.Error:
@@ -5930,7 +5930,7 @@ def _self_check_results_recent(work, session, needle, limit=24):
     try:
         db = sqlite3.connect(f"file:{work}/self-check/app.db?mode=ro", uri=True)
         db.row_factory = sqlite3.Row
-        rows = db.execute("SELECT checkpoint_json FROM go_chat_turns WHERE session_id=? ORDER BY updated_at DESC LIMIT ?",
+        rows = db.execute("SELECT checkpoint_json FROM go_chat_turns WHERE session_id=? ORDER BY rowid DESC LIMIT ?",
                           (session, limit)).fetchall()
         db.close()
     except sqlite3.Error:
@@ -7704,7 +7704,7 @@ def _processing_plans(work, stack, session):
         db = sqlite3.connect(f"file:{work}/{stack}/app.db?mode=ro", uri=True)
         rows = db.execute(
             "SELECT id, state, failure, steps_json, version, origin, source_task_id, approved_credits "
-            "FROM processing_plans WHERE session_id=? ORDER BY created_at DESC", (session,)).fetchall()
+            "FROM processing_plans WHERE session_id=? ORDER BY rowid DESC", (session,)).fetchall()
         db.close()
     except sqlite3.Error:
         return []
@@ -7729,7 +7729,7 @@ def _tool_message_contents(work, stack, session, tool_name):
     try:
         db = sqlite3.connect(f"file:{work}/{stack}/app.db?mode=ro", uri=True)
         rows = db.execute(
-            "SELECT checkpoint_json FROM go_chat_turns WHERE session_id=? ORDER BY updated_at ASC",
+            "SELECT checkpoint_json FROM go_chat_turns WHERE session_id=? ORDER BY rowid ASC",
             (session,)).fetchall()
         db.close()
     except sqlite3.Error:
@@ -10126,7 +10126,7 @@ def _session_grants(work, stack, session):
             "SELECT g.offering_id, g.source, g.status, g.budget_eligible, g.decided_by, "
             "       (SELECT a.actor_id FROM execution_grant_audit a WHERE a.request_id = g.request_id "
             "        AND a.event = 'approved' ORDER BY a.id DESC LIMIT 1) "
-            "FROM execution_grants g WHERE g.session_id = ? ORDER BY g.created_at", (session,)).fetchall()
+            "FROM execution_grants g WHERE g.session_id = ? ORDER BY g.rowid", (session,)).fetchall()
         db.close()
     except sqlite3.Error:
         return []
@@ -10344,15 +10344,16 @@ def _im_capture_and_redraw(api, work, session, task, label, offerings):
     shot_url = shot.get("url") or f"/api/v1/assets/{shot['id']}"
     redraw = IMAGE_OFFERINGS["openai"][1]
     api.json("PUT", f"/api/v1/chat/sessions/{session}/model2d", {"explicit_model_2d": redraw})
-    known = {t["id"] for t in session_tasks(api, session)}
     # No reference_image_indices: they count the session's images from its first, so [1] would name the first chain's
     # screenshot on every later chain of this shared session. The turn's own picture is the implicit reference.
     marker = '[[fake:tool:refine_image {"prompt":"redraw the model view as a clean illustration"}]]'
-    status, _ = api.json("POST", f"/api/chat/sessions/{session}/messages", {
+    # The known Tasks are read again before each attempt: a previous turn finishing during a 409 wait is not this redraw.
+    status, _, known = _im_send_counted(api, session, {
         "content": "redraw this screenshot " + marker, "creative_domain": "image", "ai_model": redraw,
         "image_urls": [shot_url],
         "attachments": [{"kind": "image", "url": shot_url, "assetId": shot["id"], "taskId": task["id"],
-                         "captureId": capture["id"], "imageSlot": 1}]})
+                         "captureId": capture["id"], "imageSlot": 1}]},
+        lambda: {t["id"] for t in session_tasks(api, session)})
     redrawn = None
     end = time.time() + 60
     while status in (200, 201, 202) and time.time() < end and not redrawn:
@@ -10438,19 +10439,45 @@ class _RssSampler:
         self._thread.join()
 
 
-def _im_render(api, work, session, model, extra="", seconds=90):
-    """One render_model_views turn through the Agent (the fake model issues the call). Returns (tool message, seconds)."""
-    marker = '[[fake:tool:render_model_views {"model":"%s","views":["front"]%s}]]' % (model, extra)
-    before = len(_tool_message_contents(work, IMPORT_STACK, session, "render_model_views"))
-    replies = assistant_reply_count(api, session)
-    started = time.time()
-    status, _ = api.json("POST", f"/api/chat/sessions/{session}/messages", {
-        "content": "render it " + marker, "creative_domain": "model-3d", "ai_model": TEXT_TO_3D})
+def _im_send_counted(api, session, body, baseline, seconds=45):
+    """_send_chat for a turn whose outcome is read as "more than before": `baseline()` is taken again right before each
+    attempt, so a previous turn that was still running (409) and finishes during the wait is in the baseline instead of
+    being mistaken for this turn's reply or receipt. Returns (status, payload, the baseline of the accepted attempt)."""
     end = time.time() + seconds
+    status, payload, counted = 0, {}, baseline()
+    while time.time() < end:
+        counted = baseline()
+        status, payload = api.json("POST", f"/api/chat/sessions/{session}/messages", body)
+        if status != 409:
+            break
+        time.sleep(0.5)
+    return status, payload, counted
+
+
+def _im_render(api, work, session, model, extra="", seconds=90):
+    """One render_model_views turn through the Agent (the fake model issues the call). Returns (tool message, seconds).
+
+    `seconds` runs from the send to the moment the tool's receipt reaches the persisted checkpoint (the render itself
+    plus the fake model's one call, #1079), not to the end of the turn: the closing reply of the turn is not render time.
+    The turn is still waited out to its reply so the next send meets an idle session."""
+    marker = '[[fake:tool:render_model_views {"model":"%s","views":["front"]%s}]]' % (model, extra)
+    # The shared session may still be finishing the previous turn (409): the send waits that out with the counts taken
+    # per attempt, and the clock starts once the send is accepted so the wait is not counted as render time.
+    status, _, (before, replies) = _im_send_counted(
+        api, session, {"content": "render it " + marker, "creative_domain": "model-3d", "ai_model": TEXT_TO_3D},
+        lambda: (len(_tool_message_contents(work, IMPORT_STACK, session, "render_model_views")),
+                 assistant_reply_count(api, session)))
+    started = time.time()
+    end = started + seconds
+    receipt_at = None
     while status in (200, 201, 202) and time.time() < end and assistant_reply_count(api, session) <= replies:
+        if receipt_at is None and len(_tool_message_contents(work, IMPORT_STACK, session, "render_model_views")) > before:
+            receipt_at = time.time()
         time.sleep(0.2)
     contents = _tool_message_contents(work, IMPORT_STACK, session, "render_model_views")
-    return (contents[-1] if len(contents) > before else ""), time.time() - started
+    if receipt_at is None:
+        receipt_at = time.time()
+    return (contents[-1] if len(contents) > before else ""), receipt_at - started
 
 
 def _im_checks_of_one(api, work, session, label, name, data, mime, offerings, messages, expect_motion, chain):
@@ -10465,7 +10492,7 @@ def _im_checks_of_one(api, work, session, label, name, data, mime, offerings, me
     record(f"{label}: the import Task is SUCCEEDED and delivered", task.get("state") == "SUCCEEDED" and not problems,
            f"{task.get('state')} {task.get('failure')} {problems}")
     has_motion = any(n.get("code") == "import_ignored_motion" and n.get("detail") == expected for n in notices)
-    record(f"{label}: " + ("the notice is the Schema's 已忽略骨骼与动画 text" if expect_motion else "no motion notice"),
+    record(f"{label}: " + ("the notice is the Schema's 已忽略骨骼与动画 text" if expect_motion else "no notice at all (so no motion notice)"),
            has_motion if expect_motion else not notices, f"notices {notices}")
     ok, detail = _im_passes_static(api, task)
     record(f"{label}: the output passes static-glb-v1 (accepted as a plain model upload)", ok, detail)
@@ -10738,9 +10765,10 @@ def _im_hundred_mib(api, work, offerings, messages, session, stack_pid):
                                               prepared.get("detail", "")) and "10.48 MB" in prepared.get("detail", ""), f"{status} {prepared.get('detail')}")
     marker = '[[fake:tool:retexture_model {"offering_id":"%s","source_task_id":"%s","prompt":"x","reference_handles":["@img1"]}]]' % (HYPER3D_TEXTURE, task["id"])
     agent = session
-    replies = assistant_reply_count(api, agent)
-    api.json("POST", f"/api/chat/sessions/{agent}/messages", {"content": "texture it " + marker, "creative_domain": "model-3d", "ai_model": TEXT_TO_3D,
-                                                             "image_urls": [f"/api/v1/assets/{pic}"]})
+    _status, _payload, replies = _im_send_counted(
+        api, agent, {"content": "texture it " + marker, "creative_domain": "model-3d", "ai_model": TEXT_TO_3D,
+                     "image_urls": [f"/api/v1/assets/{pic}"]},
+        lambda: assistant_reply_count(api, agent))
     end = time.time() + 60
     while time.time() < end and assistant_reply_count(api, agent) <= replies:
         time.sleep(0.3)
