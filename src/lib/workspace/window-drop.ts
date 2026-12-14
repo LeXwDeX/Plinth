@@ -71,6 +71,10 @@ if (typeof document !== 'undefined') {
     setTimeout(() => { if (pageDragSource === source) notePageDragEnd(); }, 0);
   }, true);
   document.addEventListener('dragend', notePageDragEnd, true);
+  // A running drag sends the page no mouse events, so one means the drag is over. A source that left the document never
+  // gets its `dragend`; without this, an outside file dragged in within the quiet window would keep the stale record
+  // alive through its own `dragover`s, never be taken, and be left to the browser to open (#1054).
+  document.addEventListener('mousemove', () => { if (pageDragSource && !pageDragSource.isConnected) notePageDragEnd(); }, true);
 }
 
 /** A file dragged in from outside the page: `isExternalFileDrag`, and not one that started in the page itself. */

@@ -73,6 +73,26 @@ describe('page drag tracking without a mounted layer (#1027)', () => {
     expect(isOutsideFileDrag(['Files'])).toBe(true);
   });
 
+  it('a mouse move after a page drag whose source left the document ends it at once', () => {
+    vi.useFakeTimers();
+    document.body.innerHTML = '<img id="a">';
+    start(document.getElementById('a')!);
+    document.body.innerHTML = '';
+    expect(isOutsideFileDrag(['Files'])).toBe(false);
+    // The drag was released (no drop, no dragend seen); the pointer moves again before the quiet window ran out.
+    document.body.dispatchEvent(new Event('mousemove', { bubbles: true }));
+    // A new outside drag's dragover cannot keep the old record alive.
+    document.body.dispatchEvent(new Event('dragover', { bubbles: true }));
+    expect(isOutsideFileDrag(['Files'])).toBe(true);
+  });
+
+  it('a mouse move does not end a page drag whose source is still in the document', () => {
+    document.body.innerHTML = '<img id="a">';
+    start(document.getElementById('a')!);
+    document.body.dispatchEvent(new Event('mousemove', { bubbles: true }));
+    expect(isOutsideFileDrag(['Files'])).toBe(false);
+  });
+
   it('a drop ends the page drag even when its source left the document', async () => {
     document.body.innerHTML = '<img id="a">';
     start(document.getElementById('a')!);

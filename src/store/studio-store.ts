@@ -164,8 +164,7 @@ interface StudioState extends StudioPrefs {
   viewResetRequest: { seq: number } | null;
   /** 起步卡片 / 重新发起：把文字放进输入框（不发送）；seq 让相同文字也能再次触发。 */
   composerPrefill: { text: string; seq: number } | null;
-  /** 舞台上的动作（如"转 3D"）请 Agent 直接做一件事；由对话栏作为一轮发出。 */
-  /** `models`: a 3D model the person confirmed for this one turn (#678), by workspace domain; no lock is written. */
+  /** 舞台上的动作（如"转 3D"）请 Agent 直接做一件事；由对话栏作为一轮发出。不带模型：回合只带用户自己的模型选择（#1083）。 */
   turnRequest: { text: string; seq: number; selection?: ChatAttachmentClaim[]; multiview?: MultiviewTurnRequest } | null;
   /** #691: stage requests the chat column took and is still sending (until the turn ends or the send returns without one). */
   stageTurnsSending: number;
