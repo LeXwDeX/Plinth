@@ -1697,7 +1697,7 @@
 - 依据：https://docs.meshy.ai/api/v2/openapi.yaml（PrintAnalyzeRequest.input_task_id（OpenAPI v2，2026-12-09 读取））
 - 依据：https://docs.meshy.ai/api/v2/analyze-printability.md（input_task_id 与 404 说明（2026-12-09 读取））
 - 核对日期：2026-12-09
-- 没有真实样本的原因：没有真实请求过这些来源；页面写了 404 与 “Printability not available for this model”，没有写这条 404 的错误码；OpenAPI 原件给不存在的任务写 input_task_not_found（404）、未成功的任务写 input_task_not_ready（400），fake 同码（#1075，见 meshy-openapi-v2/source-task-refusal-codes）；“没有 Meshy 模型” 的 404 页面没有写错误码，fake 答 task_not_found（偏差，记在 print-gaps 第 6 项）；类型清单之外的来源（UV 展开等）与 “上传文件的 Remesh” 页面没有展开，前者记为缺口，后者不判断
+- 没有真实样本的原因：没有真实请求过这些来源；页面写了 404 与 “Printability not available for this model”，没有写这条 404 的错误码；OpenAPI 原件给不存在的任务写 input_task_not_found（404）、未成功的任务写 input_task_not_ready（400），fake 同码（#1075，见 meshy-openapi-v2/source-task-refusal-codes）；“没有 Meshy 模型” 的 404 页面没有写错误码，fake 答 task_not_found（fake 的取舍，记在 print-gaps 第 7 项）；类型清单之外的来源（UV 展开等）与 “上传文件的 Remesh” 页面没有展开，前者记为缺口，后者不判断
 
 #### `meshy-openapi-v2/print-gaps` · other · gap
 

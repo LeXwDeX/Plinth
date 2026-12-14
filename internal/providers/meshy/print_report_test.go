@@ -350,6 +350,12 @@ func TestPrintReportV2BudgetBoundsOnlyTheReportSubtree1078(t *testing.T) {
 	if claims, err := v2ReportClaims(t, "repair", repair); err != nil || len(claims) != 1 {
 		t.Fatalf("repair claims=%#v err=%v", claims, err)
 	}
+	// An unread array of thousands of entries counts its elements as fields;
+	// within the byte budget it must not fail the paid task either.
+	long := strings.TrimSuffix(strings.Repeat("0,", 5000), ",")
+	if claims, err := v2ReportClaims(t, "analysis", `{"id":"t","status":"SUCCEEDED","future_list":[`+long+`],"output":{"printability":`+analysisWireV2+`}}`); err != nil || len(claims) != 1 {
+		t.Fatalf("long unread array: claims=%#v err=%v", claims, err)
+	}
 
 	// The report subtree itself stays bounded.
 	overDeep := strings.Replace(analysisWireV2, `"holes":0`, `"holes":0,"future":`+deep, 1)

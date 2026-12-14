@@ -49,8 +49,11 @@ type wirePrintRepair struct {
 
 // v2TaskBodyLimits is the structural budget of a whole v2 task body (#1078). It
 // only guards the recursive scan against hostile nesting; the report subtrees
-// keep the printreport budget, and the 64 KiB byte budget is unchanged.
-var v2TaskBodyLimits = printreport.Limits{MaxDepth: 32, MaxFields: 2048}
+// keep the printreport budget, and the 64 KiB byte budget is unchanged. Array
+// elements count as fields, so the field count is left to the byte budget (a
+// body within MaxBytes holds fewer than MaxBytes values): an unread array of
+// a few thousand entries must not fail a paid task.
+var v2TaskBodyLimits = printreport.Limits{MaxDepth: 32, MaxFields: printreport.MaxBytes}
 
 // Legacy model responses do not need another unbounded copy. Oversized report
 // responses retain no raw body and fail the report decoder's explicit budget.
