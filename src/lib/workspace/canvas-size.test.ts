@@ -80,15 +80,18 @@ describe('the canvas is a ratio (#653)', () => {
     expect(outputPixels(ratio, { aspect_ratio: '16:9', z_tier: null }, tables, { z_tier: 'big' })).toEqual({ width: 4000, height: 2250 });
     expect(outputPixels(ratio, { aspect_ratio: '16:9', z_tier: 'big' }, tables, { z_tier: 'missing' })).toEqual({ width: 4000, height: 2250 });
     expect(outputPixels(ratio, { aspect_ratio: '16:9' }, tables)).toEqual({ width: 1344, height: 768 });
-    // The canvas turn passes the Offering's tier defaults through.
+    // The canvas turn passes the Offering's tier defaults through. The tier is read-only (as Nano Banana 3's image_size),
+    // so canvasRatioValues does not set it and only the default can reach the tier table.
     const tiered = {
       id: 'tiered', available: true,
       parameters: [
         { name: 'aspect_ratio', semantic: 'output-size', default: '16:9', options: [{ value: '16:9', label: '16:9' }] },
-        { name: 'z_tier', semantic: 'resolution', default: 'big', options: [{ value: 'big', label: 'big' }] },
+        { name: 'z_tier', semantic: 'resolution', default: 'big', options: [{ value: 'big', label: 'big' }], presentation: { surface: 'readonly' } },
       ],
     } as unknown as OfferingWire;
+    expect(canvasRatioValues(tiered, { width: 1600, height: 900 }, tables)).not.toHaveProperty('z_tier');
     expect(canvasRatioTurnOutput(tiered, { aspect_ratio: '16:9' }, { width: 1600, height: 900 }, tables)?.pixels).toEqual({ width: 4000, height: 2250 });
+    expect(canvasTurnOutput(tiered, { aspect_ratio: '16:9' }, { width: 1600, height: 900 }, tables)?.pixels).toEqual({ width: 4000, height: 2250 });
   });
 
   it('starts a new canvas at the Schema default, 1:1, whatever the model', () => {
