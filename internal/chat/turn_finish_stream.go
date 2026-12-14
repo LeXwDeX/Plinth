@@ -78,7 +78,8 @@ func (service *Service) FinishTurnStream(
 }
 
 // finishOwnStreamWithDone is the ending's fallback for the stream (#1092),
-// used only after FinishTurnStream kept failing. Under the session's stream
+// used after FinishTurnStream kept failing or found the turn row gone (its
+// rollback leaves the stream unfinished). Under the session's stream
 // lock, which StartTurn takes too, it finishes the stream and appends the done
 // event only while the stream is not finished and still belongs to this turn:
 // a next turn cannot take the stream over between the two writes and receive

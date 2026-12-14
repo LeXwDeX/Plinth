@@ -33,7 +33,10 @@ func (orchestrator *Orchestrator) doneEventData() map[string]any {
 // when that stream was this turn's, its done event, then the turn: the stream
 // still ends (#665) and the turn is ended or left running for its reclaim, but
 // the old window between done and the turn row is open again on this path.
-// A turn or session that is gone is nothing to retry.
+// A turn or session that is gone is nothing to retry: a session that is gone
+// returns at once, and a turn row that is gone (the transaction rolled back
+// the stream's finish with it) still finishes the turn's own unfinished
+// stream with its done event before returning ErrMessageNotFound.
 func (orchestrator *Orchestrator) endTurn(
 	ctx context.Context,
 	command ProcessTurn,
@@ -48,8 +51,16 @@ func (orchestrator *Orchestrator) endTurn(
 		}
 		_, err = orchestrator.service.FinishTurnStream(
 			ctx, command.SessionID, command.AssistantMessageID, reason, done)
-		if err == nil || errors.Is(err, ErrMessageNotFound) || errors.Is(err, ErrSessionNotFound) {
+		if err == nil || errors.Is(err, ErrSessionNotFound) {
 			return err
+		}
+		if errors.Is(err, ErrMessageNotFound) {
+			// The turn row is gone, and the transaction rolled back the
+			// stream's finish with it: the turn's own stream still ends with
+			// its done event, so no client waits on it (#665).
+			return errors.Join(err, orchestrator.service.finishOwnStreamWithDone(
+				ctx, command.OwnerID, command.SessionID, command.AssistantMessageID,
+				reason == TurnEndError, done))
 		}
 		orchestrator.logger.Warn("轮次收尾事务失败",
 			"session_id", command.SessionID,
