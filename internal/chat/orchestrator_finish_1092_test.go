@@ -475,6 +475,9 @@ func TestStopReadFailureAfterTheReplyStillEndsTheTurn1092(t *testing.T) {
 func TestEndingWithoutTurnRowStillEndsTheStream1092(t *testing.T) {
 	rig := newFinishRig(t, "all done")
 	rig.repository.turnRowGone = true
+	// The row itself is still stored, so Process does not see the turn as
+	// abandoned (#384) and reports the ending's error instead of dropping it;
+	// with the row really gone that error is dropped and the stream still ends.
 	if err := rig.orchestrator.Process(context.Background(), rig.command); !errors.Is(err, chat.ErrMessageNotFound) {
 		t.Fatalf("Process = %v, want ErrMessageNotFound reported", err)
 	}
