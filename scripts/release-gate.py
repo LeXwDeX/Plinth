@@ -1161,12 +1161,14 @@ def post_promotion(row):
 def evidence_items(evidence):
     """The items of an evidence cell (#1151, #1167): split at the list punctuation and "/"; a piece with spaces is split
     further only when every word of it is CI or an ASCII word with a digit (E28, #875, 9e2c242b), so "CI E28" is two items
-    while "候选的 CI 结果" and "the CI result" stay one item each. Each word is cleaned like an item, so "`CI` E28" and
-    "**CI** E28" cite CI as "`CI`、E28" does; "CI/CD" is not split."""
+    while "候选的 CI 结果" and "the CI result" stay one item each. Each word loses the "`" and "*" marks at its ends, so
+    "`CI` E28", "**CI** E28" and "`CI` `E28`" cite CI as "`CI`、E28" does; "CI/CD" is not split."""
     items = []
     for part in EVIDENCE_SEPARATORS.split(evidence):
         part = clean(part)
-        words = [clean(word) for word in part.split()]
+        # Per word, not clean(): clean() of the whole part already took the outer marks of "`CI` `E28`", leaving
+        # "CI`" and "`E28", which clean() would not strip again.
+        words = [word.strip("`*") for word in part.split()]
         if len(words) > 1 and all(word == CI_EVIDENCE or (word.isascii() and any(c.isdigit() for c in word)) for word in words):
             items.extend(words)
         else:

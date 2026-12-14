@@ -1048,7 +1048,7 @@ class CitesCITests(unittest.TestCase):
         for evidence in ("CI / E28", "CI/E28", "E28/CI", "CI E28", "E28 CI", "CI #875", "CI E28 E29", "CI 9e2c242b", "CI／E28", "**CI** / E28"):
             with self.subTest(evidence=evidence):
                 self.assertTrue(gate.cites_ci(self.row(evidence)))
-        for evidence in ("`CI` E28", "**CI** E28", "E28 `CI`"):
+        for evidence in ("`CI` E28", "**CI** E28", "E28 `CI`", "`CI` `E28`", "**CI** **E28**", "`E28` `CI`"):
             with self.subTest(evidence=evidence):
                 self.assertTrue(gate.cites_ci(self.row(evidence)))
         for evidence in ("the CI result", "E28 CI 结果", "CI 通过", "CI result E28", "CIX / E28", "ci / E28",
