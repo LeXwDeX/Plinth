@@ -183,7 +183,9 @@ type Kind struct {
 	// three ways the task a field names can fail (it does not exist, it has the
 	// wrong type, it has not succeeded), where the page of the endpoint states
 	// them (Rigging and Animation, #945). A field without an entry, and a way
-	// without a code, keeps the generic refusal.
+	// without a code, keeps the generic refusal, except that a CodedErrors kind
+	// answers an unknown task with input_task_not_found and an unfinished one
+	// with input_task_not_ready (#1075); a wrong type stays generic.
 	SourceRefusals map[string]SourceRefusals
 	// ValidateSourceStatus is ValidateSourceCoded with the HTTP status of the
 	// refusal, for a page that answers a source problem with something other

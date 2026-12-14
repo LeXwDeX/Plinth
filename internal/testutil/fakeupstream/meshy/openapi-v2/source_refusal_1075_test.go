@@ -50,6 +50,9 @@ func TestSourceTaskRefusalsCarryTheInputTaskCodes(t *testing.T) {
 			if status != http.StatusBadRequest || response["code"] != "input_task_not_ready" || response["type"] != "invalid_input" {
 				t.Fatalf("a task that has not succeeded = %d %v, want 400 input_task_not_ready", status, response)
 			}
+			if _, has := response["doc_url"]; !has {
+				t.Fatalf("the v2 error carries doc_url: %v", response)
+			}
 		})
 	}
 }
@@ -65,11 +68,11 @@ func TestImageSourceTaskRefusalsCarryTheInputTaskCodes(t *testing.T) {
 	unfinished := source["result"].(string)
 	for _, route := range []string{"/image-to-3d", "/multi-image-to-3d"} {
 		status, _, response := f.Do("POST", Prefix+route, key, map[string]any{"input_task_id": unknownTask1075, "should_texture": false})
-		if status != http.StatusNotFound || response["code"] != "input_task_not_found" {
+		if status != http.StatusNotFound || response["code"] != "input_task_not_found" || response["type"] != "not_found" {
 			t.Fatalf("%s from an unknown task = %d %v", route, status, response)
 		}
 		status, _, response = f.Do("POST", Prefix+route, key, map[string]any{"input_task_id": unfinished, "should_texture": false})
-		if status != http.StatusBadRequest || response["code"] != "input_task_not_ready" {
+		if status != http.StatusBadRequest || response["code"] != "input_task_not_ready" || response["type"] != "invalid_input" {
 			t.Fatalf("%s from a task that has not succeeded = %d %v", route, status, response)
 		}
 	}
