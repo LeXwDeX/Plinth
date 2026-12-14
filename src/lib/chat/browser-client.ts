@@ -286,7 +286,16 @@ export interface ChatBrowserClient {
   deleteSession(sessionID: string): Promise<boolean>;
   getSession(sessionID: string, signal?: AbortSignal): Promise<ChatSession>;
   listSessions(signal?: AbortSignal): Promise<ChatSession[]>;
-  listSessionPage(query: { search: string; cursor?: string; limit: number }, signal?: AbortSignal): Promise<{ sessions: ChatSession[]; nextCursor: string; total: number }>;
+  /**
+   * `excludeSession` leaves one session out of `unreadSessions` (#1174): the session being viewed never counts as
+   * "other sessions have news".
+   */
+  listSessionPage(query: { search: string; cursor?: string; limit: number; excludeSession?: string }, signal?: AbortSignal): Promise<{ sessions: ChatSession[]; nextCursor: string; total: number; unreadSessions?: number }>;
+  /**
+   * #1174: tell the server the session was opened now, so its unread marker is cleared on every device. A server
+   * that declares no route for it keeps no read state and this does nothing.
+   */
+  markSessionViewed(sessionID: string): Promise<void>;
   /**
    * #645: `lastTurn`, when given, names the messages of the last turn still to delete (this one included); the
    * server deletes only while they are exactly its last turn and answers 409 otherwise.
@@ -840,6 +849,8 @@ function normalizeSession(
   const projectId = fields.project_id ? optionalString(source, fields.project_id) : undefined;
   const sourceOf = fields.source ? optionalString(source, fields.source) : undefined;
   const styleLockSourceValue = fields.style_lock_source ? optionalString(source, fields.style_lock_source) : undefined;
+  // #1174: the server's per-owner read state; an absent member means nothing is unread.
+  const unreadTaskCount = fields.unread_task_count ? optionalNumber(source, fields.unread_task_count) ?? 0 : 0;
   return {
     ...(parentSessionId ? { parentSessionId, parentMessageId, parentTitle, parentDeleted: fields.parent_deleted ? source[fields.parent_deleted] === true : false } : {}),
     ...(projectId ? { projectId } : {}),
@@ -851,6 +862,7 @@ function normalizeSession(
     ...(generationModels && generationModelsRetired ? { generationModelsRetired } : {}),
     ...(brief ? { brief } : {}),
     ...(budget ? { budget } : {}),
+    ...(unreadTaskCount > 0 ? { unreadTaskCount } : {}),
     id: String(source[fields.id] ?? ''),
     title: String(source[fields.title] ?? ''),
     createdAt: String(source[fields.created_at] ?? ''),
@@ -1251,6 +1263,7 @@ export function createChatBrowserClient(
       url.searchParams.set('search', query.search);
       url.searchParams.set('limit', String(query.limit));
       if (query.cursor) url.searchParams.set('cursor', query.cursor);
+      if (query.excludeSession) url.searchParams.set('exclude_session', query.excludeSession);
       const response = await fetcher(url.pathname + url.search, { signal });
       const payload = record(await responseValue(response));
       if (!response.ok) {
@@ -1270,7 +1283,16 @@ export function createChatBrowserClient(
         sessions: array(payload.sessions).map((session) => normalizeSession(schema, session)),
         nextCursor: typeof payload.next_cursor === 'string' ? payload.next_cursor : '',
         total,
+        unreadSessions: typeof payload.unread_sessions === 'number' && payload.unread_sessions > 0 ? payload.unread_sessions : 0,
       };
+    },
+    async markSessionViewed(sessionID) {
+      const template = schema.runtime.http.routes.chat_session_viewed;
+      if (!template) return;
+      const response = await fetcher(route(template, { sessionID }), { method: 'POST' });
+      // A session deleted meanwhile has nothing left to mark.
+      if (response.ok || response.status === 404) return;
+      throw new ChatBrowserError(schema.chat.presentation.messages.internal_error, response.status);
     },
     async deleteMessage(sessionID, messageID, lastTurn) {
       const path = route(schema.runtime.http.legacy_routes.chat_message, {

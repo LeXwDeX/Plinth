@@ -116,6 +116,11 @@ export interface ChatSession {
   styleLockSource?: 'project' | 'session' | 'off';
   /** #332: where the session came from ('chat' or 'mcp'); the server groups the list by it. */
   source?: string;
+  /**
+   * #1174: finished or waiting-for-approval work the person has not looked at since opening the session, from the
+   * server's per-owner read state; absent when there is none.
+   */
+  unreadTaskCount?: number;
 }
 
 export interface GenState {

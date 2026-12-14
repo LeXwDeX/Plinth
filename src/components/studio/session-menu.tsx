@@ -13,6 +13,7 @@ import { HintTooltip } from '@/components/ui/hint-tooltip';
 import { anchoredPositionMethod, useAnchoredPositioner } from '@/components/ui/overlay';
 import { useAssetURLRewriter } from '@/hooks/use-asset-url-rewriter';
 import { useSessionCover } from '@/hooks/use-session-cover';
+import { useOtherSessionsUnread } from '@/hooks/use-session-unread';
 import { ChatBrowserError, createChatBrowserClient } from '@/lib/chat/browser-client';
 import { renameKeyIntent, resolveRename } from '@/lib/chat/session-rename';
 import {
@@ -179,6 +180,23 @@ export function sessionSections(
     section.sessions.push(session);
   }
   return sections;
+}
+
+/**
+ * #1174: the dot on a session row that has news the person has not looked at (finished, failed, canceled or
+ * waiting for approval). The session being shown never carries it: whatever happens in it is seen as it happens.
+ * Its name, with the count, is the Schema's text.
+ */
+export function SessionUnreadMarker({ schema, count }: { schema: ProductSchema; count: number }) {
+  if (count <= 0) return null;
+  return (
+    <span
+      role="img"
+      aria-label={schemaCountMessage(schema, 'ui.studio.session.unread', count, { count })}
+      data-testid="studio-session-unread"
+      className="size-2 shrink-0 rounded-full bg-destructive"
+    />
+  );
 }
 
 /** Session list: search, switch, new, delete with an in-row confirmation, and one page of sessions at a time. */
@@ -394,7 +412,7 @@ function SessionList({ onClose }: { onClose: () => void }) {
                         </HintTooltip>
                       </span>
                     </button>
-                    {active ? <Check aria-label={schemaText(schema, 'ui.studio.session.current')} className="size-3.5 shrink-0 text-primary" /> : null}
+                    {active ? <Check aria-label={schemaText(schema, 'ui.studio.session.current')} className="size-3.5 shrink-0 text-primary" /> : <SessionUnreadMarker schema={schema} count={session.unreadTaskCount ?? 0} />}
                     <HintTooltip name={schemaText(schema, 'ui.studio.session.delete')} className="shrink-0">
                       <Action
                         type="button"
@@ -502,6 +520,7 @@ export function SessionMenu() {
   const session = useChatStore((state) => state.sessions.find((item) => item.id === activeSessionId));
   const [open, setOpen] = useState(false);
   const layer = useAnchoredPositioner();
+  const othersUnread = useOtherSessionsUnread();
 
   // The active session may not be among the loaded pages (or the store): read it by id so the title shows.
   const missing = activeSessionId !== null && !session;
@@ -527,9 +546,17 @@ export function SessionMenu() {
           <Popover.Trigger
             aria-label={schemaText(schema, 'ui.studio.session.menu_label')}
             data-testid="studio-session-menu"
-            className="flex size-7 items-center justify-center rounded-md text-muted-foreground transition-colors hover:bg-muted hover:text-foreground focus-visible:outline-2 focus-visible:outline-ring data-popup-open:bg-primary/15 data-popup-open:text-primary"
+            className="relative flex size-7 items-center justify-center rounded-md text-muted-foreground transition-colors hover:bg-muted hover:text-foreground focus-visible:outline-2 focus-visible:outline-ring data-popup-open:bg-primary/15 data-popup-open:text-primary"
           >
             <ChevronDown aria-hidden className="size-3.5" />
+            {othersUnread > 0 ? (
+              <span
+                role="img"
+                aria-label={schemaText(schema, 'ui.studio.session.unread_elsewhere')}
+                data-testid="studio-session-menu-unread"
+                className="absolute right-0.5 top-0.5 size-2 rounded-full bg-destructive"
+              />
+            ) : null}
           </Popover.Trigger>
         </HintTooltip>
         <Popover.Portal>

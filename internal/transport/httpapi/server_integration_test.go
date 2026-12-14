@@ -1430,8 +1430,17 @@ func newHTTPHarnessWithCatalogAndProviders(
 		}
 		projectSource = integrationProjectSource{service: projectService}
 	}
+	// The unread marker (#1174) reads the repository's read state and the Schema's terminal task states.
+	terminalStates := []string{}
+	for _, state := range applicationSchema.TaskStates {
+		if state.Terminal {
+			terminalStates = append(terminalStates, state.InternalState)
+		}
+	}
 	chatService, err := chat.NewService(chat.ServiceConfig{
 		Repository:                 repository,
+		ReadState:                  repository,
+		ReadStateTerminalStates:    terminalStates,
 		ApprovalPolicy:             approvalPolicy,
 		AgentScope:                 agentscope.FromSchema(applicationSchema.Chat.AgentScope),
 		Handles:                    chat.NewHandlePolicy(applicationSchema.Chat.Context),

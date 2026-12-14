@@ -5324,6 +5324,12 @@ type ChatAPIResponseFields struct {
 	// browser groups the session list by it (chat.api.session_groups). Empty
 	// leaves the member out and the list flat.
 	Source string `json:"source,omitempty"`
+	// HasUnread and UnreadTaskCount are the session list members of the
+	// unread marker (#1174): whether the owner has something in the session
+	// they have not seen since they last viewed it, and how many items that
+	// is. Only the session list carries them. Empty leaves the member out.
+	HasUnread       string `json:"has_unread,omitempty"`
+	UnreadTaskCount string `json:"unread_task_count,omitempty"`
 }
 
 type ChatDefaultsSchema struct {
@@ -7342,6 +7348,11 @@ type CoreHTTPRoutesSchema struct {
 	// disables the route, and the card offers no continue button.
 	ChatSessionBudgetContinue string `json:"chat_session_budget_continue,omitempty"`
 	ChatSessionPick           string `json:"chat_session_pick"`
+	// ChatSessionViewed records that the person opened the session (#1174):
+	// POST {sessionID} sets its last viewed time, which the unread marker of
+	// the session list reads. Empty (historical Catalogs) leaves the route
+	// unregistered and the browser skips the call.
+	ChatSessionViewed string `json:"chat_session_viewed,omitempty"`
 	// ChatSessionPreferences lists the session's active preference records and
 	// receives an explicit rejection or a weak signal (#241);
 	// ChatSessionPreferenceItem edits or deletes one record. Empty (historical

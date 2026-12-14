@@ -515,6 +515,8 @@ func newWithDependencies(config Config, logger *slog.Logger, overrides assemblyO
 			applicationSchema.Runtime.HTTP.Routes)
 	}
 	chatService, err := chat.NewService(chat.ServiceConfig{
+		ReadState:                  repository,
+		ReadStateTerminalStates:    terminalTaskStates(applicationSchema.TaskStates),
 		ApprovalPolicy:             approvalPolicy,
 		AgentScope:                 agentscope.FromSchema(applicationSchema.Chat.AgentScope),
 		Handles:                    chat.NewHandlePolicy(applicationSchema.Chat.Context),
@@ -2502,6 +2504,19 @@ func administrationUsageStateGroups(
 		}
 	}
 	return succeeded, failed
+}
+
+// terminalTaskStates lists the internal Task states the Product Schema
+// declares terminal; the session unread marker reads it instead of its own
+// state table (#1174).
+func terminalTaskStates(taskStates []catalog.TaskStatePresentation) []string {
+	states := make([]string, 0, len(taskStates))
+	for _, state := range taskStates {
+		if state.Terminal {
+			states = append(states, state.InternalState)
+		}
+	}
+	return states
 }
 
 func configuredRuntimeSetting(

@@ -259,6 +259,8 @@ export interface ProductSchema {
         /** #239: the 2D model the person explicitly picked in the session (GET/PUT). Absent on older servers. */
         chat_session_model2d?: string;
         chat_session_pick?: string;
+        /** #1174: record that the session was opened (POST). Absent on older servers: no read state is kept. */
+        chat_session_viewed?: string;
         /** #241: the session's preference records (GET/POST) and one record (PUT/DELETE). */
         chat_session_preferences?: string;
         chat_session_preference_item?: string;
@@ -1810,6 +1812,9 @@ export interface ChatProductSchema {
        /** #240: the project the session belongs to and its three-state style source. */
        project_id?: string;
        style_lock_source?: string;
+       /** #1174: the session list members of the unread marker (has any unread, how many items). */
+       has_unread?: string;
+       unread_task_count?: string;
        /** #103: 会话制作简报成员。 */
       brief?: string;
       /** #103: 会话当前制作计划预算成员；没有计划时省略。 */

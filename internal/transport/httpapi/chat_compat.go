@@ -108,9 +108,10 @@ func (s *Server) legacyListChatSessions(
 			limit = parsed
 		}
 		page, err := s.chat.ListSessionsPage(request.Context(), principal.ID(), chat.SessionListQuery{
-			Search: strings.TrimSpace(values.Get("search")),
-			Cursor: values.Get("cursor"),
-			Limit:  limit,
+			Search:           strings.TrimSpace(values.Get("search")),
+			Cursor:           values.Get("cursor"),
+			Limit:            limit,
+			ExcludeSessionID: values.Get("exclude_session"),
 		})
 		if err != nil {
 			if errors.Is(err, chat.ErrInvalidSessionPage) {
@@ -125,9 +126,12 @@ func (s *Server) legacyListChatSessions(
 		progress := s.chatPlanStepProgress(request.Context(), principal.ID(), summaries)
 		sources := s.chatSessionSources(request.Context(), principal.ID(), page.Sessions)
 		for _, session := range page.Sessions {
-			result = append(result, s.chatSessionWireWithBudgets(request.Context(), writer, session, true, summaries, progress, sources))
+			result = append(result, s.withChatSessionUnread(
+				s.chatSessionWireWithBudgets(request.Context(), writer, session, true, summaries, progress, sources), session))
 		}
-		writeJSON(writer, http.StatusOK, map[string]any{"sessions": result, "next_cursor": page.NextCursor, "total": page.Total})
+		writeJSON(writer, http.StatusOK, map[string]any{
+			"sessions": result, "next_cursor": page.NextCursor, "total": page.Total, "unread_sessions": page.UnreadSessions,
+		})
 		return
 	}
 	sessions, err := s.chat.ListSessions(
@@ -143,7 +147,8 @@ func (s *Server) legacyListChatSessions(
 	progress := s.chatPlanStepProgress(request.Context(), principal.ID(), summaries)
 	sources := s.chatSessionSources(request.Context(), principal.ID(), sessions)
 	for _, session := range sessions {
-		result = append(result, s.chatSessionWireWithBudgets(request.Context(), writer, session, true, summaries, progress, sources))
+		result = append(result, s.withChatSessionUnread(
+			s.chatSessionWireWithBudgets(request.Context(), writer, session, true, summaries, progress, sources), session))
 	}
 	writeJSON(writer, http.StatusOK, result)
 }

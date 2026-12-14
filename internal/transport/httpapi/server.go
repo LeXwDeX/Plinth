@@ -918,6 +918,11 @@ func (s *Server) routes() {
 		s.mux.HandleFunc("PUT "+routes.ChatSessionPick, s.withIdentity(s.putChatSessionPick))
 		s.mux.HandleFunc("DELETE "+routes.ChatSessionPick, s.withIdentity(s.deleteChatSessionPick))
 	}
+	// The session's last viewed time (#1174) behind the unread marker of the
+	// session list. A historical Catalog without the route keeps it unregistered.
+	if routes.ChatSessionViewed != "" {
+		s.mux.HandleFunc("POST "+routes.ChatSessionViewed, s.withIdentity(s.postChatSessionViewed))
+	}
 	// Session preferences (#241). The list/reject/signal route and the
 	// per-record edit/delete route are registered independently, so a
 	// historical Catalog without them keeps the feature unavailable.

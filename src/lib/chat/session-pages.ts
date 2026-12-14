@@ -5,6 +5,8 @@ export interface SessionPage {
   nextCursor: string;
   /** The owner's sessions matching this page's search, independent of the cursor and page size. */
   total: number;
+  /** #1174: how many of the owner's sessions, other than the one named by `excludeSession`, have unread news. */
+  unreadSessions?: number;
 }
 
 /** Flatten the loaded pages in order, keeping the first copy of a session that appears twice. */

@@ -559,6 +559,11 @@ type Session struct {
 	// session has accepted. It is an estimate, never a settled charge.
 	EstimatedCredits int
 	PriceTotals      []schema.NativeAmount
+	// UnreadTasks counts what the owner has not seen in this session since
+	// they last viewed it (#1174): public Tasks that reached a terminal state
+	// and execution requests still waiting for a decision. It is filled only
+	// by the session list; the single-session read leaves it zero.
+	UnreadTasks int
 }
 
 // Where a session title came from. Only a pending title may be replaced by
@@ -573,6 +578,9 @@ type SessionListQuery struct {
 	Search string
 	Cursor string
 	Limit  int
+	// ExcludeSessionID leaves one session out of SessionPage.UnreadSessions,
+	// so the caller can ask about the sessions other than the one being viewed.
+	ExcludeSessionID string
 }
 
 type SessionPage struct {
@@ -582,6 +590,10 @@ type SessionPage struct {
 	// of Cursor and Limit. It answers how many sessions the list has, not how
 	// many were loaded.
 	Total int
+	// UnreadSessions is the number of the owner's sessions with something unread
+	// (#1174), independent of Search, Cursor and Limit; ExcludeSessionID is
+	// the only session left out of it.
+	UnreadSessions int
 }
 
 // MessageListQuery asks for the newest Limit messages of a session that come
