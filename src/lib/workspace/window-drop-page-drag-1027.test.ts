@@ -105,6 +105,28 @@ describe('page drag tracking without a mounted layer (#1027)', () => {
     expect(isOutsideFileDrag(['Files'])).toBe(true);
   });
 
+  it('a drag with other types than the page drag showed is another drag once its source left (#1054)', () => {
+    document.body.innerHTML = '<img id="a">';
+    start(document.getElementById('a')!);
+    // The page drag shows its types while its source is still in the document.
+    const over = (types: string[]) => {
+      const event = new Event('dragover', { bubbles: true });
+      Object.defineProperty(event, 'dataTransfer', { value: { types } });
+      document.body.dispatchEvent(event);
+    };
+    over(['text/uri-list', 'text/html', 'Files']);
+    document.body.innerHTML = '';
+    // The same drag goes on after its source left: still the page's.
+    over(['text/uri-list', 'text/html', 'Files']);
+    expect(isOutsideFileDrag(['text/uri-list', 'text/html', 'Files'])).toBe(false);
+    // Its end was never seen (dropped outside the window, no mouse move here); a file dragged in at once from the
+    // system cannot keep the stale record alive with its own dragovers, and is taken.
+    over(['Files']);
+    expect(isOutsideFileDrag(['Files'])).toBe(true);
+    over(['text/uri-list', 'text/html', 'Files']);
+    expect(isOutsideFileDrag(['text/uri-list', 'text/html', 'Files'])).toBe(true);
+  });
+
   it('a dragstart that a handler cancelled (no drag, no dragend) does not block later outside drags', async () => {
     document.body.innerHTML = '<img id="a">';
     const a = document.getElementById('a')!;

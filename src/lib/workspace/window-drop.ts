@@ -37,21 +37,39 @@ export const PAGE_DRAG_QUIET_MILLISECONDS = 1000;
 
 let pageDragSource: Node | null = null;
 let pageDragSeenAt = 0;
+// The data types the page drag showed while its source was still in the document. A drag's types do not change while
+// it runs, so once the source left, a `dragover` with other types is another drag (an outside file dragged in after
+// the page drag ended unseen, e.g. dropped outside the window): it neither keeps the record alive nor counts as the
+// page's own. Unknown (no `dragover` before the source left): only the quiet window decides.
+let pageDragTypes: string | null = null;
+
+type DragTypes = ReadonlyArray<string> | DOMStringList | null | undefined;
+
+function dragTypesKey(types: DragTypes): string | null {
+  return types ? Array.from(types as ArrayLike<string>).join('\n') : null;
+}
 
 export function notePageDragStart(source: EventTarget | null): void {
   pageDragSource = source instanceof Node ? source : null;
   pageDragSeenAt = Date.now();
+  pageDragTypes = null;
 }
 
 export function notePageDragEnd(): void {
   pageDragSource = null;
+  pageDragTypes = null;
 }
 
-/** Whether a page drag is going on: its source is in the document, or (it left) the drag was seen moving a moment ago. */
-function pageDragActive(): boolean {
+/**
+ * Whether a page drag is going on: its source is in the document, or (it left) the drag was seen moving a moment ago
+ * and `types` (when given) are not another drag's.
+ */
+function pageDragActive(types?: string | null): boolean {
   if (!pageDragSource) return false;
-  if (pageDragSource.isConnected || Date.now() - pageDragSeenAt <= PAGE_DRAG_QUIET_MILLISECONDS) return true;
-  pageDragSource = null;
+  if (pageDragSource.isConnected) return true;
+  const otherDrag = types != null && pageDragTypes !== null && types !== pageDragTypes;
+  if (!otherDrag && Date.now() - pageDragSeenAt <= PAGE_DRAG_QUIET_MILLISECONDS) return true;
+  notePageDragEnd();
   return false;
 }
 
@@ -64,7 +82,12 @@ if (typeof document !== 'undefined') {
     const source = pageDragSource;
     setTimeout(() => { if (event.defaultPrevented && pageDragSource === source) notePageDragEnd(); }, 0);
   }, true);
-  document.addEventListener('dragover', () => { if (pageDragActive()) pageDragSeenAt = Date.now(); }, true);
+  document.addEventListener('dragover', (event) => {
+    const types = dragTypesKey(event.dataTransfer?.types);
+    if (!pageDragActive(types)) return;
+    pageDragSeenAt = Date.now();
+    if (types !== null && pageDragSource?.isConnected) pageDragTypes = types;
+  }, true);
   // The receivers read the record while the drop is dispatched; the drag is over right after it.
   document.addEventListener('drop', () => {
     const source = pageDragSource;
@@ -78,8 +101,8 @@ if (typeof document !== 'undefined') {
 }
 
 /** A file dragged in from outside the page: `isExternalFileDrag`, and not one that started in the page itself. */
-export function isOutsideFileDrag(types: ReadonlyArray<string> | DOMStringList | null | undefined): boolean {
-  return !pageDragActive() && isExternalFileDrag(types);
+export function isOutsideFileDrag(types: DragTypes): boolean {
+  return !pageDragActive(dragTypesKey(types)) && isExternalFileDrag(types);
 }
 
 /**
