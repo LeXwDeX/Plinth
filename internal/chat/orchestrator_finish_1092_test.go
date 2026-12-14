@@ -69,9 +69,21 @@ type finishFaultRepository struct {
 	// afterReply runs once, after the first stored reply containing replyText.
 	replyText  string
 	afterReply func()
+	// stopReadFails fails every read of the turn's stop request.
+	stopReadFails bool
 }
 
 var errInjectedEnding = errors.New("injected ending failure")
+
+func (r *finishFaultRepository) TurnStopRequested(ctx context.Context, ownerID, sessionID, assistantMessageID string) (bool, error) {
+	r.mu.Lock()
+	fail := r.stopReadFails
+	r.mu.Unlock()
+	if fail {
+		return false, errInjectedEnding
+	}
+	return r.Repository.TurnStopRequested(ctx, ownerID, sessionID, assistantMessageID)
+}
 
 func (r *finishFaultRepository) FinishTurnStream(ctx context.Context, finish chat.TurnFinish) (chat.Event, bool, error) {
 	r.mu.Lock()
@@ -421,6 +433,29 @@ func TestStopAfterTheReplyWasStoredEndsOnceUnchanged1092(t *testing.T) {
 	reply := storedReply(t, rig.service, rig.command)
 	if !strings.Contains(reply.Content, "late answer") || strings.Contains(reply.Content, "configured stopped") {
 		t.Fatalf("the reply was rewritten: %q", reply.Content)
+	}
+	wantTurnEnd(t, rig.turn(t), "configured-turn-done", configuredEndReasons.Completed)
+	if rig.active(t) {
+		t.Fatal("the turn is still active")
+	}
+}
+
+// Once the reply is stored the ending does not read the stop request: a read
+// that fails then cannot leave the turn running and its stream without done
+// (#1092 review).
+func TestStopReadFailureAfterTheReplyStillEndsTheTurn1092(t *testing.T) {
+	rig := newFinishRig(t, "final answer")
+	rig.repository.replyText = "final answer"
+	rig.repository.afterReply = func() {
+		rig.repository.mu.Lock()
+		rig.repository.stopReadFails = true
+		rig.repository.mu.Unlock()
+	}
+	if err := rig.orchestrator.Process(context.Background(), rig.command); err != nil {
+		t.Fatal(err)
+	}
+	if got := rig.done(t); got != 1 {
+		t.Fatalf("done events = %d, want exactly 1", got)
 	}
 	wantTurnEnd(t, rig.turn(t), "configured-turn-done", configuredEndReasons.Completed)
 	if rig.active(t) {
