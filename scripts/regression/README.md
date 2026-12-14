@@ -11,7 +11,7 @@ v1.9.5、v1.9.6 两轮发布回归里调通的临时脚本，入库时合并整�
 | 变量 | 用途 |
 |---|---|
 | `BASE` | 目标环境的 origin（http/https，不带路径） |
-| `AGENT_TEST_USERNAME`、`AGENT_TEST_PASSWORD` | 该环境的 Agent 专用账号（AGENTS.md「Agent 专用账号」） |
+| `AGENT_TEST_USERNAME`、`AGENT_TEST_PASSWORD` | 该环境的 Agent 专用账号（`docs/deployment.md`「授权与运维边界」的「Agent 专用账号」） |
 | `ART_AI_UPSTREAM_SHAPE` | 目标的上游形态 `fake` / `mixed` / `live`；fake 专用脚本只在 `fake` 时运行 |
 | `ART_AI_LIVE_ACK` | 真实上游脚本的第二道开关，须为 `1` 且同时给出 `--live` |
 | `EXPECT_SHA` | 可选；`post-release-readonly.py` 用它核对 `/api/version` |
@@ -23,7 +23,7 @@ v1.9.5、v1.9.6 两轮发布回归里调通的临时脚本，入库时合并整�
 缺 `--live` 或 `ART_AI_LIVE_ACK=1` 时退出码 2，形态不符（`live-only` 要求 `live`，`chat-live` 要求 `mixed` 或 `live`）也拒绝；
 它们把 `AGENT_TEST_*` 交给 l5_common 当登录账号。每次真实运行前须在当前对话取得用户同意（AGENTS.md「上游接口与 Fake」）；
 例外是 `dev-test` 上的 2D 真实调用（真实对话模型 token、真实 2D 生图），按该节不需逐次同意，开跑前后在回复里写明目的与大致用量，
-两个开关照旧要给；3D、`prod` 与带 `--live-upstream` 的发布（含 3D 通道）仍须当次同意。
+两个开关照旧要给；真实 2D 生图只经这两个脚本级开关发起，发布命令没有只开 2D 生图的真实形态；要求目标是 `live` 形态的脚本（如 `style-transfer-live.py --real-2d`）只能对 `--live-upstream` 发布的栈运行，该发布含 3D 通道、不在例外内；3D、`prod` 与带 `--live-upstream` 的发布（含 3D 通道）仍须当次同意。
 
 ## 脚本
 

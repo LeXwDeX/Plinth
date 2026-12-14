@@ -270,7 +270,7 @@ SpecGit 初始化区块使用独立安装器 `scripts/install-specgit-required-h
 本节步骤是五阶段流程中阶段 2、3 的执行细节；细则与未实现部分见 `docs/deployment.md`「五阶段发布流程」，这里只对齐三点：
 
 - **合并条件**：不要求 CI；GitHub 上的 Codex 应用对当前 head 的审核已完成、无未解决发现（PR 转 ready 时自动审核，或评论 `@codex review`）。
-- **回归顺序**：全部 Issue 合并后发布 `dev-test`，先跑 fake 一轮（自动 L0、L1、L1 Agent 加 `docs/regression-matrix.md` 本次相关行）；fake 有遗漏才跑真实 2D 一轮，补全 fake 后复跑 fake 回归；3D 只补 fake，真实 3D 须当次同意。
+- **回归顺序**：全部 Issue 合并后发布 `dev-test`，先跑 fake 一轮（自动 L0、L1、L1 Agent 加 `docs/regression-matrix.md` 本次相关行）；fake 有遗漏才跑真实 2D 一轮（真实对话经 `--live-chat` 发布，真实 2D 生图只经脚本级成对开关 `--live` 加 `ART_AI_LIVE_ACK=1`，不经发布命令，发布命令没有只开 2D 生图的真实形态；入口是脚本直连 `dev-test` 可达的模型网关，每个差异只走一次真实），补全 fake 后复跑 fake 回归，之后继续 fake；3D 只补 fake，真实 3D 须当次同意。
 - **模型探测兜底**：真实 2D 一轮的对话模型不通时，从网关当前模型列表里按该测试路线对应的模型系列做极小的对话探测，用第一个能通的；全部不通则退回 fake，并记为测试缺口「真实 2D 回归本次未覆盖」，须补测，补齐前不进入阶段 4；写明选用的模型与原因。工具是 `scripts/smoke/chat_probe.py`（#734，`scripts/smoke/README.md`「对话模型探测兜底」）；未覆盖时交给门禁的 `real_2d.coverage` 写 `not_covered`，门禁判失败（`docs/release-gate.md` ⑥）。
 
 0. `dev-test` 默认每次发布都是全新数据（环境文件 `"data": "ephemeral"`，#28）：发布不做备份，冒烟与相关验收都从空库开始，只存在运行环境引导的管理员测试账号；Agent 专用账号由 `release-env.py release dev-test` 在发布成功后自动运行 `scripts/smoke/ensure-agent-account.sh` 经管理接口重新创建（#215，见 `docs/deployment.md`「授权与运维边界」），随后同一命令自动跑 L0、L1、L1 Agent 并写机器报告（#411，见 `docs/deployment.md` §4「机器冒烟报告」）；数据由测试流程按真实用户流程自己创建；`prod` 不适用。

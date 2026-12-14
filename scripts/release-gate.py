@@ -25,7 +25,8 @@ Issues their commits name, the fake / Provider / Catalog areas touched), then ch
      matrix itself changed in the range; or a valid exemption in docs/release-gate.md; or an automatic exemption
      (#877): an Issue with no valid row whose files, with those of its pull requests, are all non-runtime
      files. Phase "promote" leaves the
-     current verification of the prod-* rows to the "tag" run;
+     current verification of the prod-* rows to the "tag" run; the post-release rows P1, P2, ... (section
+     "prod 发布后回归") are only checked for existence and state OK/MANUAL, not for date or evidence (#1151);
   1a. upgrade drill (#1151): the migration directory is diffed base..head (git diff --no-renames --name-status);
      any change (added, modified, deleted, moved) means the drill row R-705-10 must have been run for real, and the
      row's note must name every changed migration number (a note copied from the previous release does not) and its
@@ -117,6 +118,10 @@ PHASES = ("promote", "tag")
 # Rows of these layers (prod-readonly, prod-paid; matched case-insensitively) are verified on prod
 # after the promotion, so only phase "tag" requires them.
 POST_PROMOTION_LAYER = "prod-"
+# #1151: the rows "prod 发布后回归" (P1, P2, ...) are post-release checks run on prod after the activation, so a change point
+# whose source Issue is only named there (#2) needs them to exist and be OK/MANUAL, but their dates and evidence are not
+# part of the change point check; the gate agent reads their evidence in #2 (docs/release-gate.md ③ item 3).
+POST_RELEASE_ID = re.compile(r"P\d+")
 UNIT_LAYER = "unit"
 CI_EVIDENCE = "CI"
 # #1151, #1167: the items of an evidence cell ("CI、E28", "CI/E28" and "CI E28" are CI plus E28); only an item that is
@@ -1176,6 +1181,10 @@ def evidence_items(evidence):
     return items
 
 
+def post_release(row):
+    return POST_RELEASE_ID.fullmatch(row["id"]) is not None
+
+
 def cites_ci(row):
     """A unit row whose evidence has CI as an item (#1151): "CI", "CI、E28", "CI / E28" and "CI E28" cite it, "候选的 CI 结果" does not."""
     return row["layer"] == UNIT_LAYER and CI_EVIDENCE in evidence_items(row["evidence"])
@@ -1459,15 +1468,15 @@ def evaluate(changes, matrix_text, rules_text, matrix_source=MATRIX_PATH, phase=
     for number in sorted(points):
         if number in valid:
             coverage.append({"issue": number, "result": "exempt", "auto": False, "rows": [], "deferred": [],
-                             "problems": []})
+                             "post_release": [], "problems": []})
             continue
         if auto_exempt(points[number], matrix, number):
             touched = sorted(points[number]["files"] | points[number]["pr_files"])
             exemptions["auto"].append({"issue": number, "files": len(touched)})
             coverage.append({"issue": number, "result": "exempt", "auto": True, "rows": [], "deferred": [],
-                             "problems": []})
+                             "post_release": [], "problems": []})
             continue
-        problems, ids, deferred = [], [], []
+        problems, ids, deferred, post_release_ids = [], [], [], []
         if matrix is None or not matrix["main_found"]:
             problems.append("回归表不可用，无法核对")
         else:
@@ -1476,6 +1485,12 @@ def evaluate(changes, matrix_text, rules_text, matrix_source=MATRIX_PATH, phase=
             if not rows:
                 problems.append("回归表主表没有「来源 Issue」含它的有效行")
             for row in rows:
+                if post_release(row):
+                    # #1151: a post-release check, only its state counts here (existence and OK/MANUAL).
+                    post_release_ids.append(row["id"])
+                    if row["state"] not in PASSING_STATES:
+                        problems.append(f"{row['id']} 状态是 {row['state'] or '空'}，不是 OK/MANUAL")
+                    continue
                 found, later = row_problems(row, phase, changes["head"], revisions, ci)
                 problems.extend(found)
                 if later:
@@ -1484,7 +1499,7 @@ def evaluate(changes, matrix_text, rules_text, matrix_source=MATRIX_PATH, phase=
                 for problem in problems:
                     reasons.append(f"#{number}：{problem}")
         coverage.append({"issue": number, "result": "fail" if problems else "ok", "auto": False, "rows": ids,
-                         "deferred": deferred, "problems": problems})
+                         "deferred": deferred, "post_release": post_release_ids, "problems": problems})
 
     # #738: the coverage list is checked on every release, not only for the changed Issues.
     release_areas = []
@@ -1828,7 +1843,8 @@ def render(result):
     for item in result["coverage"]:
         rows = f"（{', '.join(item['rows'])}）" if item["rows"] else ""
         deferred = f"；晋级后验证 {', '.join(item['deferred'])}" if item.get("deferred") else ""
-        lines.append(f"  #{item['issue']}  {item['result'].upper()}{rows}{deferred}")
+        post_release_rows = f"；发布后检查（不核对日期）{', '.join(item['post_release'])}" if item.get("post_release") else ""
+        lines.append(f"  #{item['issue']}  {item['result'].upper()}{rows}{deferred}{post_release_rows}")
         lines.extend(f"      - {problem}" for problem in item["problems"])
     lines.append(f"发布覆盖清单（{COVERAGE_SECTION}，每次发布都核对）：")
     for item in result["coverage_areas"]:
