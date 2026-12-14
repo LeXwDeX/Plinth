@@ -183,7 +183,9 @@ type Kind struct {
 	// three ways the task a field names can fail (it does not exist, it has the
 	// wrong type, it has not succeeded), where the page of the endpoint states
 	// them (Rigging and Animation, #945). A field without an entry, and a way
-	// without a code, keeps the generic refusal.
+	// without a code, keeps the generic refusal, except that a CodedErrors kind
+	// answers an unknown task with input_task_not_found and an unfinished one
+	// with input_task_not_ready (#1075); a wrong type stays generic.
 	SourceRefusals map[string]SourceRefusals
 	// ValidateSourceStatus is ValidateSourceCoded with the HTTP status of the
 	// refusal, for a page that answers a source problem with something other
@@ -839,8 +841,18 @@ func (e *engine) create(kind Kind) http.HandlerFunc {
 			// refuseSource answers one way the source task can fail: with the
 			// status and code the kind's page states (SourceRefusals), else
 			// the generic refusal.
-			refuseSource := func(pick func(SourceRefusals) SourceRefusal, status int, message string) {
-				if refusal := pick(kind.SourceRefusals[field]); refusal.Code != "" {
+			//
+			// A v2 (CodedErrors) kind answers an unknown task with
+			// input_task_not_found and an unfinished one with input_task_not_ready,
+			// the codes of the OpenAPI v2 document, at the status the caller gives
+			// (#1075); defaultCode is "" for a wrong task type, whose code no page
+			// states, and that keeps the generic refusal.
+			refuseSource := func(pick func(SourceRefusals) SourceRefusal, status int, defaultCode, message string) {
+				refusal := pick(kind.SourceRefusals[field])
+				if refusal.Code == "" && kind.CodedErrors && defaultCode != "" {
+					refusal = SourceRefusal{Status: status, Code: defaultCode}
+				}
+				if refusal.Code != "" {
 					typ := "invalid_input"
 					if refusal.Status == http.StatusNotFound {
 						typ = "not_found"
@@ -860,7 +872,7 @@ func (e *engine) create(kind Kind) http.HandlerFunc {
 					e.failCoded(w, http.StatusNotFound, "invalid_input", "input_task_not_found", field+" does not match any of your tasks")
 					return
 				}
-				refuseSource(func(r SourceRefusals) SourceRefusal { return r.NotFound }, status, "Task not found")
+				refuseSource(func(r SourceRefusals) SourceRefusal { return r.NotFound }, status, "input_task_not_found", "Task not found")
 				return
 			}
 			if allowed := kind.SourceTypes[field]; kind.InputTaskCodes && len(allowed) > 0 && !slices.Contains(allowed, found.typ) {
@@ -878,11 +890,11 @@ func (e *engine) create(kind Kind) http.HandlerFunc {
 				if kind.CodedErrors {
 					status = http.StatusNotFound
 				}
-				refuseSource(func(r SourceRefusals) SourceRefusal { return r.WrongType }, status, field+" must name a task of type "+strings.Join(allowed, " or "))
+				refuseSource(func(r SourceRefusals) SourceRefusal { return r.WrongType }, status, "", field+" must name a task of type "+strings.Join(allowed, " or "))
 				return
 			}
 			if e.statusOf(found) != StatusSucceeded {
-				refuseSource(func(r SourceRefusals) SourceRefusal { return r.NotReady }, http.StatusBadRequest, "The input task has not succeeded")
+				refuseSource(func(r SourceRefusals) SourceRefusal { return r.NotReady }, http.StatusBadRequest, "input_task_not_ready", "The input task has not succeeded")
 				return
 			}
 			if kind.ValidateSourceCoded != nil {

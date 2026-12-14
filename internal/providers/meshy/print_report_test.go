@@ -2,6 +2,7 @@ package meshy
 
 import (
 	"encoding/json"
+	"fmt"
 	"strings"
 	"testing"
 
@@ -326,5 +327,77 @@ func TestPrintReportV1StaysStrict946(t *testing.T) {
 				t.Fatalf("claims=%#v err=%v", claims, err)
 			}
 		})
+	}
+}
+
+// #1078: on v2 the structural budget (128 fields, depth 8) bounds only the
+// report subtrees, not the whole task body; new top-level or output fields and
+// nesting the product does not read must not fail a paid task.
+func TestPrintReportV2BudgetBoundsOnlyTheReportSubtree1078(t *testing.T) {
+	extra := make([]string, 0, 200)
+	for i := 0; i < 200; i++ {
+		extra = append(extra, fmt.Sprintf(`"future_%d":%d`, i, i))
+	}
+	wide := strings.Join(extra, ",")
+	deep := strings.Repeat(`{"n":`, 20) + `1` + strings.Repeat(`}`, 20)
+	body := `{"id":"t","type":"print-repair","status":"SUCCEEDED","future_tree":` + deep + `,` + wide + `,"output":{"printability":` + analysisWireV2 + `,"future_output":` + deep + `}}`
+	claims, err := v2ReportClaims(t, "analysis", body)
+	if err != nil || len(claims) != 1 {
+		t.Fatalf("claims=%#v err=%v", claims, err)
+	}
+	// Repair: intended_print and print_repair_report are the bounded subtrees.
+	repair := `{"id":"t","type":"print-repair","status":"SUCCEEDED","future_tree":` + deep + `,` + wide + `,"output":{"print_repair_report":` + repairWireV2 + `,"future_output":` + deep + `}}`
+	if claims, err := v2ReportClaims(t, "repair", repair); err != nil || len(claims) != 1 {
+		t.Fatalf("repair claims=%#v err=%v", claims, err)
+	}
+	// An unread array of thousands of entries counts its elements as fields;
+	// within the byte budget it must not fail the paid task either.
+	long := strings.TrimSuffix(strings.Repeat("0,", 5000), ",")
+	if claims, err := v2ReportClaims(t, "analysis", `{"id":"t","status":"SUCCEEDED","future_list":[`+long+`],"output":{"printability":`+analysisWireV2+`}}`); err != nil || len(claims) != 1 {
+		t.Fatalf("long unread array: claims=%#v err=%v", claims, err)
+	}
+
+	// The report subtree itself stays bounded.
+	overDeep := strings.Replace(analysisWireV2, `"holes":0`, `"holes":0,"future":`+deep, 1)
+	if claims, err := v2ReportClaims(t, "analysis", `{"id":"t","status":"SUCCEEDED","output":{"printability":`+overDeep+`}}`); err == nil || len(claims) != 0 {
+		t.Fatalf("over-deep report subtree accepted: %#v", claims)
+	}
+	overWide := strings.Replace(analysisWireV2, `"holes":0`, `"holes":0,`+wide, 1)
+	if claims, err := v2ReportClaims(t, "analysis", `{"id":"t","status":"SUCCEEDED","output":{"printability":`+overWide+`}}`); err == nil || len(claims) != 0 {
+		t.Fatalf("over-wide report subtree accepted: %#v", claims)
+	}
+	overIntended := `{"id":"t","status":"SUCCEEDED","intended_print":{"printer_type":"fdm","future":` + deep + `},"output":{"print_repair_report":` + repairWireV2 + `}}`
+	if claims, err := v2ReportClaims(t, "repair", overIntended); err == nil || len(claims) != 0 {
+		t.Fatalf("over-deep intended_print accepted: %#v", claims)
+	}
+
+	// Ambiguity and the byte budget are not relaxed.
+	dup := `{"id":"t","status":"SUCCEEDED","output":{"printability":` + analysisWireV2 + `},"output":{"printability":` + analysisWireV2 + `}}`
+	if claims, err := v2ReportClaims(t, "analysis", dup); err == nil || len(claims) != 0 {
+		t.Fatalf("duplicate output accepted: %#v", claims)
+	}
+	huge := `{"id":"t","status":"SUCCEEDED","future":"` + strings.Repeat("x", 70000) + `","output":{"printability":` + analysisWireV2 + `}}`
+	if claims, err := v2ReportClaims(t, "analysis", huge); err == nil || len(claims) != 0 {
+		t.Fatalf("oversized task body accepted: %#v", claims)
+	}
+}
+
+// #1078: dimensions_mm [1,null,3] used to decode as [1,0,3] and pass. A null
+// element is a missing required value and fails closed on v1 and v2.
+func TestPrintReportRejectsNullDimensionElement1078(t *testing.T) {
+	v2 := v2Body(`{"print_repair_report":`+repairWireV2+`}`, `{"printer_type":"fdm","dimensions_mm":[1,null,3]}`)
+	if claims, err := v2ReportClaims(t, "repair", v2); err == nil || len(claims) != 0 {
+		t.Fatalf("v2 claims=%#v err=%v", claims, err)
+	}
+	ok := v2Body(`{"print_repair_report":`+repairWireV2+`}`, `{"printer_type":"fdm","dimensions_mm":[1,2,3]}`)
+	if claims, err := v2ReportClaims(t, "repair", ok); err != nil || len(claims) != 1 || !strings.Contains(string(claims[0].Inline), `"dimensions_mm":[1,2,3]`) {
+		t.Fatalf("v2 valid dimensions: claims=%#v err=%v", claims, err)
+	}
+	var response taskResponse
+	if json.Unmarshal([]byte(`{"intended_print":{"printer_type":"fdm","dimensions_mm":[1,null,3]}}`), &response) != nil {
+		t.Fatal("fixture malformed")
+	}
+	if claims, err := response.claims("attempt", reportOffering("repair")); err == nil || len(claims) != 0 {
+		t.Fatalf("v1 claims=%#v err=%v", claims, err)
 	}
 }
