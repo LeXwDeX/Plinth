@@ -769,12 +769,14 @@ func (policy *ProductionPlanPolicy) quoteStep(command ToolCommand, capability, p
 	return resolution.Offering, resolution.Source != ModelSourceDefault, ""
 }
 
-// planStepFits is the input test the quote of a 2D step shares with the
-// execution of the step (#810): when this turn carries a frozen selection mask,
-// a purpose recommendation that declares no mask parameter is not quoted,
-// because the step would skip it too (ResolveModel's recommendation layer).
-// The step's reference pictures are not known while the plan is proposed; the
-// pin is checked against them when the step runs.
+// planStepFits is the frozen-mask test of a 2D step that binds the mask
+// (#810): when this turn carries a frozen selection mask, a purpose
+// recommendation that declares no mask parameter is not quoted, because the
+// step would skip it too (ResolveModel's recommendation layer). It is applied
+// only through planStepMaskBinding, so a step that binds no mask (a
+// text-to-image or background-removal step naming no tool) is quoted without
+// it (#1115). The step's reference pictures are not known while the plan is
+// proposed; the pin is checked against them when the step runs.
 func planStepFits(command ToolCommand, domain string) func(generation.Offering) bool {
 	if domain != string(generation.DomainImage) || command.Options.SelectionMask == nil {
 		return nil

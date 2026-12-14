@@ -25,6 +25,7 @@ type refusingValidator struct {
 	*processingGateway
 	code      generation.ErrorCode
 	refuse    map[generation.OfferingID]bool
+	codes     map[generation.OfferingID]generation.ErrorCode
 	validated []generation.OfferingID
 	inputs    map[generation.OfferingID]map[string]any
 }
@@ -38,7 +39,11 @@ func (g *refusingValidator) ValidateOfferingInput(_ context.Context, _ generatio
 	}
 	g.inputs[offering] = values
 	if g.refuse[offering] {
-		return &generation.Error{Code: g.code, Detail: "refused"}
+		code := g.code
+		if own, ok := g.codes[offering]; ok {
+			code = own
+		}
+		return &generation.Error{Code: code, Detail: "refused"}
 	}
 	return nil
 }
@@ -154,5 +159,34 @@ func TestFormatUnavailableListsOnlyFormatsTheKernelAccepts1060(t *testing.T) {
 				t.Fatalf("the converter was never checked: %v", gateway.validated)
 			}
 		})
+	}
+}
+
+// When every candidate is refused, the answer is the refusal of the service
+// that would deliver the requested format, not the different reason a
+// converter fixed to another format was refused for: the person is told what
+// to change to get the format they asked for.
+func TestEveryCandidateRefusedTellsTheRequestedFormatsRefusal1060(t *testing.T) {
+	converters := []generation.OfferingID{"local/generated-glb/to-gltf", "local/static-glb/to-gltf"}
+	h, gateway := refusingHarness(t, generation.ErrUnsupportedModelInput, append([]generation.OfferingID{meshyConvertOffering}, converters...)...)
+	gateway.codes = map[generation.OfferingID]generation.ErrorCode{meshyConvertOffering: generation.ErrModelInputLimit}
+	result, _ := h.run("convert_model_format", `{"source_task_id":"tripo-1","format":"fbx"}`)
+	content := h.content(result)
+	message, _ := content["error"].(string)
+	if !result.NoSubmission || content["success"] != false || len(h.gateway.frozen) != 0 {
+		t.Fatalf("result = %v frozen = %d", content, len(h.gateway.frozen))
+	}
+	for _, id := range append([]generation.OfferingID{meshyConvertOffering}, converters...) {
+		if !slices.Contains(gateway.validated, id) {
+			t.Fatalf("%s was never checked: %v", id, gateway.validated)
+		}
+	}
+	want := h.config.Texts.Message("", "error."+string(generation.ErrModelInputLimit))
+	other := h.config.Texts.Message("", "error."+string(generation.ErrUnsupportedModelInput))
+	if want == "" || want == other {
+		t.Fatalf("the two refusals have no distinct copy: %q / %q", want, other)
+	}
+	if message != want {
+		t.Fatalf("answer = %q, want the requested format's refusal %q (not the converter's %q)", message, want, other)
 	}
 }
