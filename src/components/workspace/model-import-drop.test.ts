@@ -723,6 +723,20 @@ describe('the import entry boundaries (#1068)', () => {
     click.mockRestore();
   });
 
+  // #1166: the notice stays until closed, so choosing a wrong file again must replace it, not stack another one.
+  it('choosing wrong files again replaces the picker notice: it carries one fixed ID', async () => {
+    const click = vi.spyOn(HTMLInputElement.prototype, 'click').mockImplementation(() => undefined);
+    choose([new File(['x'], 'notes.txt', { type: 'text/plain' })]);
+    await settle();
+    choose([new File(['x'], 'other.pdf', { type: 'application/pdf' })]);
+    await settle();
+    expect(toast.error).toHaveBeenCalledTimes(2);
+    const ids = toast.error.mock.calls.map((call) => (call[1] as { id?: string | number }).id);
+    expect(ids[0]).toBeDefined();
+    expect(ids[1]).toBe(ids[0]);
+    click.mockRestore();
+  });
+
   it('a mixed choice imports the models and says once which files were left out; the count form is used for several', async () => {
     const click = vi.spyOn(HTMLInputElement.prototype, 'click').mockImplementation(() => undefined);
     choose([new File(['x'], 'a.pdf'), glb, new File(['x'], 'b.png')]);

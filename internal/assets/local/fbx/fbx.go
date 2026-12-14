@@ -160,8 +160,14 @@ type engine struct {
 // old and new Tasks overlapped. The slot is held for the whole call, so a ceiling
 // that differs from the kept engine's replaces it only while nothing runs on it.
 // Calls were already serial (a slot per engine, and one engine in practice), so
-// this changes no throughput; the cost is a recompile when the ceiling changes,
-// which only a Catalog edit causes.
+// this changes no throughput; the cost is a recompile when the ceiling changes.
+// Only a Catalog edit changes the ceiling, but while calls under the old and the
+// new value overlap (Tasks still running or retried from before the edit, beside
+// new ones), they alternate between the two values and each alternation
+// recompiles the module, during which every other conversion waits on the slot
+// (#1166). The overlap ends when the calls under the old value finish; a stable
+// ceiling compiles once. Keeping two engines would bring back the memory this
+// single slot exists to release, so the cost is accepted.
 var (
 	slot    = make(chan struct{}, 1)
 	current *engine // guarded by slot

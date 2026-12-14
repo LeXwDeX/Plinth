@@ -172,6 +172,9 @@ let running: Promise<void> = Promise.resolve();
 /** Batches queued or running; a drop made while one is, waits, and says so. */
 let pendingBatches = 0;
 
+/** One notice for "the picker was given files that are not models": choosing wrong again replaces it instead of stacking (#1166). */
+const PICKER_UNSUPPORTED_TOAST_ID = 'model-import-picker-unsupported';
+
 /** What a failure notice carries: it stays until the person closes it or acts on it, and offers one step to choose again (#700). */
 function reselectOptions(schema: ProductSchema) {
   return {
@@ -209,7 +212,7 @@ export function pickModelFiles(schema: ProductSchema): void {
     if (unsupported.length > 0) {
       toast.error(schemaCountMessage(schema, 'ui.studio.window_drop.model_picker_unsupported', unsupported.length, {
         count: unsupported.length, filename: unsupported[0].name, ...modelImportTextValues(schema),
-      }), reselectOptions(schema));
+      }), { ...reselectOptions(schema), id: PICKER_UNSUPPORTED_TOAST_ID });
     }
     const models = files.filter((file) => !unsupported.includes(file));
     if (models.length > 0) void importDroppedModels(schema, models);
