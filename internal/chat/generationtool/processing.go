@@ -478,18 +478,47 @@ func (executor *Executor) nextSteps(task generation.Task, localize func(string) 
 	return steps
 }
 
+// bindResult is what bindableOffering found: the Offering to run, or the
+// formats and the kernel refusal to answer with when there is none.
+type bindResult struct {
+	chosen  selectedOffering
+	skipped []string
+	refused *generation.Error
+	found   bool
+}
+
+// skippedOffering is an Offering bindableOffering's format rules passed over, with the
+// formats its refusal would name.
+type skippedOffering struct {
+	offering generation.Offering
+	binding  generation.ModelSourceBinding
+	fixed    string
+	formats  []string
+}
+
 // bindableOffering is the ordinary Offering order for a tool without a choice:
 // the first available Offering that binds the source. A tool that names a
 // delivery format skips an Offering whose own Schema fixes another target
 // format (#1048): it could only be refused after the pick, with a reason that
-// blames the format instead of the missing route. The second result lists the
-// fixed formats of the Offerings skipped that way, in Schema order, for the
-// refusal that names what the services taking the model do deliver.
+// blames the format instead of the missing route. skipped lists the fixed
+// formats of the Offerings skipped that way, in Schema order, for the refusal
+// that names what the services taking the model do deliver.
+//
+// A call that names a delivery format also passes each candidate through the
+// kernel's own input check (#1060), the one the routes above went through: an
+// Offering it refuses for this model (its size limit, an untrusted source) is
+// skipped, so a paid service is never picked only to be refused after a source
+// confirmation, and the formats listed are only ones that can run. refused is
+// the last such refusal, the reason to tell when nothing is left; only a
+// model-input refusal counts, any other check failure keeps the Offering, as
+// the check here is an approximation of the frozen input.
 func (executor *Executor) bindableOffering(
-	capability generation.Capability, task generation.Task, asset generation.AssetID,
+	ctx context.Context, owner generation.OwnerID, capability generation.Capability,
+	task generation.Task, asset generation.AssetID,
 	processing *catalog.ChatToolProcessingSchema, arguments map[string]json.RawMessage,
-) (selectedOffering, []string, bool) {
-	var skipped []string
+) (bindResult, error) {
+	var result bindResult
+	var passedOver []skippedOffering
 	for _, offering := range executor.gateway.Offerings(capability) {
 		if !offering.Enabled || !executor.gateway.OfferingAvailable(offering.ID) {
 			continue
@@ -502,10 +531,10 @@ func (executor *Executor) bindableOffering(
 		// case, as executeProcessing does) never receives the format argument,
 		// so its fixed target cannot conflict with it.
 		wholeRun := executor.wholeRunProvides(offering.ID, processing, arguments)
-		if fixed, conflicts := deliveryFormatConflict(offering, processing, arguments); conflicts && !wholeRun {
-			if fixed != "" && !slices.Contains(skipped, fixed) {
-				skipped = append(skipped, fixed)
-			}
+		fixed, conflicts := deliveryFormatConflict(offering, processing, arguments)
+		if conflicts && !wholeRun {
+			passedOver = append(passedOver, skippedOffering{offering: offering, binding: binding, fixed: fixed,
+				formats: nonEmpty(fixed)})
 			continue
 		}
 		// An Offering that neither declares the format argument's parameter nor
@@ -517,17 +546,94 @@ func (executor *Executor) bindableOffering(
 		// still names the unsupported argument instead of blaming the source.
 		if !wholeRun && !acceptsDeliveryFormat(offering, processing, arguments) {
 			if formats := executor.wholeRunFormats(offering.ID); len(formats) > 0 {
-				for _, format := range formats {
-					if !slices.Contains(skipped, format) {
-						skipped = append(skipped, format)
-					}
-				}
+				passedOver = append(passedOver, skippedOffering{offering: offering, binding: binding, formats: formats})
 				continue
 			}
 		}
-		return selectedOffering{offering: offering, binding: binding}, nil, true
+		refusal, err := executor.modelRefusal(ctx, owner, offering, binding, processing, arguments, fixed)
+		if err != nil {
+			return bindResult{}, err
+		}
+		if refusal != nil {
+			result.refused = refusal
+			continue
+		}
+		result.chosen, result.found = selectedOffering{offering: offering, binding: binding}, true
+		return result, nil
 	}
-	return selectedOffering{}, skipped, false
+	// Nothing runs: the formats the passed-over Offerings deliver are named only
+	// when the kernel's check accepts the model for them.
+	for _, passed := range passedOver {
+		if len(passed.formats) == 0 {
+			continue
+		}
+		refusal, err := executor.modelRefusal(ctx, owner, passed.offering, passed.binding, processing, arguments, passed.fixed)
+		if err != nil {
+			return bindResult{}, err
+		}
+		if refusal != nil {
+			result.refused = refusal
+			continue
+		}
+		for _, format := range passed.formats {
+			if !slices.Contains(result.skipped, format) {
+				result.skipped = append(result.skipped, format)
+			}
+		}
+	}
+	return result, nil
+}
+
+func nonEmpty(value string) []string {
+	if value == "" {
+		return nil
+	}
+	return []string{value}
+}
+
+// modelRefusal runs the kernel's read-only input check on the call the
+// Offering would receive: the bound source and, when it declares the delivery
+// format argument's parameter, that format (its fixed value when it fixes one).
+// It returns the check's refusal only when the model itself is refused
+// (invalid, unsupported or over a limit); a gateway without the check, a call
+// naming no format and any other failure return nil, and a canceled or expired
+// context is the error.
+func (executor *Executor) modelRefusal(
+	ctx context.Context, owner generation.OwnerID, offering generation.Offering, binding generation.ModelSourceBinding,
+	processing *catalog.ChatToolProcessingSchema, arguments map[string]json.RawMessage, fixedFormat string,
+) (*generation.Error, error) {
+	validator, validates := executor.gateway.(offeringInputValidator)
+	requested := rawString(arguments[processing.DeliveryFormatArgument])
+	if !validates || processing.DeliveryFormatArgument == "" || requested == "" {
+		return nil, nil
+	}
+	input := map[string]any{binding.Parameter: binding.Value}
+	if parameterName := processing.ParameterArguments[processing.DeliveryFormatArgument]; parameterName != "" &&
+		acceptsDeliveryFormat(offering, processing, arguments) && !executor.wholeRunProvides(offering.ID, processing, arguments) {
+		input[parameterName] = requested
+		if fixedFormat != "" {
+			input[parameterName] = fixedFormat
+		}
+	}
+	encoded, err := json.Marshal(input)
+	if err != nil {
+		return nil, nil
+	}
+	err = validator.ValidateOfferingInput(ctx, owner, offering.ID, offering.Revision, encoded)
+	if err == nil {
+		return nil, nil
+	}
+	if errors.Is(err, context.Canceled) || errors.Is(err, context.DeadlineExceeded) {
+		return nil, err
+	}
+	var refusal *generation.Error
+	if errors.As(err, &refusal) {
+		switch refusal.Code {
+		case generation.ErrInvalidModelInput, generation.ErrUnsupportedModelInput, generation.ErrModelInputLimit:
+			return refusal, nil
+		}
+	}
+	return nil, nil
 }
 
 // acceptsDeliveryFormat reports that the Offering declares the parameter the
@@ -987,8 +1093,14 @@ func (executor *Executor) executeProcessing(
 		}
 	}
 	var skippedFormats []string
+	var kernelRefusal *generation.Error
 	if !found && choice == nil {
-		chosen, skippedFormats, found = executor.bindableOffering(capability, source, asset, processing, arguments)
+		bound, err := executor.bindableOffering(ctx, owner, capability, source, asset, processing, arguments)
+		if err != nil {
+			return chat.ToolResult{NoSubmission: true}, err
+		}
+		chosen, skippedFormats, found = bound.chosen, bound.skipped, bound.found
+		kernelRefusal = bound.refused
 	}
 	if found && !allFormats {
 		allFormats = executor.wholeRunProvides(chosen.offering.ID, processing, arguments)
@@ -999,6 +1111,14 @@ func (executor *Executor) executeProcessing(
 			return executor.reject(command, executor.fillText(command, messages.FormatUnavailable,
 				"{format}", rawString(arguments[processing.DeliveryFormatArgument]),
 				"{formats}", strings.Join(skippedFormats, ", ")))
+		}
+		if kernelRefusal != nil {
+			// Every service that takes the model was refused by the kernel's
+			// check (#1060): tell the person why, not a question about
+			// another model or a list of formats nothing can deliver.
+			if result, refusedInput := executor.inputRefusal(command, kernelRefusal); refusedInput {
+				return result, nil
+			}
 		}
 		available, expired := false, false
 		for _, offering := range executor.gateway.Offerings(capability) {

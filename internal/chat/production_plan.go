@@ -729,14 +729,17 @@ func (policy *ProductionPlanPolicy) quoteStep(command ToolCommand, capability, p
 	profile, recommended := policy.purposeRecommendation(command, capability, domain)
 	lock := policy.planModelLock(command, capability, domain)
 	// The mask tests apply to a tool that binds the frozen mask; one that
-	// ignores it runs on any model (#1104).
-	var fits, supportsMask func(generation.Offering) bool
+	// ignores it runs on any model (#1104). The execution passes the frozen
+	// mask's test as Fits and SupportsMask alike, so the recommendation and the
+	// default layer filter by the same one; a step that binds no mask (a
+	// text-to-image or background-removal step naming no tool, which
+	// create_concept_sketch or the background tool runs without the mask) skips
+	// no recommended model for lacking a mask parameter (#1115).
+	var supportsMask func(generation.Offering) bool
 	if toolBindsMask {
-		fits = planStepFits(command, domain)
-		// The execution passes the frozen mask's test as SupportsMask too, which
-		// is what the default layer filters by (#1104).
 		supportsMask = planStepMaskBinding(command, domain, capability, toolNamed)
 	}
+	fits := supportsMask
 	request := ModelRequest{
 		Candidates:   candidates,
 		Lock:         lock,

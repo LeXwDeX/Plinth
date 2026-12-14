@@ -37,12 +37,14 @@ func TestFreeProcessingKeepsRequestedTargetFormat(t *testing.T) {
 			// Only the free local converters are in play (the service converters
 			// are off), and no route passes the kernel's input check, so only
 			// the ordinary Offering order is left (#1048 keeps it from choosing
-			// a converter fixed to another format).
+			// a converter fixed to another format). The check fails for a reason
+			// that is not the model's (#1060 skips an Offering only for a
+			// refused model), so the ordinary order still decides.
 			h.gateway.parameterFixture = func(offering generation.Offering) generation.Offering {
 				offering.Enabled = offering.Enabled && strings.HasPrefix(string(offering.ID), "local/")
 				return offering
 			}
-			gateway := &validatingGateway{processingGateway: h.gateway, refuse: map[generation.OfferingID]bool{}}
+			gateway := &validatingGateway{processingGateway: h.gateway, refuse: map[generation.OfferingID]bool{}, code: generation.ErrInvalidInput}
 			for _, offering := range h.gateway.Offerings("format-conversion") {
 				gateway.refuse[offering.ID] = true
 			}
@@ -87,7 +89,10 @@ func TestFreeProcessingKeepsRequestedTargetFormat(t *testing.T) {
 // gateway; refused Offerings fail it as an untrusted or oversized source would.
 type validatingGateway struct {
 	*processingGateway
-	refuse    map[generation.OfferingID]bool
+	refuse map[generation.OfferingID]bool
+	// code is what a refused Offering fails with; unset it is a refused model
+	// (ErrUnsupportedModelInput).
+	code      generation.ErrorCode
 	validated []generation.OfferingID
 }
 
@@ -98,7 +103,11 @@ func (g *validatingGateway) ValidateOfferingInput(_ context.Context, _ generatio
 		return &generation.Error{Code: generation.ErrInvalidInput, Detail: "source missing"}
 	}
 	if g.refuse[offering] {
-		return &generation.Error{Code: generation.ErrUnsupportedModelInput, Detail: "refused"}
+		code := g.code
+		if code == "" {
+			code = generation.ErrUnsupportedModelInput
+		}
+		return &generation.Error{Code: code, Detail: "refused"}
 	}
 	return nil
 }
@@ -116,7 +125,9 @@ func TestConvertModelFormatFollowsTheCoverageRouteOrder(t *testing.T) {
 		{"trusted generated model", nil, "local/generated-glb/to-gltf", []generation.OfferingID{"local/generated-glb/to-gltf"}},
 		{"refused by the generated route", []generation.OfferingID{"local/generated-glb/to-gltf"}, "local/static-glb/to-gltf",
 			[]generation.OfferingID{"local/generated-glb/to-gltf", "local/static-glb/to-gltf"}},
-		{"refused by every route", []generation.OfferingID{"local/generated-glb/to-gltf", "local/static-glb/to-gltf"}, "local/static-glb/to-gltf",
+		// The ordinary order does not pick a route the kernel refused for this
+		// model again (#1060): nothing is submitted.
+		{"refused by every route", []generation.OfferingID{"local/generated-glb/to-gltf", "local/static-glb/to-gltf"}, "",
 			[]generation.OfferingID{"local/generated-glb/to-gltf", "local/static-glb/to-gltf"}},
 	} {
 		t.Run(test.name, func(t *testing.T) {
@@ -140,6 +151,12 @@ func TestConvertModelFormatFollowsTheCoverageRouteOrder(t *testing.T) {
 				t.Fatal(err)
 			}
 			result, _ := h.run("convert_model_format", `{"source_task_id":"model-1","format":"gltf"}`)
+			if test.want == "" {
+				if !result.NoSubmission || len(h.gateway.frozen) != 0 || h.gateway.submitCount != 0 {
+					t.Fatalf("a refused route was submitted: %+v frozen=%+v", result, h.gateway.frozen)
+				}
+				return
+			}
 			if result.NoSubmission || len(h.gateway.frozen) != 1 || h.gateway.frozen[0].OfferingID != test.want || h.frozenInput(0)["source_asset"] != "model-1-glb" {
 				t.Fatalf("route = %+v frozen=%+v; want %s", result, h.gateway.frozen, test.want)
 			}

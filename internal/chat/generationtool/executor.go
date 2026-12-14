@@ -404,8 +404,11 @@ func (executor *Executor) DetachedOperationForCall(ctx context.Context, command 
 // SelectionError 在"人类未选择生成模型"时返回 Schema 声明的失败文案，
 // 否则返回空串。它把模型必选校验前移（AGT-04）：同意门禁之前先做
 // 不需要用户交互就能判定的预检，避免批准被一次注定失败的调用消费。
+// 声明了 model_argument 的工具由会话锁、Agent、用途与默认值决定模型（#810），
+// 工作区选择器的值只是显示值，空选择器不拒绝（#1094）；Execute 对这类工具同样
+// 不读 require_user_model。
 func (executor *Executor) SelectionError(command chat.ToolCommand) string {
-	if activeHarness(command) {
+	if activeHarness(command) || command.Tool.ModelArgument != "" {
 		return ""
 	}
 	if executor.userModel(command) == "" && command.Tool.RequireUserModel && !executor.fallbackModelAllowed(command) {
