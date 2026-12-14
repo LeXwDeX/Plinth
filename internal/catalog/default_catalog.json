@@ -1,7 +1,7 @@
 {
   "version": 1,
   "application": {
-    "revision": "2026-12-14.1170.1",
+    "revision": "2026-12-14.1074.1",
     "terminology": {
       "user_facing": [
         {
@@ -12238,12 +12238,12 @@
               ]
             },
             "parameter_overrides": {
-              "meshy/nano-banana-pro/text-to-image": {"aspect_ratio": "1:1", "pose_mode": "a-pose", "remove_background": true},
-              "meshy/nano-banana-2/text-to-image": {"aspect_ratio": "1:1", "pose_mode": "a-pose", "remove_background": true}
+              "meshy/nano-banana-pro/text-to-image": {"aspect_ratio": "3:4", "pose_mode": "a-pose", "remove_background": true},
+              "meshy/nano-banana-2/text-to-image": {"aspect_ratio": "3:4", "pose_mode": "a-pose", "remove_background": true}
             },
             "resolution_unverified_offerings": ["meshy/nano-banana-pro/text-to-image"],
             "requirements": {
-              "aspect_ratio": "1:1",
+              "aspect_ratio": "3:4",
               "minimum_short_edge": 1024,
               "background": "solid_or_transparent",
               "subjects": "single",

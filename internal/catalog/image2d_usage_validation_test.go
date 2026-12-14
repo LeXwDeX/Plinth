@@ -75,6 +75,44 @@ func TestShippedImage2DUsageDeclaresFivePurposes(t *testing.T) {
 	}
 }
 
+// #1074: Meshy documents that a Nano Banana text-to-image with pose_mode always
+// comes out 3:4 and ignores aspect_ratio, so the 3D input purpose declares 3:4
+// (overrides and requirement) with the A-pose kept, not a square it cannot get.
+func TestShippedImage2DModel3DInputDeclaresThePosedFrame(t *testing.T) {
+	product, err := catalog.LoadDefault()
+	if err != nil {
+		t.Fatal(err)
+	}
+	var input catalog.ChatImage2DUsageProfile
+	for _, profile := range product.Application().Chat.Image2DUsage.Profiles {
+		if profile.ID == "model3d_input" {
+			input = profile
+		}
+	}
+	if input.ID == "" {
+		t.Fatal("model3d_input is not declared")
+	}
+	if input.Requirements.AspectRatio != "3:4" || input.Requirements.Pose != "a-pose" {
+		t.Fatalf("model3d_input requirements = %+v, want aspect_ratio 3:4 and pose a-pose", input.Requirements)
+	}
+	ids := input.RecommendedOfferings["text-to-image"]
+	if len(ids) != 2 {
+		t.Fatalf("model3d_input text-to-image recommendations = %v", ids)
+	}
+	for _, id := range ids {
+		overrides := map[string]string{}
+		for name, raw := range input.ParameterOverrides[id] {
+			var value string
+			if json.Unmarshal(raw, &value) == nil {
+				overrides[name] = value
+			}
+		}
+		if overrides["aspect_ratio"] != "3:4" || overrides["pose_mode"] != "a-pose" {
+			t.Fatalf("model3d_input override for %s = %v, want aspect_ratio 3:4 and pose_mode a-pose", id, overrides)
+		}
+	}
+}
+
 // #239 review: every purpose's frame requirement must be the frame its
 // recommended Offerings actually freeze. The illustration purpose once required
 // 2:3 while its first recommendation froze 3:4, so the brief and the generated
@@ -246,6 +284,24 @@ func TestImage2DUsageValidationRefusesUnsafeDeclarations(t *testing.T) {
 		{"a frame requirement only the default misses", func(chat map[string]any, _ map[string]any) {
 			delete(profile(chat, 0)["parameter_overrides"].(map[string]any),
 				"meshy/nano-banana-pro/text-to-image")
+		}, "画幅"},
+		{"3D input requirement back to a square the posed overrides do not freeze", func(chat map[string]any, _ map[string]any) {
+			// #1074: a Nano Banana text-to-image with pose_mode is always 3:4, so a
+			// 1:1 requirement would describe a frame the 3D input never has.
+			for index := range profiles(chat) {
+				if profile(chat, index)["id"] == "model3d_input" {
+					requirements(chat, index)["aspect_ratio"] = "1:1"
+				}
+			}
+		}, "画幅"},
+		{"3D input override back to a square the requirement does not describe", func(chat map[string]any, _ map[string]any) {
+			for index := range profiles(chat) {
+				if profile(chat, index)["id"] != "model3d_input" {
+					continue
+				}
+				overrides := profile(chat, index)["parameter_overrides"].(map[string]any)
+				overrides["meshy/nano-banana-2/text-to-image"].(map[string]any)["aspect_ratio"] = "1:1"
+			}
 		}, "画幅"},
 		{"a missing requirement translation", func(chat map[string]any, document map[string]any) {
 			localization := document["application"].(map[string]any)["localization"].(map[string]any)
