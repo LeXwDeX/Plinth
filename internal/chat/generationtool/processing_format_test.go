@@ -155,6 +155,11 @@ func TestConvertModelFormatFollowsTheCoverageRouteOrder(t *testing.T) {
 				if !result.NoSubmission || len(h.gateway.frozen) != 0 || h.gateway.submitCount != 0 {
 					t.Fatalf("a refused route was submitted: %+v frozen=%+v", result, h.gateway.frozen)
 				}
+				// The routes are checked first, in Schema order; the ordinary
+				// order's own checks (#1060) follow them.
+				if len(gateway.validated) < len(test.checks) || !slices.Equal(gateway.validated[:len(test.checks)], test.checks) {
+					t.Fatalf("validated %v; want the routes %v first", gateway.validated, test.checks)
+				}
 				return
 			}
 			if result.NoSubmission || len(h.gateway.frozen) != 1 || h.gateway.frozen[0].OfferingID != test.want || h.frozenInput(0)["source_asset"] != "model-1-glb" {

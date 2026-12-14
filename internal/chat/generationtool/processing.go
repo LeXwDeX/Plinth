@@ -509,7 +509,9 @@ type skippedOffering struct {
 // Offering it refuses for this model (its size limit, an untrusted source) is
 // skipped, so a paid service is never picked only to be refused after a source
 // confirmation, and the formats listed are only ones that can run. refused is
-// the last such refusal, the reason to tell when nothing is left; only a
+// the last such refusal of an Offering that would deliver the requested
+// format (a passed-over one's only when there is none), the reason to tell
+// when nothing is left; only a
 // model-input refusal counts, any other check failure keeps the Offering, as
 // the check here is an approximation of the frozen input.
 func (executor *Executor) bindableOffering(
@@ -572,7 +574,12 @@ func (executor *Executor) bindableOffering(
 			return bindResult{}, err
 		}
 		if refusal != nil {
-			result.refused = refusal
+			// The refusal of an Offering that would deliver the requested
+			// format is the one to tell; a converter fixed to another format
+			// only speaks when no such Offering was refused.
+			if result.refused == nil {
+				result.refused = refusal
+			}
 			continue
 		}
 		for _, format := range passed.formats {
