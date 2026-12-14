@@ -293,9 +293,10 @@ export interface ChatBrowserClient {
   listSessionPage(query: { search: string; cursor?: string; limit: number; excludeSession?: string }, signal?: AbortSignal): Promise<{ sessions: ChatSession[]; nextCursor: string; total: number; unreadSessions?: number }>;
   /**
    * #1174: tell the server the session was opened now, so its unread marker is cleared on every device. A server
-   * that declares no route for it keeps no read state and this does nothing.
+   * that declares no route for it keeps no read state and this does nothing. `keepalive` lets the report sent while
+   * the page is going away (closed or reloaded) outlive it.
    */
-  markSessionViewed(sessionID: string): Promise<void>;
+  markSessionViewed(sessionID: string, options?: { keepalive?: boolean }): Promise<void>;
   /**
    * #645: `lastTurn`, when given, names the messages of the last turn still to delete (this one included); the
    * server deletes only while they are exactly its last turn and answers 409 otherwise.
@@ -1286,10 +1287,10 @@ export function createChatBrowserClient(
         unreadSessions: typeof payload.unread_sessions === 'number' && payload.unread_sessions > 0 ? payload.unread_sessions : 0,
       };
     },
-    async markSessionViewed(sessionID) {
+    async markSessionViewed(sessionID, options) {
       const template = schema.runtime.http.routes.chat_session_viewed;
       if (!template) return;
-      const response = await fetcher(route(template, { sessionID }), { method: 'POST' });
+      const response = await fetcher(route(template, { sessionID }), { method: 'POST', ...(options?.keepalive ? { keepalive: true } : {}) });
       // A session deleted meanwhile has nothing left to mark.
       if (response.ok || response.status === 404) return;
       throw new ChatBrowserError(schema.chat.presentation.messages.internal_error, response.status);

@@ -72,6 +72,9 @@ describe('session menu read state (#1174)', () => {
     mount();
     const dot = await screen.findByTestId('studio-session-menu-unread');
     expect(dot.getAttribute('aria-label')).toBe('其他会话有未查看的新进展');
+    // The trigger's own aria-label is its name, so the dot reaches assistive technology as its description.
+    expect(screen.getByTestId('studio-session-menu').getAttribute('aria-describedby')).toBe(dot.id);
+    expect(dot.id).toBeTruthy();
     // The read leaves the shown session out, so a finished task of it never lights the dot.
     expect(fake.listSessionPage).toHaveBeenCalledWith(expect.objectContaining({ excludeSession: 'a', limit: 1 }));
   });
@@ -80,6 +83,19 @@ describe('session menu read state (#1174)', () => {
     mount();
     await waitFor(() => expect(fake.listSessionPage).toHaveBeenCalled());
     expect(triggerDot()).toBeNull();
+    expect(screen.getByTestId('studio-session-menu').hasAttribute('aria-describedby')).toBe(false);
+  });
+
+  it('reports the shown session viewed with a keepalive request when the page goes away', async () => {
+    mount();
+    await waitFor(() => expect(fake.markSessionViewed).toHaveBeenCalledTimes(1));
+    act(() => { window.dispatchEvent(new Event('pagehide')); });
+    expect(fake.markSessionViewed).toHaveBeenLastCalledWith('a', { keepalive: true });
+    // After a switch the listener reports the new session, not the one left.
+    act(() => useChatStore.getState().setActiveSession('b'));
+    await waitFor(() => expect(fake.markSessionViewed.mock.calls.map((call) => call[0])).toEqual(['a', 'a', 'a', 'b']));
+    act(() => { window.dispatchEvent(new Event('pagehide')); });
+    expect(fake.markSessionViewed).toHaveBeenLastCalledWith('b', { keepalive: true });
   });
 
   it('marks the shown session viewed on opening it and again on leaving it, then reads the dot again', async () => {

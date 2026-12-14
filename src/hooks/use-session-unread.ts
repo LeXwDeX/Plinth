@@ -57,6 +57,15 @@ export function useOtherSessionsUnread(): number {
     return () => { void markViewed(activeSessionId); };
   }, [activeSessionId, markViewed, markViewedAndRefresh]);
 
+  // Closing or reloading the page also leaves the session, but runs no effect cleanup: report it on pagehide with a
+  // keepalive request, so an approval request that arrived while the session was shown does not turn into a marker.
+  useEffect(() => {
+    if (!activeSessionId || typeof window === 'undefined') return;
+    const onPageHide = () => { void chat.markSessionViewed(activeSessionId, { keepalive: true }).catch(() => undefined); };
+    window.addEventListener('pagehide', onPageHide);
+    return () => window.removeEventListener('pagehide', onPageHide);
+  }, [activeSessionId, chat]);
+
   // A task of the shown session reaching a terminal state is seen as it happens.
   const finished = useWorkspaceStore((state) => activeSessionId === null
     ? 0

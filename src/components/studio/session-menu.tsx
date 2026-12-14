@@ -1,6 +1,6 @@
 'use client';
 
-import { Fragment, useEffect, useMemo, useRef, useState } from 'react';
+import { Fragment, useEffect, useId, useMemo, useRef, useState } from 'react';
 import { useSWRConfig } from 'swr';
 import useSWRInfinite from 'swr/infinite';
 import { Popover } from '@base-ui/react/popover';
@@ -521,6 +521,8 @@ export function SessionMenu() {
   const [open, setOpen] = useState(false);
   const layer = useAnchoredPositioner();
   const othersUnread = useOtherSessionsUnread();
+  // The trigger's own aria-label names the button, so the dot reaches assistive technology as its description.
+  const othersUnreadId = useId();
 
   // The active session may not be among the loaded pages (or the store): read it by id so the title shows.
   const missing = activeSessionId !== null && !session;
@@ -545,12 +547,14 @@ export function SessionMenu() {
         <HintTooltip name={schemaText(schema, 'ui.studio.session.menu_label')} className="shrink-0">
           <Popover.Trigger
             aria-label={schemaText(schema, 'ui.studio.session.menu_label')}
+            aria-describedby={othersUnread > 0 ? othersUnreadId : undefined}
             data-testid="studio-session-menu"
             className="relative flex size-7 items-center justify-center rounded-md text-muted-foreground transition-colors hover:bg-muted hover:text-foreground focus-visible:outline-2 focus-visible:outline-ring data-popup-open:bg-primary/15 data-popup-open:text-primary"
           >
             <ChevronDown aria-hidden className="size-3.5" />
             {othersUnread > 0 ? (
               <span
+                id={othersUnreadId}
                 role="img"
                 aria-label={schemaText(schema, 'ui.studio.session.unread_elsewhere')}
                 data-testid="studio-session-menu-unread"

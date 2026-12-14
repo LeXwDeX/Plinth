@@ -63,6 +63,20 @@ describe('ChatBrowserClient session read state (#1174)', () => {
     await expect(client.markSessionViewed('s1')).rejects.toMatchObject({ status: 500 });
   });
 
+  it('asks for a keepalive request only when told the page is going away', async () => {
+    const schema = schemaFixture();
+    const inits: (RequestInit | undefined)[] = [];
+    const client = createChatBrowserClient(schema, {
+      fetcher: async (_input, init) => {
+        inits.push(init);
+        return new Response(null, { status: 204 });
+      },
+    });
+    await client.markSessionViewed('s1', { keepalive: true });
+    await client.markSessionViewed('s1');
+    expect(inits.map((init) => init?.keepalive)).toEqual([true, undefined]);
+  });
+
   it('does nothing when the server declares no viewed route', async () => {
     const schema = schemaFixture();
     delete schema.runtime.http.routes.chat_session_viewed;
