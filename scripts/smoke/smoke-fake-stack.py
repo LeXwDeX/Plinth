@@ -10438,6 +10438,21 @@ class _RssSampler:
         self._thread.join()
 
 
+def _im_send_counted(api, session, body, baseline, seconds=45):
+    """_send_chat for a turn whose outcome is read as "more than before": `baseline()` is taken again right before each
+    attempt, so a previous turn that was still running (409) and finishes during the wait is in the baseline instead of
+    being mistaken for this turn's reply or receipt. Returns (status, payload, the baseline of the accepted attempt)."""
+    end = time.time() + seconds
+    status, payload, counted = 0, {}, baseline()
+    while time.time() < end:
+        counted = baseline()
+        status, payload = api.json("POST", f"/api/chat/sessions/{session}/messages", body)
+        if status != 409:
+            break
+        time.sleep(0.5)
+    return status, payload, counted
+
+
 def _im_render(api, work, session, model, extra="", seconds=90):
     """One render_model_views turn through the Agent (the fake model issues the call). Returns (tool message, seconds).
 
@@ -10445,12 +10460,12 @@ def _im_render(api, work, session, model, extra="", seconds=90):
     plus the fake model's one call, #1079), not to the end of the turn: the closing reply of the turn is not render time.
     The turn is still waited out to its reply so the next send meets an idle session."""
     marker = '[[fake:tool:render_model_views {"model":"%s","views":["front"]%s}]]' % (model, extra)
-    before = len(_tool_message_contents(work, IMPORT_STACK, session, "render_model_views"))
-    replies = assistant_reply_count(api, session)
-    # The shared session may still be finishing the previous turn (409): _send_chat waits that out, and the clock
-    # starts once the send is accepted so the wait is not counted as render time.
-    status, _ = _send_chat(api, session, {"content": "render it " + marker, "creative_domain": "model-3d",
-                                          "ai_model": TEXT_TO_3D})
+    # The shared session may still be finishing the previous turn (409): the send waits that out with the counts taken
+    # per attempt, and the clock starts once the send is accepted so the wait is not counted as render time.
+    status, _, (before, replies) = _im_send_counted(
+        api, session, {"content": "render it " + marker, "creative_domain": "model-3d", "ai_model": TEXT_TO_3D},
+        lambda: (len(_tool_message_contents(work, IMPORT_STACK, session, "render_model_views")),
+                 assistant_reply_count(api, session)))
     started = time.time()
     end = started + seconds
     receipt_at = None
@@ -10749,9 +10764,10 @@ def _im_hundred_mib(api, work, offerings, messages, session, stack_pid):
                                               prepared.get("detail", "")) and "10.48 MB" in prepared.get("detail", ""), f"{status} {prepared.get('detail')}")
     marker = '[[fake:tool:retexture_model {"offering_id":"%s","source_task_id":"%s","prompt":"x","reference_handles":["@img1"]}]]' % (HYPER3D_TEXTURE, task["id"])
     agent = session
-    replies = assistant_reply_count(api, agent)
-    _send_chat(api, agent, {"content": "texture it " + marker, "creative_domain": "model-3d", "ai_model": TEXT_TO_3D,
-                            "image_urls": [f"/api/v1/assets/{pic}"]})
+    _status, _payload, replies = _im_send_counted(
+        api, agent, {"content": "texture it " + marker, "creative_domain": "model-3d", "ai_model": TEXT_TO_3D,
+                     "image_urls": [f"/api/v1/assets/{pic}"]},
+        lambda: assistant_reply_count(api, agent))
     end = time.time() + 60
     while time.time() < end and assistant_reply_count(api, agent) <= replies:
         time.sleep(0.3)
