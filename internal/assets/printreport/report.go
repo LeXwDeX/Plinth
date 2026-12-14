@@ -108,8 +108,9 @@ func CheckJSONBounds(raw []byte) error {
 
 // CheckJSONBoundsWith is CheckJSONBounds with a wider depth and field budget,
 // for a wire body that merely contains a report (#1078): syntax, duplicate
-// keys and the byte budget stay enforced, and the report subtree is still
-// checked with the default budget.
+// keys and the byte budget stay enforced. It does not locate or bound the
+// report inside the body: the caller must still run CheckJSONBounds on each
+// report subtree it projects.
 func CheckJSONBoundsWith(raw []byte, limits Limits) error {
 	if limits.MaxDepth <= 0 {
 		limits.MaxDepth = MaxDepth
