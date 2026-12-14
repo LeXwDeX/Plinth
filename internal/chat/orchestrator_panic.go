@@ -59,8 +59,9 @@ func (orchestrator *Orchestrator) turnPanicked(assistantMessageID string) bool {
 
 // failPanickedTurn ends a turn whose processing panicked outside the turn's
 // own recovery (#665): the reply gets the Schema's error text with its error
-// ID and the stream its done event, and the stream and the turn end as
-// failed. Every step is best effort; what cannot be written is logged.
+// ID, and the turn and the stream end as failed with the stream's one done
+// event in the ending transaction (#1092). Every step is best effort; what
+// cannot be written is logged.
 func (orchestrator *Orchestrator) failPanickedTurn(ctx context.Context, command ProcessTurn) {
 	// It runs in a recovery itself: whatever panicked may panic here again.
 	defer orchestrator.recoverGoroutine("panicked-turn-ending", "assistant_message_id", command.AssistantMessageID)
@@ -74,9 +75,7 @@ func (orchestrator *Orchestrator) failPanickedTurn(ctx context.Context, command 
 			break
 		}
 	}
-	err = errors.Join(err,
-		orchestrator.service.FinishStream(ctx, command.SessionID, command.AssistantMessageID, true),
-		orchestrator.service.FinishTurn(ctx, command.AssistantMessageID, true))
+	err = errors.Join(err, orchestrator.endTurn(ctx, command, TurnEndError))
 	if err == nil {
 		// The ending is written: the turn is an ended one now.
 		orchestrator.clearPanicked(command.AssistantMessageID)
@@ -88,13 +87,4 @@ func (orchestrator *Orchestrator) failPanickedTurn(ctx context.Context, command 
 			"error", err,
 		)
 	}
-}
-
-// appendDone appends the done event that closes the turn's stream, best
-// effort (#665): a failure path that cannot write anything else still lets
-// the client stop waiting.
-func (orchestrator *Orchestrator) appendDone(ctx context.Context, sessionID string) {
-	_ = orchestrator.appendEvent(context.WithoutCancel(ctx), sessionID, map[string]any{
-		orchestrator.schema.Stream.EventFields.Type: orchestrator.schema.Stream.EventTypes.Done,
-	})
 }

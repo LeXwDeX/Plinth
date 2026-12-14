@@ -279,12 +279,8 @@ func (orchestrator *Orchestrator) finalizeBackgroundTurnOnce(ctx context.Context
 		}
 	}
 	orchestrator.attachAssistantResults(ctx, command.OwnerID, assistant)
-	if err := orchestrator.service.UpdateMessage(ctx, command.OwnerID, *assistant); err != nil {
-		return err
-	}
-	return orchestrator.appendEvent(ctx, command.SessionID, map[string]any{
-		orchestrator.schema.Stream.EventFields.Type: orchestrator.schema.Stream.EventTypes.Done,
-	})
+	// The done event is the ending's (endTurn, #1092), written after this reply.
+	return orchestrator.service.UpdateMessage(ctx, command.OwnerID, *assistant)
 }
 
 // failureReasonText is the Schema text of a reason the platform named itself

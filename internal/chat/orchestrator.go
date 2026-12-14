@@ -507,14 +507,34 @@ func (orchestrator *Orchestrator) registerActiveTurn(
 ) {
 	orchestrator.activeMu.Lock()
 	defer orchestrator.activeMu.Unlock()
+	// #1092: the session's previous turn ended before this one could start;
+	// only its deferred cleanup is still on its way. Its registration is
+	// replaced here, so whoever waits for it (a session deletion) is released
+	// now: its own unregistering no longer finds the registration.
+	if previous := orchestrator.activeDone[key]; previous != nil {
+		close(previous)
+	}
+	// A stop marker present now was written for the previous turn (CancelTurn
+	// marks only the registered turn); its guarded clearTurnCanceled and
+	// unregisterActiveTurn no longer find it registered, so it is dropped
+	// here or the new turn's consumeTurnCanceled would stop it (#665, #1092).
+	delete(orchestrator.canceledTurn, key)
 	orchestrator.activeCancel[key] = cancel
 	orchestrator.activeDone[key] = make(chan struct{})
 	orchestrator.activeAssistant[key] = assistantMessageID
 }
 
-func (orchestrator *Orchestrator) unregisterActiveTurn(key string) {
+// unregisterActiveTurn drops the registration of the turn, and only of that
+// turn (#1092): the ending transaction frees the session for its next turn
+// before this deferred call of the ended one runs, so the key may already
+// belong to a newer turn, whose registration, stop marker and done channel
+// stay as they are.
+func (orchestrator *Orchestrator) unregisterActiveTurn(key, assistantMessageID string) {
 	orchestrator.activeMu.Lock()
 	defer orchestrator.activeMu.Unlock()
+	if orchestrator.activeAssistant[key] != assistantMessageID {
+		return
+	}
 	delete(orchestrator.activeCancel, key)
 	delete(orchestrator.activeAssistant, key)
 	// #665: the stop marker goes with the registration, under the same lock.
@@ -545,9 +565,14 @@ func (orchestrator *Orchestrator) consumeTurnCanceled(key string) bool {
 
 // clearTurnCanceled 兜底清除取消标记：标记只在活动轮次存在时写入，
 // 轮次结束时再清一次，保证残留标记永远不会毒化下一轮。
-func (orchestrator *Orchestrator) clearTurnCanceled(key string) {
+func (orchestrator *Orchestrator) clearTurnCanceled(key, assistantMessageID string) {
 	orchestrator.activeMu.Lock()
 	defer orchestrator.activeMu.Unlock()
+	// #1092: a newer turn of the session may be registered already; its marker
+	// is not this turn's to clear.
+	if orchestrator.activeAssistant[key] != assistantMessageID {
+		return
+	}
 	delete(orchestrator.canceledTurn, key)
 }
 
@@ -774,8 +799,8 @@ func (orchestrator *Orchestrator) markActiveTurnCanceled(key, assistantMessageID
 }
 
 // finalizeStoppedTurn 把被用户停止的轮次落成可见的停止终态：追加停止
-// 文案、写 done 事件并让 defer 以“未失败”收尾。不标记 failed，
-// 进程停机之外的停止不应把轮次伪装成错误。
+// 文案并让 defer 以“未失败”收尾（done 事件由收尾事务统一写，#1092）。
+// 不标记 failed，进程停机之外的停止不应把轮次伪装成错误。
 //
 // 停止前已成功交付的生成步骤确实运行过（其任务与资产仍在），所以末尾的
 // “本次使用的模型”一行同样要写（uses 是回合检查点里的 ModelUses，#1087）；
@@ -832,24 +857,12 @@ func (orchestrator *Orchestrator) finalizeStoppedTurn(
 	assistant.Content = withModelUsedNote(assistant.Content, modelNote)
 	assistant.ImageURLs = nil
 	assistant.Attachments = nil
-	if err := orchestrator.service.UpdateMessage(
+	// The stream's done event is the ending's (endTurn, #1092): a stop text
+	// that could not be stored leaves the turn for its retry, with no event.
+	return orchestrator.service.UpdateMessage(
 		ctx,
 		command.OwnerID,
 		*assistant,
-	); err != nil {
-		// #665: the stream ends whether or not the stop text was stored, as
-		// a failure's does, or its client would wait for an event that never
-		// comes.
-		orchestrator.appendDone(ctx, command.SessionID)
-		return err
-	}
-	return orchestrator.appendEvent(
-		ctx,
-		command.SessionID,
-		map[string]any{
-			orchestrator.schema.Stream.EventFields.Type: orchestrator.
-				schema.Stream.EventTypes.Done,
-		},
 	)
 }
 
@@ -1055,10 +1068,14 @@ func (orchestrator *Orchestrator) ResumeConsentWait(
 
 // clearWakePending drops the wake token of the key when its turn leaves
 // Process: a token is only for the turn that was running when it was left.
-func (orchestrator *Orchestrator) clearWakePending(key string) {
+// Only this turn's token is dropped (#1092): the session's next turn may be
+// registered before the ended turn's deferred call runs, and its token stays.
+func (orchestrator *Orchestrator) clearWakePending(key, assistantMessageID string) {
 	orchestrator.suspendMu.Lock()
 	defer orchestrator.suspendMu.Unlock()
-	delete(orchestrator.wakePending, key)
+	if orchestrator.wakePending[key] == assistantMessageID {
+		delete(orchestrator.wakePending, key)
+	}
 }
 
 // enqueueForWake 是唤醒路径专用入队：与普通 Enqueue 的去重语义不同。
@@ -1180,26 +1197,15 @@ func (orchestrator *Orchestrator) reject(
 	ctx context.Context,
 	command ProcessTurn,
 ) error {
+	// Whatever the reply read or write does, the turn ends as failed with its
+	// stream and its one done event in the ending transaction (#1092).
 	messages, err := orchestrator.service.ListMessages(
 		ctx,
 		command.OwnerID,
 		command.SessionID,
 	)
 	if err != nil {
-		return errors.Join(
-			err,
-			orchestrator.service.FinishStream(
-				ctx,
-				command.SessionID,
-				command.AssistantMessageID,
-				true,
-			),
-			orchestrator.service.FinishTurn(
-				ctx,
-				command.AssistantMessageID,
-				true,
-			),
-		)
+		return errors.Join(err, orchestrator.endTurn(ctx, command, TurnEndError))
 	}
 	for index := range messages {
 		if messages[index].ID != command.AssistantMessageID {
@@ -1212,33 +1218,10 @@ func (orchestrator *Orchestrator) reject(
 				&messages[index],
 				orchestrator.text(catalog.WithLocale(ctx, command.Options.Locale), orchestrator.schema.Presentation.Messages.AgentBusy),
 			),
-			orchestrator.service.FinishStream(
-				ctx,
-				command.SessionID,
-				command.AssistantMessageID,
-				true,
-			),
-			orchestrator.service.FinishTurn(
-				ctx,
-				command.AssistantMessageID,
-				true,
-			),
+			orchestrator.endTurn(ctx, command, TurnEndError),
 		)
 	}
-	return errors.Join(
-		ErrMessageNotFound,
-		orchestrator.service.FinishStream(
-			ctx,
-			command.SessionID,
-			command.AssistantMessageID,
-			true,
-		),
-		orchestrator.service.FinishTurn(
-			ctx,
-			command.AssistantMessageID,
-			true,
-		),
-	)
+	return errors.Join(ErrMessageNotFound, orchestrator.endTurn(ctx, command, TurnEndError))
 }
 
 func (orchestrator *Orchestrator) Run(ctx context.Context) error {
@@ -1601,9 +1584,9 @@ func (orchestrator *Orchestrator) Process(
 	processCtx, cancelProcess := context.WithCancel(ctx)
 	turnKey := orchestrator.turnKey(command.OwnerID, command.SessionID)
 	orchestrator.registerActiveTurn(turnKey, command.AssistantMessageID, cancelProcess)
-	defer orchestrator.unregisterActiveTurn(turnKey)
-	defer orchestrator.clearWakePending(turnKey)
-	defer orchestrator.clearTurnCanceled(turnKey)
+	defer orchestrator.unregisterActiveTurn(turnKey, command.AssistantMessageID)
+	defer orchestrator.clearWakePending(turnKey, command.AssistantMessageID)
+	defer orchestrator.clearTurnCanceled(turnKey, command.AssistantMessageID)
 	defer cancelProcess()
 	// Check after registering: a deletion that began before the registration
 	// could not interrupt this turn, and one that begins from now on will.
@@ -1628,6 +1611,10 @@ func (orchestrator *Orchestrator) Process(
 	// sends it again (the picture is billed as a generated image); the turn
 	// ends with the inline_image reason and says so.
 	inlineImageReply := false
+	// replyFinal means the reply was stored as the turn's last word: a stop
+	// that arrives after it neither rewrites the reply nor ends the turn as
+	// stopped (#1092).
+	replyFinal := false
 	finalizeStop := func() error {
 		err := orchestrator.finalizeStoppedTurn(ctx, command, &assistant, turn.Checkpoint.ModelUses)
 		if err == nil {
@@ -1664,8 +1651,8 @@ func (orchestrator *Orchestrator) Process(
 			"stage", stage,
 			"error", cause,
 		)
-		// fail ends the stream with its done event also when the failure
-		// text could not be stored.
+		// The ending (endTurn) closes the stream with its done event also
+		// when the failure text could not be stored.
 		return orchestrator.fail(ctx, command.OwnerID, &assistant, orchestrator.agentFailureMessage(ctx, cause))
 	}
 	// endBackgroundFailed ends a turn whose background ending could not be
@@ -1703,8 +1690,8 @@ func (orchestrator *Orchestrator) Process(
 			"assistant_message_id", command.AssistantMessageID,
 			"error", cause,
 		)
-		// fail ends the stream with its done event also when the failure
-		// text could not be stored.
+		// The ending (endTurn) closes the stream with its done event also
+		// when the failure text could not be stored.
 		return orchestrator.fail(ctx, command.OwnerID, &assistant, orchestrator.agentFailureMessage(ctx, cause))
 	}
 	// 进程停机（区别于用户取消：仅 runCtx 被取消）时轮次保持可恢复：
@@ -1720,47 +1707,43 @@ func (orchestrator *Orchestrator) Process(
 		if orchestrator.service.sessionDeleting(command.OwnerID, command.SessionID) {
 			return
 		}
-		requested, err := orchestrator.service.TurnStopRequested(
-			context.WithoutCancel(ctx), command.OwnerID, command.SessionID, command.AssistantMessageID)
-		if err != nil {
-			processErr = errors.Join(processErr, err)
-			return
-		}
-		if requested && !stopFinalized && !backgroundFinalized {
-			if err := finalizeStop(); err != nil {
+		// A stop only matters to a turn whose ending is not settled yet: once
+		// the reply is final, the stop finalized or the turn handed to the
+		// background, a failed read of the stop must not keep the turn and its
+		// stream open without done (#1092).
+		if !stopFinalized && !backgroundFinalized && !replyFinal {
+			requested, err := orchestrator.service.TurnStopRequested(
+				context.WithoutCancel(ctx), command.OwnerID, command.SessionID, command.AssistantMessageID)
+			if err != nil {
 				processErr = errors.Join(processErr, err)
 				return
+			}
+			if requested {
+				if err := finalizeStop(); err != nil {
+					processErr = errors.Join(processErr, err)
+					return
+				}
 			}
 		}
 		finishCtx := context.WithoutCancel(ctx)
 		failedTurn := failed || processErr != nil
-		finishErr := errors.Join(
-			orchestrator.service.FinishStream(
-				finishCtx,
-				command.SessionID,
-				command.AssistantMessageID,
-				failedTurn,
-			),
-			orchestrator.service.FinishTurnWithReason(
-				finishCtx,
-				command.AssistantMessageID,
-				orchestrator.turnEndReason(finishCtx, command, assistant, turnOutcome{
-					failed:      failedTurn,
-					background:  backgroundFinalized,
-					stopped:     stopFinalized,
-					empty:       emptyReply,
-					inlineImage: inlineImageReply,
-				}),
-			),
-		)
-		if err := finishErr; processErr == nil && err != nil {
-			processErr = err
-		}
+		reason := orchestrator.turnEndReason(finishCtx, command, assistant, turnOutcome{
+			failed:      failedTurn,
+			background:  backgroundFinalized,
+			stopped:     stopFinalized,
+			empty:       emptyReply,
+			inlineImage: inlineImageReply,
+		})
 		// #645: the cards of an earlier reply the Agent did not map this
-		// turn's typed message to are no longer open.
+		// turn's typed message to are no longer open. #1092: this and the end
+		// reason come first, so the ending transaction is the last write of
+		// the turn and frees the session in the same commit that says done.
 		if err := orchestrator.service.SupersedeStaleChoices(finishCtx, turn); err != nil && orchestrator.logger != nil {
 			orchestrator.logger.Warn("收尾时失效旧选项卡失败", "session_id", command.SessionID,
 				"assistant_message_id", command.AssistantMessageID, "error", err)
+		}
+		if err := orchestrator.endTurn(finishCtx, command, reason); processErr == nil && err != nil {
+			processErr = err
 		}
 	}()
 	// #665: a panic in the turn (a tool, an executor, the request builder) is
@@ -1976,7 +1959,6 @@ func (orchestrator *Orchestrator) Process(
 				return nil
 			}
 			failed = true
-			orchestrator.appendDone(ctx, command.SessionID)
 			return err
 		}
 	}
@@ -2185,13 +2167,12 @@ func (orchestrator *Orchestrator) Process(
 				return nil
 			}
 			failed = true
-			orchestrator.appendDone(ctx, command.SessionID)
 			return err
 		}
 		// #665: a wake token left before this round's tools run came from a
 		// decision on another card; the round's own consent request comes
 		// from these tools, so only a decision after it may wake its wait.
-		orchestrator.clearWakePending(turnKey)
+		orchestrator.clearWakePending(turnKey, command.AssistantMessageID)
 		results := turnResults(assistant, boundTasks)
 		// Tool pictures share the request's vision budget (#247): the base
 		// request's pictures spend first, and every round of this turn keeps
@@ -2400,7 +2381,6 @@ func (orchestrator *Orchestrator) Process(
 				return nil
 			}
 			failed = true
-			orchestrator.appendDone(ctx, command.SessionID)
 			return err
 		}
 		completion = next
@@ -2488,20 +2468,11 @@ func (orchestrator *Orchestrator) Process(
 		assistant,
 	); err != nil {
 		failed = true
-		orchestrator.appendDone(ctx, command.SessionID)
 		return err
 	}
-	if err := orchestrator.appendEvent(
-		context.WithoutCancel(ctx),
-		command.SessionID,
-		map[string]any{
-			orchestrator.schema.Stream.EventFields.Type: orchestrator.
-				schema.Stream.EventTypes.Done,
-		},
-	); err != nil {
-		failed = true
-		return err
-	}
+	// The reply is stored; the done event comes with the turn's ending
+	// (#1092), after which a stop is too late to change anything.
+	replyFinal = true
 	return nil
 }
 
@@ -3285,9 +3256,8 @@ func (orchestrator *Orchestrator) fail(
 		ownerID,
 		*assistant,
 	)
-	// #665: the stream ends whether or not the failure text was stored, or
-	// its client would wait for an event that never comes.
-	orchestrator.appendDone(ctx, assistant.SessionID)
+	// The stream's done event comes with the turn's ending, whether or not the
+	// failure text was stored (#665, #1092).
 	return err
 }
 

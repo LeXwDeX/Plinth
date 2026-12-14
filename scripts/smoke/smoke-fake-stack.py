@@ -4760,7 +4760,13 @@ def _quality_answer(api, session, card, purpose, domain, model):
     body = {"content": "按默认选项继续。", "choiceAnswer": {"choice_id": card["id"], "option_id": pick["id"]},
             "creative_domain": domain, "ai_model": model}
     # The locks of a quality case are written by _quality_bind_session alone (see _quality_send).
+    # A card answer is a send: while the turn that asked is still ending it is refused (409), like _quality_send
+    # waits out; since #1092 done is written by the ending transaction, so this is a safety net, not the normal path.
+    end = time.time() + 30
     status, _ = api.json("POST", f"/api/chat/sessions/{session}/messages", body, picker_lock=False)
+    while status == 409 and time.time() < end:
+        time.sleep(0.5)
+        status, _ = api.json("POST", f"/api/chat/sessions/{session}/messages", body, picker_lock=False)
     return status in (200, 201, 202)
 
 
@@ -4898,19 +4904,12 @@ def _quality_promote_first_image(api, project_id, request, step, session):
     return True
 
 
-def _quality_compact(api, session, timeout=15):
-    """The manual compaction of the session's context. The chat stream's done
-    event is published a moment before the turn row is stored as finished, so a
-    request right after it can still meet "the reply is still running" (409);
-    that is the one answer worth waiting out, like _quality_send does for the
-    next message. Every other answer (200, or 422 while there is nothing older
-    to summarise) is returned as it is."""
-    end = time.time() + timeout
-    status, body = api.json("POST", f"/api/v1/chat/sessions/{session}/context/compaction")
-    while status == 409 and time.time() < end:
-        time.sleep(0.2)
-        status, body = api.json("POST", f"/api/v1/chat/sessions/{session}/context/compaction")
-    return status, body
+def _quality_compact(api, session):
+    """The manual compaction of the session's context, answered as it is: since #1092 the done event is written by
+    the transaction that ends the turn, so a request right after it no longer meets "the reply is still running"
+    (409), and a 409 here is a real defect. 200, or 422 while there is nothing older to summarise, are the usual
+    answers."""
+    return api.json("POST", f"/api/v1/chat/sessions/{session}/context/compaction")
 
 
 def _quality_feedback(api, session, feedback, tasks, facts, domain=None, model=None):
@@ -5122,9 +5121,11 @@ def run_quality_case(api, request, domain, model, model_3d="", work=""):
                     if card.get("state") != "pending" or not card_id or card_id in seen:
                         continue
                     seen.add(card_id)
+                    answer_ok = _quality_answer(api, session, card, request.get("purpose"), domain, model)
                     cards.append({"kind": "choice", "id": card_id, "tool": card.get("tool"),
-                                  "card_kind": card.get("kind"), "state": "answered"})
-                    _quality_answer(api, session, card, request.get("purpose"), domain, model)
+                                  "card_kind": card.get("kind"), "state": "answered" if answer_ok else "refused"})
+                    if not answer_ok:
+                        break
                     answered = True
                 if not answered:
                     break

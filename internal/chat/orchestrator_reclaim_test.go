@@ -190,4 +190,19 @@ func TestConsentSuspendedTurnIsNotReclaimed516(t *testing.T) {
 	if err != nil || consents != 1 || turn.State != service.TurnRunningState() || suspendedCount(orchestrator) != 1 {
 		t.Fatalf("a suspended turn was reclaimed: consents=%d turn=%+v %v", consents, turn, err)
 	}
+	// #1092: a suspended turn is not ended, so it writes no done event and the
+	// session still refuses a new turn.
+	schema := suspendSchema(t)
+	events, _, err := repository.ListEvents(ctx, command.OwnerID, command.SessionID, 0)
+	if err != nil {
+		t.Fatal(err)
+	}
+	for _, event := range events {
+		if event.Data[schema.Stream.EventFields.Type] == schema.Stream.EventTypes.Done {
+			t.Fatalf("a suspended turn wrote a done event: %+v", event)
+		}
+	}
+	if active, err := service.HasActiveTurn(ctx, command.OwnerID, command.SessionID); err != nil || !active {
+		t.Fatalf("HasActiveTurn of a suspended turn = %v, %v", active, err)
+	}
 }
