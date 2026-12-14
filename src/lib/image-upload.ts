@@ -117,7 +117,9 @@ export async function prepareImageUploadBlob(
   if (file.size > maximumBytes) throw new ImageUploadError('file_too_large');
 
   const conversion = conversionFor(file, policy);
-  if (conversion) {
+  // #1170: a conditional conversion (GIF) leaves a file the entry already accepts as it is (an animation keeps its
+  // frames); only a file the entry rejects is converted, if the converted output is accepted.
+  if (conversion && !(conversion.only_if_not_accepted && matchesAccept(file.name, file.type, accept))) {
     if (!acceptsConversion(conversion, accept)) throw new ImageUploadError('unsupported');
     const output = await convertImage(file, conversion, policy.maximum_pixels);
     if (output.size > maximumBytes) throw new ImageUploadError('file_too_large');

@@ -13,7 +13,8 @@
 //           再拖一个合法文件一步继续。
 //   INTERNAL #1027：页面内 <img> 的拖动（dragstart 发生在页面里；Chromium 对它也会列出 Files，用例里以带 Files 的 DataTransfer 等价构造）
 //           拖到画板与输入区上：dragover/drop 都不被接管（不 preventDefault）、不出现提示层、画板图层数与附件数不变、不出提示；
-//           dragend 后、拖动源离开文档后的下一次外部文件拖入照常被接管（提示层出现，图片放入画板）；连续多次页面内拖动各自独立。
+//           dragend 后的下一次外部文件拖入照常被接管（提示层出现，图片放入画板）；连续多次页面内拖动各自独立。
+//           #1054：拖动进行中源元素被替换（离开文档）时，该次拖动余下的 dragover/drop 仍不被接管、不放入画板；drop 后、或无 dragend 与 drop 且静默超过 1 秒后，外部文件拖入照常被接管。
 //   EDITOR  #1027：输入区的展开编辑框（门户，盖在画板区上方）声明拖放意图：外部文件拖到它上面，提示层写“松开加入附件”而不是“放入画板”，松开后文件成为附件。
 // 拖放事件由页面内构造的 DataTransfer 与 DragEvent 派发（Playwright 无法发起真实的操作系统拖拽），
 // 所以它核对的是接管、分发与提示层的逻辑，不替代人工在真实浏览器里拖一次文件的验收。
@@ -144,10 +145,27 @@ async function run(engine) {
     rec(outside && await layerShown(), label(`INTERNAL 第 ${round} 次：dragend 后外部文件拖入照常被接管并出现提示层`));
     await page.keyboard.press('Escape');
   }
-  // The drag source left the page with no dragend (a list re-rendered under the drag): the next outside file is still taken.
+  // #1054 The drag source is replaced under a running drag (a list re-rendered by a stream): the rest of that drag is still
+  // the page's own, so dragover and drop are not taken and nothing is put on the board.
   await pageDrag('dragstart');
   await page.evaluate(() => { document.querySelectorAll('img[data-rg-internal]').forEach((image) => image.remove()); });
-  rec(await fire('dragover', ...boardPoint, await transfer(['png'])), label('INTERNAL 拖动源离开文档且没有 dragend：下一次外部文件拖入仍被接管'));
+  const replacedOver = await fire('dragover', ...boardPoint, await transfer(['png']));
+  const replacedLayer = await layerShown();
+  const replacedDropped = await fire('drop', ...boardPoint, await transfer(['png']));
+  await sleep(600);
+  rec(!replacedOver && !replacedLayer && !replacedDropped, label('INTERNAL 拖动中源元素被替换：dragover 与 drop 仍不被接管、不出现提示层'), JSON.stringify({ replacedOver, replacedLayer, replacedDropped }));
+  rec(await layers() === internalLayers, label('INTERNAL 拖动中源元素被替换：落在画板后图层数不变'));
+  // The drop ended that drag: the next outside file is taken at once. And a drag that never ended (no dragend, no drop,
+  // source gone) stops blocking after its quiet window (1 s without a dragover).
+  rec(await fire('dragover', ...boardPoint, await transfer(['png'])), label('INTERNAL 被替换的拖动 drop 之后：下一次外部文件拖入立即被接管'));
+  await page.keyboard.press('Escape');
+  await page.evaluate(() => {
+    const image = document.createElement('img'); image.setAttribute('data-rg-internal', '1'); image.alt = ''; image.src = 'data:image/gif;base64,R0lGODlhAQABAAAAACw='; document.body.appendChild(image);
+  });
+  await pageDrag('dragstart');
+  await page.evaluate(() => { document.querySelectorAll('img[data-rg-internal]').forEach((image) => image.remove()); });
+  await sleep(1500);
+  rec(await fire('dragover', ...boardPoint, await transfer(['png'])), label('INTERNAL 拖动源离开文档且没有 dragend 与 drop：静默超时后下一次外部文件拖入仍被接管'));
   await page.keyboard.press('Escape');
   // An outside drop on the board still places the picture (unchanged by #1027).
   await fire('drop', ...boardPoint, await transfer(['png']));

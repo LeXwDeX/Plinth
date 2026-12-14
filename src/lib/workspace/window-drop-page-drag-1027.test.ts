@@ -1,14 +1,14 @@
 // @vitest-environment jsdom
-import { afterEach, describe, expect, it } from 'vitest';
+import { afterEach, describe, expect, it, vi } from 'vitest';
 
 import { composerDragKind } from '@/lib/chat/composer-input';
 import { CANVAS_ITEM_MIME } from './canvas-drag';
-import { isOutsideFileDrag, notePageDragEnd } from './window-drop';
+import { isOutsideFileDrag, notePageDragEnd, PAGE_DRAG_QUIET_MILLISECONDS } from './window-drop';
 
 // #1027: the record of a drag that started in the page does not depend on any component being mounted. A page with
 // no studio shell (the harness panel, the model processing panel) has picture fields too, and a dragged <img> of
 // the page lists `Files` in Chromium there as well.
-afterEach(() => { document.body.innerHTML = ''; notePageDragEnd(); });
+afterEach(() => { vi.useRealTimers(); document.body.innerHTML = ''; notePageDragEnd(); });
 
 const start = (target: Element) => target.dispatchEvent(new Event('dragstart', { bubbles: true }));
 const end = (target: Element) => target.dispatchEvent(new Event('dragend', { bubbles: true }));
@@ -43,10 +43,45 @@ describe('page drag tracking without a mounted layer (#1027)', () => {
     expect(isOutsideFileDrag(['Files'])).toBe(true);
   });
 
-  it('a source that left the document without a dragend does not block later outside drags', () => {
+  // #1054: a source replaced under the drag (a streaming message re-flowed) is still the page's own drag while the
+  // drag goes on; it is no longer an outside file the canvas would take.
+  it('a source that left the document under a running drag is still a page drag while the drag keeps moving', () => {
+    vi.useFakeTimers();
+    document.body.innerHTML = '<img id="a">';
+    const a = document.getElementById('a')!;
+    start(a);
+    document.body.innerHTML = '<img id="a2">';
+    expect(isOutsideFileDrag(['Files'])).toBe(false);
+    // Longer than the quiet window in all, but never quiet for that long: each dragover keeps the record.
+    for (let step = 0; step < 5; step += 1) {
+      vi.advanceTimersByTime(PAGE_DRAG_QUIET_MILLISECONDS - 100);
+      document.body.dispatchEvent(new Event('dragover', { bubbles: true }));
+      expect(isOutsideFileDrag(['Files'])).toBe(false);
+    }
+  });
+
+  it('a source that left the document with no dragend stops blocking once the drag has been quiet', () => {
+    vi.useFakeTimers();
     document.body.innerHTML = '<img id="a">';
     start(document.getElementById('a')!);
     document.body.innerHTML = '';
+    expect(isOutsideFileDrag(['Files'])).toBe(false);
+    vi.advanceTimersByTime(PAGE_DRAG_QUIET_MILLISECONDS + 1);
+    expect(isOutsideFileDrag(['Files'])).toBe(true);
+    // The record is gone for good: a later dragover does not bring it back.
+    document.body.dispatchEvent(new Event('dragover', { bubbles: true }));
+    expect(isOutsideFileDrag(['Files'])).toBe(true);
+  });
+
+  it('a drop ends the page drag even when its source left the document', async () => {
+    document.body.innerHTML = '<img id="a">';
+    start(document.getElementById('a')!);
+    document.body.innerHTML = '';
+    expect(isOutsideFileDrag(['Files'])).toBe(false);
+    document.body.dispatchEvent(new Event('drop', { bubbles: true }));
+    // Still the page's during the drop dispatch, so the receivers do not take it; over right after.
+    expect(isOutsideFileDrag(['Files'])).toBe(false);
+    await new Promise((resolve) => { setTimeout(resolve, 0); });
     expect(isOutsideFileDrag(['Files'])).toBe(true);
   });
 

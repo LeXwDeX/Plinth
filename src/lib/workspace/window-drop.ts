@@ -23,19 +23,36 @@ export function isExternalFileDrag(types: ReadonlyArray<string> | DOMStringList 
 
 // A drag that started in the page (an image or link of the app) is not one from outside, even when the browser lists
 // `Files` for it (Chromium does for a dragged <img>); outside drags send no `dragstart` to the page. The source is
-// kept rather than a flag: its `dragend` is not seen once it left the document (a list re-rendered under the drag),
-// and a flag left set would let every later outside drop open the file. The record is kept by this module itself from
-// the moment it is loaded (#1027), not by a mounted component: pages without the studio shell (the harness and model
-// processing panels) have picture fields too, and every receiver (the layer, the board, the composer, the fields)
-// reads the same answer.
+// kept rather than a flag, and it ends with the drag's `dragend` or `drop`. The source can leave the document under the
+// drag (a message re-flowed by a stream): its `dragend` is then not seen, and `isConnected` alone would turn the rest of
+// that drag into an outside file the canvas takes (#1054). A source that left the document therefore only counts while
+// the drag stays alive, which is the document's own `dragover` (it fires while a drag moves over the page): after
+// PAGE_DRAG_QUIET_MILLISECONDS without one the record is dropped, so a drag whose end was never seen (Esc after the
+// source left) cannot make later outside files be left to the browser to open. The record is kept by this module itself
+// from the moment it is loaded (#1027), not by a mounted component: pages without the studio shell (the harness and
+// model processing panels) have picture fields too, and every receiver (the layer, the board, the composer, the
+// fields) reads the same answer.
+/** Longer than the slowest `dragover` cadence of a still pointer (about 350 ms, up to 550 ms in Chromium). */
+export const PAGE_DRAG_QUIET_MILLISECONDS = 1000;
+
 let pageDragSource: Node | null = null;
+let pageDragSeenAt = 0;
 
 export function notePageDragStart(source: EventTarget | null): void {
   pageDragSource = source instanceof Node ? source : null;
+  pageDragSeenAt = Date.now();
 }
 
 export function notePageDragEnd(): void {
   pageDragSource = null;
+}
+
+/** Whether a page drag is going on: its source is in the document, or (it left) the drag was seen moving a moment ago. */
+function pageDragActive(): boolean {
+  if (!pageDragSource) return false;
+  if (pageDragSource.isConnected || Date.now() - pageDragSeenAt <= PAGE_DRAG_QUIET_MILLISECONDS) return true;
+  pageDragSource = null;
+  return false;
 }
 
 // Capture phase: a `dragstart` handler of the app that stops propagation cannot hide the drag from the record.
@@ -47,12 +64,18 @@ if (typeof document !== 'undefined') {
     const source = pageDragSource;
     setTimeout(() => { if (event.defaultPrevented && pageDragSource === source) notePageDragEnd(); }, 0);
   }, true);
+  document.addEventListener('dragover', () => { if (pageDragActive()) pageDragSeenAt = Date.now(); }, true);
+  // The receivers read the record while the drop is dispatched; the drag is over right after it.
+  document.addEventListener('drop', () => {
+    const source = pageDragSource;
+    setTimeout(() => { if (pageDragSource === source) notePageDragEnd(); }, 0);
+  }, true);
   document.addEventListener('dragend', notePageDragEnd, true);
 }
 
 /** A file dragged in from outside the page: `isExternalFileDrag`, and not one that started in the page itself. */
 export function isOutsideFileDrag(types: ReadonlyArray<string> | DOMStringList | null | undefined): boolean {
-  return !pageDragSource?.isConnected && isExternalFileDrag(types);
+  return !pageDragActive() && isExternalFileDrag(types);
 }
 
 /**

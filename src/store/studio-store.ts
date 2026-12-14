@@ -166,7 +166,7 @@ interface StudioState extends StudioPrefs {
   composerPrefill: { text: string; seq: number } | null;
   /** 舞台上的动作（如"转 3D"）请 Agent 直接做一件事；由对话栏作为一轮发出。 */
   /** `models`: a 3D model the person confirmed for this one turn (#678), by workspace domain; no lock is written. */
-  turnRequest: { text: string; seq: number; selection?: ChatAttachmentClaim[]; multiview?: MultiviewTurnRequest; models?: Record<string, string> } | null;
+  turnRequest: { text: string; seq: number; selection?: ChatAttachmentClaim[]; multiview?: MultiviewTurnRequest } | null;
   /** #691: stage requests the chat column took and is still sending (until the turn ends or the send returns without one). */
   stageTurnsSending: number;
   /** 请 3D 舞台把某个模型当前的视角截图到 2D（对话里的结果卡也能发起）。 */
@@ -221,7 +221,7 @@ interface StudioState extends StudioPrefs {
   prefillComposer: (text: string) => void;
   clearComposerPrefill: () => void;
   /** `selection` names the picture the turn is about (the rasterised board), instead of what the stage shows. */
-  requestTurn: (text: string, selection?: ChatAttachmentClaim[], multiview?: MultiviewTurnRequest, models?: Record<string, string>) => void;
+  requestTurn: (text: string, selection?: ChatAttachmentClaim[], multiview?: MultiviewTurnRequest) => void;
   clearTurnRequest: () => void;
   beginStageTurn: () => void;
   endStageTurn: () => void;
@@ -325,10 +325,9 @@ export const useStudioStore = create<StudioState>()((set, get) => {
     requestViewReset: () => set((state) => ({ viewResetRequest: { seq: (state.viewResetRequest?.seq ?? 0) + 1 } })),
     prefillComposer: (text) => set((state) => ({ composerPrefill: { text, seq: (state.composerPrefill?.seq ?? 0) + 1 } })),
     clearComposerPrefill: () => set({ composerPrefill: null }),
-    requestTurn: (text, selection, multiview, models) => set((state) => ({
+    requestTurn: (text, selection, multiview) => set((state) => ({
       turnRequest: {
         text, seq: (state.turnRequest?.seq ?? 0) + 1, ...(selection ? { selection } : {}), ...(multiview ? { multiview } : {}),
-        ...(models && Object.keys(models).length > 0 ? { models } : {}),
       },
     })),
     clearTurnRequest: () => set({ turnRequest: null }),

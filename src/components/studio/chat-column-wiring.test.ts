@@ -84,7 +84,16 @@ describe('workspace chat message wiring', () => {
   it('sends the models chosen in the other domains and never narrows tools to the tab in view', () => {
     expect(agentDialog).toContain('domainModels: otherDomainModels');
     // The split itself (stage domain as `model`, the others as domain models) is turnModels, tested on its own.
-    expect(agentDialog).toMatch(/domainModels: otherDomainModels \} = turnModels\(domain,/);
+    expect(agentDialog).toMatch(/domainModels: otherDomainModels \} = turnModels\(domain, workspace\.modelByDomain\)/);
+  });
+
+  it('has no one-turn model channel left (#1083): requestTurn, the queue and the send path carry no models', () => {
+    expect(agentDialog).not.toContain('oneTurnModels');
+    expect(agentDialog).not.toContain('extra?.domainModels');
+    expect(agentDialog).not.toContain('turn.domainModels');
+    expect(agentDialog).not.toContain('turnRequest.models');
+    expect(readFileSync(new URL('../../store/studio-store.ts', import.meta.url), 'utf8')).not.toMatch(/models\??: Record<string, string>/);
+    expect(readFileSync(new URL('../../lib/chat/send-queue.ts', import.meta.url), 'utf8')).not.toContain('domainModels');
   });
 
   it('opens chat pictures in the shared result detail instead of a private lightbox', () => {

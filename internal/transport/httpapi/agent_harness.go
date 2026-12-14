@@ -266,6 +266,8 @@ func (s *Server) agentConsentGet(writer http.ResponseWriter, request *http.Reque
 			}
 			pending["model"] = s.textIn(requestLocale(request), offering.ModelName)
 			pending["provider"] = s.textIn(requestLocale(request), offering.ProviderName)
+			// The stable id the card exposes beside the localized names (#1053); never derived from a display name.
+			pending["provider_id"] = offering.ProviderID
 			if prepared.NativeQuote != nil {
 				pending["native_quote"] = s.quoteIn(requestLocale(request), offering, prepared.NativeQuote)
 			} else {
@@ -353,6 +355,7 @@ func (s *Server) agentConsentGet(writer http.ResponseWriter, request *http.Reque
 			offering.Revision == pending.OfferingRevision {
 			projection["model"] = s.textIn(requestLocale(request), offering.ModelName)
 			projection["provider"] = s.textIn(requestLocale(request), offering.ProviderName)
+			projection["provider_id"] = offering.ProviderID
 			if prepared.NativeQuote != nil {
 				projection["native_quote"] = s.quoteIn(requestLocale(request), offering, prepared.NativeQuote)
 			} else {

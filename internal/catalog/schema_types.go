@@ -7980,6 +7980,8 @@ type ImageUploadConversion struct {
 	SourceMediaTypes []string `json:"source_media_types"`
 	SourceExtensions []string `json:"source_extensions"`
 	TargetMediaType  string   `json:"target_media_type"`
+	// OnlyIfNotAccepted 为 true 时，只有入口的 accept 不接受该文件才转换；accept 已接受就原样放行（#1170）。
+	OnlyIfNotAccepted bool `json:"only_if_not_accepted"`
 }
 
 type FrontendClientRoutesSchema struct {

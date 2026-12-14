@@ -163,7 +163,7 @@ describe('转 3D on a result', () => {
       const turn = useStudioStore.getState().turnRequest;
       expect(turn?.text).toContain('@img3');
       // The server chooses (the purpose's recommendation, else the default) and says which model ran.
-      expect(turn?.models).toBeUndefined();
+      expect(turn).not.toHaveProperty('models');
       expect(useWorkspaceStore.getState().modelByDomain['model-3d']).toBeNull();
       expect(useComposerSettingsStore.getState().open).toBe(false);
       expect(mocks.toastInfo).not.toHaveBeenCalled();
@@ -171,7 +171,7 @@ describe('转 3D on a result', () => {
 
     it('does the same for an uploaded front view and for the multiview button, which carries its own model', () => {
       expect(actions().inputPictureToThreeD('/api/v1/assets/up-front')).toBe(true);
-      expect(useStudioStore.getState().turnRequest?.models).toBeUndefined();
+      expect(useStudioStore.getState().turnRequest).not.toHaveProperty('models');
       useStudioStore.setState({ turnRequest: null });
       const model = { modelId: 'mv', modelName: 'MV', views: [{ value: 'front', label: '正面' }, { value: 'left', label: '左侧' }], mode: 'labelled' as const, firstViewOnly: false, requiredView: 'front', minimumViews: 2, mediaTypes: [] };
       const slot = (key: string, label: string, extra: Record<string, unknown>) => ({
@@ -185,7 +185,7 @@ describe('转 3D on a result', () => {
       };
       expect(actions().multiviewToThreeD(group, model)).toBe(true);
       expect(useStudioStore.getState().turnRequest?.multiview?.model).toBe('mv');
-      expect(useStudioStore.getState().turnRequest?.models).toBeUndefined();
+      expect(useStudioStore.getState().turnRequest).not.toHaveProperty('models');
     });
 
     it('still goes to the settings when every 3D model is unavailable', () => {

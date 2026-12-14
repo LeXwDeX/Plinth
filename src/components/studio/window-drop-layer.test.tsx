@@ -7,7 +7,7 @@ import defaultCatalog from '../../../internal/catalog/default_catalog.json';
 import { WindowDropLayer } from '@/components/studio/window-drop-layer';
 import type { ProductSchema } from '@/lib/product-schema';
 import { CANVAS_ITEM_MIME } from '@/lib/workspace/canvas-drag';
-import { NO_SESSION_DROP_TOAST_ID, registerBoardDropTarget, registerChatDropTarget, registerModelDropTarget } from '@/lib/workspace/window-drop';
+import { NO_SESSION_DROP_TOAST_ID, PAGE_DRAG_QUIET_MILLISECONDS, registerBoardDropTarget, registerChatDropTarget, registerModelDropTarget } from '@/lib/workspace/window-drop';
 import { useChatStore } from '@/store/chat-store';
 import { useWorkspaceStore } from '@/store/workspace-store';
 
@@ -346,13 +346,19 @@ describe('window-wide drop layer (#954)', () => {
     expect(fire(document, dragEvent('dragover', { clientX: 900 })).defaultPrevented).toBe(true);
   });
 
-  it('takes outside drags again when an in-page drag source left the document without a dragend', () => {
+  it('keeps ignoring an in-page drag whose source left the document under it, and takes outside drags again once it is quiet (#1054)', () => {
     open();
     const source = document.createElement('img');
     document.body.appendChild(source);
     source.dispatchEvent(new Event('dragstart', { bubbles: true }));
     expect(fire(document, dragEvent('dragover', { clientX: 900 })).defaultPrevented).toBe(false);
     source.remove();
+    // The drag goes on after the source was replaced: still the page's, never dropped on the canvas.
+    expect(fire(document, dragEvent('dragover', { clientX: 900 })).defaultPrevented).toBe(false);
+    fire(document, dragEvent('drop', { clientX: 900, files: [png] }));
+    expect(board.accept).not.toHaveBeenCalled();
+    // No dragend was ever seen; a later outside drag is taken again after the quiet window.
+    vi.advanceTimersByTime(PAGE_DRAG_QUIET_MILLISECONDS + 1);
     expect(fire(document, dragEvent('dragover', { clientX: 900 })).defaultPrevented).toBe(true);
   });
 

@@ -37,7 +37,7 @@ export interface ApprovalCardModel {
   capability: string;
   model: string;
   provider: string;
-  /** The provider's account key, for its balance; empty when the source does not say. */
+  /** The provider's stable id, for its balance and the card's `data-provider`; both sources send it, never derived from display names (#1053); empty when the source does not say. */
   providerId: string;
   priceMode?: string;
   nativeQuote?: NativeQuote | null;
@@ -104,7 +104,7 @@ export function cardFromConsent(pending: Record<string, unknown> | null, request
   const skillChoice = parseSkillChoice(pending.skill_choice);
   return {
     requestId, source: 'turn', status: 'pending',
-    capability: str(pending.capability), model: str(pending.model), provider: str(pending.provider), providerId: '',
+    capability: str(pending.capability), model: str(pending.model), provider: str(pending.provider), providerId: str(pending.provider_id),
     priceMode: str(pending.price_mode) || (pending.native_quote !== undefined ? 'native' : ''),
     nativeQuote: parseNativeQuote(pending.native_quote),
     credits: typeof pending.credits === 'number' ? pending.credits : null,
@@ -160,22 +160,6 @@ export function approvalOffering(
   const matchesModel = (item: OfferingWire) => item.model_id === model.model || item.model_name === model.model;
   return (offerings ?? []).find((item) => matchesModel(item) && (item.provider_id === model.provider || item.provider_name === model.provider))
     ?? (offerings ?? []).find(matchesModel);
-}
-
-/**
- * The Provider ID the card is for, which the card exposes beside its kind (#1028). A pending record carries `providerId`;
- * an in-turn card carries only display names, so its Provider comes from the Offering that matches both its model and
- * its provider name. No Offering matched (still loading, or unknown): empty, never a guess, and never the model-only
- * fallback `approvalOffering` uses for names.
- */
-export function approvalProviderId(
-  offerings: readonly OfferingWire[] | undefined,
-  model: Pick<ApprovalCardModel, 'model' | 'provider' | 'providerId'>,
-): string {
-  if (model.providerId) return model.providerId;
-  const match = (offerings ?? []).find((item) => (item.model_id === model.model || item.model_name === model.model)
-    && (item.provider_id === model.provider || item.provider_name === model.provider));
-  return match?.provider_id ?? '';
 }
 
 /**

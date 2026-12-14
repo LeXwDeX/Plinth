@@ -1098,7 +1098,7 @@ export function ChatColumn() {
       queuedMentions?: ChatMentionClaim[],
       queuedInputSource?: string,
       // `onSent` runs once the turn left the box: queued, or taken by the server. A refused or failed send never calls it.
-      extra?: { choiceAnswer?: ChatTurnOptions['choiceAnswer']; onSent?: () => void; queued?: boolean; multiview?: MultiviewTurnRequest; multiviewViews?: string[]; domainModels?: Record<string, string>; styleLockSkipped?: boolean; selectionMask?: { maskAssetId: string }; idempotencyKey?: string; queuedId?: string; canvasTurn?: boolean },
+      extra?: { choiceAnswer?: ChatTurnOptions['choiceAnswer']; onSent?: () => void; queued?: boolean; multiview?: MultiviewTurnRequest; multiviewViews?: string[]; styleLockSkipped?: boolean; selectionMask?: { maskAssetId: string }; idempotencyKey?: string; queuedId?: string; canvasTurn?: boolean },
     ) => {
       const scope = captureSessionScope();
       // #321: a choice-card answer is a plain turn of its own: no Skill, no draft, never queued.
@@ -1137,12 +1137,9 @@ export function ChatColumn() {
           return;
         }
       }
-      // #678: a model confirmed for this one turn (转 3D without a pick) rides along as that domain's model; no lock.
-      // With a 3D model on the stage (只用正面转 3D) it is the stage domain's model and becomes the turn's model;
-      // a queued turn keeps it and is read the same way against the stage it goes out under. It never becomes
-      // `selectedModel`: the checks below compare the person's own pick.
-      const { model: turnModel, domainModels: otherDomainModels } = turnModels(domain, workspace.modelByDomain, extra?.domainModels);
-      const oneTurnModels = extra?.domainModels;
+      // #810: only the person's own picks travel as models (the stage domain's as `model`, the others as
+      // `domainModels`); with no pick the server chooses by lock, purpose and Offering default.
+      const { model: turnModel, domainModels: otherDomainModels } = turnModels(domain, workspace.modelByDomain);
       const sessionId = activeSessionId;
       // What the person sees and selects travels with the turn as claims; the
       // server verifies every ID for this owner and session before use.
@@ -1299,7 +1296,6 @@ export function ChatColumn() {
           ...(inputSource ? { inputSource } : {}),
           ...(selectionMask ? { selectionMask } : {}),
           ...(multiview ? { multiview } : {}),
-          ...(oneTurnModels ? { domainModels: oneTurnModels } : {}),
           ...(styleLockSkipped ? { styleLockSkipped: true } : {}),
         }));
         useWorkspaceStore.getState().forgetAttachmentSources(images);
@@ -1684,9 +1680,7 @@ export function ChatColumn() {
       begin: studio.beginStageTurn,
       end: studio.endStageTurn,
       send: () => sendRef.current(turnRequest.text, undefined, undefined, undefined, turnRequest.selection, undefined, undefined,
-        turnRequest.multiview || turnRequest.models
-          ? { ...(turnRequest.multiview ? { multiview: turnRequest.multiview } : {}), ...(turnRequest.models ? { domainModels: turnRequest.models } : {}) }
-          : undefined),
+        turnRequest.multiview ? { multiview: turnRequest.multiview } : undefined),
     });
   }, [turnRequest, clearTurnRequest, uploading, schema]);
 
@@ -1739,7 +1733,7 @@ export function ChatColumn() {
         return;
       }
       const started = startedTurnsRef.current;
-      await sendRef.current(turn.text, turn.images, turn.claims, undefined, turn.selection, turn.mentions, turn.inputSource, { queued: true, idempotencyKey: turn.idempotencyKey ?? turn.id, queuedId: turn.id, ...(turn.multiview ? { multiview: turn.multiview } : {}), ...(turn.domainModels ? { domainModels: turn.domainModels } : {}), ...(turn.styleLockSkipped ? { styleLockSkipped: true } : {}), ...(turn.selectionMask ? { selectionMask: turn.selectionMask } : {}) }).finally(() => {
+      await sendRef.current(turn.text, turn.images, turn.claims, undefined, turn.selection, turn.mentions, turn.inputSource, { queued: true, idempotencyKey: turn.idempotencyKey ?? turn.id, queuedId: turn.id, ...(turn.multiview ? { multiview: turn.multiview } : {}), ...(turn.styleLockSkipped ? { styleLockSkipped: true } : {}), ...(turn.selectionMask ? { selectionMask: turn.selectionMask } : {}) }).finally(() => {
         drainingRef.current = null;
         if (startedTurnsRef.current === started) {
           if (useChatStore.getState().activeSessionId === sessionId) {
