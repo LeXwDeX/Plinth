@@ -1,11 +1,11 @@
 // @vitest-environment jsdom
 import React from 'react';
-import { cleanup, renderHook, waitFor } from '@testing-library/react';
+import { act, cleanup, renderHook, waitFor } from '@testing-library/react';
 import { SWRConfig } from 'swr';
 import { afterEach, describe, expect, it, vi } from 'vitest';
 
 import defaultCatalog from '../../internal/catalog/default_catalog.json';
-import { useModelImportAvailable } from '@/hooks/use-model-import-offering';
+import { MODEL_IMPORT_RECHECK_MS, useModelImportAvailable } from '@/hooks/use-model-import-offering';
 import type { ProductSchema } from '@/lib/product-schema';
 
 // #1068: what the stage's import button and the drop layer read to know whether the import can run.
@@ -56,5 +56,29 @@ describe('useModelImportAvailable (#1068)', () => {
     await new Promise((resolve) => setTimeout(resolve, 20));
     expect(result.current).toBeUndefined();
     expect(fetcher).not.toHaveBeenCalled();
+  });
+
+  // #1166: a known "unavailable" used to be re-read only on window focus or network reconnect, so an import that
+  // came back while the page stayed open never re-enabled the button. While it is false the read repeats on a timer.
+  it('re-reads while unavailable, so the import comes back by itself; a known "available" is not polled', async () => {
+    vi.useFakeTimers({ shouldAdvanceTime: true });
+    try {
+      let available = false;
+      const fetcher = vi.fn(async (input: RequestInfo | URL) => {
+        void input;
+        return new Response(JSON.stringify({ offerings: [{ id: 'local/model/import', available }] }), { status: 200, headers: { 'Content-Type': 'application/json' } });
+      });
+      vi.stubGlobal('fetch', fetcher);
+      const { result } = renderHook(() => useModelImportAvailable(schema), { wrapper });
+      await waitFor(() => expect(result.current).toBe(false));
+      available = true;
+      await act(async () => { await vi.advanceTimersByTimeAsync(MODEL_IMPORT_RECHECK_MS + 1000); });
+      await waitFor(() => expect(result.current).toBe(true));
+      const reads = fetcher.mock.calls.length;
+      await act(async () => { await vi.advanceTimersByTimeAsync(MODEL_IMPORT_RECHECK_MS * 3); });
+      expect(fetcher.mock.calls.length).toBe(reads);
+    } finally {
+      vi.useRealTimers();
+    }
   });
 });

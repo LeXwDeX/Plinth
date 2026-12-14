@@ -565,9 +565,39 @@ func (s *RetentionFiles) VerifyBackup(ctx context.Context, directory string, m g
 		if e != nil {
 			return e
 		}
-		if got.Size != want.Size || got.SHA256 != want.SHA256 || got.Device == want.Device && got.Inode == want.Inode {
+		if got.Size != want.Size || got.SHA256 != want.SHA256 {
+			return errors.New("independent CAS backup is missing or changed")
+		}
+		// 保护对象是“备份不与源共享存储”。源仍在时比较清单记录的设备号加 inode；
+		// 源已删除（清理恢复时的常态）时记录的 inode 可能被后来的文件复用，不再比较，
+		// 只要求备份自身 Nlink==1（retentionOpen 与 inspectRetentionFile 已强制），
+		// 即没有任何其他路径与它共享存储。
+		exists, e := s.sourceExists(want.Key)
+		if e != nil {
+			return e
+		}
+		if exists && got.Device == want.Device && got.Inode == want.Inode {
 			return errors.New("independent CAS backup is missing or changed")
 		}
 	}
 	return nil
+}
+
+// sourceExists 经固定的根句柄、不跟随符号链接地判断 CAS 源文件是否仍有目录项。
+// 只有明确的“不存在”才返回 false；其他错误一律向上报，不当作源已删除。
+func (s *RetentionFiles) sourceExists(key string) (bool, error) {
+	p, name, e := s.parent(key)
+	if errors.Is(e, unix.ENOENT) {
+		return false, nil
+	}
+	if e != nil {
+		return false, e
+	}
+	defer p.Close()
+	var st unix.Stat_t
+	e = unix.Fstatat(int(p.Fd()), name, &st, unix.AT_SYMLINK_NOFOLLOW)
+	if errors.Is(e, unix.ENOENT) {
+		return false, nil
+	}
+	return e == nil, e
 }

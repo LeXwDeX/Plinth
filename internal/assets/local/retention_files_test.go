@@ -150,3 +150,127 @@ func TestRetentionArtifactsAreExclusiveAndCanonicalInputBound(t *testing.T) {
 		t.Fatal(string(b), e)
 	}
 }
+
+// verifyBackupFixture 备份一个 CAS 文件并写出可被 VerifyBackup 复核的清单与数据库副本，
+// 返回 manifest、数据库摘要与备份目录。清单里的设备号/inode 是备份时刻源文件的身份。
+func verifyBackupFixture(t *testing.T) (*RetentionFiles, generation.RetentionManifest, string, string, string) {
+	t.Helper()
+	files, file, base := retentionFixture(t)
+	ctx := context.Background()
+	dbBytes := []byte("sqlite-fixture")
+	dbSum := sha256.Sum256(dbBytes)
+	livePath := filepath.Join(base, "live.sqlite")
+	if e := os.WriteFile(livePath, dbBytes, 0600); e != nil {
+		t.Fatal(e)
+	}
+	dbDev, dbIno, e := RetentionPathIdentity(livePath, false)
+	if e != nil {
+		t.Fatal(e)
+	}
+	backup := filepath.Join(base, "backup")
+	if e = CreateRetentionDirectory(backup, files.Path, livePath); e != nil {
+		t.Fatal(e)
+	}
+	if e = files.Backup(ctx, []generation.RetentionFile{file}, backup); e != nil {
+		t.Fatal(e)
+	}
+	if e = os.WriteFile(filepath.Join(backup, "database.sqlite"), dbBytes, 0600); e != nil {
+		t.Fatal(e)
+	}
+	m := generation.RetentionManifest{Version: generation.RetentionManifestVersion, Database: livePath, Storage: files.Path, DatabaseDevice: dbDev, DatabaseInode: dbIno, StorageDevice: files.Device, StorageInode: files.Inode, Tasks: []string{}, Inputs: []string{}, Files: []generation.RetentionFile{file}, BackupFiles: []generation.RetentionFile{file}, Retained: []generation.RetentionDecision{}}
+	if e = files.SaveManifest(ctx, backup, m); e != nil {
+		t.Fatal(e)
+	}
+	return files, m, hex.EncodeToString(dbSum[:]), backup, base
+}
+
+// #1163：源文件已删除后，其 inode 可能被后来的文件复用，备份恰好落在清单记录的
+// 设备号加 inode 上；保护对象是“备份不与源共享存储”，源已不在就没有共享可言，必须放行。
+func TestVerifyBackupAcceptsReusedSourceInodeAfterSourceDeleted1163(t *testing.T) {
+	files, m, dbHash, backup, _ := verifyBackupFixture(t)
+	ctx := context.Background()
+	if e := files.VerifyBackup(ctx, backup, m, dbHash); e != nil {
+		t.Fatalf("backup beside live source rejected: %v", e)
+	}
+	if e := files.Remove(ctx, m.Files[0]); e != nil {
+		t.Fatal(e)
+	}
+	// 模拟 Linux 上 inode 号复用：清单里记录的源身份恰与备份文件现在的身份相同。
+	// 备份目录的清单只能独占写一次，所以用新目录承载同一份备份字节与“复用身份”的清单。
+	reused := m
+	reused.BackupFiles = []generation.RetentionFile{m.Files[0]}
+	reusedDir := filepath.Join(filepath.Dir(backup), "backup-reused")
+	if e := CreateRetentionDirectory(reusedDir, files.Path, m.Database); e != nil {
+		t.Fatal(e)
+	}
+	copyTree(t, backup, reusedDir, "database.sqlite", m.Files[0].Key)
+	rd, ri, e := RetentionPathIdentity(filepath.Join(reusedDir, m.Files[0].Key), false)
+	if e != nil {
+		t.Fatal(e)
+	}
+	reused.BackupFiles[0].Device, reused.BackupFiles[0].Inode = rd, ri
+	if e = files.SaveManifest(ctx, reusedDir, reused); e != nil {
+		t.Fatal(e)
+	}
+	if e = files.VerifyBackup(ctx, reusedDir, reused, dbHash); e != nil {
+		t.Fatalf("legitimate backup rejected after source inode reuse: %v", e)
+	}
+}
+
+// 源仍存在时保持设备号加 inode 的比较：备份与源是同一 inode 必须拒绝。
+func TestVerifyBackupRejectsSharedIdentityWhileSourceExists1163(t *testing.T) {
+	files, m, dbHash, backup, _ := verifyBackupFixture(t)
+	same := m
+	same.BackupFiles = []generation.RetentionFile{m.Files[0]}
+	dir := filepath.Join(filepath.Dir(backup), "backup-same")
+	if e := CreateRetentionDirectory(dir, files.Path, m.Database); e != nil {
+		t.Fatal(e)
+	}
+	copyTree(t, backup, dir, "database.sqlite", m.Files[0].Key)
+	nd, ni, e := RetentionPathIdentity(filepath.Join(dir, m.Files[0].Key), false)
+	if e != nil {
+		t.Fatal(e)
+	}
+	same.BackupFiles[0].Device, same.BackupFiles[0].Inode = nd, ni
+	if e = files.SaveManifest(context.Background(), dir, same); e != nil {
+		t.Fatal(e)
+	}
+	if e = files.VerifyBackup(context.Background(), dir, same, dbHash); e == nil {
+		t.Fatal("backup sharing the live source identity accepted")
+	}
+}
+
+// 硬链接：备份文件另有一个链接（无论源是否仍在）都表示与别处共享存储，必须拒绝。
+func TestVerifyBackupRejectsHardlinkedBackup1163(t *testing.T) {
+	for _, sourceDeleted := range []bool{false, true} {
+		files, m, dbHash, backup, base := verifyBackupFixture(t)
+		ctx := context.Background()
+		if sourceDeleted {
+			if e := files.Remove(ctx, m.Files[0]); e != nil {
+				t.Fatal(e)
+			}
+		}
+		if e := os.Link(filepath.Join(backup, m.Files[0].Key), filepath.Join(base, "alias-link")); e != nil {
+			t.Fatal(e)
+		}
+		if e := files.VerifyBackup(ctx, backup, m, dbHash); e == nil {
+			t.Fatalf("hardlinked backup accepted (sourceDeleted=%v)", sourceDeleted)
+		}
+	}
+}
+
+func copyTree(t *testing.T, from, to string, names ...string) {
+	t.Helper()
+	for _, name := range names {
+		b, e := os.ReadFile(filepath.Join(from, name))
+		if e != nil {
+			t.Fatal(e)
+		}
+		if e = os.MkdirAll(filepath.Dir(filepath.Join(to, name)), 0700); e != nil {
+			t.Fatal(e)
+		}
+		if e = os.WriteFile(filepath.Join(to, name), b, 0600); e != nil {
+			t.Fatal(e)
+		}
+	}
+}
