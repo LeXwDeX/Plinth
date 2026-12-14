@@ -31,14 +31,14 @@ func TestRatioPixelIdentificationKeysAreCheckedWhenLoading(t *testing.T) {
 	}{
 		"the declaration is missing": {func(document map[string]any) {
 			delete(artboardOf(document), "ratio_pixel_identification_keys")
-		}, retiredTierKey + `" 以 retired_ 开头却未在 ratio_pixel_identification_keys 声明`},
+		}, retiredTierKey + `" 以 retired_ 开头却未在 ratio_pixel_identification_keys 声明：在 frontend.artboard.ratio_pixel_identification_keys 加入 "` + retiredTierKey},
 		"a key declared without a table is missing": {func(document map[string]any) {
 			artboardOf(document)["ratio_pixel_identification_keys"] = []any{retiredTierKey, "retired_no_such_table"}
 		}, `"retired_no_such_table" 在 ratio_pixel_tiers 里没有对应的表`},
 		"a table that is no parameter and is not declared is extra": {func(document map[string]any) {
 			_, tiers := ratioTables(document)
 			tiers["stray_size"] = tiers["image_size"]
-		}, `"stray_size" 不是任何 Offering 的参数名，也未在 ratio_pixel_identification_keys 声明`},
+		}, `"stray_size" 不是任何 Offering 的参数名，也未在 ratio_pixel_identification_keys 声明：删去这张表；若仍要用它识别旧画布像素，把键改名为以 retired_ 开头并加入 ratio_pixel_identification_keys`},
 		"a declared key without the retired_ prefix conflicts with the convention": {func(document map[string]any) {
 			_, tiers := ratioTables(document)
 			tiers["legacy_size"] = tiers[retiredTierKey]

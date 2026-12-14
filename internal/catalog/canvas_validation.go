@@ -1325,8 +1325,9 @@ func validateRatioPixelIdentificationKeys(artboard CanvasArtboardSchema) error {
 	for _, key := range keys {
 		if strings.HasPrefix(key, retiredRatioPixelTierPrefix) && !declared[key] {
 			return fmt.Errorf(
-				"frontend.artboard.ratio_pixel_tiers 的 %q 以 %s 开头却未在 ratio_pixel_identification_keys 声明",
-				key, retiredRatioPixelTierPrefix,
+				"frontend.artboard.ratio_pixel_tiers 的 %q 以 %s 开头却未在 ratio_pixel_identification_keys 声明："+
+					"在 frontend.artboard.ratio_pixel_identification_keys 加入 %q",
+				key, retiredRatioPixelTierPrefix, key,
 			)
 		}
 	}
@@ -1348,7 +1349,8 @@ func validateRatioPixelTierKeys(offering schemacontract.Offering, artboard Canva
 }
 
 // validateRatioPixelTiersHaveParameters：每个未声明为识别用的 ratio_pixel_tiers 键都必须是
-// 某个 Offering（含未启用的）的参数名，否则这张表没有任何读取方，是多余的（#1156）。
+// 某个 Offering（含未启用的）的参数名（#1156）。这样的表不参与出图选尺寸、只用于识别旧像素，
+// 角色却没有声明：以后某个 Offering 新增同名参数时，它会悄悄变成出图尺寸表。
 func validateRatioPixelTiersHaveParameters(artboard CanvasArtboardSchema, offerings generationMap) error {
 	parameters := map[string]bool{}
 	for _, offering := range offerings {
@@ -1364,8 +1366,9 @@ func validateRatioPixelTiersHaveParameters(artboard CanvasArtboardSchema, offeri
 	for _, key := range keys {
 		if !artboard.IdentificationOnlyTier(key) && !parameters[key] {
 			return fmt.Errorf(
-				"canvas.frontend.artboard.ratio_pixel_tiers 的 %q 不是任何 Offering 的参数名，也未在 ratio_pixel_identification_keys 声明",
-				key,
+				"canvas.frontend.artboard.ratio_pixel_tiers 的 %q 不是任何 Offering 的参数名，也未在 ratio_pixel_identification_keys 声明："+
+					"删去这张表；若仍要用它识别旧画布像素，把键改名为以 %s 开头并加入 ratio_pixel_identification_keys",
+				key, retiredRatioPixelTierPrefix,
 			)
 		}
 	}
