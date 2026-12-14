@@ -1451,6 +1451,42 @@ class PhaseTests(unittest.TestCase):
         self.assertIn("P-1 状态是 GAP", "\n".join(result["reasons"]))
 
 
+class PostReleaseRowTests(unittest.TestCase):
+    """#1151: P1, P2, ... are post-release checks: a change point naming them needs them present and OK/MANUAL, but
+    not a current "最后验证" or evidence (a row that was not run keeps its old date, P3 needs a real chat model)."""
+
+    def evaluate(self, post_release, phase="tag", rows=None):
+        rows = (rows if rows is not None else passing_rows()) + [post_release]
+        return gate.evaluate(v196_changes([gate.MATRIX_PATH]), matrix(rows), rules(), phase=phase)
+
+    def test_a_stale_post_release_row_does_not_fail_its_change_point(self):
+        for phase in ("promote", "tag"):
+            with self.subTest(phase=phase):
+                result = self.evaluate(("P3", "#704", "MANUAL", f"{OLD8} 2026-11-27", "", "prod-paid"), phase)
+                self.assertEqual(result["status"], "pass", result["reasons"])
+                item = next(item for item in result["coverage"] if item["issue"] == 704)
+                self.assertEqual(item["post_release"], ["P3"])
+                self.assertIn("发布后检查（不核对日期）P3", gate.render(result))
+
+    def test_a_post_release_row_still_has_to_exist_in_a_passing_state(self):
+        result = self.evaluate(("P3", "#704", "GAP", "—", "", "prod-paid"))
+        self.assertEqual(result["status"], "fail")
+        self.assertIn("P3 状态是 GAP", "\n".join(result["reasons"]))
+
+    def test_other_rows_of_the_same_issue_are_still_checked(self):
+        result = self.evaluate(("P3", "#704", "MANUAL", "—", "", "prod-paid"),
+                               rows=[("R-001", "#704", "OK", f"{OLD8} 2026-11-27", "评论链接")])
+        self.assertEqual(result["status"], "fail")
+        self.assertIn("R-001", "\n".join(result["reasons"]))
+
+    def test_only_ids_shaped_like_p_and_digits_are_post_release_rows(self):
+        for row_id in ("P-1", "PX1", "R-P1", "P1a"):
+            with self.subTest(row_id=row_id):
+                result = self.evaluate((row_id, "#704", "OK", "—", "", "prod-paid"))
+                self.assertEqual(result["status"], "fail")
+                self.assertIn(f"{row_id} 的「最后验证」不是", "\n".join(result["reasons"]))
+
+
 class DefectSectionTests(unittest.TestCase):
     """#718: known defects live in their own section and never reach the gate."""
 
