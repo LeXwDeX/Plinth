@@ -223,6 +223,7 @@ type continuationFixture struct {
 	assets  continuationAssets
 	views   *threeview.Service
 	run     skillrun.Run
+	recipe  skillrun.Recipe
 	schema  catalog.ChatThreeViewSchema
 	review  catalog.ChatImageReviewSchema
 	// toolConfig, when set, changes the Agent tool's config in toolFor.
@@ -342,7 +343,7 @@ func newContinuationFixtureWithMode(t *testing.T, withPlan bool, mode string) *c
 		t.Fatal(err)
 	}
 	return &continuationFixture{repo: repo, runtime: runtime, gateway: gateway, assets: assets,
-		views: views, run: run, schema: schema, review: review}
+		views: views, run: run, recipe: recipe, schema: schema, review: review}
 }
 
 func budgetContinuationPolicy() approvalpolicy.Policy {

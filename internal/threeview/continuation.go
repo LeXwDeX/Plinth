@@ -288,28 +288,72 @@ func (s *Service) seriesBasis(ctx context.Context, run skillrun.Run, step skillr
 // the strict policy approved, which it only does under ConsentedSeries) keeps
 // that consent: restarting the rejected view gave it a new grant, and the group
 // must not lose the person's approval because its front view was redrawn.
+//
+// A restarted front view has no grant until the redraw requests one, and the
+// restart is persisted before that (the restart empties the step). A redraw
+// that stopped in between (a read, the freeze or the prediction failed, or the
+// process ended) is replayed on the earlier attempt's grant, read again by the
+// attempt's own identity instead of kept in a variable of the call (#1105).
 func (s *Service) firstViewApprovedByPerson(ctx context.Context, run skillrun.Run, required []skillrun.Step) (bool, error) {
-	if len(required) == 0 || required[0].GrantRequestID == "" {
+	if len(required) == 0 {
 		return false, nil
 	}
-	grant, err := s.runtime.Grants.Grants.GetExecutionGrant(ctx, string(run.OwnerID), required[0].GrantRequestID)
+	first := required[0]
+	if first.GrantRequestID == "" {
+		return s.restartedFrontConsent(ctx, run, first)
+	}
+	grant, err := s.runtime.Grants.Grants.GetExecutionGrant(ctx, string(run.OwnerID), first.GrantRequestID)
 	if err != nil {
 		return false, err
 	}
+	return grantIsPersonsConsent(grant, first.Attempt), nil
+}
+
+// grantIsPersonsConsent is the consent test on the grant of one attempt of the
+// front view.
+func grantIsPersonsConsent(grant executiongrant.Grant, attempt int) bool {
 	switch grant.Status {
 	case executiongrant.Approved, executiongrant.Claimed, executiongrant.Bound:
-		if required[0].Attempt > 0 && grant.Source == executiongrant.AgentPending &&
+		if attempt > 0 && grant.Source == executiongrant.AgentPending &&
 			grant.DecidedBy == executiongrant.PolicyActorPrefix+approvalpolicy.ModeManual {
-			return true, nil
+			return true
 		}
 		// The person's own click on the front view's card (start or retry) is
 		// their consent (#702): the strict policy approves it as policy:manual
 		// only because the click itself is the person's decision.
 		if grant.Source == executiongrant.HumanBrowser && !grant.AgentOriginated() &&
 			grant.DecidedBy == executiongrant.PolicyActorPrefix+approvalpolicy.ModeManual {
-			return true, nil
+			return true
 		}
-		return !grant.ApprovedByPolicy() && !grant.ApprovedByBudget(), nil
+		return !grant.ApprovedByPolicy() && !grant.ApprovedByBudget()
+	}
+	return false
+}
+
+// restartedFrontConsent re-verifies the consent of a front view that was
+// restarted and has not yet requested its grant (#1105): the nearest earlier
+// attempt that has a grant is read by its own identity, and the same test as for
+// a current grant decides, so a person's denial, a policy's or a plan's approval
+// is no consent here either, and a view with no earlier grant (or a store that
+// cannot read one) has none. It only reads; the approval it re-verifies is the
+// one the group had before the restart.
+func (s *Service) restartedFrontConsent(ctx context.Context, run skillrun.Run, first skillrun.Step) (bool, error) {
+	if first.Attempt == 0 || (first.Phase != skillrun.Planned && first.Phase != skillrun.Prepared) {
+		return false, nil
+	}
+	reader, ok := s.runtime.Grants.Grants.(executiongrant.OperationGrantReader)
+	if !ok {
+		return false, nil
+	}
+	for attempt := first.Attempt - 1; attempt >= 0; attempt-- {
+		operation, _, planStep := skillrun.StepIdentityAt(run.ID, first.Spec.Key, attempt)
+		grant, found, err := reader.GetExecutionGrantByOperation(ctx, string(run.OwnerID), run.SessionID, operation, planStep)
+		if err != nil {
+			return false, err
+		}
+		if found {
+			return grantIsPersonsConsent(grant, attempt), nil
+		}
 	}
 	return false, nil
 }

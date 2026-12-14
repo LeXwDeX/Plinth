@@ -160,6 +160,7 @@ func (r *Repository) PreparePending(ctx context.Context, identity executiongrant
 }
 
 var _ executiongrant.AccessKeyGrantStore = (*Repository)(nil)
+var _ executiongrant.OperationGrantReader = (*Repository)(nil)
 
 // PreparePendingForAccessKey issues a pending grant of source access_key that
 // records the personal access key whose call asked for it (#332). The key is
@@ -471,6 +472,25 @@ func (r *Repository) GetExecutionGrant(ctx context.Context, owner, requestID str
 		return executiongrant.Grant{}, executiongrant.ErrInvalid
 	}
 	return grantByRequest(ctx, r.db, owner, requestID)
+}
+
+// GetExecutionGrantByOperation reads the grant prepared for one operation and
+// plan step of a session without its request ID (#1105): the lookup preparePending
+// itself uses to find the earlier grant of an identity. It only reads.
+func (r *Repository) GetExecutionGrantByOperation(ctx context.Context, owner, session, operationID, planStepID string) (executiongrant.Grant, bool, error) {
+	if owner == "" || session == "" || operationID == "" {
+		return executiongrant.Grant{}, false, executiongrant.ErrInvalid
+	}
+	grant, err := scanGrant(r.db.QueryRowContext(ctx, grantSelect+`
+ WHERE owner_id = ? AND session_id = ? AND operation_id = ? AND plan_step_id = ?`,
+		owner, session, operationID, planStepID))
+	if errors.Is(err, sql.ErrNoRows) {
+		return executiongrant.Grant{}, false, nil
+	}
+	if err != nil {
+		return executiongrant.Grant{}, false, err
+	}
+	return grant, true, nil
 }
 
 // SessionApprovedGrants counts the owner's grants of one session that a person

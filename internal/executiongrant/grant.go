@@ -23,6 +23,16 @@ var (
 	ErrExpired = errors.New("execution grant: approval expired")
 )
 
+// OperationGrantReader is implemented by a store that can read the grant it
+// prepared for one operation and plan step, a read-only lookup by the identity
+// the owner's work derives (no request ID needed). found is false when no grant
+// was ever prepared for it. A caller whose step no longer names its earlier
+// attempt's grant (a restart clears it) re-verifies that attempt through it
+// (#1105).
+type OperationGrantReader interface {
+	GetExecutionGrantByOperation(ctx context.Context, owner, session, operationID, planStepID string) (grant Grant, found bool, err error)
+}
+
 type Status string
 
 const (
