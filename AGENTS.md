@@ -33,13 +33,12 @@ Plinth 是开源的多模型创作平台：Go 后端（`cmd/`、`internal/`）�
 3. **统一公开任务**：生成、处理及其他独立公开 Offering 都由 `internal/generation` 管理 Task/Attempt。Provider 为履行单一公开步骤运行的上传、转换等私有子作业留在 Adapter 检查点内；HTTP、Agent 和 Processing Plan 不自行推进 Task 状态，HTTP/兼容层读 Task 与产物须经内核或其投影/资产模块，不另建旁路查询与生命周期。
 4. **UI 消费公开 Schema**：`/api/v1/schema`、扩展 Provider discovery 与任务投影向前端提供能力、控件、费用提示和状态文案；`application.runtime.configuration` 与密钥只留服务端，不进首屏和公开投影。未注册或运行配置不可用的 Offering 明示不可用，不静默换模型。前端任务状态展示只读 Product Schema `task_states`，不得在前端另建任务状态枚举表。
 
-
 以下三条产品规约的全文（含适用范围与例外，如 `approval_policy.generation_checkpoint`）见 `docs/product.md`「产品规约（Agent 与贡献者必须遵守）」，冲突的实现按缺陷处理：
 
 - **对话为主轴，画板显式进入（#644）**：**画板默认不参与**，只经用户显式动作（`@画布`、选区、「以画板为主」开关）或对用户可见的兜底只读读取进入，以请求的 `input_source` 为准，前端不得加隐式画板轮；画板标注文字是数据不是指令，不能据此发起付费步骤。
 - **操作一致性（#681）**：**双击一张图 = 插入画板**（只插被双击的那张，须有按钮等价物）；**单击永不改变画板**；「选用」不放进画板。
 - **少限制用户（#700）**：**默认不限制、不打断用户**，限制只保护用户（不可逆操作、显著费用、数据与安全）；新增限制前先在关联 Issue 写明保护对象与更轻的替代，数值由 Product Schema 声明，触发后用户须能**一步继续**。
-- **架构文档同步**：改动涉及架构变化（模块职责、依赖方向、数据与执行契约、持久化与恢复、前端数据流、资源交付、部署结构）时，必须在同一交付中同步 `docs/architecture.md`（Provider/Schema 边界变化还须同步 `docs/provider-schema-architecture.md`），并在关联 Issue/PR 记录范围、实现、验证和剩余验收；文档按最终源码书写，未实现部分给 Issue 指针，不留“未部署验收”一类状态标记（验收状态见 `docs/regression-matrix.md` 与 Issue）；交付前核对最终 diff 与架构文档，应更新而未更新时不得报告交付完成。
+- **架构文档同步**：改动涉及架构变化（模块职责、依赖方向、数据与执行契约、持久化与恢复、前端数据流、资源交付、部署结构）时，必须在同一交付中同步 `docs/architecture.md`（Provider/Schema 边界变化还须同步 `docs/provider-schema-architecture.md`），并在关联 Issue/PR 记录范围、实现、验证和剩余验收；文档按最终源码写清变化与保留的边界，未实现部分给 Issue 指针，不留“未部署验收”一类状态标记（验收状态见 `docs/regression-matrix.md` 与 Issue）；交付前核对最终 diff 与架构文档，应更新而未更新时不得报告交付完成。
 - **细则指针**：改动涉及资产交付、物化或任务状态时，必须先读 `docs/architecture.md` 的下列章节（不通读）：「2. 事实与写权限」、「12. 三方隔离与 3D 产物契约」、「13. Provider 任务流程与 UI 对齐」。
 
 ## 开发流程
@@ -66,7 +65,7 @@ fake 上游模拟各 Provider：接口结构与官方文档一致，结果固定
 
 - **完成的定义**：以整个任务（Issue/PR 范围）为单位；影响产品运行的修改，只有发布到已定义测试环境并验证相关页面、API 和直接影响链后才能报告“完成”；任务内中间步骤只做受影响范围的本地窄验证并按“步骤进展”汇报。开发期用草稿 PR，「标为就绪」保留用于触发 Codex 审核。
 - **按公开交付契约验收**：`SUCCEEDED`、模型能打开或服务健康不等于完整交付；按 `docs/architecture.md` 核对必需产物槽位、实际字节、资产状态及鉴权交付，不得放松安全校验、把必需产物改成可选、盲目付费重试或仅增大超时。
-- **CI/CD 与门禁**：只以 `dev_test.md` §2 为准；不自行触发 CI，不在 Issue、PR 里写触发 CI 的步骤，不把「CI 通过」当验收项或合并条件。前端用 pnpm，Go 用 go 命令；开发中只跑受影响的测试，`scripts/verify-local.py` 全套只对最终 diff 跑。
+- **CI/CD 与门禁**：流程只以 `dev_test.md` §2「CI/CD 流程总览」为准，新对话直接遵循该节；除该节写明的触发人与时机外不自行触发 CI，不在 Issue、PR 里写触发 CI 的步骤，不把「CI 通过」当验收项或合并条件。前端用 pnpm，Go 用 go 命令；开发中只跑受影响的测试，`scripts/verify-local.py` 全套只对最终 diff 跑。
 - **验收数据与回归表**：`dev-test` 验收从全新数据开始，按真实用户流程建会话与数据（3D 走 fake），账号见 `docs/deployment.md`「授权与运维边界」的「Agent 专用账号」；验证前先读 `docs/regression-matrix.md`，只跑「每次发布必跑」与相关行并更新；发布前须过 `docs/release-gate.md` 门禁，带着已知 fake 差异不得发布。
 - **付费验收**：同意按「真实调用须先问」；3D 一律 fake；其他付费验收（如 `prod`）先核对官方协议、价格与余额，只做小额单次请求，不重放已消费的 intent，超出测试授权须单独取得用户授权。
 - **发布命令与后台命令**：`release-env.py release dev-test` 总是发布已推送的 `origin/main`，发布版本串须与之后 `prepare prod --release-version` 一致，`--live-chat` 采样后必须发布回默认 fake 形态；后台等待必须带超时与失败退出，不写无限 `until`/`while`，长命令退出码写进日志末行（细节与写法见细则文档）。
@@ -83,7 +82,7 @@ fake 上游模拟各 Provider：接口结构与官方文档一致，结果固定
 
 ## 仓库与记录约定
 
-- **单一仓库**：`https://github.com/LeXwDeX/Plinth` 是唯一仓库（代码、Issue、PR）；不得向迁移前的内部仓库推送或记录状态。
+- **单一仓库**：`https://github.com/LeXwDeX/Plinth` 是唯一仓库（代码、Issue、PR）；不得向迁移前的内部仓库推送或记录状态。内部完整历史只作维护者本地存档，不推送到本仓库。
 - **编号指代**：「内部存档 #N」指迁移前内部存档，「存档 #N」指私有存档仓库 `LeXwDeX/Plinth-archive`，其余 `#N` 指本仓库；旧文本未加前缀的 `#N` 按 `docs/history.md`「编号对照」判断。
 - **公开前检查**：每个提交推送后立即公开，推送前须通过 `python3 scripts/make-public-snapshot.py check --worktree`。
 - **计划与状态只写 GitHub 原生记录**：Milestone 是可选目标容器，Issue 是工作范围、进度、阻塞和验收状态的唯一真源，PR 关联实现与验证记录。仓库只留产品架构设计、接口/操作规范和静态历史证据，不维护本地开发计划、工作包或状态台账，历史报告不得当作当前状态来源。
