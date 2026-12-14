@@ -14,7 +14,8 @@
 //   INTERNAL #1027：页面内 <img> 的拖动（dragstart 发生在页面里；Chromium 对它也会列出 Files，用例里以带 Files 的 DataTransfer 等价构造）
 //           拖到画板与输入区上：dragover/drop 都不被接管（不 preventDefault）、不出现提示层、画板图层数与附件数不变、不出提示；
 //           dragend 后的下一次外部文件拖入照常被接管（提示层出现，图片放入画板）；连续多次页面内拖动各自独立。
-//           #1054：拖动进行中源元素被替换（离开文档）时，该次拖动余下的 dragover/drop 仍不被接管、不放入画板；drop 后、或无 dragend 与 drop 且静默超过 1 秒后，外部文件拖入照常被接管。
+//           #1054：拖动进行中源元素被替换（离开文档）时，该次拖动余下的 dragover/drop 仍不被接管、不放入画板；drop 后、或无 dragend 与 drop 且静默超过 1 秒后，外部文件拖入照常被接管；
+//           源离开文档后出现数据类型与该次拖动不同的 dragover（另一次拖动），静默窗口内也立即被接管。
 //   EDITOR  #1027：输入区的展开编辑框（门户，盖在画板区上方）声明拖放意图：外部文件拖到它上面，提示层写“松开加入附件”而不是“放入画板”，松开后文件成为附件。
 // 拖放事件由页面内构造的 DataTransfer 与 DragEvent 派发（Playwright 无法发起真实的操作系统拖拽），
 // 所以它核对的是接管、分发与提示层的逻辑，不替代人工在真实浏览器里拖一次文件的验收。
@@ -166,6 +167,17 @@ async function run(engine) {
   await page.evaluate(() => { document.querySelectorAll('img[data-rg-internal]').forEach((image) => image.remove()); });
   await sleep(1500);
   rec(await fire('dragover', ...boardPoint, await transfer(['png'])), label('INTERNAL 拖动源离开文档且没有 dragend 与 drop：静默超时后下一次外部文件拖入仍被接管'));
+  await page.keyboard.press('Escape');
+  // The page drag shows its types while its source is in the document; once the source left, a dragover with other
+  // types is another drag (its end was never seen, no mouse move here), taken at once within the quiet window.
+  await page.evaluate(() => {
+    const image = document.createElement('img'); image.setAttribute('data-rg-internal', '1'); image.alt = ''; image.src = 'data:image/gif;base64,R0lGODlhAQABAAAAACw='; document.body.appendChild(image);
+  });
+  await pageDrag('dragstart');
+  const typedOver = await fire('dragover', ...boardPoint, await transfer(['png', 'text']));
+  await page.evaluate(() => { document.querySelectorAll('img[data-rg-internal]').forEach((image) => image.remove()); });
+  const otherTaken = await fire('dragover', ...boardPoint, await transfer(['png']));
+  rec(!typedOver && otherTaken, label('INTERNAL 拖动源离开文档后类型不同的 dragover：视为另一次拖动，静默窗口内也立即被接管'), JSON.stringify({ typedOver, otherTaken }));
   await page.keyboard.press('Escape');
   // An outside drop on the board still places the picture (unchanged by #1027).
   await fire('drop', ...boardPoint, await transfer(['png']));
