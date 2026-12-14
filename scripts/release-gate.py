@@ -1468,13 +1468,13 @@ def evaluate(changes, matrix_text, rules_text, matrix_source=MATRIX_PATH, phase=
     for number in sorted(points):
         if number in valid:
             coverage.append({"issue": number, "result": "exempt", "auto": False, "rows": [], "deferred": [],
-                             "problems": []})
+                             "post_release": [], "problems": []})
             continue
         if auto_exempt(points[number], matrix, number):
             touched = sorted(points[number]["files"] | points[number]["pr_files"])
             exemptions["auto"].append({"issue": number, "files": len(touched)})
             coverage.append({"issue": number, "result": "exempt", "auto": True, "rows": [], "deferred": [],
-                             "problems": []})
+                             "post_release": [], "problems": []})
             continue
         problems, ids, deferred, post_release_ids = [], [], [], []
         if matrix is None or not matrix["main_found"]:

@@ -1486,6 +1486,16 @@ class PostReleaseRowTests(unittest.TestCase):
                 self.assertEqual(result["status"], "fail")
                 self.assertIn(f"{row_id} 的「最后验证」不是", "\n".join(result["reasons"]))
 
+    def test_the_real_matrix_only_uses_p_and_digits_ids_in_the_post_release_section(self):
+        # The gate tells post-release rows by their ID alone, so an ID like P7 outside "prod 发布后回归" would skip the
+        # date and evidence checks of an ordinary row.
+        text = (ROOT / gate.MATRIX_PATH).read_text(encoding="utf-8")
+        before, section = text.split("### prod 发布后回归", 1)
+        section, after = section.split("\n## ", 1)
+        row = re.compile(r"(?m)^\| (P\d+) \|")
+        self.assertTrue(row.findall(section), "the post-release section has no P rows")
+        self.assertEqual(row.findall(before) + row.findall(after), [])
+
 
 class DefectSectionTests(unittest.TestCase):
     """#718: known defects live in their own section and never reach the gate."""
