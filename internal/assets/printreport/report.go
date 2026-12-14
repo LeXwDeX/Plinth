@@ -45,12 +45,37 @@ type Metrics struct {
 	Holes            *int64   `json:"holes"`
 }
 type IntendedPrint struct {
-	PrinterType     string    `json:"printer_type"`
-	HeightMM        *float64  `json:"height_mm,omitempty"`
-	LongestSideMM   *float64  `json:"longest_side_mm,omitempty"`
-	WallThicknessMM *float64  `json:"wall_thickness_mm,omitempty"`
-	DimensionsMM    []float64 `json:"dimensions_mm,omitempty"`
+	PrinterType     string     `json:"printer_type"`
+	HeightMM        *float64   `json:"height_mm,omitempty"`
+	LongestSideMM   *float64   `json:"longest_side_mm,omitempty"`
+	WallThicknessMM *float64   `json:"wall_thickness_mm,omitempty"`
+	DimensionsMM    Dimensions `json:"dimensions_mm,omitempty"`
 }
+
+// Dimensions is the three-axis size. A null element is a missing value, not a
+// zero: the default float64 decoding would turn [1,null,3] into [1,0,3].
+type Dimensions []float64
+
+func (dimensions *Dimensions) UnmarshalJSON(raw []byte) error {
+	var elements []*float64
+	if err := json.Unmarshal(raw, &elements); err != nil {
+		return ErrInvalid
+	}
+	if elements == nil {
+		*dimensions = nil
+		return nil
+	}
+	values := make(Dimensions, len(elements))
+	for index, element := range elements {
+		if element == nil {
+			return ErrInvalid
+		}
+		values[index] = *element
+	}
+	*dimensions = values
+	return nil
+}
+
 type ThinWalls struct {
 	ThinAreaRatio *float64 `json:"thin_area_ratio,omitempty"`
 	HasThinWalls  *bool    `json:"has_thin_walls,omitempty"`
@@ -67,10 +92,31 @@ type Repair struct {
 	ThinAreaRatioAfter  *float64       `json:"thin_area_ratio_after,omitempty"`
 }
 
+// Limits is the structural budget of CheckJSONBoundsWith. A zero field means the
+// report default (MaxDepth, MaxFields); the byte budget is never configurable.
+type Limits struct {
+	MaxDepth  int
+	MaxFields int
+}
+
 // CheckJSONBounds checks syntax, duplicate keys and structural budgets without
 // exposing any input in its errors. Wire adapters can run it before projecting
 // allowlisted fields; it does not make an arbitrary object a valid report.
 func CheckJSONBounds(raw []byte) error {
+	return CheckJSONBoundsWith(raw, Limits{})
+}
+
+// CheckJSONBoundsWith is CheckJSONBounds with a wider depth and field budget,
+// for a wire body that merely contains a report (#1078): syntax, duplicate
+// keys and the byte budget stay enforced, and the report subtree is still
+// checked with the default budget.
+func CheckJSONBoundsWith(raw []byte, limits Limits) error {
+	if limits.MaxDepth <= 0 {
+		limits.MaxDepth = MaxDepth
+	}
+	if limits.MaxFields <= 0 {
+		limits.MaxFields = MaxFields
+	}
 	if len(raw) == 0 || len(raw) > MaxBytes {
 		return ErrInvalid
 	}
@@ -79,7 +125,7 @@ func CheckJSONBounds(raw []byte) error {
 	fields := 0
 	var walk func(int) error
 	walk = func(depth int) error {
-		if depth > MaxDepth {
+		if depth > limits.MaxDepth {
 			return ErrInvalid
 		}
 		token, err := decoder.Token()
@@ -104,7 +150,7 @@ func CheckJSONBounds(raw []byte) error {
 				}
 				seen[name] = true
 				fields++
-				if fields > MaxFields {
+				if fields > limits.MaxFields {
 					return ErrInvalid
 				}
 				if err := walk(depth + 1); err != nil {
@@ -118,7 +164,7 @@ func CheckJSONBounds(raw []byte) error {
 		case '[':
 			for decoder.More() {
 				fields++
-				if fields > MaxFields {
+				if fields > limits.MaxFields {
 					return ErrInvalid
 				}
 				if err := walk(depth + 1); err != nil {

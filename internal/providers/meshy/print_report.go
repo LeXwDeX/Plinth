@@ -47,6 +47,11 @@ type wirePrintRepair struct {
 	ThinAreaRatioAfter  *float64 `json:"thin_area_ratio_after"`
 }
 
+// v2TaskBodyLimits is the structural budget of a whole v2 task body (#1078). It
+// only guards the recursive scan against hostile nesting; the report subtrees
+// keep the printreport budget, and the 64 KiB byte budget is unchanged.
+var v2TaskBodyLimits = printreport.Limits{MaxDepth: 32, MaxFields: 2048}
+
 // Legacy model responses do not need another unbounded copy. Oversized report
 // responses retain no raw body and fail the report decoder's explicit budget.
 func boundedReportWire(raw []byte) json.RawMessage {
@@ -140,6 +145,17 @@ func validateResultReports(offering generation.Offering, options wireOptions) er
 // either way, and printreport.Marshal still enforces the required fields and
 // values, so a v2 report the product cannot use still fails closed.
 func decodeReportField(raw json.RawMessage, target any, strict bool) error {
+	// A report subtree is held to the report budget wherever it sits (#1078).
+	if printreport.CheckJSONBounds(raw) != nil {
+		return printreport.ErrInvalid
+	}
+	return decodeWireValue(raw, target, strict)
+}
+
+// decodeWireValue decodes a wire value without the report budget; the v2 output
+// object holds fields the product never reads, so only its report children are
+// budgeted.
+func decodeWireValue(raw json.RawMessage, target any, strict bool) error {
 	if len(raw) == 0 || bytes.Equal(bytes.TrimSpace(raw), []byte("null")) {
 		return printreport.ErrInvalid
 	}
@@ -167,8 +183,17 @@ func (response taskResponse) reportClaims(attemptID generation.AttemptID, offeri
 		return nil, providerFailure(generation.FailureInvalidInput, false, "Meshy 报告输出声明无效")
 	}
 	// The unmodified response exists in memory only. Check before map decoding can
-	// erase duplicate top-level fields. The same bounds cover nested wire values.
-	if err := printreport.CheckJSONBounds(response.RawJSON); err != nil {
+	// erase duplicate top-level fields. The v1 routes bound the whole body with
+	// the report budget. The v2 task object also carries fields the product never
+	// reads, which the official TaskBase allows to grow, so its whole body keeps
+	// the syntax, duplicate-key and byte checks under a wider structural budget
+	// and the budget proper bounds the report subtrees (decodeReportField, #1078).
+	v2 := strings.TrimSpace(options.TaskEndpoint) != ""
+	limits := printreport.Limits{}
+	if v2 {
+		limits = v2TaskBodyLimits
+	}
+	if err := printreport.CheckJSONBoundsWith(response.RawJSON, limits); err != nil {
 		return nil, invalidPrintReport()
 	}
 	projection := options.ResultReports[0]
@@ -180,12 +205,12 @@ func (response taskResponse) reportClaims(attemptID generation.AttemptID, offeri
 	// key that the v2 one does not have; on v2 it is ignored like any other
 	// unknown field. The repair's intended_print is on the v2 task object itself,
 	// not in output. The frozen v1 route keeps its strict decoding.
-	source, v2 := response.Raw, strings.TrimSpace(options.TaskEndpoint) != ""
+	source := response.Raw
 	strict := !v2
 	if v2 {
 		source = nil
 		if raw := response.Raw["output"]; len(raw) > 0 && !bytes.Equal(bytes.TrimSpace(raw), []byte("null")) {
-			if err := decodeReportField(raw, &source, false); err != nil {
+			if err := decodeWireValue(raw, &source, false); err != nil {
 				return nil, invalidPrintReport()
 			}
 		}

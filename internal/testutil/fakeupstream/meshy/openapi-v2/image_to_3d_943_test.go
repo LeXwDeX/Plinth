@@ -322,7 +322,7 @@ func TestImageSourceTask(t *testing.T) {
 	request := func() map[string]any {
 		return map[string]any{"input_task_id": sourceID, "should_texture": false}
 	}
-	if status, _, body := f.Do("POST", Prefix+"/image-to-3d", key, request()); status != http.StatusBadRequest || body["code"] != "parameter_invalid_value" {
+	if status, _, body := f.Do("POST", Prefix+"/image-to-3d", key, request()); status != http.StatusBadRequest || body["code"] != "input_task_not_ready" {
 		t.Fatalf("a source that has not succeeded = %d %v", status, body)
 	}
 	for i := 0; i < 8; i++ {
@@ -335,7 +335,7 @@ func TestImageSourceTask(t *testing.T) {
 			t.Fatalf("%s from a succeeded image task = %d %v", route, status, body)
 		}
 		missing := map[string]any{"input_task_id": missingTask, "should_texture": false}
-		if status, _, body := f.Do("POST", Prefix+route, key, missing); status != http.StatusNotFound || body["code"] != "task_not_found" || body["type"] != "not_found" {
+		if status, _, body := f.Do("POST", Prefix+route, key, missing); status != http.StatusNotFound || body["code"] != "input_task_not_found" || body["type"] != "not_found" {
 			t.Fatalf("%s from an unknown task = %d %v", route, status, body)
 		}
 	}

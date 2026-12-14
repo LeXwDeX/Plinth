@@ -348,8 +348,8 @@ func TestConvertAndUVUnwrapRequestRules(t *testing.T) {
 		"unwrap without a source":          {"/uv-unwrap", map[string]any{}, "parameter_missing"},
 		"unwrap with a field it lacks":     {"/uv-unwrap", map[string]any{"model_url": model, "target_formats": []string{"glb"}}, "parameter_unknown"},
 		"unwrap with both sources":         {"/uv-unwrap", map[string]any{"model_url": model, "input_task_id": "01a18514-059e-73f7-a0ce-0f88a12c9300"}, "parameters_conflict"},
-		"unwrap an unknown task":           {"/uv-unwrap", map[string]any{"input_task_id": "01a18514-059e-73f7-a0ce-0f88a12c9300"}, "task_not_found"},
-		"convert an unknown task is a 404": {"/convert", map[string]any{"input_task_id": "01a18514-059e-73f7-a0ce-0f88a12c9300", "target_formats": []string{"glb"}}, "task_not_found"},
+		"unwrap an unknown task":           {"/uv-unwrap", map[string]any{"input_task_id": "01a18514-059e-73f7-a0ce-0f88a12c9300"}, "input_task_not_found"},
+		"convert an unknown task is a 404": {"/convert", map[string]any{"input_task_id": "01a18514-059e-73f7-a0ce-0f88a12c9300", "target_formats": []string{"glb"}}, "input_task_not_found"},
 	} {
 		t.Run(name, func(t *testing.T) {
 			status, _, response := f.Do("POST", Prefix+tc.route, key, tc.body)
@@ -358,8 +358,8 @@ func TestConvertAndUVUnwrapRequestRules(t *testing.T) {
 				if status != http.StatusAccepted {
 					t.Fatalf("a valid request got %d %v", status, response)
 				}
-			case "task_not_found":
-				if status != http.StatusNotFound || response["code"] != "task_not_found" || response["type"] != "not_found" {
+			case "input_task_not_found":
+				if status != http.StatusNotFound || response["code"] != "input_task_not_found" || response["type"] != "not_found" {
 					t.Fatalf("status %d body %v", status, response)
 				}
 			default:

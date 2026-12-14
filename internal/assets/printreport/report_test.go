@@ -2,6 +2,7 @@ package printreport
 
 import (
 	"bytes"
+	"encoding/json"
 	"math"
 	"strings"
 	"testing"
@@ -85,5 +86,66 @@ func TestReportReaderBoundsAreEnforcedBeforeDecode(t *testing.T) {
 		if ValidateReader(bytes.NewReader(raw), limit) == nil {
 			t.Fatal("invalid limit accepted")
 		}
+	}
+}
+
+// #1078: a null element of dimensions_mm must not decode as 0 and pass as a
+// valid dimension; the whole array stays optional (absent or null = not reported).
+func TestIntendedPrintDimensionsRejectNullElements1078(t *testing.T) {
+	for name, raw := range map[string]string{
+		"null element": `{"printer_type":"fdm","dimensions_mm":[1,null,3]}`,
+		"all null":     `{"printer_type":"fdm","dimensions_mm":[null,null,null]}`,
+		"string":       `{"printer_type":"fdm","dimensions_mm":[1,"2",3]}`,
+	} {
+		var value IntendedPrint
+		if err := json.Unmarshal([]byte(raw), &value); err == nil {
+			t.Fatalf("%s accepted: %#v", name, value)
+		}
+	}
+	for name, raw := range map[string]string{
+		"three numbers": `{"printer_type":"fdm","dimensions_mm":[1,2.5,3]}`,
+		"absent":        `{"printer_type":"fdm"}`,
+		"null array":    `{"printer_type":"fdm","dimensions_mm":null}`,
+	} {
+		var value IntendedPrint
+		if err := json.Unmarshal([]byte(raw), &value); err != nil {
+			t.Fatalf("%s: %v", name, err)
+		}
+	}
+	var value IntendedPrint
+	if err := json.Unmarshal([]byte(`{"printer_type":"fdm","dimensions_mm":[1,2.5,3]}`), &value); err != nil || len(value.DimensionsMM) != 3 || value.DimensionsMM[1] != 2.5 {
+		t.Fatalf("%#v %v", value, err)
+	}
+	raw, err := json.Marshal(value)
+	if err != nil || !strings.Contains(string(raw), `"dimensions_mm":[1,2.5,3]`) {
+		t.Fatalf("%s %v", raw, err)
+	}
+}
+
+func TestCheckJSONBoundsWithLimitsRelaxesOnlyTheStructuralBudget1078(t *testing.T) {
+	deep := strings.Repeat(`{"a":`, 12) + `1` + strings.Repeat(`}`, 12)
+	if CheckJSONBounds([]byte(deep)) == nil {
+		t.Fatal("default budget accepted depth 12")
+	}
+	if err := CheckJSONBoundsWith([]byte(deep), Limits{MaxDepth: 32, MaxFields: 512}); err != nil {
+		t.Fatal(err)
+	}
+	if CheckJSONBoundsWith([]byte(deep), Limits{MaxDepth: 8, MaxFields: 512}) == nil {
+		t.Fatal("depth limit ignored")
+	}
+	if CheckJSONBoundsWith([]byte(`{"a":1,"a":2}`), Limits{MaxDepth: 32, MaxFields: 512}) == nil {
+		t.Fatal("duplicate keys accepted under relaxed limits")
+	}
+	if CheckJSONBoundsWith([]byte(`{"a":1,"b":2}`), Limits{MaxDepth: 32, MaxFields: 1}) == nil {
+		t.Fatal("field limit ignored")
+	}
+	// The byte budget is never relaxed.
+	big := `{"x":"` + strings.Repeat("x", MaxBytes) + `"}`
+	if CheckJSONBoundsWith([]byte(big), Limits{MaxDepth: 32, MaxFields: 512}) == nil {
+		t.Fatal("byte budget relaxed")
+	}
+	// Zero limits mean the defaults, not unlimited.
+	if CheckJSONBoundsWith([]byte(deep), Limits{}) == nil {
+		t.Fatal("zero limits unbounded")
 	}
 }
