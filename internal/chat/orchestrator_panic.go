@@ -88,12 +88,3 @@ func (orchestrator *Orchestrator) failPanickedTurn(ctx context.Context, command 
 		)
 	}
 }
-
-// appendDone appends the done event that closes the turn's stream, best
-// effort (#665): a failure path that cannot write anything else still lets
-// the client stop waiting.
-func (orchestrator *Orchestrator) appendDone(ctx context.Context, sessionID string) {
-	_ = orchestrator.appendEvent(context.WithoutCancel(ctx), sessionID, map[string]any{
-		orchestrator.schema.Stream.EventFields.Type: orchestrator.schema.Stream.EventTypes.Done,
-	})
-}

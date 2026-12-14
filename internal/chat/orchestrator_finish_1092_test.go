@@ -64,6 +64,8 @@ type finishFaultRepository struct {
 	separateDelay time.Duration
 	// beforeFinish runs before the n-th FinishTurnStream (1-based).
 	beforeFinish func(call int)
+	// afterStream runs once, after the first separate FinishStream succeeded.
+	afterStream func()
 	// afterReply runs once, after the first stored reply containing replyText.
 	replyText  string
 	afterReply func()
@@ -100,7 +102,17 @@ func (r *finishFaultRepository) FinishStream(ctx context.Context, sessionID, ass
 		return errInjectedEnding
 	}
 	time.Sleep(delay)
-	return r.Repository.FinishStream(ctx, sessionID, assistantMessageID, status, cleanupAt)
+	if err := r.Repository.FinishStream(ctx, sessionID, assistantMessageID, status, cleanupAt); err != nil {
+		return err
+	}
+	r.mu.Lock()
+	hook := r.afterStream
+	r.afterStream = nil
+	r.mu.Unlock()
+	if hook != nil {
+		hook()
+	}
+	return nil
 }
 
 func (r *finishFaultRepository) FinishTurn(ctx context.Context, assistantMessageID, state, endReason string, at time.Time) error {
@@ -561,6 +573,86 @@ func TestFallbackLeavesTheTurnForItsReclaimWithoutASecondDone1092(t *testing.T) 
 		t.Fatalf("done events after the reclaimed run = %d, want still 1", got)
 	}
 	wantTurnEnd(t, rig.turn(t), "configured-turn-done", configuredEndReasons.Completed)
+}
+
+// Both runs of a reclaimed turn fall back: the second finds the stream the
+// first fallback finished and writes no second done (#1092 review).
+func TestRepeatedFallbackWritesNoSecondDone1092(t *testing.T) {
+	rig := newFinishRig(t, "first run", "second run")
+	ctx := context.Background()
+	rig.repository.finishFailures = 2 * 3
+	failTurn := &turnWriteFailure{finishFaultRepository: rig.repository}
+	service := newChatServiceWith(t, failTurn, nil)
+	orchestrator := endReasonOrchestrator(t, service, rig.schema, rig.agent, noToolExecutor{}, nil)
+	failTurn.fail.Store(true)
+	if err := orchestrator.Process(ctx, rig.command); err == nil {
+		t.Fatal("Process reported no error although the turn write failed")
+	}
+	failTurn.fail.Store(false)
+	if err := orchestrator.Process(ctx, rig.command); err != nil {
+		t.Fatal(err)
+	}
+	if got := rig.repository.finishAttempts(); got != 2*3 {
+		t.Fatalf("transaction attempts = %d, want both runs to fall back", got)
+	}
+	if got := rig.done(t); got != 1 {
+		t.Fatalf("done events = %d, want 1", got)
+	}
+	wantTurnEnd(t, rig.turn(t), "configured-turn-done", configuredEndReasons.Completed)
+}
+
+// A person sends the next message the moment the fallback finished the
+// stream: the next turn waits for the stream lock, so the ended turn's done
+// comes before the next turn's first event and never after it (#1092 review).
+func TestFallbackDoneComesBeforeTheNextTurnStarts1092(t *testing.T) {
+	rig := newFinishRig(t, "all done")
+	ctx := context.Background()
+	rig.repository.finishFailures = 3
+	var (
+		started sync.WaitGroup
+		next    chat.Message
+		nextErr error
+	)
+	rig.repository.afterStream = func() {
+		started.Add(1)
+		go func() {
+			defer started.Done()
+			next, nextErr = rig.service.StartTurn(ctx, chat.StartTurn{
+				OwnerID: rig.command.OwnerID, SessionID: rig.command.SessionID, Content: "next"})
+		}()
+		// Give the next turn the chance to start between the two writes.
+		time.Sleep(200 * time.Millisecond)
+	}
+	_ = rig.orchestrator.Process(ctx, rig.command)
+	started.Wait()
+	if nextErr != nil && !errors.Is(nextErr, chat.ErrTurnActive) {
+		t.Fatalf("StartTurn of the next turn: %v", nextErr)
+	}
+	subscription, err := rig.service.Subscribe(ctx, rig.command.OwnerID, rig.command.SessionID, 0)
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer subscription.Close()
+	// StartTurn drops the ended turn's events: once the next turn started,
+	// any done left in the stream was written into the next turn's events.
+	done := 0
+	for _, event := range subscription.Replay {
+		if isDoneEvent(rig.schema, event) {
+			done++
+		}
+	}
+	if nextErr == nil {
+		if subscription.Status != "configured-active" {
+			t.Fatalf("the next turn %s has its stream closed: status = %q", next.ID, subscription.Status)
+		}
+		if done != 0 {
+			t.Fatalf("done events in the next turn's stream = %d, want 0", done)
+		}
+		return
+	}
+	if done != 1 {
+		t.Fatalf("done events = %d, want 1", done)
+	}
 }
 
 // turnWriteFailure fails the turn write of the fallback path.

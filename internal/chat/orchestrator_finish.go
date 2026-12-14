@@ -63,13 +63,13 @@ func (orchestrator *Orchestrator) endTurn(
 		"assistant_message_id", command.AssistantMessageID,
 		"error", err,
 	)
-	streamErr := orchestrator.service.FinishStream(
-		ctx, command.SessionID, command.AssistantMessageID, reason == TurnEndError)
-	if streamErr == nil {
-		// Only the turn's own stream gets the event: FinishStream does not
-		// touch a stream that already belongs to the next turn.
-		orchestrator.appendDone(ctx, command.SessionID)
-	}
+	// Only the turn's own unfinished stream is finished and gets the event,
+	// under the stream lock that StartTurn takes too: a next turn cannot take
+	// the stream over between the two writes, and a stream finished before
+	// (an earlier fallback whose turn write failed) gets no second done.
+	streamErr := orchestrator.service.finishOwnStreamWithDone(
+		ctx, command.OwnerID, command.SessionID, command.AssistantMessageID,
+		reason == TurnEndError, done)
 	return errors.Join(streamErr, orchestrator.service.FinishTurnWithReason(
 		ctx, command.AssistantMessageID, reason))
 }

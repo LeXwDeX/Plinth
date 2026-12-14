@@ -2,7 +2,9 @@ package chat
 
 import (
 	"context"
+	"errors"
 	"fmt"
+	"math"
 	"time"
 )
 
@@ -73,4 +75,61 @@ func (service *Service) FinishTurnStream(
 		service.streamMu.Unlock()
 	}
 	return appended, nil
+}
+
+// finishOwnStreamWithDone is the ending's fallback for the stream (#1092),
+// used only after FinishTurnStream kept failing. Under the session's stream
+// lock, which StartTurn takes too, it finishes the stream and appends the done
+// event only while the stream is not finished and still belongs to this turn:
+// a next turn cannot take the stream over between the two writes and receive
+// this turn's done, and a stream an earlier ending already finished gets no
+// second done. A stream that is gone or the next turn's is left as it is.
+func (service *Service) finishOwnStreamWithDone(
+	ctx context.Context,
+	ownerID string,
+	sessionID string,
+	assistantMessageID string,
+	failed bool,
+	done map[string]any,
+) error {
+	status := service.streamDone
+	if failed {
+		status = service.streamError
+	}
+	unlock, err := service.lockStreamSession(ctx, sessionID)
+	if err != nil {
+		return err
+	}
+	defer unlock()
+	now := service.clock()
+	// Only the stream row is wanted: no stored event is after MaxInt64.
+	stream, _, sessionFound, streamFound, err := service.repository.ReadStream(
+		ctx, ownerID, sessionID, math.MaxInt64, now)
+	if err != nil {
+		return err
+	}
+	if !sessionFound {
+		return ErrSessionNotFound
+	}
+	if !streamFound || stream.CleanupAt != nil {
+		return nil
+	}
+	// The update matches this turn's stream only; ErrStreamNotFound is a
+	// stream the next turn already holds.
+	if err := service.repository.FinishStream(
+		ctx, sessionID, assistantMessageID, status, now.Add(service.streamCleanupTTL),
+	); err != nil {
+		if errors.Is(err, ErrStreamNotFound) {
+			return nil
+		}
+		return err
+	}
+	stored, err := service.repository.AppendEvent(ctx, Event{SessionID: sessionID, Data: done, CreatedAt: now})
+	if err != nil {
+		return err
+	}
+	service.streamMu.Lock()
+	service.publishLocked(stored)
+	service.streamMu.Unlock()
+	return nil
 }

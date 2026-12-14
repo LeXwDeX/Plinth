@@ -514,6 +514,11 @@ func (orchestrator *Orchestrator) registerActiveTurn(
 	if previous := orchestrator.activeDone[key]; previous != nil {
 		close(previous)
 	}
+	// A stop marker present now was written for the previous turn (CancelTurn
+	// marks only the registered turn); its guarded clearTurnCanceled and
+	// unregisterActiveTurn no longer find it registered, so it is dropped
+	// here or the new turn's consumeTurnCanceled would stop it (#665, #1092).
+	delete(orchestrator.canceledTurn, key)
 	orchestrator.activeCancel[key] = cancel
 	orchestrator.activeDone[key] = make(chan struct{})
 	orchestrator.activeAssistant[key] = assistantMessageID
@@ -1063,10 +1068,14 @@ func (orchestrator *Orchestrator) ResumeConsentWait(
 
 // clearWakePending drops the wake token of the key when its turn leaves
 // Process: a token is only for the turn that was running when it was left.
-func (orchestrator *Orchestrator) clearWakePending(key string) {
+// Only this turn's token is dropped (#1092): the session's next turn may be
+// registered before the ended turn's deferred call runs, and its token stays.
+func (orchestrator *Orchestrator) clearWakePending(key, assistantMessageID string) {
 	orchestrator.suspendMu.Lock()
 	defer orchestrator.suspendMu.Unlock()
-	delete(orchestrator.wakePending, key)
+	if orchestrator.wakePending[key] == assistantMessageID {
+		delete(orchestrator.wakePending, key)
+	}
 }
 
 // enqueueForWake 是唤醒路径专用入队：与普通 Enqueue 的去重语义不同。
@@ -1576,7 +1585,7 @@ func (orchestrator *Orchestrator) Process(
 	turnKey := orchestrator.turnKey(command.OwnerID, command.SessionID)
 	orchestrator.registerActiveTurn(turnKey, command.AssistantMessageID, cancelProcess)
 	defer orchestrator.unregisterActiveTurn(turnKey, command.AssistantMessageID)
-	defer orchestrator.clearWakePending(turnKey)
+	defer orchestrator.clearWakePending(turnKey, command.AssistantMessageID)
 	defer orchestrator.clearTurnCanceled(turnKey, command.AssistantMessageID)
 	defer cancelProcess()
 	// Check after registering: a deletion that began before the registration
@@ -1698,16 +1707,22 @@ func (orchestrator *Orchestrator) Process(
 		if orchestrator.service.sessionDeleting(command.OwnerID, command.SessionID) {
 			return
 		}
-		requested, err := orchestrator.service.TurnStopRequested(
-			context.WithoutCancel(ctx), command.OwnerID, command.SessionID, command.AssistantMessageID)
-		if err != nil {
-			processErr = errors.Join(processErr, err)
-			return
-		}
-		if requested && !stopFinalized && !backgroundFinalized && !replyFinal {
-			if err := finalizeStop(); err != nil {
+		// A stop only matters to a turn whose ending is not settled yet: once
+		// the reply is final, the stop finalized or the turn handed to the
+		// background, a failed read of the stop must not keep the turn and its
+		// stream open without done (#1092).
+		if !stopFinalized && !backgroundFinalized && !replyFinal {
+			requested, err := orchestrator.service.TurnStopRequested(
+				context.WithoutCancel(ctx), command.OwnerID, command.SessionID, command.AssistantMessageID)
+			if err != nil {
 				processErr = errors.Join(processErr, err)
 				return
+			}
+			if requested {
+				if err := finalizeStop(); err != nil {
+					processErr = errors.Join(processErr, err)
+					return
+				}
 			}
 		}
 		finishCtx := context.WithoutCancel(ctx)
@@ -2157,7 +2172,7 @@ func (orchestrator *Orchestrator) Process(
 		// #665: a wake token left before this round's tools run came from a
 		// decision on another card; the round's own consent request comes
 		// from these tools, so only a decision after it may wake its wait.
-		orchestrator.clearWakePending(turnKey)
+		orchestrator.clearWakePending(turnKey, command.AssistantMessageID)
 		results := turnResults(assistant, boundTasks)
 		// Tool pictures share the request's vision budget (#247): the base
 		// request's pictures spend first, and every round of this turn keeps

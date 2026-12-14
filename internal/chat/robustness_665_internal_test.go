@@ -159,3 +159,38 @@ func TestEndedTurnDoesNotUnregisterTheNextTurn1092(t *testing.T) {
 		t.Fatal("the next turn stayed registered after its own unregister")
 	}
 }
+
+// #1092 review: the ended turn's stop marker and the next turn's wake token.
+// A stop that marked the ended turn after its ending committed (its deferred
+// unregister not run yet) must not stop the next turn, and the ended turn's
+// deferred clearWakePending must not drop the token a decision left for the
+// next turn.
+func TestEndedTurnLeavesNoMarkerAndKeepsTheNextTurnsWakeToken1092(t *testing.T) {
+	orchestrator := robustnessOrchestrator(t)
+	key := orchestrator.turnKey("owner", "session")
+	_, cancelOld := context.WithCancel(context.Background())
+	defer cancelOld()
+	orchestrator.registerActiveTurn(key, "message-old", cancelOld)
+	if orchestrator.markActiveTurnCanceled(key, "message-old") == nil {
+		t.Fatal("the stop did not mark the registered turn")
+	}
+	_, cancelNew := context.WithCancel(context.Background())
+	defer cancelNew()
+	orchestrator.registerActiveTurn(key, "message-new", cancelNew)
+	orchestrator.suspendMu.Lock()
+	orchestrator.wakePending[key] = "message-new"
+	orchestrator.suspendMu.Unlock()
+
+	orchestrator.clearWakePending(key, "message-old")
+	orchestrator.clearTurnCanceled(key, "message-old")
+	orchestrator.unregisterActiveTurn(key, "message-old")
+	if orchestrator.consumeTurnCanceled(key) {
+		t.Fatal("the ended turn's stop marker would stop the next turn")
+	}
+	orchestrator.suspendMu.Lock()
+	token := orchestrator.wakePending[key]
+	orchestrator.suspendMu.Unlock()
+	if token != "message-new" {
+		t.Fatalf("wake token = %q, want the next turn's", token)
+	}
+}
