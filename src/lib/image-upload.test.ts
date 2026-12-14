@@ -173,6 +173,32 @@ describe('image upload conversion', () => {
     },
   );
 
+  // #1170: GIF is converted to a still PNG only where the entry's accept rejects it (the server re-encodes a GIF to
+  // a still PNG anyway); where the entry takes GIF, the bytes (an animation included) go up as they are.
+  it('converts a GIF into PNG where the entry does not accept GIF, and advertises it in the picker', async () => {
+    const jpegPng = 'image/jpeg,image/png';
+    expect(imageUploadAccept(jpegPng, policy)?.split(',')).toEqual(expect.arrayContaining(['image/gif', '.gif']));
+    const file = new File(['GIF89a-animation'], 'loop.gif', { type: 'image/gif' });
+    const blob = await prepareImageUploadBlob(file, { ...options, accept: jpegPng });
+    expect(blob).toBe(output);
+    expect(blob.type).toBe('image/png');
+    expect(drawImage).toHaveBeenCalledOnce();
+  });
+
+  it.each(['image/gif', 'image/*'])('keeps the GIF bytes where the entry accepts GIF (%s)', async (entry) => {
+    const file = new File(['GIF89a-animation'], 'loop.gif', { type: 'image/gif' });
+    expect(await prepareImageUploadBlob(file, { ...options, accept: entry })).toBe(file);
+    expect(createObjectURL).not.toHaveBeenCalled();
+    expect(createCanvas).not.toHaveBeenCalled();
+  });
+
+  it('still converts a BMP where a wildcard accept would take it, because that conversion is not conditional', async () => {
+    const file = new File(['BM-original-bitmap'], 'reference.bmp', { type: 'image/bmp' });
+    const blob = await prepareImageUploadBlob(file, { ...options, accept: 'image/*' });
+    expect(blob).toBe(output);
+    expect(blob.type).toBe('image/png');
+  });
+
   it('rejects unsupported drop inputs before reading or decoding', async () => {
     await expect(prepareImageUpload(new File(['text'], 'file.txt', { type: 'text/plain' }), options))
       .rejects.toMatchObject({ code: 'unsupported' });

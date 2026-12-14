@@ -486,6 +486,8 @@ export interface ProductSchema {
           source_media_types?: string[] | null;
           source_extensions?: string[] | null;
           target_media_type: string;
+          /** #1170: convert only when the entry's accept rejects the file; an accepted file keeps its bytes. */
+          only_if_not_accepted?: boolean;
         }>;
       };
       web_asset_prefix: string;

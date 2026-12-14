@@ -12,7 +12,7 @@ import { useBalance } from '@/hooks/use-balance';
 import { useHandleReferences } from '@/hooks/use-handle-references';
 import { HandleTag } from '@/components/chat/handle-tag';
 import { fetchCapabilityOfferings, NO_CREDITS } from '@/lib/agent-offerings';
-import { accountOfCard, approvalInputParameterLabel, approvalOffering, approvalOfferingNames, approvalProviderId, approvalShowsCredits, creditBalanceOf, isRetextureCard, remainingValidity, type ApprovalCardModel } from '@/lib/chat/approval-card';
+import { accountOfCard, approvalInputParameterLabel, approvalOffering, approvalOfferingNames, approvalShowsCredits, creditBalanceOf, isRetextureCard, remainingValidity, type ApprovalCardModel } from '@/lib/chat/approval-card';
 import type { ParameterAdjustment } from '@/lib/chat/pending-approvals';
 import { safeAssetURL, safePreviewURL } from '@/lib/core/tasks/asset-url-rewriter';
 import { useAssetURLRewriter } from '@/hooks/use-asset-url-rewriter';
@@ -251,7 +251,7 @@ export function ApprovalCard({ model, busy, now, onDecide, onRerequest, error = 
         {capability ? (
           <>
             <dt className="text-muted-foreground">{schemaText(schema, 'ui.studio.approval.card.kind')}</dt>
-            <dd className="font-medium" data-testid="studio-approval-kind" data-domain={kindDomain} data-provider={approvalProviderId(offerings, model)} data-capability={model.capability}>
+            <dd className="font-medium" data-testid="studio-approval-kind" data-domain={kindDomain} data-provider={model.providerId} data-capability={model.capability}>
               {schemaText(schema, kindDomain === 'image' ? 'ui.studio.picker.image.prefix' : 'ui.studio.picker.model.prefix')}
             </dd>
           </>

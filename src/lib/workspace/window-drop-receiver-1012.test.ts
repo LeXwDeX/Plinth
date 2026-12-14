@@ -1,7 +1,7 @@
 // @vitest-environment jsdom
-import { afterEach, describe, expect, it } from 'vitest';
+import { afterEach, describe, expect, it, vi } from 'vitest';
 
-import { dropIntent, isOutsideFileDrag, localDropReceiverAt, notePageDragEnd, notePageDragStart } from './window-drop';
+import { dropIntent, isOutsideFileDrag, localDropReceiverAt, notePageDragEnd, notePageDragStart, PAGE_DRAG_QUIET_MILLISECONDS } from './window-drop';
 
 // #1012: the protocol between the window-wide layer and the local receivers.
 afterEach(() => { document.body.innerHTML = ''; notePageDragEnd(); });
@@ -36,10 +36,17 @@ describe('local drop receiver protocol (#1012)', () => {
     expect(isOutsideFileDrag(['Files'])).toBe(true);
   });
 
-  it('a page drag whose source left the document does not block later outside drags', () => {
-    document.body.innerHTML = '<img id="picture">';
-    notePageDragStart(document.getElementById('picture'));
-    document.body.innerHTML = '';
-    expect(isOutsideFileDrag(['Files'])).toBe(true);
+  it('a page drag whose source left the document stops blocking outside drags once it is quiet (#1054)', () => {
+    vi.useFakeTimers();
+    try {
+      document.body.innerHTML = '<img id="picture">';
+      notePageDragStart(document.getElementById('picture'));
+      document.body.innerHTML = '';
+      expect(isOutsideFileDrag(['Files'])).toBe(false);
+      vi.advanceTimersByTime(PAGE_DRAG_QUIET_MILLISECONDS + 1);
+      expect(isOutsideFileDrag(['Files'])).toBe(true);
+    } finally {
+      vi.useRealTimers();
+    }
   });
 });

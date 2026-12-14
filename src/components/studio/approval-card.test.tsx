@@ -308,13 +308,15 @@ describe('approval card kind exposes the Offering it is for (#1028)', () => {
     expect(kindOf(render({ ...card(null), capability: 'text-to-image', model: 'gpt-image-2', provider: 'OpenAI', providerId: 'openai' }))).toContain('data-provider="openai"');
   });
 
-  it('reads the Provider from the matched Offering when the pending record carries only display names (turn cards)', () => {
+  it('reads provider_id from the in-turn consent, whatever language the display names are in (#1053)', () => {
+    // The display names do not match any Offering (another language than the UI's); the stable id still names the Provider.
     swr.offerings = [offering('meshy', 'meshy-6', true)];
-    const turn = { ...card(null), source: 'turn' as const, capability: 'text-to-3d', model: 'meshy-6', provider: 'meshy', providerId: '' };
+    const turn = cardFromConsent({ capability: 'text-to-3d', model: 'Meshy 6 (English name)', provider: 'Meshy AI', provider_id: 'meshy', credits: 10 }, 'r1')!;
+    expect(turn.providerId).toBe('meshy');
     expect(kindOf(render(turn))).toContain('data-provider="meshy"');
-    // an Offering the list does not know gives no Provider: the card never guesses one
-    swr.offerings = [];
-    expect(kindOf(render({ ...turn, model: 'unknown-model', provider: 'Somebody' }))).toContain('data-provider=""');
+    // a consent without provider_id gives no Provider: the card never guesses one from names, even when an Offering would match
+    const bare = cardFromConsent({ capability: 'text-to-3d', model: 'meshy-6', provider: 'meshy', credits: 10 }, 'r2')!;
+    expect(kindOf(render(bare))).toContain('data-provider=""');
   });
 });
 

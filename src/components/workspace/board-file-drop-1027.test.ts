@@ -87,6 +87,8 @@ describe('canvas board file drop (#1027)', () => {
   it('a source that left the page (a list re-rendered under the drag, no dragend) does not block the next outside file', () => {
     start(document.getElementById('in-page')!);
     document.body.innerHTML = '';
+    // That drag is over (released unseen); the pointer moves again before the next outside file comes in (#1054).
+    document.body.dispatchEvent(new Event('mousemove', { bubbles: true }));
     expect(drop(['Files'], [png]).taken).toBe(true);
   });
 
