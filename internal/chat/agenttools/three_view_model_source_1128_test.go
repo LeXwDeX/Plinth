@@ -133,3 +133,38 @@ func TestThreeViewFallbackModelLockOutranksTheSelectorValue(t *testing.T) {
 		})
 	}
 }
+
+// A turn plan freezes the lock as it applies to image-to-image, as the
+// generation tool reads it (planModelLock): a session lock on another
+// capability's model is not this step's lock, so it is neither refused nor
+// run; the plan's own lock is (#1156).
+func TestThreeViewFallbackModelReadsThePlanLock(t *testing.T) {
+	executor := &Executor{skillOfferings: twoModelOfferings{}}
+	plan := func(lock string) *chat.TurnPlan {
+		return &chat.TurnPlan{Domains: []chat.TurnPlanDomain{{Domain: "image", Capability: string(generation.ImageToImage), Lock: lock}}}
+	}
+	for name, c := range map[string]struct {
+		plan   *chat.TurnPlan
+		wantID generation.OfferingID
+		source string
+	}{
+		"plan drops a lock of another capability": {plan(""), "selected-image-offering", "default"},
+		"plan keeps the lock for the capability":  {plan("locked-image-model"), "locked-image-offering", "user"},
+		"no plan reads the session lock":          {nil, "", ""},
+	} {
+		t.Run(name, func(t *testing.T) {
+			options := chat.TurnOptions{CreativeDomain: "image", AIModel: "selected-image-model",
+				ExplicitModelImage: "text-only-model", TurnPlan: c.plan}
+			offering, use := executor.threeViewModel(chat.ToolCommand{Options: options})
+			if c.wantID == "" {
+				if offering.ID != "" || use != nil {
+					t.Fatalf("offering=%q use=%+v, want a refusal", offering.ID, use)
+				}
+				return
+			}
+			if offering.ID != c.wantID || use == nil || use.Source != c.source {
+				t.Fatalf("offering=%q use=%+v, want %q with source %q", offering.ID, use, c.wantID, c.source)
+			}
+		})
+	}
+}

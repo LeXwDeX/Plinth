@@ -764,7 +764,14 @@ func (e *Executor) threeViewModel(command chat.ToolCommand) (generation.Offering
 	// person did not pick, so that value only stands in when there is no lock
 	// (#1128). A lock that names no usable Offering is the person's decision
 	// that nothing can run, so it is refused instead of replaced (#1156).
-	if lock := strings.TrimSpace(command.Options.ExplicitModelFor(toolDomain)); lock != "" {
+	// When the turn carries a plan, the lock is the one the plan froze for
+	// this capability, as the generation tool reads it (planModelLock): a lock
+	// on another capability's model is not this step's decision (#380).
+	lock := strings.TrimSpace(command.Options.ExplicitModelFor(toolDomain))
+	if entry, planned := command.Options.TurnPlan.Domain(toolDomain, string(generation.ImageToImage)); planned {
+		lock = strings.TrimSpace(entry.Lock)
+	}
+	if lock != "" {
 		if offering, ok := usable(lock); ok {
 			return offering, &chat.ModelUse{Model: threeViewModelName(offering), Source: "user"}
 		}
