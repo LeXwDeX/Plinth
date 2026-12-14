@@ -17,8 +17,11 @@ const sessionViewedSQL = `COALESCE(NULLIF(%[1]s.last_viewed_at, ''), %[1]s.creat
 // the session was last viewed, plus the execution grants still waiting for a
 // decision that were requested after it. The terminal states come from the
 // Product Schema task_states; the Task rows are only read, never rewritten.
-// Times compare through julianday because session and grant times are
-// RFC3339Nano text while the Task times are fixed-width text.
+// Only the grant sources a person decides count: access-key and delivery
+// grants have no approval card and are settled by policy, so a pending one is
+// never "waiting for the person". Times compare through julianday because
+// session and grant times are RFC3339Nano text while the Task times are
+// fixed-width text.
 func sessionUnreadSQL(statePlaceholders string) string {
 	viewed := fmt.Sprintf(sessionViewedSQL, "s")
 	return `(SELECT COUNT(*) FROM generation_tasks AS t
@@ -27,8 +30,13 @@ func sessionUnreadSQL(statePlaceholders string) string {
 			  AND julianday(COALESCE(t.finished_at, t.updated_at)) > julianday(` + viewed + `))
 		+ (SELECT COUNT(*) FROM execution_grants AS g
 			WHERE g.owner_id = s.owner_id AND g.session_id = s.id AND g.status = 'pending'
+			  AND g.source IN ('human_browser','agent_human_decision')
 			  AND julianday(g.updated_at) > julianday(` + viewed + `))`
 }
+
+// unreadSessionBatch bounds the session IDs bound in one unread read, so the
+// full (unpaged) session list stays under SQLite's bound-parameter limit.
+const unreadSessionBatch = 500
 
 func statePlaceholders(states []string) (string, []any) {
 	if len(states) == 0 {
@@ -63,16 +71,24 @@ func (r *Repository) MarkSessionViewed(ctx context.Context, ownerID, sessionID s
 }
 
 // SessionUnreadCounts reads the unread item count of each requested session of
-// the owner in one statement, so a list page never queries tasks per session.
+// the owner in one statement per batch of unreadSessionBatch IDs (one for a
+// list page), so a list never queries tasks per session.
 // Sessions with nothing unread are absent from the result.
 func (r *Repository) SessionUnreadCounts(ctx context.Context, ownerID string, sessionIDs, terminalStates []string) (map[string]int, error) {
 	counts := map[string]int{}
-	if len(sessionIDs) == 0 {
-		return counts, nil
+	for start := 0; start < len(sessionIDs); start += unreadSessionBatch {
+		end := min(start+unreadSessionBatch, len(sessionIDs))
+		if err := r.sessionUnreadCountsBatch(ctx, ownerID, sessionIDs[start:end], terminalStates, counts); err != nil {
+			return nil, err
+		}
 	}
+	return counts, nil
+}
+
+func (r *Repository) sessionUnreadCountsBatch(ctx context.Context, ownerID string, sessionIDs, terminalStates []string, counts map[string]int) error {
 	marks, stateArgs := statePlaceholders(terminalStates)
 	idMarks := make([]string, len(sessionIDs))
-	args := make([]any, 0, len(stateArgs)*2+len(sessionIDs)+1)
+	args := make([]any, 0, len(stateArgs)+len(sessionIDs)+1)
 	args = append(args, stateArgs...)
 	args = append(args, ownerID)
 	for index, id := range sessionIDs {
@@ -84,20 +100,20 @@ func (r *Repository) SessionUnreadCounts(ctx context.Context, ownerID string, se
 		FROM go_chat_sessions AS s
 		WHERE s.owner_id = ? AND s.id IN (`+strings.Join(idMarks, ",")+`)`, args...)
 	if err != nil {
-		return nil, fmt.Errorf("count unread chat sessions: %w", err)
+		return fmt.Errorf("count unread chat sessions: %w", err)
 	}
 	defer rows.Close()
 	for rows.Next() {
 		var id string
 		var count int
 		if err := rows.Scan(&id, &count); err != nil {
-			return nil, err
+			return err
 		}
 		if count > 0 {
 			counts[id] = count
 		}
 	}
-	return counts, rows.Err()
+	return rows.Err()
 }
 
 // UnreadSessionCount is the number of the owner's sessions with something

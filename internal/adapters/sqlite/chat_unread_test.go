@@ -3,6 +3,7 @@ package sqlite
 import (
 	"context"
 	"path/filepath"
+	"strconv"
 	"testing"
 	"time"
 
@@ -95,6 +96,45 @@ func TestSessionUnreadCountsFollowTerminalTasksAndPendingApprovals(t *testing.T)
 	insertUnreadGrant(t, r, "done", "owner", "s", "approved", 17)
 	if got := unreadCounts(t, r, "owner", "s")["s"]; got != 5 {
 		t.Fatalf("unread = %d, want 4 terminal tasks + 1 pending approval", got)
+	}
+}
+
+// Access-key and delivery grants have no approval card and are settled by policy: a pending one
+// is not a request waiting for the person.
+func TestSessionUnreadIgnoresPendingGrantsNoPersonDecides(t *testing.T) {
+	r := openApprovalRepo(t)
+	createUnreadSession(t, r, "s", "owner", 0)
+	insertUnreadGrant(t, r, "wait", "owner", "s", "pending", 10)
+	for _, source := range []string{"access_key", "delivery"} {
+		insertUnreadGrant(t, r, source, "owner", "s", "pending", 11)
+		keyID := ""
+		if source == "access_key" {
+			keyID = "key"
+		}
+		if _, err := r.db.Exec(`UPDATE execution_grants SET source = ?, access_key_id = ? WHERE request_id = ?`, source, keyID, source); err != nil {
+			t.Fatal(err)
+		}
+	}
+	if got := unreadCounts(t, r, "owner", "s")["s"]; got != 1 {
+		t.Fatalf("unread = %d, want only the grant a person decides", got)
+	}
+}
+
+// The full session list binds every session ID; it is read in batches so a large list stays under
+// SQLite's bound-parameter limit and every batch keeps its counts.
+func TestSessionUnreadCountsReadsLargeListsInBatches(t *testing.T) {
+	r := openApprovalRepo(t)
+	ids := make([]string, 0, unreadSessionBatch+3)
+	for index := range unreadSessionBatch + 3 {
+		ids = append(ids, "s"+strconv.Itoa(index))
+	}
+	createUnreadSession(t, r, ids[0], "owner", 0)
+	createUnreadSession(t, r, ids[len(ids)-1], "owner", 0)
+	insertUnreadTask(t, r, "first", "owner", ids[0], "SUCCEEDED", 10)
+	insertUnreadTask(t, r, "last", "owner", ids[len(ids)-1], "FAILED", 10)
+	got := unreadCounts(t, r, "owner", ids...)
+	if len(got) != 2 || got[ids[0]] != 1 || got[ids[len(ids)-1]] != 1 {
+		t.Fatalf("unread = %v, want both batches counted", got)
 	}
 }
 
