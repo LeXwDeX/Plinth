@@ -585,9 +585,14 @@ func (s *RetentionFiles) VerifyBackup(ctx context.Context, directory string, m g
 
 // sourceExists 经固定的根句柄、不跟随符号链接地判断 CAS 源文件是否仍有目录项。
 // 只有明确的“不存在”才返回 false；其他错误一律向上报，不当作源已删除。
+// parent 内的 checkRoot 按路径重开根目录，根目录本身不见了也是 ENOENT，
+// 所以 ENOENT 时再核对一次根目录身份，根目录出错就向上报，不当作源已删除。
 func (s *RetentionFiles) sourceExists(key string) (bool, error) {
 	p, name, e := s.parent(key)
 	if errors.Is(e, unix.ENOENT) {
+		if e = s.checkRoot(); e != nil {
+			return false, e
+		}
 		return false, nil
 	}
 	if e != nil {

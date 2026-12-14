@@ -217,7 +217,8 @@ func TestVerifyBackupAcceptsReusedSourceInodeAfterSourceDeleted1163(t *testing.T
 	}
 }
 
-// 源仍存在时保持设备号加 inode 的比较：备份与源是同一 inode 必须拒绝。
+// 源仍存在时保持与清单记录身份的比较：清单记录的源设备号加 inode 与备份相同就拒绝。
+// 真正共享 inode 的备份会因 Nlink!=1 先被拒，这里只能让清单记录的身份等于备份身份来覆盖该分支。
 func TestVerifyBackupRejectsSharedIdentityWhileSourceExists1163(t *testing.T) {
 	files, m, dbHash, backup, _ := verifyBackupFixture(t)
 	same := m
@@ -256,6 +257,37 @@ func TestVerifyBackupRejectsHardlinkedBackup1163(t *testing.T) {
 		if e := files.VerifyBackup(ctx, backup, m, dbHash); e == nil {
 			t.Fatalf("hardlinked backup accepted (sourceDeleted=%v)", sourceDeleted)
 		}
+	}
+}
+
+// sourceExists 只把明确的“源不存在”当作已删除：根目录不见了或路径分量被换成符号链接都必须报错。
+func TestSourceExistsFailsClosedOnRootOrPathErrors1163(t *testing.T) {
+	files, file, base := retentionFixture(t)
+	ctx := context.Background()
+	if ok, e := files.sourceExists(file.Key); e != nil || !ok {
+		t.Fatalf("live source: exists=%v err=%v", ok, e)
+	}
+	if e := files.Remove(ctx, file); e != nil {
+		t.Fatal(e)
+	}
+	if ok, e := files.sourceExists(file.Key); e != nil || ok {
+		t.Fatalf("deleted source: exists=%v err=%v", ok, e)
+	}
+	shard := filepath.Dir(filepath.Join(files.Path, file.Key))
+	if e := os.Rename(shard, shard+".moved"); e != nil {
+		t.Fatal(e)
+	}
+	if e := os.Symlink(shard+".moved", shard); e != nil {
+		t.Fatal(e)
+	}
+	if ok, e := files.sourceExists(file.Key); e == nil {
+		t.Fatalf("symlinked shard directory treated as answer: exists=%v", ok)
+	}
+	if e := os.Rename(files.Path, filepath.Join(base, "cas-moved")); e != nil {
+		t.Fatal(e)
+	}
+	if ok, e := files.sourceExists(file.Key); e == nil {
+		t.Fatalf("missing root treated as deleted source: exists=%v", ok)
 	}
 }
 
