@@ -2584,7 +2584,7 @@ Chat Agent 通过三个只读工具直接查看本会话（分支会话含祖先
 | `illustration`（3:4，≥1536） | Nano Banana 3 | Meshy Nano Banana Pro | `aspect_ratio 3:4`、`image_size 4K` |
 | `icon_prop`（1:1，≥1024） | GPT Image 2 | Nano Banana Pro | `size 2048x2048`、`background transparent` |
 | `texture_asset`（1:1，≥1024，可平铺） | GPT Image 2（PNG） | Nano Banana 2、Seedream 5.5（固定 PNG，排最后；#840 起取代 4.5，#933 起 4.5 已删除） | `size 2048x2048`（5.5 为 `2880x2880`） |
-| `model3d_input`（3:4，≥1024，A-pose） | Nano Banana Pro（已声明未证实） | Nano Banana 2 | `aspect_ratio 3:4`、`pose_mode a-pose`（#1074：官方写明 nano-banana 带 pose 时恒出 3:4，覆盖值与要求对齐真实产物） |
+| `model3d_input`（3:4，≥1024，A-pose） | Nano Banana Pro（已声明未证实） | Nano Banana 2 | `aspect_ratio 3:4`、`pose_mode a-pose`、`remove_background true`（#1074：官方写明 nano-banana 带 pose 时恒出 3:4，覆盖值与要求对齐真实产物） |
 
 贴图优先无损输出（#287）：压缩块会在法线、粗糙度这类数据贴图上变成瑕疵，所以 PNG 的 GPT Image 2 首推，Seedream 5.5（PNG、2880×2880）排在后面作备选（#840、#933：原先排最后的 Seedream 4.5 固定输出 JPEG，已随停服停用并从 Catalog 删除）；`texture_asset` 的 `prompt_guidance` 把“正面平视、均匀漫射光、整幅无单一视觉焦点、图案越过每条边继续”写进制作简报，Agent 写提示词时直接看到。
 
