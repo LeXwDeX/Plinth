@@ -117,6 +117,10 @@ const (
 	FailureUpstreamQueueTimeout = schema.FailureUpstreamQueueTimeout
 )
 
+// FailureReasonAdapterUnavailable is the Schema message key of the reason of a
+// Task whose Offering's adapter is not registered (#1169).
+const FailureReasonAdapterUnavailable = schema.FailureReasonAdapterUnavailable
+
 type Failure struct {
 	Class      FailureClass `json:"class"`
 	Retryable  bool         `json:"retryable"`

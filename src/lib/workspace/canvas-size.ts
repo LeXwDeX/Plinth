@@ -16,7 +16,17 @@ import { deliverySize } from '@/lib/workspace/generation-params';
 
 type ArtboardSchema = CanvasProductSchema['frontend']['artboard'];
 /** The Schema tables that turn a ratio into pixels. */
-export type RatioTables = Pick<ArtboardSchema, 'ratio_pixels' | 'ratio_pixel_tiers'>;
+export type RatioTables = Pick<ArtboardSchema, 'ratio_pixels' | 'ratio_pixel_tiers' | 'ratio_pixel_identification_keys'>;
+
+/**
+ * The tier tables that size an output (server: CanvasArtboardSchema.SizeTier): ratio_pixel_tiers without the keys the
+ * Schema declares identification-only (ratio_pixel_identification_keys). The declaration, not the key's spelling,
+ * decides it (#1156); the Catalog refuses a load where the two disagree.
+ */
+function sizeTiers(tables: RatioTables): NonNullable<RatioTables['ratio_pixel_tiers']> {
+  const identification = new Set(tables.ratio_pixel_identification_keys ?? []);
+  return Object.fromEntries(Object.entries(tables.ratio_pixel_tiers ?? {}).filter(([parameter]) => !identification.has(parameter)));
+}
 
 /**
  * The pixels these output-size settings ask for: the size itself, or its ratio through the tier table of a
@@ -33,7 +43,7 @@ export function outputPixels(
   const size = deliverySize(sizeParams, values);
   if (size.pixels) return size.pixels;
   if (!size.ratio) return null;
-  const tierTables = tables.ratio_pixel_tiers ?? {};
+  const tierTables = sizeTiers(tables);
   for (const parameter of Object.keys(tierTables).sort()) {
     const tiers = tierTables[parameter];
     const tier = values[parameter] ?? defaults[parameter];
@@ -46,7 +56,7 @@ export function outputPixels(
 
 /** The defaults an Offering declares for the tier parameters the Schema's ratio_pixel_tiers covers. */
 function tierDefaults(offering: OfferingWire, tables: RatioTables): Record<string, unknown> {
-  const tiers = tables.ratio_pixel_tiers ?? {};
+  const tiers = sizeTiers(tables);
   const defaults: Record<string, unknown> = {};
   for (const wire of offering.parameters ?? []) if (wire.name in tiers && wire.default !== undefined) defaults[wire.name] = wire.default;
   return defaults;
@@ -239,7 +249,7 @@ export function canvasTurnOutput(
       : outputPixels([{ name: parameter.name, label: parameter.label, type: 'select' }], input, tables, tierDefaults(offering, tables));
     // A ratio is also read as the pixels the Schema maps it to (Nano Banana 3's 9:16 at 4K is 3060x5440), and on a picture of
     // that size it still follows it (server: Executor.ratioSameShape). The retired Gemini 3 Pro's 3072x5504 (kept in the Schema as
-    // retired_gemini_3_pro_image_size) is not read here: a canvas is named through canvasShapeOf, one reference picture through referenceTurnOutput.
+    // an identification-only table, see ratio_pixel_identification_keys) is not read here: a canvas is named through canvasShapeOf, one reference picture through referenceTurnOutput.
     const follows = followsCanvas(size, canvas) || (size.width === 0 && pixels !== null && followsCanvas(pixelSizeValue(pixels), canvas));
     return { value: text, pixels, ratioOnly: size.width === 0, nearest: !follows };
   }
@@ -274,7 +284,7 @@ function ratioMapsTo(tables: RatioTables, ratio: string, canvas: CanvasPixels): 
 /**
  * The ratio of a canvas, read from its pixels (server: canvasShapeOf): a ratio the Schema names when the canvas has
  * its shape or exactly the pixels the Schema maps it to (a canvas made for a ratio-only model before #653, such as
- * the retired Gemini 3 Pro's 3072x5504 for 9:16, kept as retired_gemini_3_pro_image_size); otherwise its own
+ * the retired Gemini 3 Pro's 3072x5504 for 9:16, kept as an identification-only table, ratio_pixel_identification_keys); otherwise its own
  * width over height, named by the simplest ratio of that shape.
  */
 export function canvasShapeOf(canvas: CanvasPixels, tables: RatioTables): CanvasShape {
@@ -331,7 +341,7 @@ function personMayChoose(offering: OfferingWire, wire: OfferingParameterWire): b
  * ratio_pixel_tiers covers. Nano Banana 3 declares its image_size read-only at 4K, so it is the Offering's own.
  */
 export function canvasTierParameters(offering: OfferingWire, tables: RatioTables): OfferingParameterWire[] {
-  const tiers = tables.ratio_pixel_tiers ?? {};
+  const tiers = sizeTiers(tables);
   return (offering.parameters ?? []).filter((wire) => wire.name in tiers && personMayChoose(offering, wire));
 }
 
@@ -403,7 +413,7 @@ export function canvasRatioChoice(parameter: Pick<OfferingParameterWire, 'option
  */
 export function canvasRatioValues(offering: OfferingWire, canvas: CanvasPixels, tables: RatioTables): Record<string, string> {
   const shape = canvasShapeOf(canvas, tables);
-  const tiers = tables.ratio_pixel_tiers ?? {};
+  const tiers = sizeTiers(tables);
   const values: Record<string, string> = {};
   let ratio = '';
   for (const parameter of canvasSizeParameters(offering)) {

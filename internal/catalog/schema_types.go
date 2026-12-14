@@ -1993,6 +1993,12 @@ type CanvasArtboardSchema struct {
 	// RatioPixelTiers overrides RatioPixels for an Offering that also has a resolution
 	// tier parameter: parameter name -> tier value -> ratio -> pixels (Gemini image_size 1K/2K/4K).
 	RatioPixelTiers map[string]map[string]map[string]CanvasPixelSize `json:"ratio_pixel_tiers"`
+	// RatioPixelIdentificationKeys names the RatioPixelTiers keys that are no Offering
+	// parameter: the tables of a retired model's resolution tiers, kept only to read old
+	// canvas and reference pixels as their ratio (#1137, #1139). They never size an output.
+	// The declaration, not the key's spelling, is what marks them (#1156): a key that is
+	// neither declared here nor an Offering parameter name is refused when loading.
+	RatioPixelIdentificationKeys []string `json:"ratio_pixel_identification_keys,omitempty"`
 	// FrameStrokeWidth and FrameLineDash style the dashed artboard outline in
 	// screen pixels at any zoom (the board draws it with stroke scaling off).
 	// They are separate from export.frame, which styles legacy frame nodes.

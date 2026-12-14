@@ -637,7 +637,7 @@ func (m *Module) startRefetch(ctx context.Context, lease Lease, binding Upstream
 	}
 	port, ok := m.providers.Provider(source.Task.Offering)
 	if !ok {
-		return m.finishFailed(ctx, lease, attempt, &Failure{Class: FailureInternal, SafeDetail: fmt.Sprintf("适配器 %q 未注册", source.Task.Offering.AdapterKey)}, "attempt.adapter_missing", nil)
+		return m.finishFailed(ctx, lease, attempt, m.adapterMissingFailure(source.Task), "attempt.adapter_missing", nil)
 	}
 	sourceAttempt := source.CurrentAttempt
 	callCtx, cancel := m.withOfferingTimeout(ctx, source.Task.Offering.Timeout)

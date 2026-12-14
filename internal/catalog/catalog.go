@@ -257,6 +257,9 @@ func Load(reader io.Reader) (*Catalog, error) {
 	if len(result.byID) == 0 {
 		return nil, errors.New("Catalog 至少需要一个 Offering")
 	}
+	if err := validateRatioPixelTiersHaveParameters(doc.Application.Canvas.Frontend.Artboard, result.byID); err != nil {
+		return nil, err
+	}
 	// One declaration per provider is enough: its other Offerings inherit the rank.
 	for id, offering := range result.byID {
 		if order, declared := providerOrders[offering.ProviderID]; declared && offering.ProviderOrder == 0 {

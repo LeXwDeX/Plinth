@@ -1440,6 +1440,11 @@ export interface CanvasProductSchema {
       ratio_pixels: Record<string, { width: number; height: number }>;
       /** Per resolution tier of an Offering parameter (Gemini image_size 1K/2K/4K): parameter -> tier -> ratio -> pixels. */
       ratio_pixel_tiers?: Record<string, Record<string, Record<string, { width: number; height: number }>>>;
+      /**
+       * The ratio_pixel_tiers keys that are no Offering parameter (a retired model's tier tables, #1156): they only
+       * identify old pixels and never size an output. The Catalog checks this list against the tables when loading.
+       */
+      ratio_pixel_identification_keys?: string[];
       /** The dashed outline, in screen pixels at any zoom (drawn with stroke scaling off). */
       frame_stroke_width: number;
       frame_line_dash: number[];

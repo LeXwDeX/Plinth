@@ -49,6 +49,7 @@ describe('the canvas is a ratio (#653)', () => {
   // that table under a key that is no Offering parameter, so it only identifies canvases and never picks a size.
   it('reads the retired Gemini 3 Pro pixels as their ratio while image_size stays the official table', () => {
     expect(Object.keys(artboard.ratio_pixel_tiers).sort()).toEqual(['image_size', 'retired_gemini_3_pro_image_size']);
+    expect((artboard as unknown as RatioTables).ratio_pixel_identification_keys).toEqual(['retired_gemini_3_pro_image_size']);
     const official = artboard.ratio_pixel_tiers.image_size as Record<string, Record<string, unknown>>;
     expect(Object.keys(official)).toEqual(['1K', '2K', '4K']);
     for (const table of Object.values(official)) expect(Object.keys(table)).toHaveLength(10);
@@ -92,6 +93,33 @@ describe('the canvas is a ratio (#653)', () => {
     expect(canvasRatioValues(tiered, { width: 1600, height: 900 }, tables)).not.toHaveProperty('z_tier');
     expect(canvasRatioTurnOutput(tiered, { aspect_ratio: '16:9' }, { width: 1600, height: 900 }, tables)?.pixels).toEqual({ width: 4000, height: 2250 });
     expect(canvasTurnOutput(tiered, { aspect_ratio: '16:9' }, { width: 1600, height: 900 }, tables)?.pixels).toEqual({ width: 4000, height: 2250 });
+  });
+
+  // #1156: the Schema's ratio_pixel_identification_keys, not the spelling of a key, says which tables never size an
+  // output. A "retired_" key that is not declared is a tier table like any other; a declared key without the prefix is not.
+  it('reads which tier tables only identify pixels from the declaration, not from the key prefix', () => {
+    const table = (width: number, height: number) => ({ big: { '16:9': { width, height } } });
+    const tables = {
+      ratio_pixels: { '16:9': { width: 1344, height: 768 } },
+      ratio_pixel_tiers: { retired_tier: table(4000, 2250), legacy_tier: table(3000, 1688) },
+      ratio_pixel_identification_keys: ['legacy_tier'],
+    } as unknown as RatioTables;
+    const values = { aspect_ratio: '16:9', retired_tier: 'big', legacy_tier: 'big' };
+    // retired_tier sizes the output (declared nowhere as identification-only); legacy_tier never does.
+    expect(outputPixels([bananaParam], values, tables)).toEqual({ width: 4000, height: 2250 });
+    expect(outputPixels([bananaParam], { aspect_ratio: '16:9', legacy_tier: 'big' }, tables)).toEqual({ width: 1344, height: 768 });
+    expect(outputPixels([bananaParam], { aspect_ratio: '16:9' }, tables, { legacy_tier: 'big' })).toEqual({ width: 1344, height: 768 });
+    const offering = (name: string) => ({
+      id: 'o', available: true,
+      parameters: [
+        { name: 'aspect_ratio', semantic: 'output-size', default: '16:9', options: [{ value: '16:9', label: '16:9' }] },
+        { name, semantic: 'resolution', default: 'big', options: [{ value: 'big', label: 'big' }] },
+      ],
+    }) as unknown as OfferingWire;
+    expect(canvasTierParameters(offering('retired_tier'), tables).map((p) => p.name)).toEqual(['retired_tier']);
+    expect(canvasTierParameters(offering('legacy_tier'), tables)).toEqual([]);
+    // The identification-only table still reads old pixels as their ratio.
+    expect(canvasShapeOf({ width: 3000, height: 1688 }, tables).label).toBe('16:9');
   });
 
   it('starts a new canvas at the Schema default, 1:1, whatever the model', () => {

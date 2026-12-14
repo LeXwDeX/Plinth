@@ -87,8 +87,8 @@ func TestRatioPixelsOneSizeIsOneRatioWhenLoading(t *testing.T) {
 	}
 }
 
-// #1139: a ratio_pixel_tiers key that only identifies old pixels must not be
-// the name of an Offering parameter, or it would become that parameter's size
+// #1139: a ratio_pixel_tiers key that only identifies old pixels (declared in
+// ratio_pixel_identification_keys, #1156) must not be the name of an Offering parameter, or it would become that parameter's size
 // table. Disabled Offerings count too.
 // The name check runs before the ratio coverage check, so a retired table that
 // does not cover the parameter's ratios still reports the name clash, not a
@@ -122,10 +122,13 @@ func TestRetiredRatioPixelTierKeyIsNoOfferingParameterWhenLoading(t *testing.T) 
 }
 
 func TestValidateRatioPixelTierKeys(t *testing.T) {
-	artboard := CanvasArtboardSchema{RatioPixelTiers: map[string]map[string]map[string]CanvasPixelSize{
-		"image_size":   {"1K": {"1:1": {Width: 1024, Height: 1024}}},
-		retiredTierKey: {"1K": {"1:1": {Width: 1024, Height: 1024}}},
-	}}
+	artboard := CanvasArtboardSchema{
+		RatioPixelTiers: map[string]map[string]map[string]CanvasPixelSize{
+			"image_size":   {"1K": {"1:1": {Width: 1024, Height: 1024}}},
+			retiredTierKey: {"1K": {"1:1": {Width: 1024, Height: 1024}}},
+		},
+		RatioPixelIdentificationKeys: []string{retiredTierKey},
+	}
 	parameter := func(name string) schemacontract.Offering {
 		return schemacontract.Offering{Parameters: []schemacontract.Parameter{{Name: name}}}
 	}

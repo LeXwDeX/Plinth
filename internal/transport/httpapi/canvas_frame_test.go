@@ -87,6 +87,7 @@ func TestCanvasFrameValidationUsesProductSchema(t *testing.T) {
 		application.Canvas.Limits.MaximumDimension = 4096
 		// The 4K tier sizes exceed this maximum; the tiers are not under test here.
 		application.Canvas.Frontend.Artboard.RatioPixelTiers = nil
+		application.Canvas.Frontend.Artboard.RatioPixelIdentificationKeys = nil
 		application.Canvas.Presentation.Messages.CanvasFrameInvalid = "configured frame validation"
 	})
 	projectID := createPlacedResultsCanvas(t, handler)

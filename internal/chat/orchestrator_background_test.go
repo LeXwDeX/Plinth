@@ -639,6 +639,88 @@ func TestBackgroundPromptWritesAPlatformNamedReasonFromTheSchema1029(t *testing.
 	}
 }
 
+// #1169: a Task whose adapter is not registered fails with the Schema reason
+// (internal, not retryable). The Agent is told that reason in the session's
+// language: no Go-side Chinese sentence in an English session, and never the
+// diagnostic name or an adapter key.
+func TestBackgroundPromptTellsAnUnregisteredAdapterInTheSessionLanguage1169(t *testing.T) {
+	product, err := catalog.LoadDefault()
+	if err != nil {
+		t.Fatal(err)
+	}
+	for _, test := range []struct {
+		locale, catalogLocale string
+		wantChinese           bool
+	}{
+		{locale: "", catalogLocale: "zh-CN", wantChinese: true},
+		{locale: "en", catalogLocale: "en", wantChinese: false},
+	} {
+		t.Run("locale="+test.locale, func(t *testing.T) {
+			ctx := context.Background()
+			service := newChatService(t, newMemoryChatRepository())
+			executor := newWaitingExecutor()
+			facts := newBackgroundFacts()
+			if facts.texts, err = catalog.NewTextLocalizer(product.Application()); err != nil {
+				t.Fatal(err)
+			}
+			schema := backgroundSchema(t)
+			o := backgroundOrchestrator(t, service, schema, executor, facts, nil)
+			command, taskID := waitingTurn(t, service, o, "adapter missing")
+			facts.mu.Lock()
+			facts.queued[taskID] = true
+			facts.mu.Unlock()
+			if err := o.ContinueTurnInBackground(ctx, "owner-a", command.SessionID); err != nil {
+				t.Fatal(err)
+			}
+			if err := o.Process(ctx, command); err != nil {
+				t.Fatal(err)
+			}
+			executor.set(taskID, generation.TaskFailed)
+			facts.mu.Lock()
+			facts.finished[taskID] = time.Now()
+			facts.failures[taskID] = &generation.Failure{Class: generation.FailureInternal, SafeDetail: "adapter_unregistered",
+				Reason: generation.FailureReasonAdapterUnavailable}
+			facts.mu.Unlock()
+
+			agent := &backgroundContextAgent{}
+			next := backgroundOrchestrator(t, service, schema, executor, facts, agent)
+			second, err := service.StartTurn(ctx, chat.StartTurn{OwnerID: "owner-a", SessionID: command.SessionID,
+				Content: "did it work?", Options: chat.TurnOptions{Locale: test.locale}})
+			if err != nil {
+				t.Fatal(err)
+			}
+			if err := next.Process(ctx, chat.ProcessTurn{OwnerID: "owner-a", SessionID: command.SessionID,
+				AssistantMessageID: second.ID}); err != nil {
+				t.Fatal(err)
+			}
+			system := agent.lastSystem()
+			var reason string
+			if test.catalogLocale == "en" {
+				reason = product.Application().Localization.Bundles["en"].Messages[generation.FailureReasonAdapterUnavailable]
+			} else {
+				reason = product.Application().Content.Messages[generation.FailureReasonAdapterUnavailable]
+			}
+			if reason == "" || !strings.Contains(system, string(generation.FailureInternal)+"): "+reason) {
+				t.Fatalf("the Agent was not told the Schema reason %q:\n%s", reason, system)
+			}
+			if strings.Contains(system, "adapter_unregistered") || strings.Contains(system, "未注册") {
+				t.Fatalf("the Agent was told the diagnostic name or the old sentence:\n%s", system)
+			}
+			if !test.wantChinese {
+				line := system[strings.Index(system, string(generation.FailureInternal)+"): "):]
+				if end := strings.IndexByte(line, '\n'); end >= 0 {
+					line = line[:end]
+				}
+				for _, r := range line {
+					if r >= 0x4e00 && r <= 0x9fff {
+						t.Fatalf("an English session got Chinese in the failure line: %q", line)
+					}
+				}
+			}
+		})
+	}
+}
+
 // The time ordering that decides whether a failed Task is news is covered by
 // TestBackgroundTaskVisible: this service's test clock is fixed, so every
 // message here carries the same time.
