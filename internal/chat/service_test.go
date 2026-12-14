@@ -1748,6 +1748,44 @@ func (r *memoryChatRepository) FinishStream(
 	return nil
 }
 
+// FinishTurnStream is the repository's one transaction (#1092): under one
+// lock the stream ends and gets its done event only while it still belongs to
+// the turn and is not finished, and the turn ends either way. A missing turn
+// writes nothing.
+func (r *memoryChatRepository) FinishTurnStream(
+	_ context.Context,
+	finish chat.TurnFinish,
+) (chat.Event, bool, error) {
+	r.mu.Lock()
+	defer r.mu.Unlock()
+	turn, found := r.turns[finish.AssistantMessageID]
+	if !found {
+		return chat.Event{}, false, chat.ErrMessageNotFound
+	}
+	var stored chat.Event
+	appended := false
+	stream, hasStream := r.streams[finish.SessionID]
+	if hasStream && stream.AssistantMessageID == finish.AssistantMessageID && stream.CleanupAt == nil {
+		if _, sessionFound := r.sessions[finish.SessionID]; !sessionFound {
+			return chat.Event{}, false, chat.ErrSessionNotFound
+		}
+		cleanupAt := finish.CleanupAt
+		stream.Status = finish.StreamStatus
+		stream.CleanupAt = &cleanupAt
+		r.streams[finish.SessionID] = stream
+		stored = finish.Done
+		stored.ID = nextMemoryEventID(r.events[finish.SessionID])
+		r.events[finish.SessionID] = append(r.events[finish.SessionID], stored)
+		appended = true
+	}
+	turn.State = finish.TurnState
+	turn.EndReason = finish.EndReason
+	turn.UpdatedAt = finish.At
+	turn.Checkpoint = turn.Checkpoint.WithoutRequests()
+	r.turns[finish.AssistantMessageID] = turn
+	return stored, appended, nil
+}
+
 func (r *memoryChatRepository) DeleteMessage(
 	_ context.Context,
 	ownerID string,

@@ -38,11 +38,11 @@ func TestStopMarkerNeverOutlivesTheStoppedTurn(t *testing.T) {
 	}
 	// The turn ends: its deferred clearTurnCanceled ran before the stop took
 	// the lock, the stop still finds it registered.
-	orchestrator.clearTurnCanceled(key)
+	orchestrator.clearTurnCanceled(key, "message-1")
 	if orchestrator.markActiveTurnCanceled(key, "message-1") == nil || !orchestrator.turnCanceled(key) {
 		t.Fatal("the stop of the running turn did not mark it")
 	}
-	orchestrator.unregisterActiveTurn(key)
+	orchestrator.unregisterActiveTurn(key, "message-1")
 	if orchestrator.consumeTurnCanceled(key) {
 		t.Fatal("the stop marker outlived its turn and would stop the next one")
 	}
@@ -133,5 +133,29 @@ func TestDispatchLeavesAnEndedPanickedTurnAlone(t *testing.T) {
 	}
 	if orchestrator.isQueued(command.AssistantMessageID) {
 		t.Fatal("the command still holds its queued mark")
+	}
+}
+
+// #1092: the deferred unregister of a turn that ended compares the turn before
+// it deletes, so it cannot erase the registration, the stop marker or the
+// completion channel of the session's next turn.
+func TestEndedTurnDoesNotUnregisterTheNextTurn1092(t *testing.T) {
+	orchestrator := robustnessOrchestrator(t)
+	key := orchestrator.turnKey("owner", "session")
+	_, cancelOld := context.WithCancel(context.Background())
+	defer cancelOld()
+	orchestrator.registerActiveTurn(key, "message-old", cancelOld)
+	_, cancelNew := context.WithCancel(context.Background())
+	defer cancelNew()
+	orchestrator.registerActiveTurn(key, "message-new", cancelNew)
+
+	orchestrator.clearTurnCanceled(key, "message-old")
+	orchestrator.unregisterActiveTurn(key, "message-old")
+	if orchestrator.markActiveTurnCanceled(key, "message-new") == nil || !orchestrator.turnCanceled(key) {
+		t.Fatal("the ended turn's deferred unregister removed the next turn's registration")
+	}
+	orchestrator.unregisterActiveTurn(key, "message-new")
+	if orchestrator.markActiveTurnCanceled(key, "message-new") != nil {
+		t.Fatal("the next turn stayed registered after its own unregister")
 	}
 }

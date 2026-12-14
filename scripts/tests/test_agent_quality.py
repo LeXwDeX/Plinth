@@ -6,6 +6,7 @@ import pathlib
 import sys
 import tempfile
 import unittest
+import unittest.mock
 
 sys.dont_write_bytecode = True
 SMOKE = pathlib.Path(__file__).resolve().parents[1] / "smoke"
@@ -869,7 +870,8 @@ class SendStatsTest(unittest.TestCase):
 
 
 class QualityCompactTest(unittest.TestCase):
-    """#1085: the manual compaction waits out the turn row that is not finished yet (409) and nothing else."""
+    """#1092: the manual compaction asks once and returns the answer as it is; a 409 is no longer waited out because
+    done is written by the transaction that ends the turn."""
 
     @classmethod
     def setUpClass(cls):
@@ -884,20 +886,44 @@ class QualityCompactTest(unittest.TestCase):
             self.calls += 1
             return self.answers.pop(0), {"calls": self.calls}
 
-    def test_a_busy_answer_is_retried_until_the_turn_is_finished(self):
-        api = self.Api([409, 409, 200])
-        status, _ = self.stack._quality_compact(api, "session", timeout=5)
-        self.assertEqual((status, api.calls), (200, 3))
+    def test_a_busy_answer_is_returned_as_the_defect_it_is(self):
+        api = self.Api([409, 200])
+        status, _ = self.stack._quality_compact(api, "session")
+        self.assertEqual((status, api.calls), (409, 1))
 
     def test_nothing_to_compact_is_returned_at_once_for_the_filler_turns(self):
         api = self.Api([422, 200])
-        status, _ = self.stack._quality_compact(api, "session", timeout=5)
+        status, _ = self.stack._quality_compact(api, "session")
         self.assertEqual((status, api.calls), (422, 1))
 
-    def test_a_turn_that_never_finishes_is_not_waited_for_forever(self):
-        api = self.Api([409] * 50)
-        status, _ = self.stack._quality_compact(api, "session", timeout=0.3)
-        self.assertEqual(status, 409)
+
+class QualityAnswerTest(unittest.TestCase):
+    """#1092: a card answer is a send, so it waits out a 409 like _quality_send and reports a refusal."""
+
+    @classmethod
+    def setUpClass(cls):
+        cls.stack = load("smoke-fake-stack")
+
+    class Api:
+        def __init__(self, answers):
+            self.answers = list(answers)
+            self.calls = 0
+
+        def json(self, method, path, body=None, **_):
+            self.calls += 1
+            return self.answers.pop(0), {}
+
+    CARD = {"id": "card-1", "options": [{"id": "a", "recommended": True}]}
+
+    def test_a_busy_answer_is_retried_until_accepted(self):
+        api = self.Api([409, 202])
+        with unittest.mock.patch.object(self.stack.time, "sleep"):
+            ok = self.stack._quality_answer(api, "session", self.CARD, "", "image", "model")
+        self.assertEqual((ok, api.calls), (True, 2))
+
+    def test_a_refused_answer_is_reported(self):
+        api = self.Api([422])
+        self.assertFalse(self.stack._quality_answer(api, "session", self.CARD, "", "image", "model"))
 
 
 class RequestSetBudgetUnitsTest(unittest.TestCase):

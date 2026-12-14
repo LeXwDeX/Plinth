@@ -231,6 +231,12 @@ type Repository interface {
 		time.Time,
 	) (Stream, []Event, bool, bool, error)
 	FinishStream(context.Context, string, string, string, time.Time) error
+	// FinishTurnStream ends the turn and its stream and appends the done event
+	// in one transaction (#1092). The stream is finished and the event stored
+	// only while the stream row still belongs to the turn and is not finished;
+	// otherwise only the turn ends, without an error. The turn row missing is
+	// ErrMessageNotFound and nothing is written.
+	FinishTurnStream(context.Context, TurnFinish) (Event, bool, error)
 	ListTurns(context.Context, []string) ([]Turn, error)
 	GetTurn(context.Context, string, string, string) (Turn, error)
 	ListTurnsPage(context.Context, []string, TurnPageCursor, int) ([]Turn, error)

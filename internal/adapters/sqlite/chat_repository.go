@@ -2195,6 +2195,88 @@ func (r *Repository) FinishStream(
 	return nil
 }
 
+// FinishTurnStream ends a turn together with its stream (#1092): the stream
+// row's end state, the turn row's end state (with FinishTurn's checkpoint
+// trim) and the done event are one transaction, so a reader that sees done
+// finds the turn ended, and a crash leaves either all of it or none.
+//
+// The first statement is a write, so the transaction takes the write lock
+// before it reads anything and cannot fail on a read-to-write upgrade. It
+// finishes the stream only while the stream row still belongs to this turn and
+// is not finished (cleanup_at IS NULL): a stream already owned by the next
+// turn, an already finished one, or none, gets no event and no change, and
+// the turn still ends. A missing turn row is ErrMessageNotFound and nothing is
+// committed.
+func (r *Repository) FinishTurnStream(
+	ctx context.Context,
+	finish chat.TurnFinish,
+) (chat.Event, bool, error) {
+	tx, err := r.db.BeginTx(ctx, nil)
+	if err != nil {
+		return chat.Event{}, false, err
+	}
+	defer tx.Rollback()
+	result, err := tx.ExecContext(ctx, `
+		UPDATE go_chat_streams
+		SET status = ?, cleanup_at = ?
+		WHERE session_id = ? AND assistant_message_id = ? AND cleanup_at IS NULL`,
+		finish.StreamStatus,
+		formatTime(finish.CleanupAt),
+		finish.SessionID,
+		finish.AssistantMessageID,
+	)
+	if err != nil {
+		return chat.Event{}, false, fmt.Errorf("finish chat stream: %w", err)
+	}
+	streamFinished, err := result.RowsAffected()
+	if err != nil {
+		return chat.Event{}, false, err
+	}
+	var encoded string
+	err = tx.QueryRowContext(ctx,
+		`SELECT checkpoint_json FROM go_chat_turns WHERE assistant_message_id = ?`,
+		finish.AssistantMessageID).Scan(&encoded)
+	if errors.Is(err, sql.ErrNoRows) {
+		return chat.Event{}, false, chat.ErrMessageNotFound
+	}
+	if err != nil {
+		return chat.Event{}, false, fmt.Errorf("read chat turn checkpoint: %w", err)
+	}
+	checkpoint := chat.TurnCheckpoint{}
+	if strings.TrimSpace(encoded) != "" {
+		if err := json.Unmarshal([]byte(encoded), &checkpoint); err != nil {
+			// As FinishTurn: an unreadable checkpoint of an ended turn is
+			// dropped whole.
+			checkpoint = chat.TurnCheckpoint{}
+		}
+	}
+	cleared, err := json.Marshal(checkpoint.WithoutRequests())
+	if err != nil {
+		return chat.Event{}, false, err
+	}
+	if _, err := tx.ExecContext(ctx, `
+		UPDATE go_chat_turns SET state = ?, end_reason = ?, updated_at = ?, checkpoint_json = ?
+		WHERE assistant_message_id = ?`,
+		finish.TurnState,
+		finish.EndReason,
+		formatTime(finish.At),
+		string(cleared),
+		finish.AssistantMessageID,
+	); err != nil {
+		return chat.Event{}, false, fmt.Errorf("finish chat turn: %w", err)
+	}
+	var stored chat.Event
+	if streamFinished > 0 {
+		if stored, err = appendChatEvent(ctx, tx, finish.Done); err != nil {
+			return chat.Event{}, false, err
+		}
+	}
+	if err := tx.Commit(); err != nil {
+		return chat.Event{}, false, err
+	}
+	return stored, streamFinished > 0, nil
+}
+
 // ParentSession returns the session this one was branched from (#153); empty
 // when it has no parent or does not belong to the owner.
 func (r *Repository) ParentSession(ctx context.Context, ownerID, sessionID string) (string, error) {

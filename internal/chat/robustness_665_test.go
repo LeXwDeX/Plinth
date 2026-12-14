@@ -250,9 +250,12 @@ func TestOrchestratorReplayedPlanIsNotCappedAgain(t *testing.T) {
 	}
 }
 
-// #665: a stop whose stop text cannot be stored still ends the stream with its
-// done event, as a failure does.
-func TestOrchestratorStopEndsTheStreamWhenItsTextCannotBeStored(t *testing.T) {
+// #665 / #1092: a stop whose stop text cannot be stored leaves the turn open
+// for its retry (the stop also owes the Task cancellation retry), and with it
+// the stream: the done event is the ending transaction's and is written once,
+// by the run that ends the turn. Before #1092 the failed store wrote a done
+// at once and the retry wrote a second one.
+func TestOrchestratorStopWithUnstoredTextEndsOnceAfterItsRetry(t *testing.T) {
 	repository := &endingFlakyRepository{memoryChatRepository: newMemoryChatRepository()}
 	service := newChatService(t, repository)
 	schema := configuredChatSchema(t)
@@ -284,8 +287,21 @@ func TestOrchestratorStopEndsTheStreamWhenItsTextCannotBeStored(t *testing.T) {
 	if err := <-processDone; err == nil {
 		t.Fatal("Process ended without the store failure")
 	}
-	if _, closed := streamStatus(t, service, schema, command); !closed {
-		t.Fatal("the stream got no done event")
+	if _, closed := streamStatus(t, service, schema, command); closed {
+		t.Fatal("the stream got a done event while its turn is still open for the retry")
+	}
+	if active, err := service.HasActiveTurn(ctx, "owner-a", session.ID); err != nil || !active {
+		t.Fatalf("HasActiveTurn = %v, %v; the turn stays open until the retry", active, err)
+	}
+	repository.failEnding(0, "")
+	if err := orchestrator.Process(ctx, command); err != nil {
+		t.Fatalf("the retry = %v", err)
+	}
+	if got := countDoneEvents(t, service, schema, command); got != 1 {
+		t.Fatalf("done events = %d, want exactly 1", got)
+	}
+	if active, err := service.HasActiveTurn(ctx, "owner-a", session.ID); err != nil || active {
+		t.Fatalf("HasActiveTurn = %v, %v after the retry", active, err)
 	}
 }
 
