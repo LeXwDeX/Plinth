@@ -20,7 +20,8 @@ Issues their commits name, the fake / Provider / Catalog areas touched), then ch
      self-built runner, the dev-test host CI status, or a ci.yml run on the GitHub-hosted runner, whichever of them succeeded; a host-ci/gates success
      whose description starts with the docs fast path label ran no full gates and is no CI evidence, #963; a row
      cites "CI" when one of the items of its evidence, split at "、" "," ";" "+" "/" and at a space between plain
-     identifier words ("CI E28"; free text with other words is one item), is exactly CI, #1151, #1167), and the
+     identifier words ("CI E28"; free text with other words is one item; "CI/CD" is one word), is exactly CI,
+     #1151, #1167), and the
      matrix itself changed in the range; or a valid exemption in docs/release-gate.md; or an automatic exemption
      (#877): an Issue with no valid row whose files, with those of its pull requests, are all non-runtime
      files. Phase "promote" leaves the
@@ -120,7 +121,8 @@ UNIT_LAYER = "unit"
 CI_EVIDENCE = "CI"
 # #1151, #1167: the items of an evidence cell ("CI、E28", "CI/E28" and "CI E28" are CI plus E28); only an item that is
 # exactly CI cites CI. A space separates only between identifier words (see evidence_items): a sentence stays one item.
-EVIDENCE_SEPARATORS = re.compile(r"[、,，;；+＋/／]")
+# "CI/CD" is one word, not CI plus CD: free text that names CI/CD does not cite CI.
+EVIDENCE_SEPARATORS = re.compile(r"[、,，;；+＋]|[/／](?!CD\b)")
 CI_CONTEXT = "host-ci/gates"
 # #963: scripts/host-ci/run.py writes a success on this label when it ran only the docs fast path; that is no
 # evidence of the full gates (the same prefix run.py's covers() compares).
@@ -1158,11 +1160,12 @@ def post_promotion(row):
 def evidence_items(evidence):
     """The items of an evidence cell (#1151, #1167): split at the list punctuation and "/"; a piece with spaces is split
     further only when every word of it is CI or an ASCII word with a digit (E28, #875, 9e2c242b), so "CI E28" is two items
-    while "候选的 CI 结果" and "the CI result" stay one item each."""
+    while "候选的 CI 结果" and "the CI result" stay one item each. Each word is cleaned like an item, so "`CI` E28" and
+    "**CI** E28" cite CI as "`CI`、E28" does; "CI/CD" is not split."""
     items = []
     for part in EVIDENCE_SEPARATORS.split(evidence):
         part = clean(part)
-        words = part.split()
+        words = [clean(word) for word in part.split()]
         if len(words) > 1 and all(word == CI_EVIDENCE or (word.isascii() and any(c.isdigit() for c in word)) for word in words):
             items.extend(words)
         else:
