@@ -19,7 +19,9 @@ Issues their commits name, the fake / Provider / Catalog areas touched), then ch
      "ci_evidence" names the candidate, the CI commit, the basis and the path: a successful ci.yml run on the
      self-built runner, the dev-test host CI status, or a ci.yml run on the GitHub-hosted runner, whichever of them succeeded; a host-ci/gates success
      whose description starts with the docs fast path label ran no full gates and is no CI evidence, #963; a row
-     cites "CI" when one of the items of its evidence, split at "、" "," ";" "+" , is exactly CI, #1151), and the
+     cites "CI" when one of the items of its evidence, split at "、" "," ";" "+" "/" and at a space between plain
+     identifier words ("CI E28"; free text with other words is one item; "CI/CD" is one word), is exactly CI,
+     #1151, #1167), and the
      matrix itself changed in the range; or a valid exemption in docs/release-gate.md; or an automatic exemption
      (#877): an Issue with no valid row whose files, with those of its pull requests, are all non-runtime
      files. Phase "promote" leaves the
@@ -74,8 +76,10 @@ The evidence checks (smoke report, #2 receipt, prod regression links) need GitHu
 the release-gate Agent. Exit 0 = PASS, 1 = FAIL, 2 = usage error.
 
 RELEASE_GATE_STATUS_FILE: a JSON object mapping a revision (full SHA, or a prefix of at least 8
-characters) to the state of its latest host-ci/gates status ("success", "failure", ...); a
-revision it does not name has no status. Set, it replaces gh entirely (tests, offline runs).
+characters) to the state of its latest host-ci/gates status ("success", "failure", ...), or to an object
+{"state", "description"} like the one gh returns (#1167): a "success" whose description starts with
+"纯文档轻量通道" is the docs fast path, which ran no full gates and is no CI evidence, exactly as with gh; a bare
+"success" string is a full gates success. A revision it does not name has no status. Set, it replaces gh entirely (tests, offline runs).
 RELEASE_GATE_RUNS_FILE: the same for the ci.yml runs: a JSON object mapping a revision (full SHA, or a prefix
 of at least 8 characters) to a list of runs {"status", "conclusion", "runner"} where runner is "self-hosted",
 "github-hosted" or null (not determinable). Either file set replaces gh entirely, so the path without a file is
@@ -115,8 +119,11 @@ PHASES = ("promote", "tag")
 POST_PROMOTION_LAYER = "prod-"
 UNIT_LAYER = "unit"
 CI_EVIDENCE = "CI"
-# #1151: the items of an evidence cell ("CI、E28" is CI plus E28); only an item that is exactly CI cites CI.
-EVIDENCE_SEPARATORS = re.compile(r"[、,，;；+＋]")
+# #1151, #1167: the items of an evidence cell ("CI、E28", "CI/E28" and "CI E28" are CI plus E28); only an item that is
+# exactly CI cites CI. A space separates only between identifier words (see evidence_items): a sentence stays one item.
+# "CI/CD" is one word, not CI plus CD: free text that names CI/CD does not cite CI. The CD is ended by anything but an
+# ASCII letter or digit (not \b, which runs on into CJK text: "CI/CD流程" is one word too), and "CI / CD" is the same word.
+EVIDENCE_SEPARATORS = re.compile(r"[、,，;；+＋]|[/／](?!\s*CD(?![A-Za-z0-9_]))")
 CI_CONTEXT = "host-ci/gates"
 # #963: scripts/host-ci/run.py writes a success on this label when it ran only the docs fast path; that is no
 # evidence of the full gates (the same prefix run.py's covers() compares).
@@ -264,6 +271,15 @@ def latest_gates_state(statuses):
     return None
 
 
+def file_status_state(value):
+    """The state of one RELEASE_GATE_STATUS_FILE entry (#1167): a state string, or an object {"state", "description"} read
+    like a gh status, so the docs fast path success can be written down offline too."""
+    if isinstance(value, dict):
+        return latest_gates_state([{"context": CI_CONTEXT, "state": value.get("state"),
+                                    "description": value.get("description")}])
+    return value
+
+
 def gh_fetch(repo):
     """A fetch(sha) for ci_states over gh api; an origin gh cannot read makes every call fail."""
     try:
@@ -408,7 +424,7 @@ def ci_states(shas, env, fetch=None, runs_fetch=None):
         status = runs = None
         failures, unread = [], []
         if status_table is not None:
-            status = lookup(status_table, sha, None)
+            status = file_status_state(lookup(status_table, sha, None))
         elif status_path:
             failures.append(errors["status"])
         elif fetch is not None and not runs_path:
@@ -1142,9 +1158,27 @@ def post_promotion(row):
     return row["layer"].lower().startswith(POST_PROMOTION_LAYER)
 
 
+def evidence_items(evidence):
+    """The items of an evidence cell (#1151, #1167): split at the list punctuation and "/"; a piece with spaces is split
+    further only when every word of it is CI or an ASCII word with a digit (E28, #875, 9e2c242b), so "CI E28" is two items
+    while "候选的 CI 结果" and "the CI result" stay one item each. Each word loses the "`" and "*" marks at its ends, so
+    "`CI` E28", "**CI** E28" and "`CI` `E28`" cite CI as "`CI`、E28" does; "CI/CD" is not split."""
+    items = []
+    for part in EVIDENCE_SEPARATORS.split(evidence):
+        part = clean(part)
+        # Per word, not clean(): clean() of the whole part already took the outer marks of "`CI` `E28`", leaving
+        # "CI`" and "`E28", which clean() would not strip again.
+        words = [word.strip("`*") for word in part.split()]
+        if len(words) > 1 and all(word == CI_EVIDENCE or (word.isascii() and any(c.isdigit() for c in word)) for word in words):
+            items.extend(words)
+        else:
+            items.append(part)
+    return items
+
+
 def cites_ci(row):
-    """A unit row whose evidence has CI as an item (#1151): "CI" and "CI、E28" cite it, "候选的 CI 结果" does not."""
-    return row["layer"] == UNIT_LAYER and CI_EVIDENCE in (clean(part) for part in EVIDENCE_SEPARATORS.split(row["evidence"]))
+    """A unit row whose evidence has CI as an item (#1151): "CI", "CI、E28", "CI / E28" and "CI E28" cite it, "候选的 CI 结果" does not."""
+    return row["layer"] == UNIT_LAYER and CI_EVIDENCE in evidence_items(row["evidence"])
 
 
 def cites_only_ci(row):

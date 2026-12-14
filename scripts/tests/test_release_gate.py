@@ -714,6 +714,24 @@ class UnitCITests(unittest.TestCase):
         self.assertEqual(calls, [HEAD, OLD])
         self.assertEqual(states[OLD]["state"], "success")
 
+    def test_a_status_file_entry_can_be_the_docs_fast_path_success_and_then_is_no_ci_evidence(self):
+        # #1167: an object entry is read like a gh status, so the lightweight docs-only success is no full gates evidence.
+        docs = {"state": "success", "description": f"{gate.DOCS_FAST_PATH_PREFIX}：只跑了公开快照与相关文档测试"}
+        with tempfile.TemporaryDirectory() as folder:
+            path = Path(folder, "statuses.json")
+            path.write_text(json.dumps({HEAD: docs, OLD8: {"state": "success", "description": "gates passed"},
+                                        "d" * 40: {"state": "failure", "description": gate.DOCS_FAST_PATH_PREFIX},
+                                        "e" * 40: "success"}), encoding="utf-8")
+            states = gate.ci_states([HEAD, OLD, "d" * 40, "e" * 40], {"RELEASE_GATE_STATUS_FILE": str(path)})
+        self.assertEqual((states[HEAD]["state"], states[HEAD]["path"]), (gate.DOCS_FAST_PATH_STATE, None))
+        self.assertEqual((states[OLD]["state"], states[OLD]["path"]), ("success", gate.PATH_HOST))
+        self.assertEqual(states["d" * 40]["state"], "failure")
+        self.assertEqual((states["e" * 40]["state"], states["e" * 40]["path"]), ("success", gate.PATH_HOST))
+        rows = passing_rows()[:2] + [("R-003", "#691", "OK", f"{HEAD8} 2026-12-11", "CI", "unit")]
+        result = gate.evaluate(v196_changes([gate.MATRIX_PATH]), matrix(rows), rules(), ci={HEAD: states[HEAD]})
+        self.assertEqual(result["status"], "fail")
+        self.assertIn("host-ci/gates 是 docs-fast-path", "\n".join(result["reasons"]))
+
     def test_without_a_status_file_and_without_gh_the_state_is_an_error(self):
         with mock.patch.object(gate.shutil, "which", return_value=None):
             states = gate.ci_states([HEAD], {})
@@ -1024,6 +1042,21 @@ class CitesCITests(unittest.TestCase):
         for evidence in ("CI", "CI、E28", "E28、CI", "CI，E28", "CI, E28", "CI；本机窄测 2026-11-30、E13", "E13 + CI", "**CI**、E14"):
             with self.subTest(evidence=evidence):
                 self.assertTrue(gate.cites_ci(self.row(evidence)))
+
+    def test_slash_and_space_between_identifier_words_cite_ci(self):
+        # #1167: "CI / E28", "CI/E28" and "CI E28" are lists too; a sentence around CI is still one item.
+        for evidence in ("CI / E28", "CI/E28", "E28/CI", "CI E28", "E28 CI", "CI #875", "CI E28 E29", "CI 9e2c242b", "CI／E28", "**CI** / E28"):
+            with self.subTest(evidence=evidence):
+                self.assertTrue(gate.cites_ci(self.row(evidence)))
+        for evidence in ("`CI` E28", "**CI** E28", "E28 `CI`", "`CI` `E28`", "**CI** **E28**", "`E28` `CI`"):
+            with self.subTest(evidence=evidence):
+                self.assertTrue(gate.cites_ci(self.row(evidence)))
+        for evidence in ("the CI result", "E28 CI 结果", "CI 通过", "CI result E28", "CIX / E28", "ci / E28",
+                         "CI/CD 流程通过", "CI/CD、E28", "CI／CD", "CI/CD流程通过", "E28、CI/CD流程", "CI / CD", "CI/CD"):
+            with self.subTest(evidence=evidence):
+                self.assertFalse(gate.cites_ci(self.row(evidence)))
+        self.assertEqual(gate.evidence_items("CI / E28、E29 E30"), ["CI", "E28", "E29", "E30"])
+        self.assertFalse(gate.cites_only_ci(self.row("CI / E28")))
 
     def test_free_text_and_other_layers_do_not_cite_ci(self):
         for evidence in ("", "E28", "CIX", "XCI", "候选 9e2c242b 的 CI 结果", "CI 结果", "[#875 评论：候选 9e2c242b 的 CI 结果](https://example.invalid/1)",
