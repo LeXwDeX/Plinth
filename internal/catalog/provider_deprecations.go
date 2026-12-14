@@ -4,6 +4,7 @@ import (
 	"encoding/json"
 	"fmt"
 	"net/url"
+	"regexp"
 	"slices"
 	"strings"
 	"time"
@@ -17,7 +18,8 @@ import (
 // old model or field back. The check reads the generic wire declarations an
 // Offering carries: parameter wire names and values, and the provider_options
 // keys endpoint, model_parameter, model_parameter_value, request_template and
-// input_paths.
+// input_paths, and the model named in an endpoint path of the form
+// models/<model>:<method> (#1121).
 
 func cloneProviderDeprecations(source []ProviderDeprecationSchema) []ProviderDeprecationSchema {
 	if source == nil {
@@ -131,7 +133,27 @@ func collectOfferingWire(offering schemacontract.Offering, modelFields []string)
 			wire.models[value] = struct{}{}
 		}
 	}
+	// Native generateContent-style endpoints carry the model in the path, not
+	// in a body field (#1121).
+	if model := endpointPathModel(wire.endpoint); model != "" {
+		wire.models[model] = struct{}{}
+	}
 	return wire, nil
+}
+
+// endpointPathModelPattern matches the models/<model>:<method> segment of an
+// endpoint such as v1beta/models/<model>:generateContent. The :<method> suffix
+// is required, so operation paths that merely contain "models/" (models/convert,
+// models/texture) are not read as a model.
+var endpointPathModelPattern = regexp.MustCompile(`(?:^|/)models/([^/:?#]+):[A-Za-z]+(?:$|[?#])`)
+
+// endpointPathModel is the model an endpoint path names, or "".
+func endpointPathModel(endpoint string) string {
+	match := endpointPathModelPattern.FindStringSubmatch(endpoint)
+	if match == nil {
+		return ""
+	}
+	return match[1]
 }
 
 func endpointMatches(endpoints []string, endpoint string) bool {
