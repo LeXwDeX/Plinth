@@ -20,23 +20,36 @@ export type RatioTables = Pick<ArtboardSchema, 'ratio_pixels' | 'ratio_pixel_tie
 
 /**
  * The pixels these output-size settings ask for: the size itself, or its ratio through the tier table of a
- * tier parameter set in `values` (image_size: "4K"), else through ratio_pixels.
+ * tier parameter set in `values` (image_size: "4K"), else through ratio_pixels. Tier tables are tried in sorted
+ * key order, and a tier parameter missing from `values` takes its default from `defaults` (the Offering's own),
+ * as the server does (Executor.ratioPixels, #1156).
  */
 export function outputPixels(
   sizeParams: readonly ParamSchema[],
   values: Record<string, unknown>,
   tables: RatioTables,
+  defaults: Record<string, unknown> = {},
 ): CanvasPixels | null {
   const size = deliverySize(sizeParams, values);
   if (size.pixels) return size.pixels;
   if (!size.ratio) return null;
-  for (const [parameter, tiers] of Object.entries(tables.ratio_pixel_tiers ?? {})) {
-    const tier = values[parameter];
+  const tierTables = tables.ratio_pixel_tiers ?? {};
+  for (const parameter of Object.keys(tierTables).sort()) {
+    const tiers = tierTables[parameter];
+    const tier = values[parameter] ?? defaults[parameter];
     const tiered = tier === undefined || tier === null ? undefined : tiers[String(tier)]?.[size.ratio];
     if (tiered) return { width: tiered.width, height: tiered.height };
   }
   const mapped = tables.ratio_pixels[size.ratio];
   return mapped ? { width: mapped.width, height: mapped.height } : null;
+}
+
+/** The defaults an Offering declares for the tier parameters the Schema's ratio_pixel_tiers covers. */
+function tierDefaults(offering: OfferingWire, tables: RatioTables): Record<string, unknown> {
+  const tiers = tables.ratio_pixel_tiers ?? {};
+  const defaults: Record<string, unknown> = {};
+  for (const wire of offering.parameters ?? []) if (wire.name in tiers && wire.default !== undefined) defaults[wire.name] = wire.default;
+  return defaults;
 }
 
 /** The size a new canvas starts with (#653): the Schema default, a 1:1 canvas whatever the model. */
@@ -223,7 +236,7 @@ export function canvasTurnOutput(
     if (!size) continue;
     const pixels = size.width > 0
       ? { width: size.width, height: size.height }
-      : outputPixels([{ name: parameter.name, label: parameter.label, type: 'select' }], input, tables);
+      : outputPixels([{ name: parameter.name, label: parameter.label, type: 'select' }], input, tables, tierDefaults(offering, tables));
     // A ratio is also read as the pixels the Schema maps it to (Nano Banana 3's 9:16 at 4K is 3060x5440), and on a picture of
     // that size it still follows it (server: Executor.ratioSameShape). The retired Gemini 3 Pro's 3072x5504 (kept in the Schema as
     // retired_gemini_3_pro_image_size) is not read here: a canvas is named through canvasShapeOf, one reference picture through referenceTurnOutput.
@@ -449,7 +462,7 @@ export function canvasRatioTurnOutput(
     if (!size) continue;
     const pixels = size.width > 0
       ? { width: size.width, height: size.height }
-      : outputPixels([{ name: parameter.name, label: parameter.label, type: 'select' }], input, tables);
+      : outputPixels([{ name: parameter.name, label: parameter.label, type: 'select' }], input, tables, tierDefaults(offering, tables));
     const nearest = !sameRatio(size.ratio, shape.ratio);
     const outputRatio = !nearest ? shape.label : size.width === 0 ? text : canvasShapeOf({ width: size.width, height: size.height }, tables).label;
     return { value: text, pixels, ratioOnly: size.width === 0, nearest, ratio: shape.label, outputRatio };

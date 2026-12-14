@@ -62,6 +62,35 @@ describe('the canvas is a ratio (#653)', () => {
       .toEqual({ width: 5440, height: 3060 });
   });
 
+  // #1156: the server (Executor.ratioPixels) tries the tier tables in sorted key order and takes a tier parameter
+  // missing from the input at the Offering's default; the web client reads them the same way.
+  it('reads the tier tables in sorted key order and falls back to the Offering default tier like the server', () => {
+    const tables = {
+      ratio_pixels: { '16:9': { width: 1344, height: 768 } },
+      // Declared out of order: the sorted first key, "a_tier", wins when both parameters are set.
+      ratio_pixel_tiers: {
+        z_tier: { big: { '16:9': { width: 4000, height: 2250 } } },
+        a_tier: { big: { '16:9': { width: 3000, height: 1688 } } },
+      },
+    } as unknown as RatioTables;
+    const ratio = [bananaParam];
+    expect(outputPixels(ratio, { aspect_ratio: '16:9', z_tier: 'big', a_tier: 'big' }, tables)).toEqual({ width: 3000, height: 1688 });
+    // A tier parameter that is not set takes the Offering's default, then the plain ratio table.
+    expect(outputPixels(ratio, { aspect_ratio: '16:9' }, tables, { z_tier: 'big' })).toEqual({ width: 4000, height: 2250 });
+    expect(outputPixels(ratio, { aspect_ratio: '16:9', z_tier: null }, tables, { z_tier: 'big' })).toEqual({ width: 4000, height: 2250 });
+    expect(outputPixels(ratio, { aspect_ratio: '16:9', z_tier: 'big' }, tables, { z_tier: 'missing' })).toEqual({ width: 4000, height: 2250 });
+    expect(outputPixels(ratio, { aspect_ratio: '16:9' }, tables)).toEqual({ width: 1344, height: 768 });
+    // The canvas turn passes the Offering's tier defaults through.
+    const tiered = {
+      id: 'tiered', available: true,
+      parameters: [
+        { name: 'aspect_ratio', semantic: 'output-size', default: '16:9', options: [{ value: '16:9', label: '16:9' }] },
+        { name: 'z_tier', semantic: 'resolution', default: 'big', options: [{ value: 'big', label: 'big' }] },
+      ],
+    } as unknown as OfferingWire;
+    expect(canvasRatioTurnOutput(tiered, { aspect_ratio: '16:9' }, { width: 1600, height: 900 }, tables)?.pixels).toEqual({ width: 4000, height: 2250 });
+  });
+
   it('starts a new canvas at the Schema default, 1:1, whatever the model', () => {
     const initial = initialCanvasPixels(artboard);
     expect(initial).toEqual({ width: artboard.default_width, height: artboard.default_height });

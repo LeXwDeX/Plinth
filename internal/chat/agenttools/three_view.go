@@ -731,9 +731,11 @@ func (e *Executor) threeViewRecipeKnown(recipeID string) bool {
 // threeViewModel is the model of a new group: the shared four-layer choice the
 // generation tool makes for refine_image (#409), and the workspace's selected
 // model for this tool's domain when no generation executor is wired: the
-// explicit lock when it names a usable Offering (source "user"), otherwise the
-// selector's value, which is a default and not the person's own choice (#1128,
-// #1133; production always has the executor). The second
+// explicit lock when it names a usable Offering (source "user"); a lock that
+// names none is refused with no Offering, as chat.ResolveModel refuses it as
+// unavailable (#1156), and the caller words the refusal. Only without a lock
+// does the selector's value stand in, which is a default and not the person's
+// own choice (#1128, #1133; production always has the executor). The second
 // result is the model line the finished group adds to the reply (#810, #1104):
 // the same choice the generation tool reports for its own steps, nil when no
 // Offering was chosen.
@@ -759,10 +761,14 @@ func (e *Executor) threeViewModel(command chat.ToolCommand) (generation.Offering
 	// The person's explicit lock comes first, as in the generation tool's
 	// choice (#1133); it is matched by the same rule, "provider/model"
 	// included. The selector also shows the workspace default, which the
-	// person did not pick, so that value only stands in when no lock names a
-	// usable Offering (#1128).
-	if offering, ok := usable(command.Options.ExplicitModelFor(toolDomain)); ok {
-		return offering, &chat.ModelUse{Model: threeViewModelName(offering), Source: "user"}
+	// person did not pick, so that value only stands in when there is no lock
+	// (#1128). A lock that names no usable Offering is the person's decision
+	// that nothing can run, so it is refused instead of replaced (#1156).
+	if lock := strings.TrimSpace(command.Options.ExplicitModelFor(toolDomain)); lock != "" {
+		if offering, ok := usable(lock); ok {
+			return offering, &chat.ModelUse{Model: threeViewModelName(offering), Source: "user"}
+		}
+		return generation.Offering{}, nil
 	}
 	if offering, ok := usable(command.Options.ModelFor(toolDomain)); ok {
 		return offering, &chat.ModelUse{Model: threeViewModelName(offering), Source: "default"}
