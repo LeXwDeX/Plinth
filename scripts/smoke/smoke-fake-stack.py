@@ -10344,15 +10344,16 @@ def _im_capture_and_redraw(api, work, session, task, label, offerings):
     shot_url = shot.get("url") or f"/api/v1/assets/{shot['id']}"
     redraw = IMAGE_OFFERINGS["openai"][1]
     api.json("PUT", f"/api/v1/chat/sessions/{session}/model2d", {"explicit_model_2d": redraw})
-    known = {t["id"] for t in session_tasks(api, session)}
     # No reference_image_indices: they count the session's images from its first, so [1] would name the first chain's
     # screenshot on every later chain of this shared session. The turn's own picture is the implicit reference.
     marker = '[[fake:tool:refine_image {"prompt":"redraw the model view as a clean illustration"}]]'
-    status, _ = _send_chat(api, session, {
+    # The known Tasks are read again before each attempt: a previous turn finishing during a 409 wait is not this redraw.
+    status, _, known = _im_send_counted(api, session, {
         "content": "redraw this screenshot " + marker, "creative_domain": "image", "ai_model": redraw,
         "image_urls": [shot_url],
         "attachments": [{"kind": "image", "url": shot_url, "assetId": shot["id"], "taskId": task["id"],
-                         "captureId": capture["id"], "imageSlot": 1}]})
+                         "captureId": capture["id"], "imageSlot": 1}]},
+        lambda: {t["id"] for t in session_tasks(api, session)})
     redrawn = None
     end = time.time() + 60
     while status in (200, 201, 202) and time.time() < end and not redrawn:
