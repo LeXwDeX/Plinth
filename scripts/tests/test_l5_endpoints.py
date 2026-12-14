@@ -874,7 +874,8 @@ class MeshyChainTest(unittest.TestCase):
                               {"step": "remesh", "task_id": "tk2", "offering": meshy.REMESH},
                               {"step": "x", "task_id": "tk3", "offering": "unknown/offering"}],
                     "cleanup_order": ["tk3", "tk2", "tk1"]}
-        meshy.add_cleanup(None, None, evidence)
+        meshy.add_cleanup(None, None, evidence, {})  # explicit empty environ: the local MESHY_API_KEY must not leak in
+        self.assertNotIn("key_fingerprint", evidence)
         self.assertEqual(evidence["cleanup"], [{"task_id": "tk3", "path": ""}, {"task_id": "tk2", "path": "/openapi/v2/tasks"},
                                                {"task_id": "tk1", "path": "/openapi/v2/tasks"}])
 

@@ -448,6 +448,9 @@ class KeyFingerprintTest(CleanupCase):
         self.assertIn("key does not match the run", text)
         self.assertIn("NOT deleted", text)
         self.assertIn("j1", text)
+        # The next step is about the key, not the Catalog route.
+        self.assertIn("NEXT: set MESHY_API_KEY", text)
+        self.assertNotIn("Catalog revision the jobs were created at", text)
         for secret in ("fake-key", "the-run-key", meshy.key_fingerprint("the-run-key"), meshy.key_fingerprint("fake-key")):
             self.assertNotIn(secret, text)
 

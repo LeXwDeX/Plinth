@@ -2,8 +2,8 @@
 """The SQLite readers of smoke-fake-stack.py order rows by insertion (rowid), not by time text (#1093, #1173).
 
 Offline, no stack: the readers open `<work>/<stack>/app.db` read-only, so a synthetic database with the same tables
-and columns is enough. The server stores times as RFC3339Nano text with the trailing fractional zeros trimmed
-(`formatTaskTime`), so "…52.588Z" (588000 µs) sorts AFTER "…52.5881Z" (588100 µs) and "…52Z" sorts after "…52.5Z".
+and columns is enough. The server stores these times as RFC3339Nano text with the trailing fractional zeros trimmed
+(`formatTime`; only `formatTaskTime` is fixed-width), so "…52.588Z" (588000 µs) sorts AFTER "…52.5881Z" (588100 µs) and "…52Z" sorts after "…52.5Z".
 A reader that orders by created_at/updated_at text then picks the earlier turn as the newest one when several turns of
 one session land inside the same second. These tests build exactly that and need the reader to follow the insertion
 order.
@@ -25,7 +25,8 @@ spec.loader.exec_module(fs)
 
 # Insertion order is the real time order; the text order is the reverse of it (trailing zeros trimmed).
 TIMES = ["2026-12-11T10:00:52.588Z", "2026-12-11T10:00:52.5881Z", "2026-12-11T10:00:52.5882Z"]
-TIMES_REVERSED = ["2026-12-11T10:00:52Z", "2026-12-11T10:00:52.5Z", "2026-12-11T10:00:52.25Z"]
+# Also a real time order (52.0 < 52.5 < 52.50001 s) whose text order is exactly the reverse.
+TIMES_REVERSED = ["2026-12-11T10:00:52Z", "2026-12-11T10:00:52.5Z", "2026-12-11T10:00:52.50001Z"]
 SESSION = "session-1"
 
 
@@ -70,6 +71,7 @@ class CheckpointReaderTests(SyntheticStack):
         # The fixture only means something while text order and insertion order disagree.
         self.assertNotEqual(sorted(TIMES), TIMES)
         self.assertNotEqual(sorted(TIMES_REVERSED), TIMES_REVERSED)
+        self.assertEqual(sorted(TIMES_REVERSED, reverse=True), TIMES_REVERSED)
 
     def test_the_newest_turn_is_the_last_inserted_one(self):
         for times in (TIMES, TIMES_REVERSED):

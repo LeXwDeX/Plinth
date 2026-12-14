@@ -74,7 +74,7 @@
 //   R190_REQUIRE_BATCH4=1  目标环境缺批次 4（PR #598）时 M1/M2 记 FAIL 而不是 SKIP
 //   R190_M1_COUNTS=4,6,8,10  M1 每组的结果张数；R190_M1_WIDTHS=1440,1280  M1 看弹层的窗口宽度
 //   R190_REQUIRE_BATCH2=1  目标环境缺批次 2 能力时记 FAIL 而不是 SKIP（批次 2 部署后用）
-//   R190_DRAFT_BUDGET_MS=180000  #548「生成」个人 Skill 草稿的总等待预算（毫秒，含出错后的退避重试；不得小于 10000，否则退出码 2）
+//   R190_DRAFT_BUDGET_MS=180000  #548「生成」个人 Skill 草稿的总等待预算（毫秒，含出错后的退避重试；选了 548-skill 时不得小于 10000，否则退出码 2）
 //   OUT=<目录>  截图与 results.json 的位置（默认系统临时目录 plinth-acceptance-r190-*，不要写进仓库）
 //   PLAYWRIGHT_MODULE_PATH  Playwright 的位置（工作树没有 node_modules 时指向主检出的 node_modules/playwright）
 //
@@ -109,16 +109,17 @@ if (process.env.ART_AI_UPSTREAM_SHAPE !== 'fake') {
   process.exit(2);
 }
 
+const ITEMS = (process.env.R190_ITEMS || '586,559,587,560,548-skill,548-chip,n1,n2,n3,n4,n5,n6,m1,m2,p1,p2,p3,p4,f610,f611,f612,f614,f615,f616,f617,f618,f619,f621,f623,f624,f629,f630,f631,f632,f644').split(',').map((item) => item.trim()).filter(Boolean);
+
 // #1164: a budget below one pause plus one wait is a typing mistake (a negative or tiny value clicks 「生成」 zero or one
-// times and reports a timeout that says nothing about the host), so it stops the run instead of being used.
+// times and reports a timeout that says nothing about the host), so it stops the run instead of being used. Only the
+// 548-skill item uses the budget, so a run without it is not stopped by the value.
 const DRAFT_BUDGET_MIN_MS = 10000;
 const DRAFT_BUDGET_MS = process.env.R190_DRAFT_BUDGET_MS ? Number(process.env.R190_DRAFT_BUDGET_MS) : 180000;
-if (!Number.isFinite(DRAFT_BUDGET_MS) || DRAFT_BUDGET_MS < DRAFT_BUDGET_MIN_MS) {
+if (ITEMS.includes('548-skill') && (!Number.isFinite(DRAFT_BUDGET_MS) || DRAFT_BUDGET_MS < DRAFT_BUDGET_MIN_MS)) {
   console.error(`R190_DRAFT_BUDGET_MS must be a number of milliseconds of at least ${DRAFT_BUDGET_MIN_MS}, got "${process.env.R190_DRAFT_BUDGET_MS}"`);
   process.exit(2);
 }
-
-const ITEMS = (process.env.R190_ITEMS || '586,559,587,560,548-skill,548-chip,n1,n2,n3,n4,n5,n6,m1,m2,p1,p2,p3,p4,f610,f611,f612,f614,f615,f616,f617,f618,f619,f621,f623,f624,f629,f630,f631,f632,f644').split(',').map((item) => item.trim()).filter(Boolean);
 const REQUIRE_BATCH2 = process.env.R190_REQUIRE_BATCH2 === '1';
 const tag = `r190-${new Date().toISOString().replace(/[-:T]/g, '').slice(0, 14)}`;
 const OUT = process.env.OUT || fs.mkdtempSync(path.join(os.tmpdir(), 'plinth-acceptance-r190-'));

@@ -599,15 +599,21 @@ def confirm_gone(base, key, offering, used_path, quoted_id):
     return True, f"gone: HTTP 404 on {used_path}, the only route this Offering has"
 
 
-def print_unconfirmed(evidence, remote_ids):
-    """Every job the clean-up leaves because its route is not confirmed, with the upstream IDs to look for."""
+ROUTE_NEXT = ("NEXT: delete them by hand after reading each job on the route its deployment used (Meshy dashboard, or GET "
+              "before DELETE on the v1 and the v2 route), or check out the Catalog revision the jobs were created at, point "
+              "BASE at a deployment of it, and run --cleanup again.")
+KEY_NEXT = ("NEXT: set MESHY_API_KEY to the key of the account the run's deployment used (the one whose fingerprint the "
+            "evidence records) and run --cleanup again, or delete the jobs by hand in that account's Meshy dashboard.")
+
+
+def print_unconfirmed(evidence, remote_ids, next_step=ROUTE_NEXT):
+    """Every job the clean-up leaves undeleted (route not confirmed, or a key that is not the run's), with the upstream
+    IDs to look for and the next step for that reason."""
     print("NOT deleted: no DELETE was sent. The jobs below stay upstream until someone removes them.", flush=True)
     for entry in cleanup_entries(evidence):
         ids = (remote_ids or {}).get(entry.get("task_id"))
         print(f"  {entry.get('task_id')}: upstream ID(s) {', '.join(map(str, ids)) if ids else 'not in the map'}", flush=True)
-    print("NEXT: delete them by hand after reading each job on the route its deployment used (Meshy dashboard, or GET before "
-          "DELETE on the v1 and the v2 route), or check out the Catalog revision the jobs were created at, point BASE at a "
-          "deployment of it, and run --cleanup again.", flush=True)
+    print(next_step, flush=True)
 
 
 def cleanup_input_problem(evidence, remote_ids):
@@ -657,7 +663,7 @@ def cleanup_main(arguments, argv, environ):
         if recorded and recorded != key_fingerprint(environ["MESHY_API_KEY"]):
             report.failed("key does not match the run", "MESHY_API_KEY is not the key the run recorded (fingerprint differs), "
                           "so a 404 would not prove a job is gone")
-            print_unconfirmed(evidence, remote_ids)
+            print_unconfirmed(evidence, remote_ids, KEY_NEXT)
             return report.finish()
         if not recorded:
             print("NOTICE: the evidence has no key fingerprint; make sure MESHY_API_KEY is the account that created these "
