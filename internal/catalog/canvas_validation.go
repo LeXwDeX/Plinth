@@ -211,6 +211,9 @@ func validateCanvas(schema CanvasSchema, runtime RuntimeSchema, content ContentS
 			}
 		}
 	}
+	if err := validateRatioPixelIdentificationKeys(artboard); err != nil {
+		return err
+	}
 	if err := validateRatioPixelsUnambiguous(artboard); err != nil {
 		return err
 	}
@@ -1215,9 +1218,12 @@ func validateCanvasRatioCoverage(offering schemacontract.Offering, artboard Canv
 	return nil
 }
 
-// retiredRatioPixelTierPrefix marks a ratio_pixel_tiers key that is no
-// Offering parameter: the table of a retired model's resolution tiers, kept
+// retiredRatioPixelTierPrefix is the naming convention of an identification-only
+// ratio_pixel_tiers key: the table of a retired model's resolution tiers, kept
 // only to read old canvas and reference pixels as their ratio (#1137, #1139).
+// The declaration in ratio_pixel_identification_keys is what marks such a key
+// (#1156); the prefix is only checked against it, so a mismatch fails loading
+// and no reader guesses a table's role from its spelling.
 const retiredRatioPixelTierPrefix = "retired_"
 
 // validateRatioPixelsUnambiguous：像素尺寸被当作比例读取时必须唯一（#1139）：
@@ -1287,17 +1293,82 @@ func splitRatioKey(key string) (int64, int64, bool) {
 	return width, height, widthErr == nil && heightErr == nil && width > 0 && height > 0
 }
 
-// validateRatioPixelTierKeys：以 retired_ 开头的 ratio_pixel_tiers 键只用于识别旧像素，
+// validateRatioPixelIdentificationKeys checks the declared identification-only
+// keys against the tables themselves (#1156): each is named once and has a
+// table (a declared key without one is missing), and the declaration agrees
+// with the retired_ prefix convention in both directions.
+func validateRatioPixelIdentificationKeys(artboard CanvasArtboardSchema) error {
+	declared := map[string]bool{}
+	for _, key := range artboard.RatioPixelIdentificationKeys {
+		switch {
+		case strings.TrimSpace(key) == "":
+			return errors.New("frontend.artboard.ratio_pixel_identification_keys 的键不能为空")
+		case declared[key]:
+			return fmt.Errorf("frontend.artboard.ratio_pixel_identification_keys 重复声明 %q", key)
+		}
+		declared[key] = true
+		if _, exists := artboard.RatioPixelTiers[key]; !exists {
+			return fmt.Errorf("frontend.artboard.ratio_pixel_identification_keys 声明的 %q 在 ratio_pixel_tiers 里没有对应的表", key)
+		}
+		if !strings.HasPrefix(key, retiredRatioPixelTierPrefix) {
+			return fmt.Errorf(
+				"frontend.artboard.ratio_pixel_identification_keys 声明的 %q 与命名约定冲突：识别用键以 %s 开头",
+				key, retiredRatioPixelTierPrefix,
+			)
+		}
+	}
+	keys := make([]string, 0, len(artboard.RatioPixelTiers))
+	for key := range artboard.RatioPixelTiers {
+		keys = append(keys, key)
+	}
+	sort.Strings(keys)
+	for _, key := range keys {
+		if strings.HasPrefix(key, retiredRatioPixelTierPrefix) && !declared[key] {
+			return fmt.Errorf(
+				"frontend.artboard.ratio_pixel_tiers 的 %q 以 %s 开头却未在 ratio_pixel_identification_keys 声明："+
+					"在 frontend.artboard.ratio_pixel_identification_keys 加入 %q",
+				key, retiredRatioPixelTierPrefix, key,
+			)
+		}
+	}
+	return nil
+}
+
+// validateRatioPixelTierKeys：ratio_pixel_identification_keys 声明的键只用于识别旧像素，
 // 不得与任何 Offering（含未启用的）的参数同名，否则它会变成该参数的出图尺寸表（#1139）。
 func validateRatioPixelTierKeys(offering schemacontract.Offering, artboard CanvasArtboardSchema) error {
 	for _, parameter := range offering.Parameters {
-		if !strings.HasPrefix(parameter.Name, retiredRatioPixelTierPrefix) {
-			continue
-		}
-		if _, declared := artboard.RatioPixelTiers[parameter.Name]; declared {
+		if artboard.IdentificationOnlyTier(parameter.Name) {
 			return fmt.Errorf(
 				"参数 %s 与只用于识别旧像素的 canvas.frontend.artboard.ratio_pixel_tiers 键同名",
 				parameter.Name,
+			)
+		}
+	}
+	return nil
+}
+
+// validateRatioPixelTiersHaveParameters：每个未声明为识别用的 ratio_pixel_tiers 键都必须是
+// 某个 Offering（含未启用的）的参数名（#1156）。这样的表不参与出图选尺寸、只用于识别旧像素，
+// 角色却没有声明：以后某个 Offering 新增同名参数时，它会悄悄变成出图尺寸表。
+func validateRatioPixelTiersHaveParameters(artboard CanvasArtboardSchema, offerings generationMap) error {
+	parameters := map[string]bool{}
+	for _, offering := range offerings {
+		for _, parameter := range offering.Parameters {
+			parameters[parameter.Name] = true
+		}
+	}
+	keys := make([]string, 0, len(artboard.RatioPixelTiers))
+	for key := range artboard.RatioPixelTiers {
+		keys = append(keys, key)
+	}
+	sort.Strings(keys)
+	for _, key := range keys {
+		if !artboard.IdentificationOnlyTier(key) && !parameters[key] {
+			return fmt.Errorf(
+				"canvas.frontend.artboard.ratio_pixel_tiers 的 %q 不是任何 Offering 的参数名，也未在 ratio_pixel_identification_keys 声明："+
+					"删去这张表；若仍要用它识别旧画布像素，把键改名为以 %s 开头并加入 ratio_pixel_identification_keys",
+				key, retiredRatioPixelTierPrefix,
 			)
 		}
 	}

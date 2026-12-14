@@ -109,6 +109,13 @@ const (
 	FailureUpstreamQueueTimeout FailureClass = "upstream_queue_timeout"
 )
 
+// FailureReasonAdapterUnavailable is the Schema message key of the reason a
+// Task fails when its Offering's adapter is not registered (a connection the
+// Catalog no longer declares, a Provider that is off, #1169). The wording
+// belongs to the Product Schema, in each language; Go keeps neither the
+// sentence nor the adapter key, which is an internal name.
+const FailureReasonAdapterUnavailable = "failure.reason.adapter_unavailable"
+
 // Valid 报告声明的失败分类词是否属于封闭枚举。
 func (class FailureClass) Valid() bool {
 	switch class {

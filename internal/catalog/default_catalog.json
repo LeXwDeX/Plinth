@@ -1,7 +1,7 @@
 {
   "version": 1,
   "application": {
-    "revision": "2026-12-14.1074.1",
+    "revision": "2026-12-14.1169.1",
     "terminology": {
       "user_facing": [
         {
@@ -4770,6 +4770,7 @@
         "failure.reason.import_limit_text": "无法导入：文本模型文件的某一行或某个面过长，超过处理上限。本次没有生成模型，请换一个文件。",
         "failure.reason.import_output_invalid": "无法导入：转换后的模型没有通过平台的静态模型校验。本次没有生成模型，请换一个文件。",
         "failure.reason.import_unavailable": "本地导入暂时不可用，请稍后重试。",
+        "failure.reason.adapter_unavailable": "这个模型的服务当前不可用，任务没有完成。请联系管理员，或换用其他模型。",
         "task.notice.import_ignored_motion": "已忽略骨骼与动画，模型按文件里保存的姿态导入为静态模型。",
         "task.notice.import_ignored_features": "文件里的相机、灯光、变形目标等不属于静态模型的内容已忽略。",
         "task.notice.import_simplified_appearance": "部分材质或贴图用到了无法保留的特性，已简化为基础颜色与贴图。",
@@ -13247,6 +13248,7 @@
               }
             }
           },
+          "ratio_pixel_identification_keys": ["retired_gemini_3_pro_image_size"],
           "frame_stroke_width": 1,
           "frame_line_dash": [
             6,
@@ -19977,6 +19979,7 @@
             "failure.reason.import_limit_text": "Cannot import: a line or a face of this text model file is too long to process. No model was created; please choose another file.",
             "failure.reason.import_output_invalid": "Cannot import: the converted model did not pass the platform's static model check. No model was created; please choose another file.",
             "failure.reason.import_unavailable": "Local import is temporarily unavailable. Please try again later.",
+            "failure.reason.adapter_unavailable": "The service for this model is currently unavailable, so the task did not finish. Please contact an administrator or choose another model.",
             "task.notice.import_ignored_motion": "Skeletons and animations were ignored; the model was imported as a static model in the pose stored in the file.",
             "task.notice.import_ignored_features": "Cameras, lights, morph targets and other content that is not part of a static model were ignored.",
             "task.notice.import_simplified_appearance": "Some materials or textures used features that cannot be kept and were simplified to base color and texture.",

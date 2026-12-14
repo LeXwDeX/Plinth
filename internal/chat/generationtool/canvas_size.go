@@ -87,24 +87,21 @@ func (size sizeValue) matches(width, height int) bool {
 
 // ratioPixels is the size a ratio-only value produces by the Schema's canvas
 // tables (canvas.frontend.artboard): the tier table of a tier parameter set in
-// the input (else to its default), otherwise ratio_pixels. The web client
+// the input (else to its default; the tables the Schema declares
+// identification-only never size an output), otherwise ratio_pixels. The web client
 // reads them the same way (outputPixels).
 func (executor *Executor) ratioPixels(offering generation.Offering, input map[string]any, size sizeValue) (sizeValue, bool) {
 	if size.Width > 0 {
 		return sizeValue{}, false
 	}
 	artboard := executor.canvasArtboard
-	names := make([]string, 0, len(artboard.RatioPixelTiers))
-	for name := range artboard.RatioPixelTiers {
-		names = append(names, name)
-	}
-	sort.Strings(names)
-	for _, name := range names {
+	for _, name := range artboard.SizeTierParameters() {
 		tier, ok := parameterText(offering, input, name)
 		if !ok {
 			continue
 		}
-		if pixels, ok := artboard.RatioPixelTiers[name][tier][size.Value]; ok {
+		tiers, _ := artboard.SizeTier(name)
+		if pixels, ok := tiers[tier][size.Value]; ok {
 			return pixelSizeValue(pixels), true
 		}
 	}
@@ -215,8 +212,8 @@ func sameRatio(left, right float64) bool {
 // migrated. It is a ratio the Schema names (a key of ratio_pixels) when the
 // canvas has that shape, or exactly the pixels the Schema maps that ratio to
 // (a canvas made for a ratio-only model before #653, such as the retired
-// Gemini 3 Pro's 3072×5504 for 9:16, which the Schema keeps as
-// retired_gemini_3_pro_image_size); otherwise its own width over height, named by the
+// Gemini 3 Pro's 3072×5504 for 9:16, which the Schema keeps as the
+// identification-only table named in ratio_pixel_identification_keys); otherwise its own width over height, named by the
 // simplest ratio of that shape (else width:height in lowest terms). The names
 // are tried in sorted order, like the web client (canvasShapeOf).
 func canvasShapeOf(artboard catalog.CanvasArtboardSchema, width, height int) canvasShape {
@@ -257,7 +254,8 @@ func canvasShapeOf(artboard catalog.CanvasArtboardSchema, width, height int) can
 const ratioLabelMaxTerm = 32
 
 // ratioMapsTo reports whether the Schema maps the ratio to exactly
-// width×height, in ratio_pixels or in any resolution tier.
+// width×height, in ratio_pixels or in any resolution tier, the
+// identification-only tables (ratio_pixel_identification_keys) included.
 func ratioMapsTo(artboard catalog.CanvasArtboardSchema, ratio string, width, height int) bool {
 	same := func(pixels catalog.CanvasPixelSize, ok bool) bool {
 		return ok && pixels.Width == width && pixels.Height == height
@@ -362,13 +360,14 @@ func boundedRatio(constraint generation.ImageSizeConstraint, ratio float64) floa
 }
 
 // canvasTierParameters are the resolution tiers a person may choose: the
-// parameters the Schema's ratio_pixel_tiers covers (Nano Banana 3's image_size). On a
+// parameters the Schema's ratio_pixel_tiers covers, the identification-only
+// tables excepted (Nano Banana 3's image_size). On a
 // canvas turn they take their highest tier; one the person may not choose
 // (Nano Banana 3 declares image_size read-only at 4K) is the Offering's own.
 func canvasTierParameters(offering generation.Offering, artboard catalog.CanvasArtboardSchema) []generation.Parameter {
 	var parameters []generation.Parameter
 	for _, parameter := range offering.Parameters {
-		if _, tiered := artboard.RatioPixelTiers[parameter.Name]; tiered && offering.UserParameterAllowed(parameter) {
+		if _, tiered := artboard.SizeTier(parameter.Name); tiered && offering.UserParameterAllowed(parameter) {
 			parameters = append(parameters, parameter)
 		}
 	}
@@ -384,7 +383,7 @@ func canvasRatioValues(offering generation.Offering, artboard catalog.CanvasArtb
 	values := map[string]string{}
 	ratio := ""
 	for _, parameter := range canvasSizeParameters(offering) {
-		if _, tiered := artboard.RatioPixelTiers[parameter.Name]; tiered {
+		if _, tiered := artboard.SizeTier(parameter.Name); tiered {
 			continue
 		}
 		if value, ok := canvasRatioChoice(parameter, shape); ok {
@@ -396,8 +395,9 @@ func canvasRatioValues(offering generation.Offering, artboard catalog.CanvasArtb
 	}
 	for _, parameter := range canvasTierParameters(offering, artboard) {
 		best, bestArea := "", 0
+		tiers, _ := artboard.SizeTier(parameter.Name)
 		for _, option := range parameter.Options {
-			pixels := artboard.RatioPixelTiers[parameter.Name][option.Value][ratio]
+			pixels := tiers[option.Value][ratio]
 			if area := pixels.Width * pixels.Height; area > bestArea {
 				best, bestArea = option.Value, area
 			}

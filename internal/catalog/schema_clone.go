@@ -456,6 +456,10 @@ func cloneApplication(source ApplicationSchema) ApplicationSchema {
 		}
 		result.Canvas.Frontend.Artboard.RatioPixelTiers[parameter] = clonedTiers
 	}
+	result.Canvas.Frontend.Artboard.RatioPixelIdentificationKeys = append(
+		[]string(nil),
+		source.Canvas.Frontend.Artboard.RatioPixelIdentificationKeys...,
+	)
 	result.Canvas.Frontend.Style.PresetColors = append(
 		[]string(nil),
 		source.Canvas.Frontend.Style.PresetColors...,

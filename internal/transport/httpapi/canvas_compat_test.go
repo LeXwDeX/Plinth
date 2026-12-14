@@ -787,6 +787,7 @@ func TestLegacyCanvasMergeWireLimitsAndTextComeFromProductSchema(t *testing.T) {
 			application.Canvas.Frontend.Artboard.DefaultHeight = 8
 			application.Canvas.Frontend.Artboard.RatioPixels = map[string]catalog.CanvasPixelSize{"1:1": {Width: 8, Height: 8}}
 			application.Canvas.Frontend.Artboard.RatioPixelTiers = nil
+			application.Canvas.Frontend.Artboard.RatioPixelIdentificationKeys = nil
 			application.Canvas.Presentation.Messages.InvalidMerge =
 				"configured invalid merge"
 			application.Canvas.Presentation.Messages.DimensionLimit =

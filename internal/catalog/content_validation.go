@@ -368,6 +368,12 @@ func importReasonMessages() map[string][]string {
 	return table
 }
 
+// platformFailureReasonMessages are the kernel's own failure reasons that are
+// no import refusal (#1169): plain sentences, no placeholders.
+var platformFailureReasonMessages = map[string][]string{
+	schemacontract.FailureReasonAdapterUnavailable: nil,
+}
+
 func validateUnavailableNotices(schema ApplicationSchema) error {
 	if err := validateMessagePlaceholders(schema, unavailableNoticeMessages); err != nil {
 		return err
@@ -379,6 +385,9 @@ func validateUnavailableNotices(schema ApplicationSchema) error {
 		return err
 	}
 	if err := validateMessagePlaceholders(schema, importReasonMessages()); err != nil {
+		return err
+	}
+	if err := validateMessagePlaceholders(schema, platformFailureReasonMessages); err != nil {
 		return err
 	}
 	return validateUnavailableReasons(schema)
