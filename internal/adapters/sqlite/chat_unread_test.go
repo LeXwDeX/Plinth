@@ -99,6 +99,28 @@ func TestSessionUnreadCountsFollowTerminalTasksAndPendingApprovals(t *testing.T)
 	}
 }
 
+// A Task the owner deleted keeps its row and terminal state but is gone for them: it is not news.
+func TestSessionUnreadIgnoresDeletedTasks(t *testing.T) {
+	r := openApprovalRepo(t)
+	createUnreadSession(t, r, "s", "owner", 0)
+	insertUnreadTask(t, r, "kept", "owner", "s", "SUCCEEDED", 10)
+	insertUnreadTask(t, r, "gone", "owner", "s", "FAILED", 11)
+	if _, err := r.db.Exec(`INSERT INTO generation_task_tombstones (task_id, actor_id, deleted_at) VALUES ('gone', 'owner', ?)`,
+		formatTime(unreadAt(12))); err != nil {
+		t.Fatal(err)
+	}
+	if got := unreadCounts(t, r, "owner", "s")["s"]; got != 1 {
+		t.Fatalf("unread = %d, want only the Task that was not deleted", got)
+	}
+	total, err := r.UnreadSessionCount(context.Background(), "owner", "", unreadTerminalStates)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if total != 1 {
+		t.Fatalf("unread sessions = %d, want 1", total)
+	}
+}
+
 // Access-key and delivery grants have no approval card and are settled by policy: a pending one
 // is not a request waiting for the person.
 func TestSessionUnreadIgnoresPendingGrantsNoPersonDecides(t *testing.T) {
@@ -123,18 +145,36 @@ func TestSessionUnreadIgnoresPendingGrantsNoPersonDecides(t *testing.T) {
 // The full session list binds every session ID; it is read in batches so a large list stays under
 // SQLite's bound-parameter limit and every batch keeps its counts.
 func TestSessionUnreadCountsReadsLargeListsInBatches(t *testing.T) {
-	r := openApprovalRepo(t)
-	ids := make([]string, 0, unreadSessionBatch+3)
-	for index := range unreadSessionBatch + 3 {
-		ids = append(ids, "s"+strconv.Itoa(index))
-	}
-	createUnreadSession(t, r, ids[0], "owner", 0)
-	createUnreadSession(t, r, ids[len(ids)-1], "owner", 0)
-	insertUnreadTask(t, r, "first", "owner", ids[0], "SUCCEEDED", 10)
-	insertUnreadTask(t, r, "last", "owner", ids[len(ids)-1], "FAILED", 10)
-	got := unreadCounts(t, r, "owner", ids...)
-	if len(got) != 2 || got[ids[0]] != 1 || got[ids[len(ids)-1]] != 1 {
-		t.Fatalf("unread = %v, want both batches counted", got)
+	for _, size := range []int{0, 1, unreadSessionBatch, unreadSessionBatch + 1, 2*unreadSessionBatch + 3} {
+		t.Run(strconv.Itoa(size), func(t *testing.T) {
+			r := openApprovalRepo(t)
+			ids := make([]string, 0, size)
+			for index := range size {
+				ids = append(ids, "s"+strconv.Itoa(index))
+			}
+			// The first and last ID of every batch carry one unread Task, so a batch that is
+			// skipped or cut short changes the result.
+			want := map[string]int{}
+			for start := 0; start < size; start += unreadSessionBatch {
+				for _, index := range []int{start, min(start+unreadSessionBatch, size) - 1} {
+					if _, seen := want[ids[index]]; seen {
+						continue
+					}
+					createUnreadSession(t, r, ids[index], "owner", 0)
+					insertUnreadTask(t, r, "task-"+ids[index], "owner", ids[index], "SUCCEEDED", 10)
+					want[ids[index]] = 1
+				}
+			}
+			got := unreadCounts(t, r, "owner", ids...)
+			if len(got) != len(want) {
+				t.Fatalf("unread = %v, want %v", got, want)
+			}
+			for id, count := range want {
+				if got[id] != count {
+					t.Fatalf("unread = %v, want %v", got, want)
+				}
+			}
+		})
 	}
 }
 

@@ -19,15 +19,17 @@ const sessionViewedSQL = `COALESCE(NULLIF(%[1]s.last_viewed_at, ''), %[1]s.creat
 // Product Schema task_states; the Task rows are only read, never rewritten.
 // Only the grant sources a person decides count: access-key and delivery
 // grants have no approval card and are settled by policy, so a pending one is
-// never "waiting for the person". Times compare through julianday because
-// session and grant times are RFC3339Nano text while the Task times are
-// fixed-width text.
+// never "waiting for the person". A deleted (tombstoned) Task keeps its row
+// and state but is gone for the owner, so it never counts. Times compare
+// through julianday because RFC3339Nano text trims trailing fractional zeros,
+// so its byte order is not time order.
 func sessionUnreadSQL(statePlaceholders string) string {
 	viewed := fmt.Sprintf(sessionViewedSQL, "s")
 	return `(SELECT COUNT(*) FROM generation_tasks AS t
 			WHERE t.owner_id = s.owner_id AND t.session_id = s.id
 			  AND t.state IN (` + statePlaceholders + `)
-			  AND julianday(COALESCE(t.finished_at, t.updated_at)) > julianday(` + viewed + `))
+			  AND julianday(COALESCE(t.finished_at, t.updated_at)) > julianday(` + viewed + `)
+			  AND NOT EXISTS (SELECT 1 FROM generation_task_tombstones AS d WHERE d.task_id = t.id))
 		+ (SELECT COUNT(*) FROM execution_grants AS g
 			WHERE g.owner_id = s.owner_id AND g.session_id = s.id AND g.status = 'pending'
 			  AND g.source IN ('human_browser','agent_human_decision')

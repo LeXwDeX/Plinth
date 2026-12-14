@@ -107,6 +107,18 @@ describe('session menu read state (#1174)', () => {
     expect(fake.markSessionViewed).toHaveBeenLastCalledWith('a');
   });
 
+  it('does not read switching to a session with more finished tasks as a task just finishing there', async () => {
+    const task = (taskId: string, sessionId: string) => ({ taskId, sessionId, terminal: true }) as unknown as TrackedTask;
+    useWorkspaceStore.setState({ trackedTasks: [task('t1', 'b'), task('t2', 'b')] });
+    mount();
+    await waitFor(() => expect(fake.markSessionViewed).toHaveBeenCalledTimes(1));
+    act(() => useChatStore.getState().setActiveSession('b'));
+    await waitFor(() => expect(fake.markSessionViewed.mock.calls.map((call) => call[0])).toEqual(['a', 'a', 'b']));
+    // Give a stray extra report the chance to land before checking there was none.
+    await act(async () => { await new Promise((resolve) => setTimeout(resolve, 20)); });
+    expect(fake.markSessionViewed.mock.calls.map((call) => call[0])).toEqual(['a', 'a', 'b']);
+  });
+
   it('marks unread rows in the open list, never the shown one, and a failed write only leaves things as they were', async () => {
     fake.markSessionViewed.mockRejectedValue(new Error('offline'));
     fake.listSessionPage.mockImplementation(async (query: { limit: number }) => query.limit === 1

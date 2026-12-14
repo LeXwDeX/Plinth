@@ -61,10 +61,13 @@ export function useOtherSessionsUnread(): number {
   const finished = useWorkspaceStore((state) => activeSessionId === null
     ? 0
     : state.trackedTasks.filter((task) => task.sessionId === activeSessionId && task.terminal).length);
-  const seenFinished = useRef(finished);
+  // The baseline belongs to one session: switching starts a new one (opening already reported the view), so another
+  // session's count never reads as "a task just finished here".
+  const seenFinished = useRef({ sessionId: activeSessionId, count: finished });
   useEffect(() => {
-    if (finished > seenFinished.current && activeSessionId) void markViewedAndRefresh(activeSessionId);
-    seenFinished.current = finished;
+    const seen = seenFinished.current;
+    if (seen.sessionId === activeSessionId && finished > seen.count && activeSessionId) void markViewedAndRefresh(activeSessionId);
+    seenFinished.current = { sessionId: activeSessionId, count: finished };
   }, [finished, activeSessionId, markViewedAndRefresh]);
 
   return data?.unreadSessions ?? 0;
