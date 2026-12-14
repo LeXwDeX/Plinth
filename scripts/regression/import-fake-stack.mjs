@@ -37,13 +37,16 @@ import { requireFake, launch, newContext, helpers, reporter, outDir, sleep, tag 
 requireFake();
 // 夹具目录：FIXTURE_DIR（smoke-fake-stack.py 的 import-model 组已写好），否则由 import_model_fixtures.py 现场写到临时目录（FBX 需要 Go，
 // 没有 Go 时只缺 FBX 与它们的用例）。脚本不提交任何二进制。
+const PARTS = new Set((process.env.PARTS || 'formats,motion,drop,big').split(',').map((item) => item.trim()));
 let FIXTURES = process.env.FIXTURE_DIR || '';
 let ownFixtures = false;
 if (!FIXTURES) {
   FIXTURES = fs.mkdtempSync(path.join(os.tmpdir(), 'import-fixtures-'));
   ownFixtures = true;
   const root = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..', '..');
-  const made = spawnSync('python3', [path.join(root, 'scripts', 'smoke', 'import_model_fixtures.py'), FIXTURES], { cwd: root, encoding: 'utf8' });
+  // 不跑 BIG 段时不生成约 100 MiB 的夹具（写盘与内存都不小）。
+  const fixtureArgs = PARTS.has('big') ? [] : ['--no-large'];
+  const made = spawnSync('python3', [path.join(root, 'scripts', 'smoke', 'import_model_fixtures.py'), FIXTURES, ...fixtureArgs], { cwd: root, encoding: 'utf8' });
   if (made.status !== 0) {
     console.error(`cannot write the fixtures: ${(made.stderr || '').slice(-300)}`);
     fs.rmSync(FIXTURES, { recursive: true, force: true }); // 半成品可能含 100 MiB 的模型，不留在临时目录
@@ -51,7 +54,6 @@ if (!FIXTURES) {
   }
 }
 const ENGINES = (process.env.ENGINES || 'chromium,webkit').split(',').map((item) => item.trim()).filter(Boolean);
-const PARTS = new Set((process.env.PARTS || 'formats,motion,drop,big').split(',').map((item) => item.trim()));
 const BIG_TIMEOUT = Number(process.env.BIG_TIMEOUT || 240);
 const dir = outDir('import-fake-stack');
 const { rec, finish } = reporter('import-fake-stack');
@@ -63,8 +65,17 @@ const fill = (template, values) => template.replace(/\{(\w+)\}/g, (_match, key) 
 // 截图就是第 1 张（API 层的会话里有几条链，所以那边不写序号，用本轮附图作隐式参考）。
 const REDRAW = '[[fake:tool:refine_image {"prompt":"redraw the model view as a clean illustration","reference_image_indices":[1]}]]';
 
+// 引擎中途抛错也要关浏览器：不然失败的那个引擎的 Chromium/WebKit 进程会一直挂着，拖住后面的引擎和调用方。
 async function run(engine) {
   const browser = await launch(engine);
+  try {
+    await runIn(engine, browser);
+  } finally {
+    await browser.close().catch(() => {});
+  }
+}
+
+async function runIn(engine, browser) {
   const ctx = await newContext(browser);
   const page = await ctx.newPage();
   const h = helpers(ctx, page, dir);
@@ -78,7 +89,15 @@ async function run(engine) {
   const [, schemaBody] = await h.api('GET', '/api/v1/schema');
   const schema = schemaBody.schema || schemaBody;
   const messages = schema.content.messages;
-  const text = (key) => messages[key] || '';
+  // 缺失的 Schema 文案键不能回空串：空串让 includes('') 与 replace('', '') 一类断言恒真。缺键记一条 FAIL（每个键一次），
+  // 返回一个不会出现在页面上的占位串，依赖它的断言随之失败而不是通过。
+  const missingKeys = new Set();
+  const text = (key) => {
+    const value = messages[key];
+    if (typeof value === 'string' && value !== '') return value;
+    if (!missingKeys.has(key)) { missingKeys.add(key); rec(false, label(`Schema 文案键 ${key} 存在且非空`)); }
+    return `⟦缺失的文案键 ${key}⟧`;
+  };
   const opened = (name) => fill(text('ui.studio.window_drop.model_opened'), { filename: name });
   const toasts = () => page.locator('[data-sonner-toast]').allInnerTexts();
   const toastNow = async (needles, seconds = 40) => (await h.waitFor(async () => (await toasts()).find((line) => [].concat(needles).every((needle) => line.includes(needle))), seconds, 400)) || '';
@@ -283,7 +302,6 @@ async function run(engine) {
     await h.shot(`import-big-${engine}`);
   }
   await ctx.close();
-  await browser.close();
 }
 
 for (const engine of ENGINES) {

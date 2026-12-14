@@ -74,7 +74,7 @@
 //   R190_REQUIRE_BATCH4=1  目标环境缺批次 4（PR #598）时 M1/M2 记 FAIL 而不是 SKIP
 //   R190_M1_COUNTS=4,6,8,10  M1 每组的结果张数；R190_M1_WIDTHS=1440,1280  M1 看弹层的窗口宽度
 //   R190_REQUIRE_BATCH2=1  目标环境缺批次 2 能力时记 FAIL 而不是 SKIP（批次 2 部署后用）
-//   R190_DRAFT_BUDGET_MS=180000  #548「生成」个人 Skill 草稿的总等待预算（毫秒，含出错后的退避重试）
+//   R190_DRAFT_BUDGET_MS=180000  #548「生成」个人 Skill 草稿的总等待预算（毫秒，含出错后的退避重试；不得小于 10000，否则退出码 2）
 //   OUT=<目录>  截图与 results.json 的位置（默认系统临时目录 plinth-acceptance-r190-*，不要写进仓库）
 //   PLAYWRIGHT_MODULE_PATH  Playwright 的位置（工作树没有 node_modules 时指向主检出的 node_modules/playwright）
 //
@@ -106,6 +106,15 @@ if (missing.length) {
 }
 if (process.env.ART_AI_UPSTREAM_SHAPE !== 'fake') {
   console.error(`refusing to run: the target upstream shape is "${process.env.ART_AI_UPSTREAM_SHAPE || 'unknown'}", not fake; the seed turns would start real generations`);
+  process.exit(2);
+}
+
+// #1164: a budget below one pause plus one wait is a typing mistake (a negative or tiny value clicks 「生成」 zero or one
+// times and reports a timeout that says nothing about the host), so it stops the run instead of being used.
+const DRAFT_BUDGET_MIN_MS = 10000;
+const DRAFT_BUDGET_MS = process.env.R190_DRAFT_BUDGET_MS ? Number(process.env.R190_DRAFT_BUDGET_MS) : 180000;
+if (!Number.isFinite(DRAFT_BUDGET_MS) || DRAFT_BUDGET_MS < DRAFT_BUDGET_MIN_MS) {
+  console.error(`R190_DRAFT_BUDGET_MS must be a number of milliseconds of at least ${DRAFT_BUDGET_MIN_MS}, got "${process.env.R190_DRAFT_BUDGET_MS}"`);
   process.exit(2);
 }
 
@@ -667,7 +676,7 @@ const SKILL_DRAFT_ROUTE = '/api/v1/chat/skills/personal/draft';
  * evidence (each draft request's status and duration, the alert text, button state, host load) so a slow
  * fake model, a failing request and a missing UI reaction can be told apart from the report alone.
  */
-async function generateSkillDraft({ budgetMs = Number(process.env.R190_DRAFT_BUDGET_MS) || 180000, attempts = 3, pauseMs = 5000 } = {}) {
+async function generateSkillDraft({ budgetMs = DRAFT_BUDGET_MS, attempts = 3, pauseMs = 5000 } = {}) {
   const creator = tid('workspace-skill-creator');
   const calls = new Map();
   const started = Date.now();
@@ -714,16 +723,26 @@ async function item548Skill() {
   const panel = tid('workspace-skill-picker-panel').first();
   const rowOf = (label) => panel.locator('div.relative').filter({ has: page.locator('[role=menuitemradio]', { hasText: label }) }).first();
   const openSkills = async () => { await closeSettings(); await openSettings('skills'); };
+  // draftReady turns true only once 「生成」 produced a draft; draftFailure keeps why the first step stopped, whether before
+  // the click (Skills page, creator dialog, fields) or while waiting for the draft.
+  let draftReady = false;
   let draftFailure = null;
+  let generated;
 
   await check('#548', '只填名称加要求，点「生成」出现草稿（标识、说明、正文、类型）', async () => {
-    await openSkills();
-    await page.getByRole('button', { name: await text('ui.workspace.skills.create'), exact: true }).click();
-    const creator = tid('workspace-skill-creator');
-    await creator.waitFor({ timeout: 10000 });
-    await page.locator('#personal-skill-name').fill(name);
-    await page.locator('#personal-skill-requirement').fill(`角色设定图一律柔和水彩、浅色背景 [[fake:skill-draft ${JSON.stringify({ slug, description: draftDescription })}]]`);
-    const generated = await generateSkillDraft().catch((error) => { draftFailure = error; throw error; });
+    try {
+      await openSkills();
+      await page.getByRole('button', { name: await text('ui.workspace.skills.create'), exact: true }).click();
+      const creator = tid('workspace-skill-creator');
+      await creator.waitFor({ timeout: 10000 });
+      await page.locator('#personal-skill-name').fill(name);
+      await page.locator('#personal-skill-requirement').fill(`角色设定图一律柔和水彩、浅色背景 [[fake:skill-draft ${JSON.stringify({ slug, description: draftDescription })}]]`);
+      generated = await generateSkillDraft();
+      draftReady = true;
+    } catch (error) {
+      draftFailure = error;
+      throw error;
+    }
     const draft = {
       slug: await page.locator('#personal-skill-slug').inputValue(),
       description: await page.locator('#personal-skill-description').inputValue(),
@@ -735,7 +754,10 @@ async function item548Skill() {
   });
   // The next four steps work on that draft: without it they stop at once instead of each waiting out its own timeouts.
   const needsDraft = (body) => () => {
-    if (draftFailure) throw new Error(`依赖「生成」出草稿的第一步，该步已失败：${draftFailure.message.split('\n')[0].slice(0, 160)}`);
+    if (!draftReady) {
+      const why = draftFailure ? draftFailure.message.split('\n')[0].slice(0, 160) : '第一步没有走到出草稿';
+      throw new Error(`依赖「生成」出草稿的第一步，该步没有出草稿：${why}`);
+    }
     return body();
   };
 

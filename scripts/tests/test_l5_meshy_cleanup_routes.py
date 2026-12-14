@@ -406,5 +406,71 @@ class RouteTableTest(unittest.TestCase):
         self.assertEqual(sorted({step.offering for step in meshy.steps()} - set(meshy.UPSTREAM_PATH)), [])
 
 
+class KeyFingerprintTest(CleanupCase):
+    """#1067: a 404 under another account's key reads as "gone". The run records the key's fingerprint and the clean-up
+    compares it; a different key sends no DELETE."""
+
+    def test_the_fingerprint_is_eight_hex_digits_and_not_the_key(self):
+        value = meshy.key_fingerprint("fake-key")
+        self.assertRegex(value, r"^[0-9a-f]{8}$")
+        self.assertNotIn("fake-key", value)
+        self.assertNotEqual(value, meshy.key_fingerprint("other-key"))
+        self.assertEqual(meshy.key_fingerprint(""), "")
+
+    def test_the_run_records_the_fingerprint_when_it_has_the_key(self):
+        evidence = {"steps": [], "cleanup_order": []}
+        with mock.patch.object(meshy, "checkout_catalog_revision", lambda: "r"), contextlib.redirect_stdout(io.StringIO()):
+            meshy.add_cleanup(None, None, evidence, {"MESHY_API_KEY": "fake-key"})
+        self.assertEqual(evidence["key_fingerprint"], meshy.key_fingerprint("fake-key"))
+        self.assertNotIn("fake-key", json.dumps(evidence))
+
+    def test_a_run_without_the_key_records_nothing_and_says_so(self):
+        evidence = {"steps": [], "cleanup_order": []}
+        out = io.StringIO()
+        with mock.patch.object(meshy, "checkout_catalog_revision", lambda: "r"), contextlib.redirect_stdout(out):
+            meshy.add_cleanup(None, None, evidence, {})
+        self.assertNotIn("key_fingerprint", evidence)
+        self.assertIn("no key fingerprint", out.getvalue())
+
+    def test_the_same_key_deletes(self):
+        base, log = self.serve()
+        evidence = evidence_for(key_fingerprint=meshy.key_fingerprint("fake-key"))
+        code, text = self.run_cleanup(base, evidence, {"img": ["j1"]})
+        self.assertEqual(code, 0, text)
+        self.assertEqual([entry for entry in log if entry[0] == "DELETE"], [("DELETE", "/openapi/v2/tasks/j1")])
+
+    def test_another_key_sends_nothing_and_fails(self):
+        base, log = self.serve(deletes={"/openapi/v2/tasks/j1": 404}, reads={"/openapi/v2/text-to-3d/j1": 404})
+        evidence = evidence_for(key_fingerprint=meshy.key_fingerprint("the-run-key"))
+        code, text = self.run_cleanup(base, evidence, {"img": ["j1"]})
+        self.assertEqual(log, [])  # not even the schema read
+        self.assertEqual(code, 1, text)
+        self.assertIn("key does not match the run", text)
+        self.assertIn("NOT deleted", text)
+        self.assertIn("j1", text)
+        for secret in ("fake-key", "the-run-key", meshy.key_fingerprint("the-run-key"), meshy.key_fingerprint("fake-key")):
+            self.assertNotIn(secret, text)
+
+    def test_evidence_without_a_fingerprint_is_cleaned_with_a_notice(self):
+        base, log = self.serve()
+        code, text = self.run_cleanup(base, evidence_for(), {"img": ["j1"]})
+        self.assertEqual(code, 0, text)
+        self.assertIn("no key fingerprint", text)
+        self.assertEqual([entry for entry in log if entry[0] == "DELETE"], [("DELETE", "/openapi/v2/tasks/j1")])
+
+    def test_nothing_to_delete_needs_no_matching_key(self):
+        base, log = self.serve()
+        evidence = evidence_for(key_fingerprint="00000000", cleanup=[], cleanup_order=[])
+        code, text = self.run_cleanup(base, evidence, {})
+        self.assertEqual(code, 0, text)
+        self.assertEqual(log, [])
+
+    def test_a_fingerprint_that_is_not_a_string_is_a_misuse(self):
+        base, log = self.serve()
+        code, text = self.run_cleanup(base, evidence_for(key_fingerprint=12), {"img": ["j1"]})
+        self.assertEqual(code, 2, text)
+        self.assertEqual(log, [])
+
+
 if __name__ == "__main__":
     unittest.main()

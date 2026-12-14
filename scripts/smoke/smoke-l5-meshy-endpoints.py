@@ -50,7 +50,10 @@ generation_attempts.upstream_job_id) and runs
   python3 scripts/smoke/smoke-l5-meshy-endpoints.py --cleanup EVIDENCE.json --remote-ids MAP.json [--live]
 
 with MESHY_API_KEY (and MESHY_BASE_URL when it is not the official one) and BASE (the Plinth origin) in the
-environment. Each DELETE is sent once, dependents first; a real clean-up needs both live switches like a run, a loopback
+environment. When the run's own environment also has MESHY_API_KEY (the script never sends it in a run), the evidence
+records its fingerprint (key_fingerprint, the first 8 hex digits of its SHA-256, never the key) and --cleanup compares it
+with the key it is given: a different key sends no DELETE and exits 1 (#1067), because another account's key answers 404
+for jobs it cannot see. Evidence without a fingerprint is cleaned as before, with a NOTICE. Each DELETE is sent once, dependents first; a real clean-up needs both live switches like a run, a loopback
 base (the fake) needs none.
 
 The routes in the evidence are this script's table, not what the deployment sent (#1016). The run records the
@@ -63,6 +66,7 @@ GET) also answers 404; a job found there, an unreadable answer or an unknown Off
 Exit 0 = every check passed, 1 = a check failed, 2 = refused or misused. It never prints credentials, cookies,
 signed URLs or full prompts.
 """
+import hashlib
 import http.client
 import json
 import os
@@ -373,8 +377,24 @@ def add_arguments(parser):
                         help="with --cleanup: {plinth task id: [upstream job id, ...]} in creation order")
 
 
-def add_cleanup(ctx, report, evidence):
+def key_fingerprint(key):
+    """The first 8 hex digits of the SHA-256 of a Meshy key (#1067): enough to tell two accounts' keys apart, not the
+    key and not a way back to it. "" for no key."""
+    return hashlib.sha256(key.encode("utf-8")).hexdigest()[:8] if key else ""
+
+
+def add_cleanup(ctx, report, evidence, environ=None):
     """The clean-up list: each task in reverse dependency order with the upstream path its job lives under."""
+    # #1067: a 404 on both routes does not prove "gone" under another account's key. When the run's environment has
+    # MESHY_API_KEY (the same key the deployment used; the script never sends it in a run), its fingerprint goes into
+    # the evidence and --cleanup compares. Without the key the field is absent and --cleanup says so.
+    environ = os.environ if environ is None else environ
+    fingerprint = key_fingerprint(environ.get("MESHY_API_KEY") or "")
+    if fingerprint:
+        evidence["key_fingerprint"] = fingerprint
+    else:
+        print("NOTICE: MESHY_API_KEY is not set in this run's environment, so the evidence carries no key fingerprint "
+              "and --cleanup cannot check that its key is the account that created these jobs", flush=True)
     offerings = {step["task_id"]: step["offering"] for step in evidence.get("steps", []) if step.get("task_id")}
     evidence["cleanup"] = [{"task_id": task_id, "path": UPSTREAM_PATH.get(offerings.get(task_id), "")}
                            for task_id in evidence.get("cleanup_order", [])]
@@ -599,6 +619,8 @@ def cleanup_input_problem(evidence, remote_ids):
     for task_id, ids in remote_ids.items():
         if not isinstance(ids, list) or not all(isinstance(remote, str) and remote for remote in ids):
             return f"the remote ID map entry {task_id} must be a JSON list of upstream ID strings"
+    if evidence.get("key_fingerprint") is not None and not isinstance(evidence["key_fingerprint"], str):
+        return "the evidence field key_fingerprint must be a string"
     for key, kind, name in (("cleanup", list, "a list"), ("cleanup_order", list, "a list"), ("steps", list, "a list"),
                             ("cleanup_api_versions", dict, "an object")):
         if evidence.get(key) is not None and not isinstance(evidence[key], kind):
@@ -628,6 +650,18 @@ def cleanup_main(arguments, argv, environ):
         print(f"cannot read the clean-up inputs: {problem}", file=sys.stderr)
         return 2
     report = common.Report(NAME + "-cleanup", arguments.report)
+    # #1067: another account's key answers 404 for jobs it cannot see, which would read as "already deleted". A key that
+    # is not the run's fails closed before any request; an evidence file without a fingerprint is only noted.
+    recorded = evidence.get("key_fingerprint") or ""
+    if cleanup_entries(evidence):
+        if recorded and recorded != key_fingerprint(environ["MESHY_API_KEY"]):
+            report.failed("key does not match the run", "MESHY_API_KEY is not the key the run recorded (fingerprint differs), "
+                          "so a 404 would not prove a job is gone")
+            print_unconfirmed(evidence, remote_ids)
+            return report.finish()
+        if not recorded:
+            print("NOTICE: the evidence has no key fingerprint; make sure MESHY_API_KEY is the account that created these "
+                  "jobs, or a 404 may not mean deleted", flush=True)
     # Nothing to delete needs no route; otherwise a run whose every step failed would exit 1 here.
     reason = route_unconfirmed(evidence, read_deployed_revision(environ)) if cleanup_entries(evidence) else None
     if reason:
@@ -660,7 +694,8 @@ def main(argv=None, environ=None):
         arguments = engine.parse_arguments(argv, __doc__, DEFAULT_CEILING, UNIT, add_arguments)
         return cleanup_main(arguments, argv, environ)
     return engine.execute(NAME, PROVIDER, steps(), __doc__, DEFAULT_CEILING, UNIT, argv=argv, environ=environ,
-                          add_arguments=add_arguments, after=add_cleanup, start=record_start_revision)
+                          add_arguments=add_arguments, after=lambda ctx, report, evidence: add_cleanup(ctx, report, evidence, environ),
+                          start=record_start_revision)
 
 
 if __name__ == "__main__":
