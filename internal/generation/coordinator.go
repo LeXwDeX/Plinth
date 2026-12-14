@@ -195,7 +195,7 @@ func (m *Module) startAttempt(ctx context.Context, lease Lease) error {
 
 	port, ok := m.providers.Provider(task.Offering)
 	if !ok {
-		return m.finishFailed(ctx, lease, attempt, m.adapterMissingFailure(task), "attempt.adapter_missing", nil)
+		return m.finishFailed(ctx, lease, attempt, m.adapterMissingFailure(task.ID, task.Offering), "attempt.adapter_missing", nil)
 	}
 	inputAssets, err := m.resolveAcceptedInputAssets(ctx, task)
 	if err != nil {
@@ -338,7 +338,7 @@ func (m *Module) observeAttempt(ctx context.Context, lease Lease) error {
 
 	port, ok := m.providers.Provider(task.Offering)
 	if !ok {
-		return m.finishFailed(ctx, lease, attempt, m.adapterMissingFailure(task), "attempt.adapter_missing", nil)
+		return m.finishFailed(ctx, lease, attempt, m.adapterMissingFailure(task.ID, task.Offering), "attempt.adapter_missing", nil)
 	}
 	callCtx, cancel := m.withOfferingTimeout(ctx, task.Offering.Timeout)
 	defer cancel()
@@ -1008,7 +1008,7 @@ func (m *Module) materialize(ctx context.Context, lease Lease) error {
 
 	port, ok := m.providers.Provider(task.Offering)
 	if !ok {
-		return m.finishFailed(ctx, lease, attempt, m.adapterMissingFailure(task), "materialization.adapter_missing", nil)
+		return m.finishFailed(ctx, lease, attempt, m.adapterMissingFailure(task.ID, task.Offering), "materialization.adapter_missing", nil)
 	}
 	// A refetch Task downloads through its source's Offering and job (#295).
 	call, err := m.providerCallFor(ctx, task, attempt)
@@ -1654,13 +1654,14 @@ func (m *Module) tryRefreshClaims(
 // not registered (#1169). It is internal and not retryable, and says so in the
 // person's language through the Schema reason; SafeDetail keeps only a
 // diagnostic name. The adapter key is an internal name: it goes to the log,
-// never into the failure.
-func (m *Module) adapterMissingFailure(task Task) *Failure {
+// never into the failure. taskID is the Task that fails; offering is the one
+// whose adapter is missing (a refetch reads through its source's Offering).
+func (m *Module) adapterMissingFailure(taskID TaskID, offering Offering) *Failure {
 	m.logger.Warn(
 		"任务的适配器未注册",
-		"task_id", task.ID,
-		"offering_id", task.Offering.ID,
-		"adapter_key", task.Offering.AdapterKey,
+		"task_id", taskID,
+		"offering_id", offering.ID,
+		"adapter_key", offering.AdapterKey,
 	)
 	return &Failure{
 		Class:      FailureInternal,
