@@ -48,8 +48,16 @@ func (orchestrator *Orchestrator) endTurn(
 		}
 		_, err = orchestrator.service.FinishTurnStream(
 			ctx, command.SessionID, command.AssistantMessageID, reason, done)
-		if err == nil || errors.Is(err, ErrMessageNotFound) || errors.Is(err, ErrSessionNotFound) {
+		if err == nil || errors.Is(err, ErrSessionNotFound) {
 			return err
+		}
+		if errors.Is(err, ErrMessageNotFound) {
+			// The turn row is gone, and the transaction rolled back the
+			// stream's finish with it: the turn's own stream still ends with
+			// its done event, so no client waits on it (#665).
+			return errors.Join(err, orchestrator.service.finishOwnStreamWithDone(
+				ctx, command.OwnerID, command.SessionID, command.AssistantMessageID,
+				reason == TurnEndError, done))
 		}
 		orchestrator.logger.Warn("轮次收尾事务失败",
 			"session_id", command.SessionID,

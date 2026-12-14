@@ -71,6 +71,9 @@ type finishFaultRepository struct {
 	afterReply func()
 	// stopReadFails fails every read of the turn's stop request.
 	stopReadFails bool
+	// turnRowGone makes FinishTurnStream answer as the real transaction does
+	// for a missing turn row: ErrMessageNotFound, nothing committed.
+	turnRowGone bool
 }
 
 var errInjectedEnding = errors.New("injected ending failure")
@@ -99,9 +102,13 @@ func (r *finishFaultRepository) FinishTurnStream(ctx context.Context, finish cha
 	if r.finishFailures > 0 {
 		r.finishFailures--
 	}
+	gone := r.turnRowGone
 	r.mu.Unlock()
 	if fail {
 		return chat.Event{}, false, errInjectedEnding
+	}
+	if gone {
+		return chat.Event{}, false, chat.ErrMessageNotFound
 	}
 	return r.Repository.FinishTurnStream(ctx, finish)
 }
@@ -460,6 +467,27 @@ func TestStopReadFailureAfterTheReplyStillEndsTheTurn1092(t *testing.T) {
 	wantTurnEnd(t, rig.turn(t), "configured-turn-done", configuredEndReasons.Completed)
 	if rig.active(t) {
 		t.Fatal("the turn is still active")
+	}
+}
+
+// The ending transaction finds no turn row and commits nothing: the turn's own
+// stream still ends with its one done event (#665, #1092 release review).
+func TestEndingWithoutTurnRowStillEndsTheStream1092(t *testing.T) {
+	rig := newFinishRig(t, "all done")
+	rig.repository.turnRowGone = true
+	if err := rig.orchestrator.Process(context.Background(), rig.command); !errors.Is(err, chat.ErrMessageNotFound) {
+		t.Fatalf("Process = %v, want ErrMessageNotFound reported", err)
+	}
+	if got := rig.done(t); got != 1 {
+		t.Fatalf("done events = %d, want exactly 1", got)
+	}
+	subscription, err := rig.service.Subscribe(context.Background(), rig.command.OwnerID, rig.command.SessionID, 0)
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer subscription.Close()
+	if subscription.Status != "configured-done" {
+		t.Fatalf("stream status = %q, want it finished", subscription.Status)
 	}
 }
 
