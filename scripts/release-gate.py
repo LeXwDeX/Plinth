@@ -121,8 +121,9 @@ UNIT_LAYER = "unit"
 CI_EVIDENCE = "CI"
 # #1151, #1167: the items of an evidence cell ("CI、E28", "CI/E28" and "CI E28" are CI plus E28); only an item that is
 # exactly CI cites CI. A space separates only between identifier words (see evidence_items): a sentence stays one item.
-# "CI/CD" is one word, not CI plus CD: free text that names CI/CD does not cite CI.
-EVIDENCE_SEPARATORS = re.compile(r"[、,，;；+＋]|[/／](?!CD\b)")
+# "CI/CD" is one word, not CI plus CD: free text that names CI/CD does not cite CI. The CD is ended by anything but an
+# ASCII letter or digit (not \b, which runs on into CJK text: "CI/CD流程" is one word too), and "CI / CD" is the same word.
+EVIDENCE_SEPARATORS = re.compile(r"[、,，;；+＋]|[/／](?!\s*CD(?![A-Za-z0-9_]))")
 CI_CONTEXT = "host-ci/gates"
 # #963: scripts/host-ci/run.py writes a success on this label when it ran only the docs fast path; that is no
 # evidence of the full gates (the same prefix run.py's covers() compares).
