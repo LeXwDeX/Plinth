@@ -1,7 +1,7 @@
 {
   "version": 1,
   "application": {
-    "revision": "2026-12-14.1169.1",
+    "revision": "2026-12-14.1174.1",
     "terminology": {
       "user_facing": [
         {
@@ -2374,6 +2374,7 @@
           "chat_session_model3d": "/api/v1/chat/sessions/{sessionID}/model3d",
           "chat_session_model2d": "/api/v1/chat/sessions/{sessionID}/model2d",
           "chat_session_pick": "/api/v1/chat/sessions/{sessionID}/pick",
+          "chat_session_viewed": "/api/v1/chat/sessions/{sessionID}/viewed",
           "chat_session_preferences": "/api/v1/chat/sessions/{sessionID}/preferences",
           "chat_session_preference_item": "/api/v1/chat/sessions/{sessionID}/preferences/{preferenceID}",
           "chat_session_choices": "/api/v1/chat/sessions/{sessionID}/choices",
@@ -4962,6 +4963,9 @@
         "ui.studio.session.pagination_summary_one": "第 {page}/{pages} 页 · 共 {total} 个会话",
         "ui.studio.session.pagination_matches": "匹配 {total} 个会话 · 第 {page}/{pages} 页",
         "ui.studio.session.load_failed": "加载失败，点击重试",
+        "ui.studio.session.unread": "有 {count} 项新进展未查看",
+        "ui.studio.session.unread_one": "有 {count} 项新进展未查看",
+        "ui.studio.session.unread_elsewhere": "其他会话有未查看的新进展",
         "ui.studio.approval.title": "付费步骤的批准方式",
         "ui.studio.approval.confirm_auto": "切换后，之后的{capabilities}不再询问，会直接消耗积分。确定？",
         "ui.studio.approval.confirm_action": "确认切换",
@@ -6872,7 +6876,9 @@
           "corrections_limit": "correctionsLimit",
           "checks": "checks",
           "conclusion": "conclusion",
-          "source": "source"
+          "source": "source",
+          "has_unread": "hasUnread",
+          "unread_task_count": "unreadTaskCount"
         },
         "attachment": {
           "handle": "handle",
@@ -20171,6 +20177,9 @@
             "ui.studio.session.pagination_summary_one": "Page {page} of {pages} · {total} session",
             "ui.studio.session.pagination_matches": "{total} matching sessions · page {page} of {pages}",
             "ui.studio.session.load_failed": "Failed to load. Click to retry",
+            "ui.studio.session.unread": "{count} updates not seen yet",
+            "ui.studio.session.unread_one": "{count} update not seen yet",
+            "ui.studio.session.unread_elsewhere": "Other sessions have updates not seen yet",
             "ui.studio.approval.title": "How paid steps are approved",
             "ui.studio.approval.confirm_auto": "After switching, later {capabilities} run without asking and spend credits. Continue?",
             "ui.studio.approval.confirm_action": "Confirm switch",

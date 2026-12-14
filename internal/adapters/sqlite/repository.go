@@ -514,6 +514,9 @@ var chatMessageServerGeneratedMigration string
 //go:embed migrations/0120_execution_grants_pending_agent_index.sql
 var executionGrantsPendingAgentIndexMigration string
 
+//go:embed migrations/0121_chat_session_last_viewed.sql
+var chatSessionLastViewedMigration string
+
 func migrationsBeforeStyleLock() []migration {
 	return []migration{{
 		version: 1,
@@ -640,6 +643,8 @@ func migrations() []migration {
 			sql: chatMessageServerGeneratedMigration},
 		migration{version: 120, name: "execution_grants_pending_agent_index",
 			sql: executionGrantsPendingAgentIndexMigration},
+		migration{version: 121, name: "chat_session_last_viewed",
+			sql: chatSessionLastViewedMigration},
 	)
 }
 
@@ -677,8 +682,9 @@ func migrations() []migration {
 // Idempotency-Key records of the sends that started a chat turn (#665) and
 // 117 the Agent's own question of a generic choice card (#699) and 118 the
 // failed checks stored with a rejected three-view step (#691), 119 the
-// marker of a user-role chat message the service wrote itself (#962) and 120
-// the partial index of the pending Agent grants (#906).
+// marker of a user-role chat message the service wrote itself (#962), 120
+// the partial index of the pending Agent grants (#906) and 121 the session's
+// last viewed time, which the unread marker of the session list reads (#1174).
 func MigrationVersions() []int {
 	all := migrations()
 	versions := make([]int, 0, len(all))

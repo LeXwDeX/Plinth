@@ -429,10 +429,18 @@ type ServiceConfig struct {
 	// bounds, the framing template and the declared rejection reasons. A zero
 	// value disables preference storage, injection and the sidebar routes.
 	Preferences catalog.ChatPreferencesSchema
+	// ReadState records when each session was last viewed and counts what
+	// happened after (#1174); ReadStateTerminalStates are the Task states the
+	// Product Schema declares terminal. Without ReadState the session list
+	// carries no unread counts.
+	ReadState               SessionReadState
+	ReadStateTerminalStates []string
 }
 
 type Service struct {
 	repository                 Repository
+	readState                  SessionReadState
+	terminalTaskStates         []string
 	clock                      func() time.Time
 	newID                      func(string) string
 	defaultTitle               string
@@ -624,6 +632,8 @@ func NewService(config ServiceConfig) (*Service, error) {
 	}
 	return &Service{
 		repository:                 config.Repository,
+		readState:                  config.ReadState,
+		terminalTaskStates:         config.ReadStateTerminalStates,
 		clock:                      config.Clock,
 		newID:                      config.NewID,
 		defaultTitle:               config.DefaultTitle,
@@ -687,7 +697,14 @@ func (service *Service) ListSessions(
 	ctx context.Context,
 	ownerID string,
 ) ([]Session, error) {
-	return service.repository.ListSessions(ctx, ownerID)
+	sessions, err := service.repository.ListSessions(ctx, ownerID)
+	if err != nil {
+		return nil, err
+	}
+	if err := service.fillUnread(ctx, ownerID, sessions); err != nil {
+		return nil, err
+	}
+	return sessions, nil
 }
 
 func (service *Service) ListSessionsPage(
@@ -698,7 +715,21 @@ func (service *Service) ListSessionsPage(
 	if ownerID == "" || query.Limit < 1 || query.Limit > 100 || len(query.Search) > 200 {
 		return SessionPage{}, ErrInvalidSessionPage
 	}
-	return service.repository.ListSessionsPage(ctx, ownerID, query)
+	page, err := service.repository.ListSessionsPage(ctx, ownerID, query)
+	if err != nil {
+		return SessionPage{}, err
+	}
+	if err := service.fillUnread(ctx, ownerID, page.Sessions); err != nil {
+		return SessionPage{}, err
+	}
+	if service.readState != nil {
+		page.UnreadSessions, err = service.readState.UnreadSessionCount(
+			ctx, ownerID, query.ExcludeSessionID, service.terminalTaskStates)
+		if err != nil {
+			return SessionPage{}, err
+		}
+	}
+	return page, nil
 }
 
 func (service *Service) CreateSession(
