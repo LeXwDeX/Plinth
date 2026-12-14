@@ -73,7 +73,7 @@ fake 上游模拟各 Provider：接口结构与官方文档一致，结果固定
 
 ## 日志与错误记录
 
-- 各栈默认 `LOG_LEVEL=debug`；所有 4xx/5xx、后台失败与前端错误都必须有带请求 ID 和内部原因的服务端日志（写入各栈 `logs/`，按大小滚动、按天数清理，默认 30 天、`prod` 14 天，由 `LOG_RETENTION_DAYS` 设置）。DEBUG 不得让 HTTP 响应泄露内部原因；日志不得含密钥、Cookie、Authorization、密码、签名 URL query、提示词或上传内容全文。按用户错误 ID（`X-Request-ID`/`request_id`）查日志，完整规则见 `docs/dev-acceptance-rules.md`「日志与错误记录」与 `dev_ops.md`「日志」。
+- 日志级别、必须记录的错误、保留期、脱敏要求与按错误 ID（`X-Request-ID`/`request_id`）查日志的规则，全文只在 `docs/dev-acceptance-rules.md`「日志与错误记录」，运维查法见 `dev_ops.md`「日志」。
 - 测试栈大模型接线（llms 链路、模型名、key 占位）见 `dev_ops.md`「测试栈大模型接线」；环境、发布授权、运维边界、Agent 专用账号与数据、镜像保留见 `docs/deployment.md`「授权与运维边界」，发布流程见其「五阶段发布流程」。
 
 ## 安全与凭据
