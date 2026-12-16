@@ -57,8 +57,8 @@ fake 上游模拟各 Provider：接口结构与官方文档一致，结果固定
   |---|---|---|---|
   | 编码、调试、TDD、本机自测、冒烟、单测、门禁 | 只用 fake，不得使用真实生产密钥 | 不适用 | 脚本默认连 fake，无需参数 |
   | `dev-test` 发布验收与回归 | fake（默认形态，不加 `--live-upstream`、`--live-chat`） | 不适用 | `release-env.py release dev-test` 默认形态 |
-  | `dev-test` 真实对话模型 token | 真实 | 否，开跑前后写明目的与大致用量 | `--live-chat` 发布（生成走 fake、3D 通道不开），或脚本 `--live` 加 `ART_AI_LIVE_ACK=1` |
-  | `dev-test` 真实 2D 生图 | 真实 | 否，同上 | 只经脚本 `--live` 加 `ART_AI_LIVE_ACK=1` 直连模型网关（地址与密钥只走环境变量），不经发布命令；先 fake，fake 与真实不符才走真实一次并回灌 fake |
+  | `dev-test` 真实对话模型 token（2D 例外） | 真实 | 否：不限量、不受「一个 API 只走一次」限制，开跑前后写明目的与大致用量 | `--live-chat` 发布（生成走 fake、3D 通道不开），或脚本 `--live` 加 `ART_AI_LIVE_ACK=1` |
+  | `dev-test` 真实 2D 生图（2D 例外） | 真实 | 否，同上 | 只经脚本 `--live` 加 `ART_AI_LIVE_ACK=1` 直连模型网关（地址与密钥只走环境变量），不经发布命令；先 fake，fake 与真实不符才走真实一次并回灌 fake，之后继续 fake |
   | 任何环境的 3D | 只用 fake；仅「fake 不全」的 Issue 声明路径可补一次真实调用 | 是 | 守卫 `scripts/smoke/live_guard.py`：`--live-issue` 与 `--live-register` |
   | `--live-upstream` 发布（含 3D 在内的全部连接切到真实） | 真实 | 是，不适用 2D 例外 | 与 `--live-chat` 互斥，都须同时设 `ART_AI_LIVE_ACK=1`；该形态下仍不得发起 3D 步骤（脚本只批准 2D、拒绝 3D，如 `style-transfer-live.py`） |
   | `prod` | 真实（3D 仍按上面「任何环境的 3D」一行） | 是 | 见 `docs/deployment.md` |
@@ -78,7 +78,7 @@ fake 上游模拟各 Provider：接口结构与官方文档一致，结果固定
 - **门禁失败**：先读完全部失败项并在本地修完再重跑，不修一项推一次。
 - **验收数据与回归表**：`dev-test` 验收从全新数据开始，按真实用户流程建会话与数据（3D 走 fake），账号见 `docs/deployment.md`「授权与运维边界」的「Agent 专用账号」；验证前先读 `docs/regression-matrix.md`，只跑「每次发布必跑」与相关行并更新；发布前须过 `docs/release-gate.md` 门禁，带着已知 fake 差异不得发布。
 - **付费验收**：同意按「真实调用须先问」；3D 一律 fake；其他付费验收（如 `prod`）先核对官方协议、价格与余额，只做小额单次请求（`dev-test` 2D 例外不受此限），不重放已消费的 intent；同意后 Agent 可在 `dev-test` 代用户点击产品内的同意批准，`prod` 及超出测试授权的生成须单独取得用户授权。
-- **发布命令与后台命令**：`release-env.py release dev-test` 总是发布已推送的 `origin/main`，发布候选在 dev-test 上须用之后 `prepare prod --release-version` 要给的同一个版本串，`--live-chat` 采样后必须发布回默认 fake 形态；后台命令的等待必须带超时、不写无限 `until`/`while`，退出码以命令本身为准、不被末尾的 `echo` 或 `tee` 吞掉，细则见 `docs/dev-acceptance-rules.md`「后台命令与等待」。
+- **发布命令与后台命令**：`release-env.py release dev-test` 总是发布已推送的 `origin/main`，发布候选在 dev-test 上须用之后 `prepare prod --release-version` 要给的同一个版本串，`--live-chat` 采样后必须发布回默认 fake 形态；后台命令的等待必须带超时与失败退出、不写无限 `until`/`while`，长命令的退出码写进日志末行且整条命令仍以该退出码结束、不被末尾的 `echo` 或 `tee` 吞掉，细则见 `docs/dev-acceptance-rules.md`「后台命令与等待」。
 
 ## 日志与错误记录
 
