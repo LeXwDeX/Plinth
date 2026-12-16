@@ -99,7 +99,7 @@ python3 scripts/release-gate.py --base <上一个 tag> --head <候选完整 SHA>
    - `ACCEPTED` 行的 `备注` 必须写明用户明确接受的日期（`YYYY-MM-DD`）；
    - 状态只能是 `OPEN`、`FIXED`、`ACCEPTED`。
 
-门禁 Agent 另外核对（脚本判断不了）：DEV → TEST → 回归过程中发现的每一处真实与 fake 的差异，都已经回灌进 fake 并**合并进候选 revision**（不是停在未合并的分支里），或登记为 `ACCEPTED`；回灌按 `AGENTS.md`「上游接口与 Fake」的完成标准，登记表条目与 `docs/fake-register.md` 一致。
+门禁 Agent 另外核对（脚本判断不了）：DEV → TEST → 回归过程中发现的每一处真实与 fake 的差异，都已经回灌进 fake 并**合并进候选 revision**（不是停在未合并的分支里），或登记为 `ACCEPTED`；回灌按 `docs/fake-upstream-policy.md`「真实结果回灌 fake」的完成标准，登记表条目与 `docs/fake-register.md` 一致。
 
 ## ③ 验收证据齐全
 

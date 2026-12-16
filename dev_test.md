@@ -25,7 +25,7 @@
 
 ### CI/CD 流程总览（#957）
 
-这是 CI/CD 全流程的唯一入口；`docs/deployment.md`、`docs/release-gate.md`、`docs/specgit-project-integration.md`、`docs/architecture.md`、`CONTRIBUTING.md`、`AGENTS.md`、`ci.yml` 注释与回归表只指向本节，不各自复述，冲突以本节为准。
+这是 CI/CD 全流程的唯一入口；`docs/deployment.md`、`docs/release-gate.md`、`docs/specgit-project-integration.md`、`docs/architecture.md`、`CONTRIBUTING.md`、`AGENTS.md`、`docs/dev-acceptance-rules.md`、`ci.yml` 注释与回归表只指向本节，不各自复述，冲突以本节为准。
 
 | 阶段 | 做什么 | 谁触发 | 跑几次 | 结果证据放哪 | 细则 |
 |---|---|---|---|---|---|
