@@ -9,7 +9,8 @@ import (
 // The pivot fix the usage check names is one the shipped Catalog can perform:
 // Meshy Resize with origin_at=bottom is enabled, while the Tripo conversion
 // that would also move the pivot is a disabled declaration, so the hint never
-// names it (#278; the reasons it stays disabled are in docs/architecture.md).
+// names it (#278; the reasons it stays disabled are in
+// docs/architecture/12-three-party-3d.md).
 func TestShippedCatalogOffersAnEnabledPivotFix(t *testing.T) {
 	product, err := catalog.LoadDefault()
 	if err != nil {

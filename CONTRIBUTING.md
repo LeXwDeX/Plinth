@@ -75,7 +75,7 @@ fake 上游整栈冒烟的稳定子集 `python3 scripts/smoke/smoke-fake-stack.p
 - **浏览器最低版本**写在 `package.json` 的 `browserslist`（#387），构建目标、`tsconfig.json` 的 ES `lib` 与 `src/__tests__/browser-support.test.ts` 都跟随它。
   `tsc --noEmit` 会拒绝超出该版本的 ES 内置 API（如 `Object.groupBy`）；较新的 Web API（`AbortSignal.any`、Popover 等）由该测试扫描，
   有特性检测保护的用法在该行或上一行写 `browser-support: allow`。
-- 改动模块职责、依赖方向、数据契约或部署结构时，同步更新 `docs/architecture.md`。
+- 改动模块职责、依赖方向、数据契约或部署结构时，同步更新 `docs/architecture.md` 及其 `docs/architecture/` 分册里对应的细则。
 - 不提交密钥、`.env`、数据库或生成的资产；文档和代码里不写具体服务器地址。
 
 ## 提交与 PR 规范
@@ -185,7 +185,8 @@ check.
   Web APIs (`AbortSignal.any`, Popover, ...) are scanned for by that test. Feature-detected use
   goes with a `browser-support: allow` comment on that line or the one above.
 - When you change module responsibilities, dependency direction, data contracts or the
-  deployment layout, update `docs/architecture.md` in the same change.
+  deployment layout, update `docs/architecture.md` (and the matching detail under
+  `docs/architecture/`) in the same change.
 - Never commit secrets, `.env`, databases or generated assets, and do not write concrete
   server addresses into docs or code.
 

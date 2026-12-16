@@ -191,7 +191,7 @@ ART_AI_LIVE_ACK=1 python3 scripts/release-env.py smoke dev-test -- \
 
 本机验证：`python3 -m unittest scripts.tests.test_l5_endpoints`（离线，随脚本单测门禁运行）覆盖门禁、一次提交、预算、计划、检查与收尾；整链对 fake 栈的验证用 `python3 scripts/smoke/smoke-fake-stack.py --only meshy-endpoints,hyper3d-endpoints,tripo-endpoints`（作为进程运行三个脚本，fake 形态、无开关，Tripo 链带 `--max-credits 1400` 以跑完全部步骤；不在 `verify-local.py`（含主机 CI）的门禁子集里，Tripo 链在 fake 上约需四到五分钟，在不带 `--only` 的全量运行里；全程零真实上游）。这一整链第一次对 fake 运行就发现 `meshy/meshy-t2.5/image-to-3d` 默认请求会把空的 `pose_mode` 发给 Meshy（其余三个 Meshy 生成 Offering 都声明了「为空则不发」），已补 Catalog 的 `omit_when`，回归是 `internal/catalog` 的 `TestEveryMeshyGenerationOfferingOmitsAnEmptyPoseMode`。
 
-两条链已在 `dev-test` 真实形态各跑过一轮（2026-11-24，#568；Meshy 15 个功能实扣 132 积分，Rodin 5 个请求实扣 5 credit），上游脱敏录制已回灌 fake：Meshy 的结构、状态序列、价格、格式与 CDN 内容类型都与 fake 一致，差在任务对象回显哪些分辨率键（改为按请求回显：几何 `2k`/`4k` 回显并置 `ultra_mode`，贴图只有 `4k`/`8k` 回显并置 `hd_texture`，2K 不回显）；Rodin 的 Texture 产物按分辨率命名为 `base_high_pbr.glb`、贴图边长按请求（Catalog 表单 extreme-high + High 为 12288）。样本与对照证据见 `internal/testutil/fakeupstream/meshy/openapi-v1|v2/testdata/*-real-round-2026-11-24.*` 与 `hyper3d/api-v2/testdata/evidence-568-processing-high.*`，回归测试是各目录的 `real_round_568_test.go`；未回灌的差异（Bang/Texture 的子作业数、Rodin Quad 系数的第二个样本、Meshy 产物文件名）记在 `docs/architecture.md` 的 fake 小节。
+两条链已在 `dev-test` 真实形态各跑过一轮（2026-11-24，#568；Meshy 15 个功能实扣 132 积分，Rodin 5 个请求实扣 5 credit），上游脱敏录制已回灌 fake：Meshy 的结构、状态序列、价格、格式与 CDN 内容类型都与 fake 一致，差在任务对象回显哪些分辨率键（改为按请求回显：几何 `2k`/`4k` 回显并置 `ultra_mode`，贴图只有 `4k`/`8k` 回显并置 `hd_texture`，2K 不回显）；Rodin 的 Texture 产物按分辨率命名为 `base_high_pbr.glb`、贴图边长按请求（Catalog 表单 extreme-high + High 为 12288）。样本与对照证据见 `internal/testutil/fakeupstream/meshy/openapi-v1|v2/testdata/*-real-round-2026-11-24.*` 与 `hyper3d/api-v2/testdata/evidence-568-processing-high.*`，回归测试是各目录的 `real_round_568_test.go`；未回灌的差异（Bang/Texture 的子作业数、Rodin Quad 系数的第二个样本、Meshy 产物文件名）记在 `docs/architecture/00-overview-notes.md` 的 fake 小节。
 
 Rodin 还有几项只能直连上游探测，由对齐工具 `cmd/fake-upstream-align` 的 `hyper3d/api-v2` Profile 新增的步骤承担（每个提交步骤带两个免费的 `-status`、`-download` 后续步骤，全部标 `OptIn`，默认的官方运行不发，须用 `-steps` 点名单独运行、用户当次同意、带 `-confirm-paid`，全部按官方页面构造、待真实一轮定稿）：`balance-usage`（`check_balance?usage_page=1`，免费，取 `usage[]` 形态）；`reject-seed-probe`（`seed=65536`，超出文档上限，看真实拒绝是 400 信封还是 HTTP 201 加 `INVALID_REQUEST`，被受理则计 0.5）；`rodin-text-quadpose`（游戏角色请求的原始体，约 1）；`rodin-image-label-short`（两张图一个 `image_label`，直接发短列表看服务是否受理，约 0.5）；`bang-upload`（model 上传模式加参考图，约 0.5，模型取 `bang` 步骤的产物）；`texture-images`（Texture 参考图用官方页面的复数字段 `images`，Plinth 与 fake 现用单数 `image`，约 0.5，结果决定是否改 Catalog 的 `wire_name`；fake 目前只认单数，所以该步骤暂不对 fake 重跑）。Meshy 的对齐 Profile 已含 DELETE、余额、各生成与加工端点，本轮不新增。
 
@@ -756,7 +756,7 @@ committed samples, never edited by hand; units without a real sample stay
 `missing`. `TestCommittedWireCorpusHasNoPrivateData` rescans every committed
 candidate, meta, policy, evidence file and the matrix, and rejects policies that
 `ValidatePolicy` refuses. The full-stack replays are in
-`internal/app/agent_flow_replay_test.go`. See `docs/architecture.md`
+`internal/app/agent_flow_replay_test.go`. See `docs/architecture/00-overview-notes.md`
 "Wire 黄金样本、覆盖矩阵与全栈离线回放" for rules, limits and what is not covered.
 
 #### Recording bounds and the 2026-11-20 window (#446)
