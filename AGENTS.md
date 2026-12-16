@@ -78,7 +78,7 @@ fake 上游模拟各 Provider：接口结构与官方文档一致，结果固定
 - **门禁失败**：先读完全部失败项并在本地修完再重跑，不修一项推一次。
 - **验收数据与回归表**：`dev-test` 验收从全新数据开始，按真实用户流程建会话与数据（3D 走 fake），账号见 `docs/deployment.md`「授权与运维边界」的「Agent 专用账号」；验证前先读 `docs/regression-matrix.md`，只跑「每次发布必跑」与相关行并更新；发布前须过 `docs/release-gate.md` 门禁，带着已知 fake 差异不得发布。
 - **付费验收**：同意按「真实调用须先问」；3D 一律 fake；其他付费验收（如 `prod`）先核对官方协议、价格与余额，只做小额单次请求（`dev-test` 2D 例外不受此限），不重放已消费的 intent；同意后 Agent 可在 `dev-test` 代用户点击产品内的同意批准，`prod` 及超出测试授权的生成须单独取得用户授权。
-- **发布命令与后台命令**：`release-env.py release dev-test` 总是发布已推送的 `origin/main`，发布候选在 dev-test 上须用之后 `prepare prod --release-version` 要给的同一个版本串，`--live-chat` 采样后必须发布回默认 fake 形态；后台命令的等待、超时与退出码写法见 `docs/dev-acceptance-rules.md`「后台命令与等待」。
+- **发布命令与后台命令**：`release-env.py release dev-test` 总是发布已推送的 `origin/main`，发布候选在 dev-test 上须用之后 `prepare prod --release-version` 要给的同一个版本串，`--live-chat` 采样后必须发布回默认 fake 形态；后台命令的等待必须带超时、不写无限 `until`/`while`，退出码以命令本身为准、不被末尾的 `echo` 或 `tee` 吞掉，细则见 `docs/dev-acceptance-rules.md`「后台命令与等待」。
 
 ## 日志与错误记录
 
@@ -97,7 +97,7 @@ fake 上游模拟各 Provider：接口结构与官方文档一致，结果固定
 - **公开前检查**：每个提交推送后立即公开，推送前须通过 `python3 scripts/make-public-snapshot.py check --worktree`。
 - **计划与状态只写 GitHub 原生记录**：Milestone 是可选目标容器，Issue 是工作范围、进度、阻塞和验收状态的唯一真源，PR 关联实现与验证记录。仓库只留产品架构设计、接口/操作规范和静态历史证据，不维护本地开发计划、工作包或状态台账，历史报告不得当作当前状态来源。
 - **GitHub 记录用中文**：Issue、PR 的标题、正文与评论都用中文（同 `docs/specgit-project.yaml` 的 `language: zh`）；标题保留 Conventional Commits 前缀（如 `fix:`、`ci:`），代码标识符与命令原样保留。
-- **SpecGit**：维护者的内部流程工具；公开仓库与新克隆里没有它的 Skill、`.specgit.yaml` 与 Git guard，下方受管区块指向的路径因此不存在，外部贡献者可忽略它，按本文规约开发并在 PR 里关联 Issue；只读盘点类任务（如 `task-status`）不必加载 `specgit-native` Skill 全文。维护者的完整要求（Skill 读取、工作树初始化、受管区块不得手改、提交与 PR 易错点）见 `docs/specgit-project-integration.md`「维护者的 SpecGit 要求与提交、PR 易错点」。最常踩的：每个 Issue 必须带且只带一个 `kind::*` 标签；顺序固定为 `specgit issue <N>` → commit（带 `Issue: #N`）→ `git push origin <分支名>`（不写 `git push origin HEAD`）；PR 正文关联用 `Refs #N`，不用 closing 关键字（`specgit pr` 会在正文末尾自动追加 `Closes #N`，建好后须改成 `Refs`，提交消息里也不得有 `Closes`/`Fixes`）。
+- **SpecGit**：维护者的内部流程工具；公开仓库与新克隆里没有它的 Skill、`.specgit.yaml` 与 Git guard，下方受管区块指向的路径因此不存在，外部贡献者可忽略它，按本文规约开发并在 PR 里关联 Issue；只读盘点类任务不必加载 `specgit-native` Skill 全文。维护者的完整要求（Skill 读取、工作树初始化、受管区块不得手改、提交与 PR 易错点）见 `docs/specgit-project-integration.md`「维护者的 SpecGit 要求与提交、PR 易错点」。最常踩的：每个 Issue 必须带且只带一个 `kind::*` 标签；顺序固定为 `specgit issue <N>` → commit（带 `Issue: #N`）→ `git push origin <分支名>`（不写 `git push origin HEAD`）；PR 正文关联用 `Refs #N`，不用 closing 关键字（`specgit pr` 会在正文末尾自动追加 `Closes #N`，建好后须改成 `Refs`，提交消息里也不得有 `Closes`/`Fixes`）。
 - Git 交付授权与 GitHub CLI 凭据的维护者要求见 `docs/specgit-project-integration.md`「Git 交付授权与协作约定」。
 
 ## 参考文档
