@@ -1040,7 +1040,7 @@ curl -sS -o model.glb '<SIGNED_DOWNLOAD_URL>'
 
 ## 11. 部署方需要确认
 
-接入方能否连上，取决于部署方是否配置了以下各项（细节见 [部署文档](deployment.md) §6 与 [架构文档](architecture.md) 的「对外 MCP 监听」）：
+接入方能否连上，取决于部署方是否配置了以下各项（细节见 [部署文档](deployment.md) §6 与 [架构文档](architecture/08-product-interaction.md) 的「对外 MCP 监听」）：
 
 - Catalog 的 `application.mcp_public.enabled` 为真，且运行设置给了监听地址；缺一个都不监听。
 - 监听地址与主 Web 服务不同；没有 TLS，需要对公网开放时由部署方加证书或 TLS 终结。
@@ -1050,7 +1050,7 @@ curl -sS -o model.glb '<SIGNED_DOWNLOAD_URL>'
 
 ## 12. 相关文档
 
-- [架构文档](architecture.md) 的「对外 MCP 监听」：监听、身份、限流、协议、状态块与每步实现状态。
+- [架构文档](architecture/08-product-interaction.md) 的「对外 MCP 监听」：监听、身份、限流、协议、状态块与每步实现状态。
 - [部署文档](deployment.md) §6「外部 MCP 监听」：监听地址、Compose 映射、签名下载与升级说明。
 - [产品文档](product.md) §4 与 §6：外部 MCP 的产品边界、批准方式与访问 Key 的权限边界。
 - [冒烟客户端](../scripts/smoke/mcp_client.py)：只用标准库的 JSON-RPC 信封、请求头与下载校验，可作为最小接入示例。

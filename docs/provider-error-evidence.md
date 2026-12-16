@@ -96,7 +96,7 @@ docker logs <container> 2>&1 | grep 'generation attempt finished failed'
   `class=rate_limited`、`retryable=true`。样本作为回归用例保存在
   `httpjson/quota_test.go`（`gatewayWeeklyQuotaSample`），现判为 `credential_quota`。
   对话模型（`chat-llm` 连接）在 Schema 声明同样的两个码，Agent 请求遇到时回复
-  Schema `agent_quota_exhausted`，见 `docs/architecture.md`「Adapter 路由」。
+  Schema `agent_quota_exhausted`，见 `docs/architecture/07-generation-processing.md`「Adapter 路由」。
 - Meshy 任务错误：`internal/providers/meshy/adapter.go`（`task_error.type`
   决定 class 与可重试性：timeout/service_unavailable/server_error 可重试）。
 - 即梦/火山 Ark（证据采自 Ark Seedream 4.5，`doubao-seedream-4-5-251128`；该模型 2026-11-24 已停服，#840 停用、#933 从 Catalog 删除，Offering 现为 5.5，错误码页同一份；2026-11-23 核对 <https://docs.volcengine.com/docs/82379/1541523> 与错误码页 <https://docs.volcengine.com/docs/82379/1299023>）：走通用分类 + OpenAI 兼容信封 `error.code` 提取。`QuotaExceeded`、`SetLimitExceeded`（均 429）声明为 `credential_quota`，否则会按 429 读成可重试的限流（#139）；`AccountOverdueError`、`OperationDenied.ServiceOverdue`（均 403）→ `insufficient_balance`；内容审核码 `Input*/Output*Text|ImageSensitiveContentDetected`（含 `.PolicyViolation`、`.PrivacyInformation`、`.DeepFake` 后缀）、`Input/OutputImageRiskDetection`、`SensitiveContentDetected` → `content_rejected`；`ContentSecurityDetectionError`（400，检测服务自身异常）→ `upstream_unavailable` 且可重试；`InvalidEndpointOrModel.NotFound`、`InvalidEndpointOrModel.ModelIDAccessDisabled`（官方全名，2026-11-25 核对；#579 之前误写作无前缀的 `ModelIDAccessDisabled`）、`ModelNotOpen`、`UnsupportedModel`（均 404）→ `upstream_denied`。精确匹配之外的变体以前按 HTTP 状态回退：400 内容变体读成 `invalid_input`、404 模型不可用读成 `rejected`、检测服务异常读成“输入无效且不可重试”，#487 起按码表判。

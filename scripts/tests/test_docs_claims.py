@@ -139,6 +139,11 @@ class CITimingTests(unittest.TestCase):
                 self.assertIn(OVERVIEW, text, f"{path} should point to dev_test.md section 2 「{OVERVIEW}」")
             with self.subTest(path=path, topic="no chain"):
                 self.assertIsNone(FALLBACK_CHAIN.search(text), f"{path} restates the fallback chain")
+        # The details moved out of docs/architecture.md need no pointer of their own, but must not restate the chain either.
+        self.assertTrue(ARCH_DETAIL_DOCS, "docs/architecture/ holds the details moved out of docs/architecture.md")
+        for path in ARCH_DETAIL_DOCS:
+            with self.subTest(path=path, topic="no chain"):
+                self.assertIsNone(FALLBACK_CHAIN.search(read(path)), f"{path} restates the fallback chain")
         rules = read("docs/release-gate.md").split("## 变更记录", 1)[0]
         self.assertIn(OVERVIEW, rules)
         self.assertIsNone(FALLBACK_CHAIN.search(rules), "docs/release-gate.md restates the fallback chain")
