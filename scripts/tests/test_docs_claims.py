@@ -18,7 +18,9 @@ TIMING_DOCS = ("dev_test.md", "docs/deployment.md", "docs/architecture.md", "doc
 # path; every other document carries a pointer to it (AGENTS.md one sentence, no other CI rules, since #889).
 OVERVIEW = "CI/CD 流程总览"
 # docs/dev-acceptance-rules.md holds the full text of AGENTS.md「验收要求」(moved out of AGENTS.md, #1175), CI rule included.
-SCANNED_DOCS = ("AGENTS.md", "docs/dev-acceptance-rules.md") + TIMING_DOCS + ("docs/regression-matrix.md", "dev_ops.md")
+# The implementation details moved out of docs/architecture.md into docs/architecture/ stay under the same retired-claim scan.
+ARCH_DETAIL_DOCS = tuple(sorted(p.relative_to(ROOT).as_posix() for p in (ROOT / "docs" / "architecture").glob("*.md")))
+SCANNED_DOCS = ("AGENTS.md", "docs/dev-acceptance-rules.md") + TIMING_DOCS + ("docs/regression-matrix.md", "dev_ops.md") + ARCH_DETAIL_DOCS
 POINTER_DOCS = ("AGENTS.md", "docs/dev-acceptance-rules.md", "docs/deployment.md", "docs/specgit-project-integration.md",
                 "docs/architecture.md", "docs/acceptance-1.0.md", "CONTRIBUTING.md", "dev_ops.md", "docs/regression-matrix.md")
 STAGES = ("①开发中", "②任务收尾", "③合并", "④发布候选冻结", "⑤发布门禁", "⑥dev-test 发布与验收", "⑦prod 预准备与激活")

@@ -388,7 +388,7 @@ Schema 的 `application.model_delivery.conversions` 是“失败转换可否本�
 
 Catalog 对已有 URL 映射词汇执行统一的加载期检查：`result_assets`、`response_aliases` 非空或 `response.url_field` 已声明时，`asset_hosts` 至少有一个经现有下载器去空白/边界点号规则处理后非空的值。此约束同样覆盖停用但已声明 URL 映射的 Offering；只有内联报告、Base64 或本地输出时不要求域名。新域名继续只改 Schema，不新增 Provider 名或域名常量表。检查不归一化冻结值，也不替代实际域名正确性、下载隔离和真实交付验收。
 
-Start 的文件上传和 PreparationResumer 的转换提交各自申请一个派发许可。`UpstreamPreparing` 只保存无 Job/零进度的 token-ready 检查点；内核原子消费对应回执后再允许后续提交，真实 Job 落盘后仅轮询。发送结果不明保留 M2 禁止盲重试；旧二进制不支持恢复 token-ready phase，回滚前需核对活动任务并保留原数据。这些检查点不增加公开生命周期。详见 [架构总览](architecture.md#有界模型容器转换与私有上传准备)；真实部署、账号资格和产物证据以 #183 为准。
+Start 的文件上传和 PreparationResumer 的转换提交各自申请一个派发许可。`UpstreamPreparing` 只保存无 Job/零进度的 token-ready 检查点；内核原子消费对应回执后再允许后续提交，真实 Job 落盘后仅轮询。发送结果不明保留 M2 禁止盲重试；旧二进制不支持恢复 token-ready phase，回滚前需核对活动任务并保留原数据。这些检查点不增加公开生命周期。详见 [架构总览](architecture/12-three-party-3d.md#有界模型容器转换与私有上传准备)；真实部署、账号资格和产物证据以 #183 为准。
 
 ### 本地模型拆分与合并合同（#103）
 

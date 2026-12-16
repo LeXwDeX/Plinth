@@ -1,5 +1,5 @@
 import { execFileSync } from 'node:child_process';
-import { mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
+import { mkdtempSync, readdirSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 
@@ -699,7 +699,9 @@ describe('host CI parity with the gates (#86)', () => {
 describe('one CI per tree (#957)', () => {
   const runPy = read('scripts/host-ci/run.py');
   const gateScript = read('scripts/release-gate.py');
-  const docs = ['dev_test.md', 'docs/deployment.md', 'docs/specgit-project-integration.md', 'docs/architecture.md'].map((path) => [path, read(path)] as const);
+  // docs/architecture/ holds the implementation details moved out of docs/architecture.md; it stays under the same scan.
+  const architectureDetails = readdirSync('docs/architecture').filter((name) => name.endsWith('.md')).sort().map((name) => `docs/architecture/${name}`);
+  const docs = ['dev_test.md', 'docs/deployment.md', 'docs/specgit-project-integration.md', 'docs/architecture.md', ...architectureDetails].map((path) => [path, read(path)] as const);
 
   it('run.py reads the existing host-ci/gates status before running and only --force skips it', () => {
     expect(runPy).toContain("'--force'");
