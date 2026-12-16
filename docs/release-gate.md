@@ -99,7 +99,7 @@ python3 scripts/release-gate.py --base <上一个 tag> --head <候选完整 SHA>
    - `ACCEPTED` 行的 `备注` 必须写明用户明确接受的日期（`YYYY-MM-DD`）；
    - 状态只能是 `OPEN`、`FIXED`、`ACCEPTED`。
 
-门禁 Agent 另外核对（脚本判断不了）：DEV → TEST → 回归过程中发现的每一处真实与 fake 的差异，都已经回灌进 fake 并**合并进候选 revision**（不是停在未合并的分支里），或登记为 `ACCEPTED`；回灌按 `AGENTS.md`「上游接口与 Fake」的完成标准，登记表条目与 `docs/fake-register.md` 一致。
+门禁 Agent 另外核对（脚本判断不了）：DEV → TEST → 回归过程中发现的每一处真实与 fake 的差异，都已经回灌进 fake 并**合并进候选 revision**（不是停在未合并的分支里），或登记为 `ACCEPTED`；回灌按 `docs/fake-upstream-policy.md`「真实结果回灌 fake」的完成标准，登记表条目与 `docs/fake-register.md` 一致。
 
 ## ③ 验收证据齐全
 
@@ -160,7 +160,7 @@ python3 scripts/release-gate.py --base <上一个 tag> --head <候选完整 SHA>
 
 ## ⑨ 真实调用台账（#779，脚本判断）
 
-`AGENTS.md`「上游接口与 Fake」规定：fake 不全时以 Issue 为单位声明是否允许走真实，一个 API 只走一次，调用后立即回灌 fake 并把登记表条目更新为 `real`。本项把这些要求变成发布前的硬检查。范围只是走「fake 不全」补缺口路径的真实调用（Issue 里声明允许、为补登记表缺口而发起的）；`dev-test` 上 2D 与对话的不限量例外（`AGENTS.md`「真实调用须先问」）不入台账，也不受「一个 API 只走一次」限制（真实 2D 生图只经脚本级成对开关发起，发布命令没有只开 2D 生图的真实形态，所以不会因发布命令的 `--live-upstream` 或 `--live-chat` 进入台账；带 `--live-upstream` 的发布含 3D 通道，不在例外内）。本次发布涉及这类调用时，主会话把台账写成一个 JSON 文件，以 `--real-calls-report` 交给门禁，两个阶段规则相同：
+`AGENTS.md`「上游接口与 Fake」规定：fake 不全时以 Issue 为单位声明是否允许走真实，一个 API 只走一次，调用后立即回灌 fake 并把登记表条目更新为 `real`。本项把这些要求变成发布前的硬检查。范围只是走「fake 不全」补缺口路径的真实调用（Issue 里声明允许、为补登记表缺口而发起的）；`dev-test` 上 2D 与对话的不限量例外（`docs/fake-upstream-policy.md`「真实调用须先问」）不入台账，也不受「一个 API 只走一次」限制（真实 2D 生图只经脚本级成对开关发起，发布命令没有只开 2D 生图的真实形态，所以不会因发布命令的 `--live-upstream` 或 `--live-chat` 进入台账；带 `--live-upstream` 的发布含 3D 通道，不在例外内）。本次发布涉及这类调用时，主会话把台账写成一个 JSON 文件，以 `--real-calls-report` 交给门禁，两个阶段规则相同：
 
 ```json
 {"real_calls": [{"api": "<Provider/端点/Offering 或模型/参数形态的稳定键>", "issue": 779, "declared_allowed": true, "count": 1, "register_entry": "<登记表条目 ID>"}]}

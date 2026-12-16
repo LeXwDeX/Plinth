@@ -109,10 +109,10 @@ SpecGit 2.9.2 与 2.10.0 均已观察到 `pr --ready --dry-run` 要求选中 Iss
 
 ## 维护者的 SpecGit 要求与提交、PR 易错点
 
-以下原写在 `AGENTS.md`「仓库与记录约定」的「SpecGit」条，现以本节为准（原文迁入，语义不变；文中「下方受管区块」指 `AGENTS.md` 末尾的 SpecGit 受管区块）。
+以下原写在 `AGENTS.md`「仓库与记录约定」的「SpecGit」条，现以本节为准（原文迁入，语义不变，其后只增补了只读盘点类任务不必读取 Skill 的豁免；文中「下方受管区块」指 `AGENTS.md` 末尾的 SpecGit 受管区块）。
 
 - **SpecGit**：维护者的内部流程工具（项目级集成，共用 CLI）；公开仓库与新克隆里没有它的 Skill、`.specgit.yaml` 与 Git guard，下方受管区块指向的路径因此不存在。外部贡献者无需安装，可忽略受管区块，按 `AGENTS.md` 其余规约开发、在 PR 里关联 Issue。维护者的要求：
-  - 涉及 SpecGit 任务时读取 `.agents/skills/specgit-native/SKILL.md`；该 Skill 由各工作树的 `specgit init`/`specgit setup` 在本地生成、不纳入 Git，缺失时按本文生成（项目设置、初始化/升级、验证与交付边界也见本文）；`.specgit.yaml` 保持本地。
+  - 涉及 SpecGit 任务时读取 `.agents/skills/specgit-native/SKILL.md`（只读盘点类任务除外，见 `AGENTS.md`）；该 Skill 由各工作树的 `specgit init`/`specgit setup` 在本地生成、不纳入 Git，缺失时按本文生成（项目设置、初始化/升级、验证与交付边界也见本文）；`.specgit.yaml` 保持本地。
   - 所有分支与工作树都须初始化 SpecGit（Git guard 只在有 `.specgit.yaml` 的工作树执行 checkpoint，未初始化的被静默放行）：新工作树执行 `specgit init --cwd <工作树> --config-file <工作树>/docs/specgit-project.yaml --manual-observe`，报 `ownership_conflict` 时先把分支变基到 `origin/main`。共享 hooks 的项目自有区块由 `scripts/install-specgit-required-hooks.py` 显式安装（默认只预览，合并不会激活），先 warn 后 enforce。
   - 升级 SpecGit CLI 后若受管区块变化，先在 main 刷新并合入 `AGENTS.md` 区块，否则新工作树 init 会报 `ownership_conflict`。
   - 不得手改 SpecGit 受管区块、managed Skill 或受管 hooks。CLI 为 Claude Code、Codex 与支持 Claude hooks 的定制 OpenCode 在 `.claude/settings.json`、`.codex/hooks.json`、`.opencode/hooks.json` 注册 SessionStart 与 PreToolUse；提交与推送由 Git guard 执行 checkpoint 门禁，远端观察用显式有界 `watch`/`inbox`。

@@ -51,12 +51,21 @@ Plinth 是开源的多模型创作平台：Go 后端（`cmd/`、`internal/`）�
 
 fake 上游模拟各 Provider：接口结构与官方文档一致，结果固定（3D 固定返回模型），不产生费用。完整规则见 `docs/fake-upstream-policy.md`，要点：
 
-- **开发自测必须 fake**：编码、调试、TDD、本机自测、冒烟，以及 `dev-test` 发布验收与回归都用 fake（发布用默认 fake 形态，不加 `--live-upstream`、`--live-chat`），不得使用真实生产密钥，不得发起真实上游调用。例外只有「fake 不全」路径的补缺口调用，和 `dev-test` 上 2D 与对话的例外。
+- **真实与 fake 速查**：下表合并了「开发自测必须 fake」「脚本默认 fake」「3D 必须 fake（拦截）」「真实调用须先问」四条（条目名在代码与文档里被引用，本表是摘要，含义以 `docs/fake-upstream-policy.md` 对应条目为准）。
+
+  | 场景 | 上游 | 当次同意 | 入口与开关 |
+  |---|---|---|---|
+  | 编码、调试、TDD、本机自测、冒烟、单测、门禁 | 只用 fake，不得使用真实生产密钥 | 不适用 | 脚本默认连 fake，无需参数 |
+  | `dev-test` 发布验收与回归 | fake（默认形态，不加 `--live-upstream`、`--live-chat`） | 不适用 | `release-env.py release dev-test` 默认形态 |
+  | `dev-test` 真实对话模型 token（2D 例外） | 真实 | 否：不限量、不受「一个 API 只走一次」限制，开跑前后写明目的与大致用量 | `--live-chat` 发布（生成走 fake、3D 通道不开），或脚本 `--live` 加 `ART_AI_LIVE_ACK=1` |
+  | `dev-test` 真实 2D 生图（2D 例外） | 真实 | 否，同上 | 只经脚本 `--live` 加 `ART_AI_LIVE_ACK=1` 直连模型网关（外部限额，地址与密钥只走环境变量），不经发布命令；先 fake，fake 与真实不符才走真实一次并回灌 fake，之后继续 fake |
+  | 任何环境的 3D | 只用 fake；仅「fake 不全」的 Issue 声明路径可补一次真实调用 | 是 | 守卫 `scripts/smoke/live_guard.py`：`--live-issue` 与 `--live-register` |
+  | `--live-upstream` 发布（含 3D 在内的全部连接切到真实） | 真实 | 是，不适用 2D 例外 | 与 `--live-chat` 互斥，都须同时设 `ART_AI_LIVE_ACK=1`；该形态下仍不得发起 3D 步骤（脚本只批准 2D、拒绝 3D，如 `style-transfer-live.py`） |
+  | `prod` | 真实（3D 仍按上面「任何环境的 3D」一行） | 是 | 见 `docs/deployment.md` |
+
+  需要当次同意时，发起前说明目的、Provider、次数与预计费用；历史授权、本文其他条款或记忆中的常设授权都不能替代。涉及上游的脚本（含新增脚本）默认连 fake，真实开关必须成对（缺一或只设一半即拒绝）；新增或修改带真实开关的脚本，入口须调用守卫拒绝未经声明的 3D 真实模式。发现脚本、测试或手工步骤指向未经声明的真实 3D 上游，停下改回 fake 并说明；委派子 agent 时 brief 写明 3D 只用 fake。
 - **fake 以官方文档为依据，不符再完善**：fake 对实际请求的反应不得少于文档所述；按文档构造的登记为 `constructed`（`basis`、`checked_at`、`why_not_real` 缺一登记表测试即失败），无依据的登记为 `gap`；实际与文档不符时先修 fake 并补回归与 drift 测试，再改项目实现，不得绕过 fake 或加 stub。
-- **脚本默认 fake**：涉及上游的脚本默认连 fake；连真实上游须成对开关 `--live` 与 `ART_AI_LIVE_ACK=1`，缺省或只设一半即拒绝；新增脚本遵守同样默认值。
-- **3D 必须 fake（拦截）**：3D 无例外，真实 3D 调用只可能出现在「fake 不全」的 Issue 声明路径；发现脚本、测试或手工步骤指向未经声明的真实 3D 上游，停下改回 fake 并说明；`dev-test` 发布只在需要真实对话时用 `--live-chat`（生成走 fake、3D 通道不开）；发布命令没有只开真实 2D 生图的形态，`--live-upstream` 把含 3D 在内的全部连接都切到真实（与 `--live-chat` 互斥，都须同时设 `ART_AI_LIVE_ACK=1`），不适用 2D 例外，该形态下仍不得发起 3D 步骤（脚本只批准 2D、拒绝 3D，如 `style-transfer-live.py`）；委派子 agent 时 brief 写明 3D 只用 fake；带真实开关的脚本入口须调用守卫 `scripts/smoke/live_guard.py`（3D 真实入口另须 `--live-issue` 与 `--live-register`）。
 - **fake 不全：一个 API 只走一次**：默认按官方文档补 fake；确需真实调用时 Issue 正文须有「真实调用」小节（没写视为不允许），选最便宜规格，同一 API 只一次（失败或结果不足也不得重放或换参数重试，回到 Issue 重新声明），声明允许不等于免问，调用后立即回灌 fake 并更新登记表。
-- **真实调用须先问**：每次发起前说明目的、Provider、次数与预计费用，取得用户当次明确同意；历史授权、本文其他条款或记忆中的常设授权都不能替代。例外：`dev-test` 上的 2D 真实调用（对话模型 token、2D 生图）不限量、无需逐次同意，开跑前后写明目的与大致用量；对话 token 经 `--live-chat` 发布或脚本开关，2D 生图的真实调用只经脚本级成对开关（`--live` 加 `ART_AI_LIVE_ACK=1`），不经发布命令，入口是脚本直连 `dev-test` 可达的模型网关（外部限额，地址与密钥只经环境变量传入）；次序是先 fake，fake 与真实不符才走真实一次并回灌 fake，之后继续 fake；`prod` 与带 `--live-upstream` 的发布仍须当次同意。
 - **真实结果回灌 fake、门禁与登记表同步**：真实调用后同一任务内用脱敏样本更新 fake 与回归；发布门禁核对真实调用台账（`docs/release-gate.md`）；改 fake 行为或新增端点须同一改动更新 `internal/testutil/fakeupstream/register/register.json` 并重新生成 `docs/fake-register.md`。单测、集成测试与门禁不依赖真实上游或密钥，新增或修改 Adapter 的测试基于 fake 与 testkit 编写、不手写 stub；线上日志出现接口问题时同时修复 fake 与项目实现。入口：`scripts/smoke/smoke-fake-stack.py`、`scripts/smoke/README.md`。
 
 ## 验收要求
@@ -68,12 +77,12 @@ fake 上游模拟各 Provider：接口结构与官方文档一致，结果固定
 - **CI/CD 与门禁**：流程只以 `dev_test.md` §2「CI/CD 流程总览」为准，新对话直接遵循该节；除该节写明的触发人与时机外不自行触发 CI，不在 Issue、PR 里写触发 CI 的步骤，不把「CI 通过」当验收项或合并条件。前端用 pnpm，Go 用 go 命令；开发中只跑受影响的测试，`scripts/verify-local.py` 全套只对最终 diff 跑。
 - **门禁失败**：先读完全部失败项并在本地修完再重跑，不修一项推一次。
 - **验收数据与回归表**：`dev-test` 验收从全新数据开始，按真实用户流程建会话与数据（3D 走 fake），账号见 `docs/deployment.md`「授权与运维边界」的「Agent 专用账号」；验证前先读 `docs/regression-matrix.md`，只跑「每次发布必跑」与相关行并更新；发布前须过 `docs/release-gate.md` 门禁，带着已知 fake 差异不得发布。
-- **付费验收**：同意按「真实调用须先问」；3D 一律 fake；其他付费验收（如 `prod`）先核对官方协议、价格与余额，只做小额单次请求（`dev-test` 2D 例外不受此限），不重放已消费的 intent；同意后 Agent 可在 `dev-test` 代用户点击产品内的同意批准，`prod` 及超出测试授权的生成须单独取得用户授权。
-- **发布命令与后台命令**：`release-env.py release dev-test` 总是发布已推送的 `origin/main`，发布候选在 dev-test 上须用之后 `prepare prod --release-version` 要给的同一个版本串，`--live-chat` 采样后必须发布回默认 fake 形态；后台等待必须带超时与失败退出，不写无限 `until`/`while`，长命令退出码写进日志末行且整条命令仍以该退出码结束，不让末尾的 `echo` 或管道末段成为退出码（写法见细则文档）。
+- **付费验收**：同意按 `docs/fake-upstream-policy.md`「真实调用须先问」；3D 一律 fake；其他付费验收（如 `prod`）先核对官方协议、价格与余额，只做小额单次请求（`dev-test` 2D 例外不受此限），不重放已消费的 intent；同意后 Agent 可在 `dev-test` 代用户点击产品内的同意批准，`prod` 及超出测试授权的生成须单独取得用户授权。
+- **发布命令与后台命令**：`release-env.py release dev-test` 总是发布已推送的 `origin/main`，发布候选在 dev-test 上须用之后 `prepare prod --release-version` 要给的同一个版本串，`--live-chat` 采样后必须发布回默认 fake 形态；后台命令的等待必须带超时与失败退出、不写无限 `until`/`while`，长命令的退出码写进日志末行且整条命令仍以该退出码结束、不被末尾的 `echo` 或 `tee` 吞掉，细则见 `docs/dev-acceptance-rules.md`「后台命令与等待」。
 
 ## 日志与错误记录
 
-- 日志级别、必须记录的错误、保留期、脱敏要求与按错误 ID（`X-Request-ID`/`request_id`）查日志的规则，全文只在 `docs/dev-acceptance-rules.md`「日志与错误记录」，运维查法见 `dev_ops.md`「日志」。
+- 4xx/5xx、后台失败与前端错误必须有带请求 ID 与内部原因的服务端日志；日志不得含密钥、Cookie、Authorization、密码、签名 URL query、提示词或上传内容全文，DEBUG 不得让响应泄露内部原因；日志级别、必须记录的错误、保留期、脱敏要求与按错误 ID（`X-Request-ID`/`request_id`）查日志的规则，全文只在 `docs/dev-acceptance-rules.md`「日志与错误记录」，运维查法见 `dev_ops.md`「日志」。
 - 测试栈大模型接线（llms 链路、模型名、key 占位）见 `dev_ops.md`「测试栈大模型接线」；环境、发布授权、运维边界、Agent 专用账号与数据、镜像保留见 `docs/deployment.md`「授权与运维边界」，发布流程见其「五阶段发布流程」。
 
 ## 安全与凭据
@@ -88,7 +97,7 @@ fake 上游模拟各 Provider：接口结构与官方文档一致，结果固定
 - **公开前检查**：每个提交推送后立即公开，推送前须通过 `python3 scripts/make-public-snapshot.py check --worktree`。
 - **计划与状态只写 GitHub 原生记录**：Milestone 是可选目标容器，Issue 是工作范围、进度、阻塞和验收状态的唯一真源，PR 关联实现与验证记录。仓库只留产品架构设计、接口/操作规范和静态历史证据，不维护本地开发计划、工作包或状态台账，历史报告不得当作当前状态来源。
 - **GitHub 记录用中文**：Issue、PR 的标题、正文与评论都用中文（同 `docs/specgit-project.yaml` 的 `language: zh`）；标题保留 Conventional Commits 前缀（如 `fix:`、`ci:`），代码标识符与命令原样保留。
-- **SpecGit**：维护者的内部流程工具；公开仓库与新克隆里没有它的 Skill、`.specgit.yaml` 与 Git guard，下方受管区块指向的路径因此不存在，外部贡献者可忽略它，按本文规约开发并在 PR 里关联 Issue。维护者的完整要求（Skill 读取、工作树初始化、受管区块不得手改、提交与 PR 易错点）见 `docs/specgit-project-integration.md`「维护者的 SpecGit 要求与提交、PR 易错点」。最常踩的：每个 Issue 必须带且只带一个 `kind::*` 标签；顺序固定为 `specgit issue <N>` → commit（带 `Issue: #N`）→ `git push origin <分支名>`（不写 `git push origin HEAD`）；PR 正文关联用 `Refs #N`，不用 closing 关键字（`specgit pr` 会在正文末尾自动追加 `Closes #N`，建好后须改成 `Refs`，提交消息里也不得有 `Closes`/`Fixes`）。
+- **SpecGit**：维护者的内部流程工具；公开仓库与新克隆里没有它的 Skill、`.specgit.yaml` 与 Git guard，下方受管区块指向的路径因此不存在，外部贡献者可忽略它，按本文规约开发并在 PR 里关联 Issue；只读盘点类任务不必加载 `specgit-native` Skill 全文。维护者的完整要求（Skill 读取、工作树初始化、受管区块不得手改、提交与 PR 易错点）见 `docs/specgit-project-integration.md`「维护者的 SpecGit 要求与提交、PR 易错点」。最常踩的：每个 Issue 必须带且只带一个 `kind::*` 标签；顺序固定为 `specgit issue <N>` → commit（带 `Issue: #N`）→ `git push origin <分支名>`（不写 `git push origin HEAD`）；PR 正文关联用 `Refs #N`，不用 closing 关键字（`specgit pr` 会在正文末尾自动追加 `Closes #N`，建好后须改成 `Refs`，提交消息里也不得有 `Closes`/`Fixes`）。
 - Git 交付授权与 GitHub CLI 凭据的维护者要求见 `docs/specgit-project-integration.md`「Git 交付授权与协作约定」。
 
 ## 参考文档
