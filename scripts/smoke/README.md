@@ -756,7 +756,7 @@ committed samples, never edited by hand; units without a real sample stay
 `missing`. `TestCommittedWireCorpusHasNoPrivateData` rescans every committed
 candidate, meta, policy, evidence file and the matrix, and rejects policies that
 `ValidatePolicy` refuses. The full-stack replays are in
-`internal/app/agent_flow_replay_test.go`. See `docs/architecture.md`
+`internal/app/agent_flow_replay_test.go`. See `docs/architecture/00-overview-notes.md`
 "Wire 黄金样本、覆盖矩阵与全栈离线回放" for rules, limits and what is not covered.
 
 #### Recording bounds and the 2026-11-20 window (#446)

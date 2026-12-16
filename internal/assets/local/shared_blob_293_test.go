@@ -186,7 +186,7 @@ func TestSharedBlobStaysWhileAnyAssetReferencesIt(t *testing.T) {
 
 // The key carries the extension of the final media type, so the same bytes stored
 // under another final type are a second file with the same digest. This pins that
-// boundary (docs/architecture.md, "内容寻址与共用的字节"); no product flow stores one
+// boundary (docs/architecture/03-backend-modules.md, "内容寻址与共用的字节"); no product flow stores one
 // file under two types today, and the key format is shared with maintenance,
 // integrity scans and retention, so it is not changed here.
 //
