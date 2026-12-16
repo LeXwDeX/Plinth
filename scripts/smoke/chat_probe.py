@@ -30,7 +30,7 @@ never changes Plinth's chat connection and is not called by any smoke script or 
     Hitting one gives none with reason limit_reached and lists the models not probed.
   * The gateway address and key come only from CHAT_PROBE_BASE_URL and CHAT_PROBE_API_KEY. No local
     environment file is read and neither value is written or printed. A base URL that is not a
-    loopback address (the fake) needs --live and ART_AI_LIVE_ACK=1 (AGENTS.md「脚本默认 fake」).
+    loopback address (the fake) needs --live and ART_AI_LIVE_ACK=1 (docs/fake-upstream-policy.md「脚本默认 fake」).
   * The report (printed, and written to --output) may be pasted into a public Issue: status,
     selected, reason, candidates (id, result, http_status, code, elapsed_ms, attempts), unprobed and
     elapsed_seconds; no address, key, request or response body. code is cut to 64 safe characters.
