@@ -51,7 +51,7 @@ Plinth 是开源的多模型创作平台：Go 后端（`cmd/`、`internal/`）�
 
 fake 上游模拟各 Provider：接口结构与官方文档一致，结果固定（3D 固定返回模型），不产生费用。完整规则见 `docs/fake-upstream-policy.md`，要点：
 
-- **真实与 fake 速查**：下表合并了「开发自测必须 fake」「脚本默认 fake」「3D 必须 fake（拦截）」「真实调用须先问」四条（条目名在代码与文档里被引用，含义以本表和 `docs/fake-upstream-policy.md` 为准）。
+- **真实与 fake 速查**：下表合并了「开发自测必须 fake」「脚本默认 fake」「3D 必须 fake（拦截）」「真实调用须先问」四条（条目名在代码与文档里被引用，本表是摘要，含义以 `docs/fake-upstream-policy.md` 对应条目为准）。
 
   | 场景 | 上游 | 当次同意 | 入口与开关 |
   |---|---|---|---|
@@ -61,9 +61,9 @@ fake 上游模拟各 Provider：接口结构与官方文档一致，结果固定
   | `dev-test` 真实 2D 生图 | 真实 | 否，同上 | 只经脚本 `--live` 加 `ART_AI_LIVE_ACK=1` 直连模型网关（地址与密钥只走环境变量），不经发布命令；先 fake，fake 与真实不符才走真实一次并回灌 fake |
   | 任何环境的 3D | 只用 fake；仅「fake 不全」的 Issue 声明路径可补一次真实调用 | 是 | 守卫 `scripts/smoke/live_guard.py`：`--live-issue` 与 `--live-register` |
   | `--live-upstream` 发布（含 3D 在内的全部连接切到真实） | 真实 | 是，不适用 2D 例外 | 与 `--live-chat` 互斥，都须同时设 `ART_AI_LIVE_ACK=1`；该形态下仍不得发起 3D 步骤（脚本只批准 2D、拒绝 3D，如 `style-transfer-live.py`） |
-  | `prod` | 真实 | 是 | 见 `docs/deployment.md` |
+  | `prod` | 真实（3D 仍按上面「任何环境的 3D」一行） | 是 | 见 `docs/deployment.md` |
 
-  需要当次同意时，发起前说明目的、Provider、次数与预计费用；历史授权、本文其他条款或记忆中的常设授权都不能替代。真实开关必须成对（缺一或只设一半即拒绝）；新增或修改带真实开关的脚本，入口须调用守卫拒绝未经声明的 3D 真实模式。发现脚本、测试或手工步骤指向未经声明的真实 3D 上游，停下改回 fake 并说明；委派子 agent 时 brief 写明 3D 只用 fake。
+  需要当次同意时，发起前说明目的、Provider、次数与预计费用；历史授权、本文其他条款或记忆中的常设授权都不能替代。涉及上游的脚本（含新增脚本）默认连 fake，真实开关必须成对（缺一或只设一半即拒绝）；新增或修改带真实开关的脚本，入口须调用守卫拒绝未经声明的 3D 真实模式。发现脚本、测试或手工步骤指向未经声明的真实 3D 上游，停下改回 fake 并说明；委派子 agent 时 brief 写明 3D 只用 fake。
 - **fake 以官方文档为依据，不符再完善**：fake 对实际请求的反应不得少于文档所述；按文档构造的登记为 `constructed`（`basis`、`checked_at`、`why_not_real` 缺一登记表测试即失败），无依据的登记为 `gap`；实际与文档不符时先修 fake 并补回归与 drift 测试，再改项目实现，不得绕过 fake 或加 stub。
 - **fake 不全：一个 API 只走一次**：默认按官方文档补 fake；确需真实调用时 Issue 正文须有「真实调用」小节（没写视为不允许），选最便宜规格，同一 API 只一次（失败或结果不足也不得重放或换参数重试，回到 Issue 重新声明），声明允许不等于免问，调用后立即回灌 fake 并更新登记表。
 - **真实结果回灌 fake、门禁与登记表同步**：真实调用后同一任务内用脱敏样本更新 fake 与回归；发布门禁核对真实调用台账（`docs/release-gate.md`）；改 fake 行为或新增端点须同一改动更新 `internal/testutil/fakeupstream/register/register.json` 并重新生成 `docs/fake-register.md`。单测、集成测试与门禁不依赖真实上游或密钥，新增或修改 Adapter 的测试基于 fake 与 testkit 编写、不手写 stub；线上日志出现接口问题时同时修复 fake 与项目实现。入口：`scripts/smoke/smoke-fake-stack.py`、`scripts/smoke/README.md`。
@@ -82,7 +82,7 @@ fake 上游模拟各 Provider：接口结构与官方文档一致，结果固定
 
 ## 日志与错误记录
 
-- 日志必须带请求 ID 与内部原因，不得含密钥、Cookie、Authorization、密码、签名 URL query、提示词或上传内容全文，DEBUG 不得让响应泄露内部原因；日志级别、必须记录的错误、保留期、脱敏要求与按错误 ID（`X-Request-ID`/`request_id`）查日志的规则，全文只在 `docs/dev-acceptance-rules.md`「日志与错误记录」，运维查法见 `dev_ops.md`「日志」。
+- 4xx/5xx、后台失败与前端错误必须有带请求 ID 与内部原因的服务端日志；日志不得含密钥、Cookie、Authorization、密码、签名 URL query、提示词或上传内容全文，DEBUG 不得让响应泄露内部原因；日志级别、必须记录的错误、保留期、脱敏要求与按错误 ID（`X-Request-ID`/`request_id`）查日志的规则，全文只在 `docs/dev-acceptance-rules.md`「日志与错误记录」，运维查法见 `dev_ops.md`「日志」。
 - 测试栈大模型接线（llms 链路、模型名、key 占位）见 `dev_ops.md`「测试栈大模型接线」；环境、发布授权、运维边界、Agent 专用账号与数据、镜像保留见 `docs/deployment.md`「授权与运维边界」，发布流程见其「五阶段发布流程」。
 
 ## 安全与凭据
