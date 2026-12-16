@@ -648,8 +648,8 @@ func (h *handler) frozenCredits() float64 {
 func (h *handler) postFile(w http.ResponseWriter, r *http.Request) {
 	// An upload consumes no credits and the files page defines no credit
 	// refusal: it is a read-phase request, so insufficient-balance and
-	// key-quota stay with task creation (architecture.md). Request-level
-	// failures (rate limit, server error, timeout) still apply.
+	// key-quota stay with task creation (docs/architecture/00-overview-notes.md).
+	// Request-level failures (rate limit, server error, timeout) still apply.
 	if !h.auth(w, r) {
 		return
 	}

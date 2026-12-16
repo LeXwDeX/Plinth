@@ -375,9 +375,10 @@ func (policy *ProductionPlanPolicy) buildPlan(command ToolCommand, arguments pro
 	// with one empty entry: a step names no source Task, and the plan policy
 	// has no way to read a Task's provider, so a plan that begins with a
 	// rigging or animation step quotes the default service while the tool runs
-	// it at the source's own provider (#852; docs/architecture.md, #839 quote
-	// note). A candidate group that spans providers leaves one entry per
-	// provider, and a step that follows its source's provider is quoted for
+	// it at the source's own provider (#852;
+	// docs/architecture/07-generation-processing.md, #839 quote note). A
+	// candidate group that spans providers leaves one entry per provider, and
+	// a step that follows its source's provider is quoted for
 	// each of them (#866).
 	sourceProviders := []string{""}
 	// The providers each capability's last step may run at: a contingency

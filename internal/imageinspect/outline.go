@@ -154,7 +154,8 @@ type OutlineReading struct {
 // that is a gradient or two tones (outlineAbsorbsBackdrop), the picture is read
 // by the distance rule instead. A deviation confined to a stretch of the border
 // (a corner vignette, border noise) does not trigger this and is still read as
-// subject; docs/architecture.md lists it as a known limitation.
+// subject; docs/architecture/07-generation-processing.md lists it as a known
+// limitation.
 //
 // The palette is the one measurement that does not follow the outline. A pale
 // subject's outline holds many pixels that are close to the backdrop in colour,

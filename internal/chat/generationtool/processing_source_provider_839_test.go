@@ -389,7 +389,8 @@ func TestPlanRigsWithTheSameProviderWhenAnotherProviderIsDeclined(t *testing.T) 
 // step looks for a Meshy service, as before #866. No catalog service takes a
 // report as its source, so such a plan cannot be built whichever provider runs
 // it; it must not cost the person an extra explanation card about a provider
-// switch. The two plans differ here on purpose (docs/architecture.md).
+// switch. The two plans differ here on purpose
+// (docs/architecture/07-generation-processing.md).
 func TestPlanStepThatMakesNoModelPassesItsOwnProviderOn(t *testing.T) {
 	h, _ := planSourceProviderHarness(t)
 	result, err := h.executor.Execute(context.Background(), h.command(

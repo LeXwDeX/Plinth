@@ -258,9 +258,9 @@ def check_generation(live, report, tag, session, new):
 
 def settle_further_cards(live, report, tag, session, model, known, new, decided):
     """A workspace model that conflicts with the purpose's recommended model opens one more choice card before the
-    step is submitted (model resolution, docs/architecture.md; seen on v1.9.7: GPT Image selected, Gemini
-    recommended). A person answers it and the step goes on: do the same, at most twice, and return the turn's
-    whole (new tasks, decided cards)."""
+    step is submitted (model resolution, docs/architecture/07-generation-processing.md; seen on v1.9.7: GPT Image
+    selected, Gemini recommended). A person answers it and the step goes on: do the same, at most twice, and return
+    the turn's whole (new tasks, decided cards)."""
     for extra in range(2):
         if decided or any(is_2d(task.get("capability")) for task in new):
             break
