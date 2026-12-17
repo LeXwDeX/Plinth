@@ -1,6 +1,7 @@
 package chat
 
 import (
+	"slices"
 	"strings"
 	"testing"
 
@@ -79,6 +80,90 @@ func TestCraftPromptTradeoffsComeFromOfferingKnowledge(t *testing.T) {
 	for _, line := range lines {
 		if !strings.Contains(block, line) {
 			t.Fatalf("craft prompt is missing %q", line)
+		}
+	}
+}
+
+// #1222: the Catalog writes every strength and weakness as a full sentence
+// (the public projection lists them one per line), so joining them with "；"
+// sent "A。；B。；避免 C。；D。" to the model. The closing punctuation of each
+// item is dropped before joining, an item that is empty afterwards is skipped,
+// and a side left with nothing reads as the Schema's unknown text. The
+// Offering's own knowledge text is not edited.
+func TestCraftPromptTradeoffsDropTheClosingPunctuationOfEachItem(t *testing.T) {
+	offering := func(model string, strengths, weaknesses []string) generation.Offering {
+		return generation.Offering{
+			ID: generation.OfferingID(model), ProviderID: "vendor", ModelID: model, ModelName: model,
+			Capability: schema.TextTo3D, Enabled: true,
+			Knowledge: &schema.OfferingKnowledge{Strengths: strengths, Weaknesses: weaknesses},
+		}
+	}
+	offerings := []generation.Offering{
+		offering("sentences", []string{"低面数拓扑干净。", "出图快。"}, []string{"细节偏少。", "硬表面边缘偏软。"}),
+		offering("mixed", []string{"Clean topology.", "fast；", " thin parts。 \n"}, []string{"slow;", "no PBR"}),
+		offering("blank", []string{"。", " ", ""}, []string{"只支持单图。"}),
+	}
+	_, registry, craft := craftPromptFixture(t, func(capability string) []generation.Offering {
+		if capability == string(schema.TextTo3D) {
+			return offerings
+		}
+		return nil
+	}, nil)
+	line := func(model, strengths, weaknesses string) string {
+		return strings.NewReplacer("{model}", model, "{strengths}", strengths, "{weaknesses}", weaknesses).
+			Replace(craft.TradeoffTemplate)
+	}
+	want := []string{
+		line("sentences", "低面数拓扑干净；出图快", "细节偏少；硬表面边缘偏软"),
+		line("mixed", "Clean topology；fast；thin parts", "slow；no PBR"),
+		line("blank", registry.craftPromptUnknownText(), "只支持单图"),
+	}
+	got := registry.offeringTradeoffs(craft)
+	if !slices.Equal(got, want) {
+		t.Fatalf("tradeoff lines = %q, want %q", got, want)
+	}
+	for _, rendered := range got {
+		if strings.Contains(rendered, "。；") {
+			t.Errorf("tradeoff line doubles the punctuation: %q", rendered)
+		}
+	}
+	if first := offerings[0].Knowledge.Strengths[0]; first != "低面数拓扑干净。" {
+		t.Errorf("the Offering's own knowledge text was edited: %q", first)
+	}
+}
+
+// The same on the shipped Catalog: the real knowledge of every enabled
+// Offering renders into the 3D and the 2D craft brief without "。；" (#1222).
+func TestShippedOfferingKnowledgeRendersTradeoffsWithoutDoubledPunctuation(t *testing.T) {
+	product, err := catalog.LoadDefault()
+	if err != nil {
+		t.Fatal(err)
+	}
+	orchestrator, registry, _ := craftPromptFixture(t, func(capability string) []generation.Offering {
+		return product.List(schema.Capability(capability))
+	}, nil)
+	lines := map[string][]string{}
+	for _, prompt := range orchestrator.schema.Agent.CraftPrompts {
+		if prompt.TradeoffTemplate == "" {
+			continue
+		}
+		lines[prompt.ID] = registry.offeringTradeoffs(prompt)
+	}
+	for _, test := range []struct{ domain, craft string }{
+		{"model-3d", "model3d"},
+		{"image", "image2d"},
+	} {
+		if len(lines[test.craft]) == 0 {
+			t.Fatalf("the %s craft renders no tradeoff line from the shipped Offerings", test.craft)
+		}
+		block := orchestrator.craftPrompt(registry, "auto", test.domain, nil)
+		for _, rendered := range lines[test.craft] {
+			if !strings.Contains(block, rendered) {
+				t.Fatalf("the %s craft brief is missing %q", test.domain, rendered)
+			}
+		}
+		if count := strings.Count(block, "。；"); count != 0 {
+			t.Errorf("the %s craft brief doubles the punctuation %d times: %q", test.domain, count, block)
 		}
 	}
 }

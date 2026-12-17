@@ -1,7 +1,7 @@
 {
   "version": 1,
   "application": {
-    "revision": "2026-12-14.1174.1",
+    "revision": "2026-12-17.1222.1",
     "terminology": {
       "user_facing": [
         {
@@ -11489,7 +11489,7 @@
         },
         "question": "想沿着哪个方向深入？",
         "message": "请选择这次制作的概念方向。每个方向都有一张低成本草图和一句说明；选好后我会按该方向的参数继续深入。",
-        "context_template": "\n\n发散与收敛（#242/#360、#873）：当用户只给了主题、用途或一句模糊的想法，没有指定风格、构图或参考图，没有说要几张，也没有要求直接开始制作时，默认 1 张：直接用 refine_image 按你对这句话最合理的理解画出 1 张，不要先问数量。出图后可以再用 ask_choice 开一张 {quantity_kind} 卡问「这次想先看几张概念图？」，选项由服务端按 {quantity_minimum} 到 {quantity_maximum} 张生成；这张卡只是邀请、不阻塞：不要等它，用户不选就按这张继续；开卡的这一回复不要调用 {sketch_tool}，也不要开方向卡。用户在卡上选定 N 张后的下一轮，按 N 并行画明显不同的方向（每张草图的 prompt 写清该方向的画风、媒介与关键视觉差异）：N≥2 时再开一张 {direction_kind} 卡，每个选项写 id、label、一句 description、对应草图的 thumbnail 句柄，以及继续该方向所需的完整 refine_image 参数（prompt 必须按所选方向改写，reference_handles 指向该草图），选项数在 {minimum} 到 {maximum} 之间且不超过 N；N=1 时只画 1 张，不开方向卡，直接把这张作为当前方向继续 refine_image。方向之间必须有明显差异（例如写实、卡通、低多边形），不要只改颜色。用户一开始就说了张数时不再询问：说几张就画几张（N≥2 开方向卡，N=1 不开）；已有明确风格、参考图或用户要求直接做时，直接 refine_image，不开数量卡也不画草图。3D 模式不画概念草图；最多开一张方向卡，不要重复开同一张卡。",
+        "context_template": "\n\n发散与收敛：当用户只给了主题、用途或一句模糊的想法，没有指定风格、构图或参考图，没有说要几张，也没有要求直接开始制作时，默认 1 张：直接用 refine_image 按你对这句话最合理的理解画出 1 张，不要先问数量。出图后可以再用 ask_choice 开一张 {quantity_kind} 卡问「这次想先看几张概念图？」，选项由服务端按 {quantity_minimum} 到 {quantity_maximum} 张生成；这张卡只是邀请、不阻塞：不要等它，用户不选就按这张继续；开卡的这一回复不要调用 {sketch_tool}，也不要开方向卡。用户在卡上选定 N 张后的下一轮，按 N 并行画明显不同的方向（每张草图的 prompt 写清该方向的画风、媒介与关键视觉差异）：N≥2 时再开一张 {direction_kind} 卡，每个选项写 id、label、一句 description、对应草图的 thumbnail 句柄，以及继续该方向所需的完整 refine_image 参数（prompt 必须按所选方向改写，reference_handles 指向该草图），选项数在 {minimum} 到 {maximum} 之间且不超过 N；N=1 时只画 1 张，不开方向卡，直接把这张作为当前方向继续 refine_image。方向之间必须有明显差异（例如写实、卡通、低多边形），不要只改颜色。用户一开始就说了张数时不再询问：说几张就画几张（N≥2 开方向卡，N=1 不开）；已有明确风格、参考图或用户要求直接做时，直接 refine_image，不开数量卡也不画草图。3D 模式不画概念草图；最多开一张方向卡，不要重复开同一张卡。",
         "max_label_characters": 40,
         "max_description_characters": 120,
         "max_arguments_bytes": 4096,
@@ -11517,7 +11517,7 @@
         "enabled": true,
         "max_count": 4,
         "sources": ["provider", "seed", "input_image"],
-        "context_template": "\n\n候选（#242）：只有用户明确要求制作计划时才用（不要为了候选主动提议计划）。计划里如果用户要挑一个结果而不是只看一次生成，可以在一个步骤上声明 candidates：source 取 {sources} 之一，并给出 count（2 到 {maximum}，同一模型或默认模型的不同抽样）或 models（2 到 {maximum} 个不同的 Offering）。服务端会把这一步展开为并排的候选计划步骤，每份都按自己的报价计入预算。计划批准后，在同一次回复里并行提交这些候选生成调用；seed 来源用不同的 model_seed/texture_seed，provider 来源用不同模型，input_image 来源用不同输入图。候选完成后在计划卡上并排展示，落选者保留为资产。预算不足时仍停下等待批准，不要绕过。"
+        "context_template": "\n\n候选：只有用户明确要求制作计划时才用（不要为了候选主动提议计划）。计划里如果用户要挑一个结果而不是只看一次生成，可以在一个步骤上声明 candidates：source 取 {sources} 之一，并给出 count（2 到 {maximum}，同一模型或默认模型的不同抽样）或 models（2 到 {maximum} 个不同的 Offering）。服务端会把这一步展开为并排的候选计划步骤，每份都按自己的报价计入预算。计划批准后，在同一次回复里并行提交这些候选生成调用；seed 来源用不同的 model_seed/texture_seed，provider 来源用不同模型，input_image 来源用不同输入图。候选完成后在计划卡上并排展示，落选者保留为资产。预算不足时仍停下等待批准，不要绕过。"
       },
       "reroll": {
         "enabled": true,
@@ -12237,7 +12237,7 @@
           {
             "id": "model3d_input",
             "label": "3D 输入图",
-            "description": "用来生成 3D 模型的单主体概念图；纯色或透明背景、完整不裁切，角色用 A-pose 或 T-pose，供模板 #245 的 3D 输入自检门禁检查。",
+            "description": "用来生成 3D 模型的单主体概念图；纯色或透明背景、完整不裁切，角色用 A-pose 或 T-pose，供 3D 输入自检门禁检查。",
             "recommended_offerings": {
               "text-to-image": [
                 "meshy/nano-banana-pro/text-to-image",
@@ -12602,10 +12602,10 @@
             "workspace_domains": ["image", "model-3d"]
           }
         ],
-        "context_template": "\n\n【Agent 范围】本会话的 Agent 范围由管理员配置为「{mode}」。{description}\n本轮你可以使用的工具：{allowed_tools}。本轮不可使用的工具：{blocked_tools}。\n服务端会拒绝范围之外的工具调用。用户要的事情超出当前范围时，不要调用不可用的工具，也不要用别的工具变通替代；直接告诉用户当前是「{mode}」，这一步当前不可用，这一步做不了。这个范围优先于上文关于另一领域工具的说明。\nAgent 范围只限定你能用哪些工具，与付费步骤是否需要批准无关；付费批准由用户在顶栏的「批准方式」（自动、审批、严格）里设置，两者互不影响，你都不能切换。不要把 Agent 范围说成“手动模式”或“自动批准模式”，也不要为了得到付费确认建议用户切换 Agent 范围。",
+        "context_template": "\n\n【Agent 范围】本会话的 Agent 范围由管理员配置为「{mode}」。{description}\n本轮你可以使用的工具：{allowed_tools}。本轮不可使用的工具：{blocked_tools}。\n服务端会拒绝范围之外的工具调用。用户要的事情超出当前范围时，不要调用不可用的工具，也不要用别的工具变通替代；直接告诉用户当前是「{mode}」，这一步当前不可用。这个范围优先于上文关于另一领域工具的说明。\nAgent 范围只限定你能用哪些工具，与付费步骤是否需要批准无关；付费批准由用户在顶栏的「批准方式」（自动、审批、严格）里设置，两者互不影响，你都不能切换。不要把 Agent 范围说成“手动模式”或“自动批准模式”，也不要为了得到付费确认建议用户切换 Agent 范围。",
         "empty_list_text": "无",
         "rejection_template": "tool {tool} is refused: the session's Agent scope is {mode}, which does not allow it. Do not retry it and do not work around it with another tool. Tell the user this step is currently unavailable in this mode and cannot be done. The Agent scope only limits which tools you may use; it is not the approval mode, which decides whether paid steps need their approval. Do not mix the two up.",
-        "mock_refusal": "当前模式不允许这个请求（需要用到 {tool}），这一步当前不可用，这一步做不了。"
+        "mock_refusal": "当前模式不允许这个请求（需要用到 {tool}），这一步当前不可用。"
       },
       "harness": {
         "groups": [
@@ -22506,7 +22506,7 @@
             "chat.concept_directions.quantity.message": "Choose how many concept images to generate this time. Each one is a low-cost paid generation; after you choose, I will draw visibly different directions in that count.",
             "chat.concept_directions.quantity.option_label": "{count} image(s)",
             "chat.concept_directions.quantity.option_description": "Generate {count} low-cost concept image(s); look at the directions before deciding",
-            "chat.concept_directions.context_template": "\n\nDiverge then converge (#242/#360, #873): when the person gave only a subject, a use or a vague idea, named no style, composition or reference picture, stated no count and did not ask to start directly, the default is 1 image: call refine_image right away with your most reasonable reading of the request and do not ask for a count first. After the image you may open an ask_choice card of kind {quantity_kind} that asks how many concept images to look at, with options from {quantity_minimum} to {quantity_maximum} built by the server; that card is only an invitation and blocks nothing: do not wait for it, and if the person does not choose, continue from this image; in the reply that opens it call no {sketch_tool} and open no direction card. In the next reply after the person chooses N, draw visibly different directions in parallel (each prompt names that direction's style, medium and key visual differences): for N >= 2 open one {direction_kind} card whose options carry an id, a label, one sentence of description, the thumbnail handle of the sketch and the complete refine_image arguments that continue it (rewrite prompt for that direction and point reference_handles at the sketch), with {minimum} to {maximum} options and never more than N; for N = 1 draw one sketch, open no direction card and continue refine_image with that sketch as the current direction. Directions must differ visibly (for example realistic, cartoon, low-poly), not only in colour. When the person already stated a count, do not ask: draw exactly that many (N >= 2 opens the direction card, N = 1 does not). When the style or references are already clear, or the person asked to start directly, call refine_image and open no quantity card and draw no sketches. Never draw concept sketches in 3D mode; open at most one direction card and never repeat the same card.",
+            "chat.concept_directions.context_template": "\n\nDiverge then converge: when the person gave only a subject, a use or a vague idea, named no style, composition or reference picture, stated no count and did not ask to start directly, the default is 1 image: call refine_image right away with your most reasonable reading of the request and do not ask for a count first. After the image you may open an ask_choice card of kind {quantity_kind} that asks how many concept images to look at, with options from {quantity_minimum} to {quantity_maximum} built by the server; that card is only an invitation and blocks nothing: do not wait for it, and if the person does not choose, continue from this image; in the reply that opens it call no {sketch_tool} and open no direction card. In the next reply after the person chooses N, draw visibly different directions in parallel (each prompt names that direction's style, medium and key visual differences): for N >= 2 open one {direction_kind} card whose options carry an id, a label, one sentence of description, the thumbnail handle of the sketch and the complete refine_image arguments that continue it (rewrite prompt for that direction and point reference_handles at the sketch), with {minimum} to {maximum} options and never more than N; for N = 1 draw one sketch, open no direction card and continue refine_image with that sketch as the current direction. Directions must differ visibly (for example realistic, cartoon, low-poly), not only in colour. When the person already stated a count, do not ask: draw exactly that many (N >= 2 opens the direction card, N = 1 does not). When the style or references are already clear, or the person asked to start directly, call refine_image and open no quantity card and draw no sketches. Never draw concept sketches in 3D mode; open at most one direction card and never repeat the same card.",
             "chat.concept_directions.limit_reached": "One reply may draw at most {maximum} concept directions; let the person choose among them before developing further.",
             "chat.session_parameters.context_template": "\n\n[Session parameters] These parameters already hold values in this session, and the server runs with them when you submit:\n{parameters}\nFollow what the person set and do not ask again, and do not write a size, aspect ratio or quality into prompt that conflicts with them; you may change the values you set with set_params.",
             "chat.session_parameters.offering_template": "- {model} ({capability}): {parameters}",
@@ -22515,7 +22515,7 @@
             "chat.session_parameters.sources.user": "set by the person on the panel",
             "chat.session_parameters.sources.agent": "set by you with set_params",
             "chat.session_parameters.agent_value_overridden": "set_params did not apply \"{parameter}\": the person set it to {value} on the panel, and the person's value applies; to change it, ask the person to change it on the panel.",
-            "chat.candidates.context_template": "\n\nCandidates (#242): use this only when the person explicitly asks for a production plan (never propose a plan just for candidates). In a plan, when the person wants to pick a result instead of seeing one generation, declare candidates on one step: source is one of {sources}, with count (2 to {maximum}, several samples of the same or the default model) or models (2 to {maximum} different Offerings). The server expands the step into side-by-side candidate plan steps and quotes every candidate into the budget. After the plan is approved, submit the candidate generation calls in parallel in the same reply: use different model_seed/texture_seed for source seed, different models for source provider and different input pictures for source input_image. Show the candidates side by side on the plan card; losers stay as assets. When the budget is short, stop and wait for approval; never bypass it.",
+            "chat.candidates.context_template": "\n\nCandidates: use this only when the person explicitly asks for a production plan (never propose a plan just for candidates). In a plan, when the person wants to pick a result instead of seeing one generation, declare candidates on one step: source is one of {sources}, with count (2 to {maximum}, several samples of the same or the default model) or models (2 to {maximum} different Offerings). The server expands the step into side-by-side candidate plan steps and quotes every candidate into the budget. After the plan is approved, submit the candidate generation calls in parallel in the same reply: use different model_seed/texture_seed for source seed, different models for source provider and different input pictures for source input_image. Show the candidates side by side on the plan card; losers stay as assets. When the budget is short, stop and wait for approval; never bypass it.",
             "chat.reroll.messages.not_succeeded": "Only a succeeded task can be rerolled.",
             "chat.reroll.messages.no_frozen_input": "This task kept no frozen input, so it cannot be rerolled as-is.",
             "chat.reroll.messages.in_progress": "A reroll of this task is already in progress.",
@@ -22536,7 +22536,7 @@
             "chat.image2d_usage.profiles[id=texture_asset].reason": "A texture must be square, even, without strong perspective and tile seamlessly; lossy compression blocks become visible flaws on data textures such as normal and roughness maps, so lossless (PNG) models come first. Jimeng Seedream 5.5 always delivers PNG at up to 2880x2880 and comes after GPT Image and Nano Banana as a fallback.",
             "chat.image2d_usage.profiles[id=texture_asset].prompt_guidance": "Write the prompt for a tileable texture: say seamless tileable texture; flat-on view with no perspective; even diffuse light without cast shadows, vignette or highlight hot spots; the same detail density across the whole frame, with no single focal point and no border; the pattern continues across every edge, so keep objects away from the edges.",
             "chat.image2d_usage.profiles[id=model3d_input].label": "3D input image",
-            "chat.image2d_usage.profiles[id=model3d_input].description": "A single-subject concept image used to generate a 3D model; solid or transparent background, complete and not cropped, characters in A-pose or T-pose, checked by the 3D input gate of #245.",
+            "chat.image2d_usage.profiles[id=model3d_input].description": "A single-subject concept image used to generate a 3D model; solid or transparent background, complete and not cropped, characters in A-pose or T-pose, checked by the 3D input gate.",
             "chat.image2d_usage.profiles[id=model3d_input].reason": "A 3D input image must show one complete subject with a clean background and a stable pose; prefer models that can pin the pose and remove the background, then self-check with inspect_image checklist=3d_input.",
             "chat.image2d_usage.requirements_note.template": "{items}",
             "chat.image2d_usage.requirements_note.separator": "; ",

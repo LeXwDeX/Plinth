@@ -2,6 +2,7 @@ package chat
 
 import (
 	"strings"
+	"unicode"
 
 	"github.com/LeXwDeX/Plinth/internal/catalog"
 )
@@ -95,8 +96,8 @@ func (registry *toolRegistry) offeringTradeoffs(prompt catalog.ChatAgentCraftPro
 			if model == "" {
 				model = offering.ModelID
 			}
-			strengths := strings.Join(offering.Knowledge.Strengths, "；")
-			weaknesses := strings.Join(offering.Knowledge.Weaknesses, "；")
+			strengths := joinKnowledgeItems(offering.Knowledge.Strengths)
+			weaknesses := joinKnowledgeItems(offering.Knowledge.Weaknesses)
 			if strengths == "" {
 				strengths = unknown
 			}
@@ -111,6 +112,24 @@ func (registry *toolRegistry) offeringTradeoffs(prompt catalog.ChatAgentCraftPro
 		}
 	}
 	return lines
+}
+
+// joinKnowledgeItems joins the strengths or weaknesses of one Offering for a
+// tradeoff line. The Catalog writes each item as a full sentence, so its
+// closing punctuation is dropped before the items are joined with "；";
+// otherwise the line reads "A。；B。" (#1222). An item that is empty afterwards
+// is skipped. The Offering's own text is left as declared.
+func joinKnowledgeItems(items []string) string {
+	kept := make([]string, 0, len(items))
+	for _, item := range items {
+		item = strings.TrimSpace(strings.TrimRightFunc(item, func(r rune) bool {
+			return unicode.IsSpace(r) || strings.ContainsRune("。.；;", r)
+		}))
+		if item != "" {
+			kept = append(kept, item)
+		}
+	}
+	return strings.Join(kept, "；")
 }
 
 func (registry *toolRegistry) craftPromptUnknownText() string {
