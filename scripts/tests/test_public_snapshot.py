@@ -183,7 +183,7 @@ class PatternTests(unittest.TestCase):
 class ExclusionTests(unittest.TestCase):
     def test_manifest_semantics(self):
         patterns = snapshot.load_exclusions()
-        for path in ("deploy/local/environments.json", "deploy/environments.local.json", ".specgit.yaml",
+        for path in ("deploy/local/environments.json", "deploy/environments.local.json",
                      ".agents/skills/x/SKILL.md", "handoff.md", "sub/handoff.md", ".env", "production/runtime.env",
                      ".claude/worktrees/x/file"):
             with self.subTest(path=path):

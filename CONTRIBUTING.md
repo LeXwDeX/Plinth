@@ -85,7 +85,7 @@ fake 上游整栈冒烟的稳定子集 `python3 scripts/smoke/smoke-fake-stack.p
 - 一个 PR 只做一件可以独立验证的事；在描述里写清动机、改动、验证方法和结果
   （例如 `verify-local.py` 的输出）以及未验证的部分，并关联对应 Issue。
 - 外部贡献者的 PR 经维护者审查后合并；开发过程中不触发 CI，CI 在发布前统一运行（维护者对发布候选运行一次）；维护者自己的交付按
-  `docs/specgit-project-integration.md`「Git 交付授权与协作约定」执行。
+  `docs/git-delivery.md`「Git 交付授权与协作约定」执行。
 - Issue 与 PR 的语言：外部贡献者可以用英文；维护者的记录用中文。
 
 ## 许可证
@@ -200,7 +200,7 @@ check.
   output), what is not verified, and the related issue.
 - A PR from an external contributor is merged after a maintainer has reviewed it; CI does not
   run automatically during development and is run once before a release; the maintainers' own delivery follows the Git delivery authorization in
-  `docs/specgit-project-integration.md` ("Git 交付授权与协作约定").
+  `docs/git-delivery.md` ("Git 交付授权与协作约定").
 - Language of issues and pull requests: external contributors may write in English; the
   maintainers' records are in Chinese.
 

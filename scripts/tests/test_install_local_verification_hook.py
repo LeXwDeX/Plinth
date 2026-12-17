@@ -146,7 +146,7 @@ exit 0
                 self.assertEqual(list(self.root.glob("artai-pre-push.*")), [])
 
     def test_existing_guard_rejection_still_stops_every_gate(self):
-        # Unknown/SpecGit-owned prefix is retained byte for byte and executed first.
+        # Unknown/foreign-owned prefix is retained byte for byte and executed first.
         self.path.write_text(self.prefix + 'exit 23\n' + hook.LEGACY + self.suffix)
         self.apply(apply=True)
         result = self.run_hook(self.environment())

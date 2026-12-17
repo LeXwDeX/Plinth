@@ -774,7 +774,7 @@ Chat/Agent/SkillRun、Processing、Scene/RenderManifest/Capture、Canvas 及持�
 
 - 数据不跨主机复制，备份/恢复只在本栈内；`prod` 的运行配置整份沿用 `dev-test`。
 - `retain-art-ai-images.py` 不读取 `<root>/formal/` 下的 pin（#74）。`dev-test` 的发布、备份保留和镜像保留流程以 `dev_ops.md` 为准。
-- `LeXwDeX/Plinth` 是唯一仓库（存档 #60）：GitHub Actions 只有 `.github/workflows/ci.yml`（只手动触发，只能由 reviewer 在 code-review 之后触发，跑在自建 runner 上），与主机 CI 是两个入口、同一候选只走一个；`ci-gate-parity.test.ts` 校验它、主机 CI 与 `dev_test.md` §2、`verify-local.py` 一致；SpecGit 声明 `provider: github`。由于每个推送的提交立即公开，public tree 扫描是推送前的硬门禁；`forge_url` 的主机就是公开仓库，不作为禁用字面量。迁移前的提交与文档里的 `#N`/`!N` 指内部存档编号。
+- `LeXwDeX/Plinth` 是唯一仓库（存档 #60）：GitHub Actions 只有 `.github/workflows/ci.yml`（只手动触发，只能由 reviewer 在 code-review 之后触发，跑在自建 runner 上），与主机 CI 是两个入口、同一候选只走一个；`ci-gate-parity.test.ts` 校验它、主机 CI 与 `dev_test.md` §2、`verify-local.py` 一致。由于每个推送的提交立即公开，public tree 扫描是推送前的硬门禁；`forge_url` 的主机就是公开仓库，不作为禁用字面量。迁移前的提交与文档里的 `#N`/`!N` 指内部存档编号。
 
 **公开快照与环境标识（#249、#261、#334）。**
 

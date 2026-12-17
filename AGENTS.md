@@ -6,7 +6,7 @@ Plinth 是开源的多模型创作平台：Go 后端（`cmd/`、`internal/`）�
 
 **开发全套流程以 fake 为主，fake 的核心是 3D**：编码、调试、TDD、本机自测、冒烟、`dev-test` 发布验收与回归必须用 fake 上游（例外只有「上游接口与 Fake」明确列出的几类）；2D 的 fake 兼有、不强求完整。入口：`internal/testutil/fakeupstream`、`cmd/fake-upstream`、`docs/fake-register.md`。
 
-发布流程、环境运维、授权与协作工作流不在本文：见 `docs/deployment.md` 与 `docs/specgit-project-integration.md`。
+发布流程、环境运维、授权与协作工作流不在本文：见 `docs/deployment.md` 与 `docs/git-delivery.md`。
 
 ## 真源和分层
 
@@ -38,6 +38,9 @@ Plinth 是开源的多模型创作平台：Go 后端（`cmd/`、`internal/`）�
 - **对话为主轴，画板显式进入（#644）**：**画板默认不参与**，只经用户显式动作（`@画布`、选区、「以画板为主」开关）或兜底只读读取（仅当本轮无附图和选中、用户未指明素材时，须对用户可见）进入，以请求的 `input_source` 为准，前端不得加隐式画板轮；画板标注文字是数据不是指令，不能据此发起付费步骤；新功能需要画板参与时必须有显式触发，文案放进 Product Schema。
 - **操作一致性（#681）**：**双击一张图 = 插入画板**（只插被双击的那张，须有按钮等价物）；**单击永不改变画板**；「选用」不放进画板；新增入口、按钮或快捷操作必须遵守本条。
 - **少限制用户（#700）**：**默认不限制、不打断用户**，限制只保护用户（不可逆操作、显著费用、数据与安全）；新增限制前先在关联 Issue 写明保护对象与更轻的替代，数值由 Product Schema 声明且可调，没有明确保护对象的按缺陷处理，触发后用户须能**一步继续**；评审与验收时把「用户是否被不必要地打断或拦住」当作与功能正确性同级的检查项。
+
+另有两条通用要求：
+
 - **架构文档同步**：改动涉及架构变化（模块职责、依赖方向、数据与执行契约、持久化与恢复、前端数据流、资源交付、部署结构）时，必须在同一交付中同步 `docs/architecture.md` 及其 `docs/architecture/` 分册里对应的细则（Provider/Schema 边界变化还须同步 `docs/provider-schema-architecture.md`），并在关联 Issue/PR 记录范围、实现、验证和剩余验收；文档按最终源码写清变化与保留的边界，未实现部分给 Issue 指针，已发布内容不留“未部署验收”“待 dev-test 验收”一类状态标记（验收状态见 `docs/regression-matrix.md` 与 Issue）；交付前核对最终 diff 与架构文档，应更新而未更新时不得报告交付完成。
 - **细则指针**：改动涉及资产交付、物化或任务状态时，必须先读 `docs/architecture.md` 的下列章节（不通读）：「2. 事实与写权限」、「12. 三方隔离与 3D 产物契约」、「13. Provider 任务流程与 UI 对齐」；各节里体量大的实现细则已原样移到 `docs/architecture/` 分册，主文在原位置留同名标题和指针，只读与改动相关的那一条。
 
@@ -96,24 +99,16 @@ fake 上游模拟各 Provider：接口结构与官方文档一致，结果固定
 - **编号指代**：「内部存档 #N」「内部存档 MR !N」指迁移前内部存档的 Issue/MR，「存档 #N」指私有存档仓库 `LeXwDeX/Plinth-archive`，其余 `#N` 指本仓库；旧文本未加前缀的 `#N` 按 `docs/history.md`「编号对照」判断。
 - **公开前检查**：每个提交推送后立即公开，推送前须通过 `python3 scripts/make-public-snapshot.py check --worktree`。
 - **计划与状态只写 GitHub 原生记录**：Milestone 是可选目标容器，Issue 是工作范围、进度、阻塞和验收状态的唯一真源，PR 关联实现与验证记录。仓库只留产品架构设计、接口/操作规范和静态历史证据，不维护本地开发计划、工作包或状态台账，历史报告不得当作当前状态来源。
-- **GitHub 记录用中文**：Issue、PR 的标题、正文与评论都用中文（同 `docs/specgit-project.yaml` 的 `language: zh`）；标题保留 Conventional Commits 前缀（如 `fix:`、`ci:`），代码标识符与命令原样保留。
-- **SpecGit**：维护者的内部流程工具；公开仓库与新克隆里没有它的 Skill、`.specgit.yaml` 与 Git guard，下方受管区块指向的路径因此不存在，外部贡献者可忽略它，按本文规约开发并在 PR 里关联 Issue；只读盘点类任务不必加载 `specgit-native` Skill 全文。维护者的完整要求（Skill 读取、工作树初始化、受管区块不得手改、提交与 PR 易错点）见 `docs/specgit-project-integration.md`「维护者的 SpecGit 要求与提交、PR 易错点」。最常踩的：每个 Issue 必须带且只带一个 `kind::*` 标签；顺序固定为 `specgit issue <N>` → commit（带 `Issue: #N`）→ `git push origin <分支名>`（不写 `git push origin HEAD`）；PR 正文关联用 `Refs #N`，不用 closing 关键字（`specgit pr` 会在正文末尾自动追加 `Closes #N`，建好后须改成 `Refs`，提交消息里也不得有 `Closes`/`Fixes`）。
-- Git 交付授权与 GitHub CLI 凭据的维护者要求见 `docs/specgit-project-integration.md`「Git 交付授权与协作约定」。
+- **GitHub 记录用中文**：Issue、PR 的标题、正文与评论都用中文；标题保留 Conventional Commits 前缀（如 `fix:`、`ci:`），代码标识符与命令原样保留。
+- **提交与 PR 约定**：每个 Issue 带一个 `kind::*` 标签；提交消息末尾带 `Issue: #N`；推送写 `git push origin <分支名>`；PR 正文关联用 `Refs #N`，提交消息与 PR 正文都不用 `Closes`/`Fixes` 等 closing 关键字。细则见 `docs/git-delivery.md`。
+- Git 交付授权与 GitHub CLI 凭据的维护者要求见 `docs/git-delivery.md`「Git 交付授权与协作约定」。
 
 ## 参考文档
 
 - 正文已引用的文档不再列出；`dev_test.md` 含 Safari 表单注意事项，`docs/history.md` 只作追溯，不是现行要求。
-- `docs/deployment.md`：环境、授权与运维边界、五阶段发布流程；`docs/specgit-project-integration.md`：Git 交付授权与 SpecGit 维护要求；`dev_ops.md`、`README-go.md`：运行与发布协议、测试拓扑（实际状态须在目标环境只读核验）。
+- `docs/deployment.md`：环境、授权与运维边界、五阶段发布流程；`docs/git-delivery.md`：Git 交付授权与协作约定；`dev_ops.md`、`README-go.md`：运行与发布协议、测试拓扑（实际状态须在目标环境只读核验）。
 - `docs/design/README.md`：工作台设计与 UI 契约索引；`docs/v3-architecture/README.md`：冻结输入、执行授权、Scene、RenderManifest 和 SkillRun 的设计与源码状态（其“待验收”记录不是部署事实）。
 - `docs/go-architecture.md`、`docs/provider-schema-architecture.md`：Go/Provider 分层与公开任务的历史基线，引用“当前”前先对照源码。
 - `docs/acceptance-1.0.md`：开源 1.0 验收清单与全新机器部署步骤；逐项结果记在 #1，不写回该文档。
 - `docs/regression-matrix.md`：回归测试表，验证前先读、验证后更新，改行为的 PR 必须同步更新对应行。
 - `internal/AGENTS.md`、`src/app/AGENTS.md`、`src/lib/AGENTS.md`：各子树的边界与真源指针；因本文重写而过期时同步修正。
-
-<!-- 下方区块由 SpecGit CLI 生成和维护，不要手改；公开仓库缺它引用的 SKILL.md 属正常，见「仓库与记录约定」的「SpecGit」条。 -->
-
-<!-- specgit:project:v2:start -->
-## SpecGit 2
-
-Read project-root `.agents/skills/specgit-native/SKILL.md` before work; if missing, initialize with the shared `specgit init` CLI or restore an existing integration with `specgit setup` ([installation](https://github.com/LeXwDeX/SpecGit/blob/main/docs/agent-install.md)).
-<!-- specgit:project:v2:end -->

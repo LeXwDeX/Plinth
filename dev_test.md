@@ -25,7 +25,7 @@
 
 ### CI/CD 流程总览（#957）
 
-这是 CI/CD 全流程的唯一入口；`docs/deployment.md`、`docs/release-gate.md`、`docs/specgit-project-integration.md`、`docs/architecture.md`、`CONTRIBUTING.md`、`AGENTS.md`、`docs/dev-acceptance-rules.md`、`dev_ops.md`、`docs/acceptance-1.0.md`、`ci.yml` 注释与回归表只指向本节，不各自复述，冲突以本节为准。
+这是 CI/CD 全流程的唯一入口；`docs/deployment.md`、`docs/release-gate.md`、`docs/git-delivery.md`、`docs/architecture.md`、`CONTRIBUTING.md`、`AGENTS.md`、`docs/dev-acceptance-rules.md`、`dev_ops.md`、`docs/acceptance-1.0.md`、`ci.yml` 注释与回归表只指向本节，不各自复述，冲突以本节为准。
 
 | 阶段 | 做什么 | 谁触发 | 跑几次 | 结果证据放哪 | 细则 |
 |---|---|---|---|---|---|
@@ -128,7 +128,7 @@ python3 scripts/host-ci/run.py HEAD          # 或任一提交 / 完整 SHA
 - **做什么**：把该提交（只有该提交可达的历史）打成 Git bundle，传到主机上专用的目录（环境文件 `dev-test` 条目的可选字段 `host_ci.dir`，缺省 `/var/lib/plinth-ci`；与同一主机上各环境的 Plinth 发布根和受保护路径不得重叠，否则拒绝（其他主机上的环境可以用相同路径）。唯一例外是本环境发布根下专用的 `<发布根>/ci`：只允许写项目目录的主机（`dev-test`）就设为它，发布步骤不触碰该目录），在一次性容器里执行 `GOFLAGS=-p=4 python3 scripts/verify-local.py --race --force`，再单独执行 `node scripts/check-build-external-links.mjs`，把 `result.json` 与日志取回 `build/host-ci/<run id>/`（已被 `/build` 忽略）。只测已提交的内容：工作区未提交的改动不在其中，`HEAD` 且有未提交改动时会提示。退出码：0 通过、1 失败、70 主机资源不足（开跑前预检不足，或运行中主机可用内存跌破下限而被中止，状态 `host_memory_low`）、75 所有运行槽位被占用、2 用法或环境文件错误。纯文档提交不走这条路径，见下条。
 - **纯文档轻量通道（#714、#737）**：纯文档的提交默认不跑完整门禁、走本通道；是否适用（含是否改用 `--no-docs-fast-path` 强制完整门禁）由 reviewer 判断并留痕，下面的脚本判定只是这个判断的输入，脚本行为不因这条措辞改变。门禁模式（`--workflows` 不适用）先对精确 SHA 判定变更集：`git merge-base refs/remotes/origin/main <sha>` 取合并基点，再用 `git diff --name-only --no-renames <合并基点> <sha>` 列出变更文件。只有变更集非空、每个文件都以 `.md` 结尾、且不含生成物时才算纯文档。生成物走完整门禁，清单见 `scripts/host-ci/run.py` 的 `DOCS_FAST_PATH_EXCLUDED`（目前只有由 `register.json` 生成并受 drift 测试约束的 `docs/fake-register.md`）。被测试读取的文档（如被 `ci-gate-parity.test.ts` 解析的本文件）不再走完整门禁，而是在轻量通道里跑读取它的测试（#737）：`run.py` 的 `markdown_read_by_tests` 扫描 Go `*_test.go`、`scripts` 下的 `test_*.py` 与 `scripts/tests/`、`src/__tests__/` 及 `src` 下 `*.test.*` 里带路径的 `.md` 字面量和根目录 `.md` 文件名（`test_host_ci.py` 自身的字面量是夹具，不扫），反推出「改动的文档 → 读它的测试文件」；被删除的文档也按原路径匹配。`test_host_ci.py` 的守卫单测复用同一个扫描函数，要求它在本仓库里仍能找到被读取的文档，且找到的每个测试文件都有可用的运行方式。`--no-renames` 让重命名同时列出旧路径与新路径，因此把代码改名成 `.md`、删除非 `.md` 文件都不算纯文档。取不到 `origin/main` 或合并基点、命令出错、变更集为空（例如被测提交就是 `origin/main` 本身）、含任何其他文件，一律回落到完整门禁。判定在读取环境文件之前进行。
   - **做什么**：纯文档时不读环境文件、不打 bundle、不上传、不起容器、不连主机，只在本机用 `git worktree add --detach` 把该精确提交检出到临时目录（不执行 Git hooks），在检出上做扫描，再对该提交跑：`python3 scripts/make-public-snapshot.py check --rev <sha>`（导出该提交的跟踪文件再扫，含本地环境禁用值）、`git diff --check <合并基点> <sha>`，以及读取改动文档的测试（在临时检出里运行）。另有固定加跑的 `scripts/tests/test_docs_claims.py`（`run.py` 的 `DOCS_FIXED_TESTS`，#893）：它用 `git ls-files` 扫全部已跟踪的 `.md`，测试源码里却只写死了少数几份文档的路径（`dev_test.md`、`AGENTS.md` 等），上面的扫描只在改这几份时选到它，改其他文档的纯文档候选会漏掉这条检查，所以每次轻量通道都跑它，`test_host_ci.py` 有守卫单测（改 `README.md` 等任一文档都映射到它）；它在提交里不存在时同样回落到完整门禁。Python 测试文件用 `python3 -m unittest discover -s <所在目录> -p <文件名>`，Go 测试文件按所在包整包 `go test -count=1 ./<包>`（保守取包，不按函数筛），TS 测试先 `pnpm install --frozen-lockfile` 再 `pnpm exec vitest run <文件>`。全部通过写 `host-ci/gates` 的 `success`；公开快照或 `git diff --check` 失败写 `failure`，相关测试在本机失败则不写状态、回落到完整门禁（见下条「回落」）；没跑测试时描述以「纯文档轻量通道，未跑完整门禁」开头，跑了测试时以「纯文档轻量通道（含相关测试），未跑完整门禁」开头（有固定加跑的测试后，实际总是后者）。结果同样写到 `build/host-ci/<run id>/result.json`（`mode: docs`，记录合并基点、文件清单、文档到测试的映射、测试目标和每项检查的输出与耗时），退出码 0 通过、1 失败；`--no-status` 与 `--target-url` 照常生效。临时检出在结束时（含异常）删除并 `git worktree prune`。
-  - **回落**：下列情况一律回落到完整门禁，不写轻量通道的结果与状态：检出失败、扫描出错或整仓扫描结果为空、相关测试文件在该提交里不存在、测试文件没有已知的运行方式（如 `scripts/tests/` 下的夹具文件）、所需工具链（`go`、`pnpm`）缺失、`pnpm install --frozen-lockfile` 失败，以及相关测试在本机失败（它在本机的工具链与环境上跑，不是干净容器，有的测试依赖本机的 specgit CLI、pnpm store，失败可能是机器的问题而不是提交的问题，所以不据此写 `failure`，由完整门禁在容器里判定）。
+  - **回落**：下列情况一律回落到完整门禁，不写轻量通道的结果与状态：检出失败、扫描出错或整仓扫描结果为空、相关测试文件在该提交里不存在、测试文件没有已知的运行方式（如 `scripts/tests/` 下的夹具文件）、所需工具链（`go`、`pnpm`）缺失、`pnpm install --frozen-lockfile` 失败，以及相关测试在本机失败（它在本机的工具链与环境上跑，不是干净容器，有的测试依赖本机的 pnpm store，失败可能是机器的问题而不是提交的问题，所以不据此写 `failure`，由完整门禁在容器里判定）。
   - **不做什么**：不跑 `verify-local.py` 的任何门禁、不做外链检查、不核对工具链与镜像，相关测试在本机工具链上运行（不是干净容器，也不加 `-race`），资源阈值与超时也不因此放宽（完整门禁路径不变）。扫描只认测试源码里的字面量：测试通过拼接目录名、变量或非测试代码间接读取的文档识别不到，怀疑某份文档会影响测试时，用 `--no-docs-fast-path` 强制完整门禁。
   - **`--no-docs-fast-path`**：对任何提交都跳过判定，直接跑完整门禁。
   - **与 GitHub Actions 的关系**：`ci.yml` 已没有 `pull_request` 触发条目和 `paths-ignore`（#876），Actions 只手动触发（`workflow_dispatch`，不按路径过滤，只能由 reviewer 在 code-review 之后触发），不在分支保护里；纯文档判定只由主机 CI 的本通道负责。
@@ -235,7 +235,7 @@ python3 scripts/host-ci/run.py HEAD          # 或任一提交 / 完整 SHA
 
 ### 交付硬门禁
 
-- 开发过程不触发 CI，合并不需要 CI（规则见「CI/CD 流程总览」），合并前要验证什么由维护者的全局 agent 指令规定。本项目的事实：钩子不纳入仓库，维护者本机的 `.git/hooks/pre-push` 目前只执行 SpecGit 守卫，不跑 `scripts/verify-local.py`，推送不会自动跑本地十项，需要时手动运行该入口（下节的钩子安装脚本默认只预览）；证据（被测 SHA、命令与原始输出）写进 PR。推送与合并以整个任务为单位：任务内的中间步骤只跑受影响的测试、不 push，整个任务写完并完成 review 修复后再推送；同一 head 上已有输入未变的本机门禁凭据时（`python3 scripts/verify-local.py --check` 可检查），不重复跑。
+- 开发过程不触发 CI，合并不需要 CI（规则见「CI/CD 流程总览」），合并前要验证什么由维护者的全局 agent 指令规定。本项目的事实：钩子不纳入仓库，维护者本机的 `.git/hooks/pre-push` 默认不跑 `scripts/verify-local.py`，推送不会自动跑本地十项，需要时手动运行该入口（下节的钩子安装脚本默认只预览）；证据（被测 SHA、命令与原始输出）写进 PR。推送与合并以整个任务为单位：任务内的中间步骤只跑受影响的测试、不 push，整个任务写完并完成 review 修复后再推送；同一 head 上已有输入未变的本机门禁凭据时（`python3 scripts/verify-local.py --check` 可检查），不重复跑。
 - CI 在 reviewer 发布轮里对版本的发布候选（精确 `main` SHA，规则见「CI/CD 流程总览」）触发，不是合并条件，也不按任务运行；主机 CI 这一级在 `dev-test` 主机 `<发布根>/ci` 的一次性 Docker 容器里跑完整门禁（`host-ci/gates` success），结果记录在发布跟踪 Issue。交付到 `dev-test` 以整个任务为单位，任务内的中间步骤不交付，交付本身不要求主机 CI；同一精确 SHA 已有成功证据的不重跑，同一棵树（如合并提交与 PR head）也只算一次（`run.py` 预检，`--force` 才重跑）；门禁失败时先读完全部失败项并在本地修完，再重跑，不修一项跑一次。
 - 进入 `prod` 预准备（阶段 4）前，本轮所有问题已在 `dev-test` 解决后，待晋级的精确 `main` SHA 须有 fallback 链上任一路径的完整门禁成功结果（全部测试与门禁，不按 diff 缩减）；这是发布门禁核对的完整 CI 证据，由 reviewer 发布轮取得，这个 SHA 即本版最终候选。之后按 `docs/deployment.md`「五阶段发布流程」阶段 4、5 预准备并经用户确认更新 `prod`，验收与门禁通过才打 tag 并发布 GitHub Release。
 - 门禁因代码原因失败时不得放行；各路径的结果只称各自的结果（主机 CI 不冒称 Actions success，反之亦然）。旧 SHA、其他提交的结果、缺项或 skip 都不算；沿用默认成立、不重跑，是否适用由 reviewer 判断并在发布跟踪 Issue 的回填里写明依据（发布轮结束后的回填提交由发布门禁 Agent 在回执里写明依据），依据是下面两种之一：候选之后的提交只改非运行产物（口径同 `docs/release-gate.md` 的运行产物，脚本 `runtime_files`）时，沿用候选的 CI 结果，改了运行产物就对新候选重跑；或提交与已有成功证据的提交 tree 相同（#957，发布门禁回执写明依据）。
@@ -257,13 +257,11 @@ python3 scripts/host-ci/run.py HEAD          # 或任一提交 / 完整 SHA
 
 pnpm 的 package-manager store 仅按 CLI 明确返回的路径绑定；返回空值、`undefined` 或 `null` 时不能证明运行时存储，不猜测 HOME 下的共享缓存，正常完整执行所选门禁但不生成复用凭据。`--check` 此时仅报告不可复用，pre-push 仍完整执行本地各项和原提交校验；没有减少门禁或忽略已绑定外部输入。
 
-Hook 安装默认只预览：`python3 scripts/install-local-verification-hook.py --dry-run` 输出有效 pre-push 文件的精确差异。先执行 `python3 -m unittest discover -s scripts/tests -p 'test_*.py'` 验证相关兼容性，再用 `--apply` 激活；重复激活必须为 unchanged。安装器仅替换已识别的 Plinth 门禁块，保留 SpecGit 及其他 hook 字节、顺序和 stdin；遇到未知/损坏块拒绝改写。原子替换使已经运行的 hook 继续使用原文件。共享 hooks 仅调用已跟踪且声明兼容协议的新入口；旧 worktree、未跟踪或不兼容的草稿继续执行 hook 内置的原七项完整检查。
+Hook 安装默认只预览：`python3 scripts/install-local-verification-hook.py --dry-run` 输出有效 pre-push 文件的精确差异。先执行 `python3 -m unittest discover -s scripts/tests -p 'test_*.py'` 验证相关兼容性，再用 `--apply` 激活；重复激活必须为 unchanged。安装器仅替换已识别的 Plinth 门禁块，保留其他 hook 字节、顺序和 stdin；遇到未知/损坏块拒绝改写。原子替换使已经运行的 hook 继续使用原文件。共享 hooks 仅调用已跟踪且声明兼容协议的新入口；旧 worktree、未跟踪或不兼容的草稿继续执行 hook 内置的原七项完整检查。
 
 监控器输出最终结果后须等待传输完成再退出；提前退出、传输错误、超时、协议异常和真实输入变更仍拒绝复用。输出仅含固定原因码，不包含文件名、配置内容或凭据。诊断时区分确定性复现与历史推测：只有旧日志中的“未 clean”不足以判定具体原因；不能用后续测试通过反推某次历史失败已经定因。
 
-回退先用 `python3 scripts/install-local-verification-hook.py --uninstall --dry-run` 预览，再加 `--apply` 恢复原完整七项门禁块；不卸载 SpecGit guard、不关闭检查、不影响其他 worktree 的 checkpoint。相关回归证明安装/重复安装/恢复、原 guard 拒绝与无新脚本工作树的七项失败传播；实际激活记录与复用耗时放在关联 Issue。
-
-SpecGit 初始化区块使用独立安装器 `scripts/install-specgit-required-hooks.py`（#242），规则与上述门禁安装器一致：默认预览，`--apply` 原子替换并保留其他字节与模式，未知/损坏块拒绝改写，`--uninstall` 只移除本区块；另有只读 `--status`、`--mode warn|enforce` 与 `--init-worktrees`。回归为 `python3 -m unittest scripts/tests/test_install_specgit_required_hooks.py`。上线顺序与对已有工作树的影响见 `docs/specgit-project-integration.md`「所有分支与工作树强制初始化」。
+回退先用 `python3 scripts/install-local-verification-hook.py --uninstall --dry-run` 预览，再加 `--apply` 恢复原完整七项门禁块；不关闭检查、不改动其他 hook。相关回归证明安装/重复安装/恢复、前置 hook 拒绝与无新脚本工作树的七项失败传播；实际激活记录与复用耗时放在关联 Issue。
 
 ## 3. 部署与回归流程
 

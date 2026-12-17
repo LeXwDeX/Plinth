@@ -13,7 +13,7 @@ ROOT = Path(__file__).resolve().parents[2]
 # Documents that describe when CI runs. docs/history.md (history) and docs/release-gate.md (its change log
 # names the retired rules on purpose) are not scanned for retired claims.
 TIMING_DOCS = ("dev_test.md", "docs/deployment.md", "docs/architecture.md", "docs/acceptance-1.0.md",
-               "CONTRIBUTING.md", "docs/specgit-project-integration.md")
+               "CONTRIBUTING.md", "docs/git-delivery.md")
 # #957: dev_test.md section 2 "CI/CD 流程总览" is the only place that describes who triggers CI, how often and over which
 # path; every other document carries a pointer to it (AGENTS.md one sentence, no other CI rules, since #889).
 OVERVIEW = "CI/CD 流程总览"
@@ -21,7 +21,7 @@ OVERVIEW = "CI/CD 流程总览"
 # The implementation details moved out of docs/architecture.md into docs/architecture/ stay under the same retired-claim scan.
 ARCH_DETAIL_DOCS = tuple(sorted(p.relative_to(ROOT).as_posix() for p in (ROOT / "docs" / "architecture").glob("*.md")))
 SCANNED_DOCS = ("AGENTS.md", "docs/dev-acceptance-rules.md") + TIMING_DOCS + ("docs/regression-matrix.md", "dev_ops.md") + ARCH_DETAIL_DOCS
-POINTER_DOCS = ("AGENTS.md", "docs/dev-acceptance-rules.md", "docs/deployment.md", "docs/specgit-project-integration.md",
+POINTER_DOCS = ("AGENTS.md", "docs/dev-acceptance-rules.md", "docs/deployment.md", "docs/git-delivery.md",
                 "docs/architecture.md", "docs/acceptance-1.0.md", "CONTRIBUTING.md", "dev_ops.md", "docs/regression-matrix.md")
 STAGES = ("①开发中", "②任务收尾", "③合并", "④发布候选冻结", "⑤发布门禁", "⑥dev-test 发布与验收", "⑦prod 预准备与激活")
 FALLBACK_CHAIN = re.compile(r"自建 runner 上的 Actions[^\n]*>[^\n]*dev-test 主机 CI[^\n]*>[^\n]*GitHub 托管 runner 上的 Actions")

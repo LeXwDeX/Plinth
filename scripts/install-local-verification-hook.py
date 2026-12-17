@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""Preview/install the repository-owned local gate block; never edit SpecGit blocks."""
+"""Preview/install the repository-owned local gate block; never edit other hook blocks."""
 import argparse
 import difflib
 import fcntl
@@ -24,7 +24,7 @@ CGO_ENABLED=1 go test -race -count=1 ./...
 CGO_ENABLED=0 go build -trimpath -o /dev/null ./cmd/art-ai
 echo "[pre-push] local CI green."
 '''
-BLOCK = START + '''# SpecGit guard above remains authoritative. CI always runs independently.
+BLOCK = START + '''# Any hook content above remains authoritative. CI always runs independently.
 set -euo pipefail
 artai_push_input=$(mktemp "${TMPDIR:-/tmp}/artai-pre-push.XXXXXX") || exit 1
 cat > "$artai_push_input" || { rm -f "$artai_push_input"; exit 1; }
@@ -96,7 +96,7 @@ def effective_hook(root):
 
 def install(path, uninstall=False, apply=False):
     if path.is_symlink() or not path.is_file():
-        raise ValueError("expected an existing regular pre-push hook; install SpecGit guard first")
+        raise ValueError("expected an existing regular pre-push hook")
     before = path.stat()
     original_bytes = path.read_bytes()
     original = original_bytes.decode("utf-8")
