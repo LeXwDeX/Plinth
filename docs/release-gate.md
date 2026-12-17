@@ -93,7 +93,7 @@ python3 scripts/release-gate.py --base <上一个 tag> --head <候选完整 SHA>
 
 1. 范围内改了 `internal/testutil/fakeupstream/`、`internal/providers/` 或 `internal/catalog/default_catalog.json` 时，必须满足其一：
    - `docs/fake-register.md` 或 `internal/testutil/fakeupstream/register/register.json` 在范围内被修改；
-   - 回归表「Fake 与真实的已知差异」一节里有一行 `无新增差异（核对于 <候选 revision 前 8 位> <YYYY-MM-DD>）`。核对于其他 revision 的这一行不算。
+   - 回归表「Fake 与真实的已知差异」一节里有一行 `无新增差异（核对于 <revision 前 8 位> <YYYY-MM-DD>）`，且这个 revision 对候选**仍然有效**（#1227）：等于候选 revision 前 8 位；或者能被 git 解析为唯一的提交、是候选的祖先（`git merge-base --is-ancestor`），且 `git diff --no-renames --name-only <该 revision>..<候选>` 里既没有运行产物（口径与 ① 第 3 条、「豁免清单」相同，脚本里是同一个函数），也没有上面三个范围（`internal/testutil/fakeupstream/`、`internal/providers/`、`internal/catalog/default_catalog.json`）的文件。这一行比 ① 第 3 条多排除这三个范围：fake 上游程序的文件按 ① 的口径不算运行产物，但这一行担保的正是「到该 revision 为止 fake 与真实没有新增差异」，此后再改 fake 上游、Provider 或 Catalog，就得重新核对。回归表本身就在候选里，写不出候选自己的 SHA，所以这一行写实际核对过的那个 revision；与候选同树但不是祖先的提交不算。有多行时任一行有效即可；解析不了（不存在、前缀不唯一）、不是祖先、此后改了运行产物或这三个范围的文件，都按无效处理，原因里逐行写明并点名文件（最多列 5 个）。脚本在 `--json` 的 `fake.no_new_diff_checks` 里逐行给出是否有效与依据（候选本身、祖先且此后无运行产物与 fake 范围变化），文本输出同样标注。
 2. 回归表必须有「Fake 与真实的已知差异」一节，其中的表（列：`差异`｜`状态`｜`Issue`｜`记录日期`｜`备注`）：
    - 不得有 `OPEN` 行，不论本次是否改了 fake；
    - `ACCEPTED` 行的 `备注` 必须写明用户明确接受的日期（`YYYY-MM-DD`）；
