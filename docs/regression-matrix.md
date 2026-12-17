@@ -407,7 +407,7 @@
 
 真源是 [`docs/fake-register.md`](fake-register.md)（由 `internal/testutil/fakeupstream/register/register.json` 生成；当前 290 条：real 90、constructed 178、gap 22）。登记表里长期存在的 gap 与本次发布无关，不进下表：`tripo-v3/poll-progress-not-modelled`、`tripo-v3/p-series-face-limit`、`openai-images-v1/generated-picture-pixel-entropy`、`gemini-images-v1/three-view-consistency-late-reject`、`gemini-images-v1/image-to-image-4k-wire`、`gemini-images-v1/transparent-prompt-checkerboard`（这三条自 #1124 起因没有 Catalog Offering 使用该格式而不再计划，见登记表备注）；#811、#834、#837、#838、#1119 新增的 gap 见各自行（R-811、R-834、R-837、R-838-1/2、R-1119）。
 
-发布门禁按下表判定（`docs/release-gate.md` ②）：状态只能是 `OPEN`、`FIXED`、`ACCEPTED`；`OPEN` 行挡发布；`ACCEPTED` 的备注必须写用户在聊天里明确接受的日期。
+发布门禁按下表判定（`docs/release-gate.md` ②）：状态只能是 `OPEN`、`FIXED`、`ACCEPTED`；`OPEN` 行挡发布；`ACCEPTED` 的备注必须写用户在聊天里明确接受的日期。`无新增差异` 核对行不是差异行，门禁不按差异行核对它的状态，「状态」「Issue」两列写 `—`。
 
 | 差异 | 状态 | Issue | 记录日期 | 备注 |
 |---|---|---|---|---|
