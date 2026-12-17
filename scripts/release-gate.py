@@ -35,7 +35,9 @@ Issues their commits name, the fake / Provider / Catalog areas touched), then ch
   1b. coverage list (#738): section "2.1 发布覆盖清单" names rows for 2D（fake）, 3D（fake） and
      真实补漏; every one of them passes the row checks of 1 on every release, whatever changed;
   2. fake: a change to the fake, the Providers or the Catalog Offerings comes with a register
-     change or a "无新增差异（核对于 <rev> <date>）" line, and no fake/real difference is OPEN;
+     change or a "无新增差异（核对于 <rev> <date>）" line that still counts for the candidate (#1227: the
+     candidate itself, or an ancestor since which no runtime file and no file of those three areas
+     changed), and no fake/real difference is OPEN;
   3. provider keys (#743): the machine reports that release-env.py leaves under the release roots
      record a passing key check ("provider_keys") for the candidate: --smoke-report (the dev-test
      smoke report, with its L0/L1/L1_agent checks) in both phases, --prod-key-report (prod's
@@ -229,27 +231,31 @@ def run_git(repo, *args):
 
 def inspect_revisions(repo, head, revisions):
     """For each 8-character revision a row names: its full SHA, whether it is an ancestor of head,
-    and the runtime files changed between it and head (#718). Each revision is inspected once."""
+    and the runtime files changed between it and head (#718), plus the files of the fake areas among
+    the same diff (#1227, for the "无新增差异" line). Each revision is inspected once."""
     found = {}
     head_tree = run_git(repo, "rev-parse", "--verify", "--quiet", f"{head}^{{tree}}")[1].strip()
     for short in dict.fromkeys(revisions):
         code, out, err = run_git(repo, "rev-parse", "--verify", "--quiet", f"{short}^{{commit}}")
         if code:
-            found[short] = {"sha": None, "ancestor": False, "runtime": [], "tree_same": False,
+            found[short] = {"sha": None, "ancestor": False, "runtime": [], "fake": [], "tree_same": False,
                             "error": err[:200] or "不存在或前缀不唯一"}
             continue
         sha = out.strip()
         # #957: the same tree is the same code, whatever the history between the two commits.
         tree_same = bool(head_tree) and run_git(repo, "rev-parse", "--verify", "--quiet", f"{sha}^{{tree}}")[1].strip() == head_tree
         ancestor = run_git(repo, "merge-base", "--is-ancestor", sha, head)[0] == 0
-        runtime = []
+        runtime, fake = [], []
         if ancestor:
             code, out, err = run_git(repo, "diff", "--no-renames", "--name-only", sha, head)
             if code:
-                found[short] = {"sha": sha, "ancestor": False, "runtime": [], "tree_same": tree_same, "error": err[:200]}
+                found[short] = {"sha": sha, "ancestor": False, "runtime": [], "fake": [], "tree_same": tree_same,
+                                "error": err[:200]}
                 continue
-            runtime = runtime_files(out.split())
-        found[short] = {"sha": sha, "ancestor": ancestor, "runtime": runtime, "tree_same": tree_same, "error": None}
+            names = out.split()
+            runtime, fake = runtime_files(names), fake_area_files(names)
+        found[short] = {"sha": sha, "ancestor": ancestor, "runtime": runtime, "fake": fake, "tree_same": tree_same,
+                        "error": None}
     return found
 
 
@@ -1141,6 +1147,12 @@ def changed_areas(files):
     return [name for name, prefix in FAKE_AREAS if any(path.startswith(prefix) for path in files)]
 
 
+def fake_area_files(files):
+    """The files among files that sit in a fake area (FAKE_AREAS). The fake upstream is not a runtime file
+    (runtime_files), so the "无新增差异" line cannot be judged on the runtime files alone (#1227)."""
+    return sorted(path for path in files if path.startswith(tuple(prefix for _, prefix in FAKE_AREAS)))
+
+
 def is_instruction_file(path):
     """Files that only steer agents and git, and never enter the image: AGENTS.md at any depth and .gitignore."""
     return path.rsplit("/", 1)[-1] in INSTRUCTION_FILES
@@ -1155,8 +1167,9 @@ def runtime_files(files):
 
 
 def revision_refs(matrix, head):
-    """The 8-character revisions the main rows name other than the candidate itself."""
-    return sorted({row["last"][0] for row in matrix["rows"] if row["last"] and row["last"][0] != head[:8]})
+    """The 8-character revisions the main rows and the "无新增差异" lines (#1227) name other than the candidate itself."""
+    named = {row["last"][0] for row in matrix["rows"] if row["last"]} | {revision for revision, _ in matrix["no_new_diff"]}
+    return sorted(named - {head[:8]})
 
 
 def post_promotion(row):
@@ -1270,6 +1283,39 @@ def stale(row, head, revisions):
         return (f"{row['id']} 最后验证于 {revision}，此后到候选 {head8} 改了运行产物："
                 + ", ".join(info["runtime"][:5]) + (" 等" if len(info["runtime"]) > 5 else ""))
     return None
+
+
+def no_new_diff_check(revision, date, head, revisions):
+    """Whether a "无新增差异（核对于 <rev> <date>）" line counts for the candidate (#1227), with the basis or the reason.
+
+    The matrix is read from the candidate, so the line cannot name the candidate's own SHA. It counts when it names the
+    candidate, or an ancestor since which neither a runtime file (the rule of #718) nor a file of a fake area changed.
+    The fake areas are checked apart from the runtime files: the fake upstream is not a runtime file, yet a change to
+    it is exactly what this line vouches for. The same tree on another branch is not a basis here.
+    """
+    head8, subject = head[:8], f"「无新增差异」核对于 {revision}"
+    check = {"revision": revision, "date": date, "valid": True, "basis": "候选本身", "problem": None}
+    if revision == head8:
+        return check
+    info, problem = revisions.get(revision), None
+    if not info or not info.get("sha"):
+        problem = f"{subject}，无法解析为本仓库的提交：{(info or {}).get('error') or '未核对'}"
+    elif info.get("error"):
+        problem = f"{subject}，无法核对与候选 {head8} 的差异：{info['error']}"
+    elif not info.get("ancestor"):
+        problem = f"{subject}，不是候选 {head8} 的祖先"
+    elif info.get("fake") is None:
+        problem = f"{subject}，未核对此后到候选 {head8} 的 fake 上游、Provider 与 Catalog 变化"
+    else:
+        # Providers and the Catalog are runtime files too: name them once, under the fake areas.
+        other = [path for path in info.get("runtime") or [] if path not in info["fake"]]
+        changed = [f"改了{label}：" + ", ".join(files[:5]) + (" 等" if len(files) > 5 else "")
+                   for label, files in ((" fake 上游、Provider 或 Catalog", info["fake"]), ("运行产物", other)) if files]
+        if changed:
+            problem = f"{subject}，此后到候选 {head8} " + "；".join(changed)
+    if problem:
+        return {**check, "valid": False, "basis": None, "problem": problem}
+    return {**check, "basis": "祖先且此后无运行产物与 fake 范围变化"}
 
 
 def ci_problem(row, head, revisions, ci):
@@ -1512,9 +1558,12 @@ def evaluate(changes, matrix_text, rules_text, matrix_source=MATRIX_PATH, phase=
 
     areas = changed_areas(changes["files"])
     register = sorted(path for path in REGISTER_PATHS if path in changes["files"])
-    fake = {"areas": areas, "register_changed": register, "no_new_diff": [], "problems": []}
+    fake = {"areas": areas, "register_changed": register, "no_new_diff": [], "no_new_diff_checks": [], "problems": []}
     if matrix is not None:
         fake["no_new_diff"] = [f"{rev} {date}" for rev, date in matrix["no_new_diff"]]
+        # #1227: per line, whether it still counts for the candidate, and on which basis or why not.
+        fake["no_new_diff_checks"] = [no_new_diff_check(rev, date, changes["head"], revisions)
+                                      for rev, date in matrix["no_new_diff"]]
         if not matrix["diff_section"]:
             fake["problems"].append(f"回归表缺少「{DIFF_SECTION}」一节")
         for row in matrix["diff_rows"]:
@@ -1525,10 +1574,15 @@ def evaluate(changes, matrix_text, rules_text, matrix_source=MATRIX_PATH, phase=
             elif row["state"] not in DIFF_STATES:
                 fake["problems"].append(f"已知差异的状态 {row['state'] or '空'} 不是 OPEN/FIXED/ACCEPTED：{row['difference']}")
     if areas and not register:
-        current = matrix is not None and any(rev == head8 for rev, _ in matrix["no_new_diff"])
-        if not current:
+        checks = fake["no_new_diff_checks"]
+        if not checks:
             fake["problems"].append(f"改动了 {', '.join(areas)}，但 fake 登记表没有修改，回归表也没有"
-                                    f"「无新增差异（核对于 {head8} <日期>）」一行")
+                                    f"「无新增差异（核对于 <revision 前 8 位> <日期>）」一行")
+        elif not any(check["valid"] for check in checks):
+            # Any one valid line is enough; when none is, every line says why.
+            fake["problems"].append(f"改动了 {', '.join(areas)}，但 fake 登记表没有修改，回归表的「无新增差异」核对行"
+                                    f"对候选 {head8} 都无效")
+            fake["problems"].extend(dict.fromkeys(check["problem"] for check in checks))
     reasons.extend("fake：" + problem for problem in fake["problems"])
     drill = drill_check(changes.get("migrations"), matrix, changes["head"], revisions)
     reasons.extend("升级演练：" + problem for problem in drill["problems"])
@@ -1860,8 +1914,10 @@ def render(result):
             lines.append(f"  候选 {item['candidate']}；CI 所在 {item['ci_sha']}；状态 {item['state'] or '无'}；"
                          f"路径 {item.get('path') or '无'}；依据 {item['basis'] or '不成立'}；行 {', '.join(item['rows'])}")
     fake = result["fake"]
+    marks = [f"{check['revision']} {check['date']}（{check['basis'] if check['valid'] else '对候选无效'}）"
+             for check in fake["no_new_diff_checks"]]
     lines.append(f"fake 检查：登记表改动 {', '.join(fake['register_changed']) or '无'}；"
-                 f"无新增差异核对行 {', '.join(fake['no_new_diff']) or '无'}")
+                 f"无新增差异核对行 {', '.join(marks) or '无'}")
     lines.extend(f"  - {problem}" for problem in fake["problems"])
     drill = result.get("migrations")
     if drill is not None and drill["read"]:

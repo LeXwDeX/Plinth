@@ -142,9 +142,11 @@ class V196TrialTests(unittest.TestCase):
         self.assertEqual(result["status"], "pass", result["reasons"])
 
     def test_a_stale_no_new_difference_line_does_not_count(self):
+        # #1227: a line at another revision counts only when that revision was looked up and still holds for the candidate.
         result = gate.evaluate(v196_changes([gate.MATRIX_PATH]), matrix(passing_rows(), head8=OLD8), rules())
         self.assertEqual(result["status"], "fail")
         self.assertIn("fake 登记表没有修改", "\n".join(result["reasons"]))
+        self.assertIn(f"fake：「无新增差异」核对于 {OLD8}，无法解析为本仓库的提交：未核对", result["reasons"])
 
 
 class CoverageTests(unittest.TestCase):
@@ -614,8 +616,8 @@ class ParsingTests(unittest.TestCase):
 OLD = OLD8 + "0" * 32
 
 
-def revision(ancestor=True, runtime=(), sha=OLD, error=None):
-    return {"sha": sha, "ancestor": ancestor, "runtime": list(runtime), "error": error}
+def revision(ancestor=True, runtime=(), sha=OLD, error=None, fake=()):
+    return {"sha": sha, "ancestor": ancestor, "runtime": list(runtime), "fake": list(fake), "error": error}
 
 
 class RevisionValidityTests(unittest.TestCase):
@@ -666,6 +668,137 @@ class RevisionValidityTests(unittest.TestCase):
         # Everything else under internal/testutil, the mixed-form compose file and the product Dockerfile stay runtime.
         other = ["internal/testutil/other/x.go", "docker-compose.go-mixed-upstream.yml", "Dockerfile.go-runtime"]
         self.assertEqual(gate.runtime_files(other + fake), sorted(other))
+
+
+class NoNewDifferenceLineTests(unittest.TestCase):
+    """#1227: the matrix cannot name its own revision, so a "无新增差异" line checked at an ancestor counts while
+    neither a runtime file nor a file of the fake areas changed since."""
+
+    BASIS = "祖先且此后无运行产物与 fake 范围变化"
+
+    def evaluate(self, revisions, diffs=None, extra_files=(gate.MATRIX_PATH,)):
+        text = matrix(passing_rows(), head8=OLD8) if diffs is None else matrix(passing_rows(), diffs=diffs)
+        return gate.evaluate(v196_changes(extra_files), text, rules(), revisions=revisions)
+
+    def since(self, *files, **changes):
+        """What inspect_revisions records for an ancestor when `files` changed between it and the candidate."""
+        return {OLD8: revision(runtime=gate.runtime_files(files), fake=gate.fake_area_files(files), **changes)}
+
+    def line(self, revision8, date):
+        return f"| 无新增差异（核对于 {revision8} {date}） | — | — | {date} | — |"
+
+    def test_a_line_checked_at_an_ancestor_with_only_docs_and_scripts_changes_since_counts(self):
+        result = self.evaluate(self.since("docs/regression-matrix.md", "scripts/release-gate.py", ".github/workflows/ci.yml"))
+        self.assertEqual(result["status"], "pass", result["reasons"])
+        self.assertEqual(result["fake"]["no_new_diff"], [f"{OLD8} 2026-11-28"])
+        self.assertEqual(result["fake"]["no_new_diff_checks"],
+                         [{"revision": OLD8, "date": "2026-11-28", "valid": True, "basis": self.BASIS, "problem": None}])
+        self.assertIn(f"无新增差异核对行 {OLD8} 2026-11-28（{self.BASIS}）", gate.render(result))
+
+    def test_a_fake_provider_or_catalog_change_since_does_not_count_and_names_the_file(self):
+        for path in ("internal/testutil/fakeupstream/tripo/fake.go", "internal/providers/tripo/adapter.go",
+                     "internal/catalog/default_catalog.json"):
+            with self.subTest(path=path):
+                result = self.evaluate(self.since("docs/a.md", path))
+                self.assertEqual(result["status"], "fail")
+                # The file is named once, although a Provider or Catalog file is a runtime file as well.
+                self.assertEqual(result["reasons"], [
+                    f"fake：改动了 catalog，但 fake 登记表没有修改，回归表的「无新增差异」核对行对候选 {HEAD8} 都无效",
+                    f"fake：「无新增差异」核对于 {OLD8}，此后到候选 {HEAD8} 改了 fake 上游、Provider 或 Catalog：{path}"])
+                check = result["fake"]["no_new_diff_checks"][0]
+                self.assertEqual((check["valid"], check["basis"]), (False, None))
+                self.assertIn(f"无新增差异核对行 {OLD8} 2026-11-28（对候选无效）", gate.render(result))
+
+    def test_the_fake_upstream_is_caught_although_it_is_not_a_runtime_artifact(self):
+        path = "internal/testutil/fakeupstream/jimeng/fake.go"
+        self.assertEqual((gate.runtime_files([path]), gate.fake_area_files([path])), ([], [path]))
+        files = ["internal/catalog/default_catalog.json", "internal/catalog/other.json", "internal/providers/a/b.go",
+                 "internal/testutil/fakeupstream/register/register.json", "internal/testutil/other/x.go",
+                 "docs/fake-register.md", "Dockerfile.fake-upstream", "src/a.ts"]
+        self.assertEqual(gate.fake_area_files(files), ["internal/catalog/default_catalog.json", "internal/providers/a/b.go",
+                                                       "internal/testutil/fakeupstream/register/register.json"])
+
+    def test_another_runtime_change_since_does_not_count(self):
+        result = self.evaluate(self.since("src/components/studio/card.tsx"))
+        self.assertEqual(result["status"], "fail")
+        self.assertIn(f"fake：「无新增差异」核对于 {OLD8}，此后到候选 {HEAD8} 改了运行产物：src/components/studio/card.tsx",
+                      result["reasons"])
+        # Both kinds since the line: the fake areas first, then the remaining runtime files; five names at most.
+        result = self.evaluate(self.since("internal/providers/a.go", *(f"src/{n}.ts" for n in range(6))))
+        self.assertIn(f"fake：「无新增差异」核对于 {OLD8}，此后到候选 {HEAD8} 改了 fake 上游、Provider 或 Catalog："
+                      "internal/providers/a.go；改了运行产物：src/0.ts, src/1.ts, src/2.ts, src/3.ts, src/4.ts 等",
+                      result["reasons"])
+
+    def test_a_revision_that_does_not_resolve_or_is_not_an_ancestor_does_not_count(self):
+        unchecked = revision()
+        del unchecked["fake"]
+        cases = (
+            ({OLD8: revision(sha=None, ancestor=False, error="ambiguous or unknown")}, "无法解析为本仓库的提交：ambiguous or unknown"),
+            ({}, "无法解析为本仓库的提交：未核对"),
+            (None, "无法解析为本仓库的提交：未核对"),
+            ({OLD8: revision(ancestor=False)}, f"不是候选 {HEAD8} 的祖先"),
+            # The same tree on another branch is a basis for CI rows only (#957), not for this line.
+            ({OLD8: {**revision(ancestor=False), "tree_same": True}}, f"不是候选 {HEAD8} 的祖先"),
+            ({OLD8: revision(ancestor=False, error="bad object")}, f"无法核对与候选 {HEAD8} 的差异：bad object"),
+            ({OLD8: unchecked}, f"未核对此后到候选 {HEAD8} 的 fake 上游、Provider 与 Catalog 变化"),
+        )
+        for revisions, expected in cases:
+            with self.subTest(expected=expected):
+                result = self.evaluate(revisions)
+                self.assertEqual(result["status"], "fail")
+                self.assertIn(f"fake：「无新增差异」核对于 {OLD8}，{expected}", result["reasons"])
+                self.assertIn("fake 登记表没有修改", "\n".join(result["reasons"]))
+
+    def test_the_candidate_itself_still_counts_without_a_lookup(self):
+        result = self.evaluate({}, diffs=self.line(HEAD8, "2026-11-28"))
+        self.assertEqual(result["status"], "pass", result["reasons"])
+        self.assertEqual(result["fake"]["no_new_diff_checks"],
+                         [{"revision": HEAD8, "date": "2026-11-28", "valid": True, "basis": "候选本身", "problem": None}])
+        self.assertIn(f"无新增差异核对行 {HEAD8} 2026-11-28（候选本身）", gate.render(result))
+
+    def test_a_register_change_or_no_fake_change_needs_no_valid_line(self):
+        for extra in ("docs/fake-register.md", "internal/testutil/fakeupstream/register/register.json"):
+            with self.subTest(register=extra):
+                # The line names a revision nobody looked up: it is reported as invalid, but nothing asks for it.
+                result = self.evaluate({}, extra_files=(gate.MATRIX_PATH, extra))
+                self.assertEqual(result["status"], "pass", result["reasons"])
+                self.assertEqual(result["fake"]["register_changed"], [extra])
+                self.assertFalse(result["fake"]["no_new_diff_checks"][0]["valid"])
+        changes = v196_changes([gate.MATRIX_PATH])
+        changes["files"].remove("internal/catalog/default_catalog.json")
+        result = gate.evaluate(changes, matrix(passing_rows(), head8=OLD8), rules())
+        self.assertEqual((result["areas"], result["status"]), ([], "pass"), result["reasons"])
+
+    def test_without_any_line_the_reason_asks_for_one(self):
+        result = self.evaluate({OLD8: revision()}, diffs="")
+        self.assertEqual(result["reasons"], ["fake：改动了 catalog，但 fake 登记表没有修改，回归表也没有"
+                                             "「无新增差异（核对于 <revision 前 8 位> <日期>）」一行"])
+        self.assertEqual(result["fake"]["no_new_diff_checks"], [])
+        self.assertIn("无新增差异核对行 无", gate.render(result))
+
+    def test_any_one_valid_line_is_enough_and_every_invalid_line_says_why(self):
+        other = "0123abcd"
+        lines = "\n".join((self.line(OLD8, "2026-11-27"), self.line(other, "2026-11-26")))
+        revisions = {**self.since("internal/testutil/fakeupstream/tripo/fake.go"),
+                     other: revision(sha=None, ancestor=False, error="不存在或前缀不唯一")}
+        result = self.evaluate(revisions, diffs=lines)
+        self.assertEqual(result["reasons"], [
+            f"fake：改动了 catalog，但 fake 登记表没有修改，回归表的「无新增差异」核对行对候选 {HEAD8} 都无效",
+            f"fake：「无新增差异」核对于 {OLD8}，此后到候选 {HEAD8} 改了 fake 上游、Provider 或 Catalog："
+            "internal/testutil/fakeupstream/tripo/fake.go",
+            f"fake：「无新增差异」核对于 {other}，无法解析为本仓库的提交：不存在或前缀不唯一"])
+        # The same two invalid lines next to one checked at a clean ancestor: that one is enough.
+        result = self.evaluate({**revisions, other: revision(sha=other + "0" * 32)}, diffs=lines)
+        self.assertEqual(result["status"], "pass", result["reasons"])
+        self.assertEqual([(check["revision"], check["valid"], check["basis"]) for check in result["fake"]["no_new_diff_checks"]],
+                         [(OLD8, False, None), (other, True, self.BASIS)])
+        self.assertEqual(result["fake"]["no_new_diff"], [f"{OLD8} 2026-11-27", f"{other} 2026-11-26"])
+
+    def test_the_revisions_of_the_lines_are_looked_up_with_those_of_the_rows(self):
+        other = "0123abcd"
+        parsed = gate.parse_matrix(matrix(passing_rows(last=f"{OLD8} 2026-11-27"), head8=other))
+        self.assertEqual(gate.revision_refs(parsed, HEAD), [other, OLD8])
+        self.assertEqual(gate.revision_refs(gate.parse_matrix(matrix(passing_rows())), HEAD), [])
 
 
 class UnitCITests(unittest.TestCase):
@@ -1954,7 +2087,8 @@ class GitCollectionTests(unittest.TestCase):
             self.git(repo, "commit", "-q", "-m", "docs: 回归表\n\nIssue: #12")
             head = self.git(repo, "rev-parse", "HEAD")
             infos = gate.inspect_revisions(repo, head, [code[:8], "0123abcd"])
-            self.assertEqual(infos[code[:8]], {"sha": code, "ancestor": True, "runtime": [], "tree_same": False, "error": None})
+            self.assertEqual(infos[code[:8]], {"sha": code, "ancestor": True, "runtime": [], "fake": [], "tree_same": False,
+                                               "error": None})
             self.assertIsNone(infos["0123abcd"]["sha"])
             self.assertTrue(infos["0123abcd"]["error"])
             status = Path(repo, "statuses.json")
@@ -2023,6 +2157,77 @@ class GitCollectionTests(unittest.TestCase):
             info = gate.inspect_revisions(repo, later, [side[:8], head[:8]])
             self.assertFalse(info[side[:8]]["tree_same"])
             self.assertEqual((info[head[:8]]["tree_same"], info[head[:8]]["runtime"]), (False, ["src/a.ts"]))
+
+    def no_new_difference_history(self, repo):
+        """A fake upstream and a Catalog change (#12), then the matrix, whose "无新增差异" line names that change."""
+        self.git(repo, "init", "-q", "-b", "main")
+        self.write(repo, "README.md", "x\n")
+        self.git(repo, "commit", "-q", "-m", "init")
+        self.git(repo, "tag", "v0")
+        self.write(repo, "internal/testutil/fakeupstream/tripo/fake.go", "package tripo\n")
+        self.write(repo, "internal/catalog/default_catalog.json", "{}\n")
+        self.git(repo, "commit", "-q", "-m", "fix: fake 与 Catalog\n\nIssue: #12")
+        code = self.git(repo, "rev-parse", "HEAD")
+        self.write(repo, gate.MATRIX_PATH, matrix([("R-12", "#12", "OK", f"{code[:8]} 2026-11-28", "CI", "unit")],
+                                                  head8=code[:8], coverage=areas([(a, "R-12") for a, _ in DEFAULT_AREAS])))
+        self.write(repo, gate.RULES_PATH, rules())
+        self.write(repo, "scripts/x.py", "print()\n")
+        self.git(repo, "commit", "-q", "-m", "docs: 回归表\n\nIssue: #12")
+        return code
+
+    def gate_at(self, repo, code, head):
+        """main() at `head`, offline: the CI status of `code`, the smoke report of `head`, no pull request."""
+        for name, value in (("statuses.json", {code: "success"}), ("smoke.json", key_report("dev-test", head)),
+                            ("codex.json", {"pulls": {sha: [] for sha in gate.first_parent_commits(repo, "v0", head)}})):
+            Path(repo, name).write_text(json.dumps(value), encoding="utf-8")
+        output = io.StringIO()
+        with mock.patch.dict(os.environ, {"RELEASE_GATE_STATUS_FILE": str(Path(repo, "statuses.json")),
+                                          gate.CODEX_FILE_VARIABLE: str(Path(repo, "codex.json"))}), \
+                contextlib.redirect_stdout(output):
+            status = gate.main(["--repo", repo, "--base", "v0", "--head", head, "--phase", "promote", "--json",
+                                "--smoke-report", str(Path(repo, "smoke.json"))])
+        return status, json.loads(output.getvalue())
+
+    def test_a_no_new_difference_line_checked_before_a_docs_and_scripts_commit_passes_end_to_end(self):
+        """#1227: the line cannot name the commit it is written in; it names the revision that was checked."""
+        with tempfile.TemporaryDirectory() as repo:
+            code = self.no_new_difference_history(repo)
+            head = self.git(repo, "rev-parse", "HEAD")
+            info = gate.inspect_revisions(repo, head, [code[:8]])[code[:8]]
+            self.assertEqual((info["ancestor"], info["runtime"], info["fake"]), (True, [], []))
+            status, result = self.gate_at(repo, code, head)
+            self.assertEqual(status, 0, result["reasons"])
+            self.assertEqual((result["fake"]["areas"], result["fake"]["register_changed"]), (["fake", "catalog"], []))
+            self.assertEqual(result["fake"]["no_new_diff"], [f"{code[:8]} 2026-11-28"])
+            self.assertEqual(result["fake"]["no_new_diff_checks"],
+                             [{"revision": code[:8], "date": "2026-11-28", "valid": True,
+                               "basis": "祖先且此后无运行产物与 fake 范围变化", "problem": None}])
+
+    def test_a_no_new_difference_line_checked_before_a_fake_upstream_change_fails_end_to_end(self):
+        """#1227: the fake upstream is no runtime artifact (the row stays current), yet the line no longer covers it."""
+        with tempfile.TemporaryDirectory() as repo:
+            code = self.no_new_difference_history(repo)
+            self.write(repo, "internal/testutil/fakeupstream/tripo/fake.go", "package tripo\n\n// changed\n")
+            self.git(repo, "commit", "-q", "-m", "fix: fake\n\nIssue: #12")
+            head = self.git(repo, "rev-parse", "HEAD")
+            info = gate.inspect_revisions(repo, head, [code[:8]])[code[:8]]
+            self.assertEqual((info["ancestor"], info["runtime"], info["fake"]),
+                             (True, [], ["internal/testutil/fakeupstream/tripo/fake.go"]))
+            status, result = self.gate_at(repo, code, head)
+            self.assertEqual(status, 1)
+            self.assertEqual(result["reasons"], [
+                f"fake：改动了 fake, catalog，但 fake 登记表没有修改，回归表的「无新增差异」核对行对候选 {head[:8]} 都无效",
+                f"fake：「无新增差异」核对于 {code[:8]}，此后到候选 {head[:8]} 改了 fake 上游、Provider 或 Catalog："
+                "internal/testutil/fakeupstream/tripo/fake.go"])
+            # A Provider change since the line is a runtime change as well; it is named once, by the line's own reason.
+            self.write(repo, "internal/providers/tripo/adapter.go", "package tripo\n")
+            self.git(repo, "commit", "-q", "-m", "fix: provider\n\nIssue: #12")
+            later = self.git(repo, "rev-parse", "HEAD")
+            status, result = self.gate_at(repo, code, later)
+            self.assertEqual(status, 1)
+            self.assertIn(f"fake：「无新增差异」核对于 {code[:8]}，此后到候选 {later[:8]} 改了 fake 上游、Provider 或 Catalog："
+                          "internal/providers/tripo/adapter.go, internal/testutil/fakeupstream/tripo/fake.go",
+                          result["reasons"])
 
 
 REGISTER_ID = "tripo-v3/rig"
