@@ -18,7 +18,7 @@
 - **Git 交付常设授权**：为完成功能交付与 `dev-test` 回归，Agent 可自动提交本次任务的改动、推送、创建 PR，并在满足 `docs/deployment.md`「五阶段发布流程」阶段 2 合并条件后正常合并到发布源 `main`，无需逐次询问；`prod` 的预准备与重启不在此授权内，须用户确认（阶段 5）。只暂存本次任务涉及的改动，不带入无关或他人未交付的改动；不得强推、改写历史、跳过 hooks 或撤销他人改动；遇到门禁、权限或环境阻塞时报告具体原因。
 - **GitHub CLI 凭据**：通过 `gh` 读写 GitHub 原生记录时用 `gh auth login` 保存的凭据（本机为系统钥匙串），不从项目 `.env` 读取或自动注入 `GH_TOKEN`/`GITHUB_TOKEN`，显式进程环境按 CLI 自身优先级处理。操作前核实实际账号、目标仓库与权限；不得要求用户把 token 粘贴到对话，不得把登录凭据复制到环境文件等持久配置；凭据缺失或认证、网络失败时按实际诊断报告。
 - **提交与推送**：提交消息末尾带 `Issue: #N`；推送写 `git push origin <分支名>`。新建 Issue 时带一个 `kind::*` 标签（如 `gh issue create --label kind::fix`），这是项目约定，仓库内没有自动校验。PR 正文关联 Issue 用 `Refs #N`（本文其余各节里的 `Related: #N` 同义），提交消息与 PR 正文里都不写 `Closes`/`Fixes` 等 closing 关键字，避免合并时误关 Issue；建好 PR 后读回 `closingIssuesReferences` 应为空（合并进默认分支的提交消息同样会关 Issue，这一项读回看不出，须另查各提交消息）。
-- **合并与关闭**：不启用 GitHub 原生 auto-merge；合并后不依赖平台自动关闭 Issue，关闭由 Agent 在已有授权内显式执行并读回（原由 SpecGit 声明 `native_auto_merge: false`、`close_issues_after_merge: false` 保证，卸载后在此保留该约束）。
+- **合并与关闭**：不启用 GitHub 原生 auto-merge；合并后不依赖平台自动关闭 Issue，关闭由 Agent 在已有授权内显式执行并读回。
 
 ## 验证与交付
 
