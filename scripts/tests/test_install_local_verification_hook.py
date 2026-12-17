@@ -1,4 +1,5 @@
 import contextlib
+import hashlib
 import importlib.util
 import io
 import os
@@ -180,6 +181,53 @@ exit 0
                 with self.assertRaises(ValueError):
                     self.apply(apply=True)
                 self.assertEqual(self.path.read_text(), original)
+
+    def test_previous_block_text_is_frozen(self):
+        # sha256 of the block installed before its first comment line was reworded;
+        # hooks installed back then still carry exactly these bytes.
+        self.assertEqual(hashlib.sha256(hook.PREVIOUS_BLOCK.encode()).hexdigest(),
+                         "55d96db1635301a57c08c5e2778b4b3807ef20b962455d5e4eaa249c8ad8133e")
+
+    def test_current_block_text_is_pinned(self):
+        # Installed hooks carry these bytes. Before changing BLOCK, keep its old text
+        # recognized the way PREVIOUS_BLOCK is, then update this digest.
+        self.assertEqual(hashlib.sha256(hook.BLOCK.encode()).hexdigest(),
+                         "41afa11bf07fcdc4f2d53f339a294a08c0034280cd8190750cd95cfff4b1162e",
+                         "BLOCK changed: keep the old text recognized before updating this digest")
+
+    def test_previous_block_preview_migration_and_idempotence(self):
+        original = self.prefix + hook.PREVIOUS_BLOCK + self.suffix
+        self.path.write_text(original)
+        changed, preview = self.apply()
+        self.assertTrue(changed)
+        self.assertIn("-# SpecGit guard above remains authoritative. CI always runs independently.\n", preview)
+        self.assertIn("+# Any hook content above remains authoritative. CI always runs independently.\n", preview)
+        self.assertEqual(self.path.read_text(), original)
+        self.assertTrue(self.apply(apply=True)[0])
+        self.assertEqual(self.path.read_text(), self.prefix + hook.BLOCK + self.suffix)
+        self.assertEqual(self.path.stat().st_mode & 0o777, 0o751)
+        changed, output = self.apply(apply=True)
+        self.assertFalse(changed)
+        self.assertEqual(output, "[hook] unchanged\n")
+
+    def test_previous_block_uninstall_restores_legacy_gates(self):
+        self.path.write_text(self.prefix + hook.PREVIOUS_BLOCK + self.suffix)
+        self.assertTrue(self.apply(apply=True, uninstall=True)[0])
+        self.assertEqual(self.path.read_text(), self.original)
+        self.assertEqual(self.path.stat().st_mode & 0o777, 0o751)
+
+    def test_previous_block_conflicts_are_not_replaced(self):
+        edited = hook.PREVIOUS_BLOCK.replace("--pre-push", "--unknown")
+        bad = {"Plinth block changed": self.prefix + edited,
+               "both legacy and Plinth gates exist": self.prefix + hook.PREVIOUS_BLOCK + hook.LEGACY,
+               "duplicate or incomplete Plinth block": self.prefix + hook.PREVIOUS_BLOCK + hook.BLOCK}
+        for reason, original in bad.items():
+            for uninstall in (False, True):
+                with self.subTest(reason=reason, uninstall=uninstall):
+                    self.path.write_text(original)
+                    with self.assertRaisesRegex(ValueError, reason):
+                        self.apply(apply=True, uninstall=uninstall)
+                    self.assertEqual(self.path.read_text(), original)
 
     def test_custom_hooks_path_and_symlink_refusal(self):
         subprocess.run(["git", "init", "-q", str(self.root)], check=True)
