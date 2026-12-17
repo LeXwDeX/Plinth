@@ -251,7 +251,7 @@ func TestAgentScopeTextsNoLongerPointAtARemovedSelector(t *testing.T) {
 		"mock refusal":     chat.AgentScope.MockRefusal,
 	} {
 		if strings.Count(text, "这一步当前不可用") != 1 || strings.Contains(text, "这一步做不了") {
-			t.Errorf("%s says the step is unavailable more than once: %q", name, text)
+			t.Errorf("%s must say the step is unavailable exactly once, without the repeated half sentence: %q", name, text)
 		}
 	}
 	english := c.Application().Localization.Bundles["en"].Fields["chat.agent_scope.mock_refusal"]
