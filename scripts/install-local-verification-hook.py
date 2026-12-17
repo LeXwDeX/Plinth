@@ -54,6 +54,41 @@ exec < "$artai_push_input"
 ) || exit $?
 unset artai_push_input
 ''' + END
+# Frozen: the exact bytes this script installed before the first comment line
+# of BLOCK was reworded. Hooks installed back then still carry them, so this
+# text is only recognized and migrated; never edit it or derive it from BLOCK.
+PREVIOUS_BLOCK = '''# >>> artai-local-verification:v1:start >>>
+# SpecGit guard above remains authoritative. CI always runs independently.
+set -euo pipefail
+artai_push_input=$(mktemp "${TMPDIR:-/tmp}/artai-pre-push.XXXXXX") || exit 1
+cat > "$artai_push_input" || { rm -f "$artai_push_input"; exit 1; }
+# Keep a separate open descriptor for later unrelated hook commands.
+exec < "$artai_push_input"
+(
+  trap 'rm -f "$artai_push_input"' EXIT
+  trap 'exit 129' HUP
+  trap 'exit 130' INT
+  trap 'exit 143' TERM
+  if [ -f scripts/verify-local.py ] &&
+     git ls-files --error-unmatch -- scripts/verify-local.py >/dev/null 2>&1 &&
+     grep -qx 'HOOK_PROTOCOL = 1' scripts/verify-local.py; then
+    python3 scripts/verify-local.py --pre-push < "$artai_push_input" || exit $?
+  else
+    # Older worktrees and untracked/unsupported drafts keep full checks.
+    echo "[pre-push] running local CI (seven gates; legacy worktree)..."
+    pnpm exec tsc --noEmit || exit $?
+    pnpm test || exit $?
+    pnpm build || exit $?
+    go vet ./... || exit $?
+    go test -count=1 ./... || exit $?
+    CGO_ENABLED=1 go test -race -count=1 ./... || exit $?
+    CGO_ENABLED=0 go build -trimpath -o /dev/null ./cmd/art-ai || exit $?
+    echo "[pre-push] local CI green."
+  fi
+) || exit $?
+unset artai_push_input
+# <<< artai-local-verification:v1:end <<<
+'''
 
 
 def proposed(original, uninstall=False):
@@ -64,7 +99,7 @@ def proposed(original, uninstall=False):
         if (count_start, count_end) != (1, 1):
             raise ValueError("duplicate or incomplete Plinth block; no hook changed")
         first, last = original.index(START), original.index(END) + len(END)
-        if last <= first or original[first:last] != BLOCK:
+        if last <= first or original[first:last] not in (BLOCK, PREVIOUS_BLOCK):
             raise ValueError("Plinth block changed; review it before any replacement")
         if LEGACY in original:
             raise ValueError("both legacy and Plinth gates exist; no hook changed")
