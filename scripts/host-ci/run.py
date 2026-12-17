@@ -391,7 +391,7 @@ def run_docs_fast_path(repo, sha, tree, base, paths, args):
                                      timeout=DOCS_TEST_TIMEOUT_SECONDS, env={'PYTHONDONTWRITEBYTECODE': '1'}))
         # The two checks above are deterministic, so their failure is the verdict. A related test that fails here is not:
         # it ran on this machine's toolchain and tools, not in the clean container, and some tests depend on both (the
-        # specgit CLI, the pnpm store), so it may fail for the machine and not for the commit. It writes no status; the
+        # gh CLI, the pnpm store), so it may fail for the machine and not for the commit. It writes no status; the
         # full gates, which run in the container, decide.
         failed_tests = [check for check in checks if check['name'].startswith('test ') and check['result'] != 'pass']
         if failed_tests and all(check['result'] == 'pass' for check in checks if not check['name'].startswith('test ')):

@@ -701,7 +701,7 @@ describe('one CI per tree (#957)', () => {
   const gateScript = read('scripts/release-gate.py');
   // docs/architecture/ holds the implementation details moved out of docs/architecture.md; it stays under the same scan.
   const architectureDetails = readdirSync('docs/architecture').filter((name) => name.endsWith('.md')).sort().map((name) => `docs/architecture/${name}`);
-  const docs = ['dev_test.md', 'docs/deployment.md', 'docs/specgit-project-integration.md', 'docs/architecture.md', ...architectureDetails].map((path) => [path, read(path)] as const);
+  const docs = ['dev_test.md', 'docs/deployment.md', 'docs/git-delivery.md', 'docs/architecture.md', ...architectureDetails].map((path) => [path, read(path)] as const);
 
   it('run.py reads the existing host-ci/gates status before running and only --force skips it', () => {
     expect(runPy).toContain("'--force'");

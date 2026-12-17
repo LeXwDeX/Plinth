@@ -6,7 +6,7 @@ Plinth 是开源的多模型创作平台：Go 后端（`cmd/`、`internal/`）�
 
 **开发全套流程以 fake 为主，fake 的核心是 3D**：编码、调试、TDD、本机自测、冒烟、`dev-test` 发布验收与回归必须用 fake 上游（例外只有「上游接口与 Fake」明确列出的几类）；2D 的 fake 兼有、不强求完整。入口：`internal/testutil/fakeupstream`、`cmd/fake-upstream`、`docs/fake-register.md`。
 
-发布流程、环境运维、授权与协作工作流不在本文：见 `docs/deployment.md` 与 `docs/specgit-project-integration.md`。
+发布流程、环境运维、授权与协作工作流不在本文：见 `docs/deployment.md` 与 `docs/git-delivery.md`。
 
 ## 真源和分层
 
@@ -99,14 +99,14 @@ fake 上游模拟各 Provider：接口结构与官方文档一致，结果固定
 - **编号指代**：「内部存档 #N」「内部存档 MR !N」指迁移前内部存档的 Issue/MR，「存档 #N」指私有存档仓库 `LeXwDeX/Plinth-archive`，其余 `#N` 指本仓库；旧文本未加前缀的 `#N` 按 `docs/history.md`「编号对照」判断。
 - **公开前检查**：每个提交推送后立即公开，推送前须通过 `python3 scripts/make-public-snapshot.py check --worktree`。
 - **计划与状态只写 GitHub 原生记录**：Milestone 是可选目标容器，Issue 是工作范围、进度、阻塞和验收状态的唯一真源，PR 关联实现与验证记录。仓库只留产品架构设计、接口/操作规范和静态历史证据，不维护本地开发计划、工作包或状态台账，历史报告不得当作当前状态来源。
-- **GitHub 记录用中文**：Issue、PR 的标题、正文与评论都用中文（同 `docs/specgit-project.yaml` 的 `language: zh`）；标题保留 Conventional Commits 前缀（如 `fix:`、`ci:`），代码标识符与命令原样保留。
-- **SpecGit**：维护者的内部流程工具；公开仓库与新克隆里没有它的 Skill、`.specgit.yaml` 与 Git guard，下方受管区块指向的路径因此不存在，外部贡献者可忽略它，按本文规约开发并在 PR 里关联 Issue；只读盘点类任务不必加载 `specgit-native` Skill 全文。维护者的完整要求（Skill 读取、工作树初始化、受管区块不得手改、提交与 PR 易错点）见 `docs/specgit-project-integration.md`「维护者的 SpecGit 要求与提交、PR 易错点」。最常踩的：每个 Issue 必须带且只带一个 `kind::*` 标签；顺序固定为 `specgit issue <N>` → commit（带 `Issue: #N`）→ `git push origin <分支名>`（不写 `git push origin HEAD`）；PR 正文关联用 `Refs #N`，不用 closing 关键字（`specgit pr` 会在正文末尾自动追加 `Closes #N`，建好后须改成 `Refs`，提交消息里也不得有 `Closes`/`Fixes`）。
-- Git 交付授权与 GitHub CLI 凭据的维护者要求见 `docs/specgit-project-integration.md`「Git 交付授权与协作约定」。
+- **GitHub 记录用中文**：Issue、PR 的标题、正文与评论都用中文；标题保留 Conventional Commits 前缀（如 `fix:`、`ci:`），代码标识符与命令原样保留。
+- **提交与 PR 约定**：每个 Issue 带一个 `kind::*` 标签；提交消息末尾带 `Issue: #N`；推送写 `git push origin <分支名>`；PR 正文关联用 `Refs #N`，提交消息与 PR 正文都不用 `Closes`/`Fixes` 等 closing 关键字。细则见 `docs/git-delivery.md`。
+- Git 交付授权与 GitHub CLI 凭据的维护者要求见 `docs/git-delivery.md`「Git 交付授权与协作约定」。
 
 ## 参考文档
 
 - 正文已引用的文档不再列出；`dev_test.md` 含 Safari 表单注意事项，`docs/history.md` 只作追溯，不是现行要求。
-- `docs/deployment.md`：环境、授权与运维边界、五阶段发布流程；`docs/specgit-project-integration.md`：Git 交付授权与 SpecGit 维护要求；`dev_ops.md`、`README-go.md`：运行与发布协议、测试拓扑（实际状态须在目标环境只读核验）。
+- `docs/deployment.md`：环境、授权与运维边界、五阶段发布流程；`docs/git-delivery.md`：Git 交付授权与协作约定；`dev_ops.md`、`README-go.md`：运行与发布协议、测试拓扑（实际状态须在目标环境只读核验）。
 - `docs/design/README.md`：工作台设计与 UI 契约索引；`docs/v3-architecture/README.md`：冻结输入、执行授权、Scene、RenderManifest 和 SkillRun 的设计与源码状态（其“待验收”记录不是部署事实）。
 - `docs/go-architecture.md`、`docs/provider-schema-architecture.md`：Go/Provider 分层与公开任务的历史基线，引用“当前”前先对照源码。
 - `docs/acceptance-1.0.md`：开源 1.0 验收清单与全新机器部署步骤；逐项结果记在 #1，不写回该文档。

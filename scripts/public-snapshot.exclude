@@ -12,8 +12,7 @@
 # Local deployment folder and older local environment files (hosts, roots, ports).
 deploy/local/
 deploy/*.local.json
-# Local SpecGit declaration and generated agent assets.
-.specgit.yaml
+# Local generated agent assets.
 .agents/
 # Local session snapshots and worktrees.
 handoff.md
