@@ -859,7 +859,7 @@ class DocsFastPath(unittest.TestCase):
 
     def test_a_failing_related_test_falls_back_to_the_full_gates_and_writes_no_status(self):
         # The test ran on this machine, not in the clean container: its failure cannot tell the commit from the
-        # machine (the gh CLI, the pnpm store), so no failure is posted; the full gates decide.
+        # machine (for example the pnpm store), so no failure is posted; the full gates decide.
         docs = self.commit({'docs/read.md': 'read changed\n'})
         code, calls, full = self.main(docs, test_codes={'./internal/x': 1})
         self.assertEqual((code, full, calls['gh']), (2, True, []))
