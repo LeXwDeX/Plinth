@@ -22,7 +22,7 @@
 
 | 顺序 | 时机 | 行 | 命令 |
 |---|---|---|---|
-| 1 | 发布候选选定后，reviewer 发布轮里 code-review 与修复合入后，对该轮最终的精确 `main` revision（即本版最终候选） | G2 | `python3 scripts/host-ci/run.py <sha>` |
+| 1 | 发布候选选定后，reviewer 发布轮里 code-review 与修复合入后，对该轮最终的精确 `main` revision（即本版最终候选） | G2 | 按 `dev_test.md` §2「CI/CD 流程总览」的 fallback 链取一次结果：第一级手动运行 `.github/workflows/ci.yml`，不可用时降级到 `python3 scripts/host-ci/run.py <sha>` |
 | 2 | `release-env.py release dev-test` 的 fake 形态发布后（脚本自动跑并写机器报告） | S1、S2、S3 | `scripts/smoke/smoke-l0-browser-boot.sh`、`scripts/smoke/smoke-l1-free.sh`、`scripts/smoke/smoke-l1-agent-mode.sh` |
 | 3 | `prod` 发布后 | P1、P2 | `scripts/regression/post-release-readonly.py`、`scripts/smoke/smoke-l0-browser-boot.sh` |
 | 4 | `prod` 发布后 | P6 | 服务端日志只读检查（人工） |
@@ -50,7 +50,7 @@
 | ID | 功能 / 行为 | 来源 Issue | 验证层 | 命令或脚本 | 期望 | 状态 | 最后验证 | 证据 | 备注 |
 |---|---|---|---|---|---|---|---|---|---|
 | G1 | 本机门禁（含 race） | #86、#218 | unit | `python3 scripts/verify-local.py --race` | `dev_test.md` §2 的 11 项门禁全部通过（`--race` 加跑第 7 项） | OK | — | | 装上本地门禁钩子后 pre-push 跑不带 `--race` 的同一套（钩子安装默认只预览，见 `dev_test.md`「本地统一入口与 pre-push 复用」；维护者本机目前没装，见「交付硬门禁」） |
-| G2 | 主机 CI：干净容器跑门禁 | #97 | unit | `python3 scripts/host-ci/run.py <sha>` | 提交状态 `host-ci/gates` success，11/11 | OK | fc2bf5f5 2026-11-28 | E2 | 集成 PR #706 的最终 head，合并后即 f5bc5e10；主机 CI 是 fallback 链的第二级（见 `dev_test.md` §2「CI/CD 流程总览」）；开发过程不运行 CI，对发布候选取得一次完整 CI 结果，候选之后只改非运行产物的提交沿用该结果（#876） |
+| G2 | 发布候选 CI：按 fallback 链对本版最终候选取得一次完整门禁结果（第一级是自建 runner 上的 `ci.yml`，第二级是主机 CI 在干净容器里跑门禁） | #97 | unit | 第一级：reviewer 发布轮手动运行 `.github/workflows/ci.yml`（`workflow_dispatch`）；第二级：`python3 scripts/host-ci/run.py <sha>` | 实际走的那一级成功：第一级是该 revision 上的 `ci.yml` 运行 success，三个作业全部成功；第二级是提交状态 `host-ci/gates` success，11/11 | OK | 6fec843b 2026-12-17 | E2、E38 | 走哪一级、谁触发、触发几次只以 `dev_test.md` §2「CI/CD 流程总览」为准，本行只记结果；开发过程不运行 CI，对发布候选取得一次完整 CI 结果，候选之后只改非运行产物的提交沿用该结果（#876）；发布门禁 ⑥ 第 6 条从本行「最后验证」读跑过 CI 的候选，每版发布轮都要回填本行。v1.9.14（6fec843b 2026-12-17）：走第一级，`ci.yml` 手动运行 success，head 为 6fec843b，三个作业（go check、frontend、go test race）全部成功，见 E38；该 revision 上没有 `host-ci/gates` 状态（没有走第二级）。此前的值 `fc2bf5f5 2026-11-28`（E2）是集成 PR #706 最终 head 上的主机 CI（合并后即 f5bc5e10）；#957 恢复第一级之后本行一直没有回填，v1.9.13 的候选 cb18d7d1 跑的也是 `ci.yml`，当时没有写进本行 |
 | G3 | 工作流重放 | #86、#900 | unit | `python3 scripts/host-ci/run.py <sha> --workflows` | 提交状态 `host-ci/workflows` success | OK | — | | 重放 `ci.yml` 唯一的触发事件 `workflow_dispatch`（#886 曾因重放 `pull_request`、`push` 匹配不到作业而下线，#900 按原推荐方案 1 恢复）；只由 reviewer 在发布轮使用的预演或对照，发布门禁不读它的 `host-ci/workflows` 状态；真实主机上的 act 重放由发布候选回填；f45e6f45 轮（2026-12-11）：本行「最后验证」与「证据」仍留空：真实主机上的 act 重放没有在 f45e6f45 上运行，#1135 口径：本行是发布轮的手工步骤，run-fake-rows 不运行（层是 `unit`，且要 dev-test 主机与 act）；单条命令就是命令列那一条，`<sha>` 取本版最终候选的完整 revision（候选检出里 `git rev-parse HEAD`），只由 reviewer 在发布轮、对最终候选运行一次（CI 次数规则见 `dev_test.md` §2）；证据口径：命令退出码 0，且该 revision 的提交状态 `host-ci/workflows` 为 success（`gh api repos/<owner>/<repo>/commits/<完整 SHA>/statuses` 读取），把输出末行与状态链接放进 Issue 评论，再回填本行「最后验证」与「证据」；没跑就保持留空，不拿别的 revision 的结果代替 |
 | G5 | 本表与脚本不脱节 | #705 | unit | `python3 -m unittest scripts.tests.test_regression_matrix` | 表里路径都存在、状态合法、`GAP` 有备注、必跑脚本在主表、`AGENTS.md` 引用本表 | OK | 5348f0d4 2026-11-29 | CI | 随 G1 的「scripts tests」运行 |
 | G6 | 发布门禁脚本的判定（修改点、主表全部小节、fake 差异表、豁免、祖先 revision 与运行产物、单元行认 CI、`--phase`） | #707、#718 | unit | `python3 -m unittest scripts.tests.test_release_gate` | 单测通过 | OK | 5348f0d4 2026-11-29 | CI | 随 G1 的「scripts tests」运行 |
