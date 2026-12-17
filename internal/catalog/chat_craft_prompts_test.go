@@ -211,7 +211,9 @@ func TestApprovalPromptKeepsTheBudgetFieldsAndDropsTheAgentScope(t *testing.T) {
 
 // The input-area scope selector is removed this version; the server-side
 // refusal texts must say the step cannot be done instead of naming a control
-// the person no longer has.
+// the person no longer has. The Chinese texts say it once ("这一步当前不可用");
+// the second half sentence "这一步做不了" repeated the same thing and is gone
+// (#1222).
 func TestAgentScopeTextsNoLongerPointAtARemovedSelector(t *testing.T) {
 	c, err := catalog.LoadDefault()
 	if err != nil {
@@ -230,8 +232,7 @@ func TestAgentScopeTextsNoLongerPointAtARemovedSelector(t *testing.T) {
 			}
 		}
 	}
-	if !strings.Contains(chat.AgentScope.ContextTemplate, "这一步当前不可用") ||
-		!strings.Contains(chat.AgentScope.ContextTemplate, "这一步做不了") {
+	if !strings.Contains(chat.AgentScope.ContextTemplate, "这一步当前不可用") {
 		t.Error("the context template does not say the step is unavailable")
 	}
 	if !strings.Contains(chat.AgentScope.ContextTemplate, "管理员配置为") ||
@@ -244,6 +245,14 @@ func TestAgentScopeTextsNoLongerPointAtARemovedSelector(t *testing.T) {
 	}
 	if !strings.Contains(chat.AgentScope.MockRefusal, "这一步当前不可用") {
 		t.Error("the mock refusal does not say the step is unavailable")
+	}
+	for name, text := range map[string]string{
+		"context template": chat.AgentScope.ContextTemplate,
+		"mock refusal":     chat.AgentScope.MockRefusal,
+	} {
+		if strings.Count(text, "这一步当前不可用") != 1 || strings.Contains(text, "这一步做不了") {
+			t.Errorf("%s says the step is unavailable more than once: %q", name, text)
+		}
 	}
 	english := c.Application().Localization.Bundles["en"].Fields["chat.agent_scope.mock_refusal"]
 	if !strings.Contains(english, "currently unavailable") || strings.Contains(english, "bottom right") ||

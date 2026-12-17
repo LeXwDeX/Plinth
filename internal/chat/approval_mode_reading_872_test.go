@@ -21,7 +21,7 @@ import (
 // already holds a plan.
 
 const (
-	candidatesBlockHead = "候选（#242）"
+	candidatesBlockHead = "候选：只有用户明确要求制作计划时才用"
 	systemPromptMarker  = "Plinth 是多模型创作平台"
 )
 

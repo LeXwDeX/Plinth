@@ -406,7 +406,7 @@ func TestApprovalModePromptTakesTheWindowFromTheSchema(t *testing.T) {
 // modes tell the Agent not to propose or submit one, so the block must not
 // reach them.
 func TestCandidatesBlockOnlyReachesTheApproveMode(t *testing.T) {
-	const head = "候选（#242）"
+	const head = "候选：只有用户明确要求制作计划时才用"
 	if system := approvalPromptSystem(t, approvalPromptCase{mode: "budget"}); !strings.Contains(system, head) ||
 		!strings.Contains(system, "不要为了候选主动提议计划") {
 		t.Errorf("an approve session lacks the candidates block: %q", system)
