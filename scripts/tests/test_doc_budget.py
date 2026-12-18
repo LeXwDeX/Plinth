@@ -8,6 +8,7 @@ the same PR and state the reason in the PR. An entry the document no longer need
 by itself. AGENTS.md is never grandfathered.
 """
 from pathlib import Path
+import subprocess
 import unittest
 
 ROOT = Path(__file__).resolve().parents[2]
@@ -79,9 +80,15 @@ def default_limits(path):
     return (ENTRY_BYTES if path.rsplit("/", 1)[-1] == "AGENTS.md" else TOPIC_BYTES, LINE_CHARS, 0)
 
 
-def measure(data):
-    """(bytes, longest line in characters, number of lines longer than LINE_CHARS) of a document's bytes."""
-    lengths = [len(line) for line in data.decode("utf-8").split("\n")]
+def measure(data, path="the document"):
+    """(bytes, longest line in characters, number of lines longer than LINE_CHARS) of a document's bytes; ValueError
+    with what to do when they are not UTF-8."""
+    try:
+        text = data.decode("utf-8")
+    except UnicodeDecodeError as error:
+        raise ValueError(f"{path} is not valid UTF-8 ({error}); save it as UTF-8, the size budget counts characters "
+                         f"of UTF-8 text") from None
+    lengths = [len(line) for line in text.split("\n")]
     return len(data), max(lengths), sum(1 for length in lengths if length > LINE_CHARS)
 
 
@@ -135,13 +142,18 @@ class DocumentBudgetTests(unittest.TestCase):
             with self.subTest(path=path):
                 self.assertTrue((ROOT / path).is_file(), f"{path} is in the size budget's scope but does not exist; "
                                 f"if it was renamed or removed, update the scope in {THIS_FILE}")
-                problems = budget_problems(path, measure((ROOT / path).read_bytes()), GRANDFATHERED.get(path))
+                try:
+                    measured = measure((ROOT / path).read_bytes(), path)
+                except ValueError as error:
+                    self.fail(str(error))
+                problems = budget_problems(path, measured, GRANDFATHERED.get(path))
                 self.assertEqual(problems, [], "\n".join(problems))
 
     def test_the_root_entry_prompt_meets_the_default_limits_without_an_entry(self):
         for path in NEVER_GRANDFATHERED:
             with self.subTest(path=path):
-                self.assertNotIn(path, GRANDFATHERED)
+                self.assertNotIn(path, GRANDFATHERED, f"{path} may not be in GRANDFATHERED in {THIS_FILE}: delete the "
+                                 f"entry, then trim it or move the detail into a topic document and leave a pointer")
                 self.assertIn(path, documents())
         size, longest, _ = measure((ROOT / "AGENTS.md").read_bytes())
         self.assertLessEqual(size, ENTRY_BYTES)
@@ -159,6 +171,14 @@ class DocumentBudgetTests(unittest.TestCase):
                 self.assertGreaterEqual(allowance[1], LINE_CHARS, "a line limit below the default: use the default")
                 self.assertEqual(allowance[1] > LINE_CHARS, allowance[2] > 0,
                                  "the longest line and the number of long lines are raised together or not at all")
+
+    def test_the_scope_takes_every_tracked_entry_prompt(self):
+        # ENTRY_PROMPTS is a fixed list: a new AGENTS.md in any directory has to be added to it, or it would escape the
+        # budget it exists for.
+        tracked = subprocess.run(["git", "-C", str(ROOT), "ls-files", "-z", "--", "AGENTS.md", "*/AGENTS.md"],
+                                 capture_output=True, check=True).stdout.decode("utf-8").split("\0")
+        self.assertEqual(sorted(path for path in tracked if path), sorted(ENTRY_PROMPTS),
+                         f"every tracked AGENTS.md has to be listed in ENTRY_PROMPTS in {THIS_FILE}")
 
     def test_the_scope_takes_every_architecture_volume_and_none_of_the_excluded_documents(self):
         scope = documents()
@@ -184,6 +204,8 @@ class BudgetRuleTests(unittest.TestCase):
         self.assertEqual(measure((line + "界\nshort\n" + line + "ab\n").encode("utf-8")),
                          (LINE_CHARS * 6 + 13, LINE_CHARS + 2, 2))
         self.assertEqual(measure(b""), (0, 0, 0))
+        with self.assertRaisesRegex(ValueError, "docs/x.md is not valid UTF-8 .*save it as UTF-8"):
+            measure("界".encode("gbk"), "docs/x.md")
 
     def test_default_limits_follow_the_file_name(self):
         self.assertEqual(default_limits("AGENTS.md"), (ENTRY_BYTES, LINE_CHARS, 0))
