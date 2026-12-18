@@ -8,7 +8,8 @@ Called by the light commit-msg hook block
 docs/git-delivery.md「提交与推送」.
 
 Judged text: everything above the scissors line (the diff that `git commit -v`
-appends below it is never judged). The comment prefix is this repository's
+appends below it is never judged). The todo lines of git's rebase status comment
+(done and next commands, with the old subjects) are skipped too. The comment prefix is this repository's
 core.commentString / core.commentChar, "#" when unset. Comment lines do not count for
 the trailer, but they are searched for closing keywords too: a message given with -m
 or -F, or kept with --cleanup=whitespace|verbatim, keeps them in the commit. With
@@ -55,6 +56,11 @@ SCISSORS = " ------------------------ >8 ------------------------"
 AUTO_COMMENTS = tuple("#;@!$%^&|:")
 ISSUE_TRAILER = re.compile(r"Issue: #[1-9][0-9]*")
 ANY_TRAILER = re.compile(r"[A-Za-z0-9-]+: \S.*|\(cherry picked from commit [0-9a-f]+\)")
+# The rebase status git puts in the template while a rebase is in progress lists the done and next
+# todo lines, with the subjects of the commits as they are now ("#    reword 1a2d040 # fix: #12 x"):
+# never part of the message, and rewording that very commit must not be blocked by its old subject.
+REBASE_TODO = re.compile(r"\s+(?:p|pick|r|reword|e|edit|s|squash|f|fixup|d|drop|m|merge)"
+                         r"(?:\s+-[cC])?\s+[0-9a-f]{4,}\b")
 # A keyword glued to a longer word ("prefix", "hotfix") is not one; the reference is group 1.
 CLOSING = re.compile(
     r"(?<![A-Za-z0-9_])(?:close[sd]?|fix(?:e[sd])?|resolve[sd]?):?[ \t]+"
@@ -103,7 +109,8 @@ def problems(text, comment="#"):
 def problems_for(text, comment):
     """Reasons to reject this message under one comment prefix."""
     lines = judged_lines(text, comment)
-    comments = [line for line in above_scissors(text, comment) if line.startswith(comment)]
+    comments = [line for line in above_scissors(text, comment)
+                if line.startswith(comment) and not REBASE_TODO.match(line[len(comment):])]
     # Autosquash keeps the text below an amend! or squash! subject, and git rebase does
     # not run this hook on the commit it folds that text into: judge it here.
     while lines and lines[0].startswith("amend! "):

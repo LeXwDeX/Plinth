@@ -179,6 +179,22 @@ class CleanupTests(unittest.TestCase):
                 self.assertEqual(len(found), 1, found)
                 self.assertTrue(found[0].startswith('closing keyword "Fixes #12"'), found)
 
+    def test_rebase_status_todo_lines_are_not_searched(self):
+        # Rewording the offending commit itself: git's status comment repeats its old subject.
+        status = ("# interactive rebase in progress; onto 6220d6b\n"
+                  "# Last command done (1 command done):\n"
+                  "#    reword 1a2d040 # fix: #12 picked from elsewhere\n"
+                  "# Next commands to do (2 remaining commands):\n"
+                  "#    pick fe0715c Closes #13\n"
+                  "#    fixup -C 0e01eba # resolves #14\n"
+                  "#    merge -C 171bfec topic # Fixes #15\n")
+        self.assertEqual(check.problems(message("fix: picked from elsewhere (Refs #12)") + status), [])
+        self.assertEqual(check.problems(message("feat: b") + status, "auto"), [])
+        # Other comment lines are still searched.
+        found = check.problems(message("feat: b") + status + "# Fixes #12\n")
+        self.assertEqual(len(found), 1, found)
+        self.assertTrue(found[0].startswith('closing keyword "Fixes #12"'), found)
+
     def test_the_same_tail_is_rejected_once_it_counts(self):
         # Guards the test above: without a scissors line the tail does break both rules.
         tail = VERBOSE_TAIL.replace("# ---", "; ---")
