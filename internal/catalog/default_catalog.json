@@ -1,7 +1,7 @@
 {
   "version": 1,
   "application": {
-    "revision": "2026-12-17.1222.1",
+    "revision": "2026-12-18.1242.1",
     "terminology": {
       "user_facing": [
         {
@@ -4772,6 +4772,7 @@
         "failure.reason.import_output_invalid": "无法导入：转换后的模型没有通过平台的静态模型校验。本次没有生成模型，请换一个文件。",
         "failure.reason.import_unavailable": "本地导入暂时不可用，请稍后重试。",
         "failure.reason.adapter_unavailable": "这个模型的服务当前不可用，任务没有完成。请联系管理员，或换用其他模型。",
+        "failure.reason.canceled_by_user": "这项任务已按你的操作停止。",
         "task.notice.import_ignored_motion": "已忽略骨骼与动画，模型按文件里保存的姿态导入为静态模型。",
         "task.notice.import_ignored_features": "文件里的相机、灯光、变形目标等不属于静态模型的内容已忽略。",
         "task.notice.import_simplified_appearance": "部分材质或贴图用到了无法保留的特性，已简化为基础颜色与贴图。",
@@ -12427,6 +12428,7 @@
         ],
         "consistency": {
           "max_subject_ratio_delta": 0.08,
+          "subject_size_views": ["back"],
           "max_background_spread": 32,
           "max_bbox_height_delta": 0.12,
           "max_attempts_per_view": 2,
@@ -12557,7 +12559,6 @@
           "agent_paused": "三视图运行 {run} 在 {view} 暂停：{reason}。后续视角没有自动提交，请告诉用户在三视图卡片上继续或重试。用户在卡片上重试只重做这一张，其余视角不会因此自动开始；正面已完成、卡片上还有没开始的必需视角时，可以请用户点「生成剩余视图」（四视图的右侧不在其中，要在右侧那格点「加做右侧（可选）」；正面没完成时卡片上没有这个按钮，先请用户重试正面），或在新回合里再调用 create_three_view（那会从源图重新出一整组、另计费用，不是接着这一组）。",
           "agent_paused_started": "三视图运行 {run} 在 {view} 停下：{reason}。后续视角没有自动提交；这不是失败，不要说任务失败，不要说是谁启动的。按上面的原因告诉用户：{view} 正在生成的，完成后可以在卡片上继续剩下的视角，此时不需要用户做任何操作；{view} 已经有人开始、还差在聊天里的批准卡上确认的，请用户在批准卡上确认，确认后若这一张还没有开始，再点卡片上的「继续生成」；{view} 还没有开始的，本回合先出到这里，其余视角留在三视图卡片上，让用户每张各点一次「继续生成」，或点「生成剩余视图」，不需要重新发起三视图；{view} 的批准请求是本回合自己发出、回合结束后会失效的，按上面的原因说明，不要说这张批准卡会一直在；{view} 被一致性检查打回、等用户重画的，被打回的图和原因还在卡片上（原因也写在上面），请用户看过后点这一张的「重试」，只重画这一张，其余视角不会因此自动开始；正面已完成、卡片上还有没开始的必需视角时，再请用户每张各点一次「继续生成」，或点「生成剩余视图」（四视图的右侧不在其中，要在右侧那格点「加做右侧（可选）」）；不要说任务被拒绝。",
           "consistency_retry": "{view} 与正面图不一致（{reasons}），已自动重做第 {attempt}/{maximum} 次；其他视角不受影响。",
-          "consistency_redraw": "{view} 与正面图不一致（{reasons}），已自动重做第 {attempt} 次，会继续重做到一致或到本轮的确认点；其他视角不受影响，不需要用户操作。",
           "consistency_failed": "{view} 与正面图仍不一致（{reasons}），已停止自动重做。请让用户在三视图卡片上重试这一张，或替换它。重试或替换只处理这一张，其余视角不会因此自动开始；卡片上还有没开始的必需视角时，可以请用户点「生成剩余视图」（四视图的右侧不在其中，要在右侧那格点「加做右侧（可选）」）。",
           "subject_invalid": "主体类型 {subject} 不受支持；可选：{choices}。",
           "purpose_invalid": "用途 {purpose} 不受支持；可选：{choices}。"
@@ -19986,6 +19987,7 @@
             "failure.reason.import_output_invalid": "Cannot import: the converted model did not pass the platform's static model check. No model was created; please choose another file.",
             "failure.reason.import_unavailable": "Local import is temporarily unavailable. Please try again later.",
             "failure.reason.adapter_unavailable": "The service for this model is currently unavailable, so the task did not finish. Please contact an administrator or choose another model.",
+            "failure.reason.canceled_by_user": "This task was stopped at your request.",
             "task.notice.import_ignored_motion": "Skeletons and animations were ignored; the model was imported as a static model in the pose stored in the file.",
             "task.notice.import_ignored_features": "Cameras, lights, morph targets and other content that is not part of a static model were ignored.",
             "task.notice.import_simplified_appearance": "Some materials or textures used features that cannot be kept and were simplified to base color and texture.",

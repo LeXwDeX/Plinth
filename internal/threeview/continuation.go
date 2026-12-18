@@ -173,12 +173,10 @@ func (s *Service) ContinueWith(ctx context.Context, owner, session, runID, taskI
 
 // ContinueWithin is ContinueWith inside the turn's generation checkpoint
 // (#693): remaining is how many more views the continuation may submit before
-// the checkpoint, or negative for no bound. A bounded continuation of the auto
-// or approve mode never pauses a group because a view stayed inconsistent: it
-// keeps redrawing that view until the checkpoint, where it stops before
-// submitting (ReasonGenerationCheckpoint). Without a bound, and always in the
-// strict mode's consent (#808), a redraw stays within
-// consistency.max_attempts_per_view.
+// the checkpoint, or negative for no bound. At the checkpoint it stops before
+// submitting (ReasonGenerationCheckpoint). In every approval mode, bounded or
+// not, a redraw of a view the consistency check rejected stays within
+// consistency.max_attempts_per_view (#808, #1242).
 func (s *Service) ContinueWithin(ctx context.Context, owner, session, runID, taskID, turnID string,
 	includeRight bool, remaining int,
 ) (ContinuationResult, error) {
@@ -498,9 +496,13 @@ func projectAfter(ctx context.Context, s *Service, owner generation.OwnerID, run
 	return projectOrEmpty(ctx, s, fallback)
 }
 
-// continueRejected redraws a rejected view. Without a bound (remaining < 0)
-// it stops at consistency.max_attempts_per_view; a bounded continuation
-// redraws until the turn's generation checkpoint instead (#693).
+// continueRejected redraws a rejected view. Every approval mode stops at
+// consistency.max_attempts_per_view (#1242): each redraw is a paid generation
+// the person did not ask for, and a view the check keeps refusing (a flat
+// subject's thin side) would otherwise be redrawn until the turn's generation
+// checkpoint. Past the limit the view waits on the card with
+// consistency_retries_exhausted for one click on 「重试」 or a replacement. The
+// checkpoint (remaining == 0) still bounds the whole turn.
 func (s *Service) continueRejected(ctx context.Context, run skillrun.Run, step skillrun.Step,
 	result ContinuationResult, turnID string, remaining int,
 ) (ContinuationResult, error) {
@@ -530,23 +532,18 @@ func (s *Service) continueRejected(ctx context.Context, run skillrun.Run, step s
 		result.Group, _ = s.project(ctx, run)
 		return result, nil
 	}
-	// The strict mode's consent is one person's approval of the group, so a
-	// redraw it carries stays within max_attempts_per_view whatever the turn's
-	// checkpoint allows: the worst spend is the number of views times that
-	// limit, and past it the view waits on the card for one click (#808).
-	strict := basis == executiongrant.ContinuationConsent
+	// The worst spend of the redraws is the number of views times
+	// max_attempts_per_view, whatever the approval mode or the turn's
+	// checkpoint allows (#808, #1242).
 	switch {
 	case remaining == 0:
 		result.Paused, result.Reason = true, ReasonGenerationCheckpoint
 		result.Group, _ = s.project(ctx, run)
 		return result, nil
-	case (remaining < 0 || strict) && step.Attempt+1 >= maximum:
+	case step.Attempt+1 >= maximum:
 		result.Paused, result.Reason = true, ReasonConsistencyExhausted
 		result.Group, _ = s.project(ctx, run)
 		return result, nil
-	case remaining > 0 && !strict:
-		// No attempt limit here: the checkpoint bounds the redraws.
-		result.MaximumAttempts = 0
 	}
 	// The person's own 「重试」 on the card restarts this same view under its
 	// guard, so the redraw takes the guard too (#978) and reads the step again:

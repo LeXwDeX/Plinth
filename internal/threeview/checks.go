@@ -4,6 +4,7 @@ import (
 	"context"
 	"fmt"
 	"io"
+	"slices"
 	"strings"
 
 	"github.com/LeXwDeX/Plinth/internal/catalog"
@@ -51,7 +52,8 @@ type viewCheck struct {
 // pale subject the check accepts can still read differently at the gate. A
 // later view is compared with the accepted front view (geometry, then dominant
 // colours and detached parts), and with the view opposite to it when that one
-// is already accepted (mirrored silhouettes).
+// is already accepted (mirrored silhouettes). The subject share is compared
+// only on the views consistency.subject_size_views names (#1242).
 func (s *Service) viewChecks(ctx context.Context, owner generation.OwnerID, run skillrun.Run,
 	step skillrun.Step,
 ) ([]viewCheck, error) {
@@ -77,8 +79,15 @@ func (s *Service) viewChecks(ctx context.Context, owner generation.OwnerID, run 
 		return nil, err
 	}
 	compared, against := byOneRule(reference, candidate)
+	// The subject share is compared only on the views the Schema declares to
+	// show the front's outline (#1242): a side view of a flat subject is a thin
+	// strip, and no redraw changes that.
+	subjectDelta := 0.0
+	if slices.Contains(consistency.SubjectSizeViews, step.Spec.Key) {
+		subjectDelta = consistency.MaxSubjectRatioDelta
+	}
 	checks := wrapChecks(imageinspect.Compare(compared.report, against.report, imageinspect.Consistency{
-		MaxSubjectRatioDelta: consistency.MaxSubjectRatioDelta,
+		MaxSubjectRatioDelta: subjectDelta,
 		MaxBackgroundSpread:  consistency.MaxBackgroundSpread,
 		MaxBBoxHeightDelta:   consistency.MaxBBoxHeightDelta,
 	}), "")

@@ -1031,14 +1031,7 @@ func (e *Executor) continueThreeView(ctx context.Context, command chat.ToolComma
 			}
 		}
 		content := ""
-		if result.Retried && result.MaximumAttempts == 0 {
-			// A bounded continuation redraws until the turn's checkpoint (#693).
-			content = strings.NewReplacer(
-				"{view}", e.threeViewSlotLabel(result, result.View),
-				"{attempt}", strconv.Itoa(result.Attempt),
-				"{reasons}", result.FailedReasons,
-			).Replace(messages.ConsistencyRedraw)
-		} else if result.Retried {
+		if result.Retried {
 			content = strings.NewReplacer(
 				"{view}", e.threeViewSlotLabel(result, result.View),
 				"{attempt}", strconv.Itoa(result.Attempt),

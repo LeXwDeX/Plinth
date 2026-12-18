@@ -8,7 +8,6 @@ import (
 	"github.com/LeXwDeX/Plinth/internal/catalog"
 	"github.com/LeXwDeX/Plinth/internal/chat"
 	"github.com/LeXwDeX/Plinth/internal/chat/agenttools"
-	"github.com/LeXwDeX/Plinth/internal/generation"
 	"github.com/LeXwDeX/Plinth/internal/skillrun"
 	"github.com/LeXwDeX/Plinth/internal/threeview"
 )
@@ -61,10 +60,11 @@ func TestContinuationWaitsForAViewThePersonStarted(t *testing.T) {
 	}
 }
 
-// #693: a bounded continuation (auto mode) keeps redrawing an inconsistent
-// view past consistency.max_attempts_per_view and stops only at the turn's
-// generation checkpoint, before it prepares or submits anything.
-func TestBoundedContinuationRedrawsUntilTheCheckpoint(t *testing.T) {
+// #693, #1242: a bounded continuation (auto mode) redraws an inconsistent
+// view only within consistency.max_attempts_per_view, as every approval mode
+// does: with checkpoint room left it stops at the limit, not at the turn's
+// generation checkpoint, and the view waits on the card.
+func TestBoundedContinuationStopsAtTheAttemptLimit(t *testing.T) {
 	f := newContinuationFixtureWithMode(t, false, "auto")
 	ctx := context.Background()
 	task := f.startFrontByPolicy(t)
@@ -78,20 +78,48 @@ func TestBoundedContinuationRedrawsUntilTheCheckpoint(t *testing.T) {
 	if err != nil || result.View != "back" || result.TaskID == "" {
 		t.Fatalf("back: %+v err=%v", result, err)
 	}
-	// Three inconsistent back views in a row: the unbounded continuation
-	// pauses after the second (TestRejectedViewIsRedrawnAloneWithinTheAttemptLimit).
-	for attempt := 1; attempt <= 3; attempt++ {
-		asset := "asset-back-" + string(rune('0'+attempt))
-		f.finish(t, result.TaskID, asset)
-		f.assets.bad[generation.AssetID(asset)] = continuationPicture(t, 64, 64, 28, 20, 8)
-		result, err = f.views.ContinueWithin(ctx, "owner-a", "session-a", f.run.ID, result.TaskID, "turn-a", false, 10)
-		if err != nil || result.Paused || !result.Retried || result.Attempt != attempt || result.TaskID == "" ||
-			result.MaximumAttempts != 0 || result.FailedReasons == "" {
-			t.Fatalf("redraw %d: %+v err=%v", attempt, result, err)
-		}
+	f.finish(t, result.TaskID, "asset-back-1")
+	f.assets.bad["asset-back-1"] = continuationPicture(t, 64, 64, 28, 20, 8)
+	result, err = f.views.ContinueWithin(ctx, "owner-a", "session-a", f.run.ID, result.TaskID, "turn-a", false, 10)
+	if err != nil || result.Paused || !result.Retried || result.Attempt != 1 || result.TaskID == "" ||
+		result.MaximumAttempts != 2 || result.FailedReasons == "" {
+		t.Fatalf("redraw: %+v err=%v", result, err)
 	}
-	f.finish(t, result.TaskID, "asset-back-9")
-	f.assets.bad["asset-back-9"] = continuationPicture(t, 64, 64, 28, 20, 8)
+	f.finish(t, result.TaskID, "asset-back-2")
+	f.assets.bad["asset-back-2"] = continuationPicture(t, 64, 64, 28, 20, 8)
+	prepares, submits := f.gateway.prepares, f.gateway.submits
+	result, err = f.views.ContinueWithin(ctx, "owner-a", "session-a", f.run.ID, result.TaskID, "turn-a", false, 10)
+	if err != nil || !result.Paused || result.Reason != threeview.ReasonConsistencyExhausted || result.TaskID != "" {
+		t.Fatalf("at the attempt limit with checkpoint room left: %+v err=%v", result, err)
+	}
+	if f.gateway.prepares != prepares || f.gateway.submits != submits {
+		t.Fatalf("the attempt limit prepared or submitted: prepares %d->%d submits %d->%d",
+			prepares, f.gateway.prepares, submits, f.gateway.submits)
+	}
+	if back := f.step(t, "back"); back.Review != skillrun.Rejected || back.Attempt != 1 {
+		t.Fatalf("back at the attempt limit = %+v", back)
+	}
+}
+
+// #693: the turn's generation checkpoint stays the bound on the whole round:
+// a rejected view with redraws left still stops there before it prepares or
+// submits anything.
+func TestBoundedContinuationStopsAtTheCheckpoint(t *testing.T) {
+	f := newContinuationFixtureWithMode(t, false, "auto")
+	ctx := context.Background()
+	task := f.startFrontByPolicy(t)
+	f.finish(t, task, "asset-front")
+	result, err := f.views.ContinueWithin(ctx, "owner-a", "session-a", f.run.ID, task, "turn-a", false, 10)
+	if err != nil || result.View != "left" || result.TaskID == "" {
+		t.Fatalf("left: %+v err=%v", result, err)
+	}
+	f.finish(t, result.TaskID, "asset-left")
+	result, err = f.views.ContinueWithin(ctx, "owner-a", "session-a", f.run.ID, result.TaskID, "turn-a", false, 10)
+	if err != nil || result.View != "back" || result.TaskID == "" {
+		t.Fatalf("back: %+v err=%v", result, err)
+	}
+	f.finish(t, result.TaskID, "asset-back-1")
+	f.assets.bad["asset-back-1"] = continuationPicture(t, 64, 64, 28, 20, 8)
 	prepares, submits := f.gateway.prepares, f.gateway.submits
 	result, err = f.views.ContinueWithin(ctx, "owner-a", "session-a", f.run.ID, result.TaskID, "turn-a", false, 0)
 	if err != nil || !result.Paused || result.Reason != threeview.ReasonGenerationCheckpoint || result.TaskID != "" {
@@ -101,7 +129,7 @@ func TestBoundedContinuationRedrawsUntilTheCheckpoint(t *testing.T) {
 		t.Fatalf("the checkpoint prepared or submitted: prepares %d->%d submits %d->%d",
 			prepares, f.gateway.prepares, submits, f.gateway.submits)
 	}
-	if back := f.step(t, "back"); back.Review != skillrun.Rejected || back.Attempt != 3 {
+	if back := f.step(t, "back"); back.Review != skillrun.Rejected || back.Attempt != 0 {
 		t.Fatalf("back at the checkpoint = %+v", back)
 	}
 }

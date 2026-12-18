@@ -89,12 +89,15 @@ func TestServiceAndHomePresentationComeFromProductSchema(t *testing.T) {
 
 func TestTaskFailureTextIsProjectedFromProductSchema(t *testing.T) {
 	t.Parallel()
-	const configuredText = "configured rejected task text"
+	// The person's own cancellation reads its reason text (#1242); the class
+	// text still comes from the same Schema table.
+	const configuredText = "configured canceled task text"
 	module, handler, _ := newHTTPHarnessWithApplication(
 		t,
 		nil,
 		func(application *catalog.ApplicationSchema) {
-			application.Content.Messages["failure.rejected"] = configuredText
+			application.Content.Messages["failure.rejected"] = "configured rejected task text"
+			application.Content.Messages[generation.FailureReasonCanceledByUser] = configuredText
 		},
 	)
 	accepted, err := submitHarnessTask(t, module, context.Background(), generation.SubmitCommand{

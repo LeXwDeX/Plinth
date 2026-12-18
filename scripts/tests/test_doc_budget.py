@@ -53,14 +53,16 @@ GRANDFATHERED = {
     "docs/product.md": (350937, 3238, 74),
     "docs/dev-acceptance-rules.md": (40960, 548, 1),
     "docs/fake-upstream-policy.md": (40960, 930, 2),
-    "docs/deployment.md": (161049, 1752, 39),
+    # +798 bytes: the upgrade note of #1242 (a retired Catalog key, a new optional key and a new message).
+    "docs/deployment.md": (161847, 1752, 39),
     # +3568 bytes: the section 本机轻量钩子 (#1232), written before this budget landed; its detail rules
     # are left to scripts/check-commit-message.py and no line of it is over LINE_CHARS.
     "dev_test.md": (157698, 3534, 38),
     "dev_ops.md": (40960, 2545, 5),
     "docs/architecture/00-overview-notes.md": (130512, 3219, 49),
     "docs/architecture/01-global-structure.md": (40960, 4047, 9),
-    "docs/architecture/03-backend-modules.md": (373493, 3488, 138),
+    # +490 bytes: the failure reason of a person's own cancellation (#1242), an execution contract change.
+    "docs/architecture/03-backend-modules.md": (373983, 3488, 138),
     "docs/architecture/04-frontend.md": (206755, 9008, 56),
     "docs/architecture/05-schema-constants.md": (43754, 3172, 10),
     "docs/architecture/07-generation-processing.md": (986936, 7270, 385),

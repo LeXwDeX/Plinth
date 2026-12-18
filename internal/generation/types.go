@@ -121,6 +121,10 @@ const (
 // Task whose Offering's adapter is not registered (#1169).
 const FailureReasonAdapterUnavailable = schema.FailureReasonAdapterUnavailable
 
+// FailureReasonCanceledByUser is the Schema message key of the reason of a
+// Task the person stopped (#1242).
+const FailureReasonCanceledByUser = schema.FailureReasonCanceledByUser
+
 type Failure struct {
 	Class      FailureClass `json:"class"`
 	Retryable  bool         `json:"retryable"`
