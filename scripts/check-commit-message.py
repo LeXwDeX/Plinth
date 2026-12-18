@@ -7,8 +7,14 @@ Called by the light commit-msg hook block
 (scripts/install-local-verification-hook.py --light commit-msg); the rules are
 docs/git-delivery.md「提交与推送」.
 
-Judged text: everything above the scissors line (the diff that `git commit -v`
-appends below it is never judged). The todo lines of git's rebase status comment
+Judged text: the trailer is judged above the scissors line only. Closing keywords are
+also searched below it, because git keeps that text in the commit when the message is
+given with -m or -F (default cleanup, also with commit.cleanup=scissors); only the diff
+`git commit -v` appends is skipped, recognised by its layout: the scissors line, then
+only comment lines (git's note not to touch the line above, in the user's language),
+then a line starting with "diff --git ". `git commit -v -m` does drop the text below
+the scissors line, but the hook cannot tell it from -m alone, so a closing keyword there
+is rejected too. The todo lines of git's rebase status comment
 (done and next commands, with the old subjects) are skipped too. The comment prefix is this repository's
 core.commentString / core.commentChar, "#" when unset. Comment lines do not count for
 the trailer, but they are searched for closing keywords too: a message given with -m
@@ -80,6 +86,19 @@ def above_scissors(text, comment="#"):
     return lines
 
 
+def below_scissors(text, comment="#"):
+    """The lines below the first scissors line, trailing spaces removed, without the diff git commit -v appends."""
+    lines = [line.rstrip() for line in text.splitlines()]
+    try:
+        lines = lines[lines.index(comment + SCISSORS) + 1:]
+    except ValueError:
+        return []
+    for index, line in enumerate(lines):
+        if not line.startswith(comment):
+            return lines[:index] if line.startswith("diff --git ") else lines
+    return lines
+
+
 def judged_lines(text, comment="#"):
     """The lines that count: no comment lines, nothing from the scissors line on, no outer blank lines."""
     lines = [line for line in above_scissors(text, comment) if not line.startswith(comment)]
@@ -111,6 +130,8 @@ def problems_for(text, comment):
     lines = judged_lines(text, comment)
     comments = [line for line in above_scissors(text, comment)
                 if line.startswith(comment) and not REBASE_TODO.match(line[len(comment):])]
+    comments += [line for line in below_scissors(text, comment)
+                 if not (line.startswith(comment) and REBASE_TODO.match(line[len(comment):]))]
     # Autosquash keeps the text below an amend! or squash! subject, and git rebase does
     # not run this hook on the commit it folds that text into: judge it here.
     while lines and lines[0].startswith("amend! "):

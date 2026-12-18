@@ -203,6 +203,28 @@ class CleanupTests(unittest.TestCase):
         self.assertEqual(found[0], NO_TRAILER)
         self.assertTrue(found[1].startswith('closing keyword "Fixes #12"'), found)
 
+    def test_text_below_a_scissors_line_typed_with_m_is_searched(self):
+        # git commit -m/-F keeps the scissors line and what follows it in the commit.
+        scissors = "# ------------------------ >8 ------------------------\n"
+        for tail in ("Fixes #13\n", "# Fixes #13\n",
+                     "# Do not modify or remove the line above.\nFixes #13\ndiff --git a/x b/x\n",
+                     "Notes.\ndiff --git a/x b/x\n+Fixes #13\n"):
+            with self.subTest(tail):
+                found = check.problems(message("feat: add a hook") + scissors + tail)
+                self.assertEqual(len(found), 1, found)
+                self.assertTrue(found[0].startswith('closing keyword "'), found)
+                self.assertIn("#13", found[0])
+        # The trailer is still judged above the scissors line.
+        self.assertEqual(check.problems(message("feat: add a hook") + scissors + "Notes.\n"), [])
+
+    def test_verbose_diff_after_a_localized_note_is_skipped(self):
+        # git words its note in the user's language; only the layout counts: comments, then the diff.
+        tail = VERBOSE_TAIL.replace("# Do not modify or remove the line above.\n# Everything below it will be ignored.\n",
+                                    "# 不要改动或删除上面的一行。\n# 其下所有内容都将被忽略。\n")
+        self.assertEqual(check.problems(message("feat: add a hook") + tail), [])
+        self.assertEqual(check.below_scissors(message("feat: add a hook") + tail),
+                         ["# 不要改动或删除上面的一行。", "# 其下所有内容都将被忽略。"])
+
     def test_only_comments_is_an_empty_message(self):
         for text in ("", "\n\n", "# Please enter the commit message\n#\n", VERBOSE_TAIL):
             with self.subTest(text[:20]):
@@ -211,7 +233,7 @@ class CleanupTests(unittest.TestCase):
     def test_auto_comment_prefix_tries_each_prefix_git_may_pick(self):
         # A "#tag" line made git pick ";"; the template comments and the verbose diff use it.
         text = ("feat: add a hook\n\n#tag\n\nIssue: #5\n; Please enter the commit message\n"
-                "; ------------------------ >8 ------------------------\n+Fixes #9\n")
+                "; ------------------------ >8 ------------------------\ndiff --git a/x b/x\n+Fixes #9\n")
         self.assertEqual(len(check.problems(text)), 2)
         self.assertEqual(check.problems(text, "auto"), [])
         self.assertEqual(check.problems(message("feat: add a hook") + "# a comment\n", "auto"), [])
@@ -223,7 +245,7 @@ class CleanupTests(unittest.TestCase):
 
     def test_other_comment_prefix(self):
         text = ("feat: add a hook\n\n#12 is the tracking issue.\n\nIssue: #12\n; a comment\n"
-                "; ------------------------ >8 ------------------------\ndiff\n+Closes #13\n")
+                "; ------------------------ >8 ------------------------\ndiff --git a/x b/x\n+Closes #13\n")
         self.assertEqual(check.judged_lines(text, ";"),
                          ["feat: add a hook", "", "#12 is the tracking issue.", "", "Issue: #12"])
         self.assertEqual(check.problems(text, ";"), [])

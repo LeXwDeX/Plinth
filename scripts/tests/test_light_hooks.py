@@ -565,6 +565,18 @@ class RealCommitTests(Workspace):
         self.assertIn("\n# ------------------------ >8 ------------------------\n", seen)
         self.assertIn("\n+Fixes #12\n+Issue: #9\n", seen)
 
+    def test_text_below_a_scissors_line_given_with_m_is_searched(self):
+        # git keeps it in the commit: without the hook this commit would close #13 on merge.
+        before = self.head()
+        text = "feat: add a hook\n\nIssue: #12\n# ------------------------ >8 ------------------------\nFixes #13"
+        result = self.commit("--allow-empty", "-m", text)
+        self.assertNotEqual(result.returncode, 0)
+        self.assertIn('[commit-msg] rejected: closing keyword "Fixes #13"', result.stderr)
+        self.assertEqual(self.head(), before)
+        result = self.commit("--allow-empty", "-m", text.replace("Fixes", "Refs"))
+        self.assertEqual(result.returncode, 0, result.stderr)
+        self.assertIn("\nRefs #13", git(self.work, self.env, "log", "-1", "--format=%B"))
+
     def test_merge_and_autosquash_commits_are_let_through(self):
         git(self.work, self.env, "checkout", "-q", "-b", "topic")
         self.assertEqual(self.commit("--allow-empty", "-m", "feat: topic work", "-m", "Issue: #12").returncode, 0)
