@@ -50,7 +50,7 @@ Plinth 是开源的多模型创作平台：Go 后端（`cmd/`、`internal/`）�
 
 完整规则与「真实与 fake 速查」表见 `docs/fake-upstream-policy.md`，要点：
 
-- **脚本默认 fake**：涉及上游的脚本默认连 fake；真实开关必须成对，带开关的脚本入口须调用守卫 `scripts/smoke/live_guard.py`。
+- **脚本默认 fake**：涉及上游的脚本默认连 fake；真实开关必须成对；新增或修改带真实开关的脚本入口须调用守卫 `scripts/smoke/live_guard.py` 拒绝未经声明的 3D 真实模式。
 - **3D 必须 fake（拦截）**：任何环境的 3D 只用 fake，`--live-upstream` 形态下也不得发起 3D 步骤；发现指向未经声明的真实 3D 上游，停下改回 fake 并说明；委派子 agent 时 brief 写明 3D 只用 fake。
 - **真实调用须先问**：须当次同意（只有 `dev-test` 的 2D 例外无需逐次同意），发起前说明目的、Provider、次数与预计费用；历史授权、本文其他条款或记忆中的常设授权都不能替代。
 - **fake 不全：一个 API 只走一次**：确需真实调用时 Issue 正文须有「真实调用」小节（没写视为不允许），同一 API 只一次、失败也不重放，声明允许不等于免问，调用后立即回灌 fake。
