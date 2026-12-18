@@ -96,7 +96,7 @@ BASH_SHEBANGS = ("#!/usr/bin/env bash\n", "#!/bin/bash\n")
 # Installed hooks carry these bytes: a reworded block must keep its old text recognized.
 LIGHT = {
     "pre-push": '''# >>> artai-light-pre-push:v1:start >>>
-# Light check, no local gates: scripts/check-public-tree.sh on every pushed tip.
+# Light check, no local gates: scripts/check-public-tree.sh on every pushed tip (not on the commits below it).
 artai_light_push_input=$(mktemp "${TMPDIR:-/tmp}/artai-light-pre-push.XXXXXX") || exit 1
 cat > "$artai_light_push_input" || { rm -f "$artai_light_push_input"; exit 1; }
 # Keep a separate open descriptor for the rest of this hook.
@@ -115,7 +115,7 @@ exec < "$artai_light_push_input"
       case "$artai_light_seen" in *" $artai_light_tip "*) continue ;; esac
       artai_light_seen="$artai_light_seen$artai_light_tip "
       bash scripts/check-public-tree.sh "$artai_light_tip" < /dev/null || {
-        echo "[pre-push] public tree check failed for $artai_light_tip; fix what it reports above, commit, then push again" >&2
+        echo "[pre-push] public tree check failed for $artai_light_tip; only the pushed tips are checked, so take what it reports above out of the unpushed commits themselves (amend or rebase them: a follow-up commit would still publish the earlier one), then push again" >&2
         exit 1
       }
     done < "$artai_light_push_input"

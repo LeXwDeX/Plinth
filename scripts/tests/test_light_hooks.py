@@ -108,7 +108,7 @@ class BlockTextTests(unittest.TestCase):
     def test_block_text_is_pinned(self):
         # Installed hooks carry these bytes. Before changing a block, keep its old text
         # recognized (the way PREVIOUS_BLOCK is for the gate block), then update the digest.
-        digests = {"pre-push": "b8a7a2b97d5549ee47fc6978a94ff6ba0be6e343050e82d9ae5adea0c0a15519", "commit-msg": "95e3062266abbbac49fc21f0e0969dc0c1823363f9dd894d4bcf26bc058dfac7"}
+        digests = {"pre-push": "a611a7c301fca594bf94841b6d1d590678007568b4199b37a50731172dc6b176", "commit-msg": "95e3062266abbbac49fc21f0e0969dc0c1823363f9dd894d4bcf26bc058dfac7"}
         for name, block in hook.LIGHT.items():
             with self.subTest(name):
                 self.assertEqual(hashlib.sha256(block.encode()).hexdigest(), digests[name],
@@ -341,7 +341,9 @@ class PrePushRunTests(Workspace):
         result = self.run_hook(data, FAIL_TIPS=TIP_B)
         self.assertEqual(result.returncode, 1)
         self.assertEqual(self.events(), [TIP_A, TIP_B])
-        self.assertIn(f"[pre-push] public tree check failed for {TIP_B}; fix what it reports above", result.stderr)
+        self.assertIn(f"[pre-push] public tree check failed for {TIP_B}; only the pushed tips are checked", result.stderr)
+        # A follow-up commit would clean the tip and still publish the earlier commit.
+        self.assertIn("amend or rebase them", result.stderr)
         self.assertFalse((self.root / "tail-input").exists())
         self.assertEqual(list(self.scratch.iterdir()), [])
 

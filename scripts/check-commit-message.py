@@ -15,19 +15,30 @@ A message given with -m or -F keeps such lines in the commit; they are still not
 Let through without judging:
   * an empty message (git aborts that commit itself);
   * a merge message git generates (the subject starts with "Merge ");
-  * fixup!, squash! and amend! commits (autosquash folds them into another commit).
+  * a fixup! commit (autosquash drops its message).
+Judged by the text autosquash keeps, because git rebase does not run this hook on
+the commit it folds that text into:
+  * an amend! commit: the text below its subject replaces the target's message, so
+    it is judged as a whole message (trailer and closing keywords);
+  * a squash! commit: the text below its subject is appended to the target's
+    message, so it may hold no closing keyword; it needs no trailer of its own.
 A revert is an ordinary commit and needs the trailer.
+
+Reach: git runs the commit-msg hook for git commit (also --amend), git merge and
+the reword step of an interactive rebase. git revert, git cherry-pick and the
+commits a rebase picks or folds do not run it, so their messages never get here;
+amending such a commit does.
 
 Rejected, one line per reason on stderr:
   * no trailer: a line that is exactly `Issue: #N` must follow the subject, and only
     blank lines, other `Key: value` trailers or the line `git cherry-pick -x` appends
     may come after it;
   * a GitHub closing keyword (close, closes, closed, fix, fixes, fixed, resolve,
-    resolves, resolved; any case; optional colon) followed by `#N`, `owner/repo#N`
-    or an issue or pull request URL: merged into the default branch it closes that
-    issue. The Conventional Commits prefixes `fix:` and `fix(scope):` are fine, but
-    a subject written as `fix: #N ...` is rejected because GitHub reads it as the
-    keyword.
+    resolves, resolved; any case; optional colon) followed by `#N`, `GH-N`,
+    `owner/repo#N` or an issue or pull request URL: merged into the default branch
+    it closes that issue. The Conventional Commits prefixes `fix:` and
+    `fix(scope):` are fine, but a subject written as `fix: #N ...` is rejected
+    because GitHub reads it as the keyword.
 
 Exit 0 accepted, 1 rejected, 2 usage or unreadable file.
 """
@@ -36,13 +47,13 @@ import subprocess
 import sys
 
 SCISSORS = " ------------------------ >8 ------------------------"
-UNJUDGED_SUBJECTS = ("Merge ", "fixup! ", "squash! ", "amend! ")
+UNJUDGED_SUBJECTS = ("Merge ", "fixup! ")
 ISSUE_TRAILER = re.compile(r"Issue: #[1-9][0-9]*")
 ANY_TRAILER = re.compile(r"[A-Za-z0-9-]+: \S.*|\(cherry picked from commit [0-9a-f]+\)")
 # A keyword glued to a longer word ("prefix", "hotfix") is not one; the reference is group 1.
 CLOSING = re.compile(
     r"(?<![A-Za-z0-9_])(?:close[sd]?|fix(?:e[sd])?|resolve[sd]?):?[ \t]+"
-    r"(#[0-9]+|[A-Za-z0-9_.-]+/[A-Za-z0-9_.-]+#[0-9]+"
+    r"(#[0-9]+|GH-[0-9]+|[A-Za-z0-9_.-]+/[A-Za-z0-9_.-]+#[0-9]+"
     r"|https?://(?:www\.)?github\.com/[A-Za-z0-9_.-]+/[A-Za-z0-9_.-]+/(?:issues|pull)/[0-9]+)",
     re.IGNORECASE)
 
@@ -63,15 +74,31 @@ def judged_lines(text, comment="#"):
     return lines
 
 
+def below_subject(lines):
+    """The judged lines under the first one, without leading blank lines."""
+    lines = lines[1:]
+    while lines and not lines[0]:
+        del lines[0]
+    return lines
+
+
 def problems(text, comment="#"):
     """Reasons to reject this message; empty when it is accepted or let through."""
     lines = judged_lines(text, comment)
+    # Autosquash keeps the text below an amend! or squash! subject, and git rebase does
+    # not run this hook on the commit it folds that text into: judge it here.
+    while lines and lines[0].startswith("amend! "):
+        lines = below_subject(lines)
     if not lines or lines[0].startswith(UNJUDGED_SUBJECTS):
         return []
     found = []
-    last = max((index for index, line in enumerate(lines) if index and ISSUE_TRAILER.fullmatch(line)), default=None)
-    if last is None or not all(not line or ANY_TRAILER.fullmatch(line) for line in lines[last + 1:]):
-        found.append('no "Issue: #N" trailer at the end; add a last line "Issue: #N" with the issue number')
+    if lines[0].startswith("squash! "):
+        lines = below_subject(lines)
+    else:
+        last = max((index for index, line in enumerate(lines) if index and ISSUE_TRAILER.fullmatch(line)),
+                   default=None)
+        if last is None or not all(not line or ANY_TRAILER.fullmatch(line) for line in lines[last + 1:]):
+            found.append('no "Issue: #N" trailer at the end; add a last line "Issue: #N" with the issue number')
     seen = set()
     for match in CLOSING.finditer("\n".join(lines)):
         if match.group(0) not in seen:

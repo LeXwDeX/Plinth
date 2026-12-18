@@ -13,7 +13,7 @@ check = importlib.util.module_from_spec(SPEC)
 SPEC.loader.exec_module(check)
 
 KEYWORDS = ("close", "closes", "closed", "fix", "fixes", "fixed", "resolve", "resolves", "resolved")
-REFERENCES = ("#12", "owner/repo#12", "https://github.com/owner/repo/issues/12",
+REFERENCES = ("#12", "GH-12", "owner/repo#12", "https://github.com/owner/repo/issues/12",
               "https://github.com/owner/repo/pull/12")
 TRAILER = "Issue: #1232"
 NO_TRAILER = 'no "Issue: #N" trailer at the end; add a last line "Issue: #N" with the issue number'
@@ -108,6 +108,8 @@ class ClosingKeywordTests(unittest.TestCase):
             "after a hyphen": (message("feat: add a hook", "A bug-fix #12 note."), "fix #12"),
             "tab after the colon": (message("feat: add a hook", "Fixes:\t#12"), "Fixes:\t#12"),
             "several spaces": (message("feat: add a hook", "closed   #12"), "closed   #12"),
+            # GitHub links GH-N like #N; the form exists for messages where "#" starts a comment.
+            "lower-case GH- reference": (message("feat: add a hook", "closes gh-12"), "closes gh-12"),
             # GitHub reads this Conventional Commits subject as the keyword.
             "subject that starts with the issue": (message("fix: #12 the hook keeps stdin"), "fix: #12"),
             "revert of such a subject": (message('Revert "fix: #12 the hook"', "This reverts commit 0123abcd."),
@@ -150,6 +152,8 @@ class ClosingKeywordTests(unittest.TestCase):
             "feat: resolve https://example.invalid/owner/repo/issues/12",
             "feat: close https://github.com/owner/repo/tree/12",
             "feat: fix #abc",
+            "feat: fix GH-abc",
+            "feat: fixes GH actions cache key 12",
             "feat: Refs #12",
         ]
         for text in fine:
@@ -199,13 +203,35 @@ class LetThroughTests(unittest.TestCase):
             "Merge tag 'v1.9.14'\n",
             "Merge branch 'topic'\n\nCloses #12\n",
             "fixup! feat: add a hook\n",
-            "squash! feat: add a hook\n\nextra notes, fixes #12\n",
-            "amend! feat: add a hook\n\nfeat: add a better hook\n",
+            "fixup! feat: add a hook\n\nnotes autosquash drops, fixes #12\n",
             "# a comment first\n\nfixup! feat: add a hook\n",
         ]
         for text in let_through:
             with self.subTest(text.splitlines()[0]):
                 self.assertEqual(check.problems(text), [])
+
+    def test_amend_body_is_judged_as_the_message_that_replaces_the_target(self):
+        # git rebase --autosquash keeps this body and does not run commit-msg again.
+        subject = "amend! feat: add a hook\n\n"
+        self.assertEqual(check.problems(subject + "feat: add a better hook\n\n" + TRAILER + "\n"), [])
+        self.assertEqual(check.problems(subject + "amend! feat: add a hook\n\nfeat: better\n\n" + TRAILER + "\n"), [])
+        self.assertEqual(check.problems(subject + "feat: add a better hook\n"), [NO_TRAILER])
+        self.assertEqual(check.problems(subject + TRAILER + "\n"), [NO_TRAILER])
+        found = check.problems(subject + "feat: add a better hook\n\nFixes #12\n\n" + TRAILER + "\n")
+        self.assertEqual(len(found), 1)
+        self.assertIn('closing keyword "Fixes #12"', found[0])
+        # No body: git aborts that commit itself.
+        self.assertEqual(check.problems("amend! feat: add a hook\n"), [])
+
+    def test_squash_body_may_not_hold_a_closing_keyword(self):
+        # Autosquash appends this body to the target's message, which has the trailer.
+        for text in ("squash! feat: add a hook\n", "squash! feat: add a hook\n\nextra notes for #12\n",
+                     "squash! fix: #12 take the hook out\n\nextra notes\n"):
+            with self.subTest(text):
+                self.assertEqual(check.problems(text), [])
+        found = check.problems("squash! feat: add a hook\n\nextra notes, fixes #12\n")
+        self.assertEqual(len(found), 1)
+        self.assertIn('closing keyword "fixes #12"', found[0])
 
     def test_revert_and_lookalike_subjects_are_ordinary_commits(self):
         ordinary = [
