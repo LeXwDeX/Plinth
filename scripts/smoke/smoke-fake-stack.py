@@ -8239,8 +8239,6 @@ def scenario_concept_candidates(api, offerings, work):
         {"prompt": "stylized cartoon forest guardian concept art, refined full body",
          "reference_handles": ["@img2"]}, ensure_ascii=False, separators=(",", ":")) + "]]"
     before = {(task.get("id") or task.get("task_id")) for task in session_tasks(api, session)}
-    # The card is pending before the drawing turn ends, so the answer can meet
-    # 409 turn-active; _send_chat retries it within its window (#1244).
     status, _ = _send_chat(api, session, {
         "content": "沿着卡通方向继续 " + continuation,
         "choiceAnswer": {"choice_id": card["id"], "option_id": chosen["id"]},
