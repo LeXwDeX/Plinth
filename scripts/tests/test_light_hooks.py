@@ -108,7 +108,7 @@ class BlockTextTests(unittest.TestCase):
     def test_block_text_is_pinned(self):
         # Installed hooks carry these bytes. Before changing a block, keep its old text
         # recognized (the way PREVIOUS_BLOCK is for the gate block), then update the digest.
-        digests = {"pre-push": "a611a7c301fca594bf94841b6d1d590678007568b4199b37a50731172dc6b176", "commit-msg": "95e3062266abbbac49fc21f0e0969dc0c1823363f9dd894d4bcf26bc058dfac7"}
+        digests = {"pre-push": "983c53cb568705523b4ce1801c68c7e6b07f577a900495c629a75f93194f1be5", "commit-msg": "95e3062266abbbac49fc21f0e0969dc0c1823363f9dd894d4bcf26bc058dfac7"}
         for name, block in hook.LIGHT.items():
             with self.subTest(name):
                 self.assertEqual(hashlib.sha256(block.encode()).hexdigest(), digests[name],
@@ -457,6 +457,29 @@ class RealPushTests(Workspace):
                 self.assertIn(f"[pre-push] public tree check failed for {tip}; ", output)
         self.assertEqual(self.remote_ref("refs/heads/main"), pushed)
         self.assertIsNone(self.remote_ref("refs/heads/other"))
+
+    def test_tag_on_a_tree_or_blob_is_refused_with_its_own_reason(self):
+        git(self.work, self.env, "tag", "-a", "-m", "on a commit", "v-commit")
+        tree = git(self.work, self.env, "rev-parse", "HEAD^{tree}")
+        blob = git(self.work, self.env, "rev-parse", "HEAD:README.md")
+        git(self.work, self.env, "tag", "-a", "-m", "on a tree", "v-tree", tree)
+        git(self.work, self.env, "tag", "-a", "-m", "on a blob", "v-blob", blob)
+        git(self.work, self.env, "tag", "v-light-tree", tree)
+        code, output = self.push("main", "v-commit")
+        self.assertEqual(code, 0, output)
+        self.assertIsNotNone(self.remote_ref("refs/tags/v-commit"))
+        for name in ("v-tree", "v-blob", "v-light-tree"):
+            with self.subTest(name):
+                tip = git(self.work, self.env, "rev-parse", name)
+                code, output = self.push(name)
+                self.assertNotEqual(code, 0)
+                self.assertIn(f"[pre-push] refs/tags/{name} ({tip}) does not point to a commit, "
+                              "so the public tree check cannot run", output)
+                self.assertIn("--light pre-push --uninstall --apply", output)
+                # Refused before the check script, so its confusing revision error never shows.
+                self.assertNotIn("[snapshot]", output)
+                self.assertNotIn("public tree check failed", output)
+                self.assertIsNone(self.remote_ref(f"refs/tags/{name}"))
 
     def test_delete_only_push_is_not_checked(self):
         self.assertEqual(self.push("main", "main:refs/heads/topic")[0], 0)

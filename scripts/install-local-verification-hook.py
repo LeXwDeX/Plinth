@@ -114,6 +114,12 @@ exec < "$artai_light_push_input"
       case "$artai_light_tip" in *[!0]*) ;; *) continue ;; esac
       case "$artai_light_seen" in *" $artai_light_tip "*) continue ;; esac
       artai_light_seen="$artai_light_seen$artai_light_tip "
+      # A tag on a tree or a blob has no commit, so there is no commit tree to check.
+      if git cat-file -e "$artai_light_tip" 2>/dev/null &&
+         ! git rev-parse -q --verify "$artai_light_tip^{commit}" >/dev/null; then
+        echo "[pre-push] $artai_light_ref ($artai_light_tip) does not point to a commit, so the public tree check cannot run and the push is refused; point the ref at a commit, or check that object by hand and push it with this block removed (python3 scripts/install-local-verification-hook.py --light pre-push --uninstall --apply)" >&2
+        exit 1
+      fi
       bash scripts/check-public-tree.sh "$artai_light_tip" < /dev/null || {
         echo "[pre-push] public tree check failed for $artai_light_tip; only the pushed tips are checked, so take what it reports above out of the unpushed commits themselves (amend or rebase them: a follow-up commit would still publish the earlier one), then push again" >&2
         exit 1
