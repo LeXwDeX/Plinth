@@ -7,15 +7,19 @@ Called by the light commit-msg hook block
 (scripts/install-local-verification-hook.py --light commit-msg); the rules are
 docs/git-delivery.md「提交与推送」.
 
-Judged text: the message without comment lines and without everything from the
-scissors line on (the diff that `git commit -v` appends). The comment prefix is
-this repository's core.commentString / core.commentChar, "#" when unset or "auto".
-A message given with -m or -F keeps such lines in the commit; they are still not judged.
+Judged text: everything above the scissors line (the diff that `git commit -v`
+appends below it is never judged). The comment prefix is this repository's
+core.commentString / core.commentChar, "#" when unset. Comment lines do not count for
+the trailer, but they are searched for closing keywords too: a message given with -m
+or -F, or kept with --cleanup=whitespace|verbatim, keeps them in the commit. With
+"auto" git picks the prefix from the message it prepared, which this hook cannot see,
+so each prefix git may pick is tried and the message passes when one of them passes.
 
-Let through without judging:
+No trailer needed, closing keywords still searched:
   * an empty message (git aborts that commit itself);
-  * a merge message git generates (the subject starts with "Merge ");
-  * a fixup! commit (autosquash drops its message).
+  * a merge message (the subject starts with "Merge ");
+  * a fixup! commit (autosquash drops its message; only the text below its subject
+    is searched, since the subject repeats the target's).
 Judged by the text autosquash keeps, because git rebase does not run this hook on
 the commit it folds that text into:
   * an amend! commit: the text below its subject replaces the target's message, so
@@ -47,7 +51,8 @@ import subprocess
 import sys
 
 SCISSORS = " ------------------------ >8 ------------------------"
-UNJUDGED_SUBJECTS = ("Merge ", "fixup! ")
+# core.commentChar=auto: git uses the first of these that starts no line of the message it prepared.
+AUTO_COMMENTS = tuple("#;@!$%^&|:")
 ISSUE_TRAILER = re.compile(r"Issue: #[1-9][0-9]*")
 ANY_TRAILER = re.compile(r"[A-Za-z0-9-]+: \S.*|\(cherry picked from commit [0-9a-f]+\)")
 # A keyword glued to a longer word ("prefix", "hotfix") is not one; the reference is group 1.
@@ -58,15 +63,20 @@ CLOSING = re.compile(
     re.IGNORECASE)
 
 
-def judged_lines(text, comment="#"):
-    """The lines that count: no comment lines, nothing from the scissors line on, no outer blank lines."""
+def above_scissors(text, comment="#"):
+    """The lines above the scissors line, trailing spaces removed."""
     lines = []
     for line in text.splitlines():
         line = line.rstrip()
         if line == comment + SCISSORS:
             break
-        if not line.startswith(comment):
-            lines.append(line)
+        lines.append(line)
+    return lines
+
+
+def judged_lines(text, comment="#"):
+    """The lines that count: no comment lines, nothing from the scissors line on, no outer blank lines."""
+    lines = [line for line in above_scissors(text, comment) if not line.startswith(comment)]
     while lines and not lines[-1]:
         lines.pop()
     while lines and not lines[0]:
@@ -83,24 +93,31 @@ def below_subject(lines):
 
 
 def problems(text, comment="#"):
-    """Reasons to reject this message; empty when it is accepted or let through."""
+    """Reasons to reject this message; empty when it is accepted.
+
+    comment "auto" tries every prefix git may pick and keeps the shortest list of reasons."""
+    return min((problems_for(text, prefix) for prefix in (AUTO_COMMENTS if comment == "auto" else (comment,))),
+               key=len)
+
+
+def problems_for(text, comment):
+    """Reasons to reject this message under one comment prefix."""
     lines = judged_lines(text, comment)
+    comments = [line for line in above_scissors(text, comment) if line.startswith(comment)]
     # Autosquash keeps the text below an amend! or squash! subject, and git rebase does
     # not run this hook on the commit it folds that text into: judge it here.
     while lines and lines[0].startswith("amend! "):
         lines = below_subject(lines)
-    if not lines or lines[0].startswith(UNJUDGED_SUBJECTS):
-        return []
     found = []
-    if lines[0].startswith("squash! "):
+    if lines and lines[0].startswith(("squash! ", "fixup! ")):
         lines = below_subject(lines)
-    else:
+    elif lines and not lines[0].startswith("Merge "):
         last = max((index for index, line in enumerate(lines) if index and ISSUE_TRAILER.fullmatch(line)),
                    default=None)
         if last is None or not all(not line or ANY_TRAILER.fullmatch(line) for line in lines[last + 1:]):
             found.append('no "Issue: #N" trailer at the end; add a last line "Issue: #N" with the issue number')
     seen = set()
-    for match in CLOSING.finditer("\n".join(lines)):
+    for match in CLOSING.finditer("\n".join(lines + comments)):
         if match.group(0) not in seen:
             seen.add(match.group(0))
             found.append(f'closing keyword "{match.group(0)}" closes that issue on merge; '
@@ -109,14 +126,14 @@ def problems(text, comment="#"):
 
 
 def comment_prefix():
-    """core.commentString / core.commentChar of this repository; "#" when unset, "auto" or unreadable."""
+    """core.commentString / core.commentChar of this repository: "#" when unset or unreadable, else the value ("auto" too)."""
     try:
         listed = subprocess.run(["git", "config", "--get-regexp", r"^core\.comment(char|string)$"],
                                 capture_output=True, text=True, timeout=10, check=False).stdout
     except (OSError, subprocess.SubprocessError):
         return "#"
     values = [line.partition(" ")[2] for line in listed.splitlines()]
-    return values[-1] if values and values[-1] not in ("", "auto") else "#"
+    return values[-1] if values and values[-1] else "#"
 
 
 def main(argv):

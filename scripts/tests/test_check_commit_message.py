@@ -169,7 +169,15 @@ class CleanupTests(unittest.TestCase):
                          ["feat: add a hook", "", TRAILER])
         self.assertEqual(check.problems(message("feat: add a hook") + VERBOSE_TAIL), [])
         self.assertEqual(check.problems("feat: add a hook\n\nBody.\n" + VERBOSE_TAIL), [NO_TRAILER])
-        self.assertEqual(check.problems(message("feat: add a hook") + "# Fixes #12\n#Closes #13\n"), [])
+
+    def test_closing_keyword_in_a_comment_line_is_rejected(self):
+        # git commit -m/-F (cleanup whitespace) keeps "#" lines in the commit.
+        for text in (message("feat: add a hook") + "# Fixes #12\n",
+                     "feat: add a hook\n\n# Fixes #12\n\n" + TRAILER + "\n"):
+            with self.subTest(text):
+                found = check.problems(text)
+                self.assertEqual(len(found), 1, found)
+                self.assertTrue(found[0].startswith('closing keyword "Fixes #12"'), found)
 
     def test_the_same_tail_is_rejected_once_it_counts(self):
         # Guards the test above: without a scissors line the tail does break both rules.
@@ -183,6 +191,19 @@ class CleanupTests(unittest.TestCase):
         for text in ("", "\n\n", "# Please enter the commit message\n#\n", VERBOSE_TAIL):
             with self.subTest(text[:20]):
                 self.assertEqual(check.problems(text), [])
+
+    def test_auto_comment_prefix_tries_each_prefix_git_may_pick(self):
+        # A "#tag" line made git pick ";"; the template comments and the verbose diff use it.
+        text = ("feat: add a hook\n\n#tag\n\nIssue: #5\n; Please enter the commit message\n"
+                "; ------------------------ >8 ------------------------\n+Fixes #9\n")
+        self.assertEqual(len(check.problems(text)), 2)
+        self.assertEqual(check.problems(text, "auto"), [])
+        self.assertEqual(check.problems(message("feat: add a hook") + "# a comment\n", "auto"), [])
+        # No prefix hides a missing trailer or a closing keyword in the message itself.
+        self.assertEqual(check.problems("feat: add a hook\n", "auto"), [NO_TRAILER])
+        found = check.problems(message("feat: add a hook", "Fixes #12"), "auto")
+        self.assertEqual(len(found), 1, found)
+        self.assertTrue(found[0].startswith('closing keyword "Fixes #12"'), found)
 
     def test_other_comment_prefix(self):
         text = ("feat: add a hook\n\n#12 is the tracking issue.\n\nIssue: #12\n; a comment\n"
@@ -201,14 +222,25 @@ class LetThroughTests(unittest.TestCase):
             "Merge pull request #1226 from owner/agent/1225-hook\n\nfix(scripts): repair the installer\n",
             "Merge remote-tracking branch 'origin/main'\n\n# Conflicts:\n#\tdev_test.md\n",
             "Merge tag 'v1.9.14'\n",
-            "Merge branch 'topic'\n\nCloses #12\n",
             "fixup! feat: add a hook\n",
-            "fixup! feat: add a hook\n\nnotes autosquash drops, fixes #12\n",
+            "fixup! fix: #12 take the hook out\n",
+            "fixup! feat: add a hook\n\nnotes autosquash drops, see #12\n",
             "# a comment first\n\nfixup! feat: add a hook\n",
+            "amend! feat: add a hook\n\nMerge branch 'topic'\n",
         ]
         for text in let_through:
             with self.subTest(text.splitlines()[0]):
                 self.assertEqual(check.problems(text), [])
+
+    def test_merge_and_fixup_still_may_not_hold_a_closing_keyword(self):
+        # Merged into the default branch as is, or left unsquashed, such a line closes the issue.
+        for text in ("Merge branch 'topic'\n\nCloses #12\n",
+                     "fixup! feat: add a hook\n\nnotes autosquash drops, fixes #12\n",
+                     "amend! feat: add a hook\n\nMerge branch 'topic'\n\nFixes #12\n"):
+            with self.subTest(text.splitlines()[0]):
+                found = check.problems(text)
+                self.assertEqual(len(found), 1, found)
+                self.assertIn("closing keyword", found[0])
 
     def test_amend_body_is_judged_as_the_message_that_replaces_the_target(self):
         # git rebase --autosquash keeps this body and does not run commit-msg again.
@@ -298,12 +330,15 @@ class CommandLineTests(unittest.TestCase):
         number_sign = "feat: add a hook\n\nIssue: #12\n# a comment\n"
         self.assertEqual([self.run_check(text, repo).returncode for text in (number_sign, semicolon)], [0, 1])
         for key, value, accepted, rejected in (("core.commentChar", ";", semicolon, number_sign),
-                                               ("core.commentString", ";", semicolon, number_sign),
-                                               ("core.commentChar", "auto", number_sign, semicolon)):
+                                               ("core.commentString", ";", semicolon, number_sign)):
             with self.subTest(key=key, value=value):
                 subprocess.run(["git", "-C", str(repo), "config", key, value], check=True, env=self.env)
                 self.assertEqual([self.run_check(text, repo).returncode for text in (accepted, rejected)], [0, 1])
                 subprocess.run(["git", "-C", str(repo), "config", "--unset", key], check=True, env=self.env)
+        # "auto": either prefix may be the one git picked.
+        subprocess.run(["git", "-C", str(repo), "config", "core.commentChar", "auto"], check=True, env=self.env)
+        self.assertEqual([self.run_check(text, repo).returncode for text in (number_sign, semicolon)], [0, 0])
+        self.assertEqual(self.run_check("feat: add a hook\n", repo).returncode, 1)
 
 
 if __name__ == "__main__":
