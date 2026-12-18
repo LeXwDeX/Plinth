@@ -1,0 +1,241 @@
+"""Size budget for the documents an agent reads: the entry prompts and the topic documents they point to (#1233).
+
+Every document in scope has a byte limit and a line length limit. A document that was already over a limit when the
+budget was introduced is listed in GRANDFATHERED with its size at that time as its own limit; it may shrink freely and
+may not grow past that number. A failure names the two ways out: trim or split the document, or, when the growth is
+required (AGENTS.md "架构文档同步" makes an architecture change add to the architecture documents), raise the number in
+the same PR and state the reason in the PR. An entry the document no longer needs fails too, so the list only shrinks
+by itself. AGENTS.md is never grandfathered.
+"""
+from pathlib import Path
+import unittest
+
+ROOT = Path(__file__).resolve().parents[2]
+
+# Default limits and why:
+# - ENTRY_BYTES: an AGENTS.md is loaded whole into every session before any work starts, so each byte is paid in every
+#   conversation. 10 KB is about 3,400 Chinese characters, enough for the rules that must always be present; details
+#   belong in a topic document behind a pointer (the root file was 19 KB before #1233).
+# - TOPIC_BYTES: a topic document is opened on demand and should be readable in one go. 40 KB (about 13,000 Chinese
+#   characters) is four times an entry prompt; the topic documents written as one-topic rule texts are 8 to 14 KB.
+#   A larger document is read by heading or by search, which is how the grandfathered ones have to be used.
+# - LINE_CHARS: a line is the unit of a search hit, a diff and a review comment. Past 500 characters a hit returns a
+#   paragraph instead of a rule and a one-word edit shows as a whole-paragraph diff. Counted in characters, not bytes,
+#   so Chinese and English text get the same limit.
+ENTRY_BYTES = 10240
+TOPIC_BYTES = 40960
+LINE_CHARS = 500
+
+ENTRY_PROMPTS = ("AGENTS.md", "internal/AGENTS.md", "src/app/AGENTS.md", "src/lib/AGENTS.md")
+TOPIC_DOCS = ("docs/architecture.md", "docs/product.md", "docs/dev-acceptance-rules.md", "docs/fake-upstream-policy.md",
+              "docs/git-delivery.md", "docs/deployment.md", "dev_test.md", "dev_ops.md")
+# A glob, so a new volume under docs/architecture/ is in scope without a change here.
+ARCHITECTURE_DETAILS = "docs/architecture/*.md"
+
+# Left out on purpose, each with its reason. Do not add them to the scope without settling the reason first.
+EXCLUDED = {
+    "docs/regression-matrix.md": "every release adds rows to it; its size is tracked by #1235",
+    "docs/release-gate.md": "its change log and ledgers are append-only by rule",
+    "docs/history.md": "static history, not a current requirement",
+    "docs/fake-register.md": "generated from register.json",
+}
+
+# The entry prompt of the whole project: it has to meet ENTRY_BYTES and LINE_CHARS itself.
+NEVER_GRANDFATHERED = ("AGENTS.md",)
+
+# path: (bytes, longest line in characters, number of lines longer than LINE_CHARS). A dimension the document meets
+# carries its default (ENTRY_BYTES or TOPIC_BYTES; LINE_CHARS and 0). The third number is what stops a new long line
+# from hiding under the longest existing one.
+GRANDFATHERED = {
+    "internal/AGENTS.md": (10240, 724, 1),
+    "docs/architecture.md": (159133, 1518, 27),
+    "docs/product.md": (350937, 3238, 74),
+    "docs/dev-acceptance-rules.md": (40960, 548, 1),
+    "docs/fake-upstream-policy.md": (40960, 930, 2),
+    "docs/deployment.md": (161049, 1752, 39),
+    "dev_test.md": (154130, 3534, 38),
+    "dev_ops.md": (40960, 2545, 5),
+    "docs/architecture/00-overview-notes.md": (130512, 3219, 49),
+    "docs/architecture/01-global-structure.md": (40960, 4047, 9),
+    "docs/architecture/03-backend-modules.md": (373493, 3488, 138),
+    "docs/architecture/04-frontend.md": (206755, 9008, 56),
+    "docs/architecture/05-schema-constants.md": (43754, 3172, 10),
+    "docs/architecture/07-generation-processing.md": (986936, 7270, 385),
+    "docs/architecture/08-product-interaction.md": (72378, 3097, 32),
+    "docs/architecture/12-three-party-3d.md": (140875, 3323, 58),
+    "docs/architecture/13-provider-task-flow.md": (58172, 4712, 22),
+}
+
+THIS_FILE = "scripts/tests/test_doc_budget.py"
+
+
+def documents():
+    """Every document in scope, as repository paths."""
+    details = sorted(path.relative_to(ROOT).as_posix() for path in ROOT.glob(ARCHITECTURE_DETAILS))
+    return ENTRY_PROMPTS + TOPIC_DOCS + tuple(details)
+
+
+def default_limits(path):
+    return (ENTRY_BYTES if path.rsplit("/", 1)[-1] == "AGENTS.md" else TOPIC_BYTES, LINE_CHARS, 0)
+
+
+def measure(data):
+    """(bytes, longest line in characters, number of lines longer than LINE_CHARS) of a document's bytes."""
+    lengths = [len(line) for line in data.decode("utf-8").split("\n")]
+    return len(data), max(lengths), sum(1 for length in lengths if length > LINE_CHARS)
+
+
+def needed_allowance(path, measured):
+    """The smallest GRANDFATHERED entry that fits the document; equal to its default limits when it needs none."""
+    default = default_limits(path)
+    return max(measured[0], default[0]), max(measured[1], LINE_CHARS), measured[2]
+
+
+def budget_problems(path, measured, allowance=None):
+    """What is wrong with one document, as messages that say what to do; empty when it is within its limits and its
+    GRANDFATHERED entry (`allowance`, None without one) is still needed in every dimension it raises."""
+    default = default_limits(path)
+    limits = allowance or default
+    needed = needed_allowance(path, measured)
+    size, longest, long_lines = measured
+    over = []
+    if size > limits[0]:
+        over.append(f"it is {size} bytes, limit {limits[0]}")
+    if longest > limits[1]:
+        over.append(f"its longest line is {longest} characters, limit {limits[1]}")
+    if long_lines > limits[2]:
+        over.append(f"it has {long_lines} lines over {LINE_CHARS} characters, limit {limits[2]}")
+    problems = []
+    if over:
+        if path in NEVER_GRANDFATHERED:
+            way_out = (f"Trim it, or move the detail into a topic document and leave a pointer; {path} may not be added "
+                       f"to GRANDFATHERED in {THIS_FILE}.")
+        else:
+            way_out = (f"Two ways out: trim or split the document; or, when the growth is required (for example an "
+                       f"architecture change that has to be written into the architecture documents), set its entry in "
+                       f"GRANDFATHERED in {THIS_FILE} to {needed} in the same PR and state the reason in the PR.")
+        problems.append(f"{path} is over its size budget: {'; '.join(over)}. {way_out}")
+    if allowance is not None:
+        if needed == default:
+            problems.append(f"{path} is back within the default limits {default}; delete its entry from GRANDFATHERED "
+                            f"in {THIS_FILE}.")
+        else:
+            if allowance[0] > default[0] and size <= default[0]:
+                problems.append(f"{path} is back within the default byte limit; lower the first number of its "
+                                f"GRANDFATHERED entry in {THIS_FILE} to {default[0]}.")
+            if long_lines == 0 and tuple(allowance[1:]) != (LINE_CHARS, 0):
+                problems.append(f"{path} has no line over {LINE_CHARS} characters any more; set the last two numbers "
+                                f"of its GRANDFATHERED entry in {THIS_FILE} to {LINE_CHARS} and 0.")
+    return problems
+
+
+class DocumentBudgetTests(unittest.TestCase):
+    def test_every_document_in_scope_is_within_its_budget(self):
+        for path in documents():
+            with self.subTest(path=path):
+                self.assertTrue((ROOT / path).is_file(), f"{path} is in the size budget's scope but does not exist; "
+                                f"if it was renamed or removed, update the scope in {THIS_FILE}")
+                problems = budget_problems(path, measure((ROOT / path).read_bytes()), GRANDFATHERED.get(path))
+                self.assertEqual(problems, [], "\n".join(problems))
+
+    def test_the_root_entry_prompt_meets_the_default_limits_without_an_entry(self):
+        for path in NEVER_GRANDFATHERED:
+            with self.subTest(path=path):
+                self.assertNotIn(path, GRANDFATHERED)
+                self.assertIn(path, documents())
+        size, longest, _ = measure((ROOT / "AGENTS.md").read_bytes())
+        self.assertLessEqual(size, ENTRY_BYTES)
+        self.assertLessEqual(longest, LINE_CHARS)
+
+    def test_grandfathered_entries_name_documents_in_scope_and_are_well_formed(self):
+        scope = documents()
+        for path, allowance in GRANDFATHERED.items():
+            with self.subTest(path=path):
+                self.assertIn(path, scope, f"GRANDFATHERED names {path}, which does not exist or is not in scope; "
+                              f"delete the entry from {THIS_FILE}")
+                self.assertEqual(len(allowance), 3)
+                default = default_limits(path)
+                self.assertGreaterEqual(allowance[0], default[0], "a byte limit below the default: use the default")
+                self.assertGreaterEqual(allowance[1], LINE_CHARS, "a line limit below the default: use the default")
+                self.assertEqual(allowance[1] > LINE_CHARS, allowance[2] > 0,
+                                 "the longest line and the number of long lines are raised together or not at all")
+
+    def test_the_scope_takes_every_architecture_volume_and_none_of_the_excluded_documents(self):
+        scope = documents()
+        self.assertEqual(len(scope), len(set(scope)))
+        volumes = [path for path in scope if path.startswith("docs/architecture/")]
+        self.assertGreater(len(volumes), 0)
+        self.assertEqual(sorted(volumes), sorted(path.relative_to(ROOT).as_posix()
+                                                  for path in (ROOT / "docs" / "architecture").iterdir() if path.suffix == ".md"))
+        for path, reason in EXCLUDED.items():
+            with self.subTest(path=path):
+                self.assertNotIn(path, scope)
+                self.assertNotIn(path, GRANDFATHERED)
+                self.assertTrue(reason.strip())
+
+
+class BudgetRuleTests(unittest.TestCase):
+    """The rule itself on made-up documents, so that a rule that stops failing is noticed."""
+
+    def test_measure_counts_bytes_and_line_length_in_characters(self):
+        line = "界" * LINE_CHARS  # 500 characters, 1500 bytes
+        self.assertEqual(measure((line + "\n").encode("utf-8")), (LINE_CHARS * 3 + 1, LINE_CHARS, 0))
+        # 1503 + 1 bytes, then 5 + 1, then 1502 + 1; the first and the third line are over the limit.
+        self.assertEqual(measure((line + "界\nshort\n" + line + "ab\n").encode("utf-8")),
+                         (LINE_CHARS * 6 + 13, LINE_CHARS + 2, 2))
+        self.assertEqual(measure(b""), (0, 0, 0))
+
+    def test_default_limits_follow_the_file_name(self):
+        self.assertEqual(default_limits("AGENTS.md"), (ENTRY_BYTES, LINE_CHARS, 0))
+        self.assertEqual(default_limits("src/lib/AGENTS.md"), (ENTRY_BYTES, LINE_CHARS, 0))
+        self.assertEqual(default_limits("docs/product.md"), (TOPIC_BYTES, LINE_CHARS, 0))
+
+    def test_a_document_at_its_default_limits_passes_and_one_past_them_fails(self):
+        self.assertEqual(budget_problems("docs/x.md", (TOPIC_BYTES, LINE_CHARS, 0)), [])
+        self.assertEqual(budget_problems("pkg/AGENTS.md", (ENTRY_BYTES, LINE_CHARS, 0)), [])
+        for measured in ((TOPIC_BYTES + 1, 10, 0), (100, LINE_CHARS + 1, 1)):
+            with self.subTest(measured=measured):
+                problems = budget_problems("docs/x.md", measured)
+                self.assertEqual(len(problems), 1)
+                self.assertIn("trim or split the document", problems[0])
+                self.assertIn("in the same PR and state the reason in the PR", problems[0])
+                self.assertIn(str(needed_allowance("docs/x.md", measured)), problems[0])
+        self.assertEqual(len(budget_problems("pkg/AGENTS.md", (ENTRY_BYTES + 1, 10, 0))), 1)
+
+    def test_the_root_entry_prompt_is_told_to_trim_not_to_take_an_entry(self):
+        problems = budget_problems("AGENTS.md", (ENTRY_BYTES + 1, 10, 0))
+        self.assertEqual(len(problems), 1)
+        self.assertIn("may not be added to GRANDFATHERED", problems[0])
+        self.assertNotIn("in the same PR", problems[0])
+
+    def test_a_grandfathered_document_may_shrink_but_not_grow_in_any_of_the_three_numbers(self):
+        allowance = (90000, 3000, 7)
+        for measured in ((90000, 3000, 7), (60000, 3000, 7), (90000, 800, 1)):
+            with self.subTest(within=measured):
+                self.assertEqual(budget_problems("docs/x.md", measured, allowance), [])
+        for measured, needle in (((90001, 3000, 7), "it is 90001 bytes, limit 90000"),
+                                 ((90000, 3001, 7), "its longest line is 3001 characters, limit 3000"),
+                                 ((90000, 3000, 8), f"it has 8 lines over {LINE_CHARS} characters, limit 7")):
+            with self.subTest(over=measured):
+                problems = budget_problems("docs/x.md", measured, allowance)
+                self.assertEqual(len(problems), 1)
+                self.assertIn(needle, problems[0])
+                self.assertIn(f"to {measured} in the same PR", problems[0])
+
+    def test_an_entry_the_document_no_longer_needs_fails(self):
+        problems = budget_problems("docs/x.md", (TOPIC_BYTES, LINE_CHARS, 0), (90000, 3000, 7))
+        self.assertEqual(len(problems), 1)
+        self.assertIn("delete its entry from GRANDFATHERED", problems[0])
+        # Back within the bytes only, or within the line length only: that part of the entry returns to the default.
+        problems = budget_problems("docs/x.md", (TOPIC_BYTES, 3000, 7), (90000, 3000, 7))
+        self.assertEqual(len(problems), 1)
+        self.assertIn(f"lower the first number of its GRANDFATHERED entry in {THIS_FILE} to {TOPIC_BYTES}", problems[0])
+        problems = budget_problems("docs/x.md", (90000, LINE_CHARS, 0), (90000, 3000, 7))
+        self.assertEqual(len(problems), 1)
+        self.assertIn(f"to {LINE_CHARS} and 0", problems[0])
+        self.assertEqual(budget_problems("docs/x.md", (TOPIC_BYTES, 3000, 7), (TOPIC_BYTES, 3000, 7)), [])
+        self.assertEqual(budget_problems("docs/x.md", (90000, 10, 0), (90000, LINE_CHARS, 0)), [])
+
+
+if __name__ == "__main__":
+    unittest.main()
