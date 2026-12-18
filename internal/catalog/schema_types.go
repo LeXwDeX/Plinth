@@ -4224,9 +4224,12 @@ type ChatThreeViewSubjectType struct {
 // one rejected view before the group waits for a person.
 type ChatThreeViewConsistencySchema struct {
 	MaxSubjectRatioDelta float64 `json:"max_subject_ratio_delta"`
-	MaxBackgroundSpread  float64 `json:"max_background_spread"`
-	MaxBBoxHeightDelta   float64 `json:"max_bbox_height_delta"`
-	MaxAttemptsPerView   int     `json:"max_attempts_per_view"`
+	// SubjectSizeViews: the views with the front's outline (the back) whose subject
+	// share is compared; a flat subject's side is a thin strip (#1242).
+	SubjectSizeViews    []string `json:"subject_size_views,omitempty"`
+	MaxBackgroundSpread float64  `json:"max_background_spread"`
+	MaxBBoxHeightDelta  float64  `json:"max_bbox_height_delta"`
+	MaxAttemptsPerView  int      `json:"max_attempts_per_view"`
 	// Front is how the front view, which has no earlier view to be compared
 	// with, is accepted (#283).
 	Front ChatThreeViewFrontSchema `json:"front,omitzero"`
@@ -4490,12 +4493,9 @@ type ChatThreeViewMessages struct {
 	AgentPausedStarted string `json:"agent_paused_started,omitempty"`
 	// ConsistencyRetry reports one automatically redrawn view: {view},
 	// {attempt}, {maximum}, {reasons}. The reasons are worded by
-	// consistency.reasons, one per failed check (#283).
+	// consistency.reasons, one per failed check (#283). Every approval mode
+	// redraws within consistency.max_attempts_per_view (#1242).
 	ConsistencyRetry string `json:"consistency_retry,omitempty"`
-	// ConsistencyRedraw reports one redraw of a continuation bounded by the
-	// turn's generation checkpoint instead of an attempt limit (#693):
-	// {view}, {attempt}, {reasons}.
-	ConsistencyRedraw string `json:"consistency_redraw,omitempty"`
 	// ConsistencyFailed reports a view that stayed inconsistent; the group
 	// waits for a person. Fields: {view}, {reasons}.
 	ConsistencyFailed string `json:"consistency_failed,omitempty"`

@@ -54,10 +54,8 @@ func fillThreeViewMessageFallbacks(application *ApplicationSchema) {
 	fallback(&messages.ModelUnavailable, builtIn.ModelUnavailable)
 	fallback(&messages.Denied, builtIn.Denied)
 	fallback(&messages.DuplicateRun, builtIn.DuplicateRun)
-	// A view the person already started, and a redraw bounded by the turn's
-	// generation bound (#689, #693).
+	// A view the person already started (#689, #693).
 	fallback(&messages.AgentPausedStarted, builtIn.AgentPausedStarted, messages.AgentPaused)
-	fallback(&messages.ConsistencyRedraw, builtIn.ConsistencyRedraw)
 	// The words for a view the session would not start by itself (#905), for
 	// a rejected view it would not redraw by itself (#976) and for the
 	// continuation's own approval that lapses with its turn (#978). A Catalog that enables

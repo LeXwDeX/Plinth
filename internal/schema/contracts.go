@@ -116,6 +116,13 @@ const (
 // sentence nor the adapter key, which is an internal name.
 const FailureReasonAdapterUnavailable = "failure.reason.adapter_unavailable"
 
+// FailureReasonCanceledByUser is the Schema message key of the reason of a
+// Task the person stopped (generation.Module.Cancel: the task centre, an MCP
+// cancel, or stopping the turn, #1242). The class stays rejected, so retry and
+// billing rules do not change; only the text tells the person's own stop apart
+// from an upstream that refused or cancelled the job.
+const FailureReasonCanceledByUser = "failure.reason.canceled_by_user"
+
 // Valid 报告声明的失败分类词是否属于封闭枚举。
 func (class FailureClass) Valid() bool {
 	switch class {

@@ -237,10 +237,17 @@ func TestTaskCancelEventsAndStreamAreOwnerScoped(t *testing.T) {
 		t.Fatalf("owner cancel status=%d body=%s", canceled.Code, canceled.Body)
 	}
 	var canceledTask struct {
-		State string `json:"state"`
+		State   string `json:"state"`
+		Failure struct {
+			Detail string `json:"detail"`
+		} `json:"failure"`
 	}
 	if err := json.Unmarshal(canceled.Body.Bytes(), &canceledTask); err != nil || canceledTask.State != "CANCELED" {
 		t.Fatalf("canceled task = %s err=%v", canceled.Body.Bytes(), err)
+	}
+	// #1242: the owner's own cancellation does not read as an upstream refusal.
+	if detail := canceledTask.Failure.Detail; detail == "" || strings.Contains(detail, "上游拒绝") {
+		t.Fatalf("canceled task failure detail = %q", detail)
 	}
 	// 正控：所有者仍可订阅已取消任务的终态流，防止“所有 owner 都 404”
 	// 的回归伪装成隔离生效。

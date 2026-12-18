@@ -226,3 +226,27 @@ func TestCatalogWithRetiredWorkspaceModelConfirmationStillLoads810(t *testing.T)
 		t.Fatal("the retired 转 3D confirmation text was kept")
 	}
 }
+
+// #1242: every approval mode now redraws a rejected view only within
+// max_attempts_per_view, so the receipt for a redraw without a limit is gone.
+// A custom CATALOG_FILE written before still declares it and still loads.
+func TestCatalogWithRetiredConsistencyRedrawStillLoads1242(t *testing.T) {
+	source, err := os.ReadFile("default_catalog.json")
+	if err != nil {
+		t.Fatal(err)
+	}
+	var document map[string]any
+	if err := json.Unmarshal(source, &document); err != nil {
+		t.Fatal(err)
+	}
+	application := document["application"].(map[string]any)
+	messages := application["chat"].(map[string]any)["three_view"].(map[string]any)["messages"].(map[string]any)
+	messages["consistency_redraw"] = "{view} {attempt} {reasons}"
+	legacy, err := json.Marshal(document)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if _, err := catalog.Load(bytes.NewReader(legacy)); err != nil {
+		t.Fatalf("a Catalog with the retired consistency_redraw text is refused: %v", err)
+	}
+}

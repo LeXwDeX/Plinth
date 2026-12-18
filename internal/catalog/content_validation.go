@@ -372,6 +372,7 @@ func importReasonMessages() map[string][]string {
 // no import refusal (#1169): plain sentences, no placeholders.
 var platformFailureReasonMessages = map[string][]string{
 	schemacontract.FailureReasonAdapterUnavailable: nil,
+	schemacontract.FailureReasonCanceledByUser:     nil,
 }
 
 func validateUnavailableNotices(schema ApplicationSchema) error {

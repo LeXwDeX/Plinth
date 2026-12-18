@@ -41,7 +41,9 @@ func (m *Module) Cancel(ctx context.Context, owner OwnerID, id TaskID) (Task, er
 	}
 	now := m.clock.Now()
 	task.State = TaskCanceled
-	task.Failure = &Failure{Class: FailureRejected, SafeDetail: detail}
+	// The person stopped it (#1242): the reason keeps the public text from
+	// reading as an upstream refusal; the class and its rules stay rejected.
+	task.Failure = &Failure{Class: FailureRejected, SafeDetail: detail, Reason: FailureReasonCanceledByUser}
 	task.UpdatedAt = now
 	task.FinishedAt = &now
 	task.NextActionAt = time.Time{}
@@ -82,7 +84,7 @@ func (m *Module) Cancel(ctx context.Context, owner OwnerID, id TaskID) (Task, er
 			detail = policy.Unsupported
 		}
 	}
-	task.Failure = &Failure{Class: FailureRejected, SafeDetail: detail}
+	task.Failure = &Failure{Class: FailureRejected, SafeDetail: detail, Reason: FailureReasonCanceledByUser}
 	task.Version++
 	task.UpdatedAt = m.clock.Now()
 	resultCtx, cancel := context.WithTimeout(context.WithoutCancel(ctx), time.Duration(policy.TimeoutSeconds)*time.Second)

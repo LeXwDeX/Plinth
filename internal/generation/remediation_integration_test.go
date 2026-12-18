@@ -525,6 +525,11 @@ func TestCancellationCallsDeclaredProviderOnceAndRecordsOutcome(t *testing.T) {
 			if result.Failure == nil || result.Failure.SafeDetail != expected {
 				t.Fatalf("outcome=%#v want=%q", result.Failure, expected)
 			}
+			// #1242: the person stopped it, also after the upstream answer is
+			// recorded; the class stays rejected.
+			if result.Failure.Reason != generation.FailureReasonCanceledByUser || result.Failure.Class != generation.FailureRejected {
+				t.Fatalf("a person's cancellation reads as %#v", result.Failure)
+			}
 		})
 	}
 }
@@ -566,7 +571,8 @@ func TestCancellationWithoutDeclaredProtocolWarnsAboutUpstream(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	if result.Failure == nil || result.Failure.SafeDetail != result.Offering.Cancellation.Unsupported {
+	if result.Failure == nil || result.Failure.SafeDetail != result.Offering.Cancellation.Unsupported ||
+		result.Failure.Reason != generation.FailureReasonCanceledByUser {
 		t.Fatalf("unsupported outcome=%#v", result.Failure)
 	}
 }

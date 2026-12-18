@@ -40,7 +40,7 @@ func threeViewEmittedChecks(consistency ChatThreeViewConsistencySchema) []string
 	if consistency.MaxBackgroundSpread > 0 {
 		names = append(names, threeViewCheckBackground)
 	}
-	if consistency.MaxSubjectRatioDelta > 0 {
+	if consistency.MaxSubjectRatioDelta > 0 && len(consistency.SubjectSizeViews) > 0 {
 		names = append(names, threeViewCheckSubjectSizeDelta)
 	}
 	if consistency.MaxBBoxHeightDelta > 0 {
@@ -176,6 +176,9 @@ func validateThreeViewConsistency(schema ChatThreeViewSchema, recipe ChatSkillRe
 	if schema.Continuation.Enabled && consistency.MaxAttemptsPerView < 1 {
 		return errors.New("three_view.consistency.max_attempts_per_view 必须为正")
 	}
+	if err := validateThreeViewSubjectSizeViews(consistency, recipe); err != nil {
+		return err
+	}
 	front := consistency.Front
 	if front.MaxComponents < 0 || front.MinMainComponentRatio < 0 || front.MinMainComponentRatio > 1 {
 		return errors.New("three_view.consistency.front 的 max_components 不能为负，min_main_component_ratio 必须在 0..1 之间")
@@ -184,6 +187,35 @@ func validateThreeViewConsistency(schema ChatThreeViewSchema, recipe ChatSkillRe
 		return err
 	}
 	return validateThreeViewReasons(consistency)
+}
+
+// validateThreeViewSubjectSizeViews checks the views the subject share is
+// compared on (#1242): only with a bound, each a distinct view of the recipe
+// other than its first (the front, the reference itself), so a misspelt key
+// cannot silently switch the comparison off. A recipe from before the
+// front-source chain (#243) still names its views; they are not compared.
+func validateThreeViewSubjectSizeViews(consistency ChatThreeViewConsistencySchema, recipe ChatSkillRecipeSchema) error {
+	views := consistency.SubjectSizeViews
+	if len(views) == 0 {
+		return nil
+	}
+	if consistency.MaxSubjectRatioDelta == 0 {
+		return errors.New("three_view.consistency.subject_size_views 只在 max_subject_ratio_delta 大于 0 时声明")
+	}
+	later := map[string]bool{}
+	for index, step := range recipe.Steps {
+		if index > 0 {
+			later[step.Key] = true
+		}
+	}
+	seen := map[string]bool{}
+	for _, view := range views {
+		if !later[view] || seen[view] {
+			return fmt.Errorf("three_view.consistency.subject_size_views 必须是该 recipe 中第一个视图以外、互不相同的视图，现为 %v", views)
+		}
+		seen[view] = true
+	}
+	return nil
 }
 
 // validateThreeViewAppearance checks the comparison bounds and the pairs of

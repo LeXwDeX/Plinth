@@ -293,7 +293,7 @@ func newContinuationFixtureWithMode(t *testing.T, withPlan bool, mode string) *c
 			{ID: "generic", Label: "Generic", FrontConstraints: "generic front", ViewConstraints: "generic view"},
 			{ID: "humanoid", Label: "Humanoid", FrontConstraints: "humanoid front", ViewConstraints: "humanoid view"},
 		},
-		Consistency: catalog.ChatThreeViewConsistencySchema{MaxSubjectRatioDelta: 0.08,
+		Consistency: catalog.ChatThreeViewConsistencySchema{MaxSubjectRatioDelta: 0.08, SubjectSizeViews: []string{"back"},
 			MaxBackgroundSpread: 32, MaxBBoxHeightDelta: 0.12, MaxAttemptsPerView: 2},
 		Continuation: catalog.ChatThreeViewContinuationSchema{Enabled: true,
 			Reasons: map[string]string{"budget_not_covered": "budget does not cover it",

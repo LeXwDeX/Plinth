@@ -81,6 +81,18 @@ func TestThreeViewDeclarationsAreValidated(t *testing.T) {
 		{"consistency thresholds must not be negative", func(a *catalog.ApplicationSchema) {
 			a.Chat.ThreeView.Consistency.MaxSubjectRatioDelta = -0.1
 		}},
+		{"subject_size_views names a recipe view", func(a *catalog.ApplicationSchema) {
+			a.Chat.ThreeView.Consistency.SubjectSizeViews = []string{"top"}
+		}},
+		{"subject_size_views does not name the front view", func(a *catalog.ApplicationSchema) {
+			a.Chat.ThreeView.Consistency.SubjectSizeViews = []string{"front"}
+		}},
+		{"subject_size_views names each view once", func(a *catalog.ApplicationSchema) {
+			a.Chat.ThreeView.Consistency.SubjectSizeViews = []string{"back", "back"}
+		}},
+		{"subject_size_views needs a subject share bound", func(a *catalog.ApplicationSchema) {
+			a.Chat.ThreeView.Consistency.MaxSubjectRatioDelta = 0
+		}},
 		{"the palette distance is a share", func(a *catalog.ApplicationSchema) {
 			a.Chat.ThreeView.Consistency.Appearance.Palette.MaxDistance = 1.5
 		}},
@@ -332,6 +344,12 @@ func TestDefaultThreeViewComparesAppearanceAndFollowsTheSource(t *testing.T) {
 	}
 	if !pairs["left/right"] || !pairs["front/back"] {
 		t.Fatalf("mirror pairs = %+v", appearance.Mirror.Pairs)
+	}
+	// #1242: only the back shows the front's outline; a side view of a flat
+	// subject is a thin strip, so it is not compared by subject share.
+	if strings.Join(consistency.SubjectSizeViews, ",") != "back" || consistency.MaxSubjectRatioDelta <= 0 {
+		t.Fatalf("subject share compared on %v (bound %v), want only the back view",
+			consistency.SubjectSizeViews, consistency.MaxSubjectRatioDelta)
 	}
 	// A character with a floating weapon or a pet is one subject in pieces.
 	if consistency.Front.MaxComponents <= 1 || consistency.Front.MinMainComponentRatio <= 0 {

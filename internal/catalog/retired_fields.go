@@ -93,6 +93,11 @@ var retiredCatalogFields = [][]string{
 	{"application", "localization", "bundles", "*", "messages", "ui.studio.model3d_confirm.confirm"},
 	{"application", "localization", "bundles", "*", "messages", "ui.studio.model3d_confirm.change"},
 	{"application", "localization", "bundles", "*", "messages", "ui.studio.model3d_confirm.cancel"},
+	// #1242: every approval mode redraws a rejected three-view view within
+	// consistency.max_attempts_per_view, so the receipt of a redraw bounded only
+	// by the turn's generation checkpoint (#693) went; consistency_retry says
+	// every redraw.
+	{"application", "chat", "three_view", "messages", "consistency_redraw"},
 }
 
 // dropRetiredFields returns the document without the retired keys. A document
