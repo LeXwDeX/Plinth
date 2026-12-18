@@ -263,6 +263,18 @@ Hook 安装默认只预览：`python3 scripts/install-local-verification-hook.py
 
 回退先用 `python3 scripts/install-local-verification-hook.py --uninstall --dry-run` 预览，再加 `--apply` 恢复原完整七项门禁块；不关闭检查、不改动其他 hook。相关回归证明安装/重复安装/恢复、前置 hook 拒绝与无新脚本工作树的七项失败传播；实际激活记录与复用耗时放在关联 Issue。
 
+### 本机轻量钩子（#1232）
+
+同一个安装脚本另管两个可选的轻量区块，各有自己的起止标记，按钩子名单独安装、单独卸载：`python3 scripts/install-local-verification-hook.py --light pre-push` 与 `--light commit-msg` 默认只预览精确差异，加 `--apply` 才写入，重复安装为 unchanged；再加 `--uninstall`（同样先预览、后 `--apply`）只移除该区块。不带 `--light` 时脚本只处理上节的完整门禁区块，行为不变。
+
+- `pre-push` 轻量区块：对本次推送里每个不同的本地 tip 运行一次 `scripts/check-public-tree.sh <sha>`（`AGENTS.md`「公开前检查」针对已提交内容的形态），任一不通过即拒绝推送；只删除分支的推送不检查。它只检查每个被推送 tip 的树，不看未提交的工作树内容，也不逐个检查 tip 之下的中间提交：不通过时要改写未推送的提交本身（amend 或 rebase）把内容拿掉，再追加一个提交只会让 tip 通过，先前那个提交仍会随推送公开。推送的 ref 不指向提交（指向 tree 或 blob 的 tag）时没有提交树可查，区块提示「does not point to a commit」并拒绝推送：把该 ref 改指向提交，或人工检查该对象后卸载本区块再推送。
+- `commit-msg` 轻量区块：只调用 `scripts/check-commit-message.py`，判定口径（尾注位置、closing 关键字的写法、注释行与 scissors 行、合并与 autosquash 提交）以该脚本的说明为准。要点：消息末尾须有独占一行的 `Issue: #N` 尾注；closing 关键字后接 Issue 引用即拒绝，`fix:`、`fix(scope):` 前缀不受影响；合并提交与 `fixup!` 提交不要求尾注、仍查 closing 关键字；`amend!`、`squash!` 提交按 autosquash 保留下来的正文判定；revert 提交须带尾注。
+- `commit-msg` 的覆盖范围：git 只在 `git commit`（含 `--amend`）、`git merge` 与交互式 rebase 的 `reword` 时运行它；`git revert`、`git cherry-pick` 与 rebase 里 pick、squash、fixup 重放或并入的提交不经过它，这几类提交的尾注与 closing 关键字仍靠人工核对（之后 `git commit --amend` 时钩子会运行）。
+- 与已有 `commit-msg` 钩子并存：轻量区块插在 shebang 行之后，先于已有内容运行，看到的是已有内容改写之前的消息。已有钩子若会补尾注（如自动补 `Issue: #N`），请先卸载轻量区块或改由该钩子补写。
+- 两个区块只调用当前 worktree 里已跟踪的脚本。hooks 目录由同一克隆的所有 worktree 共用，旧分支的 worktree 里没有这些脚本时输出一行提示并放行。
+- 与完整门禁区块的关系：互不依赖，可只装其中任一个，也可同在一个 `pre-push` 里。轻量区块不调用 `scripts/verify-local.py`，不运行本地门禁项，不改变「交付硬门禁」所写的本机 `pre-push` 默认不跑 `scripts/verify-local.py`。区块插在 shebang 行之后，区块外的字节、顺序与文件模式不变，`pre-push` 的 stdin 先存临时文件再回放给后续内容。钩子文件不存在时由安装器新建，卸载后留下只有 shebang 的文件、不删除；只支持 Bash 钩子，遇到非 Bash 钩子、符号链接，或被改动、重复、不认识的同名标记，拒绝改写。
+- 耗时与激活：`commit-msg` 检查一次不到 0.1 秒，公开树检查每个 tip 数秒；实测值与实际激活记录放在关联 Issue 与 PR。钩子不纳入仓库，是否在本机激活由维护者决定。
+
 ## 3. 部署与回归流程
 
 本节步骤是五阶段流程中阶段 2、3 的执行细节；细则与未实现部分见 `docs/deployment.md`「五阶段发布流程」，这里只对齐三点：

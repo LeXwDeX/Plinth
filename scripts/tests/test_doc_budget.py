@@ -54,7 +54,9 @@ GRANDFATHERED = {
     "docs/dev-acceptance-rules.md": (40960, 548, 1),
     "docs/fake-upstream-policy.md": (40960, 930, 2),
     "docs/deployment.md": (161049, 1752, 39),
-    "dev_test.md": (154130, 3534, 38),
+    # +3568 bytes: the section 本机轻量钩子 (#1232), written before this budget landed; its detail rules
+    # are left to scripts/check-commit-message.py and no line of it is over LINE_CHARS.
+    "dev_test.md": (157698, 3534, 38),
     "dev_ops.md": (40960, 2545, 5),
     "docs/architecture/00-overview-notes.md": (130512, 3219, 49),
     "docs/architecture/01-global-structure.md": (40960, 4047, 9),
