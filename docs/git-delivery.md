@@ -13,12 +13,18 @@
 
 ## Git 交付授权与协作约定
 
-以下原写在 `AGENTS.md` 的「Git 与协作」（现「仓库与记录约定」）与「安全与凭据」，现以本节为准。
+以下原写在 `AGENTS.md` 的「Git 与协作」（现「仓库与记录约定」）与「安全与凭据」，现以本节为准；`AGENTS.md` 这两节只留要点。
 
 - **Git 交付常设授权**：为完成功能交付与 `dev-test` 回归，Agent 可自动提交本次任务的改动、推送、创建 PR，并在满足 `docs/deployment.md`「五阶段发布流程」阶段 2 合并条件后正常合并到发布源 `main`，无需逐次询问；`prod` 的预准备与重启不在此授权内，须用户确认（阶段 5）。只暂存本次任务涉及的改动，不带入无关或他人未交付的改动；不得强推、改写历史、跳过 hooks 或撤销他人改动；遇到门禁、权限或环境阻塞时报告具体原因。
 - **GitHub CLI 凭据**：通过 `gh` 读写 GitHub 原生记录时用 `gh auth login` 保存的凭据（本机为系统钥匙串），不从项目 `.env` 读取或自动注入 `GH_TOKEN`/`GITHUB_TOKEN`，显式进程环境按 CLI 自身优先级处理。操作前核实实际账号、目标仓库与权限；不得要求用户把 token 粘贴到对话，不得把登录凭据复制到环境文件等持久配置；凭据缺失或认证、网络失败时按实际诊断报告。
 - **提交与推送**：提交消息末尾带 `Issue: #N`；推送写 `git push origin <分支名>`。新建 Issue 时带一个 `kind::*` 标签（如 `gh issue create --label kind::fix`），这是项目约定，仓库内没有自动校验。PR 正文关联 Issue 用 `Refs #N`（本文其余各节里的 `Related: #N` 同义），提交消息与 PR 正文里都不写 `Closes`/`Fixes` 等 closing 关键字，避免合并时误关 Issue；建好 PR 后读回 `closingIssuesReferences` 应为空（合并进默认分支的提交消息同样会关 Issue，这一项读回看不出，须另查各提交消息）。
 - **合并与关闭**：不启用 GitHub 原生 auto-merge；合并后不依赖平台自动关闭 Issue，关闭由 Agent 在已有授权内显式执行并读回。
+- **单一仓库**：`https://github.com/LeXwDeX/Plinth` 是唯一仓库（代码、Issue、PR）；不得向迁移前的内部仓库推送或记录状态。内部完整历史只作维护者本地存档，不推送到本仓库。
+- **编号指代**：「内部存档 #N」「内部存档 MR !N」指迁移前内部存档的 Issue/MR，「存档 #N」指私有存档仓库 `LeXwDeX/Plinth-archive`，其余 `#N` 指本仓库；旧文本未加前缀的 `#N` 按 `docs/history.md`「编号对照」判断。
+- **公开前检查**：每个提交推送后立即公开，推送前须通过 `python3 scripts/make-public-snapshot.py check --worktree`。
+- **GitHub 记录用中文**：Issue、PR 的标题、正文与评论都用中文；标题保留 Conventional Commits 前缀（如 `fix:`、`ci:`），代码标识符与命令原样保留。
+- **凭据与环境信息**：凭据与服务器操作的通用规则见用户全局提示词（claude.md）。仓库侧不提交运行环境文件、本地环境文件和数据，不在 Issue 或回复中复制凭据；本项目开源，主机、地址、端口、目录、Compose 名与服务器操作规则不写入仓库文档，只放在不追踪的 `local/`、`deploy/local/`。
+- **安全审计**：安全审计只基于当前代码和业务证据，不使用外部 DayBreak 工具。
 
 ## 验证与交付
 

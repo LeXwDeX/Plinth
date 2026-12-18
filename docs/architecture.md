@@ -580,7 +580,9 @@ Agent 工具创建的待决 Grant，在本轮结束后仍可批准，冻结的 P
 
 ## 9. 如何继续维护
 
-- 涉及架构变化时，在同一交付更新本文及 `docs/architecture/` 分册里对应的细则。Provider/Schema 边界变化还须更新其专用文档。交付前核对最终代码 diff、相关入口和关联 Issue/MR，执行根 AGENTS.md 的架构文档同步规则。
+- 涉及架构变化时，在同一交付更新本文及 `docs/architecture/` 分册里对应的细则。Provider/Schema 边界变化还须更新其专用文档。交付前核对最终代码 diff、相关入口和关联 Issue/MR，执行根 AGENTS.md 的架构文档同步规则（全文见下一条）。
+- **架构文档同步**（根 `AGENTS.md`「架构约束」留要点，全文在此）：改动涉及架构变化（模块职责、依赖方向、数据与执行契约、持久化与恢复、前端数据流、资源交付、部署结构）时，必须在同一交付中同步 `docs/architecture.md` 及其 `docs/architecture/` 分册里对应的细则（Provider/Schema 边界变化还须同步 `docs/provider-schema-architecture.md`），并在关联 Issue/PR 记录范围、实现、验证和剩余验收；文档按最终源码写清变化与保留的边界，未实现部分给 Issue 指针，已发布内容不留“未部署验收”“待 dev-test 验收”一类状态标记（验收状态见 `docs/regression-matrix.md` 与 Issue）；交付前核对最终 diff 与架构文档，应更新而未更新时不得报告交付完成。
+- **细则指针**（同上）：改动涉及资产交付、物化或任务状态时，必须先读本文的下列章节（不通读）：「2. 事实与写权限」、「12. 三方隔离与 3D 产物契约」、「13. Provider 任务流程与 UI 对齐」；各节里体量大的实现细则已原样移到 `docs/architecture/` 分册，主文在原位置留同名标题和指针，只读与改动相关的那一条。
 - 先按领域确定唯一写入者，再定义稳定 ID/版本/明确 DTO 和调用方端口。
 - 新配置先进入 Catalog 校验和公开投影；同步检查 discovery、兼容 API、前端类型、fixture 和运行可用性。
 - 拆职责保留外部合同，避免为了行数新增万能服务、插件层或重复状态机。
@@ -595,6 +597,17 @@ Agent 工具创建的待决 Grant，在本轮结束后仍可批准，冻结的 P
 | 本文 / 根 AGENTS.md / `docs/product.md` | 架构阅读入口 / 开发规约 / 产品规则与现状 |
 | Provider Schema 边界 | 公开任务、私有作业与声明分工 |
 | dev_test.md / dev_ops.md / README-go.md | 门禁与验收 / 运维 / 运行上手 |
+
+其余文档的用途与使用注意（自根 `AGENTS.md`「参考文档」与「日志与错误记录」迁入，语义不变）：
+
+- `dev_test.md` 含 Safari 表单注意事项，`docs/history.md` 只作追溯，不是现行要求。
+- `docs/deployment.md`：环境、授权与运维边界、五阶段发布流程；`docs/git-delivery.md`：Git 交付授权与协作约定；`dev_ops.md`、`README-go.md`：运行与发布协议、测试拓扑（实际状态须在目标环境只读核验）。
+- `docs/design/README.md`：工作台设计与 UI 契约索引；`docs/v3-architecture/README.md`：冻结输入、执行授权、Scene、RenderManifest 和 SkillRun 的设计与源码状态（其“待验收”记录不是部署事实）。
+- `docs/go-architecture.md`、`docs/provider-schema-architecture.md`：Go/Provider 分层与公开任务的历史基线，引用“当前”前先对照源码。
+- `docs/acceptance-1.0.md`：开源 1.0 验收清单与全新机器部署步骤；逐项结果记在 #1，不写回该文档。
+- `docs/regression-matrix.md`：回归测试表，验证前先读、验证后更新，改行为的 PR 必须同步更新对应行。
+- `internal/AGENTS.md`、`src/app/AGENTS.md`、`src/lib/AGENTS.md`：各子树的边界与真源指针；因根 `AGENTS.md` 重写而过期时同步修正。
+- 测试栈大模型接线（llms 链路、模型名、key 占位）见 `dev_ops.md`「测试栈大模型接线」；环境、发布授权、运维边界、Agent 专用账号与数据、镜像保留见 `docs/deployment.md`「授权与运维边界」，发布流程见其「五阶段发布流程」。
 
 ## 11. 运行时与 Schema 真源
 
