@@ -67,11 +67,12 @@ SYMBOL_MAP_FILES = (
 # The map's format, from MAP_HEADING to the next "## " heading: prose first, then for each file
 #     ### `path/to/file.go`
 #     - 职责：`Function` `Type` `Receiver.Method`
-# A function or a type is written by its name, a method as Receiver.Method (no pointer star). No line numbers.
+# A function or a type is written by its name, a method as Receiver.Method (no pointer star). No line numbers:
+# a number after ":" or "#L", or one standing alone next to 行; the digit of a word such as 3D or HTTP/2 is not one.
 FILE_LINE = re.compile(r"^### `([^`]+)`$")
 GROUP_LINE = re.compile(r"^- ([^：`]+)：((?:\s*`[^`]+`)+)\s*$")
 SYMBOL = re.compile(r"^(?:[A-Za-z_]\w*\.)?[A-Za-z_]\w*$")
-LINE_NUMBER = re.compile(r":\d|#L\d|\d\s*行|行\s*\d")
+LINE_NUMBER = re.compile(r":\d|#L\d|(?<![A-Za-z0-9_/.])\d+\s*行|行\s*\d+(?![A-Za-z0-9_])")
 
 
 def tracked_files():
@@ -137,8 +138,8 @@ def parse_symbol_map(text):
         if heading:
             current = files.setdefault(heading.group(1), {})
             continue
-        if current is None or not line.strip():
-            continue  # the prose above the first file, and blank lines
+        if not line.strip() or (current is None and not line.startswith("#")):
+            continue  # blank lines, and the prose above the first file (a heading there is a file line gone wrong)
         group = GROUP_LINE.match(line)
         symbols = re.findall(r"`([^`]+)`", group.group(2)) if group else []
         if not group or not all(SYMBOL.match(symbol) for symbol in symbols) or LINE_NUMBER.search(line):
@@ -270,6 +271,11 @@ class SymbolMapTests(unittest.TestCase):
         self.assertEqual(problems, ["not a map line: - 带行号：`New:12`", "not a map line: - 第 12 行：`New`",
                                     "not a map line: - 没有符号", "not a map line: 自由文本"])
         self.assertEqual(parse_symbol_map("# t\n\n## 别的\n"), ({}, [f"no section {MAP_HEADING}"]))
+        # A file heading out of the format is named even above the first file; 3D and HTTP/2 are not line numbers.
+        files, problems = parse_symbol_map(f"{MAP_HEADING}\n\n说明。\n\n### a.go\n\n- 入口：`Run`\n\n### `b.go`\n\n"
+                                           "- 执行 3D 步骤：`Run`\n- HTTP/2 行为：`Serve`\n- 行 12：`Run`\n")
+        self.assertEqual(files, {"b.go": {"执行 3D 步骤": ["Run"], "HTTP/2 行为": ["Serve"]}})
+        self.assertEqual(problems, ["not a map line: ### a.go", "not a map line: - 行 12：`Run`"])
 
 
 if __name__ == "__main__":
