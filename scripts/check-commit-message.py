@@ -1,0 +1,112 @@
+#!/usr/bin/env python3
+"""Check one commit message: an `Issue: #N` trailer at the end and no closing keyword.
+
+  check-commit-message.py MESSAGE_FILE
+
+Called by the light commit-msg hook block
+(scripts/install-local-verification-hook.py --light commit-msg); the rules are
+docs/git-delivery.md「提交与推送」.
+
+Judged text: the message without comment lines and without everything from the
+scissors line on (the diff that `git commit -v` appends). The comment prefix is
+this repository's core.commentString / core.commentChar, "#" when unset or "auto".
+A message given with -m or -F keeps such lines in the commit; they are still not judged.
+
+Let through without judging:
+  * an empty message (git aborts that commit itself);
+  * a merge message git generates (the subject starts with "Merge ");
+  * fixup!, squash! and amend! commits (autosquash folds them into another commit).
+A revert is an ordinary commit and needs the trailer.
+
+Rejected, one line per reason on stderr:
+  * no trailer: a line that is exactly `Issue: #N` must follow the subject, and only
+    blank lines, other `Key: value` trailers or the line `git cherry-pick -x` appends
+    may come after it;
+  * a GitHub closing keyword (close, closes, closed, fix, fixes, fixed, resolve,
+    resolves, resolved; any case; optional colon) followed by `#N`, `owner/repo#N`
+    or an issue or pull request URL: merged into the default branch it closes that
+    issue. The Conventional Commits prefixes `fix:` and `fix(scope):` are fine, but
+    a subject written as `fix: #N ...` is rejected because GitHub reads it as the
+    keyword.
+
+Exit 0 accepted, 1 rejected, 2 usage or unreadable file.
+"""
+import re
+import subprocess
+import sys
+
+SCISSORS = " ------------------------ >8 ------------------------"
+UNJUDGED_SUBJECTS = ("Merge ", "fixup! ", "squash! ", "amend! ")
+ISSUE_TRAILER = re.compile(r"Issue: #[1-9][0-9]*")
+ANY_TRAILER = re.compile(r"[A-Za-z0-9-]+: \S.*|\(cherry picked from commit [0-9a-f]+\)")
+# A keyword glued to a longer word ("prefix", "hotfix") is not one; the reference is group 1.
+CLOSING = re.compile(
+    r"(?<![A-Za-z0-9_])(?:close[sd]?|fix(?:e[sd])?|resolve[sd]?):?[ \t]+"
+    r"(#[0-9]+|[A-Za-z0-9_.-]+/[A-Za-z0-9_.-]+#[0-9]+"
+    r"|https?://(?:www\.)?github\.com/[A-Za-z0-9_.-]+/[A-Za-z0-9_.-]+/(?:issues|pull)/[0-9]+)",
+    re.IGNORECASE)
+
+
+def judged_lines(text, comment="#"):
+    """The lines that count: no comment lines, nothing from the scissors line on, no outer blank lines."""
+    lines = []
+    for line in text.splitlines():
+        line = line.rstrip()
+        if line == comment + SCISSORS:
+            break
+        if not line.startswith(comment):
+            lines.append(line)
+    while lines and not lines[-1]:
+        lines.pop()
+    while lines and not lines[0]:
+        del lines[0]
+    return lines
+
+
+def problems(text, comment="#"):
+    """Reasons to reject this message; empty when it is accepted or let through."""
+    lines = judged_lines(text, comment)
+    if not lines or lines[0].startswith(UNJUDGED_SUBJECTS):
+        return []
+    found = []
+    last = max((index for index, line in enumerate(lines) if index and ISSUE_TRAILER.fullmatch(line)), default=None)
+    if last is None or not all(not line or ANY_TRAILER.fullmatch(line) for line in lines[last + 1:]):
+        found.append('no "Issue: #N" trailer at the end; add a last line "Issue: #N" with the issue number')
+    seen = set()
+    for match in CLOSING.finditer("\n".join(lines)):
+        if match.group(0) not in seen:
+            seen.add(match.group(0))
+            found.append(f'closing keyword "{match.group(0)}" closes that issue on merge; '
+                         f'write "Refs {match.group(1)}" or keep the reference away from the keyword')
+    return found
+
+
+def comment_prefix():
+    """core.commentString / core.commentChar of this repository; "#" when unset, "auto" or unreadable."""
+    try:
+        listed = subprocess.run(["git", "config", "--get-regexp", r"^core\.comment(char|string)$"],
+                                capture_output=True, text=True, timeout=10, check=False).stdout
+    except (OSError, subprocess.SubprocessError):
+        return "#"
+    values = [line.partition(" ")[2] for line in listed.splitlines()]
+    return values[-1] if values and values[-1] not in ("", "auto") else "#"
+
+
+def main(argv):
+    if len(argv) != 1:
+        print("usage: check-commit-message.py MESSAGE_FILE", file=sys.stderr)
+        return 2
+    try:
+        with open(argv[0], "rb") as stream:
+            text = stream.read().decode("utf-8", "replace")
+    except OSError as error:
+        print(f"[commit-msg] cannot read the message file: {error}", file=sys.stderr)
+        return 2
+    found = problems(text, comment_prefix())
+    for reason in found:
+        print(f"[commit-msg] rejected: {reason}", file=sys.stderr)
+    return 1 if found else 0
+
+
+if __name__ == "__main__":
+    sys.exit(main(sys.argv[1:]))

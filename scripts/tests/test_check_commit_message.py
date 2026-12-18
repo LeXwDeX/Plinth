@@ -1,0 +1,284 @@
+"""Rules of scripts/check-commit-message.py (#1232): the Issue trailer and closing keywords."""
+import importlib.util
+import os
+from pathlib import Path
+import subprocess
+import sys
+import tempfile
+import unittest
+
+SCRIPT = Path(__file__).parents[1] / "check-commit-message.py"
+SPEC = importlib.util.spec_from_file_location("check_commit_message", SCRIPT)
+check = importlib.util.module_from_spec(SPEC)
+SPEC.loader.exec_module(check)
+
+KEYWORDS = ("close", "closes", "closed", "fix", "fixes", "fixed", "resolve", "resolves", "resolved")
+REFERENCES = ("#12", "owner/repo#12", "https://github.com/owner/repo/issues/12",
+              "https://github.com/owner/repo/pull/12")
+TRAILER = "Issue: #1232"
+NO_TRAILER = 'no "Issue: #N" trailer at the end; add a last line "Issue: #N" with the issue number'
+# What git commit -v leaves below the message: template comments, the scissors line, the diff.
+VERBOSE_TAIL = (
+    "# Please enter the commit message for your changes. Lines starting\n"
+    "# with '#' will be ignored, and an empty message aborts the commit.\n"
+    "#\n"
+    "# On branch agent/1232-light-hooks\n"
+    "# Changes to be committed:\n"
+    "#\tmodified:   notes.md\n"
+    "#\n"
+    "# ------------------------ >8 ------------------------\n"
+    "# Do not modify or remove the line above.\n"
+    "# Everything below it will be ignored.\n"
+    "diff --git a/notes.md b/notes.md\n"
+    "--- a/notes.md\n"
+    "+++ b/notes.md\n"
+    "@@ -1 +1,3 @@\n"
+    " notes\n"
+    "+Fixes #12\n"
+    "+Issue: #9\n")
+
+
+def message(*paragraphs, trailer=TRAILER):
+    """Paragraphs joined by blank lines; the Issue trailer comes last unless trailer is None."""
+    return "\n\n".join([*paragraphs] + ([trailer] if trailer else [])) + "\n"
+
+
+class TrailerTests(unittest.TestCase):
+    def test_message_without_the_trailer_is_rejected(self):
+        missing = {
+            "subject only": "feat(scripts): add a light hook\n",
+            "body, no trailer": message("feat: add a hook", "A body paragraph.", trailer=None),
+            "only a Refs line": message("feat: add a hook", "Refs #12", trailer=None),
+            "no hash": message("feat: add a hook", trailer="Issue: 12"),
+            "no colon": message("feat: add a hook", trailer="Issue #12"),
+            "no space": message("feat: add a hook", trailer="Issue:#12"),
+            "lower case key": message("feat: add a hook", trailer="issue: #12"),
+            "issue zero": message("feat: add a hook", trailer="Issue: #0"),
+            "text after the number": message("feat: add a hook", trailer="Issue: #12 and #13"),
+            "indented": message("feat: add a hook", trailer="  Issue: #12"),
+            "inside a sentence": message("feat: add a hook", trailer="See Issue: #12"),
+            "followed by prose": message("feat: add a hook", "Issue: #12", "One more paragraph.", trailer=None),
+            "as the subject": "Issue: #12\n",
+            "only in a comment line": "feat: add a hook\n\n# Issue: #12\n",
+        }
+        for name, text in missing.items():
+            with self.subTest(name):
+                self.assertEqual(check.problems(text), [NO_TRAILER])
+
+    def test_message_with_the_trailer_is_accepted(self):
+        accepted = {
+            "subject and trailer": message("feat(scripts): add a light hook"),
+            "body, Refs, trailer": message("feat: add a hook", "A body paragraph.", "Refs #12"),
+            "no blank line before": "feat: add a hook\nIssue: #12\n",
+            "no final newline": "feat: add a hook\n\nIssue: #12",
+            "trailing blank lines and spaces": "feat: add a hook\n\nIssue: #12  \n\n\n",
+            "CRLF": "feat: add a hook\r\n\r\nIssue: #12\r\n",
+            "another trailer after": message(
+                "feat: add a hook", trailer="Issue: #12\nCo-Authored-By: A B <a@example.invalid>"),
+            "another trailer after a blank line": message(
+                "feat: add a hook", "Issue: #12", trailer="Signed-off-by: A B <a@example.invalid>"),
+            "two issues": message("feat: add a hook", trailer="Issue: #12\nIssue: #13"),
+            "cherry-pick -x line after": message(
+                "feat: add a hook", trailer="Issue: #12\n(cherry picked from commit 0123abcd)"),
+            "non-ASCII text": message("docs(regression): 回填回归行", "正文一段。"),
+        }
+        for name, text in accepted.items():
+            with self.subTest(name):
+                self.assertEqual(check.problems(text), [])
+
+
+class ClosingKeywordTests(unittest.TestCase):
+    def test_every_keyword_with_every_reference_form_is_rejected(self):
+        for keyword in KEYWORDS:
+            for spelling in (keyword, keyword.capitalize(), keyword.upper()):
+                for colon in ("", ":"):
+                    for reference in REFERENCES:
+                        phrase = f"{spelling}{colon} {reference}"
+                        with self.subTest(phrase):
+                            self.assertEqual(check.problems(message("feat: add a hook", phrase)), [
+                                f'closing keyword "{phrase}" closes that issue on merge; '
+                                f'write "Refs {reference}" or keep the reference away from the keyword'])
+
+    def test_keyword_is_found_wherever_it_stands(self):
+        placed = {
+            "in the subject": (message("feat: add a hook, fixes #12"), "fixes #12"),
+            "mid sentence": (message("feat: add a hook", "This change fixes #12 and tidies the docs."), "fixes #12"),
+            "after CJK punctuation": (message("feat: add a hook", "说明：Closes #12。"), "Closes #12"),
+            "in brackets": (message("feat: add a hook", "Cleanup (resolves #12)."), "resolves #12"),
+            "after a hyphen": (message("feat: add a hook", "A bug-fix #12 note."), "fix #12"),
+            "tab after the colon": (message("feat: add a hook", "Fixes:\t#12"), "Fixes:\t#12"),
+            "several spaces": (message("feat: add a hook", "closed   #12"), "closed   #12"),
+            # GitHub reads this Conventional Commits subject as the keyword.
+            "subject that starts with the issue": (message("fix: #12 the hook keeps stdin"), "fix: #12"),
+            "revert of such a subject": (message('Revert "fix: #12 the hook"', "This reverts commit 0123abcd."),
+                                         "fix: #12"),
+        }
+        for name, (text, phrase) in placed.items():
+            with self.subTest(name):
+                found = check.problems(text)
+                self.assertEqual(len(found), 1, found)
+                self.assertTrue(found[0].startswith(f'closing keyword "{phrase}" closes that issue on merge; '), found)
+
+    def test_each_distinct_phrase_is_reported_once(self):
+        found = check.problems(message("feat: add a hook", "Fixes #12, fixes #13.", "Fixes #12 again."))
+        self.assertEqual([reason.split('"')[1] for reason in found], ["Fixes #12", "fixes #13"])
+
+    def test_missing_trailer_and_keyword_are_both_reported(self):
+        found = check.problems("feat: add a hook\n\nCloses #12\n")
+        self.assertEqual(len(found), 2, found)
+        self.assertEqual(found[0], NO_TRAILER)
+        self.assertTrue(found[1].startswith('closing keyword "Closes #12"'), found)
+
+    def test_conventional_prefixes_and_ordinary_words_are_not_rejected(self):
+        fine = [
+            "fix: 修复钩子安装脚本",
+            "fix(scripts): repair the hook installer",
+            "fix(scripts): #12 handling of deleted refs",
+            "fix!: drop the old flag",
+            "docs: explain how to fix the hook",
+            "feat: fixes for the installer (#1226)",
+            "feat: follow-up fixes, see #12",
+            "refactor: the fix in #12 was incomplete",
+            "feat: fix the bug that #12 describes",
+            "feat: fixes issue #12 in passing",
+            "feat: hotfix #12",
+            "feat: prefix #12",
+            "feat: unresolved #12 stays open",
+            "feat: enclosed #12",
+            "feat: fixed 12 tests",
+            "feat: closes the gap",
+            "feat: resolve https://example.invalid/owner/repo/issues/12",
+            "feat: close https://github.com/owner/repo/tree/12",
+            "feat: fix #abc",
+            "feat: Refs #12",
+        ]
+        for text in fine:
+            with self.subTest(text):
+                self.assertEqual(check.problems(message(text)), [])
+                self.assertEqual(check.problems(message("feat: add a hook", text)), [])
+
+
+class CleanupTests(unittest.TestCase):
+    def test_comment_lines_and_the_verbose_diff_are_not_judged(self):
+        # The diff holds a trailer-looking line and a closing keyword; neither counts.
+        self.assertEqual(check.judged_lines(message("feat: add a hook") + VERBOSE_TAIL),
+                         ["feat: add a hook", "", TRAILER])
+        self.assertEqual(check.problems(message("feat: add a hook") + VERBOSE_TAIL), [])
+        self.assertEqual(check.problems("feat: add a hook\n\nBody.\n" + VERBOSE_TAIL), [NO_TRAILER])
+        self.assertEqual(check.problems(message("feat: add a hook") + "# Fixes #12\n#Closes #13\n"), [])
+
+    def test_the_same_tail_is_rejected_once_it_counts(self):
+        # Guards the test above: without a scissors line the tail does break both rules.
+        tail = VERBOSE_TAIL.replace("# ---", "; ---")
+        found = check.problems(message("feat: add a hook") + tail)
+        self.assertEqual(len(found), 2, found)
+        self.assertEqual(found[0], NO_TRAILER)
+        self.assertTrue(found[1].startswith('closing keyword "Fixes #12"'), found)
+
+    def test_only_comments_is_an_empty_message(self):
+        for text in ("", "\n\n", "# Please enter the commit message\n#\n", VERBOSE_TAIL):
+            with self.subTest(text[:20]):
+                self.assertEqual(check.problems(text), [])
+
+    def test_other_comment_prefix(self):
+        text = ("feat: add a hook\n\n#12 is the tracking issue.\n\nIssue: #12\n; a comment\n"
+                "; ------------------------ >8 ------------------------\ndiff\n+Closes #13\n")
+        self.assertEqual(check.judged_lines(text, ";"),
+                         ["feat: add a hook", "", "#12 is the tracking issue.", "", "Issue: #12"])
+        self.assertEqual(check.problems(text, ";"), [])
+        # Under the default prefix the ";" lines and the diff are message text.
+        self.assertEqual(len(check.problems(text)), 2)
+
+
+class LetThroughTests(unittest.TestCase):
+    def test_merge_and_autosquash_messages_are_not_judged(self):
+        let_through = [
+            "Merge branch 'main' into agent/1232-light-hooks\n",
+            "Merge pull request #1226 from owner/agent/1225-hook\n\nfix(scripts): repair the installer\n",
+            "Merge remote-tracking branch 'origin/main'\n\n# Conflicts:\n#\tdev_test.md\n",
+            "Merge tag 'v1.9.14'\n",
+            "Merge branch 'topic'\n\nCloses #12\n",
+            "fixup! feat: add a hook\n",
+            "squash! feat: add a hook\n\nextra notes, fixes #12\n",
+            "amend! feat: add a hook\n\nfeat: add a better hook\n",
+            "# a comment first\n\nfixup! feat: add a hook\n",
+        ]
+        for text in let_through:
+            with self.subTest(text.splitlines()[0]):
+                self.assertEqual(check.problems(text), [])
+
+    def test_revert_and_lookalike_subjects_are_ordinary_commits(self):
+        ordinary = [
+            'Revert "feat: add a hook"\n\nThis reverts commit 0123abcd.\n',
+            "merge: 回填回归验证（#2 #941）\n",
+            "Merged two helpers into one\n",
+            "Fixup! feat: add a hook\n",
+            "fixup!feat: add a hook\n",
+            "feat: fixup! is not a prefix here\n",
+        ]
+        for text in ordinary:
+            with self.subTest(text.splitlines()[0]):
+                self.assertEqual(check.problems(text), [NO_TRAILER])
+                self.assertEqual(check.problems(text + "\n" + TRAILER + "\n"), [])
+
+
+class CommandLineTests(unittest.TestCase):
+    def setUp(self):
+        self.temp = tempfile.TemporaryDirectory()
+        self.addCleanup(self.temp.cleanup)
+        self.root = Path(self.temp.name)
+        # No inherited GIT_* (this suite also runs inside a pre-push hook), no user or system configuration.
+        self.env = {key: value for key, value in os.environ.items() if not key.startswith("GIT_")}
+        self.env.pop("XDG_CONFIG_HOME", None)
+        self.env.update(GIT_CONFIG_GLOBAL=os.devnull, GIT_CONFIG_NOSYSTEM="1", HOME=str(self.root))
+
+    def run_check(self, text, cwd=None):
+        path = self.root / "COMMIT_EDITMSG"
+        path.write_bytes(text if isinstance(text, bytes) else text.encode("utf-8"))
+        return subprocess.run([sys.executable, str(SCRIPT), str(path)], cwd=cwd or self.root, env=self.env,
+                              capture_output=True, text=True)
+
+    def test_accepted_message_exits_zero_and_prints_nothing(self):
+        for text in (message("feat: add a hook"), b"feat: add a hook\n\n\xff\xfe\n\nIssue: #12\n",
+                     "Merge branch 'topic'\n"):
+            with self.subTest(text[:24]):
+                result = self.run_check(text)
+                self.assertEqual((result.returncode, result.stdout, result.stderr), (0, "", ""))
+
+    def test_rejection_exits_one_with_one_line_per_reason(self):
+        result = self.run_check("feat: add a hook\n")
+        self.assertEqual((result.returncode, result.stdout), (1, ""))
+        self.assertEqual(result.stderr, "[commit-msg] rejected: " + NO_TRAILER + "\n")
+        result = self.run_check("feat: add a hook\n\nResolves owner/repo#12\n")
+        self.assertEqual(result.returncode, 1)
+        self.assertEqual(result.stderr.splitlines(), [
+            "[commit-msg] rejected: " + NO_TRAILER,
+            '[commit-msg] rejected: closing keyword "Resolves owner/repo#12" closes that issue on merge; '
+            'write "Refs owner/repo#12" or keep the reference away from the keyword'])
+
+    def test_usage_error_and_unreadable_file_exit_two(self):
+        for argv in ([], ["one", "two"], [str(self.root / "missing")]):
+            with self.subTest(argv=len(argv)):
+                result = subprocess.run([sys.executable, str(SCRIPT), *argv], cwd=self.root, env=self.env,
+                                        capture_output=True, text=True)
+                self.assertEqual(result.returncode, 2, result.stderr)
+                self.assertEqual(len(result.stderr.splitlines()), 1, result.stderr)
+
+    def test_comment_prefix_follows_the_repository_configuration(self):
+        repo = self.root / "repo"
+        subprocess.run(["git", "init", "-q", str(repo)], check=True, env=self.env)
+        # Each text is accepted only when its trailing comment line is dropped.
+        semicolon = "feat: add a hook\n\n#12 is the tracking issue.\n\nIssue: #12\n; a comment\n"
+        number_sign = "feat: add a hook\n\nIssue: #12\n# a comment\n"
+        self.assertEqual([self.run_check(text, repo).returncode for text in (number_sign, semicolon)], [0, 1])
+        for key, value, accepted, rejected in (("core.commentChar", ";", semicolon, number_sign),
+                                               ("core.commentString", ";", semicolon, number_sign),
+                                               ("core.commentChar", "auto", number_sign, semicolon)):
+            with self.subTest(key=key, value=value):
+                subprocess.run(["git", "-C", str(repo), "config", key, value], check=True, env=self.env)
+                self.assertEqual([self.run_check(text, repo).returncode for text in (accepted, rejected)], [0, 1])
+                subprocess.run(["git", "-C", str(repo), "config", "--unset", key], check=True, env=self.env)
+
+
+if __name__ == "__main__":
+    unittest.main()
