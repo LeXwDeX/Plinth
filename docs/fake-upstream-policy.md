@@ -27,3 +27,21 @@ fake 上游（`internal/testutil/fakeupstream` 与 fake 栈）模拟各 Provider
 - **fake 验证登记表同步**：`internal/testutil/fakeupstream/register/register.json`（生成 `docs/fake-register.md`）逐行记录 fake 是 `real`（引用已提交的脱敏样本、真实调用日期与 revision）、`constructed`（依据、核对日期与没有真实样本的原因）还是 `gap`（计划与 Issue）。改 fake 行为或新增端点必须在同一改动里更新登记表并重新生成文档，回灌后更新对应条目的状态、样本与日期；不得把 `constructed` 写成已对齐，也不得引用未入库的样本标 `real`。
 - **TDD 与门禁只用 fake**：单测、集成测试与门禁不得依赖真实上游或真实密钥；新增或修改 Adapter 的测试基于 fake 与 testkit 编写，不手写 stub。
 - **线上问题同时补 fake**：线上日志出现接口问题时，同时修复 fake 与项目实现，保持 fake 作为该类问题的回归基线。
+
+## 真实与 fake 速查
+
+本表自 `AGENTS.md`「上游接口与 Fake」迁入（语义不变），合并了上文「开发自测必须 fake」「脚本默认 fake」「3D 必须 fake（拦截）」「真实调用须先问」四条；条目名在代码与文档里被引用，本表是摘要，含义以上文对应条目为准。
+
+| 场景 | 上游 | 当次同意 | 入口与开关 |
+|---|---|---|---|
+| 编码、调试、TDD、本机自测、冒烟、单测、门禁 | 只用 fake，不得使用真实生产密钥 | 不适用 | 脚本默认连 fake，无需参数 |
+| `dev-test` 发布验收与回归 | fake（默认形态，不加 `--live-upstream`、`--live-chat`） | 不适用 | `release-env.py release dev-test` 默认形态 |
+| `dev-test` 真实对话模型 token（2D 例外） | 真实 | 否：不限量、不受「一个 API 只走一次」限制，开跑前后写明目的与大致用量 | `--live-chat` 发布（生成走 fake、3D 通道不开），或脚本 `--live` 加 `ART_AI_LIVE_ACK=1` |
+| `dev-test` 真实 2D 生图（2D 例外） | 真实 | 否，同上 | 只经脚本 `--live` 加 `ART_AI_LIVE_ACK=1` 直连模型网关（外部限额，地址与密钥只走环境变量），不经发布命令；先 fake，fake 与真实不符才走真实一次并回灌 fake，之后继续 fake |
+| 任何环境的 3D | 只用 fake；仅「fake 不全」的 Issue 声明路径可补一次真实调用 | 是 | 守卫 `scripts/smoke/live_guard.py`：`--live-issue` 与 `--live-register` |
+| `--live-upstream` 发布（含 3D 在内的全部连接切到真实） | 真实 | 是，不适用 2D 例外 | 与 `--live-chat` 互斥，都须同时设 `ART_AI_LIVE_ACK=1`；该形态下仍不得发起 3D 步骤（脚本只批准 2D、拒绝 3D，如 `scripts/regression/style-transfer-live.py`） |
+| `prod` | 真实（3D 仍按上面「任何环境的 3D」一行） | 是 | 见 `docs/deployment.md` |
+
+需要当次同意时，发起前说明目的、Provider、次数与预计费用；历史授权、`AGENTS.md` 与本文其他条款或记忆中的常设授权都不能替代。涉及上游的脚本（含新增脚本）默认连 fake，真实开关必须成对（缺一或只设一半即拒绝）；新增或修改带真实开关的脚本，入口须调用守卫拒绝未经声明的 3D 真实模式。发现脚本、测试或手工步骤指向未经声明的真实 3D 上游，停下改回 fake 并说明；委派子 agent 时 brief 写明 3D 只用 fake。
+
+fake 栈与冒烟的入口：`scripts/smoke/smoke-fake-stack.py`、`scripts/smoke/README.md`。
