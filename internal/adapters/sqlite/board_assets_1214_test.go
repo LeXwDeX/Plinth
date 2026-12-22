@@ -5,6 +5,7 @@ import (
 	"encoding/json"
 	"path/filepath"
 	"reflect"
+	"strings"
 	"testing"
 	"time"
 
@@ -93,5 +94,42 @@ func TestBoardAssetsSurviveARestartAndStayWithTheirOwner1214(t *testing.T) {
 	}
 	if !reflect.DeepEqual(got, want) {
 		t.Fatalf("inputs = %+v, want %+v", got, want)
+	}
+}
+
+// Every read of a version-chain page asks for its Tasks' board facts, and the
+// grant table only grows: the read must start from the listed Tasks, not walk
+// every grant of the owner.
+func TestBoardAssetsReadStartsFromTheListedTasks1214(t *testing.T) {
+	repo, err := openTestRepository(filepath.Join(t.TempDir(), "plan.db"))
+	if err != nil {
+		t.Fatal(err)
+	}
+	t.Cleanup(func() { _ = repo.Close() })
+	for _, count := range []int{1, 50, boardAssetsBatch} {
+		args := []any{"owner-a", "owner-a"}
+		for range count {
+			args = append(args, "task")
+		}
+		rows, err := repo.db.Query("EXPLAIN QUERY PLAN "+boardAssetsSQL(count), args...)
+		if err != nil {
+			t.Fatal(err)
+		}
+		defer rows.Close()
+		var plan []string
+		for rows.Next() {
+			var id, parent, unused int
+			var detail string
+			if err := rows.Scan(&id, &parent, &unused, &detail); err != nil {
+				t.Fatal(err)
+			}
+			plan = append(plan, detail)
+		}
+		if err := rows.Err(); err != nil {
+			t.Fatal(err)
+		}
+		if len(plan) == 0 || !strings.HasPrefix(plan[0], "SEARCH grants") || !strings.Contains(plan[0], "(task_id=?)") {
+			t.Fatalf("%d tasks: the read does not start from task_id:\n%s", count, strings.Join(plan, "\n"))
+		}
 	}
 }

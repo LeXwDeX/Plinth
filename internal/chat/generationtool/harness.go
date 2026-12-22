@@ -164,6 +164,7 @@ func (executor *Executor) executeHarnessOperation(ctx context.Context, command c
 			return executor.harnessRefusal(command, ErrOperationConflict)
 		}
 	}
+	var used referenceUse
 	for name, value := range parameters {
 		p, exists := declared[name]
 		if exists && schema.ConversationReferenceImage(p) && slices.Contains(snapshot.ConversationParameters, name) {
@@ -172,7 +173,7 @@ func (executor *Executor) executeHarnessOperation(ctx context.Context, command c
 			if _, fixed := snapshot.Selection.FixedParameters[name]; fixed {
 				return executor.harnessRefusal(command, ErrOperationConflict)
 			}
-			bound, refusal, err := executor.conversationInput(ctx, command, p, value)
+			bound, board, refusal, err := executor.conversationInput(ctx, command, p, value)
 			if err != nil {
 				return chat.ToolResult{NoSubmission: true}, err
 			}
@@ -180,6 +181,7 @@ func (executor *Executor) executeHarnessOperation(ctx context.Context, command c
 				return *refusal, nil
 			}
 			input[name] = bound
+			used.Board = append(used.Board, board...)
 			continue
 		}
 		if !exists || !harnessEditable(offering, p) {
@@ -212,17 +214,17 @@ func (executor *Executor) executeHarnessOperation(ctx context.Context, command c
 	if err != nil {
 		return chat.ToolResult{NoSubmission: true}, err
 	}
-	return executor.prepareAgentOperation(ctx, command, snapshot.Capability, offering, encoded, "", command.IdempotencyKey(), referenceUse{}, referenceSelection{}, nil, nil, "", observe, nil, nil)
+	return executor.prepareAgentOperation(ctx, command, snapshot.Capability, offering, encoded, "", command.IdempotencyKey(), used, referenceSelection{}, nil, nil, "", observe, nil, nil)
 }
 
 // conversationInput resolves the image handles an Agent gave for a
 // conversation input to owned input assets: one for an asset parameter, the
 // declared count for an asset-array. Only handles of this session's pictures
 // are accepted; an asset ID or a URL is not a handle and is refused.
-func (executor *Executor) conversationInput(ctx context.Context, command chat.ToolCommand, parameter generation.Parameter, raw json.RawMessage) (json.RawMessage, *chat.ToolResult, error) {
-	refuse := func(message string) (json.RawMessage, *chat.ToolResult, error) {
+func (executor *Executor) conversationInput(ctx context.Context, command chat.ToolCommand, parameter generation.Parameter, raw json.RawMessage) (json.RawMessage, []generation.AssetID, *chat.ToolResult, error) {
+	refuse := func(message string) (json.RawMessage, []generation.AssetID, *chat.ToolResult, error) {
 		result, err := executor.reject(command, message)
-		return nil, &result, err
+		return nil, nil, &result, err
 	}
 	invalid := strings.ReplaceAll(executor.localized(command, executor.chat.Harness.MissingConversationInputMessage),
 		"{parameters}", executor.harnessParameterLabel(command, parameter))
@@ -255,10 +257,10 @@ func (executor *Executor) conversationInput(ctx context.Context, command chat.To
 	}
 	assets, err := executor.references.Resolve(ctx, commandReferenceScope(command), urls)
 	if result, refused := executor.inputRefusal(command, err); refused {
-		return nil, &result, nil
+		return nil, nil, &result, nil
 	}
 	if err != nil {
-		return nil, nil, err
+		return nil, nil, nil, err
 	}
 	if len(assets) != len(urls) {
 		return refuse(invalid)
@@ -268,7 +270,9 @@ func (executor *Executor) conversationInput(ctx context.Context, command chat.To
 		value = assets[0]
 	}
 	encoded, err := json.Marshal(value)
-	return encoded, nil, err
+	// #1214: the same board fact the ordinary generation path records.
+	board := chat.BoardAssets(chat.BoardPictureURLs(executor.chat.CanvasLayers, command, tokens), urls, assets)
+	return encoded, board, nil, err
 }
 
 // missingConversationInputs names the required conversation inputs a call

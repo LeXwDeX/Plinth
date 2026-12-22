@@ -83,6 +83,8 @@ export function ResultDetail({ target }: { target: ResultTarget }) {
     [schema, task, offering, source, prompt, measured, target.capability, tracked?.capability],
   );
   const hasTask = Boolean(target.taskId);
+  // #1214: a screenshot carries its model's task, whose inputs are not its own (as in ObjectDetails).
+  const stepInputs = (target.taskId && !target.captureId ? versions.inputs?.get(target.taskId) : undefined) ?? [];
   // #617: an upload or an Agent crop has no Task, but the chain still says what it is, where it was cut from and its size.
   const uploadRows = useMemo(
     () => (!hasTask && target.stageObjectId ? uploadDetailRows(schema, target.stageObjectId, versions, measured) : []),
@@ -330,10 +332,10 @@ export function ResultDetail({ target }: { target: ResultTarget }) {
                 </dd>
               </div>
             ))}
-            {target.taskId && versions.inputs?.get(target.taskId)?.length ? (
+            {stepInputs.length > 0 ? (
               <div className="contents" data-testid="result-detail-row" data-key="inputs">
                 <dt className="text-muted-foreground">{text('ui.studio.step_inputs.label')}</dt>
-                <dd className="min-w-0"><StepInputs inputs={versions.inputs.get(target.taskId) ?? []} title={false} /></dd>
+                <dd className="min-w-0"><StepInputs inputs={stepInputs} title={false} /></dd>
               </div>
             ) : null}
             {hasTask && prompt ? (

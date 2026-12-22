@@ -208,6 +208,7 @@ export function buildVersionTiles({ schema, graph, tracked, sessionId, threeView
   if (graph) {
     const groups = new Map(graph.groups.map((group) => [group.id, group]));
     const nodeById = new Map(graph.nodes.map((node) => [node.id, node]));
+    const viewTasks = new Set((threeViews ?? []).flatMap((view) => view.slots.map((slot) => slot.taskId)));
     const nodes = graph.nodes
       .filter((node) => node.kind !== 'unknown' && (node.assets.length > 0 || Boolean(node.state)))
       .sort((left, right) => left.createdAt.localeCompare(right.createdAt) || left.id.localeCompare(right.id));
@@ -223,6 +224,8 @@ export function buildVersionTiles({ schema, graph, tracked, sessionId, threeView
       const outcome = node.state ? taskStatePresentation(schema, node.state).outcome : 'success';
       if (outcome === 'canceled') continue;
       const status: VersionStatus = outcome === 'failure' ? 'failed' : outcome === 'success' ? 'ready' : outcome === 'running' ? 'running' : 'pending';
+      // A view at work shows on its group's tile (addThreeViewTiles); the chain lists it as soon as it runs (#1214).
+      if ((status === 'running' || status === 'pending') && node.taskId && viewTasks.has(node.taskId)) continue;
       const origin: VersionOrigin = node.kind === 'capture' ? 'capture' : node.kind === 'upload' ? 'upload' : 'task';
       const group = status === 'ready' && origin === 'task' && node.group ? groups.get(node.group) : undefined;
       const assets = node.assets.filter((asset) => asset.kind === domain || (domain === 'model' && asset.kind === 'splat'));
@@ -358,7 +361,11 @@ export function buildVersionTiles({ schema, graph, tracked, sessionId, threeView
     }));
     byTask.set(task.taskId, key);
   }
-  for (const tile of tiles) if (tile.status !== 'ready' && tile.parents.length === 0 && !tile.sourcePending) {
+  // The chain gives an edge, known or not, to every picture or task a step used. Only a processing step always has a
+  // source, so any other listed step without an edge was made from nothing (a running text-to-image, #1214).
+  const processing = new Set(schema.capabilities.filter((item) => item.domain === 'processing').map((item) => item.id));
+  for (const tile of tiles) if (tile.status !== 'ready' && tile.parents.length === 0 && !tile.sourcePending
+    && (tile.origin !== 'task' || !tile.capability || processing.has(tile.capability))) {
     tile.parents.push({ key: '', known: false, kind: 'source_task', evidence: 'unknown', link: 'unknown', step: tile.capability });
   }
   return { tiles: numberTiles(tiles), byTask, byCapture, fileTaskParents };

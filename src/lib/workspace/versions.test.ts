@@ -174,6 +174,14 @@ describe('version tiles', () => {
     expect(primaryParent(tile)).toMatchObject({ known: true, key: 'n:img1', link: 'edit' });
   });
 
+  it('does not call the source of a listed running step unknown when it used no picture (#1214)', () => {
+    const listed = parseLineage({ nodes: [task('img1', 1, [image('img1')]), task('img4', 5, [], { state: 'RUNNING', capability: 'text-to-image' })], edges: [] });
+    const { tiles } = buildVersionTiles({ schema, graph: listed, tracked: [tracked({ taskId: 'img4', capability: 'text-to-image', state: 'RUNNING' })], sessionId: 's1' });
+    const running = tiles.find((tile) => tile.taskId === 'img4')!;
+    expect(running.status).toBe('running');
+    expect(running.parents).toEqual([]);
+  });
+
   it('knows which capability makes which kind of result', () => {
     expect(domainOfCapability(schema, 'rigging')).toBe('model');
     expect(domainOfCapability(schema, 'background-removal')).toBe('image');
@@ -420,6 +428,18 @@ describe('three-view groups', () => {
       threeViews: group([['front', 'running', 'tv1'], ['side', 'not_started', ''], ['back', 'not_started', '']]),
     });
     expect(tiles.filter((tile) => tile.taskIds.includes('tv1'))).toHaveLength(1);
+  });
+
+  it('nor from the version chain, which lists a step as soon as it runs (#1214)', () => {
+    const listed = parseLineage({ nodes: [task('img1', 1, [image('img1')]), task('tv1', 10, [], { state: 'RUNNING', capability: 'text-to-image', group: 'run1', slot: 'front' })],
+      edges: [edge('img1', 'tv1', 'reference', 'recorded')] });
+    const { tiles, byTask } = buildVersionTiles({
+      schema, graph: listed, sessionId: 's1',
+      tracked: [tracked({ taskId: 'tv1', capability: 'text-to-image', state: 'RUNNING' })],
+      threeViews: group([['front', 'running', 'tv1'], ['side', 'not_started', ''], ['back', 'not_started', '']]),
+    });
+    expect(tiles.map((tile) => tile.key)).toEqual(['n:img1', 'g:run1']);
+    expect(byTask.get('tv1')).toBe('g:run1');
   });
 
   it('takes the views and completeness onto the chain tile once a view has a picture', () => {

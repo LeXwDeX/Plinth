@@ -34,12 +34,20 @@ func (r *Repository) BoardAssets(ctx context.Context, owner generation.OwnerID, 
 	return result, nil
 }
 
-func (r *Repository) boardAssetsOf(ctx context.Context, args []any, count int, result map[generation.TaskID][]generation.AssetID) error {
-	rows, err := r.db.QueryContext(ctx, `SELECT grants.task_id, json_extract(prepared.payload_json, '$.board_assets')
+// boardAssetsSQL starts from the listed Tasks through the unique index of
+// task_id. The unary plus keeps the owner filter from choosing the index: with
+// more than a few Tasks SQLite would read every grant the owner ever had, and
+// grants are never deleted.
+func boardAssetsSQL(count int) string {
+	return `SELECT grants.task_id, json_extract(prepared.payload_json, '$.board_assets')
 		FROM execution_grants grants JOIN generation_prepared_inputs prepared ON prepared.id = grants.prepared_input_id
-		WHERE grants.owner_id = ? AND prepared.owner_id = ? AND grants.status = 'bound'
-		AND grants.task_id IN (`+queryPlaceholders(count)+`)
-		AND json_type(prepared.payload_json, '$.board_assets') = 'array'`, args...)
+		WHERE +grants.owner_id = ? AND prepared.owner_id = ? AND grants.status = 'bound'
+		AND grants.task_id IN (` + queryPlaceholders(count) + `)
+		AND json_type(prepared.payload_json, '$.board_assets') = 'array'`
+}
+
+func (r *Repository) boardAssetsOf(ctx context.Context, args []any, count int, result map[generation.TaskID][]generation.AssetID) error {
+	rows, err := r.db.QueryContext(ctx, boardAssetsSQL(count), args...)
 	if err != nil {
 		return fmt.Errorf("read board assets: %w", err)
 	}
