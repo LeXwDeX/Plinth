@@ -57,7 +57,10 @@ export function WorkspaceBalance() {
   };
   const closeLater = () => {
     if (closeTimer.current) clearTimeout(closeTimer.current);
-    closeTimer.current = setTimeout(() => setOpen(false), 120);
+    closeTimer.current = setTimeout(() => {
+      openedByHover.current = false;
+      setOpen(false);
+    }, 120);
   };
   const points = text('ui.workspace.balance.points');
   const unavailable = text('ui.workspace.balance.unavailable');
@@ -69,15 +72,19 @@ export function WorkspaceBalance() {
     ? labelValue(minimum.label, `${format(minimum.balance!)}${points}`)
     : native
       ? labelValue(native.label, (native.nativeBalance ? formatPriceTotal(native.nativeBalance) : null) ?? nativeUnknown)
-      // No account at all: the control still opens the providers' table, so it is named after that.
-      : !accounts.length && providers.declared ? text('ui.workspace.provider_status.title') : unavailable;
+      // No account declared at all: the control still opens the providers' table, so it is named after that. While the
+      // balances load, or when they cannot be read, `accounts` is empty too and the control stays the balance.
+      : !schema.runtime.http.legacy_provider_balance.accounts.length && providers.declared ? text('ui.workspace.provider_status.title') : unavailable;
 
   return <Popover.Root open={open} onOpenChange={(nextOpen, details) => {
     if (closeTimer.current) clearTimeout(closeTimer.current);
     closeTimer.current = null;
     const pressAfterHover = !nextOpen && details.reason === 'trigger-press' && openedByHover.current;
     openedByHover.current = false;
-    if (pressAfterHover) return;
+    if (pressAfterHover) {
+      details.cancel();
+      return;
+    }
     dismissFocusReturn.current = !nextOpen;
     setOpen(nextOpen);
   }}>

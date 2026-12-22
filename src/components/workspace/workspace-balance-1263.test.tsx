@@ -134,6 +134,28 @@ describe('provider status in the balance popover (#1263)', () => {
     expect(trigger().getAttribute('aria-expanded')).toBe('false');
   });
 
+  it('forgets the hover once the pointer has left, so the next press closes what the keyboard opened', async () => {
+    show();
+    fireEvent.pointerEnter(trigger());
+    await screen.findByRole('table');
+    fireEvent.pointerLeave(trigger());
+    await waitFor(() => expect(trigger().getAttribute('aria-expanded')).toBe('false'));
+    const matches = trigger().matches.bind(trigger());
+    vi.spyOn(trigger(), 'matches').mockImplementation((selector) => selector === ':focus-visible' || matches(selector));
+    fireEvent.focus(trigger());
+    expect(trigger().getAttribute('aria-expanded')).toBe('true');
+    fireEvent.click(trigger());
+    expect(trigger().getAttribute('aria-expanded')).toBe('false');
+  });
+
+  it('stays named after the balance when the declared accounts cannot be read', async () => {
+    balanceBody = null;
+    show();
+    fireEvent.click(trigger());
+    await screen.findByRole('table');
+    expect(trigger().textContent).toBe('余额暂无数据');
+  });
+
   it('stays usable without any balance account', async () => {
     current.schema.runtime.http.legacy_provider_balance.accounts = [];
     show();
