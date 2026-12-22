@@ -577,6 +577,7 @@ python3 scripts/release-env.py smoke <环境> -- bash scripts/smoke/smoke-l1-age
 
 - 回滚前在新版上 `GET /api/admin/agent-configuration`，看 `configuration.skills` 有没有 `recommended_size` 为空的。
 - 有就给它们填上 Schema 支持的尺寸（如 `2048x2048`），连同 `expected_revision`（取响应的 `revision`）`POST` 到同路径的 `/publish`；或在管理页删掉这些 Skill 后发布。只看最新一版，历史版本不影响启动。
+- 旧镜像已经因此起不来时，先换回新版镜像，补好再回滚。自动回滚与 §7 手工回滚会恢复升级前的数据备份，不需要这项检查。
 - 个人 Skill 不影响启动和对话，但没有尺寸的在旧版上改不了（400），再次升级后恢复。
 - 同时换回升级前的自定义 Catalog：旧镜像不接受空的 `chat.skills.creation.recommended_size`。
 

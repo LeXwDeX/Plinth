@@ -54,9 +54,9 @@ GRANDFATHERED = {
     "docs/dev-acceptance-rules.md": (40960, 548, 1),
     "docs/fake-upstream-policy.md": (40960, 930, 2),
     # +798 bytes: the upgrade note of #1242 (a retired Catalog key, a new optional key and a new message).
-    # +952 bytes: the upgrade note of #1099 (the check before a rollback: an older image refuses to start on a shared
+    # +1125 bytes: the upgrade note of #1099 (the check before a rollback: an older image refuses to start on a shared
     # Skill without a size).
-    "docs/deployment.md": (162799, 1752, 39),
+    "docs/deployment.md": (162972, 1752, 39),
     # +3568 bytes: the section 本机轻量钩子 (#1232), written before this budget landed; its detail rules
     # are left to scripts/check-commit-message.py and no line of it is over LINE_CHARS.
     "dev_test.md": (157698, 3534, 38),
