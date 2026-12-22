@@ -144,24 +144,45 @@ func TestToolsPointAtThePartsCardBeforeTheyRun_1202(t *testing.T) {
 	if !strings.Contains(parameters, `The parts3d option always carries {\"tool\": \"create_model_3d_from_image\", \"capability\": \"image-to-3d\"}`) {
 		t.Error("the step parameter of ask_choice does not name the parts3d step")
 	}
+	// The server refuses a card whose step names a free tool, and parts2d runs nothing paid.
+	for _, want := range []string{"Required on every option that runs a paid generation or processing step",
+		"the parts2d option carries no step", "a free tool such as crop_image_regions included",
+		"Omit it too for create_three_view and plan_model_processing", "only a clear_operation action brings back"} {
+		if !strings.Contains(parameters, want) {
+			t.Errorf("the step parameter of ask_choice lacks %q", want)
+		}
+	}
 	refine := descriptions["refine_image"]
 	check := strings.Index(refine, "do not call this tool in that reply")
 	if check < 0 || check > strings.Index(refine, "The model comes from") {
 		t.Error("refine_image does not state the parts check before its other rules")
 	}
 	for _, want := range []string{"has not said 2D or 3D", "ask_choice with the parts2d and parts3d options",
-		"Draw the parts only after they pick 2D, or when they already said 2D, layers or transparent"} {
+		"Draw the parts only after they pick 2D, or when they already said 2D, layers or transparent",
+		// A 2D-only turn, a scene picture or a multi-panel sheet never gets the card.
+		"or when one of those listed cases applies"} {
 		if !strings.Contains(refine, want) {
 			t.Errorf("refine_image lacks %q", want)
 		}
 	}
-	if !strings.Contains(descriptions["inspect_image"], "open the ask_choice card first and inspect after they pick") {
-		t.Error("inspect_image does not wait for the parts card")
+	for _, want := range []string{"open the ask_choice card first and inspect after they pick",
+		"in the cases the ask_choice description lists that never ask, inspect right away"} {
+		if !strings.Contains(descriptions["inspect_image"], want) {
+			t.Errorf("inspect_image lacks %q", want)
+		}
 	}
 	// #753: the board check stands before the other rules of the paid 3D step.
 	model := descriptions["create_model_3d_from_image"]
 	board := strings.Index(model, "call view_canvas once before this tool")
 	if board < 0 || board > strings.Index(model, "Without references") {
 		t.Error("create_model_3d_from_image does not state the board check first")
+	}
+	// A named picture is not replaced by a newer board layer, as view_canvas says.
+	// A bare "this one" names nothing, the wording of the canvas_layers context line: that is the #753 case.
+	for _, want := range []string{"the person has not said which picture to use", `only "this one" or "it" does not say`,
+		"even when the conversation already has a picture"} {
+		if !strings.Contains(model, want) {
+			t.Errorf("create_model_3d_from_image lacks %q", want)
+		}
 	}
 }
