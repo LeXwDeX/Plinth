@@ -44,7 +44,7 @@ const invalidKey = (field: PersonalSkillField) => `${field === 'prompt' ? 'body'
  * 只影响之后的对话轮次。
  */
 export function SkillCreator({ sessionId, disabled, onCreated, onUpdated, onMissing, editing, control }: {
-  sessionId: string | null; disabled: boolean; onCreated?: (id: string) => void;
+  sessionId: string | null; disabled: boolean; onCreated?: (skill: AgentSkillConfiguration) => void;
   /** 编辑中某一项保存成功：独立回调，不改变当前选择。 */
   onUpdated?: (skill: AgentSkillConfiguration) => void;
   /** 编辑期间该 Skill 已不可访问：让调用方刷新列表。 */
@@ -179,7 +179,7 @@ export function SkillCreator({ sessionId, disabled, onCreated, onUpdated, onMiss
         description: values.description.trim(), apply, recommended_size: creation.recommended_size,
       }, signal);
       if (signal.aborted) return;
-      onCreated?.(skill.id); setOpen(false); setValues(EMPTY); setRequirement('');
+      onCreated?.(skill); setOpen(false); setValues(EMPTY); setRequirement('');
       toast.success(text('saved'));
     }, failFor(''));
   };

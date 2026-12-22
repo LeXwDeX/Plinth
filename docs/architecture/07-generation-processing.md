@@ -414,14 +414,14 @@ Chat Agent 通过两个付费工具和一个读取工具处理本会话（分支
 
 `internal/lineage` 是只读投影，不拥有状态。`GET /api/v1/chat/sessions/{sessionID}/lineage`（`runtime.http.routes.chat_session_lineage`）只对会话所有者开放：先 `chat.OwnsSession`，外人的会话与不存在的会话同样 404，不用“任意 owner”范围读取。`Service.Session` 用 `generation.Module.List` 取本 owner、本会话最近 `runtime.http.maximum_lineage_tasks` 个 SUCCEEDED 任务摘要，再逐个 `GetScoped` 读完整任务（列表只有摘要，没有冻结输入），读取过程中被删除的任务跳过。
 
-**步骤用到的图（#1214）。** 自动批准方式没有批准卡，结果卡、版本条与详情由版本链的节点 `inputs` 说明每一步用了哪张图，进行中的步骤（分页读取）同样有。
+**步骤用到的图（#1214）。** 自动批准没有批准卡，结果卡、版本条与详情由版本链节点 `inputs` 说明每一步用了哪张图，进行中的步骤（分页读取）也有。
 
-- **画板事实在提交时冻结。** 参考解析到 `@canvasN` 图层原图，或画布轮的画板快照时，`chat.BoardAssets` 把它们对应的资产 ID 写进 `PrepareInputCommand.BoardAssets`，存于 `PreparedInput.BoardAssets`（`payload_json` 里的 `board_assets`，没有迁移）。它只是证据：不进 `InputHash`，不影响授权与执行。
-- **沿用。** 重试与再次生成照抄冻结输入里的值；重新取回（#295）没有自己的授权，读原任务的值；三视图在运行创建时把 `SourceFromBoard` 冻结到使用原图的步骤（`skillrun.StepSpec`，不带标记的运行其 recipe 哈希不变）。
-- **读取。** `generation.BoardAssetsReader` 经已绑定的执行授权按 owner 读回；没有该字段的旧记录只是没有标记，不推断。`chat` 与前端都不从当轮句柄或画布现状反推。
+- **画板事实在提交时冻结。** 参考解析到 `@canvasN` 图层原图，或画布轮的画板快照时，`chat.BoardAssets` 把对应的资产 ID 写进 `PrepareInputCommand.BoardAssets`，存于 `PreparedInput.BoardAssets`（`payload_json` 的 `board_assets`）。它只是证据：不进 `InputHash`，不影响授权与执行。
+- **沿用。** 重试与再次生成照抄冻结输入里的值；重新取回（#295）没有自己的授权，读原任务的值；三视图在运行创建时把 `SourceFromBoard` 冻结到使用原图的步骤（`skillrun.StepSpec`，不带标记的运行其 recipe 哈希不变）。SkillRun 响应的 `steps[].spec.source_from_board` 即此值。
+- **读取。** `generation.BoardAssetsReader` 经已绑定的执行授权按 owner 读回；旧记录没有标记，`chat` 与前端都不反推。读取出错时版本链照常返回、不带标记并记 WARN，请求取消除外（#1264）。
 - **投影。** 节点 `inputs[]` 为 `{asset_id, task_id?, source, from_board?, url}`：`source` 取 `task`、`upload`、`capture`、`crop`、`unknown`，与连线同一次解析（`internal/lineage/inputs.go`）；内核为上限缩放的副本回指原图。蒙版与模型文件不列；他人资产与其他会话的任务不命名；`url` 只用平台鉴权路由。
-- **前端。** `src/lib/workspace/step-inputs.ts` 只负责排序、去重与措辞，三处共用 `src/components/studio/step-inputs.tsx`；对话卡片经 `StepInputsContext` 取对话列已读的版本链，不各自读取。句柄只取对话附件里的持久句柄。上传节点的每次使用都来自画板时，版本名写「画板图层」，不写「上传」。
-- **刷新。** 任务跟踪器里出现版本链还没有的进行中任务时，多读一次版本链（`startedOutsideChain`，沿用 `lineage-refresh.ts` 的共享计数）；跟踪器正在跟踪的步骤不再让版本链持续轮询。
+- **前端。** `src/lib/workspace/step-inputs.ts` 只负责排序、去重与措辞，三处共用 `src/components/studio/step-inputs.tsx`；对话卡片经 `StepInputsContext` 取对话列已读的版本链。句柄只取对话附件里的持久句柄。上传节点的版本名与用过它的步骤无关（#1264）。
+- **刷新。** 跟踪器里出现版本链没有的进行中任务时，多读一次（`startedOutsideChain`，沿用 `lineage-refresh.ts` 的共享计数）；跟踪器正在跟踪的步骤不再让版本链持续轮询。
 - **已知边界。** 旧消息的步骤不在已加载的版本页里时，结果卡要等「加载更早」后才显示；同字节的图有多个来源时只写「对话里的图」、不给句柄；从画板图层裁出的图显示为「裁图」；制作清单子会话、用户在画布上直接提交的步骤不带画板标记。
 
 **Agent 裁图（#587）。** `crop_image_regions` 的产物是 `generation_input_assets` 里 `asset_type=list_crop` 的输入资产，没有 Task，资产行也没有会话列；它与会话的联系只在聊天消息附件里（`Attachment{role: crop, asset_id}`）。`lineage.Service.SetCrops` 接入 `sqlite.Repository.SessionCrops`：按会话的消息附件（`json_each(go_chat_messages.attachments)`，`role=crop`，会话须属于该 owner）找出本 owner 的 `list_crop` 资产，左连 `input_asset_crops` 取记录的来源资产，按创建时间取最新的至多 `maximum_lineage_tasks` 张（裁图不计入任务上限或页大小，但一次投影最多列这么多）。每张裁图是一个 `kind=upload`、`operation=crop` 的节点（节点 ID `upload:<资产ID>`，无 `task_id`、不占版本号，文件 URL 走资产路由 `asset_item`），来源按普通资产引用的同一顺序解析为 `source_asset` 边：本会话任务的产物（`recorded`）、截图、另一张上传或裁图，否则为 unknown，不猜测；被后续任务引用的裁图仍只有一个节点并保留 `crop` 标记；任何页上经任务输入遇到的 `list_crop` 资产节点同样标 `crop`，各页对同一节点一致。分页投影只在第一页（无游标）带全部裁图，更早的页不重复；指向更早页来源任务的边照常保留，前端合并时连上。裁图没有任务成功事件，前端 `useSessionVersions` 在会话消息里出现版本链尚未列出的裁图附件时刷新一次（`cropsOutsideChain`，与成功任务共用只增不减的 `countSettledChanges`）。前端把它画成标签 `ui.studio.version.crop` 的上传类版本格，连线类为 `crop`（`ui.studio.strip.link.crop`）；它不进自动加入（`imageResults` 只取任务结果），版本条与「全部产出」的详情目标没有 `taskId`，以 `ResultTarget.stageObjectId`（`upload:<资产ID>`）作舞台对象，详情只提供预览、下载和「插入到画布」（`detailActions` 的 `stageObject`，按钮在预览正下方，#593）；双击版本条里的裁图格同样插入（#593）；画布节点的 `taskId` 为同一合成 ID（与此前点上传版本格放置时一致，`nodeClaim` 把它当作无任务图片）。对话结果卡把附件角色为 `crop`、无 Task 的图片当作本会话资产：舞台对象同为 `upload:<资产ID>`（点击放到舞台/画布、详情、下载、转 3D 照常；Splat 需要 Task 图片，不显示），按上传图的方式拖到画布（`uploadDragItem`），并可「选用」：客户端声明只带资产 ID（`pickClaim`），服务端 `chat.Service.PickCandidate` 在生成 2D 候选校验不通过时改走 `verifySessionCrop`：附件校验器按 owner 的裁图来源记录给出 `crop` 角色，且本会话消息确实以 `crop` 角色展示过该资产，才接受；用户自己的上传、别的会话的裁图、带 URL/截图的声明仍拒绝。`SessionPick` 回读时同样复核会话展示。偏好按 Task 图片记录，裁图的选用不写方向偏好；`work_decisions` 以 pick 的 TaskID 判断，裁图 pick 不参与。`internal/generation` 不变，没有为裁图建立或伪造 Task。
@@ -1235,7 +1235,7 @@ Agent 上下文新增项目段（`application.project.agent.context_template`）
 
 `internal/chat/references` 的 `Resolve` 改为接收服务端 `ReferenceScope{Owner, SessionID, ProjectID}`：Task 图片只接受本会话、分支祖先（`TaskInSession`）或项目登记内的精确 `(task, asset)`（`ProjectReferenceChecker.RegisteredPicture`，读 `project_assets.images_json` 与 `project_style_guides.references_json`）。客户端 claim 的 `VerifyAttachment` 不放宽；客户端不能自行指定项目 scope。直提交流程（`POST /api/v1/tasks/prepare`）用 `EffectiveStyleLock` 读同一组合锁，把项目参考图经同一解析器复制为本人输入资产后注入；解析失败按 `project.messages.reference_invalid` 返回 400，不静默丢图、不跳过 Grant/预算。
 
-前端：公开投影只含限额、资产种类（id/label_key）、风格指南限额与色板规则、约定字段名与自由文本的标签键（#668）；Agent 模板、审计动作与错误文案留在服务端。项目 client 消费 `runtime.http.routes.project*` 与 `chat_session_project`；`src/store/project-store.ts` 保存项目列表与下一次新建会话要加入的项目，`use-projects` 把选择写入当前会话（HTTP 404 即未知/他人项目）。顶栏会话菜单左侧是项目切换器，右侧栏「项目」标签显示并保存风格指南/色板/参考图、约定与资产列表，提升入口先显示确认弹窗，来源缩略图与名称/种类/描述齐全；风格锁定面板提供 `project/session/off` 三态单选，继承或关闭时禁编辑本会话文字与参考图。新建会话带当前项目。
+前端：公开投影只含限额、资产种类（id/label_key）、风格指南限额与色板规则、约定字段名与自由文本的标签键（#668）；Agent 模板、审计动作与错误文案留在服务端。项目 client 消费 `runtime.http.routes.project*` 与 `chat_session_project`；`src/store/project-store.ts` 保存项目列表与下一次新建会话要加入的项目，`use-projects` 把选择写入当前会话（HTTP 404 即未知/他人项目）。顶栏会话菜单左侧是项目切换器，右侧栏「项目」标签显示并保存风格指南/色板/参考图、约定与资产列表，提升入口先显示确认弹窗，写明来源图的句柄（`handleOfPicture`，前端不编号）；风格锁定面板提供 `project/session/off` 三态单选，继承或关闭时禁编辑本会话文字与参考图。
 
 项目里的 3D 模型引用本期只保存、展示并在 `list_project_assets` 中列出，不作为 `process_model` / `retexture_model` / `inspect_model` / lineage / pendingapproval 的来源；这些路径仍按会话校验来源 Task，跨会话放宽留独立 Issue。
 

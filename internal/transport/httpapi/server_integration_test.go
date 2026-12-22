@@ -66,6 +66,7 @@ import (
 	"github.com/LeXwDeX/Plinth/internal/providers"
 	"github.com/LeXwDeX/Plinth/internal/providers/assetrecovery"
 	"github.com/LeXwDeX/Plinth/internal/providers/mock"
+	"github.com/LeXwDeX/Plinth/internal/providerstatus"
 	"github.com/LeXwDeX/Plinth/internal/skillrun"
 	"github.com/LeXwDeX/Plinth/internal/taskreroll"
 	"github.com/LeXwDeX/Plinth/internal/taskretry"
@@ -2012,6 +2013,10 @@ func newHTTPHarnessWithCatalogAndProviders(
 			assetListPresence = repository.AssetListPresenceRepository()
 		}
 	}
+	providerStatus, err := providerstatus.New(repository, module, providerstatus.Config{Policy: *applicationSchema.ProviderStatus})
+	if err != nil {
+		t.Fatal(err)
+	}
 	api, err := httpapi.New(httpapi.Config{
 		MCPIdentity:                       mcpParts.identity,
 		MCPStatus:                         mcpParts.status,
@@ -2061,6 +2066,7 @@ func newHTTPHarnessWithCatalogAndProviders(
 		PromptEnhancer:        promptEnhancer,
 		ProviderAccounts:      providerAccountService,
 		ProviderBalances:      providerBalances,
+		ProviderStatus:        providerStatus,
 		AssetProxy:            notFoundAssetProxy{},
 		LegacyGeneratedImages: legacyGeneratedImages,
 		Application:           applicationSchema,

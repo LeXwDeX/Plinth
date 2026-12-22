@@ -16,6 +16,7 @@ export const taskFailedToastId = (taskId: string): string => `task-failed-${task
 
 export interface NoticeTask {
   taskId: string;
+  sessionId?: string;
   terminal: boolean;
   notFound: boolean;
   failure: unknown;
@@ -36,6 +37,16 @@ export interface NoticeScan {
 }
 
 /**
+ * Whether this page has seen the task running (its later end is news). #651: a task restored from the server's list is
+ * registered as a placeholder with no state, and its detail is applied right after. That placeholder is not "seen
+ * running": a restored task already ended on the server would otherwise read as ending now on every reload. It counts
+ * once a read has given it a real state.
+ */
+export function seenRunning(task: Pick<NoticeTask, 'terminal' | 'notFound' | 'restored' | 'state'>): boolean {
+  return !task.terminal && !task.notFound && !(task.restored && !task.state);
+}
+
+/**
  * 只提醒"这个页面亲眼见过它在进行"的任务：刷新后回灌的历史终态任务（回灌时先注册
  * 一个没有状态的占位，紧接着写入终态，不算亲眼见过）、用户自己取消的任务（没有失败
  * 也没有产物）都不提醒（#651）。
@@ -48,14 +59,8 @@ export function scanTasks(
   const active = new Set<string>();
   const finished: NoticeScan['finished'] = [];
   for (const task of tasks) {
-    const running = !task.terminal && !task.notFound;
-    if (running) {
-      // #651: a task restored from the server's list is registered as a placeholder with no state, and its detail is
-      // applied right after. That placeholder is not "seen running": a restored task already failed on the server
-      // would otherwise be announced again on every reload. It counts once a read has given it a real state.
-      if (!(task.restored && !task.state)) active.add(task.taskId);
-      continue;
-    }
+    if (seenRunning(task)) active.add(task.taskId);
+    if (!task.terminal && !task.notFound) continue;
     if (!previousActive.has(task.taskId) || task.notFound) continue;
     // #705: a cancelled task also carries a failure (its cancellation note), but the user stopped it: the Schema
     // task_states outcome says canceled, and it is not announced as a failure.

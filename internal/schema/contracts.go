@@ -121,6 +121,12 @@ const (
 // sentence nor the adapter key, which is an internal name.
 const FailureReasonAdapterUnavailable = "failure.reason.adapter_unavailable"
 
+// FailureReasonAdapterUnavailableAfterSubmit is the same cause found after the
+// upstream accepted the job (#1196): the job may have run and billed, so the
+// text tells the person to have the charge checked. The class and the retry
+// and billing rules are those of FailureReasonAdapterUnavailable.
+const FailureReasonAdapterUnavailableAfterSubmit = "failure.reason.adapter_unavailable_after_submit"
+
 // FailureReasonCanceledByUser is the Schema message key of the reason of a
 // Task the person stopped (generation.Module.Cancel: the task centre, an MCP
 // cancel, or stopping the turn, #1242). The class stays rejected, so retry and

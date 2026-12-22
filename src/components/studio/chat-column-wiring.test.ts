@@ -35,6 +35,18 @@ describe('workspace chat message wiring', () => {
     expect(block).not.toContain('selectSkill');
   });
 
+  it('takes the size of a new Skill from the creation result, as picking one in the list does (#1099)', () => {
+    const start = agentDialog.indexOf('onCreated: (skill) => {');
+    expect(start).toBeGreaterThan(0);
+    const created = agentDialog.slice(start, agentDialog.indexOf('onUpdated: () => {', start));
+    expect(created).toContain('selectSkill(activeSessionId, skill.id);');
+    expect(created).toContain('applySkillSize(generation.nextTurn, skill.recommended_size);');
+    // The list has not been read again when the Skill is created, so it cannot be looked up there.
+    expect(created).not.toContain('skillCatalog');
+    const selected = agentDialog.slice(agentDialog.indexOf('onSelect: (id) => {'), agentDialog.indexOf('onDeleted: (id) => {'));
+    expect(selected).toContain('applySkillSize(generation.nextTurn, chosen.recommendedSize);');
+  });
+
   it('opens the style lock through the panel store instead of reaching into the DOM (#180)', () => {
     expect(agentDialog).toContain('useStudioStore.getState().requestStyleLock();');
     expect(agentDialog).not.toContain("document.querySelector<HTMLElement>('[data-testid=\"style-lock-panel\"]')");
@@ -402,5 +414,18 @@ describe('#709: the board is fresh on the server when a turn goes out, and only 
     expect(block).toContain('choiceAnswer, canvasTurn: true, onSent: () => { accepted = true; },');
     expect(block).toMatch(/\}\);\s*return;/);
     expect(agentDialog).toContain('hasBoard: artboard !== null,');
+  });
+});
+
+describe('branching from a message (#1205)', () => {
+  it('lets go of ended tasks only, and is refused while a task of this session runs', () => {
+    expect(agentDialog).toContain('const forgetEndedTasks = useWorkspaceStore((state) => state.forgetEndedTasks);');
+    const start = agentDialog.indexOf('await branchConversation(chatClient.branchSession, sessionId, message.id, {');
+    expect(start).toBeGreaterThan(0);
+    expect(agentDialog.slice(start, agentDialog.indexOf('});', start))).toContain('clear: forgetEndedTasks, select: addSession,');
+    // Only this session's running tasks block it: the followed ones of other sessions do not.
+    expect(agentDialog).toContain('() => trackedTasks.filter((task) => task.sessionId === activeSessionId && !task.notFound),');
+    expect(agentDialog).toContain('running: isStreaming || preparing || uploading || sessionTasks.some((task) => !task.terminal),');
+    expect(agentDialog).toContain('if (!sessionId || branchBusyRef.current || branchReasonKey) return;');
   });
 });

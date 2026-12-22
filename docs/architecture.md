@@ -129,6 +129,13 @@ Catalog 加载时统一检查 URL 产物映射（`provider_options.result_assets
 
 > 细则 37 行（约 8.8 KB）已移至 `docs/architecture/03-backend-modules.md`「原文块 1：3. 后端模块职责」。（表格）
 
+### 供应商状态（#1263）
+
+`internal/providerstatus` 按供应商汇总队列、执行中与最近失败率，在服务端判定状态；只读 Generation 的任务事实，不推进
+Task，不参与提交准入。数据流：`generation_tasks` → `sqlite.Repository.ProviderTaskCounts` → `GET /api/v1/provider-status`
+（登录可读，全平台合计）→ 余额弹框的状态表，前端按 Schema 间隔轮询、页面隐藏时停止。口径、缓存与前端细则见
+`docs/architecture/08-product-interaction.md`「同一弹框里的供应商状态（#1263）」。
+
 ### 资产清单（#327；验收记录见 #327）
 
 > 细则（约 8.4 KB）已移至 `docs/architecture/03-backend-modules.md`「资产清单（#327；验收记录见 #327）」。起首：模块边界。 `internal/assetlist` 只拥有清单工作流：`Propose`、`Edit`、`Decide`、`Get`、`List` 与 `ListSession`，以及从 `application.asset_list` 派生的限额、类型、路线、状态和文案；
@@ -733,7 +740,7 @@ Chat/Agent/SkillRun、Processing、Scene/RenderManifest/Capture、Canvas 及持�
 数据库与文件系统不是原子提交。部分 unlink 失败保留 receipt 与独立备份，
 重新 cleanup 需要新的精确清单人工批准、原数据库/manifest/全部 CAS 备份
 完整性复核和提交后快照检查；不自动重放 apply，
-不自动用备份覆盖源。独立备份校验（`VerifyBackup`，apply 与 cleanup 恢复都会重跑）的保护对象是“备份不与源共享存储”：备份文件必须是只有一个链接的普通文件，且大小与摘要与清单一致；源 CAS 文件仍存在时，另要求备份的设备号加 inode 不同于清单记录的源身份；源文件已删除的 key 不再比较记录的 inode（其号码可能被后来的新文件复用，导致合法恢复或拷回的备份被误拒），改以备份自身 `Nlink==1` 为准。清单格式不变（#1163）。CLI 的人类控制终端审批不能由 Agent 代答。实现只经本地
+不自动用备份覆盖源。独立备份校验（`VerifyBackup`，apply 与 cleanup 恢复都会重跑）的保护对象是“备份不与源共享存储”：备份文件必须是只有一个链接的普通文件，且大小与摘要与清单一致；源 CAS 文件仍存在时，另要求备份的设备号加 inode 不同于清单记录的源身份；源已删除的 key 不比较记录的 inode（可能被复用），以备份自身 `Nlink==1` 为准。数据库备份不得与当前在线库是同一文件，不比较清单里的旧身份（#1163、#1185）。CLI 的人类控制终端审批不能由 Agent 代答。实现只经本地
 隔离 fixture 验证；镜像分发和 help 检查不等于真实清理验收，也不授权 live purge。操作、恢复与容量边界见
 [存储维护合同](storage-maintenance.md#独立的任务保留命令)。
 

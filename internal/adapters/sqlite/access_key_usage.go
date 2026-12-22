@@ -119,13 +119,14 @@ func (r *Repository) AccessKeyAssets(ctx context.Context, ownerID string, counte
 	}
 	defer conn.Close()
 	rows, err := conn.QueryContext(ctx, `SELECT assets.session_id, assets.name, COALESCE(sessions.title, ''),
-   COALESCE((SELECT MAX(grants.created_at) FROM execution_grants AS grants
+   COALESCE((SELECT grants.created_at FROM execution_grants AS grants
      WHERE grants.owner_id = assets.owner_id AND grants.session_id = assets.session_id
-     AND grants.source = '`+executiongrant.AccessKey+`'), assets.created_at) AS last_at
+     AND grants.source = '`+executiongrant.AccessKey+`'
+     ORDER BY rtrim(grants.created_at, 'Z') DESC LIMIT 1), assets.created_at) AS last_at
  FROM mcp_assets AS assets
  JOIN go_chat_sessions AS sessions ON sessions.id = assets.session_id AND sessions.owner_id = assets.owner_id
  WHERE assets.owner_id = ?
- ORDER BY last_at DESC, assets.session_id
+ ORDER BY rtrim(last_at, 'Z') DESC, assets.session_id
  LIMIT ?`, ownerID, limit+1)
 	if err != nil {
 		return nil, false, err

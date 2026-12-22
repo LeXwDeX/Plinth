@@ -5,7 +5,7 @@ import { SWRConfig } from 'swr';
 import { afterEach, describe, expect, it, vi } from 'vitest';
 
 import defaultCatalog from '../../internal/catalog/default_catalog.json';
-import { MODEL_IMPORT_RECHECK_MS, useModelImportAvailable } from '@/hooks/use-model-import-offering';
+import { useModelImportAvailable } from '@/hooks/use-model-import-offering';
 import type { ProductSchema } from '@/lib/product-schema';
 
 // #1068: what the stage's import button and the drop layer read to know whether the import can run.
@@ -60,7 +60,11 @@ describe('useModelImportAvailable (#1068)', () => {
 
   // #1166: a known "unavailable" used to be re-read only on window focus or network reconnect, so an import that
   // came back while the page stayed open never re-enabled the button. While it is false the read repeats on a timer.
-  it('re-reads while unavailable, so the import comes back by itself; a known "available" is not polled', async () => {
+  // #1203: the interval is the Schema's, so another declared value changes the speed without a frontend build.
+  it.each([
+    ['the default interval', schema.runtime.input_assets.model_import!.availability_recheck_milliseconds],
+    ['another declared interval', 7_000],
+  ])('re-reads while unavailable at the interval the Schema declares (%s); a known "available" is not polled', async (_, interval) => {
     vi.useFakeTimers({ shouldAdvanceTime: true });
     try {
       let available = false;
@@ -69,13 +73,18 @@ describe('useModelImportAvailable (#1068)', () => {
         return new Response(JSON.stringify({ offerings: [{ id: 'local/model/import', available }] }), { status: 200, headers: { 'Content-Type': 'application/json' } });
       });
       vi.stubGlobal('fetch', fetcher);
-      const { result } = renderHook(() => useModelImportAvailable(schema), { wrapper });
+      const declared = { ...schema, runtime: { ...schema.runtime, input_assets: { ...schema.runtime.input_assets, model_import: { ...schema.runtime.input_assets.model_import!, availability_recheck_milliseconds: interval } } } } as ProductSchema;
+      const { result } = renderHook(() => useModelImportAvailable(declared), { wrapper });
       await waitFor(() => expect(result.current).toBe(false));
+      const first = fetcher.mock.calls.length;
       available = true;
-      await act(async () => { await vi.advanceTimersByTimeAsync(MODEL_IMPORT_RECHECK_MS + 1000); });
+      await act(async () => { await vi.advanceTimersByTimeAsync(interval - 2000); });
+      expect(fetcher.mock.calls.length).toBe(first);
+      expect(result.current).toBe(false);
+      await act(async () => { await vi.advanceTimersByTimeAsync(3000); });
       await waitFor(() => expect(result.current).toBe(true));
       const reads = fetcher.mock.calls.length;
-      await act(async () => { await vi.advanceTimersByTimeAsync(MODEL_IMPORT_RECHECK_MS * 3); });
+      await act(async () => { await vi.advanceTimersByTimeAsync(interval * 3); });
       expect(fetcher.mock.calls.length).toBe(reads);
     } finally {
       vi.useRealTimers();

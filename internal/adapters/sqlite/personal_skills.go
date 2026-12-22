@@ -77,7 +77,7 @@ func (r *Repository) ModifyPersonalSkill(
 		return catalog.SkillSchema{}, err
 	}
 	defer tx.Rollback()
-	rows, err := tx.QueryContext(ctx, `SELECT id, skill_json FROM personal_skills WHERE owner_id=? ORDER BY created_at,id`, owner)
+	rows, err := tx.QueryContext(ctx, `SELECT id, skill_json FROM personal_skills WHERE owner_id=? ORDER BY rtrim(created_at,'Z'),id`, owner)
 	if err != nil {
 		return catalog.SkillSchema{}, err
 	}
@@ -162,7 +162,7 @@ func (r *Repository) ListPersonalSkills(ctx context.Context, owner string) ([]ca
 		return nil, errors.New("personal Skill owner is empty")
 	}
 	rows, err := r.db.QueryContext(ctx,
-		`SELECT skill_json FROM personal_skills WHERE owner_id=? ORDER BY created_at,id`, owner)
+		`SELECT skill_json FROM personal_skills WHERE owner_id=? ORDER BY rtrim(created_at,'Z'),id`, owner)
 	if err != nil {
 		return nil, err
 	}

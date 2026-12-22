@@ -32,16 +32,20 @@ describe('#1214: the pictures a step used', () => {
     expect(tiles.find((tile) => tile.taskId === 'mdl1')).toMatchObject({ status: 'running', inputs: [{ assetId: 'layer', fromBoard: true }, { assetId: 'a1' }] });
   });
 
-  it('names an upload that was only ever used from the board a board layer, not 上传', () => {
+  it('names an upload by what it is, whatever steps used it from the board and whichever are loaded (#1264)', () => {
     const upload = { id: 'up', kind: 'upload', created_at: '2026-01-01T00:00:00Z', assets: [{ id: 'layer', role: 'image', media_type: 'image/png', ordinal: 0, url: board.url }] };
-    const label = (...inputs: object[]) => {
+    const sent = { ...board, from_board: undefined };
+    const build = (...inputs: object[]) => {
       const graph = parseLineage({ nodes: [upload, ...inputs.map((input, index) => node(`mdl${index}`, { state: 'RUNNING', capability: 'image-to-3d', inputs: [input] }))], edges: [] });
-      return versionLabel(schema, buildVersionTiles({ schema, graph, tracked: [], sessionId: 's' }).tiles.find((tile) => tile.origin === 'upload') ?? null, 'image');
+      return buildVersionTiles({ schema, graph, tracked: [], sessionId: 's' }).tiles;
     };
-    expect(label(board)).toBe('画板图层');
-    // Also sent in the chat, or no step known: it stays what it is.
-    expect(label(board, { ...board, from_board: undefined })).toBe('上传');
-    expect(label()).toBe('上传');
+    // The newest page alone lists the use from the board; an older page adds the one sent in the chat.
+    for (const inputs of [[], [board], [sent], [board, sent]]) {
+      expect(versionLabel(schema, build(...inputs).find((tile) => tile.origin === 'upload') ?? null, 'image')).toBe('上传');
+    }
+    // Each step still says for itself where its picture came from.
+    const steps = build(board, sent).filter((tile) => tile.origin === 'task');
+    expect(steps.map((tile) => tile.inputs?.map((input) => inputSourceText(schema, input)))).toEqual([['来自画板'], ['上传']]);
   });
 
   it('gives a three-view tile the picture its views were drawn from, not the views themselves', () => {

@@ -130,7 +130,7 @@ import { useSessionCompactions } from '@/hooks/use-session-context';
 import { imageUploadAccept, ImageUploadError, prepareImageUpload } from '@/lib/image-upload';
 import { agentUnavailableReason, formatSchemaText, schemaCountMessage, schemaMessage, schemaText } from '@/lib/product-schema';
 import { taskAssetRoute } from '@/lib/workspace/model-formats';
-import { offeringForTurn, skillSizeDefault } from '@/lib/workspace/generation-params';
+import { applySkillSize, offeringForTurn } from '@/lib/workspace/generation-params';
 import { styleLockCapability } from '@/lib/workspace/style-lock-capability';
 import { useStyleLock } from '@/hooks/use-style-lock';
 import { hydrateSessionTasks } from '@/lib/workspace/task-hydration';
@@ -368,7 +368,7 @@ export function ChatColumn() {
   useRestoreSessionModels();
   const registerTask = useWorkspaceStore((state) => state.registerTask);
   const applyTaskLive = useWorkspaceStore((state) => state.applyTaskLive);
-  const clearTrackedTasks = useWorkspaceStore((state) => state.clearTrackedTasks);
+  const forgetEndedTasks = useWorkspaceStore((state) => state.forgetEndedTasks);
 
   const {
     activeSessionId,
@@ -2283,7 +2283,7 @@ export function ChatColumn() {
     try {
       await branchConversation(chatClient.branchSession, sessionId, message.id, {
         flush: () => flushPendingEdits(sessionId), isCurrent: () => useChatStore.getState().activeSessionId === sessionId,
-        clear: clearTrackedTasks, select: addSession, remember: useChatStore.getState().rememberSession,
+        clear: forgetEndedTasks, select: addSession, remember: useChatStore.getState().rememberSession,
         done: (copied) => toast.success(schemaText(schema, 'ui.studio.message.branch_done'), branchCopiedCurrentState(copied) ? { description: schemaText(schema, 'ui.chat.branch_canvas_current') } : undefined),
         failed: (error) => toast.error(turnFailureText(error, [], schemaText(schema, 'ui.studio.message.branch_failed'))),
       });
@@ -2291,7 +2291,7 @@ export function ChatColumn() {
       branchBusyRef.current = false;
       setBranchBusy(false);
     }
-  }, [activeSessionId, addSession, branchReasonKey, chatClient, clearTrackedTasks, schema]);
+  }, [activeSessionId, addSession, branchReasonKey, chatClient, forgetEndedTasks, schema]);
   for (const task of sessionTasks) if (!task.terminal) watchedTasksRef.current.add(task.taskId);
   const settledWatchedKey = sessionTasks
     .filter((task) => task.terminal && watchedTasksRef.current.has(task.taskId))
@@ -2856,8 +2856,7 @@ export function ChatColumn() {
                 selectSkill(activeSessionId, id);
                 // A Skill's recommended size becomes the size default when the model offers it.
                 const chosen = skillCatalog.catalog?.skills.find((item) => item.id === id);
-                const size = chosen ? skillSizeDefault(generation.nextTurn.model.sizeParams, chosen.recommendedSize) : null;
-                if (size) generation.nextTurn.setValue(size.name, size.value);
+                if (chosen) applySkillSize(generation.nextTurn, chosen.recommendedSize);
               },
               onDeleted: (id) => {
                 // 指向被删 Skill 的会话选择改为“不使用”，不保留失效 ID（#238）。
@@ -2866,9 +2865,11 @@ export function ChatColumn() {
                 });
                 setSkillRefreshVersion((version) => version + 1);
               },
-              onCreated: (id) => {
+              onCreated: (skill) => {
                 if (activeSessionId) {
-                  selectSkill(activeSessionId, id);
+                  selectSkill(activeSessionId, skill.id);
+                  // The list does not hold the new Skill yet: its size comes from the creation result (#1099).
+                  applySkillSize(generation.nextTurn, skill.recommended_size);
                 }
                 setSkillRefreshVersion((version) => version + 1);
               },
