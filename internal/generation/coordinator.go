@@ -338,7 +338,7 @@ func (m *Module) observeAttempt(ctx context.Context, lease Lease) error {
 
 	port, ok := m.providers.Provider(task.Offering)
 	if !ok {
-		return m.finishFailed(ctx, lease, attempt, m.adapterMissingFailure(task.ID, task.Offering), "attempt.adapter_missing", nil)
+		return m.finishFailed(ctx, lease, attempt, m.adapterMissingAfterSubmitFailure(task.ID, task.Offering), "attempt.adapter_missing", nil)
 	}
 	callCtx, cancel := m.withOfferingTimeout(ctx, task.Offering.Timeout)
 	defer cancel()
@@ -1008,7 +1008,16 @@ func (m *Module) materialize(ctx context.Context, lease Lease) error {
 
 	port, ok := m.providers.Provider(task.Offering)
 	if !ok {
-		return m.finishFailed(ctx, lease, attempt, m.adapterMissingFailure(task.ID, task.Offering), "materialization.adapter_missing", nil)
+		// A refetch Task submitted nothing of its own: it charges nothing.
+		_, refetch, err := m.upstreamRefetchOf(ctx, task.ID)
+		if err != nil {
+			return err
+		}
+		failure := m.adapterMissingAfterSubmitFailure
+		if refetch {
+			failure = m.adapterMissingFailure
+		}
+		return m.finishFailed(ctx, lease, attempt, failure(task.ID, task.Offering), "materialization.adapter_missing", nil)
 	}
 	// A refetch Task downloads through its source's Offering and job (#295).
 	call, err := m.providerCallFor(ctx, task, attempt)
@@ -1668,6 +1677,16 @@ func (m *Module) adapterMissingFailure(taskID TaskID, offering Offering) *Failur
 		SafeDetail: "adapter_unregistered",
 		Reason:     FailureReasonAdapterUnavailable,
 	}
+}
+
+// adapterMissingAfterSubmitFailure is adapterMissingFailure for a Task whose job
+// the upstream already accepted (#1196): only the reason differs, it says that
+// the job may have been charged. The failure is not ambiguous and changes no
+// retry or billing rule.
+func (m *Module) adapterMissingAfterSubmitFailure(taskID TaskID, offering Offering) *Failure {
+	failure := m.adapterMissingFailure(taskID, offering)
+	failure.Reason = FailureReasonAdapterUnavailableAfterSubmit
+	return failure
 }
 
 func (m *Module) finishFailed(

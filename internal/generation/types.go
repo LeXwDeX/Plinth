@@ -121,6 +121,10 @@ const (
 // Task whose Offering's adapter is not registered (#1169).
 const FailureReasonAdapterUnavailable = schema.FailureReasonAdapterUnavailable
 
+// FailureReasonAdapterUnavailableAfterSubmit is the same cause found after the
+// upstream accepted the job, which may have been charged (#1196).
+const FailureReasonAdapterUnavailableAfterSubmit = schema.FailureReasonAdapterUnavailableAfterSubmit
+
 // FailureReasonCanceledByUser is the Schema message key of the reason of a
 // Task the person stopped (#1242).
 const FailureReasonCanceledByUser = schema.FailureReasonCanceledByUser
