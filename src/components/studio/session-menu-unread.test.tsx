@@ -154,3 +154,105 @@ describe('session menu read state (#1174)', () => {
     expect(screen.getByTestId('studio-session-new')).toBeTruthy();
   });
 });
+
+describe('seen only while the page is visible, and the dot follows other sessions (#1205)', () => {
+  let visibility: DocumentVisibilityState = 'visible';
+  const show = (next: DocumentVisibilityState) => act(() => {
+    visibility = next;
+    document.dispatchEvent(new Event('visibilitychange'));
+  });
+  const task = (taskId: string, sessionId: string, terminal: boolean, extra: Partial<TrackedTask> = {}) => ({ taskId, sessionId, terminal, ...extra }) as unknown as TrackedTask;
+  const track = (...tasks: TrackedTask[]) => act(() => useWorkspaceStore.setState({ trackedTasks: tasks }));
+  const viewed = () => fake.markSessionViewed.mock.calls.map((call) => call[0]);
+  // Gives a stray extra request the chance to land before checking there was none.
+  const settle = () => act(async () => { await new Promise((resolve) => setTimeout(resolve, 20)); });
+
+  beforeEach(() => {
+    visibility = 'visible';
+    Object.defineProperty(document, 'visibilityState', { configurable: true, get: () => visibility });
+  });
+  afterEach(() => { Reflect.deleteProperty(document, 'visibilityState'); });
+
+  it('reports a task of the shown session that ended in a hidden page only once the page is visible again', async () => {
+    mount();
+    await waitFor(() => expect(viewed()).toEqual(['a']));
+    track(task('t1', 'a', false));
+    show('hidden');
+    track(task('t1', 'a', true));
+    await settle();
+    expect(viewed()).toEqual(['a']);
+    show('visible');
+    await waitFor(() => expect(viewed()).toEqual(['a', 'a']));
+    // Nothing new ended: hiding and showing the page again reports nothing more.
+    show('hidden');
+    show('visible');
+    await settle();
+    expect(viewed()).toEqual(['a', 'a']);
+  });
+
+  it('does not report the result as seen when the page goes away, or leaves the session, without having been shown again', async () => {
+    mount();
+    await waitFor(() => expect(viewed()).toEqual(['a']));
+    track(task('t1', 'a', false));
+    show('hidden');
+    track(task('t1', 'a', true));
+    act(() => { window.dispatchEvent(new Event('pagehide')); });
+    await settle();
+    expect(viewed()).toEqual(['a']);
+    act(() => useChatStore.getState().setActiveSession('b'));
+    await waitFor(() => expect(viewed()).toEqual(['a', 'b']));
+    show('visible');
+    await settle();
+    expect(viewed()).toEqual(['a', 'b']);
+  });
+
+  it('lights the dot when a tracked task of another session ends, without marking that session viewed', async () => {
+    mount();
+    await waitFor(() => expect(viewed()).toEqual(['a']));
+    track(task('t2', 'b', false));
+    await settle();
+    expect(triggerDot()).toBeNull();
+    fake.listSessionPage.mockClear();
+    fake.listSessionPage.mockResolvedValue(page([], 1));
+    track(task('t2', 'b', true));
+    await waitFor(() => expect(triggerDot()).not.toBeNull());
+    expect(viewed()).toEqual(['a']);
+    expect(fake.listSessionPage).toHaveBeenCalledTimes(1);
+    // The delivered files of the ended task arriving later are not a second end.
+    track(task('t2', 'b', true, { resourcesPending: false }));
+    await settle();
+    expect(fake.listSessionPage).toHaveBeenCalledTimes(1);
+  });
+
+  it('follows the task that ended, not how many ended: one ends while another leaves the list', async () => {
+    mount();
+    await waitFor(() => expect(viewed()).toEqual(['a']));
+    track(task('old', 'a', true), task('t1', 'a', false));
+    await settle();
+    expect(viewed()).toEqual(['a']);
+    track(task('t1', 'a', true));
+    await waitFor(() => expect(viewed()).toEqual(['a', 'a']));
+  });
+
+  it('does not take restored history for a task that just ended, but does follow a restored task still running', async () => {
+    mount();
+    await waitFor(() => expect(viewed()).toEqual(['a']));
+    await settle();
+    fake.listSessionPage.mockClear();
+    // use-task-tracker registers a history task as a placeholder and writes its detail right after.
+    const store = useWorkspaceStore.getState();
+    const ended = { state: 'SUCCEEDED', progress: 100, terminal: true, failure: null, assets: [], downloadables: [], resources: [], resourcesPending: false };
+    const restore = (taskId: string, sessionId: string, detail: object) => act(() => {
+      store.registerTask({ taskId, sessionId, capability: 'text-to-image', progressMaximum: 100, autoPreview: false, restored: true });
+      store.applyTaskDetail(taskId, detail as Parameters<typeof store.applyTaskDetail>[1], 'a');
+    });
+    restore('h1', 'a', ended);
+    restore('h2', 'b', ended);
+    restore('h3', 'a', { ...ended, state: 'RUNNING', terminal: false });
+    await settle();
+    expect(viewed()).toEqual(['a']);
+    expect(fake.listSessionPage).not.toHaveBeenCalled();
+    act(() => store.applyTaskDetail('h3', ended as unknown as Parameters<typeof store.applyTaskDetail>[1], 'a'));
+    await waitFor(() => expect(viewed()).toEqual(['a', 'a']));
+  });
+});
