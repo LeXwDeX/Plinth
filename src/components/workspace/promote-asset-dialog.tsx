@@ -6,12 +6,14 @@ import { useProductSchema } from '@/components/product-schema-provider';
 import { Action } from '@/components/ui/button';
 import { Dialog, DialogContent } from '@/components/ui/dialog';
 import type { ProjectAsset, ProjectReference } from '@/lib/projects/browser-client';
-import { projectContract, schemaText } from '@/lib/product-schema';
+import { formatSchemaText, projectContract, schemaText } from '@/lib/product-schema';
 
 export interface PromoteAssetDialogProps {
   open: boolean;
   source: ProjectReference | null;
   previewURL?: string;
+  /** The picture's handle in the chat (@img5), so the person can tell which one it is; absent when it has none. */
+  handle?: string;
   busy?: boolean;
   error?: string;
   onCancel: () => void;
@@ -26,7 +28,7 @@ export interface PromoteAssetDialogProps {
  * request is sent only by the explicit confirm button. A failure keeps the
  * dialog and its input so the person can retry.
  */
-export function PromoteAssetDialog({ open, source, previewURL, busy = false, error = '', onCancel, onConfirm, promoted = null }: PromoteAssetDialogProps) {
+export function PromoteAssetDialog({ open, source, previewURL, handle = '', busy = false, error = '', onCancel, onConfirm, promoted = null }: PromoteAssetDialogProps) {
   const { schema } = useProductSchema();
   const projectSchema = projectContract(schema);
   const kinds = projectSchema?.assets.kinds ?? [];
@@ -45,6 +47,7 @@ export function PromoteAssetDialog({ open, source, previewURL, busy = false, err
   if (!open) return null;
   const maximumName = projectSchema?.limits.maximum_asset_name_characters ?? 120;
   const maximumDescription = projectSchema?.limits.maximum_asset_description_characters ?? 1000;
+  const sourceLabel = handle ? formatSchemaText(text('promotion_source_handle'), { handle }) : text('promotion_source');
   const valid = Boolean(source) && kind !== '' && name.trim() !== '';
   return (
     <Dialog open={open} onOpenChange={(next) => { if (!next) onCancel(); }}>
@@ -52,8 +55,11 @@ export function PromoteAssetDialog({ open, source, previewURL, busy = false, err
         <h2 className="text-sm font-semibold">{text('promote_title')}</h2>
         <p className="mt-1 text-xs leading-5 text-muted-foreground">{text('promote_confirm')}</p>
         <div className="mt-3 flex gap-3">
-          <div className="size-24 shrink-0 overflow-hidden rounded-md border border-border bg-muted" data-testid="promote-asset-preview">
-            {previewURL ? <img src={previewURL} alt={text('promotion_source')} className="size-full object-cover" /> : null}
+          <div className="flex w-32 shrink-0 flex-col gap-1">
+            <div className="size-32 overflow-hidden rounded-md border border-border bg-muted" data-testid="promote-asset-preview">
+              {previewURL ? <img src={previewURL} alt={sourceLabel} className="size-full object-contain" /> : null}
+            </div>
+            <p className="text-center text-xs text-muted-foreground [overflow-wrap:anywhere]" data-testid="promote-asset-source">{sourceLabel}</p>
           </div>
           <div className="flex min-w-0 flex-1 flex-col gap-2">
             <label className="flex flex-col gap-1 text-xs font-medium">

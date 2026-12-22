@@ -1,7 +1,7 @@
 {
   "version": 1,
   "application": {
-    "revision": "2026-12-22.1203.1",
+    "revision": "2026-12-22.1257.1",
     "terminology": {
       "user_facing": [
         {
@@ -3089,6 +3089,8 @@
       "ui.project.promote_style_failed": "风格锁提升失败。",
       "ui.project.promote_failed": "提升失败。",
       "ui.project.promotion_source": "来源图片",
+      "ui.project.promotion_source_handle": "来源图片：{handle}",
+      "ui.project.view_large": "看大图：{name}",
       "ui.project.promotion_saved": "已提升为项目资产。",
       "ui.project.session_images": "本会话的定稿图片",
       "ui.project.style_enabled": "启用项目风格指南",
@@ -18337,6 +18339,8 @@
             "ui.project.promote_style_failed": "The style lock could not be promoted.",
             "ui.project.promote_failed": "Promotion failed.",
             "ui.project.promotion_source": "Source picture",
+            "ui.project.promotion_source_handle": "Source picture: {handle}",
+            "ui.project.view_large": "View large: {name}",
             "ui.project.promotion_saved": "Promoted to a project asset.",
             "ui.project.session_images": "Finished pictures in this session",
             "ui.project.style_enabled": "Enable the project style guide",
