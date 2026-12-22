@@ -1,7 +1,7 @@
 {
   "version": 1,
   "application": {
-    "revision": "2026-12-22.1202.1",
+    "revision": "2026-12-22.1214.1",
     "terminology": {
       "user_facing": [
         {
@@ -5878,6 +5878,7 @@
         "ui.studio.mask.kept": "蒙版会保留在 {label} 上，回到它就能接着用。",
         "ui.studio.mask.kept_discard": "放弃蒙版",
         "ui.studio.version.upload": "上传",
+        "ui.studio.version.board": "画板图层",
         "ui.studio.version.import_source": "导入的原文件",
         "ui.studio.version.crop": "裁图",
         "ui.studio.version.capture_caption": "{parent} 截图",
@@ -5909,6 +5910,12 @@
         "ui.studio.composer.attachment.pinned": "画板上的图",
         "ui.studio.composer.attachment.upload": "上传",
         "ui.studio.composer.attachment.from_board": "来自画板",
+        "ui.studio.step_inputs.label": "用到的图",
+        "ui.studio.step_inputs.source.task": "对话里的图",
+        "ui.studio.step_inputs.source.unknown": "来源未知",
+        "ui.studio.step_inputs.item_alt": "用到的图：{name}",
+        "ui.studio.step_inputs.more_label": "再显示 {count} 张用到的图",
+        "ui.studio.step_inputs.more_label_one": "再显示 {count} 张用到的图",
         "ui.studio.mask.chip_title": "蒙版：{handle}",
         "ui.studio.mask.chip_title_hint": "局部重绘只改蒙版圈出的区域",
         "ui.studio.params.default_ratio": "1:1",
@@ -21093,6 +21100,7 @@
             "ui.studio.mask.kept": "The mask stays on {label}. Go back to it to keep using it.",
             "ui.studio.mask.kept_discard": "Discard mask",
             "ui.studio.version.upload": "Upload",
+            "ui.studio.version.board": "Artboard layer",
             "ui.studio.version.import_source": "Imported source file",
             "ui.studio.version.crop": "Crop",
             "ui.studio.version.capture_caption": "{parent} screenshot",
@@ -21124,6 +21132,12 @@
             "ui.studio.composer.attachment.pinned": "Image on the artboard",
             "ui.studio.composer.attachment.upload": "Upload",
             "ui.studio.composer.attachment.from_board": "From artboard",
+            "ui.studio.step_inputs.label": "Images used",
+            "ui.studio.step_inputs.source.task": "From this chat",
+            "ui.studio.step_inputs.source.unknown": "Unknown source",
+            "ui.studio.step_inputs.item_alt": "Image used: {name}",
+            "ui.studio.step_inputs.more_label": "Show {count} more images used",
+            "ui.studio.step_inputs.more_label_one": "Show {count} more image used",
             "ui.studio.mask.chip_title": "Mask: {handle}",
             "ui.studio.mask.chip_title_hint": "Inpainting only changes the area outlined by the mask",
             "ui.studio.params.default_ratio": "1:1",

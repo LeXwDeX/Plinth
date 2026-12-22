@@ -893,9 +893,9 @@ func (executor *Executor) execute(
 		result.NoSubmission = true
 		return result, err
 	}
-	styleSources := executor.projectStyleSources(command, referenceURLs)
-	idempotencyKey := command.IdempotencyKey()
+	styleSources, idempotencyKey := executor.projectStyleSources(command, referenceURLs), command.IdempotencyKey()
 	if executor.UsesExecutionGrants() {
+		references.Board = executor.boardAssets(command, arguments, referenceURLs, referenceIDs)
 		return executor.prepareAgentOperation(ctx, command, capability, offering, input, prompt, idempotencyKey,
 			references, selection, finalReferences, referenceIDs, "", observe, trace, styleSources)
 	}

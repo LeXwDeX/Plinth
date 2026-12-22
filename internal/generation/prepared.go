@@ -116,6 +116,7 @@ func (m *Module) PrepareInput(ctx context.Context, cmd PrepareInputCommand) (Pre
 		ParameterAdjustments: adjustments,
 		ModelChoice:          cmd.ModelChoice,
 		SkillChoice:          cmd.SkillChoice,
+		BoardAssets:          append([]AssetID(nil), cmd.BoardAssets...),
 		ID:                   PreparedInputID("prepared_" + m.ids.Token()), OwnerID: cmd.OwnerID,
 		SessionID: cmd.SessionID, Capability: cmd.Capability, OfferingID: offering.ID,
 		OfferingRevision: offering.Revision, SchemaVersion: m.schemaVersion,

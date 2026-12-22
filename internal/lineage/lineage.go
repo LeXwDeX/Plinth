@@ -249,10 +249,13 @@ type Node struct {
 	Version int `json:"version,omitempty"`
 	// Conversion marks a format conversion of a session version that keeps a
 	// node of its own because it was made before conversions were folded.
-	Conversion bool                 `json:"conversion,omitempty"`
-	State      generation.TaskState `json:"-"`
-	Progress   int                  `json:"-"`
-	Failure    *generation.Failure  `json:"-"`
+	Conversion bool `json:"conversion,omitempty"`
+	// Inputs lists the pictures a task node was made from, in the order the
+	// step used them (#1214); see Input.
+	Inputs   []Input              `json:"-"`
+	State    generation.TaskState `json:"-"`
+	Progress int                  `json:"-"`
+	Failure  *generation.Failure  `json:"-"`
 }
 
 // Group kinds.
@@ -348,6 +351,9 @@ func (s *Service) Session(ctx context.Context, owner, session string) (Graph, er
 	}
 	builder.modelUploads, err = s.loadNativeModelInputs(ctx, owner, builder.references)
 	if err != nil {
+		return Graph{}, err
+	}
+	if builder.boardAssets, err = s.loadBoardAssets(ctx, owner, builder.tasks); err != nil {
 		return Graph{}, err
 	}
 	graph := builder.build(pending)
@@ -546,6 +552,10 @@ type builder struct {
 	unknown         map[string]string // key -> unknown node ID
 	captures        map[string]string // capture ID -> capture node ID
 	uploads         map[string]string // input asset ID -> upload node ID
+	// stepInputs lists the pictures of each task (#1214), and boardAssets the
+	// input assets of each that came from the board.
+	stepInputs  map[string][]Input
+	boardAssets map[string]map[string]bool
 	// derivedFrom maps a fitted input copy to the asset it was made from (#720).
 	derivedFrom map[string]string
 	records     []capture.Record
@@ -794,7 +804,10 @@ func (b *builder) build(inputs map[generation.AssetID]generation.InputAsset) Gra
 		b.cropNode(crop)
 	}
 	for _, reference := range b.references {
-		b.link(reference, inputs)
+		if edge, ok := b.link(reference, inputs); ok {
+			b.addEdge(edge)
+			b.addStepInput(reference, edge, inputs)
+		}
 	}
 	// A screenshot is a version even when nothing has been made from it yet.
 	for _, record := range b.records {
@@ -802,6 +815,7 @@ func (b *builder) build(inputs map[generation.AssetID]generation.InputAsset) Gra
 			b.captureNode(record)
 		}
 	}
+	b.attachStepInputs()
 	b.sortNodes()
 	if b.nodes == nil {
 		b.nodes = []Node{}
@@ -819,47 +833,42 @@ func (b *builder) build(inputs map[generation.AssetID]generation.InputAsset) Gra
 	return Graph{Nodes: b.nodes, Edges: b.edges, Conversions: conversions}
 }
 
-func (b *builder) link(reference reference, inputs map[generation.AssetID]generation.InputAsset) {
+// link resolves one reference to the edge it is. ok is false for a reference
+// that makes none.
+func (b *builder) link(reference reference, inputs map[generation.AssetID]generation.InputAsset) (edge Edge, ok bool) {
 	child := reference.child
 	if _, folded := b.folded[child]; folded {
-		return
+		return Edge{}, false
 	}
 	switch {
 	case reference.taskID != "":
 		if _, ok := b.byTask[reference.taskID]; ok {
-			b.addEdge(Edge{From: reference.taskID, To: child, Kind: reference.kind, Evidence: EvidenceRecorded})
-			return
+			return Edge{From: reference.taskID, To: child, Kind: reference.kind, Evidence: EvidenceRecorded}, true
 		}
-		b.addEdge(Edge{From: b.unknownNode("task:" + reference.taskID), To: child, Kind: reference.kind, Evidence: EvidenceUnknown})
+		return Edge{From: b.unknownNode("task:" + reference.taskID), To: child, Kind: reference.kind, Evidence: EvidenceUnknown}, true
 	case reference.assetID != "":
 		if source, ok := b.modelUploads[generation.AssetID(reference.assetID)]; ok && reference.uploadedModel {
-			b.addEdge(Edge{From: b.uploadNode(source, "model"), To: child, Kind: reference.kind, Evidence: EvidenceRecorded, AssetID: reference.assetID})
-			return
+			return Edge{From: b.uploadNode(source, "model"), To: child, Kind: reference.kind, Evidence: EvidenceRecorded, AssetID: reference.assetID}, true
 		}
 		// A fitted copy stands for what it was made from (#720).
 		reference.assetID = b.origin(reference.assetID)
 		if parent, ok := b.assetTask[reference.assetID]; ok {
-			b.addEdge(Edge{From: parent, To: child, Kind: reference.kind, Evidence: EvidenceRecorded, AssetID: reference.assetID})
-			return
+			return Edge{From: parent, To: child, Kind: reference.kind, Evidence: EvidenceRecorded, AssetID: reference.assetID}, true
 		}
 		if record, ok := b.captureBy[reference.assetID]; ok {
 			if _, inSession := b.byTask[record.SourceTaskID]; inSession {
 				// The screenshot is a version between the model and what was made from it.
-				node := b.captureNode(record)
-				b.addEdge(Edge{From: node, To: child, Kind: reference.kind, Evidence: EvidenceRecorded,
-					AssetID: record.ScreenshotAssetID, CaptureID: record.ID})
-				return
+				return Edge{From: b.captureNode(record), To: child, Kind: reference.kind, Evidence: EvidenceRecorded,
+					AssetID: record.ScreenshotAssetID, CaptureID: record.ID}, true
 			}
-			b.addEdge(Edge{From: b.unknownNode("capture:" + record.ID), To: child, Kind: EdgeCapture, Evidence: EvidenceUnknown, CaptureID: record.ID})
-			return
+			return Edge{From: b.unknownNode("capture:" + record.ID), To: child, Kind: EdgeCapture, Evidence: EvidenceUnknown, CaptureID: record.ID}, true
 		}
 		generated := false
 		if input, ok := inputs[generation.AssetID(reference.assetID)]; ok && input.SHA256 != "" {
 			matches := b.sourceTasks(input.SHA256, reference)
 			if len(matches) == 1 {
 				if asset, ok := b.sameBytesAsset(matches[0], input.SHA256); ok {
-					b.addEdge(Edge{From: matches[0], To: child, Kind: reference.kind, Evidence: EvidenceSameBytes, AssetID: asset})
-					return
+					return Edge{From: matches[0], To: child, Kind: reference.kind, Evidence: EvidenceSameBytes, AssetID: asset}, true
 				}
 			}
 			// Bytes of a version of this session are a copy of generated work,
@@ -867,11 +876,11 @@ func (b *builder) link(reference reference, inputs map[generation.AssetID]genera
 			generated = len(matches) > 0
 		}
 		if input, ok := inputs[generation.AssetID(reference.assetID)]; ok && !generated && isUpload(input) {
-			b.addEdge(Edge{From: b.uploadNode(input, "image"), To: child, Kind: reference.kind, Evidence: EvidenceRecorded, AssetID: reference.assetID})
-			return
+			return Edge{From: b.uploadNode(input, "image"), To: child, Kind: reference.kind, Evidence: EvidenceRecorded, AssetID: reference.assetID}, true
 		}
-		b.addEdge(Edge{From: b.unknownNode("asset:" + reference.assetID), To: child, Kind: reference.kind, Evidence: EvidenceUnknown})
+		return Edge{From: b.unknownNode("asset:" + reference.assetID), To: child, Kind: reference.kind, Evidence: EvidenceUnknown}, true
 	}
+	return Edge{}, false
 }
 
 // origin is the asset a frozen input stands for: itself, or the source of the

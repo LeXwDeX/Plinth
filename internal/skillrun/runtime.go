@@ -189,7 +189,7 @@ func (r *Runtime) PrepareStep(ctx context.Context, owner generation.OwnerID, run
 	}
 	prepared, err := r.Generation.PrepareInput(ctx, generation.PrepareInputCommand{
 		OwnerID: owner, SessionID: execution.SessionID, Capability: execution.Step.Spec.Capability,
-		OfferingID: execution.Step.Spec.OfferingID, Input: input,
+		OfferingID: execution.Step.Spec.OfferingID, Input: input, BoardAssets: execution.boardAssets(),
 	})
 	if err != nil {
 		return Run{}, generation.PreparedInput{}, err

@@ -7,6 +7,7 @@ import { Box, Camera, Check, Download, Image as ImageIcon, ImagePlus, Info, Refr
 import { useProductSchema } from '@/components/product-schema-provider';
 import { selfCheckStatus, selfCheckStatusLabel, type SelfCheckRecord } from '@/lib/chat/self-check';
 import { KindBadge, KindBadgeFace, kindBadgeClass } from '@/components/studio/kind-badge';
+import { TaskStepInputs } from '@/components/studio/step-inputs';
 import { Action, buttonVariants } from '@/components/ui/button';
 import { HintTooltip } from '@/components/ui/hint-tooltip';
 import { openResultDetail } from '@/components/result/result-card-parts';
@@ -314,6 +315,8 @@ export function ImageResultCard({
       {imageGroup?.partialMessage ? (
         <p className="px-0.5 text-[11px] text-muted-foreground" data-testid="chat-image-group-partial">{schemaText(schema, imageGroup.partialMessage)}</p>
       ) : null}
+      {/* #1214: the pictures the current candidate's step used; no approval card showed them in automatic mode. */}
+      <TaskStepInputs taskId={activeEntry.image.taskId} />
       {activeObject ? (
         <div className="flex flex-wrap items-center gap-1" role="group" aria-label={activeHandle ? formatSchemaText(schemaText(schema, 'ui.studio.result.actions_for'), { handle: activeHandle }) : schemaText(schema, 'ui.studio.result.actions')}>
           <HintTooltip name={schemaText(schema, 'ui.studio.result.insert_canvas')} hint={schemaText(schema, 'ui.studio.result.insert_canvas_hint')}>
@@ -557,6 +560,7 @@ export function ModelResultCard({ taskId, result, cover, handle, sessionId, self
           </HintTooltip>
         ) : null}
       </div>
+      <TaskStepInputs taskId={taskId} />
       {object || detail ? (
         <div className="flex flex-wrap items-center gap-1" role="group" aria-label={schemaText(schema, 'ui.studio.result.actions')}>
           {object && result?.selection.assetId ? (
@@ -605,6 +609,7 @@ export function GaussianSplatResultCard({ target }: { target: ResultTarget }) {
       <button type="button" className="flex aspect-video w-full items-center justify-center rounded-md border border-border bg-[#1c1d1f] text-sm text-white focus-visible:outline-2 focus-visible:outline-ring" onClick={() => openResultDetail(target)} data-testid="chat-splat-open">
         {schemaText(schema, 'ui.studio.result.splat_preview')}
       </button>
+      <TaskStepInputs taskId={target.taskId ?? ''} />
       <div className="flex items-center gap-1" role="group" aria-label={schemaText(schema, 'ui.studio.result.actions')}>
         <Action type="button" variant="outline" size="xs" onClick={() => openResultDetail(target)} data-testid="chat-splat-detail">
           <Info />{schemaText(schema, 'ui.result.card.detail')}

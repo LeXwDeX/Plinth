@@ -3,6 +3,7 @@ package generationtool_test
 import (
 	"context"
 	"encoding/json"
+	"slices"
 	"strings"
 	"testing"
 
@@ -101,6 +102,23 @@ func TestHarnessBindsTheConversationPictureAsTheRequiredReferenceImage(t *testin
 				t.Fatalf("operation %+v %v", op, err)
 			}
 		})
+	}
+}
+
+// #1214: a Harness step that takes its picture from a board layer records it
+// like any other step; the same picture named by its chat handle does not.
+func TestHarnessKeepsThatTheConversationPictureCameFromTheBoard1214(t *testing.T) {
+	for handle, want := range map[string][]generation.AssetID{"@canvas1": {"configured-input-asset"}, "@img1": nil} {
+		h, _, command := conversationHarness(t, "hyper3d/texture/local-model", "retexture", []string{"prompt"})
+		command.Options.CanvasContext = &chat.CanvasContext{Total: 1, Layers: []chat.CanvasLayerContext{
+			{ID: "n1", Type: "image", Handle: "@canvas1", Picture: &chat.Attachment{Kind: chat.AttachmentKindImage, URL: "/api/v1/assets/asset-reference"}}}}
+		command.Call.Arguments = []byte(`{"parameters":{"reference_image":"` + handle + `"}}`)
+		if result, err := h.executor.Execute(context.Background(), command, nil); err != nil || len(h.gateway.frozen) != 1 {
+			t.Fatalf("%s: %+v %v", handle, result, err)
+		}
+		if got := h.gateway.frozen[0].BoardAssets; !slices.Equal(got, want) {
+			t.Fatalf("%s: board assets = %v, want %v", handle, got, want)
+		}
 	}
 }
 

@@ -69,6 +69,10 @@ type StepSpec struct {
 	// Optional marks a step the run is complete without; it still starts
 	// only when a person asks for it (#65). The first step is never optional.
 	Optional bool `json:"optional,omitempty"`
+	// SourceFromBoard says the run's original source picture came from the
+	// board (#1214). It is frozen into the steps when the run is created, so a
+	// view started later still records where its picture came from.
+	SourceFromBoard bool `json:"source_from_board,omitempty"`
 }
 
 type Step struct {
@@ -172,6 +176,8 @@ type CreateCommand struct {
 	// step already declares, or that names its prompt or source parameter, is
 	// refused (ErrInvalid), so the recipe's own fields cannot be replaced.
 	StaticInput map[string]json.RawMessage `json:"static_input,omitempty"`
+	// SourceFromBoard says SourceAssetID came from the board (#1214).
+	SourceFromBoard bool `json:"source_from_board,omitempty"`
 }
 
 type StepCommand struct {

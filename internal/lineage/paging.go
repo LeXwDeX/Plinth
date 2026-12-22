@@ -102,7 +102,7 @@ func (s *Service) SessionPage(ctx context.Context, owner, session, cursor string
 	// Reuse the complete source index, but materialize only this page's nodes.
 	index.tasks, index.nodes, index.edges, index.references = full, nil, nil, nil
 	index.includeAttempts = true
-	index.edgeSeen = map[Edge]struct{}{}
+	index.edgeSeen, index.stepInputs = map[Edge]struct{}{}, nil
 	index.captures, index.uploads = map[string]string{}, map[string]string{}
 	index.records = nil
 	index.conversions, index.foldSince = s.config.Conversions, s.config.FoldConversionsSince
@@ -135,6 +135,9 @@ func (s *Service) SessionPage(ctx context.Context, owner, session, cursor string
 	}
 	index.modelUploads, err = s.loadNativeModelInputs(ctx, owner, index.references)
 	if err != nil {
+		return Graph{}, err
+	}
+	if index.boardAssets, err = s.loadBoardAssets(ctx, owner, full); err != nil {
 		return Graph{}, err
 	}
 	graph := index.build(inputs)

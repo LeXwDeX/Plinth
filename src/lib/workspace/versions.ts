@@ -1,9 +1,10 @@
 import type { ProductSchema } from '@/lib/product-schema';
 import { schemaText, taskStatePresentation } from '@/lib/product-schema';
-import type { LineageAsset, LineageEdgeKind, LineageEvidence, LineageGraph, LineageNode } from '@/lib/workspace/lineage';
+import type { LineageAsset, LineageEdgeKind, LineageEvidence, LineageGraph, LineageInput, LineageNode } from '@/lib/workspace/lineage';
 import { groupTileStatus, type ThreeViewGroup, type ThreeViewStatus } from '@/lib/workspace/three-view';
 import { modelPreviewAsset } from '@/lib/workspace/task-projection';
 import { mergedObjectId, type MergedVersion } from '@/lib/workspace/merge-version';
+import { uniqueInputs } from '@/lib/workspace/step-inputs';
 import type { TrackedTask } from '@/store/workspace-store';
 
 /**
@@ -88,6 +89,10 @@ export interface VersionTile {
    */
   sourcePending?: boolean;
   failure: string;
+  /** The pictures the version was made from (#1214), as the chain lists them; absent when it used none. */
+  inputs?: LineageInput[];
+  /** An uploaded picture every step that used it took from the board (#1214): it is named as a board layer, not 上传. */
+  fromBoard?: boolean;
   origin: VersionOrigin;
   /** "inpaint" for a masked edit; empty otherwise. */
   operation: string;
@@ -199,10 +204,13 @@ export function buildVersionTiles({ schema, graph, tracked, sessionId, threeView
   const byTask = new Map<string, string>();
   const byCapture = new Map<string, string>();
   const fileTaskParents = new Map<string, VersionParent[]>();
+  /** What the views still at work are made from (#1214), by task: their group's tile shows it. */
+  const viewInputs = new Map<string, LineageInput[]>();
 
   if (graph) {
     const groups = new Map(graph.groups.map((group) => [group.id, group]));
     const nodeById = new Map(graph.nodes.map((node) => [node.id, node]));
+    const viewTasks = new Set((threeViews ?? []).flatMap((view) => view.slots.map((slot) => slot.taskId)));
     const nodes = graph.nodes
       .filter((node) => node.kind !== 'unknown' && (node.assets.length > 0 || Boolean(node.state)))
       .sort((left, right) => left.createdAt.localeCompare(right.createdAt) || left.id.localeCompare(right.id));
@@ -218,6 +226,11 @@ export function buildVersionTiles({ schema, graph, tracked, sessionId, threeView
       const outcome = node.state ? taskStatePresentation(schema, node.state).outcome : 'success';
       if (outcome === 'canceled') continue;
       const status: VersionStatus = outcome === 'failure' ? 'failed' : outcome === 'success' ? 'ready' : outcome === 'running' ? 'running' : 'pending';
+      // A view at work shows on its group's tile (addThreeViewTiles); the chain lists it as soon as it runs (#1214).
+      if ((status === 'running' || status === 'pending') && node.taskId && viewTasks.has(node.taskId)) {
+        if (node.inputs) viewInputs.set(node.taskId, node.inputs);
+        continue;
+      }
       const origin: VersionOrigin = node.kind === 'capture' ? 'capture' : node.kind === 'upload' ? 'upload' : 'task';
       const group = status === 'ready' && origin === 'task' && node.group ? groups.get(node.group) : undefined;
       const assets = node.assets.filter((asset) => asset.kind === domain || (domain === 'model' && asset.kind === 'splat'));
@@ -255,6 +268,7 @@ export function buildVersionTiles({ schema, graph, tracked, sessionId, threeView
         byTask.set(ownTask, key);
       }
       tile.assets.push(...assets);
+      if (node.inputs) tile.inputs = [...(tile.inputs ?? []), ...node.inputs];
       if (group) {
         const member = group.members.find((entry) => entry.taskId === node.taskId);
         tile.slots.push({ slot: node.slot || member?.slot || '', label: member?.label ?? '', taskId: node.taskId, assetId: assets[0]?.id ?? '' });
@@ -262,6 +276,16 @@ export function buildVersionTiles({ schema, graph, tracked, sessionId, threeView
         if (group.sourceSlot && node.slot === group.sourceSlot) tile.taskId = node.taskId;
       }
       nodeTile.set(node.id, key);
+    }
+
+    // A group's own views feed each other (the side from the front): only what came from outside is its input (#1214).
+    for (const tile of tiles) if (tile.inputs) tile.inputs = uniqueInputs(tile.inputs.filter((input) => !tile.taskIds.includes(input.taskId)));
+
+    const uses = graph.nodes.flatMap((node) => node.inputs ?? []).filter((input) => input.source === 'upload');
+    for (const tile of tiles) {
+      if (tile.origin !== 'upload' || tile.operation) continue;
+      const own = uses.filter((input) => tile.assets.some((asset) => asset.id === input.assetId));
+      if (own.length > 0 && own.every((input) => input.fromBoard)) tile.fromBoard = true;
     }
 
     // Parents: edges between different versions. Unknown evidence or a source
@@ -297,7 +321,7 @@ export function buildVersionTiles({ schema, graph, tracked, sessionId, threeView
     }
   }
 
-  addThreeViewTiles({ tiles, byKey, byTask, groups: threeViews ?? [] });
+  addThreeViewTiles({ tiles, byKey, byTask, groups: threeViews ?? [], viewInputs });
   addMergedTiles({ tiles, byKey, byTask, byCapture, merged: merged ?? [], label: schemaText(schema, 'ui.studio.merge.label') });
 
   // Tasks still in flight or failed live only in the tracker: the lineage
@@ -342,7 +366,11 @@ export function buildVersionTiles({ schema, graph, tracked, sessionId, threeView
     }));
     byTask.set(task.taskId, key);
   }
-  for (const tile of tiles) if (tile.status !== 'ready' && tile.parents.length === 0 && !tile.sourcePending) {
+  // The chain gives an edge, known or not, to every picture or task a step used. Only a processing step always has a
+  // source, so any other listed step without an edge was made from nothing (a running text-to-image, #1214).
+  const processing = new Set(schema.capabilities.filter((item) => item.domain === 'processing').map((item) => item.id));
+  for (const tile of tiles) if (tile.status !== 'ready' && tile.parents.length === 0 && !tile.sourcePending
+    && (tile.origin !== 'task' || !tile.capability || processing.has(tile.capability))) {
     tile.parents.push({ key: '', known: false, kind: 'source_task', evidence: 'unknown', link: 'unknown', step: tile.capability });
   }
   return { tiles: numberTiles(tiles), byTask, byCapture, fileTaskParents };
@@ -417,11 +445,12 @@ function addMergedTiles({ tiles, byKey, byTask, byCapture, merged, label }: {
   }
 }
 
-function addThreeViewTiles({ tiles, byKey, byTask, groups }: {
+function addThreeViewTiles({ tiles, byKey, byTask, groups, viewInputs }: {
   tiles: VersionTile[];
   byKey: Map<string, VersionTile>;
   byTask: Map<string, string>;
   groups: readonly ThreeViewGroup[];
+  viewInputs: ReadonlyMap<string, LineageInput[]>;
 }): void {
   for (const group of groups) {
     const key = `g:${group.runId}`;
@@ -452,6 +481,10 @@ function addThreeViewTiles({ tiles, byKey, byTask, groups }: {
       taskId: slot.taskId, assetId: slot.outputAssetId,
     }));
     tile.requestedViews = group.requestedViews;
+    // The group's own views are not its input, whether they are finished or still at work.
+    const own = new Set([...tile.taskIds, ...group.slots.map((slot) => slot.taskId)].filter(Boolean));
+    const working = group.slots.flatMap((slot) => viewInputs.get(slot.taskId) ?? []).filter((input) => !own.has(input.taskId));
+    if (working.length > 0) tile.inputs = uniqueInputs([...(tile.inputs ?? []), ...working]);
     for (const slot of group.slots) if (slot.taskId) byTask.set(slot.taskId, key);
   }
 }

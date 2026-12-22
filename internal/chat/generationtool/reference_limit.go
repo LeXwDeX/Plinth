@@ -73,6 +73,9 @@ type referenceUse struct {
 	// model limit cut, by the label the server gave each one (#250).
 	DroppedStyle      []string
 	DroppedStyleCount int
+	// Board names the resolved assets that came from the board (#1214); the
+	// prepared input keeps them as evidence.
+	Board []generation.AssetID
 }
 
 // ReferenceLimitNote writes the reference-limit note for a step of tool that

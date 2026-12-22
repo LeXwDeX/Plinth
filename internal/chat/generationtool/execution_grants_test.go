@@ -154,8 +154,8 @@ func (g *grantGateway) PrepareInput(ctx context.Context, cmd generation.PrepareI
 		OfferingID: cmd.OfferingID, OfferingRevision: "rev-a", SchemaVersion: "1",
 		NormalizedInput: cmd.Input, ExtraCredits: g.extraCreditsOf(cmd.OfferingID, cmd.Input),
 		EstimatedCredits: g.creditsOf(cmd.OfferingID, cmd.Input),
-		NativeQuote:      g.nativeQuoteOf(cmd.OfferingID, cmd.Input),
-		InputHash:        fmt.Sprintf("frozen-%d", count), CreatedAt: time.Now().UTC()}
+		NativeQuote:      g.nativeQuoteOf(cmd.OfferingID, cmd.Input), BoardAssets: cmd.BoardAssets,
+		InputHash: fmt.Sprintf("frozen-%d", count), CreatedAt: time.Now().UTC()}
 	if p.NativeQuote != nil {
 		// The real kernel seals a native-priced input with its content hash (VerifyPreparedPricingHash).
 		hash, err := generation.PreparedInputHash(p)

@@ -15,6 +15,7 @@ import { HintTooltip } from '@/components/ui/hint-tooltip';
 import { UnavailableNotice } from '@/components/ui/unavailable-notice';
 import { unavailableLabel } from '@/lib/unavailable';
 import { Dialog, DialogContent, DialogDescription, DialogHeader, DialogTitle } from '@/components/ui/dialog';
+import { StepInputs } from '@/components/studio/step-inputs';
 import { ModelViewer3D } from '@/components/viewer/model-viewer-3d';
 import { ModelArchiveLink, ModelFormatsPanel } from '@/components/workspace/model-formats';
 import { useAssetURLRewriter } from '@/hooks/use-asset-url-rewriter';
@@ -82,6 +83,8 @@ export function ResultDetail({ target }: { target: ResultTarget }) {
     [schema, task, offering, source, prompt, measured, target.capability, tracked?.capability],
   );
   const hasTask = Boolean(target.taskId);
+  // #1214: a screenshot carries its model's task, whose inputs are not its own (as in ObjectDetails).
+  const stepInputs = (target.taskId && !target.captureId ? versions.inputs?.get(target.taskId) : undefined) ?? [];
   // #617: an upload or an Agent crop has no Task, but the chain still says what it is, where it was cut from and its size.
   const uploadRows = useMemo(
     () => (!hasTask && target.stageObjectId ? uploadDetailRows(schema, target.stageObjectId, versions, measured) : []),
@@ -329,6 +332,12 @@ export function ResultDetail({ target }: { target: ResultTarget }) {
                 </dd>
               </div>
             ))}
+            {stepInputs.length > 0 ? (
+              <div className="contents" data-testid="result-detail-row" data-key="inputs">
+                <dt className="text-muted-foreground">{text('ui.studio.step_inputs.label')}</dt>
+                <dd className="min-w-0"><StepInputs inputs={stepInputs} title={false} /></dd>
+              </div>
+            ) : null}
             {hasTask && prompt ? (
               <div className="contents" data-testid="result-detail-row" data-key="prompt">
                 <dt className="text-muted-foreground">{text('ui.result.detail.field.prompt')}</dt>

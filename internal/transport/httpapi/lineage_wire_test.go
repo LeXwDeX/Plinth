@@ -129,3 +129,27 @@ func TestLineageWireNamesCropsByTheirAssetRoute587(t *testing.T) {
 		t.Fatalf("a crop names no Task: %s", text)
 	}
 }
+
+// #1214: a step's pictures carry a platform route of the owner and the board
+// mark; a step without any omits the list.
+func TestLineageWireListsTheStepsPictures1214(t *testing.T) {
+	t.Parallel()
+	taskAsset, err := routing.ParseTwo("/api/v1/tasks/{taskID}/assets/{assetID}", "taskID", "assetID")
+	if err != nil {
+		t.Fatal(err)
+	}
+	assetItem, err := routing.ParseOne("/api/v1/assets/{assetID}", "assetID")
+	if err != nil {
+		t.Fatal(err)
+	}
+	server := &Server{taskAssetRoute: taskAsset, assetItemRoute: assetItem}
+	encoded, _ := json.Marshal(server.lineageWire("", lineage.Graph{Nodes: []lineage.Node{
+		{ID: "t1", Kind: lineage.KindTask, TaskID: "t1", State: "RUNNING", Inputs: []lineage.Input{
+			{AssetID: "a0", TaskID: "t0", Source: lineage.InputTask}, {AssetID: "u1", Source: lineage.InputUpload, Board: true}}},
+		{ID: "t0", Kind: lineage.KindTask, TaskID: "t0"},
+	}}))
+	want := `"inputs":[{"asset_id":"a0","task_id":"t0","source":"task","url":"/api/v1/tasks/t0/assets/a0"},{"asset_id":"u1","source":"upload","from_board":true,"url":"/api/v1/assets/u1"}]`
+	if text := string(encoded); !strings.Contains(text, want) || strings.Count(text, `"inputs"`) != 1 {
+		t.Fatalf("wire = %s", text)
+	}
+}

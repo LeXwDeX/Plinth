@@ -5,6 +5,7 @@ import { AlertTriangle, RotateCw, X } from 'lucide-react';
 
 import { useProductSchema } from '@/components/product-schema-provider';
 import { Action } from '@/components/ui/button';
+import { TaskStepInputs } from '@/components/studio/step-inputs';
 import { HintTooltip } from '@/components/ui/hint-tooltip';
 import { formatSchemaText, taskStatePresentation } from '@/lib/product-schema';
 import { useTaskRetry } from '@/hooks/use-task-retry';
@@ -112,6 +113,8 @@ export function TaskStatusCards({ part }: { part: 'running' | 'failed' }) {
                     <span className="block h-full rounded-full bg-primary transition-[width]" style={{ width: `${percent}%` }} />
                   </span>
                 )}
+                {/* #1214: a wrong input picture is noticed while the step still runs. */}
+                <TaskStepInputs taskId={task.taskId} />
               </li>
             );
           })}

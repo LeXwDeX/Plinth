@@ -348,7 +348,7 @@ func TestRetryKeepsTheSceneContextOfTheOriginalFrozenInput(t *testing.T) {
 	kernel.prepared["origin"] = generation.PreparedInput{
 		ID: "origin", OwnerID: "owner-a", SessionID: "session-1", Capability: "image-to-image", OfferingID: "scene-offering",
 		NormalizedInput: json.RawMessage(`{"prompt":"x","scene":1}`), SceneID: "scene-1", ManifestID: "manifest-1", ManifestHash: "digest",
-		SourceSceneObjectID: "object-1", SourceSceneRevision: 7,
+		SourceSceneObjectID: "object-1", SourceSceneRevision: 7, BoardAssets: []generation.AssetID{"layer-1"},
 		ParameterAdjustments: []generation.ParameterAdjustment{{Name: "quality", Value: json.RawMessage(`"low"`), Reason: "draft"}},
 	}
 	svc := service(t, kernel, newGrants(true), map[string]string{"t1": "origin"})
@@ -358,7 +358,7 @@ func TestRetryKeepsTheSceneContextOfTheOriginalFrozenInput(t *testing.T) {
 	got := kernel.prepares[0]
 	if got.Capability != "image-to-image" || got.OfferingID != "scene-offering" || string(got.Input) != `{"prompt":"x","scene":1}` ||
 		got.SceneID != "scene-1" || got.ManifestID != "manifest-1" || got.ManifestHash != "digest" ||
-		got.SourceSceneObjectID != "object-1" || got.SourceSceneRevision != 7 || got.ParameterReasons["quality"] != "draft" {
+		got.SourceSceneObjectID != "object-1" || got.SourceSceneRevision != 7 || len(got.BoardAssets) != 1 || got.BoardAssets[0] != "layer-1" || got.ParameterReasons["quality"] != "draft" {
 		t.Fatalf("prepare = %+v", got)
 	}
 }

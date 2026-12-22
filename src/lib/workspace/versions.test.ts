@@ -174,6 +174,14 @@ describe('version tiles', () => {
     expect(primaryParent(tile)).toMatchObject({ known: true, key: 'n:img1', link: 'edit' });
   });
 
+  it('does not call the source of a listed running step unknown when it used no picture (#1214)', () => {
+    const listed = parseLineage({ nodes: [task('img1', 1, [image('img1')]), task('img4', 5, [], { state: 'RUNNING', capability: 'text-to-image' })], edges: [] });
+    const { tiles } = buildVersionTiles({ schema, graph: listed, tracked: [tracked({ taskId: 'img4', capability: 'text-to-image', state: 'RUNNING' })], sessionId: 's1' });
+    const running = tiles.find((tile) => tile.taskId === 'img4')!;
+    expect(running.status).toBe('running');
+    expect(running.parents).toEqual([]);
+  });
+
   it('knows which capability makes which kind of result', () => {
     expect(domainOfCapability(schema, 'rigging')).toBe('model');
     expect(domainOfCapability(schema, 'background-removal')).toBe('image');
@@ -420,6 +428,50 @@ describe('three-view groups', () => {
       threeViews: group([['front', 'running', 'tv1'], ['side', 'not_started', ''], ['back', 'not_started', '']]),
     });
     expect(tiles.filter((tile) => tile.taskIds.includes('tv1'))).toHaveLength(1);
+  });
+
+  it('nor from the version chain, which lists a step as soon as it runs (#1214)', () => {
+    const listed = parseLineage({ nodes: [task('img1', 1, [image('img1')]), task('tv1', 10, [], { state: 'RUNNING', capability: 'text-to-image', group: 'run1', slot: 'front',
+      inputs: [{ asset_id: 'img1-a', task_id: 'img1', source: 'task', from_board: true, url: '/api/v1/tasks/img1/assets/img1-a' }] })],
+      edges: [edge('img1', 'tv1', 'reference', 'recorded')] });
+    const { tiles, byTask } = buildVersionTiles({
+      schema, graph: listed, sessionId: 's1',
+      tracked: [tracked({ taskId: 'tv1', capability: 'text-to-image', state: 'RUNNING' })],
+      threeViews: group([['front', 'running', 'tv1'], ['side', 'not_started', ''], ['back', 'not_started', '']]),
+    });
+    expect(tiles.map((tile) => tile.key)).toEqual(['n:img1', 'g:run1']);
+    expect(byTask.get('tv1')).toBe('g:run1');
+    // The group's tile says what its running view is made from.
+    expect(tiles[1].inputs).toMatchObject([{ assetId: 'img1-a', fromBoard: true }]);
+  });
+
+  // #1214: the running view's pictures move onto the group's tile; a finished view must not list them twice, and
+  // the side made from the front does not make the front an input of its own group.
+  it('lists the pictures of running and finished views once, without the views themselves (#1214)', () => {
+    const layer = { asset_id: 'layer', source: 'upload', from_board: true, url: '/api/v1/assets/layer' };
+    const front = { asset_id: 'tv1-a', task_id: 'tv1', source: 'task', url: '/api/v1/tasks/tv1/assets/tv1-a' };
+    const build = (frontDone: boolean) => {
+      const { tiles } = buildVersionTiles({
+        schema, sessionId: 's1',
+        tracked: [tracked({ taskId: 'tv2', capability: 'text-to-image', state: 'RUNNING' })],
+        graph: parseLineage({
+          nodes: [
+            task('tv1', 10, frontDone ? [image('tv1')] : [], { ...(frontDone ? {} : { state: 'RUNNING' }), capability: 'text-to-image', group: 'run1', slot: 'front', inputs: [layer] }),
+            task('tv2', 11, [], { state: 'RUNNING', capability: 'text-to-image', group: 'run1', slot: 'side', inputs: [layer, front] }),
+          ],
+          edges: [],
+          groups: [{ id: 'run1', kind: 'three_view', label: '三视图', complete: false, source_slot: 'front', created_at: '2026-01-01T00:09:00Z', members: [{ slot: 'front', label: 'front', task_id: 'tv1' }] }],
+        }),
+        threeViews: group([['front', frontDone ? 'succeeded' : 'running', 'tv1'], ['side', 'running', 'tv2'], ['back', 'not_started', '']]),
+      });
+      expect(tiles.map((tile) => tile.key)).toEqual(['g:run1']);
+      return tiles[0];
+    };
+    for (const frontDone of [false, true]) {
+      const tile = build(frontDone);
+      expect(tile.status).toBe(frontDone ? 'ready' : 'running');
+      expect(tile.inputs?.map((input) => [input.assetId, input.fromBoard])).toEqual([['layer', true]]);
+    }
   });
 
   it('takes the views and completeness onto the chain tile once a view has a picture', () => {

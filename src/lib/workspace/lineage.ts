@@ -53,6 +53,21 @@ export interface LineageNode {
   state?: string;
   progress?: number;
   failure?: { failureClass: string; detail: string; retryable: boolean; ambiguous: boolean } | null;
+  /** The pictures the task was made from, in the order it used them (#1214); absent when it used none. */
+  inputs?: LineageInput[];
+}
+
+/** What a step's input picture is, as the server's chain says; `unknown` is never narrowed here. */
+export type LineageInputSource = 'task' | 'upload' | 'capture' | 'crop' | 'unknown';
+
+/** One picture a step used (#1214). `fromBoard` is the server's frozen fact: this page never works it out. */
+export interface LineageInput {
+  assetId: string;
+  /** The task that made the picture; empty when it is no single known task's. */
+  taskId: string;
+  source: LineageInputSource;
+  fromBoard: boolean;
+  url: string;
 }
 
 export interface LineageGroupMember {
@@ -122,6 +137,17 @@ function parseAsset(value: unknown): LineageAsset | null {
   };
 }
 
+const INPUT_SOURCES: readonly LineageInputSource[] = ['task', 'upload', 'capture', 'crop', 'unknown'];
+
+function parseInput(value: unknown): LineageInput[] {
+  const entry = record(value);
+  const assetId = text(entry.asset_id);
+  const url = text(entry.url);
+  if (!assetId || !url) return [];
+  return [{ assetId, url, taskId: text(entry.task_id), fromBoard: entry.from_board === true,
+    source: INPUT_SOURCES.find((candidate) => candidate === entry.source) ?? 'unknown' }];
+}
+
 /** 解析服务端响应；形状不对的条目被丢弃，指向不存在节点的边被丢弃。 */
 export function parseLineage(payload: unknown): LineageGraph {
   const body = record(payload);
@@ -137,6 +163,7 @@ export function parseLineage(payload: unknown): LineageGraph {
       .map(parseAsset)
       .filter((asset): asset is LineageAsset => asset !== null)
       .sort((left, right) => left.ordinal - right.ordinal);
+    const inputs = (Array.isArray(entry.inputs) ? entry.inputs : []).flatMap(parseInput);
     nodes.push({
       id, kind, taskId: text(entry.task_id), capability: text(entry.capability),
       createdAt: text(entry.created_at), assets, group: text(entry.group), slot: text(entry.slot),
@@ -148,6 +175,7 @@ export function parseLineage(payload: unknown): LineageGraph {
       state: text(entry.state), progress: typeof entry.progress === 'number' ? entry.progress : 0,
       failure: entry.failure ? { failureClass: text(record(entry.failure).class), detail: text(record(entry.failure).detail),
         retryable: record(entry.failure).retryable === true, ambiguous: record(entry.failure).ambiguous === true } : null,
+      ...(inputs.length > 0 ? { inputs } : {}),
     });
   }
   const edges: LineageEdge[] = [];

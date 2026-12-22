@@ -44,6 +44,7 @@ func (s *Service) Create(ctx context.Context, cmd CreateCommand) (Run, error) {
 	if recipe, err = withStaticInput(recipe, cmd.StaticInput); err != nil {
 		return Run{}, err
 	}
+	recipe = withBoardSource(recipe, cmd.SourceFromBoard)
 	if err := ValidateRecipe(recipe); err != nil {
 		return Run{}, err
 	}
@@ -129,6 +130,35 @@ func withStaticInput(recipe Recipe, extra map[string]json.RawMessage) (Recipe, e
 	}
 	recipe.Steps = steps
 	return recipe, nil
+}
+
+// withBoardSource marks the steps that use the run's original source picture
+// when that picture came from the board (#1214). Any other run keeps the
+// recipe, and so its hash, as it was.
+func withBoardSource(recipe Recipe, fromBoard bool) Recipe {
+	if !fromBoard {
+		return recipe
+	}
+	steps := append([]StepSpec(nil), recipe.Steps...)
+	for index := range steps {
+		steps[index].SourceFromBoard = steps[index].SourceStepKey == "" || steps[index].IncludeSourceAsset
+	}
+	recipe.Steps = steps
+	return recipe
+}
+
+// boardAssets is the step's picture that came from the board: the run's
+// original source, never the view another step made from it.
+func (execution Execution) boardAssets() []generation.AssetID {
+	switch {
+	case !execution.Step.Spec.SourceFromBoard:
+		return nil
+	case execution.Step.Spec.SourceStepKey == "":
+		return []generation.AssetID{execution.SourceAssetID}
+	case execution.SecondSourceAssetID != "":
+		return []generation.AssetID{execution.SecondSourceAssetID}
+	}
+	return nil
 }
 
 func (s *Service) Get(ctx context.Context, owner generation.OwnerID, runID string) (Run, error) {

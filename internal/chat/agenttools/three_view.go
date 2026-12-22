@@ -224,7 +224,8 @@ func (e *Executor) createThreeView(ctx context.Context, command chat.ToolCommand
 			RecipeID: purpose.RecipeID, ExpectedRevision: revision,
 			SelectedOfferingID: selected.ID, SourceAssetID: assets[0],
 			IdempotencyKey: threeViewRunKey(command), SubjectType: subjectType,
-			StaticInput: frame,
+			StaticInput:     frame,
+			SourceFromBoard: chat.BoardPictureURLs(e.canvasLayers, command, args.ReferenceHandles)[urls[0]],
 		})
 		if err != nil {
 			return takeBack(chat.ToolResult{NoSubmission: true}, err)

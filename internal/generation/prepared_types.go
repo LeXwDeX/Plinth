@@ -25,7 +25,11 @@ type PrepareInputCommand struct {
 	ModelChoice *ModelChoice
 	// SkillChoice is the style Skill the step applies and who chose it, for
 	// the approval card (#548). Evidence only, like ModelChoice.
-	SkillChoice         *SkillChoice
+	SkillChoice *SkillChoice
+	// BoardAssets are the resolved input assets this step took from the board
+	// (#1214), as the caller decided from the turn's frozen board facts.
+	// Evidence only, like ModelChoice.
+	BoardAssets         []AssetID
 	OwnerID             OwnerID
 	SessionID           string
 	Capability          Capability
@@ -141,6 +145,12 @@ type PreparedInput struct {
 	// SkillChoice names the style Skill the step applies (#548). It is
 	// approval evidence only and is excluded from InputHash.
 	SkillChoice *SkillChoice `json:"skill_choice,omitempty"`
+	// BoardAssets names the input assets that came from the board when the
+	// step was prepared (#1214), before any fitted copy was made (#276). An
+	// @canvasN handle lives for one turn only, so this is what later reads
+	// (the version chain) tell "from the board" by. It is excluded from
+	// InputHash; a record written before the field existed has none.
+	BoardAssets []AssetID `json:"board_assets,omitempty"`
 	// ReferenceLimit is set when a KeepFirstReferences preparation kept only
 	// the first reference pictures; ReferenceNote is its Schema note. Both are
 	// answered once and not stored.

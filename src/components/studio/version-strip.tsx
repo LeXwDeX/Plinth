@@ -8,6 +8,7 @@ import { toast } from 'sonner';
 import { useProductSchema } from '@/components/product-schema-provider';
 import { KindBadge } from '@/components/studio/kind-badge';
 import { ObjectThumbImage } from '@/components/studio/object-thumb';
+import { StripInputs } from '@/components/studio/step-inputs';
 import { Action } from '@/components/ui/button';
 import { HintTooltip } from '@/components/ui/hint-tooltip';
 import { anchoredPositionMethod, useAnchoredPositioner } from '@/components/ui/overlay';
@@ -26,6 +27,7 @@ import { groupProgress } from '@/lib/workspace/three-view';
 import { imageResultSlots, orderedImageResults, type ImageResultSlot } from '@/lib/workspace/image-result-group';
 import { handleOfPicture } from '@/lib/workspace/object-handle';
 import { targetOfTile } from '@/lib/workspace/result-target';
+import { uniqueInputs } from '@/lib/workspace/step-inputs';
 import { objectOfTile, type TilePick } from '@/lib/workspace/version-object';
 import { versionCaption, versionLabel, versionTitle } from '@/lib/workspace/version-label';
 import { branchOf, foldColumn, isImportSourceTile, layoutColumns, shownVersionTiles, versionStatusLabel, type LinkClass, type VersionColumn, type VersionParent, type VersionTile } from '@/lib/workspace/versions';
@@ -474,6 +476,9 @@ const TileButton = memo(function TileButton({ tile, size, current, inBranch, inC
   );
 });
 
+/** The pictures the results of a column were made from (#1214), each once. */
+const inputsOfColumn = (column: VersionColumn) => uniqueInputs(column.tiles.flatMap((tile) => tile.inputs ?? []));
+
 /** At most this many source names show under a multi-source link; the rest read "+N" (the hover hint names them all). */
 const SOURCE_NAMES_SHOWN = 3;
 
@@ -505,8 +510,9 @@ const MultiSourceConnector = memo(function MultiSourceConnector({ column, source
     parent: names.filter((entry) => entry.link === link).map((entry) => entry.name).join(' '),
   })).join(' · ');
   const hidden = names.length - SOURCE_NAMES_SHOWN;
+  const inputs = inputsOfColumn(column);
   return (
-    <li className="flex w-12 shrink-0 self-stretch flex-col items-center justify-center gap-0.5" data-testid="version-sources" data-count={names.length}>
+    <li className={cn('flex shrink-0 self-stretch flex-col items-center justify-center gap-0.5', inputs.length > 0 ? 'w-16 px-0.5' : 'w-12')} data-testid="version-sources" data-count={names.length}>
       <HintTooltip name={title} className="w-full">
         <div className="flex w-full flex-col items-center gap-0.5" data-testid="version-link" data-link={classes.join(' ')} data-known="true" data-full-label={title}>
           <span className="flex items-center gap-0.5">
@@ -523,6 +529,7 @@ const MultiSourceConnector = memo(function MultiSourceConnector({ column, source
         <span key={index} className="max-w-12 truncate text-[9px] leading-3 text-muted-foreground" data-testid="version-source-name">{entry.name}</span>
       ))}
       {hidden > 0 ? <span className="text-[9px] leading-3 text-muted-foreground">+{hidden + 1}</span> : null}
+      <StripInputs inputs={inputs} />
     </li>
   );
 });
@@ -530,7 +537,10 @@ const MultiSourceConnector = memo(function MultiSourceConnector({ column, source
 const Connector = memo(function Connector({ column, previous, parentTile }: { column: VersionColumn; previous: VersionColumn | null; parentTile: VersionTile | undefined }) {
   const { schema } = useProductSchema();
   const parent = column.parent;
-  if (!parent) return <li aria-hidden className="w-3 shrink-0" />;
+  const inputs = inputsOfColumn(column);
+  // Wider when it also shows what the results were made from, so the board mark reads whole (#1214).
+  const frame = cn('flex shrink-0 self-stretch flex-col items-center justify-center gap-1', inputs.length > 0 ? 'w-16 px-0.5' : 'w-9');
+  if (!parent) return inputs.length > 0 ? <li className={frame}><StripInputs inputs={inputs} /></li> : <li aria-hidden className="w-3 shrink-0" />;
   const adjacent = Boolean(parentTile && previous?.tiles.some((tile) => tile.key === parentTile.key));
   const parentLabel = parentTile ? versionLabel(schema, parentTile, parentTile.domain) : '';
   // Results of one source share this connector, with one mark for each of them: a plain edit and a
@@ -544,7 +554,7 @@ const Connector = memo(function Connector({ column, previous, parentTile }: { co
   };
   const marks = column.links.length > 0 ? column.links : [parent];
   return (
-    <li className="flex w-9 shrink-0 self-stretch flex-col items-center justify-center gap-1">
+    <li className={frame}>
       {marks.map((link, index) => {
         const Icon = LINK_ICONS[link.link];
         const title = sentence(link);
@@ -559,7 +569,9 @@ const Connector = memo(function Connector({ column, previous, parentTile }: { co
           </HintTooltip>
         );
       })}
-      {parent.known && !adjacent && parentLabel ? <span className="max-w-9 truncate text-[9px] leading-3 text-muted-foreground" data-testid="version-link-source">{parentLabel}</span> : null}
+      {/* A board layer is already named by the picture below, when there is one (a crop lists none). */}
+      {parent.known && !adjacent && parentLabel && !(parentTile?.fromBoard && inputs.length > 0) ? <span className="max-w-9 truncate text-[9px] leading-3 text-muted-foreground" data-testid="version-link-source">{parentLabel}</span> : null}
+      <StripInputs inputs={inputs} />
     </li>
   );
 });
@@ -705,7 +717,9 @@ function ColumnView({ column, previous, tiles, currentKey, branch, inCompareTile
   return (
     <>
       {previous && column.sources.length > 1 ? <MultiSourceConnector column={column} sourceTiles={sourceTiles} />
-        : previous ? <Connector column={column} previous={previous} parentTile={column.parent?.known ? tiles.find((tile) => tile.key === column.parent?.key) : undefined} /> : null}
+        : previous ? <Connector column={column} previous={previous} parentTile={column.parent?.known ? tiles.find((tile) => tile.key === column.parent?.key) : undefined} />
+          // The first column has no connector; what its results were made from still shows (#1214).
+          : column.tiles.some((tile) => tile.inputs?.length) ? <li className="flex w-16 shrink-0 self-stretch flex-col items-center justify-center px-0.5"><StripInputs inputs={inputsOfColumn(column)} /></li> : null}
       <li className="shrink-0" data-testid="version-column">
         <ol className={cn('flex flex-col', stacked ? 'gap-0.5 border-l-2 border-border pl-1' : 'gap-1')} data-testid={stacked ? 'version-stack' : undefined} data-count={stacked ? column.tiles.length : undefined}>
           {folded.visible.map((tile) => (

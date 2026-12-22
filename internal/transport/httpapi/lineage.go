@@ -45,6 +45,19 @@ type lineageNodeWire struct {
 	State      string         `json:"state,omitempty"`
 	Progress   int            `json:"progress,omitempty"`
 	Failure    *publicFailure `json:"failure,omitempty"`
+	// Inputs lists the pictures the task was made from, in their order (#1214).
+	Inputs []lineageInputWire `json:"inputs,omitempty"`
+}
+
+// lineageInputWire is one picture a step used: what it is, and whether it was
+// taken from the board. URL is a platform route of the owner, never an
+// upstream address.
+type lineageInputWire struct {
+	AssetID string `json:"asset_id"`
+	TaskID  string `json:"task_id,omitempty"`
+	Source  string `json:"source"`
+	Board   bool   `json:"from_board,omitempty"`
+	URL     string `json:"url"`
 }
 
 // lineageConversionWire is a format-conversion Task folded into the version
@@ -88,6 +101,14 @@ func (s *Server) lineageWire(locale string, graph lineage.Graph) lineageWire {
 				ID:              asset.ID, Role: asset.Role, Variant: asset.Variant,
 				MediaType: mediaType, Ordinal: asset.Ordinal, Required: asset.Required, URL: url,
 			})
+		}
+		for _, input := range node.Inputs {
+			url := s.assetItemRoute.Render(input.AssetID)
+			if input.TaskID != "" {
+				url = nativeTaskAssetURL(s.taskAssetRoute, generation.TaskID(input.TaskID), generation.AssetID(input.AssetID))
+			}
+			wire.Inputs = append(wire.Inputs, lineageInputWire{AssetID: input.AssetID, TaskID: input.TaskID,
+				Source: input.Source, Board: input.Board, URL: url})
 		}
 		nodes = append(nodes, wire)
 	}

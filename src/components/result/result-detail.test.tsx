@@ -9,11 +9,12 @@ import { parseTaskDetail, type TaskDetailWire } from '@/lib/workspace/task-detai
 import { schemaText } from '@/lib/product-schema';
 import { targetOfTaskAssets } from '@/lib/workspace/result-target';
 import { parseModelFormatCoverage, type ModelFormatCoverage } from '@/lib/workspace/model-formats';
+import type { LineageInput } from '@/lib/workspace/lineage';
 import { blankTile, type VersionTiles } from '@/lib/workspace/versions';
 
 const schema = defaultCatalog.application as unknown as ProductSchema;
 const state: { task: TaskDetailWire | null; offering: OfferingWire | undefined } = { task: null, offering: undefined };
-const versions: VersionTiles = { tiles: [], byTask: new Map(), byCapture: new Map(), fileTaskParents: new Map() };
+const versions: VersionTiles & { inputs?: ReadonlyMap<string, LineageInput[]> } = { tiles: [], byTask: new Map(), byCapture: new Map(), fileTaskParents: new Map() };
 const versionLookups: (string | null)[] = [];
 vi.mock('@/hooks/use-session-versions', () => ({ useSessionVersions: (sessionId: string | null) => { versionLookups.push(sessionId); return versions; } }));
 
@@ -26,7 +27,7 @@ vi.mock('@/hooks/use-task-detail', () => ({
 // Server rendering reads a store's initial state, so the active session is fixed here instead of set on the store.
 vi.mock('@/store/chat-store', async (importOriginal) => {
   const actual = await importOriginal<typeof import('@/store/chat-store')>();
-  const hook = Object.assign((selector: (value: { activeSessionId: string }) => unknown) => selector({ activeSessionId: 's1' }), actual.useChatStore);
+  const hook = Object.assign((selector: (value: { activeSessionId: string; messagesBySession: object }) => unknown) => selector({ activeSessionId: 's1', messagesBySession: {} }), actual.useChatStore);
   return { ...actual, useChatStore: hook };
 });
 const formats: { coverage: ModelFormatCoverage | null } = { coverage: null };
@@ -52,7 +53,7 @@ const rowOf = (html: string, key: string) => html.match(new RegExp(`data-key="${
 
 beforeEach(() => {
   state.task = null; state.offering = undefined;
-  versions.tiles = []; versions.byTask = new Map(); versions.fileTaskParents = new Map();
+  versions.tiles = []; versions.byTask = new Map(); versions.fileTaskParents = new Map(); versions.inputs = undefined;
   versionLookups.length = 0; formats.coverage = null;
 });
 
@@ -83,6 +84,12 @@ describe('ResultDetail', () => {
     expect(html).toContain('data-testid="result-detail-source-jump"');
     expect(rowOf(html, 'size')).toContain('512x384');
     expect(html).not.toContain('data-key="prompt"');
+  });
+  it('lists the pictures the step used, but not the model\'s for a screenshot of it (#1214)', () => {
+    state.task = ready();
+    versions.inputs = new Map([['t1', [{ assetId: 'layer', taskId: '', source: 'upload' as const, fromBoard: true, url: '/api/v1/assets/layer' }]]]);
+    expect(renderToStaticMarkup(<ResultDetail target={target} />)).toContain('data-key="inputs"');
+    expect(renderToStaticMarkup(<ResultDetail target={{ ...target, captureId: 'c1' }} />)).not.toContain('data-key="inputs"');
   });
   it('says a text-to-image result was made from no earlier version (#617)', () => {
     state.task = ready();

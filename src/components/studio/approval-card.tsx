@@ -1,7 +1,7 @@
 'use client';
 
 import { useState } from 'react';
-import { Box, Clock, Image as ImageIcon, ShieldQuestion } from 'lucide-react';
+import { Clock, ShieldQuestion } from 'lucide-react';
 import useSWR from 'swr';
 
 import { useProductSchema } from '@/components/product-schema-provider';
@@ -11,6 +11,7 @@ import { UnavailableNotice } from '@/components/ui/unavailable-notice';
 import { useBalance } from '@/hooks/use-balance';
 import { useHandleReferences } from '@/hooks/use-handle-references';
 import { HandleTag } from '@/components/chat/handle-tag';
+import { InputThumbnail } from '@/components/studio/input-thumbnail';
 import { fetchCapabilityOfferings, NO_CREDITS } from '@/lib/agent-offerings';
 import { accountOfCard, approvalInputParameterLabel, approvalOffering, approvalOfferingNames, approvalShowsCredits, creditBalanceOf, isRetextureCard, remainingValidity, type ApprovalCardModel } from '@/lib/chat/approval-card';
 import type { ParameterAdjustment } from '@/lib/chat/pending-approvals';
@@ -512,7 +513,7 @@ export function ApprovalCard({ model, busy, now, onDecide, onRerequest, error = 
               : uploadedURL ? previewAssetUrl(uploadedURL) || safePreviewURL(uploadedURL) : '';
             return (
               <li key={`${input.handle}-${index}`} className="flex items-center gap-1.5 rounded-md border border-border bg-surface p-0.5 pr-1.5" data-testid="studio-approval-input" data-kind={input.kind}>
-                <InputThumbnail src={src} handle={input.handle || label || role} model={input.kind === 'task' || input.previewable === false}
+                <InputThumbnail testId="studio-approval-thumb" src={src} alt={input.handle || label || role} model={input.kind === 'task' || input.previewable === false}
                   // A mask is mostly transparent: a checkerboard behind it shows its shape instead of a blank square (#244).
                   checkerboard={input.parameter === 'mask'} />
                 <span className="text-[11px]">
@@ -574,19 +575,5 @@ export function ApprovalCard({ model, busy, now, onDecide, onRerequest, error = 
         )}
       </footer>
     </article>
-  );
-}
-
-/** Platform asset thumbnail; a neutral placeholder (a cube for a model) stands in when there is none or it fails to load. */
-function InputThumbnail({ src, handle, model, checkerboard = false }: { src: string; handle: string; model: boolean; checkerboard?: boolean }) {
-  const [failed, setFailed] = useState(false);
-  return (
-    <span className="flex size-8 items-center justify-center overflow-hidden rounded-sm bg-muted" data-testid="studio-approval-thumb" data-state={src && !failed ? 'image' : 'placeholder'}
-      data-checkerboard={checkerboard || undefined}
-      style={checkerboard ? { backgroundImage: 'repeating-conic-gradient(#d4d4d4 0% 25%, #ffffff 0% 50%)', backgroundSize: '8px 8px' } : undefined}>
-      {src && !failed
-        ? <img src={src} alt={handle} onError={() => setFailed(true)} className="size-full object-cover" />
-        : model ? <Box aria-hidden className="size-3.5 text-muted-foreground" /> : <ImageIcon aria-hidden className="size-3.5 text-muted-foreground" />}
-    </span>
   );
 }
