@@ -40,8 +40,12 @@ let pageDragSeenAt = 0;
 // The data types the page drag showed while its source was still in the document. A drag's types do not change while
 // it runs, so once the source left, a `dragover` with other types is another drag (an outside file dragged in after
 // the page drag ended unseen, e.g. dropped outside the window): it neither keeps the record alive nor counts as the
-// page's own. Unknown (no `dragover` before the source left): only the quiet window decides.
+// page's own. Unknown (no `dragover` before the source left): `pageDragStartTypes` decides, then the quiet window.
 let pageDragTypes: string | null = null;
+// The data types at `dragstart` (#1204), for a source that left before the first `dragover`. They are not the ones a
+// `dragover` lists (Chromium and WebKit order them differently or leave `Files` out, and a handler may add its own), so
+// they are not compared for equality: see `isOtherDrag`.
+let pageDragStartTypes: string | null = null;
 
 type DragTypes = ReadonlyArray<string> | DOMStringList | null | undefined;
 
@@ -49,15 +53,30 @@ function dragTypesKey(types: DragTypes): string | null {
   return types ? Array.from(types as ArrayLike<string>).join('\n') : null;
 }
 
-export function notePageDragStart(source: EventTarget | null): void {
+export function notePageDragStart(source: EventTarget | null, types?: DragTypes): void {
   pageDragSource = source instanceof Node ? source : null;
   pageDragSeenAt = Date.now();
   pageDragTypes = null;
+  pageDragStartTypes = dragTypesKey(types);
 }
 
 export function notePageDragEnd(): void {
   pageDragSource = null;
   pageDragTypes = null;
+  pageDragStartTypes = null;
+}
+
+/**
+ * Whether `types` are of another drag than the recorded one, whose source left the document. Without a `dragover` of
+ * the page drag to compare with, files that come with none of the data the page drag started with are another drag:
+ * a dragged image or link of the page always brings its address along, a file of the system does not.
+ */
+function isOtherDrag(types: string): boolean {
+  if (pageDragTypes !== null) return types !== pageDragTypes;
+  if (pageDragStartTypes === null) return false;
+  const started = pageDragStartTypes.split('\n');
+  const listed = types.split('\n');
+  return listed.includes('Files') && !listed.some((type) => type !== 'Files' && started.includes(type));
 }
 
 /**
@@ -67,7 +86,7 @@ export function notePageDragEnd(): void {
 function pageDragActive(types?: string | null): boolean {
   if (!pageDragSource) return false;
   if (pageDragSource.isConnected) return true;
-  const otherDrag = types != null && pageDragTypes !== null && types !== pageDragTypes;
+  const otherDrag = types != null && isOtherDrag(types);
   if (!otherDrag && Date.now() - pageDragSeenAt <= PAGE_DRAG_QUIET_MILLISECONDS) return true;
   notePageDragEnd();
   return false;
@@ -76,7 +95,7 @@ function pageDragActive(types?: string | null): boolean {
 // Capture phase: a `dragstart` handler of the app that stops propagation cannot hide the drag from the record.
 if (typeof document !== 'undefined') {
   document.addEventListener('dragstart', (event) => {
-    notePageDragStart(event.target);
+    notePageDragStart(event.target, event.dataTransfer?.types);
     // A drag that a later handler cancels never starts and sends no `dragend`; once the dispatch is over, forget it,
     // or every later outside file would be taken for a page drag and left to the browser to open.
     const source = pageDragSource;
