@@ -606,7 +606,7 @@ Tripo 任务级失败（#142）：适配器读取 `failed`/`banned`/`expired` �
 
 `plan_upgrade_required`（#1194）区分“服务商套餐不包含该请求”：Meshy 的 402 有三种原因，套餐原因只由错误码区分。`error_mapping.upstream_code_map[]` 新增可选 `before_status_ranges`，声明它的码先于额度证据与 HTTP 状态区间匹配（`httpjson.matchSpecificCode`；连接的 `error_fields` 描述任务错误、读不到请求级的码时，读通用信封的 `code`），没声明的码顺序不变，普通余额不足与 Key 额度的 402 归类不变。
 
-该类不可重试，不在 `upstream_http_error.failure_classes` 里，所以不会套用 402 的“余额不足”原因。公开文案 `failure.plan_upgrade_required` 写明充值无效，并给出换模型或清除姿势模式；Agent 文案要求用 `ask_choice` 给出可一步继续的选项。
+该类不可重试，不在 `upstream_http_error.failure_classes` 里，所以不会套用 402 的“余额不足”原因。公开文案 `failure.plan_upgrade_required` 写明充值无效、可换模型（优先其他服务商）；Agent 文案要求用 `ask_choice` 给出可一步继续的选项。
 
 
 ### 上游 HTTP 错误的统一文案（#547，未调用真实上游）

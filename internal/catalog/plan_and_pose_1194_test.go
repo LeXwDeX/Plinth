@@ -10,7 +10,7 @@ import (
 
 // #1194: a plan that does not include the request has its own text in both
 // languages. It says topping up does not help and gives the person a way on:
-// another model, or the same request without the pose.
+// another model, preferably from another provider.
 func TestPlanUpgradeTextsOfferAWayOn1194(t *testing.T) {
 	application := applicationOf(t, defaultCatalogDocument(t))
 	english := application["localization"].(map[string]any)["bundles"].(map[string]any)["en"].(map[string]any)
@@ -23,14 +23,19 @@ func TestPlanUpgradeTextsOfferAWayOn1194(t *testing.T) {
 	}
 	for name, value := range texts {
 		text, _ := value.(string)
-		needles := []string{"套餐", "充值", "姿势模式", "模型"}
+		needles := []string{"套餐", "充值", "其他服务商", "模型"}
 		if strings.HasPrefix(name, "en") {
-			needles = []string{"plan", "credits", "pose mode", "model"}
+			needles = []string{"plan", "credits", "other provider", "model"}
 		}
 		for _, needle := range needles {
 			if !strings.Contains(strings.ToLower(text), needle) {
 				t.Errorf("%s does not say %q: %q", name, needle, text)
 			}
+		}
+		// No shipped Offering is documented to pass once the pose is dropped (nano-banana-pro needs the plan
+		// without one, the free plan refuses every create), so the person is never told to clear it.
+		if strings.HasSuffix(name, "public") && (strings.Contains(text, "姿势") || strings.Contains(strings.ToLower(text), "pose")) {
+			t.Errorf("%s sends the person to the pose setting: %q", name, text)
 		}
 		if strings.HasSuffix(name, "agent") && !strings.Contains(text, "ask_choice") {
 			t.Errorf("%s names no one-step way on: %q", name, text)

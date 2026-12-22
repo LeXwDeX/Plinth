@@ -48,7 +48,7 @@ docker logs <container> 2>&1 | grep 'generation attempt finished failed'
 | `upstream_unavailable` | 第三方 | 5xx（非提交）、Meshy `service_unavailable`/`server_error`、Tripo 1000/1001 |
 | `insufficient_balance` | 第三方账户（余额不足、欠费） | OpenAI 兼容 `error.code=insufficient_quota`（OpenAI 与 Gemini 图片连接都声明）、Gemini `payment_required` 与 402（Gemini、OpenAI 图片连接）、方舟/即梦 `AccountOverdueError`、Meshy 402、Tripo 2010、Rodin `API_INSUFFICIENT_FUNDS`，以及图片连接上消息含 insufficient balance / account in arrears 的错误；不可重试 |
 | `credential_quota` | 第三方 Key 额度（账户有余额，但该 API Key 达到服务商控制台设置的额度上限） | Gemini `quota_exceeded`（429，日额度用尽，等额度重置）、OpenAI 图片连接 `quota_exceeded`（LLMs 网关的调用方配额用尽，429，网关直接拒绝；#120，按 dev-test 记录的错误码声明，信封按网关的 OpenAI 兼容 `error.code` 构造）、方舟/即梦 `QuotaExceeded` 与 `SetLimitExceeded`（429，试用额度用尽或用户设定的用量上限，等待分钟级限流窗口无用，不可重试，#139）；Meshy 402 且消息含 `credit limit`（连接 `message_matchers` 声明 `before_status_ranges` 与 `http_status: {min: 402, max: 402}`，先于 402 状态区间匹配，别的状态不匹配；#93、#121） |
-| `plan_upgrade_required` | 第三方账户的套餐不包含该请求（不是余额不足，充值无效） | Meshy 402 且错误码为 `plan_upgrade_required`（连接 `upstream_code_map` 声明 `before_status_ranges`，先于 402 状态区间按码匹配，不看 message；#1194）；不可重试，换模型或去掉姿势模式后可继续 |
+| `plan_upgrade_required` | 第三方账户的套餐不包含该请求（不是余额不足，充值无效） | Meshy 402 且错误码为 `plan_upgrade_required`（连接 `upstream_code_map` 声明 `before_status_ranges`，先于 402 状态区间按码匹配，不看 message；#1194）；不可重试，换模型后可继续（去掉姿势模式没有官方依据，不建议） |
 | `rejected` | 上游业务拒绝 | Meshy 404/409、Tripo 2001/2005-2008/2011/2012/2014/2018/2019、任务被取消 |
 | `submission_unknown` | 歧义保护 | 创建类 408/5xx：无法证明上游拒收，禁止自动重发 |
 | `protocol` / `integrity_failure` / `internal` | 我方代码 | 无效 JSON、资产校验失败、内部状态错误 |
