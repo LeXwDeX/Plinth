@@ -573,6 +573,8 @@ python3 scripts/release-env.py smoke <环境> -- bash scripts/smoke/smoke-l1-age
 
 **升级说明：三视图重做上限与用户取消的失败说明（#1242）。** 没有数据库迁移。`chat.three_view.messages.consistency_redraw` 已退役：自定义 `CATALOG_FILE` 留着它照常启动（严格解码前剥离）。`consistency` 新增可选 `subject_size_views`（自带 Catalog 写 `["back"]`），不声明即不比；声明的视角须是 recipe 第一个视图以外、互不相同的视图且 `max_subject_ratio_delta` 大于 0，否则校验失败、拒绝启动。新增消息 `failure.reason.canceled_by_user`（无占位符，中文与各 bundle 要么都补要么都不补；不补时用户取消仍显示「上游拒绝或取消了任务」）。回滚到旧镜像时同时换回升级前的自定义 Catalog（旧镜像不认识 `subject_size_views`）。
 
+**升级说明：提交后适配器缺失的失败说明（#1196）。** 没有数据库迁移。新增消息 `failure.reason.adapter_unavailable_after_submit`（无占位符，中文与各 bundle 要么都补要么都不补）。自定义 `CATALOG_FILE` 不补时照常启动，但任务提交后因适配器未注册而失败时，界面只显示通用的内部失败文案、不提示可能已产生费用（即使已有 `failure.reason.adapter_unavailable` 也不会改用它），「转后台」任务的下一轮 Agent 提示只带诊断名 `adapter_unregistered`，建议照抄默认 Catalog 补上。移除连接或关闭 Provider 之前，先等该 Provider 的在途任务结束，可避免这类失败。
+
 ## 7. 冒烟失败后的手工回滚
 
 自动回滚只覆盖发布脚本内的失败。冒烟失败且已有前一版本时（首次 bootstrap 版本没有前一版本，只能停止服务并保留现场）：

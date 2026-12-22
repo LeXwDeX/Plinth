@@ -1,7 +1,7 @@
 {
   "version": 1,
   "application": {
-    "revision": "2026-12-22.1205.1",
+    "revision": "2026-12-22.1196.1",
     "terminology": {
       "user_facing": [
         {
@@ -4778,6 +4778,7 @@
         "failure.reason.import_output_invalid": "无法导入：转换后的模型没有通过平台的静态模型校验。本次没有生成模型，请换一个文件。",
         "failure.reason.import_unavailable": "本地导入暂时不可用，请稍后重试。",
         "failure.reason.adapter_unavailable": "这个模型的服务当前不可用，任务没有完成。请联系管理员，或换用其他模型。",
+        "failure.reason.adapter_unavailable_after_submit": "这项任务已经提交，但这个模型的服务现在不可用，结果没有取回。可能已产生费用，请联系管理员核对。",
         "failure.reason.canceled_by_user": "这项任务已按你的操作停止。",
         "task.notice.import_ignored_motion": "已忽略骨骼与动画，模型按文件里保存的姿态导入为静态模型。",
         "task.notice.import_ignored_features": "文件里的相机、灯光、变形目标等不属于静态模型的内容已忽略。",
@@ -20005,6 +20006,7 @@
             "failure.reason.import_output_invalid": "Cannot import: the converted model did not pass the platform's static model check. No model was created; please choose another file.",
             "failure.reason.import_unavailable": "Local import is temporarily unavailable. Please try again later.",
             "failure.reason.adapter_unavailable": "The service for this model is currently unavailable, so the task did not finish. Please contact an administrator or choose another model.",
+            "failure.reason.adapter_unavailable_after_submit": "This task was already submitted, but the service for this model is now unavailable, so the result was not retrieved. You may already have been charged; please contact an administrator to check.",
             "failure.reason.canceled_by_user": "This task was stopped at your request.",
             "task.notice.import_ignored_motion": "Skeletons and animations were ignored; the model was imported as a static model in the pose stored in the file.",
             "task.notice.import_ignored_features": "Cameras, lights, morph targets and other content that is not part of a static model were ignored.",
