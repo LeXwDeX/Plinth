@@ -75,7 +75,7 @@ export default function AgentConfigurationPage() {
     revise({ ...draft, [field]: enabled ? [...draft[field], name] : draft[field].filter((item) => item !== name) });
   };
   // A new shared Skill starts from `template` under a fresh ID and opens for editing. Required fields
-  // are left to the server's check (#601); only the size the Schema recommends is filled in.
+  // are left to the server's check (#601); only the size the Schema declares for new Skills (none by default, #1089) is filled in.
   const addSkill = (template?: AgentSkillConfiguration) => {
     if (!draft) return;
     const id = newSkillID();

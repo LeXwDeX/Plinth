@@ -8,7 +8,7 @@ import useSWR from 'swr';
 import { useProductSchema } from '@/components/product-schema-provider';
 import { TableSections, type TableRow } from '@/components/studio/table-popover';
 import { SkillCreator, type SkillEditTarget } from '@/components/workspace/skill-creator';
-import type { AgentEffectiveConfiguration } from '@/lib/agent-configuration';
+import type { AgentEffectiveConfiguration, AgentSkillConfiguration } from '@/lib/agent-configuration';
 import type { ChatSkill, ChatSkillCatalog } from '@/lib/chat/browser-client';
 import type { ProductSchema } from '@/lib/product-schema';
 import { deletePersonalSkill, listPersonalSkillIds } from '@/lib/personal-skills';
@@ -84,7 +84,8 @@ export interface SkillPickerProps {
   failed: boolean;
   disabled: boolean;
   onSelect: (id: string | null) => void;
-  onCreated: (id: string) => void;
+  /** 新建个人 Skill 已保存：此时列表还没刷新，保存结果整条交给调用方（#1099）。 */
+  onCreated: (skill: AgentSkillConfiguration) => void;
   /** 个人 Skill 编辑成功或已不可访问：刷新目录与有效配置，不改变当前选择。 */
   onUpdated?: (id: string) => void;
   supportingModels?: Record<string, string[]>;

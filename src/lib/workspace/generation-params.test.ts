@@ -1,7 +1,7 @@
-import { describe, expect, it } from 'vitest';
+import { describe, expect, it, vi } from 'vitest';
 
 import type { OfferingWire } from '@/lib/agent-offerings';
-import { buildGenerationParams, effectiveOfferingValues, readonlyParameterText, deliverySize, staleSizeValues, estimateCredits, offeringForTurn, paramsChipText, ratioOfSize, sizeOptionText, skillSizeDefault } from './generation-params';
+import { applySkillSize, buildGenerationParams, effectiveOfferingValues, readonlyParameterText, deliverySize, staleSizeValues, estimateCredits, offeringForTurn, paramsChipText, ratioOfSize, sizeOptionText, skillSizeDefault } from './generation-params';
 
 const option = (...values: string[]) => values.map((value) => ({ value, label: value }));
 
@@ -126,6 +126,16 @@ describe('offeringForTurn and skillSizeDefault', () => {
     expect(skillSizeDefault(sizeParams, '1536x1024')).toEqual({ name: 'size', value: '1536x1024' });
     expect(skillSizeDefault(sizeParams, '4096x4096')).toBeNull();
     expect(skillSizeDefault(sizeParams, '')).toBeNull();
+  });
+
+  it('sets the size of the next turn from a chosen or new Skill, and leaves it alone without one (#1099)', () => {
+    const setValue = vi.fn();
+    const nextTurn = { model: buildGenerationParams([text]), setValue };
+    applySkillSize(nextTurn, '');
+    applySkillSize(nextTurn, '4096x4096');
+    expect(setValue).not.toHaveBeenCalled();
+    applySkillSize(nextTurn, '1536x1024');
+    expect(setValue.mock.calls).toEqual([['size', '1536x1024']]);
   });
 });
 

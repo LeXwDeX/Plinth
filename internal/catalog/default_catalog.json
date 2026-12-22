@@ -1,7 +1,7 @@
 {
   "version": 1,
   "application": {
-    "revision": "2026-12-22.753.1",
+    "revision": "2026-12-22.1099.1",
     "terminology": {
       "user_facing": [
         {
@@ -10863,7 +10863,7 @@
       ],
       "skills": {
         "feature": "skills",
-        "creation": {"route": "/api/v1/chat/skills/personal", "item_route": "/api/v1/chat/skills/personal/{skillID}", "draft_route": "/api/v1/chat/skills/personal/draft", "max_name_characters": 100, "max_requirement_characters": 2000, "recommended_size": "2048x2048"},
+        "creation": {"route": "/api/v1/chat/skills/personal", "item_route": "/api/v1/chat/skills/personal/{skillID}", "draft_route": "/api/v1/chat/skills/personal/draft", "max_name_characters": 100, "max_requirement_characters": 2000, "recommended_size": ""},
         "fields": {
           "revision": "revision",
           "skills": "skills",
