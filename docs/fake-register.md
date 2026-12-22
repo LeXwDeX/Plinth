@@ -21,14 +21,14 @@
 | `tripo/v3` | 27 | 38 | 2 | 67 | 2026-11-25 |
 | `openai/v1` | 5 | 17 | 0 | 22 | 2026-11-25 |
 | `meshy/openapi-v1` | 25 | 30 | 1 | 56 | 2026-11-25 |
-| `meshy/openapi-v2` | 7 | 34 | 6 | 47 | 2026-11-24 |
+| `meshy/openapi-v2` | 7 | 35 | 6 | 48 | 2026-11-24 |
 | `hyper3d/api-v2` | 10 | 20 | 5 | 35 | 2026-11-24 |
 | `openai/images-v1` | 4 | 11 | 2 | 17 | 2026-11-25 |
 | `gemini/images-v1` | 2 | 6 | 3 | 11 | 2026-10-29 |
 | `gemini/generate-content-v1beta` | 2 | 6 | 3 | 11 | 2026-12-10 |
 | `jimeng/api-v3` | 5 | 10 | 0 | 15 | 2026-12-07 |
 | `matting/api-v1` | 3 | 6 | 0 | 9 | 2026-11-23 |
-| 合计 | 90 | 178 | 22 | 290 | 2026-12-10 |
+| 合计 | 90 | 179 | 22 | 291 | 2026-12-10 |
 
 「最近一次真实调用」取该版本 `real` 条目所引样本中最新的 `captured_at_utc`；未入库的真实观测不计入。
 
@@ -1617,7 +1617,7 @@
 - 依据：https://docs.meshy.ai/api/v2/errors.md（Request error codes（2026-12-09 读取，#947））
 - 核对日期：2026-12-09
 - 没有真实样本的原因：v2 文生图没有真实请求过；v1 同端点只有创建与轮询的真实样本，没有这些拒绝的真实文案
-- 备注：nano-banana-pro 与带 pose_mode 的 nano-banana 在低于 Pro 的套餐上答 402，fake 不模拟账号套餐（见 meshy-openapi-v2/image-plan-and-moderation）；ai_model 取值、aspect_ratio 枚举、3:2 的限制与两条互斥文案均出自页面。
+- 备注：nano-banana-pro 与带 pose_mode 的 nano-banana 在低于 Pro 的套餐上答 402，fake 以注入场景 plan-too-low 模拟（见 meshy-openapi-v2/plan-upgrade-402）；ai_model 取值、aspect_ratio 枚举、3:2 的限制与两条互斥文案均出自页面。
 
 #### `meshy-openapi-v2/image-to-image-request` · request-validation · constructed
 
@@ -1649,10 +1649,20 @@
 - 核对日期：2026-12-09
 - 没有真实样本的原因：v2 路由没有真实扣费过；v1 同 Offering 的价格有真实样本（nano-banana-pro 9、nano-banana-2 6）
 
+#### `meshy-openapi-v2/plan-upgrade-402` · error-code-and-text · constructed
+
+- 端点：`POST /text-to-image`、`POST /image-to-image`
+- 行为：注入场景 plan-too-low（账号低于 Pro）时，页面写明需要 Pro 的请求答 402，错误体为 {type: permission_denied, code: plan_upgrade_required, message, doc_url: null}：nano-banana-pro（文生图带不带 pose_mode 都是，图生图同样），以及带 pose_mode 的 nano-banana；其余请求照常受理。不注入时账号视为 Pro。页面没有写带 pose_mode 的 nano-banana-2 等模型需要什么套餐，fake 不拒绝；免费套餐拒绝大多数创建请求的行为没有模拟。
+- 依据：https://docs.meshy.ai/api/v2/errors.md（402 Payment Required：plan_upgrade_required 的 type 与 code（2026-12-22 读取，#1194））
+- 依据：https://docs.meshy.ai/api/v2/text-to-image（pose_mode 与 Failure modes：402 的套餐条件（2026-12-22 读取，#1194））
+- 核对日期：2026-12-22
+- 没有真实样本的原因：没有用低于 Pro 的套餐真实请求过；页面只给出状态、type 与 code，message 是构造的
+- 备注：普通余额不足（insufficient-balance）与 Key 额度（key-quota）场景不变。
+
 #### `meshy-openapi-v2/image-plan-and-moderation` · error-code-and-text · gap
 
 - 端点：`POST /text-to-image`、`POST /image-to-image`
-- 行为：页面写明 nano-banana-pro（以及带 pose_mode 的 nano-banana 或 nano-banana-pro）在低于 Pro 的套餐上答 402（plan_upgrade_required 一类的码），模型方的安全检查拒绝提示词时任务以 task_error 类型 invalid_input、码 provider_content_refused 失败；页面没有给 402 的文案，fake 不模拟账号套餐与这类失败的真实文案（可用注入的余额不足场景与 X-Fake-Task-Error 得到同形状的应答，文案是构造的）。
+- 行为：模型方的安全检查拒绝提示词时任务以 task_error 类型 invalid_input、码 provider_content_refused 失败，fake 没有这类失败的真实文案（可用 X-Fake-Task-Error 得到同形状的应答，文案是构造的）；套餐不足的 402 已按文档构造（见 meshy-openapi-v2/plan-upgrade-402），其 message 的真实文案仍缺。
 - 依据：https://docs.meshy.ai/api/v2/text-to-image（Failure modes：402；Text to Image output：provider_content_refused（2026-12-09 读取，#947））
 - 依据：https://docs.meshy.ai/api/v2/errors.md（Request error codes：plan_upgrade_required（2026-12-09 读取，#947））
 - 核对日期：2026-12-09

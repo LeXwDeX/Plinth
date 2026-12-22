@@ -2845,7 +2845,7 @@ func TestTextToImageParameterDependenciesComeFromOfferingSchema(t *testing.T) {
 		checked++
 		assertMultiViewLocksRemoveBackground947(t, offering.ID, removeBackground)
 		if aspectRatio.Presentation == nil ||
-			len(aspectRatio.Presentation.DisabledWhen) != 1 ||
+			len(aspectRatio.Presentation.DisabledWhen) != 2 || aspectRatio.Presentation.DisabledWhen[1].Parameter != "pose_mode" || // #1194
 			aspectRatio.Presentation.DisabledWhen[0].Parameter != "generate_multi_view" {
 			t.Errorf("%s aspect_ratio dependency = %#v", offering.ID, aspectRatio.Presentation)
 		}

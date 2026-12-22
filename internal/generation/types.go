@@ -104,6 +104,7 @@ const (
 	FailureRejected            = schema.FailureRejected
 	FailureInsufficientBalance = schema.FailureInsufficientBalance
 	FailureCredentialQuota     = schema.FailureCredentialQuota
+	FailurePlanUpgradeRequired = schema.FailurePlanUpgradeRequired
 	FailureUpstreamDenied      = schema.FailureUpstreamDenied
 	FailureUpstreamUnavailable = schema.FailureUpstreamUnavailable
 	FailureSubmissionUnknown   = schema.FailureSubmissionUnknown
