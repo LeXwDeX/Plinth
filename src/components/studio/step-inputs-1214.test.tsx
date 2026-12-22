@@ -106,16 +106,30 @@ describe('#1214: the version strip', () => {
     expect(useWorkspaceStore.getState().currentObject).toBeNull();
   });
 
-  it('names a board layer on the link to a crop of it, which has no thumbnail to say so', () => {
+  it('shows a placeholder for a picture that fails to load (#1264)', () => {
+    strip([board, plain]);
+    const [broken, fine] = screen.getAllByTestId('version-input-thumb');
+    fireEvent.error(broken.querySelector('img')!);
+    expect(broken.dataset.state).toBe('placeholder');
+    expect(broken.querySelector('img')).toBeNull();
+    expect(broken.querySelector('svg')).toBeTruthy();
+    expect(fine.querySelector('img')?.getAttribute('src')).toBe(plain.url);
+    // What the picture is stays readable.
+    expect(screen.getByTestId('version-input-board').textContent).toBe('来自画板');
+  });
+
+  it('names the uploaded source on the link, unless the picture below already says it came from the board (#1264)', () => {
     const picture = (id: string) => [{ id, kind: 'image' as const, url: `/api/v1/assets/${id}`, role: 'image', variant: '', mediaType: 'image/png', ordinal: 0 }];
     const parent = { key: 'u:layer', known: true, kind: 'source_asset' as const, evidence: 'recorded' as const, link: 'crop' as const, step: '' };
-    const layer = blankTile({ key: 'u:layer', taskId: 'upload:layer', taskIds: ['upload:layer'], domain: 'image', status: 'ready', origin: 'upload', fromBoard: true, assets: picture('layer'), createdAt: '2026-01-01T00:01:00Z' });
+    const layer = blankTile({ key: 'u:layer', taskId: 'upload:layer', taskIds: ['upload:layer'], domain: 'image', status: 'ready', origin: 'upload', assets: picture('layer'), createdAt: '2026-01-01T00:01:00Z' });
     const between = { ...model(), createdAt: '2026-01-01T00:02:00Z' };
     const child = blankTile({ key: 'u:crop', taskId: 'upload:crop', taskIds: ['upload:crop'], domain: 'image', status: 'ready', origin: 'upload', operation: 'crop', assets: picture('crop'), parents: [parent], createdAt: '2026-01-01T00:03:00Z' });
-    chain.tiles = [layer, between, child];
-    render(<VersionStrip />);
-    expect(screen.getByTestId('version-link-source').textContent).toBe('画板图层');
-    cleanup();
+    for (const inputs of [undefined, [{ ...board, fromBoard: false }]]) {
+      chain.tiles = [layer, between, { ...child, inputs }];
+      render(<VersionStrip />);
+      expect(screen.getByTestId('version-link-source').textContent).toBe('上传');
+      cleanup();
+    }
     chain.tiles = [layer, between, { ...child, inputs: [board] }];
     render(<VersionStrip />);
     expect(screen.queryByTestId('version-link-source')).toBeNull();

@@ -2,6 +2,7 @@ package lineage
 
 import (
 	"context"
+	"errors"
 	"strings"
 
 	"github.com/LeXwDeX/Plinth/internal/generation"
@@ -57,6 +58,24 @@ func (s *Service) loadBoardAssets(ctx context.Context, owner string, tasks []gen
 		result[string(task)] = set
 	}
 	return result, nil
+}
+
+// addBoardMarks puts the board marks of tasks on b. A mark only words where a
+// picture came from, so a failed read (failed) leaves the chain without marks
+// instead of without an answer (#1264). A read that ended because the request
+// did is returned as err, like every other read.
+func (s *Service) addBoardMarks(ctx context.Context, owner string, b *builder, tasks []generation.Task) (failed, err error) {
+	b.boardAssets, failed = s.loadBoardAssets(ctx, owner, tasks)
+	if failed == nil {
+		return nil, nil
+	}
+	if ended := ctx.Err(); ended != nil {
+		return nil, ended
+	}
+	if errors.Is(failed, context.Canceled) || errors.Is(failed, context.DeadlineExceeded) {
+		return nil, failed
+	}
+	return failed, nil
 }
 
 // addStepInput records the picture a resolved reference stands for on its

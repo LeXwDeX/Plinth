@@ -553,6 +553,8 @@ const Connector = memo(function Connector({ column, previous, parentTile }: { co
     return formatSchemaText(schemaText(schema, linkKey), { parent: parentLabel });
   };
   const marks = column.links.length > 0 ? column.links : [parent];
+  // The upload this step took from the board: the picture below says so (#1214), and its name 上传 would contradict it.
+  const saidBelow = inputs.some((input) => input.fromBoard && !input.taskId && parentTile?.assets.some((asset) => asset.id === input.assetId));
   return (
     <li className={frame}>
       {marks.map((link, index) => {
@@ -569,8 +571,7 @@ const Connector = memo(function Connector({ column, previous, parentTile }: { co
           </HintTooltip>
         );
       })}
-      {/* A board layer is already named by the picture below, when there is one (a crop lists none). */}
-      {parent.known && !adjacent && parentLabel && !(parentTile?.fromBoard && inputs.length > 0) ? <span className="max-w-9 truncate text-[9px] leading-3 text-muted-foreground" data-testid="version-link-source">{parentLabel}</span> : null}
+      {parent.known && !adjacent && parentLabel && !saidBelow ? <span className="max-w-9 truncate text-[9px] leading-3 text-muted-foreground" data-testid="version-link-source">{parentLabel}</span> : null}
       <StripInputs inputs={inputs} />
     </li>
   );
