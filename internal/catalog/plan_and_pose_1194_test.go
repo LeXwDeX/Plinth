@@ -52,6 +52,24 @@ func TestPlanUpgradeTextsOfferAWayOn1194(t *testing.T) {
 			t.Errorf("%s offers another model without a condition: %q", name, text)
 		}
 	}
+	// The server refuses another model than the one the person locked (model_choice_conflict), so a card would lead nowhere.
+	for name, lock := range map[string]string{
+		"zh agent": "服务端会拒绝改用别的模型，也不要开选择卡",
+		"en agent": "the server refuses any other model, so open no choice card either",
+	} {
+		if text, _ := texts[name].(string); !strings.Contains(text, lock) {
+			t.Errorf("%s offers a card although the person locked the model: %q", name, text)
+		}
+	}
+	// ask_choice refuses a card with fewer than two options, so a single other model needs a second, unpaid one.
+	for name, second := range map[string]string{
+		"zh agent": "只有一个可换的模型时，第二项写“先不做这一步”",
+		"en agent": "when only one other model is available, make the second one \"Skip this step for now\"",
+	} {
+		if text, _ := texts[name].(string); !strings.Contains(text, second) {
+			t.Errorf("%s names no second option when one other model is left: %q", name, text)
+		}
+	}
 }
 
 // #1194: with a pose, Meshy ignores aspect_ratio on the two Nano Banana
