@@ -16,13 +16,14 @@ const fake = vi.hoisted(() => ({
   markSessionViewed: vi.fn(),
   getSession: vi.fn(),
 }));
+const provided = vi.hoisted(() => ({ schema: null as unknown }));
 
 vi.mock('@/components/product-schema-provider', () => ({
-  useProductSchema: () => ({ schema: defaultCatalog.application }),
+  useProductSchema: () => ({ schema: provided.schema ?? defaultCatalog.application }),
 }));
 vi.mock('@/lib/chat/browser-client', async (importOriginal) => {
   const original = await importOriginal<typeof import('@/lib/chat/browser-client')>();
-  return { ...original, createChatBrowserClient: () => fake };
+  return { ...original, createChatBrowserClient: () => ({ ...fake }) };
 });
 
 import { SessionMenu, SessionUnreadMarker } from './session-menu';
@@ -171,23 +172,30 @@ describe('seen only while the page is visible, and the dot follows other session
     visibility = 'visible';
     Object.defineProperty(document, 'visibilityState', { configurable: true, get: () => visibility });
   });
-  afterEach(() => { Reflect.deleteProperty(document, 'visibilityState'); });
+  afterEach(() => {
+    Reflect.deleteProperty(document, 'visibilityState');
+    provided.schema = null;
+  });
 
   it('reports a task of the shown session that ended in a hidden page only once the page is visible again', async () => {
     mount();
     await waitFor(() => expect(viewed()).toEqual(['a']));
     track(task('t1', 'a', false));
+    // Hiding the page reports what was seen up to now, once, in a request that outlives the page.
     show('hidden');
+    expect(viewed()).toEqual(['a', 'a']);
+    expect(fake.markSessionViewed).toHaveBeenLastCalledWith('a', { keepalive: true });
     track(task('t1', 'a', true));
     await settle();
-    expect(viewed()).toEqual(['a']);
+    expect(viewed()).toEqual(['a', 'a']);
     show('visible');
-    await waitFor(() => expect(viewed()).toEqual(['a', 'a']));
-    // Nothing new ended: hiding and showing the page again reports nothing more.
+    await waitFor(() => expect(viewed()).toEqual(['a', 'a', 'a']));
+    // Nothing new ended: showing the page again reports nothing more.
+    fake.markSessionViewed.mockClear();
     show('hidden');
     show('visible');
     await settle();
-    expect(viewed()).toEqual(['a', 'a']);
+    expect(viewed()).toEqual(['a']);
   });
 
   it('does not report the result as seen when the page goes away, or leaves the session, without having been shown again', async () => {
@@ -196,14 +204,46 @@ describe('seen only while the page is visible, and the dot follows other session
     track(task('t1', 'a', false));
     show('hidden');
     track(task('t1', 'a', true));
+    fake.markSessionViewed.mockClear();
     act(() => { window.dispatchEvent(new Event('pagehide')); });
     await settle();
-    expect(viewed()).toEqual(['a']);
+    expect(viewed()).toEqual([]);
     act(() => useChatStore.getState().setActiveSession('b'));
-    await waitFor(() => expect(viewed()).toEqual(['a', 'b']));
+    await waitFor(() => expect(viewed()).toEqual(['b']));
     show('visible');
     await settle();
-    expect(viewed()).toEqual(['a', 'b']);
+    expect(viewed()).toEqual(['b']);
+  });
+
+  it('reports nothing when a hidden page is closed before a poll noticed that its task ended', async () => {
+    mount();
+    await waitFor(() => expect(viewed()).toEqual(['a']));
+    track(task('t1', 'a', false));
+    show('hidden');
+    fake.markSessionViewed.mockClear();
+    act(() => { window.dispatchEvent(new Event('pagehide')); });
+    await settle();
+    expect(viewed()).toEqual([]);
+  });
+
+  it('keeps the result unseen when the Schema is read again while the page is hidden', async () => {
+    mount();
+    await waitFor(() => expect(viewed()).toEqual(['a']));
+    track(task('t1', 'a', false));
+    show('hidden');
+    fake.markSessionViewed.mockClear();
+    const reread = async (title: string) => {
+      provided.schema = { ...schema };
+      act(() => useChatStore.setState({ sessions: [session('a', { title }), session('b')] }));
+      await settle();
+    };
+    // Before a poll noticed the end, and after it.
+    await reread('first');
+    track(task('t1', 'a', true));
+    await reread('second');
+    expect(viewed()).toEqual([]);
+    show('visible');
+    await waitFor(() => expect(viewed()).toEqual(['a']));
   });
 
   it('lights the dot when a tracked task of another session ends, without marking that session viewed', async () => {

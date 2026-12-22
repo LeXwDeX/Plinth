@@ -15,9 +15,9 @@ const UNREAD_KEY = 'studio-session-unread';
  * #1174: the read state of the session list, kept on the server per owner so it is the same on every device.
  *
  * - Viewing a session (it becomes the active one, one of its tasks reaches a terminal state while it is shown, and
- *   again when the person leaves it) tells the server it was seen, so what finishes while the person is in it
- *   never turns into an unread marker. A task that ends while the page is hidden was not seen: it is reported when
- *   the page is visible again, and not at all when the page goes away first (#1205).
+ *   again when the person leaves it or hides the page) tells the server it was seen, so what finishes while the
+ *   person is in it never turns into an unread marker. A task that ends while the page is hidden was not seen: it is
+ *   reported when the page is visible again, and not at all when the page goes away first (#1205).
  * - The number of OTHER sessions with unread news comes from one list read of a single row; it is read again
  *   where the list already refreshes (session changes, a tracked task of any session ending, the window coming back
  *   into focus) — there is no polling.
@@ -53,28 +53,35 @@ export function useOtherSessionsUnread(): number {
 
   // The shown session when one of its tasks ended in a hidden page: nobody has seen that result yet (#1205).
   const unseen = useRef<string | null>(null);
+  const opened = useRef<string | null>(null);
 
   // Opening a session reads it; leaving it reads it again, because news that arrived while it was shown (a
-  // finished task, an approval request) was seen there.
+  // finished task, an approval request) was seen there. In a hidden page, hiding it already reported what was seen.
+  // The effect also runs again when the Schema is read again; that is not opening the session.
   useEffect(() => {
-    if (!activeSessionId) return;
-    void markViewedAndRefresh(activeSessionId);
-    return () => {
-      if (unseen.current !== activeSessionId) void markViewed(activeSessionId);
+    if (opened.current !== activeSessionId) {
+      opened.current = activeSessionId;
       unseen.current = null;
-    };
+      if (activeSessionId) void markViewedAndRefresh(activeSessionId);
+    }
+    if (!activeSessionId) return;
+    return () => { if (document.visibilityState !== 'hidden') void markViewed(activeSessionId); };
   }, [activeSessionId, markViewed, markViewedAndRefresh]);
 
-  // Closing or reloading the page also leaves the session, but runs no effect cleanup: report it on pagehide with a
+  // Hiding, closing or reloading the page also leaves the session, but runs no effect cleanup: report it with a
   // keepalive request, so an approval request that arrived while the session was shown does not turn into a marker.
+  // A page closed while hidden reports nothing more: a task may have ended since, before a poll here noticed it.
   useEffect(() => {
     if (!activeSessionId || typeof window === 'undefined') return;
-    const onPageHide = () => {
-      if (unseen.current === activeSessionId) return;
-      void chat.markSessionViewed(activeSessionId, { keepalive: true }).catch(() => undefined);
-    };
+    const report = () => { void chat.markSessionViewed(activeSessionId, { keepalive: true }).catch(() => undefined); };
+    const onHidden = () => { if (document.visibilityState === 'hidden') report(); };
+    const onPageHide = () => { if (document.visibilityState !== 'hidden') report(); };
+    document.addEventListener('visibilitychange', onHidden);
     window.addEventListener('pagehide', onPageHide);
-    return () => window.removeEventListener('pagehide', onPageHide);
+    return () => {
+      document.removeEventListener('visibilitychange', onHidden);
+      window.removeEventListener('pagehide', onPageHide);
+    };
   }, [activeSessionId, chat]);
 
   // A tracked task that this page saw running and that now ended (one task at a time, never a count: restored history
