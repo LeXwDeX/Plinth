@@ -25,7 +25,7 @@ func (r *Repository) ListAdministrationUsers(
 		SELECT `+administrationUserColumns+`
 		FROM authentication_users
 		WHERE deleted_at IS NULL
-		ORDER BY created_at DESC, id DESC`)
+		ORDER BY rtrim(created_at, 'Z') DESC, id DESC`)
 	if err != nil {
 		return nil, fmt.Errorf("列出管理用户: %w", err)
 	}

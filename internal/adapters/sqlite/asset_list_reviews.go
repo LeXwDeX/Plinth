@@ -33,7 +33,7 @@ func (r *AssetListReviewRepository) ItemReviews(
 	rows, err := r.db.QueryContext(ctx, `
 		SELECT `+assetListItemReviewColumns+` FROM asset_list_item_reviews
 		WHERE owner_id = ? AND list_id = ?
-		ORDER BY created_at DESC, id DESC`, ownerID, listID)
+		ORDER BY rtrim(created_at, 'Z') DESC, id DESC`, ownerID, listID)
 	if err != nil {
 		return nil, fmt.Errorf("list asset list item reviews: %w", err)
 	}

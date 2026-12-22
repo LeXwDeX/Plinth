@@ -181,9 +181,11 @@ func TestToolsPointAtThePartsCardBeforeTheyRun_1202(t *testing.T) {
 	}
 	// A named picture is not replaced by a newer board layer, as view_canvas says.
 	// A bare "this one" names nothing, the wording of the canvas_layers context line: that is the #753 case.
-	for _, want := range []string{"the person has not said which picture to use", `only "this one" or "it" does not say`,
-		// A description of a board picture still needs the look: only view_canvas gives its handle.
-		"a clear description of a picture of the conversation", "a description of a picture on the board does not",
+	// A description of a board picture still needs the look: only view_canvas gives its handle.
+	// #1264: a card answered about something else (2D or 3D) names no picture either.
+	for _, want := range []string{"the person has not said which picture to use",
+		`only "this one" or "it", a description of a picture on the board, or a card choice other than a picture, such as 2D or 3D, does not say`,
+		"a handle, a clear description of a picture of the conversation, or the picture just picked on a choice card does",
 		"even when the conversation already has a picture"} {
 		if !strings.Contains(model, want) {
 			t.Errorf("create_model_3d_from_image lacks %q", want)
@@ -231,8 +233,9 @@ func TestEarlierToolsStateTheBoardCheckFirst_753(t *testing.T) {
 		}
 		for _, want := range []string{check.scope,
 			"this turn carries no attached or selected picture", "the person has not said which picture to use",
-			`only "this one" or "it", or a description of a picture on the board, does not say`,
-			"a handle, a clear description of a picture of the conversation or a card just answered about an earlier picture does",
+			// #1264: a card answered about something else (2D or 3D) names no picture.
+			`only "this one" or "it", a description of a picture on the board, or a card choice other than a picture, such as 2D or 3D, does not say`,
+			"a handle, a clear description of a picture of the conversation, or the picture just picked on a choice card does",
 			"the context says the board holds layers the conversation does not have", check.call,
 			"the picture they mean may be the newer board layer", "Otherwise go on as usual without this check"} {
 			if index := strings.Index(description, want); index < 0 || index > next {

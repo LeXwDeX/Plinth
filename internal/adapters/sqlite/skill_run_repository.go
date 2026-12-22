@@ -222,7 +222,7 @@ func (r *Repository) PendingGrants(ctx context.Context, owner generation.OwnerID
 		JOIN skill_run_steps ss ON ss.run_id=sr.id
 		JOIN execution_grants g ON g.request_id=ss.grant_request_id
 		WHERE sr.owner_id=? AND sr.session_id=? AND ss.phase='grant_pending' AND g.status='pending'
-		ORDER BY sr.created_at ASC,sr.id ASC,ss.ordinal ASC,g.request_id ASC LIMIT ?`
+		ORDER BY rtrim(sr.created_at,'Z') ASC,sr.id ASC,ss.ordinal ASC,g.request_id ASC LIMIT ?`
 	rows, err := r.db.QueryContext(ctx, query, owner, session, limit)
 	if err != nil {
 		return nil, err
@@ -283,7 +283,7 @@ func (r *Repository) ListSkillRuns(ctx context.Context, owner generation.OwnerID
 	var err error
 	if after == "" {
 		rows, err = r.db.QueryContext(ctx, `SELECT id FROM skill_runs
-			WHERE owner_id=? AND session_id=? ORDER BY created_at DESC,id DESC LIMIT ?`,
+			WHERE owner_id=? AND session_id=? ORDER BY rtrim(created_at,'Z') DESC,id DESC LIMIT ?`,
 			owner, session, limit)
 	} else {
 		var cursorTime string
@@ -296,8 +296,8 @@ func (r *Repository) ListSkillRuns(ctx context.Context, owner generation.OwnerID
 			return nil, err
 		}
 		rows, err = r.db.QueryContext(ctx, `SELECT id FROM skill_runs WHERE owner_id=? AND session_id=?
-			AND (created_at<? OR (created_at=? AND id<?))
-			ORDER BY created_at DESC,id DESC LIMIT ?`, owner, session, cursorTime,
+			AND (rtrim(created_at,'Z')<rtrim(?,'Z') OR (rtrim(created_at,'Z')=rtrim(?,'Z') AND id<?))
+			ORDER BY rtrim(created_at,'Z') DESC,id DESC LIMIT ?`, owner, session, cursorTime,
 			cursorTime, after, limit)
 	}
 	if err != nil {

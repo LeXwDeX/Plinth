@@ -16,8 +16,11 @@
 //           dragend 后的下一次外部文件拖入照常被接管（提示层出现，图片放入画板）；连续多次页面内拖动各自独立。
 //           #1054：拖动进行中源元素被替换（离开文档）时，该次拖动余下的 dragover/drop 仍不被接管、不放入画板；drop 后、或无 dragend 与 drop 且静默超过 1 秒后，外部文件拖入照常被接管；
 //           源离开文档后出现数据类型与该次拖动不同的 dragover（另一次拖动），静默窗口内也立即被接管。
+//           #1204：用鼠标真实拖动页面内 <img>（trusted 事件），源在第一次 dragover 之前离开文档，拖动在窗口外松开（没有 dragend 与 mousemove），
+//           1 秒内再拖入外部文件并持续 1.5 秒：每一次 dragover 都被接管、出现提示层。Chromium 的外部文件由 CDP 派发（trusted）；
+//           WebKit 没有对应接口，外部文件仍用页面内构造的 DragEvent。
 //   EDITOR  #1027：输入区的展开编辑框（门户，盖在画板区上方）声明拖放意图：外部文件拖到它上面，提示层写“松开加入附件”而不是“放入画板”，松开后文件成为附件。
-// 拖放事件由页面内构造的 DataTransfer 与 DragEvent 派发（Playwright 无法发起真实的操作系统拖拽），
+// 除 #1204 用例外，拖放事件由页面内构造的 DataTransfer 与 DragEvent 派发（Playwright 无法发起真实的操作系统拖拽），
 // 所以它核对的是接管、分发与提示层的逻辑，不替代人工在真实浏览器里拖一次文件的验收。
 //
 // 用法（地址与 Agent 专用账号由 release-env.py 注入）：
@@ -25,6 +28,8 @@
 // 环境变量：ENGINES=chromium,webkit（默认两个）；OUT；PLAYWRIGHT_MODULE_PATH。
 // 造数：Agent 专用账号下标题带 rg-<时间戳> 的 1 个会话；不提交任何生成。目标不是 fake 形态时退出码 2。
 // 最后一行 `=== window-drop: PASS=n FAIL=n ===`；有 FAIL 时退出码 1。
+import fs from 'node:fs';
+import path from 'node:path';
 import { requireFake, launch, newContext, helpers, reporter, outDir, sleep, tag } from './lib.mjs';
 
 // 最小的静态 GLB（一个四边形）与带骨骼和动画的 GLB（Mixamo 形：Armature 缩放 0.01、两个关节、一段动画），
@@ -179,6 +184,57 @@ async function run(engine) {
   const otherTaken = await fire('dragover', ...boardPoint, await transfer(['png']));
   rec(!typedOver && otherTaken, label('INTERNAL 拖动源离开文档后类型不同的 dragover：视为另一次拖动，静默窗口内也立即被接管'), JSON.stringify({ typedOver, otherTaken }));
   await page.keyboard.press('Escape');
+  // #1204 A real mouse drag of a page <img> whose source leaves the document before the first dragover (removed on the
+  // dragenter that precedes it) and that is released outside the window: no dragend, no mousemove. An outside file dragged
+  // in right after is taken at every dragover; its own dragovers must not keep the ended page drag alive.
+  const pixel = 'iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mNk+M9QDwADhgGAWjR9awAAAABJRU5ErkJggg==';
+  await page.evaluate(async (pixel) => {
+    const image = document.createElement('img'); image.setAttribute('data-rg-internal', '1'); image.alt = ''; image.src = `data:image/png;base64,${pixel}`;
+    image.style.cssText = 'position:fixed;left:600px;top:300px;width:100px;height:100px;z-index:2147483647';
+    document.body.appendChild(image);
+    await image.decode(); // An image that is not loaded yet starts no image drag.
+    const seen = []; window.__pageDragLog = seen;
+    const note = (event) => {
+      const entry = { type: event.type, trusted: event.isTrusted, types: [...(event.dataTransfer?.types ?? [])], at: performance.now() };
+      seen.push(entry);
+      setTimeout(() => { entry.taken = event.defaultPrevented; }, 0);
+      if (event.type === 'dragenter' && image.isConnected) { image.remove(); seen.push({ type: 'removed', at: performance.now() }); }
+    };
+    const names = ['dragstart', 'dragenter', 'dragover', 'dragend', 'drop', 'mousemove'];
+    names.forEach((name) => window.addEventListener(name, note, true));
+    window.__stopPageDragLog = () => names.forEach((name) => window.removeEventListener(name, note, true));
+  }, pixel);
+  await sleep(300);
+  await page.mouse.move(650, 350);
+  await page.mouse.down();
+  await page.mouse.move(665, 365, { steps: 2 });
+  await page.mouse.move(800, 400, { steps: 3 });
+  await page.mouse.move(-50, -50, { steps: 2 });
+  await page.mouse.up();
+  await page.evaluate(() => { window.__pageDragLog.push({ type: 'released', at: performance.now() }); });
+  const outsideFile = path.join(dir, 'outside.png');
+  fs.writeFileSync(outsideFile, Buffer.from(pixel, 'base64'));
+  const cdp = engine === 'chromium' ? await ctx.newCDPSession(page) : null;
+  const outsideData = cdp ? { items: [], files: [outsideFile], dragOperationsMask: 1 } : await transfer(['png']);
+  const outsideOver = (type) => (cdp
+    ? cdp.send('Input.dispatchDragEvent', { type: type === 'dragenter' ? 'dragEnter' : 'dragOver', x: boardPoint[0], y: boardPoint[1], data: outsideData })
+    : fire(type, ...boardPoint, outsideData));
+  await outsideOver('dragenter');
+  for (let step = 0; step < 6; step += 1) { await outsideOver('dragover'); await sleep(250); }
+  const layerForOutside = await layerShown();
+  const dragLog = await page.evaluate(() => { window.__stopPageDragLog(); return window.__pageDragLog; });
+  if (cdp) { await cdp.send('Input.dispatchDragEvent', { type: 'dragCancel', x: 0, y: 0, data: outsideData }); await cdp.detach(); }
+  await page.keyboard.press('Escape');
+  const at = (type) => dragLog.findIndex((entry) => entry.type === type);
+  const released = at('released');
+  const outsideOvers = dragLog.slice(released + 1).filter((entry) => entry.type === 'dragover');
+  const gap = outsideOvers.length ? Math.round(outsideOvers[0].at - dragLog[released - 1].at) : -1;
+  // The case only means something when the browser really went through it, so its conditions are checked, not assumed.
+  rec(at('dragstart') >= 0 && dragLog[at('dragstart')].trusted && at('removed') > at('dragstart') && at('removed') < at('dragover') && at('dragover') < released
+    && !dragLog.some((entry, index) => index > at('removed') && ['dragend', 'drop', 'mousemove'].includes(entry.type)) && gap >= 0 && gap < 1000,
+  label('INTERNAL #1204 前提成立：真实拖动的源在第一次 dragover 前离开文档、窗口外松开、没有 dragend 与 mousemove，1 秒内拖入外部文件'),
+  JSON.stringify({ gap, order: dragLog.map((entry) => entry.type).filter((type, index, all) => type !== all[index - 1]), start: dragLog[at('dragstart')]?.types, over: dragLog[at('dragover')]?.types, outside: outsideOvers[0]?.types }));
+  rec(outsideOvers.length === 6 && outsideOvers.every((entry) => entry.taken) && layerForOutside, label('INTERNAL #1204 之后拖入的外部文件每一次 dragover 都被接管并出现提示层'), JSON.stringify({ taken: outsideOvers.map((entry) => entry.taken), layerForOutside }));
   // An outside drop on the board still places the picture (unchanged by #1027).
   await fire('drop', ...boardPoint, await transfer(['png']));
   await sleep(2500);
