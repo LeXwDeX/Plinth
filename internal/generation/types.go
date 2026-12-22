@@ -104,6 +104,7 @@ const (
 	FailureRejected            = schema.FailureRejected
 	FailureInsufficientBalance = schema.FailureInsufficientBalance
 	FailureCredentialQuota     = schema.FailureCredentialQuota
+	FailurePlanUpgradeRequired = schema.FailurePlanUpgradeRequired
 	FailureUpstreamDenied      = schema.FailureUpstreamDenied
 	FailureUpstreamUnavailable = schema.FailureUpstreamUnavailable
 	FailureSubmissionUnknown   = schema.FailureSubmissionUnknown
@@ -120,6 +121,10 @@ const (
 // FailureReasonAdapterUnavailable is the Schema message key of the reason of a
 // Task whose Offering's adapter is not registered (#1169).
 const FailureReasonAdapterUnavailable = schema.FailureReasonAdapterUnavailable
+
+// FailureReasonAdapterUnavailableAfterSubmit is the same cause found after the
+// upstream accepted the job, which may have been charged (#1196).
+const FailureReasonAdapterUnavailableAfterSubmit = schema.FailureReasonAdapterUnavailableAfterSubmit
 
 // FailureReasonCanceledByUser is the Schema message key of the reason of a
 // Task the person stopped (#1242).

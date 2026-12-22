@@ -21,6 +21,8 @@ import { cn } from '@/lib/utils';
 import { useStudioStore } from '@/store/studio-store';
 
 const DOUBLE_CLICK_ZOOM = 2.5;
+/** How long after opening a press still belongs to the double click whose first click opened the large view. */
+const OPENING_DOUBLE_CLICK_MILLISECONDS = 500;
 const FIT: View = { zoom: ZOOM_MINIMUM, x: 0, y: 0 };
 
 /**
@@ -44,6 +46,8 @@ function LightboxView() {
   const box = useRef<HTMLDivElement>(null);
   const image = useRef<HTMLImageElement>(null);
   const drag = useRef<{ x: number; y: number; view: View; moved: boolean } | null>(null);
+  const openedAt = useRef(0);
+  const openingPress = useRef(false);
   const item = lightbox ? lightbox.items[lightbox.index] : undefined;
   const itemKey = item?.key;
   const sessionId = useChatStore((state) => state.activeSessionId);
@@ -64,6 +68,7 @@ function LightboxView() {
     });
   };
 
+  useEffect(() => { openedAt.current = performance.now(); }, []);
   useEffect(() => {
     setView(FIT);
     setBroken(false);
@@ -104,6 +109,9 @@ function LightboxView() {
 
   const onPointerDown = (event: ReactPointerEvent<HTMLDivElement>) => {
     if (event.button !== 0) return;
+    // #1257: the second press of a double click on a thumbnail lands here; it must neither close nor zoom what the first one opened.
+    openingPress.current = performance.now() - openedAt.current < OPENING_DOUBLE_CLICK_MILLISECONDS;
+    if (openingPress.current) return;
     event.currentTarget.setPointerCapture(event.pointerId);
     drag.current = { x: event.clientX, y: event.clientY, view, moved: false };
   };
@@ -208,7 +216,10 @@ function LightboxView() {
         onPointerMove={onPointerMove}
         onPointerUp={onPointerUp}
         onPointerCancel={() => { drag.current = null; }}
-        onDoubleClick={() => setView((current) => (current.zoom > ZOOM_MINIMUM ? FIT : { zoom: DOUBLE_CLICK_ZOOM, x: 0, y: 0 }))}
+        onDoubleClick={() => {
+          if (openingPress.current) return;
+          setView((current) => (current.zoom > ZOOM_MINIMUM ? FIT : { zoom: DOUBLE_CLICK_ZOOM, x: 0, y: 0 }));
+        }}
       >
         {broken ? (
           <p role="status" className="text-sm text-muted-foreground">{text('missing')}</p>

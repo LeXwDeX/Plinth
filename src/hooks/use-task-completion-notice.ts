@@ -10,6 +10,8 @@ import { useEffect } from 'react';
 import { toast } from 'sonner';
 
 import { useProductSchema } from '@/components/product-schema-provider';
+import { createChatBrowserClient } from '@/lib/chat/browser-client';
+import { openSession } from '@/lib/chat/open-session';
 import { formatSchemaText, schemaCountMessage, schemaText } from '@/lib/product-schema';
 import {
   DESKTOP_QUERY,
@@ -18,8 +20,10 @@ import {
   scanTasks,
   taskFailedToastId,
   type NoticeOutcome,
+  type NoticeTask,
 } from '@/lib/workspace/completion-notice';
 import { resolveErrorText } from '@/lib/workspace/task-projection';
+import { useChatStore } from '@/store/chat-store';
 import { useStudioStore } from '@/store/studio-store';
 import { useWorkspaceStore } from '@/store/workspace-store';
 
@@ -42,7 +46,36 @@ export function useTaskCompletionNotice(): void {
     const onVisibility = () => {
       if (document.visibilityState === 'visible') restore();
     };
-    const label = (outcome: NoticeOutcome) => text(outcome === 'done' ? 'ui.workspace.notice.done' : 'ui.workspace.notice.failed');
+    // #1205: a running task stays followed after a switch, so what ended may belong to a session not on screen.
+    const otherSession = (task: NoticeTask): string | null => {
+      const active = useChatStore.getState().activeSessionId;
+      return task.sessionId && active && task.sessionId !== active ? task.sessionId : null;
+    };
+    const knownSession = (sessionId: string) => useChatStore.getState().sessions.find((item) => item.id === sessionId);
+    const readSession = (sessionId: string) => createChatBrowserClient(schema).getSession(sessionId);
+    const label = (outcome: NoticeOutcome, other: string | null, name = other ? knownSession(other)?.title : undefined) => {
+      if (!other) return text(`ui.workspace.notice.${outcome}`);
+      return name?.trim()
+        ? formatSchemaText(text(`ui.workspace.notice.${outcome}_in_session`), { session: name })
+        : text(`ui.workspace.notice.${outcome}_elsewhere`);
+    };
+    // The notice never waits for the name: it is out already, and one read fills the name in while it still shows.
+    const nameLater = (other: string | null, stillShown: () => boolean, rename: (name: string) => void) => {
+      if (!other || knownSession(other)) return;
+      readSession(other).then((session) => { if (session.title.trim() && stillShown()) rename(session.title); }).catch(() => {});
+    };
+    const showSession = async (sessionId: string) => {
+      const from = useChatStore.getState().activeSessionId;
+      try {
+        const session = knownSession(sessionId) ?? await readSession(sessionId);
+        // The person went elsewhere while it was read: their later choice stands.
+        if (useChatStore.getState().activeSessionId !== from) return;
+        openSession(session);
+        useStudioStore.getState().setTaskDrawerOpen(true);
+      } catch {
+        toast.error(text('ui.workspace.notice.open_session_failed'));
+      }
+    };
 
     const unsubscribe = useWorkspaceStore.subscribe((state) => {
       const scan = scanTasks(previousActive, state.trackedTasks, schema.task_states);
@@ -57,13 +90,19 @@ export function useTaskCompletionNotice(): void {
           const liveError = (task as { liveError?: string }).liveError;
           const reason = resolveErrorText(schema.content.messages, failure?.detail || liveError || '', text('ui.workspace.tasks.error_title'));
           const capability = capabilityLabels.get(task.capability) ?? task.capability;
-          toast.error(text('ui.workspace.notice.failed'), {
-            id: taskFailedToastId(task.taskId),
+          const other = otherSession(task);
+          const id = taskFailedToastId(task.taskId);
+          const show = (title: string) => toast.error(title, {
+            id,
             description: task.prompt ? `${task.prompt} · ${reason}` : `${capability} · ${reason}`,
             duration: schema.runtime.frontend.toaster.duration_milliseconds,
             closeButton: true,
-            action: { label: text('ui.workspace.tasks.open'), onClick: () => useStudioStore.getState().setTaskDrawerOpen(true) },
+            action: other
+              ? { label: text('ui.workspace.notice.open_session'), onClick: () => void showSession(other) }
+              : { label: text('ui.workspace.tasks.open'), onClick: () => useStudioStore.getState().setTaskDrawerOpen(true) },
           });
+          show(label(outcome, other));
+          nameLater(other, () => toast.getToasts().some((item) => item.id === id), (name) => show(label(outcome, other, name)));
         }
         return;
       }
@@ -74,14 +113,23 @@ export function useTaskCompletionNotice(): void {
       const permission = readNoticePermission();
       if (!mayNotify({ desktop, supported: permission !== 'unsupported', permission })) return;
       for (const { task, outcome } of scan.finished) {
-        try {
-          const notification = new Notification(label(outcome), {
-            body: task.prompt !== '' ? task.prompt : formatSchemaText(text('ui.workspace.notice.body_fallback'), { capability: capabilityLabels.get(task.capability) ?? task.capability }),
-            tag: `task-${task.taskId}`,
-          });
-          notification.onclick = () => { window.focus(); notification.close(); };
-          open.push(notification);
-        } catch { /* Some platforms refuse page-created notifications; the title still tells. */ }
+        const other = otherSession(task);
+        const notify = (title: string): Notification | null => {
+          try {
+            const notification = new Notification(title, {
+              body: task.prompt !== '' ? task.prompt : formatSchemaText(text('ui.workspace.notice.body_fallback'), { capability: capabilityLabels.get(task.capability) ?? task.capability }),
+              tag: `task-${task.taskId}`,
+            });
+            const forget = () => { const index = open.indexOf(notification); if (index >= 0) open.splice(index, 1); };
+            notification.onclick = () => { window.focus(); notification.close(); forget(); };
+            notification.onclose = forget;
+            open.push(notification);
+            return notification;
+          } catch { return null; /* Some platforms refuse page-created notifications; the title still tells. */ }
+        };
+        const shown = notify(label(outcome, other));
+        // The same tag replaces the first one in place.
+        if (shown) nameLater(other, () => open.includes(shown), (name) => { notify(label(outcome, other, name)); });
       }
     });
     document.addEventListener('visibilitychange', onVisibility);

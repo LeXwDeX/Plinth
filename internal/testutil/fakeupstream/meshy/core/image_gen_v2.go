@@ -31,9 +31,10 @@ import (
 //     succeeded text-to-image or image-to-image task, which wins; pose_mode is a
 //     text-to-image field only, so image-to-image answers parameter_unknown for it.
 //
-// Not modelled: the 402 of nano-banana-pro and of pose_mode on a plan below Pro
-// (the account's plan is not simulated; inject the insufficient-balance scenario
-// for a 402), the moderation refusals, the retention window of input_task_id
+// The account is on Pro unless the plan-too-low scenario is injected: then what
+// the page says needs Pro answers 402 plan_upgrade_required (ImageGenV2NeedsPro).
+//
+// Not modelled: the free plan, which refuses most creates, the moderation refusals, the retention window of input_task_id
 // (input_task_expired), and a failed background removal (the task still
 // succeeds with the original image).
 
@@ -136,4 +137,13 @@ func ImageGenV2CodedError(request map[string]any, edit bool) (string, string) {
 		return "input_file_invalid", message
 	}
 	return "", ""
+}
+
+// ImageGenV2NeedsPro reports whether the Text to Image page (read 2026-12-22)
+// says a request needs a Pro plan: nano-banana-pro, or pose_mode with
+// nano-banana. The page names no plan for the other models with a pose
+// (nano-banana-2 among them), so they are not refused here (#1194).
+func ImageGenV2NeedsPro(request map[string]any) bool {
+	model := stringOf(request, "ai_model")
+	return model == "nano-banana-pro" || model == "nano-banana" && has(request, "pose_mode")
 }

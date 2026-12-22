@@ -116,7 +116,8 @@ describe('SkillCreator create mode (#548: name and requirement, then review)', (
 
   it('drafts from the name and requirement, lets every field change, and saves only on save', async () => {
     draftPersonalSkill.mockResolvedValue({ slug: 'soft-watercolor', description: '画角色时使用。', prompt: '柔和水彩。', apply: 'generation-prompt' });
-    createPersonalSkill.mockResolvedValue({ id: 'personal-new' });
+    const created = { id: 'personal-new', name: '水彩角色', recommended_size: '1536x1024' };
+    createPersonalSkill.mockResolvedValue(created);
     const { onCreated, onOpenChange } = renderCreator();
     fireEvent.change(screen.getByLabelText(label('name')), { target: { value: '水彩角色' } });
     fireEvent.change(screen.getByLabelText(label('requirement')), { target: { value: '角色设定图用柔和水彩' } });
@@ -127,7 +128,11 @@ describe('SkillCreator create mode (#548: name and requirement, then review)', (
     fireEvent.change(screen.getByLabelText(label('description')), { target: { value: '画角色设定图时使用。' } });
     fireEvent.change(screen.getByLabelText(label('apply')), { target: { value: 'instruction' } });
     fireEvent.click(screen.getByRole('button', { name: label('save') }));
-    await waitFor(() => expect(onCreated).toHaveBeenCalledWith('personal-new'));
+    // #1099: the caller gets the saved Skill, not only its ID: its list has not been read again yet, so the
+    // recommended size can only come from here.
+    await waitFor(() => expect(onCreated).toHaveBeenCalledWith(created));
+    // #1089: no size is chosen for the person, so the model's own default applies.
+    expect((createPersonalSkill.mock.calls[0][1] as { recommended_size: string }).recommended_size).toBe('');
     expect(createPersonalSkill.mock.calls[0][1]).toMatchObject({
       name: '水彩角色', slug: 'soft-watercolor', description: '画角色设定图时使用。', prompt: '柔和水彩。', apply: 'instruction',
     });

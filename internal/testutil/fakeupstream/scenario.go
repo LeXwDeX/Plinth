@@ -111,7 +111,8 @@ const (
 	// an account without an active subscription (Hyper3D).
 	ScenarioNoActiveSubscription Scenario = "no-active-subscription"
 	// ScenarioPlanTooLow answers the provider's submission error for a
-	// subscription plan that does not include the operation (Hyper3D).
+	// subscription plan that does not include the operation (Hyper3D; the Meshy
+	// v2 picture creates that need a Pro plan).
 	ScenarioPlanTooLow Scenario = "plan-too-low"
 	// ScenarioObjectNotFoundOnImage answers the provider's submission error
 	// for a referenced object missing on the uploaded image (Hyper3D).

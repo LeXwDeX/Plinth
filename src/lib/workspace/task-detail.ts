@@ -5,7 +5,7 @@
  */
 
 import { offeringShowsCredits, type OfferingParameterWire, type OfferingWire } from '@/lib/agent-offerings';
-import { formatSchemaText, schemaCountMessage, schemaText, type ProductSchema } from '@/lib/product-schema';
+import { formatSchemaText, parameterConditionMatches, schemaCountMessage, schemaText, type ProductSchema } from '@/lib/product-schema';
 import { findTaskState, projectNotices, projectQueueNotice, projectTaskAssets, type TrackedAsset, type TrackedNotice, type TrackedQueueNotice } from '@/lib/workspace/task-projection';
 import { ratioOfSize } from '@/lib/workspace/generation-params';
 import { primaryParent, type VersionTiles } from '@/lib/workspace/versions';
@@ -234,15 +234,17 @@ export function buildDetailRows(schema: ProductSchema, facts: DetailFacts): Deta
   const params = shownParameters(offering);
   const entered = task?.parameters ?? {};
   const valueOf = (param: OfferingParameterWire) => (entered[param.name] !== undefined && entered[param.name] !== null && entered[param.name] !== '' ? entered[param.name] : undefined);
+  // A size or ratio the Offering leaves out of the request (omit_when) did not shape the result: show the measured one (#1194).
+  const sentValueOf = (param: OfferingParameterWire) => ((param.omit_when ?? []).some((condition) => parameterConditionMatches(condition, entered)) ? undefined : valueOf(param));
   const used = new Set<string>();
   const sizeParam = params.find((param) => param.semantic === 'output-size' || SIZE_NAMES.has(param.name));
-  const sizeValue = sizeParam ? valueOf(sizeParam) : undefined;
+  const sizeValue = sizeParam ? sentValueOf(sizeParam) : undefined;
   if (sizeParam) used.add(sizeParam.name);
   const measured = facts.measured ? `${facts.measured.width}x${facts.measured.height}` : '';
   add('size', sizeValue !== undefined ? valueText(schema, sizeParam as OfferingParameterWire, sizeValue) : measured);
   const ratioParam = params.find((param) => RATIO_NAMES.has(param.name));
   if (ratioParam) used.add(ratioParam.name);
-  const ratioValue = ratioParam ? valueOf(ratioParam) : undefined;
+  const ratioValue = ratioParam ? sentValueOf(ratioParam) : undefined;
   add('ratio', ratioValue !== undefined ? valueText(schema, ratioParam as OfferingParameterWire, ratioValue) : ratioOfSize(String(sizeValue ?? measured)) ?? '');
   const countParam = params.find((param) => COUNT_NAMES.has(param.name));
   if (countParam) used.add(countParam.name);

@@ -137,10 +137,12 @@ func (s *Service) SessionPage(ctx context.Context, owner, session, cursor string
 	if err != nil {
 		return Graph{}, err
 	}
-	if index.boardAssets, err = s.loadBoardAssets(ctx, owner, full); err != nil {
+	marksError, err := s.addBoardMarks(ctx, owner, index, full)
+	if err != nil {
 		return Graph{}, err
 	}
 	graph := index.build(inputs)
+	graph.BoardMarksError = marksError
 	if graph.Groups, err = s.groupsOf(ctx, owner, session, &graph); err != nil {
 		return Graph{}, err
 	}

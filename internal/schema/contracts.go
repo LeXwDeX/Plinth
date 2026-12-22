@@ -83,7 +83,12 @@ const (
 	// reached the credit limit its owner set in the provider console (#93).
 	// Another key or a larger key limit fixes it; topping up the account does
 	// not. A definite refusal that is never retried.
-	FailureCredentialQuota     FailureClass = "credential_quota"
+	FailureCredentialQuota FailureClass = "credential_quota"
+	// FailurePlanUpgradeRequired: the provider account's plan does not include
+	// what the request asks for (a Meshy 402 plan_upgrade_required, #1194).
+	// Topping up does not help; another model, a request without the feature or
+	// a higher plan does. A definite refusal that is never retried.
+	FailurePlanUpgradeRequired FailureClass = "plan_upgrade_required"
 	FailureUpstreamUnavailable FailureClass = "upstream_unavailable"
 	FailureSubmissionUnknown   FailureClass = "submission_unknown"
 	FailureIntegrity           FailureClass = "integrity_failure"
@@ -116,6 +121,12 @@ const (
 // sentence nor the adapter key, which is an internal name.
 const FailureReasonAdapterUnavailable = "failure.reason.adapter_unavailable"
 
+// FailureReasonAdapterUnavailableAfterSubmit is the same cause found after the
+// upstream accepted the job (#1196): the job may have run and billed, so the
+// text tells the person to have the charge checked. The class and the retry
+// and billing rules are those of FailureReasonAdapterUnavailable.
+const FailureReasonAdapterUnavailableAfterSubmit = "failure.reason.adapter_unavailable_after_submit"
+
 // FailureReasonCanceledByUser is the Schema message key of the reason of a
 // Task the person stopped (generation.Module.Cancel: the task centre, an MCP
 // cancel, or stopping the turn, #1242). The class stays rejected, so retry and
@@ -134,6 +145,7 @@ func (class FailureClass) Valid() bool {
 		FailureRejected,
 		FailureInsufficientBalance,
 		FailureCredentialQuota,
+		FailurePlanUpgradeRequired,
 		FailureUpstreamUnavailable,
 		FailureSubmissionUnknown,
 		FailureIntegrity,

@@ -573,6 +573,20 @@ python3 scripts/release-env.py smoke <环境> -- bash scripts/smoke/smoke-l1-age
 
 **升级说明：三视图重做上限与用户取消的失败说明（#1242）。** 没有数据库迁移。`chat.three_view.messages.consistency_redraw` 已退役：自定义 `CATALOG_FILE` 留着它照常启动（严格解码前剥离）。`consistency` 新增可选 `subject_size_views`（自带 Catalog 写 `["back"]`），不声明即不比；声明的视角须是 recipe 第一个视图以外、互不相同的视图且 `max_subject_ratio_delta` 大于 0，否则校验失败、拒绝启动。新增消息 `failure.reason.canceled_by_user`（无占位符，中文与各 bundle 要么都补要么都不补；不补时用户取消仍显示「上游拒绝或取消了任务」）。回滚到旧镜像时同时换回升级前的自定义 Catalog（旧镜像不认识 `subject_size_views`）。
 
+**升级说明：提交后适配器缺失的失败说明（#1196）。** 没有数据库迁移。新增消息 `failure.reason.adapter_unavailable_after_submit`（无占位符，中文与各 bundle 要么都补要么都不补）。自定义 `CATALOG_FILE` 不补时照常启动，但任务提交后因适配器未注册而失败时，界面只显示通用的内部失败文案、不提示可能已产生费用（即使已有 `failure.reason.adapter_unavailable` 也不会改用它），「转后台」任务的下一轮 Agent 提示只带诊断名 `adapter_unregistered`，建议照抄默认 Catalog 补上。移除连接或关闭 Provider 之前，先等该 Provider 的在途任务结束，可避免这类失败。
+
+**升级说明：Skill 推荐尺寸可以为空（#1099、#1089）。** 没有数据库迁移，已保存的尺寸不变；自定义 `CATALOG_FILE` 可照旧。**保留数据回滚到旧镜像前必须先检查：** 管理页新建的共享 Skill 默认不带尺寸，旧镜像会判当前 Agent 配置无效、拒绝启动。
+
+- 回滚前在新版上 `GET /api/admin/agent-configuration`，看 `configuration.skills` 有没有 `recommended_size` 为空的。
+- 有就给它们填上 Schema 支持的尺寸（如 `2048x2048`），连同 `expected_revision`（取响应的 `revision`）`POST` 到同路径的 `/publish`；或在管理页删掉这些 Skill 后发布。只看最新一版，历史版本不影响启动。
+- 旧镜像已经因此起不来时，先换回新版镜像，补好再回滚。自动回滚与 §7 手工回滚会恢复升级前的数据备份，不需要这项检查。
+- 个人 Skill 不影响启动和对话，但没有尺寸的在旧版上改不了（400），再次升级后恢复。
+- 同时换回升级前的自定义 Catalog：旧镜像不接受空的 `chat.skills.creation.recommended_size`。
+
+**升级说明：导入模型可用性的重读间隔（#1203）。** 没有数据库迁移。`application.runtime.input_assets.model_import` 新增必填字段 `availability_recheck_milliseconds`（整数毫秒，5000 到 3600000，默认 Catalog 为 `30000`，与原来的前端常量相同）。声明了 `model_import` 的自定义 `CATALOG_FILE` 升级前必须补上，缺失或越界时校验失败、进程拒绝启动；没有声明 `model_import` 的不用改。回滚到旧镜像时同时换回升级前的自定义 Catalog（旧镜像不认识这个字段）。
+
+**升级说明：Meshy 套餐不足的失败说明（#1194）。** 没有数据库迁移。自定义 `CATALOG_FILE` 不改照常启动，402 仍全部显示余额不足；要区分时照抄默认 Catalog：Meshy 连接 `upstream_code_map.plan_upgrade_required`（含 `before_status_ranges`）与文案 `failure.plan_upgrade_required`、`generation_failed_by_class.plan_upgrade_required`（中英文）。回滚到旧镜像时换回升级前的自定义 Catalog（旧镜像不认识该字段与失败类）。
+
 ## 7. 冒烟失败后的手工回滚
 
 自动回滚只覆盖发布脚本内的失败。冒烟失败且已有前一版本时（首次 bootstrap 版本没有前一版本，只能停止服务并保留现场）：

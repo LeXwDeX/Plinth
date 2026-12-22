@@ -1,7 +1,7 @@
 {
   "version": 1,
   "application": {
-    "revision": "2026-12-22.753.1",
+    "revision": "2026-12-22.1194.1",
     "terminology": {
       "user_facing": [
         {
@@ -1172,6 +1172,10 @@
               "message_path": "task_error.message"
             },
             "upstream_code_map": {
+              "plan_upgrade_required": {
+                "class": "plan_upgrade_required",
+                "before_status_ranges": true
+              },
               "invalid_input": {
                 "class": "invalid_input"
               },
@@ -1704,6 +1708,7 @@
           "purpose_parameter": "purpose",
           "purpose": "model_import",
           "max_bytes": 104857600,
+          "availability_recheck_milliseconds": 30000,
           "formats": [
             {
               "id": "glb",
@@ -2364,6 +2369,7 @@
           "chat_session_steps": "/api/v1/chat/sessions/{sessionID}/steps",
           "chat_session_project": "/api/v1/chat/sessions/{sessionID}/project",
           "client_errors": "/api/v1/client-errors",
+          "provider_status": "/api/v1/provider-status",
           "chat_session_approval": "/api/v1/chat/sessions/{sessionID}/approval",
           "chat_session_branch": "/api/v1/chat/sessions/{sessionID}/branch",
           "chat_session_notes": "/api/v1/chat/sessions/{sessionID}/notes",
@@ -3087,6 +3093,8 @@
       "ui.project.promote_style_failed": "风格锁提升失败。",
       "ui.project.promote_failed": "提升失败。",
       "ui.project.promotion_source": "来源图片",
+      "ui.project.promotion_source_handle": "来源图片：{handle}",
+      "ui.project.view_large": "看大图：{name}",
       "ui.project.promotion_saved": "已提升为项目资产。",
       "ui.project.session_images": "本会话的定稿图片",
       "ui.project.style_enabled": "启用项目风格指南",
@@ -4262,6 +4270,12 @@
         "ui.workspace.tasks.reroll_failed": "再来一个失败，请稍后再试",
         "ui.workspace.notice.done": "任务已完成",
         "ui.workspace.notice.failed": "任务失败",
+        "ui.workspace.notice.done_in_session": "会话“{session}”里的任务已完成",
+        "ui.workspace.notice.failed_in_session": "会话“{session}”里的任务失败",
+        "ui.workspace.notice.done_elsewhere": "另一个会话里的任务已完成",
+        "ui.workspace.notice.failed_elsewhere": "另一个会话里的任务失败",
+        "ui.workspace.notice.open_session": "切换到该会话",
+        "ui.workspace.notice.open_session_failed": "打开会话失败，请稍后从会话菜单再试",
         "ui.workspace.notice.tab_title": "（{count}）有任务已结束 · {title}",
         "ui.workspace.notice.tab_title_one": "（{count}）有任务已结束 · {title}",
         "ui.workspace.notice.body_fallback": "{capability}",
@@ -4772,6 +4786,7 @@
         "failure.reason.import_output_invalid": "无法导入：转换后的模型没有通过平台的静态模型校验。本次没有生成模型，请换一个文件。",
         "failure.reason.import_unavailable": "本地导入暂时不可用，请稍后重试。",
         "failure.reason.adapter_unavailable": "这个模型的服务当前不可用，任务没有完成。请联系管理员，或换用其他模型。",
+        "failure.reason.adapter_unavailable_after_submit": "这项任务已经提交，但这个模型的服务现在不可用，结果没有取回。可能已产生费用，请联系管理员核对。",
         "failure.reason.canceled_by_user": "这项任务已按你的操作停止。",
         "task.notice.import_ignored_motion": "已忽略骨骼与动画，模型按文件里保存的姿态导入为静态模型。",
         "task.notice.import_ignored_features": "文件里的相机、灯光、变形目标等不属于静态模型的内容已忽略。",
@@ -4783,6 +4798,7 @@
         "failure.rejected": "上游拒绝或取消了任务",
         "failure.insufficient_balance": "该模型服务商的账户余额不足、已欠费，或没有可用的 API 订阅（未开通，或套餐不含 API 权限），暂时无法生成。请联系管理员处理",
         "failure.credential_quota": "上游服务的 API Key 额度已用完，暂时无法生成。请联系管理员调整 Key 额度或更换 Key",
+        "failure.plan_upgrade_required": "服务商账户当前的套餐不包含这次请求用到的功能，这一步没有执行。这不是余额不足，充值不能解决。如果这项功能还有其他可用的模型，可以换用后重新生成，优先选其他服务商的模型（同一服务商的模型可能受同样的套餐限制）。要继续用这项功能，请联系管理员升级服务商套餐",
         "failure.upstream_unavailable": "供应商（模型服务）出错、暂时不可用或资源不足，不是你的输入问题。可以重试；如果反复出现，请联系管理员",
         "failure.submission_unknown": "无法确认上游是否已接受任务",
         "failure.integrity_failure": "生成资产未通过完整性校验",
@@ -4854,6 +4870,21 @@
         "ui.workspace.tasks.skill_phase.output_ready": "产物已就绪",
         "ui.workspace.balance.points": "点",
         "ui.workspace.balance.unavailable": "余额暂无数据",
+        "ui.workspace.provider_status.title": "供应商状态",
+        "ui.workspace.provider_status.column.state": "状态",
+        "ui.workspace.provider_status.column.provider": "供应商",
+        "ui.workspace.provider_status.column.queued": "队列任务",
+        "ui.workspace.provider_status.column.running": "执行中",
+        "ui.workspace.provider_status.column.failure_rate": "失败率",
+        "ui.workspace.provider_status.state.normal": "正常",
+        "ui.workspace.provider_status.state.abnormal": "异常",
+        "ui.workspace.provider_status.state.unavailable": "不可用",
+        "ui.workspace.provider_status.no_rate": "—",
+        "ui.workspace.provider_status.note": "全平台任务合计。失败率：最近 {minutes} 分钟内结束的任务里最终失败的比例，自动重试和已取消的不算。",
+        "ui.workspace.provider_status.loading": "正在读取供应商状态…",
+        "ui.workspace.provider_status.failed": "供应商状态读取失败，请稍后再看。",
+        "ui.workspace.provider_status.stale": "供应商状态刷新失败，下面是上次读到的数据。",
+        "ui.workspace.provider_status.attention": "有供应商异常",
         "ui.workspace.skills.empty": "还没有 Skill。",
         "ui.workspace.skills.all_categories": "全部分类",
         "ui.workspace.skills.no_results": "没有匹配的 Skill。",
@@ -5878,7 +5909,6 @@
         "ui.studio.mask.kept": "蒙版会保留在 {label} 上，回到它就能接着用。",
         "ui.studio.mask.kept_discard": "放弃蒙版",
         "ui.studio.version.upload": "上传",
-        "ui.studio.version.board": "画板图层",
         "ui.studio.version.import_source": "导入的原文件",
         "ui.studio.version.crop": "裁图",
         "ui.studio.version.capture_caption": "{parent} 截图",
@@ -6321,6 +6351,15 @@
         "presence": {"heartbeat_seconds": 15, "grace_seconds": 120},
         "continuation": {"message": "继续制作清单项「{name}」（{description}），路线 {route}，这是第 {round} 轮。先检查已有结果，不要重复提交已完成的步骤。产物成功并自检后，调用 submit_asset_list_item（status=done）报告这一项；确实做不成时用 status=failed 并写明原因。不报告的话，轮次用完后这一项会记为失败。"}
       }
+    },
+    "provider_status": {
+      "window_seconds": 600,
+      "minimum_samples": 5,
+      "failure_rate_percent": 30,
+      "cache_seconds": 5,
+      "read_timeout_seconds": 5,
+      "refresh_milliseconds": 60000,
+      "open_refresh_milliseconds": 10000
     },
     "step_policy": {
       "modes": [
@@ -8242,7 +8281,7 @@
         {
           "name": "update_production_brief",
           "execution": {"implementation_key":"session.brief","effects":["SESSION_WRITE"],"scope":"session","domains":["image","model-3d"],"capabilities":[],"idempotency":"required","cancellation":"none","agent_scope":"utility"},
-          "description": "Replace this session's production brief with a complete, concise version. Check the board first when the request works from an existing picture: if this turn carries no attached or selected picture, the person has not said which picture to use (only \"this one\" or \"it\", or a description of a picture on the board, does not say; a handle, a clear description of a picture of the conversation or a card just answered about an earlier picture does) and the context says the board holds layers the conversation does not have, call view_canvas once in this reply before writing the brief; the picture they mean may be the newer board layer. Otherwise go on as usual without this check. Before 2D or 3D work, record what the result is for: ask briefly when the request leaves it open, then write the brief and say what you recorded; the person can change it in the brief panel, and generation does not wait for their confirmation. A clear generation instruction with all its inputs needs no separate purpose question: infer the purpose from the conversation and pictures (or use the default purpose), write the brief and say what you recorded instead of asking again. For 3D, the purpose sets the default model, triangle budget, UV and watertight requirements. For a game or real-time asset, record the target engine (target_engine), the target platform (target_platform) and, for a character, whether it needs a skeleton (needs_rig) and animation (needs_animation) when the person states them; do not write an inferred value into these fields. When the engine or platform is not stated, work to the purpose's defaults, say they can be changed in the brief, and ask when one is needed (a rig skeleton, an export). When a character's rigging is not stated, ask once before submitting the first 3D step; do not wait during the 2D stage. For 2D, image_use sets the recommended model, aspect ratio, background and size requirements; image_transparent and image_for_3d record delivery choices. A value the person explicitly locked must be kept exactly, while unlocked choices are yours to decide and explain. Only the fields you send change: an omitted field, or one sent as null, keeps its stored value, so you need not repeat fields still in force. To clear purpose, image_use, style or notes, send it as an empty string \"\". target_engine, target_platform, the booleans and triangle_budget only take a declared value; the person clears them in the brief panel. Use ask_choice with kind usage_profile or image_usage_profile when the person should pick a purpose from a card, and kind direction for a stylistic or compositional choice.",
+          "description": "Replace this session's production brief with a complete, concise version. Check the board first when the request works from an existing picture: if this turn carries no attached or selected picture, the person has not said which picture to use (only \"this one\" or \"it\", a description of a picture on the board, or a card choice other than a picture, such as 2D or 3D, does not say; a handle, a clear description of a picture of the conversation, or the picture just picked on a choice card does) and the context says the board holds layers the conversation does not have, call view_canvas once in this reply before writing the brief; the picture they mean may be the newer board layer. Otherwise go on as usual without this check. Before 2D or 3D work, record what the result is for: ask briefly when the request leaves it open, then write the brief and say what you recorded; the person can change it in the brief panel, and generation does not wait for their confirmation. A clear generation instruction with all its inputs needs no separate purpose question: infer the purpose from the conversation and pictures (or use the default purpose), write the brief and say what you recorded instead of asking again. For 3D, the purpose sets the default model, triangle budget, UV and watertight requirements. For a game or real-time asset, record the target engine (target_engine), the target platform (target_platform) and, for a character, whether it needs a skeleton (needs_rig) and animation (needs_animation) when the person states them; do not write an inferred value into these fields. When the engine or platform is not stated, work to the purpose's defaults, say they can be changed in the brief, and ask when one is needed (a rig skeleton, an export). When a character's rigging is not stated, ask once before submitting the first 3D step; do not wait during the 2D stage. For 2D, image_use sets the recommended model, aspect ratio, background and size requirements; image_transparent and image_for_3d record delivery choices. A value the person explicitly locked must be kept exactly, while unlocked choices are yours to decide and explain. Only the fields you send change: an omitted field, or one sent as null, keeps its stored value, so you need not repeat fields still in force. To clear purpose, image_use, style or notes, send it as an empty string \"\". target_engine, target_platform, the booleans and triangle_budget only take a declared value; the person clears them in the brief panel. Use ask_choice with kind usage_profile or image_usage_profile when the person should pick a purpose from a card, and kind direction for a stylistic or compositional choice.",
           "parameters": {
             "type": "object",
             "properties": {
@@ -8616,7 +8655,7 @@
         {
           "name": "inspect_image",
           "execution": {"implementation_key":"image.inspect","effects":["READ"],"scope":"session","domains":["image","model-3d"],"capabilities":[],"idempotency":"none","cancellation":"none","agent_scope":"utility"},
-          "description": "Read-only deterministic inspection of one picture of this session. Not before the parts card: when the person asks to split a picture into parts and has not said 2D or 3D, open the ask_choice card first and inspect after they pick; in the cases the ask_choice description lists that never ask, inspect right away. Not before the board check either, for a picture to work from (not a result you just generated): if this turn carries no attached or selected picture, the person has not said which picture to use (only \"this one\" or \"it\", or a description of a picture on the board, does not say; a handle, a clear description of a picture of the conversation or a card just answered about an earlier picture does) and the context says the board holds layers the conversation does not have, call view_canvas once in this reply before inspecting; the picture they mean may be the newer board layer. Otherwise go on as usual without this check. Pass an image handle such as @img3 (generated results and history lookups both report their handles), or @selected for the selected picture (only when the system prompt lists one). The result reports the picture's size and aspect, whether it has a transparent channel, how transparent it is, the border/background colour spread, the subject's pixel share and box, whether the subject touches an edge, and how many separate subject components there are. A checklist (delivery, the default, or 3d_input) turns those facts into pass/fail checks with a fix hint. The delivery checklist also judges the picture against the session's 2D purpose from the production brief (or the default purpose, and says which): the purpose's minimum short edge in pixels, seamless tiling for textures (a broken seam is reported with its position), and, when a transparent background is wanted, a real alpha channel and clean edges with no light rim. A failed check carries a hint with the next step; a check that cannot be judged is unknown, not passed. The 3d_input checklist also lists visual_items that pixels cannot judge (pose, perspective, cast shadows): look at the picture (show_picture) and give your verdict on each in visual_review; the server records them beside the deterministic checks, so a failed item shows up in the self-check record. Use it to self-check a generated 2D result before delivering it, or to check an input picture before image-to-3D. It never creates a Task, charges credits or changes the session; a look at a picture that is not readable is refused with the reason.",
+          "description": "Read-only deterministic inspection of one picture of this session. Not before the parts card: when the person asks to split a picture into parts and has not said 2D or 3D, open the ask_choice card first and inspect after they pick; in the cases the ask_choice description lists that never ask, inspect right away. Not before the board check either, for a picture to work from (not a result you just generated): if this turn carries no attached or selected picture, the person has not said which picture to use (only \"this one\" or \"it\", a description of a picture on the board, or a card choice other than a picture, such as 2D or 3D, does not say; a handle, a clear description of a picture of the conversation, or the picture just picked on a choice card does) and the context says the board holds layers the conversation does not have, call view_canvas once in this reply before inspecting; the picture they mean may be the newer board layer. Otherwise go on as usual without this check. Pass an image handle such as @img3 (generated results and history lookups both report their handles), or @selected for the selected picture (only when the system prompt lists one). The result reports the picture's size and aspect, whether it has a transparent channel, how transparent it is, the border/background colour spread, the subject's pixel share and box, whether the subject touches an edge, and how many separate subject components there are. A checklist (delivery, the default, or 3d_input) turns those facts into pass/fail checks with a fix hint. The delivery checklist also judges the picture against the session's 2D purpose from the production brief (or the default purpose, and says which): the purpose's minimum short edge in pixels, seamless tiling for textures (a broken seam is reported with its position), and, when a transparent background is wanted, a real alpha channel and clean edges with no light rim. A failed check carries a hint with the next step; a check that cannot be judged is unknown, not passed. The 3d_input checklist also lists visual_items that pixels cannot judge (pose, perspective, cast shadows): look at the picture (show_picture) and give your verdict on each in visual_review; the server records them beside the deterministic checks, so a failed item shows up in the self-check record. Use it to self-check a generated 2D result before delivering it, or to check an input picture before image-to-3D. It never creates a Task, charges credits or changes the session; a look at a picture that is not readable is refused with the reason.",
           "parameters": {
             "type": "object",
             "properties": {
@@ -9452,7 +9491,7 @@
           "canvas_source": "bind",
           "selection_mask": "ignore",
           "execution": {"implementation_key":"generation.execute","effects":["PAID_TASK"],"scope":"session","domains":["model-3d"],"capabilities":["image-to-3d","text-to-3d"],"idempotency":"required","cancellation":"task","agent_scope":"3d"},
-          "description": "Generate a 3D model from reference image(s). Check first: if this turn carries no attached or selected picture, the person has not said which picture to use (only \"this one\" or \"it\" does not say; a handle, a clear description of a picture of the conversation or a card just answered about an earlier picture does; a description of a picture on the board does not) and the context says the board holds layers the conversation does not have, call view_canvas once before this tool, even when the conversation already has a picture (board layers added since the last turn come before earlier pictures), and use its @canvasN handle. Without references the images selected on the workspace are used. How many pictures a model uses depends on the model picked for 3D (stated below when known): never say that pictures beyond that number are used, or that they are used as views of one object. When a result has reference_note, including while the step waits on its approval card, it states the facts about the pictures: which pictures are used, how many were given, and that using several pictures needs a model that takes several pictures. Your reply must state each of these facts; put them in your own words if you like. Several views of the same object (a front view plus left, back or right views) belong to create_model_3d_from_views instead. For a model that takes angle marks for its pictures, say in view_labels which side of the object each picture shows when you can see it; the server ignores view_labels for any other model.",
+          "description": "Generate a 3D model from reference image(s). Check first: if this turn carries no attached or selected picture, the person has not said which picture to use (only \"this one\" or \"it\", a description of a picture on the board, or a card choice other than a picture, such as 2D or 3D, does not say; a handle, a clear description of a picture of the conversation, or the picture just picked on a choice card does) and the context says the board holds layers the conversation does not have, call view_canvas once before this tool, even when the conversation already has a picture (board layers added since the last turn come before earlier pictures), and use its @canvasN handle. Without references the images selected on the workspace are used. How many pictures a model uses depends on the model picked for 3D (stated below when known): never say that pictures beyond that number are used, or that they are used as views of one object. When a result has reference_note, including while the step waits on its approval card, it states the facts about the pictures: which pictures are used, how many were given, and that using several pictures needs a model that takes several pictures. Your reply must state each of these facts; put them in your own words if you like. Several views of the same object (a front view plus left, back or right views) belong to create_model_3d_from_views instead. For a model that takes angle marks for its pictures, say in view_labels which side of the object each picture shows when you can see it; the server ignores view_labels for any other model.",
           "default_to_selection": true,
           "model_argument": "model",
           "model_choices": {"from": "available_offerings", "require_parameters": ["reference-image"], "exclude_parameters": ["reference-views"], "exclude_offerings": ["tripo/geometry/smartsegment-image", "meshy/meshy-7.1-multiview/image-to-3d"]},
@@ -10863,7 +10902,7 @@
       ],
       "skills": {
         "feature": "skills",
-        "creation": {"route": "/api/v1/chat/skills/personal", "item_route": "/api/v1/chat/skills/personal/{skillID}", "draft_route": "/api/v1/chat/skills/personal/draft", "max_name_characters": 100, "max_requirement_characters": 2000, "recommended_size": "2048x2048"},
+        "creation": {"route": "/api/v1/chat/skills/personal", "item_route": "/api/v1/chat/skills/personal/{skillID}", "draft_route": "/api/v1/chat/skills/personal/draft", "max_name_characters": 100, "max_requirement_characters": 2000, "recommended_size": ""},
         "fields": {
           "revision": "revision",
           "skills": "skills",
@@ -11153,6 +11192,7 @@
             "upstream_queue_timeout": "这一步在服务商的队列里等待太久（超过上游排队等待上限），平台已停止等待，任务记为失败。服务商可能仍会执行并扣除积分，所以系统没有自动重新提交。请如实告诉用户：上游排队过久，可能已经扣费，结果未知。先用 get_task 查看这个任务的最新状态，不要自行重新提交；是否重新生成由用户决定，重新生成会再次计费。",
             "insufficient_balance": "该模型服务商的账户余额不足、已欠费，或没有可用的 API 订阅（未开通，或套餐不含 API 权限），这一步没有执行。请联系管理员处理",
             "credential_quota": "上游服务的 API Key 额度已用完，这一步没有执行。请联系管理员调整 Key 额度或更换 Key",
+            "plan_upgrade_required": "服务商账户当前的套餐不包含这一步用到的功能，这一步没有执行。这不是余额不足，充值不能解决，原样重试也不会通过。请如实告诉用户原因，并用 ask_choice 给出可以一步继续的选项：换用同一能力下其他可用的模型，优先列其他服务商的模型，因为同一服务商的模型可能受同样的套餐限制。选择卡至少要两项，只有一个可换的模型时，第二项写“先不做这一步”，不带付费步骤。同一能力下没有其他可用模型时不要开选择卡，直接说明需要管理员升级服务商套餐。失败的模型是用户在本会话锁定的模型时，服务端会拒绝改用别的模型，也不要开选择卡：列出其他可用的模型，请用户先在输入区的模型选择器里改选，再重新发起。不要建议去掉姿势模式（pose_mode）等参数再试，套餐限制不会因此解除。用户选定后照原来的内容重新发起，批准方式照旧。要继续用原来的功能，需要管理员升级服务商套餐",
             "content_rejected": "上游服务的内容安全审核拦截了这一步的输入（审核器较敏感，正常美术素材也可能被误判），没有生成结果，原样重试也不会通过。请主动调整后再调用一次：按审核原因改写提示词，去掉可能触发的描述（例如 sexual 时写明服装完整、姿态得体，去掉裸露、贴身、性感等词；violence 时去掉血腥、武器伤害描写），保留美术意图；若被拦的是输入图本身，改写提示词无效，请改用其他图或去掉该参考图后再试，必要时请用户换图。同时如实告诉用户是审核拦截以及你做了什么调整。不要建议修改部署配置",
             "upstream_denied": "上游图像生成服务拒绝了这一步的请求（HTTP 403），没有生成结果。这是上游访问权限问题，与提示词和图片无关：不要改写提示词、换图或换参数重试，也不要再换别的模型反复试探。请如实告诉用户是上游图像生成服务拒绝了请求，需要管理员检查上游服务的访问权限后再试",
             "source_expired": "来源模型在服务商处的原任务已过期，这一步没有执行，也没有扣费。重新发起时平台会改用已保存的模型文件；不接受模型文件的服务（例如动画）需要先重新生成来源模型，或在它之前的版本上重新绑骨"
@@ -18305,6 +18345,8 @@
             "ui.project.promote_style_failed": "The style lock could not be promoted.",
             "ui.project.promote_failed": "Promotion failed.",
             "ui.project.promotion_source": "Source picture",
+            "ui.project.promotion_source_handle": "Source picture: {handle}",
+            "ui.project.view_large": "View large: {name}",
             "ui.project.promotion_saved": "Promoted to a project asset.",
             "ui.project.session_images": "Finished pictures in this session",
             "ui.project.style_enabled": "Enable the project style guide",
@@ -19480,6 +19522,12 @@
             "ui.workspace.tasks.reroll_failed": "One more failed, please try again later",
             "ui.workspace.notice.done": "Task completed",
             "ui.workspace.notice.failed": "Task failed",
+            "ui.workspace.notice.done_in_session": "Task completed in the session “{session}”",
+            "ui.workspace.notice.failed_in_session": "Task failed in the session “{session}”",
+            "ui.workspace.notice.done_elsewhere": "Task completed in another session",
+            "ui.workspace.notice.failed_elsewhere": "Task failed in another session",
+            "ui.workspace.notice.open_session": "Switch to that session",
+            "ui.workspace.notice.open_session_failed": "Could not open the session. Try again later from the session menu.",
             "ui.workspace.notice.tab_title": "({count}) Tasks finished · {title}",
             "ui.workspace.notice.tab_title_one": "({count}) Task finished · {title}",
             "ui.workspace.notice.body_fallback": "{capability}",
@@ -19994,6 +20042,7 @@
             "failure.reason.import_output_invalid": "Cannot import: the converted model did not pass the platform's static model check. No model was created; please choose another file.",
             "failure.reason.import_unavailable": "Local import is temporarily unavailable. Please try again later.",
             "failure.reason.adapter_unavailable": "The service for this model is currently unavailable, so the task did not finish. Please contact an administrator or choose another model.",
+            "failure.reason.adapter_unavailable_after_submit": "This task was already submitted, but the service for this model is now unavailable, so the result was not retrieved. You may already have been charged; please contact an administrator to check.",
             "failure.reason.canceled_by_user": "This task was stopped at your request.",
             "task.notice.import_ignored_motion": "Skeletons and animations were ignored; the model was imported as a static model in the pose stored in the file.",
             "task.notice.import_ignored_features": "Cameras, lights, morph targets and other content that is not part of a static model were ignored.",
@@ -20005,6 +20054,7 @@
             "failure.rejected": "The upstream rejected or canceled the task",
             "failure.insufficient_balance": "The model provider's account balance is insufficient or overdue, or the account has no usable API subscription (not activated, or a plan without API access), so generation is temporarily unavailable. Please contact an administrator",
             "failure.credential_quota": "The upstream service's API key has used up its quota, so generation is temporarily unavailable. Please contact an administrator to raise the key's quota or switch to another key",
+            "failure.plan_upgrade_required": "The provider account's current plan does not include a feature this request uses, so this step was not run. The account is not out of credits, and topping up does not help. If another model is available for this feature, you can generate again with it, preferably from another provider (models of the same provider may have the same plan limit). To keep using this feature, please contact an administrator to upgrade the provider plan",
             "failure.upstream_unavailable": "The provider (model service) failed, is temporarily unavailable or is short of resources; this is not a problem with your input. You can retry; if this keeps happening, please contact an administrator",
             "failure.submission_unknown": "Unable to confirm whether the upstream accepted the task",
             "failure.integrity_failure": "The generated asset failed the integrity check",
@@ -20076,6 +20126,21 @@
             "ui.workspace.tasks.skill_phase.output_ready": "Output ready",
             "ui.workspace.balance.points": "credits",
             "ui.workspace.balance.unavailable": "Balance unavailable",
+            "ui.workspace.provider_status.title": "Provider status",
+            "ui.workspace.provider_status.column.state": "Status",
+            "ui.workspace.provider_status.column.provider": "Provider",
+            "ui.workspace.provider_status.column.queued": "Queued",
+            "ui.workspace.provider_status.column.running": "Running",
+            "ui.workspace.provider_status.column.failure_rate": "Failed",
+            "ui.workspace.provider_status.state.normal": "Normal",
+            "ui.workspace.provider_status.state.abnormal": "Problem",
+            "ui.workspace.provider_status.state.unavailable": "Unavailable",
+            "ui.workspace.provider_status.no_rate": "—",
+            "ui.workspace.provider_status.note": "Totals for all users. Failed: the share of tasks finished in the last {minutes} min that failed in the end. Automatic retries and canceled tasks are not counted.",
+            "ui.workspace.provider_status.loading": "Loading provider status…",
+            "ui.workspace.provider_status.failed": "Provider status could not be loaded. Try again later.",
+            "ui.workspace.provider_status.stale": "Provider status could not be refreshed. These are the last known numbers.",
+            "ui.workspace.provider_status.attention": "A provider has a problem",
             "ui.workspace.skills.empty": "No Skills yet.",
             "ui.workspace.skills.all_categories": "All categories",
             "ui.workspace.skills.no_results": "No matching Skills.",
@@ -21100,7 +21165,6 @@
             "ui.studio.mask.kept": "The mask stays on {label}. Go back to it to keep using it.",
             "ui.studio.mask.kept_discard": "Discard mask",
             "ui.studio.version.upload": "Upload",
-            "ui.studio.version.board": "Artboard layer",
             "ui.studio.version.import_source": "Imported source file",
             "ui.studio.version.crop": "Crop",
             "ui.studio.version.capture_caption": "{parent} screenshot",
@@ -22721,6 +22785,7 @@
             "chat.presentation.messages.generation_failed_by_class.upstream_queue_timeout": "This step waited too long in the provider's queue (past the upstream queue wait limit), so the platform stopped waiting and marked the task failed. The provider may still run it and charge credits, so it was not resubmitted automatically. Tell the user plainly that it waited too long in the provider's queue, that credits may already have been charged and that the result is unknown. Check the task's latest state with get_task first and do not resubmit on your own; whether to generate again is the user's decision, and generating again charges again.",
             "chat.presentation.messages.generation_failed_by_class.insufficient_balance": "This model provider's account balance is insufficient or overdue, or the account has no usable API subscription (not activated, or a plan without API access), so this step was not run. Please contact an administrator",
             "chat.presentation.messages.generation_failed_by_class.credential_quota": "The upstream service's API key has used up its quota, so this step was not run. Please contact an administrator to raise the key's quota or switch to another key",
+            "chat.presentation.messages.generation_failed_by_class.plan_upgrade_required": "The provider account's current plan does not include a feature this step uses, so this step was not run. The account is not out of credits: topping up does not help, and the same request will be refused again. Tell the user the reason as it is, and use ask_choice to offer ways to continue in one step: other available models of the same capability, those of other providers first, because models of the same provider may have the same plan limit. A card needs at least two options: when only one other model is available, make the second one \"Skip this step for now\", with no paid step. When the capability has no other available model, open no choice card and say that an administrator needs to upgrade the provider plan. When the failed model is the one the user locked in this session, the server refuses any other model, so open no choice card either: name the other available models, ask the user to pick one in the composer's model picker first, and then start again. Do not suggest dropping pose_mode or other parameters and trying again: that does not lift the plan limit. Once the user picks, start again with the same content under the usual approval. Keeping the original feature needs an administrator to upgrade the provider plan",
             "chat.presentation.messages.generation_failed_by_class.upstream_denied": "The upstream image generation service refused this step's request (HTTP 403); no result was produced. It is an access problem upstream, not about the prompt or pictures: do not rewrite the prompt, change pictures or parameters and retry, and do not keep probing other models. Tell the user plainly that the upstream image generation service refused the request and that an administrator needs to check access to the upstream service before trying again",
             "chat.presentation.messages.generation_failed_by_class.content_rejected": "The upstream service's content-safety review blocked this step's input (the classifier is sensitive and ordinary art material can be flagged by mistake); no result was produced, and retrying the same input will not pass. Adjust and call once more on your own: rewrite the prompt by the review's reason, dropping the descriptions that may trip it (for sexual, state that the clothing is complete and the pose is modest, and drop words such as nude, skin-tight or sexy; for violence, drop gore and weapon-injury descriptions) while keeping the art intent; if the input image itself was blocked, rewriting the prompt will not help, so use another image or drop that reference and try again, asking the user for another image when needed. Tell the user plainly it was a content-safety block and what you changed. Do not suggest changing the deployment configuration",
             "chat.presentation.messages.content_rejected_reasons": " (reason: {reasons})",
@@ -24762,7 +24827,7 @@
   "offerings": [
     {
       "id": "meshy/nano-banana-pro/text-to-image",
-      "revision": "2026-12-09.947.1",
+      "revision": "2026-12-22.1194.1",
       "provider_id": "meshy",
       "provider_name": "Meshy AI",
       "provider_short_label": "MESHY",
@@ -24871,6 +24936,10 @@
                 "parameter": "generate_multi_view",
                 "operator": "equals",
                 "value": true
+              },
+              {
+                "parameter": "pose_mode",
+                "operator": "present"
               }
             ]
           },
@@ -24880,6 +24949,10 @@
               "parameter": "generate_multi_view",
               "operator": "equals",
               "value": true
+            },
+            {
+              "parameter": "pose_mode",
+              "operator": "present"
             }
           ]
         },
@@ -24981,7 +25054,7 @@
     },
     {
       "id": "meshy/nano-banana-2/text-to-image",
-      "revision": "2026-12-09.947.1",
+      "revision": "2026-12-22.1194.1",
       "provider_id": "meshy",
       "provider_name": "Meshy AI",
       "provider_short_label": "MESHY",
@@ -25086,6 +25159,10 @@
                 "parameter": "generate_multi_view",
                 "operator": "equals",
                 "value": true
+              },
+              {
+                "parameter": "pose_mode",
+                "operator": "present"
               }
             ]
           },
@@ -25095,6 +25172,10 @@
               "parameter": "generate_multi_view",
               "operator": "equals",
               "value": true
+            },
+            {
+              "parameter": "pose_mode",
+              "operator": "present"
             }
           ]
         },

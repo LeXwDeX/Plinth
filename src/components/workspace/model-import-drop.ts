@@ -116,8 +116,8 @@ async function submitImport(schema: ProductSchema, offering: OfferingWire, asset
  * then be announced with nothing on the stage. A result is held back behind its pill while the person paints on
  * another object, as every result is (`applyTaskDetail`); another Task waiting to preview keeps waiting. Says where
  * the model is, so the notice tells the truth: on the stage, held behind the pill (#700: the painting is not
- * interrupted), or nowhere (no model the viewer can show). Leaving the session ends the wait before this (the task
- * list is cleared), so a model whose import was left behind is not opened when the person comes back.
+ * interrupted), or nowhere (no model the viewer can show). Changing the session ends the wait before this
+ * (`untilTaskEnds`), so a model whose import was left behind is not opened when the person comes back.
  */
 type StagePlacement = 'opened' | 'held' | 'none';
 
@@ -151,7 +151,10 @@ const PLACEMENT_TEXT: Record<StagePlacement, string> = {
   none: 'ui.studio.window_drop.model_imported',
 };
 
-/** Resolves with the Task once it ended, or null when it left the task list meanwhile (cleared, or the session was left). */
+/**
+ * Resolves with the Task once it ended, or null when it left the task list (cleared) or the open session changed
+ * meanwhile: the Task is still followed then, but the import no longer waits for it.
+ */
 function untilTaskEnds(taskId: string): Promise<TrackedTask | null> {
   return new Promise((resolve) => {
     const check = (): boolean => {
@@ -161,7 +164,13 @@ function untilTaskEnds(taskId: string): Promise<TrackedTask | null> {
       resolve(task ?? null);
       return true;
     };
-    const stop = useWorkspaceStore.subscribe(() => { check(); });
+    const stopTasks = useWorkspaceStore.subscribe(() => { check(); });
+    const stopSession = useChatStore.subscribe((state, previous) => {
+      if (state.activeSessionId === previous.activeSessionId) return;
+      stop();
+      resolve(null);
+    });
+    const stop = () => { stopTasks(); stopSession(); };
     check();
   });
 }
@@ -325,8 +334,8 @@ export function importDroppedModels(schema: ProductSchema, files: readonly File[
         });
         const task = await untilTaskEnds(taskId);
         if (!task) {
-          // Cleared by the person (the X on its card): nothing more to say. Gone because the person left the session
-          // (the list is the open session's): the import goes on there, and the person is told where to find it.
+          // Cleared by the person (the X on its card): nothing more to say. Null because the person left the session:
+          // the import goes on there, and the person is told where to find it.
           if (isDismissedTask(taskId)) toast.dismiss(toastId);
           else toast.info(schemaMessage(schema, 'ui.studio.window_drop.model_continues_elsewhere', { filename: file.name }), { id: toastId });
           continue;

@@ -265,7 +265,7 @@ func (r *CaptureRepository) ListSession(ctx context.Context, owner, session stri
 	}
 	rows, err := r.db.QueryContext(ctx, `SELECT id,owner_id,session_id,source_task_id,model_asset_id,
 		screenshot_asset_id,idempotency_key,view_json,pixel_width,pixel_height,size_bytes,sha256,created_at
-		FROM model_captures WHERE owner_id=? AND session_id=? ORDER BY created_at DESC, id DESC LIMIT ?`,
+		FROM model_captures WHERE owner_id=? AND session_id=? ORDER BY rtrim(created_at, 'Z') DESC, id DESC LIMIT ?`,
 		owner, session, maximumSessionCaptures)
 	if err != nil {
 		return nil, err

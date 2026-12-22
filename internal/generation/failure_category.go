@@ -111,7 +111,7 @@ func ClassifyFailure(class FailureClass, retryable, ambiguous bool) FailureRepor
 	case FailureRateLimited, FailureUpstreamUnavailable, FailureUpstreamQueueTimeout,
 		FailureTimedOut, FailureTransport:
 		report.Category, report.Action = CategoryUpstreamCapacity, ActionRetryLater
-	case FailureAuthentication, FailureCredentialQuota, FailureInsufficientBalance,
+	case FailureAuthentication, FailureCredentialQuota, FailureInsufficientBalance, FailurePlanUpgradeRequired,
 		FailureUpstreamDenied, FailureRejected:
 		report.Category, report.Action = CategoryUpstreamRefused, ActionAskUser
 	case FailureSubmissionUnknown:

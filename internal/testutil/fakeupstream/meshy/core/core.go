@@ -174,6 +174,10 @@ type Kind struct {
 	// is the task URL; the kind needs no create sample, and its poll bodies are
 	// templated from the Config's TemplateSamples. It needs OutputKeys.
 	TasksRouteOnly bool
+	// NeedsHigherPlan, when set, reports whether the page says a request needs a
+	// plan the account of the plan-too-low scenario does not have: its create
+	// answers 402 plan_upgrade_required (#1194).
+	NeedsHigherPlan func(request map[string]any) bool
 	// CodedErrors answers the validation and source-lookup refusals of the
 	// create with the v2 error body {type, code, message, doc_url}. The 401 and
 	// the injected 402, 429, 403 and 5xx keep the {message} envelope: their v2
@@ -814,6 +818,11 @@ func (e *engine) create(kind Kind) http.HandlerFunc {
 				e.fail(w, http.StatusBadRequest, message)
 				return
 			}
+		}
+		if scenario == fakeupstream.ScenarioPlanTooLow && kind.NeedsHigherPlan != nil && kind.NeedsHigherPlan(request) {
+			// The type follows the code, not the status (Errors page, read 2026-12-22).
+			e.failCoded(w, http.StatusPaymentRequired, "permission_denied", "plan_upgrade_required", "Your plan does not include this request. Upgrade your plan to continue.")
+			return
 		}
 		if scenario == fakeupstream.ScenarioForbidden {
 			if kind.ForbiddenMessage != "" {

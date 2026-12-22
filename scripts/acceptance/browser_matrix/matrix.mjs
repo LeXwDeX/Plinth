@@ -299,8 +299,15 @@ async function runCell(engine, loc, [W, H]) {
 
   // #548 creator dialog: step one asks for the name and a requirement, then 「生成」 drafts the fields or 「我自己写」 opens
   // them empty. These items take 「我自己写」 (no draft call, deterministic): name, description and prompt are required,
-  // and 「保存并使用」 saves with the Schema's `creation.recommended_size` and selects the new Skill.
-  const createSkill = async (name) => {
+  // and 「保存并使用」 saves with the Schema's `creation.recommended_size` (none by default, #1089) and selects the new
+  // Skill. The dialog has no size field, so `size` puts one into the create request: the server checks and stores it, and
+  // the page reads it back from the real answer (#1099).
+  const createSkill = async (name, size = '') => {
+    const personal = '**/api/v1/chat/skills/personal';
+    const withSize = async (route) => (route.request().method() === 'POST'
+      ? route.continue({ postData: JSON.stringify({ ...route.request().postDataJSON(), recommended_size: size }) })
+      : route.fallback());
+    if (size) await page.route(personal, withSize);
     await openSkills();
     await page.getByRole('button', { name: L('创建 Skill', 'Create Skill'), exact: true }).click();
     const creator = tid('workspace-skill-creator');
@@ -310,8 +317,12 @@ async function runCell(engine, loc, [W, H]) {
     await page.locator('#personal-skill-description').waitFor({ timeout: 10000 });
     await page.locator('#personal-skill-description').fill('b3 acceptance description');
     await page.locator('#personal-skill-prompt').fill('b3 acceptance prompt');
-    await creator.getByRole('button', { name: L('保存并使用', 'Save and use') }).click();
-    await creator.waitFor({ state: 'detached', timeout: 15000 });
+    try {
+      await creator.getByRole('button', { name: L('保存并使用', 'Save and use') }).click();
+      await creator.waitFor({ state: 'detached', timeout: 15000 });
+    } finally {
+      if (size) await page.unroute(personal, withSize);
+    }
     await page.waitForTimeout(800);
     await closeSettings();
   };
@@ -325,40 +336,59 @@ async function runCell(engine, loc, [W, H]) {
     for (const s of await apiSkills()) if (s.name.startsWith('b3-') && s.name.endsWith(tag)) await ctx.request.delete(base + '/api/v1/chat/skills/personal/' + encodeURIComponent(s.id), { headers: { Origin: new URL(base).origin } });
   };
 
+  // Both ways of taking a Skill, 「保存并使用」 and picking it in the list, make its recommended size the size default and
+  // mark it "from Skill" (#1099); a Skill without one, which is what the dialog saves by default (#1089), changes nothing.
   items['SKL-02'] = async () => {
-    const name = `b3-skill-${tag}`;
+    const name = `b3-skill-${tag}`; const sized = `b3-skill-sized-${tag}`;
     await goSession(); await cleanupSkills();
     await goSession();
     await pickModel2D();
+    // The size parameter's own row (its origin line's parent), so a canvas or reference size notice in the same tab cannot answer.
+    const readSize = async () => {
+      await openSettings('params'); await page.waitForTimeout(800);
+      const row = ((await page.locator('[data-testid=parameter-origin][data-parameter="size"]').first().locator('..').innerText({ timeout: 5000 }).catch(() => '')) || '');
+      const text = (await page.locator('[role=dialog],[data-base-ui-popup]').allInnerTexts()).join('\n');
+      return { size: row.match(/\d{3,4}\s*[x×]\s*\d{3,4}/)?.[0].replace(/\s+/g, '').replace('×', 'x') ?? 'none', fromSkill: new RegExp(L('来自\\s*Skill', 'from (the )?Skill'), 'i').test(text) };
+    };
+    // The reused cell session keeps the size an earlier step or run set (pinned), which would let a check pass without
+    // the Skill doing anything: return it to the model default first.
+    const resetSize = async () => {
+      await openSettings('params'); await page.waitForTimeout(800);
+      const reset = page.locator('[data-testid=parameter-origin][data-parameter="size"] [data-testid=parameter-reset-auto]').first();
+      if (await reset.isVisible().catch(() => false)) { await reset.click(); await page.waitForTimeout(800); }
+      const { size } = await readSize();
+      ok(size !== 'none' && size !== '2048x2048', `the model default size is shown and is not the Skill's 2048x2048: ${size}`);
+      return size;
+    };
+    const pick = async (skill) => {
+      await openSettings('skills');
+      await page.locator('[data-testid=workspace-skill-picker-panel] [role=menuitemradio]', { hasText: skill }).first().click();
+      await page.waitForTimeout(800);
+    };
+    const model = await resetSize();
+    await closeSettings();
+    await createSkill(sized, '2048x2048');
+    const mineSized = (await apiSkills()).find((s) => s.name === sized);
+    ok(mineSized?.recommended_size === '2048x2048', `sized Skill saved server side: recommended_size=${mineSized?.recommended_size}`);
+    const created = await readSize();
+    ok(created.size === '2048x2048' && created.fromSkill, `「保存并使用」 applies the Skill's size and marks it: ${JSON.stringify(created)}`);
+    await resetSize();
+    await closeSettings();
     await createSkill(name);
     const mine = (await apiSkills()).find((s) => s.name === name);
     ok(mine, 'skill saved server side');
-    ok(mine.recommended_size === '2048x2048', `recommended_size=${mine.recommended_size}`);
-    // #816 moved the model's own size default (GPT Image) off 2048x2048 while `creation.recommended_size` stays 2048x2048.
-    // The Skill's recommended size becomes the size default when the Skill is picked in the Skills tab (chat-column
-    // `onSelect`, product.md "生成参数"), not when 「保存并使用」 selects the new Skill (`onCreated` only selects), so the
-    // size is read after picking the Skill from the list. Before #816 the model default was also 2048, which hid the difference.
-    // The size parameter's own row (its origin line's parent), so a canvas or reference size notice in the same tab cannot answer.
-    const sizeRowText = async () => ((await page.locator('[data-testid=parameter-origin][data-parameter="size"]').first().locator('..').innerText({ timeout: 5000 }).catch(() => '')) || '');
-    await openSettings('params'); await page.waitForTimeout(800);
-    const afterCreate = (await sizeRowText()).match(/\d{3,4}\s*[x×]\s*\d{3,4}/)?.[0] ?? 'none';
-    // The reused cell session keeps the size an earlier run's pick set (2048, pinned), which would let the checks below
-    // pass without the pick doing anything; return the size to the model default first so the pick has to apply it.
-    const sizeReset = page.locator('[data-testid=parameter-origin][data-parameter="size"] [data-testid=parameter-reset-auto]').first();
-    if (await sizeReset.isVisible().catch(() => false)) { await sizeReset.click(); await page.waitForTimeout(800); }
-    const beforePick = (await sizeRowText()).match(/\d{3,4}\s*[x×]\s*\d{3,4}/)?.[0] ?? 'none';
-    await openSettings('skills');
-    await page.locator('[data-testid=workspace-skill-picker-panel] [role=menuitemradio]', { hasText: name }).first().click();
-    await page.waitForTimeout(800);
-    await openSettings('params'); await page.waitForTimeout(800);
+    ok(mine.recommended_size === '', `a new Skill names no size by default: recommended_size=${mine.recommended_size}`);
+    const plain = await readSize();
+    ok(plain.size === model && !plain.fromSkill, `a Skill without a size keeps the model default ${model}: ${JSON.stringify(plain)}`);
+    await pick(sized);
+    const picked = await readSize();
     await shot('params');
-    const t = (await page.locator('[role=dialog],[data-base-ui-popup]').allInnerTexts()).join('\n');
-    const sizeRow = await sizeRowText();
-    ok(/2048\s*[x×]\s*2048/.test(sizeRow), `size default 2048 shown in the params size row after picking the Skill: ${(sizeRow || t).replace(/\n+/g, ' | ').slice(0, 200)}`);
-    ok(new RegExp(L('来自 Skill|来自\\s*Skill', 'from (the )?Skill'), 'i').test(t), `"from Skill" label present: ${t.replace(/\n+/g, ' | ').slice(0, 200)}`);
+    ok(picked.size === '2048x2048' && picked.fromSkill, `picking the sized Skill in the list applies the same: ${JSON.stringify(picked)}`);
+    await resetSize();
+    await pick(name);
     await closeSettings();
     state.skillName = name;
-    return `created via UI, recommended_size=${mine.recommended_size}; params size after creating=${afterCreate}, after resetting to the model default=${beforePick} (informational: when the model default is also 2048 the pick cannot be told apart); after picking the Skill in the list the params tab shows 2048 + from-Skill label`;
+    return `model default ${model}; 「保存并使用」 and the list pick both set 2048x2048 with the from-Skill label; a Skill without a size changed nothing`;
   };
 
   items['SKL-03'] = async () => {

@@ -2,13 +2,16 @@
 
 import { ClampHint } from '@/components/studio/clamp-hint';
 import { useCallback, useEffect, useMemo, useState } from 'react';
-import { Loader2, Trash2 } from 'lucide-react';
+import { FolderUp, Loader2, Trash2 } from 'lucide-react';
 import { toast } from 'sonner';
 
 import { useProductSchema } from '@/components/product-schema-provider';
+import { HandleTag } from '@/components/chat/handle-tag';
 import { Action } from '@/components/ui/button';
+import { HintTooltip } from '@/components/ui/hint-tooltip';
 import { AssetListCardLoader } from '@/components/studio/asset-list-card-loader';
 import { useAssetURLRewriter } from '@/hooks/use-asset-url-rewriter';
+import { useObjectActions } from '@/hooks/use-object-actions';
 import { useProjects } from '@/hooks/use-projects';
 import { useStyleLock } from '@/hooks/use-style-lock';
 import { assetListClient, type AssetListSummary } from '@/lib/asset-lists/client';
@@ -16,10 +19,13 @@ import { createChatBrowserClient } from '@/lib/chat/browser-client';
 import { formatDateTime } from '@/lib/i18n/format';
 import { activeLocale } from '@/lib/i18n/locale';
 import type { ProjectAsset, ProjectConventions, ProjectReference, ProjectStyleGuide } from '@/lib/projects/browser-client';
-import { safePreviewURL } from '@/lib/core/tasks/asset-url-rewriter';
+import { safeAssetURL, safePreviewURL } from '@/lib/core/tasks/asset-url-rewriter';
 import { withErrorReference } from '@/lib/problem-reference';
 import { projectContract, schemaCountMessage, schemaText } from '@/lib/product-schema';
+import { handleOfPicture } from '@/lib/workspace/object-handle';
+import { uploadObjectId } from '@/lib/workspace/versions';
 import { useChatStore, type ChatMessage } from '@/store/chat-store';
+import { ProjectPictureThumb } from '@/components/workspace/project-picture-thumb';
 import { PromoteAssetDialog } from '@/components/workspace/promote-asset-dialog';
 
 const NO_MESSAGES: readonly ChatMessage[] = [];
@@ -27,11 +33,12 @@ const NO_MESSAGES: readonly ChatMessage[] = [];
 interface SessionPicture {
   reference: ProjectReference;
   url: string;
-  label: string;
+  /** Its handle in the chat (@img5), given by the server; empty when it has none. */
+  handle: string;
 }
 
 /** Finished assistant pictures of the session that can be promoted. */
-function sessionPictures(messages: readonly ChatMessage[], label: (index: number) => string): SessionPicture[] {
+function sessionPictures(messages: readonly ChatMessage[]): SessionPicture[] {
   const result: SessionPicture[] = [];
   const seen = new Set<string>();
   for (const message of messages) {
@@ -46,7 +53,7 @@ function sessionPictures(messages: readonly ChatMessage[], label: (index: number
           ? { task_id: attachment.taskId, asset_id: assetId }
           : { input_asset_id: assetId },
         url: image.url,
-        label: label(result.length + 1),
+        handle: handleOfPicture(messages, { url: image.url, taskId: attachment?.taskId, assetId }),
       });
     }
   }
@@ -76,6 +83,7 @@ function referenceURL(schema: ReturnType<typeof useProductSchema>['schema'], ref
 export function ProjectPanel({ sessionId }: { sessionId: string | null }) {
   const { schema } = useProductSchema();
   const { previewAssetUrl } = useAssetURLRewriter();
+  const { insertOnCanvas } = useObjectActions();
   const projects = useProjects(sessionId);
   const projectSchema = projectContract(schema);
   const chat = useMemo(() => createChatBrowserClient(schema), [schema]);
@@ -165,10 +173,7 @@ export function ProjectPanel({ sessionId }: { sessionId: string | null }) {
     draftBrief !== JSON.stringify(conventions.brief ?? {}, null, 2)
     || Object.entries(draftTexts).some(([name, value]) => value !== (conventions.texts[name] ?? ''))
   );
-  const pictures = useMemo(
-    () => sessionPictures(messages, (index) => schemaText(schema, 'ui.studio.strip.candidate_n').replace('{index}', String(index))),
-    [messages, schema],
-  );
+  const pictures = useMemo(() => sessionPictures(messages), [messages]);
   if (!projectSchema) return null;
   if (!projectId) {
     return <p className="px-3 py-3 text-xs leading-5 text-muted-foreground" data-testid="project-panel-empty">{text('no_project_hint')}</p>;
@@ -286,6 +291,16 @@ export function ProjectPanel({ sessionId }: { sessionId: string | null }) {
     : lockState.lock.source === 'session'
       ? text('style_source_session_hint')
       : text('inherit_hint').replace('{project}', projects.activeProject?.name ?? '');
+  /**
+   * #681: puts exactly this picture on the open session's board, the way a result card does; undefined without a session
+   * or without the picture's identity. An input asset has no Task and goes by its upload object id (#587).
+   */
+  const insertionOf = (reference: ProjectReference, url: string, handle = ''): (() => void) | undefined => {
+    const assetId = reference.input_asset_id ?? reference.asset_id;
+    const taskId = reference.input_asset_id ? uploadObjectId(reference.input_asset_id) : reference.task_id;
+    if (!sessionId || !assetId || !taskId || !safeAssetURL(url)) return undefined;
+    return () => { insertOnCanvas({ sessionId, taskId, assetId, kind: 'image', url, ...(handle ? { handle } : {}) }); };
+  };
   const labelOfKind = (kind: string) => {
     const declared = projectSchema?.assets.kinds.find((candidate) => candidate.id === kind);
     return declared ? schemaText(schema, declared.label_key) : kind;
@@ -335,11 +350,9 @@ export function ProjectPanel({ sessionId }: { sessionId: string | null }) {
           <ul className="mt-1.5 flex flex-wrap gap-1.5" data-testid="project-style-references">
             {guide.references.map((reference, index) => {
               const raw = referenceURL(schema, reference);
-              return (
-                <li key={`${raw}-${index}`} className="size-12 overflow-hidden rounded border border-border bg-muted">
-                  {raw ? <img src={previewAssetUrl(raw) || safePreviewURL(raw)} alt={text('references')} className="size-full object-cover" /> : null}
-                </li>
-              );
+              // Several references share one name; their place tells their buttons apart.
+              const name = guide.references.length > 1 ? `${text('references')} ${index + 1}` : text('references');
+              return <li key={`${raw}-${index}`}><ProjectPictureThumb url={raw} name={name} className="size-14" onInsert={insertionOf(reference, raw)} /></li>;
             })}
           </ul>
         ) : null}
@@ -384,10 +397,14 @@ export function ProjectPanel({ sessionId }: { sessionId: string | null }) {
           <ul className="mt-2 flex flex-col gap-1.5" data-testid="project-asset-list">
             {assets.map((asset) => (
               <li key={asset.id} className="flex items-start gap-2 rounded-md border border-border p-1.5" data-testid={`project-asset-${asset.id}`}>
-                {asset.images.length > 0 ? (() => {
-                  const raw = referenceURL(schema, asset.images[0]);
-                  return <span className="size-10 shrink-0 overflow-hidden rounded border border-border bg-muted">{raw ? <img src={previewAssetUrl(raw) || safePreviewURL(raw)} alt={asset.name} className="size-full object-cover" /> : null}</span>;
-                })() : null}
+                {asset.images.length > 0 ? (
+                  <ProjectPictureThumb
+                    url={referenceURL(schema, asset.images[0])}
+                    name={asset.name}
+                    className="size-14"
+                    onInsert={insertionOf(asset.images[0], referenceURL(schema, asset.images[0]))}
+                  />
+                ) : null}
                 <div className="min-w-0 flex-1">
                   <p className="truncate text-xs font-medium">{asset.name} <span className="font-normal text-muted-foreground">· {labelOfKind(asset.kind)}</span></p>
                   {asset.description ? (
@@ -469,11 +486,34 @@ export function ProjectPanel({ sessionId }: { sessionId: string | null }) {
         {pictures.length === 0 ? <p className="mt-1 text-xs text-muted-foreground">{text('asset_empty')}</p> : (
           <ul className="mt-2 flex flex-wrap gap-1.5">
             {pictures.map((picture, index) => (
-              <li key={`${picture.reference.input_asset_id ?? picture.reference.asset_id}-${index}`} className="relative size-14 overflow-hidden rounded-md border border-border bg-muted">
-                <img src={previewAssetUrl(picture.url) || safePreviewURL(picture.url)} alt={picture.label} className="size-full object-cover" />
-                <button type="button" className="absolute inset-x-0 bottom-0 bg-black/60 px-0.5 py-0.5 text-[9px] leading-3 text-white" onClick={() => { setPromotionError(''); setPromotion(picture); }} data-testid={`project-promote-picture-${index + 1}`}>
-                  {text('promote')}
-                </button>
+              <li key={`${picture.reference.input_asset_id ?? picture.reference.asset_id}-${index}`} className="flex w-20 flex-col gap-1" data-testid="project-session-picture">
+                <ProjectPictureThumb
+                  url={picture.url}
+                  name={picture.handle || text('session_images')}
+                  className="size-20"
+                  onInsert={insertionOf(picture.reference, picture.url, picture.handle)}
+                >
+                  <HintTooltip name={text('promote')} className="ml-auto shrink-0">
+                    <Action
+                      type="button"
+                      variant="outline"
+                      size="icon-xs"
+                      aria-label={[text('promote'), picture.handle].filter(Boolean).join(' ')}
+                      onClick={() => { setPromotionError(''); setPromotion(picture); }}
+                      data-testid={`project-promote-picture-${index + 1}`}
+                    >
+                      <FolderUp aria-hidden />
+                    </Action>
+                  </HintTooltip>
+                </ProjectPictureThumb>
+                {picture.handle ? (
+                  <HandleTag
+                    reference={{ handle: picture.handle, url: picture.url, assetId: picture.reference.asset_id ?? picture.reference.input_asset_id, taskId: picture.reference.task_id }}
+                    testId="project-picture-handle"
+                    wrapperClassName="min-w-0"
+                    className="truncate px-0 font-mono text-[11px] text-muted-foreground hover:text-foreground"
+                  />
+                ) : null}
               </li>
             ))}
           </ul>
@@ -483,6 +523,7 @@ export function ProjectPanel({ sessionId }: { sessionId: string | null }) {
       <PromoteAssetDialog
         open={promotion !== null}
         source={promotion?.reference ?? null}
+        handle={promotion?.handle}
         previewURL={promotion ? previewAssetUrl(promotion.url) || safePreviewURL(promotion.url) : undefined}
         busy={promoting}
         error={promotionError}

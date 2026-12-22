@@ -267,6 +267,10 @@ func (source ApplicationSchema) Public() PublicApplicationSchema {
 			ExtraSteps:  cloned.StepPolicy.ExtraSteps,
 		}
 	}
+	var publicProviderStatus *PublicProviderStatusSchema
+	if cloned.ProviderStatus != nil {
+		publicProviderStatus = &cloned.ProviderStatus.PublicProviderStatusSchema
+	}
 	var publicAccessKeys *PublicAccessKeysSchema
 	if cloned.AccessKeys != nil {
 		publicAccessKeys = &PublicAccessKeysSchema{
@@ -356,6 +360,7 @@ func (source ApplicationSchema) Public() PublicApplicationSchema {
 		Project:         publicProject,
 		AssetList:       publicAssetList,
 		StepPolicy:      publicStepPolicy,
+		ProviderStatus:  publicProviderStatus,
 		AccessKeys:      publicAccessKeys,
 	}
 }

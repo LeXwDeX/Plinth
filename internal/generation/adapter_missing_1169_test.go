@@ -103,7 +103,8 @@ func TestUnregisteredAdapterFailsWithTheSchemaReasonAndNoAdapterKey1169(t *testi
 
 // #1169: the adapter can also go away after the upstream took the job, while
 // the Task is observed or its results are downloaded. Those exits fail the
-// same way: the Schema reason, no adapter key in the failure or its events.
+// same way: a Schema reason (the one that warns of a possible charge, #1196),
+// no adapter key in the failure or its events.
 func TestUnregisteredAdapterAfterStartFailsWithTheSchemaReason1169(t *testing.T) {
 	seen := map[string]bool{}
 	for steps := 1; steps <= 6; steps++ {
@@ -152,7 +153,7 @@ func TestUnregisteredAdapterAfterStartFailsWithTheSchemaReason1169(t *testing.T)
 		seen[exit] = true
 		failure := task.Failure
 		if task.State != generation.TaskFailed || failure == nil || failure.Class != generation.FailureInternal ||
-			failure.Retryable || failure.Reason != generation.FailureReasonAdapterUnavailable ||
+			failure.Retryable || failure.Reason != generation.FailureReasonAdapterUnavailableAfterSubmit ||
 			strings.Contains(failure.SafeDetail, adapterKey) || strings.Contains(failure.SafeDetail, "未注册") {
 			t.Fatalf("after %d steps (%s): state=%s failure=%#v", steps, exit, task.State, failure)
 		}
