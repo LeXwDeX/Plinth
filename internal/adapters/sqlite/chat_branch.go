@@ -75,7 +75,7 @@ func (r *Repository) BranchSession(ctx context.Context, request chat.BranchReque
 	if err != nil {
 		return chat.Session{}, err
 	}
-	rows, err := tx.QueryContext(ctx, `SELECT id,attachments FROM go_chat_messages WHERE session_id=? AND (created_at<? OR (created_at=? AND rowid<=?)) ORDER BY created_at,rowid`, request.SessionID, created, created, rowID)
+	rows, err := tx.QueryContext(ctx, `SELECT id,attachments FROM go_chat_messages WHERE session_id=? AND (rtrim(created_at,'Z')<rtrim(?,'Z') OR (rtrim(created_at,'Z')=rtrim(?,'Z') AND rowid<=?)) ORDER BY rtrim(created_at,'Z'),rowid`, request.SessionID, created, created, rowID)
 	if err != nil {
 		return chat.Session{}, err
 	}

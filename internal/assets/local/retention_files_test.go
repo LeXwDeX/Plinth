@@ -291,6 +291,102 @@ func TestSourceExistsFailsClosedOnRootOrPathErrors1163(t *testing.T) {
 	}
 }
 
+const backupDatabaseIdentityError = "backup database identity or hash changed"
+
+// databaseBackupVariant 用新目录承载同一份备份字节，清单由 change 改写后写入。
+// 备份目录的清单只能独占写一次，所以每个变体各用一个目录。
+func databaseBackupVariant(t *testing.T, files *RetentionFiles, m generation.RetentionManifest, backup, name string, change func(dir string, m *generation.RetentionManifest)) (generation.RetentionManifest, string) {
+	t.Helper()
+	dir := filepath.Join(filepath.Dir(backup), name)
+	if e := CreateRetentionDirectory(dir, files.Path, m.Database); e != nil {
+		t.Fatal(e)
+	}
+	copyTree(t, backup, dir, "database.sqlite", m.BackupFiles[0].Key)
+	change(dir, &m)
+	if e := files.SaveManifest(context.Background(), dir, m); e != nil {
+		t.Fatal(e)
+	}
+	return m, dir
+}
+
+// #1185：在线库被替换后，清单记录的旧 inode 可能被拷回的备份复用；备份与当前在线库
+// 不是同一文件就没有共享存储，必须放行。
+func TestVerifyBackupAcceptsReusedDatabaseInodeAfterReplacement1185(t *testing.T) {
+	files, m, dbHash, backup, base := verifyBackupFixture(t)
+	reused, dir := databaseBackupVariant(t, files, m, backup, "backup-db-reused", func(dir string, m *generation.RetentionManifest) {
+		d, i, e := RetentionPathIdentity(filepath.Join(dir, "database.sqlite"), false)
+		if e != nil {
+			t.Fatal(e)
+		}
+		m.DatabaseDevice, m.DatabaseInode = d, i
+	})
+	replacement := filepath.Join(base, "replacement.sqlite")
+	if e := os.WriteFile(replacement, []byte("replaced-live-database"), 0600); e != nil {
+		t.Fatal(e)
+	}
+	if e := os.Rename(replacement, m.Database); e != nil {
+		t.Fatal(e)
+	}
+	if e := files.VerifyBackup(context.Background(), dir, reused, dbHash); e != nil {
+		t.Fatalf("legitimate database backup rejected after live inode reuse: %v", e)
+	}
+}
+
+// 备份就是当前在线库本身时必须拒绝，即使清单记录的是另一个（旧）身份。
+// 备份目录用未规范化的写法传入，绕过前面的路径重叠检查，只剩身份比较能拦住它。
+func TestVerifyBackupRejectsBackupThatIsTheLiveDatabase1185(t *testing.T) {
+	files, m, dbHash, backup, _ := verifyBackupFixture(t)
+	same, dir := databaseBackupVariant(t, files, m, backup, "backup-db-live", func(dir string, m *generation.RetentionManifest) {
+		m.Database = filepath.Join(dir, "database.sqlite")
+	})
+	unclean := filepath.Dir(dir) + "/./" + filepath.Base(dir)
+	e := files.VerifyBackup(context.Background(), unclean, same, dbHash)
+	if e == nil || e.Error() != backupDatabaseIdentityError {
+		t.Fatalf("live database accepted as its own backup or rejected for another reason: %v", e)
+	}
+}
+
+// 硬链接：数据库备份与在线库或任何别的路径共享存储都必须拒绝。
+func TestVerifyBackupRejectsHardlinkedDatabaseBackup1185(t *testing.T) {
+	for _, shared := range []string{"live database", "other path"} {
+		files, m, dbHash, backup, base := verifyBackupFixture(t)
+		path := filepath.Join(backup, "database.sqlite")
+		from, to := path, filepath.Join(base, "alias-link")
+		if shared == "live database" {
+			if e := os.Remove(path); e != nil {
+				t.Fatal(e)
+			}
+			from, to = m.Database, path
+		}
+		if e := os.Link(from, to); e != nil {
+			t.Fatal(e)
+		}
+		if e := files.VerifyBackup(context.Background(), backup, m, dbHash); e == nil {
+			t.Fatalf("database backup hardlinked to %s accepted", shared)
+		}
+	}
+}
+
+// 读不到当前在线库身份时不能当作“不共享”：缺失、符号链接与非普通文件都必须报错。
+func TestVerifyBackupFailsClosedWithoutLiveDatabaseIdentity1185(t *testing.T) {
+	for name, replace := range map[string]func(path string) error{
+		"missing":   func(string) error { return nil },
+		"symlink":   func(path string) error { return os.Symlink(path+".moved", path) },
+		"directory": func(path string) error { return os.Mkdir(path, 0700) },
+	} {
+		files, m, dbHash, backup, _ := verifyBackupFixture(t)
+		if e := os.Rename(m.Database, m.Database+".moved"); e != nil {
+			t.Fatal(e)
+		}
+		if e := replace(m.Database); e != nil {
+			t.Fatal(e)
+		}
+		if e := files.VerifyBackup(context.Background(), backup, m, dbHash); e == nil {
+			t.Fatalf("backup accepted while the live database is %s", name)
+		}
+	}
+}
+
 func copyTree(t *testing.T, from, to string, names ...string) {
 	t.Helper()
 	for _, name := range names {

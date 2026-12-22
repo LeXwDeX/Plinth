@@ -91,8 +91,6 @@ export interface VersionTile {
   failure: string;
   /** The pictures the version was made from (#1214), as the chain lists them; absent when it used none. */
   inputs?: LineageInput[];
-  /** An uploaded picture every step that used it took from the board (#1214): it is named as a board layer, not 上传. */
-  fromBoard?: boolean;
   origin: VersionOrigin;
   /** "inpaint" for a masked edit; empty otherwise. */
   operation: string;
@@ -280,13 +278,6 @@ export function buildVersionTiles({ schema, graph, tracked, sessionId, threeView
 
     // A group's own views feed each other (the side from the front): only what came from outside is its input (#1214).
     for (const tile of tiles) if (tile.inputs) tile.inputs = uniqueInputs(tile.inputs.filter((input) => !tile.taskIds.includes(input.taskId)));
-
-    const uses = graph.nodes.flatMap((node) => node.inputs ?? []).filter((input) => input.source === 'upload');
-    for (const tile of tiles) {
-      if (tile.origin !== 'upload' || tile.operation) continue;
-      const own = uses.filter((input) => tile.assets.some((asset) => asset.id === input.assetId));
-      if (own.length > 0 && own.every((input) => input.fromBoard)) tile.fromBoard = true;
-    }
 
     // Parents: edges between different versions. Unknown evidence or a source
     // outside the loaded graph stays unknown; nothing is guessed.

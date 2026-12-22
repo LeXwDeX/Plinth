@@ -311,6 +311,10 @@ type Graph struct {
 	// the version it belongs to (#330). Such a Task has no node; edges from
 	// it start at that version.
 	Conversions map[string]string `json:"-"`
+	// BoardMarksError says why no input carries its board mark: the read of
+	// those marks failed and the rest of the chain did not (#1264). The caller
+	// logs it; nil otherwise.
+	BoardMarksError error `json:"-"`
 }
 
 const pageSize = 100
@@ -353,10 +357,12 @@ func (s *Service) Session(ctx context.Context, owner, session string) (Graph, er
 	if err != nil {
 		return Graph{}, err
 	}
-	if builder.boardAssets, err = s.loadBoardAssets(ctx, owner, builder.tasks); err != nil {
+	marksError, err := s.addBoardMarks(ctx, owner, builder, builder.tasks)
+	if err != nil {
 		return Graph{}, err
 	}
 	graph := builder.build(pending)
+	graph.BoardMarksError = marksError
 	graph.Truncated = truncated
 	if graph.Groups, err = s.groupsOf(ctx, owner, session, &graph); err != nil {
 		return Graph{}, err
