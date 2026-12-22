@@ -1,7 +1,7 @@
 {
   "version": 1,
   "application": {
-    "revision": "2026-12-22.1264.1",
+    "revision": "2026-12-22.1205.1",
     "terminology": {
       "user_facing": [
         {
@@ -4262,6 +4262,12 @@
         "ui.workspace.tasks.reroll_failed": "再来一个失败，请稍后再试",
         "ui.workspace.notice.done": "任务已完成",
         "ui.workspace.notice.failed": "任务失败",
+        "ui.workspace.notice.done_in_session": "会话“{session}”里的任务已完成",
+        "ui.workspace.notice.failed_in_session": "会话“{session}”里的任务失败",
+        "ui.workspace.notice.done_elsewhere": "另一个会话里的任务已完成",
+        "ui.workspace.notice.failed_elsewhere": "另一个会话里的任务失败",
+        "ui.workspace.notice.open_session": "切换到该会话",
+        "ui.workspace.notice.open_session_failed": "打开会话失败，请稍后从会话菜单再试",
         "ui.workspace.notice.tab_title": "（{count}）有任务已结束 · {title}",
         "ui.workspace.notice.tab_title_one": "（{count}）有任务已结束 · {title}",
         "ui.workspace.notice.body_fallback": "{capability}",
@@ -19479,6 +19485,12 @@
             "ui.workspace.tasks.reroll_failed": "One more failed, please try again later",
             "ui.workspace.notice.done": "Task completed",
             "ui.workspace.notice.failed": "Task failed",
+            "ui.workspace.notice.done_in_session": "Task completed in the session “{session}”",
+            "ui.workspace.notice.failed_in_session": "Task failed in the session “{session}”",
+            "ui.workspace.notice.done_elsewhere": "Task completed in another session",
+            "ui.workspace.notice.failed_elsewhere": "Task failed in another session",
+            "ui.workspace.notice.open_session": "Switch to that session",
+            "ui.workspace.notice.open_session_failed": "Could not open the session. Try again later from the session menu.",
             "ui.workspace.notice.tab_title": "({count}) Tasks finished · {title}",
             "ui.workspace.notice.tab_title_one": "({count}) Task finished · {title}",
             "ui.workspace.notice.body_fallback": "{capability}",

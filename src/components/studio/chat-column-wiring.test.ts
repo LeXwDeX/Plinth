@@ -404,3 +404,16 @@ describe('#709: the board is fresh on the server when a turn goes out, and only 
     expect(agentDialog).toContain('hasBoard: artboard !== null,');
   });
 });
+
+describe('branching from a message (#1205)', () => {
+  it('lets go of ended tasks only, and is refused while a task of this session runs', () => {
+    expect(agentDialog).toContain('const forgetEndedTasks = useWorkspaceStore((state) => state.forgetEndedTasks);');
+    const start = agentDialog.indexOf('await branchConversation(chatClient.branchSession, sessionId, message.id, {');
+    expect(start).toBeGreaterThan(0);
+    expect(agentDialog.slice(start, agentDialog.indexOf('});', start))).toContain('clear: forgetEndedTasks, select: addSession,');
+    // Only this session's running tasks block it: the followed ones of other sessions do not.
+    expect(agentDialog).toContain('() => trackedTasks.filter((task) => task.sessionId === activeSessionId && !task.notFound),');
+    expect(agentDialog).toContain('running: isStreaming || preparing || uploading || sessionTasks.some((task) => !task.terminal),');
+    expect(agentDialog).toContain('if (!sessionId || branchBusyRef.current || branchReasonKey) return;');
+  });
+});

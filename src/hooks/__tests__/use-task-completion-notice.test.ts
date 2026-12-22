@@ -3,6 +3,8 @@ import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 
 import defaultCatalog from '../../../internal/catalog/default_catalog.json';
 import { requestPermissionFromGesture } from '@/lib/workspace/completion-notice';
+import { useChatStore, type ChatSession } from '@/store/chat-store';
+import { useStudioStore } from '@/store/studio-store';
 import { useWorkspaceStore } from '@/store/workspace-store';
 
 const application = defaultCatalog.application as unknown as { content: { messages: Record<string, string> }; capabilities: unknown[]; runtime: { frontend: { percentage_multiplier: number; toaster: { duration_milliseconds: number } } } };
@@ -24,7 +26,10 @@ const englishApplication = {
 
 const schemaState = vi.hoisted(() => ({ current: null as unknown }));
 const toastError = vi.hoisted(() => vi.fn());
-vi.mock('sonner', () => ({ toast: { error: toastError, success: vi.fn() } }));
+const shownToasts = vi.hoisted(() => ({ current: [] as Array<{ id: string }> }));
+const getSession = vi.hoisted(() => vi.fn());
+vi.mock('sonner', () => ({ toast: { error: toastError, success: vi.fn(), getToasts: () => shownToasts.current } }));
+vi.mock('@/lib/chat/browser-client', () => ({ createChatBrowserClient: () => ({ getSession }) }));
 vi.mock('@/components/product-schema-provider', () => ({
   useProductSchema: () => ({
     schema: schemaState.current,
@@ -44,9 +49,11 @@ class FakeNotification {
   static permission: NotificationPermission = 'granted';
   static requested = 0;
   static created: Array<{ title: string; options: NotificationOptions }> = [];
+  static instances: FakeNotification[] = [];
   static requestPermission() { FakeNotification.requested += 1; return Promise.resolve(FakeNotification.permission); }
   onclick: (() => void) | null = null;
-  constructor(title: string, options: NotificationOptions) { FakeNotification.created.push({ title, options }); }
+  onclose: (() => void) | null = null;
+  constructor(title: string, options: NotificationOptions) { FakeNotification.created.push({ title, options }); FakeNotification.instances.push(this); }
   close() {}
 }
 
@@ -69,7 +76,7 @@ function install(desktop: boolean) {
   vi.stubGlobal('Notification', FakeNotification);
 }
 
-const register = (taskId: string) => useWorkspaceStore.getState().registerTask({ taskId, sessionId: 's1', capability: 'text-to-image', prompt: `prompt ${taskId}`, progressMaximum: 100 });
+const register = (taskId: string, sessionId = 's1') => useWorkspaceStore.getState().registerTask({ taskId, sessionId, capability: 'text-to-image', prompt: `prompt ${taskId}`, progressMaximum: 100 });
 const finish = (taskId: string, outcome: 'done' | 'failed') => useWorkspaceStore.setState((state) => ({
   trackedTasks: state.trackedTasks.map((task) => task.taskId !== taskId ? task : {
     ...task, terminal: true,
@@ -78,12 +85,19 @@ const finish = (taskId: string, outcome: 'done' | 'failed') => useWorkspaceStore
   }),
 }));
 
+const chat = (id: string, title: string): ChatSession => ({ id, title, createdAt: '2026-12-22T00:00:00Z', updatedAt: '2026-12-22T00:00:00Z' });
+const settle = () => new Promise((resolve) => setTimeout(resolve, 0));
+
 beforeEach(() => {
   schemaState.current = application;
-  toastError.mockClear();
-  FakeNotification.permission = 'granted'; FakeNotification.requested = 0; FakeNotification.created = [];
+  toastError.mockReset();
+  FakeNotification.permission = 'granted'; FakeNotification.requested = 0; FakeNotification.created = []; FakeNotification.instances = [];
   storage.clear(); listeners.clear(); doc.title = '画板'; doc.visibilityState = 'hidden';
   useWorkspaceStore.setState({ trackedTasks: [] });
+  getSession.mockReset();
+  shownToasts.current = [];
+  useChatStore.setState({ sessions: [chat('s1', '当前'), chat('s2', '木箱')], activeSessionId: 's1' });
+  useStudioStore.getState().setTaskDrawerOpen(false);
 });
 afterEach(() => { cleanup?.(); cleanup = undefined; vi.unstubAllGlobals(); });
 
@@ -197,6 +211,116 @@ describe('task completion notice', () => {
     useWorkspaceStore.setState({ trackedTasks: [{ taskId: 'old', terminal: true, failure: null, downloadables: [], notFound: false, prompt: '', capability: 'text-to-image' } as never] });
     useTaskCompletionNotice();
     expect(FakeNotification.requested).toBe(0);
+  });
+});
+
+describe('a task of another session (#1205)', () => {
+  const messages = application.content.messages;
+  const useFailedTaskInView = (sessionId: string) => {
+    install(true);
+    doc.visibilityState = 'visible';
+    useTaskCompletionNotice();
+    register('t1', sessionId);
+    finish('t1', 'failed');
+  };
+
+  it('names the session in the failure toast, and its button opens that session with its task list', () => {
+    useFailedTaskInView('s2');
+    register('running', 's1');
+    expect(toastError).toHaveBeenCalledTimes(1);
+    const [title, options] = toastError.mock.calls[0];
+    expect(title).toBe('会话“木箱”里的任务失败');
+    expect(options).toMatchObject({ id: 'task-failed-t1', description: 'prompt t1 · x', closeButton: true });
+    expect(options.action.label).toBe(messages['ui.workspace.notice.open_session']);
+    expect(getSession).not.toHaveBeenCalled();
+
+    options.action.onClick();
+    expect(useChatStore.getState().activeSessionId).toBe('s2');
+    expect(useStudioStore.getState().taskDrawerOpen).toBe(true);
+    // The menu's own switch: ended tasks are read again for the opened session, running ones stay followed.
+    expect(useWorkspaceStore.getState().trackedTasks.map((task) => task.taskId)).toEqual(['running']);
+  });
+
+  it('leaves the notice of the shown session as it was', () => {
+    useFailedTaskInView('s1');
+    const [title, options] = toastError.mock.calls[0];
+    expect(title).toBe(messages['ui.workspace.notice.failed']);
+    expect(options.action.label).toBe(messages['ui.workspace.tasks.open']);
+    options.action.onClick();
+    expect(useChatStore.getState().activeSessionId).toBe('s1');
+    expect(useStudioStore.getState().taskDrawerOpen).toBe(true);
+    expect(getSession).not.toHaveBeenCalled();
+  });
+
+  it('says "another session" at once when the name is not at hand, and fills it in from one read', async () => {
+    getSession.mockResolvedValue(chat('old', '旧会话'));
+    toastError.mockImplementation((_title: string, options: { id: string }) => { shownToasts.current = [{ id: options.id }]; });
+    useFailedTaskInView('old');
+    expect(toastError.mock.calls.map((call) => call[0])).toEqual(['另一个会话里的任务失败']);
+    await settle();
+    expect(toastError.mock.calls.map((call) => call[0])).toEqual(['另一个会话里的任务失败', '会话“旧会话”里的任务失败']);
+    expect(toastError.mock.calls[1][1].id).toBe('task-failed-t1');
+    expect(getSession).toHaveBeenCalledTimes(1);
+  });
+
+  it('does not bring back a toast closed before the name arrived', async () => {
+    getSession.mockResolvedValue(chat('old', '旧会话'));
+    useFailedTaskInView('old');
+    await settle();
+    expect(toastError).toHaveBeenCalledTimes(1);
+  });
+
+  it('keeps the neutral words when the read fails, and says so when the session cannot be opened', async () => {
+    getSession.mockRejectedValue(new Error('offline'));
+    toastError.mockImplementation((_title: string, options?: { id: string }) => { if (options) shownToasts.current = [{ id: options.id }]; });
+    useFailedTaskInView('old');
+    await settle();
+    expect(toastError.mock.calls.map((call) => call[0])).toEqual(['另一个会话里的任务失败']);
+    toastError.mock.calls[0][1].action.onClick();
+    await settle();
+    expect(useChatStore.getState().activeSessionId).toBe('s1');
+    expect(useStudioStore.getState().taskDrawerOpen).toBe(false);
+    expect(toastError.mock.lastCall?.[0]).toBe(messages['ui.workspace.notice.open_session_failed']);
+  });
+
+  it('reads a session that is not loaded when its button is pressed, unless the person has moved on meanwhile', async () => {
+    getSession.mockResolvedValue(chat('old', '旧会话'));
+    useFailedTaskInView('old');
+    const open = toastError.mock.calls[0][1].action.onClick;
+    await settle();
+    open();
+    useChatStore.getState().setActiveSession('s2');
+    await settle();
+    expect(useChatStore.getState().activeSessionId).toBe('s2');
+    open();
+    await settle();
+    expect(useChatStore.getState().activeSessionId).toBe('old');
+    expect(useStudioStore.getState().taskDrawerOpen).toBe(true);
+  });
+
+  it('names the session in the browser notification, for a success and a failure', () => {
+    install(true);
+    useTaskCompletionNotice();
+    register('t1', 's2'); finish('t1', 'done');
+    register('t2', 's2'); finish('t2', 'failed');
+    expect(FakeNotification.created.map((item) => item.title)).toEqual(['会话“木箱”里的任务已完成', '会话“木箱”里的任务失败']);
+    // Pressing it only brings the page back, as for every other task.
+    FakeNotification.instances[0].onclick?.();
+    expect(useChatStore.getState().activeSessionId).toBe('s1');
+  });
+
+  it('replaces the neutral notification once the name is read, but not after it was closed', async () => {
+    getSession.mockResolvedValue(chat('old', '旧会话'));
+    install(true);
+    useTaskCompletionNotice();
+    register('t1', 'old'); finish('t1', 'done');
+    await settle();
+    expect(FakeNotification.created.map((item) => item.title)).toEqual(['另一个会话里的任务已完成', '会话“旧会话”里的任务已完成']);
+    expect(FakeNotification.created[1].options.tag).toBe(FakeNotification.created[0].options.tag);
+    register('t2', 'old'); finish('t2', 'done');
+    FakeNotification.instances[2].onclose?.();
+    await settle();
+    expect(FakeNotification.created).toHaveLength(3);
   });
 });
 
