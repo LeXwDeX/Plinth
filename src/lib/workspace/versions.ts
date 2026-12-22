@@ -204,6 +204,8 @@ export function buildVersionTiles({ schema, graph, tracked, sessionId, threeView
   const byTask = new Map<string, string>();
   const byCapture = new Map<string, string>();
   const fileTaskParents = new Map<string, VersionParent[]>();
+  /** What the views still at work are made from (#1214), by task: their group's tile shows it. */
+  const viewInputs = new Map<string, LineageInput[]>();
 
   if (graph) {
     const groups = new Map(graph.groups.map((group) => [group.id, group]));
@@ -225,7 +227,10 @@ export function buildVersionTiles({ schema, graph, tracked, sessionId, threeView
       if (outcome === 'canceled') continue;
       const status: VersionStatus = outcome === 'failure' ? 'failed' : outcome === 'success' ? 'ready' : outcome === 'running' ? 'running' : 'pending';
       // A view at work shows on its group's tile (addThreeViewTiles); the chain lists it as soon as it runs (#1214).
-      if ((status === 'running' || status === 'pending') && node.taskId && viewTasks.has(node.taskId)) continue;
+      if ((status === 'running' || status === 'pending') && node.taskId && viewTasks.has(node.taskId)) {
+        if (node.inputs) viewInputs.set(node.taskId, node.inputs);
+        continue;
+      }
       const origin: VersionOrigin = node.kind === 'capture' ? 'capture' : node.kind === 'upload' ? 'upload' : 'task';
       const group = status === 'ready' && origin === 'task' && node.group ? groups.get(node.group) : undefined;
       const assets = node.assets.filter((asset) => asset.kind === domain || (domain === 'model' && asset.kind === 'splat'));
@@ -316,7 +321,7 @@ export function buildVersionTiles({ schema, graph, tracked, sessionId, threeView
     }
   }
 
-  addThreeViewTiles({ tiles, byKey, byTask, groups: threeViews ?? [] });
+  addThreeViewTiles({ tiles, byKey, byTask, groups: threeViews ?? [], viewInputs });
   addMergedTiles({ tiles, byKey, byTask, byCapture, merged: merged ?? [], label: schemaText(schema, 'ui.studio.merge.label') });
 
   // Tasks still in flight or failed live only in the tracker: the lineage
@@ -440,11 +445,12 @@ function addMergedTiles({ tiles, byKey, byTask, byCapture, merged, label }: {
   }
 }
 
-function addThreeViewTiles({ tiles, byKey, byTask, groups }: {
+function addThreeViewTiles({ tiles, byKey, byTask, groups, viewInputs }: {
   tiles: VersionTile[];
   byKey: Map<string, VersionTile>;
   byTask: Map<string, string>;
   groups: readonly ThreeViewGroup[];
+  viewInputs: ReadonlyMap<string, LineageInput[]>;
 }): void {
   for (const group of groups) {
     const key = `g:${group.runId}`;
@@ -475,6 +481,10 @@ function addThreeViewTiles({ tiles, byKey, byTask, groups }: {
       taskId: slot.taskId, assetId: slot.outputAssetId,
     }));
     tile.requestedViews = group.requestedViews;
+    // The group's own views are not its input, whether they are finished or still at work.
+    const own = new Set([...tile.taskIds, ...group.slots.map((slot) => slot.taskId)].filter(Boolean));
+    const working = group.slots.flatMap((slot) => viewInputs.get(slot.taskId) ?? []).filter((input) => !own.has(input.taskId));
+    if (working.length > 0) tile.inputs = uniqueInputs([...(tile.inputs ?? []), ...working]);
     for (const slot of group.slots) if (slot.taskId) byTask.set(slot.taskId, key);
   }
 }

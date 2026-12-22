@@ -416,7 +416,7 @@ Chat Agent 通过两个付费工具和一个读取工具处理本会话（分支
 **步骤用到的图（#1214）。** 自动批准方式没有批准卡，结果卡、版本条与详情由版本链的节点 `inputs` 说明每一步用了哪张图，进行中的步骤（分页读取）同样有。
 
 - **画板事实在提交时冻结。** 参考解析到 `@canvasN` 图层原图，或画布轮的画板快照时，`chat.BoardAssets` 把它们对应的资产 ID 写进 `PrepareInputCommand.BoardAssets`，存于 `PreparedInput.BoardAssets`（`payload_json` 里的 `board_assets`，没有迁移）。它只是证据：不进 `InputHash`，不影响授权与执行。
-- **沿用。** 重试与再次生成照抄冻结输入里的值；三视图在运行创建时把 `SourceFromBoard` 冻结到使用原图的步骤（`skillrun.StepSpec`，不带标记的运行其 recipe 哈希不变）。
+- **沿用。** 重试与再次生成照抄冻结输入里的值；重新取回（#295）没有自己的授权，读原任务的值；三视图在运行创建时把 `SourceFromBoard` 冻结到使用原图的步骤（`skillrun.StepSpec`，不带标记的运行其 recipe 哈希不变）。
 - **读取。** `generation.BoardAssetsReader` 经已绑定的执行授权按 owner 读回；没有该字段的旧记录只是没有标记，不推断。`chat` 与前端都不从当轮句柄或画布现状反推。
 - **投影。** 节点 `inputs[]` 为 `{asset_id, task_id?, source, from_board?, url}`：`source` 取 `task`、`upload`、`capture`、`crop`、`unknown`，与连线同一次解析（`internal/lineage/inputs.go`）；内核为上限缩放的副本回指原图。蒙版与模型文件不列；他人资产与其他会话的任务不命名；`url` 只用平台鉴权路由。
 - **前端。** `src/lib/workspace/step-inputs.ts` 只负责排序、去重与措辞，三处共用 `src/components/studio/step-inputs.tsx`；对话卡片经 `StepInputsContext` 取对话列已读的版本链，不各自读取。句柄只取对话附件里的持久句柄。上传节点的每次使用都来自画板时，版本名写「画板图层」，不写「上传」。

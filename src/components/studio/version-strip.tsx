@@ -569,8 +569,8 @@ const Connector = memo(function Connector({ column, previous, parentTile }: { co
           </HintTooltip>
         );
       })}
-      {/* A board layer is already named by the picture below. */}
-      {parent.known && !adjacent && parentLabel && !parentTile?.fromBoard ? <span className="max-w-9 truncate text-[9px] leading-3 text-muted-foreground" data-testid="version-link-source">{parentLabel}</span> : null}
+      {/* A board layer is already named by the picture below, when there is one (a crop lists none). */}
+      {parent.known && !adjacent && parentLabel && !(parentTile?.fromBoard && inputs.length > 0) ? <span className="max-w-9 truncate text-[9px] leading-3 text-muted-foreground" data-testid="version-link-source">{parentLabel}</span> : null}
       <StripInputs inputs={inputs} />
     </li>
   );

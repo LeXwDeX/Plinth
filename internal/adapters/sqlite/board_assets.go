@@ -15,7 +15,9 @@ const boardAssetsBatch = 200
 
 // BoardAssets reads, for owner's listed Tasks, the board assets recorded on
 // the prepared input each was admitted from (#1214). The grant that admitted a
-// Task binds the two; both rows are filtered by the owner.
+// Task binds the two; both rows are filtered by the owner. A refetch (#295) has
+// no grant of its own and copies its source Task's input, so it answers what
+// the source's prepared input recorded.
 func (r *Repository) BoardAssets(ctx context.Context, owner generation.OwnerID, ids []generation.TaskID) (map[generation.TaskID][]generation.AssetID, error) {
 	result := map[generation.TaskID][]generation.AssetID{}
 	if owner == "" {
@@ -27,8 +29,10 @@ func (r *Repository) BoardAssets(ctx context.Context, owner generation.OwnerID, 
 		for _, id := range batch {
 			args = append(args, id)
 		}
-		if err := r.boardAssetsOf(ctx, args, len(batch), result); err != nil {
-			return nil, err
+		for _, query := range []string{boardAssetsSQL(len(batch)), refetchBoardAssetsSQL(len(batch))} {
+			if err := r.boardAssetsOf(ctx, query, args, result); err != nil {
+				return nil, err
+			}
 		}
 	}
 	return result, nil
@@ -46,8 +50,20 @@ func boardAssetsSQL(count int) string {
 		AND json_type(prepared.payload_json, '$.board_assets') = 'array'`
 }
 
-func (r *Repository) boardAssetsOf(ctx context.Context, args []any, count int, result map[generation.TaskID][]generation.AssetID) error {
-	rows, err := r.db.QueryContext(ctx, boardAssetsSQL(count), args...)
+// refetchBoardAssetsSQL is the same read for the listed Tasks that are a
+// refetch, through the grant of the Task each one reads again.
+func refetchBoardAssetsSQL(count int) string {
+	return `SELECT refetch.task_id, json_extract(prepared.payload_json, '$.board_assets')
+		FROM generation_upstream_refetches refetch
+		JOIN execution_grants grants ON grants.task_id = refetch.source_task_id AND +grants.owner_id = refetch.owner_id
+		JOIN generation_prepared_inputs prepared ON prepared.id = grants.prepared_input_id
+		WHERE +refetch.owner_id = ? AND prepared.owner_id = ? AND grants.status = 'bound'
+		AND refetch.task_id IN (` + queryPlaceholders(count) + `)
+		AND json_type(prepared.payload_json, '$.board_assets') = 'array'`
+}
+
+func (r *Repository) boardAssetsOf(ctx context.Context, query string, args []any, result map[generation.TaskID][]generation.AssetID) error {
+	rows, err := r.db.QueryContext(ctx, query, args...)
 	if err != nil {
 		return fmt.Errorf("read board assets: %w", err)
 	}

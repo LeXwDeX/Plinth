@@ -95,9 +95,11 @@ func (b *builder) stepInput(reference reference, edge Edge, inputs map[generatio
 	if record, ok := b.captureBy[origin]; ok {
 		return Input{AssetID: record.ScreenshotAssetID, Source: InputCapture}, true
 	}
-	// Only an asset loaded for this owner is ever named.
+	// Only an input asset loaded for this owner is ever named. A result of a
+	// task that is not in the session has a TaskID: it is not listed, and the
+	// input asset route could not open it.
 	asset, ok := inputs[generation.AssetID(origin)]
-	if !ok || !strings.HasPrefix(strings.ToLower(asset.MediaType), "image/") {
+	if !ok || asset.TaskID != "" || !strings.HasPrefix(strings.ToLower(asset.MediaType), "image/") {
 		return Input{}, false
 	}
 	source := InputUnknown

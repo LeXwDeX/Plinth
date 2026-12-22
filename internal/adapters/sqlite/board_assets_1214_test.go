@@ -60,6 +60,15 @@ func TestBoardAssetsSurviveARestartAndStayWithTheirOwner1214(t *testing.T) {
 			t.Fatal(err)
 		}
 	}
+	// A refetch (#295) copies its source's input and has no grant of its own.
+	if _, err := repo.db.ExecContext(ctx, `INSERT INTO generation_tasks(id,owner_id,session_id,capability,offering_json,input_json,request_hash,state,version,created_at,updated_at) VALUES (?,?,?,?,?,?,?,?,?,?,?)`,
+		"mdl-refetch", "owner-a", "session-a", "image-to-3d", string(offering), `{"image":"layer-1"}`, "h-mdl-refetch", "RUNNING", 1, stamp, stamp); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := repo.db.ExecContext(ctx, `INSERT INTO generation_upstream_refetches(task_id,owner_id,session_id,source_task_id,source_attempt_id,ordinal,requested_by,created_at) VALUES (?,?,?,?,?,?,?,?)`,
+		"mdl-refetch", "owner-a", "session-a", "mdl-board", "att-mdl-board", 1, "user", stamp); err != nil {
+		t.Fatal(err)
+	}
 	if err := repo.Close(); err != nil {
 		t.Fatal(err)
 	}
@@ -67,8 +76,8 @@ func TestBoardAssetsSurviveARestartAndStayWithTheirOwner1214(t *testing.T) {
 		t.Fatal(err)
 	}
 	t.Cleanup(func() { _ = repo.Close() })
-	ids := []generation.TaskID{"mdl-board", "mdl-old", "missing"}
-	if got, err := repo.BoardAssets(ctx, "owner-a", ids); err != nil || !reflect.DeepEqual(got, map[generation.TaskID][]generation.AssetID{"mdl-board": {"layer-1"}}) {
+	ids := []generation.TaskID{"mdl-board", "mdl-old", "mdl-refetch", "missing"}
+	if got, err := repo.BoardAssets(ctx, "owner-a", ids); err != nil || !reflect.DeepEqual(got, map[generation.TaskID][]generation.AssetID{"mdl-board": {"layer-1"}, "mdl-refetch": {"layer-1"}}) {
 		t.Fatalf("board assets = %v err=%v", got, err)
 	}
 	if got, err := repo.BoardAssets(ctx, "owner-b", ids); err != nil || len(got) != 0 {
@@ -89,8 +98,9 @@ func TestBoardAssetsSurviveARestartAndStayWithTheirOwner1214(t *testing.T) {
 		}
 	}
 	want := map[string][]lineage.Input{
-		"mdl-board": {{AssetID: "layer-1", Source: lineage.InputUpload, Board: true}},
-		"mdl-old":   {{AssetID: "layer-1", Source: lineage.InputUpload}},
+		"mdl-board":   {{AssetID: "layer-1", Source: lineage.InputUpload, Board: true}},
+		"mdl-old":     {{AssetID: "layer-1", Source: lineage.InputUpload}},
+		"mdl-refetch": {{AssetID: "layer-1", Source: lineage.InputUpload, Board: true}},
 	}
 	if !reflect.DeepEqual(got, want) {
 		t.Fatalf("inputs = %+v, want %+v", got, want)
@@ -111,25 +121,27 @@ func TestBoardAssetsReadStartsFromTheListedTasks1214(t *testing.T) {
 		for range count {
 			args = append(args, "task")
 		}
-		rows, err := repo.db.Query("EXPLAIN QUERY PLAN "+boardAssetsSQL(count), args...)
-		if err != nil {
-			t.Fatal(err)
-		}
-		defer rows.Close()
-		var plan []string
-		for rows.Next() {
-			var id, parent, unused int
-			var detail string
-			if err := rows.Scan(&id, &parent, &unused, &detail); err != nil {
+		for first, query := range map[string]string{"grants": boardAssetsSQL(count), "refetch": refetchBoardAssetsSQL(count)} {
+			rows, err := repo.db.Query("EXPLAIN QUERY PLAN "+query, args...)
+			if err != nil {
 				t.Fatal(err)
 			}
-			plan = append(plan, detail)
-		}
-		if err := rows.Err(); err != nil {
-			t.Fatal(err)
-		}
-		if len(plan) == 0 || !strings.HasPrefix(plan[0], "SEARCH grants") || !strings.Contains(plan[0], "(task_id=?)") {
-			t.Fatalf("%d tasks: the read does not start from task_id:\n%s", count, strings.Join(plan, "\n"))
+			defer rows.Close()
+			var plan []string
+			for rows.Next() {
+				var id, parent, unused int
+				var detail string
+				if err := rows.Scan(&id, &parent, &unused, &detail); err != nil {
+					t.Fatal(err)
+				}
+				plan = append(plan, detail)
+			}
+			if err := rows.Err(); err != nil {
+				t.Fatal(err)
+			}
+			if len(plan) == 0 || !strings.HasPrefix(plan[0], "SEARCH "+first) || !strings.Contains(plan[0], "(task_id=?)") {
+				t.Fatalf("%d tasks: the read does not start from task_id:\n%s", count, strings.Join(plan, "\n"))
+			}
 		}
 	}
 }

@@ -119,6 +119,9 @@ func TestStepInputKeepsTheBoardMarkThroughAFittedCopy1214(t *testing.T) {
 func TestStepInputsWithoutAFactOrAnOwnedAsset1214(t *testing.T) {
 	foreign := upload("theirs", "h-theirs")
 	foreign.OwnerID = "owner-b"
+	// A result of a task of another session of the same owner.
+	elsewhere := generation.InputAsset{ID: "other-a", OwnerID: "owner-a", MediaType: "image/png", SHA256: "h-other",
+		Role: "image", TaskID: "other-task", SessionID: "session-2"}
 	graph := pageOf(t, service(t, []generation.Task{
 		task("img-1", 0, imageOffering, input(t, map[string]any{}), imageAsset("img-1-a", "same")),
 		task("img-2", 1, imageOffering, input(t, map[string]any{}), imageAsset("img-2-a", "same")),
@@ -126,9 +129,10 @@ func TestStepInputsWithoutAFactOrAnOwnedAsset1214(t *testing.T) {
 		task("mdl-foreign", 3, modelOffering, input(t, map[string]any{"image": "theirs"}), modelAsset("mdl-foreign-a", "h2")),
 		task("mdl-copy", 4, modelOffering, input(t, map[string]any{"image": "copy"}), modelAsset("mdl-copy-a", "h3")),
 		task("tex", 5, processOffering, input(t, map[string]any{"source_task": "mdl-old"}), modelAsset("tex-a", "h4")),
-	}, nil, fakeInputs{"up-1": upload("up-1", "h-up"), "theirs": foreign, "copy": upload("copy", "same")}))
+		task("mdl-elsewhere", 6, modelOffering, input(t, map[string]any{"image": "other-a"}), modelAsset("mdl-elsewhere-a", "h5")),
+	}, nil, fakeInputs{"other-a": elsewhere, "up-1": upload("up-1", "h-up"), "theirs": foreign, "copy": upload("copy", "same")}))
 	for id, want := range map[string][]Input{
-		"mdl-old": {{AssetID: "up-1", Source: InputUpload}}, "mdl-foreign": nil,
+		"mdl-old": {{AssetID: "up-1", Source: InputUpload}}, "mdl-foreign": nil, "mdl-elsewhere": nil,
 		"mdl-copy": {{AssetID: "copy", Source: InputTask}}, "tex": nil,
 	} {
 		if got := inputsOf(t, graph, id); !reflect.DeepEqual(got, want) {
