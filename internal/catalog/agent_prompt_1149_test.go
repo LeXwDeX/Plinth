@@ -1,6 +1,7 @@
 package catalog_test
 
 import (
+	"encoding/json"
 	"regexp"
 	"strings"
 	"testing"
@@ -111,6 +112,81 @@ func TestShipped2DPartsCraftBriefIsDomainFreeAndNamesRealServices_1149(t *testin
 		offering, ok := product.Get(schemacontract.OfferingID(id))
 		if !ok || !offering.Enabled {
 			t.Errorf("the craft brief relies on %s, found=%v enabled=%v", id, ok, offering.Enabled)
+		}
+	}
+}
+
+// #1202: with the default chat model the rule in the ask_choice description
+// alone was missed in 4 of 10 samples: three went straight to refine_image and
+// submitted 9 to 18 paid tasks. The tool the model reaches for now points at
+// the card before anything else, and the parts3d option names its step.
+func TestToolsPointAtThePartsCardBeforeTheyRun_1202(t *testing.T) {
+	product, err := catalog.LoadDefault()
+	if err != nil {
+		t.Fatal(err)
+	}
+	app := product.Application()
+	descriptions := map[string]string{}
+	for _, tool := range app.Chat.Tools {
+		descriptions[tool.Name] = tool.Description
+	}
+	parameters := ""
+	for _, tool := range app.Chat.AgentTools {
+		descriptions[tool.Name] = tool.Description
+		if tool.Name == "ask_choice" {
+			encoded, err := json.Marshal(tool.Parameters)
+			if err != nil {
+				t.Fatal(err)
+			}
+			parameters = string(encoded)
+		}
+	}
+	if !strings.Contains(parameters, `The parts3d option always carries {\"tool\": \"create_model_3d_from_image\", \"capability\": \"image-to-3d\"}`) {
+		t.Error("the step parameter of ask_choice does not name the parts3d step")
+	}
+	// The server refuses a card whose step names a free tool, and parts2d runs nothing paid.
+	for _, want := range []string{"Required on every option that runs a paid generation or processing step",
+		"the parts2d option carries no step", "a free tool such as crop_image_regions included",
+		"Omit it too for create_three_view, plan_model_processing and analyze_model", "only a clear_operation action brings back",
+		// The answer turn's scope goes by the tool's PAID_TASK effect, not by its price.
+		"remove_background, convert_model_format and process_model are not such free tools: name them even when the step costs 0 credits"} {
+		if !strings.Contains(parameters, want) {
+			t.Errorf("the step parameter of ask_choice lacks %q", want)
+		}
+	}
+	refine := descriptions["refine_image"]
+	check := strings.Index(refine, "do not call this tool in that reply")
+	if check < 0 || check > strings.Index(refine, "The model comes from") {
+		t.Error("refine_image does not state the parts check before its other rules")
+	}
+	for _, want := range []string{"has not said 2D or 3D", "ask_choice with the parts2d and parts3d options",
+		"Draw the parts only after they pick 2D, or when they already said 2D, layers or transparent",
+		// A 2D-only turn, a scene picture or a multi-panel sheet never gets the card.
+		"or when one of those listed cases applies"} {
+		if !strings.Contains(refine, want) {
+			t.Errorf("refine_image lacks %q", want)
+		}
+	}
+	for _, want := range []string{"open the ask_choice card first and inspect after they pick",
+		"in the cases the ask_choice description lists that never ask, inspect right away"} {
+		if !strings.Contains(descriptions["inspect_image"], want) {
+			t.Errorf("inspect_image lacks %q", want)
+		}
+	}
+	// #753: the board check stands before the other rules of the paid 3D step.
+	model := descriptions["create_model_3d_from_image"]
+	board := strings.Index(model, "call view_canvas once before this tool")
+	if board < 0 || board > strings.Index(model, "Without references") {
+		t.Error("create_model_3d_from_image does not state the board check first")
+	}
+	// A named picture is not replaced by a newer board layer, as view_canvas says.
+	// A bare "this one" names nothing, the wording of the canvas_layers context line: that is the #753 case.
+	for _, want := range []string{"the person has not said which picture to use", `only "this one" or "it" does not say`,
+		// A description of a board picture still needs the look: only view_canvas gives its handle.
+		"a clear description of a picture of the conversation", "a description of a picture on the board does not",
+		"even when the conversation already has a picture"} {
+		if !strings.Contains(model, want) {
+			t.Errorf("create_model_3d_from_image lacks %q", want)
 		}
 	}
 }
