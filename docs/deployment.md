@@ -573,6 +573,13 @@ python3 scripts/release-env.py smoke <环境> -- bash scripts/smoke/smoke-l1-age
 
 **升级说明：三视图重做上限与用户取消的失败说明（#1242）。** 没有数据库迁移。`chat.three_view.messages.consistency_redraw` 已退役：自定义 `CATALOG_FILE` 留着它照常启动（严格解码前剥离）。`consistency` 新增可选 `subject_size_views`（自带 Catalog 写 `["back"]`），不声明即不比；声明的视角须是 recipe 第一个视图以外、互不相同的视图且 `max_subject_ratio_delta` 大于 0，否则校验失败、拒绝启动。新增消息 `failure.reason.canceled_by_user`（无占位符，中文与各 bundle 要么都补要么都不补；不补时用户取消仍显示「上游拒绝或取消了任务」）。回滚到旧镜像时同时换回升级前的自定义 Catalog（旧镜像不认识 `subject_size_views`）。
 
+**升级说明：Skill 推荐尺寸可以为空（#1099、#1089）。** 没有数据库迁移，已保存的尺寸不变；自定义 `CATALOG_FILE` 可照旧。**保留数据回滚到旧镜像前必须先检查：** 管理页新建的共享 Skill 默认不带尺寸，旧镜像会判当前 Agent 配置无效、拒绝启动。
+
+- 回滚前在新版上 `GET /api/admin/agent-configuration`，看 `configuration.skills` 有没有 `recommended_size` 为空的。
+- 有就给它们填上 Schema 支持的尺寸（如 `2048x2048`），连同 `expected_revision`（取响应的 `revision`）`POST` 到同路径的 `/publish`；或在管理页删掉这些 Skill 后发布。只看最新一版，历史版本不影响启动。
+- 个人 Skill 不影响启动和对话，但没有尺寸的在旧版上改不了（400），再次升级后恢复。
+- 同时换回升级前的自定义 Catalog：旧镜像不接受空的 `chat.skills.creation.recommended_size`。
+
 ## 7. 冒烟失败后的手工回滚
 
 自动回滚只覆盖发布脚本内的失败。冒烟失败且已有前一版本时（首次 bootstrap 版本没有前一版本，只能停止服务并保留现场）：
