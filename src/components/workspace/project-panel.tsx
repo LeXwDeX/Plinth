@@ -472,7 +472,7 @@ export function ProjectPanel({ sessionId }: { sessionId: string | null }) {
                       reference={{ handle: picture.handle, url: picture.url, assetId: picture.reference.asset_id ?? picture.reference.input_asset_id, taskId: picture.reference.task_id }}
                       testId="project-picture-handle"
                       wrapperClassName="min-w-0"
-                      className="truncate font-mono text-[11px] text-muted-foreground hover:text-foreground"
+                      className="truncate px-0 font-mono text-[11px] text-muted-foreground hover:text-foreground"
                     />
                   ) : null}
                   <HintTooltip name={text('promote')} className="ml-auto shrink-0">
