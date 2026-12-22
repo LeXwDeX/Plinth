@@ -196,7 +196,7 @@ func (r *AssetListRunRepository) RunsByStatus(ctx context.Context, status string
 	}
 	rows, err := r.db.QueryContext(ctx, `
 		SELECT `+assetListRunColumns+` FROM asset_list_runs
-		WHERE status = ? ORDER BY created_at, id`, status)
+		WHERE status = ? ORDER BY rtrim(created_at, 'Z'), id`, status)
 	if err != nil {
 		return nil, fmt.Errorf("list asset list runs: %w", err)
 	}
@@ -224,7 +224,7 @@ func (r *AssetListRunRepository) ConfirmedListsWithoutRun(ctx context.Context, l
 		SELECT l.owner_id, l.project_id, l.id FROM asset_lists l
 		WHERE l.status = ? AND NOT EXISTS (
 			SELECT 1 FROM asset_list_runs r WHERE r.list_id = l.id)
-		ORDER BY l.updated_at, l.id LIMIT ?`, assetlist.StatusConfirmed, limit)
+		ORDER BY rtrim(l.updated_at, 'Z'), l.id LIMIT ?`, assetlist.StatusConfirmed, limit)
 	if err != nil {
 		return nil, fmt.Errorf("list confirmed asset lists without a run: %w", err)
 	}
