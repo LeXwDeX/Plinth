@@ -120,7 +120,7 @@ export function StripInputs({ inputs }: { inputs: readonly LineageInput[] }) {
         className="flex w-full min-w-0 flex-col items-center gap-0.5 rounded-sm text-[9px] leading-3 text-muted-foreground hover:text-foreground focus-visible:outline-2 focus-visible:outline-ring">
         <span className="flex items-center gap-0.5">
           {shown.map(({ input, src }) => (
-            <InputThumbnail key={`${input.taskId}/${input.assetId}`} testId="version-input-thumb" src={src} alt="" className="size-6 border border-border" />
+            <InputThumbnail key={`${input.taskId}/${input.assetId}`} testId="version-input-thumb" src={src} alt={''} className="size-6 border border-border" />
           ))}
           {hidden > 0 ? <span className="tabular-nums" data-testid="version-inputs-more">+{hidden}</span> : null}
         </span>
