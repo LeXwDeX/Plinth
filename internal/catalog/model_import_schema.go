@@ -31,11 +31,23 @@ type ModelImportProfile struct {
 	AssetType string `json:"asset_type"`
 	// PurposeParameter and Purpose name the query parameter and value that
 	// select this path on the native upload route.
-	PurposeParameter string              `json:"purpose_parameter"`
-	Purpose          string              `json:"purpose"`
-	MaxBytes         int64               `json:"max_bytes"`
-	Formats          []ModelImportFormat `json:"formats"`
+	PurposeParameter string `json:"purpose_parameter"`
+	Purpose          string `json:"purpose"`
+	MaxBytes         int64  `json:"max_bytes"`
+	// AvailabilityRecheckMilliseconds is how often the page reads whether the
+	// import can run again while it is known that it cannot (#1203).
+	AvailabilityRecheckMilliseconds int                 `json:"availability_recheck_milliseconds"`
+	Formats                         []ModelImportFormat `json:"formats"`
 }
+
+// The bounds of availability_recheck_milliseconds (#1203): a shorter wait turns
+// an unavailable import into a stream of requests from every open tab, and one
+// over an hour (or past the browser's timer range, which fires at once) no
+// longer brings the import back by itself.
+const (
+	minImportRecheckMilliseconds = 5_000
+	maxImportRecheckMilliseconds = 3_600_000
+)
 
 var importIdentifier = regexp.MustCompile(`^[a-z][a-z0-9_]{0,31}$`)
 
@@ -72,6 +84,9 @@ func validateModelImportProfile(runtime InputAssetRuntimeSchema) error {
 	}
 	if profile.MaxBytes <= 0 {
 		return fmt.Errorf("model_import.max_bytes must be positive")
+	}
+	if recheck := profile.AvailabilityRecheckMilliseconds; recheck < minImportRecheckMilliseconds || recheck > maxImportRecheckMilliseconds {
+		return fmt.Errorf("model_import.availability_recheck_milliseconds must be between %d and %d, got %d", minImportRecheckMilliseconds, maxImportRecheckMilliseconds, recheck)
 	}
 	if len(profile.Formats) == 0 {
 		return fmt.Errorf("model_import.formats is required")
