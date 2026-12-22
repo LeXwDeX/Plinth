@@ -41,6 +41,17 @@ func TestPlanUpgradeTextsOfferAWayOn1194(t *testing.T) {
 			t.Errorf("%s names no one-step way on: %q", name, text)
 		}
 	}
+	// Some capabilities ship a single usable model (uv-unwrap, for one), so another model is offered only if there is one.
+	for name, condition := range map[string]string{
+		"zh public": "如果这项功能还有其他可用的模型",
+		"en public": "If another model is available",
+		"zh agent":  "没有其他可用模型时不要开选择卡",
+		"en agent":  "no other available model, open no choice card",
+	} {
+		if text, _ := texts[name].(string); !strings.Contains(text, condition) {
+			t.Errorf("%s offers another model without a condition: %q", name, text)
+		}
+	}
 }
 
 // #1194: with a pose, Meshy ignores aspect_ratio on the two Nano Banana
