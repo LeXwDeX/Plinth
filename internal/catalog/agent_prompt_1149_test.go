@@ -147,7 +147,9 @@ func TestToolsPointAtThePartsCardBeforeTheyRun_1202(t *testing.T) {
 	// The server refuses a card whose step names a free tool, and parts2d runs nothing paid.
 	for _, want := range []string{"Required on every option that runs a paid generation or processing step",
 		"the parts2d option carries no step", "a free tool such as crop_image_regions included",
-		"Omit it too for create_three_view and plan_model_processing", "only a clear_operation action brings back"} {
+		"Omit it too for create_three_view, plan_model_processing and analyze_model", "only a clear_operation action brings back",
+		// The answer turn's scope goes by the tool's PAID_TASK effect, not by its price.
+		"remove_background, convert_model_format and process_model are not such free tools: name them even when the step costs 0 credits"} {
 		if !strings.Contains(parameters, want) {
 			t.Errorf("the step parameter of ask_choice lacks %q", want)
 		}
@@ -180,6 +182,8 @@ func TestToolsPointAtThePartsCardBeforeTheyRun_1202(t *testing.T) {
 	// A named picture is not replaced by a newer board layer, as view_canvas says.
 	// A bare "this one" names nothing, the wording of the canvas_layers context line: that is the #753 case.
 	for _, want := range []string{"the person has not said which picture to use", `only "this one" or "it" does not say`,
+		// A description of a board picture still needs the look: only view_canvas gives its handle.
+		"a clear description of a picture of the conversation", "a description of a picture on the board does not",
 		"even when the conversation already has a picture"} {
 		if !strings.Contains(model, want) {
 			t.Errorf("create_model_3d_from_image lacks %q", want)
