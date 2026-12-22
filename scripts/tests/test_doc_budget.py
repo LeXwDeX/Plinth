@@ -49,7 +49,8 @@ NEVER_GRANDFATHERED = ("AGENTS.md",)
 # from hiding under the longest existing one.
 GRANDFATHERED = {
     "internal/AGENTS.md": (10240, 724, 1),
-    "docs/architecture.md": (159133, 1518, 27),
+    # +584 bytes: the module and data flow of the provider status table (#1263).
+    "docs/architecture.md": (159707, 1518, 27),
     # +460 bytes: the provider status table in the balance popover, a new product rule (#1263).
     "docs/product.md": (351404, 3238, 74),
     "docs/dev-acceptance-rules.md": (40960, 548, 1),
