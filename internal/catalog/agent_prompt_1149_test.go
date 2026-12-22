@@ -190,3 +190,60 @@ func TestToolsPointAtThePartsCardBeforeTheyRun_1202(t *testing.T) {
 		}
 	}
 }
+
+// #753: the board check in create_model_3d_from_image alone came too late. In 4
+// of 10 samples the model never looked at a board with a newer picture: it had
+// already picked the old conversation picture while writing the brief or
+// inspecting it. Both tools it reaches for first now state the check before
+// their other rules, under the same condition as the 3D step.
+func TestEarlierToolsStateTheBoardCheckFirst_753(t *testing.T) {
+	product, err := catalog.LoadDefault()
+	if err != nil {
+		t.Fatal(err)
+	}
+	app := product.Application()
+	descriptions := map[string]string{}
+	for _, tool := range app.Chat.Tools {
+		descriptions[tool.Name] = tool.Description
+	}
+	for _, tool := range app.Chat.AgentTools {
+		descriptions[tool.Name] = tool.Description
+	}
+	for _, check := range []struct {
+		tool, scope, call, next string
+	}{
+		// A result the Agent just drew is not a picture to look for on the board.
+		{"inspect_image", "for a picture to work from (not a result you just generated)",
+			"call view_canvas once in this reply before inspecting", "Pass an image handle"},
+		// A request that needs no picture (text to 3D) gets no look at the board.
+		{"update_production_brief", "when the request works from an existing picture",
+			"call view_canvas once in this reply before writing the brief", "Before 2D or 3D work"},
+	} {
+		description, found := descriptions[check.tool]
+		if !found {
+			t.Errorf("the catalog declares no tool %s", check.tool)
+			continue
+		}
+		next := strings.Index(description, check.next)
+		if next < 0 {
+			t.Errorf("%s lacks %q, the start of its other rules", check.tool, check.next)
+			continue
+		}
+		for _, want := range []string{check.scope,
+			"this turn carries no attached or selected picture", "the person has not said which picture to use",
+			`only "this one" or "it", or a description of a picture on the board, does not say`,
+			"a handle, a clear description of a picture of the conversation or a card just answered about an earlier picture does",
+			"the context says the board holds layers the conversation does not have", check.call,
+			"the picture they mean may be the newer board layer", "Otherwise go on as usual without this check"} {
+			if index := strings.Index(description, want); index < 0 || index > next {
+				t.Errorf("%s does not state %q before its other rules", check.tool, want)
+			}
+		}
+	}
+	// Both first checks of inspect_image stand side by side: the parts card comes first, it is the only call of its reply.
+	inspect := descriptions["inspect_image"]
+	parts := strings.Index(inspect, "Not before the parts card")
+	if parts < 0 || parts > strings.Index(inspect, "Not before the board check either") {
+		t.Error("inspect_image does not state the parts card before the board check")
+	}
+}
