@@ -26,7 +26,7 @@ func TestPublicApplicationSchemaKeepsBrowserContractWithoutServerWiring(t *testi
 		t.Fatal(err)
 	}
 	for path, keys := range map[string][]string{
-		"":             {"revision", "runtime", "content", "chat", "canvas", "task_history", "task_stream", "administration", "agent_configuration", "llm_settings", "capabilities", "task_states", "audit_actions", "delivery_formats", "authentication", "localization", "project", "asset_list", "step_policy", "access_keys"},
+		"":             {"revision", "runtime", "content", "chat", "canvas", "task_history", "task_stream", "administration", "agent_configuration", "llm_settings", "capabilities", "task_states", "audit_actions", "delivery_formats", "authentication", "localization", "project", "asset_list", "step_policy", "access_keys", "provider_status"},
 		"llm_settings": {"routes", "ui"},
 		"runtime":      {"http", "input_assets", "cache", "asset_delivery", "frontend", "generation_messages"},
 		// #80: the composer's capacity text and the result limit pair.
@@ -69,6 +69,7 @@ func TestPublicApplicationSchemaKeepsBrowserContractWithoutServerWiring(t *testi
 		// #330: the browser sees the modes with their labels, the defaults, the cap
 		// range and the extra-step bounds; the counted capabilities, the
 		// Agent-facing messages and the audit declaration stay server-side.
+		"provider_status":          {"refresh_milliseconds", "open_refresh_milliseconds"},
 		"step_policy":              {"modes", "default_mode", "cap", "extra_steps"},
 		"step_policy.default_mode": {"list", "mcp"},
 		"step_policy.cap":          {"default", "minimum", "maximum"},

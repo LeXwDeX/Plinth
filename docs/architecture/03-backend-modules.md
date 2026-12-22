@@ -57,6 +57,7 @@
 | `internal/budget` | 制作计划、步骤与服务端报价合计的类型和纯逻辑，以及计划状态、预留状态与拒绝原因常量；只被 `executiongrant` 与 `processing` 依赖，不反向依赖 chat |
 | `internal/providers` | 生成协议实现；`httpjson`/`imagewire` 是共用线协议原语；Registry 按 AdapterKey 与能力找 Port |
 | `internal/provideraccounts` | 账户查询端口和协议，不扩张生成 Port |
+| `internal/providerstatus` | 按供应商汇总队列、执行中与最近失败率并判定状态（#1263）；只读任务事实，不推进 Task、不影响提交 |
 | `internal/mcppublic` | 对外 MCP（#332）的状态块，以及外部调用方的资产名到对话会话的映射（建会话与映射在一个事务里，映射表同时是“来源为 MCP”的标记）；只读取与组装，不建 Task、不推进任务状态，Task 仍只由 `internal/generation` 创建 |
 | `internal/assets` / `assetdelivery` | 输入上传/解析、CAS 字节、本地资产和隔离交付；不自行触发上游生成 |
 | `internal/assets/modelinput` / `modelsource` | 前者解析有界静态 GLB 输入；后者核对原生上传身份、实际字节与 Offering 输入合同，供 Harness 和 Generation 共用；不把上传登记成 Task，不改历史交付检查合同 |

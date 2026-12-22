@@ -49,8 +49,10 @@ NEVER_GRANDFATHERED = ("AGENTS.md",)
 # from hiding under the longest existing one.
 GRANDFATHERED = {
     "internal/AGENTS.md": (10240, 724, 1),
-    "docs/architecture.md": (159133, 1518, 27),
-    "docs/product.md": (350937, 3238, 74),
+    # +584 bytes: the module and data flow of the provider status table (#1263).
+    "docs/architecture.md": (159707, 1518, 27),
+    # +460 bytes: the provider status table in the balance popover, a new product rule (#1263).
+    "docs/product.md": (351404, 3238, 74),
     "docs/dev-acceptance-rules.md": (40960, 548, 1),
     "docs/fake-upstream-policy.md": (40960, 930, 2),
     # +798 bytes: the upgrade note of #1242 (a retired Catalog key, a new optional key and a new message).
@@ -66,13 +68,15 @@ GRANDFATHERED = {
     "docs/architecture/01-global-structure.md": (40960, 4047, 9),
     # +490 bytes: the failure reason of a person's own cancellation (#1242), an execution contract change.
     # +908 bytes: the failure reason of an adapter found missing after the submission (#1196), same contract.
-    "docs/architecture/03-backend-modules.md": (374891, 3488, 138),
+    # +153 bytes: the row of the new module internal/providerstatus (#1263).
+    "docs/architecture/03-backend-modules.md": (375060, 3488, 138),
     "docs/architecture/04-frontend.md": (206755, 9008, 56),
     "docs/architecture/05-schema-constants.md": (43754, 3172, 10),
     # +2458 bytes: the pictures a step used, a new field of the prepared input and of the version chain (#1214), an
     # architecture change that AGENTS.md requires to be written here.
     "docs/architecture/07-generation-processing.md": (989394, 7270, 385),
-    "docs/architecture/08-product-interaction.md": (72378, 3097, 32),
+    # +1631 bytes: the counting rules and data flow of the provider status table (#1263).
+    "docs/architecture/08-product-interaction.md": (74009, 3097, 32),
     "docs/architecture/12-three-party-3d.md": (140875, 3323, 58),
     "docs/architecture/13-provider-task-flow.md": (58172, 4712, 22),
 }

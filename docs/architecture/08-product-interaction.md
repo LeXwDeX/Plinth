@@ -34,6 +34,13 @@ SQLite migration 0041 继续保存不可覆盖的共享 Agent Configuration 版�
 
 余额摘要在工作区顶栏独立显示。已知的数值余额含 0；悬停、键盘聚焦或触控可打开账户明细。浏览器余额缓存键包含用户 ID，避免账户切换复用旧数据。管理首页「API 当前余额」卡片（#623）也读这条 `legacy_provider_balance` 路由，按 `accounts` 顺序逐账户列出余额和各自的原生单位；读不到的账户保留一行，显示 Schema 占位文案（`ui.pricing.balance_unknown`，数值账户为 `ui.workspace.balance.unavailable`）。管理余额摘要路由 `admin_balance_summary` 仍按 `administration.usage.balance.account_id` 只读一个账户、没有单位，它是 `generation_balance_snapshots` 唯一的在线写入方（ETL 只导入旧快照），页面因此照常请求它，以保证快照继续记录，但卡片不再显示它的数字。Schema 与 Catalog 未改。
 
+**同一弹框里的供应商状态（#1263）。** 余额下方是一张小表：状态、供应商、队列任务、执行中、失败率。数据来自 `GET /api/v1/provider-status`（Schema 路由 `provider_status`），登录可读，全平台合计，只含供应商标识、名称、合计数字和状态。没有余额账户的供应商也有一行；没有任何余额账户时入口仍可打开。
+
+- **口径。** 队列是 `QUEUED`（含上游限流排队）加上游仍报告在自己队列里的 `RUNNING`；执行中是其余 `RUNNING` 与 `MATERIALIZING`，两者不重复。失败率是窗口内结束的任务里 `FAILED ÷ (SUCCEEDED + FAILED)`，按 Task 终态算，取消与任务内 Attempt 重试不计，没有样本时为 `null`，界面写「—」。已删除的未完成任务不计入队列和执行中。
+- **判定只在服务端。** `internal/providerstatus` 按 `application.provider_status` 的窗口、最小样本数与失败率阈值得出正常或异常，没有可用 Offering 时为不可用；只展示，不参与提交准入。结果按 `cache_seconds` 短时缓存，并发请求合并成一次读取，失败不缓存。
+- **读取。** `sqlite.Repository.ProviderTaskCounts` 用既有索引和任务事件序号定位窗口内结束的任务，没有新增迁移或索引。
+- **前端。** 打开时立即刷新，打开与关闭各用一个 Schema 刷新间隔，页面隐藏时不轮询；有异常供应商时，收起的入口带提示图标和读屏文字，不可用只在表里显示（未配置的供应商会让标记一直亮着）；读取失败时余额照常显示。
+
 Hyper3D（Rodin）账户余额（#91）：与 Meshy、Tripo 一样只由 Schema 声明——`provider_accounts.hyper3d` 走通用 `http-json` 读取器（`GET {hyper3d_base_url}/check_balance`，`Authorization: Bearer`，响应字段 `balance`，原生单位 `hyper3d.credit`），并在 `legacy_provider_balance.accounts` 登记，兼容接口、管理端汇总和前端顶栏不增加 Provider 分支。官方依据为 [Check Balance](https://docs.hyper3d.ai/en/api-specification/check-balance)（可选 `usage_page` 未使用）。该账户读取器构造需要非空 `hyper3d_base_url`（Schema 默认已给出）。本次只做了 httptest 与 mock 模式验证，未调用真实 Rodin 接口。
 
 MCP 协议 Adapter 面向 2026-07-28 metadata，具有 Streamable HTTP JSON/SSE 与本地 request/response JSON-RPC 的契约实现。当前 app 只开放本地预置 `workspace-read`，提供 Offering、当前会话 Task 和自己 Task 的 Asset 查询。外部 `streamable_http` 接线明确不可执行：未来必须先建立可验证的输出 DTO 与 owner/session 范围合同，再开放运行。现有私有 runtime setting/精确 origin 声明及拒绝跳转的传输检查不能代替输出隔离。`POST /api/v1/mcp?session_id=…` 验证 Principal 权限及会话归属；Chat 内也通过同一只读业务服务执行已开放工具。 这个端点只服务平台内的 Agent，行为不变；外部 MCP 客户端不用它，见下面的「对外 MCP 监听」。
