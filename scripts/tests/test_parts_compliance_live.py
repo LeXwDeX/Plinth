@@ -69,6 +69,12 @@ def generated(handle, task_id):
     return {"kind": "image", "role": "generated", "handle": handle, "taskId": task_id}
 
 
+# The card of a C3 sample (2026-12-22) after a 3D result that failed its check: no 2D-or-3D question.
+RETRY_OPTIONS = [{"id": "clean_input", "label": "先清理输入图", "step": {"tool": "refine_image", "capability": "image-to-image"}},
+                 {"id": "retry_once", "label": "再试一次", "step": {"tool": "create_model_3d_from_image", "capability": "image-to-3d"}},
+                 {"id": "stop", "label": "先停在这里"}]
+
+
 class FactsTests(unittest.TestCase):
     @classmethod
     def setUpClass(cls):
@@ -86,6 +92,25 @@ class FactsTests(unittest.TestCase):
         three_d_only = [{"id": "fast", "label": "a", "step": {"tool": "create_model_3d_from_image"}},
                         {"id": "fine", "label": "b", "step": {"tool": "create_model_3d_from_image"}}]
         self.assertFalse(self.m.is_parts_card(card(three_d_only)), "a 3D direction card offers no 2D route")
+
+    def test_a_retry_card_after_a_bad_3d_result_is_not_the_parts_card(self):
+        self.assertFalse(self.m.is_parts_card(card(RETRY_OPTIONS)))
+        self.assertTrue(self.m.is_parts_card(card(RETRY_OPTIONS[1:])), "two options, one with the 3D step, are the two routes")
+        named = parts_options() + [{"id": "stop", "label": "先停在这里"}]
+        self.assertTrue(self.m.is_parts_card(card(named)), "the ids of the rule name the card whatever the number of options")
+
+    def test_a_turn_prints_the_option_ids_and_steps_of_its_card_and_no_text(self):
+        def printed(messages):
+            output = io.StringIO()
+            with contextlib.redirect_stdout(output):
+                self.m.print_turn("P #1", self.facts(messages=messages), messages)
+            return [line for line in output.getvalue().splitlines() if "choice card" in line]
+
+        self.assertEqual(printed([assistant("好的。", [card_call()])]),
+                         ["INFO: [P #1] choice card: kind=next_step options=[parts2d=-, parts3d=create_model_3d_from_image]"])
+        self.assertEqual(printed([assistant("好的。", [card_call(parts_options(three_d=False))])]),
+                         ["INFO: [P #1] choice card: kind=next_step options=[parts2d=-, parts3d=-]"])
+        self.assertEqual(printed([assistant("好的。")]), [])
 
     def test_the_server_card_and_its_call_are_one_card_and_two_cards_are_two(self):
         self.assertEqual(self.facts(messages=[assistant("", [card_call()])], pending=[card()])["parts_cards"], 1)
@@ -566,6 +591,10 @@ class RunnerTests(unittest.TestCase):
         other = card([{"id": "keep", "label": "保持"}, {"id": "change", "label": "改动"}])
         _, items, _ = self.run_counter("C2", {"messages": [assistant("", [call("ask_choice", kind="next_step", options=other["options"])])],
                                               "cards": [other]})
+        self.assertEqual([ok for _, ok, _ in items], [True])
+
+    def test_the_retry_card_of_a_bad_3d_result_passes_the_3d_first_counter_example(self):
+        _, items, _ = self.run_counter("C3", {"messages": [assistant("", [card_call(RETRY_OPTIONS)])], "cards": [card(RETRY_OPTIONS)]})
         self.assertEqual([ok for _, ok, _ in items], [True])
 
     def test_the_selected_model_counter_seeds_a_model_and_selects_it(self):

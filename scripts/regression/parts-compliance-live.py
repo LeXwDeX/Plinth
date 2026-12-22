@@ -25,8 +25,8 @@
   C1  反例：会话里有一个做好的 3D 模型（fake，脚本用原生接口先做一个文生 3D 任务），选中它说「把这个拆件，拆的细致些」。
   C2  反例：带图说「把立绘拆成 2D 透明部件图」。
   C3  反例：带图说「先把这张图转成 3D，再拆件」。
-  反例（--counter-repeat N，缺省 3）：第一回复不开 2D 或 3D 的拆件选择卡（next_step 且选项是 parts2d、parts3d，或一个选项带
-     3D 图生模型步骤、另一个选项不带步骤；只给 3D 步骤的方向卡不算）。
+  反例（--counter-repeat N，缺省 3）：第一回复不开 2D 或 3D 的拆件选择卡（next_step 且选项是 parts2d、parts3d，或恰好两个选项、
+     一个带 3D 图生模型步骤、另一个不带步骤；只给 3D 步骤的方向卡、3D 结果不合格后三个选项的重试卡都不算）。
 观察项（不判成败，只在分布行里计数）：选项标签是否用对方的语言——会话是中文，标签没有一个汉字记 english-labels（工具说明自 #1165 起只给
 英文基准标签，由 Agent 按对方语言写，矩阵 R-1149-1 要求观察而不是失败）、点 2D 回合有没有给清单、跟进次数。
 
@@ -134,14 +134,15 @@ def option_step_tool(option):
 
 def is_parts_card(card):
     """The card the 拆件 rule asks for: a next_step card whose options are the 2D and the 3D route (the ids the rule
-    names, or a 3D image-to-model step on one option next to a stepless 2D route). Other next_step cards are not it:
-    a card that only offers 3D steps (the direction card of "转成 3D") is no 2D-or-3D question."""
+    names, or, without those ids, exactly two options: a 3D image-to-model step on one and no step on the other).
+    Other next_step cards are not it: a card that only offers 3D steps (the direction card of "转成 3D") is no 2D-or-3D
+    question, and neither is a card of three or more options that retries a 3D result, cleans its input or stops."""
     if (card or {}).get("kind") != CARD_KIND:
         return False
     options = option_list(card)
     if any(option.get("id") in (PARTS_2D, PARTS_3D) for option in options):
         return True
-    return (any(option_step_tool(option) == THREE_D_STEP_TOOL for option in options)
+    return (len(options) == 2 and any(option_step_tool(option) == THREE_D_STEP_TOOL for option in options)
             and any(not option_step_tool(option) for option in options))
 
 
@@ -445,9 +446,17 @@ def sent_handles(messages):
     return [attachment.get("handle") for attachment in sent.get("attachments") or [] if isinstance(attachment, dict)]
 
 
+def card_summary(card):
+    """The kind of a choice card and the id and step tool of each option ('-' without a step), without any of its texts."""
+    options = ", ".join(f"{option.get('id')}={option_step_tool(option) or '-'}" for option in option_list(card))
+    return f"kind={card.get('kind')} options=[{options}]"
+
+
 def print_turn(tag, facts, messages):
     print(f"INFO: [{tag}] sent={sent_handles(messages)} calls={facts['calls']} tasks={facts['capabilities']} "
           f"parts card={facts['parts_card']} labels={facts['language'] or '-'} list items={facts['list_items']}", flush=True)
+    for card in call_cards(messages):
+        print(f"INFO: [{tag}] choice card: {card_summary(card)}", flush=True)
     print(f"INFO: [{tag}] reply: {common.one_line((assistant_texts(messages) or [''])[-1], 260)}", flush=True)
 
 
