@@ -136,6 +136,28 @@ describe('#1214: the version strip', () => {
     expect(screen.getByTestId('version-input-board').textContent).toBe('来自画板');
   });
 
+  it('leaves the bare 上传 of a board picture out of a link with several sources, and keeps the other names (#1264)', () => {
+    const upload = (id: string) => blankTile({ key: `u:${id}`, taskId: `upload:${id}`, taskIds: [`upload:${id}`], domain: 'image', status: 'ready', origin: 'upload',
+      assets: [{ id, kind: 'image', url: `/api/v1/assets/${id}`, role: 'image', variant: '', mediaType: 'image/png', ordinal: 0 }], createdAt: '2026-01-01T00:01:00Z' });
+    const parents = ['layer', 'u0'].map((id) => ({ key: `u:${id}`, known: true, kind: 'source_asset' as const, evidence: 'recorded' as const, link: 'to_model' as const, step: '' }));
+    const names = (inputs: LineageInput[]) => {
+      chain.tiles = [upload('layer'), upload('u0'), { ...model(), parents, inputs, createdAt: '2026-01-01T00:03:00Z' }];
+      render(<VersionStrip />);
+      const result = screen.queryAllByTestId('version-source-name').map((name) => name.textContent);
+      expect(screen.getByTestId('version-sources').dataset.count).toBe('2');
+      cleanup();
+      return result;
+    };
+    expect(names([board, ...uploads(1)])).toEqual(['上传']);
+    expect(names([board, { ...uploads(1)[0], fromBoard: true }])).toEqual([]);
+    expect(names([{ ...board, fromBoard: false }, ...uploads(1)])).toEqual(['上传', '上传']);
+    // A picture that is also in the chat keeps its handle.
+    useChatStore.setState({ activeSessionId: 's', messagesBySession: { s: [
+      { id: 'm1', role: 'user', content: '', createdAt: 1, attachments: [{ handle: '@img5', kind: 'image', role: 'upload', assetId: 'layer', url: board.url }] },
+    ] } as never });
+    expect(names([board, ...uploads(1)])).toEqual(['@img5', '上传']);
+  });
+
   it('keeps the name of a screenshot or a crop taken from the board (#1264)', () => {
     const assets = [{ id: 'layer', kind: 'image' as const, url: board.url, role: 'image', variant: '', mediaType: 'image/png', ordinal: 0 }];
     const between = { ...model(), createdAt: '2026-01-01T00:02:00Z' };
