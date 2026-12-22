@@ -1681,12 +1681,27 @@ func (m *Module) adapterMissingFailure(taskID TaskID, offering Offering) *Failur
 
 // adapterMissingAfterSubmitFailure is adapterMissingFailure for a Task whose job
 // the upstream already accepted (#1196): only the reason differs, it says that
-// the job may have been charged. The failure is not ambiguous and changes no
-// retry or billing rule.
+// the job may have been charged, unless the Offering declares that it charges
+// nothing. The failure is not ambiguous and changes no retry or billing rule.
 func (m *Module) adapterMissingAfterSubmitFailure(taskID TaskID, offering Offering) *Failure {
 	failure := m.adapterMissingFailure(taskID, offering)
-	failure.Reason = FailureReasonAdapterUnavailableAfterSubmit
+	if !declaredFree(offering) {
+		failure.Reason = FailureReasonAdapterUnavailableAfterSubmit
+	}
 	return failure
+}
+
+// declaredFree reports whether the frozen Offering says that it charges
+// nothing: a declared cost of zero (the local conversions), or an asset
+// recovery, whose contract forbids any cost. Credits that are merely not
+// metered or not declared prove nothing: such an upstream may still bill.
+func declaredFree(offering Offering) bool {
+	if offering.Capability == AssetRecovery {
+		return true
+	}
+	cost := offering.Cost
+	return cost != nil && cost.BaseCredits == 0 && cost.ExtraCredits == 0 &&
+		!offering.CreditsMetered && offering.EstimatedCredits == 0
 }
 
 func (m *Module) finishFailed(
