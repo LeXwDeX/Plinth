@@ -33,11 +33,11 @@ export function ProviderStatusTable({ status, failed }: { status: ProviderStatus
           <table className="w-full border-collapse">
             <thead>
               <tr className="text-left text-[11px] text-muted-foreground [&>th]:font-normal">
-                <th scope="col" className="whitespace-nowrap px-1 py-1 sm:px-2">{label('column.state')}</th>
-                <th scope="col" className="w-full px-0.5 py-1 sm:px-2">{label('column.provider')}</th>
-                <th scope="col" className="whitespace-nowrap px-0.5 py-1 text-right sm:px-2">{label('column.queued')}</th>
-                <th scope="col" className="whitespace-nowrap px-0.5 py-1 text-right sm:px-2">{label('column.running')}</th>
-                <th scope="col" className="whitespace-nowrap px-0.5 py-1 text-right sm:px-2">{label('column.failure_rate')}</th>
+                <th scope="col" className="whitespace-nowrap px-1 py-1 sm:px-2">{text('ui.workspace.provider_status.column.state')}</th>
+                <th scope="col" className="w-full px-0.5 py-1 sm:px-2">{text('ui.workspace.provider_status.column.provider')}</th>
+                <th scope="col" className="whitespace-nowrap px-0.5 py-1 text-right sm:px-2">{text('ui.workspace.provider_status.column.queued')}</th>
+                <th scope="col" className="whitespace-nowrap px-0.5 py-1 text-right sm:px-2">{text('ui.workspace.provider_status.column.running')}</th>
+                <th scope="col" className="whitespace-nowrap px-0.5 py-1 text-right sm:px-2">{text('ui.workspace.provider_status.column.failure_rate')}</th>
               </tr>
             </thead>
             <tbody>
