@@ -573,6 +573,8 @@ python3 scripts/release-env.py smoke <环境> -- bash scripts/smoke/smoke-l1-age
 
 **升级说明：三视图重做上限与用户取消的失败说明（#1242）。** 没有数据库迁移。`chat.three_view.messages.consistency_redraw` 已退役：自定义 `CATALOG_FILE` 留着它照常启动（严格解码前剥离）。`consistency` 新增可选 `subject_size_views`（自带 Catalog 写 `["back"]`），不声明即不比；声明的视角须是 recipe 第一个视图以外、互不相同的视图且 `max_subject_ratio_delta` 大于 0，否则校验失败、拒绝启动。新增消息 `failure.reason.canceled_by_user`（无占位符，中文与各 bundle 要么都补要么都不补；不补时用户取消仍显示「上游拒绝或取消了任务」）。回滚到旧镜像时同时换回升级前的自定义 Catalog（旧镜像不认识 `subject_size_views`）。
 
+**升级说明：导入模型可用性的重读间隔（#1203）。** 没有数据库迁移。`application.runtime.input_assets.model_import` 新增必填字段 `availability_recheck_milliseconds`（整数毫秒，5000 到 3600000，默认 Catalog 为 `30000`，与原来的前端常量相同）。声明了 `model_import` 的自定义 `CATALOG_FILE` 升级前必须补上，缺失或越界时校验失败、进程拒绝启动；没有声明 `model_import` 的不用改。回滚到旧镜像时同时换回升级前的自定义 Catalog（旧镜像不认识这个字段）。
+
 ## 7. 冒烟失败后的手工回滚
 
 自动回滚只覆盖发布脚本内的失败。冒烟失败且已有前一版本时（首次 bootstrap 版本没有前一版本，只能停止服务并保留现场）：

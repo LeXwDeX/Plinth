@@ -54,7 +54,8 @@ GRANDFATHERED = {
     "docs/dev-acceptance-rules.md": (40960, 548, 1),
     "docs/fake-upstream-policy.md": (40960, 930, 2),
     # +798 bytes: the upgrade note of #1242 (a retired Catalog key, a new optional key and a new message).
-    "docs/deployment.md": (161847, 1752, 39),
+    # +575 bytes: the upgrade note of #1203 (a new required key that a custom Catalog has to add).
+    "docs/deployment.md": (162422, 1752, 39),
     # +3568 bytes: the section 本机轻量钩子 (#1232), written before this budget landed; its detail rules
     # are left to scripts/check-commit-message.py and no line of it is over LINE_CHARS.
     "dev_test.md": (157698, 3534, 38),
