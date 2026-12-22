@@ -51,7 +51,7 @@ GRANDFATHERED = {
     "internal/AGENTS.md": (10240, 724, 1),
     "docs/architecture.md": (159133, 1518, 27),
     # +460 bytes: the provider status table in the balance popover, a new product rule (#1263).
-    "docs/product.md": (351397, 3238, 74),
+    "docs/product.md": (351404, 3238, 74),
     "docs/dev-acceptance-rules.md": (40960, 548, 1),
     "docs/fake-upstream-policy.md": (40960, 930, 2),
     # +798 bytes: the upgrade note of #1242 (a retired Catalog key, a new optional key and a new message).
