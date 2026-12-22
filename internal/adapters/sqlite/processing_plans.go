@@ -72,7 +72,7 @@ func (r *Repository) GetProcessingPlan(ctx context.Context, owner generation.Own
 }
 
 func (r *Repository) ListProcessingPlans(ctx context.Context, owner generation.OwnerID, session string) ([]processing.Plan, error) {
-	rows, err := r.db.QueryContext(ctx, `SELECT `+processingPlanColumns+` FROM processing_plans WHERE owner_id = ? AND session_id = ? ORDER BY created_at DESC LIMIT 100`, owner, session)
+	rows, err := r.db.QueryContext(ctx, `SELECT `+processingPlanColumns+` FROM processing_plans WHERE owner_id = ? AND session_id = ? ORDER BY rtrim(created_at, 'Z') DESC, rowid DESC LIMIT 100`, owner, session)
 	if err != nil {
 		return nil, err
 	}
@@ -84,7 +84,7 @@ func (r *Repository) ListProcessingPlans(ctx context.Context, owner generation.O
 // from one source task, newest first. It has no row cap: the format-completion
 // check must see an old PAUSED plan even after a hundred newer plans.
 func (r *Repository) ListProcessingPlansBySource(ctx context.Context, owner generation.OwnerID, session string, source generation.TaskID) ([]processing.Plan, error) {
-	rows, err := r.db.QueryContext(ctx, `SELECT `+processingPlanColumns+` FROM processing_plans WHERE owner_id = ? AND session_id = ? AND source_task_id = ? ORDER BY created_at DESC`, owner, session, source)
+	rows, err := r.db.QueryContext(ctx, `SELECT `+processingPlanColumns+` FROM processing_plans WHERE owner_id = ? AND session_id = ? AND source_task_id = ? ORDER BY rtrim(created_at, 'Z') DESC, rowid DESC`, owner, session, source)
 	if err != nil {
 		return nil, err
 	}

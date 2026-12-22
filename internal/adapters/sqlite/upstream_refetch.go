@@ -56,7 +56,7 @@ func (r *Repository) UpstreamRefetchOf(ctx context.Context, id generation.TaskID
 }
 
 func (r *Repository) listUpstreamRefetches(ctx context.Context, where string, args ...any) ([]generation.UpstreamRefetch, error) {
-	rows, err := r.db.QueryContext(ctx, upstreamRefetchSelect+` WHERE `+where+` ORDER BY ordinal, created_at, task_id`, args...)
+	rows, err := r.db.QueryContext(ctx, upstreamRefetchSelect+` WHERE `+where+` ORDER BY ordinal, rtrim(created_at, 'Z'), task_id`, args...)
 	if err != nil {
 		return nil, err
 	}

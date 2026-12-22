@@ -391,7 +391,7 @@ func productionBudgetsInStates(ctx context.Context, conn queryer, ownerID, sessi
 		args = append(args, state)
 	}
 	rows, err := conn.QueryContext(ctx, productionBudgetSelect+`
- WHERE owner_id = ? AND session_id = ? AND state IN (`+placeholders+`) ORDER BY created_at DESC`, args...)
+ WHERE owner_id = ? AND session_id = ? AND state IN (`+placeholders+`) ORDER BY rtrim(created_at, 'Z') DESC, rowid DESC`, args...)
 	if err != nil {
 		return nil, err
 	}
@@ -514,7 +514,7 @@ const planTaskSelect = `SELECT session_id, id, capability, json_extract(offering
 // to its own pairing when the result is unusable.
 func sessionStepTasks(ctx context.Context, conn queryer, ownerID, sessionID string) []budget.StepTask {
 	rows, err := conn.QueryContext(ctx, planTaskSelect+
-		` WHERE owner_id = ? AND session_id = ? ORDER BY created_at, id`, ownerID, sessionID)
+		` WHERE owner_id = ? AND session_id = ? ORDER BY rtrim(created_at, 'Z'), id`, ownerID, sessionID)
 	if err != nil {
 		return nil
 	}
@@ -934,7 +934,7 @@ func (r *Repository) ProductionBudgetSummaries(ctx context.Context, ownerID stri
 		placeholders := strings.TrimSuffix(strings.Repeat("?,", len(budget.CurrentStates())), ",")
 		rows, err := r.db.QueryContext(ctx, productionBudgetSelect+`
  WHERE owner_id = ? AND session_id IN (`+queryPlaceholders(len(chunk))+`)
- AND state IN (`+placeholders+`) ORDER BY created_at DESC`, args...)
+ AND state IN (`+placeholders+`) ORDER BY rtrim(created_at, 'Z') DESC, rowid DESC`, args...)
 		if err != nil {
 			return nil, err
 		}
@@ -945,7 +945,7 @@ func (r *Repository) ProductionBudgetSummaries(ctx context.Context, ownerID stri
 				return nil, err
 			}
 			// The unique current-plan index keeps this to one row per session;
-			// ORDER BY created_at DESC keeps the read identical to the
+			// the newest-first order keeps the read identical to the
 			// single-session method if that ever changes.
 			if _, found := current[value.SessionID]; !found {
 				current[value.SessionID] = value
@@ -1030,7 +1030,7 @@ func (r *Repository) ExpireProductionBudgets(ctx context.Context, cutoff time.Ti
 		}
 	}()
 	rows, err := conn.QueryContext(ctx, productionBudgetSelect+`
- WHERE state = 'pending' ORDER BY created_at ASC`)
+ WHERE state = 'pending' ORDER BY rtrim(created_at, 'Z') ASC, rowid ASC`)
 	if err != nil {
 		return nil, err
 	}
@@ -1075,7 +1075,7 @@ func (r *Repository) ProductionBudgetsAwaitingNotice(ctx context.Context, limit 
 	}
 	rows, err := r.db.QueryContext(ctx, productionBudgetSelect+`
  WHERE notice_sent_at = '' AND (state = 'exhausted' OR (state = 'denied' AND decided_by = ?))
- ORDER BY created_at ASC LIMIT ?`, budget.SystemActor, limit)
+ ORDER BY rtrim(created_at, 'Z') ASC, rowid ASC LIMIT ?`, budget.SystemActor, limit)
 	if err != nil {
 		return nil, err
 	}

@@ -9,6 +9,7 @@ import (
 
 	"github.com/LeXwDeX/Plinth/internal/generation"
 	"github.com/LeXwDeX/Plinth/internal/lineage"
+	"github.com/LeXwDeX/Plinth/internal/logging"
 )
 
 // lineageAssetWire is one result file of a version node. Its URL is the
@@ -168,6 +169,14 @@ func (s *Server) getChatSessionLineage(writer http.ResponseWriter, request *http
 		}
 		s.writeChatInternalError(writer, err)
 		return
+	}
+	if graph.BoardMarksError != nil && s.logger != nil {
+		attributes := []any{}
+		if trace := traceFromWriter(writer); trace != nil {
+			attributes = append(attributes, "request_id", trace.id)
+		}
+		s.logger.WarnContext(request.Context(), "版本链的画板标记读取失败，按没有标记返回",
+			append(attributes, "session_id", sessionID, "error", logging.ErrChain(graph.BoardMarksError))...)
 	}
 	writer.Header().Set("Cache-Control", s.application.Runtime.HTTP.PrivateCacheControl)
 	if paged {

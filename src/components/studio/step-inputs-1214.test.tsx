@@ -106,20 +106,76 @@ describe('#1214: the version strip', () => {
     expect(useWorkspaceStore.getState().currentObject).toBeNull();
   });
 
-  it('names a board layer on the link to a crop of it, which has no thumbnail to say so', () => {
+  it('shows a placeholder for a picture that fails to load (#1264)', () => {
+    strip([board, plain]);
+    const [broken, fine] = screen.getAllByTestId('version-input-thumb');
+    fireEvent.error(broken.querySelector('img')!);
+    expect(broken.dataset.state).toBe('placeholder');
+    expect(broken.querySelector('img')).toBeNull();
+    expect(broken.querySelector('svg')).toBeTruthy();
+    expect(fine.querySelector('img')?.getAttribute('src')).toBe(plain.url);
+    // What the picture is stays readable.
+    expect(screen.getByTestId('version-input-board').textContent).toBe('来自画板');
+  });
+
+  it('names the uploaded source on the link, unless the picture below already says it came from the board (#1264)', () => {
     const picture = (id: string) => [{ id, kind: 'image' as const, url: `/api/v1/assets/${id}`, role: 'image', variant: '', mediaType: 'image/png', ordinal: 0 }];
     const parent = { key: 'u:layer', known: true, kind: 'source_asset' as const, evidence: 'recorded' as const, link: 'crop' as const, step: '' };
-    const layer = blankTile({ key: 'u:layer', taskId: 'upload:layer', taskIds: ['upload:layer'], domain: 'image', status: 'ready', origin: 'upload', fromBoard: true, assets: picture('layer'), createdAt: '2026-01-01T00:01:00Z' });
+    const layer = blankTile({ key: 'u:layer', taskId: 'upload:layer', taskIds: ['upload:layer'], domain: 'image', status: 'ready', origin: 'upload', assets: picture('layer'), createdAt: '2026-01-01T00:01:00Z' });
     const between = { ...model(), createdAt: '2026-01-01T00:02:00Z' };
     const child = blankTile({ key: 'u:crop', taskId: 'upload:crop', taskIds: ['upload:crop'], domain: 'image', status: 'ready', origin: 'upload', operation: 'crop', assets: picture('crop'), parents: [parent], createdAt: '2026-01-01T00:03:00Z' });
-    chain.tiles = [layer, between, child];
-    render(<VersionStrip />);
-    expect(screen.getByTestId('version-link-source').textContent).toBe('画板图层');
-    cleanup();
+    for (const inputs of [undefined, [{ ...board, fromBoard: false }]]) {
+      chain.tiles = [layer, between, { ...child, inputs }];
+      render(<VersionStrip />);
+      expect(screen.getByTestId('version-link-source').textContent).toBe('上传');
+      cleanup();
+    }
     chain.tiles = [layer, between, { ...child, inputs: [board] }];
     render(<VersionStrip />);
     expect(screen.queryByTestId('version-link-source')).toBeNull();
     expect(screen.getByTestId('version-input-board').textContent).toBe('来自画板');
+  });
+
+  it('leaves the bare 上传 of a board picture out of a link with several sources, and keeps the other names (#1264)', () => {
+    const upload = (id: string) => blankTile({ key: `u:${id}`, taskId: `upload:${id}`, taskIds: [`upload:${id}`], domain: 'image', status: 'ready', origin: 'upload',
+      assets: [{ id, kind: 'image', url: `/api/v1/assets/${id}`, role: 'image', variant: '', mediaType: 'image/png', ordinal: 0 }], createdAt: '2026-01-01T00:01:00Z' });
+    const parents = ['layer', 'u0'].map((id) => ({ key: `u:${id}`, known: true, kind: 'source_asset' as const, evidence: 'recorded' as const, link: 'to_model' as const, step: '' }));
+    const names = (inputs: LineageInput[]) => {
+      chain.tiles = [upload('layer'), upload('u0'), { ...model(), parents, inputs, createdAt: '2026-01-01T00:03:00Z' }];
+      render(<VersionStrip />);
+      const result = screen.queryAllByTestId('version-source-name').map((name) => name.textContent);
+      expect(screen.getByTestId('version-sources').dataset.count).toBe('2');
+      cleanup();
+      return result;
+    };
+    expect(names([board, ...uploads(1)])).toEqual(['上传']);
+    expect(names([board, { ...uploads(1)[0], fromBoard: true }])).toEqual([]);
+    expect(names([{ ...board, fromBoard: false }, ...uploads(1)])).toEqual(['上传', '上传']);
+    // A picture that is also in the chat keeps its handle.
+    useChatStore.setState({ activeSessionId: 's', messagesBySession: { s: [
+      { id: 'm1', role: 'user', content: '', createdAt: 1, attachments: [{ handle: '@img5', kind: 'image', role: 'upload', assetId: 'layer', url: board.url }] },
+    ] } as never });
+    expect(names([board, ...uploads(1)])).toEqual(['@img5', '上传']);
+  });
+
+  it('keeps the name of a screenshot or a crop taken from the board (#1264)', () => {
+    const assets = [{ id: 'layer', kind: 'image' as const, url: board.url, role: 'image', variant: '', mediaType: 'image/png', ordinal: 0 }];
+    const between = { ...model(), createdAt: '2026-01-01T00:02:00Z' };
+    for (const [source, input, name] of [
+      [{ key: 'c:shot', taskId: 'mdl0', origin: 'capture', captureId: 'shot', version: 3 }, 'capture', '2D v3'],
+      [{ key: 'u:layer', taskId: 'upload:layer', taskIds: ['upload:layer'], origin: 'upload', operation: 'crop' }, 'crop', '裁图'],
+    ] as const) {
+      const parent = { key: source.key, known: true, kind: 'source_asset' as const, evidence: 'recorded' as const, link: 'to_model' as const, step: '' };
+      chain.tiles = [
+        blankTile({ ...source, taskIds: 'taskIds' in source ? [...source.taskIds] : [], domain: 'image', status: 'ready', assets, createdAt: '2026-01-01T00:01:00Z' }),
+        between,
+        { ...model(), key: 'n:mdl2', taskId: 'mdl2', taskIds: ['mdl2'], version: 2, parents: [parent], inputs: [{ ...board, source: input }], createdAt: '2026-01-01T00:03:00Z' },
+      ];
+      render(<VersionStrip />);
+      expect(screen.getByTestId('version-link-source').textContent).toBe(name);
+      expect(screen.getByTestId('version-input-board').textContent).toBe('来自画板');
+      cleanup();
+    }
   });
 
   it('marks no board for other pictures, counts the rest, and shows nothing for old rows', () => {

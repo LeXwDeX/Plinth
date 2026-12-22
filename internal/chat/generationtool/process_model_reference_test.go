@@ -1,9 +1,11 @@
 package generationtool_test
 
 import (
+	"slices"
 	"testing"
 
 	"github.com/LeXwDeX/Plinth/internal/chat"
+	"github.com/LeXwDeX/Plinth/internal/generation"
 )
 
 func pictureHistory(h *processingHarness) []chat.Message {
@@ -38,5 +40,24 @@ func TestProcessModelReferenceOnlyWhenTheStepDeclaresOne(t *testing.T) {
 		chat.TurnOptions{ReferenceImageIndices: []int{1}})
 	if result.NoSubmission {
 		t.Fatalf("a selected picture blocked remesh: %+v", result)
+	}
+}
+
+// #1264: a processing step records that its reference picture came from a board
+// layer, as a generation step does (#1214); the same picture named by its chat
+// handle records nothing.
+func TestProcessingStepKeepsThatItsReferenceCameFromTheBoard1264(t *testing.T) {
+	for handle, want := range map[string][]generation.AssetID{"@canvas1": {"configured-input-asset"}, "@img1": nil} {
+		h := newProcessingHarness(t, "auto", hyper3DGLBTasks)
+		result, _ := h.runWith("owner-a", "session-a", "process_model",
+			`{"step":"mesh-segmentation","source_task_id":"model-1","offering_id":"hyper3d/bang/local-model","reference_handles":["`+handle+`"]}`, pictureHistory(h),
+			chat.TurnOptions{CanvasContext: &chat.CanvasContext{Total: 1, Layers: []chat.CanvasLayerContext{
+				{ID: "n1", Type: "image", Handle: "@canvas1", Picture: &chat.Attachment{Kind: chat.AttachmentKindImage, URL: "/api/v1/assets/asset-reference"}}}}})
+		if result.NoSubmission || len(h.gateway.frozen) != 1 {
+			t.Fatalf("%s: %+v", handle, result)
+		}
+		if got := h.gateway.frozen[0].BoardAssets; !slices.Equal(got, want) {
+			t.Fatalf("%s: board assets = %v, want %v", handle, got, want)
+		}
 	}
 }

@@ -128,7 +128,7 @@ func (r *AssetListRepository) ListLists(ctx context.Context, ownerID, projectID 
 		                 WHERE i.list_id = asset_lists.id), 0)
 		FROM asset_lists
 		WHERE owner_id = ? AND project_id = ?
-		ORDER BY updated_at DESC, id DESC`, ownerID, projectID)
+		ORDER BY rtrim(updated_at, 'Z') DESC, id DESC`, ownerID, projectID)
 	if err != nil {
 		return nil, fmt.Errorf("list asset lists: %w", err)
 	}
