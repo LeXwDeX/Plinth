@@ -398,6 +398,9 @@ func validateApplication(schema ApplicationSchema) error {
 	if err := validateStepPolicy(schema, capabilities, auditActions); err != nil {
 		return fmt.Errorf("step_policy: %w", err)
 	}
+	if err := validateProviderStatus(schema); err != nil {
+		return err
+	}
 	if err := validateAssetList(schema, capabilities); err != nil {
 		return fmt.Errorf("asset_list: %w", err)
 	}

@@ -212,6 +212,7 @@ type Config struct {
 	// must not wait on a slow provider once per request. Nil keeps the direct
 	// reads of ProviderAccounts, bounded only by each account's own timeout.
 	ProviderBalances      ProviderBalanceReader
+	ProviderStatus        ProviderStatusReader
 	AssetProxy            AssetProxy
 	LegacyGeneratedImages LegacyGeneratedImageStore
 	Application           catalog.ApplicationSchema
@@ -350,6 +351,7 @@ type Server struct {
 	skillDrafter                      *skilldraft.Service
 	providerAccounts                  *provideraccounts.Service
 	providerBalances                  ProviderBalanceReader
+	providerStatus                    ProviderStatusReader
 	assetProxy                        AssetProxy
 	legacyGeneratedImages             LegacyGeneratedImageStore
 	application                       catalog.ApplicationSchema
@@ -586,6 +588,7 @@ func New(config Config) (*Server, error) {
 		skillDrafter:             config.SkillDrafter,
 		providerAccounts:         config.ProviderAccounts,
 		providerBalances:         config.ProviderBalances,
+		providerStatus:           config.ProviderStatus,
 		assetProxy:               config.AssetProxy,
 		legacyGeneratedImages:    config.LegacyGeneratedImages,
 		application:              config.Application,
@@ -725,6 +728,7 @@ func (s *Server) routes() {
 	s.registerMCPContract()
 	s.registerAccountResourcesContracts()
 	s.registerAccountStepPolicyContract()
+	s.registerProviderStatusContract()
 	s.registerChatSessionStepsContract()
 	s.registerAccountAccessKeysContract()
 	s.registerAdministrationUserContracts()

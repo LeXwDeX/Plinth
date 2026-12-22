@@ -64,8 +64,8 @@ func TestPersonalSkillCreationContractIsPublicAndValidated(t *testing.T) {
 	}
 	invalid = application
 	invalid.Chat.Skills.Creation.RecommendedSize = ""
-	if err := catalog.ValidateApplicationSchema(invalid); err == nil {
-		t.Fatal("empty creation default size accepted")
+	if err := catalog.ValidateApplicationSchema(invalid); err != nil {
+		t.Fatalf("no creation default size (#1089: the model's own default applies) refused: %v", err)
 	}
 }
 
