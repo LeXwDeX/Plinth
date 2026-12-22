@@ -134,6 +134,15 @@ describe('provider status in the balance popover (#1263)', () => {
     expect(trigger().getAttribute('aria-expanded')).toBe('false');
   });
 
+  it('closes on the first keyboard press while the mouse rests on the control', async () => {
+    show();
+    fireEvent.pointerEnter(trigger());
+    await screen.findByRole('table');
+    fireEvent.keyDown(trigger(), { key: 'Enter' });
+    fireEvent.click(trigger());
+    expect(trigger().getAttribute('aria-expanded')).toBe('false');
+  });
+
   it('forgets the hover once the pointer has left, so the next press closes what the keyboard opened', async () => {
     show();
     fireEvent.pointerEnter(trigger());
@@ -142,10 +151,23 @@ describe('provider status in the balance popover (#1263)', () => {
     await waitFor(() => expect(trigger().getAttribute('aria-expanded')).toBe('false'));
     const matches = trigger().matches.bind(trigger());
     vi.spyOn(trigger(), 'matches').mockImplementation((selector) => selector === ':focus-visible' || matches(selector));
+    fireEvent.keyDown(document.body, { key: 'Tab' });
     fireEvent.focus(trigger());
     expect(trigger().getAttribute('aria-expanded')).toBe('true');
     fireEvent.click(trigger());
     expect(trigger().getAttribute('aria-expanded')).toBe('false');
+  });
+
+  it('stays closed when the focus comes back after the pointer has left, so the next hover starts afresh', async () => {
+    show();
+    fireEvent.pointerEnter(trigger());
+    await screen.findByRole('table');
+    fireEvent.pointerLeave(trigger());
+    await waitFor(() => expect(document.activeElement).toBe(trigger()));
+    expect(trigger().getAttribute('aria-expanded')).toBe('false');
+    fireEvent.pointerEnter(trigger());
+    fireEvent.click(trigger());
+    expect(trigger().getAttribute('aria-expanded')).toBe('true');
   });
 
   it('stays named after the balance when the declared accounts cannot be read', async () => {

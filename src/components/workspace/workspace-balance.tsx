@@ -59,6 +59,8 @@ export function WorkspaceBalance() {
     if (closeTimer.current) clearTimeout(closeTimer.current);
     closeTimer.current = setTimeout(() => {
       openedByHover.current = false;
+      // Closing returns focus to the trigger; that focus must not open the popover again.
+      dismissFocusReturn.current = true;
       setOpen(false);
     }, 120);
   };
@@ -100,6 +102,8 @@ export function WorkspaceBalance() {
         if (!dismissFocusReturn.current && event.currentTarget.matches(':focus-visible')) keepOpen();
       }}
       onBlur={() => { dismissFocusReturn.current = false; }}
+      // Enter and Space arrive as a trigger press too, but they are not the mouse press that follows a hover.
+      onKeyDown={() => { openedByHover.current = false; }}
       className="flex h-9 min-w-0 max-w-[108px] shrink-0 items-center gap-1 rounded-lg px-1 text-[11px] text-foreground transition-colors hover:bg-muted focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-primary sm:max-w-44 sm:px-2 sm:text-xs"
     >
       <Coins className="size-3.5 shrink-0 text-warning" aria-hidden="true" />
