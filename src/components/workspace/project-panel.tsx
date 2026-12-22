@@ -11,6 +11,7 @@ import { Action } from '@/components/ui/button';
 import { HintTooltip } from '@/components/ui/hint-tooltip';
 import { AssetListCardLoader } from '@/components/studio/asset-list-card-loader';
 import { useAssetURLRewriter } from '@/hooks/use-asset-url-rewriter';
+import { useObjectActions } from '@/hooks/use-object-actions';
 import { useProjects } from '@/hooks/use-projects';
 import { useStyleLock } from '@/hooks/use-style-lock';
 import { assetListClient, type AssetListSummary } from '@/lib/asset-lists/client';
@@ -18,10 +19,11 @@ import { createChatBrowserClient } from '@/lib/chat/browser-client';
 import { formatDateTime } from '@/lib/i18n/format';
 import { activeLocale } from '@/lib/i18n/locale';
 import type { ProjectAsset, ProjectConventions, ProjectReference, ProjectStyleGuide } from '@/lib/projects/browser-client';
-import { safePreviewURL } from '@/lib/core/tasks/asset-url-rewriter';
+import { safeAssetURL, safePreviewURL } from '@/lib/core/tasks/asset-url-rewriter';
 import { withErrorReference } from '@/lib/problem-reference';
 import { projectContract, schemaCountMessage, schemaText } from '@/lib/product-schema';
 import { handleOfPicture } from '@/lib/workspace/object-handle';
+import { uploadObjectId } from '@/lib/workspace/versions';
 import { useChatStore, type ChatMessage } from '@/store/chat-store';
 import { ProjectPictureThumb } from '@/components/workspace/project-picture-thumb';
 import { PromoteAssetDialog } from '@/components/workspace/promote-asset-dialog';
@@ -81,6 +83,7 @@ function referenceURL(schema: ReturnType<typeof useProductSchema>['schema'], ref
 export function ProjectPanel({ sessionId }: { sessionId: string | null }) {
   const { schema } = useProductSchema();
   const { previewAssetUrl } = useAssetURLRewriter();
+  const { insertOnCanvas } = useObjectActions();
   const projects = useProjects(sessionId);
   const projectSchema = projectContract(schema);
   const chat = useMemo(() => createChatBrowserClient(schema), [schema]);
@@ -288,6 +291,16 @@ export function ProjectPanel({ sessionId }: { sessionId: string | null }) {
     : lockState.lock.source === 'session'
       ? text('style_source_session_hint')
       : text('inherit_hint').replace('{project}', projects.activeProject?.name ?? '');
+  /**
+   * #681: puts exactly this picture on the open session's board, the way a result card does; undefined without a session
+   * or without the picture's identity. An input asset has no Task and goes by its upload object id (#587).
+   */
+  const insertionOf = (reference: ProjectReference, url: string, handle = ''): (() => void) | undefined => {
+    const assetId = reference.input_asset_id ?? reference.asset_id;
+    const taskId = reference.input_asset_id ? uploadObjectId(reference.input_asset_id) : reference.task_id;
+    if (!sessionId || !assetId || !taskId || !safeAssetURL(url)) return undefined;
+    return () => { insertOnCanvas({ sessionId, taskId, assetId, kind: 'image', url, ...(handle ? { handle } : {}) }); };
+  };
   const labelOfKind = (kind: string) => {
     const declared = projectSchema?.assets.kinds.find((candidate) => candidate.id === kind);
     return declared ? schemaText(schema, declared.label_key) : kind;
@@ -337,7 +350,9 @@ export function ProjectPanel({ sessionId }: { sessionId: string | null }) {
           <ul className="mt-1.5 flex flex-wrap gap-1.5" data-testid="project-style-references">
             {guide.references.map((reference, index) => {
               const raw = referenceURL(schema, reference);
-              return <li key={`${raw}-${index}`}><ProjectPictureThumb url={raw} name={text('references')} className="size-14" /></li>;
+              // Several references share one name; their place tells their buttons apart.
+              const name = guide.references.length > 1 ? `${text('references')} ${index + 1}` : text('references');
+              return <li key={`${raw}-${index}`}><ProjectPictureThumb url={raw} name={name} className="size-14" onInsert={insertionOf(reference, raw)} /></li>;
             })}
           </ul>
         ) : null}
@@ -382,7 +397,14 @@ export function ProjectPanel({ sessionId }: { sessionId: string | null }) {
           <ul className="mt-2 flex flex-col gap-1.5" data-testid="project-asset-list">
             {assets.map((asset) => (
               <li key={asset.id} className="flex items-start gap-2 rounded-md border border-border p-1.5" data-testid={`project-asset-${asset.id}`}>
-                {asset.images.length > 0 ? <ProjectPictureThumb url={referenceURL(schema, asset.images[0])} name={asset.name} className="size-14" /> : null}
+                {asset.images.length > 0 ? (
+                  <ProjectPictureThumb
+                    url={referenceURL(schema, asset.images[0])}
+                    name={asset.name}
+                    className="size-14"
+                    onInsert={insertionOf(asset.images[0], referenceURL(schema, asset.images[0]))}
+                  />
+                ) : null}
                 <div className="min-w-0 flex-1">
                   <p className="truncate text-xs font-medium">{asset.name} <span className="font-normal text-muted-foreground">· {labelOfKind(asset.kind)}</span></p>
                   {asset.description ? (
@@ -465,16 +487,12 @@ export function ProjectPanel({ sessionId }: { sessionId: string | null }) {
           <ul className="mt-2 flex flex-wrap gap-1.5">
             {pictures.map((picture, index) => (
               <li key={`${picture.reference.input_asset_id ?? picture.reference.asset_id}-${index}`} className="flex w-20 flex-col gap-1" data-testid="project-session-picture">
-                <ProjectPictureThumb url={picture.url} name={picture.handle || text('session_images')} className="size-20" />
-                <div className="flex min-w-0 items-center gap-1">
-                  {picture.handle ? (
-                    <HandleTag
-                      reference={{ handle: picture.handle, url: picture.url, assetId: picture.reference.asset_id ?? picture.reference.input_asset_id, taskId: picture.reference.task_id }}
-                      testId="project-picture-handle"
-                      wrapperClassName="min-w-0"
-                      className="truncate px-0 font-mono text-[11px] text-muted-foreground hover:text-foreground"
-                    />
-                  ) : null}
+                <ProjectPictureThumb
+                  url={picture.url}
+                  name={picture.handle || text('session_images')}
+                  className="size-20"
+                  onInsert={insertionOf(picture.reference, picture.url, picture.handle)}
+                >
                   <HintTooltip name={text('promote')} className="ml-auto shrink-0">
                     <Action
                       type="button"
@@ -487,7 +505,15 @@ export function ProjectPanel({ sessionId }: { sessionId: string | null }) {
                       <FolderUp aria-hidden />
                     </Action>
                   </HintTooltip>
-                </div>
+                </ProjectPictureThumb>
+                {picture.handle ? (
+                  <HandleTag
+                    reference={{ handle: picture.handle, url: picture.url, assetId: picture.reference.asset_id ?? picture.reference.input_asset_id, taskId: picture.reference.task_id }}
+                    testId="project-picture-handle"
+                    wrapperClassName="min-w-0"
+                    className="truncate px-0 font-mono text-[11px] text-muted-foreground hover:text-foreground"
+                  />
+                ) : null}
               </li>
             ))}
           </ul>

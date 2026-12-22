@@ -12,6 +12,7 @@ import { useCanvasStore } from '@/store/canvas-store';
 import { useComposerReferenceStore } from '@/store/composer-reference-store';
 import { useStudioStore } from '@/store/studio-store';
 import { useWorkspaceStore } from '@/store/workspace-store';
+import { imagesToPlace } from '@/lib/workspace/canvas-placement';
 import { ProjectPanel } from './project-panel';
 
 const schema = defaultCatalog.application as unknown as ProductSchema;
@@ -86,14 +87,17 @@ vi.mock('@/hooks/use-style-lock', () => ({
   }),
 }));
 vi.mock('@/lib/chat/browser-client', () => ({ createChatBrowserClient: () => ({}) }));
-vi.mock('@/store/chat-store', () => ({
-  useChatStore: (selector: (state: object) => unknown) => selector({ messagesBySession: { s1: chat.messages } }),
-}));
+vi.mock('@/store/chat-store', () => {
+  const state = () => ({ activeSessionId: 's1', messagesBySession: { s1: chat.messages } });
+  return { useChatStore: Object.assign((selector: (value: object) => unknown) => selector(state()), { getState: state }) };
+});
+vi.mock('@/hooks/use-workspace-offerings', () => ({ useWorkspaceOfferings: () => ({ offeringsByCapability: {} }) }));
 
 afterEach(cleanup);
 beforeEach(() => {
   chat.messages = [pictureMessage('m1', 'i1', '@img1')];
   useStudioStore.setState({ lightbox: null });
+  useWorkspaceStore.setState({ currentObject: null });
   mock.activeProjectId = 'prj_1';
   mock.activeProject = { id: 'prj_1', name: 'Star Harbor', createdAt: '', updatedAt: '' };
   mock.getStyleGuide.mockResolvedValue(mock.guide);
@@ -415,6 +419,91 @@ describe('project panel pictures (#1257)', () => {
     }
     expect(useCanvasStore.getState()).toBe(board);
     expect(useWorkspaceStore.getState()).toBe(stage);
+  });
+
+  /** What the board's placement effect would add for the current object (a fresh event each time). */
+  const placedNow = () => imagesToPlace(useWorkspaceStore.getState().currentObject, 's1', new WeakSet());
+  /** Each source with the object that reaches the board, in the order the tab shows them. */
+  const sources = [
+    { source: 'style reference', index: 0, name: messages['ui.project.references'], url: '/api/v1/assets/style-1', taskId: 'upload:style-1', assetId: 'style-1' },
+    { source: 'project asset', index: 1, name: 'Role A', url: '/api/v1/tasks/t9/assets/i9', taskId: 't9', assetId: 'i9' },
+    { source: 'session picture', index: 2, name: '@img1', url: '/api/v1/tasks/t1/assets/i1', taskId: 't1', assetId: 'i1' },
+  ];
+  const renderSources = async () => {
+    mock.listAssets.mockResolvedValue([{ ...mock.assets[0], images: [{ task_id: 't9', asset_id: 'i9' }] }]);
+    render(<ProjectPanel sessionId="s1" />);
+    await screen.findByTestId('project-asset-a1');
+  };
+
+  it.each(sources)('a double click on a $source puts only that picture on the board and never opens it large (#681)', async ({ index, url, taskId, assetId }) => {
+    await renderSources();
+    const openLightbox = vi.spyOn(useStudioStore.getState(), 'openLightbox');
+    const thumb = screen.getAllByTestId('project-picture-thumb')[index];
+    vi.useFakeTimers();
+    try {
+      fireEvent.pointerDown(thumb);
+      fireEvent.click(thumb, { detail: 1 });
+      act(() => { vi.advanceTimersByTime(200); });
+      fireEvent.pointerDown(thumb);
+      // A slow second press: the wait of the first click would run out before the button is let go.
+      act(() => { vi.advanceTimersByTime(100); });
+      fireEvent.click(thumb, { detail: 2 });
+      fireEvent.doubleClick(thumb);
+      act(() => { vi.advanceTimersByTime(1000); });
+      expect(openLightbox).not.toHaveBeenCalled();
+    } finally {
+      vi.useRealTimers();
+      openLightbox.mockRestore();
+    }
+    expect(useWorkspaceStore.getState().currentObject).toMatchObject({ sessionId: 's1', taskId, assetId, url, placement: 'insert' });
+    expect(placedNow()).toEqual([url]);
+  });
+
+  it.each(sources)('the button of a $source does the same without a double click (#681)', async ({ index, name, url }) => {
+    await renderSources();
+    const button = screen.getAllByTestId('project-picture-insert')[index];
+    // A native button with its own name: the keyboard reaches it and presses it as a click.
+    expect(button.tagName).toBe('BUTTON');
+    expect(button.getAttribute('aria-label')).toBe(`${messages['ui.studio.result.insert_canvas']} ${name}`);
+    expect(button.closest('[data-testid="project-picture-thumb"]')).toBeNull();
+    fireEvent.click(button);
+    expect(placedNow()).toEqual([url]);
+    expect(useStudioStore.getState().lightbox).toBeNull();
+  });
+
+  it('a single pointer click opens the picture large once no second click came, and puts nothing on the board', async () => {
+    await renderSources();
+    const thumb = screen.getAllByTestId('project-picture-thumb')[2];
+    vi.useFakeTimers();
+    try {
+      fireEvent.click(thumb, { detail: 1 });
+      expect(useStudioStore.getState().lightbox).toBeNull();
+      act(() => { vi.advanceTimersByTime(250); });
+    } finally {
+      vi.useRealTimers();
+    }
+    expect(useStudioStore.getState().lightbox?.items[0].url).toBe('/api/v1/tasks/t1/assets/i1');
+    expect(useWorkspaceStore.getState().currentObject).toBeNull();
+  });
+
+  it('offers neither the button nor the double click without a session to insert into', async () => {
+    render(<ProjectPanel sessionId={null} />);
+    await screen.findByTestId('project-asset-a1');
+    expect(screen.queryByTestId('project-picture-insert')).toBeNull();
+    const thumb = screen.getAllByTestId('project-picture-thumb')[0];
+    // Nothing to wait for: the first click opens it at once.
+    fireEvent.click(thumb, { detail: 1 });
+    expect(useStudioStore.getState().lightbox).not.toBeNull();
+    fireEvent.doubleClick(thumb);
+    expect(useWorkspaceStore.getState().currentObject).toBeNull();
+  });
+
+  it('tells the buttons of several style references apart', async () => {
+    mock.getStyleGuide.mockResolvedValue({ ...mock.guide, references: [{ input_asset_id: 'style-1' }, { input_asset_id: 'style-2' }] });
+    render(<ProjectPanel sessionId="s1" />);
+    const list = await screen.findByTestId('project-style-references');
+    const names = [...list.querySelectorAll('button')].map((button) => button.getAttribute('aria-label'));
+    expect(new Set(names).size).toBe(4);
   });
 
   it('uses the chat handle tag: a click brings the picture into the next message', async () => {
