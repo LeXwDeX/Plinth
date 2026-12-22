@@ -180,6 +180,11 @@ interface WorkspaceState {
   dismissTask: (taskId: string) => void;
   /** #665: a deleted session's tasks are no longer tracked. */
   forgetSessionTasks: (sessionId: string) => void;
+  /**
+   * #1205: opening or creating another session. Running tasks of every session stay followed, so their end is still
+   * noticed; each view shows its own session's only. Ended ones go: a session reads its history again when opened.
+   */
+  forgetEndedTasks: () => void;
   clearTrackedTasks: () => void;
 }
 
@@ -466,6 +471,7 @@ export const useWorkspaceStore = create<WorkspaceState>()(
   forgetSessionTasks: (sessionId) => set((state) => (state.trackedTasks.some((task) => task.sessionId === sessionId)
     ? { trackedTasks: state.trackedTasks.filter((task) => task.sessionId !== sessionId) }
     : state)),
+  forgetEndedTasks: () => set((state) => ({ trackedTasks: state.trackedTasks.filter((task) => !task.terminal && !task.notFound) })),
   clearTrackedTasks: () => set({
     trackedTasks: [],
     currentObject: null,

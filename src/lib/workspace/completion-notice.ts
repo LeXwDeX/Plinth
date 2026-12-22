@@ -16,6 +16,7 @@ export const taskFailedToastId = (taskId: string): string => `task-failed-${task
 
 export interface NoticeTask {
   taskId: string;
+  sessionId?: string;
   terminal: boolean;
   notFound: boolean;
   failure: unknown;

@@ -15,6 +15,7 @@ const fake = vi.hoisted(() => ({
   listSessionPage: vi.fn(),
   markSessionViewed: vi.fn(),
   getSession: vi.fn(),
+  createSession: vi.fn(),
 }));
 const provided = vi.hoisted(() => ({ schema: null as unknown }));
 
@@ -294,5 +295,26 @@ describe('seen only while the page is visible, and the dot follows other session
     expect(fake.listSessionPage).not.toHaveBeenCalled();
     act(() => store.applyTaskDetail('h3', ended as unknown as Parameters<typeof store.applyTaskDetail>[1], 'a'));
     await waitFor(() => expect(viewed()).toEqual(['a', 'a']));
+  });
+
+  // Through the menu, as a person does it: the menu decides which tracked tasks outlive the switch.
+  it.each(['opening', 'creating'])('keeps following the running task of the session left by %s another in the menu', async (way) => {
+    fake.createSession.mockReset().mockResolvedValue(session('c'));
+    fake.listSessionPage.mockImplementation(async (query: { limit: number }) => query.limit === 1 ? page([], 0) : page([session('a'), session('b')]));
+    mount();
+    await waitFor(() => expect(viewed()).toEqual(['a']));
+    track(task('run', 'a', false), task('old', 'a', true), task('gone', 'a', false, { notFound: true }));
+    fireEvent.click(screen.getByTestId('studio-session-menu'));
+    const rows = await screen.findAllByTestId('studio-session-row');
+    fireEvent.click(way === 'opening' ? rows[1].querySelector('button')! : screen.getByTestId('studio-session-new'));
+    const next = way === 'opening' ? 'b' : 'c';
+    await waitFor(() => expect(viewed()).toEqual(['a', 'a', next]));
+    expect(useWorkspaceStore.getState().trackedTasks.map((item) => item.taskId)).toEqual(['run']);
+    await settle();
+    expect(triggerDot()).toBeNull();
+    fake.listSessionPage.mockResolvedValue(page([], 1));
+    track(task('run', 'a', true));
+    await waitFor(() => expect(triggerDot()).not.toBeNull());
+    expect(viewed()).toEqual(['a', 'a', next]);
   });
 });

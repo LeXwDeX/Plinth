@@ -311,13 +311,20 @@ describe('importing dropped 3D files (#955)', () => {
     expect(toast.info).not.toHaveBeenCalled();
   });
 
-  it('leaving the session while the import runs (the task list is cleared) says where the import goes on, not nothing', async () => {
+  it('leaving the session while the import runs says where the import goes on, not nothing', async () => {
     const done = importDroppedModels(schema, [glb]);
     await settle();
-    // What opening another session from the session menu does: the list is cleared, then the session changes.
-    useWorkspaceStore.getState().clearTrackedTasks();
+    // What opening another session from the session menu does: running tasks stay tracked, the session changes.
+    useWorkspaceStore.getState().forgetEndedTasks();
+    useWorkspaceStore.getState().clearSessionContext();
     useChatStore.setState({ activeSessionId: 'session-other' });
     await done;
+    expect(useWorkspaceStore.getState().trackedTasks.map((task) => task.taskId)).toEqual(['task-1']);
+    // Back in the session, the import that was left behind does not take the stage when it ends.
+    useChatStore.setState({ activeSessionId: 'session-955' });
+    finish('task-1');
+    await settle();
+    expect(useWorkspaceStore.getState().currentObject).toBeNull();
     expect(toast.info).toHaveBeenCalledWith(
       messages['ui.studio.window_drop.model_continues_elsewhere'].replace('{filename}', 'model.glb'), { id: 'toast-id' });
     expect(toast.success).not.toHaveBeenCalled();
@@ -414,8 +421,9 @@ describe('importing dropped 3D files (#955)', () => {
 
   it('a model imported after the person switched session says where it went, and does not claim to be open', async () => {
     const done = importDroppedModels(schema, [glb]);
-    await settle();
+    // Left during the upload, before the Task exists; leaving later ends the wait (the case above).
     useChatStore.setState({ activeSessionId: 'session-other' });
+    await settle();
     finish('task-1', {}, 'session-other');
     await done;
     expect(toast.success.mock.calls[0][0]).toBe(messages['ui.studio.window_drop.model_imported_elsewhere'].replace('{filename}', 'model.glb'));
