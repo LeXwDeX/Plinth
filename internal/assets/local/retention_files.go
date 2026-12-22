@@ -521,7 +521,13 @@ func (s *RetentionFiles) VerifyBackup(ctx context.Context, directory string, m g
 	if e != nil {
 		return e
 	}
-	if len(databaseHash) != 64 || got.SHA256 != databaseHash || got.Device == m.DatabaseDevice && got.Inode == m.DatabaseInode {
+	// 与当前在线库比较，不用清单记录的旧身份：在线库被替换后旧 inode 可能被备份复用。
+	// 备份自身 Nlink==1 已由 retentionOpen 与 inspectRetentionFile 强制。
+	liveDevice, liveInode, e := liveDatabaseIdentity(m.Database)
+	if e != nil {
+		return e
+	}
+	if len(databaseHash) != 64 || got.SHA256 != databaseHash || got.Device == liveDevice && got.Inode == liveInode {
 		return errors.New("backup database identity or hash changed")
 	}
 	// The verified copy must be independently restorable from this database
@@ -581,6 +587,28 @@ func (s *RetentionFiles) VerifyBackup(ctx context.Context, directory string, m g
 		}
 	}
 	return nil
+}
+
+// liveDatabaseIdentity 读在线库当前的设备号与 inode；不存在、是符号链接或不是普通文件都报错。
+// 只取元数据、不打开该文件：维护会话在同一进程里持有它的 SQLite 锁，而 POSIX 锁会在
+// 本进程关闭该文件的任一描述符时释放。
+func liveDatabaseIdentity(path string) (uint64, uint64, error) {
+	if !filepath.IsAbs(path) || filepath.Clean(path) != path {
+		return 0, 0, errors.New("retention path must be an absolute clean path")
+	}
+	parent, e := retentionOpen(filepath.Dir(path), true)
+	if e != nil {
+		return 0, 0, e
+	}
+	defer parent.Close()
+	var st unix.Stat_t
+	if e = unix.Fstatat(int(parent.Fd()), filepath.Base(path), &st, unix.AT_SYMLINK_NOFOLLOW); e != nil {
+		return 0, 0, e
+	}
+	if st.Mode&unix.S_IFMT != unix.S_IFREG {
+		return 0, 0, errors.New("live database is not a regular file")
+	}
+	return uint64(st.Dev), st.Ino, nil
 }
 
 // sourceExists 经固定的根句柄、不跟随符号链接地判断 CAS 源文件是否仍有目录项。
