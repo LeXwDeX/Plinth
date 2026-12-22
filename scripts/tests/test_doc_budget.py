@@ -59,7 +59,8 @@ GRANDFATHERED = {
     # +717 bytes: the upgrade note of #1196 (a new failure message a custom Catalog should copy).
     # +1125 bytes: the upgrade note of #1099 (the check before a rollback: an older image refuses to start on a shared
     # Skill without a size).
-    "docs/deployment.md": (163689, 1752, 39),
+    # +575 bytes: the upgrade note of #1203 (a new required key that a custom Catalog has to add).
+    "docs/deployment.md": (164264, 1752, 39),
     # +3568 bytes: the section 本机轻量钩子 (#1232), written before this budget landed; its detail rules
     # are left to scripts/check-commit-message.py and no line of it is over LINE_CHARS.
     "dev_test.md": (157698, 3534, 38),

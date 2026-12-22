@@ -583,6 +583,8 @@ python3 scripts/release-env.py smoke <环境> -- bash scripts/smoke/smoke-l1-age
 - 个人 Skill 不影响启动和对话，但没有尺寸的在旧版上改不了（400），再次升级后恢复。
 - 同时换回升级前的自定义 Catalog：旧镜像不接受空的 `chat.skills.creation.recommended_size`。
 
+**升级说明：导入模型可用性的重读间隔（#1203）。** 没有数据库迁移。`application.runtime.input_assets.model_import` 新增必填字段 `availability_recheck_milliseconds`（整数毫秒，5000 到 3600000，默认 Catalog 为 `30000`，与原来的前端常量相同）。声明了 `model_import` 的自定义 `CATALOG_FILE` 升级前必须补上，缺失或越界时校验失败、进程拒绝启动；没有声明 `model_import` 的不用改。回滚到旧镜像时同时换回升级前的自定义 Catalog（旧镜像不认识这个字段）。
+
 ## 7. 冒烟失败后的手工回滚
 
 自动回滚只覆盖发布脚本内的失败。冒烟失败且已有前一版本时（首次 bootstrap 版本没有前一版本，只能停止服务并保留现场）：

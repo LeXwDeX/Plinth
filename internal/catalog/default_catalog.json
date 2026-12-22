@@ -1,7 +1,7 @@
 {
   "version": 1,
   "application": {
-    "revision": "2026-12-22.1263.1",
+    "revision": "2026-12-22.1203.1",
     "terminology": {
       "user_facing": [
         {
@@ -1704,6 +1704,7 @@
           "purpose_parameter": "purpose",
           "purpose": "model_import",
           "max_bytes": 104857600,
+          "availability_recheck_milliseconds": 30000,
           "formats": [
             {
               "id": "glb",

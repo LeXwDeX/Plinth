@@ -423,7 +423,7 @@ export interface ProductSchema {
         asset_type: string;
         purpose_parameter: string;
         purpose: string;
-        max_bytes: number;
+        max_bytes: number; availability_recheck_milliseconds: number;
         formats: Array<{ id: string; extension: string; media_type: string }>;
       };
       upload_field_name: string;
