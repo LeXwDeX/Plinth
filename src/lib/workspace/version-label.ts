@@ -7,12 +7,14 @@ import type { VersionTile } from '@/lib/workspace/versions';
  */
 export function versionLabel(
   schema: ProductSchema,
-  tile: Pick<VersionTile, 'domain' | 'version' | 'groupLabel'> & Partial<Pick<VersionTile, 'origin' | 'operation'>> | null,
+  tile: Pick<VersionTile, 'domain' | 'version' | 'groupLabel'> & Partial<Pick<VersionTile, 'origin' | 'operation' | 'fromBoard'>> | null,
   kind: 'image' | 'model',
 ): string {
   const domain = tile?.domain ?? kind;
   // #587: a picture the Agent cut out has no number either; it is a crop, not something the person uploaded.
   // #950: the raw file an import was made from says what it is.
+  // #1214: an upload only ever used from the board is a board layer to the person, not something they sent.
+  if (tile?.origin === 'upload' && tile.fromBoard) return schemaText(schema, 'ui.studio.version.board');
   if (tile?.origin === 'upload') return schemaText(schema, tile.operation === 'crop' ? 'ui.studio.version.crop' : tile.operation === 'import_source' ? 'ui.studio.version.import_source' : 'ui.studio.version.upload');
   if (tile?.origin === 'merge') return formatSchemaText(schemaText(schema, 'ui.studio.version.label_merge'), { version: tile.version });
   const key = domain === 'model' ? 'ui.studio.version.label_3d' : 'ui.studio.version.label_2d';

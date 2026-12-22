@@ -1,3 +1,5 @@
+import type { LineageGraph } from '@/lib/workspace/lineage';
+
 /**
  * When a session's version chain (lineage) is read again.
  *
@@ -34,6 +36,17 @@ export function cropsOutsideChain(
     }
   }
   return [...missing].sort().join(',');
+}
+
+/**
+ * #1214: the running steps of the session the loaded chain does not list yet. The chain reads a step's frozen input as
+ * soon as it is submitted, so one read (`started:<task>` in the shared counter) shows what the step is made from. Until
+ * the chain has loaded, nothing counts; a conversion folded into its source version is already listed there.
+ */
+export function startedOutsideChain(liveTaskIds: readonly string[], graph: Pick<LineageGraph, 'nodes' | 'conversions'> | undefined): string {
+  if (!graph) return '';
+  const listed = new Set(graph.nodes.map((node) => node.taskId));
+  return liveTaskIds.filter((taskId) => !listed.has(taskId) && !graph.conversions?.[taskId]).map((taskId) => `started:${taskId}`).sort().join(',');
 }
 
 /** How long one change, claimed by the first consumer that sees it, stays claimed for the others. */

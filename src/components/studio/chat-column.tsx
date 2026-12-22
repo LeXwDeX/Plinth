@@ -56,6 +56,7 @@ import { asksTurnBackground, useTurnBackground } from '@/hooks/use-turn-backgrou
 import { interleaveGroups } from '@/lib/workspace/three-view';
 import { ThreeViewCard } from '@/components/studio/three-view-card';
 import { tileOfObject, useSessionVersions } from '@/hooks/use-session-versions';
+import { StepInputsContext } from '@/components/studio/step-inputs';
 import { useStageViewer } from '@/hooks/use-stage-viewer';
 import { useObjectActions } from '@/hooks/use-object-actions';
 import { objectOfTile } from '@/lib/workspace/version-object';
@@ -2618,7 +2619,7 @@ export function ChatColumn() {
                 <p className="max-w-xs text-sm leading-6 text-muted-foreground">{schemaText(schema, 'ui.workspace.agent.empty')}</p>
               </div>
             ) : (
-              <>
+              <StepInputsContext.Provider value={versions.inputs}>
                 {olderCursor ? (
                   <div className="flex justify-center pb-2">
                     <button
@@ -2687,10 +2688,8 @@ export function ChatColumn() {
                 ))}
                 {/* #546: one expression of progress at a time; the turn's task block replaces the "generating" bubble. */}
                 {!progressMessageId && runningTaskCount > 0 ? <TaskStatusCards part="running" /> : null}
-                {statusBubbleShown(isStreaming, statusText, runningTaskCount) ? (
-                  <ChatStatusBubble text={statusText} progress={progress} thinking={streamBuf?.genState?.thinking === true} />
-                ) : null}
-              </>
+                {statusBubbleShown(isStreaming, statusText, runningTaskCount) ? <ChatStatusBubble text={statusText} progress={progress} thinking={streamBuf?.genState?.thinking === true} /> : null}
+              </StepInputsContext.Provider>
             )}
             <TaskStatusCards part="failed" />
             {choicePlacement.loose.length > 0 ? (

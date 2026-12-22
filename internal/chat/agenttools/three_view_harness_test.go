@@ -53,7 +53,7 @@ func (g *harnessThreeGateway) Offerings(generation.Capability) []generation.Offe
 func (g *harnessThreeGateway) OfferingAvailable(generation.OfferingID) bool { return true }
 func (g *harnessThreeGateway) PrepareInput(ctx context.Context, cmd generation.PrepareInputCommand) (generation.PreparedInput, error) {
 	g.prepares++
-	p := generation.PreparedInput{ID: "prepared", OwnerID: cmd.OwnerID, SessionID: cmd.SessionID, Capability: cmd.Capability, OfferingID: cmd.OfferingID, OfferingRevision: "offering-r1", NormalizedInput: cmd.Input, InputHash: "prepared-hash", Assets: []generation.PreparedInputAsset{{ID: "source"}}, CreatedAt: time.Now()}
+	p := generation.PreparedInput{ID: "prepared", OwnerID: cmd.OwnerID, SessionID: cmd.SessionID, Capability: cmd.Capability, OfferingID: cmd.OfferingID, OfferingRevision: "offering-r1", NormalizedInput: cmd.Input, InputHash: "prepared-hash", BoardAssets: cmd.BoardAssets, Assets: []generation.PreparedInputAsset{{ID: "source"}}, CreatedAt: time.Now()}
 	return p, g.repo.CreatePreparedInput(ctx, p)
 }
 func (g *harnessThreeGateway) GetPreparedInput(ctx context.Context, owner generation.OwnerID, id generation.PreparedInputID) (generation.PreparedInput, error) {

@@ -1191,6 +1191,7 @@ func (executor *Executor) executeProcessing(
 	// instead of freezing a step the kernel would refuse (#92).
 	referenceParameter, declaresReference := semanticParameter(chosen.offering, generation.SemanticReferenceImage)
 	referenceRequired := declaresReference && referenceParameter.Required && processing.ReferenceArgument != ""
+	var used referenceUse
 	if processing.ReferenceArgument != "" && (referenceAsked || handlesAsked || selectedInUI || referenceRequired) {
 		urls, err := executor.selectReferencesBy(command, arguments, processing.ReferenceArgument)
 		if err != nil {
@@ -1215,6 +1216,7 @@ func (executor *Executor) executeProcessing(
 			if err != nil || len(assets) == 0 {
 				return executor.reject(command, messages.ReferenceUnsupported)
 			}
+			used.Board = executor.boardAssets(command, arguments, urls, assets)
 			if parameter.Type == "asset" {
 				input[parameter.Name] = assets[0]
 			} else {
@@ -1277,7 +1279,7 @@ func (executor *Executor) executeProcessing(
 	// that really submits the step (the turn or a later detached approval),
 	// never when a bound grant is merely observed again.
 	result, err := executor.prepareAgentOperation(ctx, command, capability, chosen.offering, encoded, prompt,
-		command.IdempotencyKey(), referenceUse{}, referenceSelection{}, nil, nil, string(source.ID), observe, promptTrace, styleSources)
+		command.IdempotencyKey(), used, referenceSelection{}, nil, nil, string(source.ID), observe, promptTrace, styleSources)
 	result = executor.attachProcessingReferenceNote(command.Tool, styleNote, result)
 	return executor.processingOutcome(command, result, err, executor.inputShape(command, input))
 }

@@ -5,6 +5,7 @@ import type { ReactNode } from 'react';
 import { HandleTag } from '@/components/chat/handle-tag';
 import { useProductSchema } from '@/components/product-schema-provider';
 import { KindBadge } from '@/components/studio/kind-badge';
+import { StepInputs } from '@/components/studio/step-inputs';
 import { useAssetURLRewriter } from '@/hooks/use-asset-url-rewriter';
 import { useHandleReferences } from '@/hooks/use-handle-references';
 import { useImageSize } from '@/hooks/use-image-size';
@@ -53,6 +54,8 @@ export function ObjectDetails({ object }: { object: CurrentObject }) {
   const handleReference = handle ? objectReference(object, handle, handleReferences) : null;
   const created = tile?.createdAt ? new Date(tile.createdAt) : null;
   const candidates = object.kind === 'image' ? (object.imageUrls?.length ?? 0) : 0;
+  // #1214: what this very step was made from. A screenshot carries its model's task, whose inputs are not its own.
+  const inputs = (object.captureId ? undefined : versions.inputs?.get(object.taskId)) ?? [];
   // What the version was asked for: the task's own prompt, else what was written in the turn that made it.
   const prompt = tracked?.prompt || promptOfObject(messages, object);
   const ratio = size ? ratioOfSize(`${size.width}x${size.height}`) : null;
@@ -68,6 +71,7 @@ export function ObjectDetails({ object }: { object: CurrentObject }) {
         </DetailRow>
       ) : null}
       {capability ? <DetailRow label={schemaText(schema, 'ui.studio.panel.details.capability')}>{capability.label_cn || capability.label}</DetailRow> : null}
+      {inputs.length > 0 ? <DetailRow label={schemaText(schema, 'ui.studio.step_inputs.label')}><StepInputs inputs={inputs} references={handleReferences} title={false} /></DetailRow> : null}
       {prompt ? <DetailRow label={schemaText(schema, 'ui.studio.panel.details.prompt')}><span data-testid="inspector-prompt">{prompt}</span></DetailRow> : null}
       {size ? <DetailRow label={schemaText(schema, 'ui.studio.panel.details.size')}><span className="tabular-nums" data-testid="inspector-size">{`${formatSchemaText(schemaText(schema, 'ui.studio.composer.attachment.pixels'), { width: size.width, height: size.height })}${ratio ? ` · ${ratio}` : ''}`}</span></DetailRow> : null}
       {candidates > 1 ? <DetailRow label={schemaText(schema, 'ui.studio.panel.details.candidates')}>{schemaCountMessage(schema, 'ui.studio.panel.details.candidates_value', candidates, { count: candidates })}</DetailRow> : null}

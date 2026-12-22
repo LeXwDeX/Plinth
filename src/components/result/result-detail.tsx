@@ -15,6 +15,7 @@ import { HintTooltip } from '@/components/ui/hint-tooltip';
 import { UnavailableNotice } from '@/components/ui/unavailable-notice';
 import { unavailableLabel } from '@/lib/unavailable';
 import { Dialog, DialogContent, DialogDescription, DialogHeader, DialogTitle } from '@/components/ui/dialog';
+import { StepInputs } from '@/components/studio/step-inputs';
 import { ModelViewer3D } from '@/components/viewer/model-viewer-3d';
 import { ModelArchiveLink, ModelFormatsPanel } from '@/components/workspace/model-formats';
 import { useAssetURLRewriter } from '@/hooks/use-asset-url-rewriter';
@@ -329,6 +330,12 @@ export function ResultDetail({ target }: { target: ResultTarget }) {
                 </dd>
               </div>
             ))}
+            {target.taskId && versions.inputs?.get(target.taskId)?.length ? (
+              <div className="contents" data-testid="result-detail-row" data-key="inputs">
+                <dt className="text-muted-foreground">{text('ui.studio.step_inputs.label')}</dt>
+                <dd className="min-w-0"><StepInputs inputs={versions.inputs.get(target.taskId) ?? []} title={false} /></dd>
+              </div>
+            ) : null}
             {hasTask && prompt ? (
               <div className="contents" data-testid="result-detail-row" data-key="prompt">
                 <dt className="text-muted-foreground">{text('ui.result.detail.field.prompt')}</dt>

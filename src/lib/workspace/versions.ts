@@ -1,9 +1,10 @@
 import type { ProductSchema } from '@/lib/product-schema';
 import { schemaText, taskStatePresentation } from '@/lib/product-schema';
-import type { LineageAsset, LineageEdgeKind, LineageEvidence, LineageGraph, LineageNode } from '@/lib/workspace/lineage';
+import type { LineageAsset, LineageEdgeKind, LineageEvidence, LineageGraph, LineageInput, LineageNode } from '@/lib/workspace/lineage';
 import { groupTileStatus, type ThreeViewGroup, type ThreeViewStatus } from '@/lib/workspace/three-view';
 import { modelPreviewAsset } from '@/lib/workspace/task-projection';
 import { mergedObjectId, type MergedVersion } from '@/lib/workspace/merge-version';
+import { uniqueInputs } from '@/lib/workspace/step-inputs';
 import type { TrackedTask } from '@/store/workspace-store';
 
 /**
@@ -88,6 +89,10 @@ export interface VersionTile {
    */
   sourcePending?: boolean;
   failure: string;
+  /** The pictures the version was made from (#1214), as the chain lists them; absent when it used none. */
+  inputs?: LineageInput[];
+  /** An uploaded picture every step that used it took from the board (#1214): it is named as a board layer, not 上传. */
+  fromBoard?: boolean;
   origin: VersionOrigin;
   /** "inpaint" for a masked edit; empty otherwise. */
   operation: string;
@@ -255,6 +260,7 @@ export function buildVersionTiles({ schema, graph, tracked, sessionId, threeView
         byTask.set(ownTask, key);
       }
       tile.assets.push(...assets);
+      if (node.inputs) tile.inputs = [...(tile.inputs ?? []), ...node.inputs];
       if (group) {
         const member = group.members.find((entry) => entry.taskId === node.taskId);
         tile.slots.push({ slot: node.slot || member?.slot || '', label: member?.label ?? '', taskId: node.taskId, assetId: assets[0]?.id ?? '' });
@@ -262,6 +268,16 @@ export function buildVersionTiles({ schema, graph, tracked, sessionId, threeView
         if (group.sourceSlot && node.slot === group.sourceSlot) tile.taskId = node.taskId;
       }
       nodeTile.set(node.id, key);
+    }
+
+    // A group's own views feed each other (the side from the front): only what came from outside is its input (#1214).
+    for (const tile of tiles) if (tile.inputs) tile.inputs = uniqueInputs(tile.inputs.filter((input) => !tile.taskIds.includes(input.taskId)));
+
+    const uses = graph.nodes.flatMap((node) => node.inputs ?? []).filter((input) => input.source === 'upload');
+    for (const tile of tiles) {
+      if (tile.origin !== 'upload' || tile.operation) continue;
+      const own = uses.filter((input) => tile.assets.some((asset) => asset.id === input.assetId));
+      if (own.length > 0 && own.every((input) => input.fromBoard)) tile.fromBoard = true;
     }
 
     // Parents: edges between different versions. Unknown evidence or a source

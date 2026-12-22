@@ -208,7 +208,11 @@ func frozenInput(id, input string) map[generation.PreparedInputID]generation.Pre
 
 func TestRerollReplaysTheFrozenInputWithFreshSeeds(t *testing.T) {
 	kernel := newKernel(succeeded("t1", "owner-a"))
-	svc := service(t, kernel, newGrants(true), frozenInput("frozen-t1", `{"prompt":"a fox","model_seed":7,"texture_seed":9}`))
+	frozen := frozenInput("frozen-t1", `{"prompt":"a fox","model_seed":7,"texture_seed":9}`)
+	fromBoard := frozen["frozen-t1"]
+	fromBoard.BoardAssets = []generation.AssetID{"layer-1"}
+	frozen["frozen-t1"] = fromBoard
+	svc := service(t, kernel, newGrants(true), frozen)
 	first, err := svc.Reroll(context.Background(), human("owner-a"), "t1", "client-1")
 	if err != nil || first.TaskID == "" || first.Waiting != nil {
 		t.Fatalf("first = %+v err=%v", first, err)
@@ -219,6 +223,10 @@ func TestRerollReplaysTheFrozenInputWithFreshSeeds(t *testing.T) {
 	}
 	if input["model_seed"] != float64(200) || input["texture_seed"] != float64(200) || input["prompt"] != "a fox" {
 		t.Fatalf("replayed input = %#v", input)
+	}
+	// #1214: the same frozen pictures, so the same board mark.
+	if board := kernel.prepares[0].BoardAssets; len(board) != 1 || board[0] != "layer-1" {
+		t.Fatalf("board assets = %v", board)
 	}
 	if key := kernel.submits[0].IdempotencyKey; key != "reroll:t1:client-1" {
 		t.Fatalf("idempotency key = %q", key)

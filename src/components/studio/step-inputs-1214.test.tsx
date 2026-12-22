@@ -1,0 +1,121 @@
+// @vitest-environment jsdom
+import React from 'react';
+import { cleanup, fireEvent, render, screen, within } from '@testing-library/react';
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
+
+import catalog from '../../../internal/catalog/default_catalog.json';
+import { ImageResultCard, ModelResultCard } from '@/components/chat/result-card';
+import { ObjectDetails } from '@/components/studio/object-details';
+import { StepInputs, StepInputsContext } from '@/components/studio/step-inputs';
+import { TaskStatusCards } from '@/components/studio/task-status-cards';
+import { VersionStrip } from '@/components/studio/version-strip';
+import type { LineageInput } from '@/lib/workspace/lineage';
+import { blankTile, type VersionTile } from '@/lib/workspace/versions';
+import { useChatStore } from '@/store/chat-store';
+import { useWorkspaceStore, type TrackedTask } from '@/store/workspace-store';
+
+const chain = vi.hoisted(() => ({ tiles: [] as unknown[], inputs: new Map<string, unknown>() }));
+const words = (catalog.application as { content: { messages: Record<string, string> } }).content.messages;
+vi.mock('@/components/product-schema-provider', () => ({ useProductSchema: () => ({ schema: catalog.application, text: (key: string) => words[key] ?? '' }) }));
+vi.mock('@/hooks/use-asset-url-rewriter', () => ({ useAssetURLRewriter: () => ({ proxyAssetUrl: (url: string) => url, previewAssetUrl: (url: string) => url }) }));
+vi.mock('@/hooks/use-session-versions', async (original) => ({
+  ...(await original<typeof import('@/hooks/use-session-versions')>()),
+  useSessionVersions: () => ({ tiles: chain.tiles, inputs: chain.inputs, byTask: new Map([['mdl1', 'n:mdl1']]), byCapture: new Map() }),
+}));
+vi.mock('@/hooks/use-image-size', () => ({ useImageSize: () => null }));
+vi.mock('@/hooks/use-session-pick', () => ({ useSessionPick: () => ({ pick: null }) }));
+
+const board: LineageInput = { assetId: 'layer', taskId: '', source: 'upload', fromBoard: true, url: '/api/v1/assets/layer' };
+const plain: LineageInput = { assetId: 'a1', taskId: 'img1', source: 'task', fromBoard: false, url: '/api/v1/tasks/img1/assets/a1' };
+const uploads = (count: number): LineageInput[] => Array.from({ length: count }, (_, index) => ({ assetId: `u${index}`, taskId: '', source: 'upload', fromBoard: false, url: `/api/v1/assets/u${index}` }));
+const inChat = (inputs: Record<string, LineageInput[]>, node: React.ReactNode) => render(<StepInputsContext.Provider value={new Map(Object.entries(inputs))}>{node}</StepInputsContext.Provider>);
+const model = () => blankTile({ key: 'n:mdl1', taskId: 'mdl1', taskIds: ['mdl1'], domain: 'model', status: 'ready', version: 1,
+  assets: [{ id: 'm', kind: 'model', url: '/api/v1/tasks/mdl1/assets/m', role: 'model', variant: '', mediaType: 'model/gltf-binary', ordinal: 0 }] });
+
+beforeEach(() => {
+  chain.tiles = []; chain.inputs = new Map();
+  useChatStore.setState({ activeSessionId: 's', messagesBySession: { s: [
+    { id: 'm1', role: 'assistant', content: '', createdAt: 1, attachments: [{ handle: '@img4', kind: 'image', role: 'generated', taskId: 'img1', assetId: 'a1', url: plain.url }] },
+  ] } as never });
+  useWorkspaceStore.setState({ trackedTasks: [], currentObject: null });
+});
+afterEach(cleanup);
+
+describe('#1214: which picture a submitted step used', () => {
+  it('a model result shows the board picture with its thumbnail and 来自画板, never 上传', () => {
+    inChat({ mdl1: [board] }, <ModelResultCard taskId="mdl1" result={null} cover={null} sessionId="s" />);
+    const input = screen.getByTestId('step-input');
+    expect(input.dataset.board).toBe('true');
+    expect(within(input).getByRole('img').getAttribute('src')).toBe(board.url);
+    expect(within(input).getByRole('img').getAttribute('alt')).toBe('用到的图：来自画板');
+    expect(within(input).getByTestId('step-input-board').textContent).toBe('来自画板');
+    expect(input.textContent).not.toContain('上传');
+  });
+
+  it('an image result shows the handle of a picture of the chat and no board mark', () => {
+    inChat({ img9: [plain] }, <ImageResultCard candidates={[{ image: { url: '/api/v1/tasks/img9/assets/x', taskId: 'img9' }, index: 0 }]} sessionId="s" onPreview={() => undefined} labelPrefix="生成图片" />);
+    expect(screen.getByTestId('step-input-handle').textContent).toBe('@img4');
+    expect(screen.getByTestId('step-input-source').textContent).toBe('对话里的图');
+    expect(screen.queryByTestId('step-input-board')).toBeNull();
+  });
+
+  it('a step still running shows it already, and a step with no known picture shows nothing', () => {
+    const running = (taskId: string): TrackedTask => ({ taskId, sessionId: 's', capability: 'image-to-3d', prompt: '', state: 'RUNNING', progress: 5, progressMaximum: 100,
+      terminal: false, failure: null, liveError: '', assets: [], downloadables: [], resources: [], resourcesPending: false, notFound: false, updatedAt: Date.now() });
+    useWorkspaceStore.setState({ trackedTasks: [running('mdl1'), running('old')] });
+    inChat({ mdl1: [board] }, <TaskStatusCards part="running" />);
+    expect(screen.getAllByTestId('chat-task-progress')).toHaveLength(2);
+    expect(screen.getAllByTestId('step-inputs')).toHaveLength(1);
+    expect(screen.getByTestId('step-input-board')).toBeTruthy();
+  });
+
+  it('the details list it; a screenshot of the model does not borrow the model\'s picture', () => {
+    chain.tiles = [model()]; chain.inputs = new Map([['mdl1', [board]]]);
+    const object = { kind: 'model' as const, taskId: 'mdl1', assetId: 'm', url: '/api/v1/tasks/mdl1/assets/m', sessionId: 's' };
+    const { rerender } = render(<ObjectDetails object={object as never} />);
+    expect(within(screen.getByTestId('inspector-details')).getByTestId('step-input-board').textContent).toBe('来自画板');
+    rerender(<ObjectDetails object={{ ...object, kind: 'image', captureId: 'c1' } as never} />);
+    expect(screen.queryByTestId('step-inputs')).toBeNull();
+  });
+
+  it('folds many pictures behind +N, which a press opens in place', () => {
+    render(<StepInputs inputs={uploads(7)} />);
+    expect(screen.getAllByTestId('step-input')).toHaveLength(3);
+    const more = screen.getByRole('button', { name: '再显示 4 张用到的图' });
+    expect(more.textContent).toBe('+4');
+    fireEvent.click(more);
+    expect(screen.getAllByTestId('step-input')).toHaveLength(7);
+    expect(screen.queryByTestId('step-inputs-more')).toBeNull();
+    cleanup();
+    render(<StepInputs inputs={uploads(4)} />);
+    expect(screen.getAllByTestId('step-input')).toHaveLength(4);
+  });
+});
+
+describe('#1214: the version strip', () => {
+  const strip = (inputs?: VersionTile['inputs']) => { chain.tiles = [{ ...model(), ...(inputs ? { inputs } : {}) }]; return render(<VersionStrip />); };
+
+  it('shows the picture before a version that has no source version, as a button that opens the list', async () => {
+    strip([board]);
+    const trigger = screen.getByRole('button', { name: '用到的图：来自画板' });
+    expect(within(trigger).getByTestId('version-input-thumb').querySelector('img')?.getAttribute('src')).toBe(board.url);
+    expect(within(trigger).getByTestId('version-input-board').textContent).toBe('来自画板');
+    fireEvent.click(trigger);
+    expect(within(await screen.findByTestId('version-inputs-list')).getAllByTestId('step-input')).toHaveLength(1);
+    // Looking at it changes nothing: neither the current object nor the board (#681).
+    expect(useWorkspaceStore.getState().currentObject).toBeNull();
+  });
+
+  it('marks no board for other pictures, counts the rest, and shows nothing for old rows', () => {
+    strip([plain]);
+    expect(screen.getByTestId('version-inputs').textContent).toBe('@img4');
+    expect(screen.queryByTestId('version-input-board')).toBeNull();
+    cleanup();
+    strip(uploads(5));
+    expect(screen.getAllByTestId('version-input-thumb')).toHaveLength(2);
+    expect(screen.getByTestId('version-inputs-more').textContent).toBe('+3');
+    cleanup();
+    strip();
+    expect(screen.queryByTestId('version-inputs')).toBeNull();
+  });
+});

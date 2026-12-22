@@ -6,6 +6,7 @@ import { toast } from 'sonner';
 
 import { useProductSchema } from '@/components/product-schema-provider';
 import { Action } from '@/components/ui/button';
+import { TaskStepInputs } from '@/components/studio/step-inputs';
 import { HintTooltip } from '@/components/ui/hint-tooltip';
 import { UnavailableNotice } from '@/components/ui/unavailable-notice';
 import { useAssetURLRewriter } from '@/hooks/use-asset-url-rewriter';
@@ -200,6 +201,8 @@ export function ThreeViewCardView({
           {group.complete && done === total ? text(schema, 'complete') : formatSchemaText(text(schema, 'progress'), { done, total })}
         </span>
       </header>
+      {/* #1214: the picture the views are drawn from is the first view's own input. */}
+      <TaskStepInputs taskId={group.slots.find((slot) => slot.taskId)?.taskId ?? ''} />
       {onReplace ? (
         <input
           ref={picker}

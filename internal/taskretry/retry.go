@@ -224,6 +224,8 @@ func (s *Service) admission(ctx context.Context, principal executiongrant.Princi
 		command.Capability, command.OfferingID, command.Input = frozen.Capability, frozen.OfferingID, frozen.NormalizedInput
 		command.SceneID, command.ManifestID, command.ManifestHash = frozen.SceneID, frozen.ManifestID, frozen.ManifestHash
 		command.SourceSceneObjectID, command.SourceSceneRevision = frozen.SourceSceneObjectID, frozen.SourceSceneRevision
+		// The same pictures are sent again, so they still come from the board (#1214).
+		command.BoardAssets = frozen.BoardAssets
 		command.ParameterReasons = make(map[string]string, len(frozen.ParameterAdjustments))
 		command.ParameterSources = make(map[string]string, len(frozen.ParameterAdjustments))
 		for _, adjustment := range frozen.ParameterAdjustments {
