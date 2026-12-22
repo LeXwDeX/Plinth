@@ -129,6 +129,13 @@ Catalog 加载时统一检查 URL 产物映射（`provider_options.result_assets
 
 > 细则 37 行（约 8.8 KB）已移至 `docs/architecture/03-backend-modules.md`「原文块 1：3. 后端模块职责」。（表格）
 
+### 供应商状态（#1263）
+
+`internal/providerstatus` 按供应商汇总队列、执行中与最近失败率，在服务端判定状态；只读 Generation 的任务事实，不推进
+Task，不参与提交准入。数据流：`generation_tasks` → `sqlite.Repository.ProviderTaskCounts` → `GET /api/v1/provider-status`
+（登录可读，全平台合计）→ 余额弹框的状态表，前端按 Schema 间隔轮询、页面隐藏时停止。口径、缓存与前端细则见
+`docs/architecture/08-product-interaction.md`「同一弹框里的供应商状态（#1263）」。
+
 ### 资产清单（#327；验收记录见 #327）
 
 > 细则（约 8.4 KB）已移至 `docs/architecture/03-backend-modules.md`「资产清单（#327；验收记录见 #327）」。起首：模块边界。 `internal/assetlist` 只拥有清单工作流：`Propose`、`Edit`、`Decide`、`Get`、`List` 与 `ListSession`，以及从 `application.asset_list` 派生的限额、类型、路线、状态和文案；
