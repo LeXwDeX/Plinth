@@ -554,7 +554,9 @@ const Connector = memo(function Connector({ column, previous, parentTile }: { co
   };
   const marks = column.links.length > 0 ? column.links : [parent];
   // The upload this step took from the board: the picture below says so (#1214), and its name 上传 would contradict it.
-  const saidBelow = inputs.some((input) => input.fromBoard && !input.taskId && parentTile?.assets.some((asset) => asset.id === input.assetId));
+  // A screenshot or a crop keeps its name (2D v3, 裁图): nothing else on the link tells which version it is.
+  const saidBelow = parentTile?.origin === 'upload' && !parentTile.operation
+    && inputs.some((input) => input.fromBoard && !input.taskId && parentTile.assets.some((asset) => asset.id === input.assetId));
   return (
     <li className={frame}>
       {marks.map((link, index) => {

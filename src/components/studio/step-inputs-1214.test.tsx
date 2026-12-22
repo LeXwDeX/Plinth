@@ -136,6 +136,26 @@ describe('#1214: the version strip', () => {
     expect(screen.getByTestId('version-input-board').textContent).toBe('来自画板');
   });
 
+  it('keeps the name of a screenshot or a crop taken from the board (#1264)', () => {
+    const assets = [{ id: 'layer', kind: 'image' as const, url: board.url, role: 'image', variant: '', mediaType: 'image/png', ordinal: 0 }];
+    const between = { ...model(), createdAt: '2026-01-01T00:02:00Z' };
+    for (const [source, input, name] of [
+      [{ key: 'c:shot', taskId: 'mdl0', origin: 'capture', captureId: 'shot', version: 3 }, 'capture', '2D v3'],
+      [{ key: 'u:layer', taskId: 'upload:layer', taskIds: ['upload:layer'], origin: 'upload', operation: 'crop' }, 'crop', '裁图'],
+    ] as const) {
+      const parent = { key: source.key, known: true, kind: 'source_asset' as const, evidence: 'recorded' as const, link: 'to_model' as const, step: '' };
+      chain.tiles = [
+        blankTile({ ...source, taskIds: 'taskIds' in source ? [...source.taskIds] : [], domain: 'image', status: 'ready', assets, createdAt: '2026-01-01T00:01:00Z' }),
+        between,
+        { ...model(), key: 'n:mdl2', taskId: 'mdl2', taskIds: ['mdl2'], version: 2, parents: [parent], inputs: [{ ...board, source: input }], createdAt: '2026-01-01T00:03:00Z' },
+      ];
+      render(<VersionStrip />);
+      expect(screen.getByTestId('version-link-source').textContent).toBe(name);
+      expect(screen.getByTestId('version-input-board').textContent).toBe('来自画板');
+      cleanup();
+    }
+  });
+
   it('marks no board for other pictures, counts the rest, and shows nothing for old rows', () => {
     strip([plain]);
     expect(screen.getByTestId('version-inputs').textContent).toBe('@img4');
