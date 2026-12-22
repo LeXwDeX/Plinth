@@ -433,13 +433,13 @@ Start 的文件上传和 PreparationResumer 的转换提交各自申请一个派
 
 工作区的模型面板按 `(provider_id, model_id)` 合并 Offering。聚合输入只包括运行时 `available` Offering；每个模型保留完整 Offering 列表，并从每个 Offering 的 `capability` 去重得到能力标签。相同模型名不能代替能力声明。图生图也不能自动解释为局部蒙版编辑；只有目标 Offering 实际声明 mask 参数时，UI 才展示对应标签。执行时仍要使用具体目标 Capability 和 Offering，不能用模型卡的聚合列表替代提交选择。
 
-公开 Product Schema 提供 capability 显示标签、旧 Skill 类别元数据和个人 Skill 创建契约。`chat.skills.creation` 声明同源路由、`max_name_characters` 和 `recommended_size` 默认值；类别由同级 `chat.skills.categories` 声明。当前默认值为 `2048x2048`；Catalog 校验它属于声明 Skill feature 的 Offering 所支持的尺寸。同一 `item_route` 由服务端注册 `PUT` 整体替换与 `DELETE`；`PUT` 与创建共用请求体，并沿用同一套名称、提示词和推荐尺寸校验。创建界面不提供尺寸选择控件。该元数据不覆盖用户后续生成时的执行参数。Skill 创建 DTO 没有图片上传或资源 URL 字段。
+公开 Product Schema 提供 capability 显示标签、旧 Skill 类别元数据和个人 Skill 创建契约。`chat.skills.creation` 声明同源路由、`max_name_characters` 和 `recommended_size` 默认值；类别由同级 `chat.skills.categories` 声明。当前默认值为空，表示不指定、使用模型自己的默认尺寸（#1089）；非空时 Catalog 校验它属于声明 Skill feature 的 Offering 所支持的尺寸，个人与共享 Skill 的 `recommended_size` 同样可空。同一 `item_route` 由服务端注册 `PUT` 整体替换与 `DELETE`；`PUT` 与创建共用请求体，并沿用同一套名称、提示词和推荐尺寸校验。创建界面不提供尺寸选择控件。该元数据不覆盖用户后续生成时的执行参数。Skill 创建 DTO 没有图片上传或资源 URL 字段。
 
 默认 Skill Catalog 为空。旧内建条目只保留 ID、完整内容 fingerprint 与同源缩略图路径，用于启动迁移兼容。默认目录模式下，AgentConfiguration 服务逐条按 fingerprint 比较最新持久配置；仅完整匹配的未修改内建 Skill 被从新版本中剔除。修改或克隆内容保留。迁移通过追加配置 revision 完成，不改写旧版本或已冻结的 Chat checkpoint。外部 `SKILL_CATALOG_FILE` 不运行内建退役迁移。
 
 个人 Skill 是独立数据域，不进入共享 Product Schema 内容或管理员配置版本。认证 Principal 提供 owner ID；客户端不能指定 owner。SQLite migration 0042 将文本 Skill JSON 与 owner ID 存入 `personal_skills`，并按 owner/创建顺序建立索引。读写都按当前 Principal 的 owner 查询。新 Chat turn 将共享配置与本人的 Skill 合并后冻结到 checkpoint；个人 Skill 集合摘要进入本次配置 revision。其他用户无法读取该记录，历史版本与既有 checkpoint 不被改写。
 
-PC 创建界面只填写名称和提示词，选择界面不提供类别筛选或类别标签。创建请求省略 `category`；服务端生成 Skill ID，保存空分类，并按 Schema 校验名称/提示词限制和推荐尺寸。旧请求仍可提供已声明的类别；未知非空类别继续拒绝。`SkillSchema.category` 保留为兼容元数据，未改写历史记录或 checkpoint，也未新增迁移。当前界面从 Schema 读取固定默认推荐尺寸，不展示尺寸选择。该接口不处理图片上传，也没有资源 URL 字段。个人 Skill 不是 Provider Offering，不声明或改变生成能力、运行接线、费用和授权规则。#548 起 `SkillSchema` 另有可选 `slug`（标准名）、`description`（一句说明）与 `apply`（`generation-prompt`/`instruction`，缺省按风格型读），旧记录不迁移、缺失时派生；Agent 的 Skill 目录与 `use_skill` 由 `chat.skills.directory` 声明，2D 生成工具的 `skill` 参数只在 Offering 声明 Skill feature 时可用，Agent 选用的 Skill ID 计入该步 Grant 指纹，不改变 Offering、费用与授权规则（细节见架构总览「Agent 配置、Skill 与 MCP」）。
+PC 创建界面只填写名称和提示词，选择界面不提供类别筛选或类别标签。创建请求省略 `category`；服务端生成 Skill ID，保存空分类，并按 Schema 校验名称/提示词限制和推荐尺寸。旧请求仍可提供已声明的类别；未知非空类别继续拒绝。`SkillSchema.category` 保留为兼容元数据，未改写历史记录或 checkpoint，也未新增迁移。当前界面从 Schema 读取默认推荐尺寸（默认为空，即不指定），不展示尺寸选择。该接口不处理图片上传，也没有资源 URL 字段。个人 Skill 不是 Provider Offering，不声明或改变生成能力、运行接线、费用和授权规则。#548 起 `SkillSchema` 另有可选 `slug`（标准名）、`description`（一句说明）与 `apply`（`generation-prompt`/`instruction`，缺省按风格型读），旧记录不迁移、缺失时派生；Agent 的 Skill 目录与 `use_skill` 由 `chat.skills.directory` 声明，2D 生成工具的 `skill` 参数只在 Offering 声明 Skill feature 时可用，Agent 选用的 Skill ID 计入该步 Grant 指纹，不改变 Offering、费用与授权规则（细节见架构总览「Agent 配置、Skill 与 MCP」）。
 
 ### 最新 API 与最高质量（#213 参数策略）
 

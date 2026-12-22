@@ -37,6 +37,28 @@ func TestSkillCatalogValidationRejectsDuplicateIDs(t *testing.T) {
 	}
 }
 
+// #1089: a Skill may leave its recommended size out (the model's own default
+// applies then); a size the Skill Offerings do not list is still refused. The
+// default Schema gives a new personal Skill no size.
+func TestPersonalSkillMayNameNoRecommendedSize_1099(t *testing.T) {
+	product, err := catalog.LoadDefault()
+	if err != nil {
+		t.Fatal(err)
+	}
+	if size := product.Application().Chat.Skills.Creation.RecommendedSize; size != "" {
+		t.Fatalf("default creation size = %q, want none", size)
+	}
+	for size, valid := range map[string]bool{"": true, "2048x2048": true, " ": false, "not-an-offering-size": false} {
+		document := catalog.SkillCatalogSchema{Revision: "optional-size", Skills: []catalog.SkillSchema{{
+			ID: "personal-test", Name: "Test", RecommendedSize: size, Prompt: "style",
+		}}}
+		err := catalog.ValidateSkillCatalogAgainstProductSchema(document, product.Application(), product.List(""))
+		if (err == nil) != valid {
+			t.Errorf("recommended_size %q: err = %v, want valid = %v", size, err, valid)
+		}
+	}
+}
+
 func TestSkillCatalogAllowsEmptyCategoryButRejectsUnknownCategory(t *testing.T) {
 	product, err := catalog.LoadDefault()
 	if err != nil {

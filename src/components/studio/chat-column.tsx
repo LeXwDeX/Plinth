@@ -130,7 +130,7 @@ import { useSessionCompactions } from '@/hooks/use-session-context';
 import { imageUploadAccept, ImageUploadError, prepareImageUpload } from '@/lib/image-upload';
 import { agentUnavailableReason, formatSchemaText, schemaCountMessage, schemaMessage, schemaText } from '@/lib/product-schema';
 import { taskAssetRoute } from '@/lib/workspace/model-formats';
-import { offeringForTurn, skillSizeDefault } from '@/lib/workspace/generation-params';
+import { applySkillSize, offeringForTurn } from '@/lib/workspace/generation-params';
 import { styleLockCapability } from '@/lib/workspace/style-lock-capability';
 import { useStyleLock } from '@/hooks/use-style-lock';
 import { hydrateSessionTasks } from '@/lib/workspace/task-hydration';
@@ -2856,8 +2856,7 @@ export function ChatColumn() {
                 selectSkill(activeSessionId, id);
                 // A Skill's recommended size becomes the size default when the model offers it.
                 const chosen = skillCatalog.catalog?.skills.find((item) => item.id === id);
-                const size = chosen ? skillSizeDefault(generation.nextTurn.model.sizeParams, chosen.recommendedSize) : null;
-                if (size) generation.nextTurn.setValue(size.name, size.value);
+                if (chosen) applySkillSize(generation.nextTurn, chosen.recommendedSize);
               },
               onDeleted: (id) => {
                 // 指向被删 Skill 的会话选择改为“不使用”，不保留失效 ID（#238）。
@@ -2866,9 +2865,11 @@ export function ChatColumn() {
                 });
                 setSkillRefreshVersion((version) => version + 1);
               },
-              onCreated: (id) => {
+              onCreated: (skill) => {
                 if (activeSessionId) {
-                  selectSkill(activeSessionId, id);
+                  selectSkill(activeSessionId, skill.id);
+                  // The list does not hold the new Skill yet: its size comes from the creation result (#1099).
+                  applySkillSize(generation.nextTurn, skill.recommended_size);
                 }
                 setSkillRefreshVersion((version) => version + 1);
               },

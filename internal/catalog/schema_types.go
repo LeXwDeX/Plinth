@@ -6691,7 +6691,7 @@ type ChatSkillCreationSchema struct {
 	// Skills; it is Route followed by "/{skillID}".
 	ItemRoute         string `json:"item_route,omitempty"`
 	MaxNameCharacters int    `json:"max_name_characters"`
-	RecommendedSize   string `json:"recommended_size"`
+	RecommendedSize   string `json:"recommended_size"` // of a new Skill; empty: none, the model's default applies (#1089)
 	// DraftRoute drafts a Skill from a name and a requirement with one chat
 	// model call (#548); the draft is not saved. It is Route followed by
 	// "/draft".

@@ -730,8 +730,7 @@ func validateChat(schema ChatSchema, content ContentSchema, runtime RuntimeSchem
 		if !strings.HasPrefix(schema.Skills.Creation.Route, "/") ||
 			strings.HasPrefix(schema.Skills.Creation.Route, "//") ||
 			strings.ContainsAny(schema.Skills.Creation.Route, "?#\\\r\n") ||
-			schema.Skills.Creation.MaxNameCharacters <= 0 ||
-			strings.TrimSpace(schema.Skills.Creation.RecommendedSize) == "" {
+			schema.Skills.Creation.MaxNameCharacters <= 0 {
 			return errors.New("skills.creation 配置无效")
 		}
 		if item := schema.Skills.Creation.ItemRoute; item != "" && item != schema.Skills.Creation.Route+"/{skillID}" {

@@ -161,3 +161,62 @@ func equalSkill(got *catalog.SkillSchema, want catalog.SkillSchema) bool {
 	return got.ID == want.ID && got.Name == want.Name && got.Prompt == want.Prompt && got.Slug == want.Slug &&
 		got.Description == want.Description && got.Apply == want.Apply && got.RecommendedSize == want.RecommendedSize
 }
+
+// #1089: a personal Skill can be saved, read, edited and replaced without a
+// recommended size, and an edit of another field keeps a stored size.
+func TestPersonalSkillWithoutARecommendedSize_1099(t *testing.T) {
+	ctx := context.Background()
+	service := personalSkillService(t)
+	stored := func(id string) catalog.SkillSchema {
+		t.Helper()
+		skills, err := service.PersonalSkills(ctx, "owner")
+		if err != nil {
+			t.Fatal(err)
+		}
+		for _, skill := range skills {
+			if skill.ID == id {
+				return skill
+			}
+		}
+		t.Fatalf("Skill %s is not stored", id)
+		return catalog.SkillSchema{}
+	}
+	plain, err := service.CreatePersonalSkill(ctx, "owner", agentconfiguration.CreatePersonalSkillInput{Name: "水彩", Prompt: "柔和水彩。"})
+	if err != nil {
+		t.Fatalf("creation without a size refused: %v", err)
+	}
+	if _, err := service.PatchPersonalSkill(ctx, "owner", plain.ID, agentconfiguration.PatchPersonalSkillInput{Prompt: ptr("更淡的水彩。")}); err != nil {
+		t.Fatalf("edit without a size refused: %v", err)
+	}
+	if got := stored(plain.ID); got.RecommendedSize != "" || got.Prompt != "更淡的水彩。" {
+		t.Fatalf("stored = %+v", got)
+	}
+
+	sized, err := service.CreatePersonalSkill(ctx, "owner", agentconfiguration.CreatePersonalSkillInput{Name: "水墨", Prompt: "水墨。", RecommendedSize: "2048x2048"})
+	if err != nil {
+		t.Fatal(err)
+	}
+	if _, err := service.PatchPersonalSkill(ctx, "owner", sized.ID, agentconfiguration.PatchPersonalSkillInput{Name: ptr("浓墨")}); err != nil {
+		t.Fatal(err)
+	}
+	if got := stored(sized.ID); got.RecommendedSize != "2048x2048" || got.Name != "浓墨" {
+		t.Fatalf("an edit of the name changed the stored size: %+v", got)
+	}
+	if _, err := service.UpdatePersonalSkill(ctx, "owner", sized.ID, agentconfiguration.CreatePersonalSkillInput{Name: "浓墨", Prompt: "水墨。"}); err != nil {
+		t.Fatalf("replacement without a size refused: %v", err)
+	}
+	if got := stored(sized.ID); got.RecommendedSize != "" {
+		t.Fatalf("whole replacement kept the size: %+v", got)
+	}
+	snapshot, err := service.SnapshotForOwner(ctx, "owner")
+	if err != nil {
+		t.Fatal(err)
+	}
+	found := false
+	for _, skill := range snapshot.Configuration.Skills {
+		found = found || skill.ID == plain.ID
+	}
+	if !found {
+		t.Fatal("the Skill without a size is missing from the effective configuration")
+	}
+}
