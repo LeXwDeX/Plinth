@@ -2283,6 +2283,10 @@ func newWithDependencies(config Config, logger *slog.Logger, overrides assemblyO
 	if config.AssetSigningKey != "" {
 		taskAssetLinks = newTaskAssetLinkSigner(assetlinks.NewSigner([]byte(config.AssetSigningKey)))
 	}
+	providerStatus, err := providerStatusFromSchema(applicationSchema, repository, module)
+	if err != nil {
+		return nil, err
+	}
 	api, err := httpapi.New(httpapi.Config{
 		MCPIdentity:                       mcpIdentity,
 		MCPStatus:                         mcpStatus,
@@ -2342,6 +2346,7 @@ func newWithDependencies(config Config, logger *slog.Logger, overrides assemblyO
 		SkillDrafter:          skillDrafter,
 		ProviderAccounts:      providerAccountService,
 		ProviderBalances:      providerBalanceReader(stepBalanceCache),
+		ProviderStatus:        providerStatus,
 		AssetProxy:            assetProxy,
 		LegacyGeneratedImages: legacyGeneratedImages,
 		Application:           transportApplicationSchema,

@@ -75,7 +75,8 @@ type ApplicationSchema struct {
 	// 3D steps an asset list or an external MCP session may use. Optional so
 	// older external Catalog documents stay valid; omitted, the internal steps
 	// approval mode and the settings route do not exist.
-	StepPolicy *StepPolicySchema `json:"step_policy,omitempty"`
+	StepPolicy     *StepPolicySchema     `json:"step_policy,omitempty"`
+	ProviderStatus *ProviderStatusSchema `json:"provider_status,omitempty"`
 	// AccessKeys is the personal access keys (#332): keys a person issues so a
 	// program, such as an external MCP client, can act as them. Optional so
 	// older external Catalog documents stay valid; omitted, the key management
@@ -1318,7 +1319,8 @@ type PublicApplicationSchema struct {
 	AssetList *PublicAssetListSchema `json:"asset_list,omitempty"`
 	// StepPolicy is the browser-visible 3D step mode (#330): modes, defaults
 	// and the cap range. Omitted when the Catalog predates it.
-	StepPolicy *PublicStepPolicySchema `json:"step_policy,omitempty"`
+	StepPolicy     *PublicStepPolicySchema     `json:"step_policy,omitempty"`
+	ProviderStatus *PublicProviderStatusSchema `json:"provider_status,omitempty"`
 	// AccessKeys is the browser-visible access key contract (#332): limits,
 	// lifetimes and scope labels. Omitted when the Catalog predates it.
 	AccessKeys *PublicAccessKeysSchema `json:"access_keys,omitempty"`
@@ -7319,6 +7321,7 @@ type CoreHTTPRoutesSchema struct {
 	ChatSkills        string `json:"chat_skills"`
 	// ClientErrors receives browser error reports for the server log (#233).
 	ClientErrors        string `json:"client_errors,omitempty"`
+	ProviderStatus      string `json:"provider_status,omitempty"`
 	ChatSessionApproval string `json:"chat_session_approval"`
 	ChatSessionBranch   string `json:"chat_session_branch,omitempty"`
 	ChatSessionNotes    string `json:"chat_session_notes"`
