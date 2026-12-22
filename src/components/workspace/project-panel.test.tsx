@@ -8,6 +8,10 @@ import defaultCatalog from '../../../internal/catalog/default_catalog.json';
 import type { AssetListDetail, AssetListSummary } from '@/lib/asset-lists/client';
 import type { ProductSchema } from '@/lib/product-schema';
 import { toast } from 'sonner';
+import { useCanvasStore } from '@/store/canvas-store';
+import { useComposerReferenceStore } from '@/store/composer-reference-store';
+import { useStudioStore } from '@/store/studio-store';
+import { useWorkspaceStore } from '@/store/workspace-store';
 import { ProjectPanel } from './project-panel';
 
 const schema = defaultCatalog.application as unknown as ProductSchema;
@@ -38,6 +42,14 @@ const mock = vi.hoisted(() => {
     getStyleGuide, setStyleGuide, getConventions, setConventions, listAssets, deleteAsset, promoteAsset,
     client: { getStyleGuide, setStyleGuide, getConventions, setConventions, listAssets, deleteAsset, promoteAsset },
   };
+});
+
+const chat = vi.hoisted(() => ({ messages: [] as object[] }));
+/** One finished assistant message with one picture of a task. */
+const pictureMessage = (id: string, assetId: string, handle: string) => ({
+  id, role: 'assistant', content: 'done', createdAt: 1,
+  images: [{ url: `/api/v1/tasks/t1/assets/${assetId}` }],
+  attachments: [{ handle, kind: 'image', role: 'generated', taskId: 't1', assetId, imageSlot: 1 }],
 });
 
 const assetLists = vi.hoisted(() => {
@@ -75,19 +87,13 @@ vi.mock('@/hooks/use-style-lock', () => ({
 }));
 vi.mock('@/lib/chat/browser-client', () => ({ createChatBrowserClient: () => ({}) }));
 vi.mock('@/store/chat-store', () => ({
-  useChatStore: (selector: (state: object) => unknown) => selector({
-    messagesBySession: {
-      s1: [{
-        id: 'm1', role: 'assistant', content: 'done', createdAt: 1,
-        images: [{ url: '/api/v1/tasks/t1/assets/i1' }],
-        attachments: [{ handle: '@img1', kind: 'image', role: 'generated', taskId: 't1', assetId: 'i1', imageSlot: 1 }],
-      }],
-    },
-  }),
+  useChatStore: (selector: (state: object) => unknown) => selector({ messagesBySession: { s1: chat.messages } }),
 }));
 
 afterEach(cleanup);
 beforeEach(() => {
+  chat.messages = [pictureMessage('m1', 'i1', '@img1')];
+  useStudioStore.setState({ lightbox: null });
   mock.activeProjectId = 'prj_1';
   mock.activeProject = { id: 'prj_1', name: 'Star Harbor', createdAt: '', updatedAt: '' };
   mock.getStyleGuide.mockResolvedValue(mock.guide);
@@ -343,5 +349,87 @@ describe('project panel', () => {
     const failed = await screen.findByTestId('project-asset-lists-failed');
     expect(failed.textContent).toBe(messages['ui.asset_list.load_failed']);
     expect(screen.getByTestId('project-asset-a1').textContent).toContain('Role A');
+  });
+});
+
+// #1257: a thumbnail shows the whole picture, says which picture of the chat it is, and opens large.
+describe('project panel pictures (#1257)', () => {
+  const cells = () => screen.getAllByTestId('project-session-picture');
+
+  it('shows each session picture with its chat handle, the newest one of a picture sent again', async () => {
+    chat.messages = [
+      pictureMessage('m1', 'i1', '@img1'),
+      pictureMessage('m2', 'i2', '@img4'),
+      { id: 'm3', role: 'user', content: '', createdAt: 2, attachments: [{ handle: '@img7', kind: 'image', role: 'reference', taskId: 't1', assetId: 'i1' }] },
+    ];
+    render(<ProjectPanel sessionId="s1" />);
+    await screen.findByTestId('project-asset-a1');
+    expect(cells().map((cell) => cell.querySelector('[data-testid="project-picture-handle"]')?.textContent)).toEqual(['@img7', '@img4']);
+  });
+
+  it('shows no handle and makes up no number for a picture without one', async () => {
+    chat.messages = [pictureMessage('m1', 'i1', '')];
+    render(<ProjectPanel sessionId="s1" />);
+    await screen.findByTestId('project-asset-a1');
+    const [cell] = cells();
+    expect(cell.querySelector('[data-testid="project-picture-handle"]')).toBeNull();
+    expect(cell.textContent).toBe('');
+    expect(cell.querySelector('img')?.getAttribute('alt')).toBe(messages['ui.project.session_images']);
+    fireEvent.click(screen.getByTestId('project-promote-picture-1'));
+    expect(screen.getByTestId('promote-asset-source').textContent).toBe(messages['ui.project.promotion_source']);
+  });
+
+  it('fits whole pictures in every thumbnail and keeps the promote button off them', async () => {
+    render(<ProjectPanel sessionId="s1" />);
+    await screen.findByTestId('project-asset-a1');
+    const thumbs = screen.getAllByTestId('project-picture-thumb');
+    // The style reference, the project asset and the session picture.
+    expect(thumbs).toHaveLength(3);
+    for (const thumb of thumbs) {
+      const image = thumb.querySelector('img')!;
+      expect(image.className).toContain('object-contain');
+      expect(image.className).not.toContain('object-cover');
+      expect(thumb.children).toHaveLength(1);
+    }
+    const promote = screen.getByTestId('project-promote-picture-1');
+    expect(promote.closest('[data-testid="project-picture-thumb"]')).toBeNull();
+    expect(promote.className).not.toMatch(/\babsolute\b/);
+    expect(promote.getAttribute('aria-label')).toBe(`${messages['ui.project.promote']} @img1`);
+  });
+
+  it('opens the original picture large on a click and changes neither the board nor the stage', async () => {
+    const board = useCanvasStore.getState();
+    const stage = useWorkspaceStore.getState();
+    render(<ProjectPanel sessionId="s1" />);
+    await screen.findByTestId('project-asset-a1');
+    const [reference, asset, session] = screen.getAllByTestId('project-picture-thumb');
+    for (const [thumb, url, label] of [
+      [reference, '/api/v1/assets/style-1', messages['ui.project.references']],
+      [asset, '/api/v1/tasks/t1/assets/i1', 'Role A'],
+      [session, '/api/v1/tasks/t1/assets/i1', '@img1'],
+    ] as const) {
+      expect(thumb.getAttribute('aria-label')).toBe(messages['ui.project.view_large'].replace('{name}', label));
+      fireEvent.click(thumb);
+      expect(useStudioStore.getState().lightbox).toEqual({ index: 0, items: [{ key: url, url, label, downloadUrl: url }] });
+      act(() => useStudioStore.getState().closeLightbox());
+    }
+    expect(useCanvasStore.getState()).toBe(board);
+    expect(useWorkspaceStore.getState()).toBe(stage);
+  });
+
+  it('uses the chat handle tag: a click brings the picture into the next message', async () => {
+    render(<ProjectPanel sessionId="s1" />);
+    await screen.findByTestId('project-asset-a1');
+    fireEvent.click(screen.getByTestId('project-picture-handle'));
+    expect(useComposerReferenceStore.getState().request).toMatchObject({ handle: '@img1', taskId: 't1', assetId: 'i1' });
+  });
+
+  it('names the picture being promoted in the dialog', async () => {
+    render(<ProjectPanel sessionId="s1" />);
+    fireEvent.click(await screen.findByTestId('project-promote-picture-1'));
+    expect(screen.getByTestId('promote-asset-source').textContent).toBe(messages['ui.project.promotion_source_handle'].replace('{handle}', '@img1'));
+    const image = screen.getByTestId('promote-asset-preview').querySelector('img')!;
+    expect(image.getAttribute('src')).toBe('/api/v1/tasks/t1/assets/i1');
+    expect(image.className).toContain('object-contain');
   });
 });
