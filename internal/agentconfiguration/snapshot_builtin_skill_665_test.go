@@ -59,7 +59,8 @@ func TestInvalidPackagedSkillIsSkippedKeptAndWarnedOnce665(t *testing.T) {
 	if latest, _ := f.repo.LatestAgentConfiguration(ctx); latest.Revision != stored.Revision {
 		t.Fatalf("reconcile rewrote the version: %s", latest.Revision)
 	}
-	if n := strings.Count(logs.String(), "packaged-665"); n != 1 {
+	// The attribute, not the bare ID: the reason may name the Skill again in the same line.
+	if n := strings.Count(logs.String(), "skill=packaged-665"); n != 1 {
 		t.Fatalf("skip warning logged %d times, want once:\n%s", n, logs.String())
 	}
 
