@@ -43,10 +43,14 @@ const migrated945Revision = "2026-12-09.945.1"
 // GLB only (#1049) and it creates on the v2 route (#945).
 const riggingGLBRevision = migrated945Revision
 
-// migrated947Revision is the revision of the four Meshy picture Offerings moved
+// migrated947Revision is the revision of the Meshy picture Offerings moved
 // to the v2 task routes (#947): their price stays the 626 flat one, only the
 // wire changed.
 const migrated947Revision = "2026-12-09.947.1"
+
+// posed1194Revision is the revision of the two text-to-image ones since a pose
+// locks and omits their aspect ratio (#1194); the price is unchanged.
+const posed1194Revision = "2026-12-22.1194.1"
 
 // revisionOf626 is the revision a 626 Offering carries now.
 func revisionOf626(id generation.OfferingID) string {
@@ -58,8 +62,9 @@ func revisionOf626(id generation.OfferingID) string {
 		return migrated945Revision
 	case "meshy/processing/uv-unwrap", "meshy/processing/resize":
 		return migrated944Revision
-	case "meshy/nano-banana-pro/text-to-image", "meshy/nano-banana-2/text-to-image",
-		"meshy/nano-banana-pro/image-to-image", "meshy/nano-banana-2/image-to-image":
+	case "meshy/nano-banana-pro/text-to-image", "meshy/nano-banana-2/text-to-image":
+		return posed1194Revision
+	case "meshy/nano-banana-pro/image-to-image", "meshy/nano-banana-2/image-to-image":
 		return migrated947Revision
 	case "meshy/processing/multi-color-print":
 		return migrated946Revision

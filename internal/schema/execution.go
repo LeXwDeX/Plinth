@@ -4,6 +4,10 @@ package schema
 type ErrorClassRule struct {
 	Class     string `json:"class"`
 	Retryable bool   `json:"retryable,omitempty"`
+	// BeforeStatusRanges makes a code of upstream_code_map outrank
+	// http_status_ranges, for a refusal whose code is more specific than its
+	// status (a Meshy 402 plan_upgrade_required is no empty account, #1194).
+	BeforeStatusRanges bool `json:"before_status_ranges,omitempty"`
 }
 
 // HTTPStatusClass 声明一段 HTTP 状态码区间的通用分类。

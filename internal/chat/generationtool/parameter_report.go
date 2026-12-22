@@ -45,6 +45,9 @@ type reportedParameter struct {
 	Value          json.RawMessage `json:"value"`
 	ValueTruncated bool            `json:"value_truncated,omitempty"`
 	Source         string          `json:"source"`
+	// NotSent marks a frozen value the Offering's omit_when left out of the
+	// request: the model never received it (#1194).
+	NotSent bool `json:"not_sent_to_model,omitempty"`
 }
 
 // parameterLayer is the values one layer gave the step, as that layer holds
@@ -109,7 +112,7 @@ func (executor *Executor) parameterReport(
 		label := strings.TrimSpace(executor.localized(command, parameter.Label))
 		report = append(report, reportedParameter{
 			Name: parameter.Name, Label: label, Value: shown, ValueTruncated: truncated,
-			Source: origin.sourceOf(parameter, value, typed),
+			Source: origin.sourceOf(parameter, value, typed), NotSent: generation.ParameterOmitted(parameter, typed),
 		})
 	}
 	return report

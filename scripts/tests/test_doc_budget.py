@@ -52,7 +52,8 @@ GRANDFATHERED = {
     # +584 bytes: the module and data flow of the provider status table (#1263).
     "docs/architecture.md": (159707, 1518, 27),
     # +460 bytes: the provider status table in the balance popover, a new product rule (#1263).
-    "docs/product.md": (351404, 3238, 74),
+    # +582 bytes: the plan refusal of #1194, a failure class of its own with a way on for the person.
+    "docs/product.md": (351978, 3238, 74),
     "docs/dev-acceptance-rules.md": (40960, 548, 1),
     "docs/fake-upstream-policy.md": (40960, 930, 2),
     # +798 bytes: the upgrade note of #1242 (a retired Catalog key, a new optional key and a new message).
@@ -60,7 +61,8 @@ GRANDFATHERED = {
     # +1125 bytes: the upgrade note of #1099 (the check before a rollback: an older image refuses to start on a shared
     # Skill without a size).
     # +575 bytes: the upgrade note of #1203 (a new required key that a custom Catalog has to add).
-    "docs/deployment.md": (164264, 1752, 39),
+    # +510 bytes: the upgrade note of #1194 (a new error-map field, failure class and two messages).
+    "docs/deployment.md": (164774, 1752, 39),
     # +3568 bytes: the section 本机轻量钩子 (#1232), written before this budget landed; its detail rules
     # are left to scripts/check-commit-message.py and no line of it is over LINE_CHARS.
     "dev_test.md": (157698, 3534, 38),
@@ -75,7 +77,8 @@ GRANDFATHERED = {
     "docs/architecture/05-schema-constants.md": (43754, 3172, 10),
     # +2458 bytes: the pictures a step used, a new field of the prepared input and of the version chain (#1214), an
     # architecture change that AGENTS.md requires to be written here.
-    "docs/architecture/07-generation-processing.md": (989394, 7270, 385),
+    # +1349 bytes: the failure class plan_upgrade_required and the not-sent mark of the parameter report (#1194), same rule.
+    "docs/architecture/07-generation-processing.md": (990720, 7270, 385),
     # +1631 bytes: the counting rules and data flow of the provider status table (#1263).
     "docs/architecture/08-product-interaction.md": (74009, 3097, 32),
     "docs/architecture/12-three-party-3d.md": (140875, 3323, 58),

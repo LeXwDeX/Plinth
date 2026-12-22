@@ -123,6 +123,7 @@ Provider 的 `error_mapping` 与专属分类都没命中时，HTTP 层按下面�
 | 400 | 请求 | 请求无效，部分审核拦截也返回 400 | 400 | `invalid_input`（兜底） | 否 | 否 | `real`（`meshy-openapi-v1/errors-400-401-404`、`meshy-openapi-v2/errors`）。审核拦截部分为 `gap` |
 | 401 | 请求 | Key 无效 | 401 | `authentication`（兜底） | 否 | 否 | `real`（同上） |
 | 402 | 请求 | 积分不足；正文含 `credit limit` 时为 Key 额度 | 402 | `insufficient_balance`；`credential_quota` | 否 | 否 | `constructed`（`meshy-openapi-v1/fault-scenarios`） |
+| `plan_upgrade_required` | 请求 | 套餐不包含该请求（type 为 `permission_denied`），充值无效 | 402、403 | `plan_upgrade_required` | 否 | 否（换模型） | `constructed`（`meshy-openapi-v2/plan-upgrade-402`，#1194） |
 | 403 | 请求 | IP、套餐、审核或账号封禁 | 403 | `upstream_denied` | 否 | 否 | `constructed` |
 | 404 | 请求 | 不存在（未知任务） | 404 | `rejected`（兜底） | 否 | 否 | `real`（`meshy-openapi-v1/errors-400-401-404`，含未知任务 404） |
 | 409 | 请求 | 状态不允许，例如删除运行中的任务 | 409 | `rejected`（兜底） | 否 | 否 | `constructed`（`meshy-openapi-v1/delete-running-409`） |

@@ -51,6 +51,9 @@ func matchErrorMapping(
 	status int,
 	payload []byte,
 ) (generation.ErrorClassRule, bool) {
+	if rule, ok := matchSpecificCode(mapping, payload); ok {
+		return rule, true
+	}
 	// An out-of-balance or used-up quota refusal arrives under whatever
 	// status the provider picks (402, 403, 429), and a broad status range
 	// such as 403 -> upstream denied or 429 -> rate limited would otherwise
@@ -81,6 +84,26 @@ func matchErrorMapping(
 		}
 	}
 	return matchDeclaredMessage(mapping, payload, status, func(generation.ErrorMessageMatcher) bool { return true })
+}
+
+// matchSpecificCode returns the rule of a code the connection declares as more
+// specific than its status (before_status_ranges, #1194). A connection whose
+// error_fields describe a task's error (Meshy task_error.*) still answers a
+// refused request with the code at the top level or under error, so the generic
+// envelope is read when the declared paths hold no code.
+func matchSpecificCode(
+	mapping *generation.ErrorMapping,
+	payload []byte,
+) (generation.ErrorClassRule, bool) {
+	_, code := declaredErrorEvidence(mapping, payload)
+	if code == "" {
+		_, code = errorEvidence(payload)
+	}
+	rule, ok := mapping.UpstreamCodeMap[code]
+	if !ok || !rule.BeforeStatusRanges {
+		return generation.ErrorClassRule{}, false
+	}
+	return rule, true
 }
 
 // matchSpecificMessage returns a message matcher the connection declares as
