@@ -479,6 +479,13 @@ const TileButton = memo(function TileButton({ tile, size, current, inBranch, inC
 /** The pictures the results of a column were made from (#1214), each once. */
 const inputsOfColumn = (column: VersionColumn) => uniqueInputs(column.tiles.flatMap((tile) => tile.inputs ?? []));
 
+/**
+ * The upload a step took from the board: the picture below the link says so (#1214), and its name 上传 would contradict it.
+ * A screenshot or a crop keeps its name (2D v3, 裁图): nothing else on the link tells which version it is.
+ */
+const saidBelow = (tile: VersionTile | undefined, inputs: ReturnType<typeof inputsOfColumn>) => tile?.origin === 'upload' && !tile.operation
+  && inputs.some((input) => input.fromBoard && !input.taskId && tile.assets.some((asset) => asset.id === input.assetId));
+
 /** At most this many source names show under a multi-source link; the rest read "+N" (the hover hint names them all). */
 const SOURCE_NAMES_SHOWN = 3;
 
@@ -500,17 +507,20 @@ function useSourceName() {
 const MultiSourceConnector = memo(function MultiSourceConnector({ column, sourceTiles }: { column: VersionColumn; sourceTiles: readonly VersionTile[] }) {
   const { schema } = useProductSchema();
   const nameOf = useSourceName();
+  const inputs = inputsOfColumn(column);
   const names = column.sources.map((source) => {
     const tile = sourceTiles.find((entry) => entry.key === source.key);
-    return { link: source.link, name: tile ? nameOf(tile) : '' };
+    const name = tile ? nameOf(tile) : '';
+    // A chat handle (@img2) still tells which picture it is; only the bare 上传 gives way to the mark below (#1264).
+    return { link: source.link, name, shown: !(tile && saidBelow(tile, inputs) && name === versionLabel(schema, tile, tile.domain)) };
   }).filter((entry) => entry.name);
   const classes = [...new Set(names.map((entry) => entry.link))];
   // One sentence per kind of link ("由 @img2 @img3 转成 3D"), so a mixed set (an edit with a reference) says both.
   const title = classes.map((link) => formatSchemaText(schemaText(schema, `ui.studio.strip.link.${link}`), {
     parent: names.filter((entry) => entry.link === link).map((entry) => entry.name).join(' '),
   })).join(' · ');
-  const hidden = names.length - SOURCE_NAMES_SHOWN;
-  const inputs = inputsOfColumn(column);
+  const shown = names.filter((entry) => entry.shown);
+  const hidden = shown.length - SOURCE_NAMES_SHOWN;
   return (
     <li className={cn('flex shrink-0 self-stretch flex-col items-center justify-center gap-0.5', inputs.length > 0 ? 'w-16 px-0.5' : 'w-12')} data-testid="version-sources" data-count={names.length}>
       <HintTooltip name={title} className="w-full">
@@ -525,7 +535,7 @@ const MultiSourceConnector = memo(function MultiSourceConnector({ column, source
           <span className="sr-only">{title}</span>
         </div>
       </HintTooltip>
-      {names.slice(0, hidden > 0 ? SOURCE_NAMES_SHOWN - 1 : SOURCE_NAMES_SHOWN).map((entry, index) => (
+      {shown.slice(0, hidden > 0 ? SOURCE_NAMES_SHOWN - 1 : SOURCE_NAMES_SHOWN).map((entry, index) => (
         <span key={index} className="max-w-12 truncate text-[9px] leading-3 text-muted-foreground" data-testid="version-source-name">{entry.name}</span>
       ))}
       {hidden > 0 ? <span className="text-[9px] leading-3 text-muted-foreground">+{hidden + 1}</span> : null}
@@ -569,8 +579,7 @@ const Connector = memo(function Connector({ column, previous, parentTile }: { co
           </HintTooltip>
         );
       })}
-      {/* A board layer is already named by the picture below, when there is one (a crop lists none). */}
-      {parent.known && !adjacent && parentLabel && !(parentTile?.fromBoard && inputs.length > 0) ? <span className="max-w-9 truncate text-[9px] leading-3 text-muted-foreground" data-testid="version-link-source">{parentLabel}</span> : null}
+      {parent.known && !adjacent && parentLabel && !saidBelow(parentTile, inputs) ? <span className="max-w-9 truncate text-[9px] leading-3 text-muted-foreground" data-testid="version-link-source">{parentLabel}</span> : null}
       <StripInputs inputs={inputs} />
     </li>
   );

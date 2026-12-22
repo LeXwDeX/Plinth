@@ -29,7 +29,7 @@ func (r *Repository) ListProjects(
 		LEFT JOIN go_canvas_nodes AS n ON n.project_id = p.id
 		WHERE p.owner_id = ?
 		GROUP BY p.id
-		ORDER BY p.updated_at DESC`,
+		ORDER BY rtrim(p.updated_at, 'Z') DESC, p.id DESC`,
 		ownerID,
 	)
 	if err != nil {

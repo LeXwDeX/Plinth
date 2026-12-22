@@ -127,6 +127,57 @@ describe('page drag tracking without a mounted layer (#1027)', () => {
     expect(isOutsideFileDrag(['text/uri-list', 'text/html', 'Files'])).toBe(true);
   });
 
+  // #1204: the source left before the first dragover, so only the types of the dragstart are known. The lists are the ones
+  // Chromium and WebKit give for a page image (they differ between dragstart and dragover) and for a file of the system.
+  const fire = (type: string, types: string[], target: Element = document.body) => {
+    const event = new Event(type, { bubbles: true });
+    Object.defineProperty(event, 'dataTransfer', { value: { types } });
+    target.dispatchEvent(event);
+  };
+
+  it.each([
+    ['Chromium', ['text/uri-list', 'text/html', 'Files']],
+    ['WebKit', ['Files', 'text/html', 'text/uri-list']],
+  ])('a file of the system is another drag when the source left before the first dragover (%s, #1204)', (_engine, started) => {
+    vi.useFakeTimers();
+    document.body.innerHTML = '<img id="a">';
+    fire('dragstart', started, document.getElementById('a')!);
+    document.body.innerHTML = '';
+    fire('dragover', ['Files']);
+    expect(isOutsideFileDrag(['Files'])).toBe(true);
+    // Its own dragovers do not bring the old record back.
+    vi.advanceTimersByTime(PAGE_DRAG_QUIET_MILLISECONDS - 100);
+    fire('dragover', ['Files']);
+    expect(isOutsideFileDrag(['Files'])).toBe(true);
+  });
+
+  it.each([
+    ['in another order', ['text/html', 'text/uri-list', 'Files']],
+    ['with a type a handler added', ['Files', 'text/uri-list', 'text/plain']],
+  ])('the same drag goes on when its source left before the first dragover and it lists its types %s (#1204)', (_how, listed) => {
+    vi.useFakeTimers();
+    document.body.innerHTML = '<img id="a">';
+    fire('dragstart', ['text/uri-list', 'text/html', 'Files'], document.getElementById('a')!);
+    document.body.innerHTML = '<img id="a2">';
+    for (let step = 0; step < 3; step += 1) {
+      fire('dragover', listed);
+      expect(isOutsideFileDrag(listed)).toBe(false);
+      vi.advanceTimersByTime(PAGE_DRAG_QUIET_MILLISECONDS - 100);
+    }
+  });
+
+  it.each([
+    ['without Files (Chromium)', ['text/uri-list', 'text/html']],
+    ['with no types at all (WebKit)', []],
+  ])('the same drag stays recorded when its dragover comes %s (#1204)', (_how, listed) => {
+    document.body.innerHTML = '<img id="a">';
+    fire('dragstart', ['text/uri-list', 'text/html', 'Files'], document.getElementById('a')!);
+    document.body.innerHTML = '';
+    fire('dragover', listed);
+    // The record is still there: the drag that lists what it started with is the page's own.
+    expect(isOutsideFileDrag(['text/uri-list', 'text/html', 'Files'])).toBe(false);
+  });
+
   it('a dragstart that a handler cancelled (no drag, no dragend) does not block later outside drags', async () => {
     document.body.innerHTML = '<img id="a">';
     const a = document.getElementById('a')!;
