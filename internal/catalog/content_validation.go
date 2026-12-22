@@ -371,8 +371,9 @@ func importReasonMessages() map[string][]string {
 // platformFailureReasonMessages are the kernel's own failure reasons that are
 // no import refusal (#1169): plain sentences, no placeholders.
 var platformFailureReasonMessages = map[string][]string{
-	schemacontract.FailureReasonAdapterUnavailable: nil,
-	schemacontract.FailureReasonCanceledByUser:     nil,
+	schemacontract.FailureReasonAdapterUnavailable:            nil,
+	schemacontract.FailureReasonAdapterUnavailableAfterSubmit: nil,
+	schemacontract.FailureReasonCanceledByUser:                nil,
 }
 
 func validateUnavailableNotices(schema ApplicationSchema) error {

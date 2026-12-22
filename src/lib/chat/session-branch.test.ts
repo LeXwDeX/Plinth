@@ -1,6 +1,7 @@
 import { describe, expect, it, vi } from 'vitest';
 import { branchConversation, branchCopiedCurrentState, branchUnavailableReason } from './session-branch';
 import { useChatStore } from '@/store/chat-store';
+import { useWorkspaceStore, type TrackedTask } from '@/store/workspace-store';
 
 describe('session branch', () => {
   it('gives a reason for busy, pending and compacting sessions but never for 3D', () => {
@@ -40,6 +41,21 @@ describe('session branch', () => {
     expect(useChatStore.getState().activeSessionId).toBe('source');
     expect(useChatStore.getState().sessionListRevision).toBe(1);
     expect(failed).toHaveBeenCalledWith(expect.objectContaining({ message: 'server refusal' }));
+  });
+
+  it('keeps following the running tasks of other sessions after branching (#1205)', async () => {
+    const task = (taskId: string, sessionId: string, terminal: boolean) => ({ taskId, sessionId, terminal, notFound: false }) as unknown as TrackedTask;
+    useChatStore.setState({ sessions: [{ id: 'source', title: 'Source', createdAt: '', updatedAt: '' }], activeSessionId: 'source' });
+    useWorkspaceStore.setState({ trackedTasks: [task('ended', 'source', true), task('elsewhere', 'other', false)] });
+    await branchConversation(async () => ({
+      session: { id: 'new', title: 'New', createdAt: '', updatedAt: '' }, canvasCopied: false, sceneCopied: false, capturesCopied: false,
+    }), 'source', 'message', {
+      flush: async () => true, isCurrent: () => true, clear: useWorkspaceStore.getState().forgetEndedTasks,
+      select: useChatStore.getState().addSession, remember: vi.fn(), done: vi.fn(), failed: vi.fn(),
+    });
+    expect(useChatStore.getState().activeSessionId).toBe('new');
+    expect(useWorkspaceStore.getState().trackedTasks.map((item) => item.taskId)).toEqual(['elsewhere']);
+    useWorkspaceStore.setState({ trackedTasks: [] });
   });
 
   it('does not switch a session the person left while the request was running', async () => {

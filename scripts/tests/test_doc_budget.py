@@ -54,9 +54,10 @@ GRANDFATHERED = {
     "docs/dev-acceptance-rules.md": (40960, 548, 1),
     "docs/fake-upstream-policy.md": (40960, 930, 2),
     # +798 bytes: the upgrade note of #1242 (a retired Catalog key, a new optional key and a new message).
+    # +717 bytes: the upgrade note of #1196 (a new failure message a custom Catalog should copy).
     # +1125 bytes: the upgrade note of #1099 (the check before a rollback: an older image refuses to start on a shared
     # Skill without a size).
-    "docs/deployment.md": (162972, 1752, 39),
+    "docs/deployment.md": (163689, 1752, 39),
     # +3568 bytes: the section 本机轻量钩子 (#1232), written before this budget landed; its detail rules
     # are left to scripts/check-commit-message.py and no line of it is over LINE_CHARS.
     "dev_test.md": (157698, 3534, 38),
@@ -64,7 +65,8 @@ GRANDFATHERED = {
     "docs/architecture/00-overview-notes.md": (130512, 3219, 49),
     "docs/architecture/01-global-structure.md": (40960, 4047, 9),
     # +490 bytes: the failure reason of a person's own cancellation (#1242), an execution contract change.
-    "docs/architecture/03-backend-modules.md": (373983, 3488, 138),
+    # +908 bytes: the failure reason of an adapter found missing after the submission (#1196), same contract.
+    "docs/architecture/03-backend-modules.md": (374891, 3488, 138),
     "docs/architecture/04-frontend.md": (206755, 9008, 56),
     "docs/architecture/05-schema-constants.md": (43754, 3172, 10),
     # +2458 bytes: the pictures a step used, a new field of the prepared input and of the version chain (#1214), an

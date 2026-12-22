@@ -368,7 +368,7 @@ export function ChatColumn() {
   useRestoreSessionModels();
   const registerTask = useWorkspaceStore((state) => state.registerTask);
   const applyTaskLive = useWorkspaceStore((state) => state.applyTaskLive);
-  const clearTrackedTasks = useWorkspaceStore((state) => state.clearTrackedTasks);
+  const forgetEndedTasks = useWorkspaceStore((state) => state.forgetEndedTasks);
 
   const {
     activeSessionId,
@@ -2283,7 +2283,7 @@ export function ChatColumn() {
     try {
       await branchConversation(chatClient.branchSession, sessionId, message.id, {
         flush: () => flushPendingEdits(sessionId), isCurrent: () => useChatStore.getState().activeSessionId === sessionId,
-        clear: clearTrackedTasks, select: addSession, remember: useChatStore.getState().rememberSession,
+        clear: forgetEndedTasks, select: addSession, remember: useChatStore.getState().rememberSession,
         done: (copied) => toast.success(schemaText(schema, 'ui.studio.message.branch_done'), branchCopiedCurrentState(copied) ? { description: schemaText(schema, 'ui.chat.branch_canvas_current') } : undefined),
         failed: (error) => toast.error(turnFailureText(error, [], schemaText(schema, 'ui.studio.message.branch_failed'))),
       });
@@ -2291,7 +2291,7 @@ export function ChatColumn() {
       branchBusyRef.current = false;
       setBranchBusy(false);
     }
-  }, [activeSessionId, addSession, branchReasonKey, chatClient, clearTrackedTasks, schema]);
+  }, [activeSessionId, addSession, branchReasonKey, chatClient, forgetEndedTasks, schema]);
   for (const task of sessionTasks) if (!task.terminal) watchedTasksRef.current.add(task.taskId);
   const settledWatchedKey = sessionTasks
     .filter((task) => task.terminal && watchedTasksRef.current.has(task.taskId))
