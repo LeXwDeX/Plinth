@@ -129,8 +129,12 @@ async function run(engine) {
   await reopened.setFiles(file('again.glb', bytes(PLAIN_GLB)));
   rec(await h.waitFor(async () => (await succeeded()).length === okBefore + 1, 30), label('FAIL 点「重新选择文件」再选合法文件，一步导入成功'));
   const failedImports = (await imports()).filter((task) => task.state === 'FAILED');
+  // Every upload is an asset of its own, also with the same bytes, so model, rigged and again have one record each.
+  // The strip reads the chain a moment after the import has ended: wait for the third one, then see that no fourth comes.
+  await h.waitFor(async () => (await rawTile.count()) >= 3, 15);
+  await sleep(3000);
   const rawAfterFail = await rawTile.count();
-  rec(failedImports.length <= 1 && rawAfterFail === 2, label('FAIL 被拒绝的上传不在版本条里留“导入的原文件”（model 与 again 同字节，只有 model 与 rigged 两格）'), `failed tasks=${failedImports.length} raw tiles=${rawAfterFail}`);
+  rec(failedImports.length <= 1 && rawAfterFail === 3, label('FAIL 被拒绝的上传不在版本条里留“导入的原文件”（只有导入成功的 model、rigged、again 三格）'), `failed tasks=${failedImports.length} raw tiles=${rawAfterFail}`);
   await page.locator('[data-sonner-toast] [data-close-button]').first().click().catch(() => {});
 
   // PROGRESS 把上传请求扣住：进度提示与「取消」；取消后请求被中止、没有新 Task
