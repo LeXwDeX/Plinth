@@ -142,6 +142,12 @@ export function skillSizeDefault(sizeParams: readonly ParamSchema[], recommended
   return match ? { name: match.name, value: recommendedSize } : null;
 }
 
+/** Picking a Skill, or saving a new one to use it, sets the next turn's size (#1099); a Skill without a size leaves it alone. */
+export function applySkillSize(nextTurn: { model: { sizeParams: readonly ParamSchema[] }; setValue: (name: string, value: unknown) => void }, recommendedSize: string): void {
+  const size = skillSizeDefault(nextTurn.model.sizeParams, recommendedSize);
+  if (size) nextTurn.setValue(size.name, size.value);
+}
+
 function optionLabel(param: ParamSchema, value: unknown): string {
   const text = String(value ?? '');
   return param.options?.find((option) => option.value === text)?.label ?? text;

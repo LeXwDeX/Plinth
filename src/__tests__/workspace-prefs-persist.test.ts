@@ -28,5 +28,5 @@ it('partializes only the per-domain model preferences', () => {
 
   // 还原共享 store，避免污染其他用例。
   store.setModel('model-3d', null);
-  store.clearTrackedTasks();
+  useWorkspaceStore.setState({ trackedTasks: [], pendingPreviewTaskId: null });
 });

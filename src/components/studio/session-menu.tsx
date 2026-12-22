@@ -15,6 +15,7 @@ import { useAssetURLRewriter } from '@/hooks/use-asset-url-rewriter';
 import { useSessionCover } from '@/hooks/use-session-cover';
 import { useOtherSessionsUnread } from '@/hooks/use-session-unread';
 import { ChatBrowserError, createChatBrowserClient } from '@/lib/chat/browser-client';
+import { openSession } from '@/lib/chat/open-session';
 import { renameKeyIntent, resolveRename } from '@/lib/chat/session-rename';
 import {
   clampSessionPage,
@@ -204,7 +205,6 @@ function SessionList({ onClose }: { onClose: () => void }) {
   const { schema } = useProductSchema();
   const chat = useMemo(() => createChatBrowserClient(schema), [schema]);
   const activeSessionId = useChatStore((state) => state.activeSessionId);
-  const localSessions = useChatStore((state) => state.sessions);
   const revision = useChatStore((state) => state.sessionListRevision);
   const { mutate: mutateCache } = useSWRConfig();
   const [search, setSearch] = useState('');
@@ -304,22 +304,14 @@ function SessionList({ onClose }: { onClose: () => void }) {
   };
 
   const open = (session: ChatSession) => {
-    if (session.id !== activeSessionId) {
-      useWorkspaceStore.getState().clearTrackedTasks();
-      if (localSessions.some((item) => item.id === session.id)) {
-        const state = useChatStore.getState();
-        state.setSessions(state.sessions.map((item) => item.id === session.id ? { ...item, ...session } : item));
-        state.setActiveSession(session.id);
-      }
-      else useChatStore.getState().addSession(session);
-    }
+    openSession(session);
     onClose();
   };
 
   const create = async () => {
     try {
       const session = await chat.createSession('', useProjectStore.getState().activeProjectId ?? '');
-      useWorkspaceStore.getState().clearTrackedTasks();
+      useWorkspaceStore.getState().forgetEndedTasks();
       useChatStore.getState().addSession(session);
       onClose();
     } catch {

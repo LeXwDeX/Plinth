@@ -188,6 +188,7 @@ export interface ProductSchema {
   projects?: ProjectProductSchema;
   /** #330: the 3D step mode; absent on older servers. */
   step_policy?: StepPolicyProductSchema;
+  provider_status?: { refresh_milliseconds: number; open_refresh_milliseconds: number };
   /** #327: the production list contract; absent on older servers. */
   asset_list?: AssetListProductSchema;
   /** #332: personal access keys; absent on older servers. */
@@ -207,6 +208,7 @@ export interface ProductSchema {
         product_schema: string;
         chat_skills: string;
         client_errors?: string;
+        provider_status?: string;
         chat_session_approval: string;
          chat_session_branch?: string;
          chat_session_notes?: string;

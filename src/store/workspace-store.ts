@@ -180,7 +180,12 @@ interface WorkspaceState {
   dismissTask: (taskId: string) => void;
   /** #665: a deleted session's tasks are no longer tracked. */
   forgetSessionTasks: (sessionId: string) => void;
-  clearTrackedTasks: () => void;
+  /**
+   * #1205: opening, creating or branching to another session. Running tasks of every session stay followed, so their
+   * end is still noticed; each view shows its own session's only. Ended ones go: a session reads its history again
+   * when opened.
+   */
+  forgetEndedTasks: () => void;
 }
 
 function emptyTask(
@@ -466,12 +471,7 @@ export const useWorkspaceStore = create<WorkspaceState>()(
   forgetSessionTasks: (sessionId) => set((state) => (state.trackedTasks.some((task) => task.sessionId === sessionId)
     ? { trackedTasks: state.trackedTasks.filter((task) => task.sessionId !== sessionId) }
     : state)),
-  clearTrackedTasks: () => set({
-    trackedTasks: [],
-    currentObject: null,
-    pendingResult: null,
-    pendingPreviewTaskId: null,
-  }),
+  forgetEndedTasks: () => set((state) => ({ trackedTasks: state.trackedTasks.filter((task) => !task.terminal && !task.notFound) })),
     }),
     {
       name: 'art-ai-workspace-prefs',

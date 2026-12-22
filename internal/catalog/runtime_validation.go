@@ -313,6 +313,7 @@ func validateRuntime(schema RuntimeSchema) error {
 		"project_asset_list_item_steps":   httpRuntime.Routes.ProjectAssetListItemSteps,
 		"chat_session_steps":              httpRuntime.Routes.ChatSessionSteps,
 		"account_step_policy":             httpRuntime.Routes.AccountStepPolicy,
+		"provider_status":                 httpRuntime.Routes.ProviderStatus,
 		"account_access_keys":             httpRuntime.Routes.AccountAccessKeys,
 		"account_access_key":              httpRuntime.Routes.AccountAccessKey,
 		"task_grants":                     httpRuntime.Routes.TaskGrants,

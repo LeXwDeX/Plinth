@@ -20,10 +20,12 @@ type SkillCatalogSchema struct {
 }
 
 type SkillSchema struct {
-	ID                   string   `json:"id"`
-	Name                 string   `json:"name"`
-	NameZH               string   `json:"name_zh,omitempty"`
-	Category             string   `json:"category"`
+	ID       string `json:"id"`
+	Name     string `json:"name"`
+	NameZH   string `json:"name_zh,omitempty"`
+	Category string `json:"category"`
+	// RecommendedSize becomes the size default when a person picks the Skill.
+	// Empty: the Skill names none and the model's own default stays (#1089).
 	RecommendedSize      string   `json:"recommended_size"`
 	ThumbnailPath        string   `json:"thumbnail_path"`
 	RawImageURL          string   `json:"raw_image_url"`
@@ -107,10 +109,9 @@ func ValidateSkillCatalog(document SkillCatalogSchema) error {
 	ids := make(map[string]struct{}, len(document.Skills))
 	for index, skill := range document.Skills {
 		required := map[string]string{
-			"id":               skill.ID,
-			"name":             skill.Name,
-			"recommended_size": skill.RecommendedSize,
-			"prompt":           skill.Prompt,
+			"id":     skill.ID,
+			"name":   skill.Name,
+			"prompt": skill.Prompt,
 		}
 		for field, value := range required {
 			if strings.TrimSpace(value) == "" {
@@ -213,6 +214,9 @@ func ValidateSkillCatalogAgainstProductSchema(
 			continue
 		}
 		for _, skill := range document.Skills {
+			if skill.RecommendedSize == "" {
+				continue
+			}
 			allowed := false
 			for _, option := range sizeParameter.Options {
 				if option.Value == skill.RecommendedSize {

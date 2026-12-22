@@ -8,7 +8,7 @@
 
 ### Agent 配置、Skill 与 MCP
 
-`application.agent_configuration` 声明共享配置管理路由、限制、权限及 MCP 预置。共享管理员配置管理共享 Skill、已编译工具名和 MCP 预置；系统提示词与 2D/3D 上下文是 Schema 常量，管理页只读展示（#554）；个人 Skill 不放入共享配置版本。Product Schema 的 `chat.skills.creation` 声明个人 Skill API 路由、`max_name_characters` 和 `recommended_size` 默认值。当前推荐尺寸默认值为 `2048x2048`，创建界面只填写名称和提示词。新建请求省略 `category`，服务端持久化空字符串，不指定默认类别。`chat.skills.categories` 继续声明旧记录和旧客户端使用的合法元数据值；未知非空值仍拒绝。个人 Skill JSON 仍可带分类字段，以保持已有记录和冻结快照兼容。创建接口没有图片上传或资源 URL 字段。个人 Skill 支持整体替换（#152）：`PUT /api/v1/chat/skills/personal/{skillID}` 与创建共用请求体，`name`、`prompt`、`category`、`recommended_size` 全部重写，`category` 缺省为空串，`recommended_size` 沿用创建契约（必填、必须是该 Offering 的合法尺寸），不保留旧值；名称/提示词长度校验与创建共享。请求拒绝未知字段与尾随 JSON（400），非法内容同样 400 且原记录不变；未认证 401；服务端按认证 Principal 的 owner 与路径 ID 更新，非本人、系统 Skill 与不存在的 ID 统一 404，不泄露存在性。并发写按最后写入者生效，不做条件更新。
+`application.agent_configuration` 声明共享配置管理路由、限制、权限及 MCP 预置。共享管理员配置管理共享 Skill、已编译工具名和 MCP 预置；系统提示词与 2D/3D 上下文是 Schema 常量，管理页只读展示（#554）；个人 Skill 不放入共享配置版本。Product Schema 的 `chat.skills.creation` 声明个人 Skill API 路由、`max_name_characters` 和 `recommended_size` 默认值。推荐尺寸默认为空，即用模型默认值（#1089），创建界面只填写名称和提示词。新建请求省略 `category`，服务端持久化空字符串。`chat.skills.categories` 继续声明旧记录和旧客户端使用的合法元数据值；未知非空值仍拒绝。个人 Skill JSON 仍可带分类字段，以保持已有记录和冻结快照兼容。创建接口没有图片上传或资源 URL 字段。个人 Skill 支持整体替换（#152）：`PUT /api/v1/chat/skills/personal/{skillID}` 与创建共用请求体，`name`、`prompt`、`category`、`recommended_size` 全部重写，`category` 缺省为空串，`recommended_size` 沿用创建契约（可空；非空须是该 Offering 的合法尺寸），不保留旧值；名称/提示词长度校验与创建共享。请求拒绝未知字段与尾随 JSON（400），非法内容同样 400 且原记录不变；未认证 401；服务端按认证 Principal 的 owner 与路径 ID 更新，非本人、系统 Skill 与不存在的 ID 统一 404，不泄露存在性。并发写按最后写入者生效，不做条件更新。
 
 SQLite migration 0041 继续保存不可覆盖的共享 Agent Configuration 版本。migration 0042 新增 `personal_skills` 表，以 `owner_id` 和创建顺序建立查询索引。个人 Skill API 从认证 Principal 读取 owner；请求不能指定或覆盖 owner。个人 Skill 写入不改变共享配置 revision，也不读取其他用户的数据。更新与创建共用 owner 限定的存储；SQLite 更新只改 `skill_json`，不改 ID、`created_at` 与列表排序，更新不消耗创建配额，创建上限与原子判断不变。
 
@@ -33,6 +33,13 @@ SQLite migration 0041 继续保存不可覆盖的共享 Agent Configuration 版�
 任务托盘将当前会话的 SkillRun checkpoint 阶段与实际 Generation Task 分开显示。checkpoint 记录包括已请求同意或已关联 Task 的步骤；其阶段会在同意被拒绝或关联 Task 失败后保持原值，因此不代表实时活动状态。托盘的实时计数与进度只来自未终结的实际 Task 和当前 Agent 等待状态。已关联 Task 的 checkpoint 不重复显示。Agent 等待状态不合成为虚构 Task 或百分比。
 
 余额摘要在工作区顶栏独立显示。已知的数值余额含 0；悬停、键盘聚焦或触控可打开账户明细。浏览器余额缓存键包含用户 ID，避免账户切换复用旧数据。管理首页「API 当前余额」卡片（#623）也读这条 `legacy_provider_balance` 路由，按 `accounts` 顺序逐账户列出余额和各自的原生单位；读不到的账户保留一行，显示 Schema 占位文案（`ui.pricing.balance_unknown`，数值账户为 `ui.workspace.balance.unavailable`）。管理余额摘要路由 `admin_balance_summary` 仍按 `administration.usage.balance.account_id` 只读一个账户、没有单位，它是 `generation_balance_snapshots` 唯一的在线写入方（ETL 只导入旧快照），页面因此照常请求它，以保证快照继续记录，但卡片不再显示它的数字。Schema 与 Catalog 未改。
+
+**同一弹框里的供应商状态（#1263）。** 余额下方是一张小表：状态、供应商、队列任务、执行中、失败率。数据来自 `GET /api/v1/provider-status`（Schema 路由 `provider_status`），登录可读，全平台合计，只含供应商标识、名称、合计数字和状态。没有余额账户的供应商也有一行；没有任何余额账户时入口仍可打开。
+
+- **口径。** 队列是 `QUEUED`（含上游限流排队）加上游仍报告在自己队列里的 `RUNNING`；执行中是其余 `RUNNING` 与 `MATERIALIZING`，两者不重复。失败率是窗口内结束的任务里 `FAILED ÷ (SUCCEEDED + FAILED)`，按 Task 终态算，取消与任务内 Attempt 重试不计，没有样本时为 `null`，界面写「—」。已删除的未完成任务不计入队列和执行中。
+- **判定只在服务端。** `internal/providerstatus` 按 `application.provider_status` 的窗口、最小样本数与失败率阈值得出正常或异常，没有可用 Offering 时为不可用；只展示，不参与提交准入。结果按 `cache_seconds` 短时缓存，并发请求合并成一次读取，失败不缓存。
+- **读取。** `sqlite.Repository.ProviderTaskCounts` 用既有索引和任务事件序号定位窗口内结束的任务，没有新增迁移或索引。
+- **前端。** 打开时立即刷新，打开与关闭各用一个 Schema 刷新间隔，页面隐藏时不轮询；有异常供应商时，收起的入口带提示图标和读屏文字，不可用只在表里显示（未配置的供应商会让标记一直亮着）；读取失败时余额照常显示。
 
 Hyper3D（Rodin）账户余额（#91）：与 Meshy、Tripo 一样只由 Schema 声明——`provider_accounts.hyper3d` 走通用 `http-json` 读取器（`GET {hyper3d_base_url}/check_balance`，`Authorization: Bearer`，响应字段 `balance`，原生单位 `hyper3d.credit`），并在 `legacy_provider_balance.accounts` 登记，兼容接口、管理端汇总和前端顶栏不增加 Provider 分支。官方依据为 [Check Balance](https://docs.hyper3d.ai/en/api-specification/check-balance)（可选 `usage_page` 未使用）。该账户读取器构造需要非空 `hyper3d_base_url`（Schema 默认已给出）。本次只做了 httptest 与 mock 模式验证，未调用真实 Rodin 接口。
 
