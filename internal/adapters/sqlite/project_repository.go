@@ -78,7 +78,7 @@ func (r *ProjectRepository) ListProjects(ctx context.Context, ownerID string, li
 	rows, err := r.db.QueryContext(ctx, `
 		SELECT id, owner_id, name, created_at, updated_at
 		FROM projects WHERE owner_id = ?
-		ORDER BY updated_at DESC, id DESC LIMIT ?`, ownerID, limit)
+		ORDER BY rtrim(updated_at, 'Z') DESC, id DESC LIMIT ?`, ownerID, limit)
 	if err != nil {
 		return nil, fmt.Errorf("list projects: %w", err)
 	}
@@ -312,7 +312,7 @@ func (r *ProjectRepository) ListAssets(ctx context.Context, ownerID, projectID s
 		       a.images_json, a.models_json, a.created_at, a.updated_at
 		FROM project_assets a
 		WHERE a.project_id = ? AND a.owner_id = ?
-		ORDER BY a.updated_at DESC, a.id DESC LIMIT ?`, projectID, ownerID, limit)
+		ORDER BY rtrim(a.updated_at, 'Z') DESC, a.id DESC LIMIT ?`, projectID, ownerID, limit)
 	if err != nil {
 		return nil, fmt.Errorf("list project assets: %w", err)
 	}

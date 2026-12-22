@@ -33,7 +33,7 @@ func (r *Repository) ListSessions(
 		LEFT JOIN go_chat_messages AS m ON m.session_id = s.id
 		WHERE s.owner_id = ?
 		GROUP BY s.id
-		ORDER BY s.updated_at DESC`,
+		ORDER BY rtrim(s.updated_at, 'Z') DESC, s.id DESC`,
 		ownerID,
 	)
 	if err != nil {
@@ -88,7 +88,7 @@ func (r *Repository) ListSessionsPage(
 		if err != nil {
 			return chat.SessionPage{}, fmt.Errorf("%w: %v", chat.ErrInvalidSessionPage, err)
 		}
-		where += ` AND (s.updated_at < ? OR (s.updated_at = ? AND s.id < ?))`
+		where += ` AND (rtrim(s.updated_at, 'Z') < rtrim(?, 'Z') OR (rtrim(s.updated_at, 'Z') = rtrim(?, 'Z') AND s.id < ?))`
 		args = append(args, updatedAt, updatedAt, sessionID)
 	}
 	args = append(args, query.Limit+1)
@@ -101,7 +101,7 @@ func (r *Repository) ListSessionsPage(
 		LEFT JOIN go_chat_messages AS m ON m.session_id = s.id
 		WHERE `+where+`
 		GROUP BY s.id
-		ORDER BY s.updated_at DESC, s.id DESC LIMIT ?`, args...)
+		ORDER BY rtrim(s.updated_at, 'Z') DESC, s.id DESC LIMIT ?`, args...)
 	if err != nil {
 		return chat.SessionPage{}, fmt.Errorf("page chat sessions: %w", err)
 	}
@@ -1194,7 +1194,7 @@ func (r *Repository) ListMessages(
 		}
 		result = append(result, message)
 	}
-	return result, rows.Err()
+	return messagesInTimeOrder(result), rows.Err()
 }
 
 // ListMessagesPage reads the newest query.Limit messages before query.Before
@@ -1222,15 +1222,11 @@ func (r *Repository) ListMessagesPage(
 		if err != nil {
 			return chat.MessagePage{}, fmt.Errorf("%w: %v", chat.ErrInvalidMessagePage, err)
 		}
-		where += ` AND (created_at < ? OR (created_at = ? AND rowid < ?))`
+		where += ` AND (rtrim(created_at, 'Z') < rtrim(?, 'Z') OR (rtrim(created_at, 'Z') = rtrim(?, 'Z') AND rowid < ?))`
 		args = append(args, createdAt, createdAt, rowID)
 	}
 	args = append(args, query.Limit+1)
-	rows, err := r.db.QueryContext(ctx, `
-		SELECT id, session_id, role, content, image_urls, tool_calls, attachments, multiview, server_generated, created_at, rowid
-		FROM go_chat_messages
-		WHERE `+where+`
-		ORDER BY created_at DESC, rowid DESC LIMIT ?`, args...)
+	rows, err := r.db.QueryContext(ctx, messagePageQuery(where), args...)
 	if err != nil {
 		return chat.MessagePage{}, fmt.Errorf("page chat messages: %w", err)
 	}
@@ -1692,7 +1688,7 @@ func (r *Repository) PlanTaskFacts(
 		}
 		rows, err := r.db.QueryContext(ctx, planTaskSelect+`
  WHERE owner_id = ? AND session_id IN (`+queryPlaceholders(len(chunk))+`)
- ORDER BY created_at, id`, args...)
+ ORDER BY rtrim(created_at, 'Z'), id`, args...)
 		if err != nil {
 			return nil, err
 		}
@@ -1777,7 +1773,7 @@ func (r *Repository) RecentSessionTurnOptions(
 	rows, err := r.db.QueryContext(ctx, `
 		SELECT options_json FROM go_chat_turns
 		WHERE session_id = ? AND owner_id = ?
-		ORDER BY created_at DESC, rowid DESC
+		ORDER BY rtrim(created_at, 'Z') DESC, rowid DESC
 		LIMIT ?`, sessionID, ownerID, limit)
 	if err != nil {
 		return nil, fmt.Errorf("list recent chat turn options: %w", err)
@@ -1826,7 +1822,7 @@ func (r *Repository) listTurnsFiltered(
 		`SELECT `+turnColumns+`
 		 FROM go_chat_turns
 		 WHERE state IN (`+strings.Join(placeholders, ",")+")"+extraWhere+`
-		 ORDER BY created_at ASC`,
+		 ORDER BY rtrim(created_at, 'Z') ASC, rowid ASC`,
 		arguments...,
 	)
 	if err != nil {
@@ -1866,7 +1862,7 @@ func (r *Repository) RequestTurnStop(
 		WHERE assistant_message_id = (
 			SELECT assistant_message_id FROM go_chat_turns
 			WHERE owner_id = ? AND session_id = ? AND state IN (` + strings.Join(placeholders, ",") + `)
-			ORDER BY created_at DESC LIMIT 1
+			ORDER BY rtrim(created_at, 'Z') DESC, rowid DESC LIMIT 1
 		) AND owner_id = ? AND session_id = ? AND state IN (` + strings.Join(placeholders, ",") + `)
 		RETURNING assistant_message_id, options_json, state`
 	var turn chat.Turn

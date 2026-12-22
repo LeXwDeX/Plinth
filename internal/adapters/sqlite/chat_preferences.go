@@ -26,7 +26,7 @@ func (r *Repository) ListPreferences(
 		SELECT `+preferenceColumns+`
 		FROM chat_session_preferences
 		WHERE owner_id = ? AND session_id = ? AND active = 1
-		ORDER BY created_at DESC, id DESC`, ownerID, sessionID)
+		ORDER BY rtrim(created_at, 'Z') DESC, id DESC`, ownerID, sessionID)
 	if err != nil {
 		return nil, true, fmt.Errorf("read chat session preferences: %w", err)
 	}
