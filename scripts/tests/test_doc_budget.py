@@ -112,9 +112,10 @@ GRANDFATHERED = {
     # +2887 bytes: the budget and invariants of system retries and their public notice (#1215, #1309), same rule.
     # +703 bytes: the per-unit ceilings of the automatic completion and the list estimate (#1081), same rule.
     # +380 bytes: a failure that reports a charge in the retry budgets (#1329), same rule.
+    # +113 bytes: the resend of a failed public job is off by default, and when to turn it on (#1215), same rule.
     # +1140 bytes: which pixels of a masked result become transparent, and from where (#1349), a data contract change.
     # +166 bytes: which failed refetch, flow step or charged task may be retried (#1348), same rule.
-    "docs/architecture/07-generation-processing.md": (1005772, 7256, 389),
+    "docs/architecture/07-generation-processing.md": (1005885, 7256, 389),
     # +1631 bytes: the counting rules and data flow of the provider status table (#1263).
     # +275 bytes: which failures decide a provider's state, and the records without a provider (#1289).
     "docs/architecture/08-product-interaction.md": (74284, 3097, 32),

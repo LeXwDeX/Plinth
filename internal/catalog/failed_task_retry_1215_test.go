@@ -9,10 +9,43 @@ import (
 	"github.com/LeXwDeX/Plinth/internal/schema"
 )
 
-// #1215: Tripo's connection declares one budget for failed tasks with a
-// transient code; its Offerings freeze the public half, no other Provider's do.
-func TestFailedTaskRetryIsFrozenOnTripoOfferingsOnly(t *testing.T) {
+// #1215: the default Catalog sends no failed public job again: whether Tripo
+// charges one that ended with 1000 or 1001 is not proven. Conversions keep their
+// own budget.
+func TestDefaultFailedTaskRetrySendsNoPublicJobAgain(t *testing.T) {
 	product, err := catalog.LoadDefault()
+	if err != nil {
+		t.Fatal(err)
+	}
+	for _, raw := range defaultCatalogDocument(t)["offerings"].([]any) {
+		id := schema.OfferingID(raw.(map[string]any)["id"].(string))
+		if offering, ok := product.Get(id); !ok || offering.FailedJobRetry != nil {
+			t.Errorf("%s found = %v declares %+v, want no resend", id, ok, offering.FailedJobRetry)
+		}
+	}
+	declared := false
+	for _, connection := range product.Application().Runtime.ProviderConnections {
+		if connection.AdapterKey != "tripo.v3" {
+			continue
+		}
+		declared = true
+		// #1329: one of the 5 may follow a child that reports a charge.
+		if policy := connection.ErrorMapping.FailedTaskRetry; policy == nil || policy.MaxRetries != 0 ||
+			policy.PrivateMaxRetries != 5 || policy.PrivateMaxChargedRetries != 1 {
+			t.Errorf("budget = %+v, want 0 for the public job and the 5 resends conversions had, one of them after a charge", policy)
+		}
+	}
+	if !declared {
+		t.Fatal("no tripo connection found")
+	}
+}
+
+// #1215: with the budget set to one, the Offerings of Tripo freeze the public
+// half, no other Provider's do. That number is all it takes to turn it on.
+func TestFailedTaskRetryIsFrozenOnTripoOfferingsOnly(t *testing.T) {
+	document := defaultCatalogDocument(t)
+	connectionMap(t, document, "tripo")["error_mapping"].(map[string]any)["failed_task_retry"].(map[string]any)["max_retries"] = 1
+	product, err := loadDocument(t, document)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -37,35 +70,18 @@ func TestFailedTaskRetryIsFrozenOnTripoOfferingsOnly(t *testing.T) {
 	if tripo == 0 {
 		t.Fatal("no tripo offering found")
 	}
-	for _, connection := range product.Application().Runtime.ProviderConnections {
-		if connection.AdapterKey != "tripo.v3" {
-			continue
-		}
-		// #1329: one of the 5 may follow a child that reports a charge.
-		if policy := connection.ErrorMapping.FailedTaskRetry; policy.PrivateMaxRetries != 5 || policy.PrivateMaxChargedRetries != 1 {
-			t.Errorf("private budget = %+v, want the 5 resends conversions had, one of them after a charge", policy)
-		}
-	}
 }
 
 func TestFailedTaskRetryDeclarations(t *testing.T) {
 	tripoMapping := func(document map[string]any) map[string]any {
 		return connectionMap(t, document, "tripo")["error_mapping"].(map[string]any)
 	}
-	zero := defaultCatalogDocument(t)
-	tripoMapping(zero)["failed_task_retry"].(map[string]any)["max_retries"] = 0
-	product, err := loadDocument(t, zero)
-	if err != nil {
-		t.Fatal(err)
-	}
-	if offering, _ := product.Get("tripo/tripo-v3.1-full/text-to-3d"); offering.FailedJobRetry != nil {
-		t.Fatalf("a budget of zero froze %+v", offering.FailedJobRetry)
-	}
 	// A custom Catalog from before the declaration still loads, and sends no
 	// public job again.
 	missing := defaultCatalogDocument(t)
 	delete(tripoMapping(missing), "failed_task_retry")
-	if product, err = loadDocument(t, missing); err != nil {
+	product, err := loadDocument(t, missing)
+	if err != nil {
 		t.Fatal(err)
 	}
 	if offering, _ := product.Get("tripo/tripo-v3.1-full/text-to-3d"); offering.FailedJobRetry != nil {

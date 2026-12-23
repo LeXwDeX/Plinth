@@ -3402,8 +3402,8 @@ FAULTS = {
                   "gemini-native": ("FAILED", "insufficient_balance"), "jimeng": ("FAILED", "credential_quota")},
     # The image fakes fail a task with their vendor's content-safety refusal, read as content_rejected (#35).
     # Tripo's injected failure carries task-level error_code 1001, which the official error table
-    # calls transient: the platform retries it and the task ends as upstream_unavailable once the
-    # budget is spent (#487). It used to read as rejected, when 1001 was not yet classified.
+    # calls transient: the task ends as upstream_unavailable (#487) after one upstream task, since the
+    # Catalog's resend budget is zero (#1215). It used to read as rejected, when 1001 was not yet classified.
     "task-failed": {"tripo": ("FAILED", "upstream_unavailable"), "meshy": ("FAILED", "invalid_input"), "hyper3d": ("FAILED", "rejected"),
                     "openai": ("FAILED", "content_rejected"), "gemini-native": ("FAILED", "content_rejected"),
                     "jimeng": ("FAILED", "content_rejected"), "matting": ("FAILED", "rejected")},
