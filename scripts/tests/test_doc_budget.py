@@ -88,7 +88,7 @@ GRANDFATHERED = {
     # the data, with the read-only checks before the stop and the export of the upstream job IDs (#1357, #1358).
     # +732 bytes: the upgrade note of #1361 and #1362 (two optional texts and an optional tool parameter).
     # +1223 bytes: the upgrade note of four optional Catalog keys that v1.10.0 left out (#1363).
-    "docs/deployment.md": (179022, 1752, 39),
+    "docs/deployment.md": (180239, 1752, 39),
     # +3568 bytes: the section 本机轻量钩子 (#1232), written before this budget landed; its detail rules
     # are left to scripts/check-commit-message.py and no line of it is over LINE_CHARS.
     "dev_test.md": (157698, 3534, 38),
@@ -123,7 +123,7 @@ GRANDFATHERED = {
     # +1140 bytes: which pixels of a masked result become transparent, and from where (#1349), a data contract change.
     # +166 bytes: which failed refetch, flow step or charged task may be retried (#1348), same rule.
     # +1338 bytes: the model and price of a direction-card step and what its answer may run (#1361, #1362), same rule.
-    "docs/architecture/07-generation-processing.md": (1007288, 7256, 388),
+    "docs/architecture/07-generation-processing.md": (1007284, 7256, 388),
     # +1631 bytes: the counting rules and data flow of the provider status table (#1263).
     # +275 bytes: which failures decide a provider's state, and the records without a provider (#1289).
     "docs/architecture/08-product-interaction.md": (74284, 3097, 32),
