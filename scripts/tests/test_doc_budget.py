@@ -70,8 +70,8 @@ GRANDFATHERED = {
     # +701 bytes: the upgrade note of #1285 (an optional message; without it a custom Catalog loses the charge warning).
     # +1374 bytes: the upgrade notes of #1202 (#1311) and of the optional keys of #1300 and #1062.
     # +1119 bytes: the upgrade note of #1321 (what holds a step in a custom Catalog, and four optional messages).
-    # +1098 bytes: the upgrade note of #1215 (an optional declaration, and what a rollback does) and of the texts of #1309.
-    "docs/deployment.md": (170428, 1752, 39),
+    # +1312 bytes: the upgrade note of #1215 (an optional declaration, and what a rollback does) and of the texts of #1309.
+    "docs/deployment.md": (170642, 1752, 39),
     # +3568 bytes: the section 本机轻量钩子 (#1232), written before this budget landed; its detail rules
     # are left to scripts/check-commit-message.py and no line of it is over LINE_CHARS.
     "dev_test.md": (157698, 3534, 38),
@@ -95,8 +95,8 @@ GRANDFATHERED = {
     # +1349 bytes: the failure class plan_upgrade_required and the not-sent mark of the parameter report (#1194), same rule.
     # +863 bytes: the public failure text of a posted approval result (#1285), same rule.
     # +831 bytes: the read of the board pictures the Agent does not get and its data flow (#1300), same rule.
-    # +2872 bytes: the budget and invariants of system retries and their public notice (#1215, #1309), same rule.
-    "docs/architecture/07-generation-processing.md": (998125, 7270, 388),
+    # +2887 bytes: the budget and invariants of system retries and their public notice (#1215, #1309), same rule.
+    "docs/architecture/07-generation-processing.md": (998140, 7270, 388),
     # +1631 bytes: the counting rules and data flow of the provider status table (#1263).
     # +275 bytes: which failures decide a provider's state, and the records without a provider (#1289).
     "docs/architecture/08-product-interaction.md": (74284, 3097, 32),

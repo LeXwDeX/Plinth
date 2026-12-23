@@ -31,6 +31,19 @@ func retryAllowed(task Task, attempt *Attempt, failure *Failure) bool {
 	return task.Offering.Retry.Allows(failure.Class, attempt.Ordinal+1-attempt.RateLimitQueued-attempt.FailedJobRetries)
 }
 
+// finalAfterResend keeps the doubt about an earlier job of the Task (#1215):
+// whether that failed job was charged is not proven, so a repeat may be charged
+// again even when the last create was never accepted. Retryable false is what
+// makes the retry card say so and the Agent leave the repeat to the person.
+func finalAfterResend(attempt *Attempt, failure *Failure) *Failure {
+	if attempt.FailedJobRetries == 0 || !failure.Retryable {
+		return failure
+	}
+	final := *failure
+	final.Retryable = false
+	return &final
+}
+
 // logSystemRetry records a failed Attempt the Task goes on from. The upstream
 // job ID is what a charge is looked up by in the Provider's own records.
 func (m *Module) logSystemRetry(task Task, attempt *Attempt, failure *Failure, delay time.Duration) {

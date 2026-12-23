@@ -216,3 +216,29 @@ func TestRateLimitedResendIsNotCountedAsAnAttempt(t *testing.T) {
 		t.Fatalf("refused = %d accepted = %d retry = %+v", refused, accepted, task.SystemRetry)
 	}
 }
+
+// Whether the first job was charged is not proven, and that stays true when the
+// resend ends for a reason that charged nothing: the Task still says a repeat
+// may be charged again and the Agent leaves it to the person. A Task whose job
+// was never accepted keeps the ordinary "retry later".
+func TestUnreachableResendStillWarnsOfASecondCharge(t *testing.T) {
+	product, err := catalog.LoadDefault()
+	if err != nil {
+		t.Fatal(err)
+	}
+	for name, accepted := range map[string]bool{"after an accepted job": true, "never accepted": false} {
+		t.Run(name, func(t *testing.T) {
+			h, upstream, id := failedJobTask(t, always("task-failed"), nil)
+			if accepted {
+				h.waitForResend(t, id)
+			}
+			upstream.refuse.Store(1000)
+			task := h.runUntilTerminal(t, "owner-a", id)
+			report, _ := generationtool.TaskFailureReport(product.Application().Chat, task)
+			if task.Failure.Class != generation.FailureTransport || !generation.UserRetryable(task.Failure) ||
+				task.Failure.Retryable == accepted || report.UserDecisionRequired != accepted {
+				t.Fatalf("failure = %+v report = %+v", task.Failure, report)
+			}
+		})
+	}
+}

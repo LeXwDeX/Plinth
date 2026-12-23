@@ -621,7 +621,8 @@ python3 scripts/release-env.py smoke <环境> -- bash scripts/smoke/smoke-l1-age
 - 不想自动重提公开任务时把 `max_retries` 写成 0；`private_max_retries` 保持 5 即与升级前的格式转换一致。升级前已提交的任务不自动重提。
 - 文案 `task.retry_notice` 与 `task.retry_reason.upstream_unavailable` 可选（中文与各 bundle）：前者缺了不显示重试提示，后者缺了原因沿用该类的公开失败文案。
 - 上正式环境前，由用户在 Tripo 面板核对任务级 `1000`/`1001` 失败是否扣费；会扣费就把 `max_retries` 写成 0。
-- 回滚到旧镜像须同时换回没有这一段的旧 Catalog，否则拒绝启动。旧镜像能继续进行中的任务，忽略快照里的重提次数，不再自动重提。
+- 回滚到旧镜像须同时换回没有这一段的旧 Catalog，否则拒绝启动。旧镜像忽略快照里的重提次数，不再自动重提。
+- 回滚到 v1.9.17 且保留数据时，先等进行中的 Tripo 贴图、绑骨、动画、几何处理与 Smart Segmentation 任务结束：快照里 #1062 的文案字段它不认识，检查点核对不过，已计费的结果取不回。
 
 **回滚说明：保留数据时新失败说明在旧镜像上的表现（#1194、#1196）。** 已保存的失败记录不影响旧镜像启动。v1.9.16 及更早没有 `plan_upgrade_required` 与 `failure.reason.adapter_unavailable_after_submit` 的文案：前一类任务仍显示失败，但没有套餐不足的具体说明；后一类只显示通用的内部失败说明，不提示可能已产生费用，要核对费用时看上游账单。再次升级后恢复原说明。
 

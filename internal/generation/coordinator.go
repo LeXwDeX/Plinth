@@ -858,7 +858,7 @@ func (m *Module) handleAttemptFailureQueueable(
 			ClearLease:      true,
 		}))
 	}
-	return m.finishFailed(ctx, lease, attempt, failure, "attempt.failed", settlement)
+	return m.finishFailed(ctx, lease, attempt, finalAfterResend(attempt, failure), "attempt.failed", settlement)
 }
 
 // explicitRateLimitRefusal 报告失败是否为上游明确的限流拒绝：Class 为

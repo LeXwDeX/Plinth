@@ -132,7 +132,7 @@ Provider 的 `error_mapping` 与专属分类都没命中时，HTTP 层按下面�
   - 系统在同一个 Task 内自动重提一次，不新增批准、不重复计预算；声明、条件与转换子作业的次数见上文「声明与行为的核对结论」。
   - 每个 Attempt 保留自己的上游任务 ID 与 `submission_key`（`generation_attempts`），失败证据里带任务自报的 `credits_consumed`（没有该字段时不写），重试日志 `generation attempt failed, retry scheduled` 带同样的上游任务 ID，供对账。
   - `1000` 没有真实观测，按请求级含义与 `1001` 同样处理。
-- **第二次仍失败**：用户可一步重试（#758），沿用批准方式，重试卡写明可能再次计费。fake 的 `task-failed` 场景两次都失败、`task-failed-once` 场景第二次成功（`internal/generation/failed_job_retry_1215_test.go`）；次数为 0 时只创建一个上游任务（`TestTripoTaskFailedWith1001IsNotResentBySystem`）。
+- **第二次仍失败**：用户可一步重试（#758），沿用批准方式，重试卡写明可能再次计费；重提因连不上或限流没有被受理时也一样（`finalAfterResend`）。fake 的 `task-failed` 场景两次都失败、`task-failed-once` 场景第二次成功（`internal/generation/failed_job_retry_1215_test.go`）；次数为 0 时只创建一个上游任务（`TestTripoTaskFailedWith1001IsNotResentBySystem`）。
 
 ## Meshy（OpenAPI v1 / v2）
 
