@@ -53,13 +53,15 @@ func decodeRaster(data []byte, maxSide int) *raster {
 	out.pix = make([]byte, 4*out.width*out.height)
 	// A faint background pixel (#1369, nearclear.go) reads as clear: painted
 	// along with the subject, it would add up with every edit of a cut-out and
-	// leave specks on an opaque answer.
+	// leave specks on an opaque answer. Its hidden colour stays, as that of a
+	// clear pixel does: cutOut compares the border by it.
 	stored := pixelReader(picture)
 	read := func(x, y int) color.NRGBA {
-		if c := stored(x, y); c.A > faintAlpha {
-			return c
+		c := stored(x, y)
+		if c.A <= faintAlpha {
+			c.A = 0
 		}
-		return color.NRGBA{}
+		return c
 	}
 	for y := 0; y < out.height; y++ {
 		for x := 0; x < out.width; x++ {
