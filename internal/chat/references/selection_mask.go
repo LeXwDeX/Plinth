@@ -61,7 +61,7 @@ func (resolver *Resolver) OpenSelectionPreview(
 	if err != nil {
 		return "", false
 	}
-	preview, err := imaging.RenderSelectionPreview(picture, mask, resolver.selectionPreview)
+	preview, err := imaging.RenderSelectionPreview(picture, mask, resolver.selectionMaskLimits, resolver.selectionPreview)
 	if err != nil {
 		return "", false
 	}

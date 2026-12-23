@@ -20,6 +20,8 @@ import (
 	"golang.org/x/image/font"
 	"golang.org/x/image/font/basicfont"
 	"golang.org/x/image/math/fixed"
+
+	"github.com/LeXwDeX/Plinth/internal/imageinspect"
 )
 
 // Region is a normalized area of a picture: x and y are the top-left corner,
@@ -71,8 +73,13 @@ func (err *InvalidRegionError) Error() string {
 	return "visionview: region must be inside 0..1 and have an area"
 }
 
-// Decode reads a picture from its stored bytes.
-func Decode(data []byte) (image.Image, error) {
+// Decode reads a picture from its stored bytes. The header is read first: a
+// picture over maximumPixels is refused with imageinspect.ErrTooLarge before
+// its pixels are allocated (#1317). Zero means no pixel limit.
+func Decode(data []byte, maximumPixels int64) (image.Image, error) {
+	if _, err := imageinspect.Config(data, imageinspect.Limits{MaxPixels: maximumPixels}); errors.Is(err, imageinspect.ErrTooLarge) {
+		return nil, err
+	}
 	picture, _, err := image.Decode(bytes.NewReader(data))
 	if err != nil {
 		return nil, fmt.Errorf("visionview: decode picture: %w", err)
@@ -80,8 +87,9 @@ func Decode(data []byte) (image.Image, error) {
 	return picture, nil
 }
 
-// DecodeDataURI reads a picture from a base64 data URI.
-func DecodeDataURI(value string) (image.Image, error) {
+// DecodeDataURI reads a picture from a base64 data URI under Decode's pixel
+// limit.
+func DecodeDataURI(value string, maximumPixels int64) (image.Image, error) {
 	lower := strings.ToLower(value)
 	if !strings.HasPrefix(lower, "data:image/") {
 		return nil, errors.New("visionview: not an image data URI")
@@ -94,7 +102,7 @@ func DecodeDataURI(value string) (image.Image, error) {
 	if err != nil {
 		return nil, fmt.Errorf("visionview: decode data URI: %w", err)
 	}
-	return Decode(data)
+	return Decode(data, maximumPixels)
 }
 
 // CropRegion cuts region out of picture at its original resolution. It never

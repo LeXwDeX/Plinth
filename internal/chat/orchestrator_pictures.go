@@ -317,7 +317,9 @@ func (orchestrator *Orchestrator) contactSheet(
 			}
 			url = inlined
 		}
-		decoded, err := visionview.DecodeDataURI(url)
+		// The bound of every other model view decoded from a source picture; a
+		// picture over it is left out like one that does not decode (#1317).
+		decoded, err := visionview.DecodeDataURI(url, orchestrator.schema.Context.VisionDerivative.MaximumPixels)
 		if err != nil {
 			continue
 		}

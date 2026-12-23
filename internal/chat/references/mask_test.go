@@ -147,6 +147,28 @@ func TestOpenSelectionPreviewComposesOwnedPictures(t *testing.T) {
 	}
 }
 
+// #1317: a snapshot or mask over the declared selection limits (1,000,000
+// pixels here) composes no preview; one within them still does.
+func TestOpenSelectionPreviewRefusesPicturesOverThePixelLimit(t *testing.T) {
+	resolver := maskResolver(t, map[generation.AssetID][]byte{
+		"within": maskPNG(t, 1000, 1000, image.Rect(4, 4, 20, 20)),
+		"over":   maskPNG(t, 1001, 1000, image.Rect(4, 4, 20, 20)),
+	})
+	for name, call := range map[string]struct {
+		snapshot, mask string
+		want           bool
+	}{
+		"within the limit": {"within", "within", true},
+		"snapshot over it": {"over", "within", false},
+		"mask over it":     {"within", "over", false},
+	} {
+		if _, ok := resolver.OpenSelectionPreview(context.Background(), "owner-a",
+			"/configured/assets/"+call.snapshot, call.mask); ok != call.want {
+			t.Fatalf("%s: preview composed = %v", name, ok)
+		}
+	}
+}
+
 func jpegBytes(t *testing.T) []byte {
 	t.Helper()
 	picture := image.NewRGBA(image.Rect(0, 0, 8, 8))

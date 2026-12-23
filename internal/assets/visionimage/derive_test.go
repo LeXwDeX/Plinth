@@ -178,3 +178,27 @@ func abs(value int) int {
 	}
 	return value
 }
+
+// #1317: AcquireDecode shares decode_concurrency with Derive.
+func TestAcquireDecodeSharesThePlacesWithDerive(t *testing.T) {
+	policy := defaultPolicy(t)
+	policy.DecodeConcurrency = 1
+	deriver, err := New(policy)
+	if err != nil {
+		t.Fatal(err)
+	}
+	release, err := deriver.AcquireDecode(context.Background())
+	if err != nil {
+		t.Fatal(err)
+	}
+	ended, cancel := context.WithCancel(context.Background())
+	cancel()
+	source := photo(t, 64, 64, false)
+	if _, err := deriver.Derive(ended, source, "", inlineLimit); !errors.Is(err, context.Canceled) {
+		t.Fatalf("derive with no free place = %v", err)
+	}
+	release()
+	if _, err := deriver.Derive(context.Background(), source, "", inlineLimit); err != nil {
+		t.Fatalf("derive with a free place = %v", err)
+	}
+}

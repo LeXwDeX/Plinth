@@ -124,12 +124,11 @@ func (deriver *Deriver) Derive(ctx context.Context, source []byte, digest string
 	if cached, ok := deriver.Cached(digest, maxBytes); ok {
 		return cached, nil
 	}
-	select {
-	case deriver.slots <- struct{}{}:
-		defer func() { <-deriver.slots }()
-	case <-ctx.Done():
-		return Copy{}, ctx.Err()
+	release, err := deriver.AcquireDecode(ctx)
+	if err != nil {
+		return Copy{}, err
 	}
+	defer release()
 	// Another turn may have made it while this one waited for a slot.
 	if cached, ok := deriver.Cached(digest, maxBytes); ok {
 		return cached, nil
@@ -140,6 +139,20 @@ func (deriver *Deriver) Derive(ctx context.Context, source []byte, digest string
 	}
 	deriver.store(deriver.key(digest, maxBytes), made)
 	return made, nil
+}
+
+// AcquireDecode waits for one of the policy's decode_concurrency places and
+// returns the function that gives it back. Other full decodes of a source
+// picture for the model's eyes (inspect_image's region view, #1317) share the
+// places with Derive, so together they hold a bounded number of decoded
+// pictures. It fails only when ctx ends.
+func (deriver *Deriver) AcquireDecode(ctx context.Context) (func(), error) {
+	select {
+	case deriver.slots <- struct{}{}:
+		return func() { <-deriver.slots }, nil
+	case <-ctx.Done():
+		return nil, ctx.Err()
+	}
 }
 
 func (deriver *Deriver) key(digest string, maxBytes int64) string {

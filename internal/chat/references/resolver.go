@@ -145,7 +145,8 @@ type Config struct {
 	// Crops names the source of a stored list crop (#331). Nil leaves every
 	// referenced input asset its upload role.
 	Crops CropProvenance
-	// SelectionMaskLimits bound the mask MeasureMask reads and decodes (#244).
+	// SelectionMaskLimits bound the mask MeasureMask reads and decodes (#244),
+	// and the snapshot and mask the selection preview decodes (#1317).
 	SelectionMaskLimits imageinspect.Limits
 	// SelectionPreview bounds and styles the server-composed selection preview
 	// of a canvas turn (#244).

@@ -106,6 +106,32 @@ func TestContactSheetReplacesOverflowCandidatesWithHandles(t *testing.T) {
 	}
 }
 
+// #1317: a picture over vision_derivative.maximum_pixels is left out of the
+// sheet without being decoded; the others keep their tiles.
+func TestContactSheetLeavesOutPicturesOverThePixelLimit(t *testing.T) {
+	schema := visionTestSchema(t, []catalog.ChatVisionRoleSchema{
+		visionRole("recent_result", []string{"generated"}, 2, 100, "high"),
+	}, 10, 10000)
+	schema.Context.VisionDerivative.MaximumPixels = 32 * 32
+	large := image.NewRGBA(image.Rect(0, 0, 33, 32))
+	var encoded bytes.Buffer
+	if err := png.Encode(&encoded, large); err != nil {
+		t.Fatal(err)
+	}
+	orchestrator := contactSheetOrchestrator(t, schema, []string{
+		pngDataURI(t, 30), "data:image/png;base64," + base64.StdEncoding.EncodeToString(encoded.Bytes()), pngDataURI(t, 90),
+	})
+	sheet, ok := orchestrator.contactSheet(context.Background(), "owner", []ToolPicture{
+		{Handle: "@img1", URL: "/a"}, {Handle: "@img2", URL: "/b"}, {Handle: "@img3", URL: "/c"},
+	}, orchestrator.visionBudget(TurnOptions{}), &visionSpend{})
+	if !ok {
+		t.Fatal("no contact sheet")
+	}
+	if handles := sheet.parts[len(sheet.parts)-1].Text; handles != "@img1 @img3" {
+		t.Fatalf("handles = %q", handles)
+	}
+}
+
 // When the pictures cannot be decoded into a sheet, the place count keeps
 // evenly spaced candidates and the overflow note names the rest.
 func TestContactSheetFallsBackToSamplingWhenCompositionFails(t *testing.T) {
