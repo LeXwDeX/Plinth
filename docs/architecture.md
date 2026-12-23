@@ -225,7 +225,7 @@ Task，不参与提交准入。数据流：`generation_tasks` → `sqlite.Reposi
 
 ### Rodin / Hyper3D 的重试与参数（#460 C25–C32）
 
-> 细则（约 3 KB）已移至 `docs/architecture/03-backend-modules.md`「Rodin / Hyper3D 的重试与参数（#460 C25–C32）」。起首：C25 429/5xx 重试（#563 收窄）：5 个 Hyper3D Offering 的 `retry` 改为 `max_attempts: 2`、`retryable: [rate_limited, upstream_unavailable]`。
+> 细则（约 3 KB）已移至 `docs/architecture/03-backend-modules.md`「Rodin / Hyper3D 的重试与参数（#460 C25–C32）」。起首：C25 重试：只在确认未受理或官方写明退款时自动重试（#1212），各家类别与次数见 `docs/provider-error-codes.md`。
 
 ### 上游并发池（#468）
 
