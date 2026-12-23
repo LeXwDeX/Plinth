@@ -87,11 +87,15 @@ func TestTurnChoiceScopeCarriesTheCardsModelAndPrice_1361(t *testing.T) {
 	}
 	scope := scopeOf(option)
 	if scope == nil || scope.Step.Model != "meshy-7.1" || scope.Quote == nil || scope.Quote.Unit != "meshy.credit" ||
-		scope.Quote.Micros != 30_000_000 {
+		scope.Quote.Micros != 30_000_000 || scope.SwitchesFunction {
 		t.Fatalf("scope = %+v", scope)
 	}
 	if got := scope.MismatchFor("create", nil); got != `z {"tool":"create","capability":"text-to-3d","model":"meshy-7.1"}` {
 		t.Fatalf("correction = %q", got)
+	}
+	option.Action = &ChoiceAction{Type: catalog.ChoiceActionSwitchOperation, OperationID: "create"}
+	if !scopeOf(option).SwitchesFunction {
+		t.Fatal("the scope lost the switch of the function")
 	}
 	option.NativeQuote, option.EstimatedCredits = nil, 6
 	if scope := scopeOf(option); scope.Quote == nil || scope.Quote.Unit != budget.LegacyUnit || scope.Quote.Micros != 6_000_000 {

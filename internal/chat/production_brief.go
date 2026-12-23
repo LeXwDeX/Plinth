@@ -857,13 +857,15 @@ func (service *Service) choiceOptionStep(kind catalog.ChatChoiceKindSchema, opti
 		}
 		chosen.Model = models[index]
 	}
-	offering, fixed := service.fixedFunctionOffering(command, action, chosen.Capability)
-	if !fixed {
-		var refusal string
+	var offering generation.Offering
+	var refusal string
+	if fixed := fixedFunctionService(command, action); fixed != "" {
+		offering, refusal = service.fixedFunctionOffering(fixed, chosen.Capability)
+	} else {
 		offering, _, refusal = service.productionPlans.stepOffering(command, chosen.Capability, chosen.Model, service.choiceStepMaskTools[chosen.Tool])
-		if refusal != "" {
-			return invalid(refusal)
-		}
+	}
+	if refusal != "" {
+		return invalid(refusal)
 	}
 	if offering.CreditsMetered && budget.EstimateOffering(offering).Micros <= 0 {
 		return invalid(fmt.Sprintf("step %s has no server credit estimate", chosen.Capability))
@@ -890,16 +892,17 @@ func fixedFunctionService(command ToolCommand, action *ChoiceAction) string {
 	return fixed.Selection.OfferingID
 }
 
-// fixedFunctionOffering is that service when it runs the option's capability,
-// so the card shows the price of what the click runs (#1361).
-func (service *Service) fixedFunctionOffering(command ToolCommand, action *ChoiceAction, capability string) (generation.Offering, bool) {
-	fixed := fixedFunctionService(command, action)
+// fixedFunctionOffering is that service for the option's capability, so the
+// card shows the price of what the click runs (#1361). When it cannot run the
+// capability now the click would run nothing, so the option is refused.
+func (service *Service) fixedFunctionOffering(fixed, capability string) (generation.Offering, string) {
 	for _, offering := range service.productionPlans.availableOfferings(capability) {
-		if fixed != "" && string(offering.ID) == fixed {
-			return offering, true
+		if string(offering.ID) == fixed {
+			return offering, ""
 		}
 	}
-	return generation.Offering{}, false
+	return generation.Offering{}, fmt.Sprintf("the selected function runs %s, which cannot run %s now; "+
+		"give the option the clear_operation or switch_operation action, or offer another step", fixed, capability)
 }
 
 // choiceTextNamesOtherModel reports an option whose text names a model of its

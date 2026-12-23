@@ -271,11 +271,14 @@ func (executor *Executor) choiceScopeRefusal(ctx context.Context, command chat.T
 }
 
 // callNamesModel reports whether the Agent named the model or service of this
-// call itself. While a function is fixed its service is the person's selection,
-// and the offering_id of the call only repeats it.
+// call itself, so its price is compared with the card's. The service of a fixed
+// function counts as named, written in the call or not: the card quoted that
+// service, unless the person fixed another one after it opened. An option that
+// switched to the function is the exception: its service was picked after the
+// card, in the panel that shows the price.
 func callNamesModel(command chat.ToolCommand) bool {
 	if activeHarness(command) {
-		return false
+		return !command.ChoiceScope.SwitchesFunction
 	}
 	if namedModel(command) != "" {
 		return true

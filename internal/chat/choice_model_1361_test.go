@@ -143,6 +143,10 @@ func TestAnOptionWithAModelItCannotRunIsRefused_1361(t *testing.T) {
 		{"the tool takes no model", noModels, gameBrief1361(), nil, "", "omit step.model"},
 		{"the function stays fixed on the board", create, fixed, &chat.ChoiceAction{Type: "continue_on_canvas"}, "",
 			"the selected function runs tripo/tripo-p2/text-to-3d"},
+		{"the fixed function cannot run the step", chat.ChoiceStep{Tool: "retexture_model", Capability: "retexture"}, fixed, nil, "",
+			"cannot run retexture now"},
+		{"the fixed service is not available now", chat.ChoiceStep{Tool: "create_model_3d", Capability: "text-to-3d"}, fixed, nil,
+			"tripo/tripo-p2/text-to-3d", "cannot run text-to-3d now"},
 		{"switching to a function", chat.ChoiceStep{Tool: "retexture_model", Model: "tripo-texture"}, gameBrief1361(),
 			&chat.ChoiceAction{Type: "switch_operation", OperationID: "retexture"}, "", "omit step.model"},
 	} {

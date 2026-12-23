@@ -108,6 +108,10 @@ type ChoiceScope struct {
 	Step *ChoiceStep
 	// Quote is what the card showed for the step; nil when it is not known.
 	Quote *budget.Amount
+	// SwitchesFunction marks an option whose click switched the session to a
+	// function (switch_operation). When several services can run it, the person
+	// picks one in the function panel, which shows its price.
+	SwitchesFunction bool
 	// Refusal is the kind's Schema text for a step outside the scope ({tool},
 	// {option}).
 	Refusal string
@@ -541,6 +545,7 @@ func (orchestrator *Orchestrator) turnChoiceScope(ctx context.Context, ownerID, 
 			MismatchCorrection: kind.MismatchCorrection}
 		if option, found := choice.Option(choice.AnswerOptionID); found {
 			scope.OptionLabel = option.Title()
+			scope.SwitchesFunction = option.Action != nil && option.Action.Type == catalog.ChoiceActionSwitchOperation
 			if option.Step != nil {
 				step := *option.Step
 				scope.Step, scope.Quote = &step, option.stepAmount()
