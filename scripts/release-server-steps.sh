@@ -1022,10 +1022,12 @@ verify_debug_log() {
   local file="$LOG_FILE" before="$LOG_LINES_BEFORE" current
   [ -f "$file" ] || { echo "[server] DEBUG log file is missing: $file" >&2; return 1; }
   current=$(wc -l <"$file" 2>/dev/null || echo 0)
+  # #1291: not grep -q. It stops at the first match, tail then dies of SIGPIPE and
+  # pipefail reports a healthy release as one without the marker.
   if [ "$current" -ge "$before" ]; then
-    tail -n "+$((before + 1))" "$file" | grep -q '"marker":"debug-log-ready"' && return 0
+    tail -n "+$((before + 1))" "$file" | grep '"marker":"debug-log-ready"' >/dev/null && return 0
   else
-    tail -n 200 "$file" | grep -q '"marker":"debug-log-ready"' && return 0
+    tail -n 200 "$file" | grep '"marker":"debug-log-ready"' >/dev/null && return 0
   fi
   echo "[server] DEBUG content is missing from $file (LOG_LEVEL=debug must write to disk)" >&2
   return 1
