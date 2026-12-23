@@ -82,7 +82,8 @@ type Step struct {
 	// ProviderShortLabel: see Conversion.ProviderShortLabel.
 	ProviderShortLabel string `json:"provider_short_label,omitempty"`
 	// ChargedCredits is set on a failed step whose provider already finished
-	// and billed the run (#330): the delivery failed after the charge.
+	// and billed the run (#330): the delivery failed after the charge. Next to
+	// PreviousFailure it is what that earlier run was charged (#1337).
 	ChargedCredits int `json:"charged_credits,omitempty"`
 	// ChargedAmount is the same charge of a run priced in its supplier's own
 	// unit (#1081).
@@ -312,7 +313,8 @@ func (s *Service) resolve(ctx context.Context, task generation.Task) view {
 				continue
 			}
 			v.plans[key] = plan
-			s.record(ctx, &v, plan, candidate.format)
+			// A failed read is logged; the plan holds its key, so nothing is paid twice.
+			_ = s.record(ctx, &v, plan, candidate.format)
 			break
 		}
 		if key != candidate.key {
@@ -323,6 +325,7 @@ func (s *Service) resolve(ctx context.Context, task generation.Task) view {
 	// not found above. They are found by what they convert, so a plan that is
 	// still running keeps its formats "converting" and a finished one still
 	// delivers its file; neither can be paid for a second time.
+	var charged []processing.Plan
 	if task.SessionID != "" {
 		listed, err := s.plans.ListBySource(ctx, task.OwnerID, task.SessionID, task.ID)
 		if err != nil {
@@ -337,26 +340,75 @@ func (s *Service) resolve(ctx context.Context, task generation.Task) view {
 			if !ok {
 				continue
 			}
+			readErr := s.record(ctx, &v, plan, format)
+			// A failed run whose provider charged it, and whose result no refetch
+			// delivered, stays what the format shows, whatever revision it ran
+			// under (#1337).
+			if refetch := v.refetch[plan.ID]; (refetch.ChargedCredits > 0 || refetch.ChargedAmount != nil) &&
+				refetch.RefetchState != generation.TaskSucceeded {
+				charged = append(charged, plan)
+				continue
+			}
 			// A run under another Offering revision has another key and is not
 			// found above. When it failed ambiguously (the provider may already
 			// have been paid and may still deliver its format), hold the format
 			// as converting so neither the automatic completion nor a person
 			// pays a second time, the same judgment the key path makes for a
-			// plan it found by key (#478). A run whose failure is definite stays
+			// plan it found by key (#478). The same holds while its charge cannot
+			// be read. A run whose failure is definite and reports no charge stays
 			// missing and convertible.
-			if s.ambiguousPlan(ctx, task, plan) {
+			if readErr != nil || s.ambiguousPlan(ctx, task, plan) {
 				for _, held := range s.planFormats(plan, format) {
 					if _, taken := v.active[held]; !taken {
 						v.active[held] = plan
 					}
 				}
-				continue
 			}
-			s.record(ctx, &v, plan, format)
 		}
 	}
+	s.keepCharged(ctx, &v, charged)
 	v.err = s.directConversions(ctx, &v)
 	return v
+}
+
+// keepCharged puts failed runs that were charged under another Offering
+// revision where the current run of the same conversion would be (#1337), so
+// the step says what was charged, offers the free refetch or the retry that
+// charges again, and nothing pays for the formats as if they had never run. A
+// run that is still going or the current revision's own plan comes first; so
+// does, among several charged runs, one that can be fetched for free.
+func (s *Service) keepCharged(ctx context.Context, v *view, charged []processing.Plan) {
+	sort.SliceStable(charged, func(i, j int) bool {
+		return refetchOpen(v.refetch[charged[i].ID]) && !refetchOpen(v.refetch[charged[j].ID])
+	})
+	candidates := s.candidates(v.task)
+	for _, plan := range charged {
+		format, _ := s.completionFormat(plan)
+		if _, active := lockingPlan(*v, plannedStep{formats: s.planFormats(plan, format)}); active {
+			continue
+		}
+		for _, candidate := range candidates {
+			if candidate.offering.ID != plan.Steps[0].OfferingID || candidate.format != format {
+				continue
+			}
+			key := v.key(candidate.key)
+			if _, exists := v.plans[key]; exists {
+				break
+			}
+			if !s.givenUp(ctx, v, plan) {
+				v.plans[key] = plan
+			} else if _, exists := v.previous[key]; !exists {
+				v.previous[key] = plan
+			}
+			break
+		}
+	}
+}
+
+// refetchOpen reports a charged result the client offers to fetch for free: it
+// is eligible, and no refetch was started or has failed yet.
+func refetchOpen(refetch generation.RefetchEligibility) bool {
+	return refetch.Eligible && refetch.RefetchTaskID == "" && refetch.FailedRefetches == 0
 }
 
 // recordResourceFormats projects the task's post-success resource slots onto
@@ -475,32 +527,34 @@ func (s *Service) completedPlan(ctx context.Context, owner generation.OwnerID, p
 	return plan
 }
 
-func (s *Service) record(ctx context.Context, v *view, plan processing.Plan, candidateFormat string) {
+// record adds to the view what one plan delivered, is delivering, or can still
+// fetch. Its error is a failed read of whether a failed run was charged.
+func (s *Service) record(ctx context.Context, v *view, plan processing.Plan, candidateFormat string) error {
 	if activePlan(plan) {
 		for _, format := range s.planFormats(plan, candidateFormat) {
 			if _, taken := v.active[format]; !taken {
 				v.active[format] = plan
 			}
 		}
-		return
+		return nil
 	}
 	task := v.task
 	if len(plan.Steps) == 0 || plan.Steps[len(plan.Steps)-1].TaskID == "" {
-		return
+		return nil
 	}
 	resultID := plan.Steps[len(plan.Steps)-1].TaskID
 	if plan.State == processing.Failed {
 		// A failed run whose provider already finished can be fetched again
 		// for free (#295). A refetch that is running keeps the formats
 		// converting; one that delivered stands in for the failed run.
-		refetch, ok := s.refetchOf(ctx, task.OwnerID, resultID)
+		refetch, ok, err := s.refetchOf(ctx, task.OwnerID, resultID)
 		if !ok {
-			return
+			return err
 		}
 		v.refetch[plan.ID] = refetch
 		switch {
 		case refetch.RefetchTaskID == "":
-			return
+			return nil
 		case refetch.RefetchState == generation.TaskSucceeded:
 			resultID = refetch.RefetchTaskID
 		default:
@@ -509,15 +563,15 @@ func (s *Service) record(ctx context.Context, v *view, plan processing.Plan, can
 					v.active[format] = plan
 				}
 			}
-			return
+			return nil
 		}
 	} else if plan.State != processing.Succeeded {
-		return
+		return nil
 	}
 	result, err := s.gateway.GetScoped(ctx, generation.OwnTasks(task.OwnerID), resultID)
 	if err != nil || result.State != generation.TaskSucceeded ||
 		result.OwnerID != task.OwnerID || result.SessionID != task.SessionID {
-		return
+		return nil
 	}
 	resultAssets := sortedAssets(result)
 	if candidateFormat != "" {
@@ -529,12 +583,13 @@ func (s *Service) record(ctx context.Context, v *view, plan processing.Plan, can
 				break
 			}
 		}
-		return
+		return nil
 	}
 	classified, _ := s.classify(resultAssets)
 	for format, asset := range classified {
 		s.keepObtained(v, format, asset, result)
 	}
+	return nil
 }
 
 // ambiguousPlan reports whether a failed plan's last step may already have been
@@ -595,9 +650,9 @@ func (s *Service) givenUp(ctx context.Context, v *view, plan processing.Plan) bo
 	}
 	if len(plan.Steps) > 0 {
 		if taskID := plan.Steps[len(plan.Steps)-1].TaskID; taskID != "" {
-			if refetch, ok := s.refetchOf(ctx, v.task.OwnerID, taskID); ok &&
+			if refetch, ok, _ := s.refetchOf(ctx, v.task.OwnerID, taskID); ok &&
 				(refetch.RefetchTaskID != "" && refetch.RefetchState != generation.TaskFailed && refetch.RefetchState != generation.TaskCanceled ||
-					refetch.Eligible && refetch.RefetchTaskID == "" && refetch.FailedRefetches == 0) {
+					refetchOpen(refetch)) {
 				return false
 			}
 		}
@@ -617,21 +672,22 @@ var finalFailures = map[string]bool{
 
 // refetchOf reads the refetch view of a failed step Task. It reports false
 // when the kernel offers no refetch reads or the provider never finished the
-// run (nothing was charged and there is nothing to fetch).
-func (s *Service) refetchOf(ctx context.Context, owner generation.OwnerID, id generation.TaskID) (generation.RefetchEligibility, bool) {
+// run (nothing was charged and there is nothing to fetch), and the error when
+// neither could be read.
+func (s *Service) refetchOf(ctx context.Context, owner generation.OwnerID, id generation.TaskID) (generation.RefetchEligibility, bool, error) {
 	reader, ok := s.gateway.(RefetchReader)
 	if !ok {
-		return generation.RefetchEligibility{}, false
+		return generation.RefetchEligibility{}, false, nil
 	}
 	refetch, err := reader.RefetchEligibility(ctx, owner, id)
 	if err != nil {
 		s.logger.Warn("读取格式补齐任务的重新取回状态失败", "task_id", id, "error", err)
-		return generation.RefetchEligibility{}, false
+		return generation.RefetchEligibility{}, false, err
 	}
 	if refetch.Reason == generation.RefetchNotApplicable && !refetch.Eligible {
-		return generation.RefetchEligibility{}, false
+		return generation.RefetchEligibility{}, false, nil
 	}
-	return refetch, true
+	return refetch, true, nil
 }
 
 // stepRefetch projects a failed plan's refetch view onto its step.
@@ -1006,6 +1062,13 @@ func (s *Service) analyze(ctx context.Context, task generation.Task) analysis {
 				out.NativeQuote = plan.Steps[len(plan.Steps)-1].NativeQuote
 				out.EstimatedCredits = plan.Steps[len(plan.Steps)-1].EstimatedCredits
 			}
+			if plan.State == processing.Failed {
+				// The plan may have run under an earlier revision (#1337). A retry
+				// runs under the live Offering at its price, and is accepted only
+				// when it names that revision.
+				out.OfferingRevision = step.candidate.offering.Revision
+				out.EstimatedCredits, out.NativeQuote = step.credits, step.quote
+			}
 			stepRefetch(&out, v, plan)
 		} else if plan, locked := lockingPlan(v, step); locked {
 			// The Offering revision changed while a plan for these formats is
@@ -1021,6 +1084,7 @@ func (s *Service) analyze(ctx context.Context, task generation.Task) analysis {
 		} else {
 			if previous, renewed := v.previous[step.candidate.key]; renewed {
 				out.PreviousFailure = previous.Failure
+				out.ChargedCredits, out.ChargedAmount = v.refetch[previous.ID].ChargedCredits, v.refetch[previous.ID].ChargedAmount
 			}
 			// A conversion that charges nothing owes no line: next to a natively
 			// priced one it would list the legacy bucket at 0 (#1081).

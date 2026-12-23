@@ -18,10 +18,15 @@ type refetchFixture struct {
 	*fixture
 	eligibility map[generation.TaskID]generation.RefetchEligibility
 	reads       int
+	// eligibilityErr fails every refetch read.
+	eligibilityErr error
 }
 
 func (f *refetchFixture) RefetchEligibility(_ context.Context, owner generation.OwnerID, id generation.TaskID) (generation.RefetchEligibility, error) {
 	f.reads++
+	if f.eligibilityErr != nil {
+		return generation.RefetchEligibility{}, f.eligibilityErr
+	}
 	task, exists := f.tasks[id]
 	if !exists || task.OwnerID != owner {
 		return generation.RefetchEligibility{}, &generation.Error{Code: generation.ErrNotFound}
