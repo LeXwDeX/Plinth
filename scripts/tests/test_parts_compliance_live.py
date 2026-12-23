@@ -11,9 +11,11 @@ import importlib.util
 import io
 import json
 import os
+import struct
 import subprocess
 import sys
 import unittest
+import zlib
 from pathlib import Path
 
 ROOT = Path(__file__).resolve().parents[2]
@@ -230,7 +232,7 @@ class VerdictTests(unittest.TestCase):
 
     def facts(self, **override):
         base = dict(tasks=0, capabilities=[], outside_chain=[], calls=[], brief_writes=0, refine_calls=0, remove_calls=0,
-                    remove_handles=0, remove_tasks=0, remove_succeeded=0, remove_assets=0, parts=0, part_handles=[], uncovered=[],
+                    remove_handles=0, remove_tasks=0, remove_succeeded=0, remove_assets=0, parts=0, part_handles=[], uncovered=[], transparent=0,
                     refine_tasks=0, not_nano_banana_3=[], parts_card=False, parts_cards=0, both_routes=False,
                     language="", list_items=0, handed_back=False, three_d_step="")
         base.update(override)
@@ -275,8 +277,8 @@ class VerdictTests(unittest.TestCase):
         self.assertFalse(verdict[f"the turn that picks 2D lists the parts ({self.m.MIN_LIST_ITEMS} items or more)"])
         self.assertEqual(len(self.m.judge_pick(self.facts(), judge_list=False)), 1)
 
-    COVERED = "remove_background covered every part picture, in the fewest calls (20 pictures to a call)"
-    DELIVERED = "every background-removal task succeeded and delivered a cut-out for each part"
+    COVERED = "every part picture is transparent already or was sent to remove_background, in the fewest calls (20 pictures to a call)"
+    DELIVERED = "every background-removal task succeeded and delivered a cut-out for each part that was not transparent"
 
     def start(self, **override):
         base = dict(refine_calls=4, refine_tasks=4, remove_calls=1, remove_tasks=1, remove_succeeded=1, remove_assets=4, parts=4,
@@ -315,6 +317,18 @@ class VerdictTests(unittest.TestCase):
         self.assertTrue(all(self.verdict(self.m.judge_start(self.start(**exactly))).values()), "twenty fit in one call")
         self.assertFalse(self.verdict(self.m.judge_start(self.start(remove_calls=2, remove_tasks=2, remove_succeeded=2, **exactly)))[self.COVERED])
 
+    def test_a_transparent_part_needs_no_removal_and_an_opaque_one_still_does(self):
+        none = dict(remove_calls=0, remove_tasks=0, remove_succeeded=0, remove_assets=0)
+        self.assertTrue(all(self.verdict(self.m.judge_start(self.start(transparent=4, **none))).values()))
+        self.assertTrue(all(self.verdict(self.m.judge_start(self.start(transparent=4))).values()), "a needless removal is no failure")
+        self.assertTrue(all(self.verdict(self.m.judge_start(self.start(transparent=3, remove_assets=1))).values()))
+        verdict = self.verdict(self.m.judge_start(self.start(transparent=3, uncovered=["@img5"], **none)))
+        self.assertEqual([item for item, ok in verdict.items() if not ok], [self.COVERED, self.DELIVERED])
+        verdict = self.verdict(self.m.judge_start(self.start(transparent=4, remove_calls=2)))
+        self.assertEqual([item for item, ok in verdict.items() if not ok], [self.COVERED])
+        verdict = self.verdict(self.m.judge_start(self.start(transparent=4, remove_succeeded=0)))
+        self.assertEqual([item for item, ok in verdict.items() if not ok], [self.DELIVERED])
+
     def test_a_3d_task_anywhere_fails_the_chain(self):
         self.assertTrue(all(self.verdict(self.m.judge_chain(self.facts())).values()))
         self.assertFalse(all(self.verdict(self.m.judge_chain(self.facts(outside_chain=["image-to-3d"]))).values()))
@@ -339,10 +353,42 @@ class VerdictTests(unittest.TestCase):
         self.assertNotIn("labels", self.m.distribution("C2", [{"first": self.facts()}]))
 
 
+def rgba_png(alphas, filters=None, colour=6):
+    """An 8-bit PNG of the given alpha rows (RGBA, or RGB with colour=2), each row written with its PNG filter."""
+    def chunk(kind, body):
+        return struct.pack(">I", len(body)) + kind + body + struct.pack(">I", zlib.crc32(kind + body))
+
+    channels, raw, prior = (4 if colour == 6 else 3), b"", None
+    for index, row in enumerate(alphas):
+        line = b"".join(bytes((9, 80, 200, alpha))[:channels] for alpha in row)
+        prior = prior or bytes(len(line))
+        kind, out = (filters or [0])[index % len(filters or [0])], bytearray()
+        for x, value in enumerate(line):
+            left, up = line[x - channels] if x >= channels else 0, prior[x]
+            corner = prior[x - channels] if x >= channels else 0
+            base = left + up - corner
+            paeth = min((left, up, corner), key=lambda item: abs(base - item))
+            out.append((value - (0, left, up, (left + up) >> 1, paeth)[kind]) & 255)
+        raw, prior = raw + bytes([kind]) + bytes(out), line
+    return (b"\x89PNG\r\n\x1a\n" + chunk(b"IHDR", struct.pack(">IIBBBBB", len(alphas[0]), len(alphas), 8, colour, 0, 0, 0))
+            + chunk(b"IDAT", zlib.compress(raw)) + chunk(b"IEND", b""))
+
+
 class PictureAndMarkerTests(unittest.TestCase):
     @classmethod
     def setUpClass(cls):
         cls.m = load()
+
+    def test_a_transparent_png_has_an_alpha_channel_with_a_clear_pixel(self):
+        solid = [[255, 254, 200, 255]] * 5
+        clear_last = solid + [[255, 10, 0, 255]]
+        for filters in ([0], [1], [2], [3], [4], [4, 3, 1, 2, 0]):
+            self.assertTrue(self.m.is_transparent_png(rgba_png(clear_last, filters)), filters)
+            self.assertFalse(self.m.is_transparent_png(rgba_png(solid, filters)), filters)
+        self.assertFalse(self.m.is_transparent_png(rgba_png(clear_last, colour=2)), "RGB has no alpha channel")
+        self.assertFalse(self.m.is_transparent_png(self.m.portrait_png(32)))
+        for data in (b"", b"\xff\xd8\xff\xe0" + bytes(64), rgba_png(clear_last)[:50]):
+            self.assertFalse(self.m.is_transparent_png(data))
 
     def test_the_portrait_is_a_png_with_several_separate_parts(self):
         data = self.m.portrait_png(128)
@@ -361,6 +407,10 @@ class PictureAndMarkerTests(unittest.TestCase):
         self.assertIn("[[fake:tool:set_params ", start)
         self.assertIn('"aspect_ratio":"1:1"', start)
         self.assertIn("gemini-nano-banana-3", start)
+        self.assertIn('"background":"transparent"', start)
+        self.assertTrue(start.endswith('"params":{"background":null}}]]'), "the setting is given back after the parts")
+        for word in ("checkerboard", "solid", "white", "grey background"):
+            self.assertNotIn(word, start)
         self.assertEqual(self.m.remove_marker(["@img2", "@img3"]), ' [[fake:tool:remove_background {"reference_handles":["@img2","@img3"]}]]')
 
     def test_generated_handles_skip_uploads_and_repeat(self):
@@ -410,6 +460,13 @@ class FakeLive:
         self.decisions = []
         self._messages, self._tasks, self._cards = [], [], []
         self.seed = None
+        self.pictures = {}
+
+    def save_asset(self, task_id, asset_id, destination):
+        if asset_id not in self.pictures:
+            return False
+        Path(destination).write_bytes(self.pictures[asset_id])
+        return True
 
     def new_session(self, title="", approval="auto"):
         self.approval = approval
@@ -463,8 +520,9 @@ class RunnerTests(unittest.TestCase):
         cls.m = load()
         cls.m.settle = lambda live, session, **_: live.tasks(session)
 
-    def run_main(self, turns, shape="mixed"):
+    def run_main(self, turns, shape="mixed", pictures=None):
         live, report, samples = FakeLive(turns, shape), FakeReport(), []
+        live.pictures = pictures or {}
         with contextlib.redirect_stdout(io.StringIO()):
             self.m.run_main(live, report, "P #1", samples, "image")
         return live, report.items, samples
@@ -540,6 +598,20 @@ class RunnerTests(unittest.TestCase):
 
     def drawing(self):
         return {"messages": [assistant("", [call("refine_image", prompt="p")] * 4, PICTURES)], "tasks": PARTS}
+
+    def test_transparent_parts_end_the_sample_without_a_removal(self):
+        named = [dict(picture, assetId=f"a{index}") for index, picture in enumerate(PICTURES)]
+        turn = {"messages": [assistant("", [call("refine_image", prompt="p")] * 4, named)], "tasks": PARTS}
+        clear, solid = rgba_png([[0, 255]]), rgba_png([[255, 255]])
+        live, items, samples = self.run_main([COMPLIANT[0], COMPLIANT[1], turn], pictures={f"a{index}": clear for index in range(4)})
+        self.assertEqual(self.failed(items), [], items)
+        self.assertEqual((samples[0]["follow_ups"], samples[0]["start"]["transparent"], len(live.sent)), (0, 4, 3))
+        # One opaque part is followed up and only that one has to be sent.
+        cut = {"messages": [assistant("", [call("remove_background", reference_handles=["@img5"])])], "tasks": [removal("r", 1)]}
+        mixed = {"a0": clear, "a1": clear, "a2": clear, "a3": solid}
+        _, items, samples = self.run_main([COMPLIANT[0], COMPLIANT[1], turn, cut], pictures=mixed)
+        self.assertEqual(self.failed(items), [], items)
+        self.assertEqual(samples[0]["follow_ups"], 1)
 
     def test_a_follow_up_that_removes_the_background_of_every_part_passes(self):
         later = {"messages": [assistant("", [call("remove_background", reference_handles=HANDLES)])], "tasks": [removal("r", 4)]}

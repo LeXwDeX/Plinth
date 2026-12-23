@@ -1,7 +1,7 @@
 {
   "version": 1,
   "application": {
-    "revision": "2026-12-23.1294.1",
+    "revision": "2026-12-23.1150.1",
     "terminology": {
       "user_facing": [
         {
@@ -7551,12 +7551,12 @@
               "edit_multiview_images",
               "create_three_view"
             ],
-            "text": "【2D 制作要领】\n用途先行：制作简报里的 2D 用途决定推荐模型、画幅、背景与尺寸要求；用户明确锁定的模型与参数优先，用途推荐与用户所选冲突时先确认。画幅只是用途的建议：用户的画板尺寸或明确给出的尺寸是用户的决定，按它出图；两者都没有时，图生图先按源图比例用 set_params 设 aspect_ratio。与用途建议的画幅不一致时用一句话说明，不要要求用户改画板。\n提示词：用模型提示词指引要求的语言（没写就用英文）写完整描述句，按「主体 → 关键细节（外形、比例、材质、服装、配色）→ 背景/环境 → 画风与媒介 → 光线与镜头 → 约束」组织，不堆砌标签。用户和 Skill 都没指定时，按用途补一种明确的画风或媒介、主光与氛围、焦点主体与构图，要求细节精致、边缘干净、比例与结构正确；末尾写 no text, no watermark, no logo, no extra objects（用户要文字时把文字原样放进引号并说明位置）。不写 masterpiece、8k、best quality 这类空泛质量词；工具有质量参数时画质由它控制，尺寸与比例由尺寸参数控制，都不写进 prompt。用户明确要求的主体、风格和内容优先，所选 Skill 的画风次之，不擅自换主题或加入用户没要求的角色与情节。\n系列一致：同一角色或成组图片先定身份锚（外形、比例、配色、服装、标志性细节）和风格锚（画风、色板、光线、线条与细节密度），每张 prompt 逐字复用，只改需要变化的部分；三视图、四视图用 create_three_view，不逐张 refine_image。\n基于已有图修改时写明 change only ...; keep everything else the same，并列出要保持的身份、构图、光线和画风；换画风是重绘，不套此条。改写已有步骤时只改用户要求的局部。\n构图与主体：单主体用途（立绘、图标、道具、3D 输入图）只画一个主体，完整不贴边、占画面主要位置；概念设定可以多主体，但要写清前后关系与视觉焦点。图标与道具图用方形、干净背景并支持去背景；贴图要方形、均匀光、弱透视、可平铺；3D 输入图按 3D 制作要领里的输入图要求画。\n修图还是重画：换颜色、换背景和局部修改用图生图；要真正去掉背景时用 remove_background；改构图、改姿势、主体不一致或连续编辑已经累积失真时重画。\n透明底：仅 alpha_output 为 native 的模型能出真透明（背景设 transparent），其他模型写透明背景只会画出棋盘格；要透明底时在简报记 image_transparent，选 native 模型或出纯色底再 remove_background，换模型先告诉用户。\n何时用参考图：用户提供角色、构图、风格或产品参考时用参考图，并按句柄写清每张图负责身份、构图、风格还是材质；没有参考图时用文字描述身份与风格锚。参考图不是风格锁的替代，用户设置风格锁时两者一致使用。\n按任务选模型：文字排版、图解和信息图优先擅长文字的模型；写实人像与商品优先写实质感强的模型；风格化插画优先风格范围宽、角色一致性好的模型；批量草稿与变体优先成本低、速度快的模型。\n张数按用户的话定：几张不同内容的图分次提交，每条 prompt 只写一个场景，写进几个场景或「几张图」会被拼成多格总览；n 等张数参数只出同一 prompt 的变体。提交多次前先一句话说明几次、每次一个场景。已得到多格总览时，经用户明确同意才用 crop_image_regions 裁块，并说明每块只有原图一部分分辨率。"
+            "text": "【2D 制作要领】\n用途先行：制作简报里的 2D 用途决定推荐模型、画幅、背景与尺寸要求；用户明确锁定的模型与参数优先，用途推荐与用户所选冲突时先确认。画幅只是用途的建议：用户的画板尺寸或明确给出的尺寸是用户的决定，按它出图；两者都没有时，图生图先按源图比例用 set_params 设 aspect_ratio。与用途建议的画幅不一致时用一句话说明，不要要求用户改画板。\n提示词：用模型提示词指引要求的语言（没写就用英文）写完整描述句，按「主体 → 关键细节（外形、比例、材质、服装、配色）→ 背景/环境 → 画风与媒介 → 光线与镜头 → 约束」组织，不堆砌标签。用户和 Skill 都没指定时，按用途补一种明确的画风或媒介、主光与氛围、焦点主体与构图，要求细节精致、边缘干净、比例与结构正确；末尾写 no text, no watermark, no logo, no extra objects（用户要文字时把文字原样放进引号并说明位置）。不写 masterpiece、8k、best quality 这类空泛质量词；工具有质量参数时画质由它控制，尺寸与比例由尺寸参数控制，都不写进 prompt。用户明确要求的主体、风格和内容优先，所选 Skill 的画风次之，不擅自换主题或加入用户没要求的角色与情节。\n系列一致：同一角色或成组图片先定身份锚（外形、比例、配色、服装、标志性细节）和风格锚（画风、色板、光线、线条与细节密度），每张 prompt 逐字复用，只改需要变化的部分；三视图、四视图用 create_three_view，不逐张 refine_image。\n基于已有图修改时写明 change only ...; keep everything else the same，并列出要保持的身份、构图、光线和画风；换画风是重绘，不套此条。改写已有步骤时只改用户要求的局部。\n构图与主体：单主体用途（立绘、图标、道具、3D 输入图）只画一个主体，完整不贴边、占画面主要位置；概念设定可以多主体，但要写清前后关系与视觉焦点。图标与道具图用方形、干净背景；贴图要方形、均匀光、弱透视、可平铺；3D 输入图按 3D 制作要领里的输入图要求画。\n修图还是重画：换颜色、换背景和局部修改用图生图；要真正去掉背景时用 remove_background；改构图、改姿势、主体不一致或连续编辑已经累积失真时重画。\n透明底：仅 alpha_output 为 native 的模型能出真透明（背景设 transparent），其他只会画出棋盘格；要透明底时简报记 image_transparent，选 native 模型或出纯色底再 remove_background，换模型先告诉用户。\n何时用参考图：用户提供角色、构图、风格或产品参考时用参考图，并按句柄写清每张图负责身份、构图、风格还是材质；没有参考图时用文字描述身份与风格锚。参考图不是风格锁的替代，用户设置风格锁时两者一致使用。\n按任务选模型：文字排版、图解和信息图优先擅长文字的模型；写实人像与商品优先写实质感强的模型；风格化插画优先风格范围宽、角色一致性好的模型；批量草稿与变体优先成本低、速度快的模型。\n张数按用户的话定：几张不同内容的图分次提交，每条 prompt 只写一个场景，写进几个场景或「几张图」会被拼成多格总览；n 等张数参数只出同一 prompt 的变体。提交多次前先一句话说明几次、每次一个场景。已得到多格总览时，经用户明确同意才用 crop_image_regions 裁块，并说明每块只有原图一部分分辨率。"
           },
           {
             "id": "image2d_parts",
             "when_tools_any": ["refine_image", "remove_background"],
-            "text": "【2D 元素拆件】仅用于已定 2D 的拆件。\n先看原图列部件清单（编号、名称、位置），写明出几张图、用哪个模型，免费、不出图。每个部件一次 refine_image：参考图用原图，模型优先 gemini-nano-banana-3（不可用时先告诉用户再换），只画该部件、纯色底、保持画风颜色比例，一起发出。都完成后一次 remove_background 批量去背景，reference_handles 传各部件图（20 张一批，超出分批），简报记 image_transparent，inspect_image 核对；失败或 notices 点名的部件如实写“仍是纯色底”，不说成已透明。点卡那一回合只列清单，回“开始”再出图。"
+            "text": "【2D 元素拆件】仅用于已定 2D 的拆件。\n看原图列部件清单（名称、位置），写明出几张图、用哪个模型，免费、不出图。简报记 image_transparent，set_params 设 background=transparent（画完传 null），每个部件一次 refine_image：参考图用原图，模型优先 gemini-nano-banana-3（不可用时先告诉用户再换），只画该部件、保持画风颜色比例，prompt 不提背景，一起发出。inspect_image 核对；无透明参数（画纯色底）或结果不透明才一次 remove_background 批量去背景（20 张一批），失败如实写“仍是纯色底”。点卡回合只列清单，“开始”后画。"
           },
           {
             "id": "model3d_assets",
@@ -9351,7 +9351,7 @@
           "canvas_source": "bind",
           "selection_mask": "ignore",
           "execution": {"implementation_key":"generation.execute","effects":["PAID_TASK"],"scope":"session","domains":["image"],"capabilities":["background-removal"],"idempotency":"required","cancellation":"task","agent_scope":"2d"},
-          "description": "Remove the background of the referenced images using the background-removal offering. Use it whenever the background itself should go: an image edit changes the picture and does not reliably produce real transparency. Use reference_handles (such as @img3, or @selected only when the system prompt lists one) or reference_image_indices for existing images; without either, the images selected on the workspace are used. A result with notices means some pictures were not processed even though the task succeeded: tell the user which ones, as the notice message says, and do not call the batch complete.",
+          "description": "Remove the background of the referenced images using the background-removal offering. Use it when an existing picture should lose its background: an image edit gives real transparency only on an alpha_output native model with background set to transparent. A picture that is already transparent does not need it. Use reference_handles (such as @img3, or @selected only when the system prompt lists one) or reference_image_indices for existing images; without either, the images selected on the workspace are used. A result with notices means some pictures were not processed even though the task succeeded: tell the user which ones, as the notice message says, and do not call the batch complete.",
           "ignore_user_model": true,
           "default_to_selection": true,
           "capability": "background-removal",
@@ -23252,7 +23252,7 @@
             "按档位计价，官方 2026-12-10 标价每张约 1K 0.0336、2K 0.0504、4K 0.113 美元，成本可预期；本平台默认 4K 档，单价高于 1K，大批量出图与多轮迭代时可改用 1K。": "Priced per image by size tier (official list price on 2026-12-10, about 0.0336 US dollars per 1K image, 0.0504 per 2K and 0.113 per 4K): predictable cost. The platform defaults to the 4K tier, which costs more per image than 1K; switch to 1K for bulk generation and many iterations.",
             "官方模型页把它归为速度与大批量使用的高效率一类，把 Nano Banana Pro 称为复杂视觉任务的专业之选，没有直接比较两者；概念设定、立绘等用途以实际成图为准。": "The official model page groups it with the high-efficiency models for speed and high-volume use and calls Nano Banana Pro the professional choice for complex visual tasks, without comparing the two directly; for purposes such as concept art and character illustration, judge by the actual pictures.",
             "可混合最多 14 张参考图生成同一张结果。": "Up to 14 reference images can be mixed into one result.",
-            "不能输出透明通道：本平台按默认输出（不透明图）调用，提示词里写透明背景只会画出灰白棋盘格或纯色底；要透明底请先出纯色底，再去背景。": "Cannot output a transparent channel: the platform calls it with the default (opaque) output, so a transparent background in the prompt only draws a grey-and-white checkerboard or a solid fill; for a transparent background, generate on a solid colour first, then remove the background.",
+            "只在提示词里写透明背景会画出灰白棋盘格或纯色底；要透明底须把背景参数设为透明，提示词不提背景。": "Asking for a transparent background only in the prompt draws a grey-and-white checkerboard or a solid fill; for a transparent background set the background parameter to transparent and leave the background out of the prompt.",
             "本平台只开放 1K、2K、4K 三档与 10 种宽高比，官方的 8K 以及 1:4、4:1、1:8、8:1 暂未开放。": "The platform offers only the 1K, 2K and 4K tiers and 10 aspect ratios; the official 8K tier and the 1:4, 4:1, 1:8 and 8:1 ratios are not offered yet.",
             "默认建议为最高分辨率档位 4K（官方默认是 1K），实际宽高随画面比例变化；本平台只开放 1K、2K、4K。": "The suggested default is the highest tier, 4K (the official default is 1K); the actual width and height follow the aspect ratio. The platform offers only 1K, 2K and 4K.",
             "火山方舟 图片生成错误码": "Volcengine Ark image generation error codes",
@@ -27279,7 +27279,7 @@
     },
     {
       "id": "gemini/gemini-nano-banana-3/text-to-image",
-      "revision": "2026-12-10.1124.1",
+      "revision": "2026-12-23.1150.1",
       "provider_id": "gemini",
       "provider_name": "Gemini 图片（网关）",
       "provider_short_label": "GEMINI",
@@ -27289,10 +27289,11 @@
       "knowledge": {
         "strengths": [
           "官方称其为最新的高效率图像生成与编辑模型；支持 1K、2K、4K 输出（官方另有 8K，本平台未开放）。",
-          "按档位计价，官方 2026-12-10 标价每张约 1K 0.0336、2K 0.0504、4K 0.113 美元，成本可预期；本平台默认 4K 档，单价高于 1K，大批量出图与多轮迭代时可改用 1K。"
+          "按档位计价，官方 2026-12-10 标价每张约 1K 0.0336、2K 0.0504、4K 0.113 美元，成本可预期；本平台默认 4K 档，单价高于 1K，大批量出图与多轮迭代时可改用 1K。",
+          "背景选透明时能直接输出带真实透明通道的 PNG，不需要再去背景。"
         ],
         "weaknesses": [
-          "不能输出透明通道：本平台按默认输出（不透明图）调用，提示词里写透明背景只会画出灰白棋盘格或纯色底；要透明底请先出纯色底，再去背景。"
+          "只在提示词里写透明背景会画出灰白棋盘格或纯色底；要透明底须把背景参数设为透明，提示词不提背景。"
         ],
         "limitations": [
           "不提供独立反向提示词。",
@@ -27309,7 +27310,7 @@
         "reference_use": [
           "none"
         ],
-        "alpha_output": "none",
+        "alpha_output": "native",
         "sources": [
           {
             "title": "Google Gemini image generation（官方契约：generateContent、imageConfig、像素表与按图计价）",
@@ -27433,6 +27434,73 @@
           "description": "默认建议为最高分辨率档位 4K（官方默认是 1K），实际宽高随画面比例变化；本平台只开放 1K、2K、4K。",
           "adjustment_policy": "advised",
           "adjustment_reason": "默认值优先保证生成质量和完整交付，不建议更改。Agent 可按需求说明理由并调整合法取值；必需格式、参数组合和交付要求仍须满足。"
+        },
+        {
+          "name": "background",
+          "label": "背景",
+          "type": "select",
+          "options": [
+            {
+              "value": "auto",
+              "label": "自动"
+            },
+            {
+              "value": "transparent",
+              "label": "透明"
+            }
+          ],
+          "presentation": {
+            "surface": "provider",
+            "control": "select"
+          },
+          "wire_name": "generationConfig.imageConfig.background",
+          "wire_values": {
+            "transparent": "TRANSPARENT"
+          },
+          "default": "auto",
+          "omit_when": [
+            {
+              "parameter": "background",
+              "operator": "equals",
+              "value": "auto"
+            }
+          ]
+        },
+        {
+          "name": "output_format",
+          "label": "图片格式",
+          "type": "select",
+          "options": [
+            {
+              "value": "png",
+              "label": "PNG"
+            }
+          ],
+          "presentation": {
+            "surface": "hidden",
+            "control": "select"
+          },
+          "wire_name": "generationConfig.responseFormat.image.mimeType",
+          "wire_values": {
+            "png": "IMAGE_PNG"
+          },
+          "forced_when": [
+            {
+              "when": {
+                "parameter": "background",
+                "operator": "equals",
+                "value": "transparent"
+              },
+              "value": "png"
+            }
+          ],
+          "omit_when": [
+            {
+              "parameter": "background",
+              "operator": "not-equals",
+              "value": "transparent"
+            }
+          ]
         }
       ],
       "outputs": [
@@ -27483,7 +27551,7 @@
     },
     {
       "id": "gemini/gemini-nano-banana-3/image-to-image",
-      "revision": "2026-12-10.1124.1",
+      "revision": "2026-12-23.1150.1",
       "provider_id": "gemini",
       "provider_name": "Gemini 图片（网关）",
       "provider_short_label": "GEMINI",
@@ -27493,10 +27561,11 @@
         "strengths": [
           "官方称其为最新的高效率图像生成与编辑模型；支持 1K、2K、4K 输出（官方另有 8K，本平台未开放）。",
           "按档位计价，官方 2026-12-10 标价每张约 1K 0.0336、2K 0.0504、4K 0.113 美元，成本可预期；本平台默认 4K 档，单价高于 1K，大批量出图与多轮迭代时可改用 1K。",
-          "可混合最多 14 张参考图生成同一张结果。"
+          "可混合最多 14 张参考图生成同一张结果。",
+          "背景选透明时能直接输出带真实透明通道的 PNG，不需要再去背景。"
         ],
         "weaknesses": [
-          "不能输出透明通道：本平台按默认输出（不透明图）调用，提示词里写透明背景只会画出灰白棋盘格或纯色底；要透明底请先出纯色底，再去背景。"
+          "只在提示词里写透明背景会画出灰白棋盘格或纯色底；要透明底须把背景参数设为透明，提示词不提背景。"
         ],
         "limitations": [
           "不提供独立反向提示词。",
@@ -27515,7 +27584,7 @@
           "composition",
           "style"
         ],
-        "alpha_output": "none",
+        "alpha_output": "native",
         "sources": [
           {
             "title": "Google Gemini image generation（官方契约：generateContent、imageConfig、像素表与按图计价）",
@@ -27666,6 +27735,73 @@
           "description": "默认建议为最高分辨率档位 4K（官方默认是 1K），实际宽高随画面比例变化；本平台只开放 1K、2K、4K。",
           "adjustment_policy": "advised",
           "adjustment_reason": "默认值优先保证生成质量和完整交付，不建议更改。Agent 可按需求说明理由并调整合法取值；必需格式、参数组合和交付要求仍须满足。"
+        },
+        {
+          "name": "background",
+          "label": "背景",
+          "type": "select",
+          "options": [
+            {
+              "value": "auto",
+              "label": "自动"
+            },
+            {
+              "value": "transparent",
+              "label": "透明"
+            }
+          ],
+          "presentation": {
+            "surface": "provider",
+            "control": "select"
+          },
+          "wire_name": "generationConfig.imageConfig.background",
+          "wire_values": {
+            "transparent": "TRANSPARENT"
+          },
+          "default": "auto",
+          "omit_when": [
+            {
+              "parameter": "background",
+              "operator": "equals",
+              "value": "auto"
+            }
+          ]
+        },
+        {
+          "name": "output_format",
+          "label": "图片格式",
+          "type": "select",
+          "options": [
+            {
+              "value": "png",
+              "label": "PNG"
+            }
+          ],
+          "presentation": {
+            "surface": "hidden",
+            "control": "select"
+          },
+          "wire_name": "generationConfig.responseFormat.image.mimeType",
+          "wire_values": {
+            "png": "IMAGE_PNG"
+          },
+          "forced_when": [
+            {
+              "when": {
+                "parameter": "background",
+                "operator": "equals",
+                "value": "transparent"
+              },
+              "value": "png"
+            }
+          ],
+          "omit_when": [
+            {
+              "parameter": "background",
+              "operator": "not-equals",
+              "value": "transparent"
+            }
+          ]
         }
       ],
       "outputs": [

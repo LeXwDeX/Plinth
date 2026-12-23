@@ -537,3 +537,72 @@ func TestPicturesFollowTheRequest(t *testing.T) {
 		return data
 	})
 }
+
+// #1150: imageConfig.background and responseFormat.image.mimeType. The two
+// TRANSPARENT answers and the JPEG refusal text are the ones the gateway gave
+// on 2026-12-11.
+func TestTransparentBackgroundAnswersAnRGBAPNG(t *testing.T) {
+	f := newFixture(t)
+	reference, err := fakeupstream.Picture(fakeupstream.PictureSpec{Format: "png", Width: 256, Height: 256, Prompt: "a red knight on a grey background"})
+	if err != nil {
+		t.Fatal(err)
+	}
+	request := func(edit bool, background, mimeType string) map[string]any {
+		body := textBody("only the helmet of the knight", map[string]any{"aspectRatio": "1:1", "imageSize": "1K"})
+		if edit {
+			content := body["contents"].([]any)[0].(map[string]any)
+			content["parts"] = append(content["parts"].([]any), inline(base64.StdEncoding.EncodeToString(reference.Data)))
+		}
+		config := body["generationConfig"].(map[string]any)
+		if background != "" {
+			config["imageConfig"].(map[string]any)["background"] = background
+		}
+		if mimeType != "" {
+			config["responseFormat"] = map[string]any{"image": map[string]any{"mimeType": mimeType}}
+		}
+		return body
+	}
+	for _, edit := range []bool{false, true} {
+		for _, tc := range []struct {
+			background, mimeType, format string
+			transparent                  bool
+		}{
+			{"TRANSPARENT", "IMAGE_PNG", "png", true}, {"TRANSPARENT", "", "png", true},
+			{"", "", "jpeg", false}, {"AUTO", "", "jpeg", false}, {"OPAQUE", "IMAGE_JPEG", "jpeg", false}, {"AUTO", "IMAGE_PNG", "png", false},
+		} {
+			status, _, body := generate(f, request(edit, tc.background, tc.mimeType))
+			if status != http.StatusOK {
+				t.Fatalf("edit %v %+v: %d %v", edit, tc, status, body)
+			}
+			mediaType, data := picture(t, body)
+			decoded, format, err := image.Decode(bytes.NewReader(data))
+			if err != nil || format != tc.format || mediaType != "image/"+tc.format || decoded.Bounds().Dx() != 1024 {
+				t.Fatalf("edit %v %+v: %s %s %v", edit, tc, format, mediaType, err)
+			}
+			clear, solid := 0, 0
+			for y := 0; y < 1024; y += 8 {
+				for x := 0; x < 1024; x += 8 {
+					switch _, _, _, alpha := decoded.At(x, y).RGBA(); alpha {
+					case 0:
+						clear++
+					case 0xffff:
+						solid++
+					}
+				}
+			}
+			if solid == 0 || (clear > 0) != tc.transparent {
+				t.Errorf("edit %v %+v: %d clear and %d solid samples", edit, tc, clear, solid)
+			}
+		}
+		for _, tc := range [][3]string{
+			{"TRANSPARENT", "IMAGE_JPEG", "Transparent image generation requires output MIME type 'image/png' when output MIME type is set."},
+			{"BOGUS", "", "generation_config.image_config.background"}, {"", "image/png", "mime_type"},
+		} {
+			status, _, body := generate(f, request(edit, tc[0], tc[1]))
+			message, _ := testkit.Field(t, body, "error", "message").(string)
+			if status != http.StatusBadRequest || !strings.Contains(message, tc[2]) {
+				t.Errorf("edit %v %v: %d %v", edit, tc, status, body)
+			}
+		}
+	}
+}
