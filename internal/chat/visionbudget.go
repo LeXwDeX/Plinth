@@ -368,7 +368,7 @@ func (orchestrator *Orchestrator) planVision(
 				plan.Dropped = append(plan.Dropped, candidate.dropped)
 				continue
 			}
-			url, ok := orchestrator.inlineVisionURL(ctx, ownerID, sessionID, candidate)
+			url, ok := orchestrator.inlineVisionURL(ctx, ownerID, sessionID, options.ProjectID, candidate)
 			if !ok {
 				// A visual anchor's picture that cannot be read is named in the
 				// overflow note (#250). A style lock picture keeps the historical
@@ -516,26 +516,27 @@ func visionRoleCandidates(candidates map[string][]visionCandidate, role catalog.
 
 // inlineVisionURL turns a candidate into a data URI the model can read. A
 // visual anchor is resolved through VisionAnchorInline, which accepts an input
-// asset ID or a canonical Task asset URL and proves owner and session (#250);
-// the style lock only ever stores input asset IDs.
+// asset ID or a canonical Task asset URL and proves owner and session or the
+// turn's frozen project (#250, #1283); the style lock only ever stores input
+// asset IDs.
 //
 // Every picture comes back in the declared request format (#555), so the
 // plan's byte budget counts the bytes that will be sent, not the original's.
-func (orchestrator *Orchestrator) inlineVisionURL(ctx context.Context, ownerID, sessionID string, candidate visionCandidate) (string, bool) {
-	url, ok := orchestrator.inlineVisionSource(ctx, ownerID, sessionID, candidate)
+func (orchestrator *Orchestrator) inlineVisionURL(ctx context.Context, ownerID, sessionID, projectID string, candidate visionCandidate) (string, bool) {
+	url, ok := orchestrator.inlineVisionSource(ctx, ownerID, sessionID, projectID, candidate)
 	if !ok {
 		return "", false
 	}
 	return orchestrator.pictures.URL(url), true
 }
 
-func (orchestrator *Orchestrator) inlineVisionSource(ctx context.Context, ownerID, sessionID string, candidate visionCandidate) (string, bool) {
+func (orchestrator *Orchestrator) inlineVisionSource(ctx context.Context, ownerID, sessionID, projectID string, candidate visionCandidate) (string, bool) {
 	if candidate.anchor {
 		if orchestrator.visionAnchorInline == nil {
 			return "", false
 		}
 		return orchestrator.visionAnchorInline(
-			ctx, generation.OwnerID(ownerID), sessionID, candidate.url)
+			ctx, generation.OwnerID(ownerID), sessionID, projectID, candidate.url)
 	}
 	if candidate.style {
 		if orchestrator.visionAssetInline == nil {

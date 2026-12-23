@@ -108,19 +108,19 @@ export function TaskCenterButton() {
         onClick={() => setOpen(!open)}
         data-testid="workspace-task-center"
         className={cn(
-          'relative flex h-8 items-center gap-1.5 rounded-md px-2 text-xs text-muted-foreground transition-colors hover:bg-muted hover:text-foreground focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-primary',
+          'relative flex h-8 items-center gap-1.5 rounded-md px-1.5 text-xs text-muted-foreground transition-colors md:px-2 hover:bg-muted hover:text-foreground focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-primary',
           open && 'bg-primary/15 text-primary',
         )}
       >
         <ListTodo className="size-4" aria-hidden="true" />
-        <span>{title}</span>
+        <span className="max-xl:hidden">{title}</span>
         {liveCount > 0 ? (
-          <span className="flex min-h-4 min-w-4 items-center justify-center rounded-full bg-primary px-1 text-[10px] font-semibold text-primary-foreground" data-testid="workspace-active-count" aria-hidden="true">
+          <span className="flex min-h-4 min-w-4 items-center justify-center rounded-full bg-primary px-1 text-[10px] font-semibold text-primary-foreground max-md:absolute max-md:-right-0.5 max-md:-top-0.5" data-testid="workspace-active-count" aria-hidden="true">
             {liveCount}
           </span>
         ) : null}
         {activeTasks.length > 0 ? (
-          <span className="h-1 w-6 overflow-hidden rounded-full bg-muted" aria-hidden="true">
+          <span className="h-1 w-6 overflow-hidden rounded-full bg-muted max-xl:hidden" aria-hidden="true">
             <span className="block h-full rounded-full bg-primary transition-[width]" style={{ width: `${overallProgress}%` }} />
           </span>
         ) : null}

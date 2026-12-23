@@ -201,19 +201,19 @@ func TestOpenVisionReferenceAcceptsBothReferenceFormsWithinTheSession(t *testing
 		"task asset URL":  "/configured/tasks/task-a/assets/asset-a",
 	} {
 		t.Run(name, func(t *testing.T) {
-			inlined, ok := resolver.OpenVisionReference(ctx, "owner-a", "session-a", reference)
+			inlined, ok := resolver.OpenVisionReference(ctx, "owner-a", "session-a", "", reference)
 			if !ok || inlined != want {
 				t.Fatalf("reference %q inlined ok=%v; want the picture", reference, ok)
 			}
 		})
 	}
-	if _, ok := resolver.OpenVisionReference(ctx, "owner-a", "session-a", "/configured/tasks/task-b/assets/asset-b"); ok {
+	if _, ok := resolver.OpenVisionReference(ctx, "owner-a", "session-a", "", "/configured/tasks/task-b/assets/asset-b"); ok {
 		t.Fatal("another session's Task must not reach the model")
 	}
-	if _, ok := resolver.OpenVisionReference(ctx, "owner-b", "session-a", "/configured/tasks/task-a/assets/asset-a"); ok {
+	if _, ok := resolver.OpenVisionReference(ctx, "owner-b", "session-a", "", "/configured/tasks/task-a/assets/asset-a"); ok {
 		t.Fatal("another owner's Task must not reach the model")
 	}
-	if _, ok := resolver.OpenVisionReference(ctx, "owner-a", "session-a", "/configured/tasks/missing/assets/asset-a"); ok {
+	if _, ok := resolver.OpenVisionReference(ctx, "owner-a", "session-a", "", "/configured/tasks/missing/assets/asset-a"); ok {
 		t.Fatal("a missing Task must not reach the model")
 	}
 }

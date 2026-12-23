@@ -59,8 +59,8 @@ type CanvasLayout struct {
 // ("@img3", "@model2") that the Agent uses instead of a history index.
 //
 // An attachment never carries an upstream ID or URL. Every ID is a platform
-// ID that was verified for the owner (and, for Tasks and captures, for the
-// session) before it was stored.
+// ID that was verified for the owner (and, for captures, for the session, for
+// Tasks, for the session or the turn's project) before it was stored.
 type Attachment struct {
 	Handle    string `json:"handle"`
 	Kind      string `json:"kind"`
@@ -145,6 +145,14 @@ type PictureFormatReader interface {
 // and returns the canonical facts. Handle and ImageSlot are left empty.
 type AttachmentVerifier interface {
 	VerifyAttachment(ctx context.Context, ownerID, sessionID string, ref AttachmentRef) (Attachment, error)
+}
+
+// ProjectPictureVerifier accepts a claim about another session's Task picture
+// when the owner's project registers exactly that picture (#1283), the rule an
+// @projectN handle follows. The attachment verifier implements it; projectID is
+// the project frozen with the turn, never part of the claim.
+type ProjectPictureVerifier interface {
+	VerifyProjectPicture(ctx context.Context, ownerID, projectID string, ref AttachmentRef) (Attachment, error)
 }
 
 // HandlePolicy names the handle syntax. It comes from Product Schema.

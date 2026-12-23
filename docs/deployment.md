@@ -587,6 +587,8 @@ python3 scripts/release-env.py smoke <环境> -- bash scripts/smoke/smoke-l1-age
 
 **升级说明：Meshy 套餐不足的失败说明（#1194）。** 没有数据库迁移。自定义 `CATALOG_FILE` 不改照常启动，402 仍全部显示余额不足；要区分时照抄默认 Catalog：Meshy 连接 `upstream_code_map.plan_upgrade_required`（含 `before_status_ranges`）与文案 `failure.plan_upgrade_required`、`generation_failed_by_class.plan_upgrade_required`（中英文）。回滚到旧镜像时换回升级前的自定义 Catalog（旧镜像不认识该字段与失败类）。
 
+**升级说明：批准后失败的扣费提示（#1285）。** 没有数据库迁移。`application.chat.pending_approvals.messages` 新增可选 `failed_may_have_charged`（须含 `{detail}`，否则校验失败、拒绝启动；译文放各 bundle 的 `fields`）。自定义 `CATALOG_FILE` 不补时照常启动，但批准后的步骤失败时，对话消息只发公开失败文案，不再另行提示可能已经扣费（升级前这句提示来自写给 Agent 的失败文案），建议照抄本版本默认 Catalog 的中文与译文补上。默认 Catalog 已包含。回滚到旧镜像时同时换回升级前的自定义 Catalog：旧镜像按严格方式解码，不认识该字段。
+
 **升级说明：供应商状态表（#1263、#1289）。** 没有数据库迁移。`application.provider_status` 与路由 `application.runtime.http.routes.provider_status` 都可选，但必须成对：
 
 - 自定义 `CATALOG_FILE` 两处都不写时照常启动，没有状态表；只写一处拒绝启动。

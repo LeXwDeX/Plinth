@@ -7,6 +7,7 @@ import (
 	"errors"
 	"fmt"
 	"log/slog"
+	"slices"
 	"sort"
 	"strings"
 	"testing"
@@ -101,15 +102,13 @@ func newLedgerFixture(
 	fixture.repository.messages[session.ID] = append([]chat.Message(nil), fixture.messages...)
 	fixture.repository.mu.Unlock()
 	fixture.service.SetSessionTaskSource(func(_ context.Context, _, _ string, offset, limit int) (generation.TaskPage, error) {
-		// Mirror generation.Module.List: newest first (CreatedAt DESC, ID DESC)
-		// with the production page bound applied. Tests that lower
+		// Mirror generation.Module.List: newest first, and the Task inserted last
+		// first within one instant (fixture.tasks is in insertion order), with the production page bound applied. Tests that lower
 		// MaximumSteps therefore exercise the real list bound, not a fixture
 		// that always returns every Task.
 		ordered := append([]generation.Task(nil), fixture.tasks...)
+		slices.Reverse(ordered)
 		sort.SliceStable(ordered, func(left, right int) bool {
-			if ordered[left].CreatedAt.Equal(ordered[right].CreatedAt) {
-				return ordered[left].ID > ordered[right].ID
-			}
 			return ordered[left].CreatedAt.After(ordered[right].CreatedAt)
 		})
 		total := len(ordered)
@@ -561,6 +560,41 @@ func TestWorkLedgerReadsTheFullStepOnlyForTheTool(t *testing.T) {
 	}
 	if !found {
 		t.Fatalf("the full step must name the default size: %+v", payload.Step.Parameters)
+	}
+}
+
+// #1269: the summary and get_production_step must give one @stepN to the same
+// Task, also when Tasks of one instant were inserted against their ID order.
+func TestWorkLedgerNumbersOneInstantLikeTheLookup1269(t *testing.T) {
+	created := time.Date(2026, 11, 1, 10, 0, 0, 0, time.UTC)
+	fixture := newLedgerFixture(t, nil, []generation.Task{
+		workTask("task-2", created, "first", "first"), workTask("task-1", created, "second", "second"),
+	}, nil)
+	ctx := context.Background()
+	ledger, err := fixture.service.WorkLedger(ctx, "owner-a", fixture.session.ID)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if len(ledger.Steps) != 2 || ledger.Steps[0].TaskID != "task-2" {
+		t.Fatalf("steps do not follow insertion order: %+v", ledger.Steps)
+	}
+	for _, step := range ledger.Steps {
+		result, err := fixture.service.ReadProductionStep(ctx, chat.ToolCommand{
+			OwnerID: "owner-a", SessionID: fixture.session.ID,
+			Call: agents.ToolCall{ID: "read", Name: "get_production_step", Arguments: []byte(`{"step":"` + step.Step + `"}`)},
+		})
+		if err != nil {
+			t.Fatal(err)
+		}
+		var payload struct {
+			Step chat.WorkStep `json:"step"`
+		}
+		if err := json.Unmarshal([]byte(result.AgentContent), &payload); err != nil {
+			t.Fatal(err)
+		}
+		if payload.Step.TaskID != step.TaskID {
+			t.Errorf("%s is %s in the summary but %s in the lookup", step.Step, step.TaskID, payload.Step.TaskID)
+		}
 	}
 }
 
