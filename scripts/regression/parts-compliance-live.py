@@ -21,7 +21,7 @@
      点 2D：点 parts2d 的那一回合 0 个任务，并给出至少 MIN_LIST_ITEMS 项的部件清单（按编号或项目符号的行粗判，是粗判）。
      回「开始」（#1316，只判每个部件的最终图）：原图是脚本自己画的，部件已知；按提示词、裁图标签与清单里的部件名、左右和颜色词认
        部件，去背景与裁图的产物归到来源图的部件，同一部件最后出现的那张是最终图。三条判定：清单列出或画过的部件都有最终图
-       （至少 MIN_PARTS 个，缺件失败）；最终图都是透明 PNG（按产物字节：完全透明的像素至少占 5% 且画面不是空的）；没有擅自
+       （至少 MIN_PARTS 个，缺件失败）；最终图都是透明 PNG（按产物字节：透明像素（alpha 低于 16，与 inspect_image 相同）至少占 5% 且画面不是空的）；没有擅自
        换掉 Nano Banana 3（用户在卡片上选的不算）。被重画掉的废图不判。
        另报、不判：重画次数、换模型次数（含擅自的次数）、最终透明覆盖、裁图与去背景次数、认不出部件的图（要看输出人工核对）。
        没做完时脚本答掉未答的卡（默认、推荐或第一项），没有卡就说「继续」，合计最多 MAX_FOLLOW_UPS 次。
@@ -400,15 +400,17 @@ def stretch_result(tasks, messages, prompts, promised, chosen, transparent):
 
 
 # A cut-out part leaves a real share of the picture empty (61 % and 88 % in the two real answers of #1150) and still shows
-# something. A few stray clear pixels, or a picture with nothing on it, are no transparent part.
+# something. A pixel is clear below alpha 16, as inspect_image counts it; the share is higher than the 0.5 % that check asks
+# for, so a picture with a few clear pixels fails the sample and a person looks at it.
 MIN_CLEAR_SHARE = 0.05
 MIN_VISIBLE_SHARE = 0.005
+CLEAR = bytes(range(16))
 FAINT = bytes(range(128))
 
 
 def is_transparent_png(data):
     """Whether the picture is a PNG with an alpha channel whose background is cut out: at least MIN_CLEAR_SHARE of the
-    pixels are fully transparent and at least MIN_VISIBLE_SHARE are visible. Reads row by row and stops once both hold.
+    pixels are clear and at least MIN_VISIBLE_SHARE are visible. Reads row by row and stops once both hold.
     Only the alpha bytes are unfiltered: a PNG filter never mixes channels. Anything else (JPEG, an opaque PNG, an
     unreadable or unusual file) is not transparent."""
     if data[:8] != b"\x89PNG\r\n\x1a\n" or len(data) < 33:
@@ -442,7 +444,7 @@ def is_transparent_png(data):
                 else:
                     guess = {1: left, 2: up, 3: (left + up) >> 1}.get(kind, 0)
                 alpha[x] = (alpha[x] + guess) & 255
-            clear += alpha.count(0)
+            clear += width - len(alpha.translate(None, CLEAR))
             visible += len(alpha.translate(None, FAINT))
             if clear >= MIN_CLEAR_SHARE * width * height and visible >= MIN_VISIBLE_SHARE * width * height:
                 return True
