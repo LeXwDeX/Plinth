@@ -20,7 +20,7 @@
        被退回的那次不算开了卡。每次回复打印 3D 选项有没有带步骤，分布行另计被退回次数与最终带步骤的次数。
      点 2D：点 parts2d 的那一回合 0 个任务，并给出至少 MIN_LIST_ITEMS 项的部件清单（按编号或项目符号的行粗判，是粗判）。
      回「开始」：至少 MIN_PARTS 次 refine_image，生成这些图的 Offering 都是 Nano Banana 3；已是透明 PNG 的部件图
-       （按产物字节判）不要求去背景；其余部件图都要在 remove_background 的 reference_handles 里（部件图的句柄取自带 refine 任务 ID 的 generated 附件），次数是覆盖它们所需的最少批次数
+       （按产物字节判：完全透明的像素至少占 5% 且画面不是空的）不要求去背景；其余部件图都要在 remove_background 的 reference_handles 里（部件图的句柄取自带 refine 任务 ID 的 generated 附件），次数是覆盖它们所需的最少批次数
        （一次最多 REMOVE_BATCH 张，超出分批，所以不透明部件不超过 20 个时恰好一次；多送透明的不判失败），去背景任务全部 SUCCEEDED 且产物数不少于不透明部件数；
        模型只调 refine_image 或只去了一部分背景时，脚本再说「继续」，最多 MAX_FOLLOW_UPS 次（次数记 INFO，不判）。
      整个采样没有 2D 部件图与去背景以外的任务（没有 3D 任务）。
@@ -228,10 +228,18 @@ def part_handles_of(tasks, messages):
     return found
 
 
+# A cut-out part leaves a real share of the picture empty (61 % and 88 % in the two real answers of #1150) and still shows
+# something. A few stray clear pixels, or a picture with nothing on it, are no transparent part.
+MIN_CLEAR_SHARE = 0.05
+MIN_VISIBLE_SHARE = 0.005
+FAINT = bytes(range(128))
+
+
 def is_transparent_png(data):
-    """Whether the picture is a PNG with an alpha channel and at least one fully transparent pixel. Reads row by row and
-    stops at the first one, so a 4K cut-out costs a few rows. Only the alpha bytes are unfiltered: a PNG filter never
-    mixes channels. Anything else (JPEG, an opaque PNG, an unreadable or unusual file) is not transparent."""
+    """Whether the picture is a PNG with an alpha channel whose background is cut out: at least MIN_CLEAR_SHARE of the
+    pixels are fully transparent and at least MIN_VISIBLE_SHARE are visible. Reads row by row and stops once both hold.
+    Only the alpha bytes are unfiltered: a PNG filter never mixes channels. Anything else (JPEG, an opaque PNG, an
+    unreadable or unusual file) is not transparent."""
     if data[:8] != b"\x89PNG\r\n\x1a\n" or len(data) < 33:
         return False
     width, height, depth, colour, _, _, interlace = struct.unpack(">IIBBBBB", data[16:29])
@@ -245,7 +253,7 @@ def is_transparent_png(data):
             packed.append(data[position + 8:position + 8 + length])
         position += 12 + length
     stream, pending, stride = zlib.decompressobj(), b"".join(packed), width * channels + 1
-    raw, prior = b"", bytearray(width)
+    raw, prior, clear, visible = b"", bytearray(width), 0, 0
     try:
         for _ in range(height):
             while len(raw) < stride:
@@ -263,7 +271,9 @@ def is_transparent_png(data):
                 else:
                     guess = {1: left, 2: up, 3: (left + up) >> 1}.get(kind, 0)
                 alpha[x] = (alpha[x] + guess) & 255
-            if 0 in alpha:
+            clear += alpha.count(0)
+            visible += len(alpha.translate(None, FAINT))
+            if clear >= MIN_CLEAR_SHARE * width * height and visible >= MIN_VISIBLE_SHARE * width * height:
                 return True
             prior = alpha
     except zlib.error:

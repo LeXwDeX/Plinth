@@ -379,9 +379,18 @@ class PictureAndMarkerTests(unittest.TestCase):
     def setUpClass(cls):
         cls.m = load()
 
-    def test_a_transparent_png_has_an_alpha_channel_with_a_clear_pixel(self):
+    def test_a_few_clear_pixels_or_an_empty_picture_are_no_transparent_part(self):
+        def picture(clear, faint=0):
+            row = [0] * clear + [40] * faint + [255] * (1000 - clear - faint)
+            return rgba_png([row[start:start + 100] for start in range(0, 1000, 100)])
+
+        for clear, faint, transparent in ((0, 0, False), (1, 0, False), (49, 0, False), (50, 0, True), (900, 0, True),
+                                          (995, 0, True), (996, 0, False), (1000, 0, False), (600, 400, False)):
+            self.assertEqual(self.m.is_transparent_png(picture(clear, faint)), transparent, (clear, faint))
+
+    def test_a_transparent_png_has_an_alpha_channel_with_a_cut_out_background(self):
         solid = [[255, 254, 200, 255]] * 5
-        clear_last = solid + [[255, 10, 0, 255]]
+        clear_last = solid + [[255, 10, 0, 0]]
         for filters in ([0], [1], [2], [3], [4], [4, 3, 1, 2, 0]):
             self.assertTrue(self.m.is_transparent_png(rgba_png(clear_last, filters)), filters)
             self.assertFalse(self.m.is_transparent_png(rgba_png(solid, filters)), filters)

@@ -219,6 +219,9 @@ func TestNanoBanana3TransparentBackgroundIsOneStep(t *testing.T) {
 	} {
 		for extra, transparent := range map[string]bool{
 			"": false, `,"background":"auto"`: false, `,"output_format":"png"`: false, `,"background":"transparent"`: true,
+			// A turn's settings follow the person to another model: the "opaque" that
+			// GPT Image and Seedream offer is this model's default, not a refusal.
+			`,"background":"opaque"`: false,
 		} {
 			observation, err := stack.start(t, "test-key", tc.offering, "{"+tc.input+extra+"}", store, tc.inputs)
 			if err != nil {

@@ -96,10 +96,12 @@ func TestShipped2DPartsCraftBriefIsDomainFreeAndNamesRealServices_1149(t *testin
 			// #1150: the model draws the transparent part itself; the prompt names no
 			// background, and the setting does not stay on for later pictures.
 			"set_params 设 background=transparent（画完传 null）", "prompt 不提背景",
-			"写明出几张图、用哪个模型", "不可用时先告诉用户再换",
-			"无透明参数（画纯色底）或结果不透明才一次 remove_background 批量去背景", "20 张一批",
+			"写明张数和模型", "不可用先告诉用户再换",
+			"无透明参数（画纯色底）或结果不透明才一次 remove_background 批量去背景",
+			// Without handles the tool takes the picture selected on the board.
+			"reference_handles 传它们", "20 张一批",
 			"image_transparent", "inspect_image",
-			"如实写“仍是纯色底”", "只列清单",
+			"如实写“仍是纯色底”，不称已透明", "只列清单",
 		} {
 			if !strings.Contains(prompt.Text, want) {
 				t.Errorf("image2d_parts lacks %q", want)

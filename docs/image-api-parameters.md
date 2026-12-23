@@ -97,7 +97,7 @@ GPT Image 2 文生图和图生图、Seedream 4.5、Meshy Nano Banana Pro/2 已�
 - 官方文档（2026-12-10 核对）：像素表含 14 种比例与 1K/2K/4K/8K；参考图上限 14 张；建议超时不少于 300 秒（Offering 沿用 1800 秒）；8K 平台不开放。
 - 透明底（#1150）：文生图与图生图都有 `background`（`auto` 缺省、`transparent`），与 GPT Image 同名同义，`alpha_output` 为 `native`。
   选 `transparent` 时发 `imageConfig.background=TRANSPARENT` 与 `responseFormat.image.mimeType=IMAGE_PNG`（隐藏参数 `output_format`，由 `forced_when` 带出）；
-  `auto` 两个字段都不发，请求与以前相同。官方的 `OPAQUE` 不开放：缺省就是不透明。参考图仍按 `alpha_flatten` 铺白后发送，真实验证过的正是不透明参考图。
+  `auto` 两个字段都不发，请求与以前相同。官方的 `OPAQUE` 不开放：缺省就是不透明；从别的模型带来的 `opaque` 由 `legacy_values` 读成 `auto`，不拒绝。参考图仍按 `alpha_flatten` 铺白后发送，真实验证过的正是不透明参考图。
   上游没给透明图时任务照常成功，由 `inspect_image` 的 `alpha` 检查指出，再走去背景。
   依据是 2026-12-11 的两次真实调用（1:1、1K，文生图与带参考图的图生图各一次，记录在 #1150，样本未入库）；2K、4K（PNG 粗估约 30 MB，`max_bytes` 为 50 MB）与发丝、玻璃等复杂部件没有验证。
 
