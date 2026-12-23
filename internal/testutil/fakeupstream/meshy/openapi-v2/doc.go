@@ -27,5 +27,7 @@
 // meshy-7 and 4k needs meshy-7.1 or latest, and the model, mode and format enums
 // are enforced. consumed_credits follows the Pricing page (meshy/core/
 // credits.go); a Standard task carries no geometry_resolution. The refusal texts
-// are constructed.
+// are constructed. A FAILED task reports 0 consumed_credits; under
+// task-failed-charged it keeps the price (#1357, core.ScenarioTaskFailedCharged),
+// constructed as well: no failed task that was charged has been seen.
 package meshyopenapiv2

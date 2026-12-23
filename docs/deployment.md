@@ -313,6 +313,7 @@ tag 一律用带说明的写法（`git tag -a <名称> -m <说明> <revision>`�
 | Meshy webhook 版本与在途任务（#942） | 本版含 Meshy 路由迁移，或要在平台上改 webhook 版本 | 见下一节 |
 | 反向代理请求体上限（#952） | 本版改了模型上传或导入的体积上限 | 见「模型上传大小的发布前核对」 |
 | Gemini 地址变量（#1119、#1124、#1136） | 三项服务侧核对：本版含 Gemini 连接变更，目标环境是真实形态（`dev-test` 的 `--live-upstream`、`--live-chat` 与 `prod`）；运行环境文件里有没有该变量：任何形态（含 fake）的密钥一致性报告 `not_enabled` 含 `GEMINI_API_KEY` 时 | 见「Gemini 地址变量的发布前核对」；补变量是写步骤，不在本清单内，见该节 #1136 段落，须先请示。只有「运行环境文件里没有该变量」这一条时，记下结果并指向 #1136 即可，不按上文「先停下来」处理、不阻塞本版进入阶段 4（#1136 是独立的运维待办）；三项服务侧核对不通过仍须先处理 |
+| 等待确认的加工计划、待批准卡与待批准的重试（#1358） | 本版更换了 Catalog revision；停服前再查一次 | 见 §6「停服前核对：等待确认的步骤与在途任务」 |
 | 上线前遗留的待处理状态（#1087 为例：旧模型确认卡） | 本版删掉或改了某类状态的结算逻辑，使上线前已存在的记录没人再结算 | 在目标环境用只读方式查库里有没有这类记录（查询写在该版本发布 Issue 里，库路径见本地环境文件），有则在发布步骤里一次性处理并记录，没有记「无」 |
 
 新增一类这样的核对时，在本表加一行（核对项、适用时机、做法），做法较长就另起一节放在下面，并在变更涉及的 Issue 里写明它保护什么。
@@ -587,7 +588,7 @@ python3 scripts/release-env.py smoke <环境> -- bash scripts/smoke/smoke-l1-age
 
 **升级说明：Meshy 套餐不足的失败说明（#1194）。** 没有数据库迁移。自定义 `CATALOG_FILE` 不改照常启动，402 仍全部显示余额不足；要区分时照抄默认 Catalog：Meshy 连接 `upstream_code_map.plan_upgrade_required`（含 `before_status_ranges`）与文案 `failure.plan_upgrade_required`、`generation_failed_by_class.plan_upgrade_required`（中英文）。回滚到旧镜像时换回升级前的自定义 Catalog（旧镜像不认识该字段与失败类）。
 
-**升级说明：批准后失败的扣费提示（#1285）。** 没有数据库迁移。`application.chat.pending_approvals.messages` 新增可选 `failed_may_have_charged`（须含 `{detail}`，否则校验失败、拒绝启动；译文放各 bundle 的 `fields`）。自定义 `CATALOG_FILE` 不补时照常启动，但批准后的步骤失败时，对话消息只发公开失败文案，不再另行提示可能已经扣费（升级前这句提示来自写给 Agent 的失败文案），建议照抄本版本默认 Catalog 的中文与译文补上。默认 Catalog 已包含。回滚到旧镜像时同时换回升级前的自定义 Catalog：旧镜像按严格方式解码，不认识该字段。
+**升级说明：批准后失败的扣费提示（#1285）。** 没有数据库迁移。`application.chat.pending_approvals.messages` 新增可选 `failed_may_have_charged`（须含 `{detail}`，否则校验失败、拒绝启动；译文放各 bundle 的 `fields`）。自定义 `CATALOG_FILE` 不补时照常启动，但批准后的步骤失败时，对话消息只发公开失败文案，不再另行提示可能已经扣费（升级前这句提示来自写给 Agent 的失败文案），建议照抄本版本默认 Catalog 的中文与译文补上。默认 Catalog 已包含。回滚见本节末「从 v1.10.0 回滚」。
 
 **升级说明：可能已扣费的失败要求人工批准（#1321）。** 没有数据库迁移，Catalog revision `2026-12-23.1321.1`。
 
@@ -596,16 +597,16 @@ python3 scripts/release-env.py smoke <环境> -- bash scripts/smoke/smoke-l1-age
   - `chat.agent.consent_recharge_unconfirmed_content`（须含 `{task_id}`）：不补时 Agent 读到普通的等待批准文案。
   - `mcp_public.messages.needs_person_unconfirmed`（须含 `{task_id}`）：不补时沿用 `needs_person`，它会说上一次「已完成」。
   - `ui.studio.approval.card.recharge_unconfirmed_notice` 与 `ui.studio.three_view.recharge_unconfirmed_hint`：不补时卡片照常要求批准，但不显示可能重复扣费的提醒。
-- 建议照抄默认 Catalog 的中文与译文。回滚到旧镜像时换回升级前的自定义 Catalog：旧镜像不认识前两个字段。
+- 建议照抄默认 Catalog 的中文与译文。回滚见本节末「从 v1.10.0 回滚」。
 
 **升级说明：供应商状态表（#1263、#1289）。** 没有数据库迁移。`application.provider_status` 与路由 `application.runtime.http.routes.provider_status` 都可选，但必须成对：
 
 - 自定义 `CATALOG_FILE` 两处都不写时照常启动，没有状态表；只写一处拒绝启动。
 - 要启用时照抄默认 Catalog 的这两处，以及 `ui.workspace.provider_status.*` 的全部文案（中文与各 bundle）。缺任何一条中文文案都拒绝启动，错误信息写明键名；只补了一半的文档要在升级前补齐。
 - `user_failure_classes` 可选：列出的失败类计入失败率，但不用来判断「异常」；不写时全部失败都参与判断。
-- 回滚到旧镜像时换回升级前的自定义 Catalog：v1.9.16 及更早不认识整段，v1.9.17 不认识 `user_failure_classes`，留着都会拒绝启动。
+- 回滚见本节末「从 v1.10.0 回滚」。
 
-**升级说明：没有步骤的选项卡先退回一次（#1202）。** 没有数据库迁移。`application.chat.choice.kinds[].step.missing_step_correction` 可选：自定义 `CATALOG_FILE` 不写时照常启动，全部选项都没有步骤的卡直接打开、不先退回 Agent。抄入该字段后回滚到 v1.9.17 须同时换回旧 Catalog（旧镜像严格解码，不认识就拒绝启动）；默认 Catalog 不受影响。
+**升级说明：没有步骤的选项卡先退回一次（#1202）。** 没有数据库迁移。`application.chat.choice.kinds[].step.missing_step_correction` 可选：自定义 `CATALOG_FILE` 不写时照常启动，全部选项都没有步骤的卡直接打开、不先退回 Agent。回滚见本节末「从 v1.10.0 回滚」。
 
 **升级说明：画板图片可用性、选用拒绝与模型格式文案（#1300、#1062）。** 没有数据库迁移，新增项都可选，自定义 `CATALOG_FILE` 不写时照常启动：
 
@@ -613,7 +614,7 @@ python3 scripts/release-env.py smoke <环境> -- bash scripts/smoke/smoke-l1-age
 - `application.chat.presentation.messages.candidate_rejected`：缺了选用、否决被拒时仍显示通用的参数错误。
 - `application.runtime.generation_messages.input_source_model_media_type`：缺了 3D 来源格式不符时用 `input_source_media_type`，不说明下一步。
 - `application.chat.visual_anchors.reference_invalid_message`：缺了视觉锚参考图被拒时用 `invalid_template` 加短句，不说明哪些图可用。
-- 抄入后回滚到旧镜像须同时换回旧 Catalog，否则拒绝启动。
+- 回滚见本节末「从 v1.10.0 回滚」。
 
 **升级说明：Tripo 失败任务的自动重提与重试提示（#1215、#1309）。** 没有数据库迁移，Catalog revision `2026-12-23.1215.2`。
 
@@ -621,30 +622,84 @@ python3 scripts/release-env.py smoke <环境> -- bash scripts/smoke/smoke-l1-age
 - 默认 Catalog 的 `max_retries` 为 0：公开任务失败后不自动重提，由用户一步重试；`private_max_retries` 为 5，格式转换与升级前一致。
 - 文案 `task.retry_notice` 与 `task.retry_reason.upstream_unavailable` 可选（中文与各 bundle）：前者缺了不显示重试提示，后者缺了原因沿用该类的公开失败文案。
 - 关闭是因为任务级 `1000`/`1001` 失败是否扣费没有确认。确认不扣费后把 `max_retries` 改为 1 即打开，只影响之后提交的任务。
-- 回滚到旧镜像须同时换回没有这一段的旧 Catalog，否则拒绝启动。旧镜像忽略快照里的重提次数，不再自动重提。
-- 回滚到 v1.9.17 且保留数据时，先等进行中的 Tripo 贴图、绑骨、动画、几何处理与 Smart Segmentation 任务结束：快照里 #1062 的文案字段它不认识，检查点核对不过，已计费的结果取不回。
+- 回滚见本节末「从 v1.10.0 回滚」。
 
 **升级说明：自动补齐的上限按供应商单位（#1081）。** Catalog revision `2026-12-23.1081.1`，迁移 0122 给 `model_delivery_auto_completions` 加一列。
 
 - 自定义 `CATALOG_FILE` 仍用旧积分时行为不变。要按 Meshy credits 记账：照抄 `meshy/processing/convert` 的 `native_pricing`、该路线的 `max_native_amount` 与 `max_native_amounts_per_task`，删掉旧的 `estimated_credits`、`max_credits`，缺项或新旧并存都拒绝启动；`*_native` 文案中英文一起抄，只抄一种拒绝启动，都没抄则不显示已扣金额，「补齐格式」按钮也没有文字。
 - 清单预计花费的文案 `asset_list.messages.proposed_estimate`、`proposed_unpriced` 与 `ui.asset_list.price_*` 可选。
-- 升级前冻结的 Convert 任务与授权仍按旧积分结算。回滚到旧镜像须恢复升级前的数据库与旧 Catalog。
+- 升级前冻结的 Convert 任务与授权仍按旧积分结算。回滚见本节末「从 v1.10.0 回滚」。
 
 **升级说明：自报已扣费的失败（#1329）。** 没有数据库迁移，Catalog revision `2026-12-23.1329.1`。
 
 - 新增可选 `chat.presentation.messages.generation_failed_charged`（不补时沿用 `generation_failed_ambiguous`）与 Tripo 连接的 `error_mapping.failed_task_retry.private_max_charged_retries`。
 - 自定义 `CATALOG_FILE` 不补后者时为 0：转换子作业失败并自报已扣费就不再重提，任务直接失败。要与默认一致写成 1。
-- 升级前保存的失败没有这项记录，行为不变。回滚到旧镜像时换回升级前的自定义 Catalog；已保存的失败可以照常读取，只是不再要求人工批准。
+- 升级前保存的失败没有这项记录，行为不变。回滚见本节末「从 v1.10.0 回滚」。
 
 **升级说明：已扣费失败的原因与清单暂停（#1343）。** 没有数据库迁移，Catalog revision `2026-12-23.1343.1`。
 
 - 新增可选 `chat.presentation.messages.generation_failed_charged_reason`（须含 `{message}` 与 `{detail}`，中文与各 bundle）；不补时 Agent 只读到扣费说明，没有具体原因。
 - 补它时把 `failure.plan_upgrade_required` 一起换成默认文案：旧文案写着「这一步没有执行」，与可能已扣费矛盾。
-- 回滚到旧镜像须同时换回没有这个键的旧 Catalog，否则拒绝启动。
+- 回滚见本节末「从 v1.10.0 回滚」。
 
-**升级说明：免费取回、流程步骤与已扣费任务失败后的重试（#1348）。** 没有数据库迁移，Catalog revision `2026-12-23.1348.1`。新增可选文案 `ui.task.refetch.plan_step`（中文与各 bundle）；自定义 `CATALOG_FILE` 不补时，计划步骤的卡片不写原因，入口照常可用。
+**升级说明：免费取回、流程步骤与已扣费任务失败后的重试（#1348）。** 没有数据库迁移，Catalog revision `2026-12-23.1348.1`。新增可选文案 `ui.task.refetch.plan_step`（中文与各 bundle）；自定义 `CATALOG_FILE` 不补时，计划步骤的卡片不写原因，入口照常可用。回滚见本节末「从 v1.10.0 回滚」。
 
-**回滚说明：保留数据时新失败说明在旧镜像上的表现（#1194、#1196）。** 已保存的失败记录不影响旧镜像启动。v1.9.16 及更早没有 `plan_upgrade_required` 与 `failure.reason.adapter_unavailable_after_submit` 的文案：前一类任务仍显示失败，但没有套餐不足的具体说明；后一类只显示通用的内部失败说明，不提示可能已产生费用，要核对费用时看上游账单。再次升级后恢复原说明。
+**升级说明：Meshy 自报已扣费与超时重试（#1357）。** 没有数据库迁移，Catalog revision `2026-12-23.1357.1`，没有新字段。
+
+- Meshy 任务失败且自报已扣费时，系统不再自动重提，规则与 #1329 相同；自定义 `CATALOG_FILE` 不用改。
+- 4 个 nano-banana 图像服务与 Meshy 的重拓扑、换贴图、绑骨、动画，默认 Catalog 的 `retry.retryable` 没有 `timed_out`，与 v1.9.17 相同。自定义文档从中间版本抄过这一项的，一并删掉。
+
+**停服前核对：等待确认的步骤与在途任务（#1358）。** 每次更换 Catalog revision 都适用。升级前冻结、还没提交的步骤，新版会拒绝提交：不会扣费，但用户点继续、批准或重试都会一直失败。在服务仍运行时，按上文「发布前核对清单」的只读方式查：
+
+```sql
+-- 1. 等待确认或还会自动提交下一步的加工计划
+SELECT p.state, p.failure, json_extract(i.payload_json, '$.schema_version') AS catalog_revision, count(*)
+FROM processing_plans p
+LEFT JOIN json_each(p.steps_json) s ON json_extract(s.value, '$.failure') = 'plan_consent_required'
+LEFT JOIN generation_prepared_inputs i ON i.id = json_extract(s.value, '$.prepared_input_id')
+WHERE p.state IN ('PENDING', 'RUNNING') OR (p.state = 'PAUSED' AND p.failure = 'plan_consent_required')
+GROUP BY 1, 2, 3;
+-- 2. 待批准或批准后还没建任务的步骤：批准卡、重试、再次生成
+SELECT CASE WHEN g.idempotency_key LIKE 'retry-%' THEN 'retry'
+            WHEN g.idempotency_key LIKE 'reroll:%' THEN 'reroll' ELSE 'card' END AS kind,
+       g.status, json_extract(p.payload_json, '$.schema_version') AS catalog_revision, count(*)
+FROM execution_grants g JOIN generation_prepared_inputs p ON p.id = g.prepared_input_id
+WHERE g.status IN ('pending', 'approved', 'claimed') GROUP BY 1, 2, 3;
+-- 3. 还没结束的任务：已有上游任务号的，失败后也可能自动重提，或再提交格式转换；
+--    SUCCEEDED 的行是已成功、还在补用户所选格式的任务，同样会提交付费转换
+SELECT t.state, count(*) FROM generation_tasks t
+WHERE (t.state NOT IN ('SUCCEEDED', 'FAILED', 'CANCELED') OR (t.state = 'SUCCEEDED' AND EXISTS (
+  SELECT 1 FROM json_each(t.resource_state_json) r WHERE json_extract(r.value, '$.state') = 'pending')))
+  AND NOT EXISTS (SELECT 1 FROM generation_task_tombstones d WHERE d.task_id = t.id)
+GROUP BY 1;
+-- 4. 还没处理完的自动补齐：下一轮扫描可能新建付费转换计划
+SELECT state, count(*) FROM model_delivery_auto_completions WHERE state <> 'done' GROUP BY 1;
+-- 5. 还没结束的对话轮次：重启后接着跑，可能自动提交付费步骤
+SELECT state, count(*) FROM go_chat_turns WHERE state NOT IN ('done', 'error') GROUP BY 1;
+```
+
+- **可以停服**：第 1 条没有 `PENDING`、`RUNNING` 的行，第 3、4、5 条没有行；第 1、2 条没有 `catalog_revision` 等于当前运行版本的行。更早 revision 的行是以前升级留下的，本来就不能再批准，只记录。
+- **有行就先处理**：等计划、任务和对话轮次跑完；等待确认、待批准的由用户本人批准或拒绝，运维不代为决定。第 3 条的 `SUCCEEDED` 行和第 4 条的行，到 Catalog 声明的期限会自动收尾。任务成功后要等下一轮扫描（默认 5 分钟）才有自动补齐记录，所以第 3 条变空后隔一轮再把五条都查一遍；自定义 Catalog 关闭了自动补齐的，第 4 条不用查。第 3、4、5 条不为空时停服，之后一旦回滚可能重复提交（见下）。
+- **处理后仍在的，只记录，不拦停服**：用户不想继续的加工计划（没有取消入口，拒绝后仍是等待确认）；批准后提交没有成功、一直停在 `approved` 的授权；第 3 条已空、隔一轮扫描仍停在 `PENDING` 或 `RUNNING` 的计划（来源或步骤的任务已被删除，不会再推进）。升级后再点只会失败，不会扣费。等待确认的计划点了继续会占住模型，要重做就直接另建计划；已批准却暂停（如 `plan_submit_unknown`）的计划本来就占住模型，升级后既不能继续、也不能在加工面板另建，所以停服前先请用户点继续。
+
+**从 v1.10.0 回滚到 v1.9.17 或更早（#1357）。** 迁移 0122 之后，旧镜像发现数据库版本更高就拒绝打开，所以**不能保留数据回滚**。唯一做法是按 §7 恢复升级前的全量备份，同时换回升级前的自定义 Catalog（旧镜像严格解码，不认识新字段就拒绝启动；用默认 Catalog 的不用换）。上文更早各段写的保留数据回滚，只适用于两个镜像迁移版本相同的情形。
+
+- **会丢什么**：升级后新建的任务、会话、资产与批准记录都不在备份里。已经付费的上游作业照常存在，平台里没有记录，只能凭上游任务号去供应商面板找。
+- **会重复提交什么**：备份时还没结束的任务和对话轮次、还在补格式的任务、没处理完的自动补齐，新版可能已经提交、自动重提或做了格式转换并扣费；恢复后旧版不知道，可能再提交一次。所以停服前第 3、4、5 条查询要为空。
+- **回滚前先导出上游任务号**，把 `<升级时刻>` 换成 UTC 时间（如 `2026-01-31T08:00:00`），结果存到仓库外：
+
+```sql
+SELECT a.task_id, t.owner_id, a.started_at, a.state, a.upstream_provider_id, a.upstream_job_id
+FROM generation_attempts a JOIN generation_tasks t ON t.id = a.task_id
+WHERE a.updated_at >= '<升级时刻>' ORDER BY a.started_at; -- 含升级前开始、升级后才提交的
+-- 任务内部的子作业（如 Tripo 格式转换）
+SELECT a.task_id, a.upstream_provider_id, j.value AS child_job_id
+FROM generation_attempts a, json_tree(CASE WHEN json_valid(a.opaque_json) THEN a.opaque_json END) j
+WHERE j.key = 'remote_id' AND a.updated_at >= '<升级时刻>';
+```
+
+- `upstream_job_id` 为空的行是没提交或结果不明，按时间去供应商面板核对。服务已停、只读方式打不开库时，先确认库文件旁没有 `-wal` 文件，再用 `file:<库文件>?immutable=1` 打开。
+- 备份已被 `finish` 删除时不能回滚，只能前滚修复。
 
 ## 7. 冒烟失败后的手工回滚
 
