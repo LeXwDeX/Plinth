@@ -1,7 +1,7 @@
 {
   "version": 1,
   "application": {
-    "revision": "2026-12-23.1343.1",
+    "revision": "2026-12-23.1349.1",
     "terminology": {
       "user_facing": [
         {
@@ -23312,7 +23312,7 @@
             "平台固定 2K（15 积分档）；官方 v2 的 meshy-7 贴图可到 8K，本服务不放开。": "Fixed to 2K on this platform (the 15-credit tier); the official v2 meshy-7 texture can reach 8K, which this service does not open.",
             "不能保证输出透明通道：提示词里写透明背景只会画出灰白棋盘格；自带的去背景选项产出是否带透明通道没有核实，交付前要实测。": "Cannot guarantee an alpha channel: asking for a transparent background in the prompt only draws a grey-and-white checkerboard. Whether the built-in background removal option yields an alpha channel is unverified, so measure the result before delivering.",
             "背景选透明时能直接输出带真实透明通道的 PNG，不需要再去背景。": "With the background set to transparent it outputs a PNG with a real alpha channel directly, no background removal needed.",
-            "带蒙版时模型按不透明白底重画选区；输出尺寸与第一张参考图相同时，选区外保留原图（含透明），选区内与外部透明处相连的白底还原为透明，被包住的白底仍是白色；尺寸不同时交付模型原样输出。": "With a mask the model redraws the selection on opaque white. When the output has the size of the first reference picture, everything outside the selection keeps the original pixels (transparency included), and white backdrop inside it that connects to the transparent area outside becomes transparent again; enclosed white stays white. At another size the model's own output is delivered.",
+            "带蒙版时模型按不透明白底重画选区；输出尺寸与第一张参考图相同时，选区外保留原图（含透明），选区内与外部透明处相连的白底还原为透明（原来有内容、被模型改成白底的地方也一样，所以新画的纯白物体要带轮廓线才会保留），被包住的白底仍是白色；尺寸不同时交付模型原样输出。": "With a mask the model redraws the selection on opaque white. When the output has the size of the first reference picture, everything outside the selection keeps the original pixels (transparency included), and white backdrop inside it that connects to the transparent area outside becomes transparent, also where the reference had content the model replaced with white, so a new pure white object needs an outline to stay; enclosed white stays white. At another size the model's own output is delivered.",
             "中心": "Center",
             "FDM（熔融沉积）": "FDM (fused deposition)",
             "SLA（光固化）": "SLA (resin)",
@@ -26563,7 +26563,7 @@
     {
       "id": "openai/gpt-image-2/image-to-image",
       "estimated_credits_unit_parameter": "n",
-      "revision": "2026-12-23.1107.1",
+      "revision": "2026-12-23.1349.1",
       "provider_id": "openai",
       "provider_name": "OpenAI",
       "provider_short_label": "GPT",
@@ -26583,7 +26583,7 @@
         "limitations": [
           "参考图数量与体积有上限。",
           "不提供独立反向提示词。",
-          "带蒙版时模型按不透明白底重画选区；输出尺寸与第一张参考图相同时，选区外保留原图（含透明），选区内与外部透明处相连的白底还原为透明，被包住的白底仍是白色；尺寸不同时交付模型原样输出。"
+          "带蒙版时模型按不透明白底重画选区；输出尺寸与第一张参考图相同时，选区外保留原图（含透明），选区内与外部透明处相连的白底还原为透明（原来有内容、被模型改成白底的地方也一样，所以新画的纯白物体要带轮廓线才会保留），被包住的白底仍是白色；尺寸不同时交付模型原样输出。"
         ],
         "prompt": {
           "language": "en",
@@ -26991,7 +26991,7 @@
       {
       "id": "openai/gpt-image-2.5-sunburst/image-to-image",
       "estimated_credits_unit_parameter": "n",
-      "revision": "2026-12-23.1107.1",
+      "revision": "2026-12-23.1349.1",
       "provider_id": "openai",
       "provider_name": "OpenAI",
       "provider_short_label": "GPT",
@@ -27010,7 +27010,7 @@
         "limitations": [
           "参考图数量与体积有上限。",
           "不提供独立反向提示词。",
-          "带蒙版时模型按不透明白底重画选区；输出尺寸与第一张参考图相同时，选区外保留原图（含透明），选区内与外部透明处相连的白底还原为透明，被包住的白底仍是白色；尺寸不同时交付模型原样输出。"
+          "带蒙版时模型按不透明白底重画选区；输出尺寸与第一张参考图相同时，选区外保留原图（含透明），选区内与外部透明处相连的白底还原为透明（原来有内容、被模型改成白底的地方也一样，所以新画的纯白物体要带轮廓线才会保留），被包住的白底仍是白色；尺寸不同时交付模型原样输出。"
         ],
         "prompt": {
           "language": "en",

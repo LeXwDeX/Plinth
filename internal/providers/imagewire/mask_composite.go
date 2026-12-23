@@ -142,17 +142,18 @@ func (c *MaskCompositor) Compose(result []byte) ([]byte, error) {
 		return nil, sizeMismatch("result", picture, c.base)
 	}
 	c.restoreTransparency(picture)
+	var solid []bool
 	if shrunk {
+		solid = c.solidContent(picture)
 		picture = shrink(picture, c.base.Rect)
 	}
 	for index, kept := range c.kept {
 		pixel, stored := picture.Pix[4*index:4*index+4], c.base.Pix[4*index:4*index+4]
 		switch {
-		case kept || pixel[3] == 0 && stored[3] == 0:
+		case kept || pixel[3] == 0 && stored[3] != 255 && c.blank(stored):
 			copy(pixel, stored)
-		case shrunk && stored[3] != 0:
-			// Only what was fully transparent opens; the rest is as drawn, on the backdrop.
-			c.flatten(pixel)
+		case shrunk && solid[index]:
+			pixel[3] = 255 // its own colour: laid on the backdrop it would be a light line
 		}
 	}
 	var encoded bytes.Buffer
@@ -167,19 +168,22 @@ func (c *MaskCompositor) Compose(result []byte) ([]byte, error) {
 
 // What a pixel of the result is to the backdrop fill, by its reference pixel.
 const (
-	fillClosed  = iota // the reference is not fully transparent here
+	fillClosed  = iota // opaque in the backdrop's own colour in the reference: white stays white
 	fillOpen           // redrawn, transparent in the reference
+	fillPainted        // redrawn, the reference holds content here
 	fillOutside        // kept, transparent in the reference
+	fillKept           // kept, the reference holds content here
 )
 
 // restoreTransparency makes the backdrop transparent again: a redrawn pixel
-// whose reference pixel is fully transparent and whose colour is still the
-// backdrop's, when such pixels connect it (by its four sides) to the
-// transparent area outside the selection or to the picture's edge. New white
-// content that is enclosed by the drawing is therefore kept. A picture of the
-// covering size reads the reference pixel under each pixel's centre. The
-// backdrop outside the selection is cleared too: shrinking such a picture
-// blends it into the selection's edge, which would keep a light line.
+// whose colour is the backdrop's although its reference pixel was transparent or
+// held content (the model removed or shrank it, #1349), when such pixels connect
+// it (by its four sides) to the transparent area outside the selection or to a
+// transparent part of the picture's edge. White that is enclosed by the drawing
+// is therefore kept, and so is all of it on a reference without transparency. A
+// picture of the covering size reads the reference pixel under each pixel's
+// centre. The backdrop outside the selection is cleared too: shrinking such a
+// picture blends it into the selection's edge, which would keep a light line.
 //
 // The fill works on row runs with an explicit stack and marks a pixel by
 // clearing it (backdrop refuses alpha 0), so it is linear in the pixels.
@@ -191,20 +195,23 @@ func (c *MaskCompositor) restoreTransparency(picture *image.NRGBA) {
 		return pixel[3] != 0 &&
 			c.near(pixel[0], c.background.R) && c.near(pixel[1], c.background.G) && c.near(pixel[2], c.background.B)
 	}
-	backdrop := func(index int) bool { return cells[index] == fillOpen && coloured(index) }
+	backdrop := func(index int) bool {
+		return (cells[index] == fillOpen || cells[index] == fillPainted) && coloured(index)
+	}
 	var stack []int32
 	for y := 0; y < height; y++ {
 		for x := 0; x < width; x++ {
 			index := y*width + x
-			if cells[index] == fillOutside && coloured(index) {
+			if (cells[index] == fillOutside || cells[index] == fillKept) && coloured(index) {
 				clear(picture.Pix[4*index : 4*index+4])
 			}
 			if !backdrop(index) {
 				continue
 			}
-			if x == 0 || y == 0 || x == width-1 || y == height-1 ||
-				cells[index-1] == fillOutside || cells[index+1] == fillOutside ||
-				cells[index-width] == fillOutside || cells[index+width] == fillOutside {
+			edge := x == 0 || y == 0 || x == width-1 || y == height-1
+			if edge && cells[index] == fillOpen ||
+				x > 0 && cells[index-1] == fillOutside || x < width-1 && cells[index+1] == fillOutside ||
+				y > 0 && cells[index-width] == fillOutside || y < height-1 && cells[index+width] == fillOutside {
 				stack = append(stack, int32(index))
 			}
 			for len(stack) > 0 {
@@ -249,25 +256,66 @@ func (c *MaskCompositor) fillCells(width, height int) []uint8 {
 		row := (2*y + 1) * baseHeight / (2 * height) * baseWidth
 		for x := 0; x < width; x++ {
 			under := row + (2*x+1)*baseWidth/(2*width)
+			stored := c.base.Pix[4*under : 4*under+4]
 			switch {
-			case c.base.Pix[4*under+3] != 0:
-			case c.kept[under]:
+			case stored[3] == 0 && c.kept[under]:
 				cells[y*width+x] = fillOutside
-			default:
+			case stored[3] == 0:
 				cells[y*width+x] = fillOpen
+			case stored[3] == 255 && c.blank(stored):
+			case c.kept[under]:
+				cells[y*width+x] = fillKept
+			default:
+				cells[y*width+x] = fillPainted
 			}
 		}
 	}
 	return cells
 }
 
-// flatten lays a pixel over the backdrop colour.
-func (c *MaskCompositor) flatten(pixel []uint8) {
-	alpha := int(pixel[3])
-	for channel, under := range [3]uint8{c.background.R, c.background.G, c.background.B} {
-		pixel[channel] = uint8((int(pixel[channel])*alpha + int(under)*(255-alpha) + 127) / 255)
+// solidContent says which reference pixels stay opaque when a filled covering
+// picture is shrunk, although shrinking makes its edges soft: content of the
+// reference that still has a pixel at its centre. Beside content the fill
+// opened, the edge is that of a new drawing and stays soft, as it does on what
+// was transparent.
+func (c *MaskCompositor) solidContent(picture *image.NRGBA) []bool {
+	width, height := picture.Rect.Dx(), picture.Rect.Dy()
+	baseWidth, baseHeight := c.base.Rect.Dx(), c.base.Rect.Dy()
+	solid, opened := make([]bool, len(c.kept)), make([]bool, len(c.kept))
+	for y := 0; y < baseHeight; y++ {
+		row := (2*y + 1) * height / (2 * baseHeight) * width
+		for x := 0; x < baseWidth; x++ {
+			index := y*baseWidth + x
+			if !c.kept[index] && c.base.Pix[4*index+3] != 0 {
+				solid[index] = picture.Pix[4*(row+(2*x+1)*width/(2*baseWidth))+3] != 0
+				opened[index] = !solid[index]
+			}
+		}
 	}
-	pixel[3] = 255
+	for index, open := range opened {
+		if !open {
+			continue
+		}
+		x, y := index%baseWidth, index/baseWidth
+		for besideY := max(y-1, 0); besideY <= min(y+1, baseHeight-1); besideY++ {
+			for besideX := max(x-1, 0); besideX <= min(x+1, baseWidth-1); besideX++ {
+				solid[besideY*baseWidth+besideX] = false
+			}
+		}
+	}
+	return solid
+}
+
+// blank reports a reference pixel that is the backdrop's colour once laid on it,
+// as the upstream saw it: a transparent one, a faint edge, or white itself.
+func (c *MaskCompositor) blank(stored []uint8) bool {
+	alpha := int(stored[3])
+	over := func(value, under uint8) uint8 {
+		return uint8((int(value)*alpha + int(under)*(255-alpha) + 127) / 255)
+	}
+	return c.near(over(stored[0], c.background.R), c.background.R) &&
+		c.near(over(stored[1], c.background.G), c.background.G) &&
+		c.near(over(stored[2], c.background.B), c.background.B)
 }
 
 func (c *MaskCompositor) near(value, background uint8) bool {

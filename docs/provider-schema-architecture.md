@@ -309,7 +309,7 @@ resolver 在新 turn 的验证后选择上下文中，只读冻结有界、本�
 
 图片协议的 `provider_options.mask_composite`（#1107）声明带蒙版的结果要合成回第一张参考图：`{background_tolerance}` 是每个颜色通道与铺底色的最大差值（1–255），用来认出仍是底色的像素。底色与解码像素上限取参考图参数的 `alpha_flatten`，不另写一份。Catalog 要求 Offering 恰好有一个 `semantic: reference-image` 与一个 `semantic: mask` 的图片参数、参考图声明 `alpha_flatten`、响应声明 `base64_field`；Catalog 测试要求每个带蒙版参数的 Offering 都声明。
 
-当前两个 GPT Image 图生图 Offering 声明 12：容得下压缩与生成的轻微偏色（每通道不低于 243），又不把 `#f0f0f0` 一类浅灰内容当底色；这是初值，没有真实样本校准。合成规则与回退见 `docs/architecture/07-generation-processing.md`「局部重绘结果合成回原图（#1107）」。`/api/v1/offerings` 只投影布尔值 `mask_composite`，扩展 discovery 不投影。
+当前两个 GPT Image 图生图 Offering 声明 12：容得下压缩与生成的轻微偏色（每通道不低于 243），又不把 `#f0f0f0` 一类浅灰内容当底色。2026-12-23 用一张真实结果核对过（#1107、#1349，gpt-image-2.6-sunburst）：原透明区离纯白 p50=1、p99=2、p99.9=9，但新轮廓外侧约 3 像素处有一圈偏差 9 到 11 的光晕，这圈才决定取值。按整张图还原，残留在透明处的孤立浅色点在容差 8 时有 404 像素，10 时 33，11 时 9，12 时 6，再放宽几乎不变；12 没有把原图的不透明内容误开。样本只有一张，所以取光晕上限之上的 12，不收紧到 11。合成规则与回退见 `docs/architecture/07-generation-processing.md`「局部重绘结果合成回原图（#1107）」。`/api/v1/offerings` 只投影布尔值 `mask_composite`，扩展 discovery 不投影。
 
 每阶段价格按当前官方价格页登记；例如钥匙扣、冰箱贴、三类手办与像素拼图为 6 + 30，灯罩 30 + 6，键帽 12 + 50，折叠解压玩具 6。响应示例中的旧 `consumed_credits` 不替代报价。
 

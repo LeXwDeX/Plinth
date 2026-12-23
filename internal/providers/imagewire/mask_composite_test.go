@@ -26,9 +26,12 @@ import (
 // pictures below are drawn as text, one character per pixel.
 
 var compositeInk = map[rune]color.NRGBA{
-	'.': {R: 9, G: 8, B: 7, A: 0},       // transparent, with a colour under it
-	'r': {R: 200, G: 40, B: 30, A: 255}, // the part of the reference
-	'e': {R: 201, G: 3, B: 77, A: 3},    // a soft edge a premultiplied copy would shift
+	'.': {R: 9, G: 8, B: 7, A: 0},        // transparent, with a colour under it
+	' ': {},                              // content the composition opened: nothing under it
+	'r': {R: 200, G: 40, B: 30, A: 255},  // the part of the reference
+	'e': {R: 201, G: 3, B: 77, A: 3},     // a soft edge a premultiplied copy would shift
+	's': {R: 201, G: 41, B: 33, A: 90},   // a soft edge that shows
+	'h': {R: 250, G: 252, B: 255, A: 90}, // a white veil
 	'w': {R: 255, G: 255, B: 255, A: 255},
 	'v': {R: 243, G: 255, B: 250, A: 255}, // off-white at the tolerance of 12
 	'g': {R: 242, G: 255, B: 255, A: 255}, // one step past it
@@ -78,6 +81,7 @@ type compositeCase struct {
 	maxPixels  int64
 	maxBytes   int64
 	undeclared bool
+	tolerance  int
 	sizes      *schema.ImageSizeConstraint
 }
 
@@ -88,7 +92,10 @@ func (c compositeCase) compositor() (*imagewire.MaskCompositor, error) {
 	if c.maxPixels == 0 {
 		c.maxPixels = 1 << 20
 	}
-	protocol := imagewire.Protocol{MaskComposite: &schema.MaskComposite{BackgroundTolerance: 12}}
+	if c.tolerance == 0 {
+		c.tolerance = 12
+	}
+	protocol := imagewire.Protocol{MaskComposite: &schema.MaskComposite{BackgroundTolerance: c.tolerance}}
 	if c.undeclared {
 		protocol.MaskComposite = nil
 	}
@@ -112,9 +119,13 @@ func (c compositeCase) compositor() (*imagewire.MaskCompositor, error) {
 
 func compose(t *testing.T, base, mask, result image.Image) *image.NRGBA {
 	t.Helper()
-	compositor, err := compositeCase{assets: compositeAssets{
-		"first": pngOf(t, base), "second": pngOf(t, drawn("x")), "mask": pngOf(t, mask),
-	}}.compositor()
+	return composeCase(t, compositeCase{}, base, mask, result)
+}
+
+func composeCase(t *testing.T, c compositeCase, base, mask, result image.Image) *image.NRGBA {
+	t.Helper()
+	c.assets = compositeAssets{"first": pngOf(t, base), "second": pngOf(t, drawn("x")), "mask": pngOf(t, mask)}
+	compositor, err := c.compositor()
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -178,11 +189,41 @@ func TestMaskCompositeRules(t *testing.T) {
 			result: []string{"vgvw"},
 			want:   []string{".g.."},
 		},
-		"an opaque or half-transparent reference pixel painted white stays white": {
-			base:   []string{".rre."},
+		"content painted over with the backdrop opens through the transparent outside, its soft edge too": {
+			base:   []string{"......", ".esse.", ".srrs.", ".srrr.", "......"},
+			mask:   []string{"######", "------", "------", "------", "######"},
+			result: []string{"xxxxxx", "wwwwww", "wwvbww", "wwwbww", "xxxxxx"},
+			want:   []string{"......", ".e  e.", ".  b .", ".  b .", "......"},
+		},
+		"content painted over beside kept content opens, the kept content stays": {
+			base:   []string{"rrrr.", "rrrr.", "rrrr."},
+			mask:   []string{"#----", "#----", "#----"},
+			result: []string{"xwwww", "xbbww", "xwwww"},
+			want:   []string{"r   .", "rbb .", "r   ."},
+		},
+		"white painted over content and enclosed by the drawing stays white": {
+			base:   []string{".rrrrr.", ".rrrrr.", ".rrrrr."},
+			mask:   []string{"-------", "-------", "-------"},
+			result: []string{"wbbbbbw", "wbwvwbw", "wbbbbbw"},
+			want:   []string{".bbbbb.", ".bwvwb.", ".bbbbb."},
+		},
+		"what was white in the reference stays white and does not lead further": {
+			base:   []string{".wwr", ".vwr"},
+			mask:   []string{"----", "----"},
+			result: []string{"wwww", "wwvw"},
+			want:   []string{".www", ".wvw"},
+		},
+		"a white veil the model left alone keeps its alpha": {
+			base:   []string{".hhr."},
 			mask:   []string{"-----"},
-			result: []string{"wwwww"},
-			want:   []string{".www."},
+			result: []string{"wwwbw"},
+			want:   []string{".hhb."},
+		},
+		"content at the picture's edge opens only through a transparent part": {
+			base:   []string{".rrr", ".rrr", ".rrr"},
+			mask:   []string{"----", "----", "----"},
+			result: []string{"wbww", "wbww", "wbww"},
+			want:   []string{".bww", ".bww", ".bww"},
 		},
 		"backdrop touching only opaque kept pixels is not opened": {
 			base:   []string{"rrrr", "r..r", "rrrr"},
