@@ -84,9 +84,9 @@ GRANDFATHERED = {
     # +563 bytes: the upgrade and rollback note of #1343 (an optional message, and the text to replace with it).
     # +891 bytes: the upgrade and rollback note of #1081 (a migration, and which Catalog keys go together or must go).
     # +330 bytes: the upgrade note of #1348 (an optional text).
-    # +3724 bytes: one rollback note for v1.10.0 in place of those of its upgrade notes, which were wrong about keeping
+    # +5169 bytes: one rollback note for v1.10.0 in place of those of its upgrade notes, which were wrong about keeping
     # the data, with the read-only checks before the stop and the export of the upstream job IDs (#1357, #1358).
-    "docs/deployment.md": (176845, 1752, 39),
+    "docs/deployment.md": (178290, 1752, 39),
     # +3568 bytes: the section 本机轻量钩子 (#1232), written before this budget landed; its detail rules
     # are left to scripts/check-commit-message.py and no line of it is over LINE_CHARS.
     "dev_test.md": (157698, 3534, 38),

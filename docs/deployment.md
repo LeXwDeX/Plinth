@@ -665,19 +665,27 @@ SELECT CASE WHEN g.idempotency_key LIKE 'retry-%' THEN 'retry'
        g.status, json_extract(p.payload_json, '$.schema_version') AS catalog_revision, count(*)
 FROM execution_grants g JOIN generation_prepared_inputs p ON p.id = g.prepared_input_id
 WHERE g.status IN ('pending', 'approved', 'claimed') GROUP BY 1, 2, 3;
--- 3. 还没结束的任务：已有上游任务号的，失败后也可能自动重提，或再提交格式转换
-SELECT state, count(*) FROM generation_tasks
-WHERE state NOT IN ('SUCCEEDED', 'FAILED', 'CANCELED') GROUP BY 1;
+-- 3. 还没结束的任务：已有上游任务号的，失败后也可能自动重提，或再提交格式转换；
+--    SUCCEEDED 的行是已成功、还在补用户所选格式的任务，同样会提交付费转换
+SELECT t.state, count(*) FROM generation_tasks t
+WHERE (t.state NOT IN ('SUCCEEDED', 'FAILED', 'CANCELED') OR (t.state = 'SUCCEEDED' AND EXISTS (
+  SELECT 1 FROM json_each(t.resource_state_json) r WHERE json_extract(r.value, '$.state') = 'pending')))
+  AND NOT EXISTS (SELECT 1 FROM generation_task_tombstones d WHERE d.task_id = t.id)
+GROUP BY 1;
+-- 4. 还没处理完的自动补齐：下一轮扫描可能新建付费转换计划
+SELECT state, count(*) FROM model_delivery_auto_completions WHERE state <> 'done' GROUP BY 1;
+-- 5. 还没结束的对话轮次：重启后接着跑，可能自动提交付费步骤
+SELECT state, count(*) FROM go_chat_turns WHERE state NOT IN ('done', 'error') GROUP BY 1;
 ```
 
-- **可以停服**：第 1 条没有 `PENDING`、`RUNNING` 的行，第 3 条没有行；第 1、2 条没有 `catalog_revision` 等于当前运行版本的行。更早 revision 的行是以前升级留下的，本来就不能再批准，只记录。
-- **有行就先处理**：等计划和任务跑完；等待确认、待批准的由用户本人批准或拒绝，运维不代为决定。第 3 条不为空时停服，之后一旦回滚可能重复提交（见下）。
-- **处理后仍在的，只记录，不拦停服**：用户不想继续的加工计划（没有取消入口，拒绝后仍是等待确认）；批准后提交被拒、一直停在 `approved` 的授权。升级后再点只会失败，不会扣费；这样的计划点了继续还会占住模型，要重做就直接另建计划。
+- **可以停服**：第 1 条没有 `PENDING`、`RUNNING` 的行，第 3、4、5 条没有行；第 1、2 条没有 `catalog_revision` 等于当前运行版本的行。更早 revision 的行是以前升级留下的，本来就不能再批准，只记录。
+- **有行就先处理**：等计划、任务和对话轮次跑完；等待确认、待批准的由用户本人批准或拒绝，运维不代为决定。第 3 条的 `SUCCEEDED` 行和第 4 条的行，到 Catalog 声明的期限会自动收尾。任务成功后要等下一轮扫描（默认 5 分钟）才有自动补齐记录，所以第 3 条变空后隔一轮再把五条都查一遍；自定义 Catalog 关闭了自动补齐的，第 4 条不用查。第 3、4、5 条不为空时停服，之后一旦回滚可能重复提交（见下）。
+- **处理后仍在的，只记录，不拦停服**：用户不想继续的加工计划（没有取消入口，拒绝后仍是等待确认）；批准后提交没有成功、一直停在 `approved` 的授权；第 3 条已空、隔一轮扫描仍停在 `PENDING` 或 `RUNNING` 的计划（来源或步骤的任务已被删除，不会再推进）。升级后再点只会失败，不会扣费。等待确认的计划点了继续会占住模型，要重做就直接另建计划；已批准却暂停（如 `plan_submit_unknown`）的计划本来就占住模型，升级后既不能继续、也不能在加工面板另建，所以停服前先请用户点继续。
 
 **从 v1.10.0 回滚到 v1.9.17 或更早（#1357）。** 迁移 0122 之后，旧镜像发现数据库版本更高就拒绝打开，所以**不能保留数据回滚**。唯一做法是按 §7 恢复升级前的全量备份，同时换回升级前的自定义 Catalog（旧镜像严格解码，不认识新字段就拒绝启动；用默认 Catalog 的不用换）。上文更早各段写的保留数据回滚，只适用于两个镜像迁移版本相同的情形。
 
 - **会丢什么**：升级后新建的任务、会话、资产与批准记录都不在备份里。已经付费的上游作业照常存在，平台里没有记录，只能凭上游任务号去供应商面板找。
-- **会重复提交什么**：备份时还没结束的任务，新版可能已经提交、自动重提或做了格式转换并扣费；恢复后旧版不知道，可能再提交一次。所以停服前第 3 条查询要为空。
+- **会重复提交什么**：备份时还没结束的任务和对话轮次、还在补格式的任务、没处理完的自动补齐，新版可能已经提交、自动重提或做了格式转换并扣费；恢复后旧版不知道，可能再提交一次。所以停服前第 3、4、5 条查询要为空。
 - **回滚前先导出上游任务号**，把 `<升级时刻>` 换成 UTC 时间（如 `2026-01-31T08:00:00`），结果存到仓库外：
 
 ```sql
