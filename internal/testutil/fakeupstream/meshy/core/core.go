@@ -41,6 +41,14 @@ const (
 // https://docs.meshy.ai/en/api/errors (checked 2026-11-08).
 const TaskErrorHeader = "X-Fake-Task-Error"
 
+// ScenarioTaskFailedCharged makes the created task end FAILED and keep its
+// price in consumed_credits: a failure that reports it was charged (#1357). It
+// is chosen like a shared scenario, by the scenario header or a "fake-" key;
+// the task_error is server_error unless TaskErrorHeader names another.
+// Constructed: the errors page says a FAILED task is refunded and the v2 tasks
+// page that it reports 0 (read 2026-12-23); none that kept its price was seen.
+const ScenarioTaskFailedCharged = "task-failed-charged"
+
 // CreateAnswerHeader selects, on the create request of a v2 task-object route,
 // a thinner answer than the full task object, for a client that must read the
 // task id from whichever shape the provider answers: CreateAnswerIDOnly drops
@@ -342,6 +350,8 @@ type task struct {
 	textured bool
 	// failure is set when the task ends FAILED.
 	failure *taskError
+	// failCharged makes that FAILED task report its price as consumed.
+	failCharged bool
 	// webhookMode is the delivery mode of its webhook updates and announced the
 	// states already sent (webhook.go).
 	webhookMode string
@@ -368,6 +378,16 @@ func taskErrorOf(r *http.Request) *taskError {
 		return &taskError{Type: "server_error", Message: "An internal error occurred. Please retry."}
 	}
 	return nil
+}
+
+// failsCharged reports whether the request asks for ScenarioTaskFailedCharged.
+func failsCharged(r *http.Request) bool {
+	if value := strings.TrimSpace(r.Header.Get(fakeupstream.ScenarioHeader)); value != "" {
+		return value == ScenarioTaskFailedCharged
+	}
+	const name = fakeupstream.KeyPrefix + ScenarioTaskFailedCharged
+	key := fakeupstream.BearerKey(r)
+	return key == name || strings.HasPrefix(key, name+"-") || strings.HasPrefix(key, name+"_")
 }
 
 type engine struct {
@@ -981,8 +1001,11 @@ func (e *engine) create(kind Kind) http.HandlerFunc {
 				t.failure = &taskError{Type: "invalid_input", Code: "invalid_input", Message: "This model could not be rigged. Please check that the mesh is a single, well-formed humanoid character."}
 			}
 		}
+		t.failCharged = failsCharged(r)
 		if selected := taskErrorOf(r); selected != nil {
 			t.failure = selected
+		} else if t.failCharged && t.failure == nil {
+			t.failure = &taskError{Type: "server_error", Message: "An internal error occurred. Please retry."}
 		} else if t.scenario == fakeupstream.ScenarioTaskFailed && t.failure == nil {
 			t.failure = &taskError{Type: "invalid_input", Code: "moderation_blocked", Message: "Fake injected task failure"}
 		}
@@ -1227,7 +1250,9 @@ func (e *engine) pollBody(r *http.Request, t *task, status string) map[string]an
 		e.shapeFinished(body)
 		// statusAt answers FAILED only for a task with a failure.
 		e.setTaskError(body, t.failure)
-		body["consumed_credits"] = json.Number("0")
+		if !t.failCharged {
+			body["consumed_credits"] = json.Number("0")
+		}
 		return body
 	case StatusCanceled:
 		// The canceled task stops without output; the finding's shape (progress
@@ -1298,7 +1323,8 @@ func (e *engine) setTaskError(body map[string]any, failure *taskError) {
 // shapeCredits sets consumed_credits from the request's own options (Credits):
 // the Pricing page's price in every state that reports one (PENDING,
 // IN_PROGRESS, SUCCEEDED; the 2026-11-20 and 2026-11-23 captures show the price
-// from the first poll), 0 for a FAILED task (refunded, set by the caller) and,
+// from the first poll), 0 for a FAILED task (refunded, set by the caller) unless
+// the request asked for one that reports a charge (ScenarioTaskFailedCharged) and,
 // constructed, 0 for a CANCELED one. A type the page has no price for keeps the
 // sample's value.
 func (e *engine) shapeCredits(t *task, body map[string]any, status string) {
@@ -1306,8 +1332,7 @@ func (e *engine) shapeCredits(t *task, body map[string]any, status string) {
 	if !priced {
 		return
 	}
-	switch status {
-	case StatusCanceled, StatusFailed:
+	if status == StatusCanceled || status == StatusFailed && !t.failCharged {
 		credits = 0
 	}
 	body["consumed_credits"] = creditsNumber(credits)

@@ -20,15 +20,15 @@
 |---|---|---|---|---|---|
 | `tripo/v3` | 27 | 40 | 2 | 69 | 2026-11-25 |
 | `openai/v1` | 5 | 17 | 0 | 22 | 2026-11-25 |
-| `meshy/openapi-v1` | 25 | 30 | 1 | 56 | 2026-11-25 |
-| `meshy/openapi-v2` | 7 | 35 | 6 | 48 | 2026-11-24 |
+| `meshy/openapi-v1` | 25 | 31 | 1 | 57 | 2026-11-25 |
+| `meshy/openapi-v2` | 7 | 36 | 6 | 49 | 2026-11-24 |
 | `hyper3d/api-v2` | 10 | 20 | 5 | 35 | 2026-11-24 |
 | `openai/images-v1` | 4 | 11 | 2 | 17 | 2026-11-25 |
 | `gemini/images-v1` | 2 | 6 | 3 | 11 | 2026-10-29 |
 | `gemini/generate-content-v1beta` | 2 | 9 | 3 | 14 | 2026-12-10 |
 | `jimeng/api-v3` | 5 | 10 | 0 | 15 | 2026-12-07 |
 | `matting/api-v1` | 3 | 7 | 0 | 10 | 2026-11-23 |
-| 合计 | 90 | 185 | 22 | 297 | 2026-12-10 |
+| 合计 | 90 | 187 | 22 | 299 | 2026-12-10 |
 
 「最近一次真实调用」取该版本 `real` 条目所引样本中最新的 `captured_at_utc`；未入库的真实观测不计入。
 
@@ -1029,6 +1029,16 @@
 - 没有真实样本的原因：只有 rigging 观测到过 FAILED
 - 备注：2026-11-25 复核 task_error 类型与状态集与文档一致。
 
+#### `meshy-openapi-v1/task-failed-charged` · state-machine · constructed
+
+- 端点：`GET /text-to-image/{id}`、`GET /image-to-image/{id}`、`GET /image-to-3d/{id}`、`GET /multi-image-to-3d/{id}`、`GET /remesh/{id}`、`GET /convert/{id}`、`GET /retexture/{id}`、`GET /rigging/{id}`、`GET /animations/{id}`、`GET /uv-unwrap/{id}`、`GET /resize/{id}`、`GET /print/analyze/{id}`、`GET /print/multi-color/{id}`、`GET /text-to-motion/{id}`
+- 行为：task-failed-charged 场景（全部任务创建端点，用 X-Fake-Scenario 或 fake- 开头的密钥选择）：任务以 FAILED 结束，失败轮询的 consumed_credits 是该任务的价格，而不是 0；task_error 默认是 server_error，可用 X-Fake-Task-Error 换成其他类型。排队与运行中的轮询同样带价格，那是报价。用来验证上游自报已扣费的失败（#1357）：系统不自动重提，同类步骤等人批准。
+- 依据：https://docs.meshy.ai/en/api/errors（Errors：FAILED 任务退回积分）
+- 依据：https://docs.meshy.ai/api/v2/tasks（Tasks：consumed_credits 是退款后的实扣积分，失败任务为 0，读不到时为 null；运行中的示例已带价格；没有说明取消任务的取值）
+- 核对日期：2026-12-23
+- 没有真实样本的原因：没有观测到自报已扣费的失败任务；与官方通则相反，只用来验证防护
+- 备注：字段名与价格沿用成功任务的样本；没有标价的任务类型保留样本值。
+
 #### `meshy-openapi-v1/image-models-request` · request-validation · constructed
 
 - 端点：`POST /text-to-image`、`POST /image-to-image`
@@ -1340,6 +1350,16 @@
 - 核对日期：2026-11-25
 - 没有真实样本的原因：真实轮询只观测到 IN_PROGRESS 与 SUCCEEDED
 - 备注：2026-11-25 核对：PENDING 时间戳形状同 v1 条目，文档自相矛盾，保持不动。
+
+#### `meshy-openapi-v2/task-failed-charged` · state-machine · constructed
+
+- 端点：`GET /text-to-3d/{id}`、`GET /tasks/{id}`
+- 行为：task-failed-charged 场景（全部任务创建端点，用 X-Fake-Scenario 或 fake- 开头的密钥选择）：任务以 FAILED 结束，失败轮询的 consumed_credits 是该任务的价格，而不是 0；task_error 默认是 server_error，可用 X-Fake-Task-Error 换成其他类型。排队与运行中的轮询同样带价格，那是报价。用来验证上游自报已扣费的失败（#1357）：系统不自动重提，同类步骤等人批准。
+- 依据：https://docs.meshy.ai/en/api/errors（Errors：FAILED 任务退回积分）
+- 依据：https://docs.meshy.ai/api/v2/tasks（Tasks：consumed_credits 是退款后的实扣积分，失败任务为 0，读不到时为 null；运行中的示例已带价格；没有说明取消任务的取值）
+- 核对日期：2026-12-23
+- 没有真实样本的原因：没有观测到自报已扣费的失败任务；与官方通则相反，只用来验证防护
+- 备注：字段名与价格沿用成功任务的样本；没有标价的任务类型保留样本值。
 
 #### `meshy-openapi-v2/text-to-3d-request` · request-validation · constructed
 

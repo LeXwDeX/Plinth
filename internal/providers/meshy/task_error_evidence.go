@@ -1,6 +1,7 @@
 package meshy
 
 import (
+	"encoding/json"
 	"regexp"
 	"strings"
 
@@ -37,4 +38,15 @@ func taskErrorEvidence(response taskResponse, echoes ...string) (code, excerpt s
 		parts = append(parts, "message="+message)
 	}
 	return code, generation.UpstreamExcerpt(strings.Join(parts, " "), generation.UpstreamExcerptRunes, echoes...)
+}
+
+// reportsCharge says whether a FAILED task states that it was charged (#1357):
+// a positive consumed_credits. The tasks page defines the field as the credits
+// charged after any refund and gives 0 for a failed task, so a positive value
+// outweighs the general refund rule. A queued or running task shows its price
+// in the same field, so only a FAILED one may be asked. An absent, null or
+// unreadable value states nothing.
+func (response taskResponse) reportsCharge() bool {
+	var credits float64
+	return json.Unmarshal(response.Raw["consumed_credits"], &credits) == nil && credits > 0
 }

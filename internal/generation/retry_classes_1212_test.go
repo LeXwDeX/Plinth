@@ -10,6 +10,7 @@ import (
 	"net"
 	"net/http"
 	"net/http/httptest"
+	"slices"
 	"strings"
 	"sync/atomic"
 	"testing"
@@ -186,24 +187,14 @@ func TestMattingCreateWithUnknownOutcomeIsNotResent(t *testing.T) {
 }
 
 // #1212: Meshy refunds a task that ended with task_error.type timeout and says
-// to create it again, on every endpoint: a picture step does so as a 3D one does.
-func TestMeshyPictureTaskTimeoutIsResentOnce(t *testing.T) {
-	upstream, baseURL := newRetryUpstream(t, meshyv2.Version(), "/text-to-image")
-	upstream.header = func(create int32, request *http.Request) {
+// to create it again: a generation that declares the class does so once.
+func TestMeshyTaskTimeoutIsResentOnce(t *testing.T) {
+	h, upstream := meshyHarness(t, "/text-to-3d", func(create int32, request *http.Request) {
 		if create == 1 {
 			request.Header.Set(core.TaskErrorHeader, "timeout")
 		}
-	}
-	connection := defaultConnection(t, "meshy.v2")
-	adapter, err := meshy.New(meshy.Config{
-		BaseURL: strings.TrimSuffix(baseURL, "/openapi/v2"), APIKey: "meshy-key", HTTPClient: &http.Client{Transport: upstream},
-		ErrorMapping: connection.ErrorMapping, StatusMapping: connection.StatusMapping, AllowHTTPAssets: true,
 	})
-	if err != nil {
-		t.Fatal(err)
-	}
-	h := newHarness(t, adapter, nil)
-	id := h.submitRetryTask(t, generation.TextToImage, "meshy/nano-banana-2/text-to-image", `{"prompt":"a fox"}`)
+	id := h.submitRetryTask(t, generation.TextTo3D, "meshy/meshy-7.1/text-to-3d", `{"prompt":"a fox"}`)
 	for range 12 {
 		h.reconcile(t)
 	}
@@ -211,6 +202,50 @@ func TestMeshyPictureTaskTimeoutIsResentOnce(t *testing.T) {
 	if upstream.creates.Load() != 2 || countEvents(events, "attempt.retry_scheduled") != 1 {
 		t.Fatalf("creates = %d events = %v", upstream.creates.Load(), eventTypes(events))
 	}
+}
+
+// meshyHarness runs the real Meshy Adapter against the fake; create is the
+// route whose task creations are counted, and header sees each of them.
+func meshyHarness(t *testing.T, create string, header func(int32, *http.Request)) (*harness, *retryUpstream) {
+	t.Helper()
+	upstream, baseURL := newRetryUpstream(t, meshyv2.Version(), create)
+	upstream.header = header
+	port := &lateProvider{}
+	h := newHarness(t, port, nil)
+	connection := defaultConnection(t, "meshy.v2")
+	adapter, err := meshy.New(meshy.Config{
+		BaseURL: strings.TrimSuffix(baseURL, "/openapi/v2"), APIKey: "meshy-key", HTTPClient: &http.Client{Transport: upstream},
+		InputAssets: h.inputs, ErrorMapping: connection.ErrorMapping, StatusMapping: connection.StatusMapping, AllowHTTPAssets: true,
+	})
+	if err != nil {
+		t.Fatal(err)
+	}
+	port.ProviderPort = inlineModels{adapter}
+	return h, upstream
+}
+
+// inlineModels delivers the model files of a finished job as this package's
+// valid local fixtures and leaves its pictures out: a processing step only
+// needs the job of its source, not the fake's download host. The harness itself
+// adds a file the Offering requires a fidelity of (a rig's skeleton).
+type inlineModels struct{ generation.ProviderPort }
+
+func (p inlineModels) Observe(ctx context.Context, request generation.ObserveRequest) (generation.Observation, error) {
+	observation, err := p.ProviderPort.Observe(ctx, request)
+	var models []generation.ArtifactClaim
+	for _, claim := range observation.Artifacts {
+		faithful := slices.ContainsFunc(request.Offering.Outputs, func(output generation.AssetRequirement) bool {
+			return output.Variant == claim.Variant && output.Fidelity != ""
+		})
+		if err != nil || faithful || strings.HasPrefix(claim.MediaType, "image/") {
+			continue
+		}
+		claim.Locator = ""
+		claim.Inline, claim.MediaType, err = fixtureModelPayload(claim.Variant, claim.MediaType)
+		models = append(models, claim)
+	}
+	observation.Artifacts = models
+	return observation, err
 }
 
 func tripoTask(t *testing.T, create string, capability generation.Capability, offering generation.OfferingID,

@@ -71,7 +71,9 @@
 //
 //   - consumed_credits follows the request from the Pricing page (core/
 //     credits.go), from the first poll on; the prices real captures showed are
-//     asserted and the cells the page leaves open are named in core.Credits.
+//     asserted and the cells the page leaves open are named in core.Credits. A
+//     FAILED task reports 0; task-failed-charged keeps the price (#1357,
+//     constructed: no failed task that was charged has been seen).
 //
 //   - core/webhook.go is the sender of the account-level webhook of the
 //     Webhooks page: whole task object, progress 50/100/0, the official headers,

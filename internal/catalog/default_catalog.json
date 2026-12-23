@@ -1,7 +1,7 @@
 {
   "version": 1,
   "application": {
-    "revision": "2026-12-23.971.1",
+    "revision": "2026-12-23.1357.1",
     "terminology": {
       "user_facing": [
         {
@@ -25004,7 +25004,6 @@
         "retryable": [
           "rate_limited",
           "upstream_unavailable",
-          "timed_out",
           "transport"
         ]
       },
@@ -25229,7 +25228,6 @@
         "retryable": [
           "rate_limited",
           "upstream_unavailable",
-          "timed_out",
           "transport"
         ]
       },
@@ -25459,7 +25457,6 @@
         "retryable": [
           "rate_limited",
           "upstream_unavailable",
-          "timed_out",
           "transport"
         ]
       },
@@ -25692,7 +25689,6 @@
         "retryable": [
           "rate_limited",
           "upstream_unavailable",
-          "timed_out",
           "transport"
         ]
       },
@@ -36712,7 +36708,6 @@
         "retryable": [
           "rate_limited",
           "upstream_unavailable",
-          "timed_out",
           "transport"
         ]
       },
@@ -37325,7 +37320,6 @@
         "retryable": [
           "rate_limited",
           "upstream_unavailable",
-          "timed_out",
           "transport"
         ]
       },
@@ -37669,7 +37663,6 @@
         "retryable": [
           "rate_limited",
           "upstream_unavailable",
-          "timed_out",
           "transport"
         ]
       },
@@ -37927,7 +37920,6 @@
         "retryable": [
           "rate_limited",
           "upstream_unavailable",
-          "timed_out",
           "transport"
         ]
       },
