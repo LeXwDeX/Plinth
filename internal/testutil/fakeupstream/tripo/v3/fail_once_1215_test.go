@@ -1,6 +1,7 @@
 package tripov3
 
 import (
+	"net/http"
 	"testing"
 
 	"github.com/LeXwDeX/Plinth/internal/testutil/fakeupstream"
@@ -34,6 +35,26 @@ func TestTaskFailedOnceFailsOnlyTheFirstTaskOfARequest(t *testing.T) {
 		status, code := run(step.prompt, step.key, step.headers...)
 		if status != step.status || (status == statusFailed) != (code == float64(1001)) {
 			t.Fatalf("%s: status = %s, error_code = %v, want %s", step.name, status, code, step.status)
+		}
+	}
+}
+
+// #1215: a create the concurrency limit refused made no task, so it does not use
+// up the one failure: the same request still fails first once it is admitted.
+func TestTaskFailedOnceIgnoresARefusedCreate(t *testing.T) {
+	f := newFixture(t, fakeupstream.Config{AccountConcurrencyLimit: 1})
+	const path = "/generation/text-to-model"
+	header := []string{fakeupstream.ScenarioHeader, scenarioTaskFailedOnce}
+	body := generationBody(path, modelH31, map[string]any{"prompt": "a chair"})
+	blocking := f.create(path, generationBody(path, modelH31, map[string]any{"prompt": "a table"}), key)
+	if status, _, _ := f.do(http.MethodPost, path, key, body, header...); status != http.StatusTooManyRequests {
+		t.Fatalf("status = %d, want 429 while the pool is full", status)
+	}
+	f.finish(blocking, key)
+	for _, want := range []string{statusFailed, statusSuccess} {
+		seen, _ := f.finish(f.create(path, body, key, header...), key)
+		if got := seen[len(seen)-1]; got != want {
+			t.Fatalf("status = %s, want %s", got, want)
 		}
 	}
 }

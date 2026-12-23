@@ -52,7 +52,13 @@ func nativeProcessingSourceMismatch(o generation.Offering) error {
 	return inputRefusal(o, schema.InputRefusalMismatch, schema.InputRefusalValues{},
 		"Tripo 原生处理来源与冻结输入不一致")
 }
+
+// nativeOfferingDigest binds a checkpoint to the Offering it was written for.
+// The resend budget (#1215) says nothing about the job, and a version from
+// before it drops the field when it reads the snapshot: counting it would lose
+// a paid job in progress on a rollback.
 func nativeOfferingDigest(offering generation.Offering) string {
+	offering.FailedJobRetry = nil
 	raw, _ := json.Marshal(offering)
 	return uploadedDigest(raw)
 }

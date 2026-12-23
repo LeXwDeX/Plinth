@@ -523,7 +523,7 @@ func (a *Adapter) applyConversionChild(
 	default:
 		item.Locator = ""
 		item.RemoteID = ""
-		retry := a.failedTaskRetry()
+		retry := a.errorMapping.TaskRetry()
 		if !a.taskErrorCodeRetryable(errorCode) || item.RetryAttempts >= retry.PrivateMaxRetries {
 			// 确定性失败（重发不会成功）或声明的次数已用完：终结该格式。
 			item.Status = conversionItemFailed

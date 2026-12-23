@@ -57,8 +57,17 @@ func TestFailedTaskRetryDeclarations(t *testing.T) {
 	if offering, _ := product.Get("tripo/tripo-v3.1-full/text-to-3d"); offering.FailedJobRetry != nil {
 		t.Fatalf("a budget of zero froze %+v", offering.FailedJobRetry)
 	}
+	// A custom Catalog from before the declaration still loads, and sends no
+	// public job again.
+	missing := defaultCatalogDocument(t)
+	delete(tripoMapping(missing), "failed_task_retry")
+	if product, err = loadDocument(t, missing); err != nil {
+		t.Fatal(err)
+	}
+	if offering, _ := product.Get("tripo/tripo-v3.1-full/text-to-3d"); offering.FailedJobRetry != nil {
+		t.Fatalf("a Catalog without the declaration froze %+v", offering.FailedJobRetry)
+	}
 	for name, change := range map[string]func(mapping map[string]any){
-		"missing":          func(mapping map[string]any) { delete(mapping, "failed_task_retry") },
 		"without a code":   func(mapping map[string]any) { delete(mapping, "task_error_code_map") },
 		"negative":         func(mapping map[string]any) { mapping["failed_task_retry"].(map[string]any)["max_retries"] = -1 },
 		"over the ceiling": func(mapping map[string]any) { mapping["failed_task_retry"].(map[string]any)["private_max_retries"] = 6 },

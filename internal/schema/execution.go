@@ -70,8 +70,8 @@ type ErrorMapping struct {
 	// FailedTaskRetry is the one budget (#1215) of sending again a task the
 	// upstream accepted and then reported failed with a TaskErrorCodeMap code
 	// declared retryable. The kernel reads it for a public Task, the Adapter
-	// for the private child jobs of a Task. Required once such a code is
-	// declared.
+	// for the private child jobs of a Task. Absent in a Catalog from before it:
+	// see TaskRetry.
 	FailedTaskRetry *FailedTaskRetry      `json:"failed_task_retry,omitempty"`
 	MessageMatchers []ErrorMessageMatcher `json:"message_matchers,omitempty"`
 	ErrorFields     ErrorFieldPaths       `json:"error_fields,omitempty"`

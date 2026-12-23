@@ -31,6 +31,7 @@ func failedJobTask(t *testing.T, scenario func(create int32) string, policy func
 	adapter, err := tripo.New(tripo.Config{
 		BaseURL: baseURL, APIKey: "tripo-key", HTTPClient: &http.Client{Transport: upstream},
 		ErrorMapping: connection.ErrorMapping, StatusMapping: connection.StatusMapping, AllowHTTPAssets: true,
+		RetrySubmitServerError: true, // only a 503 with Retry-After reads it
 	})
 	if err != nil {
 		t.Fatal(err)
@@ -242,5 +243,29 @@ func TestFailedJobBudgetSurvivesOtherRetriesAndARestart(t *testing.T) {
 	}
 	if task.SystemRetry == nil || task.SystemRetry.Attempt != 3 || task.SystemRetry.LastFailure.Class != generation.FailureTransport {
 		t.Fatalf("system retry = %+v", task.SystemRetry)
+	}
+}
+
+// #1215: a resend of the failed job does not use up max_attempts where a
+// declared submit refusal (503 with Retry-After) is judged either: with one
+// class retry left it is sent again, not ended as an unknown submission.
+func TestDeclaredSubmitRefusalAfterAFailedJobKeepsItsRetry(t *testing.T) {
+	h, upstream, id := failedJobTask(t, always("task-failed"), func(offering *generation.Offering) { offering.Retry.MaxAttempts = 2 })
+	refusals := 0
+	upstream.answer = func(w http.ResponseWriter, r *http.Request) bool {
+		if r.Method != http.MethodPost || upstream.creates.Load() != 2 {
+			return false
+		}
+		refusals++
+		w.Header().Set("Retry-After", "1")
+		w.WriteHeader(http.StatusServiceUnavailable)
+		return true
+	}
+	h.runUntilTerminal(t, "owner-a", id)
+	task := h.failedJobTaskNow(t, id)
+	attempts := storedAttempts(t, h, id)
+	if refusals != 1 || upstream.creates.Load() != 3 || len(attempts) != 3 || attempts[1].retry != string(generation.SystemRetryAttempt) ||
+		task.Failure.Class != generation.FailureUpstreamUnavailable || task.Failure.Ambiguous {
+		t.Fatalf("refusals = %d creates = %d failure = %+v attempts = %+v", refusals, upstream.creates.Load(), task.Failure, attempts)
 	}
 }

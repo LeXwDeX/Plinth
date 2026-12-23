@@ -990,10 +990,11 @@ func (h *handler) create(k kind) http.HandlerFunc {
 				}
 			}
 		}
+		failedOnce := "" // the task-failed-once record this request made
 		if requestedScenario(r, scenarioTaskFailedOnce) {
 			t.scenario = fakeupstream.ScenarioNone
-			if h.failsOnce(k.Path, body) {
-				t.scenario = fakeupstream.ScenarioTaskFailed
+			if key := failOnceKey(k.Path, body); h.failsOnce(key) {
+				t.scenario, failedOnce = fakeupstream.ScenarioTaskFailed, key
 			}
 		}
 		if t.scenario == fakeupstream.ScenarioTaskFailed && t.failCode == 0 {
@@ -1026,6 +1027,7 @@ func (h *handler) create(k kind) http.HandlerFunc {
 		// categories keep their own, unaffected pool (checked 2026-11-23).
 		category := concurrencyCategory(t)
 		if limit := h.concurrencyLimit(category); limit > 0 && h.inflightLocked(category) >= limit {
+			delete(h.failedOnce, failedOnce) // no task was made, so none failed
 			h.mu.Unlock()
 			h.render(w, r, fakeupstream.ScenarioConcurrencyLimit)
 			return

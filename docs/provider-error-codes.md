@@ -51,7 +51,7 @@
 - **Tripo `task_error_code_map["1000"/"1001"].retryable: true` 与 `failed_task_retry`**（`default_catalog.json:1316-1326`，#1215）：前者说哪些码是瞬时失败，后者说重提几次、等多久，公开任务与格式转换子作业读同一份声明。
   - 公开任务：状态词在 `statuses`（只有 `failed`）、码可重试、任务没有自报正的 `credits_consumed` 时，系统在同一个 Task 内新建一个 Attempt 重提，最多 `max_retries`（1）次。`Failure.Retryable` 仍为假，第二次失败后交回用户一步重试，卡片写明可能再次计费。
   - 格式转换子作业：同一个 Attempt 内重提，最多 `private_max_retries`（5）次。退避两者相同，1 秒起翻倍、封顶 32 秒。
-  - 两个次数设为 0 即关闭；次数随 Offering 冻结进任务，改声明只影响之后提交的公开任务。
+  - 两个次数设为 0 即关闭；没有 `failed_task_retry` 的自定义 Catalog 保持旧行为（公开任务 0 次、子作业 5 次）；次数随 Offering 冻结进任务，改声明只影响之后提交的公开任务。
 - **Tripo `upstream_code_map["1000"/"1001"].retryable: true`**（`default_catalog.json:1327-1334`）在任务创建上永远到不了：创建请求的 500 先在 `client.go:424` 变成 `submission_unknown`；这条声明只在轮询、上传等非创建调用上生效。
 - **Tripo 408/504**（#1212 对齐）：HTTP 层归 `timed_out`、可重试（`adapter.go:673-674`），25 个 Offering 现已列出该类别，上传超时由系统重传，付费创建仍只发一次。
 - **Tripo `banned`、`expired`**（#1212 保持现状）：状态规则只有 `phase: failed`，没有 class，归 `rejected`、不可重试；带 `error_code` `1000`/`1001` 时按任务级码表归类。官方没有单独写这两种状态的计费，所以不放开。

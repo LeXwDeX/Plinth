@@ -18,11 +18,17 @@ func (m *Module) systemRetry(task Task, attempt *Attempt, failure *Failure) (Sys
 		backoff := RetryPolicy{InitialBackoff: policy.InitialBackoff, MaxBackoff: policy.MaxBackoff}
 		return SystemRetryFailedJob, m.taskRetryDelay(backoff, attempt.FailedJobRetries, failure.RetryAfter)
 	}
-	// 被限流排队的尝试与失败作业的重提不计入 max_attempts：有效序号扣除两者。
-	if failure.Retryable && task.Offering.Retry.Allows(failure.Class, attempt.Ordinal+1-attempt.RateLimitQueued-attempt.FailedJobRetries) {
+	if failure.Retryable && retryAllowed(task, attempt, failure) {
 		return SystemRetryAttempt, m.taskRetryDelay(task.Offering.Retry, attempt.Ordinal, failure.RetryAfter)
 	}
 	return "", 0
+}
+
+// retryAllowed reports whether Offering.Retry still has a run left after attempt
+// for the class of failure.
+// 被限流排队的尝试与失败作业的重提不计入 max_attempts：有效序号扣除两者。
+func retryAllowed(task Task, attempt *Attempt, failure *Failure) bool {
+	return task.Offering.Retry.Allows(failure.Class, attempt.Ordinal+1-attempt.RateLimitQueued-attempt.FailedJobRetries)
 }
 
 // logSystemRetry records a failed Attempt the Task goes on from. The upstream

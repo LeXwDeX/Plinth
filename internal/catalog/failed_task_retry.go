@@ -8,24 +8,20 @@ import (
 )
 
 // validateFailedTaskRetry checks a connection's error_mapping.failed_task_retry
-// (#1215). A task-level code declared retryable needs the budget, or the
-// declaration would promise a retry nothing bounds; the budget needs such a
-// code, or it would do nothing.
+// (#1215). It may be absent: a Catalog from before it keeps its old behavior
+// (schemacontract.ErrorMapping.TaskRetry). A budget needs a task-level code
+// declared retryable, or it would do nothing.
 func validateFailedTaskRetry(connection ProviderConnectionSchema) error {
 	mapping := connection.ErrorMapping
-	if mapping == nil {
+	if mapping == nil || mapping.FailedTaskRetry == nil {
 		return nil
 	}
-	retryable := false
+	policy, retryable := mapping.FailedTaskRetry, false
 	for _, rule := range mapping.TaskErrorCodeMap {
 		retryable = retryable || rule.Retryable
 	}
-	policy := mapping.FailedTaskRetry
-	if retryable != (policy != nil) {
-		return fmt.Errorf("连接 %q 的 error_mapping.failed_task_retry 须与 task_error_code_map 里可重试的码同时声明", connection.ID)
-	}
-	if policy == nil {
-		return nil
+	if !retryable {
+		return fmt.Errorf("连接 %q 的 error_mapping.failed_task_retry 需要 task_error_code_map 里有可重试的码", connection.ID)
 	}
 	for name, value := range map[string]int{"max_retries": policy.MaxRetries, "private_max_retries": policy.PrivateMaxRetries} {
 		if value < 0 || value > schemacontract.MaxFailedTaskRetries {
@@ -54,11 +50,10 @@ func failedJobRetry(connections []ProviderConnectionSchema, adapterKey string) *
 		if connection.AdapterKey != adapterKey {
 			continue
 		}
-		if connection.ErrorMapping == nil || connection.ErrorMapping.FailedTaskRetry == nil ||
-			connection.ErrorMapping.FailedTaskRetry.MaxRetries <= 0 {
+		policy := connection.ErrorMapping.TaskRetry()
+		if policy.MaxRetries <= 0 {
 			return nil
 		}
-		policy := connection.ErrorMapping.FailedTaskRetry
 		return &schemacontract.FailedJobRetryPolicy{
 			MaxRetries:     policy.MaxRetries,
 			InitialBackoff: time.Duration(policy.InitialBackoffSeconds) * time.Second,

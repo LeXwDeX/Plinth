@@ -52,6 +52,20 @@ type FailedTaskRetry struct {
 	MaxBackoffSeconds     int `json:"max_backoff_seconds"`
 }
 
+// TaskRetry is the budget in force. A Catalog written before failed_task_retry
+// existed keeps what it had: a public Task is never sent again, a private child
+// up to 5 times after 1, 2, 4… seconds. So an upgrade spends nothing new
+// that the Catalog did not declare.
+func (m *ErrorMapping) TaskRetry() FailedTaskRetry {
+	if m == nil {
+		return FailedTaskRetry{}
+	}
+	if m.FailedTaskRetry == nil {
+		return FailedTaskRetry{PrivateMaxRetries: MaxFailedTaskRetries, InitialBackoffSeconds: 1, MaxBackoffSeconds: 32}
+	}
+	return *m.FailedTaskRetry
+}
+
 // Backoff is the wait before the retry-th (1-based) resend.
 func (p FailedTaskRetry) Backoff(retry int) time.Duration {
 	wait, limit := time.Duration(p.InitialBackoffSeconds)*time.Second, time.Duration(p.MaxBackoffSeconds)*time.Second

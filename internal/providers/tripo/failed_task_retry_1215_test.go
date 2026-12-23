@@ -2,7 +2,12 @@ package tripo_test
 
 import (
 	"context"
+	"net/http"
+	"net/http/httptest"
+	"slices"
+	"sync/atomic"
 	"testing"
+	"time"
 
 	"github.com/LeXwDeX/Plinth/internal/generation"
 	"github.com/LeXwDeX/Plinth/internal/providers/tripo"
@@ -84,5 +89,100 @@ func TestConvertChildFollowsTheDeclaredPrivateBudget(t *testing.T) {
 		if status, _ := conversionStatus(t, request.Opaque, "GLTF"); status != "failed" || sent != budget+1 {
 			t.Fatalf("budget %d: GLTF = %s after %d children, want failed after %d", budget, status, sent, budget+1)
 		}
+	}
+}
+
+// #1215: once a format conversion was sent from a base, a base that then reads
+// failed with a transient code is not sent again: its paid children would be
+// bought twice. Before any conversion it is.
+func TestBaseWithDispatchedConversionsIsNotSentAgain(t *testing.T) {
+	for _, converted := range []bool{false, true} {
+		var failed atomic.Bool
+		upstream := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+			data := map[string]any{"task_id": "base", "status": "success", "progress": 100,
+				"output": map[string]any{"model_url": "http://" + r.Host + "/base.glb"}}
+			switch {
+			case r.Method == http.MethodPost:
+				data = map[string]any{"task_id": "child"}
+			case failed.Load():
+				data = map[string]any{"task_id": "base", "status": "failed", "progress": 100, "output": map[string]any{}, "error_code": 1001}
+			}
+			writeJSON(w, map[string]any{"code": 0, "data": data})
+		}))
+		t.Cleanup(upstream.Close)
+		adapter, permit, request := newAdapter(t, upstream), &conversionPermit{}, fullFormatRequest(t)
+		ctx := generation.WithDispatchCheckpointer(context.Background(), permit)
+		if converted {
+			observation, err := adapter.Observe(ctx, request)
+			if err != nil {
+				t.Fatal(err)
+			}
+			permit.settle(t, observation)
+			request.Opaque = observation.Opaque
+			if status, _ := conversionStatus(t, request.Opaque, "GLTF"); status != "submitted" {
+				t.Fatalf("GLTF = %q, want it sent", status)
+			}
+		}
+		failed.Store(true)
+		observation, err := adapter.Observe(ctx, request)
+		if err != nil {
+			t.Fatal(err)
+		}
+		if observation.Failure == nil || observation.Failure.UpstreamCode != "1001" || observation.Failure.JobResendable == converted {
+			t.Fatalf("converted %v: failure = %#v", converted, observation.Failure)
+		}
+	}
+}
+
+// #1215: a custom Catalog from before failed_task_retry keeps what it had: the
+// public job is never sent again, a failed convert child still 5 times.
+func TestCatalogWithoutTheRetryDeclarationKeepsTheOldBehavior(t *testing.T) {
+	upstream := newExportFixture(t)
+	upstream.set(func(f *exportFixture) {
+		f.failFormats["GLTF"] = true
+		f.runningPolls = 0
+	})
+	errorMapping, statusMapping := declaredTripoMappings(t)
+	mapping := *errorMapping
+	mapping.FailedTaskRetry = nil
+	adapter, err := tripo.New(tripo.Config{BaseURL: upstream.server.URL, APIKey: "tripo-key", HTTPClient: upstream.server.Client(),
+		AllowHTTPAssets: true, ErrorMapping: &mapping, StatusMapping: statusMapping})
+	if err != nil {
+		t.Fatal(err)
+	}
+	permit, request := &conversionPermit{}, fullFormatRequest(t)
+	ctx := generation.WithDispatchCheckpointer(context.Background(), permit)
+	var waits []time.Duration
+	var observation generation.Observation
+	for range 60 {
+		if observation, err = adapter.Observe(ctx, request); err != nil {
+			t.Fatal(err)
+		}
+		permit.settle(t, observation)
+		request.Opaque = observation.Opaque
+		if observation.Phase != generation.UpstreamRunning {
+			break
+		}
+		if status, _ := conversionStatus(t, request.Opaque, "GLTF"); status == "retry_pending" {
+			waits = append(waits, observation.PollAfter)
+		}
+	}
+	posts, _, _ := upstream.snapshot()
+	want := []time.Duration{time.Second, 2 * time.Second, 4 * time.Second, 8 * time.Second, 16 * time.Second}
+	if observation.Phase != generation.UpstreamFailed || observation.Failure.JobResendable || len(posts) != 6 || !slices.Equal(waits, want) {
+		t.Fatalf("phase = %s failure = %+v children = %v waits = %v", observation.Phase, observation.Failure, posts, waits)
+	}
+
+	failing := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, _ *http.Request) {
+		writeJSON(w, map[string]any{"code": 0, "data": map[string]any{"task_id": "base", "status": "failed", "error_code": 1001}})
+	}))
+	t.Cleanup(failing.Close)
+	adapter, err = tripo.New(tripo.Config{BaseURL: failing.URL, APIKey: "tripo-key", HTTPClient: failing.Client(),
+		AllowHTTPAssets: true, ErrorMapping: &mapping, StatusMapping: statusMapping})
+	if err != nil {
+		t.Fatal(err)
+	}
+	if observation, err = adapter.Observe(ctx, fullFormatRequest(t)); err != nil || observation.Failure == nil || observation.Failure.JobResendable {
+		t.Fatalf("observation = %+v err = %v, want a failure that is not sent again", observation, err)
 	}
 }
