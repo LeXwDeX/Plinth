@@ -101,7 +101,7 @@ Provider 连接可以声明私有运行配置 `result_refetch: {mode: "observe",
 
 ### Meshy（B9–B19，本批次部分实现）
 
-- **B9 / B14 `timeout`/`service_unavailable`/`server_error` 自动重排**：官方 Errors：“Create the task again”。`meshy/{meshy-7,meshy-7.1,meshy-t2.5}/{text-to-3d,image-to-3d}`、`meshy-7.1-multiview`、`meshy/processing/convert` 的 `retry.retryable` 补 `timed_out`；`service_unavailable`/`server_error` 已映射 `upstream_unavailable`。已实现（`internal/catalog/result_refetch_schema_test.go` 与 Catalog 回归）。
+- **B9 / B14 `timeout`/`service_unavailable`/`server_error` 自动重排**：官方 Errors：“Create the task again”。`meshy/{meshy-7,meshy-7.1,meshy-t2.5}/{text-to-3d,image-to-3d}`、`meshy-7.1-multiview`、`meshy/processing/convert` 的 `retry.retryable` 补 `timed_out`；`service_unavailable`/`server_error` 已映射 `upstream_unavailable`。#1212 起其余 8 个会自动重试的 Meshy Offering 也列出 `timed_out`；各家类别与依据见 `docs/provider-error-codes.md`。已实现（`internal/catalog/result_refetch_schema_test.go` 与 Catalog 回归）。
 - **B10（H1）preview 不再发送 refine 专用字段**：`meshy/{meshy-7,meshy-7.1}/text-to-3d` 的 `enable_pbr`、`texture_prompt`、`texture_image_url` 补 `omit_when: mode != refine`（照 T2.5）。已实现（Catalog + 线上样本 `internal/providers/meshy/testdata/meshy-text-to-3d.candidate.json` 的请求体随官方 wire 更新，响应体保持捕获原样）。
 - **B11（H2）refine 不发送 `ai_model`**：`projectInput` 不再注入被 Offering 投影省略的模型字段（`ai_model` 在这两个 Offering 声明为 `omit_when: mode == refine`），由上游沿用 preview 的模型。已实现。
 - **B12（M1）Rigging 上限 380000**：官方 Rigging 写明 “at most 380,000 triangles”；Catalog `source_model_limit.max_triangles`、fake `MaxRigFaces` 与文档同步为 380000。已实现（fake 的 `core.MaxRigFaces` 就是 380000；#1063 于 2026-12-09 按 v1 Rigging 页与 v2 OpenAPI 原件复核，两处都写 at most 380,000 triangles（超过答 400：v1 页对两种来源都写，OpenAPI 原件只在 `model_url` 写，`input_task_id` 的 400 见 v2 Rigging 页），fake 与 Catalog 一致，不再有 320000）。

@@ -57,6 +57,10 @@ var constructedItems = []ConstructedItem{
 		Behavior:  "a 5xx answers text/plain \"Internal Server Error\" (Starlette's default for an unhandled exception); rate-limit 429 stays JSON {\"detail\":\"Too Many Requests\"} with Retry-After",
 		Basis:     "Starlette's default error response; no 5xx or 429 was observed from the service or its proxy",
 		SettledBy: "not reachable on purpose; stays constructed unless an incident log shows one"},
+	{ID: "1213-no-idempotency", Endpoints: []string{pathJobs},
+		Behavior:  "every accepted POST /jobs is a new batch, also for an equal body and X-Request-ID; lost-response and accepted-502 create the batch and then drop the connection or answer 502",
+		Basis:     "the conservative reading: nothing the project holds (captures, the enums and bounds read from the service) shows an idempotency key or a duplicate check, no OpenAPI snapshot is committed, and a repeated create was never sent",
+		SettledBy: "reading the create route of the service source, or one repeated create against it"},
 }
 
 // Constructed returns every behavior of the fake that no real exchange backs.

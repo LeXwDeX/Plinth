@@ -338,6 +338,15 @@ func (h *handler) create(w http.ResponseWriter, r *http.Request) {
 		fakeupstream.AbortConnection(w) // the batch exists; the response is lost
 		return
 	}
+	if b.scenario == fakeupstream.ScenarioAcceptedServerError {
+		// The batch exists and will run; a gateway in front of the service
+		// answers for it (constructed, #1213). Sending the create again would
+		// make a second batch.
+		w.Header().Set("Content-Type", "text/plain; charset=utf-8")
+		w.WriteHeader(http.StatusBadGateway)
+		_, _ = w.Write([]byte("Bad Gateway"))
+		return
+	}
 	writeJSON(w, http.StatusOK, h.envelope(h.ready, b, "READY", "READY"))
 }
 
