@@ -12,6 +12,7 @@ import (
 	"strings"
 	"testing"
 
+	"github.com/LeXwDeX/Plinth/internal/imageinspect"
 	"github.com/LeXwDeX/Plinth/internal/testutil/fakeupstream"
 	"github.com/LeXwDeX/Plinth/internal/testutil/fakeupstream/testkit"
 )
@@ -603,6 +604,80 @@ func TestTransparentBackgroundAnswersAnRGBAPNG(t *testing.T) {
 			if status != http.StatusBadRequest || !strings.Contains(message, tc[2]) {
 				t.Errorf("edit %v %v: %d %v", edit, tc, status, body)
 			}
+		}
+	}
+}
+
+// #1369: the background of a real TRANSPARENT answer is not exactly clear. Of
+// the eight real pictures of 2026-12-23 the corners had alpha 0 to 5 at 1K and
+// 0 to 1 at 4K, and 0.1 % to 0.2 % of the pixels had alpha 1 to 5; the rest of
+// the background is 0. Every check that reads transparency still says cut out.
+func TestTransparentBackgroundIsAlmostClear(t *testing.T) {
+	f := newFixture(t)
+	reference, err := fakeupstream.Picture(fakeupstream.PictureSpec{Format: "png", Width: 256, Height: 256, Prompt: "a red knight on a grey background"})
+	if err != nil {
+		t.Fatal(err)
+	}
+	for _, tc := range []struct {
+		size   string
+		edit   bool
+		corner uint8
+	}{{"1K", false, 5}, {"1K", true, 5}, {"4K", true, 1}} {
+		name := fmt.Sprintf("%s edit %v", tc.size, tc.edit)
+		body := textBody("only the helmet of the knight", map[string]any{"aspectRatio": "1:1", "imageSize": tc.size, "background": "TRANSPARENT"})
+		if tc.edit {
+			content := body["contents"].([]any)[0].(map[string]any)
+			content["parts"] = append(content["parts"].([]any), inline(base64.StdEncoding.EncodeToString(reference.Data)))
+		}
+		answer := func() []byte {
+			status, _, answered := generate(f, body)
+			if status != http.StatusOK {
+				t.Fatalf("%s: %d %v", name, status, answered)
+			}
+			_, data := picture(t, answered)
+			return data
+		}
+		data := answer()
+		if !bytes.Equal(data, answer()) {
+			t.Errorf("%s: the same request answered other bytes", name)
+		}
+		decoded, _, err := image.Decode(bytes.NewReader(data))
+		if err != nil {
+			t.Fatal(err)
+		}
+		pixels, ok := decoded.(*image.NRGBA)
+		if !ok {
+			t.Fatalf("%s: decoded as %T", name, decoded)
+		}
+		var counts [256]int
+		for index := 3; index < len(pixels.Pix); index += 4 {
+			counts[pixels.Pix[index]]++
+		}
+		total, faint := len(pixels.Pix)/4, 0
+		for alpha := 1; alpha <= 5; alpha++ {
+			if counts[alpha] == 0 {
+				t.Errorf("%s: no pixel has alpha %d", name, alpha)
+			}
+			faint += counts[alpha]
+		}
+		if share := float64(faint) / float64(total); share < 0.0005 || share > 0.002 {
+			t.Errorf("%s: %.3f%% of the pixels have alpha 1 to 5, want about 0.1%%", name, 100*share)
+		}
+		if share := float64(counts[0]) / float64(total); share < 0.5 {
+			t.Errorf("%s: only %.1f%% of the pixels are clear", name, 100*share)
+		}
+		last := pixels.Bounds().Dx() - 1
+		low, high := uint8(255), uint8(0)
+		for _, corner := range [][2]int{{0, 0}, {last, 0}, {0, last}, {last, last}} {
+			alpha := pixels.NRGBAAt(corner[0], corner[1]).A
+			low, high = min(low, alpha), max(high, alpha)
+		}
+		if low != 0 || high != tc.corner {
+			t.Errorf("%s: the corners have alpha %d to %d, want 0 to %d", name, low, high, tc.corner)
+		}
+		report, err := imageinspect.Inspect(data, imageinspect.Limits{})
+		if err != nil || !report.HasAlpha || report.TouchesEdge || report.ComponentCount != 1 || report.TransparentRatio < 0.5 {
+			t.Errorf("%s: inspected as %+v %v", name, report, err)
 		}
 	}
 }

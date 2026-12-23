@@ -75,3 +75,22 @@ func TestFakeUpstreamPictureStillPassesThe3DInputChecklist(t *testing.T) {
 		}
 	}
 }
+
+// #1369: the background of a real Gemini cut-out is almost, not exactly, clear.
+// The tool still reads it as transparent when the person asked for that.
+func TestNearClearCutOutPassesTheTransparencyCheck(t *testing.T) {
+	brief := briefOf(t, map[string]any{"image_use": "icon_prop", "image_transparent": true})
+	for size, corner := range map[int]uint8{1024: 5, 4096: 1} {
+		file, err := fakeupstream.Picture(fakeupstream.PictureSpec{Format: "png", Width: size, Height: size, Prompt: "a red helmet", Transparent: true, NearClear: corner})
+		if err != nil {
+			t.Fatal(err)
+		}
+		service, _ := shipped(t, file.Data)
+		payload, _, _ := inspectWith(t, service, `{"image":"@img1"}`, brief)
+		for _, name := range []string{"alpha", "edge_fringe", "subject_size"} {
+			if status, actual, _, _ := payload.check(t, name); status != "pass" {
+				t.Errorf("%d: check %q = %s %q, want pass", size, name, status, actual)
+			}
+		}
+	}
+}

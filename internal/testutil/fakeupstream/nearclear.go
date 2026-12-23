@@ -1,0 +1,56 @@
+package fakeupstream
+
+// faintAlpha is the highest alpha of a faint background pixel, and one clear
+// pixel in faintEvery is faint: on a cut-out whose background is two thirds of
+// the picture or more, that is the 0.1 % to 0.2 % of pixels with alpha 1 to 5
+// of the real Gemini answers (#1369). Where the pixels lie is constructed.
+const (
+	faintAlpha = 5
+	faintEvery = 600
+)
+
+// nearClearRows is a transparent drawing whose background is almost, not
+// exactly, clear (PictureSpec.NearClear). Only pixels the drawing left at alpha
+// 0 change, and only in alpha, so the subject and its rim stay as drawn.
+type nearClearRows struct {
+	rowSource
+	width, height int
+	corner        byte
+}
+
+func (r nearClearRows) renderRow(y int, row []byte) {
+	r.rowSource.renderRow(y, row)
+	for x := range r.width {
+		if row[4*x+3] == 0 {
+			row[4*x+3] = r.background(x, y)
+		}
+	}
+}
+
+// background is the alpha of a background pixel. It follows from the position
+// alone, so the same request answers the same bytes again. The corners are
+// fixed, so every picture has the whole observed range there: the highest value
+// at the top left, where a check looks first, and a clear one opposite.
+func (r nearClearRows) background(x, y int) byte {
+	if left, top := x == 0, y == 0; (left || x == r.width-1) && (top || y == r.height-1) {
+		switch {
+		case left && top:
+			return r.corner
+		case left:
+			return min(r.corner, 3)
+		case top:
+			return min(r.corner, 1)
+		}
+		return 0
+	}
+	hash := uint32(x)*0x9E3779B1 ^ uint32(y)*0x85EBCA77
+	hash ^= hash >> 15
+	hash *= 0xC2B2AE3D
+	hash ^= hash >> 13
+	hash *= 0x27D4EB2F
+	hash ^= hash >> 16
+	if hash%faintEvery != 0 {
+		return 0
+	}
+	return byte(1 + hash/faintEvery%faintAlpha)
+}

@@ -238,8 +238,10 @@ func TestNanoBanana3TransparentBackgroundIsOneStep(t *testing.T) {
 			if err != nil {
 				t.Fatal(err)
 			}
-			_, _, _, corner := decoded.At(1, 1).RGBA()
-			if transparent != (format == "png" && artifact.MediaType == "image/png" && corner == 0) {
+			// Alpha below 16 is clear, as inspect_image counts it: a real corner
+			// has alpha 0 to 5 (#1369).
+			_, _, _, corner := decoded.At(0, 0).RGBA()
+			if corner >>= 8; transparent != (format == "png" && artifact.MediaType == "image/png" && corner < 16) {
 				t.Errorf("%s %s: delivered %s, corner alpha %d", tc.offering, extra, format, corner)
 			}
 		}

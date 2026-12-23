@@ -466,3 +466,35 @@ func TestPadPNGKeepsAValidPicture(t *testing.T) {
 		t.Fatalf("a padded JPEG is %d bytes (%s)", len(padded.Data), padded.MediaType)
 	}
 }
+
+// #1369: a near-clear background changes nothing but the alpha of background
+// pixels: the subject and its rim are the ones of the exactly clear picture.
+func TestNearClearBackgroundKeepsTheSubject(t *testing.T) {
+	spec := fakeupstream.PictureSpec{Format: "png", Width: 512, Height: 384, Prompt: "a red helmet", Transparent: true}
+	draw := func(spec fakeupstream.PictureSpec) *image.NRGBA {
+		file, err := fakeupstream.Picture(spec)
+		if err != nil {
+			t.Fatal(err)
+		}
+		picture, _ := decode(t, file.Data)
+		return picture.(*image.NRGBA)
+	}
+	clear := draw(spec)
+	for _, corner := range []uint8{5, 1} {
+		spec.NearClear = corner
+		near, faint := draw(spec), 0
+		for index := 0; index < len(clear.Pix); index += 4 {
+			want, got := clear.Pix[index:index+4], near.Pix[index:index+4]
+			if want[3] == 0 && got[3] > 0 && got[3] <= 5 {
+				faint++
+				want = append(append([]byte{}, want[:3]...), got[3])
+			}
+			if !bytes.Equal(want, got) {
+				t.Fatalf("corner %d: pixel %d is %v, want %v", corner, index/4, got, want)
+			}
+		}
+		if faint == 0 || near.NRGBAAt(0, 0).A != corner || near.NRGBAAt(511, 383).A != 0 {
+			t.Errorf("corner %d: %d faint pixels, corners %d and %d", corner, faint, near.NRGBAAt(0, 0).A, near.NRGBAAt(511, 383).A)
+		}
+	}
+}
