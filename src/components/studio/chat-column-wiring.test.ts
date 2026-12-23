@@ -268,8 +268,12 @@ describe('the expanded editor closes once the send is accepted (#188)', () => {
     const queued = send.slice(send.indexOf('if (turnRunning) {'), send.indexOf('const skillId = choiceAnswer'));
     // The queue spends the box and the draft before it reports acceptance; a refused or failed send never does.
     expect(queued.indexOf('clearDraft(sessionId)')).toBeGreaterThan(0);
-    expect(queued.indexOf("setInput('')")).toBeGreaterThan(0);
-    expect(queued.indexOf('extra?.onSent?.()')).toBeGreaterThan(queued.indexOf("setInput('')"));
+    // Only the words that were sent leave the box: a draft restored while the send or a queued turn was on its way stays (#1331).
+    const spend = "setInput((current) => (current === content ? '' : current));";
+    expect(send.split(spend)).toHaveLength(3);
+    expect(send).not.toContain("setInput('')");
+    expect(queued.indexOf(spend)).toBeGreaterThan(0);
+    expect(queued.indexOf('extra?.onSent?.()')).toBeGreaterThan(queued.indexOf(spend));
     expect(queued.indexOf('extra?.onSent?.()')).toBeLessThan(queued.indexOf('return;'));
   });
 });

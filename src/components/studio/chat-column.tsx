@@ -1311,7 +1311,7 @@ export function ChatColumn() {
         if (isCurrentSessionScope(scope)) draftEpoch.current += 1;
         clearDraft(sessionId);
         if (isCurrentSessionScope(scope)) {
-          setInput('');
+          setInput((current) => (current === content ? '' : current));
           setAttachedImages([]);
           setCanvasReference(null);
           setBranchFrom(null);
@@ -1476,7 +1476,7 @@ export function ChatColumn() {
             // The draft is spent with the turn, even when the person has moved to another session meanwhile
             // (the scoped setters below are then no-ops and could not empty the stored draft). Only a send
             // accepted in this visit spends this visit's reads; a visit begun since has its own draft.
-            // A choice-card answer leaves whatever the person is writing in the box.
+            // A choice-card answer leaves the box alone; any other turn empties only its own words from it (#1331).
             if (!choiceAnswer) {
               // #244: only a turn the server accepted spends the painted mask.
               if (withMask && maskDraftNow && sameMaskDraft(useMaskStore.getState().draft, maskDraftNow)) {
@@ -1485,7 +1485,7 @@ export function ChatColumn() {
               if (isCurrentSessionScope(scope)) draftEpoch.current += 1;
               clearDraft(sessionId);
               if (isCurrentSessionScope(scope)) {
-                setInput('');
+                setInput((current) => (current === content ? '' : current));
                 setAttachedImages([]);
                 setCanvasReference(null);
                 setBranchFrom(null);
