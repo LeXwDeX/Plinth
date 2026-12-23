@@ -26,12 +26,13 @@ import (
 // pictures below are drawn as text, one character per pixel.
 
 var compositeInk = map[rune]color.NRGBA{
-	'.': {R: 9, G: 8, B: 7, A: 0},        // transparent, with a colour under it
-	' ': {},                              // content the composition opened: nothing under it
-	'r': {R: 200, G: 40, B: 30, A: 255},  // the part of the reference
-	'e': {R: 201, G: 3, B: 77, A: 3},     // a soft edge a premultiplied copy would shift
-	's': {R: 201, G: 41, B: 33, A: 90},   // a soft edge that shows
-	'h': {R: 250, G: 252, B: 255, A: 90}, // a white veil
+	'.': {R: 9, G: 8, B: 7, A: 0},         // transparent, with a colour under it
+	' ': {},                               // content the composition opened: nothing under it
+	'r': {R: 200, G: 40, B: 30, A: 255},   // the part of the reference
+	'e': {R: 201, G: 3, B: 77, A: 3},      // a soft edge a premultiplied copy would shift
+	's': {R: 201, G: 41, B: 33, A: 90},    // a soft edge that shows
+	'h': {R: 250, G: 252, B: 255, A: 90},  // a white veil
+	'n': {R: 252, G: 252, B: 252, A: 254}, // white content background removal left a step short of opaque
 	'w': {R: 255, G: 255, B: 255, A: 255},
 	'v': {R: 243, G: 255, B: 250, A: 255}, // off-white at the tolerance of 12
 	'g': {R: 242, G: 255, B: 255, A: 255}, // one step past it
@@ -212,6 +213,12 @@ func TestMaskCompositeRules(t *testing.T) {
 			mask:   []string{"----", "----"},
 			result: []string{"wwww", "wwvw"},
 			want:   []string{".www", ".wvw"},
+		},
+		"white content a step short of opaque does not lead further either": {
+			base:   []string{".nnrrn", ".nnrrn"},
+			mask:   []string{"------", "------"},
+			result: []string{"wwwwww", "wwwwww"},
+			want:   []string{".wwwww", ".wwwww"},
 		},
 		"pale content the model left alone stays, although it came back within the tolerance": {
 			base:   []string{".ggr", ".ggr"},

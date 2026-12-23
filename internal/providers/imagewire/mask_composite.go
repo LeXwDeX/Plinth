@@ -24,6 +24,11 @@ import (
 // pixel is redrawn. The canvas export and the selection preview split there too.
 const maskKeptAlpha = 128
 
+// opaqueAlpha is the reference alpha from which content counts as opaque for
+// the fill: background removal leaves the inside of a subject a step or two
+// short of 255, and white content must not pass for a faint edge there.
+const opaqueAlpha = 250
+
 // Where the reference holds content, the backdrop fill spreads through colours
 // within a paintedShare-th of the declared tolerance only: the backdrop itself
 // is within 2 of 255, while a garment recoloured to white is a few steps off,
@@ -162,7 +167,7 @@ func (c *MaskCompositor) Compose(result []byte) ([]byte, error) {
 	for index, kept := range c.kept {
 		pixel, stored := picture.Pix[4*index:4*index+4], c.base.Pix[4*index:4*index+4]
 		switch {
-		case kept || pixel[3] == 0 && stored[3] != 255 && c.blank(stored):
+		case kept || pixel[3] == 0 && stored[3] < opaqueAlpha && c.blank(stored):
 			copy(pixel, stored)
 		case shrunk && solid[index]:
 			pixel[3] = 255 // its own colour: laid on the backdrop it would be a light line
@@ -333,11 +338,11 @@ func (c *MaskCompositor) fillCells(picture *image.NRGBA) []uint8 {
 				cells[y*width+x] = fillOutside
 			case stored[3] == 0:
 				cells[y*width+x] = fillOpen
-			case stored[3] == 255 && (c.blank(stored) ||
+			case stored[3] >= opaqueAlpha && (c.blank(stored) ||
 				c.near(answered[0], stored[0]) && c.near(answered[1], stored[1]) && c.near(answered[2], stored[2])):
 			case c.kept[under]:
 				cells[y*width+x] = fillKept
-			case stored[3] != 255 && c.blank(stored):
+			case c.blank(stored):
 				cells[y*width+x] = fillFaint
 			default:
 				cells[y*width+x] = fillPainted
@@ -351,7 +356,8 @@ func (c *MaskCompositor) fillCells(picture *image.NRGBA) []uint8 {
 // picture is shrunk, although shrinking makes its edges soft: content of the
 // reference that still has a pixel at its centre. Beside content the fill
 // opened, the edge is that of a new drawing and stays soft, as it does on what
-// was transparent.
+// was transparent. A faint edge of the reference is no such content: it opens
+// around a part the model left alone too, whose own edge has to stay opaque.
 func (c *MaskCompositor) solidContent(picture *image.NRGBA) []bool {
 	width, height := picture.Rect.Dx(), picture.Rect.Dy()
 	baseWidth, baseHeight := c.base.Rect.Dx(), c.base.Rect.Dy()
@@ -362,7 +368,7 @@ func (c *MaskCompositor) solidContent(picture *image.NRGBA) []bool {
 			index := y*baseWidth + x
 			if !c.kept[index] && c.base.Pix[4*index+3] != 0 {
 				solid[index] = picture.Pix[4*(row+(2*x+1)*width/(2*baseWidth))+3] != 0
-				opened[index] = !solid[index]
+				opened[index] = !solid[index] && !c.blank(c.base.Pix[4*index:4*index+4])
 			}
 		}
 	}

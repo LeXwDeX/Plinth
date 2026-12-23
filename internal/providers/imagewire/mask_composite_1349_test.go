@@ -171,3 +171,40 @@ func TestMaskCompositeKeepsContentRecolouredToWhite(t *testing.T) {
 		t.Fatalf("the veil = %v, want %v", centre, veil)
 	}
 }
+
+// A covering answer that changed nothing keeps the part opaque to its last
+// pixel, also when a faint edge, which the composition writes back, runs around
+// it: only content that was painted over makes the edge beside it soft.
+func TestMaskCompositeCoveringSizeKeepsAPartWithAFaintEdgeOpaque(t *testing.T) {
+	const width, height, radius = 2048, 1365, 300
+	for _, ink := range []color.NRGBA{compositeInk['r'], {R: 250, G: 250, B: 250, A: 255}} {
+		base, flat := image.NewNRGBA(image.Rect(0, 0, width, height)), image.NewNRGBA(image.Rect(0, 0, width, height))
+		draw.Draw(flat, flat.Rect, image.White, image.Point{}, draw.Src)
+		for y := 0; y < height; y++ {
+			for x := 0; x < width; x++ {
+				switch distance := (x-1024)*(x-1024) + (y-682)*(y-682); {
+				case distance < radius*radius:
+					base.SetNRGBA(x, y, ink)
+					flat.SetNRGBA(x, y, ink)
+				case distance < (radius+1)*(radius+1):
+					base.SetNRGBA(x, y, color.NRGBA{R: ink.R, G: ink.G, B: ink.B, A: 10})
+				}
+			}
+		}
+		answer := image.NewNRGBA(image.Rect(0, 0, 2064, 1376))
+		xdraw.BiLinear.Scale(answer, answer.Rect, flat, flat.Rect, xdraw.Src, nil)
+		got := composeCase(t, compositeCase{
+			maxPixels: 20_000_000,
+			sizes:     &schema.ImageSizeConstraint{MinPixels: 655360, MaxPixels: 8294400, MaxEdge: 3840, Multiple: 16, MaxRatio: 3},
+		}, base, image.NewNRGBA(base.Rect), answer)
+		faded := 0
+		for index := 3; index < len(got.Pix); index += 4 {
+			if base.Pix[index] == 255 && got.Pix[index] != 255 {
+				faded++
+			}
+		}
+		if faded > 0 {
+			t.Errorf("%v: %d opaque pixels of the untouched part lost opacity", ink, faded)
+		}
+	}
+}
