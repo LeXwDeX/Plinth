@@ -97,9 +97,9 @@ GRANDFATHERED = {
     # +1349 bytes: the failure class plan_upgrade_required and the not-sent mark of the parameter report (#1194), same rule.
     # +863 bytes: the public failure text of a posted approval result (#1285), same rule.
     # +831 bytes: the read of the board pictures the Agent does not get and its data flow (#1300), same rule.
-    # +2594 bytes: the composition of a masked result, its output size, fallbacks and recovery (#1107), same rule.
+    # +3063 bytes: the composition of a masked result, its output size, fallbacks and recovery (#1107), same rule.
     # +2887 bytes: the budget and invariants of system retries and their public notice (#1215, #1309), same rule.
-    "docs/architecture/07-generation-processing.md": (1000734, 7270, 388),
+    "docs/architecture/07-generation-processing.md": (1001203, 7270, 388),
     # +1631 bytes: the counting rules and data flow of the provider status table (#1263).
     # +275 bytes: which failures decide a provider's state, and the records without a provider (#1289).
     "docs/architecture/08-product-interaction.md": (74284, 3097, 32),

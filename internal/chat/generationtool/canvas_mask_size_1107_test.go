@@ -69,3 +69,57 @@ func TestCanvasTurnWithASelectionKeepsTheBoardSize(t *testing.T) {
 		})
 	}
 }
+
+// Off the canvas the mask is the Agent's own (create_selection_mask): the size
+// covers the first picture, which the result is composed back onto.
+func TestMaskedEditOutsideACanvasTurnCoversThePicture(t *testing.T) {
+	_, schema := handleExecutor(t)
+	composing := referencedPixelOffering()
+	composing.Parameters = append(composing.Parameters, generation.Parameter{Name: "mask", Type: "asset", Semantic: generation.SemanticMask})
+	plain := composing
+	composing.ProviderOptions = json.RawMessage(`{"mask_composite":{"background_tolerance":12}}`)
+	masked := map[string]json.RawMessage{"mask": json.RawMessage(`"mask"`)}
+	pictures := measuredReferences{"picture": {1400, 900}, "other": {2048, 2048}, "huge": {4096, 4096}}
+	note := strings.NewReplacer("{size}", "1568x1008", "{canvas}", "1400x900").Replace(schema.Context.CanvasOutputSizeMaskedTemplate)
+	nearest := strings.NewReplacer("{reference}", "1400×900", "{size}", "1408x896").Replace(schema.Context.ReferenceOutputSizeNearestTemplate)
+	for name, test := range map[string]struct {
+		offering   generation.Offering
+		arguments  map[string]json.RawMessage
+		references []string
+		remembered string
+		size       any
+		note       string
+	}{
+		"a mask":                            {composing, masked, []string{"picture"}, "", "1568x1008", note},
+		"a mask and another reference":      {composing, masked, []string{"picture", "other"}, "", "1568x1008", note},
+		"no mask":                           {composing, nil, []string{"picture"}, "", "1408x896", nearest},
+		"no mask and another reference":     {composing, nil, []string{"picture", "other"}, "", nil, ""},
+		"an Offering that composes nothing": {plain, masked, []string{"picture"}, "", "1408x896", nearest},
+		"nothing covers the first of two":   {composing, masked, []string{"huge", "other"}, "", nil, ""},
+		"a size somebody chose":             {composing, masked, []string{"picture"}, `"1024x1024"`, "1024x1024", ""},
+	} {
+		t.Run(name, func(t *testing.T) {
+			executor := &Executor{chat: schema, references: pictures, offeringParameters: func(_, _, _ string) map[string]json.RawMessage {
+				if test.remembered == "" {
+					return nil
+				}
+				return map[string]json.RawMessage{"size": json.RawMessage(test.remembered)}
+			}}
+			command := chat.ToolCommand{OwnerID: "owner", SessionID: "session", Tool: schema.Tools[0]}
+			raw, _, err := executor.buildInput(context.Background(), command, test.offering, test.arguments, "edit", test.references, nil, nil, nil)
+			if err != nil {
+				t.Fatal(err)
+			}
+			var input map[string]any
+			if err := json.Unmarshal(raw, &input); err != nil {
+				t.Fatal(err)
+			}
+			if input["size"] != test.size {
+				t.Errorf("size = %v; want %v", input["size"], test.size)
+			}
+			if got := executor.referenceSizeNote(context.Background(), command, test.offering, raw); got != test.note {
+				t.Errorf("note = %q\nwant   %q", got, test.note)
+			}
+		})
+	}
+}

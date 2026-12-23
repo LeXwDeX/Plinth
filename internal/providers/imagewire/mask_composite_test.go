@@ -9,10 +9,13 @@ import (
 	"hash/crc32"
 	"image"
 	"image/color"
+	"image/draw"
 	"image/jpeg"
 	"image/png"
 	"io"
 	"testing"
+
+	xdraw "golang.org/x/image/draw"
 
 	"github.com/LeXwDeX/Plinth/internal/generation"
 	"github.com/LeXwDeX/Plinth/internal/providers/imagewire"
@@ -375,5 +378,98 @@ func BenchmarkMaskCompositeLargest(b *testing.B) {
 		if _, err := compositor.Compose(result); err != nil {
 			b.Fatal(err)
 		}
+	}
+}
+
+// A covering answer that changed nothing leaves no opaque outline around the
+// part: its edge was blended with the backdrop when the model scaled it, so
+// shrinking it first would keep that blend as a light opaque line.
+func TestMaskCompositeCoveringSizeLeavesNoLightOutline(t *testing.T) {
+	const width, height = 2048, 1365
+	part, white := compositeInk['r'], compositeInk['w']
+	base, flat := image.NewNRGBA(image.Rect(0, 0, width, height)), image.NewNRGBA(image.Rect(0, 0, width, height))
+	for y := 0; y < height; y++ {
+		for x := 0; x < width; x++ {
+			flat.SetNRGBA(x, y, white)
+			if dx, dy := x-1024, y-682; dx*dx+dy*dy < 300*300 {
+				base.SetNRGBA(x, y, part)
+				flat.SetNRGBA(x, y, part)
+			}
+		}
+	}
+	answer := image.NewNRGBA(image.Rect(0, 0, 2064, 1376))
+	xdraw.BiLinear.Scale(answer, answer.Rect, flat, flat.Rect, xdraw.Src, nil)
+	compositor, err := compositeCase{
+		maxPixels: 20_000_000,
+		assets:    compositeAssets{"first": pngOf(t, base), "mask": pngOf(t, image.NewNRGBA(base.Rect))},
+		sizes:     &schema.ImageSizeConstraint{MinPixels: 655360, MaxPixels: 8294400, MaxEdge: 3840, Multiple: 16, MaxRatio: 3},
+	}.compositor()
+	if err != nil {
+		t.Fatal(err)
+	}
+	composed, err := compositor.Compose(pngOf(t, answer))
+	if err != nil {
+		t.Fatal(err)
+	}
+	picture, err := png.Decode(bytes.NewReader(composed))
+	if err != nil {
+		t.Fatal(err)
+	}
+	outline, holes := 0, 0
+	for y := 0; y < height; y++ {
+		for x := 0; x < width; x++ {
+			got := picture.(*image.NRGBA).NRGBAAt(x, y)
+			if base.NRGBAAt(x, y).A != 0 {
+				if got.A != 255 {
+					holes++
+				}
+			} else if got.A == 255 {
+				outline++
+			}
+		}
+	}
+	if outline > 0 || holes > 0 {
+		t.Fatalf("%d transparent pixels became opaque, %d pixels of the part became transparent", outline, holes)
+	}
+}
+
+// Backdrop outside the selection must not bleed into its edge when a covering
+// answer is shrunk: an all-backdrop answer gives the transparent board back.
+func TestMaskCompositeCoveringSizeLeavesNoLineAlongTheSelection(t *testing.T) {
+	const width, height = 2048, 878
+	mask := image.NewNRGBA(image.Rect(0, 0, width, height))
+	for y := 0; y < height; y++ {
+		for x := 0; x < width; x++ {
+			if x < 512 || x >= 1536 || y < 219 || y >= 658 {
+				mask.SetNRGBA(x, y, compositeInk['#'])
+			}
+		}
+	}
+	answer := image.NewNRGBA(image.Rect(0, 0, 2128, 912))
+	draw.Draw(answer, answer.Rect, image.White, image.Point{}, draw.Src)
+	compositor, err := compositeCase{
+		maxPixels: 20_000_000,
+		assets:    compositeAssets{"first": pngOf(t, image.NewNRGBA(mask.Rect)), "mask": pngOf(t, mask)},
+		sizes:     &schema.ImageSizeConstraint{MinPixels: 655360, MaxPixels: 8294400, MaxEdge: 3840, Multiple: 16, MaxRatio: 3},
+	}.compositor()
+	if err != nil {
+		t.Fatal(err)
+	}
+	composed, err := compositor.Compose(pngOf(t, answer))
+	if err != nil {
+		t.Fatal(err)
+	}
+	picture, err := png.Decode(bytes.NewReader(composed))
+	if err != nil {
+		t.Fatal(err)
+	}
+	left := 0
+	for index, value := range picture.(*image.NRGBA).Pix {
+		if index%4 == 3 && value != 0 {
+			left++
+		}
+	}
+	if left > 0 {
+		t.Fatalf("%d pixels of the backdrop stayed visible", left)
 	}
 }

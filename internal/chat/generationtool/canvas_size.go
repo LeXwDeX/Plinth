@@ -420,10 +420,23 @@ func canvasRatioValues(offering generation.Offering, artboard catalog.CanvasArtb
 // the call sends no mask, or when no legal size covers the snapshot: the turn
 // then follows the canvas ratio like any other.
 func maskedCanvasValues(command chat.ToolCommand, offering generation.Offering, input map[string]any, width, height int) map[string]string {
-	mask, declared := semanticParameter(offering, generation.SemanticMask)
-	if !declared || (input[mask.Name] == nil && !bindsMask(command)) || !schema.ComposesMask(offering.ProviderOptions) {
+	if !composesMask(offering, input, bindsMask(command)) {
 		return nil
 	}
+	return coveringValues(offering, width, height)
+}
+
+// composesMask reports whether the call sends a mask (in the input, or the
+// frozen one still to be bound) to an Offering that composes the result back
+// onto its first picture.
+func composesMask(offering generation.Offering, input map[string]any, bound bool) bool {
+	mask, declared := semanticParameter(offering, generation.SemanticMask)
+	return declared && (bound || input[mask.Name] != nil) && schema.ComposesMask(offering.ProviderOptions)
+}
+
+// coveringValues are the output sizes whose result fits back onto a picture of
+// width×height; nil when a parameter has no such size.
+func coveringValues(offering generation.Offering, width, height int) map[string]string {
 	values := map[string]string{}
 	for _, parameter := range canvasSizeParameters(offering) {
 		if parameter.ImageSize == nil {

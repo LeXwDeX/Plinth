@@ -58,3 +58,30 @@ func TestLoadValidatesMaskComposite(t *testing.T) {
 		}
 	}
 }
+
+// A Catalog written before #1107 has neither the declaration nor the masked
+// size note; it still loads. A note without its placeholders does not.
+func TestLoadTakesACatalogWithoutTheMaskedSizeNote(t *testing.T) {
+	load := func(change func(map[string]any)) error {
+		var doc map[string]any
+		if err := json.Unmarshal(defaultCatalog, &doc); err != nil {
+			t.Fatal(err)
+		}
+		change(doc["application"].(map[string]any)["chat"].(map[string]any)["context"].(map[string]any))
+		for _, raw := range doc["offerings"].([]any) {
+			if options, ok := raw.(map[string]any)["provider_options"].(map[string]any); ok {
+				delete(options, "mask_composite")
+			}
+		}
+		raw, _ := json.Marshal(doc)
+		_, err := Load(bytes.NewReader(raw))
+		return err
+	}
+	const key = "canvas_output_size_masked_template"
+	if err := load(func(context map[string]any) { delete(context, key) }); err != nil {
+		t.Errorf("without the note: %v", err)
+	}
+	if err := load(func(context map[string]any) { context[key] = "{size}" }); err == nil || !strings.Contains(err.Error(), key) {
+		t.Errorf("a note without {canvas}: %v, want a refusal", err)
+	}
+}
