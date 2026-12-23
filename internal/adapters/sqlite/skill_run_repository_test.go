@@ -8,9 +8,11 @@ import (
 	"testing"
 	"time"
 
+	"github.com/LeXwDeX/Plinth/internal/catalog"
 	"github.com/LeXwDeX/Plinth/internal/executiongrant"
 	"github.com/LeXwDeX/Plinth/internal/generation"
 	"github.com/LeXwDeX/Plinth/internal/skillrun"
+	"github.com/LeXwDeX/Plinth/internal/threeview"
 )
 
 type testRecipeResolver struct{ recipe skillrun.Recipe }
@@ -513,7 +515,19 @@ func TestRuntimeRestartFollowsTheRetryRulesOfAStandaloneTask(t *testing.T) {
 		t.Fatalf("another owner restarted the step: %v", err)
 	}
 	gateway.tasks[sideTask] = generation.Task{ID: sideTask, OwnerID: "owner-a", SessionID: "session-a",
-		State: generation.TaskFailed, Failure: &generation.Failure{Retryable: true}}
+		State: generation.TaskFailed, Failure: &generation.Failure{Class: generation.FailureUpstreamUnavailable}}
+	// #1212: a provider failure the system does not resend (Gemini no_image) is
+	// still the person's to retry; the card says it may be charged again.
+	views, err := threeview.New(threeview.Config{Runtime: runtime, Sessions: ownsSessions{repo},
+		Schema: catalog.ChatThreeViewSchema{RecipeID: "three-view", ModelSourceStepKey: "front", MaximumListed: 1}})
+	if err != nil {
+		t.Fatal(err)
+	}
+	groups, err := views.List(ctx, "owner-a", "session-a")
+	if err != nil || len(groups) != 1 || !groups[0].Slots[1].Retryable || !groups[0].Slots[1].RetryMayChargeAgain ||
+		groups[0].Slots[0].Retryable || groups[0].Slots[0].RetryMayChargeAgain {
+		t.Fatalf("vendor failure on the card: %+v %v", groups, err)
+	}
 	restarted, err := runtime.RestartStep(ctx, "owner-a", run.ID, "side", 0)
 	if err != nil || restarted.Steps[1].Attempt != 1 || restarted.Steps[0].Attempt != 0 {
 		t.Fatalf("retryable failure: %+v %v", restarted.Steps, err)

@@ -52,11 +52,18 @@ func (texts UpstreamHTTPErrorTexts) Message(provider string, status int, localiz
 	if reason == "" {
 		return ""
 	}
+	return texts.MessageWithReason(provider, status, keepText(localize)(reason), localize)
+}
+
+// MessageWithReason is Message with reason, already in the reader's locale, in
+// place of the one the Schema declares for the status: for a failure whose
+// real cause is known more exactly than its status says.
+func (texts UpstreamHTTPErrorTexts) MessageWithReason(provider string, status int, reason string, localize func(string) string) string {
 	localize = keepText(localize)
 	return strings.NewReplacer(
-		"{provider}", localize(provider),
+		"{provider}", localize(strings.TrimSpace(provider)),
 		"{status}", strconv.Itoa(status),
-		"{reason}", localize(reason),
+		"{reason}", reason,
 	).Replace(localize(texts.Template))
 }
 

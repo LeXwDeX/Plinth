@@ -6661,6 +6661,25 @@
       "why_not_real": "官方 API 上没有触发过这种情况，没有已提交的样本"
     },
     {
+      "id": "matting-api-v1/create-repeat",
+      "provider": "matting",
+      "api": "api-v1",
+      "endpoints": [
+        "POST /jobs"
+      ],
+      "category": "state-machine",
+      "status": "constructed",
+      "behavior": "每次被受理的 POST /jobs 都是一个新批次，请求体与 X-Request-ID 相同也不去重；lost-response 场景先建批次再断开连接，accepted-502 场景先建批次再答 502（text/plain）。",
+      "basis": [
+        {
+          "source": "抠图适配器契约与已提交样本",
+          "section": "创建响应只有 batch_id；项目所持资料里没有幂等键或去重的依据，按保守一侧构造（#1213）"
+        }
+      ],
+      "checked_at": "2026-12-23",
+      "why_not_real": "服务源码不在本仓库，没有重复提交过同一请求，也没有观察到服务或其网关的 5xx"
+    },
+    {
       "id": "meshy-openapi-v2/one-call-text-to-3d-request",
       "provider": "meshy",
       "api": "openapi-v2",

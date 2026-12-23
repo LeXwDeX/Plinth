@@ -114,8 +114,8 @@ func TestAutoModeTextNamesTheRechargeCardException856(t *testing.T) {
 			budget = mode.Description
 		}
 	}
-	containsAll856(t, "auto mode text", auto, "只有两种例外", "重复上一次已计费而结果没有保存的同类步骤会出批准卡", "满 {checkpoint} 步")
-	containsAll856(t, "budget mode text", budget, "重复上一次已计费而结果没有保存的同类步骤同样先出批准卡")
+	containsAll856(t, "auto mode text", auto, "只有两种例外", "重复上一次已计费或可能已计费、没有拿到结果的同类步骤会出批准卡", "满 {checkpoint} 步")
+	containsAll856(t, "budget mode text", budget, "重复上一次已计费或可能已计费、没有拿到结果的同类步骤同样先出批准卡")
 	containsAll856(t, "consent_recharge_content", app.Chat.Agent.ConsentRechargeContent, "无论会话的批准方式是什么")
 }
 

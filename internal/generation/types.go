@@ -1245,7 +1245,9 @@ type AttemptReader interface {
 }
 
 // UpstreamAcceptanceReader optionally says whether the upstream accepted a job
-// of any Attempt of a Task, also one that later failed and was retried (#1289).
+// of any Attempt of a Task, also one that later failed and was retried (#1289),
+// or may have: the job request of a running PREPARING Attempt was permitted and
+// has no receipt (#1302).
 type UpstreamAcceptanceReader interface {
 	TaskUpstreamAccepted(context.Context, TaskID) (bool, error)
 }
