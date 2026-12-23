@@ -58,7 +58,7 @@ type PictureSpec struct {
 	Prompt string
 	// Reference holds the bytes of the request's first reference picture (a
 	// string, so the spec stays comparable). A PNG or JPEG is repainted with its
-	// own colours and outline, or colours the part the prompt asks for; bytes
+	// own colours and outline, or gives the part the prompt asks for (parts.go); bytes
 	// the fake cannot decode only tell requests apart.
 	Reference string
 	// View fixes the camera view (ViewLeft, ...) instead of reading it from the
@@ -161,7 +161,7 @@ func rowsOf(spec PictureSpec, scene pictureScene, reference string) rowSource {
 		return newFigureShape(spec, scene, nil)
 	}
 	colour := floats(scene.colour)
-	if scene.keep || scene.anchored {
+	if scene.keep || scene.anchored || scene.part {
 		subject := referenceSubjectOf(reference)
 		if scene.keep && subject != nil {
 			if subject.whole && scene.view != "" {
@@ -175,6 +175,15 @@ func rowsOf(spec PictureSpec, scene pictureScene, reference string) rowSource {
 				}
 			}
 			return newReferenceShape(spec, scene, subject)
+		}
+		if scene.part && subject != nil {
+			if flat := flatReferenceOf(reference, subject); flat != nil {
+				if part := flat.partOf(scene); part != nil {
+					scene.view = ""
+					return newReferenceShape(spec, scene, part)
+				}
+				return newFlatShape(spec, scene, flat.colourOf(scene))
+			}
 		}
 		if scene.anchored {
 			colour = floats(subjectShapes[scene.shape].colour)
@@ -203,7 +212,7 @@ func RequestMark(parts ...[]byte) string {
 
 // RequestMarkNote is the endpoint-table wording of PictureSpec.Mark for the 2D
 // fakes that mark their pictures.
-const RequestMarkNote = "Different requests answer different picture bytes and the same request the same bytes again: a mark derived from the request content (model, prompt, reference pictures) is written into one ancillary chunk (PNG tEXt, JPEG COM) that decoders skip, so size, format and MIME are unchanged (constructed, #720: real services answer different pictures for different requests; WebP answers are not marked). The picture itself follows the request (constructed, #979): the thing, colour, backdrop and view the prompt names by a fixed word list, an abstract solid picked by the prompt's digest when it names nothing known, and with a PNG or JPEG reference the reference's own subject, or the one part of it the prompt asks for in the reference's colours. It is a sketch for telling requests apart, not a real model's output."
+const RequestMarkNote = "Different requests answer different picture bytes and the same request the same bytes again: a mark derived from the request content (model, prompt, reference pictures) is written into one ancillary chunk (PNG tEXt, JPEG COM) that decoders skip, so size, format and MIME are unchanged (constructed, #720: real services answer different pictures for different requests; WebP answers are not marked). The picture itself follows the request (constructed, #979): the thing, colour, backdrop and view the prompt names by a fixed word list, an abstract solid picked by the prompt's digest when it names nothing known, and with a PNG or JPEG reference the reference's own subject, or the one part of it the prompt asks for in the reference's colours; a flat reference gives that part's own pixels, or a flat silhouette in its colours when the part cannot be told (#1316). It is a sketch for telling requests apart, not a real model's output."
 
 // markKeyword is the tEXt keyword (and the JPEG comment prefix) of a mark.
 const markKeyword = "fake-request"

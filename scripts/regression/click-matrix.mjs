@@ -4,7 +4,7 @@
 // 不放进画板；用户删掉的图不会因单击或选用复活；Agent 新结果只自动加入画板一次；舞台上的图双击是看大图。
 //
 // 覆盖与期望：
-//   M  经输入框发 4 个 fake refine_image：自动加入画板 ≥1 层；清空画板后——结果卡单击 4 张、版本条单击每一格、
+//   M  经输入框发 4 个 fake refine_image：4 张全部自动加入画板（最多等 60 秒，没到齐就失败并停下本段）；清空画板后——结果卡单击 4 张、版本条单击每一格、
 //      结果卡「选用」第 3 张（data-picked=true，fake 系统上下文含 @img3）都不改画板；结果卡双击第 2 张只插入 @img2；
 //      删掉后再单击/选用第 2 张不复活；版本条双击第 3 格只插入 @img3；选中第 4 张后点结果卡「放入画板」只放 @img4；
 //      「全部产出」单击一张打开详情、不改画板，详情里有可见的「插入到画布」按钮，点它只放入这一张。
@@ -52,8 +52,9 @@ async function partM() {
   await page.locator('[data-testid=studio-composer] textarea').first().fill(`出4张候选 ${fourPictures('m')}`);
   await h.tid('composer-send').first().click();
   await h.waitFor(async () => (await h.tasksOf(sid)).filter((t) => t.state === 'SUCCEEDED').length >= 4 && (await h.finalReplies(sid)) >= 1, 180, 1500);
-  await sleep(3000);
-  rec((await layers()).length >= 1, 'M0 Agent 新结果一次性自动加入画板', JSON.stringify(await layers()));
+  // Clearing before the last picture arrives would blame its late layer on a click (#1106, #1316).
+  await h.waitFor(async () => (await layers()).length >= 4, 60, 500);
+  if (!rec((await layers()).length === 4, 'M0 Agent 的 4 张新图全部自动加入画板', JSON.stringify(await layers()))) return;
   rec(await clearBoard(), 'M0b 手动清空画板');
   for (let i = 0; i < 4; i++) { await pics().nth(i).scrollIntoViewIfNeeded(); await pics().nth(i).click(); await sleep(900); await boardUnchanged(`M1 结果卡单击第 ${i + 1} 张：画板不变`); }
   await picks().nth(2).click(); await sleep(1500);

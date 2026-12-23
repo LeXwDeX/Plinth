@@ -48,6 +48,15 @@ type pictureScene struct {
 	caption string
 	// keep repaints the reference's own subject instead of drawing shape.
 	keep bool
+	// part asks for one part of the reference, seen from the front, which a flat
+	// reference gives itself (partOf). The fields below are how the prompt says
+	// which one: whether it names a known thing, a colour and a side of the picture.
+	part         bool
+	known, named bool
+	wanted       [3]uint8
+	side         string
+	// tint picks a colour of a flat reference for a part nothing else is known of.
+	tint uint8
 	// reference is the digest of the reference picture ("" without one).
 	reference string
 }
@@ -286,9 +295,11 @@ func subjectOf(text string, isolated bool, isolatedAt int) (string, wordHit, boo
 }
 
 // coloursOf reads the colour nearest to the subject word (near < 0: the first
-// one) and the colour of the backdrop.
-func coloursOf(text string, near int) (subject [3]uint8, hasSubject bool, backdrop [3]uint8, hasBackdrop bool) {
+// one), where it stands (-1: the prompt names none), and the colour of the
+// backdrop.
+func coloursOf(text string, near int) (subject [3]uint8, subjectAt int, backdrop [3]uint8, hasBackdrop bool) {
 	distance := 0
+	subjectAt = -1
 	type colourHit struct {
 		at, end   int
 		rgb, pure [3]uint8
@@ -308,8 +319,8 @@ func coloursOf(text string, near int) (subject [3]uint8, hasSubject bool, backdr
 				away = 2 * -away // a colour usually stands before its noun
 			}
 		}
-		if !hasSubject || away < distance {
-			subject, hasSubject, distance = rgb, true, away
+		if subjectAt < 0 || away < distance {
+			subject, subjectAt, distance = rgb, at, away
 		}
 	}
 	for _, entry := range colourWords {
@@ -341,7 +352,7 @@ func coloursOf(text string, near int) (subject [3]uint8, hasSubject bool, backdr
 			note(hit.at, hit.end, hit.rgb, hit.pure)
 		}
 	}
-	return subject, hasSubject, backdrop, hasBackdrop
+	return subject, subjectAt, backdrop, hasBackdrop
 }
 
 // viewOf is the camera view a prompt asks for. The view prompts of a view set
@@ -393,12 +404,20 @@ func sceneOf(spec PictureSpec) pictureScene {
 		sum := sha256.Sum256([]byte(spec.Reference))
 		scene.reference = hex.EncodeToString(sum[:])
 	}
+	original := text
+	if place != nil && scene.reference != "" {
+		text = oneLimb.Replace(text)
+	}
 	shape, hit, known := subjectOf(text, place != nil, isolatedAt)
 	near := -1
 	if known {
 		near = hit.at
 	}
-	colour, coloured, backdrop, hasBackdrop := coloursOf(text, near)
+	colour, colourAt, backdrop, hasBackdrop := coloursOf(text, near)
+	coloured, named := colourAt >= 0, colour
+	if place != nil && scene.reference != "" && shape == shapeCharacter && coloured && belongsToFigure(text, isolatedAt, hit, colourAt) {
+		known = false
+	}
 	scene.backdrop, scene.hasBackdrop = backdrop, hasBackdrop
 	digest := sha256.Sum256([]byte(strings.Join(strings.Fields(raw), " ") + scene.reference))
 	pick := func(at, n int) int { return int(binary.BigEndian.Uint32(digest[at:]) % uint32(n)) }
@@ -422,7 +441,86 @@ func sceneOf(spec PictureSpec) pictureScene {
 		colour = subjectShapes[shape].colour
 	}
 	scene.colour = colour
+	// The angle of a view is the drawing's to show, so a part seen from another
+	// side, and the answers whose view the endpoint fixes, stay drawn things.
+	if scene.reference != "" && !scene.keep && spec.View == "" && (scene.view == "" || scene.view == ViewFront) {
+		scene.part, scene.known, scene.named = true, known, coloured
+		scene.side = sideOf(original, near)
+		scene.tint = digest[8]
+		if coloured && text[colourAt] == '#' {
+			scene.wanted = named
+		} else if coloured {
+			scene.wanted = shadeOf(named, text[:colourAt])
+		}
+	}
 	return scene
+}
+
+// belongsToFigure reports whether an isolating prompt names the figure only to
+// say where a coloured thing with no known name is ("only the dark red bar at
+// the left of the character", "只画角色左侧的红色长条"), so it asks for that
+// thing and not for the figure.
+func belongsToFigure(text string, isolatedAt int, figure wordHit, colourAt int) bool {
+	if colourAt < figure.at {
+		return colourAt >= isolatedAt && beforeFigure.MatchString(text[:figure.at])
+	}
+	return colourAt >= figure.end && colourAt-figure.end <= maxSideDistance && afterFigure.MatchString(text[figure.end:])
+}
+
+var (
+	beforeFigure = regexp.MustCompile(`\b(?:of|on|beside|behind|by|near|next to) (?:the|this|a) (?:\w+ )?$`)
+	afterFigure  = regexp.MustCompile(`^(?:'s |’s |的|左|右|手里|手中|手上|身边|身旁|身后|旁边|背后)`)
+)
+
+// oneLimb turns the words for one arm or leg into the words of subjectWords
+// (they are as long); sideOf reads which one from the prompt as it was.
+var oneLimb = strings.NewReplacer("左臂", "手臂", "右臂", "手臂", "左腿", "双腿", "右腿", "双腿")
+
+var (
+	pictureSide = regexp.MustCompile(`(?:画面|图中|图片|原图|参考图)的?(左|右)|\b(left|right)(?:[- ]hand)? (?:side|edge|part) of the (?:picture|image|canvas|frame|reference)\b`)
+	eitherSide  = regexp.MustCompile(`左|右|\b(?:left|right)\b`)
+	sideNames   = map[string]string{"左": ViewLeft, "left": ViewLeft, "右": ViewRight, "right": ViewRight}
+	darker      = regexp.MustCompile(`(?:深|暗|\b(?:dark|deep)[- ])$`)
+	lighter     = regexp.MustCompile(`(?:浅|淡|\b(?:light|pale)[- ])$`)
+)
+
+// maxSideDistance is how many bytes from the subject word its side may stand.
+const maxSideDistance = 24
+
+// sideOf is the side of the picture a part is on: the one the prompt says of the
+// picture, or the one it says right by the part. A prompt that names both sides
+// there means both, and one that names no known part (near < 0) is read as a
+// whole.
+func sideOf(text string, near int) string {
+	if match := pictureSide.FindStringSubmatch(text); match != nil {
+		return sideNames[match[1]+match[2]]
+	}
+	side := ""
+	for _, place := range eitherSide.FindAllStringIndex(text, -1) {
+		if near >= 0 && (place[1] < near-maxSideDistance || place[0] > near+maxSideDistance) {
+			continue
+		}
+		found := sideNames[text[place[0]:place[1]]]
+		if side != "" && side != found {
+			return ""
+		}
+		side = found
+	}
+	return side
+}
+
+// shadeOf is a named colour as the word before it changes it ("暗红", "light
+// grey"); before is the prompt up to the colour.
+func shadeOf(rgb [3]uint8, before string) [3]uint8 {
+	for channel, value := range rgb {
+		switch {
+		case darker.MatchString(before):
+			rgb[channel] = uint8(float64(value) * 0.6)
+		case lighter.MatchString(before):
+			rgb[channel] = uint8(float64(value) + 0.45*(255-float64(value)))
+		}
+	}
+	return rgb
 }
 
 // captionOf is the first word of a prompt that may say what it is about, in
