@@ -35,7 +35,8 @@ const MaxFailedTaskRetries = 5
 // FailedTaskRetry declares, per connection, how a failed upstream task whose
 // own error code is declared retryable is sent again (#1215). Sending it again
 // makes another upstream task, so the budget rests on the Provider not charging
-// a failed one; a budget of zero turns it off.
+// a failed one; a budget of zero turns it off, as the default Catalog does for
+// the public Task until that is confirmed.
 type FailedTaskRetry struct {
 	// Statuses are the status words that count; each is declared with the
 	// failed phase in the connection's status_mapping. They bound the public

@@ -3,21 +3,44 @@ package app
 import (
 	"context"
 	"encoding/json"
+	"os"
+	"path/filepath"
+	"regexp"
 	"testing"
 	"time"
 
 	"github.com/LeXwDeX/Plinth/internal/budget"
+	"github.com/LeXwDeX/Plinth/internal/catalog"
 	"github.com/LeXwDeX/Plinth/internal/executiongrant"
 	"github.com/LeXwDeX/Plinth/internal/generation"
 )
 
-// #1215: on the fake stack every Tripo task fails its first time with 1001. The
-// job is sent again once inside the approved Task, its GLB export a second time
-// inside the Attempt, and the Task succeeds. A production plan holds the price
-// once throughout and spends it once.
+// publicFailedTaskBudget is the number in the Catalog that says how often a
+// public Task sends its failed job again.
+var publicFailedTaskBudget = regexp.MustCompile(`("failed_task_retry": \{\s*"statuses": \["failed"\],\s*"max_retries": )\d+`)
+
+// resendOnceCatalog writes the default Catalog with that number set to one: the
+// default is zero (#1215), and this is how an operator turns the resend on.
+func resendOnceCatalog(t *testing.T) string {
+	t.Helper()
+	document := catalog.DefaultDocument()
+	if found := len(publicFailedTaskBudget.FindAll(document, -1)); found != 1 {
+		t.Fatalf("the default Catalog declares %d failed_task_retry budgets, want 1", found)
+	}
+	file := filepath.Join(t.TempDir(), "catalog.json")
+	if err := os.WriteFile(file, publicFailedTaskBudget.ReplaceAll(document, []byte("${1}1")), 0o600); err != nil {
+		t.Fatal(err)
+	}
+	return file
+}
+
+// #1215: with a budget of one, on a fake stack where every Tripo task fails its
+// first time with 1001, the job is sent again once inside the approved Task, its
+// GLB export a second time inside the Attempt, and the Task succeeds. A
+// production plan holds the price once throughout and spends it once.
 func TestFailedTripoJobSucceedsOnTheResendAndSpendsItsBudgetOnce(t *testing.T) {
 	const jobs, exports = "/generation/text-to-model", "/models/convert"
-	h, _, log := fakeStackHarness(t, func(origin string) map[string]string {
+	h, _, log, _ := fakeStackHarnessWithCatalog(t, resendOnceCatalog(t), func(origin string) map[string]string {
 		return map[string]string{"tripo_base_url": origin + "/tripo/v3", "tripo_api_key": fakeUpstreamKeyPrefix + "task-failed-once-1215"}
 	}, jobs, exports)
 	ctx, now := context.Background(), time.Now().UTC()

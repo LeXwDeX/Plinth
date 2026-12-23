@@ -1,7 +1,7 @@
 {
   "version": 1,
   "application": {
-    "revision": "2026-12-23.1343.1",
+    "revision": "2026-12-23.1215.2",
     "terminology": {
       "user_facing": [
         {
@@ -1319,7 +1319,7 @@
             },
             "failed_task_retry": {
               "statuses": ["failed"],
-              "max_retries": 1,
+              "max_retries": 0,
               "private_max_retries": 5,
               "private_max_charged_retries": 1,
               "initial_backoff_seconds": 1,

@@ -490,7 +490,7 @@ Provider 对创建请求明确返回限流（`Class == rate_limited`、可重试
 
 声明在连接的 `error_mapping.failed_task_retry`（目前只有 Tripo）：
 
-- `statuses` 是算数的失败状态词，`max_retries` 是公开任务的重提次数，`private_max_retries` 是格式转换子作业的重提次数，另有共用的退避秒数。
+- `statuses` 是算数的失败状态词，`max_retries` 是公开任务的重提次数（默认 Catalog 为 0，即关闭：这类失败是否扣费没有确认；确认不扣费后改为 1 打开），`private_max_retries` 是格式转换子作业的重提次数，另有共用的退避秒数。
 - 可选的 `private_max_charged_retries`（默认 Catalog 为 1，不写为 0，不得大于 `private_max_retries`）：子作业失败且自报已扣费时，整单成功之前最多再提几次；成功之后一律不再自动重提（#1329）。
 - 哪些码可重提由同一连接的 `task_error_code_map` 决定。声明了 `failed_task_retry` 就必须有可重试的码，Catalog 加载时校验；次数为 0 到 5。没有声明时按旧行为：公开任务 0 次，转换子作业 5 次（`ErrorMapping.TaskRetry`）。
 - 公开任务部分冻结进 Offering 快照（`failed_job_retry`）。没有这个字段的旧任务和次数为 0 时不自动重提。原生处理检查点的 Offering 摘要不含它，这个字段因此不影响旧镜像读回进行中的任务。

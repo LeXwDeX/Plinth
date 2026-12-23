@@ -53,6 +53,13 @@ func fakeStackHarness(t *testing.T, settings func(origin string) map[string]stri
 // takes as its reference assets.
 func fakeStackHarnessWithInputs(t *testing.T, settings func(origin string) map[string]string, suffixes ...string) (*acmeHarness, *catalog.Catalog, *pathLog, *inputassets.Service) {
 	t.Helper()
+	return fakeStackHarnessWithCatalog(t, "", settings, suffixes...)
+}
+
+// fakeStackHarnessWithCatalog is fakeStackHarnessWithInputs on the Catalog of
+// catalogFile, read as CATALOG_FILE is; "" is the default Catalog.
+func fakeStackHarnessWithCatalog(t *testing.T, catalogFile string, settings func(origin string) map[string]string, suffixes ...string) (*acmeHarness, *catalog.Catalog, *pathLog, *inputassets.Service) {
+	t.Helper()
 	fake, err := registry.New(fakeupstream.Config{QueuedPolls: 1, RunningPolls: 1, ArtifactOrigin: "https://" + fakeAssetHost})
 	if err != nil {
 		t.Fatal(err)
@@ -76,7 +83,7 @@ func fakeStackHarnessWithInputs(t *testing.T, settings func(origin string) map[s
 	}))
 	t.Cleanup(server.Close)
 	fakeURL, _ := url.Parse(server.URL)
-	taskCatalog, err := loadCatalogForShape("", upstreamShape{origin: fakeURL})
+	taskCatalog, err := loadCatalogForShape(catalogFile, upstreamShape{origin: fakeURL})
 	if err != nil {
 		t.Fatal(err)
 	}
