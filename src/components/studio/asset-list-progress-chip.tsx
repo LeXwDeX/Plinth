@@ -61,7 +61,7 @@ export function AssetListProgressChip({ projectId, client, intervalMs }: AssetLi
           label: schemaText(schema, 'ui.asset_list.run_status'),
           value: label,
         })}
-        className="flex max-w-20 items-center gap-1.5 lg:max-w-24 2xl:max-w-36 min-[120rem]:max-w-72 truncate rounded-full border border-input bg-panel-raised px-1.5 py-1 text-[11px] transition-colors md:px-2 hover:bg-muted focus-visible:outline-2 focus-visible:outline-ring"
+        className="flex max-w-20 items-center gap-1.5 lg:max-w-24 2xl:max-w-36 min-[120rem]:max-w-64 truncate rounded-full border border-input bg-panel-raised px-1.5 py-1 text-[11px] transition-colors md:px-2 hover:bg-muted focus-visible:outline-2 focus-visible:outline-ring"
         data-testid="asset-list-progress-chip"
         data-topbar-extra=""
         data-status={run.status}
