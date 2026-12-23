@@ -1021,11 +1021,14 @@ func (e *maskedEditor) resize(width, height int) {
 // differ), so a test can compare every pixel outside the mask with the source
 // and see that the inside changed.
 //
-// Where the reference is pure white (a transparent picture flattened by the
-// caller) the repaint is a drawing on that backdrop, as an opaque answer of the
-// real model is (#1107): only the middle half of the masked area is painted,
-// with a white patch enclosed in it, and the rest stays an off-white backdrop.
-// The amount it is off (at most 2 of 255) is constructed, not measured.
+// Where the masked area holds pure white (a transparent picture flattened by
+// the caller) the repaint is a drawing on that backdrop, as an opaque answer of
+// the real model is (#1107): only the middle half of the masked area is painted,
+// with a white patch enclosed in it. The rest is off-white backdrop, also where
+// the reference had content: the model replaces a thing by a smaller one
+// (#1349). As measured on the real answer, the backdrop is at most 2 of 255 off
+// white, 10 in a halo beside the drawing, and the content outside the mask is
+// redrawn too, 7 per channel away from the reference.
 //
 // An edit the gateway does not follow (faithful false) answers the spoiled
 // shape the real samples showed instead: the masked pixels come back erased
@@ -1042,20 +1045,24 @@ func (e *maskedEditor) compose(variant int) *image.RGBA {
 	area := e.maskedArea()
 	drawing := area.Inset(min(area.Dx(), area.Dy()) / 4)
 	patch := area.Inset(min(area.Dx(), area.Dy()) * 7 / 16)
-	white := color.RGBA{R: 255, G: 255, B: 255, A: 255}
+	cutout := e.masksWhite(out)
+	if cutout {
+		e.redrawOutside(out)
+	}
 	for y := area.Min.Y; y < area.Max.Y; y++ {
 		for x := area.Min.X; x < area.Max.X; x++ {
 			if !e.masked(x, y) {
 				continue
 			}
-			if out.RGBAAt(x, y) == white {
-				if at := image.Pt(x, y); at.In(patch) {
-					continue
-				} else if !at.In(drawing) {
-					off := uint8(255 - (x+y)%3)
-					out.SetRGBA(x, y, color.RGBA{R: off, G: off, B: off, A: 255})
-					continue
+			if at := image.Pt(x, y); cutout && (at.In(patch) || !at.In(drawing)) {
+				off := uint8(255 - (x+y)%3)
+				if at.In(patch) {
+					off = 255
+				} else if at.In(drawing.Inset(-2)) {
+					off = 245
 				}
+				out.SetRGBA(x, y, color.RGBA{R: off, G: off, B: off, A: 255})
+				continue
 			}
 			out.SetRGBA(x, y, color.RGBA{
 				R: uint8((x*7 + variant*41) % 256),
@@ -1066,6 +1073,37 @@ func (e *maskedEditor) compose(variant int) *image.RGBA {
 		}
 	}
 	return out
+}
+
+// masksWhite reports whether the masked area holds a pure white pixel.
+func (e *maskedEditor) masksWhite(picture *image.RGBA) bool {
+	for y := 0; y < e.height; y++ {
+		for x := 0; x < e.width; x++ {
+			if e.masked(x, y) && picture.RGBAAt(x, y) == (color.RGBA{R: 255, G: 255, B: 255, A: 255}) {
+				return true
+			}
+		}
+	}
+	return false
+}
+
+// redrawOutside moves every channel of the content outside the mask by 7.
+func (e *maskedEditor) redrawOutside(picture *image.RGBA) {
+	for y := 0; y < e.height; y++ {
+		for x := 0; x < e.width; x++ {
+			pixel := picture.Pix[picture.PixOffset(x, y):][:3]
+			if e.masked(x, y) || pixel[0] == 255 && pixel[1] == 255 && pixel[2] == 255 {
+				continue
+			}
+			for channel, value := range pixel {
+				if value < 128 {
+					pixel[channel] = value + 7
+				} else {
+					pixel[channel] = value - 7
+				}
+			}
+		}
+	}
 }
 
 // masked reports whether the mask marks the pixel for editing (alpha below 128).

@@ -62,6 +62,7 @@ GRANDFATHERED = {
     # +125 bytes: a charged, undelivered conversion keeps its notice after an upgrade (#1337), a product rule.
     # +884 bytes: what a masked redraw keeps, at which size, and where it cannot, a product rule (#1107).
     # +122 bytes: a character is modeled in an A-pose without a rigging question (#971), a product rule.
+    # +515 bytes: what a masked redraw restores where the model removed something, and its limits (#1349), a product rule.
     "docs/product.md": (354539, 3238, 74),
     "docs/dev-acceptance-rules.md": (40960, 548, 1),
     "docs/fake-upstream-policy.md": (40960, 930, 2),
@@ -81,7 +82,8 @@ GRANDFATHERED = {
     # +681 bytes: the upgrade and rollback note of #1329 (two optional Catalog keys, and what the absent one does).
     # +563 bytes: the upgrade and rollback note of #1343 (an optional message, and the text to replace with it).
     # +891 bytes: the upgrade and rollback note of #1081 (a migration, and which Catalog keys go together or must go).
-    "docs/deployment.md": (172791, 1752, 39),
+    # +330 bytes: the upgrade note of #1348 (an optional text).
+    "docs/deployment.md": (173121, 1752, 39),
     # +3568 bytes: the section 本机轻量钩子 (#1232), written before this budget landed; its detail rules
     # are left to scripts/check-commit-message.py and no line of it is over LINE_CHARS.
     "dev_test.md": (157698, 3534, 38),
@@ -112,6 +114,9 @@ GRANDFATHERED = {
     # +703 bytes: the per-unit ceilings of the automatic completion and the list estimate (#1081), same rule.
     # +380 bytes: a failure that reports a charge in the retry budgets (#1329), same rule.
     # +65 bytes: the same rule and where it is stated (#971).
+    # +113 bytes: the resend of a failed public job is off by default, and when to turn it on (#1215), same rule.
+    # +1140 bytes: which pixels of a masked result become transparent, and from where (#1349), a data contract change.
+    # +166 bytes: which failed refetch, flow step or charged task may be retried (#1348), same rule.
     "docs/architecture/07-generation-processing.md": (1004531, 7256, 389),
     # +1631 bytes: the counting rules and data flow of the provider status table (#1263).
     # +275 bytes: which failures decide a provider's state, and the records without a provider (#1289).
@@ -120,7 +125,8 @@ GRANDFATHERED = {
     # +1539 bytes: the failure that reports a charge and what a paid model loses with its conversion (#1329), same rule.
     # +986 bytes: what a charged, undelivered conversion of an earlier Offering revision keeps (#1337), same rule.
     # +366 bytes: the cause that follows the charge notice the Agent reads (#1343), same rule.
-    "docs/architecture/12-three-party-3d.md": (144638, 3323, 58),
+    # +2367 bytes: where a failed refetch, flow step or charged task leads to (#1348), same rule.
+    "docs/architecture/12-three-party-3d.md": (147005, 3323, 58),
     "docs/architecture/13-provider-task-flow.md": (58832, 5024, 22),
 }
 

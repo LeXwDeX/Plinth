@@ -46,7 +46,7 @@ func (m *Module) GetSummaryScoped(ctx context.Context, scope TaskListScope, id T
 		}
 		// The task page judges the upstream job from the summary (#326).
 		tasks := []Task{task}
-		if err := m.withUpstreamJobFacts(ctx, tasks); err != nil {
+		if err := m.withReadFacts(ctx, tasks); err != nil {
 			return Task{}, err
 		}
 		return tasks[0], nil

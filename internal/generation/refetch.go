@@ -222,8 +222,7 @@ func (m *Module) RefetchEligibility(ctx context.Context, owner OwnerID, taskID T
 
 func (m *Module) refetchCandidate(ctx context.Context, owner OwnerID, taskID TaskID) (RefetchEligibility, Aggregate, []UpstreamRefetch, error) {
 	view := RefetchEligibility{SourceTaskID: taskID, Reason: RefetchNotApplicable}
-	task, err := m.repository.Get(ctx, owner, taskID)
-	if err != nil {
+	if _, err := m.repository.Get(ctx, owner, taskID); err != nil {
 		return view, Aggregate{}, nil, mapRepositoryError("upstream_refetch", err)
 	}
 	store, ok := m.refetchStore()
@@ -249,19 +248,34 @@ func (m *Module) refetchCandidate(ctx context.Context, owner OwnerID, taskID Tas
 	if err != nil {
 		return view, aggregate, nil, mapRepositoryError("upstream_refetch", err)
 	}
-	// A delivered refetch answers even after the failed source itself became
-	// SUCCEEDED through a local delivery completion (#330 third follow-ups).
-	// The source Task and every refetch keep their own history.
-	var repeated *Failure
-	upstreamExpired := false
-	for index := len(refetches) - 1; index >= 0; index-- {
-		existing, err := m.repository.Get(ctx, owner, refetches[index].TaskID)
+	existing := make([]Task, 0, len(refetches))
+	for _, binding := range refetches {
+		refetch, err := m.repository.Get(ctx, owner, binding.TaskID)
 		if errors.Is(err, RepositoryNotFound) {
 			continue
 		}
 		if err != nil {
 			return view, aggregate, nil, mapRepositoryError("upstream_refetch", err)
 		}
+		existing = append(existing, refetch)
+	}
+	return m.refetchView(aggregate, existing), aggregate, refetches, nil
+}
+
+// refetchView is the one judgment of whether a Task's result can be fetched
+// again, from the Task with its current Attempt and claims and its refetches
+// that still exist, oldest first.
+func (m *Module) refetchView(source Aggregate, refetches []Task) RefetchEligibility {
+	task := source.Task
+	view := RefetchEligibility{SourceTaskID: task.ID, Reason: RefetchNotApplicable,
+		ChargedCredits: chargedCredits(task), ChargedAmount: chargedAmount(task)}
+	// A delivered refetch answers even after the failed source itself became
+	// SUCCEEDED through a local delivery completion (#330 third follow-ups).
+	// The source Task and every refetch keep their own history.
+	var repeated *Failure
+	upstreamExpired := false
+	for index := len(refetches) - 1; index >= 0; index-- {
+		existing := refetches[index]
 		if existing.State == TaskFailed || existing.State == TaskCanceled {
 			view.FailedRefetches++
 			// The upstream itself said the files are gone (#836): no refetch can
@@ -277,13 +291,13 @@ func (m *Module) refetchCandidate(ctx context.Context, owner OwnerID, taskID Tas
 		if existing.State == TaskSucceeded {
 			view.Eligible, view.Reason = false, RefetchDelivered
 		}
-		return view, aggregate, refetches, nil
+		return view
 	}
 	if task.State != TaskFailed {
-		return view, aggregate, refetches, nil
+		return view
 	}
-	if !upstreamResultAccepted(aggregate.CurrentAttempt) {
-		return view, aggregate, refetches, nil
+	if !upstreamResultAccepted(source.CurrentAttempt) {
+		return view
 	}
 	// The upstream said the result is past retention, on the source itself (a
 	// download or claim refresh found it) or on an earlier refetch (#836).
@@ -292,30 +306,30 @@ func (m *Module) refetchCandidate(ctx context.Context, owner OwnerID, taskID Tas
 		// The reported deadline is shown only once it has passed: an upstream
 		// that expired the files early would otherwise pair "expired" with a
 		// future date.
-		if deadline, reported := upstreamRetentionDeadline(aggregate.Claims); reported && !m.clock.Now().Before(deadline) {
+		if deadline, reported := upstreamRetentionDeadline(source.Claims); reported && !m.clock.Now().Before(deadline) {
 			view.AvailableUntil = &deadline
 		}
-		return view, aggregate, refetches, nil
+		return view
 	}
 	if repeated != nil {
 		view.Reason, view.FailureClass = RefetchRepeatedFailure, repeated.Class
-		return view, aggregate, refetches, nil
+		return view
 	}
-	attempt := aggregate.CurrentAttempt
+	attempt := source.CurrentAttempt
 	policy, declared := m.refetchPolicy(task.Offering.AdapterKey)
 	if attempt.UpstreamJob == nil || !declared {
 		view.Reason = RefetchNotSupported
-		return view, aggregate, refetches, nil
+		return view
 	}
-	if _, registered := m.providers.Provider(aggregate.Task.Offering); !registered {
+	if _, registered := m.providers.Provider(task.Offering); !registered {
 		view.Reason = RefetchProviderUnavailable
-		return view, aggregate, refetches, nil
+		return view
 	}
 	// The window is the provider's own deadline when its observation reported
 	// one (Tripo files_expire_at, #836: the page says to rely on it rather than
 	// recompute the cutoff); otherwise the declared retention counted from when
 	// the job finished.
-	until, bounded := upstreamRetentionDeadline(aggregate.Claims)
+	until, bounded := upstreamRetentionDeadline(source.Claims)
 	if !bounded && policy.RetentionHours > 0 {
 		completed := attempt.LastObservationAt
 		if attempt.FinishedAt != nil {
@@ -327,11 +341,11 @@ func (m *Module) refetchCandidate(ctx context.Context, owner OwnerID, taskID Tas
 		view.AvailableUntil = &until
 		if !m.clock.Now().Before(until) {
 			view.Reason = RefetchExpired
-			return view, aggregate, refetches, nil
+			return view
 		}
 	}
 	view.Eligible, view.Reason = true, ""
-	return view, aggregate, refetches, nil
+	return view
 }
 
 // RefetchUpstreamResult starts (or returns the existing) refetch of a failed

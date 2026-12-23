@@ -39,6 +39,11 @@ func retryRoute(taskID string) string { return "/api/v1/tasks/" + taskID + "/ret
 // tasks, the way the history of a real session looks.
 func retryBrowser(t *testing.T) (http.Handler, *http.Cookie) {
 	t.Helper()
+	return retryBrowserSeeded(t, seedFailedTasks)
+}
+
+func retryBrowserSeeded(t *testing.T, seed func(*testing.T, string)) (http.Handler, *http.Cookie) {
+	t.Helper()
 	record := authentication.UserRecord{
 		ID: "owner-a", Username: "grant-user",
 		PasswordHash: "$2b$04$UVs2NmHqVLnDFtkcPXeOhuCLZNX27fLFYc/TbHf7w5wkWsWZXCP2.",
@@ -49,7 +54,7 @@ func retryBrowser(t *testing.T) (http.Handler, *http.Cookie) {
 		byID:       map[string]authentication.UserRecord{record.ID: record},
 	}
 	_, handler, _, _ := newHTTPHarnessWithServices(t, []string{"user"}, nil,
-		func(config *authentication.Config) { config.Directory = directory }, nil, nil, seedFailedTasks)
+		func(config *authentication.Config) { config.Directory = directory }, nil, nil, seed)
 	login := httptest.NewRecorder()
 	request := httptest.NewRequest(http.MethodPost, "/api/auth/login",
 		strings.NewReader(`{"username":"grant-user","password":"correct-horse"}`))

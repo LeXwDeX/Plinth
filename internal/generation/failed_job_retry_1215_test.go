@@ -6,6 +6,7 @@ import (
 	"encoding/json"
 	"net/http"
 	"testing"
+	"time"
 
 	"github.com/LeXwDeX/Plinth/internal/adapters/sqlite/sqlitetest"
 	"github.com/LeXwDeX/Plinth/internal/catalog"
@@ -18,9 +19,15 @@ import (
 
 const failedJobOffering = "tripo/tripo-v3.1-full/text-to-3d"
 
+// resendOnce turns the resend of #1215 on. The default Catalog declares zero,
+// so every test of the mechanism asks for it (failedJobTask).
+func resendOnce(offering *generation.Offering) {
+	offering.FailedJobRetry = &schema.FailedJobRetryPolicy{MaxRetries: 1, InitialBackoff: time.Second, MaxBackoff: 32 * time.Second}
+}
+
 // failedJobTask submits a text-to-3D Task to the real Tripo Adapter against
-// the fake; scenario names the fault of the n-th (1-based) task creation, and
-// policy replaces the budget the Offering froze.
+// the fake, with a budget of one resend; scenario names the fault of the n-th
+// (1-based) task creation, and policy changes the Offering after that.
 func failedJobTask(t *testing.T, scenario func(create int32) string, policy func(*generation.Offering)) (*failedJobHarness, *retryUpstream, generation.TaskID) {
 	t.Helper()
 	upstream, baseURL := newRetryUpstream(t, tripov3.Version(), "/generation/text-to-model")
@@ -38,9 +45,12 @@ func failedJobTask(t *testing.T, scenario func(create int32) string, policy func
 	}
 	h := &failedJobHarness{}
 	h.harness = newConfiguredHarness(t, adapter, nil, func(dependencies *generation.Dependencies) {
-		if policy != nil {
-			dependencies.Catalog = policyCatalog{dependencies.Catalog.(*catalog.Catalog), policy}
-		}
+		dependencies.Catalog = policyCatalog{dependencies.Catalog.(*catalog.Catalog), func(offering *generation.Offering) {
+			resendOnce(offering)
+			if policy != nil {
+				policy(offering)
+			}
+		}}
 		h.dependencies = *dependencies
 	})
 	return h, upstream, h.submitRetryTask(t, generation.TextTo3D, failedJobOffering,
@@ -131,10 +141,10 @@ func (h *failedJobHarness) failedJobTaskNow(t *testing.T, id generation.TaskID) 
 	return task
 }
 
-// #1215: a Tripo job that ends failed with error_code 1001 is sent again once
-// in the same Task; the second one is the Task's job, and both Attempts keep
-// their own submission key and upstream job. #1309: the Task says which attempt
-// it is on and why the last one failed.
+// #1215: with a budget of one, a Tripo job that ends failed with error_code 1001
+// is sent again once in the same Task; the second one is the Task's job, and both
+// Attempts keep their own submission key and upstream job. #1309: the Task says
+// which attempt it is on and why the last one failed.
 func TestFailedTripoJobIsSentAgainOnceInTheSameTask(t *testing.T) {
 	h, upstream, id := failedJobTask(t, always("task-failed-once"), nil)
 	task := h.failedJobTaskNow(t, id)

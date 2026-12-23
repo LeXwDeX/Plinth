@@ -401,7 +401,7 @@
 #### `tripo-v3/task-failed-once` · error-code-and-text · constructed
 
 - 端点：`POST /generation/text-to-model`、`POST /generation/image-to-model`、`POST /generation/multiview-to-model`、`POST /generation/edit-multiview`、`GET /tasks/{task_id}`
-- 行为：task-failed-once 场景（X-Fake-Scenario 或 fake-task-failed-once 开头的密钥，对全部创建端点有效）：同一个创建请求（端点加去掉 input、inputs 后的请求体）的第一个任务以 failed、error_code 1001 结束，再次提交成功；失败轮询体与 task-failed 场景相同，不带正的 credits_consumed。「两次都失败」用 task-failed 场景。用来验证系统在同一个 Task 内自动重提一次（#1215）。
+- 行为：task-failed-once 场景（X-Fake-Scenario 或 fake-task-failed-once 开头的密钥，对全部创建端点有效）：同一个创建请求（端点加去掉 input、inputs 后的请求体）的第一个任务以 failed、error_code 1001 结束，再次提交成功；失败轮询体与 task-failed 场景相同，不带正的 credits_consumed。「两次都失败」用 task-failed 场景。用来验证系统在同一个 Task 内自动重提一次的机制（#1215）；默认 Catalog 的次数为 0，测试里设为 1 打开。
 - 依据：2026-11-25 正式测试环境 L5 Tripo 端点链 edit_mv 的服务端日志摘录（#625）（同一来源、同一视图与提示词：第一次 failed、error_code 1001，随后再发一次成功；见 tripo-v3/edit-multiview-failed）
 - 依据：https://developers.tripo3d.ai/en/docs/billing（Billing：失败与取消的任务不计费；没有按任务级 error_code 区分）
 - 核对日期：2026-11-30
@@ -411,7 +411,7 @@
 #### `tripo-v3/text-to-model-failed-1001` · error-code-and-text · constructed
 
 - 端点：`POST /generation/text-to-model`、`GET /tasks/{task_id}`
-- 行为：task-failed 场景下的文生模型任务被受理后以 failed 结束，error_code 1001、error_message 为 Internal processing error，失败轮询不带正的 credits_consumed；失败轮询体的其余字段沿用 fake 的通用失败模板（fake.go pollTemplate）。系统在同一个 Task 内按 Schema 声明自动重提一次（#1215）：task-failed 场景两次都失败，共两个上游任务，之后交回用户一步重试（#758）；task-failed-once 场景第二次成功，见 tripo-v3/task-failed-once。
+- 行为：task-failed 场景下的文生模型任务被受理后以 failed 结束，error_code 1001、error_message 为 Internal processing error，失败轮询不带正的 credits_consumed；失败轮询体的其余字段沿用 fake 的通用失败模板（fake.go pollTemplate）。系统默认不自动重提（#1215 的次数为 0）：只有一个上游任务，之后交回用户一步重试（#758）。次数设为 1 时，task-failed 场景两次都失败，共两个上游任务；task-failed-once 场景第二次成功，见 tripo-v3/task-failed-once。
 - 依据：2026-11-30 正式环境 v1.9.7 回归 R-704e 的服务端日志摘录（#758）（tripo/tripo-v3.1-full/text-to-3d 的任务被受理后 failed，error_code 1001、error_message Internal processing error；平台记为 upstream_unavailable、retryable false、ambiguous false）
 - 依据：https://developers.tripo3d.ai/en/docs/billing（Billing：失败与取消的任务不计费；创建时冻结的积分在失败后释放）
 - 依据：https://developers.tripo3d.ai/en/docs/task-query（Task query：error_code 是任务级的可选失败原因码，页面没有列出取值）
@@ -419,7 +419,7 @@
 - 依据：docs/provider-error-codes.md（Tripo 一节的任务级 failed / 1001 行）
 - 核对日期：2026-11-30
 - 没有真实样本的原因：正式环境没有开上游录制，只留下日志里的错误码与错误文本；完整的失败轮询体没有样本，这一次是否实际扣费也没有对账核实
-- 备注：官方 billing 页写明失败任务不计费，但没有按任务级 error_code 区分；任务级 1001 是否总是上游偶发故障、是否一定不扣费仍未证实。#1215 的自动重提一次以这一页的通则为依据；失败任务自报正的 credits_consumed 时不自动重提；上正式环境前须由用户在 Tripo 面板核对这类失败是否扣费。
+- 备注：官方 billing 页写明失败任务不计费，但没有按任务级 error_code 区分；任务级 1001 是否总是上游偶发故障、是否一定不扣费仍未证实。#1215 的自动重提因此默认关闭，确认这类失败不扣费后才打开；打开后，失败任务自报正的 credits_consumed 时仍不自动重提。
 
 #### `tripo-v3/rig-check` · response-shape · real
 
@@ -2157,12 +2157,13 @@
 #### `openai-images-v1/edits-mask-follow` · artifact-shape · constructed
 
 - 端点：`POST /images/edits`
-- 行为：带 mask 的编辑只在 background 显式为 opaque 或 transparent、且 prompt 含「masked area」时按蒙版编辑（只改透明像素；输出尺寸等于首图时其余像素不变，size 要求别的尺寸时整图按该尺寸重画，#1107）；参考图纯白的像素（调用方把透明图铺白后）只在选区中部作画，中间留一块被包住的纯白，四周留与白色相差至多 2 的底色，全图不透明（#1107，偏差量为构造，没有真实样本）；background 为 auto 或缺省、或 prompt 没有指向蒙版区域时，答真实网关出现过的失真形态：蒙版透明处被擦成 alpha 0 的空洞，其余像素整体改色（fake 取 RGB 反相）。真实网关并不确定（GPT Image 的 mask 只是引导），fake 把规则固定下来，测试检查的是请求形态。Plinth 一侧：gpt-image-2 图生图带 mask 时 background 经 forced_when 固定为 opaque，prompt 经 provider_options.prompt_wraps 包成「Edit only the masked area: …」。
+- 行为：带 mask 的编辑只在 background 显式为 opaque 或 transparent、且 prompt 含「masked area」时按蒙版编辑（只改透明像素；输出尺寸等于首图时其余像素不变，size 要求别的尺寸时整图按该尺寸重画，#1107）；选区内含纯白像素（调用方把透明图铺白后）时只在选区中部作画，中间留一块被包住的纯白，四周都改成底色，原来有内容的地方也一样（#1349）：底色与白色相差至多 2，紧挨新画面的两像素相差 10；选区外的内容每通道改动 7；全图不透明（数值取自下列真实观察，位置为构造）；background 为 auto 或缺省、或 prompt 没有指向蒙版区域时，答真实网关出现过的失真形态：蒙版透明处被擦成 alpha 0 的空洞，其余像素整体改色（fake 取 RGB 反相）。真实网关并不确定（GPT Image 的 mask 只是引导），fake 把规则固定下来，测试检查的是请求形态。Plinth 一侧：gpt-image-2 图生图带 mask 时 background 经 forced_when 固定为 opaque，prompt 经 provider_options.prompt_wraps 包成「Edit only the masked area: …」。
 - 依据：#687 真实探针观察（2026-11-27，gpt-image-2.6-sunburst，quality=low，1024x1024 合成图，约 60 次，样本保存在工作树外、未入库）（铺白 + opaque + 指向 masked area 的提示词 12/12 按蒙版编辑；background=auto 0/12；不指向 masked area 的短提示词 0–1/3；带 alpha + transparent + 英文明确提示词约 3/4）
+- 依据：#1107 声明的一次真实局部重绘（2026-12-23，gpt-image-2.6-sunburst，1024x1024，quality=low，background=opaque，透明底部件铺白加 1 张蒙版，用量 1900 token，只发一次；120x120 裁片在 internal/providers/imagewire/testdata/lantern-*.png）（返回 1024x1024 RGB，与请求尺寸一致；原透明区离纯白的最大通道偏差 p50=1、p99=2、p99.9=9，新轮廓外侧约 3 像素处有一圈偏差 9 到 11 的光晕；被换掉的东西露出的地方是同样的白底；选区外也被改画（通道差 p50=7、p90=20），新画面略微画出选区）
 - 依据：https://developers.openai.com/api/docs/guides/image-generation（Edit images（GPT Image 的 mask 是 prompt 驱动的引导，可能不严格遵循形状））
-- 核对日期：2026-11-27
-- 没有真实样本的原因：探针样本未作为 wirefixture 候选入库（只留在工作树外的私有目录），所以不能标 real；transparent 路径在真实网关上成败参半，fake 一律按蒙版编辑，属于构造；失真的具体像素（空洞内 RGB、改色方式）是近似，不是逐像素复现。
-- 备注：来源 #687；结果后处理已在 #1107 做（按蒙版合成回原图）；真实白底偏差与失真像素仍待真实样本核对。
+- 核对日期：2026-12-23
+- 没有真实样本的原因：#687 探针与 #1107 的整张结果都未作为 wirefixture 候选入库（只有 #1107 的裁片入库，不含 HTTP 交换），所以不能标 real；transparent 路径在真实网关上成败参半，fake 一律按蒙版编辑，属于构造；失真的具体像素（空洞内 RGB、改色方式）是近似，不是逐像素复现。
+- 备注：来源 #687；结果后处理已在 #1107 做（按蒙版合成回原图）；白底偏差、返回尺寸与选区外改动已按 #1107 的真实结果回灌（#1349）；失真像素仍待真实样本核对。
 
 #### `openai-images-v1/edits-json-body` · request-validation · constructed
 

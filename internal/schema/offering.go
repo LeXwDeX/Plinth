@@ -35,7 +35,8 @@ const MaxFailedTaskRetries = 5
 // FailedTaskRetry declares, per connection, how a failed upstream task whose
 // own error code is declared retryable is sent again (#1215). Sending it again
 // makes another upstream task, so the budget rests on the Provider not charging
-// a failed one; a budget of zero turns it off.
+// a failed one; a budget of zero turns it off, as the default Catalog does for
+// the public Task until that is confirmed.
 type FailedTaskRetry struct {
 	// Statuses are the status words that count; each is declared with the
 	// failed phase in the connection's status_mapping. They bound the public
@@ -704,8 +705,10 @@ const PromptPlaceholder = "{prompt}"
 // reference picture (#1107): the mask only guides the upstream, which answers
 // a whole opaque picture. Pixels the mask keeps are the stored reference's own,
 // alpha included. Inside the selection the upstream's pixels are used, except
-// that the backdrop alpha_flatten put under a fully transparent area becomes
-// transparent again. The request is the same with or without the declaration.
+// that the backdrop colour of alpha_flatten becomes transparent where it connects
+// to the transparent outside, unless the reference was that colour already or
+// the upstream left it as it was (#1349). The request is the same with or
+// without the declaration.
 type MaskComposite struct {
 	// BackgroundTolerance is the largest difference of any colour channel
 	// (0-255) between a pixel and the reference parameter's
