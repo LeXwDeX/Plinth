@@ -356,8 +356,9 @@ func (c *MaskCompositor) fillCells(picture *image.NRGBA) []uint8 {
 // picture is shrunk, although shrinking makes its edges soft: content of the
 // reference that still has a pixel at its centre. Beside content the fill
 // opened, the edge is that of a new drawing and stays soft, as it does on what
-// was transparent. A faint edge of the reference is no such content: it opens
-// around a part the model left alone too, whose own edge has to stay opaque.
+// was transparent. What is too faint in the reference to show on the backdrop
+// counts as transparent here: it opens around a part the model left alone too,
+// whose own edge has to stay opaque, and a drawing over a veil gets a soft one.
 func (c *MaskCompositor) solidContent(picture *image.NRGBA) []bool {
 	width, height := picture.Rect.Dx(), picture.Rect.Dy()
 	baseWidth, baseHeight := c.base.Rect.Dx(), c.base.Rect.Dy()
@@ -366,9 +367,10 @@ func (c *MaskCompositor) solidContent(picture *image.NRGBA) []bool {
 		row := (2*y + 1) * height / (2 * baseHeight) * width
 		for x := 0; x < baseWidth; x++ {
 			index := y*baseWidth + x
-			if !c.kept[index] && c.base.Pix[4*index+3] != 0 {
+			stored := c.base.Pix[4*index : 4*index+4]
+			if !c.kept[index] && (stored[3] >= opaqueAlpha || !c.blank(stored)) {
 				solid[index] = picture.Pix[4*(row+(2*x+1)*width/(2*baseWidth))+3] != 0
-				opened[index] = !solid[index] && !c.blank(c.base.Pix[4*index:4*index+4])
+				opened[index] = !solid[index]
 			}
 		}
 	}

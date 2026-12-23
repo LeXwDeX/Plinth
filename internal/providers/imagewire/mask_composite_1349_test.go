@@ -208,3 +208,40 @@ func TestMaskCompositeCoveringSizeKeepsAPartWithAFaintEdgeOpaque(t *testing.T) {
 		}
 	}
 }
+
+// A drawing over a white veil of the reference is a new one: in a covering
+// answer its edge stays soft, not a light opaque line on the veil.
+func TestMaskCompositeCoveringSizeLeavesNoLightLineOnAVeil(t *testing.T) {
+	const width, height, radius = 2048, 1365, 200
+	base, flat := image.NewNRGBA(image.Rect(0, 0, width, height)), image.NewNRGBA(image.Rect(0, 0, width, height))
+	draw.Draw(base, image.Rect(500, 200, 1500, 1200), image.NewUniform(compositeInk['h']), image.Point{}, draw.Src)
+	draw.Draw(flat, flat.Rect, image.White, image.Point{}, draw.Src)
+	inside := func(x, y, radius int) bool { return (x-1024)*(x-1024)+(y-682)*(y-682) < radius*radius }
+	for y := 0; y < height; y++ {
+		for x := 0; x < width; x++ {
+			if inside(x, y, radius) {
+				flat.SetNRGBA(x, y, compositeInk['b'])
+			}
+		}
+	}
+	answer := image.NewNRGBA(image.Rect(0, 0, 2064, 1376))
+	xdraw.BiLinear.Scale(answer, answer.Rect, flat, flat.Rect, xdraw.Src, nil)
+	got := composeCase(t, compositeCase{
+		maxPixels: 20_000_000,
+		sizes:     &schema.ImageSizeConstraint{MinPixels: 655360, MaxPixels: 8294400, MaxEdge: 3840, Multiple: 16, MaxRatio: 3},
+	}, base, image.NewNRGBA(base.Rect), answer)
+	light, lost := 0, 0
+	for y := 0; y < height; y++ {
+		for x := 0; x < width; x++ {
+			switch pixel := got.NRGBAAt(x, y); {
+			case pixel.A == 255 && darkest(pixel) > 100:
+				light++
+			case inside(x, y, radius-2) && pixel != compositeInk['b']:
+				lost++
+			}
+		}
+	}
+	if light > 0 || lost > 0 {
+		t.Fatalf("%d light opaque pixels around the drawing, %d pixels of it lost", light, lost)
+	}
+}
