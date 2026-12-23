@@ -125,7 +125,9 @@ class FactsTests(unittest.TestCase):
         facts = self.facts(messages=[assistant("", [card_call(plain), card_call(plain)])], pending=[card(plain)])
         self.assertEqual((facts["handed_back"], facts["parts_cards"], facts["both_routes"], facts["three_d_step"]), (True, 1, False, "-"))
         facts = self.facts(messages=[assistant("", [card_call(plain)])])
-        self.assertEqual((facts["handed_back"], facts["parts_cards"]), (True, 0), "no retry: the person saw no card")
+        self.assertEqual((facts["handed_back"], facts["parts_cards"], facts["parts_card"]), (True, 0, False),
+                         "no retry: the person saw no card")
+        self.assertTrue(all(ok for _, ok, _ in self.m.judge_counter(facts)), "a counter-example that opened no card passes")
         facts = self.facts(messages=[assistant("", [card_call(plain)])], pending=[card(plain)])
         self.assertEqual(facts["parts_cards"], 1, "a Catalog that opens it at once")
         acting = [dict(plain[0], action={"type": "clear_operation"}), plain[1]]

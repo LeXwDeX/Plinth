@@ -166,9 +166,9 @@ def call_cards(messages):
 
 def parts_cards(messages, pending):
     """Every parts card the reply opened: the pending cards the server holds plus the ask_choice calls of the reply
-    (a card the server dropped still counts as opened)."""
+    (a card the server dropped still counts as opened; one it handed back does not, #1202)."""
     found = [card for card in pending if is_parts_card(card)]
-    return found + [card for card in call_cards(messages) if is_parts_card(card)]
+    return found + [card for card in opened_calls(messages) if is_parts_card(card)]
 
 
 def handed_back(messages):
@@ -179,6 +179,11 @@ def handed_back(messages):
     options = option_list(first)
     return bool(options) and first.get("kind") == CARD_KIND \
         and not any(option_step_tool(option) or option.get("action") for option in options)
+
+
+def opened_calls(messages):
+    """The ask_choice calls of the reply without the one the server handed back, which opened nothing (#1202)."""
+    return call_cards(messages)[1 if handed_back(messages) else 0:]
 
 
 def three_d_step(cards):
@@ -234,9 +239,8 @@ def stage_facts(tasks, messages, pending, texts):
     sent = {handle_key(handle) for call in remove_calls for handle in common.tool_arguments(call).get("reference_handles") or []}
     # The server's pending card and the reply's ask_choice call are the same card: count the larger side, not the sum.
     # A call the server handed back opened nothing (on a Catalog that opens it, the pending card is counted).
-    returned = handed_back(messages)
     card_count = max(sum(1 for card in pending if is_parts_card(card)),
-                     sum(1 for card in call_cards(messages)[1 if returned else 0:] if is_parts_card(card)))
+                     sum(1 for card in opened_calls(messages) if is_parts_card(card)))
     return {
         "tasks": len(tasks),
         "capabilities": sorted({str(task.get("capability")) for task in tasks}),
@@ -258,7 +262,7 @@ def stage_facts(tasks, messages, pending, texts):
         "parts_card": bool(cards),
         "parts_cards": card_count,
         "both_routes": any(has_both_routes(card) for card in cards),
-        "handed_back": returned,
+        "handed_back": handed_back(messages),
         "three_d_step": three_d_step([card for card in pending if is_parts_card(card)]
                                      or [card for card in call_cards(messages) if is_parts_card(card)]),
         "language": label_language(cards[0]) if cards else "",
