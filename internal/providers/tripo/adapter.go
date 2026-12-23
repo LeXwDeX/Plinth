@@ -867,6 +867,7 @@ func (a *Adapter) observation(
 			Class:         class,
 			Retryable:     rule.Retryable,
 			JobResendable: a.failedTaskResendable(status, code, value.CreditsConsumed),
+			Charged:       reportsCharge(value.CreditsConsumed),
 			SafeDetail:    "Tripo 任务状态为 " + status,
 		}
 		observation.Failure.UpstreamCode = code

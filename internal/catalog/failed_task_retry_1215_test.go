@@ -38,8 +38,12 @@ func TestFailedTaskRetryIsFrozenOnTripoOfferingsOnly(t *testing.T) {
 		t.Fatal("no tripo offering found")
 	}
 	for _, connection := range product.Application().Runtime.ProviderConnections {
-		if connection.AdapterKey == "tripo.v3" && connection.ErrorMapping.FailedTaskRetry.PrivateMaxRetries != 5 {
-			t.Errorf("private budget = %+v, want the 5 resends conversions had", connection.ErrorMapping.FailedTaskRetry)
+		if connection.AdapterKey != "tripo.v3" {
+			continue
+		}
+		// #1329: one of the 5 may follow a child that reports a charge.
+		if policy := connection.ErrorMapping.FailedTaskRetry; policy.PrivateMaxRetries != 5 || policy.PrivateMaxChargedRetries != 1 {
+			t.Errorf("private budget = %+v, want the 5 resends conversions had, one of them after a charge", policy)
 		}
 	}
 }
@@ -67,7 +71,20 @@ func TestFailedTaskRetryDeclarations(t *testing.T) {
 	if offering, _ := product.Get("tripo/tripo-v3.1-full/text-to-3d"); offering.FailedJobRetry != nil {
 		t.Fatalf("a Catalog without the declaration froze %+v", offering.FailedJobRetry)
 	}
+	// #1329: without the charged budget a Catalog still loads, and a child that
+	// reports a charge is not sent again.
+	uncharged := defaultCatalogDocument(t)
+	delete(tripoMapping(uncharged)["failed_task_retry"].(map[string]any), "private_max_charged_retries")
+	if _, err = loadDocument(t, uncharged); err != nil {
+		t.Fatal(err)
+	}
 	for name, change := range map[string]func(mapping map[string]any){
+		"charged over the private budget": func(mapping map[string]any) {
+			mapping["failed_task_retry"].(map[string]any)["private_max_charged_retries"] = 6
+		},
+		"charged negative": func(mapping map[string]any) {
+			mapping["failed_task_retry"].(map[string]any)["private_max_charged_retries"] = -1
+		},
 		"without a code":   func(mapping map[string]any) { delete(mapping, "task_error_code_map") },
 		"negative":         func(mapping map[string]any) { mapping["failed_task_retry"].(map[string]any)["max_retries"] = -1 },
 		"over the ceiling": func(mapping map[string]any) { mapping["failed_task_retry"].(map[string]any)["private_max_retries"] = 6 },

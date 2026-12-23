@@ -56,6 +56,10 @@ type exportFixture struct {
 	// retry path may resend (#487). A determinate code (1004, 2008, 2018…)
 	// ends the format instead.
 	failCodes map[string]int
+	// failCredits is what a failed child of that format reports as consumed,
+	// baseCredits what the base task does (#1329); absent means 0 and nothing.
+	failCredits map[string]int
+	baseCredits any
 	// cancelFormats makes the next child of that format end cancelled.
 	cancelFormats map[string]bool
 	// refusals counts the 429 answers per format; a format below its count is
@@ -80,6 +84,7 @@ func newExportFixture(t *testing.T) *exportFixture {
 		polls:         map[string]int{},
 		failFormats:   map[string]bool{},
 		failCodes:     map[string]int{},
+		failCredits:   map[string]int{},
 		cancelFormats: map[string]bool{},
 		refusals:      map[string]int{},
 		submitted:     map[string]string{},
@@ -131,7 +136,8 @@ func newExportFixture(t *testing.T) *exportFixture {
 			if id == "base" {
 				writeJSON(w, map[string]any{"code": 0, "data": map[string]any{
 					"task_id": "base", "status": "success", "progress": 100,
-					"output": map[string]any{"model_url": f.server.URL + "/base.glb"},
+					"output":           map[string]any{"model_url": f.server.URL + "/base.glb"},
+					"credits_consumed": f.baseCredits,
 				}})
 				return
 			}
@@ -177,7 +183,7 @@ func newExportFixture(t *testing.T) *exportFixture {
 				data["credits_consumed"] = 5
 			}
 			if status == "failed" || status == "cancelled" {
-				data["credits_consumed"] = 0
+				data["credits_consumed"] = f.failCredits[format]
 			}
 			if status == "success" {
 				f.completed[format] = true

@@ -47,6 +47,11 @@ type FailedTaskRetry struct {
 	// PrivateMaxRetries is how often one private child job (a format
 	// conversion) is sent again inside its Attempt.
 	PrivateMaxRetries int `json:"private_max_retries"`
+	// PrivateMaxChargedRetries is the part of PrivateMaxRetries that may follow
+	// a child that failed and reports it was charged (#1329). It is spent only
+	// while the public Task still needs the child, whose failure would lose the
+	// paid main job; absent means never.
+	PrivateMaxChargedRetries int `json:"private_max_charged_retries,omitempty"`
 	// The wait doubles from the first value up to the second.
 	InitialBackoffSeconds int `json:"initial_backoff_seconds"`
 	MaxBackoffSeconds     int `json:"max_backoff_seconds"`

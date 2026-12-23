@@ -103,6 +103,7 @@ func TestHeldViewIsContinuedByOneClickOnItsCard(t *testing.T) {
 		`{"class":"integrity_failure"}`:                       false,
 		`{"class":"submission_unknown","ambiguous":true}`:     true,
 		`{"class":"upstream_queue_timeout","ambiguous":true}`: true,
+		`{"class":"rejected","charged":true}`:                 true, // #1329
 	} {
 		if _, err := f.repo.db.Exec(`UPDATE generation_tasks SET failure_json=? WHERE id=?`, failure, frontTask); err != nil {
 			t.Fatal(err)

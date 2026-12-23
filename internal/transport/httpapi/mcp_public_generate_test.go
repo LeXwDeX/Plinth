@@ -868,8 +868,12 @@ func TestMCPAStepOnlyAPersonCouldApproveIsDeniedWithItsOwnReason(t *testing.T) {
 func TestMCPRepeatOfAnUncertainFailureNeedsAPerson(t *testing.T) {
 	t.Parallel()
 	const fail = `UPDATE generation_tasks SET state = 'FAILED', failure_json = ? WHERE id = ?`
-	for _, class := range []string{"submission_unknown", "upstream_queue_timeout"} {
-		t.Run(class, func(t *testing.T) {
+	for name, uncertain := range map[string]string{
+		"submission_unknown":     `{"class":"submission_unknown","ambiguous":true}`,
+		"upstream_queue_timeout": `{"class":"upstream_queue_timeout","ambiguous":true}`,
+		"reported a charge":      `{"class":"upstream_unavailable","upstream_code":"1001","charged":true}`, // #1329
+	} {
+		t.Run(name, func(t *testing.T) {
 			t.Parallel()
 			f := newMCPFixture(t, nil)
 			key := f.issueKey("owner-a", "generate")
@@ -885,13 +889,13 @@ func TestMCPRepeatOfAnUncertainFailureNeedsAPerson(t *testing.T) {
 			}
 			f.finish("owner-a", taskID(t, second))
 			// The first failure is older than the second Task: answered.
-			f.exec(fail, `{"class":"`+class+`","ambiguous":true}`, first)
+			f.exec(fail, uncertain, first)
 			third := model()
 			if third.isError {
 				t.Fatalf("an answered failure holds the step: %s", third.raw)
 			}
 			f.finish("owner-a", taskID(t, third))
-			f.exec(fail, `{"class":"`+class+`","ambiguous":true}`, taskID(t, third))
+			f.exec(fail, uncertain, taskID(t, third))
 			tasks := f.countRows(`SELECT COUNT(*) FROM generation_tasks`)
 			repeat := model()
 			if !repeat.isError || repeat.problemCode() != "needs_person" || !strings.Contains(repeat.text[0], taskID(t, third)) ||

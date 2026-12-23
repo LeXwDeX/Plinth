@@ -10,8 +10,12 @@ import "time"
 // covers an accepted job that ended failed for a reason of the upstream's own
 // (#1215): it resends a paid job, so its own small count applies whatever the
 // class budget has left. Neither asks the person or reserves the price again:
-// the retry belongs to the Task that was approved.
+// the retry belongs to the Task that was approved. A failure that reports a
+// charge (#1329) is never answered this way.
 func (m *Module) systemRetry(task Task, attempt *Attempt, failure *Failure) (SystemRetryKind, time.Duration) {
+	if failure.Charged {
+		return "", 0
+	}
 	if policy := task.Offering.FailedJobRetry; policy != nil && failure.JobResendable && !failure.Retryable &&
 		attempt.UpstreamJob != nil && attempt.FailedJobRetries < policy.MaxRetries {
 		attempt.FailedJobRetries++
@@ -34,9 +38,10 @@ func retryAllowed(task Task, attempt *Attempt, failure *Failure) bool {
 // finalAfterResend keeps the doubt about an earlier job of the Task (#1215):
 // whether that failed job was charged is not proven, so a repeat may be charged
 // again even when the last create was never accepted. Retryable false is what
-// makes the retry card say so and the Agent leave the repeat to the person.
+// makes the retry card say so and the Agent leave the repeat to the person. The
+// same holds for a failure that reports a charge itself (#1329).
 func finalAfterResend(attempt *Attempt, failure *Failure) *Failure {
-	if attempt.FailedJobRetries == 0 || !failure.Retryable {
+	if attempt.FailedJobRetries == 0 && !failure.Charged || !failure.Retryable {
 		return failure
 	}
 	final := *failure

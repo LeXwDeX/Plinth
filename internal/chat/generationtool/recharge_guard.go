@@ -71,23 +71,28 @@ func RechargeGuard(tasks SessionTasks, schema catalog.ChatSchema,
 // chargedWithoutResult reports whether repeating a failed Task may charge a
 // second time, as the Schema declares it for an Offering that bills in credits:
 // the upstream finished and charged (generation_failed_metered_by_class,
-// MeteredFailureMessage), or the failure is ambiguous and may have been charged
-// (generation_failed_ambiguous or the class text, AmbiguousFailureMessage:
-// an unknown submission, an accepted job that waited or ran too long, #1321).
+// MeteredFailureMessage), the upstream reports a charge for the failed job
+// (generation_failed_charged, ChargedFailureMessage, #1329), or the failure is
+// ambiguous and may have been charged (generation_failed_ambiguous or the class
+// text, AmbiguousFailureMessage: an unknown submission, an accepted job that
+// waited or ran too long, #1321).
 func chargedWithoutResult(schema catalog.ChatSchema, metered bool, failure *generation.Failure) bool {
 	return metered && (MeteredFailureMessage(schema, metered, failure) != "" ||
+		ChargedFailureMessage(schema, failure) != "" ||
 		AmbiguousFailureMessage(schema, failure) != "")
 }
 
 // ChargeUnconfirmed reports whether the earlier Task a held step repeats only
 // may have been charged (#1321), so the card, the Agent and the MCP answer must
 // not say the provider finished it or that its result can be fetched for free.
+// So does a job that failed and reports a charge itself (#1329): there is no
+// result to fetch, and the platform did not check the account.
 // A Task that cannot be read counts as unconfirmed: that wording claims less.
 func ChargeUnconfirmed(ctx context.Context, tasks interface {
 	Get(context.Context, generation.OwnerID, generation.TaskID) (generation.Task, error)
 }, owner generation.OwnerID, id generation.TaskID) bool {
 	task, err := tasks.Get(ctx, owner, id)
-	return err != nil || task.Failure == nil || upstreamFailureAmbiguous(task.Failure)
+	return err != nil || task.Failure == nil || task.Failure.Charged || upstreamFailureAmbiguous(task.Failure)
 }
 
 // UnstoredChargedTasks returns the session's Tasks that failed when the upstream
@@ -95,7 +100,7 @@ func ChargeUnconfirmed(ctx context.Context, tasks interface {
 // and that nothing has answered since: no Task able to produce the same kind of
 // result was created in the session after the failure, and no asset recovery of
 // it is under way or done. The Tasks the upstream finished come first, then the
-// ones that only may have been charged (#1321), each newest first: callers name
+// ones that only may have been charged (#1321, #1329), each newest first: callers name
 // the first one, and only a finished one may still have a result to fetch for
 // free (#295), which the person must hear before paying again. kinds are the
 // capabilities whose Tasks count as "the same kind". A repeat of such a step
@@ -188,7 +193,7 @@ func UnstoredChargedTasks(ctx context.Context, tasks SessionTasks, schema catalo
 		if !chargedWithoutResult(schema, full.Offering.CreditsMetered, full.Failure) {
 			continue
 		}
-		if upstreamFailureAmbiguous(full.Failure) {
+		if full.Failure.Charged || upstreamFailureAmbiguous(full.Failure) {
 			unconfirmed = append(unconfirmed, task.ID)
 		} else {
 			finished = append(finished, task.ID)

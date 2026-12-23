@@ -276,8 +276,13 @@ func TestRetryAfterADeclinedDecisionIsRefused(t *testing.T) {
 // and submits nothing. A failure of the input, the account or an ambiguous
 // vendor failure stays refused.
 func TestVendorFailureTheSystemDoesNotResendIsThePersonsToRetry(t *testing.T) {
+	t.Run("not reported as charged", func(t *testing.T) { vendorFailureIsThePersonsToRetry(t, false) })
+	t.Run("reported as charged", func(t *testing.T) { vendorFailureIsThePersonsToRetry(t, true) }) // #1329
+}
+
+func vendorFailureIsThePersonsToRetry(t *testing.T, charged bool) {
 	vendor := failed("vendor", "owner-a")
-	vendor.Failure = &generation.Failure{Class: generation.FailureUpstreamUnavailable, UpstreamCode: "1001"}
+	vendor.Failure = &generation.Failure{Class: generation.FailureUpstreamUnavailable, UpstreamCode: "1001", Charged: charged}
 	auto := service(t, newKernel(vendor), newGrants(true), nil)
 	if result, err := auto.Retry(context.Background(), human("owner-a"), "vendor"); err != nil || result.TaskID == "" {
 		t.Fatalf("auto approval: result=%+v err=%v", result, err)

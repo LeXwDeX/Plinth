@@ -6,8 +6,9 @@ import "github.com/LeXwDeX/Plinth/internal/generation"
 // estimate of spent credits counts — the session total and the administration
 // and account usage statistics alike: queued, running and succeeded Tasks,
 // and failed or canceled ones whose upstream finished (the provider produced
-// and billed a result that was then not stored) or whose submission is
-// ambiguous (the provider may have accepted and charged it). A Task that
+// and billed a result that was then not stored), whose submission is
+// ambiguous (the provider may have accepted and charged it) or whose failure
+// reports a charge (generation.Failure.Charged, #1329). Any other Task that
 // failed or was canceled before its upstream finished was not charged.
 //
 // A locally completed conversion Task (#330 third follow-ups) is SUCCEEDED but
@@ -22,6 +23,10 @@ import "github.com/LeXwDeX/Plinth/internal/generation"
 // task is the SQL alias of a generation_tasks row; the states and phase are
 // the generation package's constants, never caller input.
 func taskMayBeChargedSQL(task string) string {
+	mayBeCharged := func(failure string) string {
+		return `COALESCE(CASE WHEN json_valid(` + failure + `) THEN json_extract(` + failure + `, '$.ambiguous') = 1
+			OR json_extract(` + failure + `, '$.charged') = 1 END, 0) = 1`
+	}
 	return `((` + task + `.state NOT IN ('` + string(generation.TaskFailed) + `', '` + string(generation.TaskCanceled) + `')
 		AND NOT EXISTS (SELECT 1 FROM generation_attempts AS completion_attempt
 			WHERE completion_attempt.task_id = ` + task + `.id
@@ -30,6 +35,6 @@ func taskMayBeChargedSQL(task string) string {
 			WHERE charged_attempt.task_id = ` + task + `.id AND charged_attempt.last_observation_phase = '` + string(generation.UpstreamCompleted) + `')
 		OR EXISTS (SELECT 1 FROM generation_attempts AS ambiguous_attempt
 			WHERE ambiguous_attempt.task_id = ` + task + `.id
-			  AND COALESCE(CASE WHEN json_valid(ambiguous_attempt.failure_json) THEN json_extract(ambiguous_attempt.failure_json, '$.ambiguous') END, 0) = 1)
-		OR COALESCE(CASE WHEN json_valid(` + task + `.failure_json) THEN json_extract(` + task + `.failure_json, '$.ambiguous') END, 0) = 1)`
+			  AND ` + mayBeCharged("ambiguous_attempt.failure_json") + `)
+		OR ` + mayBeCharged(task+".failure_json") + `)`
 }

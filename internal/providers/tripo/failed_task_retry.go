@@ -3,7 +3,10 @@ package tripo
 import (
 	"bytes"
 	"encoding/json"
+	"maps"
 	"slices"
+
+	"github.com/LeXwDeX/Plinth/internal/generation"
 )
 
 // A task the upstream accepted and then reported failed may be sent again only
@@ -41,4 +44,52 @@ func nothingConsumed(credits json.RawMessage) bool {
 	}
 	var value float64
 	return json.Unmarshal(trimmed, &value) == nil && value == 0
+}
+
+// reportsCharge accepts a positive credits_consumed only. A task shows its
+// price from the queued poll on, so only one that ended failed, or succeeded,
+// states a charge this way (#1329); a missing or unreadable value states none.
+func reportsCharge(credits json.RawMessage) bool {
+	var value float64
+	return json.Unmarshal(credits, &value) == nil && value > 0
+}
+
+// chargedChildren counts the format's children that ended (not the ones of
+// unknown outcome) and report a charge.
+func chargedChildren(item conversionItem) int {
+	charged := 0
+	for _, attempt := range item.Attempts {
+		if attempt.Outcome != conversionAttemptUnknown && reportsCharge(attempt.CreditsConsumed) {
+			charged++
+		}
+	}
+	return charged
+}
+
+// markPaidFailure marks a Task that failed after its base task or one of its
+// private conversions reported a charge (#1329): the Task has no result for
+// that money. A conversion that failed for a transient reason of the
+// upstream's own then gives the Task that class, so the person may retry it in
+// one step. A failure that charged nothing stays as it is, and so does one of
+// unknown outcome, which already counts as possibly charged.
+func (a *Adapter) markPaidFailure(observation generation.Observation, baseCredits json.RawMessage, conversions map[string]conversionItem) {
+	failure := observation.Failure
+	if observation.Phase != generation.UpstreamFailed || failure == nil || failure.Ambiguous {
+		return
+	}
+	charged := reportsCharge(baseCredits)
+	for _, item := range conversions {
+		charged = charged || chargedChildren(item) > 0
+	}
+	if !charged {
+		return
+	}
+	failure.Charged = true
+	for _, format := range slices.Sorted(maps.Keys(conversions)) {
+		item := conversions[format]
+		class, known := a.mappedTaskErrorClass(item.LastErrorCode)
+		if failure.UpstreamCode == "" && item.Status == conversionItemFailed && known && a.taskErrorCodeRetryable(item.LastErrorCode) {
+			failure.Class, failure.UpstreamCode = class, item.LastErrorCode
+		}
+	}
 }

@@ -6,6 +6,7 @@ import (
 	"crypto/sha256"
 	"encoding/hex"
 	"encoding/json"
+	"fmt"
 	"image"
 	"image/png"
 	"io"
@@ -50,6 +51,7 @@ type smartSegmentDeliveryFixture struct {
 	// 1001 is the official transient one, which the format retry path may
 	// resend; 1004/2008/2018 would end the format at once.
 	childCode                int
+	childCredits             int
 	unexpectedWire           []string
 	segURL, maskURL, outBase string
 }
@@ -64,7 +66,7 @@ func newSmartSegmentDeliveryFixture(t *testing.T, kind string) *smartSegmentDeli
 	if !ok {
 		t.Fatal("Smart Segmentation declaration missing")
 	}
-	f := &smartSegmentDeliveryFixture{remoteType: "smartsegment_" + kind, sourceBytes: nativeTestGLB(), childStatus: "success", childCode: 1001,
+	f := &smartSegmentDeliveryFixture{remoteType: "smartsegment_" + kind, sourceBytes: nativeTestGLB(), childStatus: "success", childCode: 1001, childCredits: 10,
 		segURL: "https://cdn.tripo3d.ai/output/seg_model.glb", maskURL: "https://cdn.tripo3d.ai/output/mask.png", outBase: "https://cdn.tripo3d.ai/output/converted."}
 	inputs := &smartSegmentDeliveryInputs{}
 	name, id, media := "image", "owned-image", "image/png"
@@ -114,7 +116,7 @@ func newSmartSegmentDeliveryFixture(t *testing.T, kind string) *smartSegmentDeli
 			writeTestEnvelope(w, map[string]any{"task_id": "child_" + strings.ToLower(body["format"].(string))})
 		case r.Method == http.MethodGet && strings.HasPrefix(r.URL.Path, "/v3/tasks/child_"):
 			child := strings.TrimPrefix(r.URL.Path, "/v3/tasks/")
-			body := map[string]any{"task_id": child, "status": f.childStatus, "progress": 100, "credits_consumed": 10, "output": map[string]any{"model_url": f.outBase + strings.TrimPrefix(child, "child_")}}
+			body := map[string]any{"task_id": child, "status": f.childStatus, "progress": 100, "credits_consumed": f.childCredits, "output": map[string]any{"model_url": f.outBase + strings.TrimPrefix(child, "child_")}}
 			if f.childStatus == "failed" {
 				body["error_code"] = f.childCode
 			}
@@ -313,8 +315,18 @@ func TestSmartSegmentUnknownExportIsNeverReplayed(t *testing.T) {
 }
 
 func TestSmartSegmentFailedExportFailsTheDelivery(t *testing.T) {
+	// #460 A1: a failed export is resubmitted five times before the delivery
+	// fails; one that reports a charge once (#1329). The paid segmentation has
+	// no result either way, so the failure is charged and may be retried in one
+	// step.
+	for credits, converts := range map[int]int{0: 6, 10: 2} {
+		t.Run(fmt.Sprint(credits), func(t *testing.T) { failedSmartSegmentExport(t, credits, converts) })
+	}
+}
+
+func failedSmartSegmentExport(t *testing.T, credits, converts int) {
 	f := newSmartSegmentDeliveryFixture(t, "image")
-	f.set(func() { f.childStatus = "failed" })
+	f.set(func() { f.childStatus, f.childCredits = "failed", credits })
 	q := f.accept(t)
 	var obs generation.Observation
 	var err error
@@ -325,10 +337,11 @@ func TestSmartSegmentFailedExportFailsTheDelivery(t *testing.T) {
 		}
 		q.Opaque = obs.Opaque
 	}
-	// #460 A1: the failed export was resubmitted five times before the
-	// delivery failed.
-	if obs.Phase != generation.UpstreamFailed || len(obs.Artifacts) != 0 || len(f.wire().converts) != 6 {
+	if obs.Phase != generation.UpstreamFailed || len(obs.Artifacts) != 0 || len(f.wire().converts) != converts {
 		t.Fatalf("required export failure not terminal: %+v, converts=%d", obs, len(f.wire().converts))
+	}
+	if !obs.Failure.Charged || obs.Failure.Ambiguous || !generation.UserRetryable(obs.Failure) {
+		t.Fatalf("failure = %#v, want a charged one the person may retry", obs.Failure)
 	}
 }
 

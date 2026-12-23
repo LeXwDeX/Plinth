@@ -661,6 +661,8 @@ func TestAutoCompletionLeavesFormatsAnUnfinishedDirectConversionOwns(t *testing.
 		{"failed ambiguously", generation.TaskFailed,
 			&generation.Failure{Class: generation.FailureSubmissionUnknown, Ambiguous: true}, true},
 		{"failed without a reason", generation.TaskFailed, nil, true},
+		{"failed and reports a charge", generation.TaskFailed, // #1329
+			&generation.Failure{Class: generation.FailureUpstreamUnavailable, Charged: true}, true},
 		{"failed for a definite reason", generation.TaskFailed,
 			&generation.Failure{Class: generation.FailureInvalidInput}, false},
 	}

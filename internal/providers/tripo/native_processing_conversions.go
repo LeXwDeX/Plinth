@@ -92,7 +92,9 @@ type nativeConversionRun struct {
 	baseRemoteID   string
 	sourceRemoteID string
 	submissionKey  string
-	encode         func() json.RawMessage
+	// baseCredits is what the base task's current reading reports as consumed.
+	baseCredits json.RawMessage
+	encode      func() json.RawMessage
 }
 
 type nativeConversionSource struct {
@@ -541,6 +543,9 @@ func (a *Adapter) observeNativeConversions(ctx context.Context, request generati
 		if err == nil && terminalPhase(observation.Phase) {
 			a.releasePool(request.Offering, request.AttemptID)
 		}
+		if err == nil {
+			a.markPaidFailure(observation, run.baseCredits, s.Conversions)
+		}
 	}()
 	if base.Phase != generation.UpstreamCompleted {
 		if len(s.Conversions) > 0 && (base.Phase == generation.UpstreamAccepted || base.Phase == generation.UpstreamRunning) {
@@ -615,7 +620,7 @@ func (a *Adapter) observeNativeConversions(ctx context.Context, request generati
 			locator = firstHTTPOutput(child.Output, "model_url")
 		}
 		previous := item.Status
-		updated, wait := a.applyConversionChild(item, phase, locator, child.CreditsConsumed, taskErrorCode(child.ErrorCode))
+		updated, wait := a.applyConversionChild(item, phase, locator, child.CreditsConsumed, taskErrorCode(child.ErrorCode), a.errorMapping.TaskRetry().PrivateMaxChargedRetries)
 		s.Conversions[f.Format] = updated
 		if updated.Status != previous || len(updated.Attempts) != len(item.Attempts) {
 			changed = true

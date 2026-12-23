@@ -113,8 +113,15 @@ const (
 //     task-failed (error_code 1001) and the same request sent again succeeds, the
 //     observed course of the edit of #625; with task-failed every one fails. The
 //     two are what a system retry of a failed task meets (#1215; fail_once.go).
+//   - task-failed-charged / convert-task-failed-charged: as task-failed and
+//     convert-task-failed, but the failed poll keeps the task's price in
+//     credits_consumed: a failure that reports it was charged. Constructed: the
+//     Billing page says a failed task is not charged and none was seen that was
+//     (#1329).
 const (
 	scenarioTaskFailedOnce        = "task-failed-once"
+	scenarioTaskFailedCharged     = "task-failed-charged"
+	scenarioConvertFailedCharged  = "convert-task-failed-charged"
 	scenarioTaskUnknown           = "task-unknown"
 	scenarioConvertTask           = "convert-task"
 	scenarioRateLimitNoRetryAfter = "rate-limit-no-retry-after"
@@ -360,6 +367,8 @@ type task struct {
 	// failCode and failMessage are set when the task ends in "failed".
 	failCode    int
 	failMessage string
+	// failCharged makes that failed task report its price as consumed.
+	failCharged bool
 	// terminal is the non-failure terminal status a scenario forces (cancelled
 	// or unknown); a failed task is described by failCode instead.
 	terminal string
@@ -880,6 +889,7 @@ func (h *handler) create(k kind) http.HandlerFunc {
 			// then runs against it.
 			switch outcome := convertTaskOutcome(r); outcome {
 			case statusFailed:
+				t.failCharged = requestedScenario(r, scenarioConvertFailedCharged)
 				if t.failCode == 0 {
 					// The injected failure is a server-side one, so it carries the
 					// official transient code (1001 "Fatal server error"): a task
@@ -996,6 +1006,9 @@ func (h *handler) create(k kind) http.HandlerFunc {
 			if key := failOnceKey(k.Path, body); h.failsOnce(key) {
 				t.scenario, failedOnce = fakeupstream.ScenarioTaskFailed, key
 			}
+		}
+		if requestedScenario(r, scenarioTaskFailedCharged) {
+			t.scenario, t.failCharged = fakeupstream.ScenarioTaskFailed, true
 		}
 		if t.scenario == fakeupstream.ScenarioTaskFailed && t.failCode == 0 {
 			t.failCode, t.failMessage = 1001, "Fake injected task failure"

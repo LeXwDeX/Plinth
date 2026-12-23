@@ -178,6 +178,11 @@ func (a *Adapter) observePreCompletionFormats(ctx context.Context, request gener
 	if err != nil {
 		return base, err
 	}
+	defer func() {
+		if err == nil {
+			a.markPaidFailure(observation, baseTask.CreditsConsumed, parsePreCompletionState(observation.Opaque).Conversions)
+		}
+	}()
 	// Generation replaces opaque state on each accepted observation. A source
 	// regression must retain confirmed private conversions and dispatch intent.
 	base.Opaque = request.Opaque
@@ -253,7 +258,7 @@ func (a *Adapter) observePreCompletionFormats(ctx context.Context, request gener
 				return preCompletionFailure(base, state, "Tripo 转换缺少模型产物"), nil
 			}
 		}
-		updated, wait := a.applyConversionChild(item, phase, locator, child.CreditsConsumed, taskErrorCode(child.ErrorCode))
+		updated, wait := a.applyConversionChild(item, phase, locator, child.CreditsConsumed, taskErrorCode(child.ErrorCode), a.errorMapping.TaskRetry().PrivateMaxChargedRetries)
 		if wait > 0 {
 			backoff = true
 		}

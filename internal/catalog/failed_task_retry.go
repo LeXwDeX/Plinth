@@ -28,6 +28,9 @@ func validateFailedTaskRetry(connection ProviderConnectionSchema) error {
 			return fmt.Errorf("连接 %q 的 error_mapping.failed_task_retry.%s 必须在 0 到 %d 之间", connection.ID, name, schemacontract.MaxFailedTaskRetries)
 		}
 	}
+	if policy.PrivateMaxChargedRetries < 0 || policy.PrivateMaxChargedRetries > policy.PrivateMaxRetries {
+		return fmt.Errorf("连接 %q 的 error_mapping.failed_task_retry.private_max_charged_retries 必须在 0 到 private_max_retries 之间", connection.ID)
+	}
 	if policy.InitialBackoffSeconds <= 0 || policy.MaxBackoffSeconds < policy.InitialBackoffSeconds {
 		return fmt.Errorf("连接 %q 的 error_mapping.failed_task_retry 退避秒数必须为正且上限不小于初始值", connection.ID)
 	}

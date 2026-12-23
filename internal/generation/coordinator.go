@@ -1748,6 +1748,7 @@ func (m *Module) finishFailed(
 		"class", string(failure.Class),
 		"retryable", failure.Retryable,
 		"ambiguous", failure.Ambiguous,
+		"charged", failure.Charged,
 		"upstream_status", failure.UpstreamStatus,
 		"upstream_code", failure.UpstreamCode,
 		"upstream_excerpt", failure.UpstreamExcerpt,

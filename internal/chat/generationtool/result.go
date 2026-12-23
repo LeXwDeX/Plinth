@@ -135,10 +135,10 @@ func PublicFailureText(chat catalog.ChatSchema, failure *generation.Failure, mes
 }
 
 // MayHaveCharged reports whether the upstream may already have charged for a
-// failed Task: the failures TaskFailureReport leaves to the person, and a
-// submission whose outcome is unknown.
+// failed Task: the failures TaskFailureReport leaves to the person, a job that
+// reports a charge, and a submission whose outcome is unknown.
 func MayHaveCharged(chat catalog.ChatSchema, metered bool, failure *generation.Failure) bool {
-	return failure != nil && (upstreamFailureAmbiguous(failure) || failureReason(chat, metered, failure) != "")
+	return failure != nil && (failure.Charged || upstreamFailureAmbiguous(failure) || failureReason(chat, metered, failure) != "")
 }
 
 // PublicFailureDetail is a failed Task's public detail (detail, already in
@@ -186,9 +186,19 @@ func PublicTaskFailureText(chat catalog.ChatSchema, provider string, task genera
 		return detail
 	}
 	detail = PublicFailureDetail(chat, provider, task.Failure, detail, localize)
-	frame := chat.PendingApprovals.Messages.FailedMayHaveCharged
-	if frame == "" || PublicFailureReason(task.Failure, message) != "" ||
+	if PublicFailureReason(task.Failure, message) != "" ||
 		!MayHaveCharged(chat, task.Offering.CreditsMetered, task.Failure) {
+		return detail
+	}
+	return ChargedFrame(chat, detail, localize)
+}
+
+// ChargedFrame puts the Schema's "may already have been charged" frame around a
+// failure's public detail; without a declared frame the detail stands alone.
+// The task card uses it for a job that reports a charge (#1329).
+func ChargedFrame(chat catalog.ChatSchema, detail string, localize func(string) string) string {
+	frame := chat.PendingApprovals.Messages.FailedMayHaveCharged
+	if frame == "" {
 		return detail
 	}
 	return strings.ReplaceAll(localize(frame), "{detail}", detail)
@@ -214,9 +224,13 @@ func contentRejectedReasons(messages catalog.ChatMessageTexts, reasons []string,
 
 // failureReason is the Schema text that attributes a failure the person must decide on, in the one
 // priority both FailureMessage and TaskFailureReport follow: the metered no-auto-retry text, then the
-// vendor-failure text (#758), then the ambiguous text (#136). Empty when none applies.
+// text of a job that reports a charge (#1329), then the vendor-failure text (#758), then the ambiguous
+// text (#136). Empty when none applies.
 func failureReason(chat catalog.ChatSchema, metered bool, failure *generation.Failure) string {
 	if message := MeteredFailureMessage(chat, metered, failure); message != "" {
+		return message
+	}
+	if message := ChargedFailureMessage(chat, failure); message != "" {
 		return message
 	}
 	if message := VendorFailureMessage(chat, metered, failure); message != "" {
@@ -245,7 +259,8 @@ func FailureMessage(chat catalog.ChatSchema, metered bool, failure *generation.F
 // the person's decision required and no retry offered when the Task may
 // already have been charged. That is a credit-metered Offering whose class the
 // Schema declares a no-auto-retry text for, a vendor failure of a
-// credit-metered Offering (#758), or an ambiguous failure (#136).
+// credit-metered Offering (#758), a job that reports a charge (#1329), or an
+// ambiguous failure (#136).
 // The second result is that Schema reason in the default locale, "" for any
 // other failure; a Task without a failure has the zero report. The platform
 // Agent's primary result and task view and the external MCP all project it.
@@ -276,6 +291,21 @@ func VendorFailureMessage(chat catalog.ChatSchema, metered bool, failure *genera
 		return ""
 	}
 	return chat.Presentation.Messages.GenerationFailedVendorMetered
+}
+
+// ChargedFailureMessage is the Schema text the Agent relays for a job that
+// ended failed and reports it was charged (generation.Failure.Charged, #1329).
+// A Catalog without it keeps the shared ambiguous text, which also says a
+// charge is possible and a repeat is the person's call. Empty for any other
+// failure.
+func ChargedFailureMessage(chat catalog.ChatSchema, failure *generation.Failure) string {
+	if failure == nil || !failure.Charged {
+		return ""
+	}
+	if message := chat.Presentation.Messages.GenerationFailedCharged; message != "" {
+		return message
+	}
+	return chat.Presentation.Messages.GenerationFailedAmbiguous
 }
 
 // AmbiguousFailureMessage is the Schema text the Agent relays for a failure
