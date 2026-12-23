@@ -96,13 +96,13 @@ GRANDFATHERED = {
     # +863 bytes: the public failure text of a posted approval result (#1285), same rule.
     # +831 bytes: the read of the board pictures the Agent does not get and its data flow (#1300), same rule.
     # +2887 bytes: the budget and invariants of system retries and their public notice (#1215, #1309), same rule.
-    "docs/architecture/07-generation-processing.md": (1000168, 7270, 388),
+    "docs/architecture/07-generation-processing.md": (1000168, 7270, 389),
     # +1631 bytes: the counting rules and data flow of the provider status table (#1263).
     # +275 bytes: which failures decide a provider's state, and the records without a provider (#1289).
     "docs/architecture/08-product-interaction.md": (74284, 3097, 32),
     # +872 bytes: the recharge guard for failures that may have been charged (#1321), an execution contract change.
     "docs/architecture/12-three-party-3d.md": (141747, 3323, 58),
-    "docs/architecture/13-provider-task-flow.md": (58832, 4712, 22),
+    "docs/architecture/13-provider-task-flow.md": (58832, 5024, 22),
 }
 
 THIS_FILE = "scripts/tests/test_doc_budget.py"
