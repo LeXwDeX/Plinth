@@ -610,8 +610,9 @@ func TestTransparentBackgroundAnswersAnRGBAPNG(t *testing.T) {
 
 // #1369: the background of a real TRANSPARENT answer is not exactly clear. Of
 // the eight real pictures of 2026-12-23 the corners had alpha 0 to 5 at 1K and
-// 0 to 1 at 4K, and 0.1 % to 0.2 % of the pixels had alpha 1 to 5; the rest of
-// the background is 0. Every check that reads transparency still says cut out.
+// 0 to 1 at 4K, and 0.11 % to 1.42 % (1K) and 0.05 % (4K) of the pixels had
+// alpha 1 to 5. The fake draws 0.1 % to 0.2 % at every size and leaves the rest
+// of the background 0. Every check that reads transparency still says cut out.
 func TestTransparentBackgroundIsAlmostClear(t *testing.T) {
 	f := newFixture(t)
 	reference, err := fakeupstream.Picture(fakeupstream.PictureSpec{Format: "png", Width: 256, Height: 256, Prompt: "a red knight on a grey background"})

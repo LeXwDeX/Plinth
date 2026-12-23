@@ -6102,7 +6102,7 @@
         },
         {
           "source": "Issue #1314 的真实透明图记录（2026-12-23，图生图，1K 7 张、4K 1 张 4096x4096），alpha 统计见 Issue #1369",
-          "section": "四角 alpha：1K 为 0 到 5，4K 为 0 到 1；alpha 1 到 5 的像素占比：1K（统计 2 张）0.1%–0.2%，4K 0.1%"
+          "section": "四角 alpha：1K 为 0 到 5，4K 为 0 到 1；alpha 1 到 5 的像素占比：1K 0.11%–1.42%（7 张中 6 张不超过 0.36%），4K 0.05%"
         },
         {
           "source": "https://aistudio.google.com/docs/image-generation?generate-content=true",

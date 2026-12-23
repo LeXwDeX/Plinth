@@ -2,8 +2,9 @@ package fakeupstream
 
 // faintAlpha is the highest alpha of a faint background pixel, and one clear
 // pixel in faintEvery is faint: on a cut-out whose background is two thirds of
-// the picture or more, that is the 0.1 % to 0.2 % of pixels with alpha 1 to 5
-// of the real Gemini answers (#1369). Where the pixels lie is constructed.
+// the picture or more, that is 0.1 % to 0.2 % of the pixels. In the eight real
+// Gemini answers it was 0.11 % to 1.42 % at 1K and 0.05 % at 4K (#1369). Where
+// the pixels lie is constructed.
 const (
 	faintAlpha = 5
 	faintEvery = 600
