@@ -7,6 +7,7 @@ import (
 	"io"
 	"testing"
 
+	"github.com/LeXwDeX/Plinth/internal/chat"
 	"github.com/LeXwDeX/Plinth/internal/chat/references"
 	"github.com/LeXwDeX/Plinth/internal/generation"
 )
@@ -103,5 +104,68 @@ func TestProjectRegistrationFailureFailsClosed(t *testing.T) {
 		Owner: "owner-a", SessionID: "session-a", ProjectID: "prj_1",
 	}, []string{"/configured/tasks/task-other/assets/asset-a"}); err == nil {
 		t.Fatal("a failing project registration must refuse the reference")
+	}
+}
+
+// #1283: a claim about another session's Task picture holds only for the
+// exact pair the owner's project registers; VerifyAttachment refuses it still.
+func TestVerifyProjectPictureAcceptsOnlyTheRegisteredPicture1283(t *testing.T) {
+	ctx := context.Background()
+	inputs := &storedInputs{assets: map[generation.AssetID]generation.InputAsset{}, bodies: map[generation.AssetID][]byte{}}
+	tasks := &fakeTasks{tasks: map[generation.TaskID]generation.Task{
+		"task-other": {ID: "task-other", OwnerID: "owner-a", SessionID: "session-b",
+			Assets: []generation.Asset{{ID: "asset-a"}, {ID: "asset-b"}}},
+	}}
+	registration := projectRegistration{ownerID: "owner-a", projectID: "prj_1", taskID: "task-other", assetID: "asset-a"}
+	resolver := limitedResolver(t, inputs, resolverLimits{upload: 1024, vision: 1024, tasks: tasks, project: registration})
+	url := "/configured/tasks/task-other/assets/asset-a"
+	image := chat.AttachmentKindImage
+
+	for name, ref := range map[string]chat.AttachmentRef{
+		"by URL": {Kind: image, URL: url, TaskID: "task-other", ImageSlot: 2},
+		"by IDs": {Kind: image, TaskID: "task-other", AssetID: "asset-a", ImageSlot: 2},
+	} {
+		got, err := resolver.VerifyProjectPicture(ctx, "owner-a", "prj_1", ref)
+		want := chat.Attachment{Kind: image, Role: chat.AttachmentRoleGenerated, TaskID: "task-other", AssetID: "asset-a", URL: url, ImageSlot: 2}
+		if err != nil || got != want {
+			t.Errorf("%s = %+v, %v", name, got, err)
+		}
+		if _, err := resolver.VerifyAttachment(ctx, "owner-a", "session-a", ref); !errors.Is(err, chat.ErrAttachmentRejected) {
+			t.Errorf("%s: the session rule must stay strict, got %v", name, err)
+		}
+	}
+	if inputs.uploads != 0 {
+		t.Errorf("verifying copied %d assets", inputs.uploads)
+	}
+	for name, probe := range map[string]struct {
+		owner, project string
+		ref            chat.AttachmentRef
+	}{
+		"another asset of the Task": {"owner-a", "prj_1", chat.AttachmentRef{Kind: image, TaskID: "task-other", AssetID: "asset-b"}},
+		"another project":           {"owner-a", "prj_2", chat.AttachmentRef{Kind: image, URL: url}},
+		"no project":                {"owner-a", "", chat.AttachmentRef{Kind: image, URL: url}},
+		"another owner":             {"owner-b", "prj_1", chat.AttachmentRef{Kind: image, URL: url}},
+		"URL and Task disagree":     {"owner-a", "prj_1", chat.AttachmentRef{Kind: image, URL: url, TaskID: "task-x"}},
+		"capture claim":             {"owner-a", "prj_1", chat.AttachmentRef{Kind: image, URL: url, CaptureID: "capture"}},
+		"model claim":               {"owner-a", "prj_1", chat.AttachmentRef{Kind: chat.AttachmentKindModel, URL: url}},
+		"foreign host":              {"owner-a", "prj_1", chat.AttachmentRef{Kind: image, URL: "https://example.invalid" + url}},
+	} {
+		if got, err := resolver.VerifyProjectPicture(ctx, probe.owner, probe.project, probe.ref); !errors.Is(err, chat.ErrAttachmentRejected) {
+			t.Errorf("%s = %+v, %v", name, got, err)
+		}
+	}
+	// A registration does not outlive its Task or vouch for another owner's.
+	for name, stored := range map[string]map[generation.TaskID]generation.Task{
+		"deleted Task": {},
+		"foreign Task": {"task-other": {ID: "task-other", OwnerID: "owner-b", Assets: []generation.Asset{{ID: "asset-a"}}}},
+	} {
+		tasks.tasks = stored
+		if _, err := resolver.VerifyProjectPicture(ctx, "owner-a", "prj_1", chat.AttachmentRef{Kind: image, URL: url}); !errors.Is(err, chat.ErrAttachmentRejected) {
+			t.Errorf("%s err = %v", name, err)
+		}
+	}
+	failing := limitedResolver(t, inputs, resolverLimits{upload: 1024, vision: 1024, tasks: tasks, project: failingProjectRegistration{}})
+	if _, err := failing.VerifyProjectPicture(ctx, "owner-a", "prj_1", chat.AttachmentRef{Kind: image, URL: url}); !errors.Is(err, chat.ErrAttachmentRejected) {
+		t.Errorf("failing registration err = %v", err)
 	}
 }

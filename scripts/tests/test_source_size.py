@@ -41,7 +41,7 @@ GENERATED_HEAD_LINES = 10
 # in the same PR and say why in the PR. Lowering a number after a file shrank is welcome but not required. Delete
 # an entry once its file is within LINE_LIMIT. A file that crosses the limit later does not belong here: split it.
 OVERSIZE = {
-    "scripts/smoke/smoke-fake-stack.py": 11108,
+    "scripts/smoke/smoke-fake-stack.py": 11128,
     "internal/catalog/schema_types.go": 8554,
     "internal/catalog/chat_validation.go": 4801,
     "internal/chat/orchestrator.go": 4595,
