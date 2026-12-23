@@ -134,7 +134,7 @@ func parseWeight(raw string, filler Filler) PictureWeight {
 }
 
 type weightedKey struct {
-	spec   PictureSpec
+	drawn  drawnKey
 	bytes  int
 	filler Filler
 }
@@ -170,7 +170,7 @@ func WeightedPicture(spec PictureSpec, weight PictureWeight) (File, error) {
 	// The mark adds a fixed number of bytes for a format, so the padded size
 	// (and with it the cache key) does not depend on the mark's value.
 	padTo := weight.Bytes - (len(marked.Data) - len(plain.Data))
-	key := weightedKey{spec: spec, bytes: padTo, filler: weight.Filler}
+	key := weightedKey{drawn: drawnKeyOf(spec), bytes: padTo, filler: weight.Filler}
 	weightedCache.Lock()
 	defer weightedCache.Unlock()
 	padded, ok := weightedCache.files[key]

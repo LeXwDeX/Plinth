@@ -3,9 +3,11 @@ package mattingapiv1
 import (
 	"bytes"
 	"fmt"
+	"github.com/LeXwDeX/Plinth/internal/testutil/fakeupstream/testkit"
 	"image"
 	"image/color"
 	"image/png"
+	"mime/multipart"
 	"net/http"
 	"testing"
 
@@ -79,16 +81,16 @@ func TestDownloadOfAFileThatIsNotAPictureIsTheFixedSizeRGBA(t *testing.T) {
 	}
 }
 
-// The picture is a function of the source size alone, so two downloads of the
-// same size are the same bytes (a retry of a download is not a different file).
-func TestDownloadBytesAreDeterministicPerSize(t *testing.T) {
+// The picture is a function of the uploaded file alone, so two uploads of the
+// same picture are the same bytes (a retry of a download is not a different file).
+func TestDownloadBytesAreDeterministicPerSource(t *testing.T) {
 	f := newFixture(t, fakeupstream.Config{})
 	final := finishedBatch(t, f, testPicture{"a.png", 40, 30}, testPicture{"b.png", 40, 30}, testPicture{"c.png", 30, 40})
 	_, first := downloaded(t, f, final, 0)
 	_, second := downloaded(t, f, final, 1)
 	_, third := downloaded(t, f, final, 2)
 	if !bytes.Equal(first, second) || bytes.Equal(first, third) {
-		t.Fatalf("same size same bytes = %v, different size differs = %v", bytes.Equal(first, second), !bytes.Equal(first, third))
+		t.Fatalf("same source same bytes = %v, different source differs = %v", bytes.Equal(first, second), !bytes.Equal(first, third))
 	}
 }
 
@@ -102,5 +104,55 @@ func TestDownloadOfAHugeSourceIsCappedKeepingTheRatio(t *testing.T) {
 	}
 	if width, height := scaledToCap(300, 200); width != 300 || height != 200 {
 		t.Fatalf("a small source changed: %dx%d", width, height)
+	}
+}
+
+// #979: the matte is the uploaded picture without its plain background: the
+// subject keeps its colours, and two pictures of one size get two mattes.
+func TestDownloadCutsTheSubjectOutOfTheUpload(t *testing.T) {
+	f := newFixture(t, fakeupstream.Config{})
+	var files [][]byte
+	for _, prompt := range []string{"a red hat, green background", "a blue car, white background"} {
+		file, err := fakeupstream.Picture(fakeupstream.PictureSpec{Format: "png", Width: 320, Height: 240, Prompt: prompt})
+		if err != nil {
+			t.Fatal(err)
+		}
+		files = append(files, file.Data)
+	}
+	var form bytes.Buffer
+	writer := multipart.NewWriter(&form)
+	_ = writer.WriteField(PipelineField, pipeline)
+	for index, data := range files {
+		part, _ := writer.CreateFormFile("files", fmt.Sprintf("part%d.png", index))
+		_, _ = part.Write(data)
+	}
+	_ = writer.Close()
+	status, _, created := f.Do("POST", Prefix+"/jobs", key, testkit.Body{ContentType: writer.FormDataContentType(), Data: form.Bytes()})
+	if status != http.StatusOK {
+		t.Fatalf("create: %d %v", status, created)
+	}
+	final := pollUntil(f, t, created["batch_id"].(string), "SUCCESS")
+	for index, data := range files {
+		_, matte := downloaded(t, f, final, index)
+		source, _ := png.Decode(bytes.NewReader(data))
+		cut, err := png.Decode(bytes.NewReader(matte))
+		if err != nil || cut.Bounds() != source.Bounds() {
+			t.Fatalf("file %d: %v %v", index, err, cut.Bounds())
+		}
+		transparent, opaque := alphaCounts(cut)
+		if share := float64(opaque) / (320 * 240); share < 0.05 || share > 0.6 || transparent < 320*240/3 {
+			t.Fatalf("file %d: %d transparent and %d opaque pixels", index, transparent, opaque)
+		}
+		for y := range 240 {
+			for x := range 320 {
+				got := color.NRGBAModel.Convert(cut.At(x, y)).(color.NRGBA)
+				if got.A == 255 && got != color.NRGBAModel.Convert(source.At(x, y)) {
+					t.Fatalf("file %d: opaque pixel %d,%d is %v, the source has %v", index, x, y, got, source.At(x, y))
+				}
+				if got.A > 0 && index == 0 && int(got.G) > int(got.R)+60 {
+					t.Fatalf("pixel %d,%d kept the green background: %v", x, y, got)
+				}
+			}
+		}
 	}
 }

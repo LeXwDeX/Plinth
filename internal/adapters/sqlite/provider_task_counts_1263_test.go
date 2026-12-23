@@ -9,14 +9,18 @@ import (
 	"testing"
 	"time"
 
+	"github.com/LeXwDeX/Plinth/internal/generation"
 	"github.com/LeXwDeX/Plinth/internal/providerstatus"
 )
 
 // providerTaskFixture writes one stored Task with its Attempts and events the
 // way the kernel leaves them.
 type providerTaskFixture struct {
+	// An empty provider is stored as a record without one.
 	id, owner, provider, state string
-	finished                   time.Time
+	// failure is the Task's own failure_json.
+	failure  string
+	finished time.Time
 	// attempts, oldest first; the last one is the current Attempt.
 	attempts []providerAttemptFixture
 	deleted  bool
@@ -42,9 +46,9 @@ func storeProviderTask(t *testing.T, repo *Repository, now time.Time, task provi
 	if len(task.attempts) > 0 {
 		current = fmt.Sprintf("att-%s-%d", task.id, len(task.attempts))
 	}
-	exec(`INSERT INTO generation_tasks(id,owner_id,capability,offering_json,input_json,request_hash,state,current_attempt_id,version,created_at,updated_at,finished_at)
-		VALUES (?,?,'text-to-image',json_object('id','offering','provider_id',?),'{"prompt":"secret"}',?,?,?,1,?,?,?)`,
-		task.id, task.owner, task.provider, "h-"+task.id, task.state, nullString(current), stamp, stamp, finished)
+	exec(`INSERT INTO generation_tasks(id,owner_id,capability,offering_json,input_json,request_hash,state,current_attempt_id,version,created_at,updated_at,finished_at,failure_json)
+		VALUES (?,?,'text-to-image',json_patch('{"id":"offering"}',json_object('provider_id',?)),'{"prompt":"secret"}',?,?,?,1,?,?,?,?)`,
+		task.id, task.owner, nullString(task.provider), "h-"+task.id, task.state, nullString(current), stamp, stamp, finished, nullString(task.failure))
 	for index, attempt := range task.attempts {
 		exec(`INSERT INTO generation_attempts(id,task_id,ordinal,offering_json,state,submission_key,failure_json,last_observation_queue_json,started_at,updated_at)
 			VALUES (?,?,?,'{}',?,?,?,?,?,?)`,
@@ -106,7 +110,7 @@ func TestProviderTaskCountsFollowTheStoredStates1263(t *testing.T) {
 	} {
 		storeProviderTask(t, repo, now, task)
 	}
-	got, err := repo.ProviderTaskCounts(context.Background(), since)
+	got, err := repo.ProviderTaskCounts(context.Background(), since, nil)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -119,6 +123,41 @@ func TestProviderTaskCountsFollowTheStoredStates1263(t *testing.T) {
 	}
 }
 
+// #1289: a Task that names no provider is counted under the empty name instead
+// of failing the read, and the failures of the classes asked for are counted
+// both in Failed and on their own.
+func TestProviderTaskCountsKeepAnUnattributedTaskAndUserFailuresApart1289(t *testing.T) {
+	repo := openProviderTaskRepository(t)
+	now := time.Date(2026, 12, 23, 12, 0, 0, 0, time.UTC)
+	since, recent := now.Add(-10*time.Minute), now.Add(-time.Minute)
+	for _, task := range []providerTaskFixture{
+		{id: "nameless-failed", owner: "a", state: "FAILED", finished: recent},
+		{id: "nameless-waiting", owner: "a", state: "QUEUED"},
+		{id: "refused", owner: "a", provider: "meshy", state: "FAILED", finished: recent, failure: `{"class":"content_rejected"}`},
+		{id: "invalid", owner: "a", provider: "meshy", state: "FAILED", finished: recent, failure: `{"class":"invalid_input"}`},
+		{id: "vendor", owner: "a", provider: "meshy", state: "FAILED", finished: recent, failure: `{"class":"timed_out"}`},
+		{id: "no-class", owner: "a", provider: "meshy", state: "FAILED", finished: recent},
+	} {
+		storeProviderTask(t, repo, now, task)
+	}
+	for _, tc := range []struct {
+		classes []generation.FailureClass
+		user    int
+	}{
+		{nil, 0},
+		{[]generation.FailureClass{generation.FailureContentRejected, generation.FailureInvalidInput}, 2},
+	} {
+		got, err := repo.ProviderTaskCounts(context.Background(), since, tc.classes)
+		if err != nil {
+			t.Fatal(err)
+		}
+		want := map[string]providerstatus.Counts{"": {Queued: 1, Failed: 1}, "meshy": {Failed: 4, UserFailed: tc.user}}
+		if !reflect.DeepEqual(got, want) {
+			t.Fatalf("classes %v: counts = %+v, want %+v", tc.classes, got, want)
+		}
+	}
+}
+
 // A slow commit may append an event that is older than its neighbours; the
 // walk back over the events must not stop at it and lose the ones before it.
 func TestProviderTaskCountsReadPastALateEvent1263(t *testing.T) {
@@ -127,7 +166,7 @@ func TestProviderTaskCountsReadPastALateEvent1263(t *testing.T) {
 	since := now.Add(-10 * time.Minute)
 	storeProviderTask(t, repo, now, providerTaskFixture{id: "inside", owner: "a", provider: "meshy", state: "FAILED", finished: since.Add(time.Second)})
 	storeProviderTask(t, repo, now, providerTaskFixture{id: "late", owner: "a", provider: "meshy", state: "FAILED", finished: since.Add(-time.Minute)})
-	got, err := repo.ProviderTaskCounts(context.Background(), since)
+	got, err := repo.ProviderTaskCounts(context.Background(), since, nil)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -140,7 +179,11 @@ func TestProviderTaskCountsReadPastALateEvent1263(t *testing.T) {
 // find the active Tasks by state and the finished ones by id.
 func TestProviderTaskCountsNeverScanTheTaskTable1263(t *testing.T) {
 	repo := openProviderTaskRepository(t)
-	rows, err := repo.db.Query("EXPLAIN QUERY PLAN "+providerTaskCountsSQL, providerTaskCountsArgs(time.Now())...)
+	args, err := providerTaskCountsArgs(time.Now(), []generation.FailureClass{generation.FailureInvalidInput})
+	if err != nil {
+		t.Fatal(err)
+	}
+	rows, err := repo.db.Query("EXPLAIN QUERY PLAN "+providerTaskCountsSQL, args...)
 	if err != nil {
 		t.Fatal(err)
 	}

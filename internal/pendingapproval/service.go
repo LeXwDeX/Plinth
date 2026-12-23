@@ -1278,36 +1278,15 @@ func (s *Service) report(ctx context.Context, op generationtool.Operation, task 
 }
 
 // failureText is what the person reads when an approved step's Task failed
-// (#1285): the public text the task card shows for the same failure, never the
-// Schema's texts that instruct the Agent (LocalizedFailureMessage). A class
-// text does not always say that the provider may already have charged, so the
-// Schema's own frame says it; a reason the platform named is the whole answer
-// and states it itself.
+// (#1285), in the turn's locale.
 func (s *Service) failureText(ctx context.Context, task generation.Task) string {
-	localize := func(text string) string { return s.text(ctx, text) }
 	locale := catalog.LocaleFrom(ctx)
 	if defaultLocaleRequested(ctx) {
 		locale = ""
 	}
-	message := func(key string) string { return s.texts.Message(locale, key) }
-	detail := generationtool.PublicFailureText(s.schema, task.Failure, message, localize)
-	if detail == "" {
-		return localize(s.schema.Presentation.Messages.GenerationFailed)
-	}
-	public := detail
-	detail = generationtool.PublicFailureDetail(s.schema, s.providerNames[task.Offering.AdapterKey], task.Failure, public, localize)
-	if task.Failure.Class == generation.FailureInsufficientBalance && !task.Failure.Ambiguous && detail != public {
-		// Upstreams report an empty account with 429 (OpenAI) or 403 (Tripo,
-		// Ark) too, whose status reason says "rate limited" or "no permission":
-		// the class text stays behind it and names the real cause.
-		detail = s.schema.Presentation.Messages.UpstreamHTTPError.Combined(detail, public, localize)
-	}
-	frame := s.schema.PendingApprovals.Messages.FailedMayHaveCharged
-	if frame == "" || generationtool.PublicFailureReason(task.Failure, message) != "" ||
-		!generationtool.MayHaveCharged(s.schema, task.Offering.CreditsMetered, task.Failure) {
-		return detail
-	}
-	return strings.ReplaceAll(localize(frame), "{detail}", detail)
+	return generationtool.PublicTaskFailureText(s.schema, s.providerNames[task.Offering.AdapterKey], task,
+		func(key string) string { return s.texts.Message(locale, key) },
+		func(text string) string { return s.text(ctx, text) })
 }
 
 // originalArguments recovers the arguments of the tool call that asked for the

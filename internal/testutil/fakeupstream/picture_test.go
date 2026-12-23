@@ -132,7 +132,8 @@ func TestPictureIsNotAFlatBlock(t *testing.T) {
 // #979: a real chat model compares the sample with the request. The toy
 // mannequin of #970 was never what anybody asked for ("draw an elephant"), so
 // the model called it an unrelated placeholder and drew again, which inflated
-// the 2D task count of the first reply. The sample is now one featureless solid:
+// the 2D task count of the first reply. A spec with neither prompt nor reference
+// (one with either is drawn from it, subject_test.go) is one featureless solid:
 // a convex blob with no limbs, no face, no clothes and one material, near
 // square, so it names no creature or object that a request could contradict.
 // The test reads the subject off a transparent PNG (alpha is the subject mask)

@@ -6,6 +6,8 @@ import (
 	"image/color"
 	"image/png"
 	"sync"
+
+	"github.com/LeXwDeX/Plinth/internal/testutil/fakeupstream"
 )
 
 // The picture the download answers (I21). The service's result is the source
@@ -14,9 +16,12 @@ import (
 // no artifact bytes (only that the answer was image/png), so the size and the
 // alpha channel are constructed, see Constructed().
 //
-// The fake draws the same deterministic matte for every source of one size: an
-// opaque subject in the middle, a one pixel half-transparent edge around it and
-// a fully transparent background.
+// The matte is cut from the uploaded PNG or JPEG itself (fakeupstream.Matte,
+// #979): the plain background goes, the subject keeps its colours and gets a soft
+// edge. A source whose background is not plain keeps an ellipse in the middle. A
+// source the fake cannot decode gets the same deterministic matte for every
+// source of one size: an opaque block in the middle with a one pixel
+// half-transparent edge.
 const (
 	// fallbackSide is the picture of a file whose header the fake cannot read.
 	fallbackSide = 64
@@ -38,6 +43,16 @@ func scaledToCap(width, height int) (int, int) {
 }
 
 var matteCache sync.Map // [2]int -> []byte
+
+// matteOf returns the PNG answered for an uploaded file of the given size.
+func matteOf(source []byte, width, height int) ([]byte, error) {
+	if width > 0 && height > 0 {
+		if data, ok := fakeupstream.Matte(source, maxEchoSide); ok {
+			return data, nil
+		}
+	}
+	return matteFor(width, height)
+}
 
 // matteFor returns the PNG answered for a source of the given size; 0x0 (an
 // unreadable file) gets the fallback size.

@@ -2283,7 +2283,7 @@ func newWithDependencies(config Config, logger *slog.Logger, overrides assemblyO
 	if config.AssetSigningKey != "" {
 		taskAssetLinks = newTaskAssetLinkSigner(assetlinks.NewSigner([]byte(config.AssetSigningKey)))
 	}
-	providerStatus, err := providerStatusFromSchema(applicationSchema, repository, module)
+	providerStatus, err := providerStatusFromSchema(applicationSchema, repository, module, logger)
 	if err != nil {
 		return nil, err
 	}

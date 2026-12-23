@@ -4,6 +4,7 @@ import (
 	"crypto/sha256"
 	"encoding/base64"
 	"encoding/hex"
+	"encoding/json"
 	"strings"
 )
 
@@ -71,7 +72,7 @@ func (e *Env) RecordMultiImageRequest(taskID, aiModel string, imageURLs []any) {
 			image.Invalid = true
 		case strings.HasPrefix(address, "data:"):
 			image.DataURI = true
-			if data, ok := decodeDataURI(address); ok {
+			if data, ok := DecodeDataURI(address); ok {
 				image.Bytes = len(data)
 				sum := sha256.Sum256(data)
 				image.SHA256 = hex.EncodeToString(sum[:])
@@ -109,14 +110,37 @@ func (e *Env) ResetMultiImageRequests() {
 	e.multiImageRequests = nil
 }
 
-// decodeDataURI reads a "data:" URI the way the create validation does
+// DecodeDataURI reads a "data:" URI the way the create validation does
 // (meshy/core imageDataURIError): a ";base64" header before the first comma
 // and a standard base64 payload after it. Anything else is not decodable.
-func decodeDataURI(address string) ([]byte, bool) {
+func DecodeDataURI(address string) ([]byte, bool) {
 	header, payload, found := strings.Cut(strings.TrimPrefix(address, "data:"), ",")
 	if !found || !strings.Contains(header, ";base64") {
 		return nil, false
 	}
 	data, err := base64.StdEncoding.DecodeString(payload)
 	return data, err == nil
+}
+
+// FirstReference is the bytes of the first data URI in the JSON of a request's
+// reference pictures (one string or a list of them), or "": a remote address
+// is not fetched.
+func FirstReference(raw json.RawMessage) string {
+	var list []string
+	if json.Unmarshal(raw, &list) != nil {
+		var one string
+		if json.Unmarshal(raw, &one) != nil {
+			return ""
+		}
+		list = []string{one}
+	}
+	for _, address := range list {
+		if !strings.HasPrefix(address, "data:") {
+			continue
+		}
+		if data, ok := DecodeDataURI(address); ok {
+			return string(data)
+		}
+	}
+	return ""
 }

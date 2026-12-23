@@ -2,6 +2,8 @@ package meshyopenapiv1
 
 import (
 	"bytes"
+	"encoding/base64"
+	"github.com/LeXwDeX/Plinth/internal/testutil/fakeupstream/testkit"
 	"image"
 	_ "image/png"
 	"net/http"
@@ -97,4 +99,18 @@ func TestModelTexturesAreStillTheFixtureTexture(t *testing.T) {
 			t.Errorf("texture %s is not the fixture texture", field)
 		}
 	}
+}
+
+// #979: the picture is what the request asks for.
+func TestPicturesFollowTheRequest(t *testing.T) {
+	f := newFixture(t, fakeupstream.Config{})
+	testkit.AssertPicturesFollowTheRequest(t, func(prompt string, reference []byte) []byte {
+		route, request := "/text-to-image", map[string]any{"ai_model": "nano-banana-pro", "prompt": prompt}
+		if reference != nil {
+			route = "/image-to-image"
+			request["reference_image_urls"] = []string{"data:image/png;base64," + base64.StdEncoding.EncodeToString(reference)}
+		}
+		_, body := f.finish(route, f.create(route, request), key)
+		return imageURL(t, f, body)
+	})
 }
