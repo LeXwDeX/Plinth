@@ -115,6 +115,44 @@ describe('where a failed refetch, step or charged task goes on, in the chat and 
     expect(screen.getByTestId('chat-task-retry').closest('[data-task-id]')?.getAttribute('data-task-id')).toBe('refetch-2');
   });
 
+  it('gives the retry back once the newer refetch ended for good, e.g. because the result expired', async () => {
+    show(outlook({ refetchable: true, charges_again: true, charged_amount: NATIVE }));
+    answers['/api/v1/tasks/source-1/refetch'] = () => json(202, { task_id: 'refetch-2', refetch: { source_task_id: 'source-1', eligible: true, refetch_task_id: 'refetch-2' } });
+    await act(async () => { fireEvent.click(screen.getByTestId('workspace-task-refetch')); });
+    // A live event ends it before the detail says why: nothing is decided yet.
+    act(() => useWorkspaceStore.getState().applyTaskLive('refetch-2', { state: 'FAILED', terminal: true }));
+    for (const place of places) expect(screen.queryByTestId(`${place}-retry`)).toBeNull();
+    const expired = projectNativeTaskDetail({
+      id: 'refetch-2', capability: 'model-format-conversion', session_id: 's1', progress: 0, assets: [], resources: [], state: 'FAILED',
+      failure: { class: 'rejected', detail: 'x', retryable: false, ambiguous: false, retry_outlook: outlook({ charges_again: true }) },
+    }, schema.task_states, 100);
+    if (!expired) throw new Error('projection');
+    act(() => useWorkspaceStore.getState().applyTaskDetail('refetch-2', expired, 's1'));
+    for (const place of places) expect(screen.getAllByTestId(`${place}-retry`)).toHaveLength(1);
+    act(() => useWorkspaceStore.getState().dismissTask('refetch-2'));
+    for (const place of places) expect(screen.getAllByTestId(`${place}-retry`)).toHaveLength(1);
+  });
+
+  it.each(['canceled', 'gone', 'cleared', 'delivered'])('decides by the newer refetch itself: %s', async (end) => {
+    show(outlook({ refetchable: true, charges_again: true, charged_amount: NATIVE }));
+    answers['/api/v1/tasks/source-1/refetch'] = () => json(202, { task_id: `refetch-${end}`, refetch: { source_task_id: 'source-1', eligible: true, refetch_task_id: `refetch-${end}` } });
+    await act(async () => { fireEvent.click(screen.getByTestId('chat-task-refetch')); });
+    for (const place of places) expect(screen.queryByTestId(`${place}-retry-actions`)).toBeNull();
+    const workspace = useWorkspaceStore.getState();
+    act(() => {
+      if (end === 'gone') workspace.markTaskNotFound(`refetch-${end}`);
+      else if (end === 'cleared') workspace.dismissTask(`refetch-${end}`);
+      else workspace.applyTaskLive(`refetch-${end}`, { state: end === 'canceled' ? 'CANCELED' : 'SUCCEEDED', terminal: true });
+    });
+    const offered = end === 'delivered' ? 0 : 1;
+    for (const place of places) {
+      expect(screen.queryAllByTestId(`${place}-refetch`)).toHaveLength(offered);
+      expect(screen.queryAllByTestId(`${place}-retry`)).toHaveLength(offered);
+    }
+    act(() => useWorkspaceStore.getState().dismissTask(`refetch-${end}`));
+    for (const place of places) expect(screen.queryAllByTestId(`${place}-retry`)).toHaveLength(offered);
+  });
+
   it('leads a conversion of a plan to the formats of its model, without a retry that would be refused', async () => {
     show(outlook({ retry: 'plan_step', plan_id: 'plan-1', conversion: true, charged_amount: NATIVE }));
     for (const place of places) {
@@ -139,6 +177,18 @@ describe('where a failed refetch, step or charged task goes on, in the chat and 
     await act(async () => { fireEvent.click(screen.getByTestId('chat-task-refetch-open')); });
     await waitFor(() => expect(useWorkspaceStore.getState().currentObject).toMatchObject({ taskId: 'model-1', assetId: 'asset-1', kind: 'model' }));
     expect(useStudioStore.getState()).toMatchObject({ panelTab3d: 'process', taskDrawerOpen: false, resultDetail: null });
+  });
+
+  it('opens the processing tab for a conversion that other steps of its plan follow: the formats list no such plan', async () => {
+    show(outlook({ retry: 'plan_step', plan_id: 'plan-1', conversion: true }));
+    answers['/api/v1/processing-plans/plan-1'] = () => json(200, { id: 'plan-1', source_task_id: 'model-1', source_asset_id: 'asset-1', state: 'FAILED', version: 1,
+      steps: [{ capability: 'format-conversion', offering_id: 'a', revision: '1', state: 'FAILED' }, { capability: 'remesh', offering_id: 'b', revision: '1', state: 'PENDING' }] });
+    answers['/api/v1/tasks/model-1'] = () => json(200, {
+      id: 'model-1', session_id: 's1', capability: 'text-to-3d', state: 'SUCCEEDED', progress: 100, resources: [],
+      assets: [{ id: 'asset-1', task_id: 'model-1', role: 'model', variant: 'glb', ordinal: 0, media_type: 'model/gltf-binary', size: 1, url: '/api/v1/assets/asset-1/content', delivery_profile: '', format: 'glb' }],
+    });
+    await act(async () => { fireEvent.click(screen.getByTestId('chat-task-refetch-open')); });
+    await waitFor(() => expect(useStudioStore.getState()).toMatchObject({ panelTab3d: 'process', taskDrawerOpen: false, resultDetail: null }));
   });
 
   it('opens the source when its step belongs to another flow or its plan cannot be read', async () => {

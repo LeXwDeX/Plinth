@@ -120,8 +120,8 @@ GRANDFATHERED = {
     # +1539 bytes: the failure that reports a charge and what a paid model loses with its conversion (#1329), same rule.
     # +986 bytes: what a charged, undelivered conversion of an earlier Offering revision keeps (#1337), same rule.
     # +366 bytes: the cause that follows the charge notice the Agent reads (#1343), same rule.
-    # +2223 bytes: where a failed refetch, flow step or charged task leads to (#1348), same rule.
-    "docs/architecture/12-three-party-3d.md": (146861, 3323, 58),
+    # +2367 bytes: where a failed refetch, flow step or charged task leads to (#1348), same rule.
+    "docs/architecture/12-three-party-3d.md": (147005, 3323, 58),
     "docs/architecture/13-provider-task-flow.md": (58832, 5024, 22),
 }
 

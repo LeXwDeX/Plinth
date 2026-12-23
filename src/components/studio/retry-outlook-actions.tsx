@@ -1,6 +1,6 @@
 'use client';
 
-import { useState } from 'react';
+import { useEffect, useState } from 'react';
 import { toast } from 'sonner';
 
 import { useProductSchema } from '@/components/product-schema-provider';
@@ -9,9 +9,10 @@ import { Action } from '@/components/ui/button';
 import { useObjectActions } from '@/hooks/use-object-actions';
 import { useTaskRetry, useTaskRetryStore } from '@/hooks/use-task-retry';
 import { useThreeViews } from '@/hooks/use-three-views';
-import { schemaMessage } from '@/lib/product-schema';
+import { schemaMessage, type ProductSchema } from '@/lib/product-schema';
 import { chargedText } from '@/lib/workspace/charged-text';
 import { fetchProcessingPlan } from '@/lib/workspace/processing-plan';
+import { findTaskState } from '@/lib/workspace/task-projection';
 import { objectOfTarget, targetOfTaskAssets } from '@/lib/workspace/result-target';
 import { startRefetch } from '@/lib/workspace/task-refetch';
 import { readTask } from '@/lib/workspace/task-read';
@@ -31,6 +32,20 @@ function showThreeViewCard(runId: string) {
 }
 
 /**
+ * Whether a newer refetch still stands for the failure, so the earlier cards stay put away: while it runs, once it
+ * delivered, and after a failure its own card goes on from. One that was canceled, cleared, deleted or failed for good
+ * (expired) leaves nothing to go on with, and the earlier cards are the way again.
+ */
+function takesOver(schema: ProductSchema, task: TrackedTask | undefined): boolean {
+  if (!task || task.notFound) return false;
+  if (!task.terminal) return true;
+  // A live event may end the task before its detail names the failure: only a canceled one has none to wait for.
+  if (!task.failure) return findTaskState(schema.task_states, task.state)?.outcome !== 'canceled';
+  const outlook = task.failure.retryOutlook;
+  return canRetryTask(task) || outlook?.refetchable === true || outlook?.retry === 'plan_step' || outlook?.retry === 'delivered';
+}
+
+/**
  * Where the person goes on after a failed free refetch, a flow's step or a charged task (#1348), the same on the chat's
  * failure card and in the task center. The server judges it by the rules of the task behind it (failure.retryOutlook):
  * fetch again for free while that is open, retry a standalone task (which says that it charges again), or go on where
@@ -46,10 +61,16 @@ export function RetryOutlookActions({ task, testId, className }: { task: Tracked
   const [busy, setBusy] = useState(false);
 
   const outlook = task.failure?.retryOutlook;
+  const newer = outlook ? refetched[outlook.sourceTaskId] : undefined;
+  const newerTask = useWorkspaceStore((state) => (newer ? state.trackedTasks.find((item) => item.taskId === newer) : undefined));
+  // Delivered: this failure is answered, also after the finished refetch is cleared from the list.
+  const answered = newerTask && newer !== task.taskId && findTaskState(schema.task_states, newerTask.state)?.outcome === 'success' ? newerTask.taskId : '';
+  useEffect(() => {
+    if (answered) useTaskRetryStore.setState((state) => ({ retried: { ...state.retried, [task.taskId]: answered } }));
+  }, [answered, task.taskId]);
+
   if (!outlook || retried[task.taskId]) return null;
-  // Put away while a newer refetch started here takes over; that one's own card goes on when it fails too.
-  const newer = refetched[outlook.sourceTaskId];
-  if (newer && newer !== task.taskId) return null;
+  if (newer && newer !== task.taskId && takesOver(schema, newerTask)) return null;
   const waiting = Boolean(awaiting[task.taskId]);
   const retryable = canRetryTask(task);
   const recovery = schema.task_history.asset_recovery;
@@ -81,13 +102,13 @@ export function RetryOutlookActions({ task, testId, className }: { task: Tracked
     }
   };
 
-  // The plan's retry sits with the model it processes: a conversion in the model's format list, any other step in
-  // the 加工 tab. A plan that cannot be read opens the source task.
+  // The plan's retry sits with the model it processes: a plan that is one conversion in the model's format list (which
+  // knows no longer plan), any other in the 加工 tab. A plan that cannot be read opens the source task.
   const openPlan = async () => {
     setBusy(true);
     try {
       const plan = await fetchProcessingPlan(schema, outlook.planId ?? '');
-      if (!outlook.conversion) {
+      if (!outlook.conversion || plan.steps.length > 1) {
         const read = await readTask(plan.source_task_id, {
           route: schema.runtime.http.routes.task_item, taskStates: schema.task_states,
           progressMaximum: schema.runtime.frontend.percentage_multiplier,

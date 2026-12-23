@@ -2,7 +2,6 @@ package generation
 
 import (
 	"context"
-	"errors"
 
 	"github.com/LeXwDeX/Plinth/internal/schema"
 )
@@ -40,8 +39,9 @@ type RetryOutlook struct {
 	// ChargesAgain: a new run bills under the Offering as it is declared now.
 	ChargesAgain bool `json:"charges_again,omitempty"`
 	// PlanID names the processing plan of a plan_step source; empty for a step
-	// of another flow. Conversion says the step converts a model's format, so
-	// the model's format list holds its retry.
+	// of another flow. Conversion says the plan's first step converts its source
+	// model's format, so that model's format list holds the retry of a plan that
+	// has no other step.
 	PlanID     string `json:"plan_id,omitempty"`
 	Conversion bool   `json:"conversion,omitempty"`
 	// ResultTaskID is the Task that holds the delivered result.
@@ -53,14 +53,46 @@ type RetryOutlook struct {
 	ChargedAmount  *schema.NativeAmount `json:"charged_amount,omitempty"`
 }
 
-// withRetryOutlook fills the outlook of the failed Tasks that have one, reading
-// the refetch bindings once per session.
+// RetryFacts is what the judgment of a failed Task's retry reads of its source.
+type RetryFacts struct {
+	// Source is the source with, of its current Attempt, only the last
+	// observation's phase and time, the finish time and the upstream job, and of
+	// its claims only their deadlines: what refetchView reads. Its Task has no ID
+	// once the source was deleted.
+	Source Aggregate
+	// Refetches are the source's refetches that still exist, oldest first, with
+	// their ID, State and Failure only.
+	Refetches []Task
+	// PlanStepID and IdempotencyKey are those of the source's bound grant, ""
+	// without one (an older Task).
+	PlanStepID     string
+	IdempotencyKey string
+}
+
+// RetryFactsReader is implemented by the durable repository: the facts of a
+// page's sources in one read. Ids without any are left out.
+type RetryFactsReader interface {
+	RetryFacts(ctx context.Context, owner OwnerID, ids []TaskID) (map[TaskID]RetryFacts, error)
+}
+
+// withRetryOutlook fills the outlook of the failed Tasks that have one. It
+// reads each session's refetch bindings and each owner's facts once.
 func (m *Module) withRetryOutlook(ctx context.Context, tasks []Task) error {
+	reader, ok := m.repository.(RetryFactsReader)
+	if !ok {
+		return nil
+	}
 	type scope struct {
 		owner   OwnerID
 		session string
 	}
+	type judged struct {
+		task    *Task
+		source  TaskID
+		refetch bool
+	}
 	bound := map[scope]map[TaskID]TaskID{}
+	byOwner := map[OwnerID][]judged{}
 	for index := range tasks {
 		task := &tasks[index]
 		if task.State != TaskFailed {
@@ -83,15 +115,45 @@ func (m *Module) withRetryOutlook(ctx context.Context, tasks []Task) error {
 			}
 			source = task.ID
 		}
-		outlook, charged, err := m.retryOutlook(ctx, task.OwnerID, task.ID, source)
-		if !refetch && IsCode(err, ErrNotFound) {
-			continue // deleted since it was read; the rest of the list stands
+		byOwner[task.OwnerID] = append(byOwner[task.OwnerID], judged{task, source, refetch})
+	}
+	for owner, entries := range byOwner {
+		ids := make([]TaskID, 0, len(entries))
+		for _, entry := range entries {
+			ids = append(ids, entry.source)
 		}
+		facts, err := reader.RetryFacts(ctx, owner, ids)
 		if err != nil {
-			return err
+			return mapRepositoryError("retry_outlook", err)
 		}
-		if refetch || charged || outlook.Retry == RetryPlanStep {
-			task.RetryOutlook = &outlook
+		// A refetch whose source the person deleted holds the same frozen Offering and input.
+		var orphans []TaskID
+		for _, entry := range entries {
+			if entry.refetch && facts[entry.source].Source.Task.ID == "" {
+				orphans = append(orphans, entry.task.ID)
+			}
+		}
+		own, err := reader.RetryFacts(ctx, owner, orphans)
+		if err != nil {
+			return mapRepositoryError("retry_outlook", err)
+		}
+		for _, entry := range entries {
+			fact := facts[entry.source]
+			frozen := fact.Source.Task
+			if frozen.ID == "" {
+				frozen = own[entry.task.ID].Source.Task
+			}
+			if frozen.ID == "" { // deleted since it was read; the rest of the list stands
+				if entry.refetch {
+					// No verdict refuses the retry: it must not pass for a standalone Task's.
+					entry.task.RetryOutlook = &RetryOutlook{SourceTaskID: entry.source}
+				}
+				continue
+			}
+			outlook, charged := m.retryOutlook(entry.source, fact, frozen)
+			if entry.refetch || charged || outlook.Retry == RetryPlanStep {
+				entry.task.RetryOutlook = &outlook
+			}
 		}
 	}
 	return nil
@@ -99,84 +161,41 @@ func (m *Module) withRetryOutlook(ctx context.Context, tasks []Task) error {
 
 // retryOutlook judges one failed Task by its source, and says whether a charge
 // of the source is proven: its provider finished a billed result, or itself
-// reported the charge of the failed job (#1329). The source is never a refetch
-// itself: refetchCandidate offers none for a refetch Task.
-func (m *Module) retryOutlook(ctx context.Context, owner OwnerID, taskID, sourceID TaskID) (outlook RetryOutlook, charged bool, err error) {
+// reported the charge of the failed job (#1329). frozen is the Task holding the
+// source's frozen Offering and input: the source, or its refetch once the
+// source was deleted; the grant and the refetches are still there then. The
+// source is never a refetch itself: refetchCandidate offers none for a refetch
+// Task.
+func (m *Module) retryOutlook(sourceID TaskID, facts RetryFacts, frozen Task) (outlook RetryOutlook, charged bool) {
 	outlook = RetryOutlook{SourceTaskID: sourceID, Retry: RetryAllowed}
-	view, aggregate, _, err := m.refetchCandidate(ctx, owner, sourceID)
-	source := aggregate.Task
-	switch {
-	case err == nil:
+	source := facts.Source.Task
+	view := m.refetchView(facts.Source, facts.Refetches)
+	if source.ID != "" {
 		outlook.Refetchable = view.Eligible
-		if upstreamResultAccepted(aggregate.CurrentAttempt) {
+		if upstreamResultAccepted(facts.Source.CurrentAttempt) {
 			outlook.ChargedCredits, outlook.ChargedAmount = view.ChargedCredits, view.ChargedAmount
 			charged = outlook.ChargedCredits > 0 || outlook.ChargedAmount != nil
 		}
 		charged = charged || source.Failure != nil && source.Failure.Charged
-		if view.Reason == RefetchDelivered {
-			outlook.ResultTaskID = view.RefetchTaskID
-		}
-	case IsCode(err, ErrNotFound):
-		// The person deleted the source. The refetch holds the same frozen
-		// Offering and input; the source's grant and refetches are still there.
-		if source, err = m.repository.Get(ctx, owner, taskID); err != nil {
-			return outlook, charged, mapRepositoryError("retry_outlook", err)
-		}
-		if outlook.ResultTaskID, err = m.deliveredRefetch(ctx, owner, sourceID); err != nil {
-			return outlook, charged, err
-		}
-	default:
-		return outlook, charged, err
 	}
-	if outlook.ResultTaskID != "" {
-		outlook.Retry = RetryDelivered
-		return outlook, charged, nil
-	}
-	if reader, ok := m.repository.(TaskGrantReader); ok {
-		grant, found, err := reader.BoundGrantForTask(ctx, owner, sourceID)
-		if err != nil {
-			return outlook, charged, mapRepositoryError("retry_outlook", err)
+	switch {
+	case view.Reason == RefetchDelivered:
+		outlook.Retry, outlook.ResultTaskID = RetryDelivered, view.RefetchTaskID
+	case facts.PlanStepID != "":
+		outlook.Retry = RetryPlanStep
+		if plan, index, _, ok := parseProcessingKey(facts.IdempotencyKey); ok {
+			// A conversion after other steps converts their result: the plan's
+			// source model does not list it among its formats.
+			outlook.PlanID = plan
+			outlook.Conversion = index == 0 && m.conversions != nil && m.conversions.IsConversion(frozen.Offering.ID, frozen.Input)
 		}
-		if found && grant.PlanStepID != "" {
-			outlook.Retry = RetryPlanStep
-			if plan, _, _, ok := parseProcessingKey(grant.IdempotencyKey); ok {
-				outlook.PlanID, outlook.Conversion = plan, m.conversions != nil && m.conversions.IsConversion(source.Offering.ID, source.Input)
-			}
-			return outlook, charged, nil
-		}
-	}
-	if source.State == TaskSucceeded {
+	case source.State == TaskSucceeded:
 		outlook.Retry, outlook.ResultTaskID = RetryDelivered, sourceID
-		return outlook, charged, nil
+	default:
+		// An Offering that left the Catalog is refused at preparation; until then
+		// say it charges.
+		current, listed := m.catalog.Get(frozen.Offering.ID)
+		outlook.ChargesAgain = !listed || current.CreditsMetered && (current.NativePricing == nil || !current.NativePricing.Free())
 	}
-	// An Offering that left the Catalog is refused at preparation; until then
-	// say it charges.
-	current, listed := m.catalog.Get(source.Offering.ID)
-	outlook.ChargesAgain = !listed || current.CreditsMetered && (current.NativePricing == nil || !current.NativePricing.Free())
-	return outlook, charged, nil
-}
-
-// deliveredRefetch returns the refetch of a source that succeeded, "" when none.
-func (m *Module) deliveredRefetch(ctx context.Context, owner OwnerID, sourceID TaskID) (TaskID, error) {
-	store, ok := m.refetchStore()
-	if !ok {
-		return "", nil
-	}
-	refetches, err := store.UpstreamRefetchesOf(ctx, owner, sourceID)
-	if err != nil {
-		return "", mapRepositoryError("retry_outlook", err)
-	}
-	for _, binding := range refetches {
-		task, err := m.repository.Get(ctx, owner, binding.TaskID)
-		if errors.Is(err, RepositoryNotFound) {
-			continue
-		}
-		if err != nil {
-			return "", mapRepositoryError("retry_outlook", err)
-		}
-		if task.State == TaskSucceeded {
-			return task.ID, nil
-		}
-	}
-	return "", nil
+	return outlook, charged
 }

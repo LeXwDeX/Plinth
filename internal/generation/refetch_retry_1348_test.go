@@ -4,7 +4,10 @@ import (
 	"context"
 	"database/sql"
 	"errors"
+	"reflect"
+	"slices"
 	"testing"
+	"time"
 
 	"github.com/LeXwDeX/Plinth/internal/adapters/sqlite"
 	"github.com/LeXwDeX/Plinth/internal/catalog"
@@ -128,17 +131,22 @@ func outlookOf(t *testing.T, h *harness, id generation.TaskID) generation.RetryO
 		t.Fatalf("task = %#v %v", full.RetryOutlook, err)
 	}
 	summary, err := h.module.GetSummaryScoped(ctx, generation.OwnTasks("owner-a"), id)
-	if err != nil || summary.RetryOutlook == nil || summary.RetryOutlook.Retry != full.RetryOutlook.Retry {
-		t.Fatalf("summary = %#v %v", summary.RetryOutlook, err)
+	if err != nil || !reflect.DeepEqual(summary.RetryOutlook, full.RetryOutlook) {
+		t.Fatalf("summary = %+v %v, want %+v", summary.RetryOutlook, err, full.RetryOutlook)
 	}
 	page, err := h.module.List(ctx, generation.OwnTasks("owner-a"), generation.ListQuery{Limit: 100})
 	if err != nil {
 		t.Fatal(err)
 	}
-	for _, task := range page.Tasks {
-		if task.ID == id && (task.RetryOutlook == nil || task.RetryOutlook.Retry != full.RetryOutlook.Retry) {
-			t.Fatalf("listed = %#v", task.RetryOutlook)
-		}
+	// The list's own projection holds neither the price nor the whole input.
+	listed := slices.IndexFunc(page.Tasks, func(task generation.Task) bool { return task.ID == id })
+	if listed < 0 || !reflect.DeepEqual(page.Tasks[listed].RetryOutlook, full.RetryOutlook) {
+		t.Fatalf("listed = %+v, want %+v", page.Tasks, full.RetryOutlook)
+	}
+	// The free refetch and the amount are those the source's own recovery view gives.
+	if view, err := h.module.RefetchEligibility(ctx, "owner-a", full.RetryOutlook.SourceTaskID); err == nil &&
+		(view.Eligible != full.RetryOutlook.Refetchable || full.RetryOutlook.ChargedAmount != nil && *view.ChargedAmount != *full.RetryOutlook.ChargedAmount) {
+		t.Fatalf("recovery view = %+v, outlook = %+v", view, full.RetryOutlook)
 	}
 	return *full.RetryOutlook
 }
@@ -287,6 +295,7 @@ func TestFailedPlanStepIsJudgedOnItsOwnCard1348(t *testing.T) {
 		conversion bool
 	}{
 		"processing plan":          {key: "processing:plan-1348:0:0", planID: "plan-1348", conversion: true},
+		"a later step of a plan":   {key: "processing:plan-1348:1:0", planID: "plan-1348"},
 		"a view of the three-view": {key: "skill_submit_1348"},
 	} {
 		t.Run(name, func(t *testing.T) {
@@ -403,15 +412,131 @@ func (r *deletingRepository) SessionUpstreamRefetches(ctx context.Context, owner
 	return r.Repository.SessionUpstreamRefetches(ctx, owner, session)
 }
 
-// A Task deleted while the list is read does not fail the whole list.
+// A Task deleted while the list is read does not fail the whole list, nor does
+// a refetch deleted together with its source; that one is given no retry.
 func TestListSurvivesADeletionWhileJudgingARetry1348(t *testing.T) {
+	for name, refetched := range map[string]bool{"standalone": false, "refetch and its source": true} {
+		t.Run(name, func(t *testing.T) {
+			h, store, _ := newCompletionHarness(t)
+			_, task := chargedConversion(t, h, store, "")
+			deleted, listed := []generation.TaskID{task.ID}, 2
+			if refetched {
+				deleted, listed = append(deleted, refetchOnce(t, h, store, task.ID, true).ID), 3
+			}
+			product, err := catalog.LoadDefault()
+			if err != nil {
+				t.Fatal(err)
+			}
+			repository := &deletingRepository{Repository: h.repository, remove: func() {
+				for _, id := range deleted {
+					tombstoneTask(t, h, id)
+				}
+			}}
+			module, err := generation.New(generation.Dependencies{
+				Repository: repository, Catalog: product, Providers: providers.NewRegistry(), Assets: h.assets,
+				Inputs: h.inputs, Cache: h.cache, Clock: h.clock, SchemaVersion: "retry-outlook", Conversions: generation.NoConversions,
+			})
+			if err != nil {
+				t.Fatal(err)
+			}
+			t.Cleanup(func() { _ = module.Close() })
+			page, err := module.List(context.Background(), generation.OwnTasks("owner-a"), generation.ListQuery{Limit: 100})
+			if err != nil || len(page.Tasks) != listed || repository.remove != nil {
+				t.Fatalf("list = %d tasks, err=%v", len(page.Tasks), err)
+			}
+			for _, listed := range page.Tasks {
+				if refetched && listed.ID == deleted[1] && (listed.RetryOutlook == nil || listed.RetryOutlook.Retry != "") {
+					t.Fatalf("deleted refetch = %+v", listed.RetryOutlook)
+				}
+			}
+		})
+	}
+}
+
+// Past the provider's retention nothing is left to fetch for free, whether the
+// provider named the deadline or it is counted from when the job finished; the
+// paid retry stays.
+func TestRetryOutlookClosesTheRefetchPastRetention1348(t *testing.T) {
 	h, store, _ := newCompletionHarness(t)
 	_, task := chargedConversion(t, h, store, "")
+	if outlook := outlookOf(t, h, task.ID); !outlook.Refetchable {
+		t.Fatalf("outlook = %+v", outlook)
+	}
+	execute1348(t, h, `UPDATE generation_artifact_claims SET expires_at=? WHERE attempt_id=(SELECT current_attempt_id FROM generation_tasks WHERE id=?)`,
+		h.clock.Now().Add(-time.Hour).UTC().Format(time.RFC3339Nano), task.ID)
+	if outlook := outlookOf(t, h, task.ID); outlook.Refetchable || outlook.Retry != generation.RetryAllowed || outlook.ChargedAmount == nil {
+		t.Fatalf("outlook past the named deadline = %+v", outlook)
+	}
+	execute1348(t, h, `UPDATE generation_artifact_claims SET expires_at=NULL WHERE attempt_id=(SELECT current_attempt_id FROM generation_tasks WHERE id=?)`, task.ID)
+	if outlook := outlookOf(t, h, task.ID); !outlook.Refetchable {
+		t.Fatalf("outlook without a named deadline = %+v", outlook)
+	}
+	h.clock.Advance(100 * time.Hour)
+	if outlook := outlookOf(t, h, task.ID); outlook.Refetchable || outlook.Retry != generation.RetryAllowed {
+		t.Fatalf("outlook past the retention = %+v", outlook)
+	}
+}
+
+// A paid retry that failed as well is retried on its own: a new Task, not the
+// failed one again, while the first failure's cards keep answering with it.
+func TestAFailedRetryIsRetriedOnItsOwn1348(t *testing.T) {
+	h, store, _ := newCompletionHarness(t)
+	_, source := chargedConversion(t, h, store, "")
+	refetch := refetchOnce(t, h, store, source.ID, true)
+	retry := func(id generation.TaskID, failing bool) (generation.TaskID, bool) {
+		t.Helper()
+		store.setFailing(failing)
+		defer store.setFailing(false)
+		result, err := retryService(t, h).Retry(context.Background(), retryPrincipal, string(id))
+		if err != nil {
+			t.Fatal(err)
+		}
+		runToTerminal(t, h, "owner-a", generation.TaskID(result.TaskID), 30)
+		return generation.TaskID(result.TaskID), result.Replayed
+	}
+	second, _ := retry(refetch.ID, true)
+	if outlook := outlookOf(t, h, second); outlook.SourceTaskID != second || outlook.Retry != generation.RetryAllowed {
+		t.Fatalf("outlook of the failed retry = %+v", outlook)
+	}
+	third, replayed := retry(second, false)
+	if replayed || third == second || third == source.ID {
+		t.Fatalf("retry of %s = %s replayed=%v", second, third, replayed)
+	}
+	for _, id := range []generation.TaskID{source.ID, refetch.ID} {
+		if again, replayed := retry(id, false); again != second || !replayed {
+			t.Fatalf("retry of %s = %s replayed=%v, want %s", id, again, replayed, second)
+		}
+	}
+}
+
+// countingReads counts the Tasks read one by one.
+type countingReads struct {
+	*sqlite.Repository
+	single int
+}
+
+func (r *countingReads) Get(ctx context.Context, owner generation.OwnerID, id generation.TaskID) (generation.Task, error) {
+	r.single++
+	return r.Repository.Get(ctx, owner, id)
+}
+
+func (r *countingReads) Load(ctx context.Context, id generation.TaskID) (generation.Aggregate, error) {
+	r.single++
+	return r.Repository.Load(ctx, id)
+}
+
+// The list judges its failures together, not by reads of every one, and one
+// historical row that cannot be read does not take the others' list away.
+func TestListJudgesItsFailuresTogether1348(t *testing.T) {
+	h, store, _ := newCompletionHarness(t)
+	_, broken := chargedConversion(t, h, store, "")
+	_, source := chargedConversion(t, h, store, "")
+	refetch := refetchOnce(t, h, store, source.ID, true)
 	product, err := catalog.LoadDefault()
 	if err != nil {
 		t.Fatal(err)
 	}
-	repository := &deletingRepository{Repository: h.repository, remove: func() { tombstoneTask(t, h, task.ID) }}
+	repository := &countingReads{Repository: h.repository}
 	module, err := generation.New(generation.Dependencies{
 		Repository: repository, Catalog: product, Providers: providers.NewRegistry(), Assets: h.assets,
 		Inputs: h.inputs, Cache: h.cache, Clock: h.clock, SchemaVersion: "retry-outlook", Conversions: generation.NoConversions,
@@ -420,8 +545,15 @@ func TestListSurvivesADeletionWhileJudgingARetry1348(t *testing.T) {
 		t.Fatal(err)
 	}
 	t.Cleanup(func() { _ = module.Close() })
+	execute1348(t, h, `UPDATE generation_tasks SET offering_json=json_set(offering_json,'$.adapter_key',1) WHERE id=?`, broken.ID)
+	repository.single = 0
 	page, err := module.List(context.Background(), generation.OwnTasks("owner-a"), generation.ListQuery{Limit: 100})
-	if err != nil || len(page.Tasks) != 2 || repository.remove != nil {
-		t.Fatalf("list = %d tasks, err=%v", len(page.Tasks), err)
+	if err != nil || len(page.Tasks) != 5 || repository.single != 0 {
+		t.Fatalf("list = %d tasks, %d single reads, err=%v", len(page.Tasks), repository.single, err)
+	}
+	for _, task := range page.Tasks {
+		if judged := task.ID == source.ID || task.ID == refetch.ID; judged != (task.RetryOutlook != nil) {
+			t.Fatalf("%s outlook = %+v", task.ID, task.RetryOutlook)
+		}
 	}
 }
