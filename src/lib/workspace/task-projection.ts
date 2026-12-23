@@ -7,7 +7,9 @@
  * 下载入口只认真实资产 URL（绝不产出 '#' 占位链接）。
  */
 
+import { parsePriceAmount } from '@/lib/pricing';
 import type { TaskStateSchema } from '@/lib/product-schema';
+import type { FailedDeliveryCharge } from '@/lib/workspace/charged-text';
 
 export type TrackedAssetKind = 'image' | 'model' | 'splat' | 'other';
 
@@ -45,6 +47,23 @@ export interface TrackedTaskFailure {
    * only: saved_file (it will use the saved model file), source_expired or source_incompatible (it cannot succeed).
    */
   sourceRetry?: string;
+  /** What the person can do after a free refetch failed (#1348); only on a failed refetch task. */
+  refetch?: TrackedRefetchOutlook;
+}
+
+/** The server's judgment of a failed refetch by its source task's rules (#1348). */
+export interface TrackedRefetchOutlook extends FailedDeliveryCharge {
+  sourceTaskId: string;
+  /** The source's result can still be fetched again for free. */
+  refetchable: boolean;
+  /** `allowed`, `plan_step` (its plan owns the retry) or `delivered` (nothing to pay for again); anything else refuses. */
+  retry: string;
+  chargesAgain: boolean;
+  /** plan_step only: the processing plan, and whether the step converts a model's format. */
+  planId?: string;
+  conversion?: boolean;
+  /** delivered only: the task holding the result. */
+  resultTaskId?: string;
 }
 
 export interface TrackedResource {
@@ -174,8 +193,25 @@ export function viewableGaussianSplatAsset<T extends GaussianSplatAssetCandidate
     .sort(byOrdinal)[0] ?? null;
 }
 
+function projectRefetchOutlook(raw: unknown): TrackedRefetchOutlook | undefined {
+  if (!isRecord(raw) || !text(raw.source_task_id)) return undefined;
+  const chargedAmount = parsePriceAmount(raw.charged_amount);
+  return {
+    sourceTaskId: text(raw.source_task_id),
+    refetchable: raw.refetchable === true,
+    retry: text(raw.retry),
+    chargesAgain: raw.charges_again === true,
+    ...(text(raw.plan_id) ? { planId: text(raw.plan_id) } : {}),
+    ...(raw.conversion === true ? { conversion: true } : {}),
+    ...(text(raw.result_task_id) ? { resultTaskId: text(raw.result_task_id) } : {}),
+    ...(numberOrZero(raw.charged_credits) > 0 ? { chargedCredits: numberOrZero(raw.charged_credits) } : {}),
+    ...(chargedAmount ? { chargedAmount } : {}),
+  };
+}
+
 function projectFailure(raw: unknown): TrackedTaskFailure | null {
   if (!isRecord(raw)) return null;
+  const refetch = projectRefetchOutlook(raw.refetch);
   return {
     failureClass: text(raw.class),
     detail: text(raw.detail),
@@ -183,6 +219,7 @@ function projectFailure(raw: unknown): TrackedTaskFailure | null {
     ...(raw.user_retryable === true ? { userRetryable: true } : {}),
     ambiguous: raw.ambiguous === true,
     ...(text(raw.source_retry) ? { sourceRetry: text(raw.source_retry) } : {}),
+    ...(refetch ? { refetch } : {}),
   };
 }
 

@@ -6,6 +6,10 @@
 // approval mode (or waits for a person), and SubmitPrepared creates the Task.
 // The idempotency key is derived from the original task, so repeating the
 // request can never create a second task for the same failure.
+//
+// A failed upstream refetch (#295) submitted nothing of its own: its retry is
+// the retry of the failed task it read (#1348), under that task's rules, frozen
+// input and key.
 package taskretry
 
 import (
@@ -124,11 +128,6 @@ func (s *Service) Retry(ctx context.Context, principal executiongrant.Principal,
 		return Result{}, ErrInvalid
 	}
 	owner := generation.OwnerID(principal.OwnerID)
-	if _, busy := s.guard.LoadOrStore(guardKey(owner, id), struct{}{}); busy {
-		return Result{}, ErrInProgress
-	}
-	defer s.guard.Delete(guardKey(owner, id))
-
 	original, err := s.config.Kernel.GetScoped(ctx, generation.OwnTasks(owner), generation.TaskID(id))
 	if err != nil {
 		if isCode(err, generation.ErrNotFound) {
@@ -146,9 +145,22 @@ func (s *Service) Retry(ctx context.Context, principal executiongrant.Principal,
 		original.SessionID == "" {
 		return Result{}, ErrNotRetryable
 	}
+	// source is the task whose step runs again: a refetch stands for the failed
+	// task it read, so the two cards of one failure share one paid retry.
+	source := original.ID
+	if outlook := original.RefetchOutlook; outlook != nil {
+		if outlook.Retry != generation.RefetchRetryAllowed {
+			return Result{}, ErrNotRetryable
+		}
+		source = outlook.SourceTaskID
+	}
+	if _, busy := s.guard.LoadOrStore(guardKey(owner, source), struct{}{}); busy {
+		return Result{}, ErrInProgress
+	}
+	defer s.guard.Delete(guardKey(owner, source))
 	var origin Origin
 	if s.config.Origins != nil {
-		origin, err = s.config.Origins.PreparedInputOf(ctx, principal.OwnerID, string(original.ID))
+		origin, err = s.config.Origins.PreparedInputOf(ctx, principal.OwnerID, string(source))
 		if err != nil {
 			return Result{}, err
 		}
@@ -157,7 +169,10 @@ func (s *Service) Retry(ctx context.Context, principal executiongrant.Principal,
 			return Result{}, ErrNotRetryable
 		}
 	}
-	key := IdempotencyKey(original.ID)
+	key, err := s.retryKey(ctx, principal.OwnerID, original.ID, source)
+	if err != nil {
+		return Result{}, err
+	}
 	// A retry that already created its task is the answer, whatever the
 	// catalog looks like today.
 	if existing, err := s.config.Kernel.LookupByIdempotency(ctx, owner, key); err == nil {
@@ -188,6 +203,18 @@ func (s *Service) Retry(ctx context.Context, principal executiongrant.Principal,
 		return Result{}, err
 	}
 	return Result{TaskID: string(accepted.TaskID), Replayed: accepted.Replayed}, nil
+}
+
+// retryKey is the key of the source's retry. A refetch retried before #1348 did
+// so under its own key: that retry stays the answer instead of a second one.
+func (s *Service) retryKey(ctx context.Context, owner string, original, source generation.TaskID) (string, error) {
+	if source != original && s.config.Origins != nil {
+		earlier := IdempotencyKey(original)
+		if _, found, err := s.config.Origins.GrantByKey(ctx, owner, earlier); err != nil || found {
+			return earlier, err
+		}
+	}
+	return IdempotencyKey(source), nil
 }
 
 // admission returns the frozen input and grant of this failure's retry: the
@@ -261,7 +288,9 @@ func (s *Service) admission(ctx context.Context, principal executiongrant.Princi
 	return prepared, grant, nil
 }
 
-func guardKey(owner generation.OwnerID, task string) string { return string(owner) + "\x00" + task }
+func guardKey(owner generation.OwnerID, task generation.TaskID) string {
+	return string(owner) + "\x00" + string(task)
+}
 
 func isCode(err error, code generation.ErrorCode) bool {
 	var failure *generation.Error

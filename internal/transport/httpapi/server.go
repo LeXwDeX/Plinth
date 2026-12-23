@@ -3547,6 +3547,9 @@ type publicFailure struct {
 	// source_incompatible (generation.SourceRetry). Only the owner's task
 	// detail carries it.
 	SourceRetry generation.SourceRetry `json:"source_retry,omitempty"`
+	// Refetch is what the person can do after a free upstream refetch failed
+	// (#1348). UserRetryable is not set when it rules a standalone retry out.
+	Refetch *generation.RefetchOutlook `json:"refetch,omitempty"`
 	// upstream: Detail is the Schema's upstream HTTP error text.
 	upstream bool
 }
@@ -3738,8 +3741,13 @@ func (s *Server) publicFailure(locale string, failure *generation.Failure) *publ
 // HTTP error reads the Schema's upstream text naming the Task's connection,
 // the status and its reason (generationtool.PublicFailureDetail).
 func (s *Server) publicTaskFailure(locale string, task generation.Task) *publicFailure {
-	return s.publicFailureOf(locale,
+	failure := s.publicFailureOf(locale,
 		catalog.ProviderDisplayName(s.application.Runtime.ProviderConnections, task.Offering.AdapterKey), task.Failure)
+	if failure != nil && task.RefetchOutlook != nil {
+		failure.Refetch = task.RefetchOutlook
+		failure.UserRetryable = failure.UserRetryable && task.RefetchOutlook.Retry == generation.RefetchRetryAllowed
+	}
+	return failure
 }
 
 func (s *Server) publicFailureOf(locale, provider string, failure *generation.Failure) *publicFailure {

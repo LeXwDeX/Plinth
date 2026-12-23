@@ -21,10 +21,12 @@ export function isBalanceFailure(failure: Pick<TrackedTaskFailure, 'failureClass
 /**
  * 终态、带失败信息、用户可重试（服务端 user_retryable，或系统可重试）且不是"结果不明"（上游可能已接单）的任务才能重试（#758）。
  * 余额不足不给"重试"：钱没补上之前重试只会再失败一次，该换一个模型。
+ * 失败的免费取回按来源任务的规则（#1348）：来源属于某个计划，或结果已经交付，就不给。
  */
 export function canRetryTask(task: { terminal: boolean; notFound?: boolean; failure: TrackedTaskFailure | null }): boolean {
   return task.terminal && !task.notFound && task.failure !== null && !task.failure.ambiguous
-    && (task.failure.retryable || task.failure.userRetryable === true) && !isBalanceFailure(task.failure);
+    && (task.failure.retryable || task.failure.userRetryable === true) && !isBalanceFailure(task.failure)
+    && (!task.failure.refetch || task.failure.refetch.retry === 'allowed');
 }
 
 /**
