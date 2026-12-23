@@ -107,6 +107,32 @@ func TestTaskListCursorSurvivesDeletedTask1269(t *testing.T) {
 	}
 }
 
+// Offline retention removes the Task row itself. A cursor handed out before must
+// not drop the Tasks that share its instant.
+func TestTaskListCursorSurvivesRemovedTask1269(t *testing.T) {
+	r, err := openTestRepository(filepath.Join(t.TempDir(), "removed.db"))
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer r.Close()
+	seedTaskList1269(t, r)
+	ctx, scope := context.Background(), generation.OwnTasks("owner")
+	page, err := r.List(ctx, scope, generation.ListQuery{Limit: 1})
+	if err != nil {
+		t.Fatal(err)
+	}
+	if _, err := r.db.Exec(`DELETE FROM generation_tasks WHERE id = ?`, page.Tasks[0].ID); err != nil {
+		t.Fatal(err)
+	}
+	page, err = r.List(ctx, scope, generation.ListQuery{Limit: 10, Cursor: page.NextCursor})
+	if err != nil {
+		t.Fatal(err)
+	}
+	if got := idsOf(page.Tasks, "ID"); !slices.Equal(got, newestTasksFirst[1:]) {
+		t.Errorf("page after a removed Task = %v, want %v", got, newestTasksFirst[1:])
+	}
+}
+
 // Run explicitly with PLINTH_TASK_LIST_PROFILE=1 to repeat the measurement
 // quoted in time_order.go: 5,000 Tasks of one owner among 50,000.
 func TestTaskListSortCost1269(t *testing.T) {

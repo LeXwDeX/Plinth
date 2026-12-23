@@ -47,7 +47,9 @@ const (
 	taskListActiveOrder = taskListActiveGroup + `, ` + taskListOrder
 	// taskListAfterCursor continues after the Task the cursor names, by the same
 	// key as taskListOrder. The cursor keeps carrying the public Task ID, so
-	// cursors handed out earlier stay valid.
+	// cursors handed out earlier stay valid. Offline retention may have removed
+	// that Task: every Task of its instant then follows, because repeating one
+	// is better than dropping one.
 	taskListAfterCursor = `(rtrim(created_at, 'Z') < rtrim(?, 'Z') OR (rtrim(created_at, 'Z') = rtrim(?, 'Z')
-		AND rowid < (SELECT position.rowid FROM generation_tasks AS position WHERE position.id = ?)))`
+		AND rowid < COALESCE((SELECT position.rowid FROM generation_tasks AS position WHERE position.id = ?), 9223372036854775807)))`
 )
