@@ -29,6 +29,7 @@ const (
 	rigCall     = `{"step":"rigging","source_task_id":"model-1"}`
 	splitCall   = `{"step":"model-split","source_task_id":"model-1","mode":"primitive"}`
 	fbxCall     = `{"source_task_id":"model-1","format":"fbx"}`
+	printCall   = `{"step":"analyze-printability","source_task_id":"model-1"}`
 	gltfCall    = `{"source_task_id":"model-1","format":"gltf"}`
 	conversion  = generation.FormatConversion
 	doubleSpend = "可能已经执行并扣费"
@@ -56,6 +57,8 @@ func TestRechargeGuardCountsAProcessingStepByItsOwnCapability(t *testing.T) {
 			[]generation.Task{timedOutStep(generation.Remesh), laterStep(generation.ModelSplit, false)}, true},
 		{"remesh a person approved since", "process_model", remeshCall,
 			[]generation.Task{timedOutStep(generation.Remesh), laterStep(generation.Remesh, true)}, false},
+		{"zero-priced check of a metered provider again", "analyze_model", printCall,
+			[]generation.Task{timedOutStep("analyze-printability")}, false},
 		{"paid conversion again", "convert_model_format", fbxCall, []generation.Task{timedOutStep(conversion)}, true},
 		{"free conversion", "convert_model_format", gltfCall, []generation.Task{timedOutStep(conversion)}, false},
 		{"paid conversion again after a free one", "convert_model_format", fbxCall,

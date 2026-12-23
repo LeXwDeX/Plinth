@@ -39,11 +39,12 @@ const rechargeScanLimit = 100
 // exact input identifies a repeat. A processing tool instead holds unrelated
 // steps (remesh, rigging, split), so a step on an Offering of the Schema's
 // processing domain counts by its own capability alone, and one that bills
-// nothing repeats no charge: it has no kinds.
+// nothing repeats no charge: it has no kinds. That is a local step, or one of a
+// metered provider whose declared price is zero (the rig and print checks).
 func RechargeKinds(offering generation.Offering, capability generation.Capability,
 	tool []generation.Capability) []generation.Capability {
 	if offering.Domain == generation.DomainProcessing {
-		if !offering.CreditsMetered {
+		if !offering.CreditsMetered || offering.NativePricing != nil && offering.NativePricing.Free() {
 			return nil
 		}
 		return []generation.Capability{capability}
