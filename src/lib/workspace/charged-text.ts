@@ -7,6 +7,11 @@ export interface FailedDeliveryCharge {
   chargedAmount?: PriceTotal | null;
 }
 
+/** Whether the failed delivery was charged. This, never whether a text exists, decides that a retry charges again. */
+export function wasCharged(charge: FailedDeliveryCharge): boolean {
+  return Boolean(charge.chargedAmount) || (charge.chargedCredits ?? 0) > 0;
+}
+
 /**
  * The Schema text naming that charge, '' when nothing was charged. `key` takes {credits}; its `_native` form
  * takes {amount}, the exact amount with its unit.

@@ -10,7 +10,7 @@ import (
 
 // #1081: a whole list of steps is estimated per unit. Units are never added, a
 // free step is not a zero amount, and what has no usable quote is counted.
-func TestEstimateStepsKeepsUnitsApartAndCountsWhatHasNoQuote(t *testing.T) {
+func TestEstimateStepsKeepsUnitsApartAndCountsWhatHasNoQuote1081(t *testing.T) {
 	product, err := catalog.LoadDefault()
 	if err != nil {
 		t.Fatal(err)

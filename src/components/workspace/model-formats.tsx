@@ -27,7 +27,7 @@ import { useModelFormatCoverage } from '@/hooks/use-model-format-coverage';
 import { useProcessingPlanResume } from '@/hooks/use-processing-plan-resume';
 import { safeAssetURL } from '@/lib/core/tasks/asset-url-rewriter';
 import { schemaCountMessage, schemaMessage, schemaText, type ProductSchema } from '@/lib/product-schema';
-import { chargedText } from '@/lib/workspace/charged-text';
+import { chargedText, wasCharged } from '@/lib/workspace/charged-text';
 import { saveArchive } from '@/lib/workspace/batch-export';
 import { fetchProcessingPlan, type ProcessingPlan } from '@/lib/workspace/processing-plan';
 import {
@@ -228,7 +228,7 @@ function rowActionTexts(schema: ProductSchema, action: FormatRowAction, format: 
     case 'refetch':
       return { button: schemaText(schema, 'ui.workspace.model_formats.refetch'), name: named('ui.workspace.model_formats.refetch_named'), note: charged('ui.workspace.model_formats.refetch_hint') };
     default:
-      return charged('ui.workspace.model_formats.retry_charged_hint')
+      return wasCharged(action.step)
         ? { button: schemaText(schema, 'ui.workspace.model_formats.retry_charged'), name: named('ui.workspace.model_formats.retry_charged_named'), note: charged('ui.workspace.model_formats.retry_charged_hint') }
         : { button: schemaText(schema, 'ui.workspace.model_formats.retry'), name: named('ui.workspace.model_formats.retry_named'), note: schemaText(schema, 'ui.workspace.model_formats.retry_hint') };
   }
@@ -464,7 +464,7 @@ export function ModelFormatsView({
           const charged = chargedText(schema, 'ui.workspace.model_formats.charged_note', step);
           const button = schemaMessage(
             schema,
-            free ? 'ui.workspace.model_formats.refetch_named' : charged ? 'ui.workspace.model_formats.retry_charged_named' : 'ui.workspace.model_formats.retry_named',
+            free ? 'ui.workspace.model_formats.refetch_named' : wasCharged(step) ? 'ui.workspace.model_formats.retry_charged_named' : 'ui.workspace.model_formats.retry_named',
             { format: formatsText },
           );
           return (
