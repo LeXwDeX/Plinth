@@ -23,6 +23,8 @@ import (
 	"time"
 	"unicode/utf8"
 
+	xdraw "golang.org/x/image/draw"
+
 	"github.com/LeXwDeX/Plinth/internal/testutil/fakeupstream"
 )
 
@@ -63,7 +65,7 @@ var endpoints = []fakeupstream.Endpoint{
 		Note: "JSON request with inline base64 pictures; 400 empty_string (missing prompt) and 401 text/plain are real samples. The picture is drawn at the requested size (an auto or omitted size is 1024x1024) in the requested output_format, and the response reports the drawn size, output_format and background (background=transparent answers an alpha PNG); the committed samples only ask for 1024x1024 png, so the size, the format and the transparent behaviors are constructed-from-docs. The documented parameter contract is enforced with constructed 400s that reuse the real envelope and OpenAI's error vocabulary: size (gpt-image-2: both edges divisible by 16, longest edge at most 3840, ratio at most 3:1, 655360 to 8294400 pixels), quality, output_format, background, moderation, n (1 to 10, integer_above_max_value / integer_below_min_value, never clamped), output_compression (0 to 100; it is documented for jpeg and webp only and is ignored with png or no output_format, since the documents do not say png refuses it), a transparent background with jpeg, and a prompt over 32000 characters; the real gateway's wording for these refusals is not recorded (free negative probes are planned). quality max is accepted: the paid real answer of 2026-11-25 (#608, openai-images-v1-quality-max-2026-11-25.candidate.json) is HTTP 200 for gpt-image-2.6-sunburst at 1024x1024 with quality max repeated and 7024 output image tokens (about 0.21 USD), and the image-generation guide read the same day lists xhigh and max for the 2.6 and 2.5 models; xhigh is accepted on that reading (not requested). gif and svg output_format are documented but not modelled (Plinth never sends them), and WebP answers the fixed 1x1 fixture whatever the size. n is documented by the official Create image reference (1-10) and returns that many distinct inline candidates. A content-policy refusal (400 moderation_blocked) and the billing and 500 faults are not observed: they reuse the real 400 envelope with the documented code or message and a null param; the billing answers are the error-code guide's 429 (credit_balance_exhausted for an empty balance, project_spend_limit_exceeded for the key-quota scenario, type insufficient_quota; the guide has no 402, checked 2026-11-25). The quota-exceeded 429 (the gateway's error.quota body), forbidden 403 (the gateway's eca_access_denied: a gateway form, the official guide has no such code) and service-unavailable 503 (documented service_unavailable_error/server_is_overloaded) are constructed-from-docs answers built from the recorded gateway refusals and the error-code guide (" + docsErrors + ", checked " + docsCheckedAt + ")" + " " + NoPictureNote + " " + fakeupstream.RequestMarkNote},
 	{Method: "POST", Path: "/images/edits", Evidence: fakeupstream.EvidenceReal, Sample: "POST /v1/images/edits",
 		DocURL: docsRoot + "createEdit", CheckedAt: captured,
-		Note: "multipart request with the reference picture in the image part (Plinth sends image[], the committed sample says image because the sample key rule rejects brackets; the fake accepts both). model is optional on this route, per the official Create image edit reference (default gpt-image-2.6-sunburst, checked 2026-11-24); the same constructed-from-docs 403/429/503 faults and the same parameter contract as generations apply (the text fields are multipart strings, so n is parsed as an integer). An edit takes at most 16 pictures (array_above_max_length on image). A mask is a PNG with an alpha channel, the size of the first picture and, per the guide's \"The image to edit and mask must be of the same format and size\", its format: the formats are compared by the bytes, not the Content-Type, so a JPEG or WebP picture beside the PNG mask is refused (#582); otherwise 400 invalid_image on mask; every picture and the mask must be less than 50MB, otherwise 400 image_file_too_large (the image-generation guide's mask rules, checked 2026-11-25; the edit reference itself gives none, and the gateway's wording is not recorded). The reference also lists an application/json body (checked 2026-11-25): images[] of {image_url | file_id} (1 to 16) and mask {image_url | file_id} (exactly one); the fake reads it with the same contract (model default, n, size, enums, 16 pictures as array_above_max_length on images, 50MB, the mask rules), image_url is a base64 data URL or an http(s) address the fake can fetch, and as the fake keeps no Files API a file_id answers 400 invalid_value (No such File object). A request that is neither multipart nor JSON answers 400 Invalid Content-Type (code and param null), a JSON body that does not parse answers OpenAI's could-not-parse wording; the JSON-edit refusals are constructed, none is recorded. With a mask only the transparent pixels change and the answer keeps the picture's size, for every one of the n candidates and in the requested output_format (PNG keeps the other pixels exactly, JPEG is lossy). A missing prompt on this route answers the documented missing_required_parameter: the empty_string answer is recorded for generations only" + " " + NoPictureNote + " " + fakeupstream.RequestMarkNote},
+		Note: "multipart request with the reference picture in the image part (Plinth sends image[], the committed sample says image because the sample key rule rejects brackets; the fake accepts both). model is optional on this route, per the official Create image edit reference (default gpt-image-2.6-sunburst, checked 2026-11-24); the same constructed-from-docs 403/429/503 faults and the same parameter contract as generations apply (the text fields are multipart strings, so n is parsed as an integer). An edit takes at most 16 pictures (array_above_max_length on image). A mask is a PNG with an alpha channel, the size of the first picture and, per the guide's \"The image to edit and mask must be of the same format and size\", its format: the formats are compared by the bytes, not the Content-Type, so a JPEG or WebP picture beside the PNG mask is refused (#582); otherwise 400 invalid_image on mask; every picture and the mask must be less than 50MB, otherwise 400 image_file_too_large (the image-generation guide's mask rules, checked 2026-11-25; the edit reference itself gives none, and the gateway's wording is not recorded). The reference also lists an application/json body (checked 2026-11-25): images[] of {image_url | file_id} (1 to 16) and mask {image_url | file_id} (exactly one); the fake reads it with the same contract (model default, n, size, enums, 16 pictures as array_above_max_length on images, 50MB, the mask rules), image_url is a base64 data URL or an http(s) address the fake can fetch, and as the fake keeps no Files API a file_id answers 400 invalid_value (No such File object). A request that is neither multipart nor JSON answers 400 Invalid Content-Type (code and param null), a JSON body that does not parse answers OpenAI's could-not-parse wording; the JSON-edit refusals are constructed, none is recorded. With a mask only the transparent pixels change, for every one of the n candidates and in the requested output_format. The answer has the requested size, like every edit; at the first picture's own size (or an auto or omitted size) PNG keeps the other pixels exactly, at another size the picture is redrawn larger or smaller (constructed), JPEG is lossy. A missing prompt on this route answers the documented missing_required_parameter: the empty_string answer is recorded for generations only" + " " + NoPictureNote + " " + fakeupstream.RequestMarkNote},
 }
 
 // Version is the OpenAI-compatible images /v1 fake.
@@ -779,6 +781,9 @@ func (h *handler) create(w http.ResponseWriter, r *http.Request, endpoint string
 			return
 		}
 		built.faithful = followsMask(req)
+		if width, height, ok := fakeupstream.ParseSize(req.form["size"]); ok {
+			built.resize(width, height)
+		}
 		editor = built
 	}
 	scenario := fakeupstream.ScenarioOf(r)
@@ -802,7 +807,7 @@ func (h *handler) create(w http.ResponseWriter, r *http.Request, endpoint string
 	transparent := req.form["background"] == "transparent"
 	width, height := outputSize(req.form["size"])
 	if editor != nil {
-		// A masked edit keeps the reference picture's pixels, so it keeps its size.
+		// The size asked for; auto or an omitted one is the reference picture's.
 		width, height = editor.width, editor.height
 	}
 	weight := h.env.PictureWeightOf(r, req.prompt, width, height)
@@ -994,12 +999,33 @@ func newMaskedEditor(reference, mask []byte) (*maskedEditor, *refusal) {
 	return &maskedEditor{source: source, mask: decodedMask, width: bounds.Dx(), height: bounds.Dy()}, nil
 }
 
+// resize redraws the edit at the output size asked for: the official size
+// parameter sets the size of an edit's picture too, whatever the size of the
+// picture sent (#1107). Another size than the reference's repeats or drops its
+// pixels (nearest neighbour, constructed); the reference's own size is exact.
+func (e *maskedEditor) resize(width, height int) {
+	if width == e.width && height == e.height {
+		return
+	}
+	scaled := func(picture image.Image) image.Image {
+		out := image.NewNRGBA(image.Rect(0, 0, width, height))
+		xdraw.NearestNeighbor.Scale(out, out.Rect, picture, picture.Bounds(), xdraw.Src, nil)
+		return out
+	}
+	e.source, e.mask, e.width, e.height = scaled(e.source), scaled(e.mask), width, height
+}
+
 // compose copies the reference picture and repaints only the pixels whose mask
 // alpha is below 128 (the editable region, #244). The repaint is a
 // deterministic diagonal gradient (shifted per variant, so n>1 candidates
 // differ), so a test can compare every pixel outside the mask with the source
-// and see that the inside changed. The output keeps the reference picture's
-// dimensions.
+// and see that the inside changed.
+//
+// Where the reference is pure white (a transparent picture flattened by the
+// caller) the repaint is a drawing on that backdrop, as an opaque answer of the
+// real model is (#1107): only the middle half of the masked area is painted,
+// with a white patch enclosed in it, and the rest stays an off-white backdrop.
+// The amount it is off (at most 2 of 255) is constructed, not measured.
 //
 // An edit the gateway does not follow (faithful false) answers the spoiled
 // shape the real samples showed instead: the masked pixels come back erased
@@ -1013,14 +1039,23 @@ func (e *maskedEditor) compose(variant int) *image.RGBA {
 	bounds := e.source.Bounds()
 	out := image.NewRGBA(image.Rect(0, 0, e.width, e.height))
 	draw.Draw(out, out.Bounds(), e.source, bounds.Min, draw.Src)
-	maskBounds := e.mask.Bounds()
-	for y := 0; y < e.height; y++ {
-		maskY := maskBounds.Min.Y + y*maskBounds.Dy()/e.height
-		for x := 0; x < e.width; x++ {
-			maskX := maskBounds.Min.X + x*maskBounds.Dx()/e.width
-			_, _, _, alpha := e.mask.At(maskX, maskY).RGBA()
-			if alpha>>8 >= 128 {
+	area := e.maskedArea()
+	drawing := area.Inset(min(area.Dx(), area.Dy()) / 4)
+	patch := area.Inset(min(area.Dx(), area.Dy()) * 7 / 16)
+	white := color.RGBA{R: 255, G: 255, B: 255, A: 255}
+	for y := area.Min.Y; y < area.Max.Y; y++ {
+		for x := area.Min.X; x < area.Max.X; x++ {
+			if !e.masked(x, y) {
 				continue
+			}
+			if out.RGBAAt(x, y) == white {
+				if at := image.Pt(x, y); at.In(patch) {
+					continue
+				} else if !at.In(drawing) {
+					off := uint8(255 - (x+y)%3)
+					out.SetRGBA(x, y, color.RGBA{R: off, G: off, B: off, A: 255})
+					continue
+				}
 			}
 			out.SetRGBA(x, y, color.RGBA{
 				R: uint8((x*7 + variant*41) % 256),
@@ -1033,17 +1068,34 @@ func (e *maskedEditor) compose(variant int) *image.RGBA {
 	return out
 }
 
+// masked reports whether the mask marks the pixel for editing (alpha below 128).
+func (e *maskedEditor) masked(x, y int) bool {
+	bounds := e.mask.Bounds()
+	_, _, _, alpha := e.mask.At(bounds.Min.X+x, bounds.Min.Y+y).RGBA()
+	return alpha>>8 < 128
+}
+
+// maskedArea is the bounding box of the pixels the mask marks for editing.
+func (e *maskedEditor) maskedArea() image.Rectangle {
+	var area image.Rectangle
+	for y := 0; y < e.height; y++ {
+		for x := 0; x < e.width; x++ {
+			if e.masked(x, y) {
+				area = area.Union(image.Rect(x, y, x+1, y+1))
+			}
+		}
+	}
+	return area
+}
+
 // spoiled is the edit the real gateway answered when it did not follow the
 // mask (#687): a hole in the masked area and a recoloured picture around it.
 func (e *maskedEditor) spoiled() *image.RGBA {
 	bounds := e.source.Bounds()
-	maskBounds := e.mask.Bounds()
 	out := image.NewRGBA(image.Rect(0, 0, e.width, e.height))
 	for y := 0; y < e.height; y++ {
-		maskY := maskBounds.Min.Y + y*maskBounds.Dy()/e.height
 		for x := 0; x < e.width; x++ {
-			maskX := maskBounds.Min.X + x*maskBounds.Dx()/e.width
-			if _, _, _, alpha := e.mask.At(maskX, maskY).RGBA(); alpha>>8 < 128 {
+			if e.masked(x, y) {
 				continue // erased: alpha 0
 			}
 			source := color.NRGBAModel.Convert(e.source.At(bounds.Min.X+x, bounds.Min.Y+y)).(color.NRGBA)

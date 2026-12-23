@@ -8,6 +8,7 @@ import (
 	"errors"
 	"fmt"
 	"io"
+	"log/slog"
 	"net/http"
 	"strings"
 	"time"
@@ -142,7 +143,48 @@ func (a *Adapter) Start(ctx context.Context, request generation.StartRequest) (g
 			noPictureEvidence(response, protocol, exchange, "", request.SubmissionKey, echoes),
 		)
 	}
+	a.composeMasked(ctx, request, protocol, claims)
 	return generation.Observation{Phase: generation.UpstreamCompleted, Progress: 100, Artifacts: claims, DedupeKey: string(request.AttemptID) + ":completed"}, nil
+}
+
+// composeMasked replaces the pictures of a masked edit with their composition
+// onto the reference picture (#1107). It runs before the Observation is
+// recorded, on stored inputs only, so a recovered Task keeps the composed bytes
+// and never calls the upstream again for them. The answer is already paid for:
+// a picture that cannot be composed stays as the upstream made it, and the log
+// says why.
+func (a *Adapter) composeMasked(ctx context.Context, request generation.StartRequest, protocol imagewire.Protocol, claims []generation.ArtifactClaim) {
+	keepAnswer := func(claimID string, err error) {
+		reason := "unknown"
+		var refused *imagewire.MaskCompositeError
+		if errors.As(err, &refused) {
+			reason = refused.Reason
+		}
+		slog.Warn("局部重绘结果未按蒙版合成，保留上游原图", "event", "image.mask_composite_skipped",
+			"task_id", string(request.TaskID), "attempt_id", string(request.AttemptID), "claim_id", claimID,
+			"offering_id", string(request.Offering.ID), "reason", reason, "error", err)
+	}
+	compositor, err := imagewire.NewMaskCompositor(ctx, request, protocol, a.inputs)
+	if err != nil {
+		keepAnswer("", err)
+		return
+	}
+	if compositor == nil {
+		return
+	}
+	for index := range claims {
+		claim := &claims[index]
+		if len(claim.Inline) == 0 {
+			keepAnswer(claim.ID, &imagewire.MaskCompositeError{Reason: "not_inline", Err: errors.New("the answer carries a locator, not the picture")})
+			continue
+		}
+		composed, err := compositor.Compose(claim.Inline)
+		if err != nil {
+			keepAnswer(claim.ID, err)
+			continue
+		}
+		claim.Inline, claim.MediaType = composed, "image/png"
+	}
 }
 
 // blockedReason reads the reason words a picture-less 200 answer carries, in

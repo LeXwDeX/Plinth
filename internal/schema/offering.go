@@ -695,6 +695,28 @@ type PromptWrap struct {
 // PromptPlaceholder is the slot of PromptWrap.Template the prompt fills.
 const PromptPlaceholder = "{prompt}"
 
+// MaskComposite declares that a masked edit is composed back onto the first
+// reference picture (#1107): the mask only guides the upstream, which answers
+// a whole opaque picture. Pixels the mask keeps are the stored reference's own,
+// alpha included. Inside the selection the upstream's pixels are used, except
+// that the backdrop alpha_flatten put under a fully transparent area becomes
+// transparent again. The request is the same with or without the declaration.
+type MaskComposite struct {
+	// BackgroundTolerance is the largest difference of any colour channel
+	// (0-255) between a pixel and the reference parameter's
+	// alpha_flatten.background_color that still reads as that backdrop.
+	BackgroundTolerance int `json:"background_tolerance"`
+}
+
+// ComposesMask reports whether an Offering's provider_options declare
+// mask_composite.
+func ComposesMask(providerOptions json.RawMessage) bool {
+	var options struct {
+		MaskComposite *MaskComposite `json:"mask_composite"`
+	}
+	return json.Unmarshal(providerOptions, &options) == nil && options.MaskComposite != nil
+}
+
 type ImageProtocol struct {
 	MaxResponseBytes int64           `json:"max_response_bytes"`
 	AuthHeader       string          `json:"auth_header,omitempty"`
@@ -705,7 +727,9 @@ type ImageProtocol struct {
 	// PromptWraps are tried in order; the first whose condition matches wraps
 	// the prompt (#687). None matching sends the prompt unchanged.
 	PromptWraps []PromptWrap `json:"prompt_wraps,omitempty"`
-	Response    struct {
+	// MaskComposite is nil when a masked result is delivered as answered.
+	MaskComposite *MaskComposite `json:"mask_composite,omitempty"`
+	Response      struct {
 		ImagesPath       string `json:"images_path"`
 		DefaultMediaType string `json:"default_media_type"`
 		Base64Field      string `json:"base64_field"`

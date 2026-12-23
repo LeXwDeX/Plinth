@@ -417,6 +417,8 @@ Agent 工具创建的待决 Grant，在本轮结束后仍可批准，冻结的 P
 ### 画板透明导出与按 Offering 铺底（#271）
 
 > 细则（约 9.3 KB）已移至 `docs/architecture/07-generation-processing.md`「画板透明导出与按 Offering 铺底（#271）」。起首：前端只出一种图。 `exportArtboardToBlob` 是画板唯一出口，覆盖导出下载、发送到对话、局部重绘、合并、转 3D 和 Agent 当前对象。
+>
+> 带蒙版的结果由图片 Adapter 按 Schema `mask_composite` 合成回第一张参考图后才入库：选区外逐像素用原图，选区内与外部连通的底色还原为透明；不能合成时交付上游原图并记日志（#1107）。
 
 ### 有序多参考图与单图来源合同（内部存档 #191）
 

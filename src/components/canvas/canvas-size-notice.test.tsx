@@ -39,6 +39,14 @@ describe('CanvasSizeNotice (#653)', () => {
     expect(html).not.toContain('unavailable-icon');
   });
 
+  it('on a turn that redraws a selection says the result keeps the canvas size, not the highest quality (#1107)', () => {
+    const covering: Plan = { ...square, value: '2064x1376', pixels: { width: 2064, height: 1376 }, ratio: '3:2', outputRatio: '3:2', masked: true };
+    const html = render(delivery(covering, true, true, { width: 2048, height: 1365 }, '3:2'));
+    expect(html).toContain('data-kind="follows_mask"');
+    expect(html).toContain(messages['ui.canvas.size.follows_mask'].replace('{output}', '2064×1376').replace('{canvas}', '2048×1365'));
+    expect(html).not.toContain('最高画质');
+  });
+
   it('shows a ratio-only size with the pixels of its highest tier', () => {
     const gemini: Plan = { value: '21:9', pixels: { width: 6336, height: 2688 }, ratioOnly: true, nearest: false, ratio: '21:9', outputRatio: '21:9' };
     const html = render(delivery(gemini, true, true, wide, '21:9'));

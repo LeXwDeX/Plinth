@@ -136,6 +136,14 @@ func TestStyleLockAppliesToTextReferencePurposeAndPreviousPromptPaths(t *testing
 		}
 	})
 
+	t.Run("the picture an agent mask edits precedes the style references", func(t *testing.T) {
+		rig := newStyleLockRig(t, 3)
+		result, _ := rig.run(t, styleLock(true, "ink wash", "style-a"), imageHistory(), `{"prompt":"recolor","reference_handles":["@img1"],"mask":"/api/v1/input-assets/mask"}`)
+		if result.NoSubmission || len(rig.resolver.urls) < 2 || rig.resolver.urls[0] != "/api/v1/input-assets/agent-image" || rig.resolver.urls[1] != "/api/v1/input-assets/style-a" {
+			t.Fatalf("result=%+v reference order=%v", result, rig.resolver.urls)
+		}
+	})
+
 	t.Run("reference purposes stay scoped to agent handles", func(t *testing.T) {
 		rig := newStyleLockRig(t, 3)
 		options := styleLock(true, "ink wash", "style-a")
