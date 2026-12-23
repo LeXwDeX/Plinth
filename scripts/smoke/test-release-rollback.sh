@@ -79,7 +79,11 @@ PY
           # The service writes this marker to the mounted log directory at DEBUG level (#206).
           case "${MOCK_FAILURE:-}" in
             debug-log-missing|debug-log-stale) ;;
-            *) echo '{"level":"DEBUG","marker":"debug-log-ready"}' >>"$GO_PROD_LOG_DIR/art-ai.log" ;;
+            *)
+              echo '{"level":"DEBUG","marker":"debug-log-ready"}' >>"$GO_PROD_LOG_DIR/art-ai.log"
+              # #1291：标记之后的日志超过管道缓冲时，检查也不能误报缺失。
+              awk 'BEGIN { for (i = 0; i < 4000; i++) print "{\"level\":\"DEBUG\",\"msg\":\"startup detail after the marker, line " i "\"}" }' >>"$GO_PROD_LOG_DIR/art-ai.log"
+              ;;
           esac
         else
           echo previous-up >>"$MOCK_TRACE"
