@@ -64,8 +64,9 @@ func (executor *Executor) personParameterValues(command chat.ToolCommand, offeri
 // with an advised one. A transparent picture then comes at 2K where the model
 // has that size. They replace the purpose's values and the Offering's defaults
 // only: a value from the person, the Agent or a Skill is kept. There are none
-// when the Offering does not take the argument's value or the person holds the
-// parameter at another one.
+// when the Offering does not take the argument's value, the person holds the
+// parameter at another one, or the call's mask makes the Offering force another
+// one: a masked edit comes back opaque, so it keeps its ordinary size.
 func (executor *Executor) callDefaultValues(command chat.ToolCommand, offering generation.Offering) (map[string]json.RawMessage, string) {
 	if len(command.Tool.ArgumentDefaults) == 0 || len(command.Call.Arguments) == 0 {
 		return nil, ""
@@ -86,9 +87,32 @@ func (executor *Executor) callDefaultValues(command chat.ToolCommand, offering g
 		if set, held := executor.personParameterValues(command, offering)[name]; held && !reportSameValue(set, value) {
 			continue
 		}
+		if maskForcesOther(command, offering, name, value) {
+			continue
+		}
 		return values, declared.Reason
 	}
 	return nil, ""
+}
+
+// maskForcesOther reports whether the mask this call sends makes the Offering
+// force the parameter to another value (forced_when).
+func maskForcesOther(command chat.ToolCommand, offering generation.Offering, name string, value json.RawMessage) bool {
+	mask, declared := semanticParameter(offering, generation.SemanticMask)
+	if !declared || !bindsMask(command) && agentMaskArgument(command) == "" {
+		return false
+	}
+	index := slices.IndexFunc(offering.Parameters, func(parameter schema.Parameter) bool { return parameter.Name == name })
+	if index < 0 {
+		return false
+	}
+	values := chat.DecodedValues(map[string]json.RawMessage{name: value, mask.Name: json.RawMessage(`"mask"`)})
+	for _, forced := range offering.Parameters[index].ForcedWhen {
+		if forced.When.Parameter == mask.Name && schema.ConditionMatches(forced.When, values) {
+			return !reportSameValue(forced.Value, value)
+		}
+	}
+	return false
 }
 
 // callDefaultParameter bounds an output-size parameter by the pixels a call

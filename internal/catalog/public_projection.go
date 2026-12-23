@@ -11,6 +11,13 @@ func (source ApplicationSchema) Public() PublicApplicationSchema {
 	publicProxy.Thumbnail.RequestValue = proxy.Thumbnail.RequestValue
 	chatTools := make([]PublicChatToolSchema, 0, len(cloned.Chat.Tools))
 	for _, tool := range cloned.Chat.Tools {
+		var argumentDefaults []PublicChatToolArgumentDefaults
+		for _, declared := range tool.ArgumentDefaults {
+			argumentDefaults = append(argumentDefaults, PublicChatToolArgumentDefaults{
+				Parameter: tool.OverrideMappings[tool.ArgumentMappings[declared.Argument]],
+				Value:     declared.Value, Parameters: declared.Parameters,
+			})
+		}
 		chatTools = append(chatTools, PublicChatToolSchema{
 			RequireUniqueOffering: tool.RequireUniqueOffering,
 			Name:                  tool.Name,
@@ -18,6 +25,7 @@ func (source ApplicationSchema) Public() PublicApplicationSchema {
 			Capability:            tool.Capability,
 			FallbackCapability:    tool.FallbackCapability,
 			WorkspaceDomain:       firstOrEmpty(tool.Execution.Domains),
+			ArgumentDefaults:      argumentDefaults,
 		})
 	}
 	publicChat := PublicChatSchema{

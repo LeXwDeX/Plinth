@@ -3,11 +3,15 @@ import { describe, expect, it } from 'vitest';
 import defaultCatalog from '../../../internal/catalog/default_catalog.json';
 import type { OfferingWire } from '@/lib/agent-offerings';
 import { schemaText, type ProductSchema } from '@/lib/product-schema';
-import { buildDetailRows, conversionAllowed, creditsText, detailActions, detailBlockedReason, detailPrompt, detailSource, detailStatus, formatDuration, parseTaskDetail, regenerateParameters, uploadDetailRows, type ActionContext } from './task-detail';
+import { buildDetailRows, conversionAllowed, creditsText, detailActions, detailBlockedReason, detailPrompt, detailSource, detailStatus, formatDuration, parseTaskDetail, regenerateParameters, regeneratePrompt, taskInputKnown, uploadDetailRows, type ActionContext } from './task-detail';
 import { buildVersionTiles } from './versions';
 import { parseLineage } from './lineage';
 
-const schema = defaultCatalog.application as unknown as ProductSchema;
+// The public Schema names the Offering parameter of an argument default, as ApplicationSchema.Public does.
+const schema = { ...defaultCatalog.application, chat: { ...defaultCatalog.application.chat,
+  tools: defaultCatalog.application.chat.tools.map((tool) => ({ ...tool,
+    argument_defaults: ('argument_defaults' in tool ? tool.argument_defaults as Array<{ argument: string }> : []).map((entry) => ({ ...entry, parameter: entry.argument })) })),
+} } as unknown as ProductSchema;
 
 const offering = (extra: Partial<OfferingWire> = {}): OfferingWire => ({
   id: 'openai/gpt-image-2/text-to-image', revision: 'r', provider_id: 'openai', provider_name: 'OpenAI', model_id: 'gpt-image-2', model_name: 'GPT Image 2',
@@ -47,29 +51,59 @@ describe('regenerateParameters', () => {
   });
 
   it('clears the transparent background the Agent left when the old task has no background', () => {
-    expect(regenerateParameters(picture(), { quality: 'low' }, { background: { value: 'transparent', source: 'agent' } }))
+    expect(regenerateParameters(schema, picture(), { quality: 'low' }, { background: { value: 'transparent', source: 'agent' } }))
       .toEqual({ background: null, quality: 'low' });
   });
   it('keeps the person\'s own pin of a setting the task says nothing about', () => {
-    expect(regenerateParameters(picture(), {}, { background: { value: 'transparent', source: 'user' } })).toEqual({});
+    expect(regenerateParameters(schema, picture(), {}, { background: { value: 'transparent', source: 'user' } })).toEqual({});
+  });
+  it('keeps a remote address the Agent set, which the public task never shows', () => {
+    const textured = offering({ parameters: [{ name: 'texture_image_url', label: '纹理参考图', type: 'text' }] as OfferingWire['parameters'] });
+    expect(regenerateParameters(schema, textured, {}, { texture_image_url: { value: 'https://example.com/a.png', source: 'agent' } })).toEqual({});
   });
   it('does not record a default such as auto as the person\'s choice', () => {
-    expect(regenerateParameters(picture(), { background: 'auto', quality: 'high' }, { background: { value: 'transparent', source: 'agent' } }))
+    expect(regenerateParameters(schema, picture(), { background: 'auto', quality: 'high' }, { background: { value: 'transparent', source: 'agent' } }))
       .toEqual({ background: null, quality: null });
     // The person's other pin is replaced by what the task ran with; the same pin is already right.
-    expect(regenerateParameters(picture(), { background: 'auto' }, { background: { value: 'transparent', source: 'user' } })).toEqual({ background: null });
-    expect(regenerateParameters(picture(), { background: 'auto' }, { background: { value: 'auto', source: 'user' } })).toEqual({});
+    expect(regenerateParameters(schema, picture(), { background: 'auto' }, { background: { value: 'transparent', source: 'user' } })).toEqual({ background: null });
+    expect(regenerateParameters(schema, picture(), { background: 'auto' }, { background: { value: 'auto', source: 'user' } })).toEqual({});
   });
   it('writes what the task chose, and its output size even at the default', () => {
-    expect(regenerateParameters(picture(), { background: 'transparent', size: '2880x2880', image_size: '2K', format: 'png', other: 1 }, {}))
-      .toEqual({ background: 'transparent', size: '2880x2880' });
+    expect(regenerateParameters(schema, picture(), { background: 'opaque', size: '2880x2880', image_size: '2K', format: 'png', other: 1 }, {}))
+      .toEqual({ background: 'opaque', size: '2880x2880' });
+  });
+  it('does not pin a transparent background, which holds for one call only', () => {
+    expect(regenerateParameters(schema, picture(), { background: 'transparent' }, {})).toEqual({ background: null });
+    expect(regenerateParameters(schema, picture(), { background: 'transparent' }, { background: { value: 'opaque', source: 'user' } })).toEqual({ background: null });
+    // The person's own transparent pin is their choice and stays.
+    expect(regenerateParameters(schema, picture(), { background: 'transparent' }, { background: { value: 'transparent', source: 'user' } })).toEqual({});
+    // A Catalog without the declaration keeps the pin.
+    const plain = { ...schema, chat: { ...schema.chat, tools: [] } } as ProductSchema;
+    expect(regenerateParameters(plain, picture(), { background: 'transparent' }, {})).toEqual({ background: 'transparent' });
+    expect(regeneratePrompt(plain, picture(), { background: 'transparent' }, 'a helmet')).toBe('a helmet');
+  });
+  it('says the transparent background and a size that differs from its 2K default in the message', () => {
+    const gemini = defaultCatalog.offerings.find((item) => item.id === 'gemini/gemini-nano-banana-3/image-to-image') as unknown as OfferingWire;
+    const redo = (parameters: Record<string, unknown>) => regeneratePrompt(schema, gemini, parameters, 'a {settings} helmet');
+    expect(redo({ background: 'transparent', image_size: '4K', aspect_ratio: '1:1' })).toBe('a {settings} helmet\n\n（这一张沿用原图的设置：背景 透明、输出分辨率 4K）');
+    expect(redo({ background: 'transparent', image_size: '2K' })).toBe('a {settings} helmet\n\n（这一张沿用原图的设置：背景 透明）');
+    expect(redo({ background: 'auto', image_size: '4K' })).toBe('a {settings} helmet');
+    expect(redo({})).toBe('a {settings} helmet');
+    // The server refuses the person's write of an advised read-only setting, and with it the whole save.
+    expect(regenerateParameters(schema, gemini, { background: 'transparent', image_size: '4K', aspect_ratio: '1:1' }, {})).toEqual({ background: null, aspect_ratio: '1:1' });
+  });
+  it('knows a task whose input the server left out from one that ran without settings', () => {
+    const { input: _input, ...withoutInput } = wire;
+    expect(taskInputKnown(parseTaskDetail(withoutInput)!)).toBe(false);
+    expect(taskInputKnown(parseTaskDetail({ ...withoutInput, input: { prompt: 'a helmet' } })!)).toBe(true);
+    expect(taskInputKnown(parseTaskDetail({ ...withoutInput, input: { parameters: { n: 1 } } })!)).toBe(true);
   });
   it('covers the shipped background settings', () => {
     const shipped = defaultCatalog.offerings.filter((item) => item.parameters.some((param) => param.name === 'background')) as unknown as OfferingWire[];
     expect(shipped.length).toBeGreaterThan(0);
     for (const item of shipped) {
-      expect(regenerateParameters(item, { background: 'auto' }, {})).toEqual({ background: null });
-      expect(regenerateParameters(item, {}, { background: { value: 'transparent', source: 'agent' } })).toEqual({ background: null });
+      expect(regenerateParameters(schema, item, { background: 'auto' }, {})).toEqual({ background: null });
+      expect(regenerateParameters(schema, item, {}, { background: { value: 'transparent', source: 'agent' } })).toEqual({ background: null });
     }
   });
 });

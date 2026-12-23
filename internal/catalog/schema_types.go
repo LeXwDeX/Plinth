@@ -1622,6 +1622,17 @@ type PublicChatToolSchema struct {
 	// WorkspaceDomain is the workspace the tool's result belongs to; the
 	// client shows that workspace when a result of the other domain arrives.
 	WorkspaceDomain string `json:"workspace_domain"`
+	// ArgumentDefaults are the model settings a call makes for itself only
+	// (#1315): "generate again" says them in the message instead of pinning them.
+	ArgumentDefaults []PublicChatToolArgumentDefaults `json:"argument_defaults,omitempty"`
+}
+
+// PublicChatToolArgumentDefaults is a ChatToolArgumentDefaults entry by the
+// Offering parameter its argument sets.
+type PublicChatToolArgumentDefaults struct {
+	Parameter  string                                `json:"parameter"`
+	Value      json.RawMessage                       `json:"value"`
+	Parameters map[string]map[string]json.RawMessage `json:"parameters"`
 }
 
 type PublicCanvasSchema struct {

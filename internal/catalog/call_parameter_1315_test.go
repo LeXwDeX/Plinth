@@ -1,6 +1,7 @@
 package catalog_test
 
 import (
+	"encoding/json"
 	"strings"
 	"testing"
 )
@@ -119,6 +120,33 @@ func TestShippedTransparentDefaultsAre2K1315(t *testing.T) {
 					}
 				}
 			}
+		}
+	}
+}
+
+// The browser reads the settings of single calls by the Offering parameter;
+// the frozen reason stays server-only.
+func TestPublicToolNamesItsCallDefaults1315(t *testing.T) {
+	loaded, err := loadMutatedCatalog(t, func(map[string]any) {})
+	if err != nil {
+		t.Fatal(err)
+	}
+	for _, tool := range loaded.Application().Public().Chat.Tools {
+		if tool.Name != "refine_image" {
+			if tool.ArgumentDefaults != nil {
+				t.Errorf("%s: argument defaults = %v, want none", tool.Name, tool.ArgumentDefaults)
+			}
+			continue
+		}
+		encoded, err := json.Marshal(tool.ArgumentDefaults)
+		if err != nil {
+			t.Fatal(err)
+		}
+		if len(tool.ArgumentDefaults) != 1 || tool.ArgumentDefaults[0].Parameter != "background" ||
+			string(tool.ArgumentDefaults[0].Value) != `"transparent"` ||
+			string(tool.ArgumentDefaults[0].Parameters["gemini/gemini-nano-banana-3/image-to-image"]["image_size"]) != `"2K"` ||
+			strings.Contains(string(encoded), "reason") {
+			t.Errorf("public argument defaults = %s", encoded)
 		}
 	}
 }

@@ -29,7 +29,7 @@ import { useModelFormatCoverage } from '@/hooks/use-model-format-coverage';
 import { useSessionVersions } from '@/hooks/use-session-versions';
 import { objectOfTile } from '@/lib/workspace/version-object';
 import { modelFormatsRoute } from '@/lib/workspace/model-formats';
-import { buildDetailRows, conversionAllowed, detailActions, detailBlockedReason, detailPrompt, detailSource, detailStatus, regenerateParameters, uploadDetailRows, type DetailStatus } from '@/lib/workspace/task-detail';
+import { buildDetailRows, conversionAllowed, detailActions, detailBlockedReason, detailPrompt, detailSource, detailStatus, regenerateParameters, regeneratePrompt, taskInputKnown, uploadDetailRows, type DetailStatus } from '@/lib/workspace/task-detail';
 import { groupPosition, objectOfTarget, targetOfTaskAssets, targetOfTile, type ResultTarget } from '@/lib/workspace/result-target';
 import { formatSchemaText, schemaCountMessage } from '@/lib/product-schema';
 import { findTaskState, isDownloadableAsset, resolveErrorText, viewableModelAsset } from '@/lib/workspace/task-projection';
@@ -180,17 +180,18 @@ export function ResultDetail({ target }: { target: ResultTarget }) {
   const run = (action: () => boolean) => { if (action()) closeResultDetail(); };
   const regenerate = async () => {
     // Puts the stored parameters into the session's params store (the params panel's own path) and the
-    // prompt into the composer. Nothing is submitted, so the person still confirms the cost.
-    if (target.sessionId && offering?.id && task) {
+    // prompt into the composer, with the settings that hold for one call only in words (#1315). Nothing is
+    // submitted, so the person still confirms the cost.
+    if (target.sessionId && offering?.id && task && taskInputKnown(task)) {
       try {
         const states = await readSessionAgentParamStates(schema, target.sessionId, offering.id);
-        const values = regenerateParameters(offering, task.parameters, states);
+        const values = regenerateParameters(schema, offering, task.parameters, states);
         if (Object.keys(values).length > 0) await writeSessionAgentParams(schema, target.sessionId, values, offering.id, user?.id);
       } catch {
         toast.error(text('ui.workspace.harness.save_failed'));
       }
     }
-    useStudioStore.getState().prefillComposer(prompt);
+    useStudioStore.getState().prefillComposer(task ? regeneratePrompt(schema, offering ?? undefined, task.parameters, prompt) : prompt);
     closeResultDetail();
   };
 

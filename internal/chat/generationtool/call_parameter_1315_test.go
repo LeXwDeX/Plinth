@@ -281,6 +281,22 @@ func TestTransparentPicturesDefaultTo2K1315(t *testing.T) {
 	}
 }
 
+// GPT Image forces an opaque background under a mask, so a masked edit is no
+// transparent picture and keeps the size it has without the argument.
+func TestAMaskedEditGetsNoTransparentDefault1315(t *testing.T) {
+	session := newCall1315Session(t)
+	masked := session.command("", "transparent")
+	masked.Call.Arguments = json.RawMessage(`{"prompt":"the helmet","background":"transparent","mask":"mask"}`)
+	if got := session.input(masked, call1315GPT, "large"); got["mask"] == nil || got["size"] != "3840x2160" {
+		t.Errorf("the Agent's mask: mask = %v size = %v, want the reference's 3840x2160", got["mask"], got["size"])
+	}
+	frozen := session.command("", "transparent")
+	frozen.Options.SelectionMask = &chat.SelectionMask{MaskAssetID: "mask"}
+	if got := session.input(frozen, call1315GPT, "large"); got["mask"] == nil || got["size"] != "3840x2160" {
+		t.Errorf("the person's selection: mask = %v size = %v, want the reference's 3840x2160", got["mask"], got["size"])
+	}
+}
+
 // The 2K value is an advised change on Gemini, so the freeze needs a reason;
 // the report credits the values to the call that asked for them.
 func TestTheTransparentDefaultIsExplained1315(t *testing.T) {
