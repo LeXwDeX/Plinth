@@ -12,6 +12,7 @@ import (
 	"context"
 	"encoding/json"
 	"errors"
+	"slices"
 	"sort"
 	"strconv"
 	"strings"
@@ -590,12 +591,10 @@ func newBuilder(tasks []generation.Task, records []capture.Record) *builder {
 		folded:    map[string]string{},
 		kept:      map[string]bool{},
 	}
-	sort.SliceStable(tasks, func(i, j int) bool {
-		if !tasks[i].CreatedAt.Equal(tasks[j].CreatedAt) {
-			return tasks[i].CreatedAt.Before(tasks[j].CreatedAt)
-		}
-		return tasks[i].ID < tasks[j].ID
-	})
+	// The list gives the newest Task first and breaks a tie by the order the
+	// Tasks were written; reading it backwards keeps that order here (#1311).
+	slices.Reverse(tasks)
+	sort.SliceStable(tasks, func(i, j int) bool { return tasks[i].CreatedAt.Before(tasks[j].CreatedAt) })
 	for _, task := range tasks {
 		if task.State != generation.TaskSucceeded || len(task.Assets) == 0 {
 			continue

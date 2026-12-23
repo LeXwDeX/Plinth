@@ -107,6 +107,9 @@ func TestVisualAnchorsDeclarationIsValidated(t *testing.T) {
 		{"a reference-unavailable template without the handle", func(app *catalog.ApplicationSchema) {
 			app.Chat.VisualAnchors.ReferenceUnavailableTemplate = "锚点参考图不可用"
 		}, "模板缺少占位符"},
+		{"no reference-invalid message", func(app *catalog.ApplicationSchema) {
+			app.Chat.VisualAnchors.ReferenceInvalidMessage = ""
+		}, ""},
 		{"one marker", func(app *catalog.ApplicationSchema) {
 			app.Chat.VisualAnchors.CloseMarker = app.Chat.VisualAnchors.OpenMarker
 		}, "open_marker"},

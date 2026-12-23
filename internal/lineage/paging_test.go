@@ -3,6 +3,7 @@ package lineage
 import (
 	"context"
 	"errors"
+	"slices"
 	"testing"
 
 	"github.com/LeXwDeX/Plinth/internal/generation"
@@ -160,4 +161,36 @@ func TestSessionVersionsMatchThePagedVersionNumbers(t *testing.T) {
 	if _, err := svc.SessionVersions(context.Background(), "", "session-1"); err == nil {
 		t.Fatal("an empty owner is accepted")
 	}
+}
+
+// #1311: Tasks created at the same instant follow the order the list gives
+// them (newest written first), not their IDs, in every read of the graph.
+func TestTasksOfOneInstantFollowTheListOrder1311(t *testing.T) {
+	ctx := context.Background()
+	svc := service(t, []generation.Task{
+		task("later", 2, processOffering, nil, modelAsset("later-a", "later")),
+		task("a-written-second", 1, processOffering, nil, modelAsset("a-a", "a")),
+		task("z-written-first", 1, processOffering, nil, modelAsset("z-a", "z")),
+	}, nil, fakeInputs{})
+	want := []string{"z-written-first", "a-written-second", "later"}
+	check := func(name string, graph Graph, err error) {
+		t.Helper()
+		if err != nil {
+			t.Fatal(err)
+		}
+		var got []string
+		for index, node := range graph.Nodes {
+			got = append(got, node.ID)
+			if node.Version != 0 && node.Version != index+1 {
+				t.Fatalf("%s: %s is version %d, want %d", name, node.ID, node.Version, index+1)
+			}
+		}
+		if !slices.Equal(got, want) {
+			t.Fatalf("%s nodes = %v, want %v", name, got, want)
+		}
+	}
+	graph, err := svc.Session(ctx, "owner-a", "session-1")
+	check("session", graph, err)
+	page, err := svc.SessionPage(ctx, "owner-a", "session-1", "", 10)
+	check("page", page, err)
 }

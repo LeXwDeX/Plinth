@@ -217,6 +217,14 @@ export function parseLineage(payload: unknown): LineageGraph {
     ...('next_cursor' in body ? { nextCursor: text(body.next_cursor) } : {}) };
 }
 
+/**
+ * Orders nodes by creation. Steps of one instant follow the version numbers the server gave them in the order they were
+ * written (#1311); the ID only keeps the rest in one fixed order.
+ */
+export function byCreation(left: LineageNode, right: LineageNode): number {
+  return left.createdAt.localeCompare(right.createdAt) || (left.version ?? 0) - (right.version ?? 0) || left.id.localeCompare(right.id);
+}
+
 /** Pages are newest first. Keep pending cross-page edges; IDs, not names or dates, identify nodes. */
 export function mergeLineagePages(pages: readonly LineageGraph[]): LineageGraph {
   const nodes = new Map<string, LineageNode>();
@@ -234,7 +242,7 @@ export function mergeLineagePages(pages: readonly LineageGraph[]): LineageGraph 
     }
   }
   const last = pages.at(-1);
-  return { nodes: [...nodes.values()].sort((a, b) => a.createdAt.localeCompare(b.createdAt) || a.id.localeCompare(b.id)),
+  return { nodes: [...nodes.values()].sort(byCreation),
     edges: [...edges.values()], groups: [...groups.values()], truncated: last?.truncated ?? false, nextCursor: last?.nextCursor ?? '',
     ...(Object.keys(conversions).length > 0 ? { conversions } : {}) };
 }
@@ -272,7 +280,7 @@ export interface ChainEntry {
 export function buildChain(graph: LineageGraph): ChainEntry[] {
   const tasks = graph.nodes
     .filter((node) => node.kind === 'task' && node.assets.length > 0)
-    .sort((left, right) => left.createdAt.localeCompare(right.createdAt) || left.id.localeCompare(right.id));
+    .sort(byCreation);
   const counters: Record<LineageDomain, number> = { image: 0, model: 0, file: 0 };
   const entries = new Map<string, ChainEntry>();
   for (const node of tasks) {

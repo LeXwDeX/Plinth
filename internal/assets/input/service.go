@@ -259,7 +259,23 @@ func (s *Service) Resolve(
 			if !exists {
 				return nil, invalidReference(nil)
 			}
-			// Dimensions first: re-encoding cannot fix them, so they are the
+			// The format before the content: a file of another format cannot be
+			// measured as a picture, and its refusal says what to use instead (#1062).
+			if asset, err = s.recordedMediaType(ctx, schema, asset); err != nil {
+				return nil, err
+			}
+			if !inputMediaAllowed(schema, asset) {
+				return nil, formatRefusal(offering, schema, asset.MediaType,
+					fmt.Sprintf("输入资产参数 %q 的文件类型不受支持", parameter))
+			}
+			if !inputExtensionAllowed(
+				schema.Extensions,
+				asset.OriginalFilename,
+			) {
+				return nil, formatRefusal(offering, schema, strings.ToLower(filepath.Ext(strings.TrimSpace(asset.OriginalFilename))),
+					fmt.Sprintf("输入资产参数 %q 的文件扩展名不受支持", parameter))
+			}
+			// Dimensions before the size: re-encoding cannot fix them, so they are the
 			// reason to report even when the file is also too large.
 			if err := s.checkImageInput(ctx, schema, asset); err != nil {
 				return nil, err
@@ -268,23 +284,6 @@ func (s *Service) Resolve(
 				return nil, s.refusal(s.messages.ParameterTooLarge,
 					fmt.Sprintf("输入资产参数 %q 超过大小上限", parameter),
 					sizeReplacements(schema, asset.Size, schema.MaxBytes)...)
-			}
-			if !inputMediaAllowed(schema.MediaTypes, asset.MediaType) {
-				return nil, &generation.Error{
-					Code:      generation.ErrInvalidInput,
-					Operation: "resolve_input_assets",
-					Detail:    fmt.Sprintf("输入资产参数 %q 的文件类型不受支持", parameter),
-				}
-			}
-			if !inputExtensionAllowed(
-				schema.Extensions,
-				asset.OriginalFilename,
-			) {
-				return nil, &generation.Error{
-					Code:      generation.ErrInvalidInput,
-					Operation: "resolve_input_assets",
-					Detail:    fmt.Sprintf("输入资产参数 %q 的文件扩展名不受支持", parameter),
-				}
 			}
 			resolved[parameter] = append(resolved[parameter], asset)
 		}
@@ -305,20 +304,6 @@ func parameterDefinition(
 		}
 	}
 	return generation.Parameter{}
-}
-
-func inputMediaAllowed(allowed []string, actual string) bool {
-	if len(allowed) == 0 {
-		return true
-	}
-	for _, candidate := range allowed {
-		if candidate == actual ||
-			(strings.HasSuffix(candidate, "/*") &&
-				strings.HasPrefix(actual, strings.TrimSuffix(candidate, "*"))) {
-			return true
-		}
-	}
-	return false
 }
 
 func inputExtensionAllowed(allowed []string, filename string) bool {

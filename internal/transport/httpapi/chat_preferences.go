@@ -1,6 +1,7 @@
 package httpapi
 
 import (
+	"cmp"
 	"encoding/json"
 	"errors"
 	"net/http"
@@ -58,6 +59,8 @@ func (s *Server) writeChatPreferencesError(writer http.ResponseWriter, err error
 		// A missing session, another owner's session and another owner's
 		// preference are the same answer, so the route leaks nothing.
 		s.writeChatError(writer, http.StatusNotFound, messages.SessionNotFound)
+	case errors.Is(err, chat.ErrCandidateRejected):
+		s.writeChatError(writer, http.StatusBadRequest, cmp.Or(messages.CandidateRejected, messages.InvalidParameters))
 	case errors.Is(err, chat.ErrPreferenceRejected), errors.Is(err, chat.ErrPreferenceTooLong):
 		s.writeChatError(writer, http.StatusBadRequest, messages.InvalidParameters)
 	default:
