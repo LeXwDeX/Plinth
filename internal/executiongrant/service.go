@@ -104,7 +104,7 @@ func (g Grant) AgentOriginated() bool {
 }
 
 // RechargeGuard names the newest Task of the session that failed after the
-// upstream charged for it and whose result was never stored, of the given
+// upstream charged for it, or may have (#1321), without a result, of the given
 // capability, that nothing has answered since (#294); "" when there is none.
 // A step the Agent started that would repeat such a Task charges again, so the
 // policy never approves it: it waits for a person on its card (#665).

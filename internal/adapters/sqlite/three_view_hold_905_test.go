@@ -98,6 +98,27 @@ func TestHeldViewIsContinuedByOneClickOnItsCard(t *testing.T) {
 	if err != nil || slotOf(repeated, "left").TaskID != slot.TaskID || f.gateway.submits != submits+1 {
 		t.Fatalf("repeated click = %+v err=%v submits %d", slotOf(repeated, "left"), err, f.gateway.submits)
 	}
+	// #1321: the hint says whether the earlier Task's charge is confirmed.
+	for failure, unconfirmed := range map[string]bool{
+		`{"class":"integrity_failure"}`:                       false,
+		`{"class":"submission_unknown","ambiguous":true}`:     true,
+		`{"class":"upstream_queue_timeout","ambiguous":true}`: true,
+	} {
+		if _, err := f.repo.db.Exec(`UPDATE generation_tasks SET failure_json=? WHERE id=?`, failure, frontTask); err != nil {
+			t.Fatal(err)
+		}
+		f.runtime.Grants.Recharge = func(context.Context, string, string, string) (string, error) { return frontTask, nil }
+		groups, err = f.views.List(ctx, "owner-a", "session-a")
+		if err != nil || !groups[0].RechargeHint || groups[0].RechargeUnconfirmed != unconfirmed {
+			t.Fatalf("%s: hint=%v unconfirmed=%v err=%v", failure, groups[0].RechargeHint, groups[0].RechargeUnconfirmed, err)
+		}
+	}
+	f.runtime.Grants.Recharge = func(context.Context, string, string, string) (string, error) {
+		if held {
+			return "task-charged-unstored", nil
+		}
+		return "", nil
+	}
 	// The hint is read from the guard, which clears once the session's guard clears.
 	held = false
 	groups, err = f.views.List(ctx, "owner-a", "session-a")

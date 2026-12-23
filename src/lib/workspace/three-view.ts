@@ -80,6 +80,8 @@ export interface ThreeViewGroup {
    * (#294). The person's own 「继续生成」 is not stopped by that guard, so the card says it in one Schema line.
    */
   rechargeHint: boolean;
+  /** #1321: that Task only may have been charged, so the line says it is not confirmed. */
+  rechargeUnconfirmed?: boolean;
 }
 
 export type ThreeViewAction = 'start' | 'retry' | 'replace';
@@ -132,6 +134,7 @@ export function parseThreeViewGroup(value: unknown): ThreeViewGroup | null {
     requestedViews: typeof value.requested_views === 'number' && Number.isFinite(value.requested_views) ? Math.max(0, Math.floor(value.requested_views)) : 0,
     continuing: flag(value.continuing),
     rechargeHint: flag(value.recharge_hint),
+    ...(flag(value.recharge_unconfirmed) ? { rechargeUnconfirmed: true } : {}),
     modelSource: {
       slot: text(source.slot),
       available: flag(source.available),

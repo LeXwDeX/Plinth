@@ -30,11 +30,11 @@ type Operation struct {
 	OfferingRevision   string
 	GrantRequestID     string
 	// RechargeTaskID names the newest earlier Task of the session that failed
-	// after the upstream finished and charged, whose result was not stored and
-	// that nothing answered since (#294). It is decided once, when the operation
+	// after the upstream charged, or when it may have charged (#1321), without a
+	// result, and that nothing answered since (#294). It is decided once, when the operation
 	// is created; a set value makes the step wait for a person on its approval
 	// card whatever the session's approval mode, and the card says the earlier
-	// attempt was already charged so this one charges again.
+	// attempt was, or may have been, charged so this one charges again.
 	RechargeTaskID string
 	// CorrectionTaskID names the result a paid processing step corrects
 	// (#246): the source Task whose self-check record counts the step. It is

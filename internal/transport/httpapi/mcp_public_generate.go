@@ -576,8 +576,8 @@ func (s *Server) mcpDecide(call *mcpCall, grant executiongrant.Grant, prepared g
 	case executiongrant.Claimed:
 		return executiongrant.Grant{}, s.mcpMessageProblem(call, "in_progress", service.Messages.InProgress, subject), nil
 	}
-	// The repeat of a charged attempt whose result was not stored is the one
-	// step the Agent path also never lets its policy approve.
+	// The repeat of an attempt that was, or may have been, charged and gave no
+	// result is the one step the Agent path also never lets its policy approve.
 	kinds := append([]generation.Capability(nil), call.tool.declared.Capabilities...)
 	kinds = append(kinds, prepared.Capability)
 	unstored, err := generationtool.UnstoredChargedTasks(call.ctx, s.generation, s.application.Chat, call.owner, prepared.SessionID, kinds)
@@ -598,11 +598,14 @@ func (s *Server) mcpDecide(call *mcpCall, grant executiongrant.Grant, prepared g
 		message := strings.NewReplacer("{used}", strconv.Itoa(used), "{cap}", strconv.Itoa(limit)).Replace(s.mcpText(call.locale, text))
 		return executiongrant.Grant{}, ptrOutcome(mcpProblemOutcome("step_cap_reached", message, subject)), nil
 	case errors.Is(err, executiongrant.ErrAccessKeyNeedsPerson):
-		task := ""
+		task, message := "", service.Messages.NeedsPerson
 		if len(unstored) > 0 {
 			task = string(unstored[0])
+			if service.Messages.NeedsPersonUnconfirmed != "" && generationtool.ChargeUnconfirmed(call.ctx, s.generation, call.owner, unstored[0]) {
+				message = service.Messages.NeedsPersonUnconfirmed
+			}
 		}
-		return executiongrant.Grant{}, s.mcpMessageProblem(call, "needs_person", service.Messages.NeedsPerson, subject, "{task_id}", task), nil
+		return executiongrant.Grant{}, s.mcpMessageProblem(call, "needs_person", message, subject, "{task_id}", task), nil
 	}
 	return executiongrant.Grant{}, nil, err
 }

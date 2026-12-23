@@ -862,6 +862,49 @@ func TestMCPAStepOnlyAPersonCouldApproveIsDeniedWithItsOwnReason(t *testing.T) {
 	}
 }
 
+// #1321: an earlier attempt that only may have been charged also needs a person,
+// in words that do not say the provider finished it. A failure that charged
+// nothing does not, and a same-kind Task made after the failure clears it.
+func TestMCPRepeatOfAnUncertainFailureNeedsAPerson(t *testing.T) {
+	t.Parallel()
+	const fail = `UPDATE generation_tasks SET state = 'FAILED', failure_json = ? WHERE id = ?`
+	for _, class := range []string{"submission_unknown", "upstream_queue_timeout"} {
+		t.Run(class, func(t *testing.T) {
+			t.Parallel()
+			f := newMCPFixture(t, nil)
+			key := f.issueKey("owner-a", "generate")
+			model := func() toolResult {
+				return f.call(key, "create_model", map[string]any{"prompt": "a barrel", "asset": "Barrel", "idempotency_key": idem("uncertain")})
+			}
+			first := taskID(t, model())
+			f.finish("owner-a", first)
+			f.exec(fail, `{"class":"rejected","retryable":false}`, first)
+			second := model()
+			if second.isError {
+				t.Fatalf("a failure that charged nothing holds the step: %s", second.raw)
+			}
+			f.finish("owner-a", taskID(t, second))
+			// The first failure is older than the second Task: answered.
+			f.exec(fail, `{"class":"`+class+`","ambiguous":true}`, first)
+			third := model()
+			if third.isError {
+				t.Fatalf("an answered failure holds the step: %s", third.raw)
+			}
+			f.finish("owner-a", taskID(t, third))
+			f.exec(fail, `{"class":"`+class+`","ambiguous":true}`, taskID(t, third))
+			tasks := f.countRows(`SELECT COUNT(*) FROM generation_tasks`)
+			repeat := model()
+			if !repeat.isError || repeat.problemCode() != "needs_person" || !strings.Contains(repeat.text[0], taskID(t, third)) ||
+				!strings.Contains(repeat.text[0], "没有确认") || strings.Contains(repeat.text[0], "已经被服务商完成") {
+				t.Fatalf("a repeat of an uncertain attempt = %s", repeat.raw)
+			}
+			if f.countRows(`SELECT COUNT(*) FROM generation_tasks`) != tasks {
+				t.Fatal("the denied step made a Task")
+			}
+		})
+	}
+}
+
 func TestMCPGenerationToolsNeedTheGenerateScope(t *testing.T) {
 	t.Parallel()
 	f := newMCPFixture(t, nil)

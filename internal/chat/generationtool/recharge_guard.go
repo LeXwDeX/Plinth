@@ -25,12 +25,12 @@ type SessionTasks interface {
 }
 
 // rechargeScanLimit bounds how many of the session's newest Tasks the guard
-// reads. A charged-but-unstored failure older than that many Tasks of the
+// reads. A charged failure without a result older than that many Tasks of the
 // session is no longer the "previous attempt" a resubmission repeats.
 const rechargeScanLimit = 100
 
 // unstoredChargedTasks returns, newest first, the session's Tasks that failed
-// after the upstream finished and charged and that nothing has answered since
+// when they were, or may have been, charged and that nothing has answered since
 // (see UnstoredChargedTasks). Kinds are the capabilities of this tool (its
 // Schema execution capabilities) plus the capability being prepared: the Agent
 // may move between a tool's capabilities (text-to-image and image-to-image,
@@ -42,11 +42,31 @@ func (executor *Executor) unstoredChargedTasks(ctx context.Context, command chat
 		append([]generation.Capability{capability}, command.Tool.Execution.Capabilities...))
 }
 
+// chargedWithoutResult reports whether repeating a failed Task may charge a
+// second time, as the Schema declares it for an Offering that bills in credits:
+// the upstream finished and charged (generation_failed_metered_by_class,
+// MeteredFailureMessage), or the failure is ambiguous and may have been charged
+// (generation_failed_ambiguous or the class text, AmbiguousFailureMessage:
+// an unknown submission, an accepted job that waited or ran too long, #1321).
+func chargedWithoutResult(schema catalog.ChatSchema, metered bool, failure *generation.Failure) bool {
+	return metered && (MeteredFailureMessage(schema, metered, failure) != "" ||
+		AmbiguousFailureMessage(schema, failure) != "")
+}
+
+// ChargeUnconfirmed reports whether the earlier Task a held step repeats only
+// may have been charged (#1321), so the card, the Agent and the MCP answer must
+// not say the provider finished it or that its result can be fetched for free.
+// A Task that cannot be read counts as unconfirmed: that wording claims less.
+func ChargeUnconfirmed(ctx context.Context, tasks interface {
+	Get(context.Context, generation.OwnerID, generation.TaskID) (generation.Task, error)
+}, owner generation.OwnerID, id generation.TaskID) bool {
+	task, err := tasks.Get(ctx, owner, id)
+	return err != nil || task.Failure == nil || upstreamFailureAmbiguous(task.Failure)
+}
+
 // UnstoredChargedTasks returns, newest first, the session's Tasks that failed
-// after the upstream finished and charged (the Schema's
-// generation_failed_metered_by_class declares the class for an Offering that
-// bills in credits, the same rule as MeteredFailureMessage) and that nothing has
-// answered since: no Task able to produce the same kind of result was created
+// when the upstream had charged, or may have charged, and gave no result
+// (chargedWithoutResult) and that nothing has answered since: no Task able to produce the same kind of result was created
 // in the session after the failure, and no asset recovery of it is under way or
 // done. kinds are the capabilities whose Tasks count as "the same kind". A
 // repeat of such a step charges again, so every entry that submits steps on
@@ -58,8 +78,7 @@ func (executor *Executor) unstoredChargedTasks(ctx context.Context, command chat
 // approved it on a card this guard forced. That is what clears the guard.
 func UnstoredChargedTasks(ctx context.Context, tasks SessionTasks, schema catalog.ChatSchema,
 	owner generation.OwnerID, session string, kindList []generation.Capability) ([]generation.TaskID, error) {
-	classes := schema.Presentation.Messages.GenerationFailedMeteredByClass
-	if tasks == nil || len(classes) == 0 || owner == "" || session == "" {
+	if tasks == nil || owner == "" || session == "" {
 		return nil, nil
 	}
 	kinds := map[generation.Capability]bool{}
@@ -113,7 +132,7 @@ func UnstoredChargedTasks(ctx context.Context, tasks SessionTasks, schema catalo
 	var unstored []generation.TaskID
 	for _, task := range page.Tasks {
 		if task.State != generation.TaskFailed || task.Failure == nil || !kinds[task.Capability] ||
-			recovered[task.ID] || classes[string(task.Failure.Class)] == "" {
+			recovered[task.ID] || !chargedWithoutResult(schema, true, task.Failure) {
 			continue
 		}
 		failedAt := task.UpdatedAt
@@ -128,16 +147,13 @@ func UnstoredChargedTasks(ctx context.Context, tasks SessionTasks, schema catalo
 		if err != nil {
 			return nil, err
 		}
-		if MeteredFailureMessage(schema, full.Offering.CreditsMetered, full.Failure) != "" {
+		if chargedWithoutResult(schema, full.Offering.CreditsMetered, full.Failure) {
 			unstored = append(unstored, task.ID)
 		}
 	}
 	return unstored, nil
 }
 
-// rechargeContent is the tool result of a step the guard sent to an approval
-// card: the Schema's consent_recharge_content naming the earlier Task(s), or
-// the plain waiting text when the Schema declares none.
 // awaitingApproval is what the Agent reads about a step that now waits on its
 // approval card: the Schema's waiting text, the service, and the frozen price
 // as the card shows it, split into base and extra with what the extra pays
@@ -146,7 +162,7 @@ func UnstoredChargedTasks(ctx context.Context, tasks SessionTasks, schema catalo
 // note says so (#329 E), as the card and the finished result do.
 func (executor *Executor) awaitingApproval(ctx context.Context, command chat.ToolCommand, op Operation, decision executiongrant.PolicyResult) string {
 	tool := command.Tool
-	content := map[string]any{"status": "awaiting_approval", "message": executor.rechargeContent(command, op)}
+	content := map[string]any{"status": "awaiting_approval", "message": executor.rechargeContent(ctx, command, op)}
 	if status := executor.chat.Agent.ConsentWaitingStatus; status != "" {
 		content["status_text"] = executor.localized(command, status)
 	}
@@ -194,10 +210,20 @@ func (executor *Executor) awaitingApproval(ctx context.Context, command chat.Too
 	return string(encoded)
 }
 
-func (executor *Executor) rechargeContent(command chat.ToolCommand, op Operation) string {
-	template := executor.localized(command, executor.chat.Agent.ConsentRechargeContent)
-	if op.RechargeTaskID == "" || template == "" {
+// rechargeContent is the tool result of a step the guard sent to an approval
+// card: the Schema's consent_recharge_content naming the earlier Task, or its
+// consent_recharge_unconfirmed_content when that Task only may have been charged
+// (#1321). The plain waiting text stands in for one the Schema does not declare.
+func (executor *Executor) rechargeContent(ctx context.Context, command chat.ToolCommand, op Operation) string {
+	template := ""
+	if op.RechargeTaskID != "" {
+		template = executor.chat.Agent.ConsentRechargeContent
+		if executor.tasks == nil || ChargeUnconfirmed(ctx, executor.tasks, generation.OwnerID(op.OwnerID), generation.TaskID(op.RechargeTaskID)) {
+			template = executor.chat.Agent.ConsentRechargeUnconfirmedContent
+		}
+	}
+	if template == "" {
 		return executor.localized(command, executor.chat.Agent.ConsentWaitingContent)
 	}
-	return strings.ReplaceAll(template, "{task_id}", op.RechargeTaskID)
+	return strings.ReplaceAll(executor.localized(command, template), "{task_id}", op.RechargeTaskID)
 }

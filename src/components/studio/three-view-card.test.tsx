@@ -124,6 +124,10 @@ describe('three-view card', () => {
     const flagged = render(group(slots, { recharge_hint: true }));
     expect(flagged).toContain('data-testid="three-view-recharge-hint"');
     expect(flagged).toContain(messages['ui.studio.three_view.recharge_hint']);
+    const unconfirmed = render(group(slots, { recharge_hint: true, recharge_unconfirmed: true }));
+    expect(messages['ui.studio.three_view.recharge_unconfirmed_hint']).toContain('可能');
+    expect(unconfirmed).toContain(messages['ui.studio.three_view.recharge_unconfirmed_hint']);
+    expect(unconfirmed).not.toContain(messages['ui.studio.three_view.recharge_hint']);
     const nothingToStart = render(group([
       { status: 'succeeded', task_id: 't1', output_asset_id: 'x1' },
       { status: 'running', task_id: 't2' },
