@@ -167,10 +167,11 @@ function LightboxView() {
       data-shortcut-arrows
       // #1284: runs on the click, not the press, so the rest of the gesture does not reach what is under the large view.
       onPointerDownCapture={(event) => { secondPress.current = isSecondClick(event) ? { x: event.clientX, y: event.clientY } : null; }}
-      // A drag still ends in a click, and is no second click.
+      // A mouse drag still ends in a click, and is no second click. A finger drifts within a tap; the browser itself
+      // cancels the pointer or sends no click once that is a drag.
       onPointerMoveCapture={(event) => {
         const start = secondPress.current;
-        if (start && movedPast(start, event)) secondPress.current = null;
+        if (start && event.pointerType !== 'touch' && movedPast(start, event)) secondPress.current = null;
       }}
       onPointerCancelCapture={() => { secondPress.current = null; }}
       onClickCapture={(event) => { if (secondPress.current && event.detail > 0) lightbox.secondClick?.run(); }}

@@ -1,7 +1,7 @@
 // @vitest-environment jsdom
 
 import React from 'react';
-import { act, cleanup, fireEvent, render, screen } from '@testing-library/react';
+import { act, cleanup, createEvent, fireEvent, render, screen } from '@testing-library/react';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 
 import defaultCatalog from '../../../internal/catalog/default_catalog.json';
@@ -104,6 +104,19 @@ describe('second click of the thumbnail that opened it (#1284)', () => {
     fireEvent.click(picture, { detail: 1, ...inside });
     expect(run).not.toHaveBeenCalled();
     expect(useStudioStore.getState().lightbox).not.toBeNull();
+  });
+
+  it('is handed back when a finger drifts within the tap', () => {
+    now += 100;
+    const picture = screen.getByTestId('lightbox-image');
+    fireEvent.pointerDown(picture, { button: 0, pointerId: 1, ...inside });
+    const move = createEvent.pointerMove(picture, { pointerId: 1, clientX: 25, clientY: 25 });
+    // The MouseEvent that stands in for PointerEvent here has no pointer type.
+    Object.defineProperty(move, 'pointerType', { value: 'touch' });
+    fireEvent(picture, move);
+    fireEvent.pointerUp(picture, { button: 0, pointerId: 1, clientX: 25, clientY: 25 });
+    fireEvent.click(picture, { detail: 1, clientX: 25, clientY: 25 });
+    expect(run).toHaveBeenCalledTimes(1);
   });
 
   it('is an ordinary click away from the thumbnail, and on a button', () => {
