@@ -8,6 +8,7 @@ import { useShallow } from 'zustand/react/shallow';
 import { useProductSchema } from '@/components/product-schema-provider';
 import { PlanCard } from '@/components/studio/plan-card';
 import { budgetIsShown, budgetUsageText } from '@/lib/chat/budget';
+import { HintTooltip } from '@/components/ui/hint-tooltip';
 import { anchoredPositionMethod, useAnchoredPositioner } from '@/components/ui/overlay';
 import { formatSchemaText, schemaText } from '@/lib/product-schema';
 import { cn } from '@/lib/utils';
@@ -37,19 +38,22 @@ export function BudgetBadge() {
   if (!activeSessionId || !budgetIsShown(schema, budget)) return null;
   return (
     <Popover.Root open={open} onOpenChange={setOpen}>
-      <Popover.Trigger
-        data-testid="studio-budget-badge"
-        aria-label={schemaText(schema, 'ui.studio.budget.title')}
-        className={cn(
-          'flex h-8 shrink-0 items-center gap-1.5 rounded-md px-2 text-xs text-muted-foreground transition-colors',
-          'hover:bg-muted hover:text-foreground focus-visible:outline-2 focus-visible:outline-ring data-popup-open:bg-primary/15 data-popup-open:text-primary',
-        )}
-      >
-        <Wallet aria-hidden className="size-3.5" />
-        <span className="tabular-nums">
-          {formatSchemaText(schemaText(schema, 'ui.studio.budget.badge'), { amounts: budgetUsageText(schema, budget.units) })}
-        </span>
-      </Popover.Trigger>
+      <HintTooltip name={schemaText(schema, 'ui.studio.budget.title')} className="shrink-0">
+        <Popover.Trigger
+          data-testid="studio-budget-badge"
+          data-topbar-extra=""
+          aria-label={schemaText(schema, 'ui.studio.budget.title')}
+          className={cn(
+            'flex h-8 shrink-0 items-center gap-1.5 rounded-md px-1.5 text-xs text-muted-foreground transition-colors md:px-2 xl:max-w-40 2xl:max-w-none',
+            'hover:bg-muted hover:text-foreground focus-visible:outline-2 focus-visible:outline-ring data-popup-open:bg-primary/15 data-popup-open:text-primary',
+          )}
+        >
+          <Wallet aria-hidden className="size-3.5 shrink-0" />
+          <span className="truncate tabular-nums max-xl:hidden">
+            {formatSchemaText(schemaText(schema, 'ui.studio.budget.badge'), { amounts: budgetUsageText(schema, budget.units) })}
+          </span>
+        </Popover.Trigger>
+      </HintTooltip>
       <Popover.Portal>
         <Popover.Positioner positionMethod={anchoredPositionMethod} side="bottom" align="end" sideOffset={6} collisionPadding={12} className={layer}>
           <Popover.Popup className="flex w-80 max-w-(--available-width) flex-col gap-2 rounded-lg bg-popover p-2 text-popover-foreground shadow-xl outline-none ring-1 ring-foreground/10">

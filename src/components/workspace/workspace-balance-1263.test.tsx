@@ -162,12 +162,48 @@ describe('provider status in the balance popover (#1263)', () => {
     show();
     fireEvent.pointerEnter(trigger());
     await screen.findByRole('table');
+    // The press makes it the person's own popover, so closing hands the focus back (#1280: a mere hover does not).
+    fireEvent.click(trigger());
     fireEvent.pointerLeave(trigger());
     await waitFor(() => expect(document.activeElement).toBe(trigger()));
     expect(trigger().getAttribute('aria-expanded')).toBe('false');
     fireEvent.pointerEnter(trigger());
     fireEvent.click(trigger());
     expect(trigger().getAttribute('aria-expanded')).toBe('true');
+  });
+
+  it('leaves the focus where the person is typing when the pointer only passes over it (#1280)', async () => {
+    show();
+    const field = document.body.appendChild(document.createElement('textarea'));
+    try {
+      field.focus();
+      fireEvent.pointerEnter(trigger());
+      await screen.findByRole('table');
+      await act(async () => { await new Promise((resolve) => setTimeout(resolve, 50)); });
+      expect(document.activeElement).toBe(field);
+      fireEvent.pointerLeave(trigger());
+      await waitFor(() => expect(screen.queryByRole('table')).toBeNull());
+      await act(async () => { await new Promise((resolve) => setTimeout(resolve, 50)); });
+      expect(document.activeElement).toBe(field);
+      // Escape on a popover that only the hover opened leaves it there as well.
+      fireEvent.pointerEnter(trigger());
+      await screen.findByRole('table');
+      fireEvent.keyDown(field, { key: 'Escape' });
+      await waitFor(() => expect(screen.queryByRole('table')).toBeNull());
+      expect(document.activeElement).toBe(field);
+    } finally {
+      field.remove();
+    }
+  });
+
+  it('takes the focus when pressed and hands it back to the control on Escape (#1280)', async () => {
+    show();
+    fireEvent.click(trigger());
+    const table = await screen.findByRole('table');
+    await waitFor(() => expect(screen.getByRole('dialog').contains(document.activeElement)).toBe(true));
+    fireEvent.keyDown(table, { key: 'Escape' });
+    await waitFor(() => expect(document.activeElement).toBe(trigger()));
+    expect(trigger().getAttribute('aria-expanded')).toBe('false');
   });
 
   it('stays named after the balance when the declared accounts cannot be read', async () => {

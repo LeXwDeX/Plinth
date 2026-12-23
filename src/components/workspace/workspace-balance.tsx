@@ -13,6 +13,7 @@ import { formatBalanceAmount } from '@/lib/i18n/format';
 import { activeLocale } from '@/lib/i18n/locale';
 import { formatPriceTotal } from '@/lib/pricing';
 import { formatSchemaText } from '@/lib/product-schema';
+import { cn } from '@/lib/utils';
 
 export function knownBalances(accounts: ReadonlyArray<ProviderBalanceAccountView>) {
   return accounts
@@ -36,6 +37,9 @@ export function WorkspaceBalance() {
   const dismissFocusReturn = useRef(false);
   // A mouse press arrives after its hover has already opened the popover: that press keeps it open, the next one closes it.
   const openedByHover = useRef(false);
+  // #1280: only the hover opened it and nobody has pressed or focused it since. The focus then stays where the person is
+  // typing, on opening and on closing. False again from the first focus or press on the trigger or the popup.
+  const [hoverOnly, setHoverOnly] = useState(false);
   const layer = useAnchoredPositioner();
   useEffect(() => {
     // A later Tab is a new keyboard navigation, including when an outside
@@ -84,40 +88,52 @@ export function WorkspaceBalance() {
     const pressAfterHover = !nextOpen && details.reason === 'trigger-press' && openedByHover.current;
     openedByHover.current = false;
     if (pressAfterHover) {
+      setHoverOnly(false);
       details.cancel();
       return;
     }
     dismissFocusReturn.current = !nextOpen;
+    // Closing keeps the value: it decides whether the focus returns to the trigger.
+    if (nextOpen) setHoverOnly(false);
     setOpen(nextOpen);
   }}>
     <Popover.Trigger
       type="button"
       onPointerEnter={(event) => {
         if (event.pointerType !== 'mouse') return;
-        if (!open) openedByHover.current = true;
+        if (!open) {
+          openedByHover.current = true;
+          setHoverOnly(true);
+        }
         keepOpen();
       }}
       onPointerLeave={(event) => { if (event.pointerType === 'mouse') closeLater(); }}
       onFocus={(event) => {
+        setHoverOnly(false);
         if (!dismissFocusReturn.current && event.currentTarget.matches(':focus-visible')) keepOpen();
       }}
       onBlur={() => { dismissFocusReturn.current = false; }}
       // Enter and Space arrive as a trigger press too, but they are not the mouse press that follows a hover.
       onKeyDown={() => { openedByHover.current = false; }}
-      className="flex h-9 min-w-0 max-w-[108px] shrink-0 items-center gap-1 rounded-lg px-1 text-[11px] text-foreground transition-colors hover:bg-muted focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-primary sm:max-w-44 sm:px-2 sm:text-xs"
+      // #1275: below md the icon alone; the balance stays its accessible name and is the first thing in the popup.
+      className="flex h-9 min-w-0 shrink-0 items-center gap-1 rounded-lg px-1.5 text-xs text-foreground transition-colors hover:bg-muted focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-primary md:max-w-44 md:px-2"
     >
-      <Coins className="size-3.5 shrink-0 text-warning" aria-hidden="true" />
-      <span className="min-w-0 truncate whitespace-nowrap tabular-nums">
+      <Coins className={cn('size-3.5 shrink-0 text-warning', attention && 'max-md:hidden')} aria-hidden="true" />
+      <span className="min-w-0 truncate whitespace-nowrap tabular-nums max-md:sr-only">
         {summary}
       </span>
       {attention ? <>
-        <TriangleAlert className="size-3 shrink-0 text-warning" aria-hidden="true" data-testid="provider-status-attention" />
+        <TriangleAlert className="size-3.5 shrink-0 text-warning md:size-3" aria-hidden="true" data-testid="provider-status-attention" />
         <span className="sr-only">{text('ui.workspace.provider_status.attention')}</span>
       </> : null}
     </Popover.Trigger>
     <Popover.Portal>
       <Popover.Positioner positionMethod={anchoredPositionMethod} side="bottom" align="end" sideOffset={8} className={layer}>
         <Popover.Popup
+          // Booleans keep Base UI's own rules: a focus that has moved elsewhere is not pulled back.
+          initialFocus={hoverOnly ? () => false : undefined}
+          finalFocus={!hoverOnly}
+          onFocus={() => setHoverOnly(false)}
           onPointerEnter={(event) => { if (event.pointerType === 'mouse') keepOpen(); }}
           onPointerLeave={(event) => { if (event.pointerType === 'mouse') closeLater(); }}
           className="max-h-[min(70dvh,480px)] min-w-44 max-w-[min(26rem,calc(100vw-1rem))] overflow-y-auto rounded-xl bg-popover p-2 text-popover-foreground shadow-lg ring-1 ring-foreground/10 outline-none"

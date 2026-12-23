@@ -101,6 +101,8 @@ interface AppTopbarProps {
 /**
  * 全站唯一的 48px 顶栏：左边是品牌和页面自己的入口，右边是页面操作、余额和用户菜单。
  * 工作台、我的资源和管理后台都渲染这一个组件，所以高度、品牌和右侧区域始终一致。
+ * #1275：右侧区域不收缩，所以放不下时由控件自己收起文字：md 以下只留图标，xl 起才显示完整文字；
+ * 预算或清单进度（data-topbar-extra）出现时，3D 步数的文字到 2xl 才显示。收起的文字都留在控件的可访问名称或弹层里。
  */
 export function AppTopbar({ start, leading, actions, testId = 'app-topbar' }: AppTopbarProps) {
   const { schema } = useProductSchema();
@@ -108,7 +110,7 @@ export function AppTopbar({ start, leading, actions, testId = 'app-topbar' }: Ap
   const release = serviceReleaseLabel(schema);
   return (
     <header
-      className="relative z-sticky flex h-12 shrink-0 items-center gap-3 border-b border-border bg-panel px-3"
+      className="group/topbar relative z-sticky flex h-12 shrink-0 items-center gap-1.5 border-b border-border bg-panel px-2 md:gap-3 md:px-3"
       data-testid={testId}
     >
       {start}
@@ -128,11 +130,11 @@ export function AppTopbar({ start, leading, actions, testId = 'app-topbar' }: Ap
       </Link>
       {leading ? (
         <>
-          <span className="h-5 w-px shrink-0 bg-border" aria-hidden="true" />
+          <span className="hidden h-5 w-px shrink-0 bg-border md:block" aria-hidden="true" />
           {leading}
         </>
       ) : null}
-      <div className="ml-auto flex shrink-0 items-center gap-1">
+      <div className="ml-auto flex shrink-0 items-center md:gap-1">
         {actions}
         <WorkspaceBalance />
         <UserMenu />

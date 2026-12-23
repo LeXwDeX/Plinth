@@ -1,5 +1,7 @@
 'use client';
 
+import { ListChecks } from 'lucide-react';
+
 import { useProductSchema } from '@/components/product-schema-provider';
 import { useAssetListRun } from '@/hooks/use-asset-list-run';
 import type { AssetListClient } from '@/lib/asset-lists/client';
@@ -57,12 +59,14 @@ export function AssetListProgressChip({ projectId, client, intervalMs }: AssetLi
         label: schemaText(schema, 'ui.asset_list.run_status'),
         value: label,
       })}
-      className="flex max-w-72 items-center gap-1.5 truncate rounded-full border border-input bg-panel-raised px-2 py-1 text-[11px] transition-colors hover:bg-muted focus-visible:outline-2 focus-visible:outline-ring"
+      className="flex max-w-24 items-center xl:max-w-36 2xl:max-w-72 gap-1.5 truncate rounded-full border border-input bg-panel-raised px-1.5 py-1 text-[11px] transition-colors md:px-2 hover:bg-muted focus-visible:outline-2 focus-visible:outline-ring"
       data-testid="asset-list-progress-chip"
+      data-topbar-extra=""
       data-status={run.status}
     >
-      <span className="shrink-0 font-medium" data-testid="asset-list-progress-chip-status">{status}</span>
-      <span className="truncate tabular-nums text-muted-foreground" data-testid="asset-list-progress-chip-progress">
+      <ListChecks className="size-3.5 shrink-0 md:hidden" aria-hidden="true" />
+      <span className="truncate font-medium max-md:hidden xl:shrink-0" data-testid="asset-list-progress-chip-status">{status}</span>
+      <span className="truncate tabular-nums text-muted-foreground max-xl:hidden" data-testid="asset-list-progress-chip-progress">
         {progress}
       </span>
     </button>
