@@ -130,6 +130,10 @@ export interface AssetListDetail extends AssetListSummary {
   /** Set on a list that a `replace` decision superseded. */
   superseded_by?: string;
   items: AssetListItem[];
+  /** #1081: what the planned steps cost at the default parameters, one total per unit; absent when nothing is priced. */
+  price_totals?: unknown;
+  /** #1081: planned steps without a usable quote; absent when there are none. */
+  unpriced_step_count?: number;
 }
 
 /** #329: one stored result file of the acceptance snapshot. */

@@ -82,15 +82,67 @@ func TestAutoCompletionRoutesMustBeBounded(t *testing.T) {
 		"a free route that costs credits": {
 			func(s *ApplicationSchema) {
 				conversion := conversionByOffering(&s.ModelDelivery, "meshy/processing/convert")
-				conversion.Auto, conversion.MaxCredits = ConversionAutoFree, 0
+				conversion.Auto, conversion.MaxNativeAmount = ConversionAutoFree, nil
 			},
-			"估价不是 0",
+			"不能作为免费自动补齐路线",
 		},
 		"a paid route without a bound": {
 			func(s *ApplicationSchema) {
 				conversionByOffering(&s.ModelDelivery, "local/generated-glb/to-gltf").Auto = ConversionAutoPaid
 			},
 			"必须声明 max_credits",
+		},
+		// #1081: a natively priced route is bounded in its own unit, once per run
+		// and once per task; a bound in anything else is no bound.
+		"a native route bounded in legacy credits": {
+			func(s *ApplicationSchema) {
+				conversion := conversionByOffering(&s.ModelDelivery, "meshy/processing/convert")
+				conversion.MaxCredits, conversion.MaxNativeAmount = 30, nil
+			},
+			"必须用同一单位声明 max_native_amount",
+		},
+		"a native route bounded in another unit": {
+			func(s *ApplicationSchema) {
+				conversionByOffering(&s.ModelDelivery, "meshy/processing/convert").MaxNativeAmount.Unit = "tripo.credit"
+			},
+			"必须用同一单位声明 max_native_amount",
+		},
+		"a native bound under the price": {
+			func(s *ApplicationSchema) {
+				conversionByOffering(&s.ModelDelivery, "meshy/processing/convert").MaxNativeAmount.Amount = "0.5"
+			},
+			"没有覆盖",
+		},
+		"a native bound of zero": {
+			func(s *ApplicationSchema) {
+				conversionByOffering(&s.ModelDelivery, "meshy/processing/convert").MaxNativeAmount.Amount = "0"
+			},
+			"必须为正数",
+		},
+		"both bounds at once": {
+			func(s *ApplicationSchema) {
+				conversionByOffering(&s.ModelDelivery, "meshy/processing/convert").MaxCredits = 30
+			},
+			"只能声明一个",
+		},
+		"a native unit without a task ceiling": {
+			func(s *ApplicationSchema) {
+				s.ModelDelivery.AutoCompletion.MaxNativeAmountsPerTask = nil
+			},
+			"max_native_amounts_per_task",
+		},
+		"a task ceiling declared twice": {
+			func(s *ApplicationSchema) {
+				auto := &s.ModelDelivery.AutoCompletion
+				auto.MaxNativeAmountsPerTask = append(auto.MaxNativeAmountsPerTask, auto.MaxNativeAmountsPerTask[0])
+			},
+			"重复声明了单位",
+		},
+		"a native ceiling in the legacy bucket": {
+			func(s *ApplicationSchema) {
+				s.ModelDelivery.AutoCompletion.MaxNativeAmountsPerTask[0].Unit = "legacy.credits"
+			},
+			"max_native_amounts_per_task[0]",
 		},
 		"a route that cannot take a saved file": {
 			func(s *ApplicationSchema) {
@@ -171,12 +223,27 @@ func TestAutoCompletionRouteMayNotBeAManualApprovalCapability(t *testing.T) {
 	}
 }
 
-// The shipped paid route is Meshy Convert at one credit per run; the declared
-// ceiling of 30 covers it. A bound under the Offering's own highest estimate is
-// refused, because the route could never run under it.
+// legacyConvertCatalog turns the fixture back into a Catalog written before
+// #1081: Convert estimated at one legacy credit and bounded by max_credits.
+func legacyConvertCatalog(application *ApplicationSchema, offerings map[schemacontract.OfferingID]schemacontract.Offering) *ModelConversionSchema {
+	convert := offerings["meshy/processing/convert"]
+	convert.NativePricing, convert.EstimatedCredits = nil, 1
+	offerings[convert.ID] = convert
+	conversion := conversionByOffering(&application.ModelDelivery, "meshy/processing/convert")
+	conversion.MaxNativeAmount, conversion.MaxCredits = nil, 30
+	application.ModelDelivery.AutoCompletion.MaxNativeAmountsPerTask = nil
+	return conversion
+}
+
+// A custom Catalog that still declares the legacy price and max_credits keeps
+// loading (#1081). A bound under the Offering's own highest estimate is refused,
+// because the route could never run under it.
 func TestAutoCompletionPaidBoundCoversTheOffering(t *testing.T) {
 	application, offerings := autoCompletionFixture(t)
-	conversion := conversionByOffering(&application.ModelDelivery, "meshy/processing/convert")
+	conversion := legacyConvertCatalog(&application, offerings)
+	if err := validateAutoCompletion(application, offerings); err != nil {
+		t.Fatalf("a legacy priced and bounded route was refused: %v", err)
+	}
 	conversion.MaxCredits = 1
 	if err := validateModelDeliveryAutoCompletion(application, offerings); err != nil {
 		t.Fatalf("error = %v, want a bound equal to the estimate to be accepted", err)

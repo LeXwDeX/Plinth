@@ -602,7 +602,8 @@ func TestCompleteBuildsOneIdempotentPlanThroughTheKernelContract(t *testing.T) {
 	}
 	step := plan.Steps[0]
 	if plan.SourceTaskID != "meshy-task" || plan.SourceAssetID != "meshy-task-a0" || plan.SessionID != "session-owner" ||
-		step.OfferingID != "meshy/processing/convert" || step.EstimatedCredits != 1 {
+		step.OfferingID != "meshy/processing/convert" || step.EstimatedCredits != 0 ||
+		step.NativeQuote == nil || step.NativeQuote.Unit != "meshy.credit" || step.NativeQuote.TotalAmount != "1" {
 		t.Fatalf("plan = %#v", plan)
 	}
 	// #330: Meshy Convert at 1 credit. The step has no fixed input (the plan

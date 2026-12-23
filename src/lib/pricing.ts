@@ -132,6 +132,11 @@ export function parsePriceTotals(value: unknown): PriceTotal[] | null {
   return totals;
 }
 
+/** One server-provided amount in its own unit; null when absent or malformed. */
+export function parsePriceAmount(value: unknown): PriceTotal | null {
+  return parsePriceTotals([value])?.[0] ?? null;
+}
+
 export function formatPriceTotal(total: PriceTotal): string | null {
   const amount = amountUnits(total.amount);
   return amount === null ? null : `${formatUnits(amount)} ${total.unit_label}`;

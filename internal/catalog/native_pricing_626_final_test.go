@@ -78,16 +78,14 @@ func TestTripoUploadedStlAndSplatNeedNoExtraCreditConsent626(t *testing.T) {
 	}
 }
 
-// Every enabled Meshy or Tripo Offering that bills is priced in its supplier's
-// unit; the one exception is Meshy Convert, the paid automatic completion route of
-// model delivery, whose per-run and per-task bound is counted in legacy credits
-// (TestMeshyConvertStaysTheLegacyBoundedAutoRoute).
+// Every enabled Meshy or Tripo Offering is priced in its supplier's unit, without
+// exception: Meshy Convert, the last one, followed when the automatic completion
+// learned to bound a route in that unit (#1081).
 func TestEveryEnabledMeshyAndTripoOfferingIsNativelyPriced626(t *testing.T) {
 	c, err := catalog.LoadDefault()
 	if err != nil {
 		t.Fatal(err)
 	}
-	legacyKept := map[generation.OfferingID]bool{"meshy/processing/convert": true}
 	seen := 0
 	for _, o := range c.List("") {
 		if !o.Enabled || (o.ProviderID != "meshy" && o.ProviderID != "tripo") {
@@ -95,12 +93,6 @@ func TestEveryEnabledMeshyAndTripoOfferingIsNativelyPriced626(t *testing.T) {
 		}
 		seen++
 		unit := o.ProviderID + ".credit"
-		if legacyKept[o.ID] {
-			if o.NativePricing != nil || o.EstimatedCredits <= 0 {
-				t.Fatalf("%s must keep its legacy estimate: native=%+v estimated=%d", o.ID, o.NativePricing, o.EstimatedCredits)
-			}
-			continue
-		}
 		if o.NativePricing == nil || o.NativePricing.Unit != unit {
 			t.Fatalf("%s is enabled but not priced in %s: %+v", o.ID, unit, o.NativePricing)
 		}

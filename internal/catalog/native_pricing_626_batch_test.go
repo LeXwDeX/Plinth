@@ -142,22 +142,32 @@ func TestMeshy626FixedPricesAreNative(t *testing.T) {
 	}
 }
 
-// The automatic completion spends a paid route only when the run's legacy credit
-// estimate fits its max_credits; a native quote is never bounded there, so moving
-// Convert to native pricing would silently turn the automatic route off. It keeps
-// its legacy price of 1 until that bound can read a native quote (#626 follow-up).
-func TestMeshyConvertStaysTheLegacyBoundedAutoRoute(t *testing.T) {
+// The automatic completion's paid route is priced and bounded in the supplier's
+// own unit (#1081): Convert costs 1 meshy.credit (official Pricing, #626), and the
+// per-run and per-task ceilings keep the 30 the legacy ones had, so pricing it
+// natively neither turns the route off nor loosens its bound.
+func TestMeshyConvertIsANativelyBoundedAutoRoute1081(t *testing.T) {
 	c, err := catalog.LoadDefault()
 	if err != nil {
 		t.Fatal(err)
 	}
 	o, ok := c.Get("meshy/processing/convert")
-	if !ok || o.NativePricing != nil || o.EstimatedCredits != 1 || !o.CreditsMetered {
-		t.Fatalf("convert price = native %+v legacy %d", o.NativePricing, o.EstimatedCredits)
+	if !ok || o.NativePricing == nil || o.NativePricing.Unit != "meshy.credit" || o.NativePricing.BaseAmount != "1" ||
+		o.EstimatedCredits != 0 || !o.CreditsMetered || o.Revision != "2026-12-23.1081.1" {
+		t.Fatalf("convert price = native %+v legacy %d revision %s", o.NativePricing, o.EstimatedCredits, o.Revision)
 	}
-	for _, conversion := range c.Application().ModelDelivery.Conversions {
+	requireLegacyDiscovery626(t, c, o)
+	delivery := c.Application().ModelDelivery
+	if limit, declared := delivery.AutoCompletion.NativeLimit("meshy.credit"); !declared || limit != 30_000_000 {
+		t.Fatalf("per-task ceiling = %d %v, want 30 meshy.credit", limit, declared)
+	}
+	if delivery.AutoCompletion.MaxCreditsPerTask != 30 || delivery.AutoCompletion.MaxPaidRunsPerTask != 1 {
+		t.Fatalf("auto completion ceilings = %+v", delivery.AutoCompletion)
+	}
+	for _, conversion := range delivery.Conversions {
 		if conversion.OfferingID == "meshy/processing/convert" {
-			if conversion.Auto != catalog.ConversionAutoPaid || conversion.MaxCredits < o.HighestEstimatedCredits() {
+			if limit, declared := conversion.NativeRunLimit("meshy.credit"); conversion.Auto != catalog.ConversionAutoPaid ||
+				conversion.MaxCredits != 0 || !declared || limit != 30_000_000 {
 				t.Fatalf("convert route = %+v", conversion)
 			}
 			return

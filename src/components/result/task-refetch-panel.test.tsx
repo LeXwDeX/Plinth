@@ -4,6 +4,7 @@ import { SWRConfig, unstable_serialize } from 'swr';
 import { describe, expect, it, vi } from 'vitest';
 
 import defaultCatalog from '../../../internal/catalog/default_catalog.json';
+import { parsePriceAmount } from '@/lib/pricing';
 import type { ProductSchema } from '@/lib/product-schema';
 
 const schema = defaultCatalog.application as unknown as ProductSchema;
@@ -40,6 +41,9 @@ describe('TaskRefetchPanel', () => {
     const closed = markup({ sourceTaskId: 'source-1', eligible: false, reason: 'expired', chargedCredits: 3 });
     expect(closed).toContain(messages['ui.task.refetch.charged'].replace('{credits}', '3'));
     expect(markup({ sourceTaskId: 'source-1', eligible: true })).not.toContain('task-refetch-charged');
+    // #1081: a natively priced run is named in the supplier's own unit.
+    const native = markup({ sourceTaskId: 'source-1', eligible: true, chargedAmount: parsePriceAmount({ unit: 'meshy.credit', unit_label: 'Meshy credits', amount: '40' }) });
+    expect(native).toContain(messages['ui.task.refetch.charged_native'].replace('{amount}', '40 Meshy credits'));
   });
 
   it('opens the refetch that already runs instead of starting another', () => {

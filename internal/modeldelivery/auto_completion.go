@@ -6,6 +6,7 @@ import (
 	"sort"
 	"time"
 
+	"github.com/LeXwDeX/Plinth/internal/budget"
 	"github.com/LeXwDeX/Plinth/internal/catalog"
 	"github.com/LeXwDeX/Plinth/internal/generation"
 	"github.com/LeXwDeX/Plinth/internal/processing"
@@ -84,10 +85,12 @@ type AutoCompletionRecord struct {
 	Attempts int
 	// PlanID is the last plan this Task's completion started.
 	PlanID string
-	// PaidCredits is what this Task's automatic runs have cost so far, and
-	// PaidRuns how many of them were paid runs: one Task is paid for at most
-	// once, and never beyond the Schema's ceiling.
+	// PaidCredits is what this Task's automatic runs have cost so far in legacy
+	// credit estimates, PaidNative the same per supplier unit (#1081), and
+	// PaidRuns how many of them were paid runs whatever their unit: one Task is
+	// paid for at most once, and never beyond the Schema's ceilings.
 	PaidCredits int
+	PaidNative  []budget.Amount
 	PaidRuns    int
 	Reason      string
 	NextRunAt   time.Time
@@ -268,7 +271,9 @@ func (s *Service) reconcileAutoCompletion(ctx context.Context, record AutoComple
 	}
 	paidBlocked := ""
 	if record.PaidRuns >= auto.MaxPaidRunsPerTask || record.PaidCredits >= auto.MaxCreditsPerTask {
-		// The free routes may still run; the paid ones may not.
+		// The free routes may still run; the paid ones may not, in any unit: a
+		// Task that used its ceiling up before its route was priced natively is
+		// not given a second one. A supplier unit's ceiling is compared per plan.
 		paidBlocked = autoReasonPaidSpent
 	}
 	// The platform's own limit applies to every round, not only to the rounds
@@ -298,7 +303,7 @@ func (s *Service) startAutoCompletion(
 ) (bool, error) {
 	plans, blocked := s.autoPlans(ctx, task, state, missing, record, budget, paidBlocked)
 	lastPlan := ""
-	paidCredits, paidRuns := record.PaidCredits, record.PaidRuns
+	paid := paidBy(record)
 	for _, planned := range plans {
 		// The limit is counted again before every plan, not once a round: an
 		// earlier plan of this round, or a concurrent scan, may have taken the
@@ -332,13 +337,12 @@ func (s *Service) startAutoCompletion(
 		}
 		lastPlan = plan.ID
 		if planned.route.paid {
-			paidRuns++
-			paidCredits += planned.step.credits
+			paid.add(planned.step)
 		}
 	}
 	if lastPlan != "" {
 		record.PlanID = lastPlan
-		record.PaidCredits, record.PaidRuns = paidCredits, paidRuns
+		record.PaidCredits, record.PaidNative, record.PaidRuns = paid.credits, paid.native, paid.runs
 		record.PolicyRevision = s.autoPolicyRevision()
 		return true, s.scheduleAutoCompletion(record, AutoStateConverting, autoReasonPlanStarted)
 	}
@@ -411,7 +415,7 @@ func (s *Service) autoPlans(
 	paidBlocked string,
 ) ([]autoPlan, map[string]string) {
 	auto := s.schema.AutoCompletion
-	paidRuns, paidCredits := record.PaidRuns, record.PaidCredits
+	paid := paidBy(record)
 	remaining := map[string]bool{}
 	for _, format := range missing {
 		remaining[format] = true
@@ -482,10 +486,11 @@ func (s *Service) autoPlans(
 					s.noteBlocked(blocked, remaining, candidate, paidBlocked)
 					continue
 				}
-				// A price this route cannot bound in credits (a native quote in
-				// another unit) and a price that no longer fits the declared
-				// bound are both the person's to accept, never ours to spend.
-				if step.credits <= 0 || step.credits > route.conversion.MaxCredits {
+				// A price this route cannot bound (unknown, or in a unit it
+				// declares no bound for) and a price that no longer fits the
+				// declared bound are both the person's to accept, never ours to
+				// spend.
+				if !runBounded(route.conversion, step) {
 					s.noteBlocked(blocked, remaining, candidate, autoReasonPriceUnbounded)
 					continue
 				}
@@ -493,16 +498,14 @@ func (s *Service) autoPlans(
 				// not only at its start: a per-format route places one paid run
 				// per missing format, and each of them would pass a check made
 				// once before the round (#478).
-				if paidRuns+1 > auto.MaxPaidRunsPerTask ||
-					paidCredits+step.credits > auto.MaxCreditsPerTask {
+				if paid.runs+1 > auto.MaxPaidRunsPerTask || !paid.affords(auto, step) {
 					s.noteBlocked(blocked, remaining, candidate, autoReasonPaidSpent)
 					continue
 				}
 			}
 			plans = append(plans, autoPlan{route: route, step: step})
 			if route.paid {
-				paidRuns++
-				paidCredits += step.credits
+				paid.add(step)
 			}
 			for _, format := range candidate.providedFormats() {
 				delete(remaining, format)
@@ -511,6 +514,57 @@ func (s *Service) autoPlans(
 		}
 	}
 	return plans, blocked
+}
+
+// paidSpend is what one Task's automatic runs have cost: how many paid runs, and
+// the amounts in each unit on its own. Units are never added or converted.
+type paidSpend struct {
+	runs    int
+	credits int
+	native  []budget.Amount
+}
+
+func paidBy(record AutoCompletionRecord) paidSpend {
+	return paidSpend{runs: record.PaidRuns, credits: record.PaidCredits, native: record.PaidNative}
+}
+
+func (p *paidSpend) add(step plannedStep) {
+	p.runs++
+	if step.quote == nil {
+		p.credits += step.credits
+		return
+	}
+	p.native = budget.SumByUnit(append(append([]budget.Amount(nil), p.native...), budget.QuoteAmount(step.quote, 0)))
+}
+
+// affords reports whether the step still fits its own unit's per-task ceiling. A
+// unit without a declared ceiling affords nothing.
+func (p paidSpend) affords(auto catalog.ModelDeliveryAutoCompletionSchema, step plannedStep) bool {
+	if step.quote == nil {
+		return p.credits+step.credits <= auto.MaxCreditsPerTask
+	}
+	price := budget.QuoteAmount(step.quote, 0)
+	limit, declared := auto.NativeLimit(price.Unit)
+	if !declared {
+		return false
+	}
+	for _, spent := range p.native {
+		if spent.Unit == price.Unit {
+			return spent.Micros <= limit && price.Micros <= limit-spent.Micros
+		}
+	}
+	return price.Micros <= limit
+}
+
+// runBounded reports whether the step's price is known, positive and within the
+// route's bound of one run in the price's own unit.
+func runBounded(route catalog.ModelConversionSchema, step plannedStep) bool {
+	if step.quote == nil {
+		return step.credits > 0 && step.credits <= route.MaxCredits
+	}
+	price := budget.QuoteAmount(step.quote, 0)
+	limit, declared := route.NativeRunLimit(price.Unit)
+	return declared && price.Micros > 0 && price.Micros <= limit
 }
 
 // dropCovered takes the formats a run already delivers out of the round.

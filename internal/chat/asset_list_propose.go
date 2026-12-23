@@ -12,7 +12,9 @@ import (
 	"strings"
 
 	"github.com/LeXwDeX/Plinth/internal/assetlist"
+	"github.com/LeXwDeX/Plinth/internal/budget"
 	"github.com/LeXwDeX/Plinth/internal/catalog"
+	"github.com/LeXwDeX/Plinth/internal/generation"
 	"github.com/LeXwDeX/Plinth/internal/project"
 )
 
@@ -177,8 +179,9 @@ func (service *Service) ProposeAssetList(ctx context.Context, command ToolComman
 				"the asset list could not be proposed")), nil
 		}
 	}
-	content, err := json.Marshal(buildAssetListContent(stored, messages,
-		assetListProductionAutomatic(policy.Schema)))
+	proposed := buildAssetListContent(stored, messages, assetListProductionAutomatic(policy.Schema))
+	service.addAssetListEstimate(&proposed, stored, messages)
+	content, err := json.Marshal(proposed)
 	if err != nil {
 		return ToolResult{NoSubmission: true}, err
 	}
@@ -315,7 +318,37 @@ type assetListProposedContent struct {
 	PlannedStepCount        int                        `json:"planned_step_count"`
 	PlannedModel3DStepCount int                        `json:"planned_model3d_step_count"`
 	UnavailableItems        []assetListUnavailableItem `json:"unavailable_items"`
-	Message                 string                     `json:"message"`
+	// PriceTotals is what the whole list would cost at the default parameters,
+	// one total per unit (#1081); UnpricedStepCount steps have no usable quote.
+	PriceTotals       []budget.Amount `json:"price_totals,omitempty"`
+	UnpricedStepCount int             `json:"unpriced_step_count,omitempty"`
+	Message           string          `json:"message"`
+}
+
+// addAssetListEstimate tells the Agent, and through it the person, what the list
+// would cost before any step runs. It is a note, never a condition (#700).
+func (service *Service) addAssetListEstimate(content *assetListProposedContent, list assetlist.List,
+	messages catalog.AssetListMessagesSchema) {
+	policy := service.productionPlans
+	if policy == nil || policy.Offerings == nil {
+		return
+	}
+	offerings := map[string]generation.Offering{}
+	for _, offering := range policy.Offerings() {
+		offerings[string(offering.ID)] = offering
+	}
+	estimate := budget.EstimateSteps(list.OfferingIDs(), func(id string) (generation.Offering, bool) {
+		offering, found := offerings[id]
+		return offering, found
+	})
+	content.PriceTotals, content.UnpricedStepCount = estimate.Totals, estimate.Unpriced
+	if note := strings.TrimSpace(messages.ProposedEstimate); note != "" && len(estimate.Totals) > 0 {
+		format := budget.AmountFormat{LegacyLabel: policy.Budget.LegacyUnitLabel, Separator: policy.Budget.UnitSeparator}
+		content.Message += " " + strings.ReplaceAll(note, "{totals}", format.List(estimate.Totals))
+	}
+	if note := strings.TrimSpace(messages.ProposedUnpriced); note != "" && estimate.Unpriced > 0 {
+		content.Message += " " + strings.ReplaceAll(note, "{count}", strconv.Itoa(estimate.Unpriced))
+	}
 }
 
 // automatic reports whether a confirmed list is produced by the runner. With

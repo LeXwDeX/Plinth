@@ -137,7 +137,7 @@ describe('3D processing steps', () => {
   it('keeps a mixed free and paid conversion entry neutral until a specific offering is chosen', () => {
     const conversions = defaultCatalog.offerings.filter((offering) => offering.enabled && offering.capability === 'format-conversion');
     expect(conversions.some((offering) => offering.estimated_credits === 0 && !offering.credits_metered)).toBe(true);
-    expect(conversions.some((offering) => typeof offering.estimated_credits === 'number' && offering.estimated_credits > 0 && offering.credits_metered)).toBe(true);
+    expect(conversions.some((offering) => Boolean(offering.native_pricing) && offering.credits_metered)).toBe(true);
 
     const step = processStepView(schema, capability('format-conversion'));
     const content = hintContentOf(schema, step);

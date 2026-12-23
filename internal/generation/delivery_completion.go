@@ -269,7 +269,8 @@ func (m *Module) prepareDeliveryCompletion(ctx context.Context, failed Aggregate
 		Kind: relation.kind, OriginalAttemptID: failed.CurrentAttempt.ID,
 		DeliveryTaskID: delivery.ID, DeliveryAttemptID: deliveryAttempt.ID,
 		OriginalFailureClass: failedTask.Failure.Class, OriginalFinishedAt: *failed.CurrentAttempt.FinishedAt,
-		ChargedCredits: chargedCredits(failedTask), CreditsMetered: failedTask.Offering.CreditsMetered,
+		ChargedCredits: chargedCredits(failedTask), ChargedAmount: chargedAmount(failedTask),
+		CreditsMetered: failedTask.Offering.CreditsMetered,
 		ContractSHA256: contractSHA, Assets: mappings,
 	}
 	if relation.refetch != nil {

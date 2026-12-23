@@ -36,6 +36,10 @@ func TestMeshyProcessingOfferingsUseTheV2TaskRoutes(t *testing.T) {
 			if tc.endpoint == "retexture" || tc.endpoint == "remesh" || tc.endpoint == "convert" {
 				wantRevision = "2026-12-09.1017.1"
 			}
+			// Convert moved once more with its native price (#1081).
+			if tc.endpoint == "convert" {
+				wantRevision = "2026-12-23.1081.1"
+			}
 			if offering.Revision != wantRevision {
 				t.Fatalf("revision = %s", offering.Revision)
 			}

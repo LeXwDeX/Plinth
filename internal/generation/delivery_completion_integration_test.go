@@ -357,8 +357,10 @@ func TestRefetchCompletesTheFailedConversionTask330(t *testing.T) {
 			t.Fatalf("copied asset does not share the donor CAS bytes: %#v / %#v", copied, donor)
 		}
 	}
-	if attempt.DeliveryCompletion.ChargedCredits != 1 || !attempt.DeliveryCompletion.CreditsMetered {
-		t.Fatalf("charge facts = %d metered=%v", attempt.DeliveryCompletion.ChargedCredits, attempt.DeliveryCompletion.CreditsMetered)
+	// The charge is recorded in Meshy's own unit since #1081.
+	if charged := attempt.DeliveryCompletion.ChargedAmount; attempt.DeliveryCompletion.ChargedCredits != 0 ||
+		charged == nil || charged.Unit != "meshy.credit" || charged.Amount != "1" || !attempt.DeliveryCompletion.CreditsMetered {
+		t.Fatalf("charge facts = %d %+v metered=%v", attempt.DeliveryCompletion.ChargedCredits, charged, attempt.DeliveryCompletion.CreditsMetered)
 	}
 	oldAttempt, err := h.repository.LoadAttemptForTask(ctx, "owner-a", failed.ID, originalAttempt.ID)
 	if err != nil || oldAttempt.State != generation.AttemptFailed || oldAttempt.DeliveryCompletion != nil ||

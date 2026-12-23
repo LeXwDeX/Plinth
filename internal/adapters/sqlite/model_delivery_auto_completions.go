@@ -3,10 +3,12 @@ package sqlite
 import (
 	"context"
 	"database/sql"
+	"encoding/json"
 	"errors"
 	"fmt"
 	"time"
 
+	"github.com/LeXwDeX/Plinth/internal/budget"
 	"github.com/LeXwDeX/Plinth/internal/generation"
 	"github.com/LeXwDeX/Plinth/internal/modeldelivery"
 )
@@ -154,13 +156,14 @@ func (r *Repository) AutoCompletionRecord(ctx context.Context, taskID generation
 		planID, reason        string
 		nextRunAt, updatedAt  string
 		firstRunAt            sql.NullString
+		paidNative            string
 	)
 	err := r.db.QueryRowContext(ctx, `
 		SELECT task_id, owner_id, policy_revision, state, attempts, plan_id,
-		       paid_credits, paid_runs, reason, next_run_at, updated_at, first_run_at
+		       paid_credits, paid_runs, reason, next_run_at, updated_at, first_run_at, paid_native_json
 		FROM model_delivery_auto_completions WHERE task_id = ?`, string(taskID)).
 		Scan(&record.TaskID, &record.OwnerID, &policyRevision, &state, &record.Attempts, &planID,
-			&record.PaidCredits, &record.PaidRuns, &reason, &nextRunAt, &updatedAt, &firstRunAt)
+			&record.PaidCredits, &record.PaidRuns, &reason, &nextRunAt, &updatedAt, &firstRunAt, &paidNative)
 	if errors.Is(err, sql.ErrNoRows) {
 		return modeldelivery.AutoCompletionRecord{}, false, nil
 	}
@@ -178,10 +181,36 @@ func (r *Repository) AutoCompletionRecord(ctx context.Context, taskID generation
 			return modeldelivery.AutoCompletionRecord{}, false, err
 		}
 	}
+	if record.PaidNative, err = decodePaidNative(paidNative); err != nil {
+		return modeldelivery.AutoCompletionRecord{}, false, err
+	}
 	record.OwnerID = generation.OwnerID(record.OwnerID)
 	record.PolicyRevision, record.State = policyRevision, state
 	record.PlanID, record.Reason = planID, reason
 	return record, true, nil
+}
+
+// encodePaidNative stores the per-unit totals; a record that spent nothing in a
+// supplier unit keeps the column empty, as rows before migration 0122 have it.
+func encodePaidNative(amounts []budget.Amount) (string, error) {
+	if len(amounts) == 0 {
+		return "", nil
+	}
+	encoded, err := json.Marshal(amounts)
+	return string(encoded), err
+}
+
+// decodePaidNative refuses a malformed value: reading it as "nothing spent"
+// would let the Task be paid for again.
+func decodePaidNative(raw string) ([]budget.Amount, error) {
+	if raw == "" {
+		return nil, nil
+	}
+	var amounts []budget.Amount
+	if err := json.Unmarshal([]byte(raw), &amounts); err != nil {
+		return nil, fmt.Errorf("自动补齐记录的已花金额无效: %w", err)
+	}
+	return amounts, nil
 }
 
 // SaveAutoCompletionRecord writes one Task's record.
@@ -193,20 +222,25 @@ func (r *Repository) SaveAutoCompletionRecord(ctx context.Context, record modeld
 	if updated.IsZero() {
 		updated = time.Now().UTC()
 	}
-	_, err := r.db.ExecContext(ctx, `
+	paidNative, err := encodePaidNative(record.PaidNative)
+	if err != nil {
+		return err
+	}
+	_, err = r.db.ExecContext(ctx, `
 		INSERT INTO model_delivery_auto_completions
-			(task_id, owner_id, policy_revision, state, attempts, plan_id, paid_credits, paid_runs, reason, next_run_at, updated_at, first_run_at)
-		VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
+			(task_id, owner_id, policy_revision, state, attempts, plan_id, paid_credits, paid_runs, reason, next_run_at, updated_at, first_run_at, paid_native_json)
+		VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
 		ON CONFLICT(task_id) DO UPDATE SET
 			owner_id = excluded.owner_id, policy_revision = excluded.policy_revision,
 			state = excluded.state, attempts = excluded.attempts, plan_id = excluded.plan_id,
 			paid_credits = excluded.paid_credits, paid_runs = excluded.paid_runs,
 			reason = excluded.reason, next_run_at = excluded.next_run_at,
-			updated_at = excluded.updated_at, first_run_at = excluded.first_run_at`,
+			updated_at = excluded.updated_at, first_run_at = excluded.first_run_at,
+			paid_native_json = excluded.paid_native_json`,
 		string(record.TaskID), string(record.OwnerID), record.PolicyRevision, record.State,
 		record.Attempts, record.PlanID, record.PaidCredits, record.PaidRuns, record.Reason,
 		formatTaskTime(record.NextRunAt), formatTaskTime(updated),
-		formatTaskTimeOrEmpty(record.FirstRunAt))
+		formatTaskTimeOrEmpty(record.FirstRunAt), paidNative)
 	return err
 }
 
@@ -217,7 +251,7 @@ func (r *Repository) AutoCompletionDue(ctx context.Context, now time.Time, limit
 	}
 	rows, err := r.db.QueryContext(ctx, `
 		SELECT task_id, owner_id, policy_revision, state, attempts, plan_id,
-		       paid_credits, paid_runs, reason, next_run_at, updated_at, first_run_at
+		       paid_credits, paid_runs, reason, next_run_at, updated_at, first_run_at, paid_native_json
 		FROM model_delivery_auto_completions
 		WHERE state <> ? AND next_run_at <= ?
 		ORDER BY next_run_at, task_id
@@ -232,13 +266,14 @@ func (r *Repository) AutoCompletionDue(ctx context.Context, now time.Time, limit
 		planID, reason       string
 		nextRunAt, updatedAt string
 		firstRunAt           sql.NullString
+		paidNative           string
 	}
 	var items []recordRow
 	for rows.Next() {
 		var item recordRow
 		if err = rows.Scan(&item.record.TaskID, &item.record.OwnerID, &item.policyRevision, &item.state,
 			&item.record.Attempts, &item.planID, &item.record.PaidCredits, &item.record.PaidRuns,
-			&item.reason, &item.nextRunAt, &item.updatedAt, &item.firstRunAt); err != nil {
+			&item.reason, &item.nextRunAt, &item.updatedAt, &item.firstRunAt, &item.paidNative); err != nil {
 			break
 		}
 		items = append(items, item)
@@ -263,6 +298,9 @@ func (r *Repository) AutoCompletionDue(ctx context.Context, now time.Time, limit
 			if record.FirstRunAt, err = parseTime(item.firstRunAt.String); err != nil {
 				return nil, err
 			}
+		}
+		if record.PaidNative, err = decodePaidNative(item.paidNative); err != nil {
+			return nil, err
 		}
 		record.PolicyRevision, record.State = item.policyRevision, item.state
 		record.PlanID, record.Reason = item.planID, item.reason

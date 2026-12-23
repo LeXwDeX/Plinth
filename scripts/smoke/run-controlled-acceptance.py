@@ -541,7 +541,7 @@ class Runner:
         catalog_b = json.loads(self.catalog_a.read_text())
         changed = next(o for o in catalog_b["offerings"] if o["id"] == FORMAT_COMPLETION_OFFERING)
         changed["revision"] += ".acceptance-b"
-        changed["estimated_credits"] += 1
+        changed["native_pricing"]["base_amount"] = str(int(changed["native_pricing"]["base_amount"]) + 1)
         catalog_b_path = self.root / "catalog-b.json"
         write_private(catalog_b_path, catalog_b)
         self.start(catalog_b_path)

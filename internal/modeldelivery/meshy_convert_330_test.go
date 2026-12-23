@@ -9,6 +9,7 @@ import (
 
 	"github.com/LeXwDeX/Plinth/internal/generation"
 	"github.com/LeXwDeX/Plinth/internal/processing"
+	"github.com/LeXwDeX/Plinth/internal/schema"
 )
 
 // #330: 补齐格式 for a Meshy (or any Convert-compatible) source runs Meshy
@@ -60,14 +61,15 @@ func TestMeshy330CompletionNeverPlansTheRetiredRemeshRoute(t *testing.T) {
 		t.Fatalf("steps = %#v", coverage.Steps)
 	}
 	// Available again: one Convert run fills the five missing Meshy formats
-	// for 1 credit.
+	// for 1 Meshy credit. No legacy line stands next to it (#1081).
 	delete(f.unavailable, meshyConvert)
 	coverage, _ = f.service.Coverage(context.Background(), generation.OwnTasks("owner"), "meshy-task")
-	if len(coverage.Steps) != 1 || coverage.Steps[0].OfferingID != meshyConvert || coverage.CompletionCredits != 1 ||
+	if len(coverage.Steps) != 1 || coverage.Steps[0].OfferingID != meshyConvert || coverage.CompletionCredits != 0 ||
+		len(coverage.PriceTotals) != 1 || coverage.PriceTotals[0] != (schema.NativeAmount{Unit: "meshy.credit", UnitLabel: "Meshy credits", Amount: "1"}) ||
 		strings.Join(coverage.Steps[0].Formats, ",") != "fbx,obj,stl,usdz,3mf" {
-		t.Fatalf("steps = %#v credits = %d", coverage.Steps, coverage.CompletionCredits)
+		t.Fatalf("steps = %#v credits = %d totals = %+v", coverage.Steps, coverage.CompletionCredits, coverage.PriceTotals)
 	}
-	if fbx := formatByID(t, coverage, "fbx"); fbx.Conversion == nil || fbx.Conversion.EstimatedCredits != 1 || !fbx.Conversion.CreditsMetered {
+	if fbx := formatByID(t, coverage, "fbx"); fbx.Conversion == nil || fbx.Conversion.NativeQuote == nil || fbx.Conversion.NativeQuote.TotalAmount != "1" || !fbx.Conversion.CreditsMetered {
 		t.Fatalf("fbx = %#v", fbx)
 	}
 }

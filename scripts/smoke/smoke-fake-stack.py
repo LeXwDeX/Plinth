@@ -553,8 +553,8 @@ def private_catalog(work, jimeng_urls=False, disabled=(), prompt_limits=None, se
         delivery["auto_completion"]["source_capabilities"] = []
         delivery["auto_completion"]["route_order"] = []
         for conversion in delivery["conversions"]:
-            conversion.pop("auto", None)
-            conversion.pop("max_credits", None)
+            for key in ("auto", "max_credits", "max_native_amount"):
+                conversion.pop(key, None)
     # #241: a preferences-off Catalog disables the feature server-side (no
     # injection, no writes), which is the "before" arm of the #238 comparison.
     # The preferences scenario keeps only one recent round so a manual

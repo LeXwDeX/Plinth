@@ -190,14 +190,12 @@ func TestAgentParamsProjectionQuotesEffectiveValuesNotHiddenResidue(t *testing.T
 	}
 }
 
-// Offerings priced in platform credits (Meshy convert, which the model delivery
-// auto-completion bounds in legacy credits; Meshy retexture, single image and
-// rigging were the examples until #1025 and #626 priced them natively) carry no
-// native quote; the projection stays as before and does not fail.
+// Offerings without a supplier-unit price (every Meshy and Tripo one has it since
+// #1081; the relay's image models have only a flat estimate) carry no native quote; the projection stays as before and does not fail.
 func TestAgentParamsProjectionHasNoNativeQuoteWithoutNativePricing(t *testing.T) {
 	t.Parallel()
 	server, _ := newAgentParamsQuoteServer(t)
-	for _, id := range []string{"meshy/processing/convert", "openai/gpt-image-2/text-to-image"} {
+	for _, id := range []string{"gemini/gemini-nano-banana-3/text-to-image", "openai/gpt-image-2/text-to-image"} {
 		saved := agentParamsQuoteCall(t, server, http.MethodGet, id, "")
 		if saved.NativeQuote != nil {
 			t.Fatalf("%s: native_quote = %+v without native pricing", id, saved.NativeQuote)

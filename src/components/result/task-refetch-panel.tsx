@@ -7,7 +7,8 @@ import { toast } from 'sonner';
 import { Action } from '@/components/ui/button';
 import { UnavailableNotice } from '@/components/ui/unavailable-notice';
 import { useProductSchema } from '@/components/product-schema-provider';
-import { schemaCountMessage, schemaMessage, schemaText, taskStatePresentation } from '@/lib/product-schema';
+import { chargedText } from '@/lib/workspace/charged-text';
+import { schemaMessage, schemaText, taskStatePresentation } from '@/lib/product-schema';
 import { fetchRefetchEligibility, refetchUnavailableText, startRefetch, type RefetchEligibility } from '@/lib/workspace/task-refetch';
 import { unavailableLabel } from '@/lib/unavailable';
 import { useWorkspaceStore } from '@/store/workspace-store';
@@ -76,8 +77,9 @@ function ScopedRefetchPanel({ taskId, sessionId, capability, prompt, onOpenTask 
   };
 
   // A delivery that failed after the provider charged says how much (#330).
-  const charged = view.chargedCredits ? (
-    <span className="block" data-testid="task-refetch-charged">{schemaCountMessage(schema, 'ui.task.refetch.charged', view.chargedCredits, { credits: view.chargedCredits })}</span>
+  const chargedNote = chargedText(schema, 'ui.task.refetch.charged', view);
+  const charged = chargedNote ? (
+    <span className="block" data-testid="task-refetch-charged">{chargedNote}</span>
   ) : null;
   // A refetch that already delivered (#330) is opened below; any other ineligible view says why.
   if (!view.eligible && !(view.reason === 'delivered' && view.refetchTaskId)) {
