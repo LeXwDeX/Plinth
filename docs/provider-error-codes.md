@@ -27,11 +27,12 @@
 
 ### 系统自动重试与用户一步重试是两个判断
 
-- **系统自动重试**：协调器要求 `failure.Retryable` 为真，且 Offering 的 `retry` 允许该类别与序号（`internal/generation/coordinator.go:831`）。Start 阶段明确的 429 先排队，不计入 `max_attempts`（`coordinator.go:824-828`）。
+- **系统自动重试**：协调器要求 `failure.Retryable` 为真，且 Offering 的 `retry` 允许该类别与序号（`internal/generation/coordinator.go:835`）。Start 阶段明确的 429 先排队，不计入 `max_attempts`（`coordinator.go:828-832`）。
 - **用户一步重试**：`generation.UserRetryable`（`internal/generation/failure_category.go:96-101`）：失败不是 `ambiguous`，并且 `Retryable` 为真或属于供应商出错（`VendorFailure`：`rate_limited`、`upstream_unavailable`、`upstream_queue_timeout`、`timed_out`、`transport`，`failure_category.go:77-87`）。余额不足、鉴权、权限、内容审核、输入或参数无效都不给一步重试。
   - `internal/taskretry/retry.go:142-146` 以 `UserRetryable` 放行重试，不再要求 `Retryable`。重试会新建一个 Task，仍走会话的批准方式。
   - 公开失败投影同时带 `retryable` 与 `user_retryable`（`internal/transport/httpapi/server.go:3525-3532,3741-3748`）；`user_retryable` 为真而 `retryable` 为假时，重试卡写明「可能再次计费」（文案 `ui.workspace.tasks.retry_vendor_note`）。
-- **Agent 失败报告**只带 `Failure.Retryable`（`internal/chat/generationtool/result.go:211` 调 `ClassifyFailure(class, Retryable, Ambiguous)`），报告里没有 `user_retryable`。
+  - 三视图卡片的单张重试用同一判断（`internal/skillrun/runtime.go`、`internal/threeview/service.go`），可能已计费时投影 `retry_may_charge_again`，卡片写同一句提示（#1212）。
+- **Agent 失败报告**只带 `Failure.Retryable`（`internal/chat/generationtool/result.go:256` 调 `ClassifyFailure(class, Retryable, Ambiguous)`），报告里没有 `user_retryable`。
 
 ### 各 Offering 声明的自动重试类别（#1212、#1213）
 

@@ -317,6 +317,9 @@ export function ThreeViewCardView({
               ) : slot.status === 'failed' ? (
                 <span className="text-[11px] leading-4 text-muted-foreground" data-testid="three-view-no-retry">{text(schema, 'no_retry')}</span>
               ) : null}
+              {action === 'retry' && slot.retryMayChargeAgain ? (
+                <span className="text-[11px] leading-4 text-muted-foreground" data-testid="three-view-retry-vendor-note">{schemaText(schema, 'ui.workspace.tasks.retry_vendor_note')}</span>
+              ) : null}
               {optionalStart ? <span className="text-[11px] leading-4 text-muted-foreground" data-testid="three-view-optional-hint">{text(schema, 'optional_hint')}</span> : null}
               {action && native ? <span className="text-[11px] leading-4 text-muted-foreground" data-testid="three-view-native-price" data-price-source={slot.priceSource}>{nativePrice}</span> : null}
               {onReplace && slotReplaceable(slot) ? (() => {

@@ -14,7 +14,7 @@ vi.mock('@/components/product-schema-provider', () => ({
   useProductSchema: () => ({ schema: defaultCatalog.application, text: (key: string) => messages[key] ?? '' }),
 }));
 
-type SlotWire = { native_quote?: unknown; price_mode?: string; price_source?: string; credits_metered?: boolean; status: string; attempt?: number; startable?: boolean; retryable?: boolean; task_id?: string; output_asset_id?: string };
+type SlotWire = { native_quote?: unknown; price_mode?: string; price_source?: string; credits_metered?: boolean; status: string; attempt?: number; startable?: boolean; retryable?: boolean; retry_may_charge_again?: boolean; task_id?: string; output_asset_id?: string };
 
 // #808: the server says which views are asked for and how many; these builders play the server (the optional right view
 // counts once it is starting, running, finished or refused by the check).
@@ -69,6 +69,18 @@ describe('three-view card', () => {
     expect(slotHtml(html, 'back')).not.toContain('three-view-start');
     expect(slotHtml(html, 'back')).not.toContain('three-view-retry');
     expect(slotHtml(html, 'back')).toContain(messages['ui.studio.three_view.status.running']);
+  });
+
+  it('#1212: says a retry may charge again only when the server says the failed attempt may have been charged', () => {
+    const html = render(group([
+      { status: 'failed', retryable: true, retry_may_charge_again: true, task_id: 't1' },
+      { status: 'failed', retryable: true, task_id: 't2' },
+      { status: 'failed', retryable: false, retry_may_charge_again: true, task_id: 't3' },
+    ]));
+    expect(slotHtml(html, 'front')).toContain(messages['ui.workspace.tasks.retry_vendor_note']);
+    expect(slotHtml(html, 'front')).toContain('data-testid="three-view-retry"');
+    expect(slotHtml(html, 'side')).not.toContain('three-view-retry-vendor-note');
+    expect(slotHtml(html, 'back')).not.toContain('three-view-retry-vendor-note');
   });
 
   it('offers retry on a failed view that may be retried and shows the attempt', () => {

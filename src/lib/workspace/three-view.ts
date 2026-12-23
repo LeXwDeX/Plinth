@@ -38,6 +38,8 @@ export interface ThreeViewSlot {
   requestId: string;
   startable: boolean;
   retryable: boolean;
+  /** #1212: the failed attempt may have been charged, so the card says that a retry may charge again. */
+  retryMayChargeAgain: boolean;
   /** What starting or retrying this view costs; 0 when the server does not know yet. */
   estimatedCredits: number;
   nativeQuote?: NativeQuote | null;
@@ -106,6 +108,7 @@ function parseSlot(value: unknown): ThreeViewSlot | null {
     requestId: text(value.request_id),
     startable: flag(value.startable),
     retryable: flag(value.retryable),
+    retryMayChargeAgain: flag(value.retry_may_charge_again),
     creditsMetered: flag(value.credits_metered),
     reviewReasons: status === 'rejected' ? text(value.review_reasons) : '',
     ...(native ? { nativeQuote: parseNativeQuote(value.native_quote), priceSource: value.price_source === 'default' ? 'default' as const : value.price_source === 'frozen' || text(value.task_id) !== '' ? 'frozen' as const : 'default' as const } : {}),

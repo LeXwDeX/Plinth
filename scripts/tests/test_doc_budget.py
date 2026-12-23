@@ -54,7 +54,8 @@ GRANDFATHERED = {
     # +460 bytes: the provider status table in the balance popover, a new product rule (#1263).
     # +582 bytes: the plan refusal of #1194, a failure class of its own with a way on for the person.
     # +101 bytes: which failures do not make a provider abnormal, a product rule (#1289).
-    "docs/product.md": (352079, 3238, 74),
+    # +74 bytes: a view whose failure may have been charged can still be retried, and the card says so (#1212).
+    "docs/product.md": (352153, 3238, 74),
     "docs/dev-acceptance-rules.md": (40960, 548, 1),
     "docs/fake-upstream-policy.md": (40960, 930, 2),
     # +798 bytes: the upgrade note of #1242 (a retired Catalog key, a new optional key and a new message).
@@ -77,7 +78,8 @@ GRANDFATHERED = {
     # +908 bytes: the failure reason of an adapter found missing after the submission (#1196), same contract.
     # +153 bytes: the row of the new module internal/providerstatus (#1263).
     # +276 bytes: the failure reason after an earlier accepted Attempt (#1289), same contract.
-    "docs/architecture/03-backend-modules.md": (375336, 3488, 138),
+    # +228 bytes: the contract of the automatic retry classes (#1212, #1213), an execution contract change.
+    "docs/architecture/03-backend-modules.md": (375564, 3488, 138),
     "docs/architecture/04-frontend.md": (206755, 9008, 56),
     "docs/architecture/05-schema-constants.md": (43754, 3172, 10),
     # +2458 bytes: the pictures a step used, a new field of the prepared input and of the version chain (#1214), an
