@@ -78,6 +78,7 @@ func (orchestrator *Orchestrator) attachToolPictures(
 			if budget.Vision != nil && quota > 0 && budget.Contact.Enabled {
 				if sheet, ok := orchestrator.contactSheet(ctx, ownerID, group.pictures, budget, spend); ok {
 					parts = append(parts, sheet.parts...)
+					dropped = append(dropped, sheet.dropped...)
 					reply.FreshPictures = reply.FreshPictures || freshPurpose(group.purpose)
 					continue
 				}
@@ -279,9 +280,11 @@ func (orchestrator *Orchestrator) toolPictureHandle(picture ToolPicture) string 
 	return ""
 }
 
-// toolPictureSheet is the composed contact sheet's parts.
+// toolPictureSheet is the composed contact sheet's parts and the names of the
+// group's pictures that have no tile in it.
 type toolPictureSheet struct {
-	parts []agents.ContentPart
+	parts   []agents.ContentPart
+	dropped []string
 }
 
 // contactSheet composes a group's pictures into one labelled JPEG. ok is false
@@ -300,10 +303,12 @@ func (orchestrator *Orchestrator) contactSheet(
 	if !sheet.Enabled {
 		return toolPictureSheet{}, false
 	}
+	all := pictures
 	if sheet.MaximumTiles > 0 && len(pictures) > sheet.MaximumTiles {
 		pictures = evenlySpacedPictures(pictures, sheet.MaximumTiles)
 	}
 	var tiles []visionview.Tile
+	var tiled []ToolPicture
 	var handles []string
 	for index, picture := range pictures {
 		url := picture.URL
@@ -326,7 +331,10 @@ func (orchestrator *Orchestrator) contactSheet(
 		label := sheet.LabelTemplate
 		label = strings.ReplaceAll(label, "{handle}", orchestrator.toolPictureHandle(picture))
 		label = strings.ReplaceAll(label, "{index}", itoa(index+1))
-		tiles = append(tiles, visionview.Tile{Picture: decoded, Label: label})
+		// Only the tile-sized copy is kept, so a sheet never holds more than one
+		// decoded source picture (#1317).
+		tiles = append(tiles, visionview.Tile{Picture: visionview.ShrinkToTile(decoded, sheet.TilePixels), Label: label})
+		tiled = append(tiled, picture)
 		if picture.Handle != "" {
 			handles = append(handles, picture.Handle)
 		}
@@ -366,7 +374,7 @@ func (orchestrator *Orchestrator) contactSheet(
 			Kind: orchestrator.schema.Context.TextPartKind, Text: strings.Join(handles, " "),
 		},
 	)
-	return toolPictureSheet{parts: parts}, true
+	return toolPictureSheet{parts: parts, dropped: orchestrator.droppedToolPictures(all, tiled)}, true
 }
 
 // evenlySpacedPictures picks limit pictures keeping the first and the last.

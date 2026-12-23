@@ -222,6 +222,27 @@ func drawTileLabel(target *image.RGBA, label string, x, y, width, height int) {
 	drawer.DrawString(text)
 }
 
+// ShrinkToTile returns a copy of picture that fits a tilePixels square, at the
+// size ComposeSheet draws it, so the caller can let go of the full picture. A
+// picture that already fits is returned as is.
+func ShrinkToTile(picture image.Image, tilePixels int) image.Image {
+	bounds := picture.Bounds()
+	if tilePixels <= 0 || (bounds.Dx() <= tilePixels && bounds.Dy() <= tilePixels) {
+		return picture
+	}
+	width, height := fitSize(bounds, tilePixels, tilePixels)
+	shrunk := image.NewRGBA(image.Rect(0, 0, width, height))
+	xdraw.CatmullRom.Scale(shrunk, shrunk.Bounds(), picture, bounds, xdraw.Src, nil)
+	return shrunk
+}
+
+// fitSize is the largest size of bounds' aspect ratio inside width x height,
+// at least one pixel a side. bounds must not be empty.
+func fitSize(bounds image.Rectangle, width, height int) (int, int) {
+	scale := min(float64(width)/float64(bounds.Dx()), float64(height)/float64(bounds.Dy()))
+	return max(1, int(float64(bounds.Dx())*scale)), max(1, int(float64(bounds.Dy())*scale))
+}
+
 // drawScaled fits picture inside target preserving its aspect ratio, with the
 // unused space left white.
 func drawScaled(target *image.RGBA, picture image.Image, area image.Rectangle) {
@@ -229,18 +250,7 @@ func drawScaled(target *image.RGBA, picture image.Image, area image.Rectangle) {
 	if bounds.Dx() <= 0 || bounds.Dy() <= 0 {
 		return
 	}
-	scale := float64(area.Dx()) / float64(bounds.Dx())
-	if vertical := float64(area.Dy()) / float64(bounds.Dy()); vertical < scale {
-		scale = vertical
-	}
-	width := int(float64(bounds.Dx()) * scale)
-	height := int(float64(bounds.Dy()) * scale)
-	if width < 1 {
-		width = 1
-	}
-	if height < 1 {
-		height = 1
-	}
+	width, height := fitSize(bounds, area.Dx(), area.Dy())
 	x := area.Min.X + (area.Dx()-width)/2
 	y := area.Min.Y + (area.Dy()-height)/2
 	destination := image.Rect(x, y, x+width, y+height)

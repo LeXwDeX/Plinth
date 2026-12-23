@@ -5,7 +5,6 @@ import (
 	"context"
 	"encoding/binary"
 	"encoding/json"
-	"errors"
 	"hash/crc32"
 	"image"
 	"image/jpeg"
@@ -98,8 +97,10 @@ func TestRegionViewWaitsForADecodePlace(t *testing.T) {
 	places <- struct{}{}
 	ended, cancel := context.WithTimeout(context.Background(), 20*time.Millisecond)
 	defer cancel()
-	if _, err := svc.Inspect(ended, cropCommand(regionCall)); !errors.Is(err, context.DeadlineExceeded) {
-		t.Fatalf("with no free place = %v", err)
+	// An answer, not a Go error: that would fail the turn a restart resumes.
+	want := "unreadable @img1: " + (&PictureReadFailure{}).Error()
+	if result, err := svc.Inspect(ended, cropCommand(regionCall)); err != nil || result.Error != want || !result.NoSubmission {
+		t.Fatalf("with no free place = %+v, %v", result, err)
 	}
 	<-places
 	for range 2 {

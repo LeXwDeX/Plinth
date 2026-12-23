@@ -95,6 +95,10 @@ func New(policy catalog.ChatVisionDerivativeSchema) (*Deriver, error) {
 // MaximumInputBytes is the largest source the Deriver reads.
 func (deriver *Deriver) MaximumInputBytes() int64 { return deriver.policy.MaximumInputBytes }
 
+// MaximumPixels is the largest source the Deriver decodes; New requires it to
+// be positive.
+func (deriver *Deriver) MaximumPixels() int64 { return deriver.policy.MaximumPixels }
+
 // Cached returns the copy already made for the source with this SHA-256 under
 // this limit, without reading the source.
 func (deriver *Deriver) Cached(digest string, maxBytes int64) (Copy, bool) {

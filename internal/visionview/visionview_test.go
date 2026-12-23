@@ -163,3 +163,19 @@ func TestDecodeRefusesOversizedPicturesBeforeDecoding(t *testing.T) {
 		t.Fatalf("picture over the limit: %v", err)
 	}
 }
+
+// #1317: the sheet keeps tile-sized copies, never larger than a tile and never
+// enlarged.
+func TestShrinkToTileBoundsTheKeptPicture(t *testing.T) {
+	for name, test := range map[string]struct{ width, height, wantWidth, wantHeight int }{
+		"wide":   {400, 200, 64, 32},
+		"tall":   {100, 400, 16, 64},
+		"narrow": {1000, 1, 64, 1},
+		"small":  {40, 30, 40, 30},
+	} {
+		got := ShrinkToTile(image.NewNRGBA(image.Rect(0, 0, test.width, test.height)), 64).Bounds()
+		if got.Dx() != test.wantWidth || got.Dy() != test.wantHeight {
+			t.Fatalf("%s: %v", name, got)
+		}
+	}
+}

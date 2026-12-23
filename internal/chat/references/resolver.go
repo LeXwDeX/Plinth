@@ -146,7 +146,9 @@ type Config struct {
 	// referenced input asset its upload role.
 	Crops CropProvenance
 	// SelectionMaskLimits bound the mask MeasureMask reads and decodes (#244),
-	// and the snapshot and mask the selection preview decodes (#1317).
+	// and the snapshot and mask the selection preview decodes (#1317). A custom
+	// Catalog may declare the preview without chat.image_mask; without a pixel
+	// limit here, VisionDerivative's applies.
 	SelectionMaskLimits imageinspect.Limits
 	// SelectionPreview bounds and styles the server-composed selection preview
 	// of a canvas turn (#244).
@@ -198,6 +200,10 @@ func New(config Config) (*Resolver, error) {
 		strings.TrimSpace(config.ReferenceFilename) == "" {
 		return nil, errors.New("chat references: incomplete schema config")
 	}
+	selectionMaskLimits := config.SelectionMaskLimits
+	if selectionMaskLimits.MaxPixels <= 0 && config.VisionDerivative != nil {
+		selectionMaskLimits.MaxPixels = config.VisionDerivative.MaximumPixels()
+	}
 	return &Resolver{
 		inputs:                  config.Inputs,
 		tasks:                   config.Tasks,
@@ -222,7 +228,7 @@ func New(config Config) (*Resolver, error) {
 		taskInSession:           config.TaskInSession,
 		projectReferences:       config.ProjectReferences,
 		crops:                   config.Crops,
-		selectionMaskLimits:     config.SelectionMaskLimits,
+		selectionMaskLimits:     selectionMaskLimits,
 		selectionPreview:        config.SelectionPreview,
 	}, nil
 }

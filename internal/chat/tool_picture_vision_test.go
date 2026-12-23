@@ -130,6 +130,29 @@ func TestContactSheetLeavesOutPicturesOverThePixelLimit(t *testing.T) {
 	if handles := sheet.parts[len(sheet.parts)-1].Text; handles != "@img1 @img3" {
 		t.Fatalf("handles = %q", handles)
 	}
+	if len(sheet.dropped) != 1 || sheet.dropped[0] != "@img2" {
+		t.Fatalf("dropped = %q", sheet.dropped)
+	}
+}
+
+// #1317: the overflow note names a picture the sheet leaves out, so the Agent
+// knows it has not seen every candidate.
+func TestContactSheetNamesPicturesItLeavesOut(t *testing.T) {
+	schema := visionTestSchema(t, []catalog.ChatVisionRoleSchema{
+		visionRole("recent_result", []string{"generated"}, 2, 100, "high"),
+	}, 10, 10000)
+	orchestrator := contactSheetOrchestrator(t, schema, []string{pngDataURI(t, 30)})
+	reply := agents.Message{Role: "tool", Content: "four candidates"}
+	orchestrator.attachToolPictures(context.Background(), "owner", &reply, []ToolPicture{
+		{Handle: "@img1", URL: "/a", Purpose: ToolPictureResult}, {Handle: "@img2", URL: "broken", Purpose: ToolPictureResult},
+		{Handle: "@img3", URL: "/c", Purpose: ToolPictureResult}, {Handle: "@img4", URL: "/d", Purpose: ToolPictureResult},
+	}, orchestrator.visionBudget(TurnOptions{}), &visionSpend{})
+	if images := imagePartsOf(reply, schema.Context.ImagePartKind); len(images) != 1 {
+		t.Fatalf("pictures = %d, want one sheet", len(images))
+	}
+	if !strings.Contains(reply.Content, "@img2") || strings.Contains(reply.Content, "@img1") {
+		t.Fatalf("the overflow note must name only the left-out picture: %q", reply.Content)
+	}
 }
 
 // When the pictures cannot be decoded into a sheet, the place count keeps

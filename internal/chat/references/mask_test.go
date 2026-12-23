@@ -11,6 +11,7 @@ import (
 	"strings"
 	"testing"
 
+	"github.com/LeXwDeX/Plinth/internal/assets/visionimage"
 	"github.com/LeXwDeX/Plinth/internal/catalog"
 	"github.com/LeXwDeX/Plinth/internal/chat/references"
 	"github.com/LeXwDeX/Plinth/internal/generation"
@@ -37,6 +38,13 @@ func maskPNG(t *testing.T, width, height int, transparent image.Rectangle) []byt
 
 func maskResolver(t *testing.T, pictures map[generation.AssetID][]byte) *references.Resolver {
 	t.Helper()
+	return maskResolverWith(t, pictures, imageinspect.Limits{MaxBytes: 1 << 20, MaxPixels: 1_000_000}, nil)
+}
+
+func maskResolverWith(t *testing.T, pictures map[generation.AssetID][]byte,
+	limits imageinspect.Limits, deriver *visionimage.Deriver,
+) *references.Resolver {
+	t.Helper()
 	owned := map[generation.AssetID]generation.InputAsset{}
 	for id, body := range pictures {
 		owned[id] = generation.InputAsset{ID: id, OwnerID: "owner-a", Size: int64(len(body))}
@@ -50,7 +58,8 @@ func maskResolver(t *testing.T, pictures map[generation.AssetID][]byte) *referen
 		UploadMaxBytes:      1024, DefaultMediaType: "image/png", DefaultAssetType: "image",
 		GeneratedReferenceMaxBytes: 4096, GeneratedReferenceTooLargeTemplate: "too large {size} {limit}",
 		ReferenceFilename:   "reference",
-		SelectionMaskLimits: imageinspect.Limits{MaxBytes: 1 << 20, MaxPixels: 1_000_000},
+		SelectionMaskLimits: limits,
+		VisionDerivative:    deriver,
 		SelectionPreview:    imaging.SelectionPreviewStyle{MaxPixels: 1 << 20, DimOpacity: 0.5, TintColor: "#ff8a00", TintOpacity: 0.5},
 		LegacyGeneratedImage: catalog.LegacyGeneratedImageRuntimeSchema{
 			FilenameSeparator: "_", AssetRoles: []string{"image"},
@@ -165,6 +174,27 @@ func TestOpenSelectionPreviewRefusesPicturesOverThePixelLimit(t *testing.T) {
 		if _, ok := resolver.OpenSelectionPreview(context.Background(), "owner-a",
 			"/configured/assets/"+call.snapshot, call.mask); ok != call.want {
 			t.Fatalf("%s: preview composed = %v", name, ok)
+		}
+	}
+}
+
+// #1317: a Catalog with the preview but without chat.image_mask declares no
+// selection limits; the vision copy's pixel limit then applies.
+func TestSelectionPreviewWithoutMaskLimitsUsesTheVisionPixelLimit(t *testing.T) {
+	deriver, err := visionimage.New(catalog.ChatVisionDerivativeSchema{
+		LongSideSteps: []int{64}, JPEGQualities: []int{80}, FlattenColor: "#ffffff",
+		MaximumInputBytes: 1 << 20, MaximumPixels: 100 * 100, DecodeConcurrency: 1, CacheMaximumBytes: 1 << 20,
+	})
+	if err != nil {
+		t.Fatal(err)
+	}
+	resolver := maskResolverWith(t, map[generation.AssetID][]byte{
+		"within": maskPNG(t, 100, 100, image.Rect(4, 4, 20, 20)),
+		"over":   maskPNG(t, 101, 100, image.Rect(4, 4, 20, 20)),
+	}, imageinspect.Limits{}, deriver)
+	for id, want := range map[string]bool{"within": true, "over": false} {
+		if _, ok := resolver.OpenSelectionPreview(context.Background(), "owner-a", "/configured/assets/"+id, id); ok != want {
+			t.Fatalf("%s: preview composed = %v", id, ok)
 		}
 	}
 }
