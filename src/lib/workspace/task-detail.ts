@@ -5,6 +5,7 @@
  */
 
 import { offeringShowsCredits, type OfferingParameterWire, type OfferingWire } from '@/lib/agent-offerings';
+import type { AgentParameterState, AgentParamValues } from '@/lib/agent-params';
 import { formatSchemaText, parameterConditionMatches, schemaCountMessage, schemaText, type ProductSchema } from '@/lib/product-schema';
 import { findTaskState, projectNotices, projectQueueNotice, projectTaskAssets, type TrackedAsset, type TrackedNotice, type TrackedQueueNotice } from '@/lib/workspace/task-projection';
 import { ratioOfSize } from '@/lib/workspace/generation-params';
@@ -179,6 +180,42 @@ function valueText(schema: ProductSchema, param: OfferingParameterWire, value: u
 function shownParameters(offering: OfferingWire | undefined): OfferingParameterWire[] {
   return (offering?.parameters ?? []).filter((param) => param.presentation?.surface !== 'hidden'
     && !NON_DISPLAY_TYPES.has(param.type) && !(param.semantic && NON_DISPLAY_SEMANTICS.has(param.semantic)));
+}
+
+/**
+ * What "generate again" writes as the person's settings of the Offering (#1315). A value the task ran with at its
+ * default is no choice, so the setting goes back to automatic instead of being pinned: a pinned `auto` background
+ * would refuse the Agent's next transparent picture. A setting the task does not have (made before the setting
+ * existed) also goes back to automatic when the Agent left a value there, or the redo would run with that value.
+ * An output size is always written: without one the server takes it from the reference picture or the canvas.
+ * The person's own pins of settings the task says nothing about, and pins of the same default, stay.
+ */
+export function regenerateParameters(
+  offering: OfferingWire | undefined,
+  taskParameters: Record<string, unknown>,
+  states: Record<string, AgentParameterState>,
+): AgentParamValues {
+  const values: AgentParamValues = {};
+  for (const param of offering?.parameters ?? []) {
+    const surface = param.presentation?.surface;
+    if (param.fixed || surface === 'hidden' || surface === 'readonly') continue;
+    const state = states[param.name];
+    if (!(param.name in taskParameters)) {
+      if (state?.source === 'agent') values[param.name] = null;
+      continue;
+    }
+    const value = taskParameters[param.name];
+    if (param.default === undefined || param.semantic === 'output-size' || !sameValue(value, param.default)) {
+      values[param.name] = value as AgentParamValues[string];
+    } else if (state?.source !== 'user' || !sameValue(state.value, value)) {
+      values[param.name] = null;
+    }
+  }
+  return values;
+}
+
+function sameValue(left: unknown, right: unknown): boolean {
+  return JSON.stringify(left) === JSON.stringify(right);
 }
 
 function formatTime(schema: ProductSchema, iso: string): string {

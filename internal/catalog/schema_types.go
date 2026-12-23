@@ -6123,6 +6123,18 @@ type ChatStreamEventTypes struct {
 	Heartbeat string `json:"heartbeat,omitempty"`
 }
 
+// ChatToolArgumentDefaults gives Offerings other default values for a call that
+// passes Value in Argument (#1315). They sit above the purpose's values and the
+// Offering's defaults and below every value the person, the Agent or a Skill
+// set. An Offering that is not listed keeps its own defaults.
+type ChatToolArgumentDefaults struct {
+	Argument string          `json:"argument"`
+	Value    json.RawMessage `json:"value"`
+	// Reason is frozen with an advised value, as an adjustment needs one.
+	Reason     string                                `json:"reason"`
+	Parameters map[string]map[string]json.RawMessage `json:"parameters"`
+}
+
 type ChatToolSchema struct {
 	// AcceptReferenceImages defaults to the historical reference-image behavior.
 	// Explicit false declares a standalone tool: current/selected/history images
@@ -6172,8 +6184,21 @@ type ChatToolSchema struct {
 	Parameters           json.RawMessage             `json:"parameters"`
 	ArgumentMappings     map[string]string           `json:"argument_mappings"`
 	OverrideMappings     map[string]string           `json:"override_mappings"`
-	DefaultParameters    map[string]json.RawMessage  `json:"default_parameters"`
-	ResultAssetRoles     []string                    `json:"result_asset_roles"`
+	// PanelFirstArguments lists mapped arguments that set a model setting for
+	// this call only (#1315), such as the background of one picture. Such a
+	// value goes into the frozen input and nowhere else, so the next call has
+	// the session's own setting again. It sits above the purpose and the
+	// Agent's set_params values but below the person's own panel value, and an
+	// Offering that does not declare the parameter or does not take the value
+	// ignores it. When no layer names a model, the call runs an Offering that
+	// takes the value if one can take the rest of the input.
+	PanelFirstArguments []string `json:"panel_first_arguments,omitempty"`
+	// ArgumentDefaults are the Offering values a call takes when it passes the
+	// named value in one of the panel-first arguments (#1315), such as 2K for a
+	// transparent picture.
+	ArgumentDefaults  []ChatToolArgumentDefaults `json:"argument_defaults,omitempty"`
+	DefaultParameters map[string]json.RawMessage `json:"default_parameters"`
+	ResultAssetRoles  []string                   `json:"result_asset_roles"`
 	// ResultAttachmentKind is "image" (the historical default), "model" (a
 	// model's thumbnail), or "none" (only the real Task handle). Only "none"
 	// permits an empty ResultAssetRoles list and never projects task files as images.

@@ -52,10 +52,18 @@ func (executor *Executor) referenceDimensions(ctx context.Context, owner string,
 
 // referenceSizeValues are the output-size values the rule picks for a picture
 // of this size, one per output-size parameter a person may choose.
-func referenceSizeValues(offering generation.Offering, width, height int) map[string]string {
+// callDefaults is the call's own default size (#1315): the output then has the
+// picture's shape and at most that many pixels, not the picture's own size.
+func referenceSizeValues(offering generation.Offering, callDefaults map[string]json.RawMessage, width, height int) map[string]string {
 	values := map[string]string{}
 	for _, parameter := range canvasSizeParameters(offering) {
-		if value, ok := canvasSizeChoice(parameter, width, height); ok {
+		value, ok := "", false
+		if bounded, sized := callDefaultParameter(callDefaults, parameter); sized {
+			value, ok = canvasRatioChoice(bounded, canvasShape{Ratio: float64(width) / float64(height)})
+		} else {
+			value, ok = canvasSizeChoice(parameter, width, height)
+		}
+		if ok {
 			values[parameter.Name] = value
 		}
 	}
@@ -72,6 +80,7 @@ func (executor *Executor) applyReferenceOutputSize(
 	offering generation.Offering,
 	input map[string]any,
 	chosen map[string]bool,
+	callDefaults map[string]json.RawMessage,
 	references []generation.AssetID,
 ) {
 	if !executor.referenceSizeApplies(command, len(references)) {
@@ -90,7 +99,7 @@ func (executor *Executor) applyReferenceOutputSize(
 	if !ok {
 		return
 	}
-	for name, value := range referenceSizeValues(offering, width, height) {
+	for name, value := range referenceSizeValues(offering, callDefaults, width, height) {
 		input[name] = value
 	}
 }
@@ -116,15 +125,16 @@ func (executor *Executor) referenceSizeNote(ctx context.Context, command chat.To
 	if !ok {
 		return ""
 	}
-	return executor.referenceSizeNoteFor(offering, input, width, height, executor.localizeText(command))
+	callDefaults, _ := executor.callDefaultValues(command, offering)
+	return executor.referenceSizeNoteFor(offering, input, callDefaults, width, height, executor.localizeText(command))
 }
 
 // referenceSizeNoteFor words the note for a reference of width×height: the
 // submitted output size must be the one the rule picks (after the Offering's
 // forced values); a size of the picture's shape follows it, another shape is
 // the nearest legal size.
-func (executor *Executor) referenceSizeNoteFor(offering generation.Offering, input map[string]any, width, height int, localize func(string) string) string {
-	picked := referenceSizeValues(offering, width, height)
+func (executor *Executor) referenceSizeNoteFor(offering generation.Offering, input map[string]any, callDefaults map[string]json.RawMessage, width, height int, localize func(string) string) string {
+	picked := referenceSizeValues(offering, callDefaults, width, height)
 	if len(picked) == 0 {
 		return ""
 	}

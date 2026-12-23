@@ -3,7 +3,7 @@ import { describe, expect, it } from 'vitest';
 import defaultCatalog from '../../../internal/catalog/default_catalog.json';
 import type { OfferingWire } from '@/lib/agent-offerings';
 import { schemaText, type ProductSchema } from '@/lib/product-schema';
-import { buildDetailRows, conversionAllowed, creditsText, detailActions, detailBlockedReason, detailPrompt, detailSource, detailStatus, formatDuration, parseTaskDetail, uploadDetailRows, type ActionContext } from './task-detail';
+import { buildDetailRows, conversionAllowed, creditsText, detailActions, detailBlockedReason, detailPrompt, detailSource, detailStatus, formatDuration, parseTaskDetail, regenerateParameters, uploadDetailRows, type ActionContext } from './task-detail';
 import { buildVersionTiles } from './versions';
 import { parseLineage } from './lineage';
 
@@ -32,6 +32,47 @@ const wire = {
 };
 
 const labelsOf = (rows: Array<{ key: string; label: string; value: string }>) => Object.fromEntries(rows.map((row) => [row.key, row.value]));
+
+// #1315: "generate again" must redo the picture without turning defaults into the person's choices.
+describe('regenerateParameters', () => {
+  const picture = (extra: Record<string, unknown> = {}) => offering({
+    parameters: [
+      { name: 'background', label: '背景', type: 'select', default: 'auto', presentation: { surface: 'provider' } },
+      { name: 'quality', label: '质量', type: 'select', default: 'high', presentation: { surface: 'provider' } },
+      { name: 'size', label: '输出尺寸', type: 'text', default: '2880x2880', semantic: 'output-size' },
+      { name: 'image_size', label: '分辨率', type: 'select', default: '4K', presentation: { surface: 'readonly' } },
+      { name: 'format', label: '格式', type: 'select', default: 'png', fixed: true },
+    ] as OfferingWire['parameters'],
+    ...extra,
+  });
+
+  it('clears the transparent background the Agent left when the old task has no background', () => {
+    expect(regenerateParameters(picture(), { quality: 'low' }, { background: { value: 'transparent', source: 'agent' } }))
+      .toEqual({ background: null, quality: 'low' });
+  });
+  it('keeps the person\'s own pin of a setting the task says nothing about', () => {
+    expect(regenerateParameters(picture(), {}, { background: { value: 'transparent', source: 'user' } })).toEqual({});
+  });
+  it('does not record a default such as auto as the person\'s choice', () => {
+    expect(regenerateParameters(picture(), { background: 'auto', quality: 'high' }, { background: { value: 'transparent', source: 'agent' } }))
+      .toEqual({ background: null, quality: null });
+    // The person's other pin is replaced by what the task ran with; the same pin is already right.
+    expect(regenerateParameters(picture(), { background: 'auto' }, { background: { value: 'transparent', source: 'user' } })).toEqual({ background: null });
+    expect(regenerateParameters(picture(), { background: 'auto' }, { background: { value: 'auto', source: 'user' } })).toEqual({});
+  });
+  it('writes what the task chose, and its output size even at the default', () => {
+    expect(regenerateParameters(picture(), { background: 'transparent', size: '2880x2880', image_size: '2K', format: 'png', other: 1 }, {}))
+      .toEqual({ background: 'transparent', size: '2880x2880' });
+  });
+  it('covers the shipped background settings', () => {
+    const shipped = defaultCatalog.offerings.filter((item) => item.parameters.some((param) => param.name === 'background')) as unknown as OfferingWire[];
+    expect(shipped.length).toBeGreaterThan(0);
+    for (const item of shipped) {
+      expect(regenerateParameters(item, { background: 'auto' }, {})).toEqual({ background: null });
+      expect(regenerateParameters(item, {}, { background: { value: 'transparent', source: 'agent' } })).toEqual({ background: null });
+    }
+  });
+});
 
 describe('parseTaskDetail', () => {
   it('reads the public task, the stored input and the image count', () => {

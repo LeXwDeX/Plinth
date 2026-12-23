@@ -525,8 +525,9 @@ class PictureAndMarkerTests(unittest.TestCase):
         self.assertIn("[[fake:tool:set_params ", start)
         self.assertIn('"aspect_ratio":"1:1"', start)
         self.assertIn("gemini-nano-banana-3", start)
-        self.assertIn('"background":"transparent"', start)
-        self.assertTrue(start.endswith('"params":{"background":null}}]]'), "the setting is given back after the parts")
+        self.assertEqual(start.count('"background":"transparent"'), start.count("[[fake:tool:refine_image "), "each part asks for it")
+        self.assertEqual(start.count("[[fake:tool:set_params "), 1)
+        self.assertNotIn("background", start.split("[[fake:tool:refine_image ")[0], "no session setting is left behind (#1315)")
         for word in ("checkerboard", "solid", "white", "grey background"):
             self.assertNotIn(word, start)
         self.assertEqual(self.m.remove_marker(["@img2", "@img3"]), ' [[fake:tool:remove_background {"reference_handles":["@img2","@img3"]}]]')

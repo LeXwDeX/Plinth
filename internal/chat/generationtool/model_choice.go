@@ -222,7 +222,7 @@ func (executor *Executor) profileOffering(command chat.ToolCommand, capability g
 	if !found {
 		return generation.Offering{}, purposeProfile{}, false
 	}
-	candidates := executor.availableOfferings(capability)
+	candidates := executor.callParameterOfferings(command, executor.availableOfferings(capability), input)
 	fits := executor.modelFits(command, input)
 	for _, name := range profile.RecommendedOfferings[executor.modelShape(command, capability)] {
 		offering, matched := matchOffering(candidates, name)
@@ -283,6 +283,11 @@ func (executor *Executor) chooseOffering(
 		if offering.Enabled && executor.gateway.OfferingAvailable(offering.ID) {
 			candidates = append(candidates, offering)
 		}
+	}
+	// #1315: no layer names a model, so one that takes the call's own settings
+	// goes first. A lock, a named model or the plan's pin is left as it is.
+	if lock == "" && named == "" && strings.TrimSpace(planPin) == "" {
+		candidates = executor.callParameterOfferings(command, candidates, input)
 	}
 	resolution := chat.ResolveModel(chat.ModelRequest{
 		Candidates:   candidates,
