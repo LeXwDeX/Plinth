@@ -497,6 +497,14 @@ func (service *Service) AskChoice(
 			specs = append(specs, optionSpec{id: id, label: label, description: description,
 				thumbnail: thumbnail, arguments: append(json.RawMessage(nil), optionArguments...), action: action, step: step})
 		}
+		// #1202: a card whose options all name no step is handed back once, so
+		// the Agent can add the step of a paid option; the person never sees it.
+		// The reply's earlier calls are durable, so a replay decides the same.
+		if kind.Step != nil && strings.TrimSpace(kind.Step.MissingStepCorrection) != "" &&
+			!slices.ContainsFunc(specs, func(spec optionSpec) bool { return spec.step.step != nil || spec.action != nil }) &&
+			!slices.ContainsFunc(command.EarlierCalls, func(call ToolCall) bool { return call.Name == command.Call.Name }) {
+			return ToolResult{Error: kind.Step.MissingStepCorrection, NoSubmission: true, NotFailure: true}, nil
+		}
 	case "agent_proposal":
 		// The Agent's confirmation card offers its exact proposal as accept
 		// and a decline that writes nothing (#250). Opening the card itself

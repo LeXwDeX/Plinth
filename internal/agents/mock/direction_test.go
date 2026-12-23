@@ -166,11 +166,22 @@ func TestTheDirectionCardCanBeAskedForByItsWordsAndThenHasNothingToClear(t *test
 		if name != "ask_choice" || arguments["kind"] != "next_step" {
 			t.Fatalf("%q: got %s %#v", text, name, arguments)
 		}
-		for _, option := range cardOptions(t, arguments) {
+		for index, option := range cardOptions(t, arguments) {
 			if option["action"] != nil {
 				t.Fatalf("%q: no function is fixed, nothing to clear: %#v", text, option)
 			}
+			// #1202: both directions are paid, so each names its step; without any the server hands the card back.
+			want := []any{map[string]any{"tool": "create_concept_sketch", "capability": "text-to-image"},
+				map[string]any{"tool": "create_model_3d_from_image", "capability": "image-to-3d"}}[index]
+			if !reflect.DeepEqual(option["step"], want) {
+				t.Fatalf("%q: step = %#v, want %#v", text, option["step"], want)
+			}
 		}
+	}
+	// A tool this turn does not offer is not named: the server would refuse the whole card.
+	_, limited := plan(t, []agents.Message{{Role: "user", Content: "下一步怎么走"}}, []agents.Tool{{Name: "ask_choice"}, {Name: "create_concept_sketch"}})
+	if options := cardOptions(t, limited); options[0]["step"] == nil || options[1]["step"] != nil {
+		t.Fatalf("steps with only the sketch tool offered: %#v", options)
 	}
 	// Under a fixed function the same words open the card with the clearing option.
 	messages := []agents.Message{fixedFunction(t, toolNames(fixedTools)...), {Role: "user", Content: "下一步怎么走"}}

@@ -2260,12 +2260,12 @@ async function itemF614() {
   });
 }
 
-// #615: one turn opens at most one ask_choice card.
+// #615: one turn opens at most one ask_choice card. The first card carries an action: without any step or action it is handed back once (#1202).
 async function itemF615() {
   const sid = await createSession(`${tag} 两张选择卡`);
   await openSession(sid);
   await check('#615', '同一轮连发两次 ask_choice：对话里只出一张卡（第一张），刷新后仍是一张', async () => {
-    const first = { kind: 'next_step', options: [{ id: 'sword', label: `${tag} 甲：剑` }, { id: 'axe', label: `${tag} 乙：斧` }] };
+    const first = { kind: 'next_step', options: [{ id: 'sword', label: `${tag} 甲：剑`, action: { type: 'clear_operation' } }, { id: 'axe', label: `${tag} 乙：斧` }] };
     const second = { kind: 'next_step', options: [{ id: 'bow', label: `${tag} 丙：弓` }, { id: 'spear', label: `${tag} 丁：矛` }] };
     await sendThroughBox(sid, `给我选一个方向 [[fake:script:ask_choice ${JSON.stringify(first)}|ask_choice ${JSON.stringify(second)}|done]]`);
     await page.waitForTimeout(2500);
@@ -2283,7 +2283,7 @@ async function itemF615() {
   const other = await createSession(`${tag} 两张选择卡 同一回应`);
   await openSession(other);
   await check('#615', '同一回应里并列两次 ask_choice：对话里只出一张卡', async () => {
-    const first = { kind: 'next_step', options: [{ id: 'red', label: `${tag} 红` }, { id: 'blue', label: `${tag} 蓝` }] };
+    const first = { kind: 'next_step', options: [{ id: 'red', label: `${tag} 红`, action: { type: 'clear_operation' } }, { id: 'blue', label: `${tag} 蓝` }] };
     const second = { kind: 'next_step', options: [{ id: 'green', label: `${tag} 绿` }, { id: 'gold', label: `${tag} 金` }] };
     await sendThroughBox(other, `选个颜色 [[fake:tool:ask_choice ${JSON.stringify(first)}]] [[fake:tool:ask_choice ${JSON.stringify(second)}]]`);
     await page.waitForTimeout(2500);

@@ -18,7 +18,8 @@ fake，所以这一形态下 2D 出图是 fake 的；卡片、提交次数与 Ag
      「选择：<选项>」后，只提交一次 2D 生成，且这次生成完成。
   S2 风格图有全身（约 4 头身站姿）：期望不出比例卡，本轮直接提交一次 2D 生成（refine_image），且这次生成完成。
 风格图里有没有全身由对话模型自己看图判断（refine_image 的工具描述写明：没有风格图显示站立全身时先开比例卡），
-没有服务端检查项。每个场景打印工具调用、卡片、批准卡、任务与回复摘要，以及 refine_image 的提示词摘要（INFO）；
+没有服务端检查项。S1 开了卡但所有选项都没有步骤（也没有动作）时单列计数（#871、#1202：点了不会执行，不是没开卡），
+判定仍算失败；每次 ask_choice 与没有步骤的卡都打印选项和步骤，全部跑完后打印一行 S1 的分布。每个场景打印工具调用、卡片、批准卡、任务与回复摘要，以及 refine_image 的提示词摘要（INFO）；
 真实模型的回答会波动，结论以多次运行为准（#723 的验收是每个场景 3 次）。
 
 用法（Agent 专用账号经 AGENT_TEST_* 注入；脚本把它交给 scripts/smoke/l5_common 登录）：
@@ -139,6 +140,49 @@ def ratio_cards(choices):
         for option in card.get("options") or [])]
 
 
+def option_step(option):
+    """The step tool an option names, '' without one. A call's arguments may carry the step as a JSON string."""
+    step = option.get("step")
+    if isinstance(step, str):
+        try:
+            step = json.loads(step)
+        except ValueError:
+            step = None
+    return str(step.get("tool") or "") if isinstance(step, dict) else ""
+
+
+def option_dicts(card):
+    return [option for option in card.get("options") or [] if isinstance(option, dict)]
+
+
+def stepless_cards(choices):
+    """The next_step cards that did open but whose options all have neither a step nor an action: picking one runs
+    nothing paid (#1202). Such a card is no proportion card, yet it is not a missing card either."""
+    return [card for card in choices if isinstance(card, dict) and card.get("kind") == "next_step" and option_dicts(card)
+            and not any(option_step(option) or option.get("action") for option in option_dicts(card))]
+
+
+def option_summary(card):
+    """The kind and the options of a card or of an ask_choice call: label and step tool ('-' without a step)."""
+    return f"{card.get('kind')} options={[(option.get('label'), option_step(option) or '-') for option in option_dicts(card)]}"
+
+
+OUTCOMES = ("card with steps", "card without steps", "drew without a card", "no card")
+
+
+def first_turn_outcome(names, cards, stepless):
+    """What the first turn of an S1 sample did, one of OUTCOMES."""
+    if cards:
+        return OUTCOMES[0]
+    if stepless:
+        return OUTCOMES[1]
+    return OUTCOMES[2] if RESTYLE in names else OUTCOMES[3]
+
+
+def distribution(outcomes):
+    return f"S1: samples={len(outcomes)} " + ", ".join(f"{name}={outcomes.count(name)}" for name in OUTCOMES)
+
+
 def tally(new_tasks, decided):
     """(2D submissions, other submissions): new tasks plus the approval cards that were denied (an approved card is
     one of the new tasks, so it is not counted twice). `decided` is [(capability, approved)]."""
@@ -238,6 +282,8 @@ def turn(live, report, tag, session, before, approve_2d, known, **send):
     print(f"INFO: [{tag}] tool calls: {names}; approval cards: {len(decided)}; new tasks: "
           f"{common.describe_tasks(new)}", flush=True)
     print(f"INFO: [{tag}] reply: {common.one_line(texts[-1] if texts else '', 260)}", flush=True)
+    for call in common.calls_named(messages, CHOICE):
+        print(f"INFO: [{tag}] {CHOICE}: {option_summary(common.tool_arguments(call))}", flush=True)
     for summary in restyle_summaries(messages):
         print(f"INFO: [{tag}] {RESTYLE}: {summary}", flush=True)
     if os.environ.get("STYLE_TRANSFER_DUMP"):  # debugging aid: what the turn's messages carried, as stored
@@ -286,7 +332,7 @@ def settle_further_cards(live, report, tag, session, model, known, new, decided)
     return new, decided
 
 
-def run_case(live, report, label, style, expect_card, attempt=1):
+def run_case(live, report, label, style, expect_card, attempt=1, outcomes=None):
     tag = f"{label} #{attempt}" if attempt > 1 else label
     session = live.new_session(title=f"style-transfer {label[:2]}", approval="manual")
     style_asset = live.client.upload_image(style_png(style), filename="style.png")
@@ -311,7 +357,12 @@ def run_case(live, report, label, style, expect_card, attempt=1):
     names, new, decided = outcome
     if not expect_card:
         new, decided = settle_further_cards(live, report, tag, session, model, known, new, decided)
-    cards = ratio_cards(live.pending_choices(session))
+    pending = live.pending_choices(session)
+    cards, stepless = ratio_cards(pending), stepless_cards(pending)
+    if expect_card and outcomes is not None:
+        outcomes.append(first_turn_outcome(names, cards, stepless))
+    for card in stepless:
+        print(f"INFO: [{tag}] a card opened but no option has a step: {option_summary(card)}", flush=True)
     for card in cards:
         print(f"INFO: [{tag}] card {card.get('kind')}: {common.one_line(card.get('question') or '', 200)} options="
               f"{[option.get('label') for option in card.get('options') or []]}", flush=True)
@@ -367,11 +418,14 @@ def body(live, report):
     print(f"INFO: target shape {live.shape}: chat is real, 2D generation is "
           f"{'real' if live.shape == 'live' else 'fake'}; every non-2D approval card is denied", flush=True)
     only = set(filter(None, live.arguments.only.split(",")))
+    outcomes = []
     for label, style, expect_card in CASES:
         if only and label[:2] not in only:
             continue
         for attempt in range(1, live.arguments.repeat + 1):
-            run_case(live, report, label, style, expect_card, attempt)
+            run_case(live, report, label, style, expect_card, attempt, outcomes)
+    if outcomes:
+        print(f"INFO: {distribution(outcomes)}", flush=True)
 
 
 if __name__ == "__main__":
