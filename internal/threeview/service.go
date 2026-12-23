@@ -116,6 +116,9 @@ type Slot struct {
 	Startable bool `json:"startable"`
 	// Retryable is true when "retry" would start a new attempt.
 	Retryable bool `json:"retryable"`
+	// RetryMayChargeAgain is true when the failed attempt may have been charged:
+	// the system does not resend it, only the person does (#1212).
+	RetryMayChargeAgain bool `json:"retry_may_charge_again,omitempty"`
 	// EstimatedCredits is what one view of the group costs: read from a view
 	// that has a Task, since every view runs the same Offering. It is shown on
 	// the button that would start or retry a view. Zero when no view has
@@ -172,6 +175,9 @@ type Group struct {
 	// for the group a start or a replacement returns; the version strip does not
 	// read it, and the Agent's group facts (AgentGroups) leave it out.
 	RechargeHint bool `json:"recharge_hint,omitempty"`
+	// RechargeUnconfirmed comes with RechargeHint when that Task only may have
+	// been charged (#1321): the line says so instead of saying it was.
+	RechargeUnconfirmed bool `json:"recharge_unconfirmed,omitempty"`
 	// startCapability is the capability of the first view (the optional right
 	// view too: the card offers its own start button) the person can start or
 	// retry now, the one RechargeHint is asked for.
@@ -426,21 +432,23 @@ func (s *Service) markRechargeHints(ctx context.Context, owner, session string, 
 	if guard == nil {
 		return
 	}
-	asked := map[string]bool{}
+	asked := map[string][2]bool{}
 	for index := range groups {
 		capability := groups[index].startCapability
 		if capability == "" {
 			continue
 		}
-		held, known := asked[capability]
+		answer, known := asked[capability]
 		if !known {
 			// A guard that cannot be read says nothing: the hint is an extra line,
 			// never a reason to fail the listing or the start.
-			taskID, err := guard(ctx, owner, session, capability)
-			held = err == nil && taskID != ""
-			asked[capability] = held
+			taskID, err := guard(ctx, owner, session, "", capability)
+			held := err == nil && taskID != ""
+			answer = [2]bool{held, held && generationtool.ChargeUnconfirmed(ctx, s.runtime.Generation,
+				generation.OwnerID(owner), generation.TaskID(taskID))}
+			asked[capability] = answer
 		}
-		groups[index].RechargeHint = held
+		groups[index].RechargeHint, groups[index].RechargeUnconfirmed = answer[0], answer[1]
 	}
 }
 
@@ -616,7 +624,8 @@ func (s *Service) generatedSlot(ctx context.Context, run skillrun.Run, step skil
 		}
 	case generation.TaskFailed:
 		slot.Status = Failed
-		slot.Retryable = task.Failure != nil && task.Failure.Retryable && !task.Failure.Ambiguous
+		slot.Retryable = generation.UserRetryable(task.Failure)
+		slot.RetryMayChargeAgain = slot.Retryable && !task.Failure.Retryable
 	case generation.TaskCanceled:
 		slot.Status, slot.Retryable = Canceled, true
 	default:

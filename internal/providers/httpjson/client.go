@@ -384,7 +384,11 @@ func (c *Client) do(
 	}))
 	response, err := c.HTTPClient.Do(request)
 	if err != nil {
-		ambiguous := submitting && !(tlsFailed.Load() && !gotConnection.Load()) && !definitelyNotSent(err)
+		// Unsent is proven only while no connection was ever handed out: after a
+		// redirect the failed dial is the second request, and the create itself
+		// was already delivered (#1212).
+		unsent := !gotConnection.Load() && (tlsFailed.Load() || definitelyNotSent(err))
+		ambiguous := submitting && !unsent
 		return Response{}, providerError(
 			generation.FailureTransport,
 			!ambiguous,

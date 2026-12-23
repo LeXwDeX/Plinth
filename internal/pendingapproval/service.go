@@ -331,6 +331,9 @@ type Item struct {
 	// session that was charged upstream but whose result was not stored
 	// (#294): the card then says approving charges again.
 	RechargeTaskID string `json:"recharge_task_id,omitempty"`
+	// RechargeUnconfirmed is true when that attempt only may have been charged
+	// (#1321): the card says so instead of saying it was.
+	RechargeUnconfirmed bool `json:"recharge_unconfirmed,omitempty"`
 	// ReferenceNote says, in the reader's language, that the step uses only
 	// the first of the reference pictures the turn gave because the model
 	// takes fewer (#329 E); the inputs list only the pictures it uses.
@@ -504,6 +507,8 @@ func (s *Service) item(ctx context.Context, owner string, op generationtool.Oper
 		CreatedAt: grant.PendingSince(), ExpiresAt: s.grants.ExpiresAt(grant),
 		RechargeTaskID: op.RechargeTaskID, Inputs: []Input{},
 	}
+	item.RechargeUnconfirmed = op.RechargeTaskID != "" && generationtool.ChargeUnconfirmed(ctx, s.gateway,
+		generation.OwnerID(owner), generation.TaskID(op.RechargeTaskID))
 	offering, offeringKnown := s.offering(prepared.Capability, op.OfferingID, op.OfferingRevision)
 	if offeringKnown {
 		item.Model = offering.ModelName

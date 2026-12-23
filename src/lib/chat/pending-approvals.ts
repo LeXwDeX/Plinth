@@ -111,6 +111,8 @@ export interface PendingApproval {
   prompt: string;
   /** Set when an earlier attempt of the same kind was charged but its result was not stored (#294): approving charges again. */
   rechargeTaskId?: string;
+  /** #1321: that attempt only may have been charged; the card must not say it was. */
+  rechargeUnconfirmed?: boolean;
   /** The server's sentence (in the reader's language) that the step uses only the first of the pictures given (#329 E). */
   referenceNote?: string;
   /** #244: the server's sentence that the step changes only the masked region; present only with a mask input. */
@@ -190,6 +192,7 @@ export function parsePendingApprovals(payload: unknown): PendingApproval[] {
       ...(skillChoice ? { skillChoice } : {}),
       prompt: text(item.prompt), inputs, messageId: text(item.message_id),
       ...(text(item.recharge_task_id) ? { rechargeTaskId: text(item.recharge_task_id) } : {}),
+      ...(item.recharge_unconfirmed === true ? { rechargeUnconfirmed: true } : {}),
       ...(text(item.reference_note) ? { referenceNote: text(item.reference_note) } : {}),
       ...(text(item.mask_note) ? { maskNote: text(item.mask_note) } : {}),
       createdAt: text(item.created_at), expiresAt: text(item.expires_at),

@@ -589,6 +589,15 @@ python3 scripts/release-env.py smoke <环境> -- bash scripts/smoke/smoke-l1-age
 
 **升级说明：批准后失败的扣费提示（#1285）。** 没有数据库迁移。`application.chat.pending_approvals.messages` 新增可选 `failed_may_have_charged`（须含 `{detail}`，否则校验失败、拒绝启动；译文放各 bundle 的 `fields`）。自定义 `CATALOG_FILE` 不补时照常启动，但批准后的步骤失败时，对话消息只发公开失败文案，不再另行提示可能已经扣费（升级前这句提示来自写给 Agent 的失败文案），建议照抄本版本默认 Catalog 的中文与译文补上。默认 Catalog 已包含。回滚到旧镜像时同时换回升级前的自定义 Catalog：旧镜像按严格方式解码，不认识该字段。
 
+**升级说明：可能已扣费的失败要求人工批准（#1321）。** 没有数据库迁移，Catalog revision `2026-12-23.1321.1`。
+
+- 是否拦截沿用已有声明：按积分计费的服务，加上 `chat.presentation.messages` 的 `generation_failed_ambiguous` 或该失败类的 `generation_failed_by_class` 文案。自定义 `CATALOG_FILE` 已有这些文案时，升级后即生效；两处都没有时不拦，与升级前相同。
+- 新增四条可选文案，不补照常启动：
+  - `chat.agent.consent_recharge_unconfirmed_content`（须含 `{task_id}`）：不补时 Agent 读到普通的等待批准文案。
+  - `mcp_public.messages.needs_person_unconfirmed`（须含 `{task_id}`）：不补时沿用 `needs_person`，它会说上一次「已完成」。
+  - `ui.studio.approval.card.recharge_unconfirmed_notice` 与 `ui.studio.three_view.recharge_unconfirmed_hint`：不补时卡片照常要求批准，但不显示可能重复扣费的提醒。
+- 建议照抄默认 Catalog 的中文与译文。回滚到旧镜像时换回升级前的自定义 Catalog：旧镜像不认识前两个字段。
+
 **升级说明：供应商状态表（#1263、#1289）。** 没有数据库迁移。`application.provider_status` 与路由 `application.runtime.http.routes.provider_status` 都可选，但必须成对：
 
 - 自定义 `CATALOG_FILE` 两处都不写时照常启动，没有状态表；只写一处拒绝启动。
