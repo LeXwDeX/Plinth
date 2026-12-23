@@ -54,6 +54,7 @@
   - **可能已计费的失败（#1321）。** `credits_metered` 的 Task 以含糊失败（`Ambiguous`）结束，且 Schema 为它声明了 `generation_failed_ambiguous` 或该类的 `generation_failed_by_class` 文案（`AmbiguousFailureMessage`）时，也命中：提交结果未知、上游排队超时、已受理作业执行超时。两处都不声明就不拦。
     - 这类失败不能说「上游已完成」或「可免费取回」。`generationtool.ChargeUnconfirmed` 读那次 Task 的失败，改用 `consent_recharge_unconfirmed_content`、`mcp_public.messages.needs_person_unconfirmed`、`ui.studio.approval.card.recharge_unconfirmed_notice` 与 `ui.studio.three_view.recharge_unconfirmed_hint`；待批准项与三视图分组带 `recharge_unconfirmed`。两类并存时先引用已完成的。
     - **上游自报已扣费的失败（#1329）** 也命中，用同一组「可能已扣费」文案：失败的上游任务自报正的消耗时，Adapter 记 `generation.Failure.charged`（随 `failure_json` 落库，重启后仍有效；旧记录没有它，行为不变）。声明文案是可选的 `generation_failed_charged`，缺省沿用 `generation_failed_ambiguous`。
+      - **给 Agent 的说明附上原因（#1343）。** `ChargedFailureText` 用可选的 `generation_failed_charged_reason`（`{message}`、`{detail}`）把扣费说明与任务卡同一份公开失败文案接在一起，工具结果与 `get_task` 共用；不用 `generation_failed_by_class`，它写着「没有执行」。没有声明时只有扣费说明。
       - 与含糊失败不同：结果已知是失败，所以类别不改，用户按原规则一步重试。任务详情、事件与对话用同一句 `failed_may_have_charged`；预算与用量按可能已扣费计入（`taskMayBeChargedSQL`）；平台不自动补付同格式的直接转换（`directConversions`）。
       - 目前只有 Tripo 设置它（任务终态 `failed` 且 `credits_consumed` 大于 0）。Meshy 与 Rodin 的失败应答没有已解析的同类字段，不处理；没有自报的失败仍归 #1324。
     - 其余明确的失败与供应商出错（`generation_failed_vendor_metered`）不触发。未声明 `credits_metered` 的服务（2D 出图、抠图）不触发。

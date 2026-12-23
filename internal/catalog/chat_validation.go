@@ -421,6 +421,10 @@ func validateChat(schema ChatSchema, content ContentSchema, runtime RuntimeSchem
 			return fmt.Errorf("presentation.generation_failed_metered_by_class[%q] 必须是已声明的失败分类并带文案", class)
 		}
 	}
+	if text := schema.Presentation.Messages.GenerationFailedChargedReason; text != "" &&
+		(!strings.Contains(text, "{message}") || !strings.Contains(text, "{detail}")) {
+		return errors.New("presentation.generation_failed_charged_reason 必须包含 {message} 与 {detail}（#1343）")
+	}
 	if !strings.Contains(schema.Presentation.Messages.CanvasSourceToolRefused, "{tools}") {
 		return errors.New("presentation.canvas_source_tool_refused 必须包含 {tools}")
 	}

@@ -295,8 +295,9 @@ func (r *AssetListRunRepository) UpdateRunStatus(
 // TransitionRun applies one person-requested run transition (#328). The
 // expectedUpdatedAt token is checked inside the write transaction; a stale
 // token, a status mismatch or an illegal transition is ErrConflict. Repeating
-// the target status is idempotent; the only repeat that writes is a presence
-// pause upgraded to the sticky user pause, and that upgrade keeps the CAS.
+// the target status is idempotent; the only repeats that write are a presence
+// pause upgraded to the sticky user pause and any pause upgraded to the failure
+// pause (#1343), and those upgrades keep the CAS.
 func (r *AssetListRunRepository) TransitionRun(
 	ctx context.Context,
 	ownerID, listID, from, to, pauseReason string,
@@ -328,7 +329,8 @@ func (r *AssetListRunRepository) TransitionRun(
 				stored = current
 				return nil
 			}
-			if current.PauseReason != assetlist.PausePresence || pauseReason != assetlist.PauseUser {
+			if pauseReason != assetlist.PauseFailure &&
+				(current.PauseReason != assetlist.PausePresence || pauseReason != assetlist.PauseUser) {
 				return assetlist.ErrConflict
 			}
 		} else if current.Status != from || !assetListRunTransition(from, to) {

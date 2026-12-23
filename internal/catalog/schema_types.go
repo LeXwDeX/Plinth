@@ -7165,6 +7165,11 @@ type ChatMessageTexts struct {
 	// Agent does not resubmit, and a repeat of the same kind waits for a
 	// person. Empty falls back to GenerationFailedAmbiguous.
 	GenerationFailedCharged string `json:"generation_failed_charged,omitempty"`
+	// GenerationFailedChargedReason joins that text ({message}) with the cause
+	// of the failure and its next step ({detail}: the public text the task card
+	// shows, #1343), so a person asked to pay again knows what refused the step.
+	// Optional: without it the Agent reads the charge notice alone.
+	GenerationFailedChargedReason string `json:"generation_failed_charged_reason,omitempty"`
 	// GenerationFailedVendorMetered is the text of a vendor failure
 	// (generation.VendorFailure: the provider was busy, unreachable or failed
 	// the job on its side) of an Offering that bills in credits, when no

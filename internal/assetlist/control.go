@@ -77,6 +77,36 @@ func (service *Service) ControlRun(
 	return updated, nil
 }
 
+// PauseForFailure pauses the list's run for a failure the person must decide
+// on, reported by the item's own turn (#1343); the runner writes the same pause
+// for a failure it finds itself. A run already paused takes the failure as its
+// reason, because presence and step_cap pauses end without the person. A list
+// without a run, or one that opens no turns, has nothing to pause.
+func (service *Service) PauseForFailure(ctx context.Context, ownerID, projectID, listID string) error {
+	const attempts = 3
+	var err error
+	for range attempts {
+		var run Run
+		run, err = service.RunByList(ctx, ownerID, projectID, listID)
+		if errors.Is(err, ErrNotFound) {
+			return nil
+		}
+		if err != nil {
+			return err
+		}
+		if run.Status != RunRunning && run.Status != RunPaused {
+			return nil
+		}
+		_, err = service.runs.TransitionRun(ctx, run.OwnerID, run.ListID, run.Status, RunPaused,
+			PauseFailure, run.UpdatedAt, service.clock())
+		if !errors.Is(err, ErrConflict) {
+			return err
+		}
+		// The runner or the person moved the run in between: read it again.
+	}
+	return err
+}
+
 // clearStepCapBlocks removes the step-cap block of a list's items. The item
 // version is not checked: the person's resume is not a per-item edit, and a
 // concurrently finished item is simply not blocked any more.

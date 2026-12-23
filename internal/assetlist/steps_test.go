@@ -16,6 +16,8 @@ type stepRunStore struct {
 	runs   map[string]assetlist.Run
 	items  map[string]assetlist.Item
 	blocks []string
+	// afterRead runs once a run was read, before the caller acts on it.
+	afterRead func()
 }
 
 func newStepRunStore() *stepRunStore {
@@ -26,6 +28,9 @@ func (store *stepRunStore) GetRunByListID(_ context.Context, ownerID, listID str
 	run, found := store.runs[listID]
 	if !found || run.OwnerID != ownerID {
 		return assetlist.Run{}, assetlist.ErrNotFound
+	}
+	if store.afterRead != nil {
+		store.afterRead()
 	}
 	return run, nil
 }
@@ -78,13 +83,13 @@ func (store *stepRunStore) ItemByID(_ context.Context, ownerID, listID, itemID s
 	return item, nil
 }
 
-func (store *stepRunStore) UpdateRunStatus(
+func (store *stepRunStore) TransitionRun(
 	_ context.Context,
 	ownerID, listID, from, to, pauseReason string,
-	at time.Time,
+	expectedUpdatedAt, at time.Time,
 ) (assetlist.Run, error) {
 	run, found := store.runs[listID]
-	if !found || run.OwnerID != ownerID || run.Status != from {
+	if !found || run.OwnerID != ownerID || run.Status != from || !run.UpdatedAt.Equal(expectedUpdatedAt) {
 		return assetlist.Run{}, assetlist.ErrConflict
 	}
 	run.Status, run.PauseReason, run.UpdatedAt = to, pauseReason, at
@@ -277,5 +282,24 @@ func TestClearStepCapForSessionReleasesTheItemsRun(t *testing.T) {
 	}
 	if stored := runs.items[itemID]; stored.Version != before.Version {
 		t.Fatalf("a plain session touched the item: %+v", stored)
+	}
+
+	// #1343: a failure pause that takes the step-cap pause over after the read
+	// stays, and the released step cap is no error.
+	capped := runs.items[itemID]
+	capped.Block = assetlist.BlockStepCap
+	runs.items[itemID] = capped
+	run := runs.runs[list.ID]
+	run.Status, run.PauseReason = assetlist.RunPaused, assetlist.PauseStepCap
+	runs.runs[list.ID] = run
+	runs.afterRead = func() {
+		run.PauseReason, run.UpdatedAt = assetlist.PauseFailure, run.UpdatedAt.Add(time.Millisecond)
+		runs.runs[list.ID] = run
+	}
+	if err := service.ClearStepCapForSession(ctx, "owner-a", "ses_item"); err != nil {
+		t.Fatal(err)
+	}
+	if run := runs.runs[list.ID]; run.Status != assetlist.RunPaused || run.PauseReason != assetlist.PauseFailure {
+		t.Fatalf("run = %+v; want the failure pause kept", run)
 	}
 }

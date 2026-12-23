@@ -43,7 +43,12 @@ func TestAFailedTasksObservationCarriesThePublicText_1294(t *testing.T) {
 			return nil
 		})
 		localize := func(text string) string { return texts.Text(locale, text) }
-		if want := generationtool.LocalizedFailureMessage(application.Chat, "MeshyAI", metered, &failure, localize); execErr == nil || result.Error != want {
+		want := generationtool.ChargedFailureText(application.Chat, "MeshyAI", metered, &failure,
+			func(key string) string { return texts.Message(locale, key) }, localize)
+		if want == "" {
+			want = generationtool.LocalizedFailureMessage(application.Chat, "MeshyAI", metered, &failure, localize)
+		}
+		if execErr == nil || result.Error != want {
 			t.Fatalf("the Agent's text = %q (%v), want %q", result.Error, execErr, want)
 		}
 		return shown, result.Error

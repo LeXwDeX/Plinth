@@ -44,8 +44,8 @@ OVERSIZE = {
     "scripts/smoke/smoke-fake-stack.py": 11206,
     # +7: one route and two message fields of the existing structs (#1300).
     # +5: one optional message field of an existing struct (#1329).
-    "internal/catalog/schema_types.go": 8601,
-    "internal/catalog/chat_validation.go": 4880,
+    "internal/catalog/schema_types.go": 8606,
+    "internal/catalog/chat_validation.go": 4884,
     "internal/chat/orchestrator.go": 4595,
     "internal/transport/httpapi/server.go": 4370,
     # +7: the registration of migration 0122 (#1081).
@@ -56,7 +56,7 @@ OVERSIZE = {
     # +1: the route of #1300 in the existing route type.
     "src/lib/product-schema.ts": 2853,
     "internal/adapters/sqlite/chat_repository.go": 2683,
-    "internal/chat/generationtool/executor.go": 2541,
+    "internal/chat/generationtool/executor.go": 2546,
 }
 
 AGENTS = "internal/AGENTS.md"

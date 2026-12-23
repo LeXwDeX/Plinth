@@ -182,9 +182,17 @@ func (service *Service) SubmitAssetListItem(ctx context.Context, command ToolCom
 		if task, ok := latestAssetListTask(tasks, generation.TaskFailed); ok {
 			taskID = string(task.ID)
 			if task.Failure != nil {
-				report := generation.ClassifyFailure(task.Failure.Class,
-					task.Failure.Retryable, task.Failure.Ambiguous)
-				stateReason = string(report.Category)
+				stateReason = string(AssetListFailureReport(task).Category)
+			}
+		}
+		// The item is terminal after this report, so the runner never judges
+		// its turn: a charge that is possible pauses the list here (#1343). The
+		// pause comes first, or the runner could claim the next item between
+		// the two writes; without it the item stays working for the runner.
+		if assetListChargePossible(tasks) {
+			if err := policy.Service.PauseForFailure(ctx, command.OwnerID,
+				strings.TrimSpace(command.Options.ProjectID), item.ListID); err != nil {
+				return assetListRefusal(reportFailed), nil
 			}
 		}
 		finished, err := policy.Service.FinishItem(ctx, assetlist.FinishItemInput{
@@ -456,6 +464,80 @@ func latestAssetListTask(tasks []generation.Task, state generation.TaskState) (g
 		}
 	}
 	return latest, found
+}
+
+// AssetListFailureReport classifies the failed Task that ends a list item, for
+// the completion tool and the runner alike. UserDecisionRequired means the
+// upstream may already have charged: an unknown outcome, a job that reports a
+// charge (#1329), or a paid job the upstream finished and the platform could not
+// store or verify (#1343). The list pauses before it pays for the next item. The
+// category, which is what an item stores, does not depend on the charge.
+func AssetListFailureReport(task generation.Task) generation.FailureReport {
+	if task.Failure == nil {
+		return generation.ClassifyFailure("", false, false)
+	}
+	unstored := assetListTaskBills(task) && task.Failure.Class == generation.FailureIntegrity
+	return generation.ClassifyFailure(task.Failure.Class, task.Failure.Retryable,
+		task.Failure.Ambiguous || task.Failure.Charged || unstored)
+}
+
+// assetListTaskBills reports whether a Task costs anything: a metered provider
+// also runs steps at a price of zero (the rig and print checks). It reads the
+// quote frozen with the Task, because the task list carries no price
+// declaration; a Task without a quote counts as billed.
+func assetListTaskBills(task generation.Task) bool {
+	quote := task.NativeQuote
+	return task.Offering.CreditsMetered && (quote == nil || quote.TotalAmount != "0")
+}
+
+// assetListChargePossible reports whether the newest paid Task of the item's
+// sub-session failed and may have been charged (#1343). A Task that bills
+// nothing is no answer to that charge, so it is passed over; the exception is a
+// free refetch that brought the paid result back.
+func assetListChargePossible(tasks []generation.Task) bool {
+	paid := make([]generation.Task, 0, len(tasks))
+	for _, task := range tasks {
+		if assetListTaskBills(task) ||
+			task.State == generation.TaskFailed && AssetListFailureReport(task).UserDecisionRequired {
+			paid = append(paid, task)
+		}
+	}
+	failed, found := latestAssetListTask(paid, generation.TaskFailed)
+	if !found || !AssetListFailureReport(failed).UserDecisionRequired || assetListResultRefetched(tasks, failed) {
+		return false
+	}
+	succeeded, found := latestAssetListTask(paid, generation.TaskSucceeded)
+	return !found || !succeeded.CreatedAt.After(failed.CreatedAt)
+}
+
+// assetListResultRefetched reports whether the result a paid job lost
+// (integrity_failure) was fetched again for free (#295). A refetch is a Task of
+// the same Offering frozen without its billing, and each lost result has at most
+// one that succeeded; with fewer of them than losses, which result came back is
+// not known here and the failure stands. A loss whose own Task reads as succeeded
+// because its files were completed since still counts as one. A refetch created
+// before the failed Task brought back an earlier result.
+func assetListResultRefetched(tasks []generation.Task, failed generation.Task) bool {
+	if !failed.Offering.CreditsMetered || failed.Failure.Class != generation.FailureIntegrity {
+		return false
+	}
+	lost, refetched, since := 0, 0, false
+	for _, task := range tasks {
+		if task.Offering.ID != failed.Offering.ID {
+			continue
+		}
+		switch {
+		case task.State == generation.TaskSucceeded && !task.Offering.CreditsMetered:
+			refetched++
+			since = since || task.CreatedAt.After(failed.CreatedAt)
+		case task.State == generation.TaskSucceeded && task.DeliveryCompleted:
+			lost++
+		case task.State == generation.TaskFailed && task.Offering.CreditsMetered &&
+			task.Failure != nil && task.Failure.Class == generation.FailureIntegrity:
+			lost++
+		}
+	}
+	return since && refetched >= lost
 }
 
 // assetListItemResultAssets snapshots the public identity of a Task's assets.
