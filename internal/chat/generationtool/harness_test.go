@@ -9,6 +9,7 @@ import (
 	"time"
 
 	"github.com/LeXwDeX/Plinth/internal/agents"
+	"github.com/LeXwDeX/Plinth/internal/budget"
 	"github.com/LeXwDeX/Plinth/internal/chat"
 	"github.com/LeXwDeX/Plinth/internal/chat/generationtool"
 	"github.com/LeXwDeX/Plinth/internal/executiongrant"
@@ -82,6 +83,22 @@ func TestActiveHarnessFreezesAllowedInputAndBinding(t *testing.T) {
 		t.Fatal("binding propagation lost")
 	}
 }
+
+// #1361: the fixed function's tool declares offering_id as a constant. A call
+// that repeats it names no model of its own, so an option without a model runs
+// whatever service the card's default quote came from.
+func TestActiveHarnessServiceIsNotAModelTheAgentNamed_1361(t *testing.T) {
+	h, command := activeHarness(t)
+	command.Call.Arguments = []byte(`{"offering_id":"meshy/processing/retexture","parameters":{"prompt":"wood"}}`)
+	command.ChoiceScope = &chat.ChoiceScope{ChoiceID: "choice-1", OptionID: "texture", OptionLabel: "换贴图",
+		Step:  &chat.ChoiceStep{Tool: "retexture_model", Capability: "retexture"},
+		Quote: &budget.Amount{Unit: "tripo.credit", Micros: 30_000_000}, Refusal: "refused", MismatchCorrection: "mismatch"}
+	result, err := h.executor.Execute(context.Background(), command, nil)
+	if err != nil || result.NoSubmission || len(h.gateway.submitted) != 1 {
+		t.Fatalf("result = %+v %v submits=%d; want one run", result, err, len(h.gateway.submitted))
+	}
+}
+
 func TestActiveHarnessRejectsCallOverridesBeforePreparing(t *testing.T) {
 	cases := map[string]func(*processingHarness, *chat.ToolCommand){
 		"tool": func(h *processingHarness, c *chat.ToolCommand) {

@@ -186,6 +186,8 @@ func TestShippedNextStepNamesTheModelOfAStep_1361(t *testing.T) {
 		step.MismatchCorrection:                   {"没有提交 {tool}", "没有扣费", "{option}", "{step}", "不用再问用户", "本回复", "step.model"},
 		english[field+"mismatch_correction"]:      {"{tool} was not submitted", "nothing was charged", "{option}", "{step}", "Do not ask the person again", "in this reply", "step.model"},
 		nextStepKind(&app).AnswerTemplate:         {"step's model"},
+		// A typed pick has no server scope: only this text keeps its model.
+		nextStepKind(&app).PendingTemplate: {"step's model", "offering_id"},
 	} {
 		for _, want := range wants {
 			if !strings.Contains(text, want) {

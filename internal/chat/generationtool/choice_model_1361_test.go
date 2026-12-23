@@ -227,3 +227,18 @@ func TestAMismatchWithoutItsTextUsesTheOldRefusal_1361(t *testing.T) {
 	run.scope.MismatchCorrection = ""
 	run.wantRefused(run.call("call-1", "refine_image", textOnly1361, chat.TurnOptions{}), unchosen1361)
 }
+
+// The option's text describes the model it works on by its maker. That is no
+// request for another service than the one the card priced: the click runs it.
+func TestThePickedServiceOutranksABrandInTheOptionText_1361(t *testing.T) {
+	const tripoTexture = "tripo/processing/texture"
+	run := pickedCard1361(t, "auto", chat.ChoiceStep{Tool: "retexture_model", Capability: "retexture", Model: tripoTexture}, tripoTexture)
+	for _, task := range tripoProcessingTasks(run.processingHarness) {
+		run.gateway.tasks[task.ID] = task
+	}
+	result, _ := run.execute(chat.ToolCommand{OwnerID: "owner-a", SessionID: "session-a", AssistantMessageID: "turn-a",
+		Call: agents.ToolCall{ID: "call-1", Name: "retexture_model", Arguments: []byte(`{"source_task_id":"tripo-1","prompt":"stone"}`)},
+		Tool: run.tool("retexture_model"), ChoiceScope: run.scope,
+		History: []chat.Message{{ID: "user-1", Role: run.app.Chat.Roles.User, Content: "选择：换成比 Meshy 更细的石头贴图"}}})
+	run.wantRun(result, tripoTexture)
+}

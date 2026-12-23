@@ -970,14 +970,19 @@ func (executor *Executor) executeProcessing(
 		processing.StepArgument:         true, processing.PromptArgument: true, processing.ReferenceArgument: true,
 		executor.chat.Context.ReferenceHandlesArgument: true}
 	choice := processing.Choice
+	pickedService := ""
 	if choice != nil {
 		allowed[choice.OfferingArgument], allowed[choice.DefaultArgument] = true, true
 		// #1361: the service the picked card option names runs when the call
 		// names none.
-		if model := command.ChoiceScope.ModelFor(command.Tool.Name, capability); model != "" &&
-			choice.OfferingArgument != "" && rawString(arguments[choice.OfferingArgument]) == "" {
-			arguments[choice.OfferingArgument], _ = json.Marshal(model)
-			delete(arguments, choice.DefaultArgument)
+		if model := command.ChoiceScope.ModelFor(command.Tool.Name, capability); model != "" && choice.OfferingArgument != "" {
+			if rawString(arguments[choice.OfferingArgument]) == "" {
+				arguments[choice.OfferingArgument], _ = json.Marshal(model)
+				delete(arguments, choice.DefaultArgument)
+			}
+			if rawString(arguments[choice.OfferingArgument]) == model {
+				pickedService = model
+			}
 		}
 	}
 	for argument := range processing.ParameterArguments {
@@ -1007,6 +1012,11 @@ func (executor *Executor) executeProcessing(
 		return executor.reject(command, rejection.message)
 	}
 	mentions := executor.serviceMentions(ctx, command, capability)
+	if pickedService != "" && len(mentions.named) > 0 {
+		// The message of the pick is the option's text. Another brand in it
+		// (the maker of the model, say) does not undo the service it picked.
+		mentions.named[generation.OfferingID(pickedService)] = true
+	}
 	chosen, allFormats, found, err := executor.deliveryConversion(ctx, owner, capability, source, asset, processing, arguments, mentions.named)
 	if err != nil {
 		var converting deliveryConverting

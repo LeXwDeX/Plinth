@@ -509,13 +509,23 @@ func (service *Service) AskChoice(
 		// #1361: so is a card whose option names a model in its text but not in
 		// its step, which would show another model's price.
 		// The reply's earlier calls are durable, so a replay decides the same.
-		if kind.Step != nil &&
-			!slices.ContainsFunc(command.EarlierCalls, func(call ToolCall) bool { return call.Name == command.Call.Name }) {
-			if strings.TrimSpace(kind.Step.MissingStepCorrection) != "" &&
+		if kind.Step != nil {
+			asked, repeated := 0, false
+			for _, call := range command.EarlierCalls {
+				if call.Name == command.Call.Name {
+					asked++
+					repeated = repeated || sameJSON(call.Arguments, command.Call.Arguments)
+				}
+			}
+			if asked == 0 && strings.TrimSpace(kind.Step.MissingStepCorrection) != "" &&
 				!slices.ContainsFunc(specs, func(spec optionSpec) bool { return spec.step.step != nil || spec.action != nil }) {
 				return ToolResult{Error: kind.Step.MissingStepCorrection, NoSubmission: true, NotFailure: true}, nil
 			}
-			if strings.TrimSpace(kind.Step.MissingModelCorrection) != "" && len(otherModel) > 0 {
+			// The reply's first call may have been handed back or refused for
+			// another reason, so a changed second one is still checked: the wrong
+			// price must not slip through behind it. The same card again, or a
+			// third call, opens.
+			if asked < 2 && !repeated && strings.TrimSpace(kind.Step.MissingModelCorrection) != "" && len(otherModel) > 0 {
 				return ToolResult{Error: strings.ReplaceAll(kind.Step.MissingModelCorrection, "{options}", strings.Join(otherModel, ", ")),
 					NoSubmission: true, NotFailure: true}, nil
 			}
@@ -842,16 +852,18 @@ func (service *Service) choiceOptionStep(kind catalog.ChatChoiceKindSchema, opti
 			return invalid(fmt.Sprintf("step.model %q is not available for %s with %s (one of: %s)", chosen.Model,
 				chosen.Tool, chosen.Capability, strings.Join(models, ", ")))
 		}
-		// While a function is fixed, its tool runs the service it was fixed to.
-		if fixed := command.Options.Harness; fixed != nil && fixed.Selection.OperationID != "" && action == nil &&
-			fixed.Selection.OfferingID != "" && fixed.Selection.OfferingID != string(named.ID) {
-			return invalid(fmt.Sprintf("the selected function runs %s; step.model cannot change it", fixed.Selection.OfferingID))
+		if fixed := fixedFunctionService(command, action); fixed != "" && fixed != string(named.ID) {
+			return invalid(fmt.Sprintf("the selected function runs %s; step.model cannot change it", fixed))
 		}
 		chosen.Model = models[index]
 	}
-	offering, _, refusal := service.productionPlans.stepOffering(command, chosen.Capability, chosen.Model, service.choiceStepMaskTools[chosen.Tool])
-	if refusal != "" {
-		return invalid(refusal)
+	offering, fixed := service.fixedFunctionOffering(command, action, chosen.Capability)
+	if !fixed {
+		var refusal string
+		offering, _, refusal = service.productionPlans.stepOffering(command, chosen.Capability, chosen.Model, service.choiceStepMaskTools[chosen.Tool])
+		if refusal != "" {
+			return invalid(refusal)
+		}
 	}
 	if offering.CreditsMetered && budget.EstimateOffering(offering).Micros <= 0 {
 		return invalid(fmt.Sprintf("step %s has no server credit estimate", chosen.Capability))
@@ -865,12 +877,39 @@ func (service *Service) choiceOptionStep(kind catalog.ChatChoiceKindSchema, opti
 	return quote, nil
 }
 
+// fixedFunctionService is the Offering ID the function the person fixed runs
+// when the option is picked: its tool runs only that service, whatever the
+// session's own model is. clear_operation frees it before the step runs and
+// switch_operation replaces it.
+func fixedFunctionService(command ToolCommand, action *ChoiceAction) string {
+	fixed := command.Options.Harness
+	if fixed == nil || fixed.Selection.OperationID == "" || action != nil &&
+		(action.Type == catalog.ChoiceActionClearOperation || action.Type == catalog.ChoiceActionSwitchOperation) {
+		return ""
+	}
+	return fixed.Selection.OfferingID
+}
+
+// fixedFunctionOffering is that service when it runs the option's capability,
+// so the card shows the price of what the click runs (#1361).
+func (service *Service) fixedFunctionOffering(command ToolCommand, action *ChoiceAction, capability string) (generation.Offering, bool) {
+	fixed := fixedFunctionService(command, action)
+	for _, offering := range service.productionPlans.availableOfferings(capability) {
+		if fixed != "" && string(offering.ID) == fixed {
+			return offering, true
+		}
+	}
+	return generation.Offering{}, false
+}
+
 // choiceTextNamesOtherModel reports an option whose text names a model of its
 // step's capability other than the one the card quotes, while the step names
 // none (#1361). Only a tool that takes a model is judged: the service of a
-// processing step follows the model it works on.
+// processing step follows the model it works on. An option that switches to a
+// function takes no step.model, so it is not judged either.
 func (service *Service) choiceTextNamesOtherModel(quote choiceStepQuote, action *ChoiceAction, text string) bool {
-	if quote.step == nil || quote.step.Model != "" || action != nil || service.productionPlans.StepModels == nil {
+	if quote.step == nil || quote.step.Model != "" || service.productionPlans.StepModels == nil ||
+		action != nil && action.Type == catalog.ChoiceActionSwitchOperation {
 		return false
 	}
 	models := service.productionPlans.StepModels(quote.step.Tool, quote.step.Capability)

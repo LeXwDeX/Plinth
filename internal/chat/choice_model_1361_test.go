@@ -25,6 +25,7 @@ const missingModel1361 = "选择卡还没有打开：选项 {options} 提到了�
 func modelKind1361() catalog.ChatChoiceKindSchema {
 	kind := oneStepNextStepKind()
 	kind.Step.MissingModelCorrection = missingModel1361
+	kind.Actions = []string{"switch_operation", "clear_operation", "continue_on_canvas"} // as shipped
 	return kind
 }
 
@@ -140,6 +141,8 @@ func TestAnOptionWithAModelItCannotRunIsRefused_1361(t *testing.T) {
 		{"the person locked another", create, locked, nil, "", "the person locked the 3D model to tripo-p2-text"},
 		{"a fixed function runs another", create, fixed, nil, "", "the selected function runs tripo/tripo-p2/text-to-3d"},
 		{"the tool takes no model", noModels, gameBrief1361(), nil, "", "omit step.model"},
+		{"the function stays fixed on the board", create, fixed, &chat.ChoiceAction{Type: "continue_on_canvas"}, "",
+			"the selected function runs tripo/tripo-p2/text-to-3d"},
 		{"switching to a function", chat.ChoiceStep{Tool: "retexture_model", Model: "tripo-texture"}, gameBrief1361(),
 			&chat.ChoiceAction{Type: "switch_operation", OperationID: "retexture"}, "", "omit step.model"},
 	} {
@@ -158,6 +161,34 @@ func TestAnOptionWithAModelItCannotRunIsRefused_1361(t *testing.T) {
 	}
 }
 
+// While a function is fixed the click runs its service, so the card shows that
+// price and not the one of the session's own model; clear_operation frees it.
+func TestTheCardShowsThePriceOfTheFixedFunction_1361(t *testing.T) {
+	for _, tc := range []struct {
+		name   string
+		action *chat.ChoiceAction
+		unit   string
+	}{
+		{"fixed", nil, "meshy.credit"},
+		{"fixed, on the board", &chat.ChoiceAction{Type: "continue_on_canvas"}, "meshy.credit"},
+		{"cleared", &chat.ChoiceAction{Type: "clear_operation"}, "tripo.credit"},
+	} {
+		service, ctx := openModelService1361(t)
+		command := oneStepCommand("turn-1")
+		command.Options = gameBrief1361()
+		command.Options.Harness = &resolve.Snapshot{Selection: harness.Selection{OperationID: "text-to-3d", OfferingID: "meshy/meshy-7.1/text-to-3d"}}
+		arguments := modelCard1361("再出一版", chat.ChoiceStep{Tool: "create_model_3d", Capability: "text-to-3d"})
+		arguments.Options[0].Action = tc.action
+		result, err := service.AskChoice(ctx, command, modelKind1361(), arguments)
+		if err != nil || !result.ChoiceOpened {
+			t.Fatalf("%s: card = %+v %v", tc.name, result, err)
+		}
+		if quote := storedCards1202(t, service)[0].Options[0].NativeQuote; quote == nil || quote.Unit != tc.unit {
+			t.Errorf("%s: quote = %+v, want %s", tc.name, quote, tc.unit)
+		}
+	}
+}
+
 // The text names a model, the step does not: the card goes back to the Agent
 // once, before the person could read the wrong price. The second call opens.
 func TestACardThatOnlyWritesTheModelIsHandedBackOnce_1361(t *testing.T) {
@@ -166,15 +197,41 @@ func TestACardThatOnlyWritesTheModelIsHandedBackOnce_1361(t *testing.T) {
 	arguments := modelCard1361("换 Meshy 7.1 出高细节版", step)
 	command := oneStepCommand("turn-1")
 	command.Options = gameBrief1361()
+	command.Call.Arguments = []byte(`{"kind":"next_step","options":[{"id":"again"}]}`)
 	result, err := service.AskChoice(ctx, command, modelKind1361(), arguments)
 	if err != nil || result.Error != strings.ReplaceAll(missingModel1361, "{options}", "again") || !result.NoSubmission ||
 		!result.NotFailure || len(storedCards1202(t, service)) != 0 {
 		t.Fatalf("first call = %+v %v; want the correction and no card", result, err)
 	}
-	command.EarlierCalls = []chat.ToolCall{{ID: command.Call.ID, Name: "ask_choice"}}
+	command.EarlierCalls = []chat.ToolCall{{ID: command.Call.ID, Name: "ask_choice", Arguments: command.Call.Arguments}}
 	command.Call.ID = "call-again"
 	if result, err = service.AskChoice(ctx, command, modelKind1361(), arguments); err != nil || !result.ChoiceOpened {
 		t.Fatalf("unchanged second call = %+v %v; want an open card", result, err)
+	}
+	// A first call handed back or refused for another reason does not let the
+	// wrong price through: the changed second call is still handed back, and a
+	// third one opens.
+	service, ctx = openModelService1361(t)
+	command = oneStepCommand("turn-1")
+	command.Options = gameBrief1361()
+	command.EarlierCalls = []chat.ToolCall{{ID: "call-0", Name: "ask_choice", Arguments: []byte(`{"kind":"next_step"}`)}}
+	command.Call.Arguments = []byte(`{"kind":"next_step","options":[]}`)
+	if result, err = service.AskChoice(ctx, command, modelKind1361(), arguments); err != nil || result.ChoiceOpened || !result.NotFailure {
+		t.Fatalf("changed second call = %+v %v; want the correction and no card", result, err)
+	}
+	command.EarlierCalls = append(command.EarlierCalls, chat.ToolCall{ID: command.Call.ID, Name: "ask_choice", Arguments: []byte(`{}`)})
+	command.Call.ID = "call-third"
+	if result, err = service.AskChoice(ctx, command, modelKind1361(), arguments); err != nil || !result.ChoiceOpened {
+		t.Fatalf("third call = %+v %v; want an open card", result, err)
+	}
+	// An option that also clears the fixed function shows a price too.
+	service, ctx = openModelService1361(t)
+	cleared := modelCard1361("清空功能选择，换 Meshy 7.1 出高细节版", step)
+	cleared.Options[0].Action = &chat.ChoiceAction{Type: "clear_operation"}
+	command = oneStepCommand("turn-1")
+	command.Options = gameBrief1361()
+	if result, err = service.AskChoice(ctx, command, modelKind1361(), cleared); err != nil || result.ChoiceOpened || !result.NotFailure {
+		t.Fatalf("option with clear_operation = %+v %v; want the correction and no card", result, err)
 	}
 	// With the model in the step, with no model in the text, or on a Catalog
 	// without the text, the card opens at once.

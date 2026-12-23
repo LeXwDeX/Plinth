@@ -271,8 +271,12 @@ func (executor *Executor) choiceScopeRefusal(ctx context.Context, command chat.T
 }
 
 // callNamesModel reports whether the Agent named the model or service of this
-// call itself.
+// call itself. While a function is fixed its service is the person's selection,
+// and the offering_id of the call only repeats it.
 func callNamesModel(command chat.ToolCommand) bool {
+	if activeHarness(command) {
+		return false
+	}
 	if namedModel(command) != "" {
 		return true
 	}
