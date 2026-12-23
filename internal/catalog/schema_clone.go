@@ -644,6 +644,8 @@ func cloneApplication(source ApplicationSchema) ApplicationSchema {
 		for semantic, parameter := range tool.OverrideMappings {
 			result.Chat.Tools[index].OverrideMappings[semantic] = parameter
 		}
+		result.Chat.Tools[index].PanelFirstArguments = append([]string(nil), tool.PanelFirstArguments...)
+		result.Chat.Tools[index].ArgumentDefaults = cloneToolArgumentDefaults(tool.ArgumentDefaults)
 		result.Chat.Tools[index].DefaultParameters = make(
 			map[string]json.RawMessage,
 			len(tool.DefaultParameters),
@@ -1091,6 +1093,26 @@ func cloneAgentConfiguration(source AgentConfigurationSchema) AgentConfiguration
 			tool.Parameters = append(json.RawMessage(nil), tool.Parameters...)
 			tool.Execution = cloneChatToolExecution(tool.Execution)
 			result.MCPPresets[i].Tools[j] = tool
+		}
+	}
+	return result
+}
+
+func cloneToolArgumentDefaults(source []ChatToolArgumentDefaults) []ChatToolArgumentDefaults {
+	if source == nil {
+		return nil
+	}
+	result := make([]ChatToolArgumentDefaults, len(source))
+	for index, declared := range source {
+		result[index] = declared
+		result[index].Value = append(json.RawMessage(nil), declared.Value...)
+		result[index].Parameters = make(map[string]map[string]json.RawMessage, len(declared.Parameters))
+		for id, values := range declared.Parameters {
+			cloned := make(map[string]json.RawMessage, len(values))
+			for name, value := range values {
+				cloned[name] = append(json.RawMessage(nil), value...)
+			}
+			result[index].Parameters[id] = cloned
 		}
 	}
 	return result

@@ -338,6 +338,9 @@ func Load(reader io.Reader) (*Catalog, error) {
 	); err != nil {
 		return nil, fmt.Errorf("application.chat.concept_directions: %w", err)
 	}
+	if err := validateToolArgumentDefaultOfferings(result.application.Chat.Tools, result.byID); err != nil {
+		return nil, fmt.Errorf("application.chat.tools.%w", err)
+	}
 	if err := validateModelReviewProductionOfferings(
 		result.application.Chat.ModelReview,
 		result.byID,

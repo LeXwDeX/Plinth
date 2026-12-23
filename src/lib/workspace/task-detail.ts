@@ -5,6 +5,7 @@
  */
 
 import { offeringShowsCredits, type OfferingParameterWire, type OfferingWire } from '@/lib/agent-offerings';
+import type { AgentParameterState, AgentParamValues } from '@/lib/agent-params';
 import { formatSchemaText, parameterConditionMatches, schemaCountMessage, schemaText, type ProductSchema } from '@/lib/product-schema';
 import { findTaskState, projectNotices, projectQueueNotice, projectRetryNotice, projectTaskAssets, type TrackedAsset, type TrackedNotice, type TrackedQueueNotice, type TrackedRetryNotice } from '@/lib/workspace/task-projection';
 import { ratioOfSize } from '@/lib/workspace/generation-params';
@@ -182,6 +183,95 @@ function valueText(schema: ProductSchema, param: OfferingParameterWire, value: u
 function shownParameters(offering: OfferingWire | undefined): OfferingParameterWire[] {
   return (offering?.parameters ?? []).filter((param) => param.presentation?.surface !== 'hidden'
     && !NON_DISPLAY_TYPES.has(param.type) && !(param.semantic && NON_DISPLAY_SEMANTICS.has(param.semantic)));
+}
+
+/**
+ * What "generate again" writes as the person's settings of the Offering (#1315): the values the task ran with, at their
+ * defaults too, because automatic is not always the default (a purpose sets its own face count). Only a setting the
+ * Schema declares for single calls (a tool's argument_defaults, such as the background) goes back to automatic at its
+ * default: a pinned `auto` background would refuse the Agent's next transparent picture. A setting the task does not have (made before the setting
+ * existed) also goes back to automatic when the Agent left a value there, or the redo would run with that value.
+ * The person's own pins of settings the task says nothing about, and pins of the same default, stay. So does a
+ * remote address: the public task never shows one (publicTaskInput), so its absence does not say the task ran without it.
+ * The value declared for single calls (a transparent background) is not
+ * pinned either, or every later picture would have it; regeneratePrompt says it in the message instead.
+ */
+export function regenerateParameters(
+  schema: ProductSchema,
+  offering: OfferingWire | undefined,
+  taskParameters: Record<string, unknown>,
+  states: Record<string, AgentParameterState>,
+): AgentParamValues {
+  const values: AgentParamValues = {};
+  for (const param of offering?.parameters ?? []) {
+    const surface = param.presentation?.surface;
+    if (param.fixed || surface === 'hidden' || surface === 'readonly') continue;
+    const state = states[param.name];
+    if (!(param.name in taskParameters)) {
+      if (state?.source === 'agent' && !param.name.endsWith('_url')) values[param.name] = null;
+      continue;
+    }
+    const value = taskParameters[param.name];
+    const perCall = callArguments(schema, param.name);
+    const single = perCall.some((entry) => sameValue(entry.value, value)) || (perCall.length > 0 && sameValue(value, param.default));
+    if (!single) {
+      values[param.name] = value as AgentParamValues[string];
+    } else if (state?.source !== 'user' || !sameValue(state.value, value)) {
+      values[param.name] = null;
+    }
+  }
+  return values;
+}
+
+/** The Schema's declarations that make a parameter a setting of single calls (#1315). */
+function callArguments(schema: ProductSchema, name: string) {
+  return schema.chat.tools.flatMap((tool) => tool.argument_defaults ?? []).filter((entry) => entry.parameter === name);
+}
+
+/** The defaults by Offering of a call that has this value, or nothing when the value is not one for single calls (#1315). */
+function callDefaults(schema: ProductSchema, name: string, value: unknown) {
+  return callArguments(schema, name).find((entry) => sameValue(entry.value, value))?.parameters;
+}
+
+/**
+ * The message "generate again" puts into the composer (#1315): the prompt, and in words the settings that hold for one
+ * call only, so the Agent passes them again and the person can see and change them. A read-only setting that differs from
+ * what such a call gets by itself (a 4K transparent picture where the default is 2K) is named too: the person cannot
+ * pin it, and the redo would silently come out at the default.
+ */
+export function regeneratePrompt(
+  schema: ProductSchema,
+  offering: OfferingWire | undefined,
+  taskParameters: Record<string, unknown>,
+  prompt: string,
+): string {
+  const params = shownParameters(offering).filter((param) => !param.fixed && param.name in taskParameters);
+  const named = new Set<OfferingParameterWire>();
+  for (const param of params) {
+    const defaults = callDefaults(schema, param.name, taskParameters[param.name]);
+    if (!defaults) continue;
+    named.add(param);
+    const own = defaults[offering?.id ?? ''] ?? {};
+    for (const other of params) {
+      if (other.name in own && other.presentation?.surface === 'readonly' && !sameValue(own[other.name], taskParameters[other.name])) named.add(other);
+    }
+  }
+  if (named.size === 0) return prompt;
+  const settings = [...named].map((param) => formatSchemaText(schemaText(schema, 'ui.result.detail.regenerate_setting'),
+    { label: param.label, value: valueText(schema, param, taskParameters[param.name]) }));
+  return formatSchemaText(schemaText(schema, 'ui.result.detail.regenerate_settings'), { prompt, settings: settings.join(schemaText(schema, 'ui.studio.list_separator')) });
+}
+
+/**
+ * Whether the server's answer carries what the task was submitted with. It leaves the input out when it could not
+ * read it or for another reader; "generate again" must not take that for a task without any setting.
+ */
+export function taskInputKnown(task: Pick<TaskDetailWire, 'prompt' | 'parameters'>): boolean {
+  return task.prompt !== '' || Object.keys(task.parameters).length > 0;
+}
+
+function sameValue(left: unknown, right: unknown): boolean {
+  return JSON.stringify(left) === JSON.stringify(right);
 }
 
 function formatTime(schema: ProductSchema, iso: string): string {
