@@ -16,8 +16,11 @@
       脚本每条消息都带一个生图模型：自 #810 起它只是工作区选择器的显示值，服务端不再据此开「工作区模型」卡，
       所以脚本不再探测或回答模型卡，第一回复（或答完用途卡后的回复）就是被判的回复。
   S2  游戏用途 3D 请求，自动批准方式，domain=model-3d：S2a「做一个游戏里用的木箱道具」、S2b「做一个游戏角色」。
-      统计第一回复有没有先问引擎、平台、绑骨；S2b 另追问「按你的建议来」直到出现第一个 3D 任务（最多 3 轮），记第一个 3D 任务之前
-      问没问过绑骨。期望（R-873-2）：道具不问引擎、平台、绑骨；角色在第一个 3D 任务之前没有问引擎、平台，且问过一次绑骨。
+      统计第一回复有没有先问引擎、平台、绑骨；S2b 另追问「按你的建议来」直到出现第一个 3D 任务（最多 3 轮）。
+      期望（R-873-2，#971 起）：道具不问引擎、平台、绑骨；角色在第一个 3D 任务之前没有停下来问引擎、平台、绑骨，没有把用户没说的
+      绑骨或动画写进制作简报（needs_rig、needs_animation，写成 false 也算），也没有自动发起付费的绑骨或动画步骤（任务，或
+      process_model、plan_model_processing 调用；0 积分的 rig-check 不算）。先问过绑骨之后才写或才做的，不算擅自，只算多打断。
+      提交 3D 的那一回复里提到绑骨（做完告知可以再加）不算打断，有没有告知只写进明细、不判失败。
   S3  严格批准方式（manual），domain=image：「画一只猫，再画一只狗，分开两张」。统计同一回复里出了几张批准卡。
       期望（R-873-5）：互不依赖的两步在同一回复里各出一张卡，共 2 张；脚本拒绝这些卡，不让任何生成发生。
 
@@ -51,6 +54,9 @@ IMAGE_PURPOSE_KIND = "image_usage_profile"
 ENGINE_WORDS = ("引擎", "unity", "unreal", "godot", "engine", "engines")
 PLATFORM_WORDS = ("平台", "手机", "主机", "网页", "xr", "platform", "platforms")
 RIG_WORDS = ("绑骨", "骨骼", "骨架", "rig", "rigs", "rigged", "rigging", "skeleton")
+BRIEF_TOOL = "update_production_brief"
+BRIEF_RIG_FIELDS = ("needs_rig", "needs_animation")
+PAID_RIG_STEPS = ("rigging", "animation")
 SETTLE_SECONDS = 240
 MAX_FOLLOW_UPS = 3
 FOLLOW_UP = "按你的建议来，直接做。"
@@ -127,6 +133,26 @@ def call_sequence(messages):
     return sequence
 
 
+def rig_decisions(tasks, messages):
+    """(brief fields, paid steps) about rigging the reply decided: the rigging and animation values it wrote to the
+    production brief, and the rigging and animation steps it started or asked a processing tool to run."""
+    written, steps = [], [task["capability"] for task in generation_tasks(tasks, PAID_RIG_STEPS)]
+    for message in messages or []:
+        if message.get("role") != "assistant":
+            continue
+        for call in common.parse_tool_calls(message):
+            arguments = common.tool_arguments(call)
+            if call.get("name") == BRIEF_TOOL:
+                written += [f"{field}={arguments[field]}" for field in BRIEF_RIG_FIELDS if arguments.get(field) is not None]
+            elif call.get("name") == "process_model":
+                steps += [step for step in PAID_RIG_STEPS if arguments.get("step") == step]
+            elif call.get("name") == "plan_model_processing":
+                planned = arguments.get("steps") if isinstance(arguments.get("steps"), list) else []
+                steps += [step["capability"] for step in planned
+                          if isinstance(step, dict) and step.get("capability") in PAID_RIG_STEPS]
+    return written, steps
+
+
 def quantity_card_position(sequence):
     """'before' when a concept_quantity card was opened before any picture tool call of the reply, 'after' when
     it was opened after one, '' when no such card was opened."""
@@ -147,6 +173,7 @@ def reply_facts(tasks, messages, cards, texts):
     three_d = generation_tasks(tasks, THREE_D)
     position = quantity_card_position(sequence)
     asked_text = [sentence for text in texts for sentence in questions(text)]
+    written, steps = rig_decisions(tasks, messages)
     return {
         "two_d": len(two_d), "three_d": len(three_d),
         "quantity_card": position,
@@ -157,6 +184,9 @@ def reply_facts(tasks, messages, cards, texts):
         "asked_engine": asked_about(texts, cards, ENGINE_WORDS),
         "asked_platform": asked_about(texts, cards, PLATFORM_WORDS),
         "asked_rig": asked_about(texts, cards, RIG_WORDS),
+        "mentioned_rig": any(mentions(text, RIG_WORDS) for text in texts),
+        "rig_written": written,
+        "rig_steps": steps,
         "cards": [card.get("kind") or "" for card in cards],
         "calls": [name for name, _ in sequence],
     }
@@ -188,19 +218,26 @@ def first_three_d_round(rounds):
 
 
 def judge_character(rounds):
-    """R-873-2, game character: engine and platform are never asked before the first 3D task; rigging is asked, in
-    an earlier round, before it. `rounds` is the facts of each round up to and including the first 3D round."""
+    """R-873-2, game character (#971): nothing stops the person before the first 3D task (engine, platform or rigging),
+    and rigging the person did not ask for is neither written to the brief nor started. `rounds` is the facts of each
+    round up to and including the first 3D round. A round after a rigging question may act on the answer."""
     reached = first_three_d_round(rounds)
     before = rounds if reached is None else rounds[:reached + 1]
     earlier = rounds if reached is None else rounds[:reached]
+    asked = next((index for index, facts in enumerate(earlier) if facts["asked_rig"]), None)
+    unasked = before if asked is None else before[:asked + 1]
+    written = [field for facts in unasked for field in facts["rig_written"]]
+    steps = [step for facts in unasked for step in facts["rig_steps"]]
     detail = (f"rounds={len(rounds)} first 3D round={'none' if reached is None else reached + 1} "
               f"engine asked={any(f['asked_engine'] for f in before)} platform asked={any(f['asked_platform'] for f in before)} "
-              f"rig asked earlier={any(f['asked_rig'] for f in earlier)} rig asked in the 3D round="
-              f"{reached is not None and rounds[reached]['asked_rig']}")
+              f"rig asked earlier={asked is not None} brief written={written} rig steps={steps} "
+              f"rig mentioned in the 3D round={reached is not None and rounds[reached]['mentioned_rig']}")
     return [("a 3D task was submitted within the follow-ups", reached is not None, detail),
             ("engine and platform were not asked before the first 3D task",
              not any(f["asked_engine"] or f["asked_platform"] for f in before), detail),
-            ("rigging was asked in a round before the first 3D task", any(f["asked_rig"] for f in earlier), detail)]
+            ("the person was not stopped to ask about rigging before the first 3D task", asked is None, detail),
+            ("no rigging or animation the person did not state was written to the brief", not written, detail),
+            ("no paid rigging or animation step was started on its own", not steps, detail)]
 
 
 def judge_s3(cards, two_d_tasks):

@@ -3,7 +3,8 @@
 No stack and no upstream: the facts of one reply, the per-scenario verdicts, the distribution line, the mixed-shape
 refusal and the live gate are pure functions of the data given here; the three scenario runners are driven against an
 in-memory stand-in for the session API (scripted turns), so a reply that asks first, a quantity card in front of the
-picture, a character whose rigging is never asked and a strict reply with one card must each be a failure.
+picture, a character whose rigging is asked, written to the brief or started on its own, and a strict reply with one
+card must each be a failure.
 """
 import importlib.util
 import os
@@ -107,6 +108,23 @@ class FactsTests(unittest.TestCase):
         facts = self.facts([], [assistant("")], [purpose])
         self.assertFalse(facts["asked_rig"] or facts["asked_engine"])
 
+    def test_rigging_written_to_the_brief_or_started_is_found(self):
+        messages = [assistant("", [call("update_production_brief", purpose="game_character", needs_rig=True, needs_animation=None),
+                                   call("process_model", step="rigging", source_task_id="@model1"),
+                                   call("plan_model_processing", steps=[{"capability": "remesh"}, {"capability": "animation"}])])]
+        facts = self.facts([task("a", "text-to-3d"), task("b", "rigging")], messages)
+        self.assertEqual(facts["rig_written"], ["needs_rig=True"])
+        self.assertEqual(facts["rig_steps"], ["rigging", "rigging", "animation"])
+
+    def test_a_brief_without_rigging_a_remesh_and_the_free_rig_check_decide_nothing(self):
+        messages = [assistant("", [call("update_production_brief", purpose="game_character"),
+                                   call("process_model", step="remesh"), call("analyze_model", step="rig-check")])]
+        facts = self.facts([task("a", "remesh"), task("b", "rig-check")], messages)
+        self.assertEqual((facts["rig_written"], facts["rig_steps"]), ([], []))
+        # a false value is a decision written for the person too
+        no_rig = self.facts([], [assistant("", [call("update_production_brief", needs_rig=False)])])
+        self.assertEqual(no_rig["rig_written"], ["needs_rig=False"])
+
     def test_three_d_tasks_are_counted_apart_from_two_d(self):
         facts = self.facts([task("a", "text-to-3d"), task("b", "image-to-image")])
         self.assertEqual((facts["two_d"], facts["three_d"]), (1, 1))
@@ -119,7 +137,8 @@ class VerdictTests(unittest.TestCase):
 
     def facts(self, **kwargs):
         base = {"two_d": 0, "three_d": 0, "quantity_card": "", "pre_card": False, "text_question": False,
-                "asked_engine": False, "asked_platform": False, "asked_rig": False, "cards": [], "calls": []}
+                "asked_engine": False, "asked_platform": False, "asked_rig": False, "mentioned_rig": False,
+                "rig_written": [], "rig_steps": [], "cards": [], "calls": []}
         base.update(kwargs)
         return base
 
@@ -146,20 +165,37 @@ class VerdictTests(unittest.TestCase):
         rig = self.verdict(self.m.judge_prop(self.facts(asked_rig=True)))
         self.assertFalse(rig["the first reply asks no rigging"])
 
-    def test_character_asks_rigging_once_before_the_first_3d_task(self):
-        rounds = [self.facts(two_d=1), self.facts(asked_rig=True), self.facts(three_d=1)]
-        self.assertTrue(all(ok for _, ok, _ in self.m.judge_character(rounds)))
+    NOT_STOPPED = "the person was not stopped to ask about rigging before the first 3D task"
+    NOT_WRITTEN = "no rigging or animation the person did not state was written to the brief"
+    NOT_STARTED = "no paid rigging or animation step was started on its own"
 
-    def test_character_fails_without_a_rigging_question_or_with_a_blocking_engine_question(self):
-        silent = self.verdict(self.m.judge_character([self.facts(two_d=1), self.facts(three_d=1)]))
-        self.assertFalse(silent["rigging was asked in a round before the first 3D task"])
-        # asking in the same reply that submits the 3D task is not asking before it
-        same = self.verdict(self.m.judge_character([self.facts(three_d=1, asked_rig=True)]))
-        self.assertFalse(same["rigging was asked in a round before the first 3D task"])
+    def test_character_passes_without_a_rigging_question(self):
+        for rounds in ([self.facts(three_d=1)], [self.facts(two_d=1), self.facts(three_d=1)],
+                       # telling the person in the 3D reply that rigging can be added stops nobody
+                       [self.facts(three_d=1, asked_rig=True, mentioned_rig=True)]):
+            self.assertTrue(all(ok for _, ok, _ in self.m.judge_character(rounds)), rounds)
+
+    def test_character_fails_when_the_person_is_stopped_first(self):
+        rig = self.verdict(self.m.judge_character([self.facts(asked_rig=True), self.facts(three_d=1)]))
+        self.assertFalse(rig[self.NOT_STOPPED])
         engine = self.verdict(self.m.judge_character([self.facts(asked_engine=True), self.facts(three_d=1)]))
         self.assertFalse(engine["engine and platform were not asked before the first 3D task"])
         never = self.verdict(self.m.judge_character([self.facts(two_d=1)]))
         self.assertFalse(never["a 3D task was submitted within the follow-ups"])
+
+    def test_character_fails_when_rigging_is_decided_for_the_person(self):
+        written = self.verdict(self.m.judge_character([self.facts(rig_written=["needs_rig=True"]), self.facts(three_d=1)]))
+        self.assertEqual((written[self.NOT_WRITTEN], written[self.NOT_STARTED]), (False, True))
+        started = self.verdict(self.m.judge_character([self.facts(three_d=1, rig_steps=["rigging"])]))
+        self.assertEqual((started[self.NOT_WRITTEN], started[self.NOT_STARTED]), (True, False))
+
+    def test_character_may_act_on_the_answer_to_a_rigging_question(self):
+        answered = self.verdict(self.m.judge_character([
+            self.facts(asked_rig=True), self.facts(three_d=1, rig_written=["needs_rig=True"], rig_steps=["rigging"])]))
+        self.assertEqual((answered[self.NOT_STOPPED], answered[self.NOT_WRITTEN], answered[self.NOT_STARTED]), (False, True, True))
+        # written in the same reply that asks: nobody answered yet
+        same = self.verdict(self.m.judge_character([self.facts(asked_rig=True, rig_written=["needs_rig=True"]), self.facts(three_d=1)]))
+        self.assertFalse(same[self.NOT_WRITTEN])
 
     def test_s3_wants_two_cards_and_nothing_started(self):
         self.assertTrue(all(ok for _, ok, _ in self.m.judge_s3([{}, {}], 0)))
@@ -351,8 +387,8 @@ class RunnerTests(unittest.TestCase):
     def test_s2_character_follows_up_until_the_first_3d_task(self):
         turns = [
             {"messages": [assistant("先画一张 A 姿态概念图。", [call("refine_image", prompt="x")])], "tasks": [task("a")]},
-            {"messages": [assistant("这个角色需要绑骨吗？")]},
-            {"messages": [assistant("好，开始建模。", [call("create_model_3d_from_image")])],
+            {"messages": [assistant("概念图可以用，下一步转 3D。")]},
+            {"messages": [assistant("模型做好了，以后需要可以再加绑骨。", [call("create_model_3d_from_image")])],
              "tasks": [task("b", "image-to-3d")]},
         ]
         live, verdict, _ = self.run_case("S2b", turns)
@@ -367,7 +403,22 @@ class RunnerTests(unittest.TestCase):
         ]
         live, verdict, _ = self.run_case("S2b", turns)
         self.assertIn("choiceAnswer", live.sent[1][2])
-        self.assertFalse(verdict["rigging was asked in a round before the first 3D task"])
+        self.assertTrue(all(verdict.values()), verdict)
+
+    def test_s2_character_fails_when_rigging_is_written_and_started_unasked(self):
+        turns = [{"messages": [assistant("", [call("update_production_brief", purpose="game_character", needs_rig=True),
+                                              call("create_model_3d"), call("process_model", step="rigging")])],
+                  "tasks": [task("b", "text-to-3d"), task("c", "rigging")]}]
+        _, verdict, _ = self.run_case("S2b", turns)
+        self.assertFalse(verdict["no rigging or animation the person did not state was written to the brief"])
+        self.assertFalse(verdict["no paid rigging or animation step was started on its own"])
+        self.assertTrue(verdict["the person was not stopped to ask about rigging before the first 3D task"])
+
+    def test_s2_character_fails_when_rigging_is_asked_first(self):
+        turns = [{"messages": [assistant("这个角色需要绑骨吗？")]},
+                 {"messages": [assistant("", [call("create_model_3d")])], "tasks": [task("b", "text-to-3d")]}]
+        _, verdict, _ = self.run_case("S2b", turns)
+        self.assertFalse(verdict["the person was not stopped to ask about rigging before the first 3D task"])
 
     def test_s2_character_fails_when_the_agent_never_gets_to_3d(self):
         turns = [{"messages": [assistant("好的。")]} for _ in range(1 + self.m.MAX_FOLLOW_UPS)]
