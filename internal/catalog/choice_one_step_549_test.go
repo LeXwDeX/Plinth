@@ -129,3 +129,31 @@ func TestNextStepStepDeclarationRejectsDrift(t *testing.T) {
 		})
 	}
 }
+
+// #1202: the shipped next-step kind hands a card without any step back once:
+// the wording names the missing part, says that an unpaid card opens on the
+// next call, and rules out drawing directly or listing the options as text.
+func TestShippedNextStepCorrectsACardWithoutSteps_1202(t *testing.T) {
+	loaded, err := catalog.LoadDefault()
+	if err != nil {
+		t.Fatal(err)
+	}
+	app := loaded.Application()
+	english := app.Localization.Bundles["en"].Fields["chat.choice.kinds[id=next_step].step.missing_step_correction"]
+	for text, wants := range map[string][]string{
+		nextStepKind(&app).Step.MissingStepCorrection: {"还没有打开", "step", "tool", "capability", "ask_choice", "原样再调用一次", "不要改成直接生成", "不要用文字列出选项"},
+		english: {"not open", "step", "tool", "capability", "ask_choice", "same arguments", "Do not generate directly", "as text"},
+	} {
+		for _, want := range wants {
+			if !strings.Contains(text, want) {
+				t.Errorf("correction lacks %q: %q", want, text)
+			}
+		}
+	}
+	// A Catalog written before the field still loads.
+	nextStepKind(&app).Step.MissingStepCorrection = ""
+	delete(app.Localization.Bundles["en"].Fields, "chat.choice.kinds[id=next_step].step.missing_step_correction")
+	if err := catalog.ValidateApplicationSchema(app); err != nil {
+		t.Fatalf("a kind without the correction is refused: %v", err)
+	}
+}

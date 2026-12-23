@@ -11,9 +11,24 @@ export interface LightboxItem {
   pick?: { taskId: string; assetId: string };
 }
 
+/** A second press within this time of the first click belongs to the same double click. */
+export const DOUBLE_CLICK_MILLISECONDS = 500;
+
+/**
+ * #1284: set when one click on a thumbnail opened the large view, which now covers that thumbnail. A press on the
+ * thumbnail's place before `until` (performance.now) is the second click of a double click and does what it would have done.
+ */
+export interface SecondClick {
+  until: number;
+  /** Where the thumbnail is in the window. */
+  area: Pick<DOMRect, 'left' | 'right' | 'top' | 'bottom'>;
+  run: () => void;
+}
+
 export interface LightboxState {
   items: LightboxItem[];
   index: number;
+  secondClick?: SecondClick;
 }
 
 export const ZOOM_MINIMUM = 1;
