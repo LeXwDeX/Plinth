@@ -47,7 +47,7 @@ func TestSubmitAssetListItemFailedPausesTheRunAfterAPossibleCharge(t *testing.T)
 	check := func(minute int, state generation.TaskState, failure *generation.Failure) generation.Task {
 		result := task(minute, true, state, failure)
 		result.Offering.ID = "tripo/processing/rig-check"
-		result.Offering.NativePricing = &schema.NativePricing{BaseAmount: "0"}
+		result.NativeQuote = &schema.NativeQuote{TotalAmount: "0"} // the list carries no price declaration
 		return result
 	}
 	completed := task(1, true, generation.TaskSucceeded, nil)

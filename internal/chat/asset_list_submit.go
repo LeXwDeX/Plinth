@@ -482,10 +482,12 @@ func AssetListFailureReport(task generation.Task) generation.FailureReport {
 }
 
 // assetListTaskBills reports whether a Task costs anything: a metered provider
-// also runs steps at a declared price of zero (the rig and print checks).
+// also runs steps at a price of zero (the rig and print checks). It reads the
+// quote frozen with the Task, because the task list carries no price
+// declaration; a Task without a quote counts as billed.
 func assetListTaskBills(task generation.Task) bool {
-	pricing := task.Offering.NativePricing
-	return task.Offering.CreditsMetered && (pricing == nil || !pricing.Free())
+	quote := task.NativeQuote
+	return task.Offering.CreditsMetered && (quote == nil || quote.TotalAmount != "0")
 }
 
 // assetListChargePossible reports whether the newest paid Task of the item's
