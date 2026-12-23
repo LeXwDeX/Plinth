@@ -10,7 +10,10 @@ import (
 	"github.com/LeXwDeX/Plinth/internal/project"
 )
 
-var _ chat.AttachmentVerifier = (*Resolver)(nil)
+var (
+	_ chat.AttachmentVerifier     = (*Resolver)(nil)
+	_ chat.ProjectPictureVerifier = (*Resolver)(nil)
+)
 
 // VerifyAttachment turns a client claim about an image or a 3D model into the
 // canonical platform facts. Every ID is checked against the owner, and every
@@ -40,6 +43,54 @@ func (resolver *Resolver) VerifyAttachment(
 	}
 	if err != nil {
 		return chat.Attachment{}, chat.ErrAttachmentRejected
+	}
+	attachment.ImageSlot = ref.ImageSlot
+	return attachment, nil
+}
+
+// VerifyProjectPicture turns a client claim about a Task picture of another
+// session into the canonical facts when the turn's frozen project registers
+// exactly that (task, asset) pair (#1283). It is the rule taskReferenceAllowed
+// applies to an @projectN picture, so a picture accepted here is one a
+// generation of the same turn may read. projectID comes from the stored
+// session, never from the claim; VerifyAttachment keeps its session rule.
+// Nothing is copied: the attachment names the Task picture itself.
+func (resolver *Resolver) VerifyProjectPicture(
+	ctx context.Context,
+	ownerID, projectID string,
+	ref chat.AttachmentRef,
+) (chat.Attachment, error) {
+	if ownerID == "" || projectID == "" || resolver.projectReferences == nil ||
+		ref.Kind != chat.AttachmentKindImage || ref.CaptureID != "" {
+		return chat.Attachment{}, chat.ErrAttachmentRejected
+	}
+	taskID, assetID := generation.TaskID(ref.TaskID), generation.AssetID(ref.AssetID)
+	if value := strings.TrimSpace(ref.URL); value != "" {
+		referencePath, err := resolver.localPath(value)
+		if err != nil {
+			return chat.Attachment{}, chat.ErrAttachmentRejected
+		}
+		values, matched := matchRoute(resolver.taskAssetRoute, referencePath)
+		if !matched || len(values) != 2 {
+			return chat.Attachment{}, chat.ErrAttachmentRejected
+		}
+		taskID, assetID = generation.TaskID(values[0]), generation.AssetID(values[1])
+	}
+	if taskID == "" || assetID == "" || !claimNamesTaskAsset(ref, taskID, assetID) {
+		return chat.Attachment{}, chat.ErrAttachmentRejected
+	}
+	owner := generation.OwnerID(ownerID)
+	registered, err := resolver.projectReferences.RegisteredPicture(ctx, ownerID, projectID, string(taskID), string(assetID))
+	if err != nil || !registered {
+		return chat.Attachment{}, chat.ErrAttachmentRejected
+	}
+	task, err := resolver.tasks.Get(ctx, owner, taskID)
+	if err != nil || task.ID != taskID || task.OwnerID != owner {
+		return chat.Attachment{}, chat.ErrAttachmentRejected
+	}
+	attachment, err := resolver.taskPicture(task, assetID)
+	if err != nil {
+		return chat.Attachment{}, err
 	}
 	attachment.ImageSlot = ref.ImageSlot
 	return attachment, nil
@@ -312,23 +363,35 @@ func (resolver *Resolver) verifyTaskAsset(
 	taskID generation.TaskID,
 	assetID generation.AssetID,
 ) (chat.Attachment, error) {
-	if ref.CaptureID != "" ||
-		(ref.TaskID != "" && ref.TaskID != string(taskID)) ||
-		(ref.AssetID != "" && ref.AssetID != string(assetID)) {
+	if !claimNamesTaskAsset(ref, taskID, assetID) {
 		return chat.Attachment{}, chat.ErrAttachmentRejected
 	}
 	task, err := resolver.ownedSessionTask(ctx, owner, sessionID, taskID, true)
 	if err != nil {
 		return chat.Attachment{}, err
 	}
+	return resolver.taskPicture(task, assetID)
+}
+
+// claimNamesTaskAsset reports whether the IDs a claim carries agree with the
+// Task picture its URL names.
+func claimNamesTaskAsset(ref chat.AttachmentRef, taskID generation.TaskID, assetID generation.AssetID) bool {
+	return ref.CaptureID == "" &&
+		(ref.TaskID == "" || ref.TaskID == string(taskID)) &&
+		(ref.AssetID == "" || ref.AssetID == string(assetID))
+}
+
+// taskPicture is the attachment of one asset of a Task the caller has already
+// checked for the owner and its scope.
+func (resolver *Resolver) taskPicture(task generation.Task, assetID generation.AssetID) (chat.Attachment, error) {
 	for _, asset := range task.Assets {
 		if asset.ID == assetID {
 			return chat.Attachment{
 				Kind:    chat.AttachmentKindImage,
 				Role:    chat.AttachmentRoleGenerated,
 				AssetID: string(assetID),
-				TaskID:  string(taskID),
-				URL:     resolver.taskAssetURL(taskID, assetID),
+				TaskID:  string(task.ID),
+				URL:     resolver.taskAssetURL(task.ID, assetID),
 			}, nil
 		}
 	}

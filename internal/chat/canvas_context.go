@@ -80,8 +80,9 @@ type CanvasContext struct {
 }
 
 // CanvasLayerContext is one frozen board layer. Picture is the verified
-// attachment of a picture layer (owner, and session for a Task); a picture
-// layer whose claim did not verify keeps Picture nil and has no handle.
+// attachment of a picture layer (owner, and for a Task the session or the
+// turn's project, see verifyTurnClaim); a picture layer whose claim did not
+// verify keeps Picture nil and has no handle.
 type CanvasLayerContext struct {
 	ID        string      `json:"id"`
 	Type      string      `json:"type"`
@@ -241,7 +242,7 @@ func (service *Service) freezeCanvasContext(ctx context.Context, command StartTu
 			item.InFrame = &inFrame
 		}
 		if layer.Type == canvasImageLayer {
-			picture, verifyErr := service.attachments.VerifyAttachment(ctx, command.OwnerID, command.SessionID,
+			picture, verifyErr := service.verifyTurnClaim(ctx, command,
 				AttachmentRef{Kind: AttachmentKindImage, URL: layer.ImageURL})
 			if verifyErr != nil || picture.URL == "" || picture.Kind != AttachmentKindImage {
 				item.Unreadable = true

@@ -96,12 +96,12 @@ func TestDataURIPicturesAreEncodedBeforeTheyAreSent(t *testing.T) {
 	}
 	original := texturedPNG(t, 64, 9)
 	orchestrator := &Orchestrator{pictures: encoder}
-	url, ok := orchestrator.inlineVisionURL(context.Background(), "owner", "session", visionCandidate{url: original})
+	url, ok := orchestrator.inlineVisionURL(context.Background(), "owner", "session", "", visionCandidate{url: original})
 	if !ok || !strings.HasPrefix(url, "data:image/jpeg;base64,") {
 		t.Fatalf("inline data URI = %.30s, %v", url, ok)
 	}
 	orchestrator.visionInline = func(context.Context, generation.OwnerID, string) (string, bool) { return original, true }
-	url, ok = orchestrator.inlineVisionURL(context.Background(), "owner", "session", visionCandidate{url: "/asset"})
+	url, ok = orchestrator.inlineVisionURL(context.Background(), "owner", "session", "", visionCandidate{url: "/asset"})
 	if !ok || !strings.HasPrefix(url, "data:image/jpeg;base64,") {
 		t.Fatalf("inlined asset = %.30s, %v", url, ok)
 	}
