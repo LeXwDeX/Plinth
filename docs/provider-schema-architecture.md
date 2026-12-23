@@ -307,6 +307,10 @@ resolver 在新 turn 的验证后选择上下文中，只读冻结有界、本�
 
 图片协议的 `provider_options.prompt_wraps`（#687）按条件改写提示词的 wire 文本：每项 `{when, template}`，`when` 是对本 Offering 参数的条件（格式同 `omit_when`），`template` 恰好含一次 `{prompt}`；第一条命中的模板把用户原话（去掉首尾空白）填进 `{prompt}` 后发给上游，冻结输入、提示词报告与 Grant 仍是用户原话。只作用于 `semantic: prompt` 的文本参数，Offering 必须恰好有一个；由 `imagewire` 在 JSON 与 multipart 投影里执行。当前 GPT Image 2 图生图与未启用的 GPT Image 2.5 Sunburst 图生图声明（Catalog 测试要求每个带 `semantic: mask` 参数的 Offering 都声明，启用与否不论）：带 `mask` 时包成 `Edit only the masked area: {prompt}. Keep everything outside the masked area exactly unchanged.`，同时 `background` 经 `forced_when` 在带 `mask` 时固定为 `opaque`（参考图因此仍按 `alpha_flatten` 铺白）。依据是 #687 的真实探针：不指向蒙版区域的短提示词与 `background=auto` 几乎都会让上游抠出空洞、整图改色。扩展 discovery 不投影该字段。
 
+图片协议的 `provider_options.mask_composite`（#1107）声明带蒙版的结果要合成回第一张参考图：`{background_tolerance}` 是每个颜色通道与铺底色的最大差值（1–255），用来认出仍是底色的像素。底色与解码像素上限取参考图参数的 `alpha_flatten`，不另写一份。Catalog 要求 Offering 恰好有一个 `semantic: reference-image` 与一个 `semantic: mask` 的图片参数、参考图声明 `alpha_flatten`、响应声明 `base64_field`；Catalog 测试要求每个带蒙版参数的 Offering 都声明。
+
+当前两个 GPT Image 图生图 Offering 声明 12：容得下压缩与生成的轻微偏色（每通道不低于 243），又不把 `#f0f0f0` 一类浅灰内容当底色；这是初值，没有真实样本校准。合成规则与回退见 `docs/architecture/07-generation-processing.md`「局部重绘结果合成回原图（#1107）」。扩展 discovery 不投影该字段。
+
 每阶段价格按当前官方价格页登记；例如钥匙扣、冰箱贴、三类手办与像素拼图为 6 + 30，灯罩 30 + 6，键帽 12 + 50，折叠解压玩具 6。响应示例中的旧 `consumed_credits` 不替代报价。
 
 钥匙扣/冰箱贴的导出分辨率按当前官方 [Keychain](https://docs.meshy.ai/api/creative-lab-keychain.md) 与 [Fridge Magnet](https://docs.meshy.ai/api/creative-lab-fridge-magnet.md) 构建合同声明：整数 64–512、默认 512（几何来自 512 像素深度图），候选默认即最高档，Offering revision 为 `2026-10-21.issue189.2`。早先记录的 64–2048 不是当前合同；超过 512 的输入在规范化时拒绝、不发上游。Fridge Magnet 创建回执 HTTP 400（`ExportResolution must be 512 or less`）与此一致；runner 名 `r512` 与请求体摘要仍不能证明当时实际发送的分辨率。钥匙扣两次以 2048 创建得到 202 后 `service_unavailable`，与分辨率的关系未证实。两类仍为停用候选，待公开链路验收。

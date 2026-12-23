@@ -1,7 +1,7 @@
 {
   "version": 1,
   "application": {
-    "revision": "2026-12-23.1300.1",
+    "revision": "2026-12-23.1107.1",
     "terminology": {
       "user_facing": [
         {
@@ -7721,7 +7721,7 @@
         "selection_canvas_note": "\n（画板版面：标为画板版面的那张图就是用户在画板上摆好的构图，本轮读图的生成工具会自动把它作为第一张参考图。用户说“按摆放”“按结构”“按位置”“合并成一张”时，以这张版面为准整体合成：融合成一张自然完整的画面，同时保留每个图层在版面里的位置、大小、比例和主体，不要删掉、合并或重排某个图层的主体。版面已经包含各图层的画面，除非用户明确要求，不要再把这些图层的原图（历史图片句柄）作为额外参考传入。输出尺寸跟随画板。画板尺寸是用户的决定，制作简报里的画幅只是建议：两者不一致时照样按画板出图，并用一句话说明画板与简报画幅不同；不要要求用户改画板。只有用户明确要求换尺寸时，才告诉他可以先调整画板尺寸。）",
 
         "selection_mask_item_template": "\n- 选区蒙版（目标图片 {handle}）：包围盒 {bbox}，覆盖 {coverage}；透明区域=要重画，不透明区域=保持原样",
-        "selection_mask_note": "\n（用户在这一轮圈选了上面这张图的一块区域。透明处=要改，不透明处=保持；refine_image 会自动带上这个蒙版，不要整图重画，也不要在提示词里另选区域。读图工具本轮已经看到选区预览。) ",
+        "selection_mask_note": "\n（用户在这一轮圈选了上面这张图的一块区域。透明处=要改，不透明处=保持；refine_image 会自动带上这个蒙版，不要整图重画，也不要在提示词里另选区域。带选区时不要传 model，除非用户点名模型。读图工具本轮已经看到选区预览。) ",
         "selection_mask_preview_label": "\n[上图是用户圈选区域的预览：压暗的是保持区域，着色的是要重画的区域]",
         "selection_mask_preview": {"max_pixels": 1048576, "dim_opacity": 0.55, "tint_color": "#ff8a00", "tint_opacity": 0.45, "media_type": "image/png"},        "maximum_canvas_layers": 1000,
         "canvas_output_size_template": "画板比例 {ratio}：输出尺寸按所选模型在这个比例下的最高画质设为 {size}。",
@@ -23234,7 +23234,7 @@
             "平台固定 2K（15 积分档）；官方 v2 的 meshy-7 贴图可到 8K，本服务不放开。": "Fixed to 2K on this platform (the 15-credit tier); the official v2 meshy-7 texture can reach 8K, which this service does not open.",
             "不能保证输出透明通道：提示词里写透明背景只会画出灰白棋盘格；自带的去背景选项产出是否带透明通道没有核实，交付前要实测。": "Cannot guarantee an alpha channel: asking for a transparent background in the prompt only draws a grey-and-white checkerboard. Whether the built-in background removal option yields an alpha channel is unverified, so measure the result before delivering.",
             "背景选透明时能直接输出带真实透明通道的 PNG，不需要再去背景。": "With the background set to transparent it outputs a PNG with a real alpha channel directly, no background removal needed.",
-            "带蒙版的局部编辑固定为不透明底，不输出透明通道。": "Masked local edits are fixed to an opaque background and carry no alpha channel.",
+            "带蒙版时模型按不透明白底重画选区；输出尺寸与第一张参考图相同时，选区外保留原图（含透明），选区内与外部透明处相连的白底还原为透明，被包住的白底仍是白色；尺寸不同时交付模型原样输出。": "With a mask the model redraws the selection on opaque white. When the output has the size of the first reference picture, everything outside the selection keeps the original pixels (transparency included), and white backdrop inside it that connects to the transparent area outside becomes transparent again; enclosed white stays white. At another size the model's own output is delivered.",
             "中心": "Center",
             "FDM（熔融沉积）": "FDM (fused deposition)",
             "SLA（光固化）": "SLA (resin)",
@@ -26485,7 +26485,7 @@
     {
       "id": "openai/gpt-image-2/image-to-image",
       "estimated_credits_unit_parameter": "n",
-      "revision": "2026-12-09.816.1",
+      "revision": "2026-12-23.1107.1",
       "provider_id": "openai",
       "provider_name": "OpenAI",
       "provider_short_label": "GPT",
@@ -26505,7 +26505,7 @@
         "limitations": [
           "参考图数量与体积有上限。",
           "不提供独立反向提示词。",
-          "带蒙版的局部编辑固定为不透明底，不输出透明通道。"
+          "带蒙版时模型按不透明白底重画选区；输出尺寸与第一张参考图相同时，选区外保留原图（含透明），选区内与外部透明处相连的白底还原为透明，被包住的白底仍是白色；尺寸不同时交付模型原样输出。"
         ],
         "prompt": {
           "language": "en",
@@ -26893,6 +26893,9 @@
             "template": "Edit only the masked area: {prompt}. Keep everything outside the masked area exactly unchanged."
           }
         ],
+        "mask_composite": {
+          "background_tolerance": 12
+        },
         "response": {
           "images_path": "data.*",
           "base64_field": "b64_json",
@@ -26910,7 +26913,7 @@
       {
       "id": "openai/gpt-image-2.5-sunburst/image-to-image",
       "estimated_credits_unit_parameter": "n",
-      "revision": "2026-11-25.586.1",
+      "revision": "2026-12-23.1107.1",
       "provider_id": "openai",
       "provider_name": "OpenAI",
       "provider_short_label": "GPT",
@@ -26929,7 +26932,7 @@
         "limitations": [
           "参考图数量与体积有上限。",
           "不提供独立反向提示词。",
-          "带蒙版的局部编辑固定为不透明底，不输出透明通道。"
+          "带蒙版时模型按不透明白底重画选区；输出尺寸与第一张参考图相同时，选区外保留原图（含透明），选区内与外部透明处相连的白底还原为透明，被包住的白底仍是白色；尺寸不同时交付模型原样输出。"
         ],
         "prompt": {
           "language": "en",
@@ -27313,6 +27316,9 @@
             "template": "Edit only the masked area: {prompt}. Keep everything outside the masked area exactly unchanged."
           }
         ],
+        "mask_composite": {
+          "background_tolerance": 12
+        },
         "response": {
           "images_path": "data.*",
           "base64_field": "b64_json",

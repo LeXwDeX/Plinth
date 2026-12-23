@@ -1001,6 +1001,12 @@ func newMaskedEditor(reference, mask []byte) (*maskedEditor, *refusal) {
 // and see that the inside changed. The output keeps the reference picture's
 // dimensions.
 //
+// Where the reference is pure white (a transparent picture flattened by the
+// caller) the repaint is a drawing on that backdrop, as an opaque answer of the
+// real model is (#1107): only the middle half of the masked area is painted,
+// with a white patch enclosed in it, and the rest stays an off-white backdrop.
+// The amount it is off (at most 2 of 255) is constructed, not measured.
+//
 // An edit the gateway does not follow (faithful false) answers the spoiled
 // shape the real samples showed instead: the masked pixels come back erased
 // (alpha 0, a hole where the edit should be) and every other pixel is
@@ -1013,14 +1019,23 @@ func (e *maskedEditor) compose(variant int) *image.RGBA {
 	bounds := e.source.Bounds()
 	out := image.NewRGBA(image.Rect(0, 0, e.width, e.height))
 	draw.Draw(out, out.Bounds(), e.source, bounds.Min, draw.Src)
-	maskBounds := e.mask.Bounds()
-	for y := 0; y < e.height; y++ {
-		maskY := maskBounds.Min.Y + y*maskBounds.Dy()/e.height
-		for x := 0; x < e.width; x++ {
-			maskX := maskBounds.Min.X + x*maskBounds.Dx()/e.width
-			_, _, _, alpha := e.mask.At(maskX, maskY).RGBA()
-			if alpha>>8 >= 128 {
+	area := e.maskedArea()
+	drawing := area.Inset(min(area.Dx(), area.Dy()) / 4)
+	patch := area.Inset(min(area.Dx(), area.Dy()) * 7 / 16)
+	white := color.RGBA{R: 255, G: 255, B: 255, A: 255}
+	for y := area.Min.Y; y < area.Max.Y; y++ {
+		for x := area.Min.X; x < area.Max.X; x++ {
+			if !e.masked(x, y) {
 				continue
+			}
+			if out.RGBAAt(x, y) == white {
+				if at := image.Pt(x, y); at.In(patch) {
+					continue
+				} else if !at.In(drawing) {
+					off := uint8(255 - (x+y)%3)
+					out.SetRGBA(x, y, color.RGBA{R: off, G: off, B: off, A: 255})
+					continue
+				}
 			}
 			out.SetRGBA(x, y, color.RGBA{
 				R: uint8((x*7 + variant*41) % 256),
@@ -1033,17 +1048,34 @@ func (e *maskedEditor) compose(variant int) *image.RGBA {
 	return out
 }
 
+// masked reports whether the mask marks the pixel for editing (alpha below 128).
+func (e *maskedEditor) masked(x, y int) bool {
+	bounds := e.mask.Bounds()
+	_, _, _, alpha := e.mask.At(bounds.Min.X+x, bounds.Min.Y+y).RGBA()
+	return alpha>>8 < 128
+}
+
+// maskedArea is the bounding box of the pixels the mask marks for editing.
+func (e *maskedEditor) maskedArea() image.Rectangle {
+	var area image.Rectangle
+	for y := 0; y < e.height; y++ {
+		for x := 0; x < e.width; x++ {
+			if e.masked(x, y) {
+				area = area.Union(image.Rect(x, y, x+1, y+1))
+			}
+		}
+	}
+	return area
+}
+
 // spoiled is the edit the real gateway answered when it did not follow the
 // mask (#687): a hole in the masked area and a recoloured picture around it.
 func (e *maskedEditor) spoiled() *image.RGBA {
 	bounds := e.source.Bounds()
-	maskBounds := e.mask.Bounds()
 	out := image.NewRGBA(image.Rect(0, 0, e.width, e.height))
 	for y := 0; y < e.height; y++ {
-		maskY := maskBounds.Min.Y + y*maskBounds.Dy()/e.height
 		for x := 0; x < e.width; x++ {
-			maskX := maskBounds.Min.X + x*maskBounds.Dx()/e.width
-			if _, _, _, alpha := e.mask.At(maskX, maskY).RGBA(); alpha>>8 < 128 {
+			if e.masked(x, y) {
 				continue // erased: alpha 0
 			}
 			source := color.NRGBAModel.Convert(e.source.At(bounds.Min.X+x, bounds.Min.Y+y)).(color.NRGBA)

@@ -2138,12 +2138,12 @@
 #### `openai-images-v1/edits-mask-follow` · artifact-shape · constructed
 
 - 端点：`POST /images/edits`
-- 行为：带 mask 的编辑只在 background 显式为 opaque 或 transparent、且 prompt 含「masked area」时按蒙版编辑（只改透明像素、其余逐字节不变）；background 为 auto 或缺省、或 prompt 没有指向蒙版区域时，答真实网关出现过的失真形态：蒙版透明处被擦成 alpha 0 的空洞，其余像素整体改色（fake 取 RGB 反相）。真实网关并不确定（GPT Image 的 mask 只是引导），fake 把规则固定下来，测试检查的是请求形态。Plinth 一侧：gpt-image-2 图生图带 mask 时 background 经 forced_when 固定为 opaque，prompt 经 provider_options.prompt_wraps 包成「Edit only the masked area: …」。
+- 行为：带 mask 的编辑只在 background 显式为 opaque 或 transparent、且 prompt 含「masked area」时按蒙版编辑（只改透明像素、其余逐字节不变）；参考图纯白的像素（调用方把透明图铺白后）只在选区中部作画，中间留一块被包住的纯白，四周留与白色相差至多 2 的底色，全图不透明（#1107，偏差量为构造，没有真实样本）；background 为 auto 或缺省、或 prompt 没有指向蒙版区域时，答真实网关出现过的失真形态：蒙版透明处被擦成 alpha 0 的空洞，其余像素整体改色（fake 取 RGB 反相）。真实网关并不确定（GPT Image 的 mask 只是引导），fake 把规则固定下来，测试检查的是请求形态。Plinth 一侧：gpt-image-2 图生图带 mask 时 background 经 forced_when 固定为 opaque，prompt 经 provider_options.prompt_wraps 包成「Edit only the masked area: …」。
 - 依据：#687 真实探针观察（2026-11-27，gpt-image-2.6-sunburst，quality=low，1024x1024 合成图，约 60 次，样本保存在工作树外、未入库）（铺白 + opaque + 指向 masked area 的提示词 12/12 按蒙版编辑；background=auto 0/12；不指向 masked area 的短提示词 0–1/3；带 alpha + transparent + 英文明确提示词约 3/4）
 - 依据：https://developers.openai.com/api/docs/guides/image-generation（Edit images（GPT Image 的 mask 是 prompt 驱动的引导，可能不严格遵循形状））
 - 核对日期：2026-11-27
 - 没有真实样本的原因：探针样本未作为 wirefixture 候选入库（只留在工作树外的私有目录），所以不能标 real；transparent 路径在真实网关上成败参半，fake 一律按蒙版编辑，属于构造；失真的具体像素（空洞内 RGB、改色方式）是近似，不是逐像素复现。
-- 备注：来源 #687；失真形态是否需要更贴近真实像素，随结果后处理（#687 第二步）再定。
+- 备注：来源 #687；结果后处理已在 #1107 做（按蒙版合成回原图）；真实白底偏差与失真像素仍待真实样本核对。
 
 #### `openai-images-v1/edits-json-body` · request-validation · constructed
 
