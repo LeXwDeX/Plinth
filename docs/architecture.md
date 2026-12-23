@@ -238,6 +238,7 @@ Task，不参与提交准入。数据流：`generation_tasks` → `sqlite.Reposi
 - **并行度**：`max_inflight_plans` 的默认值由 1 改为 2（Catalog revision `2026-11-24.510.1`）。本地 glTF 转换的 Offering 仍声明 `max_concurrent: 1`，两个本地计划同时在途时第二个在适配器内等槽，最多多占一个协调器 worker；免费本地路线与付费 Meshy 路线可以并行。
 - **单条失败不挡队**：某条记录这一轮报错时，对账器把它按扫描间隔推后并继续处理其后的记录，扫描结束返回第一个错误供 App 记日志；此前直接返回，失败记录每拍都排在最前，后面的记录看不到。
 - **成功后观察不空转**：`generation.observePostSuccess` 在「当前 Attempt 没有上游作业」或「适配器未注册」时不调上游、不写事件，把 `next_action_at` 推后 `max(post_success.interval_seconds, 成功以来已过时长)`（约每次翻倍的退避），封顶于成功后观察 deadline，保证本地 finalizer 按时收尾；此前只释放租约，任务一直到期，协调器每拍领取并重写一次直到 deadline。
+- **花费按单位记账与封顶（#1081）**：迁移 0122 为 `model_delivery_auto_completions` 增列 `paid_native_json`，按供应商单位各记已花金额；单次与每任务上限也按单位声明，不同单位不相加、不换算，报价未知时不自动付费。升级前的旧积分金额与付费次数原样保留，继续约束升级后的同一任务。资产清单读取另带按单位的预计花费，只作提示。细则见 `docs/architecture/07-generation-processing.md`「#1081」。
 - **验证范围**：`internal/modeldelivery/auto_completion_slot_wait_510_test.go`、`internal/providers/upstreampool/pool_vanished_waiter_510_test.go`、`internal/generation/post_success_idle_510_test.go`（「无上游作业」路径与「适配器未注册」共用同一实现，只测了后者），全部用 fake 时钟。未做批量或多用户的端到端验收。
 
 ### Tripo P2 低模的官方价与启用（#192）

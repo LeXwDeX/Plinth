@@ -50,7 +50,8 @@ NEVER_GRANDFATHERED = ("AGENTS.md",)
 GRANDFATHERED = {
     "internal/AGENTS.md": (10240, 724, 1),
     # +584 bytes: the module and data flow of the provider status table (#1263).
-    "docs/architecture.md": (159707, 1518, 27),
+    # +505 bytes: per-unit spending of the automatic completion, a pointer to 07 (#1081).
+    "docs/architecture.md": (160212, 1518, 27),
     # +460 bytes: the provider status table in the balance popover, a new product rule (#1263).
     # +582 bytes: the plan refusal of #1194, a failure class of its own with a way on for the person.
     # +101 bytes: which failures do not make a provider abnormal, a product rule (#1289).
