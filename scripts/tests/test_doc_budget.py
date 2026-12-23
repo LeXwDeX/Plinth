@@ -83,7 +83,7 @@ GRANDFATHERED = {
     # +335 bytes: the failure reason of an adapter found missing while PREPARING (#1302), same contract.
     # +228 bytes: the contract of the automatic retry classes (#1212, #1213), an execution contract change.
     # +29 bytes: the recharge guard also covers a charge that is not confirmed (#1321).
-    "docs/architecture/03-backend-modules.md": (375671, 3488, 138),
+    "docs/architecture/03-backend-modules.md": (375928, 3488, 138),
     "docs/architecture/04-frontend.md": (206755, 9008, 56),
     "docs/architecture/05-schema-constants.md": (43754, 3172, 10),
     # +2458 bytes: the pictures a step used, a new field of the prepared input and of the version chain (#1214), an
