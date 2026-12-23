@@ -7,7 +7,20 @@ import (
 	"github.com/LeXwDeX/Plinth/internal/generation"
 )
 
-var _ generation.UpstreamJobFactsReader = (*Repository)(nil)
+var (
+	_ generation.UpstreamJobFactsReader   = (*Repository)(nil)
+	_ generation.UpstreamAcceptanceReader = (*Repository)(nil)
+)
+
+// TaskUpstreamAccepted reports whether any Attempt of the Task records an
+// upstream job, or a private sub-job dispatched before it (PREPARING).
+func (r *Repository) TaskUpstreamAccepted(ctx context.Context, id generation.TaskID) (bool, error) {
+	var accepted bool
+	err := r.db.QueryRowContext(ctx, `SELECT EXISTS (SELECT 1 FROM generation_attempts
+		WHERE task_id = ? AND (upstream_job_id IS NOT NULL OR last_observation_phase = ?))`,
+		id, generation.UpstreamPreparing).Scan(&accepted)
+	return accepted, err
+}
 
 // UpstreamJobFacts reads, for owner's listed Tasks, the facts the upstream
 // job age rule needs (#326), from records the kernel already keeps:

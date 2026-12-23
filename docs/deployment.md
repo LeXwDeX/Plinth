@@ -587,6 +587,15 @@ python3 scripts/release-env.py smoke <环境> -- bash scripts/smoke/smoke-l1-age
 
 **升级说明：Meshy 套餐不足的失败说明（#1194）。** 没有数据库迁移。自定义 `CATALOG_FILE` 不改照常启动，402 仍全部显示余额不足；要区分时照抄默认 Catalog：Meshy 连接 `upstream_code_map.plan_upgrade_required`（含 `before_status_ranges`）与文案 `failure.plan_upgrade_required`、`generation_failed_by_class.plan_upgrade_required`（中英文）。回滚到旧镜像时换回升级前的自定义 Catalog（旧镜像不认识该字段与失败类）。
 
+**升级说明：供应商状态表（#1263、#1289）。** 没有数据库迁移。`application.provider_status` 与路由 `application.runtime.http.routes.provider_status` 都可选，但必须成对：
+
+- 自定义 `CATALOG_FILE` 两处都不写时照常启动，没有状态表；只写一处拒绝启动。
+- 要启用时照抄默认 Catalog 的这两处，以及 `ui.workspace.provider_status.*` 的全部文案（中文与各 bundle）。缺任何一条中文文案都拒绝启动，错误信息写明键名；只补了一半的文档要在升级前补齐。
+- `user_failure_classes` 可选：列出的失败类计入失败率，但不用来判断「异常」；不写时全部失败都参与判断。
+- 回滚到旧镜像时换回升级前的自定义 Catalog：v1.9.16 及更早不认识整段，v1.9.17 不认识 `user_failure_classes`，留着都会拒绝启动。
+
+**回滚说明：保留数据时新失败说明在旧镜像上的表现（#1194、#1196）。** 已保存的失败记录不影响旧镜像启动。v1.9.16 及更早没有 `plan_upgrade_required` 与 `failure.reason.adapter_unavailable_after_submit` 的文案：前一类任务仍显示失败，但没有套餐不足的具体说明；后一类只显示通用的内部失败说明，不提示可能已产生费用，要核对费用时看上游账单。再次升级后恢复原说明。
+
 ## 7. 冒烟失败后的手工回滚
 
 自动回滚只覆盖发布脚本内的失败。冒烟失败且已有前一版本时（首次 bootstrap 版本没有前一版本，只能停止服务并保留现场）：

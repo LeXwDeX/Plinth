@@ -1,7 +1,7 @@
 {
   "version": 1,
   "application": {
-    "revision": "2026-12-22.1194.1",
+    "revision": "2026-12-23.1289.1",
     "terminology": {
       "user_facing": [
         {
@@ -4880,7 +4880,7 @@
         "ui.workspace.provider_status.state.abnormal": "异常",
         "ui.workspace.provider_status.state.unavailable": "不可用",
         "ui.workspace.provider_status.no_rate": "—",
-        "ui.workspace.provider_status.note": "全平台任务合计。失败率：最近 {minutes} 分钟内结束的任务里最终失败的比例，自动重试和已取消的不算。",
+        "ui.workspace.provider_status.note": "全平台任务合计。失败率：最近 {minutes} 分钟内结束的任务里最终失败的比例，自动重试和已取消的不算。内容被拒、输入无效或过期的失败计入失败率，但不用来判断「异常」。",
         "ui.workspace.provider_status.loading": "正在读取供应商状态…",
         "ui.workspace.provider_status.failed": "供应商状态读取失败，请稍后再看。",
         "ui.workspace.provider_status.stale": "供应商状态刷新失败，下面是上次读到的数据。",
@@ -6356,6 +6356,7 @@
       "window_seconds": 600,
       "minimum_samples": 5,
       "failure_rate_percent": 30,
+      "user_failure_classes": ["invalid_input", "content_rejected", "source_expired"],
       "cache_seconds": 5,
       "read_timeout_seconds": 5,
       "refresh_milliseconds": 60000,
@@ -20136,7 +20137,7 @@
             "ui.workspace.provider_status.state.abnormal": "Problem",
             "ui.workspace.provider_status.state.unavailable": "Unavailable",
             "ui.workspace.provider_status.no_rate": "—",
-            "ui.workspace.provider_status.note": "Totals for all users. Failed: the share of tasks finished in the last {minutes} min that failed in the end. Automatic retries and canceled tasks are not counted.",
+            "ui.workspace.provider_status.note": "Totals for all users. Failed: the share of tasks finished in the last {minutes} min that failed in the end. Automatic retries and canceled tasks are not counted. Failures caused by refused, invalid or expired input count here but do not make a provider show as Problem.",
             "ui.workspace.provider_status.loading": "Loading provider status…",
             "ui.workspace.provider_status.failed": "Provider status could not be loaded. Try again later.",
             "ui.workspace.provider_status.stale": "Provider status could not be refreshed. These are the last known numbers.",
@@ -23874,7 +23875,6 @@
             "设为 0 时使用默认尺寸。": "0 uses the default size.",
             "设为 0 时使用默认曲线参数。": "0 uses the default curve parameter.",
             "设为 0 时使用默认浮雕缩放。": "0 uses the default relief scale.",
-            "固定的纹理随机种子可复现相同纹理结果（需与模型随机种子配合）": "A fixed texture seed reproduces the same texture (used together with the model seed).",
             "曲线参数": "Curve parameter",
             "最多打印颜色数": "Max print colors",
             "最长边（米，最小 0.001）": "Longest edge (m, min 0.001)",
@@ -24014,7 +24014,6 @@
             "游泳待机 (Swim_Idle)": "Swim idle",
             "源任务": "Source task",
             "同一 Meshy 连接上本人成功且仍在保留期内的任务：直接按任务 ID 引用，不上传模型文件。": "Your own successful task on the same Meshy connection that is still within its retention period: referenced directly by task ID, with no model file uploaded.",
-            "源模型": "Source model",
             "源模型 URL": "Source model URL",
             "源模型任务": "Source model task",
             "源模型（静态 GLB）": "Source model (static GLB)",
