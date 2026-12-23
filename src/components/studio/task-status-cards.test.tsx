@@ -62,6 +62,17 @@ describe('TaskStatusCards', () => {
     expect(html).toContain('>上游排队中<');
   });
 
+  it('says that the system retried a running step by itself, and nothing when it did not (#1309)', () => {
+    const detail = formatSchemaText(schema.content.messages['task.retry_notice'], { attempt: 2, reason: schema.content.messages['failure.upstream_unavailable'] });
+    state.tracked = [running({ progress: 20, retryNotice: { attempt: 2, detail } })];
+    const html = renderToStaticMarkup(<TaskStatusCards part="running" />);
+    expect(html).toContain('data-testid="chat-task-retry-notice"');
+    expect(html).toContain(detail);
+    expect(html).toContain('data-testid="chat-task-percent"');
+    state.tracked = [running({ progress: 20 })];
+    expect(renderToStaticMarkup(<TaskStatusCards part="running" />)).not.toContain('chat-task-retry-notice');
+  });
+
   it('shows no queue line once the upstream runs the task', () => {
     state.tracked = [running({ progress: 20 })];
     const html = renderToStaticMarkup(<TaskStatusCards part="running" />);

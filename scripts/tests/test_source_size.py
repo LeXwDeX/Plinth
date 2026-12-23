@@ -54,7 +54,7 @@ OVERSIZE = {
     # +1: the route of #1300 in the existing route type.
     "src/lib/product-schema.ts": 2851,
     "internal/adapters/sqlite/chat_repository.go": 2683,
-    "internal/chat/generationtool/executor.go": 2504,
+    "internal/chat/generationtool/executor.go": 2507,
 }
 
 AGENTS = "internal/AGENTS.md"

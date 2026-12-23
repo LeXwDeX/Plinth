@@ -477,6 +477,33 @@ Provider 对创建请求明确返回限流（`Class == rate_limited`、可重试
 - **验证范围。** 投影的正反例（有效、缺 `detail`、形状错误）有单元测试，`result-detail` 有渲染测试；任务中心与状态卡的显示条件没有单独的组件测试，也没有做浏览器实测。后端 429 排队到成功的端到端路径另见 `internal/app/rate_limit_queue_e2e_test.go`（#58，假上游）。
 
 
+### 系统自动重试的次数与提示（#1215、#1309）
+
+`systemRetry`（`internal/generation/system_retry.go`）判断一次失败是否由系统在同一个 Task 里新建 Attempt。两份次数互不占用：
+
+- **按类别（`Offering.Retry`）**：`Failure.Retryable` 为真且类别与次数允许，用于没有受理或官方写明退款的失败。
+- **已受理作业失败（`Offering.FailedJobRetry`，#1215）**：上游受理后以失败结束，Adapter 报告 `Failure.JobResendable`（只在进程内，不落库）。
+  `Retryable` 仍为假，因为计费没有证实；次数用完后按原规则交回用户一步重试。
+
+声明在连接的 `error_mapping.failed_task_retry`（目前只有 Tripo）：
+
+- `statuses` 是算数的失败状态词，`max_retries` 是公开任务的重提次数，`private_max_retries` 是格式转换子作业的重提次数，另有共用的退避秒数。
+- 哪些码可重提由同一连接的 `task_error_code_map` 决定。声明了 `failed_task_retry` 就必须有可重试的码，Catalog 加载时校验；次数为 0 到 5。没有声明时按旧行为：公开任务 0 次，转换子作业 5 次（`ErrorMapping.TaskRetry`）。
+- 公开任务部分冻结进 Offering 快照（`failed_job_retry`）。没有这个字段的旧任务和次数为 0 时不自动重提。原生处理检查点的 Offering 摘要不含它，这个字段因此不影响旧镜像读回进行中的任务。
+- Tripo Adapter 另外要求任务没有自报正的 `credits_consumed`，并且还没有派发过格式转换子作业（否则会重付子作业）。
+
+不变量：
+
+- 重试标记 `Failure.system_retry`（`attempt` 或 `failed_job`）与 Attempt 失败、任务回到 `QUEUED` 在同一个事务里写入。已用次数由这些标记数出来，不加列，进程重启后不会多重试一次。
+- 执行授权、费用上限与预算预留都按 Task 记，新 Attempt 不产生新批准，也不重复预留。
+- 每个 Attempt 有自己的 `submission_key` 与上游任务 ID，留在 `generation_attempts`；重试时写一条带上游任务 ID 与错误码的警告日志，供对账。
+
+公开面（#1309）：
+
+- 任务详情与列表带 `retry_notice {attempt, detail}`，由仓储从同一标记派生（`Task.SystemRetry`），限流排队不算一次尝试。任务结束后仍保留。
+- `detail` 是按请求语言解析好的整句，取 Schema `task.retry_notice`；原因取 `task.retry_reason.<失败类>`，没有时取该类的公开失败文案。内部原因、上游错误码与原文不进投影。
+- 生成结果详情在任何状态都显示这一句，任务中心与对话里的任务状态卡只在任务未结束时显示。前端不自己拼文案，也不把它算作排队。
+
 ### 上游排队提示（#131）
 
 上游已受理作业、但作业还在上游自己的队列里等待开始时，Plinth 侧的 Attempt 停在 `ACCEPTED`、进度为 0，用户看不到任何说明。dev-test 实测过一次：Meshy 文生 3D 任务在上游 `PENDING` 排队超过 35 分钟（`preceding_tasks` 为 1313、`started_at` 为 0），期间没有任何排队提示。这与上一节的限流排队不同：上游已经受理作业，生命周期、重试与计费规则都不变，只多一份只读的排队信息，经内核、持久化和公开任务响应带到界面与 Agent：
@@ -570,14 +597,14 @@ Agent 的生成工具返回 `AwaitTask` 后，该轮挂起，直到任务结束�
 
 **「系统可自动重试」与「用户可一步重试」分开（#758）。** 以前 `Failure.Retryable` 一个字段同时表示「协调器可在同一 Task 里排新 Attempt」和「用户可点重试」，供应商出错、但系统不自动重提的失败（Tripo 任务受理后以 `failed`/`1001` 结束，`upstream_unavailable`、`retryable=false`）两头都被挡，用户只能从头再来。现在：
 
-- `Failure.Retryable` 不变，仍只是内核对系统自动重试的判断，协调器与 Offering 的 `retry` 声明照旧；任务级失败的系统自动重试没有放开（#758 第 3 块，等计费证据）。
+- `Failure.Retryable` 不变，仍只是内核对系统自动重试的判断，协调器与 Offering 的 `retry` 声明照旧；Tripo 任务级失败的自动重提另有自己的次数（#1215，见「系统自动重试的次数与提示」）。
 - `generation.VendorFailure(failure)`：不是 `ambiguous`，且类别是供应商侧的 `rate_limited`、`upstream_unavailable`、`upstream_queue_timeout`、`timed_out`、`transport`（与 `ClassifyFailure` 的 `upstream_capacity` 同一组，去掉 `submission_unknown`）。`generation.UserRetryable(failure)` = 不是 `ambiguous`，且 `Retryable || VendorFailure`。两者都是通用规则，写在 `internal/generation/failure_category.go`，不是 Provider 分支。
 - `taskretry.Service.Retry` 按 `UserRetryable` 放行；准备、授权（`ApplyPolicy`，自动、审批、严格各按会话方式）、提交与幂等键都不变，所以一步重试仍是一个新的付费步骤，不绕过批准。余额不足、鉴权、权限、内容审核、输入或参数无效、`ambiguous` 仍返回 `task_not_retryable`。
 - 公开投影：`publicFailure` 新增 `user_retryable`（`omitempty`，只在为真时出现）；`retryable` 语义不变。事件白名单（`application.runtime.task_events.public_projection`）没有加这个字段，任务详情与列表是它的来源。前端 `canRetryTask` 读 `userRetryable || retryable`（再排除 `ambiguous` 与余额不足），`retryMayChargeAgain`（`user_retryable` 为真且 `retryable` 为假）在对话任务卡与任务中心的重试按钮上方显示 Schema 文案 `ui.workspace.tasks.retry_vendor_note`（说明这是供应商出错、不是输入问题，重试会重新提交、可能再次计费）。
 - Agent 面：`generationtool.VendorFailureMessage` 对 `credits_metered` 的 Offering 上、系统不自动重提（`retryable=false`）的供应商出错取 Schema `chat.presentation.messages.generation_failed_vendor_metered`（可重试的 429、声明的 5xx 表示上游没有受理，保持原分类 `retry_later`）；`TaskFailureReport` 因此给出 `retryable: false`、`user_decision_required: true`、`next_action: ask_user`，Agent 转告「这是供应商出错」，不自行重提付费步骤，用户说重试后再按批准方式发起（AC-4）。不计费的 Offering 不受影响，Agent 可按原分类重试。重复计费防护（`UnstoredChargedTasks`，只读 `generation_failed_metered_by_class`）没有扩大。
 - 文案：`failure.upstream_unavailable` 改为明确「供应商出错，不是你的输入问题」，与 `failure.invalid_input`（任务输入无效）区分；中英文都在 Catalog。
 - 错误码依据：逐 Provider 的错误码、计费与重发说明见 `docs/provider-error-codes.md`（每行标 `real`/`constructed`/`gap`）；fake 的 Tripo task-failed 场景让文生模型以 `failed`/`1001`「Internal processing error」结束（登记表 `tripo-v3/text-to-model-failed-1001`，`constructed`）。
-- 验证：`internal/generation/user_retryable_758_test.go`、`vendor_failure_no_resend_758_test.go`（真实 Tripo Adapter 对 fake：Task 失败、上游创建计数为 1、`UserRetryable` 为真，AC-3）、`internal/taskretry/retry_test.go`、`internal/transport/httpapi/task_retry_test.go`（`user_retryable` 投影、默认审批方式下 202 `awaiting_decision`、不泄露上游原文，AC-2 的服务端部分）、`internal/chat/generationtool/result_vendor_758_test.go`（AC-4 的工具结果部分）、`src/lib/workspace/task-retry.test.ts`。未做：真实对话模型是否按新文案转告（live-chat 采样）、Hyper3D 子作业 `Failed`（归 `rejected`，不给一步重试）与 Jimeng `InvalidEndpoint.ClosedEndpoint`（#750）的归类。
+- 验证：`internal/generation/user_retryable_758_test.go`、`vendor_failure_no_resend_758_test.go`（真实 Tripo Adapter 对 fake，重提次数为 0：Task 失败、上游创建计数为 1、`UserRetryable` 为真，AC-3）、`internal/taskretry/retry_test.go`、`internal/transport/httpapi/task_retry_test.go`（`user_retryable` 投影、默认审批方式下 202 `awaiting_decision`、不泄露上游原文，AC-2 的服务端部分）、`internal/chat/generationtool/result_vendor_758_test.go`（AC-4 的工具结果部分）、`src/lib/workspace/task-retry.test.ts`。未做：真实对话模型是否按新文案转告（live-chat 采样）、Hyper3D 子作业 `Failed`（归 `rejected`，不给一步重试）与 Jimeng `InvalidEndpoint.ClosedEndpoint`（#750）的归类。
 
 额外积分同意（#626）：重试与重抽在 `PrepareInput` 前按 Offering 的当前声明（`Kernel` 能查 Offering 时）用 `schema.Offering.WithExtraConsent` 把 `consent_parameter` 设为 `true`，与 Agent、MCP 的 `ConsentInput` 同一口径——随后准备的 ExecutionGrant（人工批准卡或会话批准方式）就是这次同意，超上限仍被拒绝（`TestRetryConsentCannotExceedTheExtraCreditLimit`、`TestRerollConsentCannotExceedTheExtraCreditLimit`；历史 Meshy 任务重抽在手动模式仍停在批准卡：`TestRerollOfAHistoricalMeshyTaskConsentsAndStillWaitsForTheCard`）。原因：#626 前冻结的 Meshy 7.1 文生/图生、t2.5 图生输入没有同意参数，Offering 改按原生计价后重试会被“请先明确同意”拦住，且重试入口没有可同意的控件。直接任务 API 的 prepare 不在此列，仍由调用方自己写同意参数（见上文 #329）。
 
@@ -602,7 +629,7 @@ Agent 的生成工具返回 `AwaitTask` 后，该轮挂起，直到任务结束�
 
 `schema.FailureInsufficientBalance`（`insufficient_balance`）是封闭失败分类里的独立一项，不是 `rejected` 的子情形。分类仍由 Schema 的连接 `error_mapping` 声明（OpenAI 兼容 `insufficient_quota`（OpenAI 与 Gemini 图片连接）、Gemini `payment_required` 与 402、方舟 `AccountOverdueError`、Meshy 402、Tripo 2010、Rodin `API_INSUFFICIENT_FUNDS`，以及图片连接的英文消息匹配）；Key 或用量额度用尽（Gemini `quota_exceeded`、方舟 `QuotaExceeded`、`SetLimitExceeded`，以及 OpenAI 图片连接上 LLMs 网关的调用方配额用尽 `quota_exceeded`（#120））声明为 `credential_quota`，不再读成可重试的限流（#139），代码里没有 Provider 分支；`httpjson.matchErrorMapping` 经 `matchExhaustionEvidence` 对“声明为 `insufficient_balance` 或 `credential_quota` 的错误码/消息”先于 HTTP 状态区间匹配（#120 起包含 `credential_quota`，连接声明的 `429 → rate_limited` 区间也盖不住它），其余顺序不变；这两类不可重试，内核的限流排队（`rateLimitQueueDelay`）只接受可重试的 `rate_limited`，所以额度耗尽的创建在第一次拒绝时就结束任务，普通 429 照旧排队（`app/quota_exhausted_e2e_test.go`）。公开面：`publicFailure` 以 `failure.insufficient_balance`（`content.messages`，在必需文案清单里）作为 detail，`class` 为 `insufficient_balance`、`retryable=false`；任务托盘因此不出现“重试”。Agent 面：`chat.presentation.messages.generation_failed_by_class` 按失败分类覆盖通用 `generation_failed`（键必须是合法失败分类，校验在 `chat_validation.go`），`generationtool.Executor.failureMessage` 在任务失败时选用，上游原文始终不进入工具结果。系统提示词（`chat.agent.system_prompt`）新增一条：供应商任务失败时如实说明并建议换当前可用的模型，不得擅自换模型重新提交付费步骤。证据与各家码见 `docs/provider-error-evidence.md`。
 
-Tripo 任务级失败（#142）：适配器读取 `failed`/`banned`/`expired` 任务对象的 `error_code` 与 `error_message`，分类走同一连接的 `error_mapping.upstream_code_map`（与非 2xx 信封的 `code` 同一张表；状态词规则自带 `class` 时以它为准，`retryable` 只取状态词规则），消息经 `generation.UpstreamExcerpt` 去敏后只进内部取证字段，公开文案不变。`status_mapping.upstream_status` 的规则新增可选 `max_consecutive`（Catalog 加载校验：只用于带 `class` 的 `accepted`/`running` 相位）：Tripo 的 `unknown`（官方 SDK 视为非终态）声明为 `running` + `max_consecutive: 20`，连续超限后适配器以声明的 `class` 结束尝试，已知状态词重置计数；计数在适配器进程内按远端任务保存，重启后重新计数，属于有界而非持久的保护。转换子作业（`conversionChildPhase`）对未声明状态词本来就按运行中处理，不受该上限约束，这一点未改。
+Tripo 任务级失败（#142；分类表自 #487 起为 `task_error_code_map`，自动重提见 #1215）：适配器读取 `failed`/`banned`/`expired` 任务对象的 `error_code` 与 `error_message`，分类走同一连接的 `error_mapping.upstream_code_map`（与非 2xx 信封的 `code` 同一张表；状态词规则自带 `class` 时以它为准，`retryable` 只取状态词规则），消息经 `generation.UpstreamExcerpt` 去敏后只进内部取证字段，公开文案不变。`status_mapping.upstream_status` 的规则新增可选 `max_consecutive`（Catalog 加载校验：只用于带 `class` 的 `accepted`/`running` 相位）：Tripo 的 `unknown`（官方 SDK 视为非终态）声明为 `running` + `max_consecutive: 20`，连续超限后适配器以声明的 `class` 结束尝试，已知状态词重置计数；计数在适配器进程内按远端任务保存，重启后重新计数，属于有界而非持久的保护。转换子作业（`conversionChildPhase`）对未声明状态词本来就按运行中处理，不受该上限约束，这一点未改。
 
 `content_rejected`（#35）区分“上游内容安全审核拦截了输入”与普通的 `invalid_input`：formal-test 上 gpt-image-2 图生图经 Azure 返回 400 `moderation_blocked`（`safety_violations=[sexual]`），须区分于普通的“任务输入无效”。三个同步图片连接在 Schema `upstream_code_map` 声明：`openai-images` 的 `moderation_blocked`、`content_policy_violation`；`gemini-images` 的 `safety`、`prohibited_content`、`spii`、`blocklist`、`image_safety`、`image_prohibited_content`、`content_blocked`、`content_policy_violation`（`recitation`、`language`、`image_recitation`、`image_other` 按官方语义改为 `content_rejected`：官方把四者与 safety/image_safety 并列为 generation blocked，处理建议统一为“改输入后重试”，#487）；`jimeng-images` 的 Ark `InputTextSensitiveContentDetected`、`InputImageSensitiveContentDetected`、`OutputTextSensitiveContentDetected`、`OutputImageSensitiveContentDetected`、`SensitiveContentDetected`。分类不重试，文案 `failure.content_rejected` 与 `generation_failed_by_class.content_rejected` 在 Schema。理由由 `generation.ContentRejectedReasons` 从已去敏的 `UpstreamExcerpt` 读出（同一 `internal/moderation` 解析，没有类别时用 `UpstreamCode`），不新增落库字段：公开任务投影 `failure.detail` 与 Agent 工具结果都在分类文案后附 Schema `content_rejected_reasons`（例如“（理由：色情（涉黄））”），前端照常显示 `detail`，取证字段的其余内容仍不出面。工具结果作为 tool 消息回到 Agent，同一回复内可在 `max_tool_calls_per_reply` 预算内改写提示词或换输入后再调用（`generation_failed_by_class.content_rejected` 要求它这样做并如实告诉用户，按会话批准策略走批准）；`TestOrchestratorLetsTheAgentAdjustAfterAModeratedGeneration` 锁住这条链。Meshy、Tripo、Hyper3D 的审核码未核实，保持原分类。fake 上游的 `task-failed` 场景即三家的审核拒绝，期望随之改为 `content_rejected`。
 

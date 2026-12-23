@@ -351,10 +351,10 @@ const (
 	maximumConversionRateLimitWait    = 5 * time.Minute
 )
 
-// maximumConversionChildRetries is how often one format's convert child is
-// resubmitted after it ended failed or cancelled. The same 1, 2, 4… second
-// backoff as a refusal applies, capped at 32 s.
-const maximumConversionChildRetries = 5
+// maximumConversionChildRetries bounds the retry count a stored checkpoint may
+// carry. How often a failed convert child is really sent again is the
+// connection's failed_task_retry.private_max_retries, which cannot exceed it.
+const maximumConversionChildRetries = schema.MaxFailedTaskRetries
 
 // 一次私有转换子作业的结局（私有检查点证据，不公开）。
 const (
@@ -439,8 +439,8 @@ func (a *Adapter) conversionConcurrency(offering generation.Offering, options pr
 	return conversionConcurrency(options)
 }
 
-// conversionRetryBackoff is the wait before the next attempt of a private
-// child: 1, 2, 4… seconds, capped at 32 s (the official rate-limits page).
+// conversionRetryBackoff is the wait before a private child refused by an
+// explicit 429 is sent again: 1, 2, 4… seconds, capped at 32 s (the official rate-limits page).
 // attempt is the 1-based number of the attempt being scheduled.
 func conversionRetryBackoff(attempt int) time.Duration {
 	if attempt < 1 {
@@ -523,17 +523,14 @@ func (a *Adapter) applyConversionChild(
 	default:
 		item.Locator = ""
 		item.RemoteID = ""
-		if !a.taskErrorCodeRetryable(errorCode) {
-			// 确定性失败：重发不会成功，直接终结该格式。
-			item.Status = conversionItemFailed
-			return item, 0
-		}
-		if item.RetryAttempts >= maximumConversionChildRetries {
+		retry := a.errorMapping.TaskRetry()
+		if !a.taskErrorCodeRetryable(errorCode) || item.RetryAttempts >= retry.PrivateMaxRetries {
+			// 确定性失败（重发不会成功）或声明的次数已用完：终结该格式。
 			item.Status = conversionItemFailed
 			return item, 0
 		}
 		item.Status = conversionItemRetryPending
-		item.RetryWaitSeconds = int(conversionRetryBackoff(item.RetryAttempts + 1).Seconds())
+		item.RetryWaitSeconds = int(retry.Backoff(item.RetryAttempts + 1).Seconds())
 		return item, time.Duration(item.RetryWaitSeconds) * time.Second
 	}
 	return item, 0

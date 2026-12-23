@@ -18,7 +18,7 @@
 
 | Provider / API | real | constructed | gap | 合计 | 最近一次真实调用 |
 |---|---|---|---|---|---|
-| `tripo/v3` | 27 | 38 | 2 | 67 | 2026-11-25 |
+| `tripo/v3` | 27 | 39 | 2 | 68 | 2026-11-25 |
 | `openai/v1` | 5 | 17 | 0 | 22 | 2026-11-25 |
 | `meshy/openapi-v1` | 25 | 30 | 1 | 56 | 2026-11-25 |
 | `meshy/openapi-v2` | 7 | 35 | 6 | 48 | 2026-11-24 |
@@ -28,7 +28,7 @@
 | `gemini/generate-content-v1beta` | 2 | 9 | 3 | 14 | 2026-12-10 |
 | `jimeng/api-v3` | 5 | 10 | 0 | 15 | 2026-12-07 |
 | `matting/api-v1` | 3 | 7 | 0 | 10 | 2026-11-23 |
-| 合计 | 90 | 183 | 22 | 295 | 2026-12-10 |
+| 合计 | 90 | 184 | 22 | 296 | 2026-12-10 |
 
 「最近一次真实调用」取该版本 `real` 条目所引样本中最新的 `captured_at_utc`；未入库的真实观测不计入。
 
@@ -389,10 +389,20 @@
 - 没有真实样本的原因：该环境没有开上游录制，失败只留下日志里的错误码与错误文本；完整的失败轮询体（progress、output、credits_consumed 等字段）没有样本
 - 备注：一次失败、一次成功，不能区分上游偶发故障与容量问题；失败没有扣费只来自余额前后读数（面板有缓存），不是 credits_consumed 的直接读数。
 
+#### `tripo-v3/task-failed-once` · error-code-and-text · constructed
+
+- 端点：`POST /generation/text-to-model`、`POST /generation/image-to-model`、`POST /generation/multiview-to-model`、`POST /generation/edit-multiview`、`GET /tasks/{task_id}`
+- 行为：task-failed-once 场景（X-Fake-Scenario 或 fake-task-failed-once 开头的密钥，对全部创建端点有效）：同一个创建请求（端点加去掉 input、inputs 后的请求体）的第一个任务以 failed、error_code 1001 结束，再次提交成功；失败轮询体与 task-failed 场景相同，不带正的 credits_consumed。「两次都失败」用 task-failed 场景。用来验证系统在同一个 Task 内自动重提一次（#1215）。
+- 依据：2026-11-25 正式测试环境 L5 Tripo 端点链 edit_mv 的服务端日志摘录（#625）（同一来源、同一视图与提示词：第一次 failed、error_code 1001，随后再发一次成功；见 tripo-v3/edit-multiview-failed）
+- 依据：https://developers.tripo3d.ai/en/docs/billing（Billing：失败与取消的任务不计费；没有按任务级 error_code 区分）
+- 核对日期：2026-11-30
+- 没有真实样本的原因：先失败后成功只在编辑多视图上观测过一次，只有日志；其他端点没有观测
+- 备注：计费状态证据不全：只有官方通则、一次有样本的未计费观测（tripo-v3/smartsegment）和一次余额读数（tripo-v3/edit-multiview-failed），没有按 1000、1001 对账，不能当作已证实。1000 没有真实观测，fake 只产生 1001。
+
 #### `tripo-v3/text-to-model-failed-1001` · error-code-and-text · constructed
 
 - 端点：`POST /generation/text-to-model`、`GET /tasks/{task_id}`
-- 行为：task-failed 场景下的文生模型任务被受理后以 failed 结束，error_code 1001、error_message 为 Internal processing error，失败轮询不带正的 credits_consumed；失败轮询体的其余字段沿用 fake 的通用失败模板（fake.go pollTemplate）。系统不自动重提这个失败（同一个 Task 只创建一个上游任务），用户可一步重试（#758）。
+- 行为：task-failed 场景下的文生模型任务被受理后以 failed 结束，error_code 1001、error_message 为 Internal processing error，失败轮询不带正的 credits_consumed；失败轮询体的其余字段沿用 fake 的通用失败模板（fake.go pollTemplate）。系统在同一个 Task 内按 Schema 声明自动重提一次（#1215）：task-failed 场景两次都失败，共两个上游任务，之后交回用户一步重试（#758）；task-failed-once 场景第二次成功，见 tripo-v3/task-failed-once。
 - 依据：2026-11-30 正式环境 v1.9.7 回归 R-704e 的服务端日志摘录（#758）（tripo/tripo-v3.1-full/text-to-3d 的任务被受理后 failed，error_code 1001、error_message Internal processing error；平台记为 upstream_unavailable、retryable false、ambiguous false）
 - 依据：https://developers.tripo3d.ai/en/docs/billing（Billing：失败与取消的任务不计费；创建时冻结的积分在失败后释放）
 - 依据：https://developers.tripo3d.ai/en/docs/task-query（Task query：error_code 是任务级的可选失败原因码，页面没有列出取值）
@@ -400,7 +410,7 @@
 - 依据：docs/provider-error-codes.md（Tripo 一节的任务级 failed / 1001 行）
 - 核对日期：2026-11-30
 - 没有真实样本的原因：正式环境没有开上游录制，只留下日志里的错误码与错误文本；完整的失败轮询体没有样本，这一次是否实际扣费也没有对账核实
-- 备注：官方 billing 页写明失败任务不计费，但没有按任务级 error_code 区分；任务级 1001 是否总是上游偶发故障仍未知，所以系统自动重试（#758 第 3 块）等计费证据，不在本条范围内。
+- 备注：官方 billing 页写明失败任务不计费，但没有按任务级 error_code 区分；任务级 1001 是否总是上游偶发故障、是否一定不扣费仍未证实。#1215 的自动重提一次以这一页的通则为依据；失败任务自报正的 credits_consumed 时不自动重提；上正式环境前须由用户在 Tripo 面板核对这类失败是否扣费。
 
 #### `tripo-v3/rig-check` · response-shape · real
 

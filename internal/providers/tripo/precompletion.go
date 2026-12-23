@@ -184,6 +184,11 @@ func (a *Adapter) observePreCompletionFormats(ctx context.Context, request gener
 	// An expired base (#836) has no files to convert: report it as it is and
 	// poll or dispatch no conversion.
 	if base.Phase != generation.UpstreamCompleted || base.ResultExpired {
+		if base.Failure != nil && len(parsePreCompletionState(request.Opaque).Conversions) > 0 {
+			// Conversions were already paid for from this base: sending the
+			// base again would pay for them twice.
+			base.Failure.JobResendable = false
+		}
 		return base, nil
 	}
 	selections, err := validatePreCompletionInput(request.Offering, request.Input)

@@ -330,11 +330,14 @@ var unavailableNoticeMessages = map[string][]string{
 	"ui.workspace.processing.source_refused_face_limit":      {"service", "limit", "faces"},
 }
 
-// queueNoticeMessages are the upstream queue notice texts (#131); the server
-// fills {ahead}, so each copy carries exactly these placeholders.
+// queueNoticeMessages are the upstream queue notice texts (#131) and the system
+// retry notice (#1309); the server fills {ahead}, {attempt} and {reason}, so
+// each copy carries exactly these placeholders.
 var queueNoticeMessages = map[string][]string{
 	"task.queue_reason.upstream_queued":       nil,
 	"task.queue_reason.upstream_queued_ahead": {"ahead"},
+	"task.retry_notice":                       {"attempt", "reason"},
+	"task.retry_reason.upstream_unavailable":  nil,
 }
 
 // taskNoticeMessages are the texts of a succeeded Task's notices (#284): the
