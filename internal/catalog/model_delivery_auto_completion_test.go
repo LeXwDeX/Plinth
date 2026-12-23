@@ -75,6 +75,7 @@ func TestShippedAutoCompletionRoutesAreAccepted(t *testing.T) {
 }
 
 func TestAutoCompletionRoutesMustBeBounded(t *testing.T) {
+	t.Parallel()
 	cases := map[string]struct {
 		mutate func(*ApplicationSchema)
 		want   string
@@ -290,6 +291,7 @@ func TestRetiredRouteMayNotCompleteAutomatically(t *testing.T) {
 // the check is not a helper a caller may forget, it runs while the Catalog
 // loads, so a document that declares one is refused as a whole.
 func TestLoaderRefusesAnAutomaticRouteOnTheManualApprovalList(t *testing.T) {
+	t.Parallel()
 	document := loadDefaultDocument(t)
 	application, ok := document["application"].(map[string]any)
 	if !ok {

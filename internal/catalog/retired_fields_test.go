@@ -105,6 +105,7 @@ func TestDefaultCatalogDeclaresNoToolCallLimit(t *testing.T) {
 // retired declarations are dropped, not read. Any other unknown key is still
 // refused by the strict decode.
 func TestCatalogWithRetiredToolCallLimitStillLoads(t *testing.T) {
+	t.Parallel()
 	source, err := os.ReadFile("default_catalog.json")
 	if err != nil {
 		t.Fatal(err)
@@ -143,6 +144,7 @@ func TestCatalogWithRetiredToolCallLimitStillLoads(t *testing.T) {
 // document still loads, in the generation tools, the agent tools and the MCP
 // presets alike.
 func TestCatalogWithRetiredConsentAndAgentBindStillLoads(t *testing.T) {
+	t.Parallel()
 	source, err := os.ReadFile("default_catalog.json")
 	if err != nil {
 		t.Fatal(err)
@@ -184,6 +186,7 @@ func TestCatalogWithRetiredConsentAndAgentBindStillLoads(t *testing.T) {
 // confirmation texts and the 转 3D confirmation dialog's words; nothing reads
 // them any more, so the document still loads.
 func TestCatalogWithRetiredWorkspaceModelConfirmationStillLoads810(t *testing.T) {
+	t.Parallel()
 	source, err := os.ReadFile("default_catalog.json")
 	if err != nil {
 		t.Fatal(err)
@@ -231,6 +234,7 @@ func TestCatalogWithRetiredWorkspaceModelConfirmationStillLoads810(t *testing.T)
 // max_attempts_per_view, so the receipt for a redraw without a limit is gone.
 // A custom CATALOG_FILE written before still declares it and still loads.
 func TestCatalogWithRetiredConsistencyRedrawStillLoads1242(t *testing.T) {
+	t.Parallel()
 	source, err := os.ReadFile("default_catalog.json")
 	if err != nil {
 		t.Fatal(err)

@@ -9,6 +9,7 @@ import (
 )
 
 func TestNativePricingCatalogConsentAndClone(t *testing.T) {
+	t.Parallel()
 	var raw map[string]any
 	if json.Unmarshal(defaultCatalog, &raw) != nil {
 		t.Fatal("fixture")

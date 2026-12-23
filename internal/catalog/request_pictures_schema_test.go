@@ -12,6 +12,7 @@ import (
 // The default Catalog sends every picture of a chat model request as JPEG at
 // a high quality, and the loader refuses a broken declaration.
 func TestRequestPicturesDeclarationIsValidated(t *testing.T) {
+	t.Parallel()
 	source, err := os.ReadFile("default_catalog.json")
 	if err != nil {
 		t.Fatal(err)

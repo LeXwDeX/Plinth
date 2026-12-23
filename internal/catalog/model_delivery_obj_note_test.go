@@ -10,6 +10,7 @@ import (
 // and it is only meaningful together with the roles and providers that say
 // which OBJ is a conversion result.
 func TestConvertedObjNoteDeclarationIsValidated(t *testing.T) {
+	t.Parallel()
 	for name, mutate := range map[string]func(*catalog.ApplicationSchema){
 		"note without path": func(a *catalog.ApplicationSchema) {
 			a.ModelDelivery.Archive.Readme.ConvertedObjNote = "no placeholder"

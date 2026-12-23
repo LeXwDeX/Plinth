@@ -37,6 +37,7 @@ func parameterReportTool(t *testing.T, chat map[string]any, name string) map[str
 }
 
 func TestDefaultCatalogDeclaresTheParametersKeyOnEveryTaskTool(t *testing.T) {
+	t.Parallel()
 	loaded, err := Load(bytes.NewReader(defaultCatalog))
 	if err != nil {
 		t.Fatal(err)
@@ -63,6 +64,7 @@ func TestDefaultCatalogDeclaresTheParametersKeyOnEveryTaskTool(t *testing.T) {
 }
 
 func TestCatalogRefusesTheParametersKeyWhereTheExecutorDoesNotWriteIt(t *testing.T) {
+	t.Parallel()
 	cases := map[string]struct {
 		mutate func(chat map[string]any)
 		want   string
@@ -94,6 +96,7 @@ func TestCatalogRefusesTheParametersKeyWhereTheExecutorDoesNotWriteIt(t *testing
 }
 
 func TestCatalogWithoutTheParametersKeyNeedsNoBound(t *testing.T) {
+	t.Parallel()
 	raw := parameterReportCatalog(t, func(chat map[string]any) {
 		for _, candidate := range chat["tools"].([]any) {
 			delete(candidate.(map[string]any)["result_fields"].(map[string]any), "parameters")
@@ -110,6 +113,7 @@ func TestCatalogWithoutTheParametersKeyNeedsNoBound(t *testing.T) {
 // sentence in three places (#407); the reporting rule is cross-domain, so the
 // system prompt is its single home.
 func TestAgentTextsTellItToReportParametersOnlyFromTheToolResult(t *testing.T) {
+	t.Parallel()
 	loaded, err := Load(bytes.NewReader(defaultCatalog))
 	if err != nil {
 		t.Fatal(err)

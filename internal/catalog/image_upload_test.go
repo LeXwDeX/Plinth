@@ -29,6 +29,7 @@ func TestImageUploadConversionOutputIsAcceptedByEveryImageToImageOffering(t *tes
 }
 
 func TestImageUploadSchemaIsValidatedAndDefensivelyCloned(t *testing.T) {
+	t.Parallel()
 	c, err := catalog.LoadDefault()
 	if err != nil {
 		t.Fatal(err)

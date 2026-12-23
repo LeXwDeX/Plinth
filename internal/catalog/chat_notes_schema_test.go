@@ -8,6 +8,7 @@ import (
 )
 
 func TestSessionNotesAndGeneratedVisionDeclarationsAreValidated(t *testing.T) {
+	t.Parallel()
 	tests := []struct {
 		name   string
 		mutate func(*catalog.ApplicationSchema)

@@ -361,6 +361,7 @@ func productionFixDocument(t *testing.T, document map[string]any, check string) 
 }
 
 func TestPlatformDeclarationsAreValidated(t *testing.T) {
+	t.Parallel()
 	const p2 = "tripo/tripo-p2/text-to-3d"
 	tests := []struct {
 		name   string

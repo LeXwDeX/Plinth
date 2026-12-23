@@ -44,6 +44,7 @@ func TestDefaultCatalogCarriesTheTaskNoticeCopyInBothLocales(t *testing.T) {
 }
 
 func TestTaskNoticeCopyKeepsItsPlaceholders(t *testing.T) {
+	t.Parallel()
 	for name, edit := range map[string]func(messages, english map[string]any){
 		"the named sentence loses {inputs}": func(messages, _ map[string]any) {
 			messages["task.notice.partial_inputs_named"] = "有图片没有处理成功。"
@@ -147,6 +148,7 @@ func TestRemoveBackgroundDeclaresTheNoticesResultKey(t *testing.T) {
 }
 
 func TestCatalogRefusesTheNoticesKeyWhereTheExecutorDoesNotWriteIt(t *testing.T) {
+	t.Parallel()
 	for name, test := range map[string]struct {
 		edit func(document map[string]any)
 		want string

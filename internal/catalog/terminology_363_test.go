@@ -107,6 +107,7 @@ func TestDefaultCatalogDeclaresUserFacingTerminology(t *testing.T) {
 }
 
 func TestTerminologyRejectsBannedUserFacingCopy(t *testing.T) {
+	t.Parallel()
 	cases := []struct {
 		name   string
 		mutate func(document map[string]any)
@@ -202,6 +203,7 @@ func TestTerminologyRejectsBannedUserFacingCopy(t *testing.T) {
 // The architecture word "offering" may stay in prompts and tool descriptions:
 // only the UI copy is part of the terminology contract.
 func TestTerminologyLeavesInternalPromptWordingAlone(t *testing.T) {
+	t.Parallel()
 	err := mutateDefaultCatalog(t, func(document map[string]any) {
 		chat := applicationDocument(document)["chat"].(map[string]any)
 		harness := chat["harness"].(map[string]any)
@@ -218,6 +220,7 @@ func TestTerminologyLeavesInternalPromptWordingAlone(t *testing.T) {
 }
 
 func TestTerminologyRejectsOfferingCopy(t *testing.T) {
+	t.Parallel()
 	cases := []struct {
 		name   string
 		mutate func(document map[string]any)
@@ -262,6 +265,7 @@ func TestTerminologyRejectsOfferingCopy(t *testing.T) {
 // Technical product names stay valid: Meshy Remesh and Rigging are names, not
 // the rejected Chinese aliases.
 func TestTerminologyAllowsTechnicalProductNames(t *testing.T) {
+	t.Parallel()
 	err := mutateDefaultCatalog(t, func(document map[string]any) {
 		applicationMessages(document)["error.legacy_remesh_invalid_extension"] = "不支持的模型格式 {extension}，Meshy Remesh 仅接受 {extensions}"
 		applicationMessages(document)["ui.remesh.title"] = "Remesh"
@@ -378,6 +382,7 @@ func capabilityDocument(t *testing.T, document map[string]any, id string) map[st
 // #363 review: every task cancellation string is user-facing, not only the
 // unsupported case.
 func TestTerminologyRejectsEveryCancellationString(t *testing.T) {
+	t.Parallel()
 	for _, field := range []string{"local_only", "requesting", "confirmed", "failed", "unsupported", "unknown"} {
 		t.Run(field, func(t *testing.T) {
 			err := mutateDefaultCatalog(t, func(document map[string]any) {
@@ -395,6 +400,7 @@ func TestTerminologyRejectsEveryCancellationString(t *testing.T) {
 // #363 review: runtime.generation_messages reaches users as failure and
 // refusal text, so it is part of the same terminology guard.
 func TestTerminologyRejectsGenerationMessageCopy(t *testing.T) {
+	t.Parallel()
 	err := mutateDefaultCatalog(t, func(document map[string]any) {
 		runtime := applicationDocument(document)["runtime"].(map[string]any)
 		messages := runtime["generation_messages"].(map[string]any)
@@ -408,6 +414,7 @@ func TestTerminologyRejectsGenerationMessageCopy(t *testing.T) {
 // #363 review: the localized copies of cancellation and generation messages
 // are user-facing too.
 func TestTerminologyRejectsLocalizedCancellationAndGenerationCopy(t *testing.T) {
+	t.Parallel()
 	for _, path := range []string{
 		"runtime.task_cancellation.requesting",
 		"runtime.generation_messages.reference_limit",

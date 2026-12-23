@@ -50,6 +50,7 @@ func loadCatalogWithOfferingMutation(
 }
 
 func TestPostSuccessDeclarationValidation(t *testing.T) {
+	t.Parallel()
 	cases := []struct {
 		name    string
 		mutate  func(map[string]any)
@@ -88,6 +89,7 @@ func TestPostSuccessDeclarationValidation(t *testing.T) {
 }
 
 func TestCostShapeHardeningRequiresConsentAndPolicy(t *testing.T) {
+	t.Parallel()
 	// extra_when 存在却删除 consent_parameter → 拒绝。
 	if err := loadCatalogWithOfferingMutation(
 		t,

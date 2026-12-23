@@ -23,6 +23,7 @@ func refineImageDocument(t *testing.T, document map[string]any) map[string]any {
 
 // A custom Catalog written before the fields existed still starts.
 func TestCatalogWithoutPerCallBackgroundLoads1315(t *testing.T) {
+	t.Parallel()
 	loaded, err := loadMutatedCatalog(t, func(document map[string]any) {
 		tool := refineImageDocument(t, document)
 		delete(tool, "panel_first_arguments")
@@ -42,6 +43,7 @@ func TestCatalogWithoutPerCallBackgroundLoads1315(t *testing.T) {
 }
 
 func TestPerCallSettingsAreValidated1315(t *testing.T) {
+	t.Parallel()
 	defaults := func(tool map[string]any) map[string]any {
 		return tool["argument_defaults"].([]any)[0].(map[string]any)
 	}
@@ -92,6 +94,7 @@ func TestPerCallSettingsAreValidated1315(t *testing.T) {
 // Every shipped model that draws real transparency and has a 2K size gives a
 // transparent picture that size; the ordinary default is untouched.
 func TestShippedTransparentDefaultsAre2K1315(t *testing.T) {
+	t.Parallel()
 	loaded, err := loadMutatedCatalog(t, func(map[string]any) {})
 	if err != nil {
 		t.Fatal(err)
@@ -127,6 +130,7 @@ func TestShippedTransparentDefaultsAre2K1315(t *testing.T) {
 // The browser reads the settings of single calls by the Offering parameter;
 // the frozen reason stays server-only.
 func TestPublicToolNamesItsCallDefaults1315(t *testing.T) {
+	t.Parallel()
 	loaded, err := loadMutatedCatalog(t, func(map[string]any) {})
 	if err != nil {
 		t.Fatal(err)

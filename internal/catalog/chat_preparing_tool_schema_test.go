@@ -40,6 +40,7 @@ func TestDefaultCatalogDeclaresPreparingToolAndNoTaskTexts(t *testing.T) {
 // The status text is required like the other chat status texts: the orchestrator shows it for
 // every tool call, so a Schema without it is refused at load.
 func TestPreparingToolStatusIsRequired(t *testing.T) {
+	t.Parallel()
 	source, err := os.ReadFile("default_catalog.json")
 	if err != nil {
 		t.Fatal(err)

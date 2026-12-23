@@ -176,6 +176,7 @@ func TestShippedTexturePurposeRequiresTilingAndPrefersLosslessOutput(t *testing.
 }
 
 func TestImage2DResolutionValidationRefusesUnprovableDeclarations(t *testing.T) {
+	t.Parallel()
 	usage := func(chat map[string]any) map[string]any { return chat["image2d_usage"].(map[string]any) }
 	profile := func(chat map[string]any, index int) map[string]any {
 		return usage(chat)["profiles"].([]any)[index].(map[string]any)
@@ -258,6 +259,7 @@ func TestImage2DResolutionValidationRefusesUnprovableDeclarations(t *testing.T) 
 // the loader refuses a Catalog that declares purposes without them or with
 // words that would leak a placeholder to the Agent.
 func TestImageUsageReviewValidationRefusesIncompleteChecks(t *testing.T) {
+	t.Parallel()
 	usage := func(chat map[string]any) map[string]any {
 		return chat["image_review"].(map[string]any)["usage"].(map[string]any)
 	}

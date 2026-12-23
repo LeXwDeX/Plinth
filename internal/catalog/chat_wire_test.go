@@ -31,6 +31,7 @@ func mutateDefaultCatalogLoad(t *testing.T, change func(document map[string]any)
 // Chat Completions, and the endpoint path the wire needs is declared by the
 // agent exactly when some profile uses it.
 func TestLoadValidatesTheWireAPIOfAModelProfile(t *testing.T) {
+	t.Parallel()
 	apply := func(profiles, path string) func(map[string]any) {
 		return func(document map[string]any) {
 			agent := document["application"].(map[string]any)["chat"].(map[string]any)["agent"].(map[string]any)
@@ -143,6 +144,7 @@ func TestWireOfAModelFollowsItsProfile(t *testing.T) {
 // The wire and the endpoint load typed, are cloned by Application(), and stay
 // out of the public Schema with the rest of the vendor profiles.
 func TestWireAPILoadsTypedAndStaysPrivate(t *testing.T) {
+	t.Parallel()
 	var loaded *Catalog
 	err := mutateDefaultCatalogLoad(t, func(document map[string]any) {
 		agent := document["application"].(map[string]any)["chat"].(map[string]any)["agent"].(map[string]any)

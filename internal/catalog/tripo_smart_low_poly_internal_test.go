@@ -102,6 +102,7 @@ func TestTripoHSeriesRefusesAGivenFaceLimitOutsideTheCombination(t *testing.T) {
 }
 
 func TestMaximumWhenAlsoWhenDeclarationValidation(t *testing.T) {
+	t.Parallel()
 	for _, test := range []struct {
 		name      string
 		condition map[string]any

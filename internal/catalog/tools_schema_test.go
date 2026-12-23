@@ -209,6 +209,7 @@ func TestRailToolsCloneIsIndependent(t *testing.T) {
 }
 
 func TestRailToolsRejectInvalidDeclarations(t *testing.T) {
+	t.Parallel()
 	taskCatalog, err := LoadDefault()
 	if err != nil {
 		t.Fatal(err)
@@ -293,6 +294,7 @@ func TestRailToolIDsAreUniquePerRail(t *testing.T) {
 }
 
 func TestRailToolShortcutMayNameAnyStringKeyboardSettingWithAnyModifiers(t *testing.T) {
+	t.Parallel()
 	taskCatalog, err := LoadDefault()
 	if err != nil {
 		t.Fatal(err)

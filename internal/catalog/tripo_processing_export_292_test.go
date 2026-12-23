@@ -340,6 +340,7 @@ func TestTripoProcessingExportsDeclareTheOutputsThePurposeSizes(t *testing.T) {
 // does not load: the purpose would otherwise judge a deliverable by a value that
 // is not its size.
 func TestSizedOutputDeclarationFailsClosed(t *testing.T) {
+	t.Parallel()
 	cases := map[string]string{
 		"unknown parameter":        "no_such_parameter",
 		"select without semantic":  "rig_type",
@@ -380,6 +381,7 @@ func TestSizedOutputDeclarationFailsClosed(t *testing.T) {
 // The sentences the usage check says about a sized deliverable name exactly
 // their own placeholders.
 func TestExportTextureSentencesNameTheirPlaceholders(t *testing.T) {
+	t.Parallel()
 	c, err := LoadDefault()
 	if err != nil {
 		t.Fatal(err)

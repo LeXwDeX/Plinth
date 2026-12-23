@@ -12,6 +12,7 @@ import (
 // so an earlier custom Catalog still loads, and one without its placeholders is
 // refused.
 func TestTheCauseOfAChargedFailureNeverSaysTheStepWasNotRun(t *testing.T) {
+	t.Parallel()
 	application := applicationOf(t, defaultCatalogDocument(t))
 	english := application["localization"].(map[string]any)["bundles"].(map[string]any)["en"].(map[string]any)
 	for name, messages := range map[string]map[string]any{

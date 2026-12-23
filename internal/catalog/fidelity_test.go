@@ -7,6 +7,7 @@ import (
 )
 
 func TestCatalogValidatesFidelityCheckerContract(t *testing.T) {
+	t.Parallel()
 	for _, tc := range []struct {
 		level, media string
 		valid        bool
@@ -38,6 +39,7 @@ func TestCatalogValidatesFidelityCheckerContract(t *testing.T) {
 }
 
 func TestCatalogFBXFidelityRequiresClosedBinaryProfile(t *testing.T) {
+	t.Parallel()
 	for _, tc := range []struct {
 		variant, media, profile string
 		valid                   bool

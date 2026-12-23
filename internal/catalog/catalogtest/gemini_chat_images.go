@@ -100,12 +100,9 @@ func GeminiChatImagesCatalogBytes(tb testing.TB) []byte {
 	return encoded
 }
 
-// LoadDefaultWithGeminiChatImages loads GeminiChatImagesDocument.
+// LoadDefaultWithGeminiChatImages returns the Catalog of
+// GeminiChatImagesDocument, shared between callers.
 func LoadDefaultWithGeminiChatImages(tb testing.TB) *catalog.Catalog {
 	tb.Helper()
-	loaded, err := catalog.Load(bytes.NewReader(GeminiChatImagesCatalogBytes(tb)))
-	if err != nil {
-		tb.Fatal(err)
-	}
-	return loaded
+	return loadShared(tb, "gemini chat images", func() []byte { return GeminiChatImagesCatalogBytes(tb) })
 }

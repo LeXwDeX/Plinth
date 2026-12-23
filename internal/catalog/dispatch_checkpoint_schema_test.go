@@ -26,6 +26,7 @@ func TestDispatchCheckpointMaxBytesDeclaredWithDefault(t *testing.T) {
 }
 
 func TestDispatchCheckpointMaxBytesValidation(t *testing.T) {
+	t.Parallel()
 	t.Run("负值拒绝", func(t *testing.T) {
 		document := defaultCatalogDocument(t)
 		runtime := applicationRuntimeOf(t, document)

@@ -79,6 +79,7 @@ func TestEnglishBundleHasNoChineseText(t *testing.T) {
 }
 
 func TestLocalizationRejectsMissingAndExtraMessageKeys(t *testing.T) {
+	t.Parallel()
 	application := cloneLocalization(t, defaultApplicationForLocalization(t))
 	english := application.Localization.Bundles["en"]
 	delete(english.Messages, "ui.header.logout")
@@ -113,6 +114,7 @@ func TestLocalizationRejectsPlaceholderDrift(t *testing.T) {
 }
 
 func TestLocalizationFieldsResolveToStringLeaves(t *testing.T) {
+	t.Parallel()
 	for name, path := range map[string]string{
 		"unknown":       "authentication.login.no_such_field",
 		"not a string":  "authentication.login",

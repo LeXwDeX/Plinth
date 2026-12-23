@@ -315,6 +315,7 @@ func TestBriefTargetEngineDeclaresTheSkeletonDefaults(t *testing.T) {
 }
 
 func TestBriefParameterDefaultsAreValidatedAtLoad(t *testing.T) {
+	t.Parallel()
 	defaults := func(document map[string]any) []any {
 		brief := document["application"].(map[string]any)["chat"].(map[string]any)["model3d_usage"].(map[string]any)["brief"].(map[string]any)
 		return brief["parameter_defaults"].([]any)

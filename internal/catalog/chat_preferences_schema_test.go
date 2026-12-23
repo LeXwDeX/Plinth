@@ -82,6 +82,7 @@ func craftPromptText(app catalog.ApplicationSchema, id string) string {
 }
 
 func TestChatPreferencesDeclarationIsValidated(t *testing.T) {
+	t.Parallel()
 	tests := []struct {
 		name   string
 		mutate func(*catalog.ApplicationSchema)

@@ -31,6 +31,7 @@ func TestAdapterUnavailableAfterSubmitWarnsOfAPossibleCharge1196(t *testing.T) {
 }
 
 func TestAdapterUnavailableAfterSubmitCopyKeepsNoPlaceholder1196(t *testing.T) {
+	t.Parallel()
 	document := defaultCatalogDocument(t)
 	messages := applicationOf(t, document)["content"].(map[string]any)["messages"].(map[string]any)
 	messages[schemacontract.FailureReasonAdapterUnavailableAfterSubmit] = "适配器 {detail} 未注册。"

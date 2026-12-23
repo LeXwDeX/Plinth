@@ -10,6 +10,7 @@ import (
 // The Schema is invalid without that text, and the text may carry no other
 // placeholder, so no brace reaches the person unfilled.
 func TestCardFailureNoticeIsDeclaredAndValidated_832(t *testing.T) {
+	t.Parallel()
 	app := loadApplication856(t)
 	notice := app.Chat.Presentation.Messages.CardFailureNotice
 	english := app.Localization.Bundles["en"].Fields["chat.presentation.messages.card_failure_notice"]

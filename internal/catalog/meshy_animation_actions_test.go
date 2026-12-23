@@ -81,6 +81,7 @@ func TestMeshyAnimationActionsFollowOfficialLibrary(t *testing.T) {
 // A number parameter with options is a closed enum: Catalog load rejects an
 // option that is not a number, repeats another or breaks the declared range.
 func TestNumberParameterOptionsMustBeDistinctNumbersInRange(t *testing.T) {
+	t.Parallel()
 	for name, bad := range map[string]string{"not a number": "Idle", "duplicate": "0.0", "below minimum": "-1"} {
 		t.Run(name, func(t *testing.T) {
 			raw, err := os.ReadFile("default_catalog.json")

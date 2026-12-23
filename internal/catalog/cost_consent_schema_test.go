@@ -108,6 +108,7 @@ func parameterNamed(
 }
 
 func TestCostDeclarationValidationRejectsMalformedShapes(t *testing.T) {
+	t.Parallel()
 	cases := []struct {
 		name   string
 		mutate func(offering map[string]any)
@@ -174,6 +175,7 @@ func TestCostDeclarationValidationRejectsMalformedShapes(t *testing.T) {
 }
 
 func TestNormalizeEnforcesConversionConsent(t *testing.T) {
+	t.Parallel()
 	// The default Schema keeps conversion disabled; the consent contract of
 	// the adapter-backed Offering is still exercised with it enabled.
 	taskCatalog := catalogtest.LoadDefaultWithTripoConversion(t)
@@ -239,6 +241,7 @@ func TestNormalizeEnforcesConversionConsent(t *testing.T) {
 }
 
 func TestNormalizeRejectsOverLimitSelection(t *testing.T) {
+	t.Parallel()
 	// 把授权上限压到 0：任何附加选项都超界。
 	taskCatalog, err := loadCatalogWithConversionMutation(t, func(offering map[string]any) {
 		policy, _ := offering["cost_policy"].(map[string]any)

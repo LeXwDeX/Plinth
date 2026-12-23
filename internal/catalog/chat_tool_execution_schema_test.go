@@ -62,6 +62,7 @@ func renameBackgroundWaitTool(policy *catalog.ChatBackgroundWaitSchema, from, to
 }
 
 func TestCatalogAllowsNewGenerationToolNameWithRegisteredCapability(t *testing.T) {
+	t.Parallel()
 	payload, err := os.ReadFile("default_catalog.json")
 	if err != nil {
 		t.Fatal(err)
@@ -112,6 +113,7 @@ func TestCatalogAllowsNewGenerationToolNameWithRegisteredCapability(t *testing.T
 }
 
 func TestCatalogAllowsImageToolForProcessingClassifiedCapability(t *testing.T) {
+	t.Parallel()
 	payload, err := os.ReadFile("default_catalog.json")
 	if err != nil {
 		t.Fatal(err)

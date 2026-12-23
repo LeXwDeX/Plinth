@@ -69,6 +69,7 @@ func TestModelSourceProfilesAreFrozenAndLookupCopiesAreIndependent(t *testing.T)
 	assertFresh()
 }
 func TestAuthoredParameterProfileSnapshotsAreRejected(t *testing.T) {
+	t.Parallel()
 	for _, id := range []string{"meshy/processing/remesh", "local/static-glb/to-gltf", "tripo/format-conversion/uploaded-glb-to-stl"} {
 		for _, field := range []string{"profile_revision", "profile_limits"} {
 			t.Run(id+"/"+field, func(t *testing.T) {
