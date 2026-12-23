@@ -63,10 +63,10 @@ async function crowd(page, sessionId, projectId) {
   // Strict has the longest name of the approval modes.
   await rewrite(/\/api\/v1\/chat\/sessions\/[^/]+\/approval$/, (body) => { Object.assign(body, { approvalMode: 'manual', price_totals: priceTotals }); });
   await rewrite(/\/api\/v1\/provider-status$/, (body) => { body.providers[0].state = 'abnormal'; });
-  // A long amount: how much the entry shows otherwise depends on what the environment's accounts answer.
-  await rewrite(/\/api\/meshy\/balance(\?.*)?$/, (body) => {
-    body.accounts = [{ provider: 'meshy', price_mode: 'native', native_balance: { unit: 'meshy.credit', unit_label: 'Meshy credits', amount: '1234567' } }];
-  });
+  // A long amount, answered here: the environment's accounts may fail, or answer only after the bar has been measured.
+  await page.route(/\/api\/meshy\/balance(\?.*)?$/, (route) => route.fulfill({ json: {
+    accounts: [{ provider: 'meshy', price_mode: 'native', native_balance: { unit: 'meshy.credit', unit_label: 'Meshy credits', amount: '1234567' } }],
+  } }));
   await page.route(`**/api/v1/projects/${projectId}/asset-lists`, (route) => route.fulfill({ json: { data: [list(projectId)] } }));
 }
 
@@ -108,6 +108,10 @@ try {
     for (const crowded of [false, true]) {
       if (crowded) await crowd(page, session.id, projectId);
       await h.openSession(session.id);
+      if (crowded) {
+        const long = await trigger.filter({ hasText: '1,234,567' }).waitFor({ state: 'attached', timeout: 5000 }).then(() => true, () => false);
+        rec(long, `${english ? 'en' : 'zh'} crowded: the balance entry has the long amount`);
+      }
       for (const width of WIDTHS) {
         const label = `${english ? 'en' : 'zh'} ${crowded ? 'crowded' : 'plain'} ${width}`;
         await page.mouse.move(5, 300);
