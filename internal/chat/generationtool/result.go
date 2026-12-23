@@ -170,7 +170,13 @@ func PublicTaskFailureText(chat catalog.ChatSchema, provider string, task genera
 	}
 	detail := PublicFailureText(chat, task.Failure, message, localize)
 	if detail == "" {
-		return localize(chat.Presentation.Messages.GenerationFailed)
+		// A custom Catalog may lack the text of a class the validation does not
+		// require (upstream_queue_timeout): the generic text stands for it, and
+		// the frame below still says the provider may have charged.
+		detail = localize(chat.Presentation.Messages.GenerationFailed)
+	}
+	if task.Failure == nil {
+		return detail
 	}
 	public := detail
 	detail = PublicFailureDetail(chat, provider, task.Failure, public, localize)

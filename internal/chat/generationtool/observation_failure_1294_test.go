@@ -88,3 +88,19 @@ func TestAFailedTasksObservationCarriesThePublicText_1294(t *testing.T) {
 		}
 	}
 }
+
+// #1294: a Catalog without the public text of a failure class still tells the
+// person that the provider may already have charged.
+func TestAFailureWithoutAPublicTextKeepsTheChargeNotice_1294(t *testing.T) {
+	application, _ := localeFixture(t)
+	messages := application.Chat.Presentation.Messages
+	noText := func(string) string { return "" }
+	task := generation.Task{Failure: &generation.Failure{Class: generation.FailureUpstreamQueueTimeout, Ambiguous: true}}
+	want := strings.ReplaceAll(application.Chat.PendingApprovals.Messages.FailedMayHaveCharged, "{detail}", messages.GenerationFailed)
+	if got := generationtool.PublicTaskFailureText(application.Chat, "", task, noText, nil); got != want {
+		t.Errorf("text = %q, want %q", got, want)
+	}
+	if got := generationtool.PublicTaskFailureText(application.Chat, "", generation.Task{}, noText, nil); got != messages.GenerationFailed {
+		t.Errorf("text without a failure = %q, want %q", got, messages.GenerationFailed)
+	}
+}
