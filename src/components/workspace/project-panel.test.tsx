@@ -45,7 +45,7 @@ const mock = vi.hoisted(() => {
   };
 });
 
-const chat = vi.hoisted(() => ({ messages: [] as object[] }));
+const chat = vi.hoisted(() => ({ sessionId: 's1', messages: [] as object[] }));
 /** One finished assistant message with one picture of a task. */
 const pictureMessage = (id: string, assetId: string, handle: string) => ({
   id, role: 'assistant', content: 'done', createdAt: 1,
@@ -88,13 +88,14 @@ vi.mock('@/hooks/use-style-lock', () => ({
 }));
 vi.mock('@/lib/chat/browser-client', () => ({ createChatBrowserClient: () => ({}) }));
 vi.mock('@/store/chat-store', () => {
-  const state = () => ({ activeSessionId: 's1', messagesBySession: { s1: chat.messages } });
+  const state = () => ({ activeSessionId: chat.sessionId, messagesBySession: { s1: chat.messages } });
   return { useChatStore: Object.assign((selector: (value: object) => unknown) => selector(state()), { getState: state }) };
 });
 vi.mock('@/hooks/use-workspace-offerings', () => ({ useWorkspaceOfferings: () => ({ offeringsByCapability: {} }) }));
 
 afterEach(cleanup);
 beforeEach(() => {
+  chat.sessionId = 's1';
   chat.messages = [pictureMessage('m1', 'i1', '@img1')];
   useStudioStore.setState({ lightbox: null });
   useWorkspaceStore.setState({ currentObject: null });
@@ -431,8 +432,9 @@ describe('project panel pictures (#1257)', () => {
   ];
   const renderSources = async () => {
     mock.listAssets.mockResolvedValue([{ ...mock.assets[0], images: [{ task_id: 't9', asset_id: 'i9' }] }]);
-    render(<ProjectPanel sessionId="s1" />);
+    const view = render(<ProjectPanel sessionId="s1" />);
     await screen.findByTestId('project-asset-a1');
+    return view;
   };
 
   it.each(sources)('a double click on a $source puts only that picture on the board and never opens it large (#681)', async ({ index, url, taskId, assetId }) => {
@@ -484,6 +486,45 @@ describe('project panel pictures (#1257)', () => {
     }
     expect(useStudioStore.getState().lightbox?.items[0].url).toBe('/api/v1/tasks/t1/assets/i1');
     expect(useWorkspaceStore.getState().currentObject).toBeNull();
+  });
+
+  it.each(sources)('hands the large view of a $source the second click of a slow double click, which closes it and puts one picture on the board (#1284)', async ({ index, url }) => {
+    await renderSources();
+    const thumb = screen.getAllByTestId('project-picture-thumb')[index];
+    vi.useFakeTimers();
+    try {
+      const clicked = performance.now();
+      fireEvent.click(thumb, { detail: 1 });
+      act(() => { vi.advanceTimersByTime(250); });
+      const { secondClick } = useStudioStore.getState().lightbox!;
+      expect(secondClick!.until - clicked).toBe(500);
+      act(() => secondClick!.run());
+    } finally {
+      vi.useRealTimers();
+    }
+    expect(useStudioStore.getState().lightbox).toBeNull();
+    expect(placedNow()).toEqual([url]);
+  });
+
+  it.each(['the button', 'another session'])('a click followed at once by %s opens nothing later (#1284)', async (next) => {
+    const view = await renderSources();
+    const thumb = screen.getAllByTestId('project-picture-thumb')[0];
+    vi.useFakeTimers();
+    try {
+      fireEvent.click(thumb, { detail: 1 });
+      act(() => { vi.advanceTimersByTime(100); });
+      if (next === 'the button') fireEvent.click(screen.getAllByTestId('project-picture-insert')[0]);
+      else {
+        chat.sessionId = 's2';
+        view.rerender(<ProjectPanel sessionId="s2" />);
+      }
+      expect(thumb.isConnected).toBe(true);
+      act(() => { vi.advanceTimersByTime(1000); });
+    } finally {
+      vi.useRealTimers();
+    }
+    expect(useStudioStore.getState().lightbox).toBeNull();
+    expect(placedNow()).toEqual(next === 'the button' ? ['/api/v1/assets/style-1'] : []);
   });
 
   it('offers neither the button nor the double click without a session to insert into', async () => {

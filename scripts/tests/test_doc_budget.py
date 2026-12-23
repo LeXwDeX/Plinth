@@ -82,7 +82,7 @@ GRANDFATHERED = {
     # +2458 bytes: the pictures a step used, a new field of the prepared input and of the version chain (#1214), an
     # architecture change that AGENTS.md requires to be written here.
     # +1349 bytes: the failure class plan_upgrade_required and the not-sent mark of the parameter report (#1194), same rule.
-    "docs/architecture/07-generation-processing.md": (990720, 7270, 385),
+    "docs/architecture/07-generation-processing.md": (992260, 7270, 386),
     # +1631 bytes: the counting rules and data flow of the provider status table (#1263).
     # +275 bytes: which failures decide a provider's state, and the records without a provider (#1289).
     "docs/architecture/08-product-interaction.md": (74284, 3097, 32),

@@ -1,5 +1,8 @@
 #!/usr/bin/env bash
 # Offline fault injection for the single-instance test-env release rollback.
+# Every case has its own release root under one temporary directory, so the cases
+# run in parallel. The "scripts tests" gate runs this file (#1281) through
+# scripts/tests/test_release_rollback.py.
 set -euo pipefail
 
 SCRIPT_DIR=$(cd "$(dirname "$0")/.." && pwd)
@@ -9,7 +12,7 @@ trap 'rm -rf "$TEST_ROOT"' EXIT
 MOCK_REAL_MKDIR=$(command -v mkdir)
 MOCK_REAL_TAR=$(command -v tar)
 export MOCK_REAL_MKDIR MOCK_REAL_TAR
-mkdir -p "$TEST_ROOT/bin" "$TEST_ROOT/root/app/scripts" "$TEST_ROOT/root/production"
+mkdir -p "$TEST_ROOT/bin" "$TEST_ROOT/cases" "$TEST_ROOT/root/app/scripts" "$TEST_ROOT/root/production"
 cp "$SCRIPT_DIR/release-capacity.py" "$TEST_ROOT/root/app/scripts/release-capacity.py"
 
 cat >"$TEST_ROOT/bin/docker" <<'MOCK_DOCKER'
@@ -73,6 +76,15 @@ PY
             echo 'mock candidate up failure' >&2
             exit 1
           fi
+          # The service writes this marker to the mounted log directory at DEBUG level (#206).
+          case "${MOCK_FAILURE:-}" in
+            debug-log-missing|debug-log-stale) ;;
+            *)
+              echo '{"level":"DEBUG","marker":"debug-log-ready"}' >>"$GO_PROD_LOG_DIR/art-ai.log"
+              # #1291：标记之后的日志超过管道缓冲时，检查也不能误报缺失。
+              awk 'BEGIN { for (i = 0; i < 4000; i++) print "{\"level\":\"DEBUG\",\"msg\":\"startup detail after the marker, line " i "\"}" }' >>"$GO_PROD_LOG_DIR/art-ai.log"
+              ;;
+          esac
         else
           echo previous-up >>"$MOCK_TRACE"
           echo previous >"$MOCK_STATE"
@@ -108,7 +120,9 @@ cat >"$TEST_ROOT/bin/sleep" <<'MOCK_SLEEP'
 #!/usr/bin/env bash
 exit 0
 MOCK_SLEEP
-chmod +x "$TEST_ROOT/bin/docker" "$TEST_ROOT/bin/curl" "$TEST_ROOT/bin/sleep"
+# The release script changes owners only as root; the result must not depend on who runs the test.
+printf '#!/usr/bin/env bash\nexit 0\n' >"$TEST_ROOT/bin/chown"
+chmod +x "$TEST_ROOT/bin/docker" "$TEST_ROOT/bin/curl" "$TEST_ROOT/bin/sleep" "$TEST_ROOT/bin/chown"
 cat >"$TEST_ROOT/bin/mkdir" <<'MOCK_MKDIR'
 #!/usr/bin/env bash
 set -euo pipefail
@@ -146,18 +160,25 @@ chmod +x "$TEST_ROOT/root/app/scripts/cutover-go-production.sh"
 touch "$TEST_ROOT/root/app/docker-compose.go-production.yml" "$TEST_ROOT/root/production/runtime.env"
 
 export PATH="$TEST_ROOT/bin:$PATH"
-export MOCK_ROOT="$TEST_ROOT/root"
-export MOCK_STATE="$TEST_ROOT/state"
-export MOCK_TRACE="$TEST_ROOT/trace"
-export MOCK_BUILD_DONE="$TEST_ROOT/build-done"
-export TMPDIR="$TEST_ROOT"
 # The repository names no environment's Compose project (#261); the caller passes it.
 export RELEASE_COMPOSE_PROJECT=test-stack
-mkdir -p "$MOCK_ROOT/docker"
+mkdir -p "$TEST_ROOT/root/docker"
 for directory in generated cache thumbnails assets; do
-  mkdir -p "$MOCK_ROOT/legacy/$directory"
-  echo sample >"$MOCK_ROOT/legacy/$directory/sample"
+  mkdir -p "$TEST_ROOT/root/legacy/$directory"
+  echo sample >"$TEST_ROOT/root/legacy/$directory/sample"
 done
+
+# Point this case at its own copy of the prepared root. TEST_ROOT becomes the case directory.
+isolate_case() { # $1=case directory
+  mkdir "$1"
+  cp -R "$TEST_ROOT/root" "$1/root"
+  TEST_ROOT="$1"
+  export MOCK_ROOT="$TEST_ROOT/root"
+  export MOCK_STATE="$TEST_ROOT/state"
+  export MOCK_TRACE="$TEST_ROOT/trace"
+  export MOCK_BUILD_DONE="$TEST_ROOT/build-done"
+  export TMPDIR="$TEST_ROOT"
+}
 
 cat >"$TEST_ROOT/bin/du" <<'MOCK_DU'
 #!/usr/bin/env python3
@@ -209,7 +230,8 @@ print(header);print(value)
 MOCK_DF
 chmod +x "$TEST_ROOT/bin/du" "$TEST_ROOT/bin/df"
 
-for failure in unhealthy up-failed network-failed backup-setup backup-exists backup-failed stop-failed report-failed backup-and-report-failed manifest-failed; do
+case_existing() { # $1=injected failure
+  local failure="$1"
   export MOCK_FAILURE="$failure"
   : >"$MOCK_TRACE"
   rm -f "$MOCK_BUILD_DONE"
@@ -223,6 +245,11 @@ for failure in unhealthy up-failed network-failed backup-setup backup-exists bac
     mkdir -p "$MOCK_ROOT/production/$target"
     echo original >"$MOCK_ROOT/production/$target/marker"
   done
+  if [ "$failure" != debug-log-missing ]; then
+    # The previous release left its own marker; it must not count for the candidate.
+    mkdir -p "$MOCK_ROOT/production/logs"
+    echo '{"level":"DEBUG","marker":"debug-log-ready"}' >"$MOCK_ROOT/production/logs/art-ai.log"
+  fi
   if [ "$failure" = up-failed ]; then
     export MOCK_UP_FAIL=1
   else
@@ -253,6 +280,7 @@ for failure in unhealthy up-failed network-failed backup-setup backup-exists bac
     backup-setup|backup-exists) stage=backup-setup-failed ;;
     backup-failed) stage=backup-failed ;;
     stop-failed) stage=previous-stop-failed ;;
+    debug-log-missing|debug-log-stale) stage=debug-log-missing ;;
     manifest-failed) stage=manifest-write-failed ;;
     report-failed|backup-and-report-failed) stage='' ;;
   esac
@@ -261,10 +289,18 @@ for failure in unhealthy up-failed network-failed backup-setup backup-exists bac
       echo "$failure: failure report missing" >&2; exit 1;
     }
   fi
+  if [ "$stage" = debug-log-missing ]; then
+    local reason='DEBUG log file is missing'
+    [ "$failure" = debug-log-missing ] || reason='DEBUG content is missing'
+    grep -q '^candidate-up$' "$MOCK_TRACE" && grep -q "$reason" "$TEST_ROOT/$failure.log" || {
+      cat "$TEST_ROOT/$failure.log" >&2; echo "$failure: the candidate log was not checked" >&2; exit 1;
+    }
+  fi
   echo "PASS existing/$failure"
-done
+}
 
-for failure in capacity-adequate bytes-zero bytes-low inodes-zero du-failed du-malformed df-failed df-malformed df-negative df-overflow arithmetic-overflow after-build-drop archive-overhead inode-overhead sparse after-stop-drop after-backup-drop du-output-oversized mount-output-oversized docker-info-failed mount-mismatch; do
+case_capacity() { # $1=injected failure
+  local failure="$1"
   export MOCK_FAILURE="$failure"
   unset MOCK_UP_FAIL || true
   rm -rf "$MOCK_ROOT/backups" "$MOCK_ROOT/releases" "$MOCK_ROOT/production/reports"
@@ -298,13 +334,13 @@ PY
     [ "$result" = 1 ] && [ "$(cat "$MOCK_STATE")" = previous ] || {
       cat "$TEST_ROOT/$failure.log" >&2; echo "$failure: capacity failure did not preserve the prior service" >&2; exit 1;
     }
-    rg -q '\[capacity\] refused:' "$TEST_ROOT/$failure.log" || { cat "$TEST_ROOT/$failure.log" >&2; exit 1; }
-    ! rg -q '^candidate-up$' "$MOCK_TRACE" || { echo "$failure: candidate was started" >&2; exit 1; }
+    grep -q '\[capacity\] refused:' "$TEST_ROOT/$failure.log" || { cat "$TEST_ROOT/$failure.log" >&2; exit 1; }
+    ! grep -q '^candidate-up$' "$MOCK_TRACE" || { echo "$failure: candidate was started" >&2; exit 1; }
     if [[ "$failure" != after-stop-drop && "$failure" != after-backup-drop ]]; then
-      ! rg -q '^stop$' "$MOCK_TRACE" || { echo "$failure: old service was stopped" >&2; exit 1; }
+      ! grep -q '^stop$' "$MOCK_TRACE" || { echo "$failure: old service was stopped" >&2; exit 1; }
     fi
     if [[ "$failure" = after-build-drop || "$failure" = archive-overhead || "$failure" = inode-overhead ]]; then
-      rg -q '^build$' "$MOCK_TRACE" || { echo "$failure: final gate was not exercised" >&2; exit 1; }
+      grep -q '^build$' "$MOCK_TRACE" || { echo "$failure: final gate was not exercised" >&2; exit 1; }
     fi
     for target in data storage-go web-data; do
       [ "$(cat "$MOCK_ROOT/production/$target/marker")" = original ] || { echo "$failure: live data changed" >&2; exit 1; }
@@ -313,46 +349,46 @@ PY
   fi
   [ "$(cat "$MOCK_ROOT/backups/earlier/marker")" = retained ] || { echo "$failure: prior backup changed" >&2; exit 1; }
   echo "PASS capacity/$failure"
-done
+}
 
 # Run the real release process with permissive inherited masks. Only the new
 # artifacts must become private; an earlier backup must keep its original mode.
-for inherited_mask in 022 002; do
-  for failure in capacity-adequate unhealthy; do
-    export MOCK_FAILURE="$failure"
-    unset MOCK_UP_FAIL || true
-    rm -rf "$MOCK_ROOT/backups" "$MOCK_ROOT/releases" "$MOCK_ROOT/production/reports"
-    mkdir -p "$MOCK_ROOT/backups/earlier"
-    echo retained >"$MOCK_ROOT/backups/earlier/marker"
-    chmod 755 "$MOCK_ROOT/backups/earlier"
-    chmod 644 "$MOCK_ROOT/backups/earlier/marker"
-    rm -f "$MOCK_BUILD_DONE"
-    : >"$MOCK_TRACE"
-    echo previous >"$MOCK_STATE"
+case_permissions() { # $1=inherited umask $2=injected failure
+  local inherited_mask="$1" failure="$2"
+  export MOCK_FAILURE="$failure"
+  unset MOCK_UP_FAIL || true
+  rm -rf "$MOCK_ROOT/backups" "$MOCK_ROOT/releases" "$MOCK_ROOT/production/reports"
+  mkdir -p "$MOCK_ROOT/backups/earlier"
+  echo retained >"$MOCK_ROOT/backups/earlier/marker"
+  chmod 755 "$MOCK_ROOT/backups/earlier"
+  chmod 644 "$MOCK_ROOT/backups/earlier/marker"
+  rm -f "$MOCK_BUILD_DONE"
+  : >"$MOCK_TRACE"
+  echo previous >"$MOCK_STATE"
+  for target in data storage-go web-data; do
+    rm -rf "$MOCK_ROOT/production/$target"
+    mkdir -p "$MOCK_ROOT/production/$target"
+    echo original >"$MOCK_ROOT/production/$target/marker"
+  done
+  set +e
+  (umask "$inherited_mask"; bash "$RELEASE_SCRIPT" candidate test-sha "$MOCK_ROOT") >"$TEST_ROOT/permissions-$inherited_mask-$failure.log" 2>&1
+  result=$?
+  set -e
+  if [ "$failure" = capacity-adequate ]; then
+    [ "$result" = 0 ] && [ "$(cat "$MOCK_STATE")" = candidate ] || {
+      echo "permissions/$inherited_mask/$failure: release did not succeed" >&2; exit 1;
+    }
+  else
+    [ "$result" = 1 ] && [ "$(cat "$MOCK_STATE")" = previous ] || {
+      echo "permissions/$inherited_mask/$failure: rollback failed" >&2; exit 1;
+    }
     for target in data storage-go web-data; do
-      rm -rf "$MOCK_ROOT/production/$target"
-      mkdir -p "$MOCK_ROOT/production/$target"
-      echo original >"$MOCK_ROOT/production/$target/marker"
+      [ "$(cat "$MOCK_ROOT/production/$target/marker")" = original ] || {
+        echo "permissions/$inherited_mask/$failure: data was not restored" >&2; exit 1;
+      }
     done
-    set +e
-    (umask "$inherited_mask"; bash "$RELEASE_SCRIPT" candidate test-sha "$MOCK_ROOT") >"$TEST_ROOT/permissions-$inherited_mask-$failure.log" 2>&1
-    result=$?
-    set -e
-    if [ "$failure" = capacity-adequate ]; then
-      [ "$result" = 0 ] && [ "$(cat "$MOCK_STATE")" = candidate ] || {
-        echo "permissions/$inherited_mask/$failure: release did not succeed" >&2; exit 1;
-      }
-    else
-      [ "$result" = 1 ] && [ "$(cat "$MOCK_STATE")" = previous ] || {
-        echo "permissions/$inherited_mask/$failure: rollback failed" >&2; exit 1;
-      }
-      for target in data storage-go web-data; do
-        [ "$(cat "$MOCK_ROOT/production/$target/marker")" = original ] || {
-          echo "permissions/$inherited_mask/$failure: data was not restored" >&2; exit 1;
-        }
-      done
-    fi
-    python3 - "$MOCK_ROOT" "$failure" <<'PY_PERMISSIONS'
+  fi
+  python3 - "$MOCK_ROOT" "$failure" <<'PY_PERMISSIONS'
 import pathlib,stat,sys
 root=pathlib.Path(sys.argv[1])
 def mode(path,wanted):
@@ -374,13 +410,13 @@ else:
  mode(reports/'candidate-unhealthy-after-up.txt',0o600)
  if (root/'releases/manifest.txt').exists():raise SystemExit('failed candidate entered manifest')
 PY_PERMISSIONS
-    echo "PASS permissions/$inherited_mask/$failure"
-  done
-done
+  echo "PASS permissions/$inherited_mask/$failure"
+}
 
 # Database-only scope: archive/replace only data; candidate CAS and web-data
 # writes stay as orphaned bytes (this is not a full rollback).
-for failure in capacity-adequate unhealthy up-failed; do
+case_database() { # $1=injected failure
+  local failure="$1"
   export MOCK_FAILURE="$failure"
   export RELEASE_BACKUP_SCOPE=database RELEASE_BACKUP_KEEP=2
   unset MOCK_UP_FAIL || true
@@ -411,7 +447,7 @@ for failure in capacity-adequate unhealthy up-failed; do
   }
   if [ "$failure" = capacity-adequate ]; then
     [ "$result" = 0 ] && [ "$(cat "$MOCK_STATE")" = candidate ] &&
-      rg -q '^backup-retention .*--keep 2 --apply$' "$MOCK_TRACE" || {
+      grep -q '^backup-retention .*--keep 2 --apply$' "$MOCK_TRACE" || {
       cat "$TEST_ROOT/database-$failure.log" >&2
       echo "database/$failure: successful release did not retain backups" >&2; exit 1;
     }
@@ -428,99 +464,101 @@ for failure in capacity-adequate unhealthy up-failed; do
         echo "database/$failure: candidate $target bytes were not kept" >&2; exit 1;
       }
     done
-    ! rg -q '^backup-retention' "$MOCK_TRACE" || {
+    ! grep -q '^backup-retention' "$MOCK_TRACE" || {
       echo "database/$failure: failed release ran backup retention" >&2; exit 1;
     }
-    rg -q '^backup_scope=database$' "$MOCK_ROOT/production/reports/release-failures" || {
+    grep -rq '^backup_scope=database$' "$MOCK_ROOT/production/reports/release-failures" || {
       echo "database/$failure: failure report lacks the backup scope" >&2; exit 1;
     }
-    rg -q '^backup_targets=data$' "$MOCK_ROOT/production/reports/release-failures" || {
+    grep -rq '^backup_targets=data$' "$MOCK_ROOT/production/reports/release-failures" || {
       echo "database/$failure: failure report lacks the backup targets" >&2; exit 1;
     }
   fi
   echo "PASS database/$failure"
-done
-unset RELEASE_BACKUP_SCOPE RELEASE_BACKUP_KEEP MOCK_UP_FAIL
+}
 
 # Per-root release lock (#364): supported recovery and retention share one
 # lock. A release must stop before build/data changes, an inherited descriptor
 # from release-lock.py run must be accepted, and a forged descriptor refused.
-rm -rf "$MOCK_ROOT/backups" "$MOCK_ROOT/releases" "$MOCK_ROOT/production/reports"
-for target in data storage-go web-data; do
-  mkdir -p "$MOCK_ROOT/production/$target"
-  echo original >"$MOCK_ROOT/production/$target/marker"
-done
-: >"$MOCK_TRACE"
-rm -f "$MOCK_BUILD_DONE"
-echo previous >"$MOCK_STATE"
-mkfifo "$TEST_ROOT/hold.fifo"
-python3 "$TEST_ROOT/root/app/scripts/release-lock.py" hold --root "$MOCK_ROOT" \
-  <"$TEST_ROOT/hold.fifo" >"$TEST_ROOT/hold.out" 2>&1 &
-holder=$!
-exec 9>"$TEST_ROOT/hold.fifo"
-held=0
-for _ in $(seq 1 200); do
-  if ! python3 "$TEST_ROOT/root/app/scripts/release-lock.py" run --root "$MOCK_ROOT" -- true \
-    >/dev/null 2>&1; then
-    held=1
-    break
+case_release_lock() {
+  rm -rf "$MOCK_ROOT/backups" "$MOCK_ROOT/releases" "$MOCK_ROOT/production/reports"
+  for target in data storage-go web-data; do
+    mkdir -p "$MOCK_ROOT/production/$target"
+    echo original >"$MOCK_ROOT/production/$target/marker"
+  done
+  : >"$MOCK_TRACE"
+  rm -f "$MOCK_BUILD_DONE"
+  echo previous >"$MOCK_STATE"
+  mkfifo "$TEST_ROOT/hold.fifo"
+  python3 "$TEST_ROOT/root/app/scripts/release-lock.py" hold --root "$MOCK_ROOT" \
+    <"$TEST_ROOT/hold.fifo" >"$TEST_ROOT/hold.out" 2>&1 &
+  holder=$!
+  exec 9>"$TEST_ROOT/hold.fifo"
+  held=0
+  for _ in $(seq 1 600); do
+    # Wait for the holder's own report: probing with the lock could make the holder lose the race.
+    if grep -qx locked "$TEST_ROOT/hold.out" 2>/dev/null; then
+      held=1
+      break
+    fi
+    /bin/sleep 0.05
+  done
+  if [ "$held" != 1 ]; then
+    exec 9>&-
+    kill "$holder" 2>/dev/null || true
+    wait "$holder" 2>/dev/null || true
+    echo "holder never acquired the release lock" >&2
+    exit 1
   fi
-  /bin/sleep 0.05
-done
-if [ "$held" != 1 ]; then
+  if bash "$RELEASE_SCRIPT" candidate test-sha "$MOCK_ROOT" >"$TEST_ROOT/lock-busy.log" 2>&1; then
+    exec 9>&-
+    kill "$holder" 2>/dev/null || true
+    echo "release ran while the recovery lock was held" >&2
+    exit 1
+  fi
   exec 9>&-
   kill "$holder" 2>/dev/null || true
   wait "$holder" 2>/dev/null || true
-  echo "holder never acquired the release lock" >&2
-  exit 1
-fi
-if bash "$RELEASE_SCRIPT" candidate test-sha "$MOCK_ROOT" >"$TEST_ROOT/lock-busy.log" 2>&1; then
-  exec 9>&-
-  kill "$holder" 2>/dev/null || true
-  echo "release ran while the recovery lock was held" >&2
-  exit 1
-fi
-exec 9>&-
-kill "$holder" 2>/dev/null || true
-wait "$holder" 2>/dev/null || true
-grep -q 'release lock is busy' "$TEST_ROOT/lock-busy.log" || {
-  cat "$TEST_ROOT/lock-busy.log" >&2; echo "held lock was not reported" >&2; exit 1;
-}
-[ ! -s "$MOCK_TRACE" ] || { cat "$MOCK_TRACE" >&2; echo "held lock ran release steps" >&2; exit 1; }
-for target in data storage-go web-data; do
-  [ "$(cat "$MOCK_ROOT/production/$target/marker")" = original ] || {
-    echo "held lock changed $target" >&2; exit 1;
+  grep -q 'release lock is busy' "$TEST_ROOT/lock-busy.log" || {
+    cat "$TEST_ROOT/lock-busy.log" >&2; echo "held lock was not reported" >&2; exit 1;
   }
-done
-echo "PASS release-lock/busy"
+  [ ! -s "$MOCK_TRACE" ] || { cat "$MOCK_TRACE" >&2; echo "held lock ran release steps" >&2; exit 1; }
+  for target in data storage-go web-data; do
+    [ "$(cat "$MOCK_ROOT/production/$target/marker")" = original ] || {
+      echo "held lock changed $target" >&2; exit 1;
+    }
+  done
+  echo "PASS release-lock/busy"
 
-unset MOCK_FAILURE
-: >"$MOCK_TRACE"
-rm -f "$MOCK_BUILD_DONE"
-echo previous >"$MOCK_STATE"
-python3 "$TEST_ROOT/root/app/scripts/release-lock.py" run --root "$MOCK_ROOT" -- \
-  bash "$RELEASE_SCRIPT" candidate test-sha "$MOCK_ROOT" >"$TEST_ROOT/lock-inherited.log" 2>&1 || {
-  cat "$TEST_ROOT/lock-inherited.log" >&2; echo "inherited release lock failed" >&2; exit 1;
-}
-[ -f "$MOCK_BUILD_DONE" ] || { echo "inherited lock did not build" >&2; exit 1; }
-[ "$(cat "$MOCK_STATE")" = candidate ] || { echo "inherited lock did not release" >&2; exit 1; }
-echo "PASS release-lock/inherited"
+  unset MOCK_FAILURE
+  : >"$MOCK_TRACE"
+  rm -f "$MOCK_BUILD_DONE"
+  echo previous >"$MOCK_STATE"
+  python3 "$TEST_ROOT/root/app/scripts/release-lock.py" run --root "$MOCK_ROOT" -- \
+    bash "$RELEASE_SCRIPT" candidate test-sha "$MOCK_ROOT" >"$TEST_ROOT/lock-inherited.log" 2>&1 || {
+    cat "$TEST_ROOT/lock-inherited.log" >&2; echo "inherited release lock failed" >&2; exit 1;
+  }
+  [ -f "$MOCK_BUILD_DONE" ] || { echo "inherited lock did not build" >&2; exit 1; }
+  [ "$(cat "$MOCK_STATE")" = candidate ] || { echo "inherited lock did not release" >&2; exit 1; }
+  echo "PASS release-lock/inherited"
 
-: >"$MOCK_TRACE"
-rm -f "$MOCK_BUILD_DONE"
-echo previous >"$MOCK_STATE"
-if RELEASE_LOCK_FD=0 RELEASE_LOCK_ROOT="$MOCK_ROOT" \
-  bash "$RELEASE_SCRIPT" candidate test-sha "$MOCK_ROOT" >"$TEST_ROOT/lock-invalid.log" 2>&1; then
-  echo "forged inherited lock was accepted" >&2; exit 1
-fi
-grep -q 'inherited release lock' "$TEST_ROOT/lock-invalid.log" || {
-  cat "$TEST_ROOT/lock-invalid.log" >&2; echo "forged lock was not reported" >&2; exit 1;
+  : >"$MOCK_TRACE"
+  rm -f "$MOCK_BUILD_DONE"
+  echo previous >"$MOCK_STATE"
+  if RELEASE_LOCK_FD=0 RELEASE_LOCK_ROOT="$MOCK_ROOT" \
+    bash "$RELEASE_SCRIPT" candidate test-sha "$MOCK_ROOT" >"$TEST_ROOT/lock-invalid.log" 2>&1; then
+    echo "forged inherited lock was accepted" >&2; exit 1
+  fi
+  grep -q 'inherited release lock' "$TEST_ROOT/lock-invalid.log" || {
+    cat "$TEST_ROOT/lock-invalid.log" >&2; echo "forged lock was not reported" >&2; exit 1;
+  }
+  [ ! -s "$MOCK_TRACE" ] && [ ! -e "$MOCK_BUILD_DONE" ] || {
+    echo "forged inherited lock changed state" >&2; exit 1;
+  }
+  echo "PASS release-lock/invalid-inherited"
 }
-[ ! -s "$MOCK_TRACE" ] && [ ! -e "$MOCK_BUILD_DONE" ] || {
-  echo "forged inherited lock changed state" >&2; exit 1;
-}
-echo "PASS release-lock/invalid-inherited"
 
+case_capacity_units() {
 python3 - "$SCRIPT_DIR/release-capacity.py" "$TEST_ROOT" <<'PY_CAPACITY_TEST'
 import importlib.util,io,json,os,pathlib,signal,sys,tarfile,tempfile,tracemalloc,types,unittest
 from unittest.mock import patch
@@ -724,5 +762,62 @@ class CapacityTests(unittest.TestCase):
 
 unittest.main(argv=['release capacity tests'],verbosity=2)
 PY_CAPACITY_TEST
+echo "PASS capacity-units"
+}
+
+CASES=(capacity_units release_lock)
+for failure in unhealthy up-failed network-failed backup-setup backup-exists backup-failed stop-failed report-failed \
+  backup-and-report-failed debug-log-missing debug-log-stale manifest-failed; do
+  CASES+=("existing $failure")
+done
+for failure in capacity-adequate bytes-zero bytes-low inodes-zero du-failed du-malformed \
+  df-failed df-malformed df-negative df-overflow arithmetic-overflow \
+  after-build-drop archive-overhead inode-overhead sparse after-stop-drop after-backup-drop \
+  du-output-oversized mount-output-oversized docker-info-failed mount-mismatch; do
+  CASES+=("capacity $failure")
+done
+for inherited_mask in 022 002; do
+  for failure in capacity-adequate unhealthy; do
+    CASES+=("permissions $inherited_mask $failure")
+  done
+done
+for failure in capacity-adequate unhealthy up-failed; do
+  CASES+=("database $failure")
+done
+
+# Each worker claims the next unclaimed case (mkdir is atomic) until none is left.
+run_cases() {
+  local index words
+  set +e
+  for index in "${!CASES[@]}"; do
+    "$MOCK_REAL_MKDIR" "$TEST_ROOT/claim-$index" 2>/dev/null || continue
+    read -r -a words <<<"${CASES[$index]}"
+    (
+      set -e
+      isolate_case "$TEST_ROOT/cases/$index"
+      "case_${words[0]}" ${words[@]+"${words[@]:1}"}
+    ) >"$TEST_ROOT/result-$index.log" 2>&1
+    echo "$?" >"$TEST_ROOT/result-$index.status"
+  done
+}
+workers=$(getconf _NPROCESSORS_ONLN 2>/dev/null || echo 4)
+[ "$workers" -le 8 ] || workers=8
+for _ in $(seq 1 "$workers"); do
+  run_cases </dev/null &
+done
+wait
+
+# A case without a PASS line or without a status has not run to its end; that is a failure too.
+failed=0
+for index in "${!CASES[@]}"; do
+  cat "$TEST_ROOT/result-$index.log" || true
+  if [ "$(cat "$TEST_ROOT/result-$index.status" 2>/dev/null)" != 0 ] ||
+    ! grep -q '^PASS ' "$TEST_ROOT/result-$index.log"; then
+    echo "FAIL ${CASES[$index]}" >&2
+    failed=$((failed + 1))
+  fi
+done
+[ "$failed" = 0 ] || { echo "$failed of ${#CASES[@]} release rollback cases failed" >&2; exit 1; }
+echo "${#CASES[@]} cases passed"
 
 echo 'release rollback fault injection passed'
