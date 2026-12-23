@@ -480,7 +480,7 @@ func TestMaskedEditLeavesTheWhiteBackdropAroundTheDrawing(t *testing.T) {
 					t.Fatalf("candidate %d pixel %d,%d = %+v, want an opaque answer", index, x, y, pixel)
 				case pixel.R == 255 && pixel.G == 255 && pixel.B == 255:
 					other++
-				case pixel.R >= 253 && pixel.R == pixel.G && pixel.G == pixel.B:
+				case pixel.R >= 245 && pixel.R == pixel.G && pixel.G == pixel.B:
 					backdrop++
 				default:
 					drawn++
@@ -493,6 +493,58 @@ func TestMaskedEditLeavesTheWhiteBackdropAroundTheDrawing(t *testing.T) {
 		if at(32, 32) != (color.NRGBA{R: 255, G: 255, B: 255, A: 255}) {
 			t.Fatalf("candidate %d centre = %+v, want the enclosed white patch", index, at(32, 32))
 		}
+	}
+}
+
+// #1349: over a cut-out part (content beside pure white in the masked area) the
+// drawing is smaller than what was there: the content around it is painted over
+// with the backdrop, and the content outside the mask is redrawn a little off.
+func TestMaskedEditPaintsTheBackdropOverContent(t *testing.T) {
+	f := newFixture(t, fakeupstream.Config{})
+	red := color.NRGBA{R: 200, G: 40, B: 30, A: 255}
+	source := image.NewNRGBA(image.Rect(0, 0, 64, 64))
+	for y := 0; y < 64; y++ {
+		for x := 0; x < 64; x++ {
+			source.SetNRGBA(x, y, color.NRGBA{R: 255, G: 255, B: 255, A: 255})
+			if x < 32 {
+				source.SetNRGBA(x, y, red)
+			}
+		}
+	}
+	var encoded bytes.Buffer
+	if err := png.Encode(&encoded, source); err != nil {
+		t.Fatal(err)
+	}
+	status, body := edit(f, editParts(t, [][]byte{encoded.Bytes()}, holedMask(t, 64, 64),
+		map[string]string{"background": "opaque", "prompt": maskedPrompt}))
+	if status != http.StatusOK {
+		t.Fatalf("masked edit: %d %v", status, body)
+	}
+	decoded, _ := pictureAt(t, body, 0)
+	at := func(x, y int) color.NRGBA { return color.NRGBAModel.Convert(decoded.At(x, y)).(color.NRGBA) }
+	mask, err := png.Decode(bytes.NewReader(holedMask(t, 64, 64)))
+	if err != nil {
+		t.Fatal(err)
+	}
+	painted, halo := 0, 0
+	for y := 0; y < 64; y++ {
+		for x := 0; x < 32; x++ {
+			_, _, _, alpha := mask.At(x, y).RGBA()
+			got := at(x, y)
+			switch darkest := min(got.R, got.G, got.B); {
+			case alpha != 0:
+				if got != (color.NRGBA{R: 193, G: 47, B: 37, A: 255}) {
+					t.Fatalf("pixel %d,%d outside the mask = %v, want the red 7 off", x, y, got)
+				}
+			case darkest >= 253:
+				painted++
+			case darkest == 245:
+				halo++
+			}
+		}
+	}
+	if painted == 0 || halo == 0 {
+		t.Fatalf("%d pixels of the content became backdrop, %d halo", painted, halo)
 	}
 }
 

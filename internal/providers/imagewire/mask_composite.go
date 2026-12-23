@@ -10,6 +10,7 @@ import (
 	"image/color"
 	"image/draw"
 	"image/png"
+	"slices"
 
 	xdraw "golang.org/x/image/draw"
 
@@ -22,6 +23,22 @@ import (
 // maskKeptAlpha is the mask alpha from which a pixel is kept; below it the
 // pixel is redrawn. The canvas export and the selection preview split there too.
 const maskKeptAlpha = 128
+
+// opaqueAlpha is the reference alpha from which content counts as opaque for
+// the fill: background removal leaves the inside of a subject a step or two
+// short of 255, and white content must not pass for a faint edge there.
+const opaqueAlpha = 250
+
+// Where the reference holds content, the backdrop fill spreads through colours
+// within a paintedShare-th of the declared tolerance only: the backdrop itself
+// is within 2 of 255, while a garment recoloured to white is a few steps off,
+// and at the full tolerance the fill would run through all of it. The full
+// tolerance is still needed for the halo beside a new outline (#1349); it opens
+// up to haloWidth pixels from what the fill opened.
+const (
+	paintedShare = 3
+	haloWidth    = 4
+)
 
 // MaskCompositeError says why a masked result was left as the upstream
 // answered it. Reason is a fixed word for the server log.
@@ -142,17 +159,18 @@ func (c *MaskCompositor) Compose(result []byte) ([]byte, error) {
 		return nil, sizeMismatch("result", picture, c.base)
 	}
 	c.restoreTransparency(picture)
+	var solid []bool
 	if shrunk {
+		solid = c.solidContent(picture)
 		picture = shrink(picture, c.base.Rect)
 	}
 	for index, kept := range c.kept {
 		pixel, stored := picture.Pix[4*index:4*index+4], c.base.Pix[4*index:4*index+4]
 		switch {
-		case kept || pixel[3] == 0 && stored[3] == 0:
+		case kept || pixel[3] == 0 && stored[3] < opaqueAlpha && c.blank(stored):
 			copy(pixel, stored)
-		case shrunk && stored[3] != 0:
-			// Only what was fully transparent opens; the rest is as drawn, on the backdrop.
-			c.flatten(pixel)
+		case shrunk && solid[index]:
+			pixel[3] = 255 // its own colour: laid on the backdrop it would be a light line
 		}
 	}
 	var encoded bytes.Buffer
@@ -167,44 +185,58 @@ func (c *MaskCompositor) Compose(result []byte) ([]byte, error) {
 
 // What a pixel of the result is to the backdrop fill, by its reference pixel.
 const (
-	fillClosed  = iota // the reference is not fully transparent here
+	fillClosed  = iota // opaque in the reference, and the backdrop's own colour or left as it was: it stays
 	fillOpen           // redrawn, transparent in the reference
-	fillOutside        // kept, transparent in the reference
+	fillFaint          // redrawn, too faint in the reference to show on the backdrop: Compose writes it back
+	fillPainted        // redrawn, the reference holds content here
+	fillOutside        // kept and transparent in the reference, or opened by the fill
+	fillKept           // kept, the reference holds content here
 )
 
 // restoreTransparency makes the backdrop transparent again: a redrawn pixel
-// whose reference pixel is fully transparent and whose colour is still the
-// backdrop's, when such pixels connect it (by its four sides) to the
-// transparent area outside the selection or to the picture's edge. New white
-// content that is enclosed by the drawing is therefore kept. A picture of the
-// covering size reads the reference pixel under each pixel's centre. The
-// backdrop outside the selection is cleared too: shrinking such a picture
-// blends it into the selection's edge, which would keep a light line.
+// whose colour is the backdrop's although its reference pixel was transparent or
+// held content (the model removed or shrank it, #1349), when such pixels connect
+// it (by its four sides) to the transparent area outside the selection or to a
+// transparent part of the picture's edge. White that is enclosed by the drawing
+// is therefore kept, and so is all of it on a reference without transparency.
+// Over content the fill is stricter about the colour, see paintedShare. A
+// picture of the covering size reads the reference pixel under each pixel's
+// centre. The backdrop outside the selection is cleared too: shrinking such a
+// picture blends it into the selection's edge, which would keep a light line.
 //
 // The fill works on row runs with an explicit stack and marks a pixel by
 // clearing it (backdrop refuses alpha 0), so it is linear in the pixels.
 func (c *MaskCompositor) restoreTransparency(picture *image.NRGBA) {
 	width, height := picture.Rect.Dx(), picture.Rect.Dy()
-	cells := c.fillCells(width, height)
-	coloured := func(index int) bool {
+	cells := c.fillCells(picture)
+	coloured := func(index, tolerance int) bool {
 		pixel := picture.Pix[4*index : 4*index+4]
-		return pixel[3] != 0 &&
-			c.near(pixel[0], c.background.R) && c.near(pixel[1], c.background.G) && c.near(pixel[2], c.background.B)
+		return pixel[3] != 0 && within(pixel[0], c.background.R, tolerance) &&
+			within(pixel[1], c.background.G, tolerance) && within(pixel[2], c.background.B, tolerance)
 	}
-	backdrop := func(index int) bool { return cells[index] == fillOpen && coloured(index) }
+	backdrop := func(index int) bool {
+		switch cells[index] {
+		case fillOpen, fillFaint:
+			return coloured(index, c.tolerance)
+		case fillPainted:
+			return coloured(index, c.tolerance/paintedShare)
+		}
+		return false
+	}
 	var stack []int32
 	for y := 0; y < height; y++ {
 		for x := 0; x < width; x++ {
 			index := y*width + x
-			if cells[index] == fillOutside && coloured(index) {
+			if (cells[index] == fillOutside || cells[index] == fillKept) && coloured(index, c.tolerance) {
 				clear(picture.Pix[4*index : 4*index+4])
 			}
 			if !backdrop(index) {
 				continue
 			}
-			if x == 0 || y == 0 || x == width-1 || y == height-1 ||
-				cells[index-1] == fillOutside || cells[index+1] == fillOutside ||
-				cells[index-width] == fillOutside || cells[index+width] == fillOutside {
+			edge := x == 0 || y == 0 || x == width-1 || y == height-1
+			if edge && cells[index] == fillOpen ||
+				x > 0 && cells[index-1] == fillOutside || x < width-1 && cells[index+1] == fillOutside ||
+				y > 0 && cells[index-width] == fillOutside || y < height-1 && cells[index+width] == fillOutside {
 				stack = append(stack, int32(index))
 			}
 			for len(stack) > 0 {
@@ -222,6 +254,9 @@ func (c *MaskCompositor) restoreTransparency(picture *image.NRGBA) {
 					right++
 				}
 				clear(picture.Pix[4*left : 4*right+4])
+				for index := left; index <= right; index++ {
+					cells[index] = fillOutside
+				}
 				for _, offset := range [2]int{-width, width} {
 					if row+offset < 0 || row+offset >= width*height {
 						continue
@@ -239,40 +274,139 @@ func (c *MaskCompositor) restoreTransparency(picture *image.NRGBA) {
 			}
 		}
 	}
+
+	halo := func(index int) bool {
+		return (cells[index] == fillOpen || cells[index] == fillFaint || cells[index] == fillPainted) && coloured(index, c.tolerance)
+	}
+	beside := func(index int) []int {
+		sides := make([]int, 0, 4)
+		if index%width > 0 {
+			sides = append(sides, index-1)
+		}
+		if index%width < width-1 {
+			sides = append(sides, index+1)
+		}
+		if index >= width {
+			sides = append(sides, index-width)
+		}
+		if index < width*(height-1) {
+			sides = append(sides, index+width)
+		}
+		return sides
+	}
+	var rim []int
+	for index := range cells {
+		if halo(index) && slices.ContainsFunc(beside(index), func(side int) bool { return cells[side] == fillOutside }) {
+			rim = append(rim, index)
+		}
+	}
+	open := func(index int) {
+		cells[index] = fillOutside
+		clear(picture.Pix[4*index : 4*index+4])
+	}
+	for _, index := range rim {
+		open(index)
+	}
+	for step := 1; step < haloWidth; step++ {
+		var next []int
+		for _, index := range rim {
+			for _, side := range beside(index) {
+				if halo(side) {
+					open(side)
+					next = append(next, side)
+				}
+			}
+		}
+		rim = next
+	}
 }
 
-// fillCells classifies the pixels of a width×height result for the fill.
-func (c *MaskCompositor) fillCells(width, height int) []uint8 {
+// fillCells classifies the pixels of a result for the fill. Pale content the
+// model left alone comes back a few steps off, which can bring it within the
+// tolerance of the backdrop: that is no removal, so it does not open.
+func (c *MaskCompositor) fillCells(picture *image.NRGBA) []uint8 {
+	width, height := picture.Rect.Dx(), picture.Rect.Dy()
 	baseWidth, baseHeight := c.base.Rect.Dx(), c.base.Rect.Dy()
 	cells := make([]uint8, width*height)
 	for y := 0; y < height; y++ {
 		row := (2*y + 1) * baseHeight / (2 * height) * baseWidth
 		for x := 0; x < width; x++ {
 			under := row + (2*x+1)*baseWidth/(2*width)
+			stored, answered := c.base.Pix[4*under:4*under+4], picture.Pix[4*(y*width+x):4*(y*width+x)+4]
 			switch {
-			case c.base.Pix[4*under+3] != 0:
-			case c.kept[under]:
+			case stored[3] == 0 && c.kept[under]:
 				cells[y*width+x] = fillOutside
-			default:
+			case stored[3] == 0:
 				cells[y*width+x] = fillOpen
+			case stored[3] >= opaqueAlpha && (c.blank(stored) ||
+				c.near(answered[0], stored[0]) && c.near(answered[1], stored[1]) && c.near(answered[2], stored[2])):
+			case c.kept[under]:
+				cells[y*width+x] = fillKept
+			case c.blank(stored):
+				cells[y*width+x] = fillFaint
+			default:
+				cells[y*width+x] = fillPainted
 			}
 		}
 	}
 	return cells
 }
 
-// flatten lays a pixel over the backdrop colour.
-func (c *MaskCompositor) flatten(pixel []uint8) {
-	alpha := int(pixel[3])
-	for channel, under := range [3]uint8{c.background.R, c.background.G, c.background.B} {
-		pixel[channel] = uint8((int(pixel[channel])*alpha + int(under)*(255-alpha) + 127) / 255)
+// solidContent says which reference pixels stay opaque when a filled covering
+// picture is shrunk, although shrinking makes its edges soft: content of the
+// reference that still has a pixel at its centre. Beside content the fill
+// opened, the edge is that of a new drawing and stays soft, as it does on what
+// was transparent. What is too faint in the reference to show on the backdrop
+// counts as transparent here: it opens around a part the model left alone too,
+// whose own edge has to stay opaque, and a drawing over a veil gets a soft one.
+func (c *MaskCompositor) solidContent(picture *image.NRGBA) []bool {
+	width, height := picture.Rect.Dx(), picture.Rect.Dy()
+	baseWidth, baseHeight := c.base.Rect.Dx(), c.base.Rect.Dy()
+	solid, opened := make([]bool, len(c.kept)), make([]bool, len(c.kept))
+	for y := 0; y < baseHeight; y++ {
+		row := (2*y + 1) * height / (2 * baseHeight) * width
+		for x := 0; x < baseWidth; x++ {
+			index := y*baseWidth + x
+			stored := c.base.Pix[4*index : 4*index+4]
+			if !c.kept[index] && (stored[3] >= opaqueAlpha || !c.blank(stored)) {
+				solid[index] = picture.Pix[4*(row+(2*x+1)*width/(2*baseWidth))+3] != 0
+				opened[index] = !solid[index]
+			}
+		}
 	}
-	pixel[3] = 255
+	for index, open := range opened {
+		if !open {
+			continue
+		}
+		x, y := index%baseWidth, index/baseWidth
+		for besideY := max(y-1, 0); besideY <= min(y+1, baseHeight-1); besideY++ {
+			for besideX := max(x-1, 0); besideX <= min(x+1, baseWidth-1); besideX++ {
+				solid[besideY*baseWidth+besideX] = false
+			}
+		}
+	}
+	return solid
+}
+
+// blank reports a reference pixel that is the backdrop's colour once laid on it,
+// as the upstream saw it: a transparent one, a faint edge, or white itself.
+func (c *MaskCompositor) blank(stored []uint8) bool {
+	alpha := int(stored[3])
+	over := func(value, under uint8) uint8 {
+		return uint8((int(value)*alpha + int(under)*(255-alpha) + 127) / 255)
+	}
+	return c.near(over(stored[0], c.background.R), c.background.R) &&
+		c.near(over(stored[1], c.background.G), c.background.G) &&
+		c.near(over(stored[2], c.background.B), c.background.B)
 }
 
 func (c *MaskCompositor) near(value, background uint8) bool {
+	return within(value, background, c.tolerance)
+}
+
+func within(value, background uint8, tolerance int) bool {
 	difference := int(value) - int(background)
-	return difference <= c.tolerance && -difference <= c.tolerance
+	return difference <= tolerance && -difference <= tolerance
 }
 
 // decode reads a picture whose header is within the pixel bound (#1317) into

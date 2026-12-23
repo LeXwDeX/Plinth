@@ -1,4 +1,4 @@
-"""Fixtures and pixel checks of the masked edit of a transparent part (#1107), for smoke-fake-stack.py."""
+"""Fixtures and pixel checks of the masked edit of a transparent part (#1107, #1349), for smoke-fake-stack.py."""
 import struct
 import zlib
 
@@ -42,15 +42,15 @@ def problems(source, output, scale):
     if delivered[:2] != stored[:2]:
         return [f"size {delivered[:2]}, want {stored[:2]}"]
     x0, y0, x1, y1 = (edge * scale for edge in SELECTION)
-    outside = holes = restored = drawn = 0
+    outside = stayed = restored = drawn = 0
     for y, (before, after) in enumerate(zip(stored[2], delivered[2])):
         if not y0 <= y < y1:
             outside += before != after
             continue
         outside += before[:4 * x0] != after[:4 * x0] or before[4 * x1:] != after[4 * x1:]
         for alpha in range(4 * x0 + 3, 4 * x1, 4):
-            if before[alpha] and after[alpha] != 255:
-                holes += 1
+            if before[alpha] and after[alpha] == 255:
+                stayed += 1  # the fake draws beside the block and leaves its white backdrop over it (#1349)
             elif after[alpha] == 0:
                 restored += 1
             else:
@@ -59,8 +59,8 @@ def problems(source, output, scale):
     found = []
     if outside:
         found.append(f"{outside} rows changed outside the selection")
-    if holes:
-        found.append(f"{holes} pixels of the block became transparent")
+    if stayed:
+        found.append(f"{stayed} pixels of the block the model removed are opaque")
     if not restored or not drawn:
         found.append(f"inside the selection {restored} pixels are transparent and {drawn} drawn, want both")
     if centre != (255, 255, 255, 255):

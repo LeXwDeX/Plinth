@@ -61,7 +61,8 @@ GRANDFATHERED = {
     # +84 bytes: a failure the provider reports as charged asks the person first too (#1329).
     # +125 bytes: a charged, undelivered conversion keeps its notice after an upgrade (#1337), a product rule.
     # +884 bytes: what a masked redraw keeps, at which size, and where it cannot, a product rule (#1107).
-    "docs/product.md": (354417, 3238, 74),
+    # +515 bytes: what a masked redraw restores where the model removed something, and its limits (#1349), a product rule.
+    "docs/product.md": (354932, 3238, 74),
     "docs/dev-acceptance-rules.md": (40960, 548, 1),
     "docs/fake-upstream-policy.md": (40960, 930, 2),
     # +798 bytes: the upgrade note of #1242 (a retired Catalog key, a new optional key and a new message).
@@ -111,8 +112,9 @@ GRANDFATHERED = {
     # +2887 bytes: the budget and invariants of system retries and their public notice (#1215, #1309), same rule.
     # +703 bytes: the per-unit ceilings of the automatic completion and the list estimate (#1081), same rule.
     # +380 bytes: a failure that reports a charge in the retry budgets (#1329), same rule.
+    # +1140 bytes: which pixels of a masked result become transparent, and from where (#1349), a data contract change.
     # +166 bytes: which failed refetch, flow step or charged task may be retried (#1348), same rule.
-    "docs/architecture/07-generation-processing.md": (1004632, 7256, 389),
+    "docs/architecture/07-generation-processing.md": (1005772, 7256, 389),
     # +1631 bytes: the counting rules and data flow of the provider status table (#1263).
     # +275 bytes: which failures decide a provider's state, and the records without a provider (#1289).
     "docs/architecture/08-product-interaction.md": (74284, 3097, 32),
