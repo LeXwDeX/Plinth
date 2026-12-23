@@ -186,14 +186,14 @@ function shownParameters(offering: OfferingWire | undefined): OfferingParameterW
 }
 
 /**
- * What "generate again" writes as the person's settings of the Offering (#1315). A value the task ran with at its
- * default is no choice, so the setting goes back to automatic instead of being pinned: a pinned `auto` background
- * would refuse the Agent's next transparent picture. A setting the task does not have (made before the setting
+ * What "generate again" writes as the person's settings of the Offering (#1315): the values the task ran with, at their
+ * defaults too, because automatic is not always the default (a purpose sets its own face count). Only a setting the
+ * Schema declares for single calls (a tool's argument_defaults, such as the background) goes back to automatic at its
+ * default: a pinned `auto` background would refuse the Agent's next transparent picture. A setting the task does not have (made before the setting
  * existed) also goes back to automatic when the Agent left a value there, or the redo would run with that value.
- * An output size is always written: without one the server takes it from the reference picture or the canvas.
  * The person's own pins of settings the task says nothing about, and pins of the same default, stay. So does a
  * remote address: the public task never shows one (publicTaskInput), so its absence does not say the task ran without it.
- * A value the Schema declares for single calls (a tool's argument_defaults, such as a transparent background) is not
+ * The value declared for single calls (a transparent background) is not
  * pinned either, or every later picture would have it; regeneratePrompt says it in the message instead.
  */
 export function regenerateParameters(
@@ -212,8 +212,9 @@ export function regenerateParameters(
       continue;
     }
     const value = taskParameters[param.name];
-    const single = callDefaults(schema, param.name, value) !== undefined;
-    if (!single && (param.default === undefined || param.semantic === 'output-size' || !sameValue(value, param.default))) {
+    const perCall = callArguments(schema, param.name);
+    const single = perCall.some((entry) => sameValue(entry.value, value)) || (perCall.length > 0 && sameValue(value, param.default));
+    if (!single) {
       values[param.name] = value as AgentParamValues[string];
     } else if (state?.source !== 'user' || !sameValue(state.value, value)) {
       values[param.name] = null;
@@ -222,10 +223,14 @@ export function regenerateParameters(
   return values;
 }
 
+/** The Schema's declarations that make a parameter a setting of single calls (#1315). */
+function callArguments(schema: ProductSchema, name: string) {
+  return schema.chat.tools.flatMap((tool) => tool.argument_defaults ?? []).filter((entry) => entry.parameter === name);
+}
+
 /** The defaults by Offering of a call that has this value, or nothing when the value is not one for single calls (#1315). */
 function callDefaults(schema: ProductSchema, name: string, value: unknown) {
-  return schema.chat.tools.flatMap((tool) => tool.argument_defaults ?? [])
-    .find((entry) => entry.parameter === name && sameValue(entry.value, value))?.parameters;
+  return callArguments(schema, name).find((entry) => sameValue(entry.value, value))?.parameters;
 }
 
 /**

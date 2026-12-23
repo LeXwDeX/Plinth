@@ -63,10 +63,15 @@ describe('regenerateParameters', () => {
   });
   it('does not record a default such as auto as the person\'s choice', () => {
     expect(regenerateParameters(schema, picture(), { background: 'auto', quality: 'high' }, { background: { value: 'transparent', source: 'agent' } }))
-      .toEqual({ background: null, quality: null });
+      .toEqual({ background: null, quality: 'high' });
     // The person's other pin is replaced by what the task ran with; the same pin is already right.
     expect(regenerateParameters(schema, picture(), { background: 'auto' }, { background: { value: 'transparent', source: 'user' } })).toEqual({ background: null });
     expect(regenerateParameters(schema, picture(), { background: 'auto' }, { background: { value: 'auto', source: 'user' } })).toEqual({});
+  });
+  it('keeps a value the task ran with at its default, which a purpose may replace when automatic', () => {
+    const meshy = defaultCatalog.offerings.find((item) => item.id === 'meshy/meshy-t2.5/image-to-3d') as unknown as OfferingWire;
+    const faces = meshy.parameters!.find((param) => param.name === 'target_polycount')!.default;
+    expect(regenerateParameters(schema, meshy, { target_polycount: faces }, {})).toEqual({ target_polycount: faces });
   });
   it('writes what the task chose, and its output size even at the default', () => {
     expect(regenerateParameters(schema, picture(), { background: 'opaque', size: '2880x2880', image_size: '2K', format: 'png', other: 1 }, {}))
