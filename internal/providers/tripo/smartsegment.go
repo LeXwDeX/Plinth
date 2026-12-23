@@ -615,7 +615,9 @@ func (a *Adapter) observeSmartSegment(ctx context.Context, request generation.Ob
 		}
 	}
 	if options.NativeConversion != nil {
-		return a.observeNativeConversions(ctx, request, options, state.conversionRun(), observation)
+		run := state.conversionRun()
+		run.baseCredits = value.CreditsConsumed
+		return a.observeNativeConversions(ctx, request, options, run, observation)
 	}
 	return observation, nil
 }

@@ -231,11 +231,16 @@ func convertAdvanced(options map[string]any) bool {
 }
 
 // bill writes credits_consumed into a poll body: the frozen price from the queued
-// poll on and when the task succeeds, nothing for a task that ended without a result.
+// poll on and when the task succeeds, nothing for a task that ended without a result,
+// unless the request asked for a failure that reports a charge (#1329).
 func (t *task) bill(data map[string]any, status string) {
 	price, priced := t.price()
-	if _, shown := data["credits_consumed"]; !priced || !shown {
+	charged := status == statusFailed && t.failCharged
+	if _, shown := data["credits_consumed"]; !priced || !shown && !charged {
 		return
+	}
+	if charged {
+		status = statusSuccess
 	}
 	switch status {
 	case statusQueued, statusRunning, statusSuccess:

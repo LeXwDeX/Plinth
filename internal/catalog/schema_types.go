@@ -7160,6 +7160,11 @@ type ChatMessageTexts struct {
 	// With credits_metered, this text or the class text also declares that a
 	// repeat of the same kind waits for a person (#1321, UnstoredChargedTasks).
 	GenerationFailedAmbiguous string `json:"generation_failed_ambiguous,omitempty"`
+	// GenerationFailedCharged is the text of a job that ended failed and whose
+	// upstream reports it was charged (generation.Failure.Charged, #1329): the
+	// Agent does not resubmit, and a repeat of the same kind waits for a
+	// person. Empty falls back to GenerationFailedAmbiguous.
+	GenerationFailedCharged string `json:"generation_failed_charged,omitempty"`
 	// GenerationFailedVendorMetered is the text of a vendor failure
 	// (generation.VendorFailure: the provider was busy, unreachable or failed
 	// the job on its side) of an Offering that bills in credits, when no

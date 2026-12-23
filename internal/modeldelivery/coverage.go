@@ -254,7 +254,7 @@ type view struct {
 	// unknown maps a format to a directly started conversion that failed with
 	// an unknown result: it may already have been paid for and may still
 	// deliver its format upstream, so no second run may be started for it
-	// either (#478).
+	// either (#478). One that failed and reports a charge counts too (#1329).
 	unknown map[string]generation.Task
 	// pending maps a format to the post-success resource slot the task still
 	// owes (#459): the platform is converting it, so it is neither missing nor

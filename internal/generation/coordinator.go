@@ -1604,6 +1604,7 @@ func (m *Module) tryRefreshClaims(
 	})
 	if err != nil {
 		failure := providerFailure(err, false)
+		failure.Charged = false // only a read failed; the Task goes on
 		return nil, &Event{
 			TaskID:    task.ID,
 			Type:      "materialization.claim_refresh_failed",
@@ -1748,6 +1749,7 @@ func (m *Module) finishFailed(
 		"class", string(failure.Class),
 		"retryable", failure.Retryable,
 		"ambiguous", failure.Ambiguous,
+		"charged", failure.Charged,
 		"upstream_status", failure.UpstreamStatus,
 		"upstream_code", failure.UpstreamCode,
 		"upstream_excerpt", failure.UpstreamExcerpt,

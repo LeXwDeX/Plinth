@@ -1064,6 +1064,7 @@ func TestApprovalCardMarksAnUnconfirmedChargeAndSubmitsOnce(t *testing.T) {
 	}{
 		"submission unknown": {generation.Failure{Class: generation.FailureSubmissionUnknown, Ambiguous: true}, true},
 		"queue timeout":      {generation.Failure{Class: generation.FailureUpstreamQueueTimeout, Ambiguous: true}, true},
+		"reported a charge":  {generation.Failure{Class: generation.FailureUpstreamUnavailable, Charged: true}, true}, // #1329
 		"result not stored":  {generation.Failure{Class: generation.FailureIntegrity}, false},
 	} {
 		t.Run(name, func(t *testing.T) {

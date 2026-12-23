@@ -474,7 +474,9 @@ func conversionOutcome(phase generation.UpstreamPhase) string {
 // budget lasts and only when its task-level error_code is declared transient
 // (the official rate-limits/error-handling pages: retry 429 and 5xx; a
 // determinate failure such as 1004 invalid parameter, 2008 content policy or
-// 2018 model too complex is not made good by sending it again). A cancelled
+// 2018 model too complex is not made good by sending it again). A child that
+// failed and reports it was charged (#1329) is sent again only within
+// chargedRetries, counted from the recorded attempts. A cancelled
 // child is terminal: the official lifecycle page ends the flow at
 // status=cancelled ("stop polling and report cancellation") and bills neither,
 // so it is never resent as a new task. A child whose bounded unknown window
@@ -487,6 +489,7 @@ func (a *Adapter) applyConversionChild(
 	locator string,
 	credits json.RawMessage,
 	errorCode string,
+	chargedRetries int,
 ) (conversionItem, time.Duration) {
 	// A running child already reports the price frozen when it was created, and
 	// the private ledger keeps it as evidence for the stage it belongs to.
@@ -524,8 +527,10 @@ func (a *Adapter) applyConversionChild(
 		item.Locator = ""
 		item.RemoteID = ""
 		retry := a.errorMapping.TaskRetry()
-		if !a.taskErrorCodeRetryable(errorCode) || item.RetryAttempts >= retry.PrivateMaxRetries {
-			// 确定性失败（重发不会成功）或声明的次数已用完：终结该格式。
+		if !a.taskErrorCodeRetryable(errorCode) || item.RetryAttempts >= retry.PrivateMaxRetries ||
+			chargedChildren(item) > chargedRetries {
+			// 确定性失败（重发不会成功）或声明的次数已用完（自报已扣费的另有
+			// 更小的次数）：终结该格式。
 			item.Status = conversionItemFailed
 			return item, 0
 		}
@@ -710,7 +715,9 @@ func (a *Adapter) observePostSuccessConversion(
 		if phase == generation.UpstreamCompleted {
 			locator = firstHTTPOutput(value.Output, "model_url", "model")
 		}
-		updated, wait := a.applyConversionChild(item, phase, locator, value.CreditsConsumed, taskErrorCode(value.ErrorCode))
+		// The Task already succeeded: the person converts one format again from
+		// the format page, so nothing charged is sent again by itself (#1329).
+		updated, wait := a.applyConversionChild(item, phase, locator, value.CreditsConsumed, taskErrorCode(value.ErrorCode), 0)
 		if wait > 0 {
 			backoff = true
 		}

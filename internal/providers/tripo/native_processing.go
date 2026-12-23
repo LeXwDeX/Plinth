@@ -477,7 +477,7 @@ func (a *Adapter) observeNativeProcessing(ctx context.Context, request generatio
 		return observation, nil
 	}
 	if options.NativeConversion != nil {
-		run := &nativeConversionRun{ledger: &state.nativeConversionLedger, baseRemoteID: state.RemoteID, sourceRemoteID: state.SourceRemoteID, submissionKey: state.SubmissionKey, encode: func() json.RawMessage { return state.encode() }}
+		run := &nativeConversionRun{ledger: &state.nativeConversionLedger, baseRemoteID: state.RemoteID, sourceRemoteID: state.SourceRemoteID, submissionKey: state.SubmissionKey, baseCredits: value.CreditsConsumed, encode: func() json.RawMessage { return state.encode() }}
 		return a.observeNativeConversions(ctx, request, options, run, observation)
 	}
 	return observation, nil

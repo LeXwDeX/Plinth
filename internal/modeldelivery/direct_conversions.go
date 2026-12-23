@@ -15,7 +15,8 @@ import (
 // a queued, running or materializing one holds its formats against a second
 // run. A failed one that may still have been charged (an ambiguous failure, or
 // none at all) holds its formats the same way, because the money may be gone
-// and the file may still arrive upstream (#478). Only a conversion whose
+// and the file may still arrive upstream (#478); so does one that reports a
+// charge (#1329), which the platform must not pay for again by itself. Only a conversion whose
 // frozen source is this exact Task counts; the source Task's own files stay
 // ahead of every conversion.
 func (s *Service) directConversions(ctx context.Context, v *view) error {
@@ -75,10 +76,11 @@ func (s *Service) directConversions(ctx context.Context, v *view) error {
 			case generation.TaskFailed:
 				// A run that failed ambiguously (or without saying why) may
 				// already have been paid for and may still deliver its format
-				// upstream: no second run may be started for it (#478). A run
-				// whose failure is definite proves it never charged, and its
-				// formats stay missing and convertible.
-				if task.Failure != nil && !task.Failure.Ambiguous {
+				// upstream: no second run may be started for it (#478). Nor
+				// for one that reports its charge (#1329). Any other definite
+				// failure proves it never charged, and its formats stay
+				// missing and convertible.
+				if task.Failure != nil && !task.Failure.Ambiguous && !task.Failure.Charged {
 					break
 				}
 				for _, format := range s.convertedFormats(task) {

@@ -58,6 +58,9 @@ func TestAFailedTasksObservationCarriesThePublicText_1294(t *testing.T) {
 		"not stored": {generation.Failure{Class: generation.FailureIntegrity}, true, true},
 		"ambiguous":  {generation.Failure{Class: generation.FailureTimedOut, Ambiguous: true}, false, true},
 		"vendor":     {generation.Failure{Class: generation.FailureUpstreamUnavailable}, true, true},
+		// #1329: a refusal says nothing about money unless the job reports it.
+		"refused":         {generation.Failure{Class: generation.FailureRejected}, true, false},
+		"refused charged": {generation.Failure{Class: generation.FailureRejected, Charged: true}, true, true},
 	} {
 		for _, locale := range []string{"", "en"} {
 			t.Run(name+"/"+locale, func(t *testing.T) {

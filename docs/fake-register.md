@@ -18,7 +18,7 @@
 
 | Provider / API | real | constructed | gap | 合计 | 最近一次真实调用 |
 |---|---|---|---|---|---|
-| `tripo/v3` | 27 | 39 | 2 | 68 | 2026-11-25 |
+| `tripo/v3` | 27 | 40 | 2 | 69 | 2026-11-25 |
 | `openai/v1` | 5 | 17 | 0 | 22 | 2026-11-25 |
 | `meshy/openapi-v1` | 25 | 30 | 1 | 56 | 2026-11-25 |
 | `meshy/openapi-v2` | 7 | 35 | 6 | 48 | 2026-11-24 |
@@ -28,7 +28,7 @@
 | `gemini/generate-content-v1beta` | 2 | 9 | 3 | 14 | 2026-12-10 |
 | `jimeng/api-v3` | 5 | 10 | 0 | 15 | 2026-12-07 |
 | `matting/api-v1` | 3 | 7 | 0 | 10 | 2026-11-23 |
-| 合计 | 90 | 184 | 22 | 296 | 2026-12-10 |
+| 合计 | 90 | 185 | 22 | 297 | 2026-12-10 |
 
 「最近一次真实调用」取该版本 `real` 条目所引样本中最新的 `captured_at_utc`；未入库的真实观测不计入。
 
@@ -388,6 +388,15 @@
 - 核对日期：2026-11-25
 - 没有真实样本的原因：该环境没有开上游录制，失败只留下日志里的错误码与错误文本；完整的失败轮询体（progress、output、credits_consumed 等字段）没有样本
 - 备注：一次失败、一次成功，不能区分上游偶发故障与容量问题；失败没有扣费只来自余额前后读数（面板有缓存），不是 credits_consumed 的直接读数。
+
+#### `tripo-v3/task-failed-charged` · error-code-and-text · constructed
+
+- 端点：`POST /generation/text-to-model`、`POST /generation/image-to-model`、`POST /generation/multiview-to-model`、`POST /models/convert`、`GET /tasks/{task_id}`
+- 行为：task-failed-charged 场景（全部创建端点）与 convert-task-failed-charged 场景（只对 POST /models/convert），用 X-Fake-Scenario 或 fake- 开头的密钥选择：任务以 failed、error_code 1001 结束，失败轮询的 credits_consumed 是该任务的价格，而不是 0。用来验证上游自报已扣费的失败（#1329）：系统不自动重提公开任务，Agent 与外部 MCP 的同类步骤等人批准。
+- 依据：https://developers.tripo3d.ai/en/docs/billing（Billing：失败与取消的任务不计费；没有说明失败任务的 credits_consumed 取值）
+- 核对日期：2026-11-30
+- 没有真实样本的原因：没有观测到自报已扣费的失败任务；与官方通则相反，只用来验证防护
+- 备注：字段名与价格沿用成功任务的样本；没有标价的任务类型不受这两个场景影响。
 
 #### `tripo-v3/task-failed-once` · error-code-and-text · constructed
 

@@ -58,8 +58,9 @@ GRANDFATHERED = {
     # +101 bytes: which failures do not make a provider abnormal, a product rule (#1289).
     # +74 bytes: a view whose failure may have been charged can still be retried, and the card says so (#1212).
     # +471 bytes: a repeat after a failure that may have been charged asks the person first, a product rule (#1321).
+    # +84 bytes: a failure the provider reports as charged asks the person first too (#1329).
     # +884 bytes: what a masked redraw keeps, at which size, and where it cannot, a product rule (#1107).
-    "docs/product.md": (354208, 3238, 74),
+    "docs/product.md": (354292, 3238, 74),
     "docs/dev-acceptance-rules.md": (40960, 548, 1),
     "docs/fake-upstream-policy.md": (40960, 930, 2),
     # +798 bytes: the upgrade note of #1242 (a retired Catalog key, a new optional key and a new message).
@@ -74,8 +75,10 @@ GRANDFATHERED = {
     # +1374 bytes: the upgrade notes of #1202 (#1311) and of the optional keys of #1300 and #1062.
     # +1119 bytes: the upgrade note of #1321 (what holds a step in a custom Catalog, and four optional messages).
     # +1312 bytes: the upgrade note of #1215 (an optional declaration, and what a rollback does) and of the texts of #1309.
+    # +772 bytes: the upgrade and rollback note of #1081 (a migration, and which Catalog keys go together).
+    # +681 bytes: the upgrade and rollback note of #1329 (two optional Catalog keys, and what the absent one does).
     # +891 bytes: the upgrade and rollback note of #1081 (a migration, and which Catalog keys go together or must go).
-    "docs/deployment.md": (171533, 1752, 39),
+    "docs/deployment.md": (172214, 1752, 39),
     # +3568 bytes: the section 本机轻量钩子 (#1232), written before this budget landed; its detail rules
     # are left to scripts/check-commit-message.py and no line of it is over LINE_CHARS.
     "dev_test.md": (157698, 3534, 38),
@@ -90,7 +93,8 @@ GRANDFATHERED = {
     # +228 bytes: the contract of the automatic retry classes (#1212, #1213), an execution contract change.
     # +29 bytes: the recharge guard also covers a charge that is not confirmed (#1321).
     # +83 bytes: the one resend of a failed Tripo task in the retry contract (#1215), same rule.
-    "docs/architecture/03-backend-modules.md": (376011, 3488, 138),
+    # +20 bytes: a failure that reports a charge pauses an asset list run (#1329), an execution contract change.
+    "docs/architecture/03-backend-modules.md": (376031, 3488, 138),
     "docs/architecture/04-frontend.md": (206755, 9008, 56),
     # +734 bytes: the refusal of a named asset's format and the rule for a saved model without a type (#1062).
     "docs/architecture/05-schema-constants.md": (44488, 3174, 10),
@@ -102,12 +106,14 @@ GRANDFATHERED = {
     # +3063 bytes: the composition of a masked result, its output size, fallbacks and recovery (#1107), same rule.
     # +2887 bytes: the budget and invariants of system retries and their public notice (#1215, #1309), same rule.
     # +703 bytes: the per-unit ceilings of the automatic completion and the list estimate (#1081), same rule.
-    "docs/architecture/07-generation-processing.md": (1004086, 7256, 389),
+    # +380 bytes: a failure that reports a charge in the retry budgets (#1329), same rule.
+    "docs/architecture/07-generation-processing.md": (1004466, 7256, 389),
     # +1631 bytes: the counting rules and data flow of the provider status table (#1263).
     # +275 bytes: which failures decide a provider's state, and the records without a provider (#1289).
     "docs/architecture/08-product-interaction.md": (74284, 3097, 32),
     # +872 bytes: the recharge guard for failures that may have been charged (#1321), an execution contract change.
-    "docs/architecture/12-three-party-3d.md": (141747, 3323, 58),
+    # +1539 bytes: the failure that reports a charge and what a paid model loses with its conversion (#1329), same rule.
+    "docs/architecture/12-three-party-3d.md": (143286, 3323, 58),
     "docs/architecture/13-provider-task-flow.md": (58832, 5024, 22),
 }
 

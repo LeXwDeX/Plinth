@@ -57,6 +57,8 @@ func TestAdministrationUsageEstimatesOnlyTasksThatWereOrMayBeCharged(t *testing.
 	insert("ambiguous", "owner", "FAILED", `{"class":"provider","retryable":false,"ambiguous":true,"detail":"x"}`, "", 1000, "")
 	// A Provider-native quote follows the same rule: the rejected 90 is left out.
 	insert("tripo-done", "native", "SUCCEEDED", "", "COMPLETED", 0, tripo("105"))
+	// #1329: a job that failed and reports a charge counts, 40 of it.
+	insert("tripo-charged", "native", "FAILED", `{"class":"rejected","retryable":false,"detail":"x","charged":true}`, "FAILED", 0, tripo("40"))
 	insert("tripo-rejected", "native", "FAILED", `{"class":"rejected","retryable":false,"detail":"x"}`, "", 0, tripo("90"))
 
 	service, err := administration.NewUsageService(administration.UsageServiceConfig{
@@ -83,8 +85,8 @@ func TestAdministrationUsageEstimatesOnlyTasksThatWereOrMayBeCharged(t *testing.
 		t.Fatalf("owner by type = %v; want retexture 1091", legacy.ByType)
 	}
 	native := byUser["native"]
-	if native.TotalTasks != 2 || native.FailedTasks != 1 || len(native.PriceTotals) != 1 ||
-		native.PriceTotals[0] != (schema.NativeAmount{Unit: "tripo.credit", UnitLabel: "Tripo credits", Amount: "105"}) {
-		t.Fatalf("native usage = %+v; want 105 Tripo credits over 2 tasks", native)
+	if native.TotalTasks != 3 || native.FailedTasks != 2 || len(native.PriceTotals) != 1 ||
+		native.PriceTotals[0] != (schema.NativeAmount{Unit: "tripo.credit", UnitLabel: "Tripo credits", Amount: "145"}) {
+		t.Fatalf("native usage = %+v; want 145 Tripo credits over 3 tasks", native)
 	}
 }

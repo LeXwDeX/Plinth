@@ -294,6 +294,33 @@ func TestNativeExportUnconfirmedResultsStayUnknown(t *testing.T) {
 	}
 }
 
+// #1329: an export child the upstream definitely refuses ends the step with an
+// error; the processed model was paid for, so that failure reports the charge.
+func TestNativeExportRefusedAfterAPaidBaseIsCharged(t *testing.T) {
+	backend := &rateLimitServer{answer: func(_ int, w http.ResponseWriter) bool {
+		w.WriteHeader(http.StatusForbidden)
+		io.WriteString(w, `{"code":2010,"message":"You need more credits to start a new task"}`)
+		return true
+	}}
+	server := backend.start(t)
+	r := nativeDeliveryFixture(generation.Rigging)
+	p := &rateLimitPermit{}
+	ctx := generation.WithDispatchCheckpointer(context.Background(), p)
+	accepted, err := rateLimitAdapter(t, server).Start(ctx, r)
+	if err != nil {
+		t.Fatal(err)
+	}
+	p.settle(t, accepted)
+	_, err = rateLimitAdapter(t, server).Observe(ctx, rigObserve(r, accepted))
+	var provider *generation.ProviderError
+	if !errors.As(err, &provider) || provider.Failure == nil {
+		t.Fatalf("err = %v, want the refusal", err)
+	}
+	if failure := provider.Failure; !failure.Charged || failure.Retryable || failure.Ambiguous {
+		t.Fatalf("failure = %#v, want the refusal marked as charged", failure)
+	}
+}
+
 // A rate-limited ledger entry is private state; a forged or inconsistent one
 // fails closed.
 func TestNativeExportRateLimitCheckpointFailsClosed(t *testing.T) {

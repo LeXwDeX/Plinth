@@ -135,6 +135,13 @@ type Failure struct {
 	Retryable  bool         `json:"retryable"`
 	Ambiguous  bool         `json:"ambiguous,omitempty"`
 	SafeDetail string       `json:"detail"`
+	// Charged is the upstream's own statement that the job behind this failure
+	// was charged (#1329): a finished upstream task that reports a positive
+	// consumption. Unlike Ambiguous the outcome is known, so the person may
+	// retry in one step; a repeat by the Agent or MCP waits for a person. It is
+	// never set from silence: a Provider that does not report a consumption, or
+	// a failure stored before the field existed, leaves it false.
+	Charged bool `json:"charged,omitempty"`
 	// Reason is the Schema message key (failure.reason.<code>) of a specific,
 	// person-facing cause the Provider can name without an upstream: the file
 	// a person chose cannot be imported because of Draco compression, say
