@@ -3163,6 +3163,7 @@ func (s *Server) getTask(
 	}
 	s.auditCrossOwnerTaskRead(request, principal, task.ID)
 	response := s.newTaskResponse(requestLocale(request), task)
+	hideOwnerRetryFacts(&response, task, principal)
 	// The summary read model carries no input. The owner's own task is read once more through the
 	// kernel for the prompt and public parameters; another reader (an administrator) gets none.
 	if full, err := s.generation.GetScoped(request.Context(), taskReadScope(principal), generation.TaskID(request.PathValue("taskID"))); err == nil &&
@@ -3549,6 +3550,7 @@ type publicFailure struct {
 	SourceRetry generation.SourceRetry `json:"source_retry,omitempty"`
 	// RetryOutlook is where a failed refetch, plan step or charged Task goes on
 	// (#1348). UserRetryable is not set when it rules a standalone retry out.
+	// Only the owner reads its amounts and IDs (hideOwnerRetryFacts).
 	RetryOutlook *generation.RetryOutlook `json:"retry_outlook,omitempty"`
 	// upstream: Detail is the Schema's upstream HTTP error text.
 	upstream bool

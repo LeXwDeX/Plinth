@@ -31,7 +31,9 @@ const (
 // reads fill it; it is not stored. The retry service and the clients read this
 // one judgment.
 type RetryOutlook struct {
-	SourceTaskID TaskID `json:"source_task_id"`
+	// SourceTaskID is always set here; the public response of a reader who is not
+	// the owner leaves it out (#1363).
+	SourceTaskID TaskID `json:"source_task_id,omitempty"`
 	// Refetchable: the source's result can still be fetched again for free
 	// (RefetchEligibility.Eligible of the source).
 	Refetchable bool         `json:"refetchable"`
