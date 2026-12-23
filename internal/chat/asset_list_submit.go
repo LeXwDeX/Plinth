@@ -483,7 +483,8 @@ func AssetListFailureReport(task generation.Task) generation.FailureReport {
 
 // assetListChargePossible reports whether the newest paid Task of the item's
 // sub-session failed and may have been charged (#1343). A Task that bills
-// nothing is no answer to that charge, so it is passed over.
+// nothing is no answer to that charge, so it is passed over; the exception is a
+// free refetch that brought the paid result back.
 func assetListChargePossible(tasks []generation.Task) bool {
 	paid := make([]generation.Task, 0, len(tasks))
 	for _, task := range tasks {
@@ -493,11 +494,38 @@ func assetListChargePossible(tasks []generation.Task) bool {
 		}
 	}
 	failed, found := latestAssetListTask(paid, generation.TaskFailed)
-	if !found || !AssetListFailureReport(failed).UserDecisionRequired {
+	if !found || !AssetListFailureReport(failed).UserDecisionRequired || assetListResultRefetched(tasks, failed) {
 		return false
 	}
 	succeeded, found := latestAssetListTask(paid, generation.TaskSucceeded)
 	return !found || !succeeded.CreatedAt.After(failed.CreatedAt)
+}
+
+// assetListResultRefetched reports whether the result a paid job lost
+// (integrity_failure) was fetched again for free (#295). A refetch is a Task of
+// the same Offering frozen without its billing, and each lost result has at most
+// one that succeeded; with fewer of them than losses, which result came back is
+// not known here and the failure stands. One created before the failed Task
+// brought back an earlier result, whose own Task may read as succeeded since.
+func assetListResultRefetched(tasks []generation.Task, failed generation.Task) bool {
+	if !failed.Offering.CreditsMetered || failed.Failure.Class != generation.FailureIntegrity {
+		return false
+	}
+	lost, refetched, since := 0, 0, false
+	for _, task := range tasks {
+		if task.Offering.ID != failed.Offering.ID {
+			continue
+		}
+		switch {
+		case task.State == generation.TaskSucceeded && !task.Offering.CreditsMetered:
+			refetched++
+			since = since || task.CreatedAt.After(failed.CreatedAt)
+		case task.State == generation.TaskFailed && task.Offering.CreditsMetered &&
+			task.Failure != nil && task.Failure.Class == generation.FailureIntegrity:
+			lost++
+		}
+	}
+	return since && refetched >= lost
 }
 
 // assetListItemResultAssets snapshots the public identity of a Task's assets.

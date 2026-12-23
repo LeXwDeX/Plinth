@@ -60,6 +60,10 @@ const (
 type Runs interface {
 	RunsByStatus(ctx context.Context, status string) ([]assetlist.Run, error)
 	UpdateRunStatus(ctx context.Context, ownerID, listID, from, to, pauseReason string, at time.Time) (assetlist.Run, error)
+	// TransitionRun is the same write under a CAS on the run's updated_at. An
+	// automatic resume uses it: the pause it read may have been taken over by
+	// one only the person ends (user, or the failure of #1343).
+	TransitionRun(ctx context.Context, ownerID, listID, from, to, pauseReason string, expectedUpdatedAt, at time.Time) (assetlist.Run, error)
 	ClaimItem(ctx context.Context, ownerID, listID string, at time.Time) (assetlist.Item, bool, error)
 	FinishItem(ctx context.Context, input assetlist.FinishItemInput) (assetlist.Item, error)
 	SetItemBlock(ctx context.Context, ownerID, listID, itemID, block string, expectedVersion int64, at time.Time) (assetlist.Item, error)
@@ -338,8 +342,8 @@ func (runner *Runner) resumePresencePauses(ctx context.Context, now time.Time) e
 		if !present {
 			continue
 		}
-		if _, err := runner.runs.UpdateRunStatus(ctx, run.OwnerID, run.ListID,
-			assetlist.RunPaused, assetlist.RunRunning, "", now); err != nil &&
+		if _, err := runner.runs.TransitionRun(ctx, run.OwnerID, run.ListID,
+			assetlist.RunPaused, assetlist.RunRunning, "", run.UpdatedAt, now); err != nil &&
 			!errors.Is(err, assetlist.ErrConflict) {
 			errs = append(errs, fmt.Errorf("resume asset list run %s: %w", run.ID, err))
 		}
@@ -381,8 +385,8 @@ func (runner *Runner) resumeStepCapPauses(ctx context.Context, now time.Time) er
 		if stepCapBlocked(list.Items) {
 			continue
 		}
-		if _, err := runner.runs.UpdateRunStatus(ctx, run.OwnerID, run.ListID,
-			assetlist.RunPaused, assetlist.RunRunning, "", now); err != nil &&
+		if _, err := runner.runs.TransitionRun(ctx, run.OwnerID, run.ListID,
+			assetlist.RunPaused, assetlist.RunRunning, "", run.UpdatedAt, now); err != nil &&
 			!errors.Is(err, assetlist.ErrConflict) {
 			errs = append(errs, fmt.Errorf("resume asset list run %s: %w", run.ID, err))
 		}

@@ -35,11 +35,13 @@ func TestSubmitAssetListItemFailedPausesTheRunAfterAPossibleCharge(t *testing.T)
 	task := func(minute int, metered bool, state generation.TaskState, failure *generation.Failure) generation.Task {
 		created := at.Add(time.Duration(minute) * time.Minute)
 		return generation.Task{ID: generation.TaskID("task-" + created.Format("1504")), State: state, CreatedAt: created,
-			Offering: generation.Offering{CreditsMetered: metered}, Failure: failure}
+			Offering: generation.Offering{ID: "tripo/text-to-3d", CreditsMetered: metered}, Failure: failure}
 	}
 	charged := &generation.Failure{Class: generation.FailureUpstreamUnavailable, Charged: true}
 	unstored := &generation.Failure{Class: generation.FailureIntegrity}
 	refused := &generation.Failure{Class: generation.FailureInsufficientBalance}
+	otherFree := task(2, false, generation.TaskSucceeded, nil)
+	otherFree.Offering.ID = "local/convert"
 	for name, test := range map[string]struct {
 		tasks  []generation.Task
 		status string
@@ -52,6 +54,16 @@ func TestSubmitAssetListItemFailedPausesTheRunAfterAPossibleCharge(t *testing.T)
 		// The upstream finished a paid job and the platform lost its result.
 		"paid, not stored": {tasks: []generation.Task{task(1, true, generation.TaskFailed, unstored)}, paused: true},
 		"free, not stored": {tasks: []generation.Task{task(1, false, generation.TaskFailed, unstored)}},
+		// The free refetch of that result answers it; a failed one, one of two
+		// lost results, or another free step does not.
+		"paid, refetched":      {tasks: []generation.Task{task(2, false, generation.TaskSucceeded, nil), task(1, true, generation.TaskFailed, unstored)}},
+		"paid, refetch failed": {tasks: []generation.Task{task(2, false, generation.TaskFailed, unstored), task(1, true, generation.TaskFailed, unstored)}, paused: true},
+		"one of two refetched": {tasks: []generation.Task{task(3, false, generation.TaskSucceeded, nil), task(2, true, generation.TaskFailed, unstored), task(1, true, generation.TaskFailed, unstored)}, paused: true},
+		"both refetched":       {tasks: []generation.Task{task(4, false, generation.TaskSucceeded, nil), task(3, true, generation.TaskFailed, unstored), task(2, false, generation.TaskSucceeded, nil), task(1, true, generation.TaskFailed, unstored)}},
+		// Its source reads as succeeded once the refetched files completed it.
+		"refetch of an earlier one": {tasks: []generation.Task{task(3, true, generation.TaskFailed, unstored), task(2, false, generation.TaskSucceeded, nil), task(1, true, generation.TaskSucceeded, nil)}, paused: true},
+		"other free step after":     {tasks: []generation.Task{otherFree, task(1, true, generation.TaskFailed, unstored)}, paused: true},
+		"charged, free after it":    {tasks: []generation.Task{task(2, false, generation.TaskSucceeded, nil), task(1, true, generation.TaskFailed, charged)}, paused: true},
 		// A free step after it does not answer the charge; a paid one does.
 		"free step after":    {tasks: []generation.Task{task(2, false, generation.TaskFailed, &generation.Failure{Class: generation.FailureInvalidInput}), task(1, true, generation.TaskFailed, charged)}, paused: true},
 		"paid success after": {tasks: []generation.Task{task(2, true, generation.TaskSucceeded, nil), task(1, true, generation.TaskFailed, charged)}},

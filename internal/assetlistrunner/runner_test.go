@@ -79,6 +79,15 @@ func (runs *fakeRuns) UpdateRunStatus(
 	return *run, nil
 }
 
+func (runs *fakeRuns) TransitionRun(
+	ctx context.Context, ownerID, listID, from, to, pauseReason string, expectedUpdatedAt, at time.Time,
+) (assetlist.Run, error) {
+	if run := runs.run(ownerID, listID); run != nil && run.Status != to && !run.UpdatedAt.Equal(expectedUpdatedAt) {
+		return assetlist.Run{}, assetlist.ErrConflict
+	}
+	return runs.UpdateRunStatus(ctx, ownerID, listID, from, to, pauseReason, at)
+}
+
 func (runs *fakeRuns) ClaimItem(
 	_ context.Context, ownerID, listID string, at time.Time,
 ) (assetlist.Item, bool, error) {

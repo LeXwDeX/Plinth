@@ -187,8 +187,9 @@ func (service *Service) resumeStepCapRun(ctx context.Context, ownerID, listID st
 	if run.Status != RunPaused || run.PauseReason != PauseStepCap {
 		return nil
 	}
-	if _, err := service.runs.UpdateRunStatus(ctx, ownerID, listID,
-		RunPaused, RunRunning, PauseNone, now); err != nil && !errors.Is(err, ErrConflict) {
+	// The CAS keeps a pause that took this one over since the read (#1343).
+	if _, err := service.runs.TransitionRun(ctx, ownerID, listID,
+		RunPaused, RunRunning, PauseNone, run.UpdatedAt, now); err != nil && !errors.Is(err, ErrConflict) {
 		return err
 	}
 	return nil

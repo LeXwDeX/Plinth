@@ -118,3 +118,34 @@ func TestAChargedFailureTheAgentReportsPausesTheListUntilOneResume(t *testing.T)
 		})
 	}
 }
+
+// presenceFunc is a presence port that acts while the runner asks it.
+type presenceFunc func() (bool, error)
+
+func (active presenceFunc) Active(context.Context, string, string, time.Time) (bool, error) {
+	return active()
+}
+
+// #1343: the Agent's report turns a presence or step-cap pause into the failure
+// pause after the runner read the old reason and before it writes its resume.
+// That resume must not win, or the list pays for the next item.
+func TestAnAutomaticResumeDoesNotOverrideAFailurePauseWrittenMeanwhile(t *testing.T) {
+	for _, reason := range []string{assetlist.PausePresence, assetlist.PauseStepCap} {
+		t.Run(reason, func(t *testing.T) {
+			fixture := newFixture(t, 1, 3)
+			fixture.seedRun(assetlist.RunPaused, newItem("aitem_1", "角色"))
+			run := fixture.runs.run(testOwner, testList)
+			run.PauseReason = reason
+			fixture.buildRunner(func(config *assetlistrunner.Config) {
+				config.Presence = presenceFunc(func() (bool, error) {
+					run.PauseReason, run.UpdatedAt = assetlist.PauseFailure, fixture.now.Add(time.Millisecond)
+					return true, nil
+				})
+			})
+			fixture.advance(t)
+			if run.Status != assetlist.RunPaused || run.PauseReason != assetlist.PauseFailure || fixture.runs.claims != 0 {
+				t.Fatalf("run = %s/%s with %d claims; want the failure pause kept", run.Status, run.PauseReason, fixture.runs.claims)
+			}
+		})
+	}
+}

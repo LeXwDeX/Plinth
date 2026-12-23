@@ -268,8 +268,8 @@ type FinishItemInput struct {
 //   - UpdateRunStatus applies the expected from status and the Go-layer
 //     transition rules (idle→running, running↔paused, →stopped,
 //     running→completed). Repeating the target status returns the current run.
-//   - TransitionRun is the person's control write: the same transition rules
-//     plus a CAS on the run's updated_at token. Repeating the target status is
+//   - TransitionRun is the person's control write and the automatic resume: the
+//     same transition rules plus a CAS on the run's updated_at token. Repeating the target status is
 //     idempotent; a presence pause may upgrade to the sticky user pause, and
 //     any pause to the failure pause (PauseForFailure).
 //   - ClaimItem picks the first returned or todo item by position only while
