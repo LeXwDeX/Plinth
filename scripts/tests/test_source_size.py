@@ -42,8 +42,8 @@ GENERATED_HEAD_LINES = 10
 # an entry once its file is within LINE_LIMIT. A file that crosses the limit later does not belong here: split it.
 OVERSIZE = {
     "scripts/smoke/smoke-fake-stack.py": 11128,
-    # +5: one route and one message field of the existing structs (#1300).
-    "internal/catalog/schema_types.go": 8551,
+    # +7: one route and two message fields of the existing structs (#1300).
+    "internal/catalog/schema_types.go": 8553,
     "internal/catalog/chat_validation.go": 4803,
     "internal/chat/orchestrator.go": 4595,
     "internal/transport/httpapi/server.go": 4370,

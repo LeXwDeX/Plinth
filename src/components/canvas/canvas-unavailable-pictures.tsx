@@ -22,6 +22,12 @@ const NONE: ReadonlySet<string> = new Set();
 /** The pictures of each session whose notice was closed in this page: the board unmounts while a 3D model is on the stage. */
 const dismissedBySession = new Map<string, ReadonlySet<string>>();
 
+/** Forgets the closed pictures that left the list, so one that becomes unavailable again is shown again. */
+function keepDismissed(sessionId: string, unavailable: readonly string[]): void {
+  const dismissed = dismissedBySession.get(sessionId);
+  if (dismissed) dismissedBySession.set(sessionId, new Set(unavailable.filter((id) => dismissed.has(id))));
+}
+
 /**
  * #1300: the pictures on the board the Agent does not receive on their own, because the project no longer registers
  * them, the session moved to another project, or they are gone. The server decides (the rule a turn applies); this
@@ -49,7 +55,11 @@ export function CanvasUnavailablePictures({ sessionId, className }: { sessionId:
   const { data } = useSWR(
     schema.runtime.http.routes.chat_session_canvas_unavailable && hasPicture && savedRevision !== undefined
       ? ['canvas-unavailable', sessionId, projectId, savedRevision, picturesRevision] as const : null,
-    ([, id]) => chat.listUnavailableCanvasLayers(id),
+    async ([, id]) => {
+      const layers = await chat.listUnavailableCanvasLayers(id);
+      keepDismissed(id, layers);
+      return layers;
+    },
     { keepPreviousData: true, shouldRetryOnError: false },
   );
 

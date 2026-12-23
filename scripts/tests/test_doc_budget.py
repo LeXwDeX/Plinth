@@ -66,8 +66,8 @@ GRANDFATHERED = {
     # +1362 bytes: the upgrade and rollback notes of the provider status table and of the failure texts of #1194 and #1196
     # on an older image (#1289).
     # +701 bytes: the upgrade note of #1285 (an optional message; without it a custom Catalog loses the charge warning).
-    # +1214 bytes: the upgrade notes of #1202 (#1311) and of the optional keys of #1300 and #1062.
-    "docs/deployment.md": (168051, 1752, 39),
+    # +1374 bytes: the upgrade notes of #1202 (#1311) and of the optional keys of #1300 and #1062.
+    "docs/deployment.md": (168211, 1752, 39),
     # +3568 bytes: the section 本机轻量钩子 (#1232), written before this budget landed; its detail rules
     # are left to scripts/check-commit-message.py and no line of it is over LINE_CHARS.
     "dev_test.md": (157698, 3534, 38),

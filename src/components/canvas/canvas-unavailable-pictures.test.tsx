@@ -8,7 +8,7 @@ import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import catalog from '../../../internal/catalog/default_catalog.json';
 import { useCanvasStore, type CanvasNode } from '@/store/canvas-store';
 import { useChatStore } from '@/store/chat-store';
-import { resetProjectStore } from '@/store/project-store';
+import { resetProjectStore, useProjectStore } from '@/store/project-store';
 
 const mock = vi.hoisted(() => {
   // The canvas store persists to localStorage; this environment has none.
@@ -96,6 +96,19 @@ describe('CanvasUnavailablePictures (#1300)', () => {
     await act(async () => { await Promise.resolve(); });
     expect(screen.queryByTestId('canvas-unavailable-pictures')).toBeNull();
     act(() => { useCanvasStore.setState({ _savedRevisionBySession: { s: 2 } }); });
+    await screen.findByTestId('canvas-unavailable-pictures');
+  });
+
+  it('comes back when a dismissed picture was usable again and is then lost again', async () => {
+    open('prj', [node('c')]);
+    mock.list.mockResolvedValueOnce(['c']).mockResolvedValueOnce([]).mockResolvedValue(['c']);
+    show();
+    fireEvent.click(await screen.findByTestId('canvas-unavailable-dismiss'));
+    act(() => { useProjectStore.getState().notePicturesChanged(); });
+    await waitFor(() => expect(mock.list).toHaveBeenCalledTimes(2));
+    await act(async () => { await Promise.resolve(); });
+    expect(screen.queryByTestId('canvas-unavailable-pictures')).toBeNull();
+    act(() => { useProjectStore.getState().notePicturesChanged(); });
     await screen.findByTestId('canvas-unavailable-pictures');
   });
 });

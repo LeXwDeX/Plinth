@@ -76,6 +76,11 @@ type anchorRig struct {
 
 func newAnchorRig(t *testing.T) *anchorRig {
 	t.Helper()
+	return newAnchorRigWith(t, func(*catalog.ChatVisualAnchorsSchema) {})
+}
+
+func newAnchorRigWith(t *testing.T, adjust func(*catalog.ChatVisualAnchorsSchema)) *anchorRig {
+	t.Helper()
 	repository := newMemoryChatRepository()
 	service := newChatServiceWith(t, repository, func(config *chat.ServiceConfig) {
 		config.Attachments = styleLockVerifier{
@@ -89,6 +94,7 @@ func newAnchorRig(t *testing.T) *anchorRig {
 			},
 		}
 		config.VisualAnchors = anchorSchema()
+		adjust(&config.VisualAnchors)
 		config.ChoiceKinds = []catalog.ChatChoiceKindSchema{visualAnchorChoiceKind()}
 		config.Handles = chat.HandlePolicy{
 			Prefixes: map[string]string{chat.AttachmentKindImage: "@img"}, SelectionAlias: "@selected",
@@ -412,5 +418,24 @@ func TestEncodeDecodeVisualAnchorsRoundTripsAndToleratesLegacyValues(t *testing.
 	}
 	if _, err := chat.EncodeVisualAnchors(nil); err != nil {
 		t.Fatalf("nil encode error = %v", err)
+	}
+}
+
+// #1300: the refusal of an anchor picture is the Schema's sentence; a Catalog
+// without it keeps the short reason inside invalid_template.
+func TestVisualAnchorReferenceRefusalComesFromTheSchema1300(t *testing.T) {
+	proposal := `{"action":"create","name":"hero","kind":"identity","references":["asset-of-another-session"]}`
+	for message, want := range map[string]string{
+		"only pictures of this session": "only pictures of this session",
+		"":                              strings.ReplaceAll(anchorSchema().InvalidTemplate, "{reason}", "参考图不可用"),
+	} {
+		rig := newAnchorRigWith(t, func(schema *catalog.ChatVisualAnchorsSchema) { schema.ReferenceInvalidMessage = message })
+		rig.choices.accept(proposal, "user-1")
+		if result := rig.write(proposal); result.Error != want || !result.NoSubmission {
+			t.Fatalf("message %q: %+v, want %q", message, result, want)
+		}
+		if anchors := rig.anchors(t); len(anchors) != 0 {
+			t.Fatalf("a refused anchor was stored: %+v", anchors)
+		}
 	}
 }

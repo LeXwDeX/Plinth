@@ -4978,6 +4978,8 @@ type ChatVisualAnchorsSchema struct {
 	// picture cannot be read any more (deleted or expired), naming the stored
 	// anchor handle ({handle}) instead of a generic generation failure (#250).
 	ReferenceUnavailableTemplate string `json:"reference_unavailable_template"`
+	// ReferenceInvalidMessage refuses an anchor write whose picture did not verify (#1300). Empty uses InvalidTemplate.
+	ReferenceInvalidMessage string `json:"reference_invalid_message"`
 	// SavedMessage, RemovedMessage and DeclinedMessage word the anchor tool's
 	// result; the turn's locale translates them.
 	SavedMessage    string `json:"saved_message"`

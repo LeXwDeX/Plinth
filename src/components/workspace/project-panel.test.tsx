@@ -570,6 +570,31 @@ describe('project panel pictures (#1257)', () => {
     expect(mock.listAssets).toHaveBeenCalledTimes(2);
   });
 
+  it('still shows the picture of the board when the panel saves its own change before that read answers (#1300)', async () => {
+    render(<ProjectPanel sessionId="s1" />);
+    await screen.findByTestId('project-asset-a1');
+    fireEvent.change(screen.getByTestId('project-style-text'), { target: { value: 'new words' } });
+    mock.listAssets.mockReturnValueOnce(new Promise(() => undefined))
+      .mockResolvedValue([...mock.assets, { ...mock.assets[0], id: 'a9', name: 'From the board' }]);
+    act(() => { useProjectStore.getState().notePicturesChanged(); });
+    await waitFor(() => expect(mock.listAssets).toHaveBeenCalledTimes(2));
+    fireEvent.click(screen.getByTestId('project-style-save'));
+    await screen.findByTestId('project-asset-a9');
+    expect(mock.listAssets).toHaveBeenCalledTimes(3);
+  });
+
+  it('does not let the slower first load replace a newer asset list (#1300)', async () => {
+    let answer: (assets: unknown[]) => void = () => undefined;
+    const board = { ...mock.assets[0], id: 'a9', name: 'From the board' };
+    mock.listAssets.mockReturnValueOnce(new Promise((resolve) => { answer = resolve; })).mockResolvedValue([...mock.assets, board]);
+    render(<ProjectPanel sessionId="s1" />);
+    await waitFor(() => expect(mock.listAssets).toHaveBeenCalledTimes(1));
+    act(() => { useProjectStore.getState().notePicturesChanged(); });
+    await waitFor(() => expect(mock.listAssets).toHaveBeenCalledTimes(2));
+    await act(async () => { answer([...mock.assets]); });
+    await screen.findByTestId('project-asset-a9');
+  });
+
   it('names the picture being promoted in the dialog', async () => {
     render(<ProjectPanel sessionId="s1" />);
     fireEvent.click(await screen.findByTestId('project-promote-picture-1'));

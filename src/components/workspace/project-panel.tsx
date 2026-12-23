@@ -117,6 +117,14 @@ export function ProjectPanel({ sessionId }: { sessionId: string | null }) {
   const [confirmStyle, setConfirmStyle] = useState(false);
   const [promotingStyle, setPromotingStyle] = useState(false);
 
+  // Reads of the asset list can overlap; an answer never replaces the answer of a read that started later (#1300).
+  const assetReads = useRef({ started: 0, shown: 0 });
+  const showAssets = useCallback((read: number, next: ProjectAsset[]) => {
+    if (read < assetReads.current.shown) return;
+    assetReads.current.shown = read;
+    setAssets(next);
+  }, []);
+
   const load = useCallback(async (signal?: AbortSignal) => {
     if (!projectId) {
       setGuide(null); setConventions(null); setAssets([]); setAssetLists([]); setAssetListsFailed(false); setFailed(false);
@@ -131,6 +139,7 @@ export function ProjectPanel({ sessionId }: { sessionId: string | null }) {
         (): { lists: AssetListSummary[]; failed: boolean } => ({ lists: [], failed: true }),
       )
       : Promise.resolve({ lists: [] as AssetListSummary[], failed: false });
+    const assetRead = ++assetReads.current.started;
     try {
       const [nextGuide, nextConventions, nextAssets, nextLists] = await Promise.all([
         projects.client.getStyleGuide(projectId, signal),
@@ -141,7 +150,7 @@ export function ProjectPanel({ sessionId }: { sessionId: string | null }) {
       if (signal?.aborted) return;
       setGuide(nextGuide);
       setConventions(nextConventions);
-      setAssets(nextAssets);
+      showAssets(assetRead, nextAssets);
       setAssetLists(nextLists.lists);
       setAssetListsFailed(nextLists.failed);
       setDraftEnabled(nextGuide.enabled);
@@ -154,7 +163,7 @@ export function ProjectPanel({ sessionId }: { sessionId: string | null }) {
     } finally {
       if (!signal?.aborted) setLoading(false);
     }
-  }, [projectId, projects.client, assetListsClient, schema.asset_list]);
+  }, [projectId, projects.client, assetListsClient, schema.asset_list, showAssets]);
 
   useEffect(() => {
     const controller = new AbortController();
@@ -163,24 +172,29 @@ export function ProjectPanel({ sessionId }: { sessionId: string | null }) {
   }, [load]);
 
   // #1300: the board can add a picture to the project while this tab is open. Only the asset list is read again, so
-  // unsaved drafts stay; the panel's own changes are already shown.
+  // unsaved drafts stay. The panel's own changes are already shown, unless a read for the board has not answered yet:
+  // the change cancels that read, so it has to run again.
   const picturesRevision = useProjectStore((state) => state.picturesRevision);
   const shownRevision = useRef(picturesRevision);
   const noteOwnChange = () => {
-    shownRevision.current += 1;
+    if (shownRevision.current === useProjectStore.getState().picturesRevision) shownRevision.current += 1;
     useProjectStore.getState().notePicturesChanged();
   };
   useEffect(() => {
     if (shownRevision.current === picturesRevision) return;
-    shownRevision.current = picturesRevision;
-    if (!projectId) return;
+    if (!projectId) { shownRevision.current = picturesRevision; return; }
     const controller = new AbortController();
+    const assetRead = ++assetReads.current.started;
     projects.client.listAssets(projectId, controller.signal).then(
-      (next) => { if (!controller.signal.aborted) setAssets(next); },
+      (next) => {
+        if (controller.signal.aborted) return;
+        shownRevision.current = picturesRevision;
+        showAssets(assetRead, next);
+      },
       () => undefined, // the list already shown stays
     );
     return () => controller.abort();
-  }, [picturesRevision, projectId, projects.client]);
+  }, [picturesRevision, projectId, projects.client, showAssets]);
 
   const maximumText = projectSchema?.style_guide.maximum_text_characters ?? 0;
   const maximumReferences = projectSchema?.style_guide.maximum_references ?? 0;
