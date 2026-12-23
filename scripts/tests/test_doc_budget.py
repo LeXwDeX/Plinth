@@ -108,8 +108,8 @@ GRANDFATHERED = {
     "docs/architecture/08-product-interaction.md": (74284, 3097, 32),
     # +872 bytes: the recharge guard for failures that may have been charged (#1321), an execution contract change.
     # +1539 bytes: the failure that reports a charge and what a paid model loses with its conversion (#1329), same rule.
-    # +361 bytes: what a charged, undelivered conversion of an earlier Offering revision keeps (#1337), same rule.
-    "docs/architecture/12-three-party-3d.md": (143647, 3323, 58),
+    # +818 bytes: what a charged, undelivered conversion of an earlier Offering revision keeps (#1337), same rule.
+    "docs/architecture/12-three-party-3d.md": (144104, 3323, 58),
     "docs/architecture/13-provider-task-flow.md": (58832, 5024, 22),
 }
 

@@ -12,13 +12,14 @@ import (
 // directConversions reads the declared conversions the Agent (or any caller
 // outside a Processing Plan) started directly for this session (#330): a
 // succeeded Task with a READY file of the source Task fills that format, and
-// a queued, running or materializing one holds its formats against a second
-// run. A failed one that may still have been charged (an ambiguous failure, or
-// none at all) holds its formats the same way, because the money may be gone
-// and the file may still arrive upstream (#478); so does one that reports a
-// charge (#1329), which the platform must not pay for again by itself. Only a conversion whose
-// frozen source is this exact Task counts; the source Task's own files stay
-// ahead of every conversion.
+// a queued, running or materializing one, or a succeeded one still saving its
+// files, holds its formats against a second run. A failed one that may still
+// have been charged (an ambiguous failure, or none at all) holds its formats
+// the same way, because the money may be gone and the file may still arrive
+// upstream (#478); so does one that reports a charge (#1329), which the
+// platform must not pay for again by itself. Only a conversion whose frozen
+// source is this exact Task counts; the source Task's own files stay ahead of
+// every conversion.
 func (s *Service) directConversions(ctx context.Context, v *view) error {
 	lister, ok := s.gateway.(SessionTaskLister)
 	if !ok || v.task.SessionID == "" {
@@ -66,6 +67,14 @@ func (s *Service) directConversions(ctx context.Context, v *view) error {
 				classified, _ := s.classify(sortedAssets(task))
 				for format, asset := range classified {
 					s.keepObtained(v, format, asset, task)
+				}
+				// A succeeded conversion may still be saving its files as
+				// post-success resources (#462): it was paid for, so no second
+				// run may be started for them meanwhile (#1337).
+				for _, format := range PendingResourceFormats(s.schema, task) {
+					if _, taken := v.inFlight[format]; !taken {
+						v.inFlight[format] = task
+					}
 				}
 			case generation.TaskQueued, generation.TaskRunning, generation.TaskMaterializing:
 				for _, format := range s.convertedFormats(task) {
