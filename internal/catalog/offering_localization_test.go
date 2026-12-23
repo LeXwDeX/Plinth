@@ -69,6 +69,7 @@ func TestEnglishOfferingTextsCoverEveryOffering(t *testing.T) {
 }
 
 func TestOfferingLocalizationRejectsMissingAndStaleTexts(t *testing.T) {
+	t.Parallel()
 	err := mutateDefaultCatalog(t, func(document map[string]any) {
 		delete(englishOfferingTexts(document), "提示词")
 	})

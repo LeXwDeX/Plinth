@@ -127,6 +127,7 @@ func TestMeshyInlineSourceModelsAreGLBOrGLTF(t *testing.T) {
 }
 
 func TestSourceThroughIsValidated(t *testing.T) {
+	t.Parallel()
 	edit := func(change func(source, rule map[string]any)) func(document map[string]any) {
 		return func(document map[string]any) {
 			for _, raw := range catalogOffering(t, document, "meshy/processing/remesh")["parameters"].([]any) {

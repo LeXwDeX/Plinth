@@ -54,6 +54,7 @@ func TestDefaultCatalogCoversEveryRecommendedOfferingWithAnOverrideOrNotNeeded(t
 }
 
 func TestOverrideCoverageRejectsMissingOverlapAndUnknownEntries(t *testing.T) {
+	t.Parallel()
 	for name, tc := range map[string]struct {
 		change func(profile map[string]any)
 		want   string

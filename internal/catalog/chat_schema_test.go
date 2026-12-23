@@ -15,6 +15,7 @@ import (
 )
 
 func TestChatReferenceValidationMessagesAreRequired(t *testing.T) {
+	t.Parallel()
 	source, err := os.ReadFile("default_catalog.json")
 	if err != nil {
 		t.Fatal(err)
@@ -41,6 +42,7 @@ func TestChatReferenceValidationMessagesAreRequired(t *testing.T) {
 }
 
 func TestDefaultProductSchemaOwnsChatRuntimeWireAndPresentation(t *testing.T) {
+	t.Parallel()
 	taskCatalog, err := catalog.LoadDefault()
 	if err != nil {
 		t.Fatal(err)
@@ -310,6 +312,7 @@ const validApprovalPrompt = `{"context_template": "mode {mode}: {description}", 
 	{"id": "manual", "label": "M", "description": "m"}]}`
 
 func TestApprovalPolicyValidationRejectsUnsafeDeclarations(t *testing.T) {
+	t.Parallel()
 	source, err := os.ReadFile("default_catalog.json")
 	if err != nil {
 		t.Fatal(err)
@@ -495,6 +498,7 @@ func TestDefaultCatalogDeclaresConceptQuantityFlow(t *testing.T) {
 // views goes on. A typo or a consent in a mode that never asks a person for the
 // group's first view is refused at load, not silently ignored.
 func TestApprovalPolicySeriesContinuationValidation808(t *testing.T) {
+	t.Parallel()
 	source, err := os.ReadFile("default_catalog.json")
 	if err != nil {
 		t.Fatal(err)

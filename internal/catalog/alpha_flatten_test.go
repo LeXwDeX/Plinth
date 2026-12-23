@@ -64,6 +64,7 @@ func sameAlphaFlatten(got, want schema.AlphaFlatten) bool {
 }
 
 func TestAlphaFlattenRejectsInvalidDeclarations(t *testing.T) {
+	t.Parallel()
 	declaration := func() map[string]any {
 		return map[string]any{"background_color": "#ffffff", "max_pixels": 16777216}
 	}

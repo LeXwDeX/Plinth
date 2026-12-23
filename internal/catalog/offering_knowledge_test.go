@@ -84,6 +84,7 @@ func TestOfferingKnowledgePublicProjectionOmitsAgentAndMaintainerFields(t *testi
 }
 
 func TestOfferingKnowledgeInvalidDeclarationsFailLoading(t *testing.T) {
+	t.Parallel()
 	for name, tc := range map[string]struct {
 		change func(knowledge map[string]any)
 		want   string
@@ -241,6 +242,7 @@ func TestImageOfferingsDeclareWhetherTheyOutputAlpha(t *testing.T) {
 }
 
 func TestOfferingKnowledgeNoneAlphaOutputWithTransparentOptionFailsLoading(t *testing.T) {
+	t.Parallel()
 	err := mutateDefaultCatalog(t, func(document map[string]any) {
 		for _, item := range document["offerings"].([]any) {
 			offering := item.(map[string]any)
@@ -257,6 +259,7 @@ func TestOfferingKnowledgeNoneAlphaOutputWithTransparentOptionFailsLoading(t *te
 }
 
 func TestOfferingKnowledgeSchemaRejectsIncompleteTemplates(t *testing.T) {
+	t.Parallel()
 	err := mutateDefaultCatalog(t, func(document map[string]any) {
 		agent := document["application"].(map[string]any)["chat"].(map[string]any)["agent"].(map[string]any)
 		knowledge := agent["offering_knowledge"].(map[string]any)

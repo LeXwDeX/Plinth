@@ -32,6 +32,7 @@ func TestDefaultCatalogDeclaresUpstreamQueues(t *testing.T) {
 }
 
 func TestProviderConnectionsRejectInvalidUpstreamQueue(t *testing.T) {
+	t.Parallel()
 	for name, test := range map[string]struct {
 		mapping map[string]any
 		want    string
@@ -83,6 +84,7 @@ func TestDefaultOfferingsFreezeTheProviderQueueLimit(t *testing.T) {
 // An Offering may declare its own limit, only for a connection with queued
 // status words; neither limit may be negative.
 func TestUpstreamQueueTimeoutDeclarations(t *testing.T) {
+	t.Parallel()
 	offeringNamed := func(document map[string]any, id string) map[string]any {
 		for _, raw := range document["offerings"].([]any) {
 			if offering := raw.(map[string]any); offering["id"] == id {
@@ -131,6 +133,7 @@ func TestUpstreamQueueTimeoutDeclarations(t *testing.T) {
 // The server fills {ahead}; a copy without it, or with another placeholder,
 // is refused.
 func TestUpstreamQueueNoticeKeepsItsPlaceholder(t *testing.T) {
+	t.Parallel()
 	for name, text := range map[string]string{
 		"missing":   "上游排队中",
 		"different": "上游排队中（前方约 {count} 个任务）",

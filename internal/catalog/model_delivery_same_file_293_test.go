@@ -17,6 +17,7 @@ const (
 // come together, the line says which slot and which entry, and a Schema that names
 // neither keeps packing every attachment.
 func TestSameFileReadmeDeclarationIsValidated(t *testing.T) {
+	t.Parallel()
 	loaded, err := catalog.LoadDefault()
 	if err != nil {
 		t.Fatal(err)

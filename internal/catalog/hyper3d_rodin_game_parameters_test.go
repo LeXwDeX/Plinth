@@ -493,6 +493,7 @@ func usageProfileDocument(t *testing.T, document map[string]any, id string) map[
 // triangles hold 9090 (9090 x 2.2 = 19998), 8000 hold 3636, 100000 hold 45454, 40000
 // hold 18181, and one face more breaks the budget.
 func TestRodinGameCountsOverTheirBudgetFailToLoad(t *testing.T) {
+	t.Parallel()
 	set := func(profileID, platform, capability, count string) func(document map[string]any) {
 		return func(document map[string]any) {
 			profile := usageProfileDocument(t, document, profileID)
@@ -547,6 +548,7 @@ func TestRodinGameCountsOverTheirBudgetFailToLoad(t *testing.T) {
 // phone budgets are exactly filled (8000 x 2.5 = 20000, 3200 x 2.5 = 8000), a hair
 // more and they are not.
 func TestRodinFactorChangeIsHeldAgainstTheExplicitCounts(t *testing.T) {
+	t.Parallel()
 	withQuadFactor := func(factor string) error {
 		_, err := loadMutatedCatalog(t, func(document map[string]any) {
 			for _, capability := range []string{"text-to-3d", "image-to-3d"} {

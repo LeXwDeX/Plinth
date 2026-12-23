@@ -616,6 +616,14 @@ python3 scripts/release-env.py smoke <环境> -- bash scripts/smoke/smoke-l1-age
 - `application.chat.visual_anchors.reference_invalid_message`：缺了视觉锚参考图被拒时用 `invalid_template` 加短句，不说明哪些图可用。
 - 回滚见本节末「从 v1.10.0 回滚」。
 
+**升级说明：局部重绘合成与单次透明底（#1107、#1315）。** 没有数据库迁移。4 个新字段都可选，自定义 `CATALOG_FILE` 不写时照常启动，行为与升级前相同：
+
+- 图片服务的 `provider_options.mask_composite`：缺了局部重绘直接交付上游原图，圈选以外也可能变，原来透明的地方变成不透明底色。写它要求参考图参数已声明 `alpha_flatten`，否则拒绝启动。
+- `application.chat.context.canvas_output_size_masked_template`（须含 `{canvas}`、`{size}`）：写了 `mask_composite` 而缺它时，结果照常合成，但 Agent 读不到本次按选区合成与尺寸的说明。
+- `application.chat.tools[].panel_first_arguments`：缺了没有只对一张图生效的透明底，Agent 只能改会话设置，之后的图也沿用。照抄时连同 `refine_image` 的 `background` 参数及其在 `argument_mappings`、`override_mappings` 里的映射，缺映射拒绝启动。
+- `application.chat.tools[].argument_defaults`：缺了透明底图片用服务的默认尺寸，不改为 2K。它依赖上一项，点名的服务也必须都在文档里，否则拒绝启动。
+- 回滚见本节末「从 v1.10.0 回滚」。
+
 **升级说明：Tripo 失败任务的自动重提与重试提示（#1215、#1309）。** 没有数据库迁移，Catalog revision `2026-12-23.1215.2`。
 
 - 自定义 `CATALOG_FILE` 没有 `error_mapping.failed_task_retry` 时照常启动，行为与升级前相同：公开任务不自动重提，格式转换子作业最多重提 5 次。这一段可以照抄默认 Catalog。
@@ -648,6 +656,12 @@ python3 scripts/release-env.py smoke <环境> -- bash scripts/smoke/smoke-l1-age
 
 - Meshy 任务失败且自报已扣费时，系统不再自动重提，规则与 #1329 相同；自定义 `CATALOG_FILE` 不用改。
 - 4 个 nano-banana 图像服务与 Meshy 的重拓扑、换贴图、绑骨、动画，默认 Catalog 的 `retry.retryable` 没有 `timed_out`，与 v1.9.17 相同。自定义文档从中间版本抄过这一项的，一并删掉。
+
+**升级说明：选择卡选项的模型与费用（#1361、#1362）。** 没有数据库迁移，Catalog revision `2026-12-23.1361.1`。自定义 `CATALOG_FILE` 不改照常启动，升级前的卡照常可点。
+
+- 要让卡片按选项换的模型报价，照抄默认 Catalog 里 `ask_choice` 的说明与 `options[].step.model` 参数，以及 `next_step` 的两个模板。
+- `application.chat.choice.kinds[].step.missing_model_correction` 与 `mismatch_correction` 可选（中文与各 bundle）：前者缺了，文字换了模型却没写 `model` 的卡直接打开；后者缺了，与卡上不符的调用沿用 `unchosen_refusal`，用户可能要再点一次。
+- 回滚见本节末「从 v1.10.0 回滚」。
 
 **停服前核对：等待确认的步骤与在途任务（#1358）。** 每次更换 Catalog revision 都适用。升级前冻结、还没提交的步骤，新版会拒绝提交：不会扣费，但用户点继续、批准或重试都会一直失败。在服务仍运行时，按上文「发布前核对清单」的只读方式查：
 

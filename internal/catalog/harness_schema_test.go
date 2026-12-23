@@ -138,6 +138,7 @@ func harnessOperation(a *catalog.ApplicationSchema, id string) *catalog.HarnessO
 }
 
 func TestHarnessDeclarationsRejectPermissionAndGoalDrift(t *testing.T) {
+	t.Parallel()
 	cases := []struct {
 		name   string
 		mutate func(*catalog.ApplicationSchema)

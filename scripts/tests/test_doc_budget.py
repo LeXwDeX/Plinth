@@ -86,7 +86,9 @@ GRANDFATHERED = {
     # +330 bytes: the upgrade note of #1348 (an optional text).
     # +5169 bytes: one rollback note for v1.10.0 in place of those of its upgrade notes, which were wrong about keeping
     # the data, with the read-only checks before the stop and the export of the upstream job IDs (#1357, #1358).
-    "docs/deployment.md": (178290, 1752, 39),
+    # +732 bytes: the upgrade note of #1361 and #1362 (two optional texts and an optional tool parameter).
+    # +1223 bytes: the upgrade note of four optional Catalog keys that v1.10.0 left out (#1363).
+    "docs/deployment.md": (180239, 1752, 39),
     # +3568 bytes: the section 本机轻量钩子 (#1232), written before this budget landed; its detail rules
     # are left to scripts/check-commit-message.py and no line of it is over LINE_CHARS.
     "dev_test.md": (157698, 3534, 38),
@@ -120,7 +122,8 @@ GRANDFATHERED = {
     # +113 bytes: the resend of a failed public job is off by default, and when to turn it on (#1215), same rule.
     # +1140 bytes: which pixels of a masked result become transparent, and from where (#1349), a data contract change.
     # +166 bytes: which failed refetch, flow step or charged task may be retried (#1348), same rule.
-    "docs/architecture/07-generation-processing.md": (1005950, 7256, 389),
+    # +1338 bytes: the model and price of a direction-card step and what its answer may run (#1361, #1362), same rule.
+    "docs/architecture/07-generation-processing.md": (1007284, 7256, 388),
     # +1631 bytes: the counting rules and data flow of the provider status table (#1263).
     # +275 bytes: which failures decide a provider's state, and the records without a provider (#1289).
     "docs/architecture/08-product-interaction.md": (74284, 3097, 32),
@@ -130,7 +133,8 @@ GRANDFATHERED = {
     # +366 bytes: the cause that follows the charge notice the Agent reads (#1343), same rule.
     # +2367 bytes: where a failed refetch, flow step or charged task leads to (#1348), same rule.
     # +14 bytes: Meshy reports a charge as well (#1357), an execution contract.
-    "docs/architecture/12-three-party-3d.md": (147019, 3323, 58),
+    # +392 bytes: a self-reported charge in the format list, and what an administrator reads of a retry (#1363).
+    "docs/architecture/12-three-party-3d.md": (147411, 3323, 58),
     "docs/architecture/13-provider-task-flow.md": (58832, 5024, 22),
 }
 

@@ -69,7 +69,7 @@ func (executor *Executor) maskModelSwitchNote(ctx context.Context, command chat.
 	input := modelInputOf(command, offering, taskInput)
 	resolution := chat.ResolveModel(chat.ModelRequest{
 		Candidates:  available,
-		PlanPinned:  executor.planPinnedOffering(ctx, command, offering.Capability),
+		PlanPinned:  executor.pinnedModel(ctx, command, offering.Capability),
 		Recommended: recommended,
 		Fits:        func(candidate generation.Offering) bool { return executor.acceptsModelInput(candidate, input) },
 		Default:     executor.modelDefault(command.Tool),

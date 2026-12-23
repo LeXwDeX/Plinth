@@ -36,6 +36,7 @@ func taskOnlyCatalogDocument(t *testing.T, mutate func(map[string]any, map[strin
 	return nil
 }
 func TestTaskOnlyToolContractAllowsExplicitNoReferencesAndNoAttachments(t *testing.T) {
+	t.Parallel()
 	payload := taskOnlyCatalogDocument(t, nil)
 	c, err := Load(bytes.NewReader(payload))
 	if err != nil {
@@ -53,6 +54,7 @@ func TestTaskOnlyToolContractAllowsExplicitNoReferencesAndNoAttachments(t *testi
 	t.Fatal("missing motion")
 }
 func TestTaskOnlyToolContractRejectsAmbiguousReferencesAndAttachments(t *testing.T) {
+	t.Parallel()
 	cases := map[string]func(map[string]any, map[string]any){
 		"none with roles":      func(tool, chat map[string]any) { tool["result_asset_roles"] = []any{"clip"} },
 		"legacy without roles": func(tool, chat map[string]any) { delete(tool, "result_attachment_kind") },
@@ -83,6 +85,7 @@ func TestTaskOnlyToolContractRejectsAmbiguousReferencesAndAttachments(t *testing
 	}
 }
 func TestTaskOnlyReferencePolicyIsCloned(t *testing.T) {
+	t.Parallel()
 	c, err := Load(bytes.NewReader(taskOnlyCatalogDocument(t, nil)))
 	if err != nil {
 		t.Fatal(err)
@@ -121,6 +124,7 @@ func TestTaskOnlyReferencePolicyIsCloned(t *testing.T) {
 }
 
 func TestTaskOnlyFlagKeepsHistoricalReferenceToolValidation(t *testing.T) {
+	t.Parallel()
 	for _, explicit := range []bool{false, true} {
 		t.Run(map[bool]string{false: "omitted", true: "true"}[explicit], func(t *testing.T) {
 			var d map[string]any

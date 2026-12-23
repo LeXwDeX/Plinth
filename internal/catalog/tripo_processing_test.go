@@ -229,6 +229,7 @@ func TestNativeTripoAvailabilityKeepsExactSourcesFullQuotesAndDelivery(t *testin
 // user's choice since #277 (the v2.5 Offering keeps its naming fixed), so its
 // value is the one the caller gave while the naming and format stay frozen.
 func TestNativeTripoQualificationFixtureFreezesQualityAndBipedIdentity(t *testing.T) {
+	t.Parallel()
 	c := enabledNativeTripoCatalog(t)
 	cases := []struct {
 		name  string
@@ -311,6 +312,7 @@ func TestNativeTripoCandidatesDeclareEndpointSpecificParameters(t *testing.T) {
 }
 
 func TestNativeTripoQualificationFixtureRejectsUnsupportedInputsAndPresets(t *testing.T) {
+	t.Parallel()
 	c := enabledNativeTripoCatalog(t)
 	for _, tc := range []struct{ name, input string }{
 		{"texture", `{"source_task":"source"}`},

@@ -57,10 +57,10 @@ type modelChoice struct {
 	// for a brief that names none. The Agent does not read them.
 	ProfileLabel string `json:"-"`
 	Inferred     bool   `json:"-"`
-	// Planned marks a choice that is the approved plan's pin: the plan was
-	// quoted and approved, so it counts as "user" for the model line, but it
-	// is not the person's lock or request, which is what the retired-model
-	// note needs (#1087). The Agent does not read it.
+	// Planned marks a choice that is the pin of the approved plan or of the
+	// picked card option (pinnedModel): it was quoted and agreed to, so it
+	// counts as "user" for the model line, but it is not the person's lock or
+	// request, which is what the retired-model note needs (#1087). The Agent does not read it.
 	Planned bool `json:"-"`
 }
 
@@ -681,16 +681,16 @@ func (executor *Executor) modelChoiceOf(command chat.ToolCommand, offering gener
 }
 
 // modelChoiceFor is modelChoiceOf for a step that may run under an approved
-// plan: the Offering the plan pinned for the capability was quoted and approved
-// with the plan, so it counts as the person's choice like the plan layer of
-// chat.ResolveModel (whose source is "user" too).
+// plan or a picked direction-card option (#1361): the Offering pinned there was
+// quoted to the person and agreed to, so it counts as the person's choice like
+// the plan layer of chat.ResolveModel (whose source is "user" too).
 func (executor *Executor) modelChoiceFor(ctx context.Context, command chat.ToolCommand, offering generation.Offering,
 	input json.RawMessage) *modelChoice {
 	choice := executor.modelChoiceOf(command, offering, input)
 	if choice == nil || choice.Source == "user" || choice.Source == "agent" {
 		return choice
 	}
-	if pinned := executor.planPinnedOffering(ctx, command, offering.Capability); pinned != "" && modelMatches(offering, pinned) {
+	if pinned := executor.pinnedModel(ctx, command, offering.Capability); pinned != "" && modelMatches(offering, pinned) {
 		return &modelChoice{Source: "user", Planned: true}
 	}
 	return choice
@@ -723,4 +723,14 @@ func (executor *Executor) modelUseOf(command chat.ToolCommand, offering generati
 		Model: OfferingModelName(offering), Source: choice.Source,
 		Profile: choice.ProfileLabel, Inferred: choice.Inferred,
 	}
+}
+
+// pinnedModel is the model the person already agreed to for this step, which
+// runs when the call names none: the one named by the option they picked on a
+// direction card (#1361), else the approved plan's pin.
+func (executor *Executor) pinnedModel(ctx context.Context, command chat.ToolCommand, capability generation.Capability) string {
+	if model := command.ChoiceScope.ModelFor(command.Tool.Name, capability); model != "" {
+		return model
+	}
+	return executor.planPinnedOffering(ctx, command, capability)
 }

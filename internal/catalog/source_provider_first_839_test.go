@@ -61,6 +61,7 @@ func TestTripoAndHyper3DSourceTasksDeclareTheSevenDayRetention(t *testing.T) {
 }
 
 func TestSourceProviderFirstIsValidated(t *testing.T) {
+	t.Parallel()
 	for name, change := range map[string]func(tool map[string]any){
 		"a step the tool does not have": func(tool map[string]any) {
 			tool["processing"].(map[string]any)["source_provider_first"] = []any{"rigging", "retexture"}

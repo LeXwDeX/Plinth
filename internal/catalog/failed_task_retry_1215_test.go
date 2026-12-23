@@ -43,6 +43,7 @@ func TestDefaultFailedTaskRetrySendsNoPublicJobAgain(t *testing.T) {
 // #1215: with the budget set to one, the Offerings of Tripo freeze the public
 // half, no other Provider's do. That number is all it takes to turn it on.
 func TestFailedTaskRetryIsFrozenOnTripoOfferingsOnly(t *testing.T) {
+	t.Parallel()
 	document := defaultCatalogDocument(t)
 	connectionMap(t, document, "tripo")["error_mapping"].(map[string]any)["failed_task_retry"].(map[string]any)["max_retries"] = 1
 	product, err := loadDocument(t, document)
@@ -73,6 +74,7 @@ func TestFailedTaskRetryIsFrozenOnTripoOfferingsOnly(t *testing.T) {
 }
 
 func TestFailedTaskRetryDeclarations(t *testing.T) {
+	t.Parallel()
 	tripoMapping := func(document map[string]any) map[string]any {
 		return connectionMap(t, document, "tripo")["error_mapping"].(map[string]any)
 	}

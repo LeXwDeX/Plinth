@@ -12,6 +12,7 @@ import (
 
 // 下游内网零互联网：图片响应的 url_field 必须配 asset_hosts，否则 URL 通道无处可取。
 func TestImageURLFieldRequiresAssetHosts(t *testing.T) {
+	t.Parallel()
 	raw, err := os.ReadFile("default_catalog.json")
 	if err != nil {
 		t.Fatal(err)

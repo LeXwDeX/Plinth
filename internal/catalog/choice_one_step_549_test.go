@@ -157,3 +157,49 @@ func TestShippedNextStepCorrectsACardWithoutSteps_1202(t *testing.T) {
 		t.Fatalf("a kind without the correction is refused: %v", err)
 	}
 }
+
+// #1361, #1362: ask_choice offers the model of a step, and the shipped
+// next-step kind words the two corrections that follow from it in both
+// languages.
+func TestShippedNextStepNamesTheModelOfAStep_1361(t *testing.T) {
+	loaded, err := catalog.LoadDefault()
+	if err != nil {
+		t.Fatal(err)
+	}
+	app := loaded.Application()
+	for _, tool := range app.Chat.AgentTools {
+		if tool.Name != "ask_choice" {
+			continue
+		}
+		for _, want := range []string{`"model": {`, "names a model or service", "list_offerings", "offering_id"} {
+			if !strings.Contains(string(tool.Parameters), want) {
+				t.Errorf("ask_choice.options.step.model lacks %q", want)
+			}
+		}
+	}
+	const field = "chat.choice.kinds[id=next_step].step."
+	english := app.Localization.Bundles["en"].Fields
+	step := nextStepKind(&app).Step
+	for text, wants := range map[string][]string{
+		step.MissingModelCorrection:               {"还没有打开", "{options}", "step.model", "list_offerings", "原样再调用一次", "不要改成直接生成"},
+		english[field+"missing_model_correction"]: {"not open yet", "{options}", "step.model", "list_offerings", "same arguments", "Do not generate directly"},
+		step.MismatchCorrection:                   {"没有提交 {tool}", "没有扣费", "{option}", "{step}", "不用再问用户", "本回复", "step.model"},
+		english[field+"mismatch_correction"]:      {"{tool} was not submitted", "nothing was charged", "{option}", "{step}", "Do not ask the person again", "in this reply", "step.model"},
+		nextStepKind(&app).AnswerTemplate:         {"step's model"},
+		// A typed pick has no server scope: only this text keeps its model.
+		nextStepKind(&app).PendingTemplate: {"step's model", "offering_id"},
+	} {
+		for _, want := range wants {
+			if !strings.Contains(text, want) {
+				t.Errorf("wording lacks %q: %q", want, text)
+			}
+		}
+	}
+	// A Catalog written before the two texts still loads.
+	step.MissingModelCorrection, step.MismatchCorrection = "", ""
+	delete(english, field+"missing_model_correction")
+	delete(english, field+"mismatch_correction")
+	if err := catalog.ValidateApplicationSchema(app); err != nil {
+		t.Fatalf("a kind without the corrections is refused: %v", err)
+	}
+}

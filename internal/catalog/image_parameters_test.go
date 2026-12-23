@@ -82,6 +82,7 @@ func TestImageParameterBoundaries(t *testing.T) {
 // handling of such a rule (selectableOptions) is covered by a test-local
 // parameter in src/lib/agent-offerings.test.ts.
 func TestMaxTotalItemsInputRuleOnATestLocalOffering(t *testing.T) {
+	t.Parallel()
 	var doc map[string]any
 	if err := json.Unmarshal(catalogtest.DefaultCatalogBytes(t), &doc); err != nil {
 		t.Fatal(err)

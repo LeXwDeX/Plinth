@@ -161,6 +161,7 @@ func defaultMessagesForTest(t *testing.T) map[string]string {
 }
 
 func TestStageActionsRejectInvalidDeclarations(t *testing.T) {
+	t.Parallel()
 	taskCatalog, err := LoadDefault()
 	if err != nil {
 		t.Fatal(err)
@@ -216,6 +217,7 @@ func TestStageActionsRejectInvalidDeclarations(t *testing.T) {
 }
 
 func TestStageActionShortcutMayNameAnyStringKeyboardSetting(t *testing.T) {
+	t.Parallel()
 	taskCatalog, err := LoadDefault()
 	if err != nil {
 		t.Fatal(err)
@@ -236,6 +238,7 @@ func TestStageActionShortcutMayNameAnyStringKeyboardSetting(t *testing.T) {
 }
 
 func TestProcessingCapabilitiesNeedAnIcon(t *testing.T) {
+	t.Parallel()
 	taskCatalog, err := LoadDefault()
 	if err != nil {
 		t.Fatal(err)

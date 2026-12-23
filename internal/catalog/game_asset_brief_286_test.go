@@ -411,6 +411,7 @@ func TestShippedInput3DChecklistDeclaresVisualItems(t *testing.T) {
 // TestGameAssetDeclarationsAreValidated is #286: a Catalog that breaks one of
 // the new declarations does not load.
 func TestGameAssetDeclarationsAreValidated(t *testing.T) {
+	t.Parallel()
 	tests := []struct {
 		name   string
 		mutate func(*testing.T, *catalog.ApplicationSchema)

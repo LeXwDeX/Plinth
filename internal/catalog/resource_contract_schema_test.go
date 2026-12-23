@@ -39,6 +39,7 @@ func loadResourceContractCatalog(
 // 合法面：同 role 下精确变体、互不重叠前缀、background 集合并存，且旧语义
 // 单独存在与 minimum 缺省（等效 1）均应加载通过。
 func TestResourceContractSchemaAcceptsExplicitDeclarations(t *testing.T) {
+	t.Parallel()
 	cases := map[string]string{
 		"prefix required with background collection": `[
 			{"role":"image","variant_prefix":"hero_","delivery":"required","minimum":1},
@@ -84,6 +85,7 @@ func TestResourceContractSchemaAcceptsExplicitDeclarations(t *testing.T) {
 // TestResourceContractSchemaRejectsAmbiguousDeclarations 覆盖 §3.2 规则 2 的
 // 全部歧义拒绝路径：旧语义共存、重复、前缀重叠、精确值落入前缀。
 func TestResourceContractSchemaRejectsAmbiguousDeclarations(t *testing.T) {
+	t.Parallel()
 	cases := map[string]struct {
 		outputs string
 		detail  string
@@ -142,6 +144,7 @@ func TestResourceContractSchemaRejectsAmbiguousDeclarations(t *testing.T) {
 // TestResourceContractSchemaRejectsInvalidDeliveryAndScope 覆盖 delivery
 // 枚举、标识符与"显式 delivery 必须显式变体范围"的加载期拒绝。
 func TestResourceContractSchemaRejectsInvalidDeliveryAndScope(t *testing.T) {
+	t.Parallel()
 	cases := map[string]struct {
 		outputs string
 		detail  string
@@ -187,6 +190,7 @@ func TestResourceContractSchemaRejectsInvalidDeliveryAndScope(t *testing.T) {
 // 显式 delivery 均允许 0 但不为负；required+0 表示出现时须落盘；
 // 旧语义显式值保持既有严格性（≥1），缺省等效 1。
 func TestResourceContractSchemaMinimumSemantics(t *testing.T) {
+	t.Parallel()
 	rejected := map[string]string{
 		"required without minimum": `[{"role":"image","variant":"hero","delivery":"required"}]`,
 		"required negative":        `[{"role":"image","variant":"hero","delivery":"required","minimum":-1}]`,

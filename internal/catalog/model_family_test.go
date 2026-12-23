@@ -15,6 +15,7 @@ import (
 // what it can check without knowing the resolver: the identifier reads like a
 // model ID, and a family that could substitute for nothing is a typo.
 func TestModelFamilyDeclarations(t *testing.T) {
+	t.Parallel()
 	defaults := catalogtest.DefaultCatalogBytes(t)
 	tests := []struct {
 		name   string

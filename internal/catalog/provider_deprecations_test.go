@@ -37,6 +37,7 @@ func addExemption(document map[string]any, exemption map[string]any) {
 }
 
 func TestProviderDeprecationsRejectDeprecatedMeshyWire(t *testing.T) {
+	t.Parallel()
 	if err := mutateDefaultCatalog(t, func(map[string]any) {}); err != nil {
 		t.Fatalf("default catalog rejected: %v", err)
 	}
@@ -160,6 +161,7 @@ func TestProviderDeprecationsRejectDeprecatedMeshyWire(t *testing.T) {
 }
 
 func TestRetiredGenerationModelsNameAnOfferedSuccessor(t *testing.T) {
+	t.Parallel()
 	retired := func(document map[string]any) []any {
 		frontend := document["application"].(map[string]any)["runtime"].(map[string]any)["frontend"].(map[string]any)
 		return frontend["retired_generation_models"].([]any)
@@ -232,6 +234,7 @@ func TestRetiredGenerationModelsNameAnOfferedSuccessor(t *testing.T) {
 // #329 follow-up C: the retired-model texts the server writes name the
 // retired model and its successor.
 func TestRetiredModelMessagesAreDeclared(t *testing.T) {
+	t.Parallel()
 	for _, tc := range []struct {
 		name string
 		path []string

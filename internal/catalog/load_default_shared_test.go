@@ -16,6 +16,7 @@ import (
 // scribble over every reachable field of every returned value, with readers on
 // other goroutines, then compare against a freshly parsed catalog.
 func TestLoadDefaultSharedInstanceIsNotChangedThroughReturnedValues(t *testing.T) {
+	t.Parallel()
 	shared, err := LoadDefault()
 	if err != nil {
 		t.Fatal(err)

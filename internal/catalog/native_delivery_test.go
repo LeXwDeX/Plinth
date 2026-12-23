@@ -12,6 +12,7 @@ import (
 )
 
 func TestNativeDeliveryFreezesAllFormatsAndCostsBeforeConsent(t *testing.T) {
+	t.Parallel()
 	c := enabledNativeTripoCatalog(t)
 	for _, tc := range []struct {
 		name         string
@@ -140,6 +141,7 @@ func TestNativeDeliveryFreezesAllFormatsAndCostsBeforeConsent(t *testing.T) {
 }
 
 func TestLegacyOfferingScopesAndAliasesValidateAndClone(t *testing.T) {
+	t.Parallel()
 	c := enabledNativeTripoCatalog(t)
 	for _, tc := range []struct {
 		name   string
@@ -203,6 +205,7 @@ func TestLegacyOfferingScopesAndAliasesValidateAndClone(t *testing.T) {
 }
 
 func TestNativeSourceBindingUsesExactProviderOfferingAndCapability(t *testing.T) {
+	t.Parallel()
 	c := enabledNativeTripoCatalog(t)
 	for _, candidate := range nativeTripoCandidates {
 		o, _ := c.Get(schema.OfferingID("tripo/processing/" + candidate.name))

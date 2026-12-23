@@ -129,6 +129,10 @@ type ProductionPlanPolicy struct {
 	// A step of them follows the provider of the model the plan makes or
 	// processes before it; the quote is the one of the service the tools run.
 	SourceProviderFirst []generation.Capability
+	// StepModels lists the names a paid tool takes as its model for one
+	// capability, in the tool's own words (#1361): what a direction-card option
+	// may name in step.model. Nil or an empty list accepts none for that tool.
+	StepModels func(tool, capability string) []string
 }
 
 // SetProductionPlanPurposeBudget installs the purpose budget check of planned

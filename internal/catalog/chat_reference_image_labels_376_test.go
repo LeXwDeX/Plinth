@@ -109,6 +109,7 @@ func TestImageTo3DToolDeclaresReferenceMarks(t *testing.T) {
 }
 
 func TestReferenceImageLabelsAreValidatedSchemaDeclarations(t *testing.T) {
+	t.Parallel()
 	product, err := LoadDefault()
 	if err != nil {
 		t.Fatal(err)

@@ -151,6 +151,7 @@ func TestRigCheckReportPresentationMapsAreIndependentOfCatalog(t *testing.T) {
 }
 
 func TestRigCheckPresentationRejectsObsoleteUnknownValueField(t *testing.T) {
+	t.Parallel()
 	raw, err := os.ReadFile("default_catalog.json")
 	if err != nil {
 		t.Fatal(err)
