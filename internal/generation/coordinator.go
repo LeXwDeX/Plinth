@@ -195,7 +195,11 @@ func (m *Module) startAttempt(ctx context.Context, lease Lease) error {
 
 	port, ok := m.providers.Provider(task.Offering)
 	if !ok {
-		return m.finishFailed(ctx, lease, attempt, m.adapterMissingFailure(task.ID, task.Offering), "attempt.adapter_missing", nil)
+		failure := m.adapterMissingFailure
+		if m.upstreamAccepted(ctx, task.ID) {
+			failure = m.adapterMissingAfterSubmitFailure
+		}
+		return m.finishFailed(ctx, lease, attempt, failure(task.ID, task.Offering), "attempt.adapter_missing", nil)
 	}
 	inputAssets, err := m.resolveAcceptedInputAssets(ctx, task)
 	if err != nil {
@@ -1689,6 +1693,23 @@ func (m *Module) adapterMissingAfterSubmitFailure(taskID TaskID, offering Offeri
 		failure.Reason = FailureReasonAdapterUnavailableAfterSubmit
 	}
 	return failure
+}
+
+// upstreamAccepted reports whether an earlier Attempt of the Task was accepted
+// by the upstream and may have been charged (#1289). Only the wording of a
+// failure depends on it, so a failed read is logged and answers yes: the
+// wording says "may".
+func (m *Module) upstreamAccepted(ctx context.Context, taskID TaskID) bool {
+	reader, ok := m.repository.(UpstreamAcceptanceReader)
+	if !ok {
+		return false
+	}
+	accepted, err := reader.TaskUpstreamAccepted(ctx, taskID)
+	if err != nil {
+		m.logger.Warn("读取任务是否曾被上游受理失败，失败说明按可能已计费处理", "task_id", taskID, "error", err)
+		return true
+	}
+	return accepted
 }
 
 // declaredFree reports whether the frozen Offering says that it charges
