@@ -8,6 +8,10 @@ describe('eyedropper', () => {
   it('formats opaque pixels and ignores transparent ones', () => {
     expect(pixelHex(255, 0, 16, 255)).toBe('#ff0010');
     expect(pixelHex(1, 2, 3, 0)).toBeNull();
+    // The background of a real transparent picture has a few pixels of alpha 1 to 5 (#1369, #1371).
+    expect(pixelHex(1, 2, 3, 5)).toBeNull();
+    expect(pixelHex(1, 2, 3, 15)).toBeNull();
+    expect(pixelHex(1, 2, 3, 16)).toBe('#010203');
   });
 
   it('maps a board point to the picture pixel, through the natural size', () => {
