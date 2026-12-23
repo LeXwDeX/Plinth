@@ -31,6 +31,7 @@ func replaceStringValue(t *testing.T, source []byte, key, value string) []byte {
 // the notes about the canvas output size, are Schema declarations the catalog
 // checks; a broken one is refused at load time instead of reaching the Agent.
 func TestCanvasLayoutTextsAreRequired(t *testing.T) {
+	t.Parallel()
 	source, err := os.ReadFile("default_catalog.json")
 	if err != nil {
 		t.Fatal(err)
@@ -81,6 +82,7 @@ func TestCanvasLayoutTextsAreRequired(t *testing.T) {
 // #296: the rule that a single reference sets the output size is declared per
 // tool, and its notes to the Agent are Schema texts the catalog checks.
 func TestReferenceSizeIsDeclaredWithItsNotes(t *testing.T) {
+	t.Parallel()
 	source, err := os.ReadFile("default_catalog.json")
 	if err != nil {
 		t.Fatal(err)

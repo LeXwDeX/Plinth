@@ -93,6 +93,7 @@ func TestMeshyRiggingDeclaresTheQuadFingersSourceRule(t *testing.T) {
 }
 
 func TestSourceInputRulesAreValidated(t *testing.T) {
+	t.Parallel()
 	// The rule of the shipped rigging step, edited in place. A changed message
 	// moves its translation with it: Load rejects a missing or an unused one before
 	// it reaches the check under test.

@@ -15,6 +15,7 @@ import (
 // have been charged are optional, so a custom Catalog written before them still
 // starts; the two that name the earlier Task must carry {task_id}.
 func TestUnconfirmedRechargeTextsAreOptionalAndNameTheTask(t *testing.T) {
+	t.Parallel()
 	raw, err := os.ReadFile("default_catalog.json")
 	if err != nil {
 		t.Fatal(err)

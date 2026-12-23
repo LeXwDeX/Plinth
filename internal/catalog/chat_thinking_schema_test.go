@@ -28,6 +28,7 @@ func TestDefaultCatalogDeclaresThinkingStatus(t *testing.T) {
 }
 
 func TestThinkingStatusIsValidated(t *testing.T) {
+	t.Parallel()
 	source, err := os.ReadFile("default_catalog.json")
 	if err != nil {
 		t.Fatal(err)

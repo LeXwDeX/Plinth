@@ -122,6 +122,7 @@ func TestDefaultCatalogDeclaresTheBudgetModeAndItsPlanTool(t *testing.T) {
 // A Catalog that offers budget mode must carry a usable plan budget; a
 // historical Catalog that does not offer it stays readable.
 func TestBudgetModeRequiresItsPlanBoundsAndTexts(t *testing.T) {
+	t.Parallel()
 	for name, mutate := range map[string]func(*catalog.ApplicationSchema){
 		"no maximum credits": func(a *catalog.ApplicationSchema) { a.Chat.ApprovalPolicy.Budget.MaxCredits = 0 },
 		"no maximum steps":   func(a *catalog.ApplicationSchema) { a.Chat.ApprovalPolicy.Budget.MaxSteps = 0 },

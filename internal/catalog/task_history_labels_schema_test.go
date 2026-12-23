@@ -92,6 +92,7 @@ func TestTaskHistoryLabelsAndHiddenFieldsReachPublicProjection(t *testing.T) {
 // TestTaskHistoryLabelsRejectBlankEntries 锁定加载期校验：空键/空标签/空
 // hidden_fields 拒绝，防止出现"声明了但没有内容"的第二真源。
 func TestTaskHistoryLabelsRejectBlankEntries(t *testing.T) {
+	t.Parallel()
 	base := `"values":{"all_capability":"all","enabled":"1"}`
 	cases := map[string]string{
 		"blank model label": `"values":{"all_capability":"all","enabled":"1"},

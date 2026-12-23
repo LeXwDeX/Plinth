@@ -76,6 +76,7 @@ func TestCanvasExportLineDashIsDefensivelyCloned(t *testing.T) {
 }
 
 func TestCanvasArtboardConfiguration(t *testing.T) {
+	t.Parallel()
 	taskCatalog, err := LoadDefault()
 	if err != nil {
 		t.Fatal(err)
@@ -143,6 +144,7 @@ func TestCanvasArtboardConfiguration(t *testing.T) {
 }
 
 func TestCanvasRatioOnlyOfferingsHavePixelsForEveryRatio(t *testing.T) {
+	t.Parallel()
 	document, err := os.ReadFile("default_catalog.json")
 	if err != nil {
 		t.Fatal(err)
@@ -224,6 +226,7 @@ func TestCanvasShortcutsTextAndNudgeAreSchemaDeclaredAndValidated(t *testing.T) 
 }
 
 func TestCanvasPhotoshopKeysPanelsAndSelectionAreSchemaDeclaredAndValidated(t *testing.T) {
+	t.Parallel()
 	taskCatalog, err := LoadDefault()
 	if err != nil {
 		t.Fatal(err)
@@ -282,6 +285,7 @@ func TestCanvasPhotoshopKeysPanelsAndSelectionAreSchemaDeclaredAndValidated(t *t
 // ratio the Offering offers, with the official per-tier sizes (#1124: the Nano Banana 3 table, e.g. 4K 9:16 is
 // exactly 3060x5440, so the artboard frame equals the picture the model returns).
 func TestCanvasRatioPixelTiersCoverTieredOfferings(t *testing.T) {
+	t.Parallel()
 	taskCatalog, err := LoadDefault()
 	if err != nil {
 		t.Fatal(err)
@@ -343,6 +347,7 @@ func TestCanvasDeclaresNoOutsideDim(t *testing.T) {
 
 // #246 phase 2 (on demand since #1002): the first brush stroke creates a transparent bitmap layer, and a resize keeps content at a declared anchor.
 func TestCanvasInitialLayerAndResizeAnchorAreSchemaDeclared(t *testing.T) {
+	t.Parallel()
 	taskCatalog, err := LoadDefault()
 	if err != nil {
 		t.Fatal(err)

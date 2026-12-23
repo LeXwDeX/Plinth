@@ -461,6 +461,7 @@ func parameterOf(offering schema.Offering, name string) (schema.Parameter, bool)
 // The load-time checks of the Schema features the format sets and their price
 // rest on.
 func TestFormatSetDeclarationsAreValidatedAtLoad(t *testing.T) {
+	t.Parallel()
 	const id = "tripo/tripo-v3.1-full/text-to-3d"
 	load := func(mutate func(offering map[string]any)) error {
 		var document map[string]any

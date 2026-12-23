@@ -126,6 +126,7 @@ func TestPublicSelfCheckProjectionKeepsOnlyTheBrowserContract(t *testing.T) {
 }
 
 func TestSelfCheckValidationRefusesEachBrokenContract(t *testing.T) {
+	t.Parallel()
 	cases := []struct {
 		name   string
 		mutate func(*catalog.ApplicationSchema)

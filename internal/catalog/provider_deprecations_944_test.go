@@ -9,6 +9,7 @@ import (
 // The v1 names the v2 requests no longer accept are listed as deprecated, so a
 // later edit that sends one is refused by the Catalog.
 func TestMeshyProcessingV1WireIsDeprecatedOnV2(t *testing.T) {
+	t.Parallel()
 	for _, tc := range []struct {
 		name   string
 		change func(t *testing.T, document map[string]any)

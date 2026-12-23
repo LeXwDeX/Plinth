@@ -193,6 +193,7 @@ func TestPanelTabsCloneIsIndependent(t *testing.T) {
 }
 
 func TestPanelTabsRejectInvalidDeclarations(t *testing.T) {
+	t.Parallel()
 	taskCatalog, err := LoadDefault()
 	if err != nil {
 		t.Fatal(err)
@@ -269,6 +270,7 @@ func TestPanelTabsRejectInvalidDeclarations(t *testing.T) {
 
 // A kind may leave the fallback out, and a shortcut may name any single-key keyboard setting.
 func TestPanelTabsAcceptTheOptionalFields(t *testing.T) {
+	t.Parallel()
 	taskCatalog, err := LoadDefault()
 	if err != nil {
 		t.Fatal(err)

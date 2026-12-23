@@ -173,6 +173,7 @@ func TestCreativeLabGeometryConstraintsAndQualityDefaults(t *testing.T) {
 }
 
 func TestCreativeSourceBindingInvalidDeclarationsFailBeforeRuntime(t *testing.T) {
+	t.Parallel()
 	for _, name := range []string{"same-session-on-image", "unknown-binding", "asset-task-binding", "optional-binding", "cross-provider-binding", "multiple-source-offerings", "retained-without-identity", "identity-without-retention", "retained-background", "retained-many", "retained-prefix", "retained-post-success"} {
 		t.Run(name, func(t *testing.T) {
 			var d map[string]any

@@ -42,6 +42,7 @@ func TestDefaultCatalogDerivesEveryModelArgumentEnum(t *testing.T) {
 // TestChatToolModelChoicesRejections exercises the loader through document
 // mutations, so both the schema validation and the Offering match are real.
 func TestChatToolModelChoicesRejections(t *testing.T) {
+	t.Parallel()
 	for name, tc := range map[string]struct {
 		change func(tool map[string]any)
 		want   string

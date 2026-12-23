@@ -10,6 +10,7 @@ import (
 // #279: the history lookup bound and texts, and the reference-purpose
 // argument and templates, are Product Schema declarations the server checks.
 func TestHistoryLookupAndReferencePurposesAreValidatedSchemaDeclarations(t *testing.T) {
+	t.Parallel()
 	load := func() catalog.ApplicationSchema {
 		t.Helper()
 		c, err := catalog.LoadDefault()

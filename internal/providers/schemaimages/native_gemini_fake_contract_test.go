@@ -116,6 +116,7 @@ func TestNanoBanana3OfferingsDeliverThePictureAtTheOfficialSize(t *testing.T) {
 		{"edit 16:9 1K", nativeI2I, `{"prompt":"edit","reference_assets":["ref","ref"],"aspect_ratio":"16:9","image_size":"1K"}`, edit, 1344, 756},
 	} {
 		t.Run(tc.name, func(t *testing.T) {
+			t.Parallel()
 			observation, err := stack.start(t, "test-key", tc.offering, tc.input, store, tc.inputs)
 			if err != nil {
 				t.Fatalf("the fake refused a request the Offering sends: %v", err)
@@ -270,21 +271,24 @@ func TestNanoBanana3OfferingOptionsAreAllAcceptedByTheFake(t *testing.T) {
 		t.Fatalf("the Offering exposes %d ratios and %d sizes, want 10 and 3", len(ratios), len(sizes))
 	}
 	for _, ratio := range ratios {
-		for _, size := range sizes {
-			observation, err := stack.start(t, "test-key", nativeT2I,
-				fmt.Sprintf(`{"prompt":"a cube","aspect_ratio":%q,"image_size":%q}`, ratio, size), officialAssetStore{}, nil)
-			if err != nil {
-				t.Fatalf("%s %s: %v", ratio, size, err)
+		t.Run(ratio, func(t *testing.T) {
+			t.Parallel()
+			for _, size := range sizes {
+				observation, err := stack.start(t, "test-key", nativeT2I,
+					fmt.Sprintf(`{"prompt":"a cube","aspect_ratio":%q,"image_size":%q}`, ratio, size), officialAssetStore{}, nil)
+				if err != nil {
+					t.Fatalf("%s %s: %v", ratio, size, err)
+				}
+				config, _, _ := pictureOf(t, observation.Artifacts[0])
+				var w, h float64
+				if _, err := fmt.Sscanf(ratio, "%f:%f", &w, &h); err != nil {
+					t.Fatal(err)
+				}
+				if math.Abs(float64(config.Width)/float64(config.Height)-w/h) > 0.01*w/h {
+					t.Errorf("%s %s: %dx%d is not the ratio", ratio, size, config.Width, config.Height)
+				}
 			}
-			config, _, _ := pictureOf(t, observation.Artifacts[0])
-			var w, h float64
-			if _, err := fmt.Sscanf(ratio, "%f:%f", &w, &h); err != nil {
-				t.Fatal(err)
-			}
-			if math.Abs(float64(config.Width)/float64(config.Height)-w/h) > 0.01*w/h {
-				t.Errorf("%s %s: %dx%d is not the ratio", ratio, size, config.Width, config.Height)
-			}
-		}
+		})
 	}
 }
 
@@ -302,7 +306,8 @@ func TestNanoBanana3ReferenceLimitMatchesTheFake(t *testing.T) {
 	if declared != 14 {
 		t.Fatalf("the Offering declares %d references, the official limit is 14", declared)
 	}
-	raw := fmt.Sprintf(`{"prompt":"edit","reference_assets":%s}`, assetNames("ref", declared))
+	// 1K: this test is about the count of references, not the default 4K size.
+	raw := fmt.Sprintf(`{"prompt":"edit","reference_assets":%s,"image_size":"1K"}`, assetNames("ref", declared))
 	if _, err := stack.start(t, "test-key", nativeI2I, raw, store,
 		map[string][]generation.InputAsset{"reference_assets": references("ref", declared)}); err != nil {
 		t.Fatalf("%d references (the limit): %v", declared, err)
@@ -394,7 +399,12 @@ func TestNanoBanana3ArtboardFrameIsTheDeliveredPictureSize(t *testing.T) {
 			if err != nil {
 				t.Fatalf("%s %s: %v", ratio, tier, err)
 			}
-			config, _, _ := pictureOf(t, observation.Artifacts[0])
+			// TestNanoBanana3OfferingOptionsAreAllAcceptedByTheFake decodes the
+			// pictures of these same requests; the size is in the header.
+			config, _, err := image.DecodeConfig(bytes.NewReader(observation.Artifacts[0].Inline))
+			if err != nil {
+				t.Fatalf("%s %s: the delivered picture does not decode: %v", ratio, tier, err)
+			}
 			if config.Width != int(frame.Width) || config.Height != int(frame.Height) {
 				t.Fatalf("%s %s: the frame is %vx%v, the picture %dx%d", ratio, tier, frame.Width, frame.Height, config.Width, config.Height)
 			}

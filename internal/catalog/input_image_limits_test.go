@@ -118,6 +118,7 @@ func TestTransparencyRefusalNamesTheNextStep1089(t *testing.T) {
 }
 
 func TestInputImageLimitsRejectInvalidDeclarations(t *testing.T) {
+	t.Parallel()
 	inputAssets := func(doc map[string]any) map[string]any {
 		return doc["application"].(map[string]any)["runtime"].(map[string]any)["input_assets"].(map[string]any)
 	}

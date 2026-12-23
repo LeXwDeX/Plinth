@@ -179,6 +179,7 @@ func TestOfferingsDeliverThePictureAtTheRequestedSize(t *testing.T) {
 			map[string][]generation.InputAsset{"reference_assets": references("ref", 2)}, 1, "png", 2448, 3264},
 	} {
 		t.Run(tc.name, func(t *testing.T) {
+			t.Parallel()
 			observation, err := stack.startOffering(t, tc.c, tc.offering, tc.input, store, tc.inputs)
 			if err != nil {
 				t.Fatalf("the fake refused a request the Offering sends: %v", err)
@@ -311,10 +312,11 @@ func TestFakeReferenceLimitsMatchTheOfferings(t *testing.T) {
 		c        imageConnection
 		offering generation.OfferingID
 		limit    int
+		size     string // a small picture: this test is about the count, not the default 4K size
 	}{
-		{imageConnections[0], "openai/gpt-image-2/image-to-image", 16},
-		{imageConnections[1], "gemini/gemini-3-pro-image/image-to-image", 14},
-		{imageConnections[2], "jimeng/seedream-5-5/image-to-image", 10},
+		{imageConnections[0], "openai/gpt-image-2/image-to-image", 16, `"size":"1024x1024"`},
+		{imageConnections[1], "gemini/gemini-3-pro-image/image-to-image", 14, `"image_size":"1K"`},
+		{imageConnections[2], "jimeng/seedream-5-5/image-to-image", 10, `"size":"1280x720"`},
 	} {
 		t.Run(string(tc.offering), func(t *testing.T) {
 			offering := officialOffering(t, product, tc.offering)
@@ -327,7 +329,7 @@ func TestFakeReferenceLimitsMatchTheOfferings(t *testing.T) {
 			if declared != tc.limit {
 				t.Fatalf("the Offering declares %d references, the official limit is %d", declared, tc.limit)
 			}
-			raw := fmt.Sprintf(`{"prompt":"edit","reference_assets":%s}`, assetNames("ref", tc.limit))
+			raw := fmt.Sprintf(`{"prompt":"edit","reference_assets":%s,%s}`, assetNames("ref", tc.limit), tc.size)
 			if _, err := stack.startOffering(t, tc.c, tc.offering, raw, store,
 				map[string][]generation.InputAsset{"reference_assets": references("ref", tc.limit)}); err != nil {
 				t.Fatalf("%d references (the Offering's limit): %v", tc.limit, err)
@@ -348,7 +350,7 @@ func TestFakeReferenceLimitsMatchTheOfferings(t *testing.T) {
 			if err != nil {
 				t.Fatal(err)
 			}
-			_, input := normalizedInput(t, product, tc.offering, fmt.Sprintf(`{"prompt":"edit","reference_assets":%s}`, assetNames("ref", tc.limit)))
+			_, input := normalizedInput(t, product, tc.offering, raw)
 			_, startErr := adapter.Start(t.Context(), generation.StartRequest{
 				TaskID: "task", AttemptID: "attempt", OwnerID: "owner", SubmissionKey: "submission",
 				Offering: offeringCopy, Input: input,
@@ -363,7 +365,10 @@ func TestFakeReferenceLimitsMatchTheOfferings(t *testing.T) {
 
 // The Catalog's custom-size rule and the fake's are the same rule: on a grid of
 // sizes around every bound, the fake answers 200 exactly where the Catalog
-// accepts the size.
+// accepts the size. The answers ask for no drawn picture (a WebP fixture, a URL
+// nobody fetches): the size check runs before the drawing, only the status is
+// read, and TestOfferingsDeliverThePictureAtTheRequestedSize decodes the
+// pictures of the largest sizes.
 func TestFakeSizeRulesAgreeWithTheCatalog(t *testing.T) {
 	product := catalogtest.LoadDefaultWithGeminiChatImages(t)
 	stack := newFakeStack(t)
@@ -374,9 +379,7 @@ func TestFakeSizeRulesAgreeWithTheCatalog(t *testing.T) {
 			grid = append(grid, [2]int{width, height})
 		}
 	}
-	// A size the Catalog accepts is drawn at full size by the fake, and Seedream
-	// sizes reach 16 million pixels, so its probes sit right at each bound
-	// instead of covering a grid.
+	// Seedream's probes sit right at each bound instead of covering a grid.
 	seedream55Bounds := [][2]int{
 		{2880, 2880}, {2881, 2880}, {3840, 2160}, {3841, 2160}, {1280, 720}, {1279, 720}, {960, 960}, {959, 960},
 		{3840, 240}, {3856, 240}, {240, 3840}, {1, 1}, {4096, 4096},
@@ -388,11 +391,11 @@ func TestFakeSizeRulesAgreeWithTheCatalog(t *testing.T) {
 		request  func(size string) map[string]any
 	}{
 		{imageConnections[0], "openai/gpt-image-2/text-to-image", grid, func(size string) map[string]any {
-			return map[string]any{"model": openaiimagesv1.Model, "prompt": "x", "size": size, "quality": "low"}
+			return map[string]any{"model": openaiimagesv1.Model, "prompt": "x", "size": size, "quality": "low", "output_format": "webp"}
 		}},
 		// #819: Seedream 5.5 has its own bounds (921600 to 8294400 pixels).
 		{imageConnections[2], "jimeng/seedream-5-5/text-to-image", seedream55Bounds, func(size string) map[string]any {
-			return map[string]any{"model": "doubao-seedream-5-5-261028", "prompt": "x", "size": size, "response_format": "b64_json"}
+			return map[string]any{"model": "doubao-seedream-5-5-261028", "prompt": "x", "size": size, "response_format": "url"}
 		}},
 	} {
 		t.Run(string(tc.offering), func(t *testing.T) {
@@ -466,6 +469,7 @@ func TestFakeAcceptsEveryOfferingSizeOption(t *testing.T) {
 					continue // 4096x4096 is drawn by the default-size test; keep this one light
 				}
 				t.Run(string(tc.offering)+"/"+tc.param+"/"+value, func(t *testing.T) {
+					t.Parallel()
 					if _, err := stack.startOffering(t, tc.c, tc.offering, tc.build(value), officialAssetStore{}, nil); err != nil {
 						t.Fatalf("the fake refused the Offering's own option: %v", err)
 					}
@@ -532,7 +536,8 @@ func TestJimengConnectionReadsTheBurstAndModelAccessCodes(t *testing.T) {
 // reference, so each image-to-image Offering must take such a PNG through its
 // alpha_flatten bound instead of refusing it as "pixels over the flatten
 // limit" (#543, F1). The table is constructed: if the real 4K sizes differ the
-// bound is re-checked in the real round.
+// bound is re-checked in the real round. Only the reference is 4K: the size of
+// the picture made from it plays no part, so it is a small one.
 func TestOfferingsTakeAGemini4KPNGBackAsAReference(t *testing.T) {
 	stack := newFakeStack(t)
 	gemini := imageConnections[1]
@@ -543,11 +548,17 @@ func TestOfferingsTakeAGemini4KPNGBackAsAReference(t *testing.T) {
 		input    string
 	}{
 		{imageConnections[0], "openai/gpt-image-2/image-to-image", `{"prompt":"edit","reference_assets":["ref"],"size":"1024x1024"}`},
-		{gemini, "gemini/gemini-3-pro-image/image-to-image", `{"prompt":"edit","reference_assets":["ref"],"aspect_ratio":"3:4","image_size":"4K"}`},
-		{imageConnections[2], "jimeng/seedream-5-5/image-to-image", `{"prompt":"edit","reference_assets":["ref"],"size":"3840x2160"}`},
+		{gemini, "gemini/gemini-3-pro-image/image-to-image", `{"prompt":"edit","reference_assets":["ref"],"aspect_ratio":"3:4","image_size":"1K"}`},
+		{imageConnections[2], "jimeng/seedream-5-5/image-to-image", `{"prompt":"edit","reference_assets":["ref"],"size":"1280x720"}`},
 	}
+	// A ratio holds several decoded 4K pictures, about half a gigabyte under the
+	// race detector: run four at a time, whatever the number of cores.
+	slots := make(chan struct{}, 4)
 	for _, ratio := range ratios {
 		t.Run(ratio, func(t *testing.T) {
+			t.Parallel()
+			slots <- struct{}{}
+			defer func() { <-slots }()
 			first, err := stack.startOffering(t, gemini, "gemini/gemini-3-pro-image/image-to-image",
 				fmt.Sprintf(`{"prompt":"edit","reference_assets":["seed"],"aspect_ratio":%q,"image_size":"4K"}`, ratio),
 				officialAssetStore{"seed": solidPNG(32, 32)},
@@ -555,7 +566,12 @@ func TestOfferingsTakeAGemini4KPNGBackAsAReference(t *testing.T) {
 			if err != nil {
 				t.Fatalf("the 4K image-to-image answer: %v", err)
 			}
-			config, format, _ := pictureOf(t, first.Artifacts[0])
+			// The header is enough here: each Adapter below decodes the whole
+			// picture to look for transparency, and fails when it cannot.
+			config, format, err := image.DecodeConfig(bytes.NewReader(first.Artifacts[0].Inline))
+			if err != nil {
+				t.Fatalf("the delivered picture does not decode: %v", err)
+			}
 			if format != "png" {
 				t.Fatalf("a Gemini image-to-image answer is a PNG, got %s", format)
 			}

@@ -45,6 +45,7 @@ func TestImageInputPublicContractAndLookupCopies(t *testing.T) {
 }
 
 func TestImageInputRejectsInvalidAndUnpublishedConstraints(t *testing.T) {
+	t.Parallel()
 	for index, mutate := range []func(map[string]any, map[string]any){
 		func(p, app map[string]any) { p["type"] = "text" },
 		func(p, app map[string]any) { p["max_bytes"] = 0 },

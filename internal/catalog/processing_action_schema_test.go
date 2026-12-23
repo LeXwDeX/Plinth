@@ -57,6 +57,7 @@ func TestProcessingActionDefaultPublicAndClone(t *testing.T) {
 }
 
 func TestProcessingActionValidation(t *testing.T) {
+	t.Parallel()
 	c, err := LoadDefault()
 	if err != nil {
 		t.Fatal(err)

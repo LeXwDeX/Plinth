@@ -8,6 +8,7 @@ import (
 // The refusal text is Schema copy: changing it must keep the facts a person
 // needs (the public label and both counts), like the reference-limit note.
 func TestReferenceLimitExceededTemplateKeepsItsPlaceholders(t *testing.T) {
+	t.Parallel()
 	err := mutateDefaultCatalog(t, func(document map[string]any) {
 		runtime := document["application"].(map[string]any)["runtime"].(map[string]any)
 		messages := runtime["generation_messages"].(map[string]any)

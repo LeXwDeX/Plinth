@@ -190,6 +190,7 @@ func TestDecimationSourceDeclaresTheRouteToTakeInstead(t *testing.T) {
 }
 
 func TestTaskSourceAlternativeIsValidated(t *testing.T) {
+	t.Parallel()
 	// A test changes the copy, so its translation moves with it: Load rejects a
 	// missing or an unused translation before it reaches the check under test.
 	setAlternative := func(document map[string]any, offering, parameter, text string) {

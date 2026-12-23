@@ -35,6 +35,7 @@ func loadMutatedCatalog(t *testing.T, change func(document map[string]any)) (*ca
 // The source-model ceiling is declared once on the Offering (#121): the
 // requirement copy, its translation and the Adapter all read that number.
 func TestSourceModelLimitIsDeclaredOnceAndFillsRequirementCopy(t *testing.T) {
+	t.Parallel()
 	product, err := catalog.LoadDefault()
 	if err != nil {
 		t.Fatal(err)
@@ -89,6 +90,7 @@ func TestSourceModelLimitIsDeclaredOnceAndFillsRequirementCopy(t *testing.T) {
 }
 
 func TestCatalogLoadRejectsInvalidModelLimitDeclarations(t *testing.T) {
+	t.Parallel()
 	cases := map[string]func(document map[string]any){
 		"limit placeholder without a declaration": func(document map[string]any) {
 			delete(catalogOffering(t, document, "meshy/processing/rigging"), "source_model_limit")
@@ -161,6 +163,7 @@ func TestCatalogLoadRejectsInvalidModelLimitDeclarations(t *testing.T) {
 // A factor may be a decimal on either kind of Offering (#304): the loader takes
 // it, and the plan estimate and the compatible budgets follow it.
 func TestCatalogAcceptsDecimalTriangleFactors(t *testing.T) {
+	t.Parallel()
 	product, err := loadMutatedCatalog(t, func(document map[string]any) {
 		factors := catalogOffering(t, document, "meshy/processing/remesh")["output_triangles"].(map[string]any)["triangles_per_face"].(map[string]any)
 		factors["quad"] = json.Number("2.25")
@@ -189,6 +192,7 @@ func TestCatalogAcceptsDecimalTriangleFactors(t *testing.T) {
 // A message matcher that names an HTTP status applies only under it; the
 // "credit limit" wording must not reclassify a task_error or other statuses.
 func TestMessageMatcherHTTPStatusRangeIsValidated(t *testing.T) {
+	t.Parallel()
 	for name, status := range map[string]map[string]any{
 		"inverted": {"min": json.Number("402"), "max": json.Number("401")},
 		"too low":  {"min": json.Number("99"), "max": json.Number("402")},
