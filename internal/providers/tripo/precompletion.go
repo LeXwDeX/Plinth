@@ -179,9 +179,11 @@ func (a *Adapter) observePreCompletionFormats(ctx context.Context, request gener
 		return base, err
 	}
 	defer func() {
-		if err == nil {
-			a.markPaidFailure(observation, baseTask.CreditsConsumed, parsePreCompletionState(observation.Opaque).Conversions)
+		if err != nil {
+			err = a.markPaidError(err, baseTask.CreditsConsumed, parsePreCompletionState(request.Opaque).Conversions)
+			return
 		}
+		a.markPaidFailure(observation, baseTask.CreditsConsumed, parsePreCompletionState(observation.Opaque).Conversions)
 	}()
 	// Generation replaces opaque state on each accepted observation. A source
 	// regression must retain confirmed private conversions and dispatch intent.

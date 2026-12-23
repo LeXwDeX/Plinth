@@ -543,9 +543,11 @@ func (a *Adapter) observeNativeConversions(ctx context.Context, request generati
 		if err == nil && terminalPhase(observation.Phase) {
 			a.releasePool(request.Offering, request.AttemptID)
 		}
-		if err == nil {
-			a.markPaidFailure(observation, run.baseCredits, s.Conversions)
+		if err != nil {
+			err = a.markPaidError(err, run.baseCredits, s.Conversions)
+			return
 		}
+		a.markPaidFailure(observation, run.baseCredits, s.Conversions)
 	}()
 	if base.Phase != generation.UpstreamCompleted {
 		if len(s.Conversions) > 0 && (base.Phase == generation.UpstreamAccepted || base.Phase == generation.UpstreamRunning) {

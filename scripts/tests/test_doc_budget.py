@@ -89,7 +89,8 @@ GRANDFATHERED = {
     # +228 bytes: the contract of the automatic retry classes (#1212, #1213), an execution contract change.
     # +29 bytes: the recharge guard also covers a charge that is not confirmed (#1321).
     # +83 bytes: the one resend of a failed Tripo task in the retry contract (#1215), same rule.
-    "docs/architecture/03-backend-modules.md": (376011, 3488, 138),
+    # +20 bytes: a failure that reports a charge pauses an asset list run (#1329), an execution contract change.
+    "docs/architecture/03-backend-modules.md": (376031, 3488, 138),
     "docs/architecture/04-frontend.md": (206755, 9008, 56),
     # +734 bytes: the refusal of a named asset's format and the rule for a saved model without a type (#1062).
     "docs/architecture/05-schema-constants.md": (44488, 3174, 10),

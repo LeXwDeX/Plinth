@@ -1186,6 +1186,32 @@ func TestAdvanceFailureMapping(t *testing.T) {
 	}
 }
 
+// #1329: a failure that reports a charge pauses the run whatever its class, so
+// the next item is not paid for before a person has looked.
+func TestAdvancePausesOnAChargedFailure(t *testing.T) {
+	fixture := newFixture(t, 1, 3)
+	fixture.seedRun(assetlist.RunRunning, newItem("aitem_1", "角色"), newItem("aitem_2", "武器"))
+	fixture.advance(t)
+	first := fixture.item(t, "aitem_1")
+	fixture.chat.finishTurn(first.SessionID, turnDone)
+	fixture.chat.failTask(first.SessionID, generation.FailureUpstreamUnavailable, false, false)
+	tasks := fixture.chat.tasks[first.SessionID]
+	tasks[len(tasks)-1].Failure.Charged = true
+
+	fixture.advance(t)
+
+	first = fixture.item(t, "aitem_1")
+	if first.State != assetlist.StateFailed || first.StateReason != "upstream_capacity" {
+		t.Fatalf("item = %s/%s; want failed/upstream_capacity", first.State, first.StateReason)
+	}
+	if run := fixture.runState(t); run.Status != assetlist.RunPaused || run.PauseReason != assetlist.PauseFailure {
+		t.Fatalf("run = %s/%s; want paused by the failure", run.Status, run.PauseReason)
+	}
+	if second := fixture.item(t, "aitem_2"); second.State != assetlist.StateTodo {
+		t.Fatalf("second item = %s; want todo after the pause", second.State)
+	}
+}
+
 func TestAdvancePausesAfterTwoConsecutiveSameCauseFailures(t *testing.T) {
 	fixture := newFixture(t, 1, 3)
 	fixture.seedRun(assetlist.RunRunning,
