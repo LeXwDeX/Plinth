@@ -50,13 +50,16 @@ NEVER_GRANDFATHERED = ("AGENTS.md",)
 GRANDFATHERED = {
     "internal/AGENTS.md": (10240, 724, 1),
     # +584 bytes: the module and data flow of the provider status table (#1263).
-    "docs/architecture.md": (159707, 1518, 27),
+    # +505 bytes: per-unit spending of the automatic completion, a pointer to 07 (#1081).
+    # +241 bytes: a masked result is composed before it is stored (#1107), a data contract change.
+    "docs/architecture.md": (160463, 1518, 27),
     # +460 bytes: the provider status table in the balance popover, a new product rule (#1263).
     # +582 bytes: the plan refusal of #1194, a failure class of its own with a way on for the person.
     # +101 bytes: which failures do not make a provider abnormal, a product rule (#1289).
     # +74 bytes: a view whose failure may have been charged can still be retried, and the card says so (#1212).
     # +471 bytes: a repeat after a failure that may have been charged asks the person first, a product rule (#1321).
     # +84 bytes: a failure the provider reports as charged asks the person first too (#1329).
+    # +884 bytes: what a masked redraw keeps, at which size, and where it cannot, a product rule (#1107).
     "docs/product.md": (353307, 3238, 74),
     "docs/dev-acceptance-rules.md": (40960, 548, 1),
     "docs/fake-upstream-policy.md": (40960, 930, 2),
@@ -74,6 +77,7 @@ GRANDFATHERED = {
     # +1312 bytes: the upgrade note of #1215 (an optional declaration, and what a rollback does) and of the texts of #1309.
     # +772 bytes: the upgrade and rollback note of #1081 (a migration, and which Catalog keys go together).
     # +681 bytes: the upgrade and rollback note of #1329 (two optional Catalog keys, and what the absent one does).
+    # +891 bytes: the upgrade and rollback note of #1081 (a migration, and which Catalog keys go together or must go).
     "docs/deployment.md": (172095, 1752, 39),
     # +3568 bytes: the section 本机轻量钩子 (#1232), written before this budget landed; its detail rules
     # are left to scripts/check-commit-message.py and no line of it is over LINE_CHARS.
@@ -99,6 +103,7 @@ GRANDFATHERED = {
     # +1349 bytes: the failure class plan_upgrade_required and the not-sent mark of the parameter report (#1194), same rule.
     # +863 bytes: the public failure text of a posted approval result (#1285), same rule.
     # +831 bytes: the read of the board pictures the Agent does not get and its data flow (#1300), same rule.
+    # +3063 bytes: the composition of a masked result, its output size, fallbacks and recovery (#1107), same rule.
     # +2887 bytes: the budget and invariants of system retries and their public notice (#1215, #1309), same rule.
     # +703 bytes: the per-unit ceilings of the automatic completion and the list estimate (#1081), same rule.
     # +380 bytes: a failure that reports a charge in the retry budgets (#1329), same rule.

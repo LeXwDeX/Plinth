@@ -8,6 +8,7 @@ const runtime = vi.hoisted(() => ({
   nodes: {} as Record<string, Array<Record<string, unknown>>>,
   object: null as { kind: string; sessionId: string; taskId: string; url?: string } | null,
   selected: vi.fn(),
+  masked: null as string | null,
   saved: {} as Record<string, { width: number; height: number }>,
 }));
 vi.mock('@/components/product-schema-provider', () => ({ useProductSchema: () => ({ schema: catalog.application }) }));
@@ -23,13 +24,17 @@ vi.mock('@/hooks/use-generation-params', () => ({ useGenerationParams: (domain: 
   };
 } }));
 vi.mock('@/store/canvas-store', () => ({ useCanvasStore: (select: any) => select({ canvasSizeBySession: runtime.saved, nodesBySession: runtime.nodes }) }));
+vi.mock('@/store/mask-store', () => ({
+  useMaskStore: (select: any) => select({ draft: runtime.masked }),
+  maskStrokeCount: (draft: string | null, sessionId: string) => (draft === sessionId ? 1 : 0),
+}));
 import { useCanvasArtboard } from '../use-canvas-artboard';
 function board(sessionId = 's', explicit?: boolean) {
   let delivery!: CanvasDelivery;
   function Probe() { delivery = useCanvasArtboard(sessionId, explicit); return null; }
   renderToStaticMarkup(<Probe />); return delivery;
 }
-beforeEach(() => { runtime.context = null; runtime.object = null; runtime.saved = {}; runtime.nodes = {}; vi.clearAllMocks(); });
+beforeEach(() => { runtime.context = null; runtime.object = null; runtime.masked = null; runtime.saved = {}; runtime.nodes = {}; vi.clearAllMocks(); });
 // #653: the canvas starts at the Schema default (1:1) whatever the model; the model decides only the output size of
 // a canvas turn (`plan`), so the Offering the composer would run is read from `plan` here.
 const planned = (delivery: CanvasDelivery) => delivery.plan?.value;
@@ -42,6 +47,13 @@ describe('the canvas output size follows the actual composer Offering context', 
   it('uses direct composer context immediately when a skipped picture changes applicability', () => {
     runtime.context = { sessionId: 's', hasReference: true };
     expect(planned(board('s', false))).toBe('1536x1024');
+  });
+  it('a painted selection sends the board, so the image-to-image Offering decides with no picture in the composer (#1107)', () => {
+    runtime.context = { sessionId: 's', hasReference: false, boardTurn: true };
+    runtime.masked = 's';
+    expect(planned(board())).toBe('1024x1536');
+    runtime.masked = 'other';
+    expect(planned(board())).toBe('1536x1024');
   });
   it('does not inherit another session reference context or stage object', () => {
     runtime.context = { sessionId: 'other', hasReference: true };

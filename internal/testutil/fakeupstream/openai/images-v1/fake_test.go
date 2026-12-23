@@ -458,8 +458,71 @@ func TestMaskedEditAppliesToTheFirstPicture(t *testing.T) {
 	}
 }
 
+// #1107: a masked edit over a white backdrop (a transparent picture the caller
+// flattened) comes back as a drawing on that backdrop: off-white around it, and
+// a white patch enclosed in it. Every candidate is drawn, all opaque.
+func TestMaskedEditLeavesTheWhiteBackdropAroundTheDrawing(t *testing.T) {
+	f := newFixture(t, fakeupstream.Config{})
+	source := solidPNG(t, 64, 64, color.NRGBA{R: 255, G: 255, B: 255, A: 255})
+	status, body := edit(f, editParts(t, [][]byte{source}, holedMask(t, 64, 64),
+		map[string]string{"background": "opaque", "prompt": maskedPrompt, "n": "2"}))
+	if status != http.StatusOK {
+		t.Fatalf("masked edit: %d %v", status, body)
+	}
+	for index := 0; index < 2; index++ {
+		decoded, _ := pictureAt(t, body, index)
+		at := func(x, y int) color.NRGBA { return color.NRGBAModel.Convert(decoded.At(x, y)).(color.NRGBA) }
+		drawn, backdrop, other := 0, 0, 0
+		for y := 0; y < 64; y++ {
+			for x := 0; x < 64; x++ {
+				switch pixel := at(x, y); {
+				case pixel.A != 255:
+					t.Fatalf("candidate %d pixel %d,%d = %+v, want an opaque answer", index, x, y, pixel)
+				case pixel.R == 255 && pixel.G == 255 && pixel.B == 255:
+					other++
+				case pixel.R >= 253 && pixel.R == pixel.G && pixel.G == pixel.B:
+					backdrop++
+				default:
+					drawn++
+				}
+			}
+		}
+		if drawn == 0 || backdrop == 0 || other == 0 {
+			t.Fatalf("candidate %d: drawn=%d off-white=%d white=%d", index, drawn, backdrop, other)
+		}
+		if at(32, 32) != (color.NRGBA{R: 255, G: 255, B: 255, A: 255}) {
+			t.Fatalf("candidate %d centre = %+v, want the enclosed white patch", index, at(32, 32))
+		}
+	}
+}
+
 // maskedPrompt names the masked area the way Plinth's prompt_wraps does (#687).
 const maskedPrompt = "Edit only the masked area: replace it. Keep everything outside the masked area exactly unchanged."
+
+// #1107: the size asked for is the size of a masked edit too, not the
+// reference picture's; the drawing and the pixels around it scale with it.
+func TestMaskedEditIsDrawnAtTheRequestedSize(t *testing.T) {
+	f := newFixture(t, fakeupstream.Config{})
+	red := color.NRGBA{R: 200, G: 40, B: 30, A: 255}
+	status, body := edit(f, editParts(t, [][]byte{solidPNG(t, 64, 64, red)}, holedMask(t, 64, 64),
+		map[string]string{"background": "opaque", "prompt": maskedPrompt, "size": "1024x1024"}))
+	if status != http.StatusOK || body["size"] != "1024x1024" {
+		t.Fatalf("masked edit: %d size %v", status, body["size"])
+	}
+	output, err := png.Decode(bytes.NewReader(picture(t, body)))
+	if err != nil {
+		t.Fatal(err)
+	}
+	if size := output.Bounds().Size(); size != image.Pt(1024, 1024) {
+		t.Fatalf("picture = %v, want the requested 1024x1024", size)
+	}
+	if got := color.NRGBAModel.Convert(output.At(4, 4)); got != red {
+		t.Fatalf("outside the mask = %v, want the reference's %v", got, red)
+	}
+	if got := color.NRGBAModel.Convert(output.At(512, 512)); got == red {
+		t.Fatal("the masked area did not change")
+	}
+}
 
 // #687: the real gateway follows a mask only with an explicit background and a
 // prompt that names the masked area. background=auto (or omitted) and a short
