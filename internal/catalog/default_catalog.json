@@ -1,7 +1,7 @@
 {
   "version": 1,
   "application": {
-    "revision": "2026-12-23.1215.1",
+    "revision": "2026-12-23.1081.1",
     "terminology": {
       "user_facing": [
         {
@@ -3125,6 +3125,9 @@
       "ui.asset_list.planned_steps_one": "计划 {steps} 步",
       "ui.asset_list.planned_model3d_steps": "其中 3D {steps} 步",
       "ui.asset_list.planned_model3d_steps_one": "其中 3D {steps} 步",
+      "ui.asset_list.price_estimate": "整份预计约 {totals}",
+      "ui.asset_list.price_unpriced": "{count} 步价格未知",
+      "ui.asset_list.price_unpriced_one": "{count} 步价格未知",
       "ui.asset_list.brief_summary": "制作简报",
       "ui.asset_list.availability_warning": "{count} 项当前不可用",
       "ui.asset_list.availability_warning_one": "{count} 项当前不可用",
@@ -3889,6 +3892,9 @@
         "ui.workspace.model_formats.retry_charged_hint_one": "上次已扣 {credits} 积分但交付失败。点「重试（再次计费）」会重新转换并再次计费。",
         "ui.workspace.model_formats.charged_note": "上次已扣 {credits} 积分，但交付失败。",
         "ui.workspace.model_formats.charged_note_one": "上次已扣 {credits} 积分，但交付失败。",
+        "ui.workspace.model_formats.refetch_hint_native": "上次已扣 {amount}，但交付失败。点「免费取回」可重取结果，不会再次计费。",
+        "ui.workspace.model_formats.retry_charged_hint_native": "上次已扣 {amount}，但交付失败。点「重试（再次计费）」会重新转换并再次计费。",
+        "ui.workspace.model_formats.charged_note_native": "上次已扣 {amount}，但交付失败。",
         "ui.workspace.model_formats.failed_step": "{formats} 的转换（{provider}）没有完成。",
         "ui.workspace.model_formats.retry_blocked": "这次转换的结果不明（服务商可能已经收到），为避免重复计费不提供重试；可在任务中心查看这次任务。",
         "ui.workspace.model_formats.restart_hint": "上次转换没有完成，不能原样重试；点击「转换」重新转换",
@@ -5807,6 +5813,7 @@
         "ui.task.refetch.description": "上游已生成并计费，但结果没保存。可从原任务免费取回，不会重新提交或计费。",
         "ui.task.refetch.charged": "上次已扣 {credits} 积分，但交付失败。",
         "ui.task.refetch.charged_one": "上次已扣 {credits} 积分，但交付失败。",
+        "ui.task.refetch.charged_native": "上次已扣 {amount}，但交付失败。",
         "ui.task.refetch.action": "重新取回结果",
         "ui.task.refetch.starting": "正在开始取回…",
         "ui.task.refetch.started": "已开始重新取回结果，不会再次计费。",
@@ -6312,6 +6319,8 @@
         "all_2d_note": "这份清单只含 2D 素材，不消耗 3D 步数。",
         "project_asset_limit_warning": "项目已有 {count} 个资产，上限 {maximum} 个；确认清单不受影响，登记资产时才会拦截。",
         "proposed": "制作清单已提交，共 {count} 项、计划 {steps} 步，等待用户确认。",
+        "proposed_estimate": "整份清单按默认参数预计约 {totals}（不同单位分开列，不相加）；把这个预计告诉用户。",
+        "proposed_unpriced": "另有 {count} 步没有可用报价，不要替它估一个数。",
         "propose_session_not_in_project": "当前会话还没有归入项目，请先把会话放进项目，再提出制作清单。",
         "propose_invalid_items": "制作清单参数不合法：请检查项数、名称是否重复、资产种类、路线与引用数量上限。",
         "propose_reference_unresolved": "部分引用句柄无法解析，请检查引用的图片或项目资产是否存在。",
@@ -14668,6 +14677,7 @@
         },
         {
           "model_id": "meshy-convert",
+          "native_pricing": true,
           "provider_key": "meshy-convert"
         },
         {
@@ -17526,7 +17536,10 @@
             "stl"
           ],
           "auto": "paid",
-          "max_credits": 30
+          "max_native_amount": {
+            "unit": "meshy.credit",
+            "amount": "30"
+          }
         },
         {
           "offering_id": "meshy/processing/remesh",
@@ -17568,6 +17581,12 @@
         "slot_wait_interval_milliseconds": 15000,
         "max_inflight_plans": 2,
         "max_credits_per_task": 30,
+        "max_native_amounts_per_task": [
+          {
+            "unit": "meshy.credit",
+            "amount": "30"
+          }
+        ],
         "max_paid_runs_per_task": 1,
         "deadline_hours": 2,
         "poll_interval_milliseconds": 5000
@@ -18399,6 +18418,9 @@
             "ui.asset_list.planned_steps_one": "{steps} planned step",
             "ui.asset_list.planned_model3d_steps": "{steps} of them 3D steps",
             "ui.asset_list.planned_model3d_steps_one": "{steps} of them is a 3D step",
+            "ui.asset_list.price_estimate": "Whole list about {totals}",
+            "ui.asset_list.price_unpriced": "{count} steps have no known price",
+            "ui.asset_list.price_unpriced_one": "{count} step has no known price",
             "ui.asset_list.brief_summary": "Production brief",
             "ui.asset_list.availability_warning": "{count} items are currently unavailable",
             "ui.asset_list.availability_warning_one": "{count} item is currently unavailable",
@@ -19163,6 +19185,9 @@
             "ui.workspace.model_formats.retry_charged_hint_one": "{credits} credit was charged but delivery failed. Click “Retry (charged again)” to convert again and charge again.",
             "ui.workspace.model_formats.charged_note": "{credits} credits were charged last time, but the files were not delivered.",
             "ui.workspace.model_formats.charged_note_one": "{credits} credit was charged last time, but the files were not delivered.",
+            "ui.workspace.model_formats.refetch_hint_native": "{amount} charged last time, but delivery failed. Click “Fetch again (free)” to fetch the result without charging again.",
+            "ui.workspace.model_formats.retry_charged_hint_native": "{amount} charged last time, but delivery failed. Click “Retry (charged again)” to convert again and charge again.",
+            "ui.workspace.model_formats.charged_note_native": "{amount} charged last time, but the files were not delivered.",
             "ui.workspace.model_formats.failed_step": "The {formats} conversion ({provider}) did not finish.",
             "ui.workspace.model_formats.retry_blocked": "The outcome of this conversion is unknown (the provider may already have it), so no retry is offered to avoid charging twice. You can look at the task in the task center.",
             "ui.workspace.model_formats.restart_hint": "The last conversion did not finish and cannot be retried as it was. Click “Convert” to convert again.",
@@ -21085,6 +21110,7 @@
             "ui.task.refetch.description": "The provider finished and charged, but the result was not saved. Fetch it from the original job for free; nothing is resubmitted or charged.",
             "ui.task.refetch.charged": "{credits} credits were charged last time, but the result was not delivered.",
             "ui.task.refetch.charged_one": "{credits} credit was charged last time, but the result was not delivered.",
+            "ui.task.refetch.charged_native": "{amount} charged last time, but the result was not delivered.",
             "ui.task.refetch.action": "Fetch result again",
             "ui.task.refetch.starting": "Starting…",
             "ui.task.refetch.started": "Fetching the result again. No credits are charged.",
@@ -22354,6 +22380,8 @@
             "asset_list.messages.step_cap_warning": "This list plans {steps} 3D steps, over the current limit of {cap}; the excess will not run.",
             "asset_list.messages.all_2d_note": "This list contains only 2D assets and uses no 3D steps.",
             "asset_list.messages.project_asset_limit_warning": "The project already has {count} assets of its {maximum} limit; confirming the list is fine, registration will be blocked.",
+            "asset_list.messages.proposed_estimate": "At default parameters the whole list is estimated at about {totals} (different units are listed apart, never added); tell the user this estimate.",
+            "asset_list.messages.proposed_unpriced": "{count} more step(s) have no usable quote; do not make a number up for them.",
             "asset_list.messages.proposed": "The production list was submitted with {count} items and {steps} planned steps; waiting for the user to confirm.",
             "asset_list.messages.propose_session_not_in_project": "This session is not in a project yet; put the session in a project before proposing a production list.",
             "asset_list.messages.propose_invalid_items": "The production list arguments are invalid: check the item count, duplicate names, asset kinds, routes and the reference limit.",
@@ -36948,7 +36976,7 @@
     },
     {
       "id": "meshy/processing/convert",
-      "revision": "2026-12-09.1017.1",
+      "revision": "2026-12-23.1081.1",
       "provider_id": "meshy",
       "provider_name": "Meshy AI",
       "provider_short_label": "MESHY",
@@ -36960,7 +36988,12 @@
       "default": false,
       "recommended": false,
       "priority": 90,
-      "estimated_credits": 1,
+      "native_pricing": {
+        "version": 1,
+        "unit": "meshy.credit",
+        "unit_label": "Meshy credits",
+        "base_amount": "1"
+      },
       "credits_metered": true,
       "cancellation_supported": false,
       "idempotent_submission": false,

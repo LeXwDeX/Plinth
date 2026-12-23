@@ -56,6 +56,12 @@ func assetListRoute(template, projectID, listID string) string {
 
 func assetListSeedService(t *testing.T, repository *sqlite.Repository, clock func() time.Time) *assetlist.Service {
 	t.Helper()
+	return assetListSeedServiceWith(t, repository, clock, func(capability string) string { return "seed-" + capability })
+}
+
+func assetListSeedServiceWith(t *testing.T, repository *sqlite.Repository, clock func() time.Time,
+	offeringFor func(capability string) string) *assetlist.Service {
+	t.Helper()
 	product, err := catalog.LoadDefault()
 	if err != nil {
 		t.Fatal(err)
@@ -72,7 +78,7 @@ func assetListSeedService(t *testing.T, repository *sqlite.Repository, clock fun
 		MaxListsPerProject: application.AssetList.Limits.MaxListsPerProject,
 		Counted:            counted,
 		ResolveStep: func(capability string) (assetlist.RouteStep, error) {
-			return assetlist.RouteStep{Capability: capability, OfferingID: "seed-" + capability, Available: true}, nil
+			return assetlist.RouteStep{Capability: capability, OfferingID: offeringFor(capability), Available: true}, nil
 		},
 		Now: clock,
 	})

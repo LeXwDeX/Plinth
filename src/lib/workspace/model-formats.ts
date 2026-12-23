@@ -8,7 +8,7 @@
 
 import { schemaText, type ProductSchema, type TaskStateSchema } from '@/lib/product-schema';
 import { findTaskState } from '@/lib/workspace/task-projection';
-import { parseNativeQuote, parsePriceTotals, type NativeQuote, type PriceTotal } from '@/lib/pricing';
+import { parseNativeQuote, parsePriceAmount, parsePriceTotals, type NativeQuote, type PriceTotal } from '@/lib/pricing';
 
 export type ModelFormatStatus = 'available' | 'obtainable' | 'converting' | 'unavailable';
 /** A listed format whose state the formats API has not (yet) reported. */
@@ -49,6 +49,8 @@ export interface ModelFormatStep {
   nativeQuote?: NativeQuote | null;
   /** A failed step whose provider already finished and billed the run (#330): the credits it charged. */
   chargedCredits: number;
+  /** The same charge of a run priced in the supplier's own unit (#1081); null when it is priced in credits. */
+  chargedAmount: PriceTotal | null;
   /** The free refetch (#295) of a failed step's charged result; null when there is nothing to fetch. */
   refetch: ModelFormatStepRefetch | null;
   /** The plan failure of an earlier run that could not be retried; this step runs again as a new conversion (#330). */
@@ -145,6 +147,7 @@ export function parseModelFormatCoverage(raw: unknown): ModelFormatCoverage | nu
       failure: text(entry.failure),
       resultTaskId: text(entry.result_task_id),
       chargedCredits: count(entry.charged_credits),
+      chargedAmount: parsePriceAmount(entry.charged_amount),
       refetch: parseStepRefetch(entry.refetch),
       previousFailure: text(entry.previous_failure),
       retryBlocked: entry.retry_blocked === true,

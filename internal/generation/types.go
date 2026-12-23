@@ -612,6 +612,7 @@ type DeliveryCompletion struct {
 	OriginalFailureClass FailureClass           `json:"original_failure_class"`
 	OriginalFinishedAt   time.Time              `json:"original_finished_at"`
 	ChargedCredits       int                    `json:"charged_credits,omitempty"`
+	ChargedAmount        *schema.NativeAmount   `json:"charged_amount,omitempty"`
 	CreditsMetered       bool                   `json:"credits_metered,omitempty"`
 	ContractSHA256       string                 `json:"contract_sha256"`
 	Assets               []DeliveryAssetMapping `json:"assets"`

@@ -624,6 +624,12 @@ python3 scripts/release-env.py smoke <环境> -- bash scripts/smoke/smoke-l1-age
 - 回滚到旧镜像须同时换回没有这一段的旧 Catalog，否则拒绝启动。旧镜像忽略快照里的重提次数，不再自动重提。
 - 回滚到 v1.9.17 且保留数据时，先等进行中的 Tripo 贴图、绑骨、动画、几何处理与 Smart Segmentation 任务结束：快照里 #1062 的文案字段它不认识，检查点核对不过，已计费的结果取不回。
 
+**升级说明：自动补齐的上限按供应商单位（#1081）。** Catalog revision `2026-12-23.1081.1`，迁移 0122 给 `model_delivery_auto_completions` 加一列。
+
+- 自定义 `CATALOG_FILE` 仍用旧积分（`estimated_credits` 加 `max_credits`）时照常启动，行为不变。要按 Meshy credits 记账，须一起照抄 `meshy/processing/convert` 的 `native_pricing`、该路线的 `max_native_amount`、`max_native_amounts_per_task` 与 `*_native` 文案；只抄一半拒绝启动。
+- 清单预计花费的文案 `asset_list.messages.proposed_estimate`、`proposed_unpriced` 与 `ui.asset_list.price_*` 可选。
+- 升级前冻结的 Convert 任务与授权仍按旧积分结算。回滚到旧镜像须恢复升级前的数据库与旧 Catalog。
+
 **回滚说明：保留数据时新失败说明在旧镜像上的表现（#1194、#1196）。** 已保存的失败记录不影响旧镜像启动。v1.9.16 及更早没有 `plan_upgrade_required` 与 `failure.reason.adapter_unavailable_after_submit` 的文案：前一类任务仍显示失败，但没有套餐不足的具体说明；后一类只显示通用的内部失败说明，不提示可能已产生费用，要核对费用时看上游账单。再次升级后恢复原说明。
 
 ## 7. 冒烟失败后的手工回滚

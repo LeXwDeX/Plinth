@@ -195,6 +195,22 @@ type RouteStep struct {
 	Reason     string `json:"reason,omitempty"`
 }
 
+// OfferingIDs names the Offering of every planned step of the list, "" for a step
+// that has none now. Whoever shows the list prices them; this package does not.
+func (list List) OfferingIDs() []string {
+	ids := make([]string, 0, list.PlannedStepCount)
+	for _, item := range list.Items {
+		for _, step := range item.Route {
+			id := step.OfferingID
+			if !step.Available {
+				id = ""
+			}
+			ids = append(ids, id)
+		}
+	}
+	return ids
+}
+
 // ProposeInput is one Agent proposal. The server supplies owner, project and
 // session: the proposal tool has no project_id parameter. RequestKey is the
 // stable idempotency identity of the tool call. ItemInput carries references

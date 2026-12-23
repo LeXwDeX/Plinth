@@ -47,7 +47,8 @@ OVERSIZE = {
     "internal/catalog/chat_validation.go": 4806,
     "internal/chat/orchestrator.go": 4595,
     "internal/transport/httpapi/server.go": 4370,
-    "internal/adapters/sqlite/repository.go": 3309,
+    # +7: the registration of migration 0122 (#1081).
+    "internal/adapters/sqlite/repository.go": 3316,
     "scripts/acceptance/release-1-9-0-browser.mjs": 3255,
     "internal/app/app.go": 3114,
     "src/components/studio/chat-column.tsx": 2924,

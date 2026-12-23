@@ -180,6 +180,33 @@ function renderCard(options: {
 }
 
 describe('AssetListCard (#327)', () => {
+  it('states what the whole list would cost, one amount per unit, and the steps without a price (#1081)', () => {
+    const { rerender } = renderCard({
+      detail: detail({
+        price_totals: [
+          { unit: 'meshy.credit', unit_label: 'Meshy credits', amount: '80' },
+          { unit: 'tripo.credit', unit_label: 'Tripo credits', amount: '40' },
+        ],
+        unpriced_step_count: 1,
+      }),
+    });
+    const price = screen.getByTestId('asset-list-price').textContent;
+    expect(price).toContain('80 Meshy credits');
+    expect(price).toContain('40 Tripo credits');
+    expect(price).not.toContain('120');
+    expect(price).toContain(formatSchemaText(messages['ui.asset_list.price_unpriced_one'], { count: 1 }));
+    // Knowing the price adds no step: the decision stays where it was (#700).
+    expect(screen.getByText(messages['ui.asset_list.confirm'])).toBeTruthy();
+    // Nothing priced, nothing said.
+    rerender(detail());
+    expect(screen.queryByTestId('asset-list-price')).toBeNull();
+    const english = defaultCatalog.application.localization.bundles.en.messages as Record<string, string>;
+    for (const key of ['ui.asset_list.price_estimate', 'ui.asset_list.price_unpriced', 'ui.asset_list.price_unpriced_one']) {
+      expect(messages[key], key).toBeTruthy();
+      expect(english[key], key).toBeTruthy();
+    }
+  });
+
   it('renders the list, its counts, brief, items and availability warning with the confirm/reject decision', () => {
     renderCard();
 

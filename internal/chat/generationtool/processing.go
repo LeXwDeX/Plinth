@@ -684,19 +684,25 @@ func deliveryFormatConflict(offering generation.Offering, processing *catalog.Ch
 	if json.Unmarshal(raw, &value) != nil {
 		return "", false
 	}
-	return fixedFormatConflict(offering, processing.ParameterArguments[processing.DeliveryFormatArgument], value)
+	return fixedFormatConflict(offering, processing.ParameterArguments[processing.DeliveryFormatArgument], true, value)
 }
 
-// fixedFormatConflict reports that the Offering fixes the format its price
-// follows (cost.format_parameter, declared fixed with a default) and the
-// requested value is not that format; the first result is the fixed format.
+// fixedFormatConflict reports that the Offering fixes its target format (a
+// parameter declared fixed with a default) and the requested value is not that
+// format; the first result is the fixed format. Which parameter is the format:
+// the one a legacy price names (cost.format_parameter), or, for a natively
+// priced Offering, which has no such declaration (#1081), the one the tool's
+// delivery format argument maps to. Another fixed parameter is never a format.
 // Format IDs match without case, as the delivery routes match them ("STL"
 // asks for the fixed "stl"). The same rule decides the Offering order above
 // and the refusal of an explicit format, so a converter's fixed target never
 // replaces the one asked for (#1048).
-func fixedFormatConflict(offering generation.Offering, parameterName string, requested any) (string, bool) {
-	cost := offering.Cost
-	if cost == nil || parameterName == "" || parameterName != cost.FormatParameter {
+func fixedFormatConflict(offering generation.Offering, parameterName string, deliveryFormat bool, requested any) (string, bool) {
+	isFormat := deliveryFormat && offering.NativePricing != nil
+	if offering.Cost != nil {
+		isFormat = parameterName == offering.Cost.FormatParameter
+	}
+	if parameterName == "" || !isFormat {
 		return "", false
 	}
 	for _, parameter := range offering.Parameters {
@@ -1328,7 +1334,8 @@ func (executor *Executor) applyProcessingParameterArguments(
 		// A converter's fixed target must not replace an explicitly requested
 		// format. Keep fixed quality policy elsewhere, and do not select a
 		// different (potentially paid) route as a side effect of this check.
-		if fixedFormat, conflicts := fixedFormatConflict(chosen.offering, parameterName, value); conflicts {
+		if fixedFormat, conflicts := fixedFormatConflict(chosen.offering, parameterName,
+			argument == processing.DeliveryFormatArgument, value); conflicts {
 			return &processingRejection{message: executor.fillText(command, messages.InvalidInput, "{detail}",
 				executor.formatRefusal(command, chosen.offering, fixedFormat))}
 		} else if fixedFormat != "" {

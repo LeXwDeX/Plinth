@@ -139,7 +139,11 @@ func TestUpstreamRefetchRecoversWithoutNewUpstreamCreate(t *testing.T) {
 	// #330: the provider finished and billed the run; the view says how much
 	// (the frozen estimate the session total counts) and no refetch failed yet.
 	// #626: the Meshy 7.1 source is priced natively, so what it billed is its
-	// frozen Meshy quote and charged_credits (legacy credits only) stays 0.
+	// frozen Meshy quote and charged_credits (legacy credits only) stays 0; the
+	// charge is named in Meshy's own unit (#1081).
+	if view.ChargedAmount == nil || view.ChargedAmount.Unit != "meshy.credit" || view.ChargedAmount.Amount != "40" {
+		t.Fatalf("charged amount = %+v, want 40 meshy.credit", view.ChargedAmount)
+	}
 	if source.NativeQuote == nil || source.NativeQuote.Unit != "meshy.credit" || source.NativeQuote.TotalAmount != "40" ||
 		!source.Offering.CreditsMetered || view.ChargedCredits != 0 || view.FailedRefetches != 0 {
 		t.Fatalf("native quote = %+v, charged = %d (want 0), failed = %d", source.NativeQuote, view.ChargedCredits, view.FailedRefetches)

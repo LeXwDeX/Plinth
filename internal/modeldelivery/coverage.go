@@ -84,6 +84,9 @@ type Step struct {
 	// ChargedCredits is set on a failed step whose provider already finished
 	// and billed the run (#330): the delivery failed after the charge.
 	ChargedCredits int `json:"charged_credits,omitempty"`
+	// ChargedAmount is the same charge of a run priced in its supplier's own
+	// unit (#1081).
+	ChargedAmount *schema.NativeAmount `json:"charged_amount,omitempty"`
 	// Refetch is the free upstream refetch (#295) of a failed step's Task,
 	// present when its provider finished the run.
 	Refetch *StepRefetch `json:"refetch,omitempty"`
@@ -645,7 +648,7 @@ func stepRefetch(out *Step, v view, plan processing.Plan) {
 	if !ok {
 		return
 	}
-	out.ChargedCredits = refetch.ChargedCredits
+	out.ChargedCredits, out.ChargedAmount = refetch.ChargedCredits, refetch.ChargedAmount
 	out.Refetch = &StepRefetch{Eligible: refetch.Eligible, Reason: string(refetch.Reason), TaskID: refetch.RefetchTaskID, State: string(refetch.RefetchState), Failed: refetch.FailedRefetches}
 }
 
@@ -1019,9 +1022,13 @@ func (s *Service) analyze(ctx context.Context, task generation.Task) analysis {
 			if previous, renewed := v.previous[step.candidate.key]; renewed {
 				out.PreviousFailure = previous.Failure
 			}
-			if e := price.Add(step.credits, step.quote); e != nil {
-				result.err = e
-				return result
+			// A conversion that charges nothing owes no line: next to a natively
+			// priced one it would list the legacy bucket at 0 (#1081).
+			if step.quote != nil || step.credits != 0 || step.candidate.offering.CreditsMetered {
+				if e := price.Add(step.credits, step.quote); e != nil {
+					result.err = e
+					return result
+				}
 			}
 			result.coverage.CompletionCredits = price.Legacy
 			result.coverage.CanComplete = true

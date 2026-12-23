@@ -27,6 +27,7 @@ import { useModelFormatCoverage } from '@/hooks/use-model-format-coverage';
 import { useProcessingPlanResume } from '@/hooks/use-processing-plan-resume';
 import { safeAssetURL } from '@/lib/core/tasks/asset-url-rewriter';
 import { schemaCountMessage, schemaMessage, schemaText, type ProductSchema } from '@/lib/product-schema';
+import { chargedText } from '@/lib/workspace/charged-text';
 import { saveArchive } from '@/lib/workspace/batch-export';
 import { fetchProcessingPlan, type ProcessingPlan } from '@/lib/workspace/processing-plan';
 import {
@@ -218,18 +219,17 @@ function conversionPrice(schema: ProductSchema, row: ModelFormatRow): string {
  * so: the free refetch says it charges nothing, the retry says it charges again.
  */
 function rowActionTexts(schema: ProductSchema, action: FormatRowAction, format: string): { button: string; name: string; note: string } {
-  const charged = action.step.chargedCredits;
   const named = (key: string) => schemaMessage(schema, key, { format });
-  const counted = (key: string) => schemaCountMessage(schema, key, charged, { credits: charged });
+  const charged = (key: string) => chargedText(schema, key, action.step);
   switch (action.kind) {
     case 'start':
       // A run that failed and could not be retried as it was is converted again as a new run (#330).
       return { button: schemaText(schema, 'ui.workspace.model_formats.convert'), name: named('ui.workspace.model_formats.convert_named'), note: schemaText(schema, action.step.previousFailure ? 'ui.workspace.model_formats.restart_hint' : 'ui.workspace.model_formats.obtainable_hint') };
     case 'refetch':
-      return { button: schemaText(schema, 'ui.workspace.model_formats.refetch'), name: named('ui.workspace.model_formats.refetch_named'), note: counted('ui.workspace.model_formats.refetch_hint') };
+      return { button: schemaText(schema, 'ui.workspace.model_formats.refetch'), name: named('ui.workspace.model_formats.refetch_named'), note: charged('ui.workspace.model_formats.refetch_hint') };
     default:
-      return charged > 0
-        ? { button: schemaText(schema, 'ui.workspace.model_formats.retry_charged'), name: named('ui.workspace.model_formats.retry_charged_named'), note: counted('ui.workspace.model_formats.retry_charged_hint') }
+      return charged('ui.workspace.model_formats.retry_charged_hint')
+        ? { button: schemaText(schema, 'ui.workspace.model_formats.retry_charged'), name: named('ui.workspace.model_formats.retry_charged_named'), note: charged('ui.workspace.model_formats.retry_charged_hint') }
         : { button: schemaText(schema, 'ui.workspace.model_formats.retry'), name: named('ui.workspace.model_formats.retry_named'), note: schemaText(schema, 'ui.workspace.model_formats.retry_hint') };
   }
 }
@@ -461,9 +461,10 @@ export function ModelFormatsView({
           const formatsText = step.formats
             .map((id) => rows.find((candidate) => candidate.id === id)?.label || id)
             .join(message('ui.studio.list_separator'));
+          const charged = chargedText(schema, 'ui.workspace.model_formats.charged_note', step);
           const button = schemaMessage(
             schema,
-            free ? 'ui.workspace.model_formats.refetch_named' : step.chargedCredits > 0 ? 'ui.workspace.model_formats.retry_charged_named' : 'ui.workspace.model_formats.retry_named',
+            free ? 'ui.workspace.model_formats.refetch_named' : charged ? 'ui.workspace.model_formats.retry_charged_named' : 'ui.workspace.model_formats.retry_named',
             { format: formatsText },
           );
           return (
@@ -476,8 +477,8 @@ export function ModelFormatsView({
               <span data-testid="model-formats-failed-title">
                 {schemaMessage(schema, 'ui.workspace.model_formats.failed_step', { formats: formatsText, provider: conversionProviderLabel(step) })}
               </span>
-              {step.chargedCredits > 0 ? (
-                <span className="text-muted-foreground" data-testid="model-formats-charged">{schemaCountMessage(schema, 'ui.workspace.model_formats.charged_note', step.chargedCredits, { credits: step.chargedCredits })}</span>
+              {charged ? (
+                <span className="text-muted-foreground" data-testid="model-formats-charged">{charged}</span>
               ) : null}
               {!free && step.retryBlocked ? (
                 <span data-testid="model-formats-retry-blocked">{notice('retry_blocked', message('ui.workspace.model_formats.retry_blocked'), 'model-formats-retry-blocked-notice')}</span>

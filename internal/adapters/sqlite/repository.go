@@ -517,6 +517,9 @@ var executionGrantsPendingAgentIndexMigration string
 //go:embed migrations/0121_chat_session_last_viewed.sql
 var chatSessionLastViewedMigration string
 
+//go:embed migrations/0122_auto_completion_paid_native.sql
+var autoCompletionPaidNativeMigration string
+
 func migrationsBeforeStyleLock() []migration {
 	return []migration{{
 		version: 1,
@@ -645,6 +648,8 @@ func migrations() []migration {
 			sql: executionGrantsPendingAgentIndexMigration},
 		migration{version: 121, name: "chat_session_last_viewed",
 			sql: chatSessionLastViewedMigration},
+		migration{version: 122, name: "auto_completion_paid_native",
+			sql: autoCompletionPaidNativeMigration},
 	)
 }
 
@@ -683,8 +688,10 @@ func migrations() []migration {
 // 117 the Agent's own question of a generic choice card (#699) and 118 the
 // failed checks stored with a rejected three-view step (#691), 119 the
 // marker of a user-role chat message the service wrote itself (#962), 120
-// the partial index of the pending Agent grants (#906) and 121 the session's
-// last viewed time, which the unread marker of the session list reads (#1174).
+// the partial index of the pending Agent grants (#906), 121 the session's
+// last viewed time, which the unread marker of the session list reads (#1174)
+// and 122 what a Task's automatic delivery completion has paid per supplier
+// unit, next to its legacy credit total (#1081).
 func MigrationVersions() []int {
 	all := migrations()
 	versions := make([]int, 0, len(all))

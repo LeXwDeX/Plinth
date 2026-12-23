@@ -1228,7 +1228,7 @@
 #### `meshy-openapi-v1/native-quote-626-fixed` · pricing · constructed
 
 - 端点：`POST /text-to-image`、`POST /image-to-image`、`POST /remesh`、`POST /rigging`、`POST /animations`、`POST /uv-unwrap`、`POST /resize`、`POST /print/multi-color`、`POST /text-to-motion`
-- 行为：Catalog 自 #626（2026-12-02 批）起为 11 个 Meshy 固定价 Offering 声明 native_pricing（meshy.credit，只有基础价，无附加项、无同意参数）：nano-banana-pro 文生图与图生图 9、nano-banana-2 文生图与图生图 6、remesh 5、rigging 5、animation 3（每次一个动作）、uv-unwrap 5、resize 1、multi-color-print 10、prime text-to-motion 10；revision 2026-12-02.626.1。提交时冻结的原生报价即这一个基础价；fake 的 consumed_credits 与之同表（core.Credits）。meshy/processing/convert（1）仍是旧 estimated_credits：它是模型交付自动补齐的付费路线，max_credits 只能按旧积分封顶。
+- 行为：Catalog 自 #626（2026-12-02 批）起为 11 个 Meshy 固定价 Offering 声明 native_pricing（meshy.credit，只有基础价，无附加项、无同意参数）：nano-banana-pro 文生图与图生图 9、nano-banana-2 文生图与图生图 6、remesh 5、rigging 5、animation 3（每次一个动作）、uv-unwrap 5、resize 1、multi-color-print 10、prime text-to-motion 10；revision 2026-12-02.626.1。提交时冻结的原生报价即这一个基础价；fake 的 consumed_credits 与之同表（core.Credits）。meshy/processing/convert（1）自 #1081（2026-12-23）起同样声明 native_pricing（meshy.credit，基础 1），自动补齐的上限改按该单位封顶。
 - 依据：https://docs.meshy.ai/en/api/pricing（Pricing：Nano Banana Pro 9、Nano Banana 2 6（文生图与图生图）、Remesh 5、Auto-Rigging 5、Animation 3、UV Unwrap 5、Resize 1、Multi-Color Print 10、Text to Motion 10，2026-12-02 复核（#626））
 - 核对日期：2026-12-02
 - 没有真实样本的原因：这批没有发起真实调用。单项价格在 pricing-observed（nano-banana-pro 9、remesh 5、rigging 5、动画 3、resize 1，real）与 pricing-568-unrecorded（其余，constructed）里出现过，但都早于原生报价冻结；没有一次提交时冻结的 meshy.credit 报价与上游 consumed_credits 对账的真实样本

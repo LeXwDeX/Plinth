@@ -586,6 +586,46 @@ func EstimateOffering(offering schema.Offering) Amount {
 	return Legacy(offering.QuotedCredits())
 }
 
+// StepsEstimate is what a set of planned steps would cost at the Offerings'
+// defaults: one total per unit, never added across units, and how many of the
+// steps have no usable quote. Free steps count in neither.
+type StepsEstimate struct {
+	Totals   []Amount
+	Unpriced int
+}
+
+// EstimateSteps quotes the planned steps by Offering ID with the same quote a
+// production plan and an approval use (EstimateOffering). A step without an
+// Offering, a metered one that quotes nothing, and one whose legacy estimate is
+// not metered (a relay's flat number, not what the supplier bills) are unpriced:
+// they are counted, never shown as an amount.
+func EstimateSteps(offeringIDs []string, offeringOf func(string) (schema.Offering, bool)) StepsEstimate {
+	var result StepsEstimate
+	amounts := make([]Amount, 0, len(offeringIDs))
+	for _, id := range offeringIDs {
+		offering, found := schema.Offering{}, false
+		if id != "" {
+			offering, found = offeringOf(id)
+		}
+		if !found {
+			result.Unpriced++
+			continue
+		}
+		estimate := EstimateOffering(offering)
+		free := offering.NativePricing != nil && offering.NativePricing.Free() ||
+			!offering.CreditsMetered && estimate.Micros == 0
+		switch {
+		case free:
+		case !offering.CreditsMetered || estimate.Micros <= 0:
+			result.Unpriced++
+		default:
+			amounts = append(amounts, estimate)
+		}
+	}
+	result.Totals = SumByUnit(amounts)
+	return result
+}
+
 // defaultQuoteMicros is the total of the Offering's default native quote; ok
 // is false when the quote cannot be evaluated or read.
 func defaultQuoteMicros(offering schema.Offering) (int64, bool) {

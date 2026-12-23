@@ -14,6 +14,7 @@ import (
 	"github.com/LeXwDeX/Plinth/internal/administration"
 	"github.com/LeXwDeX/Plinth/internal/approvalpolicy"
 	"github.com/LeXwDeX/Plinth/internal/assetlist"
+	"github.com/LeXwDeX/Plinth/internal/budget"
 	"github.com/LeXwDeX/Plinth/internal/catalog"
 	"github.com/LeXwDeX/Plinth/internal/executiongrant"
 	"github.com/LeXwDeX/Plinth/internal/generation"
@@ -114,6 +115,11 @@ type assetListWire struct {
 	Brief        json.RawMessage     `json:"brief"`
 	SupersededBy string              `json:"superseded_by,omitempty"`
 	Items        []assetListItemWire `json:"items"`
+	// PriceTotals is what the planned steps cost at the default parameters, one
+	// total per unit, quoted from the current Catalog when the list is read
+	// (#1081); UnpricedStepCount steps have no usable quote.
+	PriceTotals       []budget.Amount `json:"price_totals,omitempty"`
+	UnpricedStepCount int             `json:"unpriced_step_count,omitempty"`
 }
 
 // assetListReviewWire is one recorded acceptance decision (#329). The review
@@ -559,12 +565,20 @@ func (s *Server) assetListResultWire(ctx context.Context, owner string, value as
 	if len(brief) == 0 {
 		brief = json.RawMessage("{}")
 	}
+	estimate := budget.EstimateSteps(value.OfferingIDs(), func(id string) (generation.Offering, bool) {
+		if s.generation == nil {
+			return generation.Offering{}, false
+		}
+		return s.generation.Offering(generation.OfferingID(id))
+	})
 	return assetListWire{
 		assetListSummaryWire: assetListSummaryFields(value),
 		Version:              value.Version,
 		Brief:                brief,
 		SupersededBy:         value.SupersededBy,
 		Items:                items,
+		PriceTotals:          estimate.Totals,
+		UnpricedStepCount:    estimate.Unpriced,
 	}
 }
 

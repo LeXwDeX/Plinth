@@ -78,8 +78,14 @@ type ModelDeliveryAutoCompletionSchema struct {
 	// them must not occupy the coordinator's workers.
 	MaxInflightPlans int `json:"max_inflight_plans"`
 	// MaxCreditsPerTask bounds what one task's automatic runs may cost in
-	// total; MaxPaidRunsPerTask bounds how many of them may be paid runs.
-	MaxCreditsPerTask  int `json:"max_credits_per_task"`
+	// total, in legacy credit estimates; MaxPaidRunsPerTask bounds how many of
+	// them may be paid runs, whatever unit they are priced in.
+	MaxCreditsPerTask int `json:"max_credits_per_task"`
+	// MaxNativeAmountsPerTask is the same total per supplier unit (#1081), one
+	// entry per unit: amounts of different units are never added or converted,
+	// and a paid route priced in a unit without an entry does not load.
+	MaxNativeAmountsPerTask []ModelDeliveryAmountLimit `json:"max_native_amounts_per_task,omitempty"`
+
 	MaxPaidRunsPerTask int `json:"max_paid_runs_per_task"`
 	DeadlineHours      int `json:"deadline_hours"`
 	// PollIntervalMilliseconds is the ticker interval the App uses for the
@@ -92,14 +98,51 @@ func (auto ModelDeliveryAutoCompletionSchema) Enabled() bool {
 	return len(auto.RouteOrder) > 0 && len(auto.SourceCapabilities) > 0
 }
 
+// NativeLimit is the per-task ceiling of a supplier unit in millionths; false
+// means the Schema declares none, so nothing in that unit may be spent.
+func (auto ModelDeliveryAutoCompletionSchema) NativeLimit(unit string) (int64, bool) {
+	for _, limit := range auto.MaxNativeAmountsPerTask {
+		if limit.Unit == unit {
+			return limit.micros()
+		}
+	}
+	return 0, false
+}
+
+// ModelDeliveryAmountLimit is a ceiling of the automatic completion in one
+// supplier's own unit (native_pricing.unit), as a decimal string (#1081).
+type ModelDeliveryAmountLimit struct {
+	Unit   string `json:"unit"`
+	Amount string `json:"amount"`
+}
+
+func (limit ModelDeliveryAmountLimit) micros() (int64, bool) {
+	micros, err := schemacontract.ParseNativeAmount(limit.Amount)
+	return micros, err == nil && micros > 0
+}
+
+// validate requires a positive amount of a supplier unit. The legacy bucket has
+// its own integer ceilings and is not one.
+func (limit ModelDeliveryAmountLimit) validate() error {
+	amount := schemacontract.NativeAmount{Unit: limit.Unit, UnitLabel: limit.Unit, Amount: limit.Amount}
+	if err := amount.Validate(); err != nil {
+		return fmt.Errorf("上限 %q %q 无效: %w", limit.Amount, limit.Unit, err)
+	}
+	if _, positive := limit.micros(); !positive {
+		return fmt.Errorf("上限 %q %q 必须为正数", limit.Amount, limit.Unit)
+	}
+	return nil
+}
+
 // Auto of a conversion route: whether the platform may run it after a
 // generation succeeded, and with whose money.
 const (
 	// ConversionAutoFree runs the route without spending anything. Such a
 	// route must be free of charge; the Catalog loader refuses it otherwise.
 	ConversionAutoFree = "free"
-	// ConversionAutoPaid may spend up to the route's MaxCredits per run, bound
-	// by the auto-completion block's per-task ceiling.
+	// ConversionAutoPaid may spend up to the route's MaxCredits or
+	// MaxNativeAmount per run, bound by the auto-completion block's per-task
+	// ceiling.
 	ConversionAutoPaid = "paid"
 )
 
@@ -154,8 +197,12 @@ type ModelConversionSchema struct {
 	// MaxCredits is the upper bound of one automatic run of a paid route: the
 	// Catalog loader requires it, and requires the Offering's own highest
 	// estimate to fit under it, so the reconciliation can stop before it
-	// spends rather than after.
+	// spends rather than after. It bounds a route priced in legacy credits.
 	MaxCredits int `json:"max_credits,omitempty"`
+	// MaxNativeAmount is the same bound for a route whose Offering declares
+	// native_pricing, in that Offering's own unit (#1081). A paid route declares
+	// exactly one of the two, the one its Offering is priced in.
+	MaxNativeAmount *ModelDeliveryAmountLimit `json:"max_native_amount,omitempty"`
 	// Retired keeps a route that is no longer used (#330: Remesh with
 	// convert_format_only, replaced by Meshy Convert) only so completion
 	// plans made under it are still recognized by their fixed input: their
@@ -330,9 +377,14 @@ func cloneModelDelivery(source ModelDeliverySchema) ModelDeliverySchema {
 		for format, value := range conversion.FormatValues {
 			result.Conversions[index].FormatValues[format] = value
 		}
+		if conversion.MaxNativeAmount != nil {
+			limit := *conversion.MaxNativeAmount
+			result.Conversions[index].MaxNativeAmount = &limit
+		}
 	}
 	result.AutoCompletion.SourceCapabilities = append([]schemacontract.Capability(nil), source.AutoCompletion.SourceCapabilities...)
 	result.AutoCompletion.RouteOrder = append([]string(nil), source.AutoCompletion.RouteOrder...)
+	result.AutoCompletion.MaxNativeAmountsPerTask = append([]ModelDeliveryAmountLimit(nil), source.AutoCompletion.MaxNativeAmountsPerTask...)
 	archive := &result.Archive
 	archive.MediaTypeExtensions = make(map[string]string, len(source.Archive.MediaTypeExtensions))
 	for mediaType, extension := range source.Archive.MediaTypeExtensions {
@@ -464,11 +516,18 @@ func validateModelDelivery(schema ApplicationSchema) error {
 		default:
 			return fmt.Errorf("conversions[%d].auto 只能是 %q 或 %q", index, ConversionAutoFree, ConversionAutoPaid)
 		}
-		if conversion.Auto == ConversionAutoPaid && conversion.MaxCredits <= 0 {
-			return fmt.Errorf("conversions[%d] 声明 auto=%q 时必须声明 max_credits", index, ConversionAutoPaid)
+		if conversion.Auto != ConversionAutoPaid && (conversion.MaxCredits != 0 || conversion.MaxNativeAmount != nil) {
+			return fmt.Errorf("conversions[%d] 的 max_credits 与 max_native_amount 只对 auto=%q 的路线有意义", index, ConversionAutoPaid)
 		}
-		if conversion.Auto != ConversionAutoPaid && conversion.MaxCredits != 0 {
-			return fmt.Errorf("conversions[%d].max_credits 只对 auto=%q 的路线有意义", index, ConversionAutoPaid)
+		if conversion.Auto == ConversionAutoPaid {
+			if conversion.MaxCredits < 0 || (conversion.MaxCredits == 0) == (conversion.MaxNativeAmount == nil) {
+				return fmt.Errorf("conversions[%d] 声明 auto=%q 时必须声明 max_credits（旧积分）或 max_native_amount（供应商单位），且只能声明一个", index, ConversionAutoPaid)
+			}
+			if conversion.MaxNativeAmount != nil {
+				if err := conversion.MaxNativeAmount.validate(); err != nil {
+					return fmt.Errorf("conversions[%d].max_native_amount: %w", index, err)
+				}
+			}
 		}
 		// A retired route is recognized by its fixed input and the formats
 		// it provides; a per-format route has no single fingerprint.
@@ -617,6 +676,16 @@ func validateAutoCompletionShape(delivery ModelDeliverySchema) error {
 	if auto.MaxCreditsPerTask <= 0 || auto.MaxPaidRunsPerTask <= 0 {
 		return fmt.Errorf("auto_completion 的单任务积分上限与付费次数上限必须为正数")
 	}
+	units := map[string]struct{}{}
+	for index, limit := range auto.MaxNativeAmountsPerTask {
+		if err := limit.validate(); err != nil {
+			return fmt.Errorf("auto_completion.max_native_amounts_per_task[%d]: %w", index, err)
+		}
+		if _, exists := units[limit.Unit]; exists {
+			return fmt.Errorf("auto_completion.max_native_amounts_per_task 重复声明了单位 %q", limit.Unit)
+		}
+		units[limit.Unit] = struct{}{}
+	}
 	return nil
 }
 
@@ -666,6 +735,16 @@ func validateModelDeliveryAutoCompletion(
 				return fmt.Errorf("conversions[%d] 声明 auto=%q，但 Offering %q 按原生计价（native_pricing），不能作为免费自动补齐路线", index, ConversionAutoFree, conversion.OfferingID)
 			}
 		case ConversionAutoPaid:
+			if offering.NativePricing != nil {
+				if err := validateNativeAutoRoute(delivery.AutoCompletion, conversion, offering); err != nil {
+					return fmt.Errorf("conversions[%d]: %w", index, err)
+				}
+				continue
+			}
+			if conversion.MaxNativeAmount != nil {
+				return fmt.Errorf("conversions[%d] 声明了 max_native_amount，但 Offering %q 仍按旧积分估价，须声明 max_credits",
+					index, conversion.OfferingID)
+			}
 			if bound := offering.HighestEstimatedCredits(); bound <= 0 || bound > conversion.MaxCredits {
 				return fmt.Errorf(
 					"conversions[%d] 的 max_credits=%d 没有覆盖 Offering %q 的估价上界 %d",
@@ -674,6 +753,45 @@ func validateModelDeliveryAutoCompletion(
 		}
 	}
 	return nil
+}
+
+// validateNativeAutoRoute requires a paid route priced in a supplier's unit to
+// be bounded in that same unit, per run and per task, and its Offering's highest
+// price to fit under the bound (#1081).
+func validateNativeAutoRoute(
+	auto ModelDeliveryAutoCompletionSchema,
+	conversion ModelConversionSchema,
+	offering schemacontract.Offering,
+) error {
+	unit := offering.NativePricing.Unit
+	if conversion.MaxNativeAmount == nil || conversion.MaxNativeAmount.Unit != unit {
+		return fmt.Errorf("Offering %q 按 %s 计价，自动补齐路线必须用同一单位声明 max_native_amount", conversion.OfferingID, unit)
+	}
+	if _, declared := auto.NativeLimit(unit); !declared {
+		return fmt.Errorf("Offering %q 按 %s 计价，auto_completion.max_native_amounts_per_task 必须声明该单位的单任务上限", conversion.OfferingID, unit)
+	}
+	quote, err := offering.UpperNativeQuote()
+	if err != nil {
+		return fmt.Errorf("Offering %q 的报价上界: %w", conversion.OfferingID, err)
+	}
+	bound, err := schemacontract.ParseNativeAmount(quote.TotalAmount)
+	if err != nil {
+		return fmt.Errorf("Offering %q 的报价上界: %w", conversion.OfferingID, err)
+	}
+	if limit, _ := conversion.MaxNativeAmount.micros(); bound <= 0 || bound > limit {
+		return fmt.Errorf("max_native_amount=%s %s 没有覆盖 Offering %q 的报价上界 %s",
+			conversion.MaxNativeAmount.Amount, unit, conversion.OfferingID, quote.TotalAmount)
+	}
+	return nil
+}
+
+// NativeRunLimit is the route's bound of one run in a supplier unit, in
+// millionths; false means the route is not bounded in that unit.
+func (conversion ModelConversionSchema) NativeRunLimit(unit string) (int64, bool) {
+	if conversion.MaxNativeAmount == nil || conversion.MaxNativeAmount.Unit != unit {
+		return 0, false
+	}
+	return conversion.MaxNativeAmount.micros()
 }
 
 // validateModelDeliveryOfferings checks every conversion against the loaded

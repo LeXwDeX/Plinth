@@ -3707,7 +3707,7 @@
       ],
       "category": "pricing",
       "status": "constructed",
-      "behavior": "Catalog 自 #626（2026-12-02 批）起为 11 个 Meshy 固定价 Offering 声明 native_pricing（meshy.credit，只有基础价，无附加项、无同意参数）：nano-banana-pro 文生图与图生图 9、nano-banana-2 文生图与图生图 6、remesh 5、rigging 5、animation 3（每次一个动作）、uv-unwrap 5、resize 1、multi-color-print 10、prime text-to-motion 10；revision 2026-12-02.626.1。提交时冻结的原生报价即这一个基础价；fake 的 consumed_credits 与之同表（core.Credits）。meshy/processing/convert（1）仍是旧 estimated_credits：它是模型交付自动补齐的付费路线，max_credits 只能按旧积分封顶。",
+      "behavior": "Catalog 自 #626（2026-12-02 批）起为 11 个 Meshy 固定价 Offering 声明 native_pricing（meshy.credit，只有基础价，无附加项、无同意参数）：nano-banana-pro 文生图与图生图 9、nano-banana-2 文生图与图生图 6、remesh 5、rigging 5、animation 3（每次一个动作）、uv-unwrap 5、resize 1、multi-color-print 10、prime text-to-motion 10；revision 2026-12-02.626.1。提交时冻结的原生报价即这一个基础价；fake 的 consumed_credits 与之同表（core.Credits）。meshy/processing/convert（1）自 #1081（2026-12-23）起同样声明 native_pricing（meshy.credit，基础 1），自动补齐的上限改按该单位封顶。",
       "basis": [
         {
           "source": "https://docs.meshy.ai/en/api/pricing",

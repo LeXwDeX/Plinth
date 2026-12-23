@@ -304,8 +304,9 @@ func TestAutoCompletionPaysTheSecondRouteOnceForOneTask(t *testing.T) {
 		t.Fatalf("no paid plan in %#v", plans)
 	}
 	record := f.recordOf(t, task.ID)
-	if record.PaidRuns != 1 || record.PaidCredits != 1 {
-		t.Fatalf("record = %+v, want one paid run of one credit", record)
+	if record.PaidRuns != 1 || record.PaidCredits != 0 || len(record.PaidNative) != 1 ||
+		record.PaidNative[0].Unit != "meshy.credit" || record.PaidNative[0].Decimal() != "1" {
+		t.Fatalf("record = %+v, want one paid run of one Meshy credit", record)
 	}
 	if record.PolicyRevision == "" {
 		t.Fatalf("record = %+v, want the Offering revision it planned under", record)

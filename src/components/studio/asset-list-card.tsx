@@ -20,10 +20,12 @@ import {
   type CropInstruction,
   type CropRegion,
 } from '@/lib/asset-lists/client';
+import { priceTotalsAmountsText } from '@/lib/chat/approval-modes';
+import { parsePriceTotals } from '@/lib/pricing';
 import { runIsTerminal, runProgressText, runStatusText } from '@/lib/asset-lists/run';
 import { briefFieldText, productionBriefFields } from '@/lib/chat/production-brief';
 import {
-  formatSchemaText, schemaCountMessage, schemaText, type ProductSchema,
+  formatSchemaText, schemaCountMessage, schemaMessage, schemaText, type ProductSchema,
 } from '@/lib/product-schema';
 import { useStudioStore } from '@/store/studio-store';
 
@@ -202,6 +204,15 @@ export function AssetListCard({
   const plannedStepsText = schemaCountMessage(schema, 'ui.asset_list.planned_steps', detail.planned_step_count, { steps: detail.planned_step_count });
   const model3dStepsText = detail.planned_model3d_step_count > 0
     ? schemaCountMessage(schema, 'ui.asset_list.planned_model3d_steps', detail.planned_model3d_step_count, { steps: detail.planned_model3d_step_count })
+    : '';
+  // #1081: what the whole list would cost, one amount per unit, so the person sees it before confirming.
+  const priceTotals = parsePriceTotals(detail.price_totals) ?? [];
+  const priceText = priceTotals.length > 0
+    ? schemaMessage(schema, 'ui.asset_list.price_estimate', { totals: priceTotalsAmountsText(schema, priceTotals) })
+    : '';
+  const unpricedSteps = detail.unpriced_step_count ?? 0;
+  const unpricedText = unpricedSteps > 0
+    ? schemaCountMessage(schema, 'ui.asset_list.price_unpriced', unpricedSteps, { count: unpricedSteps })
     : '';
   // #670: the first three declared fields that have a value, in the Schema's order and read as the brief panel reads them.
   const briefEntries = productionBriefFields(schema)
@@ -752,6 +763,12 @@ export function AssetListCard({
         <span>{plannedStepsText}</span>
         {model3dStepsText ? <span>{model3dStepsText}</span> : null}
       </p>
+      {priceText || unpricedText ? (
+        <p className="flex flex-wrap gap-x-2 tabular-nums text-muted-foreground" data-testid="asset-list-price">
+          {priceText ? <span>{priceText}</span> : null}
+          {unpricedText ? <span>{unpricedText}</span> : null}
+        </p>
+      ) : null}
       {run ? (
         <p className="flex flex-wrap items-baseline gap-x-2 tabular-nums text-muted-foreground" data-testid="asset-list-run">
           <span

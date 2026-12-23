@@ -118,6 +118,19 @@ describe('a paid conversion that was charged but not delivered (#330)', () => {
     expect(paidBlock).toContain('data-action="retry"');
   });
 
+  it('names the charge in the supplier unit once the conversion is priced natively (#1081)', () => {
+    const amount = { unit: 'meshy.credit', unit_label: 'Meshy credits', amount: '1' };
+    const native = (refetch: Record<string, unknown>) => ({ ...failedStep(refetch, 0), estimated_credits: 0, charged_amount: amount });
+    const free = render(native({ eligible: true }), () => {});
+    expect(rowOf(free, 'fbx')).toContain(schemaMessage(schema, 'ui.workspace.model_formats.refetch_hint_native', { amount: '1 Meshy credits' }));
+    expect(free.slice(free.indexOf('data-testid="model-formats-failed"')))
+      .toContain(schemaMessage(schema, 'ui.workspace.model_formats.charged_note_native', { amount: '1 Meshy credits' }));
+    const paid = rowOf(render(native({ eligible: false, reason: 'expired' }), () => {}), 'fbx');
+    expect(paid).toContain(`${messages['ui.workspace.model_formats.retry_charged']}</button>`);
+    expect(paid).toContain(schemaMessage(schema, 'ui.workspace.model_formats.retry_charged_hint_native', { amount: '1 Meshy credits' }));
+    expect(parseRefetchEligibility({ source_task_id: 't', eligible: true, charged_amount: amount }, 't')?.chargedAmount).toBeTruthy();
+  });
+
   it('a running or delivered refetch is not a failure to act on', () => {
     for (const state of ['RUNNING', 'SUCCEEDED']) {
       const coverage = coverageOf(failedStep({ eligible: true, task_id: 'refetch-1', state }));
@@ -129,7 +142,7 @@ describe('a paid conversion that was charged but not delivered (#330)', () => {
   });
 
   it('declares the new texts in both languages', () => {
-    for (const name of ['refetch', 'refetch_named', 'refetch_hint', 'refetch_hint_one', 'retry_charged', 'retry_charged_named', 'retry_charged_hint', 'retry_charged_hint_one', 'charged_note', 'charged_note_one', 'failed_step', 'credits_one', 'complete_one']) {
+    for (const name of ['refetch', 'refetch_named', 'refetch_hint', 'refetch_hint_one', 'retry_charged', 'retry_charged_named', 'retry_charged_hint', 'retry_charged_hint_one', 'charged_note', 'charged_note_one', 'refetch_hint_native', 'retry_charged_hint_native', 'charged_note_native', 'failed_step', 'credits_one', 'complete_one']) {
       const key = `ui.workspace.model_formats.${name}`;
       expect(messages[key], key).toBeTruthy();
       expect(english[key], key).toBeTruthy();

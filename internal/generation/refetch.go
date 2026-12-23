@@ -115,6 +115,10 @@ type RefetchEligibility struct {
 	// provider finished (and so billed) before the delivery failed, for a
 	// credits-metered Offering (#330); clients say what was already charged.
 	ChargedCredits int `json:"charged_credits,omitempty"`
+	// ChargedAmount is the same for a Task priced in its supplier's own unit
+	// (#1081): the total of the quote frozen at submission. A Task has one of
+	// the two, never both.
+	ChargedAmount *schema.NativeAmount `json:"charged_amount,omitempty"`
 	// FailedRefetches counts earlier refetches of this Task that failed or
 	// were canceled; clients offer a paid retry once a free refetch failed.
 	FailedRefetches int `json:"failed_refetches,omitempty"`
@@ -201,6 +205,16 @@ func chargedCredits(task Task) int {
 	return task.Offering.EstimateTotalCredits(task.Input)
 }
 
+// chargedAmount is the frozen native quote's total of a metered Task; nil for a
+// Task priced in legacy credits or free of charge.
+func chargedAmount(task Task) *schema.NativeAmount {
+	quote := task.NativeQuote
+	if !task.Offering.CreditsMetered || quote == nil || quote.Validate() != nil || quote.TotalAmount == "0" {
+		return nil
+	}
+	return &schema.NativeAmount{Unit: quote.Unit, UnitLabel: quote.UnitLabel, Amount: quote.TotalAmount}
+}
+
 func (m *Module) RefetchEligibility(ctx context.Context, owner OwnerID, taskID TaskID) (RefetchEligibility, error) {
 	view, _, _, err := m.refetchCandidate(ctx, owner, taskID)
 	return view, err
@@ -223,7 +237,7 @@ func (m *Module) refetchCandidate(ctx context.Context, owner OwnerID, taskID Tas
 	if aggregate.Task.OwnerID != owner {
 		return view, Aggregate{}, nil, mapRepositoryError("upstream_refetch", RepositoryNotFound)
 	}
-	view.ChargedCredits = chargedCredits(aggregate.Task)
+	view.ChargedCredits, view.ChargedAmount = chargedCredits(aggregate.Task), chargedAmount(aggregate.Task)
 	// A failed refetch holds no job of its own; its source is what can be
 	// fetched again.
 	if _, err := store.UpstreamRefetchOf(ctx, taskID); err == nil {

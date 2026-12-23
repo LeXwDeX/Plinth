@@ -1,4 +1,5 @@
 import { schemaMessage, schemaText, type ProductSchema } from '@/lib/product-schema';
+import { parsePriceAmount, type PriceTotal } from '@/lib/pricing';
 import { withRequestReference } from '@/lib/problem-reference';
 
 // Upstream result refetch (#295): a failed task whose provider already
@@ -19,6 +20,8 @@ export interface RefetchEligibility {
   failureClass?: string;
   /** The credits the provider already charged before the delivery failed (#330), when metered. */
   chargedCredits?: number;
+  /** The same charge of a task priced in the supplier's own unit (#1081). */
+  chargedAmount?: PriceTotal;
   /** Earlier refetches of this task that failed or were canceled. */
   failedRefetches?: number;
 }
@@ -44,6 +47,7 @@ export function parseRefetchEligibility(raw: unknown, taskId: string): RefetchEl
   const reason = str(raw.reason);
   if (reason && !REASONS.includes(reason as RefetchReason)) return null;
   if (!raw.eligible && !reason) return null;
+  const chargedAmount = parsePriceAmount(raw.charged_amount);
   return {
     sourceTaskId: taskId,
     eligible: raw.eligible,
@@ -52,6 +56,7 @@ export function parseRefetchEligibility(raw: unknown, taskId: string): RefetchEl
     ...(str(raw.refetch_state) ? { refetchState: str(raw.refetch_state) } : {}),
     ...(FAILURE_CLASS.test(str(raw.failure_class)) ? { failureClass: str(raw.failure_class) } : {}),
     ...(positive(raw.charged_credits) ? { chargedCredits: raw.charged_credits as number } : {}),
+    ...(chargedAmount ? { chargedAmount } : {}),
     ...(positive(raw.failed_refetches) ? { failedRefetches: raw.failed_refetches as number } : {}),
   };
 }

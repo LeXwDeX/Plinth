@@ -86,7 +86,10 @@ func TestConvertModelFormatRunsMeshyConvertForTheFormatsItProvides(t *testing.T)
 			if _, sent := input["format"]; sent || len(formats) != 6 || input["convert_format_only"] != nil {
 				t.Fatalf("frozen input = %v: one run asks for all six formats and nothing else", input)
 			}
-			if content := h.content(result); content["success"] != true || content["estimated_credits"] != float64(1) {
+			content := h.content(result)
+			quote, _ := content["native_quote"].(map[string]any)
+			if _, legacy := content["estimated_credits"]; content["success"] != true || legacy ||
+				quote["unit"] != "meshy.credit" || quote["total_amount"] != "1" {
 				t.Fatalf("result = %v", content)
 			}
 			if !slices.Contains(gateway.validated, meshyConvertOffering) {

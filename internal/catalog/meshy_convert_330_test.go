@@ -48,12 +48,14 @@ func TestMeshy330ConvertOfferingFollowsTheDocumentedContract(t *testing.T) {
 		convert.ProviderID != "meshy" || convert.AdapterKey != "meshy.v2" || !convert.Enabled || convert.Default || convert.Recommended {
 		t.Fatalf("convert offering = %#v", convert)
 	}
-	// One Convert run costs 1 credit, whatever formats it converts to.
-	if convert.EstimatedCredits != 1 || !convert.CreditsMetered || convert.NativePricing != nil {
+	// One Convert run costs 1 Meshy credit, whatever formats it converts to
+	// (native since #1081).
+	if convert.EstimatedCredits != 0 || !convert.CreditsMetered || convert.NativePricing == nil {
 		t.Fatalf("convert price = %d metered=%v native=%v", convert.EstimatedCredits, convert.CreditsMetered, convert.NativePricing)
 	}
-	if got := convert.EstimateTotalCredits(json.RawMessage(`{"source_task":"task-1"}`)); got != 1 {
-		t.Fatalf("convert total estimate = %d", got)
+	quote, err := convert.DefaultNativeQuote(json.RawMessage(`{"source_task":"task-1"}`))
+	if err != nil || quote.Unit != "meshy.credit" || quote.TotalAmount != "1" || quote.ExtraAmount != "0" {
+		t.Fatalf("convert quote = %+v, %v", quote, err)
 	}
 	remesh := meshy330Offering(t, product, "meshy/processing/remesh")
 	sourceTask, ok := meshy330Parameter(convert, "source_task")
