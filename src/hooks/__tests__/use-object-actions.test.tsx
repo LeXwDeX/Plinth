@@ -176,7 +176,7 @@ describe('转 3D on a result', () => {
       const model = { modelId: 'mv', modelName: 'MV', views: [{ value: 'front', label: '正面' }, { value: 'left', label: '左侧' }], mode: 'labelled' as const, firstViewOnly: false, requiredView: 'front', minimumViews: 2, mediaTypes: [] };
       const slot = (key: string, label: string, extra: Record<string, unknown>) => ({
         key, label, optional: false, requested: true, replaced: false, status: 'succeeded' as const, attempt: 0, taskId: '', outputAssetId: '', requestId: '',
-        startable: false, retryable: false, estimatedCredits: 0, creditsMetered: false, reviewReasons: '', ...extra,
+        startable: false, retryable: false, estimatedCredits: 0, creditsMetered: false, retryMayChargeAgain: false, reviewReasons: '', ...extra,
       });
       const group = {
         runId: 'run1', label: '三视图', sourceAssetId: '', createdAt: '', complete: false, requestedViews: 2, continuing: false, rechargeHint: false,
@@ -423,7 +423,7 @@ describe('three-view to 3D', () => {
     const model = { modelId: 'mv', modelName: 'MV', views: [{ value: 'front', label: '正面' }, { value: 'left', label: '左侧' }], mode: 'labelled' as const, firstViewOnly: false, requiredView: 'front', minimumViews: 2, mediaTypes: [] };
     const slot = (key: string, label: string, extra: Record<string, unknown>) => ({
       key, label, optional: false, requested: true, replaced: false, status: 'succeeded' as const, attempt: 0, taskId: '', outputAssetId: '', requestId: '',
-      startable: false, retryable: false, estimatedCredits: 0, creditsMetered: false, reviewReasons: '', ...extra,
+      startable: false, retryable: false, estimatedCredits: 0, creditsMetered: false, retryMayChargeAgain: false, reviewReasons: '', ...extra,
     });
     const group = {
       runId: 'run1', label: '三视图', sourceAssetId: '', createdAt: '', complete: false, requestedViews: 2, continuing: false, rechargeHint: false,

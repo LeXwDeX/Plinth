@@ -143,6 +143,9 @@ func (service *Service) WriteVisualAnchor(ctx context.Context, command ToolComma
 		return visualAnchorFailure(service.visualAnchors.InvalidTemplate, "这个锚点还没有经用户确认卡确认"), nil
 	}
 	result, err := service.applyVisualAnchor(ctx, command, request, VisualAnchorOriginAgent)
+	if message := service.visualAnchors.ReferenceInvalidMessage; message != "" && errors.Is(err, ErrVisualAnchorReferenceInvalid) {
+		return ToolResult{Error: message, NoSubmission: true}, nil
+	}
 	if err != nil {
 		return visualAnchorFailure(service.visualAnchors.InvalidTemplate, visualAnchorReason(err)), nil
 	}

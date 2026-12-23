@@ -1,7 +1,7 @@
 'use client';
 
 import { ClampHint } from '@/components/studio/clamp-hint';
-import { useCallback, useEffect, useMemo, useState } from 'react';
+import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { FolderUp, Loader2, Trash2 } from 'lucide-react';
 import { toast } from 'sonner';
 
@@ -25,6 +25,7 @@ import { projectContract, schemaCountMessage, schemaText } from '@/lib/product-s
 import { handleOfPicture } from '@/lib/workspace/object-handle';
 import { uploadObjectId } from '@/lib/workspace/versions';
 import { useChatStore, type ChatMessage } from '@/store/chat-store';
+import { useProjectStore } from '@/store/project-store';
 import { ProjectPictureThumb } from '@/components/workspace/project-picture-thumb';
 import { PromoteAssetDialog } from '@/components/workspace/promote-asset-dialog';
 
@@ -116,6 +117,14 @@ export function ProjectPanel({ sessionId }: { sessionId: string | null }) {
   const [confirmStyle, setConfirmStyle] = useState(false);
   const [promotingStyle, setPromotingStyle] = useState(false);
 
+  // Reads of the asset list can overlap; an answer never replaces the answer of a read that started later (#1300).
+  const assetReads = useRef({ started: 0, shown: 0 });
+  const showAssets = useCallback((read: number, next: ProjectAsset[]) => {
+    if (read < assetReads.current.shown) return;
+    assetReads.current.shown = read;
+    setAssets(next);
+  }, []);
+
   const load = useCallback(async (signal?: AbortSignal) => {
     if (!projectId) {
       setGuide(null); setConventions(null); setAssets([]); setAssetLists([]); setAssetListsFailed(false); setFailed(false);
@@ -130,6 +139,7 @@ export function ProjectPanel({ sessionId }: { sessionId: string | null }) {
         (): { lists: AssetListSummary[]; failed: boolean } => ({ lists: [], failed: true }),
       )
       : Promise.resolve({ lists: [] as AssetListSummary[], failed: false });
+    const assetRead = ++assetReads.current.started;
     try {
       const [nextGuide, nextConventions, nextAssets, nextLists] = await Promise.all([
         projects.client.getStyleGuide(projectId, signal),
@@ -140,7 +150,7 @@ export function ProjectPanel({ sessionId }: { sessionId: string | null }) {
       if (signal?.aborted) return;
       setGuide(nextGuide);
       setConventions(nextConventions);
-      setAssets(nextAssets);
+      showAssets(assetRead, nextAssets);
       setAssetLists(nextLists.lists);
       setAssetListsFailed(nextLists.failed);
       setDraftEnabled(nextGuide.enabled);
@@ -153,13 +163,38 @@ export function ProjectPanel({ sessionId }: { sessionId: string | null }) {
     } finally {
       if (!signal?.aborted) setLoading(false);
     }
-  }, [projectId, projects.client, assetListsClient, schema.asset_list]);
+  }, [projectId, projects.client, assetListsClient, schema.asset_list, showAssets]);
 
   useEffect(() => {
     const controller = new AbortController();
     void load(controller.signal);
     return () => controller.abort();
   }, [load]);
+
+  // #1300: the board can add a picture to the project while this tab is open. Only the asset list is read again, so
+  // unsaved drafts stay. The panel's own changes are already shown, unless a read for the board has not answered yet:
+  // the change cancels that read, so it has to run again.
+  const picturesRevision = useProjectStore((state) => state.picturesRevision);
+  const shownRevision = useRef(picturesRevision);
+  const noteOwnChange = () => {
+    if (shownRevision.current === useProjectStore.getState().picturesRevision) shownRevision.current += 1;
+    useProjectStore.getState().notePicturesChanged();
+  };
+  useEffect(() => {
+    if (shownRevision.current === picturesRevision) return;
+    if (!projectId) { shownRevision.current = picturesRevision; return; }
+    const controller = new AbortController();
+    const assetRead = ++assetReads.current.started;
+    projects.client.listAssets(projectId, controller.signal).then(
+      (next) => {
+        if (controller.signal.aborted) return;
+        shownRevision.current = picturesRevision;
+        showAssets(assetRead, next);
+      },
+      () => undefined, // the list already shown stays
+    );
+    return () => controller.abort();
+  }, [picturesRevision, projectId, projects.client, showAssets]);
 
   const maximumText = projectSchema?.style_guide.maximum_text_characters ?? 0;
   const maximumReferences = projectSchema?.style_guide.maximum_references ?? 0;
@@ -195,6 +230,7 @@ export function ProjectPanel({ sessionId }: { sessionId: string | null }) {
       const saved = await projects.client.setStyleGuide(projectId, {
         enabled: draftEnabled, text: draftText.trim(), palette, references: guide.references,
       });
+      noteOwnChange();
       setGuide(saved);
       setPaletteMirror(saved);
       toast.success(text('style_saved'));
@@ -237,6 +273,7 @@ export function ProjectPanel({ sessionId }: { sessionId: string | null }) {
     setDeleting(assetId);
     try {
       await projects.client.deleteAsset(projectId, assetId);
+      noteOwnChange();
       setAssets((current) => current.filter((asset) => asset.id !== assetId));
       setConfirmingDelete(null);
     } catch {
@@ -253,6 +290,7 @@ export function ProjectPanel({ sessionId }: { sessionId: string | null }) {
       const created = await projects.client.promoteAsset(projectId, {
         source: promotion.reference, kind: input.kind, name: input.name, description: input.description || undefined,
       });
+      noteOwnChange();
       setAssets((current) => [created, ...current]);
       setPromotion(null);
       toast.success(text('promotion_saved'));
@@ -276,6 +314,7 @@ export function ProjectPanel({ sessionId }: { sessionId: string | null }) {
         palette: guide.palette,
         references: references.slice(0, maximumReferences),
       });
+      noteOwnChange();
       setGuide(saved);
       setPaletteMirror(saved);
       setConfirmStyle(false);

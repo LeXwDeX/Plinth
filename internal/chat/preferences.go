@@ -605,7 +605,7 @@ var ErrCandidateRejected = errors.New("chat: candidate rejected")
 
 func preferenceError(err error) error {
 	if errors.Is(err, ErrCandidateRejected) {
-		return ErrPreferenceRejected
+		return fmt.Errorf("%w: %w", ErrPreferenceRejected, err)
 	}
 	return err
 }

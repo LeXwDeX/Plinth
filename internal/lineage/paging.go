@@ -7,6 +7,7 @@ import (
 	"encoding/json"
 	"errors"
 	"fmt"
+	"slices"
 	"strings"
 
 	"github.com/LeXwDeX/Plinth/internal/capture"
@@ -94,6 +95,7 @@ func (s *Service) SessionPage(ctx context.Context, owner, session, cursor string
 			selected[string(task.ID)] = true
 		}
 	}
+	slices.Reverse(full) // oldest first, like the index: a tie keeps the order the Tasks were written (#1311)
 	index, records, metadata, err := s.sessionIndex(ctx, owner, session)
 	if err != nil {
 		return Graph{}, err

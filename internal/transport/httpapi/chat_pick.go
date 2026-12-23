@@ -1,6 +1,7 @@
 package httpapi
 
 import (
+	"cmp"
 	"encoding/json"
 	"errors"
 	"net/http"
@@ -27,7 +28,7 @@ func (s *Server) writeChatPickError(writer http.ResponseWriter, err error) {
 	case errors.Is(err, chat.ErrSessionNotFound):
 		s.writeChatError(writer, http.StatusNotFound, messages.SessionNotFound)
 	case errors.Is(err, chat.ErrPickRejected):
-		s.writeChatError(writer, http.StatusBadRequest, messages.InvalidParameters)
+		s.writeChatError(writer, http.StatusBadRequest, cmp.Or(messages.CandidateRejected, messages.InvalidParameters))
 	default:
 		s.writeChatInternalError(writer, err)
 	}

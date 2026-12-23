@@ -4,7 +4,7 @@ import { useCallback, useState } from 'react';
 import useSWR, { useSWRConfig } from 'swr';
 
 import type { ChatAttachmentClaim } from '@/lib/chat/attachments';
-import type { ChatBrowserClient } from '@/lib/chat/browser-client';
+import { refusalText, type ChatBrowserClient } from '@/lib/chat/browser-client';
 import type { ChatAttachment } from '@/store/chat-store';
 
 const pickKey = (sessionId: string | null) => (sessionId ? ['session-pick', sessionId] as const : null);
@@ -23,15 +23,16 @@ export function useSessionPick(client: ChatBrowserClient, sessionId: string | nu
     { revalidateOnFocus: false },
   );
 
-  const choose = useCallback(async (claim: ChatAttachmentClaim) => {
-    if (!sessionId) return false;
+  /** `reason` is the server's explanation of a refusal (#1300); empty when it gave none, e.g. a failed connection. */
+  const choose = useCallback(async (claim: ChatAttachmentClaim): Promise<{ ok: boolean; reason: string }> => {
+    if (!sessionId) return { ok: false, reason: '' };
     setBusy(true);
     try {
       const picked = await client.setPick(sessionId, claim);
       await mutate(pickKey(sessionId), picked, { revalidate: false });
-      return true;
-    } catch {
-      return false;
+      return { ok: true, reason: '' };
+    } catch (error) {
+      return { ok: false, reason: refusalText(error) };
     } finally {
       setBusy(false);
     }

@@ -446,12 +446,7 @@ func (shape *referenceShape) renderRow(y int, row []byte) {
 		}
 		across := 2*(sourceX+0.5)/span - 1 // -1 at the left rim, 1 at the right
 		if shape.mirror {
-			// The mirror checks of a view set sample an outline on a 64 x 64 grid
-			// at the left edge of each cell, which reads a mirrored copy one cell
-			// off (figure.go). A symmetric figure with thin limbs then looks
-			// unmirrored, so the inside of a mirrored view sits one cell over.
-			share := math.Max(0, math.Min(1, (sourceX+0.5)/span))
-			sourceX = span - 1 - sourceX - span/64*math.Min(1, 20*math.Min(share, 1-share))
+			sourceX = span - 1 - sourceX
 		}
 		colour, alpha := subject.sample(float64(subject.x0)+sourceX, float64(subject.y0)+sourceY)
 		if alpha <= 0 {

@@ -52,6 +52,8 @@ export interface ApprovalCardModel {
   prompt: string;
   /** The earlier same-kind task that was charged but whose result was not stored (#294); the card says approving charges again. */
   rechargeTaskId?: string;
+  /** #1321: that task only may have been charged, so the card says it is not confirmed. */
+  rechargeUnconfirmed?: boolean;
   /** The server's sentence that the step uses only the first of the pictures given (#329 E); the inputs list only those. */
   referenceNote?: string;
   /** #244: the server's sentence that the step changes only the masked region; present with a mask input. */
@@ -83,6 +85,7 @@ export function cardFromPending(
     ...(item.skillChoice ? { skillChoice: item.skillChoice } : {}),
     prompt: item.prompt,
     ...(item.rechargeTaskId ? { rechargeTaskId: item.rechargeTaskId } : {}),
+    ...(item.rechargeUnconfirmed ? { rechargeUnconfirmed: true } : {}),
     ...(item.referenceNote ? { referenceNote: item.referenceNote } : {}),
     ...(item.maskNote ? { maskNote: item.maskNote } : {}),
     inputs: item.inputs.map((input) => ({

@@ -211,7 +211,9 @@ func TestAgentToolReportsWhyARejectedViewIsHeldForThePerson(t *testing.T) {
 		f.finish(t, command.BoundTaskID, asset)
 	}
 	f.assets.bad["asset-t-back"] = continuationPicture(t, 64, 64, 28, 20, 8)
-	f.runtime.Grants.Recharge = func(context.Context, string, string, string) (string, error) { return "task-charged-unstored", nil }
+	f.runtime.Grants.Recharge = func(context.Context, string, string, string, string) (string, error) {
+		return "task-charged-unstored", nil
+	}
 	result, err := executor.Execute(ctx, command, observe)
 	if err != nil || result.AwaitTask || result.TaskID != "" || result.Failed ||
 		!strings.HasPrefix(result.AgentContent, "started-not-failed") ||
@@ -231,7 +233,7 @@ func TestPendingGrantOfTheFallbackHasItsOwnReason(t *testing.T) {
 	frontTask := f.startFrontByPolicy(t)
 	f.finish(t, frontTask, "asset-front-978")
 	calls := 0
-	f.runtime.Grants.Recharge = func(context.Context, string, string, string) (string, error) {
+	f.runtime.Grants.Recharge = func(context.Context, string, string, string, string) (string, error) {
 		calls++
 		if calls == 1 {
 			return "", nil
@@ -322,7 +324,7 @@ func TestRechargeHintCoversTheRetryOfACanceledView(t *testing.T) {
 	if _, err := f.repo.db.Exec(`UPDATE generation_tasks SET state='CANCELED' WHERE id=?`, tasks[0]); err != nil {
 		t.Fatal(err)
 	}
-	f.runtime.Grants.Recharge = func(context.Context, string, string, string) (string, error) {
+	f.runtime.Grants.Recharge = func(context.Context, string, string, string, string) (string, error) {
 		return "task-charged-unstored", nil
 	}
 	groups, err := f.views.List(ctx, "owner-a", "session-a")
@@ -336,7 +338,7 @@ func TestRechargeHintCoversTheRetryOfACanceledView(t *testing.T) {
 	if !groups[0].RechargeHint {
 		t.Fatal("the group carries no #294 hint for the person's retry of the canceled view")
 	}
-	f.runtime.Grants.Recharge = func(context.Context, string, string, string) (string, error) { return "", nil }
+	f.runtime.Grants.Recharge = func(context.Context, string, string, string, string) (string, error) { return "", nil }
 	if groups, err = f.views.List(ctx, "owner-a", "session-a"); err != nil || groups[0].RechargeHint {
 		t.Fatalf("hint with the guard cleared = %v err=%v", groups[0].RechargeHint, err)
 	}

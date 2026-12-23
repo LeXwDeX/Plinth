@@ -4,7 +4,7 @@ import { useCallback } from 'react';
 import useSWR, { useSWRConfig } from 'swr';
 
 import type { ChatAttachmentClaim } from '@/lib/chat/attachments';
-import type { ChatBrowserClient, ChatPreferenceEdit } from '@/lib/chat/browser-client';
+import { refusalText, type ChatBrowserClient, type ChatPreferenceEdit } from '@/lib/chat/browser-client';
 import type { ChatPreference, PreferenceSignal } from '@/lib/chat/preferences';
 import { preferencesAvailable } from '@/lib/chat/preferences';
 import { useProductSchema } from '@/components/product-schema-provider';
@@ -52,14 +52,14 @@ export function useSessionPreferences(client: ChatBrowserClient, sessionId: stri
     }
   }, [key, mutate]);
 
-  /** Report "not this one"; true when the server stored the record. */
-  const reject = useCallback(async (claim: ChatAttachmentClaim, reasonPreset: string, reasonText: string) => {
-    if (!key) return false;
+  /** Report "not this one"; `ok` when the server stored the record, else `reason` is the server's explanation of a refusal (#1300). */
+  const reject = useCallback(async (claim: ChatAttachmentClaim, reasonPreset: string, reasonText: string): Promise<{ ok: boolean; reason: string }> => {
+    if (!key) return { ok: false, reason: '' };
     try {
       upsert(await client.rejectCandidate(sessionId!, claim, reasonPreset, reasonText));
-      return true;
-    } catch {
-      return false;
+      return { ok: true, reason: '' };
+    } catch (error) {
+      return { ok: false, reason: refusalText(error) };
     }
   }, [client, key, sessionId, upsert]);
 
