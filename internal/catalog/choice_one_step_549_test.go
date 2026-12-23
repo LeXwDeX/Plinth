@@ -171,7 +171,7 @@ func TestShippedNextStepNamesTheModelOfAStep_1361(t *testing.T) {
 		if tool.Name != "ask_choice" {
 			continue
 		}
-		for _, want := range []string{`"model": {`, "names a model or service", "list_offerings", "offering_id"} {
+		for _, want := range []string{`"model": {`, "names a model or service", "list_offerings", "offering_id", "convert_model_format use the offering_id"} {
 			if !strings.Contains(string(tool.Parameters), want) {
 				t.Errorf("ask_choice.options.step.model lacks %q", want)
 			}
@@ -181,10 +181,10 @@ func TestShippedNextStepNamesTheModelOfAStep_1361(t *testing.T) {
 	english := app.Localization.Bundles["en"].Fields
 	step := nextStepKind(&app).Step
 	for text, wants := range map[string][]string{
-		step.MissingModelCorrection:               {"还没有打开", "{options}", "step.model", "list_offerings", "原样再调用一次", "不要改成直接生成"},
-		english[field+"missing_model_correction"]: {"not open yet", "{options}", "step.model", "list_offerings", "same arguments", "Do not generate directly"},
-		step.MismatchCorrection:                   {"没有提交 {tool}", "没有扣费", "{option}", "{step}", "不用再问用户", "本回复", "step.model"},
-		english[field+"mismatch_correction"]:      {"{tool} was not submitted", "nothing was charged", "{option}", "{step}", "Do not ask the person again", "in this reply", "step.model"},
+		step.MissingModelCorrection:               {"还没有打开", "{options}", "step.model", "list_offerings", "offering_id", "原样再调用一次", "不要改成直接生成"},
+		english[field+"missing_model_correction"]: {"not open yet", "{options}", "step.model", "list_offerings", "offering_id", "same arguments", "Do not generate directly"},
+		step.MismatchCorrection:                   {"没有提交 {tool}", "没有扣费", "{option}", "{step}", "不用再问用户", "本回复", "step.model", "{offering}"},
+		english[field+"mismatch_correction"]:      {"{tool} was not submitted", "nothing was charged", "{option}", "{step}", "Do not ask the person again", "in this reply", "step.model", "{offering}"},
 		nextStepKind(&app).AnswerTemplate:         {"step's model"},
 		// A typed pick has no server scope: only this text keeps its model.
 		nextStepKind(&app).PendingTemplate: {"step's model", "offering_id"},

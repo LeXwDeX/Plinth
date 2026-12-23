@@ -10,9 +10,11 @@ import (
 )
 
 // choiceStepModels lists the names a tool takes as its model for one of its
-// capabilities (#1361): the values of its model argument, or the Offering IDs
-// of its service argument. A tool with neither runs what the server picks, so
-// an option cannot name a model for it.
+// capabilities (#1361): the values of its model argument, or for a processing
+// tool the Offering IDs of its services. One without a service argument (format
+// conversion) takes them too: the server runs the service the option names, and
+// the card could not show the price of a paid conversion otherwise (#1376). Any
+// other tool runs what the server picks, so an option cannot name a model.
 func choiceStepModels(tools []catalog.ChatToolSchema, offerings func() []generation.Offering,
 	available func(generation.OfferingID) bool) func(tool, capability string) []string {
 	return func(name, capability string) []string {
@@ -41,7 +43,7 @@ func choiceStepModels(tools []catalog.ChatToolSchema, offerings func() []generat
 				return !found
 			})
 		}
-		if tool.Processing == nil || tool.Processing.Choice == nil || tool.Processing.Choice.OfferingArgument == "" {
+		if tool.Processing == nil || tool.Processing.Plan != nil {
 			return nil
 		}
 		ids := make([]string, 0, len(running))

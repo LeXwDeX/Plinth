@@ -254,12 +254,14 @@ func (executor *Executor) choiceScopeRefusal(ctx context.Context, command chat.T
 		// has no Task yet, so a later call of the same reply with other
 		// arguments would raise a second card: that call is the second run.
 		if !executor.cardRaisedByAnotherCall(ctx, command) {
-			if scope.Covers(command.Call.Name, capability, offering, callNamesModel(command)) {
+			if scope.Covers(command.Call.Name, capability, offering, executor.heldToCardPrice(ctx, command, capability, offering)) {
 				return chat.ToolResult{}, false
 			}
 			// The chosen step has not run yet: the Agent repeats the call as
 			// the card shows it, in this reply, without asking the person.
-			refusal = scope.MismatchFor
+			refusal = func(tool string, localize func(string) string) string {
+				return scope.MismatchFor(tool, string(offering.ID), localize)
+			}
 		}
 	}
 	if executor.planAllowsStep(ctx, command, capability, offering) {
@@ -268,6 +270,22 @@ func (executor *Executor) choiceScopeRefusal(ctx context.Context, command chat.T
 	return chat.ToolResult{AgentContent: refusal(command.Call.Name, func(text string) string {
 		return executor.localized(command, text)
 	}), NoSubmission: true}, true
+}
+
+// heldToCardPrice reports whether a call on an option that names no model must
+// cost no more than the card showed: one that names its model or service, and a
+// processing step. The service of a processing step that names none follows the
+// model it works on, which the card did not know (#1376), so it is compared
+// too, unless it is free or the person reads its price on an approval card
+// before it runs.
+func (executor *Executor) heldToCardPrice(ctx context.Context, command chat.ToolCommand,
+	capability generation.Capability, offering generation.Offering) bool {
+	if callNamesModel(command) {
+		return true
+	}
+	charges := offering.CreditsMetered || budget.EstimateOffering(offering).Micros > 0
+	return command.Tool.Processing != nil && !activeHarness(command) && charges &&
+		!executor.approvalNeedsHuman(ctx, command.OwnerID, command.SessionID, capability, budget.EstimateOfferingCredits(offering), false)
 }
 
 // callNamesModel reports whether the Agent named the model or service of this

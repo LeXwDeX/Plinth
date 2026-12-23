@@ -929,27 +929,51 @@ func (service *Service) onlyFunctionOffering(action *ChoiceAction, capability st
 	return running[0], true
 }
 
-// choiceTextNamesOtherModel reports an option whose text names a model of its
-// step's capability other than the one the card quotes, while the step names
-// none (#1361). Only a tool that takes a model is judged: the service of a
-// processing step follows the model it works on. An option that switches to a
-// function takes no step.model, so it is not judged either.
+// choiceTextNamesOtherModel reports an option whose text names a model or
+// service of its step's capability other than the one the card quotes, while
+// the step names none (#1361, #1376). Only a tool that takes one is judged. An
+// option that switches to a function takes no step.model, so it is not judged
+// either.
 func (service *Service) choiceTextNamesOtherModel(quote choiceStepQuote, action *ChoiceAction, text string) bool {
 	if quote.step == nil || quote.step.Model != "" || service.productionPlans.StepModels == nil ||
 		action != nil && action.Type == catalog.ChoiceActionSwitchOperation {
 		return false
 	}
 	models := service.productionPlans.StepModels(quote.step.Tool, quote.step.Capability)
-	text = modelWords(text)
+	words := modelWords(text)
 	quoted := modelWords(modelTitle(quote.offering))
 	for _, offering := range service.productionPlans.availableOfferings(quote.step.Capability) {
+		if quote.offering.Domain == generation.DomainProcessing {
+			if slices.Contains(models, string(offering.ID)) && namesOtherService(text, quote.offering, offering) {
+				return true
+			}
+			continue
+		}
 		title := modelWords(modelTitle(offering))
 		if title != quoted && slices.Contains(models, offering.ModelID) &&
-			(namesModel(text, title) || namesModel(text, modelWords(offering.ModelID))) {
+			(namesModel(words, title) || namesModel(words, modelWords(offering.ModelID))) {
 			return true
 		}
 	}
 	return false
+}
+
+// namesOtherService reports whether the text of a processing option names
+// other instead of the quoted service: by a brand the quoted one does not
+// have, which is how the tool reads the pick when it runs, or by its full name
+// when that is not just the beginning of the quoted one's ("Tripo Rigging" in
+// "Tripo Rigging v3.0").
+func namesOtherService(text string, quoted, other generation.Offering) bool {
+	lower, own := ASCIILower(text), ServiceBrands(quoted)
+	for _, brand := range ServiceBrands(other) {
+		if !slices.ContainsFunc(own, func(name string) bool { return strings.EqualFold(name, brand) }) &&
+			len(WordOffsets(lower, ASCIILower(brand))) > 0 {
+			return true
+		}
+	}
+	words, title, ownTitle := modelWords(text), modelWords(modelTitle(other)), modelWords(modelTitle(quoted))
+	return title != ownTitle && namesModel(words, title) &&
+		!(strings.HasPrefix(ownTitle, title) && namesModel(words, ownTitle))
 }
 
 // modelTitle is the part of a model's display name every language writes
