@@ -117,6 +117,23 @@ class FactsTests(unittest.TestCase):
         self.assertEqual(self.facts(messages=[assistant("", [card_call(), card_call()])],
                                     pending=[card(), card(card_id="card-2")])["parts_cards"], 2)
 
+    def test_a_first_call_without_any_step_is_handed_back_and_opened_nothing(self):
+        plain = parts_options(three_d=False)
+        facts = self.facts(messages=[assistant("", [card_call(plain), card_call()])], pending=[card()])
+        self.assertEqual((facts["handed_back"], facts["parts_cards"], facts["both_routes"], facts["three_d_step"]),
+                         (True, 1, True, "create_model_3d_from_image"))
+        facts = self.facts(messages=[assistant("", [card_call(plain), card_call(plain)])], pending=[card(plain)])
+        self.assertEqual((facts["handed_back"], facts["parts_cards"], facts["both_routes"], facts["three_d_step"]), (True, 1, False, "-"))
+        facts = self.facts(messages=[assistant("", [card_call(plain)])])
+        self.assertEqual((facts["handed_back"], facts["parts_cards"], facts["parts_card"]), (True, 0, False),
+                         "no retry: the person saw no card")
+        self.assertTrue(all(ok for _, ok, _ in self.m.judge_counter(facts)), "a counter-example that opened no card passes")
+        facts = self.facts(messages=[assistant("", [card_call(plain)])], pending=[card(plain)])
+        self.assertEqual(facts["parts_cards"], 1, "a Catalog that opens it at once")
+        acting = [dict(plain[0], action={"type": "clear_operation"}), plain[1]]
+        for calls in ([card_call()], [card_call(acting)], [card_call(kind="usage_profile")], [card_call(), card_call(plain)], []):
+            self.assertFalse(self.facts(messages=[assistant("", calls)])["handed_back"], calls)
+
     def test_a_removal_call_without_a_task_is_counted_apart(self):
         refused = self.facts(messages=[assistant("", [call("remove_background", reference_handles=[])])])
         self.assertEqual((refused["remove_calls"], refused["remove_tasks"]), (1, 0))
@@ -215,7 +232,7 @@ class VerdictTests(unittest.TestCase):
         base = dict(tasks=0, capabilities=[], outside_chain=[], calls=[], brief_writes=0, refine_calls=0, remove_calls=0,
                     remove_handles=0, remove_tasks=0, remove_succeeded=0, remove_assets=0, parts=0, part_handles=[], uncovered=[],
                     refine_tasks=0, not_nano_banana_3=[], parts_card=False, parts_cards=0, both_routes=False,
-                    language="", list_items=0)
+                    language="", list_items=0, handed_back=False, three_d_step="")
         base.update(override)
         return base
 
@@ -242,6 +259,13 @@ class VerdictTests(unittest.TestCase):
         for override, *failing in cases:
             verdict = self.verdict(self.m.judge_first(self.facts(**override)))
             self.assertEqual([item for item, ok in verdict.items() if not ok], failing, override)
+
+    def test_one_retry_after_a_card_was_handed_back_is_allowed(self):
+        good = dict(parts_card=True, parts_cards=1, both_routes=True, handed_back=True)
+        self.assertTrue(all(self.verdict(self.m.judge_first(self.facts(**good, calls=["ask_choice"] * 2))).values()))
+        for calls in (["ask_choice"] * 3, ["ask_choice", "inspect_image", "ask_choice"]):
+            verdict = self.verdict(self.m.judge_first(self.facts(**good, calls=calls)))
+            self.assertEqual([item for item, ok in verdict.items() if not ok], ["the first reply called no tool but one ask_choice"], calls)
 
     def test_the_pick_turn_needs_no_task_and_a_list(self):
         self.assertTrue(all(self.verdict(self.m.judge_pick(self.facts(list_items=4))).values()))
@@ -300,15 +324,17 @@ class VerdictTests(unittest.TestCase):
         self.assertFalse(all(self.verdict(self.m.judge_counter(self.facts(parts_card=True))).values()))
 
     def test_the_distribution_line_counts_the_observations(self):
-        samples = [{"first": self.facts(parts_card=True, both_routes=True, language="zh"),
+        samples = [{"first": self.facts(parts_card=True, both_routes=True, language="zh", handed_back=True,
+                                        three_d_step="create_model_3d_from_image"),
                     "pick": self.facts(list_items=3), "start": self.facts(refine_calls=4, remove_calls=1), "follow_ups": 1,
                     "chain": self.facts()},
-                   {"first": self.facts(parts_card=True, both_routes=True, language="en", brief_writes=1, tasks=1),
+                   {"first": self.facts(parts_card=True, both_routes=True, language="en", brief_writes=1, tasks=1, three_d_step="-"),
                     "pick": self.facts(tasks=1), "start": self.facts(refine_calls=3, remove_calls=1), "follow_ups": 0,
                     "chain": self.facts(outside_chain=["image-to-3d"])}]
         line = self.m.distribution("P main", samples)
         for part in ("samples=2", "card=2", "first-reply-tasks=1", "brief-writes=1", "labels zh=1 en=1", "pick-turn-tasks=1",
-                     "pick-turn-lists=1", "refine-calls=[3, 4]", "remove-calls=[1, 1]", "follow-ups=[0, 1]", "outside-chain=1"):
+                     "pick-turn-lists=1", "refine-calls=[3, 4]", "remove-calls=[1, 1]", "follow-ups=[0, 1]", "outside-chain=1",
+                     "handed-back=1", "parts3d-with-step=1"):
             self.assertIn(part, line)
         self.assertNotIn("labels", self.m.distribution("C2", [{"first": self.facts()}]))
 

@@ -3522,19 +3522,6 @@ type ChatChoiceKindSchema struct {
 	Step *ChatChoiceStepSchema `json:"step,omitempty"`
 }
 
-// ChatChoiceStepSchema is choice.kinds[].step (#549): the words the server
-// returns to the Agent when an option or a turn goes beyond one chosen step.
-type ChatChoiceStepSchema struct {
-	// OneStepRefusal refuses a card whose option names more than one step
-	// ({option}: the option id). Nothing is stored.
-	OneStepRefusal string `json:"one_step_refusal"`
-	// UnchosenRefusal refuses, in the turn that answers a card of this kind on
-	// the card, a paid step the chosen option does not name, or a second run of
-	// the one it names ({tool}: the refused tool, {option}: the chosen option's
-	// label). Nothing is submitted and nothing is charged.
-	UnchosenRefusal string `json:"unchosen_refusal"`
-}
-
 // The actions an option of a choice card may carry (#374). The page performs
 // them, through the session's function selection, before it sends the answer:
 // switch_operation fixes the named function operation, clear_operation clears

@@ -497,7 +497,8 @@ func functionFixed(messages []agents.Message) bool {
 // options. Under a fixed function the first option clears the function
 // selection, which the page saves before it sends the answer, and the second
 // keeps the function. Asked for by its words without a fixed function there is
-// nothing to clear, so both directions are plain options.
+// nothing to clear: both directions are paid, so each names its step (#1202)
+// when this turn offers the tool; the server refuses a step it does not.
 func (adapter *Adapter) nextStepCalls(request agents.Request) []plannedCall {
 	if !adapter.wants(request, toolAskChoice) {
 		return nil
@@ -512,10 +513,17 @@ func (adapter *Adapter) nextStepCalls(request agents.Request) []plannedCall {
 		}
 	} else {
 		arguments["recommended"] = "concept_first"
-		arguments["options"] = []map[string]any{
-			{"id": "concept_first", "label": "先出概念图", "description": "先画几张低成本概念图，确认方向后再建模。"},
+		options := []map[string]any{
+			{"id": "concept_first", "label": "先出概念图", "description": "先画一张低成本概念图，确认方向后再建模。"},
 			{"id": "model_now", "label": "直接做 3D 模型", "description": "跳过概念图，按现有内容直接建模。"},
 		}
+		if adapter.hasTool(request, toolCreateConceptSketch) {
+			options[0]["step"] = map[string]any{"tool": toolCreateConceptSketch, "capability": "text-to-image"}
+		}
+		if adapter.hasTool(request, toolCreateModelFromImg) {
+			options[1]["step"] = map[string]any{"tool": toolCreateModelFromImg, "capability": "image-to-3d"}
+		}
+		arguments["options"] = options
 	}
 	return []plannedCall{{name: toolAskChoice, arguments: arguments}}
 }
