@@ -162,6 +162,25 @@ class Cards(unittest.TestCase):
         self.assertEqual(self.script.ratio_cards([{"id": "x", "kind": "next_step", "options": [{"id": "a"}]}]), [])
         self.assertEqual(self.script.ratio_cards([]), [])
 
+    def test_a_card_without_any_step_is_counted_apart_from_a_missing_card(self):
+        plain = card()
+        for option in plain["options"]:
+            del option["step"]
+        self.assertEqual(self.script.stepless_cards([plain, card()]), [plain])
+        self.assertEqual(self.script.ratio_cards([plain]), [], "it is no proportion card and still fails the sample")
+        acting = {**plain, "options": [{"id": "a", "label": "a", "action": {"type": "clear_operation"}}, {"id": "b", "label": "b"}]}
+        self.assertEqual(self.script.stepless_cards([acting, {**plain, "kind": "direction"}, {"kind": "next_step"}]), [])
+        outcome = self.script.first_turn_outcome
+        outcomes = [outcome(["ask_choice"], [card()], []), outcome(["ask_choice", "ask_choice"], [], [plain]),
+                    outcome(["refine_image"], [], []), outcome([], [], [])]
+        self.assertEqual(self.script.distribution(outcomes), "S1: samples=4 card with steps=1, card without steps=1, "
+                                                             "drew without a card=1, no card=1")
+
+    def test_a_card_summary_shows_the_step_of_every_option(self):
+        options = [{"label": "甲", "step": '{"tool": "refine_image"}'}, {"label": "乙", "step": ["x"]}, {"label": "丙", "step": "{"}, "junk"]
+        self.assertEqual(self.script.option_summary({"kind": "next_step", "options": options}),
+                         "next_step options=[('甲', 'refine_image'), ('乙', '-'), ('丙', '-')]")
+
     def test_tally_counts_2d_tasks_and_denied_2d_cards_once_each(self):
         tasks = [{"id": "t1", "capability": "image-to-image"}]
         decided = [("image-to-image", True), ("image-to-image", False), ("image-to-3d", False)]
