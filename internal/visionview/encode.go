@@ -222,6 +222,12 @@ func drawTileLabel(target *image.RGBA, label string, x, y, width, height int) {
 	drawer.DrawString(text)
 }
 
+// longestFilteredSide is the longest side shrunk with CatmullRom. Its working
+// memory grows with the side itself, whatever the pixel count: a 1x10000000
+// PNG of 39 KB, a tenth of the pixel limit, took 914 MB (#1317). It is the
+// longest side a JPEG can have, so no photo is over it.
+const longestFilteredSide = 1<<16 - 1
+
 // ShrinkToTile returns a copy of picture that fits a tilePixels square, at the
 // size ComposeSheet draws it, so the caller can let go of the full picture. A
 // picture that already fits is returned as is.
@@ -232,15 +238,24 @@ func ShrinkToTile(picture image.Image, tilePixels int) image.Image {
 	}
 	width, height := fitSize(bounds, tilePixels, tilePixels)
 	shrunk := image.NewRGBA(image.Rect(0, 0, width, height))
-	xdraw.CatmullRom.Scale(shrunk, shrunk.Bounds(), picture, bounds, xdraw.Src, nil)
+	var scaler xdraw.Scaler = xdraw.CatmullRom
+	if max(bounds.Dx(), bounds.Dy()) > longestFilteredSide {
+		// Samples the source directly, without a working buffer.
+		scaler = xdraw.ApproxBiLinear
+	}
+	scaler.Scale(shrunk, shrunk.Bounds(), picture, bounds, xdraw.Src, nil)
 	return shrunk
 }
 
 // fitSize is the largest size of bounds' aspect ratio inside width x height,
-// at least one pixel a side. bounds must not be empty.
+// at least one pixel a side. bounds must not be empty. Whole numbers make the
+// long side exact, so a picture already shrunk to a tile is drawn as is
+// instead of being scaled a second time (#1317).
 func fitSize(bounds image.Rectangle, width, height int) (int, int) {
-	scale := min(float64(width)/float64(bounds.Dx()), float64(height)/float64(bounds.Dy()))
-	return max(1, int(float64(bounds.Dx())*scale)), max(1, int(float64(bounds.Dy())*scale))
+	if bounds.Dx()*height >= bounds.Dy()*width {
+		return width, max(1, bounds.Dy()*width/bounds.Dx())
+	}
+	return max(1, bounds.Dx()*height/bounds.Dy()), height
 }
 
 // drawScaled fits picture inside target preserving its aspect ratio, with the

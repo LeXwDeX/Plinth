@@ -9,6 +9,7 @@ import (
 	"image"
 	"image/color"
 	"image/png"
+	"runtime"
 	"testing"
 
 	"github.com/LeXwDeX/Plinth/internal/imageinspect"
@@ -176,6 +177,50 @@ func TestShrinkToTileBoundsTheKeptPicture(t *testing.T) {
 		got := ShrinkToTile(image.NewNRGBA(image.Rect(0, 0, test.width, test.height)), 64).Bounds()
 		if got.Dx() != test.wantWidth || got.Dy() != test.wantHeight {
 			t.Fatalf("%s: %v", name, got)
+		}
+	}
+}
+
+// #1317: a one-pixel-wide picture within the pixel limit must not take working
+// memory in proportion to its length.
+func TestShrinkToTileOfAnExtremelyLongPictureStaysSmall(t *testing.T) {
+	picture := image.NewGray(image.Rect(0, 0, 1, 2_000_000))
+	for index := range picture.Pix {
+		picture.Pix[index] = 200
+	}
+	var before, after runtime.MemStats
+	runtime.ReadMemStats(&before)
+	shrunk := ShrinkToTile(picture, 64)
+	runtime.ReadMemStats(&after)
+	if allocated := after.TotalAlloc - before.TotalAlloc; allocated > 1<<20 {
+		t.Fatalf("shrinking allocated %d bytes", allocated)
+	}
+	if bounds := shrunk.Bounds(); bounds.Dx() != 1 || bounds.Dy() != 64 {
+		t.Fatalf("size = %v", bounds)
+	}
+	if red, _, _, alpha := shrunk.At(0, 32).RGBA(); red>>8 != 200 || alpha != 0xffff {
+		t.Fatalf("pixel = %d, alpha %d", red>>8, alpha)
+	}
+}
+
+// #1317: shrinking first draws the same sheet as scaling the source picture;
+// 784 is a width whose rounded ratio used to leave the copy one pixel short.
+func TestShrinkToTileKeepsTheSheetPixels(t *testing.T) {
+	for _, size := range []image.Point{{X: 784, Y: 300}, {X: 300, Y: 784}, {X: 1000, Y: 700}, {X: 40, Y: 30}} {
+		source := image.NewNRGBA(image.Rectangle{Max: size})
+		for y := range size.Y {
+			for x := range size.X {
+				source.SetNRGBA(x, y, color.NRGBA{R: uint8(x * 7), G: uint8(y * 5), B: uint8(x / 9 % 2 * 255), A: 255})
+			}
+		}
+		var sheets [2][]byte
+		for index, picture := range []image.Image{source, ShrinkToTile(source, 512)} {
+			sheet := image.NewRGBA(image.Rect(0, 0, 512, 512))
+			drawScaled(sheet, picture, sheet.Bounds())
+			sheets[index] = sheet.Pix
+		}
+		if !bytes.Equal(sheets[0], sheets[1]) {
+			t.Fatalf("%v: the shrunk copy draws other pixels", size)
 		}
 	}
 }
